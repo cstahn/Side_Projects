@@ -1,0 +1,420 @@
+/**
+ * All vehicles: spawning, driving, crashing, credit. `createVehicles(g)` is the only entry point.
+ *
+ * What others need to know
+ *  - `v.pos` is the point on the ground under the middle of the car (the mesh origin), forward is -Z.
+ *  - Drive ANY car, player, rival or traffic pod, by writing `v.input`. Pods use a cheaper version of the same model:
+ *    steer/throttle/brake as usual; throttle 0 and brake > 0 holds them still. `loose` or `wrecked` cars ignore input.
+ *  - `v.wetGrip` follows g.sky.w.wet by itself when there is a sky.
+ *  - `v.boost` (0..boostMax) is drained here while boosting (1.0 lasts BOOST_SECONDS). Others only add to it.
+ *  - Events sent from here: impact, scrape, wreck, partLoose, partGone, glass, land, jumpStart, driftEnd, boostStart,
+ *    boostEnd, playerReset. In `impact`, `a` is the rammer (or the only car), `normal` points from b into a.
+ *    The `scrape` payload is reused: copy what you keep.
+ *  - `place(player)` always emits playerReset. { instant: false } means the automatic rescue (flipped, stuck, fell).
+ */
+import type { ActorId, EventMap, V3, Vehicle, VehicleDef } from '../core/types';
+import type { ColliderRef, Contact, Game, IVehicles, SpawnOpts } from '../core/contracts';
+import { Layer } from '../core/contracts';
+import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3 } from '../core/math';
+import { DEFS } from './defs';
+import { clearDamage, recordHit, stepParts, type DamageCtx } from './damage';
+import { Car, axes, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
+
+/** Extra knobs on top of the shared contract. */
+export interface Vehicles extends IVehicles {
+  /** The automatic rescue when the player is flipped or wedged. Modes such as Pile-Up may switch it off. */
+  autoReset: boolean;
+  /** JS time spent in here during the last step, ms, for the perf page. */
+  readonly stats: { ms: number; awake: number; total: number };
+}
+
+const CREDIT_SECONDS = 8, POD_WRECK = 14, HERO_WRECK = 25, WALL_WRECK = 29;
+
+export function createVehicles(g: Game): Vehicles {
+  const phys = g.physics, ev = g.events, rng = g.rng, env: SimEnv = { physics: phys, events: ev, rng, time: g.time }, dmg: DamageCtx = { events: ev, rng };
+  const list: Car[] = [], pool = new Map<string, Car[]>(), ids = new Map<ActorId, Car>();
+  const stats = { ms: 0, awake: 0, total: 0 };
+  let nextId = 100, frame = 0, self: Vehicles;
+  const now = () => g.time.now;
+
+  // ------------------------------------------------------------------ life
+  function create(defId: string, kind: Vehicle['kind'], pos: V3, heading: number, o: SpawnOpts = {}): Car {
+    const def = DEFS[defId]; if (!def) throw new Error(`No such car: ${defId}`);
+    const v = pool.get(defId)?.pop() ?? new Car(), fresh = !v.body;
+    v.kind = kind; v.id = o.id ?? nextId++; v.mods.mass = v.mods.scale = v.mods.ram = v.mods.bounce = v.mods.gravity = 1;
+    setupCar(v, def, env); if (!fresh) v.body.setEnabled(true);
+    paint(v, o); v.boost = 0; v.boostMax = 1; v.wetGrip = 1; v.up_engine = v.up_armour = v.up_nitro = 1; v.draft = 0;
+    Object.assign(v.input, noInput()); v.rig.indicator = 0; v.rig.dentCount = 0; v.rig.spin.fill(0); v.airTime = 0; v.sinceHit = 99;
+    put(v, pos, heading, o.speed ?? 0, true); v.loose = !!o.loose;
+    if (kind === 'player') list.unshift(v); else list.push(v); ids.set(v.id, v); return v;
+  }
+  function paint(v: Car, o: SpawnOpts): void {
+    if (o.paint !== undefined) v.paint = o.paint; if (o.paint2 !== undefined) v.paint2 = o.paint2; v.glow = o.glow ?? (v.kind === 'traffic' ? 0 : v.glow);
+  }
+
+  const DOWN: V3 = { x: 0, y: -1, z: 0 }, from = v3(), up = v3(), fw = v3(), rt = v3();
+  /** Clean slate: upright on the ground below pos, facing heading, rolling at speed. */
+  function put(v: Car, pos: V3, heading: number, speed: number, repair: boolean): void {
+    const b = v.body; set(from, pos.x, pos.y + 1.5, pos.z);
+    const hit = phys.ray(from, DOWN, 9, Layer.WORLD | Layer.SETPIECE, b); let y = pos.y; set(up, 0, 1, 0);
+    if (hit && hit.normal.y > 0.5) { y = hit.point.y; copy(up, hit.normal); }
+    // Facing along the slope.
+    const fx = -Math.sin(heading), fz = -Math.cos(heading), fy = -(fx * up.x + fz * up.z) / up.y, l = Math.hypot(fx, fy, fz); set(fw, fx / l, fy / l, fz / l);
+    set(rt, fw.y * up.z - fw.z * up.y, fw.z * up.x - fw.x * up.z, fw.x * up.y - fw.y * up.x);
+    basis(v, rt, up, fw);
+    set(v.pos, pos.x, y, pos.z); copy(v.prevPos, v.pos); Object.assign(v.prevRot, v.rot);
+    set(v.vel, fw.x * speed, fw.y * speed, fw.z * speed); set(v.ang, 0, 0, 0); copy(v.preVel, v.vel);
+    b.setTranslation(v.pos, true); b.setRotation(v.rot, true); b.setLinvel(v.vel, true); b.setAngvel(v.ang, true);
+    if (v.drifting) v.drifting = false; if (v.boosting) { v.boosting = false; ev.emit('boostEnd', { v }); }
+    v.speed = v.fwdSpeed = speed; v.latSpeed = 0; v.grounded = 4; v.wasGrounded = 4; v.airTime = 0; v.driftAngle = v.driftTime = 0; v.recover = v.kickT = 0; v.spinTurn = v.driftHeld = false; v.brakeT = 0;
+    v.wrecked = false; v.wreckTime = 0; v.loose = false; v.stun = 0; v.sinceHit = 99; v.instigator = 0; v.instigatorUntil = 0; v.hitMark = v.killer = -1; v.hitTime = -9;
+    v.stuckT = v.flipT = v.restT = v.touching = v.wallT = v.wallSide = v.landT = v.scrapeT = v.worldHitT = 0; v.steerS = v.yawRate = v.accF = v.accR = v.joltY = 0; v.asleep = false; v.steps = 0; v.jumped = false;
+    v.hit.fill(0); copy(v.gn, up); v.aimX = fw.x; v.aimZ = fw.z; v.rig.susp.fill(0); v.rig.steer = 0; v.rig.brakeLight = v.rig.reverse = false; if (v.kind !== 'traffic' || repair) v.rig.indicator = 0;
+    if (repair) clearDamage(v); else v.health = Math.max(v.health, 0.35);
+    v.anyLoose = !repair;
+  }
+  /** Rotation from right, up, forward. */
+  function basis(v: Car, r: V3, u: V3, f: V3): void {
+    const m00 = r.x, m10 = r.y, m20 = r.z, m01 = u.x, m11 = u.y, m21 = u.z, m02 = -f.x, m12 = -f.y, m22 = -f.z, q = v.rot, t = m00 + m11 + m22;
+    if (t > 0) { const s = Math.sqrt(t + 1) * 2; q.w = s / 4; q.x = (m21 - m12) / s; q.y = (m02 - m20) / s; q.z = (m10 - m01) / s; }
+    else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; q.w = (m21 - m12) / s; q.x = s / 4; q.y = (m01 + m10) / s; q.z = (m02 + m20) / s; }
+    else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; q.w = (m02 - m20) / s; q.x = (m01 + m10) / s; q.y = s / 4; q.z = (m12 + m21) / s; }
+    else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q.w = (m10 - m01) / s; q.x = (m02 + m20) / s; q.y = (m12 + m21) / s; q.z = s / 4; }
+    axes(v);
+  }
+  /** Garage upgrades only ever apply to the player. */
+  function tune(v: Car): void {
+    const u = v.kind === 'player' ? g.save?.d?.upgrades?.[v.def.id] : undefined;
+    v.up_engine = 1 + 0.025 * (u?.engine ?? 0); v.up_armour = 1 + 0.15 * (u?.armour ?? 0); v.up_nitro = 1 + 0.12 * (u?.nitro ?? 0);
+  }
+
+  // ------------------------------------------------------------------ who did it
+  function creditOf(v: Car): ActorId {
+    const thrown = v.instigator && v.instigatorUntil > now();
+    if (v.hero && v.driven) return v.id;
+    if (v.kind === 'player') return v.id;                              // the player's own wreck still scores for the player
+    return thrown ? v.instigator : v.hero ? v.id : 0;
+  }
+  function credit(v: Car, by: ActorId): void { if (by && by !== v.id) { v.instigator = by; v.instigatorUntil = now() + CREDIT_SECONDS; } }
+
+  // ------------------------------------------------------------------ wrecking
+  function wreck(v: Car, by: ActorId, cause: EventMap['wreck']['cause'], force: number): void {
+    if (v.wrecked) return;
+    if (by === v.id && v.kind !== 'player') by = 0;
+    if (v.drifting) endDrift(v, env, 0);
+    v.wrecked = true; v.wreckTime = 0; v.loose = v.kind === 'traffic'; v.health = 0; v.restT = 0; v.body.wakeUp(); credit(v, by);
+    const l = Math.hypot(v.vel.x, v.vel.z); if (l > 2) { v.aimX = v.vel.x / l; v.aimZ = v.vel.z / l; } else { v.aimX = v.fwd.x; v.aimZ = v.fwd.z; }
+    v.rig.indicator = v.hero ? 0 : 2; v.rig.brakeLight = false; v.rig.scratch = Math.max(v.rig.scratch, 0.6);
+    // A wreck always shows it: something hangs, some glass is gone, one wheel may leave.
+    if (rng.chance(0.3 + 0.12 * force)) v.wear[10 + rng.int(0, 3)] = 2.2;
+    const F = v.def.half.z, W = v.def.half.x, side = rng.chance(0.5) ? 1 : -1, top = v.geom.clear + v.def.half.y * 1.8;
+    recordHit(v, side * W * 0.5, top, -F * 0.3, 0, -1, 0.2, 0.7 + force * 0.25, dmg);
+    recordHit(v, side * W, v.geom.clear + 0.3, (rng.chance(0.5) ? 1 : -1) * F * 0.62, -side, 0, 0, 0.6 + force * 0.4, dmg);
+    ev.emit('wreck', { victim: v, by, cause, force: clamp(force, 0, 3), pos: { x: v.pos.x, y: v.pos.y, z: v.pos.z } });
+  }
+
+  const lp = v3(), ld = v3(), rel = v3();
+  /** World-space wrapper around recordHit. dir = the way the metal is pushed. */
+  function dentAt(v: Car, p: V3, dx: number, dy: number, dz: number, force: number): void {
+    const s = v.scaleNow || 1; set(rel, p.x - v.pos.x, p.y - v.pos.y, p.z - v.pos.z); unrotate(lp, v.rot, rel); set(rel, dx, dy, dz); unrotate(ld, v.rot, rel);
+    recordHit(v, lp.x / s, lp.y / s, lp.z / s, ld.x, ld.y, ld.z, force / Math.sqrt(v.h.armour * v.up_armour), dmg);
+  }
+  function hurt(v: Car, amount: number, floor: number): void { v.health = Math.max(v.wrecked ? 0 : floor, v.health - amount); }
+
+  // ------------------------------------------------------------------ car against car
+  const LVa = v3(), LVb = v3(), AVa = v3(), dir = v3();
+  function impact(a: Car, b: Car | null, p: V3, nx: number, ny: number, nz: number, speed: number, force: number, by: ActorId): void {
+    ev.emit('impact', { a, b, point: { x: p.x, y: p.y, z: p.z }, normal: { x: nx, y: ny, z: nz }, speed, force: clamp(force, 0, 3), instigator: by });
+  }
+
+  function hitCars(A: Car, B: Car, c: Contact): void {
+    const n = c.normal; let closing = c.speed;
+    const aIn = -(A.preVel.x * n.x + A.preVel.y * n.y + A.preVel.z * n.z), bIn = B.preVel.x * n.x + B.preVel.y * n.y + B.preVel.z * n.z;
+    const flip = bIn > aIn, ram = flip ? B : A, vic = flip ? A : B;
+    set(dir, flip ? n.x : -n.x, flip ? n.y : -n.y, flip ? n.z : -n.z);                                    // rammer -> victim
+    let hx = dir.x, hz = dir.z; const hl = Math.hypot(hx, hz); if (hl > 0.2) { hx /= hl; hz /= hl; } else { const q = Math.hypot(ram.preVel.x, ram.preVel.z) || 1; hx = ram.preVel.x / q; hz = ram.preVel.z / q; }
+    // A tilted contact (nose under a bumper) is still a full-speed hit; only real landings on a roof count as vertical.
+    if (Math.abs(n.y) < 0.85) closing = Math.max(closing, 0.92 * ((ram.preVel.x - vic.preVel.x) * hx + (ram.preVel.z - vic.preVel.z) * hz));
+    if (closing < 1.4) return;
+    const m1 = ram.h.mass * ram.mods.mass, m2 = vic.h.mass * vic.mods.mass, tough = Math.max(1, ram.mods.ram), r1 = 2 * m1 / (m1 + m2), r2 = 2 * m2 / (m1 + m2);
+    const eff = closing * r1 * tough * (ram.hero && !ram.driven ? 1.35 : 1), by = creditOf(ram), t = now();
+    const again = vic.hitMark === ram.id && t - vic.hitTime < 0.25; ram.hitMark = vic.id; vic.hitMark = ram.id; ram.hitTime = vic.hitTime = t;
+    const force = clamp(eff / 13, 0, 3), light = clamp(1500 / m2, 0.12, 1.4), wasDriven = vic.driven;
+    ram.sinceHit = 0; vic.sinceHit = 0; ram.body.linvel(LVa); vic.body.linvel(LVb);
+
+    // How the victim was lying across the rammer's path: from behind, from the side, or head-on.
+    const rs = Math.hypot(ram.preVel.x, ram.preVel.z) || 1, along = (vic.fwd.x * ram.preVel.x + vic.fwd.z * ram.preVel.z) / rs, vicIn = vic.preVel.x * hx + vic.preVel.z * hz;
+    const headOn = vicIn < -4 && along < -0.4, rear = along > 0.55 && vicIn > -2, bulk = m2 > 3000;
+    const ramAhead = Math.abs(ram.fwd.x * hx + ram.fwd.z * hz);                                              // 1 = hit with the nose
+
+    // ---- the rammer keeps its speed
+    if (ram.hero && ram.driven) {
+      const kD = headOn ? 0.62 : rear ? 0.16 : 0.34, heavyK = m2 > m1 ? Math.pow(m2 / m1, 0.7) : 1;
+      const loss = again ? 0 : Math.min(closing * r2 * 0.62, closing * (m2 / (m1 + m2)) * kD * heavyK / (ram.h.shunt * tough));
+      LVa.x = ram.preVel.x - hx * loss; LVa.z = ram.preVel.z - hz * loss; LVa.y = Math.min(Math.max(LVa.y, ram.preVel.y), ram.preVel.y + 1.2 + (bulk ? 2 : 0));
+      ram.body.setLinvel(LVa, true); ram.body.angvel(AVa); const calm = bulk && headOn ? 0.8 : 0.3; AVa.x *= calm; AVa.z *= calm; AVa.y = clamp(AVa.y * 0.4, -2.2, 2.2); ram.body.setAngvel(AVa, true);
+      ram.stun = Math.max(ram.stun, clamp(loss * 0.022, 0.03, 0.5));
+      const dF = bulk ? (headOn ? 1 : rear ? 0.55 : 0.8) : headOn ? 0.45 : rear ? 0.12 : 0.28, selfHit = closing * r2 * dF / tough, lim = 34 * ram.h.armour * ram.up_armour;
+      if (!again) { dentAt(ram, c.point, -dir.x, -dir.y, -dir.z, clamp(selfHit / 13, 0, 3)); hurt(ram, selfHit / lim * 0.3, 0.12); }
+      if (selfHit > lim && tough <= 1) { ram.killer = vic.id; wreck(ram, vic.hero ? vic.id : 0, vic.hero ? 'ram' : 'pileup', selfHit / 14); const q = ram.preVel.x * hx + ram.preVel.z * hz, keep = vicIn * (bulk ? 0.6 : 0.3) + q * (bulk ? 0.05 : 0.35); crash(ram, -hx, -hz, ram.preVel.x - hx * (q - keep), ram.preVel.z - hz * (q - keep), closing * 0.7); }
+    } else if (!again) { dentAt(ram, c.point, -dir.x, -dir.y, -dir.z, clamp(closing * r2 / 18, 0, 3)); if (!ram.wrecked && ram.kind === 'traffic' && closing > 4) loosen(ram, closing); }
+
+    // ---- the victim flies
+    credit(vic, by);
+    if (!again) {
+      dentAt(vic, c.point, dir.x, dir.y, dir.z, force); vic.stun = Math.max(vic.stun, clamp(eff * 0.022, 0.08, 0.7));
+      const ramAlong = LVa.x * hx + LVa.z * hz, need = ramAlong * 1.02 + (closing > 6 ? 1.2 + Math.min(1.5, closing * 0.04) : 0.3), have = LVb.x * hx + LVb.z * hz;
+      const nose = ram.driven && ramAhead > 0.6 ? 1 : 0.5, scoop = ram.geom.nose < 0.08 && ramAhead > 0.6 ? 1.6 : 1;
+      if (ram.hero && ram.driven && have < need && !(bulk && tough <= 1 && m2 > m1 * 3)) { LVb.x += hx * (need - have); LVb.z += hz * (need - have); }
+      if (vic.kind === 'traffic' && eff > 7) {
+        // The fun part: up, over and round. Lighter cars fly higher. Rammers from behind lift the tail.
+        const k = (eff - 6) * light * tough, lift = Math.min(ram.hero ? 12 : 6, k * (ram.hero ? 0.36 : 0.15) * nose * scoop * rng.range(0.75, 1.2));
+        const off = ((c.point.x - vic.pos.x) * hz - (c.point.z - vic.pos.z) * hx) / vic.def.half.x;           // hit left or right of centre
+        LVb.y = Math.max(LVb.y, 0) + lift;
+        tumble(vic, hx, hz, Math.min(8, k * 0.27), clamp(off, -1.4, 1.4) * Math.min(7, k * 0.22) + rng.range(-1, 1) * Math.min(2.5, k * 0.09), Math.min(5, k * 0.15));
+      } else if (vic.hero && vic.driven) {
+        // A shove between racers: strong sideways, readable, never a random spin.
+        const push = Math.min(9, eff * 0.32) * (vic.kind === 'player' ? 0.7 : 1); LVb.x += hx * push * light; LVb.z += hz * push * light; LVb.y = Math.min(LVb.y, vic.preVel.y + 1.5);
+        vic.body.angvel(AVa); AVa.x *= 0.5; AVa.z *= 0.5; AVa.y = clamp(AVa.y, -3, 3); vic.body.setAngvel(AVa, true);
+      }
+      vic.body.setLinvel(LVb, true); if (vic.drifting) endDrift(vic, env, vic.speed);
+    }
+
+    // ---- wrecked, loose, or just bruised
+    // (the car that wrecked you does not count as payback in the same crash)
+    const payback = ram.kind === 'player' && ram.wrecked && (ram.wreckTime > 0.8 || vic.id !== ram.killer);
+    let lim = vic.hero ? HERO_WRECK * vic.h.armour * vic.up_armour * (vic.kind === 'player' ? 1.4 : 1) : POD_WRECK * vic.h.armour;
+    if (payback) lim *= vic.hero ? 0.22 : 0.45;
+    if (vic.mods.ram > 1 && ramAhead < 0.5) lim *= 3;
+    if (!vic.wrecked) {
+      if (eff > lim || (vic.kind === 'traffic' && vic.health - eff / lim * 0.6 <= 0)) { vic.killer = ram.id; wreck(vic, by, payback ? 'payback' : ram.hero ? 'ram' : 'pileup', force); }
+      else { hurt(vic, eff / lim * 0.6, vic.hero ? 0.12 : 0.01); if (vic.kind === 'traffic' && eff > 3.5) loosen(vic, eff); }
+    }
+    if (closing > 2) impact(ram, vic, c.point, -dir.x, -dir.y, -dir.z, closing, force, by);
+    // Traffic wedging a stopped racer: no lingering tyre lock.
+    if (wasDriven && vic.driven && eff < 3) vic.stun = Math.min(vic.stun, 0.12);
+  }
+  /** Throw a car about: tip = tail up over the nose along (hx, hz), yaw = spin, roll = random twist. rad/s. */
+  function tumble(v: Car, hx: number, hz: number, tip: number, yaw: number, roll: number): void {
+    v.body.angvel(AVa); tip *= rng.range(0.6, 1.15); roll *= rng.range(-1, 1);
+    AVa.x += hz * tip + hx * roll; AVa.y += yaw; AVa.z += -hx * tip + hz * roll; v.body.setAngvel(AVa, true);
+  }
+  /** A racer that just wrecked against something solid: stops, climbs, goes over. */
+  function crash(v: Car, nx: number, nz: number, tx: number, tz: number, hit: number): void {
+    const big = clamp(1500 / v.h.mass, 0.4, 1.2), out = 1.5 + hit * 0.07; v.body.linvel(LVa);
+    LVa.x = tx * 0.8 + nx * out; LVa.z = tz * 0.8 + nz * out; LVa.y = Math.max(LVa.y, 0) + clamp(hit * 0.16, 2.5, 8) * big; v.body.setLinvel(LVa, true); copy(v.vel, LVa);
+    tumble(v, -nx, -nz, clamp(hit * 0.13, 2, 6.5) * big, rng.range(-1, 1) * 2.5, clamp(hit * 0.1, 1, 4) * big);
+  }
+  function loosen(v: Car, eff: number): void {
+    if (v.loose) return; v.loose = true; v.stun = Math.max(v.stun, clamp(eff * 0.03, 0.2, 0.8)); v.rig.indicator = 2; v.rig.brakeLight = false; v.restT = 0;
+  }
+
+  // ------------------------------------------------------------------ car against everything else
+  function hitOther(v: Car, o: ColliderRef, c: Contact, s: number): void {
+    const n = c.normal, nx = n.x * s, ny = n.y * s, nz = n.z * s;                                          // from the thing into the car
+    let k = 1, by: ActorId = 0, cause: EventMap['wreck']['cause'] = 'wall';
+    if (o.kind === 'debris') { k = 0.16; by = o.until > now() ? o.instigator : 0; cause = 'pileup'; }
+    else if (o.kind === 'setpiece') { by = o.instigator; cause = 'setpiece'; k = by && by !== v.id ? 1 : 0.6; }
+    else if (o.kind === 'prop') k = 0.4;
+    else return;                                                                                         // the world is measured in worldHit
+    const eff = c.speed * k; if (eff < 2.5) return;
+    if (by && by !== v.id) credit(v, by);
+    if (o.kind === 'debris' || o.kind === 'setpiece') if (v.instigator && v.instigatorUntil > now()) o.instigator = o.instigator || creditOf(v);
+    v.sinceHit = 0; dentAt(v, c.point, -nx, -ny, -nz, clamp(eff / 13, 0, 3)); v.stun = Math.max(v.stun, clamp(eff * 0.012, 0, 0.4));
+    impact(v, null, c.point, nx, ny, nz, c.speed, eff / 13, by || creditOf(v));
+    if (v.wrecked) return;
+    if (o.kind === 'setpiece' && ny < 0.6 && eff > (v.hero ? 24 * v.h.armour : 10)) wreck(v, by, cause, eff / 12);
+    else { hurt(v, eff / 90, v.hero ? 0.12 : 0.01); if (v.kind === 'traffic' && eff > 4) loosen(v, eff); }
+  }
+
+  phys.onContact((c) => {
+    const a = c.a, b = c.b;
+    if (a.kind === 'vehicle') { if (b.kind === 'vehicle') hitCars(a.vehicle as Car, b.vehicle as Car, c); else hitOther(a.vehicle as Car, b, c, 1); }
+    else if (b.kind === 'vehicle') hitOther(b.vehicle as Car, a, c, -1);
+  });
+
+  // ---- walls and ground. Contact START events are not enough (one big mesh can be floor and wall), so every step in
+  // which the solver changed a car's speed we look at its contacts.
+  const wall = { found: false, vn: 0, n: v3(), p: v3(), floor: 0 }, mn = v3(), mp = v3(), mw = v3(), scrape: EventMap['scrape'] = { v: null!, point: v3(), speed: 0 };
+  let polled: Car = null!, polledOther: import('@dimforge/rapier3d-compat').Collider = null!;
+  const onManifold = (m: any, flipped: boolean) => {
+    // Not the solver contacts: Rapier reports none of those for triangle meshes. The car is always the convex shape, so its own points are safe to use.
+    const cnt: number = m.numContacts(); if (!cnt) return;
+    const q = m.normal(mn), k = flipped ? 1 : -1, nx = q.x * k, ny = q.y * k, nz = q.z * k; let x = 0, y = 0, z = 0, near = 0;
+    for (let i = 0; i < cnt; i++) {
+      if (m.contactDist(i) > 0.06) continue; const p = flipped ? m.localContactPoint2(i, mp) : m.localContactPoint1(i, mp); if (!p) continue;
+      rotate(mw, polled.rot, p); x += mw.x + polled.pos.x; y += mw.y + polled.pos.y; z += mw.z + polled.pos.z; near++;
+    }
+    if (!near) return;
+    const pv = polled.preVel, vn = -(pv.x * nx + pv.y * ny + pv.z * nz);
+    // The road itself. Big meshes sometimes report a tilted normal for it, so anything as low as the floor pan counts too.
+    const low = polled.driven && polled.grounded > 1 && ny > 0.12 && (x / near - polled.pos.x) * polled.up.x + (y / near - polled.pos.y) * polled.up.y + (z / near - polled.pos.z) * polled.up.z < (polled.geom.clear * 0.5 + 0.06) * polled.scaleNow;
+    if (ny > 0.62 || low) { wall.floor = Math.max(wall.floor, vn); if (!polled.driven && vn > wall.vn && !wall.found) { wall.vn = vn; set(wall.n, nx, ny, nz); set(wall.p, x / near, y / near, z / near); } return; }
+    if (!wall.found || vn > wall.vn) { wall.found = true; wall.vn = vn; set(wall.n, nx, ny, nz); set(wall.p, x / near, y / near, z / near); }
+  };
+  const onOther = (o: import('@dimforge/rapier3d-compat').Collider) => {
+    const ref = phys.ref(o.handle); if (!ref || ref.kind === 'vehicle' || ref.kind === 'debris') return;
+    polledOther = o; phys.world.contactPair(polled.collider, o, onManifold);
+  };
+
+  function worldHit(v: Car, dt: number): void {
+    const pv = v.preVel, gy = phys.gravity * v.mods.gravity * dt, dx = v.vel.x - pv.x, dy = v.vel.y - pv.y + gy, dz = v.vel.z - pv.z, dv = dx * dx + dy * dy + dz * dz;
+    if (v.touching > 0) v.touching -= dt;
+    if (v.scrapeT > 0) v.scrapeT -= dt; if (v.worldHitT > 0) v.worldHitT -= dt;
+    if (dv < 0.0009 || (!v.hero && dv < (v.driven ? 9 : 0.5))) return;
+    wall.found = false; wall.vn = 0; wall.floor = 0; polled = v; phys.world.contactPairsWith(v.collider, onOther);
+    if (wall.found || wall.floor > 0) v.touching = 0.12;
+    if (!v.driven) {                                                                                      // tumbling: bangs and dents
+      if (wall.vn > 4 && v.worldHitT <= 0) {
+        const f = wall.vn / 15, n = wall.n; v.worldHitT = 0.16; dentAt(v, wall.p, -n.x, -n.y, -n.z, Math.min(1.6, f * 0.8)); impact(v, null, wall.p, n.x, n.y, n.z, wall.vn, f, creditOf(v));
+        if (!v.wrecked && wall.vn > POD_WRECK * 1.1) wreck(v, v.instigatorUntil > now() ? v.instigator : 0, 'wall', f);
+      } else if (v.speed > 6 && v.scrapeT <= 0 && v.touching > 0) { v.scrapeT = 0.05; scrape.v = v; copy(scrape.point, wall.vn > 0 ? wall.p : v.pos); scrape.speed = v.speed; ev.emit('scrape', scrape); }
+      return;
+    }
+    // Roof or door slammed into the ground hard: it counts as a crash, landing on the wheels does not.
+    if (wall.floor > 17 && v.up.y < 0.3) { dentAt(v, v.pos, 0, 1, 0, 1); wreck(v, v.instigatorUntil > now() ? v.instigator : 0, 'fall', wall.floor / 14); return; }
+    if (wall.floor > 0 && v.grounded > 1) floorScrape(v);
+    if (!wall.found) return;
+    if (!v.hero) { if (wall.vn > 7) { dentAt(v, wall.p, -wall.n.x, 0, -wall.n.z, wall.vn / 16); impact(v, null, wall.p, wall.n.x, wall.n.y, wall.n.z, wall.vn, wall.vn / 14, creditOf(v)); loosen(v, wall.vn); } return; }
+    hitWall(v, wall.vn, wall.n, wall.p);
+  }
+
+  /** The belly touched the road while the wheels carry the car: the springs own this, the collider must not kick or brake it. */
+  function floorScrape(v: Car): void {
+    const pv = v.preVel, pa = v.preAng, b = v.body;
+    if (!wall.found) { v.vel.x = pv.x; v.vel.z = pv.z; } v.vel.y = clamp(v.vel.y, pv.y - 1, Math.max(pv.y, 0) + 0.6); b.setLinvel(v.vel, true);
+    set(v.ang, pa.x * 0.8, wall.found ? v.ang.y : pa.y, pa.z * 0.8); b.setAngvel(v.ang, true);
+  }
+  /** A driven car meets something solid. Shallow: slide along it. Steep and fast: wreck. Never stick. */
+  function hitWall(v: Car, vn: number, n: V3, p: V3): void {
+    const hl = Math.hypot(n.x, n.z) || 1, nx = n.x / hl, nz = n.z / hl, pv = v.preVel, sp = Math.hypot(pv.x, pv.z), inx = -(pv.x * nx + pv.z * nz);
+    copy(v.wallN, n); v.wallN.x = nx; v.wallN.y = 0; v.wallN.z = nz; if (v.wallT <= 0) v.wallSide = 0; v.wallT = 0.22;
+    const tx = pv.x + nx * inx, tz = pv.z + nz * inx, ts = Math.hypot(tx, tz);                                // speed along the wall
+    const steep = sp > 1 ? inx / sp : 1, shoved = v.instigatorUntil > now() && v.sinceHit < 1.6, tough = Math.max(1, v.mods.ram);
+    if (inx > 2.2) {
+      const lim = WALL_WRECK * v.h.armour * v.up_armour * tough * (shoved ? 0.62 : 1) * (v.kind === 'rival' ? 1.15 : 1);
+      const f = inx / 14 / tough;
+      if (v.worldHitT <= 0) { v.worldHitT = 0.12; dentAt(v, p, -nx, 0, -nz, clamp(f * (0.35 + steep * 0.75), 0, 3)); hurt(v, inx * steep / (lim * 3.2), 0.12); impact(v, null, p, nx, 0, nz, inx, f, creditOf(v)); v.sinceHit = Math.min(v.sinceHit, inx > 8 ? 0 : 99); }
+      if (inx > lim && steep > (shoved ? 0.3 : 0.53)) { wreck(v, shoved ? v.instigator : 0, 'wall', f); crash(v, nx, nz, tx, tz, inx); return; }
+      if (v.drifting) endDrift(v, env, sp);
+      // Redirect: keep what runs along the wall, give a small push off it.
+      const keep = 1 - Math.min(0.35, 0.0045 * inx * (0.4 + steep)), out = Math.min(4.5, 0.6 + inx * 0.1) * Math.max(1, v.mods.bounce * 0.8);
+      v.body.linvel(LVa); LVa.x = tx * keep + nx * out; LVa.z = tz * keep + nz * out; LVa.y = Math.min(LVa.y, pv.y + 1); v.body.setLinvel(LVa, true); copy(v.vel, LVa);
+      v.body.angvel(AVa); AVa.x *= 0.4; AVa.z *= 0.4; AVa.y *= steep > 0.75 ? 0.6 : 0.25; v.body.setAngvel(AVa, true);
+      v.stun = Math.max(v.stun, steep > 0.6 ? clamp(inx * 0.012, 0, 0.35) : 0);
+    }
+    if (ts > 5 && v.scrapeT <= 0) { v.scrapeT = 0.03; v.rig.scratch = Math.min(1, v.rig.scratch + 0.004); scrape.v = v; copy(scrape.point, p); scrape.speed = ts; ev.emit('scrape', scrape); }
+  }
+
+  // ------------------------------------------------------------------ explosions (physics already pushed the bodies)
+  ev.on('explosion', (e) => {
+    for (const v of list) {
+      const dx = v.pos.x - e.pos.x, dy = v.pos.y + 0.6 - e.pos.y, dz = v.pos.z - e.pos.z, d = Math.hypot(dx, dy, dz); if (d > e.radius) continue;
+      const k = (1 - d / e.radius) * e.power, l = d || 1; if (k < 1.5) continue;
+      credit(v, e.instigator); v.sinceHit = 0; v.stun = Math.max(v.stun, clamp(k * 0.05, 0.1, 0.8)); v.body.wakeUp(); v.asleep = false;
+      set(rel, v.pos.x - dx / l, v.pos.y + 0.6 - dy / l, v.pos.z - dz / l); dentAt(v, rel, dx / l, dy / l, dz / l, clamp(k / 7, 0, 2.5));
+      const lim = v.hero ? 17 * Math.sqrt(v.h.armour) * (v.kind === 'player' ? 1.3 : 1) : 6 * v.h.armour;
+      if (k > lim) wreck(v, e.instigator, 'setpiece', k / 9); else { hurt(v, k / lim * 0.4, v.hero ? 0.12 : 0.01); if (v.kind === 'traffic' && k > 2.5) loosen(v, k); }
+    }
+  });
+
+  // ------------------------------------------------------------------ rescue
+  function rescue(v: Car): void {
+    let p: V3 = { x: v.pos.x, y: v.pos.y + 0.3, z: v.pos.z }, head = Math.atan2(-v.aimX, -v.aimZ);
+    if (v.up.y > 0.4) head = Math.atan2(-v.fwd.x, -v.fwd.z);
+    try { const r = g.world?.resetPoint(v.pos, head); if (r) { p = r.pos; head = r.heading; } } catch { /* world not ready yet */ }
+    if (v.kind === 'player') auto = true; self.place(v, p, head, 10, true); auto = false;
+  }
+  let auto = false;
+  function checkStuck(v: Car, dt: number): void {
+    if (!v.hero) return;
+    const bottom = floorY(v); if (v.pos.y < bottom) { if (v.wrecked && v.kind === 'player' && !self.autoReset) return; rescue(v); return; }
+    if (v.wrecked) return;
+    const inp = v.input, wait = v.kind === 'player' ? 1.2 : 2.6;
+    v.flipT = v.up.y < 0.4 && v.grounded < 2 && v.speed < 7 ? v.flipT + dt : 0;
+    const trying = inp.throttle > 0.3 || inp.brake > 0.3;
+    v.stuckT = trying && v.speed < 1.4 && (v.touching > 0 || v.grounded < 3) ? v.stuckT + dt : Math.max(0, v.stuckT - dt * 2);
+    if ((v.flipT > wait || v.stuckT > wait) && (v.kind !== 'player' || self.autoReset)) rescue(v);
+  }
+  /** Below this a car has fallen out of the world. */
+  function floorY(v: Car): number {
+    if ((frame + v.id) % 20) return v.pos.y < -400 ? 1e9 : -1e9;
+    try { const y = g.world?.groundY(v.pos.x, v.pos.z); return Number.isFinite(y) ? (y as number) - 12 : -150; } catch { return -150; }
+  }
+
+  /** Slipstream for racers: works for everybody the same. */
+  function drafting(): void {
+    for (const v of list) {
+      if (!v.hero) continue; let best = 0;
+      if (v.driven && v.speed > 24) for (const o of list) {
+        if (o === v || o.speed < 18) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, ahead = dx * v.fwd.x + dz * v.fwd.z; if (ahead < 4 || ahead > 26) continue;
+        const side = Math.abs(dx * v.right.x + dz * v.right.z); if (side > 1.9 || Math.abs(o.pos.y - v.pos.y) > 2.5 || o.fwd.x * v.fwd.x + o.fwd.z * v.fwd.z < 0.8) continue;
+        best = Math.max(best, (1 - (ahead - 4) / 24) * (1 - side / 2.6));
+      }
+      v.draft += (best - v.draft) * 0.3;
+    }
+  }
+
+  // ------------------------------------------------------------------ the system
+  function retire(v: Car): void {
+    const i = list.indexOf(v); if (i < 0) return;
+    list.splice(i, 1); ids.delete(v.id); v.boosting = false; v.drifting = false;
+    v.body.setLinvel({ x: 0, y: 0, z: 0 }, false); v.body.setAngvel({ x: 0, y: 0, z: 0 }, false); v.body.setTranslation({ x: 0, y: -900, z: 0 }, false); v.body.setEnabled(false);
+    let p = pool.get(v.def.id); if (!p) pool.set(v.def.id, (p = [])); p.push(v);
+  }
+  let player = create(g.save?.d?.car && DEFS[g.save.d.car] ? g.save.d.car : 'rivet', 'player', { x: 0, y: 0, z: 0 }, 0, { id: 1, glow: 0x29e0ff });
+  tune(player);
+
+  self = {
+    id: 'vehicles', list, get player() { return player; }, defs: DEFS, autoReset: true, stats,
+    byId: (id) => ids.get(id),
+    spawn: (defId, kind, pos, heading, opts) => create(defId, kind, pos, heading, opts),
+    despawn(v) { if (v !== player) retire(v as Car); },
+    /** The player's Vehicle OBJECT changes: always read `g.vehicles.player`, never keep it. */
+    setPlayerCar(defId, o = {}) {
+      if (!DEFS[defId]) return; const old = player, head = Math.atan2(-old.fwd.x, -old.fwd.z), look = { paint: old.paint, paint2: old.paint2, glow: old.glow, ...o };
+      retire(old); player = create(defId, 'player', old.pos, head, { ...look, id: 1 }); player.boost = old.boost; player.boostMax = old.boostMax; player.wetGrip = old.wetGrip; tune(player);
+    },
+    place(v0, pos, heading, speed, repair) {
+      const v = v0 as Car; tune(v); put(v, pos, heading, speed, repair); if (v.kind === 'player') ev.emit('playerReset', { instant: !auto });
+    },
+    wreck(v0, by, cause, force) {
+      const v = v0 as Car; if (v.wrecked) return; wreck(v, by, cause, force); v.body.linvel(LVa);
+      if (LVa.y < 1.5) { LVa.y = Math.max(LVa.y, 0) + (1.6 + force) * clamp(1500 / v.h.mass, 0.35, 1.2); v.body.setLinvel(LVa, true); tumble(v, v.fwd.x, v.fwd.z, rng.range(-1.5, 2), rng.range(-2, 2), 2.5); }   // nobody hit it: it still has to look like something happened
+    },
+    damage(v0, point, d, force) {
+      const v = v0 as Car; dentAt(v, point, d.x, d.y, d.z, force); hurt(v, force * 0.08 / (v.h.armour * v.up_armour), v.hero ? 0.12 : 0.01); v.body.wakeUp(); v.asleep = false;
+    },
+    repair(v0, amount) { const v = v0 as Car; if (v.wrecked) return; v.health = clamp01(v.health + amount); if (v.health > 0.98) clearDamage(v); },
+    credit: (v, by) => credit(v as Car, by),
+    kick(v0, j, at) {
+      const v = v0 as Car; v.asleep = false; if (at) v.body.applyImpulseAtPoint(j, at, true); else v.body.applyImpulse(j, true);
+      const dv = Math.hypot(j.x, j.y, j.z) / (v.h.mass * v.mods.mass); if (dv > 2) { v.stun = Math.max(v.stun, Math.min(0.5, dv * 0.03)); if (v.kind === 'traffic' && dv > 3) loosen(v, dv); }
+    },
+    nearby(pos, r, out) {
+      out.length = 0; const r2 = r * r;
+      for (const v of list) { const dx = v.pos.x - pos.x, dy = v.pos.y - pos.y, dz = v.pos.z - pos.z; if (dx * dx + dy * dy + dz * dz < r2) out.push(v); }
+      return out;
+    },
+    fixedUpdate(dt) {
+      const t0 = performance.now(); frame++; if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
+      for (let i = 0; i < list.length; i++) stepCar(list[i], env, dt);
+      stats.ms = performance.now() - t0;
+    },
+    postPhysics(dt) {
+      const t0 = performance.now(); let awake = 0;
+      for (let i = 0; i < list.length; i++) {
+        const v = list[i]; readCar(v, dt); if (v.asleep) continue; awake++;
+        if (v.hero || !v.driven) worldHit(v, dt);
+        stepParts(v, dt, dmg);
+      }
+      for (let i = 0; i < list.length; i++) if (list[i].hero) checkStuck(list[i], dt);
+      stats.awake = awake; stats.total = list.length; stats.ms += performance.now() - t0;
+    },
+    /** New run. Traffic and rivals are cleared by the modules that own them. */
+    reset() {
+      const m = player.mods; m.mass = m.scale = m.ram = m.bounce = m.gravity = 1; player.boost = 0; player.boostMax = 1; self.autoReset = true; tune(player);
+    },
+  };
+  return self;
+}

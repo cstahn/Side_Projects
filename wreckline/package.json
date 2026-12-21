@@ -11,12 +11,16 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/haptics": "^9.0.0",
+    "@capacitor/ios": "^9.2.0",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@fontsource/anton": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "typescript": "^7.1.2",

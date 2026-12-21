@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WRECKLINE interface workbench</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#05060f}#bg{position:fixed;inset:0;width:100%;height:100%}</style>
+</head>
+<body>
+<!-- States and options: see the header of src/ui/dev/dev.ts -->
+<canvas id="bg"></canvas>
+<script>window.__ready = false; addEventListener('hashchange', () => location.reload());</script>
+<script type="module" src="/src/ui/dev/dev.ts"></script>
+</body>
+</html>

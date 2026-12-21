@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- WRECKLINE collects nothing, tracks nobody and talks to no server.
+     NSPrivacyAccessedAPITypes is empty on purpose: neither our Swift code nor Capacitor 9 or its Haptics plugin calls
+     UserDefaults, file timestamps, disk space, boot time or active keyboards. Saves live in the web view's localStorage.
+     Adding a plugin? Run: node tools/store/check.mjs   (it searches the native sources again). -->
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array/>
+</dict>
+</plist>

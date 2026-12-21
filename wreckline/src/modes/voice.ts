@@ -1,0 +1,86 @@
+/**
+ * THE ANNOUNCER of the Overkill & Sons demolition show. Dry, a little too pleased, never mean.
+ * Titles stay under 16 letters so they fit the big call-out; the joke goes in the second line.
+ * Rivals speak for themselves (src/rivals), streaks and laps are called by the HUD, so none of that is in here.
+ */
+import type { Game } from '../core/contracts';
+
+export type Tone = 'good' | 'bad' | 'hot' | 'cool';
+type Line = readonly [string, string];
+const L = {
+  // ---- any mode
+  tenSeconds: [['10 SECONDS', 'Bank it or lose it'], ['10 SECONDS', 'Spend everything'], ['10 SECONDS', 'Break something nice']],
+  time: [['TIME!', 'Step away from the city'], ['TIME!', 'Pens down, bumpers up'], ['TIME!', 'The bill is in the post']],
+  weather: [['WEATHER', 'Management blames the sky'], ['WEATHER', 'Umbrellas are not provided'], ['WEATHER', 'The road has opinions now']],
+  // ---- race
+  perfect: [['PERFECT START', 'The lights blinked first'], ['PERFECT START', 'Left a tyre-shaped apology'], ['PERFECT START', 'Rude, but legal']],
+  good: [['GOOD START', 'Nearly showed off'], ['GOOD START', 'The clutch forgives you']],
+  keen: [['TOO KEEN', 'Boost on GO, not before'], ['TOO KEEN', 'The light was still thinking']],
+  lead: [['FIRST PLACE', 'The view improves'], ['FIRST PLACE', 'Now do not look back'], ['IN THE LEAD', 'Everyone knows where you are'], ['IN THE LEAD', 'Target acquired: you']],
+  lostLead: [['LEAD LOST', 'It was only borrowed'], ['LEAD LOST', 'They seemed keen on it']],
+  up: [['UP TO {p}', 'Keep climbing'], ['UP TO {p}', 'One bumper at a time'], ['{p} NOW', 'Politeness is over']],
+  down: [['DOWN TO {p}', 'They came through sideways'], ['{p} NOW', 'Still plenty of road'], ['DOWN TO {p}', 'Shall we call it a tactic?']],
+  last: [['LAST PLACE', 'Nobody behind you. Smash freely'], ['LAST PLACE', 'Great view of the wreckage']],
+  lastLap: [['', 'Leave nothing standing'], ['', 'The insurance ends here']],
+  route: [['ROUTE CHANGED', 'The map apologises'], ['ROUTE CHANGED', 'City planning by crane']],
+  wrongWay: [['WRONG WAY', 'Bold. Incorrect. Turn round']],
+  win: [['WINNER', 'The city needs a moment'], ['WINNER', 'And mostly in one piece'], ['WINNER', 'Overkill & Sons are weeping. Happily']],
+  podium: [['{p} PLACE', 'There is a step for that'], ['{p} PLACE', 'Close enough to smell it']],
+  finish: [['{p} PLACE', 'The scenery came off worse'], ['{p} PLACE', 'You took the scenic route. All of it'], ['{p} PLACE', 'Points for enthusiasm']],
+  wreckedHome: [['FINISHED. SORT OF', 'Crossed the line in instalments'], ['A LINE IS A LINE', 'The roof arrived first']],
+  photo: [['PHOTO FINISH', 'By a coat of paint']],
+  lastOrders: [['LAST ORDERS', 'They are packing up the finish line']],
+  // ---- arena
+  bowlIn: [['WRECK THEM ALL', 'Wrecks pay. Being wrecked costs'], ['NO ROAD. NO RULES', 'One rule: hit things']],
+  double: [['DOUBLE DAMAGE', '30 seconds of bad decisions'], ['DOUBLE DAMAGE', 'Everything counts twice']],
+  whole: [['NOT A SCRATCH', 'Never wrecked. Suspicious']],
+  king: [['TOP OF THE BOWL', 'Heavy hangs the bumper'], ['TOP OF THE BOWL', 'Everyone has noticed']],
+  patched: [['PATCHED UP', 'Mostly tape']],
+  outside: [['WRONG PARTY', 'The Bowl is behind you']],
+  hatTrick: [['{n} IN A ROW', 'Leave some for the others'], ['{n} IN A ROW', 'Somebody hide the insurance']],
+  // ---- pile-up
+  launch: [['AIM FOR TROUBLE', 'The junction. All of it'], ['NO BRAKES', 'You will not be needing them'], ['STRAIGHT ON', 'Stop when something stops you']],
+  impact: [['CONTACT', 'Steer the wreck'], ['AND WE ARE IN', 'Steer. Then DETONATE'], ['MIND THE GAP', 'There is no gap']],
+  charged: [['DETONATOR READY', 'Do press the red one'], ['DETONATOR READY', 'Go on then'], ['DETONATOR READY', 'Nobody is looking']],
+  boom: [['KABOOM', 'x{n}'], ['HOP', 'That was the engine'], ['AGAIN!', 'The bill winced']],
+  lastBang: [['LAST BANG', 'On the house']],
+  heavy: [['BILL x{n}', 'That was not a small one'], ['BILL x{n}', 'Somebody owned that']],
+  piece: [['BILL x{n}', 'That was load-bearing']],
+  missed: [['TOWED AWAY', 'The junction sends its regards'], ['TOO CAREFUL', 'We cannot invoice a near miss']],
+  star: [['STAR {n}', 'The accountants are sweating'], ['STAR {n}', 'Another zero, please']],
+  // ---- roam
+  roam: [['FREE ROAM', 'Nothing here is load-bearing. Probably'], ['FREE ROAM', 'Demolition starts at dawn. Get ahead']],
+  rush: [['MIDNIGHT RUSH', 'Two minutes. Bank everything'], ['MIDNIGHT RUSH', 'Two minutes to ruin a city']],
+  minute: [['1 MINUTE', 'Half the time, twice the damage'], ['1 MINUTE', 'Panic politely']],
+} satisfies Record<string, readonly Line[]>;
+export type Cue = keyof typeof L;
+export const LINES: Record<Cue, readonly Line[]> = L;
+
+export const ordinal = (n: number) => n + (n % 100 > 10 && n % 100 < 14 ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] ?? 'TH');
+
+/** Picks lines without repeating itself and keeps quiet when it has only just spoken. */
+export class Voice {
+  private last = new Map<Cue, number>(); private at = -9;
+  constructor(private g: Game) {}
+  reset(): void { this.at = -9; }
+  /** `gap`: skip this line when something was said less than that many seconds ago. 0 = always say it. */
+  say(cue: Cue, tone: Tone, gap = 0, p?: string, sub?: string): boolean {
+    const now = this.g.time.now; if (gap > 0 && now - this.at < gap) return false; this.at = now;
+    const a = LINES[cue], was = this.last.get(cue) ?? -1; let i = Math.floor(Math.random() * a.length); if (i === was) i = (i + 1) % a.length; this.last.set(cue, i);
+    const f = (s: string) => (p === undefined ? s : s.replace(/\{[pn]\}/g, p)); this.g.ui.callout(f(a[i][0]), sub ?? f(a[i][1]), tone); return true;
+  }
+}
+
+// ------------------------------------------------------------------ headlines for the results screen
+const pick = (a: readonly string[]) => a[Math.floor(Math.random() * a.length)];
+const ONE = ['WARM-UP LAP', 'A SOLID DENT', 'IT IS A START'], TWO = ['PROPERLY WRECKED', 'THAT LEFT A MARK', 'CITY OF BITS'], THREE = ['THE CITY NOTICED', 'ACT OF YOU', 'NOTHING LEFT TO HIT'];
+export function headline(o: { mode: string; place: number; stars: number; wreckedHome?: boolean; whole?: boolean; missed?: boolean; dnf?: boolean }): string {
+  if (o.mode === 'race') {
+    if (o.dnf) return pick(['THEY WENT HOME', 'LIGHTS OUT']); if (o.wreckedHome) return pick(['HOME IN PIECES', 'ARRIVED. SEPARATELY']);
+    if (o.place === 1) return pick(['KING OF THE NIGHT', 'FIRST AND LOUDEST', 'CATCH ME AT DAWN']); if (o.place <= 3) return pick(['ON THE PODIUM', 'SHINY ENOUGH', 'NEARLY FAMOUS']);
+    return o.stars >= 2 ? pick(['SLOW BUT COSTLY', 'LOST THE RACE, WON THE FIGHT']) : pick(['THE LONG WAY ROUND', 'ROADWORKS AHEAD', 'WARMING UP']);
+  }
+  if (o.mode === 'arena') { if (o.whole) return pick(['UNTOUCHED', 'NOT EVEN A SCRATCH']); if (o.place === 1) return pick(['LORD OF THE BOWL', 'LAST LAUGH']); if (o.place <= 3) return pick(['A GOOD SHOVE', 'BRUISED. PLEASED']); return pick(['PUNCHBAG', 'SPARE PARTS']); }
+  if (o.mode === 'pileup') { if (o.missed) return pick(['MISSED THE LOT', 'EXCELLENT PARKING']); return o.stars === 3 ? pick(['TOTAL WRITE-OFF', 'CLOSED UNTIL FURTHER NOTICE']) : o.stars === 2 ? pick(['EXPENSIVE MORNING', 'NICE BIG INVOICE']) : o.stars === 1 ? pick(['BIT OF A BUMP', 'CASH OR CARD?']) : pick(['MINOR SCUFF', 'IT WILL BUFF OUT']); }
+  return o.stars === 3 ? pick(THREE) : o.stars === 2 ? pick(TWO) : pick(ONE);
+}

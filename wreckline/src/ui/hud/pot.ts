@@ -1,0 +1,91 @@
+/** The chain pot: rolling number, multiplier, draining clock, last action, and the BANK tap. Also the banked / fumbled / lost moments. */
+import type { Game } from '../../core/contracts';
+import type { EventMap } from '../../core/types';
+import { Bar, Digits, Flag, Txt, anim, commas, el, punch } from '../dom';
+import { icon } from '../icons';
+
+export class Pot {
+  readonly root = el('div', 'potwrap');
+  readonly btn = el('button', 'pot');
+  private num = new Digits('pot-num', 11);
+  private xBox = el('div', 'pot-x'); private xTxt: Txt;
+  private bar: Bar; private barEl = el('i');
+  private bank = el('div', 'pot-bank'); private bankTxt: Txt; private bankWord: Txt; private key = el('kbd'); private keyTxt = new Txt(this.key);
+  private risk = el('div', 'pot-risk', 'HIT A RIVAL TO SAVE IT');
+  private tick = el('div', 'ticker'); private tickA: { e: HTMLElement; a: Txt; b: Txt }[] = []; private ti = 0;
+  private streak = el('div', 'streak'); private streakTxt: Txt; private streakBar: Bar; private pips: Flag[] = [];
+  private fx = el('div', 'bankfx'); private fxA: Txt; private fxB: Txt;
+  private on: Flag; private hot: Flag; private risky: Flag; private rich: Flag; private stOn: Flag; private ready: Flag;
+  private shown = 0; private mult = 1; private worth = -1; private hold = 0;
+  /** Set by the HUD: where banked points fly to, in CSS pixels. */
+  target: () => { x: number; y: number } = () => ({ x: 700, y: 30 });
+  onBanked: (n: number) => void = () => {};
+
+  constructor(press: () => void) {
+    const plate = el('div', 'pot-plate'), x = el('b'), bi = el('div', 'pot-bar', this.barEl), bt = el('b'), bw = el('span');
+    this.btn.type = 'button'; this.btn.setAttribute('aria-label', 'Bank the chain'); this.btn.tabIndex = -1;
+    this.xTxt = new Txt(x); this.bar = new Bar(this.barEl); this.bankTxt = new Txt(bt); this.bankWord = new Txt(bw); this.bankWord.set('BANK');
+    this.xBox.append(el('small', '', 'x'), x);
+    this.bank.append(icon('bank'), bw, bt, this.key);
+    this.btn.append(plate, el('div', 'pot-main', this.num.root, this.xBox), bi, this.bank, this.risk);
+    for (let i = 0; i < 2; i++) { const a = el('span'), b = el('b'), e = el('div', 'tick', a, b); this.tick.append(e); this.tickA.push({ e, a: new Txt(a), b: new Txt(b) }); }
+    const sb = el('i'), st = el('span'), pp = el('div', 'pips');
+    for (let i = 0; i < 6; i++) { const p = el('i'); pp.append(p); this.pips.push(new Flag(p, 'on')); }
+    this.streak.append(pp, st, el('div', 'streak-bar', sb)); this.streakTxt = new Txt(st); this.streakBar = new Bar(sb);
+    const fa = el('span', 'bankfx-a'), fb = el('b', 'bankfx-b'); this.fx.append(fa, fb); this.fxA = new Txt(fa); this.fxB = new Txt(fb);
+    this.root.append(this.btn, this.tick, this.streak, this.fx);
+    this.on = new Flag(this.root, 'on'); this.hot = new Flag(this.btn, 'hot'); this.risky = new Flag(this.btn, 'risk'); this.rich = new Flag(this.btn, 'rich'); this.stOn = new Flag(this.streak, 'on'); this.ready = new Flag(this.btn, 'ready');
+    // pointerdown, not click: banking is a reflex
+    this.btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); punch(this.btn, 0.93, 160); });
+  }
+  setKey(k: string | null): void { this.keyTxt.set(k ?? ''); this.key.classList.toggle('off', !k); }
+
+  private lastBase = '';
+  action(e: EventMap['chainAction']): void {
+    const base = e.label.replace(/ x\d+$/, '');
+    if (base === this.lastBase && !e.fresh) { const c = this.tickA[this.ti]; c.a.set(e.label); if (e.points > 0) c.b.set('+' + commas(e.points)); return; }  // "CONES x2" growing to "CONES x3": no new line
+    this.lastBase = base;
+    const t = this.tickA[(this.ti ^= 1)], o = this.tickA[this.ti ^ 1];
+    t.a.set(e.label); t.b.set(e.points > 0 ? '+' + commas(e.points) : '');
+    t.e.classList.toggle('fresh', e.fresh);
+    anim(t.e, [{ transform: 'translateY(70%) scale(1.1)', opacity: 0 }, { transform: 'none', opacity: 1 }], 170, undefined, 'both');
+    anim(o.e, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-60%)', opacity: 0 }], 130, 'ease-in', 'both');
+  }
+  /** kind: banked (safe), fumble (half), lost, saved */
+  moment(kind: 'bank' | 'fumble' | 'lost' | 'saved', amount: number): void {
+    this.fx.className = 'bankfx ' + kind;
+    this.fxA.set({ bank: 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: 'CHAIN LOST', saved: 'PAYBACK. CHAIN SAVED' }[kind]);
+    this.fxB.set((kind === 'lost' ? '-' : '') + commas(amount));
+    this.hold = kind === 'saved' ? 0 : kind === 'lost' ? 0.9 : 0.56;   // a new chain waits until the old number has left
+    if (kind === 'lost') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(1)', offset: 0.12 }, { opacity: 1, transform: 'translate(-4px,0) rotate(-1deg)', offset: 0.6 }, { opacity: 0, transform: 'translate(-14px,46px) rotate(-7deg)' }], 1300, 'ease-in', 'both'); return; }
+    if (kind === 'saved') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1)', offset: 0.15 }, { opacity: 1, transform: 'scale(1)', offset: 0.8 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out', 'both'); return; }
+    const r = this.root.getBoundingClientRect(), t = this.target(), dx = t.x - (r.left + r.width / 2), dy = t.y - (r.top + 28);
+    const a = anim(this.fx, [
+      { opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.18)', offset: 0.1 }, { opacity: 1, transform: 'scale(1)', offset: 0.2 },
+      { opacity: 1, transform: 'scale(1)', offset: 0.62, easing: 'cubic-bezier(.6,0,.9,.5)' }, { opacity: 0.9, transform: `translate(${dx}px,${dy}px) scale(.34)` },
+    ], 900, 'ease-out');
+    if (a) a.onfinish = () => this.onBanked(amount); else this.onBanked(amount);
+  }
+  reset(): void { this.shown = 0; this.mult = 1; this.hold = 0; this.lastBase = ''; for (const t of this.tickA) { t.a.set(''); t.b.set(''); } }
+
+  update(g: Game, dt: number): void {
+    const c = g.score.chain, on = c.active && this.hold <= 0;
+    this.hold = Math.max(0, this.hold - dt);
+    if (this.on.set(on) && on) { this.shown = 0; this.mult = 1; anim(this.btn, [{ transform: 'translateY(-60%) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
+    if (c.active) {
+      const d = c.pot - this.shown;
+      if (d !== 0) { this.shown = Math.abs(d) < 1 ? c.pot : this.shown + d * Math.min(1, dt * 11) + Math.sign(d) * Math.min(Math.abs(d), 40 * dt); this.num.set(commas(this.shown)); }
+      if (c.mult !== this.mult) {
+        const up = c.mult > this.mult; this.mult = c.mult;
+        this.xTxt.set(c.mult >= 100 ? String(Math.round(c.mult)) : c.mult.toFixed(1)); this.rich.set(c.mult >= 8);
+        if (up) punch(this.xBox, 1.5, 260);
+      }
+      const left = c.timerMax > 0 ? c.timer / c.timerMax : 0;
+      this.bar.set(left); this.hot.set(left < 0.36 && !c.atRisk); this.risky.set(c.atRisk);
+      const w = Math.round(c.pot * c.mult); if (w !== this.worth) { this.worth = w; this.bankTxt.set(commas(w)); this.ready.set(w >= 5000); }
+    }
+    const s = g.score.streak, sOn = s.count > 1 && s.timer > 0;
+    if (this.stOn.set(sOn) && sOn) anim(this.streak, [{ transform: 'scaleX(.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
+    if (sOn) { this.streakBar.set(s.timer / 10); this.streakTxt.set(s.count + ' WRECKS'); for (let i = 0; i < 6; i++) this.pips[i].set(i < s.count); }
+  }
+}

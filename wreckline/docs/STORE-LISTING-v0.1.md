@@ -1,0 +1,171 @@
+# WRECKLINE: App Store listing v0.1
+
+Ready to paste into App Store Connect, once the tags are gone.
+
+**How the tags work.** A tag like `[M2]` after a sentence means: *this claim is only true once milestone M2 is in the game.* None of the claims below had been seen working in the joined-up game when this was written (21 December 2026). Before release, the lead tries each one in the real build and deletes its tag, or deletes the sentence.
+`node tools/store/check.mjs` counts every field (without the tags) against Apple's limits and lists the tags that are left. `node tools/store/check.mjs --release` fails while any tag or TO DO remains.
+
+Limits are from Apple: [app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) and [platform version information](https://developer.apple.com/help/app-store-connect/reference/platform-version-information/).
+
+## Name (30 characters)
+<!-- field: name, max 30 -->
+```text
+WRECKLINE: Crash Racing
+```
+The name under the icon on the phone is just **WRECKLINE**. A web search found no game with this name, but the App Store itself and trademark registers still need a check by hand. Spare names if it is taken: `WRECKLINE: Midnight Demolition` (exactly 30) or `Wreckline Splinter Bay`.
+
+## Subtitle (30 characters)
+<!-- field: subtitle, max 30 -->
+```text
+Midnight street demolition
+```
+
+## Promotional text (170 characters, can be changed any time without review)
+<!-- field: promo, max 170 -->
+```text
+One long night, one doomed city. Drift, smash and chain your way through Splinter Bay, then bank it or risk it all. No ads, nothing to buy, no internet needed.
+```
+
+## Description (4000 characters)
+<!-- field: description, max 4000 -->
+```text
+The city comes down at dawn. You have one long night, a fast car, and permission.
+
+WRECKLINE is street racing where crashing is the reward. Press Play and you are already moving. Smash the noodle stall, launch the van in front, watch the number climb. [M1]
+
+BANK IT OR RISK IT
+Near misses, drifts, jumps, smashes and wrecks all feed one chain. Mix your moves and the multiplier grows. Bank it and the points are yours. Keep going and you could lose the lot. [M1]
+Wrecked? Time slows and you steer what is left of your car. Clip a rival on the way down and your chain is saved. [M2]
+
+BRING THE CITY DOWN
+Drive with style to fill the Mayhem meter, then spend it on something enormous. Drop a tower crane. Topple a water tower. Send a ferris wheel rolling down the pier. [M3]
+Chain reactions keep paying whoever started them. [M1]
+Fill the whole meter and you can change the route of the race itself. [M2]
+
+SIX RIVALS WHO REMEMBER
+Nana Torque is patient, precise and merciless in corners. Moose just shoves. The Accountant hunts whoever is holding the biggest unbanked chain. They race, they make mistakes and they hold grudges. [M2]
+
+TEN POWER-UPS, NONE OF THEM SENSIBLE
+Turn into a giant. Swing a wrecking ball. Stick a ticking parcel on somebody else. Every one has a counter if you can find it. [M2]
+
+ONE CITY, FOUR DISTRICTS, NO LOADING SCREENS
+Neon towers, oily docks, moonlit canyon and a boardwalk full of lights, all joined by one ring road. Rain slicks the streets, storms roll in mid-race, and the clock runs from midnight to a smoggy gold morning. [M3]
+
+CARS WITH CHARACTER
+A muscle coupe, an angry hatchback, a lifted pickup, a long sleek GT, a buggy and an armoured bank van. They dent, shed parts and drive differently for it. Two more cars are hidden. [M4]
+Earn cars, paint and upgrades by driving. [M4]
+
+FOUR WAYS TO PLAY
+Race six rivals. Outlast everyone in the Demolition Arena. Cause one gigantic Pile-Up. Or roam free and pick up trouble as you go. [M3]
+
+PLAYS YOUR WAY
+Touch, tilt or game controller. [M2]
+Left-handed layout, colour-blind palettes, and off switches for screen shake, flashes, slow motion and motion blur. [M4]
+
+NO CATCH
+No ads. No purchases. No account. No tracking. No internet needed.
+
+Every other vehicle in traffic is driverless, and every wrecked rival walks away complaining. The cars get hurt. The people do not. [M2]
+```
+
+## Keywords (100 bytes, commas, no spaces after commas)
+<!-- field: keywords, max 100 bytes -->
+```text
+car,race,drift,smash,wreck,destruction,arcade,offline,tuner,neon,stunt,traffic,derby,nitro,night
+```
+Words already in the name and subtitle are left out on purpose, because Apple searches those anyway. Never add names of other games or companies: Apple rejects that.
+
+## What's New
+Apple does not show this field for the very first version. It is needed from the second version on.
+<!-- field: whatsnew, max 4000 -->
+```text
+Thanks for wrecking Splinter Bay with us. This update:
+- (TO DO: list the real changes, newest first, in plain words)
+```
+For **TestFlight**, paste this into "What to Test":
+<!-- field: whattotest, max 4000 -->
+```text
+Please try three things and tell us how they felt:
+1. Your first ten seconds after pressing Play. Did you smash something and see a number climb?
+2. Steering with your thumb right at the edge of the screen. Did the phone ever leave the game by accident?
+3. Banking a chain, and losing one. Was it clear what happened?
+If it stutters, open Settings, turn on the FPS meter and send a screenshot. Low Power Mode slows every game down, so switch it off first.
+```
+
+## Category
+| Field | Answer |
+|---|---|
+| Primary category | **Games** |
+| Subcategories (up to two) | **Racing**, **Action** |
+| Secondary category | leave empty |
+
+## Age rating: target 9+
+Apple's scale is now 4+, 9+, 13+, 16+, 18+ ("12+" from the brief no longer exists on current systems). Source for every line: [Apple's definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/).
+
+| Question | Answer | Why |
+|---|---|---|
+| Parental controls, age assurance | No | None in the game |
+| Unrestricted web access | No | The game never opens the web |
+| User-generated content, social media, messaging and chat, shared location, advertising | No | Offline, single player |
+| Profanity or crude humor | None | |
+| Horror or fear themes | None | |
+| Alcohol, tobacco, or drug use or references | None | |
+| Dating and relationships | No | |
+| Medical or treatment information, health or wellness topics | None / No | |
+| Mature or suggestive themes, sexual content or nudity, graphic sexual content | None | |
+| **Cartoon or fantasy violence** | **Infrequent** | Cars and buildings are wrecked. Harm to a character is rare and comic: a wrecked rival pops out in a padded ball. Gives **9+** |
+| Realistic violence, prolonged graphic or sadistic violence | None | No people in traffic, no blood, nobody hurt |
+| **Guns or other weapons** | **Infrequent** | No guns. Wrecking ball and ticking parcel used against vehicles. Also 9+, so the honest answer costs nothing |
+| Gambling, simulated gambling, loot boxes | No / None | "Bank" means saving your score. Nothing is bet and nothing is bought |
+| Contests | None | Apple means users competing with each other. Rivals are computer drivers |
+| Made for Kids | **No** | The Kids category has strict extra rules and cannot be undone |
+
+**Be aware:** crashing is constant in this game. If App Review decides that vehicle wrecking counts as *frequent* cartoon violence, the rating becomes **13+**. The review notes below explain why we answered "infrequent". Do not argue twice; 13+ is fine too.
+
+## URLs and legal lines (the owner must fill these in)
+| Field | Value |
+|---|---|
+| Support URL (required) | **TO DO by owner:** a public web page with a real way to contact you, for example `https://YOUR-SITE/wreckline/support` |
+| Privacy Policy URL (required) | **TO DO by owner:** a public page with the text of `docs/PRIVACY-v0.1.md`, for example `https://YOUR-SITE/wreckline/privacy` |
+| Marketing URL (optional) | leave empty |
+| Copyright | **TO DO by owner:** `2026 YOUR LEGAL NAME` (Apple adds the © sign itself). "Overkill & Sons" is a made-up company in the game, not a legal owner |
+| Price | Free, no in-app purchases |
+| Content rights | "Yes, it contains third-party content, and I have the rights": CC0 art and sound plus open-source code, all listed in `docs/CREDITS-v0.1.md` |
+
+## Notes for Apple's reviewer (4000 bytes)
+<!-- field: reviewnotes, max 4000 bytes -->
+```text
+Hello, and thank you for reviewing WRECKLINE.
+
+No account, no sign-in, no purchases, no ads and no internet connection are needed. The app makes no network requests and works in Airplane Mode.
+
+HOW TO PLAY
+1. Hold the device in landscape. The game is landscape only.
+2. Tap PLAY. The car is already moving and accelerates by itself.
+3. Slide your left thumb to steer. DRIFT and BOOST are on the right.
+4. Hit scenery and traffic to build a chain of points. Tap the points counter to bank them.
+Other modes are in the main menu: Race, Demolition Arena, Pile-Up and Free Roam. [M3]
+
+MOTION
+Motion data is used only if the player chooses tilt steering in Settings. It is used live to steer the car and is never stored or sent.
+
+VIOLENCE
+The game is about wrecking vehicles and scenery in a cartoon style. The city in the story has been evacuated. All traffic is driverless. There are no pedestrians, no blood and no injuries. A wrecked rival driver pops out inside a padded ball, unhurt. We answered "infrequent" for cartoon or fantasy violence because harm to characters is rare and comic, even though vehicle damage is common. [M2]
+
+COMFORT
+Screen shake, slow motion, flashes and motion blur can each be turned off in Settings. No flash repeats faster than three times a second. [M4]
+
+TECHNOLOGY
+The game is written in TypeScript and drawn with WebGL inside the app. All code and content is inside the app; nothing is downloaded after installation.
+```
+
+## Screenshots
+See `tools/store/screenshots.mjs` and `store/scenes.json`. Suggested order (the first three do most of the work, because they show in search results):
+1. A big crash with the chain counter high
+2. The crane coming down
+3. Wet neon street at full boost
+4. Rivals and a power-up
+5. Four districts or a storm
+6. Garage
+
+Captions must also only claim what is in the game: they carry the same tags in `store/scenes.json`.

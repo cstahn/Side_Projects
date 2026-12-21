@@ -1,0 +1,42 @@
+/** The ten power-ups: names, colours, how rare they are, and the numbers that decide how each one feels. */
+import type { PowerupInfo } from '../core/contracts';
+
+export const IDS = ['slammer', 'lovetrap', 'snowplow', 'bigdeal', 'ballpain', 'hotpotato', 'moonboots', 'pinball', 'spincycle', 'rushhour'] as const;
+export type PowerId = (typeof IDS)[number];
+/** Rarity shows as colour AND shape on the road: 0 pill, 1 gem, 2 star. */
+export type Rarity = 0 | 1 | 2;
+export interface PowerDef extends PowerupInfo { id: PowerId; rarity: Rarity; weight: number; /** Second line of the call-out when the player uses it. */ line: string; /** What a victim is told to do. */ warn: string }
+
+const d = (id: PowerId, name: string, color: number, seconds: number, rarity: Rarity, weight: number, counter: string, warn: string, line: string): PowerDef => ({ id, name, icon: id, color, seconds, rarity, weight, counter, warn, line });
+
+export const POWER: Record<PowerId, PowerDef> = {
+  slammer:   d('slammer',   'SLAMMER',     0xff9a3c, 0.6, 0, 1.0, 'Be in the air',                    'JUMP!',                     'Everybody bounce'),
+  snowplow:  d('snowplow',  'SNOWPLOW',    0xffd23c, 9,   0, 1.0, 'Hit the sides or rear',            'HIT THE SIDE!',             'Seasonal work'),
+  pinball:   d('pinball',   'PINBALL',     0xb06bff, 9,   0, 0.9, 'Pin its owner against a wall',     'PIN IT TO A WALL!',         'Insert coin'),
+  hotpotato: d('hotpotato', 'HOT POTATO',  0xff5a3c, 9,   0, 0.9, 'Touch anyone to pass it on',       'TOUCH ANYONE TO PASS IT ON', 'Signed-for delivery'),
+  lovetrap:  d('lovetrap',  'LOVE TRAP',   0xff5fa8, 5,   1, 1.0, 'Boost away',                       'BOOST AWAY!',               'So attractive'),
+  ballpain:  d('ballpain',  'BALL & PAIN', 0x9fd0ff, 14,  1, 1.0, 'Stay in front, or brake-check it', 'BRAKE-CHECK IT!',           'Swing wide'),
+  moonboots: d('moonboots', 'MOON BOOTS',  0x7fa8ff, 8,   1, 0.9, 'Stay fast and low, leave the bubble', 'FAST AND LOW!',          'One small step'),
+  rushhour:  d('rushhour',  'RUSH HOUR',   0xff7a1e, 10,  1, 0.9, 'Use pavements and shortcuts',      'TAKE THE PAVEMENT!',        'Everybody is late'),
+  bigdeal:   d('bigdeal',   'BIG DEAL',    0x7dff6a, 8,   2, 1.0, 'Too slow to turn: dodge it',       'DODGE IT!',                 'You are one'),
+  spincycle: d('spincycle', 'SPIN CYCLE',  0x4dffe0, 13,  2, 0.9, 'Turn sharply, it corners badly',   'TURN SHARPLY!',             'Delicates only'),
+};
+export const isPower = (id: string): id is PowerId => Object.prototype.hasOwnProperty.call(POWER, id);
+/** Shell colour of a pick-up, by rarity. */
+export const RARITY_COLOR = [0x29e0ff, 0xffb52e, 0xff2e9a] as const;
+/** Chance of each rarity for pick-ups on the road and for gifts. */
+export const RARITY_CHANCE = [0.58, 0.31, 0.11] as const;
+
+/** Tuning. Speeds are m/s, `dv` is a change of speed, `r` a radius in metres. */
+export const TUNE = {
+  slammer: { hop: 5.2, drop: 0.26, dive: 17, wave: 62, r: 24, rPerMetre: 1.1, rMax: 36, dv: 17, up: 9, hero: 0.6, airborne: 0.7, wreck: 0.5 },
+  lovetrap: { r: 30, near: 14, orbit: 7, w: 3.1, max: 6, heroes: 2, chunks: 26, grabPod: 0.3, grabHero: 1.15, spit: 40, gap: 0.075, heavy: 8000 },
+  snowplow: { ram: 5, aside: 9, up: 6, knock: 6, front: 0.5 },
+  bigdeal: { scale: 2.6, grow: 0.75, shrink: 0.45, mass: 3.2, ram: 1.8, stride: 11, thumpR: 14, yawDrag: 2.6 },
+  ballpain: { rope: 7, r: 1.0, mass: 380, strike: 9, dv: 11, own: 5.5, snap: 13, pole: 2.4, loose: 3 },
+  hotpotato: { range: 75, flight: 0.55, immune: 0.75, r: 12, power: 15 },
+  moonboots: { r: 23, gravity: 0.05, lift: 6.4, safe: 48, slow: 32, high: 5.2 },
+  pinball: { bounce: 3, ram: 2.2, dv: 25, up: 6.5, min: 4, wall: 3.4 },
+  spincycle: { r: 9, core: 5, turn: 0.62, min: 24, max: 72, catchPod: 1.3, catchHero: 0.95, again: 2.6 },
+  rushhour: { range: 135, max: 14, speed: 27, truck: 21, turn: 1.5, road: 8 },
+} as const;

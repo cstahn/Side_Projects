@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>WRECKLINE sound desk</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- Audition every sound. Run `npm run dev` and open /audio-dev.html (also from a phone on the same network). -->
+<style>
+:root{--ink:#f4f7ff;--night:#0a0a1c;--plate:#15152fe0;--line:#2c2c58;--sodium:#ff9a3c;--cyan:#29e0ff;--pink:#ff2e9a;--green:#7dff6a;--dim:#9aa0c8}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(900px 420px at 12% -8%,#5a2a1240,transparent),radial-gradient(900px 520px at 96% 4%,#0d4a6a55,transparent),var(--night);color:var(--ink);font:600 16px/1.35 "Barlow Condensed",sans-serif;padding:14px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left));-webkit-tap-highlight-color:transparent}
+h1{font:400 34px/1 Anton,sans-serif;transform:skewX(-8deg);margin:4px 0 2px;letter-spacing:.5px}h1 b{color:var(--sodium);font-weight:400}
+p{margin:4px 0 12px;color:var(--dim);max-width:76ch}
+h2{font:400 21px/1 Anton,sans-serif;transform:skewX(-8deg);margin:0 0 10px;color:var(--ink)}h3{font-size:14px;color:var(--dim);margin:12px 0 6px}
+.top{position:sticky;top:0;z-index:2;display:flex;gap:14px;align-items:center;flex-wrap:wrap;background:linear-gradient(#0a0a1cf5 80%,#0a0a1c00);padding:8px 0 14px}
+#scope{height:56px;flex:1 1 260px;min-width:200px;background:#0d0d24;border:1px solid var(--line)}
+.num{min-width:88px}.num b{display:block;font:400 22px/1 Anton,sans-serif;color:var(--cyan)}.num span{font-size:13px;color:var(--dim)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px;align-items:start}
+section{background:var(--plate);border:1px solid var(--line);border-top:3px solid var(--c,var(--cyan));padding:14px}
+.wide{grid-column:1/-1}
+.pads{display:flex;flex-wrap:wrap;gap:6px}
+button{font:600 16px/1 "Barlow Condensed",sans-serif;color:var(--ink);background:#20204a;border:1px solid #3a3a72;padding:11px 12px;min-height:44px;cursor:pointer;transform:skewX(-8deg);touch-action:manipulation}
+button:hover{border-color:var(--cyan)}button:active,button.on{background:var(--cyan);color:#04121a;border-color:var(--cyan)}button:focus-visible{outline:2px solid var(--sodium);outline-offset:2px}
+button.big{background:var(--sodium);border-color:var(--sodium);color:#1c0d00;font:400 20px/1 Anton,sans-serif;padding:13px 20px}
+label{display:grid;grid-template-columns:104px 1fr 46px;gap:10px;align-items:center;min-height:36px}label i{font-style:normal;color:var(--cyan);text-align:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--sodium);height:28px}
+#map{width:100%;aspect-ratio:1.9;background:#0d0d24;border:1px solid var(--line);touch-action:none;cursor:crosshair;display:block}
+</style></head>
+<body>
+<h1>WRECK<b>LINE</b> sound desk</h1>
+<p>Everything the game can play. Nobody has listened to these yet: they were checked with measurements only, so your ears are the first real test.</p>
+<div class="top"><button class="big" id="go">Turn sound on</button><div class="num"><b id="lvl">-</b><span>loudness, dB</span></div><div class="num"><b id="sq">-</b><span>limiter, dB</span></div><div class="num"><b id="vc">0</b><span>voices of 24</span></div><canvas id="scope"></canvas></div>
+<div class="cols">
+<section style="--c:var(--sodium)"><h2>Your engine</h2><div class="pads" id="voices"></div><h3>Drive it (hold the buttons)</h3><div class="pads" id="drive"></div><h3>Or set it by hand</h3><div id="eng"></div></section>
+<section style="--c:var(--pink)"><h2>Music</h2><div class="pads" id="tracks"></div><div id="mus"></div><div class="pads" id="musx"></div></section>
+<section><h2>Where the sound is</h2><canvas id="map"></canvas><p style="margin-top:8px">You are the orange arrow, facing up. Tap to move the sound. Edge of the box is 60 m away.</p><div id="fx"></div><h3>Traffic</h3><div class="pads" id="cars"></div></section>
+<section style="--c:var(--green)"><h2>Weather and time</h2><div id="wx"></div></section>
+<section class="wide"><h2>Effects</h2><div id="names"></div></section>
+</div>
+<script type="module" src="/src/audio/dev.ts"></script>
+</body></html>

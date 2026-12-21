@@ -1,0 +1,407 @@
+/**
+ * SCORING: turns what happens in the world into the chain, the banked total, boost and mayhem.
+ *
+ *   const score = createScore(g);   // register after vehicles, so poses are fresh in postPhysics
+ *
+ * It listens to impact, smash, wreck, explosion, setPieceFired/Landed, scrape, driftEnd, land, playerWrecked/Reset, runStart/End
+ * and to the BANK button. It EMITS chainAction, chainBank, chainLost, chainSaved, streak, mayhem and nearMiss.
+ * It also notices jumps and drifts of the player's car itself (points tick up while they last). It announces them as
+ * jumpStart, land and driftEnd only while nobody else does; src/vehicle/sim.ts sends them for player and rivals.
+ *
+ * For the HUD
+ *  - chainAction.points is what was just ADDED. fresh = this kind is new to the chain (+1.0). A growing action ("CONES x6",
+ *    a long drift) sends more chainAction events with the same start of the label and fresh = false.
+ *  - chainBank.auto = true means FUMBLED: the time ran out (or the run ended at risk) and only half was banked.
+ *  - chain.atRisk: the player is wrecked and has not paid anyone back yet. The clock stands still meanwhile.
+ * For modes: call bank(true) when the run ends. That pays in full, or half while the chain is at risk.
+ *  - `run` has counters for the results screen. Distance, air time and seconds go into the save on runEnd.
+ */
+import { PLAYER, type ActionKind, type ActorId, type EventMap, type V3, type Vehicle } from '../core/types';
+import type { ChainView, Game, IScore } from '../core/contracts';
+import { clamp, dot } from '../core/math';
+import { BoostBank } from './boost';
+import { Chain } from './chain';
+import { airName, chainName, counted, driftName, mixedSmash, nearName, propName, spinName, streakLabel, wreckName } from './labels';
+import { BOOST, CHAIN, MAYHEM, MERGE, PAY, STREAK, WATCH, WRECKED } from './tuning';
+import { PlayerWatch, type HeldSink } from './watch';
+
+/** What happened in this run, for results and lifetime counters. */
+export interface RunStats {
+  wrecks: number; rivalWrecks: number; heavies: number; smashes: number; nearMisses: number; bestChain: number; bestStreak: number;
+  banks: number; fumbles: number; lost: number; paybacks: number;
+  readonly distance: number; readonly airTime: number; readonly driftTime: number; readonly seconds: number;
+}
+export interface Score extends IScore { readonly run: RunStats }
+
+type GroupId = 'smash' | 'chain' | 'boom' | 'hit' | 'scrap';
+/** Several small events shown as one action. */
+interface Group { type: string; one: string; many: string; n: number; mixed: boolean; start: number; last: number; told: number; owed: number; serial: number; kind: ActionKind }
+const NOWHERE: V3 = { x: 0, y: 0, z: 0 };
+
+class ScoreSystem implements Score, HeldSink {
+  readonly id = 'score';
+  total = 0;
+  readonly streak = { count: 0, timer: 0 };
+  readonly run: RunStats;
+  private c = new Chain();
+  private cells = 0;
+  private bar: BoostBank;
+  private watch: PlayerWatch;
+  private clock = 0;
+  private car: Vehicle | null = null; private fresh = true;
+  private groups: Record<GroupId, Group>;
+  private open: Partial<Record<ActionKind, number>> = {}; // held action -> chain it was opened in
+  private touch = new WeakMap<Vehicle, number>();         // last contact with the player
+  private paidHit = new WeakMap<Vehicle, number>();       // last time a hit on this vehicle paid
+  private down = false; private downT = 0; private bigAt = -99; private culprit: ActorId = 0; private paidBack: Vehicle[] = [];
+  private recent: { v: Vehicle | null; t: number }[] = Array.from({ length: 6 }, () => ({ v: null, t: -99 })); private ri = 0; // last cars touched
+  private tangle: Vehicle[] = [];                          // cars that were part of the crash that wrecked the player
+  private sawFlag = false; private staleFlag = false;      // v.wrecked was seen during this wreck / is left over from the last one
+  private falling = '';                                    // set piece the clock is waiting for
+  private waiting: EventMap['wreck'][] = [];               // wrecks of this step, handled in postPhysics
+  private lastTag = -9; private booked = false;
+
+  constructor(private g: Game) {
+    this.bar = new BoostBank(g);
+    this.watch = new PlayerWatch(g, this);
+    const w = this.watch.stats;
+    this.run = {
+      wrecks: 0, rivalWrecks: 0, heavies: 0, smashes: 0, nearMisses: 0, bestChain: 0, bestStreak: 0, banks: 0, fumbles: 0, lost: 0, paybacks: 0,
+      get distance() { return w.distance; }, get airTime() { return w.airTime; }, get driftTime() { return w.driftTime; }, get seconds() { return w.seconds; },
+    };
+    const grp = (): Group => ({ type: '', one: '', many: '', n: 0, mixed: false, start: -99, last: -99, told: -99, owed: 0, serial: -1, kind: 'smash' });
+    this.groups = { smash: grp(), chain: grp(), boom: grp(), hit: grp(), scrap: grp() };
+    const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing) f.call(this, e); });
+    on('impact', this.onImpact); on('smash', this.onSmash); on('wreck', this.noteWreck); on('explosion', this.onExplosion);
+    on('setPieceFired', this.onFired); on('setPieceLanded', this.onLanded);
+    on('jumpStart', (e) => { if (e.v === this.car && !this.watch.mine) this.watch.foreign.air = true; });
+    on('nearMiss', this.onNearMiss); on('driftEnd', this.onDriftEnd); on('land', this.onLand);
+    on('scrape', (e) => { if (e.v === this.car) this.watch.scraped(); });
+    on('playerWrecked', (e) => this.wrecked(e.by)); on('playerReset', () => this.back(true));
+    g.events.on('runStart', () => { this.fresh = true; });
+    g.events.on('runEnd', () => this.runEnd());
+  }
+
+  // ---------------------------------------------------------------- what others see
+  get chain(): ChainView { return this.c; }
+  get mayhem(): number { return this.cells; }
+
+  action(kind: ActionKind, label: string, points: number, opts?: { pos?: V3; mult?: number }): void {
+    if (!this.g.playing) return;
+    const p = Math.max(0, Math.round(points) || 0), fresh = this.c.add(kind, label, p, opts?.mult ?? 0);
+    this.tell(kind, label, p, fresh);
+    if (opts?.pos) this.tag(p, opts.pos);
+  }
+  bank(auto = false): void {
+    if (!this.c.active) return;
+    if (this.c.atRisk) { if (auto) this.settle(CHAIN.fumble, true); return; } // tapping the pot does not save a wreck
+    this.settle(1, false);
+  }
+  spendMayhem(n: number): boolean {
+    if (n <= 0 || this.cells + 1e-6 < n) return false;
+    this.cells = Math.max(0, this.cells - n);
+    this.g.events.emit('mayhem', { cells: Math.floor(this.cells + 1e-6) });
+    return true;
+  }
+  addMayhem(x: number): void {
+    if (!(x > 0)) return;
+    const was = Math.floor(this.cells + 1e-6);
+    this.cells = Math.min(MAYHEM.max, this.cells + x);
+    const now = Math.floor(this.cells + 1e-6);
+    if (now > was) this.g.events.emit('mayhem', { cells: now });
+  }
+
+  // ---------------------------------------------------------------- hooks
+  reset(): void {
+    this.book();
+    this.c.clear(); this.total = 0; this.streak.count = this.streak.timer = 0;
+    this.cells = MAYHEM.start; this.clock = 0; this.watch.reset(); this.open = {};
+    this.touch = new WeakMap(); this.paidHit = new WeakMap(); this.paidBack.length = this.tangle.length = 0; this.bigAt = -99; for (const r of this.recent) { r.v = null; r.t = -99; }
+    this.down = this.sawFlag = this.staleFlag = false; this.downT = 0; this.booked = false; this.falling = ''; this.lastTag = -9;
+    for (const k in this.groups) { const G = this.groups[k as GroupId]; G.serial = -1; G.owed = 0; G.last = G.start = G.told = -99; }
+    const r = this.run;
+    r.wrecks = r.rivalWrecks = r.heavies = r.smashes = r.nearMisses = r.bestChain = r.bestStreak = r.banks = r.fumbles = r.lost = r.paybacks = 0;
+    this.heldOwed.points = 0; this.heldOwed.told = -99; this.waiting.length = 0; this.fresh = true;
+    const v = this.g.vehicles?.player; if (v) this.bar.begin(v);
+  }
+
+  fixedUpdate(): void { if (this.g.playing && this.g.input?.pressed('bank')) this.bank(); }
+
+  postPhysics(dt: number): void {
+    if (!this.g.playing) return;
+    const v = this.g.vehicles.player; if (!v) return;
+    this.clock += dt;
+    if (v !== this.car || this.fresh) {
+      if (this.fresh) this.bar.begin(v); else if (this.car) this.bar.begin(v, this.car.boost / (this.car.boostMax || 1));
+      this.car = v; this.fresh = false; this.watch.drop(); this.open = {};
+    }
+    // the events say when the player is wrecked and back; the flag is checked too, so no order of events can leave the chain stuck
+    if (v.wrecked) { if (this.down) this.sawFlag = true; else if (!this.staleFlag) { this.wrecked(0); this.sawFlag = true; } }
+    else { this.staleFlag = false; if (this.down && this.sawFlag) this.back(false); }
+    this.settleWrecks();
+    if (!this.down) this.watch.step(v, dt); else this.downT += dt;
+    this.flush(false);
+    if (!this.down && this.c.tick(dt)) { this.flush(true); this.settle(CHAIN.fumble, true); }
+    if (this.streak.count && (this.streak.timer -= dt) <= 0) { this.streak.count = 0; this.streak.timer = 0; }
+    this.bar.rivals(dt);
+  }
+
+  // ---------------------------------------------------------------- the pot
+  private tell(kind: ActionKind, label: string, points: number, fresh: boolean): void {
+    this.g.events.emit('chainAction', { kind, label, points, mult: this.c.mult, pot: Math.round(this.c.pot), fresh });
+  }
+  private tag(points: number, pos: V3): void {
+    if (points < PAY.tagMin || this.clock - this.lastTag < 0.09) return;
+    this.lastTag = this.clock; this.g.ui?.tag(`+${points}`, pos);
+  }
+  private settle(share: number, fumbled: boolean): void {
+    this.flush(true);
+    const total = this.c.worth(share), pot = Math.round(this.c.pot), mult = this.c.mult, v = this.g.vehicles.player;
+    this.total += total; this.run.bestChain = Math.max(this.run.bestChain, total);
+    if (fumbled) this.run.fumbles++; else { this.run.banks++; if (v) this.bar.give(v, Math.min(BOOST.bankMax, BOOST.bank + BOOST.bankPerMult * mult)); }
+    this.c.clear();
+    this.g.events.emit('chainBank', { total, pot, mult, auto: fumbled });
+  }
+
+  /** Adds a small event to the group it belongs to, or starts a new group (= a new action). */
+  private merge(id: GroupId, kind: ActionKind, type: string, one: string, many: string, points: number, pos: V3): void {
+    const G = this.groups[id], m = MERGE[id], p = Math.max(0, Math.round(points));
+    const same = G.serial === this.c.serial && this.c.active && this.clock - G.last <= m.gap && this.clock - G.start <= m.span
+      && G.kind === kind && (G.type === type || id === 'smash' || id === 'chain' || id === 'scrap');
+    if (!same) {
+      if (G.owed) this.flushGroup(id);
+      G.type = type; G.one = one; G.many = many; G.n = 1; G.mixed = false; G.kind = kind; G.start = G.last = G.told = this.clock; G.owed = 0;
+      this.action(kind, this.groupName(id), p, { pos });
+      G.serial = this.c.serial;
+      return;
+    }
+    if (G.type !== type) G.mixed = true;
+    G.n++; G.last = this.clock; G.owed += p;
+    this.c.grow(this.groupName(id), p);
+    this.tag(p, pos);
+    if (this.clock - G.told >= MERGE.emitEvery) this.flushGroup(id);
+  }
+  private groupName(id: GroupId): string {
+    const G = this.groups[id];
+    if (id === 'chain') return chainName(G.n);
+    if (id === 'smash' && G.mixed) return mixedSmash(G.n);
+    return counted(G.one, G.many, G.n);
+  }
+  private flushGroup(id: GroupId): void {
+    const G = this.groups[id], p = G.owed; G.owed = 0; G.told = this.clock;
+    if (p > 0 && G.serial === this.c.serial) this.tell(G.kind, this.groupName(id), p, false);
+  }
+  private flush(all: boolean): void {
+    if (all) this.tellHeld();
+    for (const k in this.groups) { const G = this.groups[k as GroupId]; if (G.owed && (all || this.clock - G.told >= MERGE.emitEvery)) this.flushGroup(k as GroupId); }
+  }
+
+  // ---------------------------------------------------------------- held actions, from the watcher
+  held(kind: ActionKind, label: string, amount: number, live: boolean): void {
+    const v = this.car; if (!v || this.down) return;
+    const rate = (PAY as unknown as Record<string, number>)[kind] ?? 0, p = Math.round(rate * amount);
+    if (this.open[kind] !== this.c.serial || !this.c.active) { this.action(kind, label, p); this.open[kind] = this.c.serial; }
+    else {
+      this.c.grow(label, p, live);
+      const h = this.heldOwed; if (h.kind !== kind) this.tellHeld();
+      h.kind = kind; h.label = label; h.points += p; if (this.clock - h.told >= MERGE.heldEvery) this.tellHeld();
+    }
+    this.bar.give(v, ((BOOST as unknown as Record<string, number>)[kind] ?? 0) * amount);
+    this.addMayhem(((MAYHEM as unknown as Record<string, number>)[kind] ?? 0) * amount);
+  }
+  private heldOwed = { kind: 'drift' as ActionKind, label: '', points: 0, told: -99 };
+  private tellHeld(): void {
+    const h = this.heldOwed, p = h.points; h.points = 0; h.told = this.clock;
+    if (p > 0 && this.c.active) this.tell(h.kind, h.label, p, false);
+  }
+  ended(kind: ActionKind): void { delete this.open[kind]; if (this.heldOwed.kind === kind) this.tellHeld(); }
+  donut(turns: number): void { if (turns <= 2) this.action('spin', turns === 1 ? 'DONUT' : 'DOUBLE DONUT', PAY.donut, { pos: this.car?.pos }); }
+  /** End bonus: tops up the held action if it is still in the chain, otherwise counts as a new one. */
+  private topUp(kind: ActionKind, label: string, points: number): void {
+    if (this.open[kind] === this.c.serial && this.c.active) { const p = Math.round(points), h = this.heldOwed, owed = h.kind === kind ? h.points : 0; if (owed) h.points = 0; this.c.grow(label, p); this.tell(kind, label, p + owed, false); }
+    else this.action(kind, label, points);
+  }
+  private onDriftEnd(e: EventMap['driftEnd']): void {
+    if (e.v !== this.car || this.down) return;
+    if (!this.watch.mine) this.watch.foreign.drift = true;
+    if (e.time < WATCH.driftMin) return;
+    this.topUp('drift', `${driftName(e.time)} ${e.time.toFixed(1)}s`, PAY.driftEnd * Math.min(e.time, 10) * clamp(e.angle / WATCH.driftAngle, 0.5, 1.6));
+    this.bar.give(e.v, BOOST.driftKick * Math.min(e.time, 4));
+  }
+  private onLand(e: EventMap['land']): void {
+    if (e.v !== this.car || this.down || e.airTime < WATCH.airPay) return;
+    const k = e.clean ? PAY.cleanLanding : PAY.roughLanding;
+    this.topUp('air', e.clean ? `${airName(e.airTime)} ${e.airTime.toFixed(1)}s` : 'LANDED, MOSTLY', (PAY.airEnd * Math.min(e.airTime, 6) + PAY.airHeight * Math.min(e.height, 60)) * k);
+    if (!e.clean) return;
+    this.bar.give(e.v, BOOST.cleanLanding); this.addMayhem(MAYHEM.cleanLanding);
+    const a = this.watch.air, net = Math.max(Math.abs(a.yaw), Math.abs(a.pitch), Math.abs(a.roll)); // net turn about one axis: wobbling is not a trick
+    const half = Math.floor((net + 0.5) / Math.PI);
+    if (half < 1) return;
+    this.action('spin', spinName(a.yaw, a.pitch, a.roll), PAY.halfTurn * half * (1 + 0.25 * (half - 1)), { pos: e.v.pos });
+    this.addMayhem(MAYHEM.halfTurn * half);
+  }
+  private onNearMiss(e: EventMap['nearMiss']): void {
+    if (e.v !== this.car || this.down) return;
+    this.run.nearMisses++;
+    const range = e.v.def.id === 'pico' ? WATCH.rangePico : WATCH.range, close = clamp(1 - e.gap / range, 0, 1), n = this.watch.near, tight = e.gap < WATCH.whisker;
+    const rel = Math.hypot(e.v.vel.x - e.other.vel.x, e.v.vel.z - e.other.vel.z);
+    let p = PAY.nearMiss + PAY.nearMissClose * close + PAY.nearMissSpeed * rel;
+    if (e.oncoming) p *= PAY.nearMissOncoming; if (e.other.heavy) p *= PAY.nearMissHeavy; if (n.threaded) p += PAY.threaded;
+    this.action('nearmiss', nearName(e.gap, e.oncoming, e.other.heavy, n.over, n.threaded), p, { pos: e.other.pos });
+    this.bar.give(e.v, (e.oncoming ? BOOST.nearMissOncoming : BOOST.nearMiss) + (tight ? BOOST.whisker : 0));
+    this.addMayhem((e.oncoming ? MAYHEM.nearMissOncoming : MAYHEM.nearMiss) + (tight ? MAYHEM.whisker : 0) + (n.threaded ? MAYHEM.threaded : 0));
+  }
+
+  // ---------------------------------------------------------------- hitting things
+  private force(f: number): number { return clamp(Number.isFinite(f) ? f : 1, PAY.forceMin, PAY.forceMax); }
+  /** Did the player's own car do it, or something the player set in motion? */
+  private near(pos: V3): boolean {
+    const v = this.car; if (!v) return true;
+    return Math.hypot(pos.x - v.pos.x, pos.y - v.pos.y, pos.z - v.pos.z) < v.def.half.z * (v.mods.scale || 1) + 4.5 + v.speed * 0.05;
+  }
+  private onSmash(e: EventMap['smash']): void {
+    if (e.instigator !== PLAYER) return;
+    this.run.smashes++;
+    const v = this.car, mine = this.near(e.pos), p = e.value * PAY.smash * this.force(e.force), name = propName(e.type);
+    if (v) this.bar.give(v, Math.min(BOOST.smashMax, (this.g.props?.defs?.[e.type]?.boost ?? e.value * BOOST.smashFallback) * BOOST.smash) * (mine ? 1 : BOOST.smashKnockOn));
+    if (!mine) this.merge('chain', 'chainreaction', e.type, '', '', p, e.pos);
+    else if (/billboard/i.test(e.type)) this.action('billboard', name[0], p, { pos: e.pos });
+    else if (e.big) this.action('smash', name[0], p, { pos: e.pos });
+    else this.merge('smash', 'smash', e.type, name[0], name[1], p, e.pos);
+  }
+
+  private onImpact(e: EventMap['impact']): void {
+    const v = this.car; if (!v) return;
+    const other = e.a === v ? e.b : e.b === v ? e.a : null, f = this.force(e.force);
+    if (e.b === null) { if (e.a === v && Math.abs(e.normal.y) > 0.5) this.watch.bodyHit(); return; }
+    if (!other) { // two others met: pays if the player set it off
+      if (e.instigator !== PLAYER || !this.payable(e.a, 0.5)) return;
+      this.merge('chain', 'chainreaction', 'knock', '', '', ((e.a.def.value + e.b.def.value) / 2) * PAY.knockOn * f, e.point);
+      return;
+    }
+    this.touch.set(other, this.clock); this.watch.touched(other);
+    const r = this.recent.find((x) => x.v === other) ?? this.recent[(this.ri = (this.ri + 1) % this.recent.length)]; r.v = other; r.t = this.clock;
+    if (this.down) { if (this.downT < WRECKED.crash) this.tangle.push(other); else this.tryTouchBack(other, f, e.point); return; }
+    if (e.instigator !== PLAYER || !this.payable(other, 0.6)) return;
+    if (other.wrecked && !this.waiting.some((w) => w.victim === other)) { this.merge('scrap', 'smash', 'scrap', 'SCRAP HEAP', 'SCRAP HEAP', other.def.value * PAY.hitWreck * f, e.point); return; }
+    const label = this.hitName(v, other, e), rival = other.kind === 'rival';
+    this.merge('hit', 'shunt', label, label, label, other.def.value * (other.heavy ? PAY.hitHeavy : rival ? PAY.hitRival : PAY.hit) * f, e.point);
+    this.bar.give(v, BOOST.hit * f);
+  }
+  /** The same car only pays again after a moment, however many contacts the physics reports. */
+  private payable(v: Vehicle, wait: number): boolean {
+    if (this.clock - (this.paidHit.get(v) ?? -99) < wait) return false;
+    this.paidHit.set(v, this.clock); return true;
+  }
+  private hitName(v: Vehicle, o: Vehicle, e: EventMap['impact']): string {
+    const side = Math.abs(dot(e.normal, v.right)), align = dot(v.fwd, o.fwd);
+    if (side > 0.75) return e.force > 1 ? 'SIDE SLAM' : 'PAINT SWAP';
+    const ahead = (o.pos.x - v.pos.x) * v.fwd.x + (o.pos.z - v.pos.z) * v.fwd.z > 0;
+    if (!ahead) return 'BACK OFF';
+    if (o.heavy) return 'BAD IDEA';
+    return align > 0.6 ? (o.def.id === 'bus' ? 'BUS PASS' : 'SHUNT') : align < -0.6 ? 'HEAD-ON' : 'T-BONE';
+  }
+
+  /** The car sim reports the wreck before the hit that caused it. Wrecks therefore wait for the end of the step: first SHUNT, then the wreck. */
+  private noteWreck(e: EventMap['wreck']): void {
+    if (e.victim === this.car || e.victim.id === PLAYER) this.wrecked(e.by); else this.waiting.push(e);
+  }
+  private settleWrecks(): void {
+    if (!this.waiting.length) return;
+    for (let i = 0; i < this.waiting.length; i++) this.onWreck(this.waiting[i]);
+    this.waiting.length = 0;
+  }
+  private onWreck(e: EventMap['wreck']): void {
+    const v = e.victim, me = this.car;
+    if (e.by !== PLAYER) { const r = this.g.rivals?.list.find((x) => x.id === e.by); if (r) this.bar.give(r.vehicle, BOOST.rivalWreck); return; }
+    const rival = v.kind === 'rival', f = this.force(e.force), run = this.run, s = this.streak;
+    const touched = this.clock - (this.touch.get(v) ?? -99) <= WRECKED.touchMemory;
+    const mine = touched || e.cause === 'payback' || (e.cause === 'ram' && this.near(v.pos));
+    run.wrecks++; if (rival) run.rivalWrecks++; if (v.heavy) run.heavies++;
+    s.count++; s.timer = STREAK.window; run.bestStreak = Math.max(run.bestStreak, s.count);
+    const points = v.def.value * PAY.wreck * f * STREAK.pay[Math.min(s.count, STREAK.pay.length) - 1] * (mine ? 1 : PAY.wreckKnockOn);
+
+    // taking a rival or a heavy down with you always counts; for plain traffic it has to be somebody new
+    const even = this.down && mine && this.downT <= WRECKED.aftertouch && (rival || v.heavy || (this.downT >= WRECKED.crash && !this.tangle.includes(v)));
+    if (rival || v.heavy) this.bigAt = mine ? this.clock : this.bigAt;
+    if (even) this.payback(v, points * PAY.payback, e.pos);
+    else {
+      const who = rival ? this.g.rivals?.list.find((r) => r.vehicle === v)?.name : undefined;
+      const kind: ActionKind = v.heavy ? 'heavy' : mine ? 'wreck' : e.cause === 'powerup' ? 'powerup' : 'chainreaction';
+      const label = v.heavy ? 'HEAVY DUTY' : who ? `${who.toUpperCase()} WRECKED` : !mine && e.cause === 'ram' ? 'DOMINO WRECK' : wreckName(e.cause);
+      this.action(kind, label, points, { pos: e.pos, mult: v.heavy ? CHAIN.heavyMult : 0 });
+    }
+    if (me) {
+      this.bar.stretch(me, v.heavy ? BOOST.stretchHeavy : rival ? BOOST.stretchRival : BOOST.stretchTraffic);
+      this.bar.give(me, mine ? (v.heavy ? BOOST.wreckHeavy : rival ? BOOST.wreckRival : BOOST.wreck) : BOOST.wreckKnockOn);
+    }
+    this.g.events.emit('streak', { count: s.count, label: streakLabel(s.count) });
+  }
+  private onExplosion(e: EventMap['explosion']): void {
+    if (e.instigator !== PLAYER) return;
+    this.merge('boom', 'chainreaction', 'boom', 'KABOOM', 'KABOOM', Math.min(PAY.boomMax, PAY.boom + PAY.boomPerMetre * Math.max(0, e.radius)), e.pos);
+  }
+  private onFired(e: EventMap['setPieceFired']): void {
+    if (e.by !== PLAYER) return;
+    this.action('setpiece', e.name.toUpperCase(), PAY.setPieceFire * (e.routeBreaker ? PAY.routeBreaker : 1), { pos: e.pos });
+    this.c.hold = Math.max(this.c.hold, CHAIN.setPieceHold); this.falling = e.id;
+    if (this.car) this.bar.give(this.car, BOOST.setPiece);
+  }
+  private onLanded(e: EventMap['setPieceLanded']): void {
+    if (e.by !== PLAYER) return;
+    const info = this.g.setpieces?.list.find((s) => s.id === e.id);
+    this.action('setpiece', info ? `${info.name.toUpperCase()} DOWN` : 'TOUCHDOWN', PAY.setPieceLand * this.force(e.power) * (info?.routeBreaker ? PAY.routeBreaker : 1), { pos: e.pos });
+    if (this.falling === e.id) { this.falling = ''; this.c.hold = Math.min(this.c.hold, 0.5); }
+  }
+
+  // ---------------------------------------------------------------- being wrecked, and getting even
+  private wrecked(by: ActorId): void {
+    if (this.down) { if (by) this.culprit = by; return; }
+    this.down = true; this.sawFlag = false; this.downT = 0; this.culprit = by; this.paidBack.length = 0;
+    this.tangle.length = 0; for (const r of this.recent) if (r.v && this.clock - r.t < 0.5) this.tangle.push(r.v);
+    this.watch.drop(); this.open = {};
+    // in Pile-Up the wreck is the whole point, so nothing is ever at risk there. Nor when you took a big one down in the same crash.
+    if (this.c.active && this.g.modes?.view?.mode !== 'pileup' && this.clock - this.bigAt > WRECKED.crash) this.c.atRisk = true;
+  }
+  /** The player's wreck touched someone. Only rivals and heavies count without being wrecked themselves. */
+  private tryTouchBack(o: Vehicle, f: number, pos: V3): void {
+    if (this.downT > WRECKED.aftertouch || (o.kind !== 'rival' && !o.heavy) || this.paidBack.includes(o)) return;
+    if ((o.id === this.culprit || this.tangle.includes(o)) && this.downT < WRECKED.sameCar) return; // still tangled up with it
+    this.payback(o, o.def.value * PAY.paybackTouch * f, pos);
+  }
+  private payback(o: Vehicle, points: number, pos: V3): void {
+    const saved = this.c.atRisk, big = o.kind === 'rival' || o.heavy;
+    this.paidBack.push(o); this.run.paybacks++;
+    this.c.atRisk = false;
+    this.action('payback', o.kind === 'rival' && o.id === this.culprit ? 'SWEET REVENGE' : 'PAYBACK', points, { pos, mult: big ? PAY.paybackMultBig : PAY.paybackMultSmall });
+    if (o.heavy && o.wrecked) this.c.hold = Math.max(this.c.hold, 1);
+    if (saved) this.g.events.emit('chainSaved', { pot: Math.round(this.c.pot), mult: this.c.mult });
+    const v = this.car; if (v) v.boost = Math.min(v.boostMax, v.boost + BOOST.payback); // waiting for you after the reset
+  }
+  private back(moved: boolean): void {
+    if (moved) { this.watch.drop(); this.open = {}; }
+    if (!this.down) return;
+    this.down = false; this.staleFlag = moved;
+    if (this.c.atRisk) {
+      this.flush(true);
+      const pot = Math.round(this.c.pot), mult = this.c.mult, restarting = this.g.time?.now === 0 && this.clock > 0.5;
+      this.run.lost++; this.c.clear();
+      if (!restarting) this.g.events.emit('chainLost', { pot, mult }); // "restart" puts the car back before anything is reset: no sad message over a new run
+    } else if (this.c.active) { this.c.refill(); this.c.hold = Math.max(this.c.hold, CHAIN.resetGrace); }
+  }
+
+  private runEnd(): void {
+    this.settleWrecks();
+    if (this.c.active) this.settle(this.c.atRisk ? CHAIN.fumble : 1, this.c.atRisk);
+    this.book();
+  }
+  /** Lifetime distance, air time and play time go into the save, once per run, also for runs that were abandoned. */
+  private book(): void {
+    const d = this.g.save?.d.stats, w = this.watch.stats; if (!d || this.booked || w.seconds < 1) return;
+    this.booked = true;
+    d.distance += Math.round(w.distance); d.airTime += Math.round(w.airTime * 10) / 10; d.seconds += Math.round(w.seconds);
+    this.g.save.touch();
+  }
+}
+
+export function createScore(g: Game): Score { return new ScoreSystem(g); }

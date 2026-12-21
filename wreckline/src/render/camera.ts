@@ -1,0 +1,71 @@
+import * as THREE from 'three';
+import type { Game, ICameraRig } from '../core/contracts';
+import { Layer } from '../core/contracts';
+import type { V3 } from '../core/types';
+import { clamp, damp, headingOf, lerp, slerp, smooth, wrapPi } from '../core/math';
+
+const noise = (t: number, s: number) => Math.sin(t * 1.0 + s) * .5 + Math.sin(t * 2.3 + s * 1.7) * .3 + Math.sin(t * 4.1 + s * 2.9) * .2;
+
+/** Chase camera: low, close, swings wide in drifts, stretches on boost, and stays out of walls. */
+export class CameraRig implements ICameraRig {
+  readonly id = 'camera';
+  mode: ICameraRig['mode'] = 'chase';
+  look = { yaw: 0.6, pitch: 0.18, dist: 7 };
+  focus: V3 | null = null;
+  private trauma = 0; private kickV = new THREE.Vector3(); private yaw = 0; private dist = 6; private high = 2; private fov = 52; private snap = true; private t = 0; private spin = 0; private focusK = 0; private wreckYaw = 0;
+  private p = new THREE.Vector3(); private at = new THREE.Vector3(); private q = { x: 0, y: 0, z: 0, w: 1 }; private o = { x: 0, y: 0, z: 0 }; private d = { x: 0, y: 0, z: 0 }; private roll = 0; private back = 1; private dipY = 0;
+  /** Interpolated pose of the player this frame, for others that draw. */
+  readonly target = new THREE.Vector3();
+
+  constructor(private g: Game) {
+    g.events.on('impact', (e) => { if (e.a === g.vehicles.player || e.b === g.vehicles.player) { const s = clamp(e.speed / 34, 0, 1); const k = e.a === g.vehicles.player ? 1 : -1; this.kickV.addScaledVector(new THREE.Vector3(e.normal.x, 0, e.normal.z), k * s * .5); } });
+    g.events.on('land', (e) => { if (e.v === g.vehicles.player) this.dipY = -clamp(e.impact / 30, 0, .55); });
+  }
+  addShake(x: number): void { this.trauma = clamp(this.trauma + x, 0, 1); }
+  kick(d: V3): void { this.kickV.x += d.x; this.kickV.y += d.y; this.kickV.z += d.z; }
+  cut(): void { this.snap = true; (this.g.gfx as any).pipe && ((this.g.gfx as any).pipe.cut = true); }
+  reset(): void { this.trauma = 0; this.kickV.set(0, 0, 0); this.focus = null; this.mode = 'chase'; this.cut(); }
+
+  update(dt: number, realDt: number, alpha: number): void {
+    const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (this.mode === 'free' || !v) return;
+    // in slow motion the camera keeps some of its own speed so it feels alive
+    const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
+    const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);
+    const sp = v.speed, boost = v.boosting ? 1 : 0, big = v.mods.scale; let wantFov = 50, dist = 6, high = 2, aimUp = 1.05, wantYaw = this.yaw, rate = 7;
+    if (this.mode === 'garage' || this.mode === 'menu' || this.mode === 'orbit') {
+      this.spin += realDt * (this.mode === 'orbit' ? .35 : .09); const y = this.look.yaw + (this.mode === 'garage' ? Math.sin(this.spin) * .5 : this.spin), f = this.focus ?? ip, D = this.look.dist;
+      this.p.set(f.x + Math.sin(y) * Math.cos(this.look.pitch) * D, f.y + .5 + Math.sin(this.look.pitch) * D, f.z + Math.cos(y) * Math.cos(this.look.pitch) * D); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap ? 99 : 6, realDt); return;
+    }
+    const vh = sp > 4 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), fh = headingOf(v.fwd.x, v.fwd.z);
+    if (this.mode === 'wreck') { this.wreckYaw += cdt * .55; wantYaw = vh + this.wreckYaw * .6; dist = 8.2; high = 2.6; wantFov = 48; rate = 3.2; aimUp = .7; }
+    else {
+      this.wreckYaw = 0; const rev = v.fwdSpeed < -3 && v.input.brake > 0 ? 1 : 0;
+      // between where the car points and where it goes, so drifts show the side of the car
+      const dv = wrapPi(vh - fh); wantYaw = fh + (rev ? 0 : clamp(dv, -.9, .9) * smooth(6, 22, sp) * .62); rate = lerp(4.5, 9, smooth(5, 45, sp)); if (v.grounded === 0) { wantYaw = vh; rate = 2.5; }
+      const s = clamp(sp / 80, 0, 1); dist = (this.mode === 'far' ? 8.4 : 5.7) + s * .9 + boost * .75; high = (this.mode === 'far' ? 3 : 1.95) - s * .25; wantFov = 48 + s * 14 + boost * 9;
+      if (this.mode === 'hood') { dist = -.35; high = 1.05; aimUp = 1.0; wantFov += 8; }
+    }
+    if (snap) { this.yaw = wantYaw; this.dist = dist; this.high = high; this.fov = wantFov; }
+    this.yaw += wrapPi(wantYaw - this.yaw) * (1 - Math.exp(-rate * cdt)); this.dist = damp(this.dist, dist * big, 3.5, cdt); this.high = damp(this.high, high * (1 + (big - 1) * .8), 4, cdt); this.fov = damp(this.fov, wantFov, boost ? 5 : 3, cdt);
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); this.dipY = damp(this.dipY, 0, 6, cdt);
+    // keep out of walls: ray from the roof to the wanted spot
+    this.o.x = ip.x; this.o.y = ip.y + 1.25 * big; this.o.z = ip.z; const wx = sy * this.dist, wy = this.high - 1.25, wz = cy * this.dist, L = Math.hypot(wx, wy, wz); this.d.x = wx / L; this.d.y = wy / L; this.d.z = wz / L;
+    const hit = this.mode === 'hood' ? null : g.physics.ray(this.o, this.d, L + .4, Layer.WORLD), k = hit ? clamp((hit.dist - .4) / L, .22, 1) : 1; this.back = k < this.back ? k : damp(this.back, k, 3, cdt);
+    this.p.set(this.o.x + wx * this.back, this.o.y + wy * this.back + (1 - this.back) * .8 + this.dipY * .5, this.o.z + wz * this.back); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6) this.p.y = gy + .55;
+    const ahead = 2.2 + sp * .05; this.at.set(ip.x - sy * ahead * (this.mode === 'wreck' ? .2 : 1), ip.y + aimUp * big + this.dipY, ip.z - cy * ahead * (this.mode === 'wreck' ? .2 : 1));
+    if (this.mode === 'hood') { const f = v.fwd; this.p.set(ip.x + f.x * .3, ip.y + 1.12, ip.z + f.z * .3); this.at.set(ip.x + f.x * 12, ip.y + 1.0 + f.y * 12, ip.z + f.z * 12); }
+    this.focusK = damp(this.focusK, this.focus ? 1 : 0, 3, realDt); if (this.focus && this.focusK > .01) this.at.lerp(this.tmp.set(this.focus.x, this.focus.y, this.focus.z), this.focusK * .32);
+    this.roll = damp(this.roll, clamp(-v.latSpeed * .0035 - v.input.steer * smooth(15, 60, sp) * .022, -.07, .07), 4, cdt);
+    this.place(cam, 0, realDt);
+  }
+  private tmp = new THREE.Vector3();
+  private place(cam: THREE.PerspectiveCamera, ease: number, dt: number): void {
+    if (ease && ease < 90) cam.position.lerp(this.p, 1 - Math.exp(-ease * dt)); else cam.position.copy(this.p);
+    this.kickV.multiplyScalar(Math.exp(-7 * dt)); cam.position.add(this.kickV);
+    const set = this.g.settings.v.shake, s = this.trauma * this.trauma * set, T = this.t * 22; cam.up.set(0, 1, 0); cam.lookAt(this.at);
+    if (s > .0005) { cam.position.x += noise(T, 1) * s * .30; cam.position.y += noise(T, 5) * s * .26; cam.position.z += noise(T, 9) * s * .30; cam.rotateX(noise(T, 13) * s * .035); cam.rotateY(noise(T, 17) * s * .035); cam.rotateZ(noise(T, 21) * s * .055); }
+    cam.rotateZ(this.roll); this.trauma = Math.max(0, this.trauma - dt * 1.5);
+    // keep the horizontal view sensible on very wide phones
+    const f = this.fov * (cam.aspect > 1.9 ? .94 : cam.aspect < 1.5 ? 1.12 : 1); if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); }
+  }
+}

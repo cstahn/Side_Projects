@@ -1,0 +1,142 @@
+/**
+ * The interface: DOM and small canvases over the WebGL view.
+ *   createUi(g) -> IUi. The game calls show() for the big moments (hud, pause, results); everything inside menus is handled here.
+ * Rules inside: read the game only through its interfaces, write to the page only when something changed, animate only transform and opacity.
+ */
+import './css/base.css';
+import './css/hud.css';
+import './css/menu.css';
+import type { Game, IUi, ScreenId } from '../core/contracts';
+import type { ModeId, V3 } from '../core/types';
+import { anim, el } from './dom';
+import { icon } from './icons';
+import { loadFonts } from './fonts';
+import { applyPalette } from './palette';
+import { layout, measure } from './layout';
+import { Nav } from './nav';
+import { Coach } from './coach';
+import { Hud } from './hud/hud';
+import { Touch } from './hud/touch';
+import type { Screen, Shell, UiSound } from './screens/common';
+import { Menu, Pause, Title } from './screens/menu';
+import { Events } from './screens/events';
+import { Garage } from './screens/garage';
+import { SettingsScreen } from './screens/settings';
+import { Results } from './screens/results';
+import { MapScreen } from './screens/map';
+
+const SOUNDS: Record<UiSound, string> = { move: 'ui_move', tap: 'ui_tap', back: 'ui_back', buy: 'ui_buy', no: 'ui_no', star: 'ui_star', count: 'ui_count', go: 'ui_go', open: 'ui_open' };
+/** Where "back" leads when the player did not come from somewhere special. */
+const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu' };
+
+class Ui implements IUi, Shell {
+  readonly id = 'ui';
+  private cur: ScreenId = 'none'; private from: Partial<Record<ScreenId, ScreenId>> = {};
+  private root = el('div'); private probe = el('div', 'probe'); private wipe = el('div', 'wipe', el('i'), el('i')); private scrim = el('div', 'scrim'); private box = el('div', 'screens');
+  private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
+  private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false;
+  eventMode: ModeId = 'race';
+  /** Milliseconds per frame, smoothed. Shown by the performance meter and read by tests. */
+  get ms(): number { return this.cost; }
+
+  constructor(readonly g: Game) {
+    this.root.id = 'ui'; this.hud = new Hud(g); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
+    this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this) };
+    for (const s of Object.values(this.scr)) this.box.append(s.root);
+    this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe, el('div', 'rotate', icon('tilt'), el('b', '', 'TURN YOUR PHONE'), el('span', '', 'The road is wider than it is tall.')));
+    document.body.append(this.root);
+    this.nav = new Nav({ root: () => (this.cur === 'hud' || this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => this.back(), sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d) }, this.root);
+    applyPalette(this.root, g.settings.v.colour); g.settings.onChange((s) => { applyPalette(this.root, s.colour); });
+    void loadFonts().then(() => { this.hud.gauge.fontsReady(); this.root.classList.add('fonts'); });
+    const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
+    this.guards();
+    g.events.on('runStart', (e) => { if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
+    this.hud.mapBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.openMap(); });
+  }
+
+  private guards(): void {
+    const g = this.g, unlock = () => { try { g.audio?.unlock(); } catch { /* sound is optional */ } }; window.addEventListener('pointerdown', unlock, true); window.addEventListener('pointerup', unlock, true); window.addEventListener('keydown', unlock, true);
+    for (const n of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart', 'dblclick']) this.root.addEventListener(n, (e) => e.preventDefault());
+    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled')) { this.root.classList.add('ring'); this.nav.focus(n); } });
+    this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
+    window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } });
+  }
+  private openMap(): void { const g = this.g; if (!g.playing) return; g.setPaused(true); this.mapFromHud = true; this.sound('tap'); this.show('map'); this.mapFromHud = true; }
+
+  // ---------------------------------------------------------------- IUi
+  get screen(): ScreenId { return this.cur; }
+  show(s: ScreenId): void {
+    if (this.quitting && s === 'results') return;
+    const was = this.cur; if (s === 'results' && !this.g.modes.result) s = 'menu';
+    if (was !== s) {
+      const o = this.scr[was]; o?.root.classList.remove('open'); o?.leave?.();
+      if (was === 'pause' || was === 'results') { if (s === 'settings' || s === 'map' || s === 'garage' || s === 'events') this.from[s] = was; }
+      else if (was !== 'settings' && was !== 'map' && was !== 'garage' && was !== 'events') delete this.from[s];
+    }
+    this.cur = s; const n = this.scr[s], playing = s === 'hud';
+    this.root.dataset.screen = s; this.relayout(true);
+    this.touch.setVisible(playing && layout.touch); this.hud.root.classList.toggle('on', playing);
+    if (n) {
+      if (s === 'results' || s === 'pause' || s === 'title') this.nav.forget(n.root);
+      n.root.classList.add('open'); n.enter(); this.nav.enter(n.root);
+      if (s === 'results' && was === 'hud') { this.nav.blockUntil = performance.now() + 500; n.root.style.pointerEvents = 'none'; setTimeout(() => { n.root.style.pointerEvents = ''; }, 500); }   // thumbs are still hammering BOOST where RETRY appears
+    }
+    if (playing) { this.nav.cur?.classList.remove('foc'); }
+    if (was !== s && s !== 'none' && was !== 'none' && s !== 'pause' && !(was === 'pause' && s === 'hud')) this.curtain(playing);
+  }
+  callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void { this.hud.callout(text, sub, tone); }
+  tag(text: string, pos?: V3): void { if (this.cur === 'hud') this.hud.tag(text, pos); }
+  /** Other systems (wrong way, power-up warnings) outrank the lessons; a lesson that was cut off comes back later. */
+  hint(text: string | null, key?: string): void { if (text) { this.coach.hold(true); this.hud.hint(text, key); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
+  private curtain(big: boolean): void {
+    const [a, b] = this.wipe.children, ms = big ? 420 : 300; anim(a, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.5,0,.2,1)', 'backwards'); anim(b, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.4,0,.2,1)', 'backwards', 50);
+  }
+
+  // ---------------------------------------------------------------- Shell
+  back(): void {
+    const c = this.cur, g = this.g;
+    if (c === 'pause') { this.sound('back'); g.setPaused(false); return; }
+    if (c === 'title' || c === 'hud' || c === 'none') return;
+    if (c === 'results') { this.quit(); return; }
+    if (c === 'map' && this.mapFromHud) { this.mapFromHud = false; this.sound('back'); g.setPaused(false); return; }
+    this.sound('back'); this.show(this.from[c] ?? (g.paused ? 'pause' : PARENT[c] ?? 'menu'));
+  }
+  play(mode: ModeId, event?: string): void { if (this.g.settings.v.steering === 'tilt' && this.g.input.device === 'touch') void this.askTilt(); this.last = { mode, event }; this.sound('go'); this.g.haptics.pulse(0.5, 30); this.g.startRun(mode, event); }
+  /** The same event again. Free roam can turn into another event half way, so the mode's own note wins over what was picked in the menu. */
+  retry(): void { const m = this.g.modes.view.mode, now = (this.g.modes as { event?: { id: string } }).event?.id; this.play(m, now ?? (this.last.mode === m ? this.last.event : undefined)); }
+  quit(): void {
+    const g = this.g as Game & { toMenu?: () => void }; this.quitting = true; g.endRun(); this.quitting = false; this.from = {}; this.mapFromHud = false;
+    if (g.toMenu) g.toMenu(); else { g.camera.mode = 'menu'; this.show('menu'); }
+  }
+  sound(n: UiSound): void { const t = performance.now(); if (n === 'move' && t < this.quietUntil) return; this.quietUntil = t + 40; try { this.g.audio.play(SOUNDS[n], { vol: n === 'move' || n === 'count' ? 0.5 : 0.8 }); } catch { /* sound is optional */ } }
+  note(a: string, b = '', tone: 'good' | 'bad' | 'info' = 'info'): void {
+    const n = el('div', 'note t-' + tone, el('b', '', a), b ? el('span', '', b) : null); this.root.querySelectorAll('.note').forEach((x) => x.remove()); this.root.append(n);
+    const m = anim(n, [{ transform: 'translate(-50%,-120%)', opacity: 0 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.08 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.9 }, { transform: 'translate(-50%,-60%)', opacity: 0 }], 2100, 'ease-out', 'both'); if (m) m.onfinish = () => n.remove(); else setTimeout(() => n.remove(), 2000);
+  }
+  refocus(): void { const r = this.scr[this.cur]?.root; if (r) { this.nav.forget(r); this.nav.enter(r); } }
+  async askTilt(): Promise<boolean> { const ok = await this.touch.tilt.ask(); if (!ok && this.g.settings.v.steering === 'tilt') this.g.settings.set({ steering: 'thumb' }); this.tilting = ok; return ok; }
+  calibrateTilt(): void { this.touch.tilt.calibrate(); }
+  tiltState(): string { return this.touch.tilt.state; }
+
+  // ---------------------------------------------------------------- frame
+  private relayout(force = false): void {
+    const d = this.g.input.device, touch = d === 'touch'; if (d !== this.dev) { this.dev = d; this.root.classList.remove('dev-touch', 'dev-keyboard', 'dev-gamepad'); this.root.classList.add('dev-' + d); this.hud.setDevice(d); this.lkey = ''; }
+    const key = this.touch.key; if (!force && key === this.lkey && this.isTouch === touch) return; if (key === this.lkey && this.isTouch === touch) return;
+    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded); this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoGas);
+    this.touch.layout(L); this.hud.layout(L); this.touch.setVisible(this.cur === 'hud' && touch);
+    if (this.g.settings.v.steering !== 'tilt' && this.tilting) { this.touch.tilt.stop(); this.tilting = false; }
+  }
+  fixedUpdate(): void {
+    // the camera key belongs to nobody else
+    if (this.cur === 'hud' && this.g.input.pressed('camera')) { const c = this.g.camera; c.mode = c.mode === 'chase' ? 'far' : c.mode === 'far' ? 'hood' : 'chase'; }
+  }
+  update(_dt: number, realDt: number): void {
+    const t0 = performance.now(); this.relayout();
+    if (this.cur === 'hud') { this.touch.update(); this.hud.update(realDt); if (this.g.playing) this.coach.update(realDt); }
+    else { this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
+    this.cost += (performance.now() - t0 - this.cost) * 0.05; this.hud.cost = this.cost * 1000;
+  }
+  reset(): void { this.hud.reset(); this.coach.reset(); }
+}
+export const createUi = (g: Game): IUi => new Ui(g);
+export type { Ui };

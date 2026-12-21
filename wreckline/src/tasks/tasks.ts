@@ -1,0 +1,151 @@
+/**
+ * SIDE TASKS: little jobs that turn up while you drive, last 15 to 60 seconds and can always be ignored.
+ *
+ *   const tasks = createTasks(g);        // in the system list after powerups, before vehicles (jobs write v.input)
+ *   tasks.offer('cargo')                 // start one now (tests, debug); offer() lets the director choose. Does nothing while one is running.
+ *   tasks.cancel()                       // stop quietly and remove everything
+ *   tasks.collect.register([...])        // billboards, gates and big jumps, see collect.ts. `world.collectibles` is picked up by itself.
+ *
+ * Ids: runaway, cargo, repo, roadboss, domino, showtime, bowling, lightsout.
+ * Sends taskStart, taskEnd, toast and record. The winner's points go through score.action('task'), scrap and notoriety straight into the save.
+ */
+import type { Game, ITasks, SpawnOpts, TaskView } from '../core/contracts';
+import type { EventMap, V3, Vehicle } from '../core/types';
+import { clamp } from '../core/math';
+import { reward } from './economy';
+import { Collect } from './collect';
+import { Gear } from './gear';
+import { Job, Scrap, type Finish, type Kit } from './job';
+import { LaneDriver, Trail } from './road';
+import { Runaway } from './runaway';
+import { Cargo } from './cargo';
+import { Repo } from './repo';
+import { RoadBoss } from './roadboss';
+import { Domino } from './domino';
+import { Showtime } from './showtime';
+import { Bowling } from './bowling';
+import { Blackout, LightsOut } from './lightsout';
+
+export const TASK_IDS = ['runaway', 'cargo', 'repo', 'roadboss', 'domino', 'showtime', 'bowling', 'lightsout'] as const;
+export type TaskId = (typeof TASK_IDS)[number];
+/** Seconds between the end of one task and the offer of the next. */
+export const PACE = { first: [14, 22], roam: [45, 75], firstRace: [38, 52], race: [85, 130], retry: 2.5, patience: 20, memory: 3 } as const;
+export const PAY = { points: 1800, perSkill: 1800, scrap: 35, scrapSkill: 35, fame: 160, boost: 0.6, mayhem: 0.5 } as const;
+
+export interface Tasks extends ITasks {
+  readonly collect: Collect; readonly scrap: Scrap;
+  /** For tests and the debug page. */
+  readonly debug: { readonly job: Job | null; readonly wait: number; readonly cars: number; readonly skill: Record<string, number>; readonly history: readonly string[]; finish(won: boolean): void };
+}
+interface Leaving { v: Vehicle; id: number; driver: LaneDriver | null; t: number }
+
+class TaskSystem implements Tasks, Kit {
+  readonly id = 'tasks'; enabled = true;
+  readonly gear: Gear; readonly trail = new Trail(); readonly collect: Collect; readonly scrap: Scrap;
+  private jobs: Job[]; private job: Job | null = null; private owned = new Map<Vehicle, number>(); private leaving: Leaving[] = [];
+  private wait = 18; private overdue = 0; private skills: Record<string, number> = {}; private log: string[] = []; private plays = new Map<string, number>(); private serial = 0; private bored = 0;
+  private sinceReset = 9; private sinceBoom = 9; private dirV: V3 = { x: 0, y: 0, z: -1 }; private blackout = new Blackout(); private first = true;
+
+  constructor(readonly g: Game) {
+    this.gear = new Gear(g); this.collect = new Collect(g); this.scrap = new Scrap(g);
+    this.jobs = [new Runaway(this), new Cargo(this), new Repo(this), new RoadBoss(this), new Domino(this), new Showtime(this), new Bowling(this), new LightsOut(this)]; for (const id of TASK_IDS) this.skills[id] = 0.35;
+    const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K], j: Job) => void) => g.events.on(k, (e) => { if (this.job && g.playing) f(e, this.job); });
+    on('wreck', (e, j) => j.wreck?.(e)); on('smash', (e, j) => j.smash?.(e)); on('impact', (e, j) => j.impact?.(e)); on('nearMiss', (e, j) => j.nearMiss?.(e)); on('land', (e, j) => j.land?.(e));
+    on('chainBank', (_e, j) => j.bank?.(false)); on('chainLost', (_e, j) => j.bank?.(true)); on('playerWrecked', (_e, j) => j.crashed?.());
+    g.events.on('playerReset', () => { this.sinceReset = 0; }); g.events.on('setPieceFired', () => { this.sinceBoom = 0; }); g.events.on('runStart', () => this.fresh());
+    g.events.on('runEnd', () => { const j = this.job; this.job = null; j?.end(false); }); // its cars stay on the results picture until the next reset
+    this.collect.onHit = (e) => this.job?.hitThing?.(e);
+  }
+
+  // ---------------------------------------------------------------- the toolbox for jobs
+  get race(): boolean { return this.g.modes?.view?.mode === 'race'; }
+  skill(id: string): number { return this.skills[id] ?? 0.35; }
+  spawn(models: readonly string[], kind: 'rival' | 'traffic', pos: V3, heading: number, o?: SpawnOpts): Vehicle | null {
+    const g = this.g, id = models.find((m) => g.vehicles.defs[m] && (!this.gear.on || g.assets.has(g.vehicles.defs[m].model))); if (!id) return null;
+    const v = g.vehicles.spawn(id, kind, { x: pos.x, y: pos.y + 0.1, z: pos.z }, heading, o); this.owned.set(v, v.id); return v;
+  }
+  mine(v: Vehicle | null): v is Vehicle { return !!v && this.owned.get(v) === v.id && this.g.vehicles.byId(v.id) === v; }
+  retire(v: Vehicle, driver: LaneDriver | null = null): void {
+    if (!this.mine(v)) { this.owned.delete(v); return; } if (this.leaving.some((l) => l.v === v)) return;
+    if (this.leaving.length >= 10) this.remove(0); this.leaving.push({ v, id: v.id, driver: v.wrecked ? null : driver, t: 0 });
+  }
+  clear(p: V3, r: number): boolean { for (const v of this.g.vehicles.list) if (Math.hypot(v.pos.x - p.x, v.pos.z - p.z) < r) return false; return true; }
+  onCourse(p: V3): boolean {
+    if (!this.race) return true; const m = this.g.modes.view, me = this.g.vehicles.player.pos;
+    if (m.route?.length) { let d = 1e9; for (const q of m.route) d = Math.min(d, Math.hypot(q.x - p.x, q.z - p.z)); return d < 45; }
+    if (m.next) return (m.next.x - me.x) * (p.x - me.x) + (m.next.z - me.z) * (p.z - me.z) > 0; return true;
+  }
+  way(): V3 { const v = this.g.vehicles.player, d = this.dirV, fast = v.speed > 5, x = fast ? v.vel.x : v.fwd.x, z = fast ? v.vel.z : v.fwd.z, l = Math.hypot(x, z) || 1; d.x = x / l; d.z = z / l; return d; }
+
+  // ---------------------------------------------------------------- what others see
+  get current(): TaskView | null { return this.job ? this.job.view : null; }
+  readonly debug = ((s: TaskSystem) => ({ get job() { return s.job; }, get wait() { return s.wait; }, get cars() { return s.owned.size; }, get skill() { return s.skills; }, get history() { return s.log; }, finish(won: boolean) { if (s.job) s.close({ won, text: won ? 'DONE' : 'NOPE', sub: '' }); } }))(this);
+  offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.open(j); return; } this.choose(true); }
+  cancel(): void { if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
+  reset(): void { this.cancel(); this.fresh(); }
+  private fresh(): void { this.trail.clear(); this.first = true; this.overdue = 0; this.bored = 0; this.sinceReset = this.sinceBoom = 9; this.log.length = 0; this.wait = this.gap(); }
+
+  // ---------------------------------------------------------------- every step
+  fixedUpdate(dt: number): void {
+    const g = this.g; if (!g.playing) return; const me = g.vehicles.player; this.sinceReset += dt; this.sinceBoom += dt; if (me.grounded >= 2 && !me.wrecked) this.trail.drop(me.pos);
+    this.collect.step(); this.scrap.step(dt); this.tidy(dt);
+    if (this.job) { const f = this.job.tick(dt); if (f) this.close(f); return; }
+    if (!this.enabled || !this.allowed()) return;
+    this.wait -= dt; if (this.wait > 0) return;
+    this.overdue += dt; if (this.busy() && (this.overdue < PACE.patience || me.wrecked || me.airTime > 0.3)) return;
+    if (!this.choose(false)) this.wait = PACE.retry;
+  }
+  /** After every system has set its values for this frame. */
+  update(dt: number, realDt: number, alpha: number): void {
+    const G = this.gear; if (!G.on) return; G.begin(); if (this.g.playing) { this.job?.draw(alpha, dt); this.scrap.draw(G); } G.end(); this.blackout.update(this.g, realDt);
+  }
+  private allowed(): boolean { const m = this.g.modes?.view; if (!m) return true; return (m.mode === 'roam' || m.mode === 'race') && m.phase === 'play' && (m.timeLeft === null || m.timeLeft > 24); }
+  /** Something bigger is going on: do not talk over it. */
+  private busy(): boolean {
+    const g = this.g, v = g.vehicles.player, s = g.score; return v.wrecked || this.sinceReset < 3 || this.sinceBoom < 6 || g.time.scale < 0.85 || v.airTime > 0.3 || v.drifting || v.speed < 5 || !!g.setpieces?.armed || (s?.streak.count ?? 0) >= 2 && s.streak.timer > 5 || (s?.chain.active && s.chain.mult >= 5) || false;
+  }
+  private gap(): number { const r = this.race, [a, b] = this.first ? (r ? PACE.firstRace : PACE.first) : r ? PACE.race : PACE.roam; return this.g.rng.range(a, b) * (this.bored >= 2 ? 1.4 : 1); }
+
+  private choose(force: boolean): boolean {
+    const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => !this.race || j.race);
+    // not the last few again, and the longer something has not been seen the likelier it gets
+    const order = pool.map((j) => { const age = this.serial - (this.plays.get(j.id) ?? -6); return { j, w: (late.includes(j.id) ? 0.001 : 1 + Math.min(8, age)) * (0.35 + this.g.rng.next()) }; }).sort((a, b) => b.w - a.w);
+    for (const { j, w } of order) { if (w < 0.01 && !force && this.overdue < PACE.patience) break; if (j.plan(false)) { this.open(j); return true; } }
+    if (force) for (const { j } of order) if (j.plan(true)) { this.open(j); return true; }
+    return false;
+  }
+  private open(j: Job): void {
+    const g = this.g; this.job = j; this.first = false; this.overdue = 0; this.plays.set(j.id, ++this.serial); this.log.push(j.id); if (this.log.length > 200) this.log.shift();
+    j.open(this.skill(j.id)); j.begin(); const left = g.modes?.view?.timeLeft; if (left != null) j.view.timeLeft = Math.min(j.view.timeLeft, Math.max(8, left - 1.5));
+    g.audio?.play('task_start'); g.events.emit('taskStart', { id: j.id, title: j.view.title, hint: j.view.hint, time: j.view.timeLeft });
+  }
+  private close(f: Finish): void {
+    const j = this.job; if (!j) return; const g = this.g, s = this.skill(j.id), q = clamp(f.quality ?? 1, 0.4, 2.2); this.job = null; let points = 0;
+    if (f.won) {
+      points = Math.round(((PAY.points + PAY.perSkill * s) * q) / 50) * 50; const v = g.vehicles.player; g.score?.action('task', f.text, points, { pos: f.at ?? v.pos, mult: q >= 1.2 ? 1 : 0.5 }); g.score?.addMayhem(PAY.mayhem * q); if (!v.wrecked) v.boost = Math.min(v.boostMax, v.boost + PAY.boost * q);
+      const got = reward(g.save, Math.round(((PAY.scrap + PAY.scrapSkill * s) * q) / 5) * 5, PAY.fame * q); this.learn(j.id, 0.13); this.bored = 0;
+      g.ui?.callout(f.text, f.sub, 'good'); g.audio?.play('task_win'); g.haptics?.pulse(0.6, 60); if (j.id === 'lightsout') { this.blackout.start(); g.audio?.play('powerdown'); }
+      for (const u of got) if (u.kind === 'car' || u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' });
+    } else if (f.quiet) this.bored++;
+    else { this.learn(j.id, -0.17); this.bored = 0; g.ui?.callout(f.text, f.sub, 'bad'); g.audio?.play('task_fail'); }
+    j.end(f.won); this.wait = this.gap(); g.events.emit('taskEnd', { id: j.id, title: j.view.title, won: f.won, reward: points });
+    if (f.quiet) g.events.emit('toast', { text: f.text.toUpperCase(), sub: f.sub, tone: 'info' }); // after taskEnd, so the joke is what stays on screen
+  }
+  /** Wins make the next ones a little harder, losses a good deal easier. */
+  private learn(id: string, by: number): void { for (const k of TASK_IDS) this.skills[k] = clamp(this.skills[k] + (k === id ? by : by * 0.3), 0, 1); }
+
+  // ---------------------------------------------------------------- cars that are done
+  private tidy(dt: number): void {
+    const g = this.g, p = g.vehicles.player, w = this.way();
+    for (let i = this.leaving.length - 1; i >= 0; i--) {
+      const l = this.leaving[i]; l.t += dt; if (g.vehicles.byId(l.id) !== l.v) { this.owned.delete(l.v); this.leaving.splice(i, 1); continue; }
+      const dx = l.v.pos.x - p.pos.x, dz = l.v.pos.z - p.pos.z, d = Math.hypot(dx, dz), behind = dx * w.x + dz * w.z < -4;
+      if (d > 190 || (d > 45 && behind && l.t > 1.5) || l.t > 26 || l.v.pos.y < p.pos.y - 60) { if (d < 60 && !behind) g.fx?.burst('smoke', l.v.pos, { power: 1.2 }); this.remove(i); continue; }
+      if (l.driver && !l.v.wrecked && !l.v.loose) l.driver.step(dt, 21, 1, true);
+    }
+  }
+  private remove(i: number): void { const l = this.leaving[i]; this.leaving.splice(i, 1); this.drop(l.v); }
+  private drop(v: Vehicle): void { const mine = this.mine(v); this.owned.delete(v); if (mine) this.g.vehicles.despawn(v); }
+}
+
+export function createTasks(g: Game): Tasks { return new TaskSystem(g); }

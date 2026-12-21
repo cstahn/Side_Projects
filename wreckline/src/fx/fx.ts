@@ -1,0 +1,100 @@
+/**
+ * EFFECTS: everything that flies, glows, shakes or slows down.
+ *
+ *   const fx = createFx(g)            register it after sky and vehicles, before gfx.render
+ *   fx.warp.update(realDt)            game.ts calls this once per frame and multiplies game time by fx.warp.scale
+ *   fx.burst('sparks', pos, {...})    one-off effects for anybody
+ *
+ * Draw calls: sprites 1 (+1 in the wet-road mirror), chips 1, road marks 1, rain 1 = 5 at most.
+ */
+import type { Game, IFxSystem } from '../core/contracts';
+import { PLAYER, type FxKind, type PropMaterial, type V3 } from '../core/types';
+import { Layer } from '../core/contracts';
+import { clamp, clamp01, smooth } from '../core/math';
+import { WIND } from '../render/sky';
+import { Bursts, type BurstOpts } from './bursts';
+import { Chips, C } from './chips';
+import { Decals, D } from './decals';
+import { Drama } from './drama';
+import { Emitters } from './emitters';
+import { Rain } from './rain';
+import { T, Sprites } from './sprites';
+import { TimeWarp } from './timewarp';
+import { detail, flashBudget, rr } from './shared';
+
+const MATERIAL: Record<PropMaterial, FxKind> = { wood: 'splinters', metal: 'metal', glass: 'glass', plastic: 'chunks', concrete: 'chunks', fabric: 'papers', plant: 'leaves', water: 'water', cardboard: 'papers' };
+const MAT_COL: Partial<Record<PropMaterial, number>> = { plastic: 0xff7a3a, fabric: 0xff5fa8, cardboard: 0xc79a62 };
+export const LIMITS = { sprites: 1100, chips: 400, rain: 1500, skids: 700, marks: 60 };
+
+export class Fx implements IFxSystem {
+  readonly id = 'fx';
+  /** Slow motion. game.ts: `fx.warp.update(realDt); dt = realDt * fx.warp.scale`. */
+  readonly warp: TimeWarp; readonly drama: Drama;
+  readonly sprites: Sprites; readonly chips: Chips; readonly decals: Decals; readonly rain: Rain; readonly bursts: Bursts; readonly emitters: Emitters;
+  private flash = 0; private flashT = 0; private hit = 0; private lightRest = 0; private roofAt = 0; private wake = { p: { x: 0, y: -99, z: 0 } as V3, v: { x: 0, y: 0, z: 0 } as V3 }; private up: V3 = { x: 0, y: 1, z: 0 };
+
+  constructor(private g: Game) {
+    const ground = (x: number, z: number): number => g.world.groundY(x, z); this.warp = new TimeWarp(g.settings);
+    this.sprites = new Sprites(LIMITS.sprites, ground); this.chips = new Chips(LIMITS.chips, ground); this.decals = new Decals(LIMITS.skids, LIMITS.marks, ground); this.rain = new Rain(LIMITS.rain);
+    this.bursts = new Bursts(g, this.sprites, this.chips, this.decals, () => g.sky.w.wet); this.emitters = new Emitters(g, this.sprites, this.decals, this.bursts);
+    g.gfx.scene.add(this.sprites.mesh, this.chips.mesh, this.decals.mesh, this.rain.mesh); g.gfx.reflect(this.sprites.mesh); this.drama = new Drama(g, this, this.warp); this.listen();
+  }
+  /** Particles alive right now (rain is free-standing and not counted). */
+  get live(): number { return this.sprites.live + this.chips.live; }
+
+  // ---------------------------------------------------------------- what others call
+  burst(kind: FxKind, pos: V3, opts?: BurstOpts): void { if (this.far(pos) < 220) this.bursts.burst(kind, pos, opts); }
+  shake(amount: number, at?: V3): void { const k = this.g.settings.v.shake; if (k <= 0) return; const f = at ? smooth(75, 6, this.far(at)) : 1; if (amount * f > .01) this.g.camera.addShake(amount * f * k); }
+  slowmo(scale: number, seconds: number, ease?: number): void { this.warp.request(scale, seconds, ease); }
+  /** 2 to 3 frames of contrast pop with radial streaks, then a short zoom blur. */
+  impactFrame(strength: number): void { const s = this.g.settings.v, k = clamp01(strength); this.hit = Math.max(this.hit, k * (s.motionBlur ? 1 : .25) * (s.flashes ? 1 : .6)); if (s.flashes && k > .3 && flashBudget.ask(this.g.time.real)) { this.flash = k; this.flashT = .055; } }
+
+  // ---------------------------------------------------------------- the frame
+  update(dt: number, realDt: number, alpha: number): void {
+    const g = this.g, cam = g.gfx.camera, P = g.gfx.post, w = g.sky.w; cam.updateMatrixWorld(); this.lightRest -= realDt; this.drama.update(realDt);
+    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; }
+    this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
+    this.emitters.update(dt, alpha);
+    // are we under a bridge? then it does not rain on the lens
+    if (w.rain > .02 && (this.roofAt -= realDt) <= 0) { this.roofAt = .15; const h = g.physics?.ray?.(cam.position, this.up, 40, Layer.WORLD); this.rain.open = h && h.dist > .5 ? .12 : 1; }
+    const el = g.gfx.renderer?.domElement, H = el?.height || 800; this.rain.update(dt, cam, w.rain, WIND.x, WIND.z, H, detail(g)); this.sprites.flush(cam, H); this.chips.flush(); this.decals.flush();
+    if (this.flashT > 0) { P.flash = this.flash; this.flashT -= realDt; } else P.flash = P.flash > .02 ? P.flash * Math.exp(-realDt * 30) : 0; this.hit = Math.max(0, this.hit - realDt * 3.2); P.hit = this.hit * this.hit;
+  }
+  reset(): void { this.sprites.clear(); this.chips.clear(); this.decals.clear(); this.emitters.clear(); this.emitters.rescan(); this.warp.cancel(); this.warp.total = 0; this.drama.reset(); this.flash = this.flashT = this.hit = 0; const P = this.g.gfx.post; P.flash = P.hit = 0; }
+
+  private far(p: V3): number { const c = this.g.gfx.camera.position; return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); }
+  /** Lights are few: do not spend one on every spark. */
+  private lit(p: V3, up: number, col: number, k: number, r: number, s: number): void { if (this.lightRest > 0 && k < 3) return; this.lightRest = .05; this.bursts.light(p, up, col, k, r, s); }
+
+  // ---------------------------------------------------------------- events
+  private listen(): void {
+    const g = this.g, e = g.events, b = this.bursts, N: V3 = { x: 0, y: 0, z: 0 }, V: V3 = { x: 0, y: 0, z: 0 }, wet = (): number => g.sky.w.wet;
+    e.on('impact', (i) => {
+      if (this.far(i.point) > 150) return; const mine = i.a.id === PLAYER || i.b?.id === PLAYER, f = clamp(i.force, 0, 3), k = clamp01(i.speed / 32), p = i.point, bv = i.b ? i.b.vel : null;
+      V.x = (i.a.vel.x + (bv ? bv.x : 0)) * (bv ? .4 : .55); V.y = 1; V.z = (i.a.vel.z + (bv ? bv.z : 0)) * (bv ? .4 : .55); N.x = i.normal.x * .45; N.y = .55; N.z = i.normal.z * .45;
+      if (i.speed < 2.5) return; b.sparks(p, N, V, 5 + f * 26 + k * 16, 6 + 9 * k + f * 2, .8, .45 + f * .22, 1); this.sprites.add(T.FLASH, p.x, p.y, p.z, V.x * .5, 0, V.z * .5, .10, .3 + f * .5, .5 + f * .8, 6, 3.6, 1.5, 1, 0, 0, 1); this.lit(p, .5, 0xffb05a, 1.8 + f * 2.4, 6 + f * 4, .16 + f * .04);
+      if (f > .7) { b.chips(C.METAL, p, N, V, 3 + f * 6, 5 + f * 2, .8, .04, .14, 2.4, [i.a.paint, i.b ? i.b.paint : i.a.paint, 0x8a8a96]); b.smoke(p, 1 + f * 2, .9 + f * .3, .9, .42, .40, .42, .30, V, 1.3 + f * .5, .9); }
+      if (f > 1.5) { b.glassy(p, V, 10 + f * 9, 1 + f * .25); b.ring(p, 3 + f * 1.8, .28, 0xffc890, .55, .35); if (wet() > .45) b.spray(p, 12 + f * 8, 5 + f * 1.5); }
+      if (mine) { this.shake(.12 + f * .34 + k * .2); if (f > 1.9) this.impactFrame(.35 + f * .2); } else this.shake(f * .22, p);
+    });
+    e.on('scrape', (s) => { const d = this.far(s.point); if (d > 90 || s.speed < 3) return; const k = clamp01(s.speed / 40), l = Math.max(s.v.speed, 1); N.x = -s.v.vel.x / l * .5; N.y = .38; N.z = -s.v.vel.z / l * .5; V.x = s.v.vel.x * .62; V.y = 0; V.z = s.v.vel.z * .62; b.sparks(s.point, N, V, 2 + 7 * k, 5 + 7 * k, .5, .55, 1); this.lit(s.point, .3, 0xffa24a, 1.2 + 1.3 * k, 5.5, .12); if (s.v.id === PLAYER) this.shake(.03 + .05 * k); });
+    e.on('smash', (s) => {
+      if (this.far(s.pos) > 150) return; const f = clamp(s.force, .15, 3), o: BurstOpts = { vel: { x: s.vel.x * .5, y: Math.min(3, Math.abs(s.vel.y)), z: s.vel.z * .5 }, power: (s.big ? 1.2 : .45) + f * .45, color: MAT_COL[s.material], size: s.big ? 1.35 : 1 }; b.burst(MATERIAL[s.material], s.pos, o); if (s.material === 'metal' || s.big) b.smoke(s.pos, s.big ? 4 : 1.5, s.big ? 1.7 : .9, 1.1, .48, .44, .42, .26, o.vel!, 1.6, .9);
+      const x = g.props?.defs?.[s.type]?.effect; if (x === 'hydrant') { this.emitters.start('geyser', s.pos, 8); b.spray(s.pos, 30, 7); } else if (x === 'explode') { if (!s.big) { b.explosion(s.pos, 5.5, .9); this.emitters.start('burn', s.pos, 5, .8); } } else if (x === 'sparks') { this.emitters.start('arc', { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z }, 1.9); b.sparks(s.pos, this.up, o.vel!, 16, 7, .8, .7, 1, 0xbfe0ff); this.lit(s.pos, 1, 0xa8d4ff, 3.2, 10, .16); } else if (x) b.burst(x, s.pos, { vel: o.vel, power: o.power });
+      if (s.instigator === PLAYER) this.shake((s.big ? .22 : .06) + f * .06, s.pos);
+    });
+    e.on('wreck', (w) => { if (this.far(w.pos) > 170) return; const p = w.pos, vel = w.victim.vel, f = clamp(w.force, .5, 3), at: V3 = { x: p.x, y: p.y + .6, z: p.z }; V.x = vel.x * .5; V.y = 2; V.z = vel.z * .5; b.sparks(at, this.up, V, 34 + 22 * f, 11 + 3 * f, .9, 1.0, 1.15); b.glassy(at, V, 20 + 12 * f, 1.3); b.chips(C.METAL, at, this.up, V, 9 + 6 * f, 8, .9, .05, .19, 2.8, [w.victim.paint, w.victim.paint2, 0x7a7a86]); b.burst('fire', at, { vel: V, power: .9 + f * .5, size: w.victim.heavy ? 2 : 1.35 }); b.smoke(at, 9, 1.7, 2.4, .17, .155, .165, .62, V, 2.4, 2.2); b.ring(at, 5 + 2 * f, .36, 0xffb070, .8, .55); this.lit(at, .8, 0xff9a48, 5 + 1.5 * f, 16, .42); this.sprites.add(T.FLASH, at.x, at.y, at.z, 0, 0, 0, .12, 1.6 + f * .6, 2.6 + f, 8, 5, 2.4, 1, 0, 0, 1); if (w.victim.id === PLAYER || w.by === PLAYER) this.shake(.55 + .15 * f); else this.shake(.4, p); });
+    e.on('glass', (q) => { if (this.far(q.pos) < 110) b.glassy(q.pos, q.vel, 8 + 26 * clamp(q.amount, 0, 2), 1); });
+    e.on('explosion', (x) => { if (this.far(x.pos) > 420) return; b.explosion(x.pos, x.radius, clamp(x.power > 4 ? 1.2 : .7 + x.power * .15, .6, 1.4)); if (x.radius > 4) this.emitters.start('burn', { x: x.pos.x, y: g.world.groundY(x.pos.x, x.pos.z), z: x.pos.z }, 3 + x.radius * .35, clamp(x.radius / 9, .6, 1.8)); this.shake(clamp(x.radius / 9, .4, 1.3), x.pos); if (this.far(x.pos) < x.radius * 3) this.impactFrame(.7); });
+    e.on('partGone', (p) => { if (this.far(p.pos) > 100) return; V.x = p.vel.x * .6; V.y = 1; V.z = p.vel.z * .6; b.sparks(p.pos, this.up, V, 14, 7, .7, .6); b.chips(C.METAL, p.pos, this.up, V, 4, 4, .8, .04, .11, 2.2, [p.v.paint, 0x6a6a76]); });
+    e.on('land', (l) => { const v = l.v; if (this.far(v.pos) > 110) return; const k = clamp01(l.impact / 14) * (l.airTime > .35 ? 1 : .5); if (k < .08) return; const p: V3 = { x: v.pos.x, y: v.pos.y + .15, z: v.pos.z }; V.x = v.vel.x * .6; V.y = 0; V.z = v.vel.z * .6; if (wet() > .4) b.spray(p, 16 + 34 * k, 4 + 5 * k, undefined, V); else b.smoke(p, 5 + 8 * k, 1.2, 1.1, .50, .46, .45, .34, V, 3 + 2 * k, .5); if (k > .3) { b.sparks(p, this.up, V, 34 * k, 8, .8, .7); this.lit(p, .3, 0xffa24a, 3 * k, 8, .16); } if (k > .55) b.ring(p, 4 + 3 * k, .3, 0xffc890, .4, .4); if (v.id === PLAYER) this.shake(.1 + .45 * k); });
+    e.on('boostStart', (q) => { const v = q.v; if (this.far(v.pos) > 90) return; const p: V3 = { x: v.pos.x - v.fwd.x * v.def.half.z, y: v.pos.y + .4, z: v.pos.z - v.fwd.z * v.def.half.z }; b.burst('boostflame', p, { dir: { x: -v.fwd.x, y: .1, z: -v.fwd.z }, vel: v.vel, power: 1 }); if (v.id === PLAYER) this.shake(.10); });
+    e.on('setPieceLanded', (s) => { if (this.far(s.pos) > 420) return; const k = clamp(s.power, .5, 3), q = Math.sqrt(k), p = s.pos; b.ring(p, 15 * q, .75, 0xffc890, .8, 1); b.skirt(p, 26, 15 * q, 2.6 * q, .42, .38, .37, .55); b.skirt(p, 16, 8 * q, 3.4 * q, .36, .33, .33, .55); b.burst('chunks', p, { power: 2.2 * q, size: 1.7 }); b.sparks(p, this.up, V0, 70, 16 * q, .9, 1.3, 1.2); b.chips(C.METAL, p, this.up, V0, 20, 13, .9, .08, .28, 3, [0x8a8a96, 0x5a5a66, 0xffb52e]); this.lit(p, 2, 0xffb060, 7, 34, .5); this.shake(1.15 * q, p); if (wet() > .4) b.spray(p, 40, 11); });
+    e.on('setPieceFired', (s) => { if (this.far(s.pos) < 260) { b.burst('shockwave', s.pos, { color: 0xff2e9a, power: 1.3 }); } });
+    e.on('thunder', (t) => { if (t.dist < 700) this.shake(.22 * smooth(700, 150, t.dist)); });
+    e.on('chainBank', (c) => { const v = g.vehicles.player; if (v && c.pot > 0 && !c.auto) { const p: V3 = { x: v.pos.x, y: v.pos.y + .5, z: v.pos.z }; b.ring(p, 5, .4, 0x7dff6a, .6, 0); this.lit(p, .6, 0x7dff6a, 3, 9, .3); } });
+    e.on('runStart', () => this.reset()); void D; void rr;
+  }
+}
+const V0: V3 = { x: 0, y: 0, z: 0 };
+export const createFx = (g: Game): Fx => new Fx(g);

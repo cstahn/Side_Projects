@@ -1,0 +1,8 @@
+import { test } from 'vitest'; import { bench } from './traffic-bench';
+const st = (p: any) => `${p.v.id}${p.v.def.id}/${p.temper.name[0]} x${p.v.pos.x.toFixed(1)} z${(-p.v.pos.z).toFixed(1)} h${Math.atan2(-p.v.fwd.x, -p.v.fwd.z).toFixed(2)} u${p.v.fwdSpeed.toFixed(1)} a${p.a.toFixed(1)} g${p.gap.toFixed(1)}/${p.leadIs} lane${p.lane.id} off${p.off.toFixed(1)}>${p.offT.toFixed(1)} lat${p.lat.toFixed(1)} st${p.stuck.toFixed(0)} rev${p.rev.toFixed(1)} ${p.mood} n${p.nose.toFixed(1)} jam${p.jam}`;
+test('blocked', async () => { const b = await bench({ nodes: [{ id: 'a', x: 0, z: 0 }, { id: 'b', x: 0, z: -900 }], roads: [{ id: 'r', name: 'R', district: 'candy', path: ['a', 'b'], lanes: 2, speed: 16 }] }, { seed: 4, player: { x: 60, y: 0, z: -400 } }), T = b.traffic as any; T.streaming = false; const L = b.graph.lanes.filter((l) => l.kind === 'road' && l.forward);
+  const w = b.g.vehicles.spawn('van', 'traffic', { x: L[0].pts[0].x, y: 0, z: -400 }, .5, { speed: 0 }); b.g.vehicles.wreck(w, 1, 'ram', 1); const hist: string[][] = []; let shown = 0;
+  b.events.on('impact', (e) => { if (e.b && e.speed > .5 && shown++ < 3) { console.log('HIT', b.now().toFixed(1), e.speed.toFixed(1), e.a.id, e.b.id, e.point.x.toFixed(1), e.point.z.toFixed(1)); for (const h of hist.slice(-9)) console.log('   ', h.filter((x) => x.startsWith(String(e.a.id)) || x.startsWith(String(e.b!.id))).join(' | ')); } });
+  const ps: any[] = [];
+  b.step(95 * 60, () => { const f = Math.round(b.now() * 60); if (f % 150 === 0 && ps.length < 12) ps.push(T.place(['sedan', 'van', 'hatch', 'bus', 'taxi'][ps.length % 5], L[ps.length % 2].id, 20)); if (f % 24 === 0) hist.push(T.pods.map(st)); });
+}, 60000);

@@ -26,7 +26,7 @@ export const U = {
   uTex: { value: null as THREE.Texture | null }, uCells: { value: Array.from({ length: 32 }, () => new THREE.Vector2(4, 4)) },
   uShA: { value: null as THREE.Texture | null }, uShB: { value: null as THREE.Texture | null },
   uShMA: { value: new THREE.Matrix4() }, uShMB: { value: new THREE.Matrix4() }, uShOn: { value: 1 },
-  uRefl: { value: null as THREE.Texture | null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uMirror: { value: 0 }, uMirrorY: { value: 0 },
+  uRefl: { value: null as THREE.Texture | null }, uReflB: { value: null as THREE.Texture | null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uMirror: { value: 0 }, uMirrorY: { value: 0 },
   uPLn: { value: 0 }, uPLp: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
   uHeadP: { value: new THREE.Vector4(0, -999, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, uHeadC: { value: c(0xfff0d0).multiplyScalar(2.2) },
   uCam: { value: new THREE.Vector3() },
@@ -114,7 +114,7 @@ const FRAG = /* glsl */`
     flat varying vec4 vState;
   #endif
   uniform sampler2DShadow uShA, uShB; uniform mat4 uShMA, uShMB;
-  uniform sampler2D uRefl; uniform mat4 uReflM;
+  uniform sampler2D uRefl, uReflB; uniform mat4 uReflM;
   uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
   uniform vec4 uHeadP; uniform vec3 uHeadD, uHeadC;
 
@@ -206,6 +206,10 @@ const FRAG = /* glsl */`
     vec3 amb=mix(uAmbDn,uAmbUp,N.y*.5+.5)*(vAo*.85+.15);
     /* lamps hang above: light tops fully, walls partly, and use the shadow map a little so cars sit on the road */
     float lw=.42+.58*max(N.y,0.); vec3 light=amb+uSunCol*sun+lamp*hAtt*lw*(vAo*.7+.3)*mix(.45,1.,sh)*1.35;
+    #if defined(CAR)||defined(POD)
+      /* cars are jewellery: a soft fill from the camera side keeps their colour readable in the dark */
+      light+=(vec3(.30,.32,.42)+lamp*.25)*(.35+.65*max(0.,dot(N,normalize(V+vec3(0.,.9,0.)))))*(.35+.65*uNight)*vAo;
+    #endif
     light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
     vec3 spec=vec3(0.);
     if(uMirror<.5){
@@ -222,9 +226,8 @@ const FRAG = /* glsl */`
         vec3 rf;
         if(uReflOn>.5){
           float d=distance(vW,cameraPosition); vec4 q=uReflM*vec4(vW,1.); vec2 uvR=q.xy/q.w; float jag=(texture(uTex,vec3(vW.xz*.23,1.)).r-.5);
-          uvR.x+=jag*mix(.035,.010,pud)*(1.+uRain); float sm=mix(.075,.02,pud)*clamp(14./max(d,4.),.18,1.);
-          float jt=hash(gl_FragCoord.xy+fract(uTime)*61.)*.22; rf=vec3(0.);
-          rf+=texture2D(uRefl,uvR+vec2(0.,(jt-.2)*sm)).rgb*.34; rf+=texture2D(uRefl,uvR+vec2(jag*.004,(.6+jt)*sm)).rgb*.27; rf+=texture2D(uRefl,uvR+vec2(-jag*.004,(1.3+jt)*sm)).rgb*.2; rf+=texture2D(uRefl,uvR+vec2(0.,-(.6+jt)*sm)).rgb*.19;
+          uvR.x+=jag*mix(.030,.008,pud)*(1.+uRain); float up=.012*clamp(10./max(d,4.),.1,1.);
+          vec3 soft=texture2D(uReflB,uvR+vec2(0.,-up)).rgb*1.25, sharp=texture2D(uRefl,uvR+vec2(0.,jag*.01)).rgb; rf=mix(soft,sharp,.12+.6*pud);
         } else rf=envAt(vW,normalize(R+vec3((hash(floor(vW.xz*9.))-.5)*.12,0.,0.)),.35);
         float F=.05+.95*pow(1.-nv,3.2); col=col*(1.-F*w*.55)+rf*F*w*1.25+lamp*alb*0.;
         if(uRain>.05){ vec2 rc=floor(vW.xz*2.6); float ph=fract(uTime*1.7+hash(rc)*7.); vec2 o=fract(vW.xz*2.6)-.5-(vec2(hash(rc+3.),hash(rc+9.))-.5)*.5; float ring=smoothstep(.05,.0,abs(length(o)-ph*.38))*(1.-ph); col+=(uSkyHor+lamp*.7)*ring*uRain*.35*smoothstep(38.,8.,distance(vW,cameraPosition)); }

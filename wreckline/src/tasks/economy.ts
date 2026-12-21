@@ -1,0 +1,226 @@
+/**
+ * Progress: levels, what they unlock, scrap, paint and upgrades. Plain data and plain functions; the only state is the save.
+ *
+ * Yardstick (tests/score-economy.test.ts plays it through): a newcomer gets the first car within 10 minutes,
+ * a typical player owns all eight after 5 to 6 hours including menus.
+ *
+ *  - Notoriety never goes down and is never spent. Levels unlock cars and events, for free.
+ *  - Scrap is spent on paint and three upgrade lines per car. The first upgrade is affordable after the first run.
+ */
+import type { DistrictId, ModeId } from '../core/types';
+import type { ISave, RunResult, SaveData } from '../core/contracts';
+
+// ------------------------------------------------------------------ levels
+export const MAX_LEVEL = 40;
+const FIRST_STEP = 1000, STEP_GROWTH = 680;
+/** Total notoriety needed to be at `level` (level 1 needs nothing). */
+export const levelAt = (level: number): number => {
+  const n = Math.max(0, Math.min(MAX_LEVEL, level) - 1);
+  return FIRST_STEP * n + (STEP_GROWTH * n * (n - 1)) / 2;
+};
+export function levelFor(notoriety: number): number {
+  let l = 1;
+  while (l < MAX_LEVEL && notoriety >= levelAt(l + 1)) l++;
+  return l;
+}
+/** For the bar in menus: how far into the current level. */
+export function levelProgress(notoriety: number): { level: number; into: number; need: number; share: number } {
+  const level = levelFor(notoriety), a = levelAt(level), need = level >= MAX_LEVEL ? 0 : levelAt(level + 1) - a, into = Math.max(0, notoriety - a);
+  return { level, into, need, share: need ? Math.min(1, into / need) : 1 };
+}
+export const levelGift = (level: number) => 100 + 20 * level;
+
+// ------------------------------------------------------------------ cars
+export interface CarUnlock { id: string; name: string; level: number; secret?: { need: number; what: 'found' | 'threeStars' } }
+export const CARS: readonly CarUnlock[] = [
+  { id: 'rivet', name: 'RIVET', level: 1 },
+  { id: 'pico', name: 'PICO', level: 3 },
+  { id: 'tusk', name: 'TUSK', level: 7 },
+  { id: 'dunerat', name: 'DUNE RAT', level: 11 },
+  { id: 'vesper', name: 'VESPER', level: 17 },
+  { id: 'ballast', name: 'BALLAST', level: 22 },
+  // the two secret cars also open early for explorers and perfectionists
+  { id: 'lastsupper', name: 'LAST SUPPER', level: 26, secret: { need: 45, what: 'found' } },
+  { id: 'switchblade', name: 'SWITCHBLADE', level: 30, secret: { need: 12, what: 'threeStars' } },
+];
+export const STARTER = CARS[0].id;
+const secretCount = (d: SaveData, what: 'found' | 'threeStars') =>
+  what === 'found' ? d.found.length : Object.values(d.events).filter((e) => e.stars >= 3).length;
+export const carEarned = (d: SaveData, c: CarUnlock) => d.level >= c.level || (!!c.secret && secretCount(d, c.secret.what) >= c.secret.need);
+/** One line for a locked car in the garage. Empty when it is owned. */
+export function carHint(d: SaveData, id: string): string {
+  const c = CARS.find((x) => x.id === id);
+  if (!c || d.owned.includes(id)) return '';
+  if (!c.secret) return `Reach level ${c.level}`;
+  const n = secretCount(d, c.secret.what);
+  return c.secret.what === 'found' ? `Find ${c.secret.need} hidden things (${n} so far) or reach level ${c.level}`
+    : `Earn 3 stars in ${c.secret.need} events (${n} so far) or reach level ${c.level}`;
+}
+
+// ------------------------------------------------------------------ events
+export interface EventUnlock { id: string; mode: ModeId; name: string; district: DistrictId; level: number; blurb: string }
+export const EVENTS: readonly EventUnlock[] = [
+  { id: 'roam', mode: 'roam', name: 'Splinter Bay', district: 'glasshouse', level: 1, blurb: 'The whole city. No plan.' },
+  { id: 'race-glass', mode: 'race', name: 'Glass Half Empty', district: 'glasshouse', level: 1, blurb: 'Three laps of expensive windows.' },
+  { id: 'pile-cross', mode: 'pileup', name: 'Four-Way Stop', district: 'glasshouse', level: 1, blurb: 'Nobody stops.' },
+  { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'rustwater', level: 2, blurb: 'Three minutes. Seven cars. No road.' },
+  { id: 'race-rust', mode: 'race', name: 'Rust Hour', district: 'rustwater', level: 2, blurb: 'Cranes on the left, water on the right.' },
+  { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 4, blurb: 'Boardwalk sprint. Mind the ferris wheel.' },
+  { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.' },
+  { id: 'race-red', mode: 'race', name: 'Red Eye', district: 'redrock', level: 6, blurb: 'Canyon run with a great deal of cliff.' },
+  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'rustwater', level: 8, blurb: 'Gold stripes join in.' },
+  { id: 'race-glass2', mode: 'race', name: 'Corner Office', district: 'glasshouse', level: 9, blurb: 'Tight, tall and full of glass.' },
+  { id: 'pile-pier', mode: 'pileup', name: 'Boardwalk Tax', district: 'candy', level: 10, blurb: 'Stalls count as damages.' },
+  { id: 'pile-canyon', mode: 'pileup', name: 'Rock Bottom', district: 'redrock', level: 12, blurb: 'A long way down to the junction.' },
+  { id: 'race-rust2', mode: 'race', name: 'Dock Block', district: 'rustwater', level: 13, blurb: 'The bridge may or may not be there.' },
+  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'candy', level: 15, blurb: 'The Bowl, wet, with lightning.' },
+  { id: 'pile-mall', mode: 'pileup', name: 'Everything Must Go', district: 'glasshouse', level: 17, blurb: 'Closing-down sale. Very closing. Very down.' },
+  { id: 'race-candy2', mode: 'race', name: 'Pier Pressure', district: 'candy', level: 18, blurb: 'Fast, narrow, wooden.' },
+  { id: 'pile-tunnel', mode: 'pileup', name: 'Tunnel Vision', district: 'redrock', level: 20, blurb: 'One way in. Many ways to pay.' },
+  { id: 'race-red2', mode: 'race', name: 'Loose Gravel', district: 'redrock', level: 23, blurb: 'The quarry road, at night, in rain.' },
+  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'rustwater', level: 24, blurb: 'Everyone who hates you, in one place.' },
+  { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.' },
+  { id: 'race-ring', mode: 'race', name: 'The Wreckline', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.' },
+];
+export const eventOpen = (d: SaveData, id: string) => { const e = EVENTS.find((x) => x.id === id); return !e || d.level >= e.level; };
+
+// ------------------------------------------------------------------ paint
+/** The save keeps colours as '#rrggbb'. Underglow '#000000' means none. Paying resprays one slot of one car. */
+export interface Paint { id: string; name: string; hex: string; price: number; level: number }
+const P = (id: string, name: string, hex: string, price = 0, level = 1): Paint => ({ id, name, hex, price, level });
+export const PAINTS: readonly Paint[] = [
+  P('sodium', 'Street Lamp', '#ff7a1a'), P('ink', 'Wet Tarmac', '#14142a'), P('bone', 'Bone', '#e9e6f2'), P('steel', 'Bare Steel', '#8b90a8'),
+  P('stop', 'Stop Light', '#e3182f', 60), P('pool', 'Night Pool', '#0fb4d8', 60), P('volt', 'High Voltage', '#f5e11c', 60), P('moss', 'Dock Moss', '#2f7d4f', 60),
+  P('plum', 'Bruised Plum', '#5a2a9c', 120, 4), P('flamingo', 'Lawn Flamingo', '#ff4f9e', 120, 5), P('mint', 'Mint Condition', '#5fe8bd', 120, 8),
+  P('petrol', 'Petrol', '#0b5563', 180, 10), P('rust', 'Honest Rust', '#9c4722', 180, 12), P('toxic', 'Toxic Asset', '#a6ff1f', 240, 14),
+  P('deep', 'Deep End', '#1b2fd0', 240, 16), P('copper', 'Stolen Copper', '#d98352', 320, 19), P('ghost', 'Ghost Lilac', '#b7a6ff', 320, 21),
+  P('void', 'Void', '#07070d', 400, 27), P('trophy', 'Trophy Gold', '#ffb719', 600, 29),
+];
+export const GLOWS: readonly Paint[] = [
+  P('none', 'No underglow', '#000000'), P('cyan', 'Cyan', '#29e0ff', 50), P('magenta', 'Magenta', '#ff2e9a', 50), P('amber', 'Amber', '#ffb52e', 50),
+  P('green', 'Lime', '#7dff6a', 100, 6), P('violet', 'Violet', '#9a5cff', 100, 9), P('red', 'Hot Coil', '#ff3b2f', 150, 13), P('white', 'Showroom', '#f4f7ff', 150, 18),
+];
+export type PaintSlot = 'a' | 'b' | 'glow';
+export const STOCK: Record<string, { a: string; b: string; glow: string }> = {
+  rivet: { a: '#ff7a1a', b: '#14142a', glow: '#29e0ff' }, pico: { a: '#f5e11c', b: '#14142a', glow: '#ff2e9a' },
+  tusk: { a: '#e3182f', b: '#e9e6f2', glow: '#ffb52e' }, vesper: { a: '#5a2a9c', b: '#b7a6ff', glow: '#9a5cff' },
+  dunerat: { a: '#5fe8bd', b: '#14142a', glow: '#7dff6a' }, ballast: { a: '#8b90a8', b: '#ffb719', glow: '#ffb52e' },
+  switchblade: { a: '#07070d', b: '#e3182f', glow: '#ff3b2f' }, lastsupper: { a: '#e9e6f2', b: '#ff4f9e', glow: '#ff2e9a' },
+};
+export const paintOf = (d: SaveData, car: string) => d.paint[car] ?? STOCK[car] ?? STOCK.rivet;
+/** Ready for SpawnOpts. */
+export function paintNumbers(d: SaveData, car: string): { paint: number; paint2: number; glow: number } {
+  const p = paintOf(d, car), n = (h: string) => (/^#[0-9a-f]{6}$/i.test(h) ? parseInt(h.slice(1), 16) : 0);
+  return { paint: n(p.a), paint2: n(p.b), glow: n(p.glow) };
+}
+/** Free when the colour is stock for this car or already on it. */
+export function paintPrice(d: SaveData, car: string, slot: PaintSlot, id: string): number {
+  const p = (slot === 'glow' ? GLOWS : PAINTS).find((x) => x.id === id);
+  if (!p) return Infinity;
+  return STOCK[car]?.[slot] === p.hex || paintOf(d, car)[slot] === p.hex ? 0 : p.price;
+}
+export function buyPaint(save: ISave, car: string, slot: PaintSlot, id: string): boolean {
+  const d = save.d, p = (slot === 'glow' ? GLOWS : PAINTS).find((x) => x.id === id), price = paintPrice(d, car, slot, id);
+  if (!p || !d.owned.includes(car) || d.scrap < price || (price > 0 && d.level < p.level)) return false;
+  d.scrap -= price; d.paint[car] = { ...paintOf(d, car), [slot]: p.hex }; save.touch();
+  return true;
+}
+
+// ------------------------------------------------------------------ upgrades
+export type UpgradeLine = 'engine' | 'armour' | 'nitro';
+export type Upgrades = Record<UpgradeLine, number>;
+export const UPGRADE_LINES: readonly { id: UpgradeLine; name: string; blurb: string }[] = [
+  { id: 'engine', name: 'Engine', blurb: 'More speed, quicker off the line.' },
+  { id: 'armour', name: 'Armour', blurb: 'Takes harder hits and gives harder ones.' },
+  { id: 'nitro', name: 'Nitro', blurb: 'Boost burns slower, so it lasts longer.' },
+];
+export const UPGRADE_PRICES: readonly number[] = [150, 400, 900, 1800];
+export const MAX_UPGRADE = UPGRADE_PRICES.length;
+/** Price of the next step, or null when the line is finished. */
+export const upgradePrice = (level: number): number | null => UPGRADE_PRICES[level] ?? null;
+/** Multipliers, 1 = stock. They match Car.up_engine, up_armour and up_nitro in src/vehicle/sim.ts. Never more than 10% speed. */
+export function upgradeEffect(u?: Partial<Upgrades>): Upgrades {
+  return { engine: 1 + 0.025 * (u?.engine ?? 0), armour: 1 + 0.15 * (u?.armour ?? 0), nitro: 1 + 0.12 * (u?.nitro ?? 0) };
+}
+export function buyUpgrade(save: ISave, car: string, line: UpgradeLine): boolean {
+  const d = save.d, u = d.upgrades[car] ?? { engine: 0, armour: 0, nitro: 0 }, price = upgradePrice(u[line]);
+  if (price === null || !d.owned.includes(car) || d.scrap < price) return false;
+  d.scrap -= price; d.upgrades[car] = { ...u, [line]: u[line] + 1 }; save.touch();
+  return true;
+}
+export function selectCar(save: ISave, car: string): boolean {
+  if (!save.d.owned.includes(car)) return false;
+  save.d.car = car; save.touch(); return true;
+}
+
+// ------------------------------------------------------------------ rewards
+type Earned = Pick<RunResult, 'mode' | 'score' | 'bestChain' | 'wrecks' | 'smashes' | 'place' | 'stars'>;
+/** RunResult.score is banked chain points, except in Pile-Up, where it is the bill in dollars. This turns both into chain points, so a two-star result is worth about the same everywhere. */
+export const SCORE_SCALE: Record<ModeId, number> = { race: 1, roam: 1, arena: 1, pileup: 0.12 };
+const TYPICAL: Record<ModeId, number> = { race: 2.5, arena: 3, pileup: 0.8, roam: 0 };
+/**
+ * What a run pays. `seconds` is how long it lasted (without it a typical length is assumed).
+ * Notoriety follows the square root of points per minute: four times the score pays twice as much,
+ * so beginners move and experts do not finish the game in an hour.
+ */
+export function rewardFor(run: Earned, seconds?: number): { scrap: number; notoriety: number } {
+  const num = (x: number) => (Number.isFinite(x) && x > 0 ? x : 0);
+  const k = SCORE_SCALE[run.mode] ?? 1, r = { mode: run.mode, score: num(run.score) * k, bestChain: num(run.bestChain), wrecks: num(run.wrecks), smashes: num(run.smashes), place: num(run.place), stars: Math.min(3, num(run.stars)) };
+  const min = Math.min(60, Math.max(0.4, seconds !== undefined && seconds > 0 ? seconds / 60 : TYPICAL[r.mode] || Math.max(2, r.score / 40000)));
+  const score = r.score, racing = r.mode === 'race' || r.mode === 'arena';
+  const place = racing && r.place > 0 ? r.place : 99;
+  const pace = Math.sqrt(score / min);
+  const notoriety = 5 * pace * min + Math.sqrt(r.bestChain) + 150 * r.stars + (place === 1 ? 500 : place === 2 ? 300 : place === 3 ? 200 : 0) + (score > 0 ? 100 : 0);
+  const scrap = (score > 0 ? 50 : 0) + 20 * Math.min(8, min) + Math.min(60 * Math.max(1, min), r.smashes) + Math.min(80 * Math.max(1, min), 8 * r.wrecks) + 40 * r.stars + (place === 1 ? 150 : place === 2 ? 90 : place === 3 ? 60 : 0);
+  return { scrap: Math.round(scrap / 5) * 5, notoriety: Math.round(notoriety) };
+}
+
+export interface Unlock { kind: 'level' | 'car' | 'event' | 'paint'; id: string; name: string; text: string }
+/** Brings level and garage up to date with the save. Call it after anything that could unlock something (a found billboard, a finished task). */
+export function checkUnlocks(save: ISave): Unlock[] {
+  const d = save.d, out: Unlock[] = [], from = d.level, to = Math.max(from, levelFor(d.notoriety));
+  d.level = to;
+  if (to > from) {
+    for (let l = from + 1; l <= to; l++) d.scrap += levelGift(l);
+    out.push({ kind: 'level', id: String(to), name: `Level ${to}`, text: `LEVEL ${to}` });
+  }
+  for (const c of CARS) if (!d.owned.includes(c.id) && carEarned(d, c)) {
+    d.owned.push(c.id); out.push({ kind: 'car', id: c.id, name: c.name, text: `NEW CAR: ${c.name}` });
+  }
+  for (const e of EVENTS) if (e.level > from && e.level <= to) out.push({ kind: 'event', id: e.id, name: e.name, text: `NEW EVENT: ${e.name.toUpperCase()}` });
+  for (const p of [...PAINTS, ...GLOWS]) if (p.level > from && p.level <= to) out.push({ kind: 'paint', id: p.id, name: p.name, text: `NEW PAINT: ${p.name.toUpperCase()}` });
+  if (out.length) save.touch();
+  return out;
+}
+/** Outside runs: tasks, records and collectibles. */
+export function reward(save: ISave, scrap: number, notoriety: number): Unlock[] {
+  save.d.scrap += Math.max(0, Math.round(scrap)); save.d.notoriety += Math.max(0, Math.round(notoriety)); save.touch();
+  return checkUnlocks(save);
+}
+
+/**
+ * Books a finished run. Fills result.scrap and result.notoriety when the mode left them at 0, adds first-time bonuses,
+ * updates bests and lifetime counters, and returns what was unlocked (also as text in result.unlocked).
+ */
+export function applyRun(save: ISave, result: RunResult, opts: { eventId?: string; seconds?: number } = {}): Unlock[] {
+  const d = save.d, pay = rewardFor(result, opts.seconds);
+  if (!(result.scrap > 0)) result.scrap = pay.scrap;
+  if (!(result.notoriety > 0)) result.notoriety = pay.notoriety;
+  if (opts.eventId) {
+    const old = d.events[opts.eventId], stars = Math.max(0, Math.min(3, Math.floor(result.stars || 0)));
+    const newStars = Math.max(0, stars - (old?.stars ?? 0));
+    result.scrap += 60 * newStars; result.notoriety += 250 * newStars;
+    if (old && old.best > 0 && result.score > old.best && !result.records.some((r) => /best score/i.test(r))) result.records.push('BEST SCORE');
+    const place = result.place > 0 ? Math.min(result.place, old?.place ?? 99) : old?.place;
+    d.events[opts.eventId] = { stars: Math.max(stars, old?.stars ?? 0), best: Math.max(Math.round(result.score) || 0, old?.best ?? 0), ...(place ? { place } : {}) };
+  }
+  const s = d.stats;
+  if (s.bestChain > 0 && result.bestChain > s.bestChain && !result.records.some((r) => /chain/i.test(r))) result.records.push('BEST CHAIN');
+  s.bestChain = Math.max(s.bestChain, Math.round(result.bestChain) || 0);
+  s.wrecks += Math.max(0, result.wrecks || 0); s.smashes += Math.max(0, result.smashes || 0); s.runs++;
+  d.scrap += result.scrap; d.notoriety += result.notoriety;
+  const got = checkUnlocks(save);
+  for (const u of got) if (!result.unlocked.includes(u.text)) result.unlocked.push(u.text);
+  save.touch();
+  return got;
+}

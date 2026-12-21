@@ -1,0 +1,446 @@
+/**
+ * The driving model. One rigid body per car; four rays hold it up; the tyres are controlled velocity changes on the
+ * ground plane, worked out here and written to Rapier once per step. Rapier owns every collision: after a hit `stun`
+ * switches the tyres off and they blend back in over the last 0.4 s, so hits really throw cars about.
+ *
+ * All forces below are per kilogram (accelerations), so mass only matters in collisions.
+ * Signs: steer +1 = right. Yaw about up is + to the LEFT (three.js), driftAngle is + when sliding through a RIGHT turn.
+ */
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { ActorId, DriveInput, HandlingDef, Q4, V3, Vehicle, VehicleDef, VehicleRig } from '../core/types';
+import { Layer, type IEvents, type IPhysics, type IRng, type ITime, type SurfaceKind } from '../core/contracts';
+import { approach, clamp, clamp01, copy, lerp, rotate, smooth } from '../core/math';
+import { GEOM, type Geom } from './defs';
+import { PART_COUNT, makeRig, partsOf } from './damage';
+
+export interface SimEnv { physics: IPhysics; events: IEvents; rng: IRng; time: ITime }
+
+export const GRAVITY = 19;
+const v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
+export const noInput = (): DriveInput => ({ steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 });
+
+/** Tyre grip by surface, and how much it drags. */
+const SURF: Record<SurfaceKind, [number, number]> = {
+  asphalt: [1, 0], concrete: [1, 0], dirt: [0.8, 0.6], sand: [0.68, 2.2], grass: [0.7, 1.4], wood: [0.95, 0], metal: [0.86, 0], water: [0.5, 9], wall: [0.9, 0],
+};
+
+/** The full state of one car. Everything after "sim only" is private to src/vehicle. */
+export class Car implements Vehicle {
+  readonly rig: VehicleRig = makeRig();
+  paint = 0xff5a3c; paint2 = 0xf4f7ff; glow = 0;
+  id: ActorId = 0; kind: Vehicle['kind'] = 'traffic'; def!: VehicleDef;
+  body!: RAPIER.RigidBody; collider!: RAPIER.Collider;
+  input: DriveInput = noInput();
+  pos = v3(); rot: Q4 = { x: 0, y: 0, z: 0, w: 1 }; vel = v3(); ang = v3();
+  prevPos = v3(); prevRot: Q4 = { x: 0, y: 0, z: 0, w: 1 }; preVel = v3(); preAng = v3();
+  fwd: V3 = { x: 0, y: 0, z: -1 }; right: V3 = { x: 1, y: 0, z: 0 }; up: V3 = { x: 0, y: 1, z: 0 };
+  speed = 0; fwdSpeed = 0; latSpeed = 0; grounded = 0; airTime = 0;
+  drifting = false; driftAngle = 0; driftTime = 0;
+  boosting = false; boost = 0; boostMax = 1; wetGrip = 1;
+  health = 1; wrecked = false; wreckTime = 0; loose = false;
+  instigator: ActorId = 0; instigatorUntil = 0;
+  mods = { mass: 1, scale: 1, ram: 1, bounce: 1, gravity: 1 };
+  parts = new Uint8Array(PART_COUNT); heavy = false; sinceHit = 99; stun = 0;
+
+  // ---- sim only
+  h!: HandlingDef; geom!: Geom; partMask = 0;
+  /** Garage upgrades, 1 = stock. */ up_engine = 1; up_armour = 1; up_nitro = 1;
+  /** 0..1 slipstream behind another car: adds a little speed. */ draft = 0;
+  invI = v3();                       // inverse inertia per kg about right, up, fwd
+  scaleNow = 0; scaleSeen = 1; massNow = 0; bounceNow = 1; gravNow = 1; fricNow = -1; ccdNow = false;
+  mountY = 1; droop = 0.127; travel = 0.34;
+  plane = new Float32Array(16); surf = new Array<SurfaceKind>(4).fill('asphalt'); hit = new Uint8Array(4); comp = new Float32Array(4);
+  gn: V3 = { x: 0, y: 1, z: 0 }; surfGrip = 1; surfDrag = 0;
+  clock = 0; steerS = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
+  driftDir = 0; driftMax = 0; driftSum = 0; driftHold = 0; recover = 0; kickT = 0; kickA = 0; spinTurn = false; driftHeld = false; brakeT = 0;
+  airY = 0; airMinV = 0; airSpin = 0; jumped = false; landT = 0; wasGrounded = 4;
+  wallT = 0; wallN = v3(); wallSide = 0; touching = 0; scrapeT = 0; worldHitT = 0;
+  stuckT = 0; flipT = 0; restT = 0; settleT = 0; settleLim = 2.2; asleep = false; hitMark = -1; hitTime = -9; killer = -1;
+  aimX = 0; aimZ = -1; steps = 0; spawned = false;
+  wear = new Float32Array(PART_COUNT); partTimer = new Float32Array(PART_COUNT); hingeVel = new Float32Array(PART_COUNT); anyLoose = false;
+
+  /** Driven = the engine and tyres obey the input. */
+  get driven(): boolean { return !this.wrecked && !this.loose; }
+  get hero(): boolean { return this.kind !== 'traffic'; }
+}
+
+// ------------------------------------------------------------------ body, collider, mods
+const pts: number[] = [];
+function hull(d: VehicleDef, g: Geom, s: number): Float32Array {
+  const { x: hx, y: hy, z: hz } = d.half, y0 = g.clear, H = 2 * hy, yb = y0 + H * g.belt, yt = y0 + H, nw = hx * g.noseW, B = yb - y0; pts.length = 0;
+  const p = (x: number, y: number, z: number) => pts.push(x * s, y * s, z * s, -x * s, y * s, z * s);
+  p(0.88 * hx, y0, -0.70 * hz); p(0.88 * hx, y0, 0.72 * hz);                                                 // floor, short of the ends so ramps do not catch
+  p(0.94 * nw, y0 + B * g.nose, -hz); p(0.94 * nw, y0 + B * (g.nose < 0.08 ? 0.38 : 0.86), -0.985 * hz);         // nose
+  p(0.94 * nw, y0 + B * 0.35, hz); p(0.94 * nw, y0 + B * 0.95, 0.99 * hz);                                      // tail
+  p(hx, y0 + B * 0.32, -0.70 * hz); p(hx, y0 + B * (g.nose < 0.08 ? 0.6 : 0.88), -0.66 * hz); p(hx, y0 + B * 0.32, 0.74 * hz); p(hx, y0 + B * 0.88, 0.72 * hz); // sides
+  p(0.93 * hx, yb, Math.max(-0.62, g.roof[1] - 0.25) * hz); p(0.93 * hx, yb, Math.min(0.9, g.roof[2] + 0.25) * hz);   // shoulders
+  p(g.roof[0] * hx, yt, g.roof[1] * hz); p(g.roof[0] * hx, yt, g.roof[2] * hz);                                  // roof
+  return new Float32Array(pts);
+}
+const ID: Q4 = { x: 0, y: 0, z: 0, w: 1 };
+
+function applyBody(v: Car): void {
+  const s = v.mods.scale, { x: hx, y: hy, z: hz } = v.def.half, m = v.h.mass * v.mods.mass, b = v.body;
+  if (s !== v.scaleNow) {
+    const pts = hull(v.def, v.geom, s), desc = RAPIER.ColliderDesc.convexHull(pts);
+    v.collider.setShape(desc ? desc.shape : new RAPIER.Cuboid(hx * s, hy * s, hz * s));
+  }
+  const k = 1 / 3 * s * s, Ix = (hz * hz + hy * hy) * k * 0.9, Iy = (hz * hz + hx * hx) * k * 0.9, Iz = (hx * hx + hy * hy) * k * 1.25;
+  v.invI.x = 1 / Ix; v.invI.y = 1 / Iy; v.invI.z = 1 / Iz;
+  b.setAdditionalMassProperties(m, { x: 0, y: v.h.comY * s, z: 0 }, { x: Ix * m, y: Iy * m, z: Iz * m }, ID, true); b.recomputeMassPropertiesFromColliders();   // now, not at the next step: a fresh car can be kicked at once
+  v.scaleNow = s; v.massNow = v.mods.mass;
+  v.droop = Math.min(GRAVITY / v.h.suspStiff, v.h.suspRest * 0.7) * s;
+  v.travel = Math.min(v.h.suspRest * s, v.droop + v.geom.clear * 0.85 * s);
+  v.mountY = (v.def.wheelRadius + 0.55) * s;
+}
+
+/** Give a pooled car a new identity. Creates the Rapier body the first time. */
+export function setupCar(v: Car, def: VehicleDef, e: SimEnv): void {
+  const R = e.physics.R, w = e.physics.world;
+  v.def = def; v.h = { ...def.handling }; v.geom = GEOM[def.id]; v.partMask = partsOf(def.id); v.heavy = def.role === 'heavy';
+  if (!v.body) {
+    v.body = w.createRigidBody(R.RigidBodyDesc.dynamic().setCanSleep(true).setLinearDamping(0).setAngularDamping(0));
+    const shape = R.ColliderDesc.convexHull(hull(def, v.geom, 1)) ?? R.ColliderDesc.cuboid(def.half.x, def.half.y, def.half.z);
+    shape.setDensity(0).setFriction(0.05).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0.12).setRestitutionCombineRule(R.CoefficientCombineRule.Max)
+      .setCollisionGroups(e.physics.groups(Layer.VEHICLE, Layer.ALL)).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS);
+    v.collider = w.createCollider(shape, v.body);
+    e.physics.tag(v.collider, { kind: 'vehicle', vehicle: v });
+  }
+  v.scaleNow = 0; applyBody(v); v.scaleSeen = v.mods.scale;
+}
+
+/** Follow power-up modifiers and wreck state. Only touches Rapier when something changed. */
+function syncBody(v: Car): void {
+  const m = v.mods;
+  if (m.scale !== v.scaleNow && (Math.abs(m.scale - v.scaleNow) > 0.03 || m.scale === v.scaleSeen)) applyBody(v);
+  else if (m.mass !== v.massNow) applyBody(v);
+  v.scaleSeen = m.scale;
+  if (m.bounce !== v.bounceNow) { v.bounceNow = m.bounce; v.collider.setRestitution(clamp(0.12 * m.bounce + (m.bounce > 1 ? 0.25 * (m.bounce - 1) : 0), 0, 1.4)); }
+  if (m.gravity !== v.gravNow) { v.gravNow = m.gravity; v.body.setGravityScale(m.gravity, true); }
+  const fr = v.driven ? 0.05 : v.kind === 'player' ? 0.22 : 0.42;
+  if (fr !== v.fricNow) { v.fricNow = fr; v.collider.setFriction(fr); }
+  const ccd = v.speed > 22 && (v.hero || v.grounded === 0);
+  if (ccd !== v.ccdNow) { v.ccdNow = ccd; v.body.enableCcd(ccd); }
+}
+
+// ------------------------------------------------------------------ before the physics step
+const LV = v3(), AV = v3(), O = v3(), D = v3();
+const GF = [0, 0.4, 0.85, 1, 1];
+
+/** Add an angular velocity change given as a torque impulse per kg (world vector), through the car's inertia. */
+function spinBy(v: Car, tx: number, ty: number, tz: number): void {
+  const r = v.right, u = v.up, f = v.fwd, I = v.invI;
+  const a = (tx * r.x + ty * r.y + tz * r.z) * I.x, b = (tx * u.x + ty * u.y + tz * u.z) * I.y, c = (tx * f.x + ty * f.y + tz * f.z) * I.z;
+  AV.x += r.x * a + u.x * b + f.x * c; AV.y += r.y * a + u.y * b + f.y * c; AV.z += r.z * a + u.z * b + f.z * c;
+}
+const turn = (ax: V3, w: number) => { AV.x += ax.x * w; AV.y += ax.y * w; AV.z += ax.z * w; };
+
+export function stepCar(v: Car, e: SimEnv, dt: number): void {
+  const b = v.body, inp = v.input;
+  if (b.isSleeping()) {
+    if (!(v.driven && (inp.throttle > 0.02 || v.hero))) { v.asleep = true; if (v.wrecked) v.wreckTime += dt; v.sinceHit += dt; copy(v.preVel, v.vel); return; }
+    b.wakeUp();
+  }
+  v.asleep = false; v.clock += dt; v.steps++; v.sinceHit += dt; if (v.wrecked) v.wreckTime += dt;
+  if (v.stun > 0) v.stun = Math.max(0, v.stun - dt);
+  if (v.wallT > 0) v.wallT -= dt;
+  if (v.landT > 0) v.landT -= dt;
+  syncBody(v);
+  b.linvel(LV); b.angvel(AV);
+
+  const h = v.h, s = v.scaleNow, P = v.pos, u = v.up, f = v.fwd, r = v.right, g = GRAVITY * v.gravNow;
+  const comX = P.x + u.x * h.comY * s, comY = P.y + u.y * h.comY * s, comZ = P.z + u.z * h.comY * s;
+
+  // ---- springs: four rays
+  const K = h.suspStiff / s, C = h.suspDamp / Math.sqrt(s), droop = v.droop, travel = v.travel, my = v.mountY, hx = v.def.track / 2 * s, reach = 0.45 * s;
+  const cheap = v.kind === 'traffic' && v.steps > 8 && ((v.steps + v.id) & 3) !== 0 && (v.driven ? v.stun <= 0 : v.speed < 6);
+  const lean = v.driven ? 0.35 : 0.72;                                          // tipped-over wrecks lie on their bodywork, not on their springs
+  let n4 = 0, nx = 0, ny = 0, nz = 0, slam = 0, grip = 0, drag = 0;
+  D.x = -u.x; D.y = -u.y; D.z = -u.z;
+  for (let i = 0; i < 4; i++) {
+    const lx = i & 1 ? hx : -hx, lz = -(i < 2 ? v.geom.zF : v.geom.zR) * s;       // lz along fwd
+    O.x = P.x + r.x * lx + u.x * my + f.x * lz; O.y = P.y + r.y * lx + u.y * my + f.y * lz; O.z = P.z + r.z * lx + u.z * my + f.z * lz;
+    const q = i * 4, pl = v.plane; let t = -1;
+    if (cheap && v.hit[i]) {
+      const nu = pl[q] * u.x + pl[q + 1] * u.y + pl[q + 2] * u.z;
+      if (nu > lean) t = (O.x * pl[q] + O.y * pl[q + 1] + O.z * pl[q + 2] - pl[q + 3]) / nu;
+    } else if (!cheap || v.steps < 8) {
+      const hit = u.y > -0.2 || v.grounded > 0 ? e.physics.ray(O, D, my + droop + reach, Layer.WORLD | Layer.SETPIECE, b) : null;
+      v.hit[i] = 0;
+      if (hit) {
+        const n = hit.normal;
+        if (n.x * u.x + n.y * u.y + n.z * u.z > lean && n.y > 0.2) {
+          t = hit.dist; v.hit[i] = 1; pl[q] = n.x; pl[q + 1] = n.y; pl[q + 2] = n.z; pl[q + 3] = hit.point.x * n.x + hit.point.y * n.y + hit.point.z * n.z;
+          const ref = hit.ref; v.surf[i] = ref && ref.kind === 'world' ? ref.surface : ref ? 'metal' : 'asphalt';
+        }
+      }
+    }
+    const yc = t < 0 ? -9 : my - t;
+    // x = how far the spring is pressed. Wrecks sag on their springs, a missing wheel drops its corner.
+    const x = droop + yc - (v.wrecked ? (v.parts[10 + i] === 2 ? 0.26 : 0.055) * s : 0);
+    let show = -droop;
+    if (x > 0) {
+      const ax = pl[q], ay = pl[q + 1], az = pl[q + 2];
+      const px = O.x - u.x * t - comX, py = O.y - u.y * t - comY, pz = O.z - u.z * t - comZ;
+      const vn = (LV.x + AV.y * pz - AV.z * py) * ax + (LV.y + AV.z * px - AV.x * pz) * ay + (LV.z + AV.x * py - AV.y * px) * az;
+      const cx = py * az - pz * ay, cy = pz * ax - px * az, cz = px * ay - py * ax;                 // r x n
+      let j = clamp(K * Math.min(x, travel * 1.2) - C * vn, 0, 260) * dt * 0.25;
+      // Bump stop: the closer to the end of the travel, the slower the wheel may still approach the ground.
+      const allowed = x < travel ? -(travel - x) * 22 : Math.min(4, (x - travel) * 12);
+      if (vn < allowed) {
+        const a = cx * r.x + cy * r.y + cz * r.z, c1 = cx * u.x + cy * u.y + cz * u.z, c2 = cx * f.x + cy * f.y + cz * f.z;
+        const eff = 1 + a * a * v.invI.x + c1 * c1 * v.invI.y + c2 * c2 * v.invI.z;
+        j = Math.max(j, (allowed - vn) / eff * 0.55);
+      }
+      if (-vn > slam) slam = -vn;
+      LV.x += ax * j; LV.y += ay * j; LV.z += az * j; spinBy(v, cx * j, cy * j, cz * j);
+      n4++; nx += ax; ny += ay; nz += az; show = Math.min(yc, travel - droop);
+      const sf = SURF[v.surf[i]]; grip += sf[0]; drag += sf[1];
+    } else if (x > -reach && v.wasGrounded > 0 && v.driven && v.speed > 8 && !v.jumped) {
+      // Just off the ground over a small crest: a gentle pull keeps the wheels down. Real jumps leave this range at once.
+      const j = 8 * dt * 0.25; LV.x -= pl[q] * j; LV.y -= pl[q + 1] * j; LV.z -= pl[q + 2] * j;
+    }
+    v.comp[i] = x; v.rig.susp[i] += (show / s - v.rig.susp[i]) * Math.min(1, 22 * dt);
+  }
+  v.grounded = n4; const gn = v.gn;
+  if (n4) { const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1), k = v.wasGrounded ? 0.5 : 1; gn.x += (nx * l - gn.x) * k; gn.y += (ny * l - gn.y) * k; gn.z += (nz * l - gn.z) * k; v.surfGrip = grip / n4; v.surfDrag = drag / n4; }
+
+  if (n4 === 0) air(v, e, dt, g); else ground(v, e, dt, g, n4, slam);
+  if (!v.driven) wreckage(v, dt, n4);
+  boostMeter(v, e, dt);
+
+  // ---- safety: never NaN, never absurd
+  const lim = v.wrecked ? 85 : 115, sp2 = LV.x * LV.x + LV.y * LV.y + LV.z * LV.z, w2 = AV.x * AV.x + AV.y * AV.y + AV.z * AV.z, wl = v.driven ? 9 : 13;
+  if (!(sp2 < 1e9) || !(w2 < 1e9)) { LV.x = LV.y = LV.z = 0; AV.x = AV.y = AV.z = 0; }
+  else {
+    if (sp2 > lim * lim) { const k = lim / Math.sqrt(sp2); LV.x *= k; LV.y *= k; LV.z *= k; }
+    if (w2 > wl * wl) { const k = wl / Math.sqrt(w2); AV.x *= k; AV.y *= k; AV.z *= k; }
+  }
+  // ---- let quiet cars sleep
+  const still = sp2 < 0.09 && w2 < 0.06 && v.stun <= 0 && !(v.driven && v.hero) && (!v.driven || inp.throttle < 0.02) && !(v.kind === 'player');
+  v.restT = still ? v.restT + dt : 0; v.settleT = !v.driven && v.kind !== 'player' && sp2 < 5 ? v.settleT + (v.touching + n4 > 0 ? dt : 0) : 0;   // piles may rock for ever: stop them
+  if (!v.driven && (sp2 > 6 || v.sinceHit < 0.05)) v.settleLim = 2.2;
+  if (v.restT > 0.5 || v.settleT > v.settleLim) {
+    v.settleLim = 0.25;                                                        // nudged awake by a neighbour: back to sleep quickly
+    LV.x = LV.y = LV.z = AV.x = AV.y = AV.z = 0; b.setLinvel(LV, false); b.setAngvel(AV, false); b.sleep(); v.restT = v.settleT = 0; copy(v.preVel, LV); return; }
+  b.setLinvel(LV, true); b.setAngvel(AV, true);
+  copy(v.preVel, LV); copy(v.preAng, AV); v.wasGrounded = n4;
+}
+
+// ------------------------------------------------------------------ wheels on the ground
+function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: number): void {
+  const h = v.h, inp = v.input, n = v.gn, hurt = 1 - v.health;
+  if (v.airTime > 0) landed(v, e, slam);
+  // Ground-plane axes: F forward, R right.
+  let d = v.fwd.x * n.x + v.fwd.y * n.y + v.fwd.z * n.z, fx = v.fwd.x - n.x * d, fy = v.fwd.y - n.y * d, fz = v.fwd.z - n.z * d;
+  const fl = Math.sqrt(fx * fx + fy * fy + fz * fz); if (fl < 0.25) return; fx /= fl; fy /= fl; fz /= fl;
+  const rx = fy * n.z - fz * n.y, ry = fz * n.x - fx * n.z, rz = fx * n.y - fy * n.x;
+  let vF = LV.x * fx + LV.y * fy + LV.z * fz, vL = LV.x * rx + LV.y * ry + LV.z * rz; const vF0 = vF, vL0 = vL;
+  const w0 = AV.x * n.x + AV.y * n.y + AV.z * n.z; let w = w0;
+  if (!v.driven) {                                                             // engine off: tyres only drag
+    if (v.wrecked) {                                                           // a wreck grinds along in whatever direction it was thrown, turning
+      const sp = Math.sqrt(vF * vF + vL * vL), k = sp > 0.01 ? Math.max(0, sp - (v.kind === 'player' ? 5 : 12) * v.surfGrip * dt) / sp : 0; vF *= k; vL *= k;
+      w += (Math.sign(w || (v.id & 1) - 0.5) * Math.min(3.2, sp * 0.16) - w) * Math.min(1, (sp > 5 ? 1.6 : 3) * dt);
+    } else { vF = approach(vF, 0, 4 * dt); vL = approach(vL, 0, 9 * dt); w -= w * Math.min(1, 1.5 * dt); }
+    LV.x += fx * (vF - vF0) + rx * (vL - vL0); LV.y += fy * (vF - vF0) + ry * (vL - vL0); LV.z += fz * (vF - vF0) + rz * (vL - vL0); turn(n, w - w0);
+    v.yawRate = w; v.accF = 0; v.accR = 0; return;
+  }
+  const ctl = 1 - 0.88 * clamp01(v.stun / 0.4), wf = GF[n4] * ctl, wet = v.surfDrag > 0.3 ? 0.5 + 0.5 * v.wetGrip : v.wetGrip;
+  const sp = Math.sqrt(vF * vF + vL * vL), grip = h.grip * v.surfGrip * wet;
+  const boosting = v.boosting;
+
+  // Steering wheel: quick to turn in, quicker to let go. A bent car pulls a little.
+  let st = clamp(inp.steer, -1, 1); st = clamp(st + v.pull * hurt * 0.1, -1, 1);
+  v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 11 : 6.5) * dt); st = v.steerS;
+
+  // ---- engine and brakes
+  const top = (h.topSpeed + v.draft * 5) * v.up_engine * (1 - 0.12 * hurt), topB = (h.boostSpeed + v.draft * 3) * v.up_engine * (1 - 0.06 * hurt), cap = boosting ? topB : top;
+  if (!inp.drift) v.driftHeld = false; else if (v.drifting || v.spinTurn) v.driftHeld = true;
+  // The drift button is also the brake when going straight (one-thumb touch layout), but not when it is still held from a drift.
+  const brakeIn = inp.drift && !v.drifting && !v.driftHeld && Math.abs(inp.steer) < 0.25 ? Math.max(inp.brake, 0.8) : inp.brake;
+  let a = 0, reverse = false;
+  if (brakeIn > 0.1 && vF < 1.5 && inp.brake > 0.1 && v.kind !== 'traffic') {
+    reverse = true; a = vF > -13 ? -9 * inp.brake : 0;
+  } else if (brakeIn > 0.1 && !v.drifting) a = -(Math.sign(vF) || 1) * h.brake * brakeIn * Math.min(1, v.surfGrip * (0.45 + 0.55 * wet) + 0.05);
+  else if (inp.throttle > 0.02 || boosting) {
+    const k = vF / cap, th = boosting ? 1 : inp.throttle;
+    if (vF < cap) a = (boosting ? h.boostAccel : h.accel * (1 + v.draft * 0.25)) * v.up_engine * th * (vF <= 0 ? 1.5 : 1 - k * k * (0.75 + 0.25 * k)) * (0.55 + 0.45 * Math.min(1, v.surfGrip * wet));
+    if (vF > cap * th + 0.5) a = -(1.5 + (vF - cap * th) * 0.3);
+  } else a = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 2.4 + Math.abs(vF) * 0.035);
+  if (v.surfDrag > 0) a -= Math.sign(vF) * v.surfDrag * Math.min(1, Math.abs(vF) / 18);
+  if (v.kickT > 0) { v.kickT -= dt; if (vF < topB) a += v.kickA; }
+  // Hills: sideways slope is held by the tyres, up and down is only half felt.
+  const gf = -g * fy, gr = -g * ry; let extra = -gf * 0.5 * wf - (Math.abs(vF) < 0.6 && inp.throttle < 0.05 && inp.brake < 0.1 ? gf * 0.5 : 0);
+
+  let aL = 0;                                                                // sideways acceleration, for body roll
+  if (!v.drifting) tryDrift(v, inp, st, vF, n4, sp);
+  if (v.drifting) {
+    // ---- drift: the car points into the turn, its path follows. We steer the slip angle directly.
+    const dir = v.driftDir; let beta = Math.atan2(-vL * dir, Math.max(0.01, vF)); const s = st * dir;
+    v.driftTime += dt; v.driftHold = s > 0.12 ? 0 : v.driftHold + dt;
+    const hold = inp.drift ? 0.12 : 0;
+    let want = s > 0.12 ? 0.42 + v.geom.tail + s * 0.36 + hold : s > -0.12 ? 0.40 - v.driftHold * 1.3 : 0.12 + s * 0.3 - v.driftHold * 0.6;
+    want = clamp(want, -0.1, 0.98); if (inp.throttle < 0.1 && !boosting) want *= 0.75;
+    const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / 0.42, -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf;
+    const turnV = ac / Math.max(9, sp);                                        // how fast the path bends
+    const rate = clamp(turnV + (want - beta) * 5, -2.6, 3.3);
+    w += (-dir * rate - w) * Math.min(1, 9 * dt * wf);
+    // Speed: tyres scrub, the engine makes most of it back.
+    const eng = boosting ? h.boostAccel * 0.6 : inp.throttle * h.accel * 0.42, scrub = (1.4 + sp * 0.08) * clamp(beta / 0.6, 0.25, 1.3) + brakeIn * (v.driftTime > 0.3 ? 11 : 2) + v.surfDrag;
+    let as = eng * (sp < cap ? 1 : 0.2) - scrub + Math.max(0, sp - cap) * -0.3 + (inp.throttle < 0.05 && !boosting ? -3 : 0); if (v.kickT > 0) as += v.kickA;
+    const sp1 = Math.max(0, sp + as * dt * wf), b1 = beta - turnV * dt;
+    vF = sp1 * Math.cos(b1); vL = -dir * sp1 * Math.sin(b1); aL = dir * ac * 0.8; a = as; extra = -gf * 0.8;
+    v.driftAngle = dir * beta; v.driftMax = Math.max(v.driftMax, beta); v.driftSum += beta * dt;
+    if ((beta < 0.14 && v.driftTime > 0.3 && s < 0.35) || beta < -0.25 || sp < 7 || vF < 0 || v.stun > 0.25 || beta > 1.5) endDrift(v, e, sp);
+  } else {
+    // ---- grip driving
+    v.driftAngle = sp > 4 ? Math.atan2(-vL, Math.abs(vF)) : 0;
+    const av = Math.abs(vF), rMin = (v.geom.zR - v.geom.zF) * 1.9 * v.scaleNow, handbrake = v.spinTurn;
+    let yawMax = Math.min(h.steerRate, av / rMin, Math.max(h.steerHigh * 0.8 * wet * v.surfGrip, 1.04 * grip / Math.max(6, av)));
+    if (handbrake) yawMax = 3.3;
+    let want = -st * yawMax * (vF < -0.3 ? -1 : 1);
+    if (inp.brake > 0.1 && av > 12) want *= 0.8;
+    if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
+    w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : 9.5 / Math.sqrt(Math.max(1, v.massNow))) * dt * wf);
+    // Sideways slip is eaten by the tyres up to the grip limit. Most of the speed it costs is given back: forgiving.
+    const rec = v.recover > 0 ? 1.9 : 1; if (v.recover > 0) v.recover -= dt;
+    const cut = Math.min(Math.abs(vL), (handbrake ? 9 : grip * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
+    if (vF > 4) { const keep = Math.sqrt(vF * vF + vL * vL), lost = sp - keep; if (lost > 0) vF += lost * (v.recover > 0 || v.landT > 0 ? 0.92 : 0.6); }
+    if (handbrake) a = -5.5; else if (a > 0 && !boosting) a -= Math.abs(st) * 1.6 * Math.min(1, sp / top);
+    const vF1 = vF + a * dt * wf; vF = brakeIn > 0.1 && !reverse && vF * vF1 <= 0 ? 0 : vF1;
+    if (inp.brake < 0.1 && inp.throttle < 0.05 && Math.abs(vF) < 0.4 && !v.boosting) vF = approach(vF, 0, 6 * dt);
+  }
+  // Write the velocity back, plus slope help.
+  const df = vF - vF0 + extra * dt, dr = vL - vL0 - gr * dt * wf;
+  LV.x += fx * df + rx * dr; LV.y += fy * df + ry * dr; LV.z += fz * df + rz * dr; turn(n, w - w0);
+  // Press it onto the road at speed.
+  const press = 5 * Math.min(1, sp / 50) * GF[n4] * dt; LV.x -= n.x * press; LV.y -= n.y * press; LV.z -= n.z * press;
+
+  // ---- weight: the body squats, dives and leans because the tyre force acts below its centre of mass
+  const af = clamp(v.drifting ? a : (vF - vF0) / dt, -32, 32); v.accF += (af - v.accF) * Math.min(1, 14 * dt); v.accR += (clamp(aL, -30, 30) - v.accR) * Math.min(1, 12 * dt);
+  const roll = -v.accR * 0.42 * v.geom.leanRoll * dt * wf, pitch = v.accF * 0.95 * v.geom.leanPitch * dt * wf;
+  turn(v.fwd, roll * v.invI.z); turn(v.right, pitch * v.invI.x);
+  // Extra calm in pitch and roll, more right after a landing, so it never porpoises.
+  const calm = Math.min(1, (v.landT > 0 ? 5 : 1.6) * dt * ctl), wp = AV.x * v.right.x + AV.y * v.right.y + AV.z * v.right.z, wr = AV.x * v.fwd.x + AV.y * v.fwd.y + AV.z * v.fwd.z;
+  turn(v.right, -wp * calm); turn(v.fwd, -wr * calm);
+  // Tipping over on a kerb or a bank: push the high side down.
+  if (n4 < 4) { const tip = v.right.x * n.x + v.right.y * n.y + v.right.z * n.z; turn(v.fwd, tip * 14 * dt * ctl); }
+
+  v.yawRate = w; const rig = v.rig; rig.brakeLight = brakeIn > 0.1 && !reverse; rig.reverse = reverse && vF < -0.2;
+}
+
+function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, sp: number): void {
+  // Button, or a tap on the brake while the wheel is well over. A brake that was already down when the steering came is just a brake.
+  v.brakeT = inp.brake > 0.5 ? v.brakeT + 1 : 0;
+  const tap = v.kind === 'player' && v.brakeT > 0 && v.brakeT < 8 && Math.abs(st) > 0.5 && vF > 18, button = inp.drift && !v.driftHeld;
+  v.spinTurn = false;
+  if (!(button || tap || (inp.drift && vF < 14)) || Math.abs(inp.steer) < 0.28 || v.stun > 0.2 || v.kind === 'traffic') return;
+  if (vF < 14) { v.spinTurn = inp.drift && vF > 3; return; }
+  if (n4 < 3 || st * inp.steer < 0) return;
+  const cur = Math.atan2(-v.latSpeed, vF);
+  v.drifting = true; v.driftDir = Math.sign(inp.steer); v.driftTime = 0; v.driftMax = 0; v.driftSum = 0; v.driftHold = 0; v.recover = 0;
+  if (cur * v.driftDir < 0.2) turn(v.gn, -v.driftDir * 1.1);                                // the flick that starts it
+}
+
+export function endDrift(v: Car, e: SimEnv, sp: number): void {
+  if (!v.drifting) return;
+  v.drifting = false; v.recover = 0.45; const t = v.driftTime;
+  if (t > 0.6 && v.stun <= 0 && v.input.throttle > 0.1) { v.kickT = 0.3; v.kickA = clamp(3 + t * 3.2, 0, 13); }
+  if (t > 0.35) e.events.emit('driftEnd', { v, time: t, angle: v.driftSum / t });
+}
+
+/** Nose against a wall: turn along it, toward whichever way the car already leans. Even square on it works itself free. */
+function alongWall(v: Car, want: number, fx: number, fy: number, fz: number, n: V3, av: number): number {
+  const wn = v.wallN, into = -(fx * wn.x + fz * wn.z);
+  if (into < -0.05) return want;
+  const cr = (fz * wn.x - fx * wn.z) * n.y;                                          // up . (f x wallN)
+  let side = Math.sign(cr) || 1;                                                    // turn toward the wall normal
+  if (into > 0.93) side = v.wallSide || (v.wallSide = Math.abs(v.input.steer) > 0.2 ? -Math.sign(v.input.steer) : side); else v.wallSide = side;
+  const push = side * Math.min(av > 14 ? 3.4 : 1.9, 0.12 + Math.max(0, into) * (av > 14 ? 8 : 2.2));
+  return want * side > 0 ? side * Math.max(Math.abs(want), Math.abs(push)) : push + want * 0.15;
+}
+
+// ------------------------------------------------------------------ in the air
+function air(v: Car, e: SimEnv, dt: number, g: number): void {
+  if (v.airTime === 0) {
+    v.airY = v.pos.y; v.airSpin = 0; v.jumped = false;
+    if (v.driven) { const wp = AV.x * v.right.x + AV.y * v.right.y + AV.z * v.right.z; turn(v.right, -wp * 0.55); }        // do not nose-dive off every ramp
+  }
+  v.airTime += dt; v.airY = Math.max(v.airY, v.pos.y); v.accF *= 0.9; v.accR *= 0.9; v.yawRate = AV.y;
+  v.airSpin += Math.sqrt(AV.x * AV.x + AV.y * AV.y + AV.z * AV.z) * dt; v.spinTurn = false;
+  if (!v.driven) return;
+  if (v.drifting && v.airTime > 0.35) endDrift(v, e, v.speed);
+  if (!v.jumped && v.airTime > 0.22) { v.jumped = true; if (v.hero) e.events.emit('jumpStart', { v }); }
+  const inp = v.input, k = v.h.airControl * dt, f = v.fwd, r = v.right, u = v.up;
+  const wr = AV.x * r.x + AV.y * r.y + AV.z * r.z, wu = AV.x * u.x + AV.y * u.y + AV.z * u.z, wf = AV.x * f.x + AV.y * f.y + AV.z * f.z;
+  const st = clamp(inp.steer, -1, 1), pi = clamp(inp.pitch, -1, 1), trick = inp.drift ? 1.9 : 1;
+  if (v.stun < 0.3) {
+    turn(r, pi * k * trick - wr * Math.min(1, (pi ? 0.8 : 1.8) * dt));
+    turn(u, -st * k * 0.62 * trick - wu * Math.min(1, (st ? 0.8 : 1.5) * dt));
+    turn(f, st * k * (inp.drift ? 1.3 : 0.16) - wf * Math.min(1, (inp.drift && st ? 0.4 : 1.9) * dt));
+    // Gentle self-righting: roll level, nose toward the flight path. Off while the player is doing tricks.
+    if (!(inp.drift && st)) turn(f, (u.y < 0 ? Math.sign(r.y || 1) * 6 : r.y * 8) * dt);
+    if (!pi) { const sl = clamp(LV.y / Math.max(12, Math.sqrt(LV.x * LV.x + LV.z * LV.z)), -0.7, 0.5) * 0.55; turn(r, (sl - f.y) * 6.5 * dt); }
+  }
+  if (v.boosting) { const a = v.h.boostAccel * 0.3 * dt; if (v.fwdSpeed < v.h.boostSpeed) { LV.x += f.x * a; LV.y += Math.max(0, f.y) * a; LV.z += f.z * a; } }
+}
+
+function landed(v: Car, e: SimEnv, slam: number): void {
+  const t = v.airTime; v.airTime = 0; v.joltY += slam;
+  if (t > 0.35 && v.driven) {
+    v.landT = 0.45; v.recover = Math.max(v.recover, 0.4); v.jumped = false;
+    const slip = Math.abs(Math.atan2(v.latSpeed, Math.max(0.1, v.fwdSpeed)));
+    if (v.hero) e.events.emit('land', { v, airTime: t, height: Math.max(0, v.airY - v.pos.y), impact: slam, spin: v.airSpin, clean: v.up.y > 0.86 && slip < 0.45 && v.stun <= 0 });
+  }
+  v.jumped = false;
+}
+
+// ------------------------------------------------------------------ wrecks and boost
+/** Loose and wrecked cars: calm down over time. The player's own wreck can be steered ("aftertouch"). */
+function wreckage(v: Car, dt: number, n4: number): void {
+  if (v.kind === 'player' && v.wrecked) {
+    const inp = v.input, fade = clamp(1.25 - v.wreckTime / 5, 0.25, 1), hs = Math.sqrt(LV.x * LV.x + LV.z * LV.z);
+    // "Forward" is the way the wreck was travelling; it follows the path slowly so the aim stays readable.
+    if (hs > 5) { const k = Math.min(1, 3 * dt); v.aimX += (LV.x / hs - v.aimX) * k; v.aimZ += (LV.z / hs - v.aimZ) * k; const l = Math.hypot(v.aimX, v.aimZ) || 1; v.aimX /= l; v.aimZ /= l; }
+    // Throttle only keeps it sliding (automatic gas is always on); the stick is what aims it.
+    const fwd = inp.brake > 0.1 ? -18 * inp.brake * fade : hs > 6 ? inp.throttle * 3.5 * fade : 0, side = clamp(inp.steer, -1, 1) * 27 * fade, lim = 34;
+    let ax = v.aimX * fwd - v.aimZ * side, az = v.aimZ * fwd + v.aimX * side;
+    if (hs > lim) { const al = (ax * LV.x + az * LV.z) / hs; if (al > 0) { ax -= LV.x / hs * al; az -= LV.z / hs * al; } }        // may turn, not speed up
+    LV.x += ax * dt; LV.z += az * dt;
+    if (Math.abs(inp.steer) > 0.1) { AV.y -= inp.steer * 2.5 * dt; turn({ x: v.aimX, y: 0, z: v.aimZ }, inp.steer * 5 * dt); }
+    return;
+  }
+  // Settle: spinning on the ground dies out; in the air it keeps its drama.
+  const touching = n4 > 0 || v.touching > 0, k = Math.min(1, (touching ? 1.1 : 0.12) * dt); AV.x -= AV.x * k; AV.y -= AV.y * k; AV.z -= AV.z * k;
+  if (touching && v.speed < 2.5) { const q = Math.min(1, 3.5 * dt); LV.x -= LV.x * q; LV.z -= LV.z * q; AV.x -= AV.x * q; AV.y -= AV.y * q; AV.z -= AV.z * q; }
+}
+
+/** Seconds of boost in a full bar (boost = 1). */
+export const BOOST_SECONDS = 3.4;
+function boostMeter(v: Car, e: SimEnv, dt: number): void {
+  if (!v.hero) return;
+  const want = v.input.boost && v.driven && v.boost > (v.boosting ? 0 : 0.05) && v.stun < 0.3;
+  if (want) v.boost = Math.max(0, v.boost - dt / (BOOST_SECONDS * v.up_nitro));
+  if (want !== v.boosting) { v.boosting = want; e.events.emit(want ? 'boostStart' : 'boostEnd', { v }); }
+}
+
+// ------------------------------------------------------------------ after the physics step
+const X: V3 = { x: 1, y: 0, z: 0 }, Y: V3 = { x: 0, y: 1, z: 0 }, Zf: V3 = { x: 0, y: 0, z: -1 };
+
+/** Refresh the public pose from Rapier. */
+export function readCar(v: Car, dt: number): void {
+  copy(v.prevPos, v.pos); const q = v.prevRot, r = v.rot; q.x = r.x; q.y = r.y; q.z = r.z; q.w = r.w;
+  if (v.asleep && v.body.isSleeping()) { v.speed = 0; v.vel.x = v.vel.y = v.vel.z = 0; v.fwdSpeed = v.latSpeed = 0; return; }
+  const b = v.body; b.translation(v.pos); b.rotation(v.rot); const oy = v.vel.y; b.linvel(v.vel); b.angvel(v.ang);
+  axes(v);
+  const vel = v.vel; v.speed = Math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
+  v.fwdSpeed = vel.x * v.fwd.x + vel.y * v.fwd.y + vel.z * v.fwd.z; v.latSpeed = vel.x * v.right.x + vel.y * v.right.y + vel.z * v.right.z;
+  v.joltY = v.joltY * 0.75 + (vel.y - oy);
+  // What the wheels show.
+  const rig = v.rig, wr = v.def.wheelRadius * v.scaleNow, lock = v.wrecked || (v.input.drift && !v.drifting && v.driven) || (v.driven && v.input.brake > 0.9 && v.fwdSpeed > 6);
+  const roll = v.fwdSpeed / wr * dt, spinUp = v.driven && v.boosting && v.fwdSpeed < 18 ? 40 * dt : 0;
+  for (let i = 0; i < 4; i++) rig.spin[i] = (rig.spin[i] + (lock && (i > 1 || v.wrecked) ? roll * 0.15 : roll) + (i > 1 ? spinUp : 0)) % (Math.PI * 200);
+  const high = 0.62 - 0.42 * smooth(8, 50, v.speed), counter = v.drifting ? -v.driftAngle * 0.75 : 0;
+  const aim = v.driven ? clamp(-v.steerS * high - counter, -0.7, 0.7) : rig.steer; rig.steer = lerp(rig.steer, aim, Math.min(1, 16 * dt));
+}
+export function axes(v: Car): void { rotate(v.right, v.rot, X); rotate(v.up, v.rot, Y); rotate(v.fwd, v.rot, Zf); }

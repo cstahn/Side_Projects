@@ -1,0 +1,89 @@
+/** Shared by the mode tests: real physics, world, props, cars, traffic, scoring, rivals, modes and respawn; pretend picture and sound. */
+import type { Game, IInput, InputAction, IWorld, SpawnPoint } from '../src/core/contracts';
+import type { DriveInput, EventMap, GameSystem, ModeId, SetPieceInfo, V3 } from '../src/core/types';
+import { Events } from '../src/core/events';
+import { Rng } from '../src/core/rng';
+import { clamp, headingOf, wrapPi } from '../src/core/math';
+import { createSave } from '../src/core/save';
+import { initRapier, Physics } from '../src/physics/physics';
+import { createVehicles } from '../src/vehicle/vehicles';
+import { createTraffic, type Traffic } from '../src/traffic/traffic';
+import { createScore } from '../src/score/score';
+import { TimeWarp } from '../src/fx/timewarp';
+import { createWorld } from '../src/world/world';
+import { createProps } from '../src/world/props';
+import type { LaneGraph, RoadGraphDef } from '../src/world/lanes';
+import { Bot, type BotStyle } from '../src/debug/bot';
+import { Modes } from '../src/modes/modes';
+import { Respawn } from '../src/modes/respawn';
+import { createRivals, type Rivals } from '../src/rivals/rivals';
+import type { Where } from '../src/rivals/course';
+
+export function grid(n = 4, gap = 150, lanes = 2): RoadGraphDef {
+  const nodes = [], roads = [];
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) nodes.push({ id: `n${i}_${k}`, x: i * gap, z: k * gap, signal: true });
+  for (let i = 0; i < n; i++) {
+    roads.push({ id: `av${i}`, name: `Avenue ${i}`, district: 'glasshouse' as const, lanes, path: Array.from({ length: n }, (_, k) => `n${i}_${k}`) });
+    roads.push({ id: `st${i}`, name: `Street ${i}`, district: 'glasshouse' as const, lanes, path: Array.from({ length: n }, (_, k) => `n${k}_${i}`) });
+  }
+  return { nodes, roads };
+}
+export function flatWorld(graph: LaneGraph, spawns: Record<string, SpawnPoint> = {}): IWorld {
+  const start = spawns.start ?? graph.resetPoint({ x: graph.bounds.minX + 60, y: 0, z: graph.bounds.minZ }, -Math.PI / 2);
+  return {
+    id: 'world', lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, spawn: (n) => spawns[n] ?? start, groundY: () => 0, districtAt: () => 'glasshouse',
+    nearestLane: (p: V3, m?: number) => graph.nearestLane(p, m), laneAt: (l, s, out) => graph.laneAt(l, s, out), resetPoint: (p, h) => graph.resetPoint(p, h), signal: (g, p) => graph.signal(g, p), fixedUpdate: (dt) => graph.tick(dt),
+  };
+}
+
+// ------------------------------------------------------------------ pretend parts
+class FakeInput implements IInput {
+  readonly id = 'input'; readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 }; readonly device = 'keyboard' as const; override: IInput['override'] = null; private q: InputAction[] = []; private now = new Set<InputAction>();
+  pressed(a: InputAction): boolean { return this.now.has(a); } press(a: InputAction): void { this.q.push(a); } touchSteer(): void {} touchHold(): void {} flush(): void { this.q.length = 0; this.now.clear(); }
+  fixedUpdate(): void { this.now.clear(); for (const a of this.q) this.now.add(a); this.q.length = 0; const o = this.override; if (o) { Object.assign(this.drive, { steer: o.steer, throttle: o.throttle, brake: o.brake, drift: o.drift, boost: o.boost, pitch: o.pitch }); if (o.actions) { for (const a of o.actions) this.now.add(a); o.actions.length = 0; } } }
+}
+export interface Rig {
+  g: Game; modes: Modes; respawn: Respawn; input: FakeInput; rivals: Rivals; calls: string[]; sounds: string[]; hints: (string | null)[]; log: { k: keyof EventMap; e: any }[]; warp: TimeWarp; crane: SetPieceInfo;
+  start(mode: ModeId, id?: string): void; frame(n?: number): void; secs(s: number): void; until(f: () => boolean, max: number): boolean; menu(): void; drive(f: ((dt: number) => void) | null): void; /** The real test driver from src/debug. */ bot(style: BotStyle | null, seed?: number): void; of<K extends keyof EventMap>(k: K): EventMap[K][]; listeners(): number;
+}
+let ready: Promise<unknown> | null = null;
+export async function rig(seed = 3): Promise<Rig> {
+  await (ready ??= initRapier()); const events = new Events(), physics = new Physics(events), rng = new Rng(seed), time = { now: 0, real: 0, scale: 1, frame: 0 }, input = new FakeInput(), calls: string[] = [], sounds: string[] = [], hints: (string | null)[] = [], log: Rig['log'] = [];
+  const warp = new TimeWarp({ v: { slowmo: true } } as never), noop = () => {}, crane: SetPieceInfo = { id: 'crane', name: 'Tower Crane', pos: { x: 31, y: 0, z: -58 }, radius: 60, cost: 3, armed: false, fired: false, routeBreaker: true };
+  const g = {
+    events, rng, time, physics, input, playing: false, paused: false, save: createSave(null), settings: { v: { slowmo: true } }, rivals: null, powerups: { held: () => null, active: () => null }, tasks: { enabled: false, current: null, cancel: noop, offer: noop },
+    props: { defs: {}, smashInRadius: () => 0 }, setpieces: { list: [crane], armed: null, fire: () => false }, sky: { w: { hour: 0, rain: 0, wet: 0, storm: 0, fog: 0, cloud: 0, wind: 0 }, setHour(h: number) { this.w.hour = h; }, setWeather: noop }, fx: { burst: noop, shake: noop, impactFrame: noop, slowmo: (s: number, t: number, e?: number) => warp.request(s, t, e) },
+    audio: { play: (n: string) => sounds.push(n), setMusicEnergy: noop }, haptics: { pulse: noop }, camera: { mode: 'chase', look: { yaw: 0, pitch: 0, dist: 7 }, addShake: noop, cut: noop }, gfx: undefined,
+    ui: { screen: 'menu', callout: (a: string, b?: string) => calls.push(b ? `${a} | ${b}` : a), hint: (t: string | null) => hints.push(t), tag: noop }, startRun, endRun, setPaused(p: boolean) { (g as any).paused = p; },
+  } as any as Game;
+  const gfx = { post: { fade: 0, wreck: 0 }, camera: { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }, updateMatrixWorld: noop, position: { x: 0, y: 2, z: 0, set: noop }, up: { set: noop }, lookAt: noop, fov: 50, updateProjectionMatrix: noop } };
+  (g as any).vehicles = createVehicles(g); (g as any).props = createProps(g); (g as any).world = createWorld(g); (g as any).traffic = createTraffic(g); (g as any).score = createScore(g); (g as any).gfx = gfx; const rivals = createRivals(g); (g as any).rivals = rivals; const modes = new Modes(g); (g as any).modes = modes; const respawn = new Respawn(g);
+  for (const k of ['record', 'raceLap', 'raceFinish', 'playerWrecked', 'playerReset', 'runEnd', 'toast'] as (keyof EventMap)[]) events.on(k, (e) => log.push({ k, e }));
+  let driver: ((dt: number) => void) | null = null, seedNow = seed; const robot = new Bot(g), bot = { id: 'bot', fixedUpdate: (dt: number) => (driver ? driver(dt) : robot.fixedUpdate(dt)), reset: () => robot.reset() }, cam = { id: 'cam', update: () => { const p = g.vehicles.player; g.gfx.camera.position.x = p.pos.x - p.fwd.x * 6; g.gfx.camera.position.z = p.pos.z - p.fwd.z * 6; } };
+  const S: GameSystem[] = [input, bot, modes, respawn, g.world, g.traffic, rivals, g.vehicles, g.props, g.score, cam]; let acc = 0;
+  /** The same steps in the same order as src/game.ts. */
+  function startRun(mode: ModeId, id?: string): void {
+    rng.seed((seedNow = (seedNow * 48271) % 2147483647)); time.now = 0; acc = 0; (g as any).paused = false; (g as any).playing = true; const s = g.world.spawn('start'), p = g.vehicles.player; crane.fired = false; g.props.restore(); g.vehicles.place(p, s.pos, s.heading, 25, true);
+    for (const y of S) y.reset?.(); modes.start(mode, id); g.camera.mode = 'chase'; input.flush(); (g.ui as any).screen = 'hud'; events.emit('runStart', { mode });
+  }
+  function endRun(): void { if (!g.playing) return; (g as any).playing = false; events.emit('runEnd', { mode: modes.view.mode }); (g.ui as any).screen = 'results'; }
+  function step(): void { const dt = 1 / 60; for (const s of S) { if (s === g.vehicles) Object.assign(g.vehicles.player.input, input.drive); s.fixedUpdate?.(dt); } physics.step(dt); for (const s of S) s.postPhysics?.(dt); if (g.playing) time.now += dt; }
+  const r: Rig = {
+    g, modes, respawn, input, rivals, calls, sounds, hints, log, warp, crane, start: startRun,
+    frame(n = 1) { for (let i = 0; i < n; i++) { const real = 1 / 60; time.real += real; time.frame++; time.scale = g.paused ? 0 : warp.update(real); acc += real * time.scale; while (acc >= 1 / 60 - 1e-9) { step(); acc -= 1 / 60; } for (const s of S) s.update?.(real * time.scale, real, 1); } },
+    secs(s) { r.frame(Math.round(s * 60)); }, until(f, max) { for (let i = 0; i < max * 60; i++) { if (f()) return true; r.frame(); } return f(); }, menu() { (g as any).playing = false; (g as any).paused = false; (g.ui as any).screen = 'menu'; },
+    drive(f) { driver = f; if (!f) input.override = null; }, bot(style, sd = 7) { driver = null; robot.enable(!!style, style ?? 'racer', sd); }, of: (k) => log.filter((x) => x.k === k).map((x) => x.e), listeners: () => { let n = 0; for (const a of (events as any).map.values()) n += a.length; return n; },
+  };
+  physics.step(1 / 60); return r;
+}
+
+/** Follows the race course through the player's own controls. `pace` = speed on straights, m/s. */
+export function racer(r: Rig, pace = 40, boost = true): (dt: number) => void {
+  const o = { steer: 0, throttle: 1, brake: 0, drift: false, boost: false, pitch: 0, actions: [] as InputAction[] }, p = { x: 0, y: 0, z: 0 }; let stuck = 0, rev = 0;
+  return (dt) => {
+    r.input.override = o; const v = r.g.vehicles.player, R = (r.modes as any).cur, w: Where | undefined = R.me?.w; o.boost = false; if (!w || !r.g.playing) return; const S = w.strip, ahead = w.s + 9 + v.speed * 0.5; S.place(ahead, S.read(S.line, ahead), p); const e = wrapPi(headingOf(p.x - v.pos.x, p.z - v.pos.z) - headingOf(v.fwd.x, v.fwd.z));
+    let lim = pace; for (let d = 5; d < 70; d += 5) { const k = Math.abs(S.read(S.bend, w.s + d)); if (k > 0.008) lim = Math.min(lim, Math.sqrt(17 / k + 26 * Math.max(0, d - 6))); }
+    o.steer = clamp(-e * 2.4, -1, 1); o.throttle = v.speed < lim ? 1 : 0; o.brake = v.speed > lim + 3 ? 1 : 0; o.boost = boost && v.boost > 0.2 && lim >= pace && Math.abs(e) < 0.15;
+    stuck = v.speed < 2 && r.modes.view.phase === 'play' ? stuck + dt : 0; if (stuck > 0.9) { rev = 0.8; stuck = 0; } if (rev > 0) { rev -= dt; o.throttle = 0; o.brake = 1; o.steer = -o.steer; }
+  };
+}

@@ -1,0 +1,44 @@
+/** Every setting, applied live. Four short pages so nothing scrolls far on a phone. */
+import type { Settings as S } from '../../core/types';
+import { SETTING_RANGE } from '../../core/settings';
+import { btn, el } from '../dom';
+import { icon } from '../icons';
+import { choice, header, slider, toggle, type Control, type Screen, type Shell } from './common';
+
+const pct = (v: number) => (v <= 0.001 ? 'OFF' : Math.round(v * 100) + '%');
+const PAGES = [['controls', 'CONTROLS', 'wheel'], ['comfort', 'COMFORT', 'eye'], ['sound', 'SOUND', 'sound'], ['screen', 'SCREEN', 'mph'], ['data', 'YOUR DATA', 'lock']] as const;
+type Page = (typeof PAGES)[number][0];
+
+export class SettingsScreen implements Screen {
+  readonly root = el('section', 'scr s-settings'); private pages: Record<Page, HTMLElement>; private ctl: Control[] = []; private side = el('nav', 'side'); private at: Page = 'controls'; private onlyTilt: HTMLElement[] = []; private onlyThumb: HTMLElement[] = []; private tiltNote = el('small');
+  constructor(private sh: Shell) {
+    const g = sh.g, s = () => g.settings.v, set = (p: Partial<S>) => { g.settings.set(p); this.vis(); }, keep = <T extends Control>(c: T): HTMLElement => { this.ctl.push(c); return c.root; };
+    const num = (k: 'tiltSense' | 'steerSense' | 'shake' | 'music' | 'sfx', label: string, sub: string, done?: () => void) => { const r = SETTING_RANGE[k] ?? [0, 1]; return keep(slider(sh, label, sub, () => s()[k], (v) => set({ [k]: v }), r[0], r[1], pct, done)); };
+    const flag = (k: 'autoGas' | 'leftHanded' | 'slowmo' | 'flashes' | 'motionBlur' | 'haptics' | 'fps', label: string, sub: string) => keep(toggle(sh, label, sub, () => s()[k], (v) => set({ [k]: v })));
+    const cal = btn({ cls: 'row nav row-bt', act: () => { sh.calibrateTilt(); sh.sound('tap'); sh.note('STRAIGHT AHEAD SET', 'THE WAY YOU HOLD IT NOW', 'good'); } }, el('div', 'row-l', el('span', '', 'Set straight ahead'), this.tiltNote), icon('tilt')), ts = num('tiltSense', 'Tilt sensitivity', 'How far you have to tip the phone.'), ss = num('steerSense', 'Thumb sensitivity', 'How far your thumb has to travel.');
+    this.onlyTilt = [ts, cal]; this.onlyThumb = [ss];
+    const page = (...k: HTMLElement[]) => el('div', 'page', ...k);
+    let armed = 0; const wipeT = el('span', '', 'Erase progress'), wipeS = el('small', '', 'Cars, stars, scrap and records. Settings stay.'), wipe = btn({ cls: 'row nav row-bt danger', act: () => {
+      if (performance.now() - armed > 4000) { armed = performance.now(); wipeT.textContent = 'Erase everything? Tap again.'; sh.sound('no'); setTimeout(() => { wipeT.textContent = 'Erase progress'; }, 4000); return; }
+      armed = 0; g.save.reset(); wipeT.textContent = 'Erase progress'; g.vehicles.setPlayerCar(g.save.d.car); sh.sound('buy'); sh.note('PROGRESS ERASED', 'CLEAN SLATE, SAME CITY', 'info');
+    } }, el('div', 'row-l', wipeT, wipeS), icon('trash'));
+    this.pages = {
+      controls: page(keep(choice(sh, 'Steering', 'On a touch screen.', [['thumb', 'THUMB'], ['tilt', 'TILT'], ['buttons', 'ARROWS']], () => s().steering, (v) => { if (v === 'tilt') void sh.askTilt().then((ok) => { set({ steering: ok ? 'tilt' : 'thumb' }); this.sync(); if (!ok) sh.note('NO TILT SENSOR', 'STEERING STAYS ON THUMB', 'bad'); }); else set({ steering: v }); })),
+        ss, ts, cal, flag('autoGas', 'Automatic gas', 'Off adds GAS and BRAKE buttons.'), flag('leftHanded', 'Left-handed', 'Swaps the two sides of the screen.'), flag('haptics', 'Vibration', 'Feel hits in your hands.')),
+      comfort: page(num('shake', 'Camera shake', 'Zero keeps the view steady.', () => g.camera.addShake(0.5)), flag('slowmo', 'Slow motion', 'On big hits and wrecks.'), flag('flashes', 'Flashes', 'Contrast pops on the biggest hits.'), flag('motionBlur', 'Speed blur', 'Stretching at the screen edges.'),
+        keep(choice(sh, 'Colours', 'Every cue also has its own shape.', [['normal', 'NORMAL'], ['redgreen', 'RED-GREEN'], ['blueyellow', 'BLUE-YELLOW'], ['highcontrast', 'CONTRAST']], () => s().colour, (v) => set({ colour: v }))), this.legend()),
+      sound: page(num('music', 'Music', ''), num('sfx', 'Engines and crashes', '', () => g.audio.play('smash_glass'))),
+      screen: page(keep(choice(sh, 'Picture quality', 'Auto follows your phone.', [['auto', 'AUTO'], ['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => s().quality, (v) => set({ quality: v }))), keep(choice(sh, 'Speed in', '', [['kmh', 'KM/H'], ['mph', 'MPH']], () => s().units, (v) => set({ units: v }))), flag('fps', 'Performance meter', 'Frames per second and draw counts.')),
+      data: page(btn({ cls: 'row nav row-bt', act: () => { g.save.d.tutorial = 0; g.save.touch(); sh.sound('tap'); sh.note('HINTS ARE BACK', 'FROM THE NEXT RUN', 'good'); } }, el('div', 'row-l', el('span', '', 'Show the hints again'), el('small', '', 'The short tips from your first run.')), icon('hand')), wipe,
+        el('p', 'fine', 'Everything stays on this device. No account, no ads, no tracking.')),
+    };
+    for (const [id, t, ic] of PAGES) { const b = btn({ cls: 'side-b nav' + (id === 'controls' ? ' first' : ''), icon: icon(ic), label: t, act: () => { sh.sound('tap'); this.go(id); } }); b.dataset.id = id; this.side.append(b); }
+    this.root.append(header(sh, 'SETTINGS'), this.side, el('div', 'pagew pl', ...Object.values(this.pages))); this.go('controls');
+  }
+  private legend(): HTMLElement { const k = (c: string, i: string, t: string) => { const e = el('span', '', icon(i), t); e.style.color = `rgb(var(--${c}))`; return e; }; return el('div', 'legend', k('boost', 'boost', 'BOOST'), k('mayhem', 'diamond', 'MAYHEM'), k('bank', 'bank', 'BANK'), k('heat', 'clock', 'HURRY'), k('bad', 'burst', 'DANGER')); }
+  private go(p: Page): void { this.at = p; for (const k of Object.keys(this.pages) as Page[]) this.pages[k].classList.toggle('on', k === p); for (const b of this.side.children as unknown as HTMLElement[]) b.classList.toggle('on', b.dataset.id === p); this.pages[p].parentElement?.scrollTo?.(0, 0); this.vis(); }
+  tab(d: -1 | 1): void { const i = PAGES.findIndex((p) => p[0] === this.at); this.go(PAGES[(i + d + PAGES.length) % PAGES.length][0]); this.sh.sound('move'); this.sh.refocus(); }
+  private vis(): void { const m = this.sh.g.settings.v.steering; for (const e of this.onlyTilt) e.classList.toggle('off', m !== 'tilt'); for (const e of this.onlyThumb) e.classList.toggle('off', m !== 'thumb'); this.tiltNote.textContent = { on: 'Hold the phone the way you like, then tap.', waiting: 'Waiting for the sensor.', denied: 'Motion access was refused in this browser.', missing: 'No tilt sensor found.' }[this.sh.tiltState()] ?? 'Hold the phone the way you like, then tap.'; }
+  private sync(): void { for (const c of this.ctl) c.sync(); this.vis(); }
+  enter(): void { this.sync(); }
+}

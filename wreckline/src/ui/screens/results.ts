@@ -1,0 +1,42 @@
+/** After the run: count up, stars, what you earned, and a RETRY that works from the first moment. */
+import type { RunResult } from '../../core/contracts';
+import { MAX_LEVEL, levelFor } from '../../tasks/economy';
+import { Digits, Txt, anim, btn, commas, el, ordinal, punch } from '../dom';
+import { icon } from '../icons';
+import { LevelBadge, stars, type Screen, type Shell } from './common';
+
+export class Results implements Screen {
+  readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd');
+  private r: RunResult | null = null; private t = 0; private done = true; private lines: { e: HTMLElement; b: Txt; v: number; at: number; f: (n: number) => string; on: boolean }[] = []; private from = 0; private lit = 0; private lv = 0; private tick = 0;
+  constructor(private sh: Shell) {
+    const s = el('small', 'eyebrow'); this.headE = el('h1'); this.sub = new Txt(s); this.head = new Txt(this.headE); const p = el('b'); this.payT = new Txt(p); this.pay.append(icon('scrap'), p, el('span', '', 'SCRAP'));
+    this.retry = btn({ cls: 'play retry nav first', act: () => sh.retry(), aria: 'Retry' }, el('i', 'play-g'), el('span', 'play-t', 'RETRY'), icon('retry'), this.kb);
+    this.root.append(el('div', 're-l', s, this.headE, el('div', 're-score', this.score.root, this.star), this.recs, this.rows), el('div', 're-r', el('div', 'pl re-prog', this.lvl.root, this.pay), this.un),
+      el('div', 're-b', btn({ cls: 'btn nav', icon: icon('home'), label: 'MENU', act: () => { sh.sound('back'); sh.quit(); } }), btn({ cls: 'btn nav', icon: icon('car'), label: 'GARAGE', act: () => { sh.sound('tap'); sh.show('garage'); } }), btn({ cls: 'btn nav re-ev', icon: icon('flag'), label: 'EVENTS', act: () => { sh.sound('tap'); sh.show('events'); } }), this.retry));
+    this.root.addEventListener('pointerdown', () => { if (this.t > 0.25) this.skip(); });
+  }
+  enter(): void {
+    const g = this.sh.g, r = (this.r = g.modes.result); const d = g.input.device; this.kb.textContent = d === 'keyboard' ? 'ENTER' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch'); if (!r) { this.done = true; return; }
+    if (this.t > 0 && this.lines.length && (this.root as { _r?: unknown })._r === r) return; (this.root as { _r?: unknown })._r = r;   // back from the garage: do not count again
+    this.t = 0; this.done = false; this.lit = 0; this.sub.set(r.title.toUpperCase()); this.head.set(r.headline.toUpperCase()); this.headE.classList.toggle('long', r.headline.length > 16); this.score.set('0'); this.star.replaceChildren(stars(0)); this.sh.eventMode = r.mode;
+    this.lines = []; this.rows.replaceChildren(); const n = (x: number) => commas(x), add = (l: string, v: number, f = n) => { const b = el('b'), e = el('div', 'ln', el('span', '', l), b); this.rows.append(e); this.lines.push({ e, b: new Txt(b), v, at: 0.75 + this.lines.length * 0.16, f, on: false }); };
+    if (r.place > 0) add('PLACE', r.place, (x) => { const p = Math.max(1, Math.round(x)); return p + ordinal(p); }); add('BEST CHAIN', r.bestChain); add('WRECKS', r.wrecks); add('SMASHES', r.smashes);
+    this.recs.replaceChildren(...r.records.map((x) => el('span', 'tagb rec', icon('trophy'), 'NEW: ' + x.toUpperCase())));
+    this.un.replaceChildren(...r.unlocked.slice(0, 3).map((x) => { const [k, ...v] = x.split(': '), what = v.join(': '); return el('div', 'un pl', icon(/car/i.test(k) ? 'car' : /event/i.test(k) ? 'flag' : /paint/i.test(k) ? 'nitro' : 'star'), el('div', '', el('small', '', what ? k : 'YOU ARE NOW'), el('b', '', what || k))); }));
+    if (r.unlocked.length > 3) this.un.append(el('small', 'more', `AND ${r.unlocked.length - 3} MORE IN THE GARAGE`));
+    this.from = Math.max(0, g.save.d.notoriety - r.notoriety); this.lv = Math.min(MAX_LEVEL, levelFor(this.from)); this.lvl.set(this.from); this.payT.set('+0');
+    anim(this.headE, [{ transform: 'translateX(-30%) skewX(-30deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300, undefined, 'backwards');
+    for (const e of [this.recs, this.un, this.pay]) anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 260, undefined, 'backwards', e === this.recs ? 1500 : e === this.un ? 2300 : 1300);
+    anim(this.retry, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, undefined, 'backwards', 80);
+  }
+  private skip(): void { if (this.done) return; this.t = 99; for (const e of [this.recs, this.un, this.pay]) for (const a of e.getAnimations?.() ?? []) a.finish(); }
+  update(dt: number): void {
+    const r = this.r; if (!r || this.done) return; this.t += dt; const t = this.t, ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return 1 - Math.pow(1 - x, 3); };
+    const k = ease((t - 0.25) / 1.1); this.score.set(commas(r.score * k)); if (k > 0 && k < 1 && (this.tick -= dt) <= 0) { this.tick = 0.055; this.sh.sound('count'); }
+    const want = t > 90 ? r.stars : Math.min(r.stars, Math.floor((t - 1.05) / 0.26) + 1);
+    if (want > this.lit && want > 0) { const row = this.star.querySelectorAll('.ic'); for (let i = this.lit; i < want; i++) { row[i]?.classList.add('on'); if (row[i]) punch(row[i], 2.1, 300); } this.lit = want; this.sh.sound('star'); this.sh.g.haptics.pulse(0.6, 30); }
+    for (const l of this.lines) { const q = ease((t - l.at) / 0.5); if (!l.on && t > l.at) { l.on = true; l.e.classList.add('on'); } l.b.set(l.f(l.v * q)); }
+    const p = ease((t - 1.4) / 1.1); this.payT.set('+' + commas(r.scrap * p)); const lv = this.lvl.set(this.from + r.notoriety * p); if (lv > this.lv) { this.lv = lv; punch(this.lvl.root, 1.25, 340); this.sh.sound('star'); this.lvl.root.classList.add('up'); setTimeout(() => this.lvl.root.classList.remove('up'), 900); }
+    if (t > 2.7) this.done = true;
+  }
+}

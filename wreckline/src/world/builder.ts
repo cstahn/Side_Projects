@@ -1,0 +1,442 @@
+/**
+ * WORLD BUILDER: collects geometry into one merged mesh per 160 m chunk and variant, plus static colliders, lamps,
+ * prop placements, set-piece anchors, spawn points and the ground-height lookup. Nothing here touches the GPU or Rapier
+ * until `finish()` / `colliders()` is called, so tests can build the world headless.
+ *
+ * Conventions: metres, +Y up, heading 0 looks along -Z, footprints run COUNTER-CLOCKWISE seen from above (north up).
+ * A wall from a to b shows its outside to somebody who sees a on the left and b on the right.
+ */
+import * as THREE from 'three';
+import type { Game, IPhysics, LampDef, SpawnPoint, SurfaceKind } from '../core/contracts';
+import type { V3 } from '../core/types';
+import { Kind } from '../render/kinds';
+
+export type P2 = readonly [number, number];
+export type VariantId = 'world' | 'road' | 'terrain';
+const VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
+export const CHUNK = 160;
+
+/** Surface look. `us`/`vs` = metres per texture repeat (or 1 for atlas rects given explicitly). */
+export interface Mat {
+  col: number; col2: number; layer: number; kind: number; gloss: number; glow: number; seed: number; us: number; vs: number; variant: VariantId;
+}
+export function mat(col: number, o: Partial<Mat> & { m?: number } = {}): Mat {
+  const s = o.m ?? 4;
+  return { col, col2: o.col2 ?? col, layer: o.layer ?? 0, kind: o.kind ?? Kind.MATTE, gloss: o.gloss ?? 0, glow: o.glow ?? 0, seed: o.seed ?? 0, us: o.us ?? s, vs: o.vs ?? s, variant: o.variant ?? 'world' };
+}
+export const glow = (col: number, power = 0.8): Mat => mat(col, { kind: Kind.GLOW, glow: power });
+export const withMat = (m: Mat, o: Partial<Mat>): Mat => ({ ...m, ...o });
+
+// ------------------------------------------------------------------ geometry sink
+class Sink {
+  cap = 8192; n = 0;
+  pos = new Float32Array(this.cap * 3); nrm = new Int8Array(this.cap * 4); col = new Uint8Array(this.cap * 4); mat = new Uint8Array(this.cap * 4);
+  uv = new Float32Array(this.cap * 2); col2 = new Uint8Array(this.cap * 4);
+  mass: Uint32Array = new Uint32Array(12288); nm = 0; det: Uint32Array = new Uint32Array(6144); nd = 0;
+  constructor(readonly variant: VariantId, readonly cx: number, readonly cz: number) {}
+  append(o: Sink): void {
+    while (this.n + o.n > this.cap) this.grow(); const b = this.n; this.pos.set(o.pos.subarray(0, o.n * 3), b * 3); this.nrm.set(o.nrm.subarray(0, o.n * 4), b * 4); this.col.set(o.col.subarray(0, o.n * 4), b * 4); this.mat.set(o.mat.subarray(0, o.n * 4), b * 4); this.uv.set(o.uv.subarray(0, o.n * 2), b * 2); this.col2.set(o.col2.subarray(0, o.n * 4), b * 4); this.n += o.n;
+    const add = (dst: Uint32Array, n: number, src: Uint32Array, m: number): Uint32Array => { if (n + m > dst.length) { const q = new Uint32Array((n + m) * 2); q.set(dst.subarray(0, n)); dst = q; } for (let i = 0; i < m; i++) dst[n + i] = src[i] + b; return dst; };
+    this.mass = add(this.mass, this.nm, o.mass, o.nm); this.nm += o.nm; this.det = add(this.det, this.nd, o.det, o.nd); this.nd += o.nd;
+  }
+  grow(): void {
+    this.cap *= 2; const c = this.cap;
+    const f = <T extends Float32Array | Int8Array | Uint8Array>(a: T, k: number): T => { const b = new (a.constructor as any)(c * k) as T; b.set(a as any); return b; };
+    this.pos = f(this.pos, 3); this.nrm = f(this.nrm, 4); this.col = f(this.col, 4); this.mat = f(this.mat, 4); this.uv = f(this.uv, 2); this.col2 = f(this.col2, 4);
+  }
+}
+
+// ------------------------------------------------------------------ colliders, ground, placements
+export type ColliderDef =
+  | { t: 'box'; x: number; y: number; z: number; hx: number; hy: number; hz: number; q: [number, number, number, number]; surface: SurfaceKind }
+  | { t: 'hull'; pts: Float32Array; surface: SurfaceKind }
+  | { t: 'mesh'; pts: Float32Array; idx: Uint32Array; surface: SurfaceKind };
+export interface PropPlacement { type: string; x: number; y: number; z: number; heading: number; scale?: number; tint?: number; /** Lamps that die with this prop. */ lights?: LampDef[] }
+export interface SetPieceAnchor {
+  id: string; pos: V3;
+  /** Direction it should fall or act in. */ heading: number;
+  /** Free space kept clear: length along the heading and half width. */ length: number; halfWidth: number;
+}
+interface GroundPatch { pts: P2[]; minX: number; maxX: number; minZ: number; maxZ: number; h: (x: number, z: number) => number; over: boolean }
+
+const GCELL = 20;
+export const inPoly = (p: readonly P2[], x: number, z: number): boolean => {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; }
+  return c;
+};
+/** Signed area in (x, z); negative = counter-clockwise seen from above. */
+export const area2 = (p: readonly P2[]): number => { let s = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) s += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return s / 2; };
+export const ccw = (p: readonly P2[]): P2[] => (area2(p) > 0 ? [...p].reverse() : [...p]);
+export const rect = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z1], [x1, z1], [x1, z0], [x0, z0]];
+/** Rectangle around a centre, front along `heading`. */
+export const rectAt = (x: number, z: number, w: number, d: number, heading = 0): P2[] => {
+  const c = Math.cos(heading), s = Math.sin(heading);
+  return ([[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]] as P2[]).map(([a, b]) => [x + a * c + b * s, z - a * s + b * c] as P2);
+};
+/** Move every edge inward (positive) or outward with mitred corners. */
+export function inset(p: readonly P2[], d: number | ((i: number) => number)): P2[] {
+  const n = p.length, out: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], k = typeof d === 'number' ? d : d(i);
+    let ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1]; const lu = Math.hypot(ux, uz) || 1, lv = Math.hypot(vx, vz) || 1; ux /= lu; uz /= lu; vx /= lv; vz /= lv;
+    // outward normal of an edge = (-dz, dx); inward is the opposite
+    let nx = uz + vz, nz = -ux - vx; const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+    const cos = Math.max(0.35, nx * uz - nz * ux);
+    out.push([b[0] + (nx * k) / cos, b[1] + (nz * k) / cos]);
+  }
+  return out;
+}
+/** inset() for shrinking towers: edges that would turn inside out (small round corners) collapse to a point. */
+export function shrink(p: readonly P2[], d: number): P2[] {
+  let src = [...p], out = inset(src, d);
+  for (let guard = 0; guard < 12; guard++) {
+    const n = src.length, i = src.findIndex((a, k) => { const c = src[(k + 1) % n], b = out[k], e = out[(k + 1) % n]; return (c[0] - a[0]) * (e[0] - b[0]) + (c[1] - a[1]) * (e[1] - b[1]) <= 1e-4; }); if (i < 0 || n <= 3) break;
+    // replace the edge by the corner where its neighbours meet
+    const j = (i + 1) % n, a = src[(i + n - 1) % n], b = src[i], c = src[j], e = src[(j + 1) % n], ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - e[0], vz = c[1] - e[1], det = ux * vz - uz * vx, t = Math.abs(det) < 1e-6 ? 0 : ((e[0] - a[0]) * vz - (e[1] - a[1]) * vx) / det;
+    const q: P2 = Math.abs(det) < 1e-6 ? [(b[0] + c[0]) / 2, (b[1] + c[1]) / 2] : [a[0] + ux * t, a[1] + uz * t]; src = src.map((v, k) => (k === i ? q : v)).filter((_, k) => k !== j); out = inset(src, d);
+  }
+  return out;
+}
+/** Round or cut the corners of a footprint. */
+export function roundCorners(p: readonly P2[], r: number | number[], seg = 5): P2[] {
+  const n = p.length, out: P2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n], rr = typeof r === 'number' ? r : (r[i] ?? 0);
+    if (rr <= 0) { out.push(b); continue; }
+    const la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]), k = Math.min(rr, la * 0.48, lc * 0.48);
+    const s: P2 = [b[0] + ((a[0] - b[0]) / la) * k, b[1] + ((a[1] - b[1]) / la) * k], e: P2 = [b[0] + ((c[0] - b[0]) / lc) * k, b[1] + ((c[1] - b[1]) / lc) * k];
+    for (let j = 0; j <= seg; j++) { const t = j / seg, u = 1 - t; out.push([u * u * s[0] + 2 * u * t * b[0] + t * t * e[0], u * u * s[1] + 2 * u * t * b[1] + t * t * e[1]]); }
+  }
+  return out;
+}
+
+interface Frame { m: Float64Array }
+const frame = (): Frame => ({ m: new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]) }); // columns x,y,z then translation
+
+export interface BoxOpts { bevel?: number; top?: Mat; bottom?: boolean; aoBase?: number; solid?: SurfaceKind; rx?: number; rz?: number; skipTop?: boolean; skipBack?: boolean }
+export interface ExtrudeOpts { top?: Mat | null; aoBase?: number; aoTop?: number; smooth?: number; uOff?: number; solid?: SurfaceKind; vZero?: number; skip?: (i: number) => boolean; aoRise?: number; /** Window bay width in metres: every long wall gets a whole number of bays. */ bay?: number }
+
+export class WorldBuilder {
+  readonly sinks = new Map<string, Sink>();
+  readonly lamps: LampDef[] = [];
+  readonly props: PropPlacement[] = [];
+  readonly colliderDefs: ColliderDef[] = [];
+  readonly anchors: SetPieceAnchor[] = [];
+  readonly spawns: Record<string, SpawnPoint> = {};
+  readonly bounds = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  /** Areas where the automatic street furniture must not be placed (driveways, jump lines, alleys). */
+  readonly keepClear: P2[][] = [];
+  /** Geometry added while true is only drawn up close. */
+  detail = false;
+  private stack: Frame[] = [frame()];
+  private cur: (Sink | null)[] = [null, null, null];
+  private cx = 0; private cz = 0;
+  private patches: GroundPatch[] = [];
+  private grid = new Map<number, GroundPatch[]>();
+
+  // ---------------------------------------------------------------- chunk and transform
+  chunkAt(x: number, z: number): void {
+    if (this.locked) return;
+    const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+    if (cx !== this.cx || cz !== this.cz) { this.cx = cx; this.cz = cz; this.cur[0] = this.cur[1] = this.cur[2] = null; }
+  }
+  private locked = false;
+  /** Collect everything `f` adds into one named mesh, wherever it stands (skylines, far decks). */
+  group(name: number, f: () => void): void { const cx = this.cx, cz = this.cz; this.cx = 100000 + name; this.cz = 0; this.cur[0] = this.cur[1] = this.cur[2] = null; this.locked = true; f(); this.locked = false; this.cx = cx; this.cz = cz; this.cur[0] = this.cur[1] = this.cur[2] = null; }
+  private sink(v: VariantId): Sink {
+    const i = v === 'world' ? 0 : v === 'road' ? 1 : 2; let s = this.cur[i];
+    if (!s) { const far = this.cx >= 100000, big = v !== 'world' && !far, cx = big ? Math.floor((this.cx + 1) / 2) : this.cx, cz = big ? Math.floor((this.cz + 1) / 2) : this.cz, k = `${v}|${cx}|${cz}`; s = this.sinks.get(k) ?? null; if (!s) this.sinks.set(k, (s = new Sink(v, cx, cz))); this.cur[i] = s; }
+    return s;
+  }
+  /** Run `f` in a local frame. The outermost frame also picks the chunk. */
+  at(x: number, y: number, z: number, heading: number, f: () => void, pitch = 0, roll = 0): void {
+    const p = this.stack[this.stack.length - 1].m, F = frame(), o = F.m;
+    const ch = Math.cos(heading), sh = Math.sin(heading), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
+    // R = Ry(heading) * Rx(pitch) * Rz(roll), column-major
+    const r = [ch * cr + sh * sp * sr, cp * sr, -sh * cr + ch * sp * sr, -ch * sr + sh * sp * cr, cp * cr, sh * sr + ch * sp * cr, sh * cp, -sp, ch * cp];
+    for (let c = 0; c < 3; c++) for (let i = 0; i < 3; i++) o[c * 3 + i] = p[i] * r[c * 3] + p[3 + i] * r[c * 3 + 1] + p[6 + i] * r[c * 3 + 2];
+    for (let i = 0; i < 3; i++) o[9 + i] = p[i] * x + p[3 + i] * y + p[6 + i] * z + p[9 + i];
+    if (this.stack.length === 1) this.chunkAt(o[9], o[11]);
+    this.stack.push(F); f(); this.stack.pop();
+  }
+  det(f: () => void): void { const d = this.detail; this.detail = true; f(); this.detail = d; }
+  /** Local point to world. */
+  world(x: number, y: number, z: number): V3 {
+    const m = this.stack[this.stack.length - 1].m;
+    return { x: m[0] * x + m[3] * y + m[6] * z + m[9], y: m[1] * x + m[4] * y + m[7] * z + m[10], z: m[2] * x + m[5] * y + m[8] * z + m[11] };
+  }
+  headingWorld(h: number): number { const m = this.stack[this.stack.length - 1].m; return Math.atan2(m[6], m[8]) + h; }
+
+  // ---------------------------------------------------------------- raw geometry
+  vert(s: Sink, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, m: Mat, ao: number): number {
+    if (s.n >= s.cap) s.grow();
+    const i = s.n++, t = this.stack[this.stack.length - 1].m;
+    s.pos[i * 3] = t[0] * x + t[3] * y + t[6] * z + t[9]; s.pos[i * 3 + 1] = t[1] * x + t[4] * y + t[7] * z + t[10]; s.pos[i * 3 + 2] = t[2] * x + t[5] * y + t[8] * z + t[11];
+    const j = i * 4;
+    s.nrm[j] = Math.round((t[0] * nx + t[3] * ny + t[6] * nz) * 127); s.nrm[j + 1] = Math.round((t[1] * nx + t[4] * ny + t[7] * nz) * 127); s.nrm[j + 2] = Math.round((t[2] * nx + t[5] * ny + t[8] * nz) * 127);
+    s.col[j] = m.col >> 16; s.col[j + 1] = (m.col >> 8) & 255; s.col[j + 2] = m.col & 255; s.col[j + 3] = ao < 0 ? 0 : ao > 1 ? 255 : ao * 255;
+    s.mat[j] = m.kind; s.mat[j + 1] = Math.min(255, m.gloss * 255); s.mat[j + 2] = Math.min(255, m.glow * 255); s.mat[j + 3] = 0;
+    // the seed moves the picture by whole tiles: same drawing, other windows lit
+    s.uv[i * 2] = u + (m.seed % 13); s.uv[i * 2 + 1] = v + Math.floor(m.seed / 13);
+    s.col2[j] = m.col2 >> 16; s.col2[j + 1] = (m.col2 >> 8) & 255; s.col2[j + 2] = m.col2 & 255; s.col2[j + 3] = m.layer;
+    return i;
+  }
+  tri(s: Sink, a: number, b: number, c: number): void {
+    if (this.detail) { if (s.nd + 3 > s.det.length) { const n = new Uint32Array(s.det.length * 2); n.set(s.det); s.det = n; } s.det[s.nd++] = a; s.det[s.nd++] = b; s.det[s.nd++] = c; }
+    else { if (s.nm + 3 > s.mass.length) { const n = new Uint32Array(s.mass.length * 2); n.set(s.mass); s.mass = n; } s.mass[s.nm++] = a; s.mass[s.nm++] = b; s.mass[s.nm++] = c; }
+  }
+  /** Four corners counter-clockwise seen from the lit side; a = lower left, b = lower right, c = upper right, d = upper left. */
+  quad(a: V3, b: V3, c: V3, d: V3, m: Mat, u0 = 0, v0 = 0, u1 = 1, v1 = 1, aoLow = 1, aoHigh = 1): void {
+    const s = this.sink(m.variant), ux = c.x - a.x, uy = c.y - a.y, uz = c.z - a.z, vx = d.x - b.x, vy = d.y - b.y, vz = d.z - b.z; // diagonals: also right when one side has no length
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    const i = this.vert(s, a.x, a.y, a.z, nx, ny, nz, u0, v0, m, aoLow); this.vert(s, b.x, b.y, b.z, nx, ny, nz, u1, v0, m, aoLow);
+    this.vert(s, c.x, c.y, c.z, nx, ny, nz, u1, v1, m, aoHigh); this.vert(s, d.x, d.y, d.z, nx, ny, nz, u0, v1, m, aoHigh);
+    this.tri(s, i, i + 1, i + 2); this.tri(s, i, i + 2, i + 3);
+  }
+  /** Vertical wall from a (viewer's left) to b (viewer's right). UV in metres, starting at uOff. */
+  wall(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, m: Mat, uOff = 0, aoLow = 1, aoHigh = 1, vZero = y0): void {
+    const w = Math.hypot(bx - ax, bz - az);
+    this.quad({ x: ax, y: y0, z: az }, { x: bx, y: y0, z: bz }, { x: bx, y: y1, z: bz }, { x: ax, y: y1, z: az }, m, uOff / m.us, (y0 - vZero) / m.vs, (uOff + w) / m.us, (y1 - vZero) / m.vs, aoLow, aoHigh);
+  }
+  /** Picture on a wall: whole atlas rect, seen upright from outside. rect = [u0, v0, u1, v1] with v up. */
+  sign(ax: number, az: number, bx: number, bz: number, y0: number, y1: number, m: Mat, r: readonly number[] = [0, 0, 1, 1]): void {
+    this.quad({ x: ax, y: y0, z: az }, { x: bx, y: y0, z: bz }, { x: bx, y: y1, z: bz }, { x: ax, y: y1, z: az }, m, r[0], r[1], r[2], r[3]);
+  }
+  /** Flat polygon facing up (or down), UV from world position so neighbours line up. ao may depend on the point. */
+  flat(p: readonly P2[], y: number | ((x: number, z: number) => number), m: Mat, o: { holes?: P2[][]; ao?: number | ((x: number, z: number) => number); down?: boolean; tris?: number[][] } = {}): void {
+    const s = this.sink(m.variant), all = o.holes ? p.concat(...o.holes) : p, tris = o.tris ?? triangulate(p, o.holes), base = s.n;
+    for (const [x, z] of all) {
+      const w = this.stack.length > 1 ? this.world(x, 0, z) : { x, z };
+      this.vert(s, x, typeof y === 'number' ? y : y(x, z), z, 0, o.down ? -1 : 1, 0, w.x / m.us, w.z / m.vs, m, typeof o.ao === 'function' ? o.ao(x, z) : (o.ao ?? 1));
+    }
+    for (const t of tris) o.down ? this.tri(s, base + t[0], base + t[2], base + t[1]) : this.tri(s, base + t[0], base + t[1], base + t[2]);
+  }
+  /** Strip between two lines of the same length, facing up. left/right as seen walking along the line. */
+  strip(left: readonly V3[], right: readonly V3[], m: Mat, o: { aoL?: number; aoR?: number; vScale?: number } = {}): void {
+    const s = this.sink(m.variant); let base = 0;
+    for (let i = 0; i < left.length; i++) {
+      const a = left[i], b = right[i], p = left[Math.max(0, i - 1)], q = left[Math.min(left.length - 1, i + 1)];
+      let ux = b.x - a.x, uy = b.y - a.y, uz = b.z - a.z; const vx = q.x - p.x, vy = q.y - p.y, vz = q.z - p.z;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1, k = ny < 0 ? -1 / l : 1 / l; nx *= k; ny *= k; nz *= k;
+      const i0 = this.vert(s, a.x, a.y, a.z, nx, ny, nz, a.x / m.us, a.z / m.vs, m, o.aoL ?? 1); this.vert(s, b.x, b.y, b.z, nx, ny, nz, b.x / m.us, b.z / m.vs, m, o.aoR ?? 1);
+      if (i) { this.tri(s, base, base + 1, i0 + 1); this.tri(s, base, i0 + 1, i0); } base = i0;
+    }
+  }
+
+  // ---------------------------------------------------------------- solids
+  /** Box with its base at y, centred on x, z. Bevelled boxes round the four upright edges and the top rim. */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, m: Mat, o: BoxOpts = {}): void {
+    const body = () => {
+      const X = w / 2, Z = d / 2, b = Math.min(o.bevel ?? 0, X * 0.45, Z * 0.45, h * 0.45), top = o.top ?? m, ao = o.aoBase ?? 1;
+      if (b <= 0) {
+        if (!o.skipBack) this.wall(-X, Z, X, Z, 0, h, m, 0, ao); this.wall(X, Z, X, -Z, 0, h, m, w, ao); this.wall(X, -Z, -X, -Z, 0, h, m, w + d, ao); this.wall(-X, -Z, -X, Z, 0, h, m, w * 2 + d, ao);
+        if (!o.skipTop) this.quad({ x: -X, y: h, z: Z }, { x: X, y: h, z: Z }, { x: X, y: h, z: -Z }, { x: -X, y: h, z: -Z }, top, 0, 0, w / top.us, d / top.vs);
+      } else {
+        const p: P2[] = [[-X + b, Z], [X - b, Z], [X, Z - b], [X, -Z + b], [X - b, -Z], [-X + b, -Z], [-X, -Z + b], [-X, Z - b]], q = inset(p, b);
+        let u = 0; for (let i = 0; i < 8; i++) {
+          const a = p[i], c = p[(i + 1) % 8], e = q[i], f = q[(i + 1) % 8], l = Math.hypot(c[0] - a[0], c[1] - a[1]);
+          this.wall(a[0], a[1], c[0], c[1], 0, h - b, m, u, ao); this.quad({ x: a[0], y: h - b, z: a[1] }, { x: c[0], y: h - b, z: c[1] }, { x: f[0], y: h, z: f[1] }, { x: e[0], y: h, z: e[1] }, top, u / m.us, 0, (u + l) / m.us, b / m.vs); u += l;
+        }
+        if (!o.skipTop) this.flat(q, h, top, { tris: OCT });
+      }
+      if (o.bottom) this.quad({ x: -X, y: 0, z: -Z }, { x: X, y: 0, z: -Z }, { x: X, y: 0, z: Z }, { x: -X, y: 0, z: Z }, m, 0, 0, w / m.us, d / m.vs);
+      if (o.solid) this.solid(0, h / 2, 0, w / 2, h / 2, d / 2, o.solid);
+    };
+    this.at(x, y, z, 0, body, o.rx ?? 0, o.rz ?? 0);
+  }
+  /** Prism over a footprint. Walls are smooth where the corner angle is small, so round towers look round. */
+  extrude(p: readonly P2[], y0: number, y1: number, m: Mat, o: ExtrudeOpts = {}): void {
+    const n = p.length, s = this.sink(m.variant), cosS = Math.cos(o.smooth ?? 0.6), N: P2[] = [];
+    for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; N.push([-(b[1] - a[1]) / l, (b[0] - a[0]) / l]); }
+    let u = o.uOff ?? 0; const vz = o.vZero ?? y0, rise = o.aoRise ?? 0;
+    for (let i = 0; i < n; i++) {
+      const a = p[i], b = p[(i + 1) % n], nn = N[i], prev = N[(i + n - 1) % n], next = N[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (o.skip?.(i)) { u += l; continue; }
+      let ul = l; if (o.bay && l > o.bay * 0.8) { ul = Math.max(1, Math.round(l / o.bay)) * o.bay; u = Math.round(u / o.bay) * o.bay; }
+      const na = nn[0] * prev[0] + nn[1] * prev[1] > cosS ? norm2(nn[0] + prev[0], nn[1] + prev[1]) : nn, nb = nn[0] * next[0] + nn[1] * next[1] > cosS ? norm2(nn[0] + next[0], nn[1] + next[1]) : nn;
+      const row = (y: number, ao: number) => { const j = this.vert(s, a[0], y, a[1], na[0], 0, na[1], u / m.us, (y - vz) / m.vs, m, ao); this.vert(s, b[0], y, b[1], nb[0], 0, nb[1], (u + ul) / m.us, (y - vz) / m.vs, m, ao); return j; };
+      const j0 = row(y0, o.aoBase ?? 1); let j1 = j0;
+      if (rise > 0 && y1 - y0 > rise * 1.5) { const k = row(y0 + rise, 1); this.tri(s, j0, j0 + 1, k + 1); this.tri(s, j0, k + 1, k); j1 = k; }
+      const k = row(y1, o.aoTop ?? 1); this.tri(s, j1, j1 + 1, k + 1); this.tri(s, j1, k + 1, k); u += ul;
+    }
+    if (o.top !== null) this.flat(p, y1, o.top ?? m);
+    if (o.solid) this.solidPoly(p, y0, y1, o.solid);
+  }
+  cyl(x: number, y: number, z: number, r: number, h: number, m: Mat, o: { seg?: number; r2?: number; cap?: Mat | false; ao?: number; solid?: SurfaceKind } = {}): void {
+    const seg = o.seg ?? 10, r2 = o.r2 ?? r, s = this.sink(m.variant), sl = (r - r2) / Math.max(0.01, h), nl = Math.hypot(1, sl), base = s.n, per = (Math.PI * 2 * r) / m.us, reps = Math.max(1, Math.round(per));
+    for (let i = 0; i <= seg; i++) {
+      const a = (-i / seg) * Math.PI * 2, c = Math.cos(a), k = Math.sin(a); // clockwise in (x,z) = CCW from above
+      this.vert(s, x + c * r, y, z + k * r, c / nl, sl / nl, k / nl, (i / seg) * reps, 0, m, o.ao ?? 1); this.vert(s, x + c * r2, y + h, z + k * r2, c / nl, sl / nl, k / nl, (i / seg) * reps, h / m.vs, m, 1);
+      if (i) { const q = base + i * 2; this.tri(s, q - 2, q, q + 1); this.tri(s, q - 2, q + 1, q - 1); }
+    }
+    if (o.cap !== false && r2 > 0.02) { const p: P2[] = []; for (let i = 0; i < seg; i++) { const a = (-i / seg) * Math.PI * 2; p.push([x + Math.cos(a) * r2, z + Math.sin(a) * r2]); } this.flat(p, y + h, o.cap || m, { tris: fan(seg) }); }
+    if (o.solid) this.solid(x, y + h / 2, z, Math.max(r, r2) * 0.92, h / 2, Math.max(r, r2) * 0.92, o.solid);
+  }
+  /** Square bar between two points (four long sides, optional end caps). */
+  beam(ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, m: Mat, h = w, ends = false): void {
+    const s = this.sink(m.variant); let dx = bx - ax, dy = by - ay, dz = bz - az; const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
+    let rx = -dz, rz = dx; const rl = Math.hypot(rx, rz); if (rl < 1e-3) { rx = 1; rz = 0; } else { rx /= rl; rz /= rl; } // side
+    let ux = -dy * rz, uy = dx * rz - dz * rx, uz = dy * rx, flip = true; if (uy < 0) { ux = -ux; uy = -uy; uz = -uz; flip = false; } // up = side x dir, or the other way round
+    const W = w / 2, H = h / 2, us = L / m.us, X = rx * W, Z = rz * W, U = ux * H, V = uy * H, T = uz * H;
+    for (let f = 0; f < 4; f++) {
+      const a = f === 0 || f === 3 ? -1 : 1, b = f < 2 ? -1 : 1, c = f === 0 || f === 1 ? 1 : -1, d = f === 0 || f === 3 ? -1 : 1; // corner f and corner f + 1
+      const nx = f === 1 ? rx : f === 3 ? -rx : f === 0 ? -ux : ux, ny = f === 1 || f === 3 ? 0 : f === 0 ? -uy : uy, nz = f === 1 ? rz : f === 3 ? -rz : f === 0 ? -uz : uz, cw = (f & 1 ? h : w) / m.us;
+      const x0 = X * a + U * b, y0 = V * b, z0 = Z * a + T * b, x1 = X * c + U * d, y1 = V * d, z1 = Z * c + T * d;
+      const i = this.vert(s, ax + x0, ay + y0, az + z0, nx, ny, nz, 0, 0, m, 1); this.vert(s, ax + x1, ay + y1, az + z1, nx, ny, nz, 0, cw, m, 1); this.vert(s, bx + x1, by + y1, bz + z1, nx, ny, nz, us, cw, m, 1); this.vert(s, bx + x0, by + y0, bz + z0, nx, ny, nz, us, 0, m, 1);
+      if (flip) { this.tri(s, i, i + 2, i + 1); this.tri(s, i, i + 3, i + 2); } else { this.tri(s, i, i + 1, i + 2); this.tri(s, i, i + 2, i + 3); }
+    }
+    if (ends) for (const e of [0, 1]) {
+      const x = e ? bx : ax, y = e ? by : ay, z = e ? bz : az, sg = e ? 1 : -1, i = s.n; for (let f = 0; f < 4; f++) { const a = f === 0 || f === 3 ? -1 : 1, b = f < 2 ? -1 : 1; this.vert(s, x + X * a + U * b, y + V * b, z + Z * a + T * b, dx * sg, dy * sg, dz * sg, 0, 0, m, 1); }
+      if ((e === 1) !== flip) { this.tri(s, i, i + 1, i + 2); this.tri(s, i, i + 2, i + 3); } else { this.tri(s, i, i + 2, i + 1); this.tri(s, i, i + 3, i + 2); }
+    }
+  }
+  /** Bar along many points: neon tubes, cables, rails. */
+  tube(p: readonly V3[], w: number, m: Mat, closed = false): void { for (let i = 0; i + 1 < p.length + (closed ? 1 : 0); i++) { const a = p[i], b = p[(i + 1) % p.length]; this.beam(a.x, a.y, a.z, b.x, b.y, b.z, w, m); } }
+  /** Neon line around a footprint at height y, pushed out from the wall. */
+  neonRing(p: readonly P2[], y: number, m: Mat, w = 0.14, out = 0.1): void { this.tube(inset(p, -out).map(([x, z]) => ({ x, y, z })), w, m, true); }
+
+  /** The same line as a flat band that only shows outward: a quarter of the triangles, for bands high up and far away. */
+  neonBand(p: readonly P2[], y: number, m: Mat, h = 0.16, out = 0.08): void { this.extrude(inset(p, -out), y - h / 2, y + h / 2, m, { top: null }); }
+
+  // ---------------------------------------------------------------- physics
+  solid(x: number, y: number, z: number, hx: number, hy: number, hz: number, surface: SurfaceKind): void {
+    const m = this.stack[this.stack.length - 1].m, p = this.world(x, y, z);
+    // rotation matrix to quaternion
+    const m00 = m[0], m10 = m[1], m20 = m[2], m01 = m[3], m11 = m[4], m21 = m[5], m02 = m[6], m12 = m[7], m22 = m[8], tr = m00 + m11 + m22; let q: [number, number, number, number];
+    if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, s / 4]; }
+    else if (m00 > m11 && m00 > m22) { const s = Math.sqrt(1 + m00 - m11 - m22) * 2; q = [s / 4, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s]; }
+    else if (m11 > m22) { const s = Math.sqrt(1 + m11 - m00 - m22) * 2; q = [(m01 + m10) / s, s / 4, (m12 + m21) / s, (m02 - m20) / s]; }
+    else { const s = Math.sqrt(1 + m22 - m00 - m11) * 2; q = [(m02 + m20) / s, (m12 + m21) / s, s / 4, (m10 - m01) / s]; }
+    this.colliderDefs.push({ t: 'box', x: p.x, y: p.y, z: p.z, hx, hy, hz, q, surface });
+  }
+  hull(pts: readonly V3[], surface: SurfaceKind): void { const a = new Float32Array(pts.length * 3); pts.forEach((p, i) => { const w = this.world(p.x, p.y, p.z); a[i * 3] = w.x; a[i * 3 + 1] = w.y; a[i * 3 + 2] = w.z; }); this.colliderDefs.push({ t: 'hull', pts: a, surface }); }
+  mesh(pts: readonly V3[], idx: readonly number[], surface: SurfaceKind): void { const a = new Float32Array(pts.length * 3); pts.forEach((p, i) => { const w = this.world(p.x, p.y, p.z); a[i * 3] = w.x; a[i * 3 + 1] = w.y; a[i * 3 + 2] = w.z; }); this.colliderDefs.push({ t: 'mesh', pts: a, idx: Uint32Array.from(idx), surface }); }
+  /** Collider for a prism. Convex footprints become one hull, others are cut into triangles' hulls. */
+  solidPoly(p: readonly P2[], y0: number, y1: number, surface: SurfaceKind): void {
+    if (p.length === 4) { // rectangle?
+      const e = (i: number) => [p[(i + 1) % 4][0] - p[i][0], p[(i + 1) % 4][1] - p[i][1]], a = e(0), b = e(1), la = Math.hypot(a[0], a[1]), lb = Math.hypot(b[0], b[1]);
+      if (Math.abs(a[0] * b[0] + a[1] * b[1]) < 1e-3 * la * lb && Math.abs(Math.hypot(e(2)[0], e(2)[1]) - la) < 1e-3) {
+        const cx = (p[0][0] + p[2][0]) / 2, cz = (p[0][1] + p[2][1]) / 2; this.at2(cx, 0, cz, Math.atan2(-a[1], a[0]), () => this.solid(0, (y0 + y1) / 2, 0, la / 2, (y1 - y0) / 2, lb / 2, surface)); return;
+      }
+    }
+    const conv = isConvex(p), parts = conv ? [p] : triangulate(p).map((t) => t.map((i) => p[i]));
+    for (const q of parts) this.hull(q.flatMap(([x, z]) => [{ x, y: y0, z }, { x, y: y1, z }]), surface);
+  }
+  /** Like at(), but never changes the chunk. */
+  private at2(x: number, y: number, z: number, h: number, f: () => void): void { const cx = this.cx, cz = this.cz; this.at(x, y, z, h, f); if (this.cx !== cx || this.cz !== cz) { this.cx = cx; this.cz = cz; this.cur[0] = this.cur[1] = this.cur[2] = null; } }
+
+  // ---------------------------------------------------------------- ground height
+  /** Declares walkable ground: `over` patches win over plain ones (ramps, terraces); otherwise the highest wins. World space. */
+  ground(p: readonly P2[], h: number | ((x: number, z: number) => number), over = false): void {
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const [x, z] of p) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
+    const g: GroundPatch = { pts: [...p], minX: a, maxX: b, minZ: c, maxZ: d, h: typeof h === 'number' ? () => h : h, over }; this.patches.push(g);
+    for (let i = Math.floor(a / GCELL); i <= Math.floor(b / GCELL); i++) for (let j = Math.floor(c / GCELL); j <= Math.floor(d / GCELL); j++) { const k = (i + 4096) * 8192 + (j + 4096); const l = this.grid.get(k); l ? l.push(g) : this.grid.set(k, [g]); }
+  }
+  /** Exact height from the declared patches. Slow; use groundY after bakeGround(). */
+  readonly groundExact = (x: number, z: number): number => {
+    const l = this.grid.get((Math.floor(x / GCELL) + 4096) * 8192 + (Math.floor(z / GCELL) + 4096)); if (!l) return 0;
+    let y = 0, over = false;
+    for (let i = 0; i < l.length; i++) { const g = l[i]; if (x < g.minX || x > g.maxX || z < g.minZ || z > g.maxZ || (over && !g.over) || !inPoly(g.pts, x, z)) continue; const h = g.h(x, z); if (g.over && !over) { over = true; y = h; } else if (h > y) y = h; }
+    return y;
+  };
+  private raster: { d: Float32Array; w: number; h: number; x0: number; z0: number; k: number } | null = null;
+  /** Top of the drivable ground at street level (decks and roofs do not count). One array read once baked. */
+  readonly groundY = (x: number, z: number): number => {
+    const r = this.raster; if (!r) return this.groundExact(x, z);
+    const i = Math.floor((x - r.x0) * r.k), j = Math.floor((z - r.z0) * r.k); return i < 0 || j < 0 || i >= r.w || j >= r.h ? 0 : r.d[j * r.w + i];
+  };
+  /** Paint all patches into a height grid (0.5 m cells for one district, coarser when the map is huge). */
+  bakeGround(b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
+    const cell = Math.max(0.5, Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2048), w = Math.ceil((b.maxX - b.minX) / cell), h = Math.ceil((b.maxZ - b.minZ) / cell), d = new Float32Array(w * h), won = new Uint8Array(w * h), xs: number[] = [];
+    for (const over of [false, true]) for (const g of this.patches) {
+      if (g.over !== over) continue; const j1 = Math.min(h - 1, Math.floor((g.maxZ - b.minZ) / cell)), p = g.pts;
+      for (let j = Math.max(0, Math.floor((g.minZ - b.minZ) / cell)); j <= j1; j++) {
+        const z = b.minZ + (j + 0.5) * cell; xs.length = 0;
+        for (let i = 0, k = p.length - 1; i < p.length; k = i++) { const A = p[i], B = p[k]; if (A[1] > z !== B[1] > z) xs.push(((B[0] - A[0]) * (z - A[1])) / (B[1] - A[1]) + A[0]); }
+        xs.sort((m, n) => m - n);
+        for (let q = 0; q + 1 < xs.length; q += 2) for (let i = Math.max(0, Math.ceil((xs[q] - b.minX) / cell - 0.5)), e = Math.min(w - 1, Math.floor((xs[q + 1] - b.minX) / cell - 0.5)); i <= e; i++) {
+          const o = j * w + i, y = g.h(b.minX + (i + 0.5) * cell, z); if (over && !won[o]) { won[o] = 1; d[o] = y; } else if (y > d[o]) d[o] = y;
+        }
+      }
+    }
+    this.raster = { d, w, h, x0: b.minX, z0: b.minZ, k: 1 / cell };
+  }
+
+  // ---------------------------------------------------------------- things
+  lamp(l: LampDef): void { const w = this.world(l.x, l.y, l.z); this.lamps.push({ ...l, x: w.x, y: w.y, z: w.z }); }
+  /** Local coordinates; y is taken from the ground when left out. Returns the placement so callers can attach a lamp. */
+  prop(type: string, x: number, z: number, heading = 0, o: { y?: number; scale?: number; tint?: number } = {}): PropPlacement {
+    const w = this.world(x, o.y ?? 0, z), p: PropPlacement = { type, x: w.x, y: o.y === undefined ? this.groundY(w.x, w.z) : w.y, z: w.z, heading: this.headingWorld(heading), scale: o.scale, tint: o.tint };
+    this.props.push(p); return p;
+  }
+  anchor(id: string, x: number, z: number, heading: number, length: number, halfWidth: number): void { const w = this.world(x, 0, z); this.anchors.push({ id, pos: { x: w.x, y: this.groundY(w.x, w.z), z: w.z }, heading: this.headingWorld(heading), length, halfWidth }); }
+  spawn(name: string, x: number, z: number, heading: number, y?: number): void { const w = this.world(x, 0, z); this.spawns[name] = { pos: { x: w.x, y: y ?? this.groundY(w.x, w.z), z: w.z }, heading: this.headingWorld(heading) }; }
+  clearZone(p: P2[]): void { this.keepClear.push(p); }
+  isClear(x: number, z: number, margin = 0): boolean { for (const p of this.keepClear) { if (inPoly(p, x, z)) return false; if (margin > 0) for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (segDist(p[j], p[i], x, z) < margin) return false; } return true; }
+
+  // ---------------------------------------------------------------- output
+  get triangles(): number { let n = 0; for (const s of this.sinks.values()) n += (s.nm + s.nd) / 3; return n; }
+  /** Pour chunks with little in them into a neighbour of the same variant, so they do not cost a draw call each. */
+  private tidy(): void {
+    const min = { world: 1500, road: 900, terrain: 1 };
+    for (;;) {
+      const all = [...this.sinks.entries()].filter(([, s]) => s.cx < 100000), small = all.filter(([, s]) => (s.nm + s.nd) / 3 < min[s.variant]).sort((p, q) => p[1].nm + p[1].nd - q[1].nm - q[1].nd); let done = true;
+      for (const [k, s] of small) {
+        let best: Sink | null = null, bd = 1e9; for (const [, t] of all) if (t !== s && t.variant === s.variant) { const d = Math.max(Math.abs(t.cx - s.cx), Math.abs(t.cz - s.cz)) * 1e6 + (t.nm + t.nd); if (d < bd && d < 2e6) { bd = d; best = t; } }
+        if (!best) continue; best.append(s); this.sinks.delete(k); done = false; break;
+      }
+      if (done) return;
+    }
+  }
+  /** Geometry per chunk. `massCount` = number of indices to draw when far away (big shapes only). */
+  finish(): { variant: VariantId; geometry: THREE.BufferGeometry; massCount: number; fullCount: number; center: THREE.Vector3; far: boolean }[] {
+    this.tidy(); const out = [];
+    for (const s of this.sinks.values()) {
+      if (!s.nm && !s.nd) continue;
+      const g = new THREE.BufferGeometry(), n = s.n, idx = n > 65535 ? new Uint32Array(s.nm + s.nd) : new Uint16Array(s.nm + s.nd); idx.set(s.mass.subarray(0, s.nm)); idx.set(s.det.subarray(0, s.nd), s.nm);
+      const pos = s.pos.slice(0, n * 3);
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(s.nrm.slice(0, n * 4), 4, true));
+      g.setAttribute('aCol', new THREE.BufferAttribute(s.col.slice(0, n * 4), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(s.mat.slice(0, n * 4), 4, false));
+      g.setAttribute('uv', new THREE.BufferAttribute(s.uv.slice(0, n * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(s.col2.slice(0, n * 4), 4, false));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1], z = pos[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); const c = g.boundingBox.getCenter(new THREE.Vector3()); g.boundingSphere = new THREE.Sphere(c, c.distanceTo(g.boundingBox.max));
+      out.push({ variant: s.variant, geometry: g, massCount: s.nm, fullCount: s.nm + s.nd, center: c, far: s.cx >= 100000 });
+    }
+    return out;
+  }
+  /** Create all static colliders on one fixed body. */
+  colliders(ph: IPhysics, layer = 1): number {
+    const R = ph.R, body = ph.world.createRigidBody(R.RigidBodyDesc.fixed()), G = ph.groups(layer, 0xffff);
+    for (const c of this.colliderDefs) {
+      let d = null;
+      if (c.t === 'box') d = R.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation({ x: c.q[0], y: c.q[1], z: c.q[2], w: c.q[3] });
+      else if (c.t === 'hull') d = R.ColliderDesc.convexHull(c.pts);
+      else d = R.ColliderDesc.trimesh(c.pts, c.idx, R.TriMeshFlags.FIX_INTERNAL_EDGES);
+      if (!d) continue;
+      ph.tag(ph.world.createCollider(d.setCollisionGroups(G).setFriction(c.surface === 'wall' ? 0.25 : 0.7).setRestitution(0.05), body), { kind: 'world', surface: c.surface });
+    }
+    return this.colliderDefs.length;
+  }
+  /** Hand the recorded props to the destruction module and link lamps to them. */
+  placeProps(g: Pick<Game, 'props'>): void {
+    for (const p of this.props) { const i = g.props.add(p.type, { x: p.x, y: p.y, z: p.z }, p.heading, p.scale, p.tint); if (p.lights) for (const l of p.lights) l.prop = i; }
+  }
+}
+
+// ------------------------------------------------------------------ small maths
+const OCT = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5], [0, 5, 6], [0, 6, 7]];
+const fan = (n: number): number[][] => Array.from({ length: n - 2 }, (_, i) => [0, i + 1, i + 2]);
+const norm2 = (x: number, z: number): P2 => { const l = Math.hypot(x, z) || 1; return [x / l, z / l]; };
+export const segDist = (a: P2, b: P2, x: number, z: number): number => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
+export function isConvex(p: readonly P2[]): boolean {
+  const n = p.length; for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], c = p[(i + 2) % n]; if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) > 1e-3) return false; } return true;
+}
+/** Triangles (indices into outline then holes), counter-clockwise seen from above. */
+export function triangulate(p: readonly P2[], holes?: readonly P2[][]): number[][] {
+  if (!holes?.length && p.length === 3) return [[0, 1, 2]];
+  if (!holes?.length && isConvex(p)) return fan(p.length);
+  const t = THREE.ShapeUtils.triangulateShape(p.map(([x, z]) => new THREE.Vector2(x, z)), (holes ?? []).map((h) => h.map(([x, z]) => new THREE.Vector2(x, z)))), all = holes ? p.concat(...holes) : p;
+  return t.map((f) => { const [a, b, c] = f.map((i) => all[i]); return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0 ? [f[0], f[2], f[1]] : f; });
+}
