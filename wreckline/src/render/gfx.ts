@@ -1,0 +1,148 @@
+import * as THREE from 'three';
+import type { Game, IGfx, LampDef, LightHandle } from '../core/contracts';
+import type { V3 } from '../core/types';
+import { clamp, damp } from '../core/math';
+import { MAX_LIGHTS, midnight, U, type Variant } from './midnight';
+import { Glow } from './glow';
+import { Post } from './post';
+import { createDome } from './skydome';
+
+const L_MAIN = 0, L_SHADOW = 1, L_FAR = 2, L_MIRROR = 3;
+const BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+class Light implements LightHandle { pos: V3 = { x: 0, y: -999, z: 0 }; dir?: V3; intensity = 0; radius = 10; color = new THREE.Color(); alive = false; life = 0; max = 0; score = 0; kill(): void { this.alive = false; } }
+
+export class Gfx implements IGfx {
+  readonly id = 'gfx';
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(64, 2, .15, 1800);
+  readonly renderer: THREE.WebGLRenderer;
+  readonly uniforms = U as Record<string, THREE.IUniform>;
+  readonly post = { boost: 0, wreck: 0, hit: 0, flash: 0, fade: 0, desat: 0 };
+  readonly stats = { drawCalls: 0, triangles: 0, frameMs: 16, fps: 60, shadowCalls: 0, mirrorCalls: 0 };
+  readonly glow: Glow; readonly pipe: Post; readonly dome: THREE.Mesh;
+  mirrorY = 0; quality: 'low' | 'medium' | 'high' = 'high'; autoScale = true; scale = 1;
+  /** Player headlights. k = 0 turns them off. */
+  readonly head = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, k: 0 };
+  private casters = new Set<THREE.Mesh>(); private farCasters = new Set<THREE.Mesh>();
+  private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
+  private farAt = new THREE.Vector3(1e9, 0, 0); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
+  private lights: Light[] = []; private slow = 0; private fast = 0; private size = new THREE.Vector2(); private lastT = 0;
+  private lampData: Uint16Array | null = null; private lampTex: THREE.DataTexture | null = null; private lampW = 0; private lampH = 0; private lamps: (LampDef & { h: number; off?: boolean })[] = []; private lampB = { minX: 0, minZ: 0, tx: 1, tz: 1 };
+
+  constructor(canvas: HTMLCanvasElement) {
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }));
+    r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.shadowMap.enabled = false; r.autoClear = true; r.setClearColor(0x05060f, 1);
+    const mk = (n: number) => { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false }); t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter; return t; };
+    this.shA = mk(2048); this.shB = mk(1024); U.uShA.value = this.shA.depthTexture; U.uShB.value = this.shB.depthTexture;
+    this.camA.layers.set(L_SHADOW); this.camB.layers.set(L_FAR); this.mcam.layers.set(L_MIRROR);
+    this.pipe = new Post(r); this.dome = createDome(); this.dome.layers.enable(L_MIRROR); this.scene.add(this.dome); this.glow = new Glow(this.scene);
+    this.glow.fixed.mesh.layers.enable(L_MIRROR); this.glow.halos.mesh.layers.enable(L_MIRROR);
+    for (let i = 0; i < 24; i++) this.lights.push(new Light());
+    this.defaultLamp(); this.resize();
+  }
+  private defaultLamp(): void {
+    const t = new THREE.DataTexture(new Uint16Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; U.uLamp.value = t;
+    if (!U.uTex.value) { const a = new THREE.DataArrayTexture(new Uint8Array(32 * 4).map((_, i) => [128, 0, 0, 0][i % 4]), 1, 1, 32); a.needsUpdate = true; U.uTex.value = a; }
+  }
+  material(v: Variant, opts: Record<string, unknown> = {}): THREE.ShaderMaterial { return midnight(v, opts as any); }
+
+  castShadow(o: THREE.Object3D, on = true): void {
+    o.traverse((m) => {
+      if (!(m as THREE.Mesh).isMesh) return; const me = m as THREE.Mesh, far = (me.material as THREE.ShaderMaterial).name?.startsWith('midnight-world');
+      if (on) { me.layers.enable(L_SHADOW); this.casters.add(me); if (far) { me.layers.enable(L_FAR); this.farCasters.add(me); this.farAge = 999; } } else { me.layers.disable(L_SHADOW); me.layers.disable(L_FAR); this.casters.delete(me); this.farCasters.delete(me); }
+    });
+  }
+  reflect(o: THREE.Object3D, on = true): void { o.traverse((m) => (on ? m.layers.enable(L_MIRROR) : m.layers.disable(L_MIRROR))); }
+
+  light(pos: V3, color: number, intensity: number, radius: number, seconds = Infinity): LightHandle {
+    let l = this.lights.find((x) => !x.alive); if (!l) l = this.lights.reduce((a, b) => (a.life < b.life ? a : b));
+    l.alive = true; l.pos.x = pos.x; l.pos.y = pos.y; l.pos.z = pos.z; l.color.set(color); l.intensity = intensity; l.radius = radius; l.life = l.max = seconds; return l;
+  }
+
+  setLamps(lamps: LampDef[], b: { minX: number; maxX: number; minZ: number; maxZ: number }, groundY: (x: number, z: number) => number): void {
+    const w = b.maxX - b.minX, d = b.maxZ - b.minZ, texel = Math.max(.5, Math.max(w, d) / 1024), W = Math.min(1024, Math.ceil(w / texel)), H = Math.min(1024, Math.ceil(d / texel));
+    this.lampW = W; this.lampH = H; this.lampB = { minX: b.minX, minZ: b.minZ, tx: w / W, tz: d / H };
+    const F = new Float32Array(W * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) F[(j * W + i) * 4 + 3] = groundY(b.minX + (i + .5) * w / W, b.minZ + (j + .5) * d / H);
+    this.lamps = lamps.map((l) => ({ ...l, h: -1 })); for (const l of this.lamps) this.splat(F, l, 1);
+    this.lampF = F; const D = (this.lampData = new Uint16Array(F.length)); for (let i = 0; i < F.length; i++) D[i] = THREE.DataUtils.toHalfFloat(clamp(F[i], -400, 1000));
+    this.lampTex?.dispose(); const t = (this.lampTex = new THREE.DataTexture(D, W, H, THREE.RGBAFormat, THREE.HalfFloatType)); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLamp.value = t; U.uLampRect.value.set(b.minX, b.minZ, 1 / w, 1 / d);
+    this.glow.fixed.n = 0; for (const l of this.lamps) if (l.halo) l.h = this.glow.addFixed(l.x, l.y, l.z, l.color, l.halo, .55 + l.intensity * .5, l.mode, l.phase ?? Math.abs(Math.sin(l.x * 12.9 + l.z * 78.2))); this.glow.fixed.flush();
+  }
+  private lampF: Float32Array | null = null; private cc = new THREE.Color();
+  private splat(F: Float32Array, l: LampDef, sign: number): [number, number, number, number] {
+    const { minX, minZ, tx, tz } = this.lampB, W = this.lampW, H = this.lampH, r = l.radius, i0 = Math.max(0, Math.floor((l.x - r - minX) / tx)), i1 = Math.min(W - 1, Math.ceil((l.x + r - minX) / tx)), j0 = Math.max(0, Math.floor((l.z - r - minZ) / tz)), j1 = Math.min(H - 1, Math.ceil((l.z + r - minZ) / tz));
+    const c = this.cc.set(l.color), k = l.intensity * (l.mode === 'blink' ? .5 : 1) * sign;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = minX + (i + .5) * tx - l.x, dz = minZ + (j + .5) * tz - l.z, q = (dx * dx + dz * dz) / (r * r); if (q >= 1) continue; const a = (1 - q) * (1 - q) * k / (1 + q * 2.2), o = (j * W + i) * 4; F[o] += c.r * a; F[o + 1] += c.g * a; F[o + 2] += c.b * a; }
+    return [i0, i1, j0, j1];
+  }
+  /** Lamps that belong to a smashed prop go dark. */
+  lampsOff(prop: number): void { for (const l of this.lamps) if (l.prop === prop && !l.off) { l.off = true; this.patch(l, -1); } }
+  lampsRestore(): void { for (const l of this.lamps) if (l.off) { l.off = false; this.patch(l, 1); } }
+  private patch(l: LampDef & { h: number }, sign: number): void {
+    const F = this.lampF, D = this.lampData, t = this.lampTex; if (!F || !D || !t) return; const [i0, i1, j0, j1] = this.splat(F, l, sign), W = this.lampW;
+    for (let j = j0; j <= j1; j++) { const a = (j * W + i0) * 4, b = (j * W + i1 + 1) * 4; for (let o = a; o < b; o++) D[o] = THREE.DataUtils.toHalfFloat(clamp(F[o], (o & 3) === 3 ? -400 : 0, 1000)); t.addUpdateRange(a, b - a); }
+    t.needsUpdate = true; this.glow.fixedSize(l.h, sign < 0 ? 0 : l.halo ?? 0); this.glow.fixed.flush();
+  }
+  /** Lamp light colour at a place, for tinting smoke and UI. */
+  lampColor(x: number, z: number, out: THREE.Color): THREE.Color { const F = this.lampF; if (!F) return out.setRGB(.1, .1, .15); const i = clamp(Math.floor((x - this.lampB.minX) / this.lampB.tx), 0, this.lampW - 1), j = clamp(Math.floor((z - this.lampB.minZ) / this.lampB.tz), 0, this.lampH - 1), o = (j * this.lampW + i) * 4; return out.setRGB(F[o], F[o + 1], F[o + 2]); }
+
+  resize(): void {
+    const el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, cap = this.quality === 'high' ? 2 : this.quality === 'medium' ? 1.6 : 1.25;
+    const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
+    this.pipe.size(this.size.x, this.size.y, this.quality === 'low' ? 0 : 4);
+    const q = this.quality === 'high' ? .5 : .34; this.mirror?.dispose(); this.mirror = new THREE.WebGLRenderTarget(Math.max(2, Math.round(this.size.x * q)), Math.max(2, Math.round(this.size.y * q)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    U.uRefl.value = this.mirror.texture; U.uReflOn.value = this.quality === 'low' ? 0 : 1; this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
+  }
+  setQuality(q: 'low' | 'medium' | 'high'): void { if (q !== this.quality) { this.quality = q; this.resize(); } }
+
+  private fit(cam: THREE.OrthographicCamera, cx: number, cy: number, cz: number, half: number, depth: number, res: number, M: THREE.Matrix4): void {
+    const s = U.uSunDir.value; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = depth * 2; cam.updateProjectionMatrix();
+    cam.up.set(0, 0, 1); cam.position.set(cx + s.x * depth, cy + s.y * depth, cz + s.z * depth); cam.lookAt(cx, cy, cz); cam.updateMatrixWorld(true);
+    // snap to texels so shadows do not crawl
+    const t = (2 * half) / res, v = new THREE.Vector3(0, 0, 0).applyMatrix4(cam.matrixWorldInverse), ox = v.x - Math.round(v.x / t) * t, oy = v.y - Math.round(v.y / t) * t; cam.translateX(ox); cam.translateY(oy); cam.updateMatrixWorld(true);
+    M.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+  }
+  private depthPass(set: Set<THREE.Mesh>, cam: THREE.OrthographicCamera, rt: THREE.WebGLRenderTarget): void {
+    const keep: THREE.Material[] = []; for (const m of set) { keep.push(m.material as THREE.Material); m.material = (m.material as THREE.ShaderMaterial).userData.depth ?? m.material; }
+    this.renderer.setRenderTarget(rt); this.renderer.clear(); this.renderer.render(this.scene, cam); let i = 0; for (const m of set) m.material = keep[i++];
+  }
+
+  /** Called at the start of a frame, before other systems push sprites. */
+  begin(): void { this.glow.begin(); }
+  update(_dt: number, realDt: number): void {
+    U.uTime.value += _dt; for (const l of this.lights) if (l.alive && l.life !== Infinity) { l.life -= _dt || realDt * .2; if (l.life <= 0) l.alive = false; }
+  }
+
+  render(realDt: number): void {
+    const r = this.renderer, cam = this.camera, t0 = performance.now(); r.info.reset();
+    cam.updateMatrixWorld(true); U.uCam.value.copy(cam.position); this.glow.flush();
+    // brightest lights first
+    const L = this.lights; for (const l of L) { if (!l.alive) { l.score = 0; continue; } const d = Math.hypot(l.pos.x - cam.position.x, l.pos.y - cam.position.y, l.pos.z - cam.position.z); l.score = l.intensity * (l.life === Infinity ? 1 : l.life / l.max) * l.radius / (12 + d); }
+    L.sort((a, b) => b.score - a.score); let n = 0; const cap = this.quality === 'low' ? 2 : MAX_LIGHTS;
+    for (; n < cap && L[n].score > .02; n++) { const l = L[n], k = l.intensity * (l.life === Infinity ? 1 : l.life / l.max); U.uPLp.value[n].set(l.pos.x, l.pos.y, l.pos.z, l.radius); U.uPLc.value[n].set(l.color.r * k, l.color.g * k, l.color.b * k); } U.uPLn.value = n;
+    U.uHeadP.value.set(this.head.pos.x, this.head.pos.y, this.head.pos.z, this.head.k); U.uHeadD.value.set(this.head.dir.x, this.head.dir.y, this.head.dir.z).normalize(); U.uMirrorY.value = this.mirrorY;
+    // shadows
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
+    this.fit(this.camA, cx, this.mirrorY, cz, half, 90, 2048, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.stats.shadowCalls = r.info.render.calls;
+    if (++this.farAge > 400 || this.farAt.distanceToSquared(cam.position) > 60 * 60) { this.farAt.copy(cam.position); this.farAge = 0; this.fit(this.camB, cam.position.x, this.mirrorY, cam.position.z, 330, 420, 1024, U.uShMB.value); this.depthPass(this.farCasters, this.camB, this.shB); }
+    // wet road mirror
+    if (U.uReflOn.value) {
+      const h = this.mirrorY, m = this.mcam, p = cam.position; const tgt = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(p), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+      m.position.set(p.x, 2 * h - p.y, p.z); m.up.set(-up.x, up.y, -up.z); m.lookAt(tgt.x, 2 * h - tgt.y, tgt.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld(true);
+      U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; this.stats.mirrorCalls = r.info.render.calls - c0;
+    }
+    r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam);
+    const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value;
+    this.pipe.run(.34 + P.boost * .42 + P.wreck * .3, 1 - P.boost * .022);
+    this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
+    const now = performance.now(), ms = this.lastT ? now - this.lastT : 16; this.lastT = now; this.stats.frameMs = damp(this.stats.frameMs, Math.min(ms, 200), 3, Math.min(realDt, .1)); this.stats.fps = 1000 / this.stats.frameMs; void t0;
+    if (this.autoScale) this.adapt(realDt);
+  }
+  /** Quietly trade pixels for smoothness. */
+  private adapt(dt: number): void {
+    const ms = this.stats.frameMs; this.slow = ms > 18.8 ? this.slow + dt : 0; this.fast = ms < 17.4 ? this.fast + dt : 0;
+    if (this.slow > 1.5) { this.slow = 0; if (this.scale > .62) { this.scale = Math.max(.6, this.scale - .1); this.resize(); } else if (this.quality !== 'low') { this.quality = this.quality === 'high' ? 'medium' : 'low'; this.scale = .85; this.resize(); } }
+    else if (this.fast > 12 && this.scale < 1) { this.fast = 0; this.scale = Math.min(1, this.scale + .05); this.resize(); }
+  }
+}
+export const createGfx = (_g: Partial<Game>, canvas: HTMLCanvasElement) => new Gfx(canvas);

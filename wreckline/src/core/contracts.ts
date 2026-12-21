@@ -1,0 +1,341 @@
+/**
+ * What each module offers to the others. Modules are created by `createX(g: Game)` and registered in src/game.ts.
+ * Rule: talk to other modules only through these interfaces, `g.events`, and the data types in types.ts.
+ */
+import type * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type {
+  ActorId, ActionKind, DistrictId, DriveInput, EventMap, GameSystem, IFx, Lane, ModeId, PropDef, Q4, RoadInfo,
+  SetPieceInfo, Settings, V3, Vehicle, VehicleDef, WeatherState,
+} from './types';
+
+// ------------------------------------------------------------------ the hub
+export interface Game {
+  readonly events: IEvents;
+  readonly rng: IRng;
+  readonly time: ITime;
+  readonly settings: ISettings;
+  readonly save: ISave;
+  readonly assets: IAssets;
+  readonly gfx: IGfx;
+  readonly physics: IPhysics;
+  readonly input: IInput;
+  readonly world: IWorld;
+  readonly vehicles: IVehicles;
+  readonly props: IProps;
+  readonly setpieces: ISetPieces;
+  readonly traffic: ITraffic;
+  readonly rivals: IRivals;
+  readonly score: IScore;
+  readonly powerups: IPowerups;
+  readonly tasks: ITasks;
+  readonly modes: IModes;
+  readonly sky: ISky;
+  readonly fx: IFxSystem;
+  readonly audio: IAudio;
+  readonly haptics: IHaptics;
+  readonly camera: ICameraRig;
+  readonly ui: IUi;
+  /** True while a run is being played (not menu, not paused). */
+  readonly playing: boolean;
+  /** Start or restart. Must feel instant. */
+  startRun(mode: ModeId, eventId?: string): void;
+  endRun(): void;
+  setPaused(p: boolean): void;
+  readonly paused: boolean;
+}
+
+export interface IEvents {
+  on<K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void): () => void;
+  emit<K extends keyof EventMap>(k: K, e: EventMap[K]): void;
+}
+export interface IRng {
+  seed(n: number): void;
+  /** 0..1 */ next(): number;
+  range(a: number, b: number): number;
+  int(a: number, bInclusive: number): number;
+  pick<T>(a: readonly T[]): T;
+  chance(p: number): boolean;
+}
+export interface ITime {
+  /** Seconds of game time since the run began (slows down in slow motion). */ now: number;
+  /** Seconds of real time since boot. */ real: number;
+  /** Current time scale (1 = normal). */ scale: number;
+  frame: number;
+}
+export interface ISettings { readonly v: Settings; set(patch: Partial<Settings>): void; onChange(f: (s: Settings) => void): () => void }
+
+/** Everything that is remembered between sessions. */
+export interface SaveData {
+  version: number;
+  notoriety: number; level: number; scrap: number;
+  car: string; owned: string[];
+  paint: Record<string, { a: string; b: string; glow: string }>;
+  upgrades: Record<string, { engine: number; armour: number; nitro: number }>;
+  roads: Record<string, { time?: number; damage?: number }>;
+  found: string[];                       // collectible ids
+  events: Record<string, { stars: number; best: number; place?: number }>;
+  stats: { wrecks: number; smashes: number; bestChain: number; distance: number; airTime: number; runs: number; seconds: number };
+  tutorial: number;                      // bit flags of lessons already shown
+}
+export interface ISave { readonly d: SaveData; touch(): void; flush(): void; reset(): void }
+
+// ------------------------------------------------------------------ input
+export interface IInput extends GameSystem {
+  readonly drive: DriveInput;
+  /** One-shot actions, true for exactly one fixed step after the press. */
+  pressed(a: InputAction): boolean;
+  readonly device: 'touch' | 'keyboard' | 'gamepad';
+  /** The bot and tests drive through this. null gives control back to the player. */
+  override: (DriveInput & { actions?: InputAction[] }) | null;
+  /** The touch layer in ui/ calls these. */
+  touchSteer(v: number): void; touchHold(b: 'boost' | 'drift' | 'brake' | 'gas', down: boolean): void; press(a: InputAction): void;
+}
+export type InputAction = 'bank' | 'mayhem' | 'powerup' | 'reset' | 'pause' | 'camera' | 'horn' | 'detonate' | 'confirm' | 'back';
+
+// ------------------------------------------------------------------ assets and drawing
+export interface PartMeta { piv: Record<string, [number, number, number]>; wheelR: [number, number]; zF: number; zR: number; track: number; lo: number[]; hi: number[]; exhaust?: number[][]; lamps?: number[][] }
+export interface PackMesh {
+  name: string;
+  /** position float32x3, normal, aCol (rgb + occlusion), aMat (kind, gloss, glow, part), optional uv and aCol2 (rgb + texture layer). */
+  geometry: THREE.BufferGeometry;
+  meta: any;
+  lo: V3; hi: V3; tris: number;
+}
+export interface IAssets {
+  mesh(name: string): PackMesh;          // throws if missing
+  has(name: string): boolean;
+  names(prefix?: string): string[];
+  texture(name: string): THREE.Texture;
+}
+
+/** The one shared look. See src/render/midnight.ts for uniforms and variants. */
+export interface IGfx extends GameSystem {
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly uniforms: Record<string, THREE.IUniform>;
+  /** variant 'world' = merged static, 'prop' = InstancedMesh (instanceColor tints PAINT), 'car' = one damageable car with part matrices. */
+  material(variant: 'world' | 'prop' | 'car' | 'road' | 'terrain', opts?: Record<string, unknown>): THREE.ShaderMaterial;
+  /** Register a mesh that should cast shadows / appear in wet-road reflections. */
+  castShadow(o: THREE.Object3D, on?: boolean): void;
+  reflect(o: THREE.Object3D, on?: boolean): void;
+  /** Short-lived real light (explosions, sparks, headlights). The brightest few near the camera win. */
+  light(pos: V3, color: number, intensity: number, radius: number, seconds?: number): LightHandle;
+  /** All fixed lamps of the world, once after building. gfx bakes a lamp map (light on ground, cars and props) and halos from it. */
+  setLamps(lamps: LampDef[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, groundY: (x: number, z: number) => number): void;
+  /** Height of the mirror plane for wet reflections (road level near the camera). */
+  mirrorY: number;
+  /** 0..1 dials for the final image. */
+  readonly post: { boost: number; wreck: number; hit: number; flash: number; fade: number; desat: number };
+  quality: 'low' | 'medium' | 'high';
+  readonly stats: { drawCalls: number; triangles: number; frameMs: number; fps: number };
+  resize(): void;
+  render(realDt: number): void;
+}
+export interface LampDef {
+  x: number; y: number; z: number; color: number;
+  /** Brightness of the pool on the ground, about 0.5 (small sign) to 2 (street lamp). */ intensity: number;
+  /** Reach on the ground in metres. */ radius: number;
+  /** Halo size in metres, 0 = none. */ halo?: number;
+  mode?: 'steady' | 'flicker' | 'blink' | 'chase'; phase?: number;
+  /** Prop index this lamp belongs to; it goes dark when that prop is smashed. */ prop?: number;
+}
+export interface LightHandle { pos: V3; dir?: V3; intensity: number; radius: number; color: THREE.Color; alive: boolean; kill(): void }
+
+// ------------------------------------------------------------------ physics
+export type ColliderRef =
+  | { kind: 'world'; surface: SurfaceKind }
+  | { kind: 'vehicle'; vehicle: Vehicle }
+  | { kind: 'prop'; index: number }
+  | { kind: 'debris'; index: number; instigator: ActorId; until: number }
+  | { kind: 'setpiece'; id: string; instigator: ActorId };
+export type SurfaceKind = 'asphalt' | 'concrete' | 'dirt' | 'sand' | 'grass' | 'wood' | 'metal' | 'water' | 'wall';
+export interface RayHit { dist: number; point: V3; normal: V3; ref: ColliderRef | undefined }
+export interface Contact { a: ColliderRef; b: ColliderRef; ca: RAPIER.Collider; cb: RAPIER.Collider; point: V3; normal: V3; speed: number; started: boolean }
+/** Collision group bits. Use physics.groups(member, collidesWith). */
+export const Layer = { WORLD: 1, VEHICLE: 2, PROP: 4, DEBRIS: 8, SETPIECE: 16, SENSOR: 32, ALL: 0xffff } as const;
+/** See src/render/kinds.ts for the vertex format and surface kinds. */
+export interface IPhysics {
+  readonly R: typeof RAPIER;
+  readonly world: RAPIER.World;
+  readonly gravity: number;                         // positive, m/s^2
+  groups(member: number, filter: number): number;
+  tag(c: RAPIER.Collider, ref: ColliderRef): void;
+  /** Call just before removing a tagged collider (or its body). */
+  untag(c: RAPIER.Collider): void;
+  ref(handle: number): ColliderRef | undefined;
+  /** Nearest hit or null. The returned object is reused: copy what you keep. */
+  ray(o: V3, d: V3, max: number, filter: number, ignore?: RAPIER.RigidBody): RayHit | null;
+  /** Called once per new contact pair after each step. normal points from b into a. speed = closing speed before the step. */
+  onContact(f: (c: Contact) => void): void;
+  /** Push every dynamic body, and tell props/vehicles through the 'explosion' event. */
+  explode(pos: V3, radius: number, power: number, instigator: ActorId): void;
+  step(dt: number): void;
+  readonly stats: { ms: number; bodies: number; colliders: number };
+}
+
+// ------------------------------------------------------------------ vehicles
+export interface SpawnOpts { id?: ActorId; paint?: number; paint2?: number; glow?: number; speed?: number; loose?: boolean }
+export interface IVehicles extends GameSystem {
+  readonly list: readonly Vehicle[];
+  readonly player: Vehicle;
+  readonly defs: Record<string, VehicleDef>;
+  byId(id: ActorId): Vehicle | undefined;
+  spawn(defId: string, kind: Vehicle['kind'], pos: V3, heading: number, opts?: SpawnOpts): Vehicle;
+  despawn(v: Vehicle): void;
+  /** Swap the player's car (garage). */
+  setPlayerCar(defId: string, opts?: SpawnOpts): void;
+  /** Put it down somewhere, upright, optionally rolling, with damage fixed. */
+  place(v: Vehicle, pos: V3, heading: number, speed: number, repair: boolean): void;
+  /** Mark as wrecked: engine off, smoke, credit to `by`. Emits 'wreck'. Safe to call twice. */
+  wreck(v: Vehicle, by: ActorId, cause: EventMap['wreck']['cause'], force: number): void;
+  /** Dent, loosen and shatter around a world point. force 0..3. */
+  damage(v: Vehicle, point: V3, dir: V3, force: number): void;
+  repair(v: Vehicle, amount: number): void;
+  credit(v: Vehicle, by: ActorId): void;
+  /** Impulse in kg m/s at a world point (or the centre). */
+  kick(v: Vehicle, impulse: V3, at?: V3): void;
+  nearby(pos: V3, r: number, out: Vehicle[]): Vehicle[];
+}
+
+// ------------------------------------------------------------------ world
+export interface SpawnPoint { pos: V3; heading: number }
+export interface IWorld extends GameSystem {
+  readonly lanes: Lane[];
+  readonly roads: RoadInfo[];
+  readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  spawn(name: string): SpawnPoint;
+  groundY(x: number, z: number): number;
+  districtAt(x: number, z: number): DistrictId;
+  /** Nearest lane point. Uses a grid, cheap enough for every car every few steps. */
+  nearestLane(p: V3, maxDist?: number): { lane: Lane; s: number; dist: number } | null;
+  laneAt(lane: Lane, s: number, out: { pos: V3; dir: V3 }): void;
+  /** Safe place on a road near p, facing along it (or `heading` if given). */
+  resetPoint(p: V3, heading?: number): SpawnPoint;
+  signal(group: number, phase: number): 'go' | 'slow' | 'stop';
+}
+
+export interface IProps extends GameSystem {
+  readonly defs: Record<string, PropDef>;
+  /** Used by the world builder. Returns the prop index. */
+  add(type: string, pos: V3, heading: number, scale?: number, tint?: number): number;
+  /** Break prop i. vel = velocity of whatever hit it. */
+  smash(i: number, vel: V3, force: number, by: ActorId): void;
+  smashInRadius(pos: V3, r: number, power: number, by: ActorId): number;
+  /** Loose physical chunk from the shared pool, drawn with a pack mesh. */
+  debris(mesh: string, pos: V3, rot: Q4, vel: V3, spin: V3, by: ActorId, opts?: { tint?: number; life?: number; mass?: number; half?: V3 }): void;
+  restore(): void;                               // stand everything up again
+  readonly standing: number; readonly smashed: number;
+}
+
+export interface ISetPieces extends GameSystem {
+  readonly list: readonly SetPieceInfo[];
+  /** The one the player could fire right now, if any. */
+  readonly armed: SetPieceInfo | null;
+  fire(id: string, by: ActorId): boolean;
+  restore(): void;
+}
+
+// ------------------------------------------------------------------ drivers
+export interface ITraffic extends GameSystem {
+  density: number;                               // 0..1.5
+  setEnabled(on: boolean): void;
+  /** Frighten drivers nearby: they swerve, brake, honk. */
+  panic(pos: V3, radius: number): void;
+  readonly count: number;
+}
+export interface RivalInfo { id: ActorId; key: string; name: string; tag: string; color: number; vehicle: Vehicle; place: number; lap: number; progress: number; grudge: number; finished: boolean }
+export interface IRivals extends GameSystem {
+  readonly list: readonly RivalInfo[];
+  spawnGrid(keys: string[], grid: SpawnPoint[]): void;
+  clear(): void;
+}
+
+// ------------------------------------------------------------------ rules
+export interface ChainView { active: boolean; pot: number; mult: number; timer: number; timerMax: number; actions: number; last: string; atRisk: boolean }
+export interface IScore extends GameSystem {
+  readonly total: number;                        // banked this run
+  readonly chain: ChainView;
+  readonly mayhem: number;                       // 0..3, whole cells = floor
+  readonly streak: { count: number; timer: number };
+  /** Add an action to the chain. points before multiplier. */
+  action(kind: ActionKind, label: string, points: number, opts?: { pos?: V3; mult?: number }): void;
+  bank(auto?: boolean): void;
+  spendMayhem(cells: number): boolean;
+  addMayhem(x: number): void;
+}
+export interface PowerupInfo { id: string; name: string; icon: string; color: number; seconds: number; counter: string }
+export interface IPowerups extends GameSystem {
+  readonly defs: Record<string, PowerupInfo>;
+  held(v: Vehicle): PowerupInfo | null;
+  active(v: Vehicle): { info: PowerupInfo; left: number } | null;
+  give(v: Vehicle, id?: string): void;
+  use(v: Vehicle): boolean;
+}
+export interface TaskView { id: string; title: string; hint: string; progress: number; goal: number; timeLeft: number; target?: V3 }
+export interface ITasks extends GameSystem { readonly current: TaskView | null; offer(id?: string): void; cancel(): void; enabled: boolean }
+export interface Standing { id: ActorId; name: string; color: number; place: number; score: number; you: boolean; out: boolean; gap?: number }
+export interface ModeView {
+  mode: ModeId; title: string; phase: 'intro' | 'countdown' | 'play' | 'outro' | 'results';
+  countdown: number; timeLeft: number | null; timeUsed: number;
+  lap: number; laps: number; place: number; racers: number;
+  standings: Standing[]; objective: string; next?: V3; route?: V3[];
+}
+export interface IModes extends GameSystem {
+  readonly view: ModeView;
+  start(mode: ModeId, eventId?: string): void;
+  stop(): void;
+  readonly result: RunResult | null;
+}
+export interface RunResult { mode: ModeId; title: string; place: number; score: number; bestChain: number; wrecks: number; smashes: number; scrap: number; notoriety: number; stars: number; records: string[]; unlocked: string[]; headline: string }
+
+// ------------------------------------------------------------------ mood
+export interface ISky extends GameSystem {
+  readonly w: WeatherState;
+  setHour(h: number): void;
+  /** Drift toward a preset over `seconds`. */
+  setWeather(p: 'clear' | 'cloudy' | 'drizzle' | 'rain' | 'fog' | 'storm', seconds?: number): void;
+  readonly preset: string;
+  /** Game hours per real minute. 0 freezes the clock. */ clockSpeed: number;
+  autoWeather: boolean;
+  readonly sunDir: V3;
+  readonly night: number;                         // 0 day .. 1 night
+}
+export interface IFxSystem extends GameSystem, IFx {}
+export interface EngineState { rpm: number; load: number; gear: number; speed: number; boost: number; skid: number; scrape: number; air: boolean; wet: number }
+export interface IAudio extends GameSystem {
+  unlock(): void;                                 // call from a tap
+  play(name: string, opts?: { pos?: V3; vol?: number; rate?: number }): void;
+  setMusic(track: 'menu' | 'race' | 'roam' | 'arena' | 'none'): void;
+  setMusicEnergy(e: number): void;                // 0 calm .. 1 mayhem
+  /** The player's car, every frame. null = silent. rpm and load are 0..1. */
+  setEngine(s: EngineState | null, voice?: string): void;
+  /** Other cars near the camera, every frame. The module keeps a few voices. */
+  setOthers(list: { id: ActorId; pos: V3; vel: V3; rpm: number; load: number; big: boolean }[]): void;
+  setListener(pos: V3, fwd: V3, vel: V3): void;
+  setTimeScale(s: number): void;                  // slow motion lowers pitch
+  duck(amount: number, seconds: number): void;
+  readonly ready: boolean;
+}
+export interface IHaptics { pulse(strength: number, ms: number): void }
+export interface ICameraRig extends GameSystem {
+  mode: 'chase' | 'far' | 'hood' | 'wreck' | 'garage' | 'orbit' | 'menu' | 'free';
+  addShake(x: number): void;
+  kick(dir: V3): void;
+  cut(): void;                                    // jump to target without smoothing
+  look: { yaw: number; pitch: number; dist: number };
+  focus: V3 | null;                               // glance at a set piece
+}
+
+// ------------------------------------------------------------------ interface
+export type ScreenId = 'title' | 'menu' | 'garage' | 'events' | 'settings' | 'pause' | 'results' | 'hud' | 'map' | 'none';
+export interface IUi extends GameSystem {
+  show(s: ScreenId): void;
+  readonly screen: ScreenId;
+  /** Big centre call-out, e.g. "DOUBLE WRECK". */
+  callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void;
+  /** Small score tag that flies from a world position to the pot. */
+  tag(text: string, pos?: V3): void;
+  hint(text: string | null, key?: string): void;
+}

@@ -1,0 +1,34 @@
+import * as THREE from 'three';
+import type { IAssets, PackMesh } from '../core/contracts';
+
+/** Reads the .bin packs written by tools/blender/wl.py. */
+export class Assets implements IAssets {
+  private meshes = new Map<string, PackMesh>();
+  private textures = new Map<string, THREE.Texture>();
+
+  addPack(buf: ArrayBuffer): void {
+    const dv = new DataView(buf), magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+    if (magic !== 'WLP1') throw new Error('Not a WRECKLINE pack');
+    const n = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))), base = 8 + n;
+    for (const [name, e] of Object.entries<any>(head.meshes)) {
+      const vc = e.vc as number, q = new Uint16Array(buf, base + e.pos, vc * 4), P = new Float32Array(vc * 3);
+      for (let i = 0; i < vc; i++) for (let k = 0; k < 3; k++) P[i * 3 + k] = (q[i * 4 + k] / 65535) * e.ext[k] + e.lo[k];
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(buf, base + e.nrm, vc * 4), 4, true));
+      g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(buf, base + e.col, vc * 4), 4, true));
+      g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(buf, base + e.mat, vc * 4), 4, false));
+      g.setAttribute('uv', new THREE.BufferAttribute(e.uv !== undefined ? new Float32Array(buf, base + e.uv, vc * 2) : new Float32Array(vc * 2), 2));
+      g.setAttribute('aCol2', new THREE.BufferAttribute(e.col2 !== undefined ? new Uint8Array(buf, base + e.col2, vc * 4) : new Uint8Array(vc * 4), 4, false));
+      g.setIndex(new THREE.BufferAttribute(e.i32 ? new Uint32Array(buf, base + e.idx, e.ic) : new Uint16Array(buf, base + e.idx, e.ic), 1));
+      g.computeBoundingSphere(); g.computeBoundingBox();
+      const b = g.boundingBox!;
+      this.meshes.set(name, { name, geometry: g, meta: e.meta ?? {}, lo: { ...b.min }, hi: { ...b.max }, tris: e.ic / 3 });
+    }
+  }
+  mesh(name: string): PackMesh { const m = this.meshes.get(name); if (!m) throw new Error(`Missing mesh "${name}"`); return m; }
+  has(name: string): boolean { return this.meshes.has(name); }
+  names(prefix = ''): string[] { return [...this.meshes.keys()].filter((n) => n.startsWith(prefix)); }
+  setTexture(name: string, t: THREE.Texture): void { this.textures.set(name, t); }
+  texture(name: string): THREE.Texture { const t = this.textures.get(name); if (!t) throw new Error(`Missing texture "${name}"`); return t; }
+}

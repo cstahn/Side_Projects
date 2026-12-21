@@ -1,0 +1,277 @@
+/**
+ * MIDNIGHT: the one shader of the game. Early-2000s night street racing: glossy paint, wet roads, lamp light, neon.
+ *
+ * Variants: world (merged static), road, terrain, prop (instanced), pod (instanced undamaged traffic), car (one damageable car).
+ * All variants share the uniform objects in `U`, so changing U.x.value changes the whole world at once.
+ *
+ * Cheap tricks that make it look expensive:
+ *  - uLamp is a top-down map of all lamp light (rgb) and ground height (a). Everything samples it for lamp light, and
+ *    reflections look it up where the mirrored ray meets a ceiling 7 m up, so lamps slide over car bodies.
+ *  - uRefl is a small mirrored render used by wet roads, smeared vertically.
+ */
+import * as THREE from 'three';
+import { Kind } from './kinds';
+
+export const MAX_LIGHTS = 6;
+export const PARTS = 20;
+const c = (h: number) => new THREE.Color(h); // hex is sRGB, stored linear
+
+export const U = {
+  uTime: { value: 0 }, uWind: { value: 0.25 },
+  uSunDir: { value: new THREE.Vector3(0.35, 0.8, 0.45).normalize() }, uSunCol: { value: c(0x7f93d8).multiplyScalar(0.55) },
+  uAmbUp: { value: c(0x3a3f86).multiplyScalar(0.55) }, uAmbDn: { value: c(0x4a2f4a).multiplyScalar(0.35) },
+  uSkyTop: { value: c(0x05081c) }, uSkyHor: { value: c(0x1c1a3e) }, uGlowCol: { value: c(0x9a5230).multiplyScalar(.6) },
+  uFogDen: { value: 0.0021 }, uNight: { value: 1 }, uWet: { value: 0.55 }, uRain: { value: 0 }, uFlash: { value: 0 },
+  uLamp: { value: null as THREE.Texture | null }, uLampRect: { value: new THREE.Vector4(-1000, -1000, 1 / 2000, 1 / 2000) }, uLampK: { value: 1 },
+  uTex: { value: null as THREE.Texture | null }, uCells: { value: Array.from({ length: 32 }, () => new THREE.Vector2(4, 4)) },
+  uShA: { value: null as THREE.Texture | null }, uShB: { value: null as THREE.Texture | null },
+  uShMA: { value: new THREE.Matrix4() }, uShMB: { value: new THREE.Matrix4() }, uShOn: { value: 1 },
+  uRefl: { value: null as THREE.Texture | null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uMirror: { value: 0 }, uMirrorY: { value: 0 },
+  uPLn: { value: 0 }, uPLp: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
+  uHeadP: { value: new THREE.Vector4(0, -999, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, uHeadC: { value: c(0xfff0d0).multiplyScalar(2.2) },
+  uCam: { value: new THREE.Vector3() },
+} satisfies Record<string, THREE.IUniform>;
+
+const COMMON = /* glsl */`
+  uniform float uTime, uWind, uFogDen, uNight, uWet, uRain, uFlash, uLampK, uShOn, uReflOn, uMirror, uMirrorY;
+  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uCam;
+  uniform sampler2D uLamp; uniform vec4 uLampRect;
+  vec3 toLin(vec3 s){ return s*(s*(s*.305306011+.682171111)+.012522878); }
+  float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+  vec4 lampAt(vec2 xz){ return texture2D(uLamp,(xz-uLampRect.xy)*uLampRect.zw); }
+`;
+
+const VERT = /* glsl */`
+  #define MIDNIGHT
+  attribute vec4 aCol; attribute vec4 aMat;
+  #ifdef DETAIL
+    attribute vec4 aCol2; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2;
+  #endif
+  varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; varying vec3 vPaint;
+  ${COMMON}
+  #ifdef CAR
+    uniform mat4 uPart[${PARTS}]; uniform vec3 uPaintA, uPaintB; uniform vec4 uState; attribute float aDmg; flat varying vec4 vState;
+  #endif
+  #ifdef POD
+    uniform vec3 uPiv[4]; attribute vec3 iPaintA, iPaintB; attribute vec4 iState; /* spin, steer, brake, seed */ flat varying vec4 vState;
+  #endif
+  #ifdef PROP
+    #ifdef USE_INSTANCING_COLOR
+      #define HAS_ICOL
+    #endif
+    #ifdef IFX
+      attribute vec4 iFx; /* lamp on 0..1, extra sway, shrink 0..1, seed */
+    #endif
+    flat varying vec4 vState;
+  #endif
+  mat3 rotX(float a){ float s=sin(a), k=cos(a); return mat3(1.,0.,0., 0.,k,s, 0.,-s,k); }
+  mat3 rotY(float a){ float s=sin(a), k=cos(a); return mat3(k,0.,-s, 0.,1.,0., s,0.,k); }
+  void main(){
+    vec3 p=position, n=normal; vKind=int(aMat.x+.5); vSurf=vec3(aMat.y/255., aMat.z/255., aMat.w); vCol=toLin(aCol.rgb); vAo=aCol.a; vDmg=0.; vPaint=vec3(1.);
+    #ifdef CAR
+      mat4 pm=uPart[int(aMat.w+.5)]; p=(pm*vec4(p,1.)).xyz; n=mat3(pm)*n; vDmg=aDmg; vState=uState;
+      if(vKind==1) vCol*=uPaintA; else if(vKind==2) vCol*=uPaintB;
+    #endif
+    #ifdef POD
+      int part=int(aMat.w+.5); vState=iState;
+      if(part>=10&&part<=13){ int w=part-10; vec3 o=uPiv[w]; p-=o; float r=iState.x; mat3 R=rotX(-r); if(w<2) R=rotY(iState.y)*R; p=R*p+o; n=R*n; }
+      if(vKind==1) vCol*=iPaintA; else if(vKind==2) vCol*=iPaintB;
+    #endif
+    #ifdef PROP
+      vState=vec4(1.,0.,0.,0.);
+      #ifdef IFX
+        vState=iFx; p*=1.-iFx.z;
+      #endif
+      #ifdef HAS_ICOL
+        if(vKind==1) vCol*=instanceColor;
+      #endif
+    #endif
+    vec4 w=vec4(p,1.);
+    #ifdef USE_INSTANCING
+      w=instanceMatrix*w; n=mat3(instanceMatrix)*n;
+    #endif
+    w=modelMatrix*w; n=mat3(modelMatrix)*n;
+    if(vKind==${Kind.FOLIAGE}||vKind==${Kind.FLAG}||(vKind==${Kind.CUTOUT}&&vSurf.y>.02)){
+      float k=vKind==${Kind.FLAG}?vSurf.y:vSurf.y; float t=uTime*(1.4+uWind*3.)+w.x*.35+w.z*.27;
+      w.xyz+=vec3(sin(t),.25*sin(t*1.7),cos(t*.8))*k*(.10+uWind*.55);
+    }
+    #ifdef DETAIL
+      vUv=uv; vLayer=aCol2.a; vCol2=toLin(aCol2.rgb/255.);
+    #endif
+    vW=w.xyz; vN=n;
+    gl_Position=projectionMatrix*viewMatrix*w;
+  }
+`;
+
+const FRAG = /* glsl */`
+  precision highp float; precision highp sampler2DShadow; precision mediump sampler2DArray;
+  varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; varying vec3 vPaint;
+  ${COMMON}
+  #ifdef DETAIL
+    uniform sampler2DArray uTex; uniform vec2 uCells[32]; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2;
+  #endif
+  #if defined(CAR)||defined(POD)||defined(PROP)
+    flat varying vec4 vState;
+  #endif
+  uniform sampler2DShadow uShA, uShB; uniform mat4 uShMA, uShMB;
+  uniform sampler2D uRefl; uniform mat4 uReflM;
+  uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
+  uniform vec4 uHeadP; uniform vec3 uHeadD, uHeadC;
+
+  float shadow(vec3 w, vec3 n){
+    if(uShOn<.5||uMirror>.5) return 1.;
+    vec3 a=(uShMA*vec4(w+n*.06,1.)).xyz; vec2 e=abs(a.xy-.5);
+    if(max(e.x,e.y)<.485&&a.z<1.){
+      float t=1./2048.; float s=texture(uShA,vec3(a.xy+vec2(-.7,-.35)*t,a.z))+texture(uShA,vec3(a.xy+vec2(.35,-.7)*t,a.z))+texture(uShA,vec3(a.xy+vec2(.7,.35)*t,a.z))+texture(uShA,vec3(a.xy+vec2(-.35,.7)*t,a.z));
+      return s*.25;
+    }
+    vec3 b=(uShMB*vec4(w+n*.4,1.)).xyz; e=abs(b.xy-.5); if(max(e.x,e.y)>.49||b.z>1.) return 1.;
+    return texture(uShB,b);
+  }
+  /* What a mirror at w sees in direction r: sky, city glow, lamps above, lit road below. */
+  vec3 envAt(vec3 w, vec3 r, float rough){
+    float h=max(r.y,0.); vec3 sky=mix(uSkyHor,uSkyTop,smoothstep(0.,.55,h)); sky+=uGlowCol*exp(-h*9.)*.5*uNight;
+    vec4 here=lampAt(w.xz); float g=here.a; float up=step(0.,r.y);
+    float ry=max(abs(r.y),.07); float dist=(up>.5?max(1.,g+7.5-w.y):max(.15,w.y-g))/ry; dist=min(dist,46.);
+    vec3 L=lampAt(w.xz+r.xz*dist).rgb*uLampK*uNight; float fade=exp(-dist*.028);
+    float pk=max(L.r,max(L.g,L.b));
+    vec3 lamps=L*mix(pk*pk*1.6,.55,rough)*fade*1.5;
+    vec3 ground=(uAmbUp*.25+L*.22)*vec3(.55,.55,.65);
+    return mix(ground,sky*(1.-.35*pk)+lamps,smoothstep(-.06,.06,r.y));
+  }
+  void main(){
+    #ifdef CLIPY
+      if(uMirror>.5&&vW.y<uMirrorY-.02) discard;
+    #endif
+    vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
+    vec3 V=normalize(cameraPosition-vW); int kind=vKind; vec3 alb=vCol; float gloss=vSurf.x, glow=0.; vec3 emit=vec3(0.); float metal=0., f0=.04; float wetMask=0.;
+    #ifdef CAR
+      if(vDmg>.02){ vec3 fN=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fN,V)<0.) fN=-fN; N=normalize(mix(N,fN,clamp(vDmg*1.4,0.,.85))); }
+    #endif
+    #ifdef DETAIL
+      if(vLayer>.5||kind==${Kind.WINDOW}){
+        vec4 t=texture(uTex,vec3(vUv,floor(vLayer+.5)));
+        if(kind==${Kind.SCREEN}||kind==${Kind.CUTOUT}){
+          if(t.a<.42) discard; vec3 pic=toLin(t.rgb); alb=pic*vCol;
+          if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(1.2+3.4*uNight); alb*=.35; }
+        } else {
+          alb*=t.r*2.; alb=mix(alb,vCol2*(t.r*1.4+.3),t.g); gloss=max(gloss,t.a);
+          if(kind==${Kind.WINDOW}){
+            vec2 cell=floor(vUv*uCells[int(vLayer+.5)]); float h=hash(cell+floor(vSurf.z)*7.31+floor(vCol2.r*97.)), h2=hash(cell.yx*1.7+3.1);
+            float on=step(1.-(.16+.44*vSurf.y),h)*uNight; vec3 tint=h2<.62?vec3(1.,.66,.34):(h2<.86?vec3(.62,.86,1.):mix(vec3(1.,.36,.62),vec3(.35,1.,.86),step(.93,h2)));
+            emit+=tint*t.b*on*(.55+1.5*h2*h2)*1.5; metal=t.a*.4;
+          } else emit+=mix(vCol2,vec3(1.,.8,.5),.35)*t.b*(vSurf.y*3.+.6)*(.12+.88*uNight);
+          #ifdef ROAD
+            wetMask=t.a;
+          #endif
+        }
+      }
+    #endif
+    if(kind==${Kind.PAINT}||kind==${Kind.PAINT2}){ f0=.07; gloss=max(gloss,.82);
+      #ifdef CAR
+        float sc=smoothstep(.25,.9,vDmg); alb=mix(alb,vec3(.30,.29,.33),sc*.75); gloss*=1.-.45*sc; metal=sc*.4;
+      #endif
+    }
+    else if(kind==${Kind.METAL}){ metal=.9; }
+    else if(kind==${Kind.GLASS}){ f0=.10; gloss=1.; alb*=.35;
+      #ifdef CAR
+        if(vDmg>.04){ vec2 q=vW.xz*9.+vW.y*7.; float cr=smoothstep(.06,.0,abs(fract(q.x+hash(floor(q))*.7)-.5)*vDmg)+smoothstep(.05,0.,abs(fract(q.y*1.3+hash(floor(q.yx)))-.5)*vDmg); alb+=vec3(.55,.65,.75)*min(1.,cr)*vDmg; gloss=.6; }
+      #endif
+    }
+    else if(kind==${Kind.GLOW}){ float fl=1.;
+      #ifdef PROP
+        fl=vState.x;
+      #endif
+      emit=vCol*vSurf.y*4.5*mix(.45,1.,uNight)*fl; }
+    else if(kind==${Kind.HEAD}||kind==${Kind.TAIL}){
+      #if defined(CAR)||defined(POD)
+        #ifdef CAR
+          float on=vState.x, br=vState.y;
+        #else
+          float on=1., br=vState.z;
+        #endif
+        float broken=step(.35,vDmg); emit=vCol*(kind==${Kind.HEAD}?5.*on*mix(.35,1.,uNight):(.9+5.*br)*on)*(1.-broken);
+      #else
+        emit=vCol*vSurf.y*3.;
+      #endif
+    }
+    else if(kind==${Kind.WATER}){ f0=.04; gloss=1.; vec2 q=vW.xz; float t=uTime; vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7)+.6*cos(q.x*.9+q.y*.5+t*2.1), cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6)+.6*cos(q.y*.8-q.x*.6+t*1.9)); N=normalize(vec3(g.x*.035,1.,g.y*.035)); }
+
+    float wetUp=uWet*smoothstep(.35,.9,N.y);
+    #if !defined(CAR)&&!defined(POD)
+      if(kind!=${Kind.WATER}&&kind!=${Kind.SCREEN}){ alb*=1.-.42*wetUp*(1.-gloss*.5); gloss=max(gloss,wetUp*.55); }
+    #endif
+    vec4 lm=lampAt(vW.xz); vec3 lamp=lm.rgb*uLampK*uNight; float hg=max(0.,vW.y-lm.a); float hAtt=hg<7.?1.:exp(-(hg-7.)*.16);
+    float sh=shadow(vW,N); float ndl=dot(N,uSunDir); float sun=smoothstep(-.02,.45,ndl)*sh;
+    vec3 amb=mix(uAmbDn,uAmbUp,N.y*.5+.5)*(vAo*.85+.15);
+    /* lamps hang above: light tops fully, walls partly, and use the shadow map a little so cars sit on the road */
+    float lw=.42+.58*max(N.y,0.); vec3 light=amb+uSunCol*sun+lamp*hAtt*lw*(vAo*.7+.3)*mix(.45,1.,sh)*1.35;
+    light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
+    vec3 spec=vec3(0.);
+    if(uMirror<.5){
+      for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); light+=uPLc[i]*a*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
+      vec3 hd=vW-uHeadP.xyz; float hr=length(hd); if(uHeadP.w>0.&&hr<95.){ vec3 L=hd/hr; float side=dot(L,normalize(vec3(-uHeadD.z,0.,uHeadD.x))); float ahead=dot(L,uHeadD);
+        float cone=smoothstep(.80,.985,ahead)*(.72+.28*cos(side*14.)); float ev=(L.y-uHeadD.y); cone*=smoothstep(.16,-.02,ev); light+=uHeadC*uHeadP.w*cone*(1./(1.+hr*hr*.0028))*smoothstep(95.,45.,hr)*(max(0.,dot(N,-L))*.9+.22*max(0.,N.y))*uNight; spec+=uHeadC*cone*uHeadP.w*.0; }
+    }
+    vec3 col=alb*light*(1.-metal*.7);
+    /* reflections */
+    vec3 R=reflect(-V,N); float nv=max(0.,dot(N,V)); float fr=f0+(1.-f0)*pow(1.-nv,5.);
+    #ifdef ROAD
+      float pud=smoothstep(.45,.75,wetMask+(uWet-.5)*.7); float w=clamp(.16+uWet*.62+pud*.35*uWet,0.,1.);
+      if(uMirror<.5){
+        vec3 rf;
+        if(uReflOn>.5){
+          float d=distance(vW,cameraPosition); vec4 q=uReflM*vec4(vW,1.); vec2 uvR=q.xy/q.w; float jag=(texture(uTex,vec3(vW.xz*.23,1.)).r-.5);
+          uvR.x+=jag*mix(.035,.010,pud)*(1.+uRain); float sm=mix(.075,.02,pud)*clamp(14./max(d,4.),.18,1.);
+          float jt=hash(gl_FragCoord.xy+fract(uTime)*61.)*.22; rf=vec3(0.);
+          rf+=texture2D(uRefl,uvR+vec2(0.,(jt-.2)*sm)).rgb*.34; rf+=texture2D(uRefl,uvR+vec2(jag*.004,(.6+jt)*sm)).rgb*.27; rf+=texture2D(uRefl,uvR+vec2(-jag*.004,(1.3+jt)*sm)).rgb*.2; rf+=texture2D(uRefl,uvR+vec2(0.,-(.6+jt)*sm)).rgb*.19;
+        } else rf=envAt(vW,normalize(R+vec3((hash(floor(vW.xz*9.))-.5)*.12,0.,0.)),.35);
+        float F=.05+.95*pow(1.-nv,3.2); col=col*(1.-F*w*.55)+rf*F*w*1.25+lamp*alb*0.;
+        if(uRain>.05){ vec2 rc=floor(vW.xz*2.6); float ph=fract(uTime*1.7+hash(rc)*7.); vec2 o=fract(vW.xz*2.6)-.5-(vec2(hash(rc+3.),hash(rc+9.))-.5)*.5; float ring=smoothstep(.05,.0,abs(length(o)-ph*.38))*(1.-ph); col+=(uSkyHor+lamp*.7)*ring*uRain*.35*smoothstep(38.,8.,distance(vW,cameraPosition)); }
+      }
+    #else
+      if(gloss>.05&&uMirror<.5){
+        vec3 e=envAt(vW,R,1.-gloss); vec3 F=mix(vec3(fr),alb*1.6+.04,metal); col+=e*F*gloss*gloss*(metal>.5?1.3:1.)*(vAo*.6+.4);
+        vec3 H=normalize(uSunDir+V); spec+=uSunCol*sh*pow(max(0.,dot(N,H)),mix(20.,220.,gloss))*gloss*2.2; col+=spec*(f0*4.+metal);
+      }
+    #endif
+    col+=emit;
+    /* haze, tinted by the city and by the lamps you look through */
+    float dist=distance(vW,cameraPosition); vec3 vd=-V; float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*.006));
+    vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,.6,vd.y))+uGlowCol*exp(-max(0.,vd.y)*7.)*.42*uNight+uFlash*.4;
+    col=mix(col,fc,clamp(fog,0.,.97));
+    gl_FragColor=vec4(max(col,0.),1.);
+  }
+`;
+const DEPTH_FRAG = /* glsl */`precision mediump sampler2DArray; flat varying int vKind;
+  #ifdef DETAIL
+    uniform sampler2DArray uTex; varying vec2 vUv; flat varying float vLayer;
+  #endif
+  void main(){
+    #ifdef DETAIL
+      if(vKind==${Kind.CUTOUT}&&texture(uTex,vec3(vUv,floor(vLayer+.5))).a<.42) discard;
+    #endif
+    gl_FragColor=vec4(1.); }`;
+
+export type Variant = 'world' | 'road' | 'terrain' | 'prop' | 'pod' | 'car';
+const DEF: Record<Variant, Record<string, unknown>> = {
+  world: { DETAIL: 1, CLIPY: 1 }, road: { DETAIL: 1, ROAD: 1 }, terrain: { DETAIL: 1, CLIPY: 1 }, prop: { DETAIL: 1, PROP: 1, CLIPY: 1 }, pod: { POD: 1 }, car: { CAR: 1 },
+};
+const cache = new Map<string, THREE.ShaderMaterial>();
+
+/** Shared material for a variant. 'car' (and 'pod', which needs wheel pivots) return a fresh one each call because they own uniforms.
+ *  opts: { ifx: true } for props with an `iFx` instanced attribute; { side: THREE.DoubleSide }. The matching shadow material is material.userData.depth. */
+export function midnight(variant: Variant, opts: { ifx?: boolean; side?: THREE.Side } = {}): THREE.ShaderMaterial {
+  const key = `${variant}|${!!opts.ifx}|${opts.side ?? 0}`, own = variant === 'car' || variant === 'pod';
+  if (!own && cache.has(key)) return cache.get(key)!;
+  const extra: Record<string, THREE.IUniform> = variant === 'car' ? {
+    uPart: { value: identityParts() }, uPaintA: { value: new THREE.Color(0xff3b2f) }, uPaintB: { value: new THREE.Color(0xf4f7ff) }, uState: { value: new THREE.Vector4(1, 0, 0, 0) },
+  } : variant === 'pod' ? { uPiv: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } } : {};
+  const uniforms = { ...U, ...extra } as Record<string, THREE.IUniform>, defines = { ...DEF[variant], ...(opts.ifx ? { IFX: 1 } : {}) };
+  const m = new THREE.ShaderMaterial({ name: 'midnight-' + key, vertexShader: VERT, fragmentShader: FRAG, uniforms, defines, side: opts.side ?? THREE.FrontSide });
+  const d = new THREE.ShaderMaterial({ name: 'depth-' + key, vertexShader: VERT, fragmentShader: DEPTH_FRAG, uniforms, defines, side: THREE.DoubleSide, colorWrite: false });
+  d.polygonOffset = true; d.polygonOffsetFactor = 2; d.polygonOffsetUnits = 4;
+  m.userData.depth = d; if (!own) cache.set(key, m);
+  return m;
+}
+export function identityParts(): Float32Array { const a = new Float32Array(PARTS * 16); for (let i = 0; i < PARTS; i++) a[i * 16] = a[i * 16 + 5] = a[i * 16 + 10] = a[i * 16 + 15] = 1; return a; }

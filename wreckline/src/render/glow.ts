@@ -1,0 +1,68 @@
+/** Additive light sprites: halos that face the camera, and pools that lie on the ground. Two draw calls in total. */
+import * as THREE from 'three';
+import { U } from './midnight';
+
+const HALO_V = /* glsl */`
+  attribute vec4 iA; attribute vec4 iB; varying vec2 vQ; varying vec3 vC; varying float vK; uniform float uTime, uNight, uStatic, uAspect;
+  void main(){
+    float mode=floor(iB.w), ph=fract(iB.w), k=1.;
+    if(mode==1.) k=.55+.45*step(.18,fract(sin(floor(uTime*13.+ph*97.))*43758.5))*step(.3,fract(uTime*.37+ph)+.45);
+    else if(mode==2.) k=step(.5,fract(uTime*.55+ph)); else if(mode==3.) k=.35+.65*step(.66,fract(uTime*1.1+ph));
+    vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5) k*=mix(.0,1.,uNight);
+    float far=smoothstep(520.,160.,d); k*=far; s*=1.+d*.0045; vK=k; vC=iB.rgb*k; vQ=position.xy*2.;
+    c.z+=min(.6,d*.25); c.xy+=position.xy*2.*s*vec2(1.7,1.); gl_Position=projectionMatrix*c; if(k<.01||d<.4) gl_Position=vec4(2.,2.,2.,1.);
+  }`;
+const HALO_F = /* glsl */`
+  varying vec2 vQ; varying vec3 vC; varying float vK;
+  void main(){ vec2 q=vQ*vec2(1.7,1.); float r=length(q); float core=exp(-r*r*34.)*2.6, soft=pow(max(0.,1.-r),2.6)*.42; float streak=exp(-abs(vQ.y)*26.)*pow(max(0.,1.-abs(vQ.x)),2.2)*.5;
+    float a=core+soft+streak; if(a<.004) discard; gl_FragColor=vec4(vC*a,1.); }`;
+const POOL_V = /* glsl */`
+  attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; flat varying float vT;
+  void main(){ vQ=position.xy*2.; vT=iC.w; vC=iB.rgb; float s=sin(iB.w), k=cos(iB.w); vec2 p=vQ*iC.xy; vec3 w=iA.xyz+vec3(p.x*k-p.y*s,0.,-p.x*s-p.y*k); w.y+=iC.z*vQ.y; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+const POOL_F = /* glsl */`
+  varying vec2 vQ; varying vec3 vC; flat varying float vT;
+  void main(){ float r=length(vQ), a;
+    if(vT<.5) a=pow(max(0.,1.-r),1.6);                                                   /* round pool */
+    else if(vT<1.5){ float t=vQ.y*.5+.5; float w=mix(.16,.95,t); a=smoothstep(w,w*.25,abs(vQ.x))*pow(1.-t,1.25)*smoothstep(0.,.07,t); } /* headlight fan, forward = +y */
+    else { vec2 q=abs(vQ); float e=pow(pow(q.x,4.)+pow(q.y,4.),.25); a=smoothstep(1.,.62,e)*(.35+.65*smoothstep(.35,.72,e)); }               /* underglow */
+    if(a<.003) discard; gl_FragColor=vec4(vC*a,1.); }`;
+
+class Batch {
+  readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private arrs: THREE.InstancedBufferAttribute[] = []; n = 0;
+  constructor(readonly max: number, names: string[], v: string, f: string, uniforms: Record<string, THREE.IUniform>, order: number) {
+    this.g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); this.g.setIndex([0, 1, 2, 0, 2, 3]);
+    for (const n of names) { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); this.g.setAttribute(n, a); this.arrs.push(a); }
+    const m = new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
+    this.mesh = new THREE.Mesh(this.g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.g.instanceCount = 0;
+  }
+  arr(i: number): Float32Array { return this.arrs[i].array as Float32Array; }
+  flush(): void { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; for (const a of this.arrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } }
+}
+
+const MODES = { steady: 0, flicker: 1, blink: 2, chase: 3 } as const;
+const col = new THREE.Color();
+export class Glow {
+  readonly fixed: Batch; readonly halos: Batch; readonly pools: Batch;
+  constructor(scene: THREE.Scene) {
+    this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uStatic: { value: 1 } }, 20);
+    this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uStatic: { value: 0 } }, 21);
+    this.pools = new Batch(192, ['iA', 'iB', 'iC'], POOL_V, POOL_F, {}, 5);
+    (this.pools.mesh.material as THREE.ShaderMaterial).polygonOffset = true; (this.pools.mesh.material as THREE.ShaderMaterial).polygonOffsetFactor = -4; (this.pools.mesh.material as THREE.ShaderMaterial).polygonOffsetUnits = -8;
+    scene.add(this.fixed.mesh, this.halos.mesh, this.pools.mesh);
+  }
+  addFixed(x: number, y: number, z: number, color: number, size: number, k: number, mode: keyof typeof MODES = 'steady', phase = 0): number {
+    const b = this.fixed; if (b.n >= b.max) return -1; const i = b.n++; col.set(color); b.arr(0).set([x, y, z, size], i * 4); b.arr(1).set([col.r * k, col.g * k, col.b * k, MODES[mode] + (phase % 1) * .99], i * 4); return i;
+  }
+  fixedSize(i: number, size: number): void { if (i >= 0) this.fixed.arr(0)[i * 4 + 3] = size; }
+  /** This frame only. */
+  halo(x: number, y: number, z: number, color: number, size: number, k = 1): void {
+    const b = this.halos; if (b.n >= b.max) return; const i = b.n++ * 4, A = b.arr(0), B = b.arr(1); col.set(color); A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = col.r * k; B[i + 1] = col.g * k; B[i + 2] = col.b * k; B[i + 3] = 0;
+  }
+  /** This frame only. type 0 round, 1 headlight fan (centre is half way along the beam), 2 underglow. slope = height gain along the forward half length. */
+  pool(x: number, y: number, z: number, heading: number, hx: number, hz: number, color: number, k: number, type: 0 | 1 | 2, slope = 0): void {
+    const b = this.pools; if (b.n >= b.max) return; const i = b.n++ * 4, A = b.arr(0), B = b.arr(1), C = b.arr(2); col.set(color);
+    A[i] = x; A[i + 1] = y; A[i + 2] = z; B[i] = col.r * k; B[i + 1] = col.g * k; B[i + 2] = col.b * k; B[i + 3] = heading; C[i] = hx; C[i + 1] = hz; C[i + 2] = slope; C[i + 3] = type;
+  }
+  flush(): void { this.halos.flush(); this.pools.flush(); }
+  begin(): void { this.halos.n = 0; this.pools.n = 0; }
+}

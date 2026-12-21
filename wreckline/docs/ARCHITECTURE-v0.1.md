@@ -1,0 +1,63 @@
+# WRECKLINE: Architecture v0.1
+
+## Big picture
+```
+            input ──► Vehicles (sim) ──► Physics (Rapier, 60 Hz)
+                         ▲   │                 │ contacts
+   Traffic / Rivals ─────┘   ▼                 ▼
+                       Props + Set pieces ◄── Impacts
+                                │ events (typed bus)
+      ┌──────────┬──────────────┼────────────┬──────────┐
+    Score      Effects        Audio        HUD       Tasks/Modes
+```
+- `src/core/types.ts` holds **every shared type**. It is the contract. Change it only through the lead.
+- `src/game.ts` builds all systems, owns the loop and exposes them as typed fields.
+- Systems never import each other's internals. They use the `Game` fields and the event bus (`game.events`).
+
+## The loop
+1. Read input.
+2. While enough game time has built up: `fixedUpdate(1/60)` on every system → Rapier step → read poses and contacts → `postPhysics`.
+3. `update(dt)` once per frame, then draw. Poses are blended between the last two physics steps, so 120 Hz screens and slow motion stay smooth.
+
+Slow motion scales game time, never the physics step, so physics stays stable.
+
+## Folders
+| Folder | Owns |
+|---|---|
+| `core/` | types, events, maths, random, input, settings, saves |
+| `render/` | renderer, one shared "Midnight" shader, shadows, post effects, sky |
+| `physics/` | Rapier wrapper, collision groups, contact reading |
+| `vehicle/` | car data, driving model, damage, car drawing |
+| `world/` | geometry builder, roads and lanes, props, set pieces, `districts/*` |
+| `traffic/`, `rivals/` | drivers that are not you |
+| `score/`, `powerups/`, `tasks/`, `modes/` | the rules of the game |
+| `fx/`, `audio/`, `ui/` | what you see, hear and touch |
+| `debug/` | debug API, bot, FPS meter |
+| `tools/` | Blender asset scripts, screenshot and test runners |
+
+## Rendering rules
+- **One shader** (`render/midnight.ts`) with small variants: world, instanced props, car.
+- Colour lives in vertices. Detail comes from one shared texture array of masks (tone, second colour, glow, gloss).
+- Buildings and roads are merged per 160 m chunk: about one draw call per chunk.
+- Props are instanced per type. Undamaged traffic is instanced per model.
+- A damaged car is **one draw call**: the vertex shader moves parts using a small list of matrices, so doors can flap and wheels spin without extra meshes. Dents edit that car's own vertices.
+- Shadows: one detailed map near the camera, one cheap map for far buildings that refreshes rarely.
+
+## Physics rules
+- Fixed 60 Hz. Heavy gravity (about 2 g) for weight.
+- Cars: one dynamic body, four suspension rays, tyre behaviour done as controlled velocity changes. This is easier to tune than real tyre curves and never explodes.
+- Traffic follows lanes cheaply and only becomes fully physical when something hits it.
+- Props are solid at low speed. If a car is about to hit one faster than its break speed, it breaks *before* contact, so the car ploughs through.
+- Debris bodies come from a fixed pool.
+
+## Credit for chain reactions
+Every vehicle and debris body carries `instigator` and `instigatorUntil`. Impacts copy it to whatever they hit.
+
+## Debug API (`window.__wl`)
+`seed(n)`, `teleport(x,z,heading)`, `weather({...})`, `spawn(kind,...)`, `state()`, `step(frames)`, `bot(on, style)`, `fire(setPieceId)`, `perf()`. The bot uses the same input path as a player.
+
+## Budgets (phone)
+Under 200 draw calls, 300k visible triangles, 5 ms physics, 350 MB memory. `__wl.perf()` reports them.
+
+## Saves
+One JSON object in local storage with a version number. Unknown or broken saves fall back to defaults, never crash.
