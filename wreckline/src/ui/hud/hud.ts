@@ -50,7 +50,7 @@ export class Hud {
   private scoreBox = el('div', 'score'); private scoreLbl: Txt; private scoreNum = new Digits('score-num', 11); private shownScore = 0; private wantScore = 0; private held = 0; private flashOn: Flag;
   private task = el('div', 'task'); private tT: Txt; private tH: Txt; private tC: Txt; private tN: Txt; private tBar: Bar; private tOn: Flag; private tHot: Flag; private tNumOn: Flag; private tHintOn: Flag; private tId = ''; private tAge = 0;
   private pwIcon = el('div', 'pwr-i'); private pwName: Txt; private pwRing: SVGCircleElement; private pwId = ''; private pwOn: Flag; private pwLive: Flag; private pwDash = -1; private pwNew = 0; private pwNameOn: Flag;
-  private trName: Txt; private trOn: Flag; private trBig: Flag; private trCells: Flag[] = []; private trId = '';
+  private trName: Txt; private trOn: Flag; private trCls = new Flag(this.root, 'trigged'); private trBig: Flag; private trCells: Flag[] = []; private trId = '';
   private dmg = el('div', 'dmg'); private dmgOn: Flag; private dmgBad: Flag; private panels: { p: number; e: SVGElement; s: number }[] = []; private dmgBar: Bar;
   private call = el('div', 'callout'); private cA: Txt; private cB: Txt; private callQ: { a: string; b: string; tone: Tone }[] = []; private callLeft = 0; private lastCall = ''; private lastCallAt = 0;
   private count = el('div', 'count'); private cntT: Txt; private cnt = -1; private wasCount = false; private countLeft = 0;
@@ -177,7 +177,7 @@ export class Hud {
     } else this.pwId = '';
     // --- set piece
     const s = this.crashing ? null : g.setpieces.armed; if (this.trOn.set(!!s) && s) anim(this.trig, [{ transform: 'translateX(30%)', opacity: 0 }, { transform: 'translateX(-3%)', opacity: 1, offset: 0.7 }, { transform: 'none' }], 260);
-    if (s && s.id !== this.trId) { this.trId = s.id; this.trName.set(s.name.toUpperCase()); this.trBig.set(s.routeBreaker); for (let i = 0; i < 3; i++) this.trCells[i].set(i < s.cost); } if (!s) this.trId = '';
+    if (s && s.id !== this.trId) { this.trId = s.id; this.trName.set(s.name.toUpperCase()); this.trBig.set(s.routeBreaker); for (let i = 0; i < 3; i++) this.trCells[i].set(i < s.cost); } if (!s) this.trId = ''; this.trCls.set(!!s);
     // --- the rest changes slowly
     this.slow -= dt; if (this.slow <= 0) { this.slow = 0.12; this.slowUpdate(); } if (g.settings.v.fps) this.graph(dt);
   }

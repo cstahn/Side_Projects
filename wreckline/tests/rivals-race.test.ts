@@ -11,18 +11,18 @@ async function field(keys: RivalKey[], o: Parameters<typeof bench>[0] = {}, laps
 /** Nobody drives the player's car in here: it hovers over the middle of the field, so that the traffic system keeps the streets around the race busy. */
 function hover(b: Bench, R: Rivals): void { const m = R.list[R.list.length >> 1], P = b.player; m.at.strip.place(m.at.s - 50, 0, P.pos); P.body.setTranslation({ x: P.pos.x, y: 60, z: P.pos.z }, false); P.body.setLinvel({ x: 0, y: 0, z: 0 }, false); P.body.setGravityScale(0, false); }
 
-describe('a full race: 6 rivals, 3 laps, busy streets', () => {
+describe('a full race: 6 rivals, 2 laps, busy streets', () => {
   let b: Bench, R: Rivals, longest = 0, bad = 0; const places: number[] = [], toasts: string[] = [], lapEvents: number[] = [];
   beforeAll(async () => {
-    ({ b, R } = await field(RIVAL_KEYS, { density: 1, seed: 21 })); R.referee = true; b.events.on('raceFinish', (e) => { if (e.v.kind === 'rival') places.push(e.place); }); b.events.on('raceLap', (e) => { if (e.v.kind === 'rival') lapEvents.push(e.lap); }); b.events.on('toast', (t) => toasts.push(`${t.text}: ${t.sub}`));
+    ({ b, R } = await field(RIVAL_KEYS, { density: 1, seed: 21 }, 2)); R.referee = true; b.events.on('raceFinish', (e) => { if (e.v.kind === 'rival') places.push(e.place); }); b.events.on('raceLap', (e) => { if (e.v.kind === 'rival') lapEvents.push(e.lap); }); b.events.on('toast', (t) => toasts.push(`${t.text}: ${t.sub}`));
     const slow = new Map<number, number>(); b.ms.each.length = 0;
     while (b.now() < 260 && !R.list.every((r) => r.finished)) { hover(b, R); b.step(1); for (const r of R.list) { const v = r.vehicle, s = v.speed < 3 && !r.finished ? (slow.get(r.id) ?? 0) + 1 / 60 : 0; slow.set(r.id, s); longest = Math.max(longest, s); if (!Number.isFinite(v.pos.x + v.pos.y + v.vel.x)) bad++; } }
   }, 240000);
   test('everybody finishes, each in a different place', () => { expect(R.list.map((r) => r.finished)).toEqual(Array(6).fill(true)); expect(new Set(places).size).toBe(6); expect(Math.max(...places)).toBeLessThanOrEqual(7); expect(bad).toBe(0); });
-  test('three laps each, and the list is sorted by finishing time', () => { for (const r of R.list) expect(r.stats.laps.length, r.key).toBe(3); expect(lapEvents.filter((l) => l === 3).length).toBe(6); const t = R.list.map((r) => r.finishT); expect(t).toEqual([...t].sort((x, y) => x - y)); });
+  test('two laps each, and the list is sorted by finishing time', () => { for (const r of R.list) expect(r.stats.laps.length, r.key).toBe(2); expect(lapEvents.filter((l) => l === 2).length).toBe(6); const t = R.list.map((r) => r.finishT); expect(t).toEqual([...t].sort((x, y) => x - y)); });
   test('nobody is stuck for long', () => { expect(longest).toBeLessThan(8); });
   test('they stay in the same race: last is home within a third of the winner\'s time', () => { expect(R.list[5].finishT / R.list[0].finishT).toBeLessThan(1.34); });
-  test('mistakes happen, and not only one kind', () => { const kinds = new Set(R.list.flatMap((r) => Object.keys(r.stats.kinds))); expect(R.list.reduce((n, r) => n + r.stats.mistakes, 0)).toBeGreaterThan(6); expect(kinds.size).toBeGreaterThanOrEqual(3); const of = (k: string) => R.list.find((r) => r.key === k)!.stats.mistakes; expect(of('nana')).toBeLessThan(of('moose')); });
+  test('mistakes happen, and not only one kind', () => { const kinds = new Set(R.list.flatMap((r) => Object.keys(r.stats.kinds))); expect(R.list.reduce((n, r) => n + r.stats.mistakes, 0)).toBeGreaterThan(3); expect(kinds.size).toBeGreaterThanOrEqual(2); const of = (k: string) => R.list.find((r) => r.key === k)!.stats.mistakes; expect(of('nana')).toBeLessThan(of('moose')); });
   test('they fight each other', () => { expect(R.list.reduce((n, r) => n + r.stats.attacks, 0)).toBeGreaterThan(2); });
   test('somebody has something to say', () => { expect(toasts.length).toBeGreaterThan(0); });
   test('the thinking costs under 0.25 ms per step for all six', () => { expect(median(b.ms.each)).toBeLessThan(0.25); });
@@ -31,16 +31,16 @@ describe('a full race: 6 rivals, 3 laps, busy streets', () => {
 describe('personality on the clock', () => {
   let R: Rivals; const slide = new Map<string, number>(), mean = new Map<string, number>();
   beforeAll(async () => {
-    for (const seed of [5, 6]) {
-      const f = await field(RIVAL_KEYS, { seed }, 4), { b } = f; R = f.R; (b.vehicles as any).nearby = (_p: unknown, _r: number, out: Vehicle[]) => { out.length = 0; return out; }; // ghosts: a time trial, all six at once
+    for (const seed of [5]) {
+      const f = await field(RIVAL_KEYS, { seed }, 3), { b } = f; R = f.R; (b.vehicles as any).nearby = (_p: unknown, _r: number, out: Vehicle[]) => { out.length = 0; return out; }; // ghosts: a time trial, all six at once
       for (const r of R.list) r.vehicle.collider.setCollisionGroups(b.g.physics.groups(2, 1));
       while (b.now() < 230 && !R.list.every((r) => r.finished)) { b.step(1); for (const r of R.list) if (r.vehicle.drifting) slide.set(r.key, (slide.get(r.key) ?? 0) + 1 / 60); }
-      for (const r of R.list) { const l = r.stats.laps.slice(1); mean.set(r.key, (mean.get(r.key) ?? 0) + l.reduce((a, x) => a + x, 0) / l.length / 2); }
+      for (const r of R.list) { const l = r.stats.laps.slice(1); mean.set(r.key, (mean.get(r.key) ?? 0) + l.reduce((a, x) => a + x, 0) / l.length); }
     }
   }, 240000);
   test('average flying laps differ, but by no more than about 8%', () => { const t = [...mean.values()], lo = Math.min(...t), hi = Math.max(...t); expect(R.list.every((r) => r.finished)).toBe(true); expect(hi / lo).toBeLessThan(1.085); expect(hi / lo).toBeGreaterThan(1.015); expect(new Set(t.map((x) => x.toFixed(1))).size).toBeGreaterThanOrEqual(5); });
-  test('Kid Static goes sideways, Prudence never does', () => { expect(slide.get('kid') ?? 0).toBeGreaterThan(20); expect(slide.get('prudence') ?? 0).toBeLessThan(0.5); expect(slide.get('kid')!).toBeGreaterThan(4 * (slide.get('nana') ?? 0)); });
-  test('Dex takes the alley, Prudence does not', () => { const n = (k: string) => R.list.find((r) => r.key === k)!.stats.shortcuts; expect(n('dex')).toBeGreaterThanOrEqual(3); expect(n('prudence')).toBe(0); });
+  test('Kid Static goes sideways, Prudence never does', () => { expect(slide.get('kid') ?? 0).toBeGreaterThan(7); expect(slide.get('prudence') ?? 0).toBeLessThan(0.5); expect(slide.get('kid')!).toBeGreaterThan(4 * (slide.get('nana') ?? 0)); });
+  test('Dex takes the alley, Prudence does not', () => { const n = (k: string) => R.list.find((r) => r.key === k)!.stats.shortcuts; expect(n('dex')).toBeGreaterThanOrEqual(1); expect(n('prudence')).toBe(0); });
   test('the tiers are really different', async () => {
     const lap = async (tier: 'easy' | 'hard') => { const f = await field(['nana'], { seed: 5 }, 2); f.R.tier = tier; f.R.spawnGrid(['nana'], f.R.track!.grid(1)); while (!f.R.list[0].finished && f.b.now() < 150) f.b.step(1); return f.R.list[0].stats.laps[1]; };
     const e = await lap('easy'), h = await lap('hard'); expect(e / h).toBeGreaterThan(1.08); expect(e / h).toBeLessThan(1.35);

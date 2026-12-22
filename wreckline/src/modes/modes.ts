@@ -148,7 +148,8 @@ export class Modes implements IModes {
     if (was === COUNT) g.audio.play('countdown'); v.countdown = Math.max(0, was - dt * this.rate); if (v.countdown > 0 && Math.ceil(was) !== Math.ceil(v.countdown)) g.audio.play('countdown');
     if (!this.hinted && v.countdown < 2.4 && v.countdown > 0 && g.save.d.stats.runs < 12) { this.hinted = true; g.ui.hint('HOLD DRIFT, LET GO ON GO', g.input.device === 'keyboard' ? 'SPACE' : g.input.device === 'gamepad' ? 'A' : undefined); }
     this.pin(dt, 0); if (v.countdown > 0) return;
-    v.phase = 'play'; this.hinted = false; g.ui.hint(null); g.audio.play('go'); const how = this.burnout.go(held); this.launch(how ?? 'none'); this.launched = how !== null;
+    v.phase = 'play'; this.hinted = false; g.ui.hint(null); g.audio.play('go'); // whatever fell over on the grid does not count
+    const p = g.vehicles.player, bar = p.boost; g.score.reset?.(); p.boost = bar; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; const how = this.burnout.go(held); this.launch(how ?? 'none'); this.launched = how !== null;
   }
   /** Still holding DRIFT at GO: a moment later still counts. Until then the button must not brake. */
   private lateStart(dt: number): void { const d = this.g.input.drive, how = this.burnout.late(dt, d.drift); d.drift = false; this.g.vehicles.player.input.drift = false; if (how) { this.launched = true; if (how !== 'none') this.launch(how); } }

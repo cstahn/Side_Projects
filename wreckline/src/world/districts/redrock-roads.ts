@@ -65,7 +65,7 @@ export const HAUL: V3[] = curve([P(404, -735, 65.2), P(424, -718, 62.5), P(462, 
 /** Mine tunnel: floor of the canyon, under the cliff road, a bend inside the mesa, out beside the cliff road. */
 export const MINE: V3[] = curve([P(-300, -585, 16.4), P(-306, -615, 17.6), P(-309, -650, 21.6), P(-300, -700, 28), P(-268, -748, 35), P(-214, -776, 42), P(-154, -778, 49), P(-104, -754, 55.6), P(-62, -722, 60.2)]);
 /** Metres along MINE between the two portals. */
-export const MINE_IN = { from: 42, to: 300 } as const;
+export const MINE_IN = { from: 28, to: 300 } as const;
 
 export const TRACKS: Track[] = [
   { id: 'river', name: 'Dry River', hw: 11, surface: 'sand', pts: RIVER },

@@ -578,7 +578,7 @@ export class LaneGraph {
 
   constructor(
     readonly lanes: GraphLane[], readonly roads: RoadInfo[], readonly segments: RoadSegment[], readonly junctions: Junction[],
-    readonly timing: SignalTiming, /** Things the map author should fix. Empty = all good. */ readonly problems: string[],
+    readonly timing: SignalTiming, /** Things the map author should fix. Empty = all good. */ readonly problems: string[], /** Baked map: already checked. */ trusted = false,
   ) {
     for (const l of lanes) for (let i = 0; i + 1 < l.pts.length; i++) {
       const a = l.pts[i], b = l.pts[i + 1], id = this.segLane.length, B = this.bounds;
@@ -594,7 +594,7 @@ export class LaneGraph {
       const g = this.groups.get(j.signal); if (g) g.phases = Math.max(g.phases, j.phases);
       else this.groups.set(j.signal, { phases: j.phases, offset: (j.signal * 0.61803) % 1 });
     }
-    this.problems.push(...this.check());
+    if (!trusted) this.problems.push(...this.check());
   }
   private key(cx: number, cz: number) { return (cx + 4096) * 8192 + cz + 4096; }
 

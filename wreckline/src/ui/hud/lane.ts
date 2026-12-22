@@ -8,13 +8,13 @@ import { icon } from '../icons';
 interface Msg { a: string; b: string; cls: string; ms: number; color?: string; officer?: boolean; born: number }
 export class Lane {
   readonly root = el('div', 'lane'); readonly hintBox = el('div', 'hint');
-  private box = el('div', 'say'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag; private a: Txt; private b: Txt; private q: Msg[] = []; private left = 0; private cap = ''; private capOn = false; private color = '';
+  private box = el('div', 'say'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag; private hinting = new Flag(this.root, 'hinting'); private a: Txt; private b: Txt; private q: Msg[] = []; private left = 0; private cap = ''; private capOn = false; private color = '';
   constructor() {
     const hs = el('span'); this.hintBox.append(this.hK, hs); this.hT = new Txt(hs); this.hKT = new Txt(this.hK); this.hintOn = new Flag(this.hintBox, 'on');
     const a = el('b'), b = el('span'); this.box.append(icon('helmet'), el('div', 'say-t', a, b)); this.a = new Txt(a); this.b = new Txt(b); this.root.append(this.box, this.hintBox);
   }
   hint(text: string | null, key?: string): void {
-    if (!text) { this.hintOn.set(false); return; }
+    this.hinting.set(!!text); if (!text) { this.hintOn.set(false); return; }
     this.hT.set(text.toUpperCase()); this.hKT.set(key ?? ''); this.hK.classList.toggle('off', !key);
     if (this.hintOn.set(true)) { if (!this.capOn) this.stop(); anim(this.hintBox, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
   }
@@ -30,12 +30,12 @@ export class Lane {
   }
   private show(m: Msg): void {
     for (const x of this.box.getAnimations?.() ?? []) x.cancel();
-    this.box.className = `say t-${m.cls}${m.officer ? ' officer' : ''}${m.ms ? '' : ' stay'}`; this.a.set(m.a); this.b.set(m.b); const c = m.color ?? ''; if (c !== this.color) { this.color = c; this.box.style.setProperty('--who', c || 'rgb(var(--heat))'); }
+    this.box.className = `say t-${m.cls}${m.officer ? ' officer' : ''}${m.ms ? '' : ' stay'}${m.b ? '' : ' solo'}`; this.a.set(m.a); this.b.set(m.b); const c = m.color ?? ''; if (c !== this.color) { this.color = c; this.box.style.setProperty('--who', c || 'rgb(var(--heat))'); }
     if (!m.ms) { anim(this.box, [{ transform: 'translateY(40%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200); return; }
     const f = Math.min(0.2, 150 / m.ms); anim(this.box, [{ transform: 'translateX(-18px)', opacity: 0 }, { transform: 'none', opacity: 1, offset: f }, { transform: 'none', opacity: 1, offset: 1 - f }, { transform: 'translateX(12px)', opacity: 0 }], m.ms, 'linear', 'both');
   }
   private stop(): void { this.left = 0; this.box.classList.remove('stay'); for (const x of this.box.getAnimations?.() ?? []) x.cancel(); }
-  reset(): void { this.q.length = 0; this.cap = ''; this.capOn = false; this.stop(); this.hintOn.set(false); }
+  reset(): void { this.q.length = 0; this.cap = ''; this.capOn = false; this.stop(); this.hint(null); }
   update(dt: number): void {
     if (this.left > 0 && !this.capOn && (this.left -= dt) <= 0) this.stop();
     if (this.left > 0 || this.capOn || this.hintOn.on || !this.q.length) return;

@@ -10,7 +10,8 @@ import { along, curbside, lengthOf } from '../roads';
 import type { Terrain } from '../terrain';
 import { line, put } from './furniture';
 import type { Kit } from './kit';
-import { bulbs, Candy, Look, Neo, Neon, pierLamp, steps, Sweet, wedge } from './candy-build';
+import { bulbs, Candy, Look, Neo, pierLamp, steps, Sweet, wedge } from './candy-build';
+import { Pics } from './looks';
 import { beachY, DRAIN, LIDO, LIGHTHOUSE, MINE, PIER, RAMPS, SEA_FRONT, shoreZ, TOWN, WALL_Z } from './candy-plan';
 import { floor } from './candy-ground';
 
@@ -92,12 +93,10 @@ function lighthouse(b: WorldBuilder, kit: Kit): void {
 function seaSide(b: WorldBuilder, kit: Kit, r: Rng): void {
   // SALTY FUEL, by the west end of the boulevard
   b.at(-243, F, 694, -2.2, () => { b.box(0, 5, 0, 15, 0.8, 9, Sweet.white, { bottom: true, bevel: 0.15 }); for (const s of [-1, 1]) b.box(s * 5.4, 0, 0, 0.5, 5, 0.5, Sweet.white, { solid: 'wall' }); b.neonRing(rect(-7.5, -4.5, 7.5, 4.5), 5.4, Neo.pink, 0.12, 0.06); kit.letters('LAST GAS', 0, 6.2, -4.3, 0, 1.6, Neo.coral, { thick: 0.12 }); for (const x of [-4.5, 0, 4.5]) { b.box(x, 4.86, 0, 2.4, 0.14, 1, Neo.cream, { bottom: true }); b.lamp({ x, y: 4.4, z: 0, color: 0xfff0d8, intensity: 1.1, radius: 12, halo: 0 }); } for (const x of [-3, 0, 3]) put(b, 'gas_pump', x, 0, 0, { y: 0 }); put(b, 'barrel', 6.6, 2.4, 0, { y: 0 }); put(b, 'barrel', 6.9, 1.2, 0, { y: 0 }); put(b, 'vending_machine', -7, 5.4, 0, { y: 0 }); });
-  for (const [x, z, h, i] of [[-300, 654, -0.7, 7], [596, 700, 2.6, 0], [740, 575, 2.4, 1], [796, 470, 2.9, 7], [36, 498, Math.PI, 1], [-300, 520, -2.2, 0]] as const) { const y = b.groundY(x, z); kit.billboard(x, y + 4.6, z, h, 13, 6.6, PIC[i], { legs: 4.6, power: 0.3 }); }
+  for (const [x, z, h, i] of [[-300, 654, -0.7, 7], [596, 700, 2.6, 0], [740, 575, 2.4, 1], [796, 470, 2.9, 7], [36, 498, Math.PI, 1], [-300, 520, -2.2, 0]] as const) { const y = b.groundY(x, z); kit.billboard(x, y + 4.6, z, h, 13, 6.6, Pics.billboards[i], { legs: 4.6, power: 0.3 }); }
   for (let i = 0; i < 26; i++) { const x = 566 + i * 9 + r.range(-3, 3), z = 684 - i * 7.4 + r.range(-6, 6); put(b, i % 4 === 3 ? 'bush' : 'palm', x - 14, z - 22, i); }
   for (const [x, z] of [[-300, 690], [-286, 706], [-276, 730], [-250, 760], [-316, 700], [600, 746], [622, 738], [676, 700], [700, 676]] as const) put(b, 'palm', x, z, x);
 }
-import { Pics } from './looks';
-const PIC = Pics.billboards;
 
 // ------------------------------------------------------------------ along the kerbs
 function streets(b: WorldBuilder, g: LaneGraph, r: Rng): void {
@@ -121,5 +120,5 @@ function streets(b: WorldBuilder, g: LaneGraph, r: Rng): void {
   // the racing line: something loose on the inside of every fast corner
   const T = (t: string, x: number, z: number, h = 0) => put(b, t, x, z, h); line(b, 'cone', 52.6, 716, 52.6, 736, 3, 0, { y: SEA_FRONT }); line(b, 'cone', 296, 766, 330, 766, 4, 0, { y: SEA_FRONT }); line(b, 'cone', -150, 757.5, -178, 754, 4, 0, { y: SEA_FRONT });
   for (const [x, z] of [[-56, 742], [44, 742], [77, 770.5], [272, 741], [-84, 742], [276, 771]] as const) if (b.isClear(x, z)) { T('sign_arrow', x, z, x); T('barrier', x + 2.2, z, 0); T('barrier', x - 2.2, z, 0); }
-  for (const [t, x, z, h] of [['billboard_small', -120, 768.5, Math.PI], ['billboard_small', 300, 770, Math.PI], ['billboard_small', 420, 769, Math.PI], ['bus_shelter', -110, 738.6, Math.PI], ['bus_shelter', 398, 741, Math.PI], ['bus_shelter', 150, 773.6, 0], ['noodle_stall', 40, 773, 0], ['fruit_stall', 128, 774, 0], ['neon_sign_post', 47, 771.4, 0], ['neon_sign_post', 73, 771.4, 0], ['neon_sign_post', -84, 768, 0.2]] as const) if (b.isClear(x, z)) T(t, x, z, h); void Neon;
+  for (const [t, x, z, h] of [['billboard_small', -120, 768.5, Math.PI], ['billboard_small', 300, 770, Math.PI], ['billboard_small', 420, 769, Math.PI], ['bus_shelter', -110, 738.6, Math.PI], ['bus_shelter', 398, 741, Math.PI], ['bus_shelter', 150, 773.6, 0], ['barrel', 296.6, 744, 0], ['barrel', 297.8, 744.8, 0], ['barrel', 302, 743.6, 0], ['barrel', 303.2, 744.2, 0], ['barrel', 307, 743.4, 0], ['noodle_stall', 40, 773, 0], ['fruit_stall', 128, 774, 0], ['neon_sign_post', 47, 771.4, 0], ['neon_sign_post', 73, 771.4, 0], ['neon_sign_post', -84, 768, 0.2]] as const) if (t === 'barrel' || b.isClear(x, z)) T(t, x, z, h);
 }

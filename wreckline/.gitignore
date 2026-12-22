@@ -5,3 +5,5 @@ dist-web/
 *.log
 .vite/
 shots/
+__pycache__/
+*.pyc

@@ -132,7 +132,7 @@ class Ui implements IUi, Shell {
   private relayout(): void {
     const d = this.g.input.device, touch = d === 'touch'; if (d !== this.dev) { this.dev = d; this.root.classList.remove('dev-touch', 'dev-keyboard', 'dev-gamepad'); this.root.classList.add('dev-' + d); this.hud.setDevice(d); this.lkey = ''; }
     const key = this.touch.key; if (key === this.lkey && this.isTouch === touch) return;
-    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded); this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoGas);
+    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded); if (L.h > L.w * 1.02 && L.w <= 700 && this.cur === 'hud') this.g.setPaused(true);   /* the turn-your-phone screen is up */ this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoGas);
     this.touch.layout(L); this.hud.layout(L); this.touch.setVisible(this.cur === 'hud' && touch);
     if (this.g.settings.v.steering !== 'tilt' && this.tilting) { this.touch.tilt.stop(); this.tilting = false; }
   }
@@ -140,7 +140,7 @@ class Ui implements IUi, Shell {
     // the camera key belongs to nobody else
     if (this.cur === 'hud' && this.g.input.pressed('camera')) { const c = this.g.camera; c.mode = c.mode === 'chase' ? 'far' : c.mode === 'far' ? 'hood' : 'chase'; }
   }
-  /** Receipt buttons that arrow keys may use while the game goes on. */ private over: HTMLElement | null = null; private pad15 = false;
+  /** Receipt buttons that arrow keys may use while the game goes on. */ private over: HTMLElement | null = null; private coachPhase: string | undefined; private pad15 = false;
   /** Right on the pad's cross switches the race map. */
   private padMap(): void { if (this.g.input.device !== 'gamepad') return; const p = navigator.getGamepads?.().find((q) => q && q.connected && q.mapping === 'standard'), b = !!p?.buttons[15]?.pressed; if (b && !this.pad15 && this.g.modes.view.race) this.hud.toggleMap(); this.pad15 = b; }
   /** Menus frame the car: x metres right, y metres down on the screen, by moving the point the camera looks at. */
@@ -151,7 +151,7 @@ class Ui implements IUi, Shell {
   update(_dt: number, realDt: number): void {
     const t0 = performance.now(); this.relayout();
     if (this.cur === 'hud') {
-      this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(); this.hud.update(realDt); if (this.g.playing && !this.hud.handsOff) this.coach.update(realDt);
+      this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(); this.hud.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
       const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + 350; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();
     }
     else { this.frame(); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }

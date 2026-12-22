@@ -121,17 +121,17 @@ export function at(l: readonly V3[], s: number): V3 & { dx: number; dz: number; 
 // ------------------------------------------------------------------ cliffs
 const rock = (c: number, c2: number): Mat => mat(c, { layer: 13, m: 9, col2: c2, gloss: 0.05 });
 /** Beds of the canyon by absolute height, so the stripes run level round the whole valley. */
-export const BEDS: Mat[] = [rock(0x7c3f34, 0xa86548), rock(0xa0543c, 0xcf8658), rock(0x8b4636, 0xb87048), rock(0xb06a48, 0xdca474), rock(0x74383a, 0x9c5a44), rock(0x9c5240, 0xc67e58), rock(0xc08058, 0xe6b484)];
+export const BEDS: Mat[] = [rock(0x92503f, 0xc27a56), rock(0xb8654a, 0xe09a68), rock(0xa05440, 0xcc8458), rock(0xc67c56, 0xf0b884), rock(0x884648, 0xb46c52), rock(0xb4624c, 0xda9068), rock(0xd49468, 0xf6c896)];
 export const bed = (y: number): Mat => BEDS[((Math.floor((y + 1.5) / 4.6) % 7) + 7) % 7];
 /** Foot, faces and ledges as fractions of depth and height. */
 const TALL: [number, number][] = [[0, 0], [0.05, 0.13], [0.09, 0.3], [0.3, 0.34], [0.34, 0.5], [0.38, 0.64], [0.62, 0.68], [0.67, 0.84], [0.72, 0.985], [1, 1]], SHORT: [number, number][] = [[0, 0], [0.12, 0.3], [0.2, 0.62], [0.55, 0.68], [0.68, 0.985], [1, 1]], FACE: [number, number][] = [[0, 0], [0.35, 0.5], [0.6, 0.97], [1, 1]];
 export function buildRock(b: WorldBuilder): void {
   for (const w of WALLS) {
-    const C = columns(w), prof = w.id.startsWith('bench') ? FACE : C.some((c) => c.depth > 15) ? TALL : SHORT, rows: V3[][] = [], n = prof.length, cut = w.id.startsWith('bench');
+    const door = at(MINE, MINE_IN.from), C = columns(w), prof = w.id.startsWith('bench') ? FACE : C.some((c) => c.depth > 15) ? TALL : SHORT, rows: V3[][] = [], n = prof.length, cut = w.id.startsWith('bench');
     C.forEach((c, i) => {
       const y0 = Math.min(b.groundY(c.x - c.nx * 1.5, c.z - c.nz * 1.5), b.groundY(c.x, c.z)) - 1.2, H = Math.max(1.6, c.rim - y0), end = Math.min(1, (Math.min(i, C.length - 1 - i) + 0.4) / 2.5), but = cut ? 0.5 : 1; const row: V3[] = [];
       prof.forEach(([h, v], k) => {
-        const last = k === n - 1, j = last || k === 0 ? 0 : 1, wob = j * but * (noise(c.s * 0.085 + k * 0.4, k * 0.37 + w.id.length) * 2.4 + noise(c.s * 0.31, k * 1.3) * 0.9), d = Math.max(0, c.depth * h + (cut ? wob * 0.35 : wob + 1.4 * j) * end), vy = last ? 0.25 : j * (cut ? 0.25 : 1.1) * noise(c.s * 0.13 + 9, k * 2.1) * Math.min(1, H / 14); row.push({ x: c.x + c.nx * d, y: y0 + H * v + vy, z: c.z + c.nz * d });
+        const last = k === n - 1, gate = w.id === 'north' && Math.abs((c.x - door.x) * -door.dz + (c.z - door.z) * door.dx) < 9.4 ? door.y + 8.3 : -99, j = last || k === 0 ? 0 : 1, wob = j * but * (noise(c.s * 0.085 + k * 0.4, k * 0.37 + w.id.length) * 2.4 + noise(c.s * 0.31, k * 1.3) * 0.9), d = Math.max(0, c.depth * h + (cut ? wob * 0.35 : wob + 1.4 * j) * end), vy = last ? 0.25 : j * (cut ? 0.25 : 1.1) * noise(c.s * 0.13 + 9, k * 2.1) * Math.min(1, H / 14); row.push({ x: c.x + c.nx * d, y: Math.max(gate, y0 + H * v + vy), z: c.z + c.nz * d });
       });
       // the cap: back over the jump of the land and into the ground behind it
       const bx = c.x + c.nx * (c.depth + (cut ? 5 : 8.5)), bz = c.z + c.nz * (c.depth + (cut ? 5 : 8.5)); row.push({ x: bx, y: Math.min(c.rim + 0.5, b.groundY(bx, bz) - 0.12), z: bz }); rows.push(row);
@@ -145,8 +145,10 @@ export function buildRock(b: WorldBuilder): void {
         const p = i * m + k; idx.push(p, p + m, p + m + 1, p, p + m + 1, p + 1);
       }
     }
+    // cold light along the foot and the rim: the moon stands behind the north side, so its faces need the glow of the ground opposite
+    if (!cut) for (let i = 3; i < C.length - 2; i += 5) { const c = C[i], k = (i / 5) | 0, warm = k % 4 === 2; b.lamp({ x: c.x - c.nx * 5, y: rows[i][0].y + 6, z: c.z - c.nz * 5, color: warm ? 0xff9a58 : 0x8fa6ff, intensity: warm ? 0.85 : w.id === 'north' ? 0.72 : 0.4, radius: warm ? 20 : 25, halo: 0 }); if (w.id === 'north' && i % 2) b.lamp({ x: c.x + c.nx * c.depth * 0.6, y: c.rim, z: c.z + c.nz * c.depth * 0.6, color: 0x8fa6ff, intensity: 0.5, radius: 22, halo: 0 }); }
     // colliders in runs, so no single mesh is huge
     const run = 24; for (let i = 0; i + 1 < rows.length; i += run) { const e = Math.min(rows.length - 1, i + run), v = vi.slice(i * m, (e + 1) * m); b.mesh(v, idx.slice(i * (m - 1) * 6, e * (m - 1) * 6).map((k) => k - i * m), 'wall'); }
   }
 }
-const LEDGE = mat(0xb47a58, { layer: 14, m: 7, col2: 0x7a4a3c, gloss: 0.04 }), CAP = mat(0xa87054, { layer: 14, m: 7, col2: 0x6c4438, gloss: 0.04 });
+const LEDGE = mat(0xc88a64, { layer: 14, m: 7, col2: 0x7a4a3c, gloss: 0.04 }), CAP = mat(0xa87054, { layer: 14, m: 7, col2: 0x6c4438, gloss: 0.04 });

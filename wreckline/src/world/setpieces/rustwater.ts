@@ -43,6 +43,12 @@ class Model {
   /** x, z = where it stands. */
   pick(x: number, z: number): void { if (!this.hi) return; const c = this.g.gfx.camera.position, near = !this.lo || Math.hypot(c.x - x, c.z - z) < this.swap; this.hi.visible = this.on && near; if (this.lo) this.lo.visible = this.on && !near; }
 }
+/** Several of the same pack mesh that stand still: one draw call until something happens to them. */
+class Herd {
+  readonly root = new THREE.Group(); private hi: THREE.InstancedMesh | null = null; private lo: THREE.InstancedMesh | null = null; on = true;
+  constructor(private g: Game, name: string, private at: readonly { x: number; y: number; z: number }[], private swap = 110) { if (!g.gfx?.scene || !g.assets.has(name)) return; const mk = (n: string) => { const m = new THREE.InstancedMesh(g.assets.mesh(n).geometry, g.gfx.material('prop'), at.length); at.forEach((p, i) => m.setMatrixAt(i, placeAt(p.x, p.y, p.z))); m.computeBoundingSphere(); m.matrixAutoUpdate = false; this.root.add(m); g.gfx.reflect(m); return m; }; this.hi = mk(name); g.gfx.castShadow(this.hi); if (g.assets.has(name + '_lo')) this.lo = mk(name + '_lo'); }
+  pick(): void { if (!this.hi) return; const c = this.g.gfx.camera.position, p = this.at[0], near = !this.lo || Math.hypot(c.x - p.x, c.z - p.z) < this.swap; this.hi.visible = this.on && near; if (this.lo) this.lo.visible = this.on && !near; }
+}
 /** The triangles of one part of a pack mesh, sharing its vertices. */
 function only(src: THREE.BufferGeometry, part: number): THREE.BufferGeometry {
   const a = src.attributes.aMat.array, ix = src.index!.array, keep: number[] = []; for (let i = 0; i < ix.length; i += 3) if (a[ix[i] * 4 + 3] === part) keep.push(ix[i], ix[i + 1], ix[i + 2]); const o = new THREE.BufferGeometry(); for (const n of Object.keys(src.attributes)) o.setAttribute(n, src.attributes[n]); o.setIndex(keep); o.boundingSphere = src.boundingSphere?.clone() ?? null; return o;
@@ -152,7 +158,7 @@ const quat2 = quat();
 const HANG = { x: 2, y: 15.2 } as const, FOLD = 0.55, LEG = 1.33, STACK: [number, number, number][] = [];
 for (let k = 0; k < 3; k++) for (const c of [0, 1]) STACK.push([26.6 + c * 2.7, k, 0]); // six boxes where the machinery house will land
 export class GantryCrane extends Docks {
-  private whole: Model; private legsW: Model; private east: Piece; private top: Piece; private boxes: Piece[] = []; private ropes = new THREE.Group(); private fixed: RAPIER.Collider[] = []; private out: Outline; private shuttles: Shuttle[]; private phi = 0; private a = 0; private tumbled = false; private hard = false; private lights = 0;
+  private whole: Model; private legsW: Model; private east: Piece; private top: Piece; private boxes: Piece[] = []; private ropes = new THREE.Group(); private still = new THREE.Group(); private fixed: RAPIER.Collider[] = []; private out: Outline; private shuttles: Shuttle[]; private phi = 0; private a = 0; private tumbled = false; private hard = false; private lights = 0;
   private readonly z: number; private readonly x = STS.x;
   constructor(g: Game, an: Anchor) {
     super(g, { id: an.id, name: 'Gantry Crane', pos: { x: STS.x, y: Y, z: an.pos.z }, radius: 210, cost: 1, armed: false, fired: false, routeBreaker: false }); const z = (this.z = an.pos.z), C = g.physics.R.ColliderDesc, w = g.physics.world, H = STS.half;
@@ -160,6 +166,7 @@ export class GantryCrane extends Docks {
     this.east = new Piece(g, true, [-9, 9].map((q) => ({ d: C.cuboid(0.8, 14.5, 0.7).setTranslation(0, 15, q) })), this.ref); this.top = new Piece(g, true, [{ d: C.cuboid(56, 1.1, 3.7).setTranslation(-2, 1, 0) }, { d: C.cuboid(7.5, 2.7, 4.6).setTranslation(40.5, 4.8, 0) }], this.ref);
     for (const [p, n, dx, dy] of [[this.east, 2, -STS.half, 0], [this.top, 4, STS.half, -30]] as const) { p.node.add(new Model(g, 'rw_sts', 120, n, dx, dy).root); this.root.add(p.node); }
     for (let i = 0; i < 9; i++) { const p = new Piece(g, false, [{ d: C.cuboid(BOX.l / 2, BOX.h / 2, BOX.w / 2) }], this.ref, 3200); p.node.add(drawn(g, (b) => b.at(0, -BOX.h / 2, 0, 0, () => boxFaces(b, i * 3 + 1, { bottom: true, ao: 0.85 })))); this.boxes.push(p); this.root.add(p.node); }
+    this.still.add(drawn(g, (b) => { for (let i = 0; i < 9; i++) { const s = STACK[i - 3], y = i < 3 ? HANG.y + i * BOX.h : s[1] * BOX.h; b.at(this.x + (i < 3 ? HANG.x : s[0]), Y + y, z + (i < 3 ? 0 : s[2]), Math.PI / 2, () => boxFaces(b, i * 3 + 1, { bottom: i < 3, ao: 0.85 })); } })); this.root.add(this.still); // all nine as one mesh while they behave
     this.ropes.add(drawn(g, (b) => { for (const s of [-1, 1]) for (const q of [-4.5, 4.5]) b.beam(s, HANG.y + 3 * BOX.h + 0.5, q, s, 29.2, q * 0.5, 0.09, Look.black); b.box(0, HANG.y + 3 * BOX.h, 0, 2.4, 0.6, 11, RW.crane, { bottom: true }); b.box(0, HANG.y + 3 * BOX.h + 0.6, 0, 1.6, 0.3, 0.3, Tube.amber); })); this.ropes.position.set(this.x + HANG.x, Y, z); this.root.add(this.ropes);
     // legs that can be hit: a hard knock is enough
     const G = g.physics.groups(Layer.SETPIECE, Layer.VEHICLE | Layer.DEBRIS), R = g.physics.R; for (const s of [-1, 1]) { for (const q of [-9, 9]) this.fixed.push(w.createCollider(C.cuboid(0.9, 8, 0.9).setTranslation(this.x + s * H, Y + 8, z + q))); this.fixed.push(w.createCollider(C.cuboid(0.8, 0.9, 9).setTranslation(this.x + s * H, Y + 0.9, z))); } for (const c of this.fixed) { c.setFriction(0.3); c.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); c.setCollisionGroups(G); g.physics.tag(c, this.ref); }
@@ -167,12 +174,12 @@ export class GantryCrane extends Docks {
   }
   private rig(): void { this.east.keep(); this.east.set(this.x + STS.half, Y, this.z, qAxis(Qa, 0, 0, 1, -this.phi)); this.east.pose(); this.top.keep(); this.top.set(this.x - STS.half, Y + 30, this.z, qAxis(Qa, 0, 0, 1, -this.a)); this.top.pose(); }
   protected onRestore(): void {
-    this.phi = this.a = 0; this.tumbled = this.hard = false; this.lights = 0; for (const p of [this.east, this.top]) { p.enable(false); p.solid(false); p.node.visible = false; } this.whole.on = true; this.legsW.on = false; this.ropes.visible = true; for (const c of this.fixed) c.setEnabled(true);
-    quatFromHeading(Qb, Math.PI / 2); this.boxes.forEach((p, i) => { p.enable(false); if (i < 3) p.set(this.x + HANG.x, Y + HANG.y + (i + 0.5) * BOX.h, this.z, Qb); else { const [x, k, q] = STACK[i - 3]; p.set(this.x + x, Y + (k + 0.5) * BOX.h, this.z + q, Qb); p.enable(true); p.body.sleep(); } p.keep(); }); this.rig();
+    this.phi = this.a = 0; this.tumbled = this.hard = false; this.lights = 0; for (const p of [this.east, this.top]) { p.enable(false); p.solid(false); p.node.visible = false; } this.whole.on = this.still.visible = true; this.legsW.on = false; this.ropes.visible = true; for (const c of this.fixed) c.setEnabled(true);
+    quatFromHeading(Qb, Math.PI / 2); this.boxes.forEach((p, i) => { p.enable(false); if (i < 3) p.set(this.x + HANG.x, Y + HANG.y + (i + 0.5) * BOX.h, this.z, Qb); else { const [x, k, q] = STACK[i - 3]; p.set(this.x + x, Y + (k + 0.5) * BOX.h, this.z + q, Qb); p.enable(true); p.body.sleep(); } p.keep(); p.node.visible = false; }); this.rig();
   }
   protected onWarn(): void { const p = at3(this.x, 26, this.z); this.g.fx?.shake(0.25, p); this.say('crane_groan', { ...p }, 1); for (const s of [-1, 1]) this.fx('sparks', at3(this.x + s * 20, 29, this.z), 1.6); }
   protected onAction(): void {
-    this.whole.on = false; this.legsW.on = true; this.ropes.visible = false; for (const p of [this.east, this.top]) { p.node.visible = true; p.enable(true); } this.fixed.forEach((c, i) => { if (i > 2) c.setEnabled(false); }); const r = this.g.rng, load = { x: this.x + HANG.x, y: 20, z: this.z }; this.say('cable_snap', load); this.fx('sparks', load, 2);
+    this.whole.on = this.still.visible = false; this.legsW.on = true; this.ropes.visible = false; for (const p of this.boxes) p.node.visible = true; for (const p of [this.east, this.top]) { p.node.visible = true; p.enable(true); } this.fixed.forEach((c, i) => { if (i > 2) c.setEnabled(false); }); const r = this.g.rng, load = { x: this.x + HANG.x, y: 20, z: this.z }; this.say('cable_snap', load); this.fx('sparks', load, 2);
     // the load goes first; it lands where the chaos is wanted
     const dz = this.toward ? Math.max(-5, Math.min(5, (this.toward.z - this.z) * 0.25)) : r.range(-2.5, 2.5); for (let i = 0; i < 3; i++) { const p = this.boxes[i]; p.enable(true); p.body.setLinvel(at3((i - 1) * r.range(1.2, 2.8), -2, dz + (i - 1) * r.range(0.5, 2)), true); p.body.setAngvel(at3(r.range(-0.5, 0.5), r.range(-0.7, 0.7), (i - 1) * r.range(0.3, 0.8)), true); }
   }
@@ -222,21 +229,23 @@ class Shuttle {
 // ================================================================== the fuel depot
 interface Tank { x: number; z: number; r: number; h: number; full: Model; left: Model; lid: Piece; tall: RAPIER.Collider; low: RAPIER.Collider; at: number; gone: boolean }
 export class FuelDepot extends Docks {
-  private tanks: Tank[] = []; private roller: Piece; private rolling = 0; private cradleCol: RAPIER.Collider; private flame = new THREE.Group(); private tongue: THREE.Object3D[] = []; private out: Outline; private lick = 0; private burn = 0; private glow: LightHandle | null = null; private near: LightHandle | null = null; private bite = 0; private west = -1; private n = 0;
+  private tanks: Tank[] = []; private calm: Herd[] = []; private roller: Piece; private rolling = 0; private cradleCol: RAPIER.Collider; private flame = new THREE.Group(); private tongue: THREE.Object3D[] = []; private out: Outline; private lick = 0; private burn = 0; private glow: LightHandle | null = null; private near: LightHandle | null = null; private bite = 0; private west = -1; private n = 0;
   constructor(g: Game, an: Anchor) {
     super(g, { id: an.id, name: 'Fuel Depot', pos: { x: -640, y: Y, z: 494 }, radius: 200, cost: 1, armed: false, fired: false, routeBreaker: false }); const C = g.physics.R.ColliderDesc, R = g.physics.R, w = g.physics.world, G = g.physics.groups(Layer.SETPIECE, Layer.VEHICLE | Layer.DEBRIS | Layer.SETPIECE);
     const tag = (c: RAPIER.Collider): RAPIER.Collider => { c.setFriction(0.3); c.setActiveEvents(R.ActiveEvents.COLLISION_EVENTS); c.setCollisionGroups(G); g.physics.tag(c, this.ref); return c; };
     for (const t of TANKS) { const k: Tank = { ...t, full: new Model(g, 'rw_tank', 110), left: new Model(g, 'rw_burst'), lid: new Piece(g, false, [{ d: C.cylinder(0.5, t.r) }], this.ref, 2400), tall: tag(w.createCollider(C.cylinder(t.h / 2, t.r).setTranslation(t.x, Y + t.h / 2, t.z))), low: tag(w.createCollider(C.cylinder(1.4, t.r + 0.4).setTranslation(t.x, Y + 1.4, t.z))), at: 0, gone: false }; for (const m of [k.full, k.left]) { m.root.position.set(t.x, Y, t.z); this.root.add(m.root); } k.lid.node.add(new Model(g, 'rw_lid').root); this.root.add(k.lid.node); this.tanks.push(k); }
+    this.calm.push(new Herd(g, 'rw_tank', TANKS.map((t) => ({ x: t.x, y: Y, z: t.z }))), new Herd(g, 'rw_lid', TANKS.map((t) => ({ x: t.x, y: Y + t.h + 0.45, z: t.z })))); for (const h of this.calm) this.root.add(h.root);
     this.roller = new Piece(g, false, [{ d: C.cylinder(4.6, 2.3).setRotation({ x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }) }], this.ref, 5200); this.roller.node.add(new Model(g, 'rw_roller').root); this.root.add(this.roller.node); this.cradleCol = tag(w.createCollider(C.cuboid(2.2, 2.6, 4.6).setTranslation(ROLLER.x, Y + 2.6, ROLLER.z))); const cr = new Model(g, 'rw_cradle'); cr.root.position.set(ROLLER.x, Y, ROLLER.z); this.root.add(cr.root);
     // the flare out in the water: three tongues that never agree
     if (g.gfx?.scene) { for (const [h, r, col, p, dx] of [[9, 1.9, 0xff5a14, 0.55, 0], [6.4, 1.3, 0xff9a2c, 0.8, 0.7], [3.6, 0.8, 0xffe0a0, 1, 0.2]] as const) { const o = drawn(g, (b) => { b.cyl(0, 0, 0, r * 0.55, h * 0.22, withMat(Tube.sodium, { col, glow: p }), { seg: 7, r2: r, cap: false }); b.cyl(0, h * 0.22, 0, r, h * 0.36, withMat(Tube.sodium, { col, glow: p }), { seg: 7, r2: r * 0.72, cap: false }); b.cyl(dx * 0.3, h * 0.58, 0, r * 0.72, h * 0.42, withMat(Tube.sodium, { col, glow: p }), { seg: 7, r2: 0.05, cap: false }); }); o.position.x = dx * 0.6; this.tongue.push(o); this.flame.add(o); } this.flame.position.set(FLARE.x, FLARE.top - 0.6, FLARE.z); this.root.add(this.flame); }
     this.out = new Outline(g, g.gfx?.scene && g.assets.has('rw_g_tank') ? g.assets.mesh('rw_g_tank').geometry : null, TANKS.map((t) => placeAt(t.x, Y, t.z)), this.root); this.attach('rwdepot'); this.onRestore();
   }
-  protected onRestore(): void { for (const t of this.tanks) { t.gone = false; t.full.on = true; t.left.on = false; t.tall.setEnabled(true); t.low.setEnabled(false); t.lid.enable(false); t.lid.set(t.x, Y + t.h + 0.45, t.z, qAxis(Qa, 0, 1, 0, 0)); t.lid.keep(); t.lid.node.visible = true; } this.roller.enable(false); this.roller.set(ROLLER.x, ROLLER.y, ROLLER.z, qAxis(Qa, 0, 1, 0, 0)); this.roller.keep(); this.roller.node.visible = true; this.cradleCol.setEnabled(true); this.rolling = this.lick = this.burn = this.n = 0; this.glow?.kill(); this.near?.kill(); this.glow = this.near = null; }
+  private split(on: boolean): void { for (const h of this.calm) h.on = !on; for (const t of this.tanks) { t.full.on = on && !t.gone; t.lid.node.visible = on; } }
+  protected onRestore(): void { for (const t of this.tanks) { t.gone = false; t.full.on = false; t.left.on = false; t.tall.setEnabled(true); t.low.setEnabled(false); t.lid.enable(false); t.lid.set(t.x, Y + t.h + 0.45, t.z, qAxis(Qa, 0, 1, 0, 0)); t.lid.keep(); } this.split(false); this.roller.enable(false); this.roller.set(ROLLER.x, ROLLER.y, ROLLER.z, qAxis(Qa, 0, 1, 0, 0)); this.roller.keep(); this.roller.node.visible = true; this.cradleCol.setEnabled(true); this.rolling = this.lick = this.burn = this.n = 0; this.glow?.kill(); this.near?.kill(); this.glow = this.near = null; }
   protected onWarn(): void {
     const v = this.g.vehicles?.byId?.(this.by), p = this.toward ?? v?.pos ?? this.info.pos; let t = 0.05; const order = [...this.tanks].sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z)); for (const k of order) { k.at = t; t += 0.5; } this.west = p.x > ROLLER.x + 30 ? 1 : -1; this.fx('sparks', at3(ROLLER.x, 6, 494), 2); this.g.fx?.shake(0.2, this.info.pos); this.say('crane_groan', this.info.pos, 0.7, 1.4);
   }
-  protected onAction(): void { this.fx('fire', at3(-650, 5.6, 494), 2, 2); }
+  protected onAction(): void { this.split(true); this.fx('fire', at3(-650, 5.6, 494), 2, 2); }
   private bang(t: Tank): void {
     t.gone = true; t.full.on = false; t.left.on = true; t.tall.setEnabled(false); t.low.setEnabled(true); this.blast(t.x, Y + 5, t.z, 17, 17); const r = this.g.rng; t.lid.enable(true); t.lid.body.setLinvel(at3(r.range(-7, 7), r.range(21, 27), r.range(-9, 5)), true); t.lid.body.setAngvel(at3(r.range(-3, 3), r.range(-1, 1), r.range(-3, 3)), true);
   }
@@ -262,7 +271,7 @@ export class FuelDepot extends Docks {
   override boom(pos: V3, radius: number, power: number, by: ActorId): void { if (power < 9 || pos.y > 16) return; for (const t of this.tanks) if (Math.hypot(pos.x - t.x, pos.z - t.z) < t.r + radius * 0.5) { this.trigger(by); return; } if (Math.hypot(pos.x - ROLLER.x, pos.z - ROLLER.z) < radius * 0.75 + 2) this.trigger(by); }
   override after(): void { for (const t of this.tanks) t.lid.read(); this.roller.read(); super.after(); }
   draw(alpha: number): void {
-    for (const t of this.tanks) { t.full.pick(t.x, t.z); t.left.pick(t.x, t.z); t.lid.draw(alpha); } this.roller.draw(alpha); this.out.draw(this.info.armed || this.phase === 'warning'); const T = this.g.time?.real ?? 0;
+    for (const t of this.tanks) { t.full.pick(t.x, t.z); t.left.pick(t.x, t.z); t.lid.draw(alpha); } for (const h of this.calm) h.pick(); this.roller.draw(alpha); this.out.draw(this.info.armed || this.phase === 'warning'); const T = this.g.time?.real ?? 0;
     this.tongue.forEach((o, i) => { const k = 1 + 0.16 * Math.sin(T * (7 + i * 3.1) + i) + 0.1 * Math.sin(T * (17 + i * 5)); o.scale.set(2 - k, k, 2 - k); o.rotation.set(0.1 * Math.sin(T * 3.3 + i), T * (0.7 + i * 0.4), 0.16 + 0.1 * Math.sin(T * 2.7 + i * 2)); });
   }
   /** For tests. */ get state(): { gone: number; roller: V3; rolling: number } { return { gone: this.tanks.filter((t) => t.gone).length, roller: this.roller.p, rolling: this.rolling }; }

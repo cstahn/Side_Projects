@@ -3,6 +3,7 @@
  *
  *   const world = createWorld(g)                              // all at once (tests, dev pages)
  *   const world = await createWorldAsync(g, (p, what) => {})  // the same in short slices, so a loading bar can move. p = 0..1
+ *   Release builds take the ready-made island from public/assets/map.bin (tools/bake-map.mjs, bake.ts) instead of building it.
  *   Geometry, colliders, lamps, props. Needs g.gfx, g.physics, g.props, g.assets (each optional in tests).
  *
  * Extra things beyond IWorld, for the owners of traffic, set pieces and effects:
@@ -23,9 +24,11 @@ import type { DistrictId, Lane, RoadInfo, V3 } from '../core/types';
 import { Rng } from '../core/rng';
 import { FAR_TILE, WorldBuilder, type SetPieceAnchor } from './builder';
 import { buildLaneGraph, type LaneGraph } from './lanes';
+import { grabPack } from '../render/assets';
 import { Horizon } from './horizon';
 import { Models } from './models';
 import { Terrain } from './terrain';
+import { decodeMap, mapHashOf } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
 import { joinData, type DistrictData } from './districts/data';
 
@@ -37,6 +40,9 @@ interface Chunk { mesh: THREE.Mesh; mass: number; full: number; box: THREE.Box3;
 interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean }
 
 export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number }
+/** Fingerprint of the map sources, put in by vite.config.ts. A baked map with another fingerprint is ignored. */
+declare const __MAP_HASH__: string | undefined;
+const BAKED = import.meta.glob<string>('../../public/assets/map.bin', { query: '?url', import: 'default', eager: true });
 /** Pure part: no renderer, no physics. Tests use this directly. */
 export function buildMap(seed = 1203, districts: readonly DistrictModule[] = DISTRICTS): BuiltMap { const s = mapSteps(seed, districts); for (;;) { const r = s.next(); if (r.done) return r.value; } }
 /** The same in slices. Yields progress 0..1. */
@@ -56,14 +62,14 @@ export class World implements IWorld {
   lanes!: Lane[]; roads!: RoadInfo[]; bounds!: { minX: number; maxX: number; minZ: number; maxZ: number };
   graph!: LaneGraph; skyway!: LaneGraph; terrain!: Terrain; anchors!: SetPieceAnchor[]; steam!: V3[]; spawns!: Record<string, SpawnPoint>;
   readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon;
-  readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** Longest slice in ms. */ longest: 0 };
-  private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
+  readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** 1 = came from map.bin */ baked: 0, /** Longest slice in ms. */ longest: 0 };
+  private fresh = false; private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
 
   /** `now` = false: nothing happens until you run steps() to the end (createWorldAsync does). */
-  constructor(private g: Partial<Game>, now = true, readonly districts: readonly DistrictModule[] = DISTRICTS) { this.data = joinData(districts.map((d) => d.data)); if (now) for (const _ of this.steps()) void _; }
+  constructor(private g: Partial<Game>, now = true, readonly districts: readonly DistrictModule[] = DISTRICTS, private packed: Uint8Array | null = null) { this.data = joinData(districts.map((d) => d.data)); if (now) for (const _ of this.steps()) void _; }
   *steps(): Generator<number> {
     const g = this.g, first = performance.now(); let t0 = first; const mark = () => { const t = performance.now(); this.stats.longest = Math.max(this.stats.longest, t - t0); }, go = () => { t0 = performance.now(); };
-    const map = mapSteps(1203, this.districts); let built: BuiltMap; for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } go();
+    let built: BuiltMap; if (this.packed) { built = decodeMap(this.packed); this.packed = null; this.stats.baked = 1; mark(); yield 0.5; } else { const map = mapSteps(1203, this.districts); for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } } go();
     const { b, graph, skyway, terrain, steam, ms } = built;
     this.graph = graph; this.skyway = skyway; this.terrain = terrain; this.lanes = graph.lanes; this.roads = graph.roads; this.bounds = b.bounds; this.anchors = b.anchors; this.steam = steam; this.spawns = b.spawns; this.groundY = b.groundY;
     this.horizon = new Horizon(g, terrain, b.waters);
@@ -72,7 +78,7 @@ export class World implements IWorld {
     const triangles = b.triangles;
     if (g.gfx) {
       const gfx = g.gfx; this.root.name = 'world'; let k = 0;
-      for (const p of terrain.meshSteps(gfx)) { mark(); yield 0.7 + p * 0.08; go(); } this.root.add(terrain.root);
+      for (const p of terrain.meshSteps(gfx)) { mark(); yield 0.7 + p * 0.08; go(); } this.root.add(terrain.root); this.fresh = true;
       for (const c of b.finishSteps()) {
         const m = new THREE.Mesh(c.geometry, gfx.material(c.variant)); m.name = `${c.variant}${c.far ? '-far' : ''}`; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m);
         const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
@@ -91,7 +97,7 @@ export class World implements IWorld {
     const view = this.g.gfx?.camera, cam = view?.position; if (!cam) return;
     for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)); t.near = d < (t.near ? FAR + 30 : FAR); if (t.sil) t.sil.visible = !t.near && d < CULL; }
     for (const c of this.chunks) { const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), lim = c.near ? DETAIL + 10 : DETAIL; c.near = !c.far && dx * dx + dz * dz < lim * lim; c.mesh.visible = !c.tile || c.tile.near; }
-    this.terrain.update(cam); this.models?.update(view); this.horizon.update(dt);
+    this.terrain.update(cam, this.fresh); this.fresh = false; this.models?.update(view); this.horizon.update(dt);
   }
   reset(): void { this.graph.time = 0; }
 
@@ -110,9 +116,14 @@ export class World implements IWorld {
 
 export const createWorld = (g: Game): World => new World(g);
 const breathe = (): Promise<void> => new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); });
+/** The baked island if there is one and it was made from exactly these sources. In development only with ?baked in the address (sources change all the time). ?live = never. */
+async function packedMap(): Promise<Uint8Array | null> {
+  const url = Object.values(BAKED)[0], q = typeof location === 'undefined' ? '' : location.search, want = typeof __MAP_HASH__ === 'string' ? __MAP_HASH__ : ''; if (!url || q.includes('live') || (import.meta.env?.DEV && !q.includes('baked'))) return null;
+  try { const b = new Uint8Array(await grabPack(url)), h = mapHashOf(b); if (h && (h === want || q.includes('baked'))) return b; console.warn(`map.bin does not fit these sources (${h}, want ${want}): building the island live`); } catch (e) { console.warn('map.bin: ' + (e as Error).message); } return null;
+}
 /** Builds the world without freezing the page: gives the browser a turn after about 25 ms of work, and a frame now and then. */
 export async function createWorldAsync(g: Partial<Game>, onProgress: (p: number, what: string) => void = () => {}): Promise<World> {
-  const w = new World(g, false); let t0 = performance.now(), shown = t0;
+  const w = new World(g, false, DISTRICTS, await packedMap()); let t0 = performance.now(), shown = t0;
   for (const p of w.steps()) { const t = performance.now(); if (t - t0 < 25) continue; onProgress(p, p < 0.17 ? 'Land' : p < 0.55 ? 'Streets' : p < 0.7 ? 'Concrete' : 'Lights'); if (t - shown > 60 && typeof requestAnimationFrame === 'function' && !document.hidden) { await new Promise((f) => requestAnimationFrame(f)); shown = performance.now(); } await breathe(); t0 = performance.now(); }
   return w;
 }

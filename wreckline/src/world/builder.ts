@@ -70,7 +70,7 @@ interface GroundPatch { pts: P2[]; minX: number; maxX: number; minZ: number; max
 
 const GCELL = 20;
 /** Baked ground: tiles of TILE x TILE cells of 0.5 m, only where somebody declared ground. */
-const TILE = 128, TCELL = 0.5, TOFF = 64;
+const TILE = 128, TCELL = 0.5, TOFF = 64, EMPTY = -32768;
 export const inPoly = (p: readonly P2[], x: number, z: number): boolean => {
   let c = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; }
@@ -365,16 +365,22 @@ export class WorldBuilder {
     for (let i = 0; i < l.length; i++) { const g = l[i]; if (x < g.minX || x > g.maxX || z < g.minZ || z > g.maxZ || (over && !g.over) || !inPoly(g.pts, x, z)) continue; const h = g.h(x, z); if (g.over && !over) { over = true; y = h; } else if (h > y) y = h; }
     return y;
   };
-  private tiles: (Float32Array | null)[] | null = null;
+  private tiles: (Int16Array | null)[] | null = null;
+  static readonly TILE_CELLS = TILE * TILE;
+  /** Baked ground tiles [index, heights in 1/128 m, EMPTY = nobody declared ground here]. */
+  groundTiles(): [number, Int16Array][] { const o: [number, Int16Array][] = []; this.tiles?.forEach((t, i) => { if (t) o.push([i, t]); }); return o; }
+  setGroundTiles(l: readonly [number, Int16Array][]): void { this.tiles = new Array(4 * TOFF * TOFF).fill(null); for (const [i, t] of l) this.tiles[i] = t; }
+  /** Set by bake.ts: the finished geometry comes from the file. */
+  baked: { triangles: number; chunks: Generator<FinishedChunk> } | null = null;
   /** Top of the drivable ground at street level (decks and roofs do not count): land, roads and declared patches. Two array reads once baked. */
   readonly groundY = (x: number, z: number): number => {
     const T = this.tiles; if (!T) return this.groundExact(x, z);
     const i = Math.floor(x / TCELL) + TOFF * TILE, j = Math.floor(z / TCELL) + TOFF * TILE, a = i >> 7, b = j >> 7, t = a >= 0 && b >= 0 && a < 2 * TOFF && b < 2 * TOFF ? T[b * 2 * TOFF + a] : null;
-    if (t) { const v = t[(j & 127) * TILE + (i & 127)]; if (v === v) return v; } return this.terrain ? this.terrain.groundY(x, z) : 0;
+    if (t) { const v = t[(j & 127) * TILE + (i & 127)]; if (v !== EMPTY) return v / 128; } return this.terrain ? this.terrain.groundY(x, z) : 0;
   };
-  /** Paint all patches into 0.5 m height tiles. Cells nobody declared stay NaN and fall through to the land. */
+  /** Paint all patches into 0.5 m height tiles. Cells nobody declared stay EMPTY and fall through to the land. */
   bakeGround(_bounds?: unknown): void {
-    const T: (Float32Array | null)[] = new Array(4 * TOFF * TOFF).fill(null), won = new Map<number, Uint8Array>(), xs: number[] = [], land = this.terrain;
+    const T: (Int16Array | null)[] = new Array(4 * TOFF * TOFF).fill(null), won = new Map<number, Uint8Array>(), xs: number[] = [], land = this.terrain;
     for (const over of [false, true]) for (const g of this.patches) {
       if (g.over !== over) continue; const p = g.pts;
       for (let j = Math.floor(g.minZ / TCELL), j1 = Math.floor(g.maxZ / TCELL); j <= j1; j++) {
@@ -385,11 +391,11 @@ export class WorldBuilder {
           let i = Math.ceil(xs[q] / TCELL - 0.5); const e = Math.floor(xs[q + 1] / TCELL - 0.5);
           while (i <= e) { // one run per tile
             const I = i + TOFF * TILE, ta = I >> 7, stop = Math.min(e, i + (TILE - 1 - (I & 127))); if (ta < 0 || ta >= 2 * TOFF) { i = stop + 1; continue; }
-            const id = tb * 2 * TOFF + ta; let t = T[id]; if (!t) T[id] = t = new Float32Array(TILE * TILE).fill(NaN); let w = over ? won.get(id) : undefined; if (over && !w) won.set(id, (w = new Uint8Array(TILE * TILE)));
+            const id = tb * 2 * TOFF + ta; let t = T[id]; if (!t) T[id] = t = new Int16Array(TILE * TILE).fill(EMPTY); let w = over ? won.get(id) : undefined; if (over && !w) won.set(id, (w = new Uint8Array(TILE * TILE)));
             for (let o = (J & 127) * TILE + (I & 127); i <= stop; i++, o++) {
-              const x = (i + 0.5) * TCELL, y = g.flat ?? g.h(x, z);
+              const x = (i + 0.5) * TCELL, y = Math.round((g.flat ?? g.h(x, z)) * 128);
               if (w) { if (!w[o]) { w[o] = 1; t[o] = y; } else if (y > t[o]) t[o] = y; }
-              else { const old = t[o], low = old === old ? old : land ? land.groundY(x, z) : 0; t[o] = y > low ? y : low; }
+              else { const old = t[o], low = old !== EMPTY ? old : land ? Math.round(land.groundY(x, z) * 128) : 0; t[o] = y > low ? y : low; }
             }
           }
         }
@@ -419,7 +425,7 @@ export class WorldBuilder {
   isClear(x: number, z: number, margin = 0): boolean { for (const p of this.keepClear) { if (inPoly(p, x, z)) return false; if (margin > 0) for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (segDist(p[j], p[i], x, z) < margin) return false; } return true; }
 
   // ---------------------------------------------------------------- output
-  get triangles(): number { let n = 0; for (const s of this.sinks.values()) n += (s.nm + s.nd) / 3; return n; }
+  get triangles(): number { if (this.baked) return this.baked.triangles; let n = 0; for (const s of this.sinks.values()) n += (s.nm + s.nd) / 3; return n; }
   /** Pour chunks with little in them into a neighbour of the same variant, so they do not cost a draw call each. */
   private tidy(): void {
     const min = { world: 1500, road: 900, terrain: 1 };
@@ -435,6 +441,7 @@ export class WorldBuilder {
   /** Geometry per chunk. `massCount` = number of indices to draw when far away (big shapes only). */
   finish(): FinishedChunk[] { return [...this.finishSteps()]; }
   *finishSteps(): Generator<FinishedChunk> {
+    if (this.baked) { yield* this.baked.chunks; return; }
     this.tidy();
     for (const s of this.sinks.values()) {
       if (!s.nm && !s.nd) continue;

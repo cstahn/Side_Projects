@@ -17,7 +17,7 @@ Project root: `/home/user/Side_Projects/wreckline`. Read these first, in this or
 - Randomness in game logic comes from `g.rng`, never `Math.random()` (visual-only sparkle may use it).
 
 ## Machine etiquette (4 cores, no graphics card, many agents at once)
-- **Browser, Blender or long CPU jobs go through the lock:** `tools/lock.sh <command...>`. At most 3 run at once. Never leave a browser or server running when you finish. Stop only processes you started.
+- **Browser, Blender or long CPU jobs go through the lock:** `tools/lock.sh <command...>`. At most 2 run at once. **Vitest counts as heavy too:** run it as `tools/lock.sh npx vitest run <your files> --maxWorkers=1`. The machine ran out of memory once. Never leave a browser or server running when you finish. Stop only processes you started.
 - Keep each check under about a minute. No `sleep` loops.
 - Scratch files go in `/tmp/claude-0/s/826104784036/scratchpad/<your-name>/`.
 

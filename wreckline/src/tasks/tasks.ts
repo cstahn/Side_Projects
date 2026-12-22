@@ -15,7 +15,6 @@ import { clamp } from '../core/math';
 import { reward } from './economy';
 import { allSites } from '../modes/crash/list';
 import { Collect } from './collect';
-import { GLASSHOUSE_FINDS } from './finds';
 import { Gear } from './gear';
 import { Job, Scrap, type Finish, type Kit } from './job';
 import { LaneDriver, roadPoint, Trail, type Route } from './road';
@@ -50,7 +49,7 @@ class TaskSystem implements Tasks, Kit {
   private sinceReset = 9; private sinceBoom = 9; private dirV: V3 = { x: 0, y: 0, z: -1 }; private blackout = new Blackout(); private first = true;
 
   constructor(readonly g: Game) {
-    this.gear = new Gear(g); this.collect = new Collect(g); this.collect.fallback = GLASSHOUSE_FINDS; this.scrap = new Scrap(g);
+    this.gear = new Gear(g); this.collect = new Collect(g); this.scrap = new Scrap(g);
     this.jobs = [new Runaway(this), new Cargo(this), new Repo(this), new RoadBoss(this), new Domino(this), new Showtime(this), new Bowling(this), new LightsOut(this)]; for (const id of TASK_IDS) this.skills[id] = 0.35;
     const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K], j: Job) => void) => g.events.on(k, (e) => { if (this.job && g.playing) f(e, this.job); });
     on('wreck', (e, j) => j.wreck?.(e)); on('smash', (e, j) => j.smash?.(e)); on('impact', (e, j) => j.impact?.(e)); on('nearMiss', (e, j) => j.nearMiss?.(e)); on('land', (e, j) => j.land?.(e));

@@ -25,7 +25,7 @@ export class Director {
     const hit = (k: number, at: V3) => { if (this.mode === 'off') return; const d = Math.hypot(at.x - this.p.x, at.z - this.p.z), f = clamp(1.25 - d / 70, 0, 1); this.trauma = Math.min(1, this.trauma + k * f); };
     g.events.on('explosion', (e) => hit(clamp(e.radius / 22, 0.25, 0.8), e.pos)); g.events.on('setPieceLanded', (e) => hit(1, e.pos)); g.events.on('wreck', (e) => hit(0.1 + 0.08 * e.force, e.pos)); g.events.on('impact', (e) => { const me = e.a.kind === 'player' || e.b?.kind === 'player'; if (e.speed > 6) hit((me ? 0.5 : 0.16) * clamp(e.speed / 26, 0, 1), e.point); });
   }
-  off(): void { if (this.mode === 'off') return; this.mode = 'off'; this.cutT = 0; this.shot = null; this.trauma = 0; const c = this.g.camera; c.mode = 'chase'; c.cut(); }
+  off(): void { if (this.mode === 'off') return; this.mode = 'off'; this.cutT = 0; this.shot = null; this.trauma = 0; if (this.g.playing) { this.g.camera.mode = 'chase'; this.g.camera.cut(); } }
   private cut(): void { this.snap = true; this.g.camera.cut(); }
   /** One move of the guide. */
   play(s: Shot): void { this.mode = 'shot'; this.shot = s; this.shotT = 0; this.cut(); }
@@ -65,18 +65,27 @@ export class Director {
     if (q > 0.0005) { cam.position.x += noise(T, 1) * q * 0.35; cam.position.y += noise(T, 5) * q * 0.3; cam.position.z += noise(T, 9) * q * 0.35; cam.rotateX(noise(T, 13) * q * 0.03); cam.rotateY(noise(T, 17) * q * 0.03); roll += noise(T, 21) * q * 0.05; } if (roll) cam.rotateZ(roll);
     const f = this.fov * (cam.aspect > 1.9 ? 0.94 : 1); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
   }
+  /** How good a place is: 2 = far enough away with nothing in between. Buses count as walls when they stand in front of the lens. */
+  private view(at: V3, yaw: number, pitch: number, dist: number, me: Vehicle): number {
+    const r = this.reach(at, yaw, pitch, dist), c = this.spot(at, yaw, pitch, dist * r, this.c); let s = r * 2; for (const o of this.g.vehicles.list) {
+      if (o === me) continue; const h = o.def.half, x = o.pos.x - c.x, y = o.pos.y + h.y - c.y, z = o.pos.z - c.z, d = Math.hypot(x, y, z); if (d < h.z + 2.2) s -= 0.8; else if (d < dist && h.y > 0.8) { const lx = at.x - c.x, ly = at.y - c.y, lz = at.z - c.z, l = Math.hypot(lx, ly, lz) || 1, t = (x * lx + y * ly + z * lz) / l; if (t > 0 && t < l - 2.5 && Math.hypot(x - (lx / l) * t, y - (ly / l) * t, z - (lz / l) * t) < h.y + 0.6) s -= 0.6; }
+    } return s;
+  }
+  /** Step back at once, to see everything fly. */
+  recoil(): void { this.punch = 0; this.wide = 1; if (this.mode !== 'wreck' || this.cutT > 0) return; this.dist = 17; this.pitch = 0.5; this.free = 1; this.g.camera.cut(); }
+  private wide = 0;
   private chase(cdt: number, realDt: number, alpha: number, steering: boolean, snap: boolean): void {
     const g = this.g, v: Vehicle = g.vehicles.player, at = this.o; at.x = lerp(v.prevPos.x, v.pos.x, alpha); at.y = lerp(v.prevPos.y, v.pos.y, alpha) + 1; at.z = lerp(v.prevPos.z, v.pos.z, alpha);
     const hs = Math.hypot(v.vel.x, v.vel.z); this.punch = Math.max(0, this.punch - realDt * 0.55);
     // turn: with the flight while it flies, towards the next trouble when it lies still
     let want = this.yaw, rate = 0; if (hs > 6) { want = headingOf(v.vel.x, v.vel.z); rate = steering ? 0.55 : 1.1; } else if (this.interest) { const dx = this.interest.x - at.x, dz = this.interest.z - at.z; if (Math.hypot(dx, dz) > 5) { want = headingOf(dx, dz); rate = steering ? 0.12 : 0.6; } }
     const dy = wrapPi(want - this.yaw); this.yaw += clamp(dy * 1.6, -rate, rate) * cdt;
-    const calm = clamp(1 - hs / 9, 0, 1) * (1 - this.punch); // lying still: look down on the crossing and see who is coming
-    let pitch = 0.36 - this.punch * 0.12 + calm * 0.17, dist = 11.5 + calm * 4 + clamp(hs * 0.1, 0, 3.4) - this.punch * 3.4 + clamp(v.pos.y - g.world.groundY(v.pos.x, v.pos.z), 0, 8) * 0.35;
-    // a clear line: climb over what is in the way before moving in
-    let r = this.reach(at, this.yaw, pitch, dist); for (let k = 0; k < 4 && r < 0.8; k++) { pitch += 0.22; r = Math.max(r, this.reach(at, this.yaw, pitch, dist)); }
-    this.spot(at, this.yaw, pitch, dist * r, this.c); for (const o of g.vehicles.list) if (o !== v && Math.hypot(o.pos.x - this.c.x, o.pos.y + 1 - this.c.y, o.pos.z - this.c.z) < 5) { pitch += 0.25; dist += 1.5; break; }
-    if (snap) { this.free = r; } else { this.pitch = damp(this.pitch, pitch, 3.2, cdt); this.dist = damp(this.dist, dist, 3, cdt); }
+    const calm = clamp(1 - hs / 9, 0, 1) * (1 - this.punch); this.wide = Math.max(0, this.wide - realDt * 0.7); // lying still: look down on the crossing and see who is coming
+    const pitch0 = 0.36 - this.punch * 0.12 + calm * 0.17 + this.wide * 0.14, dist = (11.5 + calm * 4 + clamp(hs * 0.1, 0, 3.4) - this.punch * 3.4 + this.wide * 6 + clamp(v.pos.y - g.world.groundY(v.pos.x, v.pos.z), 0, 8) * 0.35);
+    // a clear line: over what is in the way, and only if that does not help, round it
+    let pitch = pitch0, top = -1e9, turn = 0; for (let k = 0; k < 9; k++) { const up = k < 5 ? k * 0.2 : 0.25, dy2 = k < 5 ? 0 : (k & 1 ? 1 : -1) * (k < 7 ? 0.6 : 1.2); if (k >= 5 && top > 1.1) break; const q = this.view(at, this.yaw + dy2, pitch0 + up, dist, v) - up * 0.7 - Math.abs(dy2) * 0.35; if (q > top + 0.02) { top = q; pitch = pitch0 + up; turn = dy2; } }
+    if (turn) this.yaw += clamp(turn, -1.6, 1.6) * cdt * (steering ? 0.8 : 1.6);
+    if (!snap) { this.pitch = damp(this.pitch, pitch, 3.6, cdt); this.dist = damp(this.dist, dist, 3, cdt); } else { this.pitch = pitch; this.dist = dist; this.free = this.reach(at, this.yaw, pitch, dist); }
     const now = this.reach(at, this.yaw, this.pitch, this.dist); this.free = now < this.free ? now : damp(this.free, now, 3, realDt); this.spot(at, this.yaw, this.pitch, this.dist * this.free, this.p);
     const lead = 1.5 + clamp(hs * 0.05, 0, 1.5); this.look.x = at.x - Math.sin(this.yaw) * lead; this.look.y = at.y + 0.2; this.look.z = at.z - Math.cos(this.yaw) * lead;
   }

@@ -47,8 +47,10 @@ export interface Rig {
   g: Game; modes: Modes; respawn: Respawn; input: FakeInput; rivals: Rivals; calls: string[]; sounds: string[]; hints: (string | null)[]; log: { k: keyof EventMap; e: any }[]; warp: TimeWarp; crane: SetPieceInfo;
   start(mode: ModeId, id?: string): void; frame(n?: number): void; secs(s: number): void; until(f: () => boolean, max: number): boolean; menu(): void; drive(f: ((dt: number) => void) | null): void; /** The real test driver from src/debug. */ bot(style: BotStyle | null, seed?: number): void; of<K extends keyof EventMap>(k: K): EventMap[K][]; listeners(): number;
 }
-let ready: Promise<unknown> | null = null;
-export async function rig(seed = 3): Promise<Rig> {
+let ready: Promise<unknown> | null = null, one: (Rig & { renew(seed: number): void }) | null = null;
+/** The whole game without a picture. Building the city takes seconds, so a test file has one and every test gets it wiped clean. */
+export async function rig(seed = 3): Promise<Rig> { if (one) { one.renew(seed); return one; } return (one = await build(seed)); }
+async function build(seed: number): Promise<Rig & { renew(seed: number): void }> {
   await (ready ??= initRapier()); const events = new Events(), physics = new Physics(events), rng = new Rng(seed), time = { now: 0, real: 0, scale: 1, frame: 0 }, input = new FakeInput(), calls: string[] = [], sounds: string[] = [], hints: (string | null)[] = [], log: Rig['log'] = [];
   const warp = new TimeWarp({ v: { slowmo: true } } as never), noop = () => {};
   const g = {
@@ -57,7 +59,7 @@ export async function rig(seed = 3): Promise<Rig> {
     audio: { play: (n: string) => sounds.push(n), setMusicEnergy: noop }, haptics: { pulse: noop }, camera: { mode: 'chase', look: { yaw: 0, pitch: 0, dist: 7 }, addShake: noop, cut: noop }, gfx: undefined,
     ui: { screen: 'menu', callout: (a: string, b?: string) => calls.push(b ? `${a} | ${b}` : a), hint: (t: string | null) => hints.push(t), tag: noop }, startRun, endRun, setPaused(p: boolean) { (g as any).paused = p; },
   } as any as Game;
-  const gfx = { post: { fade: 0, wreck: 0 }, camera: { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }, updateMatrixWorld: noop, position: { x: 0, y: 2, z: 0, set: noop }, up: { set: noop }, lookAt: noop, fov: 50, updateProjectionMatrix: noop } };
+  const gfx = { post: { fade: 0, wreck: 0 }, camera: { matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }, updateMatrixWorld: noop, position: { x: 0, y: 2, z: 0, set: noop }, up: { set: noop }, lookAt: noop, rotateX: noop, rotateY: noop, rotateZ: noop, fov: 50, updateProjectionMatrix: noop } };
   (g as any).vehicles = createVehicles(g); (g as any).props = createProps(g); (g as any).setpieces = createSetPieces(g); (g as any).world = createWorld(g); (g as any).traffic = createTraffic(g); (g as any).tasks = createTasks(g); (g as any).score = createScore(g); (g as any).gfx = gfx; const rivals = createRivals(g); (g as any).rivals = rivals; const modes = new Modes(g); (g as any).modes = modes; const respawn = new Respawn(g);
   for (const k of ['record', 'raceLap', 'raceFinish', 'playerWrecked', 'playerReset', 'runEnd', 'toast'] as (keyof EventMap)[]) events.on(k, (e) => log.push({ k, e }));
   let driver: ((dt: number) => void) | null = null, seedNow = seed; const robot = new Bot(g), bot = { id: 'bot', fixedUpdate: (dt: number) => (driver ? driver(dt) : robot.fixedUpdate(dt)), reset: () => robot.reset() }, cam = { id: 'cam', update: () => { const p = g.vehicles.player; g.gfx.camera.position.x = p.pos.x - p.fwd.x * 6; g.gfx.camera.position.z = p.pos.z - p.fwd.z * 6; } };
@@ -70,7 +72,8 @@ export async function rig(seed = 3): Promise<Rig> {
   }
   function endRun(): void { if (!g.playing) return; (g as any).playing = false; events.emit('runEnd', { mode: modes.view.mode }); (g.ui as any).screen = 'results'; }
   function step(): void { const dt = 1 / 60; for (const s of S) s.fixedUpdate?.(dt); physics.step(dt); for (const s of S) s.postPhysics?.(dt); if (g.playing) time.now += dt; }
-  const r: Rig = {
+  const r: Rig & { renew(seed: number): void } = {
+    renew(sd) { r.menu(); r.frame(3); driver = null; robot.enable(false); input.override = null; input.flush(); seedNow = sd; rng.seed(sd); calls.length = sounds.length = hints.length = log.length = 0; g.save.reset(); g.settings.v.routeHelp = undefined as never; (g.vehicles as any).setPlayerCar('rivet'); g.rivals.clear(); rivals.visitors = 3; modes.result = null; (modes as any).seen.clear(); modes.fromRoam = modes.fromMenu = false; g.setpieces.restore(); g.props.restore(); },
     robot,
     g, modes, respawn, input, rivals, calls, sounds, hints, log, warp, get crane() { return g.setpieces.list.find((x) => x.id === 'crane')!; }, start: startRun,
     frame(n = 1) { for (let i = 0; i < n; i++) { const real = 1 / 60; time.real += real; time.frame++; time.scale = g.paused ? 0 : warp.update(real); acc += real * time.scale; while (acc >= 1 / 60 - 1e-9) { step(); acc -= 1 / 60; } for (const s of S) s.update?.(real * time.scale, real, 1); } },

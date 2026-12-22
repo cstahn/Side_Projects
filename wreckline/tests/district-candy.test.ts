@@ -1,4 +1,5 @@
 /** Candy Coast: streets, ground, ways through, set pieces, data. Builds only this district. */
+import { statSync } from 'node:fs';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { Events } from '../src/core/events';
 import { Layer } from '../src/core/contracts';
@@ -14,7 +15,7 @@ import { buildMap, type BuiltMap } from '../src/world/world';
 import { along, lengthOf } from '../src/world/roads';
 import { LINKS } from '../src/world/districts/plan';
 import { candy } from '../src/world/districts/candy';
-import { DECK, DODGEMS, DRAIN, MINE, PLANK, TOWN } from '../src/world/districts/candy-plan';
+import { DECK, MINE, PLANK, TOWN } from '../src/world/districts/candy-plan';
 import type { Boardwalk, FerrisWheel, GiantCone } from '../src/world/setpieces/candy';
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -98,4 +99,14 @@ describe('set pieces', () => {
   });
   test('an explosion or a hard hit sets them off too', () => { ph.explode({ x: 60, y: DECK + 1, z: 846 }, 14, 14, 1); step(3); expect(find('wheel-candy').phase).not.toBe('idle'); find('wheel-candy').restore(); });
 });
-void DODGEMS; void DRAIN;
+describe('data and budgets', () => {
+  const D = candy.data!, y = (p: { x: number; z: number; y?: number }) => p.y ?? map.b.groundY(p.x, p.z);
+  test('static triangles, props, model pack', () => { console.log(`budget: ${map.b.triangles} triangles, ${map.b.props.length} props, ${map.b.lamps.length} lamps, ${map.b.colliderDefs.length} colliders, pack ${(statSync('public/assets/map_candy.bin').size / 1024).toFixed(0)} KB`); expect(map.b.triangles).toBeLessThan(160_000); expect(map.b.props.length).toBeGreaterThan(400); expect(map.b.props.length).toBeLessThanOrEqual(900); expect(statSync('public/assets/map_candy.bin').size).toBeLessThan(900 * 1024); });
+  test('numbers of everything, no id twice', () => { const n = (k: string) => D.collectibles.filter((c) => c.kind === k).length, ids = [...D.sites, ...D.races, ...D.collectibles, ...D.landmarks].map((q) => q.id); expect(new Set(ids).size).toBe(ids.length); expect([D.sites.length, D.races.length, n('billboard'), n('gate'), n('jump')]).toEqual([3, 4, 10, 10, 3]); expect(D.landmarks.length).toBeGreaterThanOrEqual(8); expect(new Set(D.races.map((r) => r.type)).size).toBeGreaterThanOrEqual(3); });
+  test('spawns, race starts and checkpoints stand on something with room for a car', () => {
+    const bad: string[] = [], spot = (n: string, p: { x: number; z: number; y?: number }, h = 0, room = true) => { const q = y(p), hit = ph.ray({ x: p.x, y: q + 1.2, z: p.z }, down, 4, HARD); if (!hit || Math.abs(hit.point.y - q) > 0.35) bad.push(`${n}: floor ${hit?.point.y.toFixed(2)} but y ${q.toFixed(2)}`); const b = room && blocked({ x: p.x, y: q, z: p.z }, h); if (b) bad.push(`${n}: ${b}`); };
+    for (const [n, s] of Object.entries(map.b.spawns)) spot(n, s.pos, s.heading); for (const r of D.races) { spot(r.id, r.start, r.start.heading); r.checkpoints.forEach((c, i) => spot(`${r.id} ${i} ${c.name}`, c)); for (let k = 0; k < 4; k++) { const d = 6 + k * 9, p = { x: r.start.x + Math.sin(r.start.heading) * d, z: r.start.z + Math.cos(r.start.heading) * d }; spot(`${r.id} grid ${k}`, p, r.start.heading); } }
+    for (const l of D.landmarks) spot(l.id, l.at); for (const s of D.sites) { spot(`${s.id} ring`, s.ring); spot(`${s.id} launch`, s.launch, s.launch.heading); } for (const c of D.collectibles) if (c.kind !== 'jump') spot(c.id, c.pos, c.heading ?? 0); expect(bad).toEqual([]);
+  });
+  test('no prop on the three jump lines after the take-off', () => { const near = (x: number, z: number, r: number) => map.b.props.filter((p) => Math.hypot(p.x - x, p.z - z) < r).map((p) => p.type); expect(near(139, 800, 8).concat(near(-217, 811, 6))).toEqual([]); });
+});

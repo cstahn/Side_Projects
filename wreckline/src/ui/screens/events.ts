@@ -1,9 +1,9 @@
 /** Event select: one card per event, with its real course (or its corner of the real street map), stars, best score and what the next star asks for. */
 import type { IWorld } from '../../core/contracts';
 import { EVENTS, starText, type EventDef } from '../../modes/events';
-import { buildCourse } from '../../modes/courses';
+import { ladder } from '../../modes/duel';
 import type { V3 } from '../../core/types';
-import { anim, btn, commas, el, ordinal } from '../dom';
+import { anim, btn, commas, el, hex, ordinal } from '../dom';
 import { icon } from '../icons';
 import { DISTRICT, rgba } from '../palette';
 import { raceEvents } from '../places';
@@ -12,16 +12,14 @@ import { Purse, header, stars, type Screen, type Shell } from './common';
 const NAMES = { race: 'RACE', arena: 'ARENA', pileup: 'PILE-UP', roam: 'FREE ROAM' } as const;
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 
-const courses = new Map<string, { lanes: unknown; pts: V3[]; closed: boolean } | null>();
-/** The way a race goes. Worked out once per map; a race that cannot be worked out simply shows its streets. */
-function courseOf(w: IWorld, ev: EventDef): { pts: V3[]; closed: boolean; gates?: boolean; loose?: boolean } | null {
-  if (ev.race && ev.race.checkpoints.length > 1) { const R = ev.race, C = R.checkpoints.map((c) => ({ x: c.x, y: 0, z: c.z })); return { pts: R.type === 'circuit' ? C : [{ x: R.start.x, y: 0, z: R.start.z }, ...C], closed: R.type === 'circuit', gates: true, loose: R.type === 'scramble' }; }
-  if (!ev.course) return null; const had = courses.get(ev.id); if (had && had.lanes === w.lanes) return had;
-  try { const c = buildCourse(w, ev.id, ev.name, ev.district, ev.course), r = c && c.points.length > 2 ? { lanes: w.lanes, pts: c.points.map((p) => ({ x: p.x, y: 0, z: p.z })), closed: c.closed } : null; courses.set(ev.id, r); return r; } catch { courses.set(ev.id, null); return null; }
+interface Way { pts: V3[]; closed: boolean; loose: boolean }
+/** Open-city races are a list of checkpoints; the streets between them are up to you. */
+function courseOf(ev: EventDef): Way | null {
+  const R = ev.race; if (!R || R.checkpoints.length < 2) return null; const C = R.checkpoints.map((c) => ({ x: c.x, y: 0, z: c.z })); return { pts: R.type === 'circuit' ? C : [{ x: R.start.x, y: 0, z: R.start.z }, ...C], closed: R.type === 'circuit', loose: R.type === 'scramble' };
 }
 /** Streets of the district in neon, seen at a slant like a table map. Races show their line on top. */
 export function thumb(c: HTMLCanvasElement, w: IWorld, ev: EventDef, locked: boolean): void {
-  const W = c.width, H = c.height, x = c.getContext('2d')!, neon = locked ? '#7a84b8' : DISTRICT[ev.district].neon, seed = hash(ev.id), course = courseOf(w, ev), TILT = 0.74;
+  const W = c.width, H = c.height, x = c.getContext('2d')!, neon = locked ? '#7a84b8' : DISTRICT[ev.district].neon, seed = hash(ev.id), course = courseOf(ev), TILT = 0.74;
   const sky = x.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, rgba(neon, locked ? 0.05 : 0.2)); sky.addColorStop(1, 'rgba(8,9,28,.2)'); x.clearRect(0, 0, W, H); x.fillStyle = sky; x.fillRect(0, 0, W, H); if (!w.lanes.length) return;
   let mx = 0, mz = 0, k = 1, a = 0;
   if (course) {                                                       // turn the long side of the course sideways and fit it
@@ -32,12 +30,8 @@ export function thumb(c: HTMLCanvasElement, w: IWorld, ev: EventDef, locked: boo
   const span = W / k; x.save(); x.translate(W / 2, H * (course ? 0.5 : 0.56)); x.scale(k, k * TILT); x.rotate(a); x.translate(-mx, -mz); x.lineCap = x.lineJoin = 'round';
   const path = () => { x.beginPath(); for (const l of w.lanes) { const p = l.pts; if (Math.abs(p[0].x - mx) > span * 1.6 || Math.abs(p[0].z - mz) > span * 1.6) continue; x.moveTo(p[0].x, p[0].z); for (let i = 1; i < p.length; i++) x.lineTo(p[i].x, p[i].z); } };
   if (course) x.globalAlpha = 0.42; path(); x.strokeStyle = rgba(neon, 0.16); x.lineWidth = 11 + 14 / k; x.stroke(); x.strokeStyle = rgba(neon, 0.22); x.lineWidth = 11 + 7 / k; x.stroke(); x.strokeStyle = neon; x.lineWidth = 11 + 3 / k; x.stroke(); path(); x.strokeStyle = '#0d0f2c'; x.lineWidth = 11; x.stroke(); x.globalAlpha = 1;
-  if (course?.gates) gates(x, course.pts, course.closed, !!course.loose, k, a, TILT, locked);
-  else if (course) {
-    const P = course.pts, line = () => { x.beginPath(); x.moveTo(P[0].x, P[0].z); for (let i = 1; i < P.length; i++) x.lineTo(P[i].x, P[i].z); if (course.closed) x.closePath(); };
-    line(); x.strokeStyle = rgba(neon, 0.35); x.lineWidth = 20 / k; x.stroke(); x.strokeStyle = '#0a0a1c'; x.lineWidth = 11 / k; x.stroke(); x.strokeStyle = locked ? '#a5aed8' : '#fff'; x.lineWidth = 6 / k; x.stroke();
-    const d = Math.hypot(P[1].x - P[0].x, P[1].z - P[0].z) || 1, nx = -(P[1].z - P[0].z) / d, nz = (P[1].x - P[0].x) / d; x.lineCap = 'butt'; x.strokeStyle = '#ff9a3c'; x.lineWidth = 8 / k; x.beginPath(); x.moveTo(P[0].x - (nx * 15) / k, P[0].z - (nz * 15) / k); x.lineTo(P[0].x + (nx * 15) / k, P[0].z + (nz * 15) / k); x.stroke();
-  } else if (ev.mode !== 'roam') { x.strokeStyle = '#fff'; x.lineWidth = 3 / k; const R = (ev.mode === 'arena' ? 62 : 34) / k; x.setLineDash(ev.mode === 'arena' ? [] : [9 / k, 7 / k]); x.beginPath(); x.arc(mx, mz, R, 0, 7); x.stroke(); x.setLineDash([]); }
+  if (course) gates(x, course.pts, course.closed, course.loose, k, a, TILT, locked);
+  else if (ev.mode !== 'roam') { x.strokeStyle = '#fff'; x.lineWidth = 3 / k; const R = (ev.mode === 'arena' ? 62 : 34) / k; x.setLineDash(ev.mode === 'arena' ? [] : [9 / k, 7 / k]); x.beginPath(); x.arc(mx, mz, R, 0, 7); x.stroke(); x.setLineDash([]); }
   x.restore();
 }
 
@@ -54,21 +48,39 @@ const KIND = { circuit: 'CIRCUIT', sprint: 'SPRINT', scramble: 'SCRAMBLE' } as c
 /** "CIRCUIT, 3 LAPS" */
 const raceKind = (e: EventDef): string => (e.race ? (e.duel ? 'DUEL' : KIND[e.race.type]) + (e.race.type === 'circuit' ? `, ${e.race.laps} LAP${e.race.laps === 1 ? '' : 'S'}` : e.race.type === 'scramble' ? ', ANY ORDER' : '') : '');
 
+type Kind = 'all' | 'circuit' | 'sprint' | 'scramble' | 'duel';
+const KINDS: readonly (readonly [Kind, string])[] = [['all', 'ALL'], ['circuit', 'CIRCUIT'], ['sprint', 'SPRINT'], ['scramble', 'SCRAMBLE'], ['duel', 'DUEL']];
+/** A duel card has a face-off instead of a map: the rival's colour, the way it looks on every map and list. */
+function faceOff(c: HTMLCanvasElement, color: string, wins: number): void {
+  const x = c.getContext('2d')!, W = c.width, H = c.height; const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, rgba(color, 0.5)); g.addColorStop(1, 'rgba(8,9,28,.3)'); x.fillStyle = g; x.fillRect(0, 0, W, H); x.lineJoin = 'round';
+  for (let i = 0; i < 9; i++) { x.fillStyle = rgba(color, 0.05 + i * 0.012); x.beginPath(); x.moveTo(i * 52 - 60, H); x.lineTo(i * 52 + 40, 0); x.lineTo(i * 52 + 58, 0); x.lineTo(i * 52 - 42, H); x.fill(); }
+  const arrow = (px: number, py: number, r: number, col: string, turn: number) => { x.save(); x.translate(px, py); x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.3); x.lineTo(r, r); x.lineTo(0, r * 0.45); x.lineTo(-r, r); x.closePath(); x.lineWidth = r * 0.3; x.strokeStyle = '#05050f'; x.stroke(); x.fillStyle = col; x.fill(); x.restore(); };
+  arrow(W * 0.36, H * 0.56, 46, '#ffffff', 0.5); arrow(W * 0.64, H * 0.46, 46, color, 0.5); if (wins >= 3) { x.strokeStyle = '#ffb719'; x.lineWidth = 12; x.beginPath(); x.moveTo(W * 0.56, H * 0.48); x.lineTo(W * 0.63, H * 0.62); x.lineTo(W * 0.78, H * 0.28); x.stroke(); }
+}
+
 export class Events implements Screen {
-  readonly root = el('section', 'scr s-events'); private track = el('div', 'cards'); private purse: Purse; private h: HTMLElement; private built = ''; private todo: (() => void)[] = [];
-  constructor(private sh: Shell) { this.purse = new Purse(sh); this.h = header(sh, 'RACE', this.purse.root); this.root.append(this.h, this.track); }
-  enter(): void {
-    const { sh } = this, g = sh.g, d = g.save.d, m = sh.eventMode, L = (m === 'race' ? [...raceEvents(g)] : EVENTS.filter((e) => e.mode === m)).sort((a, b) => a.level - b.level); this.purse.sync(); this.h.querySelector('h1')!.textContent = NAMES[m];
-    const next = L.findIndex((e) => d.level >= e.level && !d.events[e.id]);
-    this.todo.length = 0; this.track.replaceChildren(...L.map((e, i) => {
-      const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district], kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && e.goals && have < 3 ? starText(e)[have] : ''; cv.width = 420; cv.height = 240; this.todo.push(() => thumb(cv, g.world, e, !open));
+  readonly root = el('section', 'scr s-events'); private track = el('div', 'cards'); private purse: Purse; private h: HTMLElement; private built = ''; private todo: (() => void)[] = []; private kinds = el('div', 'map-lay'); private kind: Kind = 'all';
+  constructor(private sh: Shell) {
+    for (const [k, t] of KINDS) { const b = btn({ cls: 'chipb nav', label: t, act: () => { sh.sound('tap'); this.kind = k; this.fill(); } }); b.dataset.id = k; this.kinds.append(b); }
+    this.purse = new Purse(sh); this.h = header(sh, 'RACE', this.kinds, this.purse.root); this.root.append(this.h, this.track);
+  }
+  enter(): void { this.purse.sync(); this.fill(); }
+  tab(d: -1 | 1): void { if (this.sh.eventMode !== 'race') return; const i = KINDS.findIndex((k) => k[0] === this.kind); this.kind = KINDS[(i + d + KINDS.length) % KINDS.length][0]; this.sh.sound('move'); this.fill(); this.sh.refocus(); }
+  private fill(): void {
+    const { sh } = this, g = sh.g, d = g.save.d, m = sh.eventMode, race = m === 'race', K = race ? this.kind : 'all'; this.h.querySelector('h1')!.textContent = NAMES[m]; this.kinds.classList.toggle('off', !race); for (const b of this.kinds.children as unknown as HTMLElement[]) b.classList.toggle('on', b.dataset.id === K);
+    const L = (race ? [...raceEvents(g)] : EVENTS.filter((e) => e.mode === m)).filter((e) => K === 'all' || e.race?.type === K).sort((a, b) => a.level - b.level), next = L.findIndex((e) => d.level >= e.level && !d.events[e.id]);
+    this.todo.length = 0; const cards = L.map((e, i) => {
+      const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && e.goals && have < 3 ? starText(e)[have] : ''; cv.width = 420; cv.height = 240; this.todo.push(() => thumb(cv, g.world, e, !open));
       const c = btn({ cls: `card nav${open ? '' : ' locked'}${i === Math.max(0, next) ? ' first' : ''}`, act: () => { if (open) sh.play(e.mode, e.id); else { sh.sound('no'); sh.note('LOCKED', `OPENS AT LEVEL ${e.level}`, 'bad'); anim(c, SHAKE, 260); } } },
         cv, el('div', 'card-t', el('small', '', kind || D.name.toUpperCase()), el('b', '', e.name.toUpperCase()), el('span', '', e.blurb), goal ? el('em', '', icon('star'), goal) : null),
         open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', s.place ? `${s.place}${ordinal(s.place)}  ` : '', commas(s.best)) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${e.level}`)));
       c.style.setProperty('--c', open ? D.neon : '#7a84b8'); return c;
-    }));
-    if (this.built !== m) { this.built = m; this.track.scrollLeft = 0; }
-    [...this.track.children].slice(0, 5).forEach((e, i) => anim(e, [{ transform: 'translateX(80px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 280, undefined, 'backwards', i * 45));
+    });
+    if (race && (K === 'all' || K === 'duel')) for (const r of ladder(d)) {
+      const col = hex(r.color), cv = el('canvas', 'card-c'); cv.width = 420; cv.height = 240; this.todo.push(() => faceOff(cv, col, r.wins)); const c = btn({ cls: 'card nav', act: () => sh.play('race', 'duel-' + r.key) }, cv, el('div', 'card-t', el('small', '', 'DUEL, ONE ON ONE'), el('b', '', r.name.toUpperCase()), el('span', '', r.wins >= 3 ? 'Beaten three times. Still wants another.' : 'Three wins, and this is yours:'), r.wins >= 3 ? null : el('em', '', icon('trophy'), r.prize)), el('div', 'card-f', stars(r.wins), el('span', 'best new', r.wins >= 3 ? '' : `${r.wins} OF 3`))); c.style.setProperty('--c', col); cards.push(c);
+    }
+    this.track.replaceChildren(...cards); if (!this.track.querySelector('.first')) cards[0]?.classList.add('first'); const key = m + K; if (this.built !== key) { this.built = key; this.track.scrollLeft = 0; }
+    cards.slice(0, 5).forEach((e, i) => anim(e, [{ transform: 'translateX(80px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 280, undefined, 'backwards', i * 45));
   }
   /** The maps are drawn one per frame, so opening the screen never stutters. */
   update(dt: number): void { this.purse.update(dt); this.todo.shift()?.(); }

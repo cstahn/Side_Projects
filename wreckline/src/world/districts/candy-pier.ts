@@ -4,13 +4,12 @@
  * The forecourts left and right of the entrance and the whole Long Plank are set pieces (setpieces/candy.ts): here are only holes and posts.
  */
 import type { V3 } from '../../core/types';
-import type { Rng } from '../../core/rng';
 import { mat, rect, withMat, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph } from '../lanes';
 import { along, lengthOf, stripe } from '../roads';
 import { line, put } from './furniture';
 import type { Kit } from './kit';
-import { bulbs, Candy, Look, Neo, Neon, pic, Pics, pierLamp, Sweet } from './candy-build';
+import { bulbs, Candy, Look, Neo, Neon, pierLamp, Sweet } from './candy-build';
 import { beachY, DECK, FORECOURT, PIER, PLANK, PLANK_W, SEA_FRONT, WALL_Z, WHEEL } from './candy-plan';
 import { floor } from './candy-ground';
 
@@ -19,7 +18,7 @@ const { x0, x1, z1 } = PIER, F = SEA_FRONT + 0.14, Y = DECK;
 /** Height of the pier: it lifts a little off the promenade. */
 export const pierY = (z: number): number => (z < WALL_Z ? F : z > 789 ? Y : F + ((Y - F) * (z - WALL_Z)) / (789 - WALL_Z));
 
-export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
+export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   // ------------------------------------------------------------ the deck
   const holes = [{ x0: 8, x1: 47, z0: 781.5, z1: 805.5 }, { x0: 73, x1: 112, z0: 781.5, z1: 805.5 }], area = rect(x0, WALL_Z, x1, z1);
   floor(b, area, (_x, z) => pierY(z), withMat(Sweet.planks, {}), { cell: 24, holes, surface: 'wood' }); b.ground(area, (_x, z) => pierY(z), true);
@@ -63,7 +62,7 @@ export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   b.at(60, Y, z1 - 1.4, 0, () => { kit.letters('THE END', 0, 5.2, 0, 0, 4.6, Neo.pink, { thick: 0.26 }); b.beam(14, 4.7, 0.2, -14, 4.7, 0.2, 0.22, Look.metal); b.beam(14, 8, 0.24, -14, 8, 0.24, 0.16, Look.metal); for (const x of [-13, -4.5, 4.5, 13]) { b.beam(x, 0, 0.4, x, 9.6, 0.4, 0.24, Look.metal); b.beam(x, 6, 0.4, x, 0, 1.2, 0.16, Look.metal); } kit.letters('MIND THE SEA', 0, 3.2, 0, 0, 1, Neo.bulb, { thick: 0.08 }); b.lamp({ x: 0, y: 5, z: -5, color: Candy.pink, intensity: 0.9, radius: 20, halo: 0 }); });
   for (const [a, c] of [[[52, 812], [38, 840]], [[68, 812], [82, 840]], [[42, 874], [78, 878]], [[36, 906], [84, 906]], [[44, 934], [72, 930]], [[46, 954], [72, 952]]] as const) kit.cable(V(a[0], Y + 7.5, a[1]), V(c[0], Y + 7.5, c[1]), 1.6, { lanterns: 8, hues: ['warm', 'pink', 'warm', 'amber'] });
   // things to drive through
-  const T: [string, number, number, number][] = [['kiosk', 52, 826, 0.3], ['kiosk', 68, 826, -0.3], ['noodle_stall', 36, 868, Math.PI / 2], ['fruit_stall', 36, 876, Math.PI / 2], ['noodle_stall', 86, 868, -Math.PI / 2], ['fruit_stall', 86, 876, -Math.PI / 2], ['fruit_stall', 62, 906, 0.1], ['noodle_stall', 58, 936, 0], ['table_umbrella', 58, 878, 0], ['table_umbrella', 64, 880, 1], ['cafe_chair', 59.6, 878, 1.6], ['cafe_chair', 56.4, 878.4, 4.6], ['cafe_chair', 65.6, 880.5, 1.8], ['dodgem', 56, 916, 0.4], ['dodgem', 60, 919, 2.2], ['dodgem', 64, 914, 4.1], ['vending_machine', 50, 906, 0], ['bin', 47, 868, 0], ['bin', 73, 868, 0], ['bench', 47, 872, -1.57], ['bench', 73, 872, 1.57], ['swan', 52, 948, 0.8], ['swan', 56, 951, 1.2], ['swan', 61, 949, 0.5], ['generator', 84, 930, 0.2], ['crate', 60, 956, 0.2], ['crate', 61.4, 956.3, 0.4], ['crate', 60.6, 954.7, 0], ['neon_sign_post', 52, 860, 0.2], ['neon_sign_post', 68, 860, -0.2], ['barrel', 88, 934, 0], ['barrel', 89, 935, 0], ['planter', 44, 834, 0], ['planter', 76, 834, 0]];
+  const T: [string, number, number, number][] = [['kiosk', 52, 826, 0.3], ['kiosk', 68, 826, -0.3], ['noodle_stall', 36, 868, Math.PI / 2], ['fruit_stall', 36, 876, Math.PI / 2], ['noodle_stall', 86, 868, -Math.PI / 2], ['fruit_stall', 86, 876, -Math.PI / 2], ['fruit_stall', 62, 906, 0.1], ['noodle_stall', 58, 936, 0], ['table_umbrella', 58, 878, 0], ['table_umbrella', 64, 880, 1], ['cafe_chair', 59.6, 878, 1.6], ['cafe_chair', 56.4, 878.4, 4.6], ['cafe_chair', 65.6, 880.5, 1.8], ['dodgem', 56, 916, 0.4], ['dodgem', 60, 919, 2.2], ['dodgem', 64, 914, 4.1], ['vending_machine', 50, 906, 0], ['bin', 47, 868, 0], ['bin', 73, 868, 0], ['bench', 47, 872, -1.57], ['bench', 73, 872, 1.57], ['swan', 52, 948, 0.8], ['swan', 56, 951, 1.2], ['swan', 61, 949, 0.5], ['generator', 84, 930, 0.2], ['crate', 60, 956, 0.2], ['crate', 61.4, 956.3, 0.4], ['crate', 60.6, 954.7, 0], ['neon_sign_post', 52, 860, 0.2], ['neon_sign_post', 68, 860, -0.2], ['barrel', 88, 934, 0], ['barrel', 89, 935, 0], ['planter', 44, 834, 0], ['planter', 76, 834, 0], /* balloon gas: a fuse from the gates to the wheel */ ['barrel', 66, 820, 0], ['barrel', 67, 821.4, 0], ['barrel', 64.4, 828, 0], ['barrel', 65.6, 829, 0], ['barrel', 67, 836, 0], ['barrel', 68.2, 837, 0], ['barrel', 66, 843, 0], ['generator', 69.5, 843.5, 0.3], ['barrel', 49, 780, 0], ['barrel', 48, 781, 0], ['barrel', 71, 780, 0], ['barrel', 72, 781, 0], ['barrel', 50, 788, 0], ['barrel', 70, 789, 0], ['barrel', 49.6, 797, 0], ['barrel', 70.4, 798, 0]];
   for (const [t, x, z, h] of T) put(b, t, x, z, h, { y: Y }); for (const z of [828, 846, 884, 902, 926]) { put(b, 'bench', 9.4, z, -Math.PI / 2, { y: Y }); put(b, 'bench', 110.6, z + 4, Math.PI / 2, { y: Y }); }
 
   // ------------------------------------------------------------ set pieces: forecourts and the Long Plank (sections stand in setpieces/candy.ts)
@@ -74,5 +73,4 @@ export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   b.at(2, Y, 944.5, Math.PI / 2 - 0.3, () => { for (const x of [-7.4, 7.4]) b.box(x, 0, 0, 0.5, 5.4, 0.5, Sweet.white, { solid: 'wall' }); b.box(0, 4.6, 0, 15.3, 1.5, 0.4, mat(0x2c1a3c, { gloss: 0.4 }), { bottom: true }); kit.letters('THE LONG PLANK', 0, 4.95, -0.26, 0, 0.8, Neo.mint, { thick: 0.07 }); kit.letters('YOU MADE IT', 0, 4.95, 0.26, Math.PI, 0.8, Neo.bulb, { thick: 0.07 }); b.lamp({ x: 0, y: 4.2, z: -2, color: Candy.mint, intensity: 1, radius: 13, halo: 0 }); });
   // boats at the moorings
   for (const [x, z, h] of [[-18, 978, 0.7], [142, 934, 2.4], [176, 958, 1.2], [134, 976, -0.5], [-60, 962, 2], [230, 930, 0.3], [-130, 930, 1.1]] as const) { b.model('cc_trawler', x, -2.05, z, h, { roll: 0.03 }); b.lamp({ x, y: 4.8, z, color: Candy.bulb, intensity: 0.5, radius: 10, halo: 2.2 }); }
-  void r; void pic; void Pics;
 }

@@ -46,6 +46,7 @@ export class WreckGame implements Game {
   gfx!: Gfx; physics!: Physics; input!: Input; world!: Game['world']; vehicles!: Game['vehicles']; props!: Game['props']; setpieces!: Game['setpieces']; traffic!: Game['traffic'];
   rivals!: ReturnType<typeof createRivals>; powerups!: ReturnType<typeof createPowerups>; tasks!: ReturnType<typeof createTasks>;
   score!: Game['score']; modes!: Modes; sky!: Game['sky']; fx!: Game['fx']; audio!: Game['audio']; haptics!: Game['haptics']; camera!: CameraRig; ui!: Game['ui']; view!: VehicleView; respawn!: Respawn; bot!: Bot;
+  /** Height of the road the player last stood on: the mirror plane also works on bridges and in tunnels. */ private roadY = 0;
   playing = false; paused = false; private acc = 0; private systems: GameSystem[] = []; private last = 0; private seed = 1; manual = false;
   /** ms spent per frame in game logic, for the performance readout. */
   readonly cost = { sim: 0, physics: 0, draw: 0, steps: 0 };
@@ -89,7 +90,7 @@ export class WreckGame implements Game {
   frame(realDt: number, draw = true): void {
     realDt = Math.min(realDt, .1); this.time.real += realDt; this.time.frame++; const warp = (this.fx as any).warp?.scale ?? 1; this.time.scale = this.paused ? 0 : warp; const dt = realDt * this.time.scale; this.cost.sim = this.cost.physics = 0; this.cost.steps = 0;
     this.acc += dt; let n = 0; while (this.acc >= STEP && n < 6) { this.fixed(); this.acc -= STEP; n++; } if (n === 6) this.acc = 0; const alpha = this.acc / STEP;
-    this.gfx.begin(); const P = this.gfx.post, pl = this.vehicles.player; P.boost = damp(P.boost, pl?.boosting && this.playing && this.settings.v.motionBlur ? 1 : 0, 6, realDt); P.fade = damp(P.fade, 0, 9, realDt); if (pl) this.gfx.mirrorY = damp(this.gfx.mirrorY, this.world.groundY(this.gfx.camera.position.x, this.gfx.camera.position.z), 8, realDt);
+    this.gfx.begin(); const P = this.gfx.post, pl = this.vehicles.player; P.boost = damp(P.boost, pl?.boosting && this.playing && this.settings.v.motionBlur ? 1 : 0, 6, realDt); P.fade = damp(P.fade, 0, 9, realDt); if (pl) { const gx = this.gfx.camera.position, my = pl.grounded > 1 || this.camera.mode !== 'free' && pl.airTime > 0 && pl.airTime < 1.5 ? (pl.grounded > 1 ? (this.roadY = pl.pos.y) : this.roadY) : this.world.groundY(gx.x, gx.z); this.gfx.mirrorY = damp(this.gfx.mirrorY, my, 8, realDt); }
     for (const s of this.systems) s.update?.(dt, realDt, alpha); const t = performance.now(); if (draw) this.gfx.render(realDt); this.cost.draw = performance.now() - t;
   }
   start(): void { let told = false; const loop = (t: number) => { requestAnimationFrame(loop); const on = this.playing && !this.paused; if (on !== told) tellHost((told = on)); const dt = this.last ? (t - this.last) / 1000 : 1 / 60; this.last = t; if (!this.manual) this.frame(dt); }; requestAnimationFrame(loop); }

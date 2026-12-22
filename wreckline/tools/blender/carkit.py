@@ -150,12 +150,13 @@ class Car:
             bm.normal_update(); bmesh.ops.bevel(bm, geom=[e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > .5], offset=bevel, segments=1, affect='EDGES', clamp_overlap=True)
         c.solid(bm, st)
     def rod(c, path, r, st, seg=4, caps=False): c.m.tube(path, r, st, seg=seg if c.hi else 3, caps=caps)
-    def lens(c, p, n, r, st, seg=9, ring=CHROME, depth=.05, bulge=.35):
+    def lens(c, p, n, r, st, seg=9, ring=CHROME, depth=.05, bulge=.35, free=False):
         """Round lamp: chrome bezel with a domed lens, facing n."""
         n = V(n).normalized(); q = V((1, 0, 0)).rotation_difference(n).to_matrix().to_4x4(); c.m.push(Matrix.Translation(p) @ q)
         s = seg if c.hi else 8
+        if free: c.m.push(Matrix.Diagonal((-1, 1, 1, 1))); c.disc(depth, r*1.08, s, ring or INK); c.m.pop()      # stands on its own, so it needs a back
         if c.hi and ring: c.lathe([(-depth, r*1.10), (.014, r*1.12), (.004, r*.94)], s, ring); c.lathe([(.004, r*.94), (.004+r*bulge*.8, r*.45)], s, st); c.disc(.004+r*bulge*.8, r*.45, s, st)
-        else: c.lathe([(-depth, r*1.05), (.006, r)], s, ring or st); c.disc(.006, r, s, st)
+        else: e = .006 if c.hi else .035; c.lathe([(-depth, r*1.05), (e, r)], s, ring or st); c.disc(e, r, s, st)      # far version: lamps are not sunk, so stand proud
         c.m.pop()
     # -- closing
     def done(c):
@@ -177,7 +178,7 @@ class Body:
         b.zfs, b.zrs = k['side']; b.nose, b.tail = k['nose'], k['tail']; b.dF, b.dB = k['door']; b.cowl = k['cowl']; b.back = k['back']
         b.shr = k.get('shut', .84); b.fw = min(b.cowl, b.dF)-.03; b.gn, b.gt = k.get('roundF', 3.2), k.get('roundR', 4.0); b.kb = k.get('bumperRow', 3); b.kbR = k.get('bumperRowR', b.kb)
         b.hs = k.get('hsLo', [0, .5, 1.0]) if lo else k.get('hs', Body.HS); b.hr = k.get('hsLo', [0, .55, 1.0]) if lo else k.get('hr', Body.HR); b.sJ = k.get('apex', .93)
-        b.xc = k.get('xcols', {}) if not lo else {}; b.sf = [h*b.shr*b.sJ for h in b.hs] + [b.sJ] + ([1.0] if lo else [.985, 1.0]); b.Jh = len(b.hs)-1; b.J = b.Jh+1
+        b.xc = k.get('xcolsLo' if lo else 'xcols', {}); b.sf = [h*b.shr*b.sJ for h in b.hs] + [b.sJ] + ([1.0] if lo else [.985, 1.0]); b.Jh = len(b.hs)-1; b.J = b.Jh+1
         for j, x in b.xc.items(): b.sf[j] = x/(b.W(k['side'][0])*b.rows[6][2])      # columns that hold a constant x, so stripes need no cutting
         b.bm = bmesh.new(); f = b.bm.faces.layers.int; b.Lp = f.new('pan'); b.Ls = f.new('sty'); b.Lo = f.new('src'); b.Lr = f.new('reg')
         b.styles = [PAINTS]; b.pan = {}; b.newpan('shell'); b.build()
@@ -280,7 +281,7 @@ class Body:
         cB = nc-1-J; zB = R[cB][top].co.z; o1 = [R[nc-1-j][top].co.z-zB for j in range(J+1)]; Tr = []
         for i in range(b.iK, cB): s = R[i][top].co; w = sm((s.z-b.back)/max(1e-3, zB-b.back)); Tr.append([topv(s, c2, o1, w, j) for j in range(J)]+[R[i][top]])
         Tr.append([R[nc-1-j][top] for j in range(J+1)]); b.Tf, b.Tr = Tf, Tr
-        cow = b.sty(PLASTIC); sc = b.k.get('stripe', (9, 9)) if c.hi else (9, 9); s2s = b.sty(b.k.get('stripeStyle', PAINT2S)); str_ = lambda j, d=0: s2s if sc[0] <= j < sc[1] else d; hood0 = b.k.get('hoodFrom', 0) if c.hi else 0
+        cow = b.sty(PLASTIC); sc = b.k.get('stripe' if c.hi else 'stripeLo', (9, 9)); s2s = b.sty(b.k.get('stripeStyle', PAINT2S)); str_ = lambda j, d=0: s2s if sc[0] <= j < sc[1] else d; hood0 = b.k.get('hoodFrom', 0) if c.hi else 0
         for i in range(len(Tf)-1):
             for j in range(J): inner = j < Jh; strip = inner and J+i >= b.iS; face((Tf[i][j], Tf[i+1][j], Tf[i+1][j+1], Tf[i][j+1]), b.pH if inner and not strip and i >= hood0 else shell, cow if strip else str_(j))
         t1 = len(Tr)-1-(b.k.get('trunkTo', 0) if c.hi else 0)
@@ -412,6 +413,17 @@ class Body:
                 q = p+(n1+n2)*seal/(1+max(-.3, n1.dot(n2))); out.append((max(0, q.x) if view != 'side' else q.x, q.y))
             b.cut(view, out, INK, **k)
         return b.cut(view, pts, st, part=part, off=off, wall=INK, **k)
+    def rebate(b, F, pid, out, wid=.045, dep=.020):
+        """Ledge under the tailgate of cars whose cabin is open behind it, so nobody looks in through the shut line."""
+        for f in F:
+            for l in f.loops:
+                o = [g for g in l.edge.link_faces if g is not f]
+                if not o or b.pan[o[0][b.Lp]]['part'] != PI['trunk'] or b.pan[o[0][b.Lp]]['off'] < 0: continue
+                a, d = l.vert, l.link_loop_next.vert; t = (d.co-a.co).normalized(); w = f.normal.cross(t).normalized(); n = f.normal
+                if a.co.x < 1e-5 and d.co.x < 1e-5: continue
+                q = [a.co-n*dep+w*.012, d.co-n*dep+w*.012, d.co-n*dep-w*wid, a.co-n*dep-w*wid]
+                for v in q: v.x = max(0, v.x)
+                out([q[1], q[0], q[3], q[2]], [n]*4, DARK, 0, n)
     # -- output
     def finish(b, sides=(1, -1)):
         c = b.c; bm = b.bm; m = c.m; lo = c.lo; bm.normal_update(); L = b.Lp
@@ -482,6 +494,7 @@ class Body:
                     pos[v] = q
             part = p['part']; t0 = len(P)
             for f in F: poly([pos[v] for v in f.verts], cn[f], b.styles[f[b.Ls]], part, f.normal)
+            if pid == 0 and not lo and getattr(b, 'open', False): b.rebate(F, pid, poly)
             t1 = len(P); b.stat.append([PARTS[part], pid, len(F), (t1-t0)//3, len(seams)*2, 0, 0])
             if lo: continue
             for a, d, r, st, f, g in seams:
@@ -740,7 +753,7 @@ def wheel(c, r, w, style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size,
     ph = -math.pi/2; RIM = Style(rim, rimk, gl); LIP = Style(lip, METAL if rimk == METAL else MATTE, min(1, gl+.12)); BAR = Style(tuple(int(q*.55) for q in rgb(rim)), rimk, gl*.8); W = Style(wall, MATTE, .3) if wall else TYRE
     if not hi:
         c.lathe([(-h*.9, R), (-h*.86, r), (h*.86, r), (h*.98, lerp(R, r, .4)), (h*.92, R*.96)] if not pod else [(-h*.9, r), (h*.9, r), (h*.98, R)], n, TYRE, ph)
-        c.disc(h*.50 if style != 'steel' else h*.8, R*.98, n, INK, ph) if not pod else c.disc(h*.9, R*1.0, n, RIM, ph)
+        c.disc(h*.50 if style != 'steel' else h*.8, R*.98, n, Style(tuple(int(q*.42) for q in rgb(rim)), MATTE, .4), ph) if not pod else c.disc(h*.9, R*1.0, n, RIM, ph)
         if not pod: spokes(c, style, h, w, R, deep*.5, RIM)
         return
     if pod:
@@ -903,17 +916,24 @@ def plate(c, z, y, d, text=True, part=None, w=.36, h=.10, st=None):
     if c.lo: return
     m = c.m; m.part = PI[part] if part else m.part; m.box(w, h, .014, st or Style('#f4f7ff', MATTE, .4), y=y, z=z, bevel=.005); m.box(w*.8, h*.34, .018, Style('#ff2e9a', MATTE, .4), y=y+h*.33, z=z)
 
-def check(m, name=''):
-    """Share of outer surface that can be seen from outside but faces inward. Should be 0."""
-    P = np.array(m.P, np.float32).reshape(-1, 3, 3); fn = np.cross(P[:, 1]-P[:, 0], P[:, 2]-P[:, 0]); N = np.array(m.N, np.float32).reshape(-1, 3, 3).mean(1); bad = (np.einsum('ij,ij->i', fn, N) < 0) & (np.linalg.norm(fn, axis=1) > 1e-7)
-    vs = [V(p) for p in P.reshape(-1, 3).tolist()]; fs = [(i*3, i*3+1, i*3+2) for i in range(len(P))]; tree = BVHTree.FromPolygons(vs, fs); lo, hi = P.reshape(-1, 3).min(0), P.reshape(-1, 3).max(0); miss = tot = 0; where = {}; pos = {}
+def check(m):
+    """Proof that nothing is inside out. Fires rays at the car from six sides. A ray that meets the back of a triangle goes on, exactly as on
+    screen; it only counts as a hole when the next front it finds is more than 30 cm deeper, or there is none.
+    Returns (triangles whose shading normal opposes their face, holes, rays that hit the car, where)."""
+    P = np.array(m.P, np.float32).reshape(-1, 3, 3); fn = np.cross(P[:, 1]-P[:, 0], P[:, 2]-P[:, 0]); N = np.array(m.N, np.float32).reshape(-1, 3, 3).mean(1); bad = (np.einsum('ij,ij->i', fn, N) < 0) & (np.linalg.norm(fn, axis=1) > 2e-5)
+    tree = BVHTree.FromPolygons([V(p) for p in P.reshape(-1, 3).tolist()], [(i*3, i*3+1, i*3+2) for i in range(len(P))]); lo, hi = P.reshape(-1, 3).min(0), P.reshape(-1, 3).max(0); holes = tot = 0; where = {}
     for ax in range(3):
         for sg in (1, -1):
-            a, b = [i for i in range(3) if i != ax]
-            for i in range(26):
-                for j in range(26):
-                    o = [0, 0, 0]; o[ax] = float(hi[ax]+1 if sg > 0 else lo[ax]-1); o[a] = lerp(float(lo[a]), float(hi[a]), (i+.5)/26); o[b] = lerp(float(lo[b]), float(hi[b]), (j+.5)/26); d = [0, 0, 0]; d[ax] = -sg; r = tree.ray_cast(V(o), V(d))
-                    if r[0] is None: continue
-                    tot += 1
-                    if fn[r[2]][ax]*sg < 0: miss += 1; k = (PARTS[m.M[r[2]*3][3]], 'xyz'[ax]+'-+'[sg > 0]); where[k] = where.get(k, 0)+1; pos.setdefault(k, ([round(q, 2) for q in r[0]], '%02x%02x%02x' % tuple(int(q) for q in m.C[r[2]*3])))
-    return int(bad.sum()), miss, tot, [(k, n, pos[k]) for k, n in sorted(where.items(), key=lambda t: -t[1])[:6]]
+            a, b = [i for i in range(3) if i != ax]; d = [0, 0, 0]; d[ax] = -sg; d = V(d)
+            for i in range(40):
+                for j in range(40):
+                    o = [0, 0, 0]; o[ax] = float(hi[ax]+1 if sg > 0 else lo[ax]-1); o[a] = lerp(float(lo[a]), float(hi[a]), (i+.5)/40); o[b] = lerp(float(lo[b]), float(hi[b]), (j+.5)/40); o = V(o); first = None
+                    for _ in range(30):
+                        r = tree.ray_cast(o, d)
+                        if r[0] is None: break
+                        if first is None: first = r; tot += 1
+                        if fn[r[2]][ax]*sg > 0: break
+                        o = r[0]+d*.0005
+                    if first is None: continue
+                    if r[0] is None or abs(r[0][ax]-first[0][ax]) > .30: holes += 1; k = (PARTS[m.M[first[2]*3][3]], ('left', 'right') [sg > 0] if ax == 0 else ('below', 'above')[sg > 0] if ax == 1 else ('front', 'rear')[sg > 0]); where.setdefault(k, [0, [round(q, 2) for q in first[0]]])[0] += 1
+    return int(bad.sum()), holes, tot, sorted(where.items(), key=lambda t: -t[1][0])[:4]

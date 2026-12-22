@@ -3,7 +3,7 @@
 *For district builders. A site is one `CrashSite` object (src/world/districts/data.ts) in your module's `data.sites`. No code needed. Worked examples: `src/modes/crash/sites-glasshouse.ts`.*
 
 ## The run, so you know what each field does
-1. Player drives into the **ring**. 2. **Guide**: camera flies your `shots`, labels stick to your `targets`, your `plan` is read out. 3. **Launch**: car is put on `launch`, rolling at `speed`, boost full, arrows along `line`, `pickups` in the air. 4. First big hit writes the car off; from then on the player steers the **wreck**. 5. Traffic keeps coming through `focus` and does not brake. 6. Every N wrecks the detonator is ready: blast radius 26 m, throws the player about 25 m, sets off set pieces within 36 m and explosive props within 18 m. 7. Four quiet seconds end it, then the bill and the medal.
+1. Player drives into the **ring**. 2. **Guide**: camera flies your `shots`, labels stick to your `targets`, your `plan` is read out. 3. **Launch**: car is put on `launch`, rolling at `speed`, boost full, arrows along `line`, `pickups` in the air. 4. First big hit writes the car off; from then on the player steers the **wreck**. 5. Traffic keeps coming through `focus` and does not brake. 6. Every N wrecks the detonator is ready: blast radius 18 m, throws the player about 25 m, sets off set pieces within 36 m and explosive props within 18 m. 7. Four quiet seconds end it, then the bill and the medal.
 
 ## Fixed ids (saves use `crash-<id>`)
 `four-way` `window-shopping` `level-five` `off-ramp` | `tanker-tuesday` `mind-the-gap` `return-to-sender` | `checkout-time` `off-the-rails` `gravel-business` | `wheel-of-misfortune` `brain-freeze` `pier-pressure` | `rush-hour`
@@ -26,12 +26,12 @@
 
 ## What makes a site good
 - One **star attraction** that multiplies the bill (set piece or explosives) reachable by a steered wreck or by the second blast, not by the first hit.
-- Things that chain: explosive props (`barrel` 9 m, `generator` 11 m, `gas_pump` 14 m, tankers 22 m) one blast radius apart, leading from the focus to the star attraction.
+- Things that chain: explosive props (`barrel` 9 m, `generator` 11 m, `gas_pump` 14 m, tankers 17 m) one blast radius apart, leading from the focus to the star attraction.
 - Three or more lanes crossing the focus, so wrecks are always hit again. Long things (bus, boxtruck, tanker) parked across or along the lanes.
 - A joke in the labels. The voice is a **cheerful, dry safety officer** who has filled in every form. Clean for 9+, all vehicles are driverless.
 
 ## Prices (before the multiplier)
-Hatch $42,000, sedan $55,000, cab $64,000, van $88,000, box truck $160,000, bus $290,000, mixer $450,000, tanker $600,000. Pods you hit yourself cost double, strays that run into the mess 30%. Every further wreck in the same run costs 4% more. Every third direct hit +1 multiplier, heavies (hit or blown up by you) +1, set pieces +2, tankers explode. Street furniture 100 x its point value.
+Hatch $42,000, sedan $55,000, cab $64,000, van $88,000, box truck $160,000, bus $290,000, mixer $450,000, tanker $600,000. Pods you hit yourself cost double, strays that run into the mess 30%. Every further wreck in the same run costs 4% more. Every second direct hit +1 multiplier, heavies (hit or blown up by you) +1, set pieces +1 (and $2,500,000), tankers explode. Street furniture 100 x its point value.
 
 ## Test and tune: `tests/crash-kit.ts`
 ```ts
@@ -45,7 +45,7 @@ it('medals fit', async () => { const t = await tuneSite(site, { districts: [rust
 - `checkSite` lists mistakes: ring off the road, walls on the line, cameras inside walls, too few feeders, wrong ids, labels too long.
 - `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: clumsy = nothing or bronze, decent = silver, great = gold. Copy the suggested numbers, rounded to something funny.
 - `playSite(site, 'great', { districts, seed: 2 })` returns one run in detail (bill lines, plan steps done, where the wreck went).
-- `districts` = the modules to build (leave out = the whole game map). Vitest needs the lock: `tools/lock.sh npx vitest run tests/crash-rustwater.test.ts`.
+- `districts` = the modules to build (leave out = the whole game map). Vitest needs the lock: `tools/lock.sh npx vitest run --maxWorkers=1 tests/crash-rustwater.test.ts`.
 
 ## See it
 In the game: `__wl.play('pileup', 'crash-<id>')`, then `__wl.seconds(n)`. With `crash-dev.html#<id>` you get the same plus `__wl.crash.phase('guide' | 'launch')`, `__wl.crash.auto('great')` and `__wl.crash.film(...)`: see the header of `src/modes/crash/dev.ts`.

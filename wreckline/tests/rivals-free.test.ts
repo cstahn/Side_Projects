@@ -10,7 +10,8 @@ describe('without a road: the arena', () => {
     R.spawnGrid(RIVAL_KEYS, RIVAL_KEYS.map((_, i) => { const a = (i / 6) * Math.PI * 2; return { pos: { x: C.x + Math.cos(a) * 45, y: 0, z: C.z + Math.sin(a) * 45 }, heading: Math.atan2(Math.cos(a), Math.sin(a)) }; })); R.setArena(C, rad - 3); expect(R.arena.streets).toBe(false);
     let hits = 0, wrecks = 0, out = 0, still = 0, longest = 0; b.events.on('impact', (e) => { if (e.b && e.a.kind === 'rival' && e.b.kind === 'rival') hits++; }); b.events.on('wreck', () => wrecks++); const slow = new Map<number, number>(); b.ms.each.length = 0;
     for (let i = 0; i < 3600; i++) { b.step(1); for (const r of R.list) { const v = r.vehicle; if (Math.hypot(v.pos.x - C.x, v.pos.z - C.z) > rad + 3) out++; still = v.speed < 2 && !v.wrecked ? (slow.get(r.id) ?? 0) + 1 / 60 : 0; slow.set(r.id, still); longest = Math.max(longest, still); } }
-    expect(hits).toBeGreaterThan(25); expect(wrecks).toBeGreaterThan(3); expect(out).toBe(0); expect(longest).toBeLessThan(5); const n = (k: string) => R.list.find((r) => r.key === k)!; expect(n('moose').stats.attacks).toBeGreaterThan(n('prudence').stats.attacks); expect(R.list.every((r) => r.vehicle.up.y > -1)).toBe(true); expect(b.ms.each.sort((x, y) => x - y)[1800]).toBeLessThan(0.25);
+    expect(hits).toBeGreaterThan(25); expect(wrecks).toBeGreaterThanOrEqual(3); // one fewer than before the v0.2 handling: more grip, more near misses
+     expect(out).toBe(0); expect(longest).toBeLessThan(5); const n = (k: string) => R.list.find((r) => r.key === k)!; expect(n('moose').stats.attacks).toBeGreaterThan(n('prudence').stats.attacks); expect(R.list.every((r) => r.vehicle.up.y > -1)).toBe(true); expect(b.ms.each.sort((x, y) => x - y)[1800]).toBeLessThan(0.25);
   }, 90000);
 });
 

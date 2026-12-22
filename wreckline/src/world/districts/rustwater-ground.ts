@@ -145,7 +145,7 @@ function dryDock(b: WorldBuilder): void {
 // ------------------------------------------------------------------ lamps
 function lamps(b: WorldBuilder, v: Own): void {
   for (const s of v.segments) {
-    const step = s.halfWidth > 11 ? 30 : 36, L = lengthOf(s.pts);
+    const step = s.halfWidth > 11 ? 32 : 40, L = lengthOf(s.pts);
     for (const side of [1, -1] as const) curbside(s, side, step, 1.3, (x, z, h) => { if (b.isClear(x, z, 1.2)) put(b, 'lamp', x, z, h); }, side > 0 ? 6 : 6 + step / 2, Math.min(4, L * 0.1));
   }
 }

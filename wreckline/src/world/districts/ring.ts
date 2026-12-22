@@ -29,12 +29,12 @@ const NODES = new Set(RING.map((n) => n.id)), ROADS = new Set(LEGS.map((l) => l.
 interface Plan { tunnel?: Range; weak: { s: number; w: number; side: 1 | -1; ramp?: boolean }[]; open: Range[]; works: { s: number; side: 1 | -1 }[]; signs: { s: number; ahead: string[]; back: string[] }[]; neon: 'cyan' | 'magenta' | 'sodium' | 'violet' | 'green' }
 const G = Pics.guide, guide: Record<string, readonly [number, number, number, number]> = { GLASSHOUSE: G.glasshouse, RUSTWATER: G.rustwater, REDROCK: G.redrock, CANDY: G.candy };
 export const PLAN: Record<string, Plan> = {
-  'ring-dockview': { weak: [{ s: 262, w: 18, side: 1, ramp: true }], open: [[150, 178]], works: [{ s: 96, side: -1 }], signs: [{ s: 282, ahead: ['REDROCK'], back: ['RUSTWATER'] }], neon: 'green' },
-  'ring-north': { weak: [{ s: 236, w: 20, side: 1, ramp: true }], open: [[120, 145], [320, 348]], works: [{ s: 330, side: -1 }], signs: [{ s: 90, ahead: ['GLASSHOUSE'], back: ['RUSTWATER'] }, { s: 372, ahead: ['GLASSHOUSE', 'REDROCK'], back: ['KEEP UP'] }], neon: 'cyan' },
-  'ring-skyline': { weak: [{ s: 262, w: 20, side: 1, ramp: true }, { s: 120, w: 16, side: -1 }], open: [[190, 218]], works: [{ s: 70, side: 1 }], signs: [{ s: 332, ahead: ['HILL ROAD', 'GLASSHOUSE'], back: ['REDROCK'] }], neon: 'magenta' },
-  'ring-eastbank': { weak: [{ s: 118, w: 20, side: 1, ramp: true }], open: [[170, 198]], works: [{ s: 230, side: -1 }], signs: [{ s: 40, ahead: ['DOWN WE GO'], back: ['REDROCK'] }, { s: 318, ahead: ['HILL ROAD', 'CANDY'], back: ['GLASSHOUSE'] }], neon: 'cyan' },
+  'ring-dockview': { weak: [{ s: 262, w: 18, side: 1 }], open: [[150, 178]], works: [{ s: 96, side: -1 }], signs: [{ s: 282, ahead: ['REDROCK'], back: ['RUSTWATER'] }], neon: 'green' },
+  'ring-north': { weak: [{ s: 292, w: 20, side: 1, ramp: true }], open: [[120, 145], [230, 258]], works: [{ s: 300, side: -1 }], signs: [{ s: 90, ahead: ['GLASSHOUSE'], back: ['RUSTWATER'] }, { s: 210, ahead: ['GLASSHOUSE', 'REDROCK'], back: ['KEEP UP'] }], neon: 'cyan' },
+  'ring-skyline': { weak: [{ s: 112, w: 20, side: 1, ramp: true }, { s: 234, w: 20, side: -1, ramp: true }], open: [[318, 346]], works: [{ s: 236, side: 1 }], signs: [{ s: 372, ahead: ['HILL ROAD', 'GLASSHOUSE'], back: ['REDROCK'] }], neon: 'magenta' },
+  'ring-eastbank': { weak: [{ s: 196, w: 20, side: 1, ramp: true }], open: [[96, 124]], works: [{ s: 250, side: -1 }], signs: [{ s: 40, ahead: ['DOWN WE GO'], back: ['REDROCK'] }, { s: 318, ahead: ['HILL ROAD', 'CANDY'], back: ['GLASSHOUSE'] }], neon: 'cyan' },
   'ring-hillcut': { tunnel: [44, 224], weak: [], open: [[232, 256]], works: [{ s: 285, side: 1 }], signs: [{ s: 300, ahead: ['CANDY'], back: ['LIGHTS ON'] }], neon: 'sodium' },
-  'ring-south': { weak: [{ s: 176, w: 20, side: 1, ramp: true }, { s: 262, w: 16, side: -1 }], open: [[110, 138], [300, 328]], works: [{ s: 330, side: 1 }], signs: [{ s: 98, ahead: ['CANDY', 'GLASSHOUSE'], back: ['HILL ROAD'] }, { s: 366, ahead: ['GLASSHOUSE'], back: ['MIND THE GAP'] }], neon: 'magenta' },
+  'ring-south': { weak: [{ s: 244, w: 20, side: 1, ramp: true }, { s: 170, w: 16, side: -1 }], open: [[110, 138], [300, 328]], works: [{ s: 330, side: -1 }], signs: [{ s: 98, ahead: ['CANDY', 'GLASSHOUSE'], back: ['HILL ROAD'] }, { s: 366, ahead: ['GLASSHOUSE'], back: ['MIND THE GAP'] }], neon: 'magenta' },
   'ring-rush': { weak: [{ s: 330, w: 16, side: -1 }], open: [[196, 262]], works: [{ s: 120, side: -1 }], signs: [{ s: 66, ahead: ['RUSTWATER', 'NO STOPPING'], back: ['CANDY', 'GLASSHOUSE'] }, { s: 318, ahead: ['RUSTWATER'], back: ['CANDY'] }], neon: 'violet' },
   'ring-toll': { weak: [{ s: 80, w: 16, side: -1 }, { s: 300, w: 16, side: 1 }], open: [[60, 84], [246, 270]], works: [], signs: [{ s: 70, ahead: ['HAVE CHANGE'], back: ['GLASSHOUSE', 'CANDY'] }, { s: 318, ahead: ['RUSTWATER', 'GLASSHOUSE'], back: ['HAVE CHANGE'] }], neon: 'green' },
 };
@@ -78,7 +78,7 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
 }
 function buildLeg(b: WorldBuilder, kit: Kit, g: LaneGraph, s: RoadSegment, leg: Leg, r: Rng): void {
   const pts = s.pts as RoadPt[], L = lengthOf(pts), hw = s.halfWidth, t0 = trimOf(s, leg), P = shifted(PLAN[leg.id], t0), T = b.terrain, raised: Range[] = (T?.raisedRanges(s) ?? []).filter(([a, z]) => z - a > 6).map(([a, z]) => [Math.max(0, a - 3), Math.min(L, z + 3)]), track = TRACKS.filter((t) => t.leg === leg.id).map((t) => ({ ...t, a: t.a - t0, z: t.z - t0 }));
-  const breaks = (side: 1 | -1): Range[] => [...P.weak.filter((w) => w.side === side).map((w): Range => (w.ramp ? [w.s + SLIP[0] + 5, w.s + SLIP[1] - 8] : [w.s - w.w / 2, w.s + w.w / 2])), ...track.filter((t) => Math.sign(t.off) === side).flatMap((t): Range[] => [[t.a - 26, t.a + 34], [t.z - 34, t.z + 26]])];
+  const breaks = (side: 1 | -1): Range[] => [...P.weak.filter((w) => w.side === side).map((w): Range => (w.ramp ? (w.side > 0 ? [w.s + SLIP[0] + 5, w.s + SLIP[1] - 7] : [w.s - SLIP[1] + 7, w.s - SLIP[0] - 5]) : [w.s - w.w / 2, w.s + w.w / 2])), ...track.filter((t) => Math.sign(t.off) === side).flatMap((t): Range[] => [[t.a - 26, t.a + 34], [t.z - 34, t.z + 26]])];
   // surface: ribbon on land, deck in the air
   for (const [a, z] of rest(L, raised)) ribbon(b, piece(pts, a, z, 8), hw, Look.asphalt);
   for (const [a, z] of raised) {
@@ -116,18 +116,18 @@ function shoulderRamp(b: WorldBuilder, pts: readonly RoadPt[], s: number): void 
 const N = { x: 0, y: 0, z: 0 };
 function busy(g: LaneGraph, own: string, x: number, z: number): boolean { N.x = x; N.z = z; N.y = 0; const n = g.nearestLane(N, 11, undefined, true); return !!n && n.lane.road !== own; }
 
-/** A slip road that was never finished: it leaves the ring, rises a little and ends in the air. Metres before and after its middle: */
-const SLIP: Range = [-44, 38];
+/** A slip road that was never finished: it leaves the ring to the right of the traffic, rises a little and ends in the air. Metres before and after its middle: */
+const SLIP: Range = [-62, 48];
 export function slipLine(pts: readonly RoadPt[], s: number, side: 1 | -1, hw: number): V3[] {
-  const o: V3[] = [], [a, z] = SLIP; for (let d = a; d <= z + 0.01; d += (z - a) / 18) { const t = (d - a) / (z - a), off = hw - 5.2 + 25 * t * t, q = spot(pts, s + d, side * off), edge = spot(pts, s + d, side * Math.min(off, hw)), up = Math.max(0, d - (z - 15)) / 15; o.push({ x: q.x, y: edge.y + 0.02 + up * up * 1.55, z: q.z }); } return o;
+  const o: V3[] = [], [a, z] = SLIP; for (let d = a; d <= z + 0.01; d += (z - a) / 22) { const t = (d - a) / (z - a), off = hw - 5.2 + 17 * t * t, q = spot(pts, s + d * side, side * off), edge = spot(pts, s + d * side, side * Math.min(off, hw)), up = Math.max(0, d - (z - 15)) / 15; o.push({ x: q.x, y: edge.y + 0.02 + up * up * 1.55, z: q.z }); } return o;
 }
 function brokenSlip(b: WorldBuilder, pts: readonly RoadPt[], s: number, side: 1 | -1, hw: number, neon: typeof Tube.cyan): void {
-  const l = slipLine(pts, s, side, hw), L = lengthOf(l), near: Range = [0, L * 0.76], far: Range = [0, L * 0.1], e = l[l.length - 1], h = b.groundY(e.x, e.z);
-  deck(b, { pts: l, halfWidth: 5, thick: 1.1, ground: b.groundY, columns: 0, neon, gapsL: side > 0 ? [near] : [far], gapsR: side > 0 ? [far] : [near], endCap: true, lanes: 1, paint: false }); for (const o of [-4, 4]) stripe(b, l, o, L * 0.2, L - 1, 0.16, Look.paintWhite, 5);
-  for (const t of [0.6, 0.86]) { const q = spot(l, L * t), g = b.groundY(q.x, q.z); if (q.y - g > 4.5) b.box(q.x, g - 1, q.z, 1.8, q.y - g - 0.2, 1.8, Look.deckSide, { bevel: 0.2, solid: 'wall', skipTop: true }); }
+  const l = slipLine(pts, s, side, hw), L = lengthOf(l), near: Range = [0, L * 0.81], far: Range = [0, L * 0.1], e = l[l.length - 1], h = b.groundY(e.x, e.z);
+  deck(b, { pts: l, halfWidth: 5, thick: 1.1, ground: b.groundY, columns: 0, neon, gapsL: [near], gapsR: [far], endCap: true, lanes: 1, paint: false }); for (const o of [-4, 4]) stripe(b, l, o, L * 0.2, L - 1, 0.16, Look.paintWhite, 5);
+  for (const t of [0.6, 0.86]) { const q = spot(l, L * t), g = b.groundY(q.x, q.z); if (q.y - g > 4.5 && !nearTrack(q.x, q.z, 5)) b.box(q.x, g - 1, q.z, 1.8, q.y - g - 0.2, 1.8, Look.deckSide, { bevel: 0.2, solid: 'wall', skipTop: true }); }
   for (let q = L * 0.34; q < L - 16; q += 6.5) decalArrow(b, spot(l, q)); const end = spot(l, L - 0.3); // torn steel at the end
   for (let i = -4; i <= 4; i++) b.beam(end.x + end.rx * i, end.y - 0.5, end.z + end.rz * i, end.x + end.rx * (i + 0.2) - Math.sin(end.h) * (0.8 + (Math.abs(i * 7) % 3) * 0.5), end.y - 0.5 - (Math.abs(i * 5) % 4) * 0.12, end.z + end.rz * (i + 0.2) - Math.cos(end.h) * (0.8 + (Math.abs(i * 7) % 3) * 0.5), 0.09, RUST);
-  for (const o of [-3.6, -1.2, 1.2, 3.6]) place(b, o > 0 ? 'fence_metal' : 'barrier', l, L * 0.42, o); for (const o of [-4.4, 4.4]) { const q = spot(l, L - 1.4, o); b.box(q.x, q.y, q.z, 0.3, 1.5, 0.3, Look.hazard); b.box(q.x, q.y + 1.5, q.z, 0.4, 0.34, 0.4, Tube.magenta); b.lamp({ x: q.x, y: q.y + 1.8, z: q.z, color: Neon.magenta, intensity: 0.6, radius: 10, halo: 1.8, mode: 'blink', phase: o > 0 ? 0.5 : 0 }); } void h;
+  for (const o of [-3.6, -1.2, 1.2, 3.6]) place(b, o > 0 ? 'fence_metal' : 'barrier', l, L * 0.62, o); for (const o of [-4.4, 4.4]) { const q = spot(l, L - 1.4, o); b.box(q.x, q.y, q.z, 0.3, 1.5, 0.3, Look.hazard); b.box(q.x, q.y + 1.5, q.z, 0.4, 0.34, 0.4, Tube.magenta); b.lamp({ x: q.x, y: q.y + 1.8, z: q.z, color: Neon.magenta, intensity: 0.6, radius: 10, halo: 1.8, mode: 'blink', phase: o > 0 ? 0.5 : 0 }); } void h;
 }
 const RUST = mat(0x8a4a2c, { gloss: 0.15 });
 /** Bright chevron lying on the road, pointing along the line. */
@@ -144,7 +144,7 @@ function roadworks(b: WorldBuilder, pts: readonly RoadPt[], s: number, side: 1 |
 /** Things beside the road on land: adverts, bushes, machines, fences to crash through. */
 function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts: readonly RoadPt[], L: number, hw: number, r: Rng, skip: readonly Range[], breaks: (side: 1 | -1) => Range[], bore?: Range): void {
   let n = 0; for (const side of [1, -1] as const) for (let q = 34 + (side > 0 ? 0 : 40); q < L - 30; q += 86) {
-    if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5), c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17)) continue;
+    if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5), c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17) || nearTrack(c.x, c.z, 9)) continue;
     const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = c.h + Math.PI + side * 0.42; if (bore && within(q, [bore])) continue;
     kit.billboard(c.x, y + 5.2, c.z, facing, 13, 6.5, Pics.billboards[(n * 3 + LEGS.findIndex((l) => l.id === seg.road)) % 8], { power: 0.3 }); b.chunkAt(c.x, c.z);
     const gy = b.groundY(c.x, c.z); for (const k of [-4, 4]) { const x = c.x + Math.cos(facing) * k, z = c.z - Math.sin(facing) * k; b.beam(x, Math.min(gy, b.groundY(x, z)) - 1, z, x, y + 5.2, z, 0.42, Look.metal); if (!up) b.solid(x, gy + 3, z, 0.25, 3, 0.25, 'wall'); } n++;

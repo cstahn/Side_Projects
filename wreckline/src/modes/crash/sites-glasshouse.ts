@@ -37,7 +37,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'bus', x: -3, z: -21, heading: 1.15 }, { def: 'van', x: -6.4, z: -33, heading: PI, count: 2 }, { def: 'boxtruck', x: 10, z: -34, heading: 0.1 },
     ],
     pickups: [{ kind: 'cash', at: { x: 0.5, z: 146 } }, { kind: 'x2', at: { x: -5.5, z: 104 } }, { kind: 'cash', at: { x: -2.2, z: 82 } }, { kind: 'traffic', at: { x: 3.4, z: 62 } }],
-    feed: 1.1, heavies: 0.12, medals: [20_000_000, 60_000_000, 110_000_000], hour: 0.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [20_000_000, 45_000_000, 90_000_000], hour: 0.4, weather: 'clear',
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
@@ -60,7 +60,7 @@ export const glasshouseSites: CrashSite[] = [
     shots: [
       { from: up(34, 16, -101), to: up(27, 12, -110), look: up(-6, 1, -110), seconds: 1.8 },
       { from: up(-8, 2, -114), to: up(-42, 2.2, -114), look: up(-28, 2, -125), lookTo: up(-58, 2, -125), seconds: 1.6 },
-      { from: up(3, 3, -99), to: up(4, 3.4, -86), look: up(14.6, 1.4, -87), lookTo: up(14, 10, -62), seconds: 1.5 },
+      { from: up(1, 3.2, -103), to: up(3.5, 2.6, -94), look: up(14.6, 1.2, -88), lookTo: up(17, 4.5, -66), seconds: 1.5 },
       { from: up(116, 3.4, -108), to: up(131, 1.7, -109), look: up(137, 1, -113.5), seconds: 1.2 },
     ],
     parked: [
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [20_000_000, 50_000_000, 110_000_000], hour: 22.8, weather: 'drizzle',
+    feed: 1, heavies: 0.08, medals: [20_000_000, 50_000_000, 95_000_000], hour: 22.8, weather: 'drizzle',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,
@@ -105,41 +105,41 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 95, z: -76 }, { x: 98, z: -56 }, { x: 95, z: -36 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
       [{ x: 14, z: -3 }, { x: 62, z: -4 }, { x: 80, z: -5 }, { x: 90, z: -11 }, { x: 95, z: -24 }, { x: 95, z: -44 }, { x: 95, z: -80 }, { x: 94, z: -100 }],
     ],
-    feed: 0.9, heavies: 0.2, medals: [15_000_000, 45_000_000, 90_000_000], hour: 1.5, weather: 'clear',
+    feed: 0.9, heavies: 0.2, medals: [10_000_000, 50_000_000, 95_000_000], hour: 1.5, weather: 'clear',
   },
   {
     id: 'off-ramp', name: 'Off-Ramp', district: 'glasshouse', level: 2,
     blurb: 'The Skyway is closed because it stops. We put a queue underneath, for contrast.',
     ring: { x: -142, z: 119 }, launch: { x: -103, z: 224.4, y: 8.5, heading: -PI / 2 + 0.346, speed: 25 },
-    line: [{ x: -103, z: 224.4, y: 8.5 }, { x: -88, z: 219, y: 8.5 }, { x: -72, z: 212.5, y: 8.5 }, { x: -56, z: 210.5, y: 8.5 }, { x: -37, z: 206, y: 8.5 }, { x: -19, z: 194.5, y: 8.5 }, { x: -6.5, z: 177, y: 8.5 }, { x: -1, z: 159, y: 8.5 }, { x: 0, z: 142, y: 8.5 }, { x: 0, z: 128, y: 9.6 }, { x: 0.5, z: 108, y: 11.6 }, { x: 1, z: 88, y: 7.6 }, { x: 1.4, z: 72, y: 2.6 }],
-    focus: { x: 0, z: 58 }, radius: 34,
+    line: [{ x: -103, z: 224.4, y: 8.5 }, { x: -88, z: 219, y: 8.5 }, { x: -72, z: 212.5, y: 8.5 }, { x: -56, z: 210.5, y: 8.5 }, { x: -37, z: 206, y: 8.5 }, { x: -19, z: 194.5, y: 8.5 }, { x: -6.5, z: 177, y: 8.5 }, { x: -1, z: 159, y: 8.5 }, { x: 0, z: 142, y: 8.5 }, { x: 0, z: 128, y: 9.6 }, { x: 0.5, z: 108, y: 11.6 }, { x: 1.4, z: 88, y: 10 }, { x: 2, z: 68, y: 7 }, { x: 2.2, z: 50, y: 3 }],
+    focus: { x: 0, z: 48 }, radius: 34,
     targets: [
-      { label: 'THE QUEUE', note: 'here since Tuesday', at: { x: 4, z: 62, y: 3 }, kind: 'pods' },
-      { label: 'NIGHT BUS', note: 'soft landing (it is not)', at: { x: 2.2, z: 72, y: 4 }, kind: 'heavy', ref: 'bus' },
-      { label: 'TANKER', note: 'do not tailgate', at: { x: -5.6, z: 42, y: 4 }, kind: 'explosive', ref: 'tanker' },
+      { label: 'THE QUEUE', note: 'here since Tuesday', at: { x: 4, z: 68, y: 3 }, kind: 'pods' },
+      { label: 'NIGHT BUS x3', note: 'soft landing (it is not)', at: { x: 2.4, z: 44, y: 4.2 }, kind: 'heavy', ref: 'bus' },
+      { label: 'TANKER', note: 'do not tailgate', at: { x: -5.8, z: 27, y: 4.4 }, kind: 'explosive', ref: 'tanker' },
       { label: 'ALLEY', note: 'things come out of it', at: { x: -14, z: 54, y: 3.4 }, kind: 'pods' },
       { label: 'END OF ROAD', note: 'budget ran out here', at: { x: 0, z: 127, y: 10.6 }, kind: 'props' },
     ],
     plan: [
       { text: 'Drop off the broken Skyway', kind: 'jump', at: { x: 0, z: 100 }, radius: 40, bonus: 300_000 },
       { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', bonus: 700_000 },
-      { text: 'Steer the wreck to the tanker', kind: 'hit', ref: 'tanker', bonus: 1_000_000 },
+      { text: 'Steer left, into the tanker', kind: 'hit', ref: 'tanker', bonus: 1_000_000 },
     ],
     shots: [
-      { from: up(-10, 13, 104), to: up(9, 11, 96), look: up(1, 1, 60), seconds: 1.8 },
-      { from: up(-9.5, 2.2, 82), to: up(-10, 2.6, 60), look: up(3, 2, 66), lookTo: up(-5.6, 2.4, 42), seconds: 1.6 },
+      { from: up(-10, 13, 104), to: up(9, 11, 96), look: up(1, 1, 50), seconds: 1.8 },
+      { from: up(-4.4, 2.3, 76), to: up(-9, 2.8, 53), look: up(3, 2, 56), lookTo: up(-5.6, 2.4, 27), seconds: 1.6 },
       { from: up(3, 10.8, 140), to: up(2.5, 10.4, 150), look: up(0, 9.6, 120), seconds: 1.2 },
       { from: up(-84, 11.8, 225), to: up(-94, 10, 226), look: up(-103, 9.4, 224.4), seconds: 1.3 },
     ],
     parked: [
-      { def: 'bus', x: 2.2, z: 64, heading: 0, count: 2 }, { def: 'taxi', x: 6.2, z: 52, heading: 0, count: 5 }, { def: 'tanker', x: -5.6, z: 42, heading: PI + 0.12 }, { def: 'sedan', x: 2, z: 46, heading: 0, count: 2 },
+      { def: 'bus', x: 2.4, z: 31, heading: 0, count: 3 }, { def: 'taxi', x: 6.4, z: 38, heading: 0, count: 5 }, { def: 'tanker', x: -5.8, z: 27, heading: PI + 0.1 }, { def: 'sedan', x: 2.2, z: 67, heading: 0, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: -56, z: 210.5, y: 8.5 } }, { kind: 'x2', at: { x: -7, z: 178, y: 8.5 } }, { kind: 'cash', at: { x: 0, z: 146, y: 8.5 } }, { kind: 'x2', at: { x: 0.5, z: 106, y: 10.2 } }],
     feeders: [
       [{ x: -128, z: 64 }, { x: -100, z: 64 }, { x: -80, z: 62 }, { x: -62, z: 55 }, { x: -40, z: 54 }, { x: -14, z: 54 }, { x: 4, z: 54 }, { x: 24, z: 54 }, { x: 52, z: 54 }],
       [{ x: 132, z: 54 }, { x: 110, z: 54 }, { x: 80, z: 54 }, { x: 58, z: 54 }, { x: 34, z: 53.6 }, { x: 14, z: 54 }, { x: -4, z: 55 }, { x: -24, z: 54 }, { x: -46, z: 54 }],
     ],
-    feed: 1, heavies: 0.12, medals: [15_000_000, 45_000_000, 90_000_000], hour: 2.5, weather: 'cloudy',
+    feed: 1, heavies: 0.12, medals: [20_000_000, 45_000_000, 80_000_000], hour: 2.5, weather: 'cloudy',
   },
 ];
 
@@ -151,7 +151,7 @@ export const DRESSING: readonly (readonly [string, number, number, number, numbe
   // ... and from the generator a trail of barrels along the kerb, to the foot of the crane
   ['generator', 14.4, -87.6, 1.5], ['barrel', 14.4, -83.4, 0, 2, 0.3, 1], ['barrel', 14.4, -78.4, 0, 2, 0.3, 1], ['barrel', 14.6, -73.4, 0, 2, 0.3, 1], ['barrel', 14.8, -68.6, 0, 2, 0.4, 1], ['barrel', 19.6, -65.6, 0, 2, 0.8, 0.6], ['barrel', 23.8, -63.2, 0, 2, 0.8, 0.6], ['generator', 27.2, -61, 0.6],
   // Four-Way Stop: what the crane crew left at the kerb
-  ['barrel', 13.4, -36, 0, 4, 0.1, -1.1], ['generator', 14.2, -44, 1.5], ['barrel', 14.6, -49, 0, 3, 0.2, -1.1],
+  ['generator', 14.2, -44, 1.5], ['barrel', 14.6, -49, 0, 3, 0.2, -1.1],
   // Level Five: somebody stored the fuel in a straight line, from the mixers to the foot of the crane
   ['barrel', 86.6, -45, 0, 2, 0.4, 1], ['barrel', 82, -45.8, 0, 2, 0.3, 1], ['barrel', 77.4, -46.4, 0, 2, 0.3, 1], ['barrel', 63.4, -49.4, 0, 2, 0.3, 1], ['barrel', 58.6, -50.4, 0, 2, 0.3, 1], ['barrel', 54, -51, 0, 2, 0.3, 0.9], ['barrel', 49.4, -51.2, 0, 2, 0.2, 0.9], ['barrel', 44.8, -51.4, 0, 2, 0.2, 0.9], ['barrel', 40.4, -52.2, 0, 2, 0.2, 0.9], ['generator', 35.8, -54.2, 1.2],
 ];

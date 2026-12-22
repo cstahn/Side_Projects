@@ -201,7 +201,7 @@ const FRAG = /* glsl */`
     #if !defined(CAR)&&!defined(POD)
       if(kind!=${Kind.WATER}&&kind!=${Kind.SCREEN}){ alb*=1.-.42*wetUp*(1.-gloss*.5); gloss=max(gloss,wetUp*.55); }
     #endif
-    vec4 lm=lampAt(vW.xz); vec3 lamp=lm.rgb*uLampK*uNight; float hg=max(0.,vW.y-lm.a); float hAtt=hg<7.?1.:exp(-(hg-7.)*.16);
+    vec4 lm=lampAt(vW.xz); vec3 lamp=lm.rgb*uLampK*uNight; lamp/=1.+max(lamp.r,max(lamp.g,lamp.b))*.55; /* pools stay pools, they never burn the paint out */ float hg=max(0.,vW.y-lm.a); float hAtt=hg<7.?1.:exp(-(hg-7.)*.16);
     float sh=shadow(vW,N); float ndl=dot(N,uSunDir); float sun=smoothstep(-.02,.45,ndl)*sh;
     vec3 amb=mix(uAmbDn,uAmbUp,N.y*.5+.5)*(vAo*.85+.15);
     /* lamps hang above: light tops fully, walls partly, and use the shadow map a little so cars sit on the road */

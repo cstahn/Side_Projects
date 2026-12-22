@@ -2,9 +2,9 @@
 export const PRICE: Record<string, number> = { hatch: 42_000, sedan: 55_000, taxi: 64_000, van: 88_000, boxtruck: 160_000, bus: 290_000, mixer: 450_000, tanker: 600_000 };
 export const BILL = {
   /** Every further wreck costs this much more: the fifth hatchback of the night is somehow dearer. */ inflation: 0.04,
-  prop: 100, /** per m/s of any bump */ paint: 900, blast: 60_000, piece: 1_500_000, cash: 100_000,
-  heavyMult: 1, pieceMult: 2, multMax: 20,
-  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost double. */ stray: 0.3, direct: 2, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 3,
+  prop: 100, /** per m/s of any bump */ paint: 900, blast: 60_000, piece: 2_500_000, cash: 100_000,
+  heavyMult: 1, pieceMult: 1, multMax: 20,
+  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost double. */ stray: 0.3, direct: 2, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 2,
 } as const;
 export const RUN = {
   /** Seconds to reach the crash before the tow truck wins. */ launch: 14,
@@ -14,7 +14,7 @@ export const RUN = {
   cars: 31, parked: 14,
 } as const;
 export const BOOM = {
-  first: 6, step: 2, radius: 26, power: 19, props: 18, pieces: 36, hop: 11.5, throw: 17, tanker: 20, tankerPower: 17, tankerPieces: 28,
+  first: 6, step: 2, /** The fireball is drawn as big as this; everything within `reach` is written off anyway. */ radius: 18, power: 25, reach: 18, props: 18, pieces: 36, hop: 11.5, throw: 17, tanker: 17, tankerPower: 20, tankerPieces: 28,
 } as const;
 /** Wrecks needed for blast number n (0 = the first). */
 export const need = (n: number): number => BOOM.first + BOOM.step * n + (n * (n - 1)) / 2;

@@ -1,5 +1,6 @@
 /** Garage: pick a car, spray it, light it, tune it. The car itself stands in the middle of the live 3D view and turns with a finger. */
 import { CARS, GLOWS, MAX_UPGRADE, PAINTS, UPGRADE_LINES, buyPaint, buyUpgrade, carEarned, carHint, paintNumbers, paintOf, paintPrice, selectCar, upgradeEffect, upgradePrice, type Paint, type PaintSlot } from '../../tasks/economy';
+import { liveries } from '../../modes/duel';
 import { Txt, anim, btn, commas, el } from '../dom';
 import { icon } from '../icons';
 import { SHAKE } from './events';
@@ -79,7 +80,8 @@ export class Garage implements Screen {
         if (!buyPaint(sh.g.save, this.see, slot, p.id)) { this.nope('NOT ENOUGH SCRAP', `${commas(price - d.scrap)} MORE NEEDED`, e); return this.repaint(); }
         sh.sound(price ? 'buy' : 'tap'); sh.g.haptics.pulse(0.4, 25); this.repaint(); this.fill(); this.keep(p.id);
       } }, el('i'), locked ? icon('lock') : on ? icon('check') : null, price && !locked ? el('small', '', String(price)) : null); e.dataset.id = p.id; if (p.hex !== 'none') e.style.setProperty('--c', p.hex); e.addEventListener('foc', () => { say(p); this.repaint({ [slot]: p.hex }); }); e.addEventListener('unfoc', () => this.repaint()); return e;
-    })); const cur = L.find((p) => p.hex === now); if (cur) say(cur);
+    })); if (own) for (const w of liveries(d).filter((q) => q.car === this.see)) { const on = paintOf(d, this.see).a === w.a && paintOf(d, this.see).b === w.b, e = btn({ cls: 'sw-p won nav' + (on ? ' on' : ''), aria: w.name, act: () => { d.paint[this.see] = { a: w.a, b: w.b, glow: w.glow }; sh.g.save.touch(); sh.sound('buy'); sh.g.haptics.pulse(0.4, 25); this.repaint(); this.fill(); this.keep('won-' + w.id); } }, el('i'), icon(on ? 'check' : 'trophy')); e.dataset.id = 'won-' + w.id; e.style.setProperty('--c', `linear-gradient(105deg, ${w.a} 0 52%, ${w.b} 52% 72%, ${w.a} 72%)`); e.addEventListener('foc', () => { this.cap.set(`${w.name}. Won in duels.`); this.repaint({ a: w.a, b: w.b, glow: w.glow }); }); e.addEventListener('unfoc', () => this.repaint()); this.pane.append(e); }
+    const cur = L.find((p) => p.hex === now); if (cur) say(cur);
   }
   /** After a purchase the list is rebuilt: put the focus back on the same thing. */
   private keep(id: string): void { const e = this.pane.querySelector<HTMLElement>(`[data-id="${id}"]`); if (e) { e.dispatchEvent(new CustomEvent('keep', { bubbles: true })); anim(e, [{ transform: 'scale(1.12)' }, { transform: 'none' }], 240); } }

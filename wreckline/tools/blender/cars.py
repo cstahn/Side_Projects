@@ -13,7 +13,7 @@ def rivet(lo=False):
              belt=[(-1.95, .795), (-1.4, .85), (-.5, .865), (.3, .86), (1.2, .945), (1.8, .94), (1.97, .925)],
              deck=[(-2.3, .765), (-1.9, .845), (-1.4, .90), (-.56, .955), (1.42, 1.02), (2.0, .985), (2.26, .93)],
              roof=[(0, 1.325), (.35, 1.345), (.75, 1.325)], roofW=[(0, .60), (.75, .585)], roofZ=(.03, .74), flareF=(.085, .25), flareR=(.105, .30),
-             bulges=[lambda x, z: .045*sm(1-abs(x)/.36)*sm((z+2.15)/.35)*sm((-.62-z)/.2)], roundF=3.6, roundR=4.2, bowF=.06, xcols={1: .08, 2: .27}, stripe=(1, 2), archSeg=8, hs=[0, .1, .3, .72, 1.0], hr=[0, .1, .3, .80, 1.0])
+             bulges=[lambda x, z: .045*sm(1-abs(x)/.36)*sm((z+2.15)/.35)*sm((-.62-z)/.2)], roundF=3.6, roundR=4.2, bowF=.06, xcols={1: .08, 2: .27}, stripe=(1, 2), xcolsLo={1: .27}, stripeLo=(0, 1), archSeg=8, hs=[0, .1, .3, .72, 1.0], hr=[0, .1, .3, .80, 1.0])
     # glass
     b.window('front', [(0, .985), (.60, .925), (.485, 1.275), (0, 1.30)], 'glassF', where=lambda f: f.calc_center_median().z < .2, face=.2)
     b.window('rear', [(0, 1.055), (.56, 1.0), (.45, 1.255), (0, 1.285)], 'glassR', where=lambda f: f.calc_center_median().z > .6, face=.1)
@@ -66,7 +66,7 @@ def pico(lo=False):
              W=[(-1.53, .72), (-1.1, .755), (0, .765), (1.1, .765), (1.55, .735)], bot=[(-1.5, .19), (0, .185), (1.5, .25)],
              belt=[(-1.53, .785), (-1.1, .85), (-.4, .875), (.5, .895), (1.55, .925)], deck=[(-1.7, .745), (-1.4, .855), (-1.0, .915), (-.59, .955), (1.55, .97), (1.7, .92)],
              roof=[(-.1, 1.385), (.4, 1.405), (1.3, 1.36)], roofW=[(-.1, .575), (1.3, .55)], roofZ=(-.10, 1.33), roofDrop=.06, cowlBow=.13, backBow=.03, shut=.87,
-             flareF=(.03, .2), flareR=(.03, .2), roundF=3.0, roundR=4.5, bowF=.05, xcols={1: .20}, stripe=(0, 1), headerBow=.06, headerBowR=.03)
+             flareF=(.03, .2), flareR=(.03, .2), roundF=3.0, roundR=4.5, bowF=.05, xcols={1: .20}, stripe=(0, 1), xcolsLo={1: .20}, stripeLo=(0, 1), headerBow=.06, headerBowR=.03)
     top = lambda f: f.calc_center_median().z
     b.cut('rear', [(0, .60), (.56, .60), (.60, .90), (.50, 1.335), (0, 1.345)], part='trunk', gap=.009, rim=.03, back=INSIDE, where=lambda f: f[b.Lp] == 0 and top(f) > 1.0, face=.12, lo=True)
     b.window('front', [(0, .985), (.60, .93), (.475, 1.32), (0, 1.35)], 'glassF', where=lambda f: top(f) < .1, face=.2)
@@ -114,7 +114,7 @@ def vesper(lo=False):
              belt=[(-1.97, .665), (-1.42, .825), (-.9, .80), (-.2, .755), (.5, .785), (1.3, .885), (1.96, .835)],
              deck=[(-2.3, .575), (-1.97, .66), (-1.42, .755), (-.30, .855), (1.87, .93), (2.36, .82)],
              roof=[(.2, 1.115), (.45, 1.13), (.8, 1.11)], roofW=[(.2, .515), (.8, .47)], roofZ=(.32, .74), roofDrop=.06, bulge=.03, headerBow=.07, cowlBow=.20, backBow=.10, shut=.80,
-             flareF=(.055, .30), flareR=(.085, .36), xcols={}, smooth=48, crownP=2.0)
+             flareF=(.055, .30), flareR=(.085, .36), xcolsLo={1: .08}, stripeLo=(0, 1), smooth=48, crownP=2.0)
     t = lambda f: f.calc_center_median().z
     b.window('front', [(0, .875), (.57, .80), (.415, 1.075), (0, 1.105)], 'glassF', where=lambda f: t(f) < .4, face=.15)
     b.window('rear', [(0, .965), (.41, .955), (.37, 1.06), (0, 1.085)], 'glassR', where=lambda f: t(f) > .7, face=.02)
@@ -174,7 +174,7 @@ def switchblade(lo=False):
              deck=[(-2.3, .19), (-1.90, .285), (-1.36, .445), (-.62, .70), (1.09, .905), (2.34, .845)], crownP=9, shut=.80, hs=[0, .2, .62, 1.0],
              bulges=[lambda x, z: max(0, PB(z)-PD(z))*.93*sm((abs(x)-.47)/.18)*(z < -.60)],
              roof=[(0, .985), (.5, .985)], roofW=[(0, .49), (.5, .47)], roofZ=(.06, .50), roofDrop=.05, roofCrown=.02, bulge=.0, headerBow=.03, headerBowR=.02, cowlBow=.10, backBow=.02,
-             flareF=(.04, .20), flareR=(.055, .26), smooth=24, wellIn=.67, xcols={1: .10, 2: .47}, stripe=(0, 1))
+             flareF=(.04, .20), flareR=(.055, .26), smooth=24, wellIn=.67, xcols={1: .10, 2: .47}, stripe=(0, 1), xcolsLo={1: .10}, stripeLo=(0, 1))
     t = lambda f: f.calc_center_median().z; W2 = lambda f: b.styles[f[b.Ls]] is PAINTS
     b.window('front', [(0, .745), (.56, .745), (.405, .945), (0, .96)], 'glassF', where=lambda f: t(f) < .2, face=.05)
     b.window('rear', [(0, .90), (.42, .895), (.375, .955), (0, .965)], 'glassR', where=lambda f: t(f) > .48, face=.02)
@@ -223,10 +223,10 @@ def tusk(lo=False):
     b = Body(c, side=(-2.22, 2.24), door=(-.90, .13), cowl=-.83, back=.34, spacing=.36, archSeg=5, noLip=True, archGap=.075, archUp=.03, roundF=4.5, roundR=7, bowF=.05, rows=R, bumperRow=3, bumperRowR=2, bed=True, trunk=False,
              nose=[(-2.36, .56), (-2.42, .62), (-2.45, .74), (-2.43, .86), (-2.42, .93), (-2.44, 1.08), (-2.36, 1.19)],
              tail=[(2.44, .60), (2.47, .66), (2.49, .74), (2.49, .84), (2.48, .96), (2.48, 1.12), (2.46, 1.21)],
-             W=[(-2.22, .885), (-1.5, .91), (0, .905), (2.24, .90)], bot=[(-2.2, .56), (0, .53), (2.2, .60)],
+             W=[(-2.22, .885), (-1.5, .91), (0, .905), (2.24, .90)], bot=[(-2.2, .50), (0, .455), (2.2, .54)],
              belt=[(-2.22, 1.215), (-1.5, 1.245), (-.8, 1.235), (.3, 1.235), (2.24, 1.225)], deck=[(-2.36, 1.19), (-1.9, 1.29), (-.83, 1.34), (.34, 1.30), (2.4, 1.225)],
              roof=[(-.4, 1.885), (0, 1.905), (.3, 1.89)], roofW=[(-.4, .665), (.3, .655)], roofZ=(-.40, .22), roofDrop=.06, bulge=.015, cowlBow=.08, backBow=.01, shut=.85, headerBowR=.01,
-             flareF=(.03, .16), flareR=(.03, .16), crownP=3.0, xcols={1: .20, 2: .30}, stripe=(1, 2), bulges=[lambda x, z: .055*sm(1.6-abs(x)/.26)*sm((z+2.2)/.3)*sm((-.86-z)/.2)], hs=[0, .26, .42, 1.0], hr=[0, .26, .42, 1.0])
+             flareF=(.03, .16), flareR=(.03, .16), crownP=3.0, xcols={1: .20, 2: .30}, stripe=(1, 2), xcolsLo={1: .30}, stripeLo=(0, 1), bulges=[lambda x, z: .055*sm(1.6-abs(x)/.26)*sm((z+2.2)/.3)*sm((-.86-z)/.2)], hs=[0, .26, .42, 1.0], hr=[0, .26, .42, 1.0])
     t = lambda f: f.calc_center_median().z; W2 = lambda f: b.styles[f[b.Ls]] is PAINTS
     b.window('front', [(0, 1.365), (.66, 1.30), (.575, 1.825), (0, 1.85)], 'glassF', where=lambda f: t(f) < -.2, face=.2)
     b.window('rear', [(0, 1.38), (.60, 1.36), (.54, 1.80), (0, 1.82)], 'glassR', where=lambda f: t(f) > .15 and f.calc_center_median().y > 1.26, face=.1)
@@ -249,7 +249,7 @@ def tusk(lo=False):
             c.skin(lambda u, v: V((lerp(w, .755, v), lerp(y, 1.24, v), lerp(z0, z1, u))), 3, 1, PLASTIC, (-1, 0, 0)); m.box(.05, .035, 1.9, CARBON, x=.79, y=1.232, z=1.40)
             for i in range(2): m.box(.05, .012, 1.9, IRON, x=.18+i*.30, y=y, z=1.42, skip=('-y',))
         m.at(-.22, y+.02, 1.72, rz=math.pi/2); c.lathe([(0, .30), (.04, .47), (.26, .47), (.30, .30), (.20, .27), (.20, .10), (.24, .0)], 14, [TYRE, TYRE, TYRE, INK, ALLOY, ALLOY]); m.pop()
-        m.box(1.36, .30, .34, PAINT2S, y=y, z=.60, taper=(.98, .9)); m.box(.10, .06, .02, CHROME, y=y+.18, z=.78)
+        m.box(1.36, .30, .34, PAINT2S, y=y, z=.60, taper=(.98, .9))
         m.box(.30, .38, .18, Style('#d8342c', MATTE, .5), x=.50, y=y, z=1.05, taper=(1, .8))
     else: c.quad([(-w, 1.16, z0), (w, 1.16, z0), (w, 1.16, z1), (-w, 1.16, z1)], INK, (0, 1, 0))
     # lamps
@@ -260,7 +260,7 @@ def tusk(lo=False):
         p, n = b.at_rear(.795, 1.0)
         for y1, st in ((1.10, TAILL), (.995, TAILL), (.89, AMBER)): c.block(.797, y1, p.z-.02, .10, .085, .035, st, (.1, 0, 1)) if c.hi or st is TAILL else None
     if c.hi:
-        for i in range(3): m.box(.045, .19, .03, CHROME, x=-.20+i*.20, y=.905, z=-2.395, taper=(.8, 1), skip=('+z',))
+        for i in range(2): m.box(.045, .19, .03, CHROME, x=-.16+i*.32, y=.905, z=-2.395, taper=(.8, 1), skip=('+z',))
     c.meta.update(lamps=[[-.66, .99, -2.47], [.66, .99, -2.47]], tails=[[-.80, 1.05, 2.52], [.80, 1.05, 2.52]])
     for i in (0, 1): overfender(c, b, i, PLASTIC, w=.085, h=.115, bolts=CHROME, t0=-2, t1=182)
     # bull bar and winch
@@ -289,7 +289,7 @@ def tusk(lo=False):
     m = c.part('spoiler', (0, 1.25, .52))      # sports bar in the bed
     for s in c.both(): c.rod([(0, 1.80, .50), (.54, 1.80, .50), (.66, 1.68, .50), (.72, 1.24, .48)], .034, B, 5); c.rod([(.62, 1.70, .50), (.72, 1.24, 1.24)], .030, B, 5)
     m = c.part('extra', (0, 1.90, -.28)); m.box(1.24, .045, .09, INK, y=1.925, z=-.30)
-    for i in range(5 if c.hi else 3): x = (i-2)*.245 if c.hi else (i-1)*.40; c.lens((x, 2.02, -.365), (0, 0, -1), .088, XENON, 6, ring=INK, depth=.09)
+    for i in range(5 if c.hi else 3): x = (i-2)*.245 if c.hi else (i-1)*.40; c.lens((x, 2.02, -.365), (0, 0, -1), .088, XENON, 6, ring=INK, depth=.09, free=True)
     mirrors(c, b, -.60, w=.17, h=.20, arm=.12, y=1.34); exhaust(c, .70, .50, 2.30, .06)
     b.finish(); wheels(c, 'eight', rim='#5a5766', lip='#ffc22e', deep=.18, caliper='#ff8a1e', size=.60, knob=.035, bolts=True, nut='#ff8a1e')
     return c.done()
@@ -310,9 +310,10 @@ def ballast(lo=False):
     b.cut('front', [(.58, .84), (.90, .84), (.90, 1.10), (.58, 1.10)], INK, part='lights', off=-.05, wall=PAINT_D, under=.05, face=.1, lo=True)
     b.cut('rear', [(0, .62), (.72, .62), (.72, 2.12), (0, 2.12)], part='trunk', gap=.012, rim=.06, back=STEEL, face=.1)
     b.cut('rear', [(.80, .66), (.93, .66), (.93, 1.12), (.80, 1.12)], INK, part='lights', off=-.02, wall=PAINT_D, under=.04, face=.05, lo=True)
+    b.cut('side', [(-1.13, 1.12), (2.7, 1.12), (2.7, 1.27), (-1.0, 1.27)], PAINT2S, where=W2, lo=True)
     if c.hi:
         b.cut('front', [(0, .84), (.50, .84), (.50, 1.12), (0, 1.12)], INK, off=-.05, wall=BLACK, face=.1)
-        b.cut('side', [(-1.13, 1.12), (2.7, 1.12), (2.7, 1.27), (-1.0, 1.27)], PAINT2S, where=W2); b.cut('side', [(-2.5, 1.12), (-1.19, 1.12), (-1.19, 1.27), (-2.5, 1.20)], PAINT2S, where=W2)
+        b.cut('side', [(-2.5, 1.12), (-1.19, 1.12), (-1.19, 1.27), (-2.5, 1.20)], PAINT2S, where=W2)
         for z in (.30, 1.25): b.window('side', [(z, 1.72), (z+.52, 1.72), (z+.52, 1.86), (z, 1.86)], 'glassRt' if z < 1 else 'glassR', seal=.045)
     guts(c, b, col=IRON, boot=False); crash_frame(c, b, core=False); bay_kit(c, b, col='#7dff6a', bar='#c9c5d6', h=.36, z=-2.02)
     cabin(c, b, col='#3a3550', col2='#7dff6a', cage=None, helmet='#7dff6a', stripe='#15111f', suit='#5a5766', dx=.46, seatz=-.52, back=-.10, yf=.62, passenger=False); headliner(c, b)
@@ -500,7 +501,7 @@ def dunerat(lo=False):
     # roof panel (extra) with lamp bar, rear deck (trunk) and wing (spoiler)
     m = c.part('extra', (0, 1.62, -.36)); c.skin(lambda u, v: V((lerp(-1, 1, u)*lerp(.50, .53, v), lerp(1.565, 1.635, v)+.03*(1-(2*u-1)**2), lerp(-.44, .34, v))), 4 if hi else 2, 2 if hi else 1, PAINTS, (0, 1, 0)); c.skin(lambda u, v: V((lerp(-1, 1, u)*lerp(.50, .53, v), lerp(1.545, 1.615, v)+.03*(1-(2*u-1)**2), lerp(-.44, .34, v))), 2, 1, INSIDE, (0, -1, 0))
     c.rod([(-.46, 1.66, -.42), (.46, 1.66, -.42)], .02, INK, 5)
-    for i in range(4 if hi else 2): x = (i-1.5)*.27 if hi else (i-.5)*.5; c.lens((x, 1.71, -.47), (0, -.05, -1), .085, XENON, 9, ring=INK, depth=.09)
+    for i in range(4 if hi else 2): x = (i-1.5)*.27 if hi else (i-.5)*.5; c.lens((x, 1.71, -.47), (0, -.05, -1), .085, XENON, 8, ring=INK, depth=.09, free=True)
     if hi: c.rod([(.44, 1.60, .30), (.47, 2.10, .40), (.49, 2.56, .58)], .010, INK, 3); c.quad([(.485, 2.40, .52), (.49, 2.56, .58), (.49, 2.47, .92)], Style('#ff2e9a', GLOW, .3, .3), (1, 0, 0)); c.quad([(.485, 2.40, .52), (.49, 2.56, .58), (.49, 2.47, .92)], Style('#ff2e9a', GLOW, .3, .3), (-1, 0, 0))
     m = c.part('trunk', (0, 1.36, .74)); c.skin(lambda u, v: V((lerp(-1, 1, u)*lerp(.42, .38, v), lerp(1.36, 1.13, v)+.02*(1-(2*u-1)**2), lerp(.76, 1.36, v))), 4 if hi else 2, 3 if hi else 1, PAINTS, (0, 1, 0)); c.skin(lambda u, v: V((lerp(-1, 1, u)*lerp(.42, .38, v), lerp(1.335, 1.105, v), lerp(.76, 1.36, v))), 2, 1, INSIDE, (0, -1, 0))
     if hi:
@@ -518,7 +519,7 @@ def dunerat(lo=False):
     for s in c.both(): c.rod([(0, .62, 1.98), (.38, .62, 1.94), (.52, .72, 1.80), (.40, .98, 1.50)], .032, CHROME, 6); c.rod([(.36, .56, 1.60), (.38, .62, 1.94)], .026, CHROME, 5) if hi else None
     c.part('lights', (0, .8, -1.8))
     for s in c.both():
-        c.rod([(.30, .74, -1.62), (.42, .88, -1.66)], .02, INK, 4); c.lens((.42, .91, -1.72), (.05, 0, -1), .10, HEADL, 10, depth=.10); c.lens((.43, .80, 1.90), (.15, .1, 1), .055, TAILL, 8, ring=INK, depth=.07)
+        c.rod([(.30, .74, -1.62), (.42, .88, -1.66)], .02, INK, 4); c.lens((.42, .91, -1.72), (.05, 0, -1), .10, HEADL, 10, depth=.10, free=True); c.lens((.43, .80, 1.90), (.15, .1, 1), .055, TAILL, 8, ring=INK, depth=.07)
     c.meta.update(lamps=[[-.42, .91, -1.78], [.42, .91, -1.78]], tails=[[-.43, .80, 1.96], [.43, .80, 1.96]])
     for s in c.both('mirror', (.58, 1.06, -.62)): c.rod([(.58, 1.02, -.66), (.72, 1.14, -.64)], .012, INK, 4); m.box(.15, .10, .05, PAINTS, x=.77, y=1.10, z=-.64, bevel=.018 if hi else 0); m.box(.12, .075, .006, Style('#9fd8ff', METAL, 1), x=.77, y=1.112, z=-.612) if hi else None
     # mudguards, small, so the wheels still show
@@ -594,14 +595,14 @@ def hatch(lo=False):
     b.finish(); wheels(c, 'steel', rim='#e9e6f2', size=.66); return c.done()
 
 def van(lo=False):
-    c = Car('van', lo, r=.365, ww=.25, track=1.63, zF=-1.62, zR=1.55, pod=True, segLo=7); m = c.m
+    c = Car('van', lo, r=.365, ww=.25, track=1.63, zF=-1.62, zR=1.55, pod=True, segLo=7, holes=3); m = c.m
     b = Body(c, side=(-2.12, 2.36), door=(-1.15, -.18), cowl=-1.72, back=2.36, spacing=.85, archSeg=4, archSegLo=3, use=[0, 2, 3, 4, 6], rowsLo=[0, 2, 6], hsLo=[0, 1.0], cowlStrip=0, roundF=3.2, roundR=9, bowF=.04, hs=[0, .55, 1.0], hr=[0, .62, 1.0], gv=1, flareF=(.03, .2), flareR=(.03, .2), trunk=False, shut=.975, bumperRowR=2,
              nose=[(-2.36, .30), (-2.43, .37), (-2.48, .47), (-2.49, .60), (-2.46, .74), (-2.38, .92), (-2.26, 1.04)], tail=[(2.42, .36), (2.46, .42), (2.49, .50), (2.49, .66), (2.49, .82), (2.49, 1.0), (2.48, 1.12)],
              W=[(-2.12, .87), (-1.5, .915), (2.36, .915)], bot=[(-2.1, .30), (0, .28), (2.4, .34)], belt=[(-2.12, 1.05), (-1.5, 1.14), (2.36, 1.16)], deck=[(-2.26, 1.04), (-1.72, 1.24), (2.4, 1.18)],
              roof=[(-1.1, 1.97), (-.5, 2.06), (2.4, 2.06)], roofW=[(-1.1, .75), (-.4, .81), (2.4, .81)], roofZ=(-1.10, 2.38), roofDrop=.10, headerBow=.08)
     t = lambda f: f.calc_center_median().z
     b.window('front', [(0, 1.31), (.76, 1.26), (.65, 1.88), (0, 1.93)], 'glassF', where=lambda f: t(f) < -1, face=.2, seal=.025); b.window('side', [(-1.24, 1.25), (-.27, 1.25), (-.27, 1.86), (-.93, 1.86)], 'glassRt', seal=.025)
-    b.cut('rear', [(0, .56), (.78, .56), (.74, 1.98), (0, 1.99)], part='trunk', gap=.010, rim=.05, back=INSIDE, face=.1, lo=True)
+    b.cut('rear', [(0, .56), (.78, .56), (.74, 1.98), (0, 1.99)], part='trunk', gap=.010, rim=.05, back=INSIDE, face=.1)
     if c.hi:
         b.cut('rear', [(0, .5), (.012, .5), (.012, 2.05), (0, 2.05)], INK, face=.1); b.cut('rear', [(.12, 1.32), (.60, 1.32), (.57, 1.82), (.12, 1.82)], GLASS_S, face=.1)
         b.cut('front', [(0, .66), (.44, .66), (.50, .80), (0, .82)], INK, off=-.02, wall=BLACK, face=.1); b.cut('front', [(0, .37), (.50, .37), (.58, .50), (0, .52)], INK, part='bumperF', off=-.04, wall=BLACK, face=.1)
@@ -609,10 +610,13 @@ def van(lo=False):
         for q in ([(.62, 1.36), (1.70, 1.36), (1.70, 1.64), (.62, 1.64)], [(1.80, 1.36), (1.92, 1.36), (1.92, 1.64), (1.80, 1.64)], [(.12, 1.50), (.62, 1.22), (.62, 1.78)]):
             for s in c.both(): m.part = 0; c.quad([b.at_side(*p)[0]+V((.008, 0, 0)) for p in q], PAINT2S, (1, 0, 0))
         b.cut('side', [(-1.10, .60), (2.4, .60), (2.4, .69), (-1.10, .66)], PAINT2S)
+    else:
+        for q in ([(.62, 1.36), (1.75, 1.36), (1.75, 1.64), (.62, 1.64)], [(.12, 1.50), (.62, 1.22), (.62, 1.78)]):
+            for s in c.both(): c.quad([b.at_side(*p)[0]+V((.02, 0, 0)) for p in q], PAINT2S, (1, 0, 0))
     guts(c, b, boot=False); crash_frame(c, b, core=False); pod_guts(c, b, -.62); m.part = 0
     if c.hi:
         c.quad([(-.80, .36, -.12), (.80, .36, -.12), (.80, 1.95, -.12), (-.80, 1.95, -.12)], INSIDE, (0, 0, 1))
-        for x, y, z, w, h, col in ((-.42, .40, 2.0, .66, .52, '#c89058'), (.36, .40, 1.95, .74, .40, '#b87f48'), (.30, .81, 2.0, .50, .38, '#d8a468'), (-.45, .93, 1.95, .48, .40, '#c89058')): m.box(w, h, .56, Style(col, MATTE, .1), x=x, y=y, z=z, skip=('-y',)); c.quad([(x-.05, y, z+.281), (x+.05, y, z+.281), (x+.05, y+h, z+.281), (x-.05, y+h, z+.281)], Style('#e8d0a0', MATTE, .4), (0, 0, 1))
+        for x, y, z, w, h, col in ((-.42, .40, 2.0, .66, .52, '#c89058'), (.36, .40, 1.95, .74, .40, '#b87f48'), (-.45, .93, 1.95, .48, .40, '#c89058')): m.box(w, h, .56, Style(col, MATTE, .1), x=x, y=y, z=z, skip=('-y',)); c.quad([(x-.05, y, z+.281), (x+.05, y, z+.281), (x+.05, y+h, z+.281), (x-.05, y+h, z+.281)], Style('#e8d0a0', MATTE, .4), (0, 0, 1))
     c.piv.update(bumperF=[-.88, .42, -2.12], bumperR=[-.88, .44, 2.36], hood=[0, 1.24, -1.72], trunk=[0, 1.98, 2.47], doorR=[.92, .8, -1.15], doorL=[-.92, .8, -1.15], lights=[0, .72, -2.45])
     pod_lamps(c, b, [(.66, .74, .26, .15)] if c.lo else [(.66, .775, .27, .05), (.66, .705, .27, .04)], [(.84, .90, .09, .34)], 0, 0)
     if c.hi: c.part('lights'); [c.block(.845, .68, b.at_rear(.845, .68)[0].z-.012, .09, .08, .03, AMBER, (0, 0, 1)) for s in c.both()]
@@ -770,7 +774,7 @@ def main():
     for n in names:
         for lo in (False, True):
             me = BUILD[n](lo); me.name = n+('_lo' if lo else ''); it = me.finish(rays=20 if lo else 36, dist=1.1); items.append(it); note = ''
-            if '--check' in sys.argv: note = 'check bad=%d inward=%d/%d %s' % check(me)
+            if '--check' in sys.argv: note = 'check: flipped=%d holes=%d of %d %s' % check(me)
             print(f"{me.name:16s} {me.tris():5d} tris {len(it['P']):5d} verts  x {me.meta['lo'][0]:.2f}..{me.meta['hi'][0]:.2f} y {me.meta['lo'][1]:.3f}..{me.meta['hi'][1]:.2f} z {me.meta['lo'][2]:.2f}..{me.meta['hi'][2]:.2f} {note}")
     write_pack(out, items)
 

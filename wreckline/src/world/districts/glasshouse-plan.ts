@@ -29,9 +29,26 @@ export const DECK_Y = 8.5;
 
 // ------------------------------------------------------------------ streets
 const n = (id: string) => ({ ...NODE[id] });
+const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/**
+ * Shape points of an even climb between two crossings along a straight line. The lane graph levels every crossing and eases the road
+ * into it over 3.2 x trim, which would squeeze the whole climb into the middle; the heights here are bent the other way to cancel that.
+ * a, b = [x, z, y] of the nodes, ta, tb = metres of level road at each end (0 = no crossing there).
+ */
+export function climb(a: readonly [number, number, number], ta: number, b: readonly [number, number, number], tb: number, step = 9): RoadPoint[] {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.round((L - ta - tb) / step), out: RoadPoint[] = [];
+  for (let i = 0; i <= k; i++) {
+    const s = ta + ((L - ta - tb) * i) / k, t = i / k, f = a[2] + (b[2] - a[2]) * (0.55 * t + 0.45 * t * t * (3 - 2 * t)), eA = ta ? Math.max(0.16, sm(ta, ta * 3.2, s)) : 1, eB = tb ? Math.max(0.16, sm(tb, tb * 3.2, L - s)) : 1;
+    const y1 = b[2] + (f - b[2]) / eB, y = a[2] + (y1 - a[2]) / eA; out.push({ x: a[0] + ((b[0] - a[0]) * s) / L, z: a[1] + ((b[1] - a[1]) * s) / L, y });
+  }
+  return out;
+}
+/** Fountain Avenue runs dead straight from the ring down to Lumen Street: s metres from rNE, off = metres to the right going down. */
+export const onHill = (s: number, off = 0): { x: number; z: number } => ({ x: 430 - 0.3619 * s - 0.9322 * off, z: -370 + 0.9322 * s - 0.3619 * off });
 /** Heights of the crossings on the hill. Everything not named here is level with the core. */
-export const HILL = { n1: 4.4, b2: 4.6, p1: 14.3, h2: 7 } as const;
+export const HILL = { n1: 4.4, b2: 4.6, p1: 13.6, h2: 6.3 } as const;
 export function glasshouseGraph(): RoadGraphDef {
+  const N1 = [0, -272, HILL.n1] as const, P1 = [373.7, -225, HILL.p1] as const, H2 = [332.2, -118, HILL.h2] as const, L1 = [292, -14.5, 0] as const, B2 = [178, -258, HILL.b2] as const, RNE = [430, -370, 24] as const;
   return {
     nodes: [
       { id: 'nw', x: -148, z: -106 }, { id: 'nm', x: 0, z: -111, signal: true }, { id: 'ne', x: 144, z: -116 },
@@ -43,16 +60,16 @@ export function glasshouseGraph(): RoadGraphDef {
       { id: 'gh_p1', x: 373.7, z: -225, y: HILL.p1 }, { id: 'gh_h2', x: 332.2, z: -118, y: HILL.h2 }, { id: 'gh_l1', x: 292, z: -14.5, signal: true }, { id: 'gh_c2', x: 254, z: 92 }, { id: 'gh_b1', x: 160, z: 210 }, { id: 'gh_m1', x: 14, z: 318, signal: true },
     ],
     roads: [
-      { id: 'meridian', name: 'Meridian Avenue', district: D, path: ['rS', { x: 45, z: 412, y: 1.4 }, { x: 36, z: 386, y: 0.6 }, 'gh_m1', { x: 3, z: 262 }, { x: 0, z: 188 }, 'sm', 'mm', 'nm', { x: 0, z: -178 }, { x: 0, z: -203 }, { x: 0, z: -252, y: 4.2 }, 'gh_n1', { x: 0, z: -291, y: 4.7 }, { x: 0, z: -404, y: 15.8 }, 'rN'], lanes: 2, shoulder: 4, speed: 17 },
-      { id: 'lumen', name: 'Lumen Street', district: D, path: ['rW', { x: -400, z: 38, y: 0.6 }, 'gh_w1', { x: -250, z: 25 }, { x: -210, z: 20 }, 'mw', 'mm', 'me', { x: 214, z: -12 }, 'gh_l1', { x: 330, z: -16, y: 0.2 }, { x: 410, z: -14, y: 6 }, { x: 490, z: -7, y: 13.4 }, 'rE'], lanes: 2, shoulder: 3, speed: 16 },
+      { id: 'meridian', name: 'Meridian Avenue', district: D, path: ['rS', { x: 45, z: 412, y: 1.4 }, { x: 36, z: 386, y: 0.6 }, 'gh_m1', { x: 3, z: 262 }, { x: 0, z: 188 }, 'sm', 'mm', 'nm', { x: 0, z: -178 }, ...climb([0, -196, 0], 0, N1, 19), 'gh_n1', ...climb(N1, 19, [0, -430, 16], 20), 'rN'], lanes: 2, shoulder: 4, speed: 17 },
+      { id: 'lumen', name: 'Lumen Street', district: D, path: ['rW', { x: -400, z: 38, y: 0.6 }, 'gh_w1', { x: -250, z: 25 }, { x: -210, z: 20 }, 'mw', 'mm', 'me', { x: 214, z: -12 }, 'gh_l1', ...climb(L1, 26, [410, -14, 6.2], 0, 20), ...climb([410, -14, 6.2], 0, [560, 0, 18], 19, 18).slice(1), 'rE'], lanes: 2, shoulder: 3, speed: 16 },
       { id: 'canal', name: 'Canal Row', district: D, path: ['gh_c1', { x: -230, z: 118 }, 'sw', 'sm', 'se', { x: 200, z: 100 }, 'gh_c2'], lanes: 2, speed: 15 },
-      { id: 'halogen', name: 'Halogen Street', district: D, path: ['gh_h1', { x: -236, z: -109 }, 'nw', 'nm', 'ne', { x: 176, z: -117 }, { x: 314, z: -118, y: 6.9 }, 'gh_h2'], lanes: 2, speed: 15 },
+      { id: 'halogen', name: 'Halogen Street', district: D, path: ['gh_h1', { x: -236, z: -109 }, 'nw', 'nm', 'ne', ...climb([152, -116.4, 0], 0, H2, 24, 14), 'gh_h2'], lanes: 2, speed: 15 },
       { id: 'tanner', name: 'Tanner Street', district: D, path: ['gh_t1', { x: -150, z: -190 }, 'nw', { x: -155, z: -48 }, 'mw', 'sw'], lanes: 2, speed: 15 },
-      { id: 'beacon', name: 'Beacon Street', district: D, path: ['gh_b2', { x: 164, z: -200, y: 1.6 }, { x: 150, z: -146 }, 'ne', 'me', { x: 152, z: 50 }, 'se', { x: 150, z: 160 }, 'gh_b1'], lanes: 2, speed: 15 },
-      { id: 'gh_encore', name: 'Encore Street', district: D, path: ['gh_n1', { x: -19, z: -272, y: 4.3 }, { x: -118, z: -270, y: 0.1 }, 'gh_t1', { x: -250, z: -262 }, { x: -303, z: -232 }, { x: -322, z: -176 }, 'gh_h1'], lanes: 2, laneWidth: 4, shoulder: 3, speed: 15 },
-      { id: 'gh_paperclip', name: 'Paperclip Street', district: D, path: ['gh_n1', { x: 19, z: -272, y: 4.3 }, { x: 94, z: -268, y: 4 }, 'gh_b2', { x: 198, z: -255, y: 4.9 }, { x: 354, z: -228, y: 14 }, 'gh_p1'], lanes: 2, speed: 15 },
+      { id: 'beacon', name: 'Beacon Street', district: D, path: ['gh_b2', { x: 175, z: -237, y: 4.3 }, { x: 170, z: -215, y: 3 }, { x: 163, z: -192, y: 1.6 }, { x: 155, z: -166, y: 0.2 }, { x: 148, z: -142 }, 'ne', 'me', { x: 152, z: 50 }, 'se', { x: 150, z: 160 }, 'gh_b1'], lanes: 2, speed: 15 },
+      { id: 'gh_encore', name: 'Encore Street', district: D, path: ['gh_n1', ...climb(N1, 19, [-138, -269, 0], 0, 14), 'gh_t1', { x: -250, z: -262 }, { x: -303, z: -232 }, { x: -322, z: -176 }, 'gh_h1'], lanes: 2, laneWidth: 4, shoulder: 3, speed: 15 },
+      { id: 'gh_paperclip', name: 'Paperclip Street', district: D, path: ['gh_n1', { x: 19, z: -272, y: 4.3 }, { x: 94, z: -268, y: 4 }, 'gh_b2', ...climb(B2, 18, P1, 23, 14), 'gh_p1'], lanes: 2, speed: 15 },
       { id: 'gh_chimney', name: 'Chimney Row', district: D, path: ['gh_h1', { x: -323, z: -40 }, 'gh_w1', 'gh_c1', { x: -296, z: 230 }, 'gh_s1'], lanes: 2, speed: 15 },
-      { id: 'gh_fountain', name: 'Fountain Avenue', district: D, path: ['rNE', { x: 420.2, z: -344.6, y: 23.8 }, { x: 380.2, z: -241.8, y: 14.5 }, 'gh_p1', { x: 367.5, z: -209, y: 14.1 }, { x: 338.4, z: -134, y: 7.2 }, 'gh_h2', { x: 325.9, z: -102, y: 6.8 }, { x: 299, z: -32.5, y: 0.2 }, 'gh_l1', { x: 279, z: 34 }, 'gh_c2', { x: 212, z: 158 }, 'gh_b1', { x: 92, z: 272 }, 'gh_m1', { x: -90, z: 334 }, 'gh_s1', { x: -330, z: 380, y: 0.6 }, 'rSW'], lanes: 2, laneWidth: 4, median: 3, shoulder: 2.5, speed: 18 },
+      { id: 'gh_fountain', name: 'Fountain Avenue', district: D, path: ['rNE', ...climb(RNE, 24, P1, 16), 'gh_p1', ...climb(P1, 22, H2, 14), 'gh_h2', ...climb(H2, 24, L1, 24), 'gh_l1', { x: 279, z: 34 }, 'gh_c2', { x: 212, z: 158 }, 'gh_b1', { x: 92, z: 272 }, 'gh_m1', { x: -90, z: 334 }, 'gh_s1', { x: -330, z: 380, y: 0.6 }, 'rSW'], lanes: 2, laneWidth: 4, median: 3, shoulder: 2.5, speed: 18 },
       { id: 'gh_buffer', name: 'Buffer Street', district: D, path: ['gh_c2', { x: 330, z: 88 }, { x: 402, z: 100 }, { x: 440, z: 136, y: -1.6 }, { x: 451, z: 186, y: -5.6 }, { x: 451, z: 222, y: -5.6 }, { x: 436, z: 280, y: -1.4 }, { x: 400, z: 318 }, { x: 318, z: 330 }, { x: 236, z: 302 }, { x: 192, z: 254 }, 'gh_b1'], lanes: 1, laneWidth: 4.6, shoulder: 2.8, speed: 15 },
     ],
   };
@@ -64,8 +81,8 @@ export const CORE_NODES = new Set(['nw', 'nm', 'ne', 'mw', 'mm', 'me', 'sw', 'sm
 // ------------------------------------------------------------------ the shape of the hill
 /** Known heights [x, z, y]: crossings, slopes, the foot of the ring. The land is a smooth sheet through them. */
 const KNOWN: readonly (readonly [number, number, number])[] = [
-  [0, -203, 0], [0, -228, 2.1], [0, -272, 4.4], [0, -330, 8.4], [0, -372, 12.6], [47, -270, 4.2], [94, -268, 4], [140, -262, 4.3], [178, -258, 4.6], [240, -248, 7.3], [300, -238, 10.8], [350, -229, 13.9], [374, -225, 14.3],
-  [420, -345, 23.8], [400, -293, 19], [353, -172, 10.6], [332, -118, 7], [314, -70, 3.6], [299, -32, 0.2], [292, 0, 0], [280, 34, 0], [200, -117, 1.2], [245, -118, 3.4], [290, -118, 5.7], [164, -200, 1.6], [171, -232, 3.4], [150, -140, 0], [144, -60, 0], [220, -12, 0], [250, -60, 0.6],
+  [0, -203, 0], [0, -228, 2.1], [0, -272, 4.4], [0, -330, 8.4], [0, -372, 12.6], [47, -270, 4.2], [94, -268, 4], [140, -262, 4.3], [178, -258, 4.6], [240, -248, 7.3], [300, -238, 10.8], [350, -229, 13.2], [374, -225, 13.6],
+  [420, -345, 23.8], [396, -283, 18], [353, -172, 9.9], [332, -118, 6.3], [314, -70, 3.1], [299, -32, 0.2], [292, 0, 0], [280, 34, 0], [200, -117, 1.2], [245, -118, 3.4], [290, -118, 5.7], [164, -200, 1.6], [171, -232, 3.4], [150, -140, 0], [144, -60, 0], [220, -12, 0], [250, -60, 0.6],
   [60, -150, 0], [-60, -150, 0], [-60, -272, 2.3], [-118, -270, 0], [-150, -190, 0], [-60, -340, 3], [-120, -340, 2], [90, -350, 5], [180, -350, 6], [270, -350, 8.5], [330, -335, 13], [340, -290, 14],
   [440, -230, 9], [480, -224, 2], [512, -218, 0.6], [440, -160, 5], [480, -140, 3.5], [400, -90, 4], [470, -70, 8], [380, -40, 3.6], [410, -14, 6], [380, 20, 3], [340, 40, 0], [480, -280, 6],
 ];
@@ -87,12 +104,13 @@ export const subwayLine = (): V3[] => [P(SUB.x, SUB.n0, 0.14), P(SUB.x, SUB.n1, 
 export const ARCADE = { a: [-81, -126] as P2, z: [-88, -256] as P2, hw: 8 } as const;
 /** The atrium carries the line off the car park roof on to Paperclip Street. */
 export const ATRIUM = { x: 94, hw: 21, s: -131, n: -250, door: 8.5 } as const;
-/** Market alley: carries the alley of the core on west to Chimney Row. */
-export const MARKET = { z: 64, x0: -164, x1: -298 } as const;
-/** Roof route: up from the market, over Canal Row, down to Fountain Avenue. Deck heights. */
-export const ROOFS = { x: -214, w: 15, up: [60, 88], y: 7.2, lip: 104, land: 138, ySouth: 5.6, end: 236, foot: 268 } as const;
-/** The long deck behind Fountain Avenue that the fallen letter opens: from the wall beside the avenue to the drop over Halogen Street. */
-export const LONGDECK = { y: 12.6, a: [346, -196] as P2, z: [206, -146] as P2, hw: 7 } as const;
-export const OVERKILL = { s: 92 } as const;
-const pt = (x: number, z: number, y?: number): RoadPoint => ({ x, z, y });
-void pt;
+/** Market alley: carries the alley of the core on west, under the high end of the hall roof, to Canal Row. */
+export const MARKET: readonly P2[] = [[-142, 64], [-178, 66], [-198, 88], [-214, 98], [-234, 98], [-252, 108], [-262, 122]];
+/** Roof route, straight south along x: across Lumen Street, up the market hall, over Canal Row, along two roofs, down to Fountain Avenue. */
+export const ROOFS = { x: -214, hw: 7.5, z0: 48, lip: 106, yLip: 8.7, r1: [131, 182], y1: 5.6, r2: [194, 250], y2: 7.2, foot: 296 } as const;
+/** The long deck behind Fountain Avenue that the fallen letters open: starts 2 m above the avenue, drops on to Halogen Street. */
+export const LONGDECK: readonly V3[] = [{ x: 347, y: 14.4, z: -194.5 }, { x: 335, y: 14.4, z: -189 }, { x: 320, y: 14.1, z: -184 }, { x: 292, y: 12.9, z: -177 }, { x: 258, y: 10.8, z: -170 }, { x: 232, y: 9, z: -160 }, { x: 214, y: 7.6, z: -146 }, { x: 206, y: 6.9, z: -137 }];
+/** The head office that stands across Fountain Avenue: s metres from rNE, half its depth. */
+export const OVERKILL = { s: 94, half: 10, floor: 9.2, roof: 17 } as const;
+/** Way of a downhill driver: heading of Fountain Avenue on the hill. */
+export const DOWNHILL = Math.atan2(0.3619, -0.9322);

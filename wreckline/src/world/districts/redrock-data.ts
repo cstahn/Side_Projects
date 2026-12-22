@@ -37,7 +37,7 @@ export const checkoutTime: CrashSite = {
     { ...G(17.5, 6), heading: GH + 0.25, def: 'tanker' }, { ...G(-15.5, 9), heading: GH + 1.2, def: 'bus' }, { x: 122, z: -632, heading: 1.2, def: 'van' }, { x: 116, z: -640, heading: 1.05, def: 'sedan' },
   ],
   pickups: [{ kind: 'cash', at: { x: 21, z: -486 } }, { kind: 'x2', at: { x: 38, z: -524 } }, { kind: 'cash', at: { x: 49, z: -561 } }, { kind: 'traffic', at: { x: 55.5, z: -580 } }, { kind: 'boom', at: { ...G(9, 13), up: 1.2 } }],
-  feed: 1.1, heavies: 0.14, medals: [20_000_000, 50_000_000, 100_000_000],
+  feed: 1.1, heavies: 0.14, medals: [10_000_000, 50_000_000, 99_999_999],
 };
 
 export const offTheRails: CrashSite = {
@@ -113,9 +113,9 @@ const races: RaceDef[] = [
   { id: 'gravity-assisted', name: 'Gravity Assisted', blurb: 'From the highest road in Splinter Bay to the lowest. Brakes are a personal decision.', type: 'sprint', district, laps: 1, level: 2, rivals: 5, traffic: 0.5, hour: 23.5, weather: 'clear', start: { x: 247, z: -744.8, heading: PI / 2 },
     checkpoints: [cp('No Refunds', -20, -721), cp('Very Short Cut', -350, -687.3), cp('The Bend', -692, -743), cp('West Gate', -690, -495, 16), cp('The Lizard', -590, -606), cp('Arroyo Road', -452, -450), cp('Back Way Out', -434, -335)] },
   { id: 'lost-property', name: 'Lost Property', blurb: 'Six things were left lying around the canyon. Bring the car, forget the order.', type: 'scramble', district, laps: 1, level: 3, rivals: 4, traffic: 0.7, hour: 1, weather: 'clear', start: { x: 28, z: -505, heading: -0.365 },
-    checkpoints: [cp('The Lizard', -578, -547), cp('The Bowl', 577, -487, 18), cp('Scenic Drop', 232, -744.8), cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), cp('Low Bridge', -120, -626), cp('The Giant Spanner', 409, -564), cp('Last Gasp', 75, -588)] },
+    checkpoints: [cp('The Lizard', -578, -547), cp('The Bowl', 577, -487, 18), cp('Scenic Drop', 232, -744.8), { ...cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), y: at(MINE, 180).y }, cp('Low Bridge', -120, -626), cp('The Giant Spanner', 409, -564), cp('Last Gasp', 75, -588)] },
   { id: 'flash-flood', name: 'Flash Flood', blurb: 'The river is dry. The forecast disagrees. Dirt, mud and one short flight.', type: 'circuit', district, laps: 2, level: 4, rivals: 5, traffic: 0.35, pursuit: 1, hour: 2, weather: 'cloudy', later: { at: 60, weather: 'storm' }, start: { x: 230, z: -578.6, heading: 1.78 },
-    checkpoints: [cp('Under the Bridge', -125, -590), cp('River Bend', -315, -532), cp('Arroyo Leap', ARROYO.a.x - 26, ARROYO.a.z - 26), cp('The Lizard', -597, -570), cp('The Croquet Hoop', -388, -580), cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), cp('Scenic Drop', 232, -744.8), cp('Haul Ramp', at(HAUL, 100).x, at(HAUL, 100).z), cp('Quarry Gate', 434, -527), cp('Canyon Road', 262, -587.5)] },
+    checkpoints: [cp('Under the Bridge', -125, -590), cp('River Bend', -315, -532), cp('Arroyo Leap', ARROYO.a.x - 26, ARROYO.a.z - 26), cp('The Lizard', -597, -570), cp('The Croquet Hoop', -388, -580), { ...cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), y: at(MINE, 180).y }, cp('Scenic Drop', 232, -744.8), cp('Haul Ramp', at(HAUL, 100).x, at(HAUL, 100).z), cp('Quarry Gate', 434, -527), cp('Canyon Road', 262, -587.5)] },
 ];
 
 // ------------------------------------------------------------------ things to find. Heights are filled in when the district is built.

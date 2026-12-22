@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Layer, type Game, type LightHandle } from '../../core/contracts';
 import type { ActorId, V3, Vehicle } from '../../core/types';
-import { clamp, clamp01, headingFwd, smooth, v3 } from '../../core/math';
+import { clamp, headingFwd, smooth, v3 } from '../../core/math';
 import { MAKERS, SetPiece, WARN, type Anchor } from '../setpieces';
 import { DECK, FORECOURT, LIGHTHOUSE, PLANK, SEA_FRONT, WHEEL, WHEEL_PATH } from '../districts/candy-plan';
 
@@ -29,7 +29,7 @@ const dim = (m: THREE.InstancedMesh | null, k: number, i = -1): void => { if (!m
 
 abstract class Seaside extends SetPiece {
   private pending = -1; protected clock = 0; private lit = 0; protected outline: THREE.InstancedMesh | null = null; protected hits = new Map<ActorId, number>();
-  /** Car speed (for a 1400 kg car) that sets it off. */ protected tough = 23; /** Blast power that sets it off, and how near. */ protected blast = 11; protected near = 14;
+  /** Car speed (for a 1400 kg car) that sets it off. */ protected tough = 23; /** Blast power that sets it off, and how near. */ protected blast = 9.5; protected near = 14;
   constructor(g: Game, a: Anchor, name: string, cost: 1 | 3, radius: number, breaker = false) { super(g, { id: a.id, name: a.name ?? name, pos: { ...a.pos }, radius: a.radius ?? radius, cost: a.cost ?? cost, armed: false, fired: false, routeBreaker: a.routeBreaker ?? breaker }); }
   protected bump(shape: RAPIER.ColliderDesc, filter: number = Layer.VEHICLE | Layer.DEBRIS): RAPIER.Collider { const c = this.g.physics.world.createCollider(shape.setFriction(.6).setActiveEvents(this.g.physics.R.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(this.g.physics.groups(Layer.SETPIECE, filter))); this.g.physics.tag(c, this.ref); return c; }
   override struck(v: Vehicle, speed: number): void { if (this.info.fired) return; const eff = speed * Math.sqrt((v.def.handling.mass * v.mods.mass) / 1400) * Math.max(1, v.mods.ram); if (eff >= this.tough) this.pending = v.kind !== 'player' && v.instigator && v.instigatorUntil > this.g.time.now ? v.instigator : v.id; }
@@ -143,17 +143,16 @@ class Beam {
 // ================================================================== the giant cone
 interface Splat { x: number; y: number; z: number; r: number; t: number; a: number }
 interface Scoop { p: V3; v: V3; r: number; on: boolean; roll: number; done: boolean; t: number }
-const LEN = 9.4;
 export class GiantCone extends Seaside {
   private ang = 0; private rate = 0; private heading: number; private tip = v3(); private pq = { x: 0, y: 0, z: 0, ang: 0, head: 0, roll: 0 }; private pp = { ...this.pq }; private D = v3(); private splats: Splat[] = []; private scoops: Scoop[] = [2.75, 2.3, 1.8].map((r) => ({ p: v3(), v: v3(), r, on: false, roll: 0, done: false, t: 0 })); private drop = false; private vy = 0; private rolled = 0; private gy = SEA_FRONT; private bite = 0;
   private whole: THREE.InstancedMesh | null; private far: THREE.InstancedMesh | null; private waffle: THREE.InstancedMesh | null; private balls: (THREE.InstancedMesh | null)[]; private mess: THREE.InstancedMesh | null; private body: RAPIER.Collider;
   constructor(g: Game, private a: Anchor) {
-    super(g, a, 'The Last Scoop', 1, 180); this.info.pos = v3(a.pos.x - 10, SEA_FRONT, a.pos.z + 14); this.heading = Math.atan2(-(288 - a.pos.x), -(758 - a.pos.z)); headingFwd(this.D, this.heading); const C0 = g.physics.R.ColliderDesc; this.near = 24; this.blast = 10;
+    super(g, a, 'The Last Scoop', 1, 180); this.info.pos = v3(a.pos.x - 10, SEA_FRONT, a.pos.z + 14); this.heading = Math.atan2(-(288 - a.pos.x), -(758 - a.pos.z)); headingFwd(this.D, this.heading); const C0 = g.physics.R.ColliderDesc; this.near = 12;
     this.body = this.bump(C0.cuboid(1.9, 1.5, 3.8)); this.body.setEnabled(false); // the waffle, once it has come to rest
     this.whole = inst(g, 'cc_cone', 1); this.far = inst(g, 'cc_cone_lo', 1, false); this.waffle = inst(g, 'cc_waffle', 1); this.balls = ['cc_scoop_a', 'cc_scoop_b', 'cc_scoop_c'].map((n) => inst(g, n, 1)); this.mess = inst(g, 'cc_splat', 6, false); this.outline = inst(g, 'cc_cone_g', 1, false); this.onRestore();
   }
-  /** The parlour under it is part of the world, so listen for hard hits on its wall instead. */
-  protected override gap(p: V3): number { return Math.min(super.gap(p), Math.hypot(p.x - this.a.pos.x, p.z - this.a.pos.z)); }
+  /** Blasts count at the foot of the parlour, not where it will land. */
+  protected override gap(p: V3): number { return Math.hypot(p.x - this.a.pos.x, p.z - this.a.pos.z); }
   protected onRestore(): void { this.ang = this.rate = this.vy = this.rolled = 0; this.drop = false; this.splats.length = 0; this.hits.clear(); this.body.setEnabled(false); this.tip.x = this.a.pos.x; this.tip.y = this.a.pos.y; this.tip.z = this.a.pos.z; for (const s of this.scoops) { s.on = s.done = false; s.t = 0; } const p = this.pq; p.x = this.tip.x; p.y = this.tip.y; p.z = this.tip.z; p.ang = 0; p.head = this.heading; p.roll = 0; Object.assign(this.pp, p); if (this.mess) { for (let i = 0; i < 6; i++) this.mess.setMatrixAt(i, M0); this.mess.instanceMatrix.needsUpdate = true; } }
   protected onWarn(): void { this.gy = this.g.world?.groundY?.(288, 756) ?? SEA_FRONT; this.say('crane_groan', this.a.pos, .9, 1.3); this.g.fx?.shake(.2, this.info.pos); this.g.fx?.burst('sparks', this.a.pos, { power: 1.4 }); }
   protected onAction(): void { this.rate = .45; this.say('cable_snap', this.a.pos, .8, 1.2); }
@@ -244,4 +243,3 @@ function quat(h: number, pitch: number, roll: number, _: number): { x: number; y
 MAKERS.wheel = (a) => (g) => new FerrisWheel(g, a);
 MAKERS.cone = (a) => (g) => new GiantCone(g, a);
 MAKERS.boardwalk = (a) => (g) => new Boardwalk(g, a);
-void clamp01; void LEN;

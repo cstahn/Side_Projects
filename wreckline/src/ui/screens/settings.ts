@@ -3,10 +3,11 @@ import type { Settings as S } from '../../core/types';
 import { SETTING_RANGE } from '../../core/settings';
 import { btn, el } from '../dom';
 import { icon } from '../icons';
+import { licenceRows } from './licences';
 import { choice, header, slider, toggle, type Control, type Screen, type Shell } from './common';
 
 const pct = (v: number) => (v <= 0.001 ? 'OFF' : Math.round(v * 100) + '%');
-const PAGES = [['controls', 'CONTROLS', 'wheel'], ['comfort', 'COMFORT', 'eye'], ['sound', 'SOUND', 'sound'], ['screen', 'SCREEN', 'mph'], ['data', 'YOUR DATA', 'lock']] as const;
+const PAGES = [['controls', 'CONTROLS', 'wheel'], ['comfort', 'COMFORT', 'eye'], ['sound', 'SOUND', 'sound'], ['screen', 'SCREEN', 'mph'], ['data', 'YOUR DATA', 'lock'], ['licences', 'LICENCES', 'check']] as const;
 type Page = (typeof PAGES)[number][0];
 
 export class SettingsScreen implements Screen {
@@ -31,6 +32,7 @@ export class SettingsScreen implements Screen {
       screen: page(num('glow', 'Glow', 'Lamps and neon. Less glow, clearer road.'), keep(choice(sh, 'Route help', 'Arrows on the road that suggest a way.', [['auto', 'FIRST RACES'], ['on', 'ALWAYS'], ['off', 'NEVER']], () => s().routeHelp, (v) => set({ routeHelp: v }))), keep(choice(sh, 'Picture quality', 'Auto follows your phone.', [['auto', 'AUTO'], ['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => s().quality, (v) => set({ quality: v }))), keep(choice(sh, 'Speed in', '', [['kmh', 'KM/H'], ['mph', 'MPH']], () => s().units, (v) => set({ units: v }))), flag('fps', 'Performance meter', 'Frames per second and draw counts.')),
       data: page(btn({ cls: 'row nav row-bt', act: () => { g.save.d.tutorial = 0; g.save.touch(); sh.sound('tap'); sh.note('HINTS ARE BACK', 'FROM THE NEXT RUN', 'good'); } }, el('div', 'row-l', el('span', '', 'Show the hints again'), el('small', '', 'The short tips from your first run.')), icon('hand')), wipe,
         el('p', 'fine', 'Everything stays on this device. No account, no ads, no tracking.')),
+      licences: page(...licenceRows(sh)),
     };
     for (const [id, t, ic] of PAGES) { const b = btn({ cls: 'side-b nav' + (id === 'controls' ? ' first' : ''), icon: icon(ic), label: t, act: () => { sh.sound('tap'); this.go(id); } }); b.dataset.id = id; this.side.append(b); }
     this.root.append(header(sh, 'SETTINGS'), this.side, el('div', 'pagew pl', ...Object.values(this.pages))); this.go('controls');

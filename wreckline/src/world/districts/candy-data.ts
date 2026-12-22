@@ -32,7 +32,7 @@ export const candySites: CrashSite[] = [
       { from: up(-150, 8, 748), to: up(-168, 5.6, 748), look: up(-176, 5, 749.5), seconds: 1.2 },
     ],
     parked: [
-      { def: 'bus', x: 75, z: 763, heading: 0.35 }, { def: 'van', x: 56.4, z: 784, y: DECK, heading: 0, count: 0 }, { def: 'sedan', x: 63.4, z: 783, y: DECK, heading: PI, count: 2 }, { def: 'taxi', x: 56.4, z: 791, y: DECK, heading: 0, count: 2 },
+      { def: 'bus', x: 75, z: 763, heading: 0.35 }, { def: 'van', x: 56.2, z: 795, y: DECK, heading: PI, count: 0 }, { def: 'taxi', x: 56.2, z: 788, y: DECK, heading: PI, count: 2 },
       { def: 'boxtruck', x: 88, z: 751, heading: PI / 2 }, { def: 'hatch', x: 38, z: 769, heading: 1.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: -142, z: 754 } }, { kind: 'x2', at: { x: -88, z: 762.4 } }, { kind: 'cash', at: { x: -50, z: 759.6 } }, { kind: 'traffic', at: { x: -8, z: 763.4 } }],
@@ -46,8 +46,8 @@ export const candySites: CrashSite[] = [
     focus: { x: 288, z: 756 }, radius: 30,
     targets: [
       { label: 'CROSSING', note: 'give way. Or give up', at: { x: 288, z: 756, y: 7 }, kind: 'pods' },
-      { label: 'MILK TANKER', note: 'mostly fuel, sorry', at: { x: 276, z: 747, y: 8 }, kind: 'explosive', ref: 'tanker' },
-      { label: 'ICE CREAM VANS x3', note: 'jingle sold separately', at: { x: 291, z: 731, y: 7 }, kind: 'pods' },
+      { label: 'MILK TANKER', note: 'mostly fuel, sorry', at: { x: 271, z: 740.6, y: 8 }, kind: 'explosive', ref: 'tanker' },
+      { label: 'ICE CREAM VANS x3', note: 'jingle sold separately', at: { x: 294, z: 729, y: 7 }, kind: 'pods' },
       { label: 'THE LAST SCOOP', note: '16 m, no sprinkles left', at: { x: 306, z: 737, y: 31 }, kind: 'setpiece', ref: 'cone-brainfreeze' },
       { label: 'DECK CHAIRS', note: 'loss: negligible', at: { x: 262, z: 822, y: 2.4 }, kind: 'props', ref: 'deck_chair' },
     ],
@@ -59,10 +59,10 @@ export const candySites: CrashSite[] = [
     shots: [
       { from: up(262, 18, 778), to: up(282, 14, 774), look: up(300, 12, 742), seconds: 1.8 },
       { from: up(290, 6.4, 764), to: up(296, 7.6, 757), look: up(306, 24, 737), seconds: 1.5 },
-      { from: up(268, 6, 757), to: up(272, 6.4, 736), look: up(284, 5, 748), seconds: 1.4 },
-      { from: up(474, 7.6, 752), to: up(488, 5.6, 750), look: up(494, 5, 746.6), seconds: 1.3 },
+      { from: up(262, 6.6, 764), to: up(266, 6, 754), look: up(273, 5, 741), seconds: 1.4 },
+      { from: up(474, 7.6, 757.6), to: up(487, 5.8, 755.6), look: up(494, 5, 746.6), seconds: 1.3 },
     ],
-    parked: [{ def: 'tanker', x: 277, z: 747, heading: 1.2 }, { def: 'van', x: 291.4, z: 735, heading: PI, count: 2 }, { def: 'bus', x: 280, z: 766, heading: PI / 2 - 0.2 }, { def: 'taxi', x: 303, z: 762, heading: -PI / 2, count: 2 }],
+    parked: [{ def: 'tanker', x: 271, z: 740.6, heading: PI / 2 + 0.06 }, { def: 'van', x: 294, z: 733, heading: PI, count: 2 }, { def: 'bus', x: 275, z: 768.4, heading: PI / 2 }, { def: 'taxi', x: 312, z: 769, heading: -PI / 2, count: 2 }],
     pickups: [{ kind: 'cash', at: { x: 452, z: 750 } }, { kind: 'x2', at: { x: 408, z: 747.6 } }, { kind: 'cash', at: { x: 372, z: 751.2 } }, { kind: 'boom', at: { x: 338, z: 748 } }],
     feed: 1.1, heavies: 0.12, medals: [20_000_000, 50_000_000, 100_000_000], hour: 23.4, weather: 'clear',
   },
@@ -73,7 +73,7 @@ export const candySites: CrashSite[] = [
     line: [{ x: 62.6, z: 549 }, { x: 62.4, z: 580 }, { x: 62, z: 610 }, { x: 61.4, z: 640 }, { x: 61, z: 670 }, { x: 60.6, z: 700 }, { x: 60.2, z: 728 }, { x: 60, z: 752 }, { x: 59.6, z: 774 }],
     focus: { x: 60, z: 774 }, radius: 36,
     targets: [
-      { label: 'PIER QUEUE', note: 'opens at ten. It is midnight', at: { x: 60, z: 788, y: 7 }, kind: 'pods' },
+      { label: 'PIER QUEUE', note: 'opens at ten. In June', at: { x: 60, z: 788, y: 7 }, kind: 'pods' },
       { label: 'COACH PARTY', note: 'no party', at: { x: 40, z: 792, y: 8 }, kind: 'heavy', ref: 'bus' },
       { label: 'FORECOURT WEST', note: 'max. load: a picnic', at: { x: 27, z: 794, y: 6 }, kind: 'setpiece', ref: 'boardwalk-forecourt' },
       { label: 'BALLOON GAS', note: 'squeaky, then loud', at: { x: 48, z: 782, y: 6.4 }, kind: 'explosive', ref: 'barrel' },
@@ -87,7 +87,7 @@ export const candySites: CrashSite[] = [
     shots: [
       { from: up(18, 20, 760), to: up(40, 15, 758), look: up(56, 4, 794), seconds: 1.9 },
       { from: up(4, 6.6, 776), to: up(8, 6.6, 806), look: up(38, 4.6, 793), seconds: 1.5 },
-      { from: up(110, 2.2, 816), to: up(96, 2.4, 818), look: up(80, 4, 796), seconds: 1.3 },
+      { from: up(112, 7, 813), to: up(101, 7.6, 816), look: up(82, 4, 794), seconds: 1.3 },
       { from: up(66, 9.6, 572), to: up(66, 8.4, 558), look: up(62.6, 7.6, 549), seconds: 1.3 },
     ],
     parked: [
@@ -105,7 +105,7 @@ export const candyRaces: RaceDef[] = [
   { id: 'candy-last-resort', name: 'The Last Resort', blurb: 'From the harbour to the hill. The view is included.', type: 'sprint', district: 'candy', laps: 1, start: { x: -272, z: 706, heading: -PI / 2 - 0.62 }, rivals: 6, traffic: 0.9, hour: 23.2, weather: 'cloudy', later: { at: 0.5, weather: 'rain' }, level: 2, breaker: { setPiece: 'wheel-candy', name: 'Wheel Meet Again' },
     checkpoints: [{ x: -72, z: 562, name: 'Old Town' }, { x: 60, z: 664, name: 'Grand Parade' }, { x: 60, z: 958, y: DECK, name: 'The End of the Pier' }, { x: 288, z: 756, name: 'Brain Freeze' }, { x: 504, z: 558, name: 'Taffy Hill' }, { x: 640, z: 702, name: 'Lighthouse Bend' }, { x: 792, z: 470, name: 'Coast Road' }] },
   { id: 'candy-lost-property', name: 'Lost Property', blurb: 'Six things left on the beach and elsewhere. Any order. Mind the sand.', type: 'scramble', district: 'candy', laps: 1, start: { x: 400, z: 757.6, heading: PI / 2 }, rivals: 6, traffic: 0.6, hour: 1, weather: 'fog', level: 2,
-    checkpoints: [{ x: 696, z: 793, name: 'Lighthouse' }, { x: 256, z: 788, name: 'Lido Steps' }, { x: -10, z: 622, name: 'Market Square' }, { x: 60, z: 950, y: DECK, name: 'The End' }, { x: -120, z: 760, name: 'Minigolf' }, { x: 400, z: 620, name: 'Clock Tower' }, { x: 60, z: 756, name: 'Pier Gates' }] },
+    checkpoints: [{ x: 696, z: 793, name: 'Lighthouse' }, { x: 256, z: 788, name: 'Lido Steps' }, { x: -10, z: 622, name: 'Market Square' }, { x: 60, z: 962, y: DECK, name: 'The End' }, { x: -120, z: 760, name: 'Minigolf' }, { x: 400, z: 620, name: 'Clock Tower' }, { x: 60, z: 756, name: 'Pier Gates' }] },
   { id: 'candy-needlework', name: 'Needlework', blurb: 'Eight arches, one lane, no paint left on either side.', type: 'circuit', district: 'candy', laps: 2, start: { x: 60 + 3, z: 706, heading: 0 }, rivals: 4, traffic: 0.35, hour: 22.6, weather: 'drizzle', pursuit: 1, level: 3,
     checkpoints: [{ x: -10, z: 622, name: 'Market Square' }, { x: -140, z: 620, name: 'The Thread, West' }, { x: -130, z: 664, name: 'Linen Lane' }, { x: 131, z: 716, name: 'Dodge This' }, { x: 288, z: 690, name: 'Sherbet Street' }, { x: 400, z: 620, name: 'Clock Tower' }, { x: 240, z: 594, name: 'The Thread, East' }, { x: 62, z: 690, name: 'Grand Parade' }] },
 ];

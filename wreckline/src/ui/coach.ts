@@ -14,8 +14,8 @@ const race = (c: Coach) => c.g.modes.view.race ?? null, crash = (c: Coach) => c.
 const same = (t: string) => ({ touch: t, key: t, pad: t });
 /** First match wins. Short enough for the low line: about 40 letters. */
 const LESSONS: Lesson[] = [
-  { bit: 0, touch: 'SLIDE YOUR THUMB TO STEER', key: 'STEER', pad: 'STEER', cap: ['A D', 'L'], max: 7, min: 1.4, when: (c) => c.t > 0.7, done: (c) => c.steered > 0.7, at: (c) => c.touch.root.querySelector('.stick') },
-  { bit: 13, ...same('STEER THE WRECK INTO MORE CARS'), max: 4.5, min: 1.5, when: (c) => crash(c)?.phase === 'crash', done: (c) => c.steered > 0.6, at: (c) => c.touch.root.querySelector('.stick') },
+  { bit: 0, touch: 'SLIDE YOUR THUMB TO STEER', key: 'STEER', pad: 'STEER', cap: ['A D', 'L'], max: 6, min: 0.5, when: (c) => c.t > 1.6, done: (c) => c.steered > 0.25, at: (c) => c.touch.root.querySelector('.stick') },
+  { bit: 13, ...same('STEER THE WRECK INTO MORE CARS'), max: 3, min: 0.8, when: (c) => crash(c)?.phase === 'crash', done: (c) => c.steered > 0.3, at: (c) => c.touch.root.querySelector('.stick') },
   { bit: 14, touch: 'PRESS IT. EVERYTHING FLIES AGAIN', key: 'DETONATE', pad: 'DETONATE', cap: ['X', 'RB'], max: 6, when: (c) => !!crash(c)?.detonator.ready, done: (c) => !crash(c)?.detonator.ready },
   { bit: 7, ...same('STEER INTO SOMEONE TO SAVE THE CHAIN'), max: 5, when: (c) => c.g.vehicles.player.wrecked && c.g.score.chain.atRisk, done: (c) => !c.g.vehicles.player.wrecked },
   { bit: 11, ...same('FOLLOW THE ARROW. ANY WAY YOU LIKE'), max: 5, min: 3, when: (c) => !!race(c) && c.t > 1.5, done: () => false },
@@ -45,6 +45,8 @@ export class Coach {
   behind(): boolean { const P = this.g.vehicles.player; for (const r of this.g.rivals.list) { const v = r.vehicle, dx = v.pos.x - P.pos.x, dz = v.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (!v.wrecked && d > 6 && d < 38 && (dx * P.fwd.x + dz * P.fwd.z) > d * 0.8) return true; } return false; }
   hold(on: boolean): void { if (on && this.cur) { this.lit?.classList.remove('coach'); this.lit = null; this.cur = null; } this.held = on; this.rest = 1.2; }
   reset(): void { this.held = false; this.t = 0; this.steered = this.boosted = this.drifted = 0; this.clear(); this.rest = 0; }
+  /** Somebody else has the stage (fly-through, receipt): what was being taught comes back later. */
+  quiet(): void { if (this.cur) { this.clear(); this.rest = 1; } }
   private clear(): void { if (this.cur) this.hud.hint(null); this.lit?.classList.remove('coach'); this.lit = null; this.cur = null; }
   update(dt: number): void {
     const g = this.g, d = g.save.d; if ((d.tutorial & ALL) === ALL) { if (this.cur) this.clear(); return; }
@@ -55,9 +57,10 @@ export class Coach {
       if (this.shown > L.max || (this.shown > (L.min ?? 0.6) && L.done(this))) { d.tutorial |= 1 << L.bit; g.save.touch(); this.clear(); this.rest = 1.6; }
       return;
     }
-    if (this.held || (this.rest -= dt) > 0 || g.modes.view.phase !== 'play') return;
+    if (!(d.tutorial & 1) && this.steered > 0.25) { d.tutorial |= 1; g.save.touch(); }   // already steering: nothing to teach
+    const run = g.modes.view.crash, stage = !!run && run.phase !== 'cruise'; if (this.held || (this.rest -= dt) > 0 || g.modes.view.phase !== 'play') return;
     for (const L of LESSONS) {
-      if (d.tutorial & (1 << L.bit) || (P.wrecked && !WRECK.has(L.bit)) || !L.when(this)) continue;
+      if ((stage && (run.phase !== 'crash' || L.bit < 13)) || d.tutorial & (1 << L.bit) || (P.wrecked && !WRECK.has(L.bit)) || !L.when(this)) continue;
       if (L.bit === 3) this.banked = false; if (L.bit === 5) this.fired = false; if (L.bit === 6) this.used = false; if (L.bit === 9 || L.bit === 2) this.boosted = 0; if (L.bit === 13) this.steered = 0; if (L.bit === 12) this.flashed = false; if (L.bit === 8) this.mapped = false;
       const dev = g.input.device; this.cur = L; this.shown = 0;
       const text = dev !== 'touch' ? (dev === 'gamepad' ? L.pad : L.key) : L.bit === 0 && g.settings.v.steering !== 'thumb' ? (g.settings.v.steering === 'tilt' ? 'TILT THE PHONE TO STEER' : 'HOLD THE ARROWS TO STEER') : L.touch;

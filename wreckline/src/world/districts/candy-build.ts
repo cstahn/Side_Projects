@@ -4,9 +4,9 @@
  */
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
-import { ccw, glow, inset, mat, rect, roundCorners, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
+import { ccw, glow, inset, mat, rect, roundCorners, type Mat, type P2, type WorldBuilder } from '../builder';
 import { darken, lighten, type Kit } from './kit';
-import { Look, Neon, Pics, Screen, Skin, Tube } from './looks';
+import { Look, Neon, Skin, Tube } from './looks';
 
 export const Candy = { pink: 0xff5fa8, mint: 0x4de8c2, bulb: 0xffd27a, cream: 0xffe6c4 } as const;
 /** Thin tubes: a bright line, never a lamp. */
@@ -111,5 +111,4 @@ export function wedge(b: WorldBuilder, w: number, l: number, h: number, m: Mat, 
 }
 /** Lamp post of the seafront: white, one warm ball. Not breakable, only for places cars cannot reach. */
 export function pierLamp(b: WorldBuilder, x: number, y: number, z: number, hue: number = Candy.bulb): void { b.beam(x, y, z, x, y + 4.4, z, 0.14, Sweet.white); b.box(x, y + 4.4, z, 0.5, 0.5, 0.5, Neo.bulb, { bottom: true, bevel: 0.12 }); b.lamp({ x, y: y + 4.5, z, color: hue, intensity: 1.05, radius: 12, halo: 2 }); }
-export const pic = (b: WorldBuilder, w: number, y: number, h: number, r: readonly number[], z = -0.05, power = 0.6): void => b.sign(w / 2, z, -w / 2, z, y, y + h, withMat(Screen.sign, { glow: power }), r);
-export { Look, Neon, Pics, Screen, Tube };
+export { Look, Neon, Tube };

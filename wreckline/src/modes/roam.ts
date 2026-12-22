@@ -14,7 +14,7 @@ export class Roam implements Rules {
   readonly grid = false; readonly outro = 2.4; readonly wreckShow = 3;
   /** Where the next rush begins. null = the start point of the map. */ from: Spot | null = null;
   private e!: EventDef; private star = 0; private horn = -9; private lost = 0; private minute = false; private told = false; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private last: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private saveT = 0; private roaming = false;
-  /** Orange columns of the crash sites. A ring starts its site, but only once you have driven in from outside. */ readonly marks: CrashMarks; private outside = false;
+  /** Orange columns of the crash sites. A ring starts its site, but only once you have driven in from outside. */ readonly marks: CrashMarks; private outside = false; private siteHint = false; private press = false;
   constructor(private m: Modes) { this.marks = new CrashMarks(m.g); }
 
   begin(e: EventDef, again: boolean): void {
@@ -32,6 +32,7 @@ export class Roam implements Rules {
   step(dt: number): void {
     const g = this.m.g, view = this.m.view; if (view.phase !== 'play') return; if ((this.saveT -= dt) <= 0) { this.saveT = 0.5; this.keep(); }
     if (this.roaming) {
+      if (this.siteHint && (g.input.pressed('flash') || g.input.pressed('confirm'))) { this.press = true; return; }
       this.m.challenge.step(dt); // two flashes with nobody around: the two-minute rush
       if (this.m.challenge.state !== 'none') this.horn = -9; else if (g.input.pressed('flash') || g.input.pressed('horn')) { if (view.timeUsed - this.horn < 0.7) { this.horn = -9; this.want = true; } else this.horn = view.timeUsed; }
       if (!this.told && view.timeUsed > 40 && g.save.d.stats.runs < 8) { this.told = true; g.events.emit('toast', { text: 'MIDNIGHT RUSH', sub: 'Flash your lights twice to start it', tone: 'info' }); }
@@ -45,7 +46,10 @@ export class Roam implements Rules {
   /** Starting a run inside a physics step would pull the floor away under the others: do it between frames. */
   frame(realDt: number): void {
     if (this.want) { this.want = false; this.m.rush(); return; } if (this.roaming) this.m.challenge.frame(); this.marks.update(realDt, this.roaming); if (!this.roaming || this.m.view.phase !== 'play') return;
-    const site = this.marks.inside(); if (!site) this.outside = true; else if (this.outside && !this.m.g.vehicles.player.wrecked) this.m.g.startRun('pileup', 'crash-' + site.id);
+    // an orange ring lies on the road, so racing through it means nothing: slow down in it or press the lights, as at a start line.
+    // Never while a side task runs or a rival leads the way
+    const g = this.m.g, me = g.vehicles.player, site = this.m.challenge.state === 'none' && !g.tasks.current ? this.marks.inside() : null; if (!site) { this.outside = true; this.press = false; if (this.siteHint) { this.siteHint = false; g.ui.hint(null); } return; }
+    if (!this.outside || me.wrecked) return; if (me.speed < 10 || this.press) { this.press = false; this.siteHint = false; g.ui.hint(null); g.startRun('pileup', 'crash-' + site.id); } else if (!this.siteHint) { this.siteHint = true; g.ui.hint(`${site.name.toUpperCase()}: PRESS LIGHTS TO CRASH HERE`); }
   }
 
   /** The leaderboard is you against the three stars. The number in front of a row is a number of stars, also yours. */

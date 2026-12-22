@@ -33,9 +33,10 @@ function land(t: Terrain): void {
 const CLEAR: [number, number, number, number][] = [...TOWN_DRIVES.map((d) => [d.x, d.z, d.r * 2 + 2, d.r * 2 + 6] as [number, number, number, number]), [139, 616, 11, 130], [139, 762, 26, 34], [60, 776, 20, 20], [262, 772, 56, 14], [40, 798, 70, 44]];
 function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r);
-  groundwork(b, g, { rnd: () => r.next(), drives: TOWN_DRIVES, holes: [...TOWN_HOLES, { x0: TOWN[0][0], x1: TOWN[1][0], z0: WALL_Z, z1: 789 }], pave: (_x, z) => (z > 740 ? Sweet.promenade : Sweet.promenade) });
+  groundwork(b, g, { rnd: () => r.next(), drives: TOWN_DRIVES, holes: [...TOWN_HOLES, { x0: TOWN[0][0], x1: TOWN[1][0], z0: WALL_Z, z1: 789 }], pave: () => Sweet.promenade });
   for (const [x, z, w, d] of CLEAR) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2));
-  town(b, g, kit, r); pier(b, g, kit, r); beach(b, g, kit, r);
+  town(b, g, kit, r); pier(b, g, kit); beach(b, g, kit, r);
+  b.spawn('candy', -96, 759, -Math.PI / 2, 4); b.spawn('candy-pier', 62, 836 - 24, Math.PI, 4.4); b.spawn('candy-town', -120, 620.5, -Math.PI / 2); b.spawn('candy-beach', -150, 824, -Math.PI / 2);
   return { steam: kit.steam };
 }
 export const candy: DistrictModule = { id: 'candy', name: 'Candy Coast', area: AREA, graph: candyGraph, skyways: candyWays, land, build, data: candyData };

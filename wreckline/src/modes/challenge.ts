@@ -33,7 +33,7 @@ export class Challenge {
   }
 
   step(dt: number): void {
-    const g = this.m.g, me = g.vehicles.player; this.cool -= dt; if (this.state === 'none') { if (g.input.pressed('flash') || g.input.pressed('horn')) this.flash(); this.rings(dt); this.nudge(); return; } this.t += dt; const r = this.who!, v = r.vehicle; if (v.wrecked || g.vehicles.byId(r.id) !== v) { this.over(); return; }
+    const g = this.m.g, me = g.vehicles.player; this.cool -= dt; if (this.state === 'none') { const lights = g.input.pressed('flash') || g.input.pressed('horn'); if (this.inside && this.out && (lights || g.input.pressed('confirm'))) { this.begin_(this.inside); return; } if (lights) this.flash(); this.rings(dt); this.nudge(); return; } this.t += dt; const r = this.who!, v = r.vehicle; if (v.wrecked || g.vehicles.byId(r.id) !== v) { this.over(); return; }
     if (this.state === 'here') { if (this.t > 1.3) this.duel(r, this.standing(me.pos, headingOf(me.fwd.x, me.fwd.z)), true); return; }
     const d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); this.farT = d > 190 ? this.farT + dt : 0; if (this.farT > 7 || this.t > 110) { r.speak('gone'); this.over(); return; }
     this.m.view.next = v.pos; if (r.cruise.arrived && d < 22) this.duel(r, { ...this.to, heading: this.toHead }, false); else if (r.cruise.arrived && this.t > 8 && this.cool < 0) { this.cool = 12; r.speak('wait'); }
@@ -59,11 +59,12 @@ export class Challenge {
   /** From the menu: a duel at the usual place. */
   arrange(k: RivalKey): string | null { const g = this.m.g, s = racesOf(g.world).all[0]?.race?.start; if (!s) return null; const e = duelEvent(g.world, k, { x: s.x, y: s.y ?? g.world.groundY(s.x, s.z), z: s.z, heading: s.heading }, winsOf(g.save.d, k), g.rng.int(1, 9999), false); if (!e) return null; this.duels.set(e.id, e); return e.id; }
 
-  /** Slow down in a green ring to start its event. */
+  /** Stop in a green ring, or press the lights in it, to start its event. Racing through means nothing; nor does it while a side task runs. */
   private rings(dt: number): void {
-    const g = this.m.g, me = g.vehicles.player; let at: StartLine | null = null; for (const s of this.starts) if (s.open && Math.abs(me.pos.x - s.pos.x) < RING && Math.abs(me.pos.z - s.pos.z) < RING && Math.abs(me.pos.y - s.pos.y) < 4) { at = s; break; }
-    if (at !== this.inside) { this.inside = at; this.inT = 0; if (at && this.out) { g.ui.hint(`${at.name.toUpperCase()}: STOP HERE TO RACE`); g.audio.play('ui_tap', { vol: 0.6 }); } else g.ui.hint(null); if (!at) this.out = true; } if (!at || !this.out) return;
-    this.inT = me.speed < 5 && !me.wrecked ? this.inT + dt : 0; if (this.inT > 0.7) { this.out = false; g.ui.hint(null); this.want = { id: at.id }; }
+    const g = this.m.g, me = g.vehicles.player; let at: StartLine | null = null; if (!g.tasks.current) for (const s of this.starts) if (s.open && Math.abs(me.pos.x - s.pos.x) < RING && Math.abs(me.pos.z - s.pos.z) < RING && Math.abs(me.pos.y - s.pos.y) < 4) { at = s; break; }
+    if (at !== this.inside) { this.inside = at; this.inT = 0; if (at && this.out) { g.ui.hint(`${at.name.toUpperCase()}: PRESS LIGHTS TO RACE`); g.audio.play('ui_tap', { vol: 0.6 }); } else g.ui.hint(null); if (!at) this.out = true; } if (!at || !this.out) return;
+    this.inT = me.speed < 5 && !me.wrecked ? this.inT + dt : 0; if (this.inT > 0.7) this.begin_(at);
   }
+  private begin_(s: StartLine): void { this.out = false; this.inside = null; this.m.g.ui.hint(null); this.want = { id: s.id }; }
   private nudge(): void { const g = this.m.g; if (this.nudged || g.save.d.stats.runs > 12) return; const me = g.vehicles.player; for (const r of g.rivals.list) { const v = r.vehicle, d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); if (d < 32 && (v.pos.x - me.pos.x) * me.fwd.x + (v.pos.z - me.pos.z) * me.fwd.z > 0) { this.nudged = true; g.events.emit('toast', { text: r.name.toUpperCase(), sub: 'Flash your lights to race', tone: 'info' }); return; } } }
 }

@@ -27,8 +27,8 @@ function bits(g: Game, name: string, at: THREE.Matrix4[], cast = true): THREE.In
   const m = new THREE.InstancedMesh(geo, g.gfx.material('prop'), at.length); at.forEach((q, i) => m.setMatrixAt(i, q)); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(at.length * 3).fill(1), 3); m.computeBoundingSphere(); m.name = name; if (cast) { g.gfx.castShadow(m); g.gfx.reflect(m); } return m;
 }
 /** Pink tubes that say "you can set this off". One draw call, brightness through iFx.x. */
-function outline(g: Game, lines: [V3, V3][], w: number): THREE.InstancedMesh | null {
-  if (!g.gfx?.scene) return null; const box = new THREE.BoxGeometry(1, 1, 1), n = box.attributes.position.count, col = new Uint8Array(n * 4), mt = new Uint8Array(n * 4), c2 = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { col.set([255, 46, 154, 255], i * 4); mt.set([Kind.GLOW, 0, 235, 0], i * 4); }
+function outline(g: Game, lines: [V3, V3][], w: number, rgb: readonly [number, number, number] = [255, 46, 154], glow = 235): THREE.InstancedMesh | null {
+  if (!g.gfx?.scene) return null; const box = new THREE.BoxGeometry(1, 1, 1), n = box.attributes.position.count, col = new Uint8Array(n * 4), mt = new Uint8Array(n * 4), c2 = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { col.set([rgb[0], rgb[1], rgb[2], 255], i * 4); mt.set([Kind.GLOW, 0, glow, 0], i * 4); }
   box.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); box.setAttribute('aMat', new THREE.BufferAttribute(mt, 4, false)); box.setAttribute('aCol2', new THREE.BufferAttribute(c2, 4, false)); box.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array(lines.length * 4), 4));
   const m = new THREE.InstancedMesh(box, g.gfx.material('prop', { ifx: true }), lines.length), d = new THREE.Vector3(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0); lines.forEach(([a, b], i) => { d.set(b.x - a.x, b.y - a.y, b.z - a.z); const l = d.length() || 1; q.setFromUnitVectors(up, d.divideScalar(l)); m.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2), q, new THREE.Vector3(w, l + w, w))); });
   m.computeBoundingSphere(); m.visible = false; return m;
@@ -62,6 +62,8 @@ abstract class Falling extends SetPiece {
   /** Solid box of the standing thing. */
   protected block(x: number, y: number, s: number, hx: number, hy: number, hs: number): void { const R = this.g.physics.R, p = this.toWorld(x, y, s), c = this.g.physics.world.createCollider(R.ColliderDesc.cuboid(hx, hy, hs).setTranslation(p.x, p.y, p.z).setRotation(this.F).setFriction(.4).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(this.g.physics.groups(Layer.SETPIECE, Layer.VEHICLE | Layer.DEBRIS))); this.g.physics.tag(c, this.ref); this.standing.push(c); }
   protected fixed(name: string, at: THREE.Matrix4[], idle = true): void { const M = M4(this.a.pos.x, this.a.pos.y, this.a.pos.z, this.F), m = bits(this.g, name, at.map((q) => M.clone().multiply(q))); if (!m) return; this.root.add(m); if (idle) this.idle.push(m); }
+  /** Bulbs that burn while the thing stands (idle) or for good. */
+  protected bulbs(at: V3[], idle = true, size = .34): void { const m = outline(this.g, at.map((p) => [p, { x: p.x, y: p.y + .01, z: p.z }] as [V3, V3]), size, [255, 196, 120], 190); if (!m) return; const f = m.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; for (let i = 0; i < f.count; i++) f.setX(i, 1); m.visible = true; this.root.add(m); if (idle) this.idle.push(m); this.g.gfx?.reflect(m); }
   protected finishBuild(lines: [V3, V3][], w = .22): void { this.glow = outline(this.g, lines, w); if (this.glow) this.root.add(this.glow); for (const m of this.movers) this.root.add(m.group); this.root.name = 'piece:' + this.info.id; this.g.gfx?.scene?.add(this.root); this.onRestore(); }
   protected show(fired: boolean): void { for (const o of this.idle) o.visible = !fired; for (const m of this.movers) m.group.visible = fired; for (const c of this.standing) c.setEnabled(!fired); }
   protected say(n: string, p: V3, vol = 1): void { this.g.audio?.play(n, { pos: p, vol }); }
@@ -109,6 +111,7 @@ class WaterTower extends Falling {
     const back = M4(0, 0, FOOT); this.tower.add(bits(g, 'rr_leg', legs.map((q) => back.clone().multiply(q)))).add(bits(g, 'rr_brace', braces.map((q) => back.clone().multiply(q)))); this.tank.add(bits(g, 'rr_tank', [M4(0, 0, 0)]));
     for (const x of [-FOOT, FOOT]) for (const s of [-FOOT, FOOT]) this.block(x, 2.2, s, .7, 2.2, .7);
     this.wave = bits(g, 'rr_wave', [M4(0, 0, 0)], false); this.pool = bits(g, 'rr_pool', [M4(0, 0, 0)], false); for (const m of [this.wave, this.pool]) if (m) { m.frustumCulled = false; m.visible = false; this.root.add(m); }
+    { const p: V3[] = []; for (let i = 0; i < 14; i++) p.push(this.toWorld(Math.cos(i * PI / 7) * 6, LEG - .4, Math.sin(i * PI / 7) * 6)); this.bulbs(p); }
     const T = (x: number, y: number, s: number) => this.toWorld(x, y, s), L: [V3, V3][] = [], k = 3.25; for (const [x, s] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) L.push([T(x * (FOOT + .4), .4, s * (FOOT + .4)), T(x * (k + .5), LEG, s * (k + .5))]); for (let i = 0; i < 12; i++) { const p = (j: number) => T(Math.cos(j * PI / 6) * 5.6, LEG - .3, Math.sin(j * PI / 6) * 5.6); L.push([p(i), p(i + 1)]); } this.finishBuild(L);
   }
   /** Pose of the falling frame for the current angle: a hinge at the front feet. */
@@ -187,6 +190,7 @@ class Trestle extends Falling {
     const decks: THREE.Matrix4[] = [], stay: THREE.Matrix4[] = []; for (let i = -5; i <= 4; i++) for (const s of [-2.2, 2.2]) (i >= -2 && i < 2 ? decks : stay).push(M4((i + .5) * DECK, H, -s, quarter, 1, 1, DECK / 12)); const foot = (x: number) => this.ground(x, 0);
     const bent = (x: number): THREE.Matrix4 => { const y = foot(x) - .5; return M4(x, y, 0, quarter, 1.75, (H - 1.5 - y) / 32, 1.3); }, bs = [-15.4, 15.4], still = [-27, 25.6, 53].concat(-39);
     this.fixed('rr_deck', decks); this.fixed('rr_deck', stay, false); this.fixed('rr_bent', bs.map(bent)); this.fixed('rr_bent', still.map(bent), false); for (const x of [...bs, ...still]) for (const s of [-10.5, -3.6, 3.6, 10.5]) { this.block(x, foot(x) + 2.5, s, .6, 3, .9); if (still.includes(x)) this.standing.pop(); }
+    { const fall: V3[] = [], keep: V3[] = []; for (let x = -56; x <= 56; x += 4) for (const s of [-4.6, 4.6]) (Math.abs(x) < 23 ? fall : keep).push(this.toWorld(x, H + 1.2, s)); for (const x of [...bs, ...still]) for (let y = 5; y < H - 4; y += 6) for (const s of [-1, 1]) (bs.includes(x) ? fall : keep).push(this.toWorld(x, foot(x) + y, s * (4.2 + (H - y) * .29))); this.bulbs(fall); this.bulbs(keep, false); }
     // the train: engine stays on the bank side, looking down at what it has done
     const cars = [-16.5, -7.6, 1.3, 10.2]; this.fixed('rr_wagon', cars.map((x) => M4(x, H, -2.2, quarter))); this.fixed('rr_loco', [M4(26.8, H, -2.2, rot('y', -PI / 2))], false); this.fixed('rr_wagon', [M4(-34.5, H, -2.2, quarter), M4(-43.5, H, -2.2, quarter), M4(-52, H, 2.2, quarter)], false);
     // pieces that fall

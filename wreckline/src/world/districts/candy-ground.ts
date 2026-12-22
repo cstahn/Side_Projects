@@ -4,7 +4,7 @@
  */
 import type { V3 } from '../../core/types';
 import type { SurfaceKind } from '../../core/contracts';
-import { inPoly, inset, segDist, triangulate, type Mat, type P2, type WorldBuilder } from '../builder';
+import { inset, segDist, triangulate, type Mat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type Junction, type LaneGraph, type RoadSegment } from '../lanes';
 import { KERB, paveRoads } from '../roads';
 import { Look } from './looks';
@@ -112,4 +112,3 @@ function roadBody(b: WorldBuilder, s: RoadSegment): void {
   }
   if (I.length) b.mesh(P, I, 'asphalt');
 }
-export const insideBlock = (blocks: P2[][], x: number, z: number): boolean => blocks.some((p) => inPoly(p, x, z));

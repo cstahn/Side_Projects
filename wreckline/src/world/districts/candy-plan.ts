@@ -84,13 +84,17 @@ export const FORECOURT: [number, number][] = [14.5, 27.5, 40.5, 79.5, 92.5, 105.
 /** Ways without traffic: for resets, rivals who know the town, and the map. */
 export function candyWays(): RoadGraphDef {
   const district = 'candy' as const, h = (z: number) => townY(z) + 0.14, P = (x: number, z: number, y = h(z)) => ({ x, z, y }), id = (n: string, x: number, z: number, y = h(z)) => ({ id: n, x, z, y }), way = (n: string, name: string, path: (string | { x: number; z: number; y: number })[], speed: number, oneWay = false) => ({ id: n, name, district, path, lanes: 1, laneWidth: 3.4, shoulder: 0.6, speed, oneWay, ...(oneWay ? {} : { lanesBack: 1 }) });
+  const sand = (x: number, z: number, up = 0) => P(x, z, beachY(x, z) + up);
+  // every way starts and ends within 30 m of a road and shares no node with another one: that is how the rivals' map joins them up
   return {
-    nodes: [id('cwA', -198, 620), id('cwB', -88, 621), id('cwC', -56, 621), id('cwD', 42, 621), id('cwE', 78, 621), id('cwF', 272, 594), id('cwG', 297, 594), id('cwH', 493, 620), id('cwI', 139, 562), id('cwJ', 139, 654), id('cwK', 214, 595), id('cwL', 228, 806, beachY(228, 806)), id('cwM', 262, 772, h(772)), id('cwN', 12, 944, DECK), id('cwO', -234, 768, h(768)), id('cwP', -30, 768, h(768)), id('cwQ', -48, 822, beachY(-48, 822)), id('cwR', 125.5, 676), id('cwS', 131, 744), id('cwT', 634, 716, 4.3), id('cwU', 440, 768, h(768)), id('cwV', 696, 793, 3.6)],
+    nodes: [id('cwA', -198, 620), id('cwB', -88, 621), id('cwC', -56, 621), id('cwD', 42, 621), id('cwE', 78, 621), id('cwF', 272, 594), id('cwG', 297, 594), id('cwH', 493, 620), id('cwI', 139, 562), id('cwJ', 139, 654), id('cwK', 268, 596.5), id('cwL', 256, 771), id('cwM', 264, 771), id('cwN', 12, 944, DECK), id('cwO', -234, 768), id('cwP', -30, 768), id('cwR', 125.5, 676), id('cwS', 131, 744), id('cwT', 634, 716, 4.3), id('cwU', 440, 768)],
     roads: [
       way('cthread1', 'The Thread', ['cwA', P(-150, 619), 'cwB'], 18), way('cthread2', 'The Thread', ['cwC', 'cwD'], 18), way('cthread3', 'The Thread', ['cwE', P(130, 612), P(170, 597), P(200, 594), 'cwF'], 18), way('cthread4', 'The Thread', ['cwG', P(340, 598), P(370, 618), P(430, 624), 'cwH'], 18),
-      way('cneedle', 'Needle Alley', ['cwI', 'cwJ'], 20), way('cdrain', 'Storm Drain', ['cwK', P(214, 606, 6.1), P(214, 630, 3.1), P(214, 652, 0.4), P(214, 700, 0.35), P(214, 762, 0.35), P(214, 784, 1), P(217, 797, 0.6), 'cwL'], 22), way('clidoup', 'Lido Steps', ['cwL', P(248, 802, beachY(248, 802)), 'cwM'], 16),
-      way('cplank', 'The Long Plank', ['cwN', ...PLANK.slice(1).map((p) => P(p.x, p.z, p.y)), P(-218, 818, beachY(-218, 818)), P(-232, 802, beachY(-232, 802) + 0.4), 'cwO'], 24), way('crun', 'Beach Run', ['cwL', P(180, 828, beachY(180, 828)), P(122, 824, beachY(122, 824)), P(60, 824, beachY(60, 824)), P(-8, 823, beachY(-8, 823)), 'cwQ'], 24), way('crunup', 'Beach Ramp', ['cwQ', P(-34, 806, beachY(-34, 806)), 'cwP'], 16),
-      way('chall', 'Dodge This', ['cwR', P(126, 694), P(131, 712), 'cwS'], 14), way('ckeeper', 'Keeper Track', ['cwT', P(656, 742, 3.7), P(676, 770, 3.4), 'cwV'], 16), way('csands', 'East Sands', ['cwV', P(676, 799, 2.2), P(640, 801, 0.6), P(596, 806, beachY(596, 806)), P(530, 818, beachY(530, 818)), P(476, 806, beachY(476, 806)), P(442, 796, beachY(442, 796) + 0.8), 'cwU'], 22),
+      way('cneedle', 'Needle Alley', ['cwI', 'cwJ'], 20), way('chall', 'Dodge This', ['cwR', P(126, 694), P(131, 712), 'cwS'], 14),
+      way('cdrain', 'Storm Drain', ['cwK', P(236, 594), P(219, 596), P(214, 606, 6.1), P(214, 630, 3.1), P(214, 652, 0.4), P(214, 700, 0.35), P(214, 762, 0.35), P(214, 784, 1), sand(221, 799), sand(238, 806), sand(252, 799, 0.5), 'cwL'], 20),
+      way('cplank', 'The Long Plank', ['cwN', ...PLANK.slice(1).map((p) => P(p.x, p.z, p.y)), sand(-218, 818), sand(-232, 802, 0.4), 'cwO'], 24),
+      way('crun', 'Beach Run', ['cwM', P(262, 790, 2.4), sand(252, 808), sand(228, 814), sand(180, 828), sand(122, 824), sand(60, 824), sand(-8, 823), sand(-30, 812), P(-32, 796, 1.6), 'cwP'], 24),
+      way('ckeeper', 'Keeper Track', ['cwT', P(656, 742, 3.7), P(676, 770, 3.4), P(694, 791, 3.5), P(684, 799, 2.8), sand(660, 800, 0.4), sand(640, 801), sand(596, 806), sand(530, 818), sand(476, 806), P(444, 794, 1.8), 'cwU'], 20),
     ],
   };
 }

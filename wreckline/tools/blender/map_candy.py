@@ -6,8 +6,11 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as PR
 from props import *
 
+# light ignores its normal, so lamps may share their corners: a third of the bytes
+def glow(c, k=.7): return S(c, GLOW, .5, k, smooth=180)
+POLE = paint('#8a6a50', .15)
 BULB = glow('#ffd27a', .7); PINKN = glow('#ff5fa8', .72); MINTN = glow('#4de8c2', .55); CREAMN = glow('#ffe6c4', .5); SOFT = glow('#ffcf90', .16); SOFTP = glow('#ff8fc0', .2)
-CPINK = paint('#e06a94', .4); CMINT = paint('#62b8a0', .4); CCREAM = paint('#eadccb', .35); CBLUE = paint('#5a86c0', .4); CGOLD = paint('#d8a040', .6); CSTONE = S('#b9b2c2', MATTE, .15, col2='#7a7288', layer=LI('concrete')); BOARD = S('#8a6c58', MATTE, .2, col2='#6e5850', layer=LI('planks')); BOARDD = S('#5c4a4c', MATTE, .15, col2='#423640', layer=LI('planks'))
+CPINK = paint('#e06a94', .4); CMINT = paint('#62b8a0', .4); CCREAM = paint('#eadccb', .35); CBLUE = paint('#5a86c0', .4); CGOLD = paint('#d8a040', .6); CSTONE = paint('#a8a2b4', .15); BOARD = paint('#7c6252', .28); BOARDD = paint('#564648', .2)
 def low(): return PR.LOW
 def circ(n, r, y=0, a0=0.0): return [(r*cos(a0+2*PI*i/n), y, r*sin(a0+2*PI*i/n)) for i in range(n)]
 
@@ -71,15 +74,15 @@ def swan():
 WR, WN = 19.0, 20
 def wheel(m):
     """Origin at the hub, axle along x."""
-    st = S('#c9c2d6', METAL, .55); P = lambda x, r, i, k=0.0: (x, r*cos(2*PI*(i+k)/WN), r*sin(2*PI*(i+k)/WN)); seg = 3
+    st = S('#c9c2d6', METAL, .55, smooth=180); P = lambda x, r, i, k=0.0: (x, r*cos(2*PI*(i+k)/WN), r*sin(2*PI*(i+k)/WN)); seg = 3
     for sx in (-1, 1):
         x = sx*1.75
         for i in range(WN):
-            m.tube([P(x, WR, i), P(x, WR, i+1)], .20, st, seg=seg, caps=False); m.tube([P(x, WR*.70, i), P(x, WR*.70, i+1)], .11, st, seg=3, caps=False)
+            m.tube([P(x, WR, i), P(x, WR, i+1)], .20, st, seg=seg, caps=False); (None if low() else m.tube([P(x, WR*.70, i), P(x, WR*.70, i+1)], .11, st, seg=3, caps=False))
             m.tube([P(sx*2.4, 1.6, i), P(x, WR, i)], .10, st, seg=3, caps=False); col = (PINKN, MINTN, BULB, PINKN)[i % 4]
             m.neon([P(x+sx*.13, 3.4, i), P(x+sx*.13, WR*.68, i)], col, .055)
             if i % 2 == 0: m.neon([P(x+sx*.15, WR*.72, i), P(x+sx*.15, WR-.35, i+1)], CREAMN, .04); m.neon([P(x+sx*.15, WR*.72, i+2), P(x+sx*.15, WR-.35, i+1)], CREAMN, .04)
-            for k in ((0, .5) if low() else (0, .25, .5, .75)): q = P(x+sx*.24, WR, i, k); c = BULB if int(k*4) % 2 == 0 else (PINKN if i % 2 else MINTN); m.at(*q); m.box(.24, .34, .34, c, y=-.17, skip=('-x' if sx > 0 else '+x', '-y')); m.pop()
+            for k in ((0,) if low() else (0, .33, .67)): q = P(x+sx*.24, WR, i, k); c = BULB if k else (PINKN if i % 2 else MINTN); m.at(*q); m.box(.24, .34, .34, c, y=-.17, skip=('-x' if sx > 0 else '+x', '-y')); m.pop()
         m.cyl(1.9, .5, S('#e05a8c', MATTE, .5), x=sx*2.2, axis='x', seg=14); m.cyl(.9, .3, CGOLD, x=sx*2.55, axis='x', seg=10); m.neon([(sx*2.5, 1.55*cos(k*2*PI/12), 1.55*sin(k*2*PI/12)) for k in range(12)], BULB, .06, close=True)
         m.neon([P(sx*1.95, WR*.70, i) for i in range(WN)], PINKN if sx < 0 else MINTN, .06, close=True)
     for i in range(WN): m.tube([P(-1.75, WR, i), P(1.75, WR, i)], .10, st, seg=3, caps=False)
@@ -93,7 +96,7 @@ def gondola(m):
     if not low(): m.neon(circ(8, 1.55, -.6), CREAMN, .03, close=True)
 def legs(m):
     """Two A-frames, origin on the deck under the hub. Axle at y = 23.4 along x."""
-    st = S('#8a84a0', METAL, .5); H = 23.4
+    st = S('#8a84a0', METAL, .5, smooth=120); H = 23.4
     for sx in (-1, 1):
         x = sx*4.3
         for sz in (-1, 1):
@@ -174,27 +177,27 @@ def helter(m):
     for i in range(6): a = 2*PI*i/6; m.bar((2.2*cos(a), H+.4, 2.2*sin(a)), (2.2*cos(a), H+2.4, 2.2*sin(a)), .09, WHITE)
     m.cyl(3.0, 2.6, B, y=H+2.4, r2=.08, seg=n); m.neon(circ(n, 3.02, H+2.42), PINKN, .06, close=True); m.ball(.3, BULB, 0, H+5.2, 0, seg=6, rings=4); m.box(2.4, 2.6, .3, INK, z=-3.0, bevel=.1); m.neon([(-1.2, .1, -3.2), (-1.2, 2.7, -3.2), (1.2, 2.7, -3.2), (1.2, .1, -3.2)], BULB, .05)
 def carousel(m):
-    n = 12 if low() else 18; R = 6.2; m.cyl(R, .55, CPINK, seg=n); m.neon(circ(n, R+.03, .5), BULB, .06, close=True); m.cyl(1.3, 5.2, S('#e8d8c8', MATTE, .5), y=.5, seg=8)
-    for i in range(8): a = 2*PI*i/8; m.panel(.9, 2.2, glow('#ffd9a0', .18) if i % 2 else SOFTP, x=1.33*cos(a), y=1.4, z=1.33*sin(a), ry=-a-PI/2)
+    n = 10 if low() else 14; R = 6.2; m.cyl(R, .55, CPINK, seg=n); m.neon(circ(n, R+.03, .5), BULB, .06, close=True); m.cyl(1.3, 5.2, S('#e8d8c8', MATTE, .5), y=.5, seg=8)
+    for i in range(8): a = 2*PI*i/8; m.at(1.33*cos(a), 1.4, 1.33*sin(a), ry=-a-PI/2).box(.9, 2.2, .04, glow('#ffd9a0', .18) if i % 2 else SOFTP, skip=('+z', '-y', '+y')).pop()
     def roof(u, v): a = u*2*PI; r = lerp(R+.5, .2, v); return (r*cos(a), 5.4+2.6*v**.8, -r*sin(a))
     m.grid(roof, n, 2, CCREAM, lambda q: CPINK if int((math.atan2(q.calc_center_median().z, q.calc_center_median().x)/(2*PI)+1)*n) % 2 else CCREAM)
-    m.cyl(R+.5, .8, CCREAM, y=4.7, seg=n, caps=False); m.cyl(R+.5, .02, S('#6a4a58', MATTE, .2), y=4.68, seg=n); m.neon(circ(n, R+.56, 4.75), PINKN, .06, close=True); m.neon(circ(n, R+.56, 5.45), BULB, .06, close=True); m.bulbs(circ(n, R+.55, 5.1), BULB, .1); m.ball(.35, CGOLD, 0, 8.3, 0, seg=6, rings=4)
+    m.cyl(R+.5, .8, CCREAM, y=4.7, seg=n, caps=False); m.cyl(R+.5, .02, S('#6a4a58', MATTE, .2), y=4.68, seg=n); m.neon(circ(n, R+.56, 4.75), PINKN, .06, close=True); m.neon(circ(n, R+.56, 5.45), BULB, .06, close=True); [m.at(*q).box(.2, .2, .2, BULB, y=-.1, skip=('-y',)).pop() for q in ([] if low() else circ(n, R+.55, 5.1))]; m.ball(.35, CGOLD, 0, 8.3, 0, seg=6, rings=4)
     cs = [CMINT, CCREAM, CBLUE, CGOLD, CPINK, paint('#8a6ab8')]
-    for i in range(9):
-        a = 2*PI*i/9; r = 4.6 if i % 2 else 3.2; y = 1.5+.45*sin(i*2.1); m.at(r*cos(a), y, r*sin(a), ry=-a); c = cs[i % 6]
+    for i in range(0 if low() else 8):
+        a = 2*PI*i/8; r = 4.6 if i % 2 else 3.2; y = 1.5+.45*sin(i*2.1); m.at(r*cos(a), y, r*sin(a), ry=-a); c = cs[i % 6]
         m.ball(.5, c, 0, 0, 0, seg=6, rings=4, sx=.55, sy=.62, sz=1.35); m.box(.26, .7, .3, c, y=.1, z=-.62, rx=-.5); m.box(.22, .28, .55, c, y=.68, z=-.95, rx=.4)
         if not low(): [m.bar((sx*.15, -.2, sz*.45), (sx*.17, -.75, sz*.75), .06, c) for sx, sz in ((-1, -1), (1, 1))]
         m.pop(); m.bar((r*cos(a), .5, r*sin(a)), (r*cos(a), 4.7, r*sin(a)), .05, GOLD)
 def swing(m):
     """Chair-o-plane, 13 m tall, its chairs flung out as if somebody forgot to switch it off."""
     n = 12; m.cyl(2.2, .8, CMINT, seg=n); m.cyl(.8, 9.5, CCREAM, y=.8, r2=.6, seg=8); m.neon([(.85*cos(k*.7), 1+k*.4, .85*sin(k*.7)) for k in range(22)], PINKN, .05); m.cyl(1.0, 1.0, CPINK, y=9.6, r2=4.6, seg=n); m.cyl(4.6, .6, CCREAM, y=10.6, seg=n); m.neon(circ(n, 4.66, 10.65), BULB, .06, close=True); m.neon(circ(n, 4.66, 11.15), MINTN, .05, close=True); m.cyl(4.6, 1.9, CPINK, y=11.2, r2=.1, seg=n); m.ball(.3, BULB, 0, 13.2, 0, seg=6, rings=4)
-    for i in range(n): a = 2*PI*i/n; x, z = cos(a), sin(a); m.bar((4.4*x, 10.6, 4.4*z), (7.4*x, 5.6, 7.4*z), .03, STEEL, seg=3); m.at(7.5*x, 5.0, 7.5*z, ry=-a); m.box(.5, .12, .6, [CPINK, CMINT, CBLUE][i % 3], rz=.5); m.box(.1, .7, .6, [CPINK, CMINT, CBLUE][i % 3], x=.3, y=.1, rz=.5); m.pop()
+    for i in range(0, n, 2 if low() else 1): a = 2*PI*i/n; x, z = cos(a), sin(a); m.bar((4.4*x, 10.6, 4.4*z), (7.4*x, 5.6, 7.4*z), .03, STEEL, seg=3); m.at(7.5*x, 5.0, 7.5*z, ry=-a); m.box(.5, .12, .6, [CPINK, CMINT, CBLUE][i % 3], rz=.5); m.box(.1, .7, .6, [CPINK, CMINT, CBLUE][i % 3], x=.3, y=.1, rz=.5); m.pop()
 def lighthouse(m):
-    n = 10 if low() else 16; A = S('#e8e0ea', MATTE, .35); B = S('#cc4a68', MATTE, .35); H = 26
+    n = 9 if low() else 14; A = S('#e8e0ea', MATTE, .35); B = S('#cc4a68', MATTE, .35); H = 26
     def f(u, v): a = u*2*PI; r = lerp(4.0, 2.4, v**.9); return (r*cos(a), v*H, -r*sin(a))
     m.grid(f, n, 10, A, lambda q: B if int(q.calc_center_median().y/(H/5)) % 2 else A); m.cyl(5.2, 1.4, CSTONE, y=-1.0, seg=n, bevel=.15)
     m.cyl(3.4, .5, CCREAM, y=H, seg=n); m.neon(circ(n, 3.42, H+.1), PINKN, .07, close=True)
-    for i in range(n): a = 2*PI*i/n; m.bar((3.2*cos(a), H+.5, 3.2*sin(a)), (3.2*cos(a), H+1.5, 3.2*sin(a)), .04, WHITE, seg=3)
+    for i in range(0 if low() else n): a = 2*PI*i/n; m.bar((3.2*cos(a), H+.5, 3.2*sin(a)), (3.2*cos(a), H+1.5, 3.2*sin(a)), .04, WHITE, seg=3)
     m.tube(circ(n, 3.2, H+1.5)+[circ(n, 3.2, H+1.5)[0]], .05, WHITE, seg=3, caps=False); m.cyl(1.5, 2.9, glow('#ffe9b8', .55), y=H+.5, seg=10); [m.bar((1.62*cos(a), H+.5, 1.62*sin(a)), (1.62*cos(a), H+3.4, 1.62*sin(a)), .07, INK) for a in (2*PI*i/8 for i in range(8))]
     m.cyl(2.2, 1.8, B, y=H+3.4, r2=.2, seg=n); m.ball(.3, CGOLD, 0, H+5.3, 0, seg=6, rings=4)
     for i, (y, a) in enumerate(((5, .3), (10, 2.2), (15, 4.0), (20, 5.6), (7, 3.4), (17, 1.2))): r = lerp(4.0, 2.4, (y/H)**.9); m.at(r*cos(a), y, r*sin(a), ry=-a-PI/2); m.box(.9, 1.4, .3, INK, bevel=.1); m.box(.6, 1.0, .05, SOFT, y=.2, z=-.17); m.pop()
@@ -213,11 +216,11 @@ def golfball(m):
     W_ = S('#efeaf4', MATTE, .6, smooth=70); m.cyl(.5, .9, CPINK, r2=1.0, seg=10); m.ball(2.1, W_, 0, 2.7, 0, seg=8 if low() else 14, rings=6 if low() else 9); m.neon(circ(12, 1.05, .92), MINTN, .05, close=True)
 def castle(m):
     """First prize in a sandcastle contest nobody judged."""
-    A = S('#b89c80', MATTE, .05, col2='#8a7468', layer=LI('sand')); n = 6 if low() else 9; m.cyl(5.4, 1.2, A, r2=4.6, seg=n)
+    A = paint('#a08a74', .05); n = 5 if low() else 8; m.cyl(5.4, 1.2, A, r2=4.6, seg=n)
     for x, z, r, h in ((0, 0, 1.7, 5.4), (-2.9, -2.4, 1.1, 3.2), (2.9, -2.4, 1.1, 3.4), (-2.7, 2.5, 1.1, 2.8), (2.8, 2.4, 1.1, 3.0)):
         m.cyl(r*1.12, h, A, x=x, y=1.0, z=z, r2=r*.9, seg=n); m.cyl(r*1.15, .35, A, x=x, y=1+h, z=z, seg=n)
-        for i in range(5): a = 2*PI*i/5; m.box(.34*r, .45, .34*r, A, x=x+r*.95*cos(a), y=1.3+h, z=z+r*.95*sin(a))
-    m.bar((0, 6.6, 0), (0, 9.2, 0), .05, WOOD); m.raw([(0, 9.1, 0), (0, 8.2, 0), (1.5, 8.65, 0)], [(0, 0)]*3, CPINK); m.raw([(1.5, 8.65, 0), (0, 8.2, 0), (0, 9.1, 0)], [(0, 0)]*3, CPINK)
+        for i in range(0 if low() else 5): a = 2*PI*i/5; m.box(.34*r, .45, .34*r, A, x=x+r*.95*cos(a), y=1.3+h, z=z+r*.95*sin(a))
+    m.bar((0, 6.6, 0), (0, 9.2, 0), .05, POLE); m.raw([(0, 9.1, 0), (0, 8.2, 0), (1.5, 8.65, 0)], [(0, 0)]*3, CPINK); m.raw([(1.5, 8.65, 0), (0, 8.2, 0), (0, 9.1, 0)], [(0, 0)]*3, CPINK)
     for sz in (-1, 1): m.box(4.6, 1.8, .7, A, y=1.0, z=sz*2.5)
 def boat(m):
     """Upturned rowing boat."""
@@ -228,8 +231,8 @@ def trawler(m):
     """Small fishing boat afloat, waterline at y = 0."""
     H_ = S('#3f7a94', MATTE, .5, smooth=40); 
     def f(u, v): z = lerp(-5.2, 4.6, v); w = 1.8*(1-max(0, -z-1.0)/4.3)**.7; a = lerp(0, PI, u); return (w*cos(a)*(1.0 if sin(a) < .5 else 1), 1.1+.5*max(0, -z)/5-1.7*sin(a), z)
-    m.grid(f, 8, 8, H_); m.box(3.3, .1, 9.2, BOARD, y=1.0, z=-.1, taper=None); m.box(2.2, 2.3, 2.6, CCREAM, y=1.0, z=1.2, bevel=.08); m.box(2.5, .15, 3.0, CPINK, y=3.3, z=1.2); [m.box(.7, .7, .05, SOFT, x=x, y=2.2, z=-.13) for x in (-.6, .6)]; [m.box(.05, .7, .8, SOFT, x=sx*1.12, y=2.2, z=1.0) for sx in (-1, 1)]
-    m.bar((0, 1, -1.8), (0, 7.4, -1.8), .1, WOOD2); m.bar((0, 7.0, -1.8), (0, 2.0, -5.0), .03, STEEL, seg=3); m.bar((0, 7.0, -1.8), (0, 3.4, 2.4), .03, STEEL, seg=3); m.ball(.16, BULB, 0, 7.5, -1.8, seg=5, rings=3); m.ball(.13, glow('#ff3b36', .7), -1.2, 3.6, 0, seg=5, rings=3); m.ball(.13, glow('#5dff8c', .6), 1.2, 3.6, 0, seg=5, rings=3); m.bulbs([(0, lerp(7, 2.2, t), lerp(-1.8, -4.8, t)) for t in (.15, .35, .55, .75)], CREAMN, .07)
+    m.grid(f, 8, 8, H_); m.box(3.3, .1, 9.2, paint('#6a5450', .2), y=1.0, z=-.1, taper=None); m.box(2.2, 2.3, 2.6, CCREAM, y=1.0, z=1.2, bevel=.08); m.box(2.5, .15, 3.0, CPINK, y=3.3, z=1.2); [m.box(.7, .7, .05, SOFT, x=x, y=2.2, z=-.13) for x in (-.6, .6)]; [m.box(.05, .7, .8, SOFT, x=sx*1.12, y=2.2, z=1.0) for sx in (-1, 1)]
+    m.bar((0, 1, -1.8), (0, 7.4, -1.8), .1, POLE); m.bar((0, 7.0, -1.8), (0, 2.0, -5.0), .03, STEEL, seg=3); m.bar((0, 7.0, -1.8), (0, 3.4, 2.4), .03, STEEL, seg=3); m.ball(.16, BULB, 0, 7.5, -1.8, seg=5, rings=3); m.ball(.13, glow('#ff3b36', .7), -1.2, 3.6, 0, seg=5, rings=3); m.ball(.13, glow('#5dff8c', .6), 1.2, 3.6, 0, seg=5, rings=3); m.bulbs([(0, lerp(7, 2.2, t), lerp(-1.8, -4.8, t)) for t in (.15, .35, .55, .75)], CREAMN, .07)
 def gate(m):
     """Entrance arch of the pier, 17 m clear. Origin in the middle of the road."""
     st = S('#e4dcea', MATTE, .4)

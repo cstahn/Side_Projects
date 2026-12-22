@@ -78,6 +78,7 @@ export class CourseMap {
     const x = this.s.begin(), W = this.w, H = this.h, u = W / 150, k = this.k, tx = this.tx, ty = this.ty, C = R.checkpoints; x.drawImage(this.bake.c, 0, 0, W, H); x.textAlign = 'center'; x.textBaseline = 'middle';
     // the way through the checkpoints, thin, so the order can be read at a glance. Any order has no line.
     if (R.type !== 'scramble' && C.length > 1) { x.beginPath(); C.forEach((c, i) => { const px = c.pos.x * k + tx, py = c.pos.z * k + ty; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); if (R.type === 'circuit') x.closePath(); x.strokeStyle = 'rgba(214,224,255,.4)'; x.lineWidth = 1; x.setLineDash([2.5, 3.5]); x.stroke(); x.setLineDash([]); }
+    const way = g.modes.view.route; if (way && way.length > 1) { x.beginPath(); way.forEach((q, i) => (i ? x.lineTo(q.x * k + tx, q.z * k + ty) : x.moveTo(q.x * k + tx, q.z * k + ty))); x.lineJoin = 'round'; x.strokeStyle = rgba(pal.boost, 0.55); x.lineWidth = 2.2 * u; x.stroke(); }   // only with route help
     const small = `700 ${(8.6 * u).toFixed(1)}px "Barlow Condensed"`; let next: CheckpointView | null = null;
     for (let i = 0; i < C.length; i++) { const c = C[i]; if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble'); }
     if (next) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small);

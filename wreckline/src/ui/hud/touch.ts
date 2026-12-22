@@ -52,7 +52,7 @@ export class Touch {
     this.L = L; const u = L.u, s = this.g.settings.v, dir = L.lefty ? -1 : 1, edge = L.lefty ? L.l : L.w - L.r, H = L.h;
     this.range = 60 * u;
     // resting place of the stick
-    this.homeX = L.lefty ? L.w - L.r - 104 * u : L.l + 104 * u; this.homeY = H - Math.max(14 * u, L.b * 0.6) - 58 * u;
+    this.homeX = L.lefty ? L.w - L.r - 96 * u : L.l + 96 * u; this.homeY = H - Math.max(14 * u, L.b * 0.6) - 58 * u;
     this.root.className = `touch s-${s.steering}${L.lefty ? ' lefty' : ''}${this.visible ? ' on' : ''}`;
     if (this.sid < 0) this.put(this.homeX, this.homeY, 0);
     const bot = Math.max(10 * u, L.b * 0.55), at = (p: Pad, dx: number, dy: number, r: number) => {

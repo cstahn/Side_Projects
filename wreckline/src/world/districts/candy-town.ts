@@ -9,12 +9,12 @@ import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { mat, rect, withMat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph } from '../lanes';
-import { decal, KERB } from '../roads';
+import { KERB } from '../roads';
 import { line, put } from './furniture';
 import type { Kit } from './kit';
-import { arch, bulbs, Candy, hotel, house, Look, Neo, Neon, pic, Pics, Screen, steps, Sweet, Tube, wedge, type Hotel, type House } from './candy-build';
-import { CONE, DODGEMS, DRAIN, SEA_FRONT, townY, WALL_Z } from './candy-plan';
-import { floor, type Drive, type Hole } from './candy-ground';
+import { arch, bulbs, Candy, hotel, house, Look, Neo, Neon, Sweet, Tube, type Hotel, type House } from './candy-build';
+import { CONE, DODGEMS, DRAIN, SEA_FRONT, townY } from './candy-plan';
+import type { Drive, Hole } from './candy-ground';
 
 export const F = SEA_FRONT + KERB, H = (z: number): number => townY(z) + KERB;
 const V = (x: number, y: number, z: number): V3 => ({ x, y, z });
@@ -39,12 +39,11 @@ export function beside(g: LaneGraph, road: string, side: 1 | -1, off: number): (
 }
 
 export function town(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
-  const T = (globalThis as any).__tris as Record<string, number> | undefined; let t = b.triangles; const lap = (n: string) => { if (T) { T[n] = b.triangles - t; t = b.triangles; } };
-  drain(b, g); lap('drain'); dodgems(b, kit); lap('dodgems'); hotels(b, g, kit, r); lap('hotels'); parlour(b, kit); lap('parlour'); oldTown(b, g, kit, r); lap('oldtown'); market(b, kit, r); lap('market'); yards(b, kit, r); lap('yards');
+  drain(b); dodgems(b, kit); hotels(b, g, kit); parlour(b, kit); oldTown(b, g, kit, r); market(b, kit, r); yards(b, kit, r);
 }
 
 // ------------------------------------------------------------------ the seafront
-function hotels(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
+function hotels(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   const south = beside(g, 'cblvd', -1, 5.2), P = Sweet.pastel;
   const row: [number, number, number, Hotel][] = [
     [-157, 44, 20, { name: 'FLAMINGONE', floors: 6, col: P[0], neon: 'pink', neon2: 'cream', seed: 11, sale: 'EVERYTHING MUST FALL', low: 'NO POOL' }],
@@ -61,13 +60,11 @@ function hotels(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   for (const [x, w, d, o] of row) { const z = Math.min(south(x - w / 2).z, south(x).z, south(x + w / 2).z); b.at(x, F, z - d / 2, Math.PI, () => hotel(b, kit, w, d, o)); }
   // the view past Taffy Hill: one more hotel, already half gone
   b.at(543, F, south(543).z - 11, Math.PI + 0.16, () => { hotel(b, kit, 30, 18, { name: 'VIEW', floors: 3, col: P[3], neon: 'mint', fin: 5, seed: 107, sale: 'NOW WITH MORE SKY' }); });
-  // arcade fronts between the big ones
-  void r;
 }
 /** Two floors, a curved shop front, and the reason for everything on its roof (the cone itself is a set piece). */
 function parlour(b: WorldBuilder, kit: Kit): void {
   b.at(309, F, 733, Math.PI, () => {
-    const w = 24, d = 17, wall = Sweet.plaster(0xd8a8b4), foot: P2[] = [[-12, 8.5], [12, 8.5], [12, -4], [7.5, -8.5], [-12, -8.5]]; b.extrude(foot, 0, 5, wall, { top: Look.roof, aoBase: 0.5, aoRise: 2 }); b.solidPoly(foot, -1, 9.6, 'wall');
+    const wall = Sweet.plaster(0xd8a8b4), foot: P2[] = [[-12, 8.5], [12, 8.5], [12, -4], [7.5, -8.5], [-12, -8.5]]; b.extrude(foot, 0, 5, wall, { top: Look.roof, aoBase: 0.5, aoRise: 2 }); b.solidPoly(foot, -1, 9.6, 'wall');
     b.extrude([[-10, 7], [10, 7], [10, -2.5], [6, -6.5], [-10, -6.5]], 5, 9.6, wall, { top: Look.roof });
     b.wall(6.8, -8.53, -11.2, -8.53, 0.5, 3.5, Skin3(0xffd8b0)); b.wall(12.02, -3.6, 7.6, -8.3, 0.5, 3.5, Skin3(0xffd8b0)); b.det(() => { for (let x = -11; x < 7; x += 2.4) b.box(x, 0.4, -8.55, 0.14, 3.2, 0.14, Neo.cream); });
     // striped awning, bulbs, name
@@ -76,7 +73,6 @@ function parlour(b: WorldBuilder, kit: Kit): void {
     bulbs(b, [V(-12, 5.1, -8.7), V(7.5, 5.1, -8.7), V(12.2, 5.1, -4)], 0.9, 0.17, [Neo.bulb, Neo.pink], 6); b.lamp({ x: -3, y: 3, z: -11, color: 0xffb0c0, intensity: 1.3, radius: 13, halo: 0 });
     // the cradle that holds the cone
     b.cyl(2.5, 9.6, -4, 2.6, 0.7, Look.metalDark, { seg: 12 }); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) b.beam(2.5 + x * 2.4, 9.8, -4 + z * 2.4, 2.5 + x * 1.5, 12.2, -4 + z * 1.5, 0.22, Look.metal);
-    void w; void d;
   });
   b.anchor('cone-brainfreeze', CONE.x, CONE.z, Math.PI, 40, 6); b.anchors[b.anchors.length - 1].pos.y = CONE.y;
 }
@@ -112,8 +108,8 @@ function dodgems(b: WorldBuilder, kit: Kit): void {
 // ------------------------------------------------------------------ the storm drain
 /** Height of the drain floor. */
 export const drainY = (z: number): number => { const { z0, z1, y, zOut } = DRAIN; if (z < z1) return H(z0) + ((y - H(z0)) * Math.max(0, z - z0)) / (z1 - z0); return z < zOut - 18 ? y : y + (1.1 - y) * Math.min(1, (z - zOut + 18) / 18); };
-function drain(b: WorldBuilder, g: LaneGraph): void {
-  const { x, hw, z0, z1, zOut } = DRAIN, m = mat(0x5e5a72, { layer: 3, m: 4, col2: 0x2e2c44, gloss: 0.4 }), fl = mat(0x4a4a60, { layer: 1, m: 6, col2: 0x22222e, gloss: 0.75, variant: 'road' }), Z = [z0, 620, 636, z1, 664, 684, 706, 728, 748, zOut - 18, zOut - 9, zOut], pts: V3[] = [], idx: number[] = []; void g;
+function drain(b: WorldBuilder): void {
+  const { x, hw, z0, z1, zOut } = DRAIN, m = mat(0x5e5a72, { layer: 3, m: 4, col2: 0x2e2c44, gloss: 0.4 }), fl = mat(0x4a4a60, { layer: 1, m: 6, col2: 0x22222e, gloss: 0.75, variant: 'road' }), Z = [z0, 620, 636, z1, 664, 684, 706, 728, 748, zOut - 18, zOut - 9, zOut], pts: V3[] = [], idx: number[] = [];
   Z.forEach((z, i) => { pts.push(V(x - hw, drainY(z), z), V(x + hw, drainY(z), z)); if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); } }); b.mesh(pts, idx, 'concrete'); b.ground(rect(x - hw, z0, x + hw, z1), (_x, z) => drainY(z), true);
   for (let i = 0; i + 1 < Z.length; i++) {
     const a = Z[i], c = Z[i + 1], ya = drainY(a), yc = drainY(c), open = c <= z1; b.chunkAt(x, (a + c) / 2); b.quad(V(x - hw, yc, c), V(x + hw, yc, c), V(x + hw, ya, a), V(x - hw, ya, a), fl, 0, c / 6, (hw * 2) / 6, a / 6);
@@ -159,7 +155,7 @@ function oldTown(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   const row = (x0: number, z0: number, x1: number, z1: number, h: number, step = 9.4, d = 7.4) => { const L = Math.hypot(x1 - x0, z1 - z0), k = Math.max(1, Math.round(L / step)), a = Math.atan2(-(z1 - z0), x1 - x0); for (let i = 0; i < k; i++) { const t = (i + 0.5) / k; put1(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, h + a, L / k - 0.4, d, { blind: true, h: r.pick([5.8, 6.2, 6.4, 8.8]), lampOn: i % 2 ? [] : [0] }); } };
   row(129.4, 566, 129.4, 602, 0, 9); row(148.8, 602, 148.8, 566, 0, 9); row(129.4, 622, 129.4, 654, 0, 8.4); row(148.8, 654, 148.8, 613, 0, 8.4);
   row(-186, 609.4, -158, 609.2, Math.PI); row(-116, 610.4, -92, 611, Math.PI); row(-186, 630, -132, 630, 0); row(-112, 631, -92, 631.4, 0); row(86, 611, 122, 602.6, Math.PI); row(88, 631, 122, 624, 0); row(172, 606.4, 200, 605, 0); row(160, 588, 206, 583.6, Math.PI); row(224, 584, 264, 584, Math.PI); row(222, 604.4, 266, 604.4, 0); row(306, 584, 336, 587, Math.PI); row(304, 605, 340, 608.6, 0); row(352, 594, 372, 607, Math.PI, 9, 7); row(414, 612.4, 484, 610, Math.PI); row(366, 630, 424, 635, 0); row(436, 634.6, 484, 630.6, 0);
-  clockTower(b, kit, 398, 604);
+  clockTower(b, 398, 604);
   for (const [a, c] of [[[-150, 612], [-140, 628]], [[-110, 612], [-100, 630]], [[118, 606], [112, 622]], [[196, 588], [200, 601]], [[236, 588], [240, 601]], [[320, 590], [324, 604]], [[384, 612], [388, 630]], [[440, 614], [444, 632]], [[134, 584], [144, 590]], [[134, 610], [144, 616]], [[134, 636], [144, 640]]] as const) kit.cable(V(a[0], H(a[1]) + 6, a[1]), V(c[0], H(c[1]) + 6.2, c[1]), 0.9, { lanterns: 4, hues: ['warm', 'pink', 'warm', 'amber'] });
   for (const [t, x, z, h] of [['fruit_stall', -140, 627, 0], ['crate', -160, 625.5, 0.2], ['crate', -158.6, 626, 0.4], ['planter', -120, 614.5, 0], ['bench', -104, 627, 0], ['bin', -98, 615, 0], ['fruit_stall', 96, 627.5, 0], ['crate', 108, 610, 0.3], ['planter', 126, 620, 0.4], ['pallet', 160, 606.5, 0.2], ['crate', 184, 600.6, 0], ['barrel', 186, 588.5, 0], ['noodle_stall', 232, 601.5, 0], ['crate', 256, 588.6, 0.2], ['bench', 262, 600, 0], ['planter', 318, 604, 0.2], ['fruit_stall', 352, 598, -0.6], ['bench', 388, 629.5, 0], ['planter', 416, 629.6, 0], ['noodle_stall', 440, 616, Math.PI], ['crate', 470, 627, 0.1], ['crate', 471.4, 626.6, 0.5], ['bin', 480, 615, 0], ['crate', 135.4, 578, 0], ['bin', 142.8, 600, 0], ['planter', 134.9, 624, 1.57], ['crate', 142.6, 634, 0.3], ['bin', 135.2, 645, 0]] as const) put(b, t, x, z, h);
   for (const [x, z] of [[-154, 611], [-134, 629], [-106, 612.5], [92, 612], [122, 604], [158, 612], [260, 606], [312, 612], [356, 632], [378, 610], [424, 612], [446, 632], [474, 612]] as const) put(b, 'palm', x, z, r.range(0, 6));
@@ -167,12 +163,12 @@ function oldTown(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   for (let x = -236; x < 540; x += 31) if (Math.abs(x - 60) > 26 && Math.abs(x - 508) > 16) put(b, 'palm', x, 539 + (x % 3), x);
 }
 /** It has said five to midnight for as long as anyone can remember. */
-function clockTower(b: WorldBuilder, kit: Kit, x: number, z: number): void {
+function clockTower(b: WorldBuilder, x: number, z: number): void {
   b.at(x, H(z), z, 0, () => {
     const m = Sweet.plaster(0xd8ccc4); b.box(0, -2, 0, 6.4, 17, 6.4, m, { bevel: 0.3, solid: 'wall', aoBase: 0.5 }); b.box(0, 15, 0, 7.4, 0.7, 7.4, Sweet.white, { bottom: true }); for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * 2.6, 15.7, sz * 2.6, 1.1, 4, 1.1, m); b.box(0, 19.7, 0, 7, 0.6, 7, Sweet.white, { bottom: true });
     b.cyl(0, 20.3, 0, 3.6, 5.2, Sweet.terracotta, { seg: 8, r2: 0.1, cap: false }); b.beam(0, 25.4, 0, 0, 27.4, 0, 0.14, Neo.bulb); b.cyl(0, 16.2, 0, 1, 1.5, mat(0x9a7a3c, { gloss: 0.6 }), { seg: 8, r2: 0.5 }); b.lamp({ x: 0, y: 17.4, z: 0, color: 0xffb060, intensity: 0.7, radius: 12, halo: 3 });
     for (let f = 0; f < 4; f++) b.at(0, 11.6, 0, (f * Math.PI) / 2, () => { const pts: V3[] = []; for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; pts.push(V(Math.cos(a) * 2.1, Math.sin(a) * 2.1, -3.3)); } for (let i = 0; i < 16; i++) b.quad(V(0, 0, -3.26), V(0, 0, -3.26), pts[(i + 1) % 16], pts[i], mat(0xffe2b0, { kind: 7, glow: 0.24 })); b.tube(pts, 0.14, Neo.pink, true); const hand = (a: number, l: number, w: number) => b.beam(0, 0, -3.36, Math.sin(a) * -l, Math.cos(a) * l, -3.36, w, Sweet.dark); hand(-0.04, 1.2, 0.22); hand(-Math.PI / 6, 1.75, 0.15); });
-  }); void kit;
+  });
 }
 /** The square in the middle of the old town: stalls, lanterns, a fountain with a stone flamingo. */
 function market(b: WorldBuilder, kit: Kit, r: Rng): void {
@@ -203,4 +199,3 @@ function yards(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (const [x, z] of [[-172, 684], [-130, 676], [-70 + 12, 678], [30, 684], [84, 680], [176, 682], [228, 678], [318, 680], [350, 680], [404, 680], [426, 684], [488, 680]] as const) put(b, 'palm', x, z, r.range(0, 6));
   for (const [x, z] of [[-90, 690], [22, 690], [250, 704], [470, 700]] as const) { const m = mat(0x4a90a0, { layer: 23, m: 3, col2: 0x9ac0c8, gloss: 0.5 }); b.at(x, F, z, 0.1, () => { b.box(0, 0, 0, 9, 0.5, 6, Sweet.white, { solid: 'wall' }); b.flat(rect(-4, -2.5, 4, 2.5), 0.52, m); }); b.ground(rect(x - 4.7, z - 3.2, x + 4.7, z + 3.2), F + 0.5, true); }
 }
-void bulbs; void pic; void Pics; void Screen; void steps; void wedge; void decal; void floor; void WALL_Z;

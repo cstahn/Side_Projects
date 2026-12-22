@@ -13,7 +13,7 @@ const std = { lanes: 2, laneWidth: 4.6, median: 1.8, shoulder: 3.2, bank: 0.1, s
 export const LEGS: readonly Leg[] = [
   { id: 'ring-dockview', name: 'Dockview Stretch', from: 'rW', to: 'rNW', via: [[-487, -50], [-486, -175]], ...std },
   { id: 'ring-north', name: 'North Viaduct', from: 'rNW', to: 'rN', via: [[-218, -441], [-54, -434]], ...std },
-  { id: 'ring-skyline', name: 'Skyline Viaduct', from: 'rN', to: 'rNE', via: [[113, -435], [142, -438]], humps: [[0.45, 120, 1.9]], ...std },
+  { id: 'ring-skyline', name: 'Skyline Viaduct', from: 'rN', to: 'rNE', via: [[113, -435], [142, -438]], humps: [[0.42, 150, 1.2]], ...std },
   { id: 'ring-eastbank', name: 'Eastbank Descent', from: 'rNE', to: 'rE', via: [[560, -93], [560, -34]], humps: [[0.34, 230, 2.4]], ...std },
   { id: 'ring-hillcut', name: 'Hillcut Tunnel', from: 'rE', to: 'rSE', via: [[557, 123], [558, 149]], ...std },
   { id: 'ring-south', name: 'Southbank Flyover', from: 'rSE', to: 'rS', via: [[282, 442], [218, 443]], humps: [[0.46, 330, 7]], ...std },

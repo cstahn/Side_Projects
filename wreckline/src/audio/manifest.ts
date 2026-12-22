@@ -25,11 +25,11 @@ export const CLIPS: Record<string, Slice> = {
   chain_bank: ['sfx', 79.36, 1.5], mayhem_cell: ['sfx', 80.9, 0.85], mayhem_ready: ['sfx', 81.79, 1.8], countdown: ['sfx', 83.63, 0.4], go: ['sfx', 84.07, 1.3], lap: ['sfx', 85.41, 1.0],
   finish_win: ['sfx', 86.45, 2.8], powerup_get: ['sfx', 89.29, 0.85], powerup_use: ['sfx', 90.18, 0.85], parcel_tick: ['sfx', 91.07, 0.1], parcel_boom: ['sfx', 91.21, 2.0],
   ui_move: ['sfx', 93.25, 0.06], ui_buy: ['sfx', 93.35, 0.85], ui_star: ['sfx', 94.24, 0.7], task_start: ['sfx', 94.98, 0.62], task_win: ['sfx', 95.64, 1.1], task_fail: ['sfx', 96.78, 0.85],
-  applause: ['sfx', 97.67, 2.0], zap: ['sfx', 99.71, 0.5], hook: ['sfx', 100.25, 0.8], bowl: ['sfx', 101.09, 1.0], musicbox: ['sfx', 102.13, 0.9], explosion_1: ['booms', 0.11, 2.2],
-  explosion_2: ['booms', 2.35, 2.2], explosion_3: ['booms', 4.59, 2.2], explosion_big_1: ['booms', 6.83, 3.4], explosion_big_2: ['booms', 10.27, 3.4], shockwave: ['booms', 13.71, 1.9],
-  crane_groan_1: ['booms', 15.65, 2.7], crane_groan_2: ['booms', 18.39, 2.7], collapse_1: ['booms', 21.13, 3.7], collapse_2: ['booms', 24.87, 3.7], thunder_near_1: ['booms', 28.61, 3.6],
-  thunder_near_2: ['booms', 32.25, 3.6], thunder_far_1: ['booms', 35.89, 4.2], thunder_far_2: ['booms', 40.13, 4.2], chain_lost: ['booms', 44.37, 1.15], finish_lose: ['booms', 45.56, 2.4],
-  magnet: ['booms', 48.0, 1.35], giant: ['booms', 49.39, 1.6], powerdown: ['booms', 51.03, 1.4],
+  applause: ['sfx', 97.67, 2.0], zap: ['sfx', 99.71, 0.5], hook: ['sfx', 100.25, 0.8], bowl: ['sfx', 101.09, 1.0], alarm: ['sfx', 102.13, 1.95], musicbox: ['sfx', 104.12, 0.9],
+  explosion_1: ['booms', 0.11, 2.2], explosion_2: ['booms', 2.35, 2.2], explosion_3: ['booms', 4.59, 2.2], explosion_big_1: ['booms', 6.83, 3.4], explosion_big_2: ['booms', 10.27, 3.4],
+  shockwave: ['booms', 13.71, 1.9], crane_groan_1: ['booms', 15.65, 2.7], crane_groan_2: ['booms', 18.39, 2.7], collapse_1: ['booms', 21.13, 3.7], collapse_2: ['booms', 24.87, 3.7],
+  thunder_near_1: ['booms', 28.61, 3.6], thunder_near_2: ['booms', 32.25, 3.6], thunder_far_1: ['booms', 35.89, 4.2], thunder_far_2: ['booms', 40.13, 4.2],
+  chain_lost: ['booms', 44.37, 1.15], finish_lose: ['booms', 45.56, 2.4], magnet: ['booms', 48.0, 1.35], giant: ['booms', 49.39, 1.6], powerdown: ['booms', 51.03, 1.4],
 };
 export const LOOPS: Record<string, Slice> = {
   skid: ['loops', 0.14501, 2.3], skid_low: ['loops', 2.55503, 2.1], skid_wet: ['loops', 4.76506, 2.2], scrape: ['loops', 7.07508, 2.9], boost: ['loops', 10.0851, 2.5],

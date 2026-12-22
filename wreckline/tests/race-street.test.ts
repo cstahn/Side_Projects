@@ -1,0 +1,40 @@
+/** Free roam as the way into races: flashing rivals, following them, start-line rings, duels and their ladder, pursuit, horn. */
+import { expect, test } from 'vitest';
+import type { Rival } from '../src/rivals/rival';
+import { ladder, liveries, winsOf } from '../src/modes/duel';
+import { rig, type Rig } from './modes-kit';
+
+const SLOW = 280000, P = (r: Rig) => r.g.vehicles.player;
+/** Free roam with a rival on the road and the player 25 m behind it. */
+function meet(r: Rig): Rival { r.start('roam', 'free'); r.g.traffic.density = 0; expect(r.until(() => r.rivals.list.length > 0, 15)).toBe(true); const q = r.rivals.list.find((x) => !x.vehicle.wrecked)!; tail(r, q, 22); return q; }
+function tail(r: Rig, q: Rival, d: number): void { const v = q.vehicle; r.g.vehicles.place(P(r), { x: v.pos.x - v.fwd.x * d, y: v.pos.y + 0.2, z: v.pos.z - v.fwd.z * d }, Math.atan2(-v.fwd.x, -v.fwd.z), Math.max(8, v.speed), true); r.frame(2); }
+
+test('flash your lights: from here, or follow me; either way it ends in a duel', async () => {
+  const r = await rig(11), seen = new Set<string>(); for (let k = 0; k < 8 && seen.size < 2; k++) {
+    const q = meet(r), C = r.modes.challenge; r.input.press('flash'); r.frame(2); expect(['here', 'follow']).toContain(C.state); const how = C.state, first = !seen.has(how); seen.add(how); expect(r.modes.view.objective).toContain(q.name.split(' ')[0]); if (!first) continue; const near = { ...P(r).pos };
+    if (how === 'here') r.secs(1.8); else expect(r.until(() => { if (r.g.time.frame % 20 === 0 && !q.cruise.arrived) tail(r, q, 20); return r.modes.event.mode === 'race'; }, 100)).toBe(true);
+    const e = r.modes.event, v = r.modes.view; expect(e.duel).toBe(q.key); expect(v.mode).toBe('race'); expect(v.race!.type).toBe('duel'); expect(v.racers).toBe(2); expect(e.race!.checkpoints.length).toBeGreaterThanOrEqual(2); if (how === 'here') { expect(v.phase).toBe('countdown'); expect(Math.hypot(P(r).pos.x - near.x, P(r).pos.z - near.z)).toBeLessThan(75); }
+  } expect([...seen].sort()).toEqual(['follow', 'here']); expect(r.modes.starts.length).toBeGreaterThan(4);
+}, SLOW);
+
+test('three wins take the car, or the paint when you own it; losing costs nothing', async () => {
+  const r = await rig(5), d = r.g.save.d, win = (k: string, won = true) => { r.start('race', `duel-${k}`); r.until(() => r.modes.view.phase === 'play', 9); r.secs(0.5); const R = r.modes.raceRules, O = R.open!, e = R.me.e, c = O.cps.at(-1)!, him = R.racers.find((q) => !q.you)!; if (!won) { him.done = him.e.finished = true; him.e.time = 0.01; } e.count = O.need - 1; e.next = c.i; r.g.vehicles.place(P(r), { x: c.x, y: c.y, z: c.z }, 0, 5, true); expect(r.until(() => r.modes.view.phase === 'results', 9)).toBe(true); return r.modes.result!; };
+  expect(d.owned).not.toContain('pico'); expect(win('prudence').stars).toBe(1); expect(win('prudence', false).stars).toBe(1); expect(win('prudence').stars).toBe(2); expect(d.owned).not.toContain('pico'); const last = win('prudence'); expect(last.stars).toBe(3); expect(d.owned).toContain('pico'); expect(last.unlocked.join()).toContain('PICO'); expect(winsOf(d, 'prudence')).toBe(3);
+  for (let i = 0; i < 3; i++) win('nana'); expect(d.paint.rivet?.a).toBe('#6a3fb0'); expect(liveries(d).map((l) => l.id).sort()).toEqual(['nana', 'prudence']); expect(ladder(d).find((x) => x.key === 'dex')!.wins).toBe(0);
+}, SLOW);
+
+test('a green ring starts its event when you stop in it, not when you race through', async () => {
+  const r = await rig(7); r.start('roam', 'free'); r.g.rivals.clear(); (r.rivals as any).visitors = 0; r.frame(3); const s = r.modes.starts.find((x) => x.open && x.id === 'race-glass')!; expect(s).toBeTruthy(); r.drive(() => { r.input.override = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 }; });
+  r.g.vehicles.place(P(r), { x: s.pos.x, y: s.pos.y, z: s.pos.z + 30 }, 0, 30, true); r.secs(2); expect(r.modes.event.mode).toBe('roam'); r.g.vehicles.place(P(r), s.pos, 0, 0, true); expect(r.until(() => r.modes.event.id === 'race-glass', 4)).toBe(true); expect(r.modes.view.phase).toBe('intro'); r.modes.driveOn(); r.frame(2); expect(r.modes.event.id).toBe('roam'); expect(Math.hypot(P(r).pos.x - s.pos.x, P(r).pos.z - s.pos.z)).toBeLessThan(80);
+  // or press the lights while rolling through
+  r.g.vehicles.place(P(r), { x: s.pos.x, y: s.pos.y, z: s.pos.z + 40 }, 0, 25, true); r.secs(0.5); expect(r.until(() => (r.modes.challenge as any).inside, 4)).toBe(true); r.input.press('flash'); r.frame(3); expect(r.modes.event.id).toBe('race-glass');
+}, SLOW);
+
+test('pursuit: trouble brings trucks, they catch up, distance shakes them off', async () => {
+  const r = await rig(9); r.bot('racer'); r.start('race', 'race-tow'); const v = r.modes.view, U = r.modes.raceRules.pursuit; r.until(() => v.phase === 'play', 12); expect(v.race!.heat).toBe(0); let near = 999, most = 0, heat = 0; r.until(() => { for (const t of U.trucks) if (!t.v.wrecked && t.prey) near = Math.min(near, Math.hypot(t.v.pos.x - t.prey.pos.x, t.v.pos.z - t.prey.pos.z)); most = Math.max(most, U.trucks.length); heat = Math.max(heat, v.race!.heat); return v.phase !== 'play'; }, 60);
+  console.log('pursuit: heat', heat, 'trucks', most, 'closest', near.toFixed(1)); expect(heat).toBeGreaterThanOrEqual(1); expect(most).toBeGreaterThanOrEqual(1); expect(most).toBeLessThanOrEqual(2); expect(near).toBeLessThan(30); r.menu(); r.secs(0.2); expect(r.g.vehicles.list.filter((x) => x.kind === 'rival').length).toBe(0);
+}, SLOW);
+
+test('horn: pods in front move aside, those behind and oncoming do not', async () => {
+  const r = await rig(6); r.start('roam', 'free'); r.g.rivals.clear(); (r.rivals as any).visitors = 0; r.secs(3); const T = r.g.traffic as any, pod = T.pods.find((p: any) => !p.v.loose && p.v.speed > 5); expect(pod).toBeTruthy(); const v = pod.v; r.g.vehicles.place(P(r), { x: v.pos.x - v.fwd.x * 25, y: v.pos.y + 0.1, z: v.pos.z - v.fwd.z * 25 }, Math.atan2(-v.fwd.x, -v.fwd.z), 15, true); r.frame(1); r.input.press('flash'); r.frame(2); expect(Math.abs(pod.sw)).toBeGreaterThan(0.5); expect(pod.swT).toBeGreaterThan(1);
+}, SLOW);

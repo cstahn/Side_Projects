@@ -88,7 +88,7 @@ def bent(m):
 def deck(m):
     """12 m of bridge deck along z, rail top at y = 0."""
     for x in (-1.5, 1.5): Mesh.box(m, .5, 1.0, 12, TIMBER2, x=x, y=-1.55)
-    n = 6 if K.LOW else 12
+    n = 5 if K.LOW else 10
     for i in range(n): Mesh.box(m, 4.4, .26, 12/n*.55, TIMBER, y=-.52, z=-6+(i+.5)*12/n)
     for x in (-.75, .75): Mesh.box(m, .14, .24, 12, STEEL_, x=x, y=-.26)
     for x in (-2.1, 2.1):
@@ -119,9 +119,9 @@ def tank(m):
     st = S('#d9d2c2', MATTE, .35, col2='#8a4a30', layer=LI('corrugated')); seg = 10 if K.LOW else 18; m.cyl(5.0, 6.6, st, y=0, seg=seg, caps=False); m.cyl(5.2, .5, RUST, y=-.2, seg=seg); m.cyl(5.35, 2.6, S('#a03a2c', MATTE, .4), y=6.6, r2=.5, seg=seg); m.cyl(.45, .9, RUST, y=9.1, seg=8)
     m.cyl(5.9, .16, DARK, y=-.35, seg=seg)
     if not K.LOW:
-        for y in (1.6, 3.3, 5.0): m.cyl(5.05, .14, RUST, y=y, seg=seg, caps=False)
-        for i in range(18): a = 2*PI*i/18; m.box(.08, 1.1, .08, RUST, x=5.8*math.cos(a), y=-.2, z=5.8*math.sin(a))
-        m.neon([(5.82*math.cos(2*PI*i/18), .9, 5.82*math.sin(2*PI*i/18)) for i in range(18)], RUST, .05, close=True)
+        for y in (1.6, 4.4): m.cyl(5.05, .16, RUST, y=y, seg=seg, caps=False)
+        for i in range(12): a = 2*PI*i/12; Mesh.box(m, .1, 1.1, .1, RUST, x=5.8*math.cos(a), y=-.2, z=5.8*math.sin(a))
+        m.neon([(5.82*math.cos(2*PI*i/18), .9, 5.82*math.sin(2*PI*i/18)) for i in range(18)], RUST, .06, close=True)
     m.neon([(5.42*math.cos(2*PI*i/seg), 6.62, 5.42*math.sin(2*PI*i/seg)) for i in range(seg)], RED_, .09, close=True)
 LEG_H = 13.0
 def leg(m):
@@ -134,7 +134,7 @@ def brace(m):
 def riser(m): m.cyl(.55, LEG_H, RUST, seg=8, caps=False); m.cyl(.9, .5, CONCR, seg=8)
 def wave(m):
     """Front of a flood: a ring of radius 1, crest height 1. Stretched by the set piece."""
-    prof = [(.80, 0), (.90, .55), (.97, .98), (1.03, .92), (1.02, .5), (1.06, 0)]; n = 40; bm = bmesh.new(); R = []
+    prof = [(.80, 0), (.90, .55), (.97, .98), (1.03, .92), (1.02, .5), (1.06, 0)]; n = 30; bm = bmesh.new(); R = []
     for i in range(n): a = 2*PI*i/n; k = 1+.05*math.sin(a*5)+.03*math.sin(a*11); R.append([bm.verts.new((r*k*math.cos(a), y*(1+.18*math.sin(a*7)), r*k*math.sin(a))) for r, y in prof])
     foam = S('#cfe6f2', MATTE, .7, smooth=80); wat = S('#2f7f9c', WATER, 1, smooth=80)
     for i in range(n):
@@ -157,18 +157,18 @@ def stack(i):
         if i == 0: m.cyl(3.9, 2.2, CONCR, y=-.4, seg=seg); m.box(2.4, 3.4, 1.4, CONCR, y=0, z=-3.1, bevel=.1); m.box(1.7, 2.6, .1, glow('#ff7a30', .4), y=.2, z=-3.84)
         if i >= 1:
             for y, c in (((9.5, rd), (12, wh)) if i == 1 else ((1, rd), (3.6, wh), (6.2, rd), (8.8, wh))): m.cyl(L(y)+.05, min(2.4, 14-y), c, r2=L(min(14, y+2.4))+.05, y=y, seg=seg, caps=False)
-        if i == 2: m.cyl(2.3, 1.1, br, y=12.9, seg=seg, r2=2.5); m.cyl(1.6, .06, ink, y=14.02, seg=seg)
+        if i == 2: m.cyl(2.3, 1.1, br, y=12.9, seg=seg, r2=2.5); m.cyl(1.6, .06, ink, y=14.02, seg=seg); [Mesh.box(m, .5, .5, .5, RED_, x=2.35*math.cos(a), y=11.6, z=2.35*math.sin(a)) for a in (0, PI/2, PI, PI*1.5)]
         if not K.LOW:
-            for k in range(9): m.box(.6, .06, .3, STEEL_, x=L(k*1.55+.6)+.2, y=k*1.55+.6)
+            for k in range(6): m.box(.6, .08, .3, STEEL_, x=L(k*2.3+.8)+.2, y=k*2.3+.8)
     return f
 def rubble(m):
     rn = random.Random(5); br = S('#8a4a3c', MATTE, .08, col2='#5a3a3a', layer=LI('brick'))
-    for i in range(22): a = rn.uniform(0, 6.28); r = 3.4*math.sqrt(rn.random()); s = rn.uniform(.4, 1.1); m.at(r*math.cos(a), rn.uniform(-.1, .5)*(1-r/4), r*math.sin(a), rn.uniform(-.5, .5), a, rn.uniform(-.5, .5)); m.box(s*1.4, s*.7, s, br); m.pop()
+    for i in range(14): a = rn.uniform(0, 6.28); r = 3.4*math.sqrt(rn.random()); s = rn.uniform(.4, 1.1); m.at(r*math.cos(a), rn.uniform(-.1, .5)*(1-r/4), r*math.sin(a), rn.uniform(-.5, .5), a, rn.uniform(-.5, .5)); m.box(s*1.4, s*.7, s, br); m.pop()
 
 # ------------------------------------------------------------------ roadside giants
 def lizard(m):
     """Concrete horned lizard, 36 m nose to tail (nose at -z), belly 5 m up: you drive under it, side to side, between the legs."""
-    sk = S('#5f8f6a', MATTE, .2, col2='#3c5a48', layer=LI('concrete'), smooth=50); be = S('#c9b98a', MATTE, .15, col2='#8a7a5c', layer=LI('concrete'), smooth=50); hn = S('#d8a45c', MATTE, .25); nu, nv = (12, 8) if K.LOW else (26, 12)
+    sk = S('#5f8f6a', MATTE, .2, col2='#3c5a48', layer=LI('concrete'), smooth=50); be = S('#c9b98a', MATTE, .15, col2='#8a7a5c', layer=LI('concrete'), smooth=50); hn = S('#d8a45c', MATTE, .25); nu, nv = (12, 7) if K.LOW else (22, 10)
     ax = [(-18.4, 7.2, .5, .4), (-17.4, 7.2, 1.7, 1.0), (-15.0, 7.7, 2.7, 1.9), (-12.2, 8.0, 2.9, 2.3), (-10.0, 7.8, 2.2, 1.9), (-7.0, 7.9, 3.4, 2.4), (-2.0, 8.3, 4.6, 3.1), (3.0, 8.0, 4.3, 2.9), (7.0, 7.4, 2.9, 2.2), (10.5, 6.2, 1.8, 1.5), (14.0, 4.2, 1.2, 1.0), (17.0, 2.4, .8, .7), (19.5, 1.6, .15, .15)]
     def at(t):
         q = t*(len(ax)-1); i = min(len(ax)-2, int(q)); f = q-i; f = f*f*(3-2*f); return [ax[i][k]+(ax[i+1][k]-ax[i][k])*f for k in range(4)]
@@ -180,7 +180,7 @@ def lizard(m):
             for q in (-.9, 0, .9): m.cyl(.32, 1.6, hn, x=s*7.9+q, y=.4, z=z-2.4, r2=.02, axis='y', seg=5, rx=-1.35)
         m.ball(1.0, sk, s*2.3, 9.2, -14.6, seg=8, rings=5); m.ball(.72, AMBER, s*2.75, 9.35, -15.1, seg=8, rings=5); m.box(.14, 1.0, .16, S('#120c10', MATTE, .6), x=s*3.25, y=8.9, z=-15.55, ry=s*.75)
         for i in range(3): m.cyl(.42, 2.0, hn, x=s*(1.2+i*.75), y=9.3-i*.55, z=-11.0+i*.25, r2=.02, seg=6, rx=.9, rz=-s*.35)
-        for i in range(6): m.cyl(.45, 1.5, hn, x=s*(3.3+.9*math.sin(i*.6)), y=8.9+.4*math.sin(i*.6), z=-6+i*2.1, r2=.02, seg=5, rz=-s*1.0)
+        for i in range(5): m.cyl(.45, 1.5, hn, x=s*(3.3+.9*math.sin(i*.72)), y=8.9+.4*math.sin(i*.72), z=-6+i*2.5, r2=.02, seg=4, rz=-s*1.0, caps=False)
     for i in range(9): z, y, rx, ry = at((3.4+i)/12.5); m.cyl(.5, 1.6-.09*i, hn, y=y+ry-.25, z=z, r2=.02, seg=5)
     m.box(4.6, .16, .12, S('#3a1420', MATTE, .4), y=6.75, z=-17.6); m.tube([(0, 7.0, -18.2), (0, 6.7, -20.4), (.7, 6.9, -21.8)], .22, glow('#ff4a5a', .6), seg=5, r2=.08)
 def spanner(m):
@@ -197,9 +197,9 @@ def motelsign(m):
     m.extrude([(-6.6, 10.4), (3.4, 10.4), (6.9, 13.4), (4.6, 13.9), (-5.2, 13.4)], .7, p, axis='z', bevel=.1); m.box(6.2, 1.5, .7, cr, x=1.2, y=3.4, bevel=.1)
     for s in (-1, 1):
         z = s*.52; m.neon([(-5.9, 5.75, z), (5.9, 5.75, z), (5.9, 9.35, z), (-5.9, 9.35, z)], AMBER, .06, close=True)
-        for i in range(13): a = PI*2*i/13; r = 1.9 if i % 2 else 1.25; m.bar((2.6, 15.6, z*.3), (2.6+r*math.cos(a), 15.6+r*math.sin(a), z*.3), .07, AMBER if i % 2 else RED_)
+        for i in range(11): a = PI*2*i/11; r = 1.9 if i % 2 else 1.25; m.bar((2.6, 15.6, z*.3), (2.6+r*math.cos(a), 15.6+r*math.sin(a), z*.3), .07, AMBER if i % 2 else RED_)
         m.neon([(-7.0, 11.9, z), (-9.4, 9.0, z), (-9.4, 3.2, z), (-6.0, 1.9, z)], RED_, .11); m.neon([(-7.3, 3.1, z), (-6.0, 1.9, z), (-7.5, .9, z)], RED_, .11)
-        for i in range(8): m.ball(.16, WARMW, -9.75, 9-i*.75, z, seg=5, rings=3)
+        for i in range(6): m.box(.26, .26, .2, WARMW, x=-9.75, y=8.8-i*1.0, z=z)
     m.ball(.5, RED_, 2.6, 15.6, 0, seg=8, rings=5)
 
 # ------------------------------------------------------------------ industry
@@ -211,13 +211,13 @@ def lattice(m, w0, w1, y0, y1, n, st, t=.14):
         a, b = y0+(y1-y0)*i/n, y0+(y1-y0)*(i+1)/n
         for k in range(4): beam(m, P(k, a), P((k+1) % 4, b), t, st) if (i+k) % 2 else beam(m, P((k+1) % 4, a), P(k, b), t, st)
 def mast(m):
-    r = S('#c23a2e', MATTE, .3); w = S('#d9d4dc', MATTE, .3); lattice(m, 3.0, 2.4, 0, 14, 4, r); lattice(m, 2.4, 1.8, 14, 28, 5, w); lattice(m, 1.8, 1.2, 28, 42, 6, r); m.cyl(.12, 8, w, y=42, seg=5); m.box(4.4, .8, 4.4, CONCR, y=-.3)
-    for s, y in ((-1, 22), (1, 25.5), (-1, 33)): m.cyl(1.1, .5, w, x=s*1.6, y=y, z=.6, axis='z', r2=.9, seg=10)
+    r = S('#c23a2e', MATTE, .3); w = S('#d9d4dc', MATTE, .3); lattice(m, 3.0, 2.4, 0, 14, 4, r); lattice(m, 2.4, 1.8, 14, 28, 4, w); lattice(m, 1.8, 1.2, 28, 42, 5, r); m.cyl(.12, 8, w, y=42, seg=5); m.box(4.4, .8, 4.4, CONCR, y=-.3)
+    for s, y in ((-1, 22), (1, 25.5), (-1, 33)): m.cyl(1.1, .5, w, x=s*1.6, y=y, z=.6, axis='z', r2=.9, seg=7)
 def headframe(m):
     """Winding tower of the mine, 17 m, stands astride the portal road (z)."""
     for s in (-1, 1):
         beam(m, (s*4.2, 0, 2.5), (s*1.5, 15, 0), .6, TIMBER); beam(m, (s*4.2, 0, -8), (s*1.5, 15, -.6), .6, TIMBER); beam(m, (s*3.3, 5, 1.7), (s*3.3, 5, -5.3), .36, TIMBER2); beam(m, (s*2.4, 10, .85), (s*2.4, 10, -2.95), .36, TIMBER2)
-        m.neon([(s*.35, 15.9+1.7*math.cos(2*PI*i/14), 1.7*math.sin(2*PI*i/14)) for i in range(14)], STEEL_, .12, close=True)
+        m.neon([(s*.35, 15.9+1.7*math.cos(2*PI*i/10), 1.7*math.sin(2*PI*i/10)) for i in range(10)], STEEL_, .12, close=True)
     for y, w in ((6.6, 6.4), (11, 4.8), (15, 4.2)): Mesh.box(m, w, .45, .45, TIMBER2, y=y, z=.6)
     for i in range(6): a = 2*PI*i/6; m.bar((0, 15.9, 0), (0, 15.9+1.6*math.cos(a), 1.6*math.sin(a)), .06, STEEL_)
     m.box(5.0, .3, 4.0, RUST, y=17.9, rx=.1); beam(m, (-1.6, 15, 0), (-1.6, 18, 0), .25, TIMBER2); beam(m, (1.6, 15, 0), (1.6, 18, 0), .25, TIMBER2)
@@ -235,12 +235,12 @@ def crusher(m):
     for v in bm.verts: v.co.x += .7*fbm(v.co.x, v.co.y, v.co.z, .3); v.co.z += .7*fbm(v.co.z, v.co.x, 1, .3)
     m.add(bm, S('#a88a78', MATTE, .05, col2='#6a5550', layer=LI('sand')))
 def floodtower(m):
-    g = S('#5a5a6c', MATTE, .4); lattice(m, 1.6, 1.0, 0, 17, 5, g, .1); m.box(6.4, 3.6, .3, g, y=16.6, bevel=.05)
+    g = S('#5a5a6c', MATTE, .4); lattice(m, 1.6, 1.0, 0, 17, 4, g, .1); m.box(6.4, 3.6, .3, g, y=16.6, bevel=.05)
     for i in range(4):
         for j in range(2): m.box(1.2, 1.2, .3, glow('#e6f0ff', .8), x=-2.3+i*1.53, y=17+j*1.6, z=-.24, rx=.25)
     m.box(2.4, .6, 2.4, CONCR, y=-.2)
 def windpump(m):
-    g = S('#8f95a8', MATTE, .5); lattice(m, 2.6, .5, 0, 10, 4, g, .09); n = 8 if K.LOW else 14
+    g = S('#8f95a8', MATTE, .5); lattice(m, 2.6, .5, 0, 10, 4, g, .09); n = 7 if K.LOW else 11
     for i in range(n):
         a = 2*PI*i/n; m.at(0, 10.4, -.6, rz=a); m.box(.5, 1.7, .04, S('#b8bccb' if i % 3 else '#c23a2e', MATTE, .5), y=.55, ry=.5); m.pop()
     m.cyl(.3, .4, g, y=10.4, z=-.6, axis='z', seg=8); m.box(.1, .12, 3, g, y=10.4, z=1); m.box(.05, 1.4, 1.6, S('#c23a2e', MATTE, .5), y=9.75, z=2.6)
