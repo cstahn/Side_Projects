@@ -117,6 +117,14 @@ export class Gfx implements IGfx {
     const n = jump ? 1 : 4, step = this.farStep++, now: THREE.Mesh[] = [], later: THREE.Mesh[] = []; let i = 0; for (const m of this.farCasters) (n === 1 || i++ % n === step ? now : later).push(m); for (const m of later) m.layers.disable(L_FAR); this.depthPass(now, this.camB, this.shC, step === 0); for (const m of later) m.layers.enable(L_FAR);
     if (n === 1 || this.farStep >= n) { this.farStep = -1; const t = this.shB; this.shB = this.shC; this.shC = t; U.uShB.value = this.shB.depthTexture; U.uShMB.value.copy(this.farNext); }
   }
+  /** Behind the loading bar: build every shader program there is, also for things that are hidden until the first skid or smash. Otherwise each one stops the game for a moment when it is first drawn. */
+  async warm(): Promise<void> {
+    const r = this.renderer, keep = r.getRenderTarget(), was: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []; try {
+      r.setRenderTarget(this.pipe.scene); const a = r.compileAsync(this.scene, this.camera);
+      for (const m of this.casters) { was.push([m, m.material]); m.material = (m.material as THREE.ShaderMaterial).userData.depth ?? m.material; } r.setRenderTarget(this.shA); const b = r.compileAsync(this.scene, this.camA); for (const [m, x] of was) m.material = x; was.length = 0;
+      await Promise.race([Promise.all([a, b]), new Promise((ok) => setTimeout(ok, 4000))]);
+    } catch (e) { console.warn('warm-up skipped', e); } finally { for (const [m, x] of was) m.material = x; r.setRenderTarget(keep); }
+  }
   /** Called at the start of a frame, before other systems push sprites. */
   begin(): void { this.glow.begin(); }
   update(_dt: number, realDt: number): void {

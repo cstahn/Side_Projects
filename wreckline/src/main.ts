@@ -13,7 +13,7 @@ async function start(): Promise<void> {
   await startBackup(); // before anything reads a save
   const g = new WreckGame(); await g.init(el('view') as HTMLCanvasElement, (p) => { bar.style.transform = `scaleX(${p})`; });
   const view = el('view'); view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g.save.flush(); }); view.addEventListener('webglcontextrestored', () => location.reload()); // iOS may take the graphics away in the background
-  installDebug(g); g.toMenu(); g.ui.show('title'); g.start(); console.info(`WRECKLINE ${__VERSION__}`);
+  installDebug(g); g.toMenu(); g.ui.show('title'); g.view.prime(); await g.gfx.warm(); g.start(); console.info(`WRECKLINE ${__VERSION__}`);
   requestAnimationFrame(() => { boot.classList.add('gone'); setTimeout(() => boot.remove(), 500); (window as any).__ready = true; });
 }
 start().catch((e) => { console.error(e); el('msg').textContent = 'Something broke while loading: ' + (e?.message ?? e); (window as any).__ready = true; throw e; });

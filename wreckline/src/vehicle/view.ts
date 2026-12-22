@@ -83,6 +83,8 @@ export class VehicleView implements GameSystem {
     // a blast chars every wreck and every badly hurt car it reaches
     g.events.on('explosion', (e) => { for (const v of g.vehicles.list) { if (!v.wrecked && v.health > .25) continue; const k = clamp(1.25 - Math.hypot(v.pos.x - e.pos.x, v.pos.y - e.pos.y, v.pos.z - e.pos.z) / Math.max(4, e.radius * .8), 0, 1); if (k < .1) continue; const b = this.take(v); b.used = this.stamp; b.burnt = Math.max(b.burnt, k); b.hot = Math.max(b.hot, k); if (k > .35) this.crush(b, v, e.pos, k); } });
   }
+  /** One set of traffic, so its shaders are built behind the loading bar and not when the first car drives by. */
+  prime(): void { this.pod('sedan'); this.pod('sedan_lo', SHADOW); this.heap ??= this.pile(); }
   /** Build meshes ahead of time so nothing hitches in the first crash. */
   warm(model: string, count: number): void { const l = this.pool(model); while (l.length < count) l.push(this.make(model)); }
   private pool(m: string): Body[] { let l = this.bodies.get(m); if (!l) this.bodies.set(m, (l = [])); return l; }
@@ -153,15 +155,16 @@ export class VehicleView implements GameSystem {
   private subsetOf(m: PackMesh, part: number): number[] {
     const key = m.name + part; let a = this.subset.get(key); if (a) return a; const I = m.geometry.index!.array, mat = m.geometry.attributes.aMat.array; a = []; for (let i = 0; i < I.length; i += 3) if (mat[I[i] * 4 + 3] === part) a.push(I[i], I[i + 1], I[i + 2]); this.subset.set(key, a); return a;
   }
+  private pile(): Heap { const h = new Heap(); this.root.add(h.mesh); this.g.gfx.castShadow(h.mesh); this.g.gfx.reflect(h.mesh); return h; }
   private hide(d: Drop): void { d.life = 0; d.from = null; this.heap?.pose(d.slot, null); d.body?.setEnabled(false); }
   private drop(v: Vehicle, part: number, pos: V3, vel: V3): void {
     if (part >= 14 && part <= 18) return; const cam = this.g.gfx.camera.position; if (Math.hypot(pos.x - cam.x, pos.z - cam.z) > 90) return;
-    const b = this.take(v), I = this.subsetOf(b.model, part); if (!I.length) return; const ph = this.g.physics, R = ph.R; if (!this.heap) { const h = (this.heap = new Heap()); this.root.add(h.mesh); this.g.gfx.castShadow(h.mesh); this.g.gfx.reflect(h.mesh); }
+    const b = this.take(v), I = this.subsetOf(b.model, part); if (!I.length) return; const ph = this.g.physics, R = ph.R; const heap = (this.heap ??= this.pile());
     let d = this.drops.find((x) => x.life <= 0); if (!d && this.drops.length < DROPS) { const body = ph.world.createRigidBody(R.RigidBodyDesc.dynamic().setAngularDamping(.6).setLinearDamping(.1)); d = { body, col: null, slot: this.drops.length, from: null, life: 0, cx: 0, cy: 0, cz: 0 }; this.drops.push(d); }
     if (!d) d = this.drops.reduce((a, x) => (a.life < x.life ? a : x));
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < I.length; i++) { const o = I[i] * 3, X = b.pos[o], Y = b.pos[o + 1], Z = b.pos[o + 2]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; }
     d.cx = (x0 + x1) / 2; d.cy = (y0 + y1) / 2; d.cz = (z0 + z1) / 2; const hx = Math.max(.06, (x1 - x0) / 2), hy = Math.max(.05, (y1 - y0) / 2), hz = Math.max(.06, (z1 - z0) / 2);
-    this.heap.fill(d.slot, b, I, v, Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6)); d.from = b; d.life = 9;
+    heap.fill(d.slot, b, I, v, Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6)); d.from = b; d.life = 9;
     if (d.col) { ph.untag(d.col); ph.world.removeCollider(d.col, false); } const wheel = part >= 10 && part <= 13, cd = wheel ? R.ColliderDesc.cylinder(hx, Math.max(hy, hz)).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }) : R.ColliderDesc.cuboid(hx * .9, hy * .8, hz * .9);
     d.col = ph.world.createCollider(cd.setDensity(60).setFriction(wheel ? .5 : .55).setRestitution(wheel ? .55 : .3).setCollisionGroups(ph.groups(Layer.DEBRIS, Layer.WORLD)), d.body); ph.tag(d.col, { kind: 'debris', index: -1, instigator: v.instigator, until: 0 });
     const o = rotate(this.t, v.rot, { x: d.cx, y: d.cy, z: d.cz }), rnd = () => Math.random() - .5; d.body.setEnabled(true); d.body.setTranslation({ x: v.pos.x + o.x, y: v.pos.y + o.y + .15, z: v.pos.z + o.z }, true); d.body.setRotation(v.rot, true); d.body.setLinvel({ x: vel.x * .82 + rnd() * 5, y: Math.max(vel.y, 0) * .6 + 3.5 + Math.random() * 5, z: vel.z * .82 + rnd() * 5 }, true); d.body.setAngvel({ x: rnd() * 16, y: rnd() * 10, z: rnd() * 16 }, true);
