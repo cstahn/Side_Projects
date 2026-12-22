@@ -28,10 +28,16 @@ export function bendSigns(b: WorldBuilder, g: LaneGraph): number {
     const c = at(s.halfWidth + .1), y = b.groundY(at(s.halfWidth + 2).x, at(s.halfWidth + 2).z); // the land falls away: up on the barrier
     if (y < edge - .55 && free(c.x, c.z, edge)) { put(c.x, edge + .82, c.z, h, arrow); return true; } return false;
   };
+  /** The same on a wide planted median: for the half of the road whose outer edge it is. */
+  const middle = (s: RoadSegment, q: number, right: boolean): void => {
+    const way = right ? 1 : -1, { p, d, b: lean } = along(s.pts, q), l = Math.hypot(d.x, d.z) || 1, dx = d.x / l, dz = d.z / l, x = p.x - dz * s.divider, z = p.z + dx * s.divider, y = b.groundY(x, z);
+    if (Math.abs(y - p.y - lean * s.divider) < .6 && free(x, z, y)) put(x, y, z, headingOf((-dx - dz * .3) * way, (-dz + dx * .3) * way), true); // whoever has the median on the outside turns right
+  };
   for (const s of g.segments) {
     const L = lengthOf(s.pts); let next = 12, i = 0; for (let q = 12; q < L - 10; q += 3) {
       if (q < next) continue; const a = along(s.pts, Math.max(0, q - LOOK)), c = along(s.pts, Math.min(L, q + LOOK)), k = turn(a.d.x, a.d.z, c.d.x, c.d.z), R = (Math.min(L, q + LOOK) - Math.max(0, q - LOOK)) / Math.max(1e-4, Math.abs(k)); if (R > WIDEST) continue;
       const right = k > 0, way: 1 | -1 = s.median > .5 ? (right ? -1 : 1) : !s.lanesBack || i % 2 === 0 ? 1 : -1; // with a barrier in the middle only one half of the road drives along the outer edge
+      if (s.median >= 2.5) middle(s, q + 4, right); // half a step on, so it never stands level with the one at the edge
       if (board(s, q, right, way)) { i++; next = q + Math.min(34, Math.max(11, R * .13)) * (s.median > .5 || !s.lanesBack ? 1 : .62); }
     }
   }
