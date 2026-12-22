@@ -244,7 +244,7 @@ export class CrashMode implements Rules {
     // cars keep coming until the big one has gone up; then it only has to become quiet
     const S = this.show, roll = this.director.overdue(); if (roll) this.down(roll.id, { ...roll.at }); S.step(dt, this.since); if (S.act === 2) this.feed.on = false; this.silence += dt; const rests = S.heat < 0.35 && this.silence > 0.6; this.write(); this.crash.over = S.curtain > 0 ? this.since > this.calm : !D.ready && ( this.since > 3 && rests && S.act !== 1); this.crash.finish = S.real > RUN.finish && !S.curtain; this.crash.last = S.curtain > 0;
     // the wreck itself always goes last, louder when the detonator was loaded
-    if (S.curtain) return; const late = S.real > RUN.longest, done = (S.spent || this.lastBang) && !this.fuses.length && this.silence > RUN.quiet; if ((!late && !done) || (this.director.falling && S.real < RUN.latest)) return;
+    if (S.curtain) return; const late = S.real > RUN.longest, done = (S.spent || this.lastBang) && !this.fuses.length && this.silence > RUN.quiet; if ((!late && !done) || (this.director.falling && S.real < RUN.latest + RUN.grace)) return;
     if (!this.lastBang) { this.lastBang = true; this.lastAt = S.real; this.boomScale = D.ready ? 1 : 0.75; this.say('last', 8, 2.6); this.blast(P); this.silence = -0.3; } else if (this.silence > 0.5 || S.real > this.lastAt + RUN.fade || S.real > RUN.latest) this.close();
   }
   /** Nothing more to come: one wide look at all of it, then the bill. */

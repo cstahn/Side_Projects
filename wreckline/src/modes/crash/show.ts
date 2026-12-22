@@ -12,7 +12,7 @@ import type { Game } from '../../core/contracts';
 import { clamp } from '../../core/math';
 import type { Director } from './camera';
 import type { Feed } from './feed';
-import { FIRE, SHOW } from './prices';
+import { FIRE, RUN, SHOW } from './prices';
 import type { Say } from './officer';
 
 /** What the show needs from the crash it belongs to. */
@@ -79,6 +79,7 @@ export class Show {
   /** Every drawn frame: the more breaks, the slower, never slower than you can steer. The big bangs ask for more on top. */
   frame(realDt: number): void {
     this.real += realDt; this.heat *= Math.exp(-realDt / SHOW.cool); const g = this.g; if (this.curtain) { this.flames(realDt); if (g.time.scale > 0.58) g.fx.slowmo(0.55, 0.15, 0.4); return; } if (this.heat < 0.12) return;
-    const to = 1 - SHOW.slow * clamp(0.55 + this.heat * 0.45, 0, 1); if (g.time.scale > to + 0.03) g.fx.slowmo(to, 0.12, 0.55);
+    // something big still falls when all else is over: nobody waits for it in slow motion
+    const to = 1 - SHOW.slow * clamp(0.55 + this.heat * 0.45, 0, 1) * (this.real > RUN.longest && this.s.director.falling ? 0.4 : 1); if (g.time.scale > to + 0.03) g.fx.slowmo(to, 0.12, 0.55);
   }
 }

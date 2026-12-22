@@ -22,7 +22,7 @@ async function watch(id: string, seed: number, skill: 'clumsy' | 'decent' | 'gre
 describe('the show', () => {
   test('ten to eighteen seconds, slow while money flows, dearest towards the end, the wreck always in the picture', async () => {
     let early = 0, all = 0, slow = 0; const secs: number[] = []; for (const [id, seed, k] of [['four-way', 1, 'decent'], ['window-shopping', 2, 'great'], ['level-five', 3, 'decent'], ['off-ramp', 4, 'clumsy'], ['four-way', 5, 'great']] as const) {
-      const o = await watch(id, seed, k), T = o.money.reduce((s, m) => s + m.d, 0); secs.push(o.secs); expect(o.secs, `${id} #${seed}`).toBeGreaterThan(10); expect(o.secs, `${id} #${seed}`).toBeLessThan(RUN.latest + SHOW.curtain + 1.6);
+      const o = await watch(id, seed, k), T = o.money.reduce((s, m) => s + m.d, 0); secs.push(o.secs); expect(o.secs, `${id} #${seed}`).toBeGreaterThan(10); expect(o.secs, `${id} #${seed}`).toBeLessThan(RUN.latest + RUN.grace + SHOW.curtain + 1);
       expect(o.acts, `${id} #${seed} has all its acts`).toEqual([0, 1, 2]); expect(o.inView / o.frames, `${id} #${seed}: wreck in the picture`).toBeGreaterThan(0.97); expect(o.far).toBeGreaterThan(28); expect(o.near).toBeGreaterThan(5);
       all += T; for (const m of o.money) { if (m.t < o.secs / 3) early += m.d; if (m.slow) slow += m.d; }
     }

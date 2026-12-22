@@ -28,7 +28,7 @@ const TOGETHER = 70, NEAR = 7.5, FAR = 52, WIDE = 54, /** ... the same for a set
 /** The scout tries headings all round at three heights, and once from low down (under roofs), so many per frame. */
 const TURNS = 16, TRIES = TURNS * 4, PER_FRAME = 4, LIFT = 0.27, LOW = 0.15;
 interface Hot { x: number; y: number; z: number; w: number; t: number }
-interface Piece { id: string; at: V3; t: number; /** Seconds since it landed, -1 = still falling. */ down: number; cols: RAPIER.Collider[]; /** Something that rolls on through the city: where it is now. */ roll: { pos: V3 } | null; /** Seconds out of the picture. */ out: number }
+interface Piece { id: string; at: V3; t: number; /** Seconds since it landed, -1 = still falling. */ down: number; cols: RAPIER.Collider[]; /** Something that rolls on through the city: where it is now. */ roll: { pos: V3 } | null; /** Seconds out of the picture. */ out: number; /** Middle of its moving parts. */ mid: V3 }
 
 export class Director {
   mode: 'off' | 'shot' | 'wreck' | 'orbit' = 'off'; /** Which way the picture looks, flat. */ yaw = 0;
@@ -72,7 +72,7 @@ export class Director {
   /** A set piece lets go: it stays in the picture until landed(), and a moment longer. */
   piece(id: string, at: V3): void {
     if (this.mode !== 'wreck' || this.pieces.some((q) => q.id === id)) return; const F = this.g.physics; let cols = this.parts.get(id); if (!cols) { cols = []; F.world.forEachCollider((c) => { const r = F.ref(c.handle); if (r?.kind === 'setpiece' && r.id === id) cols!.push(c); }); this.parts.set(id, cols); }
-    const q: Piece = { id, at: { ...at }, t: 0, down: -1, cols, roll: null, out: 0 }, P = this.g.vehicles.player.pos; const s = (this.g.setpieces as unknown as { find?(id: string): { state?: { pos?: V3; s?: number } } | undefined }).find?.(id)?.state; if (s?.pos && s.s !== undefined) q.roll = (this.g.setpieces as unknown as { find(id: string): { state: { pos: V3 } } }).find(id).state; this.pieces.push(q); if (Math.hypot(at.x - P.x, at.z - P.z) > APART && !this.all) this.leave(q);
+    const q: Piece = { id, at: { ...at }, t: 0, down: -1, cols, roll: null, out: 0, mid: { ...at } }, P = this.g.vehicles.player.pos; const s = (this.g.setpieces as unknown as { find?(id: string): { state?: { pos?: V3; s?: number } } | undefined }).find?.(id)?.state; if (s?.pos && s.s !== undefined) q.roll = (this.g.setpieces as unknown as { find(id: string): { state: { pos: V3 } } }).find(id).state; this.pieces.push(q); if (Math.hypot(at.x - P.x, at.z - P.z) > APART && !this.all) this.leave(q);
   }
   landed(id: string, at: V3): void { const q = this.pieces.find((x) => x.id === id); if (!q) return; q.down = 0; Object.assign(q.at, at); }
   /** A wheel that rolls through half the city is not waited for: it counts as down when it has been seen rolling for a while. */
@@ -104,15 +104,16 @@ export class Director {
   }
   private gather(o: V3): void {
     const me = this.g.vehicles.player, near = smooth(0.5, 2.6, this.age), M = me.pos, lean = this.falling ? 0.45 : 1; /* while something big falls, everything else counts less */ this.dots.clear(); for (const k of this.keys) k.w = 0;
-    for (const q of this.pieces) { const w = q.down < 0 ? 1 : this.all ? 0.8 : clamp(1.9 - q.down / 1.1, 0, 1); if (!w || (this.far && q !== this.far)) continue; if (q.roll) { q.at.x = q.roll.pos.x; q.at.z = q.roll.pos.z; for (const s of [-13, 13]) this.put(o, q.at.x + s, q.at.y + 13, q.at.z + s, w, 1, APART); } this.put(o, q.at.x, q.at.y + 2, q.at.z, w, 2, APART); if (q.down < 0) for (const c of q.cols) this.ends(o, c, q.at.y); }
+    for (const q of this.pieces) { const w = q.down < 0 ? 1 : this.all ? 0.8 : clamp(1.9 - q.down / 1.1, 0, 1); if (!w || (this.far && q !== this.far)) continue; if (q.roll) { q.at.x = q.roll.pos.x; q.at.z = q.roll.pos.z; for (const s of [-13, 13]) this.put(o, q.at.x + s, q.at.y + 13, q.at.z + s, w, 1, APART); } this.put(o, q.at.x, q.at.y + 2, q.at.z, w, 2, APART); if (q.down < 0) { this.sum.x = this.sum.z = this.sumN = 0; for (const c of q.cols) this.ends(o, c, q.at.y); if (this.sumN) { q.mid.x = this.sum.x / this.sumN; q.mid.z = this.sum.z / this.sumN; } } }
     for (const h of this.hot) this.put(o, h.x, h.y + 1, h.z, clamp(1.9 - h.t / 1.4, 0, 1) * clamp(h.w * 3, 0, 1), 0.5 + h.w * 0.3);
     let n = 0; for (const v of this.g.vehicles.list) if (v.wrecked && v !== me) { const d = Math.hypot(v.pos.x - o.x, v.pos.z - o.z); if (d < 40) n++; if (this.all) { this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, clamp(2 - d / 26, 0, 1), d < 30 ? 0.6 : 0); } else this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.5 * near * lean * clamp(1.6 - d / 32, 0, 1)); } else if (v.kind === 'traffic' && !this.all) this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.45 * near * lean * clamp(1.7 - Math.min(Math.hypot(v.pos.x - o.x, v.pos.z - o.z) / 20, Math.hypot(v.pos.x - this.heart.x, v.pos.z - this.heart.z) / 24), 0, 1)); this.grown = n;
     if (this.all) { if (Math.hypot(M.x - o.x, M.z - o.z) < 52) this.put(o, M.x, M.y + 1, M.z, 1, 1); return; } if (this.far) return;
     const i = this.interest; if (i) this.put(o, i.x, i.y + 1, i.z, 0.75 * near, 0.6); this.put(o, M.x + me.vel.x * 0.45, M.y + 1, M.z + me.vel.z * 0.45, 0.8);
   }
+  private sum = v3(); private sumN = 0;
   /** Both ends of a falling beam, or the middle of anything else. Tall things count up to a third of a house: their feet matter more than their tops. */
   private ends(o: V3, c: RAPIER.Collider, floor: number): void {
-    const b = c.parent(); if (b && !b.isEnabled()) return; const p = c.translation(), h = (c.shape as { halfExtents?: V3 }).halfExtents, top = floor + 15; if (!h || Math.max(h.x, h.y, h.z) < 4) { this.put(o, p.x, Math.min(top, p.y), p.z, 1, 0, APART); return; }
+    const b = c.parent(); if (!c.isEnabled() || (b && !b.isEnabled())) return; const p = c.translation(); if (b && !b.isFixed()) { this.sum.x += p.x; this.sum.z += p.z; this.sumN++; } const h = (c.shape as { halfExtents?: V3 }).halfExtents, top = floor + 15; if (!h || Math.max(h.x, h.y, h.z) < 4) { this.put(o, p.x, Math.min(top, p.y), p.z, 1, 0, APART); return; }
     const q = this.q; q.x = q.y = q.z = 0; if (h.x > h.y && h.x > h.z) q.x = h.x; else if (h.y > h.z) q.y = h.y; else q.z = h.z; rotate(this.v, c.rotation(), q); for (const s of [-0.9, 0.9]) this.put(o, p.x + this.v.x * s, clamp(p.y + this.v.y * s, floor, top), p.z + this.v.z * s, 1, 0.8, APART);
   }
   private get tan(): number { return Math.tan((this.fov * this.squash * Math.PI) / 360); } private get aspect(): number { return (this.g.gfx.camera as PerspectiveCamera).aspect || 2; } private get squash(): number { return this.aspect > 1.9 ? 0.94 : 1; }
@@ -159,7 +160,7 @@ export class Director {
   private show(cdt: number, dt: number, realDt: number, alpha: number, steering: boolean, snap: boolean): void {
     this.steering = steering; this.age += realDt; this.cutAge += realDt; this.punch = Math.max(0, this.punch - realDt * 0.8); this.back = Math.max(0, this.back - realDt); if (!steering) this.grip = 0;
     for (let i = this.hot.length - 1; i >= 0; i--) if ((this.hot[i].t += cdt) > 2.7) this.hot.splice(i, 1);
-    for (let i = this.pieces.length - 1; i >= 0; i--) { const q = this.pieces[i]; q.t += dt; if (q.down >= 0) q.down += dt; else if (q.t > 6) q.down = 0; q.out = q.down < 0 && q.t > 0.4 && !this.far && !this.all && !inside(this.was, this.yaw, this.pitch, this.rig, this.tan * 0.9, this.aspect, q.at.x, q.at.y + 4, q.at.z) ? q.out + realDt : 0; if (q.down > 2.2 && !this.all) this.pieces.splice(i, 1); }
+    for (let i = this.pieces.length - 1; i >= 0; i--) { const q = this.pieces[i]; q.t += dt; if (q.down >= 0) q.down += dt; else if (q.t > 6) q.down = 0; q.out = q.down < 0 && q.t > 0.4 && !this.far && !this.all && !inside(this.was, this.yaw, this.pitch, this.rig, this.tan * 0.9, this.aspect, (q.roll ? q.at : q.mid).x, q.at.y + 4, (q.roll ? q.at : q.mid).z) ? q.out + realDt : 0; if (q.down > 2.2 && !this.all) this.pieces.splice(i, 1); }
     const F = this.far; if (F && (F.down > 0.7 || !this.pieces.includes(F))) { this.leave(null); snap = true; this.snap = false; }
     else if (!F) for (const q of this.pieces) if (q.out > 0.5) { this.leave(q); snap = true; this.snap = false; break; }
     // the picture may change hands (the wreck, the middle of it all): the camera itself does not jump

@@ -9,7 +9,7 @@ export const BILL = {
 export const RUN = {
   /** Seconds to reach the crash before the tow truck wins. */ launch: 14,
   /** Good things put the end off by this many seconds of game time. */ perHit: 0.2, perBlast: 0.7, perPiece: 0.8, perStep: 0.5,
-  /** Nothing broke for this long, after the big one = over. */ quiet: 0.6, /** The end in any case, seconds of real time; a falling set piece may land first. */ longest: 12.3, latest: 15.5, /** From the last blast to the last look, at most, real. */ fade: 1.5, /** From here on there is a button for people in a hurry. */ finish: 4,
+  /** Nothing broke for this long, after the big one = over. */ quiet: 0.6, /** The end in any case, seconds of real time; a falling set piece may land first. */ longest: 12.3, latest: 15.5, /** ... and a set piece that is still falling then gets this much longer to land. */ grace: 2.2, /** From the last blast to the last look, at most, real. */ fade: 1.5, /** From here on there is a button for people in a hurry. */ finish: 4,
   /** Slow motion by holding DRIFT, seconds of it per run. */ slow: 6,
   cars: 31, parked: 14, /** START still works this long after leaving a ring. */ offer: 4,
 } as const;
