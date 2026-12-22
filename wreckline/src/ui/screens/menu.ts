@@ -8,7 +8,7 @@ import { loose, scoreNow } from '../points';
 import { icon } from '../icons';
 import { logo, vinyl } from '../logo';
 import { raceEvents, siteCards } from '../places';
-import { LevelBadge, Purse, type Screen, type Shell } from './common';
+import { LevelBadge, Purse, roamLight, type Screen, type Shell } from './common';
 
 declare const __VERSION__: string;
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
@@ -38,7 +38,7 @@ export class Menu implements Screen {
       { id: 'crash', name: 'CRASH', sub: 'GUIDED CHAOS', line: 'Fourteen places that were asking for it. We show you where to aim.', ic: 'crash', act: () => { sh.sound('tap'); sh.show('crashsites'); } },
       { id: 'arena', name: 'ARENA', sub: 'LAST ONE RUNNING', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
       { id: 'rush', name: 'MIDNIGHT RUSH', sub: 'TWO MINUTES', line: 'Two minutes. As much as you can bank.', ic: 'clock', act: () => sh.play('roam', 'rush') },
-      { id: 'roam', name: 'FREE ROAM', sub: 'NO PLAN', line: 'The whole bay, all night. Jobs and rivals find you.', ic: 'roam', act: () => sh.play('roam', 'roam') },
+      { id: 'roam', name: 'FREE ROAM', sub: 'NO PLAN', line: 'The whole bay, day and night. Jobs and rivals find you.', ic: 'roam', act: () => sh.play('roam', 'roam') },
       { id: 'garage', name: 'GARAGE', sub: 'CARS, PAINT, UPGRADES', line: '', ic: 'car', act: () => { sh.sound('tap'); sh.show('garage'); } },
       { id: 'settings', name: 'SETTINGS', sub: 'CONTROLS, SOUND, COMFORT', line: 'Steering, sound, comfort and colour-blind palettes.', ic: 'gear', act: () => { sh.sound('tap'); sh.show('settings'); } },
     ];
@@ -79,16 +79,18 @@ export class Pause implements Screen {
     const i = C.medals.findIndex((m) => C.bill < m), L = [line('BILL SO FAR', '$' + commas(C.bill) + (C.mult > 1 ? `  x${C.mult}` : '')), line(i < 0 ? 'MEDAL' : `NEXT: ${['BRONZE', 'SILVER', 'GOLD'][i]}`, i < 0 ? 'GOLD' : '$' + commas(C.medals[i]), 'm' + (i < 0 ? 3 : i + 1))]; if (C.best) L.push(line('BEST BILL', '$' + commas(C.best)));
     if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', '+$' + short(p.bonus)))))); return L;
   }
-  readonly root = el('section', 'scr s-pause'); private stats = el('div', 'pstats'); private keys = el('div', 'keys');
+  readonly root = el('section', 'scr s-pause'); private stats = el('div', 'pstats'); private keys = el('div', 'keys'); private light = el('div', 'ps-light'); private sync: () => void;
   constructor(private sh: Shell) {
     const w = (name: string, ic: string, act: () => void, cls = '') => btn({ cls: 'word word-s nav ' + cls, act }, el('i', 'word-b'), el('span', 'word-t', name));
+    const L = roamLight(sh, 'TIME OF DAY', ''); this.sync = L.sync; this.light.append(L.root);
     this.root.append(vinyl(), el('div', 'ps-l', el('small', 'eyebrow', 'ENGINE OFF'), el('h1', 'ps-h', 'PAUSED'), el('nav', 'words',
-      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.keys));
+      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.light, this.keys));
   }
   enter(): void {
     const g = this.sh.g, v = g.modes.view, C = v.crash, crash = C && C.phase !== 'cruise' && C.phase !== 'arrive' ? C : null, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
     this.stats.replaceChildren(el('h2', '', (crash?.site?.name ?? v.title).toUpperCase() || 'FREE ROAM'), ...(crash ? this.bill(crash, line) : [line('SCORE', commas(scoreNow(g)))]));
     if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'AT RISK, HIT ANY CAR' : 'NOT BANKED YET', '+' + commas(loose(g)), 'hot'));
+    this.light.classList.toggle('off', v.mode !== 'roam' || v.timeLeft !== null); this.sync();
     if (v.racers > 1 && v.place > 0) this.stats.append(line('PLACE', v.place + ordinal(v.place) + ' OF ' + v.racers));
     if (v.laps > 1) this.stats.append(line('LAP', `${Math.max(1, v.lap)} OF ${v.laps}`));
     if (g.modes.goal && this.sh.canDrive) this.stats.append(line('GOING TO', g.modes.goal.name.toUpperCase()));

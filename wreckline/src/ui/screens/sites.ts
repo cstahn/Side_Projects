@@ -3,20 +3,21 @@ import { Txt, anim, btn, commas, el, short } from '../dom';
 import { icon } from '../icons';
 import { DISTRICT } from '../palette';
 import { siteCards, type SiteCard } from '../places';
+import { siteById } from '../../modes/crash/list';
 import { BigMap } from '../hud/mapview';
 import { SHAKE } from './events';
-import { header, type Screen, type Shell } from './common';
+import { header, lightMark, type Screen, type Shell } from './common';
 
 const PLACE: Record<string, string> = { ring: 'The Wreckline' }, place = (d: string) => (DISTRICT[d]?.name ?? PLACE[d] ?? d).toUpperCase();
 export class Sites implements Screen {
   readonly root = el('section', 'scr s-sites'); private list = el('div', 'si-list'); private rows = new Map<string, HTMLElement>(); private map = new BigMap(null, true); private box = el('div', 'si-map'); private cards: SiteCard[] = []; private at: SiteCard | null = null; private w = 0; private h = 0;
-  private nm: Txt; private di: Txt; private bl: Txt; private st: Txt; private be: Txt; private meds: { e: HTMLElement; t: Txt }[] = []; private go: HTMLButtonElement; private goT: Txt; private goI = el('span', 'si-gi'); private tally: Txt;
+  private nm: Txt; private di: Txt; private bl: Txt; private st: Txt; private be: Txt; private meds: { e: HTMLElement; t: Txt }[] = []; private go: HTMLButtonElement; private goT: Txt; private goI = el('span', 'si-gi'); private tally: Txt; private lit = el('span');
   constructor(private sh: Shell) {
     const a = el('b'), b = el('small'), c = el('p'), d = el('span'), e = el('b'), t = el('span'); this.nm = new Txt(a); this.di = new Txt(b); this.bl = new Txt(c); this.st = new Txt(d); this.be = new Txt(e); this.tally = new Txt(t);
     const med = el('div', 'cr-meds'); for (let i = 1; i < 4; i++) { const q = el('span'), m = el('div', 'cr-med m' + i, icon('trophy'), q); med.append(m); this.meds.push({ e: m, t: new Txt(q) }); }
     const gl = el('span', 'lbl'); this.goT = new Txt(gl); this.go = btn({ cls: 'btn nav si-go', act: () => this.start() }, this.goI, gl);
     const drive = btn({ cls: 'play nav first si-drive', aria: 'Drive there', act: () => this.drive() }, el('i', 'play-g'), el('span', 'play-t', 'DRIVE THERE'), icon('play'));
-    this.box.append(this.map.s.c); this.root.append(header(sh, 'CRASH', el('div', 'tagb', icon('trophy'), t)), this.list, el('div', 'si-right', this.box, el('div', 'si-card pl', el('div', 'si-h', el('div', '', b, a), el('div', 'si-best', el('small', '', 'BEST BILL'), e)), c, el('div', 'si-star', icon('star'), d), med), el('div', 'si-foot', this.go, drive)));
+    this.box.append(this.map.s.c); this.root.append(header(sh, 'CRASH', el('div', 'tagb', icon('trophy'), t)), this.list, el('div', 'si-right', this.box, el('div', 'si-card pl', el('div', 'si-h', el('div', '', el('div', 'si-dl', b, this.lit), a), el('div', 'si-best', el('small', '', 'BEST BILL'), e)), c, el('div', 'si-star', icon('star'), d), med), el('div', 'si-foot', this.go, drive)));
   }
   enter(): void {
     const g = this.sh.g; this.cards = siteCards(g); this.map.sites = this.cards; const r = this.box.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.map.open(g); const gold = this.cards.filter((c) => c.medal === 3).length; this.tally.set(`${gold} OF ${this.cards.length} GOLD`);
@@ -29,7 +30,7 @@ export class Sites implements Screen {
   }
   private pick(c: SiteCard | null): void {
     if (!c || c === this.at) { if (!c) this.nm.set('NO SITES YET'); return; } this.at = c; for (const [id, e] of this.rows) e.classList.toggle('on', id === c.id);
-    this.nm.set(c.name.toUpperCase()); this.di.set(place(c.district)); this.bl.set(c.blurb); this.st.set(c.star); this.be.set(c.best ? '$' + commas(c.best) : 'NONE YET'); this.meds.forEach((m, i) => { m.t.set(c.medals[i] ? '$' + short(c.medals[i]) : '?'); m.e.classList.toggle('on', c.medal > i); });
+    this.nm.set(c.name.toUpperCase()); this.di.set(place(c.district)); this.lit.replaceChildren(lightMark(siteById(c.id)?.hour ?? 0)); this.bl.set(c.blurb); this.st.set(c.star); this.be.set(c.best ? '$' + commas(c.best) : 'NONE YET'); this.meds.forEach((m, i) => { m.t.set(c.medals[i] ? '$' + short(c.medals[i]) : '?'); m.e.classList.toggle('on', c.medal > i); });
     const jump = c.open && c.ready && c.visited; this.goT.set(!c.ready || !c.pos ? 'NOT BUILT YET' : !c.open ? `LEVEL ${c.level}` : 'JUMP THERE'); this.goI.replaceChildren(icon(jump ? 'next' : 'lock')); this.go.classList.toggle('gone', c.open && c.ready && !jump); this.go.classList.toggle('dim', !jump); this.map.picked = c.pos ? { kind: 'site', id: c.id, pos: c.pos } : null; if (c.pos) this.map.go(c.pos, 1.7);
   }
   private start(): void { const c = this.at; if (!c) return; if (c.open && c.ready && c.visited) this.sh.play('pileup', c.event); else this.drive(); }
