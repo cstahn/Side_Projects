@@ -93,12 +93,8 @@ const STAND_IN: Record<string, Partial<CityPlan>> = {
   'race-red': { type: 'sprint', seed: 4, length: 3200, only: 'redrock' }, 'race-red2': { type: 'circuit', seed: 13, length: 2000, only: 'redrock', laps: 3 }, 'race-ring': { type: 'circuit', seed: 28, length: 6000, laps: 1, pursuit: 3 },
 };
 const ALL: RivalKey[] = ['nana', 'dex', 'moose', 'prudence', 'kid', 'accountant'];
-/** The extra star for points: 60,000 for every minute the distance takes. Half of the runs of a driver who only races stay below 30,000 a minute. */
-function pointsFor(d: RaceDef): [number, number, number] {
-  let m = 0, x = d.start.x, z = d.start.z; for (const c of d.checkpoints) { m += Math.hypot(c.x - x, c.z - z); x = c.x; z = c.z; } const g = Math.max(40000, Math.round((m * 1.2 * Math.max(1, d.laps)) / 32 / 60 * 60000 / 5000) * 5000); return [g, g * 2, g * 3];
-}
 /** A race definition as an event the menu and the modes understand. */
-export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, goals: pointsFor(d), race: d, ...over }; }
+export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, race: d.rivals > ALL.length ? { ...d, rivals: ALL.length } : d, ...over }; }
 
 /** Checkpoints of a district's own race that stand in a yard or inside a building move to the road outside: everybody has to find a way through them, at speed. */
 function onRoads(nav: Nav, d: RaceDef): RaceDef {

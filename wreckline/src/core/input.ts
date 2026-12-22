@@ -46,7 +46,7 @@ export class Input implements IInput {
       for (const [i, a] of PADS) if (b[i] && !this.padPrev[i]) this.queue.push(a); this.padPrev = b;
     }
     if (this.device === 'touch') { steer = this.tSteer; thr = this.g.settings.v.autoGas ? (this.tHold.brake ? 0 : 1) : this.tHold.gas ? 1 : 0; brk = this.tHold.brake ? 1 : 0; drift = this.tHold.drift; boost = this.tHold.boost; }
-    else if (this.device === 'keyboard') d.pitch = brk - thr * .6;
+    else if (this.device === 'keyboard') d.pitch = brk ? 1 : drift && thr ? -.6 : 0; // gas alone must not push the nose down on a jump
     d.steer = steer; d.throttle = thr; d.brake = brk; d.drift = drift; d.boost = boost;
   }
   fixedUpdate(): void {

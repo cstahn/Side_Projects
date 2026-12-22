@@ -111,6 +111,9 @@ class ScoreSystem implements Score, HeldSink {
     if (now > was) this.g.events.emit('mayhem', { cells: now });
   }
 
+  /** One free roam, interrupted by a crash or a race, goes on with the points it had. */
+  carry(total: number): void { this.total = Math.max(0, Math.round(total) || 0); }
+
   // ---------------------------------------------------------------- hooks
   reset(): void {
     this.book();

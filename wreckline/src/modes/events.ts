@@ -15,7 +15,7 @@ export interface EventDef {
   /** Who turns up. */ rivals?: RivalKey[];
   /**
    * What the three stars ask for.
-   *  - race: the points that earn an extra star (goals[0]); the places are always 1st, podium, finish
+   *  - race: the points that earn an extra star (
    *  - arena: arena points for 1, 2 and 3 stars (winning and staying whole count too)
    *  - pile-up: the bill in dollars; roam: banked points
    */
@@ -76,6 +76,12 @@ export const eventById = (id: string | undefined): EventDef | undefined => EVENT
 /** How well the others drive tonight. They never cheat; early on they simply have not warmed up. */
 export const tierFor = (e: EventDef, level: number): 'easy' | 'normal' | 'hard' => (level < 4 && e.level < 6 ? 'easy' : e.level >= 20 ? 'hard' : 'normal');
 
+/** How much the field waits for you, 0..1: all of it in your first three races, then less with every level of the event, nothing at the top. */
+export function mercyFor(e: EventDef, d: { events: Record<string, { place?: number; stars?: number } | undefined> }): number {
+  if (e.duel) return [0.55, 0.3, 0.1][Math.min(2, d.events[`duel-${e.duel}`]?.stars ?? 0)];
+  const raced = Object.keys(d.events).filter((k) => !/^(roam|rush|pile|crash|arena)/.test(k) && d.events[k]?.place).length; return e.level <= 6 && raced < 3 ? 1 : 0.9 * Math.pow(Math.max(0, 1 - e.level / 26), 1.4);
+}
+
 /** What a start request means. Unknown ids fall back to the first event of that mode, so a typo never leaves you without a game. */
 export function pickEvent(mode: ModeId, id?: string): EventDef {
   if (mode === 'roam') return eventById(id === 'free' ? FREE : id === undefined ? RUSH : id) ?? eventById(RUSH)!;
@@ -85,7 +91,7 @@ export function pickEvent(mode: ModeId, id?: string): EventDef {
 /** What the three stars ask for, in words, for event cards and the results screen. */
 export function starText(e: EventDef): [string, string, string] {
   const n = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1000 ? `${Math.round(x / 100) / 10}K` : String(x)), g = e.goals ?? [0, 0, 0];
-  if (e.mode === 'race') return ['FINISH', 'PODIUM', `WIN, OR BANK ${n(g[0])}`];
+  if (e.mode === 'race') return ['FINISH', 'PODIUM', 'WIN'];
   if (e.mode === 'pileup') return [`$${n(g[0])} BILL`, `$${n(g[1])} BILL`, `$${n(g[2])} BILL`];
   return [`${n(g[0])} POINTS`, `${n(g[1])} POINTS`, `${n(g[2])} POINTS`];
 }

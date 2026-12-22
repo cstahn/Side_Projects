@@ -21,7 +21,7 @@ export class Chain implements ChainView {
   private seen = new Map<ActionKind, number>();
 
   /** What happened by itself (one thing falls on the next) pays less and less within one chain: the first bang is yours, the fortieth is physics. */
-  fair(kind: ActionKind, points: number): number { if (kind !== 'chainreaction') return points; const p = Math.round(points / (1 + this.luck / CHAIN.luck)); this.luck += p; return p; }
+  fair(kind: ActionKind, points: number): number { if (kind !== 'chainreaction') return points; const p = Math.round(points / (1 + this.luck / CHAIN.luck) ** 2); this.luck += p; return p; }
   /** A new action. Returns true if this kind is new to the chain. */
   add(kind: ActionKind, label: string, points: number, extra = 0): boolean {
     const n = this.seen.get(kind) ?? 0;

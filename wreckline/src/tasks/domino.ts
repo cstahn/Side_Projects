@@ -30,7 +30,7 @@ export class Domino extends Job {
     if (!this.pods.length) return this.quiet('The dominoes stayed in the box.');
     let live: Vehicle | null = null, ld = 1e9; for (let i = 0; i < this.pods.length; i++) { const v = this.pods[i]; if (!this.k.mine(v) || v.wrecked) continue; if (!v.loose) this.drv[i].step(dt, 11.5, 1, true); const d = this.near(v.pos); if (d < ld) { ld = d; live = v; } }
     this.view.target = live?.pos; this.view.progress = Math.min(this.count, this.view.goal);
-    const left = this.view.goal - this.count; this.view.hint = this.count ? (left > 0 ? `${left} more before the chain ends!` : 'Timber!') : this.drops ? 'Same chain, please. Again!' : 'They are all tailgating. Teach them why not.';
+    const left = this.view.goal - this.count; this.view.hint = this.count ? (left > 0 ? this.me.wrecked ? `${left} more. They are still standing there` : `${left} more before the chain ends!` : 'Timber!') : this.drops ? 'Same chain, please. Again!' : 'They are all tailgating. Teach them why not.';
     if (left <= 0) { this.settle += dt; this.view.timeLeft += dt; if (this.settle > 1.1) { const extra = this.count - this.view.goal; return { won: true, text: extra > 1 ? 'DOMINO CATHEDRAL' : 'DOMINO EFFECT', sub: `${this.count} down. Physics sends an invoice.`, quality: 1 + 0.2 * extra + this.view.timeLeft / 90, at: this.over }; } }
     return live && this.leaving(live.pos, 230, dt) ? this.quiet('They parked. Beautifully.') : null;
   }
@@ -38,7 +38,8 @@ export class Domino extends Job {
     if (e.by !== 1 || e.victim === this.me) return; this.count++; this.best = Math.max(this.best, this.count); Object.assign(this.over, e.pos); if (this.count <= this.view.goal) this.g.audio?.play('domino', { pos: e.pos, rate: 0.9 + this.count * 0.12 });
     for (const v of this.pods) if (!v.wrecked && this.k.mine(v)) { const d = Math.hypot(v.pos.x - e.pos.x, v.pos.z - e.pos.z); if (d < 22) v.health = Math.min(v.health, 0.22); } // a falling domino makes the next one wobble
   }
-  override bank(): void { if (this.count > 0 && this.count < this.view.goal) { this.count = 0; this.drops++; } }
+  /** Banking, or letting the clock run out, ends the row. Being wrecked does not: that is punishment enough, and the rest of them still stand there. */
+  override bank(lost = false): void { if (!lost && this.count > 0 && this.count < this.view.goal) { this.count = 0; this.drops++; } }
   late(): Finish { return this.best ? { won: false, text: 'STANDING OVATION', sub: this.best === 1 ? 'You tipped one over and stopped. Monster.' : `${this.best} fell. The rest are applauding.` } : { won: false, text: 'STILL STANDING', sub: 'Tidiest traffic jam of the night.' }; }
   override draw(alpha: number): void { let first = true; for (const v of this.pods) { if (!this.k.mine(v) || v.wrecked) continue; if (first) { onCar(v, 0, 0, 0, alpha, this.p); this.k.gear.beacon(this.p, Tint.target, 0.8, 'spot'); first = false; } onCar(v, 0, roofOf(v) + 0.25, 0, alpha, this.p); this.k.gear.halo(this.p, Tint.target, 1, 0.6); } }
   override end(): void { for (let i = 0; i < this.pods.length; i++) this.k.retire(this.pods[i], this.drv[i]); this.pods.length = this.drv.length = 0; }

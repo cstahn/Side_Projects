@@ -34,7 +34,8 @@ export class CameraRig implements ICameraRig {
     const sp = v.speed, boost = v.boosting ? 1 : 0, big = v.mods.scale; let wantFov = 50, dist = 6, high = 2, aimUp = 1.05, wantYaw = this.yaw, rate = 7;
     if (this.mode === 'garage' || this.mode === 'menu' || this.mode === 'orbit') {
       this.spin += realDt * (this.mode === 'orbit' ? .35 : .09); const y = this.look.yaw + (this.mode === 'garage' ? Math.sin(this.spin) * .5 : this.spin), f = this.focus ?? ip, D = this.look.dist;
-      this.p.set(f.x + Math.sin(y) * Math.cos(this.look.pitch) * D, f.y + .5 + Math.sin(this.look.pitch) * D, f.z + Math.cos(y) * Math.cos(this.look.pitch) * D); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap ? 99 : 6, realDt); return;
+      let e = this.look.pitch, r = 1; if (this.mode !== 'garage') { this.o.x = f.x; this.o.y = f.y + 1.1; this.o.z = f.z; r = this.clear(this.tmpD(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)), D); if (r < .8) for (const q of [.5, .85, 1.2]) { const k = this.clear(this.tmpD(Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)), D); if (k > r + .1) { r = k; e = q; if (k > .85) break; } } }
+      const DD = Math.max(D * r, 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap ? 99 : 6, realDt); return;
     }
     const vh = sp > 4 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), fh = headingOf(v.fwd.x, v.fwd.z);
     if (this.mode === 'wreck') { this.wreckYaw += cdt * .55; wantYaw = vh + this.wreckYaw * .6; dist = 8.2; high = 2.6; wantFov = 48; rate = 3.2; aimUp = .7; }
@@ -54,11 +55,15 @@ export class CameraRig implements ICameraRig {
     // something is in the way: look over it instead of crawling into the boot of the car. The lowest view that has room wins.
     let up = 0; if (free < .72 && this.mode !== 'hood') { let best = free; for (const e of [.45, .8, 1.15]) { const c = Math.cos(e), k = this.clear(this.tmpD(sy * c, Math.sin(e), cy * c), L); if (k > best + .12) { best = k; up = e; if (k > .85) break; } } }
     this.over = snap ? up : damp(this.over, up, up > this.over ? 9 : 2.2, cdt); if (this.over > .01) { const e = Math.max(this.over, Math.asin(clamp(wy / L, -1, 1))), c = Math.cos(e); this.d.x = sy * c; this.d.y = Math.sin(e); this.d.z = cy * c; }
-    const k = this.mode === 'hood' ? 1 : this.over > .01 ? this.clear(this.d, L) : free; this.back = snap || k < this.back ? k : damp(this.back, k, 3, cdt); const reach = Math.max(L * this.back, Math.min(2.6 * big, L));
+    const k = this.mode === 'hood' ? 1 : this.over > .01 ? this.clear(this.d, L) : free; this.back = snap || k < this.back ? k : damp(this.back, k, 3, cdt); const reach = Math.max(L * this.back, Math.min(3.5 * big, L));
     this.p.set(this.o.x + this.d.x * reach, this.o.y + this.d.y * reach + (1 - this.back) * .5 + this.dipY * .5, this.o.z + this.d.z * reach); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6 && ip.y > gy - 1.2) this.p.y = gy + .55; // not when the car itself is underneath (tunnels, under the pier)
     const ahead = 2.2 + sp * .05; this.at.set(ip.x - sy * ahead * (this.mode === 'wreck' ? .2 : 1), ip.y + aimUp * big + this.dipY, ip.z - cy * ahead * (this.mode === 'wreck' ? .2 : 1));
     if (this.mode === 'hood') { const f = v.fwd; this.p.set(ip.x + f.x * .3, ip.y + 1.12, ip.z + f.z * .3); this.at.set(ip.x + f.x * 12, ip.y + 1.0 + f.y * 12, ip.z + f.z * 12); }
     this.focusK = damp(this.focusK, this.focus ? 1 : 0, 3, realDt); if (this.focus && this.focusK > .01) this.at.lerp(this.tmp.set(this.focus.x, this.focus.y, this.focus.z), this.focusK * .32);
+    if (this.mode !== 'hood') { // whatever else is going on, the car stays in the picture
+      const ax = this.at.x - this.p.x, az = this.at.z - this.p.z, ay = this.at.y - this.p.y, cx = ip.x - this.p.x, cz = ip.z - this.p.z, cyy = ip.y + .6 - this.p.y, off = wrapPi(Math.atan2(ax, az) - Math.atan2(cx, cz)), lim = .30, pa = Math.atan2(ay, Math.hypot(ax, az)), pc = Math.atan2(cyy, Math.hypot(cx, cz)), over = pa - pc;
+      if (Math.abs(off) > lim || over > .36 || over < -.36) { const h = Math.atan2(cx, cz) + clamp(off, -lim, lim), e = pc + clamp(over, -.36, .36), D = Math.hypot(ax, ay, az), c = Math.cos(e); this.at.set(this.p.x + Math.sin(h) * c * D, this.p.y + Math.sin(e) * D, this.p.z + Math.cos(h) * c * D); }
+    }
     this.roll = damp(this.roll, clamp(-v.latSpeed * .0035 - v.input.steer * smooth(15, 60, sp) * .022, -.07, .07), 4, cdt);
     this.place(cam, 0, realDt);
   }

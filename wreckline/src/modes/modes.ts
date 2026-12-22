@@ -8,7 +8,7 @@
  *
  * Order matters: this runs after input and before vehicles, so it may hold cars on the grid and take the wheel after the flag.
  */
-import type { Game, IModes, ModeView, RunResult, Standing } from '../core/contracts';
+import type { Game, Goal, IModes, ModeView, RunResult, Standing } from '../core/contracts';
 import type { ModeId, V3, Vehicle } from '../core/types';
 import { applyRun, rewardFor } from '../tasks/economy';
 import { clamp, lerp } from '../core/math';
@@ -57,10 +57,20 @@ export class Modes implements IModes {
   private t = 0; private rate = 1; private outT = 0; private seen = new Set<string>(); private opening: { cue: Cue; tone: Tone } | null = null; private turned = false; private hinted = false;
   private boostRaw = false; private boostFrame = -1; private launched = false; private shotOn = false; private zero: V3 = { x: 0, y: 0, z: 0 }; private tv: V3 = { x: 0, y: 0, z: 0 }; private puff = 0; private parkT = 0;
 
+  // ------------------------------------------------------------------ one free roam, however often it is interrupted
+  /** The free roam that was left for a crash, a race or the menu: its points, and where the player was. */ private session: { score: number; pos: V3; heading: number } | null = null; private carried = 0;
+  /** A free roam is waiting and driveOn() gives it back. */ get roamWaiting(): boolean { return !!this.session && !(this.live && this.event.id === FREE); }
+  private goal_: Goal | null = null;
+  /** Where the player chose to go. Nothing clears it but arriving, choosing again, or setGoal(null). */ get goal(): Goal | null { return this.goal_; }
+  setGoal(g: Goal | null): void { this.goal_ = g ? { ...g, pos: { ...g.pos } } : null; this.roam.aimAt(); }
+  /** Something can be started right here with 'flash' or 'confirm'. */ get offer(): { name: string; kind: 'race' | 'crash'; id: string } | null { return this.live && this.event.id === FREE ? this.roam.offer : null; }
+  /** Called when a free roam begins: goes on where the last one stopped. */
+  takeSession(): { pos: V3; heading: number } | null { const s = this.session; this.session = null; this.carried = s?.score ?? 0; (this.g.score as unknown as { carry?: (n: number) => void }).carry?.(this.carried); return s; }
+  readonly roam: Roam;
   readonly raceRules: Race;
   constructor(readonly g: Game) {
     this.voice = new Voice(g); this.records = new RoadRecords(g); this.honour = new Honour(g); this.columns = new Columns(g); this.challenge = new Challenge(this); this.raceRules = new Race(this);
-    this.rules = { race: this.raceRules, arena: new Arena(this), pileup: new PileUp(this), roam: new Roam(this) }; this.cur = this.rules.roam;
+    this.rules = { race: this.raceRules, arena: new Arena(this), pileup: new PileUp(this), roam: (this.roam = new Roam(this)) }; this.cur = this.rules.roam;
     g.events.on('wreck', (e) => { if (this.live && e.by === 1 && e.victim.kind !== 'player') this.tally.wrecks++; });
     g.events.on('smash', (e) => { if (this.live && e.instigator === 1) this.tally.smashes++; });
     g.events.on('chainBank', (e) => { if (this.live) this.tally.bestChain = Math.max(this.tally.bestChain, e.total); });
@@ -71,7 +81,7 @@ export class Modes implements IModes {
     const g = this.g, v = this.view, e = mode === 'pileup' ? crashEvent(eventId) : mode === 'race' ? this.raceEvent(eventId) : pickEvent(mode, eventId), was = g.ui?.screen; this.reset(); this.fromMenu = was === 'title' || was === 'menu' || was === 'events';
     const again = e === this.event && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.columns.hide(); this.cur = rules; this.event = e;
     this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.burnout.reset(); this.launched = true; this.boostRaw = true; this.outT = 0; this.shotOn = false;
-    v.mode = e.mode; v.title = e.name; v.countdown = 0; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = undefined; v.route = undefined; v.race = null;
+    v.mode = e.mode; v.title = e.name; v.countdown = 0; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = v.route = v.aim = undefined; v.race = null;
     g.rivals.clear(); (g.vehicles as { autoReset?: boolean }).autoReset = false; // getting unstuck is the mode's business (respawn.ts): on the course, not on the nearest road
     g.tasks.enabled = !!e.jobs; g.traffic.setEnabled(true); g.traffic.density = e.traffic;
     // free roam keeps the night you left; everything else brings its own weather
@@ -84,10 +94,10 @@ export class Modes implements IModes {
   /** Leaves the run without results (menu, or a restart half way). What was earned by breaking things is still paid. */
   stop(): void { if (this.live) this.leave(); this.view.phase = 'results'; }
   private leave(): void {
-    const g = this.g, T = this.tally, sec = this.view.timeUsed; this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
+    const g = this.g, T = this.tally, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { g.score.bank(true); this.session = { score: g.score.total, ...this.roam.where() }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
     if (this.shotOn) { this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
     if (sec > 25 && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
-      const r = this.blank(); r.scrap = Math.max(1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
+      const r = this.blank(); r.score = Math.max(0, r.score - had); r.scrap = Math.max(1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
       applyRun(g.save, r, { eventId: this.event.mode === 'roam' ? this.event.id : undefined, seconds: sec });
     }
   }
@@ -96,8 +106,8 @@ export class Modes implements IModes {
   get races(): readonly EventDef[] { return racesOf(this.g.world).all; }
   /** Start lines for the map in free roam. */ get starts(): readonly StartLine[] { return this.challenge.starts; }
   private raceEvent(id?: string): EventDef { const R = racesOf(this.g.world), d = this.challenge.event(id) ?? (id?.startsWith('duel-') ? this.challenge.event(this.challenge.arrange(id.slice(5) as never) ?? undefined) : undefined); return d ?? R.byId.get(id ?? '') ?? R.all[0]; }
-  /** After an event: back to free roam, at the spot where it was started or finished. */
-  driveOn(): void { const v = this.g.vehicles.player, h = Math.atan2(-v.fwd.x, -v.fwd.z); this.challenge.resume = { pos: { ...v.pos }, heading: h, speed: 20 }; this.g.startRun('roam', FREE); }
+  /** After an event: back to the free roam it was started from, with its points and its place. Without one: a new free roam right here. */
+  driveOn(): void { const v = this.g.vehicles.player; this.session ??= { score: 0, pos: { ...v.pos }, heading: Math.atan2(-v.fwd.x, -v.fwd.z) }; this.g.startRun('roam', FREE); }
   /** Midnight Rush from wherever you are in free roam. */
   rush(): void { if (this.live && this.event.id === FREE) this.g.startRun('roam', RUSH); }
 
@@ -112,7 +122,7 @@ export class Modes implements IModes {
   get wreckShow(): number { return this.cur.wreckShow === Infinity ? Infinity : this.live && this.view.phase === 'play' ? this.cur.wreckShow : this.view.phase === 'outro' ? 1.4 : Infinity; }
   /** The run is decided. Slow motion, camera, honours; results follow by themselves. */
   flag(): void {
-    const g = this.g, v = this.view; if (v.phase !== 'play') return; v.phase = 'outro'; this.outT = 0; v.next = undefined; v.route = undefined; this.columns.hide(); g.tasks.cancel(); g.tasks.enabled = false; g.ui.hint(null);
+    const g = this.g, v = this.view; if (v.phase !== 'play') return; v.phase = 'outro'; this.outT = 0; v.next = v.route = v.aim = undefined; this.columns.hide(); g.tasks.cancel(); g.tasks.enabled = false; g.ui.hint(null);
     g.score.bank(true); this.records.leave(); this.cur.flag?.();
   }
 

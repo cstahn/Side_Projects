@@ -12,3 +12,9 @@ it('trace', async () => {
     }, 150); r.bot.stop();
   }
 }, 1e6);
+
+it('drive', async () => {
+  const r = await crashRig(), C = r.crash.crash, P = r.g.vehicles.player; r.g.save.d.events = {}; r.g.save.d.level = 20; (r.g.vehicles as any).autoReset = true; r.start('crash', 5); r.bot.start('decent', 3); let last = '', n = 0;
+  for (let i = 0; i < 5; i++) { r.until(() => { if (n++ % 120 === 0 || C.suggest !== last) { last = C.suggest ?? ''; const R = r.view.route; let len = 0; if (R) for (let k = 1; k < R.length; k++) len += Math.hypot(R[k].x - R[k - 1].x, R[k].z - R[k - 1].z); out(`${(n / 60).toFixed(0)}s ${C.phase} to ${C.suggest} pos ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(1)},${P.pos.z.toFixed(0)} v ${P.speed.toFixed(0)} steer ${r.pad.drive.steer.toFixed(2)} thr ${r.pad.drive.throttle} brk ${r.pad.drive.brake.toFixed(1)} route ${len.toFixed(0)} m ${R ? `first ${R[0].x.toFixed(0)},${R[0].z.toFixed(0)} then ${R[1].x.toFixed(0)},${R[1].z.toFixed(0)}` : ''}${P.wrecked ? ' WRECKED' : ''}`); } return C.phase === 'arrive'; }, 100); out(`-- ${C.phase} ${C.site?.id}`); r.until(() => C.phase === 'crash', 40); r.secs(2); r.pad.press('back'); r.secs(0.3); }
+  r.bot.stop();
+}, 1e6);

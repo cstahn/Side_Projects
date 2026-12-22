@@ -19,7 +19,7 @@ const GRACE = 4.5;
 export interface Checkpoint extends V3 { i: number; r: number; name?: string; goal: Goal; field: Float32Array }
 export interface Entry {
   readonly id: number; /** Taken in this lap (circuit) or in the race. */ readonly taken: boolean[]; /** All checkpoints taken so far. */ count: number; /** 1-based. */ lap: number;
-  /** The one to go for: the only one, or in a scramble the best guess. */ next: number; /** Metres to it by road. */ dist: number;
+  /** The one to go for: the only one, or in a scramble the best guess. */ next: number; /** Metres to it by road. */ dist: number; /** What places are decided by: the same, but in a scramble the metres through everything still open. */ left: number;
   /** Metres of race done, comparable between racers. Negative on the grid is fine. */ total: number; best: number;
   finished: boolean; time: number; x: number; y: number; z: number; wait: number;
 }

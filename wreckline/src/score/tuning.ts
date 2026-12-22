@@ -14,7 +14,7 @@ export const CHAIN = {
   timeMin: 2.4,
   repeat: [1, 0.4, 0.15, 0.05] as readonly number[], // multiplier gained by the 1st, 2nd, 3rd, then every further action of one kind
   luckStep: 0.5,         // chain reactions count this much of that: nobody did them on purpose
-  luck: 700,             // points of chain reaction in one chain after which the next ones pay half
+  luck: 300,             // points of chain reaction in one chain after which the next ones pay a quarter. Even a whole street falling down stays near 1000
   fumble: 0.5,           // share that is kept when the timer runs out
   heavyMult: 3,
   resetGrace: 1.2,       // the timer waits this long after a saved wreck puts you back on the road
@@ -36,15 +36,15 @@ export const MERGE = {
 
 export const PAY = {
   forceMin: 0.5, forceMax: 3,
-  smash: 0.28, wreck: 0.22,                                 // shares of the object's value, before force
-  hit: 0.08, hitRival: 0.15, hitHeavy: 0.03, knockOn: 0.05, hitWreck: 0.02,
+  smash: 0.21, wreck: 0.17,                                 // shares of the object's value, before force
+  hit: 0.06, hitRival: 0.12, hitHeavy: 0.03, knockOn: 0.05, hitWreck: 0.02,
   wreckKnockOn: 1.25,                                       // wrecks you caused without touching them pay extra
   payback: 1.5, paybackTouch: 0.2, paybackMultBig: 2, paybackMultSmall: 1,
   nearMiss: 35, nearMissClose: 45, nearMissSpeed: 0.6, nearMissOncoming: 1.5, nearMissHeavy: 1.5, threaded: 120,
   drift: 40, driftEnd: 30,                                  // per second at a good angle and 30 m/s
   air: 50, airEnd: 60, airHeight: 8, cleanLanding: 1.5, roughLanding: 0.5, halfTurn: 150,
   draft: 40, oncoming: 40, grind: 25,                       // per second
-  setPieceFire: 250, setPieceLand: 340, routeBreaker: 2.5,
+  setPieceFire: 200, setPieceLand: 150, routeBreaker: 2.5,
   boom: 60, boomPerMetre: 4, boomMax: 160, donut: 120,
   tagMin: 12,                                               // smaller gains do not fly a number across the screen
 } as const;

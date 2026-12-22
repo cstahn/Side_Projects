@@ -17,7 +17,7 @@
  */
 import type { Game, IRivals, SpawnPoint } from '../core/contracts';
 import type { ActorId, V3, Vehicle } from '../core/types';
-import { clamp, headingOf } from '../core/math';
+import { clamp, headingOf, lerp } from '../core/math';
 import { Track, type Course, type Where } from './course';
 import { driverOf, RIVAL_KEYS, TIERS, type Tier } from './drivers';
 import { newWhere, Way, type Entry, type OpenRace } from './open';
@@ -37,6 +37,8 @@ export interface Rivals extends IRivals {
 }
 /** Seconds a wrecked rival is out. The player waits the same (modes/respawn.ts). */
 const DOWN = 3, THINK = 5, ROLL = 21, START_BOOST = 0.5, MARK = 10;
+/** Metres in front of a beginner that the first, second, third .. may be before they take it easy. */
+const SHARE = [150, 105, 65, 30, 0, 0, 0, 0];
 
 export const createRivals = (g: Game): Rivals => new RivalSystem(g);
 
@@ -70,7 +72,7 @@ class RivalSystem implements Rivals, Field {
   private streets(y: number): void { const n = this.g.world?.nearestLane?.({ x: this.arena.x, y, z: this.arena.z }, 25); this.arena.streets = !!n; }
 
   spawnGrid(keys: string[], grid: SpawnPoint[]): void {
-    this.drop(); const g = this.g, T = this.track, O = this.open; this.mode = T || O ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.voices.reset(); this.hazards.length = 0; this.marks.clear(); this.own = false;
+    this.drop(); const g = this.g, T = this.track, O = this.open; this.mode = T || O ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.voices.reset(); this.hazards.length = 0; this.marks.clear(); this.own = false; this.lookT = 12; this.pity = 0;
     if (this.mode === 'arena') { let x = 0, z = 0, n = 0; for (const s of grid) { x += s.pos.x; z += s.pos.z; n++; } this.arena.x = x / (n || 1); this.arena.z = z / (n || 1); this.arena.r = 60; this.streets(grid[0]?.pos.y ?? 0); }
     for (let i = 0; i < keys.length && i < 8 && i < grid.length; i++) this.enter(keys[i], grid[i], 0, i);
     this.you.finished = false; this.you.fresh = 0; if (T) { this.you.at = T.start(this.you.v.pos); this.behindLine(this.you.at); this.lay(1); for (const r of this.list) this.lay(r.id); }
@@ -78,10 +80,30 @@ class RivalSystem implements Rivals, Field {
     this.count(); this.order();
   }
   private enter(key: string, at: SpawnPoint, speed: number, i: number): Rival {
-    const g = this.g, d = driverOf(key), id = 2 + i, r = new Rival(this, d, id, i), T = this.track, car = this.carFor(d.car), v = g.vehicles.spawn(car, 'rival', at.pos, at.heading, { id, paint: d.paint, paint2: d.paint2, glow: d.glow, speed });
+    const g = this.g, d = driverOf(key), id = this.freshId(), r = new Rival(this, d, id, i), T = this.track, car = this.carFor(d.car), v = g.vehicles.spawn(car, 'rival', at.pos, at.heading, { id, paint: d.paint, paint2: d.paint2, glow: d.glow, speed });
     const O = this.open; v.boost = START_BOOST * v.boostMax; if (T) { r.at = T.start(v.pos); this.behindLine(r.at); } r.begin(v); if (T) { r.take(T.strip(-1)); r.pilot.shift = clamp(r.at.side - r.at.strip.read(r.pilot.line.side, r.at.s), -14, 14); } if (O) { const N = O.nav, e = O.entries.get(id) ?? O.enter(id, v.pos), seed = Math.floor(g.rng.range(0, 1000)); r.way = new Way(O, e, tasteOf(d.key, seed, g, (x, y, z) => { const q = N.snap({ x, y, z }, undefined, 9, true); return q ? N.edges[q.edge].seg : -1; }), false, SLOPPY[d.key]); if (r.way.begin(v)) r.onto(r.way); }
     this.list.push(r); this.byV.set(v, r); return r;
   }
+  private lastId = 1;
+  /** 2 to 57, going round: an id is not used again for another driver until long after everybody has forgotten the first one. */
+  private freshId(): ActorId { for (let k = 0; k < 56; k++) { this.lastId = this.lastId >= 57 ? 2 : this.lastId + 1; if (!this.g.vehicles.byId(this.lastId)) return this.lastId; } return 58; }
+  /** 0..1: how much the field waits for the player in this race. */ mercy = 0;
+  /**
+   * Nobody likes racing alone. Whoever is further ahead of the player than their share of the lead eases off: a lot when nobody can see it, hardly
+   * at all in plain view, never below a brisk pace. They also lose their concentration (more slips) and keep their nitro for later. The leader's
+   * share is about five seconds at the start and half of that at the flag, so the front is always in reach. Nobody is ever moved or pushed.
+   */
+  private wait(O: OpenRace): void {
+    const me = O.entries.get(this.you.v.id), K = this.mercy, Y = this.you.v; if (Y.wrecked) this.pity = 3.5; else this.pity -= 0.1; const sorry = this.pity > 0; if (!me || me.finished || (K <= 0 && !sorry)) { for (const r of this.list) r.pilot.ease = 0; return; }
+    const L = this.waitL; L.length = 0; for (const r of this.list) if (r.way && !r.way.entry.finished) L.push(r); L.sort((a, b) => b.way!.entry.total - a.way!.entry.total); const done = clamp(me.total / O.length, 0, 1); let last: Rival | null = null;
+    for (let i = 0; i < L.length; i++) {
+      const r = L[i], gap = r.way!.entry.total - me.total, share = (SHARE[i] ?? 0) * (1 - 0.55 * done), over = clamp((gap - share) / 130, 0, 1), d = this.near(r.vehicle), sight = lerp(0.34, 1, clamp((d - 90) / 90, 0, 1));
+      // while the player is a wreck the cars around hold back a little: that costs a place or two, not five
+      const want = Math.max(0.5 * K * over * sight, sorry && gap > -140 && gap < 160 ? 0.32 : 0); r.pilot.ease += clamp(want - r.pilot.ease, -0.12, sorry ? 0.12 : 0.06); if (gap > 0) last = r;
+    }
+    if (last && last.pilot.ease > 0.2 && this.clock > this.lookT) { this.lookT = this.clock + 24; last.speak('wait'); } // the one just in front looks back
+  }
+  private waitL: Rival[] = []; private lookT = 12; private pity = 0;
   /** The driver's own car, or the starter while its model does not exist yet. */
   private carFor(id: string): string { const A = this.g.assets, D = this.g.vehicles.defs; return D[id] && (!A?.has || A.has(id)) ? id : D.rivet ? 'rivet' : Object.keys(D)[0]; }
   /** Cars on the grid have not started their first lap, even when the grid is drawn a little past the line. */
@@ -131,7 +153,7 @@ class RivalSystem implements Rivals, Field {
       else if (this.running && this.rolled(r, dt)) this.back(r, false);
       r.step(dt, (this.frame + r.seat) % THINK === 0); if (r.way && (r.way.plans !== was || r.way.strip !== strip)) this.planned = true;
     }
-    if (this.frame % 6 === 0) { this.order(); if (this.own) this.keepClose(dt * 6); } this.ms = performance.now() - t0;
+    if (this.frame % 6 === 0) { this.order(); if (O && this.running) this.wait(O); if (this.own) this.keepClose(dt * 6); } this.ms = performance.now() - t0;
   }
   /** Reads what the race rules have booked: totals, laps, who is home. As a referee (tests) it books that itself. */
   private watch(O: OpenRace): void {
@@ -153,8 +175,8 @@ class RivalSystem implements Rivals, Field {
   // ------------------------------------------------------------------ places
   private order(): void {
     const L = this.list, T = this.track, O = this.open; if (O) {
-      L.sort((a, b) => { const x = this.entry(a), y = this.entry(b); return !x || !y ? 0 : O.ahead(x, y) ? -1 : O.ahead(y, x) ? 1 : 0; }); const me = O.entries.get(this.you.v.id); let yp = 1; for (let i = 0; i < L.length; i++) { const e = this.entry(L[i]), front = !me || (!!e && O.ahead(e, me)); if (front && me) yp++; L[i].place = i + 1 + (front ? 0 : 1); }
-      if (me && !me.finished) { if (this.clock > 5 && this.lastYou && yp > this.lastYou) { for (const r of L) if (r.place === yp - 1 && this.near(r.vehicle) < 40) r.speak('pass'); } this.lastYou = yp; this.you.place = yp; }
+      L.sort((a, b) => { const x = this.entry(a), y = this.entry(b); return !x || !y ? 0 : O.ahead(x, y) ? -1 : O.ahead(y, x) ? 1 : 0; }); const me = O.entries.get(this.you.v.id); let yp = 1; for (let i = 0; i < L.length; i++) { const e = this.entry(L[i]), front = !me || (!!e && O.ahead(e, me)); if (front && me) yp++; if (this.referee) L[i].place = i + 1 + (front ? 0 : 1); } // in the game src/modes/race.ts says who is where, and nobody else
+      if (me && !me.finished) { if (this.clock > 5 && this.lastYou && yp > this.lastYou) { for (const r of L) if (r.place === yp - 1 && this.near(r.vehicle) < 40) r.speak('pass'); } this.lastYou = yp; if (this.referee) this.you.place = yp; }
     } else if (T) {
       const ahead = (a: Racer, b: Racer) => (a.finished !== b.finished ? a.finished : a.finished && a.rival && b.rival ? a.rival.finishT < b.rival.finishT : !a.finished && a.at.total > b.at.total);
       for (let i = 1; i < L.length; i++) { const r = L[i]; let k = i - 1; while (k >= 0 && ahead(r, L[k])) { L[k + 1] = L[k]; k--; } L[k + 1] = r; }

@@ -195,6 +195,8 @@ export class Kit {
     b.at(x, y, z, heading, () => {
       let px = W / 2;
       [...text].forEach((ch, i) => { const g = GLYPHS[ch], ox = o.align === 'v' ? 2 * u : px, oy = o.align === 'v' ? -i * h * 1.22 : 0; if (g) for (const line of g) b.tube(line.map(([a, c]) => ({ x: ox - a * u, y: oy + c * u, z: 0 })), t, tube); px -= adv(ch); });
+      // nobody reads a sign from behind: a dark plate that only exists for people behind it (one-sided, so nothing changes from the front)
+      { const v = o.align === 'v', w = v ? 2.6 * u : W / 2 + 0.2 * h, y0 = v ? -(text.length - 1) * h * 1.22 - 0.15 * h : -0.15 * h, y1 = 1.15 * h, z = t / 2 + 0.03; b.quad({ x: -w, y: y0, z }, { x: w, y: y0, z }, { x: w, y: y1, z }, { x: -w, y: y1, z }, Look.metalDark, 0, 0, w, h); }
       if (o.frame) { b.beam(W / 2 + 0.3, -0.25, 0.25, -W / 2 - 0.3, -0.25, 0.25, 0.18, Look.metalDark); b.beam(W / 2 + 0.3, h * 0.55, 0.3, -W / 2 - 0.3, h * 0.55, 0.3, 0.14, Look.metalDark); const n = Math.max(2, Math.round(W / 4)); for (let i = 0; i <= n; i++) { const q = W / 2 - (W * i) / n; b.beam(q, -2.4, 0.4, q, h, 0.4, 0.14, Look.metalDark); b.beam(q, -2.4, 2.4, q, h * 0.6, 0.4, 0.1, Look.metalDark); } }
     });
     return W;

@@ -85,8 +85,10 @@ export class WreckGame implements Game {
     for (const y of this.systems) y.reset?.(); this.modes.start(mode, eventId); this.gfx.post.fade = .8; this.gfx.post.wreck = 0; this.camera.mode = 'chase'; this.camera.cut(); this.input.flush(); this.ui.show('hud'); this.events.emit('runStart', { mode });
   }
   endRun(): void { if (!this.playing) return; this.playing = false; this.events.emit('runEnd', { mode: this.modes.view.mode }); this.camera.mode = 'orbit'; this.camera.look = { yaw: 2.4, pitch: .16, dist: 7.5 }; this.ui.show('results'); this.save.touch(); }
-  /** Back to the menu with the car parked under the lights. */
-  toMenu(): void { this.playing = false; this.paused = false; this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
+  /** Back to the menu with the car parked under the lights: whole, on the start street, nothing burning. */
+  toMenu(): void {
+    this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
+    this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
   setPaused(p: boolean): void { if (!this.playing || p === this.paused) return; this.paused = p; this.ui.show(p ? 'pause' : 'hud'); if (!p) this.input.flush(); }
 
   setSeed(n: number): void { this.seed = Math.max(1, n | 0); this.rng.seed(this.seed); }

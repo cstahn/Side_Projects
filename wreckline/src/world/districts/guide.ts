@@ -46,7 +46,7 @@ export interface Way { town: Town; /** Metres to the heart. */ dist: number; /**
 export function wayTo(g: LaneGraph, x: number, y: number, z: number, travel: number, town: Town): Way | null {
   const cost = costTo(g, town), near = g.nearestLane({ x, y, z }, 24, travel, true); if (!cost || !near) return null; const n = wayNet(g), l = near.lane; g.laneAt(l, near.s, { pos: P0, dir: D0 }); if (Math.abs(P0.y - y) > 3 || D0.x * -Math.sin(travel) + D0.z * -Math.cos(travel) < 0.3) return null;
   let cur = l.segment * 2 + (l.forward ? 1 : 0), left = l.len - near.s; const twin = cur ^ 1, go = (k: number): number => Math.min(...n.exits[k].map((e) => e.len + cost[e.to]), Infinity);
-  const [hx, hz] = HEART[town], here = Math.hypot(hx - x, hz - z); if (here < 150) return { town, dist: here, best: here, turn: 0, at: 0 };
+  const [hx, hz] = HEART[town], here = Math.hypot(hx - x, hz - z); if (here < 150 && cost[cur] < n.len[cur]) return { town, dist: here, best: here, turn: 0, at: 0 };
   const dist = left + go(cur), best = Math.min(dist, near.s + go(twin)); if (dist === Infinity) return null; let at = left, turn = 0;
   for (let guard = 0; guard < 12; guard++) { const E = n.exits[cur]; if (!E.length) break; let b = E[0]; for (const e of E) if (e.len + cost[e.to] < b.len + cost[b.to]) b = e; if (E.length > 1) { turn = b.turn; if (Math.abs(turn) < 0.45 && E.some((e) => e !== b && Math.abs(e.turn) < Math.abs(turn) + 0.12)) turn = Math.sign(turn || 1) * 0.6; break; } cur = b.to; at += b.len + n.len[cur]; }
   return { town, dist, best, turn: at > 450 ? 0 : turn, at };

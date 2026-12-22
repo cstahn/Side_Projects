@@ -46,7 +46,7 @@ test('arena: points, penalties, live board, double damage, results', async () =>
 test('midnight rush from free roam, and back to the same corner on retry', async () => {
   const e = event('rush'), was = e.time; e.time = 24;
   try {
-    const r = await rig(9), v = r.modes.view; r.bot('casual'); r.start('roam', 'free'); expect(r.modes.event.id).toBe('roam'); expect(v.timeLeft).toBeNull(); r.secs(9); const p = { ...r.g.vehicles.player.pos }; r.input.press('horn'); r.frame(12); r.input.press('horn'); r.frame(4);
+    const r = await rig(9), v = r.modes.view; r.bot('casual'); r.start('roam', 'free'); expect(r.modes.event.id).toBe('roam'); expect(v.timeLeft).toBeNull(); r.secs(9); const p = { ...r.g.vehicles.player.pos }; r.input.press('horn'); r.frame(12); r.input.press('horn'); r.frame(4); expect(r.modes.event.id).toBe('roam'); /* two flashes start nothing any more */ r.modes.rush(); r.frame(2);
     expect(r.modes.event.id).toBe('rush'); expect(v.timeLeft).toBeGreaterThan(23); const near = () => Math.hypot(r.g.vehicles.player.pos.x - p.x, r.g.vehicles.player.pos.z - p.z); expect(near()).toBeLessThan(45); expect(v.standings.length).toBe(4);
     expect(r.until(done(r), 60)).toBe(true); sane(r.modes.result, 24); r.start('roam', 'rush'); r.frame(2); expect(near()).toBeLessThan(45); r.menu(); r.secs(0.2); r.start('roam'); r.frame(2); const s = r.g.world.spawn('start'); expect(r.modes.event.id).toBe('rush'); expect(Math.hypot(r.g.vehicles.player.pos.x - s.pos.x, r.g.vehicles.player.pos.z - s.pos.z)).toBeLessThan(5);
   } finally { e.time = was; }

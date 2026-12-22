@@ -289,6 +289,7 @@ export interface ModeView {
   countdown: number; timeLeft: number | null; timeUsed: number;
   lap: number; laps: number; place: number; racers: number;
   standings: Standing[]; objective: string; next?: V3; route?: V3[];
+  /** Where the big arrow points: along the next street you can really drive, not through a building. Falls back to `next`. */ aim?: V3;
   /** Open-city races (docs/RACE-AND-CRASH-v0.2.md section 1). */ race?: RaceView | null;
   /** Crash Mode (section 2). */ crash?: CrashView | null;
 }
@@ -310,6 +311,7 @@ export interface CrashView {
   plan: { text: string; done: boolean; bonus: number; now: boolean }[];
   bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
+  /** Nothing much happens any more: show a DONE button. It sends 'bank' and goes to the bill at once. */ over?: boolean;
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
 /** Where the player chose to go (tapped on the map or in a list). Guided there by arrow and route line until arrival or cancel. */

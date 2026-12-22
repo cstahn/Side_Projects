@@ -102,7 +102,7 @@ export function redrockLand(t: Terrain): void {
   // the way into the mine and out of it; between the portals the tunnel is on its own
   const s = arc(MINE); t.path(MINE.filter((_, i) => s[i] <= MINE_IN.from + 4), 7, { blend: 8, surf: 'dirt' }); t.path(MINE.filter((_, i) => s[i] >= MINE_IN.to - 4), 7, { blend: 7, surf: 'dirt' });
   t.hole(quadAt(MINE, MINE_IN.from + 1, MINE_IN.from + 30, 11)); t.hole(quadAt(MINE, MINE_IN.to - 26, MINE_IN.to - 1, 10));
-  t.floor(ellipse(BOWL.x, BOWL.z, BOWL.rx + BOWL.bank + 1, BOWL.rz + BOWL.bank + 1, 28), BOWL.rim - 0.4);
+  t.floor(ellipse(BOWL.x, BOWL.z, BOWL.rx + BOWL.bank + 6, BOWL.rz + BOWL.bank + 6, 40), BOWL.rim - 0.4); // only whole 4 m cells go: 6 m out, or what is left sticks through the bank (the walkway hides the edge)
   // no land may look through the cliffs
   for (const w of WALLS) if (w.cut) { const c = columns(w).filter((k) => k.depth > 9); if (c.length > 2) t.hole([...c.map((k) => [k.x + k.nx * 4.5, k.z + k.nz * 4.5] as P2), ...c.reverse().map((k) => [k.x + k.nx * (k.depth + 1), k.z + k.nz * (k.depth + 1)] as P2)]); }
   const land = { raised: false } as const; t.road('rk_canyon', { blend: 10, flat: 3, ...land }); t.road('rk_cliff', { blend: 9, flat: 5, ...land }); t.road('rk_notch', { blend: 8, flat: 2, ...land }); t.road('rk_quarry', { blend: 16, flat: 5, ...land }); t.road('rk_arroyo', { blend: 14, flat: 4, ...land });

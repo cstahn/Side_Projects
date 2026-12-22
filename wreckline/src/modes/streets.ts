@@ -2,7 +2,7 @@
  * STREETS: two things that races and free roam both need from the road network. Where a car goes back on the road (on the way to where it is
  * going, facing it), and the line on the map from here to there.
  */
-import type { Game } from '../core/contracts';
+import { Layer, type Game } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
 import { headingOf } from '../core/math';
 import type { Goal, Nav, Spot as OnRoad, Taste } from '../rivals/nav';
@@ -28,4 +28,14 @@ export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot): b
 export function lineTo(nav: Nav, v: Vehicle, goal: Goal): V3[] | undefined {
   const h = v.speed > 5 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = nav.snap(v.pos, h, 160), r = s && nav.find(s, goal, TASTE, v.speed); if (!r) return undefined;
   const pts = nav.trace(r, []), out: V3[] = [{ x: v.pos.x, y: v.pos.y, z: v.pos.z }]; for (const p of pts) { const l = out[out.length - 1]; if (Math.hypot(p.x - l.x, p.z - l.z) >= 14) out.push({ x: p.x, y: p.y ?? 0, z: p.z }); } out.push({ x: goal.x, y: goal.y, z: goal.z }); return out;
+}
+/** The arrow's target: `metres` ahead on a line of points, seen from p. The end of the line when that is nearer. False without a line. */
+export function alongLine(L: readonly V3[], p: V3, metres: number, out: V3): boolean {
+  if (L.length < 2) return false; let b = 1e18, bi = 0, bt = 0; for (let i = 0; i + 1 < L.length; i++) { const a = L[i], c = L[i + 1], dx = c.x - a.x, dz = c.z - a.z, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = (p.x - a.x - dx * t) ** 2 + (p.z - a.z - dz * t) ** 2; if (d < b) { b = d; bi = i; bt = t; } }
+  let left = metres; for (let i = bi; i + 1 < L.length; i++) { const a = L[i], c = L[i + 1], l = Math.hypot(c.x - a.x, c.z - a.z), t0 = i === bi ? bt : 0, rest = l * (1 - t0); if (rest >= left) { const t = t0 + left / (l || 1); out.x = a.x + (c.x - a.x) * t; out.y = a.y + (c.y - a.y) * t; out.z = a.z + (c.z - a.z) * t; return true; } left -= rest; } const e = L[L.length - 1]; out.x = e.x; out.y = e.y; out.z = e.z; return true;
+}
+const D: V3 = { x: 0, y: 0, z: 0 }, E: V3 = { x: 0, y: 0, z: 0 };
+/** Nothing solid between the car and that place: then the arrow may simply point at it. */
+export function inSight(g: Game, v: Vehicle, c: V3, reach = 220): boolean {
+  E.x = v.pos.x; E.y = v.pos.y + 1.6; E.z = v.pos.z; D.x = c.x - E.x; D.y = c.y + 2.2 - E.y; D.z = c.z - E.z; const l = Math.hypot(D.x, D.y, D.z); if (l > reach) return false; if (l < 8) return true; D.x /= l; D.y /= l; D.z /= l; return !g.physics.ray(E, D, l - 4, Layer.WORLD, v.body);
 }

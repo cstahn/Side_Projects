@@ -189,7 +189,7 @@ export class Rival implements RivalInfo, Racer {
   }
   /** Races: three shots and what the slipstream gives. One press each, and then there is no way back, so look at the road first. */
   private shoot(clear: boolean, str: number): void {
-    const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0; if (v.shotT > 0 || !clear || this.finished || this.noBoost > 0 || v.drifting || v.grounded < 3 || (!free && b < SHOT.cost)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01; void str; str = this.pilot.runway(v) * (full ? 1.5 : two ? 1.2 : 1); /* a full bar only grows mouldy */
+    const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0; if (v.shotT > 0 || !clear || this.finished || this.noBoost > 0 || this.pilot.ease > 0.1 || v.drifting || v.grounded < 3 || (!free && b < SHOT.cost)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01; void str; str = this.pilot.runway(v) * (full ? 1.5 : two ? 1.2 : 1); /* a full bar only grows mouldy */
     if (free) go = str > 42 || this.sling > 0; else switch (d.boost) {
       case 'exit': go = str > (full ? 62 : 74); break;
       case 'sling': go = (this.sling > 0 && str > 46) || (two && str > 72) || str > 120; break;
@@ -214,7 +214,7 @@ export class Rival implements RivalInfo, Racer {
     }
     if (this.slipNow) { this.slipT += dt; const off = Math.abs(this.at.side - S.read(L.side, s)); if (this.slipT > 0.6 && this.slipT < 0.6 + dt * 1.5 && off > 1.2) this.speak('oops'); if (this.slipT > 5) { this.slipNow = null; this.skill(); } }
     if (!c || c === this.corner || inside || go > 34 + sp * 1.15) return; this.corner = c; this.skill();
-    const r = this.f.g.rng, k = this.f.level.slip, sl = this.d.slip, hurry = this.fight.on ? 1.4 : 1, hard = need > 3 || c.angle > 1;
+    const r = this.f.g.rng, k = this.f.level.slip * (1 + 4 * p.ease), sl = this.d.slip, hurry = this.fight.on ? 1.4 : 1, hard = need > 3 || c.angle > 1;
     if (hard && sl.lateBrake && r.chance(sl.lateBrake * k * hurry)) { p.brakes *= r.range(1.35, 1.75); p.grip *= 1.1; this.slip('lateBrake'); }
     else if (sl.clipKerb && r.chance(sl.clipKerb * k)) { p.over = c.dir * r.range(1.8, 2.8); this.slip('clipKerb'); }
     if (c.angle > 0.62 && c.k > 0.008 && this.d.drift > 0 && r.chance(this.d.drift * (this.fight.on ? 0.3 : 1)) && !this.slipNow) { p.slide = c; if (sl.overRotate && r.chance(sl.overRotate * k)) { p.overdo = 0.85; this.slip('overRotate'); } }

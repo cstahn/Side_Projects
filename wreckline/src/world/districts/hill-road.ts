@@ -47,13 +47,17 @@ export function hillGraph(): RoadGraphDef {
 /** Secret and off-road ways, for resets and rivals. */
 export function hillSkyways(): RoadGraphDef {
   const d = 'redrock' as const, last = RUNWAY.length - 1;
-  return { nodes: [{ id: 'h-run-a', ...RUNWAY[0] }, { id: 'h-run-z', ...RUNWAY[last] }, { id: 'h-fire-a', ...FIRE[0] }, { id: 'h-fire-z', ...FIRE[FIRE.length - 1] }], roads: [
+  return { nodes: [{ id: 'h-run-a', ...RUNWAY[0] }, { id: 'h-run-z', ...RUNWAY[last] }, { id: 'h-fire-a', ...FIRE[0] }, { id: 'h-fire-z', ...FIRE[FIRE.length - 1] }, { id: 'h-trail-a', ...TRAIL[0] }, { id: 'h-trail-z', ...TRAIL[TRAIL.length - 1] }], roads: [
+    { id: 'hill-trail', name: 'Stargazer Trail', district: d, path: ['h-trail-a', ...TRAIL.slice(1, -1), 'h-trail-z'], lanes: 1, oneWay: true, laneWidth: 6, shoulder: 1, speed: 22 },
     { id: 'hill-runway', name: 'Stargazer Runway', district: d, path: ['h-run-a', ...RUNWAY.slice(1, last), 'h-run-z'], lanes: 1, oneWay: true, laneWidth: 8, shoulder: 3, speed: 40 },
     { id: 'hill-fire', name: 'Fire Break', district: d, path: ['h-fire-a', ...FIRE.slice(1, -1), 'h-fire-z'], lanes: 1, oneWay: true, laneWidth: 6, shoulder: 1, speed: 26 },
   ] };
 }
 /** Straight down through the pines from the plateau to the bottom hairpin: steep, quick, not advised. */
 export const FIRE: readonly V3[] = [{ x: 722, y: 75.4, z: 52 }, { x: 700, y: 72, z: 66 }, { x: 672, y: 63, z: 82 }, { x: 644, y: 51, z: 94 }, { x: 616, y: 38, z: 104 }, { x: 594, y: 28.5, z: 110 }];
+
+/** Lit dirt track along the south rim: from the look-out car park, across the road to the coast, round to the start of the runway. */
+export const TRAIL: readonly V3[] = [{ x: 752, y: 76, z: 50 }, { x: 768, y: 76, z: 62 }, { x: 786, y: 75.2, z: 69 }, { x: 806, y: 73.4, z: 71 }, { x: 826, y: 74.8, z: 76 }, { x: 852, y: 76.8, z: 82 }, { x: 884, y: 77.6, z: 85 }, { x: 912, y: 78.2, z: 84 }, { x: 932, y: 78.6, z: 80 }, { x: 943, y: 78.7, z: 71 }, { x: 941, y: 78.6, z: 62 }, { x: 928, y: 78.45, z: 59 }];
 
 export const PLATEAU: P2[] = [[700, 58], [760, 74], [850, 84], [944, 92], [950, 40], [900, -10], [872, -62], [812, -62], [750, -40], [716, -10], [702, 14]];
 export function hillLand(t: Terrain): void {
@@ -64,7 +68,7 @@ export function hillLand(t: Terrain): void {
   // valley below the dam
   t.shape((x, z, y) => { let best = 1e9, h = 0; for (let i = 0; i + 1 < SPILL.length; i++) { const a = SPILL[i], b = SPILL[i + 1], dx = b.x - a.x, dz = b.z - a.z, k = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - a.x - dx * k, z - a.z - dz * k); if (d < best) { best = d; h = a.y + (b.y - a.y) * k; } } const w = 1 - sm(SPILL_W + 1, SPILL_W + 34, best); return best < SPILL_W + 34 && y > h ? y + (h - y) * w : y; }, { minX: 480, maxX: 786, minZ: -262, maxZ: -160 });
   t.pad(PLATEAU, (x, z) => TOP_Y + 2.4 * sm(770, 930, x) + 0 * z, { blend: 46 });
-  t.path(RUNWAY.slice(0, 7), 8, { surf: 'asphalt', blend: 10 }); t.path(FIRE, 5.5, { surf: 'dirt', blend: 9 }); t.path(SPILL, SPILL_W, { surf: 'concrete', blend: 9, flat: 0 });
+  t.path(RUNWAY.slice(0, 7), 8, { surf: 'asphalt', blend: 10 }); t.path(FIRE, 5.5, { surf: 'dirt', blend: 9 }); t.path(TRAIL, 5, { surf: 'dirt', blend: 8 }); t.path(SPILL, SPILL_W, { surf: 'concrete', blend: 9, flat: 0 });
   t.surf((x, z) => { const e = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz); return e < 1.08 && x > DAM.x + 8; }, 'rock', { rect: { minX: 790, maxX: 960, minZ: -300, maxZ: -90 } });
   t.road('hill-dam', { blend: 12, raised: false }); t.road('hill-hairpin', { blend: 22, raised: false }); t.road('hill-switch', { blend: 20, raised: false }); t.road('hill-flood', { blend: 24, raised: false }); t.road('hill-down', { raised: false });
 }

@@ -42,7 +42,7 @@ describe('the flow', () => {
     const r = await crashRig(O), C = r.crash.crash, P = () => r.g.vehicles.player; r.g.save.d.events = {}; r.start('crash');
     expect(C.phase).toBe('cruise'); expect(C.sites.length).toBeGreaterThanOrEqual(4); expect(C.suggest).toBeTruthy(); expect(r.view.next).toBeTruthy(); r.secs(0.5); expect(r.g.traffic.count).toBeGreaterThan(5); expect(r.crash.wreckShow).toBe(3);
     // into the ring
-    const s = C.sites.find((x) => x.id === 'four-way')!; r.g.vehicles.place(P(), s.pos, 0, 12, true); r.frame(4); expect(C.phase).toBe('arrive'); expect(C.site!.id).toBe('four-way'); expect(C.plan.length).toBe(3); expect(r.crash.wreckShow).toBe(3); r.pad.override = { ...GAS, throttle: 0, brake: 1, boost: false }; r.secs(7); expect(C.phase, 'nothing starts by itself').toBe('arrive'); r.pad.override = null; press(r, 'confirm'); expect(C.phase).toBe('guide'); expect(r.crash.wreckShow).toBe(Infinity);
+    const s = C.sites.find((x) => x.id === 'four-way')!; r.g.vehicles.place(P(), s.pos, 0, 3, true); r.frame(4); expect(C.phase).toBe('arrive'); expect(C.site!.id).toBe('four-way'); expect(C.plan.length).toBe(3); expect(r.crash.wreckShow).toBe(3); r.pad.override = { ...GAS, throttle: 0, boost: false }; r.secs(7); expect(C.phase, 'nothing starts by itself').toBe('arrive'); r.pad.override = null; press(r, 'confirm'); expect(C.phase).toBe('guide'); expect(r.crash.wreckShow).toBe(Infinity);
     // the guide: about six seconds, labels on real things, the car waits
     let t = 0, labels = 0; expect(r.until(() => { t += 1 / 60; labels = Math.max(labels, C.labels.length); return C.phase === 'launch'; }, 10)).toBe(true); expect(t).toBeGreaterThan(4.5); expect(t).toBeLessThan(8); expect(labels).toBeGreaterThanOrEqual(2); expect(r.captions.length).toBeGreaterThanOrEqual(3);
     expect(Math.hypot(P().pos.x - site(r).launch.x, P().pos.z - site(r).launch.z)).toBeLessThan(3); expect(P().speed).toBeGreaterThan(25); expect(P().boost).toBeGreaterThan(0.9); expect(r.g.traffic.count).toBe(0); expect(r.crash.feed.pods.length).toBeGreaterThan(4);
@@ -77,9 +77,20 @@ describe('the flow', () => {
     r.g.vehicles.place(P(), other.pos, 0, 3, true); r.frame(4); expect(C.phase).toBe('arrive'); press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(C.phase).toBe('launch'); expect(set).toBeNull();
     let home = 0; m.roamWaiting = true; m.driveOn = () => { home++; }; press(r, 'back'); expect(home).toBe(1); delete m.roamWaiting; delete m.driveOn; delete m.goal; delete m.setGoal; r.pad.override = null;
   }, SLOW);
+  test('RESTART in the middle of a crash: the same crash again, and nothing earned is lost', async () => {
+    const r = await crashRig(O), C = r.crash.crash, host = (r.crash as any).m, d = r.g.save.d; d.events = {}; r.start('crash'); const s = C.sites.find((x) => x.id === 'four-way')!; r.pad.override = { ...GAS }; r.g.vehicles.place(r.g.vehicles.player, s.pos, 0, 3, true); r.frame(4); expect(C.phase).toBe('arrive'); expect(d.events['crash-four-way'], 'visited').toBeTruthy(); expect(siteCards(r.g).find((c) => c.id === 'four-way')!.visited).toBe(true);
+    press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.until(() => C.bill > 30_000_000 || C.phase === 'bill', 60); expect(C.phase).toBe('crash'); const bill = C.bill, medal = C.medal;
+    // what the pause menu does: startRun with the same event, which clears first (twice)
+    r.crash.clear(); r.crash.clear(); host.fromMenu = false; r.crash.begin(host.event, true); r.frame(2); expect(C.phase).toBe('launch'); expect(r.crash.site!.id).toBe('four-way'); expect(C.bill).toBeLessThan(200_000); expect(d.events['crash-four-way'].best).toBe(bill); expect(d.events['crash-four-way'].stars).toBe(medal);
+    // and from the menu it is the open city
+    r.crash.clear(); host.fromMenu = true; r.crash.begin(host.event, true); expect(C.phase).toBe('cruise'); delete host.fromMenu; r.pad.override = null;
+  }, SLOW);
+  test('a crash that has run dry offers DONE', async () => {
+    const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 6, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(C.over).toBeFalsy(); expect(r.until(() => !!C.over || C.phase === 'bill', 80)).toBe(true); expect(C.phase).toBe('crash'); press(r, 'bank'); expect(C.phase).toBe('bill'); expect(C.over).toBe(false); r.pad.override = null;
+  }, SLOW);
   test('a step is done when its target goes up, whoever did it', async () => {
     const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 4, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(C.plan[1].done).toBe(false); const t = r.g.vehicles.list.find((v) => v.def.id === 'tanker')!; expect(t).toBeTruthy();
-    const b = C.bill; r.g.vehicles.wreck(t, 0, 'explosion', 2); r.frame(3); expect(C.plan[1].done).toBe(true); expect(C.bill).toBeGreaterThan(b + 700_000);
+    const b = C.bill; r.g.vehicles.wreck(t, 0, 'setpiece', 2); r.frame(3); expect(C.plan[1].done).toBe(true); expect(C.bill).toBeGreaterThan(b + 700_000);
   }, SLOW);
   test('a wreck that lies still gets going again while there is still something to hit', async () => {
     const r = await crashRig(O), C = r.crash.crash, P = () => r.g.vehicles.player; r.start('crash-four-way', 6, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; let still = 0, worst = 0; r.until(() => { if (r.crash.feed.on) { still = Math.hypot(P().vel.x, P().vel.z) < 1.6 && !r.crash.director.away ? still + 1 / 60 : 0; worst = Math.max(worst, still * r.g.time.scale); } return C.phase === 'bill'; }, 80); expect(worst).toBeLessThan(3.2); r.pad.override = null;

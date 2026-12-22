@@ -66,7 +66,7 @@ export function openSea(T: Terrain): Uint8Array {
 }
 export class Horizon {
   readonly root = new THREE.Group(); private boats: Boat[] = []; private rows: Row[] = []; private iA: THREE.InstancedBufferAttribute | null = null; private bandU = { uPx: { value: 0.0016 } }; private t = 0;
-  private wet = new Map<number, number>(); private pools: { p: P2[]; y: number; box: number[] }[] = [];
+  /** Vehicles in the water: seconds in deep water, and when the next spray is due. */ private wet = new Map<number, number>(); private spray = new Map<number, number>(); private clock = 0; private pools: { p: P2[]; y: number; box: number[] }[] = [];
   constructor(private g: Partial<Game>, private terrain: Terrain, waters: readonly { p: readonly P2[]; y: number }[] = []) {
     this.root.name = 'horizon'; for (const w of waters) { const xs = w.p.map((q) => q[0]), zs = w.p.map((q) => q[1]); this.pools.push({ p: [...w.p], y: w.y, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); }
   }
@@ -87,14 +87,16 @@ export class Horizon {
     if (this.terrain.isDry(x, z)) return null; return !this.terrain.solidAt(x, z) || this.terrain.groundY(x, z) < SEA_Y - 0.3 ? SEA_Y : null;
   }
   fixedUpdate(dt: number): void {
-    const g = this.g, list = g.vehicles?.list; if (!list) return;
+    const g = this.g, list = g.vehicles?.list; if (!list) return; this.clock += dt;
     for (const v of list) {
       const was = this.wet.get(v.id), y = v.pos.y < 60 ? this.waterAt(v.pos.x, v.pos.z) : null, deep = y === null ? -1 : y - v.pos.y; if (deep < 0.1) { if (was !== undefined && deep < -0.8) this.wet.delete(v.id); continue; }
       if (was === undefined) { this.wet.set(v.id, 0); if (deep > 6) continue; const p = { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, k = Math.min(2.4, 0.8 + Math.hypot(v.vel.x, v.vel.y, v.vel.z) / 22); g.fx?.burst('splash', p, { power: k * 1.4, vel: { x: v.vel.x * 0.3, y: 9, z: v.vel.z * 0.3 } }); g.fx?.burst('water', p, { power: k, count: 34, vel: { x: v.vel.x * 0.25, y: 11, z: v.vel.z * 0.25 } }); g.audio?.play('splash', { pos: p, vol: 1 }); if (v.kind === 'player') g.fx?.shake(0.35); }
-      const t = (this.wet.get(v.id) ?? 0) + dt; this.wet.set(v.id, t); const kg = v.def.handling.mass * v.mods.mass, d = Math.min(1, deep / 1.2) * dt; F.x = -v.vel.x * kg * 3.2 * d; F.y = (15 - v.vel.y * 3.5) * kg * d; F.z = -v.vel.z * kg * 3.2 * d; g.vehicles!.kick(v, F); // slow, and it floats for a moment
-      if (t > 0.9 && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
+      // thick from the first metre: wading at the beach is slow, further out the car stops, floats for a moment and is written off
+      const kg = v.def.handling.mass * v.mods.mass, rate = (1.7 + 2.8 * Math.min(1, deep / 0.6)) * dt, up = Math.min(1, deep / 1.2) * dt, t = (this.wet.get(v.id) ?? 0) + (deep > 0.55 ? dt : 0); this.wet.set(v.id, t); F.x = -v.vel.x * kg * rate; F.y = (15 - v.vel.y * 3.5) * kg * up; F.z = -v.vel.z * kg * rate; g.vehicles!.kick(v, F);
+      const speed = Math.hypot(v.vel.x, v.vel.z), next = this.spray.get(v.id) ?? 0; if (speed > 3 && this.clock >= next && deep < 3) { this.spray.set(v.id, this.clock + (v.kind === 'player' ? 0.09 : 0.2)); const side = this.clock * 40 % 2 < 1 ? 1 : -1, w = v.def.half.x * v.mods.scale * side; g.fx?.burst('splash', { x: v.pos.x + v.right.x * w + v.fwd.x * 1.5, y: y! + 0.15, z: v.pos.z + v.right.z * w + v.fwd.z * 1.5 }, { power: Math.min(1.8, 0.5 + speed / 24), vel: { x: v.right.x * side * speed * 0.22 + v.vel.x * 0.3, y: 3 + speed * 0.16, z: v.right.z * side * speed * 0.22 + v.vel.z * 0.3 } }); }
+      if (t > 0.7 && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
     }
-    if (this.wet.size > 80) this.wet.clear();
+    if (this.wet.size > 80) { this.wet.clear(); this.spray.clear(); }
   }
 
   // ---------------------------------------------------------------- land beyond the map

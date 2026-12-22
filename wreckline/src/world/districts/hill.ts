@@ -11,7 +11,8 @@ import { lengthOf, ribbon, stripe } from '../roads';
 import '../setpieces/hill';
 import { line, put } from './furniture';
 import { hillData } from './hill-data';
-import { DAM, FIRE, hillGraph, hillLand, hillSkyways, LAKE, LOOKOUT, OBSERVATORY, PLATEAU, RUNWAY, SPILL, SPILL_W, TOP_Y } from './hill-road';
+import { DAM, FIRE, hillGraph, hillLand, hillSkyways, LAKE, LOOKOUT, OBSERVATORY, PLATEAU, RUNWAY, SPILL, SPILL_W, TOP_Y, TRAIL } from './hill-road';
+import { wayTo } from './guide';
 import type { DistrictModule } from './index';
 import { Kit } from './kit';
 import { Look, Neon, Pics, Screen, Tube } from './looks';
@@ -30,7 +31,7 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
     countryRoad(b, s.pts, s.halfWidth, { gapsL: gap(-1), gapsR: gap(1) }); for (const w of weak) if (w[1] < L) weakSpot(b, s.pts, w[1], w[2], w[3], s.halfWidth);
     lamps(b, s.pts, s.halfWidth, L, r);
   }
-  junctions(b, g); dam(b, kit, r); spillway(b, r); lookout(b, kit, r); runway(b, kit); fire(b, r); observatory(b, kit); sign(b, kit); forest(b, g, r); roadside(b, kit, g, r);
+  junctions(b, g); dam(b, kit, r); spillway(b, r); lookout(b, kit, r); runway(b, kit); trail(b, kit, r); pointers(b, kit, g); fire(b, r); observatory(b, kit); sign(b, kit); forest(b, g, r); roadside(b, kit, g, r);
   b.spawn('lookout', LOOKOUT.x + 34, LOOKOUT.z - 6, W90 + 0.1, b.groundY(LOOKOUT.x + 34, LOOKOUT.z - 6)); b.spawn('runway', RUNWAY[0].x - 6, RUNWAY[0].z - 1, headingOf(RUNWAY[2].x - RUNWAY[0].x, RUNWAY[2].z - RUNWAY[0].z), RUNWAY[0].y); b.spawn('dam', 800, -150, 0, 54);
   b.anchor('damgate', 785, -197, W90, 230, 13);
   return { steam: kit.steam };
@@ -111,6 +112,38 @@ function runway(b: WorldBuilder, kit: Kit): void {
   for (const o of [-3.4, -1.2, 1.2, 3.4]) place(b, 'fence_wood', RUNWAY, F - 26, o); for (const o of [-4, -2, 0, 2, 4]) place(b, 'crate', RUNWAY, 62, o, o);
   b.ground([P(rows[0], -1), P(rows[0], 1), P(rows[1], 1), P(rows[1], -1)].map((p) => [p.x, p.z] as P2), (x) => rows[0].y + ((rows[0].x - x) / (rows[0].x - rows[1].x)) * (rows[1].y - rows[0].y), true);
 }
+/** Neon arrow in the frame of a sign that looks along -z. turn: 0 = up, + = left for the reader. */
+function arrow(b: WorldBuilder, x: number, y: number, s: number, turn: number, tube: typeof Tube.cyan): void {
+  const D = (a: number, l: number) => ({ x: x + Math.sin(a) * l, y: y + Math.cos(a) * l, z: -0.2 }), tip = D(turn, s), tail = D(turn, -s); b.beam(tail.x, tail.y, tail.z, tip.x, tip.y, tip.z, 0.16, tube); for (const k of [-1, 1]) { const a = turn + Math.PI - k * 0.75; b.beam(tip.x, tip.y, tip.z, tip.x + Math.sin(a) * s, tip.y + Math.cos(a) * s, tip.z, 0.16, tube); }
+}
+/** Lit boards at every road up here: which way to the view, which way to the jump. */
+function pointers(b: WorldBuilder, kit: Kit, g: LaneGraph): void {
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), VIEW = { x: 744, z: 40 }, JUMP = { x: 872, z: 84 }, wood = mat(0x3a2e3a, { gloss: 0.15 });
+  for (const [id, q, way] of [['hill-hairpin', 22, 1], ['hill-hairpin', 112, 1], ['hill-switch', 96, 1], ['hill-switch', 236, 1], ['hill-switch', -34, 1], ['hill-dam', 44, -1], ['hill-dam', -40, -1], ['hill-flood', 60, -1], ['hill-down', 30, 1], ['hill-down', 128, -1], ['hill-down', -60, -1]] as const) {
+    const S = g.segments.filter((s) => s.road === id), s = q < 0 ? S[S.length - 1] : S[0]; if (!s) continue; const L = lengthOf(s.pts), at = q < 0 ? L + q : q; if (at < 8 || at > L - 8) continue; const c = spot(s.pts, at), free = (o: number) => { const e = spot(s.pts, at, o); return [RUNWAY, TRAIL].every((l) => { for (let k = 0; k <= lengthOf(l); k += 4) { const f = spot(l, k); if (Math.hypot(f.x - e.x, f.z - e.z) < 15) return false; } return true; }) && !inPoly([[716, 10], [712, 60], [770, 70], [776, 36], [764, 8]], e.x, e.z); }, off = [1, -1].map((k) => k * way * (s.halfWidth + 5.6)).find(free); if (!off) continue; const p = spot(s.pts, at, off), travel = way > 0 ? c.h : c.h + Math.PI, y = b.groundY(p.x, p.z); if (Math.abs(y - c.y) > 5) continue;
+    const up = wayTo(g, c.x, c.y, c.z, travel, 'HILL ROAD')?.turn ?? 0, close = Math.hypot(c.x - 768, c.z + 8) < 100, turn = (t: { x: number; z: number }) => (close ? wrap(headingOf(t.x - c.x, t.z - c.z) - travel) : up), base = Math.max(y, c.y - 0.5);
+    b.at(p.x, base, p.z, travel + Math.PI - Math.sign(off * way) * 0.16, () => {
+      for (const x of [-3.4, 3.4]) b.box(x, y - base - 0.8, 0, 0.34, 6.6 + base - y, 0.34, Look.wood, { solid: 'wood' }); b.box(0, 2.3, 0, 8.6, 3.4, 0.24, wood, { bottom: true, bevel: 0.05 });
+      kit.letters('VIEW POINT', 1.1, 4.35, -0.2, 0, 0.92, Tube.cyan); arrow(b, -3.35, 4.8, 0.52, turn(VIEW), Tube.cyan); kit.letters('BIG JUMP', 1.1, 2.75, -0.2, 0, 0.92, Tube.amber); arrow(b, -3.35, 3.2, 0.52, turn(JUMP), Tube.amber); b.lamp({ x: 0, y: 4, z: -3, color: Neon.amber, intensity: 0.8, radius: 12, halo: 0 });
+    });
+  }
+}
+/** The way from the view to the jump: a lit track along the rim, with things in it that nobody will miss. */
+function trail(b: WorldBuilder, kit: Kit, r: Rng): void {
+  const L = lengthOf(TRAIL), dirt = withMat(Look.dirt, { col: 0x6e5844, col2: 0x3c3030, variant: 'road' }), road = (q: number): boolean => { const c = spot(TRAIL, q); return c.x > 792 && c.x < 820; };
+  for (const [a, z] of [[0, 36], [68, L]] as const) { ribbon(b, piece(TRAIL, a, z, 4).map((p) => ({ x: p.x, y: b.groundY(p.x, p.z), z: p.z })), 4, dirt, 0.05, false); }
+  for (let q = 5, i = 0; q < L - 4; q += 12, i++) { if (road(q)) continue; const s = i % 2 ? 1 : -1, c = spot(TRAIL, q, s * 4.9), y = b.groundY(c.x, c.z), warm = i % 4 < 2; b.box(c.x, y - 0.3, c.z, 0.3, 1.3, 0.3, Look.wood); b.box(c.x, y + 1, c.z, 0.36, 0.3, 0.36, warm ? Tube.warm : Tube.amber); b.lamp({ x: c.x, y: y + 1.5, z: c.z, color: warm ? 0xffc27a : Neon.amber, intensity: 0.8, radius: 12, halo: 1.3 }); }
+  for (const [q, n] of [[92, 8], [122, 8], [152, 8], [184, 8]] as const) { const p = spot(TRAIL, q, -6.2), c = spot(TRAIL, q + 9, 6.2), py = b.groundY(p.x, p.z), cy = b.groundY(c.x, c.z); for (const [e, y] of [[p, py], [c, cy]] as const) b.beam(e.x, y - 0.5, e.z, e.x, y + 6.3, e.z, 0.2, Look.wood); kit.cable({ x: p.x, y: py + 6.2, z: p.z }, { x: c.x, y: cy + 6.2, z: c.z }, 1.1, { lanterns: n, hues: ['warm', 'pink', 'sodium', 'cyan'] }); }
+  // in the way, on purpose
+  for (const o of [-2.6, 0, 2.6]) { place(b, 'fence_wood', TRAIL, 14, o); place(b, 'fence_wood', TRAIL, L - 34, o); } for (const [q, o] of [[84, -1.4], [84, 0.2], [84, 1.8], [85.4, -0.6], [85.4, 1]] as const) place(b, 'crate', TRAIL, q, o, r.range(-0.3, 0.3)); place(b, 'portable_toilet', TRAIL, 104, 3); place(b, 'portable_toilet', TRAIL, 106, 3.1);
+  for (const [q, o] of [[128, 3.6], [129.6, 3.2], [131, 3.8], [160, -3.4], [161.2, -2.9]] as const) place(b, 'barrel', TRAIL, q, o); for (const q of [140, 146]) { place(b, 'table_umbrella', TRAIL, q, -7.4); for (let k = 0; k < 3; k++) { const c = spot(TRAIL, q + Math.cos(k * 2.1) * 1.7, -7.4 + Math.sin(k * 2.1) * 1.7); put(b, 'cafe_chair', c.x, c.z, k); } } place(b, 'noodle_stall', TRAIL, 168, 8.4, -W90);
+  { const c = spot(TRAIL, 118, -7.6); put(b, 'billboard_small', c.x, c.z, c.h + Math.PI + 0.35); } { const c = spot(TRAIL, L - 58, 7.6); put(b, 'billboard_small', c.x, c.z, c.h + Math.PI - 0.35); } for (const q of [44, 64]) for (const s of [-1, 1]) place(b, 'sign_arrow', TRAIL, q, s * 5.4, 0);
+  // the start of the runway says what it is for
+  const c = spot(RUNWAY, 16), y = b.groundY(c.x, c.z); b.at(c.x, y, c.z, c.h + Math.PI, () => { for (const x of [-9.6, 9.6]) { b.box(x, -0.6, 0, 0.6, 9.4, 0.6, Look.metal, { solid: 'wall' }); b.box(x, 8.8, 0, 0.8, 0.3, 0.8, Tube.magenta); } for (const k of [6.6, 8.5]) b.beam(-9.6, k, 0, 9.6, k, 0, 0.24, Look.metal); kit.letters('STARGAZER', 0, 6.95, -0.35, 0, 1.35, Tube.magenta); kit.letters('FLAT OUT PLEASE', 0, 5.5, -0.2, 0, 0.7, Tube.amber); b.lamp({ x: 0, y: 6, z: -3, color: Neon.magenta, intensity: 0.9, radius: 18, halo: 0 }); });
+  // a mast full of lights over the car park, to be seen from the whole town, and a name for the place
+  const mx = 757, mz = 60, my = b.groundY(mx, mz); b.at(mx, my, mz, W90, () => { for (const s of [-1, 1]) for (const k of [-1, 1]) b.beam(s * 1.1, -0.5, k * 1.1, s * 0.35, 17, k * 0.35, 0.2, Look.metal); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) b.beam(s * (1.1 - i * 0.15), i * 3.4, -1 + i * 0.13, -s * (1 - i * 0.15), i * 3.4 + 3.4, -1 + i * 0.13, 0.1, Look.metal); b.cyl(0, 17, 0, 2.4, 0.5, Look.metalDark, { seg: 10 }); b.cyl(0, 17.5, 0, 2.5, 0.35, Tube.cyan, { seg: 10, cap: false }); b.box(0, 17.6, 0, 1.2, 2.4, 1.2, Tube.warm, { bevel: 0.2 }); b.solid(0, 3, 0, 1.2, 3.4, 1.2, 'wall'); b.lamp({ x: 0, y: 19, z: 0, color: 0xffd9a0, intensity: 1.5, radius: 34, halo: 6 }); });
+  kit.letters('THE EDGE', 741, b.groundY(741, 10) + 4.6, 9, Math.PI + 0.55, 2, Tube.cyan, { frame: true }); for (const s of [-5, 5]) { const x = 741 - Math.cos(0.55) * s, z = 9 + Math.sin(0.55) * s; b.beam(x, b.groundY(x, z) - 0.5, z, x, b.groundY(x, z) + 6, z, 0.3, Look.metal); } b.lamp({ x: 740, y: b.groundY(740, 14) + 4, z: 14, color: Neon.cyan, intensity: 0.8, radius: 18, halo: 0 });
+}
 function observatory(b: WorldBuilder, kit: Kit): void {
   const { x, z } = OBSERVATORY, y = b.groundY(x, z); b.model('ri_dome', x, y - 0.15, z, 0.25); b.solidPoly(Array.from({ length: 10 }, (_, i) => [x + Math.cos((-i / 10) * Math.PI * 2) * 9.6, z + Math.sin((-i / 10) * Math.PI * 2) * 9.6] as P2), y - 1, y + 16, 'wall');
   b.lamp({ x, y: y + 9, z, color: Neon.cyan, intensity: 1.2, radius: 24 }); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; b.lamp({ x: x + Math.cos(a) * 11, y: y + 3.5, z: z + Math.sin(a) * 11, color: 0xffc27a, intensity: 0.8, radius: 9 }); put(b, 'planter', x + Math.cos(a) * 14, z + Math.sin(a) * 14, a); }
@@ -135,10 +168,10 @@ function forest(b: WorldBuilder, g: LaneGraph, r: Rng): void {
   for (let z = -412; z < 372; z += 13) for (let x = 590; x < 1000; x += 13) {
     const px = x + r.range(-6, 6), pz = z + r.range(-6, 6), wood = 0.5 + 0.5 * Math.sin(px * 0.019 + 1.7) * Math.cos(pz * 0.023) + 0.25 * Math.sin(px * 0.051 + pz * 0.037); if (r.next() > 0.22 + wood * 0.62) continue;
     if (pz > 300 && px > 700 && r.chance(0.6)) continue; if (Math.hypot((px - LAKE.x) / LAKE.rx, (pz - LAKE.z) / LAKE.rz) < 1.16 || inPoly(PLATEAU, px, pz) || Math.hypot(px - OBSERVATORY.x, pz - OBSERVATORY.z) < 24) continue; if (px < 660 && pz > 104 && pz < 218) continue; // the big sign
-    if (px < 636 && pz > -20 && pz < 262) continue; if (!far(SPILL, px, pz, SPILL_W + 6) || !far(FIRE, px, pz, 9) || !far(RUNWAY, px, pz, 12) || (pz < -120 && pz > -274 && px > 762 && px < 814)) continue; N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if (l && l.dist < 13.5) continue; if (T && !T.solidAt(px, pz)) continue;
+    if (px < 636 && pz > -20 && pz < 262) continue; if (!far(SPILL, px, pz, SPILL_W + 6) || !far(FIRE, px, pz, 9) || !far(TRAIL, px, pz, 8.5) || !far(RUNWAY, px, pz, 12) || (pz < -120 && pz > -274 && px > 762 && px < 814)) continue; N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if (l && l.dist < 13.5) continue; if (T && !T.solidAt(px, pz)) continue;
     const s = r.range(0.8, 1.35), k = r.pick(kinds); b.model(k, px, N.y - 0.35, pz, r.range(0, 6.28), { scale: s }); b.solid(px, N.y + 2.5, pz, 0.34 * s, 3, 0.34 * s, 'wall'); n++;
   }
-  for (let i = 0; i < 70; i++) { const px = r.range(600, 960), pz = r.range(-400, 330); N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if ((l && l.dist < 12.5) || !far(RUNWAY, px, pz, 13) || !far(FIRE, px, pz, 9) || !far(SPILL, px, pz, 16) || inPoly(PLATEAU, px, pz) || (px < 636 && pz > -20 && pz < 262)) continue; const s = r.range(0.9, 2.6); b.model(r.chance(0.5) ? 'ri_rock_a' : 'ri_rock_b', px, N.y - 0.3 * s, pz, r.range(0, 6), { scale: s }); b.solid(px, N.y + 0.3 * s, pz, 1.1 * s, 0.9 * s, 0.9 * s, 'wall'); } void n;
+  for (let i = 0; i < 70; i++) { const px = r.range(600, 960), pz = r.range(-400, 330); N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if ((l && l.dist < 12.5) || !far(RUNWAY, px, pz, 13) || !far(TRAIL, px, pz, 9) || !far(FIRE, px, pz, 9) || !far(SPILL, px, pz, 16) || inPoly(PLATEAU, px, pz) || (px < 636 && pz > -20 && pz < 262)) continue; const s = r.range(0.9, 2.6); b.model(r.chance(0.5) ? 'ri_rock_a' : 'ri_rock_b', px, N.y - 0.3 * s, pz, r.range(0, 6), { scale: s }); b.solid(px, N.y + 0.3 * s, pz, 1.1 * s, 0.9 * s, 0.9 * s, 'wall'); } void n;
 }
 function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, r: Rng): void {
   const seg = (id: string, i = 0) => g.segments.filter((s) => s.road === id)[i], put2 = (id: string, t: string, q: number, off: number, turn = 0) => { const s = seg(id); if (s && q < lengthOf(s.pts)) place(b, t, s.pts, q, off, turn); };

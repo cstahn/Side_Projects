@@ -53,6 +53,8 @@ const L = {
   star: [['STAR {n}', 'The accountants are sweating'], ['STAR {n}', 'Another zero, please']],
   // ---- roam
   roam: [['FREE ROAM', 'Nothing here is load-bearing. Probably'], ['FREE ROAM', 'Demolition starts at dawn. Get ahead']],
+  tooFar: [['TOO FAR', 'Get closer to {n}, then flash'], ['TOO FAR', '{n} cannot see your lights']],
+  arrived: [['YOU ARE HERE', '{n}'], ['ARRIVED', '{n}'], ['END OF THE LINE', '{n}']],
   rush: [['MIDNIGHT RUSH', 'Two minutes. Bank everything'], ['MIDNIGHT RUSH', 'Two minutes to ruin a city']],
   minute: [['1 MINUTE', 'Half the time, twice the damage'], ['1 MINUTE', 'Panic politely']],
 } satisfies Record<string, readonly Line[]>;

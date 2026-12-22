@@ -34,7 +34,7 @@ test('a wreck that slides over the finish line has finished', async () => {
 }, SLOW);
 
 test('the others are home: last orders, then the lights go out', async () => {
-  const r = await rig(), v = r.modes.view; pedals(r, { brake: 0 }); r.start('race', 'race-glass'); r.until(() => v.phase === 'play', 9); for (const q of race(r).racers) if (!q.you) { q.done = q.e.finished = true; q.e.time = 1; } r.secs(1); expect(v.timeLeft).toBeGreaterThan(50); expect(r.until(() => v.phase === 'results', 75)).toBe(true); expect(r.modes.result!.stars).toBeLessThanOrEqual(1); expect(r.modes.result!.place).toBe(6);
+  const r = await rig(), v = r.modes.view; pedals(r, { brake: 0 }); r.start('race', 'race-glass'); r.until(() => v.phase === 'play', 9); for (const q of race(r).racers) if (!q.you) { q.done = q.e.finished = true; q.e.time = 1; } r.secs(1); expect(v.timeLeft).toBeNull(); expect(v.race!.finishIn).toBeGreaterThan(50); expect(r.until(() => v.phase === 'results', 75)).toBe(true); expect(r.modes.result!.stars).toBe(0); expect(r.modes.result!.place).toBe(6);
 }, SLOW);
 
 test('no nagging: any direction is fine; reset puts you on a road, facing the next checkpoint', async () => {
