@@ -10,7 +10,7 @@ import { detail, rr, sgn } from './shared';
 
 export interface BurstOpts { dir?: V3; vel?: V3; power?: number; color?: number; count?: number; size?: number }
 const ZERO: V3 = { x: 0, y: 0, z: 0 }, UP: V3 = { x: 0, y: 1, z: 0 }, FAN: V3 = { x: 0, y: .42, z: 0 }, NONE: BurstOpts = {}, tc = new THREE.Color();
-const PLASTIC: Record<string, readonly number[]> = { cone: [0xff6a1e, 0xff8f3c, 0xff5a2a, 0xf4f0ea], barrier: [0xff3a22, 0xe02a1c, 0xf4f0ea, 0xf4f0ea], tyre_stack: [0x24242c, 0x1a1a20, 0x33323c], portable_toilet: [0x2a7fff, 0x5fa0ff, 0xe8eef8], swan: [0xffffff, 0xffd9ec, 0xff9ccb], pipe_stack: [0xff7a1c, 0x14a59b, 0xffc21a] }, PAPER = [0xf4f7ff, 0xffe9c4, 0xbfe9ff], LEAF = [0x5f8f3a, 0xb7832e, 0x3f7f4a, 0xc9562e], CONF = [0xff2e9a, 0x29e0ff, 0xffd23c, 0x7dff6a, 0xf4f7ff, 0xff7a2e], FRUIT = [0xff6a1e, 0xffc62e, 0xe0342e, 0x8fd13a];
+const PLASTIC: Record<string, readonly number[]> = { cone: [0xff6a1e, 0xff8f3c, 0xff5a2a, 0xf4f0ea], barrier: [0xff5a10, 0xff7a3a, 0xf6f3ea], tyre_stack: [0x24242c, 0x1a1a20, 0x33323c], portable_toilet: [0x2a7fff, 0x5fa0ff, 0xe8eef8], swan: [0xffffff, 0xffd9ec, 0xff9ccb], pipe_stack: [0xff7a1c, 0x14a59b, 0xffc21a] }, PAPER = [0xf4f7ff, 0xffe9c4, 0xbfe9ff], LEAF = [0x5f8f3a, 0xb7832e, 0x3f7f4a, 0xc9562e], CONF = [0xff2e9a, 0x29e0ff, 0xffd23c, 0x7dff6a, 0xf4f7ff, 0xff7a2e], FRUIT = [0xff6a1e, 0xffc62e, 0xe0342e, 0x8fd13a];
 
 export class Bursts {
   constructor(private g: Game, readonly sp: Sprites, readonly ch: Chips, readonly de: Decals, private wet: () => number) {}

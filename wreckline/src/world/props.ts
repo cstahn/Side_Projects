@@ -68,10 +68,10 @@ class Store {
     if (i > this.I.length) { this.I = up(this.I, Math.max(i, Math.ceil(this.I.length * 1.6))); grew = true; } return grew;
   }
   /** Everything but the pose: colour (tinted where it is paint), material, texture. */
-  skin(m: PackedMesh, r: number, g: number, b: number, glow: number): void {
+  skin(m: PackedMesh, r: number, g: number, b: number, glow: number, burst = false): void {
     const n = m.geometry.attributes.position.count, v = this.nv, c = arr(m, 'aCol') as Uint8Array, a = arr(m, 'aMat') as Uint8Array, dyed = r < .999 || g < .999 || b < .999; this.C.set(c, v * 4); this.A.set(a, v * 4); this.U.set(arr(m, 'uv') as Float32Array, v * 2); this.D.set(arr(m, 'aCol2') as Uint8Array, v * 4);
     if (dyed || glow < 1) for (let i = 0; i < n; i++) { const o = (v + i) * 4, k = a[i * 4]; if (dyed && k === 1) { this.C[o] = tone(c[i * 4], r); this.C[o + 1] = tone(c[i * 4 + 1], g); this.C[o + 2] = tone(c[i * 4 + 2], b); } if (glow < 1 && (k === 7 || k === 10)) this.A[o + 2] = a[i * 4 + 2] * glow; }
-    const ix = m.geometry.index!.array, at = this.ni; for (let i = 0; i < ix.length; i++) this.I[at + i] = ix[i] + v; this.nv += n; this.ni += ix.length;
+    const ix = m.geometry.index!.array; let at = this.ni; for (let i = 0; i < ix.length; i += 3) { const o = ix[i] * 4; if (burst && a[o] === 7 && c[o] > 90 && c[o] < 200 && c[o + 2] > 225) continue; /* the pale lit panes of a phone box fly as shards, the frame tumbles empty */ this.I[at++] = ix[i] + v; this.I[at++] = ix[i + 1] + v; this.I[at++] = ix[i + 2] + v; } this.nv += n; this.ni = at;
   }
   /** Transform a mesh into the store at vertex v. m = column-major 3x3 (with scale) and position. */
   pose(m: PackedMesh, v: number, T: Float32Array, s: number): void {
@@ -491,7 +491,7 @@ export class Props implements IProps {
     for (const [i, l] of this.light.entries()) if (l.on && l.piece.mesh) { const g = l.piece.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; sign(-(i + 1) - l.uid * 100); if (!l.rest || l.age > l.life) awake = true; }
     if (n !== this.soupN) { this.soupN = n; changed = true; } if (!n) { if (this.soupMesh) this.soupMesh.visible = false; return; } if (!changed && !awake && this.soupStill) return; this.soupStill = !awake;
     const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(true); if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; } }
-    if (changed) { S.nv = S.ni = 0; for (const r of this.rigid) if (r.on && r.mesh.mesh) S.skin(r.mesh.mesh, r.r, r.g, r.b, r.glow); for (const l of this.light) if (l.on && l.piece.mesh) S.skin(l.piece.mesh, l.r, l.g, l.b, 1); }
+    if (changed) { S.nv = S.ni = 0; for (const r of this.rigid) if (r.on && r.mesh.mesh) S.skin(r.mesh.mesh, r.r, r.g, r.b, r.glow, r.kind < 0); for (const l of this.light) if (l.on && l.piece.mesh) S.skin(l.piece.mesh, l.r, l.g, l.b, 1); }
     let at = 0; for (const r of this.rigid) {
       if (!r.on || !r.mesh.mesh) continue; const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.hypot(TQ.x, TQ.y, TQ.z, TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * this.lensGap(ax, ay, az, r.mesh.size), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
       rotate(A, TQ, set3(A, r.dx, r.dy * z, r.dz)); mat3(T, TQ, s, ax + A.x, ay + A.y, az + A.z); S.pose(r.mesh.mesh, at, T, s); at += r.mesh.mesh.geometry.attributes.position.count;
