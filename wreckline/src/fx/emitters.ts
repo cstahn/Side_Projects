@@ -143,7 +143,7 @@ export class Emitters {
   }
   /** Banks of low mist drifting through the street in fog; they catch every neon colour they pass. */
   private banks(dt: number, fog: number): void {
-    if (fog < .3) return; this.bank += dt * 5.5 * smooth(.3, 1, fog) * this.budget; const c = this.g.gfx.camera, e = c.matrixWorld.elements; while (this.bank > 1) { this.bank--; const a = Math.atan2(-e[8], -e[10]) + sgn() * 1.0, r = rr(9, 46), x = c.position.x + Math.sin(a) * r, z = c.position.z + Math.cos(a) * r, s = rr(2.4, 4.6); this.sp.add(T.SMOKE, x, this.g.world.groundY(x, z) + rr(.5, 1.7), z, sgn() * .5, .05, sgn() * .5, rr(3.5, 6), s, s * 1.5, .75, .78, .88, .20, .2, 0); }
+    if (fog < .3) return; this.bank += dt * 5.5 * smooth(.3, 1, fog) * this.budget; const c = this.g.gfx.camera, e = c.matrixWorld.elements; while (this.bank > 1) { this.bank--; const a = Math.atan2(-e[8], -e[10]) + sgn() * 1.0, r = rr(9, 46), x = c.position.x + Math.sin(a) * r, z = c.position.z + Math.cos(a) * r, s = rr(2.4, 4.6), lane = this.g.world.nearestLane({ x, y: c.position.y, z }, 16); if (lane && lane.dist < 2.3 + s * .8) continue; /* beside the road, never on it */ this.sp.add(T.SMOKE, x, this.g.world.groundY(x, z) + rr(.5, 1.7), z, sgn() * .5, .05, sgn() * .5, rr(3.5, 6), s, s * 1.5, .75, .78, .88, .20, .2, 0); }
   }
   /** Extra steam source, for scenery and set pieces that want one. */
   addVent(x: number, y: number, z: number, s = 1): void { (this.vents ??= []).push({ x, y, z, acc: 0, s }); }
