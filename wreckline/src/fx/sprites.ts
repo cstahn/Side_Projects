@@ -71,7 +71,7 @@ const FRAG = /* glsl */`
       if(vT==${T.BALL}){
         float heat=vM.z; float eat=mix(-.05,.80,smoothstep(.25,1.,age)); a=smoothstep(eat,eat+mix(.52,.34,smoothstep(.0,.3,age)),t.a*(.55+.7*t.b))*vC.a*ground;
         /* patches cool at different moments; what has cooled is soot, lit by what still burns */
-        /* and every billow is deepest in its middle: its rim and its creases are the first to go from white to orange to red */ vec2 nn=t.rg*2.-1.; float rim=1.-sqrt(max(0.,1.-dot(nn,nn))); float h=heat*1.36-t.b*mix(1.15,.46,clamp(heat,0.,1.))+(t.a-.6)*.36*heat-rim*.62*min(heat,1.15); vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
+        /* and every billow is deepest in its middle: its rim and its creases are the first to go from white to orange to red */ vec2 nn=t.rg*2.-1.; float rim=1.-sqrt(max(0.,1.-dot(nn,nn))); float hc=clamp(heat,0.,1.), h=heat*1.36-t.b*mix(.80,.46,hc)-.17*(1.-hc)+(t.a-.6)*.36*heat-rim*.62*min(heat,1.15); vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
         c=vC.rgb*puffLight(t)*a*soot+vec3(.75,.12,.012)*smoothstep(.05,.55,heat)*(1.-t.b)*a*soot; c+=e*a*(1.-vHz.a*.6); c=mix(c,vHz.rgb*a,vHz.a*.8);
       } else if(vT==${T.MIST}){ vec4 f=texture2D(tPuff,vUv*3.7+vM.w); float g=t.a*(.35+.65*t.b)*(.45+1.1*f.b*f.b); a=smoothstep(age*.30,age*.30+.95,g*2.3)*vC.a*ground; c=vC.rgb*(vAmb+vL*(.75+.55*max(0.,.3-vDir.z)))*a; c=mix(c,vHz.rgb*a,vHz.a); }
       else { float eat=mix(-.15,.62,age*age); a=smoothstep(eat,eat+.75,t.a*(.62+.5*t.b))*vC.a*ground; c=vC.rgb*puffLight(t)*a; c=mix(c,vHz.rgb*a,vHz.a); }
