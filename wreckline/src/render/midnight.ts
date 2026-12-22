@@ -50,7 +50,7 @@ const VERT = /* glsl */`
   varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; varying vec3 vPaint;
   ${COMMON}
   #ifdef CAR
-    uniform mat4 uPart[${PARTS}]; uniform vec3 uPaintA, uPaintB; uniform vec4 uState; attribute float aDmg; flat varying vec4 vState;
+    uniform mat4 uPart[${PARTS}]; uniform vec3 uPaintA, uPaintB; uniform vec4 uState; attribute float aDmg; flat varying vec4 vState; varying vec3 vO;
   #endif
   #ifdef POD
     uniform vec3 uPiv[4]; attribute vec3 iPaintA, iPaintB; attribute vec4 iState; /* spin, steer, brake, seed */ flat varying vec4 vState;
@@ -69,7 +69,7 @@ const VERT = /* glsl */`
   void main(){
     vec3 p=position, n=normal; vKind=int(aMat.x+.5); vSurf=vec3(aMat.y/255., aMat.z/255., aMat.w); vCol=toLin(aCol.rgb); vAo=aCol.a; vDmg=0.; vPaint=vec3(1.);
     #ifdef CAR
-      mat4 pm=uPart[int(aMat.w+.5)]; p=(pm*vec4(p,1.)).xyz; n=mat3(pm)*n; vDmg=aDmg; vState=uState;
+      mat4 pm=uPart[int(aMat.w+.5)]; p=(pm*vec4(p,1.)).xyz; n=mat3(pm)*n; vDmg=aDmg; vState=uState; vO=p;
       if(vKind==1) vCol*=uPaintA; else if(vKind==2) vCol*=uPaintB;
     #endif
     #ifdef POD
@@ -118,6 +118,15 @@ const FRAG = /* glsl */`
   uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
   uniform vec4 uHeadP; uniform vec3 uHeadD, uHeadC;
 
+  #ifdef CAR
+    varying vec3 vO; uniform vec3 uChar; /* burnt at the bonnet 0..1, burnt all over 0..1, still glowing 0..1 */
+    float vn2(vec2 p){ vec2 i=floor(p), f=p-i; f*=f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y); }
+    /* a star of cracks round every hit: long rays, broken rings between them, white dust in the middle. Fixed to the glass, so it does not crawl when the car moves */
+    float cracks(vec2 q, float dmg){
+      vec2 g=floor(q/.62), h=vec2(hash(g+3.7),hash(g+9.1)); vec2 d=q-(g+.32+.36*h)*.62; float r=length(d), px=max(fwidth(q.x)+fwidth(q.y),.0015), k=9.+floor(h.x*5.), s=atan(d.y,d.x)*k/6.2832+h.y; float id=floor(s), side=(.5-abs(fract(s)-.5))*r*6.2832/k, rnd=hash(vec2(id,h.x*31.));
+      float ray=smoothstep(px*1.5,px*.3,side)*step(r,(.10+.24*rnd)*(.5+dmg)); float ring=smoothstep(px*1.4,px*.3,abs(fract(r*15.+rnd*.7)-.5)/15.)*step(.45,hash(vec2(floor(r*15.+rnd*.7),id)))*step(r,.19*(.5+dmg));
+      return min(1.,ray+ring*.8+smoothstep(.055*dmg,.0,r))*smoothstep(.31,.24,r); }
+  #endif
   float shadow(vec3 w, vec3 n){
     if(uShOn<.5||uMirror>.5) return 1.;
     vec3 a=(uShMA*vec4(w+n*.06,1.)).xyz; vec2 e=abs(a.xy-.5);
@@ -135,7 +144,7 @@ const FRAG = /* glsl */`
     float ry=max(abs(r.y),.07); float dist=(up>.5?max(1.,g+7.5-w.y):max(.15,w.y-g))/ry; dist=min(dist,46.);
     vec3 L=lampAt(w.xz+r.xz*dist).rgb*uLampK*uNight; float fade=exp(-dist*.028);
     float pk=max(L.r,max(L.g,L.b));
-    vec3 lamps=L*mix(pk*pk*1.6,.55,rough)*fade*1.5;
+    vec3 lamps=L*mix(pk*pk*1.6,.55,rough)*fade*1.5; float lk=max(lamps.r,max(lamps.g,lamps.b)); lamps/=1.+max(0.,lk-.9)*.62; /* the square makes streaks crisp, but right under a strong lamp it ran away and painted whole cars yellow */
     vec3 ground=(uAmbUp*.25+L*.22)*vec3(.55,.55,.65);
     return mix(ground,sky*(1.-.35*pk)+lamps,smoothstep(-.06,.06,r.y));
   }
@@ -146,6 +155,8 @@ const FRAG = /* glsl */`
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
     vec3 V=normalize(cameraPosition-vW); int kind=vKind; vec3 alb=vCol; float gloss=vSurf.x, glow=0.; vec3 emit=vec3(0.); float metal=0., f0=.04; float wetMask=0.;
     #ifdef CAR
+      /* flat coordinates on whichever side of the body this is, so scratches, cracks and soot stay put and never smear */
+      vec2 sO=vec2(0.); if(vDmg>.02||uChar.x+uChar.y>.01){ vec3 on=abs(cross(dFdx(vO),dFdy(vO))); sO=on.x>max(on.y,on.z)?vO.zy:on.y>on.z?vO.zx+7.3:vO.xy+3.1; }
       if(vDmg>.02){ vec3 fN=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fN,V)<0.) fN=-fN; N=normalize(mix(N,fN,clamp(vDmg*1.4,0.,.85))); }
     #endif
     #ifdef DETAIL
@@ -169,13 +180,15 @@ const FRAG = /* glsl */`
     #endif
     if(kind==${Kind.PAINT}||kind==${Kind.PAINT2}){ f0=.07; gloss=max(gloss,.82);
       #ifdef CAR
-        float sc=smoothstep(.25,.9,vDmg); alb=mix(alb,vec3(.30,.29,.33),sc*.75); gloss*=1.-.45*sc; metal=sc*.4;
+        if(vDmg>.02){ /* hit metal: paint cracks off in ragged flakes, dark primer at the edge, bare steel and long scratches inside */
+          float s1=vn2(sO*vec2(5.,11.)), s2=vn2(sO*vec2(13.,43.)+5.), q=vDmg*1.15+(s1-.5)*.62+(s2-.5)*.34; float worn=smoothstep(.10,.46,q), bare=smoothstep(.52,.60,q);
+          alb=mix(alb,alb*.55+vec3(.02,.018,.02),worn*.7*(1.-bare)); alb=mix(alb,vec3(.05,.045,.05),smoothstep(.45,.53,q)*(1.-bare)); alb=mix(alb,vec3(.40,.39,.42)*(.62+.6*s2),bare); gloss*=1.-.5*worn; metal=bare*.55; }
       #endif
     }
     else if(kind==${Kind.METAL}){ metal=.9; }
     else if(kind==${Kind.GLASS}){ f0=.10; gloss=1.; alb*=.35;
       #ifdef CAR
-        if(vDmg>.04){ vec2 q=vW.xz*9.+vW.y*7.; float cr=smoothstep(.06,.0,abs(fract(q.x+hash(floor(q))*.7)-.5)*vDmg)+smoothstep(.05,0.,abs(fract(q.y*1.3+hash(floor(q.yx)))-.5)*vDmg); alb+=vec3(.55,.65,.75)*min(1.,cr)*vDmg; gloss=.6; }
+        if(vDmg>.04){ float cr=cracks(sO,min(1.,vDmg*1.3)); alb+=vec3(.55,.65,.75)*cr*min(1.,vDmg*2.); gloss=mix(.85,.35,cr); }
       #endif
     }
     else if(kind==${Kind.GLOW}){ float fl=1.;
@@ -197,6 +210,12 @@ const FRAG = /* glsl */`
     }
     else if(kind==${Kind.WATER}){ f0=.04; gloss=1.; vec2 q=vW.xz; float t=uTime; vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7)+.6*cos(q.x*.9+q.y*.5+t*2.1), cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6)+.6*cos(q.y*.8-q.x*.6+t*1.9)); N=normalize(vec3(g.x*.035,1.,g.y*.035)); }
 
+    #ifdef CAR
+      /* fire: soot creeps back from the bonnet with a brown edge of blistered paint; a blast leaves a black shell with thin seams that still glow */
+      if(uChar.x+uChar.y>.01){ float n=.55*vn2(sO*2.3)+.30*vn2(sO*6.7+3.)+.15*vn2(sO*19.); float s=max(uChar.y,uChar.x*smoothstep(1.3,-1.5,vO.z)); s=smoothstep(.0,.42,s*1.42-n*.74);
+        float ash=.6*vn2(sO*3.7+11.)+.4*vn2(sO*11.+2.); alb=mix(alb,vec3(.20,.10,.06)*(.5+n),min(1.,s*(1.-s)*3.4)); alb=mix(alb,mix(vec3(.012,.011,.012),mix(vec3(.060,.036,.026),vec3(.062,.058,.062),n),smoothstep(.40,.95,ash))*(kind==${Kind.GLASS}?.35:1.),s*.95); gloss*=1.-.62*s; metal*=1.-.8*s; f0=mix(f0,.05,s); emit*=1.-.92*s;
+        float glow1=smoothstep(.50,.92,1.-ash)*smoothstep(1.5,.35,vO.y); emit+=(vec3(1.5,.19,.014)*glow1*glow1+vec3(2.2,.62,.09)*smoothstep(.05,.0,abs(n-.5))*glow1)*(.75+.25*sin(uTime*6.+vO.z*4.))*uChar.z*uChar.z*s; }
+    #endif
     float wetUp=uWet*smoothstep(.35,.9,N.y);
     #if !defined(CAR)&&!defined(POD)
       if(kind!=${Kind.WATER}&&kind!=${Kind.SCREEN}){ alb*=1.-.42*wetUp*(1.-gloss*.5); gloss=max(gloss,wetUp*.55); }
@@ -225,6 +244,10 @@ const FRAG = /* glsl */`
     if(uMirror<.5){
       vec3 pl=vec3(0.); for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); pl+=uPLc[i]*a*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
       /* however many blasts go off, together they brighten a surface, they never erase it */ light+=pl/(1.+max(pl.r,max(pl.g,pl.b))*.42); spec=min(spec,vec3(3.));
+      #if defined(CAR)||defined(POD)
+        spec*=.6; /* glossy paint next to a fire: a highlight, not a white car */
+      #endif
+
       vec3 hd=vW-uHeadP.xyz; float hr=length(hd); if(uHeadP.w>0.&&hr<95.){ vec3 L=hd/hr; float side=dot(L,normalize(vec3(-uHeadD.z,0.,uHeadD.x))); float ahead=dot(L,uHeadD);
         float cone=smoothstep(.80,.985,ahead)*(.72+.28*cos(side*14.)); float ev=(L.y-uHeadD.y); cone*=smoothstep(.16,-.02,ev); light+=uHeadC*uHeadP.w*cone*(1./(1.+hr*hr*.0028))*smoothstep(95.,45.,hr)*smoothstep(-2.,16.,hr)*mix(.55,1.,step(.6,N.y))*(max(0.,dot(N,-L))*.9+.22*max(0.,N.y))*uNight; spec+=uHeadC*cone*uHeadP.w*.0; }
     }
@@ -279,7 +302,7 @@ export function midnight(variant: Variant, opts: { ifx?: boolean; side?: THREE.S
   const key = `${variant}|${!!opts.ifx}|${opts.side ?? 0}`, own = variant === 'car' || variant === 'pod';
   if (!own && cache.has(key)) return cache.get(key)!;
   const extra: Record<string, THREE.IUniform> = variant === 'car' ? {
-    uPart: { value: identityParts() }, uPaintA: { value: new THREE.Color(0xff3b2f) }, uPaintB: { value: new THREE.Color(0xf4f7ff) }, uState: { value: new THREE.Vector4(1, 0, 0, 0) },
+    uPart: { value: identityParts() }, uPaintA: { value: new THREE.Color(0xff3b2f) }, uPaintB: { value: new THREE.Color(0xf4f7ff) }, uState: { value: new THREE.Vector4(1, 0, 0, 0) }, uChar: { value: new THREE.Vector3() },
   } : variant === 'pod' ? { uPiv: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } } : {};
   const uniforms = { ...U, ...extra } as Record<string, THREE.IUniform>, defines = { ...DEF[variant], ...(opts.ifx ? { IFX: 1 } : {}) };
   const m = new THREE.ShaderMaterial({ name: 'midnight-' + key, vertexShader: VERT, fragmentShader: FRAG, uniforms, defines, side: opts.side ?? THREE.FrontSide });
