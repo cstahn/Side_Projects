@@ -20,7 +20,7 @@ const gfx = new Gfx(canvas); gfx.autoScale = false; const assets = new Assets(),
 type P3 = [number, number, number];
 const VIEWS: Record<string, [P3, P3, number?]> = { top: [[0, 1500, 60], [0, 0, 0], 60], south: [[0, 90, 640], [0, 10, 300], 60], north: [[-60, 60, -560], [60, 10, -300], 62], hillcut: [[520, 40, -40], [566, 14, 60], 60], lookout: [[770, 86, 10], [300, 10, 0], 64], over: [[-620, 160, 620], [0, 0, 0], 55] };
 function setCam(p: P3, t: P3, fov = 64): void { pos.set(...p); tgt.set(...t); const d = tgt.clone().sub(pos).normalize(); yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y); cam.fov = fov; cam.updateProjectionMatrix(); gfx.pipe.cut = true; }
-function frame(dt = 0.016): void { cam.position.copy(pos); cam.rotation.set(pitch, yaw, 0, 'YXZ'); gfx.mirrorY = world.groundY(pos.x, pos.z); gfx.begin(); world.fixedUpdate(dt); world.update(); w.__tick?.(dt); gfx.update(dt, dt); gfx.render(dt); }
+function frame(dt = 0.016): void { cam.position.copy(pos); cam.rotation.set(pitch, yaw, 0, 'YXZ'); gfx.mirrorY = world.groundY(pos.x, pos.z); gfx.begin(); world.fixedUpdate(dt); world.update(dt); w.__tick?.(dt); gfx.update(dt, dt); gfx.render(dt); }
 const show = (n = 3) => { for (let i = 0; i < n; i++) frame(); return stat(); };
 w.eye = (x: number, y: number, z: number, a: number, b: number, c: number, fov = 64) => { setCam([x, y, z], [a, b, c], fov); return show(); };
 w.view = (n: string) => { const v = VIEWS[n]; setCam(...v); return show(); }; w.views = Object.keys(VIEWS);

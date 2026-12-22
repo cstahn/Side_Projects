@@ -10,6 +10,7 @@
  *   world.skyway     LaneGraph of raised and secret roads (not used by traffic)
  *   world.terrain    Terrain (normals, surface kinds)
  *   world.anchors    where set pieces stand: { id, pos, heading (falls that way), length, halfWidth }
+ *   world.horizon    waterAt(x, z): height of the sea or a lake here, or null
  *   world.steam      street vents that should breathe steam
  *   world.stats      build time, triangles, colliders
  *
@@ -22,6 +23,7 @@ import type { DistrictId, Lane, RoadInfo, V3 } from '../core/types';
 import { Rng } from '../core/rng';
 import { FAR_TILE, WorldBuilder, type SetPieceAnchor } from './builder';
 import { buildLaneGraph, type LaneGraph } from './lanes';
+import { Horizon } from './horizon';
 import { Models } from './models';
 import { Terrain } from './terrain';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
@@ -53,7 +55,7 @@ export class World implements IWorld {
   readonly data: DistrictData;
   lanes!: Lane[]; roads!: RoadInfo[]; bounds!: { minX: number; maxX: number; minZ: number; maxZ: number };
   graph!: LaneGraph; skyway!: LaneGraph; terrain!: Terrain; anchors!: SetPieceAnchor[]; steam!: V3[]; spawns!: Record<string, SpawnPoint>;
-  readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null;
+  readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon;
   readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** Longest slice in ms. */ longest: 0 };
   private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
 
@@ -64,6 +66,7 @@ export class World implements IWorld {
     const map = mapSteps(1203, this.districts); let built: BuiltMap; for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } go();
     const { b, graph, skyway, terrain, steam, ms } = built;
     this.graph = graph; this.skyway = skyway; this.terrain = terrain; this.lanes = graph.lanes; this.roads = graph.roads; this.bounds = b.bounds; this.anchors = b.anchors; this.steam = steam; this.spawns = b.spawns; this.groundY = b.groundY;
+    this.horizon = new Horizon(g, terrain, b.waters);
     if (g.physics) { for (const n of terrain.colliderSteps(g.physics)) { this.stats.colliders = n; mark(); yield 0.6; go(); } let k = 0; for (const n of b.colliderSteps(g.physics)) { k = n; mark(); yield 0.65; go(); } this.stats.colliders += k; }
     if (g.props) { b.placeProps(g as Game); mark(); yield 0.7; go(); }
     const triangles = b.triangles;
@@ -78,17 +81,17 @@ export class World implements IWorld {
         if (++k % 12 === 0) { mark(); yield 0.78 + Math.min(0.12, k * 0.0005); go(); }
       }
       if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
-      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? (c.near ? c.full : c.mass) : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.scene.add(this.root); gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.98; go();
+      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? (c.near ? c.full : c.mass) : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.scene.add(this.root); gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.96; go(); this.horizon.build(b.lamps); mark(); yield 0.98; go();
     }
     b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, chunks: this.chunks.length, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
   }
   private tile(tx: number, tz: number): Tile { const k = (tx + 64) * 128 + tz + 64; let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = { minX: tx * FAR_TILE, minZ: tz * FAR_TILE, sil: null, near: true })); return t; }
-  fixedUpdate(dt: number): void { this.graph.tick(dt); }
-  update(): void {
+  fixedUpdate(dt: number): void { this.graph.tick(dt); this.horizon.fixedUpdate(dt); }
+  update(dt = 0): void {
     const view = this.g.gfx?.camera, cam = view?.position; if (!cam) return;
     for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)); t.near = d < (t.near ? FAR + 30 : FAR); if (t.sil) t.sil.visible = !t.near && d < CULL; }
     for (const c of this.chunks) { const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), lim = c.near ? DETAIL + 10 : DETAIL; c.near = !c.far && dx * dx + dz * dz < lim * lim; c.mesh.visible = !c.tile || c.tile.near; }
-    this.terrain.update(cam); this.models?.update(view);
+    this.terrain.update(cam); this.models?.update(view); this.horizon.update(dt);
   }
   reset(): void { this.graph.time = 0; }
 
@@ -98,8 +101,8 @@ export class World implements IWorld {
   nearestLane(p: V3, maxDist = 40): { lane: Lane; s: number; dist: number } | null { return this.graph.nearestLane(p, maxDist); }
   laneAt(lane: Lane, s: number, out: { pos: V3; dir: V3 }): void { this.graph.laneAt(lane, s, out); }
   resetPoint(p: V3, heading?: number): SpawnPoint {
-    // on a raised road you go back onto the raised road, but never right at the broken end
-    if (p.y > this.groundY(p.x, p.z) + 4) { const n = this.skyway.nearestLane(p, 40); if (n) { const o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }; this.skyway.laneAt(n.lane, Math.max(6, Math.min(n.s, n.lane.len - 75)), o); if (Math.abs(o.pos.y - p.y) < 6) return { pos: o.pos, heading: Math.atan2(-o.dir.x, -o.dir.z) }; } }
+    // on a raised road (or in a mine below) you go back onto that road, but never right at the broken end
+    if (Math.abs(p.y - this.groundY(p.x, p.z)) > 4) { const n = this.skyway.nearestLane(p, 40); if (n) { const o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }; this.skyway.laneAt(n.lane, Math.max(6, Math.min(n.s, n.lane.len - 75)), o); if (Math.abs(o.pos.y - p.y) < 6) return { pos: o.pos, heading: Math.atan2(-o.dir.x, -o.dir.z) }; } }
     return this.graph.resetPoint(p, heading);
   }
   signal(group: number, phase: number): 'go' | 'slow' | 'stop' { return this.graph.signal(group, phase); }

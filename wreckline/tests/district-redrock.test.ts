@@ -56,7 +56,7 @@ describe('the map', () => {
     expect([...new Set(bad)].slice(0, 12)).toEqual([]);
   });
   test('budgets', () => {
-    const s = w.stats; console.log('stats', JSON.stringify(s), 'models', w['graph'] ? '' : ''); expect(s.triangles).toBeLessThan(160_000); expect(s.props).toBeGreaterThan(400); expect(s.props).toBeLessThan(950); expect(statSync('public/assets/map_redrock.bin').size).toBeLessThan(900 * 1024);
+    const s = w.stats; console.log('stats', JSON.stringify(s)); expect(s.triangles).toBeLessThan(160_000); expect(s.props).toBeGreaterThan(400); expect(s.props).toBeLessThan(900); expect(statSync('public/assets/map_redrock.bin').size).toBeLessThan(900 * 1024);
   });
   test('data: enough of everything, no id twice, everything on the ground', () => {
     const d = redrock.data!; expect(d.sites.map((s) => s.id)).toEqual(['checkout-time', 'off-the-rails', 'gravel-business']); expect(d.races.length).toBe(4); expect(new Set(d.races.map((r) => r.type)).size).toBe(3); const n = (k: string) => d.collectibles.filter((c) => c.kind === k).length; expect([n('billboard'), n('gate'), n('jump')]).toEqual([10, 10, 3]); expect(d.landmarks.length).toBeGreaterThanOrEqual(8);
@@ -69,9 +69,9 @@ describe('driving', () => {
   for (const [id, speed] of [['rk_canyon', 52], ['rk_cliff', 46], ['rk_arroyo', 40], ['rk_notch', 44], ['rk_quarry', 36]] as const) test(`${id} both ways`, () => {
     for (const s of w.graph.segments.filter((q) => q.road === id)) void s; const l = roadLine(w.graph, id).slice(4, -4); for (const line of [offsetLine(l, 3), offsetLine(back(l), 3)]) { const r = drive(line, 25, speed, { limit: 80 }); expect(r.done, show(r)).toBe(true); expect(r.low, show(r)).toBeGreaterThan(-1.2); expect(r.slow, show(r)).toBeGreaterThan(9); }
   });
-  test('the dry river, the haul ramp and the mine, both ways', () => { for (const [n, l] of [['river', RIVER], ['haul', HAUL], ['mine', MINE]] as const) for (const line of [l, back(l)]) { const r = drive(line, 22, n === 'mine' ? 26 : 32, { limit: 80 }); expect(r.done, n + show(r)).toBe(true); expect(r.slow, n + show(r)).toBeGreaterThan(4); } });
+  test('the dry river, the haul ramp and the mine, both ways', () => { for (const [n, l] of [['river', RIVER], ['haul', HAUL], ['mine', MINE]] as const) for (const line of [l, back(l)]) { const r = drive(line, 22, n === 'haul' ? 34 : 26, { limit: 80 }); expect(r.done, n + show(r)).toBe(true); expect(r.slow, n + show(r)).toBeGreaterThan(4); } });
   test('the arroyo jump clears the river from both sides', () => {
-    const a = ARROYO, A: V3[] = [a.a, a.lipA, a.lipB, a.b], run = (p: V3[]) => drive(p, 40, 62, { boost: true, limit: 20 }); for (const p of [A, back(A)]) { const r = run(p); expect(r.air, show(r)).toBeGreaterThan(0.9); expect(r.done, show(r)).toBe(true); const lip = p[2], d = r.land ? (r.land.x - lip.x) * (p[3].x - p[2].x) + (r.land.z - lip.z) * (p[3].z - p[2].z) : -1; expect(d, show(r)).toBeGreaterThan(-60); }
+    const a = ARROYO, A: V3[] = [a.a, a.lipA, a.lipB, a.b], run = (p: V3[], sp: number) => drive(p, 36, sp, { boost: true, limit: 20 }); for (const p of [A, back(A)]) for (const sp of [44, 60]) { const r = run(p, sp); expect(r.air, show(r)).toBeGreaterThan(0.9); expect(r.done, show(r)).toBe(true); const lip = p[2], d = r.land ? (r.land.x - lip.x) * (p[3].x - p[2].x) + (r.land.z - lip.z) * (p[3].z - p[2].z) : -1; expect(d, show(r)).toBeGreaterThan(-60); }
   });
   test('leaving the cliff road on purpose: down the scree onto the canyon floor, still rolling', () => {
     for (const [x, z0, z1, n] of [[-6, -716, -612, 'motel'], [-411, -700, -585, 'west']] as const) for (const speed of [18, 34, 48]) { const y = w.groundY(x, z0), r = drive([{ x, y, z: z0 }, { x, y: y - 20, z: (z0 + z1) / 2 }, { x, y: w.groundY(x, z1), z: z1 }], speed, speed, { limit: 14 }); expect(r.done, `${n} ${speed} ${show(r)}`).toBe(true); expect(v.wrecked, `${n} ${speed}`).toBe(false); }

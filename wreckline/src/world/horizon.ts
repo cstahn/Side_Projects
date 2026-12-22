@@ -1,0 +1,138 @@
+/**
+ * HORIZON: everything that is alive far away, and the sea. Built once by World when there is a renderer; splash() also works without.
+ *
+ *   sea       one water sheet at SEA_Y under the south, the west harbour and every canal dug below it (not where a district says t.dry())
+ *   rim       coarse mountains outside the map in the north and east, so no road ever ends in nothing
+ *   band      a ring 2.3 km out, one draw call: far mountains in the north and east, the lit skyline of the other shore in the south and west
+ *   bridge    five towers and a string of lamps across the bay
+ *   far lamps every lamp of the world as a small steady point beyond 200 m, so the whole city glitters from the look-out
+ *   traffic at sea   container ships, a liner, sails, buoys, all moving
+ *   splash    a car that goes into the sea or a lake (b.water(poly, y)) splashes, sinks slowly and is written off
+ */
+import * as THREE from 'three';
+import type { Game, LampDef } from '../core/contracts';
+import type { V3 } from '../core/types';
+import { U } from '../render/midnight';
+import { Kind } from '../render/kinds';
+import { inPoly, type P2 } from './builder';
+import { SEA_Y } from './districts/plan';
+import { T0, type Terrain } from './terrain';
+
+const hash = (n: number): number => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const noise = (x: number): number => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) * (1 - u) + hash(i + 1) * u; };
+const lin = (h: number): THREE.Color => new THREE.Color(h);
+
+// ------------------------------------------------------------------ shaders of the far things
+const FAR_Z = 'gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);';
+const HAZE = 'vec3 haze(){ return uSkyHor+uGlowCol*.42*uNight; } float clearAir(){ return clamp(1.45-uFogDen*190.,0.,1.); }';
+const BAND_V = `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); ${FAR_Z} }`;
+const BAND_F = /* glsl */`precision highp float; varying vec3 vP; uniform vec3 uSkyHor,uGlowCol,uSunCol; uniform float uNight,uFogDen,uTime; ${HAZE}
+  float h1(float n){ return fract(sin(n*127.1+11.7)*43758.5453); } float n1(float x){ float i=floor(x), f=x-i; f=f*f*(3.-2.*f); return mix(h1(i),h1(i+1.),f); }
+  void main(){
+    vec2 d=normalize(vP.xz); float a=atan(d.y,d.x), u=a*2300., y=vP.y, air=clearAir(); if(air<.02) discard;
+    float land=smoothstep(-.20,.22,max(-d.y,d.x*.95-max(0.,d.y)*1.1)); vec3 hz=haze(); vec3 col=vec3(0.); float al=0.;
+    if(land>.01){ float r1=land*(135.+120.*n1(u/520.)+46.*n1(u/170.+9.)+15.*n1(u/52.)), r2=land*(70.+80.*n1(u/390.+40.)+30.*n1(u/120.+3.)+9.*n1(u/33.));
+      float e1=smoothstep(r1+3.,r1-3.,y), e2=smoothstep(r2+2.,r2-2.,y); vec3 far=hz*.62+uSunCol*.05*smoothstep(r1-60.,r1,y), near=hz*.40+uSunCol*.05*smoothstep(r2-40.,r2,y); col=mix(far,near,e2); al=e1*mix(.55,.82,smoothstep(0.,140.,y)); al=max(al,e2*.8); al*=smoothstep(-6.,30.,y)*.75+.25; }
+    float sea=1.-land; if(sea>.01){ float dens=n1(u/760.+5.)*.8+.35*n1(u/210.); float b=floor(u/26.), w=fract(u/26.), hb=h1(b), tall=(14.+120.*pow(hb,3.2)+26.*n1(u/90.))*clamp(dens*1.5-.25,0.,1.); float body=step(y,tall)*step(.06,w)*step(w,.94)*sea;
+      vec2 g=vec2(u/13.,y/11.); vec2 c=floor(g), f=fract(g)-.5; float on=step(.60,h1(c.x*1.7+c.y*37.3)); float dot_=on*smoothstep(.42,.10,length(f*vec2(1.,1.2))); float hue=h1(c.x*3.1+c.y*11.); vec3 lampc=hue<.62?vec3(1.,.62,.28):(hue<.88?vec3(.55,.80,1.):vec3(1.,.30,.62));
+      vec3 dark=hz*.42; col=mix(col,dark,body); col+=body*dot_*lampc*.75*uNight; al=max(al,body*.92); float shore=exp(-abs(y-3.)*.35)*step(.35,h1(floor(u/17.)))*sea*clamp(dens*1.4,0.,1.); col+=shore*vec3(1.,.62,.30)*.55*uNight; al=max(al,shore*.8);
+      float tip=step(.90,hb)*step(tall,y)*smoothstep(tall+13.,tall,y)*smoothstep(.12,.0,abs(w-.5)); col+=tip*vec3(1.,.12,.08)*step(.5,fract(uTime*.5+hb*7.))*1.6*uNight; al=max(al,tip*.6);
+      float glow=exp(-max(0.,y)/95.)*sea*clamp(dens*1.3,0.,1.); col+=uGlowCol*glow*.55*uNight*(1.-body); al=max(al,glow*.22); }
+    gl_FragColor=vec4(col,al*air); }`;
+const DARK_V = `varying float vD, vY; void main(){ vec4 w=modelMatrix*vec4(position,1.); vY=w.y; vec4 c=viewMatrix*w; vD=-c.z; gl_Position=projectionMatrix*c; ${FAR_Z} }`;
+const DARK_F = `precision highp float; varying float vD, vY; uniform vec3 uSkyHor,uGlowCol; uniform float uNight,uFogDen; ${HAZE} void main(){ float k=clamp(.30+vD*.00028,0.,.72); vec3 c=haze(); gl_FragColor=vec4(mix(c*.16,c,k),clearAir()); }`;
+/** iA: place, size. iB: colour, kind + phase. Kinds: 0 lamp (only beyond 200 m), 1 steady, 2 blinking, 3 streak on the water. */
+const LIGHT_V = /* glsl */`attribute vec4 iA, iB; varying vec2 vQ; varying vec3 vC; uniform float uTime,uNight,uFogDen,uPx;
+  void main(){ float kind=floor(iB.w), ph=fract(iB.w), k=uNight*exp(-max(0.,uFogDen-.0021)*420.); vQ=position.xy*2.; vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=max(1.,-c.z);
+    if(kind==0.) k*=smoothstep(170.,430.,d); if(kind==2.) k*=.12+.88*smoothstep(.62,.72,fract(uTime*.45+ph));
+    if(kind==3.){ vec3 to=cameraPosition-iA.xyz; to.y=0.; float l=length(to); to/=max(l,1.); vec3 side=vec3(-to.z,0.,to.x); float w=max(iA.w,d*uPx*1.6), len=min(l*.5,iA.w*22.); vec3 p=iA.xyz+to*(position.y+.5)*len+side*position.x*w*(1.6+sin(uTime*1.7+ph*9.)*.2); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); vC=iB.rgb*k*.34; vQ.y=(position.y+.5)*1.9-.9; }
+    else { float s=max(iA.w,d*uPx); k*=mix(1.,min(1.,iA.w*3.2/s),.55)/(1.+d*.00035); c.xy+=position.xy*2.*s; gl_Position=projectionMatrix*c; vC=iB.rgb*k; }
+    ${FAR_Z} if(k<.01) gl_Position=vec4(2.,2.,2.,1.); }`;
+const LIGHT_F = `precision mediump float; varying vec2 vQ; varying vec3 vC; void main(){ float r=length(vQ); float a=max(0.,1.-r); a=a*a*(1.+2.*a); if(a<.01) discard; gl_FragColor=vec4(vC*a,1.); }`;
+
+type Row = [number, number, number, number, number, number, number]; // x y z size colour kind phase
+interface Boat { m: THREE.Object3D; x: number; z: number; h: number; v: number; bob: number; lamps: number[] }
+
+/** Boats at sea: model, start, heading, speed. */
+const BOATS: [string, number, number, number, number][] = [['ri_ship', -620, 1290, -Math.PI / 2, 3.2], ['ri_ship', 760, 1520, Math.PI / 2, 2.6], ['ri_liner', 330, 1165, Math.PI / 2 + 0.05, 2.2], ['ri_sail', -120, 985, 1.2, 1.3], ['ri_sail', 250, 1030, -1.9, 1.1], ['ri_sail', 640, 975, 2.4, 1.2], ['ri_sail', -1120, 520, 0.2, 1]];
+const BUOYS: [number, number][] = [[-240, 960], [-60, 1010], [130, 955], [360, 1015], [560, 945], [800, 1000], [-990, 60], [-1010, 300], [-985, 560]];
+
+export class Horizon {
+  readonly root = new THREE.Group(); private boats: Boat[] = []; private rows: Row[] = []; private iA: THREE.InstancedBufferAttribute | null = null; private bandU = { uPx: { value: 0.0016 } }; private t = 0;
+  private wet = new Map<number, number>(); private pools: { p: P2[]; y: number; box: number[] }[] = [];
+  constructor(private g: Partial<Game>, private terrain: Terrain, waters: readonly { p: readonly P2[]; y: number }[] = []) {
+    this.root.name = 'horizon'; for (const w of waters) { const xs = w.p.map((q) => q[0]), zs = w.p.map((q) => q[1]); this.pools.push({ p: [...w.p], y: w.y, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); }
+  }
+  build(lamps: readonly LampDef[]): void { const g = this.g; if (!g.gfx) return; this.sea(); this.rim(); this.band(); this.bridge(); this.fleet(); this.lights(lamps); g.gfx.scene.add(this.root); }
+
+  // ---------------------------------------------------------------- water
+  private sea(): void {
+    const T = this.terrain, S = 20, n = Math.round((-2 * T0) / S), P: number[] = [], I: number[] = [], FAR = 3000, quad = (x0: number, z0: number, x1: number, z1: number) => { const nx = Math.max(1, Math.ceil((x1 - x0) / 400)); for (let i = 0; i < nx; i++) { const a = x0 + ((x1 - x0) * i) / nx, b = x0 + ((x1 - x0) * (i + 1)) / nx, k = P.length / 3; P.push(a, SEA_Y, z1, b, SEA_Y, z1, b, SEA_Y, z0, a, SEA_Y, z0); I.push(k, k + 1, k + 2, k, k + 2, k + 3); } };
+    const open = (i: number, j: number): boolean => { const x = T0 + i * S, z = T0 + j * S; if (T.isDry(x + S / 2, z + S / 2)) return false; for (const [a, b] of [[0, 0], [S, 0], [0, S], [S, S], [S / 2, S / 2]]) { if (!T.solidAt(x + a, z + b) || T.groundY(x + a, z + b) < SEA_Y + 0.8) return true; } return false; };
+    for (let j = 0; j < n; j++) { let from = -1; for (let i = 0; i <= n; i++) { const o = i < n && open(i, j); if (o && from < 0) from = i; if (!o && from >= 0) { quad(T0 + from * S, T0 + j * S, T0 + i * S, T0 + (j + 1) * S); from = -1; } } }
+    quad(-FAR, -T0, FAR, FAR); quad(-FAR, -560, T0, -T0); quad(-T0, 620, FAR, -T0); // open sea south, west and south-east
+    const v = P.length / 3, g = new THREE.BufferGeometry(), fill = (a: number[]) => { const o = new Uint8Array(v * 4); for (let i = 0; i < v; i++) o.set(a, i * 4); return o; }; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(fill([0, 127, 0, 0])), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(fill([14, 42, 60, 255]), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(fill([Kind.WATER, 255, 0, 0]), 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(fill([0, 0, 0, 0]), 4)); g.setIndex(I); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, this.g.gfx!.material('world')); m.name = 'sea'; m.frustumCulled = false; m.renderOrder = 2; this.root.add(m);
+  }
+  /** Height of the water surface here, or null on dry land. */
+  waterAt(x: number, z: number): number | null {
+    for (const w of this.pools) if (x > w.box[0] && x < w.box[1] && z > w.box[2] && z < w.box[3] && inPoly(w.p, x, z)) return w.y;
+    if (this.terrain.isDry(x, z)) return null; return !this.terrain.solidAt(x, z) || this.terrain.groundY(x, z) < SEA_Y - 0.3 ? SEA_Y : null;
+  }
+  fixedUpdate(dt: number): void {
+    const g = this.g, list = g.vehicles?.list; if (!list) return;
+    for (const v of list) {
+      const was = this.wet.get(v.id), y = v.pos.y < 60 ? this.waterAt(v.pos.x, v.pos.z) : null, deep = y === null ? -1 : y - v.pos.y; if (deep < 0.1) { if (was !== undefined && deep < -0.8) this.wet.delete(v.id); continue; }
+      if (was === undefined) { this.wet.set(v.id, 0); if (deep > 6) continue; const p = { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, k = Math.min(2.4, 0.8 + Math.hypot(v.vel.x, v.vel.y, v.vel.z) / 22); g.fx?.burst('splash', p, { power: k * 1.4, vel: { x: v.vel.x * 0.3, y: 9, z: v.vel.z * 0.3 } }); g.fx?.burst('water', p, { power: k, count: 34, vel: { x: v.vel.x * 0.25, y: 11, z: v.vel.z * 0.25 } }); g.audio?.play('splash', { pos: p, vol: 1 }); if (v.kind === 'player') g.fx?.shake(0.35); }
+      const t = (this.wet.get(v.id) ?? 0) + dt; this.wet.set(v.id, t); const kg = v.def.handling.mass * v.mods.mass, d = Math.min(1, deep / 1.2) * dt; F.x = -v.vel.x * kg * 3.2 * d; F.y = (15 - v.vel.y * 3.5) * kg * d; F.z = -v.vel.z * kg * 3.2 * d; g.vehicles!.kick(v, F); // slow, and it floats for a moment
+      if (t > 0.9 && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
+    }
+    if (this.wet.size > 80) this.wet.clear();
+  }
+
+  // ---------------------------------------------------------------- land beyond the map
+  private rim(): void {
+    const T = this.terrain, S = 64, R = 1840, E = -T0, P: number[] = [], C: number[] = [], C2: number[] = [], Mt: number[] = [], UV: number[] = [], I: number[] = [], n = Math.ceil((2 * R) / S), id = new Map<number, number>();
+    const H = (x: number, z: number): number => { const cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), out = Math.hypot(x - cx, z - cz), edge = T.groundY(cx, cz), k = Math.min(1, out / 420), s = k * k * (3 - 2 * k), side = Math.min(1, Math.max(0, (560 - z) / 260)) * Math.min(1, Math.max(0, x > 0 ? 1 : (-520 - z) / 160)); return edge * (1 - s) + s * side * (120 + 130 * noise(x * 0.0041 + z * 0.0033 + 7) + 60 * noise(x * 0.013 - z * 0.011)) - s * (1 - side) * 12 - (out < 1 ? 0.6 : 0); };
+    const vert = (i: number, j: number): number => { const k = j * 200 + i, o = id.get(k); if (o !== undefined) return o; let x = -R + i * S, z = -R + j * S; const near = (v: number) => (Math.abs(Math.abs(v) - E) < S / 2 ? Math.sign(v) * E : v); x = near(x); z = near(z); const y = H(x, z), red = Math.min(1, Math.max(0, (-420 - z) / 200)) * (x < 900 ? 1 : 0.4), v = P.length / 3; P.push(x, y, z); { const q = 0.86 + 0.28 * noise(x * 0.02 + z * 0.013); C.push((78 + 62 * red) * q, (74 + 4 * red) * q, (88 - 22 * red) * q, 255); } C2.push(96 + 90 * red, 100 + 10 * red, 116 - 34 * red, 0); Mt.push(Kind.MATTE, 20, 0, 0); UV.push((x + z) / 40, y / 26 + (x - z) / 160); id.set(k, v); return v; };
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -R + (i + 0.5) * S, z = -R + (j + 0.5) * S; if ((Math.abs(x) < E - 2 && Math.abs(z) < E - 2) || (z > 700 && z > 560) || (x < 0 && z > -430)) continue; const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); if (Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1], P[d * 3 + 1]) < SEA_Y) continue; I.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(C), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(Mt), 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(new Uint8Array(C2), 4)); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, this.g.gfx!.material('terrain')); m.name = 'rim'; this.root.add(m);
+    for (let k = 0; k < 11; k++) { const a = -Math.PI * 0.98 + k * 0.33, x = Math.cos(a) * 1560, z = Math.sin(a) * 1560; if (z > 380) continue; const y = H(x, z); if (y > 60) this.rows.push([x, y + 26, z, 7, 0xff3020, 2, hash(k)], [x, y + 14, z, 3.5, 0xff5030, 2, hash(k)]); }
+  }
+  private band(): void {
+    const N = 72, R = 2300, P: number[] = [], I: number[] = []; for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; P.push(x, -30, z, x, 330, z); if (i < N) { const k = i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-band', vertexShader: BAND_V, fragmentShader: BAND_F, uniforms: { uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uSunCol: U.uSunCol, uNight: U.uNight, uFogDen: U.uFogDen, uTime: U.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.name = 'far-shore'; m.frustumCulled = false; m.renderOrder = -9; this.root.add(m); this.g.gfx!.reflect(m);
+    // transparent things draw after solid ones, so the depth test keeps the band behind the city
+  }
+  private bridge(): void {
+    const A: V3 = { x: -1500, y: 0, z: 1330 }, B: V3 = { x: 1420, y: 0, z: 1560 }, L = Math.hypot(B.x - A.x, B.z - A.z), P = (t: number) => [A.x + (B.x - A.x) * t, A.z + (B.z - A.z) * t], deck = 34, top = 150, T = [0.14, 0.32, 0.5, 0.68, 0.86], geo: number[] = [], ix: number[] = [], nx = -(B.z - A.z) / L, nz = (B.x - A.x) / L;
+    const bar = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, w: number) => { const d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0).normalize(), s = Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-d.z, 0, d.x).normalize(), u = new THREE.Vector3().crossVectors(s, d), k = geo.length / 3; for (const [px, py, pz] of [[x0, y0, z0], [x1, y1, z1]]) for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) geo.push(px + (s.x * a + u.x * c) * w, py + (s.y * a + u.y * c) * w, pz + (s.z * a + u.z * c) * w); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; ix.push(k + i, k + j, k + 4 + j, k + i, k + 4 + j, k + 4 + i); } };
+    const cable = (t: number): number => { let i = 0; while (i < T.length && t > T[i]) i++; const a = i ? T[i - 1] : 0, c = i < T.length ? T[i] : 1, ya = i ? top : deck, yc = i < T.length ? top : deck, u = (t - a) / (c - a); return ya + (yc - ya) * u - 4 * u * (1 - u) * (i && i < T.length ? top - deck - 10 : 16); };
+    { const [x0, z0] = P(0), [x1, z1] = P(1); bar(x0, deck, z0, x1, deck, z1, 3.4); } const N = 110; for (let i = 0; i < N; i++) { const [x0, z0] = P(i / N), [x1, z1] = P((i + 1) / N), y0 = cable(i / N), y1 = cable((i + 1) / N); bar(x0, y0, z0, x1, y1, z1, 1.1); if (i % 2) bar(x0, deck, z0, x0, y0, z0, 0.4); this.rows.push([x0, y0 + 2, z0, 2.6, i % 6 === 0 ? 0x29e0ff : 0xffd9a0, 1, 0]); }
+    for (const t of T) { const [x, z] = P(t); for (const s of [-11, 11]) { bar(x + nx * s, -4, z + nz * s, x + nx * s, top + 5, z + nz * s, 3.6); this.rows.push([x + nx * s, top + 9, z + nz * s, 7, 0xff2a1c, 2, t]); } bar(x - nx * 11, top - 4, z - nz * 11, x + nx * 11, top - 4, z + nz * 11, 2.6); bar(x - nx * 11, deck + 44, z - nz * 11, x + nx * 11, deck + 44, z + nz * 11, 2.2); for (const y of [deck + 12, 70, 100, 128]) this.rows.push([x, y, z - 13, 5, 0xffa040, 1, 0]); this.rows.push([x, SEA_Y + 0.4, z - 10, 9, 0xffa040, 3, t]); }
+    for (let i = 0; i < 64; i++) { const [x, z] = P((i + 0.5) / 64); this.rows.push([x, deck + 7, z, 3.2, 0xff9a3c, 1, 0]); if (i % 2) this.rows.push([x, SEA_Y + 0.4, z - 6, 4, 0xff9a3c, 3, hash(i)]); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(geo, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-dark', vertexShader: DARK_V, fragmentShader: DARK_F, uniforms: { uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uNight: U.uNight, uFogDen: U.uFogDen }, transparent: true, side: THREE.DoubleSide })); m.name = 'far-bridge'; m.frustumCulled = false; m.renderOrder = 1; this.root.add(m);
+  }
+  private fleet(): void {
+    const g = this.g, A = g.assets; const add = (name: string, x: number, z: number, h: number, v: number, bob: number, lamps: Row[]) => { if (!A?.has(name)) return; const m = new THREE.Mesh(A.mesh(name).geometry, g.gfx!.material('prop')); m.name = name; m.position.set(x, SEA_Y, z); m.rotation.y = h; this.root.add(m); const ids = lamps.map((r) => { this.rows.push([x + r[0], SEA_Y + r[1], z + r[2], r[3], r[4], r[5], r[6]]); return this.rows.length - 1; }); this.boats.push({ m, x, z, h, v, bob, lamps: ids }); };
+    for (const [n, x, z, h, v] of BOATS) { const big = n === 'ri_ship' ? 1 : n === 'ri_liner' ? 0.7 : 0, l: Row[] = big ? [[0, 40, 0, 5, 0xffe0b0, 1, 0], [0, 22, 0, 4, 0xffc070, 1, 0], [-40, 18, 0, 3.4, 0xfff0d0, 1, 0], [40, 18, 0, 3.4, 0xfff0d0, 1, 0], [0, 2.4, 0, 12, 0xffc070, 3, 0.2], [-40, 2.4, 0, 8, 0xffc070, 3, 0.5], [40, 2.4, 0, 8, 0xffc070, 3, 0.7]] : [[0, 12.5, 0, 1.2, 0xffe6c0, 1, 0], [0, 2.4, 0, 2.6, 0xffe6c0, 3, 0.4]]; add(n, x, z, h, v, big ? 0.25 : 0.7, l); }
+    BUOYS.forEach(([x, z], i) => add('ri_buoy', x, z, i, 0, 0.8, [[0, 5, 0, 1.6, i % 2 ? 0xff3a28 : 0x3cff8c, 2, hash(i)], [0, 2.4, 0, 2.2, i % 2 ? 0xff3a28 : 0x3cff8c, 3, hash(i)]]));
+  }
+  private lights(lamps: readonly LampDef[]): void {
+    for (const l of lamps) if ((l.halo ?? 0) > 0.8 || l.intensity > 0.9) this.rows.push([l.x, l.y, l.z, Math.min(3.4, 0.9 + (l.halo ?? 1.6) * 0.42), l.color, 0, l.mode === 'blink' ? 0.5 : 0]);
+    const n = this.rows.length, a = new Float32Array(n * 4), b = new Float32Array(n * 4); this.rows.forEach((r, i) => { const c = lin(r[4]), k = r[5] === 0 ? 0.85 : r[5] === 3 ? 0.9 : 1.25; a.set([r[0], r[1], r[2], r[3]], i * 4); b.set([c.r * k, c.g * k, c.b * k, r[5] + (r[6] % 1) * 0.99], i * 4); });
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.iA = new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; g.setAttribute('iA', this.iA); g.setAttribute('iB', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n;
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-lights', vertexShader: LIGHT_V, fragmentShader: LIGHT_F, uniforms: { uTime: U.uTime, uNight: U.uNight, uFogDen: U.uFogDen, ...this.bandU }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation })); m.name = 'far-lights'; m.frustumCulled = false; m.renderOrder = 19; this.root.add(m);
+  }
+  /** Once per frame: ships sail, buoys bob. */
+  update(dt: number): void {
+    const cam = this.g.gfx?.camera; if (!cam || !this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.iA.array as Float32Array; let lo = Infinity, hi = -1;
+    this.boats.forEach((b, i) => {
+      const dx = -Math.sin(b.h) * b.v * dt, dz = -Math.cos(b.h) * b.v * dt; b.x += dx; b.z += dz; let jx = dx, jz = dz; if (b.x > 1500) { b.x -= 3000; jx -= 3000; } else if (b.x < -1500) { b.x += 3000; jx += 3000; } if (b.z > 1650 || b.z < 900) if (Math.abs(b.x) < 1000) { b.h = Math.PI - b.h; }
+      const y = Math.sin(this.t * (b.v > 2 ? 0.5 : 1.3) + i * 1.7) * b.bob * 0.5; b.m.position.set(b.x, SEA_Y + y, b.z); b.m.rotation.set(Math.sin(this.t * 0.9 + i) * 0.06 * b.bob, b.h, Math.sin(this.t * 1.1 + i * 2) * 0.09 * b.bob); for (const k of b.lamps) { A[k * 4] += jx; A[k * 4 + 2] += jz; lo = Math.min(lo, k); hi = Math.max(hi, k); }
+    });
+    if (hi >= 0) { this.iA.clearUpdateRanges(); this.iA.addUpdateRange(lo * 4, (hi - lo + 1) * 4); this.iA.needsUpdate = true; }
+  }
+}
+const F: V3 = { x: 0, y: 0, z: 0 };

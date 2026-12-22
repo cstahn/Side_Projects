@@ -12,4 +12,4 @@ export class Burnout {
   private judge(): Start { const r = this.atGo; return r < REV.some ? 'none' : r >= REV.lo && r <= REV.hi ? 'perfect' : 'good'; }
 }
 /** m/s right after GO. */
-export const LAUNCH: Record<Start, number> = { perfect: 29, good: 19, none: 11, early: 6 };
+export const LAUNCH: Record<Start, number> = { perfect: 24, good: 17, none: 11, early: 6 };

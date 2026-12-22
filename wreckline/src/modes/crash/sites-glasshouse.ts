@@ -10,7 +10,7 @@ export const glasshouseSites: CrashSite[] = [
   {
     id: 'four-way', name: 'Four-Way Stop', district: 'glasshouse', level: 1,
     blurb: 'The busiest crossing in the bay. We asked everyone to stop. Nobody did.',
-    ring: { x: 5, z: 172 }, launch: { x: 2, z: 176, heading: 0, speed: 32 },
+    ring: { x: 5, z: 86 }, launch: { x: 2, z: 176, heading: 0, speed: 32 },
     line: [{ x: 2, z: 176 }, { x: 0.5, z: 150 }, { x: -1.5, z: 118 }, { x: -2.2, z: 88 }, { x: -2, z: 58 }, { x: -1, z: 30 }, { x: 0, z: 10 }],
     focus: { x: 0, z: -3 }, radius: 30,
     targets: [
@@ -27,7 +27,7 @@ export const glasshouseSites: CrashSite[] = [
       { text: 'Blast near the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
     ],
     shots: [
-      { from: up(13, 19, 44), to: up(-12, 15, 34), look: up(0, 1, 0), seconds: 1.9 },
+      { from: up(13, 16, 29), to: up(-11, 13, 25), look: up(1, 1, -4), seconds: 1.9 },
       { from: up(9, 2.4, 6), to: up(14, 2.8, 7.4), look: up(30, 2, -4), seconds: 1.4 },
       { from: up(-9, 3, -12), to: up(-9, 6, -30), look: up(26, 24, -58), lookTo: up(8, 12, -72), seconds: 1.6 },
       { from: up(8, 4.5, 150), to: up(4, 1.7, 170), look: up(2, 1, 176), seconds: 1.3 },
@@ -37,7 +37,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'bus', x: -3, z: -21, heading: 1.15 }, { def: 'van', x: -6.4, z: -33, heading: PI, count: 2 }, { def: 'boxtruck', x: 10, z: -34, heading: 0.1 },
     ],
     pickups: [{ kind: 'cash', at: { x: 0.5, z: 146 } }, { kind: 'x2', at: { x: -5.5, z: 104 } }, { kind: 'cash', at: { x: -2.2, z: 82 } }, { kind: 'traffic', at: { x: 3.4, z: 62 } }],
-    feed: 1.1, heavies: 0.12, medals: [4_000_000, 15_000_000, 40_000_000], hour: 0.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [20_000_000, 60_000_000, 110_000_000], hour: 0.4, weather: 'clear',
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
@@ -68,49 +68,49 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [4_000_000, 15_000_000, 40_000_000], hour: 22.8, weather: 'drizzle',
+    feed: 1, heavies: 0.08, medals: [20_000_000, 50_000_000, 110_000_000], hour: 22.8, weather: 'drizzle',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,
     blurb: 'The car park has five levels. Two are finished. You will be using the edge.',
-    ring: { x: 94, z: 106.5 }, launch: { x: 94, z: 101, heading: 0, speed: 27 },
-    line: [{ x: 94, z: 101, y: 0.2 }, { x: 94, z: 90, y: 0.4 }, { x: 94, z: 66, y: 3.1 }, { x: 94, z: 42, y: 5.8 }, { x: 94, z: 19, y: 8.4 }, { x: 94, z: 2, y: 9.8 }, { x: 94, z: -14, y: 8.6 }, { x: 94, z: -30, y: 4.4 }],
-    focus: { x: 94, z: -34 }, radius: 34,
+    ring: { x: 94, z: 106.5 }, launch: { x: 94, z: 101, heading: 0, speed: 15 },
+    line: [{ x: 94, z: 101, y: 0.2 }, { x: 94, z: 90, y: 0.4 }, { x: 94, z: 66, y: 3.1 }, { x: 94, z: 42, y: 5.8 }, { x: 94, z: 19, y: 8.4 }, { x: 94, z: 2, y: 10 }, { x: 94, z: -18, y: 9.8 }, { x: 94, z: -38, y: 7.4 }, { x: 94, z: -54, y: 3.6 }],
+    focus: { x: 94, z: -48 }, radius: 34,
     targets: [
-      { label: 'CONCRETE QUEUE', note: 'mixers x2, still wet', at: { x: 94, z: -37, y: 4.4 }, kind: 'heavy', ref: 'mixer' },
+      { label: 'CONCRETE QUEUE', note: 'mixers x2, still wet', at: { x: 94, z: -56, y: 4.4 }, kind: 'heavy', ref: 'mixer' },
+      { label: 'BARREL FUSE', note: 'who stacks them like that', at: { x: 80, z: -46.4, y: 2 }, kind: 'explosive', ref: 'barrel' },
+      { label: 'CRANE', note: 'at the end of the fuse', at: { x: 31, z: -58, y: 14 }, kind: 'setpiece', ref: 'crane' },
       { label: 'SITE ENTRANCE', note: 'deliveries all night', at: { x: 134, z: -41, y: 3 }, kind: 'pods' },
-      { label: 'FUEL BARRELS', note: 'stored creatively', at: { x: 86, z: -42, y: 2 }, kind: 'explosive', ref: 'barrel' },
-      { label: 'WINDOWS, NEW', note: 'three rows of them', at: { x: 94, z: -62, y: 2.6 }, kind: 'glass', ref: 'glass_panel' },
-      { label: 'CRANE', note: 'load-bearing, sort of', at: { x: 31, z: -58, y: 14 }, kind: 'setpiece', ref: 'crane' },
+      { label: 'WINDOWS, NEW', note: 'three rows of them', at: { x: 97, z: -46, y: 2.8 }, kind: 'glass', ref: 'glass_panel' },
       { label: 'THE EDGE', note: 'mind it', at: { x: 94, z: 17, y: 10 }, kind: 'props' },
     ],
     plan: [
-      { text: 'Off the roof, full boost', kind: 'jump', bonus: 250_000 },
+      { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000 },
       { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', bonus: 600_000 },
-      { text: 'Blast your way to the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000 },
+      { text: 'Steer left, light the barrels', kind: 'setpiece', ref: 'crane', bonus: 2_000_000 },
     ],
     shots: [
-      { from: up(112, 17, 4), to: up(104, 14, -4), look: up(94, 1, -36), seconds: 1.7 },
-      { from: up(100, 2.4, -26), to: up(101, 3, -40), look: up(93, 3, -38), lookTo: up(92, 3, -54), seconds: 1.5 },
-      { from: up(84, 4, -44), to: up(80, 6, -40), look: up(34, 20, -56), seconds: 1.3 },
+      { from: up(113, 17, -8), to: up(106, 14, -18), look: up(94, 1, -52), seconds: 1.7 },
+      { from: up(89, 2.6, -40), to: up(78, 2.8, -42), look: up(70, 1.4, -48), lookTo: up(38, 8, -54), seconds: 1.6 },
+      { from: up(104, 3.2, -44), to: up(103, 4, -51), look: up(94, 2.4, -58), seconds: 1.2 },
       { from: up(98, 13, 10), to: up(96, 11, 30), look: up(94, 8, 20), lookTo: up(94, 2, 90), seconds: 1.5 },
     ],
     parked: [
-      { def: 'mixer', x: 94, z: -36, heading: PI + 0.06, count: 2, gap: 2 }, { def: 'boxtruck', x: 104, z: -34, heading: 2.6 },
-      { def: 'van', x: 84.5, z: -34, heading: 0.5, count: 2 }, { def: 'hatch', x: 101, z: -54, heading: 0.2, count: 2 }, { def: 'tanker', x: 70, z: -41, heading: PI / 2 + 0.06 },
+      { def: 'mixer', x: 94, z: -55.4, heading: PI, count: 2, gap: 2.8 }, { def: 'boxtruck', x: 106, z: -34, heading: 2.6 },
+      { def: 'van', x: 85, z: -30, heading: 0.5, count: 2 }, { def: 'hatch', x: 101.4, z: -54.5, heading: 0.2, count: 2 }, { def: 'bus', x: 104, z: -8.6, heading: PI / 2 + 0.04 },
     ],
-    pickups: [{ kind: 'cash', at: { x: 94, z: 80 } }, { kind: 'cash', at: { x: 94, z: 48 } }, { kind: 'x2', at: { x: 94, z: 0, y: 8.6 } }, { kind: 'boom', at: { x: 97, z: 26 } }],
+    pickups: [{ kind: 'cash', at: { x: 94, z: 80 } }, { kind: 'cash', at: { x: 94, z: 48 } }, { kind: 'x2', at: { x: 94, z: -4, y: 9.4 } }, { kind: 'boom', at: { x: 97, z: 26 } }],
     feeders: [
-      [{ x: 146, z: -84 }, { x: 146, z: -58 }, { x: 141, z: -44 }, { x: 130, z: -41 }, { x: 112, z: -41.5 }, { x: 94, z: -44 }, { x: 74, z: -49 }, { x: 50, z: -50 }, { x: 26, z: -40 }, { x: 8, z: -34 }],
-      [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 94, z: -70 }, { x: 94, z: -40 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
+      [{ x: 146, z: -84 }, { x: 146, z: -58 }, { x: 141, z: -44 }, { x: 130, z: -41 }, { x: 112, z: -40 }, { x: 97, z: -40 }, { x: 89, z: -34 }, { x: 90, z: -22 }, { x: 94, z: -10 }, { x: 108, z: -4 }, { x: 132, z: -4 }],
+      [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 95, z: -76 }, { x: 98, z: -56 }, { x: 95, z: -36 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
       [{ x: 14, z: -3 }, { x: 62, z: -4 }, { x: 80, z: -5 }, { x: 90, z: -11 }, { x: 95, z: -24 }, { x: 95, z: -44 }, { x: 95, z: -80 }, { x: 94, z: -100 }],
     ],
-    feed: 0.9, heavies: 0.2, medals: [4_000_000, 15_000_000, 40_000_000], hour: 1.5, weather: 'clear',
+    feed: 0.9, heavies: 0.2, medals: [15_000_000, 45_000_000, 90_000_000], hour: 1.5, weather: 'clear',
   },
   {
     id: 'off-ramp', name: 'Off-Ramp', district: 'glasshouse', level: 2,
     blurb: 'The Skyway is closed because it stops. We put a queue underneath, for contrast.',
-    ring: { x: -142, z: 122 }, launch: { x: -103, z: 224.4, y: 8.5, heading: -PI / 2 - 0.16, speed: 25 },
+    ring: { x: -142, z: 119 }, launch: { x: -103, z: 224.4, y: 8.5, heading: -PI / 2 + 0.346, speed: 25 },
     line: [{ x: -103, z: 224.4, y: 8.5 }, { x: -88, z: 219, y: 8.5 }, { x: -72, z: 212.5, y: 8.5 }, { x: -56, z: 210.5, y: 8.5 }, { x: -37, z: 206, y: 8.5 }, { x: -19, z: 194.5, y: 8.5 }, { x: -6.5, z: 177, y: 8.5 }, { x: -1, z: 159, y: 8.5 }, { x: 0, z: 142, y: 8.5 }, { x: 0, z: 128, y: 9.6 }, { x: 0.5, z: 108, y: 11.6 }, { x: 1, z: 88, y: 7.6 }, { x: 1.4, z: 72, y: 2.6 }],
     focus: { x: 0, z: 58 }, radius: 34,
     targets: [
@@ -139,7 +139,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: -128, z: 64 }, { x: -100, z: 64 }, { x: -80, z: 62 }, { x: -62, z: 55 }, { x: -40, z: 54 }, { x: -14, z: 54 }, { x: 4, z: 54 }, { x: 24, z: 54 }, { x: 52, z: 54 }],
       [{ x: 132, z: 54 }, { x: 110, z: 54 }, { x: 80, z: 54 }, { x: 58, z: 54 }, { x: 34, z: 53.6 }, { x: 14, z: 54 }, { x: -4, z: 55 }, { x: -24, z: 54 }, { x: -46, z: 54 }],
     ],
-    feed: 1, heavies: 0.12, medals: [4_000_000, 15_000_000, 40_000_000], hour: 2.5, weather: 'cloudy',
+    feed: 1, heavies: 0.12, medals: [15_000_000, 45_000_000, 90_000_000], hour: 2.5, weather: 'cloudy',
   },
 ];
 
@@ -150,6 +150,6 @@ export const DRESSING: readonly (readonly [string, number, number, number, numbe
   ['generator', 15, -98.6, 0.3], ['barrel', 17.6, -99.4, 0, 3, 0.9, 0.2], ['generator', -14.6, -123.4, 1.2], ['barrel', -17.6, -123.6, 0, 3, 0.9, 0],
   // Four-Way Stop: what the crane crew left at the kerb
   ['barrel', 13.4, -36, 0, 4, 0.1, -1.1], ['generator', 14.2, -44, 1.5], ['barrel', 14.6, -49, 0, 3, 0.2, -1.1],
-  // Level Five: a trail of bad storage from the mixers to the crane
-  ['barrel', 85.4, -41, 0, 4, 0.9, -0.5], ['generator', 80, -50, 0.4], ['barrel', 62, -46.6, 0, 3, -1, 0.1], ['generator', 41, -50.5, 1.4], ['barrel', 37, -53, 0, 3, -1, -0.6],
+  // Level Five: somebody stored the fuel in a straight line, from the mixers to the foot of the crane
+  ['barrel', 86.6, -45, 0, 2, 0.4, 1], ['barrel', 82, -45.8, 0, 2, 0.3, 1], ['barrel', 77.4, -46.4, 0, 2, 0.3, 1], ['barrel', 63.4, -49.4, 0, 2, 0.3, 1], ['barrel', 58.6, -50.4, 0, 2, 0.3, 1], ['barrel', 54, -51, 0, 2, 0.3, 0.9], ['barrel', 49.4, -51.2, 0, 2, 0.2, 0.9], ['barrel', 44.8, -51.4, 0, 2, 0.2, 0.9], ['barrel', 40.4, -52.2, 0, 2, 0.2, 0.9], ['generator', 35.8, -54.2, 1.2],
 ];

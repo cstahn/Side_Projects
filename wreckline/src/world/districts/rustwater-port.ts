@@ -13,7 +13,7 @@ import { FLOODLIGHT, RW } from './rustwater-ground';
 
 // ================================================================== containers
 /** Paint and lettering of the shipping lines. */
-export const LIVERY: [number, number][] = [[0x7c3024, 0xcfc4a8], [0x1f6064, 0xd8d0b0], [0xa8722a, 0x2a2420], [0x2a4674, 0xc8ccd4], [0x747c7a, 0x3a4446], [0x2e6a4c, 0xd8d0b0], [0xb0521f, 0xe8dcc0], [0x5a3a58, 0xc8b8c8]];
+export const LIVERY: [number, number][] = [[0xa8432e, 0xe8dcc0], [0x2c8a8c, 0xe8e0c4], [0xcc8c34, 0x3a302a], [0x3a62a0, 0xdce0ea], [0x9aa29c, 0x4a5456], [0x3f8f66, 0xe8e0c4], [0xd0662a, 0xf0e4cc], [0x7c5078, 0xdcccdc]];
 export const BOX = { l: 12, w: 2.44, h: 2.6 } as const;
 export const boxSide = (k: number): Mat => mat(LIVERY[k % LIVERY.length][0], { layer: 12, us: 6, vs: 2.6, col2: LIVERY[k % LIVERY.length][1], gloss: 0.35 });
 export const boxEnd = (k: number): Mat => mat(LIVERY[k % LIVERY.length][0], { layer: 11, us: 2.44, vs: 2.6, col2: 0x5a3626, gloss: 0.3 });
@@ -35,34 +35,46 @@ export function container(b: WorldBuilder, x: number, y: number, z: number, head
 const MAP = [
   '###.###.###', '###.###.###', '###.#oo.###', '###.#oo.###', '###.###....', '###.###.###', '###.###.###',
   '...........', '...........',
-  '##..###.###', '##..###.###', '##.####.#..', '##.####....', '##.####.#..', '##..###.###', '###.###.###',
+  '##..###.###', '##..###.###', '##.####.#..', '##.####....', '##.####.#..', '##.####.###', '##.####.###',
   '...........', '...........',
-  '###.##..###', '###.##..###', '###.##.####', 'o##.##.####', 'o##.##..##o', '###.###.##o', '###.###.###',
+  '###.##..###', '###.##..###', '###.##.####', 'o##.##.####', 'o##.##.###o', '###.##.###o', '###.##.####',
   '...........', '...........',
-  '###..##.###', '.oo..##.###', '.oo#.##.###', '.oo#.##.o##', '.oo..##.###', '###.###.###',
+  '###..##.###', '.oo..##.###', '.oo#.##.###', '.oo#.##.o##', '.oo#.##.###', '####.##.###',
 ];
 /** Stacks on rails that open one way through the maze and close another: cell when open, cell when closed. */
 export const SHUTTLES: { open: [number, number]; shut: [number, number] }[] = [{ open: [3, 10], shut: [2, 10] }, { open: [7, 19], shut: [6, 19] }, { open: [3, 28], shut: [4, 28] }];
 export const cellAt = (c: number, r: number): P2 => [MAZE.x0 + (c + 0.5) * MAZE.cw, MAZE.z0 + (r + 0.5) * MAZE.cd];
 export const mazeOpen = (x: number, z: number): boolean => { const c = Math.floor((x - MAZE.x0) / MAZE.cw), r = Math.floor((z - MAZE.z0) / MAZE.cd); return c < 0 || r < 0 || c >= MAZE.cols || r >= MAZE.rows || MAP[r][c] === '.'; };
-export function maze(b: WorldBuilder, kit: Kit, r: Rng): void {
-  const H = MAP.map((row) => [...row].map((ch) => (ch === '#' ? r.pick([3, 3, 4, 4, 5]) : ch === 'o' ? r.pick([1, 2]) : 0))), h = (c: number, q: number) => (q < 0 || q >= MAZE.rows || c < 0 || c >= MAZE.cols ? 0 : H[q][c]), C = (c: number, q: number, lv: number, half: number) => Math.floor(Math.abs(Math.sin(c * 12.99 + q * 78.2 + lv * 37.7 + half * 5.1) * 43758.5)) % 97;
-  const L = BOX.l / 2, W = MAZE.cd / 2 - 0.06;
-  for (let q = 0; q < MAZE.rows; q++) for (let c = 0; c < MAZE.cols; c++) {
-    const n = H[q][c]; if (!n) continue; const [x, z] = cellAt(c, q); b.chunkAt(x, z);
+/** Blocks of stacked containers. H[row][col] = how many high; a cell is two containers side by side (12.2 x 5.1 m), long side along X. x0, z0 = north-west corner. */
+export function stacks(b: WorldBuilder, x0: number, z0: number, H: readonly (readonly number[])[], seed = 0): void {
+  const rows = H.length, cols = H[0].length, h = (c: number, q: number) => H[q]?.[c] ?? 0, C = (c: number, q: number, lv: number, half: number) => Math.floor(Math.abs(Math.sin(c * 12.99 + q * 78.2 + lv * 37.7 + half * 5.1 + seed * 3.7) * 43758.5)) % 97, L = BOX.l / 2, W = MAZE.cd / 2 - 0.06;
+  for (let q = 0; q < rows; q++) for (let c = 0; c < cols; c++) {
+    const n = H[q][c]; if (!n) continue; const x = x0 + (c + 0.5) * MAZE.cw, z = z0 + (q + 0.5) * MAZE.cd; b.chunkAt(x, z);
     for (let k = 0; k < n; k++) {
       const y = Y + k * BOX.h, y1 = y + BOX.h - 0.05, ao = k ? 0.85 : 0.45, a = C(c, q, k, 0), d = C(c, q, k, 1), j = ((a % 5) - 2) * 0.07; // nobody stacks perfectly
       if (h(c, q + 1) <= k) b.wall(x - L + j, z + W, x + L + j, z + W, y, y1, boxSide(d), 0, ao); if (h(c, q - 1) <= k) b.wall(x + L + j, z - W, x - L + j, z - W, y, y1, boxSide(a), 0, ao);
-      for (const s of [-1, 1]) if (h(c + s, q) <= k) for (const [z0, z1, id] of [[z - W, z - 0.05, a], [z + 0.05, z + W, d]] as const) { const X = x + s * L + j; s > 0 ? b.wall(X, z1, X, z0, y, y1, boxEnd(id), 0, ao) : b.wall(X, z0, X, z1, y, y1, boxEnd(id), 0, ao); if (k < 2) b.at(X, y, (z0 + z1) / 2, (s * -Math.PI) / 2, () => doors(b, 0)); }
+      for (const s of [-1, 1]) if (h(c + s, q) <= k) for (const [za, zb, id] of [[z - W, z - 0.05, a], [z + 0.05, z + W, d]] as const) { const X = x + s * L + j; s > 0 ? b.wall(X, zb, X, za, y, y1, boxEnd(id), 0, ao) : b.wall(X, za, X, zb, y, y1, boxEnd(id), 0, ao); if (k < 2) b.at(X, y, (za + zb) / 2, (s * -Math.PI) / 2, () => doors(b, 0)); }
     }
-    const t = Y + n * BOX.h - 0.05; for (const [z0, z1, id] of [[z - W, z - 0.05, C(c, q, n - 1, 0)], [z + 0.05, z + W, C(c, q, n - 1, 1)]] as const) b.quad({ x: x - L, y: t, z: z1 }, { x: x + L, y: t, z: z1 }, { x: x + L, y: t, z: z0 }, { x: x - L, y: t, z: z0 }, boxEnd(id), 0, 0, 5, 1);
+    const t = Y + n * BOX.h - 0.05; for (const [za, zb, id] of [[z - W, z - 0.05, C(c, q, n - 1, 0)], [z + 0.05, z + W, C(c, q, n - 1, 1)]] as const) b.quad({ x: x - L, y: t, z: zb }, { x: x + L, y: t, z: zb }, { x: x + L, y: t, z: za }, { x: x - L, y: t, z: za }, boxEnd(id), 0, 0, 5, 1);
   }
-  // one collider per run along a row
-  for (let q = 0; q < MAZE.rows; q++) for (let c = 0; c < MAZE.cols; c++) { if (!H[q][c]) continue; let e = c, top = 0; while (e < MAZE.cols && H[q][e]) top = Math.max(top, H[q][e++]); const x0 = MAZE.x0 + c * MAZE.cw + 0.1, x1 = MAZE.x0 + e * MAZE.cw - 0.1; b.solid((x0 + x1) / 2, Y + top * 1.3, cellAt(0, q)[1], (x1 - x0) / 2, top * 1.3, W, 'metal'); c = e; }
+  for (let q = 0; q < rows; q++) for (let c = 0; c < cols; c++) { if (!H[q][c]) continue; let e = c, top = 0; while (e < cols && H[q][e]) top = Math.max(top, H[q][e++]); const xa = x0 + c * MAZE.cw + 0.1, xb = x0 + e * MAZE.cw - 0.1; b.solid((xa + xb) / 2, Y + top * 1.3, z0 + (q + 0.5) * MAZE.cd, (xb - xa) / 2, top * 1.3, W, 'metal'); c = e; } // one collider per run
+}
+/** Stacks along the canal and in the corners of the yards: they turn a field of concrete into streets. */
+export function rowsOfBoxes(b: WorldBuilder): void {
+  // north quay: a lane between boxes and water, open where the ship and the bridge are. South quay the same.
+  stacks(b, -852, 113, [[2, 3, 3], [3, 4, 2]], 1); stacks(b, -806, 113, [[3, 4, 4, 2], [4, 4, 3, 0]], 2); stacks(b, -748, 113, [[2, 0], [3, 2]], 3); stacks(b, -676, 113, [[0, 3, 2], [2, 4, 3]], 4); stacks(b, -626, 113, [[3, 4], [4, 2]], 5);
+  stacks(b, -850, 276, [[3, 3], [2, 4]], 6); stacks(b, -816, 276, [[4, 3, 2], [4, 4, 3]], 7); stacks(b, -770, 281, [[2, 3, 2]], 8); stacks(b, -676, 276, [[2, 4, 3], [0, 3, 4]], 9); stacks(b, -626, 276, [[4, 3], [3, 0]], 10);
+  // salt works and depot edges
+  stacks(b, -806, 453, [[2, 3], [1, 0]], 11); stacks(b, -738, 453, [[3, 2]], 12); stacks(b, -746, 622, [[2, 0], [3, 2], [2, 3]], 13); stacks(b, -640, 624, [[2, 3, 2], [3, 3, 0]], 14); stacks(b, -604, 454, [[1, 3, 2]], 15);
+  // breakers, customs, south mole
+  stacks(b, -607, 409, [[0, 2, 3], [2, 3, 2]], 16); stacks(b, -640, 414, [[3, 1]], 17); stacks(b, -884, 688, [[3, 2, 1]], 18); stacks(b, -540, -200, [[2], [3]], 19);
+}
+export function maze(b: WorldBuilder, kit: Kit, r: Rng): void {
+  const H = MAP.map((row) => [...row].map((ch) => (ch === '#' ? r.pick([3, 3, 4, 4, 5]) : ch === 'o' ? r.pick([1, 2]) : 0))), W = MAZE.cd / 2 - 0.06; stacks(b, MAZE.x0, MAZE.z0, H);
   // light at the crossings, letters for the lost, and a lamp every few stacks
   for (const [c, q] of [[3, 7], [7, 7], [3, 16], [7, 16], [3, 25], [7, 25]]) { const [x, z] = cellAt(c, q); mast(b, x + 7.4, z + 0.2); }
   for (const [c, q, s] of [[5, 9, 'A'], [1, 18, 'B'], [6, 27, 'C']] as const) { const [x, z] = cellAt(c, q); kit.letters(s, x, Y + 5, z - W - 0.12, 0, 2, RW.flood, { thick: 0.16 }); }
-  for (let q = 1; q < 32; q += 5) for (const c of [3, 7]) { const [x, z] = cellAt(c, q); if (!mazeOpen(x, z)) continue; b.chunkAt(x, z); const s = q % 2, t = s ? Tube.sodium : RW.flood; b.box(x - 6, Y + 4.6, z, 0.3, 0.3, 1.2, t, { bottom: true }); b.lamp({ x: x - 3, y: Y + 4, z, color: s ? Neon.sodium : FLOODLIGHT, intensity: 1, radius: 13, halo: 1.6 }); }
+  for (let q = 1; q < 33; q += 3) for (const c of [2, 3, 4, 6, 7, 9]) { const [x, z] = cellAt(c, q); if (!mazeOpen(x, z)) continue; b.chunkAt(x, z); const s = q % 2, t = s ? Tube.sodium : RW.flood; b.box(x - 5.9, Y + 4.6, z, 0.3, 0.3, 1.2, t, { bottom: true }); b.lamp({ x: x - 3, y: Y + 4, z, color: s ? Neon.sodium : FLOODLIGHT, intensity: 1.7, radius: 15, halo: 1.6 }); }
   // smashables in the pockets and along the alleys
   const T = (t: string, c: number, q: number, dx = 0, dz = 0, hd = 0) => { const [x, z] = cellAt(c, q); put(b, t, x + dx, z + dz, hd); };
   for (const [t, c, q, dx, dz, hd] of [['barrel', 9, 11, 0, 0, 0], ['barrel', 9, 11, 1.2, 0.3, 0], ['barrel', 10, 13, -2, 0, 0], ['generator', 9, 13, 0, 0.6, 0.4], ['crate', 10, 11, 2, 0.4, 0.2], ['crate', 10, 11, 3.4, 0.2, 0.5], ['portable_toilet', 8, 12, 0, -1.6, 0], ['container_small', 9, 4, 0, 0, 0.1], ['container_small', 1, 7, 0, 1, 0.2], ['container_small', 5, 17, 2, 1.4, -0.1], ['container_small', 9, 26, 0, -1.2, 0.15], ['container_small', 4, 30, 0, 0, Math.PI / 2]] as const) T(t, c, q, dx, dz, hd);
@@ -71,7 +83,7 @@ export function maze(b: WorldBuilder, kit: Kit, r: Rng): void {
 }
 /** Tall light mast with a ring of cold floodlights. */
 export function mast(b: WorldBuilder, x: number, z: number, o: { h?: number; k?: number; color?: number } = {}): void {
-  const h = o.h ?? 23; b.model('rw_mast', x, Y, z, 0, { scale: h / 23 }); b.at(x, 0, z, 0, () => b.solid(0, Y + 4, 0, 0.45, 4, 0.45, 'wall')); b.lamp({ x, y: Y + h, z, color: o.color ?? FLOODLIGHT, intensity: 1.15 * (o.k ?? 1), radius: 40, halo: 5 });
+  const h = o.h ?? 23; b.model('rw_mast', x, Y, z, 0, { scale: h / 23 }); b.at(x, 0, z, 0, () => b.solid(0, Y + 4, 0, 0.45, 4, 0.45, 'wall')); b.lamp({ x, y: Y + h, z, color: o.color ?? FLOODLIGHT, intensity: 1.75 * (o.k ?? 1), radius: 46, halo: 5 });
 }
 
 // ================================================================== sheds
@@ -112,8 +124,8 @@ export function warehouses(b: WorldBuilder, kit: Kit, r: Rng): void {
   // alleys between the sheds
   for (const [z, k] of [[-134.5, 0], [-82, 1]] as const) for (let i = 0; i < 6; i++) { const x = -672 + i * 15; put(b, ['dumpster', 'crate', 'pallet', 'barrel', 'container_small', 'bin'][(i + k * 2) % 6], x, z + (i % 2 ? 3.4 : -3.4), i % 2 ? 0 : Math.PI); b.chunkAt(x, z); if (i % 2) { b.box(x, Y + 4.4, z - 6.8, 0.8, 0.16, 0.5, Tube.sodium, { bottom: true }); b.lamp({ x, y: Y + 4, z: z - 5, color: Neon.sodium, intensity: 0.9, radius: 11, halo: 1.2 }); } }
   // customs: a small tower of offices where the papers go to die
-  kit.tower(rect(-598, -194, -578, -178), { skin: 'office', h: 22, fronts: [], ground: 'plain', roof: 'mast', neon: 'green', col: 0x5a6668, col2: 0x3a6a5c, lit: 0.35 }); kit.letters('CUSTOMS', -588, 24, -177.6, Math.PI, 2.2, Tube.green, { frame: true });
-  mast(b, -566, -140); mast(b, -571, -40);
+  kit.tower(rect(-634, -197, -614, -184), { skin: 'office', h: 22, fronts: [], ground: 'plain', roof: 'mast', neon: 'green', col: 0x5a6668, col2: 0x3a6a5c, lit: 0.35 }); kit.letters('CUSTOMS', -624, 24, -183.6, Math.PI, 2.2, Tube.green, { frame: true });
+  mast(b, -594, -136); mast(b, -571, -40);
 }
 
 // ================================================================== rail yard
@@ -162,7 +174,7 @@ function shop(b: WorldBuilder, kit: Kit, x: number, z: number, heading: number, 
 }
 
 // ================================================================== ships
-const HULL = mat(0x2a3438, { layer: 11, m: 6, col2: 0x6a3a26, gloss: 0.3 }), BOOT = mat(0x6e2a20, { layer: 11, m: 6, col2: 0x3a2420, gloss: 0.4 }), DECKM = mat(0x5a3a30, { layer: 11, m: 6, col2: 0x3a3c3a, gloss: 0.2 });
+const HULL = mat(0x4a6068, { layer: 11, m: 6, col2: 0x6a3a26, gloss: 0.3 }), BOOT = mat(0x6e2a20, { layer: 11, m: 6, col2: 0x3a2420, gloss: 0.4 }), DECKM = mat(0x5a3a30, { layer: 11, m: 6, col2: 0x3a3c3a, gloss: 0.2 });
 /** Outline of a ship lying along X, bow towards +X: straight sides, a pointed bow, a cut stern. */
 export const shipLine = (x0: number, x1: number, z0: number, z1: number, bow: number): P2[] => { const c = (z0 + z1) / 2, w = (z1 - z0) / 2; return [[x0, z1 - 2], [x0 + 3, z1], [x1 - bow, z1], [x1 - bow * 0.45, c + w * 0.62], [x1, c + 0.5], [x1, c - 0.5], [x1 - bow * 0.45, c - w * 0.62], [x1 - bow, z0], [x0 + 3, z0], [x0, z0 + 2]]; };
 /** Accommodation block with a wheelhouse, funnel, mast and lights. Local frame: forward = +X. */
@@ -195,10 +207,11 @@ export function freighter(b: WorldBuilder, kit: Kit): void {
   const hx = (S.hold0 + S.hold1) / 2, hw = (S.hold1 - S.hold0) / 2, tread = mat(0x5c6062, { layer: 27, m: 4, col2: 0x5a3626, gloss: 0.45, variant: 'road' });
   for (let z = S.z0; z < S.z1; z += 2) b.quad({ x: S.hold0, y: dk, z: z + 2 }, { x: S.hold1, y: dk, z: z + 2 }, { x: S.hold1, y: dk, z }, { x: S.hold0, y: dk, z }, tread, 0, 0.02, hw / 2, 0.48); b.solid(hx, dk - 1, zc, hw + 2, 1, 13, 'metal');
   b.wall(S.hold0, S.z0, S.hold0, S.z1, dk, top, RW.rust, 0, 0.5, 0.9); b.wall(S.hold1, S.z1, S.hold1, S.z0, dk, top, RW.rust, 0, 0.5, 0.9); for (const x of [S.hold0 - 0.4, S.hold1 + 0.4]) b.solid(x, 7, zc, 0.4, 5, 13, 'wall'); b.wall(S.hold0 + 0.1, S.z0 + 5, S.hold0 + 0.1, S.z1 - 5, dk + 2, dk + 3.6, Look.hazard); b.wall(S.hold1 - 0.1, S.z1 - 5, S.hold1 - 0.1, S.z0 + 5, dk + 2, dk + 3.6, Look.hazard);
-  for (let x = S.hold0 + 6.5, i = 0; x < S.hold1; x += 13, i++) { b.box(x, top - 1.2, zc, 0.6, 1, S.z1 - S.z0 - 1, Look.metalDark, { bottom: true }); for (const s of [-1, 1]) { b.box(x, dk, zc + s * 12, 0.5, top - dk, 0.7, RW.craneDark); b.box(x, top - 1.5, zc + s * 7, 3.6, 0.2, 0.4, s > 0 ? RW.flood : Tube.sodium, { bottom: true }); } b.lamp({ x, y: 7, z: zc, color: i % 2 ? FLOODLIGHT : Neon.sodium, intensity: 1.25, radius: 15, halo: 0 }); }
+  for (let x = S.hold0 + 6.5, i = 0; x < S.hold1; x += 13, i++) { b.box(x, top - 1.2, zc, 0.6, 1, S.z1 - S.z0 - 1, Look.metalDark, { bottom: true }); for (const s of [-1, 1]) { if (x < d0 - 1 || x > d1 + 1) b.box(x, dk, zc + s * 12, 0.5, top - dk, 0.7, RW.craneDark); b.box(x, top - 1.5, zc + s * 7, 3.6, 0.2, 0.4, s > 0 ? RW.flood : Tube.sodium, { bottom: true }); } b.lamp({ x, y: 7, z: zc, color: i % 2 ? FLOODLIGHT : Neon.sodium, intensity: 1.25, radius: 15, halo: 0 }); }
   // deck, hatch coaming, derricks, house, a few boxes on the bow
   const hatch = rect(S.hold0 + 6, zc - 8.5, S.hold1 - 6, zc + 8.5), dl = inset(hull, 0.3); b.flat(dl, top - 0.02, DECKM, { holes: [hatch] }); b.flat(dl, top - 0.35, DECKM, { holes: [hatch], down: true, ao: 0.4 }); b.extrude(hatch, top - 0.1, top + 1.1, RW.craneDark, { top: null }); b.extrude([...hatch].reverse(), top - 0.1, top + 1.1, RW.craneDark, { top: null });
   for (const x of [S.hold0 + 2, S.hold1 - 1]) { const t = x < hx ? 20 : -20; b.cyl(x, top, zc, 0.9, 17, RW.crane, { seg: 8, r2: 0.5 }); for (const s of [-1, 1]) { b.beam(x, top + 3, zc + s, x + t, top + 13, zc + s * 4, 0.5, RW.crane); b.det(() => b.beam(x, top + 16.6, zc, x + t, top + 13, zc + s * 4, 0.09, Look.black)); } b.lamp({ x, y: top + 17.6, z: zc, color: Neon.red, intensity: 0.05, radius: 1, halo: 5, mode: 'blink', phase: x < hx ? 0.1 : 0.6 }); }
+  for (const x of [-762, -738, -720, -680, -662]) for (const sg of [-1, 1]) b.lamp({ x, y: 4, z: zc + sg * 15.5, color: x % 4 ? FLOODLIGHT : Neon.sodium, intensity: 1.5, radius: 13, halo: 0 }); // wash on the plating
   bridgeHouse(b, S.x0 + 12, top, zc, 15, 20, 4); b.solidPoly(hull, SEA, dk - 2.1, 'metal'); b.solidPoly(rect(S.x0, S.z0, S.hold0 - 0.8, S.z1), 0, 26, 'metal'); b.solidPoly(rect(S.hold1 + 0.8, S.z0, xb, S.z1), 0, top, 'metal'); b.solidPoly([[xb, S.z1], [S.x1, zc + 0.5], [S.x1, zc - 0.5], [xb, S.z0]], 0, top + 1.6, 'metal');
   for (let i = 0; i < 5; i++) container(b, xb - 11 + (i % 2) * 0.3, top + Math.floor(i / 3) * 2.6, zc - 5 + (i % 3) * 4.6, 0, i + 2, { solid: false });
   // gangways: broad steel ramps from both quays
@@ -215,12 +228,13 @@ export function freighter(b: WorldBuilder, kit: Kit): void {
 /** The big one at Long Quay. Nobody has unloaded her since Tuesday. */
 export function boxShip(b: WorldBuilder, kit: Kit): void {
   const x0 = -950, x1 = -907, z0 = -200, z1 = 70, c = (x0 + x1) / 2, F: P2[] = [[x0, z1 - 4], [x0 + 5, z1], [x1 - 5, z1], [x1, z1 - 4], [x1, z0 + 44], [c + 8, z0 + 14], [c + 0.7, z0], [c - 0.7, z0], [c - 8, z0 + 14], [x0, z0 + 44]], top = 10.5, rows = 15, w = rows * 1.25;
-  b.chunkAt(c, -60); b.extrude(F, SEA - 1.5, SEA + 1.8, withMat(BOOT, { col: 0x7a2c1e }), { top: null, aoBase: 0.6 }); b.extrude(F, SEA + 1.8, top, withMat(HULL, { col: 0x1f3c44 }), { top: DECKM }); b.solidPoly(F, SEA - 2, top, 'metal'); kit.letters('PROBABLY FINE', x1 + 0.15, 4.6, -30, -Math.PI / 2, 4, mat(0xd8d4c4), { thick: 0.5 });
+  b.chunkAt(c, -60); b.extrude(F, SEA - 1.5, SEA + 1.8, withMat(BOOT, { col: 0x7a2c1e }), { top: null, aoBase: 0.6 }); b.extrude(F, SEA + 1.8, top, withMat(HULL, { col: 0x2e5c66 }), { top: DECKM }); b.solidPoly(F, SEA - 2, top, 'metal'); kit.letters('PROBABLY FINE', x1 + 0.15, 4.6, -30, -Math.PI / 2, 4, mat(0xd8d4c4), { thick: 0.5 });
   for (let bay = 0; bay < 13; bay++) { // deck cargo: every bay its own height
     const z = z0 + 54 + bay * 13.4; if (bay === 9) continue; const max = 3 + ((bay * 5) % 4), open = bay === 0 || bay === 8 || bay === 10 || bay === 12; b.chunkAt(c, z);
     for (let k = 0; k < max; k++) { const y = top + 1 + k * 2.6, y1 = y + 2.55; for (const s of [-1, 1]) { const X = c + s * w; s > 0 ? b.wall(X, z + 6, X, z - 6, y, y1, boxSide(bay * 3 + k * 5 + 1)) : b.wall(X, z - 6, X, z + 6, y, y1, boxSide(bay * 7 + k * 3)); if (k < max - 2 && !open) continue; for (let q = 0; q < rows; q++) { const a = c - w + q * 2.5, m = boxEnd(bay + k * 3 + q * 5 + (s > 0 ? 2 : 0)); s > 0 ? b.wall(a, z + 6, a + 2.44, z + 6, y, y1, m) : b.wall(a + 2.44, z - 6, a, z - 6, y, y1, m); } } }
     const t = top + 1 + max * 2.6; b.quad({ x: c - w, y: t, z: z + 6 }, { x: c + w, y: t, z: z + 6 }, { x: c + w, y: t, z: z - 6 }, { x: c - w, y: t, z: z - 6 }, boxEnd(bay), 0, 0, 15, 5); b.lamp({ x: x1 + 1, y: top + 1, z: z + 6.7, color: bay % 3 ? 0xffd8a0 : FLOODLIGHT, intensity: 0.7, radius: 13, halo: 2 });
   }
+  for (let z = -150; z < 66; z += 24) b.lamp({ x: x1 + 2, y: 3, z, color: Math.round(z) % 48 ? Neon.sodium : FLOODLIGHT, intensity: 1.5, radius: 15, halo: 0 });
   bridgeHouse(b, c, top, z0 + 54 + 9 * 13.4, 12, 36, 7, Math.PI / 2);
 }
 /** Ship-to-shore cranes over Long Quay (one more is a set piece), yard gantries over the maze, toys on the quays. */
@@ -228,13 +242,13 @@ export function quayside(b: WorldBuilder, r: Rng): void {
   for (const z of STS.z) { b.model('rw_sts', STS.x, Y, z, 0); stsSolids(b, z); stsLamps(b, z); }
   for (const [x, z] of [[-803.4, -76], [-754.4, -160]] as const) { b.model('rw_rtg', x, Y, z, 0); b.lamp({ x, y: 25, z, color: Neon.red, intensity: 0.05, radius: 1, halo: 4, mode: 'blink', phase: r.next() }); b.lamp({ x, y: 18, z, color: FLOODLIGHT, intensity: 0.8, radius: 20, halo: 2.4 }); }
   for (const z of [-205, -180, -120, -66, -10, 64, 90, 140, 250, 320, 380, 470, 540, 610, 680]) b.model('rw_bollard', -896.4, Y, z, 0);
-  for (const [t, x, z, h] of [['container_small', -838, 128, 0.1], ['container_small', -834, 131, 0.4], ['crate', -820, 122, 0], ['crate', -818.6, 122.3, 0.3], ['crate', -819.4, 120.8, 0.6], ['barrel', -806, 140, 0], ['barrel', -804.7, 140.4, 0], ['barrel', -805.2, 141.7, 0], ['generator', -780, 126, 0.4], ['pipe_stack', -768, 146, 0.8], ['pipe_stack', -764, 146.5, 0.7], ['forklift', -752, 132, 1.8], ['pallet', -740, 124, 0], ['pallet', -738, 124.6, 0.4], ['tyre_stack', -728, 148, 0], ['tyre_stack', -727, 149, 0], ['crate', -670, 128, 0.2], ['crate', -668.6, 128.2, 0], ['forklift', -655, 142, -0.6], ['container_small', -640, 126, 0.2], ['barrel', -628, 146, 0], ['barrel', -626.6, 146, 0], ['pallet', -612, 130, 0.4], ['portable_toilet', -600, 120, 0], ['sign_arrow', -716, 150, Math.PI], ['sign_arrow', -684, 150, Math.PI], ['sign_arrow', -716, 250, 0], ['sign_arrow', -684, 250, 0]] as const) put(b, t, x, z, h);
+  for (const [t, x, z, h] of [['container_small', -838, 132, 0.1], ['container_small', -834, 135, 0.4], ['crate', -820, 140, 0], ['crate', -818.6, 140.3, 0.3], ['crate', -819.4, 138.8, 0.6], ['barrel', -806, 146, 0], ['barrel', -804.7, 146.4, 0], ['barrel', -805.2, 147.7, 0], ['generator', -780, 134, 0.4], ['pipe_stack', -768, 146, 0.8], ['pipe_stack', -764, 146.5, 0.7], ['forklift', -752, 134, 1.8], ['pallet', -740, 138, 0], ['pallet', -738, 138.6, 0.4], ['tyre_stack', -728, 148, 0], ['tyre_stack', -727, 149, 0], ['crate', -670, 134, 0.2], ['crate', -668.6, 134.2, 0], ['forklift', -655, 142, -0.6], ['container_small', -640, 136, 0.2], ['barrel', -628, 146, 0], ['barrel', -626.6, 146, 0], ['pallet', -612, 136, 0.4], ['portable_toilet', -596, 120, 0], ['sign_arrow', -716, 150, Math.PI], ['sign_arrow', -684, 150, Math.PI], ['sign_arrow', -716, 250, 0], ['sign_arrow', -684, 250, 0]] as const) put(b, t, x, z, h);
   line(b, 'cone', -711, 122, -709, 150, 9, 0); line(b, 'cone', -689, 122, -691, 150, 9, 0); line(b, 'cone', -711, 278, -709, 250, 9, 0); line(b, 'cone', -689, 278, -691, 250, 9, 0);
-  for (const [x, z] of [[-826, 152], [-744, 120], [-630, 118], [-806, 250], [-740, 280], [-628, 282]]) mast(b, x, z);
+  for (const [x, z] of [[-812, 130], [-722, 124], [-634, 130], [-586, 150], [-822, 268], [-722, 276], [-634, 268], [-584, 250]]) mast(b, x, z);
 }
 /** Colliders of a standing crane: four legs and the two sill beams. */
 export function stsSolids(b: WorldBuilder, z: number): void { for (const s of [-1, 1]) { for (const q of [-1, 1]) b.at(STS.x + s * STS.half, 0, z + q * 9, 0, () => b.solid(0, Y + 8, 0, 0.9, 8, 0.9, 'wall')); b.at(STS.x + s * STS.half, 0, z, 0, () => b.solid(0, Y + 0.9, 0, 0.8, 0.9, 9, 'wall')); } }
 export function stsLamps(b: WorldBuilder, z: number): void {
-  for (const x of [-9, 5]) b.lamp({ x: STS.x + x, y: 30, z, color: FLOODLIGHT, intensity: 1.05, radius: 26, halo: 3.4 }); for (const s of [-1, 1]) b.lamp({ x: STS.x + s * 19, y: 5, z, color: Neon.sodium, intensity: 0.8, radius: 13, halo: 1.6 });
+  for (const x of [-9, 5]) b.lamp({ x: STS.x + x, y: 30, z, color: FLOODLIGHT, intensity: 1.7, radius: 30, halo: 3.4 }); for (const s of [-1, 1]) b.lamp({ x: STS.x + s * 17, y: 5, z, color: Neon.sodium, intensity: 1.5, radius: 16, halo: 1.6 });
   for (const [x, y] of [[-78, 34], [-16, 48.5], [33, 34]]) b.lamp({ x: STS.x + x, y, z, color: Neon.red, intensity: 0.05, radius: 1, halo: 6.5, mode: 'blink', phase: Math.abs(z * 0.013 + x * 0.003) % 1 });
 }

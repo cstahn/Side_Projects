@@ -45,6 +45,7 @@ class FakeInput implements IInput {
   fixedUpdate(): void { this.now.clear(); for (const a of this.q) this.now.add(a); this.q.length = 0; const o = this.override; if (o) { Object.assign(this.drive, { steer: o.steer, throttle: o.throttle, brake: o.brake, drift: o.drift, boost: o.boost, pitch: o.pitch }); if (o.actions) { for (const a of o.actions) this.now.add(a); o.actions.length = 0; } } }
 }
 export interface Rig {
+  /** The test driver behind bot(). */ robot: Bot;
   g: Game; modes: Modes; respawn: Respawn; input: FakeInput; rivals: Rivals; calls: string[]; sounds: string[]; hints: (string | null)[]; log: { k: keyof EventMap; e: any }[]; warp: TimeWarp; crane: SetPieceInfo;
   start(mode: ModeId, id?: string): void; frame(n?: number): void; secs(s: number): void; until(f: () => boolean, max: number): boolean; menu(): void; drive(f: ((dt: number) => void) | null): void; /** The real test driver from src/debug. */ bot(style: BotStyle | null, seed?: number): void; of<K extends keyof EventMap>(k: K): EventMap[K][]; listeners(): number;
 }
@@ -71,7 +72,7 @@ export async function rig(seed = 3): Promise<Rig> {
   }
   function endRun(): void { if (!g.playing) return; (g as any).playing = false; events.emit('runEnd', { mode: modes.view.mode }); (g.ui as any).screen = 'results'; }
   function step(): void { const dt = 1 / 60; for (const s of S) s.fixedUpdate?.(dt); physics.step(dt); for (const s of S) s.postPhysics?.(dt); if (g.playing) time.now += dt; }
-  const r: Rig & { robot: Bot } = {
+  const r: Rig = {
     robot,
     g, modes, respawn, input, rivals, calls, sounds, hints, log, warp, get crane() { return g.setpieces.list.find((x) => x.id === 'crane')!; }, start: startRun,
     frame(n = 1) { for (let i = 0; i < n; i++) { const real = 1 / 60; time.real += real; time.frame++; time.scale = g.paused ? 0 : warp.update(real); acc += real * time.scale; while (acc >= 1 / 60 - 1e-9) { step(); acc -= 1 / 60; } for (const s of S) s.update?.(real * time.scale, real, 1); } },

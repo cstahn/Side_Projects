@@ -13,11 +13,12 @@ import type { Game, ITasks, SpawnOpts, TaskView } from '../core/contracts';
 import type { EventMap, V3, Vehicle } from '../core/types';
 import { clamp } from '../core/math';
 import { reward } from './economy';
+import { allSites } from '../modes/crash/list';
 import { Collect } from './collect';
 import { GLASSHOUSE_FINDS } from './finds';
 import { Gear } from './gear';
 import { Job, Scrap, type Finish, type Kit } from './job';
-import { LaneDriver, Trail } from './road';
+import { LaneDriver, roadPoint, Trail, type Route } from './road';
 import { Runaway } from './runaway';
 import { Cargo } from './cargo';
 import { Repo } from './repo';
@@ -77,12 +78,16 @@ class TaskSystem implements Tasks, Kit {
     if (m.route?.length) { let d = 1e9; for (const q of m.route) d = Math.min(d, Math.hypot(q.x - p.x, q.z - p.z)); return d < 45; }
     if (m.next) return (m.next.x - me.x) * (p.x - me.x) + (m.next.z - me.z) * (p.z - me.z) > 0; return true;
   }
+  open(r: Route, from: number, to: number): boolean {
+    const S = allSites(); if (S.length) for (let d = from; d <= to; d += 9) { r.at(this.g, d, this.probe); const p = this.probe.pos; for (const c of S) if (Math.hypot(c.ring.x - p.x, c.ring.z - p.z) < 20) return false; } return true;
+  }
+  private probe = roadPoint();
   way(): V3 { const v = this.g.vehicles.player, d = this.dirV, fast = v.speed > 5, x = fast ? v.vel.x : v.fwd.x, z = fast ? v.vel.z : v.fwd.z, l = Math.hypot(x, z) || 1; d.x = x / l; d.z = z / l; return d; }
 
   // ---------------------------------------------------------------- what others see
   get current(): TaskView | null { return this.job ? this.job.view : null; }
   readonly debug = ((s: TaskSystem) => ({ get job() { return s.job; }, get wait() { return s.wait; }, get cars() { return s.owned.size; }, get skill() { return s.skills; }, get history() { return s.log; }, finish(won: boolean) { if (s.job) s.close({ won, text: won ? 'DONE' : 'NOPE', sub: '' }); } }))(this);
-  offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.open(j); return; } this.choose(true); }
+  offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.launch(j); return; } this.choose(true); }
   cancel(): void { if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
   reset(): void { this.cancel(); this.fresh(); }
   private fresh(): void { this.trail.clear(); this.first = true; this.overdue = 0; this.bored = 0; this.sinceReset = this.sinceBoom = 9; this.log.length = 0; this.wait = this.gap(); }
@@ -112,11 +117,11 @@ class TaskSystem implements Tasks, Kit {
     const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => !this.race || j.race);
     // not the last few again, and the longer something has not been seen the likelier it gets
     const order = pool.map((j) => { const age = this.serial - (this.plays.get(j.id) ?? -6); return { j, w: (late.includes(j.id) ? 0.001 : 1 + Math.min(8, age)) * (0.35 + this.g.rng.next()) }; }).sort((a, b) => b.w - a.w);
-    for (const { j, w } of order) { if (w < 0.01 && !force && this.overdue < PACE.patience) break; if (j.plan(false)) { this.open(j); return true; } }
-    if (force) for (const { j } of order) if (j.plan(true)) { this.open(j); return true; }
+    for (const { j, w } of order) { if (w < 0.01 && !force && this.overdue < PACE.patience) break; if (j.plan(false)) { this.launch(j); return true; } }
+    if (force) for (const { j } of order) if (j.plan(true)) { this.launch(j); return true; }
     return false;
   }
-  private open(j: Job): void {
+  private launch(j: Job): void {
     const g = this.g; this.job = j; this.first = false; this.overdue = 0; this.plays.set(j.id, ++this.serial); this.log.push(j.id); if (this.log.length > 200) this.log.shift();
     j.open(this.skill(j.id)); j.begin(); const left = g.modes?.view?.timeLeft; if (left != null) j.view.timeLeft = Math.min(j.view.timeLeft, Math.max(8, left - 1.5));
     g.audio?.play('task_start'); g.events.emit('taskStart', { id: j.id, title: j.view.title, hint: j.view.hint, time: j.view.timeLeft });

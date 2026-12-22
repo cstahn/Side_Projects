@@ -40,7 +40,7 @@ export function hillGraph(): RoadGraphDef {
       { id: 'hill-switch', name: 'Switchback Road', district: d, ...two, speed: 14, path: ['hFlood', { x: 668, z: -139, y: 38 }, { x: 695, z: -125, y: 42 }, { x: 692, z: -94, y: 45.5 }, { x: 667, z: -62, y: 50 }, { x: 651, z: -22, y: 54.5 }, { x: 655, z: 14, y: 58.5 }, { x: 680, z: 32, y: 62 }, { x: 706, z: 16, y: 66 }, { x: 716, z: -16, y: 70 }, { x: 738, z: -28, y: 74 }, 'hTop'] },
       { id: 'hill-dam', name: 'Dam Crest Road', district: d, ...two, speed: 17, path: ['hTop', { x: 796, z: -42, y: 72 }, { x: 806, z: -84, y: 62 }, { x: 801, z: -132, y: 54.6 }, { x: 800, z: -165, y: 54 }, { x: 800, z: -230, y: 54 }, { x: 797, z: -268, y: 53.6 }, 'hGate', { x: 760, z: -378, y: 48 }, 'bRockHill'] },
       { id: 'hill-flood', name: 'Floodgate Lane', district: d, ...two, speed: 16, path: ['hFlood', { x: 636, z: -160, y: 30.5 }, { x: 646, z: -213, y: 25.3 }, { x: 668, z: -262, y: 32 }, { x: 710, z: -312, y: 43 }, 'hGate'] },
-      { id: 'hill-down', name: 'Long Way Down', district: d, lanes: 1, laneWidth: 5.4, shoulder: 3, bank: 0.08, speed: 22, path: ['hTop', { x: 794, z: 38, y: 74.4 }, { x: 816, z: 96, y: 66 }, { x: 836, z: 170, y: 50 }, { x: 848, z: 240, y: 37 }, { x: 838, z: 318, y: 22 }, { x: 818, z: 374, y: 12.5 }, 'bHillCoast'] },
+      { id: 'hill-down', name: 'Long Way Down', district: d, lanes: 1, laneWidth: 5.4, shoulder: 3, bank: 0.08, speed: 22, path: ['hTop', { x: 794, z: 37, y: 76.5 }, { x: 806, z: 68, y: 73.4 }, { x: 818, z: 104, y: 65 }, { x: 836, z: 170, y: 50 }, { x: 848, z: 240, y: 37 }, { x: 838, z: 318, y: 22 }, { x: 818, z: 374, y: 12.5 }, 'bHillCoast'] },
     ],
   };
 }

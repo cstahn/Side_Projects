@@ -18,7 +18,7 @@ export class RoadBoss extends Job {
   plan(force: boolean): boolean {
     const g = this.g, w = this.k.way(); if (!this.r.build(g, this.me.pos, w.x, w.z, 760, 'road')) return false;
     const road = g.world.roads.find((x) => x.id === this.r.road); if (!road || this.r.len < (force ? 150 : 230)) return false;
-    const rec = g.save.d.roads[road.id]; this.road = road; this.a = Math.min(60, this.r.len * 0.15); this.b = Math.min(this.r.len - 4, 700);
+    if (!this.k.open(this.r, 5, Math.min(this.r.len, 700))) return false; const rec = g.save.d.roads[road.id]; this.road = road; this.a = Math.min(60, this.r.len * 0.15); this.b = Math.min(this.r.len - 4, 700);
     // your own record can become too good to beat on a whim: then the damage bill is up for grabs instead
     const own = rec?.time ? road.length / rec.time : 0; this.kind = own > 52 ? 'damage' : this.next; return true;
   }

@@ -7,8 +7,8 @@ import { lengthOf } from '../roads';
 const lines = legLines(9), of = (id: string) => lines[LEGS.findIndex((l) => l.id === id)];
 /** s = metres from the node at the start of the leg, or a share of the leg when it is 1 or less. off = metres to the right. */
 export function on(id: string, s: number, off = 0): Spot { const l = of(id); return spot(l, s <= 1 ? s * lengthOf(l) : s, off); }
-const at = (id: string, s: number, off = 0): At => { const q = on(id, s, off); return { x: +q.x.toFixed(1), z: +q.z.toFixed(1) }; };
-const dir = (id: string, s: number, off = 0, turn = 0): AtDir => { const q = on(id, s, off); return { x: +q.x.toFixed(1), z: +q.z.toFixed(1), heading: +(q.h + turn).toFixed(3) }; };
+const at = (id: string, s: number, off = 0): At => { const q = on(id, s, off); return { x: +q.x.toFixed(1), y: +q.y.toFixed(2), z: +q.z.toFixed(1) }; };
+const dir = (id: string, s: number, off = 0, turn = 0): AtDir => { const q = on(id, s, off); return { x: +q.x.toFixed(1), y: +q.y.toFixed(2), z: +q.z.toFixed(1), heading: +(q.h + turn).toFixed(3) }; };
 const cam = (id: string, s: number, off: number, up: number) => { const q = on(id, s, off); return { x: q.x, y: q.y + up, z: q.z }; };
 const R = 'ring-rush', B = Math.PI;
 /** Where the shoulder ramp of Rush Hour stands (ring.ts builds it). */

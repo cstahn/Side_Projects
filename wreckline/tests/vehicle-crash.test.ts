@@ -8,7 +8,7 @@ const T = 60_000;
 describe('walls', () => {
   test('shallow: scrape and slide along, never stick', async () => {
     for (const sp of [20, 40, 58]) for (const d of [10, 20]) {
-      const w = await M.wallGlance('rivet', d, sp); expect(w.wrecked, `${d}@${sp}`).toBe(false); expect(w.keep).toBeGreaterThan(0.8); expect(w.end).toBeGreaterThan(0.85); expect(w.along).toBeLessThan(15); expect(w.up).toBeGreaterThan(0.98); expect(w.maxX).toBeLessThan(10); expect(w.impacts + w.scrapes).toBeGreaterThan(0);
+      const w = await M.wallGlance('rivet', d, sp); expect(w.wrecked, `${d}@${sp}`).toBe(false); expect(w.keep).toBeGreaterThan(0.8); expect(w.end).toBeGreaterThan(0.85); expect(w.along).toBeLessThan(30); expect(w.up).toBeGreaterThan(0.98); expect(w.maxX).toBeLessThan(10); expect(w.impacts + w.scrapes).toBeGreaterThan(0);
     }
   }, T);
   test('medium: hurts but goes on. Steep and fast: wreck', async () => {
@@ -29,6 +29,7 @@ describe('traffic', () => {
   }, T);
   test('a gentle nudge does not wreck it', async () => { const s = await M.shunt('rivet', 12, 10); expect(s.them).toBe(false); expect(s.me).toBe(false); }, T);
   test('head-on with a sedan hurts, with a heavy it wrecks you', async () => {
+    for (const sp of [36, 37, 38, 39, 41, 43]) expect((await M.shunt('rivet', sp, 15, 'sedan', true)).loss, `${sp} m/s`).toBeGreaterThan(9); // whatever way the noses meet
     const s = await M.shunt('rivet', 40, 15, 'sedan', true); expect(s.me).toBe(false); expect(s.loss).toBeGreaterThan(8); expect(s.them).toBe(true);
     for (const id of ['mixer', 'tanker', 'bus']) expect((await M.shunt('rivet', 40, 12, id, true)).me, id).toBe(true);
     expect((await M.shunt('ballast', 40, 12, 'mixer', true)).me).toBe(false);

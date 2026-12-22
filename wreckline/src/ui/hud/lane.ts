@@ -16,7 +16,7 @@ export class Lane {
   hint(text: string | null, key?: string): void {
     if (!text) { this.hintOn.set(false); return; }
     this.hT.set(text.toUpperCase()); this.hKT.set(key ?? ''); this.hK.classList.toggle('off', !key);
-    if (this.hintOn.set(true)) { this.stop(); anim(this.hintBox, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
+    if (this.hintOn.set(true)) { if (!this.capOn) this.stop(); anim(this.hintBox, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
   }
   say(a: string, b: string, cls: string, ms: number, color?: string): void {
     const last = this.q[this.q.length - 1]; if (last && last.a === a && last.b === b) return;

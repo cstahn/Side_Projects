@@ -85,7 +85,8 @@
 #ui .task.hot .task-c { color: rgb(var(--bad)); animation: wl-breathe .5s infinite; } #ui .task.hot::before { border-left-color: rgb(var(--bad)); }
 
 /* --- right thumb: item, lights, set piece. Under the car: the instrument strip */
-#ui:is(.dev-keyboard,.dev-gamepad) .rev { left: 50%; right: auto; width: 26rem; margin-left: -13rem; } #ui.lefty.dev-touch .rev { left: calc(var(--sl) + 34.4rem); right: calc(var(--sr) + 21rem); }
+#ui:is(.dev-keyboard,.dev-gamepad) .rev { left: 50%; right: auto; width: 26rem; margin-left: -13rem; } #ui .rev.on ~ .lane .hint { visibility: hidden; } #ui .lane:has(.hint.on) .say { visibility: hidden !important; } #ui .hud.pre :is(.potwrap,.trig,.pwr,.flashbtn) { visibility: hidden; }
+#ui.lefty.dev-touch .rev { left: calc(var(--sl) + 34.4rem); right: calc(var(--sr) + 21rem); }
 #ui .hud { --bot: max(calc(var(--sb) * .55), 1rem); }
 #ui .inst { position: absolute; right: calc(var(--sr) + 17.8rem); bottom: max(calc(var(--sb) * .45), .5rem); } #ui .gauge-c { width: 16rem; height: 16rem; display: none; } #ui .dash-c { width: 15.2rem; height: 5.4rem; display: block; }
 #ui .pwr { position: absolute !important; right: calc(var(--sr) + 1rem); bottom: calc(var(--bot) + 10.4rem); width: 6rem; height: 6rem; opacity: 0; visibility: hidden; } #ui .pwr.on { opacity: 1; visibility: visible; }

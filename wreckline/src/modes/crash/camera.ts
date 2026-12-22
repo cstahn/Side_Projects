@@ -71,7 +71,8 @@ export class Director {
     // turn: with the flight while it flies, towards the next trouble when it lies still
     let want = this.yaw, rate = 0; if (hs > 6) { want = headingOf(v.vel.x, v.vel.z); rate = steering ? 0.55 : 1.1; } else if (this.interest) { const dx = this.interest.x - at.x, dz = this.interest.z - at.z; if (Math.hypot(dx, dz) > 5) { want = headingOf(dx, dz); rate = steering ? 0.12 : 0.6; } }
     const dy = wrapPi(want - this.yaw); this.yaw += clamp(dy * 1.6, -rate, rate) * cdt;
-    let pitch = 0.36 - this.punch * 0.12, dist = 11.5 + clamp(hs * 0.1, 0, 3.4) - this.punch * 3.4 + clamp(v.pos.y - g.world.groundY(v.pos.x, v.pos.z), 0, 8) * 0.35;
+    const calm = clamp(1 - hs / 9, 0, 1) * (1 - this.punch); // lying still: look down on the crossing and see who is coming
+    let pitch = 0.36 - this.punch * 0.12 + calm * 0.17, dist = 11.5 + calm * 4 + clamp(hs * 0.1, 0, 3.4) - this.punch * 3.4 + clamp(v.pos.y - g.world.groundY(v.pos.x, v.pos.z), 0, 8) * 0.35;
     // a clear line: climb over what is in the way before moving in
     let r = this.reach(at, this.yaw, pitch, dist); for (let k = 0; k < 4 && r < 0.8; k++) { pitch += 0.22; r = Math.max(r, this.reach(at, this.yaw, pitch, dist)); }
     this.spot(at, this.yaw, pitch, dist * r, this.c); for (const o of g.vehicles.list) if (o !== v && Math.hypot(o.pos.x - this.c.x, o.pos.y + 1 - this.c.y, o.pos.z - this.c.z) < 5) { pitch += 0.25; dist += 1.5; break; }

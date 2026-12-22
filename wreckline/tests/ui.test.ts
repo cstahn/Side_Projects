@@ -72,3 +72,20 @@ describe('haptics', () => {
     expect(calls).toEqual(['plugin', 'Haptics.impact.LIGHT']);
   });
 });
+
+// ------------------------------------------------------------------ races and crashes
+import { bearing, distanceText } from '../src/ui/hud/arrow';
+import type { Game } from '../src/core/contracts';
+
+describe('the big arrow', () => {
+  /** Camera looking along (fx, fz): the third column of its matrix points backwards. */
+  const game = (fx: number, fz: number) => ({ gfx: { camera: { matrixWorld: { elements: [0, 0, 0, 0, 0, 1, 0, 0, -fx, 0, -fz, 0, 0, 0, 0, 1] } } }, vehicles: { player: { pos: { x: 100, y: 0, z: 50 } } } }) as unknown as Game;
+  const at = (x: number, z: number) => ({ x: 100 + x, y: 0, z: 50 + z });
+  it('points the way a compass needle would', () => {
+    const north = game(0, -1); expect(bearing(north, at(0, -80))).toBeCloseTo(0); expect(bearing(north, at(80, 0))).toBeCloseTo(Math.PI / 2); expect(bearing(north, at(-80, 0))).toBeCloseTo(-Math.PI / 2); expect(Math.abs(bearing(north, at(0, 80)))).toBeCloseTo(Math.PI);
+    const east = game(1, 0); expect(bearing(east, at(80, 0))).toBeCloseTo(0); expect(bearing(east, at(0, 80))).toBeCloseTo(Math.PI / 2); expect(bearing(east, at(0, -80))).toBeCloseTo(-Math.PI / 2);
+  });
+  it('says distances in steps that do not flicker, in the units of the player', () => {
+    expect(distanceText(263, false)).toBe('260 M'); expect(distanceText(998, false)).toBe('1.0 KM'); expect(distanceText(1240, false)).toBe('1.2 KM'); expect(distanceText(100, true)).toBe('110 YD'); expect(distanceText(1609.34, true)).toBe('1.0 MI');
+  });
+});

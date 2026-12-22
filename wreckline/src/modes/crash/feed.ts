@@ -14,7 +14,7 @@ import { RUN } from './prices';
 
 export interface Way { x: Float32Array; y: Float32Array; z: Float32Array; cum: Float32Array; len: number; /** Where it passes the focus. */ mid: number; h: number; /** Runs before the crash too. */ early: boolean; /** Laid by hand. */ made: boolean }
 interface Pod { v: Vehicle; id: number; w: Way; s: number; want: number; off: number; to: number; honk: boolean; special: boolean }
-const DEFS = ['sedan', 'hatch', 'taxi', 'sedan', 'van', 'hatch', 'boxtruck', 'taxi', 'sedan', 'bus'] as const, HEAVY = ['mixer', 'bus', 'tanker', 'bus'] as const;
+const DEFS = ['sedan', 'hatch', 'taxi', 'sedan', 'van', 'hatch', 'boxtruck', 'taxi', 'sedan', 'hatch'] as const, HEAVY = ['mixer', 'bus', 'tanker', 'bus'] as const;
 const PAINT = [0xc9ced8, 0x2a3a8c, 0x8c1226, 0x12646b, 0x5a2a86, 0xb8472a, 0x2f6b46, 0xd9b13b, 0x3f8fd2, 0xe8ecf5];
 export const paintFor = (def: string, pick: (a: readonly number[]) => number): { paint: number; paint2: number } =>
   def === 'taxi' ? { paint: 0xffb21e, paint2: 0x14141c } : def === 'bus' ? { paint: 0x12646b, paint2: 0xffb21e } : def === 'mixer' || def === 'tanker' ? { paint: 0xe8ecf5, paint2: 0xffb21e } : { paint: pick(PAINT), paint2: 0xf4f7ff };
@@ -48,7 +48,7 @@ export function findWays(world: Game['world'], site: CrashSite): Way[] {
     const e = f[f.length - 1]; pts.push({ x: e.x, y: y(e), z: e.z }); out.push(makeWay(pts, fx, fz, true));
   }
   // which of them may run together before the crash: the ones that cross the player's way, else all that run along it
-  const hs = site.launch, lx = site.line[site.line.length - 1], h0 = headingOf(fx - hs.x, fz - hs.z); void lx; const across = out.filter((w) => !w.made && Math.abs(Math.sin(wrapPi(w.h - h0))) > 0.6), group = across.length ? across : out.filter((w) => !w.made);
+  const hs = site.launch, lx = site.line[site.line.length - 1], h0 = headingOf(fx - hs.x, fz - hs.z); void lx; const across = out.filter((w) => !w.made && Math.abs(Math.sin(wrapPi(w.h - h0))) > 0.6), along = out.filter((w) => !w.made), group = across.length ? across : along.length ? along : out;
   for (const w of group) { w.early = !group.some((q) => q !== w && Math.abs(Math.sin(wrapPi(q.h - w.h))) > 0.5 && group.indexOf(q) < group.indexOf(w)); if (w.early) for (const p of site.parked) if (dist(w, p.x, p.z) < 3.4) { w.early = false; break; } }
   return out;
 }

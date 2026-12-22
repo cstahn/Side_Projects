@@ -254,7 +254,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
 
   // Steering wheel: quick to turn in, quicker to let go. A bent car pulls a little.
   let st = clamp(inp.steer, -1, 1); st = clamp(st + v.pull * hurt * 0.1, -1, 1);
-  v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 11 : 6.5) * dt); st = v.steerS;
+  v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 13 : 8.5) * dt); st = v.steerS;
 
   // ---- engine and brakes
   const top = (h.topSpeed + v.draft * 5) * v.up_engine * (1 - 0.12 * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * v.up_engine * (1 - 0.06 * hurt), cap = boosting ? topB : top;

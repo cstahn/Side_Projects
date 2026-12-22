@@ -29,7 +29,7 @@ function land(t: Terrain): void {
   for (const id of ['cblvd', 'csalt', 'ctaffy', 'cparade']) t.road(id, { raised: false }); t.road('cgate', { raised: true, blend: 1 }); t.road('cpierw', { raised: true }); t.road('cpiere', { raised: true });
 }
 /** Ways that the street furniture must leave open: x, z, width, depth. */
-const CLEAR: [number, number, number, number][] = [...TOWN_DRIVES.map((d) => [d.x, d.z, d.r * 2 + 2, d.r * 2 + 6] as [number, number, number, number]), [139, 616, 13, 130], [139, 762, 26, 34], [60, 776, 20, 20], [262, 772, 56, 14], [40, 798, 70, 44]];
+const CLEAR: [number, number, number, number][] = [...TOWN_DRIVES.map((d) => [d.x, d.z, d.r * 2 + 2, d.r * 2 + 6] as [number, number, number, number]), [139, 616, 11, 130], [139, 762, 26, 34], [60, 776, 20, 20], [262, 772, 56, 14], [40, 798, 70, 44]];
 function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r);
   groundwork(b, g, { rnd: () => r.next(), drives: TOWN_DRIVES, holes: [...TOWN_HOLES, { x0: TOWN[0][0], x1: TOWN[1][0], z0: WALL_Z, z1: 789 }], pave: (_x, z) => (z > 740 ? Sweet.promenade : Sweet.promenade) });

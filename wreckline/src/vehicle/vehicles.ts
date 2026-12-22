@@ -28,7 +28,7 @@ export interface Vehicles extends IVehicles {
   readonly stats: { ms: number; awake: number; total: number };
 }
 
-const CREDIT_SECONDS = 8, POD_WRECK = 14, HERO_WRECK = 25, WALL_WRECK = 29;
+const CREDIT_SECONDS = 8, POD_WRECK = 14, HERO_WRECK = 25, WALL_WRECK = 32;
 
 export function createVehicles(g: Game): Vehicles {
   const phys = g.physics, ev = g.events, rng = g.rng, env: SimEnv = { physics: phys, events: ev, rng, time: g.time }, dmg: DamageCtx = { events: ev, rng };
@@ -134,7 +134,8 @@ export function createVehicles(g: Game): Vehicles {
     set(dir, flip ? n.x : -n.x, flip ? n.y : -n.y, flip ? n.z : -n.z);                                    // rammer -> victim
     let hx = dir.x, hz = dir.z; const hl = Math.hypot(hx, hz); if (hl > 0.2) { hx /= hl; hz /= hl; } else { const q = Math.hypot(ram.preVel.x, ram.preVel.z) || 1; hx = ram.preVel.x / q; hz = ram.preVel.z / q; }
     // A tilted contact (nose under a bumper) is still a full-speed hit; only real landings on a roof count as vertical.
-    if (Math.abs(n.y) < 0.85) closing = Math.max(closing, 0.92 * ((ram.preVel.x - vic.preVel.x) * hx + (ram.preVel.z - vic.preVel.z) * hz));
+    // Two cars standing on the same road are never a roof landing, even when their overlapping noses report a contact from above.
+    if (Math.abs(n.y) < 0.85 || Math.abs(ram.pos.y - vic.pos.y) < 0.6) closing = Math.max(closing, 0.92 * ((ram.preVel.x - vic.preVel.x) * hx + (ram.preVel.z - vic.preVel.z) * hz));
     if (closing < 1.4) return;
     const m1 = ram.h.mass * ram.mods.mass, m2 = vic.h.mass * vic.mods.mass, tough = Math.max(1, ram.mods.ram), r1 = 2 * m1 / (m1 + m2), r2 = 2 * m2 / (m1 + m2);
     const eff = closing * r1 * tough * (ram.hero && !ram.driven ? 1.35 : 1), by = creditOf(ram), t = now();

@@ -22,10 +22,10 @@ const COL_F = /* glsl */`
     gl_FragColor = vec4(c * a * vK, 1.); }`;
 const ARR_V = /* glsl */`
   attribute vec4 iPos; attribute vec2 iDir; attribute float iN; varying vec2 vQ; varying float vK, vN; uniform float uShow;
-  void main(){ vQ = position.xz; vN = iN; float d = distance(cameraPosition, iPos.xyz); vK = uShow * smoothstep(4., 12., d) * smoothstep(150., 60., d); vec2 r = vec2(-iDir.y, iDir.x); vec3 w = iPos.xyz + vec3(r.x * position.x + iDir.x * -position.z, .08 + d * .0025, r.y * position.x + iDir.y * -position.z); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
+  void main(){ vQ = position.xz; vN = iN; float d = distance(cameraPosition, iPos.xyz); vK = uShow * smoothstep(4., 12., d) * smoothstep(190., 90., d); vec2 r = vec2(-iDir.y, iDir.x); vec3 w = iPos.xyz + vec3(r.x * position.x + iDir.x * -position.z * 3.4, .08 + d * .0025, r.y * position.x + iDir.y * -position.z * 3.4); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
 const ARR_F = /* glsl */`
   uniform float uTime; varying vec2 vQ; varying float vK, vN;
-  void main(){ float y = -vQ.y / 1.5, x = abs(vQ.x) / 1.7, u = y + x * .85; float a = smoothstep(.12,.2,u) * smoothstep(.72,.64,u) * smoothstep(1.,.93,x); float run = fract(vN * .11 - uTime * 1.3); a *= .30 + .55 * smoothstep(.65, 1., run); if (a * vK < .004) discard; gl_FragColor = vec4(vec3(1.,.40,.06) * a * vK, 1.); }`;
+  void main(){ float y = -vQ.y / 1.5, x = abs(vQ.x) / 1.7, u = y + x * .85; float a = smoothstep(.12,.2,u) * smoothstep(.72,.64,u) * smoothstep(1.,.93,x); float run = fract(vN * .11 - uTime * 1.3); a *= .42 + .6 * smoothstep(.6, 1., run); if (a * vK < .004) discard; gl_FragColor = vec4(vec3(1.,.40,.06) * a * vK, 1.); }`;
 const PICK_V = /* glsl */`
   attribute vec4 iPos; /* place, pop */ attribute float iKind; varying vec2 vQ; varying float vKind, vPop, vK; uniform float uTime;
   void main(){ vQ = position.xy; vKind = iKind; vPop = iPos.w; vec3 c = iPos.xyz; c.y += sin(uTime * 2.4 + iPos.x) * .12; float d = distance(cameraPosition, c); vK = smoothstep(1.5, 5., d); float a = sin(uTime * 1.9 + iPos.z) * .5, s = (1.15 + d * .009) * (1. + vPop * 1.2); vec4 v = viewMatrix * vec4(c, 1.); v.xy += vec2(position.x * cos(a), position.y) * s; gl_Position = projectionMatrix * v; }`;
@@ -81,7 +81,7 @@ export class LaunchMarks {
   }
   load(s: CrashSite): void {
     this.make(); const y = (p: At) => p.y ?? this.g.world.groundY(p.x, p.z); this.picks.length = 0; for (const p of s.pickups) this.picks.push({ x: p.at.x, y: y(p.at) + (p.at.up ?? 1.1), z: p.at.z, kind: p.kind, gone: false, pop: 0 }); if (!this.arrows) return;
-    let n = 0, next = 14, run = 0; const P = this.aP.array as Float32Array, D = this.aD.array as Float32Array, N = this.aN.array as Float32Array; for (let i = 0; i + 1 < s.line.length; i++) { const a = s.line[i], b = s.line[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; while (next < run + l && n < 64) { const t = (next - run) / l, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; P.set([x, a.y === undefined && b.y === undefined ? this.g.world.groundY(x, z) : y(a) + (y(b) - y(a)) * t, z, 0], n * 4); D.set([(b.x - a.x) / l, (b.z - a.z) / l], n * 2); N[n] = n; n++; next += 8; } run += l; }
+    let n = 0, next = 14, run = 0; const P = this.aP.array as Float32Array, D = this.aD.array as Float32Array, N = this.aN.array as Float32Array; for (let i = 0; i + 1 < s.line.length; i++) { const a = s.line[i], b = s.line[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; while (next < run + l && n < 64) { const t = (next - run) / l, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; P.set([x, a.y === undefined && b.y === undefined ? this.g.world.groundY(x, z) : y(a) + (y(b) - y(a)) * t, z, 0], n * 4); D.set([(b.x - a.x) / l, (b.z - a.z) / l], n * 2); N[n] = n; n++; next += 13; } run += l; }
     for (const q of [this.aP, this.aD, this.aN]) q.needsUpdate = true; (this.arrows.geometry as THREE.InstancedBufferGeometry).instanceCount = n; this.pose();
   }
   show(on: boolean): void { this.want = on ? 1 : 0; }

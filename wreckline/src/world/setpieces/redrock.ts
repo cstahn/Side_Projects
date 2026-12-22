@@ -150,13 +150,12 @@ class WaterTower extends Falling {
 // ------------------------------------------------------------------ the chimney
 const SEC = 14, RAD = [3.1, 2.65, 2.25, 1.9];
 class Chimney extends Falling {
-  private seg: Mover[]; private ang = 0; private rate = 0; private snap = 0; private puff = 0;
+  private seg: Mover[]; private ang = 0; private rate = 0; private snap = 0; private puff = 0; private rub: THREE.Object3D | null = null;
   constructor(g: Game, a: Anchor) {
     super(g, a, 'Quarry Chimney', { radius: 170, at: 24 }); this.tough = 25; const names = ['rr_stack_a', 'rr_stack_b', 'rr_stack_c'];
-    this.seg = names.map((n, i) => { const r = (RAD[i] + RAD[i + 1]) / 2, m = new Mover(g, v3(r, SEC / 2, r), v3(0, SEC / 2, 0), this.ref, g.physics.R.ColliderDesc.cylinder(SEC / 2 - .1, r)); m.add(bits(g, n, [M4(0, 0, 0)])); return m; }); this.movers = this.seg; names.forEach((n, i) => this.fixed(n, [M4(0, i * SEC, 0)])); this.fixed('rr_rubble', [M4(0, 0, 0)], false); this.root.children[this.root.children.length - 1].visible = false; this.rub = this.root.getObjectByName('rr_rubble') ?? null; this.block(0, 5, 0, 3, 5, 3);
+    this.seg = names.map((n, i) => { const r = (RAD[i] + RAD[i + 1]) / 2, m = new Mover(g, v3(r, SEC / 2, r), v3(0, SEC / 2, 0), this.ref, g.physics.R.ColliderDesc.cylinder(SEC / 2 - .1, r)); m.add(bits(g, n, [M4(0, 0, 0)])); return m; }); this.movers = this.seg; names.forEach((n, i) => this.fixed(n, [M4(0, i * SEC, 0)])); this.fixed('rr_rubble', [M4(0, 0, 0)], false); this.rub = this.root.getObjectByName('rr_rubble') ?? null; this.block(0, 5, 0, 3, 5, 3);
     const T = (x: number, y: number, s: number) => this.toWorld(x, y, s), L: [V3, V3][] = []; for (const [x, s] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) L.push([T(x * 3.35, .3, s * 3.35), T(x * 2.1, SEC * 3, s * 2.1)]); for (const y of [.4, SEC, SEC * 2, SEC * 3]) for (let i = 0; i < 8; i++) { const r = 3.4 - y / 42 * 1.25, p = (j: number) => T(Math.cos(j * PI / 4) * r, y, Math.sin(j * PI / 4) * r); L.push([p(i), p(i + 1)]); } this.finishBuild(L);
   }
-  private rub: THREE.Object3D | null = null;
   /** Lower part turns about its foot; above the snap the rest lags behind, then everything lies in a line. */
   private rig(): void {
     const a = this.ang, end = smooth(1.15, PI / 2, a), g = (s: number) => this.ground(0, s) * smooth(.9, 1.5, a); const pose = (i: number, x0: number, y0: number, s0: number, t: number, yaw: number): [number, number, number] => { this.put(this.seg[i], x0, y0, s0, chain(rot('y', yaw), rot('x', -t))); return [x0 - Math.sin(yaw) * SEC * Math.sin(t), y0 + SEC * Math.cos(t), s0 + Math.cos(yaw) * SEC * Math.sin(t)]; };

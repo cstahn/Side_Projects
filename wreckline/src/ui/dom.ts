@@ -113,8 +113,8 @@ export const punch = (e: Element, k = 1.35, ms = 240) => anim(e, [{ transform: `
  */
 export class Till {
   readonly root: HTMLElement;
-  private cols: { box: HTMLElement; strip: HTMLElement; y: number; on: boolean }[] = []; private seps: { e: HTMLElement; on: boolean }[] = []; private v = -1;
-  constructor(cls: string, private max = 8, sign = '$') {
+  private cols: { box: HTMLElement; strip: HTMLElement; y: number; on: boolean }[] = []; private seps: { e: HTMLElement; on: boolean }[] = []; private v = -1; private wide = false;
+  constructor(cls: string, private max = 10, sign = '$') {
     this.root = el('span', 'till ' + cls); const parts: HTMLElement[] = [];
     for (let i = 0; i < max; i++) {
       const strip = el('span', 'till-c'); for (let d = 0; d <= 10; d++) strip.append(el('i', '', String(d % 10)));
@@ -126,7 +126,7 @@ export class Till {
   /** Fractions roll: set(1234.5) shows the last digit half way between 4 and 5. */
   set(n: number): void {
     n = Math.max(0, n); if (Math.abs(n - this.v) < 0.02) return; this.v = n;
-    let whole = Math.floor(n), carry = n - whole; const len = Math.max(1, String(whole).length);
+    let whole = Math.floor(n), carry = Math.min(1, Math.max(0, (n - whole - 0.66) / 0.34)); /* rests on a digit, then clicks over */ const len = Math.max(1, String(whole).length); if (len > 7 !== this.wide) { this.wide = len > 7; this.root.classList.toggle('wide', this.wide); }
     for (let i = 0; i < this.max; i++) {
       const c = this.cols[i], d = whole % 10, on = i < len; whole = Math.floor(whole / 10);
       if (on !== c.on) { c.on = on; c.box.classList.toggle('off', !on); if (i % 3 === 0 && i > 0) { const s = this.seps[i / 3 - 1]; if (s && s.on !== on) { s.on = on; s.e.classList.toggle('off', !on); } } }

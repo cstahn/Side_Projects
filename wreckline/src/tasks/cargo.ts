@@ -28,11 +28,15 @@ export class Cargo extends Job {
   private set(x: number, z: number, nx: number, nz: number, wall: boolean): void { const l = Math.hypot(nx, nz) || 1; this.n.x = nx / l; this.n.z = nz / l; this.door.x = x + this.n.x * 0.6; this.door.z = z + this.n.z * 0.6; this.door.y = this.g.world.groundY(x + this.n.x * 2.5, z + this.n.z * 2.5); this.wall = wall; }
 
   plan(force: boolean): boolean {
-    const w = this.k.way(), g = this.g, want = 400 + 140 * this.k.skill(this.id); if (!this.r.build(g, this.me.pos, w.x, w.z, want + 260, 'wander')) return false; const L = this.r.len;
-    for (let d = Math.min(want, L - 60); d < L - 6; d += 13) if (d > 60 && this.findDoor(d, true)) { this.dist = d; return this.fine(); }
-    this.dist = Math.min(want, L - 10); return this.dist > (force ? 50 : 200) && this.findDoor(this.dist, false) && this.fine();
+    const w = this.k.way(), g = this.g, want = 400 + 140 * this.k.skill(this.id);
+    // a few different ways through town; the last tries also accept one that passes a crash-site ring, as long as the doors are clear of it
+    for (let go = 0; go < 4; go++) {
+      if (!this.r.build(g, this.me.pos, w.x, w.z, want + 260, 'wander')) return false; const L = this.r.len, fine = () => (this.near(this.door) > 90 || this.dist < 200) && this.k.open(this.r, go < 2 ? 12 : Math.max(12, this.dist - 30), this.dist);
+      for (let d = Math.min(want, L - 60); d < L - 6; d += 21) if (d > 60 && this.findDoor(d, true)) { this.dist = d; if (fine()) return true; }
+      this.dist = Math.min(want, L - 10); if (go > 1 && this.dist > (force ? 50 : 200) && this.findDoor(this.dist, false) && fine()) return true;
+    }
+    return false;
   }
-  private fine(): boolean { return this.near(this.door) > 90 || this.dist < 200; }
   begin(): void {
     this.fuse = this.dist / (25 + 8 * this.skill) + 7.5; this.view.timeLeft = this.fuse; this.view.goal = Math.max(60, this.near(this.door)); this.view.hint = 'Roof delivery. Do not shake it.'; this.view.target = this.door;
     this.phase = 'drop'; this.u = 0; this.hits = 0; this.burst = this.hot = false; this.fizz = this.tickT = this.spin = 0;

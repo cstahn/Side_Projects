@@ -2,7 +2,7 @@
 Usage: /opt/bvenv/bin/python tools/blender/map_rustwater.py public/assets/map_rustwater.bin [names...]
 
 Names start with rw_ (static models for WorldBuilder.model and set pieces) or p_ (breakable props, see src/world/propdefs-rustwater.ts).
-Origin on the ground in the middle. `_lo` = far version. The ship-to-shore crane exists whole (rw_sts) and in the pieces that fall."""
+Origin on the ground in the middle. `_lo` = far version. The ship-to-shore crane (rw_sts) carries a part index, so the set piece can take it apart."""
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as P
 from props import *
@@ -61,7 +61,8 @@ def top(m, hinge=(0, 0, 0)):
     m.box(5.4, .9, 5.2, IRON, x=2, y=GY-1.0, bevel=.06); m.box(2.6, 2.5, 2.4, CREAM, x=6.2, y=GY-3.6, z=1.6, bevel=.12); m.box(2.64, 1.1, 2.44, GLASS_, x=6.2, y=GY-3.0, z=1.6)
     for x in (-60, -36, -9, 5, 28): m.box(1.6, .22, 1.2, FLOOD, x=x, y=GY-.24, z=3.1); m.box(1.6, .22, 1.2, FLOOD, x=x, y=GY-.24, z=-3.1)
     m.pop()
-def sts(m): leg_frame(m, -1); leg_frame(m, 1); ties(m); top(m)
+def sts(m):  # the part index in aMat.w tells the set piece what to tear apart: 1 water-side legs, 2 land-side legs, 3 ties, 4 everything above
+    m.part = 1; leg_frame(m, -1); m.part = 2; leg_frame(m, 1); m.part = 3; ties(m); m.part = 4; top(m); m.part = 0
 
 def rtg(m):  # yard gantry over one maze block: spans 29 m along x, legs z +-4
     W, H = 14.6, 22.0
@@ -104,7 +105,7 @@ def w_tank(m):
     wagon(m, body)
 def w_hopper(m):
     def body(m):
-        prof = [(-1.4, 4.0), (-1.4, 2.4), (-.7, 1.25), (.7, 1.25), (1.4, 2.4), (1.4, 4.0)]; m.extrude(prof, 11.6, TINT, axis='x', bevel=.04)
+        prof = [(-1.4, 4.0), (-1.4, 2.4), (-.7, 1.25), (.7, 1.25), (1.4, 2.4), (1.4, 4.0)]; m.extrude(prof, 11.6, TINT, axis='x')
         for k in range(8): x = -5.2+k*1.49; m.box(.14, 1.6, .16, TINT, x=x, y=2.4, z=1.46); m.box(.14, 1.6, .16, TINT, x=x, y=2.4, z=-1.46)
         m.box(11.8, .16, 3.0, IRON, y=3.95); m.ball(1.2, S('#4a4038', MATTE, .1, layer=LI('sand'), col2='#2a241e'), x=-2.6, y=4.0, sx=2.0, sy=.55, sz=1.0, seg=9, rings=5); m.ball(1.2, S('#4a4038', MATTE, .1), x=2.8, y=4.0, sx=2.1, sy=.45, sz=1.0, seg=9, rings=5)
     wagon(m, body)
@@ -198,7 +199,7 @@ def forklift():
     return p
 
 MODELS = dict(sts=sts, rtg=rtg, dockcrane=dockcrane, wagon_flat=w_flat, wagon_tank=w_tank, wagon_hopper=w_hopper, boat=boat, tug=tug, prop=prop_, mast=mast, bollard=bollard_, tank=tank)
-PIECES = dict(sts_w=lambda m: leg_frame(m, -1), sts_e=lambda m: (m.at(-LEGX, 0, 0), leg_frame(m, 1), m.pop()), sts_top=lambda m: top(m, (-LEGX, GY)), lid=lid, burst=burst, roller=roller, cradle=cradle, g_sts=g_sts, g_tank=g_tank)
+PIECES = dict(lid=lid, burst=burst, roller=roller, cradle=cradle, g_sts=g_sts, g_tank=g_tank)
 if __name__ == '__main__':
     out = sys.argv[1]; names = sys.argv[2:]; items = []
     for n, f in MODELS.items():

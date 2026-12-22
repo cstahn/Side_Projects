@@ -188,14 +188,14 @@ export class Rival implements RivalInfo, Racer {
   }
   /** Races: three shots and what the slipstream gives. One press each, and then there is no way back, so look at the road first. */
   private shoot(clear: boolean, str: number): void {
-    const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0; if (v.shotT > 0 || !clear || this.finished || this.noBoost > 0 || (!free && b < SHOT.cost)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01;
-    if (free) go = str > 45 || this.sling > 0; else switch (d.boost) {
-      case 'exit': go = str > 95 && (this.out < 1.6 || full || this.f.clock < 4); break;
-      case 'sling': go = (this.sling > 0 && str > 60) || (two && str > 110); break;
-      case 'ram': go = str > 85 || (str > 45 && this.ahead(30)); break;
-      case 'clear': go = str > 125 && this.riskT > 2.5; break;
-      case 'now': go = str > 55; break;
-      case 'hunt': go = str > 90 && (two || !!this.audit); break;
+    const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0; if (v.shotT > 0 || !clear || this.finished || this.noBoost > 0 || v.drifting || v.grounded < 3 || (!free && b < SHOT.cost)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01; void str; str = this.pilot.runway(v);
+    if (free) go = str > 42 || this.sling > 0; else switch (d.boost) {
+      case 'exit': go = str > (full ? 62 : 74); break;
+      case 'sling': go = (this.sling > 0 && str > 46) || (two && str > 72) || str > 120; break;
+      case 'ram': go = str > 62 || (str > 40 && this.ahead(30)); break;
+      case 'clear': go = str > 92 && this.riskT > 2.5; break;
+      case 'now': go = str > 48; break;
+      case 'hunt': go = str > 70 && (two || !!this.audit); break;
     }
     if (!go) return; if (free || this.f.g.rng.chance(this.f.level.boost)) this.wantBoost = true; else this.noBoost = 2.5;
   }

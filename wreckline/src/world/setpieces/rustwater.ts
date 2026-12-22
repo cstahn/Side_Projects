@@ -38,9 +38,14 @@ function drawn(g: Game, f: (b: WorldBuilder) => void): THREE.Group {
 /** Pack model, full and far version, switched by distance to the camera. */
 class Model {
   readonly root = new THREE.Group(); private hi: THREE.Mesh | null = null; private lo: THREE.Mesh | null = null; on = true;
-  constructor(private g: Game, name: string, private swap = 120) { if (!g.gfx?.scene || !g.assets.has(name)) return; const mk = (n: string) => { const m = new THREE.Mesh(g.assets.mesh(n).geometry, g.gfx.material('prop')); m.matrixAutoUpdate = false; this.root.add(m); g.gfx.reflect(m); return m; }; this.hi = mk(name); g.gfx.castShadow(this.hi); if (g.assets.has(name + '_lo')) this.lo = mk(name + '_lo'); }
+  /** part = only the triangles with this part index (aMat.w), moved by (dx, dy). */
+  constructor(private g: Game, name: string, private swap = 120, part = 0, dx = 0, dy = 0) { if (!g.gfx?.scene || !g.assets.has(name)) return; const mk = (n: string) => { const m = new THREE.Mesh(part ? only(g.assets.mesh(n).geometry, part) : g.assets.mesh(n).geometry, g.gfx.material('prop')); m.position.set(dx, dy, 0); m.updateMatrix(); m.matrixAutoUpdate = false; this.root.add(m); g.gfx.reflect(m); return m; }; this.hi = mk(name); g.gfx.castShadow(this.hi); if (!part && g.assets.has(name + '_lo')) this.lo = mk(name + '_lo'); }
   /** x, z = where it stands. */
   pick(x: number, z: number): void { if (!this.hi) return; const c = this.g.gfx.camera.position, near = !this.lo || Math.hypot(c.x - x, c.z - z) < this.swap; this.hi.visible = this.on && near; if (this.lo) this.lo.visible = this.on && !near; }
+}
+/** The triangles of one part of a pack mesh, sharing its vertices. */
+function only(src: THREE.BufferGeometry, part: number): THREE.BufferGeometry {
+  const a = src.attributes.aMat.array, ix = src.index!.array, keep: number[] = []; for (let i = 0; i < ix.length; i += 3) if (a[ix[i] * 4 + 3] === part) keep.push(ix[i], ix[i + 1], ix[i + 2]); const o = new THREE.BufferGeometry(); for (const n of Object.keys(src.attributes)) o.setAttribute(n, src.attributes[n]); o.setIndex(keep); o.boundingSphere = src.boundingSphere?.clone() ?? null; return o;
 }
 /** Pink outline that pulses while the player could fire the piece. */
 class Outline {
@@ -147,13 +152,13 @@ const quat2 = quat();
 const HANG = { x: 2, y: 15.2 } as const, FOLD = 0.55, LEG = 1.33, STACK: [number, number, number][] = [];
 for (let k = 0; k < 3; k++) for (const c of [0, 1]) STACK.push([26.6 + c * 2.7, k, 0]); // six boxes where the machinery house will land
 export class GantryCrane extends Docks {
-  private whole: Model; private legsW: Model; private east: Piece; private top: Piece; private boxes: Piece[] = []; private ropes = new THREE.Group(); private fixed: RAPIER.Collider[] = []; private out: Outline; private shuttles: Shuttle[]; private phi = 0; private a = 0; private tumbled = false; private lights = 0;
+  private whole: Model; private legsW: Model; private east: Piece; private top: Piece; private boxes: Piece[] = []; private ropes = new THREE.Group(); private fixed: RAPIER.Collider[] = []; private out: Outline; private shuttles: Shuttle[]; private phi = 0; private a = 0; private tumbled = false; private hard = false; private lights = 0;
   private readonly z: number; private readonly x = STS.x;
   constructor(g: Game, an: Anchor) {
     super(g, { id: an.id, name: 'Gantry Crane', pos: { x: STS.x, y: Y, z: an.pos.z }, radius: 210, cost: 1, armed: false, fired: false, routeBreaker: false }); const z = (this.z = an.pos.z), C = g.physics.R.ColliderDesc, w = g.physics.world, H = STS.half;
-    this.whole = new Model(g, 'rw_sts', 150); this.legsW = new Model(g, 'rw_sts_w'); this.whole.root.position.set(this.x, Y, z); this.legsW.root.position.set(this.x, Y, z); this.root.add(this.whole.root, this.legsW.root);
+    this.whole = new Model(g, 'rw_sts', 150); this.legsW = new Model(g, 'rw_sts', 120, 1); this.whole.root.position.set(this.x, Y, z); this.legsW.root.position.set(this.x, Y, z); this.root.add(this.whole.root, this.legsW.root);
     this.east = new Piece(g, true, [-9, 9].map((q) => ({ d: C.cuboid(0.8, 14.5, 0.7).setTranslation(0, 15, q) })), this.ref); this.top = new Piece(g, true, [{ d: C.cuboid(56, 1.1, 3.7).setTranslation(-2, 1, 0) }, { d: C.cuboid(7.5, 2.7, 4.6).setTranslation(40.5, 4.8, 0) }], this.ref);
-    for (const [p, n] of [[this.east, 'rw_sts_e'], [this.top, 'rw_sts_top']] as const) { p.node.add(new Model(g, n).root); this.root.add(p.node); }
+    for (const [p, n, dx, dy] of [[this.east, 2, -STS.half, 0], [this.top, 4, STS.half, -30]] as const) { p.node.add(new Model(g, 'rw_sts', 120, n, dx, dy).root); this.root.add(p.node); }
     for (let i = 0; i < 9; i++) { const p = new Piece(g, false, [{ d: C.cuboid(BOX.l / 2, BOX.h / 2, BOX.w / 2) }], this.ref, 3200); p.node.add(drawn(g, (b) => b.at(0, -BOX.h / 2, 0, 0, () => boxFaces(b, i * 3 + 1, { bottom: true, ao: 0.85 })))); this.boxes.push(p); this.root.add(p.node); }
     this.ropes.add(drawn(g, (b) => { for (const s of [-1, 1]) for (const q of [-4.5, 4.5]) b.beam(s, HANG.y + 3 * BOX.h + 0.5, q, s, 29.2, q * 0.5, 0.09, Look.black); b.box(0, HANG.y + 3 * BOX.h, 0, 2.4, 0.6, 11, RW.crane, { bottom: true }); b.box(0, HANG.y + 3 * BOX.h + 0.6, 0, 1.6, 0.3, 0.3, Tube.amber); })); this.ropes.position.set(this.x + HANG.x, Y, z); this.root.add(this.ropes);
     // legs that can be hit: a hard knock is enough
@@ -162,7 +167,7 @@ export class GantryCrane extends Docks {
   }
   private rig(): void { this.east.keep(); this.east.set(this.x + STS.half, Y, this.z, qAxis(Qa, 0, 0, 1, -this.phi)); this.east.pose(); this.top.keep(); this.top.set(this.x - STS.half, Y + 30, this.z, qAxis(Qa, 0, 0, 1, -this.a)); this.top.pose(); }
   protected onRestore(): void {
-    this.phi = this.a = 0; this.tumbled = false; this.lights = 0; for (const p of [this.east, this.top]) { p.enable(false); p.solid(false); p.node.visible = false; } this.whole.on = true; this.legsW.on = false; this.ropes.visible = true; for (const c of this.fixed) c.setEnabled(true);
+    this.phi = this.a = 0; this.tumbled = this.hard = false; this.lights = 0; for (const p of [this.east, this.top]) { p.enable(false); p.solid(false); p.node.visible = false; } this.whole.on = true; this.legsW.on = false; this.ropes.visible = true; for (const c of this.fixed) c.setEnabled(true);
     quatFromHeading(Qb, Math.PI / 2); this.boxes.forEach((p, i) => { p.enable(false); if (i < 3) p.set(this.x + HANG.x, Y + HANG.y + (i + 0.5) * BOX.h, this.z, Qb); else { const [x, k, q] = STACK[i - 3]; p.set(this.x + x, Y + (k + 0.5) * BOX.h, this.z + q, Qb); p.enable(true); p.body.sleep(); } p.keep(); }); this.rig();
   }
   protected onWarn(): void { const p = at3(this.x, 26, this.z); this.g.fx?.shake(0.25, p); this.say('crane_groan', { ...p }, 1); for (const s of [-1, 1]) this.fx('sparks', at3(this.x + s * 20, 29, this.z), 1.6); }
@@ -175,12 +180,12 @@ export class GantryCrane extends Docks {
     this.clock += dt; for (const s of this.shuttles) s.step(dt); if (this.phase === 'idle' || this.phase === 'warning') return;
     if (this.phase === 'action') {
       const t = this.t; this.phi = Math.min(LEG, LEG * (t / 1.25) ** 2.3 + 0.02); this.a = t < 0.3 ? 0.01 * t : Math.min(FOLD, 0.62 * (t - 0.3) ** 2); if ((this.lights -= dt) <= 0) { this.lights = 0.12; this.fx('sparks', this.top.point(18 + this.g.rng.range(-6, 14), 0, 0, Vc), 0.8); } this.crush(); if (this.a >= FOLD) this.touchdown();
-    } else if (this.t < 2.2) { this.a = FOLD - 0.035 * Math.abs(Math.sin(this.t * 8)) * Math.exp(-this.t * 4); this.phi = LEG - 0.05 * Math.abs(Math.sin(this.t * 9)) * Math.exp(-this.t * 5); this.crush(); } else { this.top.keep(); this.east.keep(); return; }
+    } else if (this.t < 2.2) { if (this.t > 1.1 && !this.hard) { this.hard = true; this.top.solid(true); this.east.solid(true); } this.a = FOLD - 0.035 * Math.abs(Math.sin(this.t * 8)) * Math.exp(-this.t * 4); this.phi = LEG - 0.05 * Math.abs(Math.sin(this.t * 9)) * Math.exp(-this.t * 5); this.crush(); } else { this.top.keep(); this.east.keep(); return; }
     this.rig();
   }
   private touchdown(): void {
-    const g = this.g, X = this.x + 27, p = { x: this.x + 24, y: Y + 1, z: this.z }; this.rig(); this.top.solid(true); this.east.solid(true); this.tumbled = true; const r = g.rng;
-    this.boxes.forEach((b, i) => { if (i < 3) return; const [, k] = STACK[i - 3], left = (i - 3) % 2 === 0; b.body.wakeUp(); b.body.setLinvel(at3((left ? -1 : -0.5) * r.range(8, 13), 3 + k * 2.2, r.range(-6, 6)), true); b.body.setAngvel(at3(r.range(-1, 1), r.range(-1.6, 1.6), r.range(1, 3)), true); });
+    const g = this.g, X = this.x + 27, p = { x: this.x + 24, y: Y + 1, z: this.z }; this.rig(); this.tumbled = true; const r = g.rng;
+    this.boxes.forEach((b, i) => { if (i < 3) return; const [, k] = STACK[i - 3], left = (i - 3) % 2 === 0; b.body.wakeUp(); b.body.setLinvel(at3(-(left ? 1 : 0.7) * r.range(10, 15), 4 + k * 2.4, r.range(-6, 6)), true); b.body.setAngvel(at3(r.range(-1, 1), r.range(-1.6, 1.6), r.range(1, 3)), true); });
     for (let i = 0; i < 4; i++) { this.fx('dust', at3(X - 9 + i * 5, Y + 0.4, this.z + (i % 2 ? 4 : -4)), 2.4, 2); this.fx('sparks', at3(X - 6 + i * 4, Y + 2, this.z), 2); } this.fx('metal', p, 2); g.fx?.shake(0.95, p); g.fx?.impactFrame(0.5); g.haptics?.pulse(1, 190); this.say('crash_big', p, 1, 0.75); g.props?.smashInRadius({ x: X, y: Y + 1, z: this.z }, 11, 16, this.by); g.props?.smashInRadius({ x: X - 10, y: Y + 1, z: this.z }, 7, 14, this.by); this.land(p, 3);
   }
   private crush(): void {
@@ -243,9 +248,9 @@ export class FuelDepot extends Docks {
     this.roll(dt);
   }
   /** The fifth tank leaves its cradle. */
-  private away(): void { this.rolling = 9; this.cradleCol.setEnabled(false); this.roller.enable(true); const s = this.west; this.roller.body.setLinvel(at3(s * 15, 3.4, 0), true); this.roller.body.setAngvel(at3(0, 0, (-s * 15) / 2.3), true); this.fx('explosion', at3(ROLLER.x - s * 3, Y + 1, ROLLER.z), 1.2, 1); this.say('crash_med', this.roller.p, 1, 0.7); }
+  private away(): void { this.rolling = 9; this.cradleCol.setEnabled(false); this.roller.enable(true); const s = this.west; this.roller.body.setLinvel(at3(s * 17, 3, 0), true); this.roller.body.setAngvel(at3(0, 0, (-s * 17) / 2.3), true); this.fx('explosion', at3(ROLLER.x - s * 3, Y + 1, ROLLER.z), 1.2, 1); this.say('crash_med', this.roller.p, 1, 0.7); }
   private roll(dt: number): void {
-    if (this.rolling <= 0 || !this.roller.live) return; this.rolling -= dt; const b = this.roller.body, p = this.roller.p; b.linvel(Vb); const sp = Math.hypot(Vb.x, Vb.z); if (p.y < Y + 3.2 && sp < 14 && this.rolling > 4) { Vb.x += this.west * 5 * dt; b.setLinvel(Vb, true); } // it goes gently downhill, as far as anybody can prove
+    if (this.rolling <= 0 || !this.roller.live) return; this.rolling -= dt; const b = this.roller.body, p = this.roller.p; b.linvel(Vb); const sp = Math.hypot(Vb.x, Vb.z); if (p.y < Y + 3.2 && sp < 17 && this.rolling > 3.5) { Vb.x += this.west * 14 * dt; b.setLinvel(Vb, true); } // it goes gently downhill, as far as anybody can prove
     // keep the axle level so that it rolls and does not spin like a coin
     rotate(Va, this.roller.q, at3(0, 0, 1)); b.angvel(Vc); const flat = Math.hypot(Va.x, Va.z) || 1, spin = Vc.x * Va.x + Vc.y * Va.y + Vc.z * Va.z, ax = Va.x / flat, az = Va.z / flat; Vc.x += (Va.x * spin + Va.y * az * 8 - Vc.x) * 0.2; Vc.z += (Va.z * spin - Va.y * ax * 8 - Vc.z) * 0.2; Vc.y *= 0.92; b.setAngvel(Vc, true);
     if (!this.near?.alive) this.near = this.g.gfx?.light?.({ ...p }, 0xff8a30, 4, 30) ?? null; if (this.near) { this.near.pos.x = p.x; this.near.pos.y = p.y + 1.5; this.near.pos.z = p.z; }

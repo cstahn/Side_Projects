@@ -21,8 +21,8 @@ export function streets(x: CanvasRenderingContext2D, w: IWorld, scale: number, l
   for (const l of w.lanes) { const d = road.get(l.road)?.district ?? w.districtAt(l.pts[0].x, l.pts[0].z); let a = groups.get(d); if (!a) groups.set(d, (a = [])); a.push(l); }
   const trace = (ls: Lane[]) => { x.beginPath(); for (const l of ls) { x.moveTo(l.pts[0].x, l.pts[0].z); for (let i = 1; i < l.pts.length; i++) x.lineTo(l.pts[i].x, l.pts[i].z); } }, px = 1 / scale;
   if (look.glow) for (const [d, ls] of groups) { const c = DISTRICT[d]?.neon ?? '#8fa4ff'; trace(ls); x.strokeStyle = rgba(c, 0.13); x.lineWidth = look.wide + px * 9; x.stroke(); x.strokeStyle = rgba(c, 0.2); x.lineWidth = look.wide + px * 4.5; x.stroke(); }
-  for (const [d, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#5b68ad' : DISTRICT[d]?.neon ?? '#8fa4ff'; x.globalAlpha = 0.92; x.lineWidth = look.wide + px * look.line * 2; x.stroke(); x.globalAlpha = 1; }
-  for (const [, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#2a3060' : '#12143a'; x.lineWidth = look.wide; x.stroke(); }
+  for (const [d, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#7f8fdc' : DISTRICT[d]?.neon ?? '#8fa4ff'; x.globalAlpha = 0.92; x.lineWidth = look.wide + px * look.line * 2; x.stroke(); x.globalAlpha = 1; }
+  for (const [, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#353d78' : '#12143a'; x.lineWidth = look.wide; x.stroke(); }
 }
 
 // ------------------------------------------------------------------ marks
@@ -68,7 +68,7 @@ export class CourseMap {
   private prepare(g: Game, b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
     const W = this.w, H = this.h, m = 13 * (W / 150); this.s.fit(W, H); this.bake.fit(W, H); const x = this.bake.begin();
     this.k = Math.min((W - m * 2) / Math.max(60, b.maxX - b.minX), (H - m * 2) / Math.max(60, b.maxZ - b.minZ)); this.tx = W / 2 - ((b.minX + b.maxX) / 2) * this.k; this.ty = H / 2 - ((b.minZ + b.maxZ) / 2) * this.k;
-    x.fillStyle = 'rgba(7,8,26,.74)'; x.fillRect(0, 0, W, H); const q = this.bake.k; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); streets(x, g.world, this.k * q, { wide: Math.max(11, 2.6 / this.k), line: 0.8 * Math.max(1, q * 0.7), glow: false, calm: true });
+    x.fillStyle = 'rgba(7,8,26,.86)'; x.fillRect(0, 0, W, H); const q = this.bake.k; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); streets(x, g.world, this.k * q, { wide: Math.max(11, 2.6 / this.k), line: 0.8 * Math.max(1, q * 0.7), glow: false, calm: true });
   }
   private dot(i: number): Dot { return (this.dots[i] ??= { id: 0, x: 0, y: 0, r: 0, place: 0, color: '', turn: 0, you: false, out: false }); }
 

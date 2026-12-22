@@ -14,6 +14,8 @@ import { Ruler, Strip, type CoursePoint, type Where } from './course';
 import type { Cut, Goal, Nav, Taste } from './nav';
 
 export const RADIUS = 13;
+/** Counted this much further out than the ring on the ground shows: whoever hugs the inside of the corner has been there too. */
+const GRACE = 4.5;
 export interface Checkpoint extends V3 { i: number; r: number; name?: string; goal: Goal; field: Float32Array }
 export interface Entry {
   readonly id: number; /** Taken in this lap (circuit) or in the race. */ readonly taken: boolean[]; /** All checkpoints taken so far. */ count: number; /** 1-based. */ lap: number;
@@ -40,7 +42,7 @@ export class OpenRace {
   /** Call every step with where the car is. */
   follow(e: Entry, p: V3): number {
     if (e.finished) return -1; const jump = Math.hypot(p.x - e.x, p.z - e.z) > 9, ax = jump ? p.x : e.x, az = jump ? p.z : e.z, dx = p.x - ax, dz = p.z - az, l2 = dx * dx + dz * dz || 1e-9; e.x = p.x; e.y = p.y; e.z = p.z; let hit = -1;
-    for (let i = 0; i < this.cps.length; i++) { if (!this.open(e, i)) continue; const c = this.cps[i], t = clamp(((c.x - ax) * dx + (c.z - az) * dz) / l2, 0, 1), d = Math.hypot(c.x - ax - dx * t, c.z - az - dz * t); if (d < c.r && p.y - c.y > -5 && p.y - c.y < 14) { hit = i; break; } }
+    for (let i = 0; i < this.cps.length; i++) { if (!this.open(e, i)) continue; const c = this.cps[i], t = clamp(((c.x - ax) * dx + (c.z - az) * dz) / l2, 0, 1), d = Math.hypot(c.x - ax - dx * t, c.z - az - dz * t); if (d < c.r + GRACE && p.y - c.y > -5 && p.y - c.y < 14) { hit = i; break; } }
     if (hit >= 0) { e.taken[hit] = true; e.count++; if (e.count >= this.need) { e.finished = true; e.dist = 0; e.total = e.best = this.length; return hit; } if (!this.scramble && e.count % this.cps.length === 0) { e.lap++; e.taken.fill(false); } e.next = this.scramble ? this.tour(p, e, 0, 0)[0] : e.count % this.cps.length; e.wait = 0; }
     if ((e.wait -= 1) <= 0) { e.wait = 7; this.measure(e, p); } return hit;
   }

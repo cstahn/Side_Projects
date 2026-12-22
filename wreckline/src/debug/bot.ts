@@ -30,7 +30,7 @@ export class Bot implements GameSystem {
     if (this.style === 'chaos') { if (this.r() < .04) i.steer = this.r() * 2 - 1; if (this.r() < .02) i.throttle = this.r() < .8 ? 1 : 0; if (this.r() < .02) i.brake = this.r() < .2 ? 1 : 0; i.drift = this.r() < .1 ? !i.drift : i.drift; i.boost = this.r() < .05 ? !i.boost : i.boost; for (const a of ['bank', 'mayhem', 'powerup', 'reset', 'horn', 'camera'] as InputAction[]) if (this.r() < .004) i.actions.push(a); return; }
     if (v.wrecked) { let best = 1e9, sx = 0; for (const o of g.vehicles.list) if (o !== v && !o.wrecked) { const d = dist(o.pos, v.pos); if (d < best && d < 60) { best = d; sx = clamp(wrapPi(headingOf(v.vel.x, v.vel.z) - headingOf(o.pos.x - v.pos.x, o.pos.z - v.pos.z)) * 2, -1, 1); } } i.steer = sx; i.throttle = 1; return; }
     if (this.style !== 'racer' || !this.racing(dt)) this.lanes(dt);
-    const c = g.score.chain; if (c.active && ((c.mult >= (this.style === 'casual' ? 3 : 5) && c.timer < 1.4) || c.timer < .5)) i.actions.push('bank'); if (g.setpieces.armed && this.r() < .05) i.actions.push('mayhem'); if (g.powerups.held(v) && this.r() < .01) i.actions.push('powerup');
+    const c = g.score.chain; if (c.active && ((c.mult >= (this.style === 'casual' ? 3 : 5) && c.timer < 1.4) || c.timer < .5)) i.actions.push('bank'); if (g.setpieces.armed && this.r() < (this.style === 'racer' ? (g.modes.view.timeUsed > 25 && !g.setpieces.armed.routeBreaker ? .003 : 0) : .05)) i.actions.push('mayhem'); if (g.powerups.held(v) && this.r() < .01) i.actions.push('powerup');
   }
   /** Everybody else follows the lanes, more or less. */
   private lanes(dt: number): void {

@@ -20,19 +20,28 @@
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { inset, mat, rect, roundCorners, withMat, type P2, type WorldBuilder } from '../builder';
-import { offsetLine, type LaneGraph, type RoadGraphDef } from '../lanes';
+import { buildLaneGraph, offsetLine, type LaneGraph, type RoadGraphDef } from '../lanes';
 import { along, curbside, deck, flatTris, KERB, lengthOf, paveBlock, paveRoads, ribbon, traceBlocks, type Zone } from '../roads';
 import { triangulate } from '../builder';
 import { line, put } from './furniture';
 import { Kit } from './kit';
 import { Look, Neon, Pics, Screen, Skin, Tube, type AtlasRect } from './looks';
+import { NODE } from './plan';
+import { countryRoad, piece as section, spot } from './ring-kit';
 import { buildSkyline } from './skyline';
 import type { DistrictModule } from './index';
 
 export const AREA = { minX: -250, maxX: 256, minZ: -196, maxZ: 250 };
 export const DECK_Y = 8.5;
 
+/** What traffic drives on: our streets, with Lumen Street carried on west to rW and east to rE (the Wreckline). */
 export function glasshouseGraph(): RoadGraphDef {
+  const g = coreGraph(), n = (id: string) => NODE[id], lumen = g.roads.find((q) => q.id === 'lumen')!;
+  g.nodes.push({ ...n('rW') }, { ...n('rE') });
+  lumen.path = ['rW', { x: -400, z: 38, y: 0.7 }, { x: -320, z: 33, y: 0.2 }, { x: -250, z: 26, y: 0.15 }, { x: -226, z: 22.5, y: 0.15 }, 'w0', 'mw', 'mm', 'me', 'e0', { x: 232, z: -12.6, y: 0.15 }, { x: 256, z: -13.6, y: 0.15 }, { x: 330, z: -16, y: 0.4 }, { x: 410, z: -14, y: 6 }, { x: 490, z: -7, y: 13.4 }, 'rE']; return g;
+}
+/** The nine blocks themselves, with dead ends at the edge. Kerbs, pavements and furniture are made from this one. */
+export function coreGraph(): RoadGraphDef {
   const district = 'glasshouse' as const;
   return {
     nodes: [
@@ -70,9 +79,10 @@ export function slipLine(): V3[] {
   return p.map(([x, z], i) => { const t = Math.min(1, cum[i] / climb), e = t * t * (3 - 2 * t) * 0.35 + t * 0.65, kick = Math.max(0, cum[i] - (s - 11)); return { x, z, y: KERB + 0.006 + (DECK_Y - KERB - 0.006) * e + (kick * kick) * 0.0095 }; });
 }
 
-export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse', area: AREA, graph: glasshouseGraph, skyways: skywayGraph, land: (t) => t.floor(rect(AREA.minX, AREA.minZ, AREA.maxX, AREA.maxZ), 0), build: buildGlasshouse };
+export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse', area: AREA, graph: glasshouseGraph, skyways: skywayGraph, land: (t) => { const all = rect(AREA.minX, AREA.minZ, AREA.maxX, AREA.maxZ); t.floor(all, 0); t.dry(all); }, build: buildGlasshouse };
 
-export function buildGlasshouse(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
+export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { steam: V3[] } {
+  const g = buildLaneGraph(coreGraph()); // only our own streets: `map` holds the roads of the whole island
   const kit = new Kit(b, r), slip = slipLine();
   // ------------------------------------------------------------ ground
   b.solid((AREA.minX + AREA.maxX) / 2, -2, (AREA.minZ + AREA.maxZ) / 2, (AREA.maxX - AREA.minX) / 2, 2, (AREA.maxZ - AREA.minZ) / 2, 'asphalt'); // the floor of the district; the land around it belongs to terrain.ts
@@ -87,7 +97,7 @@ export function buildGlasshouse(b: WorldBuilder, g: LaneGraph, r: Rng): { steam:
     outer: [{ pts: yard.slice().reverse(), mat: Look.asphaltOld, surface: 'asphalt' }],
   };
   const drives: [number, number, number][] = [
-    [-12, 54, 6], [-132, 64, 6], [-13, -13, 10], [-68, -98, 13], [12, -34, 7], [134, -41, 7], [94, -102, 9], [94, -14, 10], [12, 54, 8], [94, 99, 9], [141, 54, 9], [-12, 162, 9], [-142, 124, 12],
+    [-12, 54, 6], [-132, 64, 6], [-13, -13, 10], [-68, -98, 13], [12, -34, 7], [134, -41, 7], [94, -102, 9], [94, -14, 10], [12, 54, 8], [94, 99, 9], [141, 54, 9], [-12, 162, 9], [-142, 124, 12], [-227, 22.5, 15], [231, -12.6, 15],
   ];
   paveRoads(b, g, { rnd: () => r.next() });
   for (const blk of traceBlocks(g)) {
@@ -104,7 +114,7 @@ export function buildGlasshouse(b: WorldBuilder, g: LaneGraph, r: Rng): { steam:
   b.spawn('start', 8, 178, 0, 0); b.spawn('grid', 2, 172, 0, 0); b.spawn('plaza', -30, -30, 0.7); b.spawn('alley', -24, 54, Math.PI / 2); b.spawn('roof', 94, 100, 0); b.spawn('ramp', -146, 96, Math.PI, 0); b.spawn('site', 94, -30, 0); b.spawn('garage', 30, 54, -Math.PI / 2); b.spawn('skyway', -75, 211, -Math.PI / 2, DECK_Y);
   b.anchor('crane', 31, -58, Math.PI / 2, 47, 13);
   walls(b);
-  buildSkyline(b, kit, r);
+  links(b, map); buildSkyline(b, kit, r, undefined, (x, z) => { const n = map.nearestLane({ x, y: 0, z }, 60, undefined, true); return (!!n && n.dist < 34) || (x > 310 && Math.abs(z) < 62); }); // roads and the landing of the mega jump stay open
   kit.steam.push({ x: 6, y: 0.1, z: 74 }, { x: -7, y: 0.1, z: -46 }, { x: -70, y: 0.2, z: 54 }, { x: -96, y: 0.1, z: 14 }, { x: 60, y: 0.1, z: -4 }, { x: 3, y: 0.1, z: 138 }, { x: -148, y: 0.1, z: -70 }, { x: 150, y: 0.1, z: 30 });
   return { steam: kit.steam };
 }
@@ -402,10 +412,10 @@ function streetEnds(b: WorldBuilder, kit: Kit, r: Rng): void {
   // south-east: Canal Row runs into a second tunnel
   tunnel(b, kit, 226, 97.2, -Math.PI / 2 + 0.07, 10, 'HARBOUR');
   // west: barricades and tape, the street goes on into the haze
-  barricade(b, -206, 19.4, Math.PI / 2 - 0.12, 11, 'CLOSED FOR DEMOLITION', kit); onward(b, kit, r, -214, 21, -330, 34, 11);
+  // (open: Lumen Street runs on to the Wreckline, see links())
   // east: roadworks
-  barricade(b, 212, -11.8, -Math.PI / 2 - 0.05, 11, 'ROAD WORK', kit); onward(b, kit, r, 220, -12.4, 340, -20, 11);
-  for (const [t, x, z, h] of [['generator', 204, -20, 0.4], ['pipe_stack', 203, -5, 1.4], ['pipe_stack', 206, -3.4, 1.6], ['barrel', 199, -20, 0], ['barrel', 200.3, -20.6, 0], ['floodlight', 206, -21, 1.9], ['pallet', 198, -3, 0.2]] as const) put(b, t, x, z, h);
+  // the works moved to the shoulder when the road opened
+  for (const [t, x, z, h] of [['generator', 204, -24.6, 0.4], ['barrel', 199, -24.4, 0], ['barrel', 200.3, -24.8, 0], ['floodlight', 206, -24.8, 1.9]] as const) put(b, t, x, z, h);
   // south: works under the motorway
   barricade(b, 0, 194, 0, 12, 'BRIDGE OUT', kit); for (const [t, x, z, h] of [['floodlight', 10, 191, 0.4], ['generator', -9, 191, 0.2], ['pipe_stack', -6, 197, 1.2], ['container_small', 6, 199, 0.4]] as const) put(b, t, x, z, h);
 }
@@ -413,6 +423,13 @@ function tower2(b: WorldBuilder, kit: Kit): void {
   kit.tower(rect(-31, -238, 31, -180.4), { skin: 'ribbon', h: 34, fronts: [], ground: 'plain', neon: 'cyan', roof: 'none', solid: false, bands: 3, col: 0x34406c, col2: 0x6a7cc0 });
   kit.tower(roundCorners(rect(-21, -228, 21, -190), 5, 2), { skin: 'glass', h: 158, fronts: [], ground: 'plain', neon: 'cyan', edges: true, setbacks: 3, crown: 'spire', roof: 'none', solid: false, lit: 0.55, col: 0x2a4688, col2: 0x5c90e0 });
   for (const s of [-1, 1]) kit.billboard(s * 22, 13, -180, Math.PI, 14, 15, Pics.billboards[s > 0 ? 2 : 3], { power: 0.34 });
+}
+/** Lumen Street outside the blocks: open road with lamps up to the ring. */
+function links(b: WorldBuilder, map: LaneGraph): void {
+  for (const s of map.segments) {
+    if (s.road !== 'lumen') continue; const west = s.pts[0].x < -260, east = s.pts[s.pts.length - 1].x > 260; if (!west && !east) continue; const L = lengthOf(s.pts); let edge = 0; for (let q = 0; q < L; q += 1) { const x = along(s.pts, q).p.x; if (west ? x < -216 : x < 221) edge = q; }
+    const pts = section(s.pts, west ? 0 : edge, west ? edge : L, 7); countryRoad(b, pts, s.halfWidth, { posts: 16 }); for (const side of [1, -1] as const) for (let q = side > 0 ? 14 : 28; q < lengthOf(pts) - 6; q += 30) { const c = spot(pts, q, side * (s.halfWidth + 1.3)); put(b, 'lamp', c.x, c.z, c.h + (side * Math.PI) / 2); }
+  }
 }
 /** Portal, ten bays of lit tiles, then a wall of barriers. `heading` points into the tunnel. */
 function tunnel(b: WorldBuilder, kit: Kit, x: number, z: number, heading: number, hw: number, name: string): void {
@@ -443,13 +460,6 @@ function barricade(b: WorldBuilder, x: number, z: number, heading: number, hw: n
   });
 }
 /** Scenery road past a barricade, with lamps that shrink into the haze. */
-function onward(b: WorldBuilder, kit: Kit, r: Rng, x0: number, z0: number, x1: number, z1: number, hw: number): void {
-  b.group(60 + Math.round(x0 / 200), () => {
-    const p: V3[] = []; for (let i = 0; i <= 6; i++) p.push({ x: x0 + ((x1 - x0) * i) / 6, y: 0.012, z: z0 + ((z1 - z0) * i) / 6 }); ribbon(b, p, hw, Look.asphalt, 0, false);
-    for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; for (const s of [-1, 1]) { b.beam(x, 0, z + s * (hw + 1), x, 8.4, z + s * (hw + 1), 0.2, Look.metalDark); b.beam(x, 8.4, z + s * (hw + 1), x, 8.5, z + s * (hw - 2), 0.16, Look.metalDark); b.lamp({ x, y: 8.3, z: z + s * (hw - 2), color: Neon.sodium, intensity: 1.2, radius: 18, halo: 3 }); } }
-    for (let i = 1; i < 6; i++) { const x = x0 + (x1 - x0) * (i / 6) + Math.sign(x1 - x0) * 28, z = z0 + (z1 - z0) * (i / 6); for (const s of [-1, 1]) kit.tower(rect(x - 10, z + s * 28 - 11, x + 10, z + s * 28 + 11), { skin: r.pick(['office', 'glass', 'deco', 'flats'] as const), h: r.range(20, 62), fronts: [], ground: 'plain', roof: 'none', solid: false, edges: r.chance(0.3) }); }
-  });
-}
 
 // ================================================================== lamps, signs and small things along every kerb
 function streetFurniture(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
@@ -506,6 +516,6 @@ function racingLine(b: WorldBuilder, r: Rng): void {
 /** Invisible fence around everything, far above any jump. */
 function walls(b: WorldBuilder): void {
   const { minX, maxX, minZ, maxZ } = AREA, H = 40, cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, w = (maxX - minX) / 2, d = (maxZ - minZ) / 2;
-  b.solid(cx, H, minZ - 2, w + 4, H, 2, 'wall'); b.solid(cx, H, maxZ + 2, w + 4, H, 2, 'wall'); b.solid(minX - 2, H, cz, 2, H, d + 4, 'wall'); b.solid(maxX + 2, H, cz, 2, H, d + 4, 'wall');
+  b.solid(cx, H, minZ - 2, w + 4, H, 2, 'wall'); b.solid(cx, H, maxZ + 2, w + 4, H, 2, 'wall'); for (const [x, z] of [[minX - 2, 26], [maxX + 2, -13.6]]) for (const [a, c] of [[minZ - 4, z - 17], [z + 17, maxZ + 4]]) b.solid(x, H, (a + c) / 2, 2, H, (c - a) / 2, 'wall'); void cz; void d; // gaps where Lumen Street leaves
 }
 void inset; void triangulate;

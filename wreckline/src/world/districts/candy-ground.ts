@@ -17,7 +17,7 @@ export const isMine = (j: Junction): boolean => j.node.startsWith('c');
 /** Kerb lines of our roads. Closed loops are blocks; open chains start and end where a neighbour's junction begins. */
 export function traceEdges(g: LaneGraph): { pts: V3[]; closed: boolean }[] {
   const same = (a: V3, b: V3) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < 1e-4, cor = new Map<number, V3[][]>(), seen = new Set<string>(), out: { pts: V3[]; closed: boolean }[] = [];
-  for (const j of g.junctions) if (isMine(j)) { const o = j.outline, n = j.arms.length, l: V3[][] = []; let k = 0; for (let i = 0; i < n; i++) { k++; const c = [o[k]]; k++; const next = j.arms[(i + 1) % n].right; while (k < o.length && !same(o[k], next)) c.push(o[k++]); c.push(next); l.push(c); } cor.set(j.index, l); }
+  for (const j of g.junctions) if (isMine(j)) { const o = j.outline, n = j.arms.length, l: V3[][] = []; let k = 0; for (let i = 0; i < n; i++) { k++; const c = [o[k]]; k++; const next = j.arms[(i + 1) % n].right; while (k < o.length && !same(o[k], next)) c.push(o[k++]); while (k + 1 < o.length && same(o[k + 1], next)) k++; /* the corner may end exactly on the edge point */ c.push(next); l.push(c); } cor.set(j.index, l); }
   const walk = (j0: Junction, i0: number, corner: boolean): void => {
     const pts: V3[] = []; let j = j0, i = i0, first = corner;
     for (let guard = 0; guard < 400; guard++) {

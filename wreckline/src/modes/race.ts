@@ -53,11 +53,11 @@ export class Race implements Rules {
     const V = this.view, B = V.bounds; V.type = e.duel ? 'duel' : def.type; B.minX = B.minZ = 1e9; B.maxX = B.maxZ = -1e9; for (const p of [...O.cps, def.start]) { B.minX = Math.min(B.minX, p.x); B.maxX = Math.max(B.maxX, p.x); B.minZ = Math.min(B.minZ, p.z); B.maxZ = Math.max(B.maxZ, p.z); } B.minX -= 70; B.maxX += 70; B.minZ -= 70; B.maxZ += 70; V.lost = false; view.race = V;
     this.cv.length = 0; for (const p of O.cps) this.cv.push({ n: p.i + 1, name: p.name, pos: { x: p.x, y: p.y, z: p.z }, state: 'todo' }); this.pursuit.begin(def.pursuit ?? (e.level >= 5 ? 1 : 0)); this.sort(); this.publish(); this.aim(); this.gauges();
   }
-  /** Two columns behind the line, following the road. A duel stands side by side. */
+  /** Two columns behind the line, following the road; you stand behind them in the middle, with a free lane through. A duel stands side by side. */
   private slots(d: RaceDef, n: number, duel: boolean): SpawnPoint[] {
     const nav = this.nav!, w = this.m.g.world, h0 = d.start.heading, out: SpawnPoint[] = [], y0 = d.start.y ?? w.groundY(d.start.x, d.start.z), s = nav.snap({ x: d.start.x, y: y0, z: d.start.z }, h0, 40), e = s ? nav.edges[s.edge] : null, along = !!e && Math.abs(wrapPi(nav.headingAt(e, s!.s) - h0)) < 0.6;
     for (let i = 0; i < n; i++) {
-      const back = duel ? 6 : 7 + i * 4.5 + (i >> 1) * 4.5, side = (i & 1 ? 1 : -1) * 3.3, p: V3 = { x: 0, y: 0, z: 0 }; let h = h0; if (along && s!.s - back > 2) { nav.pointAt(e!, s!.s - back, p); h = nav.headingAt(e!, s!.s - back); } else { p.x = d.start.x + Math.sin(h0) * back; p.z = d.start.z + Math.cos(h0) * back; p.y = y0; }
+      const you = !duel && i === n - 1, back = duel ? 6 : 7 + i * 4.5 + (i >> 1) * 4.5, side = you ? 0 : (i & 1 ? 1 : -1) * (duel ? 3 : Math.min(4.7, (e?.half ?? 10) - 2.4)), p: V3 = { x: 0, y: 0, z: 0 }; let h = h0; if (along && s!.s - back > 2) { nav.pointAt(e!, s!.s - back, p); h = nav.headingAt(e!, s!.s - back); } else { p.x = d.start.x + Math.sin(h0) * back; p.z = d.start.z + Math.cos(h0) * back; p.y = y0; }
       p.x += Math.cos(h) * side; p.z -= Math.sin(h) * side; const g = w.groundY(p.x, p.z); if (Number.isFinite(g) && Math.abs(g - p.y) < 3) p.y = g; out.push({ pos: p, heading: h });
     }
     return out;

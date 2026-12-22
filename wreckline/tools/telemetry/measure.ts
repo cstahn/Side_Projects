@@ -19,6 +19,12 @@ export async function turning(car: string, kmh: number, wet = 1) {
   step(L, 240, (i) => { drive(v, { steer: i > 0 ? 1 : 0, throttle: v.speed < sp ? 1 : 0 }); if (i > 60) { const h = velHeading(v); if (i > 61) { a += Math.abs(wrap(h - last)); len += v.speed * DT; } last = h; lean = Math.max(lean, Math.asin(Math.abs(v.right.y)) * DEG); slip = Math.max(slip, Math.abs(v.driftAngle) * DEG); } });
   return { radius: len / a, yaw: a / (178 * DT), speed: v.speed, lean, slip, drifted: v.drifting };
 }
+/** Weaving through traffic: seconds to be 4 m further to the side and pointing straight again, and how far it goes too far. */
+export async function laneChange(car: string, speed = 55) {
+  const L = await lab({ car }), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, speed, true); step(L, 10); let t = 0, over = 0, n = 0; const x0 = v.pos.x;
+  step(L, 180, (i) => { const off = 4 - (v.pos.x - x0), h = -velHeading(v), want = Math.max(-0.16, Math.min(0.16, off * 0.055)); drive(v, { throttle: 1, steer: Math.max(-1, Math.min(1, (want - h) * 14)) }); over = Math.max(over, -off); if (Math.abs(off) < 0.35 && Math.abs(h) < 0.03) { if (++n === 3 && !t) t = (i + 1) * DT; } else n = 0; });
+  return { t, over, drifted: v.drifting };
+}
 export async function drift(car = 'rivet', speed = 35, steer = 0.75, secs = 3, throttle = 1) {
   const L = await lab({ car }), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, speed, true); drive(v, { throttle }); step(L, 5);
   drive(v, { throttle, steer: 1, drift: true }); step(L, 12); const s0 = v.speed; let min = 99, max = 0, sum = 0, n = 0, t30 = 0, a = 0, last = velHeading(v), len = 0, y = 0;

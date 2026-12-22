@@ -9,10 +9,10 @@ import '../propdefs-rustwater';
 import '../setpieces/rustwater';
 import { line, put } from './furniture';
 import { Kit } from './kit';
-import { AREA, DOCK, FLOOR, QX, rustwaterGraph, rustwaterSkyways, SHEDS, STS, SX, Y } from './rustwater-layout';
+import { AREA, DOCK, dockPoly, FLOOR, QX, rustwaterGraph, rustwaterSkyways, SHEDS, STS, SX, Y } from './rustwater-layout';
 import { BILLBOARDS, rustwaterData } from './rustwater-data';
 import { buildGround, type Own } from './rustwater-ground';
-import { boxShip, freighter, market, maze, quayside, railYard, stsLamps, warehouses } from './rustwater-port';
+import { boxShip, freighter, market, maze, quayside, railYard, rowsOfBoxes, stsLamps, warehouses } from './rustwater-port';
 import { breakers, bridgeFrame, depot, dryDockYard, flareStack, harbour, saltWorks } from './rustwater-south';
 import type { DistrictModule } from './index';
 
@@ -27,12 +27,12 @@ const CLEAR: [number, number, number, number][] = [
 export const rustwater: DistrictModule = {
   id: 'rustwater', name: 'Rustwater', area: AREA, graph: rustwaterGraph, skyways: rustwaterSkyways, data: rustwaterData,
   land(t: Terrain): void {
-    t.floor(FLOOR, Y); t.shape((x, z, y) => { const e = Math.min(x + 616, -448 - x, z - 700); return e <= 0 ? y : Math.min(y, 1 - 7 * Math.min(1, e / 10)); }, { minX: -616, maxX: -448, minZ: 700, maxZ: 900 }); // the fishing harbour
+    t.floor(FLOOR, Y); t.dry(dockPoly); t.shape((x, z, y) => { const e = Math.min(x + 616, -448 - x, z - 700); return e <= 0 ? y : Math.min(y, 1 - 7 * Math.min(1, e / 10)); }, { minX: -616, maxX: -448, minZ: 700, maxZ: 900 }); // the fishing harbour
   },
   build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
     const kit = new Kit(b, r); for (const [x, z, w, d] of CLEAR) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2));
     const own = buildGround(b, g, r);
-    maze(b, kit, r); warehouses(b, kit, r); railYard(b, r); market(b, kit); freighter(b, kit); boxShip(b, kit); quayside(b, r);
+    maze(b, kit, r); warehouses(b, kit, r); railYard(b, r); market(b, kit); freighter(b, kit); boxShip(b, kit); quayside(b, r); rowsOfBoxes(b);
     bridgeFrame(b, kit); dryDockYard(b, kit, r); breakers(b, kit, r); depot(b, kit); saltWorks(b, kit, r); harbour(b, kit, r); flareStack(b); kerbside(b, own, r);
     for (const c of BILLBOARDS) put(b, 'billboard_small', c.pos.x, c.pos.z, c.heading ?? 0, { y: c.pos.y }); line(b, 'fence_chain', -712.5, -131, -712.5, -125, 3.1, Math.PI / 2); line(b, 'fence_chain', -598, 638.4, -586, 638.4, 3.1, Math.PI);
     b.spawn('rustwater', QX + 4, 60, 0); b.spawn('rw_bridge', QX + 2, 40, Math.PI); b.spawn('rw_quay', QX, 420, 0); b.spawn('rw_market', -684, 50, -Math.PI / 2); b.spawn('rw_dock', DOCK.x0 - 22, 349, -Math.PI / 2); b.spawn('rw_depot', -800, 444, -Math.PI / 2);

@@ -68,7 +68,7 @@ export class Nav {
     });
     for (const S of G.segments) {
       const full = S.full, c = cums[S.index], L = c[c.length - 1], cut = (splits.get(S.index) ?? []).sort((p, q) => p.s - q.s); let s = 0, node = S.fromJunction >= 0 ? J[S.fromJunction] : this.node(full[0], 10);
-      const last = S.toJunction >= 0 ? J[S.toJunction] : this.node(full[full.length - 1], 10), both = S.lanesBack > 0 || S.lanesFwd === 0; for (const q of [...cut, { s: L, node: last }]) { this.road(slice(full, c, s, q.s), node, q.node, S.halfWidth, S.median, both, S.name, S.index); s = q.s; node = q.node; }
+      const last = S.toJunction >= 0 ? J[S.toJunction] : this.node(full[full.length - 1], 10), both = S.lanesBack > 0 || S.lanesFwd === 0; for (const q of [...cut, { s: L, node: last }]) { this.road(slice(full, c, s, q.s), node, q.node, S.halfWidth - Math.max(0, (S.shoulder ?? 2) - 1), S.median, both, S.name, S.index); s = q.s; node = q.node; }
     }
     for (const { c, P, from, to } of joined) { if (from < 0 || to < 0 || from === to) continue; const A = this.nodes[from], B = this.nodes[to]; this.link([{ x: A.x, y: A.y, z: A.z }, ...P, { x: B.x, y: B.y, z: B.z }], from, to, c.half, !c.oneWay, c, c.name, -1); }
     for (const e of this.edges) if (e.back < 0 || e.id < e.back) for (let i = 0; i + 1 < e.pts.length; i++) { const k = this.piece.push({ e: e.id, i }) - 1, a = e.pts[i], b = e.pts[i + 1]; for (let x = Math.floor(Math.min(a.x, b.x) / CELL); x <= Math.floor(Math.max(a.x, b.x) / CELL); x++) for (let z = Math.floor(Math.min(a.z, b.z) / CELL); z <= Math.floor(Math.max(a.z, b.z) / CELL); z++) { const q = this.key(x, z), l = this.cells.get(q); if (l) l.push(k); else this.cells.set(q, [k]); } }
@@ -76,7 +76,8 @@ export class Nav {
   }
   private key(x: number, z: number): number { return (x + 2048) * 4096 + z + 2048; }
   private node(p: V3, trim: number): number { return this.nodes.push({ x: p.x, y: p.y, z: p.z, out: [], trim }) - 1; }
-  /** A road with a real gap in the middle (barrier, planted strip) is two ways next to each other. */
+  /** `half` leaves out most of the hard shoulder: that is where barrels, crates and stalls stand.
+   *  A road with a real gap in the middle (barrier, planted strip) is two ways next to each other. */
   private road(pts: V3[], a: number, b: number, half: number, median: number, both: boolean, name: string, seg: number): void {
     if (median < 1.2 || !both) { this.link(pts, a, b, half, both, null, name, seg); return; }
     const w = (half - median / 2) / 2, off = median / 2 + w; this.link(offsetLine(pts, off), a, b, w, false, null, name, seg); this.link(offsetLine([...pts].reverse(), off), b, a, w, false, null, name, seg);

@@ -20,7 +20,7 @@ const HANDS: Driver = { ...DRIVERS.nana, name: 'Chauffeur', tag: 'BOT', skill: {
 
 export class Chauffeur {
   readonly out: DriveInput = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 };
-  r: Rival | null = null; private base: Vehicle | null = null; private open: OpenRace | null = null; private entry: Entry | null = null; private n = 0;
+  private foot = 0; r: Rival | null = null; private base: Vehicle | null = null; private open: OpenRace | null = null; private entry: Entry | null = null; private n = 0;
   constructor(private g: Game) {}
   /** The brain sees the real car, but its own pedals. */
   private seat(): Rival { const v = this.g.vehicles.player; if (this.r && this.base === v) return this.r; this.base = v; const body = Object.create(v, { input: { value: this.out, writable: true, enumerable: true } }) as Vehicle, r = (this.r = new Rival(this.g.rivals as unknown as Field, HANDS, v.id, 9)); r.begin(body); return r; }
@@ -34,6 +34,8 @@ export class Chauffeur {
     const v = this.g.vehicles.player, o = this.out; if (this.base !== v) { const O = this.open, e = this.entry; if (O && e) this.race(O, e); else this.seat(); } const r = this.r!, think = this.n++ % 5 === 0; if (r.fresh > 0) r.fresh -= dt;
     if (v.wrecked) { o.steer = o.brake = 0; o.throttle = 1; o.boost = o.drift = false; return; }
     if (this.open && this.entry && !this.entry.finished) r.drive(dt, think); else { r.finished = !!this.entry?.finished; r.cruise.step(dt, think); }
+    // a sudden stab at the brake with the wheel over starts a drift in the player's car (tryDrift in sim.ts): squeeze it instead
+    this.foot = o.brake > 0.5 ? this.foot + 1 : 0; if (this.foot > 0 && this.foot < 9 && Math.abs(o.steer) > 0.3 && !o.drift && !v.drifting) { o.brake = 0.5; this.foot = 0; }
     if (o.boost && (v as Car).shotMode && ((v as Car).boostHeld || (v as Car).shotT > 0)) o.boost = false; // a shot wants a fresh press
   }
   /** The car was put somewhere else. */

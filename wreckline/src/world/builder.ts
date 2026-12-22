@@ -133,6 +133,9 @@ export class WorldBuilder {
   readonly lamps: LampDef[] = [];
   readonly props: PropPlacement[] = [];
   readonly models: ModelPlacement[] = [];
+  /** Lakes, pools, canals that are not the sea: cars that fall in splash and are written off. Only the rule, you draw the surface. */
+  readonly waters: { p: readonly P2[]; y: number }[] = [];
+  water(p: readonly P2[], y: number): void { this.waters.push({ p: [...p], y }); }
   /** The land under everything (terrain.ts). Missing in tests that build one flat district: then the ground is y = 0. */
   terrain?: Terrain;
   readonly colliderDefs: ColliderDef[] = [];

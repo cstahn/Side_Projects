@@ -9,14 +9,14 @@ import { offsetLine, type Junction, type LaneGraph, type RoadSegment } from '../
 import { curbside, decal, lengthOf, paveRoads } from '../roads';
 import { put } from './furniture';
 import { Look, Marks, Neon, Tube } from './looks';
-import { BRIDGE, CANAL, canalPoly, DOCK, dockPoly, dockY, EDGE, FLOOR, rampY, SEA, Y } from './rustwater-layout';
+import { BRIDGE, CANAL, canalPoly, DOCK, DOCK_X, dockPoly, dockY, EDGE, FLOOR, rampY, SEA, Y } from './rustwater-layout';
 
 // ------------------------------------------------------------------ looks of this district
 export const RW = {
-  apron: mat(0x4e5657, { layer: 3, m: 6, col2: 0x2b3233, gloss: 0.32, variant: 'road' }),
-  yard: mat(0x3f4749, { layer: 1, m: 9, col2: 0x23292b, gloss: 0.3, variant: 'road' }),
-  bay: mat(0x5c5a50, { layer: 3, m: 5, col2: 0x33342f, gloss: 0.3, variant: 'road' }),
-  oily: mat(0x353c40, { layer: 1, m: 7, col2: 0x15191c, gloss: 0.5, variant: 'road' }),
+  apron: mat(0x7a7c6a, { layer: 3, m: 14, col2: 0x3c4038, gloss: 0.3, variant: 'road' }),
+  yard: mat(0x676a5e, { layer: 1, m: 9, col2: 0x2a3130, gloss: 0.3, variant: 'road' }),
+  bay: mat(0x857a62, { layer: 3, m: 11, col2: 0x3c3a32, gloss: 0.3, variant: 'road' }),
+  oily: mat(0x56594e, { layer: 1, m: 7, col2: 0x1a2022, gloss: 0.5, variant: 'road' }),
   quay: mat(0x5a605e, { layer: 3, m: 5, col2: 0x263232, gloss: 0.15 }),
   slime: mat(0x26382f, { layer: 3, m: 4, col2: 0x142420, gloss: 0.5 }),
   rust: mat(0x8a4a2c, { layer: 11, m: 4, col2: 0x4a2a20, gloss: 0.15 }),
@@ -60,7 +60,7 @@ const box = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z1],
 
 export interface Own { segments: RoadSegment[]; junctions: Junction[] }
 /** Which junctions we draw: our own, and the two joints with Candy Coast and Redrock. The ring draws rW, rNW and rSW. */
-const ours = (node: string): boolean => /^(q|m|e|s)\d$/.test(node) || /^bDocks/.test(node);
+const ours = (node: string): boolean => /^rw_[qmes]\d$/.test(node) || /^bDocks/.test(node);
 export const ownRoads = (g: LaneGraph): Own => ({ segments: g.segments.filter((s) => s.district === 'rustwater'), junctions: g.junctions.filter((j) => ours(j.node)) });
 export const roadShapes = (v: Own): P2[][] => [...v.segments.map((s) => [...offsetLine(s.pts, -s.halfWidth), ...offsetLine(s.pts, s.halfWidth).reverse()].map((p) => [p.x, p.z] as P2)), ...v.junctions.map((j) => j.outline.map((p) => [p.x, p.z] as P2))];
 
@@ -121,15 +121,15 @@ function quays(b: WorldBuilder): void {
 /** The empty half of the dock is a road: down, along, up and out over the street. The other half is for the ship. */
 function dryDock(b: WorldBuilder): void {
   const D = DOCK, w = RW.quay, F = D.floor, mx = (D.x0 + D.x1) / 2, W = D.x1 - D.x0; b.chunkAt(mx, D.z0);
-  const cuts = [D.x0, -834, D.in, -790, D.out, -748, D.x1]; // north wall faces south
+  const cuts = DOCK_X; // north wall faces south
   for (let i = 0; i + 1 < cuts.length; i++) { const a = cuts[i], c = cuts[i + 1]; b.quad({ x: a, y: Math.min(dockY(a), Y), z: D.z0 }, { x: c, y: Math.min(dockY(c), Y), z: D.z0 }, { x: c, y: Y, z: D.z0 }, { x: a, y: Y, z: D.z0 }, w, a / 5, 0, c / 5, 1, 0.5, 1); }
   b.solid(mx, F / 2, D.z0 - 0.3, W / 2, -F / 2 + Y - 0.05, 0.3, 'wall'); b.solid(mx, F / 2, D.z1 + 0.3, W / 2, -F / 2 + Y - 0.05, 0.3, 'wall');
   b.wall(D.x1, D.z1, D.x0, D.z1, F, Y, w, 0, 0.45, 1); b.wall(D.x0, D.z1, D.x0, D.lane, F, Y, w, 0, 0.45, 1); b.wall(D.x1, D.lane, D.x1, D.z1, F, Y, w, 0, 0.45, 1);
   for (const [k, h] of [[1.8, 1.8], [0.9, 3.6]]) b.box(mx, F, D.z1 - k / 2, W, h, k, w, { aoBase: 0.6, solid: 'wall' });
   b.quad({ x: D.x0, y: F, z: D.z1 }, { x: D.x1, y: F, z: D.z1 }, { x: D.x1, y: F, z: D.lane }, { x: D.x0, y: F, z: D.lane }, RW.oily, 0, 0, 14, 2.2, 0.75, 0.75);
-  const xs = [D.x0, D.in, D.out, D.out + 5, D.out + 10, D.out + 15, D.x1], S = (z: number) => xs.map((x) => ({ x, y: dockY(x) + 0.004, z })), lane = withMat(Look.asphaltOld, { col: 0x4a4f50 });
+  const xs = DOCK_X, S = (z: number) => xs.map((x) => ({ x, y: dockY(x) + 0.004, z })), lane = withMat(Look.asphaltOld, { col: 0x4a4f50 });
   for (let i = 0; i + 1 < xs.length; i++) { b.chunkAt((xs[i] + xs[i + 1]) / 2, D.z0); b.strip(S(D.z0).slice(i, i + 2), S(D.lane).slice(i, i + 2), lane, { aoL: 0.7, aoR: 1 }); }
-  { const pts: V3[] = [], idx: number[] = []; for (const x of xs) pts.push({ x, y: dockY(x), z: D.z0 - 0.3 }, { x, y: dockY(x), z: D.lane }); for (let i = 0; i + 1 < xs.length; i++) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); } b.mesh(pts, idx, 'concrete'); }
+  for (let i = 0; i + 1 < xs.length; i++) b.hull([xs[i], xs[i + 1]].flatMap((x) => [D.z0 - 0.3, D.lane].flatMap((z) => [{ x, y: dockY(x), z }, { x, y: dockY(x) - 1.6, z }])), 'concrete'); // solid wedges: a thin sheet would let noses dip through
   b.solid(mx, F - 1, (D.lane + D.z1) / 2, W / 2 + 1, 1, (D.z1 - D.lane) / 2 + 0.5, 'concrete'); b.solid(mx, F - 4, (D.z0 + D.z1) / 2, W / 2 + 1, 1, 19, 'concrete');
   // sides of both ramps, seen from the ship, with a bump rail on top
   for (let i = 0; i + 1 < xs.length; i++) {
@@ -139,13 +139,13 @@ function dryDock(b: WorldBuilder): void {
   }
   // the lip sticks out a metre over the edge
   const e = D.x1 - 5, ye = dockY(e); b.quad({ x: D.x1, y: Y, z: D.lane }, { x: D.x1, y: Y, z: D.z0 }, { x: D.x1, y: D.lip, z: D.z0 }, { x: D.x1, y: D.lip, z: D.lane }, Look.hazard, 0, 0, 4, 0.25);
-  b.quad({ x: D.x1, y: Y - 0.1, z: D.z0 }, { x: e, y: Y - 0.1, z: D.z0 }, { x: e, y: ye, z: D.z0 }, { x: D.x1, y: D.lip, z: D.z0 }, w, 0, 0, 1, 0.2); b.hull([D.z0, D.lane].flatMap((z) => [{ x: e, y: ye - 0.05, z }, { x: D.x1, y: D.lip - 0.04, z }, { x: D.x1, y: -1, z }, { x: e, y: -1, z }]), 'concrete');
+  b.quad({ x: D.x1, y: Y - 0.1, z: D.z0 }, { x: e, y: Y - 0.1, z: D.z0 }, { x: e, y: ye, z: D.z0 }, { x: D.x1, y: D.lip, z: D.z0 }, w, 0, 0, 1, 0.2);
 }
 
 // ------------------------------------------------------------------ lamps
 function lamps(b: WorldBuilder, v: Own): void {
   for (const s of v.segments) {
-    const step = s.halfWidth > 11 ? 36 : 38, L = lengthOf(s.pts);
+    const step = s.halfWidth > 11 ? 30 : 36, L = lengthOf(s.pts);
     for (const side of [1, -1] as const) curbside(s, side, step, 1.3, (x, z, h) => { if (b.isClear(x, z, 1.2)) put(b, 'lamp', x, z, h); }, side > 0 ? 6 : 6 + step / 2, Math.min(4, L * 0.1));
   }
 }

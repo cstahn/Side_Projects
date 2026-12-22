@@ -19,7 +19,7 @@ export class Showtime extends Job {
     if (acts.length > 1) { const i = acts.indexOf(this.last as Act); if (i >= 0) acts.splice(i, 1); } if (!acts.length) return false; this.act = g.rng.pick(acts); this.item = null;
     if (this.act === 'jump') { this.item = jump; Object.assign(this.spot, jump!.pos); } else if (this.act === 'billboard') { this.item = sign; Object.assign(this.spot, sign!.pos); }
     else { this.r.at(g, this.act === 'drift' ? corner : Math.min(this.r.len - 6, 430), this.T); Object.assign(this.spot, this.T.pos); }
-    return this.act !== 'near' || this.k.onCourse(this.spot);
+    return this.act === 'jump' || this.act === 'billboard' || (this.k.onCourse(this.spot) && this.k.open(this.r, 5, this.act === 'drift' ? corner : Math.min(this.r.len - 6, 430)));
   }
   /** Middle of a proper corner ahead. Any junction will do: there is always a way to turn. */
   private corner(): number {

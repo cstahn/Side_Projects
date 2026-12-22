@@ -75,7 +75,7 @@ export const LIGHTHOUSE = { x: 716, z: 812 } as const;
 export const DRAIN = { x: 214, hw: 3.6, z0: 604, z1: 650, zOut: 782, y: 0.35 } as const;
 export const DODGEMS = { x0: 117, x1: 161, z0: 677, z1: 737, cx: 139, hw: 5.2, top: 11.4 } as const;
 /** Ramps through the sea wall: x, half width. */
-export const RAMPS: [number, number][] = [[-206, 9], [-30, 8], [440, 9]];
+export const RAMPS: [number, number][] = [[-234, 11], [-30, 8], [440, 9]];
 /** Broad steps of the lido, the wheel comes up here. */
 export const LIDO = { x: 262, hw: 26, z0: WALL_Z, l: 25 } as const;
 /** Wooden sections that fall into the sea: the two forecourts of the pier (x, z of each section, 13 x 8 m). */

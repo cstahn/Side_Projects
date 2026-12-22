@@ -22,10 +22,10 @@ import { Look, Marks, Neon, Pics, Screen, Tube } from './looks';
 import { RING } from './plan';
 import { centreBarrier, gantry, guardRail, mast, motorwayPaint, piece, place, rest, spot, weakSpot, within, type Range } from './ring-kit';
 import { LEGS, legLines, ringGraph, type Leg } from './ring-road';
-import { ringData } from './ring-data';
+import { RAMP, ringData } from './ring-data';
 
 const NODES = new Set(RING.map((n) => n.id)), ROADS = new Set(LEGS.map((l) => l.id));
-/** Metres along the leg's trimmed line. The tunnel, breaks in the barriers, gaps in the middle, roadworks. */
+/** Metres from the leg's first node. The tunnel, breaks in the barriers, gaps in the middle, roadworks. */
 interface Plan { tunnel?: Range; weak: { s: number; w: number; side: 1 | -1; ramp?: boolean }[]; open: Range[]; works: { s: number; side: 1 | -1 }[]; signs: { s: number; ahead: string[]; back: string[] }[]; neon: 'cyan' | 'magenta' | 'sodium' | 'violet' | 'green' }
 const G = Pics.guide, guide: Record<string, readonly [number, number, number, number]> = { GLASSHOUSE: G.glasshouse, RUSTWATER: G.rustwater, REDROCK: G.redrock, CANDY: G.candy };
 export const PLAN: Record<string, Plan> = {
@@ -77,7 +77,7 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   return { steam: kit.steam };
 }
 function buildLeg(b: WorldBuilder, kit: Kit, g: LaneGraph, s: RoadSegment, leg: Leg, r: Rng): void {
-  const pts = s.pts as RoadPt[], L = lengthOf(pts), hw = s.halfWidth, P = PLAN[leg.id], T = b.terrain, raised: Range[] = (T?.raisedRanges(s) ?? []).filter(([a, z]) => z - a > 6).map(([a, z]) => [Math.max(0, a - 3), Math.min(L, z + 3)]), track = TRACKS.filter((t) => t.leg === leg.id);
+  const pts = s.pts as RoadPt[], L = lengthOf(pts), hw = s.halfWidth, t0 = trimOf(s, leg), P = shifted(PLAN[leg.id], t0), T = b.terrain, raised: Range[] = (T?.raisedRanges(s) ?? []).filter(([a, z]) => z - a > 6).map(([a, z]) => [Math.max(0, a - 3), Math.min(L, z + 3)]), track = TRACKS.filter((t) => t.leg === leg.id).map((t) => ({ ...t, a: t.a - t0, z: t.z - t0 }));
   const breaks = (side: 1 | -1): Range[] => [...P.weak.filter((w) => w.side === side).map((w): Range => [w.s - w.w / 2, w.s + w.w / 2]), ...track.filter((t) => Math.sign(t.off) === side).flatMap((t): Range[] => [[t.a - 26, t.a + 34], [t.z - 34, t.z + 26]])];
   // surface: ribbon on land, deck in the air
   for (const [a, z] of rest(L, raised)) ribbon(b, piece(pts, a, z, 8), hw, Look.asphalt);
@@ -94,12 +94,23 @@ function buildLeg(b: WorldBuilder, kit: Kit, g: LaneGraph, s: RoadSegment, leg: 
   centreBarrier(b, pts, [[0, 5], ...P.open, [L - 5, L]]);
   for (const w of P.weak) { weakSpot(b, pts, w.s, w.w, w.side, hw); if (w.ramp) kicker(b, pts, w.s, w.side, hw, w.w); }
   // light
-  for (let q = 22, i = 0; q < L - 8; q += 43, i++) if (!within(q, P.open) && !(P.tunnel && q > P.tunnel[0] - 8 && q < P.tunnel[1] + 8) && !(leg.id === 'ring-toll' && Math.abs(q - TOLL_S) < 22)) mast(b, pts, q, leg.lanes > 2 ? { reach: 8, h: 13, power: 1.8 } : {});
+  for (let q = 22, i = 0; q < L - 8; q += 43, i++) if (!within(q, P.open) && !(P.tunnel && q > P.tunnel[0] - 8 && q < P.tunnel[1] + 8) && !(leg.id === 'ring-toll' && Math.abs(q - TOLL_S + t0) < 22)) mast(b, pts, q, leg.lanes > 2 ? { reach: 8, h: 13, power: 1.8 } : {});
   for (const [a, z] of P.open) { place(b, 'barrier', pts, a + 1.6, 0, 0); place(b, 'barrier', pts, z - 1.6, 0, Math.PI); for (let q = a + 4; q < z - 3; q += 3.4) place(b, 'cone', pts, q, 0); }
   for (const w of P.works) roadworks(b, pts, w.s, w.side, hw, leg, r);
   for (const q of P.signs) gantry(b, kit, pts, q.s, hw, q.ahead.map((t) => guide[t] ?? t), q.back.map((t) => guide[t] ?? t), Tube[P.neon]);
-  if (leg.id === 'ring-toll') tollgate(b, kit, pts, TOLL_S, hw, r);
-  roadside(b, kit, g, s, pts, L, hw, r, [...raised, ...(P.tunnel ? [P.tunnel] : [])], breaks);
+  if (leg.id === 'ring-toll') tollgate(b, kit, pts, TOLL_S - t0, hw, r);
+  if (leg.id === RAMP.leg) shoulderRamp(b, pts, RAMP.s - t0);
+  roadside(b, kit, g, s, pts, L, hw, r, [...raised, ...(P.tunnel ? [P.tunnel] : [])], breaks, P.tunnel);
+}
+/** How much of the leg the first junction takes. */
+const trimOf = (s: RoadSegment, leg: Leg): number => { const n = RING.find((q) => q.id === leg.from)!; return Math.hypot(s.pts[0].x - n.x, s.pts[0].z - n.z); };
+const shifted = (p: Plan, t: number): Plan => ({ ...p, tunnel: p.tunnel && [p.tunnel[0] - t, p.tunnel[1] - t], weak: p.weak.map((w) => ({ ...w, s: w.s - t })), open: p.open.map(([a, z]) => [a - t, z - t]), works: p.works.map((w) => ({ ...w, s: w.s - t })), signs: p.signs.map((q) => ({ ...q, s: q.s - t })) });
+/** The recovery ramp on the hard shoulder of Rush Hour. */
+function shoulderRamp(b: WorldBuilder, pts: readonly RoadPt[], s: number): void {
+  const q = spot(pts, s, RAMP.off), y = q.y, W = 1.5, l = 9, h = 1.45; b.at(q.x, y, q.z, q.h + 0.05, () => {
+    const p: V3[] = [{ x: -W, y: 0.01, z: l / 2 }, { x: W, y: 0.01, z: l / 2 }, { x: W, y: h, z: -l / 2 }, { x: -W, y: h, z: -l / 2 }, { x: -W, y: -0.4, z: -l / 2 }, { x: W, y: -0.4, z: -l / 2 }, { x: -W, y: -0.4, z: l / 2 }, { x: W, y: -0.4, z: l / 2 }]; b.quad(p[0], p[1], p[2], p[3], withMat(Look.metal, { layer: 27, col: 0x8088a0, col2: 0x6a4a3a }), 0, 0.02, 0.75, 0.48); b.quad(p[1], p[7], p[5], p[2], Look.hazard, 0, 0.52, 2, 0.75); b.quad(p[6], p[0], p[3], p[4], Look.hazard, 0, 0.52, 2, 0.75); b.quad(p[5], p[4], p[3], p[2], Look.hazard, 0, 0.52, 0.75, 0.98); b.hull(p, 'metal');
+    b.beam(-W, h + 0.04, -l / 2, W, h + 0.04, -l / 2, 0.12, Tube.amber); for (const k of [-1, 1]) b.beam(k * W, 0.05, l / 2, k * W, h + 0.04, -l / 2, 0.09, Tube.amber);
+  });
 }
 /** Is another road under this spot? */
 const N = { x: 0, y: 0, z: 0 };
@@ -124,15 +135,15 @@ function roadworks(b: WorldBuilder, pts: readonly RoadPt[], s: number, side: 1 |
 }
 
 /** Things beside the road on land: adverts, bushes, machines, fences to crash through. */
-function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts: readonly RoadPt[], L: number, hw: number, r: Rng, skip: readonly Range[], breaks: (side: 1 | -1) => Range[]): void {
+function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts: readonly RoadPt[], L: number, hw: number, r: Rng, skip: readonly Range[], breaks: (side: 1 | -1) => Range[], bore?: Range): void {
   let n = 0; for (const side of [1, -1] as const) for (let q = 34 + (side > 0 ? 0 : 40); q < L - 30; q += 86) {
     if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5), c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17)) continue;
-    const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = c.h + Math.PI + side * 0.42; if (PLAN[seg.road].tunnel && within(q, [PLAN[seg.road].tunnel!])) continue;
+    const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = c.h + Math.PI + side * 0.42; if (bore && within(q, [bore])) continue;
     kit.billboard(c.x, y + 5.2, c.z, facing, 13, 6.5, Pics.billboards[(n * 3 + LEGS.findIndex((l) => l.id === seg.road)) % 8], { power: 0.3 }); b.chunkAt(c.x, c.z);
     const gy = b.groundY(c.x, c.z); for (const k of [-4, 4]) { const x = c.x + Math.cos(facing) * k, z = c.z - Math.sin(facing) * k; b.beam(x, Math.min(gy, b.groundY(x, z)) - 1, z, x, y + 5.2, z, 0.42, Look.metal); if (!up) b.solid(x, gy + 3, z, 0.25, 3, 0.25, 'wall'); } n++;
   }
   // shoulders are never empty: something light to flick away every now and then
-  for (let q = 16; q < L - 12; q += r.range(17, 31)) { const side = r.chance(0.5) ? 1 : -1; if (PLAN[seg.road].tunnel && within(q, [PLAN[seg.road].tunnel!])) continue; const off = side * (hw - 0.75), t = r.pick(['cone', 'cone', 'barrel', 'tyre_stack', 'crate', 'bin'] as const); place(b, t, pts, q, off, r.range(0, 6)); if (t === 'cone') { place(b, 'cone', pts, q + 1.2, off + side * 0.1); place(b, 'cone', pts, q + 2.5, off); } }
+  for (let q = 16; q < L - 12; q += r.range(17, 31)) { const side = r.chance(0.5) ? 1 : -1; if (bore && within(q, [bore])) continue; const off = side * (hw - 0.75), t = r.pick(['cone', 'cone', 'barrel', 'tyre_stack', 'crate', 'bin'] as const); place(b, t, pts, q, off, r.range(0, 6)); if (t === 'cone') { place(b, 'cone', pts, q + 1.2, off + side * 0.1); place(b, 'cone', pts, q + 2.5, off); } }
   // scrub on the slopes
   for (let q = 10; q < L - 10; q += 9) for (const side of [1, -1]) { if (r.chance(0.45)) continue; const c = spot(pts, q, side * (hw + r.range(4, 15))); if (!b.terrain?.solidAt(c.x, c.z) || busyWide(g, seg.road, c.x, c.z, 9) || nearTrack(c.x, c.z, 8)) continue; put(b, 'bush', c.x, c.z, r.range(0, 6), { scale: r.range(0.9, 1.5) }); }
 }

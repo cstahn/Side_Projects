@@ -520,15 +520,18 @@ def guts(c, b, eng=True, boot=True, col=DARK, bay=None):
     """Floor, wheel wells, and open tubs for engine, cabin and boot, so a lost panel shows something believable."""
     m = c.m; m.part = 0; hi = c.hi; zN = min(p[0] for p in b.nose)+.13; zT = max(p[0] for p in b.tail)-.10; xi = {}
     for z0, yc, ra, F, wf in b.arch: xi[z0] = b.k.get('wellIn') or min(c.tx-(c.ww2 if z0 == c.zR else c.ww)/2-.07, b.W(z0)*.72)
-    xin = min(xi.values()); n = (8 if not c.k.get('pod') else 7) if hi else 2; b.open = not boot
+    xin = min(xi.values()); b.open = not boot
     for s in c.both():
         for z0, yc, ra, F, wf in b.arch:
             ang = lambda z: -math.asin(max(-1, min(1, (yc-b.bot(z)-.012)/ra))); a0, a1 = ang(z0+ra), math.pi-ang(z0-ra); k = 8 if hi else 2 if c.k.get('pod') else 4; xo = lambda z, y: b.W(z)*.985+b.flare(z, y)-.028
             A = [(yc+ra*math.sin(lerp(a0, a1, i/k)), z0+ra*math.cos(lerp(a0, a1, i/k))) for i in range(k+1)]
             c.skin(lambda u, v: V((lerp(xo(A[round(u*k)][1], A[round(u*k)][0]), xi[z0], v), *A[round(u*k)])), k, 1, BLACK, lambda p: V((0, yc-p.y, z0-p.z)))
             c.quad([(xi[z0], y, z) for y, z in A], BLACK, (1, 0, 0))
-    yf = lambda z: b.bot(z)+.012; Z = [lerp(zN, zT, i/n) for i in range(n+1)]
-    c.skin(lambda u, v: V((lerp(-1, 1, u)*min(b.hw(Z[round(v*n)])*.90, 9 if all(abs(Z[round(v*n)]-a[0]) > a[2] for a in b.arch) else xin), yf(Z[round(v*n)]), Z[round(v*n)])), 1, n, BLACK, (0, -1, 0))
+    # floor: full width between the wheels, narrow where the wheels are
+    yf = lambda z: b.bot(z)+.012; E = [zN] + [e for z0, yc, ra, *_ in b.arch for e in (z0-ra, z0+ra)] + [zT]
+    for i, (p, q) in enumerate(zip(E, E[1:])):
+        wd = (lambda z: xin) if i in (1, 3) else (lambda z: b.hw(z)*b.rows[0][2]-.004); k = 2 if hi and i in (0, 4) else 1; Z = [lerp(p, q, j/k) for j in range(k+1)]
+        c.skin(lambda u, v: V((lerp(-1, 1, u)*wd(Z[round(v*k)]), yf(Z[round(v*k)]), Z[round(v*k)])), 1, k, BLACK, (0, -1, 0))
     if c.lo: return
     top = lambda z: b.under(z, .055); zN = max(zN, next((z/50 for z in range(-300, 0) if z/50 > zN and b.under(z/50, .07) > b.bot(c.zF)+.20), zN))
     def tub(z0, z1, yb, st, ledge=True):
@@ -539,12 +542,12 @@ def guts(c, b, eng=True, boot=True, col=DARK, bay=None):
             if ledge: c.skin(lambda u, v: V((lerp(xi_(zz[round(u*k)]), b.hw(zz[round(u*k)])*.90, v), top(zz[round(u*k)]), zz[round(u*k)])), k, 1, st, (0, 1, 0))
     ze = b.fw; tub(zN+.08, ze, b.bot(c.zF)+.10, col)
     if boot: tub(b.back+.02, zT-.02, b.bot(c.zR)+.16, col)
-    xn = min(xin, b.hw(zN+.08)*.80); c.quad([(-xn, .3, zN+.08), (xn, .3, zN+.08), (xn, top(zN+.1), zN+.08), (-xn, top(zN+.1), zN+.08)], col, (0, 0, 1))
-    c.quad([(-xin-.12, .3, ze), (xin+.12, .3, ze), (xin+.12, b.belt(ze)+.02, ze), (-xin-.12, b.belt(ze)+.02, ze)], col, (0, 0, -1))
+    xn = min(xin, b.hw(zN+.08)*.80); c.quad([(-xn, b.bot(zN+.08)+.03, zN+.08), (xn, b.bot(zN+.08)+.03, zN+.08), (xn, top(zN+.1), zN+.08), (-xn, top(zN+.1), zN+.08)], col, (0, 0, 1))
+    c.quad([(-xin-.12, b.bot(ze)+.03, ze), (xin+.12, b.bot(ze)+.03, ze), (xin+.12, b.belt(ze)+.02, ze), (-xin-.12, b.belt(ze)+.02, ze)], col, (0, 0, -1))
     c.quad([(-xin-.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.05, b.cowl), (-xin-.12, b.belt(ze)+.05, b.cowl)], col, (0, 1, 0))
     if not boot: return xin      # one-box bodies: the cabin runs through to the tailgate
-    c.quad([(-xin, .3, b.back+.02), (xin, .3, b.back+.02), (xin, top(b.back), b.back+.02), (-xin, top(b.back), b.back+.02)], col, (0, 0, 1))
-    xt = min(xin, b.hw(zT-.02)*.80); c.quad([(-xt, .3, zT-.02), (xt, .3, zT-.02), (xt, top(zT-.02), zT-.02), (-xt, top(zT-.02), zT-.02)], col, (0, 0, -1))
+    c.quad([(-xin, b.bot(b.back+.02)+.03, b.back+.02), (xin, b.bot(b.back+.02)+.03, b.back+.02), (xin, top(b.back), b.back+.02), (-xin, top(b.back), b.back+.02)], col, (0, 0, 1))
+    xt = min(xin, b.hw(zT-.02)*.80); c.quad([(-xt, b.bot(zT-.02)+.03, zT-.02), (xt, b.bot(zT-.02)+.03, zT-.02), (xt, top(zT-.02), zT-.02), (-xt, top(zT-.02), zT-.02)], col, (0, 0, -1))
     return xin
 
 def crash_frame(c, b, core=True, front=True):

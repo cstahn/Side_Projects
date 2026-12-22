@@ -24,7 +24,7 @@ export const Sweet = {
   cobbles: mat(0x6e6474, { layer: 2, m: 2.2, col2: 0x3c3446, gloss: 0.32, variant: 'road' }),
   turf: mat(0x2f7a58, { layer: 0, m: 4, col2: 0x1f5540, gloss: 0.08, variant: 'road' }),
   white: mat(0xd6d2e0, { gloss: 0.25 }), wallSea: mat(0x8a8496, { layer: 3, m: 5, col2: 0x4a4860, gloss: 0.2 }), dark: mat(0x1a1626, { gloss: 0.3 }), rock: mat(0x4a4656, { layer: 13, m: 7, col2: 0x6a6272, gloss: 0.25 }),
-  pastel: [0xc98a9c, 0x86b0a8, 0xc9a680, 0x9a90bc, 0xc88a78, 0x86a4bc],
+  pastel: [0xa8708a, 0x6c9690, 0x9c8468, 0x8078a4, 0xa06c60, 0x6c8aa6],
 };
 const V = (x: number, y: number, z: number): V3 => ({ x, y, z });
 /** Round bulbs along a line: small bright boxes, near detail only. Every few of them throw a little light. */
@@ -41,6 +41,7 @@ export function hotel(b: WorldBuilder, kit: Kit, w: number, d: number, o: Hotel)
   if (o.solid !== false) b.solidPoly(foot, -1, H, 'wall');
   // ground floor: recessed glass between round columns, a canopy with one thin tube
   b.extrude(inset(foot, 1.1), 0, g, wall, { top: null, aoBase: 0.45, aoRise: 2 }); b.wall(X - R, -Z + 1.05, -X + R, -Z + 1.05, 0.5, g - 0.7, Skin.ribbon(0x5a4a5c, 0xd0a878, 0.75, (o.seed ?? 3) + 5), 0, 0.8, 1, -1.4);
+  for (const s of [-1, 1]) { const q = X - 1.05, a = -Z + R, c = Z - 2.5; s > 0 ? b.wall(q, c, q, a, 0.5, g - 0.7, Skin.ribbon(0x5a4a5c, 0xd0a878, 0.6, (o.seed ?? 3) + 9), 0, 0.8, 1, -1.4) : b.wall(-q, a, -q, c, 0.5, g - 0.7, Skin.ribbon(0x5a4a5c, 0xd0a878, 0.6, (o.seed ?? 3) + 2), 0, 0.8, 1, -1.4); b.lamp({ x: s * (X + 1.4), y: g - 1, z: 1, color: 0xffb877, intensity: 0.8, radius: 10, halo: 0 }); }
   for (let i = 0, n = Math.max(3, Math.round((w - R * 2) / 5)); i <= n; i++) b.cyl(X - R - ((w - R * 2) * i) / n, 0, -Z + 0.35, 0.3, g, trim, { seg: 8, cap: false, ao: 0.5 });
   const lip = front.length > 2 ? inset(foot, -1.1) : foot; b.extrude(lip, g - 0.5, g, trim, { top: trim }); b.flat(lip, g - 0.5, trim, { down: true, ao: 0.4 }); b.neonBand(lip, g - 0.24, n1, 0.12, 0.06);
   for (const x of w > 26 ? [-w * 0.3, 0, w * 0.3] : [-w * 0.22, w * 0.22]) b.lamp({ x, y: g - 1, z: -Z - 1.2, color: 0xffb877, intensity: 1.05, radius: 11, halo: 0 });

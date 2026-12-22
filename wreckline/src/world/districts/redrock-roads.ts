@@ -59,7 +59,7 @@ export function curve(c: readonly V3[], step = 5): V3[] {
 /** The dry river, from the quarry end down to the docks road. */
 export const RIVER: V3[] = curve([P(384, -566, 26.4), P(340, -566, 24.6), P(290, -560, 23.4), P(232, -542, 22.3), P(172, -532, 21.4), P(112, -538, 21), P(48, -556, 22.3), P(-10, -574, 18.6), P(-75, -588, 17), P(-140, -588, 16), P(-200, -568, 15), P(-260, -542, 14), P(-320, -532, 13), P(-385, -538, 12.2), P(-449, -536, 12.7), P(-500, -510, 9.6), P(-548, -466, 8), P(-596, -422, 7), P(-648, -388, 6.4), P(-704, -372, 6.9)]);
 /** Arroyo cut: straight from Arroyo Road to the west end of the canyon, with a gap where the river crosses it. */
-export const ARROYO = { a: P(-452, -404, 9.8), lipA: P(-514, -466, 10.6), lipB: P(-546, -498, 10.6), b: P(-606, -588, 11.9), kick: 2.2 } as const;
+export const ARROYO = { a: P(-452, -404, 9.8), lipA: P(-518, -470, 10.6), lipB: P(-542, -494, 10.6), b: P(-606, -588, 11.9), kick: 1.9 } as const;
 /** Haul ramp: from the cliff road straight down the terraces into the quarry yard. */
 export const HAUL: V3[] = curve([P(404, -735, 65.2), P(424, -718, 62.5), P(462, -682, 54), P(505, -640, 44), P(540, -606, 37.4), P(566, -581, 35.9)]);
 /** Mine tunnel: floor of the canyon, under the cliff road, a bend inside the mesa, out beside the cliff road. */
@@ -73,10 +73,13 @@ export const TRACKS: Track[] = [
   { id: 'arroyo_b', name: 'Arroyo Cut', hw: 7, surface: 'dirt', pts: curve([ARROYO.lipB, P(-564, -518, 10.6), P(-586, -550, 10.8), ARROYO.b], 4) },
   { id: 'haul', name: 'Haul Ramp', hw: 8, surface: 'dirt', pts: HAUL },
 ];
-/** Resets on the raised and secret ways. */
+/** Through the Bowl: in by the north gate, out by the west gate. */
+export const BOWLWAY: V3[] = [P(601, -577, 38.6), P(597, -552, 35.5), P(594, -529, 33), P(590, -508, 28), P(575, -486, 27.6), P(552, -484, 27.6), P(541, -485, 30.5), P(531, -485.5, 35.4), P(513, -504, 35.3), P(498, -530, 33.6), P(480, -540, 30.4)];
+/** Ways without traffic, for resets and for rivals who know the place. The arroyo is two one-way roads that end at the take-off edges. */
 export function redrockSkyways(): RoadGraphDef {
-  const m = MINE, n = m.length, mid = m.slice(3, n - 3).filter((_, i) => i % 3 === 0);
-  return { nodes: [{ id: 'rkm0', ...m[0] }, { id: 'rkm1', ...m[n - 1] }], roads: [{ id: 'rk_mine', name: 'Nobody\'s Business Mine', district: 'redrock', path: ['rkm0', ...mid, 'rkm1'], lanes: 1, oneWay: true, laneWidth: 5, speed: 22 }] };
+  const nodes: RoadGraphDef['nodes'] = [], roads: RoadGraphDef['roads'] = [], way = (id: string, name: string, l: readonly V3[], step: number, o: { oneWay?: boolean; speed?: number; laneWidth?: number }) => { const n = l.length; nodes.push({ id: id + '_a', ...l[0] }, { id: id + '_b', ...l[n - 1] }); roads.push({ id, name, district: 'redrock', path: [id + '_a', ...l.slice(1, n - 1).filter((_, i) => i % step === step - 1 && i < n - 2 - step / 2), id + '_b'], lanes: 1, laneWidth: 4, shoulder: 1.5, ...o }); };
+  way('rk_mine', 'Nobody\'s Business Mine', MINE, 3, { speed: 22 }); way('rk_river', 'The Dry River', RIVER, 5, { speed: 24 }); way('rk_haul', 'Haul Ramp', HAUL, 4, { oneWay: true, laneWidth: 6, speed: 26 }); way('rk_bowlway', 'Through the Bowl', BOWLWAY, 1, { speed: 18 });
+  way('rk_cut_a', 'Arroyo Cut', TRACKS[1].pts, 5, { oneWay: true, laneWidth: 6, speed: 40 }); way('rk_cut_b', 'Arroyo Cut', [...TRACKS[2].pts].reverse(), 5, { oneWay: true, laneWidth: 6, speed: 40 }); return { nodes, roads };
 }
 
 // ------------------------------------------------------------------ measuring

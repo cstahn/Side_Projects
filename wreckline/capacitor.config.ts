@@ -23,7 +23,7 @@ const config: CapacitorConfig = {
     // WebGL needs no "desktop site" tricks on iPad, and touch events must stay on.
     preferredContentMode: 'mobile',
     // Only what the game uses. Haptics is the one plugin.
-    includePlugins: ['@capacitor/haptics'],
+    includePlugins: ['@capacitor/haptics', '@capacitor/preferences'],
   },
   plugins: {
     // All three are built into Capacitor. The game uses none of them:

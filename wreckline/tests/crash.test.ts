@@ -1,0 +1,82 @@
+/** Crash Mode: the bill, the list of sites, the whole flow from open city to receipt, retry, drive on, saves, and the four Glasshouse sites with real physics. */
+import { describe, expect, test } from 'vitest';
+import { checkSite, crashRig, playSite, type CrashRig } from './crash-kit';
+import { glasshouse } from '../src/world/districts/glasshouse';
+import { Bill } from '../src/modes/crash/bill';
+import { crashEvent } from '../src/modes/crash/event';
+import { isOpen, SITE_LIST, siteCards } from '../src/modes/crash/list';
+import { OFFICER } from '../src/modes/crash/officer';
+import { need } from '../src/modes/crash/prices';
+
+const SLOW = 240_000, O = { districts: [glasshouse] };
+const site = (r: CrashRig) => r.crash.site!;
+const GAS = { steer: 0, throttle: 1, brake: 0, drift: false, boost: true, pitch: 0 };
+/** Presses a button and lets two frames pass. */
+const press = (r: CrashRig, a: Parameters<CrashRig['pad']['press']>[0]) => { r.pad.press(a); r.frame(2); };
+
+describe('numbers', () => {
+  test('the receipt adds up to the bill, whatever happens', () => {
+    const b = new Bill();
+    for (let i = 0; i < 60; i++) {
+      b.car(['hatch', 'sedan', 'taxi', 'van', 'bus', 'tanker', 'mixer', 'boxtruck'][i % 8], i % 8 > 4, [1, 2, 0.3][i % 3]); b.prop(37 + i, 0.7 + (i % 5) * 0.2, i % 2 === 0); b.paint(i * 0.37); if (i % 9 === 0) b.raise(1); if (i % 20 === 0) { b.blast(); b.piece('crane'); b.plan(250_000); }
+      expect(b.lines().reduce((s, l) => s + l.amount, 0)).toBe(b.total);
+    }
+    expect(b.lines().length).toBeLessThanOrEqual(8); const was = b.total; b.raise(1); expect(b.total).toBeGreaterThan(was); b.clear(); expect(b.total).toBe(0); expect(b.lines()).toEqual([]);
+  });
+  test('prices climb during a run and the detonator wants more each time', () => { const b = new Bill(), a = b.car('sedan', false); for (let i = 0; i < 20; i++) b.car('hatch', false); expect(b.car('sedan', false)).toBeGreaterThan(a * 1.7); for (let i = 1; i < 8; i++) expect(need(i)).toBeGreaterThan(need(i - 1)); });
+  test('the officer never needs more than one breath', () => { for (const [k, a] of Object.entries(OFFICER)) { expect(a.length, k).toBeGreaterThan(0); for (const l of a) expect(l.length, l).toBeLessThanOrEqual(60); } });
+});
+
+describe('sites', () => {
+  test('14 on the list, unique, opened by level or by medals', async () => {
+    const r = await crashRig(O); expect(SITE_LIST.length).toBe(14); expect(new Set(SITE_LIST.map((s) => s[0])).size).toBe(14); const c = siteCards(r.g); expect(c.length).toBe(14);
+    for (const id of ['four-way', 'window-shopping', 'level-five', 'off-ramp']) { const q = c.find((x) => x.id === id)!; expect(q.ready && !!q.pos, id).toBe(true); }
+    const d = r.g.save.d, lv = d.level, ev = d.events; d.level = 1; d.events = {}; expect(isOpen(d, 1)).toBe(true); expect(isOpen(d, 2)).toBe(false); d.events = { 'crash-four-way': { stars: 2, best: 1 } }; expect(isOpen(d, 2)).toBe(true); d.level = lv; d.events = ev;
+  }, SLOW);
+  test('event ids', () => { expect(crashEvent().id).toBe('crash'); expect(crashEvent('four-way')).toBe(crashEvent('crash-four-way')); expect(crashEvent('no-such-place').id).toBe('crash'); });
+  test('the four Glasshouse sites are sound', async () => { for (const id of ['four-way', 'window-shopping', 'level-five', 'off-ramp']) expect(await checkSite(id, O), id).toEqual([]); }, SLOW);
+});
+
+describe('the flow', () => {
+  test('open city, ring, guide, launch, crash, bill, again, drive on', async () => {
+    const r = await crashRig(O), C = r.crash.crash, P = () => r.g.vehicles.player; r.g.save.d.events = {}; r.start('crash');
+    expect(C.phase).toBe('cruise'); expect(C.sites.length).toBeGreaterThanOrEqual(4); expect(C.suggest).toBeTruthy(); expect(r.view.next).toBeTruthy(); r.secs(0.5); expect(r.g.traffic.count).toBeGreaterThan(5); expect(r.crash.wreckShow).toBe(3);
+    // into the ring
+    const s = C.sites.find((x) => x.id === 'four-way')!; r.g.vehicles.place(P(), s.pos, 0, 12, true); r.frame(4); expect(C.phase).toBe('arrive'); expect(C.site!.id).toBe('four-way'); expect(C.plan.length).toBe(3); expect(r.crash.wreckShow).toBe(Infinity); expect(r.until(() => C.phase === 'guide', 5)).toBe(true);
+    // the guide: about six seconds, labels on real things, the car waits
+    let t = 0, labels = 0; expect(r.until(() => { t += 1 / 60; labels = Math.max(labels, C.labels.length); return C.phase === 'launch'; }, 10)).toBe(true); expect(t).toBeGreaterThan(4.5); expect(t).toBeLessThan(8); expect(labels).toBeGreaterThanOrEqual(2); expect(r.captions.length).toBeGreaterThanOrEqual(3);
+    expect(Math.hypot(P().pos.x - site(r).launch.x, P().pos.z - site(r).launch.z)).toBeLessThan(3); expect(P().speed).toBeGreaterThan(25); expect(P().boost).toBeGreaterThan(0.9); expect(r.g.traffic.count).toBe(0); expect(r.crash.feed.pods.length).toBeGreaterThan(4);
+    // straight on at full gas: something will be in the way
+    r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); expect(P().wrecked).toBe(true); r.frame(6); expect(r.g.time.scale).toBeLessThan(0.6); expect(C.bill).toBeGreaterThan(0);
+    // the detonator: loads, fires, throws you, wants more
+    r.pad.override = { ...GAS, boost: false }; expect(r.until(() => C.detonator.ready, 30)).toBe(true); const n0 = C.detonator.need; press(r, 'detonate'); expect(C.detonator.blasts).toBe(1); expect(C.detonator.need).toBeGreaterThan(n0); r.frame(6); expect(P().vel.y).toBeGreaterThan(3);
+    // quiet, till, medal
+    let bill = 0, fell = false; expect(r.until(() => { if (C.bill < bill) fell = true; bill = C.bill; return C.phase === 'bill'; }, 120)).toBe(true); expect(fell).toBe(false); expect(r.until(() => C.phase === 'done', 12)).toBe(true); expect(C.lines.reduce((a, l) => a + l.amount, 0)).toBe(C.bill);
+    const e = r.g.save.d.events['crash-four-way']; expect(e.best).toBe(C.bill); expect(e.stars).toBe(C.medal); expect(e.stars).toBe(C.medals.filter((m) => C.bill >= m).length); expect(C.best).toBe(C.bill);
+    // again: same place, at once, everything stands
+    const t0 = performance.now(); press(r, 'reset'); const ms = performance.now() - t0; expect(C.phase).toBe('launch'); expect(ms).toBeLessThan(900); expect(C.bill).toBeLessThan(200_000); expect(C.mult).toBe(1); expect(C.plan.some((p) => p.done)).toBe(false); expect(P().wrecked).toBe(false);
+    expect(Math.hypot(P().pos.x - site(r).launch.x, P().pos.z - site(r).launch.z)).toBeLessThan(3); expect(r.g.setpieces.list.every((q) => !q.fired)).toBe(true); expect(r.g.props.smashed).toBeLessThan(4);
+    // drive on: on the road at the ring, traffic back, our wrecks gone, and the ring does not grab you at once
+    const ring = { ...site(r).ring }; press(r, 'back'); expect(C.phase).toBe('cruise'); expect(C.site).toBeUndefined(); r.pad.override = { ...GAS, throttle: 0, boost: false }; r.secs(1); expect(C.phase).toBe('cruise'); expect(P().wrecked).toBe(false); expect(r.g.traffic.count).toBeGreaterThan(5); expect(r.crash.feed.pods.length).toBe(0); expect(r.g.vehicles.list.filter((v) => v.wrecked).length).toBe(0); expect(Math.hypot(P().pos.x - ring.x, P().pos.z - ring.z)).toBeLessThan(45);
+    r.pad.override = null;
+  }, SLOW);
+  test('the second visit is short, any button skips, back leaves', async () => {
+    const r = await crashRig(O), C = r.crash.crash; r.g.save.d.events = { 'crash-four-way': { stars: 1, best: 5 } }; r.start('crash-four-way'); expect(C.phase).toBe('guide'); let t = 0; r.until(() => { t += 1 / 60; return C.phase === 'launch'; }, 10); expect(t).toBeLessThan(3.2);
+    for (const a of ['confirm', 'bank', 'detonate', 'mayhem'] as const) { r.start('crash-four-way'); r.frame(3); expect(C.phase).toBe('guide'); press(r, a); expect(C.phase, a).toBe('launch'); } r.start('crash-four-way'); r.frame(3); press(r, 'back'); expect(C.phase).toBe('cruise');
+  }, SLOW);
+  test('missing everything ends politely', async () => {
+    const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 1, true); r.pad.override = { ...GAS, throttle: 0, brake: 1, boost: false }; expect(r.until(() => C.phase === 'bill', 18)).toBe(true); expect(r.crash.missed).toBe(true); expect(C.medal).toBe(0); expect(r.until(() => C.phase === 'done', 10)).toBe(true); r.secs(0.6); press(r, 'confirm'); expect(C.phase).toBe('launch'); r.pad.override = null;
+  }, SLOW);
+  test('twenty retries leave nothing behind', async () => {
+    const r = await crashRig(O), W = r.g.physics.world; r.pad.override = { ...GAS }; r.start('crash-four-way', 2, true); let bodies = 0; const times: number[] = [];
+    for (let i = 0; i < 20; i++) { r.secs(i % 5 === 0 ? 4.5 : 0.4); const t = performance.now(); r.pad.press('reset'); r.frame(2); times.push(performance.now() - t); if (i === 9) bodies = W.bodies.len(); }
+    expect(W.bodies.len()).toBeLessThan(bodies + 14); expect(r.g.vehicles.list.length).toBeLessThan(40); times.sort((a, b) => a - b); expect(times[10]).toBeLessThan(500); r.pad.override = null;
+  }, SLOW);
+});
+
+describe('played by the test driver', () => {
+  test('steering pays: great beats clumsy, and it always ends', async () => {
+    const c = await playSite('four-way', 'clumsy', { ...O, seed: 1 }), g = await playSite('four-way', 'great', { ...O, seed: 1 }); expect(g.bill).toBeGreaterThan(c.bill * 1.3); expect(g.direct).toBeGreaterThan(c.direct); expect(g.plan.filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    for (const p of [c, g]) { expect(p.missed).toBe(false); expect(p.seconds).toBeLessThan(50); expect(p.cars).toBeLessThan(40); expect(p.camInWall).toBeLessThan(p.frames * 0.08); expect(Number.isFinite(p.end.x)).toBe(true); }
+  }, SLOW);
+});

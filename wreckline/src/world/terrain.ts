@@ -10,9 +10,13 @@
  *   t.floor(poly, y?)                          "I draw AND collide this myself". Land is neither drawn nor collided inside.
  *                                              y (number or function) = the land around it meets that height. Left out = normal land height.
  *   t.hole(poly)                               the same, without touching heights (tunnel mouths). Cells are 4 m: hide the rim.
+ *   t.dry(poly)                                no sea in here. The water sheet at y = -2 shows wherever land is lower than that and inside floors
+ *                                              and holes; say dry for docks, cellars and subways. Other water: b.water(poly, y) in build() (cars splash).
  *   t.surf(poly | (x, z) => boolean, 'rock'|'sand'|'dirt'|'grass'|'concrete'|'asphalt', { col, col2, rect })   material by hand.
  *                                              Automatic otherwise: steeper than about 38 degrees = strata rock, the rest by region.
  *   t.road(roadId, { blend, raised, flat })    per road. raised: true = never lift the land to it (viaduct), false = always.
+ *
+ *   t.graph                                    the joined LaneGraph of the whole map (segments, junctions)
  *
  * In build(b, graph, r):
  *   b.groundY(x, z)                   land + roads + every b.ground() patch. Ready to use from the first line.
@@ -81,9 +85,9 @@ const TONES: Tone[] = [
   /* west  */ { rock: [0x4c5058, 0x66686c], sand: [0x6a6456, 0x3a3c40], dirt: [0x585650, 0x30383a], grass: [0x4c4a42, 0x3a5648], auto: 'dirt', ...hard },
   /* north */ { rock: [0xa04c38, 0xc87c54], sand: [0xa05c42, 0x64343a], dirt: [0x8c5440, 0x54303a], grass: [0x8a5040, 0x6a6038], auto: 'sand', ...hard },
   /* south */ { rock: [0x70605c, 0x92806c], sand: [0xb0906c, 0x6e5a58], dirt: [0x7c6450, 0x4a3c40], grass: [0x5c5444, 0x4a6e48], auto: 'grass', ...hard },
-  /* east  */ { rock: [0x545868, 0x747a8c], sand: [0x6e6456, 0x443e44], dirt: [0x564a42, 0x342e34], grass: [0x463e38, 0x2e4e3c], auto: 'grass', ...hard },
+  /* east  */ { rock: [0x4c4a58, 0x6c6876], sand: [0x6e6456, 0x443e44], dirt: [0x564a42, 0x342e34], grass: [0x463e38, 0x2e4e3c], auto: 'grass', ...hard },
 ];
-const EAST = 4, regW = [0, 0, 0, 0, 0];
+const regW = [0, 0, 0, 0, 0];
 /** How much of each region is here, sums to 1. The returned array is reused. */
 function regions(x: number, z: number): number[] {
   const n = sm(-370, -450, z), s = sm(400, 470, z), e = sm(500, 580, x) * (1 - n) * (1 - sm(380, 460, z)), w = sm(-430, -510, x) * (1 - n) * (1 - s * sm(-420, -330, x)), so = s * (1 - w), c = (1 - e) * (1 - w) * (1 - s) * (1 - n), S = c + w + n + so + e || 1;
@@ -105,6 +109,8 @@ export class Terrain {
   private shapes: { f: (x: number, z: number, y: number) => number; r: Rect }[] = []; private pads: Pad[] = []; private lines: Line[] = []; private holes: { p: readonly P2[]; all: boolean }[] = []; private paints: Paint[] = []; private opts = new Map<string, RoadOpts>();
   readonly chunks: TerrainChunk[] = []; readonly root = new THREE.Group(); ready = false;
   readonly stats = { ms: 0, meshMs: 0, triangles: 0, chunks: 0, colliders: 0 };
+  /** The joined roads of the whole map, ready to use inside land(). */
+  get graph(): LaneGraph { return this.graphs[0]; }
   constructor(private graphs: readonly LaneGraph[] = []) { this.root.name = 'terrain'; }
 
   // ---------------------------------------------------------------- what districts may ask for
@@ -113,6 +119,9 @@ export class Terrain {
   path(pts: readonly V3[], halfWidth: number, o: RoadOpts & { surf?: Surf } = {}): void { this.lines.push({ pts: [...pts], hw: halfWidth, o: { flat: 1.5, raised: false, ...o }, road: false }); if (o.surf) this.paints.push({ hit: (x, z) => lineDist(pts, x, z) < halfWidth + 0.8, box: boxOf(pts.map((p) => [p.x, p.z] as const), halfWidth + 1), surf: SURFS.indexOf(o.surf) }); }
   floor(p: readonly P2[], y?: number | ((x: number, z: number) => number)): void { this.holes.push({ p: [...p], all: true }); if (y !== undefined) this.pads.push({ p: [...p], y: typeof y === 'number' ? () => y : y, blend: 16, floor: true }); }
   hole(p: readonly P2[]): void { this.holes.push({ p: [...p], all: false }); }
+  private dries: { p: readonly P2[]; r: Rect }[] = [];
+  dry(p: readonly P2[]): void { this.dries.push({ p: [...p], r: boxOf(p) }); }
+  isDry(x: number, z: number): boolean { return this.dries.some((d) => x > d.r.minX && x < d.r.maxX && z > d.r.minZ && z < d.r.maxZ && inside(d.p, x, z)); }
   surf(where: readonly P2[] | ((x: number, z: number) => boolean), s: Surf, o: { col?: number; col2?: number; rect?: Rect } = {}): void { this.paints.push({ hit: typeof where === 'function' ? where : (x, z) => inside(where, x, z), box: o.rect ?? (typeof where === 'function' ? TERRAIN_BOUNDS : boxOf(where)), surf: SURFS.indexOf(s), col: o.col, col2: o.col2 }); }
   road(id: string, o: RoadOpts): void { this.opts.set(id, { ...this.opts.get(id), ...o }); }
 
@@ -157,7 +166,7 @@ export class Terrain {
         if (e === 0 && K[k] > 0.5) { // two roads over each other: the lower one shapes the land
           if (y > core[k] + 2.5) continue; if (y < core[k] - 2.5) SQ[k] = SY[k] = 0; if (y < core[k]) core[k] = y;
         }
-        const w = f / ((e + 0.5) * (e + 0.5)); SQ[k] += w; SY[k] += w * y; if (f > W[k]) W[k] = f;
+        const w = ((road ? 8 : 1) * f) / ((e + 0.5) * (e + 0.5)); SQ[k] += w; SY[k] += w * y; if (f > W[k]) W[k] = f;
       }
       if (q % 6 === 5) { lap(); yield 0.35 + (0.45 * q) / lines.length; go(); }
     }
@@ -179,8 +188,8 @@ export class Terrain {
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
       const k = j * N + i, a = H[k], b = H[k + 1], c = H[k + N], d = H[k + N + 1], rise = Math.max(Math.abs(a - d), Math.abs(b - c)) / (CELL * 1.414), x = T0 + (i + 0.5) * CELL, z = T0 + (j + 0.5) * CELL; let s: Surf = 'rock';
       if (rise <= 0.78) {
-        const w = regions(x, z), y = (a + d) / 2; let r = 0; for (let q = 1; q < 5; q++) if (w[q] > w[r]) r = q; s = TONES[r].auto;
-        if (y < 5 && x > -420 && z > coastZ(x) - 75 - 12 * Math.sin(x * 0.03)) s = 'sand'; else if (s !== 'sand' && Math.min(gap[k], gap[k + 1], gap[k + N], gap[k + N + 1]) < 3) s = 'dirt'; else if (rise > 0.45 && s === 'grass' && r !== EAST) s = 'dirt';
+        const w = regions(x, z), y = (a + d) / 2; void gap; let r = 0; for (let q = 1; q < 5; q++) if (w[q] > w[r]) r = q; s = TONES[r].auto;
+        if (y < 5 && x > -420 && z > coastZ(x) - 75 - 12 * Math.sin(x * 0.03)) s = 'sand';
       }
       kind[j * M + i] = SURFS.indexOf(s);
     }
@@ -247,6 +256,8 @@ export class Terrain {
   private tone(s: Surf, x: number, z: number, y: number, k: number, out: number[]): void {
     const w = regions(x, z); for (let i = 0; i < 6; i++) out[i] = 0;
     for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r][s]; out[0] += (a >> 16) * w[r]; out[1] += ((a >> 8) & 255) * w[r]; out[2] += (a & 255) * w[r]; out[3] += (b >> 16) * w[r]; out[4] += ((b >> 8) & 255) * w[r]; out[5] += (b & 255) * w[r]; }
+    // bare earth beside roads and on steep banks: grass fades out without an edge
+    if (s === 'grass' || s === 'sand') { const steep = Math.max(Math.abs(this.H[lim(k + 1, N * N - 1)] - this.H[lim(k - 1, N * N - 1)]), Math.abs(this.H[lim(k + N, N * N - 1)] - this.H[lim(k - N, N * N - 1)])) / (2 * CELL), e = Math.max(1 - sm(1, 11, this.roadGap[k]), 0.85 * sm(0.42, 0.8, steep)); if (e > 0.01) for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r].dirt, q = e * w[r]; out[0] += ((a >> 16) - out[0]) * q; out[1] += (((a >> 8) & 255) - out[1]) * q; out[2] += ((a & 255) - out[2]) * q; out[3] += ((b >> 16) - out[3]) * q; out[4] += (((b >> 8) & 255) - out[4]) * q; out[5] += ((b & 255) - out[5]) * q; } }
     // broad patches so big slopes do not look like one sheet; darker and damp at the water line and beside roads
     const n = 1 + 0.13 * Math.sin(x * 0.037 + Math.sin(z * 0.021) * 2) * Math.cos(z * 0.043 + 1.3) + 0.08 * Math.sin(x * 0.11 + z * 0.09), q = n * (0.62 + 0.38 * sm(SEA_Y - 0.5, SEA_Y + 2.2, y)) * (0.8 + 0.2 * sm(0, 9, this.roadGap[k])); for (let i = 0; i < 6; i++) out[i] = Math.min(255, out[i] * q);
   }
@@ -268,7 +279,7 @@ export class Terrain {
         this.tone(sf, x, z, H[k], k, col); if (paint) { const p = this.paints[paint - 1], a = p.col!, b = p.col2 ?? a; col[0] = a >> 16; col[1] = (a >> 8) & 255; col[2] = a & 255; col[3] = b >> 16; col[4] = (b >> 8) & 255; col[5] = b & 255; }
         // hollows are darker
         const hollow = (H[j * N + lim(i - 3)] + H[j * N + lim(i + 3)] + H[lim(j - 3) * N + i] + H[lim(j + 3) * N + i]) / 4 - H[k], ao = Math.min(1, Math.max(0.45, 1 - hollow * 0.09));
-        P.push(x, y, z); Nr.push(((xl - xr) / l) * 127, (ny / l) * 127, ((zu - zd) / l) * 127, 0); C.push(col[0], col[1], col[2], ao * 255); Mt.push(Kind.MATTE, gloss * 255, 0, 0); C2.push(col[3], col[4], col[5], layer);
+        P.push(x, y, z); Nr.push(((xl - xr) / l) * 127, (ny / l) * 127, ((zu - zd) / l) * 127, 0); C.push(col[0], col[1], col[2], ao * 255); Mt.push(Kind.MATTE, gloss * 255, 0, 0); if (lod === 2) { const o = C.length - 4; for (let q = 0; q < 3; q++) C[o + q] = col[q] * 0.68 + col[q + 3] * 0.32; } C2.push(col[3], col[4], col[5], lod === 2 ? 0 : layer); // far away the pictures would only shimmer
         if (s === 0) UV.push((axis ? z : x) / us, (y + (axis ? x : z) * 0.12) / us); else UV.push(x / us, z / us); const v = P.length / 3 - 1; seen.set(key, v); return v;
       };
       const sk = 1.5 + st * 1.2;

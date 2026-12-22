@@ -3,7 +3,7 @@ import type { Game, SpawnOpts, TaskView } from '../core/contracts';
 import { PLAYER, type EventMap, type V3, type Vehicle } from '../core/types';
 import type { Collect, CollectEvent } from './collect';
 import { Gear, Tint } from './gear';
-import type { LaneDriver, Trail } from './road';
+import type { LaneDriver, Route, Trail } from './road';
 
 export interface Finish {
   won: boolean;
@@ -24,6 +24,7 @@ export interface Kit {
   mine(v: Vehicle | null): v is Vehicle;
   /** No other vehicle within r metres. */ clear(p: V3, r: number): boolean;
   /** In a race: is this on the way? Always true elsewhere. */ onCourse(p: V3): boolean;
+  /** Nothing that starts another mode (crash-site rings) lies on this stretch of the route. */ open(r: Route, from: number, to: number): boolean;
   /** Which way the player is going, flat and normalised. Shared object. */ way(): V3;
 }
 

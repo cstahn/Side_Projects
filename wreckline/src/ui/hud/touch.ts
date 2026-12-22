@@ -84,6 +84,7 @@ export class Touch {
     if (w !== this.swap) {
       this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'wait'); if (w !== 'none') b.root.classList.add('is-' + w);
       b.lbl.textContent = w === 'none' ? 'BOOST' : w.toUpperCase(); b.root.querySelector('.ic')!.replaceWith(icon(w === 'none' ? 'boost' : w === 'detonate' ? 'burst' : 'reset'));
+      const d = this.pads[0], slow = !!C && w === 'detonate'; d.lbl.textContent = slow ? 'SLOW' : 'DRIFT'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies
     }
     if (w === 'detonate') {                                         // counts the wrecks that are still needed, then lights up
       const D = C?.detonator, have = D ? D.have / Math.max(1, D.need) : (this.g.modes as { rules?: { pileup?: { charge?: number } } }).rules?.pileup?.charge ?? 1, ready = D ? D.ready : have >= 1, t = ready ? 'BOOM' : D ? `${Math.max(1, D.need - D.have)} MORE` : 'WAIT';

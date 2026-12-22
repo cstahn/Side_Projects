@@ -9,8 +9,7 @@
 import type { V3 } from '../../core/types';
 import { mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import type { Terrain } from '../terrain';
-import { buildLaneGraph } from '../lanes';
-import { BOWL, HAUL, MINE, MINE_IN, onLine, redrockGraph, roadLine, TRACKS, type OnLine } from './redrock-roads';
+import { BOWL, HAUL, MINE, MINE_IN, roadLine, TRACKS } from './redrock-roads';
 
 export type WallPt = readonly [x: number, z: number, rim: number, depth: number];
 export interface Wall { id: string; pts: readonly WallPt[]; /** Foot height; left out = the land in front. */ foot?: number; cut?: boolean; step?: number }
@@ -47,35 +46,56 @@ export function columns(w: Wall): Col[] {
   out.forEach((c, i) => { const a = out[Math.max(0, i - 2)], b = out[Math.min(out.length - 1, i + 2)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; c.nx = (b.z - a.z) / l; c.nz = -(b.x - a.x) / l; }); return out;
 }
 const topLine = (w: Wall): V3[] => columns(w).map((c) => ({ x: c.x + c.nx * c.depth, y: c.rim, z: c.z + c.nz * c.depth }));
-const inP = (p: readonly P2[], x: number, z: number): boolean => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
-const edge = (p: readonly P2[], x: number, z: number): number => { let m = Infinity; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[j], b = p[i], dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); m = Math.min(m, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t)); } return m; };
 
+/** Nearest point of a line, fast: flat arrays, boxes round every eight pieces, and it starts looking where it found something last time. */
+class Near {
+  d = 0; y = 0; side = 0; private n: number; private X: Float64Array; private Y: Float64Array; private Z: Float64Array; private B: Float64Array; private last = 0; private best = 0;
+  constructor(l: readonly V3[]) { const n = (this.n = l.length - 1); this.X = Float64Array.from(l, (p) => p.x); this.Y = Float64Array.from(l, (p) => p.y); this.Z = Float64Array.from(l, (p) => p.z); const m = Math.ceil(n / 8); this.B = new Float64Array(m * 4); for (let k = 0; k < m; k++) { let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (let i = k * 8; i <= Math.min(n, k * 8 + 8); i++) { a = Math.min(a, l[i].x); b = Math.max(b, l[i].x); c = Math.min(c, l[i].z); d = Math.max(d, l[i].z); } this.B.set([a, b, c, d], k * 4); } }
+  private block(k: number, x: number, z: number): void {
+    const { X, Y, Z } = this; for (let i = k * 8, e = Math.min(this.n, i + 8); i < e; i++) { const ax = X[i], az = Z[i], dx = X[i + 1] - ax, dz = Z[i + 1] - az; let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1e-9); t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - ax - dx * t, ez = z - az - dz * t, d = ex * ex + ez * ez; if (d < this.best) { this.best = d; this.last = k; this.y = Y[i] + (Y[i + 1] - Y[i]) * t; this.side = dx * ez - dz * ex > 0 ? 1 : -1; } }
+  }
+  /** Fills d, y and side. Nothing nearer than `max`: d stays `max`. */
+  at(x: number, z: number, max = 1e6): number {
+    const B = this.B, m = B.length / 4, was = this.last; this.best = max * max; this.block(was, x, z);
+    for (let k = 0; k < m; k++) { if (k === was) continue; const j = k * 4, dx = x < B[j] ? B[j] - x : x > B[j + 1] ? x - B[j + 1] : 0, dz = z < B[j + 2] ? B[j + 2] - z : z > B[j + 3] ? z - B[j + 3] : 0; if (dx * dx + dz * dz < this.best) this.block(k, x, z); } return (this.d = Math.sqrt(this.best));
+  }
+}
+/** Inside test for big outlines: the crossings of every grid row are worked out once. */
+class Area {
+  private rows = new Map<number, Float64Array>(); private z = NaN; private row: Float64Array = new Float64Array(0); readonly box = { a: Infinity, b: -Infinity, c: Infinity, d: -Infinity };
+  constructor(private p: readonly P2[]) { for (const [x, z] of p) { this.box.a = Math.min(this.box.a, x); this.box.b = Math.max(this.box.b, x); this.box.c = Math.min(this.box.c, z); this.box.d = Math.max(this.box.d, z); } }
+  has(x: number, z: number): boolean {
+    const o = this.box; if (x < o.a || x > o.b || z < o.c || z > o.d) return false;
+    if (z !== this.z) { let r = this.rows.get(z); if (!r) { const q: number[] = [], p = this.p; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z) q.push(((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]); } this.rows.set(z, (r = Float64Array.from(q))); } this.z = z; this.row = r; }
+    let c = false; for (let i = 0; i < this.row.length; i++) if (x < this.row[i]) c = !c; return c;
+  }
+}
+const thin = (l: readonly V3[], k: number): V3[] => l.filter((_, i) => i % k === 0 || i === l.length - 1);
 export function redrockLand(t: Terrain): void {
-  const g = buildLaneGraph(redrockGraph()), canyon = roadLine(g, 'rk_canyon'), cliff = roadLine(g, 'rk_cliff'), notch = roadLine(g, 'rk_notch'), arroyo = roadLine(g, 'rk_arroyo'), N = topLine(WALLS[0]), W = topLine(WALLS[1]), E = topLine(WALLS[2]), xz = (l: V3[]): P2[] => l.map((p) => [p.x, p.z]);
+  const g = t.graph, N = topLine(WALLS[0]), W = topLine(WALLS[1]), E = topLine(WALLS[2]), xz = (l: V3[]): P2[] => l.map((p) => [p.x, p.z]);
   // everything between the top lines, with the basin in the west and the ways out
-  const low: P2[] = [...xz(N), [470, -548], [462, -505], [456, -462], [452, -436], [428, -430], ...xz(E), [33, -444], [-18, -444], ...xz(W), [-420, -412], [-412, -360], [-420, -336], [-560, -336], [-660, -334], [-742, -336], [-748, -420], [-738, -500], [-716, -512], [-690, -548]];
-  const mesaW: P2[] = [...xz(W), [-400, -400], [-300, -350], [-100, -350], [10, -420]], mesaE: P2[] = [...xz(E), [60, -430], [120, -370], [350, -350], [430, -420]], bench = BENCH.map((_, i) => topLine(WALLS[3 + i]));
-  const o: OnLine = { d: 0, s: 0, y: 0, side: 0, hx: 0, hz: 0 }, q: OnLine = { ...o };
+  const lowP: P2[] = [...xz(N), [470, -548], [462, -505], [456, -462], [452, -436], [428, -430], ...xz(E), [33, -444], [-18, -444], ...xz(W), [-420, -412], [-412, -360], [-420, -336], [-560, -336], [-660, -334], [-742, -336], [-748, -420], [-738, -500], [-716, -512], [-690, -548]], low = new Area(lowP), lowEdge = new Near(thin([...lowP, lowP[0]].map(([x, z]) => ({ x, y: 0, z })), 2));
+  const mesaW = new Area([...xz(W), [-400, -400], [-300, -350], [-100, -350], [10, -420]]), mesaE = new Area([...xz(E), [60, -430], [120, -370], [350, -350], [430, -420]]);
+  const canyon = new Near(roadLine(g, 'rk_canyon')), cliff = new Near(roadLine(g, 'rk_cliff')), notch = new Near(roadLine(g, 'rk_notch')), arroyo = new Near(roadLine(g, 'rk_arroyo')), nN = new Near(N), nW = new Near(W), nE = new Near(E), haul = new Near(HAUL), bench = BENCH.map((_, i) => { const l = topLine(WALLS[3 + i]); return { l: new Near(l), a: l[0].x - 1, b: l[l.length - 1].x + 3 }; });
   /** Rim height near a point, as a soft mean of the wall tops around it, so corners do not crease. */
-  const rimAt = (l: V3[], x: number, z: number): number => { let a = 0, w = 0; for (const p of l) { const k = 1 / ((p.x - x) ** 2 + (p.z - z) ** 2 + 4) ** 1.5; a += p.y * k; w += k; } return a / w; };
-  const lowY = (x: number, z: number): number => { onLine(canyon, x, z, o); let y = o.y, d = o.d; for (const l of [notch, arroyo]) { onLine(l, x, z, q); if (q.d < d) { d = q.d; y = q.y; } } const away = sm(16, 40, d), west = sm(-430, -560, x); return y - 0.9 + away * (noise(x * 0.045, z * 0.045) * (0.7 + west * 1.6) + west * 0.8); };
+  const soft = (l: V3[]) => { const p = Float64Array.from(thin(l, 4).flatMap((q) => [q.x, q.y, q.z])); return (x: number, z: number): number => { let a = 0, w = 0; for (let i = 0; i < p.length; i += 3) { const dx = p[i] - x, dz = p[i + 2] - z, q = dx * dx + dz * dz + 4, k = 1 / (q * Math.sqrt(q)); a += p[i + 1] * k; w += k; } return a / w; }; }, rimN = soft(N), rimW = soft(W), rimE = soft(E);
+  const lowY = (x: number, z: number): number => { let d = canyon.at(x, z), y = canyon.y; if (x > -40 && x < 110 && z > -600 && notch.at(x, z, d) < d) { d = notch.d; y = notch.y; } if (x < -360 && x > -540 && z > -610 && arroyo.at(x, z, d) < d) { d = arroyo.d; y = arroyo.y; } const away = sm(16, 40, d); if (away <= 0) return y - 0.9; const west = sm(-430, -560, x); return y - 0.9 + away * (noise(x * 0.045, z * 0.045) * (0.7 + west * 1.6) + west * 0.8); };
   t.shape((x, z, y) => {
-    if (inP(low, x, z)) return lowY(x, z);
-    const west = inP(mesaW, x, z), east = !west && inP(mesaE, x, z);
-    if (west || east) { const l = west ? W : E; onLine(l, x, z, o); const d = o.d, rim = rimAt(l, x, z) + 1.8 * noise(x * 0.03, z * 0.03) * sm(8, 24, d) + 5 * sm(14, 40, d) * Math.max(0, noise(x * 0.021 + 7, z * 0.021)); return mix(rim, y, sm(20, 84, d)); }
-    onLine(HAUL, x, z, q); const hs = q.side, hd = q.d, hy = q.y;
-    // wedge between the end of the north wall and the haul ramp
-    if (x > 380 && x < 575 && z > -735 && z < -548 && hs > 0) { onLine(N, x, z, o); const w = sm(8, 8 + o.d + 1, hd); return mix(hy, Math.max(hy, rimAt(N, x, z)), w); }
+    if (low.has(x, z)) return lowY(x, z);
+    const west = x < 14 && mesaW.has(x, z), east = !west && x > 30 && mesaE.has(x, z);
+    if (west || east) { const d = (west ? nW : nE).at(x, z, 84); if (d >= 84) return y; const rim = (west ? rimW : rimE)(x, z) + 1.8 * noise(x * 0.03, z * 0.03) * sm(8, 24, d) + 5 * sm(14, 40, d) * Math.max(0, noise(x * 0.021 + 7, z * 0.021)); return mix(rim, y, sm(20, 84, d)); }
+    let hs = 0; if (x > 380 && x < 722 && z < -548 && z > -735) { const hd = haul.at(x, z); hs = haul.side; // wedge between the end of the north wall and the haul ramp
+      if (x < 575 && hs > 0) return mix(haul.y, Math.max(haul.y, rimN(x, z)), sm(8, 9 + nN.at(x, z), hd)); }
     // quarry yard and its steps
-    if (x > 462 && x < 722 && z > -668 && z < -390 && !(hs > 0 && z < -548)) {
-      let k = -1; for (let i = 0; i < 3; i++) { const l = bench[i], a = l[0], b = l[l.length - 1]; if (x < a.x - 1 || x > b.x + 3) continue; onLine(l, x, z, o); if (o.side < 0) k = i; }
-      const yard = 35.3 + noise(x * 0.06, z * 0.06) * 0.25, base = k >= 0 ? [42.3, 50.3, mix(59, 53.4, sm(508, 656, x))][k] : yard; onLine(cliff, x, z, o); const h = k >= 0 ? base : Math.max(yard, o.y - 0.6 - 0.72 * Math.max(0, o.d - 12));
-      return mix(mix(h, y, sm(-424, -392, z)), Math.max(y, 29), sm(486, 462, x));
+    if (x > 462 && x < 722 && z > -668 && z < -390 && hs <= 0) {
+      let k = -1; if (z < -590) for (let i = 0; i < 3; i++) { const q = bench[i]; if (x < q.a || x > q.b) continue; q.l.at(x, z); if (q.l.side < 0) k = i; }
+      const yard = 35.3 + noise(x * 0.06, z * 0.06) * 0.25, h = k >= 0 ? (k === 0 ? 42.3 : k === 1 ? 50.3 : mix(59, 53.4, sm(508, 656, x))) : x > 610 ? (cliff.at(x, z), 0) : yard;
+      return mix(mix(k < 0 && x > 610 ? Math.max(yard, cliff.y - 0.6 - 0.72 * Math.max(0, cliff.d - 12)) : h, y, sm(-424, -392, z)), Math.max(y, 29), sm(486, 462, x));
     }
-    if (x > -800) { // the high side: a shelf from the rim to the cliff road, then slopes up to the mesas behind it
-      onLine(cliff, x, z, o); const shelf = o.side > 0 ? sm(-690, -620, x) * sm(560, 520, x) : 0, k = mix(Math.max(0, o.d - 13) * 0.72, Math.max(0, o.d - 24) * 0.05, shelf), far = sm(120, 200, o.d), h = mix(Math.min(o.y + k, Math.max(o.y - k, y)), y, far); if (z < -548 || x > 600) return h;
+    if (x > -800 && (z < -548 || x > 600)) { // the high side: a shelf from the rim to the cliff road, then slopes up to the mesas behind it
+      const d = cliff.at(x, z, 200); if (d >= 200) return y; const cy = cliff.y, shelf = cliff.side > 0 ? sm(-690, -620, x) * sm(560, 520, x) : 0, k = mix(Math.max(0, d - 13) * 0.72, Math.max(0, d - 24) * 0.05, shelf); return mix(Math.min(cy + k, Math.max(cy - k, y)), y, sm(120, 200, d));
     }
-    const d = edge(low, x, z); return d < 48 ? mix(lowY(x, z), y, sm(0, 48, d)) : y;
+    if (z < -600) return y; const d = lowEdge.at(x, z, 48); return d < 48 ? mix(lowY(x, z), y, sm(0, 48, d)) : y;
   }, { minX: -1000, maxX: 860, minZ: -1000, maxZ: -330 });
   t.pad(MOTEL, (x) => padY(x), { blend: 7, surf: 'sand' });
   for (const k of TRACKS) t.path(k.pts, k.hw, { blend: k.id === 'river' ? 9 : k.id === 'haul' ? 8 : 7, surf: k.surface });

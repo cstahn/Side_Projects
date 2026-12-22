@@ -22,7 +22,7 @@ export class Bowling extends Job {
     for (let d = force ? 60 : 105; d + LANE + 22 < r.len && d < 230; d += 10) {
       if (r.bend(g, d - 25, d + LANE + 16) > 0.09) continue; r.at(g, d, this.T); const a = { ...this.T.pos }, dir = { ...this.T.dir }; r.at(g, d + LANE, this.T); const b = this.T.pos;
       const l = r.laneAt(d); if (l.road !== r.laneAt(d + LANE).road || l.signal !== r.laneAt(d + LANE + 14).signal) continue; // not across a junction
-      if (Math.abs(b.y - a.y - dir.y * LANE) > 0.6 || !this.k.clear(a, 9) || !this.k.clear(b, 12)) continue;
+      if (Math.abs(b.y - a.y - dir.y * LANE) > 0.6 || !this.k.clear(a, 9) || !this.k.clear(b, 12) || !this.k.open(r, 5, d + LANE + 20)) continue;
       Object.assign(this.ball, a); const k = Math.hypot(b.x - a.x, b.z - a.z) || 1; this.dir.x = (b.x - a.x) / k; this.dir.y = (b.y - a.y) / k; this.dir.z = (b.z - a.z) / k; Object.assign(this.head, b); return true;
     }
     return false;
