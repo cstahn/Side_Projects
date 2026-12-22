@@ -79,14 +79,15 @@ export class Pause implements Screen {
     const i = C.medals.findIndex((m) => C.bill < m), L = [line('BILL SO FAR', '$' + commas(C.bill) + (C.mult > 1 ? `  x${C.mult}` : '')), line(i < 0 ? 'MEDAL' : `NEXT: ${['BRONZE', 'SILVER', 'GOLD'][i]}`, i < 0 ? 'GOLD' : '$' + commas(C.medals[i]), 'm' + (i < 0 ? 3 : i + 1))]; if (C.best) L.push(line('BEST BILL', '$' + commas(C.best)));
     if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', `+$${short(p.bonus)} +x1`))))); return L;
   }
-  readonly root = el('section', 'scr s-pause'); private stats = el('div', 'pstats'); private keys = el('div', 'keys');
+  readonly root = el('section', 'scr s-pause'); private back: HTMLElement; private stats = el('div', 'pstats'); private keys = el('div', 'keys');
   constructor(private sh: Shell) {
     const w = (name: string, ic: string, act: () => void, cls = '') => btn({ cls: 'word word-s nav ' + cls, act }, el('i', 'word-b'), el('span', 'word-t', name));
     this.root.append(vinyl(), el('div', 'ps-l', el('small', 'eyebrow', 'ENGINE OFF'), el('h1', 'ps-h', 'PAUSED'), el('nav', 'words',
-      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.keys));
+      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), (this.back = w('BACK TO ROAM', 'roam', () => { sh.sound('go'); (sh.g.modes as unknown as { driveOn?: () => void }).driveOn?.(); }, 'off')), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.keys));
   }
   enter(): void {
     const g = this.sh.g, v = g.modes.view, C = v.crash, crash = C && C.phase !== 'cruise' && C.phase !== 'arrive' ? C : null, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
+    this.back.classList.toggle('off', !(g.modes as unknown as { roamWaiting?: boolean }).roamWaiting);
     this.stats.replaceChildren(el('h2', '', (crash?.site?.name ?? v.title).toUpperCase() || 'FREE ROAM'), ...(crash ? this.bill(crash, line) : [line('SCORE', commas(scoreNow(g)))]));
     if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'AT RISK, HIT ANY CAR' : 'NOT BANKED YET', '+' + commas(loose(g)), 'hot'));
     if (v.racers > 1 && v.place > 0) this.stats.append(line('PLACE', v.place + ordinal(v.place) + ' OF ' + v.racers));

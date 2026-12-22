@@ -159,7 +159,7 @@ function roadworks(b: WorldBuilder, pts: readonly RoadPt[], s: number, side: 1 |
 function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts: readonly RoadPt[], L: number, hw: number, r: Rng, skip: readonly Range[], breaks: (side: 1 | -1) => Range[], bore?: Range): void {
   let n = 0; for (const side of [1, -1] as const) for (let q = 34 + (side > 0 ? 0 : 40); q < L - 30; q += 86) {
     if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5), c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17) || nearTrack(c.x, c.z, 9)) continue;
-    const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = c.h + Math.PI + side * 0.42; if (bore && within(q, [bore])) continue;
+    const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = side > 0 ? c.h + Math.PI + 0.42 : c.h + 0.42; if (bore && within(q, [bore])) continue;
     kit.billboard(c.x, y + 5.2, c.z, facing, 13, 6.5, Pics.billboards[(n * 3 + LEGS.findIndex((l) => l.id === seg.road)) % 8], { power: 0.3 }); b.chunkAt(c.x, c.z);
     const gy = b.groundY(c.x, c.z); for (const k of [-4, 4]) { const x = c.x + Math.cos(facing) * k, z = c.z - Math.sin(facing) * k; b.beam(x, Math.min(gy, b.groundY(x, z)) - 1, z, x, y + 5.2, z, 0.42, Look.metal); if (!up) b.solid(x, gy + 3, z, 0.25, 3, 0.25, 'wall'); } n++;
   }

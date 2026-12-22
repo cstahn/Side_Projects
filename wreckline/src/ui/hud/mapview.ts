@@ -28,6 +28,8 @@ export function streets(x: CanvasRenderingContext2D, w: IWorld, scale: number, l
   if (look.glow) for (const [d, ls] of groups) { const c = DISTRICT[d]?.neon ?? '#8fa4ff'; trace(ls); x.strokeStyle = rgba(c, 0.13); x.lineWidth = look.wide + px * 9; x.stroke(); x.strokeStyle = rgba(c, 0.2); x.lineWidth = look.wide + px * 4.5; x.stroke(); }
   for (const [d, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#7f8fdc' : DISTRICT[d]?.neon ?? '#8fa4ff'; x.globalAlpha = 0.92; x.lineWidth = look.wide + px * look.line * 2; x.stroke(); x.globalAlpha = 1; }
   for (const [, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#353d78' : '#12143a'; x.lineWidth = look.wide; x.stroke(); }
+  // dirt tracks across the country: a dashed line, because they are not streets
+  const wild = ((w as unknown as { skyway?: { lanes: Lane[] } }).skyway?.lanes ?? []).filter((l) => l.road.startsWith('wild-')); if (wild.length) { trace(wild); x.setLineDash([14, 11]); x.strokeStyle = look.calm ? '#6d6a86' : '#c79a63'; x.globalAlpha = 0.85; x.lineWidth = Math.max(4, px * 1.5); x.stroke(); x.setLineDash([]); x.globalAlpha = 1; }
 }
 
 // ------------------------------------------------------------------ marks

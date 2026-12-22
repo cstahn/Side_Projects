@@ -202,7 +202,7 @@ const FRAG = /* glsl */`
     }
     else if(kind==${Kind.WATER}){ f0=.04; gloss=1.; vec2 q=vW.xz; float t=uTime; vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7)+.6*cos(q.x*.9+q.y*.5+t*2.1), cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6)+.6*cos(q.y*.8-q.x*.6+t*1.9)); N=normalize(vec3(g.x*.035,1.,g.y*.035));
       float sh=vSurf.y; if(sh>.004){ /* shallow water: 1 at the water's edge, 0 where it is deep. Two soft lines of foam roll in, torn by slow noise */
-        float n=cos(q.x*.31+1.7*sin(q.y*.23+t*.11))*.55+cos(q.x*.117-q.y*.19-t*.07)*.45, ph=fract((1.-sh)*2.4+t*.07+n*.16), line=smoothstep(.0,.05,ph)*smoothstep(.24,.05,ph)*smoothstep(-.45,.6,n+.35*cos(q.x*.9+q.y*1.3))*smoothstep(.12,.7,sh), edge=smoothstep(.93,1.,sh+.03*n+.018*sin(t*.55+q.x*.13));
+        float n=cos(q.x*.31+1.7*sin(q.y*.23+t*.11))*.55+cos(q.x*.117-q.y*.19-t*.07)*.45, ph=fract((1.-sh)*2.4+t*.07+n*.16), line=smoothstep(.0,.05,ph)*smoothstep(.24,.05,ph)*smoothstep(-.45,.6,n+.35*cos(q.x*.9+q.y*1.3))*smoothstep(.12,.7,sh), edge=smoothstep(.86,.97,sh+.035*n+.02*sin(t*.55+q.x*.13));
         float foam=clamp(line*.55+edge*.6,0.,1.); alb=mix(alb,vec3(.34,.42,.47),foam); gloss=mix(1.,.25,foam); emit+=foam*vec3(.035,.05,.065)+sh*sh*vec3(.004,.016,.02)*uNight; } }
 
     float wetUp=uWet*smoothstep(.35,.9,N.y);

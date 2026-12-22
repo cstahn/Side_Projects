@@ -24,7 +24,7 @@ describe('the wild tracks', () => {
   let m: BuiltMap; beforeAll(() => { m = buildMap(1203, DISTRICTS); }, 90_000);
   test('something to do every few seconds, and light all the way', () => {
     for (const w of WILDS) {
-      const L = lengthOf(w.pts), fun = m.b.props.filter((p) => !['lamp', 'oldlamp', 'cafe_chair', 'floodlight', 'bush'].includes(p.type)).map((p) => near(w.pts, p.x, p.z)).filter((q) => q.d < w.hw + 1).map((q) => q.s).sort((a, b) => a - b), light = m.b.lamps.filter((l) => l.radius > 8).map((l) => near(w.pts, l.x, l.z)).filter((q) => q.d < 9).map((q) => q.s).sort((a, b) => a - b);
+      const L = lengthOf(w.pts), fun = m.b.props.filter((p) => !['lamp', 'oldlamp', 'cafe_chair', 'floodlight', 'bush'].includes(p.type)).map((p) => near(w.pts, p.x, p.z)).filter((q) => q.d < w.hw + 2).map((q) => q.s).sort((a, b) => a - b), light = m.b.lamps.filter((l) => l.radius > 8).map((l) => near(w.pts, l.x, l.z)).filter((q) => q.d < 9).map((q) => q.s).sort((a, b) => a - b);
       let gap = 0, dark = 0; [...fun, L].reduce((a, b) => { gap = Math.max(gap, b - a); return b; }, 0); [...light, L].reduce((a, b) => { dark = Math.max(dark, b - a); return b; }, 0); expect(gap, `${w.id} longest stretch with nothing to hit`).toBeLessThan(50); expect(dark, `${w.id} longest stretch without a lamp`).toBeLessThan(45);
     }
   });

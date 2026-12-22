@@ -67,7 +67,7 @@ export function openSea(T: Terrain): Uint8Array {
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (open(i, j)) out[j * n + i] = 1; return out;
 }
 export class Horizon {
-  readonly root = new THREE.Group(); private boats: Boat[] = []; private rows: Row[] = []; private iA: THREE.InstancedBufferAttribute | null = null; private bandU = { uPx: { value: 0.0016 } }; private t = 0;
+  readonly root = new THREE.Group(); /** Light water along the beach; not drawn from downtown. */ private shore: THREE.Mesh | null = null; private boats: Boat[] = []; private rows: Row[] = []; private iA: THREE.InstancedBufferAttribute | null = null; private bandU = { uPx: { value: 0.0016 } }; private t = 0;
   /** Vehicles in the water: seconds in deep water, and when the next spray is due. */ private wet = new Map<number, number>(); private spray = new Map<number, number>(); private clock = 0; private pools: { p: P2[]; y: number; box: number[] }[] = [];
   constructor(private g: Partial<Game>, private terrain: Terrain, waters: readonly { p: readonly P2[]; y: number }[] = []) {
     this.root.name = 'horizon'; for (const w of waters) { const xs = w.p.map((q) => q[0]), zs = w.p.map((q) => q[1]); this.pools.push({ p: [...w.p], y: w.y, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); }
@@ -80,10 +80,13 @@ export class Horizon {
     const wet = T.seaCells ?? openSea(T), open = (i: number, j: number): boolean => wet[j * n + i] > 0;
     for (let j = 0; j < n; j++) { let from = -1; for (let i = 0; i <= n; i++) { const o = i < n && open(i, j); if (o && from < 0) from = i; if (!o && from >= 0) { quad(T0 + from * S, T0 + j * S, T0 + i * S, T0 + (j + 1) * S); from = -1; } } }
     quad(-FAR, -T0, FAR, FAR); quad(-FAR, -560, T0, -T0); quad(-T0, 620, FAR, -T0); // open sea south, west and south-east
-    const flat = P.length / 3; this.shallows(P, I);
-    const v = P.length / 3, g = new THREE.BufferGeometry(), fill = (a: number[]) => { const o = new Uint8Array(v * 4); for (let i = 0; i < v; i++) o.set(a, i * 4); return o; }; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(fill([0, 127, 0, 0])), 4, true)); const col = fill([14, 42, 60, 255]), how = fill([Kind.WATER, 255, 0, 0]); for (let i = flat; i < v; i++) { const s = SHALLOW[(i - flat) % SHALLOW.length][1], k = s ** 1.5; for (const [c, to] of [[0, 46], [1, 122], [2, 132]] as const) col[i * 4 + c] += (to - col[i * 4 + c]) * k; how[i * 4 + 2] = Math.round(s * 255); }
-    g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(how, 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(fill([0, 0, 0, 0]), 4)); g.setIndex(I); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, this.g.gfx!.material('world')); m.name = 'sea'; m.frustumCulled = false; m.renderOrder = 2; this.root.add(m);
+    const sheet = (Q: number[], J: number[], shore: boolean): THREE.Mesh => {
+      const v = Q.length / 3, g = new THREE.BufferGeometry(), fill = (a: number[]) => { const o = new Uint8Array(v * 4); for (let i = 0; i < v; i++) o.set(a, i * 4); return o; }, col = fill([14, 42, 60, 255]), how = fill([Kind.WATER, 255, 0, 0]);
+      if (shore) for (let i = 0; i < v; i++) { const s = SHALLOW[i % SHALLOW.length][1], k = s ** 1.5; for (const [c, to] of [[0, 58], [1, 120], [2, 122]] as const) col[i * 4 + c] += (to - col[i * 4 + c]) * k; how[i * 4 + 2] = Math.round(s * 255); }
+      g.setAttribute('position', new THREE.Float32BufferAttribute(Q, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(fill([0, 127, 0, 0])), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(how, 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(fill([0, 0, 0, 0]), 4)); g.setIndex(J); g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, this.g.gfx!.material('world')); m.name = shore ? 'shallows' : 'sea'; m.frustumCulled = shore; m.renderOrder = 2; this.root.add(m); return m;
+    };
+    sheet(P, I, false); const Q: number[] = [], J: number[] = []; this.shallows(Q, J); if (J.length) this.shore = sheet(Q, J, true);
   }
   /** Along the south beach the water is light at the edge and fades into the deep: rows of points at the depths of SHALLOW. */
   private shallows(P: number[], I: number[]): void {
@@ -148,7 +151,7 @@ export class Horizon {
   }
   /** Once per frame: ships sail, buoys bob. */
   update(dt: number): void {
-    const cam = this.g.gfx?.camera; if (!cam || !this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.iA.array as Float32Array; let lo = Infinity, hi = -1;
+    const cam = this.g.gfx?.camera; if (!cam) return; if (this.shore) this.shore.visible = cam.position.z > 470 || cam.position.y > 40; if (!this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.iA.array as Float32Array; let lo = Infinity, hi = -1;
     this.boats.forEach((b, i) => {
       const dx = -Math.sin(b.h) * b.v * dt, dz = -Math.cos(b.h) * b.v * dt; b.x += dx; b.z += dz; let jx = dx, jz = dz; if (b.x > 1500) { b.x -= 3000; jx -= 3000; } else if (b.x < -1500) { b.x += 3000; jx += 3000; } if (b.z > 1650 || b.z < 900) if (Math.abs(b.x) < 1000) { b.h = Math.PI - b.h; }
       const y = Math.sin(this.t * (b.v > 2 ? 0.5 : 1.3) + i * 1.7) * b.bob * 0.5; b.m.position.set(b.x, SEA_Y + y, b.z); b.m.rotation.set(Math.sin(this.t * 0.9 + i) * 0.06 * b.bob, b.h, Math.sin(this.t * 1.1 + i * 2) * 0.09 * b.bob); for (const k of b.lamps) { A[k * 4] += jx; A[k * 4 + 2] += jz; lo = Math.min(lo, k); hi = Math.max(hi, k); }

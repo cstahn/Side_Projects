@@ -24,6 +24,12 @@ Read after AGENT-GUIDE: `docs/ART-BIBLE-v0.2.md`, `docs/RACE-AND-CRASH-v0.2.md`,
 - After changes run `tests/city.test.ts`: it builds the whole island and looks for walls in lanes, missing floors, blocked slip roads and props in the way.
 - Names on signs: original and funny, clean for 9+. No alcohol, gambling, drugs, real brands or places.
 
+## Tracks across open land (`wilds*.ts`)
+- `wilds-road.ts` has the lines, `wilds.ts` what stands on them (metres along the track, metres to its right), `wilds-data.ts` the gate, billboard and jump of each. `tests/district-wilds.test.ts` drives every track four times with the real car.
+- Something to do every 50 m at most and a lamp every 45 m at most (both tested). Mounds and ramps go right across the way and work from both ends: a one-way kicker is a wall for everybody who comes back.
+- Keep ramps on stretches that turn less than about 25 degrees in 44 m, with nothing breakable within 14 m of the middle. Explosive barrels stand alone, 1.6 m beside the way and 12 m from anything that throws bits; on the driving line they turn the car over.
+- `b.at(0, y, 0, 0, ...)` files everything inside it under the chunk at 0,0, which is then drawn downtown. Call `b.chunkAt(x, z)` first.
+
 ## How to look at it
 - Make a dev page `<name>-dev.html` + `src/world/districts/<name>-dev.ts` modelled on `world-dev.html` / `src/world/world-dev.ts` that builds only your module (plus neighbours when needed) and has named camera views.
 - In the full game: `window.__wl.teleport(x, z, heading, speed)`, `.cam(x,y,z, tx,ty,tz)`, `.ui(false)`, `.hour(h)`, `.weather('clear')`, `.bot(true,'racer')`, `.seconds(n)`.

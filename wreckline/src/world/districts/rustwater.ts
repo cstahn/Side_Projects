@@ -39,12 +39,30 @@ export const rustwater: DistrictModule = {
     bridgeFrame(b, kit); dryDockYard(b, kit, r); breakers(b, kit, r); depot(b, kit); saltWorks(b, kit, r); harbour(b, kit, r); flareStack(b); overhead(b, kit, own); { const q = streetside(b, kit, own, g, r); if (q.skipped.length) console.warn(`rustwater: no room for ${q.skipped.join('; ')}`); } kerbside(b, own, r);
     for (const [x, z] of FUSES) for (const k of [-0.45, 0.45]) put(b, 'barrel', x + k * 0.3, z + k);
     for (const c of BILLBOARDS) put(b, 'billboard_small', c.pos.x, c.pos.z, c.heading ?? 0, { y: c.pos.y }); line(b, 'fence_chain', -712.5, -131, -712.5, -125, 3.1, Math.PI / 2); line(b, 'fence_chain', -598, 638.4, -586, 638.4, 3.1, Math.PI);
+    closeSlots(b, g);
     if (!b.spawns.start) b.spawn('start', QX + 4, 60, 0); // only when we are built alone
     b.spawn('rustwater', QX + 4, 60, 0); b.spawn('rw_bridge', QX + 2, 40, Math.PI); b.spawn('rw_quay', QX, 420, 0); b.spawn('rw_market', -684, 50, -Math.PI / 2); b.spawn('rw_dock', DOCK.x0 - 22, 349, -Math.PI / 2); b.spawn('rw_depot', -800, 444, -Math.PI / 2);
     b.anchor('rwbridge', QX, 200, 0, 68, 12); b.anchor('rwgantry', STS.x, STS.live, -Math.PI / 2, 40, 12); b.anchor('rwdepot', -640, 505, 0, 40, 40); stsLamps(b, STS.live);
     return { steam: kit.steam };
   },
 };
+/**
+ * A leg one car's width from the next leg or from a stack of boxes is a trap: you drive in and never come out. Every such slot beside a road
+ * gets a concrete block across it, so you slide along instead. What is left open is wider than five metres.
+ */
+function closeSlots(b: WorldBuilder, g: LaneGraph): void {
+  interface Foot { x: number; z: number; r: number; thin: boolean; p: [number, number][]; hx: number; hz: number }
+  const foot: Foot[] = []; for (const d of b.colliderDefs) { if (d.t !== 'box' || d.x > -440 || d.x < AREA.minX || d.z < AREA.minZ || d.z > AREA.maxZ || d.hy < 0.45) continue; const y = b.groundY(d.x, d.z); if (d.y + d.hy < y + 0.8 || d.y - d.hy > y + 1.2) continue; const h = 2 * Math.atan2(d.q[1], d.q[3]), c = Math.cos(h), s = Math.sin(h); foot.push({ x: d.x, z: d.z, r: Math.hypot(d.hx, d.hz), hx: d.hx, hz: d.hz, thin: Math.max(d.hx, d.hz) < 1.3, p: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]): [number, number] => { const x = i * d.hx, z = k * d.hz; return [d.x + x * c + z * s, d.z - x * s + z * c]; }) }); }
+  const near = (q: readonly [number, number], f: Foot): [number, number] => { let best: [number, number] = f.p[0], e = 1e9; for (let i = 0; i < 4; i++) { const a = f.p[i], c = f.p[(i + 1) % 4], x = c[0] - a[0], z = c[1] - a[1], t = Math.min(1, Math.max(0, ((q[0] - a[0]) * x + (q[1] - a[1]) * z) / (x * x + z * z || 1))), k: [number, number] = [a[0] + x * t, a[1] + z * t], l = Math.hypot(k[0] - q[0], k[1] - q[1]); if (l < e) { e = l; best = k; } } return best; };
+  for (let i = 0; i < foot.length; i++) for (let j = 0; j < foot.length; j++) {
+    const a = foot[i], c = foot[j]; if (i === j || !a.thin || (c.thin && j < i) || Math.hypot(a.x - c.x, a.z - c.z) > a.r + c.r + 4.6) continue;
+    const q = near([a.x, a.z], c), p = near(q, a), l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l < 1 || l > 4.6) continue; const x = (p[0] + q[0]) / 2, z = (p[1] + q[1]) / 2, y = b.groundY(x, z);
+    const n = g.nearestLane({ x, y, z }, 30, undefined, true); if (!n || n.dist > 20) continue; const seg = n.lane.segment >= 0 ? g.segments[n.lane.segment] : null; let off = 1e9; if (seg) for (let k = 0; k + 1 < seg.pts.length; k++) { const u = seg.pts[k], v = seg.pts[k + 1], dx = v.x - u.x, dz = v.z - u.z, t = Math.min(1, Math.max(0, ((x - u.x) * dx + (z - u.z) * dz) / (dx * dx + dz * dz || 1))); off = Math.min(off, Math.hypot(u.x + dx * t - x, u.z + dz * t - z)); }
+    if (off < (seg?.halfWidth ?? 0) + 1 || !b.isClear(x, z, 0.5)) continue; // never on a road or in a gateway
+    if (foot.some((f, k) => k !== i && k !== j && Math.hypot(near([x, z], f)[0] - x, near([x, z], f)[1] - z) < 0.4)) continue;
+    b.at(x, y, z, Math.atan2(-(q[0] - p[0]), -(q[1] - p[1])), () => { b.box(0, -0.1, 0, 0.62, 0.45, l + 0.1, Look.concrete, { aoBase: 0.6 }); b.box(0, 0.3, 0, 0.36, 0.7, l + 0.1, Look.hazard, { solid: undefined }); b.solid(0, 0.6, 0, 0.3, 0.9, l / 2, 'wall'); });
+  }
+}
 /** Lights at the crossings, guide signs over the roads, big adverts on roofs: what a driver looks for from far away. */
 function overhead(b: WorldBuilder, kit: Kit, own: Own): void {
   for (const j of own.junctions) if (j.signal >= 0) for (const a of j.arms) { if (!a.lanesIn.length) continue; const rx = a.left.x - a.pos.x, rz = a.left.z - a.pos.z, l = Math.hypot(rx, rz); put(b, 'trafficlight', a.left.x + (rx / l) * 1.1, a.left.z + (rz / l) * 1.1, Math.atan2(-a.dir.x, -a.dir.z)); } // left looking out = right driving in

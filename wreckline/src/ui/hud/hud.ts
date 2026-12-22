@@ -202,7 +202,8 @@ export class Hud {
   }
   /** Somewhere the player chose on the map. */
   private toGoal(dt: number): boolean {
-    const v = this.g.modes.view, G = this.g.modes.goal; if (!G || v.race || v.phase !== 'play' || (v.mode !== 'roam' && v.crash?.phase !== 'cruise') || (v.mode === 'roam' && v.timeLeft !== null)) return false;
+    const v = this.g.modes.view, G = this.g.modes.goal, N = v.mode === 'roam' || v.mode === 'arena' ? v.nextName : undefined; if (N && v.phase === 'play') { /* a job, a rival to follow, the nearest enemy: that comes first, and then there is no goal */ if (!v.next) return false; this.way.update(this.g, dt, v.next, 'next', N.toUpperCase(), 5000 + (hash(N) % 5000), false, v.aim ?? v.next, along(v)); return true; }
+    if (!G || v.race || v.phase !== 'play' || (v.mode !== 'roam' && v.crash?.phase !== 'cruise') || (v.mode === 'roam' && v.timeLeft !== null)) return false;
     const to = v.crash ? G.pos : v.next ?? G.pos; this.way.update(this.g, dt, to, G.kind === 'site' ? 'site' : 'next', G.name.toUpperCase(), 5000 + (hash(G.kind + G.id) % 5000), false, v.aim ?? to, along(v)); return true;
   }
   /** Messages end on the interface clock as well, so stepping the game by hand never leaves old ones on screen. */

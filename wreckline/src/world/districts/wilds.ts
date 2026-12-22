@@ -44,6 +44,8 @@ class Way {
   board(s: number, off: number, out: 1 | -1): void { const { b, kit, w } = this; this.local(s, off, () => { for (const x of [-2.1, 2.1]) b.box(x, -0.4, 0.1, 0.22, 3.9, 0.22, Look.wood); b.box(0, 1.35, 0, 4.9, 2.1, 0.16, RED, { bottom: true, bevel: 0.06 }); w.say.forEach((t, i) => kit.letters(t, 0, 2.72 - i * 0.85, -0.16, 0, Math.min(0.62, 4.2 / (t.length * 0.88)), Tube.warm, { thick: 0.09 })); b.lamp({ x: 0, y: 2.6, z: -2.2, color: 0xffc27a, intensity: 0.7, radius: 9 }); }, out > 0 ? Math.PI : 0); }
 
   // ------------------------------------------------------------------ things to jump
+  /** Tells the map how high a slope is between two edges a-b and c-d (left, right), so cars and things put down here stand on it. */
+  private slope(a: V3, b: V3, c: V3, d: V3): void { const x0 = (a.x + b.x) / 2, z0 = (a.z + b.z) / 2, x = (c.x + d.x) / 2 - x0, z = (c.z + d.z) / 2 - z0, l2 = x * x + z * z || 1, y0 = (a.y + b.y) / 2, y1 = (c.y + d.y) / 2; this.b.ground([[a.x, a.z], [b.x, b.z], [d.x, d.z], [c.x, c.z]], (px, pz) => y0 + (y1 - y0) * Math.min(1, Math.max(0, ((px - x0) * x + (pz - z0) * z) / l2))); }
   /** Earth mound right across the way: a jump in both directions. */
   mound(s: number, h = 1.5, up = 7.5, top = 2.2, flags = true): void {
     const { b } = this, hw = this.w.hw - 0.2, W = up + top / 2, prof: [number, number][] = [[-W, 0], [-W + up * 0.35, h * 0.3], [-W + up * 0.7, h * 0.69], [-top / 2, h], [top / 2, h], [W - up * 0.7, h * 0.69], [W - up * 0.35, h * 0.3], [W, 0]], cols: [number, number][] = [[-hw - 1.5, -0.35], [-hw, 1], [0, 1.02], [hw, 1], [hw + 1.5, -0.35]], V: V3[] = [], I: number[] = [];
@@ -51,6 +53,7 @@ class Way {
     const n = cols.length, m = this.at(s); b.chunkAt(m.x, m.z); for (let i = 0; i + 1 < prof.length; i++) for (let k = 0; k + 1 < n; k++) { const o = i * n + k, A = V[o], B = V[o + 1], C = V[o + n + 1], D = V[o + n], mid = i === 3; b.quad(A, B, C, D, mid ? DIRT : EARTH, k / 1.5, prof[i][0] / 6, (k + 1) / 1.5, prof[i + 1][0] / 6, k === 0 || k === 3 ? 0.7 : 1, 1); I.push(o, o + 1, o + n + 1, o, o + n + 1, o + n); }
     b.mesh(V, I, 'dirt'); for (const d of [-top / 2, top / 2]) for (const [p, q] of [[-hw + 0.3, -0.4], [0.4, hw - 0.3]]) { const A = this.at(s + d, p), B = this.at(s + d, q); b.beam(A.x, A.y + h + 0.13, A.z, B.x, B.y + h + 0.13, B.z, 0.09, d < 0 ? Tube.amber : Tube.warm); }
     if (flags) for (const k of [-1, 1]) { const c = this.at(s, k * (hw + 0.5)); b.at(c.x, c.y, c.z, c.h, () => { b.beam(0, 0, 0, 0, h + 2.4, 0, 0.09, CREAM); b.quad({ x: 0, y: h + 1.7, z: 0 }, { x: 0, y: h + 1.95, z: 0.95 }, { x: 0, y: h + 2.4, z: 0 }, { x: 0, y: h + 2.4, z: 0 }, Tube.magenta); b.quad({ x: 0, y: h + 2.4, z: 0 }, { x: 0, y: h + 2.4, z: 0 }, { x: 0, y: h + 1.95, z: 0.95 }, { x: 0, y: h + 1.7, z: 0 }, Tube.magenta); b.lamp({ x: 0, y: h + 1.4, z: 0, color: Neon.amber, intensity: 0.6, radius: 11, halo: 1 }); }); }
+    for (let i = 0; i + 1 < prof.length; i++) this.slope(V[i * n + 1], V[i * n + 3], V[i * n + n + 1], V[i * n + n + 3]);
     this.keep.push([s - W, s + W]);
   }
   /** Three low humps in a row. */
@@ -61,13 +64,15 @@ class Way {
     prof.forEach(([d, y], i) => { V.push(P(d, -W, y), P(d, W, y)); if (!i) return; const [d0, y0] = prof[i - 1], o = i * 2; I.push(o - 2, o - 1, o + 1, o - 2, o + 1, o); b.quad(V[o - 2], V[o - 1], V[o + 1], V[o], i === 2 ? Look.wood : PLANK, 0, 0, (W * 2) / 1.5, Math.abs(d - d0) / 1.5); for (const k of [-1, 1]) { const A = P(d0, k * W, y0), B = P(d, k * W, y), A0 = P(d0, k * W, -0.6), B0 = P(d, k * W, -0.6); k > 0 ? b.quad(A0, B0, B, A, Look.wood, 0, 0, 2, 0.6, 0.5, 1) : b.quad(B0, A0, A, B, Look.wood, 0, 0, 2, 0.6, 0.5, 1); b.beam(A.x, A.y + 0.05, A.z, B.x, B.y + 0.05, B.z, 0.1, i === 2 ? Tube.magenta : Tube.amber); } });
     b.mesh(V, I, 'wood'); for (const k of [-1, 1]) { const n = [P(-e, k * W, 0), P(-top / 2, k * W, h), P(top / 2, k * W, h), P(e, k * W, 0), P(-e, k * W, -0.6), P(e, k * W, -0.6)], o = this.at(s, 0); b.hull(n.flatMap((q) => [q, { x: q.x - m.rx * k * 0.3, y: q.y - 0.02, z: q.z - m.rz * k * 0.3 }]), 'wood'); void o; const c = this.at(s, k * (W + 0.35)); b.beam(c.x, c.y - 0.3, c.z, c.x, c.y + h + 1.1, c.z, 0.14, Look.wood); b.box(c.x, c.y + h + 1.1, c.z, 0.3, 0.34, 0.3, Tube.magenta); }
     for (const dir of [1, -1]) for (let i = 0; i < 2; i++) { const f = (t: number) => dir * (-e + up * t), y = (t: number) => 0.05 + h * t; for (const k of [-1, 1]) { const t0 = 0.2 + i * 0.36, A = P(f(t0), k * W * 0.42, y(t0)), B = P(f(t0 + 0.09), k * W * 0.42, y(t0 + 0.09)), C = P(f(t0 + 0.3), 0, y(t0 + 0.3)), D = P(f(t0 + 0.21), 0, y(t0 + 0.21)); (k > 0) === (dir > 0) ? b.quad(D, A, B, C, Tube.warm) : b.quad(A, D, C, B, Tube.warm); } }
-    b.lamp({ x: m.x, y: m.y + h + 2, z: m.z, color: Neon.amber, intensity: 0.8, radius: 13 }); this.keep.push([s - e, s + e]);
+    b.lamp({ x: m.x, y: m.y + h + 2, z: m.z, color: Neon.amber, intensity: 0.8, radius: 13 });
+    for (let i = 0; i < 3; i++) this.slope(V[i * 2], V[i * 2 + 1], V[i * 2 + 2], V[i * 2 + 3]);
+    this.keep.push([s - e, s + e]);
   }
 
   // ------------------------------------------------------------------ things to smash
   fence(s: number, half = this.w.hw + 1.4): void { this.across('fence_wood', s, half, 2.55); }
-  /** Barrels go off when they are hit, so they stand at the edge: an offer, not a trap. Boxes in the middle. */
-  boom(s: number): void { const o = this.w.hw + 0.1; for (const k of [-1, 1]) { this.put('barrel', s, k * o); this.put('barrel', s + 0.9, k * (o + 0.5)); } this.across('crate', s - 0.6, 1.4, 1.4, 0, 0.2); }
+  /** Barrels go off when they are hit, so they stand alone beside the way: an offer, not a trap. Keep breakable things 12 m away, their bits set barrels off too. */
+  boom(s: number): void { const o = this.w.hw + 1.6; for (const k of [-1, 1]) { this.put('barrel', s, k * o); this.put('barrel', s + 0.9, k * (o + 0.5)); } }
   bales(s: number, half = this.w.hw - 0.6, step = 1.75): void { this.across('haybale', s, half, step, W90, 0.35, () => this.r.range(0.95, 1.25)); }
   heap(s: number, off: number, n: number, type = 'haybale'): void { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + s; this.put(type, s + Math.cos(a) * (i ? 1.5 + (i % 3) * 0.5 : 0), off + Math.sin(a) * (i ? 1.4 + (i % 2) * 0.7 : 0), this.r.range(0, 6), { scale: this.r.range(0.95, 1.2) }); } }
   /** A pitch with a tent or two and a fire that somebody left burning. */
@@ -119,7 +124,7 @@ function pump(w: Way, s: number, off: number): void { const { b } = w, c = w.at(
 // ------------------------------------------------------------------ the tracks
 const HUES: TubeId[] = ['warm', 'pink', 'sodium', 'cyan'];
 export function wilds(b: WorldBuilder, kit: Kit, r: Rng): void {
-  const go = (id: string, strings: readonly number[], f: (w: Way) => void, hues = HUES): void => { const w = new Way(b, kit, r, wild(id)), o = w.w.hw + 3.6; w.board(13, o, 1); w.board(w.L - 13, -o, -1); f(w); w.surface(); w.light(strings, hues); };
+  const go = (id: string, strings: readonly number[], f: (w: Way) => void, hues = HUES): void => { const w = new Way(b, kit, r, wild(id)), o = w.w.hw + 3.6; w.surface(); w.board(13, o, 1); w.board(w.L - 13, -o, -1); f(w); w.light(strings, hues); };
 
   go('wild-scarecrow', [38, 96, 158, 214], (w) => {
     w.fence(24); w.crop(40, 98, 8.4, 19); w.crop(44, 92, -8.4, -16.5); for (const [s, o] of [[48, 13.5], [60, -11], [72, 11], [84, -14], [92, 16], [50, -15.5]] as const) w.put('scarecrow', s, o, r.range(-0.6, 0.6)); w.put('scarecrow', 44, 0); w.mound(66); w.bales(86);
@@ -134,7 +139,7 @@ export function wilds(b: WorldBuilder, kit: Kit, r: Rng): void {
   }, ['warm', 'cyan', 'sodium', 'pink']);
   go('wild-drain', [58, 122, 184], (w) => {
     w.across('barrier', 22, 3.4, 2.2); w.ramp(40, 1.35); w.across('cone', 56, 3.4, 1.1); w.put('generator', 60, 7.4, W90); pipe(w, 72, 106); w.across('crate', 88, 2.6, 1.3, 0, 0.4); w.put('portable_toilet', 112, -6.4); w.put('portable_toilet', 113.6, -6.6);
-    w.heap(118, 7.4, 3, 'pipe_stack'); w.across('tyre_stack', 114, 3.2, 1.3, 0, 0.2); w.mound(136); w.across('crate', 154, 3, 1.4, 0, 0.4); w.find(150, 9, -0.3); w.put('wreck', 168, -2.4, 0.5); w.boom(180); w.put('floodlight', 176, 7, W90); w.fence(200);
+    w.heap(118, 7.4, 3, 'pipe_stack'); w.across('tyre_stack', 114, 3.2, 1.3, 0, 0.2); w.mound(136); w.across('crate', 154, 3, 1.4, 0, 0.4); w.find(150, 9, -0.3); w.put('wreck', 168, -2.4, 0.5); w.boom(180); w.put('floodlight', 190, 7, W90); w.fence(200);
   }, ['cyan', 'green', 'cyan', 'warm']);
   go('wild-derby', [54, 112, 166, 216, 292, 346], (w) => {
     w.fence(20); w.ramp(36, 1.2); w.bales(56); w.mound(76); w.heap(94, -8, 6); w.bales(96, 4.4, 1.7); w.across('crate', 122, 3.6, 1.5, 0, 0.4); w.camp(142, 13, { tents: 1, caravan: true }); w.boom(140); w.fence(158);
@@ -143,7 +148,7 @@ export function wilds(b: WorldBuilder, kit: Kit, r: Rng): void {
   }, ['amber', 'warm', 'pink', 'warm']);
   go('wild-goat', [34, 104, 184, 262, 334], (w) => {
     w.fence(20); w.across('crate', 36, 3.2, 1.4, 0, 0.3); w.ramp(50); w.across('haybale', 64, 3, 1.8, W90, 0.2); w.mound(78, 1.3); w.put('wreck', 96, 2.3, 0.4); w.bales(110); w.camp(128, -12, { tents: 2 }); w.across('table_umbrella', 126, 2.4, 2.4); w.fence(142); w.ramp(161, 1.3); w.across('crate', 180, 3, 1.4, 0, 0.4); w.put('scarecrow', 198, 0); w.boom(214);
-    w.fence(234); w.across('haybale', 250, 3, 1.8, W90, 0.3); w.find(262, 7.6, -0.3); w.across('crate', 274, 3, 1.4, 0, 0.4); w.boom(288); w.ramp(305, 1.2); w.across('tyre_stack', 322, 2.8, 1.3, 0, 0.2); w.put('caravan', 340, 1.9, 0.1); w.ramp(362, 1.2); w.fence(382); w.put('scarecrow', 394, -1.8);
+    w.fence(234); w.across('haybale', 250, 3, 1.8, W90, 0.3); w.find(262, 7.6, -0.3); w.across('crate', 268, 3, 1.4, 0, 0.4); w.boom(282); w.ramp(305, 1.2); w.across('haybale', 328, 2.8, 1.8, W90, 0.2); w.put('caravan', 342, 1.9, 0.1); w.ramp(364, 1.2); w.fence(382); w.put('scarecrow', 394, -1.8);
   }, ['warm', 'sodium', 'warm', 'amber']);
   go('wild-back', [38, 110, 190, 268, 350, 412, 492], (w) => {
     w.across('pallet', 26, 3.4, 1.7, 0, 0.3); w.mound(56); w.put('wreck', 74, 2.4, 0.5); w.put('wreck', 84, -2.4, -0.4); w.across('tyre_stack', 98, 3.6, 1.2, 0, 0.2); w.across('crate', 118, 3.4, 1.4, 0, 0.3); w.boom(134); w.across('fence_chain', 150, 4.6, 3.05); w.ramp(172); w.camp(190, -12.5, { tents: 1 }); w.across('crate', 188, 3.6, 1.5, 0, 0.4); w.across('crate', 189.6, 2.8, 1.5, 0, 0.3);

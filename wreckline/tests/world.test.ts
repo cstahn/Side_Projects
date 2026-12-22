@@ -77,7 +77,7 @@ describe('ways through and jumps', () => {
 });
 
 describe('budgets', () => {
-  test('triangles, chunks, props', () => { const f = map.b.finish(), tri = f.reduce((s, c) => s + c.fullCount / 3, 0); expect(tri).toBeLessThan(290_000); expect(f.length).toBeLessThan(75); expect(map.b.props.length).toBeGreaterThan(250); for (const c of f) { const p = c.geometry.getAttribute('position').array; let ok = true; for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) { ok = false; break; } expect(ok).toBe(true); } });
+  test('triangles, chunks, props', () => { const f = map.b.finish(), tri = f.reduce((s, c) => s + c.fullCount / 3, 0); expect(tri).toBeLessThan(310_000); /* the ring brings the six wild tracks along */ expect(f.length).toBeLessThan(75); expect(map.b.props.length).toBeGreaterThan(250); for (const c of f) { const p = c.geometry.getAttribute('position').array; let ok = true; for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) { ok = false; break; } expect(ok).toBe(true); } });
   test('builds the same map every time', () => { const m = buildMap(1203, [glasshouse, ring]); expect(m.b.triangles).toBe(map.b.triangles); expect(m.b.props).toEqual(map.b.props); });
   test('World answers without graphics or physics', () => { const w = new World({}); const s = w.spawn('start'); expect(w.nearestLane(s.pos)).toBeTruthy(); const r = w.resetPoint({ x: -40, y: 0.1, z: -50 }); expect(w.nearestLane(r.pos)!.dist).toBeLessThan(0.5); const k = w.resetPoint({ x: -20, y: 9, z: 195 }); expect(k.pos.y).toBeGreaterThan(7); expect(w.spawn('nowhere').pos).toEqual(s.pos); expect(['go', 'slow', 'stop']).toContain(w.signal(0, 0)); });
 });

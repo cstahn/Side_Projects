@@ -180,10 +180,11 @@ export class Kit {
   }
 
   // ---------------------------------------------------------------- signs
-  /** Big advert on legs. Faces `heading`. y is the bottom edge of the picture. */
+  /** Big advert on legs. Faces `heading`. y is the bottom edge of the picture. The other side carries another advert (back: false = it stands against a wall). */
   billboard(x: number, y: number, z: number, heading: number, w: number, h: number, pic: AtlasRect, o: { legs?: number; back?: boolean; lampY?: number; power?: number } = {}): void {
     const b = this.b; b.at(x, y, z, heading, () => {
       b.box(0, -0.25, 0.25, w + 0.6, h + 0.5, 0.4, Look.metalDark, { bottom: true }); b.sign(w / 2, 0.03, -w / 2, 0.03, 0, h, withMat(Screen.board, { glow: o.power ?? 0.34 }), pic);
+      if (o.back !== false) { const all = Pics.billboards, i = all.indexOf(pic); b.sign(-w / 2, 0.47, w / 2, 0.47, 0, h, withMat(Screen.board, { glow: (o.power ?? 0.34) * 0.8 }), all[(i + 3) % all.length]); }
       const e = 0.12; b.tube([{ x: -w / 2 - 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: h + 0.15, z: -0.05 }, { x: -w / 2 - 0.15, y: h + 0.15, z: -0.05 }], e, this.r.chance(0.5) ? Tube.cyan : Tube.magenta, true);
       if (o.legs) for (const k of [-0.35, 0, 0.35]) { b.beam(k * w, -o.legs, 0.5, k * w, 0, 0.3, 0.3, Look.metal); b.beam(k * w, -o.legs, 2.6, k * w, h * 0.6, 0.45, 0.2, Look.metal); }
       b.lamp({ x: 0, y: h * 0.4, z: -4, color: 0xc8b0ff, intensity: 0.45, radius: Math.max(12, w * 1.2) });

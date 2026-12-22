@@ -10,7 +10,7 @@ const PLAN: [string, number, number, number, number, 1 | -1, string, string, str
   ['wild-smugglers', 258, 134, 10.4, 224, 1, 'Nothing To Declare', 'Contraband', 'Shipwreck Camp'],
   ['wild-drain', 200, 150, 9, 40, 1, 'Drain Pipe', 'Down The Plughole', 'The Big Pipe'],
   ['wild-derby', 236, 238, 13, 266, 1, 'Barn Door', 'Last Straw', 'The Hay Barn'],
-  ['wild-goat', 382, 262, 7.6, 362, -1, 'Summit Fence', 'Silly Goat', 'Goat Camp'],
+  ['wild-goat', 382, 262, 7.6, 364, -1, 'Summit Fence', 'Silly Goat', 'Goat Camp'],
   ['wild-back', 150, 284, -9.4, 456, 1, 'Back Gate', 'Over And Out', 'Behind The Blocks'],
 ];
 const PLACE: Record<string, number> = { 'wild-scarecrow': 126, 'wild-smugglers': 118, 'wild-drain': 88, 'wild-derby': 236, 'wild-goat': 128, 'wild-back': 190 };
