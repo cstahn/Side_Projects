@@ -5,7 +5,7 @@
 import type { CrashSite } from '../../world/districts/data';
 
 const L = {
-  cruise: ['Any orange pillar will do. They are all terrible ideas.', 'Follow the arrow. Mind the city. Or do not.', 'I have a clipboard and a very long night. Go on.'],
+  cruise: ['Any orange pillar will do. They are all terrible ideas.', 'Follow the arrow. Mind the city. Or do not.', 'I have a clipboard and a very long shift. Go on.'],
   arrive: ['Ah, good, you found it. Hard hats on.', 'Splendid. Sign here, here and here.', 'You are early. The damage is not. Shall we?'],
   again: ['Back so soon? The paint is still wet.', 'You know the drill. The drill is also broken.', 'We put it all back for you. Mostly.'],
   pods: ['Lots of these. More are on the way.', 'Nobody inside. We checked twice.', 'They were told to brake. They forgot.'],

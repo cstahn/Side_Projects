@@ -257,6 +257,7 @@ export interface Settings {
   autoGas: boolean; leftHanded: boolean;
   /** Grips harder in town corners, catches drifts and straightens the car along the road. */ steerHelp: boolean;
   /** Strength of lamp and neon glow, 0..1, 0.5 = as designed. */ glow: number;
+  /** Time of day in free roam. 'cycle' = day and night in turn, equally long. */ roamLight: 'cycle' | 'day' | 'sunset' | 'night';
   /** Arrows on the road that suggest a route: 'auto' = first three races. */ routeHelp: 'auto' | 'on' | 'off';
   shake: number; slowmo: boolean; flashes: boolean; motionBlur: boolean;
   /** Night brightness: own headlights, reflectors, light on road and land. 0..1, 0.5 = as designed. */ night: number;

@@ -3,6 +3,7 @@ import type { Game, Goal, ScreenId } from '../../core/contracts';
 import type { Before } from '../points';
 import type { ModeId } from '../../core/types';
 import { levelProgress } from '../../tasks/economy';
+import { lightAt } from '../../modes/events';
 import { Txt, btn, commas, el, type Kid } from '../dom';
 import { icon } from '../icons';
 
@@ -55,6 +56,11 @@ export class LevelBadge {
   set(notoriety: number): number { const p = levelProgress(notoriety); this.n.set(String(p.level)); this.bar.style.transform = `scaleX(${p.share.toFixed(3)})`; this.s.set(p.need ? `${commas(p.need - p.into)} TO GO` : 'TOP OF THE BILL'); return p.level; }
 }
 export function stars(n: number, of = 3): HTMLElement { const r = el('span', 'stars'); for (let i = 0; i < of; i++) r.append(icon('star', i < n ? 'on' : '')); r.setAttribute('aria-label', `${n} of ${of} stars`); return r; }
+
+/** What the light is like: the sun, the low sun or the moon, for cards (no word) and lists. */
+export const lightMark = (hour: number, word = true): HTMLElement => { const l = lightAt(hour), s = el('span', 'lit l-' + l, icon(l === 'morning' ? 'day' : l), word ? l.toUpperCase() : null); s.setAttribute('aria-label', l); return s; };
+/** Free roam: which time of day. The same control in the pause menu and in the settings. */
+export const roamLight = (sh: Shell, label = 'Free roam light', sub = 'Cycle: day and night take turns.'): Control => choice(sh, label, sub, [['day', 'DAY'], ['sunset', 'SUNSET'], ['night', 'NIGHT'], ['cycle', 'CYCLE']], () => sh.g.settings.v.roamLight, (v) => sh.g.settings.set({ roamLight: v }));
 
 // ------------------------------------------------------------------ value controls
 export interface Control { root: HTMLElement; sync(): void }

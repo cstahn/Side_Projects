@@ -27,7 +27,7 @@ export class Gfx implements IGfx {
   readonly head = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, k: 0 };
   private casters = new Set<THREE.Mesh>(); private farCasters = new Set<THREE.Mesh>();
   private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private shC: THREE.WebGLRenderTarget; /** The far map is redrawn a quarter per frame into shC, then the two swap. -1 = nothing to do. */ private farStep = -1; private farNext = new THREE.Matrix4(); private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
-  private farAt = new THREE.Vector3(1e9, 0, 0); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
+  private farAt = new THREE.Vector3(1e9, 0, 0); private farSun = new THREE.Vector3(); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
   private lights: Light[] = []; private pace = new Pace(); private size = new THREE.Vector2(); private lastT = 0;
   private lampData: Uint16Array | null = null; private lampTex: THREE.DataTexture | null = null; private lampW = 0; private lampH = 0; private lamps: (LampDef & { h: number; off?: boolean })[] = []; private lampB = { minX: 0, minZ: 0, tx: 1, tz: 1 };
 
@@ -113,7 +113,7 @@ export class Gfx implements IGfx {
 
   /** Shadows of far buildings change slowly: a quarter of them per frame, so no single frame pays for all. After a jump everything at once. */
   private farShadow(at: THREE.Vector3): void {
-    const d = this.farAt.distanceToSquared(at), jump = d > 200 * 200; if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60) return; this.farAt.copy(at); this.farAge = 0; this.farStep = 0; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, 1024, this.farNext); }
+    const d = this.farAt.distanceToSquared(at), sun = this.farSun.dot(U.uSunDir.value), jump = d > 200 * 200 || sun < .97; /* also when the clock was set: long shadows must agree with short ones */ if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60 && sun >= .9994) return; this.farAt.copy(at); this.farSun.copy(U.uSunDir.value); this.farAge = 0; this.farStep = 0; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, 1024, this.farNext); }
     const n = jump ? 1 : 4, step = this.farStep++, now: THREE.Mesh[] = [], later: THREE.Mesh[] = []; let i = 0; for (const m of this.farCasters) (n === 1 || i++ % n === step ? now : later).push(m); for (const m of later) m.layers.disable(L_FAR); this.depthPass(now, this.camB, this.shC, step === 0); for (const m of later) m.layers.enable(L_FAR);
     if (n === 1 || this.farStep >= n) { this.farStep = -1; const t = this.shB; this.shB = this.shC; this.shC = t; U.uShB.value = this.shB.depthTexture; U.uShMB.value.copy(this.farNext); }
   }
@@ -145,13 +145,14 @@ export class Gfx implements IGfx {
     this.farShadow(cam.position);
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // wet road mirror
+    U.uReflOn.value = this.quality !== 'low' && U.uWet.value > .11 + .1 * U.uNight.value ? 1 : 0; // a dry road by day has no mirror: that pass is free
     if (U.uReflOn.value) {
       const h = this.mirrorY, m = this.mcam, p = cam.position; const tgt = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(p), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
       m.position.set(p.x, 2 * h - p.y, p.z); m.up.set(-up.x, up.y, -up.z); m.lookAt(tgt.x, 2 * h - tgt.y, tgt.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld(true);
       U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; this.stats.mirrorCalls = r.info.render.calls - c0; this.stats.mirrorTris = r.info.render.triangles - t1; this.pipe.runSmear(this.mirror, this.smA, this.smB);
-    }
+    } else this.stats.mirrorCalls = this.stats.mirrorTris = 0;
     r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam);
-    const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = .26 * this.glowK; U.uGlowK.value = this.glowK;
+    const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = .26 * this.glowK; q.uDay.value = this.pipe.bright.uniforms.uDay.value = 1 - U.uNight.value; U.uGlowK.value = this.glowK;
     this.pipe.run(.10 + P.boost * .30 + P.wreck * .2, 1 - P.boost * .016);
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
     const now = performance.now(), ms = this.lastT ? now - this.lastT : 16; this.lastT = now; this.stats.frameMs = damp(this.stats.frameMs, Math.min(ms, 200), 3, Math.min(realDt, .1)); this.stats.fps = 1000 / this.stats.frameMs; void t0;

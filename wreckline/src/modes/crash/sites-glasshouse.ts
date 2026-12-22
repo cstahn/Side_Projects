@@ -41,7 +41,7 @@ export const glasshouseSites: CrashSite[] = [
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
-    blurb: 'Fresh glass, both sides, delivered this evening. Please look with your eyes.',
+    blurb: 'Fresh glass, both sides, delivered this morning. Please look with your eyes.',
     ring: { x: 134, z: -111 }, launch: { x: 137, z: -113.5, heading: PI / 2 - 0.04, speed: 36 },
     line: [{ x: 137, z: -113.5 }, { x: 112, z: -113 }, { x: 84, z: -112 }, { x: 56, z: -111.2 }, { x: 34, z: -110.8 }, { x: 16, z: -110.6 }],
     focus: { x: 0, z: -108 }, radius: 32,
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [30_000_000, 70_000_000, 155_000_000], hour: 22.8, weather: 'drizzle',
+    feed: 1, heavies: 0.08, medals: [30_000_000, 70_000_000, 155_000_000], hour: 13, weather: 'clear',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,

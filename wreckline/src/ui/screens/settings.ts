@@ -4,7 +4,7 @@ import { SETTING_RANGE } from '../../core/settings';
 import { btn, el } from '../dom';
 import { icon } from '../icons';
 import { licenceRows } from './licences';
-import { choice, header, slider, toggle, type Control, type Screen, type Shell } from './common';
+import { choice, header, roamLight, slider, toggle, type Control, type Screen, type Shell } from './common';
 
 const pct = (v: number) => (v <= 0.001 ? 'OFF' : Math.round(v * 100) + '%');
 const PAGES = [['controls', 'CONTROLS', 'wheel'], ['comfort', 'COMFORT', 'eye'], ['sound', 'SOUND', 'sound'], ['screen', 'SCREEN', 'mph'], ['data', 'YOUR DATA', 'lock'], ['licences', 'LICENCES', 'check']] as const;
@@ -29,7 +29,7 @@ export class SettingsScreen implements Screen {
       comfort: page(num('shake', 'Camera shake', 'Zero keeps the view steady.', () => g.camera.addShake(0.5)), flag('slowmo', 'Slow motion', 'On big hits and wrecks.'), flag('flashes', 'Flashes', 'Contrast pops on the biggest hits.'), flag('motionBlur', 'Speed blur', 'Stretching at the screen edges.'),
         keep(choice(sh, 'Colours', 'Every cue also has its own shape.', [['normal', 'NORMAL'], ['redgreen', 'RED-GREEN'], ['blueyellow', 'BLUE-YELLOW'], ['highcontrast', 'CONTRAST']], () => s().colour, (v) => set({ colour: v }))), this.legend()),
       sound: page(num('music', 'Music', ''), num('sfx', 'Engines and crashes', '', () => g.audio.play('smash_glass'))),
-      screen: page(num('night', 'Night brightness', 'Headlights, road and land after dark.'), num('glow', 'Glow', 'Lamps and neon. Less glow, clearer road.'), keep(choice(sh, 'Route help', 'Arrows on the road that suggest a way.', [['auto', 'FIRST RACES'], ['on', 'ALWAYS'], ['off', 'NEVER']], () => s().routeHelp, (v) => set({ routeHelp: v }))), keep(choice(sh, 'Picture quality', 'Auto follows your phone.', [['auto', 'AUTO'], ['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => s().quality, (v) => set({ quality: v }))), keep(choice(sh, 'Speed in', '', [['kmh', 'KM/H'], ['mph', 'MPH']], () => s().units, (v) => set({ units: v }))), flag('fps', 'Performance meter', 'Frames per second and draw counts.')),
+      screen: page(num('night', 'Night brightness', 'Headlights, road and land after dark.'), num('glow', 'Glow', 'Lamps and neon. Less glow, clearer road.'), keep(roamLight(sh, 'Free roam light', 'Cycle: day and night take turns. Events bring their own.')), keep(choice(sh, 'Route help', 'Arrows on the road that suggest a way.', [['auto', 'FIRST RACES'], ['on', 'ALWAYS'], ['off', 'NEVER']], () => s().routeHelp, (v) => set({ routeHelp: v }))), keep(choice(sh, 'Picture quality', 'Auto follows your phone.', [['auto', 'AUTO'], ['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => s().quality, (v) => set({ quality: v }))), keep(choice(sh, 'Speed in', '', [['kmh', 'KM/H'], ['mph', 'MPH']], () => s().units, (v) => set({ units: v }))), flag('fps', 'Performance meter', 'Frames per second and draw counts.')),
       data: page(btn({ cls: 'row nav row-bt', act: () => { g.save.d.tutorial = 0; g.save.touch(); sh.sound('tap'); sh.note('HINTS ARE BACK', 'FROM THE NEXT RUN', 'good'); } }, el('div', 'row-l', el('span', '', 'Show the hints again'), el('small', '', 'The short tips from your first run.')), icon('hand')), wipe,
         el('p', 'fine', 'Everything stays on this device. No account, no ads, no tracking.')),
       licences: page(...licenceRows(sh)),

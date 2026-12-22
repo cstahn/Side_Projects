@@ -40,7 +40,7 @@ export class Domino extends Job {
   }
   /** Banking, or letting the clock run out, ends the row. Being wrecked does not: that is punishment enough, and the rest of them still stand there. */
   override bank(lost = false): void { if (!lost && this.count > 0 && this.count < this.view.goal) { this.count = 0; this.drops++; } }
-  late(): Finish { return this.best ? { won: false, text: 'STANDING OVATION', sub: this.best === 1 ? 'You tipped one over and stopped. Monster.' : `${this.best} fell. The rest are applauding.` } : { won: false, text: 'STILL STANDING', sub: 'Tidiest traffic jam of the night.' }; }
+  late(): Finish { return this.best ? { won: false, text: 'STANDING OVATION', sub: this.best === 1 ? 'You tipped one over and stopped. Monster.' : `${this.best} fell. The rest are applauding.` } : { won: false, text: 'STILL STANDING', sub: 'Tidiest traffic jam of the year.' }; }
   override draw(alpha: number): void { let first = true; for (const v of this.pods) { if (!this.k.mine(v) || v.wrecked) continue; if (first) { onCar(v, 0, 0, 0, alpha, this.p); this.k.gear.beacon(this.p, Tint.target, 0.8, 'spot'); first = false; } onCar(v, 0, roofOf(v) + 0.25, 0, alpha, this.p); this.k.gear.halo(this.p, Tint.target, 1, 0.6); } }
   override end(): void { for (let i = 0; i < this.pods.length; i++) this.k.retire(this.pods[i], this.drv[i]); this.pods.length = this.drv.length = 0; }
 }

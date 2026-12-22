@@ -1,0 +1,54 @@
+import { describe, expect, test } from 'vitest';
+import * as THREE from 'three';
+import { Events } from '../src/core/events';
+import { Rng } from '../src/core/rng';
+import type { Game } from '../src/core/contracts';
+import type { DistrictId, Settings } from '../src/core/types';
+import { createSky } from '../src/render/sky';
+import { U } from '../src/render/midnight';
+import { EVENTS, eventById, lightAt } from '../src/modes/events';
+import { CITY, DOWNTOWN } from '../src/modes/races';
+import { allSites } from '../src/modes/crash/list';
+import { Light } from '../src/modes/light';
+import { DISTRICTS } from '../src/world/districts/index';
+
+function make(roamLight: Settings['roamLight'] = 'cycle') {
+  const subs: ((s: unknown) => void)[] = [], v = { flashes: true, roamLight }, st = { district: 'glasshouse' as DistrictId, roaming: true };
+  const g = { events: new Events(), rng: new Rng(1), time: { now: 0, real: 100, scale: 1, frame: 0 }, settings: { v, set(p: object) { Object.assign(v, p); for (const f of subs) f(v); }, onChange(f: (s: unknown) => void) { subs.push(f); return () => {}; } }, gfx: { camera: new THREE.PerspectiveCamera(), post: { fade: 0 } }, world: { districtAt: () => st.district } } as unknown as Game;
+  const sky = createSky(g); (g as { sky: unknown }).sky = sky; const light = new Light(g, () => st.roaming), run = (sec: number, each?: () => void) => { for (let i = 0; i < sec * 10; i++) { (g.time as { real: number }).real += 0.1; sky.fixedUpdate(0.1); sky.update(0.1, 0.1); each?.(); } }; sky.autoWeather = false;
+  return { g, sky, light, run, st };
+}
+
+describe('daylight', () => {
+  test('midday is blue, bright and dry in every district, and every district has its own', () => {
+    const { sky, st } = make(), seen: string[] = [];
+    for (const d of ['glasshouse', 'rustwater', 'redrock', 'candy'] as const) {
+      st.district = d; sky.setHour(13); sky.setWeather('clear', 0); const t = U.uSkyTop.value, h = U.uSkyHor.value, up = U.uAmbUp.value; expect(t.b, d).toBeGreaterThan(t.r * 3); expect(h.r + h.g + h.b, d).toBeGreaterThan(1.2); expect(h.b, `${d}: no brown smog`).toBeGreaterThan(h.r * 0.5);
+      expect(up.r + up.g + up.b, `${d}: shade can be read`).toBeGreaterThan(1); expect(U.uWet.value, `${d}: dry road`).toBeLessThan(0.1); expect(sky.night, d).toBe(0); expect(U.uFogDen.value, d).toBeLessThan(0.0016); seen.push(t.getHexString());
+    }
+    expect(new Set(seen).size).toBe(4);
+  });
+  test('rain by day still makes a mirror, a storm turns the lamps on', () => { const { sky } = make(); sky.setHour(13); sky.setWeather('rain', 0); expect(U.uWet.value).toBeGreaterThan(0.9); sky.setWeather('storm', 0); expect(sky.night).toBeGreaterThan(0.4); });
+});
+
+describe('what time it is', () => {
+  const races = [...DOWNTOWN, ...DISTRICTS.flatMap((d) => d.data?.races ?? []), ...CITY.map((c) => ({ ...c, district: 'city', hour: c.hour ?? 0 }))], sites = allSites(), arenas = EVENTS.filter((e) => e.mode === 'arena'), sunny = (e: { hour?: number }) => lightAt(e.hour ?? 0) !== 'night';
+  test('about a third of all events have daylight, in every district', () => {
+    expect(races.length).toBeGreaterThan(25); const all = [...races, ...sites, ...arenas], n = all.filter(sunny).length / all.length; expect(n).toBeGreaterThan(0.28); expect(n).toBeLessThan(0.42);
+    for (const d of ['glasshouse', 'rustwater', 'redrock', 'candy']) { expect(races.some((r) => r.district === d && sunny(r)), d + ' race').toBe(true); expect(sites.some((s) => s.district === d && sunny(s)), d + ' site').toBe(true); expect(races.some((r) => r.district === d && !sunny(r)), d + ' night race').toBe(true); }
+  });
+  test('a new player soon meets the sun', () => { expect(races.some((r) => r.level === 1 && sunny(r))).toBe(true); expect(sites.some((s) => s.level === 1 && sunny(s))).toBe(true); });
+  test('names keep their promise', () => { for (const e of [...races, ...sites, ...EVENTS]) if (/night|late late|last train|curtain/i.test(e.name)) expect(sunny(e), e.name).toBe(false); expect(sunny(races.find((r) => r.name === 'Lunch Break')!)).toBe(true); });
+  test('an event holds its light to the finish', () => { const { sky, light, run } = make(); light.event({ ...eventById('race-red')!, hour: 17.4, weather: 'clear' }); run(360); expect(sky.w.hour).toBeGreaterThan(17.4); expect(sky.w.hour).toBeLessThan(18.1); });
+  test('a duel on the spot keeps the light it starts in', () => { const { sky, light } = make('day'); light.roam(); const h = sky.w.hour; light.leave(); light.event({ ...eventById('race-red')!, hour: 0, here: true }); expect(sky.w.hour).toBe(h); });
+});
+
+describe('free roam', () => {
+  test('goes on at the hour and in the weather it was left', () => { const { sky, light, run } = make(); light.roam(); run(120); sky.setWeather('drizzle', 0); const h = sky.w.hour; light.leave(); light.event({ ...eventById('race-glass')!, hour: 12 }); run(60); light.roam(); expect(sky.w.hour).toBeCloseTo(h, 5); expect(sky.preset).toBe('drizzle'); });
+  test('day, sunset and night stay what they are for an hour', () => { for (const [c, want] of [['day', 'day'], ['sunset', 'sunset'], ['night', 'night']] as const) { const { sky, light, run } = make(c); light.roam(); for (let i = 0; i < 6; i++) { expect(lightAt(sky.w.hour)).toBe(want); run(600); } } });
+  test('a cycle gives day and night a fair share', () => { const { sky, light, run } = make(); light.roam(); let day = 0, dark = 0, n = 0; run(960, () => { n++; if (sky.night < 0.35) day++; else if (sky.night > 0.65) dark++; }); expect(day / n).toBeGreaterThan(0.38); expect(dark / n).toBeGreaterThan(0.33); expect(sky.w.hour).toBeCloseTo(1.5, 0); });
+  test('a choice made while driving is seen at once, one made during a race waits', () => {
+    const { g, sky, light, st } = make('night'); light.roam(); g.settings.set({ roamLight: 'day' } as Partial<Settings>); expect(lightAt(sky.w.hour)).toBe('day'); const h = sky.w.hour; g.settings.set({ roamLight: 'cycle' } as Partial<Settings>); expect(sky.w.hour).toBeCloseTo(h, 5); // a cycle goes on from here
+    light.leave(); st.roaming = false; light.event(eventById('rush')!); const m = sky.w.hour; g.settings.set({ roamLight: 'sunset' } as Partial<Settings>); expect(sky.w.hour).toBe(m); light.roam(); expect(lightAt(sky.w.hour)).toBe('sunset');
+  });
+});

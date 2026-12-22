@@ -8,7 +8,7 @@ const district = 'redrock' as const, PI = Math.PI;
 const G = (a: number, c: number) => ({ x: Math.round((82 + 0.9359 * a - 0.3523 * c) * 10) / 10, z: Math.round((-641 + 0.3523 * a + 0.9359 * c) * 10) / 10 }), GH = -0.36;
 
 export const checkoutTime: CrashSite = {
-  id: 'checkout-time', name: 'Checkout Time', district, level: 1, hour: 0.5, weather: 'clear',
+  id: 'checkout-time', name: 'Checkout Time', district, level: 1, hour: 14, weather: 'clear',
   blurb: 'Guests are kindly asked to leave by eleven. It is now considerably later than eleven.',
   ring: { x: 24.5, z: -490 }, launch: { x: 8, z: -452, heading: -0.355, speed: 34 },
   line: [{ x: 8, z: -452 }, { x: 21, z: -486 }, { x: 35, z: -524 }, { x: 49.5, z: -561 }, { x: 62, z: -592 }, { x: 70, z: -613 }],
@@ -108,13 +108,13 @@ export const gravelBusiness: CrashSite = {
 // ------------------------------------------------------------------ races
 const cp = (name: string, x: number, z: number, radius?: number) => ({ name, x, z, ...(radius ? { radius } : {}) });
 const races: RaceDef[] = [
-  { id: 'red-ring', name: 'Red Dust Ring', blurb: 'Down the canyon, up the quarry, home along the cliff. The bridge is fine. Mostly.', type: 'circuit', district, laps: 2, level: 1, rivals: 5, traffic: 0.6, hour: 0, weather: 'clear', start: { x: -338, z: -571.6, heading: -1.6 },
+  { id: 'red-ring', name: 'Red Dust Ring', blurb: 'Down the canyon, up the quarry, home along the cliff. The bridge is fine. Mostly.', type: 'circuit', district, laps: 2, level: 1, rivals: 5, traffic: 0.6, hour: 16.9, weather: 'clear', start: { x: -338, z: -571.6, heading: -1.6 },
     checkpoints: [cp('Low Bridge', -120, -626), cp('Last Gasp', 75, -588), cp('Quarry Gate', 434, -527), cp('Top of the Quarry', 700, -590), cp('Scenic Drop', 232, -744.8), cp('Very Short Cut', -350, -687.3), cp('West Gate', -690, -495, 16), cp('The Croquet Hoop', -388, -580)], breaker: { setPiece: 'trestle', name: 'Redrock & Back Railway' } },
   { id: 'gravity-assisted', name: 'Gravity Assisted', blurb: 'From the highest road in Splinter Bay to the lowest. Brakes are a personal decision.', type: 'sprint', district, laps: 1, level: 2, rivals: 5, traffic: 0.5, hour: 23.5, weather: 'clear', start: { x: 247, z: -744.8, heading: PI / 2 },
     checkpoints: [cp('No Refunds', -20, -721), cp('Very Short Cut', -350, -687.3), cp('The Bend', -692, -743), cp('West Gate', -690, -495, 16), cp('The Lizard', -590, -606), cp('Arroyo Road', -452, -450), cp('Back Way Out', -434, -335)] },
-  { id: 'lost-property', name: 'Unattended Baggage', blurb: 'Six things were left lying around the canyon. Bring the car, forget the order.', type: 'scramble', district, laps: 1, level: 3, rivals: 4, traffic: 0.7, hour: 1, weather: 'clear', start: { x: 28, z: -505, heading: -0.365 },
+  { id: 'lost-property', name: 'Unattended Baggage', blurb: 'Six things were left lying around the canyon. Bring the car, forget the order.', type: 'scramble', district, laps: 1, level: 3, rivals: 4, traffic: 0.7, hour: 10, weather: 'clear', start: { x: 28, z: -505, heading: -0.365 },
     checkpoints: [cp('The Lizard', -578, -547), cp('The Bowl', 577, -487, 18), cp('Scenic Drop', 232, -744.8), { ...cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), y: at(MINE, 180).y }, cp('Low Bridge', -120, -626), cp('The Giant Spanner', 409, -564), cp('Last Gasp', 75, -588)] },
-  { id: 'flash-flood', name: 'Flash Flood', blurb: 'The river is dry. The forecast disagrees. Dirt, mud and one short flight.', type: 'circuit', district, laps: 2, level: 4, rivals: 5, traffic: 0.35, pursuit: 1, hour: 2, weather: 'cloudy', later: { at: 60, weather: 'storm' }, start: { x: 230, z: -578.6, heading: 1.78 },
+  { id: 'flash-flood', name: 'Flash Flood', blurb: 'The river is dry. The forecast disagrees. Dirt, mud and one short flight.', type: 'circuit', district, laps: 2, level: 4, rivals: 5, traffic: 0.35, pursuit: 1, hour: 15, weather: 'cloudy', later: { at: 60, weather: 'storm' }, start: { x: 230, z: -578.6, heading: 1.78 },
     checkpoints: [cp('Under the Bridge', -125, -590), cp('River Bend', -315, -532), cp('Arroyo Leap', ARROYO.a.x - 26, ARROYO.a.z - 26), cp('The Lizard', -597, -570), cp('The Croquet Hoop', -388, -580), { ...cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), y: at(MINE, 180).y }, cp('Scenic Drop', 232, -744.8), cp('Haul Ramp', at(HAUL, 100).x, at(HAUL, 100).z), cp('Quarry Gate', 434, -527), cp('Canyon Road', 262, -587.5)] },
 ];
 

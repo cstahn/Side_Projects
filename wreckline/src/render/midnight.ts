@@ -140,13 +140,14 @@ const FRAG = /* glsl */`
   }
   /* What a mirror at w sees in direction r: sky, city glow, lamps above, lit road below. */
   vec3 envAt(vec3 w, vec3 r, float rough){
-    float h=max(r.y,0.); vec3 sky=mix(uSkyHor,uSkyTop,smoothstep(0.,.55,h)); sky+=uGlowCol*exp(-h*9.)*.5*uNight;
+    float h=max(r.y,0.); vec3 sky=mix(uSkyHor,uSkyTop,smoothstep(0.,mix(.27,.55,uNight),h)); sky+=uGlowCol*exp(-h*9.)*.5*uNight;
+    if(uNight<.9){ /* by day paint and glass carry drifting clouds and a hard bright line at the horizon */ float cs=sin(r.x*4.+r.z*2.6+sin(r.z*5.+uTime*.05))*sin(r.z*3.-r.x*1.7+1.7); sky=mix(sky,uSkyHor*.4+uSkyTop*.35+uSunCol*.20,(1.-uNight)*(smoothstep(.0,.75,cs)*smoothstep(.08,.35,h)*.6+exp(-h*16.)*.3)); }
     vec4 here=lampAt(w.xz); float g=here.a; float up=step(0.,r.y);
     float ry=max(abs(r.y),.07); float dist=(up>.5?max(1.,g+7.5-w.y):max(.15,w.y-g))/ry; dist=min(dist,46.);
     vec3 L=lampAt(w.xz+r.xz*dist).rgb*uLampK*uNight; float fade=exp(-dist*.028);
     float pk=max(L.r,max(L.g,L.b));
     vec3 lamps=L*mix(pk*pk*1.6,.55,rough)*fade*1.5; float lk=max(lamps.r,max(lamps.g,lamps.b)); lamps/=1.+max(0.,lk-.9)*.62; /* the square makes streaks crisp, but right under a strong lamp it ran away and painted whole cars yellow */
-    vec3 ground=(uAmbUp*.25+L*.22)*vec3(.55,.55,.65);
+    vec3 ground=(uAmbUp*.25+L*.22)*vec3(.55,.55,.65)+(uSunCol*.055+uAmbUp*.05)*(1.-uNight);
     return mix(ground,sky*(1.-.35*pk)+lamps,smoothstep(-.06,.06,r.y));
   }
   /* Your own headlights. x = on things that stand up, y = on the ground, z = how much of it anything that throws light straight back (paint, reflectors) returns.
@@ -166,7 +167,7 @@ const FRAG = /* glsl */`
         if(sd<sr&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(sr,sr*.6,sd)*.88) discard; } }
     #endif
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
-    vec3 V=normalize(cameraPosition-vW); int kind=vKind; vec3 alb=vCol; float gloss=vSurf.x, glow=0.; vec3 emit=vec3(0.); float metal=0., f0=.04; float wetMask=0.;
+    vec3 V=normalize(cameraPosition-vW); int kind=vKind; vec3 alb=vCol; float gloss=vSurf.x, glow=0.; vec3 emit=vec3(0.); float metal=0., f0=.04; float wetMask=0., pane=0., day=1.-uNight;
     #ifdef CAR
       /* flat coordinates on whichever side of the body this is, so scratches, cracks and soot stay put and never smear */
       vec2 sO=vec2(0.); if(vDmg>.02||uChar.x+uChar.y>.01){ vec3 on=abs(cross(dFdx(vO),dFdy(vO))); sO=on.x>max(on.y,on.z)?vO.zy:on.y>on.z?vO.zx+7.3:vO.xy+3.1; }
@@ -177,13 +178,13 @@ const FRAG = /* glsl */`
         vec4 t=texture(uTex,vec3(vUv,floor(vLayer+.5)));
         if(kind==${Kind.SCREEN}||kind==${Kind.CUTOUT}){
           if(t.a<.42) discard; vec3 pic=toLin(t.rgb); alb=pic*vCol;
-          if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(.8+1.1*uNight); alb*=.35; }
+          if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(.12+1.78*uNight); alb*=mix(.85,.35,uNight); }
         } else {
           alb*=t.r*2.; alb=mix(alb,vCol2*(t.r*1.4+.3),t.g); gloss=max(gloss,t.a);
           if(kind==${Kind.WINDOW}){
             vec2 cell=floor(vUv*uCells[int(vLayer+.5)]); float h=hash(cell+vSeed), h2=hash(cell.yx*1.7+3.1);
             float on=step(1.-(.16+.44*vSurf.y),h)*uNight; vec3 tint=h2<.62?vec3(1.,.66,.34):(h2<.86?vec3(.62,.86,1.):mix(vec3(1.,.36,.62),vec3(.35,1.,.86),step(.93,h2)));
-            emit+=tint*t.b*on*(.45+.9*h2*h2)*1.05; metal=t.a*.4;
+            emit+=tint*t.b*on*(.45+.9*h2*h2)*1.05; metal=t.a*.4; pane=t.b;
           } else emit+=mix(vCol2,vec3(1.,.8,.5),.35)*t.b*(vSurf.y*1.5+.45)*(.12+.88*uNight);
           #ifdef ROAD
             wetMask=t.a;
@@ -191,7 +192,7 @@ const FRAG = /* glsl */`
         }
       }
     #endif
-    if(kind==${Kind.PAINT}||kind==${Kind.PAINT2}){ f0=.07; gloss=max(gloss,.82);
+    if(kind==${Kind.PAINT}||kind==${Kind.PAINT2}){ f0=.07+.06*day; gloss=max(gloss,.82);
       #ifdef CAR
         if(vDmg>.02){ /* hit metal: paint cracks off in ragged flakes, dark primer at the edge, bare steel and long scratches inside */
           float s1=vn2(sO*vec2(5.,11.)), s2=vn2(sO*vec2(13.,43.)+5.), q=vDmg*.72+(s1-.5)*.78+(s2-.5)*.36; float worn=smoothstep(.10,.46,q), bare=smoothstep(.52,.60,q);
@@ -208,7 +209,7 @@ const FRAG = /* glsl */`
       #ifdef PROP
         fl=vState.x;
       #endif
-      emit=vCol*vSurf.y*1.9*mix(.6,1.,uNight)*fl; if(vSurf.y<.58) emit*=1.+1.3*beam(vW).z; /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
+      emit=vCol*vSurf.y*1.9*mix(.16,1.,uNight)*fl; if(vSurf.y<.58) emit*=1.+1.3*beam(vW).z; /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
     else if(kind==${Kind.HEAD}||kind==${Kind.TAIL}){
       #if defined(CAR)||defined(POD)
         #ifdef CAR
@@ -221,11 +222,19 @@ const FRAG = /* glsl */`
         emit=vCol*vSurf.y*3.;
       #endif
     }
-    else if(kind==${Kind.WATER}){ f0=.04; gloss=1.; vec2 q=vW.xz; float t=uTime; vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7)+.6*cos(q.x*.9+q.y*.5+t*2.1), cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6)+.6*cos(q.y*.8-q.x*.6+t*1.9)); N=normalize(vec3(g.x*.035,1.,g.y*.035));
+    else if(kind==${Kind.WATER}){ f0=.04; gloss=1.; vec2 q=vW.xz; float t=uTime; vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7)+.6*cos(q.x*.9+q.y*.5+t*2.1), cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6)+.6*cos(q.y*.8-q.x*.6+t*1.9)); N=normalize(vec3(g.x*.035,1.,g.y*.035)); alb=mix(alb,uSkyTop*.42+vec3(.0,.10,.11),day*.8);
       float sh=vSurf.y; if(sh>.004){ /* shallow water: 1 at the water's edge, 0 where it is deep. Two soft lines of foam roll in, torn by slow noise */
         float n=cos(q.x*.31+1.7*sin(q.y*.23+t*.11))*.55+cos(q.x*.117-q.y*.19-t*.07)*.45, ph=fract((1.-sh)*2.4+t*.07+n*.16), line=smoothstep(.0,.05,ph)*smoothstep(.24,.05,ph)*smoothstep(-.45,.6,n+.35*cos(q.x*.9+q.y*1.3))*smoothstep(.12,.7,sh), edge=smoothstep(.86,.97,sh+.035*n+.02*sin(t*.55+q.x*.13));
         float foam=clamp(line*.55+edge*.6,0.,1.); alb=mix(alb,vec3(.34,.42,.47),foam); gloss=mix(1.,.25,foam); emit+=foam*vec3(.035,.05,.065)+sh*sh*vec3(.004,.016,.02)*uNight; } }
 
+    /* daylight: colours painted for lamp light open up, darkest first. Tarmac turns warm grey, its paint stays white */
+    #ifdef ROAD
+      alb=mix(alb,pow(alb,vec3(.68))*vec3(1.03,1.,.93),day);
+    #elif defined(TERRAIN)
+      alb=mix(alb,pow(alb,vec3(abs(vLayer-1.)<.5?.68:.95)),day);
+    #elif defined(DETAIL)
+      if(kind!=${Kind.WATER}) alb=mix(alb,pow(alb,vec3(.84)),day);
+    #endif
     #ifdef CAR
       /* fire: soot creeps back from the bonnet with a brown edge of blistered paint; a blast leaves a black shell with thin seams that still glow */
       if(uChar.x+uChar.y>.01){ float n=.55*vn2(sO*2.3)+.30*vn2(sO*6.7+3.)+.15*vn2(sO*19.); float s=max(uChar.y,uChar.x*smoothstep(1.3,-1.5,vO.z)); s=smoothstep(.0,.42,s*1.42-n*.74);
@@ -251,13 +260,13 @@ const FRAG = /* glsl */`
     #endif
     #ifdef ROAD
       /* the road is the hero: it always has enough light of its own to read lanes, kerbs and whatever is coming */
-      light+=vec3(.30,.32,.40)*uNight*uNightK*(.55+.45*smoothstep(120.,20.,distance(vW,cameraPosition)));
+      light+=vec3(.30,.32,.40)*uNight*uNightK*(.55+.45*smoothstep(120.,20.,distance(vW,cameraPosition)))+vec3(.46,.44,.43)*day*(1.-.7*sun);
     #endif
     #ifdef TERRAIN
-      light+=(uSunCol*.6+vec3(.40,.45,.66)*uNightK)*(.4+.6*N.y)*uNight; /* moonlight: slopes and walls can be read off the road */ emit+=vec3(.010,.013,.023)*uNight*uNightK*(.45+.55*N.y); /* dark grass is never black */
+      light+=(uSunCol*.6+vec3(.40,.45,.66)*uNightK)*(.4+.6*N.y)*uNight+vec3(.26,.27,.30)*day*(1.-.7*sun); /* moonlight: slopes and walls can be read off the road */ emit+=vec3(.010,.013,.023)*uNight*uNightK*(.45+.55*N.y); /* dark grass is never black */
     #endif
     #if defined(DETAIL)&&!defined(ROAD)&&!defined(TERRAIN)
-      light+=vec3(.11,.12,.18)*uNight*uNightK*(.35+.65*smoothstep(.4,.9,N.y));
+      light+=vec3(.11,.12,.18)*uNight*uNightK*(.35+.65*smoothstep(.4,.9,N.y))+vec3(.18,.17,.17)*day*(1.-.7*sun);
     #endif
     light*=1.+(uNightK-1.)*.5*uNight;
     light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
@@ -278,7 +287,7 @@ const FRAG = /* glsl */`
     /* reflections */
     vec3 R=reflect(-V,N); float nv=max(0.,dot(N,V)); float fr=f0+(1.-f0)*pow(1.-nv,5.);
     #ifdef ROAD
-      float pud=smoothstep(.45,.75,wetMask+(uWet-.5)*.7); float w=clamp(.16+uWet*.62+pud*.35*uWet,0.,1.);
+      float pud=smoothstep(.45,.75,wetMask+(uWet-.5)*.7); float w=clamp(mix(-.07,.16,uNight)+uWet*.62+pud*.35*uWet,0.,1.);
       if(uMirror<.5){
         vec3 rf;
         if(uReflOn>.5){
@@ -291,14 +300,14 @@ const FRAG = /* glsl */`
       }
     #else
       if(gloss>.05&&uMirror<.5){
-        vec3 e=envAt(vW,R,1.-gloss); vec3 F=mix(vec3(fr),alb*1.6+.04,metal); col+=e*F*gloss*gloss*(metal>.5?1.3:1.)*(vAo*.6+.4);
+        vec3 e=envAt(vW,R,1.-gloss); vec3 F=mix(vec3(fr),alb*1.6+.04,metal); F=mix(F,vec3(.42+.4*fr),pane*day); col+=e*F*gloss*gloss*(metal>.5?1.3:1.)*(vAo*.6+.4);
         vec3 H=normalize(uSunDir+V); spec+=uSunCol*sh*pow(max(0.,dot(N,H)),mix(20.,220.,gloss))*gloss*2.2; col+=spec*(f0*4.+metal);
       }
     #endif
     col+=emit;
     /* haze, tinted by the city and by the lamps you look through */
     float dist=distance(vW,cameraPosition); vec3 vd=-V; float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*.006));
-    vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,.6,vd.y))+uGlowCol*exp(-max(0.,vd.y)*7.)*.42*uNight+uFlash*.4;
+    vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,mix(.27,.6,uNight),vd.y))+uGlowCol*exp(-max(0.,vd.y)*7.)*.42*uNight+uFlash*.4;
     col=mix(col,fc,clamp(fog,0.,.97));
     gl_FragColor=vec4(max(col,0.),1.);
   }

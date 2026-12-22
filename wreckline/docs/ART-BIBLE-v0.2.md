@@ -1,6 +1,6 @@
 # WRECKLINE: Art Bible v0.2
 
-*Changed in v0.2: the owner asked for nostalgic midnight street-racing graphics. This replaces the sunny "Sunprint" poster look of v0.1.*
+*Changed in v0.2: the owner asked for nostalgic midnight street-racing graphics. This replaces the sunny "Sunprint" poster look of v0.1. Later addition, also from the owner: some events in real daylight, see Time of day.*
 
 ## The look in one sentence
 **"Midnight '03": the street-racing game you remember from a CRT in 2003, as good as you remember it, not as it really was.**
@@ -13,7 +13,7 @@ Wet black roads full of reflected neon. Orange street lamps. Glossy tuner cars w
 - Everything is **our own**: no real car makers, brands, shops, city landmarks, or lookalikes of any existing game's logo, cars, menus or map.
 
 ## The eight rules
-1. **The road is the hero.** Dark, wet-looking asphalt with long vertical smears of every light above it. Even on "dry" nights it has a sheen.
+1. **The road is the hero.** Dark, wet-looking asphalt with long vertical smears of every light above it. Even on "dry" nights it has a sheen. By day it is dry, light and easy to read.
 2. **Black is never black.** Darkest tones are indigo or teal. Every scene has haze lit by the city.
 3. **Two lights fight.** Warm sodium orange (#ff9a3c) against cool neon (cyan #29e0ff, magenta #ff2e9a). Every view shows both.
 4. **Light sources are shapes.** Tubes, bulbs, window grids, signs, lamps, tail lights. Bright core, coloured halo. They bloom.
@@ -34,7 +34,26 @@ UI inks: white #f4f7ff, midnight #0a0a1c, sodium #ff9a3c, boost cyan #29e0ff, ma
 **Magenta with a pulsing outline belongs to things you can trigger.**
 
 ## Time of day
-Home is **midnight**. The full cycle still exists and nights are longest: dusk (violet and orange), night, the blue hour before dawn, a short smoggy gold morning, hazy day. Every hour gets the same treatment: strong grade, visible haze, glossy cars, long reflections. Daylight must still look like this game: low sun, amber smog, deep teal shade.
+Home is **midnight**. Daylight is the second look, asked for by the owner so that fast driving is easier on the eyes: about a third of the events run in clear morning, day or golden hour. It must be recognisable as the same game: saturated, strong shapes, coloured shade, gloss, long view. Never brown smog, never flat grey.
+
+**What changes with the sun up** (all of it follows `uNight`, so every hour in between works)
+- **Sky**: real colour with round, heaped clouds standing on the horizon, lit on the sun's side and blue in their shade. Haze is thin: you see the far shore and the mountains.
+- **Light**: one hard sun with crisp shadows. Shade is coloured (violet in town, teal at the docks, warm from the rock), never black: lanes and kerbs can be read in the shade too.
+- **Road**: dry warm-grey tarmac with white and yellow paint. No mirror when it is dry. Rain brings the mirror back at any hour.
+- **Walls**: painted colours open up, window panes carry the sky.
+- **Cars**: clear coat that catches sky, clouds and one hot glint of the sun.
+- **Lamps and neon**: off or pale. Tubes show their own paint. They come on by themselves at sunset and under storm clouds.
+- **Glow**: only the sun, its glints and fire bloom. A sunlit wall does not.
+
+| | Morning | Midday | Golden hour and sunset |
+|---|---|---|---|
+| **Glasshouse** | peach haze, fresh blue | clean city blue, white-gold sun, violet shade between the towers | amber fronts, blue-violet sky |
+| **Rustwater** | cream sea mist, teal sky | teal sky, pale green haze, copper steel | amber haze, dark teal above |
+| **Redrock** | apricot dust, rose rock | cobalt sky, the hardest sun, rock glowing into the shade | rose sky, violet shade, burning cliffs |
+| **Candy Coast** | strawberry haze | postcard turquoise sky and sea, whipped clouds with a breath of pink | pink and lilac, peach walls |
+
+Rain, fog and storm by day: slate sky, wet mirror, lamps on, the road still brighter than at midnight. Fog takes the colour of the district's haze.
+Dusk (violet and orange), night and the blue hour before dawn stay as they were.
 
 ## Shapes
 - **Cars**: early-2000s tuner energy. Chunky but low, wide arches, big wheels, body kits, vents, wings, stripes. Real panel gaps. No badge or silhouette that copies a real car.
@@ -61,4 +80,4 @@ Textures are **masks**, not photos: R = tone, G = second colour, B = glows, A = 
 - HUD stays at the edges. The centre 50% is for the road.
 
 ## Do not
-Flat grey ground. Plain boxes. Empty horizons. System fonts. Pitch-black areas where the road cannot be read. Daylight-flat lighting. Raw photo textures. Real brands. Clean cyberpunk purple with nothing warm in it.
+Flat grey ground. Plain boxes. Empty horizons. System fonts. Pitch-black areas where the road cannot be read. Brown smog or flat, washed-out daylight. Raw photo textures. Real brands. Clean cyberpunk purple with nothing warm in it.
