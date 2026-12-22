@@ -41,6 +41,9 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 - Buildings and roads are merged per 160 m chunk: about one draw call per chunk.
 - Props are instanced per type. Undamaged traffic is instanced per model.
 - A damaged car is **one draw call**: the vertex shader moves parts using a small list of matrices, so doors can flap and wheels spin without extra meshes. Dents edit that car's own vertices.
+- In the shadow map, in the wet road and beyond 45 m damaged cars join the instanced simple bodies. All lost parts share one mesh. A pile-up costs about one call per wreck.
+- Smoke and fire are paid for in screen area, not in pieces: `sprites.fill` says how often they cover the screen, and `fx/emitters.ts` holds back above 8. Nothing soft is drawn right at the lens.
+- A burning or blasted car gets its soot from `uChar` (bonnet, all over, still hot), set in `vehicle/view.ts`.
 - Shadows: one detailed map near the camera, one cheap map for far buildings that refreshes rarely.
 
 ## Physics rules
