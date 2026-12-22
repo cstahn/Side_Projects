@@ -3,7 +3,7 @@
  * near the focus, followed backwards for the run-up and forwards for the way out, plus hand-drawn `feeders` of the site.
  *
  * Before the crash only lanes that do not cross each other run (the cross traffic of a junction), so the scene is still whole when the
- * player arrives. After the crash everything runs: calm, then a rush, then calm again, so it breathes.
+ * player arrives. After the crash everything runs, one car after the other into the pile, and a rush from every side when the show asks for it.
  */
 import type { Game } from '../../core/contracts';
 import type { V3, Vehicle } from '../../core/types';
@@ -61,20 +61,29 @@ function dist(w: Way, x: number, z: number): number { let d = 1e9; for (let s = 
 
 export class Feed {
   ways: Way[] = []; readonly pods: Pod[] = []; /** Sent since the launch. */ sent = 0; /** Everything runs. */ open = false; /** Nothing broke for a moment: drivers get careless and find something to hit. */ hungry = false; on = false; density = 1; heavies = 0.1;
-  private t = 0; private clock = 0; private turn = 0; private site: CrashSite | null = null; private src: unknown = null; private o = { ...P };
+  private t = 0; private turn = 0; private site: CrashSite | null = null; private src: unknown = null; private o = { ...P };
   constructor(private g: Game) {}
   load(site: CrashSite): void { if (this.site === site && this.src === this.g.world.lanes) return; this.site = site; this.src = this.g.world.lanes; this.ways = findWays(this.g.world, site); }
   /** Streets are already busy when the car starts rolling. */
   begin(site: CrashSite): void {
-    this.load(site); this.clear(); this.on = true; this.open = this.hungry = false; this.sent = 0; this.t = 0.4; this.clock = 0; this.turn = 0; this.density = site.feed; this.heavies = site.heavies;
+    this.load(site); this.clear(); this.on = true; this.open = this.hungry = false; this.sent = 0; this.t = 0.4; this.turn = 0; this.density = site.feed; this.heavies = site.heavies;
     const gap = clamp(30 / Math.max(0.4, site.feed), 20, 44); for (const w of this.ways) if (w.early) for (let s = w.mid - 118 + this.g.rng.range(0, 14); s < w.mid + 30; s += gap * this.g.rng.range(0.8, 1.3)) this.spawn(w, s, 17);
   }
   /** The crash has happened: every lane, at once. */
-  unleash(): void { this.open = true; this.clock = 0; this.t = 0.1; for (const w of this.ways) if (!w.early) this.spawn(w, w.mid - this.g.rng.range(60, 100), 21); }
+  unleash(): void { this.open = true; this.t = 0.1; this.rush(); }
+  /** One car on every way that has none on its last stretch, not all at the same distance. */
+  rush(): void { for (const w of this.ways) { let busy = false; for (const p of this.pods) if (p.w === w && !p.v.wrecked && w.mid - p.s > 10 && w.mid - p.s < 90) busy = true; if (busy) continue; const back = this.g.rng.range(56, 90); this.spawn(w, w.mid - (this.shown(w, back) ? 104 : back), 24); } }
+  /** Metres that a car still has to go to the middle of the site, below zero when it is past it. */
+  left(v: Vehicle): number { for (const p of this.pods) if (p.v === v) return p.w.mid - p.s; return 0; }
+  /** Would a car that appears here appear on the screen? */
+  private shown(w: Way, back: number): boolean {
+    const c = this.g.gfx?.camera as unknown as { matrixWorld: { elements: number[] }; fov: number; aspect: number } | undefined; if (!c?.fov) return false; at(w, w.mid - back, this.o); const e = c.matrixWorld.elements, x = this.o.x - e[12], y = this.o.y + 1 - e[13], z = this.o.z - e[14], d = -(x * e[8] + y * e[9] + z * e[10]); if (d < 1 || d > 120) return false; const t = Math.tan((c.fov * Math.PI) / 360) * d * 1.06;
+    return Math.abs(x * e[0] + y * e[1] + z * e[2]) < t * c.aspect && Math.abs(x * e[4] + y * e[5] + z * e[6]) < t;
+  }
   clear(): void { const V = this.g.vehicles; for (const p of this.pods) if (V.byId(p.id) === p.v) V.despawn(p.v); this.pods.length = 0; this.on = false; }
   /** Something special for the encore, from the emptiest side. Returns the vehicle or null. */
   encore(def: string): Vehicle | null {
-    const free = this.ways.filter((w) => w.mid > 50).map((w) => ({ w, k: this.g.rng.next() + (this.clearRun(w) ? 2 : 0) })).sort((a, b) => b.k - a.k); for (const { w } of free) { const v = this.spawn(w, Math.max(6, w.mid - 85), 25, def, true); if (v) return v; } return null;
+    const free = this.ways.filter((w) => w.mid > 50).map((w) => ({ w, k: this.g.rng.next() + (this.clearRun(w) ? 2 : 0) })).sort((a, b) => b.k - a.k); for (const { w } of free) { const v = this.spawn(w, Math.max(6, w.mid - (this.shown(w, 78) ? 100 : 78)), 27, def, true); if (v) return v; } return null;
   }
   /** No wreck on the last 50 m before the focus. */
   private clearRun(w: Way): boolean { for (const v of this.g.vehicles.list) if (v.wrecked && v.kind === 'traffic') for (let s = Math.max(0, w.mid - 60); s < w.mid - 12; s += 6) { at(w, s, this.o); if (Math.hypot(this.o.x - v.pos.x, this.o.z - v.pos.z) < 3.4) return false; } return true; }
@@ -86,7 +95,7 @@ export class Feed {
   }
 
   step(dt: number): void {
-    const g = this.g, V = g.vehicles, S = this.site; if (!S) return; this.clock += dt;
+    const g = this.g, V = g.vehicles, S = this.site; if (!S) return;
     for (let i = this.pods.length - 1; i >= 0; i--) {
       const p = this.pods[i], v = p.v; if (V.byId(p.id) !== v) { this.pods.splice(i, 1); continue; } if (v.wrecked || v.loose) continue;
       // where on the way am I
@@ -98,9 +107,8 @@ export class Feed {
       const I = v.input, slow = Math.abs(e) > 0.35 ? 11 : p.want; I.steer = clamp(-e * 2.2, -1, 1); I.throttle = v.speed < slow ? 1 : 0; I.brake = v.speed > slow + 6 ? 0.5 : 0;
     }
     if (!this.on || (this.t -= dt) > 0) return;
-    // it breathes: 5 s busy, 2 s nearly nothing
-    const lull = this.open && this.clock % 7.4 > 5.6, base = 0.85 / Math.max(0.3, this.density); this.t = base * (lull ? 2.6 : g.rng.range(0.6, 1.25)); if (V.list.length >= RUN.cars) this.trim(); const n = this.ways.length; if (!n) return;
-    for (let k = 0; k < n; k++) { const w = this.ways[(this.turn = (this.turn + 1 + (g.rng.chance(0.4) ? 1 : 0)) % n)]; if (!this.open && !w.early) continue; const back = Math.min(w.mid - 6, this.open ? 92 : 118); if (back < 26) continue; if (this.spawn(w, w.mid - back, this.open ? 21 : 17)) break; }
+    const base = (this.open ? 0.6 : 0.85) / Math.max(0.3, this.density); this.t = base * g.rng.range(0.6, 1.25); if (V.list.length >= RUN.cars) this.trim(); const n = this.ways.length; if (!n) return;
+    for (let k = 0; k < n; k++) { const w = this.ways[(this.turn = (this.turn + 1 + (g.rng.chance(0.4) ? 1 : 0)) % n)]; if (!this.open && !w.early) continue; let back = Math.min(w.mid - 6, this.open ? 80 : 118); if (back < 26) continue; if (this.open && this.shown(w, back)) back = Math.min(w.mid - 6, 108); if (this.spawn(w, w.mid - back, this.open ? 25 : 17)) break; }
   }
   /** Sideways distance (from the middle of the lane) to the best thing ahead to run into, or null. The player's wreck first, then other wrecks, then whoever comes the other way. `o` = the place on the way. */
   private prey(me: Vehicle): number | null {

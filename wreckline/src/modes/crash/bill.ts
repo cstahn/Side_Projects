@@ -14,8 +14,8 @@ export class Bill {
   again(def: string): number { return this.add('again', 'Hit again, to be sure', Math.round(((PRICE[def] ?? 50_000) * BILL.again) / 1000) * 1000); }
   prop(value: number, force: number, glass: boolean): number { this.props++; return this.add(glass ? 'glass' : 'prop', glass ? 'Glass, per pane' : 'Street furniture', Math.round(value * BILL.prop * force)); }
   paint(speed: number): void { this.add('paint', 'Paintwork', Math.round(speed * BILL.paint), 0); }
-  blast(): void { this.add('blast', 'Loud noises', BILL.blast); }
-  piece(id: string): number { this.pieces++; return this.add('piece-' + id, PIECE.find(([r]) => r.test(id))![1], BILL.piece); }
+  blast(share = 1): number { return this.add('blast', 'Loud noises', Math.round(BILL.blast * share)); }
+  piece(id: string, share = 1): number { this.pieces++; return this.add('piece-' + id, PIECE.find(([r]) => r.test(id))![1], Math.round(BILL.piece * share)); }
   cash(): number { return this.add('cash', 'Found on the road', BILL.cash); }
   plan(amount: number): void { this.bonus += amount; this.pay++; }
   raise(by: number): void { this.mult = Math.min(BILL.multMax, this.mult + by); }
