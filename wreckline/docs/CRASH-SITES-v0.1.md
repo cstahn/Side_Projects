@@ -3,7 +3,7 @@
 *For district builders. A site is one `CrashSite` object (src/world/districts/data.ts) in your module's `data.sites`. No code needed. Worked examples: `src/modes/crash/sites-glasshouse.ts`.*
 
 ## The run, so you know what each field does
-1. Player drives into the **ring**. 2. **Guide**: camera flies your `shots`, labels stick to your `targets`, your `plan` is read out. 3. **Launch**: car is put on `launch`, rolling at `speed`, boost full, arrows along `line`, `pickups` in the air. 4. First big hit writes the car off; from then on the player steers the **wreck**. 5. Traffic keeps coming through `focus` and does not brake. 6. Every N wrecks the detonator is ready: blast radius 18 m, throws the player about 25 m, sets off set pieces within 36 m and explosive props within 18 m. 7. Four quiet seconds end it, then the bill and the medal.
+1. Player drives into the **ring** and presses START (nothing starts by itself). 2. **Guide**: camera flies your `shots`, labels stick to your `targets`, your `plan` is read out. 3. **Launch**: car is put on `launch`, rolling at `speed`, boost full, arrows along `line`, `pickups` in the air. 4. First big hit writes the car off; from then on the player steers the **wreck**. 5. Traffic keeps coming through `focus` and does not brake. 6. Every N wrecks the detonator is ready: blast radius 18 m, throws the player about 25 m, sets off set pieces within 36 m and explosive props within 18 m. 7. Four quiet seconds end it, then the bill and the medal.
 
 ## Fixed ids (saves use `crash-<id>`)
 `four-way` `window-shopping` `level-five` `off-ramp` | `tanker-tuesday` `mind-the-gap` `return-to-sender` | `checkout-time` `off-the-rails` `gravel-business` | `wheel-of-misfortune` `brain-freeze` `pier-pressure` | `rush-hour`
@@ -45,8 +45,10 @@ it('site is sound', async () => { expect(await checkSite(site, { districts: [rus
 it('medals fit', async () => { const t = await tuneSite(site, { districts: [rustwater] }); console.log(t.table); expect(t.problems).toEqual([]); }, 240000);
 ```
 - `checkSite` lists mistakes: ring off the road, walls on the line, cameras inside walls, too few feeders, wrong ids, labels too long.
-- `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: clumsy = nothing or bronze, decent = silver, great = gold. Bills differ by a factor of two between seeds, so use seven seeds (`seeds: [1, 2, 3, 4, 5, 6, 7]`) on the **whole map** before you believe a median. Copy the suggested numbers, rounded to something funny.
+- `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: clumsy = nothing or bronze, decent = silver, great = gold. Bills differ by a factor of three between seeds. A median of 14 runs can still be off by a third, so use 28 seeds on the **whole map** before you believe one. Copy the suggested numbers, rounded to something funny.
 - `playSite(site, 'great', { districts, seed: 2 })` returns one run in detail (bill lines, plan steps done, where the wreck went).
+- A plan step also counts when its target goes up by itself or by somebody else (tanker, prop type, explosion near `at`).
+- A blast brings down the set piece of the `plan` from up to 36 m, others named in `targets` from 22 m, all the rest from 13 m. If something big stands within a wreck's reach, put it in the plan, or careless players will get it more often than careful ones.
 - `districts` = the modules to build (leave out = the whole game map). Vitest needs the lock: `tools/lock.sh npx vitest run --maxWorkers=1 tests/crash-rustwater.test.ts`.
 
 ## See it
