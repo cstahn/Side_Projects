@@ -5,16 +5,17 @@
 import type { Vehicle } from '../core/types';
 import { Layer } from '../core/contracts';
 import { clamp } from '../core/math';
+import type { Car } from '../vehicle/sim';
 import type { Rival } from './rival';
 
 type Plan = 'hunt' | 'runup' | 'flank' | 'flee' | 'circle';
 export class Bowl {
-  plan: Plan = 'circle'; target: Vehicle | null = null; private t = 0; private x = 0; private z = 0; private keep = 0; private side = 1; private want = 30; private dodge = 0; private boost = false; private spin = 1; private bored = 0;
+  plan: Plan = 'circle'; target: Vehicle | null = null; private t = 0; private x = 0; private z = 0; private keep = 0; private side = 1; private want = 30; private dodge = 0; private boost = false; private spin = 1; private bored = 0; /** Seconds left of going backwards into somebody. */ private rear = 0;
   constructor(private r: Rival) {}
-  reset(): void { this.plan = 'circle'; this.target = null; this.t = this.r.f.g.rng.range(0.2, 1); this.keep = 0; this.dodge = 0; this.side = this.r.seat & 1 ? 1 : -1; this.spin = this.side; this.bored = 0; }
+  reset(): void { this.plan = 'circle'; this.target = null; this.t = this.r.f.g.rng.range(0.2, 1); this.keep = 0; this.dodge = 0; this.side = this.r.seat & 1 ? 1 : -1; this.spin = this.side; this.bored = this.rear = 0; }
 
   step(dt: number, think: boolean): void {
-    const r = this.r, v = r.vehicle, p = r.pilot; this.t -= dt; this.keep -= dt; if (think) this.think(dt * 5);
+    const r = this.r, v = r.vehicle, p = r.pilot; if (this.rear > 0 && this.backwards(dt)) return; this.t -= dt; this.keep -= dt; if (think) this.think(dt * 5);
     const c = Math.cos(this.dodge), s = Math.sin(this.dodge), dx = this.x - v.pos.x, dz = this.z - v.pos.z; p.boost = this.boost; p.trick = 0;
     p.seek(v, dt, v.pos.x + dx * c - dz * s, v.pos.z + dz * c + dx * s, this.want, this.plan === 'hunt' ? 1.25 : 1); if (p.tries > 3) r.f.hopeless(r);
     // the kid cannot drive in a straight line here either
@@ -68,8 +69,15 @@ export class Bowl {
     this.go(ax, az, 60); this.boost = nose > 0.94 && far > 9 && far < 62 && v.boost > 0.15 && r.f.g.rng.chance(r.f.level.boost);
     // nose to nose or door to door without a run-up is just pushing: get some room and come back
     this.bored += far < 13 && rel < 5 ? dt : -dt * 0.5; this.bored = Math.max(0, this.bored);
+    if (far < 20 && far > 6 && nose < -0.6 && v.fwdSpeed < 19 && r.d.aggression > 0.2 && (v as Car).feel.tailGive > 1) { this.rear = 2.4; return; } // right behind me: that is what a tail is for
     if ((far < 15 && nose < 0.1) || this.bored > 0.7 + r.d.patience * 0.5 || (v.sinceHit < 0.25 && far < 9)) this.away(o);
     if (this.t <= 0) { this.plan = 'circle'; this.t = 0.6; this.keep = 0; }
+  }
+  /** Full reverse, tail first. False = that is over. */
+  private backwards(dt: number): boolean {
+    const v = this.r.vehicle, o = this.target, I = v.input; this.rear -= dt; if (!o || o.wrecked || v.grounded < 2) { this.rear = 0; return false; } const ex = o.pos.x - v.pos.x, ez = o.pos.z - v.pos.z, l = Math.hypot(ex, ez) || 1, side = (ex * v.right.x + ez * v.right.z) / l;
+    if (ex * v.fwd.x + ez * v.fwd.z > 0 || l > 28 || (v.sinceHit < 0.1 && v.fwdSpeed < 0)) { this.rear = 0; return false; }
+    I.throttle = 0; I.brake = 1; I.boost = I.drift = false; I.pitch = 0; I.steer = clamp(side * 2.4, -1, 1) * (v.fwdSpeed > 0.3 ? -1 : 1); return true;
   }
   private away(o: Vehicle): void { // carry on past, towards open space
     const v = this.r.vehicle, A = this.r.f.arena, a = Math.atan2(v.fwd.z, v.fwd.x) + this.r.f.g.rng.range(-0.5, 0.5); this.bored = 0; this.plan = 'runup'; this.t = this.r.f.g.rng.range(1.3, 2.2); let x = v.pos.x + Math.cos(a) * 34, z = v.pos.z + Math.sin(a) * 34;
