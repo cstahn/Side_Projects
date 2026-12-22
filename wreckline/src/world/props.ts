@@ -474,7 +474,7 @@ export class Props implements IProps {
       const X = v.x - c.x, Z = v.z - c.z, far = Math.hypot(X, Z) - H, sees = wide || (X * fx + Z * fz > -H && Math.abs(X * fz - Z * fx) - H * (1 + side) < (X * fx + Z * fz) * side), shade = Math.hypot(v.x - sx, v.z - sz) - H < 74; if (!sees && !shade) continue; const f2 = far > 0 ? far * far : 0;
       for (const i of v.list) {
         const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z, r = k.radius * this.size[i], ahead = x * fx + z * fz;
-        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[1]); }
+        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[q < 900 ? 1 : 2]); /* thin bits throw no shadow you could see from 30 m */ }
         if (r2 > k.cull2 || !(wide || (ahead > -3 - r && Math.abs(x * fz - z * fx) < ahead * side + r * 1.5 + 4))) continue; drawn++;
         if (r2 < k.lod2 * (this.close[i] ? 1.12 : 1) && k.near) { now.push(i); k.near.add(this.mats, this.tint, i); } else V.take(full, this.from[i], k.cut[r2 < T0 ? 0 : r2 < T1 ? 1 : r2 < T2 ? 2 : 3]);
         if (r2 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[2]);
@@ -527,7 +527,7 @@ export class Props implements IProps {
   /** Only the lights that are near enough to matter. */
   private pickLenses(side: number, fx: number, fz: number, wide: boolean): void {
     const L = this.lens, all = this.signals; if (!L || !all?.length) return; const ix = L.geometry.index!, a = ix.array as Uint32Array, per = this.lensAll.length / all.length; let n = 0;
-    for (let k = 0; k < all.length; k++) { if (this.state[all[k].i] !== STAND) continue; /* the pole is down: its lamps do not stay hanging in the air */ const o = all[k].i * 4, x = this.pos[o] - this.camAt.x, z = this.pos[o + 2] - this.camAt.z, ahead = x * fx + z * fz; if (x * x + z * z > 280 * 280 || !(wide || (ahead > -8 && Math.abs(x * fz - z * fx) < ahead * side + 12))) continue; for (let e = k * per; e < (k + 1) * per; e++) a[n++] = this.lensAll[e]; }
+    for (let k = 0; k < all.length; k++) { if (this.state[all[k].i] !== STAND) continue; /* the pole is down: its lamps do not stay hanging in the air */ const o = all[k].i * 4, x = this.pos[o] - this.camAt.x, z = this.pos[o + 2] - this.camAt.z, ahead = x * fx + z * fz; if (x * x + z * z > 190 * 190 || !(wide || (ahead > -8 && Math.abs(x * fz - z * fx) < ahead * side + 12))) continue; for (let e = k * per; e < (k + 1) * per; e++) a[n++] = this.lensAll[e]; }
     L.visible = n > 0; L.geometry.setDrawRange(0, n); if (n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = true; }
   }
 

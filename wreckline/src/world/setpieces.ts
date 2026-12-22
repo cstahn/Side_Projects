@@ -91,11 +91,11 @@ export class SetPieces implements ISetPieces {
     for (const p of this.pieces) p.step(dt);
   }
   postPhysics(): void { for (const p of this.pieces) p.after(); }
-  /** Standing pieces far away cost less: no shadow and no reflection from about 200 m, nothing at all when too far to be seen. */
+  /** Standing pieces far away cost less: no shadow and no reflection from about 140 m, nothing at all when too far to be seen. */
   private stages: { p: SetPiece; objs: THREE.Object3D[]; zone: number; far: number }[] = []; private stageT = 0;
   private stage(): void {
     const c = this.g.gfx?.camera?.position; if (!c) return; for (const s of this.stages) {
-      const i = s.p.info, d = Math.hypot(c.x - i.pos.x, c.z - i.pos.z), near = 100 + i.radius * .6, z = s.p.phase !== 'idle' || d < near + (s.zone ? 0 : 20) ? 0 : d < s.far + (s.zone === 1 ? 40 : 0) ? 1 : 2; if (z === s.zone) continue; s.zone = z;
+      const i = s.p.info, d = Math.hypot(c.x - i.pos.x, c.z - i.pos.z), near = 80 + i.radius * .3, z = s.p.phase !== 'idle' || d < near + (s.zone ? 0 : 20) ? 0 : d < s.far + (s.zone === 1 ? 40 : 0) ? 1 : 2; if (z === s.zone) continue; s.zone = z;
       for (const o of s.objs) o.traverse((m) => { const base = (m.userData.layers0 ??= m.layers.mask) as number; m.layers.mask = z === 0 ? base : z === 1 ? base & 1 : 0; });
     }
   }
