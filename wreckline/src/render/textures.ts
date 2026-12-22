@@ -38,8 +38,8 @@ export async function loadTextureArray(renderer: THREE.WebGLRenderer, onProgress
   t.name = 'layers'; t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.NoColorSpace; // the shader turns picture colours into linear itself
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
   t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  // Runs after every upload, also after a lost and restored graphics context, while the texture is still bound.
-  t.onUpdate = () => { const gl = renderer.getContext() as WebGL2RenderingContext; for (const m of mips) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m.level, 0, 0, m.layer, m.size, m.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, m.data); };
+  // Runs after the upload, while the texture is still bound. Then our own copy (34 MB) is dropped: if the graphics context is ever lost, main.ts starts the page again.
+  t.onUpdate = () => { const gl = renderer.getContext() as WebGL2RenderingContext; for (const m of mips) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m.level, 0, 0, m.layer, m.size, m.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, m.data); mips.length = 0; (t.image as { data: unknown }).data = null; t.onUpdate = null as never; };
   t.needsUpdate = true; renderer.initTexture(t); onProgress?.(1);
   return t;
 }
