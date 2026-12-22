@@ -34,7 +34,7 @@ export function beachLand(t: Terrain): void {
 }
 
 export function beach(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
-  seaWall(b, kit); golf(b, kit); sands(b, kit, r); surf(b, r); lighthouse(b, kit); streets(b, g, r); seaSide(b, kit, r);
+  seaWall(b, kit); golf(b, kit); sands(b, kit, r); lighthouse(b, kit); streets(b, g, r); seaSide(b, kit, r);
 }
 
 // ------------------------------------------------------------------ wall, ramps, steps
@@ -80,11 +80,6 @@ function sands(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (const [x, z, h, c] of [[563, 806, 1.5, 0xd86a8c], [567.5, 807, 1.6, 0x58b09c], [572, 805.6, 1.5, 0xd8a858], [576.5, 806.6, 1.7, 0x6a8ac8], [581, 806, 1.5, 0xd8d0e0], [-254, 783, 0.4, 0x58b09c], [-250, 782, 0.6, 0xd86a8c], [-258, 784, 0.3, 0xd8a858], [118, 816, 1.2, 0x6a8ac8], [-52, 820, 2, 0xd8d0e0], [430, 806, 0.8, 0xd86a8c]] as const) { const q = b.groundY(x, z); b.model('cc_boat', x, q, z, h, { tint: c }); b.at(x, q, z, h, () => b.solid(0, 0.35, 0, 0.8, 0.4, 2.1, 'wood')); }
   // the run along the water: posts with a glow stripe every so often, so that the dark sand has edges
   for (let x = -240; x < 690; x += 36) { if (x > PIER.x0 - 8 && x < PIER.x1 + 8) continue; const z = shoreZ(x) - 21, q = b.groundY(x, z); if (Math.abs(x - LIGHTHOUSE.x) < 40) continue; b.beam(x, q - 0.3, z, x, q + 1.5, z, 0.2, Sweet.timber); b.box(x, q + 1.15, z, 0.26, 0.22, 0.26, x % 72 ? Neo.pink : Neo.mint); b.lamp({ x, y: q + 1.6, z, color: x % 72 ? Candy.pink : Candy.mint, intensity: 0.7, radius: 13, halo: 1 }); }
-}
-/** Thin broken lines of foam where the sea meets the sand. */
-function surf(b: WorldBuilder, r: Rng): void {
-  const m = mat(0x8298bc, { kind: 7, glow: 0.05, variant: 'terrain' }), m2 = mat(0x647aa2, { kind: 7, glow: 0.03, variant: 'terrain' });
-  for (let row = 0; row < 3; row++) for (let x = -300; x < 960; ) { const l = r.range(12, 30), z = (q: number) => shoreZ(q) - 6.4 + row * 6 + Math.sin(q * 0.11 + row * 2) * 1.6, n = 4, L: V3[] = [], R: V3[] = [], y = -1.97 + row * 0.004; if (Math.abs(x + l / 2 - LIGHTHOUSE.x) < 34) { x += l; continue; } for (let i = 0; i <= n; i++) { const q = x + (l * i) / n, w = 0.6 * Math.sin((i / n) * Math.PI) + 0.06; L.push(V(q, y, z(q) - w)); R.push(V(q, y, z(q) + w)); } b.chunkAt(x, 850); b.strip(L, R, row ? m2 : m); x += l + r.range(3, 9); }
 }
 function lighthouse(b: WorldBuilder, kit: Kit): void {
   const { x, z } = LIGHTHOUSE, y = b.groundY(x, z); b.model('cc_lighthouse', x, y, z, Math.PI); b.solid(x, y + 6, z, 3.4, 7, 3.4, 'wall'); b.at(x, y, z, Math.PI, () => b.solid(6.6, 1.6, 1.5, 3, 2, 2.5, 'wall')); b.lamp({ x, y: y + 28, z, color: 0xffe6b0, intensity: 0.3, radius: 2, halo: 9 }); b.lamp({ x: x - 6, y: y + 3, z: z - 7, color: Candy.bulb, intensity: 1.4, radius: 18, halo: 0 });

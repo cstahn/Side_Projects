@@ -32,6 +32,14 @@ export class Bends {
   }
 }
 
+/**
+ * Where the arrow points: a place on the road 60 to 90 m ahead. Round a long curve it comes closer, so that the straight line to it stays on the road
+ * and does not cross the inner barrier. A sharp corner is another matter: that one it announces from afar, by pointing round it.
+ */
+export function ahead(S: Strip, s: number, v: Vehicle, sharp: boolean, out: V3): number {
+  const far = clamp(48 + v.speed * 0.9, 60, 90); let d = far; if (!sharp) for (; d > 26; d -= 8) { S.place(s + d, 0, out); const dx = out.x - v.pos.x, dz = out.z - v.pos.z, l = Math.hypot(dx, dz) || 1; let ok = true; for (let k = 1; ok && k < 4; k++) { const q = s + (d * k) / 4; ok = Math.abs((S.read(S.x, q) - v.pos.x) * dz - (S.read(S.z, q) - v.pos.z) * dx) / l < S.read(S.half, q) * 0.45; } if (ok) break; }
+  S.place(s + d, 0, out); return s + d;
+}
 const TASTE: Taste = { cut: () => 1.4 }, RULE = new Ruler();
 export class Lead {
   /** For the maps, from the car to the place. */ route: V3[] | undefined; /** Where the arrow points. */ readonly aim: V3 = { x: 0, y: 0, z: 0 }; /** Metres left by road. */ left = 0; turn: { dist: number; angle: number } | null = null;
@@ -44,9 +52,8 @@ export class Lead {
     if (S) { let q = RULE.project(S, v.pos.x, v.pos.z, this.s); if (q.err > 2.5) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, this.s - 50), Math.min(S.len, this.s + 70)); this.s = q.s; const lost = Math.abs(q.side) > S.read(S.half, q.s) + 3 || q.err > 4 || (v.speed > 7 && Math.abs(wrapPi(S.heading(q.s) - headingOf(v.vel.x, v.vel.z))) > 1.9); this.offT = lost ? this.offT + dt : 0; }
     const busy = !!this.turn && this.turn.dist < 15; // nobody changes the plan in the middle of a corner
     if (nav && this.planT <= 0 && (!S || moved || this.offT > 0.8 || (this.age > 6 && !busy))) { this.planT = 1; this.plan(nav, v, to); }
-    if ((this.tick -= dt) <= 0) { this.tick = 0.1; this.seen = (!this.S || straightOn(air, this.S.len - this.s)) && air < 220 && inSight(g, v, to); if (this.S) this.bends.look(this.S, this.s); }
+    if ((this.tick -= dt) <= 0) { this.tick = 0.1; this.seen = (!this.S || straightOn(air, this.S.len - this.s)) && air < 220 && inSight(g, v, to); if (this.S) this.bends.look(this.S, this.s); const R = this.S; if (this.seen || !R || ahead(R, this.s, v, !!this.turn && this.turn.dist < 90, this.aim) >= R.len) Object.assign(this.aim, to); }
     this.turn = this.S && this.offT <= 0 ? this.bends.read(this.S, this.s, v) : null; this.left = this.S ? Math.max(air, this.S.len - this.s) : air;
-    const R = this.S, q = this.s + clamp(48 + v.speed * 0.9, 60, 90); if (this.seen || !R || q >= R.len) Object.assign(this.aim, to); else R.place(q, 0, this.aim);
     if (this.lineT <= 0) { this.lineT = 1; this.line(v, to); }
   }
   private plan(nav: Nav, v: Vehicle, to: V3): void {

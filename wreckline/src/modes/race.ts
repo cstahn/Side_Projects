@@ -17,7 +17,7 @@ import { SHOT } from '../vehicle/sim';
 import { Mark } from './columns';
 import { mercyFor, tierFor, type EventDef } from './events';
 import { Guide } from './guide';
-import { Bends } from './lead';
+import { ahead, Bends } from './lead';
 import { ladderResult, tierOfDuel } from './duel';
 import type { Modes, Rules, Spot } from './modes';
 import { Pursuit } from './pursuit';
@@ -148,7 +148,7 @@ export class Race implements Rules {
     if (v.wrecked || l < 25 || (this.open!.scramble && this.open!.cps.some((q) => q.i !== c.i && this.open!.open(e, q.i) && (v.fwd.x * (q.x - v.pos.x) + v.fwd.z * (q.z - v.pos.z)) / (Math.hypot(q.x - v.pos.x, q.z - v.pos.z) || 1) > 0.5))) { this.wrongT = 0; V.wrongWay = false; /* in a scramble any open place ahead will do */ } else if (v.speed > 6 && to < -0.3 * v.speed) { if (more || this.wrongT > 1.4) this.wrongT = Math.min(2, this.wrongT + 0.1); } else this.wrongT = Math.max(0, this.wrongT - (to > 0 ? 0.4 : 0.1));
     if (!V.wrongWay && this.wrongT > 1.4) { const s = nav.snap(v.pos, headingOf(v.vel.x, v.vel.z), 40), r = s && nav.find(s, c.goal, { cut: () => 1.4 }, Infinity), E = nav.edges, turns = !!r && r.edges.some((q, i) => i > 0 && Math.abs(wrapPi(E[q].h0 - E[r.edges[i - 1]].h1)) > 2.3); /* turning round at the next crossing is still turning round */ if (r && !turns && r.len < d * 1.4 + 40) this.wrongT = 0.4; else V.wrongWay = true; } else if (V.wrongWay && this.wrongT < 0.7) V.wrongWay = false;
     // the arrow: along the street you can drive, 60 to 90 m ahead; at the checkpoint itself as soon as nothing stands in between
-    const w = this.way, S = w?.strip, mv = this.m.view; mv.left = S && w!.at && !w!.at.off && w!.marks[0] ? Math.max(l, w!.marks[0].s - w!.at.s) : Math.max(l, d); if (!S || !w!.at) mv.aim = undefined; else { const q = w!.at.s + clamp(48 + v.speed * 0.9, 60, 90), m = w!.marks[0]?.s ?? S.len; if (q >= m || (straightOn(l, m - w!.at.s) && inSight(this.m.g, v, c))) Object.assign(this.aimP, { x: c.x, y: c.y, z: c.z }); else S.place(q, 0, this.aimP); mv.aim = this.aimP; }
+    const w = this.way, S = w?.strip, mv = this.m.view; mv.left = S && w!.at && !w!.at.off && w!.marks[0] ? Math.max(l, w!.marks[0].s - w!.at.s) : Math.max(l, d); if (!S || !w!.at) mv.aim = undefined; else { const s = w!.at.s, m = w!.marks[0]?.s ?? S.len, t = mv.turn; if (ahead(S, s, v, !!t && t.dist < 90, this.aimP) >= m || (straightOn(l, m - s) && inSight(this.m.g, v, c))) { this.aimP.x = c.x; this.aimP.y = c.y; this.aimP.z = c.z; } mv.aim = this.aimP; }
     if (S && w!.at) this.bends.look(S, w!.at.s); else this.bends.clear();
   }
 

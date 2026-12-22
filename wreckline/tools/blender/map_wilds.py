@@ -6,7 +6,7 @@ import props as PR
 from props import *
 def glow(c, k=.7): return S(c, GLOW, .5, k, smooth=180)
 def low(): return PR.LOW
-HAY = S('#c9973c', MATTE, .06, smooth=40); HAY2 = S('#a97a2c', MATTE, .05); HAYIN = S('#e6bd62', MATTE, .04, smooth=5); TWINE = S('#e8dcc0', MATTE, .2)
+HAY = S('#b98f45', MATTE, .06, smooth=40); HAY2 = S('#94702f', MATTE, .05); HAYIN = S('#e6bd62', MATTE, .04, smooth=5); TWINE = S('#e8dcc0', MATTE, .2)
 SACK = S('#a07a4a', MATTE, .06); COAT = S('#3f5a86', MATTE, .1); COAT2 = S('#c23f3a', MATTE, .12); PUMP = S('#e0701e', MATTE, .35, smooth=60); EYES = glow('#ffd24a', .8); HATC = S('#2c2436', MATTE, .15)
 WARML = glow('#ffcf8a', .55); CREAMP = S('#e6dcc6', MATTE, .35); MINTP = S('#6fb8a4', MATTE, .4); ROST = S('#8a4a2c', MATTE, .1); ROST2 = S('#5e3222', MATTE, .08); DARKW = S('#1c2030', GLASS, .9)
 
@@ -14,7 +14,7 @@ def haybale():
     """Round bale lying on its side, 1.5 m across."""
     p = Prop('haybale', .02); R, W = .75, 1.3
     if low():
-        a = p.k(); a.cyl(R, W, HAY, y=R, axis='x', seg=8); return p
+        a = p.k(); a.cyl(R, W, HAY, y=R, axis='x', seg=11); a.cyl(R*.62, W+.03, HAY2, y=R, axis='x', seg=7); return p
     p.w.cyl(R, W, HAY, y=R, axis='x', seg=14)
     for s_ in (-1, 1):
         pts = [(s_*(W/2+.012), R+(.08+.055*k)*sin(k*.9), (.08+.055*k)*cos(k*.9)) for k in range(11)]; p.w.tube(pts, .018, HAY2, seg=3, caps=False)

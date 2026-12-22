@@ -14,7 +14,7 @@ import { piece, spot, type Range } from './ring-kit';
 import { wild, type Wild } from './wilds-road';
 
 const TAU = Math.PI * 2, W90 = Math.PI / 2;
-const DIRT = withMat(Look.dirt, { col: 0x7a6048, col2: 0x44342e, variant: 'road' }), RUT = withMat(DIRT, { col: 0x3a2e2a, col2: 0x2a2224 }), EARTH = withMat(Look.dirt, { col: 0x8a6a4c, col2: 0x4a3a30 }), CONC = mat(0x8a8698, { layer: 3, m: 5, col2: 0x4c4858, gloss: 0.12 });
+const DIRT = withMat(Look.dirt, { col: 0x7a6048, col2: 0x44342e, variant: 'road' }), RUT = withMat(DIRT, { col: 0x54433a, col2: 0x33292a }), EARTH = withMat(Look.dirt, { col: 0x8a6a4c, col2: 0x4a3a30 }), CONC = mat(0x8a8698, { layer: 3, m: 5, col2: 0x4c4858, gloss: 0.12 });
 const RED = mat(0x8a3428, { layer: 16, m: 3, col2: 0x4c2420, gloss: 0.08 }), CREAM = mat(0xcfc4ae, { gloss: 0.15 }), STONE = mat(0x5a5868, { gloss: 0.1 }), PLANK = withMat(Look.wood, { col: 0xa07a50, col2: 0x5a4030 });
 
 /** One track with everything placed in metres along it and to its right. */
@@ -67,7 +67,7 @@ class Way {
   // ------------------------------------------------------------------ things to smash
   fence(s: number, half = this.w.hw + 1.4): void { this.across('fence_wood', s, half, 2.55); }
   /** Barrels go off when they are hit, so they stand at the edge: an offer, not a trap. Boxes in the middle. */
-  boom(s: number): void { const o = this.w.hw - 0.7; for (const k of [-1, 1]) { this.put('barrel', s, k * o); this.put('barrel', s + 0.9, k * (o + 0.6)); } this.across('crate', s - 0.6, 1.4, 1.4, 0, 0.2); }
+  boom(s: number): void { const o = this.w.hw + 0.1; for (const k of [-1, 1]) { this.put('barrel', s, k * o); this.put('barrel', s + 0.9, k * (o + 0.5)); } this.across('crate', s - 0.6, 1.4, 1.4, 0, 0.2); }
   bales(s: number, half = this.w.hw - 0.6, step = 1.75): void { this.across('haybale', s, half, step, W90, 0.35, () => this.r.range(0.95, 1.25)); }
   heap(s: number, off: number, n: number, type = 'haybale'): void { for (let i = 0; i < n; i++) { const a = (i / n) * TAU + s; this.put(type, s + Math.cos(a) * (i ? 1.5 + (i % 3) * 0.5 : 0), off + Math.sin(a) * (i ? 1.4 + (i % 2) * 0.7 : 0), this.r.range(0, 6), { scale: this.r.range(0.95, 1.2) }); } }
   /** A pitch with a tent or two and a fire that somebody left burning. */
@@ -142,7 +142,7 @@ export function wilds(b: WorldBuilder, kit: Kit, r: Rng): void {
     w.bales(286); w.bales(289, 3, 1.8); for (const o of [-3, 0, 3]) w.put('scarecrow', 306, o); w.put('caravan', 324, -2.6, 0.15); w.across('crate', 340, 3.4, 1.4, 0, 0.4); w.fence(358); w.ramp(378, 1.4); w.across('cone', 396, 3.4, 1.1); pump(w, 160, 26);
   }, ['amber', 'warm', 'pink', 'warm']);
   go('wild-goat', [34, 104, 184, 262, 334], (w) => {
-    w.fence(20); w.across('crate', 36, 3.2, 1.4, 0, 0.3); w.ramp(52); w.mound(76, 1.3); w.put('wreck', 96, 2.3, 0.4); w.bales(110); w.camp(128, -12, { tents: 2 }); w.across('table_umbrella', 126, 2.4, 2.4); w.fence(142); w.ramp(161, 1.3); w.across('crate', 180, 3, 1.4, 0, 0.4); w.put('scarecrow', 198, 0); w.boom(214);
+    w.fence(20); w.across('crate', 36, 3.2, 1.4, 0, 0.3); w.ramp(50); w.across('haybale', 64, 3, 1.8, W90, 0.2); w.mound(78, 1.3); w.put('wreck', 96, 2.3, 0.4); w.bales(110); w.camp(128, -12, { tents: 2 }); w.across('table_umbrella', 126, 2.4, 2.4); w.fence(142); w.ramp(161, 1.3); w.across('crate', 180, 3, 1.4, 0, 0.4); w.put('scarecrow', 198, 0); w.boom(214);
     w.fence(234); w.across('haybale', 250, 3, 1.8, W90, 0.3); w.find(262, 7.6, -0.3); w.across('crate', 274, 3, 1.4, 0, 0.4); w.boom(288); w.ramp(305, 1.2); w.across('tyre_stack', 322, 2.8, 1.3, 0, 0.2); w.put('caravan', 340, 1.9, 0.1); w.ramp(362, 1.2); w.fence(382); w.put('scarecrow', 394, -1.8);
   }, ['warm', 'sodium', 'warm', 'amber']);
   go('wild-back', [38, 110, 190, 268, 350, 412, 492], (w) => {

@@ -57,6 +57,8 @@ interface Boat { m: THREE.Object3D; x: number; z: number; h: number; v: number; 
 const BOATS: [string, number, number, number, number][] = [['ri_ship', -620, 1290, -Math.PI / 2, 3.2], ['ri_ship', 760, 1520, Math.PI / 2, 2.6], ['ri_liner', 330, 1165, Math.PI / 2 + 0.05, 2.2], ['ri_sail', -120, 985, 1.2, 1.3], ['ri_sail', 250, 1030, -1.9, 1.1], ['ri_sail', 640, 975, 2.4, 1.2], ['ri_sail', -1120, 520, 0.2, 1]];
 const BUOYS: [number, number][] = [[-240, 960], [-60, 1010], [130, 955], [360, 1015], [560, 945], [800, 1000], [-990, 60], [-1010, 300], [-985, 560]];
 
+/** [depth of the ground below the water, how light the water is there]. */
+const SHALLOW: readonly (readonly [number, number])[] = [[-0.12, 1], [0.15, 0.9], [0.6, 0.62], [1.3, 0.3], [2.4, 0]];
 /** Which 20 m cells of the map need a piece of sea: land gone or low, and not declared dry. */
 export const SEA_CELLS = Math.round((-2 * T0) / 20) ** 2;
 export function openSea(T: Terrain): Uint8Array {
@@ -78,8 +80,18 @@ export class Horizon {
     const wet = T.seaCells ?? openSea(T), open = (i: number, j: number): boolean => wet[j * n + i] > 0;
     for (let j = 0; j < n; j++) { let from = -1; for (let i = 0; i <= n; i++) { const o = i < n && open(i, j); if (o && from < 0) from = i; if (!o && from >= 0) { quad(T0 + from * S, T0 + j * S, T0 + i * S, T0 + (j + 1) * S); from = -1; } } }
     quad(-FAR, -T0, FAR, FAR); quad(-FAR, -560, T0, -T0); quad(-T0, 620, FAR, -T0); // open sea south, west and south-east
-    const v = P.length / 3, g = new THREE.BufferGeometry(), fill = (a: number[]) => { const o = new Uint8Array(v * 4); for (let i = 0; i < v; i++) o.set(a, i * 4); return o; }; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(fill([0, 127, 0, 0])), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(fill([14, 42, 60, 255]), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(fill([Kind.WATER, 255, 0, 0]), 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(fill([0, 0, 0, 0]), 4)); g.setIndex(I); g.computeBoundingSphere();
+    const flat = P.length / 3; this.shallows(P, I);
+    const v = P.length / 3, g = new THREE.BufferGeometry(), fill = (a: number[]) => { const o = new Uint8Array(v * 4); for (let i = 0; i < v; i++) o.set(a, i * 4); return o; }; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(fill([0, 127, 0, 0])), 4, true)); const col = fill([14, 42, 60, 255]), how = fill([Kind.WATER, 255, 0, 0]); for (let i = flat; i < v; i++) { const s = SHALLOW[(i - flat) % SHALLOW.length][1], k = s ** 1.5; for (const [c, to] of [[0, 46], [1, 122], [2, 132]] as const) col[i * 4 + c] += (to - col[i * 4 + c]) * k; how[i * 4 + 2] = Math.round(s * 255); }
+    g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(how, 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(fill([0, 0, 0, 0]), 4)); g.setIndex(I); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.g.gfx!.material('world')); m.name = 'sea'; m.frustumCulled = false; m.renderOrder = 2; this.root.add(m);
+  }
+  /** Along the south beach the water is light at the edge and fades into the deep: rows of points at the depths of SHALLOW. */
+  private shallows(P: number[], I: number[]): void {
+    const T = this.terrain, n = SHALLOW.length; let run = false; for (let x = T0 + 16; x < -T0; x += 8) {
+      const row: number[] = []; let z = 690, y = T.groundY(x, z), d = SHALLOW[0][0]; while (z < -T0 - 8 && row.length < n) { const z1 = z + 3, y1 = T.groundY(x, z1); while (row.length < n && y1 <= SEA_Y - d && T.solidAt(x, z1)) { row.push(y > SEA_Y - d ? z + (3 * (y - SEA_Y + d)) / (y - y1) : z1); d = SHALLOW[row.length]?.[0] ?? 0; } if (row.length && y1 > y + 0.5) row.length = 0, d = SHALLOW[0][0]; z = z1; y = y1; }
+      if (row.length < n || row[n - 1] - row[0] < 6 || T.isDry(x, row[1])) { run = false; continue; } // a quay wall has no shallows
+      const k = P.length / 3; for (let i = 0; i < n; i++) P.push(x, SEA_Y + 0.012, row[i]); if (run) for (let i = 0; i + 1 < n; i++) I.push(k - n + i, k - n + i + 1, k + i, k + i, k - n + i + 1, k + i + 1); run = true;
+    }
   }
   /** Height of the water surface here, or null on dry land. */
   waterAt(x: number, z: number): number | null {
