@@ -29,12 +29,12 @@ export const U = {
   uRefl: { value: null as THREE.Texture | null }, uReflB: { value: null as THREE.Texture | null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uMirror: { value: 0 }, uMirrorY: { value: 0 },
   uPLn: { value: 0 }, uPLp: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
   uHeadP: { value: new THREE.Vector4(0, -999, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, uHeadC: { value: c(0xfff0d0).multiplyScalar(2.2) },
-  uCam: { value: new THREE.Vector3() },
+  uCam: { value: new THREE.Vector3() }, /** The player's car, and 1 when whatever stands between it and the camera should turn see-through. */ uSee: { value: new THREE.Vector4(0, 0, 0, 0) },
 } satisfies Record<string, THREE.IUniform>;
 
 const COMMON = /* glsl */`
   uniform float uTime, uWind, uFogDen, uNight, uWet, uRain, uFlash, uLampK, uShOn, uReflOn, uMirror, uMirrorY;
-  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uCam;
+  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uCam; uniform vec4 uSee;
   uniform sampler2D uLamp; uniform vec4 uLampRect;
   vec3 toLin(vec3 s){ return s*(s*(s*.305306011+.682171111)+.012522878); }
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -142,6 +142,11 @@ const FRAG = /* glsl */`
   void main(){
     #ifdef CLIPY
       if(uMirror>.5&&vW.y<uMirrorY-.02) discard;
+    #endif
+    #if !defined(ROAD)&&!defined(TERRAIN)
+      /* see through whatever stands between the camera and the player's car: a fine screen of holes, widest in the middle */
+      if(uSee.w>.5&&uMirror<.5){ vec3 sa=vW-cameraPosition, sb=uSee.xyz-cameraPosition; float st=dot(sa,sb)/dot(sb,sb); if(st>.01&&st<.82){ float sr=.45+1.25*st, sd=length(sa-sb*st);
+        if(sd<sr&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(sr,sr*.6,sd)*.88) discard; } }
     #endif
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
     vec3 V=normalize(cameraPosition-vW); int kind=vKind; vec3 alb=vCol; float gloss=vSurf.x, glow=0.; vec3 emit=vec3(0.); float metal=0., f0=.04; float wetMask=0.;

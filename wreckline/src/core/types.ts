@@ -255,6 +255,7 @@ export interface Settings {
   steering: 'thumb' | 'tilt' | 'buttons';
   tiltSense: number; steerSense: number;
   autoGas: boolean; leftHanded: boolean;
+  /** Grips harder in town corners, catches drifts and straightens the car along the road. */ steerHelp: boolean;
   /** Strength of lamp and neon glow, 0..1, 0.5 = as designed. */ glow: number;
   /** Arrows on the road that suggest a route: 'auto' = first three races. */ routeHelp: 'auto' | 'on' | 'off';
   shake: number; slowmo: boolean; flashes: boolean; motionBlur: boolean;

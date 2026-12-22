@@ -1,15 +1,15 @@
 # WRECKLINE: Playtest round 2, v0.1
 
-Four new testers who knew nothing about round 1. Two reports are in (first-timer and bug hunter, both on touch).
+Four new testers who knew nothing about round 1. All reports are in.
 
-| Category | Round 1 average | First-timer | Bug hunter |
-|---|---|---|---|
-| Controls | 5.0 | 5 | 6 |
-| Crash satisfaction | 8.1 | 8 | 8 |
-| Clarity | 5.0 | 6 | 5 |
-| Variety | 7.6 | 8 | 8 |
-| Looks | 7.0 | 8 | 7 |
-| One more run | 6.8 | 7 | 7 |
+| Category | Round 1 average | First-timer | Bug hunter | Explorer | Score chaser | Round 2 average |
+|---|---|---|---|---|---|---|
+| Controls | 5.0 | 5 | 6 | 6 | 6 | **5.8** |
+| Crash satisfaction | 8.1 | 8 | 8 | 8 | 8 | **8.0** |
+| Clarity | 5.0 | 6 | 5 | 5 | 5 | **5.3** |
+| Variety | 7.6 | 8 | 8 | 7 | 8 | **7.8** |
+| Looks | 7.0 | 8 | 7 | 7 | 8 | **7.5** |
+| One more run | 6.8 | 7 | 7 | 6 | 7 | **6.8** |
 
 ## What must change (owner)
 **Lead: steering, camera, picture**
@@ -44,3 +44,37 @@ Four new testers who knew nothing about round 1. Two reports are in (first-timer
 23. UI7 The held steering pad covers the ranking list.
 24. UI8 The arrow label prints through the event title at GO; boost bar runs into three-digit speeds; "60 YD" sits on the objective.
 25. UI9 Best time slower than the time just driven (rounding). Map filters empty the small map in the crash list. A dark backing behind the top row of the main menu. Long race texts touch the stars. With a mouse the first click only selects.
+
+## From the explorer and the score chaser (added later)
+**Lead**
+- L6 ENTER is printed on START, RACE and CRASH prompts but banks the chain instead. ENTER = confirm.
+- L7 HIT ANY CAR TO SAVE IT did not save the chain although the wreck slid into a car. Any touch counts.
+- L8 Set pieces you fired are often not seen (Dam Gate, The Last Scoop). A clear look at them.
+
+**race-mode**
+- RA8 Winning has no finish moment. At the line: big 1ST (or your place), slow motion, crowd noise, the beaten rival says something; then the results.
+- RA9 Gaps swing too much (17.1 to 10.9 s in one second). Catch-up must stay believable: rivals change pace, gaps never jump, and the shown gap is smoothed.
+- RA10 TURN AROUND in free roam: never while a side job runs, and only for a goal the player set. While a job runs the arrow points to the job.
+- RA11 The offer H CHALLENGE THEM vanishes too fast and pressing H did nothing. Keep it up at least 3 s, accept with a clear answer.
+- RA12 A wreck in free roam puts you back near the same spot, facing the same way, not in a tunnel far off.
+- RA13 A race started from free roam needs BACK TO ROAM in pause and result, and the city stays as you left it.
+- RA2 (more detail) Manual RESET is a free repair that keeps the chain. It now fumbles the chain (half is banked) and does not repair.
+- RA14 Show the distance left along the route, not as the crow flies: it went up while the tester drove correctly. Put it in the view for ui.
+
+**ui**
+- UI10 Name every gain: a short word beside each number (NEAR MISS +504), and NEW when it raises the multiplier.
+- UI11 Results: how far short of your best (77,847 SHORT OF YOUR BEST) next to RETRY.
+- UI12 Crash list: first click selects, for mouse too. JUMP THERE is the big button, DRIVE THERE the small one.
+- UI13 PRESS LIGHTS becomes the key or button really shown (ENTER, TAP CRASH).
+- UI14 The chosen crash pillar carries its name; others are dimmed. Objective text names the site.
+- UI15 Long names fit the DROP IT button (QUARRY CHIMNE).
+
+**crash-mode**
+- CR5 Following the plan pays under 4 % of the bill. Each step should raise the multiplier.
+- CR6 DONE and DETONATE swap in the same corner; ENTER always ends the run, X always detonates.
+
+**map-ring**
+- M5 The ground between districts is dark and empty: cross-country tracks with lamps, ramps, wrecks and finds.
+- M6 Backs of ring billboards are plain black boards.
+- M7 The sea shows flat, bright blue, hard-edged slabs near the beach (foam strips). Soft edge, moving foam, shallow colour.
+- M8 Docks: the car gets stuck among crane legs and containers near Mind the Forks.

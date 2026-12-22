@@ -56,7 +56,7 @@ export class Car implements Vehicle {
   mountY = 1; droop = 0.127; travel = 0.34;
   plane = new Float32Array(16); surf = new Array<SurfaceKind>(4).fill('asphalt'); hit = new Uint8Array(4); comp = new Float32Array(4);
   gn: V3 = { x: 0, y: 1, z: 0 }; surfGrip = 1; surfDrag = 0;
-  clock = 0; steerS = 0; pivotT = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
+  clock = 0; steerS = 0; pivotT = 0; /** Steering help 0 or 1, and the heading of the road here (NaN = none). Set by vehicles.ts for the player. */ help = 0; roadH = NaN; easeT = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
   driftDir = 0; driftMax = 0; driftSum = 0; driftHold = 0; recover = 0; kickT = 0; kickA = 0; spinTurn = false; driftHeld = false; brakeT = 0;
   airY = 0; airMinV = 0; airSpin = 0; jumped = false; landT = 0; wasGrounded = 4;
   wallT = 0; wallN = v3(); wallSide = 0; touching = 0; scrapeT = 0; worldHitT = 0;
@@ -250,8 +250,9 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     LV.x += fx * (vF - vF0) + rx * (vL - vL0); LV.y += fy * (vF - vF0) + ry * (vL - vL0); LV.z += fz * (vF - vF0) + rz * (vL - vL0); turn(n, w - w0);
     v.yawRate = w; v.accF = 0; v.accR = 0; return;
   }
-  const ctl = 1 - 0.88 * clamp01(v.stun / 0.4), wf = GF[n4] * ctl, wet = v.surfDrag > 0.3 ? 0.5 + 0.5 * v.wetGrip : v.wetGrip;
-  const sp = Math.sqrt(vF * vF + vL * vL), grip = h.grip * v.surfGrip * wet * downforce(sp);
+  const sp = Math.sqrt(vF * vF + vL * vL), town = v.help * clamp01((66 - sp) / 26);                      // help: full up to 40 m/s, gone at 66
+  const ctl = 1 - 0.88 * clamp01(v.stun / 0.4), wf = GF[n4] * ctl, wet0 = v.surfDrag > 0.3 ? 0.5 + 0.5 * v.wetGrip : v.wetGrip, wet = wet0 + (1 - wet0) * 0.5 * town;
+  const grip = h.grip * v.surfGrip * wet * downforce(sp) * (1 + 0.45 * town);
   const boosting = v.boosting;
 
   // Steering wheel: quick to turn in, quicker to let go. A bent car pulls a little.
@@ -286,9 +287,11 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     const hold = inp.drift ? 0.12 : 0;
     let want = s > 0.12 ? 0.42 + v.geom.tail + s * 0.36 + hold : s > -0.12 ? 0.40 - v.driftHold * 1.3 : 0.12 + s * 0.3 - v.driftHold * 0.6;
     want = clamp(want, -0.1, 0.98); if (inp.throttle < 0.1 && !boosting) want *= 0.75;
-    const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / 0.42, -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf;
-    const turnV = ac / Math.max(9, sp);                                        // how fast the path bends
-    const rate = clamp(turnV + (want - beta) * 5, -2.6, 3.3);
+    // With help the path keeps up with the nose, and letting go sends the car where it points.
+    const caught = town > 0 && s < 0.12 && s > -0.4 && beta > 0; if (town > 0) want = Math.min(want, 0.98 - 0.34 * town);
+    const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / (0.42 - 0.12 * town), -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf * (1 + 0.55 * town);
+    const turnV = ac / Math.max(9, sp) + (caught ? 3.4 * town : 0);              // how fast the path bends
+    const rate = caught ? 0.25 : clamp(turnV + (want - beta) * 5, -2.6, 3.3);
     w += (-dir * rate - w) * Math.min(1, 9 * dt * wf);
     // Speed: tyres scrub, the engine makes most of it back.
     const eng = boosting ? h.boostAccel * 0.6 : inp.throttle * h.accel * 0.42, scrub = (1.4 + sp * 0.08) * clamp(beta / 0.6, 0.25, 1.3) + brakeIn * (v.driftTime > 0.3 ? 11 : 2) + v.surfDrag;
@@ -305,6 +308,9 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     if (handbrake) yawMax = 3.3;
     let want = -st * yawMax * (vF < -0.3 ? -1 : 1);
     if (inp.brake > 0.1 && av > 12) want *= 0.8;
+    // Hands off the wheel: the car lines up with the street it is on. Any steering switches this off at once.
+    v.easeT = Math.abs(inp.steer) < 0.1 ? v.easeT + dt : 0;
+    if (v.help > 0 && v.easeT > 0.06 && vF > 9 && n4 >= 3 && v.stun <= 0 && v.roadH === v.roadH) { let d = v.roadH - Math.atan2(-fx, -fz); d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); if (Math.abs(d) < 0.62) want += clamp(d * 2.6, -0.75, 0.75) * Math.min(1, v.easeT * 5) * v.help; }
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
     w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : 9.5 / Math.sqrt(Math.max(1, v.massNow))) * dt * wf);
     // Sideways slip is eaten by the tyres up to the grip limit. Most of the speed it costs is given back: forgiving.
@@ -323,7 +329,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
 
   // ---- weight: the body squats, dives and leans because the tyre force acts below its centre of mass
   const af = clamp(v.drifting ? a : (vF - vF0) / dt, -32, 32); v.accF += (af - v.accF) * Math.min(1, 14 * dt); v.accR += (clamp(aL, -30, 30) - v.accR) * Math.min(1, 12 * dt);
-  const roll = -v.accR * 0.42 * v.geom.leanRoll * dt * wf, pitch = v.accF * 0.95 * v.geom.leanPitch * dt * wf;
+  const roll = -v.accR * (0.42 - 0.12 * town) * v.geom.leanRoll * dt * wf, pitch = v.accF * 0.95 * v.geom.leanPitch * dt * wf;
   turn(v.fwd, roll * v.invI.z); turn(v.right, pitch * v.invI.x);
   // Extra calm in pitch and roll, more right after a landing, so it never porpoises.
   const calm = Math.min(1, (v.landT > 0 ? 5 : 1.6) * dt * ctl), wp = AV.x * v.right.x + AV.y * v.right.y + AV.z * v.right.z, wr = AV.x * v.fwd.x + AV.y * v.fwd.y + AV.z * v.fwd.z;

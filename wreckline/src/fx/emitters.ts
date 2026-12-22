@@ -11,11 +11,11 @@ import { clamp01, headingOf, lerp, rotate, smooth } from '../core/math';
 import type { Bursts } from './bursts';
 import { D, type Decals } from './decals';
 import { T, type Sprites } from './sprites';
-import { detail, rr, sgn } from './shared';
+import { detail, rr, seaAt, sgn } from './shared';
 
 const RANGE = 130, GLOW_RANGE = 170, v = (): V3 => ({ x: 0, y: 0, z: 0 });
 interface Meta { rear: V3[]; exhaust: V3[]; lamps: V3[]; tails: V3[]; hood: V3; hx: number; hz: number }
-interface VState { v: Vehicle; seen: number; smoke: number; spray: number; dmg: number; fire: number; spark: number; ember: number; boost: number; seed: number; skid: { x: number; y: number; z: number; sx: number; sz: number; on: boolean; k: number }[]; flame: ReturnType<Game['gfx']['light']> | null }
+interface VState { v: Vehicle; seen: number; smoke: number; spray: number; dmg: number; fire: number; spark: number; ember: number; boost: number; seed: number; skid: { x: number; y: number; z: number; sx: number; sz: number; on: boolean; k: number }[]; flame: ReturnType<Game['gfx']['light']> | null; /** Lies in the sea; steam for so many seconds more. */ wet: boolean; steam: number; puff: number }
 interface Source { kind: 'burn' | 'geyser' | 'arc'; p: V3; left: number; total: number; k: number; acc: number; next: number; lit: number }
 
 export class Emitters {
@@ -34,7 +34,7 @@ export class Emitters {
     } catch { m = { rear: [{ x: -.8, y: 0, z: 1.3 }, { x: .8, y: 0, z: 1.3 }], exhaust: [{ x: -.4, y: .35, z: 2.3 }], lamps: [{ x: -.55, y: .65, z: -2.3 }, { x: .55, y: .65, z: -2.3 }], tails: [{ x: -.6, y: .75, z: 2.3 }, { x: .6, y: .75, z: 2.3 }], hood: { x: 0, y: 1, z: -1.2 }, hx: 1, hz: 2.4 }; }
     this.metas.set(model, m); return m;
   }
-  private state(c: Vehicle): VState { let s = this.st.get(c.id); if (!s || s.v !== c) { s = { v: c, seen: 0, smoke: 0, spray: 0, dmg: 0, fire: 0, spark: 0, ember: 0, boost: 0, seed: Math.random(), skid: [0, 1].map(() => ({ x: 0, y: 0, z: 0, sx: 0, sz: 0, on: false, k: 0 })), flame: null }; this.st.set(c.id, s); } s.seen = this.frame; return s; }
+  private state(c: Vehicle): VState { let s = this.st.get(c.id); if (!s || s.v !== c) { s = { v: c, seen: 0, smoke: 0, spray: 0, dmg: 0, fire: 0, spark: 0, ember: 0, boost: 0, seed: Math.random(), skid: [0, 1].map(() => ({ x: 0, y: 0, z: 0, sx: 0, sz: 0, on: false, k: 0 })), flame: null, wet: false, steam: 0, puff: 0 }; this.st.set(c.id, s); } s.seen = this.frame; return s; }
   /** Place of a point fixed to the car, in the world, at the drawn (blended) pose. */
   private at(p: V3, out: V3): V3 { rotate(out, this.Q, p); out.x += this.P.x; out.y += this.P.y; out.z += this.P.z; return out; }
 
@@ -111,6 +111,10 @@ export class Emitters {
         else { const j = sp.add(T.DROP, x + sgn() * .12, this.w.y + .1, z + sgn() * .12, c.vel.x * .74 + sgn() * 2.2, rr(1.5, 6) * (.5 + ws * .6), c.vel.z * .74 + sgn() * 2.2, rr(.25, .6), rr(.010, .024), .010, .9, .96, 1, .8, .6, 14); sp.streak(j, .026, this.w.y - .5); } }
       if (slip > .35 && Math.random() < dt * 20 * B) { this.at(m.rear[Math.random() < .5 ? 0 : 1], this.w); this.de.mark(D.RIPPLE, this.w.x, this.w.y, this.w.z, .9, .4, 0, 0, 0, .7); }
     }
+    // water puts it out: a hiss and white steam instead of fire
+    const hot = c.wrecked || c.health < .3; if (hot && (this.frame + c.id) % 6 === 0) { const y = seaAt(g, c.pos), was = s.wet; s.wet = y !== null; if (s.wet && !was) { s.steam = 3.4; g.audio?.play('water_hydrant', { pos: c.pos, vol: .7, rate: 1.7 }); } } else if (!hot) s.wet = false;
+    if (s.steam > 0) { s.steam -= dt; s.puff += dt * 34 * clamp01(s.steam / 2) * B; while (s.puff > 1) { s.puff--; const sz = rr(.5, .9); sp.add(T.SMOKE, c.pos.x + sgn() * m.hx, c.pos.y + .7, c.pos.z + sgn() * m.hz * .7, sgn() * .7, rr(2.2, 4.2), sgn() * .7, rr(.9, 1.9), sz * .6, sz * 3, .86, .9, .95, .4, .9, -.5); } }
+    if (s.wet) return;
     // damage smoke, then fire
     const mine = c.wrecked && c.id === PLAYER ? .4 : 1, hurt = c.wrecked ? 1 : smooth(.55, .12, c.health); // you still have to see where your own wreck is going
     if (hurt > .02) {

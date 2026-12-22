@@ -32,6 +32,7 @@ import { clamp, damp } from './core/math';
 import { createRivals } from './rivals/rivals';
 import { createPowerups } from './powerups/powerups';
 import { createTasks } from './tasks/tasks';
+import { paintNumbers } from './tasks/economy';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
 /** Each district may add breakable things and set pieces. They must be known before a baked map refers to them. */
@@ -72,12 +73,13 @@ export class WreckGame implements Game {
     ev.on('smash', (e) => { if (e.instigator === 1) this.haptics.pulse(e.big ? .7 : .35, e.big ? 45 : 18); });
   }
   private leanT = 0;
-  /** Thumb steering with automatic gas: holding the thumb hard over at speed also slows the car, because nobody has a third hand for the brake. */
+  /** Steering help: full lock at speed also slows the car. Strongest with thumb steering and automatic gas, because nobody has a third hand for the brake. */
   private easeCorner(p: Vehicle): void {
-    const i = p.input, s = this.settings.v, on = this.input.device === 'touch' && s.autoGas && !this.input.override && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27; this.leanT = on ? this.leanT + STEP : 0;
-    if (this.leanT > .12) { i.throttle = 0; i.brake = Math.max(i.brake, .48 * clamp((p.fwdSpeed - 26) / 12, 0, 1)); } // under 0.5: more would start a drift
+    const i = p.input, s = this.settings.v, auto = this.input.device === 'touch' && s.autoGas, on = (auto || s.steerHelp) && !this.input.override && i.brake < .1 && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27; this.leanT = on ? this.leanT + STEP : 0;
+    if (this.leanT > (auto ? .1 : .2)) { i.throttle = Math.min(i.throttle, auto ? 0 : .35); i.brake = (auto ? .48 : .3) * clamp((p.fwdSpeed - 25) / 12, 0, 1); } // under 0.5: more would start a drift
   }
-  paint(): void { const p = this.vehicles.player, c = this.save.d.paint[p.def.id]; if (!c) return; const n = (h: string) => parseInt(h.replace('#', ''), 16); p.paint = n(c.a); p.paint2 = n(c.b); p.glow = n(c.glow); }
+  /** The player's car in the colours of its save, or as it left the factory. The garage uses the same numbers. */
+  paint(): void { const p = this.vehicles.player; Object.assign(p, paintNumbers(this.save.d, p.def.id)); }
 
   startRun(mode: ModeId, eventId?: string): void {
     this.rng.seed((this.seed = (this.seed * 48271) % 2147483647)); this.time.now = 0; this.acc = 0; this.paused = false; this.playing = true;

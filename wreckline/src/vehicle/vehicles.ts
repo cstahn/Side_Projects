@@ -329,6 +329,13 @@ export function createVehicles(g: Game): Vehicles {
     if (v.kind === 'player') auto = true; self.place(v, p, head, 10, true); auto = false;
   }
   let auto = false;
+  /** Steering help: which way does the street run a moment ahead of the player? */
+  const RP = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, AH = { x: 0, y: 0, z: 0 };
+  function guide(v: Car): void {
+    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded < 3) return;
+    const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
+    g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
+  }
   function checkStuck(v: Car, dt: number): void {
     if (!v.hero) return;
     const bottom = floorY(v); if (v.pos.y < bottom) { if (v.wrecked && v.kind === 'player' && !self.autoReset) return; rescue(v); return; }
@@ -348,6 +355,21 @@ export function createVehicles(g: Game): Vehicles {
       if (v.pos.y < floor) { const w = g.world as unknown as { skyway?: { nearestLane(p: V3, d: number): { lane: Lane; s: number } | null; laneAt(l: Lane, s: number, o: { pos: V3; dir: V3 }): void } }, n = w.skyway?.nearestLane(v.pos, 14); if (n) { w.skyway!.laneAt(n.lane, n.s, deep); floor = Math.min(floor, deep.pos.y - 12); } } // tunnels and mines run far below the land
       return floor;
     } catch { return -150; }
+  }
+
+  /**
+   * Nitro in races. HOLD = burn, let go = stop, and what is left stays in the bar. BRAKE and DRIFT put it out at once. The bar has three parts of
+   * 2.4 s each; a full slipstream ring burns first and costs nothing. (sim.ts gives a burning car its extra push for as long as `shotT` runs, so all
+   * this has to do is keep that alive for one more step at a time, and never let sim.ts see a fresh press of its own.)
+   */
+  const burst = new WeakMap<Car, { free: number; cold: number }>();
+  function nitro(v: Car, dt: number): void {
+    let b = burst.get(v); if (!b) burst.set(v, (b = { free: 0, cold: 9 })); const I = v.input, was = v.shotT > 0; b.cold = was ? 0 : b.cold + dt;
+    let on = I.boost && v.driven && v.stun < 0.3 && I.brake < 0.1 && !I.drift && !v.drifting;
+    if (on && !was && v.slipReady > 0) { v.slipReady = 0; b.free = SHOT.slipSeconds; v.slipsUsed++; } if (!on) b.free = 0;
+    if (on && b.free > 0) b.free -= dt; else if (on) { on = v.boost > (was ? 0 : 0.03); if (on) v.boost = Math.max(0, v.boost - (dt * SHOT.cost) / (SHOT.seconds * v.up_nitro)); }
+    v.boostHeld = true; v.shotLen = 1; v.shotT = on ? dt * 2 : 0; if (!on || was) return; v.shotsFired++;
+    if (b.cold > 1.2 && v.grounded > 1 && v.fwdSpeed > 2 && v.fwdSpeed < v.h.boostSpeed) { v.body.linvel(LVa); LVa.x += v.fwd.x * SHOT.kick; LVa.z += v.fwd.z * SHOT.kick; v.body.setLinvel(LVa, true); } // the kick in the back, but not for hammering the button
   }
 
   /** Slipstream for racers: works for everybody the same. */
@@ -409,7 +431,8 @@ export function createVehicles(g: Game): Vehicles {
     },
     fixedUpdate(dt) {
       const t0 = performance.now(); frame++; if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
-      for (let i = 0; i < list.length; i++) stepCar(list[i], env, dt);
+      if (frame % 3 === 0 && player) guide(player);
+      for (let i = 0; i < list.length; i++) { const v = list[i]; if (v.shotMode) nitro(v, dt); stepCar(v, env, dt); }
       stats.ms = performance.now() - t0;
     },
     postPhysics(dt) {

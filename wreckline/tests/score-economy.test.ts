@@ -70,7 +70,7 @@ describe('cars, paint, upgrades', () => {
     expect(upgradeEffect()).toEqual({ engine: 1, armour: 1, nitro: 1 }); expect(upgradeEffect(s.d.upgrades.rivet).engine).toBeCloseTo(1.1); expect(buyUpgrade(s, 'vesper', 'engine')).toBe(false); s.d.scrap = 10; expect(buyUpgrade(s, 'rivet', 'nitro')).toBe(false); expect(s.d.scrap).toBe(10);
   });
   test('paint: stock is free, others cost once, locked and unaffordable ones are refused', () => {
-    const s = createSave(null); s.d.scrap = 70; expect(paintPrice(s.d, 'rivet', 'a', 'sodium')).toBe(0); expect(buyPaint(s, 'rivet', 'a', 'pool')).toBe(true); expect(s.d.scrap).toBe(10); expect(paintPrice(s.d, 'rivet', 'a', 'pool')).toBe(0); expect(buyPaint(s, 'rivet', 'a', 'stop')).toBe(false);
-    s.d.scrap = 9999; expect(buyPaint(s, 'rivet', 'a', 'trophy')).toBe(false); expect(buyPaint(s, 'pico', 'a', 'stop')).toBe(false); expect(buyPaint(s, 'rivet', 'glow', 'none')).toBe(true); expect(paintNumbers(s.d, 'rivet')).toEqual({ paint: 0x0fb4d8, paint2: 0x14142a, glow: 0 });
+    const s = createSave(null); s.d.scrap = 70; expect(paintPrice(s.d, 'rivet', 'a', 'exit')).toBe(0); expect(buyPaint(s, 'rivet', 'a', 'pool')).toBe(true); expect(s.d.scrap).toBe(10); expect(paintPrice(s.d, 'rivet', 'a', 'pool')).toBe(0); expect(buyPaint(s, 'rivet', 'a', 'stop')).toBe(false);
+    s.d.scrap = 9999; expect(buyPaint(s, 'rivet', 'a', 'trophy')).toBe(false); expect(buyPaint(s, 'pico', 'a', 'stop')).toBe(false); expect(buyPaint(s, 'rivet', 'glow', 'none')).toBe(true); expect(paintNumbers(s.d, 'rivet')).toEqual({ paint: 0x0fb4d8, paint2: 0xe9e6f2, glow: 0 });
   });
 });

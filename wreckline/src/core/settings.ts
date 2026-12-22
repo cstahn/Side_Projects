@@ -22,7 +22,7 @@ const browserEnv = (): Env => {
 /** Sensible for a first-time phone player. Someone who asked their phone for less motion gets a calmer game. */
 export const defaultSettings = (env: Env = browserEnv()): Settings => ({
   steering: 'thumb', tiltSense: 1, steerSense: 1,          // senses are multipliers, 1 = normal
-  autoGas: true, leftHanded: false,
+  autoGas: true, leftHanded: false, steerHelp: true,
   glow: 0.5, routeHelp: 'auto',
   shake: env.reducedMotion ? 0.3 : 1, slowmo: true, flashes: !env.reducedMotion, motionBlur: !env.reducedMotion,
   music: 0.7, sfx: 0.9, haptics: true,

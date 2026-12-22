@@ -10,9 +10,10 @@ import { Layer } from '../core/contracts';
 import { PartState, type GameSystem, type Q4, type V3, type Vehicle } from '../core/types';
 import { clamp, lerp, rotate, slerp } from '../core/math';
 import { applyDent, DENT_RING, PART, restoreMesh } from './damage';
-import { identityParts, midnight, PARTS } from '../render/midnight';
+import { identityParts, midnight, PARTS, U } from '../render/midnight';
 
 /** Layer bits of the shadow map and the road mirror (render/gfx.ts). Both are blurred: other cars use the simple body there. */ const SHADOW = 1 << 1, MIRROR = 1 << 3, MIRROR_LO = 9;
+/** The player's own car never turns see-through. */ const SOLID = { value: new THREE.Vector4(0, 0, 0, 0) };
 const LO_DIST = 38, POD_MAX = 40, DROPS = 16;
 const M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color(), SPH = new THREE.Sphere(), FR = new THREE.Frustum(), PV = new THREE.Matrix4();
 const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
@@ -65,7 +66,7 @@ export class VehicleView implements GameSystem {
   }
   private take(v: Vehicle): Body {
     let b = this.byV.get(v); if (b) return b; const l = this.pool(v.def.model); b = l.find((x) => !x.owner); if (!b) l.push((b = this.make(v.def.model)));
-    b.owner = v; b.restore(); b.seen = Math.max(0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); return b;
+    b.owner = v; b.mat.uniforms.uSee = v.kind === 'player' ? SOLID : U.uSee; b.restore(); b.seen = Math.max(0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); return b;
   }
   private release(v: Vehicle, b: Body): void { b.owner = null; b.mesh.visible = false; if (b.lo) b.lo.visible = false; this.byV.delete(v); for (const d of this.drops) if (d.from === b) this.hide(d); }
   /** One draw call per model. `shade`: only seen by the shadow map, always the simple body. */

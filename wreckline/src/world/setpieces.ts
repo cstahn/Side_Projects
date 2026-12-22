@@ -101,7 +101,7 @@ export class SetPieces implements ISetPieces {
   update(_dt: number, realDt: number, alpha: number): void { if (++this.stageT % 8 === 0) this.stage(); for (const p of this.pieces) p.draw(alpha); if (this.lookT > 0 && (this.lookT -= realDt) <= 0) this.look(null); }
   // the camera glances at what you just set off, then lets go
   private lookT = 0; private mine: V3 | null = null;
-  private glance(p: SetPiece): void { const v = this.g.vehicles?.player; if (!v) return; const d = Math.hypot(v.pos.x - p.info.pos.x, v.pos.z - p.info.pos.z); if (d < 25 || d > 280) return; this.look({ x: p.info.pos.x, y: p.info.pos.y + 14, z: p.info.pos.z }); this.lookT = 1.1; }
+  private glance(p: SetPiece): void { const v = this.g.vehicles?.player; if (!v) return; const d = Math.hypot(v.pos.x - p.info.pos.x, v.pos.z - p.info.pos.z); if (d < 25 || d > 280) return; this.look({ x: p.info.pos.x, y: p.info.pos.y + 14, z: p.info.pos.z }); this.lookT = 1.8; }
   private look(at: V3 | null): void { const c = this.g.camera; if (!c) return; if (at) { this.mine = at; c.focus = at; } else if (this.mine) { if (c.focus === this.mine) c.focus = null; this.mine = null; } }
 }
 export function createSetPieces(g: Game): SetPieces { return new SetPieces(g); }

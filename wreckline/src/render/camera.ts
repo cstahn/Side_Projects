@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Game, ICameraRig } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { V3 } from '../core/types';
+import { U } from './midnight';
 import { clamp, damp, headingOf, lerp, slerp, smooth, wrapPi } from '../core/math';
 
 const noise = (t: number, s: number) => Math.sin(t * 1.0 + s) * .5 + Math.sin(t * 2.3 + s * 1.7) * .3 + Math.sin(t * 4.1 + s * 2.9) * .2;
@@ -27,7 +28,8 @@ export class CameraRig implements ICameraRig {
   reset(): void { this.trauma = 0; this.kickV.set(0, 0, 0); this.focus = null; this.mode = 'chase'; this.cut(); }
 
   update(dt: number, realDt: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (this.mode === 'free' || !v) return;
+    const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), g.playing && this.mode !== 'hood' && d > 2.5 && d < 32 ? 1 : 0); }
+    if (this.mode === 'free' || !v) return;
     // in slow motion the camera keeps some of its own speed so it feels alive
     const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
     const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);
@@ -59,9 +61,9 @@ export class CameraRig implements ICameraRig {
     this.p.set(this.o.x + this.d.x * reach, this.o.y + this.d.y * reach + (1 - this.back) * .5 + this.dipY * .5, this.o.z + this.d.z * reach); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6 && ip.y > gy - 1.2) this.p.y = gy + .55; // not when the car itself is underneath (tunnels, under the pier)
     const ahead = 2.2 + sp * .05; this.at.set(ip.x - sy * ahead * (this.mode === 'wreck' ? .2 : 1), ip.y + aimUp * big + this.dipY, ip.z - cy * ahead * (this.mode === 'wreck' ? .2 : 1));
     if (this.mode === 'hood') { const f = v.fwd; this.p.set(ip.x + f.x * .3, ip.y + 1.12, ip.z + f.z * .3); this.at.set(ip.x + f.x * 12, ip.y + 1.0 + f.y * 12, ip.z + f.z * 12); }
-    this.focusK = damp(this.focusK, this.focus ? 1 : 0, 3, realDt); if (this.focus && this.focusK > .01) this.at.lerp(this.tmp.set(this.focus.x, this.focus.y, this.focus.z), this.focusK * .32);
+    this.focusK = damp(this.focusK, this.focus ? 1 : 0, 3, realDt); if (this.focus && this.focusK > .01) this.at.lerp(this.tmp.set(this.focus.x, this.focus.y, this.focus.z), this.focusK * .5);
     if (this.mode !== 'hood') { // whatever else is going on, the car stays in the picture
-      const ax = this.at.x - this.p.x, az = this.at.z - this.p.z, ay = this.at.y - this.p.y, cx = ip.x - this.p.x, cz = ip.z - this.p.z, cyy = ip.y + .6 - this.p.y, off = wrapPi(Math.atan2(ax, az) - Math.atan2(cx, cz)), lim = .30, pa = Math.atan2(ay, Math.hypot(ax, az)), pc = Math.atan2(cyy, Math.hypot(cx, cz)), over = pa - pc;
+      const ax = this.at.x - this.p.x, az = this.at.z - this.p.z, ay = this.at.y - this.p.y, cx = ip.x - this.p.x, cz = ip.z - this.p.z, cyy = ip.y + .6 - this.p.y, off = wrapPi(Math.atan2(ax, az) - Math.atan2(cx, cz)), lim = lerp(.30, .46, this.focusK), pa = Math.atan2(ay, Math.hypot(ax, az)), pc = Math.atan2(cyy, Math.hypot(cx, cz)), over = pa - pc;
       if (Math.abs(off) > lim || over > .36 || over < -.36) { const h = Math.atan2(cx, cz) + clamp(off, -lim, lim), e = pc + clamp(over, -.36, .36), D = Math.hypot(ax, ay, az), c = Math.cos(e); this.at.set(this.p.x + Math.sin(h) * c * D, this.p.y + Math.sin(e) * D, this.p.z + Math.cos(h) * c * D); }
     }
     this.roll = damp(this.roll, clamp(-v.latSpeed * .0035 - v.input.steer * smooth(15, 60, sp) * .022, -.07, .07), 4, cdt);

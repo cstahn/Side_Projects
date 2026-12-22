@@ -111,6 +111,8 @@ class ScoreSystem implements Score, HeldSink {
     if (now > was) this.g.events.emit('mayhem', { cells: now });
   }
 
+  /** Pressing RESET is no free repair: the open chain is fumbled, half of it is banked. */
+  fumble(): void { if (this.c.active && !this.c.atRisk) this.settle(CHAIN.fumble, true); }
   /** One free roam, interrupted by a crash or a race, goes on with the points it had. */
   carry(total: number): void { this.total = Math.max(0, Math.round(total) || 0); }
 
@@ -366,9 +368,9 @@ class ScoreSystem implements Score, HeldSink {
     // in Pile-Up the wreck is the whole point, so nothing is ever at risk there. Nor when you took a big one down in the same crash.
     if (this.c.active && this.g.modes?.view?.mode !== 'pileup' && this.clock - this.bigAt > WRECKED.crash) this.c.atRisk = true;
   }
-  /** The player's wreck touched someone. Only rivals and heavies count without being wrecked themselves. */
+  /** The player's wreck touched someone: that saves the chain. Whoever wrecked us, or was part of the same crash, counts after a moment. */
   private tryTouchBack(o: Vehicle, f: number, pos: V3): void {
-    if (this.downT > WRECKED.aftertouch || (o.kind !== 'rival' && !o.heavy) || this.paidBack.includes(o)) return;
+    const small = o.kind !== 'rival' && !o.heavy; if (this.downT > WRECKED.aftertouch || this.paidBack.includes(o) || (small && !this.c.atRisk)) return; // any car saves the chain; ordinary ones pay nothing more after that
     if ((o.id === this.culprit || this.tangle.includes(o)) && this.downT < WRECKED.sameCar) return; // still tangled up with it
     this.payback(o, o.def.value * PAY.paybackTouch * f, pos);
   }

@@ -22,7 +22,7 @@
 | `pickups` | 3 to 6, on or 1 to 3 m beside the line, `up` = metres above ground (default 1.1; put some in the jump). `cash` $100,000, `x2`/`x3` add 1/2 to the multiplier, `boom` = detonator ready at once and bigger, `traffic` = heavy traffic for the whole run |
 | `feed`, `heavies` | 1 = a pod about every 0.8 s over all lanes. 0.6 for tight places, 1.5 for a motorway. `heavies` 0.05 to 0.3 |
 | `medals` | See tuning |
-| `level` | 1 opens at once. Higher: that player level, or 2 medal points per level above 1 |
+| `level` | 1 to 3, how demanding it is. Locks nothing: every site is open from the beginning |
 
 ## What makes a site good
 - One **star attraction** that multiplies the bill (set piece or explosives) reachable by a steered wreck or by the second blast, not by the first hit.

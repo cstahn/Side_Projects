@@ -89,7 +89,7 @@ export const eventOpen = (d: SaveData, id: string) => { const e = EVENTS.find((x
 export interface Paint { id: string; name: string; hex: string; price: number; level: number }
 const P = (id: string, name: string, hex: string, price = 0, level = 1): Paint => ({ id, name, hex, price, level });
 export const PAINTS: readonly Paint[] = [
-  P('sodium', 'Street Lamp', '#ff7a1a'), P('ink', 'Wet Tarmac', '#14142a'), P('bone', 'Bone', '#e9e6f2'), P('steel', 'Bare Steel', '#8b90a8'),
+  P('exit', 'Fire Exit', '#ff5a3c'), P('sodium', 'Street Lamp', '#ff7a1a'), P('ink', 'Wet Tarmac', '#14142a'), P('bone', 'Bone', '#e9e6f2'), P('steel', 'Bare Steel', '#8b90a8'),
   P('stop', 'Stop Light', '#e3182f', 60), P('pool', 'Night Pool', '#0fb4d8', 60), P('volt', 'High Voltage', '#f5e11c', 60), P('moss', 'Dock Moss', '#2f7d4f', 60),
   P('plum', 'Bruised Plum', '#5a2a9c', 120, 4), P('flamingo', 'Lawn Flamingo', '#ff4f9e', 120, 5), P('mint', 'Mint Condition', '#5fe8bd', 120, 8),
   P('petrol', 'Petrol', '#0b5563', 180, 10), P('rust', 'Honest Rust', '#9c4722', 180, 12), P('toxic', 'Toxic Asset', '#a6ff1f', 240, 14),
@@ -102,7 +102,7 @@ export const GLOWS: readonly Paint[] = [
 ];
 export type PaintSlot = 'a' | 'b' | 'glow';
 export const STOCK: Record<string, { a: string; b: string; glow: string }> = {
-  rivet: { a: '#ff7a1a', b: '#14142a', glow: '#29e0ff' }, pico: { a: '#f5e11c', b: '#14142a', glow: '#ff2e9a' },
+  rivet: { a: '#ff5a3c', b: '#e9e6f2', glow: '#29e0ff' }, pico: { a: '#f5e11c', b: '#14142a', glow: '#ff2e9a' },
   tusk: { a: '#e3182f', b: '#e9e6f2', glow: '#ffb52e' }, vesper: { a: '#5a2a9c', b: '#b7a6ff', glow: '#9a5cff' },
   dunerat: { a: '#5fe8bd', b: '#14142a', glow: '#7dff6a' }, ballast: { a: '#8b90a8', b: '#ffb719', glow: '#ffb52e' },
   switchblade: { a: '#07070d', b: '#e3182f', glow: '#ff3b2f' }, lastsupper: { a: '#e9e6f2', b: '#ff4f9e', glow: '#ff2e9a' },

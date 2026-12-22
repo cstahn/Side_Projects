@@ -144,9 +144,9 @@ describe('being wrecked', () => {
     f.hit(r, 1); expect(f.score.run.paybacks).toBe(1); // one car, one payback
     f.back(); expect(f.of('chainLost')).toEqual([]); expect(f.score.chain.active).toBe(true); f.secs(5); expect(f.score.chain.active).toBe(true); f.score.bank(); expect(f.score.total).toBe(pot * 5);
   });
-  test('a heavy counts too, ordinary traffic only when it is wrecked by it', () => {
+  test('any car saves the chain, ordinary traffic too, but it pays only once', () => {
     const f = start(), h = f.add(car(100, 'traffic', 'tanker')); f.crash(); f.secs(0.5); f.hit(h, 1); expect(f.score.chain.atRisk).toBe(false);
-    const k = start(), t = k.add(car(101, 'traffic')); k.crash(); k.secs(0.5); k.hit(t, 1); expect(k.score.chain.atRisk).toBe(true); k.wreck(t); expect(k.score.chain.atRisk).toBe(false); expect(k.score.chain.last).toBe('PAYBACK');
+    const k = start(), t = k.add(car(101, 'traffic')); k.crash(); k.secs(0.5); k.hit(t, 1); expect(k.score.chain.atRisk).toBe(false); expect(k.score.chain.last).toBe('PAYBACK'); expect(k.of('chainSaved').length).toBe(1); const n = k.score.run.paybacks; k.hit(t, 1); expect(k.score.run.paybacks).toBe(n);
   });
   test('the car you crashed into does not save you by being there', () => {
     const f = start(), t = f.add(car(100, 'traffic')); f.hit(t, 2); f.crash(); f.wreck(t); expect(f.score.chain.atRisk).toBe(true); f.secs(0.3); f.hit(t, 1); expect(f.score.chain.atRisk).toBe(true);

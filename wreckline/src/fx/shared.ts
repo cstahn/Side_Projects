@@ -1,5 +1,6 @@
 /** Things every effect shares: shader chunks that match the Midnight look, detail scaling, and the flash limiter. */
 import type { Game } from '../core/contracts';
+import type { V3 } from '../core/types';
 import { MAX_LIGHTS, U } from '../render/midnight';
 
 /** Uniforms the effect shaders read. They are the same objects as the world shader's, so effects sit in the same light. */
@@ -44,6 +45,9 @@ export class FlashBudget {
   }
 }
 export const flashBudget = new FlashBudget();
+
+/** Height of the sea or a lake if something at p lies in it, else null. A pier or a bridge above the water is dry. */
+export function seaAt(g: Game, p: V3): number | null { const y = (g.world as unknown as { horizon?: { waterAt?(x: number, z: number): number | null } }).horizon?.waterAt?.(p.x, p.z) ?? null; return y !== null && p.y < y + 0.9 ? y : null; }
 
 /** Cheap visual-only random numbers. Never use for anything that changes the game. */
 export const rnd = (): number => Math.random();
