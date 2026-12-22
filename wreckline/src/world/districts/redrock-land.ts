@@ -28,7 +28,7 @@ export const BENCH: WallPt[][] = [
 export const WALLS: Wall[] = [{ id: 'north', pts: NORTH, cut: true }, { id: 'southw', pts: SOUTHW, cut: true }, { id: 'southe', pts: SOUTHE, cut: true }, ...BENCH.map((pts, i) => ({ id: `bench${i}`, pts, step: 6 }))];
 
 /** Places where the cliff road has no barrier: metres are found from x. `scree` = a slope of rubble to land on. */
-export const GAPS = [{ id: 'west', x0: -430, x1: -392 }, { id: 'motel', x0: -26, x1: 14 }, { id: 'quarry', x0: 566, x1: 604 }] as const;
+export const GAPS = [{ id: 'west', x0: -370, x1: -332 }, { id: 'motel', x0: -26, x1: 14 }, { id: 'quarry', x0: 566, x1: 604 }] as const;
 export const MOTEL: P2[] = [[52, -604], [78, -600], [120, -589], [180, -585], [240, -594], [256, -606], [250, -654], [222, -676], [178, -686], [136, -688], [98, -683], [70, -668], [52, -650]];
 export const padY = (x: number): number => 23.35 + (x - 62) * 0.0128;
 
@@ -38,7 +38,7 @@ const hash = (x: number, y: number): number => { let h = Math.imul(x | 0, 374761
 /** Smooth noise, about -1..1. */
 export const noise = (x: number, y: number): number => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return mix(mix(hash(i, j), hash(i + 1, j), a), mix(hash(i, j + 1), hash(i + 1, j + 1), a), b) * 2 - 1; };
 
-interface Col { x: number; z: number; rim: number; depth: number; nx: number; nz: number; s: number }
+export interface Col { x: number; z: number; rim: number; depth: number; nx: number; nz: number; s: number }
 /** Wall line cut into columns about `step` metres wide, with the direction into the rock. */
 export function columns(w: Wall): Col[] {
   const out: Col[] = []; let s = 0; const P = w.pts, step = w.step ?? 6.5;

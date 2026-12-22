@@ -46,9 +46,10 @@ export const SOUNDS: Record<string, SoundDef> = {
   explosion: D('explosion', 1.0, 9, { jit: 0.07, max: 3, gap: 0.1, near: 24, far: 520, echo: 0.36, duck: [0.45, 0.5], late: true }),
   explosion_big: D('explosion_big', 1.1, 10, { jit: 0.05, max: 2, gap: 0.2, near: 36, far: 900, echo: 0.42, duck: [0.6, 1.0], late: true }),
   shockwave: D('shockwave', 0.95, 8, { max: 3, gap: 0.1, near: 22, far: 300, echo: 0.3, duck: [0.35, 0.5] }),
-  crane_groan: D('crane_groan', 0.85, 8, { jit: 0.05, max: 2, gap: 0.4, near: 40, far: 420, echo: 0.38 }),
-  cable_snap: D('cable_snap', 0.8, 7, { jit: 0.06, max: 2, gap: 0.2, near: 30, far: 320, echo: 0.38 }),
-  collapse: D('collapse', 1.05, 9, { jit: 0.05, max: 2, gap: 0.4, near: 40, far: 600, echo: 0.4, duck: [0.45, 1.2], late: true }),
+  crane_groan: D('crane_groan', 0.85, 8, { jit: 0.05, max: 2, gap: 0.7, near: 40, far: 420, echo: 0.38 }),
+  cable_snap: D('cable_snap', 0.8, 7, { jit: 0.06, max: 2, gap: 0.3, near: 30, far: 320, echo: 0.38 }),
+  collapse: D('collapse', 1.05, 9, { jit: 0.05, max: 2, gap: 0.8, near: 40, far: 600, echo: 0.4, duck: [0.45, 1.2], late: true }),
+  alarm: D('alarm', 0.6, 7, { max: 1, gap: 1, near: 40, far: 420, echo: 0.36 }),
   thunder_near: D('thunder_near', 0.85, 6, { jit: 0.06, max: 2, gap: 1, near: 900, far: 9000, echo: 0.2 }),
   thunder_far: D('thunder_far', 0.6, 4, { jit: 0.1, max: 2, gap: 1, near: 5000, far: 20000, echo: 0.1 }),
   // ---------------------------------------------------------------- driving

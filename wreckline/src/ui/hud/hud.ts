@@ -91,7 +91,7 @@ export class Hud {
     this.wreckedF = new Flag(this.root, 'is-wrecked');
     // buttons that open a screen act when the finger lifts, otherwise the lift would press whatever the new screen puts there
     this.release(this.pauseBtn, () => press('pause')); this.release(this.mapBtn, () => { if (this.g.modes.view.race) this.toggleMap(); else this.onMap(); });
-    for (const [b, act] of [[this.resetBtn, 'reset'], [this.flashBtn, 'flash'], [this.power, 'powerup'], [this.trig, 'mayhem']] as const) { b.type = 'button'; b.tabIndex = -1; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(act); if (act === 'flash') press('horn'); punch(b, 0.9, 160); }); }
+    for (const [b, act] of [[this.resetBtn, 'reset'], [this.flashBtn, 'flash'], [this.power, 'powerup'], [this.trig, 'mayhem']] as const) { b.type = 'button'; b.tabIndex = -1; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(act); punch(b, 0.9, 160); }); }
     this.mapBtn.type = 'button'; this.mapBtn.tabIndex = -1; this.wire();
   }
   /** Whole course or turning street map. The choice is kept for the next race. */

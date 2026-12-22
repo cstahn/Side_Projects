@@ -32,3 +32,14 @@ test('contacts against triangle meshes are reported too, whichever side was made
     expect(hits.length).toBeGreaterThan(0); expect(hits[0].speed).toBeGreaterThan(9); expect(hits[0].ny).toBeGreaterThan(0.9); expect(Math.abs(hits[0].x - 3)).toBeLessThan(0.6); expect(Math.abs(hits[0].y)).toBeLessThan(0.3); expect(Math.abs(hits[0].z - 2)).toBeLessThan(0.6);
   }
 });
+
+test('skipping the soft-body search leaves nothing behind when bodies and colliders are removed', async () => {
+  await initRapier(); const p = new Physics(new Events()), R = p.R, w = p.world, made = () => [w.bodies.len(), w.colliders.len(), w.bodies.getAll().length, w.colliders.getAll().length, w.impulseJoints.len()];
+  w.createCollider(R.ColliderDesc.cuboid(50, 1, 50).setTranslation(0, -1, 0)); const start = made();
+  for (let round = 0; round < 5; round++) {
+    const list = Array.from({ length: 12 }, (_, i) => { const b = w.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(i * 2, 2, 0)); w.createCollider(R.ColliderDesc.ball(0.5), b); const extra = w.createCollider(R.ColliderDesc.ball(0.2), b); if (i % 2) w.removeCollider(extra, true); return b; });
+    w.createImpulseJoint(R.JointData.rope(3, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }), list[0], list[1], true);
+    for (let i = 0; i < 20; i++) p.step(1 / 60); for (const b of list) w.removeRigidBody(b); p.step(1 / 60);
+    expect(made()).toEqual(start);
+  }
+});

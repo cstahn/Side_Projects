@@ -127,7 +127,7 @@ export class Modes implements IModes {
     if (v.phase !== 'play') return;
     v.timeUsed += dt; if (this.heldN) this.pin(dt, v.timeUsed); if (!this.launched) this.lateStart(dt);
     const L = this.event.later; if (L && !this.turned && v.timeUsed > L.at) { this.turned = true; g.sky.setWeather(L.weather, 14); this.say('weather', 'cool', 2); }
-    this.records.step(dt); this.cur.step(dt);
+    if (!v.crash || v.crash.phase === 'cruise') this.records.step(dt); this.cur.step(dt);
   }
   /** For modes with a clock: counts down, warns, and drops the flag. Returns true when time is up. */
   clock(dt: number): boolean {

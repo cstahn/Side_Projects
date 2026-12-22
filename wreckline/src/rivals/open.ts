@@ -77,7 +77,7 @@ export class Way {
   strip: Strip | null = null; at: Where | null = null; /** Checkpoints still to take, in this driver's order. */ order: number[] = []; /** Where the planned ones lie on the strip. */ marks: { cp: number; s: number }[] = []; /** Shortcuts on the strip. */ cuts: { cut: Cut; s0: number; s1: number }[] = [];
   /** How often it had to think again, and why the last time. */ plans = 0; why = ''; /** ms the last plan took. */ ms = 0;
   /** Metres the last growth cut off at the back, so that a driver can carry over what it knew. -1 = everything is new. */ shifted = -1;
-  private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0;
+  private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; /** Standing off the road (beach, roof, yard): begin here. */ private head: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0;
   constructor(readonly race: OpenRace, readonly entry: Entry, public taste: Taste, /** Leave out the racing line. */ private plain = false, /** How badly it plans a scramble. */ private sloppy = 0) {}
 
   /** Chooses an order and the first stretch. False when no road is near. */
@@ -100,8 +100,8 @@ export class Way {
   }
   /** From scratch, from where the car is. */
   plan(v: Vehicle, why: string): boolean {
-    const t0 = performance.now(), N = this.race.nav, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = N.snap(v.pos, h, 70); this.cool = 1.1; this.why = why; this.plans++; if (!s || !this.order.length) return false;
-    const goal = this.race.cps[this.order[0]].goal, r = N.find(s, goal, this.taste, v.speed) ?? N.find(s, goal, {}, v.speed); if (!r) return false; this.roads = r.edges; this.s0 = Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
+    const t0 = performance.now(), N = this.race.nav, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230); this.cool = 1.1; this.why = why; this.plans++; if (!s || !this.order.length) return false;
+    const goal = this.race.cps[this.order[0]].goal, r = N.find(s, goal, this.taste, v.speed) ?? N.find(s, goal, {}, v.speed); if (!r) return false; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
     this.further(); this.build(); this.at ??= newWhere(this.strip!); this.at.strip = this.strip!; this.at.s = RULE.scan(this.strip!, v.pos.x, v.pos.z, 0, Math.min(90, this.strip!.len)).s; this.at.offT = 0; this.at.off = false; this.ms = performance.now() - t0; return true;
   }
   /** The leg after the ones on the strip, or a run-out behind the flag. */
@@ -112,12 +112,12 @@ export class Way {
   private grow(): void {
     const t0 = performance.now(), E = this.race.nav.edges, a = this.at!, was = this.marks[0].s;
     // roads that lie well behind are dropped
-    let end = E[this.roads[0]].len - this.s0; while (this.roads.length > 2 && end < a.s - 70) { this.roads.shift(); this.s0 = 0; end += E[this.roads[0]].len; }
+    let end = E[this.roads[0]].len - this.s0; if (this.head && a.s > 90) this.head = null; while (this.roads.length > 2 && end < a.s - 70) { this.head = null; this.roads.shift(); this.s0 = 0; end += E[this.roads[0]].len; }
     this.further(); this.build(); const off = was - this.marks[0].s; a.strip = this.strip!; a.s = clamp(a.s - off, 0, this.strip!.len); this.shifted = off; this.ms = performance.now() - t0;
   }
   private build(): void {
     const N = this.race.nav, E = N.edges, pts: CoursePoint[] = [], raw: { cut: Cut; i0: number; i1: number }[] = []; let s1 = this.s1; if (this.tail) s1 = Math.max(0, s1 - Math.hypot(this.tail.x - N.pointAt(E[this.roads[this.roads.length - 1]], s1, T).x, this.tail.z - T.z) * 1.6); // leave the road on a slant
-    N.trace({ edges: this.roads, s0: this.s0, s1, time: 0, len: 0, tail: this.tail }, pts, raw); const S = (this.strip = new Strip(pts, false, null, 0, -20, this.plain, 0.34)), K = S.knots, at = (i: number) => K[Math.min(i, K.length - 1)]; this.shifted = -1; this.ver = N.version;
+    if (this.head) pts.push({ ...this.head, half: 7 }); N.trace({ edges: this.roads, s0: this.s0, s1, time: 0, len: 0, tail: this.tail }, pts, raw); const S = (this.strip = new Strip(pts, false, null, 0, -20, this.plain, 0.34)), K = S.knots, at = (i: number) => K[Math.min(i, K.length - 1)]; this.shifted = -1; this.ver = N.version;
     let s = 0; for (const m of this.marks) s = m.s = nearest(S, this.race.cps[m.cp], s); this.cuts = raw.map((c) => ({ cut: c.cut, s0: at(c.i0), s1: at(c.i1) }));
   }
 }

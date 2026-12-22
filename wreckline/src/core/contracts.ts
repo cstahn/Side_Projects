@@ -132,6 +132,9 @@ export interface IGfx extends GameSystem {
   /** 0..1 dials for the final image. */
   readonly post: { boost: number; wreck: number; hit: number; flash: number; fade: number; desat: number };
   quality: 'low' | 'medium' | 'high';
+  /** Sprites of light that live for one frame, and the player's head lamps (driven by fx only). */
+  readonly glow: { halo(x: number, y: number, z: number, color: number, size: number, k?: number): void; pool(x: number, y: number, z: number, heading: number, hx: number, hz: number, color: number, k: number, type: 0 | 1 | 2, slope?: number): void };
+  readonly head: { pos: V3; dir: V3; k: number };
   readonly stats: { drawCalls: number; triangles: number; frameMs: number; fps: number };
   resize(): void;
   render(realDt: number): void;
@@ -327,7 +330,7 @@ export interface ISky extends GameSystem {
   readonly sunDir: V3;
   readonly night: number;                         // 0 day .. 1 night
 }
-export interface IFxSystem extends GameSystem, IFx {}
+export interface IFxSystem extends GameSystem, IFx { /** Slow motion. game.ts multiplies time by `scale`. */ readonly warp: { scale: number } }
 export interface EngineState { rpm: number; load: number; gear: number; speed: number; boost: number; skid: number; scrape: number; air: boolean; wet: number }
 export interface IAudio extends GameSystem {
   unlock(): void;                                 // call from a tap

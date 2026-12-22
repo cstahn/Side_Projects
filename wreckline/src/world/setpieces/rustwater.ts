@@ -142,7 +142,7 @@ export class LiftingBridge extends Docks {
     const B = BRIDGE, p = this.info.pos; this.span.solid(true); this.g.haptics?.pulse(1, 200); this.g.fx?.shake(1, p); this.g.fx?.impactFrame(0.6); this.say('crash_big', p, 1, 0.7); for (const s of [-1, 1]) for (let i = -2; i <= 2; i++) { this.fx('splash', at3(B.x + s * (B.hw + 2.5), -1.8, SPAN_Z + i * 6), 3, 2.2); this.fx('dust', at3(B.x + s * B.hw, B.deckY, SPAN_Z + i * 6), 1.8, 1.6); }
     this.g.props?.smashInRadius(at3(B.x, B.deckY, SPAN_Z), 18, 14, this.by); this.crush(); this.land({ x: B.x, y: B.deckY, z: SPAN_Z }, 3);
   }
-  override boom(pos: V3, radius: number, power: number, by: ActorId): void { if (power >= 14 && Math.abs(pos.x - BRIDGE.x) < radius * 0.7 + BRIDGE.hw && pos.z > BRIDGE.hinge0 - radius * 0.8 && pos.z < BRIDGE.hinge1 + radius * 0.8 && pos.y < 24) this.trigger(by); }
+  override boom(pos: V3, radius: number, power: number, by: ActorId): void { if (power >= 9.5 && Math.abs(pos.x - BRIDGE.x) < radius * 0.7 + BRIDGE.hw && pos.z > BRIDGE.hinge0 - radius * 0.8 && pos.z < BRIDGE.hinge1 + radius * 0.8 && pos.y < 24) this.trigger(by); }
   draw(alpha: number): void { for (const p of this.leaves) p.draw(alpha); this.span.draw(alpha); this.outline.draw(this.info.armed || this.phase === 'warning'); }
   /** For tests. */ get state(): { angle: number; spanY: number } { return { angle: this.a, spanY: this.y }; }
 }
@@ -197,7 +197,7 @@ export class GantryCrane extends Docks {
     for (const b of this.boxes) if (b.live && b.p.y < 6) { b.body.linvel(Vb); if (Math.hypot(Vb.x, Vb.y, Vb.z) > 6) this.g.props?.smashInRadius(at3(b.p.x, Y + 0.6, b.p.z), 5, 14, this.by); }
   }
   override struck(v: Vehicle, speed: number, at: V3): void { if (Math.abs(at.x - this.x) < 24 && Math.abs(at.z - this.z) < 12) this.rammed(v, speed, 24); }
-  override boom(pos: V3, radius: number, power: number, by: ActorId): void { if (power < 11 || pos.y > 14) return; for (const s of [-1, 1]) for (const q of [-9, 9]) if (Math.hypot(pos.x - this.x - s * STS.half, pos.z - this.z - q) < radius * 0.7) { this.trigger(by); return; } }
+  override boom(pos: V3, radius: number, power: number, by: ActorId): void { if (power < 9.5 || pos.y > 14) return; for (const s of [-1, 1]) for (const q of [-9, 9]) if (Math.hypot(pos.x - this.x - s * STS.half, pos.z - this.z - q) < radius * 0.7) { this.trigger(by); return; } }
   override after(): void { for (const b of this.boxes) b.read(); super.after(); }
   draw(alpha: number): void { this.whole.pick(this.x, this.z); this.legsW.pick(this.x, this.z); if (this.east.node.visible) { this.east.draw(alpha); this.top.draw(alpha); } for (const b of this.boxes) b.draw(alpha); for (const s of this.shuttles) s.draw(alpha); this.out.draw(this.info.armed || this.phase === 'warning'); }
   /** For tests. */ get state(): { fold: number; leg: number; boxes: readonly { p: V3 }[]; tumbled: boolean; shuttles: readonly { u: number }[] } { return { fold: this.a, leg: this.phi, boxes: this.boxes, tumbled: this.tumbled, shuttles: this.shuttles }; }

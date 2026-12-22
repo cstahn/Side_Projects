@@ -13,13 +13,13 @@ export interface Hidden { id: string; kind: 'billboard' | 'gate' | 'jump'; pos: 
 export interface Named { id: string; name: string; pos: V3; secret: boolean }
 export interface Truck { pos: V3; heading?: number }
 
-type Extra = { races?: EventDef[]; starts?: StartLine[]; siteCards?: () => SiteCard[] };
+type Extra = { races?: readonly EventDef[]; starts?: readonly StartLine[]; siteCards?: () => SiteCard[] };
 const extra = (g: Game) => g.modes as unknown as Extra;
 const NONE: never[] = [];
 
 /** Races, those of the districts included. */
 export const raceEvents = (g: Game): readonly EventDef[] => extra(g).races ?? EVENTS.filter((e) => e.mode === 'race');
-export const starts = (g: Game): StartLine[] => extra(g).starts ?? NONE;
+export const starts = (g: Game): readonly StartLine[] => extra(g).starts ?? NONE;
 export function siteCards(g: Game): SiteCard[] {
   try { return extra(g).siteCards?.() ?? list(g); } catch (e) { console.warn('site list', e); return NONE; }
 }

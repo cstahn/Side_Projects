@@ -3,6 +3,8 @@
 #ui .hud { position: absolute; inset: 0; opacity: 0; visibility: hidden; text-shadow: 0 0 .3rem rgba(4,4,18,.9), 0 .1rem .2rem rgba(4,4,18,.9); contain: layout style; --rc: 5.6rem; }
 #ui .hud.on { opacity: 1; visibility: visible; }
 #ui .hud:not(.on) button { pointer-events: none; }
+/* a breath of shade behind the top row: signs and billboards there are bright, the road is further down */
+#ui .hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 11rem; background: linear-gradient(180deg, rgba(5,5,20,.56), rgba(5,5,20,.30) 55%, rgba(5,5,20,0)); }
 
 /* --- top left: map, place, checkpoints, lap, time */
 #ui .h-tl { position: absolute; left: calc(var(--sl) + .8rem); top: calc(var(--st) + .8rem); display: flex; gap: .9rem; align-items: flex-start; }

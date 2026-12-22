@@ -64,7 +64,8 @@ export class SetPieces implements ISetPieces {
   get list(): readonly SetPieceInfo[] { this.link(); return this.infos; }
   get armed(): SetPieceInfo | null { return this.now?.info ?? null; }
   find(id: string): SetPiece | undefined { return this.pieces.find((p) => p.info.id === id); }
-  fire(id: string, by: ActorId, toward?: V3): boolean { this.link(); const p = this.find(id); if (!p || !p.fire(by, toward)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
+  /** Crash Mode: where things should fall when nobody says otherwise (chain reactions). */ aim: V3 | null = null;
+  fire(id: string, by: ActorId, toward: V3 | undefined = this.aim ?? undefined): boolean { this.link(); const p = this.find(id); if (!p || !p.fire(by, toward)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
   restore(): void { this.link(); for (const p of this.pieces) p.restore(); this.arm(null); this.look(null); }
   reset(): void { for (const p of this.pieces) if (p.info.fired) p.restore(); this.arm(null); }
   private link(): void {

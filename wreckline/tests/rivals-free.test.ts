@@ -15,16 +15,16 @@ describe('without a road: the arena', () => {
 });
 
 describe('free roam', () => {
-  test('two of them turn up by themselves, out of sight, and drive about like people', async () => {
-    const b = await bench({ density: 0, seed: 5 }); (b.g.modes as any).view = { mode: 'roam', phase: 'play', timeLeft: null }; const R = createRivals(b.g); (b.g as any).rivals = R; b.add(R); b.vehicles.place(b.player, { x: 174, y: 0, z: 300 }, Math.PI, 0, true); b.step(60 * 7); expect(R.list.length).toBe(2);
+  test('a few of them turn up by themselves, out of sight, and drive about like people', async () => {
+    const b = await bench({ density: 0, seed: 5 }); (b.g.modes as any).view = { mode: 'roam', phase: 'play', timeLeft: null }; const R = createRivals(b.g); (b.g as any).rivals = R; b.add(R); b.vehicles.place(b.player, { x: 174, y: 0, z: 300 }, Math.PI, 0, true); b.step(60 * 7); expect(R.list.length).toBe(3);
     for (const r of R.list) expect(Math.hypot(r.vehicle.pos.x - 174, r.vehicle.pos.z - 300)).toBeGreaterThan(20); const off: number[] = []; let km = 0;
     for (let i = 0; i < 60 * 40; i++) { b.step(1); for (const r of R.list) { off.push(b.graph.nearestLane(r.vehicle.pos, 60, Math.atan2(-r.vehicle.fwd.x, -r.vehicle.fwd.z))?.dist ?? 60); km += r.vehicle.speed / 60000; } } off.sort((x, y) => x - y); expect(off[off.length >> 1]).toBeLessThan(2.5); expect(off[Math.floor(off.length * 0.97)]).toBeLessThan(6); expect(km).toBeGreaterThan(1);
     R.clear(); expect(b.vehicles.list.filter((v) => v.kind === 'rival').length).toBe(0); R.visitors = 0; b.step(60 * 8); expect(R.list.length).toBe(0);
   }, 90000);
-  test('drive next to one and you get a challenge; be in front at the end and you win it', async () => {
-    const b = await bench({ density: 0, seed: 7 }), said: string[] = [], paid: string[] = []; (b.g.modes as any).view = { mode: 'roam', phase: 'play', timeLeft: null }; const R = createRivals(b.g); (b.g as any).rivals = R; b.add(R); R.visitors = 0; b.events.on('toast', (t) => said.push(t.text)); b.events.on('chainAction', (e) => paid.push(e.label));
-    R.spawnGrid(['dex'], [{ pos: { x: 174, y: 0, z: 500 }, heading: 0 }]); const r = R.list[0], P = b.player; r.cruise.cool = 0; const lead = (d: number) => { const v = r.vehicle; b.vehicles.place(P, { x: v.pos.x + v.fwd.x * d + v.right.x * 4, y: 0, z: v.pos.z + v.fwd.z * d + v.right.z * 4 }, Math.atan2(-v.fwd.x, -v.fwd.z), Math.max(16, v.speed), true); };
-    for (let i = 0; i < 40 && r.cruise.dare <= 0; i++) { r.cruise.cool = 0; lead(-12); b.step(30); } expect(r.cruise.dare).toBeGreaterThan(0); expect(said.some((t) => t.startsWith('DEX OVERDRAFT: BE IN FRONT'))).toBe(true);
-    for (let i = 0; i < 100 && r.cruise.dare > 0; i++) { lead(20); b.step(20); } expect(said).toContain('YOU BEAT DEX OVERDRAFT'); expect(paid).toContain('BEAT DEX');
+  test('follow me: it leads the way, waits when you fall behind, and parks at the start line', async () => {
+    const b = await bench({ density: 0, seed: 7 }), said: string[] = []; (b.g.modes as any).view = { mode: 'roam', phase: 'play', timeLeft: null }; (b.g.world as any).graph = b.graph; const R = createRivals(b.g); (b.g as any).rivals = R; b.add(R); R.visitors = 0; b.events.on('toast', (t) => said.push(t.text));
+    R.spawnGrid(['dex'], [{ pos: { x: 174, y: 0, z: 500 }, heading: 0 }]); const r = R.list[0], P = b.player, v = r.vehicle, to = { x: 510, y: 0, z: 250 }, beside = (d: number) => b.vehicles.place(P, { x: v.pos.x - v.fwd.x * d, y: 0, z: v.pos.z - v.fwd.z * d }, Math.atan2(-v.fwd.x, -v.fwd.z), v.speed, true);
+    r.cruise.lead(to); r.speak('follow'); expect(said).toContain('DEX OVERDRAFT'); let fast = 0; for (let i = 0; i < 12; i++) { beside(25); b.step(20); fast = Math.max(fast, v.speed); } expect(fast).toBeGreaterThan(20); b.vehicles.place(P, { x: -300, y: 0, z: -300 }, 0, 0, true); b.step(240); expect(v.speed).toBeLessThan(15); // it noticed
+    for (let i = 0; i < 90 && !r.cruise.arrived; i++) { beside(25); b.step(20); } expect(r.cruise.arrived).toBe(true); expect(Math.hypot(v.pos.x - to.x, v.pos.z - to.z)).toBeLessThan(25); b.step(150); expect(v.speed).toBeLessThan(1.5); r.cruise.lead(null); b.step(120); expect(v.speed).toBeGreaterThan(5);
   }, 90000);
 });

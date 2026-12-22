@@ -37,7 +37,7 @@ export const checkoutTime: CrashSite = {
     { ...G(17.5, 6), heading: GH + 0.25, def: 'tanker' }, { ...G(-15.5, 9), heading: GH + 1.2, def: 'bus' }, { x: 122, z: -632, heading: 1.2, def: 'van' }, { x: 116, z: -640, heading: 1.05, def: 'sedan' },
   ],
   pickups: [{ kind: 'cash', at: { x: 21, z: -486 } }, { kind: 'x2', at: { x: 38, z: -524 } }, { kind: 'cash', at: { x: 49, z: -561 } }, { kind: 'traffic', at: { x: 55.5, z: -580 } }, { kind: 'boom', at: { ...G(9, 13), up: 1.2 } }],
-  feed: 1.1, heavies: 0.14, medals: [2_000_000, 5_000_000, 9_000_000],
+  feed: 1.1, heavies: 0.14, medals: [20_000_000, 50_000_000, 100_000_000],
 };
 
 export const offTheRails: CrashSite = {
@@ -69,7 +69,7 @@ export const offTheRails: CrashSite = {
     { x: -128, z: -631, heading: 1.75, def: 'mixer' }, { x: -112, z: -632.5, heading: 1.55, def: 'sedan', count: 2, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: { x: -278, z: -571 } }, { kind: 'x2', at: { x: -240, z: -581.5 } }, { kind: 'cash', at: { x: -204, z: -595.5 } }, { kind: 'traffic', at: { x: -180, z: -606 } }, { kind: 'boom', at: { x: -152, z: -626, up: 1.2 } }],
-  feed: 1.2, heavies: 0.2, medals: [2_000_000, 5_000_000, 9_000_000],
+  feed: 1.2, heavies: 0.2, medals: [20_000_000, 50_000_000, 100_000_000],
 };
 
 const H = (s: number, o = 0) => { const p = at(HAUL, s); return { x: Math.round((p.x - p.dz * o) * 10) / 10, z: Math.round((p.z + p.dx * o) * 10) / 10 }; };
@@ -102,18 +102,18 @@ export const gravelBusiness: CrashSite = {
     { x: 552, z: -576.5, heading: -0.4, def: 'sedan' }, { x: 598, z: -583, heading: 1.6, def: 'sedan', count: 1, gap: 1.4 }, { x: 577, z: -596, heading: -0.9, def: 'tanker' },
   ],
   pickups: [{ kind: 'cash', at: H(45) }, { kind: 'x2', at: H(80) }, { kind: 'cash', at: H(115) }, { kind: 'traffic', at: H(150) }, { kind: 'boom', at: { x: 566, z: -574, up: 1.2 } }],
-  feed: 1.3, heavies: 0.25, medals: [2_000_000, 5_000_000, 9_000_000],
+  feed: 1.3, heavies: 0.25, medals: [20_000_000, 50_000_000, 100_000_000],
 };
 
 // ------------------------------------------------------------------ races
 const cp = (name: string, x: number, z: number, radius?: number) => ({ name, x, z, ...(radius ? { radius } : {}) });
 const races: RaceDef[] = [
   { id: 'red-ring', name: 'Red Dust Ring', blurb: 'Down the canyon, up the quarry, home along the cliff. The bridge is fine. Mostly.', type: 'circuit', district, laps: 2, level: 1, rivals: 5, traffic: 0.6, hour: 0, weather: 'clear', start: { x: -338, z: -571.6, heading: -1.6 },
-    checkpoints: [cp('Low Bridge', -120, -626), cp('Last Gasp', 75, -588), cp('Quarry Gate', 434, -527), cp('Top of the Quarry', 700, -590), cp('Scenic Drop', 232, -744.8), cp('Very Short Cut', -410, -703), cp('West Gate', -690, -495, 16), cp('The Croquet Hoop', -388, -580)], breaker: { setPiece: 'trestle', name: 'Redrock & Back Railway' } },
+    checkpoints: [cp('Low Bridge', -120, -626), cp('Last Gasp', 75, -588), cp('Quarry Gate', 434, -527), cp('Top of the Quarry', 700, -590), cp('Scenic Drop', 232, -744.8), cp('Very Short Cut', -350, -687.3), cp('West Gate', -690, -495, 16), cp('The Croquet Hoop', -388, -580)], breaker: { setPiece: 'trestle', name: 'Redrock & Back Railway' } },
   { id: 'gravity-assisted', name: 'Gravity Assisted', blurb: 'From the highest road in Splinter Bay to the lowest. Brakes are a personal decision.', type: 'sprint', district, laps: 1, level: 2, rivals: 5, traffic: 0.5, hour: 23.5, weather: 'clear', start: { x: 247, z: -744.8, heading: PI / 2 },
-    checkpoints: [cp('No Refunds', -20, -721), cp('Very Short Cut', -410, -703), cp('The Bend', -692, -743), cp('West Gate', -690, -495, 16), cp('The Lizard', -590, -606), cp('Arroyo Road', -452, -450), cp('Back Way Out', -434, -335)] },
+    checkpoints: [cp('No Refunds', -20, -721), cp('Very Short Cut', -350, -687.3), cp('The Bend', -692, -743), cp('West Gate', -690, -495, 16), cp('The Lizard', -590, -606), cp('Arroyo Road', -452, -450), cp('Back Way Out', -434, -335)] },
   { id: 'lost-property', name: 'Lost Property', blurb: 'Six things were left lying around the canyon. Bring the car, forget the order.', type: 'scramble', district, laps: 1, level: 3, rivals: 4, traffic: 0.7, hour: 1, weather: 'clear', start: { x: 28, z: -505, heading: -0.365 },
-    checkpoints: [cp('The Lizard', -584, -548), cp('The Bowl', BOWL.x, BOWL.z, 16), cp('Scenic Drop', 232, -744.8), cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), cp('Low Bridge', -120, -626), cp('The Giant Spanner', 409, -564), cp('Last Gasp', 75, -588)] },
+    checkpoints: [cp('The Lizard', -578, -547), cp('The Bowl', 577, -487, 18), cp('Scenic Drop', 232, -744.8), cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), cp('Low Bridge', -120, -626), cp('The Giant Spanner', 409, -564), cp('Last Gasp', 75, -588)] },
   { id: 'flash-flood', name: 'Flash Flood', blurb: 'The river is dry. The forecast disagrees. Dirt, mud and one short flight.', type: 'circuit', district, laps: 2, level: 4, rivals: 5, traffic: 0.35, pursuit: 1, hour: 2, weather: 'cloudy', later: { at: 60, weather: 'storm' }, start: { x: 230, z: -578.6, heading: 1.78 },
     checkpoints: [cp('Under the Bridge', -125, -590), cp('River Bend', -315, -532), cp('Arroyo Leap', ARROYO.a.x - 26, ARROYO.a.z - 26), cp('The Lizard', -597, -570), cp('The Croquet Hoop', -388, -580), cp('Nobody\'s Business', at(MINE, 180).x, at(MINE, 180).z), cp('Scenic Drop', 232, -744.8), cp('Haul Ramp', at(HAUL, 100).x, at(HAUL, 100).z), cp('Quarry Gate', 434, -527), cp('Canyon Road', 262, -587.5)] },
 ];
@@ -121,7 +121,7 @@ const races: RaceDef[] = [
 // ------------------------------------------------------------------ things to find. Heights are filled in when the district is built.
 export interface Spot { x: number; z: number; h: number; y?: number }
 const M = (s: number): Spot => { const p = at(MINE, s); return { x: p.x, z: p.z, y: p.y, h: Math.atan2(-p.dx, -p.dz) }; };
-export const BILLBOARDS: Spot[] = [{ x: -470, z: -692, h: 0.6 }, { x: -118, z: -586, h: -1.6 }, { x: 122, z: -676, h: 2.6 }, { x: 600, z: -639, h: 3.1 }, { x: -584, z: -548, h: 0.6 }, { x: -531, z: -482, h: 2.3 }, { x: 252, z: -724, h: 0.2 }, M(205), { x: -411, z: -668, h: 0 }, { x: BOWL.x, z: BOWL.z, y: BOWL.floor + 1.72, h: -1.0 }];
+export const BILLBOARDS: Spot[] = [{ x: -470, z: -692, h: 0.6 }, { x: -118, z: -586, h: -1.6 }, { x: 122, z: -676, h: 2.6 }, { x: 600, z: -639, h: 3.1 }, { x: -582, z: -553, h: 0.6 }, { x: -531, z: -482, h: 2.3 }, { x: 252, z: -724, h: 0.2 }, M(205), { x: -350, z: -620, h: 0 }, { x: BOWL.x, z: BOWL.z, y: BOWL.floor + 1.72, h: -1.0 }];
 export const GATES: (Spot & { t: 'fence_wood' | 'fence_chain' | 'fence_metal' })[] = [{ x: -690, z: -375, h: 1.84, t: 'fence_wood' }, { x: -472, z: -527, h: 2.05, t: 'fence_wood' }, { x: 6, z: -569, h: 1.3, t: 'fence_metal' }, { x: 366, z: -566, h: 1.6, t: 'fence_chain' }, { x: 412, z: -729, h: -2.3, t: 'fence_chain' }, { x: -461, z: -413, h: 0.79, t: 'fence_wood' }, { ...M(16), t: 'fence_wood' }, { ...M(376), t: 'fence_wood' }, { x: 596, z: -537, h: PI, t: 'fence_metal' }, { x: 650, z: -611, h: 1.5, t: 'fence_chain' }];
 const pos = (s: Spot) => ({ x: s.x, y: s.y ?? NaN, z: s.z });
 const collectibles: Collectible[] = [

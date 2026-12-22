@@ -79,7 +79,7 @@ export class CourseMap {
     // the way through the checkpoints, thin, so the order can be read at a glance. Any order has no line.
     if (R.type !== 'scramble' && C.length > 1) { x.beginPath(); C.forEach((c, i) => { const px = c.pos.x * k + tx, py = c.pos.z * k + ty; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); if (R.type === 'circuit') x.closePath(); x.strokeStyle = 'rgba(214,224,255,.4)'; x.lineWidth = 1; x.setLineDash([2.5, 3.5]); x.stroke(); x.setLineDash([]); }
     const small = `700 ${(8.6 * u).toFixed(1)}px "Barlow Condensed"`; let next: CheckpointView | null = null;
-    for (const c of C) { if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small); }
+    for (let i = 0; i < C.length; i++) { const c = C[i]; if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble'); }
     if (next) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small);
     for (const q of trucks(g)) { const on = (this.t * 2.2) % 1 < 0.6; x.beginPath(); x.arc(q.pos.x * k + tx, q.pos.z * k + ty, 3.6 * u, 0, TAU); x.lineWidth = 2; x.strokeStyle = INK; x.stroke(); x.fillStyle = on ? '#ffb01a' : '#fff4d8'; x.fill(); }
     // racers: leader first, so the ones in front lie on top; you last of all
@@ -99,8 +99,8 @@ export class CourseMap {
     }
     for (let i = 0; i < n; i++) { const d = D[i], m = d.r * 1.35; d.x = Math.min(W - m, Math.max(m, d.x)); d.y = Math.min(H - m, Math.max(m, d.y)); }
   }
-  private gate(x: CanvasRenderingContext2D, c: CheckpointView, px: number, py: number, u: number, font: string): void {
-    const st = c.state, r = (st === 'next' ? 7 : st === 'after' || st === 'finish' ? 5.8 : st === 'done' ? 3.8 : 5.2) * u;
+  private gate(x: CanvasRenderingContext2D, c: CheckpointView, px: number, py: number, u: number, font: string, last = false): void {
+    const st = last ? 'finish' : c.state, r = (st === 'next' ? 7 : st === 'after' || st === 'finish' ? 5.8 : st === 'done' ? 3.8 : 5.2) * u;
     if (st === 'done') { mark(x, 'got', px, py, r * 0.8, '#7d89c4'); return; }
     if (st === 'next') { const q = (this.t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q * 1.1), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
     if (st === 'finish') { // chequered square, so it is never taken for a number

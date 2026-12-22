@@ -3,7 +3,6 @@ import type { Game, IInput, InputAction, IWorld, SpawnPoint } from '../src/core/
 import type { DriveInput, EventMap, GameSystem, ModeId, SetPieceInfo, V3 } from '../src/core/types';
 import { Events } from '../src/core/events';
 import { Rng } from '../src/core/rng';
-import { clamp, headingOf, wrapPi } from '../src/core/math';
 import { createSave } from '../src/core/save';
 import { initRapier, Physics } from '../src/physics/physics';
 import { createVehicles } from '../src/vehicle/vehicles';
@@ -19,7 +18,6 @@ import { Bot, type BotStyle } from '../src/debug/bot';
 import { Modes } from '../src/modes/modes';
 import { Respawn } from '../src/modes/respawn';
 import { createRivals, type Rivals } from '../src/rivals/rivals';
-import type { Where } from '../src/rivals/course';
 
 export function grid(n = 4, gap = 150, lanes = 2): RoadGraphDef {
   const nodes = [], roads = [];
@@ -80,15 +78,4 @@ export async function rig(seed = 3): Promise<Rig> {
     drive(f) { driver = f; if (!f) input.override = null; }, bot(style, sd = 7) { driver = null; robot.enable(!!style, style ?? 'racer', sd); }, of: (k) => log.filter((x) => x.k === k).map((x) => x.e), listeners: () => { let n = 0; for (const a of (events as any).map.values()) n += a.length; return n; },
   };
   physics.step(1 / 60); return r;
-}
-
-/** Follows the race course through the player's own controls. `pace` = speed on straights, m/s. */
-export function racer(r: Rig, pace = 40, boost = true): (dt: number) => void {
-  const o = { steer: 0, throttle: 1, brake: 0, drift: false, boost: false, pitch: 0, actions: [] as InputAction[] }, p = { x: 0, y: 0, z: 0 }; let stuck = 0, rev = 0;
-  return (dt) => {
-    r.input.override = o; const v = r.g.vehicles.player, R = (r.modes as any).cur, w: Where | undefined = R.me?.w; o.boost = false; if (!w || !r.g.playing) return; const S = w.strip, ahead = w.s + 9 + v.speed * 0.5; S.place(ahead, S.read(S.line, ahead), p); const e = wrapPi(headingOf(p.x - v.pos.x, p.z - v.pos.z) - headingOf(v.fwd.x, v.fwd.z));
-    let lim = pace; for (let d = 5; d < 70; d += 5) { const k = Math.abs(S.read(S.bend, w.s + d)); if (k > 0.008) lim = Math.min(lim, Math.sqrt(17 / k + 26 * Math.max(0, d - 6))); }
-    o.steer = clamp(-e * 2.4, -1, 1); o.throttle = v.speed < lim ? 1 : 0; o.brake = v.speed > lim + 3 ? 1 : 0; o.boost = boost && v.boost > 0.2 && lim >= pace && Math.abs(e) < 0.15;
-    stuck = v.speed < 2 && r.modes.view.phase === 'play' ? stuck + dt : 0; if (stuck > 0.9) { rev = 0.8; stuck = 0; } if (rev > 0) { rev -= dt; o.throttle = 0; o.brake = 1; o.steer = -o.steer; }
-  };
 }

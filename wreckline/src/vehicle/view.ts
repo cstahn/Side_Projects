@@ -84,7 +84,7 @@ export class VehicleView implements GameSystem {
       if (b.seen < v.rig.dentCount - DENT_RING) b.seen = v.rig.dentCount - DENT_RING; while (b.seen < v.rig.dentCount) b.dent(b.seen++, v);
       const lo = !!b.lo && d > LO_DIST * 1.4 && v.kind !== 'player'; b.mesh.visible = !lo; if (b.lo) b.lo.visible = lo; const me = lo ? b.lo! : b.mesh; me.matrix.copy(M); me.matrixWorldNeedsUpdate = true;
       const u = b.mat.uniforms; u.uPaintA.value.set(v.paint); u.uPaintB.value.set(v.paint2); const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);
-      if (v.kind === 'player') { const H = (g.gfx as any).head; if (H) { H.pos.x = P.x + v.fwd.x * v.def.half.z; H.pos.y = P.y + .72; H.pos.z = P.z + v.fwd.z * v.def.half.z; H.dir.x = v.fwd.x; H.dir.y = v.fwd.y - .045; H.dir.z = v.fwd.z; H.k = v.wrecked ? 0 : flick; } }
+      
     }
     for (const [v, b] of this.byV) if (b.used !== this.stamp) this.release(v, b);
     for (const p of this.pods.values()) { p.im.count = p.n; p.im.visible = p.n > 0; if (p.n) for (const a of [p.im.instanceMatrix, p.pa, p.pb, p.st]) { a.clearUpdateRanges(); a.addUpdateRange(0, p.n * a.itemSize); a.needsUpdate = true; } }

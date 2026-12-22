@@ -3,13 +3,13 @@ import { Events } from '../src/core/events';
 import { Layer } from '../src/core/contracts';
 import { initRapier, Physics } from '../src/physics/physics';
 import { buildMap, World, type BuiltMap } from '../src/world/world';
-import { AREA, slipLine } from '../src/world/districts/glasshouse';
+import { AREA, glasshouse, slipLine } from '../src/world/districts/glasshouse';
 import { along, lengthOf } from '../src/world/roads';
 import type { V3 } from '../src/core/types';
 
 vi.setConfig({ testTimeout: 60_000 });
 let map: BuiltMap, ph: Physics;
-beforeAll(async () => { await initRapier(); map = buildMap(); ph = new Physics(new Events()); map.b.colliders(ph); ph.step(1 / 60); }, 60_000);
+beforeAll(async () => { await initRapier(); map = buildMap(1203, [glasshouse]); ph = new Physics(new Events()); map.terrain.colliders(ph); map.b.colliders(ph); ph.step(1 / 60); }, 60_000);
 
 const down = { x: 0, y: -1, z: 0 };
 /** Does a car-sized box (2 x 1.3 x 4.4 m, floating 0.45 m above y) touch anything solid here? */
@@ -76,6 +76,6 @@ describe('ways through and jumps', () => {
 
 describe('budgets', () => {
   test('triangles, chunks, props', () => { const f = map.b.finish(), tri = f.reduce((s, c) => s + c.fullCount / 3, 0); expect(tri).toBeLessThan(120_000); expect(f.length).toBeLessThan(32); expect(map.b.props.length).toBeGreaterThan(250); for (const c of f) { const p = c.geometry.getAttribute('position').array; let ok = true; for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) { ok = false; break; } expect(ok).toBe(true); } });
-  test('builds the same map every time', () => { const m = buildMap(); expect(m.b.triangles).toBe(map.b.triangles); expect(m.b.props).toEqual(map.b.props); });
+  test('builds the same map every time', () => { const m = buildMap(1203, [glasshouse]); expect(m.b.triangles).toBe(map.b.triangles); expect(m.b.props).toEqual(map.b.props); });
   test('World answers without graphics or physics', () => { const w = new World({}); const s = w.spawn('start'); expect(w.nearestLane(s.pos)).toBeTruthy(); const r = w.resetPoint({ x: -40, y: 0.1, z: -50 }); expect(w.nearestLane(r.pos)!.dist).toBeLessThan(0.5); const k = w.resetPoint({ x: -20, y: 9, z: 195 }); expect(k.pos.y).toBeGreaterThan(7); expect(w.spawn('nowhere').pos).toEqual(s.pos); expect(['go', 'slow', 'stop']).toContain(w.signal(0, 0)); });
 });

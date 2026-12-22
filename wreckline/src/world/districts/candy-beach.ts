@@ -4,7 +4,7 @@
  */
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
-import { mat, rect, withMat, type P2, type WorldBuilder } from '../builder';
+import { mat, rect, rectAt, withMat, type P2, type WorldBuilder } from '../builder';
 import type { LaneGraph } from '../lanes';
 import { along, curbside, lengthOf } from '../roads';
 import type { Terrain } from '../terrain';
@@ -16,6 +16,8 @@ import { floor } from './candy-ground';
 
 const V = (x: number, y: number, z: number): V3 => ({ x, y, z }), F = SEA_FRONT + 0.14, X0 = TOWN[0][0], X1 = TOWN[1][0];
 export const GOLF = { x0: -184, x1: -60, z1: 806 } as const;
+/** Points a little out to sea, so that you land on open sand. The run-up starts on the boulevard. */
+export const GOLF_RAMP = { x: -154, z: 791, heading: Math.PI / 2 + 0.3 } as const;
 /** Big jump over the boats, on the beach in the east. */
 export const BOAT_JUMP = { x: 548, z: 806, l: 15, w: 9, h: 2.7, heading: -Math.PI / 2 } as const;
 
@@ -47,14 +49,14 @@ function golf(b: WorldBuilder, kit: Kit): void {
   const { x0, x1, z1 } = GOLF; b.chunkAt((x0 + x1) / 2, 790); floor(b, rect(x0, WALL_Z, x1, z1), () => F, Sweet.turf, { cell: 26, surface: 'grass' }); b.ground(rect(x0, WALL_Z, x1, z1), F, true);
   b.wall(x0, z1, x1, z1, -2, F, Sweet.wallSea, 0, 0.4, 1); b.wall(x1, z1, x1, WALL_Z, -2, F, Sweet.wallSea, 0, 0.4, 1); b.wall(x0, WALL_Z, x0, z1, -2, F, Sweet.wallSea, 0, 0.4, 1); b.beam(x0, F - 0.2, z1 + 0.06, x1, F - 0.2, z1 + 0.06, 0.1, Neo.mint);
   // the big one: up the curved lip and off the end of the deck, over the slipway
-  b.at(-154, F, 791, Math.PI / 2, () => { wedge(b, 9, 17, 2.7, withMat(Sweet.turf, { col: 0x3a8a62 }), Sweet.white, 'wood', { back: 0.6, edge: Neo.pink }); for (let i = 0; i < 4; i++) { const z = 6 - i * 4, y = (q: number) => (2.7 * (8.5 - q)) / 17 + 0.03; for (const s of [-1, 1]) { const p = [V(0, y(z - 1.8), z - 1.8), V(s * 2.4, y(z), z), V(s * 2.4, y(z - 1), z - 1), V(0, y(z - 2.8), z - 2.8)], m = withMat(Neo.bulb, { variant: 'road', glow: 0.35 }); s > 0 ? b.quad(p[0], p[1], p[2], p[3], m) : b.quad(p[1], p[0], p[3], p[2], m); } } });
-  b.ground(rect(-162.5, 786.5, -145.5, 795.5), (x) => F + (2.7 * (-145.5 - x)) / 17, true);
+  b.at(GOLF_RAMP.x, F, GOLF_RAMP.z, GOLF_RAMP.heading, () => { wedge(b, 9, 17, 2.7, withMat(Sweet.turf, { col: 0x3a8a62 }), Sweet.white, 'wood', { back: 0.6, edge: Neo.pink }); for (let i = 0; i < 4; i++) { const z = 6 - i * 4, y = (q: number) => (2.7 * (8.5 - q)) / 17 + 0.03; for (const s of [-1, 1]) { const p = [V(0, y(z - 1.8), z - 1.8), V(s * 2.4, y(z), z), V(s * 2.4, y(z - 1), z - 1), V(0, y(z - 2.8), z - 2.8)], m = withMat(Neo.bulb, { variant: 'road', glow: 0.35 }); s > 0 ? b.quad(p[0], p[1], p[2], p[3], m) : b.quad(p[1], p[0], p[3], p[2], m); } } });
+  { const { x: gx, z: gz, heading: h } = GOLF_RAMP, dx = -Math.sin(h), dz = -Math.cos(h); b.ground(rectAt(gx, gz, 9, 17, h), (x, z) => F + (2.7 * ((x - gx) * dx + (z - gz) * dz + 8.5)) / 17, true); }
   // small ramps and lanes with white kerbs that break nothing
-  for (const [x, z, w, l, h, a] of [[-100, 800, 5, 6, 1, 1.2], [-132, 784, 5, 6, 1, 1.7], [-172, 801, 4.5, 5, 0.9, -1.4]] as const) { b.at(x, F, z, a, () => wedge(b, w, l, h, withMat(Sweet.turf, { col: 0x44986c }), Sweet.white, 'wood', { back: 3 })); }
-  for (const [x, z, a] of [[-104, 791, 0.3], [-109, 798, -0.4], [-130, 800.5, 0.2], [-168, 797, 0.5]] as const) b.at(x, F + 0.02, z, a, () => { b.det(() => { b.flat([[-1.1, 4], [1.1, 4], [1.1, -4], [-1.1, -4]], 0, withMat(Sweet.turf, { col: 0x5ab07c })); b.cyl(0, 0, -3.2, 0.2, 0.02, Look.black, { seg: 6 }); b.beam(0, 0, -3.2, 0, 2.4, -3.2, 0.05, Sweet.white); b.quad(V(0, 2.4, -3.2), V(0.9, 2.1, -3.2), V(0.9, 2.1, -3.2), V(0, 1.8, -3.2), Neo.pink); b.quad(V(0.9, 2.1, -3.2), V(0, 2.4, -3.2), V(0, 1.8, -3.2), V(0.9, 2.1, -3.2), Neo.pink); }); });
+  for (const [x, z, w, l, h, a] of [[-100, 800, 5, 6, 1, 1.2], [-78, 792, 5, 6, 1, 1.7], [-172, 801, 4.5, 5, 0.9, -1.4]] as const) { b.at(x, F, z, a, () => wedge(b, w, l, h, withMat(Sweet.turf, { col: 0x44986c }), Sweet.white, 'wood', { back: 3 })); }
+  for (const [x, z, a] of [[-92, 793, 0.3], [-109, 798, -0.4], [-130, 800.5, 0.2], [-168, 797, 0.5]] as const) b.at(x, F + 0.02, z, a, () => { b.det(() => { b.flat([[-1.1, 4], [1.1, 4], [1.1, -4], [-1.1, -4]], 0, withMat(Sweet.turf, { col: 0x5ab07c })); b.cyl(0, 0, -3.2, 0.2, 0.02, Look.black, { seg: 6 }); b.beam(0, 0, -3.2, 0, 2.4, -3.2, 0.05, Sweet.white); b.quad(V(0, 2.4, -3.2), V(0.9, 2.1, -3.2), V(0.9, 2.1, -3.2), V(0, 1.8, -3.2), Neo.pink); b.quad(V(0.9, 2.1, -3.2), V(0, 2.4, -3.2), V(0, 1.8, -3.2), V(0.9, 2.1, -3.2), Neo.pink); }); });
   for (const [n, x, z, h, rad] of [['cc_windmill', -119, 801, 0.5, 2.2], ['cc_flamingo', -172, 783.4, 0.7, 1.4], ['cc_golfball', -91, 802.6, 0, 1.6], ['cc_flamingo', -143, 802, -0.6, 1.4]] as const) { b.model(n, x, F, z, h); b.solid(x, F + 2.4, z, rad, 2.4, rad, 'wall'); b.lamp({ x, y: F + 3.5, z: z - rad - 1, color: n === 'cc_flamingo' ? Candy.pink : Candy.bulb, intensity: 1.1, radius: 12, halo: 0 }); }
-  b.at(-140, F, 779.2, 0, () => { for (const s of [-13, 13]) b.beam(s, 0, 0, s, 5.4, 0, 0.26, Sweet.white); b.box(0, 5, 0, 27, 2.5, 0.4, mat(0x1c3a34, { gloss: 0.4 }), { bottom: true }); kit.letters('PAR FOR THE COARSE', 0, 5.5, -0.28, 0, 1.45, Neo.mint, { thick: 0.12 }); bulbs(b, [V(13.4, 5, -0.24), V(-13.4, 5, -0.24), V(-13.4, 7.5, -0.24), V(13.4, 7.5, -0.24), V(13.4, 5, -0.24)], 1.2, 0.17, [Neo.bulb, Neo.pink], 8); });
-  for (const [x, z] of [[-98, 780], [-151, 803.6], [-106, 804.4], [-182, 804]] as const) put(b, 'palm', x, z, x, { y: F }); for (const [t, x, z, h] of [['cone', -92, 786, 0], ['cone', -92, 796, 0], ['cone', -104, 786, 0], ['cone', -104, 796, 0], ['sign_arrow', -72, 799, 0.9], ['bush', -66, 803, 0], ['kiosk', -98, 803, 0.3], ['bench', -132, 781, Math.PI], ['bin', -129, 781, 0], ['table_umbrella', -106, 802, 0], ['cafe_chair', -104.4, 802, 1.6], ['cafe_chair', -107.6, 802.5, 4.7], ['bush', -146, 784, 0], ['bush', -148, 784.6, 1], ['bush', -166, 804, 0], ['bush', -120, 804, 2], ['fence_wood', -165, 785, 1.57], ['fence_wood', -165, 798, 1.57]] as const) put(b, t, x, z, h, { y: F });
+  b.at(-162, F, 779.2, 0, () => { for (const s of [-13, 13]) b.beam(s, 0, 0, s, 5.4, 0, 0.26, Sweet.white); b.box(0, 5, 0, 27, 2.5, 0.4, mat(0x1c3a34, { gloss: 0.4 }), { bottom: true }); kit.letters('PAR FOR THE COARSE', 0, 5.5, -0.28, 0, 1.45, Neo.mint, { thick: 0.12 }); bulbs(b, [V(13.4, 5, -0.24), V(-13.4, 5, -0.24), V(-13.4, 7.5, -0.24), V(13.4, 7.5, -0.24), V(13.4, 5, -0.24)], 1.2, 0.17, [Neo.bulb, Neo.pink], 8); });
+  for (const [x, z] of [[-76, 780], [-151, 803.6], [-106, 804.4], [-182, 804]] as const) put(b, 'palm', x, z, x, { y: F }); for (const [t, x, z, h] of [['cone', -110, 782, 0], ['cone', -112, 773.6, 0], ['cone', -122, 786, 0], ['cone', -124, 777, 0], ['cone', -134, 790, 0], ['cone', -136, 780.4, 0], ['sign_arrow', -72, 799, 0.9], ['bush', -66, 803, 0], ['kiosk', -98, 803, 0.3], ['bench', -84, 781, Math.PI], ['bin', -81, 781, 0], ['table_umbrella', -106, 802, 0], ['cafe_chair', -104.4, 802, 1.6], ['cafe_chair', -107.6, 802.5, 4.7], ['bush', -150, 802, 0], ['bush', -156, 803, 1], ['bush', -166, 804, 0], ['bush', -120, 804, 2], ['fence_wood', -165, 785, 1.57], ['fence_wood', -165, 798, 1.57]] as const) put(b, t, x, z, h, { y: F });
   for (const x of [-70, -96, -122, -148, -174]) pierLamp(b, x, F, 805);
 }
 

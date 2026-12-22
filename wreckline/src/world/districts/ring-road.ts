@@ -6,21 +6,22 @@ import type { V3 } from '../../core/types';
 import type { RoadGraphDef, RoadNodeDef, RoadPoint } from '../lanes';
 import { RING } from './plan';
 
-/** Between two nodes: shape points (x, z), heights as [share of the way, y], and how the leg is built. */
-export interface Leg { id: string; name: string; from: string; to: string; via: [number, number][]; y: [number, number][]; lanes: number; laneWidth: number; median: number; shoulder: number; bank: number; speed: number }
+/** Between two nodes: shape points (x, z), humps in the height as [share of the way, width in metres, height], and how the leg is built. */
+export interface Leg { id: string; name: string; from: string; to: string; via: [number, number][]; humps?: [number, number, number][]; lanes: number; laneWidth: number; median: number; shoulder: number; bank: number; speed: number }
 const std = { lanes: 2, laneWidth: 4.6, median: 1.8, shoulder: 3.2, bank: 0.1, speed: 27 };
 /** The shape points come from a small search for the widest bends through the eight fixed nodes: nowhere tighter than 255 m. */
 export const LEGS: readonly Leg[] = [
-  { id: 'ring-dockview', name: 'Dockview Stretch', from: 'rW', to: 'rNW', via: [[-487, -50], [-486, -175]], y: [[0.3, 2.6], [0.62, 7.4]], ...std },
-  { id: 'ring-north', name: 'North Viaduct', from: 'rNW', to: 'rN', via: [[-218, -441], [-54, -434]], y: [[0.3, 12.2], [0.58, 15.6], [0.8, 14]], ...std },
-  { id: 'ring-skyline', name: 'Skyline Viaduct', from: 'rN', to: 'rNE', via: [[113, -435], [142, -438]], y: [[0.3, 19.4], [0.62, 21]], ...std },
-  { id: 'ring-eastbank', name: 'Eastbank Descent', from: 'rNE', to: 'rE', via: [[560, -93], [560, -34]], y: [[0.24, 26.4], [0.52, 22.4], [0.8, 18.8]], ...std },
-  { id: 'ring-hillcut', name: 'Hillcut Tunnel', from: 'rE', to: 'rSE', via: [[557, 123], [558, 149]], y: [[0.3, 14.4], [0.6, 11], [0.84, 7.6]], ...std },
-  { id: 'ring-south', name: 'Southbank Flyover', from: 'rSE', to: 'rS', via: [[282, 442], [218, 443]], y: [[0.25, 9.8], [0.48, 10.8], [0.76, 5.4]], ...std },
-  { id: 'ring-rush', name: 'Rush Hour Mile', from: 'rS', to: 'rSW', via: [[-89, 459], [-196, 459]], y: [[0.3, 1.3], [0.7, 1]], ...std, lanes: 4, laneWidth: 4.2, bank: 0.06 },
-  { id: 'ring-toll', name: 'Tollgate Straight', from: 'rSW', to: 'rW', via: [[-476, 192], [-480, 100]], y: [[0.35, 1], [0.7, 1]], ...std, bank: 0.06 },
+  { id: 'ring-dockview', name: 'Dockview Stretch', from: 'rW', to: 'rNW', via: [[-487, -50], [-486, -175]], ...std },
+  { id: 'ring-north', name: 'North Viaduct', from: 'rNW', to: 'rN', via: [[-218, -441], [-54, -434]], ...std },
+  { id: 'ring-skyline', name: 'Skyline Viaduct', from: 'rN', to: 'rNE', via: [[113, -435], [142, -438]], humps: [[0.45, 120, 1.9]], ...std },
+  { id: 'ring-eastbank', name: 'Eastbank Descent', from: 'rNE', to: 'rE', via: [[560, -93], [560, -34]], humps: [[0.34, 230, 2.4]], ...std },
+  { id: 'ring-hillcut', name: 'Hillcut Tunnel', from: 'rE', to: 'rSE', via: [[557, 123], [558, 149]], ...std },
+  { id: 'ring-south', name: 'Southbank Flyover', from: 'rSE', to: 'rS', via: [[282, 442], [218, 443]], humps: [[0.46, 330, 7]], ...std },
+  { id: 'ring-rush', name: 'Rush Hour Mile', from: 'rS', to: 'rSW', via: [[-89, 459], [-196, 459]], ...std, lanes: 4, laneWidth: 4.2, bank: 0.06 },
+  { id: 'ring-toll', name: 'Tollgate Straight', from: 'rSW', to: 'rW', via: [[-476, 192], [-480, 100]], ...std, bank: 0.06 },
 ];
 
+const lengthOf2 = (l: readonly V3[]): number => { let d = 0; for (let i = 1; i < l.length; i++) d += Math.hypot(l[i].x - l[i - 1].x, l[i].z - l[i - 1].z); return d; };
 /** Closed cubic spline through values f at closed positions s (total length T): curvature runs through every point without a jump. */
 function closedSpline(s: number[], T: number, f: number[]): (i: number, u: number) => number {
   const n = s.length, h = s.map((v, i) => (i + 1 < n ? s[i + 1] : T) - v), M = new Array<number>(n).fill(0);
@@ -34,10 +35,10 @@ export function legLines(step = 11): V3[][] {
   const X = closedSpline(s, T, K.map((p) => p.x)), Z = closedSpline(s, T, K.map((p) => p.z)), out: V3[][] = LEGS.map(() => []);
   K.forEach((p, i) => { const l = (i + 1 < K.length ? s[i + 1] : T) - s[i], k = Math.max(1, Math.round(l / step)); for (let j = 0; j < k; j++) out[p.leg].push({ x: X(i, (j / k) * l), y: 0, z: Z(i, (j / k) * l) }); });
   out.forEach((l, i) => { const n = RING[(i + 1) % RING.length]; l.push({ x: n.x, y: n.y, z: n.z }); });
-  // heights along the real length
-  const len = out.map((l) => { let d = 0; for (let i = 1; i < l.length; i++) d += Math.hypot(l[i].x - l[i - 1].x, l[i].z - l[i - 1].z); return d; }), hs: number[] = [], hy: number[] = []; let at = 0; LEGS.forEach((l, i) => { hs.push(at); hy.push(RING[i].y); for (const [t, y] of l.y) { hs.push(at + t * len[i]); hy.push(y); } at += len[i]; });
-  const Y = closedSpline(hs, at, hy); let S = 0; const y = (q: number): number => { let i = hs.length - 1; while (i > 0 && hs[i] > q) i--; return Y(i, q - hs[i]); };
-  out.forEach((l, i) => { let d = S; l.forEach((p, k) => { if (k) d += Math.hypot(p.x - l[k - 1].x, p.z - l[k - 1].z); p.y = k === l.length - 1 ? RING[(i + 1) % RING.length].y : y(d); }); S += len[i]; }); return out;
+  // heights: level at the nodes, one long ease from node to node, plus the humps. Gentle enough to stay on the road at 75 m/s, except where a hump asks for air
+  const ease = (t: number): number => { const u = Math.min(1, Math.max(0, t)); return u * u * u * (u * (u * 6 - 15) + 10); };
+  out.forEach((l, i) => { const L = lengthOf2(l), ya = RING[i].y, yb = RING[(i + 1) % RING.length].y; let d = 0; l.forEach((p, k) => { if (k) d += Math.hypot(p.x - l[k - 1].x, p.z - l[k - 1].z); p.y = ya + (yb - ya) * ease((d - 34) / (L - 68)); for (const [t, w, h] of LEGS[i].humps ?? []) { const q = Math.abs(d - t * L) / (w / 2); if (q < 1) p.y += h * Math.cos((q * Math.PI) / 2) ** 2; } }); });
+  return out;
 }
 /** Nodes where streets cross the ring get lights; the others are take-your-turn. */
 const LIGHTS = new Set(['rW', 'rN', 'rE', 'rS']);

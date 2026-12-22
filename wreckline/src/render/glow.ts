@@ -10,7 +10,7 @@ const HALO_V = /* glsl */`
     else if(mode==2.) k=step(.5,fract(uTime*.55+ph)); else if(mode==3.) k=.35+.65*step(.66,fract(uTime*1.1+ph));
     vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5) k*=mix(.0,.7,uNight); k*=mix(.35,1.,min(uGlowK,1.))*max(1.,uGlowK*.8);
     float far=smoothstep(520.,160.,d); k*=far; s*=1.+d*.0045; vK=k; vC=iB.rgb*k; vQ=position.xy*2.;
-    c.z+=min(.6,d*.25); c.xy+=position.xy*2.*s*vec2(1.7,1.); gl_Position=projectionMatrix*c; if(k<.01||d<.4) gl_Position=vec4(2.,2.,2.,1.);
+    c.xyz*=(d-min(.6,d*.25))/d; c.xy+=position.xy*2.*s*vec2(1.7,1.); gl_Position=projectionMatrix*c; if(k<.01||d<.4) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const HALO_F = /* glsl */`
   varying vec2 vQ; varying vec3 vC; varying float vK;

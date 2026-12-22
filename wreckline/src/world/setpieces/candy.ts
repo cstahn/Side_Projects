@@ -166,12 +166,12 @@ export class GiantCone extends Seaside {
       this.rate += (1.4 * Math.sin(Math.max(.08, this.ang)) + .3) * dt; this.ang += this.rate * dt; p.ang = this.ang; if (this.ang > .95) { this.drop = true; this.vy = 1; } return;
     }
     if (this.phase === 'action') {
-      this.vy -= GRAV * dt; this.ang = Math.min(1.72, this.ang + this.rate * dt); p.ang = this.ang; p.x += this.D.x * 9.5 * dt; p.z += this.D.z * 9.5 * dt; p.y = Math.max(this.gy + .5, p.y + this.vy * dt); const tx = p.x + this.D.x * 10 * Math.sin(this.ang), tz = p.z + this.D.z * 10 * Math.sin(this.ang), top = p.y + Math.cos(this.ang) * 12;
-      if (top < this.gy + 6) this.crush(tx, this.gy, tz, this.D.x, this.D.z, 6, 3, 6, 6, 0); if (p.y <= this.gy + .5 && this.ang >= 1.3) this.smack(tx, tz); return;
+      this.vy -= GRAV * dt; this.ang = Math.min(1.72, this.ang + this.rate * dt); p.ang = this.ang; p.x += this.D.x * 14 * dt; p.z += this.D.z * 14 * dt; p.y = Math.max(this.gy + .5, p.y + this.vy * dt); const tx = p.x + this.D.x * 10 * Math.sin(this.ang), tz = p.z + this.D.z * 10 * Math.sin(this.ang), top = p.y + Math.cos(this.ang) * 12;
+      if (top < this.gy + 7) this.crush(tx - this.D.x * 2, this.gy, tz - this.D.z * 2, this.D.x, this.D.z, 9, 3.8, 7, 7, 0); if (p.y <= this.gy + .5 && this.ang >= 1.3) this.smack(tx, tz); return;
     }
     // the waffle rolls round its own tip, right through the crossing
     this.rolled = Math.min(1, this.rolled + dt / 3.4); const e = 1 - (1 - this.rolled) ** 2, sweep = -2.7 * e; p.head = this.heading + sweep; p.roll = sweep * 3.6; p.ang = Math.PI / 2 - .32; p.y = this.gy + .35; p.x -= 3.4 * dt * (1 - e); const fx = -Math.sin(p.head), fz = -Math.cos(p.head);
-    if (this.rolled < 1) { this.crush(p.x + fx * 5, this.gy, p.z + fz * 5, fx, fz, 4.6, 2, 5, 5, 0); if ((this.bite -= dt) <= 0) { this.bite = .09; for (const f of [3, 7]) { A.x = p.x + fx * f; A.y = this.gy + .6; A.z = p.z + fz * f; this.g.props?.smashInRadius(A, 2.4, 18, this.by); } } }
+    if (this.rolled < 1) { this.crush(p.x + fx * 5, this.gy, p.z + fz * 5, fx, fz, 5, 2.8, 5, 6, 0); if ((this.bite -= dt) <= 0) { this.bite = .09; for (const f of [3, 7]) { A.x = p.x + fx * f; A.y = this.gy + .6; A.z = p.z + fz * f; this.g.props?.smashInRadius(A, 2.4, 18, this.by); } } }
     else { this.body.setTranslation({ x: p.x + fx * 5, y: this.gy + 1.4, z: p.z + fz * 5 }); this.body.setRotation({ x: 0, y: Math.sin(p.head / 2), z: 0, w: Math.cos(p.head / 2) }); this.body.setEnabled(true); }
   }
   private smack(x: number, z: number): void {
@@ -212,7 +212,7 @@ export class Boardwalk extends Seaside {
     const v = this.who(), P = this.parts, from = v ? v.pos : this.info.pos; let f = 0, d = 1e9; P.forEach((p, i) => { const q = Math.hypot(p.x - from.x, p.z - from.z); if (q < d) { d = q; f = i; } }); this.say('wood', P[f], 1, .6); this.g.fx?.shake(.25, P[f]);
     if (this.long && d < 14 && v) { const s = v.vel.x * -Math.sin(P[f].head) + v.vel.z * -Math.cos(P[f].head) >= 0 ? 1 : -1, b = f - 2 * s; P.forEach((p, i) => { const k = (i - b) * s; p.at = k <= 0 ? -k * .1 : k * .36 + .25; }); } // the front that follows runs at about 80 km/h
     else if (this.long) P.forEach((p, i) => { p.at = (f < P.length / 2 ? i : P.length - 1 - i) * .11; });
-    else P.forEach((p) => { p.at = Math.hypot(p.x - from.x, p.z - from.z) * .028; });
+    else P.forEach((p) => { p.at = Math.hypot(p.x - P[f].x, p.z - P[f].z) * .028; });
     for (const p of P) p.t = -p.at;
   }
   protected onAction(): void { this.say('cable_snap', this.info.pos, .8, .7); }

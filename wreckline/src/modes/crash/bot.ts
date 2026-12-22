@@ -1,7 +1,7 @@
 /**
  * Three test drivers for crash sites, through the player's own controls. Used by tests/crash-kit.ts to tune medals and by crash-dev.html.
  *   clumsy   follows the arrows a bit late, never boosts, hardly steers the wreck, forgets the detonator for a while
- *   decent   boosts now and then, steers at the nearest traffic, fires soon after the light comes on
+ *   decent   boosts now and then, tries the plan for a while, then steers at the nearest traffic, fires soon after the light comes on
  *   great    full boost, takes the pickups, goes for the plan and the heavies, waits for a good moment to fire
  */
 import type { Game, InputAction } from '../../core/contracts';
@@ -40,9 +40,9 @@ export class CrashBot {
   }
   /** Where to steer the wreck. */
   private choose(P: Vehicle): V3 | null {
-    const c = this.c(), g = this.g, s = c.site!, great = this.skill === 'great'; if (great) for (let i = 0; i < s.plan.length; i++) {
+    const c = this.c(), g = this.g, s = c.site!, great = this.skill === 'great', plan = great || c.since < 9; if (plan) for (let i = 0; i < s.plan.length; i++) {
       const p = s.plan[i]; if (c.crash.plan[i].done || p.kind === 'jump') continue; if (p.kind === 'setpiece') { const D = c.crash.detonator; if (!D.ready && D.need - D.have > 3) break; const q = g.setpieces.list.find((x) => x.id === p.ref && !x.fired); if (q) return q.pos; continue; } if (p.at) return { x: p.at.x, y: 0, z: p.at.z };
-      const v = g.vehicles.list.filter((x) => x.def.id === p.ref && !x.wrecked).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) return v.pos; const t = s.targets.find((x) => x.ref === p.ref); if (t) return { x: t.at.x, y: 0, z: t.at.z };
+      const v = g.vehicles.list.filter((x) => x.def.id === p.ref && !x.wrecked).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) return v.pos; const t = c.since < 6 ? s.targets.find((x) => x.ref === p.ref) : undefined; if (t) return { x: t.at.x, y: 0, z: t.at.z };
     }
     let best = 60, to: V3 | null = null; for (const v of g.vehicles.list) { if (v === P || v.wrecked) continue; const t = 0.5, x = v.pos.x + v.vel.x * t, z = v.pos.z + v.vel.z * t, d = Math.hypot(x - P.pos.x, z - P.pos.z) * (great && v.heavy ? 0.4 : great && v.def.half.z > 3 ? 0.7 : 1); if (d < best) { best = d; to = { x, y: 0, z }; } } return to;
   }

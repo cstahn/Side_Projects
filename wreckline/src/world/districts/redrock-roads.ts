@@ -59,7 +59,7 @@ export function curve(c: readonly V3[], step = 5): V3[] {
 /** The dry river, from the quarry end down to the docks road. */
 export const RIVER: V3[] = curve([P(384, -566, 26.4), P(340, -566, 24.6), P(290, -560, 23.4), P(232, -542, 22.3), P(172, -532, 21.4), P(112, -538, 21), P(48, -556, 22.3), P(-10, -574, 18.6), P(-75, -588, 17), P(-140, -588, 16), P(-200, -568, 15), P(-260, -542, 14), P(-320, -532, 13), P(-385, -538, 12.2), P(-449, -536, 12.7), P(-500, -510, 9.6), P(-548, -466, 8), P(-596, -422, 7), P(-648, -388, 6.4), P(-704, -372, 6.9)]);
 /** Arroyo cut: straight from Arroyo Road to the west end of the canyon, with a gap where the river crosses it. */
-export const ARROYO = { a: P(-452, -404, 9.8), lipA: P(-518, -470, 10.6), lipB: P(-542, -494, 10.6), b: P(-606, -588, 11.9), kick: 1.9 } as const;
+export const ARROYO = { a: P(-452, -404, 9.8), lipA: P(-518, -470, 10.6), lipB: P(-542, -494, 10.6), b: P(-604, -586, 11), kick: 1.9 } as const;
 /** Haul ramp: from the cliff road straight down the terraces into the quarry yard. */
 export const HAUL: V3[] = curve([P(404, -735, 65.2), P(424, -718, 62.5), P(462, -682, 54), P(505, -640, 44), P(540, -606, 37.4), P(566, -581, 35.9)]);
 /** Mine tunnel: floor of the canyon, under the cliff road, a bend inside the mesa, out beside the cliff road. */

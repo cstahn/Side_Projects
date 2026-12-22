@@ -12,6 +12,7 @@ import type { RivalKey } from '../rivals/drivers';
 import { Rng } from '../core/rng';
 import { wrapPi } from '../core/math';
 import { navOf, type Edge, type Nav } from '../rivals/nav';
+import { RING } from '../world/districts/plan';
 import { EVENTS, type EventDef } from './events';
 
 const E = -Math.PI / 2, W = Math.PI / 2;
@@ -32,10 +33,11 @@ export const DOWNTOWN: readonly RaceDef[] = [
 // ------------------------------------------------------------------ the course maker
 interface Place { name: string; pos: V3; edge: number; s: number }
 /** Named places on real roads. When the map has too few, crossings get names from their streets. */
-export function placesOf(world: Pick<IWorld, 'data'>, nav: Nav): Place[] {
+export function placesOf(world: Pick<IWorld, 'data'>, nav: Nav, /** Crossings too, and points along long roads. */ more = false): Place[] {
   const out: Place[] = [], add = (name: string, x: number, z: number, y?: number) => { const s = nav.snap({ x, y: y ?? 0, z }, undefined, 45, true) ?? (y === undefined ? near(nav, x, z) : null); if (!s) return; const e = nav.edges[s.edge], p = nav.pointAt(e, s.s, { x: 0, y: 0, z: 0 }); if (out.some((q) => Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 70)) return; out.push({ name, pos: p, edge: s.edge, s: s.s }); };
   for (const l of (world.data?.landmarks ?? []) as Landmark[]) if (!l.secret) add(l.name, l.at.x, l.at.z, l.at.y);
-  if (out.length < 9) for (const n of nav.nodes) { const names = new Set(n.out.map((i) => nav.edges[i]).filter((e) => !e.cut).map((e) => e.name.replace(/ (Avenue|Street|Road|Row|Drive|Lane)$/, ''))); if (names.size >= 2) add([...names].slice(0, 2).join(' & '), n.x, n.z, n.y); } return out;
+  if (out.length < 9 || more) for (const n of nav.nodes) { const names = new Set(n.out.map((i) => nav.edges[i]).filter((e) => !e.cut).map((e) => e.name.replace(/ (Avenue|Street|Road|Row|Drive|Lane)$/, ''))); if (names.size >= 2) add([...names].slice(0, 2).join(' & '), n.x, n.z, n.y); }
+  if (more) for (const e of nav.edges) if (!e.cut && e.len > 300 && (e.back < 0 || e.id < e.back)) for (let s = 150; s < e.len - 100; s += 260) { const p = nav.pointAt(e, s, { x: 0, y: 0, z: 0 }); add(e.name, p.x, p.z, p.y); } return out;
 }
 const near = (nav: Nav, x: number, z: number) => { let b = null as ReturnType<Nav['snap']>, bd = 45; for (const e of nav.edges) { if (e.cut) continue; for (let i = 0; i < e.pts.length; i++) { const d = Math.hypot(e.pts[i].x - x, e.pts[i].z - z); if (d < bd) { bd = d; b = { edge: e.id, s: e.cum[i], side: 0, dist: d }; } } } return b; };
 /** A straight bit of road for a grid, near a place, pointing where the race goes. */
@@ -44,7 +46,7 @@ function gridAt(nav: Nav, p: Place, first: V3): { x: number; y: number; z: numbe
   for (const e of nav.edges) { if (e.cut || e.len < 74 || e.half < 6.5) continue; const s = Math.min(e.len - 12, Math.max(58, e.len * 0.6)), q = nav.pointAt(e, s, { x: 0, y: 0, z: 0 }), d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d > 260) continue; let bend = 0; const h = nav.headingAt(e, s); for (let b = 8; b <= 54; b += 8) bend = Math.max(bend, Math.abs(wrapPi(nav.headingAt(e, Math.max(0, s - b)) - h))); const r = nav.find({ edge: e.id, s, side: 0, dist: 0 }, to, {}, Infinity), score = d / 60 + bend * 12 + (r ? r.time / 12 : 9); if (score < bs) { bs = score; best = { e, s }; } }
   const e = best?.e ?? nav.edges[p.edge], s = best?.s ?? p.s, q = nav.pointAt(e, s, { x: 0, y: 0, z: 0 }); return { ...q, heading: nav.headingAt(e, s) };
 }
-export interface CityPlan { id: string; name: string; blurb: string; type: RaceDef['type']; seed: number; /** Wanted length in metres. */ length: number; level: number; pursuit?: RaceDef['pursuit']; hour?: number; weather?: RaceDef['weather']; later?: RaceDef['later']; /** Only this district's places. */ only?: string; laps?: number }
+export interface CityPlan { id: string; name: string; blurb: string; type: RaceDef['type']; seed: number; /** Wanted length in metres, of one lap for a circuit. */ length: number; level: number; pursuit?: RaceDef['pursuit']; hour?: number; weather?: RaceDef['weather']; later?: RaceDef['later']; /** Only this district's places. */ only?: string; laps?: number }
 /** Never throws; null when there are hardly any roads. */
 export function cityRace(world: IWorld, plan: CityPlan): RaceDef | null {
   const nav = navOf(world as never); if (!nav) return null; let P = placesOf(world, nav); if (plan.only) { const mine = P.filter((p) => world.districtAt(p.pos.x, p.pos.z) === plan.only); if (mine.length >= 5) P = mine; } if (P.length < 4) return null; const rng = new Rng(plan.seed * 7919 + 13); rng.next();
@@ -69,9 +71,14 @@ export const CITY: readonly CityPlan[] = [
   { id: 'city-1', name: 'Last Train Home', blurb: 'Straight across the bay. No timetable.', type: 'sprint', seed: 1, length: 3600, level: 2 },
   { id: 'city-2', name: 'Lost Property', blurb: 'Eight places, any order, all of them far away.', type: 'scramble', seed: 5, length: 5200, level: 5 },
   { id: 'city-3', name: 'Night Shift', blurb: 'Long, fast and watched by City Recovery.', type: 'sprint', seed: 8, length: 5200, level: 10, pursuit: 2, hour: 2.5, weather: 'drizzle' },
-  { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 4400, level: 14, hour: 1 },
+  { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 2900, level: 14, hour: 1 },
   { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Bring all three shots.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
 ];
+/** Once round the ring road, through its eight junctions with the rest of the bay. */
+function ringRace(world: IWorld, e: EventDef): RaceDef | null {
+  const nav = navOf(world as never); if (!nav) return null; const P = placesOf(world, nav), C: Place[] = []; for (const n of RING) { const s = nav.snap(n, undefined, 25, true); if (!s) return null; const near = P.find((p) => Math.hypot(p.pos.x - n.x, p.pos.z - n.z) < 160); C.push({ name: near?.name ?? 'Wreckline', pos: nav.pointAt(nav.edges[s.edge], s.s, { x: 0, y: 0, z: 0 }), edge: s.edge, s: s.s }); }
+  return done({ id: e.id, name: e.name, blurb: e.blurb, type: 'circuit', seed: 0, length: 0, laps: 2, level: e.level, pursuit: 3, hour: e.hour, weather: e.weather, later: e.later }, C, gridAt(nav, C[C.length - 1], C[0].pos));
+}
 /** What the old menu rows become while their district has no race of its own. */
 const STAND_IN: Record<string, Partial<CityPlan>> = {
   'race-rust': { type: 'circuit', seed: 2, length: 1500, only: 'rustwater', laps: 3 }, 'race-rust2': { type: 'circuit', seed: 9, length: 1900, only: 'rustwater', laps: 3, pursuit: 1 }, 'race-candy': { type: 'sprint', seed: 3, length: 2600, only: 'candy' }, 'race-candy2': { type: 'scramble', seed: 12, length: 2600, only: 'candy' },
@@ -87,7 +94,7 @@ export function racesOf(world: IWorld): { all: readonly EventDef[]; byId: Readon
   const data = world.data?.races ?? [], had = lists.get(world.lanes); if (had && had.n === data.length) return had; const all: EventDef[] = [], used = new Set<string>(), put = (e: EventDef) => { if (used.has(e.id)) return; used.add(e.id); all.push(e); };
   const down = new Map(DOWNTOWN.map((d) => [d.id, d])), left = data.slice(), home = (world as { roads?: { id: string }[] }).roads?.some((r) => r.id === 'meridian');
   for (const e of EVENTS) { // rows the menu has always had
-    if (e.mode !== 'race') continue; const own = home ? down.get(e.id) : undefined, i = own ? -1 : left.findIndex((d) => d.id === e.id || (d.district === e.district && !down.has(e.id) && e.id !== 'race-ring')); let d: RaceDef | null | undefined = own; if (i >= 0) d = left.splice(i, 1)[0];
+    if (e.mode !== 'race') continue; const own = home ? down.get(e.id) : undefined, i = own ? -1 : left.findIndex((d) => d.id === e.id || (d.district === e.district && !down.has(e.id) && e.id !== 'race-ring')); let d: RaceDef | null | undefined = own; if (i >= 0) d = left.splice(i, 1)[0]; if (e.id === 'race-ring') d = ringRace(world, e);
     d ??= cityRace(world, { id: e.id, name: e.name, blurb: e.blurb, type: 'circuit', seed: 1, length: 1400, level: e.level, hour: e.hour, weather: e.weather, later: e.later, ...STAND_IN[e.id] }); if (d) put({ ...asEvent(d), id: e.id, name: i >= 0 ? d.name : e.name, blurb: i >= 0 ? d.blurb : e.blurb, level: e.level, goals: e.goals, district: e.district });
   }
   if (home) for (const d of DOWNTOWN) put(asEvent(d)); for (const d of left) put(asEvent(d)); for (const c of CITY) { const d = cityRace(world, c); if (d) put(asEvent(d)); }

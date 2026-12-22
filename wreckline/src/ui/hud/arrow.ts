@@ -57,7 +57,7 @@ export class Arrow {
     for (let f = 0; f < 2; f++) {
       const p = f ? 2 : 1, q = f ? 3 : 2, side = f ? -1 : 1, b = 0.5 + 0.5 * side * (-cs * 0.75 - sn * 0.35);
       this.poly(x, 0, p, q); x.fillStyle = main; x.fill(); if (this.look !== 'next') { x.save(); x.clip(); this.pattern(x, p, q, f); x.restore(); this.poly(x, 0, p, q); }
-      x.fillStyle = b > 0.5 ? `rgba(255,255,255,${((b - 0.5) * 1.1).toFixed(2)})` : `rgba(6,8,40,${((0.5 - b) * 1.15).toFixed(2)})`; x.fill();
+      x.fillStyle = b > 0.5 ? `rgba(255,255,255,${((b - 0.5) * (this.look === 'site' ? 0.45 : 1.1)).toFixed(2)})` : `rgba(6,8,40,${((0.5 - b) * 1.15).toFixed(2)})`; x.fill();
     }
     x.strokeStyle = '#fff'; x.lineWidth = Math.max(1, H * 0.028); this.poly(x, 0, 1, 2, 3); x.stroke(); x.globalAlpha = 0.55; x.beginPath(); x.moveTo(X[0], Y[0]); x.lineTo(X[2], Y[2]); x.stroke(); x.globalAlpha = 1;
   }

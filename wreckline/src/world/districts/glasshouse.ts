@@ -79,7 +79,7 @@ export function slipLine(): V3[] {
   return p.map(([x, z], i) => { const t = Math.min(1, cum[i] / climb), e = t * t * (3 - 2 * t) * 0.35 + t * 0.65, kick = Math.max(0, cum[i] - (s - 11)); return { x, z, y: KERB + 0.006 + (DECK_Y - KERB - 0.006) * e + (kick * kick) * 0.0095 }; });
 }
 
-export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse', area: AREA, graph: glasshouseGraph, skyways: skywayGraph, land: (t) => { const all = rect(AREA.minX, AREA.minZ, AREA.maxX, AREA.maxZ); t.floor(all, 0); t.dry(all); }, build: buildGlasshouse };
+export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse', area: AREA, graph: glasshouseGraph, skyways: skywayGraph, land: (t) => { const all = rect(AREA.minX, AREA.minZ, AREA.maxX, AREA.maxZ); t.floor(all, 0); t.dry(all); t.road('lumen', { raised: false }); }, build: buildGlasshouse };
 
 export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { steam: V3[] } {
   const g = buildLaneGraph(coreGraph()); // only our own streets: `map` holds the roads of the whole island

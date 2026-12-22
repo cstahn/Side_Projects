@@ -84,7 +84,7 @@ export class Voices {
     for (const s of this.strips) {
       if (!s.src || s.name !== r.key) continue;
       if (def.loop) { s.hold = now + 0.9; if (pos) this.moveTo(s, pos); s.vol = vol; return true; }
-      if (now + delay - s.born < (def.gap ?? 0.045) && (!pos || !s.pos || Math.abs(pos.x - s.keep.x) + Math.abs(pos.z - s.keep.z) < 7)) {
+      if (now + delay - s.born < (def.gap ?? 0.045) && (!pos || !s.pos || Math.abs(pos.x - s.keep.x) + Math.abs(pos.z - s.keep.z) < Math.max(7, def.near ?? 0))) {
         if (loud > s.loud * 1.1) { s.loud = loud; s.vol = vol; s.gain.gain.setTargetAtTime(loud, now, 0.006); }
         this.stats.merged++; return true;
       }

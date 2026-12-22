@@ -28,7 +28,7 @@ const ARR_F = /* glsl */`
   void main(){ float y = -vQ.y / 1.5, x = abs(vQ.x) / 1.7, u = y + x * .85; float a = smoothstep(.12,.2,u) * smoothstep(.72,.64,u) * smoothstep(1.,.93,x); float run = fract(vN * .11 - uTime * 1.3); a *= .42 + .6 * smoothstep(.6, 1., run); if (a * vK < .004) discard; gl_FragColor = vec4(vec3(1.,.40,.06) * a * vK, 1.); }`;
 const PICK_V = /* glsl */`
   attribute vec4 iPos; /* place, pop */ attribute float iKind; varying vec2 vQ; varying float vKind, vPop, vK; uniform float uTime;
-  void main(){ vQ = position.xy; vKind = iKind; vPop = iPos.w; vec3 c = iPos.xyz; c.y += sin(uTime * 2.4 + iPos.x) * .12; float d = distance(cameraPosition, c); vK = smoothstep(1.5, 5., d); float a = sin(uTime * 1.9 + iPos.z) * .5, s = (1.15 + d * .009) * (1. + vPop * 1.2); vec4 v = viewMatrix * vec4(c, 1.); v.xy += vec2(position.x * cos(a), position.y) * s; gl_Position = projectionMatrix * v; }`;
+  void main(){ vQ = position.xy; vKind = iKind; vPop = iPos.w; vec3 c = iPos.xyz; c.y += sin(uTime * 2.4 + iPos.x) * .12; float d = distance(cameraPosition, c); vK = smoothstep(4.5, 9., d); float a = sin(uTime * 1.9 + iPos.z) * .5, s = (1.15 + d * .009) * (1. + vPop * .5); vec4 v = viewMatrix * vec4(c, 1.); v.xy += vec2(position.x * cos(a), position.y) * s; gl_Position = projectionMatrix * v; }`;
 const PICK_F = /* glsl */`
   uniform sampler2D uTex; varying vec2 vQ; varying float vKind, vPop, vK;
   void main(){ vec2 uv = vec2((vKind + vQ.x * .5 + .5) / 5., vQ.y * .5 + .5); vec4 t = texture2D(uTex, uv); float a = t.a * vK * (1. - vPop); if (a < .02) discard; gl_FragColor = vec4(t.rgb * a * 1.05, a); }`;

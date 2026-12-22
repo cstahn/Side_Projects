@@ -68,7 +68,7 @@ export class CrashMode implements Rules {
       if (v.heavy) { if (mine || near) this.raise(BILL.heavyMult); this.say(v.def.id === 'tanker' ? 'tanker' : 'heavyHit', 2); g.fx.shake(0.5, v.pos); } else if (v.def.id === 'bus') this.say('bus', 1);
       if (v.def.id === 'tanker') this.fuses.push({ t: 0.45, v, id: v.id });
     });
-    on('smash', (e) => { const glass = e.material === 'glass', p = this.bill.prop(e.value, clamp(e.force, 0.6, 2), glass); if (p > 12_000) this.stir(0.8); if (p > 24_000) this.tag(p, e.pos, 1.2); if (Math.hypot(e.pos.x - g.vehicles.player.pos.x, e.pos.z - g.vehicles.player.pos.z) < 7) this.smashed.push(e.type); });
+    on('smash', (e) => { const glass = e.material === 'glass', p = this.bill.prop(e.value, clamp(e.force, 0.6, 2), glass); if (p > 12_000) this.stir(0.8); if (p > 24_000) this.tag(p, e.pos, 1.2); if (Math.hypot(e.pos.x - g.vehicles.player.pos.x, e.pos.z - g.vehicles.player.pos.z) < (this.since - this.boomAt < 1.2 ? 20 : 7)) this.smashed.push(e.type); });
     on('explosion', () => { this.bill.blast(); this.stir(); });
     on('setPieceFired', (e) => { this.stir(); this.fired.push(e.id); this.feedLeft += RUN.perPiece; const p = e.pos; this.director.cutTo({ x: p.x, y: p.y + 9, z: p.z }, 40, 3.1); this.silence = -2; });
     on('setPieceLanded', (e) => { const p = this.bill.piece(e.id); this.raise(BILL.pieceMult); this.stir(); this.tag(p, e.pos, 4); this.say(/crane/.test(e.id) ? 'crane' : 'piece', 3); g.ui.callout(big(p), `Bill x${this.bill.mult}`, 'hot'); });
@@ -107,10 +107,10 @@ export class CrashMode implements Rules {
       const def = drawable(g, q.def), d = g.vehicles.defs[def]; if (!d) continue; const step = d.half.z * 2 + (q.gap ?? 1.6);
       for (let i = 0; i < (q.count ?? 1) && n < RUN.parked; i++, n++) { const x = q.x + Math.sin(q.heading) * step * i, z = q.z + Math.cos(q.heading) * step * i, v = g.vehicles.spawn(def, 'traffic', { x, y: (q.y ?? g.world.groundY(x, z)) + 0.03, z }, q.heading, { speed: 0, ...paintFor(def, (a) => g.rng.pick(a)) }); this.parkedV.push({ v, id: v.id }); }
     }
-    this.road.load(s);
+    this.road.load(s); (g.setpieces as { aim?: V3 | null }).aim = { x: s.focus.x, y, z: s.focus.z };
   }
   /** Take our cars off the road. */
-  private tow(): void { const V = this.m.g.vehicles; this.feed.clear(); for (const { v, id } of this.parkedV) if (V.byId(id) === v) V.despawn(v); this.parkedV.length = 0; this.guest = null; }
+  private tow(): void { const V = this.m.g.vehicles; this.feed.clear(); for (const { v, id } of this.parkedV) if (V.byId(id) === v) V.despawn(v); this.parkedV.length = 0; this.guest = null; (this.m.g.setpieces as { aim?: V3 | null }).aim = null; }
 
   private guide(): void {
     const g = this.m.g, s = this.site!, known = !!saved(g.save.d, s.id); this.enter('guide'); this.stage(0); g.traffic.setEnabled(false); g.traffic.setEnabled(true); this.marks.show(false); this.road.show(true);

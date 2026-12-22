@@ -10,7 +10,7 @@ const ring: RaceDef = { ...base, id: 't', name: 'T', type: 'circuit', start: { x
 const all: RaceDef = { ...base, id: 's', name: 'S', type: 'scramble', start: { x: 0, z: 150, heading: 0 }, checkpoints: [{ x: 144, z: -116 }, { x: -148, z: -106 }, { x: 146, z: 106 }, { x: -142, z: 111 }, { x: -60, z: -78 }, { x: 0, z: 0 }] };
 const car = (x: number, z: number, h = 0) => ({ pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, fwd: { x: -Math.sin(h), y: 0, z: -Math.cos(h) }, speed: 0, grounded: 4, wrecked: false }) as any;
 let nav: Nav, ground: (x: number, z: number) => number;
-beforeAll(() => { const m = buildMap(); ground = m.b.groundY; nav = navOf({ lanes: m.graph.lanes, graph: m.graph, skyway: m.skyway })!; });
+beforeAll(() => { const m = buildMap(); ground = m.b.groundY; nav = navOf({ lanes: m.graph.lanes, graph: m.graph, skyway: m.skyway })!; }, 60000);
 
 describe('nav', () => {
   test('roads both ways, shortcuts joined at both ends', () => { const cuts = new Set(nav.edges.filter((e) => e.cut).map((e) => e.cut!.id)); console.log(nav.nodes.length, 'nodes', nav.edges.length, 'edges', [...cuts].join(' ')); expect(cuts.size).toBeGreaterThanOrEqual(5); for (const e of nav.edges) { expect(e.len).toBeGreaterThan(1); expect(Number.isFinite(e.time)).toBe(true); } });

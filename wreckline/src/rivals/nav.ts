@@ -121,7 +121,8 @@ export class Nav {
   goal(p: { x: number; y?: number; z: number }, reach = 9): Goal {
     const q: V3 = { x: p.x, y: p.y ?? 0, z: p.z }, spots: Spot[] = []; for (const e of this.edges) { const n = nearestOn(e, q); if (n.d <= reach && (p.y === undefined || Math.abs(n.y - q.y) < 5)) { if (p.y === undefined) q.y = n.y; spots.push({ edge: e.id, s: n.s, side: 0, dist: n.d }); } }
     if (spots.length) { spots.sort((a, b) => a.dist - b.dist); return { ...q, spots, off: false }; }
-    const s = this.snap(q, undefined, 400); if (!s) return { ...q, spots, off: true }; const e = this.edges[s.edge]; spots.push(s); if (e.back >= 0) spots.push({ edge: e.back, s: e.len - s.s, side: -s.side, dist: s.dist }); return { ...q, spots, off: true };
+    // beside the road: the nearest one, looked at from above when nobody said how high the place is
+    let b: Edge | null = null, bn = { s: 0, d: 400, y: 0 }; for (const e of this.edges) { const n = nearestOn(e, q); if (n.d + (p.y === undefined ? 0 : Math.abs(n.y - q.y) * 3) < bn.d) { bn = n; b = e; } } if (!b) return { ...q, spots, off: true }; if (p.y === undefined) q.y = bn.y; spots.push({ edge: b.id, s: bn.s, side: 0, dist: bn.d }); if (b.back >= 0) spots.push({ edge: b.back, s: b.len - bn.s, side: 0, dist: bn.d }); return { ...q, spots, off: true };
   }
 
   // ------------------------------------------------------------------ the quickest way

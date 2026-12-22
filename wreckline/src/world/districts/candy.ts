@@ -14,9 +14,10 @@ import type { LaneGraph } from '../lanes';
 import type { Terrain } from '../terrain';
 import type { DistrictModule } from './index';
 import { Kit } from './kit';
-import { AREA, beachY, candyGraph, TOWN, townY, WALL_Z } from './candy-plan';
+import { AREA, beachY, candyGraph, candyWays, TOWN, townY, WALL_Z } from './candy-plan';
 import { groundwork } from './candy-ground';
 import { town, TOWN_DRIVES, TOWN_HOLES } from './candy-town';
+import { candyData } from './candy-data';
 import { Sweet } from './candy-build';
 import { pier } from './candy-pier';
 import { beach, beachLand } from './candy-beach';
@@ -37,4 +38,4 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   town(b, g, kit, r); pier(b, g, kit, r); beach(b, g, kit, r);
   return { steam: kit.steam };
 }
-export const candy: DistrictModule = { id: 'candy', name: 'Candy Coast', area: AREA, graph: candyGraph, land, build };
+export const candy: DistrictModule = { id: 'candy', name: 'Candy Coast', area: AREA, graph: candyGraph, skyways: candyWays, land, build, data: candyData };

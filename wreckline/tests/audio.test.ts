@@ -39,7 +39,7 @@ describe('sound files and tables', () => {
     for (const k of ['crash_small', 'crash_med', 'crash_big', 'glass', 'wood', 'plastic', 'sign_clang', 'pole', 'bin', 'concrete', 'explosion']) expect(count(k), k).toBeGreaterThanOrEqual(3);
   });
   test('every name the game asks for exists', () => {
-    const names = new Set<string>(); const walk = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) { if (f.name !== 'dev' && p !== path.join(root, 'src/audio')) walk(p); } else if (/\.ts$/.test(f.name)) for (const m of fs.readFileSync(p, 'utf8').matchAll(/audio\??\.play\(\s*'([a-z_0-9]+)'/g)) names.add(m[1]); } }; walk(path.join(root, 'src'));
+    const names = new Set<string>(); const walk = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) { if (f.name !== 'dev' && p !== path.join(root, 'src/audio')) walk(p); } else if (/\.ts$/.test(f.name)) { const src = fs.readFileSync(p, 'utf8'); for (const m of src.matchAll(/audio\??\.play\(([^{]*?)(?:, \{|\))/g)) for (const q of m[1].matchAll(/[?:(]?\s*'([a-z_0-9]+)'/g)) if (!m[1].includes(`=== '${q[1]}'`)) names.add(q[1]); if (/setpieces/.test(p)) for (const m of src.matchAll(/\bsay\('([a-z_0-9]+)'/g)) names.add(m[1]); } } }; walk(path.join(root, 'src'));
     expect([...names].filter((n) => !Voices.resolve(n))).toEqual([]);
   });
   test('the whole folder stays under 5 MB and the slices lie inside their files', () => {
@@ -68,8 +68,7 @@ describe('voices', () => {
     c.tick(0.02); expect(v.active).toBeLessThanOrEqual(MAX_VOICES); expect(c.live.length).toBeLessThanOrEqual(MAX_VOICES); expect(v.stats.refused + v.stats.stolen).toBeGreaterThan(0);
     const before = v.log.length; v.play('explosion_big', { x: 5, y: 0, z: 0 }, 1, 1); expect(v.log.at(-1)).toBe('explosion_big'); expect(v.log.length).toBeGreaterThan(before - 1);
     // fill the world with big things, then a spark must not get in
-    const d2 = desk(); const big = ['explosion', 'explosion_big', 'collapse', 'crash_big', 'crane_groan', 'cable_snap', 'shockwave', 'ball_hit', 'giant', 'parcel_boom']; for (const k of big) for (let i = 0; i < 3; i++) d2.v.play(k, { x: i * 9, y: 0, z: 0 }, 1.2, 1); const w = d2.v.active; expect(w).toBeGreaterThanOrEqual(MAX_VOICES - UI_VOICES - 2);
-    while (d2.v.active < MAX_VOICES - UI_VOICES) d2.v.play(big[d2.v.active % 10], { x: 40 + d2.v.active, y: 0, z: 9 * d2.v.active }, 1, 1) || expect(true).toBe(false); d2.v.play('spark', { x: 1, y: 0, z: 0 }, 1, 1); expect(d2.v.log.at(-1)).not.toBe('spark');
+    const d2 = desk(); const big = ['explosion', 'explosion_big', 'collapse', 'crash_big', 'crane_groan', 'cable_snap', 'shockwave', 'ball_hit', 'giant', 'parcel_boom']; for (const [j, k] of big.entries()) for (let i = 0; i < 3; i++) d2.v.play(k, { x: (i - 1) * 70, y: 0, z: j * 4 }, 1.4, 1); expect(d2.v.active).toBe(MAX_VOICES - UI_VOICES); d2.v.play('spark', { x: 1, y: 0, z: 0 }, 1, 1); expect(d2.v.log.at(-1)).not.toBe('spark');
   });
   test('score and menu sounds always have room during a pile-up', () => { const { v } = desk(); for (let i = 0; i < 60; i++) v.play(['crash_big', 'explosion', 'collapse', 'glass_big'][i % 4], { x: (i * 13) % 60, y: 0, z: (i * 7) % 40 }, 1, 1); v.play('chain_bank', null, 1, 1); expect(v.log.at(-1)).toBe('chain_bank'); });
   test('the same hit reported twice is one sound, two different hits are two', () => { const { v, c } = desk(), p = { x: 3, y: 0, z: 0 }; v.play('crash_med', p, 0.5, 1); c.tick(0.01); v.play('crash_med', { x: 3.5, y: 0, z: 0 }, 1, 1); expect(v.stats).toMatchObject({ played: 1, merged: 1 }); v.play('crash_med', { x: 40, y: 0, z: 0 }, 1, 1); expect(v.stats.played).toBe(2); });

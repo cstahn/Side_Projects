@@ -70,8 +70,8 @@ export function rustwaterGraph(): RoadGraphDef {
     roads: [
       { id: 'longquay_n', name: 'Long Quay', district, path: ['rw_q0', 'rw_q1', 'rw_q2'], lanes: 2, shoulder: 4, speed: 18 },
       { id: 'longquay_s', name: 'Long Quay South', district, path: ['rw_q3', 'rw_q4', 'rw_q5'], lanes: 2, shoulder: 4, speed: 18 },
-      { id: 'coldstorage', name: 'Cold Storage Road', district, path: ['rw_q0', 'rw_m0', 'rw_e0', { x: -536, z: -262, y: 3.4 }, { x: -488, z: -306, y: 6.6 }, 'rNW'], lanes: 2, speed: 16 },
-      { id: 'riverroad', name: 'River Road', district, path: ['rw_m0', { x: SX, z: -262, y: 2.7 }, 'bDocksRock'], lanes: 2, speed: 16 },
+      { id: 'coldstorage', name: 'Cold Storage Road', district, path: ['rw_q0', 'rw_m0', { x: -645, z: -211, y }, 'rw_e0', { x: -566, z: -229, y: 1.1 }, { x: -536, z: -260, y: 2.9 }, { x: -488, z: -304, y: 6.4 }, 'rNW'], lanes: 2, speed: 16 },
+      { id: 'riverroad', name: 'River Road', district, path: ['rw_m0', { x: SX, z: -234, y: 1.1 }, { x: SX, z: -270, y: 2.8 }, 'bDocksRock'], lanes: 2, speed: 16 },
       { id: 'demurrage', name: 'Demurrage Drive', district, path: ['rw_q1', 'rw_m1', 'rw_e1', 'rW'], lanes: 2, speed: 16 },
       { id: 'bilge', name: 'Bilge Street', district, path: ['rw_q2', 'rw_m2', 'rw_e2'], lanes: 1, shoulder: 4, speed: 15 },
       { id: 'spreader', name: 'Spreader Street', district, path: ['rw_m0', 'rw_m1', 'rw_m2'], lanes: 2, speed: 16 },
@@ -99,6 +99,7 @@ export function rustwaterSkyways(): RoadGraphDef {
   way('rw_hold', 'MV Roughly Seaworthy', [{ x: SX, z: 116, y: Y }, { x: SX, z: 156, y: Y }, { x: SX, z: SHIP.z0, y: SHIP.deck }, { x: SX, z: SHIP.z1, y: SHIP.deck }, { x: SX, z: 244, y: Y }, { x: SX, z: 284, y: Y }]);
   const L = (DOCK.z0 + DOCK.lane) / 2; way('rw_drydock', 'Dry Dock', [-856, -844, -834, -826, DOCK.in, -794, DOCK.out, -757, -742, DOCK.x1].map((q) => ({ x: q, z: L, y: dockY(q) })), { oneWay: true, speed: 30 });
   way('rw_breakers', 'Breakers Yard', [{ x: -686, z: L, y: Y }, { x: -620, z: L, y: Y }, { x: -564, z: L, y: Y }]);
+  way('rw_maze', 'Lost in Transit', [{ x: -858, z: -105, y: Y }, { x: -803, z: -105, y: Y }, { x: -712, z: -105, y: Y }]); way('rw_market', 'Midnight Market', [{ x: -690, z: 50, y: Y }, { x: -620, z: 50, y: Y }, { x: -562, z: 50, y: Y }]); way('rw_half', 'Half a Ship', [{ x: -688, z: 396, y: Y }, { x: -624, z: 396, y: Y }, { x: -562, z: 394, y: Y }]);
   SHEDS.forEach((s, i) => way(`rw_shed${i}`, 'Shed', [{ x: -688, z: s.z, y: Y }, { x: (s.x0 + s.x1) / 2, z: s.z, y: Y }, { x: s.x1 + 6, z: s.z, y: Y }]));
   return { nodes, roads };
 }

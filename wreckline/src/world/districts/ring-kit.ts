@@ -22,7 +22,7 @@ export function spot(pts: readonly RoadPt[], s: number, off = 0): Spot { const {
 /** Breakable thing standing on the road surface. turn 0 = its front looks back at traffic that drives along the line. */
 export function place(b: WorldBuilder, type: string, pts: readonly RoadPt[], s: number, off: number, turn = 0, o: { scale?: number; tint?: number } = {}): void { const q = spot(pts, s, off); put(b, type, q.x, q.z, q.h + Math.PI + turn, { y: q.y, ...o }); }
 
-const RAIL = mat(0x8b90a6, { layer: 11, us: 3, vs: 1.4, col2: 0x5a5060, gloss: 0.55 }), POST = mat(0x4c5064, { gloss: 0.3 }), EYE_A = glow(0xffa030, 0.55), EYE_W = glow(0xe8f0ff, 0.5), EYE_R = glow(0xff3b30, 0.55);
+const RAIL = mat(0x9296aa, { gloss: 0.5 }), GROOVE = mat(0x4e5164, { gloss: 0.35 }), POST = mat(0x4c5064, { gloss: 0.3 }), EYE_A = glow(0xffa030, 0.55), EYE_W = glow(0xe8f0ff, 0.5), EYE_R = glow(0xff3b30, 0.55);
 const CONC = mat(0x9c98ac, { layer: 3, m: 4, col2: 0x5c586c, gloss: 0.14 });
 
 /** Steel crash barrier on posts beside the road. off = where its road side stands. Solid, except in the gaps. */
@@ -32,9 +32,9 @@ export function guardRail(b: WorldBuilder, pts: readonly RoadPt[], off: number, 
     if (z - a < 3) continue; const l = piece(pts, a, z, 9), L = offsetLine(l, off), O = offsetLine(l, off + sg * 0.12); let s = 0;
     for (let i = 0; i + 1 < L.length; i++) {
       const p = L[i], q = L[i + 1], op = O[i], oq = O[i + 1], d = Math.hypot(q.x - p.x, q.z - p.z); b.chunkAt((p.x + q.x) / 2, (p.z + q.z) / 2);
-      const up = (v: V3, y: number): V3 => ({ x: v.x, y: v.y + y, z: v.z }), face = (m: V3, n: V3, y0: number, y1: number, flip: boolean) => (flip ? b.quad(up(n, y0), up(m, y0), up(m, y1), up(n, y1), RAIL, (s + d) / 3, 0, s / 3, 0.5) : b.quad(up(m, y0), up(n, y0), up(n, y1), up(m, y1), RAIL, s / 3, 0, (s + d) / 3, 0.5));
+      const up = (v: V3, y: number): V3 => ({ x: v.x, y: v.y + y, z: v.z }), face = (m: V3, n: V3, y0: number, y1: number, flip: boolean, t = RAIL, a0 = 1, a1 = 1) => (flip ? b.quad(up(n, y0), up(m, y0), up(m, y1), up(n, y1), t, 0, 0, 1, 1, a0, a1) : b.quad(up(m, y0), up(n, y0), up(n, y1), up(m, y1), t, 0, 0, 1, 1, a0, a1));
       // inside of the bend: seen from the road; back: seen from the land
-      face(p, q, 0.46, 0.86, sg > 0); face(op, oq, 0.46, 0.86, sg < 0); sg > 0 ? b.quad(up(q, 0.86), up(p, 0.86), up(op, 0.86), up(oq, 0.86), RAIL) : b.quad(up(p, 0.86), up(q, 0.86), up(oq, 0.86), up(op, 0.86), RAIL);
+      face(p, q, 0.44, 0.58, sg > 0, RAIL, 0.6, 1); face(p, q, 0.58, 0.72, sg > 0, GROOVE); face(p, q, 0.72, 0.86, sg > 0, RAIL, 0.8, 1); face(op, oq, 0.46, 0.86, sg < 0); sg > 0 ? b.quad(up(q, 0.86), up(p, 0.86), up(op, 0.86), up(oq, 0.86), RAIL) : b.quad(up(p, 0.86), up(q, 0.86), up(oq, 0.86), up(op, 0.86), RAIL);
       for (let k = 0; k < 2; k++) { const t = (k + 0.5) / 2, x = op.x + (oq.x - op.x) * t, zz = op.z + (oq.z - op.z) * t, y = op.y + (oq.y - op.y) * t; b.det(() => b.box(x, y - 0.5, zz, 0.14, 1.4, 0.14, POST, { skipTop: true })); }
       if (o.eyes !== false && i % 2 === 0) { const x = p.x - (op.x - p.x) * 0.3, zz = p.z - (op.z - p.z) * 0.3; b.box(x, p.y + 0.88, zz, 0.12, 0.13, 0.12, sg > 0 ? EYE_W : EYE_A); }
       box(b, op, oq, 0.35 * sg, 0.55, 0.42, 0.72); s += d;

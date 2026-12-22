@@ -534,20 +534,22 @@ def guts(c, b, eng=True, boot=True, col=DARK, bay=None):
         c.skin(lambda u, v: V((lerp(-1, 1, u)*wd(Z[round(v*k)]), yf(Z[round(v*k)]), Z[round(v*k)])), 1, k, BLACK, (0, -1, 0))
     if c.lo: return
     top = lambda z: b.under(z, .055); zN = max(zN, next((z/50 for z in range(-300, 0) if z/50 > zN and b.under(z/50, .07) > b.bot(c.zF)+.20), zN))
+    def cap(x, z):      # never higher than the skin right above
+        p, _ = b.hit((abs(x), 5, z), (0, -1, 0)); return min(top(z), p.y-.05 if p is not None else b.bot(z)+.2)
     def tub(z0, z1, yb, st, ledge=True):
         k = max(2, round((z1-z0)/.45)); zz = [lerp(z0, z1, i/k) for i in range(k+1)]
         xi_ = lambda z: min(xin, b.hw(z)*.80); c.skin(lambda u, v: V((lerp(-1, 1, u)*xi_(zz[round(v*k)]), yb, zz[round(v*k)])), 2, k, st, (0, 1, 0))
         for s in c.both():
-            c.skin(lambda u, v: V((xi_(zz[round(u*k)]), lerp(yb, top(zz[round(u*k)]), v), zz[round(u*k)])), k, 1, st, (-1, 0, 0))
-            if ledge: c.skin(lambda u, v: V((lerp(xi_(zz[round(u*k)]), b.hw(zz[round(u*k)])*.90, v), top(zz[round(u*k)]), zz[round(u*k)])), k, 1, st, (0, 1, 0))
+            c.skin(lambda u, v: V((xi_(zz[round(u*k)]), lerp(yb, cap(xi_(zz[round(u*k)]), zz[round(u*k)]), v), zz[round(u*k)])), k, 1, st, (-1, 0, 0))
+            if ledge: c.skin(lambda u, v: (lambda x, z: V((x, cap(x, z), z)))(lerp(xi_(zz[round(u*k)]), b.hw(zz[round(u*k)])*.90, v), zz[round(u*k)]), k, 1, st, (0, 1, 0))
     ze = b.fw; tub(zN+.08, ze, b.bot(c.zF)+.10, col)
     if boot: tub(b.back+.02, zT-.02, b.bot(c.zR)+.16, col)
-    xn = min(xin, b.hw(zN+.08)*.80); c.quad([(-xn, b.bot(zN+.08)+.03, zN+.08), (xn, b.bot(zN+.08)+.03, zN+.08), (xn, top(zN+.1), zN+.08), (-xn, top(zN+.1), zN+.08)], col, (0, 0, 1))
+    xn = min(xin, b.hw(zN+.08)*.80); c.quad([(-xn, b.bot(zN+.08)+.03, zN+.08), (xn, b.bot(zN+.08)+.03, zN+.08), (xn, cap(xn, zN+.08), zN+.08), (-xn, cap(xn, zN+.08), zN+.08)], col, (0, 0, 1))
     c.quad([(-xin-.12, b.bot(ze)+.03, ze), (xin+.12, b.bot(ze)+.03, ze), (xin+.12, b.belt(ze)+.02, ze), (-xin-.12, b.belt(ze)+.02, ze)], col, (0, 0, -1))
     c.quad([(-xin-.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.05, b.cowl), (-xin-.12, b.belt(ze)+.05, b.cowl)], col, (0, 1, 0))
     if not boot: return xin      # one-box bodies: the cabin runs through to the tailgate
     c.quad([(-xin, b.bot(b.back+.02)+.03, b.back+.02), (xin, b.bot(b.back+.02)+.03, b.back+.02), (xin, top(b.back), b.back+.02), (-xin, top(b.back), b.back+.02)], col, (0, 0, 1))
-    xt = min(xin, b.hw(zT-.02)*.80); c.quad([(-xt, b.bot(zT-.02)+.03, zT-.02), (xt, b.bot(zT-.02)+.03, zT-.02), (xt, top(zT-.02), zT-.02), (-xt, top(zT-.02), zT-.02)], col, (0, 0, -1))
+    xt = min(xin, b.hw(zT-.02)*.80); c.quad([(-xt, b.bot(zT-.02)+.03, zT-.02), (xt, b.bot(zT-.02)+.03, zT-.02), (xt, cap(xt, zT-.02), zT-.02), (-xt, cap(xt, zT-.02), zT-.02)], col, (0, 0, -1))
     return xin
 
 def crash_frame(c, b, core=True, front=True):

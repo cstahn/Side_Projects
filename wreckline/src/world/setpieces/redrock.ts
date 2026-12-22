@@ -86,7 +86,8 @@ abstract class Falling extends SetPiece {
   protected quake(p: V3, k: number): void { this.g.fx?.shake(k, p); this.g.haptics?.pulse(Math.min(1, k), 160); }
 
   override struck(v: Vehicle, speed: number, _at: V3): void { if (this.info.fired) return; const eff = speed * Math.sqrt((v.def.handling.mass * v.mods.mass) / 1400) * Math.max(1, v.mods.ram); if (eff >= this.tough) this.pending = v.kind !== 'player' && v.instigator && v.instigatorUntil > this.g.time.now ? v.instigator : v.id; }
-  override boom(pos: V3, radius: number, power: number, by: ActorId): void { const d = Math.hypot(pos.x - this.a.pos.x, pos.z - this.a.pos.z); if (d < radius * .9 + 3 && power >= 9 && pos.y < this.a.pos.y + 12) this.pending = by; }
+  /** Local x, s of the places where a blast hurts. */ protected feet: readonly (readonly [number, number])[] = [[0, 0]];
+  override boom(pos: V3, radius: number, power: number, by: ActorId): void { let d = 1e9; for (const [x, s] of this.feet) { this.toWorld(x, 0, s, C); d = Math.min(d, Math.hypot(pos.x - C.x, pos.z - C.z)); } if (d < radius * .9 + 3 && power >= 9 && pos.y < this.a.pos.y + 12) this.pending = by; }
   override after(): void { if (this.pending >= 0) { const by = this.pending; this.pending = -1; this.g.setpieces.fire(this.info.id, by); } }
   draw(alpha: number): void {
     const m = this.glow; if (m) { const to = this.info.armed || this.phase === 'warning' ? 1 : 0; this.lit += (to - this.lit) * .12; m.visible = this.lit > .02 && (this.phase === 'idle' || this.phase === 'warning'); if (m.visible) { const k = this.lit * (.55 + .45 * Math.sin((this.g.time?.real ?? 0) * 9)), f = m.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; for (let i = 0; i < f.count; i++) f.setX(i, k); f.needsUpdate = true; } }
@@ -181,7 +182,7 @@ interface Drop { m: Mover; from: { x: number; y: number; s: number; q: Q4 }; to:
 class Trestle extends Falling {
   private drops: Drop[] = []; private ramps: RAPIER.Collider[] = []; private last = 0; readonly top: number; private rampAt: [number, number, number, number][] = [];
   constructor(g: Game, a: Anchor) {
-    super(g, a, 'Redrock & Back Railway', { cost: 3, radius: 200, breaker: true }); this.tough = 27; const H = (this.top = a.length ?? 31), quarter = rot('y', PI / 2), R = g.physics.R;
+    super(g, a, 'Redrock & Back Railway', { cost: 3, radius: 200, breaker: true }); this.tough = 27; this.feet = [-15.4, 15.4].flatMap((x) => [-10, -3.5, 3.5, 10].map((s) => [x, s] as const)); const H = (this.top = a.length ?? 31), quarter = rot('y', PI / 2), R = g.physics.R;
     // what stands: rails run along local x. The middle four decks fall, the rest stays.
     const decks: THREE.Matrix4[] = [], stay: THREE.Matrix4[] = []; for (let i = -5; i <= 4; i++) for (const s of [-2.2, 2.2]) (i >= -2 && i < 2 ? decks : stay).push(M4((i + .5) * DECK, H, -s, quarter, 1, 1, DECK / 12)); const foot = (x: number) => this.ground(x, 0);
     const bent = (x: number): THREE.Matrix4 => { const y = foot(x) - .5; return M4(x, y, 0, quarter, 1.75, (H - 1.5 - y) / 32, 1.3); }, bs = [-15.4, 15.4], still = [-27, 25.6, 53].concat(-39);

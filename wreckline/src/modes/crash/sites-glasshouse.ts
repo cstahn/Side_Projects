@@ -49,18 +49,18 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'NIGHT BUS x2', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
       { label: 'GLASS FRONTS', note: '$19,000 a pane', at: { x: -32, z: -124.6, y: 3.2 }, kind: 'glass', ref: 'shop_window' },
       { label: 'WINDOW DELIVERY', note: 'sign here, please', at: { x: -26, z: -101, y: 3 }, kind: 'glass', ref: 'glass_panel' },
-      { label: 'GENERATORS', note: 'keep away. Or do not', at: { x: 15, z: -99, y: 2.2 }, kind: 'explosive', ref: 'generator' },
+      { label: 'GENERATOR', note: 'leads to barrels, leads to', at: { x: 14.4, z: -87.6, y: 2.2 }, kind: 'explosive', ref: 'generator' },
       { label: 'GIANT DOUGHNUT', note: 'rolls. Trust us', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
       { text: 'Hit the buses', kind: 'hit', ref: 'bus', bonus: 300_000 },
-      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', bonus: 500_000 },
-      { text: 'Blast near the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
+      { text: 'Steer right, into the windows', kind: 'hit', ref: 'shop_window', bonus: 500_000 },
+      { text: 'Blast left, by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
     ],
     shots: [
       { from: up(34, 16, -101), to: up(27, 12, -110), look: up(-6, 1, -110), seconds: 1.8 },
       { from: up(-8, 2, -114), to: up(-42, 2.2, -114), look: up(-28, 2, -125), lookTo: up(-58, 2, -125), seconds: 1.6 },
-      { from: up(-9, 3.2, -103), to: up(-8, 5, -96), look: up(4, 13, -74), seconds: 1.4 },
+      { from: up(3, 3, -99), to: up(4, 3.4, -86), look: up(14.6, 1.4, -87), lookTo: up(14, 10, -62), seconds: 1.5 },
       { from: up(116, 3.4, -108), to: up(131, 1.7, -109), look: up(137, 1, -113.5), seconds: 1.2 },
     ],
     parked: [
@@ -147,7 +147,9 @@ export const glasshouseSites: CrashSite[] = [
 export const DRESSING: readonly (readonly [string, number, number, number, number?, number?, number?])[] = [
   // Window Shopping: glass in front of the shops on both sides of Halogen Street, and a delivery at the kerb
   ['shop_window', -56, -125.2, PI, 10, 3.7, 0.02], ['shop_window', 23, -126, PI, 9, 3.7, 0.02], ['glass_panel', -31, -101.6, 0, 4, 2.9, 0], ['glass_panel', -31, -100.4, 0, 4, 2.9, 0],
-  ['generator', 15, -98.6, 0.3], ['barrel', 17.6, -99.4, 0, 3, 0.9, 0.2], ['generator', -14.6, -123.4, 1.2], ['barrel', -17.6, -123.6, 0, 3, 0.9, 0],
+  ['generator', -14.6, -123.4, 1.2], ['barrel', -17.6, -123.6, 0, 3, 0.9, 0],
+  // ... and from the generator a trail of barrels along the kerb, to the foot of the crane
+  ['generator', 14.4, -87.6, 1.5], ['barrel', 14.4, -83.4, 0, 2, 0.3, 1], ['barrel', 14.4, -78.4, 0, 2, 0.3, 1], ['barrel', 14.6, -73.4, 0, 2, 0.3, 1], ['barrel', 14.8, -68.6, 0, 2, 0.4, 1], ['barrel', 19.6, -65.6, 0, 2, 0.8, 0.6], ['barrel', 23.8, -63.2, 0, 2, 0.8, 0.6], ['generator', 27.2, -61, 0.6],
   // Four-Way Stop: what the crane crew left at the kerb
   ['barrel', 13.4, -36, 0, 4, 0.1, -1.1], ['generator', 14.2, -44, 1.5], ['barrel', 14.6, -49, 0, 3, 0.2, -1.1],
   // Level Five: somebody stored the fuel in a straight line, from the mixers to the foot of the crane

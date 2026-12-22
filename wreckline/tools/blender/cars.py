@@ -36,7 +36,7 @@ def rivet(lo=False):
     for s in c.both():
         for x in (.655, .475): p, n = b.at_front(x, .625); c.lens((x, .625, p.z+.018), (.10, 0, -1), .078, HEADL)
         for i in range(3): x = .27+i*.175; p, n = b.at_rear(x, .72); c.block(x, .72, p.z-.03, .138, .150, .045, TAILL, (.05+i*.05, 0, 1))
-        if c.hi: p, n = b.at_front(.71, .36); c.block(.72, .36, p.z+.045, .13, .07, .03, AMBER, (.35, 0, -1))
+        if c.hi: p, n = b.at_front(.71, .36); m.part = PI['bumperF']; c.block(.72, .36, p.z+.045, .13, .07, .03, AMBER, (.35, 0, -1)); m.part = PI['lights']
     if c.hi:
         for i in range(2): c.sweep([(-.36, .59+i*.06, -2.262), (0, .59+i*.06, -2.275), (.36, .59+i*.06, -2.262)], [(0, 0, -1)]*3, [(0, 0), (.012, 0), (.012, .014), (0, .014)], STEEL)
     c.meta.update(lamps=[[-.565, .625, -2.30], [.565, .625, -2.30]], tails=[[-.45, .72, 2.33], [.45, .72, 2.33]])
@@ -87,7 +87,7 @@ def pico(lo=False):
     for s in c.both():
         for x, r in ((.60, .062), (.445, .050)): y = .575+x*.115; p, n = b.at_front(x, y); c.lens((x, y, p.z+.012), (.18, .05, -1), r, HEADL, 8)
         for y in (.785, .665): p, n = b.at_rear(.655, y); c.lens((.660, y, p.z-.012), (.25, .05, 1), .052, TAILL, 9, ring=None) if c.hi else c.block(.66, y, p.z-.01, .10, .10, .02, TAILL, (.1, 0, 1))
-        if c.hi: p, n = b.at_front(.69, .33); c.block(.665, .335, p.z+.035, .08, .06, .02, AMBER, (.3, 0, -1))
+        if c.hi: p, n = b.at_front(.69, .33); m.part = PI['bumperF']; c.block(.665, .335, p.z+.035, .08, .06, .02, AMBER, (.3, 0, -1)); m.part = PI['lights']
     c.meta.update(lamps=[[-.54, .64, -1.75], [.54, .64, -1.75]], tails=[[-.66, .72, 1.76], [.66, .72, 1.76]])
     for i in (0, 1): overfender(c, b, i, PAINT2S, w=.075, h=.10, bolts=CHROME)
     splitter(c, b, out=.07); skirt(c, b, out=.07); mirrors(c, b, -.40, w=.15, h=.10, arm=.08); exhaust(c, .085, .335, 1.78, .062, seg=8)
@@ -588,7 +588,7 @@ def hatch(lo=False):
     c.piv.update(bumperF=[-.78, .40, -1.54], bumperR=[-.78, .44, 1.56], hood=[0, 1.05, -.60], doorR=[.82, .6, -.64], doorL=[-.82, .6, -.64], lights=[0, .68, -1.75]); c.part('lights')
     for s in c.both():
         p, n = b.at_front(.52, .685); c.lens((.53, .685, p.z+.01), (.22, .12, -1), .115, LED, 10, bulge=.2); p, n = b.at_rear(.64, .74); c.block(.64, .80, p.z-.012, .13, .26, .035, TAILL, (.25, .05, 1))
-        if c.hi: p, n = b.at_front(.52, .50); c.block(.55, .51, p.z+.02, .16, .035, .02, AMBER, (.3, 0, -1))
+        if c.hi: p, n = b.at_front(.52, .50); m.part = PI['bumperF']; c.block(.55, .51, p.z+.02, .16, .035, .02, AMBER, (.3, 0, -1)); m.part = PI['lights']
     c.meta.update(lamps=[[-.53, .685, -1.80], [.53, .685, -1.80]], tails=[[-.64, .80, 1.80], [.64, .80, 1.80]]); mirrors(c, b, -.36, w=.13, h=.11, arm=.06, st=PLASTIC); dome(c, 0, 1.52, .45)
     if c.hi: m = c.part('shell'); m.box(1.0, .035, .24, PAINT2S, y=1.462, z=1.44, taper=(.96, .7))
     b.finish(); wheels(c, 'steel', rim='#e9e6f2', size=.66); return c.done()

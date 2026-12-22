@@ -79,7 +79,7 @@ export function maze(b: WorldBuilder, kit: Kit, r: Rng): void {
   const T = (t: string, c: number, q: number, dx = 0, dz = 0, hd = 0) => { const [x, z] = cellAt(c, q); put(b, t, x + dx, z + dz, hd); };
   for (const [t, c, q, dx, dz, hd] of [['barrel', 9, 11, 0, 0, 0], ['barrel', 9, 11, 1.2, 0.3, 0], ['barrel', 10, 13, -2, 0, 0], ['generator', 9, 13, 0, 0.6, 0.4], ['crate', 10, 11, 2, 0.4, 0.2], ['crate', 10, 11, 3.4, 0.2, 0.5], ['portable_toilet', 8, 12, 0, -1.6, 0], ['container_small', 9, 4, 0, 0, 0.1], ['container_small', 1, 7, 0, 1, 0.2], ['container_small', 5, 17, 2, 1.4, -0.1], ['container_small', 9, 26, 0, -1.2, 0.15], ['container_small', 4, 30, 0, 0, Math.PI / 2]] as const) T(t, c, q, dx, dz, hd);
   for (const [c, q] of [[0, 8], [5, 8], [9, 8], [1, 16], [6, 16], [2, 25], [5, 25], [8, 25]]) { T('crate', c, q, 3, 1.4, 0.3); T('crate', c, q, 4.5, 1.6, 0.7); T('pallet', c, q, 0.6, 1.6, 0.2); }
-  for (const [c, q] of [[2, 13], [6, 22], [4, 29], [3, 5], [7, 31], [7, 2]]) { T('pipe_stack', c, q, -3.6, 0, 0); T('tyre_stack', c, q, 4.6, 0.4); T('tyre_stack', c, q, 4.9, -0.8); }
+  for (const [c, q] of [[2, 13], [6, 22], [4, 29], [3, 5], [7, 31], [7, 2]]) { T('pipe_stack', c, q, -3.6, 0, 0); T('tyre_stack', c, q, 4.6, 0.4); }
 }
 /** Tall light mast with a ring of cold floodlights. */
 export function mast(b: WorldBuilder, x: number, z: number, o: { h?: number; k?: number; color?: number } = {}): void {
@@ -140,7 +140,7 @@ export function railYard(b: WorldBuilder, r: Rng): void {
   const W: [string, number, number, number?][] = [['tank', -834, 16], ['tank', -819, 16], ['flat', -770, 16, 1], ['hopper', -755, 16], ['flat', -740, 16, 3], ['hopper', -826, 28], ['flat', -786, 28, 5], ['tank', -742, 28], ['tank', -727, 28], ['flat', -834, 40, 2], ['hopper', -802, 40], ['hopper', -787, 40], ['flat', -748, 40, 6], ['hopper', -780, 66], ['flat', -765, 66, 4], ['tank', -735, 66]];
   for (const [t, x, z, k] of W) { b.model(`rw_wagon_${t}`, x, Y, z, Math.PI / 2, { tint: r.pick([0x8a3a24, 0x2c6a68, 0x9a6a24, 0x4a5a6a]) }); b.at(x, 0, z, 0, () => b.solid(0, Y + 1.7, 0, 6.9, 1.7, 1.45, 'metal')); if (k !== undefined) container(b, x, Y + 1.25, z, 0, k); }
   for (const [t, x, z, h] of [['barrel', -800, 16, 0], ['barrel', -798.6, 16.4, 0], ['crate', -794, 26, 0.3], ['crate', -768, 30, 0.1], ['pallet', -766, 40.5, 0.3], ['generator', -812, 34, 0.5], ['pipe_stack', -806, 60, 1.2], ['pipe_stack', -801, 60.5, 1.3], ['fence_wood', -711.4, 52, Math.PI / 2], ['fence_wood', -711.4, 54.8, Math.PI / 2], ['forklift', -790, 55, 0.8], ['tyre_stack', -760, 56, 0], ['container_small', -725, 50, 0.3], ['container_small', -838, 56, 1.2], ['portable_toilet', -846, 76, Math.PI / 2]] as const) put(b, t, x, z, h);
-  mast(b, -812, 48); mast(b, -752, 53); mast(b, -780, 84); for (const x of [-840, -822, -724]) line(b, 'fence_chain', x, 86, x + 9, 86, 3.1, 0);
+  mast(b, -812, 48); mast(b, -752, 53); mast(b, -780, 84); for (const x of [-840, -724]) line(b, 'fence_chain', x, 86, x + 6, 86, 3.1, 0);
 }
 
 // ================================================================== night market
@@ -152,7 +152,7 @@ export function market(b: WorldBuilder, kit: Kit): void {
   // the street itself: stalls you can take at full speed
   const T = (t: string, x: number, z: number, h = 0) => put(b, t, x, z, h);
   for (const [x, z, h] of [[-664, 46.4, 1.6], [-640, 54, -1.5], [-612, 46.2, 1.5], [-588, 53.8, -1.6]]) T('noodle_stall', x, z, h); for (const [x, z, h] of [[-652, 53.6, -1.6], [-626, 46.6, 1.5], [-600, 54.2, -1.4], [-574, 47, 1.6]]) T('fruit_stall', x, z, h);
-  for (let i = 0; i < 9; i++) { const x = -670 + i * 12, z = zc + (i % 2 ? 4.6 : -4.6) + Math.sin(i * 5) * 0.8; T('table_umbrella', x, z, i); T('cafe_chair', x + 1.4, z + 0.6, i); T('cafe_chair', x - 1.2, z - 0.8, i * 2); T('cafe_chair', x + 0.2, z + 1.5, i * 3); }
+  for (let i = 0; i < 9; i++) { const x = -670 + i * 12, z = zc + (i % 2 ? 4.6 : -4.6) + Math.sin(i * 5) * 0.8; T('table_umbrella', x, z, i); T('cafe_chair', x + 1.4, z + 0.6, i); T('cafe_chair', x - 1.2, z - 0.8, i * 2); }
   for (const [t, x, z, h] of [['vending_machine', -659, 41.2, Math.PI], ['kiosk', -570, 55, -1.6], ['neon_sign_post', -684, 41, 1.2], ['neon_sign_post', -564, 59, -1.4], ['bin', -646, 42, 0], ['bin', -606, 58, 0], ['crate', -632, 41.4, 0.3], ['crate', -633.5, 41.6, 0.7]] as const) T(t, x, z, h);
   // behind the stalls: delivery lanes with crates
   for (let i = 0; i < 7; i++) { T('crate', -676 + i * 17, 26 + (i % 3) * 2, i); T('pallet', -668 + i * 17, 74 + (i % 3) * 2, i * 0.4); T(i % 2 ? 'barrel' : 'tyre_stack', -672 + i * 17, 76, 0); }

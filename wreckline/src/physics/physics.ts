@@ -28,6 +28,9 @@ export class Physics implements IPhysics {
     this.world = new RAPIER.World({ x: 0, y: -this.gravity, z: 0 });
     this.world.timestep = 1 / 60;
     this.world.numSolverIterations = 4;
+    // Rapier 0.21 looks through every collider after each step to find soft bodies. We have none, and in a city with 3500 colliders
+    // that search costs 20 times more than the physics itself (tools/bench.mjs, tests/physics.test.ts).
+    (this.world as any).mapNewSoftBodies = () => {};
   }
   groups(member: number, filter: number): number { return ((member & 0xffff) << 16) | (filter & 0xffff); }
   tag(c: RAPIER.Collider, ref: ColliderRef): void { this.refs.set(c.handle, ref); }

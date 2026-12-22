@@ -4,7 +4,7 @@
  * grid, places, gaps, columns, route help, what the map shows, pursuit, the finish. No wrong-way nagging, no walls.
  */
 import type { CheckpointView, RaceView, RunResult } from '../core/contracts';
-import type { V3, Vehicle } from '../core/types';
+import type { SetPieceInfo, V3, Vehicle } from '../core/types';
 import type { SpawnPoint } from '../core/contracts';
 import type { RaceDef } from '../world/districts/data';
 import { headingOf, wrapPi } from '../core/math';
@@ -34,12 +34,17 @@ export class Race implements Rules {
   readonly view: RaceExtras = { type: 'circuit', checkpoints: this.cv, left: 0, shots: 0, shotsMax: 3, shotFill: 0, burning: 0, slip: 0, slipReady: 0, rev: 0, heat: 0, escape: 0, bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, pursuit: [], lost: false };
   constructor(private m: Modes) {
     this.guide = new Guide(m.g); this.pursuit = new Pursuit(m);
-    m.g.events.on('setPieceLanded', (x) => { if (this.mine && this.e.race?.breaker?.setPiece === x.id && this.nav) { this.nav.fire(x.id, x.pos, 10); m.say('route', 'hot', 1); } });
+    m.g.events.on('setPieceLanded', (x) => { if (this.mine && this.e.race?.breaker?.setPiece === x.id && this.nav) { this.nav.fire(x.id, x.pos, 17); m.say('route', 'hot', 1); } });
+  }
+  private piece: { info: SetPieceInfo; cost: 1 | 3; flag: boolean } | null = null;
+  /** In a race the piece that changes the streets is a Route Breaker: three cells, and the HUD says so. Elsewhere it is an ordinary set piece. */
+  private arm(id: string | undefined): void {
+    if (this.piece) { this.piece.info.cost = this.piece.cost; this.piece.info.routeBreaker = this.piece.flag; this.piece = null; } const info = id ? this.m.g.setpieces.list.find((s) => s.id === id) : undefined; if (!info) return; this.piece = { info, cost: info.cost, flag: info.routeBreaker }; info.cost = 3; info.routeBreaker = true;
   }
   private get mine(): boolean { return this.m.live && this.m.event.mode === 'race' && !!this.open; }
 
   begin(e: EventDef): void {
-    const g = this.m.g, view = this.m.view, def = e.race; this.e = e; if (!def) throw new Error(`No checkpoints for ${e.id}`); const nav = (this.nav = navOf(g.world as never)); if (!nav) throw new Error('No streets to race on'); nav.restore();
+    const g = this.m.g, view = this.m.view, def = e.race; this.e = e; if (!def) throw new Error(`No checkpoints for ${e.id}`); const nav = (this.nav = navOf(g.world as never)); if (!nav) throw new Error('No streets to race on'); nav.restore(); this.arm(def.breaker?.setPiece);
     let c = this.cache.get(e.id); if (!c || c.src !== g.world.lanes || c.def !== def) this.cache.set(e.id, (c = { race: new OpenRace(nav, def, (x, z) => g.world.groundY(x, z)), src: g.world.lanes, def })); const O = (this.open = c.race); O.entries.clear();
     const keys = (e.duel ? [e.duel] : e.rivals ?? []).slice(0, 7), slots = this.slots(def, keys.length + 1, !!e.duel), P = g.vehicles.player as Car, R = g.rivals as unknown as { tier: string; setRace(o: OpenRace | null): void };
     // you start at the back: everybody you are about to pass is in the picture
@@ -147,6 +152,6 @@ export class Race implements Rules {
     r.stars = this.dnf ? (r.score >= goal ? 1 : 0) : Math.min(3, 1 + (n <= 3 ? 1 : 0) + (n === 1 ? 1 : 0) + (r.score >= goal ? 1 : 0)); r.headline = headline({ mode: 'race', place: n, stars: r.stars, wreckedHome: this.wreckedHome, dnf: this.dnf });
   }
   clear(): void {
-    const v = this.m.g.vehicles.player as Car; v.shotMode = false; v.shotT = 0; this.guide.hide(); this.pursuit.end(); this.nav?.restore(); this.way = null; this.open = null; this.racers.length = 0; this.order.length = 0; this.m.view.race = null;
+    const v = this.m.g.vehicles.player as Car; v.shotMode = false; v.shotT = 0; this.arm(undefined); this.guide.hide(); this.pursuit.end(); this.nav?.restore(); this.way = null; this.open = null; this.racers.length = 0; this.order.length = 0; this.m.view.race = null;
   }
 }
