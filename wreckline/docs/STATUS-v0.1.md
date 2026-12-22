@@ -2,23 +2,50 @@
 
 *Read this first if you are picking the project up. Updated at every milestone and big merge.*
 
-**Now:** M0 (plan) done. M1 (vertical slice) in progress: modules are being built in parallel, not yet joined up.
+**Now (22 December 2026):** M0 to M4 are built and joined up in one game. We are in the polish loop: fresh playtesters score it, we fix, they score again. Then M5 (release candidate).
 
-| Area | State |
-|---|---|
-| Plan, art bible, contracts | Done |
-| Night shader, bloom, wet reflections, model viewer | Works in the viewer |
-| Physics wrapper | Works, tested |
-| Everything else | Being built |
+| Area | State | Proof |
+|---|---|---|
+| Driving, damage, 8 cars | Works | `tools/check-systems.mjs`, 100 car and physics tests |
+| Chain, bank, fumble, payback, mayhem | Works | same |
+| 10 power-ups, each with a counter | Works | same, plus pictures of each |
+| 15 set pieces, 4 change the route | Works, all fall and pay | same |
+| Traffic, 6 rivals with grudges | Works | same |
+| Weather, day and night, storms | Works, turns in mid-race | same |
+| One city: 4 districts, ring road, hill, 53 roads, 26 km | Works, no loading screens | same, plus map tests |
+| 8 side tasks | Work | same |
+| Race (31 events), Arena, Crash Mode (14 sites), Free Roam, Midnight Rush | Playable start to finish | `tools/check.mjs modes` |
+| Garage, paint, upgrades, levels, finds (98) | Works | `check-systems` |
+| Menus, map, touch, tilt, keyboard, gamepad, colour-blind, left-handed | Works; tilt and gamepad never tried on real hardware | `check-systems` |
+| Sound, music | Plays and mixes; nobody has listened to it by ear yet | `check-systems` measures it |
+| iOS project, icon, privacy, store kit | Made; Swift build never run (needs a Mac) | `ios/`, `docs/IOS-GUIDE-v0.1.md` |
+
+**Playtest round 1** (four fresh testers, `docs/PLAYTEST-ROUND-1-v0.1.md`): crash 8.1, variety 7.6, looks 7.0, one more run 6.8, controls 5.0, clarity 5.0. Fixes for all findings are being made now.
 
 ## How to run
 ```
 cd wreckline && npm install && npm run dev
 ```
-`viewer.html?pack=cars#rivet` shows a model. `node tools/shot.mjs --help` takes screenshots.
-Models are rebuilt with Python 3.13 and the `bpy` package: `python tools/blender/cars.py public/assets/cars.bin`.
+| Command | What it does |
+|---|---|
+| `node tools/check-systems.mjs` | Tests every feature on the checklist in the running game |
+| `node tools/check.mjs all` | Soak, score, restart, memory, every mode, every crash site, chaos |
+| `tools/lock.sh npx vitest run --maxWorkers=1` | Unit and simulation tests |
+| `node tools/bake-map.mjs` | Bakes the city. **Do this before every release build** |
+| `npm run build:single` | One playable HTML file |
+| `npm run build` then `npx cap sync ios` | Files for the iPhone app (needs Node 24 for `cap`) |
+| `node tools/play.mjs --help` | Play it from the command line, for playtesters |
 
-## Decisions made so far
+Models are rebuilt with Python 3.13 and `bpy`, scripts in `tools/blender/`.
+
+## Decisions
 - **Name:** WRECKLINE. No game with that name turned up in web searches. The App Store itself could not be searched from here, so check it by hand.
-- **Look:** changed from a sunny poster style to nostalgic midnight street racing at the owner's request (art bible v0.2).
-- **kenney.nl** refuses automated downloads, so CC0 packs come from opengameart.org, ambientcg.com and polyhaven.com.
+- **Look:** nostalgic early-2000s midnight street racing (art bible v0.2), at the owner's request.
+- **Readability beats glow:** the road, its edges and oncoming cars win against every other light.
+- **Pile-Up became Crash Mode:** an open city with 14 marked crash sites, a guided fly-over, a bill and medals.
+- **Races** are open-city checkpoint races: any route is allowed.
+- **Map** is one 26 km network, baked into a file so the game starts fast.
+
+## Known limits
+- Speed was only measured on a slow computer without a graphics card, never on a real iPhone.
+- `npm audit` reports 5 issues in a tool used only while building (Capacitor CLI). Nothing of it is shipped.
