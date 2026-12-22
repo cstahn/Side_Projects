@@ -5,7 +5,7 @@
  *   #hud-turn (wrong way) #hud-last (finish in) #hud-goal #hud-corner #hud-offer #hud-rush (star ladder) #hud-over (crash, DONE)
  *   #hud-scramble #hud-shots #hud-heat #hud-burnout #hud-finish #hud-talk #hud-follow #hud-busy   Crash Mode: #hud-cruise #hud-arrive #hud-guide #hud-launch #hud-crash #hud-boom #hud-bill #hud-done
  *   #crashsites #title #menu #events #garage #settings #pause #results #map #icons
- * Options after a semicolon: ;keys ;pad ;lefty ;manual (no automatic gas) ;tilt ;arrows ;safe (iPhone notch insets) ;new (fresh save) ;fps ;cvd=redgreen ;mode=arena ;tab=tune ;page=sound ;still
+ * Options after a semicolon: ;keys ;pad ;lefty ;manual (no automatic gas) ;tilt ;arrows ;safe (iPhone notch insets) ;new (fresh save) ;fps ;cvd=redgreen ;mode=arena ;tab=tune ;page=sound ;still ;free (menus out of free roam, not out of a race)
  * window.__dev has the fake game and its event log.
  */
 import { createUi } from '../ui';
@@ -22,7 +22,7 @@ async function start(): Promise<void> {
   const [name, ...o] = decodeURIComponent(location.hash.slice(1) || 'hud-race').split(';'), has = (k: string) => o.includes(k), val = (k: string) => o.find((q) => q.startsWith(k + '='))?.split('=')[1], hud = name.startsWith('hud');
   const bg = document.getElementById('bg') as HTMLCanvasElement; paintBackdrop(bg, !hud);
   if (name === 'icons') { await loadFonts(); sheet(); w.__ready = true; return; }
-  const f = createFake((hud ? name.slice(4) || 'race' : 'race') as FakeState, { device: has('keys') ? 'keyboard' : has('pad') ? 'gamepad' : 'touch', rich: !has('new') }), patch: Partial<Settings> = { fps: has('fps'), leftHanded: has('lefty'), autoGas: !has('manual'), units: 'kmh' }; if (has('tilt')) patch.steering = 'tilt'; if (has('arrows')) patch.steering = 'buttons'; if (val('cvd')) patch.colour = val('cvd') as Settings['colour']; f.g.settings.set(patch);
+  const f = createFake((hud ? name.slice(4) || 'race' : has('free') ? 'roam' : 'race') as FakeState, { device: has('keys') ? 'keyboard' : has('pad') ? 'gamepad' : 'touch', rich: !has('new') }), patch: Partial<Settings> = { fps: has('fps'), leftHanded: has('lefty'), autoGas: !has('manual'), units: 'kmh' }; if (has('tilt')) patch.steering = 'tilt'; if (has('arrows')) patch.steering = 'buttons'; if (val('cvd')) patch.colour = val('cvd') as Settings['colour']; f.g.settings.set(patch);
   const ui = createUi(f.g); (f.api.setUi as (u: typeof ui) => void)(ui); const root = document.getElementById('ui')!; if (has('safe')) for (const [k, v] of [['--sl', '47px'], ['--sr', '47px'], ['--sb', '21px']]) root.style.setProperty(k, v);
   await loadFonts(); w.__dev = { ...f, ui };
   f.tick(0.001); if (hud) ui.show('hud'); else { const s = name as ScreenId; const t = f.g as unknown as { playing: boolean; paused: boolean }; t.paused = s === 'pause'; t.playing = s === 'pause' || s === 'map'; if (val('mode')) (ui as unknown as { eventMode: string }).eventMode = val('mode')!; ui.show(s); const tab = val('tab') ?? val('page'); if (tab) root.querySelector<HTMLElement>(`.scr.open [data-id="${tab}"]`)?.click(); const car = val('car'); if (car) root.querySelector<HTMLElement>(`.scr.open [data-id="${car}"]`)?.click(); }

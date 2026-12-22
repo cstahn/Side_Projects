@@ -27,6 +27,8 @@ function inst(g: Game, name: string, n: number, shadow = true): THREE.InstancedM
 }
 /** Tell each pass where it stands, so that nothing behind the camera is drawn. Without this call a mesh is always drawn. */
 const bound = (m: THREE.InstancedMesh | null, x: number, y: number, z: number, r: number): void => { if (m) { m.boundingSphere!.center.set(x, y, z); m.boundingSphere!.radius = r; } };
+/** Whether the player's eye sees it too, or only the shadow and mirror passes. */
+const eye = (m: THREE.InstancedMesh, on: boolean): void => { if (on) m.layers.enable(0); else m.layers.disable(0); };
 const dim = (m: THREE.InstancedMesh | null, k: number, i = -1): void => { if (!m) return; const f = m.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; if (i >= 0) f.setX(i, k); else for (let j = 0; j < f.count; j++) f.setX(j, k); f.needsUpdate = true; };
 
 abstract class Seaside extends SetPiece {
@@ -67,7 +69,8 @@ export class FerrisWheel extends Seaside {
     // feet of the frame: hit one hard enough and the axle goes
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) this.bump(C0.cuboid(1.1, 1.8, 1.1).setTranslation(a.pos.x + sx * 9.5, a.pos.y + 1.6, a.pos.z + sz * 5.4));
     this.lying = this.bump(C0.cylinder(2.1, R0 - .4)); this.lying.setEnabled(false);
-    this.rim = inst(g, 'cc_wheel', 1); this.rimLo = inst(g, 'cc_wheel_lo', 1, false); this.pods = inst(g, 'cc_gondola', PODS); this.podsLo = inst(g, 'cc_gondola_lo', PODS, false); this.outline = inst(g, 'cc_wheel_g', 1, false); this.beam = g.gfx?.scene ? new Beam(g) : null;
+    this.rim = inst(g, 'cc_wheel', 1, false); this.rimLo = inst(g, 'cc_wheel_lo', 1); this.pods = inst(g, 'cc_gondola', PODS, false); this.podsLo = inst(g, 'cc_gondola_lo', PODS); for (const m of [this.rimLo && this.rim, this.podsLo && this.pods]) if (m) g.gfx.reflect(m, false); // the eye gets full detail, shadow and wet road always the simple model
+    this.outline = inst(g, 'cc_wheel_g', 1, false); this.beam = g.gfx?.scene ? new Beam(g) : null;
     const T = [0xff8fb4, 0x7fd8c0, 0xffd98a, 0x9fb8ff, 0xffa98a], c = new THREE.Color(); for (const m of [this.pods, this.podsLo]) if (m) for (let i = 0; i < PODS; i++) m.setColorAt(i, c.setHex(T[i % 5])); this.onRestore();
   }
   /** The way it will take, in steps of a metre: middle of the track, height of the ground, height the hub needs to clear it. */
@@ -117,10 +120,10 @@ export class FerrisWheel extends Seaside {
   draw(alpha: number): void {
     this.beam?.update(); if (!this.rim && !this.rimLo) return; const a = this.q, b = this.p, L = (x: number, y: number) => x + (y - x) * alpha, cam = this.g.gfx.camera.position, yaw = a.yaw + wrap(b.yaw - a.yaw) * alpha, lean = L(a.lean, b.lean), roll = L(a.roll, b.roll);
     // yaw, then lean over the direction of travel, then roll about the axle. Rolling along -z turns the top forward: negative about +x.
-    TV.set(L(a.x, b.x), L(a.y, b.y), L(a.z, b.z)); Q1.setFromAxisAngle(Y_AXIS, yaw).multiply(Q2.setFromAxisAngle(Z_AXIS, -lean)); M1.compose(TV, Q1, ONE); const far = Math.hypot(cam.x - TV.x, cam.z - TV.z), near = far < 130; for (const m of [this.rim, this.rimLo, this.pods, this.podsLo]) bound(m, TV.x, TV.y, TV.z, 32); const frame = FRAME.copy(M1); Q1.multiply(Q2.setFromAxisAngle(X_AXIS, -roll)); M1.compose(TV, Q1, ONE);
-    if (this.rim) { this.rim.visible = near || !this.rimLo; this.rim.setMatrixAt(0, M1); this.rim.instanceMatrix.needsUpdate = true; } if (this.rimLo) { this.rimLo.visible = !near; this.rimLo.setMatrixAt(0, M1); this.rimLo.instanceMatrix.needsUpdate = true; }
-    const pods = far < 80 || !this.podsLo ? this.pods : this.podsLo, other = pods === this.pods ? this.podsLo : this.pods; if (other) other.visible = false;
-    if (pods) { pods.visible = this.left > 0; for (let i = 0; i < PODS; i++) { if (this.popped[i]) { pods.setMatrixAt(i, M0); continue; } const w = roll + (i / PODS) * Math.PI * 2; P1.set(0, Math.cos(w) * R0, -Math.sin(w) * R0).applyMatrix4(frame); Q2.setFromAxisAngle(Y_AXIS, yaw); Q1.setFromAxisAngle(X_AXIS, this.swing * .5 + Math.sin(this.clock * 1.1 + i) * .04).premultiply(Q2); if (lean > .8) Q1.multiply(Q2.setFromAxisAngle(Z_AXIS, -lean * .8)); pods.setMatrixAt(i, M1.compose(P1, Q1, ONE)); } pods.instanceMatrix.needsUpdate = true; }
+    TV.set(L(a.x, b.x), L(a.y, b.y), L(a.z, b.z)); Q1.setFromAxisAngle(Y_AXIS, yaw).multiply(Q2.setFromAxisAngle(Z_AXIS, -lean)); M1.compose(TV, Q1, ONE); const far = Math.hypot(cam.x - TV.x, cam.z - TV.z), near = far < 130; for (const m of [this.rim, this.rimLo, this.pods, this.podsLo]) bound(m, TV.x, TV.y, TV.z, 25); const frame = FRAME.copy(M1); Q1.multiply(Q2.setFromAxisAngle(X_AXIS, -roll)); M1.compose(TV, Q1, ONE);
+    if (this.rim) { this.rim.visible = near || !this.rimLo; this.rim.setMatrixAt(0, M1); this.rim.instanceMatrix.needsUpdate = true; } if (this.rimLo) { eye(this.rimLo, !near || !this.rim); this.rimLo.setMatrixAt(0, M1); this.rimLo.instanceMatrix.needsUpdate = true; }
+    const close = !!this.pods && (far < 80 || !this.podsLo), lead = this.podsLo ?? this.pods; if (this.pods) this.pods.visible = close && this.left > 0; if (this.podsLo) { eye(this.podsLo, !close); this.podsLo.visible = this.left > 0; }
+    if (lead) { for (let i = 0; i < PODS; i++) { if (this.popped[i]) { lead.setMatrixAt(i, M0); continue; } const w = roll + (i / PODS) * Math.PI * 2; P1.set(0, Math.cos(w) * R0, -Math.sin(w) * R0).applyMatrix4(frame); Q2.setFromAxisAngle(Y_AXIS, yaw); Q1.setFromAxisAngle(X_AXIS, this.swing * .5 + Math.sin(this.clock * 1.1 + i) * .04).premultiply(Q2); if (lean > .8) Q1.multiply(Q2.setFromAxisAngle(Z_AXIS, -lean * .8)); lead.setMatrixAt(i, M1.compose(P1, Q1, ONE)); } lead.instanceMatrix.needsUpdate = true; if (close && this.pods && lead !== this.pods) { (this.pods.instanceMatrix.array as Float32Array).set(lead.instanceMatrix.array as Float32Array); this.pods.instanceMatrix.needsUpdate = true; } }
     this.pulse((m) => { m.setMatrixAt(0, frame); });
   }
 }

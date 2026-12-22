@@ -155,8 +155,8 @@ export function selectCar(save: ISave, car: string): boolean {
 
 // ------------------------------------------------------------------ rewards
 type Earned = Pick<RunResult, 'mode' | 'score' | 'bestChain' | 'wrecks' | 'smashes' | 'place' | 'stars'>;
-/** RunResult.score is banked chain points, except in Pile-Up, where it is the bill in dollars. This turns both into chain points, so a two-star result is worth about the same everywhere. */
-export const SCORE_SCALE: Record<ModeId, number> = { race: 1, roam: 1, arena: 1, pileup: 0.12 };
+/** RunResult.score is banked chain points, except in Pile-Up, where it is the bill in dollars, and in the Bowl, where it is arena points. This turns them into chain points, so a two-star result is worth about the same everywhere. */
+export const SCORE_SCALE: Record<ModeId, number> = { race: 1, roam: 1, arena: 25, pileup: 0.12 };
 const TYPICAL: Record<ModeId, number> = { race: 2.5, arena: 3, pileup: 0.8, roam: 0 };
 /**
  * What a run pays. `seconds` is how long it lasted (without it a typical length is assumed).

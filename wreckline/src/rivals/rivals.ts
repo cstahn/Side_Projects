@@ -37,8 +37,8 @@ export interface Rivals extends IRivals {
 }
 /** Seconds a wrecked rival is out. The player waits the same (modes/respawn.ts). */
 const DOWN = 3, THINK = 5, ROLL = 21, START_BOOST = 0.5, MARK = 10;
-/** Metres in front of a beginner that the first, second, third .. may be before they take it easy. */
-const SHARE = [150, 105, 65, 30, 0, 0, 0, 0];
+/** Metres in front of a beginner that the first, second, third .. may be before they take it easy. Half the field belongs behind. */
+const SHARE = [130, 85, 45, 5, -30, -55, -75, -90];
 
 export const createRivals = (g: Game): Rivals => new RivalSystem(g);
 
@@ -97,9 +97,9 @@ class RivalSystem implements Rivals, Field {
     const me = O.entries.get(this.you.v.id), K = this.mercy, Y = this.you.v; if (Y.wrecked) this.pity = 3.5; else this.pity -= 0.1; const sorry = this.pity > 0; if (!me || me.finished || (K <= 0 && !sorry)) { for (const r of this.list) r.pilot.ease = 0; return; }
     const L = this.waitL; L.length = 0; for (const r of this.list) if (r.way && !r.way.entry.finished) L.push(r); L.sort((a, b) => b.way!.entry.total - a.way!.entry.total); const done = clamp(me.total / O.length, 0, 1); let last: Rival | null = null;
     for (let i = 0; i < L.length; i++) {
-      const r = L[i], gap = r.way!.entry.total - me.total, share = (SHARE[i] ?? 0) * (1 - 0.55 * done), over = clamp((gap - share) / 130, 0, 1), d = this.near(r.vehicle), sight = lerp(0.34, 1, clamp((d - 90) / 90, 0, 1));
+      const r = L[i], gap = r.way!.entry.total - me.total, share = (SHARE[i] ?? 0) * (1 - 0.55 * done), over = clamp((gap - share) / 80, 0, 1), far = clamp((gap - share - 80) / 110, 0, 1), d = this.near(r.vehicle), sight = lerp(0.34, 1, clamp((d - 90) / 90, 0, 1));
       // while the player is a wreck the cars around hold back a little: that costs a place or two, not five
-      const want = Math.max(0.5 * K * over * sight, sorry && gap > -140 && gap < 160 ? 0.32 : 0); r.pilot.ease += clamp(want - r.pilot.ease, -0.12, sorry ? 0.12 : 0.06); if (gap > 0) last = r;
+      const want = Math.max((0.5 * over + 0.2 * far) * K * sight, sorry && gap > -140 && gap < 160 ? 0.32 : 0); r.pilot.ease += clamp(want - r.pilot.ease, -0.12, sorry ? 0.12 : 0.06); r.pilot.idle = lerp(17, 11, clamp((d - 200) / 80, 0, 1)); if (gap > 0) last = r;
     }
     if (last && last.pilot.ease > 0.2 && this.clock > this.lookT) { this.lookT = this.clock + 24; last.speak('wait'); } // the one just in front looks back
   }

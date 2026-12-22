@@ -95,6 +95,10 @@ describe('the flow', () => {
   test('a wreck that lies still gets going again while there is still something to hit', async () => {
     const r = await crashRig(O), C = r.crash.crash, P = () => r.g.vehicles.player; r.start('crash-four-way', 6, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; let still = 0, worst = 0; r.until(() => { if (r.crash.feed.on) { still = Math.hypot(P().vel.x, P().vel.z) < 1.6 && !r.crash.director.away ? still + 1 / 60 : 0; worst = Math.max(worst, still * r.g.time.scale); } return C.phase === 'bill'; }, 80); expect(worst).toBeLessThan(3.2); r.pad.override = null;
   }, SLOW);
+  test('driving through the middle without a hit is not a miss: it goes wrong anyway', async () => {
+    const r = await crashRig(O), C = r.crash.crash, P = () => r.g.vehicles.player; r.start('crash-window-shopping', 1, true); r.pad.override = { ...GAS, throttle: 0.6, boost: false }; for (const v of [...r.g.vehicles.list]) if (v !== P()) r.g.vehicles.despawn(v); r.crash.feed.on = false;
+    const f = r.crash.site!.focus; r.g.vehicles.place(P(), { x: f.x + 60, y: 0.1, z: -114 }, Math.PI / 2, 40, true); expect(r.until(() => C.phase !== 'launch', 10)).toBe(true); expect(C.phase).toBe('crash'); expect(r.crash.missed).toBe(false); expect(P().wrecked).toBe(true); r.pad.override = null;
+  }, SLOW);
   test('missing everything ends politely', async () => {
     const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 1, true); r.pad.override = { ...GAS, throttle: 0, brake: 1, boost: false }; expect(r.until(() => C.phase === 'bill', 18)).toBe(true); expect(r.crash.missed).toBe(true); expect(C.medal).toBe(0); expect(r.until(() => C.phase === 'done', 10)).toBe(true); r.secs(0.6); press(r, 'confirm'); expect(C.phase).toBe('launch'); r.pad.override = null;
   }, SLOW);

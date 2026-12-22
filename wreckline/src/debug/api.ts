@@ -11,7 +11,7 @@ export function installDebug(g: WreckGame): void {
     /** Stop real time. From now on only step() moves the game. */
     manual(on = true) { g.manual = on; },
     seed: (n: number) => g.setSeed(n),
-    play: (mode: ModeId = 'roam', eventId?: string) => g.startRun(mode, eventId),
+    /** Always a new run: free roam does not go on where the last one stopped. */ play: (mode: ModeId = 'roam', eventId?: string) => { (g.modes as { forget?: () => void }).forget?.(); g.startRun(mode, eventId); },
     /** Advance n frames of 1/60 s; draws only the last one unless draw = 'all' or 'none'. */
     step(n = 1, draw: 'last' | 'all' | 'none' = 'last') { g.manual = true; for (let i = 0; i < n; i++) g.frame(1 / 60, draw === 'all' || (draw === 'last' && i >= n - 2)); return api.state(); },
     seconds(s: number, draw: 'last' | 'all' | 'none' = 'last') { return api.step(Math.round(s * 60), draw); },

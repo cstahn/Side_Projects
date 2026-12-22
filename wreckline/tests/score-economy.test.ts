@@ -54,7 +54,7 @@ describe('a finished run', () => {
   });
   test('a two-star result pays about the same per minute in every mode', () => {
     const per = (mode: ModeId, score: number, sec: number) => (rewardFor(result({ mode, score }), sec).notoriety - 100) / (sec / 60), race = per('race', 60000, 150); // goals from src/modes/events.ts
-    for (const x of [per('arena', 70000, 180), per('pileup', 180000, 48), per('roam', 60000, 120)]) { expect(x / race).toBeGreaterThan(0.7); expect(x / race).toBeLessThan(1.5); }
+    for (const x of [per('arena', 2800, 180), per('pileup', 180000, 48), per('roam', 60000, 120)]) { expect(x / race).toBeGreaterThan(0.7); expect(x / race).toBeLessThan(1.5); }
   });
   test('odd numbers do no harm', () => { const s = createSave(null); applyRun(s, result({ score: NaN, bestChain: NaN, stars: 9 }), { eventId: 'x' }); expect(Number.isFinite(s.d.notoriety)).toBe(true); expect(Number.isFinite(s.d.scrap)).toBe(true); expect(s.d.events.x).toMatchObject({ stars: 3, best: 0 }); });
 });

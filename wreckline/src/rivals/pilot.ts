@@ -21,7 +21,7 @@ export class Pilot {
   /** Exact place across the road (metres right of the middle), for attacks. NaN = follow the line. */ hold = NaN;
   /** How hard it goes for `hold`. 1 = tidy, 3 = violent. */ bite = 1;
   /** Speed limit from the brain (traffic, tactics). */ cap = 1e3;
-  /** 0..0.5: takes it easy, waiting for somebody. */ ease = 0;
+  /** 0..0.7: takes it easy, waiting for somebody. */ ease = 0; /** But never slower than this, m/s. */ idle = 17;
   /** Share of grip and brakes in use. */ grip = 0.9; brakes = 0.9; pace = 1; wander = 0;
   /** Cuts a corner by this many metres beyond the edge, + = right. A mistake, on purpose. */ over = 0;
   boost = false; stamp = false;
@@ -69,7 +69,7 @@ export class Pilot {
       const q = W.s + d; if (!S.closed && q >= S.len) break; const i = S.at(Math.round(S.wrap(q) / S.step)); let kk = Math.abs(L.k[i]); if (kk < BEND) continue; if (move) kk /= clamp(1 - L.k[i] * move, 0.6, 1.6);
       const c = this.cornerSpeed(v, kk, S.grip[i], !!sl && v.drifting), vb = Math.sqrt(c * c + 2 * dec * Math.max(0, d - sp * 0.05)); if (vb < vt) vt = vb;
     }
-    if (this.ease > 0) vt = Math.min(vt, Math.max(17, Math.min(vt, h.topSpeed) * (1 - this.ease))); // in no hurry, but no Sunday driver either
+    if (this.ease > 0) vt = Math.min(vt, Math.max(this.idle, Math.min(vt, h.topSpeed) * (1 - this.ease))); // in no hurry, but no Sunday driver either
     this.road = vt; const ae = Math.abs(err); if (ae > 0.55 && !v.drifting) vt = Math.min(vt, Math.max(7, 13 / ae));
 
     // ---- stuck, backwards, wedged

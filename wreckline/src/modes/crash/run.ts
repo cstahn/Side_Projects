@@ -147,7 +147,7 @@ export class CrashMode implements Rules {
   /** Rolling. This is also the instant retry: nothing here loads or waits. */
   private launch(): void {
     const g = this.m.g, s = this.site!, C = this.crash, P = g.vehicles.player; this.abandon(); this.arrived(); this.pick(s); this.enter('launch'); this.director.off(); g.traffic.setEnabled(false); this.stage(s.launch.speed); this.feed.begin(s); this.marks.show(false); this.road.show(true);
-    this.hit = this.missed = this.hushed = this.lastBang = false; this.since = this.silence = this.seconds = this.airborne = this.idle = 0; this.feedLeft = RUN.feed; this.encores = 0; this.slowLeft = RUN.slow; this.boomScale = 1; this.guest = null; this.boostWas = true; this.talkT = 0; Object.assign(this.log, { hitAt: 0, encores: 0, steps: 0, maxSpeed: 0, direct: 0 }); this.handled.clear(); this.bumped.clear(); this.led = 0; this.fresh.clear(); this.byHand.length = 0; this.boomAt = -9; this.slow.t = this.still = this.hopT = this.wedged = this.vaultT = this.lastWreck = this.wetT = this.spat = 0;
+    this.hit = this.missed = this.hushed = this.lastBang = false; this.since = this.silence = this.seconds = this.airborne = this.idle = 0; this.feedLeft = RUN.feed; this.encores = 0; this.slowLeft = RUN.slow; this.boomScale = 1; this.guest = null; this.boostWas = true; this.talkT = 0; Object.assign(this.log, { hitAt: 0, encores: 0, steps: 0, maxSpeed: 0, direct: 0 }); this.handled.clear(); this.bumped.clear(); this.led = 0; this.nearest = 1e9; this.fresh.clear(); this.byHand.length = 0; this.boomAt = -9; this.slow.t = this.still = this.hopT = this.wedged = this.vaultT = this.lastWreck = this.wetT = this.spat = 0;
     const D = C.detonator; D.have = 0; D.need = need(0); D.ready = false; D.blasts = 0; C.plan.forEach((p, i) => (p.now = i === 0)); g.camera.mode = 'chase'; g.camera.cut(); g.gfx.post.fade = 0.7; g.audio.play('go'); this.say('launch', 5, 2.4); P.rig.brakeLight = false;
     g.ui.callout(s.name.toUpperCase(), `Gold: ${big(s.medals[2])}`, 'cool');
   }
@@ -207,6 +207,8 @@ export class CrashMode implements Rules {
   private approach(dt: number): void {
     if (this.t < 0.2) this.hit = false; const g = this.m.g, P = g.vehicles.player, s = this.site!, I = g.input; this.log.maxSpeed = Math.max(this.log.maxSpeed, P.speed); if (I.pressed('reset')) { this.want = 'again'; return; } if (I.pressed('back')) { this.want = 'on'; return; }
     this.collect(P); this.airborne = P.grounded === 0 ? this.airborne + dt : 0; this.steps(); this.settle(); this.burn(dt); this.write(); if (P.wrecked || I.pressed('detonate') || I.pressed('mayhem')) this.hit = true; this.boostEdge(); if (this.hit) { this.impact(P); return; }
+    // through the middle of it without a real hit (or only scraping along a shop): a tyre goes, and the crash happens anyway
+    const fd = Math.hypot(P.pos.x - s.focus.x, P.pos.z - s.focus.z); this.nearest = Math.min(this.nearest, fd); if (this.nearest < s.radius * 0.85 && (fd > this.nearest + 9 || P.speed < 7) && this.airborne < 0.1) { g.audio.play('tyre_pop', { pos: P.pos }); this.impact(P); this.say('burst', 7, 3); return; }
     // too careful, or somewhere else entirely
     const run = Math.hypot(s.launch.x - s.focus.x, s.launch.z - s.focus.z), gone = Math.hypot(P.pos.x - s.launch.x, P.pos.z - s.launch.z); this.idle = P.speed < 4 && this.t > 1.5 ? this.idle + dt : 0;
     if (this.t > RUN.launch || this.idle > 1.6 || P.pos.y < g.world.groundY(P.pos.x, P.pos.z) - 9 || gone > run + s.radius + 55) { this.missed = true; this.say('missed', 9, 6); this.toBill(); }
@@ -256,6 +258,7 @@ export class CrashMode implements Rules {
     const g = this.m.g, l = Math.hypot(x, z) || 1; x /= l; z /= l; this.wedged = this.still = 0; this.hopT = HAND.rest; const up = this.vault(P, x, z); if (up < 0) { x += this.w.x; z += this.w.z; } const k = up > 0 ? 4 : along; this.j.x = x * k; this.j.y = up > 0 ? up : high; this.j.z = z * k; this.vaultT = up > 0 ? 1.1 : 0; P.body.setLinvel(this.j, true);
     P.body.angvel(this.w); this.w.x += z * 3; this.w.z -= x * 3; P.body.setAngvel(this.w, true); g.fx.burst('sparks', P.pos, { power: 0.9 }); g.audio.play('backfire', { pos: P.pos }); g.haptics.pulse(0.4, 30);
   }
+  /** Closest the car has come to the middle during this launch. */ private nearest = 1e9;
   private vaultT = 0; private lastWreck = 0; private wetT = 0; private spat = 0; private shore = 0;
   /** The sea gives things back: a wreck that goes under (or falls down a hole in the world) is spat out on dry land, towards the chaos. */
   private bail(P: Vehicle, dt: number): void {
@@ -297,8 +300,8 @@ export class CrashMode implements Rules {
   /** Slow motion a moment after a bang: the fireball goes by at full speed, and then you see everything fly. */
   private later(wait: number, scale: number, secs: number, ease: number): void { const s = this.slow; if (s.t > 0 && s.t < wait) return; s.t = wait; s.scale = scale; s.secs = secs; s.ease = ease; }
   private slow = { t: 0, scale: 1, secs: 0, ease: 0 };
-  /** Set pieces near a blast let go, and they fall towards the chaos. */
-  private bringDown(at: V3, r: number): void { const g = this.m.g, s = this.site!; for (const q of [...g.setpieces.list]) if (!q.fired && Math.hypot(q.pos.x - at.x, q.pos.z - at.z) < r) g.setpieces.fire(q.id, 1, { x: s.focus.x, y: at.y, z: s.focus.z }); }
+  /** Set pieces near a blast let go, and they fall towards the chaos. The one from the plan does so from furthest away, one that belongs to another site only when it is right beside the blast. */
+  private bringDown(at: V3, r: number): void { const g = this.m.g, s = this.site!; for (const q of [...g.setpieces.list]) if (!q.fired && Math.hypot(q.pos.x - at.x, q.pos.z - at.z) < r * (s.plan.some((p) => p.ref === q.id) ? 1 : s.targets.some((t) => t.ref === q.id) ? BOOM.offPlan : BOOM.offSite)) g.setpieces.fire(q.id, 1, { x: s.focus.x, y: at.y, z: s.focus.z }); }
   /** Tankers take a moment, then go up. */
   private burn(dt: number): void {
     const g = this.m.g; for (let i = this.fuses.length - 1; i >= 0; i--) {

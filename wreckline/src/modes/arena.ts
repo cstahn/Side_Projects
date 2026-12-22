@@ -97,7 +97,8 @@ export class Arena implements Rules {
   }
   flag(): void { this.m.honour.donut(); }
   result(r: RunResult): void {
-    const n = this.me.place_, s = this.me.score, g = this.e.goals!; r.place = n; const byScore = g.filter((x) => s >= x).length;
+    const n = this.me.place_, s = this.me.score, g = this.e.goals!; r.place = n; r.score = s; // arena points, the number everybody saw. Bests from before that were chain points, far beyond them: they start again
+    const old = this.m.g.save.d.events[this.e.id]; if (old && old.best > 40000) old.best = 0; const byScore = g.filter((x) => s >= x).length;
     // the star line may be crossed by points, or by simply being better than everybody else in there
     r.stars = Math.min(3, Math.max(byScore, s > 0 ? (n === 1 ? 2 : n <= 4 ? 1 : 0) : 0) + (n === 1 && this.me.downs === 0 ? 1 : 0)); r.headline = headline({ mode: 'arena', place: n, stars: r.stars, whole: this.me.downs === 0 && s > 0 }); r.title = `${this.e.name}: ${s.toLocaleString('en-US')} arena points`;
   }

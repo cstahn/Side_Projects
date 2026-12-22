@@ -49,8 +49,8 @@ export class Hud {
   /** Outside races a tap on the corner map opens the big one. Set by the interface. */ onMap: () => void = () => {};
   private L!: Layout; private courseOn: Flag; private raceCls = new Flag(this.root, 'racing'); private courseCls = new Flag(this.root, 'coursed'); private preCls = new Flag(this.root, 'pre'); /** Race map: true = whole course. Remembered. */ private whole = true;
   private obj = el('div', 'objective'); private objT: Txt; private objOn: Flag; private objText = ''; private objLeft = 0;
-  private stand = el('div', 'stand'); private rows: Row[] = []; private standOn: Flag; private lines: Line[] = []; /** The star ladder: solid = banked, light = still in the chain. */ private climb = el('div', 'st-climb'); private safe: Bar; private risky: Bar; private climbAt = -1; readonly before = new Before();
-  private offer = el('button', 'cr-go offer'); private offerN: Txt; private offerT: Txt; private offerOn: Flag; private offerK = el('kbd');
+  private stand = el('div', 'stand'); private rows: Row[] = []; private standOn: Flag; private lines: Line[] = []; /** Your row, when it shows points. */ private mine: Row | null = null; /** The star ladder: solid = banked, light = still in the chain. */ private climb = el('div', 'st-climb'); private safe: Bar; private risky: Bar; private climbAt = -1; readonly before = new Before();
+  private offer = el('button', 'offer'); private offerN: Txt; private offerT: Txt; private offerOn: Flag; private offerK = el('kbd');
   private scoreBox = el('div', 'score'); private scoreLbl: Txt; private scoreNum = new Digits('score-num', 11); private shownScore = 0; private wantScore = 0; private flashOn: Flag;
   private task = el('div', 'task'); private tT: Txt; private tH: Txt; private tC: Txt; private tN: Txt; private tBar: Bar; private tOn: Flag; private tHot: Flag; private tNumOn: Flag; private tHintOn: Flag; private tId = ''; private tAge = 0;
   private pwIcon = el('div', 'pwr-i'); private pwName: Txt; private pwRing: SVGCircleElement; private pwId = ''; private pwOn: Flag; private pwLive: Flag; private pwDash = -1; private pwNew = 0; private pwNameOn: Flag;
@@ -170,7 +170,7 @@ export class Hud {
     this.marks.call = this.callLeft > 0; if (live) this.marks.update(g, L.l, way || !!C); this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? C.caption : ''); this.lane.update(dt); this.info.frame(g, [REV.lo, REV.hi]); this.wreckedF.set(P.wrecked);
     // --- score rolls up, and waits for the points that are still flying
     if (v.mode === 'pileup' && !C) { let b = 0; for (const s of v.standings) if (s.you) b = s.score; this.wantScore = b; } else this.wantScore = Math.max(0, scoreNow(g) - this.pot.inFlight);
-    if (this.shownScore !== this.wantScore) { const d = this.wantScore - this.shownScore; this.shownScore = Math.abs(d) < 2 ? this.wantScore : this.shownScore + d * Math.min(1, dt * 8); this.scoreNum.set((v.mode === 'pileup' && !C ? '$' : '') + commas(this.shownScore)); }
+    if (this.shownScore !== this.wantScore) { const d = this.wantScore - this.shownScore; this.shownScore = Math.abs(d) < 2 ? this.wantScore : this.shownScore + d * Math.min(1, dt * 8); const t = commas(this.shownScore); this.scoreNum.set((v.mode === 'pileup' && !C ? '$' : '') + t); this.mine?.v.set(t); /* the list says the same number in the same frame */ }
     // --- queues
     if (this.callLeft > 0) { this.callLeft -= dt; if (this.callLeft <= 0.3 && this.callQ.length) this.playCall(this.callQ.shift()!); else if (this.callLeft <= 0) this.stop(this.call); } if (this.countLeft > 0 && (this.countLeft -= dt) <= 0) this.stop(this.count);
     // --- countdown
@@ -214,7 +214,7 @@ export class Hud {
   private collect(rush: boolean, race: boolean): number {
     const g = this.g, S = g.modes.view.standings, L = this.lines, max = this.rows.length; let n = 0;
     const put = (place: string, name: string, color: number, value: string, you: boolean, out: boolean, best: boolean, at: number) => { const l = (L[n] ??= { place: '', name: '', color: 0, value: '', you: false, out: false, best: false, at: 0 }); n++; l.place = place; l.name = name; l.color = color; l.value = value; l.you = you; l.out = out; l.best = best; l.at = at; };
-    if (!rush) { for (let i = 0; i < S.length && n < max; i++) { const q = S[i]; put(String(q.place), q.you ? 'YOU' : q.name.toUpperCase(), q.color, q.out ? 'OUT' : race ? (q.gap === undefined ? '' : q.gap === 0 ? 'LEAD' : (q.gap > 0 ? '+' : '') + q.gap.toFixed(1)) : commas(q.you ? this.shownScore : q.score), q.you, q.out, false, q.score); } return n; }
+    if (!rush) { for (let i = 0; i < S.length && n < max; i++) { const q = S[i]; put(String(q.place), q.you ? 'YOU' : q.name.toUpperCase(), q.color, q.out && race ? 'OUT' : race ? (q.gap === undefined ? '' : q.gap === 0 ? 'LEAD' : (q.gap > 0 ? '+' : '') + q.gap.toFixed(1)) : commas(q.you ? this.shownScore : q.score), q.you, q.out && !q.you, false, q.score); } return n; }
     const best = this.before.id === eventOf(g)?.id ? this.before.best : 0; let me = 0; for (const q of S) if (q.you) me = q.place; else put(String(q.place), q.place > 1 ? 'STARS' : 'STAR', 0xffb719, commas(q.score), false, false, false, q.score);
     if (best > 0) put('', 'YOUR BEST', 0x2fd98a, commas(best), false, false, true, best); put(me ? String(me) : '', 'YOU', 0xffffff, commas(this.shownScore), true, false, false, this.shownScore);
     for (let i = 1; i < n; i++) for (let k = i; k > 0 && L[k].at > L[k - 1].at; k--) { const t = L[k]; L[k] = L[k - 1]; L[k - 1] = t; } return n;
@@ -228,7 +228,7 @@ export class Hud {
     this.introOn.set(intro && !!v.title); if (intro) { this.inA.set({ race: v.race ? { circuit: 'CIRCUIT', sprint: 'SPRINT', scramble: 'SCRAMBLE', duel: 'DUEL' }[v.race.type] : 'RACE', arena: 'DEMOLITION ARENA', pileup: 'CRASH', roam: 'FREE ROAM' }[v.mode]); this.inB.set(v.title.toUpperCase()); this.inC.set(v.objective); }
     const O = (g.modes as unknown as { offer?: { name: string; kind: string } | null }).offer ?? null; if (this.offerOn.set(!!O && !P.wrecked && !C)) anim(this.offer, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240); if (O) { this.offerN.set(O.name.toUpperCase()); this.offerT.set(O.kind === 'crash' ? 'CRASH' : 'RACE'); }
     // the list: everybody, always. With points it is the same number as in the corner
-    const S = v.standings, show = S.length > 1 && !intro && !C; this.standOn.set(show);
+    const S = v.standings, show = S.length > 1 && !intro && !C; this.standOn.set(show); if (!show) this.mine = null;
     if (show) {
       const rush = v.mode === 'roam', N = this.collect(rush, race), L = this.lines; let mine = -1;
       for (let i = 0; i < this.rows.length; i++) {
@@ -236,7 +236,7 @@ export class Hud {
         const py = Math.round(i * this.rowH * 10) / 10; if (r.y !== py) { r.y = py; r.root.style.transform = `translateY(${py}px)`; } r.nm.set(q.name); if (r.c !== q.color || q.you !== r.you.on) { r.c = q.color; r.root.style.setProperty('--c', q.you ? '#fff' : hex(q.color)); }
         r.pl.set(q.place); r.you.set(q.you); r.out.set(q.out); r.best.set(q.best); r.v.set(q.value);
       }
-      const at = rush ? mine : -1; if (at !== this.climbAt) { this.climbAt = at; if (at < 0) this.climb.remove(); else this.rows[at].root.prepend(this.climb); }
+      this.mine = race || mine < 0 || L[mine].out ? null : this.rows[mine]; const at = rush ? mine : -1; if (at !== this.climbAt) { this.climbAt = at; if (at < 0) this.climb.remove(); else this.rows[at].root.prepend(this.climb); }
       if (at >= 0) { const more = g.score.chain.atRisk ? 0 : loose(g), top = Math.max(1, at > 0 ? L[at - 1].at : this.shownScore + more); this.safe.set(this.shownScore / top); this.risky.set((this.shownScore + more) / top); }
     }
     // task card: the explanation is read once, then only name, clock and bar stay

@@ -34,7 +34,7 @@ export const RUSH = 'rush', FREE = 'roam';
 export const EVENTS: readonly EventDef[] = [
   // ---------------------------------------------------------------- free roam
   { id: FREE, mode: 'roam', name: 'Splinter Bay', district: 'glasshouse', level: 1, blurb: 'The whole city. No plan.', traffic: 1, hour: 0.2, weather: 'clear', jobs: true },
-  { id: RUSH, mode: 'roam', name: 'Midnight Rush', district: 'glasshouse', level: 1, blurb: 'Two minutes. As much as you can bank.', traffic: 1.15, hour: 23.9, weather: 'drizzle', time: 120, jobs: true, goals: [40000, 110000, 240000] },
+  { id: RUSH, mode: 'roam', name: 'Midnight Rush', district: 'glasshouse', level: 1, blurb: 'Two minutes. As much as you can bank.', traffic: 1.15, hour: 23.9, weather: 'drizzle', time: 120, jobs: true, goals: [70000, 180000, 350000] },
 
   // ---------------------------------------------------------------- Glasshouse, downtown
   {
@@ -91,7 +91,7 @@ export function pickEvent(mode: ModeId, id?: string): EventDef {
 /** What the three stars ask for, in words, for event cards and the results screen. */
 export function starText(e: EventDef): [string, string, string] {
   const n = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1000 ? `${Math.round(x / 100) / 10}K` : String(x)), g = e.goals ?? [0, 0, 0];
-  if (e.mode === 'race') return ['FINISH', 'PODIUM', 'WIN'];
+  if (e.mode === 'race') return ['FINISH', 'PODIUM', 'WIN IT'];
   if (e.mode === 'pileup') return [`$${n(g[0])} BILL`, `$${n(g[1])} BILL`, `$${n(g[2])} BILL`];
   return [`${n(g[0])} POINTS`, `${n(g[1])} POINTS`, `${n(g[2])} POINTS`];
 }

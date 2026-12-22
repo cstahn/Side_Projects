@@ -60,6 +60,7 @@ export class Modes implements IModes {
   // ------------------------------------------------------------------ one free roam, however often it is interrupted
   /** The free roam that was left for a crash, a race or the menu: its points, and where the player was. */ private session: { score: number; pos: V3; heading: number } | null = null; private carried = 0;
   /** A free roam is waiting and driveOn() gives it back. */ get roamWaiting(): boolean { return !!this.session && !(this.live && this.event.id === FREE); }
+  /** The next free roam is a new one. For tools and tests. */ forget(): void { this.session = null; this.carried = 0; this.goal_ = null; if (this.live && this.event.id === FREE) this.live = false; }
   private goal_: Goal | null = null;
   /** Where the player chose to go. Nothing clears it but arriving, choosing again, or setGoal(null). */ get goal(): Goal | null { return this.goal_; }
   setGoal(g: Goal | null): void { this.goal_ = g ? { ...g, pos: { ...g.pos } } : null; this.roam.aimAt(); }

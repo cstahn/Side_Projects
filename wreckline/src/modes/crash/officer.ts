@@ -29,6 +29,7 @@ const L = {
   hush: ['Is that it? I shall just close the f...', 'Quiet. Too qui...', 'Well, that seems to be ev...', 'Right. Lids on pens, every...'],
   encore: ['...no. No, it is not over.', '...oh. Oh dear. Here comes another.', '...spoke too soon.', '...is that a lorry?'],
   last: ['One left in the tin. On the house.', 'We do not take live ones home.'],
+  burst: ['You found the only gap. The tyre did not.', 'Threaded the needle. Then the needle broke.', 'Missed them all. Luckily, so did your tyre.'],
   missed: ['You missed. The entire crossing. How?', 'Not a scratch. I am very disappointed.', 'The tow truck thanks you for your restraint.'],
   step: ['Just like on the drawing!', 'Textbook. We should write the textbook.', 'Tick. I love a tick.'],
   bill: ['Let us see what that comes to.', 'I will need the long paper.', 'Do you have it smaller?'],

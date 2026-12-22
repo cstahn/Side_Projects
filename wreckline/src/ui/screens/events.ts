@@ -75,7 +75,7 @@ export class Events implements Screen {
     const { sh } = this, g = sh.g, d = g.save.d, m = sh.eventMode, race = m === 'race', K = race ? this.kind : 'all'; this.h.querySelector('h1')!.textContent = NAMES[m]; this.kinds.classList.toggle('off', !race); for (const b of this.kinds.children as unknown as HTMLElement[]) b.classList.toggle('on', b.dataset.id === K);
     const L = (race ? [...raceEvents(g)] : EVENTS.filter((e) => e.mode === m)).filter((e) => K === 'all' || e.race?.type === K).sort((a, b) => a.level - b.level), next = L.findIndex((e) => d.level >= e.level && !d.events[e.id]);
     this.todo.length = 0; this.cards = []; const cards = L.map((e, i) => {
-      const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && e.goals && have < 3 ? starText(e)[have] : ''; cv.width = 420; cv.height = 192; this.todo.push(() => thumb(cv, g.world, e, !open));
+      const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && (e.goals || e.race) && have < 3 ? starText(e)[have] ?? '' : ''; cv.width = 420; cv.height = 192; this.todo.push(() => thumb(cv, g.world, e, !open));
       const c = btn({ cls: `card nav${open ? '' : ' locked'}${i === Math.max(0, next) ? ' first' : ''}`, act: (ev) => this.tap(ev, c) },
         cv, el('div', 'card-t', el('small', '', kind || D.name.toUpperCase()), el('b', '', e.name.toUpperCase()), el('span', '', e.blurb)),
         open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', s.place ? `${s.place}${ordinal(s.place)}  ` : '', commas(s.best)) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${e.level}`)));
@@ -90,7 +90,7 @@ export class Events implements Screen {
   private tap(ev: Event, c: HTMLElement): void { if ((ev as MouseEvent).detail === 0) { this.pick(c, false); this.start(); } else { this.pick(c, true); this.sh.sound('move'); } }
   private pick(c: HTMLElement | null, glide: boolean): void {
     const q = this.cards.find((x) => x.e === c) ?? null; if (this.at?.e !== c) this.at?.e.classList.remove('sel'); this.at = q; this.bar.classList.toggle('off', !q); if (!q) return; q.e.classList.add('sel');
-    this.bK.set(q.lock ? 'LOCKED' : q.kind); this.bN.set(q.name); this.bG.set(q.lock ? `OPENS AT ${q.lock}` : q.goal); this.goT.set(q.lock || 'START'); this.go.classList.toggle('shut', !!q.lock); this.bar.style.setProperty('--c', q.color);
+    this.bK.set(q.lock ? 'LOCKED' : q.kind); this.bN.set(q.name); const tip = q.lock ? `OPENS AT ${q.lock}` : q.goal; this.bG.set(tip); this.bar.classList.toggle('plain', !tip); this.goT.set(q.lock || 'START'); this.go.classList.toggle('shut', !!q.lock); this.bar.style.setProperty('--c', q.color);
     if (glide) { const t = this.track, left = Math.max(0, Math.min(t.scrollWidth - t.clientWidth, q.e.offsetLeft + q.e.offsetWidth / 2 - t.clientWidth / 2)); if (t.scrollTo) t.scrollTo({ left, behavior: 'smooth' }); else t.scrollLeft = left; }
   }
   private start(): void { const q = this.at, sh = this.sh; if (!q) return; if (!q.lock) q.start(); else { sh.sound('no'); sh.note('LOCKED', `OPENS AT ${q.lock}`, 'bad'); anim(q.e, SHAKE, 260); } }

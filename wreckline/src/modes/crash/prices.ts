@@ -4,7 +4,7 @@ export const BILL = {
   /** Every further wreck costs this much more: the fifth hatchback of the night is somehow dearer. */ inflation: 0.04,
   prop: 100, /** per m/s of any bump */ paint: 900, blast: 60_000, piece: 2_500_000, cash: 100_000,
   heavyMult: 1, pieceMult: 1, multMax: 20,
-  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost double. */ stray: 0.3, /** ... or this, when they ran into your wreck while nobody was steering it. */ bumped: 0.6, direct: 2, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 2,
+  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost far more. */ stray: 0.25, /** ... or this, when they ran into your wreck while nobody was steering it. */ bumped: 0.5, direct: 2.6, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 2,
 } as const;
 export const RUN = {
   /** Seconds to reach the crash before the tow truck wins. */ launch: 14,
@@ -14,7 +14,7 @@ export const RUN = {
   cars: 31, parked: 14, /** START still works this long after leaving a ring. */ offer: 4,
 } as const;
 export const BOOM = {
-  first: 6, step: 2, /** The fireball is drawn as big as this; everything within `reach` is written off anyway. */ radius: 14, power: 31, reach: 18, props: 18, pieces: 36, hop: 11.5, throw: 17, tanker: 14.5, tankerPower: 24, tankerPieces: 28,
+  first: 6, step: 2, /** The fireball is drawn as big as this; everything within `reach` is written off anyway. */ radius: 14, power: 31, reach: 18, props: 18, pieces: 36, /** Share of that reach for set pieces that are not in the plan. */ offPlan: 0.62, /** ... and of those the site does not mention at all. */ offSite: 0.36, hop: 11.5, throw: 17, tanker: 14.5, tankerPower: 24, tankerPieces: 28,
 } as const;
 /** Wrecks needed for blast number n (0 = the first). */
 export const need = (n: number): number => BOOM.first + BOOM.step * n + (n * (n - 1)) / 2;

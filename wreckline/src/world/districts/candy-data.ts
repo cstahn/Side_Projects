@@ -81,8 +81,8 @@ export const candySites: CrashSite[] = [
     ],
     plan: [
       { text: 'Clear the crossing', kind: 'hit', at: { x: 60, z: 782, y: DECK }, radius: 20, bonus: 250_000 },
-      { text: 'Roll onto the forecourt', kind: 'steer', at: { x: 38, z: 793, y: DECK }, radius: 14, bonus: 750_000 },
-      { text: 'Drop the west forecourt', kind: 'setpiece', ref: 'boardwalk-west', bonus: 1_500_000 },
+      { text: 'Blast the west forecourt', kind: 'setpiece', ref: 'boardwalk-west', bonus: 1_000_000 },
+      { text: 'Send the barrels to the wheel', kind: 'setpiece', ref: 'wheel-candy', bonus: 1_500_000 },
     ],
     shots: [
       { from: up(18, 20, 760), to: up(40, 15, 758), look: up(56, 4, 794), seconds: 1.9 },
@@ -95,7 +95,7 @@ export const candySites: CrashSite[] = [
       { def: 'taxi', x: 80, z: 788, y: DECK, heading: -0.6 }, { def: 'boxtruck', x: 90, z: 797, y: DECK, heading: 1.8 }, { def: 'sedan', x: 103, z: 789, y: DECK, heading: 0.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 62.4, z: 588 } }, { kind: 'x2', at: { x: 58, z: 634 } }, { kind: 'cash', at: { x: 61, z: 680 } }, { kind: 'traffic', at: { x: 64.6, z: 716 } }],
-    feed: 1.2, heavies: 0.1, medals: [21_000_000, 45_000_000, 120_000_000], hour: 0.8, weather: 'fog',
+    feed: 1, heavies: 0.1, medals: [21_000_000, 45_000_000, 120_000_000], hour: 0.8, weather: 'fog',
   },
 ];
 

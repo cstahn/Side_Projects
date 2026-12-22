@@ -26,7 +26,7 @@ test('three wins take the car, or the paint when you own it; losing costs nothin
 test('a green ring offers its event; only the lights start it, also a moment after driving through', async () => {
   const r = await rig(7); r.start('roam', 'free'); r.g.rivals.clear(); (r.rivals as any).visitors = 0; r.frame(3); const s = r.modes.starts.find((x) => x.open && x.id === 'race-glass')!; expect(s).toBeTruthy(); r.drive(() => { r.input.override = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 }; });
   r.secs(1); r.g.vehicles.place(P(r), s.pos, 0, 0, true); r.secs(5); expect(r.modes.event.id).toBe('roam'); expect(r.modes.offer).toMatchObject({ id: 'race-glass', kind: 'race' }); // standing in it means nothing
-  r.g.vehicles.place(P(r), { x: s.pos.x, y: s.pos.y, z: s.pos.z - 40 }, 0, 0, true); r.secs(2); expect(r.modes.offer?.id).toBe('race-glass'); r.secs(3); expect(r.modes.offer).toBeNull(); r.input.press('flash'); r.frame(3); expect(r.modes.event.id).toBe('roam');
+  r.g.vehicles.place(P(r), { x: s.pos.x, y: s.pos.y, z: s.pos.z + 45 }, 0, 0, true); r.secs(2); expect(r.modes.offer?.id).toBe('race-glass'); r.secs(3); expect(r.modes.offer).toBeNull(); r.input.press('flash'); r.frame(3); expect(r.modes.event.id).toBe('roam');
   r.g.vehicles.place(P(r), { x: s.pos.x, y: s.pos.y, z: s.pos.z + 40 }, 0, 25, true); expect(r.until(() => !!r.modes.offer, 4)).toBe(true); r.input.press('flash'); r.frame(3); expect(r.modes.event.id).toBe('race-glass'); expect(r.modes.view.phase).toBe('intro');
   r.modes.driveOn(); r.frame(2); expect(r.modes.event.id).toBe('roam'); expect(Math.hypot(P(r).pos.x - s.pos.x, P(r).pos.z - s.pos.z)).toBeLessThan(40);
 }, SLOW);
