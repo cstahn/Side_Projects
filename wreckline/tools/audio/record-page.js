@@ -1,0 +1,67 @@
+// Runs inside the game for record.mjs: plays scenes and draws their sound into an OfflineAudioContext, one game frame per 1/60 s of sound.
+import { createAudio } from '/src/audio/audio.ts';
+import { MUSIC } from '/src/audio/manifest.ts';
+const RATE = 48000, W = window.__wl, g = W.g, TAPS = ['world', 'own', 'traffic', 'air', 'ui'], P = () => g.vehicles.player; W.manual(true);
+/** Follow the road at the car, like a hand on the wheel. */
+const at = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 1 } }; let lane = null, off = 0;
+const steer = () => { const v = P(), n = g.world.nearestLane(v.pos, 60); if (!lane && n) lane = n.lane; let L = lane, s = n && n.lane === lane ? n.s : 0; if (n && n.lane !== lane) { const d = n.lane.pts[1].x - n.lane.pts[0].x, e = n.lane.pts[1].z - n.lane.pts[0].z; if (d * v.fwd.x + e * v.fwd.z > 0) { L = lane = n.lane; s = n.s; } else return 0; } s += 12 + v.speed * 0.5; while (s > L.len && L.next.length) { s -= L.len; L = g.world.lanes[L.next[0]]; } g.world.laneAt(L, Math.min(s, L.len), at); const x = at.pos.x - v.pos.x - at.dir.z * off, z = at.pos.z - v.pos.z + at.dir.x * off, a = Math.atan2(v.fwd.x * z - v.fwd.z * x, v.fwd.x * x + v.fwd.z * z); return Math.max(-1, Math.min(1, a * 2.4)); };
+const drive = (o = {}) => W.input({ steer: steer(), ...o });
+const place = (name, speed = 0) => { const s = g.world.spawn(name); lane = null; off = 0; g.vehicles.place(P(), s.pos, s.heading, speed, true); g.camera.mode = 'chase'; g.camera.cut(); };
+const quiet = () => { g.traffic.setEnabled(false); for (const v of [...g.vehicles.list]) if (v.kind === 'traffic') g.vehicles.despawn(v); };
+const once = {}; const at_ = (t, when, k, f) => { if (t >= when && !once[k]) { once[k] = 1; f(); } };
+/** scene: { secs, start(), step(t) -> true to stop } */
+const scenes = {
+  /** standing, off the line through every gear, boost, lift, brake */
+  start: (car = 'rivet') => ({ secs: 24, car, start() { W.play('roam'); quiet(); place('start'); }, step(t) { drive({ throttle: t > 3 && t < 18 ? 1 : 0, boost: t > 12 && t < 16, brake: t > 20 ? 1 : 0 }); if (t > 12 && t < 16) P().boost = 0.9; } }),
+  drift: (car = 'rivet') => ({ secs: 16, car, start() { W.play('roam'); quiet(); place('start', 32); }, step(t) { const k = t % 5; W.input({ throttle: 1, steer: k > 1.5 && k < 4 ? (Math.floor(t / 5) % 2 ? -0.9 : 0.9) : steer(), drift: k > 1.5 && k < 4 }); } }),
+  /** cars coming the other way, 2.6 m beside the player, every two and a half seconds */
+  near: () => ({ secs: 16, start() { W.play('roam'); quiet(); place('start', 45); this.n = 0; }, step(t) { drive({ throttle: 1 }); if (t > 2 + this.n * 2.5) { this.n++; const v = P(), id = W.spawn('sedan', 95, this.n % 2 ? 2.9 : -2.9, { heading: Math.atan2(-v.fwd.x, -v.fwd.z) + Math.PI, speed: 18 }), o = g.vehicles.byId(id); if (o) { const h = Math.atan2(v.fwd.x, v.fwd.z); g.vehicles.place(o, o.pos, g.vehicles.list.length ? (h + Math.PI) : h, 18, true); } } } }),
+  /** the same parked car hit at 6, 14, 28 and 50 m/s, then a wall */
+  hits: (car = 'rivet') => ({ secs: 30, car, start() { W.play('roam'); this.k = -1; }, step(t) { const k = Math.floor(t / 6), S = [6, 14, 28, 50, 62]; if (k !== this.k) { this.k = k; quiet(); g.props.restore(); W.press('bank'); place('start', S[k]); P().wrecked = false; const v = P(); W.spawn(k === 4 ? 'tanker' : 'sedan', 10 + S[k] * 1.5, 0, { heading: Math.atan2(v.fwd.x, v.fwd.z) }); } W.input({ throttle: t % 6 < 1.8 ? 0.5 : 0 }); } }),
+  /** a whole crash run: guide, run-up, crash, detonator, bill, medal */
+  crash: (site = 'four-way', secs = 60) => ({ secs: +secs, start() { W.seed(5); W.play('pileup', 'crash-' + site); this.done = 0; }, step(t) {
+    const c = g.modes.view.crash, v = P(); if (!c) return; if (c.phase === 'guide') { if (t > 3 && Math.floor(t * 60) % 20 === 0) W.press('confirm'); W.input(null); return; } if (c.phase === 'done') { this.done ||= t; W.input({}); return t > this.done + 4; }
+    let s = 0, best = 60; if (c.phase === 'crash') { for (const o of g.vehicles.list) { if (o === v || o.wrecked) continue; const d = Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z); if (d < best) { best = d; const a = Math.atan2(v.vel.x * (o.pos.z - v.pos.z) - v.vel.z * (o.pos.x - v.pos.x), v.vel.x * (o.pos.x - v.pos.x) + v.vel.z * (o.pos.z - v.pos.z)); s = Math.max(-1, Math.min(1, a * 2)); } } if (c.detonator.ready && Math.floor(t * 60) % 50 === 0) W.press('detonate'); }
+    W.input({ throttle: 1, steer: c.phase === 'launch' ? 0 : s, boost: c.phase === 'launch' }); } }),
+  race: (id = 'race-glass', secs = 45) => ({ secs: +secs, start() { W.seed(7); W.play('race', id); W.bot(true, 'racer', 7); }, step(t) { if (g.modes.view.phase === 'intro' && Math.floor(t * 60) % 30 === 0) W.press('confirm'); } }),
+  arena: (secs = 40) => ({ secs: +secs, start() { W.seed(7); W.play('arena'); W.bot(true, 'wrecker', 7); }, step(t) { if (g.modes.view.phase === 'intro' && Math.floor(t * 60) % 30 === 0) W.press('confirm'); } }),
+  roam: (secs = 45, car = 'rivet') => ({ secs: +secs, car, start() { W.seed(7); W.play('roam'); W.bot(true, 'wrecker', 7); }, step() {} }),
+  /** quiet driving in each district: what the place sounds like */
+  places: () => ({ secs: 24, start() { W.play('roam'); this.k = -1; }, step(t) { const k = Math.floor(t / 6), N = [[0, 40], [-420, 0], [430, -330], [60, 757]]; if (k !== this.k) { this.k = k; const [x, z] = N[k], n = g.world.nearestLane({ x, y: 0, z }, 400); if (n) { g.world.laneAt(n.lane, n.s, at); lane = n.lane; off = 0; g.vehicles.place(P(), { x: at.pos.x, y: at.pos.y + 0.1, z: at.pos.z }, Math.atan2(-at.dir.x, -at.dir.z), 14, true); g.camera.cut(); } } drive({ throttle: 0.3 }); } }),
+  /** the master chain on its own: a 1 kHz tone into it, louder by 4 dB every half second, from -46 dB */
+  desk: () => ({ secs: 8, start(a, ctx) { W.play('roam'); quiet(); place('start'); g.setPaused(true); for (const k of TAPS) a.bus[k].disconnect(); a.parts.music.out.disconnect(); const o = ctx.createOscillator(), v = ctx.createGain(); o.frequency.value = 1000; v.gain.value = 0; for (let i = 0; i < 14; i++) v.gain.setValueAtTime(10 ** ((-46 + 4 * i) / 20), 0.5 + i * 0.5); o.connect(v); v.connect(a.master); o.start(); }, step() {} }),
+  /** eight lanes, no traffic: every engine through its gears, boost, lift, brake */
+  engine: (car = 'rivet') => ({ secs: 22, car, start() { W.play('roam'); quiet(); g.props.restore(); place('tunnel', 0); const n = g.world.lanes.filter((l) => l.road === 'ring-rush').sort((p, q) => q.len - p.len)[0]; if (n) { lane = n; g.world.laneAt(n, 6, at); g.vehicles.place(P(), { x: at.pos.x, y: at.pos.y + 0.1, z: at.pos.z }, Math.atan2(-at.dir.x, -at.dir.z), 0, true); g.camera.cut(); } }, step(t) { drive({ throttle: t > 2 && t < 14.5 ? 1 : 0, boost: t > 10 && t < 13.5, brake: t > 16.5 ? 1 : 0 }); if (t > 10 && t < 13.5) P().boost = 0.9; } }),
+  menu: () => ({ secs: 26, start() { W.play('roam'); g.toMenu(); this.n = 0; }, step(t) { const S = (n) => g.ui.sound?.(n); if (t > 3 && t < 6 && t > 3 + this.n * 0.4) { this.n++; S(['move', 'tap', 'open', 'back'][this.n % 4]); } at_(t, 7, 'g', () => g.ui.show('garage')); at_(t, 8, 'c1', () => W.car('pico')); at_(t, 11.5, 'c2', () => W.car('ballast')); at_(t, 15, 'buy', () => S('buy')); at_(t, 16.5, 'no', () => S('no')); at_(t, 18, 'm', () => { g.ui.show('menu'); S('back'); }); at_(t, 20, 's', () => S('star')); at_(t, 21, 'go', () => S('go')); } }),
+  rain: () => ({ secs: 20, start() { W.play('roam'); quiet(); W.weather('storm', 0); place('start', 25); }, step(t) { drive({ throttle: t > 4 ? 1 : 0.2, drift: t > 12 && t < 14 }); } }),
+  /** in at one end of the Hillcut Tunnel, out at the other */
+  tunnel: (w = 'clear') => ({ secs: 12, start() { W.play('roam'); quiet(); W.weather(w, 0); place('tunnel', 30); }, step(t) { drive({ throttle: t > 0.5 ? 1 : 0 }); } }),
+  pause: () => ({ secs: 14, start() { W.seed(7); W.play('roam'); W.bot(true, 'wrecker', 7); }, step(t) { at_(t, 5, 'p', () => g.setPaused(true)); at_(t, 9, 'r', () => g.setPaused(false)); } }),
+  /** the moments that pay: near miss, chain steps, bank, lost chain, cells, tasks, lap, win, loss */
+  rewards: () => ({ secs: 44, start() { W.play('roam'); quiet(); place('start', 20); }, step(t) { drive({ throttle: 0.4 }); const e = g.events, v = P(); for (let i = 0; i < 6; i++) at_(t, 2 + i * 0.35, 'a' + i, () => e.emit('chainAction', { kind: 'smash', label: 'X', points: 100, mult: i + 1, pot: 500, fresh: i % 2 === 0 }));
+    at_(t, 6, 'bank', () => e.emit('chainBank', { total: 24000, pot: 4000, mult: 6, auto: false })); at_(t, 10, 'lost', () => e.emit('chainLost', { pot: 4000, mult: 6 })); at_(t, 13, 'c1', () => e.emit('mayhem', { cells: 1 })); at_(t, 15, 'c3', () => e.emit('mayhem', { cells: 3 })); at_(t, 18, 't', () => e.emit('taskStart', { id: 'x', title: '', hint: '', time: 9 })); at_(t, 21, 'tw', () => e.emit('taskEnd', { id: 'x', title: '', won: true, reward: 9 })); at_(t, 24, 'tf', () => e.emit('taskEnd', { id: 'x', title: '', won: false, reward: 0 })); at_(t, 27, 'lap', () => e.emit('raceLap', { v, lap: 2 })); at_(t, 30, 'pu', () => e.emit('powerupGet', { v, id: 'magnet' })); at_(t, 32, 'win', () => g.audio.play('finish_win')); at_(t, 38, 'lose', () => g.audio.play('finish_lose')); } }),
+};
+const b64 = (a) => { const u = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
+window.__record = async (name, ...args) => {
+  const S = scenes[name]?.(...args); if (!S) throw new Error('no scene ' + name); for (const k in once) delete once[k]; let seed = 11; Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const ctx = new OfflineAudioContext(8, Math.ceil(S.secs * RATE), RATE); ctx.destination.channelInterpretation = 'discrete';
+  // the game gets this audio instead of its own, so that sounds the modes and menus ask for directly are heard too
+  const old = g.audio, i0 = g.systems.indexOf(old); old.wire?.dispose(); old.ctx?.suspend?.().catch?.(() => {}); W.bot(false); W.input(null); W.weather('clear', 0); if (S.car) W.car(S.car);
+  const a = createAudio(g, { offline: ctx }); g.audio = a; g.systems[i0] = a; while (!a.ready) await new Promise((r) => setTimeout(r, 40)); const bank = a.parts.bank; bank.drop = () => {}; await Promise.all(Object.values(MUSIC).flatMap((t) => Object.values(t.stems).map((s) => bank.load(s[0]))));
+  const m = ctx.createChannelMerger(8); m.connect(ctx.destination); TAPS.forEach((k, i) => (k === 'world' && a.bus.crash ? a.bus.crash : a.bus[k]).connect(m, 0, i + 2)); a.bus.front?.connect(m, 0, 2); a.parts.music.out.connect(m, 0, 7);
+  const log = { scene: name, args, sounds: [], buzz: [], trace: [], squash: 0 }, v = a.parts.voices, push = v.log.push.bind(v.log); let t = 0, top = 0; v.log.push = (n) => { log.sounds.push([+t.toFixed(3), n]); return push(n); };
+  window.Capacitor = { Plugins: { Haptics: { impact: async (o) => { log.buzz.push([+t.toFixed(3), { LIGHT: 0.3, MEDIUM: 0.6, HEAVY: 1 }[o.style]]); }, vibrate: async () => {} } } }; // a phone that writes down what it feels
+  const real = performance.now.bind(performance), t0 = real(); performance.now = () => t0 + t * 1000; const cpu = []; S.start(a, ctx); let ended = 0; const N = Math.floor(S.secs * 60), tick = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+  const up = a.update.bind(a); a.update = (d, r) => { const c = real(); up(d, r); cpu.push(real() - c); };
+  for (let i = 1; i < N; i++) ctx.suspend(i / 60).then(async () => {
+    t = i / 60; try { if (!ended) { if (S.step(t)) ended = t; } W.step(1, 'none'); } catch (e) { if (!window.__said) { window.__said = 1; console.error('scene ' + name + ': ' + (e?.stack ?? e)); } }
+    top = Math.max(top, v.active); log.squash = Math.min(log.squash, a.parts.squash());
+    if (i % 6 === 0) { const p = P(), M = g.modes.view, c = M.crash; log.trace.push([+t.toFixed(2), +p.speed.toFixed(1), +g.time.scale.toFixed(2), v.active, +a.parts.squash().toFixed(1), +a.parts.music.level.toFixed(2), +(a.parts.engines.info.rpm ?? 0).toFixed(2), a.parts.music.playing, c && M.mode === 'pileup' ? c.phase : M.phase, c?.bill ?? g.score.total, p.wrecked ? 1 : 0, +p.pos.x.toFixed(0), +p.pos.z.toFixed(0), +g.score.chain.mult.toFixed(1)]); if (i % 60 === 0) await tick(); }
+    ctx.resume();
+  });
+  const b = await ctx.startRendering(); performance.now = real; W.input(null); W.bot(false);
+  const n = ended ? Math.min(b.length, Math.ceil((ended + 0.5) * RATE)) : b.length, mix = new Int16Array(n * 2), st = new Int16Array(n * 6), ch = Array.from({ length: 8 }, (_, i) => b.getChannelData(i)); let peak = 0;
+  for (let i = 0; i < n; i++) { for (let c = 0; c < 2; c++) { const x = ch[c][i]; peak = Math.max(peak, Math.abs(x)); mix[i * 2 + c] = Math.max(-1, Math.min(1, x)) * 32767; } for (let c = 0; c < 6; c++) st[i * 6 + c] = Math.max(-1, Math.min(1, ch[c + 2][i] / 4)) * 32767; }
+  cpu.sort((x, y) => x - y); log.stats = { ...v.stats }; log.voices = top; log.memMB = Math.round(bank.memory / 1e6); log.secs = n / RATE;
+  return { mix: b64(mix), stems: b64(st), rate: RATE, log, info: { peak: +peak.toFixed(3), voices: top, squash: +log.squash.toFixed(1), stats: log.stats, cpuMs: [+cpu[cpu.length >> 1].toFixed(3), +cpu[Math.floor(cpu.length * 0.99)].toFixed(3)], secs: +log.secs.toFixed(1), failed: bank.failed, errors: W.errors().slice(0, 3) } };
+};
