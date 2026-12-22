@@ -47,6 +47,8 @@ export async function street(car = 'rivet', sideways = false) {
   let best = { entry: 0, slowest: 0, exit: 0 }; for (let sp = 30; sp <= 64; sp += 1.5) { let ok = false; for (const R of [44, 50, 56]) for (const a of [14, 19, 24]) { if (ok) break; const c = await go(sp, R, a); if (c.ok) { ok = true; best = { entry: sp, slowest: c.min, exit: c.exit }; } } if (!ok && sp > best.entry + 5) break; }
   return best;
 }
+/** Foot down hard at 200 km/h. */
+export async function stop(car = 'rivet') { const L = await lab({ car }), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 55.6, true); drive(v, { throttle: 0.8 }); step(L, 20); drive(v, { brake: 1 }); const z = v.pos.z; let dive = 0; step(L, 400, () => { dive = Math.max(dive, -v.fwd.y * DEG); return v.speed < 0.5; }); return { dist: Math.abs(v.pos.z - z), dive }; }
 /** Another racer leans on you at speed (6 m/s sideways) and is gone again; nobody touches the wheel. Speed lost, and how far off line one second later. */
 export async function bump(speed = 55) {
   const L = await lab(), v = L.car; const run = (hit: boolean) => { L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, speed, true); drive(v, { throttle: 0.7 }); let r: Car | null = null, t = -1, min = speed, x = 0; if (hit) { r = L.vs.spawn('rivet', 'rival', { x: 2.4, y: 0, z: 0 }, 0, { id: 2, speed }) as Car; r.body.setLinvel({ x: -6, y: 0, z: -speed }, true); }
@@ -60,7 +62,7 @@ export async function sheet(car = 'rivet') {
     const s = await M.straight(car), t = await M.turning(car, 150), t60 = await M.turning(car, 60), d = await M.drift(car, 40, 0.75, 2.5), hi = await launch(car, 40), sd = await launch(car, 40, true), lp = await leap(car), sg = await street(car), sd2 = await street(car, true), sh = await M.shunt(car, 55, 15), lc = await M.laneChange(car, 60), g = await M.wallGlance(car, 25, 45), bp = await bump();
     const nose = await hitsToWreck(16), hard = await hitsToWreck(22), rear = await hitsToWreck(16, true);
     return {
-      '0-100 km/h, s': s.t100, 'top speed, km/h': s.top * KMH, 'with boost, km/h': s.boost * KMH, 'braking 200-0, m': s.brakeDist, 'reverse, km/h': -s.rev * KMH,
+      '0-100 km/h, s': s.t100, 'top speed, km/h': s.top * KMH, 'with boost, km/h': s.boost * KMH, 'braking from 200 km/h, m': (await stop(car)).dist, 'nose dive while braking, deg': (await stop(car)).dive, 'reverse, km/h': -s.rev * KMH,
       'corner radius at 150 km/h, m': t.radius, 'speed held there, km/h': t.speed * KMH, 'corner radius at 60 km/h, m': t60.radius, 'street corner by grip: fastest entry, km/h': sg.entry * KMH, '... slowest point, km/h': sg.slowest * KMH, 'street corner in a drift: fastest entry': sd2.entry * KMH, '... slowest point, km/h ': sd2.slowest * KMH, '... out again at, km/h': sd2.exit * KMH, 'lane change at 216 km/h, s': lc.t,
       'drift angle, deg': d.avg, 'speed kept per s of drift, %': (1 - d.lossPerSec) * 100, 'drift radius, m': d.radius, 'out of the drift, km/h': d.s2 * KMH,
       'ramp: height over the lip, m': lp.over, 'ramp: air time, s': lp.air, 'ramp: distance, m': lp.far, 'ramp: turned in the air, deg': lp.yaw,

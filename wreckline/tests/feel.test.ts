@@ -67,7 +67,7 @@ test('power-ups multiply on top, whichever comes first, and neither spoils the o
 });
 
 describe('in the real modes', () => {
-  const car = (r: Rig) => r.g.vehicles.player as Car, stock = DEFS.rivet.handling;
+  const car = (r: Rig) => r.g.vehicles.player as Car, before = { ...DEFS.rivet.handling };
   /** Every racer on the road drives under this profile, sheet and body; traffic keeps its own sheet. */
   const holds = (r: Rig, f: Feel, why: string) => { r.frame(2); for (const v of r.g.vehicles.list as readonly Car[]) { expect(v.feel.name, `${why}: ${v.kind} ${v.def.id}`).toBe(f.name); if (v.kind === 'traffic') { expect(v.def, why).toBe(DEFS[v.def.id]); continue; } const s = DEFS[v.def.id].handling; for (const k of Object.keys(s) as (keyof typeof s)[]) { expect(v.def.handling[k], `${why}: ${k}`).toBeCloseTo(s[k] * (f.car[k] ?? 1), 6); expect(v.h[k]).toBe(v.def.handling[k]); } expect(v.body.mass()).toBeCloseTo(s.mass * (f.car.mass ?? 1), 0); } };
   const go = (r: Rig) => { expect(r.until(() => r.modes.view.phase === 'play', 14)).toBe(true); };
@@ -76,7 +76,7 @@ describe('in the real modes', () => {
     const r = await rig(3); r.input.override = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 } as never; r.menu(); holds(r, FEEL.roam, 'menu');
     r.start('race', 'race-glass'); holds(r, FEEL.race, 'grid'); go(r); r.secs(1); holds(r, FEEL.race, 'race'); r.start('race', 'race-glass'); holds(r, FEEL.race, 'restarted'); r.menu(); holds(r, FEEL.roam, 'quit');
     r.start('arena', 'arena-bowl'); go(r); r.secs(1); holds(r, FEEL.arena, 'arena'); r.modes.driveOn(); holds(r, FEEL.roam, 'out of the arena into the city'); r.start('roam', 'rush'); holds(r, FEEL.roam, 'midnight rush'); r.start('arena', 'arena-bowl'); go(r); r.modes.flag(); holds(r, FEEL.arena, 'waving'); expect(r.until(() => !r.g.playing, 12)).toBe(true); holds(r, FEEL.roam, 'results');
-    r.start('race', 'duel-nana'); go(r); holds(r, FEEL.race, 'duel'); r.modes.driveOn(); holds(r, FEEL.roam, 'back from the duel'); expect(car(r).def).toEqual({ ...DEFS.rivet, handling: { ...stock, armour: stock.armour * 1.15, airControl: stock.airControl * 1.25 } }); expect(DEFS.rivet.handling).toBe(stock);
+    r.start('race', 'duel-nana'); go(r); holds(r, FEEL.race, 'duel'); r.modes.driveOn(); holds(r, FEEL.roam, 'back from the duel'); expect({ ...car(r).def, handling: 0 }).toEqual({ ...DEFS.rivet, handling: 0 }); expect(DEFS.rivet.handling, 'the original is never touched').toEqual(before);
   }, SLOW);
   test('a crash site entered from the open city: crash rules there, open world on the way in and out, and after a retry, a restart and a quit', async () => {
     const r = await rig(5), C = () => r.modes.view.crash!; r.input.override = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 } as never; r.start('roam', 'free'); r.secs(0.5); holds(r, FEEL.roam, 'free roam'); r.start('pileup', 'crash'); holds(r, FEEL.roam, 'looking for a site'); expect(C().phase).toBe('cruise');

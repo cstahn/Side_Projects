@@ -16,7 +16,7 @@ export interface Feel {
   /** Racers' cars: factors on the data sheet. */ readonly car: Partial<Record<keyof HandlingDef, number>>;
 
   // ---- driving
-  /** Extra grip that comes with speed. */ readonly downforce: number;
+  /** Extra grip that comes with speed, and how hard the air presses the car onto the road; how quickly the nose follows the wheel. */ readonly downforce: number; readonly turnIn: number;
   /** How much more the nose turns than the tyres can follow: over 1 the tail comes round by itself. */ readonly oversteer: number;
   /** Extra angle in a drift, radians (0 = none), and how quickly a drift bites. */ readonly tail: number; readonly snap: number;
   /** Speed a drift costs, and the push for straightening it. */ readonly scrub: number; readonly kick: number;
@@ -40,7 +40,7 @@ export interface Feel {
 }
 
 const PLAIN: Feel = {
-  name: 'plain', car: {}, downforce: 1, oversteer: 1, tail: 0, snap: 1, scrub: 1, kick: 1, reverse: 1, lean: 1, float: 1, steady: 1, glide: 0,
+  name: 'plain', car: {}, downforce: 1, turnIn: 1, oversteer: 1, tail: 0, snap: 1, scrub: 1, kick: 1, reverse: 1, lean: 1, float: 1, steady: 1, glide: 0,
   shock: 1, limp: 1, parts: 0, frail: 0, noseTake: 1, tailTake: 1, tailGive: 1,
   lift: 1, pile: 1, spin: 1, settle: 1, gravity: 1, drag: 1, bounce: 1,
 };
@@ -49,11 +49,11 @@ export const FEEL = {
   /** No mode at all (tests, workshop pages): the cars as defs.ts describes them. */
   plain: PLAIN,
   /** Open world: the car as it is, soft on mistakes, and every hill is a jump you can steer. */
-  roam: { ...PLAIN, name: 'roam', car: { armour: 1.15, airControl: 1.25 }, float: 0.82, steady: 3, glide: 7, shock: 0.8 },
+  roam: { ...PLAIN, name: 'roam', car: { armour: 1.15, airControl: 1.25, brake: 1.05, suspStiff: 0.9 }, lean: 1.15, float: 0.82, steady: 3, glide: 7, shock: 0.8 },
   /** Race: glued down, quick out of corners, drifts that pay. A knock costs a moment, not the race. */
   race: {
-    ...PLAIN, name: 'race', car: { topSpeed: 1.05, boostSpeed: 1.04, accel: 1.12, boostAccel: 1.08, brake: 1.15, grip: 1.16, driftGrip: 1.28, steerHigh: 1.1, armour: 1.3, shunt: 1.4 },
-    downforce: 2, snap: 1.35, scrub: 0.75, kick: 1.35, lean: 0.8, steady: 2, shock: 0.55,
+    ...PLAIN, name: 'race', car: { topSpeed: 1.05, boostSpeed: 1.04, accel: 1.18, boostAccel: 1.1, brake: 1.15, grip: 1.22, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.15, armour: 1.3, shunt: 1.4 },
+    downforce: 2, turnIn: 1.3, snap: 1.35, scrub: 0.75, kick: 1.35, lean: 0.8, steady: 2, shock: 0.55,
   },
   /** Arena: a ton and a half of temper. Slow, strong, sideways. The nose holds the engine, so hit them with the tail. */
   arena: {

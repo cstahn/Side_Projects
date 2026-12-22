@@ -147,6 +147,7 @@ const turn = (ax: V3, w: number) => { AV.x += ax.x * w; AV.y += ax.y * w; AV.z +
 
 export function stepCar(v: Car, e: SimEnv, dt: number): void {
   const b = v.body, inp = v.input;
+  if (v.feel !== e.feel) { sheet(v, e.feel); if (v.hero) applyBody(v); }                          // another mode began or ended
   if (b.isSleeping()) {
     if (!(v.driven && (inp.throttle > 0.02 || v.hero))) { v.asleep = true; if (v.wrecked) v.wreckTime += dt; v.sinceHit += dt; copy(v.preVel, v.vel); return; }
     b.wakeUp();
@@ -155,7 +156,6 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
   if (v.stun > 0) v.stun = Math.max(0, v.stun - dt);
   if (v.wallT > 0) v.wallT -= dt;
   if (v.landT > 0) v.landT -= dt;
-  if (v.feel !== e.feel) { const kg = v.h.mass; sheet(v, e.feel); if (v.h.mass !== kg) applyBody(v); }
   syncBody(v);
   b.linvel(LV); b.angvel(AV);
 
@@ -209,7 +209,7 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
       const sf = SURF[v.surf[i]]; grip += sf[0]; drag += sf[1];
     } else if (x > -reach && v.wasGrounded > 0 && v.driven && v.speed > 8 && !v.jumped) {
       // Just off the ground over a small crest: a gentle pull keeps the wheels down. Real jumps leave this range at once.
-      const j = 8 * dt * 0.25; LV.x -= pl[q] * j; LV.y -= pl[q + 1] * j; LV.z -= pl[q + 2] * j;
+      const j = 8 * v.feel.downforce * dt * 0.25; LV.x -= pl[q] * j; LV.y -= pl[q + 1] * j; LV.z -= pl[q + 2] * j;
     }
     v.comp[i] = x; v.rig.susp[i] += (show / s - v.rig.susp[i]) * Math.min(1, 22 * dt);
   }
@@ -312,7 +312,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     let want = -st * yawMax * (vF < -0.3 ? -1 : 1);
     if (inp.brake > 0.1 && av > 12) want *= 0.8;
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
-    w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : 9.5 / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
+    w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
     // Sideways slip is eaten by the tyres up to the grip limit. Most of the speed it costs is given back: forgiving.
     const rec = v.recover > 0 ? 1.9 : 1; if (v.recover > 0) v.recover -= dt;
     const cut = Math.min(Math.abs(vL), (handbrake ? 9 : grip * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
@@ -325,7 +325,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   const df = vF - vF0 + extra * dt, dr = vL - vL0 - gr * dt * wf;
   LV.x += fx * df + rx * dr; LV.y += fy * df + ry * dr; LV.z += fz * df + rz * dr; turn(n, w - w0);
   // Press it onto the road at speed.
-  const press = 5 * Math.min(1, sp / 50) * GF[n4] * dt; LV.x -= n.x * press; LV.y -= n.y * press; LV.z -= n.z * press;
+  const press = 5 * F.downforce * Math.min(1, sp / 50) * GF[n4] * dt; LV.x -= n.x * press; LV.y -= n.y * press; LV.z -= n.z * press;
 
   // ---- weight: the body squats, dives and leans because the tyre force acts below its centre of mass
   const af = clamp(v.drifting ? a : (vF - vF0) / dt, -32, 32); v.accF += (af - v.accF) * Math.min(1, 14 * dt); v.accR += (clamp(aL, -30, 30) - v.accR) * Math.min(1, 12 * dt);
