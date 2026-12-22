@@ -527,7 +527,7 @@ export class Props implements IProps {
   /** Only the lights that are near enough to matter. */
   private pickLenses(side: number, fx: number, fz: number, wide: boolean): void {
     const L = this.lens, all = this.signals; if (!L || !all?.length) return; const ix = L.geometry.index!, a = ix.array as Uint32Array, per = this.lensAll.length / all.length; let n = 0;
-    for (let k = 0; k < all.length; k++) { const o = all[k].i * 4, x = this.pos[o] - this.camAt.x, z = this.pos[o + 2] - this.camAt.z, ahead = x * fx + z * fz; if (x * x + z * z > 280 * 280 || !(wide || (ahead > -8 && Math.abs(x * fz - z * fx) < ahead * side + 12))) continue; for (let e = k * per; e < (k + 1) * per; e++) a[n++] = this.lensAll[e]; }
+    for (let k = 0; k < all.length; k++) { if (this.state[all[k].i] !== STAND) continue; /* the pole is down: its lamps do not stay hanging in the air */ const o = all[k].i * 4, x = this.pos[o] - this.camAt.x, z = this.pos[o + 2] - this.camAt.z, ahead = x * fx + z * fz; if (x * x + z * z > 280 * 280 || !(wide || (ahead > -8 && Math.abs(x * fz - z * fx) < ahead * side + 12))) continue; for (let e = k * per; e < (k + 1) * per; e++) a[n++] = this.lensAll[e]; }
     L.visible = n > 0; L.geometry.setDrawRange(0, n); if (n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = true; }
   }
 
