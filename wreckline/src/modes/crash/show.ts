@@ -1,8 +1,9 @@
 /**
  * THE SHOW: how a crash builds up. Ten to eighteen seconds from the first hit to the bill, dearest at the end:
  *   0 the pile-up   cars keep coming, faster than before; the detonator loads
- *   1 the big one   a fuel lorry is on its way into the pile, with more cars from every side
- *   2 it goes up    the fire jumps from wreck to wreck, each one bangs and lights its neighbours; a loaded detonator goes last
+ *   1 the big one   a fuel lorry is on its way into the pile, with more cars from every side. Meanwhile the fire runs along the street to
+ *                   the star attraction, if that still stands, and brings it down
+ *   2 it goes up    the fire jumps from wreck to wreck, each one bangs and lights its neighbours; the wreck itself goes last
  *   then one wide look at the whole mess (curtain), then the bill
  * Time runs gently slow for as long as money is flowing and at full speed when it is not, so there is always something to look at.
  */
@@ -15,7 +16,7 @@ import { FIRE, SHOW } from './prices';
 import type { Say } from './officer';
 
 /** What the show needs from the crash it belongs to. */
-export interface Stage { readonly feed: Feed; readonly director: Director; /** Write this car off after the physics step. */ doom(v: Vehicle): void; say(k: Say, rank: number, secs?: number): void }
+export interface Stage { readonly feed: Feed; readonly director: Director; /** Write this car off after the physics step. */ doom(v: Vehicle): void; say(k: Say, rank: number, secs?: number): void; /** The set piece of the plan, if it still stands. */ star(): { id: string; pos: V3 } | null }
 
 export class Show {
   /** 0, 1 or 2, see above. */ act = 0; /** Seconds of real time since the first hit. */ real = 0; /** How much money is flowing: 1 = one car a second or so. */ heat = 0; /** Seconds of real time the last look still takes, 0 = not yet. */ curtain = 0;
@@ -23,20 +24,20 @@ export class Show {
   /** True while one of them goes off. */ banging = false;
   private embers: { v: Vehicle; id: number; t: number }[] = []; private burnt = new Set<number>(); private rest = 0;
   constructor(private g: Game, private s: Stage) {}
-  reset(): void { this.act = this.real = this.heat = this.curtain = this.bangs = this.rest = this.extra = 0; this.guest = null; this.embers.length = 0; this.burnt.clear(); this.due = SHOW.big; }
+  reset(): void { this.act = this.real = this.heat = this.curtain = this.bangs = this.rest = this.extra = 0; this.guest = this.goal = null; this.trail.length = 0; this.wait = -1; this.embers.length = 0; this.burnt.clear(); this.due = SHOW.big; }
   /** Something broke here and cost this much, before the multiplier. */
   money(at: V3, dollars: number): void { this.s.director.note(at, dollars); this.heat = Math.min(3, this.heat + clamp(dollars / 90_000, 0, 1.5)); }
   /** Good driving earns more show, up to a limit. */
   more(secs: number): void { if (this.act === 0) this.due = Math.min(SHOW.bigMax, this.due + secs); }
-  /** The last look begins: everything that was wrecked burns once more for the picture. */
-  close(secs: number, at: V3): void { this.curtain = secs; this.embers.length = 0; Object.assign(this.mid, at); }
-  /** Dear things still break while everybody looks: a moment longer, three times at most. */
-  encore(): boolean { if (this.heat < 0.6 || this.extra >= 3) return false; this.extra++; this.curtain = 0.35; return true; }
+  /** The last look begins: what still glows may bang, nothing new catches fire, and everything that was wrecked burns once more for the picture. */
+  close(secs: number, at: V3): void { this.curtain = secs; this.trail.length = 0; this.goal = null; this.wait = -1; Object.assign(this.mid, at); }
+  /** Dear things still break while everybody looks: a moment longer, twice at most. */
+  encore(): boolean { if (this.heat < 0.8 || this.extra >= 2) return false; this.extra++; this.curtain = 0.3; return true; }
   private extra = 0; private mid: V3 = { x: 0, y: 0, z: 0 }; private flame = 0; private turn = 0;
   /** One wreck after the other flares up, several a second. */
-  private flames(realDt: number): void { if ((this.flame -= realDt) > 0) return; this.flame = 0.05; const L = this.g.vehicles.list; for (let i = 0; i < L.length; i++) { const v = L[(this.turn = (this.turn + 1) % L.length)]; if (!v.wrecked || Math.hypot(v.pos.x - this.mid.x, v.pos.z - this.mid.z) > 42) continue; this.g.fx.burst('fire', { x: v.pos.x, y: v.pos.y + 0.5, z: v.pos.z }, { power: 1.3, count: 5, size: 1.5 }); return; } }
+  private flames(realDt: number): void { if ((this.flame -= realDt) > 0) return; this.flame = 0.04; const L = this.g.vehicles.list; for (let i = 0; i < L.length; i++) { const v = L[(this.turn = (this.turn + 1) % L.length)]; if (!v.wrecked || Math.hypot(v.pos.x - this.mid.x, v.pos.z - this.mid.z) > 42) continue; this.g.fx.burst('fire', { x: v.pos.x, y: v.pos.y + 0.5, z: v.pos.z }, { power: 1.4, count: 7, size: 1.8 }); return; } }
   /** Nothing is burning towards a bang any more. */
-  get spent(): boolean { return this.act === 2 && !this.embers.length; }
+  get spent(): boolean { return this.act === 2 && !this.embers.length && !this.goal && this.wait < 0; }
 
   // ---------------------------------------------------------------- fire
   /** Fire jumps from a bang to the wrecks round it: now and then at first, always in act two. */
@@ -52,15 +53,25 @@ export class Show {
     }
   }
 
+  // ---------------------------------------------------------------- the star attraction
+  /** The set piece the fire runs to, and the places on the way that still bang. */ private goal: { id: string; pos: V3 } | null = null; private trail: V3[] = []; private wait = -1; /** True while the show itself brings something down: nobody's own work. */ staging = false;
+  private run(dt: number): void {
+    if (this.wait < 0) return; if ((this.wait -= dt) > 0) return; const g = this.g;
+    if (!this.goal) { // from the nearest wreck straight to its feet
+      const q = (this.goal = this.s.star()); if (!q) { this.wait = -1; return; } let a = g.vehicles.player.pos, best = 1e9; for (const v of g.vehicles.list) if (v.wrecked) { const d = Math.hypot(v.pos.x - q.pos.x, v.pos.z - q.pos.z); if (d < best) { best = d; a = v.pos; } } const x = q.pos.x - a.x, z = q.pos.z - a.z, l = Math.hypot(x, z) || 1, n = Math.max(0, Math.min(8, Math.floor((l - 12) / FIRE.stride))); for (let i = 0; i < n; i++) { const k = (6 + ((i + 0.5) * (l - 12)) / n) / l, X = a.x + x * k, Z = a.z + z * k; this.trail.push({ x: X, y: g.world.groundY(X, Z) + 0.8, z: Z }); }
+    }
+    const p = this.trail.shift(); this.staging = true; if (p) { this.banging = true; g.physics.explode(p, FIRE.radius * 0.9, FIRE.power * 0.7, 1); g.props.smashInRadius(p, 4.5, 14, 1); this.banging = false; this.wait = FIRE.beat; } else { const q = this.s.star(); if (q?.id === this.goal!.id) g.setpieces.fire(q.id, 1); this.goal = null; this.wait = -1; } this.staging = false;
+  }
+
   // ---------------------------------------------------------------- the big one
   private call(): void {
-    this.act = 1; const f = this.s.feed; f.on = true; f.density *= 1.5; f.rush(); const v = f.encore('tanker') ?? f.encore('bus'); if (!v) { this.second(); return; } this.guest = { v, id: v.id, t: 5 }; this.g.events.emit('honk', { v }); this.s.say('encore', 7, 2.4);
+    this.act = 1; this.wait = FIRE.fuse; const f = this.s.feed; f.on = true; f.density *= 1.5; f.rush(); const v = f.encore('tanker') ?? f.encore('bus'); if (!v) { this.second(); return; } this.guest = { v, id: v.id, t: 5 }; this.g.events.emit('honk', { v }); this.s.say('encore', 7, 2.4);
   }
   /** Act two. With nobody left to bring it, the fire finds something by itself. */
   private second(): void { this.act = 2; const P = this.g.vehicles.player.pos; if (!this.guest || this.guest.v.def.id !== 'tanker') this.spread(P, 15); this.guest = null; }
   /** Every step of game time while the crash is on. */
   step(dt: number, since: number): void {
-    this.burn(dt); if (this.act === 0 && (since > this.due || this.real > SHOW.wait + (this.due - SHOW.big) * 1.4)) this.call(); const G = this.guest; if (!G) return; const v = G.v; if (this.g.vehicles.byId(G.id) !== v) { this.second(); return; } if (v.wrecked) { this.second(); return; }
+    this.burn(dt); this.run(dt); if (this.act === 0 && (since > this.due || this.real > SHOW.wait + (this.due - SHOW.big) * 1.4)) this.call(); const G = this.guest; if (!G) return; const v = G.v; if (this.g.vehicles.byId(G.id) !== v) { this.second(); return; } if (v.wrecked) { this.second(); return; }
     // it may miss every wreck there is: then its brakes let go where most of them lie
     let near = 0; for (const o of this.g.vehicles.list) if (o !== v && o.wrecked && Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) < 7 + v.def.half.z * 0.5) near++; const left = this.s.feed.left(v); if ((G.t -= dt) <= 0 || near >= 2 || (left < 6 && near) || left < -8) this.s.doom(v);
   }
