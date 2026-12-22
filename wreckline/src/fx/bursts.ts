@@ -10,7 +10,7 @@ import { detail, rr, sgn } from './shared';
 
 export interface BurstOpts { dir?: V3; vel?: V3; power?: number; color?: number; count?: number; size?: number }
 const ZERO: V3 = { x: 0, y: 0, z: 0 }, UP: V3 = { x: 0, y: 1, z: 0 }, FAN: V3 = { x: 0, y: .42, z: 0 }, NONE: BurstOpts = {}, tc = new THREE.Color();
-const PAPER = [0xf4f7ff, 0xffe9c4, 0xbfe9ff], LEAF = [0x5f8f3a, 0xb7832e, 0x3f7f4a, 0xc9562e], CONF = [0xff2e9a, 0x29e0ff, 0xffd23c, 0x7dff6a, 0xf4f7ff, 0xff7a2e], FRUIT = [0xff6a1e, 0xffc62e, 0xe0342e, 0x8fd13a];
+const PLASTIC: Record<string, readonly number[]> = { cone: [0xff6a1e, 0xff8f3c, 0xff5a2a, 0xf4f0ea], barrier: [0xff3a22, 0xe02a1c, 0xf4f0ea, 0xf4f0ea], tyre_stack: [0x24242c, 0x1a1a20, 0x33323c], portable_toilet: [0x2a7fff, 0x5fa0ff, 0xe8eef8], swan: [0xffffff, 0xffd9ec, 0xff9ccb], pipe_stack: [0xff7a1c, 0x14a59b, 0xffc21a] }, PAPER = [0xf4f7ff, 0xffe9c4, 0xbfe9ff], LEAF = [0x5f8f3a, 0xb7832e, 0x3f7f4a, 0xc9562e], CONF = [0xff2e9a, 0x29e0ff, 0xffd23c, 0x7dff6a, 0xf4f7ff, 0xff7a2e], FRUIT = [0xff6a1e, 0xffc62e, 0xe0342e, 0x8fd13a];
 
 export class Bursts {
   constructor(private g: Game, readonly sp: Sprites, readonly ch: Chips, readonly de: Decals, private wet: () => number) {}
@@ -39,6 +39,8 @@ export class Bursts {
   chips(kind: number, p: V3, dir: V3, vel: V3, n: number, speed: number, spread: number, s0: number, s1: number, life: number, cols: readonly number[], shade = 1): void {
     const f = this.gy(p); for (let i = this.n(n); i > 0; i--) { tc.set(cols[Math.floor(Math.random() * cols.length)]); const s = speed * rr(.25, 1.2), k = shade * rr(.65, 1.15); this.ch.add(kind, p.x + sgn() * .3, p.y + sgn() * .25, p.z + sgn() * .3, vel.x + (dir.x + sgn() * spread) * s, vel.y + (dir.y + Math.random() * spread) * s, vel.z + (dir.z + sgn() * spread) * s, rr(s0, s1), tc.r * k, tc.g * k, tc.b * k, life * rr(.6, 1.2), f); }
   }
+  /** Broken plastic: many small shards in the colours of the thing itself, no dust. */
+  plastic(type: string, p: V3, dir: V3, vel: V3, pow: number, sz: number): void { const q = Math.sqrt(pow); this.chips(C.PLASTIC, p, dir, vel, 9 + 13 * pow, 4 + 4 * q, .85, .05 * sz, .12 * sz, 2.6, PLASTIC[type] ?? PLASTIC.cone, 1.1); }
   glassy(p: V3, vel: V3, n: number, pow: number): void {
     this.chips(C.GLASS, p, UP, vel, n * 1.25, 3 + pow * 3, .9, .035, .11, 2.6, [0xbfeaff, 0xe8fbff, 0x9fd8f0]);
     for (let i = this.n(n * .35); i > 0; i--) { const j = this.sp.add(T.STREAK, p.x + sgn() * .3, p.y + sgn() * .25, p.z + sgn() * .3, vel.x + sgn() * 6 * pow, vel.y + rr(1, 5) * pow, vel.z + sgn() * 6 * pow, rr(.25, .6), .008, .006, 1.1, 1.9, 2.5, 1, .8, 15); this.sp.streak(j, .018, this.gy(p)); }

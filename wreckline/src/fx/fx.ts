@@ -22,8 +22,8 @@ import { T, Sprites } from './sprites';
 import { TimeWarp } from './timewarp';
 import { detail, flashBudget } from './shared';
 
-const MATERIAL: Record<PropMaterial, FxKind> = { wood: 'splinters', metal: 'metal', glass: 'glass', plastic: 'chunks', concrete: 'chunks', fabric: 'papers', plant: 'leaves', water: 'water', cardboard: 'papers' };
-const MAT_COL: Partial<Record<PropMaterial, number>> = { plastic: 0xff7a3a, fabric: 0xff5fa8, cardboard: 0xc79a62 };
+const MATERIAL: Record<PropMaterial, FxKind> = { wood: 'splinters', metal: 'metal', glass: 'glass', plastic: 'chunks' /* only for bursts by name, see smash below */, concrete: 'chunks', fabric: 'papers', plant: 'leaves', water: 'water', cardboard: 'papers' };
+const MAT_COL: Partial<Record<PropMaterial, number>> = { fabric: 0xff5fa8, cardboard: 0xc79a62 };
 export const LIMITS = { sprites: 1100, chips: 400, rain: 1500, skids: 700, marks: 60 };
 
 export class Fx implements IFxSystem {
@@ -81,7 +81,7 @@ export class Fx implements IFxSystem {
     });
     e.on('scrape', (s) => { const d = this.far(s.point); if (d > 90 || s.speed < 3) return; const k = clamp01(s.speed / 40), l = Math.max(s.v.speed, 1); N.x = -s.v.vel.x / l * .5; N.y = .38; N.z = -s.v.vel.z / l * .5; V.x = s.v.vel.x * .62; V.y = 0; V.z = s.v.vel.z * .62; b.sparks(s.point, N, V, 2 + 7 * k, 5 + 7 * k, .5, .55, 1); this.lit(s.point, .3, 0xffa24a, 1.2 + 1.3 * k, 5.5, .12); if (s.v.id === PLAYER) this.shake(.03 + .05 * k); });
     e.on('smash', (s) => {
-      if (this.far(s.pos) > 150) return; const f = clamp(s.force, .15, 3), o: BurstOpts = { vel: { x: s.vel.x * .5, y: Math.min(3, Math.abs(s.vel.y)), z: s.vel.z * .5 }, power: (s.big ? 1.2 : .45) + f * .45, color: MAT_COL[s.material], size: s.big ? 1.35 : 1 }; b.burst(MATERIAL[s.material], s.pos, o); if (s.material === 'metal' || s.big) b.smoke(s.pos, s.big ? 4 : 1.5, s.big ? 1.7 : .9, 1.1, .48, .44, .42, .26, o.vel!, 1.6, .9);
+      if (this.far(s.pos) > 150) return; const f = clamp(s.force, .15, 3), o: BurstOpts = { vel: { x: s.vel.x * .5, y: Math.min(3, Math.abs(s.vel.y)), z: s.vel.z * .5 }, power: (s.big ? 1.2 : .45) + f * .45, color: MAT_COL[s.material], size: s.big ? 1.35 : 1 }; if (s.material === 'plastic') b.plastic(s.type, s.pos, this.up, o.vel!, o.power!, o.size!); else b.burst(MATERIAL[s.material], s.pos, o); if (s.material === 'metal' || s.big) b.smoke(s.pos, s.big ? 4 : 1.5, s.big ? 1.7 : .9, 1.1, .48, .44, .42, .26, o.vel!, 1.6, .9);
       const x = g.props?.defs?.[s.type]?.effect; if (x === 'hydrant') { this.emitters.start('geyser', s.pos, 8); b.spray(s.pos, 30, 7); } else if (x === 'explode') { /* props sets it off itself: see the explosion event */ } else if (x === 'sparks') { this.emitters.start('arc', { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z }, 1.9); b.sparks(s.pos, this.up, o.vel!, 16, 7, .8, .7, 1, 0xbfe0ff); this.lit(s.pos, 1, 0xa8d4ff, 3.2, 10, .16); } else if (x) b.burst(x, s.pos, { vel: o.vel, power: o.power });
       if (s.instigator === PLAYER) this.shake((s.big ? .22 : .06) + f * .06, s.pos);
     });
