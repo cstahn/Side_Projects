@@ -96,6 +96,11 @@ export class VehicleView implements GameSystem {
     b.owner = v; b.restore(); b.seen = Math.max(0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); return b;
   }
   private release(v: Vehicle, b: Body): void { b.owner = null; b.mesh.visible = false; this.byV.delete(v); for (const d of this.drops) if (d.from === b) this.hide(d); }
+  /** Bring the mesh up to date with the damage: every new dent, or whole again after a repair. */
+  private sync(b: Body, v: Vehicle): void {
+    if (b.fixed !== v.rig.repaired) { b.fixed = v.rig.repaired; b.restore(); b.seen = v.rig.dentCount; for (const o of this.drops) if (o.from === b) this.hide(o); }
+    if (b.seen < v.rig.dentCount - DENT_RING) b.seen = v.rig.dentCount - DENT_RING; while (b.seen < v.rig.dentCount) b.dent(v.rig.dents[b.seen++ % DENT_RING], v);
+  }
   /** What a blast does to a body: the side that faces it caves in, the roof bows, the far corner buckles. Only for the eye, the dents of the rules are untouched. */
   private crush(b: Body, v: Vehicle, from: V3, k: number): void {
     const X = from.x - v.pos.x, Y = from.y - v.pos.y, Z = from.z - v.pos.z, l = Math.hypot(X, Y, Z) || 1, x = (X * v.right.x + Y * v.right.y + Z * v.right.z) / l, z = -(X * v.fwd.x + Y * v.fwd.y + Z * v.fwd.z) / l, h = v.def.half, big = clamp(h.z / 2.3, .9, 1.7), top = .25 + h.y * 2, s = clamp(Math.min(h.x / Math.max(.01, Math.abs(x)), h.z / Math.max(.01, Math.abs(z))), 0, h.z), rnd = (): number => Math.random() * 2 - 1;
@@ -125,8 +130,7 @@ export class VehicleView implements GameSystem {
         SPH.center.copy(P); SPH.radius = 9; if (d > 30 && !FR.intersectsSphere(SPH)) continue; const lo = d > LO_DIST && g.assets.has(v.def.model + '_lo'), p = this.pod(lo ? v.def.model + '_lo' : v.def.model); if (p.n >= POD_MAX) continue;
         this.put(p, v); if (d < 70 && g.assets.has(v.def.model + '_lo')) { const q = this.pod(v.def.model + '_lo', SHADOW); if (q.n < POD_MAX) q.im.setMatrixAt(q.n++, M); } continue;
       }
-      const b = this.take(v); b.used = this.stamp; if (b.fixed !== v.rig.repaired) { b.fixed = v.rig.repaired; b.restore(); b.seen = v.rig.dentCount; for (const o of this.drops) if (o.from === b) this.hide(o); }
-      if (b.seen < v.rig.dentCount - DENT_RING) b.seen = v.rig.dentCount - DENT_RING; while (b.seen < v.rig.dentCount) b.dent(v.rig.dents[b.seen++ % DENT_RING], v);
+      const b = this.take(v); b.used = this.stamp; this.sync(b, v);
       // shadow and wet-road mirror are blurred: everybody gets the simple body in the shadow, everybody but the player in the mirror, and all of them share one call per model
       const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d > LO_DIST * 1.2, mir = other && d > MIRROR_LO; b.mesh.visible = !lo; b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true;
       b.mesh.layers.mask = 1 | (simple ? 0 : SHADOW) | (mir ? 0 : MIRROR); if (simple) { SPH.center.copy(P); SPH.radius = 9; const seen = d < 30 || FR.intersectsSphere(SPH), dead = v.wrecked || v.parts[PART.lights] === PartState.Gone, black = Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6); if (d < 70) this.put(this.pod(simple, SHADOW), v); if (seen && (lo || mir)) this.put(this.pod(simple, lo ? 0 : MIRROR), v, black, dead); }
@@ -159,7 +163,7 @@ export class VehicleView implements GameSystem {
   private hide(d: Drop): void { d.life = 0; d.from = null; this.heap?.pose(d.slot, null); d.body?.setEnabled(false); }
   private drop(v: Vehicle, part: number, pos: V3, vel: V3): void {
     if (part >= 14 && part <= 18) return; const cam = this.g.gfx.camera.position; if (Math.hypot(pos.x - cam.x, pos.z - cam.z) > 90) return;
-    const b = this.take(v), I = this.subsetOf(b.model, part); if (!I.length) return; const ph = this.g.physics, R = ph.R; const heap = (this.heap ??= this.pile());
+    const b = this.take(v), I = this.subsetOf(b.model, part); if (!I.length) return; this.sync(b, v); /* it leaves with the dent that tore it off */ const ph = this.g.physics, R = ph.R; const heap = (this.heap ??= this.pile());
     let d = this.drops.find((x) => x.life <= 0); if (!d && this.drops.length < DROPS) { const body = ph.world.createRigidBody(R.RigidBodyDesc.dynamic().setAngularDamping(.6).setLinearDamping(.1)); d = { body, col: null, slot: this.drops.length, from: null, life: 0, cx: 0, cy: 0, cz: 0 }; this.drops.push(d); }
     if (!d) d = this.drops.reduce((a, x) => (a.life < x.life ? a : x));
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < I.length; i++) { const o = I[i] * 3, X = b.pos[o], Y = b.pos[o + 1], Z = b.pos[o + 2]; if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; }

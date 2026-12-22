@@ -181,8 +181,8 @@ const FRAG = /* glsl */`
     if(kind==${Kind.PAINT}||kind==${Kind.PAINT2}){ f0=.07; gloss=max(gloss,.82);
       #ifdef CAR
         if(vDmg>.02){ /* hit metal: paint cracks off in ragged flakes, dark primer at the edge, bare steel and long scratches inside */
-          float s1=vn2(sO*vec2(5.,11.)), s2=vn2(sO*vec2(13.,43.)+5.), q=vDmg*1.15+(s1-.5)*.62+(s2-.5)*.34; float worn=smoothstep(.10,.46,q), bare=smoothstep(.52,.60,q);
-          alb=mix(alb,alb*.55+vec3(.02,.018,.02),worn*.7*(1.-bare)); alb=mix(alb,vec3(.05,.045,.05),smoothstep(.45,.53,q)*(1.-bare)); alb=mix(alb,vec3(.40,.39,.42)*(.62+.6*s2),bare); gloss*=1.-.5*worn; metal=bare*.55; }
+          float s1=vn2(sO*vec2(5.,11.)), s2=vn2(sO*vec2(13.,43.)+5.), q=vDmg*.72+(s1-.5)*.78+(s2-.5)*.36; float worn=smoothstep(.10,.46,q), bare=smoothstep(.52,.60,q);
+          alb=mix(alb,alb*.55+vec3(.02,.018,.02),worn*.7*(1.-bare)); alb=mix(alb,vec3(.05,.045,.05),smoothstep(.45,.53,q)*(1.-bare)); alb=mix(alb,vec3(.33,.32,.35)*(.45+.95*s2*s2+.25*s1),bare); gloss*=1.-.5*worn; metal=bare*.55; }
       #endif
     }
     else if(kind==${Kind.METAL}){ metal=.9; }
