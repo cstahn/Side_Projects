@@ -5,7 +5,7 @@
  *   dt = realDt * fx.warp.scale       game.ts multiplies game time by this; fx.update() keeps it moving on real time
  *   fx.burst('sparks', pos, {...})    one-off effects for anybody
  *
- * Draw calls: sprites 1 (+1 in the wet-road mirror), chips 1, road marks 1, rain 1 = 5 at most.
+ * Draw calls: sprites 1 (+1 in the wet-road mirror), chips 1, road marks 1, rain 1, light trails 1 (+1) = 7 at most.
  */
 import type { Game, IFxSystem } from '../core/contracts';
 import { PLAYER, type FxKind, type PropMaterial, type V3 } from '../core/types';
@@ -21,6 +21,7 @@ import { Emitters } from './emitters';
 import { Rain } from './rain';
 import { T, Sprites } from './sprites';
 import { TimeWarp } from './timewarp';
+import { Trails } from './trails';
 import { detail, flashBudget } from './shared';
 
 const MATERIAL: Record<PropMaterial, FxKind> = { wood: 'splinters', metal: 'metal', glass: 'glass', plastic: 'chunks' /* only for bursts by name, see smash below */, concrete: 'chunks', fabric: 'papers', plant: 'leaves', water: 'water', cardboard: 'papers' };
@@ -31,14 +32,14 @@ export class Fx implements IFxSystem {
   readonly id = 'fx';
   /** Slow motion. game.ts only reads `fx.warp.scale`; update() below moves it along. */
   readonly warp: TimeWarp; readonly drama: Drama;
-  readonly sprites: Sprites; readonly chips: Chips; readonly decals: Decals; readonly rain: Rain; readonly bursts: Bursts; readonly emitters: Emitters;
+  readonly sprites: Sprites; readonly chips: Chips; readonly decals: Decals; readonly rain: Rain; readonly trails: Trails; readonly bursts: Bursts; readonly emitters: Emitters;
   private flash = 0; private flashT = 0; private hit = 0; private lightRest = 0; private lastBoom = { t: -9, x: 0, y: 0, z: 0 }; private roofAt = 0; private openTo = 1; private probe: V3 = { x: 0, y: 0, z: 0 }; private wake = { p: { x: 0, y: -99, z: 0 } as V3, v: { x: 0, y: 0, z: 0 } as V3 }; private up: V3 = { x: 0, y: 1, z: 0 };
 
   constructor(private g: Game) {
     const ground = (x: number, z: number): number => g.world.groundY(x, z); this.warp = new TimeWarp(g.settings);
-    this.sprites = new Sprites(LIMITS.sprites, ground); this.chips = new Chips(LIMITS.chips, ground); this.decals = new Decals(LIMITS.skids, LIMITS.marks, ground); this.rain = new Rain(LIMITS.rain);
-    this.bursts = new Bursts(g, this.sprites, this.chips, this.decals, () => g.sky.w.wet); this.emitters = new Emitters(g, this.sprites, this.decals, this.bursts);
-    g.gfx.scene.add(this.sprites.mesh, this.chips.mesh, this.decals.mesh, this.rain.mesh); g.gfx.reflect(this.sprites.mesh); this.drama = new Drama(g, this, this.warp); this.listen();
+    this.sprites = new Sprites(LIMITS.sprites, ground); this.chips = new Chips(LIMITS.chips, ground); this.decals = new Decals(LIMITS.skids, LIMITS.marks, ground); this.rain = new Rain(LIMITS.rain); this.trails = new Trails();
+    this.bursts = new Bursts(g, this.sprites, this.chips, this.decals, () => g.sky.w.wet); this.emitters = new Emitters(g, this.sprites, this.decals, this.bursts, this.trails);
+    g.gfx.scene.add(this.sprites.mesh, this.chips.mesh, this.decals.mesh, this.rain.mesh, this.trails.mesh); g.gfx.reflect(this.sprites.mesh); g.gfx.reflect(this.trails.mesh); this.drama = new Drama(g, this, this.warp); this.listen();
   }
   /** Particles alive right now (rain is free-standing and not counted). */
   get live(): number { return this.sprites.live + this.chips.live; }
@@ -57,7 +58,7 @@ export class Fx implements IFxSystem {
     const g = this.g, cam = g.gfx.camera, P = g.gfx.post, w = g.sky.w; cam.updateMatrixWorld(); this.lightRest -= realDt; if (!g.paused) { this.warp.update(realDt); this.drama.update(realDt); }
     const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, smooth(26, 14, this.far(pl.pos))); }
     this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
-    this.emitters.update(dt, alpha);
+    this.trails.tick(dt); this.emitters.update(dt, alpha); this.trails.flush(cam);
     // are we under a bridge? then it does not rain on the lens
     if (w.rain > .02) {
       if ((this.roofAt -= realDt) <= 0) { this.roofAt = .12; const e = cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, roof = (d: number): boolean => { this.probe.x = cam.position.x - e[8] / l * d; this.probe.y = cam.position.y; this.probe.z = cam.position.z - e[10] / l * d; const h = g.physics?.ray?.(this.probe, this.up, 40, Layer.WORLD); return !!h && h.dist > .5; }; this.openTo = roof(0) ? (roof(14) ? 0 : .3) : 1; }
@@ -67,7 +68,7 @@ export class Fx implements IFxSystem {
     const el = g.gfx.renderer?.domElement, H = el?.height || 800; this.rain.update(dt, cam, w.rain, WIND.x, WIND.z, H, detail(g)); this.sprites.flush(cam, H); this.chips.flush(); this.decals.flush();
     if (this.flashT > 0) { P.flash = this.flash; this.flashT -= realDt; } else P.flash = P.flash > .02 ? P.flash * Math.exp(-realDt * 30) : 0; this.hit = Math.max(0, this.hit - realDt * 3.2); P.hit = this.hit * this.hit;
   }
-  reset(): void { this.sprites.clear(); this.chips.clear(); this.decals.clear(); this.emitters.clear(); this.emitters.rescan(); this.warp.cancel(); this.warp.total = 0; this.drama.reset(); this.flash = this.flashT = this.hit = 0; const P = this.g.gfx.post; P.flash = P.hit = 0; }
+  reset(): void { this.sprites.clear(); this.chips.clear(); this.decals.clear(); this.emitters.clear(); this.trails.clear(); this.emitters.rescan(); this.warp.cancel(); this.warp.total = 0; this.drama.reset(); this.flash = this.flashT = this.hit = 0; const P = this.g.gfx.post; P.flash = P.hit = 0; }
 
   private far(p: V3): number { const c = this.g.gfx.camera.position; return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); }
   /** Lights are few: do not spend one on every spark. */

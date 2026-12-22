@@ -11,18 +11,19 @@ import { clamp01, headingOf, lerp, rotate, smooth } from '../core/math';
 import type { Bursts } from './bursts';
 import { D, type Decals } from './decals';
 import { T, type Sprites } from './sprites';
+import type { Trails } from './trails';
 import { detail, rr, sgn } from './shared';
 
 const RANGE = 130, GLOW_RANGE = 170, v = (): V3 => ({ x: 0, y: 0, z: 0 });
 interface Meta { rear: V3[]; exhaust: V3[]; lamps: V3[]; tails: V3[]; hood: V3; hx: number; hz: number }
-interface VState { v: Vehicle; seen: number; smoke: number; spray: number; dmg: number; fire: number; spark: number; ember: number; boost: number; seed: number; skid: { x: number; y: number; z: number; sx: number; sz: number; on: boolean; k: number }[]; flame: ReturnType<Game['gfx']['light']> | null }
+interface VState { v: Vehicle; seen: number; smoke: number; spray: number; dmg: number; fire: number; spark: number; ember: number; boost: number; trail: number; seed: number; skid: { x: number; y: number; z: number; sx: number; sz: number; on: boolean; k: number }[]; flame: ReturnType<Game['gfx']['light']> | null }
 interface Source { kind: 'burn' | 'geyser' | 'arc'; p: V3; left: number; total: number; k: number; acc: number; next: number; lit: number }
 
 export class Emitters {
   private metas = new Map<string, Meta>(); private st = new Map<number, VState>(); private frame = 0;
   private src: Source[] = Array.from({ length: 14 }, () => ({ kind: 'burn', p: v(), left: 0, total: 1, k: 1, acc: 0, next: 0, lit: 0 })); private vents: { x: number; y: number; z: number; acc: number; s: number }[] | null = null;
   private col = new THREE.Color(); private P = v(); private Q = { x: 0, y: 0, z: 0, w: 1 }; private f = v(); private r = v(); private w = v(); private o = v(); private budget = 1; private bank = 0;
-  constructor(private g: Game, private sp: Sprites, private de: Decals, private bu: Bursts) {}
+  constructor(private g: Game, private sp: Sprites, private de: Decals, private bu: Bursts, private tr?: Trails) {}
   private get glow(): Glow | undefined { return (this.g.gfx as unknown as { glow?: Glow }).glow; }
 
   private meta(model: string): Meta {
@@ -34,7 +35,7 @@ export class Emitters {
     } catch { m = { rear: [{ x: -.8, y: 0, z: 1.3 }, { x: .8, y: 0, z: 1.3 }], exhaust: [{ x: -.4, y: .35, z: 2.3 }], lamps: [{ x: -.55, y: .65, z: -2.3 }, { x: .55, y: .65, z: -2.3 }], tails: [{ x: -.6, y: .75, z: 2.3 }, { x: .6, y: .75, z: 2.3 }], hood: { x: 0, y: 1, z: -1.2 }, hx: 1, hz: 2.4 }; }
     this.metas.set(model, m); return m;
   }
-  private state(c: Vehicle): VState { let s = this.st.get(c.id); if (!s || s.v !== c) { s = { v: c, seen: 0, smoke: 0, spray: 0, dmg: 0, fire: 0, spark: 0, ember: 0, boost: 0, seed: Math.random(), skid: [0, 1].map(() => ({ x: 0, y: 0, z: 0, sx: 0, sz: 0, on: false, k: 0 })), flame: null }; this.st.set(c.id, s); } s.seen = this.frame; return s; }
+  private state(c: Vehicle): VState { let s = this.st.get(c.id); if (!s || s.v !== c) { s = { v: c, seen: 0, smoke: 0, spray: 0, dmg: 0, fire: 0, spark: 0, ember: 0, boost: 0, trail: 0, seed: Math.random(), skid: [0, 1].map(() => ({ x: 0, y: 0, z: 0, sx: 0, sz: 0, on: false, k: 0 })), flame: null }; this.st.set(c.id, s); } s.seen = this.frame; return s; }
   /** Place of a point fixed to the car, in the world, at the drawn (blended) pose. */
   private at(p: V3, out: V3): V3 { rotate(out, this.Q, p); out.x += this.P.x; out.y += this.P.y; out.z += this.P.z; return out; }
 
@@ -50,7 +51,7 @@ export class Emitters {
       const dx = c.pos.x - cx, dz = c.pos.z - cz, d2 = dx * dx + dz * dz; if (d2 > GLOW_RANGE * GLOW_RANGE) continue;
       const a = alpha, b = c.prevPos, q = c.prevRot, R = c.rot; this.P.x = lerp(b.x, c.pos.x, a); this.P.y = lerp(b.y, c.pos.y, a); this.P.z = lerp(b.z, c.pos.z, a); const sg = q.x * R.x + q.y * R.y + q.z * R.z + q.w * R.w < 0 ? -1 : 1; this.Q.x = lerp(q.x, R.x * sg, a); this.Q.y = lerp(q.y, R.y * sg, a); this.Q.z = lerp(q.z, R.z * sg, a); this.Q.w = lerp(q.w, R.w * sg, a); const l = Math.hypot(this.Q.x, this.Q.y, this.Q.z, this.Q.w) || 1; this.Q.x /= l; this.Q.y /= l; this.Q.z /= l; this.Q.w /= l;
       this.o.x = 0; this.o.y = 0; this.o.z = -1; rotate(this.f, this.Q, this.o); this.o.x = 1; this.o.z = 0; rotate(this.r, this.Q, this.o); const m = this.meta(c.def.model), s = this.state(c), dist = Math.sqrt(d2);
-      this.carry(c, m, s, dist, fog); if (d2 < RANGE * RANGE && dt > 0) this.leave(c, m, s, dt, wet, dist); this.jets(c, m, s, dt, dist);
+      this.carry(c, m, s, dist, fog); if (d2 < RANGE * RANGE && dt > 0) this.leave(c, m, s, dt, wet, dist); this.jets(c, m, s, dt, dist); if (this.tr && dt > 0 && c.kind !== 'traffic') this.trails(c, m, s, this.tr);
     }
     if ((this.frame & 63) === 0) for (const [k, s] of this.st) if (s.seen < this.frame - 60) { s.flame?.kill(); this.st.delete(k); }
     if (dt > 0) { this.sources(dt); this.steam(dt, cx, cz); this.banks(dt, fog); }
@@ -73,6 +74,12 @@ export class Emitters {
     const ind = c.wrecked && c.wreckTime < 9 ? 2 : c.rig.indicator; if (ind && dist < 90 && Math.sin(t * 8.4 + s.seed * 6) > 0) for (let i = 0; i < m.lamps.length; i++) { const side = m.lamps[i].x < 0 ? -1 : 1; if (ind !== 2 && ind !== side) continue; const p = face > 0 ? m.lamps[i] : m.tails[i]; if (!p) continue; this.o.x = p.x * 1.28; this.o.y = p.y - .05; this.o.z = p.z * .97; this.at(this.o, this.w); G.halo(this.w.x, this.w.y, this.w.z, 0xff9a1e, .55, 1.3 * far); }
   }
 
+  /** Lamps smear into lines on boost and in drifts. */
+  private trails(c: Vehicle, m: Meta, s: VState, tr: Trails): void {
+    const drift = c.drifting && c.grounded > 0 ? smooth(.12, .5, Math.abs(c.driftAngle)) : 0, k = c.wrecked ? 0 : Math.max(s.boost, drift * .9) * smooth(12, 26, c.speed) * (.35 + .65 * this.g.sky.night); s.trail += (k - s.trail) * .18; const q = s.trail;
+    for (let i = 0; i < m.tails.length && i < 4; i++) { this.at(m.tails[i], this.w); tr.put(c.id * 8 + i, this.w.x, this.w.y, this.w.z, q, 1.9, .10, .16); }
+    for (let i = 0; i < m.exhaust.length && i < 2; i++) { this.at(m.exhaust[i], this.w); tr.put(c.id * 8 + 4 + i, this.w.x, this.w.y, this.w.z, s.boost * q, .16, .95, 1.7); }
+  }
   /** The player's real headlights (one light in the world shader). */
   private beams(m: Meta, on: number): void {
     const H = (this.g.gfx as unknown as { head?: { pos: V3; dir: V3; k: number } }).head; if (!H) return; const a = m.lamps[0], b = m.lamps[m.lamps.length - 1]; H.k = on; if (!a || on <= 0) return;
