@@ -69,8 +69,6 @@ export class WreckGame implements Game {
   private applySettings(): void { const q = this.settings.v.quality; this.gfx.autoScale = q === 'auto' && !navigator.webdriver; if (q !== 'auto') this.gfx.setQuality(q); this.gfx.glowK = this.settings.v.glow * 2; }
   private hooks(): void {
     const ev = this.events; ev.on('playerWrecked', () => { this.gfx.post.wreck = 1; }); ev.on('playerReset', () => { this.gfx.post.wreck = 0; });
-    ev.on('impact', (e) => { if (e.a.kind === 'player' || e.b?.kind === 'player') this.haptics.pulse(Math.min(1, e.speed / 30), 30 + e.speed * 2); });
-    ev.on('smash', (e) => { if (e.instigator === 1) this.haptics.pulse(e.big ? .7 : .35, e.big ? 45 : 18); });
   }
   private leanT = 0;
   /** Steering help: full lock at speed also slows the car. Strongest with thumb steering and automatic gas, because nobody has a third hand for the brake. */
