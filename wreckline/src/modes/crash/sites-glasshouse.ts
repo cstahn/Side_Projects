@@ -22,9 +22,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'GIANT DOUGHNUT', note: 'not to scale. It is.', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Boost into the crossing', kind: 'hit', at: { x: 0, z: 0 }, radius: 24, bonus: 250_000 },
-      { text: 'Steer right, into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000 },
-      { text: 'Blast near the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
+      { text: 'Boost into the crossing', kind: 'hit', at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
+      { text: 'Steer into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the tanker' },
+      { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
       { from: up(13, 16, 29), to: up(-11, 13, 25), look: up(1, 1, -4), seconds: 1.9 },
@@ -53,9 +53,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'GIANT DOUGHNUT', note: 'rolls. Trust us', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Hit the buses', kind: 'hit', ref: 'bus', bonus: 300_000 },
-      { text: 'Steer right, into the windows', kind: 'hit', ref: 'shop_window', bonus: 500_000 },
-      { text: 'Blast left, by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
+      { text: 'Hit the night buses', kind: 'hit', ref: 'bus', bonus: 300_000, name: 'the night buses' },
+      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
+      { text: 'Blast by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the generator', mark: { x: 14.4, z: -87.6, y: 2.2 } },
     ],
     shots: [
       { from: up(34, 16, -101), to: up(27, 12, -110), look: up(-6, 1, -110), seconds: 1.8 },
@@ -85,9 +85,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'THE EDGE', note: 'mind it', at: { x: 94, z: 17, y: 10 }, kind: 'props' },
     ],
     plan: [
-      { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000 },
-      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', bonus: 600_000 },
-      { text: 'Steer left, light the barrels', kind: 'setpiece', ref: 'crane', bonus: 2_000_000 },
+      { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000, name: 'the edge of the roof', mark: { x: 94, z: 17, y: 10 } },
+      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', bonus: 600_000, name: 'the cement mixers' },
+      { text: 'Light the barrels by the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000, name: 'the barrels', mark: { x: 80, z: -46.4, y: 2 } },
     ],
     shots: [
       { from: up(113, 17, -8), to: up(106, 14, -18), look: up(94, 1, -52), seconds: 1.7 },
@@ -122,9 +122,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'END OF ROAD', note: 'budget ran out here', at: { x: 0, z: 127, y: 10.6 }, kind: 'props' },
     ],
     plan: [
-      { text: 'Drop off the broken Skyway', kind: 'jump', at: { x: 0, z: 100 }, radius: 40, bonus: 300_000 },
-      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', bonus: 700_000 },
-      { text: 'Roll on down to the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
+      { text: 'Drop off the broken Skyway', kind: 'jump', at: { x: 0, z: 100 }, radius: 40, bonus: 300_000, name: 'the end of the road', mark: { x: 0, z: 127, y: 10.6 } },
+      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', bonus: 700_000, name: 'the bus queue' },
+      { text: 'Roll down to the crane, blast', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
       { from: up(-10, 13, 104), to: up(9, 11, 96), look: up(1, 1, 50), seconds: 1.8 },

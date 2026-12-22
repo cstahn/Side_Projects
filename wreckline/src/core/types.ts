@@ -76,6 +76,8 @@ export interface VehicleDef {
   handling: HandlingDef;
   blurb?: string;
   stats?: { speed: number; accel: number; grip: number; weight: number };
+  /** The one rule only this vehicle has (src/vehicle/talents.ts), and the kind of event it is made for, in words. */
+  talent?: { id: string; name: string; text: string }; best?: string;
 }
 
 /** One dent in vehicle space. The view bends that car's mesh; the sim only records it. */
@@ -90,6 +92,7 @@ export interface VehicleRig {
   dents: Dent[];           // ring of the newest dents
   dentCount: number;       // total so far; the view applies the ones it has not seen
   scratch: number;         // 0..1 overall wear
+  /** 0 = its normal height, up to 1 = driven over by a monster truck. */ flat?: number;
   glass: number;           // 0..1 how much glass is gone
   brakeLight: boolean; reverse: boolean; indicator: -1 | 0 | 1 | 2; // 2 = hazards
   repaired: number;        // counter: when it changes the view restores the mesh
@@ -172,7 +175,7 @@ export interface EventMap {
   setPieceFired: { id: string; name: string; by: ActorId; pos: V3; routeBreaker: boolean };
   setPieceLanded: { id: string; pos: V3; power: number; by: ActorId };
   chainAction: { kind: ActionKind; label: string; points: number; mult: number; pot: number; fresh: boolean };
-  chainBank: { total: number; pot: number; mult: number; auto: boolean };
+  chainBank: { total: number; pot: number; mult: number; auto: boolean; /** Banked by hand in the last moments of the clock: 25% on top, already in `total`. */ nice?: boolean };
   chainLost: { pot: number; mult: number };
   chainSaved: { pot: number; mult: number };
   streak: { count: number; label: string };
@@ -180,9 +183,11 @@ export interface EventMap {
   powerupGet: { v: Vehicle; id: string }; powerupUse: { v: Vehicle; id: string }; powerupEnd: { v: Vehicle; id: string };
   playerWrecked: { by: ActorId }; playerReset: { instant: boolean };
   taskStart: { id: string; title: string; hint: string; time: number };
-  taskEnd: { id: string; title: string; won: boolean; reward: number };
+  taskEnd: { id: string; title: string; won: boolean; reward: number; /** The player just drove off: nobody lost anything. */ quiet?: boolean };
   record: { road: string; kind: 'time' | 'damage'; value: number; old: number };
   raceLap: { v: Vehicle; lap: number }; raceFinish: { v: Vehicle; place: number };
+  /** The start of a race or arena was judged. */ raceStart: { how: 'none' | 'perfect' | 'good' | 'early' };
+  /** A crash was booked, medal and all. */ crashBill: { site: string; medal: number; bill: number };
   runStart: { mode: ModeId }; runEnd: { mode: ModeId };
   district: { id: DistrictId; name: string };
   toast: { text: string; sub?: string; tone?: 'good' | 'bad' | 'info' };

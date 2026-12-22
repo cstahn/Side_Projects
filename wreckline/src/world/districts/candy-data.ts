@@ -21,9 +21,9 @@ export const candySites: CrashSite[] = [
       { label: 'BEACH HUTS x40', note: 'in the way, sadly', at: { x: 190, z: 822, y: 4 }, kind: 'props', ref: 'beach_hut' },
     ],
     plan: [
-      { text: 'Hit the coach at the gates', kind: 'hit', ref: 'bus', bonus: 300_000 },
-      { text: 'Steer down the pier', kind: 'steer', at: { x: 60, z: 806, y: DECK }, radius: 14, bonus: 750_000 },
-      { text: 'Blast near the wheel', kind: 'setpiece', ref: 'wheel-candy', bonus: 2_000_000 },
+      { text: 'Hit the coach at the gates', kind: 'hit', ref: 'bus', bonus: 300_000, name: 'the coach' },
+      { text: 'Steer onto the pier', kind: 'steer', at: { x: 60, z: 806, y: DECK }, radius: 14, bonus: 750_000, name: 'the pier', mark: { x: 60, z: 806, y: 7 } },
+      { text: 'Blast by the big wheel', kind: 'setpiece', ref: 'wheel-candy', bonus: 2_000_000, name: 'the big wheel', mark: { x: 60, z: 850, y: 14 } },
     ],
     shots: [
       { from: up(20, 17, 740), to: up(52, 14, 770), look: up(60, 22, 850), seconds: 1.9 },
@@ -52,9 +52,9 @@ export const candySites: CrashSite[] = [
       { label: 'DECK CHAIRS', note: 'loss: negligible', at: { x: 262, z: 822, y: 2.4 }, kind: 'props', ref: 'deck_chair' },
     ],
     plan: [
-      { text: 'Hit the sideways bus', kind: 'hit', ref: 'bus', bonus: 250_000 },
-      { text: 'Steer into the milk tanker', kind: 'hit', ref: 'tanker', bonus: 750_000 },
-      { text: 'Bring down the cone', kind: 'setpiece', ref: 'cone-brainfreeze', bonus: 1_500_000 },
+      { text: 'Hit the sideways bus', kind: 'hit', ref: 'bus', bonus: 250_000, name: 'the sideways bus' },
+      { text: 'Steer into the milk tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the milk tanker' },
+      { text: 'Bring down the giant cone', kind: 'setpiece', ref: 'cone-brainfreeze', bonus: 1_500_000, name: 'the giant cone', mark: { x: 306, z: 737, y: 22 } },
     ],
     shots: [
       { from: up(262, 18, 778), to: up(282, 14, 774), look: up(300, 12, 742), seconds: 1.8 },
@@ -80,9 +80,9 @@ export const candySites: CrashSite[] = [
       { label: 'FORECOURT EAST', note: 'max. load: also a picnic', at: { x: 93, z: 794, y: 6 }, kind: 'setpiece', ref: 'boardwalk-east' },
     ],
     plan: [
-      { text: 'Clear the crossing', kind: 'hit', at: { x: 60, z: 782, y: DECK }, radius: 20, bonus: 250_000 },
-      { text: 'Blast the west forecourt', kind: 'setpiece', ref: 'boardwalk-west', bonus: 1_000_000 },
-      { text: 'Send the barrels to the wheel', kind: 'setpiece', ref: 'wheel-candy', bonus: 1_500_000 },
+      { text: 'Clear the queue at the pier', kind: 'hit', at: { x: 60, z: 782, y: DECK }, radius: 20, bonus: 250_000, name: 'the pier queue', mark: { x: 60, z: 786, y: 7 } },
+      { text: 'Blast by the balloon gas', kind: 'setpiece', ref: 'boardwalk-west', bonus: 1_000_000, name: 'the balloon gas tank', mark: { x: 48, z: 782, y: 6.4 } },
+      { text: 'Blast the big wheel as well', kind: 'setpiece', ref: 'wheel-candy', bonus: 1_500_000, name: 'the big wheel', mark: { x: 60, z: 850, y: 14 } },
     ],
     shots: [
       { from: up(18, 20, 760), to: up(40, 15, 758), look: up(56, 4, 794), seconds: 1.9 },

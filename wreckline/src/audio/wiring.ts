@@ -27,7 +27,7 @@ const GIANTS: [RegExp, { fire: Hit[]; land: Hit[] }][] = [
 ];
 const CRANE = { fire: [['crane_groan', 1, 1, 0], ['cable_snap', 0.95, 1, 0.12]] as Hit[], land: [['pole', 1, 0.6, 0.05], ['debris', 1.1, 0.85, 0.7]] as Hit[] };
 const giant = (id: string) => GIANTS.find(([r]) => r.test(id))?.[1] ?? CRANE;
-const TRUCKS = /truck|bus|mixer|tanker|van|tusk|ballast|lastsupper|train/;
+const TRUCKS = /truck|bus|mixer|tanker|van|tusk|ballast|lastsupper|highchair|premium|train/;
 /** Original eight-note tune for the ice-cream truck, in steps above D, in eighth notes. */
 const JINGLE: [number, number][] = [[0, 0], [1, 5], [2, 7], [3, 12], [4.5, 14], [5, 12], [6, 7], [7, 5], [8, 2], [9, 7], [10, 5], [12, 0]];
 

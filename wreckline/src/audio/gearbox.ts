@@ -5,6 +5,7 @@ import type { Vehicle } from '../core/types';
 /** Which engine each car has. "@1.2" plays the same engine that much higher. */
 export const CAR_VOICE: Record<string, string> = {
   rivet: 'muscle', pico: 'tuner', tusk: 'diesel@1.12', vesper: 'muscle@1.24', dunerat: 'buggy', ballast: 'diesel@0.88', switchblade: 'tuner@1.1', lastsupper: 'diesel@1.25',
+  oldflame: 'muscle@0.88', meter: 'tuner@0.84', towtruck: 'diesel@1.02', highchair: 'muscle@0.78', nightbus: 'diesel@0.8', premium: 'diesel@0.75',
 };
 interface Box { gears: number[]; idle: number; shift: number; up: number; down: number }
 /** gears = speed in each gear at full revs, as a share of boost speed. Short first gears give that quick run up through the box. */

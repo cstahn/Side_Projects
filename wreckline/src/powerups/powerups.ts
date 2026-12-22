@@ -38,6 +38,7 @@ export interface Powerups extends IPowerups {
   /** Is this a good moment for what this car holds? */ wantsToUse(v: Vehicle): boolean;
   /** What is after this car right now, or null. */ threat(v: Vehicle): Threat | null;
   /** Stop everything `v` has running (or everything at all). */ cancel(v?: Vehicle): void;
+  /** Put an item on the road ahead of this car (the ice cream truck's talent). */ drop(v: Vehicle): void;
 }
 interface Pocket { id: ActorId; power: PowerDef; t: number; eager: number }
 
@@ -76,12 +77,15 @@ class PowerupSystem implements Powerups {
     this.pocket.set(v, { id: v.id, power: p, t: this.c.now, eager: 0 }); this.g.events.emit('powerupGet', { v, id: p.id });
   }
   private collect(v: Vehicle, p: Pad): boolean {
-    if (this.slot(v)) return false; this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, c = POWER[p.id].color; this.art.flash.star(at, 3.5, c, 0.8); this.g.fx.burst('confetti', at, { color: c, power: 1.2, count: 22, vel: v.vel }); this.g.gfx.light(at, c, 0.8, 11, 0.3); if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
+    const did = (v as { did?: { treat: number } }).did; if (p.once && did) did.treat++;
+    if (this.slot(v)) { if (!p.once) return false; v.boost = Math.min(v.boostMax, v.boost + 0.4); this.g.ui.tag('EXTRA BOOST', p.pos); return true; /* hands full: at least it is sweet */ } this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, c = POWER[p.id].color; this.art.flash.star(at, 3.5, c, 0.8); this.g.fx.burst('confetti', at, { color: c, power: 1.2, count: 22, vel: v.vel }); this.g.gfx.light(at, c, 0.8, 11, 0.3); if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
   }
   /** The sponsor likes what it sees. */
   private gift(to: ActorId, chance: number): void {
     const v = this.g.vehicles.byId(to); if (!v || !isHero(v) || v.wrecked || this.giftT > 0 || this.slot(v) || !this.g.playing || !this.g.rng.chance(chance)) return; this.giftT = 9; this.give(v); if (v.kind === 'player') this.g.events.emit('toast', { text: this.slot(v)!.power.name, sub: 'With compliments of Overkill & Sons', tone: 'good' });
   }
+
+  drop(v: Vehicle): void { const p = this.pickups.drop(v); if (p) this.g.events.emit('toast', { text: 'SPRINKLES', sub: `${POWER[p.id].name} on the road ahead`, tone: 'info' }); }
 
   // ---------------------------------------------------------------- using
   use(v: Vehicle): boolean {

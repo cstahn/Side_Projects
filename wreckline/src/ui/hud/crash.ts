@@ -8,6 +8,7 @@ import type { CrashView, Game, InputAction } from '../../core/contracts';
 import { Bar, Flag, Till, Txt, anim, btn, commas, el, punch, short } from '../dom';
 import { icon } from '../icons';
 import { siteCards } from '../places';
+import { Aim } from './aim';
 import { project, scr } from './project';
 
 export const MEDAL = ['NO MEDAL', 'BRONZE', 'SILVER', 'GOLD'] as const;
@@ -34,13 +35,13 @@ interface Step { root: HTMLElement; t: Txt; b: Txt; done: Flag; now: Flag; on: F
 
 export class CrashHud {
   readonly root = el('div', 'crash'); readonly end = el('div', 'cr-end');
-  private marks = el('div', 'cr-labels'); private labels = [new Label(), new Label(), new Label(), new Label()];
+  private marks = el('div', 'cr-labels'); private aim = new Aim(); private labels = [new Label(), new Label(), new Label(), new Label()];
   private name = el('div', 'cr-name'); private nA: Txt; private nB: Txt; private go: HTMLButtonElement; private goK = el('kbd'); /** START at the ring, DONE when a crash has run dry. */ private goT: Txt; private skip = el('div', 'cr-skip'); private skipT: Txt; private tap = el('div', 'cr-tap');
   private plan = el('div', 'cr-plan'); private steps: Step[] = []; private medals: { t: Txt; on: Flag }[][] = [];
   private bill = el('div', 'cr-bill'); private till = new Till('cr-till'); private mult: Txt; private multB = el('b', 'cr-mult'); private track: Bar; private ticks: HTMLElement[] = []; private tickOn: Flag[] = []; private quiet: Bar; private quietOn: Flag; private nextT: Txt; private shown = 0; private lastMult = 1; private lastMedal = 0; private scale = 0;
   private deto = el('div', 'cr-deto'); private detoN: Txt; private detoT: Txt; private detoOn: Flag; private detoBar: Bar; private detoK = el('kbd');
-  private sheet = el('div', 'sheet'); private paper = el('div', 'paper'); private pLines = el('div', 'paper-l'); private pSite: Txt; private pTotal = new Till('paper-n'); private printed = 0; private stamp = el('div', 'stamp'); private stampT: Txt; private stampOn: Flag; private bestT: Txt; private bestF: Flag; private total = 0; private retry: HTMLButtonElement; private drive: HTMLButtonElement; private retryK = el('kbd'); private lastPhase = ''; private medalSaid = -1;
-  /** Safe-area inset on the side of the plan. */ left = 0;
+  private sheet = el('div', 'sheet'); private paper = el('div', 'paper'); private pLines = el('div', 'paper-l'); private pSite: Txt; private pTotal = new Till('paper-n'); private printed = 0; private stamp = el('div', 'stamp'); private stampT: Txt; private stampOn: Flag; private bestT: Txt; private bestF: Flag; private tipE = el('div', 'cr-tip'); private tipT: Txt; private total = 0; private retry: HTMLButtonElement; private drive: HTMLButtonElement; private retryK = el('kbd'); private lastPhase = ''; private medalSaid = -1;
+  /** Safe-area insets left and right. */ left = 0; right = 0;
   /** The phase that is on screen, '' when no crash run is going. */ phase = '';
   constructor(private g: Game, press: (a: InputAction) => void, private sound: (n: 'count' | 'buy' | 'star' | 'tap' | 'go' | 'back') => void) {
     const n1 = el('b'), n2 = el('span'); this.nA = new Txt(n1); this.nB = new Txt(n2); const gl = el('span', 'lbl'); this.goT = new Txt(gl); this.goT.set('START'); this.go = btn({ cls: 'cr-go', act: () => {} }, gl, this.goK); this.name.append(el('div', 'cr-nt', n1, n2), this.medalRow());
@@ -51,14 +52,14 @@ export class CrashHud {
     const d1 = el('b'), d2 = el('span'), db = el('i'); this.detoN = new Txt(d1); this.detoT = new Txt(d2); this.detoBar = new Bar(db); this.deto.append(this.detoK, icon('burst'), el('div', 'cr-dt', d1, d2), el('div', 'bar', db)); this.detoOn = new Flag(this.deto, 'ready');
     // --- receipt
     const ps = el('span'), be = el('span', 'paper-b'), st = el('b'); this.pSite = new Txt(ps); this.bestT = new Txt(be); this.bestF = new Flag(be, 'new'); this.stampT = new Txt(st); this.stamp.append(icon('trophy'), st); this.stampOn = new Flag(this.stamp, 'on');
-    this.paper.append(el('b', 'paper-h', 'OVERKILL & SONS'), ps, el('div', 'paper-w', this.pLines), el('div', 'paper-t', el('span', '', 'TOTAL'), this.pTotal.root), be); this.sheet.append(this.paper, this.stamp);
+    this.paper.append(el('b', 'paper-h', 'OVERKILL & SONS'), ps, el('div', 'paper-w', this.pLines), el('div', 'paper-t', el('span', '', 'TOTAL'), this.pTotal.root), be); this.sheet.append(this.paper, this.stamp); { const t = el('span'); this.tipE.append(el('b', '', 'NEXT TIME'), t); this.tipT = new Txt(t); }
     this.retry = btn({ cls: 'play retry nav first', aria: 'Retry', act: () => { sound('go'); press('reset'); } }, el('i', 'play-g'), el('span', 'play-t', 'RETRY'), icon('retry'), this.retryK); this.drive = btn({ cls: 'btn nav', label: 'DRIVE ON', icon: icon('roam'), act: () => { sound('back'); press('back'); } });
     this.next = btn({ cls: 'btn nav cr-nx', label: 'NEXT CRASH', icon: icon('next'), act: () => { sound('go'); this.onNext(this.nextTo); } });
     this.retry.dataset.up = '.cr-on'; this.drive.classList.add('cr-on'); this.next.dataset.down = '.cr-on';
-    this.end.append(el('div', 'cr-scrim'), el('div', 'cr-side', this.medalRow('tall')), this.sheet, el('div', 'cr-btns', this.next, el('div', 'cr-b2', btn({ cls: 'btn nav', label: 'MENU', icon: icon('home'), act: () => { sound('back'); this.onMenu(); } }), this.drive), this.retry));
+    this.end.append(el('div', 'cr-scrim'), el('div', 'cr-side', this.medalRow('tall'), this.tipE), this.sheet, el('div', 'cr-btns', this.next, el('div', 'cr-b2', btn({ cls: 'btn nav', label: 'MENU', icon: icon('home'), act: () => { sound('back'); this.onMenu(); } }), this.drive), this.retry));
     this.tap.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press('confirm'); });
     this.go.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sound('go'); press('confirm'); punch(this.go, 0.92, 160); });
-    this.root.append(this.marks, this.tap, this.name, this.go, this.plan, this.bill, this.deto, this.skip, this.end); this.marks.append(...this.labels.map((l) => l.root));
+    this.root.append(this.marks, this.aim.root, this.tap, this.name, this.go, this.plan, this.bill, this.deto, this.skip, this.end); this.marks.append(...this.labels.map((l) => l.root));
   }
   private medalRow(cls = ''): HTMLElement { const r = el('div', 'cr-meds ' + cls), row: { t: Txt; on: Flag }[] = []; for (let i = 1; i < 4; i++) { const t = el('span'), m = el('div', 'cr-med m' + i, icon('trophy'), t); r.append(m); row.push({ t: new Txt(t), on: new Flag(m, 'on') }); } this.medals.push(row); return r; }
   setDevice(d: 'touch' | 'keyboard' | 'gamepad'): void {
@@ -70,7 +71,7 @@ export class CrashHud {
   /** Set by the interface. */ onMenu: () => void = () => {}; onNext: (event: string) => void = () => {}; private next: HTMLButtonElement; private nextTo = '';
   /** Menus are off while driving, but the receipt has buttons that arrow keys and the pad must reach. */
   get nav(): HTMLElement | null { return this.phase === 'done' ? this.end : null; }
-  reset(): void { this.phase = this.lastPhase = ''; this.shown = 0; this.printed = 0; this.rest = null; this.pLines.replaceChildren(); this.medalSaid = -1; this.stampOn.set(false); }
+  reset(): void { this.phase = this.lastPhase = ''; this.shown = 0; this.printed = 0; this.rest = null; this.pLines.replaceChildren(); this.medalSaid = -1; this.stampOn.set(false); this.aim.hide(); this.tipE.classList.remove('on'); }
 
   update(dt: number, W: number, H: number, u: number): void {
     const C = this.g.modes.view.crash; if (!C) { this.phase = ''; return; } this.phase = C.phase; const p = C.phase;
@@ -78,7 +79,7 @@ export class CrashHud {
     if (p === 'cruise') return;
     if (p === 'guide') for (let i = 0; i < 4; i++) { const l = C.labels[i]; if (l) this.labels[i].place(this.g, l, W, H, u, i, this.labels, this.left + 236 * u); else this.labels[i].hide(); }
     if (p === 'arrive' || p === 'guide' || p === 'launch' || p === 'crash') this.planSync(C);
-    if (p === 'launch' || p === 'crash') this.run(C, dt);
+    if (p === 'launch' || p === 'crash') { this.run(C, dt); this.aim.update(this.g, C.mark, W, H, u, this.left, this.right, this.wasOver); } else this.aim.hide();
     if (p === 'bill' || p === 'done') this.receipt(C, dt);
   }
   private enter(C: CrashView, was: string): void {
@@ -110,10 +111,10 @@ export class CrashHud {
       anim(e, [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 140); this.sound('count');
     }
     const want = C.phase === 'done' ? C.bill : Math.min(C.bill || 1e12, this.total), d = want - this.shown2; if (d !== 0) { this.shown2 = Math.abs(d) < 1 ? want : this.shown2 + d * Math.min(1, dt * 12); this.pTotal.set(this.shown2); }
-    if (C.phase !== 'done' || this.medalSaid === C.medal) return; this.medalSaid = C.medal;
+    if (C.phase !== 'done' || this.medalSaid === C.medal) return; this.medalSaid = C.medal; this.tipT.set(C.tip ?? ''); this.tipE.classList.toggle('on', !!C.tip); if (C.tip) anim(this.tipE, [{ opacity: 0, transform: 'translateX(-20px)' }, { opacity: 1, transform: 'none' }], 260, undefined, 'backwards', 500);
     for (const row of this.medals) for (let i = 0; i < 3; i++) row[i].on.set(C.medal > i); const fresh = C.bill > 0 && C.bill >= C.best; this.bestT.set(fresh ? 'NEW BEST BILL' : 'BEST ' + money(C.best)); this.bestF.set(fresh);
     this.stamp.className = 'stamp on m' + C.medal; this.stampT.set(MEDAL[C.medal]); this.stampOn.set(true); anim(this.stamp, [{ transform: 'rotate(-30deg) scale(3)', opacity: 0 }, { transform: 'rotate(-13deg) scale(.94)', opacity: 1, offset: 0.6 }, { transform: 'rotate(-13deg) scale(1)', opacity: 1 }], 340, 'cubic-bezier(.5,0,.9,.4)', 'backwards', 260); this.sound(C.medal ? 'star' : 'tap'); this.g.haptics.pulse(0.8, 60);
-    anim(this.retry, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, undefined, 'backwards', 60);
+    anim(this.retry.querySelector('.play-t')!, [{ transform: 'skewX(-12deg) scale(1.5)' }, { transform: 'skewX(-12deg)' }], 220);   // the button itself never moves: it can be pressed from the first moment
   }
   private shown2 = 0;
 }

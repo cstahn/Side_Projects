@@ -3,19 +3,22 @@ import type { RunResult } from '../../core/contracts';
 import { MAX_LEVEL, levelFor } from '../../tasks/economy';
 import { Digits, Txt, anim, btn, clock, commas, el, hex, ordinal, punch, short } from '../dom';
 import { icon } from '../icons';
+import { fleet } from '../fleet';
+import { GUARD } from '../taps';
 import { bestTime, eventOf, keepTime, scoreNow } from '../points';
 import { LevelBadge, stars, type Screen, type Shell } from './common';
 
 export class Results implements Screen {
-  readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private pts = 0; private diff = el('div', 're-diff'); private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private order = el('div', 're-order'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd'); private drive: HTMLElement;
+  readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private pts = 0; private diff = el('div', 're-diff'); private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private order = el('div', 're-order'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd'); private drive: HTMLElement; private next: HTMLElement;
   /** Races end where the finish was: the city is still there. */ private on(): (() => void) | null { const m = this.sh.g.modes as unknown as { driveOn?: () => void }; return m.driveOn ? () => m.driveOn!() : null; }
   private r: RunResult | null = null; private t = 0; private done = true; private lines: { e: HTMLElement; b: Txt; v: number; at: number; f: (n: number) => string; on: boolean }[] = []; private from = 0; private lit = 0; private lv = 0; private tick = 0;
   constructor(private sh: Shell) {
     const s = el('small', 'eyebrow'); this.headE = el('h1'); this.sub = new Txt(s); this.head = new Txt(this.headE); const p = el('b'); this.payT = new Txt(p); this.pay.append(icon('scrap'), p, el('span', '', 'SCRAP'));
     this.retry = btn({ cls: 'play retry nav first', act: () => sh.retry(), aria: 'Retry' }, el('i', 'play-g'), el('span', 'play-t', 'RETRY'), icon('retry'), this.kb);
     this.drive = btn({ cls: 'btn nav re-drive', icon: icon('roam'), label: 'DRIVE ON', act: () => { sh.sound('go'); this.on()?.(); } });
+    this.next = btn({ cls: 'btn nav re-next', icon: icon('next'), label: 'NEXT RACE', act: () => { const id = this.sh.g.modes.nextRace; if (id) sh.play('race', id); } });
     this.root.append(el('div', 're-l', s, this.headE, el('div', 're-score', this.score.root, this.star), this.recs, this.rows, this.order), el('div', 're-r', el('div', 'pl re-prog', this.lvl.root, this.pay), this.un),
-      el('div', 're-b', btn({ cls: 'btn nav', icon: icon('home'), label: 'MENU', act: () => { sh.sound('back'); sh.quit(); } }), btn({ cls: 'btn nav', icon: icon('car'), label: 'GARAGE', act: () => { sh.sound('tap'); sh.show('garage'); } }), btn({ cls: 'btn nav re-ev', icon: icon('flag'), label: 'EVENTS', act: () => { sh.sound('tap'); sh.show('events'); } }), this.drive, this.diff, this.retry));
+      el('div', 're-b', btn({ cls: 'btn nav', icon: icon('home'), label: 'MENU', act: () => { sh.sound('back'); sh.quit(); } }), btn({ cls: 'btn nav', icon: icon('car'), label: 'GARAGE', act: () => { sh.sound('tap'); sh.show('garage'); } }), btn({ cls: 'btn nav re-ev', icon: icon('flag'), label: 'EVENTS', act: () => { sh.sound('tap'); sh.show('events'); } }), this.drive, this.diff, this.next, this.retry));
     this.root.addEventListener('pointerdown', () => { if (this.t > 0.25) this.skip(); });
   }
   enter(): void {
@@ -32,13 +35,19 @@ export class Results implements Screen {
     this.rows.classList.toggle('many', this.lines.length > 4);
     // who came where, in the colours everybody had in the run
     const S = r.mode === 'race' || r.mode === 'arena' ? g.modes.view.standings.slice(0, 8) : []; this.order.replaceChildren(...S.map((q) => { const e = el('div', 'ro' + (q.you ? ' you' : ''), el('b', '', String(q.place)), el('i'), el('span', '', q.you ? 'YOU' : q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]), el('em', '', r.mode === 'arena' ? short(q.score) : q.out ? 'OUT' : q.gap ? '+' + q.gap.toFixed(1) : q.gap === 0 ? 'FIRST' : '')); e.style.setProperty('--c', q.you ? '#fff' : hex(q.color)); return e; }));
+    const go = r.mode === 'race' && !!g.modes.nextRace; this.next.classList.toggle('off', !go); this.root.classList.toggle('more-races', go);
     { const back = !!(g.modes as unknown as { roamWaiting?: boolean }).roamWaiting, t = this.drive.querySelector('span'); if (t) t.textContent = back ? 'BACK TO ROAM' : 'DRIVE ON'; this.drive.classList.toggle('off', (r.mode !== 'race' && !back) || !this.on()); } const won = r.records.filter((x) => !(tell && far > 0 && /best score/i.test(x))), fit = 2; this.recs.replaceChildren(...won.slice(0, fit).map((x) => el('span', 'tagb rec', icon('trophy'), 'NEW: ' + x.toUpperCase())), won.length > fit ? el('span', 'tagb rec', `+${won.length - fit} MORE`) : '');
-    this.un.replaceChildren(...r.unlocked.slice(0, 3).map((x) => { const [k, ...v] = x.split(': '), what = v.join(': '); return el('div', 'un pl', icon(/car/i.test(k) ? 'car' : /event/i.test(k) ? 'flag' : /paint/i.test(k) ? 'nitro' : 'star'), el('div', '', el('small', '', what ? k : 'YOU ARE NOW'), el('b', '', what || k))); }));
-    if (r.unlocked.length > 3) this.un.append(el('small', 'more', `AND ${r.unlocked.length - 3} MORE IN THE GARAGE`));
+    // vehicles first and proud (a tap shows them in the garage), then finished goals, then everything else
+    const got = this.sh.harvest(), all = fleet(g), cars = new Map<string, HTMLElement>(), rest: HTMLElement[] = [], card = (ic: string, small: string, big: string, cls = '') => el('div', 'un pl ' + cls, icon(ic), el('div', '', el('small', '', small), el('b', '', big)));
+    const car = (name: string) => { const k = name.toUpperCase(), c = all.find((q) => q.name.toUpperCase() === k); if (!cars.has(k)) cars.set(k, c ? btn({ cls: 'un pl car nav', act: () => this.sh.showCar(c.id) }, icon('car'), el('div', '', el('small', '', 'YOURS NOW'), el('b', '', c.name), c.talent ? el('span', '', c.talent.line) : null), icon('next', 'un-go')) : card('car', 'NEW CAR', name)); };
+    for (const x of r.unlocked) { const [k, ...v] = x.split(': '), what = v.join(': '); if (/^new (car|vehicle)/i.test(k) && what) car(what); else rest.push(card(/event/i.test(k) ? 'flag' : /paint/i.test(k) ? 'nitro' : 'star', what ? k : 'YOU ARE NOW', what || k)); }
+    for (const c of got.won) car(c.name); const list = [...cars.values(), ...got.goals.map((q) => card('check', q.last ? `${q.car}: ALL THREE GOALS` : `${q.car}: GOAL DONE${q.scrap ? ' +' + commas(q.scrap) : ''}`, q.text.toUpperCase(), 'goalc')), ...rest];
+    const room = cars.size ? 2 : 3; this.un.replaceChildren(...list.slice(0, room)); if (list.length > room) this.un.append(el('small', 'more', `AND ${list.length - room} MORE IN THE GARAGE`));
     this.from = Math.max(0, g.save.d.notoriety - r.notoriety); this.lv = Math.min(MAX_LEVEL, levelFor(this.from)); this.lvl.set(this.from); this.payT.set('+0');
     anim(this.headE, [{ transform: 'translateX(-30%) skewX(-30deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300, undefined, 'backwards');
     for (const e of [this.recs, this.un, this.pay, this.order]) anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 260, undefined, 'backwards', e === this.recs ? 1500 : e === this.un ? 2300 : e === this.order ? 1700 : 1300);
-    anim(this.retry, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, undefined, 'backwards', 80);
+    // the row comes up when presses count (see taps.ts), and nothing in it moves: a button that can be seen can be pressed
+    anim(this.root.querySelector('.re-b')!, [{ opacity: 0 }, { opacity: 1 }], 110, undefined, 'backwards', GUARD - 20); anim(this.retry.querySelector('.play-t')!, [{ transform: 'skewX(-12deg) scale(1.5)' }, { transform: 'skewX(-12deg)' }], 260, undefined, 'backwards', GUARD - 20);
   }
   private skip(): void { if (this.done) return; this.t = 99; for (const e of [this.recs, this.un, this.pay, this.order]) for (const a of e.getAnimations?.() ?? []) a.finish(); }
   update(dt: number): void {

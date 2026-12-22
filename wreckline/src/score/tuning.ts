@@ -17,6 +17,8 @@ export const CHAIN = {
   luck: 300,             // points of chain reaction in one chain after which the next ones pay a quarter. Even a whole street falling down stays near 1000
   fumble: 0.5,           // share that is kept when the timer runs out
   heavyMult: 3,
+  late: 1.1, lateMult: 2, lateBonus: 0.25,           // banked by hand in the last moments of the clock: +25%. A little later and half of it is gone
+  warm: 0.2, warmMax: 2, warmFor: 4,                 // a chain begun soon after a bank keeps a fifth of the old multiplier, at most x2 more
   resetGrace: 1.2,       // the timer waits this long after a saved wreck puts you back on the road
   setPieceHold: 5,       // the timer waits this long (or until it lands) while your set piece is still falling
 } as const;

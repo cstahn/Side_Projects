@@ -40,3 +40,15 @@ The number in brackets is the level that also unlocks it, so nobody is ever stuc
 | highchair | 1.25, 1.05, 2.45 | -1.55 / 1.55, wheel radius 0.85 | 4200 |
 | nightbus | 1.25, 1.35, 5.20 | -3.55 / 2.80 | 8500 |
 | premium | 1.22, 1.40, 4.60 | -3.30 / 2.60 | 9000 |
+
+### Block-out numbers for `defs.ts` (final, from cars-art; the table above did not change)
+Track is wheel centre to wheel centre. `clear` is the underside of the collision box above the ground. Mesh names are the ids, plus `<id>_lo`.
+
+| id | clear | track | wheel radius | note |
+|---|---|---|---|---|
+| oldflame | 0.26 | 1.44 | 0.40 | front drawn 0.36, rear 0.44 (rivet does the same) |
+| meter | 0.28 | 1.58 | 0.37 | |
+| towtruck | 0.40 | 1.76 | 0.46 | |
+| highchair | 0.75 | 1.90 | 0.85 | body floor at 1.70 m, so steered tyres clear it |
+| nightbus | 0.32 | 2.02 | 0.48 | |
+| premium | 0.36 | 2.02 | 0.54 | two axles only, so every wheel turns |

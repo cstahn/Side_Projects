@@ -1,20 +1,21 @@
 /**
  * GLASSHOUSE, building kit: the shared Kit plus what the outer quarters need. Buildings that stand on a slope (plinth, level shop floor),
- * rows along any street by name, and `lite`: plainer shop fronts and roofs, about a third of the triangles, for streets you pass at speed.
+ * rows along any street by name, and `lite`: plainer roofs and fewer lamps and signs at the shops, for streets you pass at speed.
  */
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { headingOf } from '../../core/math';
-import { ccw, inset, mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
+import { ccw, inset, mat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph } from '../lanes';
 import { KERB, lengthOf } from '../roads';
-import { darken, Kit, mixCol, type GroundOpts, type TowerOpts, HOT, WARM } from './kit';
-import { Look, Neon, Pics, Screen, Shops, Tube } from './looks';
+import { Shopfronts, strokes, strokeW } from './glasshouse-shops';
+import { Kit, type GroundOpts, type TowerOpts } from './kit';
+import { Look, Shops, Tube, type TubeId } from './looks';
 
 export interface RowOpts { hMin: number; hMax: number; wMin?: number; wMax?: number; depth?: number; kinds?: ('brick' | 'office' | 'ribbon' | 'glass' | 'deco' | 'flats')[]; startSide?: boolean; endSide?: boolean; flatBack?: boolean; signs?: boolean; skip?: (x: number, z: number) => boolean }
 
 export class CityKit extends Kit {
-  lite = false; private lines = new Map<string, V3[]>();
+  lite = false; /** Set by the first row of shops. */ fronts?: Shopfronts; private lines = new Map<string, V3[]>();
   constructor(b: WorldBuilder, r: Rng, readonly g: LaneGraph) { super(b, r); }
 
   // ---------------------------------------------------------------- streets by name
@@ -45,26 +46,38 @@ export class CityKit extends Kit {
   }
   override contact(p: P2[], y = 0.155): void { if (Math.abs(this.b.world(0, 0, 0).y) < 0.1) super.contact(p, y); }
 
-  /** Tubes a little thicker than in the shared kit: the city leaves out what is thinner than a pixel, and names should be read from far. */
-  override letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v' } = {}): number { return super.letters(text, x, y, z, heading, h, tube, { ...o, thick: o.thick ?? Math.max(0.1, h * 0.075) }); }
-
-  // ---------------------------------------------------------------- plainer
-  override shops(a: P2, c: P2, o: GroundOpts = {}): void {
-    if (!this.lite) { super.shops(a, c, o); return; }
-    const b = this.b, r = this.r, L = Math.hypot(c[0] - a[0], c[1] - a[1]), h = o.h ?? 4.3, n = Math.max(1, Math.round(L / Shops.w)), w = L / n, head = headingOf(-(c[1] - a[1]) / L, (c[0] - a[0]) / L), tone = o.tone ?? Look.concrete;
-    b.at((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2, head, () => {
-      let last = -1, dark = false;
-      for (let i = 0; i < n; i++) {
-        const l = L / 2 - i * w, q = l - w, mid = (l + q) / 2, k = r.next(); let s = r.int(0, Shops.count - 1); if (s === last) s = (s + 1) % Shops.count; last = s;
-        // every now and then a unit is dark: a poster wall or a shutter, so the lit ones count
-        if (!dark && k < 0.2) { dark = true; b.wall(l, 0, q, 0, 0, h, withMat(tone, { col: darken(tone.col, 0.25) }), 0, 0.4); b.sign(l - 0.8, -0.03, q + 0.8, -0.03, 0.2, 3.1, withMat(Look.shutter, { col2: Tube[this.r.pick(HOT)].col }), [0, 0, 1, 1]); if (k < 0.12) b.det(() => b.sign(mid + 0.7, -0.06, mid - 0.7, -0.06, 0.9, 2.6, Screen.poster, r.pick(Pics.posters))); b.beam(l - 0.6, 3.35, -0.12, q + 0.6, 3.35, -0.12, 0.1, Tube[r.pick(WARM)]); if (i % 2) b.lamp({ x: mid, y: 3, z: -1.4, color: Neon.sodium, intensity: 0.5, radius: 7 }); continue; }
-        dark = false; const col2 = r.pick(Shops.hues[s]); b.wall(l, 0.06, q, 0.06, 0, 0.16, Look.metalDark); b.sign(l, 0.06, q, 0.06, 0.16, h, Shops.mat(s, tone.col, col2)); if (i % 2 === 0) b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(col2, 0xffc890, 0.5), intensity: 0.75, radius: 9.5 });
-        if (k < 0.5) { const wide = r.chance(0.5), sh = 1.1, sw = sh * (wide ? 4 : 2); b.wall(l - 0.4, -0.12, q + 0.4, -0.12, 3, 4.12, Look.metalDark); b.sign(mid + sw / 2, -0.15, mid - sw / 2, -0.15, 3.01, 3.01 + sh, Screen.sign, r.pick(wide ? Pics.wide : Pics.half)); }
-        else if (k < 0.78) { const m = mat(darken(col2, 0.15), { kind: 14, gloss: 0.1 }), out = 1.4; b.quad({ x: l - 0.4, y: 2.45, z: -out }, { x: q + 0.4, y: 2.45, z: -out }, { x: q + 0.4, y: 3, z: -0.05 }, { x: l - 0.4, y: 3, z: -0.05 }, m); b.quad({ x: l - 0.4, y: 2.15, z: -out }, { x: q + 0.4, y: 2.15, z: -out }, { x: q + 0.4, y: 2.45, z: -out }, { x: l - 0.4, y: 2.45, z: -out }, withMat(m, { glow: 0.12 })); }
-        if (o.signs !== false && r.chance(0.13)) this.blade(l, 5, -0.2, r.range(2.8, 4), this.r.pick(HOT));
-      }
-      b.beam(L / 2, h - 0.04, -0.2, -L / 2, h - 0.04, -0.2, 0.12, o.neon ? Tube[o.neon] : Tube[r.pick(r.chance(0.5) ? WARM : HOT)]);
+  /**
+   * Names in neon tube, a little thicker than in the shared kit: the city leaves out what is thinner than a pixel, and names should be read from far.
+   * Flat strips, two triangles a stroke instead of eight: nobody can see the sides of a glowing tube.
+   */
+  override letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v' } = {}): number {
+    const b = this.b, t = o.thick ?? Math.max(0.1, h * 0.075), W = strokeW(text, h), v = o.align === 'v';
+    b.at(x, y, z, heading, () => {
+      strokes(b, text, 0, 0, -t / 2, h, t, tube, v); const w = v ? (2.6 * h) / 6 : W / 2 + 0.2 * h, y0 = v ? -(text.length - 1) * h * 1.22 - 0.15 * h : -0.15 * h, y1 = 1.15 * h, k = t / 2 + 0.03; b.quad({ x: -w, y: y0, z: k }, { x: w, y: y0, z: k }, { x: w, y: y1, z: k }, { x: -w, y: y1, z: k }, Look.metalDark, 0, 0, w, h); // for people behind it
+      if (o.frame) { b.beam(W / 2 + 0.3, -0.25, 0.25, -W / 2 - 0.3, -0.25, 0.25, 0.18, Look.metalDark); b.beam(W / 2 + 0.3, h * 0.55, 0.3, -W / 2 - 0.3, h * 0.55, 0.3, 0.14, Look.metalDark); const n = Math.max(2, Math.round(W / 4)); for (let i = 0; i <= n; i++) { const q = W / 2 - (W * i) / n; b.beam(q, -2.4, 0.4, q, h, 0.4, 0.14, Look.metalDark); b.beam(q, -2.4, 2.4, q, h * 0.6, 0.4, 0.1, Look.metalDark); } }
     });
+    return W;
+  }
+
+  /** Wires as flat ribbons with a face on both sides, half the triangles of a round one. Lanterns as in the shared kit. */
+  override cable(a: V3, c: V3, sag: number, o: { lanterns?: number; hues?: TubeId[]; w?: number } = {}): void {
+    const b = this.b, n = Math.max(4, Math.min(12, Math.round(Math.hypot(c.x - a.x, c.z - a.z) / 3))), t = (o.w ?? 0.05) * 0.6, P = (k: number, up: number): V3 => ({ x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k - sag * 4 * k * (1 - k) + up, z: a.z + (c.z - a.z) * k });
+    b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.det(() => { for (let i = 0; i < n; i++) { const p = i / n, q = (i + 1) / n; b.quad(P(p, -t), P(q, -t), P(q, t), P(p, t), Look.black); b.quad(P(q, -t), P(p, -t), P(p, t), P(q, t), Look.black); } });
+    const k = o.lanterns ?? 0; for (let i = 1; i <= k; i++) { const p = P(i / (k + 1), 0), hue = (o.hues ?? ['warm', 'sodium', 'red'])[i % (o.hues?.length ?? 3)]; b.cyl(p.x, p.y - 0.62, p.z, 0.16, 0.26, Tube[hue], { seg: 6, r2: 0.3, cap: false }); b.cyl(p.x, p.y - 0.36, p.z, 0.3, 0.26, Tube[hue], { seg: 6, r2: 0.16, cap: false }); if (i % 2) b.lamp({ x: p.x, y: p.y - 0.4, z: p.z, color: Tube[hue].col, intensity: 0.32, radius: 8, halo: 1.1 }); }
+  }
+
+  // ---------------------------------------------------------------- shop fronts
+  /** Rows of shops: glasshouse-shops.ts deals the fronts. */
+  override shops(a: P2, c: P2, o: GroundOpts = {}): void { this.spend(Math.max(1, Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / Shops.w)), o); (this.fronts ??= new Shopfronts(this.b)).row(a, c, o, !this.lite); }
+  /** Uses up exactly the random numbers the first version of the shops drew. They come from the same row that decides every building, roof and prop after them, so the rest of the city stays as it was. */
+  private spend(n: number, o: GroundOpts): void {
+    const r = this.r, skip = (k: number): void => { while (k-- > 0) r.next(); }; let last = -1, dark = false;
+    for (let i = 0; i < n; i++) {
+      if (this.lite) { const k = r.next(); skip(1); if (!dark && k < 0.2) { dark = true; skip(k < 0.12 ? 3 : 2); continue; } dark = false; skip(k < 0.5 ? 3 : 1); if (o.signs !== false && r.chance(0.13)) skip(3); continue; }
+      const closed = r.chance(0.1); let s = r.int(0, Shops.count - 1); if (s === last) s = (s + 1 + r.int(0, 2)) % Shops.count; last = s; if (!r.chance(0.55)) skip(1); if (!(o.neon && r.chance(0.3))) skip(1);
+      if (closed) { if (r.chance(0.6)) skip(1); skip(1); continue; } if (r.next() < 0.5) skip(2); if (!r.chance(0.42)) skip(1); if (o.signs !== false && r.chance(0.36)) skip(2);
+    }
+    if (!o.neon) skip(2);
   }
   override roofKit(p: P2[], y: number, kind: 'tank' | 'plant' | 'mast', crowded = false): void {
     if (!this.lite) { super.roofKit(p, y, kind, crowded); return; } if (crowded) return; const b = this.b, r = this.r, n = p.length, c: P2 = [p.reduce((s, q) => s + q[0], 0) / n, p.reduce((s, q) => s + q[1], 0) / n], k = r.range(0.2, 0.55), a = p[r.int(0, n - 1)], s = r.range(3, 5.5);

@@ -117,9 +117,60 @@ def p_oldlamp():
     lan.cyl(.15, .4, WL, y=3.96, z=-1.6, seg=4 if low() else 6, r2=.21); lan.cyl(.33, .2, INK, y=4.36, z=-1.6, seg=4 if low() else 6, r2=.05); lan.cyl(.18, .06, INK, y=3.9, z=-1.6, seg=4 if low() else 6)
     return p
 
-PROPS_ = dict(oldlamp=p_oldlamp, haybale=haybale, scarecrow=scarecrow, caravan=p_caravan, wreck=p_wreck, tractor=p_tractor, tent=p_tent)
+BARKC = S('#6a4632', MATTE, .06, smooth=60); CUT = S('#d8b080', MATTE, .1); BUSY = S('#c8902e', MATTE, .3); BUST = S('#2f7a78', MATTE, .3)
+def p_logpile():
+    """Six trunks, stacked crossways to the road: x is their length."""
+    p = Prop('logpile', .0); L = 2.7; r = .27
+    if low():
+        a = p.k(); a.extrude([(-.78, 0), (.78, 0), (.5, .6), (.24, 1.24), (-.24, 1.24), (-.5, .6)], L, BARKC, axis='x'); return p
+    for i, (z, y) in enumerate(((-.54, r), (0, r), (.54, r), (-.27, .74), (.27, .74), (0, 1.21))):
+        k = p.k(); k.cyl(r, L*(.96 if i % 2 else 1.04), BARKC, y=y, z=z, axis='x', seg=7, caps=False)
+        for s_ in (-1, 1): k.cyl(r*.99, .03, CUT, x=s_*L*(.48 if i % 2 else .52), y=y, z=z, axis='x', seg=7)
+    return p
+def oldbus(m):
+    """Out of service since the last century. Somebody left the reading lights on."""
+    L, W = 9.4, 2.4; side = [(-L/2, .42), (L/2, .42), (L/2, 2.5), (L/2-.3, 2.85), (-L/2+.5, 2.85), (-L/2+.05, 2.3)]
+    m.extrude(side, W, BUSY, axis='x', bevel=0 if low() else .07); m.box(W+.02, .5, L-.5, BUST, y=.62); m.box(1.9, .9, .04, DARKW, y=1.55, z=-L/2-.02, rx=-.06); m.box(1.5, .3, .05, glow('#ffb52e', .5), y=2.5, z=-L/2+.12); m.box(1.8, .6, .04, DARKW, y=1.7, z=L/2+.01)
+    n = 3 if low() else 6
+    for s_ in (-1, 1):
+        for i in range(n): m.box(.03, .72, (L-2.2)/n-.22, WARML if (i*3+(s_ > 0)) % 4 == 0 else DARKW, x=s_*(W/2+.01), y=1.5, z=-L/2+1.5+(i+.5)*(L-2.2)/n)
+        for z in (-2.9, 2.6): m.cyl(.44, .26, TYRE, x=s_*(W/2-.1), y=.36, z=z, axis='x', seg=7 if low() else 11)
+    m.box(.05, 1.9, .9, DARKW, x=W/2+.02, y=.55, z=-L/2+.75); m.box(1.7, .14, 3.2, ROST2, y=2.86, z=1.2)
+    if not low():
+        for s_, y, z in ((-1, .9, 1.4), (1, 1.05, -1.2), (1, .7, 3.4), (-1, 2.5, -2.2)): m.box(.03, .4, 1.1, ROST, x=s_*(W/2+.02), y=y, z=z)
+        m.box(.9, .02, 1.6, leaf('#3f7a44'), y=2.88, z=-1.4); m.box(.5, .3, .5, leaf('#4a8a4a'), y=2.86, z=-2.8)
+def p_oldbus():
+    p = Prop('oldbus', .09); oldbus(p.w)
+    if low(): return p
+    for s_ in (-1, 1): panel(p, (.08, 1.0, 4.4, BUSY, dict(x=s_*1.18, y=.45, z=-2.3)), (.04, .7, 1.0, DARKW, dict(x=s_*1.2, y=1.5, z=-2.4))); panel(p, (.08, 1.0, 4.4, BUST, dict(x=s_*1.18, y=.45, z=2.3)), (.04, .7, 1.0, WARML, dict(x=s_*1.2, y=1.5, z=2.0)))
+    panel(p, (2.3, .08, 4.4, BUSY, dict(y=2.8, z=-2.3))); panel(p, (2.3, .08, 4.4, ROST2, dict(y=2.8, z=2.3))); panel(p, (2.3, 2.0, .1, BUSY, dict(y=.6, z=-4.6)), (1.9, .9, .12, DARKW, dict(y=1.55, z=-4.62)))
+    f = panel(p, (2.1, .2, 8.8, ROST2, dict(y=.4)), (.5, .9, .5, INK, dict(x=-.6, y=.6, z=-2)), (.5, .9, .5, INK, dict(x=.6, y=.6, z=1.4))); [f.cyl(.44, .26, TYRE, x=s_*1.1, y=.36, z=z, axis='x', seg=8) for s_ in (-1, 1) for z in (-2.9, 2.6)]
+    return p
+
+# ------------------------------------------------ under water: 'uw_*', see src/world/under.ts
+def fish(m):
+    """0.7 m, nose to -z. The body takes the tint."""
+    q = [(0, 0)]*4; T = TINT; B = S('#f2e6c8', MATTE, .4); ring = lambda z, w, h: [(0, h, z), (w, 0, z), (0, -h*.9, z), (-w, 0, z)]; R = [ring(-.34, .02, .03), ring(-.16, .1, .17), ring(.06, .1, .2), ring(.3, .025, .06)]
+    for a, b in zip(R, R[1:]):
+        for i in range(4): j = (i+1) % 4; m.raw([a[i], a[j], b[j], b[i]], q, T if i in (0, 3) else B)
+    for s_ in (-1, 1): m.raw([(s_*.012, .02, .28), (s_*.012, .2, .52), (s_*.012, -.18, .52), (s_*.012, -.02, .28)][::s_], q, T); m.raw([(s_*.012, .17, -.08), (s_*.012, .32, .1), (s_*.012, .18, .16), (s_*.012, .18, .1)][::s_], q, T); m.box(.02, .05, .05, INK, x=s_*.085, y=.03, z=-.2)
+def weed(m):
+    """A clump of seven ribbons, up to 3 m, swaying."""
+    q = [(0, 0)]*4; r = random.Random(4)
+    for i in range(7):
+        a = i*2.4; x, z = cos(a)*(.15+.09*i), sin(a)*(.15+.09*i); h = r.uniform(1.4, 3.1); w = r.uniform(.12, .2); c = leaf(['#3f8a5a', '#5aa85e', '#2f7a6a'][i % 3], .5); lean = r.uniform(-.3, .3)
+        for k in range(3):
+            y0, y1 = h*k/3, h*(k+1)/3; w0, w1 = w*(1-k/3.4), w*(1-(k+1)/3.4); dx, dz = cos(a+1.3), sin(a+1.3); o0, o1 = lean*(k/3)**2, lean*((k+1)/3)**2
+            P = [(x+o0-dx*w0, y0, z-dz*w0), (x+o0+dx*w0, y0, z+dz*w0), (x+o1+dx*w1, y1, z+dz*w1), (x+o1-dx*w1, y1, z-dz*w1)]; m.raw(P, q, c); m.raw(P[::-1], q, c)
+def bubble(m): m.ball(.5, glow('#bff4ff', .3), 0, 0, 0, seg=6, rings=4)
+def chest(m):
+    m.box(1.3, .6, .8, WOOD2, y=0); m.box(1.36, .1, .86, S('#d8a83a', METAL, .6), y=.52); m.box(1.3, .3, .8, WOOD, y=.78, z=.34, rx=-.7); m.box(1.1, .16, .62, S('#ffd24a', GLOW, .6, .5), y=.5)
+    for x in (-.5, .5): m.box(.12, .62, .84, S('#d8a83a', METAL, .6), x=x, y=0)
+
+PROPS_ = dict(logpile=p_logpile, oldbus=p_oldbus, oldlamp=p_oldlamp, haybale=haybale, scarecrow=scarecrow, caravan=p_caravan, wreck=p_wreck, tractor=p_tractor, tent=p_tent)
 if __name__ == '__main__':
     items = []
     for n, f in PROPS_.items():
         PR.LOW = False; it, t = f().out(); PR.LOW = True; q, lo_ = f().low(); PR.LOW = False; items += it + [q]; lo, hi = it[0]['P'].min(0), it[0]['P'].max(0); print(f'p_{n:12s} {t:5d} tris  far {lo_:4d}  size {hi[0]-lo[0]:.2f} x {hi[1]-lo[1]:.2f} x {hi[2]-lo[2]:.2f}  y0 {lo[1]:.2f}')
+    for n, f in dict(fish=fish, weed=weed, bubble=bubble, chest=chest).items(): m = PM('uw_'+n); f(m); items.append(m.finish(rays=16, dist=1.0)); print(f'{m.name:16s} {m.tris():5d}')
     PR.LOW = False; write_pack(sys.argv[1], items)

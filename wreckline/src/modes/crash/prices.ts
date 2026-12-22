@@ -9,7 +9,7 @@ export const BILL = {
 export const RUN = {
   /** Seconds to reach the crash before the tow truck wins. */ launch: 14,
   /** Traffic keeps coming for this long after the crash; good things add to it. */ feed: 6, feedMax: 19, perHit: 0.5, perBlast: 2, perPiece: 2, perStep: 1.5,
-  /** Nothing broke for this long = over. */ quiet: 4, longest: 36,
+  /** Nothing broke for this long = over. */ quiet: 4, longest: 36, /** Nothing moves any more and no blast is left: after `lull` the run closes, with a last look round of `close`. */ lull: 1.5, close: 1,
   /** Slow motion by holding DRIFT, seconds of it per run. */ slow: 6,
   cars: 31, parked: 14, /** START still works this long after leaving a ring. */ offer: 4,
 } as const;

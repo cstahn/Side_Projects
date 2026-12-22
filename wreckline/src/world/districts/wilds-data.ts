@@ -12,8 +12,11 @@ const PLAN: [string, number, number, number, number, 1 | -1, string, string, str
   ['wild-derby', 236, 238, 13, 266, 1, 'Barn Door', 'Last Straw', 'The Hay Barn'],
   ['wild-goat', 382, 262, 7.6, 364, -1, 'Summit Fence', 'Silly Goat', 'Goat Camp'],
   ['wild-back', 150, 284, -9.4, 456, 1, 'Back Gate', 'Over And Out', 'Behind The Blocks'],
+  ['wild-owl', 182, 280, 8, 205, 1, 'Do Not Feed The Owls', 'Hoot', 'Radio Mast'],
+  ['wild-firefly', 200, 212, -9, 250, 1, 'Meadow Gate', 'Bright Idea', 'Glow Worm Camp'],
+  ['wild-keeper', 20, 262, 10, 334, 1, 'Night Gate', 'Lights Out', 'Behind The Lighthouse'],
 ];
-const PLACE: Record<string, number> = { 'wild-scarecrow': 126, 'wild-smugglers': 118, 'wild-drain': 88, 'wild-derby': 236, 'wild-goat': 128, 'wild-back': 190 };
+const PLACE: Record<string, number> = { 'wild-scarecrow': 126, 'wild-smugglers': 118, 'wild-drain': 88, 'wild-derby': 236, 'wild-goat': 128, 'wild-back': 190, 'wild-owl': 440, 'wild-firefly': 158, 'wild-keeper': 196 };
 const at = (id: string, s: number, off = 0) => { const p = WILDS.find((w) => w.id === id)!.pts, c = spot(p, Math.min(s, lengthOf(p) - 1), off); return { pos: { x: +c.x.toFixed(1), y: +c.y.toFixed(2), z: +c.z.toFixed(1) }, heading: c.h }; };
 
 export const wildsData: DistrictData = {

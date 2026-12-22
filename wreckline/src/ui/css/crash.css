@@ -54,3 +54,12 @@
 
 /* DONE: green, so it is not taken for START */
 #ui .cr-go.over::before { background: linear-gradient(180deg, #f2ffee, rgb(var(--bank)) 70%); box-shadow: 0 0 0 .25rem rgba(var(--night),.85), 0 0 0 .45rem rgb(var(--bank)); }
+
+/* what the plan wants now: a ring on it and its name, also at the edge of the picture */
+#ui :is([data-crash=launch],[data-crash=crash]) .aim { display: block; position: absolute; inset: 0; } #ui .aim { opacity: 0; } #ui .aim.on { opacity: 1; } #ui .aim > * { position: absolute; left: 0; top: 0; }
+#ui .aim-r { width: 0; height: 0; } #ui .aim-r::before { content: ""; position: absolute; left: -1.7rem; top: -1.7rem; width: 3.4rem; height: 3.4rem; border-radius: 50%; border: max(2px,.28rem) solid rgb(var(--heat)); box-shadow: 0 0 0 max(1px,.14rem) rgba(5,5,18,.75), inset 0 0 0 max(1px,.14rem) rgba(5,5,18,.75); animation: wl-breathe 1.1s infinite; } #ui .aim.edge .aim-r::before { left: -1.1rem; top: -1.1rem; width: 2.2rem; height: 2.2rem; background: rgb(var(--heat)); animation: none; }
+#ui .aim-a { width: 0; height: 0; display: none; } #ui .aim.edge .aim-a { display: block; } #ui .aim-a::before { content: ""; position: absolute; left: 1.4rem; top: -1rem; border: 1rem solid transparent; border-left: 1.5rem solid rgb(var(--heat)); border-right-width: 0; filter: drop-shadow(0 0 .15rem rgba(5,5,18,.9)); }
+#ui .aim-t { width: max-content; display: grid; justify-items: center; gap: .15rem; padding: .35rem 1rem .3rem; } #ui .aim-t::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-8deg); border-radius: .3rem; background: rgba(9,10,32,.78); border-bottom: max(1.5px,.2rem) solid rgb(var(--heat)); } #ui .aim-t b { font: 700 1.5rem/1 var(--ft); white-space: nowrap; } #ui .aim-t span { font: 700 1.4rem/1 var(--ft); color: #ffe98a; white-space: nowrap; } #ui .aim-t span:empty { display: none; }
+
+/* one thing to try next time, under the medals */
+#ui .cr-tip { display: none; position: relative; margin-top: 1.6rem; width: 21rem; padding: .8rem 1.2rem .8rem 1rem; } #ui .cr-tip.on { display: block; } #ui .cr-tip::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: .4rem; background: rgba(9,10,32,.86); border-left: .4rem solid rgb(var(--heat)); } #ui .cr-tip b { display: block; font: 700 1.3rem/1 var(--ft); letter-spacing: .1em; color: rgb(var(--heat)); margin-bottom: .4rem; } #ui .cr-tip span { font: 600 1.6rem/1.15 var(--ft); }

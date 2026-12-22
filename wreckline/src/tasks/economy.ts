@@ -2,9 +2,9 @@
  * Progress: levels, what they unlock, scrap, paint and upgrades. Plain data and plain functions; the only state is the save.
  *
  * Yardstick (tests/score-economy.test.ts plays it through): a newcomer gets the first car within 10 minutes,
- * a typical player owns all eight after 5 to 6 hours including menus.
+ * a typical player owns all fourteen after about 6 hours including menus, by levels alone; whoever goes for the tasks is a good deal faster.
  *
- *  - Notoriety never goes down and is never spent. Levels unlock cars and events, for free.
+ *  - Notoriety never goes down and is never spent. Levels unlock events, and vehicles for those who have not done the vehicle's own task yet, for free.
  *  - Scrap is spent on paint and three upgrade lines per car. The first upgrade is affordable after the first run.
  */
 import type { DistrictId, ModeId } from '../core/types';
@@ -31,30 +31,39 @@ export function levelProgress(notoriety: number): { level: number; into: number;
 export const levelGift = (level: number) => 100 + 20 * level;
 
 // ------------------------------------------------------------------ cars
-export interface CarUnlock { id: string; name: string; level: number; secret?: { need: number; what: 'found' | 'threeStars' } }
+/** What wins a vehicle. `have` reads it from the save; reaching `level` always works too, so nobody is ever stuck. */
+export interface CarTask { text: string; need: number; have(d: SaveData): number }
+export interface CarUnlock { id: string; name: string; level: number; task?: CarTask }
+/** The gates of the six dirt tracks (src/world/districts/wilds-data.ts). */
+export const DIRT_GATES = ['gate-scarecrow', 'gate-smugglers', 'gate-drain', 'gate-derby', 'gate-goat', 'gate-back'] as const;
+export type Tally = 'traffic' | 'duels' | 'tasks' | 'wins' | 'repo';
+const tally = (k: Tally) => (d: SaveData): number => d.tally?.[k] ?? 0;
+/** Events (by the start of their id) in which at least this many stars or medals were won. */
+const starred = (stars: number, id = '') => (d: SaveData): number => { let n = 0; for (const k in d.events) if (k.startsWith(id) && d.events[k].stars >= stars) n++; return n; };
+/** All fourteen, in the order of docs/VEHICLES-v0.1.md. Beating a rival three times also wins the one they drive (src/modes/duel.ts). */
 export const CARS: readonly CarUnlock[] = [
   { id: 'rivet', name: 'RIVET', level: 1 },
   { id: 'pico', name: 'PICO', level: 3 },
-  { id: 'tusk', name: 'TUSK', level: 7 },
-  { id: 'dunerat', name: 'DUNE RAT', level: 11 },
-  { id: 'vesper', name: 'VESPER', level: 17 },
-  { id: 'ballast', name: 'BALLAST', level: 22 },
-  // the two secret cars also open early for explorers and perfectionists
-  { id: 'lastsupper', name: 'LAST SUPPER', level: 26, secret: { need: 45, what: 'found' } },
-  { id: 'switchblade', name: 'SWITCHBLADE', level: 30, secret: { need: 12, what: 'threeStars' } },
+  { id: 'tusk', name: 'TUSK', level: 7, task: { text: 'Wreck 60 cars in traffic', need: 60, have: tally('traffic') } },
+  { id: 'dunerat', name: 'DUNE RAT', level: 11, task: { text: 'Land 8 big jumps', need: 8, have: (d) => d.found.reduce((n, f) => n + (/(^|-)jump-/.test(f) ? 1 : 0), 0) } },
+  { id: 'oldflame', name: 'OLD FLAME', level: 13, task: { text: 'Win 5 duels', need: 5, have: tally('duels') } },
+  { id: 'meter', name: 'FARE ENOUGH', level: 15, task: { text: 'Finish 10 side tasks', need: 10, have: tally('tasks') } },
+  { id: 'vesper', name: 'VESPER', level: 17, task: { text: 'Win 5 races', need: 5, have: tally('wins') } },
+  { id: 'towtruck', name: 'FINAL NOTICE', level: 19, task: { text: 'Win the Repo Men job 3 times', need: 3, have: tally('repo') } },
+  { id: 'ballast', name: 'BALLAST', level: 22, task: { text: '2 stars in 2 arena events', need: 2, have: starred(2, 'arena-') } },
+  { id: 'highchair', name: 'HIGH CHAIR', level: 24, task: { text: 'Take the gate on all six dirt tracks', need: DIRT_GATES.length, have: (d) => DIRT_GATES.reduce((n, g) => n + (d.found.includes(g) ? 1 : 0), 0) } },
+  { id: 'lastsupper', name: 'LAST SUPPER', level: 26, task: { text: 'Find 45 hidden things', need: 45, have: (d) => d.found.length } },
+  { id: 'nightbus', name: 'NIGHT SERVICE', level: 28, task: { text: 'Silver at 4 crash sites', need: 4, have: starred(2, 'crash-') } },
+  { id: 'switchblade', name: 'SWITCHBLADE', level: 30, task: { text: '3 stars in 12 events', need: 12, have: starred(3) } },
+  { id: 'premium', name: 'PREMIUM', level: 32, task: { text: 'Gold at 5 crash sites', need: 5, have: starred(3, 'crash-') } },
 ];
 export const STARTER = CARS[0].id;
-const secretCount = (d: SaveData, what: 'found' | 'threeStars') =>
-  what === 'found' ? d.found.length : Object.values(d.events).filter((e) => e.stars >= 3).length;
-export const carEarned = (d: SaveData, c: CarUnlock) => d.level >= c.level || (!!c.secret && secretCount(d, c.secret.what) >= c.secret.need);
+export const carEarned = (d: SaveData, c: CarUnlock): boolean => d.level >= c.level || (!!c.task && c.task.have(d) >= c.task.need);
 /** One line for a locked car in the garage. Empty when it is owned. */
 export function carHint(d: SaveData, id: string): string {
   const c = CARS.find((x) => x.id === id);
   if (!c || d.owned.includes(id)) return '';
-  if (!c.secret) return `Reach level ${c.level}`;
-  const n = secretCount(d, c.secret.what);
-  return c.secret.what === 'found' ? `Find ${c.secret.need} hidden things (${n} so far) or reach level ${c.level}`
-    : `Earn 3 stars in ${c.secret.need} events (${n} so far) or reach level ${c.level}`;
+  return c.task ? `${c.task.text} (${c.task.have(d)} so far) or reach level ${c.level}` : `Reach level ${c.level}`;
 }
 
 // ------------------------------------------------------------------ events
@@ -106,6 +115,9 @@ export const STOCK: Record<string, { a: string; b: string; glow: string }> = {
   tusk: { a: '#e3182f', b: '#e9e6f2', glow: '#ffb52e' }, vesper: { a: '#5a2a9c', b: '#b7a6ff', glow: '#9a5cff' },
   dunerat: { a: '#5fe8bd', b: '#14142a', glow: '#7dff6a' }, ballast: { a: '#8b90a8', b: '#ffb719', glow: '#ffb52e' },
   switchblade: { a: '#07070d', b: '#e3182f', glow: '#ff3b2f' }, lastsupper: { a: '#e9e6f2', b: '#ff4f9e', glow: '#ff2e9a' },
+  oldflame: { a: '#14142a', b: '#ff7a1a', glow: '#ff3b2f' }, meter: { a: '#ffb719', b: '#14142a', glow: '#ffb52e' },
+  towtruck: { a: '#0b5563', b: '#ffb719', glow: '#ffb52e' }, highchair: { a: '#a6ff1f', b: '#5a2a9c', glow: '#7dff6a' },
+  nightbus: { a: '#1b2fd0', b: '#e9e6f2', glow: '#29e0ff' }, premium: { a: '#e3182f', b: '#e9e6f2', glow: '#ff3b2f' },
 };
 export const paintOf = (d: SaveData, car: string) => d.paint[car] ?? STOCK[car] ?? STOCK.rivet;
 /** Ready for SpawnOpts. */

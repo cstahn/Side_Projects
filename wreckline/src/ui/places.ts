@@ -39,6 +39,7 @@ export class Seen {
   constructor(private g: Game) { try { for (const s of JSON.parse(localStorage.getItem('wl.seen') ?? '[]') as string[]) this.ids.add(s); } catch { /* private mode */ } }
   has(id: string): boolean { return this.ids.has(id) || this.found.has(id); }
   got(id: string): boolean { return this.found.has(id); }
+  /** The save was erased. */ forget(): void { this.ids.clear(); this.n = -1; try { localStorage.removeItem('wl.seen'); } catch { /* private mode */ } }
   /** A few times a second: look at a slice of the list, never all of it. */
   update(): void {
     const g = this.g, L = hidden(g), f = g.save.d.found, p = g.vehicles.player.pos;

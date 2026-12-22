@@ -10,8 +10,8 @@ import { powerIcon } from '../ui/icons';
 import { wallNear } from './kit';
 import { IDS, POWER, RARITY_CHANCE, RARITY_COLOR, type PowerId, type Rarity } from './defs';
 
-export interface Pad { readonly pos: V3; id: PowerId; /** On the road now? */ up: boolean; /** Seconds until it is back. */ wait: number; pop: number; readonly phase: number }
-export const RESPAWN = 12;
+export interface Pad { readonly pos: V3; id: PowerId; /** On the road now? */ up: boolean; /** Seconds until it is back. */ wait: number; pop: number; readonly phase: number; /** Dropped by an ice cream truck: only for the player, only once, gone after `wait` seconds. */ readonly once?: true }
+export const RESPAWN = 12, /** Seconds a dropped one waits for the player. */ DROPPED = 14;
 const DRAW = 40, SEE = 210, REACH = 2.1, CELLS = 4;
 
 /** A power-up id by rarity and weight. */
@@ -97,9 +97,17 @@ export class Pickups {
   /** Use these places instead of the road network (arena, tests). null = back to the roads. */
   place(points: V3[] | null): void { this.own = !!points; this.src = null; if (points) this.build(points); }
   private build(points: V3[]): void { this.pads.length = 0; points.forEach((p, i) => this.pads.push({ pos: { x: p.x, y: p.y, z: p.z }, id: this.pick(), up: true, wait: 0, pop: 1, phase: (i * 0.618) % 1 })); }
-  reset(): void { for (const p of this.pads) { p.up = true; p.wait = 0; p.pop = 1; p.id = this.pick(); } this.ring = false; }
+  reset(): void { this.sweep(true); for (const p of this.pads) { p.up = true; p.wait = 0; p.pop = 1; p.id = this.pick(); } this.ring = false; }
   /** Pile-Up is one crash, not a race: no capsules there. */
   private get on(): boolean { return this.enabled && this.g.modes?.view?.mode !== 'pileup'; }
+  /** SPRINKLES: a capsule on the road in front of this car, never behind a wall. */
+  drop(v: Vehicle): Pad | null {
+    const { g } = this; if (!this.on) return null; const f = v.speed > 5 ? v.vel : v.fwd, l = Math.hypot(f.x, f.z) || 1, x = f.x / l, z = f.z / l; let d = Math.min(46, 16 + v.speed * 0.7); while (d > 7 && wallNear(g, v.pos, 1, x, z, d + 2)) d *= 0.65;
+    const p: V3 = { x: v.pos.x + x * d, y: v.pos.y, z: v.pos.z + z * d }, n = d > 12 ? g.world.nearestLane?.(p, 10) : null; if (n) { const at = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }; g.world.laneAt(n.lane, n.s, at); if (Math.abs(at.pos.y - p.y) < 5) Object.assign(p, at.pos); } else { const y = g.world.groundY(p.x, p.z); if (Number.isFinite(y) && Math.abs(y - p.y) < 5) p.y = y; }
+    const pad: Pad = { pos: p, id: this.pick(), up: true, wait: DROPPED, pop: 0, phase: g.rng.next(), once: true }; this.pads.push(pad); return pad;
+  }
+  /** Dropped ones that were taken or have waited long enough. */
+  private sweep(all = false): void { for (let i = this.pads.length - 1; i >= 0; i--) { const p = this.pads[i]; if (p.once && (all || !p.up || p.wait <= 0)) this.pads.splice(i, 1); } }
   /** Two rings around the middle of the starting field, wherever the arena is. */
   private arena(): void {
     const { g } = this, l = g.vehicles.list.filter((v) => v.kind !== 'traffic'), n = l.length, c: V3 = { x: 0, y: 0, z: 0 }; if (n < 2) return; this.ring = true; for (const v of l) { c.x += v.pos.x / n; c.y += v.pos.y / n; c.z += v.pos.z / n; } let R = 0; for (const v of l) R = Math.max(R, Math.hypot(v.pos.x - c.x, v.pos.z - c.z)); R = Math.max(18, R);
@@ -109,14 +117,14 @@ export class Pickups {
   fixed(dt: number): void {
     const { g } = this; if (!this.on) return;
     if (!this.own) { if (g.modes?.view?.mode === 'arena') { if (!this.ring) this.arena(); } else if (this.src !== g.world.lanes) { this.src = g.world.lanes; this.build(layout(g.world)); } }
-    for (const p of this.pads) if (!p.up) { p.wait -= dt; if (p.wait <= 0) { p.up = true; p.pop = 0; p.id = this.pick(p.id); } } else if (p.pop < 1) p.pop = Math.min(1, p.pop + dt * 3);
+    this.sweep(); for (const p of this.pads) if (p.once) { p.wait -= dt; p.pop = Math.min(1, p.pop + dt * 3); } else if (!p.up) { p.wait -= dt; if (p.wait <= 0) { p.up = true; p.pop = 0; p.id = this.pick(p.id); } } else if (p.pop < 1) p.pop = Math.min(1, p.pop + dt * 3);
     if (!g.playing) return;
     for (const v of g.vehicles.list) {
       if (v.kind === 'traffic' || v.wrecked) continue; const rx = REACH + v.def.half.x * v.mods.scale * 0.5, step = v.speed * dt;
-      for (const p of this.pads) { if (!p.up) continue; const dx = p.pos.x - v.pos.x, dz = p.pos.z - v.pos.z; if (dx * dx + dz * dz > 90) continue; const f = Math.abs(dx * v.fwd.x + dz * v.fwd.z), s = Math.abs(dx * v.right.x + dz * v.right.z), y = p.pos.y - v.pos.y; if (f < v.def.half.z * v.mods.scale + 0.7 + step && s < rx && y > -3.6 && y < 2.2 && this.take(v, p)) { p.up = false; p.wait = RESPAWN; } }
+      for (const p of this.pads) { if (!p.up || (p.once && v.kind !== 'player')) continue; const dx = p.pos.x - v.pos.x, dz = p.pos.z - v.pos.z; if (dx * dx + dz * dz > 90) continue; const f = Math.abs(dx * v.fwd.x + dz * v.fwd.z), s = Math.abs(dx * v.right.x + dz * v.right.z), y = p.pos.y - v.pos.y; if (f < v.def.half.z * v.mods.scale + 0.7 + step && s < rx && y > -3.6 && y < 2.2 && this.take(v, p)) { p.up = false; p.wait = RESPAWN; } }
     }
   }
-  nearest(pos: V3, max: number, ahead?: V3): Pad | null { let best: Pad | null = null, bd = max; for (const p of this.pads) { if (!p.up) continue; const dx = p.pos.x - pos.x, dz = p.pos.z - pos.z, d = Math.hypot(dx, dz); if (d < bd && (!ahead || (dx * ahead.x + dz * ahead.z) / (d || 1) > 0.7)) { bd = d; best = p; } } return best; }
+  nearest(pos: V3, max: number, ahead?: V3): Pad | null { let best: Pad | null = null, bd = max; for (const p of this.pads) { if (!p.up || p.once) continue; const dx = p.pos.x - pos.x, dz = p.pos.z - pos.z, d = Math.hypot(dx, dz); if (d < bd && (!ahead || (dx * ahead.x + dz * ahead.z) / (d || 1) > 0.7)) { bd = d; best = p; } } return best; }
   draw(dt: number): void {
     this.clock += dt; const geo = this.mesh.geometry as THREE.InstancedBufferGeometry, e = this.g.gfx.camera.matrixWorld.elements, cx = e[12], cz = e[14], fx = -e[8], fz = -e[10], l = this.order; l.length = 0;
     if (this.on) for (const p of this.pads) { if (!p.up) continue; const dx = p.pos.x - cx, dz = p.pos.z - cz, d = Math.hypot(dx, dz); if (d < SEE && dx * fx + dz * fz > -6) l.push({ p, d }); }

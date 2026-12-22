@@ -78,6 +78,8 @@ export interface SaveData {
   events: Record<string, { stars: number; best: number; place?: number }>;
   stats: { wrecks: number; smashes: number; bestChain: number; distance: number; airTime: number; runs: number; seconds: number };
   tutorial: number;                      // bit flags of lessons already shown
+  /** Lifetime counters behind the unlock tasks (src/tasks/economy.ts): traffic, duels, tasks, wins, repo. */ tally: Record<string, number>;
+  /** Per vehicle: how far its three goals are (src/tasks/goals.ts). */ goals: Record<string, number[]>;
 }
 export interface ISave { readonly d: SaveData; touch(): void; flush(): void; reset(): void }
 
@@ -261,7 +263,7 @@ export interface IRivals extends GameSystem {
 }
 
 // ------------------------------------------------------------------ rules
-export interface ChainView { active: boolean; pot: number; mult: number; timer: number; timerMax: number; actions: number; last: string; atRisk: boolean }
+export interface ChainView { active: boolean; pot: number; mult: number; timer: number; timerMax: number; actions: number; last: string; atRisk: boolean; /** 0 safe .. 1 about to be lost. */ risk: number; /** Banking right now pays 25% extra. */ readonly late: boolean }
 export interface IScore extends GameSystem {
   readonly total: number;                        // banked this run
   readonly chain: ChainView;
@@ -291,7 +293,8 @@ export interface ModeView {
   standings: Standing[]; objective: string; next?: V3; route?: V3[];
   /** Metres still to drive to `next`, along the route and not as the crow flies: it only goes up when you leave the way. */ left?: number; /** What `next` is called, when the player did not choose it (a job). */ nextName?: string;
   /** Where the big arrow points: along the next street you can really drive, not through a building. Falls back to `next`. */ aim?: V3;
-  /** The next sharp corner (more than about 50 degrees) on the way there: metres until it, and its angle in radians, + = left. null = none within 160 m, or the player is not on that way. */ turn?: { dist: number; angle: number } | null;
+  /** The next corner (more than about 35 degrees) on the way there, also when it comes right after the checkpoint: metres until it, and its angle in radians, + = left. null = none within 160 m, or the player is not on that way. */ turn?: { dist: number; angle: number } | null;
+  /** The same corner while the big arrow points round it: from 100 m or 2.5 s before it until the car is through. For THEN LEFT (angle > 0) / THEN RIGHT. */ then?: { dist: number; angle: number } | null;
   /** Open-city races (docs/RACE-AND-CRASH-v0.2.md section 1). */ race?: RaceView | null;
   /** Crash Mode (section 2). */ crash?: CrashView | null;
 }
@@ -314,6 +317,8 @@ export interface CrashView {
   bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
   /** Nothing much happens any more: show a DONE button. It sends 'confirm', which always ends a crash with its bill; 'detonate' never does. */ over?: boolean;
+  /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3 } | null;
+  /** One thing to try next time and what it is worth, in phase 'done'. At most 60 letters. */ tip?: string;
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
 /** Where the player chose to go (tapped on the map or in a list). Guided there by arrow and route line until arrival or cancel. */
@@ -323,6 +328,7 @@ export interface IModes extends GameSystem {
   /** The player's own goal in the open city. It survives crash runs, duels, resets and a trip through the pause menu. */
   readonly goal?: Goal | null; setGoal?(g: Goal | null): void;
   /** After an event or crash: back to the same free roam, with its score and place kept. */ driveOn?(): void;
+  /** Results of a race: the id for a NEXT RACE button. The next race in ladder order that is open and not won yet, else simply the one after this. */ readonly nextRace?: string;
   start(mode: ModeId, eventId?: string): void;
   stop(): void;
   readonly result: RunResult | null;

@@ -18,17 +18,18 @@ import { along, lengthOf } from '../src/world/roads';
 import { spot } from '../src/world/districts/ring-kit';
 
 vi.setConfig({ testTimeout: 90_000 });
-const near = (w: readonly V3[], x: number, z: number): { d: number; s: number } => { let d = 1e9, at = 0; for (let s = 0; s <= lengthOf(w); s += 2) { const c = spot(w, s), e = Math.hypot(c.x - x, c.z - z); if (e < d) { d = e; at = s; } } return { d, s: at }; };
+const spots = new Map<readonly V3[], { x: number; z: number }[]>();
+const near = (w: readonly V3[], x: number, z: number): { d: number; s: number } => { let d = 1e9, at = 0, l = spots.get(w); if (!l) { l = []; for (let s = 0; s <= lengthOf(w); s += 2) l.push(spot(w, s)); spots.set(w, l); } for (let i = 0; i < l.length; i++) { const e = Math.hypot(l[i].x - x, l[i].z - z); if (e < d) { d = e; at = i * 2; } } return { d, s: at }; };
 
 describe('the wild tracks', () => {
   let m: BuiltMap; beforeAll(() => { m = buildMap(1203, DISTRICTS); }, 90_000);
   test('something to do every few seconds, and light all the way', () => {
     for (const w of WILDS) {
-      const L = lengthOf(w.pts), fun = m.b.props.filter((p) => !['lamp', 'oldlamp', 'cafe_chair', 'floodlight', 'bush'].includes(p.type)).map((p) => near(w.pts, p.x, p.z)).filter((q) => q.d < w.hw + 2).map((q) => q.s).sort((a, b) => a - b), light = m.b.lamps.filter((l) => l.radius > 8).map((l) => near(w.pts, l.x, l.z)).filter((q) => q.d < 9).map((q) => q.s).sort((a, b) => a - b);
+      const L = lengthOf(w.pts), fun = m.b.props.filter((p) => !['lamp', 'oldlamp', 'cafe_chair', 'floodlight', 'bush', 'pine_a', 'pine_b', 'pine_c'].includes(p.type)).map((p) => near(w.pts, p.x, p.z)).filter((q) => q.d < w.hw + 2).map((q) => q.s).sort((a, b) => a - b), light = m.b.lamps.filter((l) => l.radius > 8).map((l) => near(w.pts, l.x, l.z)).filter((q) => q.d < 9).map((q) => q.s).sort((a, b) => a - b);
       let gap = 0, dark = 0; [...fun, L].reduce((a, b) => { gap = Math.max(gap, b - a); return b; }, 0); [...light, L].reduce((a, b) => { dark = Math.max(dark, b - a); return b; }, 0); expect(gap, `${w.id} longest stretch with nothing to hit`).toBeLessThan(50); expect(dark, `${w.id} longest stretch without a lamp`).toBeLessThan(45);
     }
   });
-  test('nothing of the districts stands on them, no pines', () => { const bad: string[] = []; for (const w of WILDS) for (const q of m.b.models) if (near(w.pts, q.x, q.z).d < w.hw + 1.5) bad.push(`${w.id} ${q.name} ${q.x.toFixed(0)},${q.z.toFixed(0)}`); expect(bad).toEqual([]); });
+  test('nothing of the districts stands on them, no pines', () => { const bad: string[] = []; for (const w of WILDS) for (const q of m.b.models) if (near(w.pts, q.x, q.z).d < w.hw + 1.5) bad.push(`${w.id} ${q.name} ${q.x.toFixed(0)},${q.z.toFixed(0)}`); for (const w of WILDS) for (const p of m.b.props) if (p.type.startsWith('pine_') && near(w.pts, p.x, p.z).d < w.hw + 1.5) bad.push(`${w.id} pine ${p.x.toFixed(0)},${p.z.toFixed(0)}`); expect(bad).toEqual([]); });
   test('every track has its finds', () => { for (const w of WILDS) for (const k of ['gate', 'billboard', 'jump']) { const l = wildsData.collectibles.filter((c) => c.kind === k && c.id.endsWith('-' + w.id.slice(5))); expect(l.length, `${w.id} ${k}`).toBe(1); if (k === 'billboard') expect(m.b.props.some((p) => p.type === 'billboard_small' && Math.hypot(p.x - l[0].pos.x, p.z - l[0].pos.z) < 3), l[0].id).toBe(true); } });
   test('halo lamps fit in their batch', () => { expect(m.b.lamps.filter((l) => (l.halo ?? 0) > 0).length).toBeLessThan(3900); });
 });

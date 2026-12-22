@@ -22,7 +22,7 @@ export const DOWNTOWN: readonly RaceDef[] = [
     checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: 0, z: 52, name: 'Meridian Avenue' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
   { ...base, id: 'race-glass2', name: 'Corner Office', blurb: 'Tight, tall and full of glass.', type: 'circuit', laps: 3, level: 9, traffic: 0.7, hour: 2, weather: 'cloudy', later: { at: 35, weather: 'rain' }, pursuit: 1, start: { x: -62, z: 111, heading: E },
     checkpoints: [{ x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -116, name: 'North Beacon' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -62, z: 111, name: 'Canal Row' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
-  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Seven corners. Pick your own order.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 0.5, start: { x: 0, z: 158, heading: 0 },
+  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Six corners in any order. Then home to Four Ways.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 0.5, start: { x: 0, z: 158, heading: 0 },
     checkpoints: [{ x: 144, z: -116, name: 'North Beacon' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -50, z: -66, name: 'Fountain' }, { x: 94, z: -58, name: 'Building Site' }, { x: 0, z: 0, name: 'Four Ways' }] },
   { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'One end of town to the other. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -186, z: 17, heading: E - 0.06 },
     checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 60, z: -2, name: 'Lumen Street' }] },
@@ -72,15 +72,21 @@ export function cityRace(world: IWorld, plan: CityPlan): RaceDef | null {
   }
   return done(plan, pick.map((i) => P[i]), gridAt(nav, P[pick[pick.length - 1]], P[pick[0]].pos));
 }
-function done(p: CityPlan, places: Place[], start: { x: number; y: number; z: number; heading: number }): RaceDef { return { id: p.id, name: p.name, blurb: p.blurb, type: p.type, district: 'city', laps: p.type === 'circuit' ? p.laps ?? 2 : 1, start, checkpoints: places.map((q) => ({ x: q.pos.x, y: q.pos.y, z: q.pos.z, name: q.name })), rivals: 6, traffic: 0.7, pursuit: p.pursuit, hour: p.hour ?? 0, weather: p.weather ?? 'clear', later: p.later, level: p.level }; }
+function done(p: CityPlan, places: Place[], start: { x: number; y: number; z: number; heading: number }): RaceDef { return { id: p.id, name: p.name, blurb: p.blurb.replace('{n}', NUMBER[places.length - 1] ?? String(places.length - 1)), type: p.type, district: 'city', laps: p.type === 'circuit' ? p.laps ?? 2 : 1, start, checkpoints: places.map((q) => ({ x: q.pos.x, y: q.pos.y, z: q.pos.z, name: q.name })), rivals: 6, traffic: 0.7, pursuit: p.pursuit, hour: p.hour ?? 0, weather: p.weather ?? 'clear', later: p.later, level: p.level }; }
 
+const NUMBER = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+/** What a card must say so that it fits the rules, where the district's own text does not (the finish is no errand, and laps can be cut above). A test counts them. */
+const CARD: Record<string, string> = {
+  'glass-errands': 'Six errands in any order, then the finish. No parking. Leave a crumb trail.',
+  'wreckline-lap': 'Twice round the whole Wreckline, flat out. The tunnel echoes. So do mistakes.',
+};
 /** Across the whole bay. They grow with the map: on the small one they are short. */
 export const CITY: readonly CityPlan[] = [
   { id: 'city-1', name: 'Last Train Home', blurb: 'Straight across the bay. No timetable.', type: 'sprint', seed: 1, length: 3600, level: 2 },
-  { id: 'city-2', name: 'Midnight Errands', blurb: 'Eight places, any order, all of them far away.', type: 'scramble', seed: 5, length: 5200, level: 5 },
+  { id: 'city-2', name: 'Midnight Errands', blurb: '{n} places in any order, all of them far away. Then the finish.', type: 'scramble', seed: 5, length: 5200, level: 5 },
   { id: 'city-3', name: 'The Late Late Shift', blurb: 'Long, fast and watched by City Recovery.', type: 'sprint', seed: 8, length: 5200, level: 10, pursuit: 2, hour: 2.5, weather: 'drizzle' },
   { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 2900, level: 14, hour: 1 },
-  { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Bring all three shots.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
+  { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Save some boost for the end.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
 ];
 /** Once round the ring road, through its eight junctions with the rest of the bay. */
 function ringRace(world: IWorld, e: EventDef): RaceDef | null {
@@ -94,7 +100,7 @@ const STAND_IN: Record<string, Partial<CityPlan>> = {
 };
 const ALL: RivalKey[] = ['nana', 'dex', 'moose', 'prudence', 'kid', 'accountant'];
 /** A race definition as an event the menu and the modes understand. */
-export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, race: d.rivals > ALL.length ? { ...d, rivals: ALL.length } : d, ...over }; }
+export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: CARD[d.id] ?? d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, race: d.rivals > ALL.length ? { ...d, rivals: ALL.length } : d, ...over }; }
 
 /** Checkpoints of a district's own race that stand in a yard or inside a building move to the road outside: everybody has to find a way through them, at speed. */
 function onRoads(nav: Nav, d: RaceDef): RaceDef {

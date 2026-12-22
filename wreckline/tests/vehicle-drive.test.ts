@@ -44,7 +44,7 @@ describe('RIVET hits its targets', () => {
 
 describe('every hero car', () => {
   test('has sane data, traffic too', () => {
-    expect([...HERO_IDS]).toEqual(['rivet', 'pico', 'tusk', 'vesper', 'dunerat', 'ballast', 'switchblade', 'lastsupper']);
+    expect([...HERO_IDS]).toEqual(['rivet', 'pico', 'tusk', 'vesper', 'dunerat', 'ballast', 'switchblade', 'lastsupper', 'oldflame', 'meter', 'towtruck', 'highchair', 'nightbus', 'premium']);
     for (const id of [...HERO_IDS, ...TRAFFIC_IDS, ...HEAVY_IDS]) {
       const d = DEFS[id]; expect(d.id).toBe(id); expect(d.model).toBe(id); expect(d.handling.boostSpeed).toBeGreaterThanOrEqual(d.handling.topSpeed); expect(d.wheelbase).toBeCloseTo(GEOM[id].zR - GEOM[id].zF);
       expect(d.role).toBe((HERO_IDS as readonly string[]).includes(id) ? 'hero' : (HEAVY_IDS as readonly string[]).includes(id) ? 'heavy' : 'traffic'); expect(!!d.stats).toBe(d.role === 'hero');
@@ -60,7 +60,7 @@ describe('every hero car', () => {
       top.push(s.top); t100.push(s.t100); r120.push(t.radius);
     }
     const spread = (a: number[]) => Math.max(...a) / Math.min(...a); expect(spread(top)).toBeGreaterThan(1.2); expect(spread(t100)).toBeGreaterThan(1.5); expect(spread(r120)).toBeGreaterThan(1.4);
-    const i = (id: string) => HERO_IDS.indexOf(id as any); expect(Math.max(...top)).toBe(top[i('vesper')]); expect(Math.min(...r120)).toBe(r120[i('pico')]); expect(Math.max(...t100)).toBe(t100[i('ballast')]);
+    const i = (id: string) => HERO_IDS.indexOf(id as any); expect(Math.max(...top)).toBe(top[i('vesper')]); expect(Math.min(...r120)).toBe(r120[i('pico')]); expect(Math.max(...t100)).toBe(t100[i('premium')]);
   }, 120_000);
 });
 

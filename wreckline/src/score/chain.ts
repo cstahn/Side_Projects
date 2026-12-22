@@ -17,6 +17,11 @@ export class Chain implements ChainView {
   serial = 0;
   /** Seconds the clock still stands still. */
   hold = 0;
+  /** 0 = safe, 1 = about to be lost: the clock, and how close the car is to a wreck. For the BANK button. */ risk = 0;
+  /** The last moments on the clock: a bank now pays extra. */ get late(): boolean { return this.active && !this.atRisk && this.hold <= 0 && this.mult >= CHAIN.lateMult && this.timer < CHAIN.late; }
+  /** Multiplier steps the next chain starts with, because the last one was banked in time, and how long that offer stands. */ private warm = 0; private warmT = 0;
+  warmUp(mult: number): void { this.warm = mult < 3 ? 0 : Math.min(CHAIN.warmMax, Math.max(0, mult - 1) * CHAIN.warm); this.warmT = CHAIN.warmFor; }
+  /** Seconds every chain gets on top (SECOND WIND). */ extra = 0;
   private steps = 0; private luck = 0;
   private seen = new Map<ActionKind, number>();
 
@@ -24,7 +29,7 @@ export class Chain implements ChainView {
   fair(kind: ActionKind, points: number): number { if (kind !== 'chainreaction') return points; const p = Math.round(points / (1 + this.luck / CHAIN.luck) ** 2); this.luck += p; return p; }
   /** A new action. Returns true if this kind is new to the chain. */
   add(kind: ActionKind, label: string, points: number, extra = 0): boolean {
-    const n = this.seen.get(kind) ?? 0;
+    const n = this.seen.get(kind) ?? 0; if (!this.active && this.warmT > 0) this.steps += this.warm; if (!this.active) this.warm = 0;
     this.seen.set(kind, n + 1);
     this.steps += varietyStep(n, kind) + extra;
     this.mult = Math.max(1, Math.round(softMult(this.steps) * 100) / 100);
@@ -38,10 +43,10 @@ export class Chain implements ChainView {
     this.pot += points; this.last = label;
     if (refill) this.refill();
   }
-  refill(): void { this.timerMax = chainTime(this.mult); this.timer = this.timerMax; }
+  refill(): void { this.timerMax = chainTime(this.mult) + this.extra; this.timer = this.timerMax; }
   /** Returns true at the moment the time runs out. */
   tick(dt: number): boolean {
-    if (!this.active) return false;
+    if (!this.active) { this.risk = 0; if (this.warmT > 0) this.warmT -= dt; return false; }
     if (this.hold > 0) { this.hold = Math.max(0, this.hold - dt); return false; }
     this.timer = Math.max(0, this.timer - dt);
     return this.timer <= 0;

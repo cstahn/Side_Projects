@@ -49,6 +49,7 @@ export class WreckGame implements Game {
   gfx!: Gfx; physics!: Physics; input!: Input; world!: Game['world']; vehicles!: Game['vehicles']; props!: Game['props']; setpieces!: Game['setpieces']; traffic!: Game['traffic'];
   rivals!: ReturnType<typeof createRivals>; powerups!: ReturnType<typeof createPowerups>; tasks!: ReturnType<typeof createTasks>;
   score!: Game['score']; modes!: Modes; sky!: Game['sky']; fx!: Game['fx']; audio!: Game['audio']; haptics!: Game['haptics']; camera!: CameraRig; ui!: Game['ui']; view!: VehicleView; respawn!: Respawn; bot!: Bot;
+  /** Unlock tasks, goals and what the garage shows (src/tasks/garage.ts). */ get garage(): ReturnType<typeof createTasks>['garage'] { return this.tasks.garage; }
   /** Height of the road the player last stood on: the mirror plane also works on bridges and in tunnels. */ private roadY = 0;
   playing = false; paused = false; private acc = 0; private systems: GameSystem[] = []; private last = 0; private seed = 1; manual = false;
   /** ms spent per frame in game logic, for the performance readout. */

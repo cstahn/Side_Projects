@@ -5,6 +5,7 @@
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { mat, withMat, type WorldBuilder } from '../builder';
+import type { LaneGraph } from '../lanes';
 import { lengthOf, ribbon, stripe } from '../roads';
 import '../propdefs-wilds';
 import { put } from './furniture';
@@ -15,7 +16,7 @@ import { wild, type Wild } from './wilds-road';
 
 const TAU = Math.PI * 2, W90 = Math.PI / 2;
 const DIRT = withMat(Look.dirt, { col: 0x7a6048, col2: 0x44342e, variant: 'road' }), RUT = withMat(DIRT, { col: 0x54433a, col2: 0x33292a }), EARTH = withMat(Look.dirt, { col: 0x8a6a4c, col2: 0x4a3a30 }), CONC = mat(0x8a8698, { layer: 3, m: 5, col2: 0x4c4858, gloss: 0.12 });
-const RED = mat(0x8a3428, { layer: 16, m: 3, col2: 0x4c2420, gloss: 0.08 }), CREAM = mat(0xcfc4ae, { gloss: 0.15 }), STONE = mat(0x5a5868, { gloss: 0.1 }), PLANK = withMat(Look.wood, { col: 0xa07a50, col2: 0x5a4030 });
+const RED = mat(0x8a3428, { layer: 16, m: 3, col2: 0x4c2420, gloss: 0.08 }), CREAM = mat(0xcfc4ae, { gloss: 0.15 }), STONE = mat(0x5a5868, { gloss: 0.1 }), PLANK = withMat(Look.wood, { col: 0xa07a50, col2: 0x5a4030 }), BARK = mat(0x6e4c36, { gloss: 0.05 }), BARK2 = mat(0x523828, { gloss: 0.05 });
 
 /** One track with everything placed in metres along it and to its right. */
 class Way {
@@ -58,6 +59,11 @@ class Way {
   }
   /** Three low humps in a row. */
   rollers(s: number): void { for (const d of [-8, 0, 8]) this.mound(s + d, 0.5, 2.8, 0.8, d === 0); }
+  /** Tree trunks laid across an earth bank, bark up. */
+  logs(s: number, h = 1.3): void {
+    this.mound(s, h, 5.6, 2.6, false); const b = this.b, W = this.w.hw - 0.1; for (let d = -7.4; d <= 7.4; d += 0.74) { const u = Math.max(0, 1 - Math.max(0, Math.abs(d) - 1.3) / 5.6), A = this.at(s + d, -W), B = this.at(s + d, W); if (u <= 0.02) continue; b.chunkAt(A.x, A.z); const y = 0.02 + (Math.round(d / 0.74) % 2 ? 0.05 : 0); b.beam(A.x, A.y + y, A.z, B.x, B.y + y, B.z, 0.42, Math.round(d / 0.74) % 3 ? BARK : BARK2, 0.3, true); }
+    for (const k of [-1, 1]) { const c = this.at(s, k * (W + 0.8)), y = c.y; b.at(c.x, y, c.z, c.h, () => { b.beam(0, -0.4, 0, 0, h + 1.6, 0, 0.3, BARK); b.box(0, h + 1.6, 0, 0.36, 0.4, 0.36, Tube.amber); b.lamp({ x: 0, y: h + 2.1, z: 0, color: Neon.amber, intensity: 0.6, radius: 11, halo: 1.1 }); }); }
+  }
   /** The same in planks, steeper and shorter: up, a flat top, down again. Works from both ends. */
   ramp(s: number, h = 1.6, up = 6.2, top = 3): void {
     const b = this.b, W = this.w.hw - 0.35, e = up + top / 2, prof: [number, number][] = [[-e, 0.03], [-top / 2, h], [top / 2, h], [e, 0.03]], P = (d: number, o: number, y: number): V3 => { const c = this.at(s + d, o); return { x: c.x, y: c.y + 0.08 + y, z: c.z }; }, m = this.at(s); b.chunkAt(m.x, m.z); const V: V3[] = [], I: number[] = [];
@@ -86,7 +92,19 @@ class Way {
   caravan(s: number, off: number): void { const { b } = this, sg = Math.sign(off) || 1, c = this.at(s, off - sg * 3); this.put('caravan', s, off, sg > 0 ? Math.PI : 0); this.put('table_umbrella', s + 1.4, off - sg * 4.2); this.put('cafe_chair', s + 0.2, off - sg * 4, 1); this.put('cafe_chair', s + 2.6, off - sg * 4.3, -1); b.lamp({ x: c.x, y: c.y + 2.3, z: c.z, color: 0xffc98a, intensity: 1.1, radius: 12, halo: 1.6 }); }
   /** Rows of something low that asks to be mown. */
   crop(s0: number, s1: number, off0: number, off1: number, row = 2.6, step = 2.7, type = 'bush'): void { for (let o = off0; (off1 - o) * Math.sign(off1 - off0) >= 0; o += row * Math.sign(off1 - off0)) for (let s = s0; s <= s1; s += step) { if (this.r.chance(0.1)) continue; const c = this.at(s, o); if (Math.abs(c.y - this.at(s).y) < 1.5) this.put(type, s, o, 0, { scale: this.r.range(0.75, 1) }); } }
+  /** Fireflies: a cloud of small winking lights near the ground. They light nothing. */
+  flies(s: number, off: number, n: number, r = 9): void { const c = this.at(s, off); flies(this.b, this.r, c.x, c.z, n, r); }
   find(s: number, off: number, turn = 0): void { this.put('billboard_small', s, off, turn); }
+}
+
+function flies(b: WorldBuilder, r: Rng, x: number, z: number, n: number, R: number): void { for (let i = 0; i < n; i++) { const a = r.range(0, TAU), q = R * Math.sqrt(r.next()), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q; b.lamps.push({ x: px, y: b.groundY(px, pz) + r.range(0.5, 2.8), z: pz, color: r.chance(0.7) ? 0xd8ff5a : 0xffe08a, intensity: 0.02, radius: 1, halo: r.range(0.34, 0.55), mode: 'blink', phase: r.next() }); } }
+/**
+ * Moonlight: broad pale pools without a lamp in them, where the land would be black. Only on open ground, away from the roads.
+ * [x0, z0, x1, z1] of the dark places: the woods of Reservoir Hill, the meadows behind the lighthouse, the fields.
+ */
+const DARK: readonly (readonly [number, number, number, number])[] = [[690, 100, 1000, 420], [604, 262, 700, 420], [820, 420, 1004, 830], [850, -120, 1010, 100], [640, -400, 960, -130], [560, 380, 700, 620]];
+function moonlight(b: WorldBuilder, g: LaneGraph, r: Rng): void {
+  for (const [x0, z0, x1, z1] of DARK) for (let z = z0 + 20; z < z1; z += 46) for (let x = x0 + 20; x < x1; x += 46) { const px = x + r.range(-13, 13), pz = z + r.range(-13, 13), y = b.groundY(px, pz), n = g.nearestLane({ x: px, y, z: pz }, 20, undefined, true); if (y < 0 || (n && n.dist < 13)) continue; b.lamps.push({ x: px, y: y + 7, z: pz, color: r.chance(0.8) ? 0x86a0ea : 0xa890e0, intensity: r.range(0.34, 0.6), radius: r.range(27, 38) }); if (r.chance(0.3)) flies(b, r, px, pz, 6, 10); }
 }
 
 // ------------------------------------------------------------------ the big things
@@ -123,7 +141,7 @@ function pump(w: Way, s: number, off: number): void { const { b } = w, c = w.at(
 
 // ------------------------------------------------------------------ the tracks
 const HUES: TubeId[] = ['warm', 'pink', 'sodium', 'cyan'];
-export function wilds(b: WorldBuilder, kit: Kit, r: Rng): void {
+export function wilds(b: WorldBuilder, kit: Kit, g: LaneGraph, r: Rng): void {
   const go = (id: string, strings: readonly number[], f: (w: Way) => void, hues = HUES): void => { const w = new Way(b, kit, r, wild(id)), o = w.w.hw + 3.6; w.surface(); w.board(13, o, 1); w.board(w.L - 13, -o, -1); f(w); w.light(strings, hues); };
 
   go('wild-scarecrow', [38, 96, 158, 214], (w) => {
@@ -155,4 +173,18 @@ export function wilds(b: WorldBuilder, kit: Kit, r: Rng): void {
     w.put('caravan', 208, 2.4, 0.2); w.across('cone', 222, 3.6, 0.9); w.put('caravan', 234, -2.6, -0.2); w.mound(252); w.find(284, -9.4, 0.3); w.across('portable_toilet', 272, 3.4, 1.7, 0, 0.2); w.heap(288, 7.6, 4, 'tyre_stack'); w.across('haybale', 292, 3.4, 1.8, W90, 0.3); w.put('scarecrow', 310, 0); w.ramp(330); w.boom(347); w.fence(364);
     w.mound(384); w.across('barrier', 402, 3.4, 2.2); w.put('wreck', 420, -2.3, 0.6); w.camp(442, -11.5, { tents: 1, caravan: true }); w.across('crate', 432, 3.4, 1.5, 0, 0.5); w.ramp(456); w.across('pallet', 474, 3.4, 1.7, 0, 0.3); w.put('scarecrow', 488, -1.5); w.across('tyre_stack', 504, 3.4, 1.3, 0, 0.3); w.fence(526);
   }, ['magenta', 'cyan', 'warm', 'green']);
+  go('wild-owl', [40, 118, 196, 262, 340, 404, 470], (w) => {
+    w.fence(20); w.across('logpile', 44, 2.9, 2.9); w.put('oldbus', 72, -7.4, 0.12); { const c = w.at(72, -4); b.lamp({ x: c.x, y: c.y + 2.2, z: c.z, color: 0xffcf8a, intensity: 1.2, radius: 14, halo: 1.6 }); } w.flies(70, -9, 16); w.across('crate', 74, 3, 1.4, 0, 0.4); w.boom(94); w.camp(112, 11.5, { tents: 2 }); w.across('logpile', 124, 2.9, 2.9); w.put('scarecrow', 144, 0); w.across('haybale', 164, 3, 1.8, W90, 0.3);
+    w.fence(182); w.logs(205); w.flies(214, 12, 18, 12); w.across('crate', 226, 3, 1.4, 0, 0.3); w.put('caravan', 246, 7, Math.PI); { const c = w.at(246, 4.4); b.lamp({ x: c.x, y: c.y + 2.3, z: c.z, color: 0xffc98a, intensity: 1, radius: 12, halo: 1.5 }); } w.across('logpile', 266, 2.9, 2.9); w.find(280, 8, -0.4); w.across('tyre_stack', 290, 2.8, 1.3, 0, 0.2); w.logs(320, 1.2); w.across('haybale', 342, 3, 1.8, W90, 0.3);
+    w.put('wreck', 360, 2.2, 0.4); w.flies(372, -11, 16, 10); w.across('crate', 380, 3, 1.4, 0, 0.4); w.across('logpile', 398, 2.9, 2.9); w.ramp(423, 1.2); { const c = w.at(440, 17); b.model('rr_mast', c.x, c.y - 0.4, c.z, c.h); b.solid(c.x, c.y + 6, c.z, 1.6, 6, 1.6, 'metal'); kit.beacon(c.x, c.y + 50.4, c.z); kit.beacon(c.x, c.y + 28.6, c.z); for (const [dx, dz] of [[14, 7], [-15, 8], [-2, -17]]) kit.cable({ x: c.x, y: c.y + 38, z: c.z }, { x: c.x + dx, y: b.groundY(c.x + dx, c.z + dz), z: c.z + dz }, 0.6, { w: 0.08 }); b.at(c.x, c.y, c.z, c.h, () => { kit.letters('103.7', 0, 5.2, -1.8, W90, 1.6, Tube.magenta, { thick: 0.16 }); b.lamp({ x: 0, y: 5, z: -5, color: 0xff6a9a, intensity: 1, radius: 20, halo: 0 }); }); } w.put('scarecrow', 446, 0); w.across('fence_chain', 462, 4, 3.05); w.across('crate', 484, 3, 1.4, 0, 0.3); w.fence(w.L - 22);
+  }, ['warm', 'cyan', 'warm', 'violet']);
+  go('wild-firefly', [34, 104, 172, 236, 306], (w) => {
+    w.fence(20); w.across('logpile', 38, 2.9, 2.9); w.ramp(66, 1.4); w.flies(80, 12, 22, 12); w.across('haybale', 88, 3.2, 1.8, W90, 0.3); w.put('oldbus', 110, 7.6, -0.1); { const c = w.at(110, 4.2); b.lamp({ x: c.x, y: c.y + 2.2, z: c.z, color: 0xffcf8a, intensity: 1.2, radius: 14, halo: 1.6 }); } w.across('crate', 118, 3.2, 1.4, 0, 0.3); w.boom(138); w.flies(146, -13, 22, 12); w.camp(158, -12, { tents: 1, caravan: true }); w.across('logpile', 164, 2.9, 2.9); w.put('scarecrow', 184, 0); w.fence(200);
+    w.find(212, -9, 0.4); w.across('tyre_stack', 220, 3.2, 1.3, 0, 0.2); w.logs(250, 1.4); w.flies(262, 13, 24, 13); w.across('haybale', 272, 3.2, 1.8, W90, 0.3); w.put('wreck', 292, -2.3, 0.5); w.crop(296, 330, 8.6, 17); w.put('scarecrow', 312, 12, 0.4); w.across('crate', 318, 3.2, 1.4, 0, 0.3); w.across('logpile', 340, 2.9, 2.9); w.fence(w.L - 14);
+  }, ['green', 'warm', 'cyan', 'warm']);
+  go('wild-keeper', [40, 108, 176, 246, 314, 372], (w) => {
+    w.fence(20); w.across('barrier', 38, 3.4, 2.2); w.ramp(62, 1.5); w.across('crate', 82, 3.4, 1.5, 0, 0.3); w.mound(106); w.flies(118, -12, 18, 11); w.across('haybale', 126, 3.4, 1.8, W90, 0.3); w.put('caravan', 146, 2.4, 0.2); w.boom(160); w.across('logpile', 178, 3.1, 3.1); w.camp(196, 12.5, { tents: 2 }); w.across('crate', 206, 3.4, 1.5, 0, 0.4); w.flies(214, -13, 22, 12);
+    w.across('deck_chair', 224, 3, 1.3, 0, 0.4); w.rollers(244); w.find(262, 10, -0.3); w.across('table_umbrella', 268, 2.6, 2.6); w.put('tractor', 288, -2.6, 0.5); w.across('pallet', 304, 3.4, 1.7, 0, 0.3); w.logs(334, 1.4); { const c = w.at(320, -12); b.model('rw_boat', c.x, c.y + 0.5, c.z, c.h + 0.6, { tint: 0x58b09c, roll: 0.3 }); b.at(c.x, c.y, c.z, c.h + 0.6, () => b.solid(0, 1, 0, 1.7, 1.5, 4.7, 'wood')); b.lamp({ x: c.x, y: c.y + 5.6, z: c.z, color: 0xffc27a, intensity: 1, radius: 14, halo: 2 }); } w.across('haybale', 356, 3.4, 1.8, W90, 0.3); w.fence(w.L - 20);
+  }, ['red', 'warm', 'white', 'warm']);
+  moonlight(b, g, r);
 }

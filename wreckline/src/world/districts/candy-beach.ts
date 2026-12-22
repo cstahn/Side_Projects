@@ -12,7 +12,7 @@ import { line, put } from './furniture';
 import type { Kit } from './kit';
 import { bulbs, Candy, Look, Neo, pierLamp, steps, Sweet, wedge } from './candy-build';
 import { Pics } from './looks';
-import { beachY, DRAIN, LIDO, LIGHTHOUSE, MINE, PIER, RAMPS, SEA_FRONT, shoreZ, TOWN, WALL_Z } from './candy-plan';
+import { beachY, DRAIN, LIDO, LIGHTHOUSE, MINE, OLD_TOWN, PIER, RAMPS, SEA_FRONT, shoreZ, SLOPE_L, SLOPES, slopeY, TOWN, WALL_Z } from './candy-plan';
 import { floor } from './candy-ground';
 
 const V = (x: number, y: number, z: number): V3 => ({ x, y, z }), F = SEA_FRONT + 0.14, X0 = TOWN[0][0], X1 = TOWN[1][0];
@@ -34,20 +34,47 @@ export function beachLand(t: Terrain): void {
 }
 
 export function beach(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
-  seaWall(b, kit); golf(b, kit); sands(b, kit, r); lighthouse(b, kit); streets(b, g, r); seaSide(b, kit, r);
+  bedrock(b); seaWall(b, kit); slopes(b, kit); golf(b, kit); sands(b, kit, r); lighthouse(b, kit); streets(b, g, r); seaSide(b, kit, r);
 }
 
+// ------------------------------------------------------------------ what is under the pavement
+/** The town stands on thin floors with nothing below. Solid ground under all of it, right up to the sea wall, so that no corner, gap or hard
+ *  landing lets a car in there. Left open: the storm drain and the pool. */
+function bedrock(b: WorldBuilder): void {
+  const low = -8, top = SEA_FRONT - 0.45, box = (x0: number, x1: number, z0: number, z1: number, y = top) => b.solid((x0 + x1) / 2, (low + y) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (y - low) / 2, (z1 - z0) / 2, 'dirt'), Z0 = TOWN[2][1], d0 = DRAIN.x - DRAIN.hw - 0.7, d1 = DRAIN.x + DRAIN.hw + 0.7;
+  for (const [a, c] of [[X0, d0], [d1, X1]] as const) { box(a, c, Z0, 590, OLD_TOWN - 0.45); b.hull([a, c].flatMap((x) => [V(x, OLD_TOWN - 0.45, 590), V(x, top, 648), V(x, low, 590), V(x, low, 648)]), 'dirt'); }
+  box(d0, d1, Z0, DRAIN.z0 - 1, OLD_TOWN - 1.1); box(X0, d0, 648, WALL_Z); box(d1, 325, 648, WALL_Z); box(343, X1, 648, WALL_Z); box(325, 343, 648, 683); box(325, 343, 707, WALL_Z);
+  box(GOLF.x0, GOLF.x1, WALL_Z - 1, GOLF.z1); // the minigolf deck is a block, not a table
+}
 // ------------------------------------------------------------------ wall, ramps, steps
 function seaWall(b: WorldBuilder, kit: Kit): void {
-  const gaps: [number, number][] = [...RAMPS.map(([x, w]) => [x - w, x + w] as [number, number]), [LIDO.x - LIDO.hw, LIDO.x + LIDO.hw], [DRAIN.x - DRAIN.hw, DRAIN.x + DRAIN.hw], [PIER.x0, PIER.x1], [GOLF.x0, GOLF.x1]];
-  floor(b, rect(X0, WALL_Z, X1, 790), beachY, Sweet.sand, { cell: 14, surface: 'sand', holes: [] });
+  const gaps: [number, number][] = [...RAMPS.map(([x, w]) => [x - w, x + w] as [number, number]), ...SLOPES.map((s) => [s.x0, s.x1] as [number, number]), [LIDO.x - LIDO.hw, LIDO.x + LIDO.hw], [DRAIN.x - DRAIN.hw, DRAIN.x + DRAIN.hw], [PIER.x0, PIER.x1], [GOLF.x0, GOLF.x1]];
+  floor(b, rect(X0, WALL_Z, X1, 790), beachY, Sweet.sand, { cell: 14, surface: 'sand', holes: [] }); b.ground(rect(X0, WALL_Z, X1, 789.5), beachY, true);
   let x = X0; for (const [a, c] of [...gaps, [X1, X1] as [number, number]].sort((p, q) => p[0] - q[0])) {
-    while (x < a - 0.1) { const e = Math.min(a, x + 26); b.chunkAt((x + e) / 2, 770); b.wall(x, WALL_Z, e, WALL_Z, -0.6, F + 0.02, Sweet.wallSea, x, 0.4, 1); b.beam(x, F + 0.1, WALL_Z - 0.3, e, F + 0.1, WALL_Z - 0.3, 0.6, Sweet.white, 0.22); b.beam(x, F - 0.2, WALL_Z + 0.06, e, F - 0.2, WALL_Z + 0.06, 0.09, Math.round(x / 26) % 2 ? Neo.mint : Neo.pink); b.solid((x + e) / 2, F - 1.6, WALL_Z - 0.4, (e - x) / 2, 1.55, 0.4, 'concrete'); x = e; }
+    while (x < a - 0.1) { const e = Math.min(a, x + 26); b.chunkAt((x + e) / 2, 770); b.wall(x, WALL_Z, e, WALL_Z, -0.6, F + 0.02, Sweet.wallSea, x, 0.4, 1); b.beam(x, F + 0.1, WALL_Z - 0.3, e, F + 0.1, WALL_Z - 0.3, 0.6, Sweet.white, 0.22); b.beam(x, F - 0.2, WALL_Z + 0.06, e, F - 0.2, WALL_Z + 0.06, 0.09, Math.round(x / 26) % 2 ? Neo.mint : Neo.pink); b.solid((x + e) / 2, F - 2.55, WALL_Z - 1, (e - x) / 2 + 0.3, 2.5, 1, 'concrete'); x = e; }
     x = Math.max(x, c);
   }
   for (const [c, w] of RAMPS) { const l = 27, drop = F - beachY(c, WALL_Z + l) + 0.05; b.at(c, F - drop, WALL_Z + l / 2, 0, () => wedge(b, w * 2, l, drop, withMat(Look.concreteFloor, { col: 0x746c7c }), Sweet.wallSea, 'concrete')); b.ground(rect(c - w, WALL_Z, c + w, WALL_Z + l), (_x, z) => F - (drop * (z - WALL_Z)) / l, true); for (const s of [-1, 1]) { b.beam(c + s * w, F + 0.05, WALL_Z, c + s * w, F - drop + 0.08, WALL_Z + l, 0.12, Neo.bulb); pierLamp(b, c + s * (w + 0.8), F, WALL_Z - 1.2); } }
   { const { x: c, hw, l } = LIDO, drop = F - beachY(c, WALL_Z + l) + 0.05; b.at(c, F, WALL_Z, 0, () => steps(b, hw * 2, l, drop, withMat(Look.concreteFloor, { col: 0x8a7e8c }), { n: 9, edge: Sweet.white })); b.ground(rect(c - hw, WALL_Z, c + hw, WALL_Z + l), (_x, z) => F - (drop * (z - WALL_Z)) / l, true); for (const s of [-1, 1]) b.beam(c + s * hw, F + 0.05, WALL_Z, c + s * hw, F - drop + 0.1, WALL_Z + l, 0.14, Neo.pink); for (const x of [-24, -8, 8, 24]) pierLamp(b, c + x, F, WALL_Z - 1); }
   for (const [x, z, h, t, hue] of [[262, 777, Math.PI, 'LIDO', 'mint'], [-234, 776.6, Math.PI, 'SLIPWAY', 'bulb']] as const) b.at(x, F, z, h, () => { const w = t.length * 1.7; for (const s of [-1, 1]) b.beam(s * w, 0, 0, s * w, 6.6, 0, 0.3, Sweet.white); b.beam(-w, 6.4, 0, w, 6.4, 0, 0.2, Sweet.white); kit.letters(t, 0, 6.8, 0, 0, 1.8, Neo[hue], { thick: 0.13 }); kit.letters(t, 0, 6.8, 0.1, Math.PI, 1.8, Neo[hue], { thick: 0.13 }); });
+}
+/** Sand banked up to the promenade on both sides of the pier. Wide, lit at the edges, with chevrons that point up. */
+function slopes(b: WorldBuilder, kit: Kit): void {
+  const z1 = WALL_Z + SLOPE_L, sand = withMat(Sweet.sand, { col: 0xa8947e }), mark = withMat(Neo.bulb, { variant: 'road', glow: 0.32 });
+  for (const s of SLOPES) {
+    const Y = (x: number, z: number) => slopeY(s, x, z), foot = Y(s.x1, z1), n = Math.round((s.x1 - s.x0) / 13), X = (i: number) => s.x0 + ((s.x1 - s.x0) * i) / n;
+    for (let i = 0; i < n; i++) for (const [a, c] of [[WALL_Z, WALL_Z + 14], [WALL_Z + 14, z1]]) { b.chunkAt((X(i) + X(i + 1)) / 2, (a + c) / 2); b.flat([[X(i), c], [X(i + 1), c], [X(i + 1), a], [X(i), a]], Y, sand); }
+    b.hull([V(s.x0, F, WALL_Z - 0.5), V(s.x1, F, WALL_Z - 0.5), V(s.x0, F, WALL_Z), V(s.x1, F, WALL_Z), V(s.x0, foot, z1), V(s.x1, foot, z1), V(s.x0, -3, WALL_Z - 0.5), V(s.x1, -3, WALL_Z - 0.5), V(s.x0, -3, z1), V(s.x1, -3, z1)], 'sand'); b.ground(rect(s.x0, WALL_Z, s.x1, z1), Y, true);
+    if (s.hip) { const e = s.x1 + s.hip, T: P2[] = [[s.x1, z1], [e, WALL_Z], [s.x1, WALL_Z]], h = Y(e, WALL_Z); b.chunkAt(s.x1 + 4, WALL_Z + 8); b.flat(T, Y, sand); b.hull([V(s.x1, F, WALL_Z), V(s.x1, foot, z1), V(e, h, WALL_Z), V(s.x1, -3, WALL_Z), V(s.x1, -3, z1), V(e, -3, WALL_Z)], 'sand'); b.ground(T, Y, true); }
+    // chevrons up the middle of the lane that everybody takes, a strip of light where the sand meets the promenade
+    const west = s.x1 < 60, lanes = west ? [-14, -41] : [131, 145]; for (const x of lanes) for (let i = 0; i < 4; i++) { const z = z1 - 4 - i * 5.6, y = (q: number) => Y(x, q) + 0.05, w = 2.6; b.chunkAt(x, z); for (const k of [-1, 1]) { const p = [V(x, y(z - 1.8), z - 1.8), V(x + k * w, y(z), z), V(x + k * w, y(z - 1.1), z - 1.1), V(x, y(z - 2.9), z - 2.9)]; k > 0 ? b.quad(p[0], p[1], p[2], p[3], mark) : b.quad(p[1], p[0], p[3], p[2], mark); } }
+    b.beam(s.x0 + 0.3, F + 0.03, WALL_Z - 0.1, s.x1 - 0.3, F + 0.03, WALL_Z - 0.1, 0.09, Neo.bulb); for (let i = 0; i <= n; i += 2) { const x = X(i); if (x > s.x0 + 1 && x < s.x1 - 1) continue; pierLamp(b, x + (x < 60 ? 1.4 : -1.4) * (west ? (i ? -1 : 1) : i ? 1 : -1), F, WALL_Z - 1.4); }
+    for (const [x, z] of west ? [[-14, 806], [-41, 806], [-14, 790]] : [[131, 806], [147, 804], [131, 790]]) b.lamp({ x, y: Y(x, Math.min(z, z1)) + 3.2, z, color: Candy.bulb, intensity: 1.15, radius: 16, halo: 0 });
+  }
+  // boards just outside the pier, read from the dark: an arrow the size of a car and two dry words
+  for (const [x, z, h, k] of [[-9, 838, -Math.PI / 2, 1], [129, 838, Math.PI / 2, -1]] as const) { const y = beachY(x, z); b.at(x, y, z, h, () => {
+    for (const s of [-1, 1]) b.beam(s * 3.6, -0.6, 0.12, s * 3.6, 4.7, 0.12, 0.22, Sweet.white); b.box(0, 1.5, 0, 8.4, 3.3, 0.18, Sweet.dark, { bottom: true }); kit.letters('UP AND OUT', 0, 3.75, -0.14, 0, 0.78, Neo.bulb, { thick: 0.08 });
+    const A = (a: number, c: number) => V(-k * a, 2.6 + c, -0.16); b.tube([A(-2.6, 0), A(2.4, 0)], 0.2, Neo.mint); b.tube([A(1.3, 0.85), A(2.6, 0), A(1.3, -0.85)], 0.2, Neo.mint); b.lamp({ x: 0, y: 2.6, z: -3, color: Candy.mint, intensity: 1.1, radius: 15, halo: 0 }); }); b.solid(x, y + 2, z, 0.3, 2.6, 3.7, 'wood'); }
 }
 /** Eighteen holes, one of them deliberate. A turf deck level with the promenade, with the seaside's best ramp at its end. */
 function golf(b: WorldBuilder, kit: Kit): void {

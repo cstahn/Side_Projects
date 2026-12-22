@@ -12,7 +12,7 @@ class Pin {
   hide(): void { this.on.set(false); }
   /** l and r: how far in from the sides the panels reach, so a pin at the edge never sits on one. It rides above the horizon, not on the road. */
   place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number): void {
-    project(g, p, w, h, lift); let x = scr.x, y = scr.y; const back = scr.behind; if (back) { x = x < w / 2 ? w : 0; y = h * 0.3; }         // behind: point to the nearer side
+    project(g, p, w, h, lift); let x = scr.x, y = scr.y; const back = scr.behind; if (back) { x = x < w / 2 ? -w : 2 * w; y = h * 0.3; }         // behind: point to the nearer side
     const cx = Math.min(w - r, Math.max(l, x)), cy = Math.min(h * 0.36, Math.max(h * 0.27, y)), off = back || cx !== x; this.on.set(true); this.edge.set(off);
     if (off) { const a = Math.round((Math.atan2(y - cy, x < w / 2 ? -Math.max(1, cx - x) : Math.max(1, x - cx)) * 180) / Math.PI); this.arrow.style.transform = `rotate(${a}deg)`; }
     const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; } this.t.set(distanceText(distXZ(p, g.vehicles.player.pos), g.settings.v.units === 'mph'));
@@ -23,10 +23,10 @@ interface Tag { e: HTMLElement; t: Txt; until: number; x: number; y: number; /**
 
 export class Markers {
   readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
-  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumW: Txt; private sumNew: Flag; private word = ''; private fresh = false; private wordAt = -1e9; private shownAt = -1e9;
+  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumW: Txt; private sumNew: Flag; /** The NEW tag is on screen. */ get fresh_(): boolean { return this.sumOn && this.sumNew.on; } private word = ''; private fresh = false; private wordAt = -1e9; private shownAt = -1e9;
   /** The place you are driving to, with its name on it. */ goal: { name: string; pos: V3 } | null = null; private flag = el('div', 'goalpin'); private flagT: Txt; private flagOn: Flag; private fx = 1e9; private fy = 1e9; private sumV = 0; private sumHold = 0; private sumX = 0; private sumY = 0; private sumOn = false; private odd = 0;
   w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
-  /** A call-out is up: name tags keep out of its way. */ call = false;
+  /** A call-out is up: name tags keep out of its way. */ call = false; /** A vehicle was won: nothing else pops up beside it. */ hush = false;
   /** The pot sits in the right corner: points pop up on that side only, so they never cross the call-outs. 1 = right, -1 = left, 0 = wherever it happened. */ corner: -1 | 0 | 1 = 0;
   /** Where points end up. */ pot: () => { x: number; y: number } = () => ({ x: this.w / 2, y: 40 });
 
@@ -50,8 +50,9 @@ export class Markers {
   named(word: string, fresh: boolean): void { this.word = word; this.wordAt = performance.now(); if (fresh) this.fresh = true; }
   /** Points pop up beside the road on the side where it happened, count together, then fly to the pot. */
   private add(g: Game, n: number, pos?: V3): void {
+    if (this.hush) return;
     const now = performance.now(), T = (s: number) => `translate(${this.sumX.toFixed(1)}px,${this.sumY.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
-    if (!this.sumOn || now > this.sumHold) { let side: number = this.corner || 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumW.set(''); this.sumNew.set(false); this.shownAt = -1e9; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * (this.corner && g.tasks.current?.target ? 0.41 : 0.31); this.sumOn = true; }
+    if (!this.sumOn || now > this.sumHold) { let side: number = this.corner || 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumW.set(''); this.sumNew.set(false); this.shownAt = -1e9; this.sumX = this.w / 2 + side * Math.min(this.w * 0.215, 182 * this.u); this.sumY = this.h * (this.corner && g.tasks.current?.target ? 0.41 : 0.32); this.sumOn = true; }
     if (now - this.wordAt < 300 && this.word && now - this.shownAt > 260) { this.sumW.set(this.word); this.shownAt = now; } if (this.fresh) { this.fresh = false; this.sumNew.set(true); }
     this.sumV += n; this.sumHold = now + 620; this.sumT.set('+' + commas(this.sumV)); for (const a of this.sum.getAnimations?.() ?? []) a.cancel(); anim(this.sum, [{ transform: T(1.35), opacity: 1 }, { transform: T(1), opacity: 1 }], 140, 'ease-out', 'forwards');
   }

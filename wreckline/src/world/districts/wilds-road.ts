@@ -5,6 +5,9 @@
  *   drain       Flood Drain         Lumen Street -> under the ring, up the dam's spillway to the ford on Reservoir Hill
  *   derby       Hay Bale Derby      Candy Coast (Taffy Hill) -> round the meadow -> Coast Boulevard
  *   goat        Goat Climb          the meadow -> up through the pines to the Long Way Down
+ *   owl         Owl Trail           Long Way Down -> through the dark woods -> Stargazer Trail
+ *   firefly     Firefly Lane        Coast Boulevard -> the meadows behind the lighthouse
+ *   keeper      The Night Shift     Coast Boulevard -> round the meadows to the lighthouse
  *   back        Back of Beyond      Lumen Street -> north behind the blocks -> the service road under the ring
  * Heights are where the track wants to be; the land bends to it (terrain.ts, path()).
  */
@@ -27,11 +30,15 @@ export const WILDS: readonly Wild[] = [
   { id: 'wild-derby', name: 'Hay Bale Derby', say: ['HAY BALE', 'DERBY'], district: 'candy', hw: 5, pts: smooth(P([520, 8, 468], [541, 5.2, 464], [568, 1.4, 456], [602, 0.6, 450], [640, 0.6, 452], [668, 0.6, 474], [670, 0.6, 506], [644, 0.6, 530], [612, 0.6, 546], [590, 0.6, 570], [594, 0.6, 598], [622, 0.9, 614], [656, 2.2, 622], [690, 5.4, 640])) },
   { id: 'wild-goat', name: 'Goat Climb', say: ['GOAT', 'CLIMB'], district: 'redrock', hw: 4.2, pts: smooth(P([640, 0.6, 446], [650, 0.6, 424], [676, 0.7, 402], [700, 1.4, 372], [702, 2.6, 340], [682, 5, 312], [664, 9.4, 284], [676, 15.6, 254], [708, 21.2, 238], [748, 27.6, 242], [790, 34, 240], [836, 38.6, 228])) },
   { id: 'wild-back', name: 'Back of Beyond', say: ['BACK OF', 'BEYOND'], district: 'glasshouse', hw: 4.6, pts: smooth(P([-398, 0.8, 26], [-404, 0.6, -4], [-446, 0.6, -40], [-450, 0.6, -84], [-430, 0.6, -124], [-404, 0.6, -156], [-400, 0.7, -196], [-388, 0.9, -240], [-352, 1, -284], [-312, 1, -318], [-268, 1.2, -340], [-232, 3, -372], [-222, 5.6, -402])) },
+  { id: 'wild-owl', name: 'Owl Trail', say: ['OWL', 'TRAIL'], district: 'redrock', hw: 4.2, pts: smooth(P([864, 30, 280], [884, 23.5, 298], [914, 13, 318], [950, 10.5, 318], [974, 14, 294], [966, 22, 262], [934, 28, 246], [902, 33, 232], [886, 38.5, 208], [902, 44, 186], [936, 49, 182], [964, 54.5, 166], [966, 60.5, 138], [938, 66.5, 122], [914, 72, 108], [908, 77, 90])) },
+  { id: 'wild-firefly', name: 'Firefly Lane', say: ['FIREFLY', 'LANE'], district: 'candy', hw: 4.4, pts: smooth(P([806, 8, 436], [828, 5.4, 432], [860, 1.2, 432], [902, 0.6, 444], [940, 0.6, 474], [950, 0.6, 520], [926, 0.6, 562], [896, 0.6, 600], [884, 0.7, 644], [890, 0.7, 676])) },
+  { id: 'wild-keeper', name: 'The Night Shift', say: ['NIGHT', 'SHIFT'], district: 'candy', hw: 4.6, pts: smooth(P([770, 6, 578], [788, 2.6, 594], [818, 0.7, 622], [858, 0.6, 650], [888, 0.6, 686], [890, 0.7, 730], [862, 0.9, 764], [818, 1, 780], [778, 1.2, 776], [748, 1.6, 766], [722, 2, 754])) },
 ];
 export const wild = (id: string): Wild => WILDS.find((w) => w.id === id)!;
 export function wildsLand(t: Terrain): void { for (const w of WILDS) t.path(w.pts, w.hw + 1.4, { blend: 9 }); }
 /** The drain goes on up the dam's spillway to the ford on Floodgate Lane. */
 const whole = (w: Wild): readonly V3[] => (w.id === 'wild-drain' ? [...w.pts, ...[...SPILL].reverse().slice(1, 6)] : w.pts);
 export const wildsSkyways = (): RoadGraphDef => ({ nodes: WILDS.flatMap((w) => [{ id: w.id + '-a', ...w.pts[0] }, { id: w.id + '-z', ...whole(w)[whole(w).length - 1] }]), roads: WILDS.map((w) => ({ id: w.id, name: w.name, district: w.district, path: [w.id + '-a', ...whole(w).slice(1, -1), w.id + '-z'], lanes: 1, lanesBack: 1, laneWidth: 4, shoulder: 0.5, speed: 24 })) });
-/** Where the hill's trees have to make room beside the Goat Climb: camp, name board. */
-export const CLEARINGS = [[128, -14, 13], [118, -12, 9], [138, -12, 9], [13, 8, 7], [262, 8, 6]].map(([s, off, r]) => { const c = spot(wild('wild-goat').pts, s, off); return { x: c.x, z: c.z, r }; });
+/** Where the hill's trees have to make room beside its tracks: camps, name boards, the bus, the mast. [metres along, offset, radius]. */
+const ROOM: Record<string, [number, number, number][]> = { 'wild-goat': [[128, -14, 13], [118, -12, 9], [138, -12, 9], [13, 8, 7], [262, 8, 6]], 'wild-owl': [[13, 8, 7], [72, -8, 9], [112, 13, 12], [102, 12, 8], [122, 12, 8], [246, 7, 7], [280, 8, 6], [440, 17, 9]] };
+export const CLEARINGS = Object.entries(ROOM).flatMap(([id, l]) => l.map(([s, off, r]) => { const c = spot(wild(id).pts, s, off); return { x: c.x, z: c.z, r }; }));

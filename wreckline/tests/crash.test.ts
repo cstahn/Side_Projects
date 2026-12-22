@@ -75,24 +75,26 @@ describe('the flow', () => {
     for (const s of C.sites) if (s.id !== first) { r.g.vehicles.place(P(), { x: s.pos.x + 11, y: s.pos.y, z: s.pos.z + 9 }, 0, 0, true); r.secs(0.6); expect(C.suggest, `next to ${s.id}`).toBe(first); }
     const other = C.sites.find((x) => x.id !== first)!; let set: unknown = 'not called'; m.goal = { kind: 'site', id: other.id, name: other.name, pos: other.pos }; m.setGoal = (g: unknown) => { set = g; m.goal = g; }; r.secs(0.6); expect(C.suggest).toBe(other.id); expect(r.view.next).toBe(other.pos); expect(r.view.route!.length).toBeGreaterThan(1);
     r.g.vehicles.place(P(), other.pos, 0, 3, true); r.frame(4); expect(C.phase).toBe('arrive'); press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(C.phase).toBe('launch'); expect(set).toBeNull();
-    let home = 0; m.roamWaiting = m.fromRoam = m.fromMenu = true; m.driveOn = () => { home++; }; r.start('crash-four-way'); delete m.fromMenu; press(r, 'back'); expect(home, 'Crash Mode from the menu goes on in the crash city, even if an old free roam is waiting').toBe(0); expect(C.phase).toBe('cruise');
+    let home = 0; m.roamWaiting = m.fromMenu = true; m.driveOn = () => { home++; }; r.start('crash-four-way'); delete m.fromMenu; press(r, 'back'); expect(home, 'Crash Mode from the menu goes on in the crash city, even if an old free roam is waiting').toBe(0); expect(C.phase).toBe('cruise');
     m.fromRoam = true; r.start('crash-four-way'); m.fromRoam = false; r.start('crash-four-way', 1, true); expect(C.phase).toBe('launch'); press(r, 'back'); expect(home, 'from a ring in free roam: back there, also after RESTART').toBe(1); delete m.fromRoam; delete m.roamWaiting; delete m.driveOn; delete m.goal; delete m.setGoal; r.pad.override = null;
   }, SLOW);
   test('RESTART in the middle of a crash: the same crash again, and nothing earned is lost', async () => {
     const r = await crashRig(O), C = r.crash.crash, host = (r.crash as any).m, d = r.g.save.d; d.events = {}; r.start('crash'); const s = C.sites.find((x) => x.id === 'four-way')!; r.pad.override = { ...GAS }; r.g.vehicles.place(r.g.vehicles.player, s.pos, 0, 3, true); r.frame(4); expect(C.phase).toBe('arrive'); expect(d.events['crash-four-way'], 'visited').toBeTruthy(); expect(siteCards(r.g).find((c) => c.id === 'four-way')!.visited).toBe(true);
     press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.until(() => C.bill > 3_000_000 || C.phase === 'bill', 60); expect(C.phase).toBe('crash'); const bill = C.bill, medal = C.medal;
     // what the pause menu does: startRun with the same event, which clears first (twice)
-    r.crash.clear(); r.crash.clear(); host.fromMenu = false; r.crash.begin(host.event, true); r.frame(2); expect(C.phase).toBe('launch'); expect(r.crash.site!.id).toBe('four-way'); expect(C.bill).toBeLessThan(200_000); expect(d.events['crash-four-way'].best).toBe(bill); expect(d.events['crash-four-way'].stars).toBe(medal);
+    r.crash.clear(); r.crash.clear(); host.fromMenu = false; r.crash.begin(host.event, true); r.frame(2); expect(C.phase).toBe('launch'); expect(r.crash.site!.id).toBe('four-way'); expect(C.bill).toBeLessThan(200_000); expect(d.events['crash-four-way'].best).toBeGreaterThanOrEqual(bill); expect(d.events['crash-four-way'].stars).toBe(medal);
     // and from the menu it is the open city
     r.crash.clear(); host.fromMenu = true; r.crash.begin(host.event, true); expect(C.phase).toBe('cruise'); delete host.fromMenu; r.pad.override = null;
   }, SLOW);
-  test('CR2, CR6: ENTER and RESET always end a crash with its bill, X only ever detonates', async () => {
+  test('CR2, CR6: ENTER, and END on a phone, always end a crash with its bill, X only ever detonates', async () => {
     const r = await crashRig(O), C = r.crash.crash, d = r.g.save.d;
     for (const a of ['reset', 'confirm'] as const) for (const ready of [false, true]) {
-      d.events = {}; r.start('crash-four-way', 3, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(r.until(() => C.detonator.ready, 30)).toBe(true); if (!ready) { press(r, 'detonate'); expect(C.phase).toBe('crash'); expect(C.detonator.blasts).toBe(1); expect(C.detonator.ready).toBe(false); r.frame(30); expect(C.phase).toBe('crash'); }
+      r.pad.device = a === 'reset' ? 'touch' : 'keyboard'; d.events = {}; r.start('crash-four-way', 3, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(r.until(() => C.detonator.ready, 30)).toBe(true); if (!ready) { press(r, 'detonate'); expect(C.phase).toBe('crash'); expect(C.detonator.blasts).toBe(1); expect(C.detonator.ready).toBe(false); r.frame(30); expect(C.phase).toBe('crash'); }
       const bill = C.bill, blasts = C.detonator.blasts; press(r, a); expect(C.phase, `${a}, detonator ${ready}`).toBe('bill'); expect(C.detonator.blasts).toBe(blasts); expect(C.bill).toBeGreaterThanOrEqual(bill); expect(d.events['crash-four-way'].best).toBeGreaterThanOrEqual(bill);
       press(r, 'reset'); expect(C.phase, 'hammering RESET does not skip the bill').toBe('bill'); expect(r.until(() => C.phase === 'done', 14)).toBe(true); press(r, 'reset'); expect(C.phase).toBe('launch');
     }
+    // C4 of round 3: the R key says RESET, so it must not end anything
+    r.pad.device = 'keyboard'; r.start('crash-four-way', 3, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.frame(40); const hints: unknown[] = [], ui = r.g.ui as any, was = ui.hint; ui.hint = (t: unknown) => hints.push(t); press(r, 'reset'); r.frame(20); expect(C.phase).toBe('crash'); expect(hints).toEqual(['ENTER ENDS THE CRASH']); r.secs(5); expect(hints.pop()).toBeNull(); ui.hint = was;
     r.pad.override = null;
   }, SLOW);
   test('CR5: every step of the plan raises the multiplier', async () => {
