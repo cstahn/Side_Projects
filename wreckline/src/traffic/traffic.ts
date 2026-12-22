@@ -22,7 +22,7 @@ import { ahead, Lead, onLane, Pod, probe, rollTemper, type PathPoint, type Seen 
 
 // ---- population
 /** NEAR: new cars keep this distance (CLOSE when a building hides them for sure). SEEN: in plain view they must be this far. FAR: beyond it they are taken away. */
-const MAX = 26, CLOSE = 72, NEAR = 110, SEEN = 170, FAR = 220, THINK = 3;
+const MAX = 26, CLOSE = 72, NEAR = 110, SEEN = 170, FAR = 220, THINK = 3, /** At full speed both move out by this much, so that oncoming cars are there three seconds ahead instead of popping up in front of you. */ REACH = 100;
 /** Chance of each vehicle type. Types that the vehicles module does not know are skipped. */
 const MIX: Record<string, number> = { sedan: 32, hatch: 25, taxi: 15, van: 13, boxtruck: 8, bus: 5 };
 const HEAVY_EVERY = 38; // seconds between heavies, at least
@@ -458,8 +458,9 @@ export class Traffic implements ITraffic {
   }
   private get cap(): number { return Math.round(MAX * clamp(this.density, 0, 1.5)); }
 
+  private far = 0;
   private stream(dt: number): void {
-    const pl = this.g.vehicles.player; if (!pl) return; this.look();
+    const pl = this.g.vehicles.player; if (!pl) return; this.look(); this.far = REACH * clamp((pl.speed - 30) / 45, 0, 1);
     this.heavyT -= dt; this.spawnT -= dt; this.checkT -= dt;
     // one pod per step is checked for retirement
     if (this.pods.length) { this.turnOf = (this.turnOf + 1) % this.pods.length; if (this.retire(this.pods[this.turnOf], pl)) this.drop(this.turnOf, true); }
@@ -471,13 +472,13 @@ export class Traffic implements ITraffic {
         if (w < 0) break; this.drop(w, true);
       }
     }
-    if (this.spawnT <= 0 && this.pods.length < this.cap) { const front = this.g.rng.chance(pl.speed > 25 ? 0.6 : pl.speed > 10 ? 0.45 : 0); if (this.spawnOne(pl, front, NEAR, FAR - 8)) this.spawnT = 0.07; }
+    if (this.spawnT <= 0 && this.pods.length < this.cap) { const front = this.g.rng.chance(pl.speed > 25 ? 0.6 : pl.speed > 10 ? 0.45 : 0); if (this.spawnOne(pl, front, NEAR + this.far, FAR + this.far - 8)) this.spawnT = 0.07; }
   }
   private retire(p: Pod, pl: Vehicle): boolean {
     const v = p.v, P = v.pos, dx = P.x - pl.pos.x, dz = P.z - pl.pos.z, d = Math.hypot(dx, dz);
     if (!(d < 1e6) || P.y < this.L[p.lane.id].pts[0].y - 60) return true;
-    if (d > FAR + 80) return true;
-    if (d > FAR) return !this.visible(P, 1e4, 1.5, p.hz);
+    if (d > FAR + this.far + 80) return true;
+    if (d > FAR + this.far) return !this.visible(P, 1e4, 1.5, p.hz);
     if (p.loose) { let n = 0; for (const q of this.pods) if (q.loose) n++; const old = p.looseT > 20 || n > this.cap * 0.42; return old && d > (n > this.cap * 0.42 ? 45 : 80) && !this.visible(P, 400, 1.5, p.hz); }
     if (this.pods.length > this.cap && d > 60) return !this.visible(P, 400, 1.5, p.hz);
     if (this.blind[p.lane.id] && d > 70) return !this.visible(P, 400, 1.5, p.hz); // no need to watch it turn round
@@ -533,7 +534,7 @@ export class Traffic implements ITraffic {
       const dx = P.x - o.pos.x, dz = P.z - o.pos.z, d = Math.hypot(dx, dz), r = def.half.z + o.def.half.z; if (d < r + 9) return false;
       if (d < r + 24 && Math.abs(dz * D.x - dx * D.z) < 2.6) return false;
     }
-    if (!start && (dp < min ? !this.hidden(P, tall, def.half.z) : this.visible(P, SEEN, tall, def.half.z))) return false;
+    if (!start && (dp < min ? !this.hidden(P, tall, def.half.z) : this.visible(P, SEEN + this.far, tall, def.half.z))) return false;
     this.make(def, lane, s, P, D); return true;
   }
   private pickDef(): VehicleDef | null {

@@ -8,7 +8,7 @@ const HALO_V = /* glsl */`
     float mode=floor(iB.w), ph=fract(iB.w), k=1.;
     if(mode==1.) k=.55+.45*step(.18,fract(sin(floor(uTime*13.+ph*97.))*43758.5))*step(.3,fract(uTime*.37+ph)+.45);
     else if(mode==2.) k=step(.5,fract(uTime*.55+ph)); else if(mode==3.) k=.35+.65*step(.66,fract(uTime*1.1+ph));
-    vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5) k*=mix(.0,.7,uNight); k*=mix(.35,1.,min(uGlowK,1.))*max(1.,uGlowK*.8);
+    vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5){ k*=mix(.0,.7,uNight); /* warning lamps at road height must not become a ball of light in front of the bend they warn of */ k*=1.-.7*(1.-smoothstep(1.5,4.,iA.y-cameraPosition.y))*(1.-smoothstep(12.,55.,d)); } k*=mix(.35,1.,min(uGlowK,1.))*max(1.,uGlowK*.8);
     float far=smoothstep(520.,160.,d); k*=far; s*=1.+d*.0045; vK=k; vC=iB.rgb*k; vQ=position.xy*2.;
     c.xyz*=(d-min(.6,d*.25))/d; c.xy+=position.xy*2.*s*vec2(1.7,1.); gl_Position=projectionMatrix*c; if(k<.01||d<.4) gl_Position=vec4(2.,2.,2.,1.);
   }`;
