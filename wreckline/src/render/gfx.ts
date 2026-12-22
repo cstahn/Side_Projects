@@ -5,6 +5,7 @@ import { clamp, damp } from '../core/math';
 import { MAX_LIGHTS, midnight, U, type Variant } from './midnight';
 import { Glow } from './glow';
 import { Post } from './post';
+import { Pace } from './pace';
 import { createDome } from './skydome';
 
 const L_MAIN = 0, L_SHADOW = 1, L_FAR = 2, L_MIRROR = 3;
@@ -27,7 +28,7 @@ export class Gfx implements IGfx {
   private casters = new Set<THREE.Mesh>(); private farCasters = new Set<THREE.Mesh>();
   private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
   private farAt = new THREE.Vector3(1e9, 0, 0); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
-  private lights: Light[] = []; private slow = 0; private fast = 0; private size = new THREE.Vector2(); private lastT = 0;
+  private lights: Light[] = []; private pace = new Pace(); private size = new THREE.Vector2(); private lastT = 0;
   private lampData: Uint16Array | null = null; private lampTex: THREE.DataTexture | null = null; private lampW = 0; private lampH = 0; private lamps: (LampDef & { h: number; off?: boolean })[] = []; private lampB = { minX: 0, minZ: 0, tx: 1, tz: 1 };
 
   /** Test browsers draw on the processor: skip the smoothing there (add ?full to the address for final pictures). */
@@ -140,13 +141,11 @@ export class Gfx implements IGfx {
     this.pipe.run(.10 + P.boost * .30 + P.wreck * .2, 1 - P.boost * .016);
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
     const now = performance.now(), ms = this.lastT ? now - this.lastT : 16; this.lastT = now; this.stats.frameMs = damp(this.stats.frameMs, Math.min(ms, 200), 3, Math.min(realDt, .1)); this.stats.fps = 1000 / this.stats.frameMs; void t0;
-    if (this.autoScale) this.adapt(realDt);
+    if (this.autoScale) this.adapt(ms);
   }
-  /** Quietly trade pixels for smoothness. */
-  private adapt(dt: number): void {
-    const ms = this.stats.frameMs; this.slow = ms > 18.8 ? this.slow + dt : 0; this.fast = ms < 17.4 ? this.fast + dt : 0;
-    if (this.slow > 1.5) { this.slow = 0; if (this.scale > .62) { this.scale = Math.max(.6, this.scale - .1); this.resize(); } else if (this.quality !== 'low') { this.quality = this.quality === 'high' ? 'medium' : 'low'; this.scale = .85; this.resize(); } }
-    else if (this.fast > 12 && this.scale < 1) { this.fast = 0; this.scale = Math.min(1, this.scale + .05); this.resize(); }
+  /** Quietly trade pixels for smoothness, and take them back when there is room (pace.ts). */
+  private adapt(ms: number): void {
+    const p = this.pace; p.quality = this.quality; p.scale = this.scale; if (!p.step(ms)) return; this.quality = p.quality; this.scale = p.scale; this.resize();
   }
 }
 export const createGfx = (_g: Partial<Game>, canvas: HTMLCanvasElement) => new Gfx(canvas);
