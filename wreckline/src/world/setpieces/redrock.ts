@@ -146,7 +146,7 @@ class WaterTower extends Falling {
       }
       if ((this.drip -= dt) < 0) { this.drip = .09; const n = 7; for (let i = 0; i < n; i++) { const t = (i / n) * PI * 2 + this.wet * 2.3, x = this.hub.x + Math.cos(t) * this.r, z = this.hub.z + Math.sin(t) * this.r, p = { x, y: (this.g.world?.groundY?.(x, z) ?? this.hub.y) + .4, z }; if (h > .5) { this.g.props?.smashInRadius(p, 3.2 + h * .4, 7 + h * 2, this.by); if (i % 2) this.fx('splash', p, { power: .5 + h * .3, vel: { x: Math.cos(t) * speed * .5, y: 2, z: Math.sin(t) * speed * .5 } }); } } }
     }
-    if (this.wave) { this.wave.visible = k < 1; this.wave.setMatrixAt(0, M4(this.hub.x, this.hub.y - .1, this.hub.z, quat(), this.r, Math.max(.05, h), this.r)); this.wave.instanceMatrix.needsUpdate = true; }
+    if (this.wave) { this.wave.visible = k < .8; this.wave.setMatrixAt(0, M4(this.hub.x, this.hub.y - .1, this.hub.z, quat(), this.r, Math.max(.05, h), this.r)); this.wave.instanceMatrix.needsUpdate = true; }
     if (this.pool) { this.pool.visible = true; const q = Math.min(this.r, 30) * (this.wet > 14 ? Math.max(.35, 1 - (this.wet - 14) * .03) : 1); this.pool.setMatrixAt(0, M4(this.hub.x, this.hub.y + .06, this.hub.z, quat(), q, 1, q)); this.pool.instanceMatrix.needsUpdate = true; }
   }
 }
@@ -183,7 +183,7 @@ class Chimney extends Falling {
 const DECK = 11.5, HIGH = 4.5;
 interface Drop { m: Mover; from: { x: number; y: number; s: number; q: Q4 }; to: { x: number; y: number; s: number; q: Q4 }; wait: number; T: number; hit: boolean; tip?: boolean }
 class Trestle extends Falling {
-  private drops: Drop[] = []; private ramps: RAPIER.Collider[] = []; private last = 0; readonly top: number; private rampAt: [number, number, number, number][] = [];
+  private drops: Drop[] = []; private ramps: RAPIER.Collider[] = []; private last = 0; readonly top: number; private rampAt: [number, number, number, number][] = []; private guide: THREE.InstancedMesh | null = null;
   constructor(g: Game, a: Anchor) {
     super(g, a, 'Redrock & Back Railway', { cost: 3, radius: 200, breaker: true }); this.tough = 27; this.feet = [-15.4, 15.4].flatMap((x) => [-10, -3.5, 3.5, 10].map((s) => [x, s] as const)); const H = (this.top = a.length ?? 31), quarter = rot('y', PI / 2), R = g.physics.R;
     // what stands: rails run along local x. The middle four decks fall, the rest stays.
@@ -205,9 +205,11 @@ class Trestle extends Falling {
     this.movers = this.drops.map((d) => d.m); for (const d of this.drops) if (!d.T) d.T = Math.sqrt((2 * (d.from.y - d.to.y)) / 17);
     // one smooth wedge per ramp, hidden in the ground until the bridge is down
     for (const sg of [-1, 1]) { const pts: number[] = [], base = gy(sg * (4 + 2 * L)), top = base + .12 + 2 * Math.sin(slope) * DECK; for (const x of [-4.3, 4.3]) for (const [s, y] of [[sg * (4 + 2 * L + 1.6), base - .28], [sg * 4, top], [sg * 4, top - 1.2], [sg * (4 + 2 * L + 1.6), base - 1]] as const) { const p = this.toWorld(x, y, s); pts.push(p.x, p.y, p.z); } const d = R.ColliderDesc.convexHull(new Float32Array(pts)); if (!d) continue; const c = g.physics.world.createCollider(d.setFriction(.8).setCollisionGroups(g.physics.groups(Layer.SETPIECE, Layer.VEHICLE | Layer.DEBRIS))); g.physics.tag(c, this.ref); this.ramps.push(c); this.rampAt.push([sg * (4 + 2 * L), base, sg * 4, top]); }
+    // lit edges and chevrons, so everybody sees at once that the wreck can be driven
+    { const L: [V3, V3][] = []; for (const [s0, y0, s1, y1] of this.rampAt) { for (const x of [-4.5, 4.5]) L.push([this.toWorld(x, y0 + .25, s0), this.toWorld(x, y1 + .25, s1)]); for (let k = 0; k < 4; k++) { const t = .12 + k * .22, P = (x: number, u: number) => this.toWorld(x, y0 + (y1 - y0) * u + .16, s0 + (s1 - s0) * u); L.push([P(-2.4, t), P(0, t + .09)], [P(2.4, t), P(0, t + .09)]); } } this.guide = outline(g, L, .16, [255, 181, 46], 215); if (this.guide) { const f = this.guide.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; for (let i = 0; i < f.count; i++) f.setX(i, 1); this.root.add(this.guide); g.gfx.reflect(this.guide); } }
     const T = (x: number, y: number, s: number) => this.toWorld(x, y, s), G: [V3, V3][] = []; for (const s of [-4.7, 4.7]) G.push([T(-23, H - .9, s), T(23, H - .9, s)]); for (const x of bs) for (const s of [-1, 1]) G.push([T(x, foot(x) + .5, s * 13.4), T(x, H - 2, s * 4.4)]); this.finishBuild(G, .3);
   }
-  protected home(): void { for (const d of this.drops) { d.hit = false; this.put(d.m, d.from.x, d.from.y, d.from.s, d.from.q); } for (const c of this.ramps) c.setEnabled(false); this.last = 0; }
+  protected home(): void { for (const d of this.drops) { d.hit = false; this.put(d.m, d.from.x, d.from.y, d.from.s, d.from.q); } for (const c of this.ramps) c.setEnabled(false); if (this.guide) this.guide.visible = false; this.last = 0; }
   protected onWarn(): void { this.show(true); for (const m of this.movers) m.keep(); for (const x of [-15, 15]) { const p = this.toWorld(x, this.ground(x, 0) + 6, 0); this.fx('explosion', p, { power: .6 }); this.fx('splinters', p, { power: 2.4 }); this.say('explosion', p, .8); } this.quake(this.info.pos, .4); }
   protected onAction(): void { for (const m of this.movers) m.falling = true; this.say('collapse', this.toWorld(0, this.top, 0), 1); this.say('crane_groan', this.toWorld(0, this.top, 0), 1); }
   protected move(dt: number): void {
@@ -217,7 +219,7 @@ class Trestle extends Falling {
       if (d.tip) { const e = u * u * (1.6 - .6 * u); this.put(d.m, d.from.x + (d.to.x - d.from.x) * e, d.from.y + (d.to.y - d.from.y) * e, d.from.s + (d.to.s - d.from.s) * e, slerp(quat(), d.from.q, d.to.q, e)); } else this.put(d.m, d.from.x + (d.to.x - d.from.x) * u, d.from.y + (d.to.y - d.from.y) * u * u, d.from.s + (d.to.s - d.from.s) * u, slerp(quat(), d.from.q, d.to.q, k));
       if (u >= 1) this.down(d);
     }
-    if (this.phase === 'action') { this.t2 += dt; if (!all) this.crush(); else { for (const c of this.ramps) c.setEnabled(true); this.shove(); const at = { ...this.info.pos, y: this.info.pos.y + 1 }; this.quake(at, 1); this.land(at, 3); } } else if (this.last < 1.2) { this.last += dt; this.shove(); }
+    if (this.phase === 'action') { this.t2 += dt; if (!all) this.crush(); else { for (const c of this.ramps) c.setEnabled(true); if (this.guide) this.guide.visible = true; this.shove(); const at = { ...this.info.pos, y: this.info.pos.y + 1 }; this.quake(at, 1); this.land(at, 3); } } else if (this.last < 1.2) { this.last += dt; this.shove(); }
   }
   private t2 = 0;
   private down(d: Drop): void {

@@ -11,7 +11,9 @@ import type { Terrain } from '../terrain';
 import { candy } from './candy';
 import { glasshouse } from './glasshouse';
 import { hill } from './hill';
+import { redrock } from './redrock';
 import { ring } from './ring';
+import { rustwater } from './rustwater';
 import type { DistrictData } from './data';
 import type { RegionId } from './plan';
 
@@ -26,7 +28,7 @@ export interface DistrictModule {
   build(b: WorldBuilder, graph: LaneGraph, r: Rng): { steam: V3[] };
   /** Crash sites, races, collectibles, landmarks. */ data?: DistrictData;
 }
-export const DISTRICTS: DistrictModule[] = [glasshouse, ring, hill, candy];
+export const DISTRICTS: DistrictModule[] = [glasshouse, ring, hill, candy, rustwater, redrock];
 
 export const joinGraphs = (defs: RoadGraphDef[]): RoadGraphDef => {
   const nodes = new Map<string, RoadGraphDef['nodes'][number]>(); for (const d of defs) for (const n of d.nodes) { const o = nodes.get(n.id); if (o && Math.hypot(o.x - n.x, o.z - n.z) > 1) console.warn(`joinGraphs: two districts use node id "${n.id}" for different places`); nodes.set(n.id, { ...o, ...n }); }

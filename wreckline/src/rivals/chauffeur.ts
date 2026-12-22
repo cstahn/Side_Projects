@@ -21,9 +21,12 @@ const HANDS: Driver = { ...DRIVERS.nana, name: 'Chauffeur', tag: 'BOT', skill: {
 export class Chauffeur {
   readonly out: DriveInput = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 };
   private foot = 0; r: Rival | null = null; private base: Vehicle | null = null; private open: OpenRace | null = null; private entry: Entry | null = null; private n = 0;
+  /** It cannot get out of this alone: whoever uses it should press reset. */ helpless = false; private field: Field | null = null;
   constructor(private g: Game) {}
+  /** The rivals' field, except that nobody but the player may put the player's car back on the road. */
+  private get view(): Field { return (this.field ??= Object.create(this.g.rivals, { hopeless: { value: () => { this.helpless = true; } } }) as Field); }
   /** The brain sees the real car, but its own pedals. */
-  private seat(): Rival { const v = this.g.vehicles.player; if (this.r && this.base === v) return this.r; this.base = v; const body = Object.create(v, { input: { value: this.out, writable: true, enumerable: true } }) as Vehicle, r = (this.r = new Rival(this.g.rivals as unknown as Field, HANDS, v.id, 9)); r.begin(body); return r; }
+  private seat(): Rival { const v = this.g.vehicles.player; if (this.r && this.base === v) return this.r; this.base = v; const body = Object.create(v, { input: { value: this.out, writable: true, enumerable: true } }) as Vehicle, r = (this.r = new Rival(this.view, HANDS, v.id, 9)); r.begin(body); return r; }
   drop(): void { this.r = null; this.base = null; this.open = null; this.entry = null; }
   race(open: OpenRace, entry: Entry): void { this.drop(); this.open = open; this.entry = entry; const r = this.seat(); r.way = new Way(open, entry, tasteOf('bot', 5), false, SLOPPY.bot); if (r.way.begin(r.vehicle)) r.onto(r.way); }
   /** No goal: along the lanes at about this speed. */
@@ -39,5 +42,5 @@ export class Chauffeur {
     if (o.boost && (v as Car).shotMode && ((v as Car).boostHeld || (v as Car).shotT > 0)) o.boost = false; // a shot wants a fresh press
   }
   /** The car was put somewhere else. */
-  moved(): void { const r = this.r; if (!r) return; r.calm(); r.pilot.reset(); r.fresh = 1; r.cruise.stray(); if (r.way) { r.way.plan(r.vehicle, 'back'); r.onto(r.way); } }
+  moved(): void { const r = this.r; this.helpless = false; if (!r) return; r.calm(); r.pilot.reset(); r.fresh = 1; r.cruise.stray(); if (r.way) { r.way.lost = 0; r.way.plan(r.vehicle, 'back'); r.onto(r.way); } }
 }

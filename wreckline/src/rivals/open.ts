@@ -70,12 +70,14 @@ export class OpenRace {
 }
 
 // ------------------------------------------------------------------ one driver's own way through it
+/** Some checkpoints lie on a shortcut: then even the most careful driver has to take it. */
+const ANY: Taste = { cut: () => 1.5 };
 const RULE = new Ruler();
 export const newWhere = (strip: Strip): Where => ({ strip, s: 0, side: 0, d: 0, lap: 0, total: 0, best: 0, off: false, offT: 0, ver: 0, look: 0 });
 /** The strip a driver is on: from a little behind the car, through the next checkpoint, to the one after. Grows as checkpoints fall; planned anew when thrown off it. */
 export class Way {
   strip: Strip | null = null; at: Where | null = null; /** Checkpoints still to take, in this driver's order. */ order: number[] = []; /** Where the planned ones lie on the strip. */ marks: { cp: number; s: number }[] = []; /** Shortcuts on the strip. */ cuts: { cut: Cut; s0: number; s1: number }[] = [];
-  /** How often it had to think again, and why the last time. */ plans = 0; why = ''; /** ms the last plan took. */ ms = 0;
+  /** How often it had to think again, and why the last time. */ plans = 0; why = ''; /** ms the last plan took. */ ms = 0; /** Seconds beside the road, over several plans: past about six it is not coming back by itself. */ lost = 0;
   /** Metres the last growth cut off at the back, so that a driver can carry over what it knew. -1 = everything is new. */ shifted = -1;
   private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; /** Standing off the road (beach, roof, yard): begin here. */ private head: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0;
   constructor(readonly race: OpenRace, readonly entry: Entry, public taste: Taste, /** Leave out the racing line. */ private plain = false, /** How badly it plans a scramble. */ private sloppy = 0) {}
@@ -96,17 +98,17 @@ export class Way {
   }
   private project(v: Vehicle, dt: number): void {
     const S = this.strip!, a = this.at!; let q = RULE.project(S, v.pos.x, v.pos.z, a.s); if (q.err > 2.5) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, a.s - 50), Math.min(S.len, a.s + 70)); a.s = a.d = q.s; a.side = q.side; a.total = this.entry.total; a.best = this.entry.best; a.lap = this.entry.lap - 1;
-    a.off = Math.abs(q.side) > S.read(S.half, q.s) + 2.5 || q.err > 4; a.offT = a.off ? a.offT + dt : 0;
+    a.off = Math.abs(q.side) > S.read(S.half, q.s) + 2.5 || q.err > 4; a.offT = a.off ? a.offT + dt : 0; this.lost = a.off || Math.abs(q.side) > S.read(S.half, q.s) + 1 ? this.lost + dt : Math.max(0, this.lost - dt * 3);
   }
   /** From scratch, from where the car is. */
   plan(v: Vehicle, why: string): boolean {
     const t0 = performance.now(), N = this.race.nav, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230); this.cool = 1.1; this.why = why; this.plans++; if (!s || !this.order.length) return false;
-    const goal = this.race.cps[this.order[0]].goal, r = N.find(s, goal, this.taste, v.speed) ?? N.find(s, goal, {}, v.speed); if (!r) return false; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
+    const goal = this.race.cps[this.order[0]].goal, r = N.find(s, goal, this.taste, v.speed) ?? N.find(s, goal, ANY, v.speed); if (!r) return false; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
     this.further(); this.build(); this.at ??= newWhere(this.strip!); this.at.strip = this.strip!; this.at.s = RULE.scan(this.strip!, v.pos.x, v.pos.z, 0, Math.min(90, this.strip!.len)).s; this.at.offT = 0; this.at.off = false; this.ms = performance.now() - t0; return true;
   }
   /** The leg after the ones on the strip, or a run-out behind the flag. */
   private further(): void {
-    if (!this.open) return; const N = this.race.nav, k = this.marks.length, from = { edge: this.roads[this.roads.length - 1], s: this.s1, side: 0, dist: 0 }; const last = k >= this.order.length, r = last ? N.onward(from.edge, from.s, 170) : N.find(from, this.race.cps[this.order[k]].goal, this.taste, Infinity); if (last) this.open = false; if (!r) { this.open = false; return; }
+    if (!this.open) return; const N = this.race.nav, k = this.marks.length, from = { edge: this.roads[this.roads.length - 1], s: this.s1, side: 0, dist: 0 }; const last = k >= this.order.length, r = last ? N.onward(from.edge, from.s, 170) : N.find(from, this.race.cps[this.order[k]].goal, this.taste, Infinity) ?? N.find(from, this.race.cps[this.order[k]].goal, ANY, Infinity); if (last) this.open = false; if (!r) { this.open = false; return; }
     for (let i = 1; i < r.edges.length; i++) this.roads.push(r.edges[i]); this.s1 = r.s1; if (!last) { this.marks.push({ cp: this.order[k], s: 0 }); this.tail = r.tail; if (r.tail) this.open = false; }
   }
   private grow(): void {

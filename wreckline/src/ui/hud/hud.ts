@@ -201,7 +201,7 @@ export class Hud {
     const intro = v.phase === 'intro' || v.phase === 'countdown', pile = v.mode === 'pileup' && !C, times = pile ? /\(x(\d+)\)/.exec(v.objective) : null, onBill = pile && v.objective.startsWith('$'); this.scoreLbl.set(pile ? 'DAMAGE BILL' + (times ? ' x' + times[1] : '') : 'SCORE'); this.scoreBig.set(pile); this.preCls.set(intro);
     this.flashOn.set((v.mode === 'roam' || race || C?.phase === 'cruise') && !intro);
     // the objective is read once in a race and then gets out of the way; elsewhere it stays while it is true
-    if (v.objective !== this.objText) { this.objText = v.objective; this.objLeft = race ? 6 : 1e9; if (v.objective) this.objT.set(v.objective); } if (v.phase === 'play') this.objLeft -= 0.12; this.objOn.set(!!v.objective && !intro && !onBill && !this.crashing && v.phase === 'play' && this.objLeft > 0);
+    if (v.objective !== this.objText) { this.objText = v.objective; this.objLeft = race || v.mode === 'arena' ? 6 : 1e9; if (v.objective) this.objT.set(v.objective); } if (v.phase === 'play') this.objLeft -= 0.12; this.objOn.set(!!v.objective && !intro && !onBill && !this.crashing && v.phase === 'play' && this.objLeft > 0);
     this.introOn.set(intro && !!v.title); if (intro) { this.inA.set({ race: v.race ? { circuit: 'CIRCUIT', sprint: 'SPRINT', scramble: 'SCRAMBLE', duel: 'DUEL' }[v.race.type] : 'RACE', arena: 'DEMOLITION ARENA', pileup: 'CRASH', roam: 'FREE ROAM' }[v.mode]); this.inB.set(v.title.toUpperCase()); this.inC.set(v.objective); }
     // standings: leader, then the people around you
     const S = v.standings, show = S.length > 1 && !intro && !C; this.standOn.set(show);

@@ -4,7 +4,7 @@
  *                steps and along the boulevard, and lies down across the seaward lanes. Everything on the way counts for whoever fired it.
  *   cone-*       THE LAST SCOOP: sixteen metres of ice cream fall off a roof. The waffle rolls in a circle round its own tip (cones do),
  *                the scoops run off along the road, and wherever something lands the road stays slippery.
- *   boardwalk-*  wooden deck in sections that fall into the sea one after the other: behind you, and then after you.
+ *   boardwalk-*  (west, east, plank) wooden deck in sections that fall into the sea one after the other: behind you, and then after you.
  * All of them can be fired from anywhere with g.setpieces.fire(id, by), by a hard enough hit, or by an explosion next to them.
  */
 import * as THREE from 'three';
@@ -198,10 +198,10 @@ interface Part { x: number; y: number; z: number; head: number; pitch: number; b
 export class Boardwalk extends Seaside {
   readonly parts: Part[] = []; private hi: THREE.InstancedMesh | null; private lo: THREE.InstancedMesh | null; private long: boolean; private dirty = true; private look = 0; private falling = 0; private landedT = -1; private doomed = new Map<ActorId, number>();
   constructor(g: Game, a: Anchor) {
-    super(g, a, a.id.endsWith('plank') ? 'The Long Plank' : 'Pier Forecourt', 1, a.id.endsWith('plank') ? 150 : 110); this.long = a.id.endsWith('plank'); this.near = 9; this.tough = 1e9; const R = g.physics.R, w = g.physics.world;
+    super(g, a, a.id.endsWith('plank') ? 'The Long Plank' : a.id.endsWith('west') ? 'Forecourt West' : 'Forecourt East', 1, a.id.endsWith('plank') ? 150 : 95); this.long = a.id.endsWith('plank'); this.near = 9; this.tough = 1e9; const R = g.physics.R, w = g.physics.world;
     const put = (x: number, y: number, z: number, head: number, pitch: number) => { const body = w.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y, z).setRotation(quat(head, pitch, 0, 0))), c = w.createCollider(R.ColliderDesc.cuboid(6.5, .3, 4.15).setTranslation(0, -.3, 0).setFriction(.8).setCollisionGroups(g.physics.groups(Layer.SETPIECE, Layer.VEHICLE | Layer.DEBRIS)), body); g.physics.tag(c, this.ref); for (const s of this.long ? [-1, 1] : []) { const rail = w.createCollider(R.ColliderDesc.cuboid(.1, .6, 4.1).setTranslation(s * 6.4, .6, 0).setFriction(.3).setCollisionGroups(g.physics.groups(Layer.SETPIECE, Layer.VEHICLE)), body); g.physics.tag(rail, this.ref); } this.parts.push({ x, y, z, head, pitch, body, at: -1, t: 0, vy: 0, dy: 0, py: 0, tilt: 0, ptilt: 0, ta: x * 1.7 + z, gone: false, near: true }); };
     if (this.long) { let L = 0; const cum = PLANK.map((p, i) => (i ? (L += Math.hypot(p.x - PLANK[i - 1].x, p.z - PLANK[i - 1].z)) : 0)), n = Math.round(L / 8), at = (s: number): V3 => { let i = 1; while (i < cum.length - 1 && cum[i] < s) i++; const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1]), a0 = PLANK[i - 1], b0 = PLANK[i]; return v3(a0.x + (b0.x - a0.x) * t, a0.y + (b0.y - a0.y) * t, a0.z + (b0.z - a0.z) * t); }; for (let i = 0; i < n; i++) { const m = at(((i + .5) * L) / n), p = at((i * L) / n), q = at(((i + 1) * L) / n), l = Math.hypot(q.x - p.x, q.z - p.z); put(m.x, m.y, m.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)), Math.atan2(q.y - p.y, l)); } }
-    else for (const [x, z] of FORECOURT) put(x, DECK, z, 0, 0);
+    else for (const [x, z] of FORECOURT) if (x < 60 === a.id.endsWith('west')) put(x, DECK, z, 0, 0);
     this.hi = inst(g, 'cc_deck', this.parts.length); this.lo = inst(g, 'cc_deck_lo', this.parts.length, false); this.outline = inst(g, 'cc_deck_g', this.parts.length, false);
   }
   protected override gap(p: V3): number { let d = 1e9; for (const q of this.parts) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); return d; }
@@ -233,7 +233,7 @@ export class Boardwalk extends Seaside {
   /** How many sections still stand. */ get standing(): number { let n = 0; for (const p of this.parts) if (!p.gone) n++; return n; }
   draw(alpha: number): void {
     const hi = this.hi, lo = this.lo; if (hi) { const cam = this.g.gfx.camera.position; if (++this.look % 12 === 0) for (const p of this.parts) { const n = (cam.x - p.x) ** 2 + (cam.z - p.z) ** 2 < 75 * 75; if (n !== p.near) { p.near = n; this.dirty = true; } }
-      if (this.dirty) { this.dirty = this.phase === 'action' || this.phase === 'landed' ? this.parts.some((p) => p.vy !== 0 && p.dy !== p.py) : false; this.parts.forEach((p, i) => { TV.set(p.x, p.y + p.py + (p.dy - p.py) * alpha, p.z); const t = p.ptilt + (p.tilt - p.ptilt) * alpha, q = quat(p.head, p.pitch + t, t * .6, 0); Q1.set(q.x, q.y, q.z, q.w); M1.compose(TV, Q1, ONE); hi.setMatrixAt(i, p.near || !lo ? M1 : M0); lo?.setMatrixAt(i, p.near ? M0 : M1); }); hi.instanceMatrix.needsUpdate = true; if (lo) lo.instanceMatrix.needsUpdate = true; } }
+      if (this.dirty) { this.dirty = this.phase === 'action' || this.phase === 'landed' ? this.parts.some((p) => p.vy !== 0 && p.dy !== p.py) : false; let a = 0, z = 0; this.parts.forEach((p) => { TV.set(p.x, p.y + p.py + (p.dy - p.py) * alpha, p.z); const t = p.ptilt + (p.tilt - p.ptilt) * alpha, q = quat(p.head, p.pitch + t, t * .6, 0); Q1.set(q.x, q.y, q.z, q.w); M1.compose(TV, Q1, ONE); if (p.near || !lo) hi.setMatrixAt(a++, M1); else lo.setMatrixAt(z++, M1); }); hi.count = a; hi.visible = a > 0; hi.instanceMatrix.needsUpdate = true; if (lo) { lo.count = z; lo.visible = z > 0; lo.instanceMatrix.needsUpdate = true; } } }
     this.pulse((m) => this.parts.forEach((p, i) => { const q = quat(p.head, p.pitch, 0, 0); Q1.set(q.x, q.y, q.z, q.w); m.setMatrixAt(i, M1.compose(TV.set(p.x, p.y, p.z), Q1, ONE)); }));
   }
 }

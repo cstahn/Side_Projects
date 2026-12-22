@@ -62,7 +62,7 @@ export class Challenge {
   /** Stop in a green ring, or press the lights in it, to start its event. Racing through means nothing; nor does it while a side task runs. */
   private rings(dt: number): void {
     const g = this.m.g, me = g.vehicles.player; let at: StartLine | null = null; if (!g.tasks.current) for (const s of this.starts) if (s.open && Math.abs(me.pos.x - s.pos.x) < RING && Math.abs(me.pos.z - s.pos.z) < RING && Math.abs(me.pos.y - s.pos.y) < 4) { at = s; break; }
-    if (at !== this.inside) { this.inside = at; this.inT = 0; if (at && this.out) { g.ui.hint(`${at.name.toUpperCase()}: PRESS LIGHTS TO RACE`); g.audio.play('ui_tap', { vol: 0.6 }); } else g.ui.hint(null); if (!at) this.out = true; } if (!at || !this.out) return;
+    if (at !== this.inside) { this.inside = at; this.inT = 0; if (at && this.out) { g.ui.hint(`${at.name.toUpperCase()}: PRESS LIGHTS TO RACE`); g.audio.play('ui_tap', { vol: 0.6 }); } else g.ui.hint(null); } if (!at) this.out = true; if (!at || !this.out) return;
     this.inT = me.speed < 5 && !me.wrecked ? this.inT + dt : 0; if (this.inT > 0.7) this.begin_(at);
   }
   private begin_(s: StartLine): void { this.out = false; this.inside = null; this.m.g.ui.hint(null); this.want = { id: s.id }; }

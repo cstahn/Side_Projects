@@ -16,6 +16,10 @@ export type P2 = readonly [number, number];
 export type VariantId = 'world' | 'road' | 'terrain';
 const VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
 export const CHUNK = 160;
+/** From these distances on, shapes are left out that would cover less than 16, 32, 48 pixels or be thinner than 0.6 of one (glowing ones stay longer). */
+export const SIZE_AT = [60, 120, 220] as const;
+/** Is a shape with this surface and this length worth drawing from d metres away? One pixel is about d / 600 metres wide. */
+export const worth = (area: number, length: number, d: number, glows = false): boolean => { const p = d / 600, k = glows ? 5 : 1; return area * k >= Math.min(48, d * 0.27) * p * p && area * k >= 0.6 * p * length; };
 /** Beyond a few hundred metres everything in a square this big is drawn as one silhouette. */
 export const FAR_TILE = 480;
 
@@ -45,6 +49,23 @@ class Sink {
     while (this.n + o.n > this.cap) this.grow(); const b = this.n; this.pos.set(o.pos.subarray(0, o.n * 3), b * 3); this.nrm.set(o.nrm.subarray(0, o.n * 4), b * 4); this.col.set(o.col.subarray(0, o.n * 4), b * 4); this.mat.set(o.mat.subarray(0, o.n * 4), b * 4); this.uv.set(o.uv.subarray(0, o.n * 2), b * 2); this.col2.set(o.col2.subarray(0, o.n * 4), b * 4); this.n += o.n;
     const add = (dst: Uint32Array, n: number, src: Uint32Array, m: number): Uint32Array => { if (n + m > dst.length) { const q = new Uint32Array((n + m) * 2); q.set(dst.subarray(0, n)); dst = q; } for (let i = 0; i < m; i++) dst[n + i] = src[i] + b; return dst; };
     this.mass = add(this.mass, this.nm, o.mass, o.nm); this.nm += o.nm; this.det = add(this.det, this.nd, o.det, o.nd); this.nd += o.nd;
+  }
+  /**
+   * Order for drawing: shapes that matter from far away first, small ones later, `detail` last, so one draw range is one level of detail.
+   * A shape = triangles that share corners (a wall, a kerb, a pipe); what counts is its whole surface. Writes the new index list and
+   * returns the old number of every vertex. Vertices move along with their shapes, which also keeps the baked file small.
+   */
+  sorted(idx: Uint16Array | Uint32Array): { from: Uint32Array; lods: [number, number, number]; big: number } {
+    const n = this.n, up = new Uint32Array(n), P = this.pos, M = this.mat, { mass, det, nm, nd } = this; for (let i = 0; i < n; i++) up[i] = i;
+    const root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, join = (a: number, b: number): void => { a = root(a); b = root(b); if (a < b) up[b] = a; else if (b < a) up[a] = b; };
+    for (const [I, c] of [[mass, nm], [det, nd]] as const) for (let k = 0; k < c; k += 3) { join(I[k], I[k + 1]); join(I[k], I[k + 2]); }
+    const size = new Float32Array(n), lo = new Float32Array(n * 3).fill(1e9), hi = new Float32Array(n * 3).fill(-1e9), last = new Uint8Array(n); for (let i = 0; i < n; i++) { const r = root(i) * 3; for (let e = 0; e < 3; e++) { const x = P[i * 3 + e]; if (x < lo[r + e]) lo[r + e] = x; if (x > hi[r + e]) hi[r + e] = x; } } for (let k = 0; k < nd; k += 3) last[root(det[k])] = 1;
+    for (let k = 0; k < nm; k += 3) { const a = mass[k] * 3, b = mass[k + 1] * 3, c = mass[k + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; size[root(mass[k])] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; }
+    // level 0 = seen from anywhere ... 3 = only up close, 4 = detail
+    const level = new Uint8Array(n), count = [0, 0, 0, 0, 0]; for (let i = 0; i < n; i++) { const r = root(i); if (r === i) { const g = M[i * 4] === Kind.GLOW, a = size[i] * (M[i * 4] === Kind.WINDOW ? 2 : 1), l = Math.hypot(hi[i * 3] - lo[i * 3], hi[i * 3 + 1] - lo[i * 3 + 1], hi[i * 3 + 2] - lo[i * 3 + 2]); level[i] = last[i] ? 4 : worth(a, l, SIZE_AT[2], g) ? 0 : worth(a, l, SIZE_AT[1], g) ? 1 : worth(a, l, SIZE_AT[0], g) ? 2 : 3; } else level[i] = level[r]; count[level[i]]++; }
+    const at = [0, 0, 0, 0, 0], to = new Uint32Array(n), from = new Uint32Array(n); for (let l = 1; l < 5; l++) at[l] = at[l - 1] + count[l - 1]; for (let i = 0; i < n; i++) { const j = at[level[i]]++; to[i] = j; from[j] = i; }
+    let w = 0, big = 0; const lods: [number, number, number] = [0, 0, 0]; for (let l = 0; l < 5; l++) { for (const [I, c] of [[mass, nm], [det, nd]] as const) for (let k = 0; k < c; k += 3) if (level[I[k]] === l) { idx[w++] = to[I[k]]; idx[w++] = to[I[k + 1]]; idx[w++] = to[I[k + 2]]; } if (l < 3) lods[2 - l] = w; else if (l === 3) big = w; }
+    return { from, lods, big };
   }
   grow(): void {
     this.cap *= 2; const c = this.cap;
@@ -127,7 +148,9 @@ const DEPTH = 12;
 export interface BoxOpts { bevel?: number; top?: Mat; bottom?: boolean; aoBase?: number; solid?: SurfaceKind; rx?: number; rz?: number; skipTop?: boolean; skipBack?: boolean }
 export interface ExtrudeOpts { top?: Mat | null; aoBase?: number; aoTop?: number; smooth?: number; uOff?: number; solid?: SurfaceKind; vZero?: number; skip?: (i: number) => boolean; aoRise?: number; /** Window bay width in metres: every long wall gets a whole number of bays. */ bay?: number }
 
-export interface FinishedChunk { variant: VariantId; geometry: THREE.BufferGeometry; massCount: number; fullCount: number; center: THREE.Vector3; far: boolean; /** Silhouette of this 480 m tile, shown instead of its chunks when far away. */ tile: [number, number] | null }
+export interface FinishedChunk { variant: VariantId; geometry: THREE.BufferGeometry; massCount: number; fullCount: number; /** Number of indices that still matter from SIZE_AT[0], [1], [2] metres away. */ lods: [number, number, number]; center: THREE.Vector3; far: boolean; /** Silhouette of this 480 m tile, shown instead of its chunks when far away. */ tile: [number, number] | null }
+/** Chunks of a baked map, unpacked one by one in any order. `whole` = silhouettes and skylines: needed from everywhere. */
+export interface BakedChunks { triangles: number; parts: { x0: number; x1: number; z0: number; z1: number; whole: boolean; get(): FinishedChunk }[] }
 export class WorldBuilder {
   readonly sinks = new Map<string, Sink>();
   readonly lamps: LampDef[] = [];
@@ -371,7 +394,7 @@ export class WorldBuilder {
   groundTiles(): [number, Int16Array][] { const o: [number, Int16Array][] = []; this.tiles?.forEach((t, i) => { if (t) o.push([i, t]); }); return o; }
   setGroundTiles(l: readonly [number, Int16Array][]): void { this.tiles = new Array(4 * TOFF * TOFF).fill(null); for (const [i, t] of l) this.tiles[i] = t; }
   /** Set by bake.ts: the finished geometry comes from the file. */
-  baked: { triangles: number; chunks: Generator<FinishedChunk> } | null = null;
+  baked: BakedChunks | null = null;
   /** Top of the drivable ground at street level (decks and roofs do not count): land, roads and declared patches. Two array reads once baked. */
   readonly groundY = (x: number, z: number): number => {
     const T = this.tiles; if (!T) return this.groundExact(x, z);
@@ -441,19 +464,19 @@ export class WorldBuilder {
   /** Geometry per chunk. `massCount` = number of indices to draw when far away (big shapes only). */
   finish(): FinishedChunk[] { return [...this.finishSteps()]; }
   *finishSteps(): Generator<FinishedChunk> {
-    if (this.baked) { yield* this.baked.chunks; return; }
+    if (this.baked) { for (const p of this.baked.parts) yield p.get(); return; }
     this.tidy();
     for (const s of this.sinks.values()) {
       if (!s.nm && !s.nd) continue;
-      const g = new THREE.BufferGeometry(), n = s.n, idx = n > 65535 ? new Uint32Array(s.nm + s.nd) : new Uint16Array(s.nm + s.nd); idx.set(s.mass.subarray(0, s.nm)); idx.set(s.det.subarray(0, s.nd), s.nm);
-      const pos = s.pos.slice(0, n * 3);
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(s.nrm.slice(0, n * 4), 4, true));
-      g.setAttribute('aCol', new THREE.BufferAttribute(s.col.slice(0, n * 4), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(s.mat.slice(0, n * 4), 4, false));
-      g.setAttribute('uv', new THREE.BufferAttribute(s.uv.slice(0, n * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(s.col2.slice(0, n * 4), 4, false));
+      const g = new THREE.BufferGeometry(), n = s.n, idx = n > 65535 ? new Uint32Array(s.nm + s.nd) : new Uint16Array(s.nm + s.nd), { from, lods, big } = s.sorted(idx);
+      const pick = <T extends Buf>(a: T, w: number): T => { const o = new (a.constructor as new (k: number) => T)(n * w); for (let i = 0, k = 0; i < n; i++) { const q = from[i] * w; for (let e = 0; e < w; e++) o[k++] = a[q + e]; } return o; }, pos = pick(s.pos, 3);
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(pick(s.nrm, 4), 4, true));
+      g.setAttribute('aCol', new THREE.BufferAttribute(pick(s.col, 4), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(pick(s.mat, 4), 4, false));
+      g.setAttribute('uv', new THREE.BufferAttribute(pick(s.uv, 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(pick(s.col2, 4), 4, false));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1], z = pos[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
       g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); const c = g.boundingBox.getCenter(new THREE.Vector3()); g.boundingSphere = new THREE.Sphere(c, c.distanceTo(g.boundingBox.max));
-      yield { variant: s.variant, geometry: g, massCount: s.nm, fullCount: s.nm + s.nd, center: c, far: s.cx >= 100000, tile: s.cx >= 200000 ? [s.cx - 200064, s.cz] : null };
+      yield { variant: s.variant, geometry: g, massCount: big, fullCount: s.nm + s.nd, lods, center: c, far: s.cx >= 100000, tile: s.cx >= 200000 ? [s.cx - 200064, s.cz] : null };
     }
   }
   /** Free the working memory. The builder still answers groundY afterwards. */
@@ -473,9 +496,8 @@ export class WorldBuilder {
     yield this.colliderDefs.length;
   }
   /** Hand the recorded props to the destruction module and link lamps to them. */
-  placeProps(g: Pick<Game, 'props'>): void {
-    for (const p of this.props) { const i = g.props.add(p.type, { x: p.x, y: p.y, z: p.z }, p.heading, p.scale, p.tint); if (p.lights) for (const l of p.lights) l.prop = i; }
-  }
+  placeProps(g: Pick<Game, 'props'>): void { for (const _ of this.propSteps(g)) void _; }
+  *propSteps(g: Pick<Game, 'props'>): Generator<number> { let n = 0; for (const p of this.props) { const i = g.props.add(p.type, { x: p.x, y: p.y, z: p.z }, p.heading, p.scale, p.tint); if (p.lights) for (const l of p.lights) l.prop = i; if (++n % 300 === 0) yield n; } }
 }
 
 // ------------------------------------------------------------------ small maths

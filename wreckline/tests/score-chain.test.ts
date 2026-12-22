@@ -94,7 +94,7 @@ describe('bank, fumble', () => {
   });
   test('bigger chains really are shorter in play', () => {
     const f = fake(); f.step(); for (const k of ['task', 'gate', 'billboard', 'jump', 'spin', 'powerup', 'grind', 'air', 'draft', 'oncoming', 'heavy'] as const) f.score.action(k, k, 100);
-    expect(f.score.chain.mult).toBe(11); f.secs(3.7); expect(f.score.chain.active).toBe(true); f.secs(0.2); expect(f.score.total).toBe(6050);
+    expect(f.score.chain.mult).toBe(9.5); f.secs(3.8); expect(f.score.chain.active).toBe(true); f.secs(0.3); expect(f.score.total).toBe(5225); // eleven kinds: full steps up to x8, half steps after that
   });
   test('bank(true) at the end of a run pays in full', () => { const f = fake(); f.step(); f.score.action('task', 'X', 100); f.score.bank(true); expect(f.score.total).toBe(100); });
 });

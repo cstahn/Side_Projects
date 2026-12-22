@@ -15,6 +15,7 @@ import { buildGround, RW, type Own } from './rustwater-ground';
 import { Look, Pics, Screen, type AtlasRect } from './looks';
 import { boxShip, freighter, market, maze, quayside, railYard, rowsOfBoxes, stsLamps, warehouses } from './rustwater-port';
 import { breakers, bridgeFrame, depot, dryDockYard, flareStack, harbour, saltWorks } from './rustwater-south';
+import { streetside } from './rustwater-street';
 import type { DistrictModule } from './index';
 
 /** Driveways, jump lines, alley mouths: x, z, width along x, depth along z. No lamps and no street furniture here. */
@@ -34,10 +35,11 @@ export const rustwater: DistrictModule = {
     const kit = new Kit(b, r); for (const [x, z, w, d] of CLEAR) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2));
     const own = buildGround(b, g, r);
     maze(b, kit, r); warehouses(b, kit, r); railYard(b, r); market(b, kit); freighter(b, kit); boxShip(b, kit); quayside(b, r); rowsOfBoxes(b);
-    bridgeFrame(b, kit); dryDockYard(b, kit, r); breakers(b, kit, r); depot(b, kit); saltWorks(b, kit, r); harbour(b, kit, r); flareStack(b); overhead(b, kit, own); kerbside(b, own, r);
+    bridgeFrame(b, kit); dryDockYard(b, kit, r); breakers(b, kit, r); depot(b, kit); saltWorks(b, kit, r); harbour(b, kit, r); flareStack(b); overhead(b, kit, own); { const q = streetside(b, kit, own, g, r); if (q.skipped.length) console.warn(`rustwater: no room for ${q.skipped.join('; ')}`); } kerbside(b, own, r);
     for (const [x, z] of FUSES) for (const k of [-0.45, 0.45]) put(b, 'barrel', x + k * 0.3, z + k);
     for (const c of BILLBOARDS) put(b, 'billboard_small', c.pos.x, c.pos.z, c.heading ?? 0, { y: c.pos.y }); line(b, 'fence_chain', -712.5, -131, -712.5, -125, 3.1, Math.PI / 2); line(b, 'fence_chain', -598, 638.4, -586, 638.4, 3.1, Math.PI);
-    if (!b.spawns.start) b.spawn('start', QX + 4, 60, 0); b.spawn('rustwater', QX + 4, 60, 0); // 'start' only when we are built alone b.spawn('rw_bridge', QX + 2, 40, Math.PI); b.spawn('rw_quay', QX, 420, 0); b.spawn('rw_market', -684, 50, -Math.PI / 2); b.spawn('rw_dock', DOCK.x0 - 22, 349, -Math.PI / 2); b.spawn('rw_depot', -800, 444, -Math.PI / 2);
+    if (!b.spawns.start) b.spawn('start', QX + 4, 60, 0); // only when we are built alone
+    b.spawn('rustwater', QX + 4, 60, 0); b.spawn('rw_bridge', QX + 2, 40, Math.PI); b.spawn('rw_quay', QX, 420, 0); b.spawn('rw_market', -684, 50, -Math.PI / 2); b.spawn('rw_dock', DOCK.x0 - 22, 349, -Math.PI / 2); b.spawn('rw_depot', -800, 444, -Math.PI / 2);
     b.anchor('rwbridge', QX, 200, 0, 68, 12); b.anchor('rwgantry', STS.x, STS.live, -Math.PI / 2, 40, 12); b.anchor('rwdepot', -640, 505, 0, 40, 40); stsLamps(b, STS.live);
     return { steam: kit.steam };
   },
@@ -50,7 +52,7 @@ function overhead(b: WorldBuilder, kit: Kit, own: Own): void {
     pics.forEach((p, i) => { const c = (0.5 - (i + 0.5) / pics.length) * (w - 2), W = Math.min(8.4, (w - 3) / pics.length), h = W / 4; b.box(c, 7 - h / 2 - 0.08, -0.32, W + 0.16, h + 0.16, 0.12, Look.metalDark, { bottom: true }); b.sign(c + W / 2, -0.4, c - W / 2, -0.4, 7 - h / 2, 7 + h / 2, Screen.guide, p); }); b.lamp({ x: 0, y: 6.2, z: -2, color: 0xdfe8ff, intensity: 0.5, radius: 13, halo: 0 });
   });
   const G = Pics.guide, E = -Math.PI / 2, W = Math.PI / 2; // heading = the way the sign looks; drivers come from there
-  sign(-618, -8, W, 23, [G.glasshouse, G.candy]); sign(-760, -206, W, 23, [G.redrock, G.glasshouse]); sign(-640, 650, W, 23, [G.candy]); sign(-618, 441, W, 23, [G.glasshouse, G.candy]); sign(-586, 443, E, 23, [G.rustwater]); sign(-600, -8, E, 23, [G.rustwater]); sign(QX, 372, Math.PI, 27, [G.redrock, G.glasshouse]);
+  sign(-618, -8, W, 23, [G.glasshouse, G.candy]); sign(-760, -206, W, 23, [G.redrock, G.glasshouse]); sign(-640, 650, W, 23, [G.candy]); sign(-618, 441, W, 23, [G.glasshouse, G.candy]); sign(-586, 443, E, 23, [G.rustwater]); sign(-600, -8, E, 23, [G.rustwater]); sign(QX, 411, Math.PI, 27, [G.redrock, G.glasshouse]);
   kit.billboard(-630, Y + 14.6, -39, Math.PI, 16, 8, Pics.billboards[6], { legs: 3.4 }); kit.billboard(-816, Y + 13, 394, 0, 15, 7.5, Pics.billboards[1], { legs: 4 }); kit.billboard(-823, Y + 23.5, 631, Math.PI, 18, 9, Pics.billboards[7], { legs: 4.5 }); kit.billboard(-640, Y + 11.6, 333, Math.PI, 13, 6.5, Pics.billboards[4], { legs: 3 }); kit.billboard(-633, Y + 13.4, -178, 0, 15, 7.5, Pics.billboards[2], { legs: 3 });
 }
 /** Small things in loose groups a car's width beside the asphalt, where a late braker will find them. */

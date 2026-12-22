@@ -1,48 +1,51 @@
 /**
- * MODELS: pack meshes standing in the static world (WorldBuilder.model). One InstancedMesh per name for the full version and one
- * for `<name>_lo`. Every frame the 60 m grid cells are tested against the view; only when the set of cells changes are the
- * instance lists written again, so standing still or driving straight costs nothing.
+ * MODELS: pack meshes standing in the static world (WorldBuilder.model). Up to three InstancedMeshes per name:
+ *   hi    the full version, near the camera and in view
+ *   lo    `<name>_lo`, further away and in view
+ *   dim   the simple version for the shadow map (everything close, also behind you) and for the blurred mirror in wet roads
+ * Placements are grouped in 40 m grid cells. Instance lists are written again only when a cell changes sides.
  */
 import * as THREE from 'three';
 import type { Game } from '../core/contracts';
 import type { ModelPlacement } from './builder';
 
-const CELL = 60, FULL = 120, AROUND = 70;
-interface Kind { hi: THREE.InstancedMesh; lo: THREE.InstancedMesh | null; M: Float32Array; C: Float32Array; /** Per cell: first instance and one past the last. */ spans: { cell: number; a: number; z: number }[]; far: number; dirty: boolean; tris: number }
+const CELL = 40, SHADOW = 38, MIRROR = 90;
+interface Span { cell: number; /** First instance and one past the last. */ a: number; z: number; /** Bits: 1 hi, 2 lo, 4 shadow, 8 mirror. */ now: number }
+interface Kind { hi: THREE.InstancedMesh; lo: THREE.InstancedMesh | null; dim: THREE.InstancedMesh; M: Float32Array; C: Float32Array; spans: Span[]; full: number; far: number; flat: boolean; tris: number; /** Instances in `dim` for the shadow map, and for the mirror (those plus the ones further ahead). */ cast: number; all: number }
 
 export class Models {
   readonly root = new THREE.Group(); private kinds: Kind[] = [];
-  private cells: { x: number; y: number; z: number; r: number; state: number; kinds: Kind[]; d: number }[] = [];
-  private fr = new THREE.Frustum(); private pv = new THREE.Matrix4(); private sph = new THREE.Sphere(); readonly missing: string[] = [];
+  private cells: { x: number; y: number; z: number; r: number; d: number; see: boolean }[] = []; private sph = new THREE.Sphere(); readonly missing: string[] = [];
   constructor(g: Pick<Game, 'gfx' | 'assets'>, list: readonly ModelPlacement[]) {
     this.root.name = 'models'; this.root.matrixAutoUpdate = false; if (!g.assets) return;
     const by = new Map<string, ModelPlacement[]>(), at = new Map<number, number>(), o = new THREE.Object3D(), c = new THREE.Color(); o.rotation.order = 'YXZ'; for (const p of list) { const l = by.get(p.name); l ? l.push(p) : by.set(p.name, [p]); }
-    const cellId = (p: ModelPlacement): number => { const k = (Math.floor(p.x / CELL) + 512) * 1024 + Math.floor(p.z / CELL) + 512; let i = at.get(k); if (i === undefined) { at.set(k, (i = this.cells.length)); this.cells.push({ x: (Math.floor(p.x / CELL) + 0.5) * CELL, y: 0, z: (Math.floor(p.z / CELL) + 0.5) * CELL, r: 0, state: 0, kinds: [], d: 0 }); } return i; };
+    const cellId = (p: ModelPlacement): number => { const k = (Math.floor(p.x / CELL) + 512) * 1024 + Math.floor(p.z / CELL) + 512; let i = at.get(k); if (i === undefined) { at.set(k, (i = this.cells.length)); this.cells.push({ x: (Math.floor(p.x / CELL) + 0.5) * CELL, y: 0, z: (Math.floor(p.z / CELL) + 0.5) * CELL, r: 0, d: 0, see: false }); } return i; };
     for (const [name, l] of by) {
       if (!g.assets.has(name)) { this.missing.push(name); continue; }
       const mesh = g.assets.mesh(name), low = g.assets.has(name + '_lo') ? g.assets.mesh(name + '_lo') : null, n = l.length, sorted = l.map((p) => ({ p, cell: cellId(p) })).sort((a, b) => a.cell - b.cell), M = new Float32Array(n * 16), C = new Float32Array(n * 3), size = mesh.geometry.boundingSphere!.radius + mesh.geometry.boundingSphere!.center.length(), spans: Kind['spans'] = []; let big = 1;
       sorted.forEach(({ p, cell }, i) => {
         o.position.set(p.x, p.y, p.z); o.rotation.set(p.pitch, p.heading, p.roll); o.scale.setScalar(p.scale); o.updateMatrix(); o.matrix.toArray(M, i * 16); c.set(p.tint ?? 0xffffff); C[i * 3] = c.r; C[i * 3 + 1] = c.g; C[i * 3 + 2] = c.b; big = Math.max(big, p.scale);
-        const s = spans[spans.length - 1]; if (s?.cell === cell) s.z = i + 1; else spans.push({ cell, a: i, z: i + 1 });
+        const s = spans[spans.length - 1]; if (s?.cell === cell) s.z = i + 1; else spans.push({ cell, a: i, z: i + 1, now: 0 });
         const q = this.cells[cell], r = size * p.scale, d = Math.hypot(p.x - q.x, p.z - q.z) + r; if (!q.r) q.y = p.y; q.r = Math.max(q.r, d, Math.abs(p.y - q.y) + r);
       });
-      const make = (geo: THREE.BufferGeometry, near: boolean): THREE.InstancedMesh => { const im = new THREE.InstancedMesh(geo, g.gfx.material('prop'), n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.frustumCulled = false; im.matrixAutoUpdate = false; im.name = `model:${name}${near ? '' : '_lo'}`; im.count = 0; im.visible = false; if (near) g.gfx.castShadow(im); g.gfx.reflect(im); this.root.add(im); return im; };
-      const k: Kind = { hi: make(mesh.geometry, true), lo: low ? make(low.geometry, false) : null, M, C, spans, far: Math.min(1300, Math.max(260, size * big * 150)), dirty: true, tris: mesh.tris }; this.kinds.push(k); for (const s of spans) this.cells[s.cell].kinds.push(k);
+      const make = (geo: THREE.BufferGeometry, tail: string): THREE.InstancedMesh => { const im = new THREE.InstancedMesh(geo, g.gfx.material('prop'), n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.frustumCulled = false; im.matrixAutoUpdate = false; im.name = `model:${name}${tail}`; im.count = 0; im.visible = false; this.root.add(im); return im; };
+      const simple = low?.tris ?? mesh.tris, tall = size * big, one = n <= 3 && tall > 9;
+      const k: Kind = { hi: make(mesh.geometry, ''), lo: low ? make(low.geometry, '_lo') : null, dim: make((low ?? mesh).geometry, '_dim'), M, C, spans, full: Math.min(110, Math.max(25, tall * 5)), far: Math.min(1300, Math.max(180, tall * (one ? 150 : simple < 60 ? 90 : 45))), flat: mesh.geometry.boundingBox!.max.y * big < 1.5, tris: mesh.tris, cast: 0, all: 0 }; this.kinds.push(k);
+      g.gfx.castShadow(k.dim); g.gfx.reflect(k.dim); k.dim.layers.disable(0); k.dim.onBeforeRender = (_r, _s, cam) => { k.dim.count = cam.layers.mask & 8 ? k.all : k.cast; };
     }
     if (this.missing.length) console.warn('models: not in any pack: ' + this.missing.join(', '));
   }
-  /** Before drawing. cam = the main camera. */
-  update(cam: THREE.PerspectiveCamera): void {
-    if (!this.kinds.length) return; this.pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); this.fr.setFromProjectionMatrix(this.pv); const p = cam.position;
-    for (const c of this.cells) {
-      const d = Math.hypot(c.x - p.x, c.z - p.z) - c.r; this.sph.center.set(c.x, c.y, c.z); this.sph.radius = c.r * 1.15 + 6; const see = d < AROUND || this.fr.intersectsSphere(this.sph);
-      const s = !see ? 0 : d < (c.state === 1 ? FULL + 10 : FULL) ? 1 : 2 + Math.floor(Math.max(0, d) / 100); if (s !== c.state) { c.state = s; for (const k of c.kinds) k.dirty = true; } c.d = d;
+  /** Before drawing. p = position of the main camera, view = what it sees. */
+  update(p: { x: number; y: number; z: number }, view: THREE.Frustum): void {
+    for (const c of this.cells) { c.d = Math.hypot(c.x - p.x, c.z - p.z) - c.r; this.sph.center.set(c.x, c.y, c.z); this.sph.radius = c.r * 1.05 + 4; c.see = view.intersectsSphere(this.sph); }
+    for (const k of this.kinds) {
+      let dirty = false; for (const s of k.spans) { const c = this.cells[s.cell], w = s.now, d = c.d; let f = 0; if (c.see) { if (!k.lo || d < k.full + (w & 1 ? 8 : 0)) { if (d < k.far) f |= 1; } else if (d < k.far + (w & 2 ? 8 : 0)) f |= 2; if (!k.flat && d < MIRROR) f |= 8; } if (d < SHADOW) f |= 4; if (f !== w) { s.now = f; dirty = true; } }
+      if (dirty) this.fill(k);
     }
-    for (const k of this.kinds) if (k.dirty) { k.dirty = false; this.fill(k); }
   }
-  private fill(k: Kind): void {
-    let a = 0, b = 0; const hm = k.hi.instanceMatrix.array as Float32Array, hc = k.hi.instanceColor!.array as Float32Array, lm = k.lo?.instanceMatrix.array as Float32Array, lc = k.lo?.instanceColor!.array as Float32Array;
-    for (const s of k.spans) { const c = this.cells[s.cell]; if (!c.state || c.d > k.far) continue; const n = s.z - s.a, lo = k.lo !== null && c.state > 1; if (lo) { lm.set(k.M.subarray(s.a * 16, s.z * 16), b * 16); lc.set(k.C.subarray(s.a * 3, s.z * 3), b * 3); b += n; } else { hm.set(k.M.subarray(s.a * 16, s.z * 16), a * 16); hc.set(k.C.subarray(s.a * 3, s.z * 3), a * 3); a += n; } }
-    for (const [m, n] of [[k.hi, a], [k.lo, b]] as const) { if (!m) continue; m.count = n; m.visible = n > 0; if (n) for (const [t, w] of [[m.instanceMatrix, 16], [m.instanceColor!, 3]] as const) { t.clearUpdateRanges(); t.addUpdateRange(0, n * w); t.needsUpdate = true; } }
+  private put(m: THREE.InstancedMesh | null, k: Kind, bits: number, not: number, at: number): number {
+    if (!m) return 0; const a = m.instanceMatrix.array as Float32Array, b = m.instanceColor!.array as Float32Array; for (const s of k.spans) if (s.now & bits && !(s.now & not)) { a.set(k.M.subarray(s.a * 16, s.z * 16), at * 16); b.set(k.C.subarray(s.a * 3, s.z * 3), at * 3); at += s.z - s.a; }
+    m.count = at; m.visible = at > 0; if (at) for (const [t, w] of [[m.instanceMatrix, 16], [m.instanceColor!, 3]] as const) { t.clearUpdateRanges(); t.addUpdateRange(0, at * w); t.needsUpdate = true; } return at;
   }
+  private fill(k: Kind): void { this.put(k.hi, k, 1, 0, 0); this.put(k.lo, k, 2, 0, 0); k.cast = this.put(k.dim, k, 4, 0, 0); k.all = this.put(k.dim, k, 8, 4, k.cast); }
 }

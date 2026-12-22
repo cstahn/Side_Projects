@@ -24,7 +24,7 @@ export function corners(j: Junction): P2[][] {
     k += 1; const c: P2[] = [[o[k].x, o[k].z]]; k++;
     const next = j.arms[(i + 1) % n].right;
     while (k < o.length && !same(o[k], next)) { c.push([o[k].x, o[k].z]); k++; }
-    c.push([next.x, next.z]); out.push(c);
+    c.push([next.x, next.z]); out.push(c); if (k + 1 < o.length && same(o[k + 1], next)) k++; // a short corner ends exactly in the next mouth: that point is there twice
   }
   return out;
 }

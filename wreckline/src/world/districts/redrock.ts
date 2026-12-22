@@ -28,7 +28,8 @@ export function buildRedrock(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3
   // set pieces. Heading = the way they fall; the trestle's heading runs along the road below it
   b.anchor('watertower', 126, -652, Math.atan2(30, -20), 44, 14); b.anchor('chimney', 528, -579, Math.atan2(-42, -7), 46, 9);
   { const l = roadLine(g, 'rk_canyon'); let s = 0, best = 1e9; for (let q = 700; q < 1000; q += 0.5) { const p = at(l, q), d = Math.abs(p.x - TRESTLE.x); if (d < best) { best = d; s = q; } } const p = at(l, s); b.anchor('trestle', p.x, p.z, Math.atan2(-p.dx, -p.dz), TRESTLE.y - p.y, 13); }
-  b.spawn('start', 14, -468, -0.36); b.spawn('redrock', 40, -536, -0.36); b.spawn('motel', 100, -606, -0.2); b.spawn('quarry', 500, -551, -1.15); b.spawn('lookout', 232, -745, -Math.PI / 2);
+  if (!b.spawns.start) b.spawn('start', 14, -468, -0.36); // only when we are built alone
+  b.spawn('redrock', 40, -536, -0.36); b.spawn('motel', 100, -606, -0.2); b.spawn('quarry', 500, -551, -1.15); b.spawn('lookout', 232, -745, -Math.PI / 2);
   settleData(b.groundY); return { steam: kit.steam };
 }
 export const redrock: DistrictModule = { id: 'redrock', name: 'Redrock', area: AREAS.redrock, graph: redrockGraph, skyways: redrockSkyways, land: redrockLand, build: buildRedrock, data: redrockData };

@@ -124,13 +124,13 @@ def blob(m, r, c, seed):
     st = S(c, MATTE, .75, smooth=80); m.ball(r, st, 0, 0, 0, seg=10 if low() else 14, rings=6 if low() else 9, sy=.86, jitter=.05, seed=seed)
 def cone(m, part='all'):
     """Tip at the origin, scoops on top. About 16 m."""
-    wa = S('#d89a4c', MATTE, .3, smooth=50); wd = S('#a8662c', MATTE, .25, smooth=50); n = 8 if low() else 12; k = 5 if low() else 8
+    wa = glow('#e0a050', .12); wd = glow('#a8622a', .07); n = 8 if low() else 12; k = 5 if low() else 8
     def f(u, v): a = u*2*PI; y = v*CL; r = CR*(y/CL)*.98+.05; return (r*cos(a), y, -r*sin(a))
     m.grid(f, n, k, wa, lambda f_: wd if (int(math.floor(math.atan2(f_.calc_center_median().z, f_.calc_center_median().x)/(2*PI)*n+1000)) + int(f_.calc_center_median().y/CL*k)) % 2 else wa)
     m.cyl(CR*1.06, .5, wd, y=CL-.35, r2=CR*1.12, seg=n)
     if part == 'waffle': m.cyl(CR*1.0, .1, S('#b07038', MATTE, .1), y=CL-.1, seg=n); return
     def scoop(r, y, c, seed):
-        st = S(c, MATTE, .75, smooth=80); m.ball(r, st, 0, y, 0, seg=n, rings=6 if low() else 8, sy=.86, jitter=.02, seed=seed)
+        st = glow(c, .15); m.ball(r, st, 0, y, 0, seg=n, rings=6 if low() else 8, sy=.86, jitter=.02, seed=seed)
         for i in range(0 if low() or seed > 2 else n): a = 2*PI*i/n; rr = r*.98; m.ball(r*.24, st, rr*cos(a), y-r*.42-.12*(i % 3), rr*sin(a), seg=4, rings=3, sy=1.2)
     scoop(2.75, CL+1.25, '#f08ab4', 1); scoop(2.3, CL+3.9, '#8fdcc0', 2); scoop(1.8, CL+6.1, '#f6e6cc', 3)
     m.ball(.62, S('#d8203c', MATTE, .95, smooth=80), 0, CL+8.0, 0, seg=9, rings=6); m.tube([(0, CL+8.4, 0), (.2, CL+9.1, .1), (.7, CL+9.5, .1)], .06, paint('#3a6a3a'), seg=4)

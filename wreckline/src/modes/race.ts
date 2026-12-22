@@ -7,6 +7,7 @@ import type { CheckpointView, RaceView, RunResult } from '../core/contracts';
 import type { SetPieceInfo, V3, Vehicle } from '../core/types';
 import type { SpawnPoint } from '../core/contracts';
 import type { RaceDef } from '../world/districts/data';
+import { Layer } from '../core/contracts';
 import { headingOf, wrapPi } from '../core/math';
 import { navOf, type Nav } from '../rivals/nav';
 import { OpenRace, Way, type Entry } from '../rivals/open';
@@ -34,17 +35,28 @@ export class Race implements Rules {
   readonly view: RaceExtras = { type: 'circuit', checkpoints: this.cv, left: 0, shots: 0, shotsMax: 3, shotFill: 0, burning: 0, slip: 0, slipReady: 0, rev: 0, heat: 0, escape: 0, bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, pursuit: [], lost: false };
   constructor(private m: Modes) {
     this.guide = new Guide(m.g); this.pursuit = new Pursuit(m);
-    m.g.events.on('setPieceLanded', (x) => { if (this.mine && this.e.race?.breaker?.setPiece === x.id && this.nav) { this.nav.fire(x.id, x.pos, 17); m.say('route', 'hot', 1); } });
+    m.g.events.on('setPieceLanded', (x) => { if (!this.mine || !this.nav) return; if (this.e.race?.breaker?.setPiece === x.id) { this.nav.fire(x.id); m.say('route', 'hot', 1); } this.rubble = { x: x.pos.x, y: x.pos.y, z: x.pos.z, t: 1.4 }; });
   }
   private piece: { info: SetPieceInfo; cost: 1 | 3; flag: boolean } | null = null;
   /** In a race the piece that changes the streets is a Route Breaker: three cells, and the HUD says so. Elsewhere it is an ordinary set piece. */
   private arm(id: string | undefined): void {
     if (this.piece) { this.piece.info.cost = this.piece.cost; this.piece.info.routeBreaker = this.piece.flag; this.piece = null; } const info = id ? this.m.g.setpieces.list.find((s) => s.id === id) : undefined; if (!info) return; this.piece = { info, cost: info.cost, flag: info.routeBreaker }; info.cost = 3; info.routeBreaker = true;
   }
+  private rubble: (V3 & { t: number }) | null = null;
+  /** The dust has settled: feel with short rays what lies on the roads around. No way past: the road is closed for this race and everybody looks for another. */
+  private survey(p: V3): void {
+    const g = this.m.g, nav = this.nav!, shut: number[] = [], out = (g.rivals as unknown as { debris?: { x: number; z: number; r: number; t: number }[] }).debris, a: V3 = { x: 0, y: 0, z: 0 }, o: V3 = { x: 0, y: 0, z: 0 }, d: V3 = { x: 0, y: 0, z: 0 };
+    for (const e of nav.edges) {
+      if (e.back >= 0 && e.id > e.back) continue; const n = nav.touch(e, p); if (n.d > 45) continue; const lanes = Math.max(3, Math.floor((e.half * 2 - 1.6) / 2.1)), hit = new Array<boolean>(lanes + 1).fill(false);
+      for (let s = Math.max(0, n.s - 42); s < Math.min(e.len, n.s + 42); s += 11) { nav.pointAt(e, s, a); const h = nav.headingAt(e, s); d.x = -Math.sin(h); d.z = -Math.cos(h); for (let k = 0; k <= lanes; k++) { const side = -e.half + 0.8 + ((e.half * 2 - 1.6) * k) / lanes; o.x = a.x - d.z * side; o.y = a.y + 0.75; o.z = a.z + d.x * side; const r = g.physics.ray(o, d, 11.5, Layer.SETPIECE); if (!r) continue; hit[k] = true; if (out && out.length < 40) out.push({ x: r.point.x, z: r.point.z, r: 1.2, t: 1e9 }); } }
+      let run = 0, free = 0; for (const x of hit) { run = x ? 0 : run + 1; free = Math.max(free, run); } if (free * 2.1 < 4.4) shut.push(e.id);
+    }
+    if (shut.length) { nav.close(shut); if (!this.e.race?.breaker) this.m.say('route', 'hot', 1); }
+  }
   private get mine(): boolean { return this.m.live && this.m.event.mode === 'race' && !!this.open; }
 
   begin(e: EventDef): void {
-    const g = this.m.g, view = this.m.view, def = e.race; this.e = e; if (!def) throw new Error(`No checkpoints for ${e.id}`); const nav = (this.nav = navOf(g.world as never)); if (!nav) throw new Error('No streets to race on'); nav.restore(); this.arm(def.breaker?.setPiece);
+    const g = this.m.g, view = this.m.view, def = e.race; this.e = e; if (!def) throw new Error(`No checkpoints for ${e.id}`); const nav = (this.nav = navOf(g.world as never)); if (!nav) throw new Error('No streets to race on'); nav.restore(); this.rubble = null; this.arm(def.breaker?.setPiece);
     let c = this.cache.get(e.id); if (!c || c.src !== g.world.lanes || c.def !== def) this.cache.set(e.id, (c = { race: new OpenRace(nav, def, (x, z) => g.world.groundY(x, z)), src: g.world.lanes, def })); const O = (this.open = c.race); O.entries.clear();
     const keys = (e.duel ? [e.duel] : e.rivals ?? []).slice(0, 7), slots = this.slots(def, keys.length + 1, !!e.duel), P = g.vehicles.player as Car, R = g.rivals as unknown as { tier: string; setRace(o: OpenRace | null): void };
     // you start at the back: everybody you are about to pass is in the picture
@@ -82,6 +94,7 @@ export class Race implements Rules {
     }
     const lead = this.order[0]; for (let i = Math.floor((lead.done ? O.length : lead.e.best) / MARK); this.marked <= i && this.marked < this.marks.length; this.marked++) this.marks[this.marked] = this.t; // when did the leader pass here? Gaps are read from that
     if (this.n % 6 === 0) { this.sort(); this.publish(); } if (this.way && this.way.update(this.me.v, dt)) this.aim(); if (play) this.pursuit.step(dt); if (!play) return;
+    if (this.rubble && (this.rubble.t -= dt) <= 0) { const p = this.rubble; this.rubble = null; this.survey(p); }
     this.places(dt); if (this.n % 30 === 0) this.sense();
     if (this.left < 0 && this.racers.length > 1 && this.racers.every((r) => r.done || r.you)) { this.left = LAST_ORDERS; this.m.say('lastOrders', 'bad'); } if (this.left >= 0) { view.timeLeft = this.left; if ((this.left -= dt) <= 0) { this.dnf = true; this.m.flag(); } }
   }

@@ -90,17 +90,25 @@ function buildLeg(b: WorldBuilder, kit: Kit, g: LaneGraph, s: RoadSegment, leg: 
   if (P.tunnel) tunnel(b, kit, pts, P.tunnel, hw);
   // edges
   const taken = [...raised, ...(P.tunnel ? [[P.tunnel[0] - 2, P.tunnel[1] + 2] as Range] : [])];
-  guardRail(b, pts, hw + 0.25, [...taken, ...breaks(1)]); guardRail(b, pts, -hw - 0.25, [...taken, ...breaks(-1)]);
+  guardRail(b, pts, hw + 0.25, [...taken, ...breaks(1), ...overlaps(g, s, pts, hw + 0.25)]); guardRail(b, pts, -hw - 0.25, [...taken, ...breaks(-1), ...overlaps(g, s, pts, -hw - 0.25)]);
   centreBarrier(b, pts, [[0, 5], ...P.open, [L - 5, L]]);
   for (const w of P.weak) w.ramp ? brokenSlip(b, pts, w.s, w.side, hw, Tube[P.neon]) : weakSpot(b, pts, w.s, w.w, w.side, hw);
   // light
-  for (let q = 22, i = 0; q < L - 8; q += 43, i++) if (!within(q, P.open) && !(P.tunnel && q > P.tunnel[0] - 8 && q < P.tunnel[1] + 8) && !(leg.id === 'ring-toll' && Math.abs(q - TOLL_S + t0) < 22)) mast(b, pts, q, leg.lanes > 2 ? { reach: 8, h: 13, power: 1.8 } : {});
+  for (let q = 22, i = 0; q < L - 8; q += 43, i++) if (!within(q, P.open) && !(P.tunnel && q > P.tunnel[0] - 8 && q < P.tunnel[1] + 8) && !(leg.id === 'ring-toll' && Math.abs(q - TOLL_S + t0) < 22)) mast(b, pts, q, leg.lanes > 2 ? { reach: 8, h: 13, power: 1.4 } : {});
   for (const [a, z] of P.open) { place(b, 'barrier', pts, a + 1.6, 0, 0); place(b, 'barrier', pts, z - 1.6, 0, Math.PI); for (let q = a + 4; q < z - 3; q += 3.4) place(b, 'cone', pts, q, 0); }
   for (const w of P.works) roadworks(b, pts, w.s, w.side, hw, leg, r);
   for (const q of P.signs) gantry(b, kit, pts, q.s, hw, q.ahead.map((t) => guide[t] ?? t), q.back.map((t) => guide[t] ?? t), Tube[P.neon]);
   if (leg.id === 'ring-toll') tollgate(b, kit, pts, TOLL_S - t0, hw, r);
   if (leg.id === RAMP.leg) shoulderRamp(b, pts, RAMP.s - t0);
   roadside(b, kit, g, s, pts, L, hw, r, [...raised, ...(P.tunnel ? [P.tunnel] : [])], breaks, P.tunnel);
+}
+/** Where the edge of this road runs through another one: two arms that leave a junction side by side. No rail there. */
+function overlaps(g: LaneGraph, own: RoadSegment, pts: readonly RoadPt[], off: number): Range[] {
+  const L = lengthOf(pts), out: Range[] = []; for (let q = 0; q <= L; q += 3) {
+    if (q > 170 && q < L - 170) continue; const e = spot(pts, q, off); let hit = false; for (const o of g.segments) { if (o === own || ![own.fromJunction, own.toJunction].some((k) => k >= 0 && (k === o.fromJunction || k === o.toJunction))) continue; for (let i = 0; i + 1 < o.pts.length && !hit; i++) { const a = o.pts[i], c = o.pts[i + 1], x = c.x - a.x, z = c.z - a.z, l2 = x * x + z * z || 1, t = Math.min(1, Math.max(0, ((e.x - a.x) * x + (e.z - a.z) * z) / l2)); hit = Math.hypot(a.x + x * t - e.x, a.z + z * t - e.z) < o.halfWidth + 0.6 && Math.abs(a.y + (c.y - a.y) * t - e.y) < 3; } if (hit) break; }
+    if (!hit) continue; const last = out[out.length - 1]; if (last && last[1] >= q - 4) last[1] = q + 3; else out.push([Math.max(0, q - 3), q + 3]);
+  }
+  return out;
 }
 /** How much of the leg the first junction takes. */
 const trimOf = (s: RoadSegment, leg: Leg): number => { const n = RING.find((q) => q.id === leg.from)!; return Math.hypot(s.pts[0].x - n.x, s.pts[0].z - n.z); };
@@ -222,6 +230,11 @@ function tunnel(b: WorldBuilder, kit: Kit, pts: readonly RoadPt[], [a, z]: Range
 }
 const glowOrange = mat(0xff9238, { kind: 7, glow: 0.95 });
 
+/** Parts of a corner that turning traffic drives over. */
+function crossed(g: LaneGraph, j: LaneGraph['junctions'][number], pts: readonly V3[]): Range[] {
+  const L = lengthOf(pts), out: Range[] = []; for (let q = 0; q <= L; q += 1.5) { const e = spot(pts, q, 0.35); if (!j.turns.some((t) => g.lanes[t].pts.some((p, i, a) => { const c = a[i + 1]; if (!c) return false; const x = c.x - p.x, z = c.z - p.z, t = Math.min(1, Math.max(0, ((e.x - p.x) * x + (e.z - p.z) * z) / (x * x + z * z || 1))); return Math.hypot(p.x + x * t - e.x, p.z + z * t - e.z) < 2.2; }))) continue; const last = out[out.length - 1]; if (last && last[1] >= q - 3) last[1] = q + 1.5; else out.push([Math.max(0, q - 1.5), q + 1.5]); }
+  return out;
+}
 /** Level plates where the districts join, with rails round the corners. */
 function junctions(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   for (const j of g.junctions) {
@@ -232,7 +245,7 @@ function junctions(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
     // guide lines carry the ring straight on
     const ring = j.arms.filter((a) => ROADS.has(g.segments[a.segment].road)); if (ring.length === 2) { const [p, q] = ring, l = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z), N1 = Math.max(4, Math.round(l / 5)); const c: RoadPt[] = []; for (let i = 0; i <= N1; i++) { const t = i / N1, u = 1 - t, cx = j.pos.x, cz = j.pos.z; c.push({ x: u * u * p.pos.x + 2 * u * t * cx + t * t * q.pos.x, y: j.pos.y, z: u * u * p.pos.z + 2 * u * t * cz + t * t * q.pos.z }); } const T = lengthOf(c); for (const o of [-5.5, 0, 5.5]) for (let s = 1; s + 2 < T; s += 6) stripe(b, c, o, s, s + 2.4, 0.18, o ? Look.paintWhite : Look.paintYellow, 6); }
     // corners
-    corners(j).forEach((c) => { const pts: V3[] = c.map(([x, z]) => ({ x, y: j.pos.y, z })); if (lengthOf(pts) < 6) return; guardRail(b, pts, 0.35, [], {}); const m = pts[pts.length >> 1], o = offsetLine(pts, 2.2)[pts.length >> 1], d = headingOf(j.pos.x - m.x, j.pos.z - m.z); b.at(o.x, b.groundY(o.x, o.z), o.z, d, () => { for (const x of [-1.6, 1.6]) b.box(x, 0, 0, 0.18, 2.8, 0.18, Look.metal); b.sign(2.4, -0.12, -2.4, -0.12, 1.4, 2.6, Screen.poster, Pics.chevrons); b.box(0, 1.3, 0, 5, 1.4, 0.14, Look.metalDark, { bottom: true }); b.lamp({ x: 0, y: 9, z: -4, color: Neon.sodium, intensity: 1.5, radius: 24, halo: 2.4 }); b.cyl(0, 0, 0.4, 0.17, 9.2, Look.metal, { seg: 6, r2: 0.1, cap: false }); b.beam(0, 9, 0.4, 0, 9.3, -4, 0.12, Look.metal); b.box(0, 9.1, -4, 0.5, 0.18, 1.3, Look.metalDark, { bottom: true }); }); });
+    corners(j).forEach((c) => { const pts: V3[] = c.map(([x, z]) => ({ x, y: j.pos.y, z })); const D = (p: V3) => Math.hypot(p.x - j.pos.x, p.z - j.pos.z); if (lengthOf(pts) < 6 || D(pts[pts.length >> 1]) > Math.min(D(pts[0]), D(pts[pts.length - 1]))) return; /* two mouths that overlap: a rail there would stand across both roads */ const open = crossed(g, j, pts); guardRail(b, pts, 0.35, open, {}); if (open.length) return; const m = pts[pts.length >> 1], o = offsetLine(pts, 2.2)[pts.length >> 1], d = headingOf(j.pos.x - m.x, j.pos.z - m.z); b.at(o.x, b.groundY(o.x, o.z), o.z, d, () => { for (const x of [-1.6, 1.6]) b.box(x, 0, 0, 0.18, 2.8, 0.18, Look.metal); b.sign(2.4, -0.12, -2.4, -0.12, 1.4, 2.6, Screen.poster, Pics.chevrons); b.box(0, 1.3, 0, 5, 1.4, 0.14, Look.metalDark, { bottom: true }); b.lamp({ x: 0, y: 9, z: -4, color: Neon.sodium, intensity: 1.5, radius: 24, halo: 2.4 }); b.cyl(0, 0, 0.4, 0.17, 9.2, Look.metal, { seg: 6, r2: 0.1, cap: false }); b.beam(0, 9, 0.4, 0, 9.3, -4, 0.12, Look.metal); b.box(0, 9.1, -4, 0.5, 0.18, 1.3, Look.metalDark, { bottom: true }); }); });
   }
   void kit; void along;
 }

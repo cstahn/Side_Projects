@@ -12,7 +12,7 @@
  *    The `scrape` payload is reused: copy what you keep.
  *  - `place(player)` always emits playerReset. { instant: false } means the automatic rescue (flipped, stuck, fell).
  */
-import type { ActorId, EventMap, V3, Vehicle, VehicleDef } from '../core/types';
+import type { Lane, ActorId, EventMap, V3, Vehicle, VehicleDef } from '../core/types';
 import type { ColliderRef, Contact, Game, IVehicles, SpawnOpts } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3 } from '../core/math';
@@ -339,10 +339,15 @@ export function createVehicles(g: Game): Vehicles {
     v.stuckT = trying && v.speed < 1.4 && (v.touching > 0 || v.grounded < 3) ? v.stuckT + dt : Math.max(0, v.stuckT - dt * 2);
     if ((v.flipT > wait || v.stuckT > wait) && (v.kind !== 'player' || self.autoReset)) rescue(v);
   }
+  const deep = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 1 } };
   /** Below this a car has fallen out of the world. */
   function floorY(v: Car): number {
     if ((frame + v.id) % 20) return v.pos.y < -400 ? 1e9 : -1e9;
-    try { const y = g.world?.groundY(v.pos.x, v.pos.z); return Number.isFinite(y) ? (y as number) - 12 : -150; } catch { return -150; }
+    try {
+      const y = g.world?.groundY(v.pos.x, v.pos.z); if (!Number.isFinite(y)) return -150; let floor = (y as number) - 12;
+      if (v.pos.y < floor) { const w = g.world as unknown as { skyway?: { nearestLane(p: V3, d: number): { lane: Lane; s: number } | null; laneAt(l: Lane, s: number, o: { pos: V3; dir: V3 }): void } }, n = w.skyway?.nearestLane(v.pos, 14); if (n) { w.skyway!.laneAt(n.lane, n.s, deep); floor = Math.min(floor, deep.pos.y - 12); } } // tunnels and mines run far below the land
+      return floor;
+    } catch { return -150; }
   }
 
   /** Slipstream for racers: works for everybody the same. */

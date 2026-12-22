@@ -2,7 +2,7 @@
  * Menu focus for keyboard and gamepad. Anything with class "nav" inside the open screen can be reached; the nearest one in the pressed direction wins.
  * Elements that hold a value (sliders, choices) listen for "adj" and take left/right themselves.
  */
-export interface NavHost { root(): HTMLElement | null; back(): void; sound(n: 'move' | 'tap' | 'back'): void; pause(): void; tab?(d: -1 | 1): void }
+export interface NavHost { root(): HTMLElement | null; back(): void; sound(n: 'move' | 'tap' | 'back'): void; pause(): void; tab?(d: -1 | 1): void; /** Buttons over a running game: keys used here must not reach the driving controls as well. */ solo?(): boolean }
 type Dir = 'left' | 'right' | 'up' | 'down';
 const DIRS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down' };
 
@@ -13,13 +13,13 @@ export class Nav {
   constructor(private host: NavHost, private flag: HTMLElement) {
     window.addEventListener('keydown', (e) => {
       const r = host.root(); if (!r || e.metaKey || e.ctrlKey || e.altKey) return;
-      const d = DIRS[e.code];
+      const d = DIRS[e.code]; if (host.solo?.() && (d || /^(Tab|Enter|NumpadEnter|Space|Escape|Backspace)$/.test(e.code))) e.stopPropagation();
       if (d) { e.preventDefault(); this.keys(true); this.go(d); }
       else if (e.code === 'Tab') { e.preventDefault(); this.keys(true); this.step(e.shiftKey ? -1 : 1); }
       else if ((e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && !e.repeat) { e.preventDefault(); this.keys(true); this.hit(); }
       else if ((e.code === 'Escape' || e.code === 'Backspace') && !e.repeat) { e.preventDefault(); host.back(); }
       else if (e.code === 'KeyQ' || e.code === 'KeyE') host.tab?.(e.code === 'KeyQ' ? -1 : 1);
-    });
+    }, true);
     window.addEventListener('keyup', (e) => { if (host.root() && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault(); });
     window.addEventListener('pointerdown', (e) => { this.keys(false); if (e.pointerType === 'mouse') flag.classList.add('ring'); const n = host.root() && (e.target as Element | null)?.closest?.<HTMLElement>('.nav'); if (n) this.focus(n, false); }, true);
   }
@@ -45,6 +45,8 @@ export class Nav {
   go(d: Dir): void {
     const l = this.all(), c = this.cur; if (!c || !l.includes(c)) { this.focus(l.find((e) => e.classList.contains('first')) ?? l[0] ?? null); return; }
     if ((d === 'left' || d === 'right') && c.dataset.adj !== undefined) { c.dispatchEvent(new CustomEvent('adj', { detail: d === 'left' ? -1 : 1 })); return; }
+    // a control that fills the screen (the map) names its neighbours itself: data-up, data-down, data-left, data-right
+    const next = c.dataset[d]; if (next) { const n = l.find((e) => e !== c && e.matches(next)); if (n) { this.focus(n); return; } }
     const a = c.getBoundingClientRect(), horiz = d === 'left' || d === 'right', sg = d === 'right' || d === 'down' ? 1 : -1; let best: HTMLElement | null = null, score = 1e9;
     for (const e of l) {
       if (e === c) continue; const b = e.getBoundingClientRect();

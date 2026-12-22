@@ -5,7 +5,7 @@
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { headingOf } from '../../core/math';
-import { ccw, inset, mat, withMat, type P2, type WorldBuilder } from '../builder';
+import { ccw, inset, mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph } from '../lanes';
 import { KERB, lengthOf } from '../roads';
 import { darken, Kit, mixCol, type GroundOpts, type TowerOpts, HOT, WARM } from './kit';
@@ -44,6 +44,9 @@ export class CityKit extends Kit {
     this.b.at(0, y, 0, 0, () => { super.tower(f, o); const d = hi - lo + 0.8; this.b.extrude(inset(f, -0.04), -d, 0.16, PLINTH, { top: null, aoBase: 0.5 }); if (o.solid !== false) this.b.solidPoly(f, -d, 0.2, 'wall'); });
   }
   override contact(p: P2[], y = 0.155): void { if (Math.abs(this.b.world(0, 0, 0).y) < 0.1) super.contact(p, y); }
+
+  /** Tubes a little thicker than in the shared kit: the city leaves out what is thinner than a pixel, and names should be read from far. */
+  override letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v' } = {}): number { return super.letters(text, x, y, z, heading, h, tube, { ...o, thick: o.thick ?? Math.max(0.1, h * 0.075) }); }
 
   // ---------------------------------------------------------------- plainer
   override shops(a: P2, c: P2, o: GroundOpts = {}): void {

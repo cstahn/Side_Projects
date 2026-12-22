@@ -26,7 +26,7 @@ export const DOWNTOWN: readonly RaceDef[] = [
     checkpoints: [{ x: 144, z: -116, name: 'North Beacon' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -50, z: -66, name: 'Fountain' }, { x: 94, z: -58, name: 'Building Site' }, { x: 0, z: 0, name: 'Four Ways' }] },
   { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'One end of town to the other. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -186, z: 17, heading: E - 0.06 },
     checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 60, z: -2, name: 'Lumen Street' }] },
-  { ...base, id: 'race-tow', name: 'Overdue Payment', blurb: 'The recovery trucks are racing too. For you.', type: 'circuit', laps: 2, level: 6, rivals: 5, traffic: 0.7, hour: 3, pursuit: 2, start: { x: 66, z: -113, heading: W },
+  { ...base, id: 'race-tow', name: 'Overdue Payment', blurb: 'The recovery trucks are racing too. For you.', type: 'circuit', laps: 4, level: 6, rivals: 5, traffic: 0.7, hour: 3, pursuit: 2, start: { x: 66, z: -113, heading: W },
     checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 66, z: -113, name: 'Halogen Street' }] },
 ];
 
@@ -75,14 +75,14 @@ function done(p: CityPlan, places: Place[], start: { x: number; y: number; z: nu
 /** Across the whole bay. They grow with the map: on the small one they are short. */
 export const CITY: readonly CityPlan[] = [
   { id: 'city-1', name: 'Last Train Home', blurb: 'Straight across the bay. No timetable.', type: 'sprint', seed: 1, length: 3600, level: 2 },
-  { id: 'city-2', name: 'Lost Property', blurb: 'Eight places, any order, all of them far away.', type: 'scramble', seed: 5, length: 5200, level: 5 },
-  { id: 'city-3', name: 'Night Shift', blurb: 'Long, fast and watched by City Recovery.', type: 'sprint', seed: 8, length: 5200, level: 10, pursuit: 2, hour: 2.5, weather: 'drizzle' },
+  { id: 'city-2', name: 'Midnight Errands', blurb: 'Eight places, any order, all of them far away.', type: 'scramble', seed: 5, length: 5200, level: 5 },
+  { id: 'city-3', name: 'The Late Late Shift', blurb: 'Long, fast and watched by City Recovery.', type: 'sprint', seed: 8, length: 5200, level: 10, pursuit: 2, hour: 2.5, weather: 'drizzle' },
   { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 2900, level: 14, hour: 1 },
   { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Bring all three shots.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
 ];
 /** Once round the ring road, through its eight junctions with the rest of the bay. */
 function ringRace(world: IWorld, e: EventDef): RaceDef | null {
-  const nav = navOf(world as never); if (!nav) return null; const P = placesOf(world, nav), C: Place[] = []; for (const n of RING) { const s = nav.snap(n, undefined, 25, true); if (!s) return null; const near = P.find((p) => Math.hypot(p.pos.x - n.x, p.pos.z - n.z) < 160); C.push({ name: near?.name ?? 'Wreckline', pos: nav.pointAt(nav.edges[s.edge], s.s, { x: 0, y: 0, z: 0 }), edge: s.edge, s: s.s }); }
+  const nav = navOf(world as never); if (!nav) return null; const P = placesOf(world, nav), C: Place[] = []; for (const n of RING) { const s = nav.snap(n, undefined, 25, true); if (!s) return null; const near = [...(world.data?.races ?? []).flatMap((r) => r.checkpoints), ...P.map((p) => ({ x: p.pos.x, z: p.pos.z, name: p.name }))].filter((p) => p.name).map((p) => ({ name: p.name!, d: Math.hypot(p.x - n.x, p.z - n.z) })).sort((a, b) => a.d - b.d)[0]; C.push({ name: near && near.d < 220 ? near.name : 'The Wreckline', pos: nav.pointAt(nav.edges[s.edge], s.s, { x: 0, y: 0, z: 0 }), edge: s.edge, s: s.s }); }
   return done({ id: e.id, name: e.name, blurb: e.blurb, type: 'circuit', seed: 0, length: 0, laps: 2, level: e.level, pursuit: 3, hour: e.hour, weather: e.weather, later: e.later }, C, gridAt(nav, C[C.length - 1], C[0].pos));
 }
 /** What the old menu rows become while their district has no race of its own. */

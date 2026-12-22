@@ -6,10 +6,10 @@ import type { Way } from '../rivals/open';
 
 const VERT = /* glsl */`
   attribute vec4 iPos; attribute vec2 iDir; varying vec2 vQ; varying float vK; uniform float uShow;
-  void main(){ vQ = position.xz; float d = distance(cameraPosition, iPos.xyz); vK = uShow * smoothstep(9., 22., d) * smoothstep(170., 90., d); vec3 w = iPos.xyz + vec3(-iDir.y * position.x - iDir.x * position.z, .07 + d * .0024, iDir.x * position.x - iDir.y * position.z); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
+  void main(){ vQ = position.xz; float d = distance(cameraPosition, iPos.xyz); vK = uShow * smoothstep(7., 15., d) * smoothstep(190., 110., d); float x = position.x * 1.15, z = position.z * 3.6; /* stretched like real road paint: seen from this low it would vanish */ vec3 w = iPos.xyz + vec3(-iDir.y * x - iDir.x * z, .07 + d * .0024, iDir.x * x - iDir.y * z); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
 const FRAG = /* glsl */`
-  varying vec2 vQ; varying float vK; void main(){ float u = -vQ.y / 1.7 + abs(vQ.x) / 1.25 * .8, a = smoothstep(.3, .4, u) * smoothstep(.95, .85, u) * smoothstep(1.25, 1.12, abs(vQ.x)) * vK * .26; if (a < .004) discard; gl_FragColor = vec4(vec3(.25, .85, 1.) * a, 1.); }`;
-const N = 16, GAP = 11;
+  varying vec2 vQ; varying float vK; void main(){ float u = -vQ.y / 1.7 + abs(vQ.x) / 1.25 * .8, a = smoothstep(.3, .4, u) * smoothstep(.95, .85, u) * smoothstep(1.25, 1.12, abs(vQ.x)) * vK * .42; if (a < .004) discard; gl_FragColor = vec4(vec3(.25, .85, 1.) * a, 1.); }`;
+const N = 15, GAP = 13;
 export class Guide {
   private mesh: THREE.Mesh | null = null; private pos!: THREE.InstancedBufferAttribute; private dir!: THREE.InstancedBufferAttribute; private u = { uShow: { value: 0 } }; private p: V3 = { x: 0, y: 0, z: 0 }; private on = false;
   constructor(private g: Game) {}

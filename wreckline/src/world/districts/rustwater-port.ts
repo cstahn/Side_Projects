@@ -17,8 +17,8 @@ export const LIVERY: [number, number][] = [[0xa8432e, 0xe8dcc0], [0x2c8a8c, 0xe8
 export const BOX = { l: 12, w: 2.44, h: 2.6 } as const;
 export const boxSide = (k: number): Mat => mat(LIVERY[k % LIVERY.length][0], { layer: 12, us: 6, vs: 2.6, col2: LIVERY[k % LIVERY.length][1], gloss: 0.35 });
 export const boxEnd = (k: number): Mat => mat(LIVERY[k % LIVERY.length][0], { layer: 11, us: 2.44, vs: 2.6, col2: 0x5a3626, gloss: 0.3 });
-/** Bars and handles on container doors, local frame with the door looking along -Z. */
-function doors(b: WorldBuilder, y: number): void { b.det(() => { for (const x of [-0.85, -0.3, 0.3, 0.85]) b.beam(x, y + 0.15, -0.05, x, y + 2.45, -0.05, 0.06, Look.metal); b.box(0, y + 1.05, -0.06, 2.1, 0.07, 0.06, Look.metal, { bottom: true }); b.box(0, y + 0.02, -0.03, 2.44, 0.13, 0.06, Look.metalDark); }); }
+/** Bars and handles on container doors as thin strips (a dozen triangles, there are hundreds of doors), local frame with the door looking along -Z. */
+function doors(b: WorldBuilder, y: number): void { b.det(() => { for (const x of [-0.85, -0.3, 0.3, 0.85]) b.wall(x + 0.04, -0.06, x - 0.04, -0.06, y + 0.15, y + 2.45, Look.metal); b.wall(1.05, -0.08, -1.05, -0.08, y + 1.05, y + 1.13, Look.metal); b.wall(1.2, -0.05, -1.2, -0.05, y + 0.02, y + 0.15, Look.metalDark); }); }
 /** The six faces of one container in the current frame: long side along X, base at y = 0. */
 export function boxFaces(b: WorldBuilder, k: number, o: { ao?: number; bottom?: boolean; doors?: boolean; l?: number } = {}): void {
   const L = (o.l ?? BOX.l) / 2, W = BOX.w / 2, H = BOX.h - 0.04, m = boxSide(k), e = boxEnd(k), ao = o.ao ?? 0.5;
@@ -98,7 +98,7 @@ export function shed(b: WorldBuilder, kit: Kit, r: Rng, x0: number, z0: number, 
     for (const [s, e, door] of cuts) {
       if (e - s < 0.3) continue; const p = at(s), c = at(e), y0 = door ? Y + dh : Y, y1 = Y + h; b.chunkAt((p[0] + c[0]) / 2, (p[1] + c[1]) / 2);
       b.wall(p[0], p[1], c[0], c[1], y0, y1, m, s, door ? 1 : 0.45, 1, Y); b.wall(c[0] - nx, c[1] - nz, p[0] - nx, p[1] - nz, y0, y1, inner, s, door ? 0.8 : 0.4, 0.8, Y); b.solidPoly([p, c, [c[0] - nx, c[1] - nz], [p[0] - nx, p[1] - nz]], y0, y1, 'wall'); if (!door) continue;
-      b.at((p[0] + c[0]) / 2, Y, (p[1] + c[1]) / 2, front, () => { for (const k of [-1, 1]) b.box(k * (dw / 2 + 0.2), 0, 0, 0.5, dh + 0.3, 0.9, Look.hazard, { solid: 'wall', aoBase: 0.6 }); b.box(0, dh, -0.2, dw + 1.4, 0.6, 0.8, Look.metalDark, { bottom: true }); b.box(0, dh + 0.9, -0.7, 3.2, 0.2, 0.5, tube, { bottom: true }); b.lamp({ x: 0, y: dh, z: -3, color: tube.col, intensity: 1.35, radius: 15, halo: 2 }); });
+      b.at((p[0] + c[0]) / 2, Y, (p[1] + c[1]) / 2, front, () => { for (const k of [-1, 1]) b.box(k * (dw / 2 + 0.2), 0, 0, 0.5, dh + 0.3, 0.9, Look.hazard, { solid: 'wall', aoBase: 0.6 }); b.box(0, dh, -0.2, dw + 1.4, 0.6, 0.8, Look.metalDark, { bottom: true }); b.box(0, dh + 0.9, -0.7, 3.2, 0.2, 0.5, tube, { bottom: true }); b.lamp({ x: 0, y: dh, z: -3, color: tube.col, intensity: 1.7, radius: 19, halo: 2 }); });
       if (o.doors !== false) for (let k = 0; k < Math.round(dw / 4.2); k++) { const u = at(s + (k + 0.5) * 4.2); put(b, 'roller_door', u[0] - nx * 0.5, u[1] - nz * 0.5, front); }
     }
   };
@@ -138,7 +138,7 @@ export function railYard(b: WorldBuilder, r: Rng): void {
   }
   // wagons with gaps that make one fast diagonal and two slow ones
   const W: [string, number, number, number?][] = [['tank', -834, 16], ['tank', -819, 16], ['flat', -770, 16, 1], ['hopper', -755, 16], ['flat', -740, 16, 3], ['hopper', -826, 28], ['flat', -786, 28, 5], ['tank', -742, 28], ['tank', -727, 28], ['flat', -834, 40, 2], ['hopper', -802, 40], ['hopper', -787, 40], ['flat', -748, 40, 6], ['hopper', -780, 66], ['flat', -765, 66, 4], ['tank', -735, 66]];
-  for (const [t, x, z, k] of W) { b.model(`rw_wagon_${t}`, x, Y, z, Math.PI / 2, { tint: r.pick([0x8a3a24, 0x2c6a68, 0x9a6a24, 0x4a5a6a]) }); b.at(x, 0, z, 0, () => b.solid(0, Y + 1.7, 0, 6.9, 1.7, 1.45, 'metal')); if (k !== undefined) container(b, x, Y + 1.25, z, 0, k); }
+  for (const [t, x, z, k] of W) { b.model(`rw_wagon_${t}`, x, Y, z, 0, { tint: r.pick([0x8a3a24, 0x2c6a68, 0x9a6a24, 0x4a5a6a]) }); b.at(x, 0, z, 0, () => b.solid(0, Y + 1.7, 0, 6.9, 1.7, 1.45, 'metal')); if (k !== undefined) container(b, x, Y + 1.25, z, 0, k); }
   for (const [t, x, z, h] of [['barrel', -800, 16, 0], ['barrel', -798.6, 16.4, 0], ['crate', -794, 26, 0.3], ['crate', -768, 30, 0.1], ['pallet', -766, 40.5, 0.3], ['generator', -812, 34, 0.5], ['pipe_stack', -806, 60, 1.2], ['pipe_stack', -801, 60.5, 1.3], ['fence_wood', -711.4, 52, Math.PI / 2], ['fence_wood', -711.4, 54.8, Math.PI / 2], ['forklift', -790, 55, 0.8], ['tyre_stack', -760, 56, 0], ['container_small', -725, 50, 0.3], ['container_small', -838, 56, 1.2], ['portable_toilet', -846, 76, Math.PI / 2]] as const) put(b, t, x, z, h);
   mast(b, -812, 48); mast(b, -752, 53); mast(b, -780, 84); for (const x of [-840, -724]) line(b, 'fence_chain', x, 86, x + 6, 86, 3.1, 0);
 }

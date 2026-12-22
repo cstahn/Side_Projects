@@ -121,7 +121,7 @@ def tank(m):
     if not K.LOW:
         for y in (1.6, 4.4): m.cyl(5.05, .16, RUST, y=y, seg=seg, caps=False)
         for i in range(12): a = 2*PI*i/12; Mesh.box(m, .1, 1.1, .1, RUST, x=5.8*math.cos(a), y=-.2, z=5.8*math.sin(a))
-        m.neon([(5.82*math.cos(2*PI*i/18), .9, 5.82*math.sin(2*PI*i/18)) for i in range(18)], RUST, .06, close=True)
+        m.neon([(5.82*math.cos(2*PI*i/12), .9, 5.82*math.sin(2*PI*i/12)) for i in range(12)], RUST, .06, close=True)
     m.neon([(5.42*math.cos(2*PI*i/seg), 6.62, 5.42*math.sin(2*PI*i/seg)) for i in range(seg)], RED_, .09, close=True)
 LEG_H = 13.0
 def leg(m):
@@ -134,11 +134,11 @@ def brace(m):
 def riser(m): m.cyl(.55, LEG_H, RUST, seg=8, caps=False); m.cyl(.9, .5, CONCR, seg=8)
 def wave(m):
     """Front of a flood: a ring of radius 1, crest height 1. Stretched by the set piece."""
-    prof = [(.80, 0), (.90, .55), (.97, .98), (1.03, .92), (1.02, .5), (1.06, 0)]; n = 30; bm = bmesh.new(); R = []
-    for i in range(n): a = 2*PI*i/n; k = 1+.05*math.sin(a*5)+.03*math.sin(a*11); R.append([bm.verts.new((r*k*math.cos(a), y*(1+.18*math.sin(a*7)), r*k*math.sin(a))) for r, y in prof])
+    prof = [(.90, 0), (.965, .62), (1.0, .98), (1.022, .5), (1.035, 0)]; n = 52; bm = bmesh.new(); R = []
+    for i in range(n): a = 2*PI*i/n; k = 1+.03*math.sin(a*5)+.015*math.sin(a*13); R.append([bm.verts.new((r*k*math.cos(a), y*(1+.22*math.sin(a*7)+.1*math.sin(a*17)), r*k*math.sin(a))) for r, y in prof])
     foam = S('#cfe6f2', MATTE, .7, smooth=80); wat = S('#2f7f9c', WATER, 1, smooth=80)
     for i in range(n):
-        for k in range(len(prof)-1): f = bm.faces.new((R[i][k], R[i][k+1], R[(i+1) % n][k+1], R[(i+1) % n][k])); f.material_index = 1 if k == 2 else 0
+        for k in range(len(prof)-1): f = bm.faces.new((R[i][k], R[i][k+1], R[(i+1) % n][k+1], R[(i+1) % n][k])); f.material_index = 1 if k in (1, 2) else 0
     bm.normal_update()
     if sum(f.normal.y for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
     m.add(bm, wat, lambda f: foam if f.material_index == 1 else None)
@@ -163,7 +163,7 @@ def stack(i):
     return f
 def rubble(m):
     rn = random.Random(5); br = S('#8a4a3c', MATTE, .08, col2='#5a3a3a', layer=LI('brick'))
-    for i in range(14): a = rn.uniform(0, 6.28); r = 3.4*math.sqrt(rn.random()); s = rn.uniform(.4, 1.1); m.at(r*math.cos(a), rn.uniform(-.1, .5)*(1-r/4), r*math.sin(a), rn.uniform(-.5, .5), a, rn.uniform(-.5, .5)); m.box(s*1.4, s*.7, s, br); m.pop()
+    for i in range(11): a = rn.uniform(0, 6.28); r = 3.4*math.sqrt(rn.random()); s = rn.uniform(.4, 1.1); m.at(r*math.cos(a), rn.uniform(-.1, .5)*(1-r/4), r*math.sin(a), rn.uniform(-.5, .5), a, rn.uniform(-.5, .5)); m.box(s*1.4, s*.7, s, br); m.pop()
 
 # ------------------------------------------------------------------ roadside giants
 def lizard(m):

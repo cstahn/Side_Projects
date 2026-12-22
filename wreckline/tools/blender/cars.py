@@ -97,8 +97,6 @@ def pico(lo=False):
     m = c.part('extra', (0, 1.43, .12)); m.box(.34, .085, .34, PAINT2S, y=1.405, z=.10, bevel=.025 if c.hi else 0, taper=(.82, .6)); m.box(.25, .045, .02, BLACK, y=1.42, z=-.055, rx=.4, skip=('+z',))
     if c.hi:
         m = c.part('bumperF')
-        for s in c.both():
-            for y in (.36,): p, n = b.at_front(.70, y); c.slab([(.66, y, p.z-.02), (.80, y+.035, p.z+.18), (.70, y+.02, p.z+.17)], (0, .012, 0), CARBON)
         plate(c, 1.765, .47, 1); c.part('shell')
         for s in c.both('door'): p, n = b.at_side(.34, .80); c.block(p.x-.004, .80, .36, .15, .03, .022, CHROME, (1, 0, 0))
     b.finish(); wheels(c, 'mesh', rim='#ffffff', deep=.26, caliper='#29e0ff', size=.76, nut='#ff2e9a')
@@ -427,7 +425,7 @@ def lastsupper(lo=False):
     skirt(c, b, st=PAINT2S, out=.045, th=.05); mirrors(c, b, -1.0, w=.13, h=.20, arm=.12, y=1.44, st=CHROME)
     if c.hi:
         m.part = 0
-        for s in c.both(): c.rod([(.88, .30, 1.95), (1.02, .34, 2.10), (1.02, .50, 2.62), (1.02, .62, 2.74)], .05, CHROME, 6)
+        for s in c.both(): c.rod([(.88, .30, 1.95), (1.02, .34, 2.10), (1.02, .50, 2.62), (1.02, .62, 2.74)], .05, CHROME, 6, True)
     c.meta['exhaust'] = [[-1.02, .62, 2.78], [1.02, .62, 2.78]]
     # the cone, leaning back into the wind
     m = c.part('extra', (0, 2.52, .55)); m.at(0, 2.50, .55, rx=.16); k = 12 if c.hi else 8; WAF = Style('#ffa348', GLOW, .3, .42); WAF2 = Style('#e8742a', GLOW, .3, .34); IC = Style('#ff5fa8', GLOW, .5, .48); IC2 = Style('#fff0e0', GLOW, .5, .42); up = lambda prof, sg, st, ph=0: (m.push(Matrix.Rotation(math.pi/2, 4, 'Z')), c.lathe(prof, sg, st, ph), m.pop())
@@ -444,7 +442,7 @@ def lastsupper(lo=False):
     m = c.part('spoiler', (0, 2.45, 2.2)); wing(c, 2.18, 2.62, 1.50, chord=.30, st=PAINT2S, plate=PINK, stay=.16, foot=(2.25, 2.42), plates=(.28, .14), seg=2)
     if c.hi:      # jingle horns
         m.part = 0
-        for s in c.both(): m.push(Matrix.Translation((.42, 2.60, -.62)) @ Matrix.Rotation(math.pi/2, 4, 'Y')); c.lathe([(-.20, .045), (0, .05), (.16, .14)], 9, CREAM); c.disc(.10, .11, 9, INK); m.pop(); m.box(.05, .12, .08, INK, x=.42, y=2.46, z=-.58)
+        for s in c.both(): m.push(Matrix.Translation((.42, 2.60, -.62)) @ Matrix.Rotation(math.pi/2, 4, 'Y')); c.lathe([(-.20, .045), (0, .05), (.16, .14)], 9, CREAM); c.disc(.10, .11, 9, INK); m.pop(); m.box(.05, .12, .08, INK, x=.42, y=2.46, z=-.58, skip=('-y', '+y'))
     b.finish(); wheels(c, 'star', rim='#fff3dc', lip='#ffffff', deep=.26, caliper='#4de8c2', size=.66, wall='#fff3dc', nut='#ff5fa8')
     return c.done()
 
@@ -616,10 +614,9 @@ def van(lo=False):
     guts(c, b, boot=False); crash_frame(c, b, core=False); pod_guts(c, b, -.62); m.part = 0
     if c.hi:
         c.quad([(-.80, .36, -.12), (.80, .36, -.12), (.80, 1.95, -.12), (-.80, 1.95, -.12)], INSIDE, (0, 0, 1))
-        for x, y, z, w, h, col in ((-.42, .40, 2.0, .66, .52, '#c89058'), (.36, .40, 1.95, .74, .40, '#b87f48'), (-.45, .93, 1.95, .48, .40, '#c89058')): m.box(w, h, .56, Style(col, MATTE, .1), x=x, y=y, z=z, skip=('-y',)); c.quad([(x-.05, y, z+.281), (x+.05, y, z+.281), (x+.05, y+h, z+.281), (x-.05, y+h, z+.281)], Style('#e8d0a0', MATTE, .4), (0, 0, 1))
+        for x, y, z, w, h, col in ((-.42, .40, 2.0, .66, .52, '#c89058'), (.36, .40, 1.95, .74, .40, '#b87f48'), (-.45, .93, 1.95, .48, .40, '#c89058')): m.box(w, h, .56, Style(col, MATTE, .1), x=x, y=y, z=z, skip=('-y',)); c.quad([(x-.05, y, z+.281), (x+.05, y, z+.281), (x+.05, y+h, z+.281), (x-.05, y+h, z+.281)], Style('#e8d0a0', MATTE, .4), (0, 0, 1)) if w > .5 else None
     c.piv.update(bumperF=[-.88, .42, -2.12], bumperR=[-.88, .44, 2.36], hood=[0, 1.24, -1.72], trunk=[0, 1.98, 2.47], lights=[0, .72, -2.45])
     pod_lamps(c, b, [(.66, .74, .26, .15)] if c.lo else [(.66, .775, .27, .05), (.66, .705, .27, .04)], [(.84, .90, .09, .34)], 0, 0)
-    if c.hi: c.part('lights'); [c.block(.845, .68, b.at_rear(.845, .68)[0].z-.012, .09, .08, .03, AMBER, (0, 0, 1)) for s in c.both()]
     mirrors(c, b, -1.18, w=.10, h=.24, arm=.09, y=1.34, st=PLASTIC); dome(c, 0, 2.05, -.55, 1.1); b.finish(); wheels(c, 'steel', rim=RIMG, size=.64); return c.done()
 
 # ---- box-built

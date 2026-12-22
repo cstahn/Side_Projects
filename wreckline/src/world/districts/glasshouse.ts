@@ -35,6 +35,7 @@ import { furnish, south, southLand } from './glasshouse-south';
 import { west, westZones } from './glasshouse-west';
 import { gateRow } from '../propdefs-glasshouse';
 import { AREAS } from './plan';
+import '../setpieces/glasshouse';
 import type { DistrictModule } from './index';
 
 export { AREA, DECK_Y, glasshouseGraph } from './glasshouse-plan';
@@ -67,10 +68,12 @@ export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse'
 
 /** Lowered kerbs of the outer quarters, and the places the automatic furniture must leave open: x, z, width, depth. */
 const DRIVES: Drive[] = [
-  [-81, -121, 10], [-88, -256, 10], [94, -121, 13], [94, -256, 13], [-274, -251, 12], [-205, -280, 9], [-337, -70, 9], [-157, 64, 9], [-153, 64, 9], [-252, 108, 11], [-272, 108, 11], [-214, -96, 10], [-214, 13, 10], [-214, 41, 10], [-214, 324, 11], [-13, 270, 11], [-9, 270, 11], [347, -191, 12], [355, -188, 10], [-292, 70, 0.1],
+  [262, -231, 10], [262, -128, 10],
+  [-81, -121, 10], [-88, -256, 10], [94, -121, 13], [94, -256, 13], [-274, -251, 12], [-205, -280, 9], [-337, -70, 9], [-157, 64, 9], [-153, 64, 9], [-252, 108, 11], [-272, 108, 11], [-214, -96, 10], [-214, 10, 10], [-214, 31, 10], [-214, 324, 11], [-13, 270, 11], [-9, 270, 11], [347, -191, 12], [355, -188, 10], [-292, 70, 0.1],
 ];
 const OPEN: [number, number, number, number][] = [
-  [-81, -121, 22, 18], [-88, -258, 22, 18], [94, -122, 24, 20], [94, -257, 24, 22], [-274, -234, 22, 44], [-205, -286, 18, 26], [-338, -70, 26, 18], [-162, 66, 22, 18], [-262, 106, 34, 14], [-214, -94, 18, 18], [-214, 14, 18, 18], [-214, 45, 20, 16], [-214, 312, 20, 40], [-16, 270, 18, 40], [349, -193, 24, 22], [-274, 74, 18, 60], [-152, -285, 12, 12],
+  [262, -232, 20, 20], [262, -128, 20, 16],
+  [-81, -121, 22, 18], [-88, -258, 22, 18], [94, -122, 24, 20], [94, -257, 24, 22], [-274, -234, 22, 44], [-205, -286, 18, 26], [-338, -70, 26, 18], [-162, 66, 22, 18], [-262, 106, 34, 14], [-214, -94, 18, 18], [-214, 8, 18, 18], [-214, 40, 20, 26], [-214, 312, 20, 40], [-13, 270, 22, 40], [349, -193, 24, 22], [-274, 74, 18, 60], [-152, -285, 12, 12],
 ];
 export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { steam: V3[] } {
   const g = own().g, kit = new CityKit(b, r, g), slip = slipLine(); // `g` holds only our own streets, `map` those of the whole island
@@ -91,7 +94,7 @@ export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { stea
 
   plazaBlock(b, kit, r); siteBlock(b, kit, r); alleyBlock(b, kit, r); parkBlock(b, kit, r);
   skyway(b, kit, slip); underDeck(b, kit, r, yard); frontages(b, g, kit, r); streetFurniture(b, g, kit, r); racingLine(b, r);
-  north(b, kit); west(b, kit, r); south(b, kit, map, r); furnish(b, g, r); gates(b);
+  north(b, kit); west(b, kit, r); south(b, kit, map, r); furnish(b, g, r); finds(b);
 
   // the run starts under the Skyway, rolling north, lined up with the cones and the noodle stall
   b.spawn('start', 8, 178, 0, 0); b.spawn('grid', 2, 172, 0, 0); b.spawn('plaza', -30, -30, 0.7); b.spawn('alley', -24, 54, Math.PI / 2); b.spawn('roof', 94, 100, 0); b.spawn('ramp', -146, 96, Math.PI, 0); b.spawn('site', 94, -30, 0); b.spawn('garage', 30, 54, -Math.PI / 2); b.spawn('skyway', -75, 211, -Math.PI / 2, DECK_Y);
@@ -99,13 +102,14 @@ export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { stea
   b.anchor('crane', 31, -58, Math.PI / 2, 47, 13); b.anchor('ghatrium', ATRIUM.x, (ATRIUM.s + ATRIUM.n) / 2, 0, (ATRIUM.s - ATRIUM.n) / 2, ATRIUM.hw); { const c = onHill(OVERKILL.s); b.anchor('overkill', c.x, c.z, DOWNHILL, 120, 14); }
   // lit towers between our last houses and the ring; open: streets, blocks, and everything cars land on
   const blocks = own().blocks, KEEP: [number, number, number][] = [[-205, -385, 62], [240, -385, 62], [470, -262, 60], [315, 385, 55], [-420, -70, 58], [440, -215, 60], [500, 205, 40]];
-  buildSkyline(b, kit, r, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, (x, z) => blocks.some((q) => inPoly(q.pts, x, z)) || !!g.nearestLane({ x, y: 0, z }, 47, undefined, true) || (x > 300 && Math.abs(z) < 64) || KEEP.some((k) => Math.hypot(k[0] - x, k[1] - z) < k[2]));
+  for (let q = 0; q < 4; q++) b.group(80 + q, () => buildSkyline(b, kit, r, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, (x, z) => (x < 20 ? 0 : 1) + (z < 0 ? 0 : 2) !== q || blocks.some((q) => inPoly(q.pts, x, z)) || !!g.nearestLane({ x, y: 0, z }, 47, undefined, true) || (x > 300 && Math.abs(z) < 64) || KEEP.some((k) => Math.hypot(k[0] - x, k[1] - z) < k[2])));
   kit.steam.push({ x: 6, y: 0.1, z: 74 }, { x: -7, y: 0.1, z: -46 }, { x: -70, y: 0.2, z: 54 }, { x: -96, y: 0.1, z: 14 }, { x: 60, y: 0.1, z: -4 }, { x: 3, y: 0.1, z: 138 }, { x: -148, y: 0.1, z: -70 }, { x: 150, y: 0.1, z: 30 }, { x: -120, y: 0.2, z: -264 }, { x: 60, y: 4.2, z: -274 }, { x: -318, y: 0.1, z: 90 }, { x: -120, y: 0.1, z: 342 });
   return { steam: kit.steam };
 }
-/** The breakable double gate at every GATE find, in place of whatever fence runs through the opening. */
-function gates(b: WorldBuilder): void {
+/** Things to find: a breakable double gate at every GATE, in place of whatever fence runs through the opening, and the newer billboards. */
+function finds(b: WorldBuilder): void {
   for (const f of FINDS) {
+    if (f.kind === 'billboard' && f.heading !== undefined) put(b, 'billboard_small', f.pos.x, f.pos.z, f.heading, Math.abs(f.pos.y) > 0.5 && f.id !== 'bb-glass-09' ? { y: f.pos.y } : {});
     if (f.kind !== 'gate') continue; const h = f.heading ?? 0, c = Math.cos(h), s = Math.sin(h), row = gateRow(f.width ?? 9), W = row.length * 2.25 + 0.5, y = f.pos.y > 0.5 || f.pos.y < -0.5 ? { y: f.pos.y } : {};
     for (let i = b.props.length - 1; i >= 0; i--) { const p = b.props[i], dx = p.x - f.pos.x, dz = p.z - f.pos.z; if (!/^(fence|barrier|gate|lamp|sign_arrow)/.test(p.type) || Math.abs(p.y - f.pos.y) > 2) continue; const u = dx * c - dz * s, v = dx * s + dz * c; if (Math.abs(u) < W + 1 && Math.abs(v) < 1.7) { b.props.splice(i, 1); for (const l of p.lights ?? []) { const k = b.lamps.indexOf(l); if (k >= 0) b.lamps.splice(k, 1); } } }
     for (const o of row) put(b, 'gate', f.pos.x + c * o, f.pos.z - s * o, h, y);
@@ -375,13 +379,17 @@ function frontages(_b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
     const lo = Math.min(from, to), hi = Math.max(from, to), mid = l.filter((p) => p[axis] > lo + 1 && p[axis] < hi - 1).sort((p, q) => (p[axis] - q[axis]) * Math.sign(to - from)); return [at(from), ...mid, at(to)];
   };
   const mixTall = ['glass', 'office', 'deco', 'ribbon', 'brick', 'flats'] as const, K = [...mixTall];
+  // streets you only pass get the plainer fronts: this is the middle of the most expensive view on the map
+  const city = kit as CityKit; city.lite = true;
   // west side of Tanner, seen from the street with south on the left; the night market lies open in between
   kit.row(piece('tanner', 15.4, 1, 54, 32), 22, { hMin: 14, hMax: 34, kinds: K, endSide: true, startSide: true }); kit.row(piece('tanner', 15.4, 1, 104, 78), 9, { hMin: 11, hMax: 16, kinds: ['brick', 'flats'], startSide: true, endSide: true, flatBack: true }); kit.row(piece('tanner', 15.4, 1, -5, -92), 22, { hMin: 16, hMax: 74, kinds: K, startSide: true });
+  city.lite = false;
   // corner towers
   kit.tower([[-188, -122], [-165.4, -121.6], [-165.4, -146], [-188, -146]], { skin: 'glass', h: 92, fronts: [0, 1], neon: 'violet', edges: true, crown: 'lantern', podium: 3, setbacks: 1 });
   kit.tower([[163, -132.6], [188, -132.6], [188, -156], [166, -156]], { skin: 'deco', h: 78, fronts: [0, 3], neon: 'magenta', edges: true, crown: 'steps', podium: 3, setbacks: 1 });
   // north side of Halogen, open at the arcade and the atrium
-  kit.row(piece('halogen', -15.4, 0, -132, -106), 20, { hMin: 18, hMax: 60, kinds: K, startSide: true }); kit.row(piece('halogen', -15.4, 0, -51, -17.6), 22, { hMin: 18, hMax: 84, kinds: K, endSide: true }); kit.row(piece('halogen', -15.4, 0, 17.6, 50), 22, { hMin: 18, hMax: 76, kinds: K, startSide: true });
+  kit.row(piece('halogen', -15.4, 0, -114, -106), 14, { hMin: 18, hMax: 60, kinds: K, startSide: true }); kit.row(piece('halogen', -15.4, 0, -51, -17.6), 22, { hMin: 18, hMax: 84, kinds: K, endSide: true }); kit.row(piece('halogen', -15.4, 0, 17.6, 50), 22, { hMin: 18, hMax: 76, kinds: K, startSide: true });
+  city.lite = true;
   // east side of Beacon
   kit.row(piece('beacon', -15.4, 1, -100, -28), 22, { hMin: 16, hMax: 70, kinds: K, endSide: true, startSide: true }); kit.row(piece('beacon', -15.4, 1, 8, 87), 22, { hMin: 16, hMax: 64, kinds: K, startSide: true, endSide: true });
   // south side of Canal, lower so the Skyway shows above it
@@ -389,7 +397,7 @@ function frontages(_b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   // avenue south end, east side; west side is the yard gate
   kit.row([[17.6, 149], [17.6, 208]], 20, { hMin: 11, hMax: 16, kinds: ['brick', 'flats'] });
   // Lumen Street west of Tanner, open for the straight run at the market hall
-  kit.row([[-248, 8], [-224, 6]], 18, { hMin: 18, hMax: 40, kinds: K, endSide: true }); kit.row([[-204, 3.4], [-188, 2]], 14, { hMin: 18, hMax: 30, kinds: K, startSide: true });
+  kit.row([[-248, 8], [-224, 6]], 18, { hMin: 18, hMax: 40, kinds: K, endSide: true }); kit.row([[-204, 3.4], [-188, 2]], 14, { hMin: 18, hMax: 30, kinds: K, startSide: true }); city.lite = false;
   void r;
 }
 
@@ -402,8 +410,8 @@ function streetFurniture(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void 
       curbside(s, side, ave ? 27 : 29, 1.05, (x, z, h) => { if (b.isClear(x, z, 1.5)) put(b, 'lamp', x, z, h); }, side > 0 ? 8 : 21, 3);
       // small things between the lamps, in loose groups so there is always something at the kerb
       let k = r.int(0, 5); curbside(s, side, 5.1, 1.15, (x, z, h, q) => {
-        k++; if (!b.isClear(x, z, 1) || r.chance(0.2)) return; const w = k % 12, near = q < 14 || q > L - 14;
-        if (near) { put(b, 'bollard', x, z, h); return; } if (stub && r.chance(0.4)) return;
+        k++; if (!b.isClear(x, z, 1) || r.chance(0.2)) return; const w = k % 12, near = q < 14 || q > L - 14, spare = Math.abs(Math.round(x * 3.7 + z * 5.3)) % 100 < 66; // the city grew: half of the small things moved out
+        if (near) { if (!spare) put(b, 'bollard', x, z, h); return; } if (stub && r.chance(0.4)) return; if (spare && !(ave && (w === 7 || w === 11))) { if (w === 10) r.next(); return; }
         if (w < 3) put(b, 'parking_meter', x, z, h); else if (w === 3) put(b, 'hydrant', x, z, h); else if (w === 4) put(b, 'bin', x, z, h); else if (w === 5) { put(b, 'newsbox', x, z, h); const a = b.world(x, 0, z); void a; } else if (w === 6) put(b, 'mailbox', x, z, h); else if (w === 7) put(b, ave ? 'tree' : 'planter', x, z, h + (ave ? 0 : 0)); else if (w === 8) put(b, 'parking_meter', x, z, h); else if (w === 9) put(b, 'bench', x, z, h); else if (w === 10) put(b, r.chance(0.5) ? 'phonebox' : 'vending_machine', x, z, h); else put(b, ave ? 'tree' : 'bin', x, z, h);
       }, 4.5, 3);
       // against the walls
@@ -443,6 +451,6 @@ function racingLine(b: WorldBuilder, r: Rng): void {
   // Lumen Street
   for (let i = 0; i < 5; i++) { T('cone', 40 + i * 3, 7.9 - i * 0.1); T('cone', -44 - i * 3, -5.2); } T('crate', -70, 14, 0.4); T('crate', -71.6, 14.2, 0.1); T('barrel', 112, -13.2, 0); T('barrel', 114, -13.2, 0);
   // Canal, Halogen, Tanner, Beacon: groups at the kerb every few seconds
-  for (const [x, z, k] of [[-40, 102.4, 0], [40, 102.2, 1], [-98, 119.6, 2], [100, 116.6, 0], [-60, -100.6, 1], [48, -121.8, 2], [104, -106.8, 0], [-112, -116.6, 1]] as const) { const S = [['crate', 'crate', 'pallet'], ['cone', 'cone', 'barrier'], ['barrel', 'barrel', 'tyre_stack']][k]; S.forEach((t, i) => T(t, x + i * 1.9, z, r.range(-0.4, 0.4))); }
-  for (const [x, z, k] of [[-162.6, -40, 0], [-145.9, -66, 1], [-133.6, 80, 2], [-150.4, 60, 0], [134.8, -80, 1], [153, -60, 2], [141, 78, 0], [161, 50, 1]] as const) { const S = [['crate', 'crate', 'pallet'], ['cone', 'cone', 'barrier'], ['barrel', 'barrel', 'tyre_stack']][k]; S.forEach((t, i) => T(t, x, z + i * 1.9, r.range(-0.4, 0.4) + Math.PI / 2)); }
+  for (const [x, z, k] of [[-40, 102.2, 0], [40, 101.8, 1], [100, 116.6, 0], [-60, -100.6, 1], [104, -106.8, 0], [-112, -116.6, 2]] as const) { const S = [['crate', 'crate', 'pallet'], ['cone', 'cone', 'barrier'], ['barrel', 'barrel', 'tyre_stack']][k]; S.forEach((t, i) => T(t, x + i * 1.9, z, r.range(-0.4, 0.4))); }
+  for (const [x, z, k] of [[-162.6, -40, 0], [-133.6, 80, 2], [134.8, -80, 1], [153, -60, 2], [141, 78, 0], [161, 50, 1]] as const) { const S = [['crate', 'crate', 'pallet'], ['cone', 'cone', 'barrier'], ['barrel', 'barrel', 'tyre_stack']][k]; S.forEach((t, i) => T(t, x, z + i * 1.9, r.range(-0.4, 0.4) + Math.PI / 2)); }
 }

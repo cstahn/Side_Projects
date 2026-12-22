@@ -129,12 +129,12 @@ export function buildRock(b: WorldBuilder): void {
   for (const w of WALLS) {
     const door = at(MINE, MINE_IN.from), C = columns(w), prof = w.id.startsWith('bench') ? FACE : C.some((c) => c.depth > 15) ? TALL : SHORT, rows: V3[][] = [], n = prof.length, cut = w.id.startsWith('bench');
     C.forEach((c, i) => {
-      const y0 = Math.min(b.groundY(c.x - c.nx * 1.5, c.z - c.nz * 1.5), b.groundY(c.x, c.z)) - 1.2, H = Math.max(1.6, c.rim - y0), end = Math.min(1, (Math.min(i, C.length - 1 - i) + 0.4) / 2.5), but = cut ? 0.5 : 1; const row: V3[] = [];
+      const y0 = Math.min(b.groundY(c.x - c.nx * 1.5, c.z - c.nz * 1.5), b.groundY(c.x, c.z)) - 1.2, taper = cut ? Math.min(1, (Math.min(i, C.length - 1 - i) + 0.15) / 3) : 1, H = Math.max(1.6, c.rim - y0) * taper, end = Math.min(1, (Math.min(i, C.length - 1 - i) + 0.4) / 2.5), but = cut ? 0.5 : 1; const row: V3[] = [];
       prof.forEach(([h, v], k) => {
         const last = k === n - 1, gate = w.id === 'north' && Math.abs((c.x - door.x) * -door.dz + (c.z - door.z) * door.dx) < 9.4 ? door.y + 8.3 : -99, j = last || k === 0 ? 0 : 1, wob = j * but * (noise(c.s * 0.085 + k * 0.4, k * 0.37 + w.id.length) * 2.4 + noise(c.s * 0.31, k * 1.3) * 0.9), d = Math.max(0, c.depth * h + (cut ? wob * 0.35 : wob + 1.4 * j) * end), vy = last ? 0.25 : j * (cut ? 0.25 : 1.1) * noise(c.s * 0.13 + 9, k * 2.1) * Math.min(1, H / 14); row.push({ x: c.x + c.nx * d, y: Math.max(gate, y0 + H * v + vy), z: c.z + c.nz * d });
       });
       // the cap: back over the jump of the land and into the ground behind it
-      const bx = c.x + c.nx * (c.depth + (cut ? 5 : 8.5)), bz = c.z + c.nz * (c.depth + (cut ? 5 : 8.5)); row.push({ x: bx, y: Math.min(c.rim + 0.5, b.groundY(bx, bz) - 0.12), z: bz }); rows.push(row);
+      const bx = c.x + c.nx * (c.depth + (cut ? 5 : 8.5)), bz = c.z + c.nz * (c.depth + (cut ? 5 : 8.5)); row.push({ x: bx, y: Math.min(c.rim + 0.5, b.groundY(bx, bz) - 0.12, taper < 1 ? y0 + H + 0.4 : 999), z: bz }); rows.push(row);
     });
     const vi: V3[] = [], idx: number[] = [], m = n + 1; for (const r of rows) vi.push(...r);
     for (let i = 0; i + 1 < rows.length; i++) {

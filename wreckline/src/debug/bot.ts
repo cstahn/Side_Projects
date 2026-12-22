@@ -23,7 +23,7 @@ export class Bot implements GameSystem {
     const g = this.g, i = this.inp, m = g.modes as unknown as { view: { mode: string; phase: string }; burnout?: { rev: number }; raceRules?: { open: OpenRace | null; me: { e: Entry } } }, O = m.view.mode === 'race' ? m.raceRules?.open ?? null : null; if (!O && m.view.mode !== 'roam') return false;
     if (m.view.phase === 'intro' || m.view.phase === 'countdown') { i.steer = i.brake = 0; i.throttle = 1; i.boost = false; i.drift = (m.burnout?.rev ?? 1) < (REV.lo + REV.hi) / 2; return true; }
     if (O) { if (this.race !== O || !this.hands.way) { this.race = O; this.hands.race(O, m.raceRules!.me.e); } } else if (!this.free) { this.free = true; this.hands.stroll(40); }
-    this.hands.step(dt); Object.assign(i, this.hands.out); return true;
+    this.hands.step(dt); Object.assign(i, this.hands.out); if (this.hands.helpless && !g.vehicles.player.wrecked) { this.hands.helpless = false; i.actions.push('reset'); } return true;
   }
   fixedUpdate(dt: number): void {
     if (!this.on) return; const g = this.g, v = g.vehicles.player, i = this.inp, w = g.world; this.t += dt; i.actions.length = 0; if (!g.playing) return;

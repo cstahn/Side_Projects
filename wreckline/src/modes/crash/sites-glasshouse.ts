@@ -34,10 +34,10 @@ export const glasshouseSites: CrashSite[] = [
     ],
     parked: [
       { def: 'taxi', x: 6, z: 25, heading: 0, count: 3 }, { def: 'tanker', x: 30, z: -3.6, heading: PI / 2 },
-      { def: 'bus', x: -3, z: -21, heading: 1.15 }, { def: 'van', x: -6.4, z: -33, heading: PI, count: 2 }, { def: 'boxtruck', x: 10, z: -34, heading: 0.1 },
+      { def: 'bus', x: -1.2, z: -21, heading: 1.15 }, { def: 'van', x: -6.4, z: -33, heading: PI, count: 2 }, { def: 'boxtruck', x: 10, z: -34, heading: 0.1 },
     ],
     pickups: [{ kind: 'cash', at: { x: 0.5, z: 146 } }, { kind: 'x2', at: { x: -5.5, z: 104 } }, { kind: 'cash', at: { x: -2.2, z: 82 } }, { kind: 'traffic', at: { x: 3.4, z: 62 } }],
-    feed: 1.1, heavies: 0.12, medals: [20_000_000, 45_000_000, 90_000_000], hour: 0.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [25_000_000, 50_000_000, 110_000_000], hour: 0.4, weather: 'clear',
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [20_000_000, 50_000_000, 95_000_000], hour: 22.8, weather: 'drizzle',
+    feed: 1, heavies: 0.08, medals: [25_000_000, 60_000_000, 125_000_000], hour: 22.8, weather: 'drizzle',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,
@@ -105,7 +105,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 95, z: -76 }, { x: 98, z: -56 }, { x: 95, z: -36 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
       [{ x: 14, z: -3 }, { x: 62, z: -4 }, { x: 80, z: -5 }, { x: 90, z: -11 }, { x: 95, z: -24 }, { x: 95, z: -44 }, { x: 95, z: -80 }, { x: 94, z: -100 }],
     ],
-    feed: 0.9, heavies: 0.2, medals: [10_000_000, 50_000_000, 95_000_000], hour: 1.5, weather: 'clear',
+    feed: 0.9, heavies: 0.2, medals: [25_000_000, 60_000_000, 115_000_000], hour: 1.5, weather: 'clear',
   },
   {
     id: 'off-ramp', name: 'Off-Ramp', district: 'glasshouse', level: 2,
@@ -139,7 +139,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: -128, z: 64 }, { x: -100, z: 64 }, { x: -80, z: 62 }, { x: -62, z: 55 }, { x: -40, z: 54 }, { x: -14, z: 54 }, { x: 4, z: 54 }, { x: 24, z: 54 }, { x: 52, z: 54 }],
       [{ x: 132, z: 54 }, { x: 110, z: 54 }, { x: 80, z: 54 }, { x: 58, z: 54 }, { x: 34, z: 53.6 }, { x: 14, z: 54 }, { x: -4, z: 55 }, { x: -24, z: 54 }, { x: -46, z: 54 }],
     ],
-    feed: 1, heavies: 0.12, medals: [20_000_000, 45_000_000, 80_000_000], hour: 2.5, weather: 'cloudy',
+    feed: 1, heavies: 0.12, medals: [25_000_000, 65_000_000, 110_000_000], hour: 2.5, weather: 'cloudy',
   },
 ];
 

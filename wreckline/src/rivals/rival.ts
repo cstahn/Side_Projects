@@ -82,7 +82,7 @@ export class Rival implements RivalInfo, Racer {
   private across(dt: number, think: boolean): void {
     const w = this.way, v = this.vehicle; if (this.finished || !w) { this.cruise.want = 24; this.cruise.step(dt, think); return; }
     if (w.update(v, dt, this.f.mayPlan)) this.onto(w); if (!w.strip || !w.at || !this.at) { v.input.throttle = 0.5; v.input.brake = 0; v.input.steer = 0; if ((this.lostT += dt) > 2.5) { this.lostT = 0; this.f.hopeless(this); } return; } this.lostT = 0;
-    if (this.at !== w.at) this.onto(w); this.byways(); this.along(dt, think);
+    if (this.at !== w.at) this.onto(w); if (w.lost > 6) { this.f.hopeless(this); if (w.lost > 9) w.lost = 0; } this.byways(); this.along(dt, think);
   }
   /** The strip under the wheels was replaced. When it only grew, what the driver had in mind for the next corner stays. */
   onto(w: Way): void {
@@ -146,6 +146,7 @@ export class Rival implements RivalInfo, Racer {
       if (clear < need) { const x = Math.min(1.6, (need - clear) / (need + 0.9)); cost += q.w * x * (1.5 / (t + 0.35)); if (clear < 0.08 && t < this.riskT) { this.riskT = t; this.riskBy = q; } }
     }
     const H = this.f.hazards, T = this.f.track ?? RULER; for (let i = 0; i < H.length; i++) { const h = H[i]; if (h.t <= 0) continue; const ds = this.delta(T.project(S, h.x, h.z, s0 + (h.x - v.pos.x) * S.read(S.tx, s0) + (h.z - v.pos.z) * S.read(S.tz, s0)).s - s0); if (ds < -6 || ds > 90) continue; const hs = T.project(S, h.x, h.z, s0 + ds).side, c = Math.abs(S.read(L.side, s0 + ds) + shift - hs) - h.r - mw; if (c < 1.5) cost += (1.4 - this.d.bravery) * 3 * Math.min(1.5, (1.5 - c) / 3); }
+    const B = this.f.debris; for (let i = 0; i < B.length; i++) { const h = B[i], al = (h.x - v.pos.x) * S.read(S.tx, s0) + (h.z - v.pos.z) * S.read(S.tz, s0); if (al < -6 || al > 110 || Math.abs((h.z - v.pos.z) * S.read(S.tx, s0) - (h.x - v.pos.x) * S.read(S.tz, s0)) > 60) continue; const q = T.project(S, h.x, h.z, s0 + al), c = Math.abs(clamp(S.read(L.side, q.s) + shift, -S.read(S.half, q.s) + mw, S.read(S.half, q.s) - mw) - q.side) - h.r - mw; if (q.err < 3 && c < 0.9) cost += 2.4 * Math.min(1.5, (0.9 - c) / 1.2); }
     return cost;
   }
 
@@ -188,7 +189,7 @@ export class Rival implements RivalInfo, Racer {
   }
   /** Races: three shots and what the slipstream gives. One press each, and then there is no way back, so look at the road first. */
   private shoot(clear: boolean, str: number): void {
-    const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0; if (v.shotT > 0 || !clear || this.finished || this.noBoost > 0 || v.drifting || v.grounded < 3 || (!free && b < SHOT.cost)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01; void str; str = this.pilot.runway(v);
+    const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0; if (v.shotT > 0 || !clear || this.finished || this.noBoost > 0 || v.drifting || v.grounded < 3 || (!free && b < SHOT.cost)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01; void str; str = this.pilot.runway(v) * (full ? 1.5 : two ? 1.2 : 1); /* a full bar only grows mouldy */
     if (free) go = str > 42 || this.sling > 0; else switch (d.boost) {
       case 'exit': go = str > (full ? 62 : 74); break;
       case 'sling': go = (this.sling > 0 && str > 46) || (two && str > 72) || str > 120; break;
@@ -262,7 +263,7 @@ export class Rival implements RivalInfo, Racer {
   private air(dt: number): void {
     const v = this.vehicle, p = this.pilot; if (v.airTime <= 0.05) { if (this.airPeak > 0.7 && this.spinT > 0) this.speak('trick'); this.airPeak = 0; this.spinT = 0; p.trick = 0; p.dropNose = 0; return; }
     this.airPeak = v.airTime; const y = this.f.g.world.groundY(v.pos.x, v.pos.z), h = Math.max(0, v.pos.y - (Number.isFinite(y) ? y : v.pos.y)), vy = v.vel.y, left = (vy + Math.sqrt(vy * vy + 38 * h)) / 19;
-    if (this.d.show < 0.8) return; if (this.spinT === 0 && v.airTime > 0.2 && left > 0.75) { this.spinT = 0.01; this.lift = this.f.g.rng.chance(this.d.slip.badLanding ?? 0) ? (this.slip('badLanding'), 0.12) : 0.52; }
+    if (this.d.show < 0.8) return; if (this.spinT === 0 && v.airTime > 0.2 && left > 1) { this.spinT = 0.01; this.lift = this.f.g.rng.chance(this.d.slip.badLanding ?? 0) ? (this.slip('badLanding'), 0.3) : 0.8; }
     if (this.spinT > 0) { this.spinT += dt; p.trick = left > this.lift ? (this.seat & 1 ? 1 : -1) : 0; }
   }
   /** Called by the system when the car touched down hard and crooked. */

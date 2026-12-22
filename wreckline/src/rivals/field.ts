@@ -13,7 +13,7 @@ export interface Hazard { x: number; z: number; r: number; t: number }
 export type FieldMode = 'race' | 'arena' | 'roam';
 export interface Field {
   readonly g: Game; /** Open-city race: checkpoints only, everybody finds their own way. */ readonly open: OpenRace | null; /** May somebody plan a new way in this step? One at a time. */ readonly mayPlan: boolean; readonly track: Track | null; readonly mode: FieldMode; /** How well everybody drives today. */ readonly level: (typeof TIERS)['normal'];
-  readonly racers: readonly Racer[]; readonly voices: Voices; readonly hazards: Hazard[];
+  readonly racers: readonly Racer[]; readonly voices: Voices; readonly hazards: Hazard[]; /** Wreckage of set pieces that lies on a road for the rest of the race. */ readonly debris: Hazard[];
   /** Seconds since the start. */ readonly clock: number; /** Nobody attacks before this. */ readonly truce: number;
   /** The lights are green. */ readonly running: boolean; /** On the grid, waiting for them. */ readonly waiting: boolean;
   /** `streets`: no real bowl, just the roads round a junction with houses in between. */ readonly arena: { x: number; z: number; r: number; walled: boolean; streets: boolean };

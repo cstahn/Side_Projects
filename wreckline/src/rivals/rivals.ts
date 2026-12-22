@@ -28,6 +28,7 @@ import { Voices, type FeedItem } from './voice';
 
 export interface Rivals extends IRivals {
   readonly list: readonly Rival[]; tier: Tier; /** How many turn up by themselves in free roam. */ visitors: number; referee: boolean; readonly feed: readonly FeedItem[]; readonly track: Track | null; readonly mode: FieldMode;
+  /** Wreckage on the road, reported by the race rules. */ readonly debris: Hazard[];
   readonly open: OpenRace | null; setRace(o: OpenRace | null): void;
   setCourse(c: Course | null, track?: Track): void; setArena(centre: V3, radius: number, walled?: boolean): void;
   readonly arena: { readonly x: number; readonly z: number; readonly r: number; readonly streets: boolean };
@@ -43,7 +44,7 @@ class You implements Racer { at!: Where; finished = false; fresh = 0; place = 1;
 
 class RivalSystem implements Rivals, Field {
   readonly id = 'rivals'; readonly list: Rival[] = []; tier_: Tier = 'normal'; visitors = 3; referee = false; ms = 0;
-  open: OpenRace | null = null; private planned = false; private spin = 0; track: Track | null = null; mode: FieldMode = 'roam'; readonly racers: Racer[] = []; readonly voices: Voices; readonly hazards: Hazard[] = []; clock = 0; truce = 3.5; running = false; waiting = false;
+  open: OpenRace | null = null; private planned = false; private spin = 0; track: Track | null = null; mode: FieldMode = 'roam'; readonly racers: Racer[] = []; readonly voices: Voices; readonly hazards: Hazard[] = []; readonly debris: Hazard[] = []; clock = 0; truce = 3.5; running = false; waiting = false;
   readonly arena = { x: 0, z: 0, r: 60, walled: false, streets: false }; readonly ray = { o: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: -1 } };
   private you: You; private frame = 0; private byV = new Map<Vehicle, Racer>(); private yours: Vehicle | null = null; private marks = new Map<ActorId, Float32Array>(); private spoke = false; private roamT = 5; private tmp: V3 = { x: 0, y: 0, z: 0 }; private own = false; private lastYou = 0; private wreckAt = new Map<Rival, number>(); private hopeT = new Map<Rival, number>();
 
@@ -87,7 +88,7 @@ class RivalSystem implements Rivals, Field {
   private behindLine(w: Where): void { const T = this.track!; if (T.course.closed && w.total > 0 && w.total < 60) return; if (w.total > T.len / 2) T.jump(w, w.total - T.len); }
   private lay(id: ActorId): void { const T = this.track!; this.marks.set(id, new Float32Array(Math.ceil(T.distance / MARK) + 3).fill(-1)); }
   private count(): void { this.racers.length = 0; this.racers.push(this.you); for (const r of this.list) this.racers.push(r); }
-  private drop(): void { for (const r of this.list) { if (this.g.vehicles.byId(r.id) === r.vehicle) this.g.vehicles.despawn(r.vehicle); this.byV.delete(r.vehicle); } this.list.length = 0; this.byV.clear(); this.yours = null; this.wreckAt.clear(); this.hopeT.clear(); this.count(); }
+  private drop(): void { this.debris.length = 0; for (const r of this.list) { if (this.g.vehicles.byId(r.id) === r.vehicle) this.g.vehicles.despawn(r.vehicle); this.byV.delete(r.vehicle); } this.list.length = 0; this.byV.clear(); this.yours = null; this.wreckAt.clear(); this.hopeT.clear(); this.count(); }
   clear(): void { this.drop(); this.track = null; this.open = null; this.mode = 'roam'; this.running = false; this.roamT = 5; this.hazards.length = 0; }
   reset(): void { this.clear(); this.voices.reset(); this.clock = 0; }
 
@@ -171,7 +172,7 @@ class RivalSystem implements Rivals, Field {
   private rolled(r: Rival, dt: number): boolean {
     const v = r.vehicle, bad = (v.up.y < 0.3 && v.speed < 8 && v.airTime < 0.2) || v.pos.y < -25; const t = bad ? (this.hopeT.get(r) ?? 0) + dt : 0; if (bad || this.hopeT.has(r)) { if (bad) this.hopeT.set(r, t); else this.hopeT.delete(r); } return t > 1.2;
   }
-  hopeless(r: Rival): void { r.stats.stuck++; const far = this.near(r.vehicle); if (far < 90 && this.seen(r.vehicle.pos) && r.pilot.tries < 7 && (r.at?.offT ?? 0) < 9) return; this.back(r, false); }
+  hopeless(r: Rival): void { r.stats.stuck++; const far = this.near(r.vehicle); if (far < 90 && this.seen(r.vehicle.pos) && r.pilot.tries < 7 && (r.at?.offT ?? 0) < 9 && (r.way?.lost ?? 0) < 9) return; this.back(r, false); }
   /** Could the player be looking at this spot? */
   private seen(p: V3): boolean {
     const c = this.g.gfx?.camera, me = this.g.vehicles.player, ox = c ? c.position.x : me.pos.x - me.fwd.x * 7, oy = c ? c.position.y : me.pos.y + 3, oz = c ? c.position.z : me.pos.z - me.fwd.z * 7, dx = p.x - ox, dy = p.y + 1 - oy, dz = p.z - oz, l = Math.hypot(dx, dy, dz); if (l > 260) return false;
@@ -194,7 +195,7 @@ class RivalSystem implements Rivals, Field {
       p.x = bx; p.z = bz; p.y = g.world.groundY(bx, bz); if (A.streets) { const s = g.world.resetPoint(p, headingOf(A.x - bx, A.z - bz)); p.x = s.pos.x; p.y = s.pos.y; p.z = s.pos.z; } heading = headingOf(A.x - p.x, A.z - p.z);
     } else { const s = g.world.resetPoint(v.pos, headingOf(v.fwd.x, v.fwd.z)); p.x = s.pos.x; p.y = s.pos.y; p.z = s.pos.z; heading = s.heading; if (!this.clearAt(p, v, 6) && r.down < DOWN + 3) { r.down += 0.02; return; } }
     const y = g.world.groundY(p.x, p.z); if (Number.isFinite(y) && Math.abs(y - p.y) < 6) p.y = y; p.y += 0.05; r.stats.resets++; const boost = v.boost; g.vehicles.place(v, p, heading, ROLL, true); v.boost = Math.max(boost, 0.3 * v.boostMax);
-    this.wreckAt.delete(r); r.down = 0; r.fresh = 2.2; r.calm(); r.pilot.reset(); if (T) r.take(T.strip(-1)); if (W) { W.plan(v, 'back'); r.onto(W); } r.bowl.reset(); r.cruise.stray(); if (wrecked) r.speak('back');
+    this.wreckAt.delete(r); r.down = 0; r.fresh = 2.2; r.calm(); r.pilot.reset(); if (T) r.take(T.strip(-1)); if (W) { W.lost = 0; W.plan(v, 'back'); r.onto(W); } r.bowl.reset(); r.cruise.stray(); if (wrecked) r.speak('back');
   }
 
   // ------------------------------------------------------------------ free roam: they live here too

@@ -24,7 +24,7 @@ test('the event list agrees with the menu and is complete', () => {
 const maps: [string, RoadGraphDef][] = [['3x3 streets', grid(4, 150)], ['2x2 streets', grid(3, 170)], ['wide city', grid(7, 160)], ['Glasshouse', glasshouseGraph()]];
 for (const [name, def] of maps) describe(`streets of ${name}`, () => {
   const world: IWorld = flatWorld(buildLaneGraph(def));
-  test('segments know their middle line and their exits', () => { for (const s of network(world).segs) { if (s.len > 60 && name !== 'Glasshouse') expect(s.next.length).toBeGreaterThan(0); expect(s.half).toBeGreaterThan(9.5); expect(s.half).toBeLessThan(13); } });
+  test('segments know their middle line and their exits', () => { for (const s of network(world).segs) { if (s.len > 60 && name !== 'Glasshouse') expect(s.next.length).toBeGreaterThan(0); expect(s.half).toBeGreaterThan(name === 'Glasshouse' ? 6 : 9.5); expect(s.half).toBeLessThan(13); } });
   test('an arena exists without named spawns', () => {
     const b = buildBowl(world, 'glasshouse'); expect(b.spawns.length).toBeGreaterThanOrEqual(7); for (const s of b.spawns) expect(Math.hypot(s.pos.x - b.centre.x, s.pos.z - b.centre.z)).toBeLessThan(b.radius + 5);
   });

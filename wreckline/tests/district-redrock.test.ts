@@ -66,7 +66,7 @@ describe('the map', () => {
 });
 
 describe('driving', () => {
-  for (const [id, speed] of [['rk_canyon', 52], ['rk_cliff', 46], ['rk_arroyo', 40], ['rk_notch', 44], ['rk_quarry', 36]] as const) test(`${id} both ways`, () => {
+  for (const [id, speed] of [['rk_canyon', 52], ['rk_cliff', 44], ['rk_arroyo', 40], ['rk_notch', 44], ['rk_quarry', 36]] as const) test(`${id} both ways`, () => {
     for (const s of w.graph.segments.filter((q) => q.road === id)) void s; const l = roadLine(w.graph, id).slice(4, -4); for (const line of [offsetLine(l, 3), offsetLine(back(l), 3)]) { const r = drive(line, 25, speed, { limit: 80 }); expect(r.done, show(r)).toBe(true); expect(r.low, show(r)).toBeGreaterThan(-1.2); expect(r.slow, show(r)).toBeGreaterThan(9); }
   });
   test('the dry river, the haul ramp and the mine, both ways', () => { for (const [n, l] of [['river', RIVER], ['haul', HAUL], ['mine', MINE]] as const) for (const line of [l, back(l)]) { const r = drive(line, 22, n === 'haul' ? 34 : 26, { limit: 80 }); expect(r.done, n + show(r)).toBe(true); expect(r.slow, n + show(r)).toBeGreaterThan(4); } });

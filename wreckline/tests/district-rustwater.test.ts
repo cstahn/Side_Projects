@@ -3,9 +3,11 @@ import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { buildMap } from '../src/world/world';
 import { Layer } from '../src/core/contracts';
 import { graphLanes } from '../src/world/lanes';
+import { along, lengthOf } from '../src/world/roads';
 import { PROPS } from '../src/world/propdefs';
 import { rustwater } from '../src/world/districts/rustwater';
-import { BRIDGE, DOCK, LEAF_TIP, QX, SHEDS, SX } from '../src/world/districts/rustwater-layout';
+import { BRIDGE, DOCK, FLOOR, LEAF_TIP, QX, SHEDS, SX } from '../src/world/districts/rustwater-layout';
+import { inPoly } from '../src/world/builder';
 import { carve } from '../src/world/districts/rustwater-ground';
 import { cellAt, mazeOpen, SHUTTLES } from '../src/world/districts/rustwater-port';
 import { SALT } from '../src/world/districts/rustwater-south';
@@ -29,7 +31,7 @@ describe('roads', () => {
   });
 });
 describe('budgets', () => {
-  test('triangles, props and models', () => { expect(b.triangles).toBeLessThan(160_000); expect(b.props.length).toBeGreaterThan(400); expect(b.props.length).toBeLessThan(1000); expect(new Set(b.models.map((m) => m.name)).size).toBeLessThan(16); });
+  test('triangles, props and models', () => { expect(b.triangles).toBeLessThan(160_000); expect(b.props.length).toBeGreaterThan(400); expect(b.props.length).toBeLessThan(1100); expect(new Set(b.models.map((m) => m.name)).size).toBeLessThan(16); });
   test('every prop type exists', () => { for (const t of new Set(b.props.map((p) => p.type))) expect(PROPS[t], t).toBeTruthy(); });
 });
 describe('carve', () => {
@@ -55,6 +57,11 @@ describe('data', () => {
 
 describe('driving', () => {
   let R: Rig; beforeAll(async () => { R = await rustwaterRig(); });
+  test('something big stands within 16 m of the asphalt on most of the way, and something crosses overhead every 150 m or so', () => {
+    const ph = R.g.physics; let all = 0, near = 0, over = 0, long = 0; for (const g of graph.segments) { if (/river/.test(g.road)) continue; const L = lengthOf(g.pts); let last = 0;
+      for (let q = 4; q < L; q += 4) { const { p, d } = along(g.pts, q); if (!inPoly(FLOOR, p.x, p.z)) continue; all++; if ([1, -1].some((k) => [1.6, 5].some((y) => { const o = { x: p.x - d.z * k * g.halfWidth, y: p.y + y, z: p.z + d.x * k * g.halfWidth }; return !!ph.ray(o, { x: -d.z * k, y: 0, z: d.x * k }, 16, Layer.WORLD); }))) near++; if (ph.ray({ x: p.x, y: p.y + 2.5, z: p.z }, { x: 0, y: 1, z: 0 }, 34, Layer.WORLD)) { over++; last = q; } if (g.road !== 'longquay_n') long = Math.max(long, q - last); } } // Long Quay has the big cranes, their beams are only drawn
+    console.log('beside', near / all, 'longest stretch without anything overhead', long, over); expect(near / all).toBeGreaterThan(0.7); expect(long).toBeLessThan(190);
+  });
   test('nothing solid in any lane', () => {
     const ph = R.g.physics, o = { x: 0, y: 0, z: 0 }, d = { x: 0, y: 0, z: 0 }, bad: string[] = [];
     for (const l of graphLanes(graph.lanes)) for (let i = 0; i + 1 < l.pts.length; i++) { const p = l.pts[i], q = l.pts[i + 1], len = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); if (len < 0.05) continue; d.x = (q.x - p.x) / len; d.y = (q.y - p.y) / len; d.z = (q.z - p.z) / len; for (const s of [-1.3, 0, 1.3]) { o.x = p.x - d.z * s; o.y = p.y + 1; o.z = p.z + d.x * s; const h = ph.ray(o, d, len, Layer.WORLD | Layer.SETPIECE); if (h && h.normal.y < 0.7) bad.push(`${l.road} ${h.point.x.toFixed(0)},${h.point.y.toFixed(1)},${h.point.z.toFixed(0)}`); } } expect(bad).toEqual([]);

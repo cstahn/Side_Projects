@@ -16,7 +16,7 @@ describe('baked map', () => {
   test('geometry: same chunks, triangles, colours, positions to 1 mm', () => {
     expect(b.length).toBe(a.length); expect(baked.b.triangles).toBeCloseTo(a.reduce((s, c) => s + c.fullCount / 3, 0), 0);
     a.forEach((p, i) => {
-      const q = b[i], P = p.geometry.attributes, Q = q.geometry.attributes; expect([q.variant, q.far, q.tile, q.massCount, q.fullCount]).toEqual([p.variant, p.far, p.tile, p.massCount, p.fullCount]); expect(Q.position.count).toBe(P.position.count); let worst = 0, uv = 0, bad = 0;
+      const q = b[i], P = p.geometry.attributes, Q = q.geometry.attributes; expect([q.variant, q.far, q.tile, q.massCount, q.fullCount, ...q.lods]).toEqual([p.variant, p.far, p.tile, p.massCount, p.fullCount, ...p.lods]); expect(Q.position.count).toBe(P.position.count); let worst = 0, uv = 0, bad = 0;
       for (let k = 0; k < P.position.array.length; k++) worst = Math.max(worst, Math.abs(P.position.array[k] - Q.position.array[k])); for (let k = 0; k < P.uv.array.length; k++) uv = Math.max(uv, Math.abs(P.uv.array[k] - Q.uv.array[k])); for (const n of ['normal', 'aCol', 'aMat', 'aCol2']) { const x = P[n].array, y = Q[n].array; for (let k = 0; k < x.length; k++) if (x[k] !== y[k] && !(n === 'normal' && k % 4 === 3)) bad++; } const I = p.geometry.index!.array, J = q.geometry.index!.array; for (let k = 0; k < I.length; k++) if (I[k] !== J[k]) bad++;
       expect(worst, `chunk ${i}`).toBeLessThan(0.0011); expect(uv, `chunk ${i}`).toBeLessThan(0.0002); expect(bad, `chunk ${i}`).toBe(0); expect(q.center.distanceTo(p.center)).toBeLessThan(0.01);
     });

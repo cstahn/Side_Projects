@@ -12,7 +12,8 @@ export class BoostBank {
 
   /** Fresh bar for a new run or a new car. */
   begin(v: Vehicle, start: number = BOOST.start): void { v.boostMax = this.base; v.boost = Math.min(v.boostMax, start * this.base); }
-  give(v: Vehicle, amount: number): void { if (amount > 0 && !v.wrecked) v.boost = Math.min(v.boostMax, v.boost + (v.boosting ? amount * BOOST.whileBoosting : amount)); }
+  /** In races the bar is three nitro shots, and a shot is worth a lot more than two seconds of burning: they come back at less than half the speed. */
+  give(v: Vehicle, amount: number): void { if ((v as { shotMode?: boolean }).shotMode) amount *= 0.42; if (amount > 0 && !v.wrecked) v.boost = Math.min(v.boostMax, v.boost + (v.boosting ? amount * BOOST.whileBoosting : amount)); }
   stretch(v: Vehicle, amount: number): void { v.boostMax = Math.min(this.base * BOOST.maxStretch, v.boostMax + amount); }
 
   /** One rival per step: with six rivals each is looked at ten times a second. */

@@ -73,7 +73,7 @@ export function mast(b: WorldBuilder, pts: readonly RoadPt[], s: number, o: { h?
   const q = spot(pts, s), h = o.h ?? 11.5, r = o.reach ?? 3.6, col = o.col ?? Neon.sodium;
   b.at(q.x, q.y, q.z, q.h, () => {
     b.cyl(0, 0.4, 0, 0.19, h - 0.4, Look.metal, { seg: 6, r2: 0.1, cap: false });
-    for (const k of [-1, 1]) { b.beam(0, h - 0.5, 0, k * r * 0.75, h + 0.25, 0, 0.13, Look.metal); b.box(k * r, h + 0.12, 0, 1.5, 0.2, 0.5, Look.metalDark); b.box(k * r, h + 0.03, 0, 1.25, 0.1, 0.4, glow(col, 1), { bottom: true, skipTop: true }); b.lamp({ x: k * r, y: h, z: 0, color: col, intensity: o.power ?? 1.55, radius: 25, halo: 2.7 }); }
+    for (const k of [-1, 1]) { b.beam(0, h - 0.5, 0, k * r * 0.75, h + 0.25, 0, 0.13, Look.metal); b.box(k * r, h + 0.12, 0, 1.5, 0.2, 0.5, Look.metalDark); b.box(k * r, h + 0.03, 0, 1.25, 0.1, 0.4, glow(col, 1), { bottom: true, skipTop: true }); b.lamp({ x: k * r, y: h, z: 0, color: col, intensity: o.power ?? 1.05, radius: 27, halo: 2.7 }); }
   });
 }
 

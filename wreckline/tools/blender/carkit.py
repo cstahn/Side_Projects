@@ -916,7 +916,7 @@ def overfender(c, b, i, st=PLASTIC, w=.055, h=.075, bolts=None, t0=-10, t1=190, 
 def plate(c, z, y, d, text=True, part=None, w=.36, h=.10, st=None):
     """Blank show plate with a colour band. No lettering, no real format."""
     if c.lo: return
-    m = c.m; m.part = PI[part] if part else m.part; m.box(w, h, .014, st or Style('#f4f7ff', MATTE, .4), y=y, z=z, bevel=.005); m.box(w*.8, h*.34, .018, Style('#ff2e9a', MATTE, .4), y=y+h*.33, z=z)
+    m = c.m; m.part = PI[part] if part else m.part; m.box(w, h, .014, st or Style('#f4f7ff', MATTE, .4), y=y, z=z, skip=('-z',)); c.quad([(-w*.4, y+h*.33, z+.009), (w*.4, y+h*.33, z+.009), (w*.4, y+h*.67, z+.009), (-w*.4, y+h*.67, z+.009)], Style('#ff2e9a', MATTE, .4), (0, 0, 1))
 
 def check(m):
     """Proof that nothing is inside out. Fires rays at the car from six sides. A ray that meets the back of a triangle goes on, exactly as on

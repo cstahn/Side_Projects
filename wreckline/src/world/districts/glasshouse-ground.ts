@@ -7,7 +7,7 @@ import { area2, inPoly, inset, rect, segDist, triangulate, type Mat, type P2, ty
 import { buildLaneGraph, type LaneGraph } from '../lanes';
 import { KERB, paveBlock, paveRoads, traceBlocks, type Block, type Zone } from '../roads';
 import type { Terrain } from '../terrain';
-import { AREA, glasshouseGraph, HILL_BOX, hillY, MINE } from './glasshouse-plan';
+import { AREA, FLAT, glasshouseGraph, HILL_BOX, hillY, MINE, STEPS, stepsY } from './glasshouse-plan';
 import { Look } from './looks';
 import { RING } from './plan';
 
@@ -19,17 +19,18 @@ export function own(): { g: LaneGraph; blocks: Block[]; outer: Block } {
 /** Block by a point inside it. */
 export const blockAt = (x: number, z: number): Block | undefined => own().blocks.find((b) => inPoly(b.pts, x, z));
 const isYard = (b: Block) => inPoly(b.pts, 330, 200);
-const inCore = (b: Block) => b.pts.every(([x, z]) => x > AREA.minX && x < AREA.maxX && z > AREA.minZ && z < AREA.maxZ);
+const inCore = (b: Block) => b.pts.every(([x, z]) => inPoly(FLAT, x, z));
 /** Blocks on the slope. */
 const isHilly = (b: Block) => b.pts.some(([x, z]) => x > -138 && z < -124 && x < 372) || b.pts.some(([x, z]) => x > 200 && z < -30);
 
 export function land(t: Terrain): void {
-  t.shape(hillY, HILL_BOX); const core = rect(AREA.minX, AREA.minZ, AREA.maxX, AREA.maxZ); t.floor(core, 0); t.dry(rect(-470, -424, 552, 436));
+  t.shape(hillY, HILL_BOX); const core = FLAT; t.floor(core, 0); t.dry(rect(-470, -424, 552, 436));
+  t.pad(rect(STEPS.x - STEPS.hw - 2, -232, STEPS.x + STEPS.hw + 2, -132), (_x, z) => stepsY(z), { blend: 7 });
   for (const id of MINE) t.road(id, { raised: false }); t.road('gh_buffer', { raised: false, flat: 2.5, blend: 9 });
   for (const b of own().blocks) if (!isYard(b) && !inCore(b)) t.floor(inset(b.pts, 3.5));
   // the yard is gravel, the back lots are old asphalt, the rest of the strip under the ring is left to the weeds
-  t.surf((x, z) => { const y = own().blocks.find(isYard)!; return inPoly(y.pts, x, z); }, 'dirt', { rect: { minX: 170, maxX: 470, minZ: 80, maxZ: 340 }, col: 0x4a4650, col2: 0x2a2730 });
   const g = own().g; t.surf((x, z) => { const n = g.nearestLane({ x, y: 0, z }, 62, undefined, true); return !!n && !inPoly(core, x, z); }, 'asphalt', { rect: { minX: -420, maxX: 470, minZ: -352, maxZ: 420 }, col: 0x34333f, col2: 0x1c1b26 });
+  const yard = own().blocks.find(isYard)!; t.surf(yard.pts, 'dirt', { col: 0x7a7280, col2: 0x4c4654 });
 }
 
 /** Lowered kerbs: x, z, radius. */
@@ -38,7 +39,7 @@ export interface PaveSpec { zones: { at: P2; zone: Zone }[]; drives: Drive[]; pa
 const turn = (p: P2[]): P2[] => (area2(p) > 0 ? [...p].reverse() : [...p]);
 
 export function groundwork(b: WorldBuilder, map: LaneGraph, rnd: () => number, o: PaveSpec): void {
-  b.solid((AREA.minX + AREA.maxX) / 2, -2, (AREA.minZ + AREA.maxZ) / 2, (AREA.maxX - AREA.minX) / 2, 2, (AREA.maxZ - AREA.minZ) / 2, 'asphalt');
+  for (const [x0, x1, z0, z1] of [[AREA.minX, 130, AREA.minZ, 212], [130, 158, -136, 212]]) b.solid((x0 + x1) / 2, -2, (z0 + z1) / 2, (x1 - x0) / 2, 2, (z1 - z0) / 2, 'asphalt');
   const ring = new Set(RING.map((n) => n.id)), mine = new Set(own().g.junctions.map((j) => j.node));
   paveRoads(b, map, { rnd, only: (r) => MINE.has(r), node: (n) => mine.has(n) && !ring.has(n) });
   for (const blk of own().blocks) {
@@ -47,21 +48,35 @@ export function groundwork(b: WorldBuilder, map: LaneGraph, rnd: () => number, o
   }
   outerPavement(b, o.drives);
 }
-/** Height of the land plus the kerb. */
-export const onLand = (b: WorldBuilder) => (x: number, z: number): number => (b.terrain ? b.terrain.groundY(x, z) : 0) + KERB;
+const TILE = 8;
+/**
+ * Height of the pavements on the hill: the land plus the kerb, read at the corners of 8 m tiles and flat in between. sheet() cuts along
+ * the same tiles and the same diagonal, so what you see, what you drive on and what groundY says are one surface.
+ */
+export const onLand = (b: WorldBuilder) => {
+  const g = b.terrain ? b.terrain.groundY : () => 0;
+  return (x: number, z: number): number => { const i = Math.floor(x / TILE), j = Math.floor(z / TILE), u = x / TILE - i, v = z / TILE - j, X = i * TILE, Z = j * TILE, B = g(X + TILE, Z), C = g(X, Z + TILE); if (u + v < 1) { const A = g(X, Z); return A + u * (B - A) + v * (C - A) + KERB; } const E = g(X + TILE, Z + TILE); return E + (1 - u) * (C - E) + (1 - v) * (B - E) + KERB; };
+};
 
 // ------------------------------------------------------------------ pavements that follow the slope
 function half(p: readonly P2[], axis: 0 | 1, v: number, above: boolean): P2[] {
   const out: P2[] = []; p.forEach((a, i) => { const c = p[(i + 1) % p.length], ia = above ? a[axis] >= v - 1e-6 : a[axis] <= v + 1e-6, ic = above ? c[axis] >= v - 1e-6 : c[axis] <= v + 1e-6; if (ia) out.push(a); if (ia !== ic) { const t = (v - a[axis]) / (c[axis] - a[axis]); out.push([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]); } }); return out;
 }
-/** Cuts a polygon into tiles that follow h(x, z): drawn, and one collider for all of it. */
-export function sheet(b: WorldBuilder, poly: readonly P2[], h: (x: number, z: number) => number, m: Mat, o: { cell?: number; pts?: V3[]; idx?: number[]; surface?: 'concrete' | 'asphalt' | 'dirt' } = {}): void {
-  const cell = o.cell ?? 14, pts = o.pts ?? [], idx = o.idx ?? []; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+/** The part of a polygon on one side of the diagonal x + z = d. */
+function corner(p: readonly P2[], d: number, low: boolean): P2[] {
+  const out: P2[] = [], f = (q: P2) => (low ? d - q[0] - q[1] : q[0] + q[1] - d); p.forEach((a, i) => { const c = p[(i + 1) % p.length], fa = f(a), fc = f(c); if (fa >= -1e-6) out.push(a); if (fa >= -1e-6 !== fc >= -1e-6) { const t = fa / (fa - fc); out.push([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t]); } }); return out;
+}
+/** Cuts a polygon into the facets of onLand(): drawn, and one collider for all of it. */
+export function sheet(b: WorldBuilder, poly: readonly P2[], h: (x: number, z: number) => number, m: Mat, o: { pts?: V3[]; idx?: number[]; surface?: 'concrete' | 'asphalt' | 'dirt' } = {}): void {
+  const cell = TILE, pts = o.pts ?? [], idx = o.idx ?? []; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   for (let i = Math.floor(x0 / cell); i * cell < x1; i++) {
     const col = half(half(poly, 0, i * cell, true), 0, (i + 1) * cell, false); if (col.length < 3) continue;
     for (let j = Math.floor(z0 / cell); j * cell < z1; j++) {
-      const c = half(half(col, 1, j * cell, true), 1, (j + 1) * cell, false).filter((p, k, l) => { const q = l[(k + l.length - 1) % l.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.02; }); if (c.length < 3 || Math.abs(area2(c)) < 0.05) continue;
-      const t = triangulate(c), base = pts.length; for (const [x, z] of c) pts.push({ x, y: h(x, z), z }); for (const f of t) idx.push(base + f[0], base + f[1], base + f[2]); b.chunkAt((i + 0.5) * cell, (j + 0.5) * cell); b.flat(c, h, m, { tris: t });
+      const cut = half(half(col, 1, j * cell, true), 1, (j + 1) * cell, false); if (cut.length < 3) continue;
+      for (const low of [true, false]) {
+        const c = corner(cut, (i + j + 1) * cell, low).filter((p, k, l) => { const q = l[(k + l.length - 1) % l.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.02; }); if (c.length < 3 || Math.abs(area2(c)) < 0.02) continue;
+        const t = triangulate(c), base = pts.length; for (const [x, z] of c) pts.push({ x, y: h(x, z), z }); for (const f of t) idx.push(base + f[0], base + f[1], base + f[2]); b.chunkAt((i + 0.5) * cell, (j + 0.5) * cell); b.flat(c, h, m, { tris: t });
+      }
     }
   }
   if (idx.length) b.mesh(pts, idx, o.surface ?? 'concrete');
@@ -101,5 +116,7 @@ export function outerRuns(): P2[][] {
 }
 function outerPavement(b: WorldBuilder, drives: Drive[]): void {
   const h = onLand(b);
-  for (const r of outerRuns()) { const src = finer(r, drives, false), back = kerb(b, src, h, drives, Look.pavement, false, WALK_W); for (let i = 0; i + 1 < src.length; i++) b.ground([src[i], src[i + 1], back[i + 1], back[i]], h); }
+  for (const r of outerRuns()) { const src = finer(r, drives, false), back = kerb(b, src, h, drives, Look.pavement, false, WALK_W); 
+    // the strip is flat between its points, so the height lookup is too
+    for (let i = 0; i + 1 < src.length; i++) { const p = src[i], q = src[i + 1], dx = q[0] - p[0], dz = q[1] - p[1], l2 = dx * dx + dz * dz || 1, a = h(p[0], p[1]), c = h(q[0], q[1]), d = h(back[i][0], back[i][1]), e = h(back[i + 1][0], back[i + 1][1]), l = Math.sqrt(l2); b.ground([p, q, back[i + 1], back[i]], (x, z) => { const t = Math.min(1, Math.max(0, ((x - p[0]) * dx + (z - p[1]) * dz) / l2)), k = Math.min(1, Math.abs((x - p[0]) * dz - (z - p[1]) * dx) / l / WALK_W); return (a + (c - a) * t) * (1 - k) + (d + (e - d) * t) * k; }); } }
 }

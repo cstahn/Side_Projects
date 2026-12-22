@@ -19,6 +19,8 @@ export const GRAVITY = 19;
 const v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
 export const noInput = (): DriveInput => ({ steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 });
 
+/** Air presses the car down: up to a fifth more grip at motorway speed, so the long bends of the ring can be held with the boost burning. */
+export const downforce = (sp: number): number => 1 + 0.2 * clamp01((sp - 50) / 35);
 /** Tyre grip by surface, and how much it drags. */
 const SURF: Record<SurfaceKind, [number, number]> = {
   asphalt: [1, 0], concrete: [1, 0], dirt: [0.8, 0.6], sand: [0.68, 2.2], grass: [0.7, 1.4], wood: [0.95, 0], metal: [0.86, 0], water: [0.5, 9], wall: [0.9, 0],
@@ -249,7 +251,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     v.yawRate = w; v.accF = 0; v.accR = 0; return;
   }
   const ctl = 1 - 0.88 * clamp01(v.stun / 0.4), wf = GF[n4] * ctl, wet = v.surfDrag > 0.3 ? 0.5 + 0.5 * v.wetGrip : v.wetGrip;
-  const sp = Math.sqrt(vF * vF + vL * vL), grip = h.grip * v.surfGrip * wet;
+  const sp = Math.sqrt(vF * vF + vL * vL), grip = h.grip * v.surfGrip * wet * downforce(sp);
   const boosting = v.boosting;
 
   // Steering wheel: quick to turn in, quicker to let go. A bent car pulls a little.

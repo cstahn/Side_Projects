@@ -25,6 +25,8 @@ import { NODE } from './plan';
 const D = 'glasshouse' as const;
 /** The flat floor of the core: y = 0, drawn and collided by us. Outside of it the land carries the streets. */
 export const AREA = { minX: -250, maxX: 256, minZ: -196, maxZ: 250 };
+/** The part of it that streets and blocks cover completely: here we draw and carry the floor, the land takes over outside. Counter-clockwise. */
+export const FLAT: readonly P2[] = [[AREA.minX, 212], [158, 212], [158, -136], [130, -136], [130, AREA.minZ], [AREA.minX, AREA.minZ]];
 export const DECK_Y = 8.5;
 
 // ------------------------------------------------------------------ streets
@@ -70,7 +72,7 @@ export function glasshouseGraph(): RoadGraphDef {
       { id: 'gh_paperclip', name: 'Paperclip Street', district: D, path: ['gh_n1', { x: 19, z: -272, y: 4.3 }, { x: 94, z: -268, y: 4 }, 'gh_b2', ...climb(B2, 18, P1, 23, 14), 'gh_p1'], lanes: 2, speed: 15 },
       { id: 'gh_chimney', name: 'Chimney Row', district: D, path: ['gh_h1', { x: -323, z: -40 }, 'gh_w1', 'gh_c1', { x: -296, z: 230 }, 'gh_s1'], lanes: 2, speed: 15 },
       { id: 'gh_fountain', name: 'Fountain Avenue', district: D, path: ['rNE', ...climb(RNE, 24, P1, 16), 'gh_p1', ...climb(P1, 22, H2, 14), 'gh_h2', ...climb(H2, 24, L1, 24), 'gh_l1', { x: 279, z: 34 }, 'gh_c2', { x: 212, z: 158 }, 'gh_b1', { x: 92, z: 272 }, 'gh_m1', { x: -90, z: 334 }, 'gh_s1', { x: -330, z: 380, y: 0.6 }, 'rSW'], lanes: 2, laneWidth: 4, median: 3, shoulder: 2.5, speed: 18 },
-      { id: 'gh_buffer', name: 'Buffer Street', district: D, path: ['gh_c2', { x: 330, z: 88 }, { x: 402, z: 100 }, { x: 440, z: 136, y: -1.6 }, { x: 451, z: 186, y: -5.6 }, { x: 451, z: 222, y: -5.6 }, { x: 436, z: 280, y: -1.4 }, { x: 400, z: 318 }, { x: 318, z: 330 }, { x: 236, z: 302 }, { x: 192, z: 254 }, 'gh_b1'], lanes: 1, laneWidth: 4.6, shoulder: 2.8, speed: 15 },
+      { id: 'gh_buffer', name: 'Buffer Street', district: D, path: ['gh_c2', { x: 330, z: 88 }, { x: 402, z: 100 }, { x: 440, z: 136, y: -1.6 }, { x: 451, z: 186, y: -5.6 }, { x: 451, z: 222, y: -5.6 }, { x: 436, z: 280, y: -1.4 }, { x: 400, z: 318 }, { x: 318, z: 330 }, { x: 236, z: 302 }, { x: 192, z: 254 }, 'gh_b1'], lanes: 2, laneWidth: 3.8, shoulder: 2, speed: 15 },
     ],
   };
 }
@@ -109,8 +111,15 @@ export const MARKET: readonly P2[] = [[-142, 64], [-178, 66], [-198, 88], [-214,
 /** Roof route, straight south along x: across Lumen Street, up the market hall, over Canal Row, along two roofs, down to Fountain Avenue. */
 export const ROOFS = { x: -214, hw: 7.5, z0: 48, lip: 106, yLip: 8.7, r1: [131, 182], y1: 5.6, r2: [194, 250], y2: 7.2, foot: 296 } as const;
 /** The long deck behind Fountain Avenue that the fallen letters open: starts 2 m above the avenue, drops on to Halogen Street. */
-export const LONGDECK: readonly V3[] = [{ x: 347, y: 14.4, z: -194.5 }, { x: 335, y: 14.4, z: -189 }, { x: 320, y: 14.1, z: -184 }, { x: 292, y: 12.9, z: -177 }, { x: 258, y: 10.8, z: -170 }, { x: 232, y: 9, z: -160 }, { x: 214, y: 7.6, z: -146 }, { x: 206, y: 6.9, z: -137 }];
+export const LONGDECK: readonly V3[] = [{ x: 343.6, y: 14.4, z: -193 }, { x: 333, y: 14.4, z: -186 }, { x: 321, y: 14.1, z: -179.6 }, { x: 294, y: 12.9, z: -173.6 }, { x: 258, y: 10.8, z: -169.4 }, { x: 232, y: 9, z: -160 }, { x: 214, y: 7.6, z: -146 }, { x: 206, y: 6.9, z: -137 }];
+/** Office steps: straight down the hill from Paperclip Street to Halogen Street, under the long deck. x, half width, [z, y] from the top. */
+export const STEPS = { x: 262, hw: 7.5, line: [[-232, 8.9], [-207, 8.7], [-177, 4.9], [-152, 4.7], [-128, 4.5]] as [number, number][] } as const;
+export const stepsY = (z: number): number => { const l = STEPS.line; if (z <= l[0][0]) return l[0][1]; for (let i = 0; i + 1 < l.length; i++) if (z <= l[i + 1][0]) return l[i][1] + ((l[i + 1][1] - l[i][1]) * (z - l[i][0])) / (l[i + 1][0] - l[i][0]); return l[l.length - 1][1]; };
 /** The head office that stands across Fountain Avenue: s metres from rNE, half its depth. */
 export const OVERKILL = { s: 94, half: 10, floor: 9.2, roof: 17 } as const;
 /** Way of a downhill driver: heading of Fountain Avenue on the hill. */
 export const DOWNHILL = Math.atan2(0.3619, -0.9322);
+/** Catmull-Rom through the given points, s along their straight pieces. */
+export function smooth(p: readonly V3[], s: number): V3 {
+  let i = 0; for (; i < p.length - 2; i++) { const l = Math.hypot(p[i + 1].x - p[i].x, p[i + 1].z - p[i].z); if (s <= l) break; s -= l; } const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)], t = Math.min(1, s / Math.hypot(c.x - b.x, c.z - b.z)), f = (k: 'x' | 'y' | 'z') => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t); return { x: f('x'), y: f('y'), z: f('z') };
+}

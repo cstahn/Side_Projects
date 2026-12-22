@@ -52,7 +52,7 @@ class Ui implements IUi, Shell {
     for (const s of Object.values(this.scr)) this.box.append(s.root);
     this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe, el('div', 'rotate', icon('tilt'), el('b', '', 'TURN YOUR PHONE'), el('span', '', 'The road is wider than it is tall.')));
     document.body.append(this.root);
-    this.nav = new Nav({ root: () => (this.cur === 'hud' ? this.hud.crash.nav : this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => { if (this.cur === 'hud') g.input.press('back'); else this.back(); }, sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d) }, this.root);
+    this.nav = new Nav({ root: () => (this.cur === 'hud' ? this.hud.crash.nav : this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => { if (this.cur === 'hud') g.input.press('back'); else this.back(); }, sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d), solo: () => this.cur === 'hud' }, this.root);
     applyPalette(this.root, g.settings.v.colour); g.settings.onChange((s) => { applyPalette(this.root, s.colour); });
     void loadFonts().then(() => { this.hud.gauge.fontsReady(); this.hud.dash.fontsReady(); this.root.classList.add('fonts'); });
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });

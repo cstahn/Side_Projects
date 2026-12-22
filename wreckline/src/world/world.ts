@@ -22,21 +22,24 @@ import * as THREE from 'three';
 import type { Game, IWorld, SpawnPoint } from '../core/contracts';
 import type { DistrictId, Lane, RoadInfo, V3 } from '../core/types';
 import { Rng } from '../core/rng';
-import { FAR_TILE, WorldBuilder, type SetPieceAnchor } from './builder';
+import { FAR_TILE, SIZE_AT, WorldBuilder, type FinishedChunk, type SetPieceAnchor } from './builder';
 import { buildLaneGraph, type LaneGraph } from './lanes';
 import { grabPack } from '../render/assets';
 import { Horizon } from './horizon';
 import { Models } from './models';
 import { Terrain } from './terrain';
-import { decodeMap, mapHashOf } from './bake';
+import { decodeSteps, mapHashOf } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
 import { joinData, type DistrictData } from './districts/data';
 
-/** Chunks whose edge is further away than this only draw their big shapes. Mirror and shadow passes never draw the small ones. */
-const DETAIL = 80;
+/** What each 160 m chunk draws depends on how far away its edge is: everything, then ever bigger shapes only (builder.ts, SIZE_AT).
+ *  The shadow map and the blurred mirror picture in wet roads make do with less. */
+const LODS = [25, ...SIZE_AT], MIRROR = 180;
 /** Beyond this a whole 480 m tile is drawn as one silhouette. */
-const FAR = 400, CULL = 1400;
-interface Chunk { mesh: THREE.Mesh; mass: number; full: number; box: THREE.Box3; far: boolean; near: boolean; tile: Tile | null }
+const FAR = 340, CULL = 1400;
+/** A baked map is ready when everything within this distance is there. The rest follows at STREAM ms per frame, about two seconds. */
+const NOW = 420, STREAM = 3;
+interface Chunk { mesh: THREE.Mesh; /** Indices to draw at level 0 (all) .. 4 (only big shapes). */ n: number[]; /** Counts for the mirror and the shadow map. */ mirror: number; shadow: number; box: THREE.Box3; far: boolean; /** Buildings: may show in wet roads. */ wall: boolean; lod: number; tile: Tile | null }
 interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean }
 
 export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number }
@@ -63,41 +66,55 @@ export class World implements IWorld {
   graph!: LaneGraph; skyway!: LaneGraph; terrain!: Terrain; anchors!: SetPieceAnchor[]; steam!: V3[]; spawns!: Record<string, SpawnPoint>;
   readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon;
   readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** 1 = came from map.bin */ baked: 0, /** Longest slice in ms. */ longest: 0 };
-  private fresh = false; private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
+  private rest: Generator<number>[] = []; private fresh = false; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
 
   /** `now` = false: nothing happens until you run steps() to the end (createWorldAsync does). */
   constructor(private g: Partial<Game>, now = true, readonly districts: readonly DistrictModule[] = DISTRICTS, private packed: Uint8Array | null = null) { this.data = joinData(districts.map((d) => d.data)); if (now) for (const _ of this.steps()) void _; }
   *steps(): Generator<number> {
     const g = this.g, first = performance.now(); let t0 = first; const mark = () => { const t = performance.now(); this.stats.longest = Math.max(this.stats.longest, t - t0); }, go = () => { t0 = performance.now(); };
-    let built: BuiltMap; if (this.packed) { built = decodeMap(this.packed); this.packed = null; this.stats.baked = 1; mark(); yield 0.5; } else { const map = mapSteps(1203, this.districts); for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } } go();
+    let built: BuiltMap; if (this.packed) { const map = decodeSteps(this.packed); this.packed = null; this.stats.baked = 1; for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.4; } } else { const map = mapSteps(1203, this.districts); for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } } go();
     const { b, graph, skyway, terrain, steam, ms } = built;
     this.graph = graph; this.skyway = skyway; this.terrain = terrain; this.lanes = graph.lanes; this.roads = graph.roads; this.bounds = b.bounds; this.anchors = b.anchors; this.steam = steam; this.spawns = b.spawns; this.groundY = b.groundY;
     this.horizon = new Horizon(g, terrain, b.waters);
     if (g.physics) { for (const n of terrain.colliderSteps(g.physics)) { this.stats.colliders = n; mark(); yield 0.6; go(); } let k = 0; for (const n of b.colliderSteps(g.physics)) { k = n; mark(); yield 0.65; go(); } this.stats.colliders += k; }
-    if (g.props) { b.placeProps(g as Game); mark(); yield 0.7; go(); }
+    const home = b.spawns.start?.pos ?? { x: 0, y: 0, z: 0 }; if (g.props) for (const _ of b.propSteps(g as Game)) { mark(); yield 0.68; go(); }
     const triangles = b.triangles;
     if (g.gfx) {
-      const gfx = g.gfx; this.root.name = 'world'; let k = 0;
-      for (const p of terrain.meshSteps(gfx)) { mark(); yield 0.7 + p * 0.08; go(); } this.root.add(terrain.root); this.fresh = true;
-      for (const c of b.finishSteps()) {
-        const m = new THREE.Mesh(c.geometry, gfx.material(c.variant)); m.name = `${c.variant}${c.far ? '-far' : ''}`; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m);
-        const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
-        else { const q: Chunk = { mesh: m, mass: c.massCount, full: c.fullCount, box: c.geometry.boundingBox!, far: c.far, near: true, tile }; this.chunks.push(q); if (q.full > q.mass) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, q.near && cam === gfx.camera ? q.full : q.mass); }; }
-        if (c.variant === 'world') { if (!c.far && !sil) gfx.castShadow(m); gfx.reflect(m); }
-        if (++k % 12 === 0) { mark(); yield 0.78 + Math.min(0.12, k * 0.0005); go(); }
-      }
+      const gfx = g.gfx; this.root.name = 'world'; gfx.scene.add(this.root); this.root.add(terrain.root); this.fresh = true;
+      // nearest things first; with a baked map everything beyond NOW metres comes in while you are already driving (update)
+      const props = (g.props as { stream?(at: V3): Generator<number> } | undefined)?.stream?.(home), jobs: Generator<number>[] = [this.geometry(b, home), terrain.meshSteps(gfx, home)]; if (props) jobs.push(props); let k = 0;
+      for (const job of jobs) { k++; for (;;) { const r = job.next(); mark(); if (r.done) break; if (this.stats.baked && r.value > NOW) { if (job !== props) this.rest.push(job); break; } yield 0.7 + k * 0.07; go(); } go(); }
       if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
-      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? (c.near ? c.full : c.mass) : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.scene.add(this.root); gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.96; go(); this.horizon.build(b.lamps); mark(); yield 0.98; go();
+      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.96; go(); this.horizon.build(b.lamps); mark(); yield 0.98; go();
     }
-    b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, chunks: this.chunks.length, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
+    if (!this.rest.length) b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
   }
+  /** Unpacks and adds buildings and roads. Yields how far away the last one is. */
+  private *geometry(b: WorldBuilder, at: V3): Generator<number> {
+    if (!b.baked) { for (const c of b.finishSteps()) { this.add(c); yield 0; } return; }
+    const far = (p: { whole: boolean; x0: number; x1: number; z0: number; z1: number }, x: number, z: number): number => (p.whole ? 0 : Math.hypot(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.z0 - z, 0, z - p.z1))), left = [...b.baked.parts];
+    while (left.length) { const c = this.fresh ? at : (this.g.gfx?.camera.position ?? at); let best = 0, d = Infinity; left.forEach((p, i) => { const q = far(p, c.x, c.z); if (q < d) { d = q; best = i; } }); this.add(left[best].get()); left.splice(best, 1); yield left.length ? Math.min(...left.map((p) => far(p, c.x, c.z))) : 0; }
+  }
+  private add(c: FinishedChunk): void {
+    const gfx = this.g.gfx!, m = new THREE.Mesh(c.geometry, gfx.material(c.variant)); m.name = `${c.variant}${c.far ? '-far' : ''}`; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m);
+    const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
+    else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
+    if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
+  }
+  /** What is still coming in, 0 = the whole map is there. */
+  get pending(): number { return this.rest.length; }
   private tile(tx: number, tz: number): Tile { const k = (tx + 64) * 128 + tz + 64; let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = { minX: tx * FAR_TILE, minZ: tz * FAR_TILE, sil: null, near: true })); return t; }
   fixedUpdate(dt: number): void { this.graph.tick(dt); this.horizon.fixedUpdate(dt); }
   update(dt = 0): void {
-    const view = this.g.gfx?.camera, cam = view?.position; if (!cam) return;
+    const view = this.g.gfx?.camera, cam = view?.position, fr = this.frustum; if (!view || !cam) return; view.updateMatrixWorld(); fr.setFromProjectionMatrix(this.pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
+    if (this.rest.length) { const t = performance.now(); while (this.rest.length && performance.now() - t < STREAM) if (this.rest[0].next().done) this.rest.shift(); }
     for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)); t.near = d < (t.near ? FAR + 30 : FAR); if (t.sil) t.sil.visible = !t.near && d < CULL; }
-    for (const c of this.chunks) { const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), lim = c.near ? DETAIL + 10 : DETAIL; c.near = !c.far && dx * dx + dz * dz < lim * lim; c.mesh.visible = !c.tile || c.tile.near; }
-    this.terrain.update(cam, this.fresh); this.fresh = false; this.models?.update(view); this.horizon.update(dt);
+    for (const c of this.chunks) {
+      c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z));
+      let l = 0; while (l < LODS.length && d > LODS[l]) l++; if (l < c.lod && d > LODS[l] - 10) l = c.lod; c.lod = l;
+      c.mirror = c.n[4]; c.shadow = c.n[d < 30 ? 3 : 4]; if (c.wall) { if (d < MIRROR && c.mirror) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
+    }
+    this.terrain.update(cam, this.fresh, fr); this.fresh = false; this.models?.update(cam, fr); this.horizon.update(dt);
   }
   reset(): void { this.graph.time = 0; }
 

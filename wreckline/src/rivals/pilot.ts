@@ -4,11 +4,14 @@
  */
 import type { DriveInput, Vehicle } from '../core/types';
 import { approach, clamp } from '../core/math';
+import { downforce } from '../vehicle/sim';
 import type { Corner, Line, Where } from './course';
 
 /** Hands lag behind the eyes a little: steer for the road this many seconds ahead. */
 const LAG = 0.1, LOOK = 0.03;
 const RUN = new Float32Array(40);
+/** Bends gentler than this (1/m) can be taken flat out by anybody. */
+const BEND = 0.0026;
 export const enum Gear { Drive, Reverse, Turn }
 
 export class Pilot {
@@ -33,12 +36,12 @@ export class Pilot {
   /** Yaw rate the front tyres can give at this speed (the same limits the sim uses). */
   private yaw(v: Vehicle, sp: number, wet: number): number { const h = v.def.handling; return Math.max(0.05, Math.min(h.steerRate, sp / (v.def.wheelbase * 1.9 * v.mods.scale), Math.max(h.steerHigh * 0.8 * wet, (1.04 * h.grip * wet) / Math.max(6, sp)))); }
   /** Best speed through a bend k (1/m) on this surface. */
-  cornerSpeed(v: Vehicle, k: number, surface: number, sideways: boolean): number { const h = v.def.handling, lat = (sideways ? h.driftGrip * 1.18 : h.grip) * v.wetGrip * surface * this.grip; return Math.sqrt(lat / Math.max(1e-4, Math.abs(k))); }
+  cornerSpeed(v: Vehicle, k: number, surface: number, sideways: boolean): number { const h = v.def.handling, lat = (sideways ? h.driftGrip * 1.18 : h.grip) * v.wetGrip * surface * this.grip; const c = Math.sqrt(lat / Math.max(1e-4, Math.abs(k))); return c > 50 ? c * Math.sqrt(downforce(Math.min(c, v.def.handling.boostSpeed))) : c; }
 
   /** Metres one could go flat out with the boost burning before having to brake for something. Looks up to 230 m ahead. */
   runway(v: Vehicle, push = 24): number {
     const L = this.line, S = L.strip, st = 6, n = 38, dec = v.def.handling.brake * (0.45 + 0.55 * v.wetGrip) * this.brakes, C = RUN; let m = 0;
-    for (; m < n; m++) { const q = this.at.s + m * st; if (!S.closed && q >= S.len) break; const i = S.at(Math.round(S.wrap(q) / S.step)), k = Math.max(Math.abs(L.k[i]), Math.abs(L.k[S.at(i + 1)])); C[m] = k < 0.004 ? 999 : this.cornerSpeed(v, k, S.grip[i], false); }
+    for (; m < n; m++) { const q = this.at.s + m * st; if (!S.closed && q >= S.len) break; const i = S.at(Math.round(S.wrap(q) / S.step)), k = Math.max(Math.abs(L.k[i]), Math.abs(L.k[S.at(i + 1)])); C[m] = k < BEND ? 999 : this.cornerSpeed(v, k, S.grip[i], false); }
     for (let i = m - 2; i >= 0; i--) C[i] = Math.min(C[i], Math.sqrt(C[i + 1] * C[i + 1] + 2 * dec * st)); let u = v.speed; for (let i = 0; i < m; i++) { if (u > C[i]) return i * st; u = Math.min(v.def.handling.boostSpeed, Math.sqrt(u * u + 2 * push * st)); } return m * st;
   }
 
@@ -62,7 +65,7 @@ export class Pilot {
     const h = v.def.handling, dec = h.brake * (0.45 + 0.55 * wet) * this.brakes, far = (sp * sp) / (2 * dec) + 12, st = S.step * 2; let vt = Math.min(this.cap, h.boostSpeed * 1.2);
     const sl = this.slide;
     for (let d = 0; d < far; d += st) {
-      const q = W.s + d; if (!S.closed && q >= S.len) break; const i = S.at(Math.round(S.wrap(q) / S.step)); let kk = Math.abs(L.k[i]); if (kk < 0.004) continue; if (move) kk /= clamp(1 - L.k[i] * move, 0.6, 1.6);
+      const q = W.s + d; if (!S.closed && q >= S.len) break; const i = S.at(Math.round(S.wrap(q) / S.step)); let kk = Math.abs(L.k[i]); if (kk < BEND) continue; if (move) kk /= clamp(1 - L.k[i] * move, 0.6, 1.6);
       const c = this.cornerSpeed(v, kk, S.grip[i], !!sl && v.drifting), vb = Math.sqrt(c * c + 2 * dec * Math.max(0, d - sp * 0.05)); if (vb < vt) vt = vb;
     }
     this.road = vt; const ae = Math.abs(err); if (ae > 0.55 && !v.drifting) vt = Math.min(vt, Math.max(7, 13 / ae));

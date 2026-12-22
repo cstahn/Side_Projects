@@ -7,6 +7,9 @@ export const chainTime = (mult: number) => Math.max(CHAIN.timeMin, CHAIN.time - 
 /** Multiplier gained by the nth (0-based) action of one kind in one chain. */
 export const varietyStep = (n: number) => CHAIN.repeat[Math.min(n, CHAIN.repeat.length - 1)];
 
+/** Every step counts fully up to x8, half up to x12, and a fifth beyond: a lucky pile-up must not be worth an evening of good driving. */
+export const softMult = (steps: number) => (steps <= 8 ? steps : steps <= 16 ? 8 + (steps - 8) * 0.5 : 12 + (steps - 16) * 0.2);
+
 /** The pot, the multiplier and the clock. Pure maths: no game, no events. */
 export class Chain implements ChainView {
   active = false; pot = 0; mult = 1; timer = 0; timerMax: number = CHAIN.time; actions = 0; last = ''; atRisk = false;
@@ -22,7 +25,7 @@ export class Chain implements ChainView {
     const n = this.seen.get(kind) ?? 0;
     this.seen.set(kind, n + 1);
     this.steps += varietyStep(n) + extra;
-    this.mult = Math.max(1, Math.round(this.steps * 100) / 100);
+    this.mult = Math.max(1, Math.round(softMult(this.steps) * 100) / 100);
     this.active = true; this.actions++; this.last = label; this.pot += points;
     this.refill();
     return n === 0;

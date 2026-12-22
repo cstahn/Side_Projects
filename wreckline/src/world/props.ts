@@ -6,9 +6,10 @@
  * only loses the speed we decide. Everything softer is left to the solver, so slow cars are stopped or push things.
  * Broken bits come from two fixed pools: RIGID real bodies for big pieces, LIGHT cheap bouncing ones for the small stuff.
  *
- * Drawing idea (few draw calls): the simple '_lo' version of every prop is merged into one mesh per 72 m cell. That mesh is
- * the far view, and a twin of it with its own index list is the shadow and the wet-road reflection. Close to the camera a
- * prop is hidden from the main list and drawn in full detail with one InstancedMesh per type. Everything loose is one more mesh.
+ * Drawing idea (few draw calls): the simple '_lo' version of every prop on the map stands in one big vertex buffer. Three index
+ * lists say what is drawn of it: the main view, the shadow map and the wet-road reflection, one draw call each. They are written
+ * again when the camera has moved 2 m or turned 4 degrees. Close to the camera a prop leaves the main list and is drawn in full
+ * detail with one InstancedMesh per type. Everything loose is one more mesh.
  */
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -17,9 +18,10 @@ import { Layer } from '../core/contracts';
 import type { ActorId, PropDef, Q4, V3, Vehicle } from '../core/types';
 import { clamp, quatFromHeading, rotate, v3 } from '../core/math';
 import { PROPS, type PropInfo, type PropShape } from './propdefs';
+import { worth } from './builder';
 
 export const RIGID = 60, LIGHT = 96;
-const CELL = 8, VCELL = 72, REACH = 2.5, STAND = 0, GONE = 1;
+const CELL = 8, VCELL = 72, REACH = 2.5, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 110 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
 const key = (ix: number, iz: number) => (ix + 4096) * 8192 + (iz + 4096);
 /** How the sweep feels. */
 export const SMASH = {
@@ -42,6 +44,7 @@ class Draw {
   put(geo: THREE.BufferGeometry, name: string, main: boolean, shadow: boolean, mirror: boolean): THREE.Mesh {
     const m = new THREE.Mesh(geo, this.flat); m.name = name; m.matrixAutoUpdate = false; this.root.add(m); if (shadow) this.g.gfx.castShadow(m); if (mirror) this.g.gfx.reflect(m); if (!main) m.layers.disable(0); return m;
   }
+  drop(m: THREE.Mesh): void { this.g.gfx.castShadow(m, false); this.root.remove(m); }
 }
 /** Full-detail props of one type close to the camera. iFx = lamp on, sway, shrink, seed. */
 class Batch {
@@ -82,15 +85,22 @@ class Store {
 }
 /** sRGB byte times a linear tint, back to an sRGB byte. */
 const tone = (c: number, k: number): number => { const l = (c / 255) ** 2.2 * k; return Math.min(255, 255 * l ** (1 / 2.2)); };
-/** One 72 m square of standing props in their simple version. */
-class Cell {
-  readonly list: number[] = []; main: THREE.Mesh | null = null; shade: THREE.Mesh | null = null; dirty = true; full: Uint32Array | Uint16Array = new Uint32Array(0); ends: number[] = []; culls: number[] = []; shown = -1;
-  constructor(readonly x: number, readonly z: number) {}
+/** One 72 m square of standing props, those that are visible from furthest away first. */
+class Cell { readonly list: number[] = []; dirty = true; constructor(readonly x: number, readonly z: number) {} }
+/** One index list over the big vertex buffer. */
+class View {
+  mesh: THREE.Mesh | null = null; I = new Uint32Array(0); n = 0; private geo: THREE.BufferGeometry | null = null;
+  constructor(private draw: Draw, private name: string, private pass: [boolean, boolean, boolean]) {}
+  /** New vertex buffer (or the first one). */
+  over(src: THREE.BufferGeometry): void { const old = this.mesh; if (old) { this.draw.drop(old); this.geo!.dispose(); } const g = (this.geo = new THREE.BufferGeometry()); for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); this.index(); this.mesh = this.draw.put(g, this.name, ...this.pass); this.mesh.frustumCulled = false; this.mesh.visible = false; }
+  private index(): void { this.geo!.setIndex(new THREE.BufferAttribute(this.I, 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute); }
+  take(full: Uint32Array, a: number, n: number): void { if (this.n + n > this.I.length) { const b = new Uint32Array(Math.max(30000, this.I.length * 2, this.n + n)); b.set(this.I.subarray(0, this.n)); this.I = b; } const I = this.I; let w = this.n; for (const e = a + n; a < e; a++) I[w++] = full[a]; this.n = w; }
+  flush(): void { const g = this.geo; if (!g) return; let ix = g.index!; if (ix.array !== this.I) { g.dispose(); this.index(); ix = g.index!; } g.setDrawRange(0, this.n); this.mesh!.visible = this.n > 0; if (this.n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, this.n); ix.needsUpdate = true; } }
 }
 
 interface Kind {
   i: number; def: PropInfo; mesh: PackedMesh | null; pieces: Piece[]; count: number; cull2: number; radius: number; height: number; /** Squared distance where the cheap mesh takes over. */ lod2: number;
-  lo: PackedMesh | null; near: Batch | null;
+  lo: PackedMesh | null; near: Batch | null; /** Index list of `lo` with the big shapes first, and how much of it to draw from THIN[0], [1], [2] metres away. */ ix: Uint32Array; cut: number[];
 }
 /** Physical shape of a pack mesh. */
 interface Piece { name: string; mesh: PackedMesh | null; off: V3; half: V3; shape: PropShape; solid: RAPIER.Shape | null; size: number }
@@ -120,7 +130,7 @@ export class Props implements IProps {
   private kinds: Kind[] = []; private kindOf = new Map<string, number>(); private pieces = new Map<string, Piece>();
   // placed props, one entry per index
   private n = 0; private type = new Uint8Array(256); private state = new Uint8Array(256); private pos = new Float32Array(1024); /* x y z heading */ private size = new Float32Array(256); private tint = new Float32Array(768); private mats = new Float32Array(4096);
-  private cols: RAPIER.Collider[] = []; private grid = new Map<number, number[]>(); private view = new Map<number, Cell>(); private cells: Cell[] = []; private from = new Int32Array(256); private many = new Int32Array(256); private close = new Uint8Array(256); private closeList: number[] = []; private gone: number[] = []; private windy: number[] = [];
+  private cols: RAPIER.Collider[] = []; private grid = new Map<number, number[]>(); private view = new Map<number, Cell>(); private cells: Cell[] = []; private from = new Int32Array(256); private close = new Uint8Array(256); private closeList: number[] = []; private spare: number[] = []; private all: Store | null = null; private views: View[] = []; private camTan = 0; private gone: number[] = []; private windy: number[] = [];
   private rigid: Rigid[] = []; private light: Light[] = []; private later: Later[] = []; private jets: Jet[] = []; private lightAt = 0; private fresh = 0;
   private draw: Draw | null; private col = new THREE.Color(); private dirty = true; private camAt = v3(1e9); private camDir = v3(); private clock = 0; private windT = 0; private fast: Vehicle[] = [];
   private signals: { i: number; group: number; phase: number; from: number; per: number; lit: number }[] | null = null; private lens: THREE.Mesh | null = null; private lensT = 0;
@@ -157,19 +167,29 @@ export class Props implements IProps {
     const m = this.mesh(name), h = m ? v3((m.hi.x - m.lo.x) / 2, (m.hi.y - m.lo.y) / 2, (m.hi.z - m.lo.z) / 2) : v3(.3, .2, .3), o = m?.meta?.off, s = m?.meta?.shape === 'ball' ? 'ball' : m?.meta?.shape === 'cyl' ? (m.meta.axis === 'x' ? 'cylx' : 'cyl') : shape ?? 'box', size = Math.hypot(h.x, h.y, h.z);
     p = { name, mesh: m, off: o ? v3(o[0], o[1], o[2]) : v3(), half: h, shape: s, solid: null, size }; this.pieces.set(name, p); return p;
   }
+  /** Sort the triangles of a mesh: shapes that matter from far away first. */
+  private thin(m: PackedMesh | null): { ix: Uint32Array; cut: number[] } {
+    if (!m) return { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }; const I = m.geometry.index!.array, P = arr(m, 'position'), A = arr(m, 'aMat'), n = P.length / 3, up = Array.from({ length: n }, (_, i) => i), root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    // corners at the same place belong together, even if the pack stores them twice for a hard edge
+    const seen = new Map<string, number>(); for (let i = 0; i < n; i++) { const k = `${Math.round(P[i * 3] * 200)},${Math.round(P[i * 3 + 1] * 200)},${Math.round(P[i * 3 + 2] * 200)}`, o = seen.get(k); if (o === undefined) seen.set(k, i); else up[root(i)] = root(o); } for (let k = 0; k < I.length; k += 3) { up[root(I[k])] = root(I[k + 1]); up[root(I[k + 1])] = root(I[k + 2]); }
+    const area = new Float32Array(n), box = new Map<number, number[]>(); for (let k = 0; k < I.length; k += 3) { const a = I[k] * 3, b = I[k + 1] * 3, c = I[k + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; area[root(I[k])] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; }
+    for (let i = 0; i < n; i++) { const r = root(i); let b = box.get(r); if (!b) box.set(r, (b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9])); for (let e = 0; e < 3; e++) { b[e] = Math.min(b[e], P[i * 3 + e]); b[e + 3] = Math.max(b[e + 3], P[i * 3 + e]); } }
+    const level = (r: number): number => { const b = box.get(r)!, l = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]), g = A[r * 4] === 7 || A[r * 4] === 10; for (let q = 2; q >= 0; q--) if (worth(area[r] / 2, l, THIN[q], g)) return q + 1; return 0; }, ix = new Uint32Array(I.length), cut = [I.length, 0, 0, 0]; let w = 0;
+    for (let q = 3; q >= 0; q--) { for (let k = 0; k < I.length; k += 3) if (level(root(I[k])) === q) { ix[w++] = I[k]; ix[w++] = I[k + 1]; ix[w++] = I[k + 2]; } if (q) cut[q] = w; } return { ix, cut };
+  }
   private kind(type: string): Kind {
     const at = this.kindOf.get(type); if (at !== undefined) return this.kinds[at];
     const def = PROPS[type]; if (!def) throw new Error(`Unknown prop "${type}"`);
     const mesh = this.mesh(def.mesh), pieces: Piece[] = []; for (let k = 0; this.mesh(`${def.mesh}_k${k}`); k++) { const q = this.piece(`${def.mesh}_k${k}`, def.shape); pieces.push(q); if (!def.pieces.includes(q.name)) def.pieces.push(q.name); }
-    const D = this.draw, k: Kind = { i: this.kinds.length, def, mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(15 + def.half.y * 5 + Math.max(def.half.x, def.half.z) * 9, 20, 42) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null };
+    const D = this.draw, k: Kind = { i: this.kinds.length, def, mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(15 + def.half.y * 5 + Math.max(def.half.x, def.half.z) * 9, 20, 42) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
     this.kinds.push(k); this.kindOf.set(type, k.i); return k;
   }
   private room(): void {
     if (this.n < this.type.length) return; const up = <T extends Float32Array | Uint8Array | Int32Array>(a: T): T => { const b = new (a.constructor as any)(a.length * 2); b.set(a); return b; };
-    this.type = up(this.type); this.state = up(this.state); this.pos = up(this.pos); this.size = up(this.size); this.tint = up(this.tint); this.mats = up(this.mats); this.from = up(this.from); this.many = up(this.many); this.close = up(this.close);
+    this.type = up(this.type); this.state = up(this.state); this.pos = up(this.pos); this.size = up(this.size); this.tint = up(this.tint); this.mats = up(this.mats); this.from = up(this.from); this.close = up(this.close);
   }
   add(type: string, pos: V3, heading: number, scale = 1, tint?: number): number {
-    const k = this.kind(type), d = k.def, i = this.n; this.room(); this.n++; k.count++; this.type[i] = k.i; this.state[i] = STAND; this.size[i] = scale;
+    const k = this.kind(type), d = k.def, i = this.n; this.room(); this.n++; k.count++; this.from[i] = -1; this.raw.push(i); this.type[i] = k.i; this.state[i] = STAND; this.size[i] = scale;
     const o = i * 4, s = Math.sin(heading), c = Math.cos(heading), m = this.mats, a = i * 16; this.pos[o] = pos.x; this.pos[o + 1] = pos.y; this.pos[o + 2] = pos.z; this.pos[o + 3] = heading;
     m[a] = c * scale; m[a + 2] = -s * scale; m[a + 5] = scale; m[a + 8] = s * scale; m[a + 10] = c * scale; m[a + 12] = pos.x; m[a + 13] = pos.y; m[a + 14] = pos.z; m[a + 15] = 1;
     const t = tint ?? (d.tints.length ? d.tints[Math.abs(Math.round(pos.x * 7.3 + pos.z * 13.7)) % d.tints.length] : WHITE), q = lin(t, this.col); this.tint[i * 3] = q.r; this.tint[i * 3 + 1] = q.g; this.tint[i * 3 + 2] = q.b;
@@ -425,42 +445,42 @@ export class Props implements IProps {
 
   // ================================================================== drawing
   update(_dt: number, _real: number, alpha: number): void {
-    if (!this.draw) return; const cam = this.g.gfx.camera; cam.updateMatrixWorld(); const e = cam.matrixWorld.elements, f = set3(B, -e[8], -e[9], -e[10]);
-    const dx = e[12] - this.camAt.x, dy = e[13] - this.camAt.y, dz = e[14] - this.camAt.z; if (dx * dx + dy * dy + dz * dz > 4 || f.x * this.camDir.x + f.y * this.camDir.y + f.z * this.camDir.z < .996) this.dirty = true;
-    if (this.dirty) { set3(this.camAt, e[12], e[13], e[14]); copy3(this.camDir, f); this.refresh(); this.dirty = false; }
+    if (!this.draw) return; const cam = this.g.gfx.camera; cam.updateMatrixWorld(); if (this.work) { const t = performance.now(); while (performance.now() - t < 1.5) if (this.work.next().done) { this.work = null; break; } } const e = cam.matrixWorld.elements, f = set3(B, -e[8], -e[9], -e[10]);
+    const dx = e[12] - this.camAt.x, dy = e[13] - this.camAt.y, dz = e[14] - this.camAt.z; const tan = 1 / cam.projectionMatrix.elements[0]; if (dx * dx + dy * dy + dz * dz > 4 || f.x * this.camDir.x + f.y * this.camDir.y + f.z * this.camDir.z < .9976 || Math.abs(tan - this.camTan) > .04 * tan) this.dirty = true;
+    if (this.dirty) { set3(this.camAt, e[12], e[13], e[14]); copy3(this.camDir, f); this.camTan = tan; this.refresh(); this.dirty = false; }
     this.drawLoose(alpha); this.drawSignals();
   }
-  /** Merge the simple versions of everything in a cell, things that are visible from furthest away first. */
-  private merge(c: Cell): void {
-    const D = this.draw!, S = new Store(), T = this.poseT, M = this.mats, L = c.list; L.sort((a, b) => this.kinds[this.type[b]].cull2 - this.kinds[this.type[a]].cull2 || a - b); let nv = 0, ni = 0; for (const i of L) { const m = this.kinds[this.type[i]].lo; if (m) { nv += m.geometry.attributes.position.count; ni += m.geometry.index!.count; } }
-    if (nv < 65536) S.I = new Uint16Array(0); S.need(nv, ni); c.ends.length = c.culls.length = 0;
-    for (const i of L) {
-      const k = this.kinds[this.type[i]], m = k.lo, a = i * 16, t = i * 3; this.from[i] = S.ni; if (m) { const v = S.nv; S.skin(m, this.tint[t], this.tint[t + 1], this.tint[t + 2], 1); for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) T[r * 3 + q] = M[a + r * 4 + q]; T[9] = M[a + 12]; T[10] = M[a + 13]; T[11] = M[a + 14]; S.pose(m, v, T, this.size[i]); } this.many[i] = S.ni - this.from[i]; c.ends.push(S.ni); c.culls.push(Math.sqrt(k.cull2));
+  /** Put the simple version of every new prop into the big vertex buffer, those near `at` first. Yields the distance reached; what is in can be drawn at once. */
+  *merge(at?: { x: number; z: number }): Generator<number> {
+    const D = this.draw; if (!D || !this.raw.length) return; const S = (this.all ??= new Store()), T = this.poseT, M = this.mats, L = this.raw, far = (i: number): number => (at ? Math.hypot(this.pos[i * 4] - at.x, this.pos[i * 4 + 2] - at.z) : 0); this.raw = []; let nv = S.nv, ni = S.ni; if (at) { const d = new Map(L.map((i) => [i, far(i)])); L.sort((a, b) => d.get(a)! - d.get(b)!); }
+    for (const i of L) { const m = this.kinds[this.type[i]].lo; if (m) { nv += m.geometry.attributes.position.count; ni += m.geometry.index!.count; } } const grew = nv * 3 > S.P.length || ni > S.I.length; if (grew) S.need(Math.ceil(nv * 1.02) + 3000, Math.ceil(ni * 1.02) + 6000);
+    if (!this.views.length) this.views = [new View(D, 'props-cell', [true, false, false]), new View(D, 'props-shade', [false, true, false]), new View(D, 'props-mirror', [false, false, true])]; if (grew) { const g = S.geometry(false); for (const v of this.views) v.over(g); } const G = this.views[0].mesh!.geometry;
+    for (const c of this.cells) if (c.dirty) { c.list.sort((a, b) => this.kinds[this.type[b]].cull2 - this.kinds[this.type[a]].cull2 || a - b); c.dirty = false; }
+    for (let e = 0, v0 = S.nv; e < L.length; e++) {
+      const i = L[e], k = this.kinds[this.type[i]], m = k.lo, a = i * 16, t = i * 3, f = S.ni; if (m) { const v = S.nv; S.skin(m, this.tint[t], this.tint[t + 1], this.tint[t + 2], 1); for (let q = 0; q < k.ix.length; q++) S.I[f + q] = k.ix[q] + v; for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) T[r * 3 + q] = M[a + r * 4 + q]; T[9] = M[a + 12]; T[10] = M[a + 13]; T[11] = M[a + 14]; S.pose(m, v, T, this.size[i]); } this.from[i] = f;
+      if (e % 60 === 59 || e === L.length - 1) { for (const q of Object.values(G.attributes) as Attr[]) { q.addUpdateRange(v0 * q.itemSize, (S.nv - v0) * q.itemSize); q.needsUpdate = true; } v0 = S.nv; this.dirty = true; yield far(i); }
     }
-    if (c.main) { for (const m of [c.main, c.shade!]) { D.g.gfx.castShadow(m, false); D.root.remove(m); m.geometry.dispose(); } } if (!S.ni) return;
-    const g = S.geometry(false), h = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) h.setAttribute(k, g.attributes[k]); c.full = S.I; const own = (): THREE.BufferAttribute => new THREE.BufferAttribute(S.I.slice(), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute; g.setIndex(own()); h.setIndex(own()); g.computeBoundingSphere(); h.boundingSphere = g.boundingSphere;
-    c.main = D.put(g, 'props-cell', true, false, false); c.shade = D.put(h, 'props-shade', false, true, true); c.dirty = false; c.shown = -1; for (const i of L) { this.close[i] = 0; if (this.state[i] !== STAND) this.hide(i); }
   }
-  private indices(c: Cell, m: THREE.Mesh | null, i: number, on: boolean): void {
-    if (!m || c.dirty) return; const ix = m.geometry.index!, a = ix.array as Uint32Array, f = this.from[i], n = this.many[i]; if (!n) return; if (on) for (let e = f; e < f + n; e++) a[e] = c.full[e]; else a.fill(0, f, f + n); ix.addUpdateRange(f, n); ix.needsUpdate = true;
-  }
-  private cellOf(i: number): Cell { return this.view.get(key(Math.floor(this.pos[i * 4] / VCELL), Math.floor(this.pos[i * 4 + 2] / VCELL)))!; }
-  private hide(i: number): void { if (!this.draw) return; const c = this.cellOf(i); this.indices(c, c.main, i, false); this.indices(c, c.shade, i, false); this.dirty = true; }
-  private show(i: number): void { if (!this.draw) return; const c = this.cellOf(i); if (!this.close[i]) this.indices(c, c.main, i, true); this.indices(c, c.shade, i, true); this.dirty = true; }
-  /** Which cells to draw, how much of each, and who is close enough for full detail. */
+  private raw: number[] = []; private work: Generator<number> | null = null;
+  /** Start filling the buffer in small steps; run it as far as you like, update() does the rest a little at a time. */
+  stream(at: { x: number; z: number }): Generator<number> { return (this.work = this.merge(at)); }
+  private hide(_i: number): void { this.dirty = true; }
+  private show(_i: number): void { this.dirty = true; }
+  /** Which props are drawn in which pass, and who is close enough for full detail. */
   private refresh(): void {
-    const c = this.camAt, d = this.camDir, l = Math.hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l, old = this.closeList, R = VCELL * .71; let drawn = 0; for (const k of this.kinds) if (k.near) k.near.n = 0;
+    if (this.raw.length && !this.work) for (const _ of this.merge()) void _; const [V, S, R] = this.views; if (!V) return; V.n = S.n = R.n = 0; const full = this.all!.I as Uint32Array;
+    const c = this.camAt, d = this.camDir, l = Math.hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l, wide = l < .7, side = this.camTan / l * 1.1 + .06, old = this.closeList, now = this.spare, H = VCELL * .71, sx = c.x + fx * 37, sz = c.z + fz * 37; now.length = 0; let drawn = 0; for (const k of this.kinds) if (k.near) k.near.n = 0;
     for (const v of this.cells) {
-      if (v.dirty) this.merge(v); if (!v.main) continue; const far = Math.hypot(v.x - c.x, v.z - c.z), r = Math.max(0, far - R); let n = v.culls.length; while (n > 0 && v.culls[n - 1] < far - R * .3) n--; const end = n ? v.ends[n - 1] : 0;
-      if (end !== v.shown) { v.shown = end; v.main.visible = end > 0; v.main.geometry.setDrawRange(0, end); } v.shade!.visible = Math.hypot(v.x - c.x - fx * 34, v.z - c.z - fz * 34) - R < 48; if (v.shade!.visible) { let q = v.culls.length; if (r > 22) while (q > 0 && v.culls[q - 1] < 155) q--; v.shade!.geometry.setDrawRange(0, q ? v.ends[q - 1] : 0); } drawn += n; if (r > 42) continue;
-      for (const i of v.list) if (!this.close[i]) { const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z; if (x * x + z * z < this.kinds[this.type[i]].lod2) { this.close[i] = 1; old.push(i); this.indices(v, v.main, i, false); } }
+      const X = v.x - c.x, Z = v.z - c.z, far = Math.hypot(X, Z) - H, sees = wide || (X * fx + Z * fz > -H && Math.abs(X * fz - Z * fx) - H * (1 + side) < (X * fx + Z * fz) * side), shade = Math.hypot(v.x - sx, v.z - sz) - H < 74; if (!sees && !shade) continue; const f2 = far > 0 ? far * far : 0;
+      for (const i of v.list) {
+        const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z, r = k.radius * this.size[i], ahead = x * fx + z * fz;
+        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[1]); }
+        if (r2 > k.cull2 || !(wide || (ahead > -3 - r && Math.abs(x * fz - z * fx) < ahead * side + r * 1.5 + 4))) continue; drawn++;
+        if (r2 < k.lod2 * (this.close[i] ? 1.12 : 1) && k.near) { now.push(i); k.near.add(this.mats, this.tint, i); } else V.take(full, this.from[i], k.cut[r2 < T0 ? 0 : r2 < T1 ? 1 : r2 < T2 ? 2 : 3]);
+        if (r2 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[2]);
+      }
     }
-    let w = 0; for (let e = 0; e < old.length; e++) {
-      const i = old[e], o = i * 4, k = this.kinds[this.type[i]], x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z; if (!this.close[i]) continue;
-      if (r2 > k.lod2 * 1.12) { this.close[i] = 0; if (this.state[i] === STAND) { const v = this.cellOf(i); this.indices(v, v.main, i, true); } continue; }
-      old[w++] = i; if (this.state[i] === STAND && (l < .5 || x * fx + z * fz > -3 - k.radius)) k.near?.add(this.mats, this.tint, i);
-    }
-    old.length = w; for (const k of this.kinds) k.near?.flush(); this.stats.drawn = drawn;
+    for (const i of old) this.close[i] = 0; for (const i of now) this.close[i] = 1; this.closeList = now; this.spare = old; for (const k of this.kinds) k.near?.flush(); for (const v of this.views) v.flush(); this.stats.drawn = drawn; this.pickLenses(side, fx, fz, wide);
   }
   /** Big pieces tumbling past the camera shrink away instead of covering the screen. */
   private lensGap(x: number, y: number, z: number, size: number): number { if (size < .4) return 1; const p = this.g.gfx.camera.position, d = Math.hypot(x - p.x, y - p.y, z - p.z) - Math.min(size, 2.2) * .8, far = 1.6 + Math.min(size, 2.2) * 1.5; return d >= far ? 1 : Math.max(.001, d <= .5 ? .001 : (d - .5) / (far - .5)); }
@@ -501,7 +521,14 @@ export class Props implements IProps {
     // one little glowing disc per lamp, placed over the dark lenses of the model
     const S = new Store(), heads: number[][] = k.mesh!.meta.heads ?? [], disc = ['g', 'a', 'r'].map((c) => this.mesh('d_lens_' + c)!), T = this.poseT; this.lensN = disc[0].geometry.attributes.position.count; S.need(this.signals.length * heads.length * 3 * this.lensN, this.signals.length * heads.length * 3 * disc[0].geometry.index!.count);
     for (const s of this.signals) { const o = s.i * 4, a = this.pos[o + 3], sa = Math.sin(a), ca = Math.cos(a), z = this.size[s.i]; s.from = S.nv; s.per = heads.length; quatFromHeading(TQ, a); for (const h of heads) for (let n = 0; n < 3; n++) { const hx = h[0] * z, hy = (h[1] + (n - 1) * .41 * h[3]) * z, hz = (h[2] - .18 * h[3]) * z, v = S.nv; S.skin(disc[n], 1, 1, 1, 0); mat3(T, TQ, h[3] * z, this.pos[o] + hx * ca + hz * sa, this.pos[o + 1] + hy, this.pos[o + 2] - hx * sa + hz * ca); S.pose(disc[n], v, T, h[3] * z); } }
-    if (this.lens) { this.draw!.root.remove(this.lens); this.lens.geometry.dispose(); } const g = S.geometry(true); g.computeBoundingSphere(); this.lens = S.ni ? this.draw!.put(g, 'props-lenses', true, false, true) : null;
+    if (this.lens) { this.draw!.root.remove(this.lens); this.lens.geometry.dispose(); } const g = S.geometry(true); g.computeBoundingSphere(); this.lens = S.ni ? this.draw!.put(g, 'props-lenses', true, false, true) : null; if (this.lens) { this.lens.frustumCulled = false; this.lensAll = S.I.slice(0, S.ni); } this.dirty = true;
+  }
+  private lensAll: Uint32Array | Uint16Array = new Uint32Array(0);
+  /** Only the lights that are near enough to matter. */
+  private pickLenses(side: number, fx: number, fz: number, wide: boolean): void {
+    const L = this.lens, all = this.signals; if (!L || !all?.length) return; const ix = L.geometry.index!, a = ix.array as Uint32Array, per = this.lensAll.length / all.length; let n = 0;
+    for (let k = 0; k < all.length; k++) { const o = all[k].i * 4, x = this.pos[o] - this.camAt.x, z = this.pos[o + 2] - this.camAt.z, ahead = x * fx + z * fz; if (x * x + z * z > 280 * 280 || !(wide || (ahead > -8 && Math.abs(x * fz - z * fx) < ahead * side + 12))) continue; for (let e = k * per; e < (k + 1) * per; e++) a[n++] = this.lensAll[e]; }
+    L.visible = n > 0; L.geometry.setDrawRange(0, n); if (n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = true; }
   }
 
   // ================================================================== start again
@@ -515,6 +542,7 @@ export class Props implements IProps {
   get loose(): readonly { on: boolean; p: V3; vel: V3; kind: number; age: number; by: ActorId; mass: number }[] { return this.rigid; }
 }
 /** Column-major rotation times scale, then the position. */
+const [T0, T1, T2] = THIN.map((d) => d * d);
 const mat3 = (m: Float32Array, q: Q4, s: number, x: number, y: number, z: number): void => { const x2 = q.x * 2, y2 = q.y * 2, z2 = q.z * 2, xx = q.x * x2, xy = q.x * y2, xz = q.x * z2, yy = q.y * y2, yz = q.y * z2, zz = q.z * z2, wx = q.w * x2, wy = q.w * y2, wz = q.w * z2; m[0] = (1 - yy - zz) * s; m[1] = (xy + wz) * s; m[2] = (xz - wy) * s; m[3] = (xy - wz) * s; m[4] = (1 - xx - zz) * s; m[5] = (yz + wx) * s; m[6] = (xz + wy) * s; m[7] = (yz - wx) * s; m[8] = (1 - xx - yy) * s; m[9] = x; m[10] = y; m[11] = z; };
 const set3 = (o: V3, x: number, y: number, z: number): V3 => { o.x = x; o.y = y; o.z = z; return o; };
 const copy3 = (o: V3, a: V3): V3 => { o.x = a.x; o.y = a.y; o.z = a.z; return o; };

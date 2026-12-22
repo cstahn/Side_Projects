@@ -395,7 +395,7 @@ export function buildLaneGraph(def: RoadGraphDef): LaneGraph {
     }
     const L = s.len, flatA = a && junctions[s.fromJunction].kind === 'junction' ? a.trim + 1 : 0, flatB = b && junctions[s.toJunction].kind === 'junction' ? b.trim + 1 : 0, cum = arcTable(s.full);
     // a junction is a level plate: roads arrive at its height and take up their slope outside it
-    if (flatA || flatB) { const ya = flatA ? junctions[s.fromJunction].pos.y : 0, yb = flatB ? junctions[s.toJunction].pos.y : 0; s.full.forEach((p, i) => { if (flatA) p.y = ya + (p.y - ya) * ease(flatA, flatA * 3.2, cum[i]); if (flatB) p.y = yb + (p.y - yb) * ease(flatB, flatB * 3.2, L - cum[i]); }); }
+    if (flatA || flatB) { const ya = flatA ? junctions[s.fromJunction].pos.y : 0, yb = flatB ? junctions[s.toJunction].pos.y : 0; s.full.forEach((p, i) => { const a = flatA ? 1 - ease(flatA, flatA * 3.2, cum[i]) : 0, b = flatB ? 1 - ease(flatB, flatB * 3.2, L - cum[i]) : 0; p.y = (a * (1 - b) * ya + b * (1 - a) * yb + (1 - a) * (1 - b) * p.y) / Math.max(1e-6, 1 - a * b); }); }
     if (banks.get(s.road)) lean(s.full, cum, banks.get(s.road)!, (q) => (flatA ? ease(flatA, flatA + 45, q) : 1) * (flatB ? ease(flatB, flatB + 45, L - q) : 1));
     s.pts = simplify(cut(s.full, a?.trim ?? 0, L - (b?.trim ?? 0)), 0.02, 8);
     s.full = simplify(s.full, 0.02, 8); s.len = arcTable(s.pts)[s.pts.length - 1];
@@ -437,6 +437,11 @@ export function buildLaneGraph(def: RoadGraphDef): LaneGraph {
       const a = lanes[from], b = lanes[to];
       if (j.turns.some((t) => lanes[t].prev[0] === from && lanes[t].next[0] === to)) return;
       const h0 = endHeading(a.pts), h1 = startHeading(b.pts), pts = connector(a.pts[a.pts.length - 1], h0, b.pts[0], h1, 7);
+      if (j.kind === 'joint') { // two roads simply meet here: follow the height of whichever is nearer
+        const n = pts.length - 1, ya = pts[0].y, yb = pts[n].y, lines: (readonly RoadPt[])[] = j.arms.map((q) => segments[q.segment].full); pts.forEach((p, i) => {
+          let d = Infinity, y = p.y; for (const l of lines) for (let k = 0; k + 1 < l.length; k++) { const u = l[k], v = l[k + 1], x = v.x - u.x, z = v.z - u.z, m = x * x + z * z || 1, t = Math.min(1, Math.max(0, ((p.x - u.x) * x + (p.z - u.z) * z) / m)), ex = p.x - u.x - x * t, ez = p.z - u.z - z * t, e = Math.hypot(ex, ez); if (e < d) { d = e; y = u.y + (v.y - u.y) * t + ((u.b ?? 0) + ((v.b ?? 0) - (u.b ?? 0)) * t) * ((ez * x - ex * z) / Math.sqrt(m)); } }
+          p.y = y; }); pts[0].y = ya; pts[n].y = yb;
+      }
       const rad = minRadius(pts), v = Math.min(a.speed, b.speed, Math.max(3.5, Math.sqrt(3.6 * rad)));
       const t = add({ road: turn === 'straight' ? a.road : b.road, pts: simplify(pts, 0.02, 6), speed: v, left: -1, right: -1, kind: 'turn', turn, junction: j.index, segment: -1, forward: true, index: 0, width: Math.min(a.width, b.width) });
       a.next.push(t.id); t.prev.push(from); t.next.push(to); b.prev.push(t.id); j.turns.push(t.id);

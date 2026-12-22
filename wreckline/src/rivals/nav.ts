@@ -19,7 +19,7 @@ export type CutKind = 'alley' | 'jump' | 'yard' | 'gap';
 export interface Cut { id: string; name: string; points: { x: number; z: number; y?: number }[]; half: number; /** 0 anybody would .. 1 only a fool. */ risk: number; kind: CutKind; oneWay?: boolean; /** Only open once this set piece has come down. */ needs?: string }
 export interface Edge {
   id: number; a: number; b: number; /** The same road the other way, -1 = one way. */ back: number; pts: V3[]; cum: number[]; len: number; half: number;
-  /** Heading at both ends. */ h0: number; h1: number; /** Total bend, radians. */ wind: number; cut: Cut | null; name: string; /** Seconds a good driver needs. */ time: number; seg: number;
+  /** Heading at both ends. */ h0: number; h1: number; /** Total bend, radians. */ wind: number; cut: Cut | null; name: string; /** Seconds a good driver needs. */ time: number; seg: number; /** One half of a divided road: only starts where the junction ends, before that the barrier or the other corner is in the way. */ split: boolean;
 }
 export interface Node { x: number; y: number; z: number; out: number[]; /** How far from here a road is cut back when somebody turns. */ trim: number }
 export interface Spot { edge: number; s: number; /** metres off the middle, + = right */ side: number; dist: number }
@@ -80,12 +80,12 @@ export class Nav {
    *  A road with a real gap in the middle (barrier, planted strip) is two ways next to each other. */
   private road(pts: V3[], a: number, b: number, half: number, median: number, both: boolean, name: string, seg: number): void {
     if (median < 1.2 || !both) { this.link(pts, a, b, half, both, null, name, seg); return; }
-    const w = (half - median / 2) / 2, off = median / 2 + w; this.link(offsetLine(pts, off), a, b, w, false, null, name, seg); this.link(offsetLine([...pts].reverse(), off), b, a, w, false, null, name, seg);
+    const w = (half - median / 2) / 2, off = median / 2 + w; this.link(offsetLine(pts, off), a, b, w, false, null, name, seg, true); this.link(offsetLine([...pts].reverse(), off), b, a, w, false, null, name, seg, true);
   }
-  private link(pts: V3[], a: number, b: number, half: number, both: boolean, cut: Cut | null, name: string, seg: number): void {
+  private link(pts: V3[], a: number, b: number, half: number, both: boolean, cut: Cut | null, name: string, seg: number, split = false): void {
     if (pts.length < 2) return; const one = (p: V3[], from: number, to: number): Edge => {
       const cum = lenOf(p), len = cum[cum.length - 1], n = p.length; let wind = 0; for (let i = 1; i + 1 < n; i++) wind += Math.abs(wrapPi(hd(p[i], p[i + 1]) - hd(p[i - 1], p[i])));
-      const e: Edge = { id: this.edges.length, a: from, b: to, back: -1, pts: p, cum, len, half, h0: hd(p[0], p[1]), h1: hd(p[n - 2], p[n - 1]), wind, cut, name, seg, time: len / (V * clamp(0.62 + (half - 4) * 0.07, 0.6, 1.08)) + wind * 0.35 }; this.edges.push(e); this.nodes[from].out.push(e.id); return e;
+      const e: Edge = { id: this.edges.length, a: from, b: to, back: -1, pts: p, cum, len, half, h0: hd(p[0], p[1]), h1: hd(p[n - 2], p[n - 1]), wind, cut, name, seg, split, time: len / (V * clamp(0.62 + (half - 4) * 0.07, 0.6, 1.08)) + wind * 0.35 }; this.edges.push(e); this.nodes[from].out.push(e.id); return e;
     };
     const f = one(pts, a, b); if (both) { const r = one([...pts].reverse(), b, a); f.back = r.id; r.back = f.id; }
   }
@@ -93,8 +93,12 @@ export class Nav {
   // ------------------------------------------------------------------ ways that open and close
   private refresh(): void { for (const e of this.edges) if (e.cut?.needs) { if (this.fired.has(e.cut.needs)) this.shut.delete(e.id); else this.shut.add(e.id); } this.version++; }
   open(e: number): boolean { return !this.shut.has(e); }
-  /** A set piece came down at p: shortcuts that waited for it open, and roads under it close (reach metres around p). */
-  fire(id: string, p?: V3, reach = 0): void { this.fired.add(id); if (p && reach > 0) for (const e of this.edges) if (e.cut?.needs !== id && gapTo(e, p) < reach) this.shut.add(e.id); this.refresh(); }
+  /** A set piece came down: shortcuts that waited for it are open now. */
+  fire(id: string): void { this.fired.add(id); this.refresh(); }
+  /** Something lies across these roads. */
+  close(ids: readonly number[]): void { if (!ids.length) return; for (const id of ids) { this.shut.add(id); const b = this.edges[id].back; if (b >= 0) this.shut.add(b); } this.refresh(); }
+  /** Where a road passes p, and at what distance. */
+  touch(e: Edge, p: V3): { s: number; d: number } { return nearestOn(e, p); }
   restore(): void { if (!this.fired.size && !this.shut.size) return; this.fired.clear(); this.shut.clear(); this.refresh(); }
 
   // ------------------------------------------------------------------ where is this?
@@ -161,9 +165,9 @@ export class Nav {
     const E = this.edges, m = r.edges.length; let from = r.s0;
     for (let i = 0; i < m; i++) {
       const e = E[r.edges[i]], next = i + 1 < m ? E[r.edges[i + 1]] : null, end = i === m - 1 ? r.s1 : e.len, h = Math.max(1.6, e.half - (e.cut ? 0.3 : MARGIN));
-      let cutBack = 0, ahead = 0; if (next) { const N = this.nodes[e.b], a = Math.abs(wrapPi(next.h0 - e.h1)), t = a < 0.12 ? 3 : N.trim * clamp(0.45 + a * 0.4, 0.5, 1.05); cutBack = Math.min(t, (e.len - from) * 0.45); ahead = Math.min(t, (i + 1 === m - 1 ? Math.max(r.s1, 6) : next.len) * 0.45); }
+      let cutBack = 0, ahead = 0; if (next) { const N = this.nodes[e.b], a = Math.abs(wrapPi(next.h0 - e.h1)), t = e.split || next.split ? N.trim * 1.05 : a < 0.12 ? 3 : N.trim * clamp(0.45 + a * 0.4, 0.5, 1.05); cutBack = Math.min(t, (e.len - from) * 0.45); ahead = Math.min(t, (i + 1 === m - 1 ? Math.max(r.s1, 6) : next.len) * 0.45); }
       const to = Math.max(from, end - cutBack), p: V3 = { x: 0, y: 0, z: 0 }; this.pointAt(e, from, p); const i0 = out.length; add(out, p, h); for (let k = 0; k < e.pts.length; k++) if (e.cum[k] > from + 1 && e.cum[k] < to - 1) add(out, e.pts[k], h); if (to > from + 0.5) { this.pointAt(e, to, p); add(out, p, h); } if (e.cut && cuts) cuts.push({ cut: e.cut, i0, i1: out.length - 1 });
-      if (next) { const q: V3 = { x: 0, y: 0, z: 0 }, ha = this.headingAt(e, to), hb = this.headingAt(next, ahead); this.pointAt(next, ahead, q); const h2 = Math.max(1.6, next.half - (next.cut ? 0.3 : MARGIN)); join(out, { ...p }, -Math.sin(ha), -Math.cos(ha), q, -Math.sin(hb), -Math.cos(hb), h, h2); from = ahead; }
+      if (next) { const q: V3 = { x: 0, y: 0, z: 0 }, ha = this.headingAt(e, to), hb = this.headingAt(next, ahead); this.pointAt(next, ahead, q); const h2 = Math.max(1.6, next.half - (next.cut ? 0.3 : MARGIN)); const n0 = out.length; join(out, { ...p }, -Math.sin(ha), -Math.cos(ha), q, -Math.sin(hb), -Math.cos(hb), h, h2); if (e.split || next.split) for (let k = n0; k < out.length; k++) out[k].half *= 0.72; /* rails stand close to the corners there */ from = ahead; }
     }
     if (r.tail) add(out, r.tail, 6); return out;
   }
@@ -193,7 +197,6 @@ function nearestOn(e: Edge, p: V3): { s: number; d: number; y: number } {
   let bd = 1e18, bs = 0, by = 0; for (let i = 0; i + 1 < e.pts.length; i++) { const a = e.pts[i], b = e.pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz || 1e-9, t = clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / l2, 0, 1), d = (p.x - a.x - dx * t) ** 2 + (p.z - a.z - dz * t) ** 2; if (d < bd) { bd = d; bs = e.cum[i] + Math.sqrt(l2) * t; by = a.y + (b.y - a.y) * t; } }
   return { s: bs, d: Math.sqrt(bd), y: by };
 }
-const gapTo = (e: Edge, p: V3): number => nearestOn(e, p).d;
 
 // ------------------------------------------------------------------ one per map
 const navs = new WeakMap<object, Nav>();

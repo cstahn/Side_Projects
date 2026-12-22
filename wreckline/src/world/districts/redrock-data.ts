@@ -37,7 +37,7 @@ export const checkoutTime: CrashSite = {
     { ...G(17.5, 6), heading: GH + 0.25, def: 'tanker' }, { ...G(-15.5, 9), heading: GH + 1.2, def: 'bus' }, { x: 122, z: -632, heading: 1.2, def: 'van' }, { x: 116, z: -640, heading: 1.05, def: 'sedan' },
   ],
   pickups: [{ kind: 'cash', at: { x: 21, z: -486 } }, { kind: 'x2', at: { x: 38, z: -524 } }, { kind: 'cash', at: { x: 49, z: -561 } }, { kind: 'traffic', at: { x: 55.5, z: -580 } }, { kind: 'boom', at: { ...G(9, 13), up: 1.2 } }],
-  feed: 1.1, heavies: 0.14, medals: [10_000_000, 50_000_000, 99_999_999],
+  feed: 1.1, heavies: 0.14, medals: [7_777_777, 39_000_000, 72_000_000],
 };
 
 export const offTheRails: CrashSite = {
@@ -47,8 +47,8 @@ export const offTheRails: CrashSite = {
   line: [{ x: -318, z: -567 }, { x: -278, z: -571 }, { x: -240, z: -581.5 }, { x: -204, z: -595.5 }, { x: -168, z: -609.5 }, { x: -146, z: -617 }],
   focus: { x: -124, z: -625 }, radius: 36,
   targets: [
-    { label: 'STUCK LORRIES x3', note: 'Height limit: optimistic', at: { x: -136, z: -620, y: 23.5 }, kind: 'pods' },
-    { label: 'TANKER', note: 'Goes boom. Do share', at: { x: -108, z: -622, y: 23 }, kind: 'heavy' },
+    { label: 'STUCK LORRY', note: 'Height limit: optimistic', at: { x: -136, z: -620, y: 23.5 }, kind: 'pods' },
+    { label: 'TANKER', note: 'Goes boom. Do share', at: { x: -84, z: -622, y: 23.6 }, kind: 'heavy' },
     { label: 'BRIDGE LEG', note: 'Load-bearing. Was', at: { x: -120, z: -610, y: 30 }, kind: 'setpiece', ref: 'trestle' },
     { label: 'ORE TRAIN', note: '160 tonnes, waiting', at: { x: -120, z: -626, y: 53 }, kind: 'setpiece', ref: 'trestle' },
     { label: 'ROAD WORKS', note: 'Barrels, by the dozen', at: { x: -133, z: -634, y: 22 }, kind: 'explosive', ref: 'barrel' },
@@ -65,11 +65,11 @@ export const offTheRails: CrashSite = {
     { from: { x: -262, y: 27, z: -570 }, to: { x: -308, y: 20.5, z: -563 }, look: { x: -180, y: 21, z: -602 }, lookTo: { x: -250, y: 18, z: -576 }, seconds: 1.2 },
   ],
   parked: [
-    { x: -137, z: -618.4, heading: -1.36, def: 'boxtruck', count: 1, gap: 1.6 }, { x: -140, z: -614, heading: -1.36, def: 'van', count: 1, gap: 1.5 }, { x: -108, z: -621, heading: -1.75, def: 'tanker' }, { x: -124, z: -619.5, heading: -0.7, def: 'bus' },
-    { x: -128, z: -631, heading: 1.75, def: 'mixer' }, { x: -112, z: -632.5, heading: 1.55, def: 'sedan', count: 2, gap: 1.4 },
+    { x: -141, z: -617.4, heading: -1.36, def: 'boxtruck' }, { x: -146, z: -612.4, heading: -1.36, def: 'van' }, { x: -84, z: -622.6, heading: -1.62, def: 'tanker' }, { x: -121, z: -620.5, heading: -0.9, def: 'bus' },
+    { x: -128, z: -631, heading: 1.75, def: 'mixer' }, { x: -112, z: -632.5, heading: 1.55, def: 'sedan', count: 1, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: { x: -278, z: -571 } }, { kind: 'x2', at: { x: -240, z: -581.5 } }, { kind: 'cash', at: { x: -204, z: -595.5 } }, { kind: 'traffic', at: { x: -180, z: -606 } }, { kind: 'boom', at: { x: -152, z: -626, up: 1.2 } }],
-  feed: 1.2, heavies: 0.2, medals: [20_000_000, 50_000_000, 100_000_000],
+  feed: 0.7, heavies: 0.08, medals: [15_000_000, 40_000_000, 80_000_000],
 };
 
 const H = (s: number, o = 0) => { const p = at(HAUL, s); return { x: Math.round((p.x - p.dz * o) * 10) / 10, z: Math.round((p.z + p.dx * o) * 10) / 10 }; };
@@ -98,11 +98,11 @@ export const gravelBusiness: CrashSite = {
     { from: { x: 500, y: 58, z: -642 }, to: { x: 420, y: 69, z: -724 }, look: { x: 552, y: 38, z: -594 }, lookTo: { x: 500, y: 48, z: -645 }, seconds: 1.3 },
   ],
   parked: [
-    { x: 561, z: -586, heading: -1.42, def: 'boxtruck' }, { x: 569.5, z: -590.5, heading: -1.3, def: 'boxtruck' }, { x: 584, z: -584.6, heading: 1.75, def: 'mixer' }, { x: 592, z: -591, heading: 1.5, def: 'mixer' }, { x: 573, z: -582.5, heading: 0.1, def: 'van' },
-    { x: 552, z: -576.5, heading: -0.4, def: 'sedan' }, { x: 598, z: -583, heading: 1.6, def: 'sedan', count: 1, gap: 1.4 }, { x: 577, z: -596, heading: -0.9, def: 'tanker' },
+    { x: 561, z: -586, heading: -1.42, def: 'boxtruck' }, { x: 584, z: -584.6, heading: 1.75, def: 'mixer' }, { x: 592, z: -591, heading: 1.5, def: 'mixer' }, { x: 573, z: -582.5, heading: 0.1, def: 'van' },
+    { x: 552, z: -576.5, heading: -0.4, def: 'sedan' }, { x: 598, z: -583, heading: 1.6, def: 'sedan', count: 1, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: H(45) }, { kind: 'x2', at: H(80) }, { kind: 'cash', at: H(115) }, { kind: 'traffic', at: H(150) }, { kind: 'boom', at: { x: 566, z: -574, up: 1.2 } }],
-  feed: 1.3, heavies: 0.25, medals: [20_000_000, 50_000_000, 100_000_000],
+  feed: 1, heavies: 0.12, medals: [51_600_000, 86_000_000, 130_000_000],
 };
 
 // ------------------------------------------------------------------ races

@@ -41,7 +41,7 @@ export function candyGraph(): RoadGraphDef {
       { id: 'cparade', name: 'Grand Parade', district, path: ['rS', { x: 60, z: 474, y: 2.3 }, { x: 60, z: 508, y: 4.9 }, { x: 60, z: 539, y: O }, 'coM', { x: 60, z: 590, y: O }, { x: 60, z: 619, y: 5.5 }, { x: 60, z: 647, y: F }, 'clM', 'cbM'], lanes: 2, shoulder: 2.5, speed: 17 },
       { id: 'csherbet', name: 'Sherbet Street', district, path: ['coS', { x: 284, z: 590, y: O }, { x: 285, z: 619, y: 5.5 }, { x: 286, z: 647, y: F }, 'clS', 'cbS'], lanes: 1, shoulder: 3, speed: 13 },
       { id: 'ctaffy', name: 'Taffy Hill', district, path: ['rSE', { x: 494, z: 392, y: 6.4 }, { x: 516, z: 460, y: 7.6 }, { x: 510, z: 534, y: O }, 'coE', { x: 503, z: 590, y: O }, { x: 506, z: 619, y: 5.5 }, { x: 509, z: 642, y: F }, 'clE', 'cbE'], lanes: 1, shoulder: 3, speed: 15 },
-      { id: 'cgate', name: 'Pier Approach', district, path: ['cbM', 'cpG'], lanes: 1, shoulder: 4, speed: 10 },
+      { id: 'cgate', name: 'Pier Approach', district, path: ['cbM', { x: 60, z: 778, y: 4.12 }, { x: 60, z: 789, y: DECK }, 'cpG'], lanes: 1, shoulder: 4, speed: 10 },
       { id: 'cpierw', name: 'Pier Loop', district, path: ['cpG', { x: 27, z: 838, y: DECK }, { x: 18, z: 890, y: DECK }, { x: 26, z: 944, y: DECK }, 'cpS'], lanes: 1, shoulder: 2, speed: 10 },
       { id: 'cpiere', name: 'Pier Loop', district, path: ['cpG', { x: 93, z: 838, y: DECK }, { x: 102, z: 890, y: DECK }, { x: 94, z: 944, y: DECK }, 'cpS'], lanes: 1, shoulder: 2, speed: 10 },
     ],

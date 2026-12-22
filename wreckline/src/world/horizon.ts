@@ -57,6 +57,13 @@ interface Boat { m: THREE.Object3D; x: number; z: number; h: number; v: number; 
 const BOATS: [string, number, number, number, number][] = [['ri_ship', -620, 1290, -Math.PI / 2, 3.2], ['ri_ship', 760, 1520, Math.PI / 2, 2.6], ['ri_liner', 330, 1165, Math.PI / 2 + 0.05, 2.2], ['ri_sail', -120, 985, 1.2, 1.3], ['ri_sail', 250, 1030, -1.9, 1.1], ['ri_sail', 640, 975, 2.4, 1.2], ['ri_sail', -1120, 520, 0.2, 1]];
 const BUOYS: [number, number][] = [[-240, 960], [-60, 1010], [130, 955], [360, 1015], [560, 945], [800, 1000], [-990, 60], [-1010, 300], [-985, 560]];
 
+/** Which 20 m cells of the map need a piece of sea: land gone or low, and not declared dry. */
+export const SEA_CELLS = Math.round((-2 * T0) / 20) ** 2;
+export function openSea(T: Terrain): Uint8Array {
+  const S = 20, n = Math.sqrt(SEA_CELLS), out = new Uint8Array(SEA_CELLS);
+  const open = (i: number, j: number): boolean => { const x = T0 + i * S, z = T0 + j * S; if (T.isDry(x + S / 2, z + S / 2)) return false; for (const [a, b] of [[0, 0], [S, 0], [0, S], [S, S], [S / 2, S / 2]]) { if (!T.solidAt(x + a, z + b) || T.groundY(x + a, z + b) < SEA_Y + 0.8) return true; } return false; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (open(i, j)) out[j * n + i] = 1; return out;
+}
 export class Horizon {
   readonly root = new THREE.Group(); private boats: Boat[] = []; private rows: Row[] = []; private iA: THREE.InstancedBufferAttribute | null = null; private bandU = { uPx: { value: 0.0016 } }; private t = 0;
   private wet = new Map<number, number>(); private pools: { p: P2[]; y: number; box: number[] }[] = [];
@@ -68,7 +75,7 @@ export class Horizon {
   // ---------------------------------------------------------------- water
   private sea(): void {
     const T = this.terrain, S = 20, n = Math.round((-2 * T0) / S), P: number[] = [], I: number[] = [], FAR = 3000, quad = (x0: number, z0: number, x1: number, z1: number) => { const nx = Math.max(1, Math.ceil((x1 - x0) / 400)); for (let i = 0; i < nx; i++) { const a = x0 + ((x1 - x0) * i) / nx, b = x0 + ((x1 - x0) * (i + 1)) / nx, k = P.length / 3; P.push(a, SEA_Y, z1, b, SEA_Y, z1, b, SEA_Y, z0, a, SEA_Y, z0); I.push(k, k + 1, k + 2, k, k + 2, k + 3); } };
-    const open = (i: number, j: number): boolean => { const x = T0 + i * S, z = T0 + j * S; if (T.isDry(x + S / 2, z + S / 2)) return false; for (const [a, b] of [[0, 0], [S, 0], [0, S], [S, S], [S / 2, S / 2]]) { if (!T.solidAt(x + a, z + b) || T.groundY(x + a, z + b) < SEA_Y + 0.8) return true; } return false; };
+    const wet = T.seaCells ?? openSea(T), open = (i: number, j: number): boolean => wet[j * n + i] > 0;
     for (let j = 0; j < n; j++) { let from = -1; for (let i = 0; i <= n; i++) { const o = i < n && open(i, j); if (o && from < 0) from = i; if (!o && from >= 0) { quad(T0 + from * S, T0 + j * S, T0 + i * S, T0 + (j + 1) * S); from = -1; } } }
     quad(-FAR, -T0, FAR, FAR); quad(-FAR, -560, T0, -T0); quad(-T0, 620, FAR, -T0); // open sea south, west and south-east
     const v = P.length / 3, g = new THREE.BufferGeometry(), fill = (a: number[]) => { const o = new Uint8Array(v * 4); for (let i = 0; i < v; i++) o.set(a, i * 4); return o; }; g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(fill([0, 127, 0, 0])), 4, true)); g.setAttribute('aCol', new THREE.BufferAttribute(fill([14, 42, 60, 255]), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(fill([Kind.WATER, 255, 0, 0]), 4)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(v * 2), 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(fill([0, 0, 0, 0]), 4)); g.setIndex(I); g.computeBoundingSphere();

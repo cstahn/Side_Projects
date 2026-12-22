@@ -46,7 +46,7 @@ export class Markers {
   /** Points pop up beside the road on the side where it happened, count together, then fly to the pot. */
   private add(g: Game, n: number, pos?: V3): void {
     const now = performance.now(), T = (s: number) => `translate(${this.sumX.toFixed(1)}px,${this.sumY.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
-    if (!this.sumOn || now > this.sumHold) { let side: number = this.corner || 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * 0.31; this.sumOn = true; }
+    if (!this.sumOn || now > this.sumHold) { let side: number = this.corner || 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * (this.corner && g.tasks.current?.target ? 0.41 : 0.31); this.sumOn = true; }
     this.sumV += n; this.sumHold = now + 460; this.sumT.set('+' + commas(this.sumV)); for (const a of this.sum.getAnimations?.() ?? []) a.cancel(); anim(this.sum, [{ transform: T(1.35), opacity: 1 }, { transform: T(1), opacity: 1 }], 140, 'ease-out', 'forwards');
   }
   reset(): void { this.sumOn = false; for (const e of [this.sum, ...this.tags.map((t) => t.e)]) for (const a of e.getAnimations?.() ?? []) a.cancel(); for (const t of this.tags) t.until = 0; }
