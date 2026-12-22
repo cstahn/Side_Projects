@@ -20,6 +20,7 @@ export interface Cut { id: string; name: string; points: { x: number; z: number;
 export interface Edge {
   id: number; a: number; b: number; /** The same road the other way, -1 = one way. */ back: number; pts: V3[]; cum: number[]; len: number; half: number;
   /** Heading at both ends. */ h0: number; h1: number; /** Total bend, radians. */ wind: number; cut: Cut | null; name: string; /** Seconds a good driver needs. */ time: number; seg: number; /** One half of a divided road: only starts where the junction ends, before that the barrier or the other corner is in the way. */ split: boolean;
+  /** Where something solid stands in a shortcut: how far to the side the free part is, and half its width. Found by probe(). */ tight?: { s: number; side: number; half: number }[];
 }
 export interface Node { x: number; y: number; z: number; out: number[]; /** How far from here a road is cut back when somebody turns. */ trim: number }
 export interface Spot { edge: number; s: number; /** metres off the middle, + = right */ side: number; dist: number }
@@ -40,7 +41,7 @@ const hd = (a: V3, b: V3) => headingOf(b.x - a.x, b.z - a.z);
 /** Downtown's back ways, by road ids that must exist for them to make sense. Other districts hand theirs over through skyways(). */
 export const CUTS: { when: string; cuts: Cut[] }[] = [{ when: 'meridian', cuts: [
   { id: 'plaza', name: 'Picture Palace Plaza', risk: 0.4, kind: 'yard', half: 6, points: [{ x: -7, z: -6 }, { x: -17, z: -17 }, { x: -32, z: -36 }, { x: -44, z: -56 }, { x: -56, z: -78 }, { x: -67, z: -97 }] },
-  { id: 'laundry', name: 'Laundry Alley', risk: 0.45, kind: 'alley', half: 4.4, points: [{ x: -14, z: 54 }, { x: -40, z: 54 }, { x: -72, z: 56 }, { x: -100, z: 63 }, { x: -130, z: 64 }] },
+  { id: 'laundry', name: 'Laundry Alley', risk: 0.45, kind: 'alley', half: 4.4, points: [{ x: -14, z: 54 }, { x: -40, z: 54 }, { x: -64, z: 56 }, { x: -80, z: 62.5 }, { x: -100, z: 64 }, { x: -130, z: 64 }] },
   { id: 'court', name: 'Garage Court', risk: 0.5, kind: 'alley', half: 4.6, points: [{ x: 14, z: 54 }, { x: 40, z: 54 }, { x: 70, z: 55 }, { x: 110, z: 54 }, { x: 138, z: 54 }] },
   { id: 'site', name: 'Building Site', risk: 0.6, kind: 'yard', half: 4.6, points: [{ x: 94, z: -14 }, { x: 94, z: -34 }, { x: 94, z: -58 }, { x: 94, z: -84 }, { x: 94, z: -101 }] },
 ] }];
@@ -48,7 +49,7 @@ export const CUTS: { when: string; cuts: Cut[] }[] = [{ when: 'meridian', cuts: 
 export class Nav {
   readonly nodes: Node[] = []; readonly edges: Edge[] = []; readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   /** Changes whenever a way opens or closes; plans made before are out of date. */ version = 0;
-  private cells = new Map<number, number[]>(); private piece: { e: number; i: number }[] = []; private shut = new Set<number>(); private fired = new Set<string>();
+  private cells = new Map<number, number[]>(); private piece: { e: number; i: number }[] = []; private shut = new Set<number>(); private fired = new Set<string>(); private dead = new Set<number>(); private probed = false;
 
   constructor(graph: LaneGraph, cuts: readonly Cut[] = []) {
     const G = graph, J = G.junctions.map((j) => this.node(j.pos, Math.max(9, ...j.arms.map((a) => a.trim)))); this.bounds = G.bounds;
@@ -99,9 +100,26 @@ export class Nav {
   close(ids: readonly number[]): void { if (!ids.length) return; for (const id of ids) { this.shut.add(id); const b = this.edges[id].back; if (b >= 0) this.shut.add(b); } this.refresh(); }
   /** Takes a close() back: there was no other way round. */
   reopen(ids: readonly number[]): void { if (!ids.length) return; for (const id of ids) { this.shut.delete(id); const b = this.edges[id].back; if (b >= 0) this.shut.delete(b); } this.refresh(); }
+  /** Once per map, as soon as there is something to feel for: does anything solid stand in the shortcuts? `blocked` looks along a short piece at bumper height.
+   *  Drivers then use the free side; a way without room for a car is closed for good. About 3000 rays. */
+  probe(blocked: (a: V3, b: V3) => boolean): void {
+    if (this.probed) return; this.probed = true; const p: V3 = { x: 0, y: 0, z: 0 }, q: V3 = { x: 0, y: 0, z: 0 }, A: V3 = { x: 0, y: 0, z: 0 }, B: V3 = { x: 0, y: 0, z: 0 };
+    for (const e of this.edges) {
+      if (!e.cut || (e.back >= 0 && e.id > e.back)) continue; const list: NonNullable<Edge['tight']> = [], n = this.nodes; let dead = false;
+      const at = (s: number, o: number): boolean => { this.pointAt(e, s, p); this.pointAt(e, s + 4, q); const l = Math.hypot(q.x - p.x, q.z - p.z) || 1, rx = -(q.z - p.z) / l, rz = (q.x - p.x) / l; A.x = p.x + rx * o; A.y = p.y + 0.8; A.z = p.z + rz * o; B.x = q.x + rx * o; B.y = q.y + 0.8; B.z = q.z + rz * o; return blocked(A, B); };
+      const end = e.cut.kind === 'jump' ? e.cum[e.pts.length - 2] : e.len - n[e.b].trim; // after the lip of a jump there is only air
+      for (let s = n[e.a].trim; s + 4 < end; s += 4) {
+        if (!at(s, 0) && !at(s, -1.4) && !at(s, 1.4)) continue; let a = 0, best = 0, mid = 0, run = false; const h = Math.max(2, e.half - 0.6);
+        for (let o = -h; o <= h + 0.5; o += 0.5) { const free = o <= h && !at(s, o); if (free && !run) { run = true; a = o; } else if (!free && run) { run = false; if (o - 0.5 - a > best + (Math.abs(a + o) < Math.abs(mid) * 2 ? 0 : 0.5)) { best = o - 0.5 - a; mid = (a + o - 0.5) / 2; } } }
+        if (best < 2.4) { dead = true; break; } list.push({ s, side: mid, half: best / 2 + 0.4 }, { s: s + 4, side: mid, half: best / 2 + 0.4 });
+      }
+      const b = e.back >= 0 ? this.edges[e.back] : null; if (dead) { this.dead.add(e.id); this.shut.add(e.id); if (b) { this.dead.add(b.id); this.shut.add(b.id); } } else if (list.length) { e.tight = list; if (b) b.tight = list.map((t) => ({ s: e.len - t.s, side: -t.side, half: t.half })).reverse(); }
+    }
+    this.refresh();
+  }
   /** Where a road passes p, and at what distance. */
   touch(e: Edge, p: V3): { s: number; d: number } { return nearestOn(e, p); }
-  restore(): void { if (!this.fired.size && !this.shut.size) return; this.fired.clear(); this.shut.clear(); this.refresh(); }
+  restore(): void { if (!this.fired.size && this.shut.size === this.dead.size) return; this.fired.clear(); this.shut.clear(); for (const e of this.dead) this.shut.add(e); this.refresh(); }
 
   // ------------------------------------------------------------------ where is this?
   /** Nearest road (or shortcut) within `max` metres. With a heading, the direction of travel that fits it. */
@@ -168,10 +186,16 @@ export class Nav {
     for (let i = 0; i < m; i++) {
       const e = E[r.edges[i]], next = i + 1 < m ? E[r.edges[i + 1]] : null, end = i === m - 1 ? r.s1 : e.len, h = Math.max(1.6, e.half - (e.cut ? 0.3 : MARGIN));
       let cutBack = 0, ahead = 0; if (next) { const N = this.nodes[e.b], a = Math.abs(wrapPi(next.h0 - e.h1)), t = e.split || next.split ? N.trim * 1.05 : a < 0.12 ? 3 : N.trim * clamp(0.45 + a * 0.4, 0.5, 1.05); cutBack = Math.min(t, (e.len - from) * 0.45); ahead = Math.min(t, (i + 1 === m - 1 ? Math.max(r.s1, 6) : next.len) * 0.45); }
-      const to = Math.max(from, end - cutBack), p: V3 = { x: 0, y: 0, z: 0 }; this.pointAt(e, from, p); const i0 = out.length; add(out, p, h); for (let k = 0; k < e.pts.length; k++) if (e.cum[k] > from + 1 && e.cum[k] < to - 1) add(out, e.pts[k], h); if (to > from + 0.5) { this.pointAt(e, to, p); add(out, p, h); } if (e.cut && cuts) cuts.push({ cut: e.cut, i0, i1: out.length - 1 });
+      const to = Math.max(from, end - cutBack), p: V3 = { x: 0, y: 0, z: 0 }; this.pointAt(e, from, p); const i0 = out.length; add(out, p, h); if (e.tight) this.squeeze(e, from, to, h, out); else for (let k = 0; k < e.pts.length; k++) if (e.cum[k] > from + 1 && e.cum[k] < to - 1) add(out, e.pts[k], h); if (to > from + 0.5) { this.pointAt(e, to, p); add(out, p, h); } if (e.cut && cuts) cuts.push({ cut: e.cut, i0, i1: out.length - 1 });
       if (next) { const q: V3 = { x: 0, y: 0, z: 0 }, ha = this.headingAt(e, to), hb = this.headingAt(next, ahead); this.pointAt(next, ahead, q); const h2 = Math.max(1.6, next.half - (next.cut ? 0.3 : MARGIN)); const n0 = out.length; join(out, { ...p }, -Math.sin(ha), -Math.cos(ha), q, -Math.sin(hb), -Math.cos(hb), h, h2); if (e.split || next.split) for (let k = n0; k < out.length; k++) out[k].half *= 0.72; /* rails stand close to the corners there */ from = ahead; }
     }
     if (r.tail) add(out, r.tail, 6); return out;
+  }
+
+  /** The same for a shortcut with something standing in it: lead in over 16 m, past it on the free side, and back. */
+  private squeeze(e: Edge, from: number, to: number, h: number, out: CoursePoint[]): void {
+    const T = e.tight!, S: number[] = []; for (let k = 0; k < e.pts.length; k++) S.push(e.cum[k]); for (const t of T) S.push(t.s, t.s - 16, t.s + 16); S.sort((a, b) => a - b); const p: V3 = { x: 0, y: 0, z: 0 }; let last = from;
+    for (const s of S) { if (s < last + 2 || s < from + 1 || s > to - 1) continue; last = s; let w = 0, side = 0, half = h; for (const t of T) { const k = clamp(1 - Math.abs(t.s - s) / 16, 0, 1); if (k > w) { w = k; side = t.side * k; half = h + (Math.min(h, t.half) - h) * k; } } this.pointAt(e, s, p); const a = this.headingAt(e, s); add(out, { x: p.x + Math.cos(a) * side, y: p.y, z: p.z - Math.sin(a) * side }, Math.max(1.6, half)); }
   }
 
   // ------------------------------------------------------------------ distances for places and gaps

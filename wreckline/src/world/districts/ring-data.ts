@@ -29,7 +29,7 @@ export const ringData: DistrictData = {
       { label: 'SECOND TANKER', note: 'they come in pairs', at: { ...at(R, 268, -7.2), y: 6 }, kind: 'explosive', ref: 'tanker' },
       { label: 'ONCOMING: 4 LANES', note: 'the gap is on purpose', at: { ...at(R, 240, -8), y: 4 }, kind: 'pods' },
     ],
-    plan: [{ text: 'Take the hard shoulder ramp', kind: 'jump', at: at(R, 200, 18), bonus: 400000 }, { text: 'Land on the tanker', kind: 'hit', ref: 'tanker', bonus: 750000 }, { text: 'Steer through the gap', kind: 'steer', at: at(R, F, -8), radius: 11, bonus: 1000000 }],
+    plan: [{ text: 'Take the hard shoulder ramp', kind: 'jump', at: at(R, 212, 17), radius: 45, bonus: 400000 }, { text: 'Land on the tanker', kind: 'hit', ref: 'tanker', bonus: 750000 }, { text: 'Steer through the gap', kind: 'steer', at: at(R, F, -8), radius: 11, bonus: 1000000 }],
     shots: [
       { from: cam(R, 330, 26, 34), to: cam(R, 300, 18, 24), look: cam(R, F, 0, 1), seconds: 1.7 },
       { from: cam(R, 306, 14, 5.5), to: cam(R, 284, 16, 3.2), look: cam(R, 268, 9, 2.5), seconds: 1.5 },
@@ -38,6 +38,7 @@ export const ringData: DistrictData = {
     ],
     parked: [
       { ...dir(R, 250, 7.2), def: 'sedan', count: 2 }, { ...dir(R, 262, 3), def: 'bus' }, { ...dir(R, 278, 11.4), def: 'tanker' }, { ...dir(R, 256, 11.4), def: 'taxi', count: 1 }, { ...dir(R, 276, 7.2), def: 'van', count: 1 },
+      { ...dir(R, 251, 15.4), def: 'van' }, { ...dir(R, 264, 17.4, 1.25), def: 'bus' }, // the landing: without them the shoulder is a free way past everything
       { ...dir(R, 268, -7.2, B), def: 'tanker' }, { ...dir(R, 262, -11.4, B), def: 'boxtruck' }, { ...dir(R, 254, -3, B), def: 'hatch', count: 1 },
     ],
     pickups: [{ kind: 'cash', at: at(R, 110, 12.6) }, { kind: 'x2', at: { ...at(R, 208, 17.8), up: 5.2 } }, { kind: 'traffic', at: at(R, 140, 7.2) }, { kind: 'boom', at: at(R, 244, -5) }, { kind: 'cash', at: at(R, 160, 18.6) }],

@@ -131,7 +131,7 @@ function offices(kit: CityKit): void {
 // ------------------------------------------------------------------ OVERKILL & SONS, demolition: a house across the avenue
 function headOffice(b: WorldBuilder, kit: CityKit): void {
   const c = onHill(OVERKILL.s), D = OVERKILL.half, y = b.groundY(c.x, c.z), W = 17.2, Y0 = OVERKILL.floor, Y1 = OVERKILL.roof;
-  for (const s of [-1, 1]) { const o = onHill(OVERKILL.s, s * 25.6); kit.tower(rectAt(o.x, o.z, 17, D * 2, DOWNHILL), { skin: 'deco', h: s > 0 ? 21 : 19, col: 0x7a4a44, col2: 0xe8a04a, fronts: [0, 1, 2, 3], ground: 'lobby', neon: 'amber', roof: 'none', lit: 0.7, edges: true }); }
+  for (const s of [-1, 1]) { const o = onHill(OVERKILL.s, s * 25.6); kit.tower(rectAt(o.x, o.z, 17, D * 2, DOWNHILL), { skin: 'deco', h: 16, col: 0x7a4a44, col2: 0xe8a04a, fronts: [0, 1, 2, 3], ground: 'lobby', neon: 'amber', roof: 'none', lit: 0.7, edges: true }); }
   b.at(c.x, y, c.z, DOWNHILL, () => {
     b.extrude([[-W, D - 2], [W, D - 2], [W, -D + 2], [-W, -D + 2]], Y0, Y1, Skin.deco(0x7a4a44, 0xe8a04a, 0.8, 77), { top: Look.roof, bay: 3 }); b.quad({ x: -W, y: Y0, z: -D + 2 }, { x: W, y: Y0, z: -D + 2 }, { x: W, y: Y0, z: D - 2 }, { x: -W, y: Y0, z: D - 2 }, Look.concreteDark, 0, 0, 6, 3, 0.7, 0.7); b.solid(0, (Y0 + Y1) / 2, 0, W, (Y1 - Y0) / 2, D - 2, 'wall');
     for (const z of [-D + 1.9, D - 1.9]) { b.beam(-W, Y0 + 0.1, z, W, Y0 + 0.1, z, 0.2, Tube.amber); b.beam(-W, Y1 + 0.4, z, W, Y1 + 0.4, z, 0.16, Tube.amber); } b.box(0, Y0 + 1, D - 1.95, 31, 5.9, 0.4, withMat(Look.metalDark, { col: 0x140e1c }), { bottom: true }); kit.letters('OVERKILL & SONS', 0, Y0 + 3.7, D - 1.6, PI, 2.4, Tube.amber, { thick: 0.32 }); kit.letters('YOU BUILD IT WE BREAK IT', 0, Y0 + 1.6, D - 1.6, PI, 1.15, Tube.cyan, { thick: 0.16 });

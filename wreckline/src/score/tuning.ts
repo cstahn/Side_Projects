@@ -3,7 +3,8 @@ import type { ActionKind } from '../core/types';
 /**
  * Every number that decides how scoring feels, in one place.
  * Points are "raw": they go into the pot, and the pot is multiplied once, when it is banked.
- * Yardstick (tests/score-balance.test.ts plays these out): 60 s of good play banks 20k to 80k, great play 250k and more.
+ * Yardstick (tests/score-balance.test.ts plays these out, tools/check.mjs score measures the test driver): a casual minute banks 20k to 80k with the
+ * first crane in it, a careful one a few thousand, a great one 100k to 250k. Star targets in src/modes/events.ts follow from that.
  * The hard numbers around these: a full boost bar lasts 3.4 s, cars do 58 m/s (80 on boost), traffic about 15, and most hits at
  * speed reach the full force of 3.
  */

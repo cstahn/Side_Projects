@@ -84,8 +84,8 @@ export function redrockLand(t: Terrain): void {
     if (low.has(x, z)) return lowY(x, z);
     const west = x < 14 && mesaW.has(x, z), east = !west && x > 30 && mesaE.has(x, z);
     if (west || east) { const d = (west ? nW : nE).at(x, z, 84); if (d >= 84) return y; const rim = (west ? rimW : rimE)(x, z) + 1.8 * noise(x * 0.03, z * 0.03) * sm(8, 24, d) + 5 * sm(14, 40, d) * Math.max(0, noise(x * 0.021 + 7, z * 0.021)); return mix(rim, y, sm(20, 84, d)); }
-    let hs = 0; if (x > 380 && x < 722 && z < -548 && z > -735) { const hd = haul.at(x, z); hs = haul.side; // wedge between the end of the north wall and the haul ramp
-      if (x < 575 && hs > 0) return mix(haul.y, Math.max(haul.y, rimN(x, z)), sm(8, 9 + nN.at(x, z), hd)); }
+    let hs = 0; if (x > 380 && x < 722 && z < -548 && z > -735) { const hd = haul.at(x, z); hs = x < 575 ? haul.side : 0; // wedge between the end of the north wall and the haul ramp; east of the ramp's foot it is all yard
+      if (hs > 0) return mix(haul.y, Math.max(haul.y, rimN(x, z)), sm(8, 9 + nN.at(x, z), hd)); }
     // quarry yard and its steps
     if (x > 462 && x < 722 && z > -668 && z < -390 && hs <= 0) {
       let k = -1; if (z < -590) for (let i = 0; i < 3; i++) { const q = bench[i]; if (x < q.a || x > q.b) continue; q.l.at(x, z); if (q.l.side < 0) k = i; }

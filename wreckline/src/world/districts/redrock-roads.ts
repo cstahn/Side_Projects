@@ -74,7 +74,7 @@ export const TRACKS: Track[] = [
   { id: 'haul', name: 'Haul Ramp', hw: 8, surface: 'dirt', pts: HAUL },
 ];
 /** Through the Bowl: in by the north gate, out by the west gate. */
-export const BOWLWAY: V3[] = [P(601, -577, 38.6), P(597, -552, 35.5), P(594, -529, 33), P(590, -508, 28), P(575, -486, 27.6), P(552, -484, 27.6), P(541, -485, 30.5), P(531, -485.5, 35.4), P(513, -504, 35.3), P(498, -530, 33.6), P(480, -540, 30.4)];
+export const BOWLWAY: V3[] = [P(601, -577, 38.6), P(599, -562, 38.1), P(598, -556, 36.8), P(597, -551, 35.5), P(595.2, -540, 35.4), P(594.8, -534, 35.4), P(594.4, -531.6, 32.2), P(594, -528.6, 29.6), P(593.4, -525, 28), P(590, -508, 27.6), P(575, -486, 27.6), P(552, -484, 27.6), P(541, -484.6, 28), P(537.4, -484.8, 29.6), P(534.4, -485, 32.2), P(532, -485.2, 35.5), P(527, -486.4, 35.5), P(513, -504, 35.3), P(506, -516, 35.4), P(502, -523, 34.5), P(498, -530, 31.5), P(490, -534.5, 30.4), P(480, -540, 29.7)];
 /** Ways without traffic, for resets and for rivals who know the place. The arroyo is two one-way roads that end at the take-off edges. */
 export function redrockSkyways(): RoadGraphDef {
   const nodes: RoadGraphDef['nodes'] = [], roads: RoadGraphDef['roads'] = [], way = (id: string, name: string, l: readonly V3[], step: number, o: { oneWay?: boolean; speed?: number; laneWidth?: number }) => { const n = l.length; nodes.push({ id: id + '_a', ...l[0] }, { id: id + '_b', ...l[n - 1] }); roads.push({ id, name, district: 'redrock', path: [id + '_a', ...l.slice(1, n - 1).filter((_, i) => i % step === step - 1 && i < n - 2 - step / 2), id + '_b'], lanes: 1, laneWidth: 4, shoulder: 1.5, ...o }); };

@@ -40,7 +40,7 @@ const mindTheGap: CrashSite = {
   ],
   plan: [{ text: 'Jump the gap', kind: 'jump', at: { x: QX, z: 230 }, radius: 50, bonus: 500000 }, { text: 'Land on the queue', kind: 'hit', at: { x: QX + 4, z: 310 }, radius: 27, bonus: 500000 }, { text: 'Close the bridge. Firmly', kind: 'setpiece', ref: 'rwbridge', bonus: 1500000 }],
   shots: [
-    { from: { x: -820, y: 34, z: 150 }, to: { x: -832, y: 26, z: 172 }, look: { x: QX, y: 14, z: 205 }, seconds: 1.8 }, { from: { x: -856, y: 6, z: 232 }, to: { x: -855, y: 7, z: 262 }, look: { x: QX, y: 24, z: 200 }, lookTo: { x: QX + 3, y: 3, z: 304 }, seconds: 1.6 },
+    { from: { x: -820, y: 34, z: 150 }, to: { x: -832, y: 26, z: 172 }, look: { x: QX, y: 14, z: 205 }, seconds: 1.8 }, { from: { x: -832, y: 9, z: 244 }, to: { x: -845, y: 17, z: 258 }, look: { x: QX, y: 21, z: 200 }, lookTo: { x: QX + 3, y: 3, z: 304 }, seconds: 1.6 },
     { from: { x: -886, y: 6, z: 318 }, to: { x: -884, y: 8, z: 290 }, look: { x: -866, y: 2.5, z: 302 }, seconds: 1.4 }, { from: { x: -862, y: 7, z: 82 }, to: { x: QX, y: 3.4, z: 97 }, look: { x: QX, y: 11, z: 185 }, seconds: 1.2 },
   ],
   parked: [{ def: 'sedan', x: QX + 4, z: 292, heading: N, count: 8 }, { def: 'bus', x: -858.5, z: 312, heading: N, count: 1 }, { def: 'boxtruck', x: QX - 13, z: 296, heading: N, count: 2, gap: 2 }, { def: 'tanker', x: -851, z: 324, heading: 0.5, count: 1 }],

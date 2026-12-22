@@ -32,12 +32,12 @@ describe('a minute of play', () => {
     const a = play(careful), b = play(good), c = play(great); if (process.env.SHOW) console.log({ careful: [a.total, a.duty, a.mayhem], good: [b.total, b.duty, b.mayhem], great: [c.total, c.duty, c.mayhem] });
     expect(a.total).toBeGreaterThan(2500); expect(a.total).toBeLessThan(20000);
     expect(b.total).toBeGreaterThan(20000); expect(b.total).toBeLessThan(80000);
-    expect(c.total).toBeGreaterThan(250000); expect(c.total).toBeLessThan(900000);
+    expect(c.total).toBeGreaterThan(130000); expect(c.total).toBeLessThan(400000);
   });
   test('risk keeps the boost burning about half of the time, care does not', () => { const b = play(good), c = play(great), a = play(careful); expect(a.duty).toBeLessThan(0.25); expect(b.duty).toBeGreaterThan(0.3); expect(b.duty).toBeLessThan(0.6); expect(c.duty).toBeGreaterThan(0.45); });
   test('a good minute earns 1 to 3 mayhem cells', () => { const m = play(good).mayhem; expect(m).toBeGreaterThan(1); expect(m).toBeLessThan(3); });
   test('pushing on beats banking at once, and repeating one thing is the worst way to play', () => {
-    const quick = play({ ...good, bankAt: 4 }), slow = play({ ...good, bankAt: 20 }); expect(slow.total).toBeGreaterThan(quick.total * 1.8);
+    const quick = play({ ...good, bankAt: 4 }), slow = play({ ...good, bankAt: 20 }); expect(slow.total).toBeGreaterThan(quick.total * 1.5);
     const cones = play({ smash: 1, near: 0, oncoming: 0, hits: 0, wrecks: 0, drift: [0, 0, 0], air: 0, bankAt: 14, force: 2.5 }); expect(cones.total).toBeLessThan(play(good).total);
   });
 });

@@ -3,7 +3,7 @@
  * way is allowed. Who has taken what is booked by OpenRace (src/rivals/open.ts), which rivals read too. This file runs the event around it:
  * grid, places, gaps, columns, route help, what the map shows, pursuit, the finish. No wrong-way nagging, no walls.
  */
-import type { CheckpointView, RaceView, RunResult } from '../core/contracts';
+import type { CheckpointView, Game, RaceView, RunResult } from '../core/contracts';
 import type { SetPieceInfo, V3, Vehicle } from '../core/types';
 import type { SpawnPoint } from '../core/contracts';
 import type { RaceDef } from '../world/districts/data';
@@ -26,6 +26,11 @@ export interface Racer { id: number; name: string; color: number; v: Vehicle; e:
 /** What the map and HUD get beyond the contract. */
 export type RaceExtras = RaceView & { pursuit: { pos: V3; heading: number }[]; /** Six seconds further and further away: the arrow may pulse. */ lost: boolean };
 const MARK = 10, LAST_ORDERS = 60;
+
+/** Lets the network find out what stands in its shortcuts. Costs a few milliseconds, once per map. */
+export function feel(g: Game, nav: Nav): void {
+  const d: V3 = { x: 0, y: 0, z: 0 }; nav.probe((a, b) => { d.x = b.x - a.x; d.y = b.y - a.y; d.z = b.z - a.z; const l = Math.hypot(d.x, d.y, d.z) || 1; d.x /= l; d.y /= l; d.z /= l; const h = g.physics.ray(a, d, l, Layer.WORLD); return !!h && Math.abs(h.normal.y) < 0.6; });
+}
 
 export class Race implements Rules {
   readonly grid = true; readonly outro = 3.4; readonly wreckShow = 3;
@@ -58,7 +63,7 @@ export class Race implements Rules {
   private get mine(): boolean { return this.m.live && this.m.event.mode === 'race' && !!this.open; }
 
   begin(e: EventDef): void {
-    const g = this.m.g, view = this.m.view, def = e.race; this.e = e; if (!def) throw new Error(`No checkpoints for ${e.id}`); const nav = (this.nav = navOf(g.world as never)); if (!nav) throw new Error('No streets to race on'); nav.restore(); this.rubble = null; this.arm(def.breaker?.setPiece);
+    const g = this.m.g, view = this.m.view, def = e.race; this.e = e; if (!def) throw new Error(`No checkpoints for ${e.id}`); const nav = (this.nav = navOf(g.world as never)); if (!nav) throw new Error('No streets to race on'); feel(g, nav); nav.restore(); this.rubble = null; this.arm(def.breaker?.setPiece);
     let c = this.cache.get(e.id); if (!c || c.src !== g.world.lanes || c.def !== def) this.cache.set(e.id, (c = { race: new OpenRace(nav, def, (x, z) => g.world.groundY(x, z)), src: g.world.lanes, def })); const O = (this.open = c.race); O.entries.clear();
     const keys = (e.duel ? [e.duel] : e.rivals ?? []).slice(0, 7), slots = this.slots(def, keys.length + 1, !!e.duel), P = g.vehicles.player as Car, R = g.rivals as unknown as { tier: string; setRace(o: OpenRace | null): void };
     // you start at the back: everybody you are about to pass is in the picture

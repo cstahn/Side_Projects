@@ -31,7 +31,7 @@ type Host = Pick<Modes, 'g' | 'view' | 'live' | 'event' | 'tally'>;
 const SKIP = ['confirm', 'bank', 'detonate', 'mayhem', 'flash'] as const, v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
 const blank = (): CrashView => ({ phase: 'cruise', sites: [], labels: [], caption: '', plan: [], bill: 0, medals: [0, 0, 0], medal: 0, best: 0, detonator: { have: 0, need: BOOM.first, ready: false, blasts: 0 }, mult: 1, quiet: 0, lines: [] });
 /** Props are put down once per city, not once per run. */
-const dressed = new WeakSet<object>();
+const dressed = new WeakSet<object>(), BEEN = [9000, 1200, 600];
 
 export class CrashMode implements Rules {
   readonly grid = false; readonly outro = 1; readonly crash: CrashView = blank(); readonly bill = new Bill(); readonly feed: Feed; readonly director: Director; readonly marks: CrashMarks; readonly road: LaunchMarks;
@@ -94,9 +94,9 @@ export class CrashMode implements Rules {
     const g = this.m.g, d = g.save.d, S = this.crash.sites, all = allSites(); if (S.length !== all.length) { S.length = 0; for (const s of all) S.push({ id: s.id, name: s.name, pos: { x: s.ring.x, y: s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), z: s.ring.z }, medal: 0, open: false }); }
     for (let i = 0; i < all.length; i++) { S[i].medal = medalOf(d, all[i].id); S[i].open = isOpen(d, all[i].level); }
     // the nearest one that still has a better medal to give; a site just done counts as far away
-    const P = g.vehicles.player.pos; let best = 1e9, to: CrashView['sites'][number] | undefined; for (const s of S) { if (!s.open) continue; const k = Math.hypot(s.pos.x - P.x, s.pos.z - P.z) + s.medal * 160 + (this.site?.id === s.id || this.lately === s.id ? 9000 : 0) - (this.crash.suggest === s.id ? 90 : 0); if (k < best) { best = k; to = s; } } this.crash.suggest = to?.id; this.m.view.next = this.phase === 'cruise' ? to?.pos : undefined;
+    const P = g.vehicles.player.pos; let best = 1e9, to: CrashView['sites'][number] | undefined; for (const s of S) { if (!s.open) continue; const k = Math.hypot(s.pos.x - P.x, s.pos.z - P.z) + s.medal * 160 + (this.site?.id === s.id ? 9000 : BEEN[this.lately.indexOf(s.id)] ?? 0) - (this.crash.suggest === s.id ? 90 : 0); if (k < best) { best = k; to = s; } } this.crash.suggest = to?.id; this.m.view.next = this.phase === 'cruise' ? to?.pos : undefined;
   }
-  private lately = ''; private routeT = 0; private routeTo = ''; private goal: Goal | null = null;
+  /** The last three sites, newest first: nobody wants to be sent back where they came from. */ private lately: string[] = []; private routeT = 0; private routeTo = ''; private goal: Goal | null = null;
   /** The way through the streets to the suggested site, for the map. Looked up again every second and a half, so it follows whatever you do. */
   private way(dt: number): void {
     const g = this.m.g, id = this.crash.suggest ?? '', s = siteById(id), V = this.m.view; if (id === this.routeTo && (this.routeT -= dt) > 0) return; this.routeT = 1.5; const nav = navOf(g.world as never); if (!s || !nav) { V.route = undefined; return; } if (id !== this.routeTo || !this.goal) { this.goal = nav.goal({ x: s.ring.x, y: s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), z: s.ring.z }, 12); this.routeTo = id; }
@@ -144,7 +144,7 @@ export class CrashMode implements Rules {
   }
   private driveOn(): void {
     const g = this.m.g, s = this.site!, P = g.vehicles.player, y = s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), r = g.world.resetPoint({ x: s.ring.x, y, z: s.ring.z }, s.launch.heading); this.director.off(); this.tow(); this.road.show(false); g.vehicles.place(P, r.pos, r.heading, 16, true); P.boost = P.boostMax * 0.6; g.traffic.setEnabled(false); g.traffic.setEnabled(true); g.camera.mode = 'chase'; g.camera.cut(); g.gfx.post.fade = 0.7;
-    const C = this.crash; this.armed = false; this.lately = s.id; C.site = undefined; C.labels = []; C.plan = []; C.lines = []; C.bill = 0; C.caption = ''; this.talkT = 0; this.enter('cruise'); this.refresh(); this.say('cruise', 0, 3.5);
+    const C = this.crash; this.armed = false; this.lately = [s.id, ...this.lately.filter((x) => x !== s.id)].slice(0, 3); C.site = undefined; C.labels = []; C.plan = []; C.lines = []; C.bill = 0; C.caption = ''; this.talkT = 0; this.enter('cruise'); this.refresh(); this.say('cruise', 0, 3.5);
   }
   private leaveRing(): void { this.armed = false; this.crash.site = undefined; this.crash.plan = []; this.enter('cruise'); this.refresh(); this.site = null; }
   /** For the map and the debug page: straight to a site. */
@@ -153,7 +153,7 @@ export class CrashMode implements Rules {
     const g = this.m.g, o = this.spot_, s = this.site; if (s && this.phase !== 'cruise') { o.pos.x = s.launch.x; o.pos.z = s.launch.z; o.pos.y = s.launch.y ?? g.world.groundY(s.launch.x, s.launch.z); o.heading = s.launch.heading; o.speed = s.launch.speed; return o; }
     const P = g.vehicles.player, r = g.world.resetPoint(P.pos, headingOf(P.fwd.x, P.fwd.z)); Object.assign(o.pos, r.pos); o.heading = r.heading; o.speed = 20; return o;
   }
-  clear(): void { this.tow(); this.director.off(); this.marks.show(false); this.road.show(false); this.m.view.crash = null; this.m.view.route = undefined; this.routeTo = this.lately = ''; this.goal = null; this.crash.phase = 'cruise'; this.site = null; this.want = '';
+  clear(): void { this.tow(); this.director.off(); this.marks.show(false); this.road.show(false); this.m.view.crash = null; this.m.view.route = undefined; this.routeTo = ''; this.lately.length = 0; this.goal = null; this.crash.phase = 'cruise'; this.site = null; this.want = '';
     const g = this.m.g, P = g.vehicles.player; if (g.playing) return; g.traffic.setEnabled(true); if (P.wrecked) { const r = g.world.resetPoint(P.pos); g.vehicles.place(P, r.pos, r.heading, 0, true); } // back to the menu: nobody wants to see a burning car there
   }
   result(r: RunResult): void { r.score = this.bill.total; r.stars = this.crash.medal; }

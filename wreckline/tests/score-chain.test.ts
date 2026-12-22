@@ -23,7 +23,7 @@ describe('chain maths', () => {
     expect(chainTime(1)).toBe(5); expect(chainTime(2)).toBeCloseTo(4.88); expect(chainTime(11)).toBeCloseTo(3.8); expect(chainTime(22)).toBeCloseTo(2.48); expect(chainTime(40)).toBe(2.4);
   });
   test('every action refills the clock, hold stops it', () => {
-    const c = new Chain(); c.add('smash', 's', 1); c.tick(3); expect(c.timer).toBeCloseTo(2); c.add('smash', 's', 1); expect(c.timer).toBeCloseTo(chainTime(1.5));
+    const c = new Chain(); c.add('smash', 's', 1); c.tick(3); expect(c.timer).toBeCloseTo(2); c.add('smash', 's', 1); expect(c.timer).toBeCloseTo(chainTime(1.4));
     c.hold = 1; expect(c.tick(0.9)).toBe(false); expect(c.timer).toBe(c.timerMax); c.tick(0.2); expect(c.timer).toBe(c.timerMax); expect(c.tick(9)).toBe(true);
   });
   test('grow adds points but no multiplier', () => { const c = new Chain(); c.add('smash', 's', 10); c.grow('s x2', 10); expect([c.pot, c.mult, c.actions]).toEqual([20, 1, 1]); });
@@ -59,7 +59,8 @@ describe('credit', () => {
     f.step(); for (let i = 0; i < 4; i++) f.smash('barrel', 50, { pos: { x: 0, y: 0, z: -80 } });
     f.hit(o, 1, { a: o, b: p }); f.wreck(p, { cause: 'pileup' }); f.secs(0.3);
     const kinds = f.of('chainAction').map((e) => e.kind); expect(new Set(kinds)).toEqual(new Set(['chainreaction'])); expect(f.labels()).toContain('CHAIN REACTION x5'); expect(f.labels()).toContain('PILE-UP');
-    expect(f.score.chain.pot).toBe(4 * 50 + Math.round(500 * PAY.knockOn) + Math.round(500 * PAY.wreck * PAY.wreckKnockOn));
+    const raw = 4 * 50 + Math.round(500 * PAY.knockOn) + Math.round(500 * PAY.wreck * PAY.wreckKnockOn); expect(f.score.chain.pot).toBeLessThan(raw); expect(f.score.chain.pot).toBeGreaterThan(raw * 0.8); // the more of it, the less it pays
+    const c = new Chain(); expect(c.fair('smash', 5000)).toBe(5000); let sum = 0; for (let i = 0; i < 40; i++) sum += c.fair('chainreaction', 200); expect(sum).toBeGreaterThan(2000); expect(sum).toBeLessThan(3500); c.clear(); expect(c.fair('chainreaction', 200)).toBe(200);
   });
 });
 
@@ -75,7 +76,7 @@ describe('merging', () => {
     expect(f.labels()).toContain('REDECORATING x3'); expect(f.labels()).toContain('NOODLES TO GO'); expect(f.score.chain.actions).toBe(2); expect(f.score.chain.pot).toBe(420);
   });
   test('after a pause, or after banking, a new action starts', () => {
-    const f = fake(); f.step(); f.smash(); f.secs(1); f.smash(); expect(f.score.chain.actions).toBe(2); expect(f.score.chain.mult).toBe(1.5);
+    const f = fake(); f.step(); f.smash(); f.secs(1); f.smash(); expect(f.score.chain.actions).toBe(2); expect(f.score.chain.mult).toBe(1.4);
     f.score.bank(); f.smash(); expect(f.score.chain).toMatchObject({ actions: 1, pot: 20, mult: 1, last: 'CONE' });
   });
   test('points still owed to the HUD are told before the bank', () => { const f = fake(); f.step(); f.smash(); f.smash(); f.score.bank(); const k = f.log.map((x) => x.k).filter((x) => x.startsWith('chain')); expect(k).toEqual(['chainAction', 'chainAction', 'chainBank']); expect(f.of('chainBank')[0]).toMatchObject({ total: 40, pot: 40, mult: 1, auto: false }); });
@@ -94,7 +95,7 @@ describe('bank, fumble', () => {
   });
   test('bigger chains really are shorter in play', () => {
     const f = fake(); f.step(); for (const k of ['task', 'gate', 'billboard', 'jump', 'spin', 'powerup', 'grind', 'air', 'draft', 'oncoming', 'heavy'] as const) f.score.action(k, k, 100);
-    expect(f.score.chain.mult).toBe(9.5); f.secs(3.8); expect(f.score.chain.active).toBe(true); f.secs(0.3); expect(f.score.total).toBe(5225); // eleven kinds: full steps up to x8, half steps after that
+    expect(f.score.chain.mult).toBe(8.5); f.secs(3.8); expect(f.score.chain.active).toBe(true); f.secs(0.4); expect(f.score.total).toBe(4675); // eleven kinds: full steps up to x6, half steps after that
   });
   test('bank(true) at the end of a run pays in full', () => { const f = fake(); f.step(); f.score.action('task', 'X', 100); f.score.bank(true); expect(f.score.total).toBe(100); });
 });

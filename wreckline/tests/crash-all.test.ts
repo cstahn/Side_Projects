@@ -26,6 +26,14 @@ describe('all sites', () => {
     for (const a of S) { const from = nav.snap({ x: a.ring.x, y: y(a.ring), z: a.ring.z }, undefined, 60); if (!from) { bad.push(`${a.id}: no road at the ring`); continue; } for (const b of S) if (a !== b) { const w = nav.find(from, nav.goal({ x: b.ring.x, y: y(b.ring), z: b.ring.z }, 12)); if (!w) bad.push(`${a.id} -> ${b.id}`); else far = Math.max(far, w.len); } }
     expect(bad).toEqual([]); expect(far).toBeLessThan(6000);
   }, SLOW);
+  test('following the suggestion through the streets leads from site to site', async () => {
+    const r = await crashRig(), C = r.crash.crash, P = () => r.g.vehicles.player, been: string[] = [], t: number[] = []; r.g.save.d.events = {}; r.g.save.d.level = 20; r.bot.stop(); r.pad.override = null; (r.g.vehicles as any).autoReset = true; r.start('crash', 5); r.bot.start('decent', 3);
+    for (let i = 0; i < 4; i++) {
+      let n = 0; const to = C.suggest; const ok = r.until(() => { n++; return C.phase === 'arrive'; }, 150); expect(ok, `${been.at(-1) ?? 'start'} to ${to}: got as far as ${Math.round(P().pos.x)}, ${Math.round(P().pos.z)}`).toBe(true); been.push(C.site!.id); t.push(Math.round(n / 60));
+      expect(r.until(() => C.phase === 'crash', 40)).toBe(true); r.secs(2); press(r, 'back'); expect(C.phase).toBe('cruise');
+    }
+    r.bot.stop(); (r.g.vehicles as any).autoReset = false; console.log('drive between sites:', been.map((b, i) => `${b} ${t[i]} s`).join(', ')); expect(new Set(been).size).toBeGreaterThanOrEqual(3);
+  }, SLOW);
   test('driving into the ring opens the site, wherever it is', async () => {
     const r = await crashRig(), C = r.crash.crash; r.g.save.d.level = 20; for (const s of allSites()) { r.start('crash', 2); r.frame(3); const p = { x: s.ring.x, y: s.ring.y ?? r.g.world.groundY(s.ring.x, s.ring.z), z: s.ring.z }, q = { pos: p, heading: s.launch.heading }; r.g.vehicles.place(r.g.vehicles.player, q.pos, q.heading, 8, true); r.frame(20); expect(['arrive', 'guide'], s.id).toContain(C.phase); expect(C.site?.id).toBe(s.id); press(r, 'confirm'); expect(C.phase, s.id).toBe('guide'); r.frame(20); press(r, 'confirm'); expect(C.phase, s.id).toBe('launch'); }
   }, SLOW);

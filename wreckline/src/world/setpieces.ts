@@ -55,7 +55,7 @@ export abstract class SetPiece {
 }
 
 /** How far away the big ones are still worth drawing (first part of the id), in metres. Everything else: 900. */
-const FAR_SEEN: Record<string, number> = { wheel: 3000, crane: 1500, rwgantry: 1500, rwbridge: 1500, damgate: 1600, chimney: 1600, watertower: 1300, trestle: 1300 };
+const FAR_SEEN: Record<string, number> = { wheel: 3000, crane: 1500, rwgantry: 1500, rwbridge: 1500, damgate: 1600, chimney: 1600, watertower: 1300, trestle: 700, boardwalk: 480 };
 export class SetPieces implements ISetPieces {
   readonly id = 'setpieces'; readonly pieces: SetPiece[] = []; private infos: SetPieceInfo[] = []; private now: SetPiece | null = null; private linked = false; private watchT = 0;
   constructor(private g: Game) {

@@ -12,6 +12,7 @@ import { Mark } from './columns';
 import { duelEvent, duelId, winsOf } from './duel';
 import type { EventDef } from './events';
 import type { Modes, Spot } from './modes';
+import { feel } from './race';
 import { racesOf, table } from './races';
 
 export interface StartLine { id: string; name: string; type: 'circuit' | 'sprint' | 'scramble' | 'duel'; pos: V3; open: boolean }
@@ -27,7 +28,7 @@ export class Challenge {
 
   /** Rings at every start, two of them never on the same spot. */
   private lines(): void {
-    const g = this.m.g, d = g.save.d; if (this.src === g.world.lanes && this.level === d.level) return; this.src = g.world.lanes; this.level = d.level; this.starts.length = 0; const nav = navOf(g.world as never); if (nav) table(g.world, nav, true); /* now, while the screen is dark, not when somebody flashes */ const C = this.m.columns; C.begin();
+    const g = this.m.g, d = g.save.d; if (this.src === g.world.lanes && this.level === d.level) return; this.src = g.world.lanes; this.level = d.level; this.starts.length = 0; const nav = navOf(g.world as never); if (nav) { feel(g, nav); table(g.world, nav, true); } /* now, while the screen is dark, not when somebody flashes */ const C = this.m.columns; C.begin();
     for (const e of racesOf(g.world).all) { const r = e.race!, p: V3 = { x: r.start.x, y: 0, z: r.start.z }; for (let k = 0; k < 4 && this.starts.some((s) => Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < 22); k++) { p.x += Math.sin(r.start.heading) * 24; p.z += Math.cos(r.start.heading) * 24; } p.y = r.start.y ?? g.world.groundY(p.x, p.z); this.starts.push({ id: e.id, name: e.name, type: r.type, pos: p, open: d.level >= e.level }); }
     for (const s of this.starts) if (s.open) C.put(s.pos.x, s.pos.y, s.pos.z, Mark.Start, RING); C.end();
   }

@@ -55,7 +55,7 @@ export const CELL = 4; const CH = 40, NC = 14, N = CH * NC + 1, M = N - 1; expor
 const FLAT = 6, RAISE = 5.2;
 export const TERRAIN_BOUNDS: Rect = { minX: T0, maxX: -T0, minZ: T0, maxZ: -T0 };
 /** Distance to the chunk's box where the 4 m and the 8 m mesh end, and where chunks stop being drawn. */
-const LOD: readonly number[] = [120, 340, 1350];
+const LOD: readonly number[] = [120, 340, 760, 1350];
 
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const inside = (p: readonly P2[], x: number, z: number): boolean => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
@@ -95,7 +95,7 @@ function regions(x: number, z: number): number[] {
 }
 
 /** coarse = 8 m and 16 m level (ranges at / n), fine = 4 m level, made on demand. */
-/** `mesh` = the fine level, only made near the camera. The two coarse levels are index ranges in one mesh for the whole island. `state`: 0 not in view, 1 or 2 = level drawn from that mesh. */
+/** `mesh` = the fine level, only made near the camera. The three coarse levels are index ranges in one mesh for the whole island. `state`: 0 not in view, 1 to 3 = level drawn from that mesh. */
 export interface TerrainChunk { mesh: THREE.Mesh | null; box: THREE.Box3; at: number[]; n: number[]; used: number; lod: number; state: number; cx: number; cz: number }
 /** Working memory for one chunk, shared by all. */
 const VMAX = 24000, SCRATCH = { pos: new Float32Array(VMAX * 3), nrm: new Int8Array(VMAX * 4), col: new Uint8Array(VMAX * 4), mat: new Uint8Array(VMAX * 4), uv: new Float32Array(VMAX * 2), col2: new Uint8Array(VMAX * 4), idx: new Uint16Array(VMAX * 3), seen: new Int32Array(1681 * 64), look: new Int32Array(1681 * 64), at: new Int32Array(1681 * 64), stamp: 0 };
@@ -254,7 +254,7 @@ export class Terrain {
   // ---------------------------------------------------------------- drawing
   meshes(gfx: Pick<Game['gfx'], 'material'>): THREE.Group { for (const _ of this.meshSteps(gfx)) void _; return this.root; }
   /**
-   * The two coarse levels of every chunk, all in one mesh, those near `focus` first: yields the distance reached. You can start drawing
+   * The three coarse levels of every chunk, all in one mesh, those near `focus` first: yields the distance reached. You can start drawing
    * before it is finished. The fine level is made when the camera comes near (update), one chunk per frame.
    */
   *meshSteps(gfx: Pick<Game['gfx'], 'material'>, focus: { x: number; z: number } = { x: 0, z: 0 }): Generator<number> {
@@ -267,9 +267,9 @@ export class Terrain {
     };
     room(1, 1); g.setDrawRange(0, 0); const mesh = (this.coarse = new THREE.Mesh(g, m)); mesh.name = 'land'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); this.root.add(mesh);
     for (const [cx, cz, d] of todo) {
-      const t0 = performance.now(), q = this.chunkGeometry(cx, cz, 1, 2); if (!q) continue; const c = q.geometry.attributes.position.count, I = q.geometry.index!.array; room(nv + c, ni + I.length);
+      const t0 = performance.now(), q = this.chunkGeometry(cx, cz, 1, 3); if (!q) continue; const c = q.geometry.attributes.position.count, I = q.geometry.index!.array; room(nv + c, ni + I.length);
       for (const [name, s] of Object.entries(q.geometry.attributes) as [string, THREE.BufferAttribute][]) { const a = g.attributes[name] as THREE.BufferAttribute; a.array.set(s.array, nv * s.itemSize); a.addUpdateRange(nv * s.itemSize, s.array.length); a.needsUpdate = true; } for (let i = 0; i < I.length; i++) this.index[ni + i] = I[i] + nv;
-      this.chunks.push({ mesh: null, box: q.geometry.boundingBox!, at: q.at.map((a) => a + ni), n: q.n, used: 0, lod: 2, state: 0, cx, cz }); nv += c; ni += I.length; this.stats.meshMs += performance.now() - t0; if (++k % 3 === 0) yield d;
+      this.chunks.push({ mesh: null, box: q.geometry.boundingBox!, at: q.at.map((a) => a + ni), n: q.n, used: 0, lod: 3, state: 0, cx, cz }); nv += c; ni += I.length; this.stats.meshMs += performance.now() - t0; if (++k % 3 === 0) yield d;
     }
     this.coarseSize = [nv, ni]; this.stats.chunks = this.chunks.length; this.stats.triangles = this.chunks.reduce((s, c) => s + c.n[0] / 3, 0);
   }
@@ -293,7 +293,7 @@ export class Terrain {
     for (let j = J0; j < J0 + CH && !any; j++) for (let i = I0; i < I0 + CH; i++) { const k = j * N + i; if (!gone[j * M + i] && Math.max(H[k], H[k + 1], H[k + N], H[k + N + 1]) > sea) { any = true; break; } } if (!any) return null;
     const S = SCRATCH; let nv = 0, ni = 0; const at: number[] = [], cn: number[] = [], col = [0, 0, 0, 0, 0, 0];
     for (let lod = lod0; lod <= lod1; lod++) {
-      const st = 1 << lod, from = ni, drop = [0.1, 0.35, 0.9][lod], looks: number[] = [], sk = 1.5 + st * 1.2; S.stamp++;
+      const st = 1 << lod, from = ni, drop = [0.1, 0.35, 0.9, 1.8][lod], looks: number[] = [], sk = 1.5 + st * 1.2; S.stamp++;
       const vert = (i: number, j: number, look: number, down: number): number => {
         const s = look >> 9, axis = (look >> 8) & 1, paint = look & 255; let li = looks.indexOf(look); if (li < 0) { li = looks.length; looks.push(look); } const slot = (((j - J0) * Q + i - I0) * 2 + (down ? 1 : 0)) * 32 + Math.min(31, li); if (S.seen[slot] === S.stamp && S.look[slot] === look) return S.at[slot]; S.seen[slot] = S.stamp; S.look[slot] = look; S.at[slot] = nv;
         // drawn height: under a road the land sinks out of sight, more so in the coarse meshes
@@ -301,7 +301,7 @@ export class Terrain {
         const x = T0 + i * CELL, z = T0 + j * CELL, e = Math.max(1, st >> 1), xl = H[j * N + lim(i - e)], xr = H[j * N + lim(i + e)], zu = H[lim(j - e) * N + i], zd = H[lim(j + e) * N + i], ny = 2 * e * CELL, l = Math.sqrt((xl - xr) * (xl - xr) + ny * ny + (zu - zd) * (zu - zd)), sf = SURFS[s], T = TEX[sf], us = T[1];
         if (paint) { const [a, b] = this.dyes[paint - 1]; col[0] = a >> 16; col[1] = (a >> 8) & 255; col[2] = a & 255; col[3] = b >> 16; col[4] = (b >> 8) & 255; col[5] = b & 255; } else this.tone(sf, x, z, H[k], k, col);
         // hollows are darker; far away the pictures would only shimmer, so the coarsest level is plain
-        const hollow = (H[j * N + lim(i - 3)] + H[j * N + lim(i + 3)] + H[lim(j - 3) * N + i] + H[lim(j + 3) * N + i]) / 4 - H[k], ao = Math.min(1, Math.max(0.45, 1 - hollow * 0.09)), p3 = nv * 3, p4 = nv * 4, plain = lod === 2;
+        const hollow = (H[j * N + lim(i - 3)] + H[j * N + lim(i + 3)] + H[lim(j - 3) * N + i] + H[lim(j + 3) * N + i]) / 4 - H[k], ao = Math.min(1, Math.max(0.45, 1 - hollow * 0.09)), p3 = nv * 3, p4 = nv * 4, plain = lod >= 2;
         S.pos[p3] = x; S.pos[p3 + 1] = y; S.pos[p3 + 2] = z; S.nrm[p4] = ((xl - xr) / l) * 127; S.nrm[p4 + 1] = (ny / l) * 127; S.nrm[p4 + 2] = ((zu - zd) / l) * 127; S.nrm[p4 + 3] = 0; for (let q = 0; q < 3; q++) { S.col[p4 + q] = plain ? col[q] * 0.68 + col[q + 3] * 0.32 : col[q]; S.col2[p4 + q] = col[q + 3]; } S.col[p4 + 3] = ao * 255; S.mat[p4] = Kind.MATTE; S.mat[p4 + 1] = T[2] * 255; S.mat[p4 + 2] = S.mat[p4 + 3] = 0; S.col2[p4 + 3] = plain ? 0 : T[0];
         if (s === 0) { S.uv[nv * 2] = (axis ? z : x) / us; S.uv[nv * 2 + 1] = (y + (axis ? x : z) * 0.12) / us; } else { S.uv[nv * 2] = x / us; S.uv[nv * 2 + 1] = z / us; } return nv++;
       };
@@ -325,10 +325,10 @@ export class Terrain {
   update(cam: V3, all = false, view?: THREE.Frustum): void {
     this.tick++; let make = all ? 99 : 1, fine = 0, changed = false;
     for (const c of this.chunks) {
-      const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), Math.max(0, cam.y - b.max.y)); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : 2; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; c.lod = l;
+      const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), Math.max(0, cam.y - b.max.y)); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; c.lod = l;
       if (l === 0) { c.used = this.tick; if (!c.mesh && make > 0) { make--; const g = this.chunkGeometry(c.cx, c.cz, 0, 0); if (g) { const m = (c.mesh = new THREE.Mesh(g.geometry, this.look)); m.name = 'land-near'; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); } } }
       if (c.mesh) { c.mesh.visible = l === 0; fine++; }
-      const state = (l === 0 && c.mesh) || d > LOD[2] || (view && !view.intersectsBox(this.bigger.copy(b).expandByScalar(10))) ? 0 : Math.max(1, l); if (state !== c.state) { c.state = state; changed = true; }
+      const state = (l === 0 && c.mesh) || d > LOD[3] || (view && !view.intersectsBox(this.bigger.copy(b).expandByScalar(10))) ? 0 : Math.max(1, l); if (state !== c.state) { c.state = state; changed = true; }
     }
     if (changed && this.coarse) {
       const g = this.coarse.geometry, ix = g.index!, I = ix.array as Uint32Array; let n = 0; for (const c of this.chunks) if (c.state) { const a = c.at[c.state - 1], k = c.n[c.state - 1]; I.set(this.index.subarray(a, a + k), n); n += k; }

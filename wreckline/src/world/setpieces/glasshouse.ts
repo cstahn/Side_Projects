@@ -114,7 +114,7 @@ export class OverkillSign extends Downtown {
     // lying: face up, head at the deck; its upper face runs from the road to the edge of the deck
     const c = Math.cos(r.pitch), si = Math.sin(r.pitch), ex = r.foot.x + r.dir.z * side + r.dir.x * si * 0.48, ey = r.foot.y - c * 0.48, ez = r.foot.z - r.dir.x * side + r.dir.z * si * 0.48;
     const hop = k < 0.34 ? 1 - (k / 0.34) ** 2 : Math.abs(Math.sin(((k - 0.34) / 0.66) * Math.PI * 2)) * 0.32 * (1.15 - k), y = ey + hop * Math.max(6, h.y - ey); t.p.x = h.x + (ex - h.x) * e; t.p.z = h.z + (ez - h.z) * e; t.p.y = Math.max(y, ey + (k < 1 ? 0.2 : 0));
-    const lie = -(Math.PI / 2 - r.pitch); quatFromHeading(Qb, r.heading); slerp(Qb, this.F, Qb, Math.min(1, k * 1.4)); turnX(Qa, k >= 1 ? lie : lie * k - Math.PI * 4 * (k < 1 ? k * k * (3 - 2 * k) : 1)); mul(t.q, Qb, Qa);
+    const lie = Math.PI / 2 - r.pitch; quatFromHeading(Qb, r.heading + Math.PI); slerp(Qb, this.F, Qb, Math.min(1, k * 1.4)); turnX(Qa, k >= 1 ? lie : lie * k - Math.PI * 4 * (k < 1 ? k * k * (3 - 2 * k) : 1)); mul(t.q, Qb, Qa);
     if (k > 0.3 && k < 0.97) this.crush(t, 20, this.D.x * 16, this.D.z * 16); if (k > 0.3) this.g.props?.smashInRadius(t.p, 3.2, 16, this.by);
     if (k >= 1) { t.keep(); t.free(); const g = this.g; g.fx?.burst('sparks', t.p, { power: 2 }); g.fx?.burst('dust', t.p, { power: 2 }); g.fx?.shake(0.5, t.p); g.haptics?.pulse(0.8, 160); this.say('crash_big', t.p, 1); if (side > 0) this.land(r.foot, 1.8); }
   }
