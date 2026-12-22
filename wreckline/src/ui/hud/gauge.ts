@@ -29,7 +29,7 @@ export class Gauge {
     if (!this.size) return;
     if (this.shown && (this.s.fit(this.size, this.size) || this.pv !== palVersion)) { this.pv = palVersion; this.bake(); this.prepare(); this.sig = ''; }
     this.t += dt;
-    const v = g.vehicles.player, sp = Math.abs(v.fwdSpeed);
+    const v = g.vehicles.player, sp = v.drifting ? v.speed : Math.abs(v.fwdSpeed); // sideways the car is as fast as it travels, not as it points
     this.speed = v.airTime > 0.2 ? Math.max(sp, v.speed) : sp;
     // the same pretend gearbox that drives the engine sound, so needle and noise agree
     const e = this.box.update(v, CAR_VOICE[v.def.id] ?? 'muscle', Math.min(dt, 0.05), 0, 0); this.gear = e.gear;
