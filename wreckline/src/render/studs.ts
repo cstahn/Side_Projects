@@ -12,7 +12,8 @@ import type { LaneGraph } from '../world/lanes';
 import { along, lengthOf } from '../world/roads';
 import { U } from './midnight';
 
-const STEP = 12, RANGE = 330, MAX = 2048;
+/** Metres between two studs on a straight, and in a bend, where a row seen from the side needs to be closer to look like a line. */
+const STEP = 12, BEND = 6, RANGE = 330, MAX = 2048;
 const VERT = /* glsl */`
   attribute vec4 iS; uniform vec4 uHeadP; uniform vec3 uHeadD; uniform float uNight, uSee, uFogDen; varying vec2 vQ; varying vec3 vC;
   void main(){
@@ -28,8 +29,8 @@ export class Studs {
   readonly mesh: THREE.Mesh; readonly total: number; private rows: Row[] = []; private at = new THREE.Vector3(1e9, 0, 0); private a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); private g = new THREE.InstancedBufferGeometry();
   constructor(graph: LaneGraph, scene: THREE.Scene) {
     let n = 0; for (const s of graph.segments) {
-      const L = lengthOf(s.pts), hw = s.halfWidth - .8, out: number[] = [], split = s.median > .5, /* way: 1 = only for traffic along the line, -1 = against it, 0 = both */ put = (q: number, off: number, amber: 0 | 1, way: number): void => { const { p, d, b } = along(s.pts, q); out.push(p.x - d.z * off, p.y + b * off + .06, p.z + d.x * off, amber * 10 + (way ? 1 + (Math.atan2(d.x * way, d.z * way) + Math.PI * 2) % (Math.PI * 2) : 0)); }, count = Math.max(1, Math.floor(L / STEP));
-      for (let i = 0; i < count; i++) { const q = (i + .5) * L / count; put(q, -hw, 0, split ? -1 : 0); put(q, hw, 0, split ? 1 : 0); if (split) { put(q, s.divider - s.median / 2 + .12, 1, -1); put(q, s.divider + s.median / 2 - .12, 1, 1); } else if (s.lanesBack && i % 2 === 0) put(q, s.divider, 1, 0); }
+      const L = lengthOf(s.pts), hw = s.halfWidth - .8, out: number[] = [], split = s.median > .5, /* way: 1 = only for traffic along the line, -1 = against it, 0 = both */ put = (q: number, off: number, amber: 0 | 1, way: number): void => { const { p, d, b } = along(s.pts, q); out.push(p.x - d.z * off, p.y + b * off + .06, p.z + d.x * off, amber * 10 + (way ? 1 + (Math.atan2(d.x * way, d.z * way) + Math.PI * 2) % (Math.PI * 2) : 0)); }, bend = (q: number): boolean => { const a = along(s.pts, Math.max(0, q - 14)).d, c = along(s.pts, Math.min(L, q + 14)).d; return Math.abs(Math.atan2(a.x * c.z - a.z * c.x, a.x * c.x + a.z * c.z)) > .055; };
+      for (let q = Math.min(STEP, L) / 2, i = 0; q < L; q += bend(q) ? BEND : STEP, i++) { put(q, -hw, 0, split ? -1 : 0); put(q, hw, 0, split ? 1 : 0); if (split) { put(q, s.divider - s.median / 2 + .12, 1, -1); put(q, s.divider + s.median / 2 - .12, 1, 1); } else if (s.lanesBack && i % 2 === 0) put(q, s.divider, 1, 0); }
       let x = 0, z = 0; const k = out.length / 4; for (let i = 0; i < k; i++) { x += out[i * 4] / k; z += out[i * 4 + 2] / k; } let r = 0; for (let i = 0; i < k; i++) r = Math.max(r, Math.hypot(out[i * 4] - x, out[i * 4 + 2] - z)); this.rows.push({ x, z, r, pts: new Float32Array(out) }); n += k;
     }
     this.total = n; const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iS', this.a); g.instanceCount = 0;
