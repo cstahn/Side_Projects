@@ -1,0 +1,15 @@
+/* The finish line moment, see hud/finish.ts */
+#ui .fin { position: absolute; left: 50%; top: calc(var(--st) + 1rem); transform: translate(-50%, 0); opacity: 0; pointer-events: none; text-align: center; white-space: nowrap; }
+#ui .fin.on { opacity: 1; animation: wl-fin .55s cubic-bezier(.2,1.5,.4,1) both; }
+#ui .fin-p { position: relative; display: block; }
+#ui .fin-n { position: relative; font: 400 11rem/.9 var(--fd); transform: skewX(-10deg); color: #fff; text-shadow: 0 .5rem 0 rgba(4,4,18,.55), 0 0 3rem rgba(4,4,18,.9); }
+#ui .fin-n sup { font-size: 4rem; line-height: 1; vertical-align: top; margin-left: .8rem; position: relative; top: .8rem; }
+#ui .fin-bar { position: absolute; left: -60vw; right: -60vw; top: 50%; height: 8.4rem; transform: translateY(-50%) skewX(-10deg); background: linear-gradient(90deg, rgba(5,5,20,0), rgba(5,5,20,.78) 30%, rgba(5,5,20,.78) 70%, rgba(5,5,20,0)); }
+#ui .fin-s { position: relative; display: inline-block; margin-top: .8rem; font: 700 2.2rem/1.1 var(--ft); letter-spacing: .02em; color: #fff; background: rgba(5,5,20,.78); padding: .5rem 1.4rem .4rem; transform: skewX(-10deg); }
+#ui .fin-s:empty { display: none; }
+#ui .fin.gold .fin-n { color: #ffd23c; text-shadow: 0 .5rem 0 #b3421a, 0 0 3rem rgba(255,150,40,.55); }
+#ui .fin.podium .fin-n { color: rgb(var(--boost)); }
+/* everything else steps aside */
+#ui .hud.is-done > :not(.fin):not(.lane) { opacity: 0 !important; transition: opacity .15s; pointer-events: none; }
+#ui.is-done-touch .touch { opacity: 0; }
+@keyframes wl-fin { 0% { transform: translate(-50%, 6rem) scale(2.4); opacity: 0; } 60% { opacity: 1; } 100% { transform: translate(-50%, 0) scale(1); opacity: 1; } }

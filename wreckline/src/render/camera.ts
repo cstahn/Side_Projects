@@ -34,10 +34,10 @@ export class CameraRig implements ICameraRig {
     const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
     const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);
     const sp = v.speed, boost = v.boosting ? 1 : 0, big = v.mods.scale; let wantFov = 50, dist = 6, high = 2, aimUp = 1.05, wantYaw = this.yaw, rate = 7;
-    if (this.mode === 'garage' || this.mode === 'menu' || this.mode === 'orbit') {
-      this.spin += realDt * (this.mode === 'orbit' ? .35 : .09); const y = this.look.yaw + (this.mode === 'garage' ? Math.sin(this.spin) * .5 : this.spin), f = this.focus ?? ip, D = this.look.dist;
+    const sp0 = v.speed; if (this.mode === 'garage' || this.mode === 'menu' || this.mode === 'orbit') {
+      this.spin += realDt * (this.mode === 'orbit' ? (g.playing ? 1.05 : .35) : .09); /* crossing the line: a quick swing to the front of the car */ const y = this.look.yaw + (this.mode === 'garage' ? Math.sin(this.spin) * .5 : this.spin), f = this.focus ?? ip, D = this.look.dist;
       let e = this.look.pitch, r = 1; if (this.mode !== 'garage') { this.o.x = f.x; this.o.y = f.y + 1.1; this.o.z = f.z; r = this.clear(this.tmpD(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)), D); if (r < .8) for (const q of [.5, .85, 1.2]) { const k = this.clear(this.tmpD(Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)), D); if (k > r + .1) { r = k; e = q; if (k > .85) break; } } }
-      const DD = Math.max(D * r, 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap ? 99 : 6, realDt); return;
+      const DD = Math.max(D * r, 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap || sp0 > 4 ? 99 : 6, realDt); return;
     }
     const vh = sp > 4 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), fh = headingOf(v.fwd.x, v.fwd.z);
     if (this.mode === 'wreck') { this.wreckYaw += cdt * .55; wantYaw = vh + this.wreckYaw * .6; dist = 8.2; high = 2.6; wantFov = 48; rate = 3.2; aimUp = .7; }

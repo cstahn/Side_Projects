@@ -2,6 +2,7 @@
  * Everything on screen while driving, apart from the thumb controls (touch.ts).
  * House rule (owner feedback): the road comes first. Panels live in the outer quarters or the top quarter; words go to the low line; only call-outs may cross the middle, small, in capitals, in the upper third.
  */
+import { Finish } from './finish';
 import type { CheckpointView, Game, InputAction } from '../../core/contracts';
 import type { ActionKind, V3 } from '../../core/types';
 import { Bar, Digits, Flag, Txt, anim, clock, commas, el, hex, punch, short, svg } from '../dom';
@@ -46,6 +47,7 @@ const REV = Object.values(import.meta.glob<{ REV?: { lo: number; hi: number } }>
 
 export class Hud {
   readonly root = el('div', 'hud');
+  /** The finish line moment. */ private fin!: Finish;
   readonly gauge = new Gauge(); readonly dash = new Dash(); readonly seen: Seen; readonly map: MiniMap; readonly course = new CourseMap(); readonly marks = new Markers(); readonly pot: Pot; readonly way = new Arrow(); readonly lane = new Lane(); readonly crash: CrashHud; private info = new RaceInfo();
   readonly mapBtn = el('button', 'h-map'); readonly pauseBtn = el('button', 'sysbtn'); readonly resetBtn = el('button', 'sysbtn sys-reset'); readonly flashBtn = el('button', 'flashbtn');
   readonly power = el('button', 'pwr'); readonly trig = el('button', 'trig');
@@ -95,8 +97,9 @@ export class Hud {
     const o1 = el('small'), o2 = el('span', 'lbl'); this.offerN = new Txt(o1); this.offerT = new Txt(o2); this.offer.append(el('span', 'of-t', o1, o2), this.offerK); this.offerOn = new Flag(this.offer, 'on');
     const p1 = el('span'), p2 = el('span'); this.pfc.width = 90; this.pfc.height = 22; this.perf.append(this.pfc, p1, p2); this.pfA = new Txt(p1); this.pfB = new Txt(p2); this.perfOn = new Flag(this.perf, 'on');
 
+    this.fin = new Finish(g, this.root);
     this.root.append(this.marks.root, el('div', 'h-tl', this.mapBtn, el('div', 'h-tlc', this.info.root, this.obj)), this.stand, this.pot.root, this.way.root, el('div', 'h-tr', this.dmg, this.scoreBox, el('div', 'sys', this.resetBtn, this.pauseBtn)), el('div', 'h-rc', this.info.heat, this.task),
-      this.flashBtn, el('div', 'inst', this.gauge.s.c, this.dash.s.c), this.trig, this.power, this.offer, this.info.rev, this.lane.root, this.call, this.count, this.intro, this.crash.root, this.perf);
+      this.flashBtn, el('div', 'inst', this.gauge.s.c, this.dash.s.c), this.trig, this.power, this.offer, this.info.rev, this.lane.root, this.call, this.fin.root, this.count, this.intro, this.crash.root, this.perf);
     this.wreckedF = new Flag(this.root, 'is-wrecked');
     // buttons that open a screen act when the finger lifts, otherwise the lift would press whatever the new screen puts there
     this.release(this.pauseBtn, () => press('pause')); this.release(this.mapBtn, () => { if (this.g.modes.view.race) this.toggleMap(); else this.onMap(); });
@@ -166,6 +169,7 @@ export class Hud {
   }
 
   update(dt: number): void {
+    this.fin.update(1 / 60);
     const g = this.g, v = g.modes.view, P = g.vehicles.player, C = v.crash ?? null, L = this.L, phase = C?.phase ?? ''; if (phase !== this.crashPhase) { this.crashPhase = phase; this.root.dataset.crash = phase; this.slow = 0; if (phase === 'launch' || phase === 'guide') this.callQ.length = 0; }
     const live = v.phase !== 'countdown' && v.phase !== 'intro' && !this.handsOff, way = live && !P.wrecked && this.wayTo(dt); if (!way) this.way.hide(); this.marksOn.set(live);
     const small = way || !!v.race || phase === 'cruise'; if (small !== this.small) { this.small = small; this.marks.corner = small ? (L.lefty && L.touch ? -1 : 1) : 0; this.pot.mini(small); this.slow = 0; }

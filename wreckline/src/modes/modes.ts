@@ -200,7 +200,7 @@ export class Modes implements IModes {
     if (!this.live) { this.afterwards(realDt); return; } if (g.paused) return;
     if (v.phase === 'intro') this.shot(1 - this.t / INTRO); this.cur.frame?.(realDt, alpha, dt); this.columns.update(realDt);
     if (v.phase !== 'outro') return; const was = this.outT; this.outT += realDt;
-    if (was < 0.85 && this.outT >= 0.85 && !g.vehicles.player.wrecked) { g.camera.mode = 'orbit'; g.camera.look = { yaw: Math.atan2(g.gfx.camera.position.x - g.vehicles.player.pos.x, g.gfx.camera.position.z - g.vehicles.player.pos.z), pitch: 0.16, dist: 7.5 }; }
+    if (was < 0.12 && this.outT >= 0.12 && !g.vehicles.player.wrecked) { g.camera.mode = 'orbit'; g.camera.look = { yaw: Math.atan2(g.gfx.camera.position.x - g.vehicles.player.pos.x, g.gfx.camera.position.z - g.vehicles.player.pos.z), pitch: 0.14, dist: 6.6 }; }
     const skip = this.outT > 0.9 && (g.input.pressed('confirm') || g.input.pressed('bank')); if (this.outT > this.cur.outro || skip) this.finish();
   }
   /** Results are up, or the player went back to the menu. */

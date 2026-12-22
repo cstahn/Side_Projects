@@ -6,6 +6,7 @@
 import './boot';
 import './css/base.css';
 import './css/hud.css';
+import './css/finish.css';
 import './css/crash.css';
 import './css/menu.css';
 import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
