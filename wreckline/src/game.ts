@@ -88,7 +88,7 @@ export class WreckGame implements Game {
   /** Back to the menu with the car parked under the lights: whole, on the start street, nothing burning. */
   toMenu(): void {
     this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
-    this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
+    this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
   setPaused(p: boolean): void { if (!this.playing || p === this.paused) return; this.paused = p; this.ui.show(p ? 'pause' : 'hud'); if (!p) this.input.flush(); }
 
   setSeed(n: number): void { this.seed = Math.max(1, n | 0); this.rng.seed(this.seed); }

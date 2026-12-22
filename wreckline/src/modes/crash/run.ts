@@ -28,7 +28,7 @@ import { big, BILL, BOOM, HAND, money, need, RING, RUN } from './prices';
 import { DRESSING } from './sites-glasshouse';
 
 type Phase = CrashView['phase'];
-type Host = Pick<Modes, 'g' | 'view' | 'live' | 'event' | 'tally'>;
+type Host = Pick<Modes, 'g' | 'view' | 'live' | 'event' | 'tally'> & { readonly light?: Modes['light'] };
 /** What race-mode keeps for the open city: a suspended free roam and the place the player chose. Optional for tests. */
 interface Home { readonly roamWaiting?: boolean; readonly goal?: Goal | null; setGoal?(g: Goal | null): void; driveOn?(): void }
 const SKIP = ['confirm', 'bank', 'detonate', 'mayhem', 'flash'] as const, v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
@@ -93,7 +93,7 @@ export class CrashMode implements Rules {
   begin(e: EventDef, again: boolean): void {
     const g = this.m.g, s = siteById(e.id); this.dress(); this.m.view.crash = this.crash; this.crash.sites.length = 0; this.want = ''; this.boostWas = true; this.crash.caption = ''; this.talkT = 0; this.armed = !this.marks.inside(RING * 1.5); this.road.show(false); this.site = null; const back = again && !s && !(this.m as { fromMenu?: boolean }).fromMenu ? siteById(this.broken) : undefined; this.broken = ''; this.crash.site = undefined; this.enter('cruise'); this.refresh();
     if (back) { this.pick(back); this.launch(); } // RESTART in the middle of a crash: the same crash again, at once, not the open city
-    else if (s) { this.pick(s); if (again) this.launch(); else this.guide(); } else { g.traffic.setEnabled(true); this.say('cruise', 0, 4); }
+    else if (s) { this.pick(s); if (again) this.launch(); else this.guide(); } else { const to = this.home.goal?.kind === 'site' ? siteById(this.home.goal.id) : undefined; if (to) this.m.light?.set(to.hour ?? 0.5, to.weather ?? 'clear'); /* on the way there it is already the right time of day */ g.traffic.setEnabled(true); this.say('cruise', 0, 4); }
   }
   /** Medals and bests for the map, and which site to suggest. */
   private refresh(): void {
@@ -129,7 +129,7 @@ export class CrashMode implements Rules {
   private tow(): void { const V = this.m.g.vehicles; this.feed.clear(); for (const { v, id } of this.parkedV) if (V.byId(id) === v) V.despawn(v); this.parkedV.length = 0; this.guest = null; (this.m.g.setpieces as { aim?: V3 | null }).aim = null; }
 
   private guide(): void {
-    const g = this.m.g, s = this.site!, known = (saved(g.save.d, s.id)?.best ?? 0) > 0; this.visit(s); this.enter('guide'); this.stage(0); g.traffic.setEnabled(false); g.traffic.setEnabled(true); this.marks.show(false); this.road.show(true);
+    const g = this.m.g, s = this.site!; this.m.light?.set(s.hour ?? 0.5, s.weather ?? 'clear'); const known = (saved(g.save.d, s.id)?.best ?? 0) > 0; this.visit(s); this.enter('guide'); this.stage(0); g.traffic.setEnabled(false); g.traffic.setEnabled(true); this.marks.show(false); this.road.show(true);
     this.shots = known ? [{ ...s.shots[0], seconds: 1.3 }, { ...s.shots[s.shots.length - 1], seconds: 1.1 }] : s.shots; this.shotI = -1; this.guideT = 0; this.talkT = 0; this.boostWas = true; g.gfx.post.fade = 0.8; g.audio.play('task_start'); this.next();
   }
   /** Next picture of the guide, with its labels and its line. */
@@ -146,7 +146,7 @@ export class CrashMode implements Rules {
   private sees(x: number, y: number, z: number, tx: number, ty: number, tz: number, d: number): boolean { this.j.x = x; this.j.y = y; this.j.z = z; this.w.x = (tx - x) / d; this.w.y = (ty - y) / d; this.w.z = (tz - z) / d; const h = this.m.g.physics.ray(this.j, this.w, d, Layer.WORLD); return !h || h.dist > d - 5; }
   /** Rolling. This is also the instant retry: nothing here loads or waits. */
   private launch(): void {
-    const g = this.m.g, s = this.site!, C = this.crash, P = g.vehicles.player; this.abandon(); this.arrived(); this.pick(s); this.enter('launch'); this.director.off(); g.traffic.setEnabled(false); this.stage(s.launch.speed); this.feed.begin(s); this.marks.show(false); this.road.show(true);
+    const g = this.m.g, s = this.site!, C = this.crash, P = g.vehicles.player; this.abandon(); this.arrived(); this.pick(s); this.m.light?.set(s.hour ?? 0.5, s.weather ?? 'clear'); this.enter('launch'); this.director.off(); g.traffic.setEnabled(false); this.stage(s.launch.speed); this.feed.begin(s); this.marks.show(false); this.road.show(true);
     this.hit = this.missed = this.hushed = this.lastBang = false; this.since = this.silence = this.seconds = this.airborne = this.idle = 0; this.feedLeft = RUN.feed; this.encores = 0; this.slowLeft = RUN.slow; this.boomScale = 1; this.guest = null; this.boostWas = true; this.talkT = 0; Object.assign(this.log, { hitAt: 0, encores: 0, steps: 0, maxSpeed: 0, direct: 0 }); this.handled.clear(); this.bumped.clear(); this.led = 0; this.nearest = 1e9; this.fresh.clear(); this.byHand.length = 0; this.boomAt = -9; this.slow.t = this.still = this.hopT = this.wedged = this.vaultT = this.lastWreck = this.wetT = this.spat = 0;
     const D = C.detonator; D.have = 0; D.need = need(0); D.ready = false; D.blasts = 0; C.plan.forEach((p, i) => (p.now = i === 0)); g.camera.mode = 'chase'; g.camera.cut(); g.gfx.post.fade = 0.7; g.audio.play('go'); this.say('launch', 5, 2.4); P.rig.brakeLight = false;
     g.ui.callout(s.name.toUpperCase(), `Gold: ${big(s.medals[2])}`, 'cool');

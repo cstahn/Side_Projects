@@ -64,7 +64,7 @@ export const candySites: CrashSite[] = [
     ],
     parked: [{ def: 'tanker', x: 271, z: 740.6, heading: PI / 2 + 0.06 }, { def: 'van', x: 294, z: 733, heading: PI, count: 2 }, { def: 'boxtruck', x: 275, z: 768.4, heading: PI / 2 }, { def: 'bus', x: 301, z: 750.4, heading: 0.1 }, { def: 'taxi', x: 312, z: 769, heading: -PI / 2, count: 1 }],
     pickups: [{ kind: 'cash', at: { x: 452, z: 750 } }, { kind: 'x2', at: { x: 412, z: 748.8 } }, { kind: 'cash', at: { x: 372, z: 751.2 } }, { kind: 'boom', at: { x: 342, z: 751 } }],
-    feed: 1.1, heavies: 0.12, medals: [23_000_000, 61_000_000, 110_000_000], hour: 23.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [23_000_000, 61_000_000, 110_000_000], hour: 14.5, weather: 'clear',
   },
   {
     id: 'pier-pressure', name: 'Pier Pressure', district: 'candy', level: 3,
@@ -100,11 +100,11 @@ export const candySites: CrashSite[] = [
 ];
 
 export const candyRaces: RaceDef[] = [
-  { id: 'candy-sugar-rush', name: 'Sugar Rush', blurb: 'Round the pier, round the houses, round again.', type: 'circuit', district: 'candy', laps: 3, start: { x: -90, z: 758.4, heading: -PI / 2 }, rivals: 5, traffic: 0.7, hour: 0.1, weather: 'clear', level: 1,
+  { id: 'candy-sugar-rush', name: 'Sugar Rush', blurb: 'Round the pier, round the houses, round again.', type: 'circuit', district: 'candy', laps: 3, start: { x: -90, z: 758.4, heading: -PI / 2 }, rivals: 5, traffic: 0.7, hour: 13.5, weather: 'clear', level: 1,
     checkpoints: [{ x: 100, z: 890, y: DECK, name: 'Pier Loop' }, { x: 20, z: 890, y: DECK, name: 'The Ghost Train Side' }, { x: 174, z: 759, name: 'Dodge This' }, { x: 288, z: 664, name: 'Laundry Corner' }, { x: 170, z: 548, name: 'Marzipan Lane' }, { x: -72, z: 562, name: 'Nougat Row' }, { x: -90, z: 755, name: 'Flamingone' }] },
   { id: 'candy-last-resort', name: 'The Last Resort', blurb: 'From the harbour to the hill. The view is included.', type: 'sprint', district: 'candy', laps: 1, start: { x: -272, z: 706, heading: -PI / 2 - 0.62 }, rivals: 6, traffic: 0.9, hour: 23.2, weather: 'cloudy', later: { at: 0.5, weather: 'rain' }, level: 2, breaker: { setPiece: 'wheel-candy', name: 'Wheel Meet Again' },
     checkpoints: [{ x: -72, z: 562, name: 'Old Town' }, { x: 60, z: 664, name: 'Grand Parade' }, { x: 60, z: 958, y: DECK, name: 'The End of the Pier' }, { x: 288, z: 756, name: 'Brain Freeze' }, { x: 504, z: 558, name: 'Taffy Hill' }, { x: 640, z: 702, name: 'Lighthouse Bend' }, { x: 792, z: 470, name: 'Coast Road' }] },
-  { id: 'candy-lost-property', name: 'Lost Property', blurb: 'Six things left on the beach and elsewhere. Any order. Mind the sand.', type: 'scramble', district: 'candy', laps: 1, start: { x: 400, z: 757.6, heading: PI / 2 }, rivals: 6, traffic: 0.6, hour: 1, weather: 'fog', level: 2,
+  { id: 'candy-lost-property', name: 'Lost Property', blurb: 'Six things left on the beach and elsewhere. Any order. Mind the sand.', type: 'scramble', district: 'candy', laps: 1, start: { x: 400, z: 757.6, heading: PI / 2 }, rivals: 6, traffic: 0.6, hour: 8.2, weather: 'clear', level: 2,
     checkpoints: [{ x: 696, z: 793, name: 'Lighthouse' }, { x: 256, z: 788, name: 'Lido Steps' }, { x: -10, z: 622, name: 'Market Square' }, { x: 60, z: 962, y: DECK, name: 'The End' }, { x: -120, z: 760, name: 'Minigolf' }, { x: 400, z: 620, name: 'Clock Tower' }, { x: 60, z: 756, name: 'Pier Gates' }] },
   { id: 'candy-needlework', name: 'Needlework', blurb: 'Eight arches, one lane, no paint left on either side.', type: 'circuit', district: 'candy', laps: 2, start: { x: 60 + 3, z: 706, heading: 0 }, rivals: 4, traffic: 0.35, hour: 22.6, weather: 'drizzle', pursuit: 1, level: 3,
     checkpoints: [{ x: -10, z: 622, name: 'Market Square' }, { x: -140, z: 620, name: 'The Thread, West' }, { x: -130, z: 664, name: 'Linen Lane' }, { x: 131, z: 716, name: 'Dodge This' }, { x: 288, z: 690, name: 'Sherbet Street' }, { x: 400, z: 620, name: 'Clock Tower' }, { x: 240, z: 594, name: 'The Thread, East' }, { x: 62, z: 690, name: 'Grand Parade' }] },

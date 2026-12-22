@@ -26,7 +26,7 @@ export class Gfx implements IGfx {
   readonly head = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, k: 0 };
   private casters = new Set<THREE.Mesh>(); private farCasters = new Set<THREE.Mesh>();
   private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
-  private farAt = new THREE.Vector3(1e9, 0, 0); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
+  private farAt = new THREE.Vector3(1e9, 0, 0); private farSun = new THREE.Vector3(); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
   private lights: Light[] = []; private slow = 0; private fast = 0; private size = new THREE.Vector2(); private lastT = 0;
   private lampData: Uint16Array | null = null; private lampTex: THREE.DataTexture | null = null; private lampW = 0; private lampH = 0; private lamps: (LampDef & { h: number; off?: boolean })[] = []; private lampB = { minX: 0, minZ: 0, tx: 1, tz: 1 };
 
@@ -127,7 +127,7 @@ export class Gfx implements IGfx {
     // shadows
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
     this.fit(this.camA, cx, this.mirrorY, cz, half, 90, 2048, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.stats.shadowCalls = r.info.render.calls;
-    if (++this.farAge > 400 || this.farAt.distanceToSquared(cam.position) > 60 * 60) { this.farAt.copy(cam.position); this.farAge = 0; this.fit(this.camB, cam.position.x, this.mirrorY, cam.position.z, 330, 420, 1024, U.uShMB.value); this.depthPass(this.farCasters, this.camB, this.shB); }
+    if (++this.farAge > 400 || this.farAt.distanceToSquared(cam.position) > 60 * 60 || this.farSun.dot(U.uSunDir.value) < .9994) { this.farAt.copy(cam.position); this.farSun.copy(U.uSunDir.value); /* also when the clock was set: long shadows must agree with short ones */ this.farAge = 0; this.fit(this.camB, cam.position.x, this.mirrorY, cam.position.z, 330, 420, 1024, U.uShMB.value); this.depthPass(this.farCasters, this.camB, this.shB); }
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // wet road mirror
     U.uReflOn.value = this.quality !== 'low' && U.uWet.value > .11 + .1 * U.uNight.value ? 1 : 0; // a dry road by day has no mirror: that pass is free

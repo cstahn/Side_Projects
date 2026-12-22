@@ -3,7 +3,7 @@
  *
  *  - `w` is the weather everybody reads (grip uses w.wet, props use w.wind and w.storm, audio uses w.rain).
  *  - The clock and the weather move in fixed steps, so a seeded run is the same on every phone. Colours are set once per frame.
- *  - Night hours pass at `clockSpeed`, daylight passes three times faster: nights are most of the game.
+ *  - Night hours pass at `clockSpeed`, daylight passes `dayRate` times faster. Modes sets both: events hold their light, free roam follows the player's choice.
  *  - The light that casts shadows is never lower than 25 degrees at night (moon) and 17 degrees by day (sun). It changes
  *    from sun to moon at two moments when its brightness is zero, so shadows never jump.
  */
@@ -99,7 +99,7 @@ export interface SkyExtra { /** A strike now, for tests, set pieces and the debu
 export class Sky implements ISky, SkyExtra {
   readonly id = 'sky';
   readonly w: WeatherState = { hour: 0, cloud: .22, rain: 0, fog: 0, storm: 0, wet: .25, wind: .16 };
-  clockSpeed = .5; autoWeather = true;
+  clockSpeed = .5; /** How much faster daylight passes than night. */ dayRate = 3; autoWeather = true;
   /** Points toward the light that casts shadows. The same object as U.uSunDir. */
   readonly sunDir: V3 = U.uSunDir.value;
   private to: Preset = 'clear'; private from: Want = { ...WEATHER.clear }; private tt = 1; private tl = 1; private nextIn = 95; private auto = 0; private simT = 0; private frameT = 0;
@@ -120,7 +120,7 @@ export class Sky implements ISky, SkyExtra {
 
   fixedUpdate(dt: number): void { this.simT += dt; this.step(dt); }
   private step(dt: number): void {
-    const w = this.w; let r = this.clockSpeed / 60; if (w.hour > SUNRISE + .6 && w.hour < 18) r *= 3; w.hour = (w.hour + r * dt) % 24;
+    const w = this.w; let r = this.clockSpeed / 60; if (w.hour > SUNRISE + .6 && w.hour < 18) r *= this.dayRate; w.hour = (w.hour + r * dt) % 24;
     if (this.tt < 1) { this.tt = this.tl > 0 ? Math.min(1, this.tt + dt / this.tl) : 1; const k = this.tt * this.tt * (3 - 2 * this.tt), a = this.from, b = WEATHER[this.to]; w.cloud = lerp(a.cloud, b.cloud, Math.min(1, k * 1.35)); w.rain = lerp(a.rain, b.rain, b.rain > a.rain ? smooth(.35, 1, k) : Math.min(1, k * 1.6)); w.fog = lerp(a.fog, b.fog, k); w.storm = lerp(a.storm, b.storm, k); w.wind = lerp(a.wind, b.wind, k); }
     const s = Sky.soak(w.rain); if (s > w.wet) w.wet = Math.min(s, w.wet + dt * (.02 + w.rain * .05)); else w.wet = Math.max(s, w.wet - dt * (.0035 + .003 * (1 - U.uNight.value) + .002 * w.wind)); // about 20 s to soak, 3 to 5 minutes to dry
     if (this.autoWeather) { this.auto += dt; if (this.auto > this.nextIn) { this.auto = 0; this.nextIn = this.g.rng.range(80, 170); const L = NEXT[this.to]; let sum = 0; for (const e of L) sum += e[1]; let x = this.g.rng.next() * sum, p = L[0][0]; for (const e of L) { x -= e[1]; if (x <= 0) { p = e[0]; break; } } this.setWeather(p, this.g.rng.range(14, 26)); } }

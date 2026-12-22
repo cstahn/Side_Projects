@@ -52,7 +52,7 @@ const L = {
   missed: [['TOWED AWAY', 'The junction sends its regards'], ['TOO CAREFUL', 'We cannot invoice a near miss']],
   star: [['STAR {n}', 'The accountants are sweating'], ['STAR {n}', 'Another zero, please']],
   // ---- roam
-  roam: [['FREE ROAM', 'Nothing here is load-bearing. Probably'], ['FREE ROAM', 'Demolition starts at dawn. Get ahead']],
+  roam: [['FREE ROAM', 'Nothing here is load-bearing. Probably'], ['FREE ROAM', 'Demolition starts tomorrow. Get ahead']],
   tooFar: [['TOO FAR', 'Get closer to {n}, then flash'], ['TOO FAR', '{n} cannot see your lights']],
   arrived: [['YOU ARE HERE', '{n}'], ['ARRIVED', '{n}'], ['END OF THE LINE', '{n}']],
   rush: [['MIDNIGHT RUSH', 'Two minutes. Bank everything'], ['MIDNIGHT RUSH', 'Two minutes to ruin a city']],
@@ -79,10 +79,10 @@ export class Voice {
 // ------------------------------------------------------------------ headlines for the results screen
 const pick = (a: readonly string[]) => a[Math.floor(Math.random() * a.length)];
 const ONE = ['WARM-UP LAP', 'A SOLID DENT', 'IT IS A START'], TWO = ['PROPERLY WRECKED', 'THAT LEFT A MARK', 'CITY OF BITS'], THREE = ['THE CITY NOTICED', 'ACT OF YOU', 'NOTHING LEFT TO HIT'];
-export function headline(o: { mode: string; place: number; stars: number; wreckedHome?: boolean; whole?: boolean; missed?: boolean; dnf?: boolean }): string {
+export function headline(o: { mode: string; place: number; stars: number; wreckedHome?: boolean; whole?: boolean; missed?: boolean; dnf?: boolean; /** Raced in daylight. */ day?: boolean }): string {
   if (o.mode === 'race') {
-    if (o.dnf) return pick(['THEY WENT HOME', 'LIGHTS OUT']); if (o.wreckedHome) return pick(['HOME IN PIECES', 'ARRIVED. SEPARATELY']);
-    if (o.place === 1) return pick(['KING OF THE NIGHT', 'FIRST AND LOUDEST', 'CATCH ME AT DAWN']); if (o.place <= 3) return pick(['ON THE PODIUM', 'SHINY ENOUGH', 'NEARLY FAMOUS']);
+    if (o.dnf) return pick(['THEY WENT HOME', o.day ? 'ROAD REOPENED' : 'LIGHTS OUT']); if (o.wreckedHome) return pick(['HOME IN PIECES', 'ARRIVED. SEPARATELY']);
+    if (o.place === 1) return pick(o.day ? ['KING OF THE ROAD', 'FIRST AND LOUDEST', 'HOME BEFORE DARK'] : ['KING OF THE NIGHT', 'FIRST AND LOUDEST', 'CATCH ME AT DAWN']); if (o.place <= 3) return pick(['ON THE PODIUM', 'SHINY ENOUGH', 'NEARLY FAMOUS']);
     return o.stars >= 2 ? pick(['SLOW BUT COSTLY', 'LOST THE RACE, WON THE FIGHT']) : pick(['THE LONG WAY ROUND', 'ROADWORKS AHEAD', 'WARMING UP']);
   }
   if (o.mode === 'arena') { if (o.whole) return pick(['UNTOUCHED', 'NOT EVEN A SCRATCH']); if (o.place === 1) return pick(['LORD OF THE BOWL', 'LAST LAUGH']); if (o.place <= 3) return pick(['A GOOD SHOVE', 'BRUISED. PLEASED']); return pick(['PUNCHBAG', 'SPARE PARTS']); }

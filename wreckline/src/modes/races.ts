@@ -22,7 +22,7 @@ export const DOWNTOWN: readonly RaceDef[] = [
     checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: 0, z: 52, name: 'Meridian Avenue' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
   { ...base, id: 'race-glass2', name: 'Corner Office', blurb: 'Tight, tall and full of glass.', type: 'circuit', laps: 3, level: 9, traffic: 0.7, hour: 2, weather: 'cloudy', later: { at: 35, weather: 'rain' }, pursuit: 1, start: { x: -62, z: 111, heading: E },
     checkpoints: [{ x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -116, name: 'North Beacon' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -62, z: 111, name: 'Canal Row' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
-  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Seven corners. Pick your own order.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 0.5, start: { x: 0, z: 158, heading: 0 },
+  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Seven corners. Pick your own order.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 7.2, start: { x: 0, z: 158, heading: 0 },
     checkpoints: [{ x: 144, z: -116, name: 'North Beacon' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -50, z: -66, name: 'Fountain' }, { x: 94, z: -58, name: 'Building Site' }, { x: 0, z: 0, name: 'Four Ways' }] },
   { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'One end of town to the other. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -186, z: 17, heading: E - 0.06 },
     checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 60, z: -2, name: 'Lumen Street' }] },
@@ -79,7 +79,7 @@ export const CITY: readonly CityPlan[] = [
   { id: 'city-1', name: 'Last Train Home', blurb: 'Straight across the bay. No timetable.', type: 'sprint', seed: 1, length: 3600, level: 2 },
   { id: 'city-2', name: 'Midnight Errands', blurb: 'Eight places, any order, all of them far away.', type: 'scramble', seed: 5, length: 5200, level: 5 },
   { id: 'city-3', name: 'The Late Late Shift', blurb: 'Long, fast and watched by City Recovery.', type: 'sprint', seed: 8, length: 5200, level: 10, pursuit: 2, hour: 2.5, weather: 'drizzle' },
-  { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 2900, level: 14, hour: 1 },
+  { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 2900, level: 14, hour: 16.6 },
   { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Bring all three shots.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
 ];
 /** Once round the ring road, through its eight junctions with the rest of the bay. */
