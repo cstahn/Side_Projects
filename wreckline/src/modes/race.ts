@@ -8,7 +8,7 @@ import type { SetPieceInfo, V3, Vehicle } from '../core/types';
 import { Track, type Course, type Where } from '../rivals/course';
 import { clamp, headingOf } from '../core/math';
 import { buildCourse, gridFor } from './courses';
-import type { EventDef } from './events';
+import { tierFor, type EventDef } from './events';
 import type { Modes, Rules, Spot } from './modes';
 import { headline, ordinal } from './voice';
 
@@ -33,7 +33,7 @@ export class Race implements Rules {
     }
     this.course = c.course; this.track = c.track; this.routes = c.routes; this.track.restore(); const T = this.track, keys = (e.rivals ?? []).slice(0, 7), P = g.vehicles.player, mine = Math.min(keys.length, c.grid.length - 1);
     // you start at the back: everybody you are about to pass is in the picture
-    this.arm(true); this.tell(); g.rivals.spawnGrid(keys, c.grid.slice(0, keys.length)); this.m.place(P, c.grid[mine], 0);
+    this.arm(true); this.tell(); (g.rivals as { tier?: string }).tier = tierFor(e, g.save.d.level); g.rivals.spawnGrid(keys, c.grid.slice(0, keys.length)); this.m.place(P, c.grid[mine], 0);
     this.racers.length = 0; for (const r of g.rivals.list) this.racers.push({ id: r.id, name: r.name, color: r.color, v: r.vehicle, w: T.start(r.vehicle.pos), done: false, time: 0, place: r.place, you: false, gap: 0, lap: 1 });
     this.me = { id: P.id, name: 'You', color: P.paint, v: P, w: T.start(P.pos), done: false, time: 0, place: this.racers.length + 1, you: true, gap: 0, lap: 1 }; this.racers.push(this.me);
     for (const r of this.racers) { if (r.w.total > 0) T.jump(r.w, Math.min(0, r.w.total - T.len)); this.m.hold(r.v, r.v.pos.x, r.v.pos.z); }

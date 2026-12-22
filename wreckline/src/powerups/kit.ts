@@ -35,9 +35,11 @@ export interface Ctx {
   readonly effects: readonly Effect[];
   /** Score for the player only; everybody else does it for love. */
   pay(by: ActorId, label: string, points: number, pos?: V3, mult?: number): void;
+  /** Pull the camera back while something swings around the player. Call with the same v to undo. */ wide(v: Vehicle, on: boolean): void;
   say(v: Vehicle, text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void;
 }
 
+const O: V3 = { x: 0, y: 0, z: 0 }, D: V3 = { x: 0, y: 0, z: 0 };
 const LV: V3 = { x: 0, y: 0, z: 0 }, AV: V3 = { x: 0, y: 0, z: 0 }, J: V3 = { x: 0, y: 0, z: 0 };
 
 /** Still the same car as when we met? Cars are pooled, so the object alone proves nothing. */
@@ -46,7 +48,12 @@ export const same = (g: Game, v: Vehicle, id: ActorId): boolean => v.id === id &
 export const heft = (v: Vehicle): number => clamp(Math.pow(1500 / v.body.mass(), 0.6), 0.16, 1.2);
 export const isHero = (v: Vehicle): boolean => v.kind !== 'traffic';
 /** Height of the wheels above the ground, for "were you in the air?" */
-export function height(g: Game, v: Vehicle): number { const y = g.world.groundY(v.pos.x, v.pos.z); return Number.isFinite(y) ? v.pos.y - y : 0; }
+export function height(g: Game, v: Vehicle): number {
+  if (v.grounded > 1) return 0; O.x = v.pos.x; O.y = v.pos.y + 0.8; O.z = v.pos.z; D.x = 0; D.y = -1; D.z = 0; const h = g.physics.ray(O, D, 40, Layer.WORLD | Layer.SETPIECE, v.body); if (h) return h.dist - 0.8;
+  const y = g.world.groundY(v.pos.x, v.pos.z); return Number.isFinite(y) ? v.pos.y - y : 0;
+}
+/** Ground height, but only if it is near the height we were at: on the skyway the street far below does not count. */
+export function floorAt(g: Game, x: number, z: number, near: number): number { const y = g.world.groundY(x, z); return Number.isFinite(y) && Math.abs(y - near) < 4.5 ? y : near; }
 export const airborne = (g: Game, v: Vehicle, over: number): boolean => v.grounded === 0 && (height(g, v) > over || v.airTime > 0.28);
 
 /** Change a car's speed by dv, with credit, going through the vehicles module so stun and "loose" are right. */
@@ -56,6 +63,9 @@ export function shove(g: Game, v: Vehicle, x: number, y: number, z: number, by: 
 export function spin(v: Vehicle, x: number, y: number, z: number): void { v.body.angvel(AV); AV.x += x; AV.y += y; AV.z += z; v.body.setAngvel(AV, true); }
 /** Take a pod off its rails: from now on only physics moves it. */
 export function unhitch(g: Game, v: Vehicle, by: ActorId): void { if (by) g.vehicles.credit(v, by); if (v.kind === 'traffic' && !v.loose) { v.loose = true; v.rig.indicator = 2; v.body.wakeUp(); } }
+
+/** Ghost: passes through other cars (but not through walls) while it is being carried. ALWAYS undo it, cars are pooled. */
+export function ghost(g: Game, v: Vehicle, on: boolean): void { v.collider.setCollisionGroups(g.physics.groups(Layer.VEHICLE, on ? Layer.WORLD | Layer.SETPIECE | Layer.PROP : Layer.ALL)); }
 
 /** Steer a body's velocity toward a wanted one, never faster than `max` per second. */
 export function servo(b: RAPIER.RigidBody, wx: number, wy: number, wz: number, max: number, dt: number): void {
@@ -113,7 +123,6 @@ export function gap(a: Vehicle, b: Vehicle): number {
   return Math.max(sep(a, sa, b, sb), sep(b, sb, a, sa), dy - (a.def.half.y * sa + b.def.half.y * sb) * 1.6);
 }
 
-const O: V3 = { x: 0, y: 0, z: 0 }, D: V3 = { x: 0, y: 0, z: 0 };
 /** Is there something solid within `max` metres in this ground direction? */
 export function wallNear(g: Game, from: V3, up: number, dx: number, dz: number, max: number): boolean {
   O.x = from.x; O.y = from.y + up; O.z = from.z; D.x = dx; D.y = 0; D.z = dz; const h = g.physics.ray(O, D, max, Layer.WORLD | Layer.SETPIECE); return !!h && Math.abs(h.normal.y) < 0.5;

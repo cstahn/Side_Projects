@@ -1,0 +1,9 @@
+# Owner feedback log v0.1
+
+| When | What the owner said | What we do | State |
+|---|---|---|---|
+| Night 1 | "I'm looking for the nostalgic midnight racing club graphics" | Art bible v0.2: early-2000s midnight street racing | Done |
+| Night 1, after playing the early preview | "Too many neon light blooms to see the street and oncoming traffic" | **Readability rule:** the road, its edges and oncoming cars beat every other light on screen. Glow cut hard, thinner road reflections, less smoke, blur only at the screen edges, glow slider in Settings | Doing |
+| same | "There should be a race map in the corner showing all racers" | In races the corner map shows the whole course with every racer as a numbered, coloured marker | Doing |
+| same | "crash mode which is open world where the player can visit designated locations to do guided chaos crashes" | **Crash Mode:** free driving in the open city. Marked crash sites (junctions, bridges, depots). Drive in, get a short guided flyover of the chaos on offer, a goal, then launch, crash, steer the wreck, detonate. Medals per site, sites on the map | Doing |
+| same | "Midnight racing is a great game and the race mode should be as close to that gameplay as possible" | **Race mode rebuilt as open-city checkpoint racing** (mechanics only, all names and art stay original): tall light columns mark checkpoints, a big arrow points to the next one, any route is allowed. Race types: circuit, point to point in order, and any-order. Cruise the city, find a rival, flash your lights to challenge them, follow them to the start or race on the spot. Rivals take different routes and shortcuts. Slipstream charges a free turbo. Limited nitro shots, burnout starts, two-wheel and mid-air weight control. Pursuit cars join in when you cause trouble | Doing |

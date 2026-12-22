@@ -285,7 +285,7 @@ export class Track extends Ruler {
         w.off = true; w.offT += dt;
         if (w.look === 0.25) { // look everywhere, but only believe it when nothing much was skipped
           const T = this.strip(-1), q = this.scan(T, pos.x, pos.z), d = T.mainAt(q.s);
-          if (Math.abs(q.side) < T.read(T.half, q.s) + 6 && this.near(d - w.d) < Math.max(150, this.len / 8)) { w.strip = T; w.s = q.s; w.side = q.side; this.gain(w, d); w.off = false; w.offT = 0; }
+          if (Math.abs(q.side) < T.read(T.half, q.s) + 6 && this.fair(this.near(d - w.d))) { w.strip = T; w.s = q.s; w.side = q.side; this.gain(w, d); w.off = false; w.offT = 0; }
         }
         return;
       }
@@ -293,6 +293,8 @@ export class Track extends Ruler {
     }
     w.off = false; w.offT = 0; w.s = p.s; w.side = p.side; this.gain(w, w.strip.mainAt(p.s));
   }
+  /** A car may join again a little further on or a little further back, but not somewhere else entirely. */
+  private fair(dd: number): boolean { return dd < Math.max(150, this.len / 8) && dd > -260; }
   private near(dd: number): number { if (!this.course.closed) return dd; const L = this.len; return ((((dd + L / 2) % L) + L) % L) - L / 2; }
   private gain(w: Where, d: number): void { w.total += this.near(d - w.d); w.d = d; if (w.total > w.best) w.best = w.total; w.lap = Math.max(0, Math.floor(w.total / this.len)); }
 

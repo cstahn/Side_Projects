@@ -14,7 +14,7 @@
 }
 #ui *, #ui *::before, #ui *::after { box-sizing: border-box; }
 #ui button { all: unset; box-sizing: border-box; cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; position: relative; }
-#ui b, #ui em, #ui i, #ui small { font-style: normal; font-weight: inherit; }
+#ui b, #ui em, #ui i, #ui small { font-style: normal; font-weight: inherit; font-size: inherit; }
 #ui h1, #ui h2, #ui p { margin: 0; font-weight: inherit; }
 #ui .off { display: none !important; }
 #ui .ic { width: 1.8rem; height: 1.8rem; flex: none; display: block; }
@@ -37,10 +37,10 @@
 #ui .wipe i + i { background: linear-gradient(90deg, #1a1840, #05060f); border-left-color: rgb(var(--heat)); }
 
 #ui .scrim { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; background:
-  linear-gradient(90deg, rgba(7,7,24,.92) 0%, rgba(9,9,30,.74) 30%, rgba(9,9,30,.12) 58%, rgba(9,9,30,.28) 100%),
+  linear-gradient(90deg, rgba(7,7,24,.90) 0%, rgba(9,9,30,.62) 26%, rgba(9,9,30,.05) 52%, rgba(9,9,30,.18) 100%),
   linear-gradient(0deg, rgba(5,5,18,.75) 0%, rgba(5,5,18,0) 34%, rgba(5,5,18,0) 74%, rgba(5,5,18,.5) 100%); }
 #ui[data-screen=menu] .scrim, #ui[data-screen=pause] .scrim, #ui[data-screen=garage] .scrim, #ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=results] .scrim, #ui[data-screen=title] .scrim, #ui[data-screen=map] .scrim { opacity: 1; }
-#ui[data-screen=title] .scrim { background: radial-gradient(90% 80% at 50% 38%, rgba(7,7,24,.60), rgba(7,7,24,.12) 70%), linear-gradient(0deg, rgba(5,5,18,.85), rgba(5,5,18,0) 46%), linear-gradient(180deg, rgba(5,5,18,.55), rgba(5,5,18,0) 40%); }
+#ui[data-screen=title] .scrim { background: linear-gradient(180deg, rgba(5,5,20,.82), rgba(5,5,20,.30) 34%, rgba(5,5,20,0) 48%), linear-gradient(0deg, rgba(5,5,18,.9), rgba(5,5,18,.25) 30%, rgba(5,5,18,0) 46%); }
 #ui[data-screen=garage] .scrim { background: linear-gradient(90deg, rgba(7,7,24,.88) 0%, rgba(9,9,30,.45) 22%, rgba(9,9,30,0) 38%, rgba(9,9,30,0) 58%, rgba(9,9,30,.6) 80%, rgba(7,7,24,.88) 100%), linear-gradient(0deg, rgba(5,5,18,.8), rgba(5,5,18,0) 42%, rgba(5,5,18,0) 78%, rgba(5,5,18,.6)); }
 #ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim { background: linear-gradient(90deg, rgba(7,7,24,.94), rgba(10,10,34,.78) 60%, rgba(10,10,34,.62)); }
 #ui[data-screen=map] .scrim { background: rgba(6,6,20,.93); }

@@ -17,8 +17,14 @@ async function game() {
   const up = g.camera.update.bind(g.camera); g.camera.update = (...a) => { if (!free.on) return up(...a); cam.position.set(...free.p); cam.up.set(0, 1, 0); cam.lookAt(...free.t); cam.fov = free.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); };
   const dev = (w.dev = {
     g, step(n = 1, draw = true) { for (let i = 0; i < n; i++) g.frame(1 / 60, draw && i === n - 1); }, cam(p, t, fov = 60) { free.on = !!p; if (p) { free.p = p; free.t = t; free.fov = fov; } },
+    /** A strip of frames on one sheet: n pictures, `every` steps apart, without the interface. */
+    film(n = 12, every = 6, cols = 3, tw = 620, th = 286) { dev.hud(false); const o = document.querySelector('#sheet'), c = o.getContext('2d'); o.width = tw * cols; o.height = th * Math.ceil(n / cols); o.style.display = 'block'; for (let i = 0; i < n; i++) { dev.step(every); c.drawImage(canvas, (i % cols) * tw, Math.floor(i / cols) * th, tw, th); } o.style.width = '100vw'; },
+    live() { document.querySelector('#sheet').style.display = 'none'; },
+    /** Hide or show the interface. */ hud(on) { for (const e of document.body.children) if (e.tagName !== 'CANVAS' && e.tagName !== 'SCRIPT') e.style.display = on ? '' : 'none'; },
     drive(x, z, h, s = 0) { const y = g.world.groundY(x, z); g.vehicles.place(g.vehicles.player, { x, y: y + .05, z }, h, s, true); g.input.override = { steer: 0, throttle: s > 0 ? 1 : 0, brake: 0, drift: false, boost: false, pitch: 0 }; g.camera.cut(); },
     stats() { const s = g.gfx.stats; return { calls: s.drawCalls, tris: s.triangles, shadow: s.shadowCalls, mirror: s.mirrorCalls, props: g.props.stats, physics: g.physics.stats, standing: g.props.standing, smashed: g.props.smashed }; },
+    /** What the props cost: the same frame with and without them. */
+    cost() { const s = g.gfx.stats, r = g.gfx.scene.getObjectByName('props'), q = () => { dev.step(0); g.gfx.begin(); g.gfx.render(.016); return [s.drawCalls, s.triangles, s.shadowCalls, s.mirrorCalls]; }, a = q(); r.visible = false; const b = q(); r.visible = true; const c = g.gfx.scene.getObjectByName('crane:crane'); c.visible = false; const d = q(); c.visible = true; return { all: a, props: a.map((v, i) => v - b[i]), crane: a.map((v, i) => v - d[i]), drawn: g.props.stats.drawn }; },
   }); dev.step(2);
 }
 async function sheet() {

@@ -65,16 +65,19 @@ export class Modes implements IModes {
 
   // ------------------------------------------------------------------ starting and stopping
   start(mode: ModeId, eventId?: string): void {
-    const g = this.g, v = this.view, e = pickEvent(mode, eventId), was = g.ui?.screen; this.fromRoam = this.live && this.event.id === FREE; this.fromMenu = was === 'title' || was === 'menu' || was === 'events'; if (this.live) this.leave();
+    const g = this.g, v = this.view, e = pickEvent(mode, eventId), was = g.ui?.screen; this.reset(); this.fromMenu = was === 'title' || was === 'menu' || was === 'events';
     const again = e === this.event && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.gates.hide(); this.cur = rules; this.event = e;
     this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.pressAt = -99; this.goAt = -1; this.launched = true; this.boostRaw = true; this.outT = 0; this.shotOn = false;
     v.mode = e.mode; v.title = e.name; v.countdown = 0; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = undefined; v.route = undefined;
-    g.rivals.clear(); g.tasks.enabled = !!e.jobs; g.traffic.setEnabled(true); g.traffic.density = e.traffic;
+    g.rivals.clear(); (g.vehicles as { autoReset?: boolean }).autoReset = false; // getting unstuck is the mode's business (respawn.ts): on the course, not on the nearest road
+    g.tasks.enabled = !!e.jobs; g.traffic.setEnabled(true); g.traffic.density = e.traffic;
     // free roam keeps the night you left; everything else brings its own weather
     if (e.id !== FREE || !this.seen.has(FREE)) { g.sky.setHour(e.hour); g.sky.setWeather(e.weather, 0); }
     rules.begin(e, again); this.seen.add(e.id); this.live = true;
-    if (rules.grid) { this.launched = false; this.rate = again ? QUICK : 1; this.t = again ? 0 : INTRO; v.phase = again ? 'countdown' : 'intro'; v.countdown = COUNT; } else v.phase = 'play';
+    this.fromRoam = false; if (rules.grid) { this.launched = false; this.rate = again ? QUICK : 1; this.t = again ? 0 : INTRO; v.phase = again ? 'countdown' : 'intro'; v.countdown = COUNT; } else v.phase = 'play';
   }
+  /** startRun() resets every system just before start(). A run that was still going is closed here, while its score can still be read. */
+  reset(): void { if (!this.live) return; this.fromRoam = this.event.id === FREE; this.leave(); }
   /** Leaves the run without results (menu, or a restart half way). What was earned by breaking things is still paid. */
   stop(): void { if (this.live) this.leave(); this.view.phase = 'results'; }
   private leave(): void {
@@ -111,7 +114,7 @@ export class Modes implements IModes {
     if (this.opening) { const o = this.opening; this.opening = null; this.say(o.cue, o.tone); }
     if (v.phase === 'intro') { this.pin(dt, 0); if ((this.t -= dt) <= 0 || g.input.pressed('confirm') || g.input.pressed('bank') || this.pressed()) this.lights(); return; }
     if (v.phase === 'countdown') { this.count(dt); return; }
-    if (v.phase === 'outro') { this.honour.step(dt); this.cur.step(dt); return; }
+    if (v.phase === 'outro') { if (this.honour.mode !== 'off') this.honour.step(dt); this.cur.step(dt); return; }
     if (v.phase !== 'play') return;
     v.timeUsed += dt; if (this.heldN) this.pin(dt, v.timeUsed); if (!this.launched) this.lateStart();
     const L = this.event.later; if (L && !this.turned && v.timeUsed > L.at) { this.turned = true; g.sky.setWeather(L.weather, 14); this.say('weather', 'cool', 2); }

@@ -1,4 +1,4 @@
-/** LAP OF HONOUR: when the flag has dropped the car drives itself, sideways where it can, until you press something. */
+/** LAP OF HONOUR: when the flag has dropped the car drives itself, sideways where it can, until the next run. In menus it stands still. */
 import type { Vehicle } from '../core/types';
 import type { Game } from '../core/contracts';
 import type { Track, Where } from '../rivals/course';
@@ -15,8 +15,8 @@ export class Honour {
   park(): void { if (this.mode !== 'off') this.mode = 'park'; }
   stop(): void { this.mode = 'off'; this.track = null; this.at = null; }
   step(dt: number): void {
-    const g = this.g, v = g.vehicles.player; if (this.mode === 'off' || !v) return; this.t += dt; let steer = 0, throttle = 0, brake = 0, drift = false;
-    if (this.mode === 'park' || v.wrecked) { brake = v.fwdSpeed > 1.5 ? 0.6 : 0; }
+    const g = this.g, v = g.vehicles.player; if (!v) return; this.t += dt; let steer = 0, throttle = 0, brake = 0, drift = false;
+    if (this.mode === 'off' || this.mode === 'park' || v.wrecked) { brake = v.fwdSpeed > 1.5 ? 0.6 : 0; } // never brake at a standstill: that is reverse gear
     else if (this.mode === 'donut') { // a big smoky circle on the spot
       drift = v.speed > 4 && v.speed < 15; steer = 1; throttle = v.speed < 11 ? 1 : 0.2; brake = v.speed > 20 ? 0.8 : 0;
     } else {

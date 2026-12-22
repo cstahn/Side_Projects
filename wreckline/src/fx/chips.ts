@@ -37,7 +37,7 @@ const FRAG = /* glsl */`
     vec3 V=normalize(cameraPosition-vW), N; float r=length(vQ);
     if(vT==${C.FRUIT}||vT==${C.RUBBLE}){ vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); vec2 q=vQ; if(vT==${C.RUBBLE}) q=(floor(vQ*1.6+vS*3.)+.5-vS*3.)/1.6; N=normalize(rt*q.x+up*q.y+V*sqrt(max(.08,1.-dot(q,q)))); }
     else { N=normalize(vN); if(dot(N,V)<0.) N=-N; }
-    float d=dot(N,vDir); vec3 light=vAmb+vL*max(.10,.35+.75*d); vec3 c=vC*light;
+    float d=dot(N,vDir); vec3 light=vAmb*1.9+uSkyHor*.5+vL*max(.34,.55+.75*d); vec3 c=vC*light;
     /* what the little mirror sees: lamps where the reflected ray meets the street light, or the sky */
     vec3 R=reflect(-V,N); vec3 lamp=lampAt(vW.xz+R.xz*min(5./max(abs(R.y),.15),20.)).rgb*uLampK*uNight; float sp=pow(max(0.,dot(R,normalize(vDir+vec3(0.,.001,0.)))),24.);
     if(vT==${C.GLASS}) c=vC*(light*.30+mix(uSkyHor,uSkyTop,max(R.y,0.))*.5)+(lamp*1.4+vL*.25)*vC+vL*sp*7.;

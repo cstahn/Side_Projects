@@ -48,7 +48,7 @@ export class Hud {
   private dmg = el('div', 'dmg'); private dmgOn: Flag; private dmgBad: Flag; private panels: { p: number; e: SVGElement; s: number }[] = []; private dmgBar: Bar;
   // centre
   private call = el('div', 'callout'); private cA: Txt; private cB: Txt; private callQ: { a: string; b: string; tone: Tone }[] = []; private callLeft = 0; private lastCall = ''; private lastCallAt = 0;
-  private count = el('div', 'count'); private cntT: Txt; private cnt = -1; private wasCount = false;
+  private count = el('div', 'count'); private cntT: Txt; private cnt = -1; private wasCount = false; private countLeft = 0;
   private intro = el('div', 'intro'); private inA: Txt; private inB: Txt; private inC: Txt; private introOn: Flag;
   private hintBox = el('div', 'hint'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag;
   private toast = el('div', 'toast'); private tA: Txt; private tB: Txt; private tQ: { a: string; b: string; cls: string; ms: number }[] = []; private tLeft = 0;
@@ -70,7 +70,7 @@ export class Hud {
     const ob = el('span'); this.obj.append(icon('diamond'), ob); this.objT = new Txt(ob); this.objOn = new Flag(this.obj, 'on');
     for (let i = 0; i < 8; i++) {
       const a = el('b'), c = el('i', 'chip'), b = el('span'), d = el('em'), r = el('div', 'st', a, c, b, d); this.stand.append(r);
-      this.rows.push({ root: r, pl: new Txt(a), nm: new Txt(b), v: new Txt(d), you: new Flag(r, 'you'), out: new Flag(r, 'gone'), vis: new Flag(r, 'on'), id: -1, y: -1, c: -1 });
+      this.rows.push({ root: r, pl: new Txt(a), nm: new Txt(b), v: new Txt(d), you: new Flag(r, 'you'), out: new Flag(r, 'gone'), vis: new Flag(r, 'on'), id: NaN, y: -1, c: -1 });
     }
     this.standOn = new Flag(this.stand, 'on');
     // --- score and system buttons
@@ -97,22 +97,30 @@ export class Hud {
     const t1 = el('b'), t2 = el('span'); this.toast.append(t1, t2); this.tA = new Txt(t1); this.tB = new Txt(t2);
     const p1 = el('span'), p2 = el('span'); this.pfc.width = 90; this.pfc.height = 22; this.perf.append(this.pfc, p1, p2); this.pfA = new Txt(p1); this.pfB = new Txt(p2); this.perfOn = new Flag(this.perf, 'on');
 
-    const inst = el('div', 'inst', this.dmg, el('div', 'gauge', this.gauge.s.c));
+    const inst = el('div', 'inst', el('div', 'gauge', this.gauge.s.c));
     this.root.append(this.marks.root, el('div', 'h-tl', this.mapBtn, el('div', 'h-tlc', this.race, this.obj)), this.stand, this.pot.root,
-      el('div', 'h-tr', this.scoreBox, el('div', 'sys', this.resetBtn, this.pauseBtn)), this.hornBtn, this.task, inst, this.trig, this.power, this.call, this.count, this.intro, this.hintBox, this.toast, this.perf);
+      el('div', 'h-tr', this.scoreBox, el('div', 'sys', this.resetBtn, this.pauseBtn)), this.hornBtn, this.task, this.dmg, inst, this.trig, this.power, this.call, this.count, this.intro, this.hintBox, this.toast, this.perf);
     this.wreckedF = new Flag(this.root, 'is-wrecked');
-    for (const [b, act] of [[this.pauseBtn, 'pause'], [this.resetBtn, 'reset'], [this.hornBtn, 'horn'], [this.power, 'powerup'], [this.trig, 'mayhem']] as const) {
+    // buttons that open a screen act when the finger lifts, otherwise the lift would press whatever the new screen puts there
+    this.release(this.pauseBtn, () => press('pause'));
+    for (const [b, act] of [[this.resetBtn, 'reset'], [this.hornBtn, 'horn'], [this.power, 'powerup'], [this.trig, 'mayhem']] as const) {
       b.type = 'button'; b.tabIndex = -1;
       b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(act); punch(b, 0.9, 160); });
     }
     this.mapBtn.type = 'button'; this.mapBtn.tabIndex = -1;
     this.wire();
   }
+  /** Press on lift, cancelled by sliding off. Works while other fingers are down (a plain click does not on iOS). */
+  release(b: HTMLElement, act: () => void): void {
+    let id = -1; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; punch(b, 0.9, 160); });
+    b.addEventListener('pointerup', (e) => { if (e.pointerId !== id) return; id = -1; const r = b.getBoundingClientRect(); if (e.clientX > r.left - 12 && e.clientX < r.right + 12 && e.clientY > r.top - 12 && e.clientY < r.bottom + 12) act(); }); b.addEventListener('pointercancel', () => { id = -1; });
+  }
   private kbds: { e: HTMLElement; t: Txt; a: InputAction }[] = [];
   private kbd(a: InputAction): HTMLElement { const e = el('kbd'); this.kbds.push({ e, t: new Txt(e), a }); return e; }
 
   private wire(): void {
-    const e = this.g.events;
+    const e = this.g.events, buzz = (k: number, ms: number) => this.g.haptics.pulse(k, ms);
+    e.on('chainBank', (x) => buzz(x.auto ? 0.3 : 0.6, 40)); e.on('chainLost', () => buzz(0.9, 90)); e.on('chainSaved', () => buzz(0.8, 60)); e.on('mayhem', () => buzz(0.35, 20));
     e.on('chainAction', (x) => this.pot.action(x));
     e.on('chainBank', (x) => {
       const full = x.pot * x.mult, share = x.auto ? 0.5 : 1, n = x.total > 0 && x.total <= full * 1.02 ? x.total : full * share;
@@ -135,7 +143,7 @@ export class Hud {
 
   layout(L: Layout): void {
     this.L = L; this.marks.w = L.w; this.marks.h = L.h; this.marks.panel.x = L.l + 215 * L.u; this.marks.panel.y = (L.touch ? 212 : 190) * L.u;
-    this.gauge.resize(Math.round(L.u * (L.touch ? 132 : 204))); this.map.resize(Math.round(L.u * (L.touch ? 96 : 148)));
+    this.gauge.resize(Math.round(L.u * (L.touch ? 132 : 168))); this.map.resize(Math.round(L.u * (L.touch ? 96 : 128)));
   }
   setDevice(d: Game['input']['device']): void {
     if (d === this.device) return; this.device = d;
@@ -151,7 +159,7 @@ export class Hud {
     this.playCall({ a, b, tone });
   }
   private playCall(c: { a: string; b: string; tone: Tone }): void {
-    this.call.className = 'callout t-' + c.tone + (c.a.length > 15 ? ' long' : ''); this.cA.set(c.a); this.cB.set(c.b); this.callLeft = 1.15;
+    this.call.className = 'callout t-' + c.tone + (c.a.length > 15 ? ' long' : ''); this.cA.set(c.a); this.cB.set(c.b); this.callLeft = 1.24;
     anim(this.call, [
       { transform: 'translateX(-50%) scale(2.1)', opacity: 0 }, { transform: 'translateX(-50%) scale(.96)', opacity: 1, offset: 0.11 }, { transform: 'translateX(-50%) scale(1)', opacity: 1, offset: 0.17 },
       { transform: 'translateX(-50%) scale(1.03)', opacity: 1, offset: 0.82, easing: 'cubic-bezier(.6,0,1,.6)' }, { transform: 'translateX(-30%) scale(1.06) skewX(-24deg)', opacity: 0 },
@@ -191,8 +199,9 @@ export class Hud {
       this.scoreNum.set((v.mode === 'pileup' ? '$' : '') + commas(this.shownScore));
     }
     // --- queues
-    if (this.callLeft > 0) { this.callLeft -= dt; if (this.callLeft <= 0.35 && this.callQ.length) this.playCall(this.callQ.shift()!); }
-    if (this.tLeft > 0) { this.tLeft -= dt; if (this.tLeft <= 0) this.nextToast(); }
+    if (this.callLeft > 0) { this.callLeft -= dt; if (this.callLeft <= 0.35 && this.callQ.length) this.playCall(this.callQ.shift()!); else if (this.callLeft <= 0) this.stop(this.call); }
+    if (this.countLeft > 0 && (this.countLeft -= dt) <= 0) this.stop(this.count);
+    if (this.tLeft > 0) { this.tLeft -= dt; if (this.tLeft <= 0) { this.stop(this.toast); this.nextToast(); } }
     // --- countdown
     const counting = v.phase === 'countdown' && v.countdown > 0;
     if (counting) { const c = Math.ceil(v.countdown); if (c !== this.cnt && c <= 3) { this.cnt = c; this.playCount(String(c), false); } this.wasCount = true; }
@@ -214,7 +223,10 @@ export class Hud {
     this.slow -= dt; if (this.slow <= 0) { this.slow = 0.12; this.slowUpdate(); }
     if (g.settings.v.fps) this.graph(dt);
   }
+  /** Messages end on the interface clock as well, so stepping the game by hand never leaves old ones on screen. */
+  private stop(e: HTMLElement): void { for (const a of e.getAnimations?.() ?? []) a.cancel(); }
   private playCount(t: string, go: boolean): void {
+    this.countLeft = go ? 0.92 : 0.98; if (go) { if (this.callLeft > 0.7) this.stop(this.call); this.callLeft = 0.9; }        // GO has the middle of the screen to itself for a moment
     this.cntT.set(t); this.count.classList.toggle('go', go);
     anim(this.count, go
       ? [{ transform: 'translate(-50%,-50%) scale(.5)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1.25)', opacity: 1, offset: 0.2 }, { transform: 'translate(-50%,-50%) scale(1.3)', opacity: 1, offset: 0.55 }, { transform: 'translate(-50%,-50%) scale(2.6)', opacity: 0 }]
@@ -260,6 +272,7 @@ export class Hud {
       this.tT.set(t.title.toUpperCase()); this.tH.set(t.hint); this.tC.set(clock(t.timeLeft)); this.tHot.set(t.timeLeft < 6); this.tBar.set(t.goal > 0 ? t.progress / t.goal : 0);
       const n = t.goal > 1 && t.goal < 1000 && Number.isInteger(t.goal); this.tNumOn.set(!n); if (n) this.tN.set(`${Math.floor(t.progress)}/${t.goal}`);
     }
+    const u = this.L.u; this.marks.left = this.L.l + (show ? 196 : 40) * u; this.marks.right = this.L.r + (t || !this.L.touch ? 222 : 40) * u;
     // damage
     const hurt = P.health < 0.985; this.dmgOn.set(hurt); this.dmgBad.set(P.health < 0.35); this.dmgBar.set(P.health);
     for (const q of this.panels) {

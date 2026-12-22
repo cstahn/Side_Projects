@@ -11,7 +11,7 @@ Writes public/assets/tex/layers.bin (all layers), src/render/layers.ts (names, s
 layers.bin: 'WLT1', uint32 header length, JSON header, then WebP images. Each layer has four greyscale planes stored apart, so alpha is never premultiplied and
 colours never lose resolution. A plane is either a number (constant) or [offset, length]. Pictures are stored as Y, Cb, Cr, A. Rows run bottom to top, ready for v up.
 """
-import io, json, sys, time
+import hashlib, io, json, pickle, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from wltex import *
 import surfaces, facades, shops, signs, cutouts
@@ -65,13 +65,19 @@ def webp(plane, q):
     return best
 def ycc(a): r, g, b = a[..., 0], a[..., 1], a[..., 2]; y = .299 * r + .587 * g + .114 * b; return np.stack([y, .5 + (b - y) * .564, .5 + (r - y) * .713, a[..., 3]], -1)
 def encode(name):
-    t = next(t for t in T if t[0] == name); a, _ = load(name); a = np.round(sat(a) * 255) / 255; out = []
+    """WebP planes of one layer, remembered until the drawing or its quality changes"""
+    t = next(t for t in T if t[0] == name); a, _ = load(name); key = hashlib.md5(a.astype(np.float32).tobytes() + repr((t[2], t[7])).encode()).hexdigest(); memo = f'{CACHE}/enc_{name}.pkl'
+    if os.path.exists(memo):
+        with open(memo, 'rb') as f: k, out = pickle.load(f)
+        if k == key: return name, out
+    a = np.round(sat(a) * 255) / 255; out = []
     if t[2] == P:
         a = ycc(a)
     a = a[::-1]
     for i in range(4):
         p = a[..., i]; lo, hi = float(p.min()), float(p.max())
         out.append(round(lo, 4) if hi - lo < 1.5 / 255 else webp(p, t[7][i] or 60))
+    with open(memo, 'wb') as f: pickle.dump((key, out), f)
     return name, out
 
 # ------------------------------------------------------------------ tables

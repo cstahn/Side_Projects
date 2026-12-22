@@ -51,10 +51,10 @@ const FRAG = /* glsl */`
   precision highp float; uniform sampler2D uIcons; uniform float uTime, uFogDen; varying vec2 vQ; varying vec3 vC, vN, vW; flat varying float vPart; varying float vPop; flat varying float vCell;
   void main(){
     float air=exp(-pow(distance(vW,cameraPosition)*uFogDen,1.25)); vec3 c=vec3(0.); float a=0.; int part=int(vPart+.5);
-    if(part==0){ float r=length(vQ), an=atan(vQ.y,vQ.x); c=vC*(smoothstep(.07,.0,abs(r-.78))*step(.3,fract(an*.9549+uTime*.5))*1.8+pow(max(0.,1.-r),1.5)*.75); }
-    else if(part==1){ float y=vQ.y*.5+.5; c=vC*(exp(-abs(vQ.x)*7.)*1.1+exp(-abs(vQ.x)*2.6)*.16)*pow(1.-y,1.5)*smoothstep(1.,.86,abs(vQ.x)); }
-    else if(part==2){ vec3 V=normalize(cameraPosition-vW); float nv=abs(dot(normalize(vN),V)), rim=pow(1.-nv,2.); float scan=smoothstep(.86,1.,sin(vW.y*7.-uTime*5.)); c=vC*(rim*2.6+.30+scan*.5)+vec3(1.)*pow(rim,4.)*1.2; a=.42; c+=vC*vPop*3.; }
-    else { vec2 uv=(vec2(mod(vCell,${CELLS}.),floor(vCell/${CELLS}.))+vec2(vQ.x*.5+.5,.5-vQ.y*.5))/vec2(${CELLS}.,3.); vec4 t=texture2D(uIcons,uv); float on=max(t.r,t.g); c=(vec3(1.)*t.r+mix(vC,vec3(1.),.12)*t.g*1.5)*2.3; a=on; if(on<.02) discard; }
+    if(part==0){ float r=length(vQ), an=atan(vQ.y,vQ.x); c=vC*(smoothstep(.07,.0,abs(r-.78))*step(.3,fract(an*.9549+uTime*.5))*.95+pow(max(0.,1.-r),1.5)*.28); }
+    else if(part==1){ float y=vQ.y*.5+.5; c=vC*(exp(-abs(vQ.x)*7.)*.7+exp(-abs(vQ.x)*2.6)*.06)*pow(1.-y,1.5)*smoothstep(1.,.86,abs(vQ.x)); }
+    else if(part==2){ vec3 V=normalize(cameraPosition-vW); float nv=abs(dot(normalize(vN),V)), rim=pow(1.-nv,2.); float scan=smoothstep(.86,1.,sin(vW.y*7.-uTime*5.)); c=vC*(rim*1.25+.10+scan*.18)+vec3(1.)*pow(rim,4.)*.5; a=.5; c+=vC*vPop*1.5; }
+    else { vec2 uv=(vec2(mod(vCell,${CELLS}.),floor(vCell/${CELLS}.))+vec2(vQ.x*.5+.5,.5-vQ.y*.5))/vec2(${CELLS}.,3.); vec4 t=texture2D(uIcons,uv); float on=max(t.r,t.g); c=(vec3(1.)*t.r+mix(vC,vec3(1.),.12)*t.g*1.3)*1.1; a=on; if(on<.02) discard; }
     gl_FragColor=vec4(c*air,a*air);
   }`;
 
@@ -92,10 +92,12 @@ export class Pickups {
     const mat = new THREE.ShaderMaterial({ name: 'pickups', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: U.uTime, uFogDen: U.uFogDen, uIcons: { value: iconTexture() }, uTint: { value: RARITY_COLOR.map((c) => new THREE.Color(c)) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(geo, mat); this.mesh.name = 'pickups'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 16; this.mesh.visible = false; g.gfx.reflect(this.mesh);
   }
+  /** What fits here: no RUSH HOUR where there is no traffic. */
+  private pick(not?: string): PowerId { let id = roll(this.g.rng, not); for (let i = 0; i < 6 && id === 'rushhour' && !(this.g.traffic.count > 0 || this.g.traffic.density > 0.2); i++) id = roll(this.g.rng, not); return id; }
   /** Use these places instead of the road network (arena, tests). null = back to the roads. */
   place(points: V3[] | null): void { this.own = !!points; this.src = null; if (points) this.build(points); }
-  private build(points: V3[]): void { this.pads.length = 0; points.forEach((p, i) => this.pads.push({ pos: { x: p.x, y: p.y, z: p.z }, id: roll(this.g.rng), up: true, wait: 0, pop: 1, phase: (i * 0.618) % 1 })); }
-  reset(): void { for (const p of this.pads) { p.up = true; p.wait = 0; p.pop = 1; p.id = roll(this.g.rng); } this.ring = false; }
+  private build(points: V3[]): void { this.pads.length = 0; points.forEach((p, i) => this.pads.push({ pos: { x: p.x, y: p.y, z: p.z }, id: this.pick(), up: true, wait: 0, pop: 1, phase: (i * 0.618) % 1 })); }
+  reset(): void { for (const p of this.pads) { p.up = true; p.wait = 0; p.pop = 1; p.id = this.pick(); } this.ring = false; }
   /** Pile-Up is one crash, not a race: no capsules there. */
   private get on(): boolean { return this.enabled && this.g.modes?.view?.mode !== 'pileup'; }
   /** Two rings around the middle of the starting field, wherever the arena is. */
@@ -107,7 +109,7 @@ export class Pickups {
   fixed(dt: number): void {
     const { g } = this; if (!this.on) return;
     if (!this.own) { if (g.modes?.view?.mode === 'arena') { if (!this.ring) this.arena(); } else if (this.src !== g.world.lanes) { this.src = g.world.lanes; this.build(layout(g.world)); } }
-    for (const p of this.pads) if (!p.up) { p.wait -= dt; if (p.wait <= 0) { p.up = true; p.pop = 0; p.id = roll(g.rng, p.id); } } else if (p.pop < 1) p.pop = Math.min(1, p.pop + dt * 3);
+    for (const p of this.pads) if (!p.up) { p.wait -= dt; if (p.wait <= 0) { p.up = true; p.pop = 0; p.id = this.pick(p.id); } } else if (p.pop < 1) p.pop = Math.min(1, p.pop + dt * 3);
     if (!g.playing) return;
     for (const v of g.vehicles.list) {
       if (v.kind === 'traffic' || v.wrecked) continue; const rx = REACH + v.def.half.x * v.mods.scale * 0.5, step = v.speed * dt;

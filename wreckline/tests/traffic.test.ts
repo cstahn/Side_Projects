@@ -85,6 +85,11 @@ describe('crashes', () => {
     b.g.physics.explode({ x: 0, y: 0, z: -430 }, 12, 14, 1); b.step(20); const moods = new Set(T.pods.map((p) => (p.loose ? 'loose' : p.mood))); expect(moods.size).toBeGreaterThanOrEqual(3); expect(honks).toBeGreaterThan(0);
     b.step(90); expect(T.pods.some((p, i) => p.v.speed > calm[i] + 2)).toBe(true); expect(T.pods.some((p, i) => p.v.speed < calm[i] - 5)).toBe(true); b.step(9 * 60); expect(T.pods.every((p) => p.mood === 'calm' || p.loose)).toBe(true);
   }, 60_000);
+  test('hunt: pods leave their lane to ram somebody, then go back to normal driving', async () => {
+    const b = await bench(street(2), { seed: 3, player: { x: 14, y: 0, z: -420 } }), T = b.traffic; T.streaming = false; const L = roadLanes(b), ps = [0, 1, 2, 3].map((i) => T.place('sedan', L[i % 2].id, 330 - i * 20)); b.step(30); let rams = 0; b.events.on('impact', (e) => { if (e.a.kind === 'player' || e.b?.kind === 'player') rams++; });
+    for (const p of ps.slice(0, 3)) expect(T.hunt(p.v, b.player, 6)).toBe(true); expect(T.hunt(b.player, ps[0].v, 5)).toBe(false); b.step(8 * 60); expect(rams).toBeGreaterThan(0); expect(ps[3].v.pos.z).toBeLessThan(-300);
+    b.step(25 * 60); expect(ps.filter((p) => !p.loose).every((p) => Math.abs(p.lat) < 1 || p.offT !== 0)).toBe(true); expect(ps.some((p) => !p.loose && p.v.speed > 5)).toBe(true);
+  }, 60_000);
   test('a parked player gets honked at and passed', async () => {
     const b = await bench(street(1), { seed: 9, player: { x: 2, y: 0, z: -400 } }), T = b.traffic; T.streaming = false; let honks = 0; b.events.on('honk', () => honks++); const L = roadLanes(b), back = roadLanes(b, false);
     const ps = [0, 1, 2].map((i) => T.place('sedan', L[0].id, 330 - i * 20)); for (let i = 0; i < 6; i++) T.place('taxi', back[0].id, 440 - i * 24); b.step(50 * 60); expect(honks).toBeGreaterThan(0); expect(ps.filter((p) => p.v.pos.z < -410).length).toBeGreaterThanOrEqual(2);
@@ -127,6 +132,10 @@ describe('around the player', () => {
     const t = performance.now(); T.reset(); expect(T.count).toBe(0); expect(b.g.vehicles.list.length).toBe(1); b.step(1); expect(performance.now() - t).toBeLessThan(100); expect(T.count).toBeGreaterThan(20);
     T.setEnabled(false); b.step(5); expect(T.count).toBe(0); T.setEnabled(true); b.step(2); expect(T.count).toBeGreaterThan(20); T.density = 0.3; b.g.vehicles.place(b.player, { x: 2, y: 0, z: 330 }, 0, 0, true); b.step(20 * 60); expect(T.count).toBeLessThanOrEqual(10);
     T.density = 1.5; b.step(20 * 60); expect(T.count).toBeGreaterThan(28); expect(T.count).toBeLessThanOrEqual(39);
+  }, 60_000);
+  test('hands off when somebody else removes a pod and the car is used again', async () => {
+    const b = await bench(cityGrid(5), { blocks: blocksOf(5), seed: 6, player: { x: 302, y: 0, z: 330 } }), T = b.traffic; b.step(30); T.streaming = false; const n = T.count, car = T.pods[3].v; b.g.vehicles.despawn(car);
+    const r = b.g.vehicles.spawn(car.def.id, 'rival', { x: 75, y: 0, z: 75 }, 1, { speed: 0 }); expect(r).toBe(car); b.step(2); expect(T.count).toBe(n - 1); b.step(120); expect(r.speed).toBeLessThan(0.5); expect(Math.hypot(r.pos.x - 75, r.pos.z - 75)).toBeLessThan(1); T.reset(); expect(b.g.vehicles.byId(r.id)).toBe(r);
   }, 60_000);
   test('26 cars cost under 0.4 ms per step', async () => {
     const b = await bench(cityGrid(), { blocks: blocksOf(), seed: 3 }); b.step(600); const all: number[] = []; b.step(1800, () => all.push(b.traffic.ms)); all.sort((x, y) => x - y); expect(b.traffic.count).toBeGreaterThan(22);

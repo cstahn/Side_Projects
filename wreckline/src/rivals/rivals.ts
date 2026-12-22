@@ -26,6 +26,7 @@ import { Voices, type FeedItem } from './voice';
 export interface Rivals extends IRivals {
   readonly list: readonly Rival[]; tier: Tier; /** How many turn up by themselves in free roam. */ visitors: number; referee: boolean; readonly feed: readonly FeedItem[]; readonly track: Track | null; readonly mode: FieldMode;
   setCourse(c: Course | null, track?: Track): void; setArena(centre: V3, radius: number, walled?: boolean): void;
+  readonly arena: { readonly x: number; readonly z: number; readonly r: number; readonly streets: boolean };
   /** Seconds between two cars at the same spot on the course; + = b is behind a. */ gap(a: ActorId, b: ActorId): number;
   /** JS time of the last step, ms. */ readonly ms: number;
 }
@@ -39,7 +40,7 @@ class You implements Racer { at!: Where; finished = false; fresh = 0; place = 1;
 class RivalSystem implements Rivals, Field {
   readonly id = 'rivals'; readonly list: Rival[] = []; tier_: Tier = 'normal'; visitors = 2; referee = false; ms = 0;
   track: Track | null = null; mode: FieldMode = 'roam'; readonly racers: Racer[] = []; readonly voices: Voices; readonly hazards: Hazard[] = []; clock = 0; truce = 3.5; running = false; waiting = false;
-  readonly arena = { x: 0, z: 0, r: 60, walled: false }; readonly ray = { o: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: -1 } };
+  readonly arena = { x: 0, z: 0, r: 60, walled: false, streets: false }; readonly ray = { o: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: -1 } };
   private you: You; private frame = 0; private byV = new Map<Vehicle, Racer>(); private yours: Vehicle | null = null; private marks = new Map<ActorId, Float32Array>(); private done = 0; private spoke = false; private roamT = 5; private tmp: V3 = { x: 0, y: 0, z: 0 }; private own = false; private lastYou = 0; private wreckAt = new Map<Rival, number>(); private hopeT = new Map<Rival, number>();
 
   constructor(readonly g: Game) {
@@ -58,19 +59,22 @@ class RivalSystem implements Rivals, Field {
 
   // ------------------------------------------------------------------ setting up
   setCourse(c: Course | null, track?: Track): void { this.track = c ? track ?? new Track(c) : null; this.track?.prepare(); }
-  setArena(c: V3, radius: number, walled = true): void { this.arena.x = c.x; this.arena.z = c.z; this.arena.r = radius; this.arena.walled = walled; }
+  setArena(c: V3, radius: number, walled = true): void { this.arena.x = c.x; this.arena.z = c.z; this.arena.r = radius; this.arena.walled = walled; this.streets(c.y); }
+  private streets(y: number): void { const n = this.g.world?.nearestLane?.({ x: this.arena.x, y, z: this.arena.z }, 25); this.arena.streets = !!n; }
 
   spawnGrid(keys: string[], grid: SpawnPoint[]): void {
     this.drop(); const g = this.g, T = this.track; this.mode = T ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.done = 0; this.voices.reset(); this.hazards.length = 0; this.marks.clear(); this.own = false;
-    if (this.mode === 'arena') { let x = 0, z = 0, n = 0; for (const s of grid) { x += s.pos.x; z += s.pos.z; n++; } this.arena.x = x / (n || 1); this.arena.z = z / (n || 1); this.arena.r = 60; }
+    if (this.mode === 'arena') { let x = 0, z = 0, n = 0; for (const s of grid) { x += s.pos.x; z += s.pos.z; n++; } this.arena.x = x / (n || 1); this.arena.z = z / (n || 1); this.arena.r = 60; this.streets(grid[0]?.pos.y ?? 0); }
     for (let i = 0; i < keys.length && i < 8 && i < grid.length; i++) this.enter(keys[i], grid[i], 0, i);
     this.you.finished = false; this.you.fresh = 0; if (T) { this.you.at = T.start(this.you.v.pos); this.behindLine(this.you.at); this.lay(1); for (const r of this.list) this.lay(r.id); }
     this.count(); this.order();
   }
   private enter(key: string, at: SpawnPoint, speed: number, i: number): Rival {
-    const g = this.g, d = driverOf(key), id = 2 + i, r = new Rival(this, d, id, i), T = this.track, car = g.vehicles.defs[d.car] ? d.car : Object.keys(g.vehicles.defs)[0], v = g.vehicles.spawn(car, 'rival', at.pos, at.heading, { id, paint: d.paint, paint2: d.paint2, glow: d.glow, speed });
+    const g = this.g, d = driverOf(key), id = 2 + i, r = new Rival(this, d, id, i), T = this.track, car = this.carFor(d.car), v = g.vehicles.spawn(car, 'rival', at.pos, at.heading, { id, paint: d.paint, paint2: d.paint2, glow: d.glow, speed });
     v.boost = START_BOOST * v.boostMax; if (T) { r.at = T.start(v.pos); this.behindLine(r.at); } r.begin(v); if (T) { r.take(T.strip(-1)); r.pilot.shift = clamp(r.at.side - r.at.strip.read(r.pilot.line.side, r.at.s), -14, 14); } this.list.push(r); this.byV.set(v, r); return r;
   }
+  /** The driver's own car, or the starter while its model does not exist yet. */
+  private carFor(id: string): string { const A = this.g.assets, D = this.g.vehicles.defs; return D[id] && (!A?.has || A.has(id)) ? id : D.rivet ? 'rivet' : Object.keys(D)[0]; }
   /** Cars on the grid have not started their first lap, even when the grid is drawn a little past the line. */
   private behindLine(w: Where): void { const T = this.track!; if (T.course.closed && w.total > 0 && w.total < 60) return; if (w.total > T.len / 2) T.jump(w, w.total - T.len); }
   private lay(id: ActorId): void { const T = this.track!; this.marks.set(id, new Float32Array(Math.ceil(T.distance / MARK) + 3).fill(-1)); }
@@ -92,7 +96,7 @@ class RivalSystem implements Rivals, Field {
     const A = this.racerOf(a), B = this.racerOf(b); if (!A && !B) return; const ra = A?.rival ?? null, rb = B?.rival ?? null;
     if (ra && !B) { if (force > 0.35) ra.earn(120 * force); return; } if (rb && !A) return; if (!A || !B) return;
     const aMeant = !!ra?.fight.on && ra.fight.target === b, bMeant = !!rb?.fight.on && rb.fight.target === a;
-    if (aMeant) ra!.fight.touched(force, false); if (bMeant) rb!.fight.touched(force, false); if (force < 0.12 || speed < 2) return;
+    if (aMeant) ra!.fight.touched(force, false); if (bMeant) rb!.fight.touched(force, false); if (this.mode === 'arena') { ra?.bowl.touched(b, force, b.wrecked); rb?.bowl.touched(a, force, a.wrecked); } if (force < 0.12 || speed < 2) return;
     // whose fault was it? The one who meant it, otherwise the one who ran into the other
     const guilty = aMeant ? A : bMeant ? B : A, hurt = guilty === A ? B : A; if (guilty.rival) guilty.rival.earn(200 * force);
     if (hurt.rival) hurt.rival.hit(guilty, force, false); else if (guilty.rival && force > 0.3 && !aMeant && !bMeant) guilty.rival.speak('hitYou');
@@ -159,14 +163,17 @@ class RivalSystem implements Rivals, Field {
   private clearAt(p: V3, me: Vehicle, room: number): boolean { for (const o of this.g.vehicles.list) if (o !== me) { const d = Math.hypot(o.pos.x - p.x, o.pos.z - p.z); if (d < room || (o.kind === 'player' && d < 22)) return false; } return true; }
   /** Rolling again at the speed the player gets, some way behind where it went wrong, and not in front of the camera. */
   private back(r: Rival, wrecked: boolean): void {
-    const T = this.track, v = r.vehicle, g = this.g, p = this.tmp; r.stats.resets++; this.hopeT.delete(r); let heading = 0, ok = false;
+    const T = this.track, v = r.vehicle, g = this.g, p = this.tmp; this.hopeT.delete(r); let heading = 0, ok = false;
     if (T && r.at) {
       const from = Math.min(this.wreckAt.get(r) ?? r.at.total, r.at.total) - (wrecked ? 14 : 6), S = T.strip(-1); let total = from;
       for (let pass = 0; pass < 2 && !ok; pass++) for (let k = 0; k < 12 && !ok; k++) { total = from - k * 13; if (!T.course.closed && total < 4) total = 4; const d = T.course.closed ? ((total % T.len) + T.len) % T.len : clamp(total, 0, T.len), s = S.fromMain(d), half = S.read(S.half, s) - 2.4; for (const side of [0, half * 0.55, -half * 0.55]) { S.place(s, side, p); if (this.clearAt(p, v, 9) && (pass === 1 || !this.seen(p))) { heading = S.heading(s); ok = true; break; } } }
       if (!ok) { if (r.down < DOWN + 3) return; const s = S.fromMain(((total % T.len) + T.len) % T.len); S.place(s, 0, p); heading = S.heading(s); } T.jump(r.at, total);
+    } else if (this.mode === 'arena') { // the emptiest place along the edge, facing the middle
+      let room = -1, bx = 0, bz = 0; const A = this.arena, rad = A.r * 0.78; for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 + r.seat, x = A.x + Math.cos(a) * rad, z = A.z + Math.sin(a) * rad; let d = 60; for (const o of g.vehicles.list) if (o !== v) d = Math.min(d, Math.hypot(o.pos.x - x, o.pos.z - z)); if (d > room) { room = d; bx = x; bz = z; } }
+      p.x = bx; p.z = bz; p.y = g.world.groundY(bx, bz); if (A.streets) { const s = g.world.resetPoint(p, headingOf(A.x - bx, A.z - bz)); p.x = s.pos.x; p.y = s.pos.y; p.z = s.pos.z; } heading = headingOf(A.x - p.x, A.z - p.z);
     } else { const s = g.world.resetPoint(v.pos, headingOf(v.fwd.x, v.fwd.z)); p.x = s.pos.x; p.y = s.pos.y; p.z = s.pos.z; heading = s.heading; if (!this.clearAt(p, v, 6) && r.down < DOWN + 3) { r.down += 0.02; return; } }
-    const y = g.world.groundY(p.x, p.z); if (Number.isFinite(y) && Math.abs(y - p.y) < 6) p.y = y; p.y += 0.05; const boost = v.boost; g.vehicles.place(v, p, heading, ROLL, true); v.boost = Math.max(boost, 0.3 * v.boostMax);
-    this.wreckAt.delete(r); r.down = 0; r.fresh = 2.2; r.calm(); r.pilot.reset(); if (T) r.take(T.strip(-1)); r.bowl.reset(); if (r.at && !T) r.at.strip = null as never; if (wrecked) r.speak('back');
+    const y = g.world.groundY(p.x, p.z); if (Number.isFinite(y) && Math.abs(y - p.y) < 6) p.y = y; p.y += 0.05; r.stats.resets++; const boost = v.boost; g.vehicles.place(v, p, heading, ROLL, true); v.boost = Math.max(boost, 0.3 * v.boostMax);
+    this.wreckAt.delete(r); r.down = 0; r.fresh = 2.2; r.calm(); r.pilot.reset(); if (T) r.take(T.strip(-1)); r.bowl.reset(); r.cruise.stray(); if (wrecked) r.speak('back');
   }
 
   // ------------------------------------------------------------------ free roam: they live here too
@@ -180,6 +187,6 @@ class RivalSystem implements Rivals, Field {
   }
   /** Roamers that the player left behind turn up round another corner. */
   private keepClose(_dt: number): void {
-    const g = this.g; for (const r of this.list) { if (r.cruise.dare > 0 || r.vehicle.wrecked || this.near(r.vehicle) < 340 || this.seen(r.vehicle.pos)) continue; const s = this.somewhere(); if (!s) continue; g.vehicles.place(r.vehicle, s.pos, s.heading, 18, true); r.calm(); r.pilot.reset(); if (r.at) r.at.strip = null as never; break; }
+    const g = this.g; for (const r of this.list) { if (r.cruise.dare > 0 || r.vehicle.wrecked || this.near(r.vehicle) < 340 || this.seen(r.vehicle.pos)) continue; const s = this.somewhere(); if (!s) continue; g.vehicles.place(r.vehicle, s.pos, s.heading, 18, true); r.calm(); r.pilot.reset(); r.cruise.stray(); break; }
   }
 }

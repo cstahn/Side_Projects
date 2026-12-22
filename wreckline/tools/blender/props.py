@@ -23,10 +23,14 @@ class PM(Mesh):
         if LOW:
             bevel = 0; k.pop('cuts', None)
             if st.kind != GLOW and sorted((w, h, d))[1] < .055: return m
+            if 'skip' not in k and not k.get('rx') and not k.get('rz'): k['skip'] = ('-y',)      # nobody sees the underside from afar
         return Mesh.box(m, w, h, d, st, x, y, z, bevel, **k)
     def cyl(m, r, h, st, x=0, y=0, z=0, r2=None, seg=12, bevel=0.0, **k):
         if LOW: seg = 4 if seg <= 6 else max(5, round(seg*.55)); bevel = 0; k.pop('rings', None)
         if LOW and st.kind != GLOW and max(r, r2 or 0, h) < .13: return m
+        if LOW and k.get('axis', 'y') == 'y' and k.get('caps', True) and not k.get('rx') and not k.get('rz'):
+            k['caps'] = False; R_ = r if r2 is None else r2; ph = k.get('phase', 0)
+            if R_ > .06 and st.kind != GLOW: m.raw([(x+R_*cos(ph+2*PI*i/seg), y+h, z+R_*sin(ph+2*PI*i/seg)) for i in range(seg)][::-1], [(0, 0)]*seg, st)
         return Mesh.cyl(m, r, h, st, x, y, z, r2, seg, bevel, **k)
     def ball(m, r, st, x=0, y=0, z=0, seg=10, rings=7, ico=0, **k):
         if LOW: seg = max(4, round(seg*.55)); rings = max(2 if r < .13 else 3, round(rings*.55)); ico = max(1, ico-1) if ico else 0
@@ -206,8 +210,8 @@ def barrier():
     bm = bm_box(w, 0, 0, prof=prof, cuts=(4, 1, 1), bevel=0)
     shards(p, bm, oran, S('#ffb27a', MATTE, .2, smooth=5), [(-.8, .3, .05), (-.35, .75, -.05), (.1, .25, .08), (.45, .8, 0), (.85, .3, -.06)], col, warp=.02)
     for sx in (-1, 1):
-        for i in range(2): p.w.box(.34, .11, .02, STRIP, x=sx*(.27+.52*i), y=.62, z=-.168, rx=.083)
-    a = p.k(); a.box(.17, .1, .13, INK, y=.98, bevel=.02); a.cyl(.10, .055, NAMBER, y=1.18, z=-.0, axis='z', seg=10, bevel=.01); a.cyl(.12, .03, INK, y=1.18, axis='z', z=.01, seg=10)
+        for i in range(2): p.w.panel(.34, .11, STRIP, x=sx*(.27+.52*i), y=.62, z=-.182, rx=.083)
+    a = p.k(); a.box(.17, .1, .13, INK, y=.98, bevel=.02); a.cyl(.10, .055, NAMBER, y=1.18, z=-.0, axis='z', seg=10, bevel=.01); LOW or a.cyl(.12, .03, INK, y=1.18, axis='z', z=.01, seg=10)
     return p
 
 def barrel():
@@ -263,8 +267,9 @@ def bench():
     return p
 
 def bollard():
-    p = Prop('bollard', .015); a = p.k(); b = p.k(); s = 10; y = S('#ffb81c', MATTE, .6, smooth=50); k = S('#1d1a28', MATTE, .5, smooth=50)
+    p = Prop('bollard', .015); a = p.k(); b = p.k(); s = 9; y = S('#ffb81c', MATTE, .6, smooth=50); k = S('#1d1a28', MATTE, .5, smooth=50)
     a.cyl(.19, .05, IRON, seg=s); a.cyl(.125, .25, y, y=.05, seg=s, caps=False); a.cyl(.125, .18, k, y=.30, seg=s, caps=False); b.cyl(.125, .18, y, y=.48, seg=s, caps=False); b.cyl(.127, .13, STRIP, y=.66, seg=s, caps=False)
+    if LOW: b.cyl(.13, .34, y, y=.70, seg=s, caps=False); b.cyl(.14, .08, NAMBER, y=.92, seg=s, caps=False); b.ball(.14, y, y=1.0, seg=8, rings=5, sy=.4); return p
     b.cyl(.125, .13, k, y=.79, seg=s, caps=False); b.cyl(.14, .05, NAMBER, y=.92, seg=s, caps=False); b.ball(.14, y, y=.97, seg=s, rings=4, sy=.5)
     a.torn.cyl(.11, .01, TORN, y=.475, seg=s); b.torn.cyl(.11, .01, TORN, y=.475, seg=s)
     return p
@@ -283,7 +288,15 @@ def bush():
     return p
 
 def crate():
-    p = Prop('crate', .01); h = 1.12; t = .055; ins = S('#8a5629', MATTE, .1); r = random.Random(2)
+    p = Prop('crate', .01); h = 1.12; t = .055
+    if LOW:
+        a = p.k(); a.box(h, h, h, WOOD); q0 = [(0, 0)]*4
+        for i in range(4):
+            a.at(0, 0, 0, ry=i*PI/2); a.panel(h-.3, h-.3, S('#5e3818', MATTE, .1), y=.15, z=-h/2-.006); a.at(0, h/2, 0, rz=.785).panel(1.0, .13, WOOD2, y=-.065, z=-h/2-.012).pop()
+            if i % 2 == 0: a.panel(.40, .24, glow('#ff7a28', .16), y=h/2-.12, z=-h/2-.018)
+            a.pop()
+        return p
+    t = .055; ins = S('#8a5629', MATTE, .1); r = random.Random(2)
     def side(m, ry, st):
         m.at(0, h/2, 0, ry=ry); m.box(h-.06, h-.06, .035, ins, y=-(h-.06)/2, z=-h/2+.05)
         for x in (-1, 1): m.box(.15, h, t, st, x=x*(h/2-.075), y=-h/2, z=-h/2+t/2-.005)
@@ -299,6 +312,10 @@ def crate():
 
 def pallet():
     p = Prop('pallet', .01); r = random.Random(3)
+    if LOW:
+        a = p.k()
+        for j in range(4): a.at(0, j*.17, 0, ry=r.uniform(-.12, .12)); a.box(1.35, .034, 1.17, (WOOD, WOOD2)[j % 2], y=.134); a.box(1.2, .11, 1.1, S('#4a2c18', MATTE), y=.02, skip=('+y', '-y')); a.pop()
+        return p
     for j in range(4):
         m = p.k(); m.at(r.uniform(-.05, .05), j*.17, r.uniform(-.05, .05), ry=r.uniform(-.12, .12)); st = (WOOD, WOOD2)[j % 2]
         for i in range(5): m.box(1.35, .032, .17, st, y=.135, z=-.5+i*.25)
@@ -313,6 +330,10 @@ def pipe_stack():
     for row, cnt in enumerate((3, 2, 1)):
         for i in range(cnt):
             m = p.k(); x = (i-(cnt-1)/2)*r*2.04; y = r+row*r*1.76; st = S(cols[n], MATTE, .55, smooth=50); inn = S('#33222a', MATTE, .1, smooth=50); n += 1
+            if LOW:
+                m.cyl(r*1.05, L, st, x=x, y=y, axis='z', seg=11, caps=False)
+                for sg in (-1, 1): c_ = [(x+cos(k*PI/3)*r, y+sin(k*PI/3)*r, sg*L/2) for k in range(6)]; m.raw(c_ if sg > 0 else c_[::-1], [(0, 0)]*6, inn)
+                continue
             m.cyl(r, L, st, x=x, y=y, axis='z', seg=s, caps=False)
             m.cyl(r*1.14, .22, S(mixc(cols[n-1], '#ffffff', .25), MATTE, .5, smooth=50), x=x, y=y, z=-L/2+.11, axis='z', seg=s, caps=False)
             for sg in (-1, 1):   # rim and dark inside
@@ -341,6 +362,7 @@ def tyre_stack():
     p = Prop('tyre_stack'); r, w = .43, .25; rd = S('#e3202c', RUBBER, .35, smooth=50); wh = S('#f3f0e8', RUBBER, .35, smooth=50); rn = random.Random(5)
     for i in range(5):
         m = p.k(); st = rd if i % 2 == 0 else wh; bl = TYRE
+        if LOW: m.cyl(r, w-.03, st, y=i*w+.015, seg=11, caps=(i == 4)); continue
         lathe(m, [(r*.58, .02), (r*.9, 0), (r, w*.5), (r*.9, w), (r*.58, w-.02)], 12, bl, lambda f, st=st: st if (f.normal.x**2+f.normal.z**2) > .5 else None, x=rn.uniform(-.03, .03), y=i*w, z=rn.uniform(-.03, .03))
     return p
 
@@ -390,6 +412,7 @@ def signal(m, x, y, z, s=1.0, back=True):
     if back: m.box(.64, 1.48, .03, S('#17151f', MATTE, .4), y=-.10, z=.05); m.box(.66, .05, .035, YSTRIP, y=1.38, z=.05); m.box(.66, .05, .035, YSTRIP, y=-.12, z=.05)
     for i, k in enumerate('gar'):
         cy = .23+i*.41; m.cyl(.145, .05, S(mixc(LENS[k], '#08060c', .62), MATTE, .9), y=cy, z=-.14, axis='z', seg=10)
+        if LOW: continue
         m.grid(lambda u, v, cy=cy: (.175*cos(lerp(-.2, PI+.2, u)), cy+.175*sin(lerp(-.2, PI+.2, u)), lerp(-.13, -.34, v)), 6, 1, S('#24222f', MATTE, .4), flip=True)
         m.grid(lambda u, v, cy=cy: (.172*cos(lerp(-.2, PI+.2, u)), cy+.172*sin(lerp(-.2, PI+.2, u)), lerp(-.13, -.34, v)), 6, 1, INK)
     m.pop()
@@ -506,6 +529,7 @@ def fruit_stall():
         for i in range(3):
             m = (a, e, b)[i]; x = (i-1)*.88; m.at(x, .74+row*.33, -.36+row*.56, rx=-.42); m.box(.84, .16, .58, WOOD2, skip=('+y',)); m.panel(.80, .54, S('#4a2c18', MATTE), y=.05, z=-.27, rx=PI/2)
             c1 = fr[n % 6]; n += 1
+            if LOW: m.ball(.36, S(c1, MATTE, .6, smooth=100), 0, .10, 0, ico=1, sy=.42, sz=.68); m.panel(.22, .14, glow('#fff3c4', .30), y=.10, z=-.315); m.pop(); continue
             for j in range(5): m.ball(.15, S(c1, MATTE, .6, smooth=100), -.26+(j % 3)*.26+(j//3)*.13, .13+r.uniform(0, .04), -.12+(j//3)*.24, ico=1)
             m.box(.22, .14, .015, glow('#fff3c4', .30), y=.10, z=-.315); m.pop()
     for sx in (-1, 1): (c if sx < 0 else d).bar((sx*(W/2-.05), 0, .66), (sx*(W/2-.05), 2.5, .66), .045, WOOD2); (c if sx < 0 else d).bar((sx*(W/2-.05), 2.15, -.85), (sx*(W/2-.05), 2.5, .66), .035, WOOD2)
@@ -594,6 +618,7 @@ def gas_pump():
 def container_small():
     p = Prop('container_small', .10, seed=3); L, H, D = 3.4, 2.5, 2.4; dk = S('#bdbdbd', PAINT, .6); parts = [p.k() for _ in range(6)]
     def corr(m, w, h, n, ry, x, y, z):   # corrugated wall facing -z
+        if LOW: m.panel(w, h, S('#e8e8e8', PAINT, .7, col2='#6a4a3c', layer=LI('corrugated')), x=x, y=y, z=z+(.04 if ry == 0 else -.04 if ry == PI else 0), ry=ry, uv=(0, 0, w/2.4, h/4)); return
         m.at(x, y, z, ry=ry); s = w/n; q = [(0, 0)]*4
         for i in range(n):
             a = -w/2+i*s; pr = [(a, 0), (a+s*.28, 0), (a+s*.42, .075), (a+s*.86, .075), (a+s, 0)]
@@ -651,7 +676,7 @@ def neon_sign_post():
     ar = S('#ffc21a', MATTE, .6); path = [(-1.55, 3.0), (-1.75, 4.2), (-1.35, 5.2), (-.35, 5.75), (.8, 5.7)]
     for (x0, y0), (x1, y1), i in zip(path, path[1:], range(4)):
         L = math.hypot(x1-x0, y1-y0); st.at((x0+x1)/2, (y0+y1)/2, 0, rz=math.atan2(y1-y0, x1-x0)); st.box(L+.12, .30, .26, ar, y=-.15); st.pop()
-        for s in (-1, 1): [st.box(.13, .13, .05, WARM, x=lerp(x0, x1, q), y=lerp(y0, y1, q)-.065, z=s*.15) for q in (0, .5)]
+        for s in (-1, 1): [(st.panel(.16, .16, WARM, x=lerp(x0, x1, q), y=lerp(y0, y1, q)-.08, z=s*.16, ry=0 if s < 0 else PI) if LOW else st.box(.13, .13, .05, WARM, x=lerp(x0, x1, q), y=lerp(y0, y1, q)-.065, z=s*.15)) for q in (0, .5)]
     st.extrude([(-1.55-.62, 3.05), (-1.55+.62, 3.05), (-1.50, 2.30)], .28, ar, axis='z'); 
     for s in (-1, 1): st.neon([(-2.08, 3.0, s*.16), (-1.02, 3.0, s*.16), (-1.50, 2.42, s*.16)], NRED, .03, close=True)
     # star
@@ -677,7 +702,9 @@ def fence_wood():
     p = Prop('fence_wood', .015); W = 2.5; K4 = [p.k() for _ in range(4)]; r = random.Random(8); n = 10; s = W/n
     for i in range(n):
         m = K4[min(3, i*4//n)]; h = 1.42+r.uniform(-.09, .10); x = -W/2+(i+.5)*s; st = (WOOD, WOOD2, S('#a8683a', MATTE, .16))[r.randrange(3)]
-        m.extrude([(x-s*.44, .06), (x+s*.44, .06), (x+s*.44, h-.1), (x, h), (x-s*.44, h-.1)], .05, st, axis='z')
+        o = [(x-s*.44, .06), (x+s*.44, .06), (x+s*.44, h-.1), (x, h), (x-s*.44, h-.1)]
+        if LOW: m.raw([(a, b, -.025) for a, b in o[::-1]], [(0, 0)]*5, st); m.raw([(a, b, .025) for a, b in o], [(0, 0)]*5, st)
+        else: m.extrude(o, .05, st, axis='z')
     for i, m in enumerate(K4):
         for y in (.32, 1.02): m.box(W/4, .10, .06, WOOD2, x=-W/2+(i+.5)*W/4, y=y, z=.055)
         m.torn.bar((-W/2+i*W/4, .7, .05), (-W/2+(i+1)*W/4, .8, .05), .03, WOODIN)
@@ -821,7 +848,7 @@ def debris():
 
 # ------------------------------------------------------------------------------------------------ tower crane
 LAYR = lambda n: RC('billboards', n)
-CY = S('#ffb20f', MATTE, .6); CYD = S('#d98a08', MATTE, .5); CR = S('#e3202c', MATTE, .6)
+CY = S('#ffb20f', MATTE, .6); CYL = glow('#ff9a14', .075); CYD = S('#d98a08', MATTE, .5); CR = S('#e3202c', MATTE, .6)
 def crane():
     """Pieces of the tower crane. Mast sections are 4 m tall and 2.0 m wide. Everything else sits on the mast top (its origin)."""
     out = []
@@ -834,7 +861,7 @@ def crane():
     def mast(m):
         W, H = 2.0, 4.0; a = W/2
         for sx in (-1, 1):
-            for sz in (-1, 1): m.box(.24, H, .24, CY, x=sx*(a-.0), z=sz*(a-.0), skip=('+y', '-y'))
+            for sz in (-1, 1): m.box(.24, H, .24, CYL, x=sx*a, z=sz*a, skip=('+y', '-y')); m.box(.20, .26, .20, WARM, x=sx*(a+.12), y=H*.5 if sx*sz > 0 else .1, z=sz*(a+.12))
         for i in range(4):
             m.at(0, 0, 0, ry=i*PI/2); m.bar((-a, .1, -a), (a, H/2, -a), .06, CY); m.bar((a, H/2, -a), (-a, H-.1, -a), .06, CY); m.box(W, .15, .13, CYD, y=0, z=-a); m.box(W, .11, .11, CYD, y=H/2-.05, z=-a)
             if i % 2 == 0: m.box(.10, .7, .02, STRIP, x=-a, y=H*.6, z=-a-.13); m.box(.10, .7, .02, STRIP, x=a, y=H*.6, z=-a-.13)
@@ -850,18 +877,18 @@ def crane():
         m.box(1.55, 1.2, 1.9, CY, y=0, bevel=.08); m.box(1.5, 1.0, 1.7, GLASS_, y=1.2, z=-.05, bevel=.06, taper=(.94, .9)); m.box(1.6, .14, 1.9, WHITE, y=2.2, bevel=.04); m.box(1.2, .10, .03, WARM, y=2.05, z=-.82); m.box(.5, .4, .4, INK, y=1.2, z=.2)
         for sx in (-1, 1): m.box(.07, 1.02, .07, CY, x=sx*.72, y=1.2, z=-.84)
         m.box(1.2, .16, .02, STRIP, y=.6, z=-.965)
-    def truss(m, L, n, w, h, st, st2, taper=.55):
+    def truss(m, L, n, w, h, st, st2, taper=.55, ch=None):
         """Triangular lattice arm along -z starting at z=0: two bottom chords, one top chord."""
         P = lambda i: -L*i/n
-        for sx in (-1, 1): m.bar((sx*w/2, 0, 0), (sx*w/2, 0, -L), .085, st, seg=4)
-        m.tube([(0, h, 0), (0, h, -L*.8), (0, h*taper, -L)], .10, st, seg=4)
+        for sx in (-1, 1): m.bar((sx*w/2, 0, 0), (sx*w/2, 0, -L), .10, ch or st, seg=4)
+        m.tube([(0, h, 0), (0, h, -L*.8), (0, h*taper, -L)], .12, ch or st, seg=4)
         for i in range(n):
             z0, z1 = P(i), P(i+1); zm = (z0+z1)/2; ht = h if zm > -L*.8 else lerp(h, h*taper, (-zm/L-.8)/.2); c = st if (i//2) % 2 == 0 else st2
             for sx in (-1, 1): m.tube([(sx*w/2, 0, z0), (0, ht, zm), (sx*w/2, 0, z1)], .045, c, seg=3, caps=False)
             m.bar((-w/2, 0, z1), (w/2, 0, z1), .05, st, seg=3); m.bar((-w/2, 0, z0), (w/2, 0, z1), .035, st, seg=3)
     def jib(m):   # 42 m
-        truss(m, 42, 18, 1.5, 1.7, CY, CR)
-        for i in range(1, 8): z = -5.4*i; m.box(.16, .16, .16, WARM, x=.80, y=-.2, z=z); m.box(.16, .16, .16, WARM, x=-.80, y=-.2, z=z)
+        truss(m, 42, 18, 1.5, 1.7, CY, CR, ch=CYL)
+        for i in range(1, 8): z = -5.4*i; m.box(.24, .24, .24, WARM, x=.80, y=-.24, z=z); m.box(.24, .24, .24, WARM, x=-.80, y=-.24, z=z)
         m.ball(.22, NRED, y=1.4, z=-41.9, seg=8, rings=5); m.box(1.7, .5, .12, CR, y=-.1, z=-42.0)
         for z in (-14.0, -30.0): m.box(.3, .3, .3, CYD, y=1.75, z=z)
     def counter(m):   # 14 m deck with rails along +z. Lands as a ramp, so nothing stands on it; the winch hangs below.

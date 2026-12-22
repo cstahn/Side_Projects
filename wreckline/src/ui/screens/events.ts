@@ -43,7 +43,7 @@ export class Events implements Screen {
   readonly root = el('section', 'scr s-events'); private track = el('div', 'cards'); private purse: Purse; private h: HTMLElement; private built = ''; private todo: (() => void)[] = [];
   constructor(private sh: Shell) { this.purse = new Purse(sh); this.h = header(sh, 'RACE', this.purse.root); this.root.append(this.h, this.track); }
   enter(): void {
-    const { sh } = this, g = sh.g, d = g.save.d, m = sh.eventMode, L = EVENTS.filter((e) => e.mode === m); this.purse.sync(); this.h.querySelector('h1')!.textContent = NAMES[m];
+    const { sh } = this, g = sh.g, d = g.save.d, m = sh.eventMode, L = EVENTS.filter((e) => e.mode === m).sort((a, b) => a.level - b.level); this.purse.sync(); this.h.querySelector('h1')!.textContent = NAMES[m];
     const next = L.findIndex((e) => eventOpen(d, e.id) && !d.events[e.id]);
     this.todo.length = 0; this.track.replaceChildren(...L.map((e, i) => {
       const open = eventOpen(d, e.id), s = d.events[e.id], D = DISTRICT[e.district], cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && e.goals && have < 3 ? starText(e)[have] : ''; cv.width = 420; cv.height = 240; this.todo.push(() => thumb(cv, g.world, e, !open));

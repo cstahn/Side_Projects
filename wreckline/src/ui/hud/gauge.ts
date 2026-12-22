@@ -3,13 +3,13 @@
  * One canvas. The face is baked once; per frame only the needle, two arcs and the digits are drawn.
  */
 import type { Game } from '../../core/contracts';
-import { clamp01, damp, lerp } from '../../core/math';
+import { clamp01, damp } from '../../core/math';
+import { CAR_VOICE, Gearbox } from '../../audio/gearbox';
 import { pal, palVersion, rgba } from '../palette';
 import { Surface, TAU, deg } from './canvas';
 
-const A0 = deg(135), SWEEP = deg(270), RED = 0.82;         // dial: 7 o'clock round to 5 o'clock
+const A0 = deg(135), SWEEP = deg(270), RED = 0.86;         // dial: 7 o'clock round to 5 o'clock
 const B0 = deg(128), BSWEEP = deg(212);                    // boost arc: starts low on the left, goes over the top
-const GEARS = [0, 0.17, 0.33, 0.5, 0.68, 0.86, 1.12];
 
 const SEG = 36, SEGW = (SWEEP / SEG) * 0.62, segA = (i: number) => A0 + (SWEEP * (i + 0.19)) / SEG;  // lamps in the dial
 
@@ -17,7 +17,7 @@ export class Gauge {
   readonly s = new Surface('gauge-c');
   private face = new Surface('');
   private size = 0; private pv = -1;
-  private rpm = 0.12; private gear = 1; private shift = 0; private boost = 0; private boostMax = 1; private cells = 0; private flash = [0, 0, 0];
+  private rpm = 0.12; private gear = 1; private box = new Gearbox(); private boost = 0; private boostMax = 1; private cells = 0; private flash = [0, 0, 0];
   private spent = 0; private t = 0; private speed = 0; private fonts = false; private jit = 0;
   /** Rev reading 0..1, for anything that wants to match the needle. */
   get revs(): number { return this.rpm; }
@@ -29,22 +29,11 @@ export class Gauge {
     if (!this.size) return;
     if (this.s.fit(this.size, this.size) || this.pv !== palVersion) { this.pv = palVersion; this.bake(); }
     this.t += dt;
-    const v = g.vehicles.player, h = v.def.handling, sp = Math.abs(v.fwdSpeed);
+    const v = g.vehicles.player, sp = Math.abs(v.fwdSpeed);
     this.speed = v.airTime > 0.2 ? Math.max(sp, v.speed) : sp;
-    // --- a believable gearbox: nothing in the sim exposes revs, so they come from speed, throttle and wheelspin
-    const f = sp / Math.max(1, h.topSpeed);
-    let gr = this.gear;
-    if (f > GEARS[gr] * 0.985 && gr < 6) { gr++; this.shift = 0.16; }
-    else if (gr > 1 && f < GEARS[gr - 1] * 0.86) { gr--; this.shift = -0.1; }
-    this.gear = gr;
-    let want = lerp(gr === 1 ? 0.12 : 0.42, 0.93, clamp01((f - GEARS[gr - 1]) / (GEARS[gr] - GEARS[gr - 1])));
-    if (this.shift > 0) { this.shift -= dt; want *= 0.72; } else if (this.shift < 0) this.shift = Math.min(0, this.shift + dt);
-    if (v.grounded === 0 || v.drifting) want = Math.max(want, 0.72 + 0.2 * v.input.throttle);
-    if (v.boosting) want = Math.min(1, want + 0.07);
-    if (v.input.throttle < 0.1 && !v.boosting) want *= 0.86;
-    if (v.wrecked) want = 0;
-    this.jit = want > 0.88 ? Math.sin(this.t * 71) * 0.008 : 0;
-    this.rpm = damp(this.rpm, want, this.shift > 0 ? 26 : 11, dt);
+    // the same pretend gearbox that drives the engine sound, so needle and noise agree
+    const e = this.box.update(v, CAR_VOICE[v.def.id] ?? 'muscle', Math.min(dt, 0.05), 0, 0); this.gear = e.gear;
+    this.rpm = dt > 0 ? damp(this.rpm, clamp01(e.rpm), 30, dt) : this.rpm; this.jit = this.rpm > 0.93 ? Math.sin(this.t * 71) * 0.008 : 0;
 
     this.boostMax = damp(this.boostMax, Math.max(1, v.boostMax), 5, dt);
     this.boost = damp(this.boost, clamp01(v.boost / Math.max(1, v.boostMax)), 14, dt);
@@ -81,7 +70,7 @@ export class Gauge {
       for (let i = 0; i <= 9; i++) {
         const a = A0 + (SWEEP * i) / 9, r = R * 0.655;
         if (fs < 14 && (i % 3 || i === 0)) continue;         // small dials keep 3 6 9 so numerals stay readable
-        x.fillStyle = i >= 8 ? pal.bad : 'rgba(190,206,255,.9)';
+        x.fillStyle = i / 9 >= RED ? pal.bad : 'rgba(190,206,255,.9)';
         x.fillText(String(i), c + Math.cos(a) * r, c + Math.sin(a) * r);
       }
     }
@@ -135,17 +124,17 @@ export class Gauge {
     if (this.fonts) {
       const kmh = Math.round(this.speed * (mph ? 2.23694 : 3.6)), str = kmh > 999 ? '999' : String(kmh);
       const fs = R * 0.64, cw = fs * 0.49;
-      x.save(); x.translate(c - R * 0.02, c + R * 0.1); x.transform(1, 0, -0.18, 1, 0, 0);
+      x.save(); x.translate(c - R * 0.02, c + R * 0.02); x.transform(1, 0, -0.18, 1, 0, 0);
       x.font = `400 ${fs}px Anton`; x.textAlign = 'center'; x.textBaseline = 'middle';
       const x0 = -((str.length - 1) * cw) / 2;
       if (boosting) { x.fillStyle = rgba(pal.boost, 0.35); for (let i = 0; i < str.length; i++) x.fillText(str[i], x0 + i * cw - R * 0.035, R * 0.02); }
       x.fillStyle = dead ? '#8a93bd' : '#f4f7ff';
       for (let i = 0; i < str.length; i++) x.fillText(str[i], x0 + i * cw, 0);
-      const us = Math.max(10, R * 0.175);
+      const us = Math.max(11, R * 0.175);
       x.font = `700 ${us}px "Barlow Condensed"`; x.fillStyle = 'rgba(190,206,255,.85)';
-      x.fillText(mph ? 'MPH' : 'KM/H', R * 0.02, R * 0.45);
-      // gear, in a small lit box above the speed
-      x.font = `400 ${Math.max(10, R * 0.2)}px Anton`; x.fillStyle = hot ? pal.bad : pal.heat; x.fillText(dead ? '-' : String(this.gear), 0, -R * 0.5);
+      x.fillText(mph ? 'MPH' : 'KM/H', -R * 0.1, R * 0.45);
+      // gear, lit, next to the unit
+      x.font = `400 ${Math.max(11, R * 0.2)}px Anton`; x.fillStyle = hot ? pal.bad : pal.heat; x.fillText(dead ? '-' : this.gear < 0 ? 'R' : String(this.gear), R * 0.3, R * 0.45);
       x.restore();
     }
     // --- mayhem: three diamond-ended cells in the gap

@@ -1,6 +1,7 @@
 /** Short visuals that nobody has to look after: rings that roll out over the road and comic-book stars. Fixed number, oldest reused. */
 import * as THREE from 'three';
 import type { V3, Vehicle } from '../core/types';
+import type { Game } from '../core/contracts';
 import { Art, dials } from './art';
 
 interface One { m: THREE.Mesh; t: number; dur: number; size: number; k: number; kind: 'wave' | 'star' }
@@ -9,11 +10,11 @@ const MAX = { wave: 6, star: 8 };
 
 export class Transients {
   readonly list: One[] = []; private flying: Flying[] = [];
-  constructor(private art: Art) {}
+  constructor(private art: Art, private g: Game) {}
   private add(kind: 'wave' | 'star', dur: number, size: number, k: number, color: number): One {
     let n = 0; for (const o of this.list) if (o.kind === kind) n++;
     if (n >= MAX[kind]) { const i = this.list.findIndex((o) => o.kind === kind); this.art.put(this.list[i].m); this.list.splice(i, 1); }
-    const o: One = { m: this.art.take(kind), t: 0, dur, size, k, kind }, u = dials(o.m); u.uCol.value.set(color); u.uK.value = k; u.uAge.value = 0; u.uSeed.value = Math.random() * 6.28; o.m.scale.setScalar(0.01); this.list.push(o); return o;
+    const o: One = { m: this.art.take(kind), t: 0, dur, size, k, kind }, u = dials(o.m); u.uCol.value.set(color); u.uK.value = this.g.settings.v.flashes === false ? k * 0.4 : k; u.uAge.value = 0; u.uSeed.value = Math.random() * 6.28; o.m.scale.setScalar(0.01); this.list.push(o); return o;
   }
   /** A wave of light along the road, reaching `r` metres after `dur` seconds. `up` tilts it with the ground. */
   ring(p: V3, r: number, dur: number, color: number, k = 1, up?: V3): void {

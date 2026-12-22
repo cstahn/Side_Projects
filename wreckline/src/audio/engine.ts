@@ -106,14 +106,14 @@ export class Engines {
     if (this.pops > 0 && now >= this.popAt) { this.pops--; this.popAt = now + 0.05 + Math.random() * 0.13; this.onShot('backfire', 0.5 + Math.random() * 0.6, 0.9 + Math.random() * 0.25); }
     this.spool = damp(this.spool, clamp01(load * smooth(0.18, 0.75, rpm) + boost * 0.3), load > 0.4 ? 1.9 : 4.5, dt);
     this.wob += dt * (5 + rpm * 9); const shake = 1 + (Math.sin(this.wob * 6.1) + Math.sin(this.wob * 9.7 + 1)) * (0.004 + 0.006 * (1 - rpm)) + boost * 0.012 * Math.sin(this.wob * 23); // no engine turns perfectly evenly
-    const loud = (0.34 + 0.34 * rpm + 0.32 * load) * (1 - this.dip * 0.62) * (1 + boost * 0.12) * (s.air ? 0.92 : 1), bright = (900 + 4200 * rpm + 9500 * load * (0.35 + rpm)) * (0.35 + 0.65 * w);
+    const loud = (0.34 + 0.34 * rpm + 0.32 * load) * (1 - this.dip * 0.62) * (1 + boost * 0.3) * (s.air ? 0.92 : 1), bright = (900 + 4200 * rpm + 9500 * load * (0.35 + rpm)) * (0.35 + 0.65 * w);
     m.set(rpm, load * (1 - this.dip), loud * 0.62, shake * lerp(0.6, 1, w), bright);
     B.turbo.set(v.turbo * this.spool * this.spool * 0.10 * (1 - this.dip * 0.7), (0.42 + 0.72 * this.spool) * (m.base === 'diesel' ? 0.7 : 1) * lerp(0.6, 1, w), 16000, 0.05);
-    B.boost.set(boost * 0.95, (0.86 + 0.24 * clamp01(s.speed / 80)) * lerp(0.55, 1, w), lerp(1400, 14000, boost) * w, 0.05);
-    const sp = clamp01(s.speed / 82); B.wind.set(sp * sp * (s.air ? 1.15 : 0.8) * 0.85, (0.62 + 0.75 * sp) * lerp(0.6, 1, w), 500 + 7500 * sp * w, 0.12);
+    B.boost.set(boost * 0.55, (0.86 + 0.24 * clamp01(s.speed / 80)) * lerp(0.55, 1, w), lerp(1400, 14000, boost) * w, 0.05);
+    const sp = clamp01(s.speed / 82); B.wind.set(sp * sp * (s.air ? 1.15 : 0.8) * 0.62, (0.62 + 0.75 * sp) * lerp(0.6, 1, w), 500 + 7500 * sp * w, 0.12);
     this.skid = damp(this.skid, s.air ? 0 : clamp01(s.skid), s.skid > this.skid ? 18 : 10, dt); const k = this.skid, wet = clamp01(s.wet), fast = smooth(3, 16, s.speed);
-    B.skid.set(smooth(0.28, 0.8, k) * fast * (1 - 0.72 * wet) * 0.78, (0.80 + 0.26 * k + 0.05 * Math.sin(this.wob * 1.3)) * lerp(0.6, 1, w), 9000 * (0.3 + 0.7 * w), 0.04); B.skid_low.set(smooth(0.03, 0.35, k) * fast * (1 - 0.5 * wet) * 0.6, (0.8 + 0.4 * clamp01(s.speed / 60)) * lerp(0.6, 1, w), 7000, 0.05);
-    B.skid_wet.set((smooth(0.05, 0.6, k) * 0.75 + 0.30 * sp) * wet * (s.air ? 0 : 1), (0.75 + 0.45 * sp) * lerp(0.6, 1, w), 11000, 0.07); B.scrape.set(clamp01(s.scrape) * 0.95, (0.72 + 0.5 * clamp01(s.speed / 60)) * lerp(0.6, 1, w), 12000 * (0.3 + 0.7 * w), 0.035);
+    B.skid.set(smooth(0.28, 0.8, k) * fast * (1 - 0.72 * wet) * 0.5, (0.80 + 0.26 * k + 0.05 * Math.sin(this.wob * 1.3)) * lerp(0.6, 1, w), 9000 * (0.3 + 0.7 * w), 0.04); B.skid_low.set(smooth(0.03, 0.35, k) * fast * (1 - 0.5 * wet) * 0.42, (0.8 + 0.4 * clamp01(s.speed / 60)) * lerp(0.6, 1, w), 7000, 0.05);
+    B.skid_wet.set((smooth(0.05, 0.6, k) * 0.5 + 0.2 * sp) * wet * (s.air ? 0 : 1), (0.75 + 0.45 * sp) * lerp(0.6, 1, w), 11000, 0.07); B.scrape.set(clamp01(s.scrape) * 0.85, (0.72 + 0.5 * clamp01(s.speed / 60)) * lerp(0.6, 1, w), 12000 * (0.3 + 0.7 * w), 0.035);
     this.info.spool = this.spool; this.info.rpm = rpm; this.info.load = load;
   }
 
@@ -140,6 +140,6 @@ export class Engines {
   }
 
   /** Rain, gale and city hum, 0..1 each. */
-  weather(rain: number, gale: number, city: number): void { const w = lerp(0.65, 1, this.warp); this.beds.rain.set(rain * 0.62, w, 3000 + 13000 * rain, 0.5); this.beds.gale.set(gale * 0.42, (0.8 + 0.35 * gale) * w, 9000, 0.6); this.beds.city.set(city * 0.13, w, 2600, 0.8); }
+  weather(rain: number, gale: number, city: number): void { const w = lerp(0.65, 1, this.warp); this.beds.rain.set(rain * 0.85, w, 3000 + 13000 * rain, 0.5); this.beds.gale.set(gale * 0.5, (0.8 + 0.35 * gale) * w, 9000, 0.6); this.beds.city.set(city * 0.13, w, 2600, 0.8); }
   get running(): number { return this.others.filter((o) => o.seen).length; }
 }

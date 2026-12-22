@@ -26,7 +26,7 @@ export type Mood = 'calm' | 'flee' | 'freeze' | 'swerve';
 export const enum Lead { None, Pod, Static, Wall }
 
 export class Pod {
-  v!: Vehicle; temper!: Temper; slot = 0;
+  v!: Vehicle; /** Id of v when we got it. */ id = 0; temper!: Temper; slot = 0;
   hx = 1; hz = 2; wb = 2.6; aMax = 2.6; bMax = 8; bend = 4.6;
   // where
   lane!: GraphLane; i = 0; s = 0; lat = 0; next: GraphLane | null = null; tail: GraphLane | null = null;
@@ -40,19 +40,21 @@ export class Pod {
   /** Why it is not allowed over the line, for debugging. */ why = '';
   // patience and manners
   queued = false; jam = false; wait = 0; greenT = 0; stuck = 0; planT = 0; honkT = 0; dodgeT = 0; lcSide: -1 | 0 | 1 = 0; lcT = 0; lcCool = 0; blinkT = 0; blink: -1 | 0 | 1 = 0;
+  // sent after somebody (power-up)
+  prey: Vehicle | null = null; preyId = 0; huntT = 0;
   // after a crash
   loose = false; looseT = 0; restT = 0; mendT = 0; age = 0;
 
   start(v: Vehicle, lane: GraphLane, s: number, temper: Temper, rng: IRng, slot: number): void {
     const d = v.def, big = d.half.z > 3;
-    this.v = v; this.temper = temper; this.slot = slot; this.hx = d.half.x; this.hz = d.half.z; this.wb = d.wheelbase;
+    this.v = v; this.id = v.id; this.temper = temper; this.slot = slot; this.hx = d.half.x; this.hz = d.half.z; this.wb = d.wheelbase;
     this.aMax = big ? 1.7 : temper.name === 'rude' ? 3.4 : 2.7; this.bMax = big ? 5.6 : 7.6; this.bend = Math.max(4.6, d.wheelbase * 1.25);
     this.lane = lane; this.s = s; this.i = 0; while (this.i < lane.pts.length - 2 && lane.cum[this.i + 1] < s) this.i++;
     this.lat = 0; this.next = null; this.tail = null; this.off = this.offT = this.passD = this.sw = this.swT = 0;
     this.gap = this.stopDist = this.vCap = this.wall = 1e3; this.leadV = 0; this.lead = null; this.leadIs = Lead.None;
     this.cmd = Math.max(0, v.fwdSpeed); this.a = this.bend0 = this.bow = this.reactT = this.rev = 0; this.queued = this.jam = this.halt = this.go = this.reckless = this.sudden = false; this.mood = 'calm'; this.moodT = 0; this.weave = rng.range(0, 6.28); this.calmT = 0;
     this.wait = this.greenT = this.stuck = this.planT = this.dodgeT = this.lcT = this.blinkT = 0; this.honkT = rng.range(0, 0.6); this.lcSide = 0; this.lcCool = rng.range(2, 9); this.blink = 0;
-    this.loose = false; this.looseT = this.restT = this.age = 0; this.mendT = rng.range(3.5, 8);
+    this.prey = null; this.huntT = 0; this.loose = false; this.looseT = this.restT = this.age = 0; this.mendT = rng.range(3.5, 8);
   }
   /** Sideways position on the lane, `ds` metres ahead, if the current plan is carried out. */
   latAt(ds: number, u: number): number {

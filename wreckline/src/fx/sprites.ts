@@ -40,7 +40,7 @@ const VERT = /* glsl */`
     vUv=(r*.49+.5+vec2(mod(cell,2.),floor(cell*.5)))*.5;
     vec4 lm=lampAt(w.xz); vSoft=w.y-lm.a;
     /* do not fill the screen: puffs fade out right in front of the lens */
-    if(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST}) k*=smoothstep(.6,2.2+s*1.3,depth); else k*=smoothstep(.15,.7,depth);
+    if(vT==${T.BALL}||vT==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth); else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(.6,2.2+s*1.3,depth); else k*=smoothstep(.15,.7,depth);
     vec3 dir=vec3(0.); vL=vec3(0.); vAmb=vec3(0.);
     if(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST}||vT==${T.DROP}){ vL=lightAt(mix(c,w,.8),dir); vAmb=mix(uAmbDn,uAmbUp,.65)*1.25+uSkyHor*.35+uGlowCol*.22*uNight; }
     vDir=(viewMatrix*vec4(dir,0.)).xyz; vHz=hazeAt(w); vC.a*=k; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
@@ -55,14 +55,14 @@ const FRAG = /* glsl */`
   void main(){
     vec3 c=vec3(0.); float a=0., add=1.-vHz.a, age=vM.x;
     if(vT==${T.STREAK}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*sqrt(x)*(.12+.88*t*t)*smoothstep(1.,.9,t); c=1.7*vec3(1.,1.-.5*age,1.-.75*age)*(vC.rgb+vec3(1.,.9,.6)*lum3(vC.rgb)*.45*smoothstep(.75,1.,t)*x)*e*vC.a*add; }
-    else if(vT==${T.DROP}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*smoothstep(0.,.5,t)*smoothstep(1.,.85,t)*vC.a; c=(vL*1.5+vAmb)*vC.rgb*e; a=e*.35; c=mix(c,vHz.rgb*a,vHz.a); }
+    else if(vT==${T.DROP}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*smoothstep(0.,.5,t)*smoothstep(1.,.85,t)*vC.a; c=(vL*2.6+vAmb*2.4)*vC.rgb*e; a=e*.35; c=mix(c,vHz.rgb*a,vHz.a); }
     else if(vT==${T.FLASH}){ float r=length(vQ); float g=pow(max(0.,1.-r),3.)*1.1+exp(-r*r*60.)*2.4; float st=(exp(-abs(vQ.y)*34.)*pow(max(0.,1.-abs(vQ.x)),2.)+exp(-abs(vQ.x)*46.)*pow(max(0.,1.-abs(vQ.y)),3.)*.5)*vM.z; c=vC.rgb*(g+st)*vC.a*add; }
     else if(vT==${T.RING}){ float r=length(vQ); float e=smoothstep(.70,.955,r)*smoothstep(1.,.965,r); float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.16+vM.w,.25+age*.2)).b; c=vC.rgb*(e*e*(.4+1.1*n)+.10*smoothstep(1.,.2,r))*vC.a*add; }
     else if(vT==${T.JET}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.11+vM.w,t*.32-uTime*2.9)).b-.45; float x=vQ.x+n*t*.55; float w=(1.-t)*(.42+.58*smoothstep(0.,.22,t))*(1.+n*.5); float e=smoothstep(w,w*.25,abs(x))*smoothstep(1.,.45,t);
       float core=smoothstep(w*.55,0.,abs(x))*smoothstep(.75,0.,t); float dia=.62+.75*pow(.5+.5*cos(t*30.-1.2),3.)*smoothstep(.62,.05,t); vec3 tip=mix(vC.rgb,vec3(1.1,.12,1.35),smoothstep(.25,.9,t)*.75); c=(tip*e*2.4*(1.15-t)+vec3(2.6,3.4,4.2)*core*dia)*vC.a*add; }
     else if(vT==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
     else if(vT==${T.LICK}){ vec4 t=texture2D(tPuff,vUv); float y=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.16+vM.w,y*.20-uTime*.62)).b, n2=texture2D(tPuff,vec2(vQ.x*.31-vM.w,y*.36-uTime*1.05)).b;
-      float body=(1.-abs(vQ.x+(n-.5)*.9*y))*1.25-y*.95; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
+      float body=(1.-abs(vQ.x*(1.-.25*y)+(n-.5)*1.7*y))*1.30-y*.92; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
     else {
       vec4 t=texture2D(tPuff,vUv); float ground=smoothstep(-.05,.55,vSoft);
       if(vT==${T.BALL}){
@@ -70,7 +70,7 @@ const FRAG = /* glsl */`
         /* patches cool at different moments; what has cooled is soot, lit by what still burns */
         float h=heat*1.32-t.b*mix(1.15,.42,clamp(heat,0.,1.))+(t.a-.6)*.30*heat; vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
         c=vC.rgb*puffLight(t)*a*soot+vec3(.75,.12,.012)*smoothstep(.05,.55,heat)*(1.-t.b)*a*soot; c+=e*a*(1.-vHz.a*.6); c=mix(c,vHz.rgb*a,vHz.a*.8);
-      } else if(vT==${T.MIST}){ vec4 f=texture2D(tPuff,vUv*3.7+vM.w); float g=t.a*(.35+.65*t.b)*(.45+1.1*f.b*f.b); a=smoothstep(age*.30,age*.30+.95,g*1.35)*vC.a*ground; c=vC.rgb*(vAmb+vL*(.75+.55*max(0.,.3-vDir.z)))*a; c=mix(c,vHz.rgb*a,vHz.a); }
+      } else if(vT==${T.MIST}){ vec4 f=texture2D(tPuff,vUv*3.7+vM.w); float g=t.a*(.35+.65*t.b)*(.45+1.1*f.b*f.b); a=smoothstep(age*.30,age*.30+.95,g*2.3)*vC.a*ground; c=vC.rgb*(vAmb+vL*(.75+.55*max(0.,.3-vDir.z)))*a; c=mix(c,vHz.rgb*a,vHz.a); }
       else { float eat=mix(-.15,.62,age*age); a=smoothstep(eat,eat+.75,t.a*(.62+.5*t.b))*vC.a*ground; c=vC.rgb*puffLight(t)*a; c=mix(c,vHz.rgb*a,vHz.a); }
     }
     if(a<.002&&max(c.r,max(c.g,c.b))<.003) discard; gl_FragColor=vec4(max(c,0.),clamp(a,0.,1.));

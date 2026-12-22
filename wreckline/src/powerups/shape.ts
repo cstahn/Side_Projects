@@ -50,6 +50,11 @@ export function plowShape(): THREE.BufferGeometry {
   for (const side of [-1, 1]) { s.box(L, 0.05, 0.05, side * W / 2, 0.03, -0.62, { c: 0xffe27a, kind: Kind.GLOW, glow: 1 }, 0, -side * ang, 0); s.box(L, 0.06, 0.09, side * W / 2, 0.97, -0.48, { c: 0x8b8fa0, kind: Kind.METAL, gloss: 0.8 }, 0, -side * ang, 0); s.box(0.12, 0.12, 0.8, side * 0.55, 0.42, 0, { c: 0x3a3a48, kind: Kind.METAL, gloss: 0.6 }); }
   return s.build();
 }
+/** Amber warning light, 0.5 m wide, with two bright lenses. Turned by whoever draws it. */
+export function beaconShape(): THREE.BufferGeometry {
+  const s = new Shape(); s.add(new THREE.CylinderGeometry(0.2, 0.24, 0.1, 12), { c: 0x20202a, gloss: 0.6 }); s.add(new THREE.SphereGeometry(0.19, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), { c: 0xff9a12, kind: Kind.PAINT, gloss: 0.9 }, at(0, 0.05, 0));
+  for (const x of [-1, 1]) s.box(0.06, 0.2, 0.24, x * 0.17, 0.12, 0, { c: 0xffc040, kind: Kind.GLOW, glow: 1 }); return s.build();
+}
 /** Iron ball, radius 1, with a hazard belt that glows. */
 export function ballShape(): THREE.BufferGeometry {
   const s = new Shape();

@@ -25,7 +25,7 @@ export class Bowl {
     const r = this.r, f = r.f, v = r.vehicle, d = r.d; let best = 0.12, b: Vehicle | null = null;
     for (const c of f.racers) {
       const o = c.v; if (c.rival === r || o.wrecked || c.fresh > 0) continue; const far = Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z), anger = r.book.anger(o.id);
-      let s = (0.35 + d.aggression * 0.65) / (1 + far / 45) + anger * 1.3 + (1 - o.health) * 0.35 * d.aggression + (o === this.target ? 0.18 : 0); if (d.boost === 'hunt') s = 0.15 + Math.min(1.5, f.worth(c) / 5000) + anger + 0.2 / (1 + far / 60);
+      let s = (0.35 + d.aggression * 0.65) / (1 + far / 45) + anger * 1.3 + (1 - o.health) * 0.35 * d.aggression + (o === this.target ? 0.18 : 0); if (d.boost === 'hunt') { const w = f.worth(c); s = (w > 1200 ? 0.3 + Math.min(1.5, w / 5000) : 0) + anger + 0.09 / (1 + far / 60); }
       if (d.aggression < 0.05 && anger <= 0) s = 0; if (o.kind === 'player') s *= f.hunters(o, r) >= 2 ? 0.35 : 1.05; if (s > best) { best = s; b = o; }
     }
     return b;
@@ -45,7 +45,18 @@ export class Bowl {
     } else if (this.plan === 'circle' || !o) {
       const a = Math.atan2(cz, cx) + this.spin * 0.7, rad = A.r * 0.62; this.go(A.x + Math.cos(a) * rad, A.z + Math.sin(a) * rad, d.show > 0.8 ? 34 : 27); if (o && this.t <= 0) this.aim(o);
     } else if (this.plan === 'runup') { if (this.t <= 0 || Math.hypot(this.x - v.pos.x, this.z - v.pos.z) < 9) this.aim(o); this.want = 36; } else this.attack(o, dt);
+    if (A.streets) this.byRoad(o);
     this.wary(dt);
+  }
+  /** Fighting in the streets: a house in the way means going round by the junction, and nobody runs up through a shop. */
+  private byRoad(o: Vehicle | null): void {
+    const f = this.r.f, v = this.r.vehicle, A = f.arena, w = f.g.world;
+    if (o && (this.plan === 'hunt' || this.plan === 'flank')) {
+      const R = f.ray, dx = o.pos.x - v.pos.x, dy = o.pos.y - v.pos.y, dz = o.pos.z - v.pos.z, l = Math.hypot(dx, dy, dz) || 1; R.o.x = v.pos.x; R.o.y = v.pos.y + 1.2; R.o.z = v.pos.z; R.d.x = dx / l; R.d.y = dy / l; R.d.z = dz / l;
+      if (!f.g.physics.ray(R.o, R.d, l - 2, Layer.WORLD, v.body)) return; this.boost = false; this.want = Math.min(this.want, 30);
+      if (Math.hypot(v.pos.x - A.x, v.pos.z - A.z) > 14) { this.x = A.x; this.z = A.z; } else { this.keep = 0; this.target = null; } return;
+    }
+    P.x = this.x; P.y = v.pos.y; P.z = this.z; const n = w.nearestLane(P, 90); if (n && n.dist > 6) { w.laneAt(n.lane, n.s, AT); this.x = AT.pos.x; this.z = AT.pos.z; }
   }
   private aim(o: Vehicle): void { const r = this.r, v = r.vehicle, ex = v.pos.x - o.pos.x, ez = v.pos.z - o.pos.z, l = Math.hypot(ex, ez) || 1, facing = (o.fwd.x * ex + o.fwd.z * ez) / l; this.plan = facing > 0.6 && r.d.patience > 0.4 && l > 22 ? 'flank' : 'hunt'; this.side = o.fwd.x * ez - o.fwd.z * ex > 0 ? 1 : -1; this.t = 6; }
 
@@ -66,14 +77,22 @@ export class Bowl {
   }
   private go(x: number, z: number, want: number): void { const A = this.r.f.arena, l = Math.hypot(x - A.x, z - A.z), m = A.r * 0.9; if (l > m) { x = A.x + ((x - A.x) / l) * m; z = A.z + ((z - A.z) / l) * m; } this.x = x; this.z = z; this.want = want; }
 
-  /** Walls: two whiskers and a nose. */
+  /** Got it. Returns true when this was the car it was after. */
+  touched(o: Vehicle, force: number, wrecked: boolean): boolean {
+    if (this.target !== o || (this.plan !== 'hunt' && this.plan !== 'flank') || force < 0.2) return false; const r = this.r; r.stats.attacks++; r.stats.landed++;
+    if (r.book.anger(o.id) > 0) { r.stats.revenge++; r.stats.avenged++; r.book.paid(o.id, wrecked); r.speak('revenge', o); } else if (o.kind === 'player') r.speak('hitYou'); return true;
+  }
+
+  /** Walls: two whiskers and a nose. Faster cars look further, and nobody enters a wall flat out on purpose. */
   private wary(dt: number): void {
-    const r = this.r, v = r.vehicle, f = r.f, sp = v.speed; this.dodge *= Math.max(0, 1 - dt * 5); if (sp < 7 || v.grounded < 2) return; const R = f.ray, len = clamp(sp * 0.85, 9, 38); let L = len, Q = len; const o = this.target, tf = o ? Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) : 99;
+    const r = this.r, v = r.vehicle, f = r.f, sp = v.speed; this.dodge *= Math.max(0, 1 - dt * 5); if (sp < 7 || v.grounded < 2) return; const R = f.ray, len = clamp(sp * 1.15, 12, 52), o = this.target, tf = o ? Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) : 99; let L = len, Q = len, N = len;
     for (const a of WHISK) {
       const c = Math.cos(a), s = Math.sin(a); R.o.x = v.pos.x; R.o.y = v.pos.y + 1; R.o.z = v.pos.z; R.d.x = v.fwd.x * c - v.fwd.z * s; R.d.y = 0; R.d.z = v.fwd.z * c + v.fwd.x * s; const h = f.g.physics.ray(R.o, R.d, len, Layer.WORLD | Layer.SETPIECE, v.body);
-      if (h && h.normal.y < 0.45) { if (a <= 0) L = Math.min(L, h.dist); if (a >= 0) Q = Math.min(Q, h.dist); }
+      if (h && h.normal.y < 0.45) { if (a < 0) L = h.dist; else if (a > 0) Q = h.dist; else N = h.dist; }
     }
-    if (Math.min(L, Q) < Math.min(len, tf)) { this.dodge = (L < Q ? 1 : -1) * clamp(1.5 - Math.min(L, Q) / len, 0.35, 1.3); this.want = Math.min(this.want, 13 + Math.min(L, Q) * 0.8); this.boost = false; }
+    const free = this.plan === 'hunt' && tf < N - 5; // the target is in between: it will do for a cushion
+    if (N < len && !free) { this.want = Math.min(this.want, 9 + N * 0.85); if (N < sp * 0.75) this.boost = false; } const near = Math.min(L, Q, N); if (near < sp * 0.62 && !(free && near === N)) { this.dodge = (L < Q ? 1 : -1) * clamp(1.5 - near / (sp * 0.62), 0.35, 1.25); this.boost = false; }
   }
 }
+const P = { x: 0, y: 0, z: 0 }, AT = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } };
 const WHISK = [-0.42, 0, 0.42];

@@ -6,10 +6,10 @@ import { lerp, slerp } from '../core/math';
 import { POWER } from './defs';
 import { neon } from './neon';
 import { Transients } from './transient';
-import { ballShape, linkShape, laundryShape, magnetShape, parcelShape, plowShape } from './shape';
+import { ballShape, beaconShape, linkShape, laundryShape, magnetShape, parcelShape, plowShape } from './shape';
 
-export type ArtId = 'magnet' | 'plow' | 'ball' | 'chain' | 'parcel' | 'laundry' | 'wave' | 'hearts' | 'heartmotes' | 'bubble' | 'moonmotes' | 'funnel' | 'suds' | 'bulbs' | 'star' | 'mark' | 'eyes';
-export const LINKS = 18, EYES = 16;
+export type ArtId = 'magnet' | 'plow' | 'ball' | 'chain' | 'parcel' | 'laundry' | 'wave' | 'hearts' | 'heartmotes' | 'bubble' | 'moonmotes' | 'funnel' | 'suds' | 'bulbs' | 'star' | 'mark' | 'eyes' | 'beacon';
+export const LINKS = 13, EYES = 16;
 /** Radius of the tornado at height y. */
 export const funnelR = (y: number): number => 0.8 + Math.pow(Math.max(0, y) / 13, 1.5) * 5.2;
 
@@ -21,28 +21,28 @@ export function pose(v: Vehicle, alpha: number, p: THREE.Vector3, q: THREE.Quate
 
 export class Art {
   readonly root = new THREE.Group();
-  /** Rings and stars that look after themselves. */ readonly flash = new Transients(this);
+  /** Rings and stars that look after themselves. */ readonly flash: Transients;
   /** Bodies of our own wrecking balls, so magnets and waves leave them alone. */ readonly balls = new Set<number>();
   private free = new Map<ArtId, THREE.Mesh[]>(); private made = new Map<ArtId, number>(); private geo = new Map<ArtId, THREE.BufferGeometry>(); private out = new Set<THREE.Object3D>();
-  constructor(private g: Game) { this.root.name = 'powerups'; g.gfx.scene.add(this.root); }
+  constructor(private g: Game) { this.root.name = 'powerups'; this.flash = new Transients(this, g); g.gfx.scene.add(this.root); }
 
   /** Borrow a mesh. Give it back with `put`. */
   take(id: ArtId): THREE.Mesh {
     let l = this.free.get(id); if (!l) this.free.set(id, (l = [])); let m = l.pop();
     if (!m) { m = this.make(id); m.userData.art = id; this.made.set(id, (this.made.get(id) ?? 0) + 1); this.root.add(m); }
-    m.visible = true; m.scale.setScalar(1); m.quaternion.identity(); m.position.set(0, -500, 0); const u = (m.material as THREE.ShaderMaterial).uniforms; if (id !== 'magnet' && u?.uK && u.uAge) { u.uK.value = 1; u.uAge.value = 0; }
+    m.visible = true; m.scale.setScalar(1); m.quaternion.identity(); m.position.set(0, -500, 0); const u = (m.material as THREE.ShaderMaterial).uniforms; if (u?.uK && u.uAge) { u.uK.value = 1; u.uAge.value = 0; }
     this.out.add(m); return m;
   }
   put(m: THREE.Object3D | null): void { if (!m || !this.out.delete(m)) return; m.visible = false; this.free.get(m.userData.art as ArtId)!.push(m as THREE.Mesh); }
   /** For tests: how many are out, how many exist. */
   get stats(): { out: number; made: number } { let made = 0; for (const n of this.made.values()) made += n; return { out: this.out.size, made }; }
   /** Compile and build ahead of time, so the first use does not stutter. */
-  warm(): void { const l: THREE.Mesh[] = []; for (const id of ['magnet', 'plow', 'ball', 'chain', 'parcel', 'laundry', 'wave', 'hearts', 'heartmotes', 'bubble', 'moonmotes', 'funnel', 'suds', 'bulbs', 'star', 'mark', 'eyes'] as ArtId[]) l.push(this.take(id)); for (const m of l) this.put(m); const { renderer: r, camera, scene } = this.g.gfx; r.compile?.(this.root, camera, scene); }
+  warm(): void { const l: THREE.Mesh[] = []; for (const id of ['magnet', 'plow', 'ball', 'chain', 'parcel', 'laundry', 'wave', 'hearts', 'heartmotes', 'bubble', 'moonmotes', 'funnel', 'suds', 'bulbs', 'star', 'mark', 'eyes', 'beacon'] as ArtId[]) l.push(this.take(id)); for (const m of l) this.put(m); const { renderer: r, camera, scene } = this.g.gfx; r.compile?.(this.root, camera, scene); }
 
   private geometry(id: ArtId): THREE.BufferGeometry {
     let g = this.geo.get(id); if (g) return g;
     switch (id) {
-      case 'magnet': g = magnetShape(); break; case 'plow': g = plowShape(); break; case 'ball': g = ballShape(); break; case 'chain': g = linkShape(); break; case 'parcel': g = parcelShape(); break; case 'laundry': g = laundryShape(funnelR); break;
+      case 'magnet': g = magnetShape(); break; case 'plow': g = plowShape(); break; case 'beacon': g = beaconShape(); break; case 'ball': g = ballShape(); break; case 'chain': g = linkShape(); break; case 'parcel': g = parcelShape(); break; case 'laundry': g = laundryShape(funnelR); break;
       case 'wave': g = waveGeo(); break;
       case 'hearts': case 'mark': g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2); break;
       case 'bubble': g = new THREE.SphereGeometry(1, 40, 24); break;
@@ -60,7 +60,7 @@ export class Art {
     const light = (mat: THREE.ShaderMaterial, order: number, mirror = false) => { const o = new THREE.Mesh(g, mat); o.renderOrder = order; if (mirror) gfx.reflect(o); return o; };
     const motes = (col: number, r: number, h: number, kind: number) => { const o = new THREE.Points(g, neon('motes', col, new THREE.Vector3(r, h, kind))); o.renderOrder = 23; o.onBeforeRender = (rn) => { const s = rn.getRenderTarget(); (o.material as THREE.ShaderMaterial).uniforms.uSeed.value = (s ? s.height : 390) * 0.5; }; return o; };
     switch (id) {
-      case 'magnet': case 'plow': case 'ball': case 'parcel': m = solid(); break;
+      case 'magnet': case 'plow': case 'ball': case 'parcel': case 'beacon': m = solid(); break;
       case 'laundry': m = solid(0, THREE.DoubleSide); break;
       case 'chain': m = solid(LINKS); break;
       case 'wave': m = light(neon('wave', c('slammer')), 18, true); break;

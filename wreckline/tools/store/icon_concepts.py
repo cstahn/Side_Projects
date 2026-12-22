@@ -1,4 +1,4 @@
-"""The four icon ideas. Run through icon.py, which provides every helper used here.
+"""The four icon ideas; drift is the one in the app. Run through icon.py, which provides every helper used here.
 The camera looks from the front of the car (+y in Blender) back along it, so picture right = -x."""
 PIV = dict(hood=(0, .95, -.63), bumperF=(-.92, .36, -1.95))
 HOOD, BUMPER, SCOOP = 3, 1, 19
@@ -8,7 +8,7 @@ def face():
     road(.62); world((.006, .007, .03), (.03, .010, .045), 1.)
     hit = chain(punch((.66, .60, -2.25), 1.0, (-.12, .05, .40), .5), punch((.80, .95, -1.75), .55, (-.02, -.10, .10), .8))
     up = about(PIV['hood'], rx=9, ry=-5); car(RED, lamps=15, dead=(1,), crumple=hit, parts={HOOD: up, SCOOP: up, BUMPER: about(PIV['bumperF'], ry=7, move=(0, .05, .01))})
-    backdrop(-13, 1.9, 4.0, (1, .30, .035), (.40, .035, .05), 1.25); towers(-9)
+    backdrop(-13, 1.9, 3.9, (1, .30, .03), (.17, .022, .055), 1.15); towers(-9)
     area((4.6, 2.6, 2.6), (0, 1.5, .6), SODIUM, 820, 1.4, 3); area((-4.4, 2.8, 1.9), (0, 1.8, .7), CYAN, 330, .7, 3); area((0, 5.2, 4.4), (0, 1.3, .9), (1, .55, .42), 330, 5, .7); area((0, -4.5, 3.0), (0, 0, 1.2), SODIUM, 1200, 5, .7)
     area((0, -.1, .17), (0, -.1, -1), MAGENTA, 85, 1.7, 4.1); area((0, 2.75, .30), (0, 6, .0), MAGENTA, 16, 1.6, .1)
     camera((0, 8.6, .50), (0, 0, .74), 116); a, al = render(); x, y = project((.60, 2.2, .66))
@@ -40,11 +40,17 @@ def line():
     a = sparks(a, x, y, 150, 50, 34, 480, grav=.35, width=3); a = bloom(a, 1., (.6, .5, .4)); save(film(a, 1.05))
 
 def drift():
-    """From above: the car slides round a corner and leaves two ribbons of light."""
-    road(.35, 1.6); world((.03, .035, .10), (.03, .02, .06), .8); h = math.radians(128); at = Vector((-.45, -.75, 0))
-    c = car((.95, .16, .01), lamps=20); c.rotation_euler = (0, 0, h); c.location = at; f = Matrix.Rotation(h, 3, 'Z'); C = at+f @ Vector((3.1, -1.6, 0))
+    """THE ICON. Wreck + line: the car slides through a bend, tears its nose open in a burst of sparks and leaves two ribbons of light."""
+    road(.45, 1.2, lo=.22); world((.03, .035, .10), (.03, .02, .06), .8); h = math.radians(128); at = Vector((-.32, -.50, 0)); f = Matrix.Rotation(h, 3, 'Z')
+    # the hit is on the corner that leads the slide: right front of the car, lower left of the picture
+    hit = chain(punch((.78, .60, -2.20), 1.15, (-.20, .06, .52), .55), punch((.55, .90, -1.75), .7, (-.05, -.12, .16), .9)); up = about(PIV['hood'], rx=7, ry=-6, rz=5)
+    c = car((.95, .15, .008), lamps=20, dead=(1,), crumple=hit, parts={HOOD: up, SCOOP: up, BUMPER: about(PIV['bumperF'], rz=-16, move=(0, .10, 0))}); c.rotation_euler = (0, 0, h); c.location = at
+    C = at+f @ Vector((3.0, -1.7, 0))
+    paint_line(C, 5.35, 0, 360, .16, (.75, .75, .72), dash=11, gap=9)
     for s, col in ((-.55, MAGENTA), (.55, CYAN)):
-        p0 = at+f @ Vector((s, -2.35, .5)); v = p0-C; tube([(C+Matrix.Rotation(math.radians(k*6), 3, 'Z') @ v).to_tuple() for k in range(24)], col, 8, .12)
-    area((-4, 3, 5), at, SODIUM, 520, 2, 3); area((5, 0, 5), at, CYAN, 300, 1, 4)
-    g = area((at.x, at.y, .16), (at.x, at.y, -1), MAGENTA, 90, 2.0, 4.2); g.rotation_euler = (0, 0, h)
-    camera((0, -.01, 14), (0, 0, 0), 82); a, al = render(); a = bloom(a, 1., (.55, .42, .3)); save(film(a, 1.1))
+        v = at+f @ Vector((s, -2.30, .5))-C; tube([(C+Matrix.Rotation(math.radians(k*4), 3, 'Z') @ v).to_tuple() for k in range(40)], col, 8, .165)
+    area((-4, 3, 5), at, SODIUM, 460, 2, 3); area((4.5, -2.5, 5), at, (.30, .55, 1), 150, 1, 4); g = area((at.x, at.y, .16), (at.x, at.y, -1), MAGENTA, 90, 2.0, 4.2); g.rotation_euler = (0, 0, h)
+    camera((0, -.01, 14), (0, 0, 0), 80); a, al = render(); p = at+f @ Vector((.70, 2.12, .6)); x, y = project(p)
+    a = sparks(a, x, y, 90, 62, 26, 520, grav=.10, width=5, power=8, seed=11); a = sparks(a, x, y, 60, 190, 50, 300, grav=.10, width=4, power=8, seed=5)
+    a = a+screen_glow(x/PX, y/PX, .020, .020, (9, 3.6, .7), 1.2)+screen_glow(x/PX, y/PX, .13, .13, (.35, .085, .01), 1.2); a = bloom(a, 1., (.55, .42, .3)); img = film(a, 1.12, 1.12, .40)
+    yy, xx = np.mgrid[0:PX, 0:PX]/PX; variant(img, np.clip((img.max(2)-.42)*2.4, 0, 1)*np.clip((np.hypot(xx-.18, yy-.18)-.30)/.12, 0, 1))

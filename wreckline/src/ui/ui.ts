@@ -29,12 +29,16 @@ const SOUNDS: Record<UiSound, string> = { move: 'ui_move', tap: 'ui_tap', back: 
 /** Where "back" leads when the player did not come from somewhere special. */
 const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu' };
 
+/** Where the car stands on each screen: metres to the right and metres down from the middle. */
+const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.2], menu: [0.95, -0.35], garage: [-0.5, -0.62] };
+
 class Ui implements IUi, Shell {
   readonly id = 'ui';
   private cur: ScreenId = 'none'; private from: Partial<Record<ScreenId, ScreenId>> = {};
   private root = el('div'); private probe = el('div', 'probe'); private wipe = el('div', 'wipe', el('i'), el('i')); private scrim = el('div', 'scrim'); private box = el('div', 'screens');
   private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
-  private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false;
+  private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false; private clickFrom = 0;
+  private spot: V3 = { x: 0, y: 0, z: 0 };
   eventMode: ModeId = 'race';
   /** Milliseconds per frame, smoothed. Shown by the performance meter and read by tests. */
   get ms(): number { return this.cost; }
@@ -51,13 +55,14 @@ class Ui implements IUi, Shell {
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
     this.guards();
     g.events.on('runStart', (e) => { if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
-    this.hud.mapBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.openMap(); });
+    this.hud.release(this.hud.mapBtn, () => this.openMap());
   }
 
   private guards(): void {
     const g = this.g, unlock = () => { try { g.audio?.unlock(); } catch { /* sound is optional */ } }; window.addEventListener('pointerdown', unlock, true); window.addEventListener('pointerup', unlock, true); window.addEventListener('keydown', unlock, true);
     for (const n of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart', 'dblclick']) this.root.addEventListener(n, (e) => e.preventDefault());
     this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled')) { this.root.classList.add('ring'); this.nav.focus(n); } });
+    this.root.addEventListener('click', (e) => { if (performance.now() < this.clickFrom && e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }, true);
     this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
     window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } });
   }
@@ -73,13 +78,15 @@ class Ui implements IUi, Shell {
       if (was === 'pause' || was === 'results') { if (s === 'settings' || s === 'map' || s === 'garage' || s === 'events') this.from[s] = was; }
       else if (was !== 'settings' && was !== 'map' && was !== 'garage' && was !== 'events') delete this.from[s];
     }
+    if (this.g.camera.focus === this.spot) this.g.camera.focus = null;
     this.cur = s; const n = this.scr[s], playing = s === 'hud';
-    this.root.dataset.screen = s; this.relayout(true);
+    this.root.dataset.screen = s; this.relayout();
     this.touch.setVisible(playing && layout.touch); this.hud.root.classList.toggle('on', playing);
     if (n) {
       if (s === 'results' || s === 'pause' || s === 'title') this.nav.forget(n.root);
       n.root.classList.add('open'); n.enter(); this.nav.enter(n.root);
-      if (s === 'results' && was === 'hud') { this.nav.blockUntil = performance.now() + 500; n.root.style.pointerEvents = 'none'; setTimeout(() => { n.root.style.pointerEvents = ''; }, 500); }   // thumbs are still hammering BOOST where RETRY appears
+      // a finger that is still down from driving must not press what appears under it; at the end of a run thumbs are still hammering BOOST where RETRY appears
+      if (was === 'hud') { const t = performance.now(); this.clickFrom = t + (s === 'results' ? 500 : 300); if (s === 'results') this.nav.blockUntil = this.clickFrom; }
     }
     if (playing) { this.nav.cur?.classList.remove('foc'); }
     if (was !== s && s !== 'none' && was !== 'none' && s !== 'pause' && !(was === 'pause' && s === 'hud')) this.curtain(playing);
@@ -119,9 +126,9 @@ class Ui implements IUi, Shell {
   tiltState(): string { return this.touch.tilt.state; }
 
   // ---------------------------------------------------------------- frame
-  private relayout(force = false): void {
+  private relayout(): void {
     const d = this.g.input.device, touch = d === 'touch'; if (d !== this.dev) { this.dev = d; this.root.classList.remove('dev-touch', 'dev-keyboard', 'dev-gamepad'); this.root.classList.add('dev-' + d); this.hud.setDevice(d); this.lkey = ''; }
-    const key = this.touch.key; if (!force && key === this.lkey && this.isTouch === touch) return; if (key === this.lkey && this.isTouch === touch) return;
+    const key = this.touch.key; if (key === this.lkey && this.isTouch === touch) return;
     this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded); this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoGas);
     this.touch.layout(L); this.hud.layout(L); this.touch.setVisible(this.cur === 'hud' && touch);
     if (this.g.settings.v.steering !== 'tilt' && this.tilting) { this.touch.tilt.stop(); this.tilting = false; }
@@ -130,10 +137,15 @@ class Ui implements IUi, Shell {
     // the camera key belongs to nobody else
     if (this.cur === 'hud' && this.g.input.pressed('camera')) { const c = this.g.camera; c.mode = c.mode === 'chase' ? 'far' : c.mode === 'far' ? 'hood' : 'chase'; }
   }
+  /** Menus frame the car: x metres right, y metres down on the screen, by moving the point the camera looks at. */
+  private frame(): void {
+    const S = STAGE[this.cur], c = this.g.camera; if (!S) return; const p = this.g.vehicles.player.pos, m = this.g.gfx.camera.matrixWorld.elements, k = Math.min(1, this.g.gfx.camera.aspect / 2.1);
+    this.spot.x = p.x - m[0] * S[0] * k; this.spot.y = p.y + S[1]; this.spot.z = p.z - m[2] * S[0] * k; c.focus = this.spot;
+  }
   update(_dt: number, realDt: number): void {
     const t0 = performance.now(); this.relayout();
     if (this.cur === 'hud') { this.touch.update(); this.hud.update(realDt); if (this.g.playing) this.coach.update(realDt); }
-    else { this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
+    else { this.frame(); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
     this.cost += (performance.now() - t0 - this.cost) * 0.05; this.hud.cost = this.cost * 1000;
   }
   reset(): void { this.hud.reset(); this.coach.reset(); }

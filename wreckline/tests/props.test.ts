@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import fs from 'node:fs';
+import * as THREE from 'three';
 import { Events } from '../src/core/events';
 import { Rng } from '../src/core/rng';
 import { Layer, type Game } from '../src/core/contracts';
@@ -16,7 +17,7 @@ const assets = new Assets();
 beforeAll(async () => { await initRapier(); const b = fs.readFileSync('public/assets/props.bin'); assets.addPack(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); });
 
 /** A small city block with real physics and just enough of the other modules. */
-function world() {
+function world(draw = false) {
   const events = new Events(), physics = new Physics(events), rng = new Rng(7), time = { now: 0, real: 0, scale: 1, frame: 0 }, list: Vehicle[] = [], R = physics.R, fx: string[] = [];
   const w = { hour: 0, cloud: 0, rain: 0, fog: 0, storm: 0, wet: 0, wind: 0 };
   physics.tag(physics.world.createCollider(R.ColliderDesc.cuboid(200, 1, 200).setTranslation(0, -1, 0).setCollisionGroups(physics.groups(Layer.WORLD, 0xffff))), { kind: 'world', surface: 'asphalt' });
@@ -24,6 +25,7 @@ function world() {
     events, physics, rng, time, assets, sky: { w }, world: { groundY: () => 0, lanes: [] }, fx: { burst: (k: string) => fx.push(k), shake() {}, slowmo() {}, impactFrame() {} },
     vehicles: { list, get player() { return list[0]; }, kick(v: Vehicle, j: any, at?: any) { if (at) v.body.applyImpulseAtPoint(j, at, true); else v.body.applyImpulse(j, true); v.body.linvel(v.vel); } },
   } as unknown as Game;
+  const camera = new THREE.PerspectiveCamera(60, 2, .1, 900), scene = new THREE.Scene(), mat = new THREE.MeshBasicMaterial(); if (draw) (g as any).gfx = { scene, camera, material: () => mat, castShadow() {}, reflect(o: THREE.Object3D) { o.layers.enable(3); } };
   const props = new Props(g); (g as any).props = props; const smashes: SmashEvent[] = []; events.on('smash', (e) => smashes.push(e));
   const car = (x: number, z: number, heading: number, speed: number, o: { mass?: number; kind?: Vehicle['kind']; id?: number } = {}): Vehicle => {
     const mass = o.mass ?? 1400, half = v3(.95, .5, 2.2), body = physics.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(x, 0.02, z).setRotation(quatFromHeading({ x: 0, y: 0, z: 0, w: 1 }, heading)).setCcdEnabled(true));
@@ -33,7 +35,7 @@ function world() {
   };
   const sync = () => { for (const v of list) { const b = v.body; Object.assign(v.preVel, v.vel); b.translation(v.pos); b.rotation(v.rot); b.linvel(v.vel); v.speed = Math.hypot(v.vel.x, v.vel.y, v.vel.z); rotate(v.fwd, v.rot, v3(0, 0, -1)); rotate(v.right, v.rot, v3(1, 0, 0)); rotate(v.up, v.rot, v3(0, 1, 0)); } }; sync();
   const run = (s: number, each?: () => void) => { for (let i = 0; i < Math.round(s / STEP); i++) { props.fixedUpdate(STEP); physics.step(STEP); sync(); props.postPhysics(STEP); time.now += STEP; each?.(); } };
-  return { g, props, events, physics, rng, time, list, car, run, smashes, fx, w, sync };
+  return { g, props, events, physics, rng, time, list, car, run, smashes, fx, w, sync, scene, camera };
 }
 let W: ReturnType<typeof world>; beforeEach(() => { W = world(); });
 
@@ -123,4 +125,22 @@ describe('tower crane', () => {
   test('the doughnut lands and really rolls away down the road', () => { const s = site(); s.sp.fire('crane', 1); let hit = 0; s.run(2.2); hit = (s.sp.find('crane') as any).load.x; s.run(2.5); const l = (s.sp.find('crane') as any).load; expect(l.x).toBeGreaterThan(hit + 14); expect(l.y).toBeGreaterThan(1.8); expect(l.y).toBeLessThan(4); });
   test('a very hard hit on the foot brings it down, a tap does not', () => { const s = site(); const v = s.car(0, 14, 0, 12, { id: 1 }); s.run(1.5); expect(s.sp.list[0].fired).toBe(false); v.body.setTranslation({ x: 0, y: .02, z: 14 }, true); v.body.setLinvel({ x: 0, y: 0, z: -40 }, true); (s as any).sync(); s.run(1); expect(s.sp.list[0].fired).toBe(true); });
   test('restore puts it back up at once', () => { const s = site(); s.sp.fire('crane', 1); s.run(3); const t = performance.now(); s.sp.restore(); expect(performance.now() - t).toBeLessThan(10); expect(s.sp.list[0].fired).toBe(false); expect(s.physics.ray({ x: 0, y: 30, z: -39 }, { x: 0, y: -1, z: 0 }, 40, Layer.SETPIECE)).toBeNull(); s.run(.3); expect(s.sp.fire('crane', 2)).toBe(true); s.run(3); expect(s.ev.filter((e) => e === 'landed')).toHaveLength(2); });
+});
+
+describe('drawing', () => {
+  const live = (m: THREE.Mesh, n = m.geometry.drawRange.count): number => { const a = m.geometry.index!.array; let c = 0; for (let i = 0; i < Math.min(n, a.length); i += 3) if (a[i] || a[i + 1] || a[i + 2]) c++; return c; };
+  function city() {
+    const w = world(true); for (let i = 0; i < 1200; i++) w.props.add(PROP_TYPES[i % PROP_TYPES.length], v3((i % 40) * 8 - 160, 0, Math.floor(i / 40) * 10 - 150), i % 6); w.camera.position.set(0, 2, 60); w.camera.lookAt(0, 2, -60); w.props.update(.016, .016, 1); const root = w.scene.getObjectByName('props')!, get = (n: string) => root.children.filter((c) => c.name.startsWith(n) && c.visible) as THREE.Mesh[]; return { ...w, root, get };
+  }
+  test('twelve hundred props take few draw calls', () => { const w = city(), cells = w.get('props-cell').length, near = w.get('near:').length; console.log(`draws: ${cells} cells (before frustum culling), ${near} near types, ${w.get('props-shade').length} shadow and mirror cells`); expect(cells).toBeLessThanOrEqual(30); expect(near).toBeLessThanOrEqual(30); });
+  test('each prop is drawn once: simple far away, detailed close by, and gone when it breaks', () => {
+    const w = world(true), i = w.props.add('hydrant', v3(0, 0, 0), 0), lo = assets.mesh('p_hydrant_lo').tris; const look = (z: number) => { w.camera.position.set(0, 2, z); w.camera.lookAt(0, 1, z - 10); w.props.update(.016, .016, 1); }, root = () => w.scene.getObjectByName('props')!, one = (n: string) => root().children.find((c) => c.name.startsWith(n)) as THREE.InstancedMesh;
+    look(70); expect(live(one('props-cell'))).toBeGreaterThan(lo * .95); expect(one('near:')?.visible ?? false).toBe(false); look(10); expect(live(one('props-cell'))).toBe(0); expect(one('near:').count).toBe(1); expect(live(one('props-shade'), 1e9)).toBeGreaterThan(lo * .95);
+    w.props.smash(i, v3(0, 0, -20), 1, 1); w.props.update(.016, .016, 1); expect(one('near:').visible).toBe(false); expect(live(one('props-shade'), 1e9)).toBe(0); expect(one('props-loose').visible).toBe(true); expect(live(one('props-loose'))).toBeGreaterThan(100); look(70); expect(live(one('props-cell'))).toBe(0);
+    w.props.restore(); w.props.update(.016, .016, 1); expect(live(one('props-cell'))).toBeGreaterThan(lo * .95); expect(live(one('props-shade'), 1e9)).toBeGreaterThan(lo * .95); expect(one('props-loose').visible).toBe(false);
+  });
+  test('driving through the city keeps the lists right and cheap', () => {
+    const w = city(); let sum = 0, n = 0; for (let z = 60; z > -140; z -= 1) { w.camera.position.set(Math.sin(z * .05) * 20, 2, z); w.camera.lookAt(0, 2, z - 40); const t = process.cpuUsage().user; w.props.update(.016, .016, 1); sum += process.cpuUsage().user - t; n++; } console.log(`list upkeep ${(sum / n / 1000).toFixed(3)} ms per frame at 60 m/s`); expect(sum / n / 1000).toBeLessThan(4);
+    const close = (w.props as any).closeList as number[], c = w.camera.position; for (const i of close) { const o = i * 4; expect(Math.hypot((w.props as any).pos[o] - c.x, (w.props as any).pos[o + 2] - c.z)).toBeLessThan(46); } expect(close.length).toBeGreaterThan(5);
+  });
 });

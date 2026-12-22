@@ -18,7 +18,7 @@ export function fakeGame(seed = 3) {
     events, rng: new Rng(seed), time: { now: 0, real: 0, scale: 1, frame: 0 }, settings: { v: { flashes: true } }, save: createSave(null), playing: true, modes: { view }, setpieces: { list: [], armed: null }, rivals: { list: [] }, assets: { has: () => false },
     fx: { burst() {}, shake() {}, slowmo() {}, impactFrame() {} }, audio: { play() {} }, haptics: { pulse() {} }, props: { debris() {}, smashInRadius: () => 0 }, traffic: { count: 20 },
     ui: { callout: (text: string, sub?: string) => said.push({ text, sub }), tag() {} }, physics: { ray: () => null, explode() {}, world: {} },
-    world: { lanes: graph.lanes, roads: graph.roads, groundY: () => 0, districtAt: (x: number) => (x < 400 ? 'glasshouse' : 'candy'), nearestLane: (p: V3, m?: number) => graph.nearestLane(p, m), laneAt: (l: any, s: number, o: any) => graph.laneAt(l, s, o) },
+    world: { lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, groundY: () => 0, districtAt: (x: number) => (x < 400 ? 'glasshouse' : 'candy'), nearestLane: (p: V3, m?: number) => graph.nearestLane(p, m), laneAt: (l: any, s: number, o: any) => graph.laneAt(l, s, o) },
     score: { chain: { active: false, mult: 1, timer: 0 }, streak: { count: 0, timer: 0 }, action: (kind: string, label: string, points: number) => actions.push({ kind, label, points }), addMayhem() {} },
     vehicles: { list, player: me, defs: { sedan: me.def, van: me.def, hatch: me.def }, byId: (i: number) => list.find((v) => v.id === i), spawn: (_d: string, kind: any, p: V3) => { const v = car(id++, kind, 'sedan', p.x, p.z); list.push(v); return v; }, despawn: (v: any) => { const i = list.indexOf(v); if (i > 0) list.splice(i, 1); }, kick() {}, wreck() {}, damage() {}, credit() {} },
   };

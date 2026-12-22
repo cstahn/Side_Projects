@@ -1,6 +1,6 @@
 """App icon maker. Uses the game's own car model, path traced in Blender (Cycles), finished with bloom and sparks.
 
-  tools/lock.sh /opt/bvenv/bin/python tools/store/icon.py face OUT.png [--px 1024] [--spp 160] [--pack public/assets/cars.bin]
+  tools/lock.sh /opt/bvenv/bin/python tools/store/icon.py drift OUT.png [--px 1024] [--spp 160] [--pack public/assets/cars.bin]
   concepts: face, smash, line, drift.   --mode dark|tinted makes the iOS dark and tinted variants.
   --cache FILE.npz keeps the raw render there; when the file exists the slow render is skipped and only the finishing is redone.
 Nothing here is loaded by the game."""
@@ -72,12 +72,17 @@ def chain(*fs):
     return f
 
 # ---------------------------------------------------------------- the street
-def road(wet=.5, dark=1., size=60):
+def road(wet=.5, dark=1., size=60, lo=.05):
     bpy.ops.mesh.primitive_plane_add(size=size); o = bpy.context.object; m = material('road', base=(.012*dark, .012*dark, .02*dark), rough=.3, spec=.9); o.data.materials.append(m); t = m.node_tree; p = t.nodes['Principled BSDF']
-    co = t.nodes.new('ShaderNodeTexCoord'); n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.1; n.inputs['Detail'].default_value = 5; r = t.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value = .42; r.inputs[2].default_value = .62; r.inputs[3].default_value = .05; r.inputs[4].default_value = .05+.42*(1-wet)
+    co = t.nodes.new('ShaderNodeTexCoord'); n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 1.1; n.inputs['Detail'].default_value = 5; r = t.nodes.new('ShaderNodeMapRange'); r.inputs[1].default_value = .42; r.inputs[2].default_value = .62; r.inputs[3].default_value = lo; r.inputs[4].default_value = lo+.42*(1-wet)
     t.links.new(co.outputs['Object'], n.inputs['Vector']); t.links.new(n.outputs[0], r.inputs[0]); t.links.new(r.outputs[0], p.inputs['Roughness'])
     g = t.nodes.new('ShaderNodeTexNoise'); g.inputs['Scale'].default_value = 60; g.inputs['Detail'].default_value = 3; b = t.nodes.new('ShaderNodeBump'); b.inputs['Strength'].default_value = .10; b.inputs['Distance'].default_value = .02
     t.links.new(co.outputs['Object'], g.inputs['Vector']); t.links.new(g.outputs[0], b.inputs['Height']); t.links.new(b.outputs[0], p.inputs['Normal']); return o
+def paint_line(C, R, a0, a1, w, col, dash=0, gap=0):
+    """Road paint along a bend around C, degrees; dashed when dash > 0."""
+    m = material('line', base=col, rough=.4); a = a0
+    while a < a1:
+        e = min(a1, a+dash) if dash else a1; n = max(2, int((e-a)/2)+1); T = [math.radians(a+(e-a)*i/(n-1)) for i in range(n)]; v = [(C[0]+q*math.cos(t), C[1]+q*math.sin(t), .004) for t in T for q in (R-w/2, R+w/2)]; me = bpy.data.meshes.new('l'); me.from_pydata(v, [], [(2*i, 2*i+1, 2*i+3, 2*i+2) for i in range(n-1)]); me.materials.append(m); bpy.context.collection.objects.link(bpy.data.objects.new('line', me)); a = e+gap if dash else a1
 def tube(points, col, power, r=.05, cyclic=False, kinks=False):
     cu = bpy.data.curves.new('tube', 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = 6; cu.use_fill_caps = True; s = cu.splines.new('POLY'); s.points.add(len(points)-1)
     for q, v in zip(s.points, points): q.co = (*v, 1)

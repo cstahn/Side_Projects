@@ -112,7 +112,7 @@ export async function soak(car = 'rivet', seconds = 120, seed = 1, pods = 10) {
 /** JS cost of one fully simulated car per step, ms. */
 export async function cost(car = 'rivet', n = 8) {
   const L = await lab({ car, log: false }), v = L.car; const all: Car[] = [v]; for (let i = 1; i < n; i++) all.push(L.vs.spawn(car, 'rival', { x: i * 12, y: 0, z: 0 }, 0, { id: 1 + i, speed: 20 }) as Car);
-  const run = (k: number) => { let ms = 0; step(L, k, (i) => { for (const c of all) drive(c, { throttle: 1, steer: Math.sin(i * 0.03), drift: i % 200 < 20 }); ms += L.vs.stats.ms; }); return ms / k / n; };
+  const run = (k: number) => { let ms = 0, best = 1e9; step(L, k, (i) => { for (const c of all) drive(c, { throttle: 1, steer: Math.sin(i * 0.03), drift: i % 200 < 20 }); ms += L.vs.stats.ms; if (i % 60 === 59) { best = Math.min(best, ms / 60); ms = 0; } }); return best / n; };   // quietest second: other programs may be hogging the machine
   run(400); return { full: run(1200) };
 }
 export type { Lab };

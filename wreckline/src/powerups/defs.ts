@@ -33,7 +33,7 @@ export const TUNE = {
   lovetrap: { r: 30, near: 14, orbit: 7, w: 3.1, max: 6, heroes: 2, chunks: 26, grabPod: 0.3, grabHero: 1.15, spit: 40, gap: 0.075, heavy: 8000 },
   snowplow: { ram: 5, aside: 9, up: 6, knock: 6, front: 0.5 },
   bigdeal: { scale: 2.6, grow: 0.75, shrink: 0.45, mass: 3.2, ram: 1.8, stride: 11, thumpR: 14, yawDrag: 2.6 },
-  ballpain: { rope: 7, r: 1.0, mass: 380, strike: 9, dv: 11, own: 5.5, snap: 13, pole: 2.4, loose: 3 },
+  ballpain: { rope: 4.4, r: 0.88, mass: 380, strike: 9, dv: 11, own: 6, snap: 13, pole: 2.4, loose: 3 },
   hotpotato: { range: 75, flight: 0.55, immune: 0.75, r: 12, power: 15 },
   moonboots: { r: 23, gravity: 0.05, lift: 6.4, safe: 48, slow: 32, high: 5.2 },
   pinball: { bounce: 3, ram: 2.2, dv: 25, up: 6.5, min: 4, wall: 3.4 },

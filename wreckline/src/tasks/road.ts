@@ -160,5 +160,11 @@ export class Trail {
   get(i: number, out: V3): V3 { const k = i % Trail.MAX; out.x = this.x[k]; out.y = this.y[k]; out.z = this.z[k]; return out; }
   /** Crumb about `d` metres back. -1 when the trail is too short. */
   back(d: number): number { const i = this.n - 1 - Math.round(d / Trail.GAP); return i >= this.oldest && this.count ? i : -1; }
-  nearest(p: V3): number { let best = -1, bd = 1e9; for (let i = this.oldest; i < this.n; i++) { const k = i % Trail.MAX, d = Math.hypot(this.x[k] - p.x, this.z[k] - p.z); if (d < bd) { bd = d; best = i; } } return best; }
+/** The newest crumb close by, or else simply the nearest one: when the player doubles back, so does the pursuit. */
+  nearest(p: V3): number { let best = -1, bd = 1e9; for (let i = this.n - 1; i >= this.oldest; i--) { const k = i % Trail.MAX, d = Math.hypot(this.x[k] - p.x, this.z[k] - p.z); if (d < bd) { bd = d; best = i; if (d < 9) break; } } return best; }
+  /** Speed a car with `grip` can carry past crumb i, by how sharply the trail bends there. */
+  corner(i: number, grip: number): number {
+    if (i - 2 < this.oldest || i + 2 >= this.n) return 99; const M = Trail.MAX, a = (i - 2) % M, b = i % M, c = (i + 2) % M, ax = this.x[b] - this.x[a], az = this.z[b] - this.z[a], bx = this.x[c] - this.x[b], bz = this.z[c] - this.z[b], l = Math.hypot(ax, az) * Math.hypot(bx, bz) || 1;
+    const turn = Math.acos(clamp((ax * bx + az * bz) / l, -1, 1)); return turn < 0.06 ? 99 : Math.sqrt((grip * 12) / turn);
+  }
 }

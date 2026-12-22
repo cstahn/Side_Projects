@@ -11,6 +11,7 @@ Pages were read on 21 December 2026. Apple changes them, so look again if months
 - [ ] Works in Airplane Mode, from a fresh install
 - [ ] Looks right in **odd window shapes**: iPad windows, tall narrow windows, almost square (iPhone Duo inner screen is 951 x 669 points). Since iOS 27 the system may resize even landscape-only games ([Apple TN3192](https://developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key))
 - [ ] Sound comes back after a phone call and after Control Centre
+- [ ] **Saves are safe.** The game saves in the web view's localStorage, and Capacitor warns that iOS may delete that when the phone runs low on space ([storage guide](https://capacitorjs.com/docs/guides/storage)). Decide before release: add `@capacitor/preferences` as a second copy, or accept the risk. If it is added, the privacy manifest needs UserDefaults with reason CA92.1, and `check.mjs` will say so
 - [ ] `node tools/store/check.mjs --release` ends with 0 problems and 0 things left
 
 ## 2. The build [O, with docs/IOS-GUIDE-v0.1.md]

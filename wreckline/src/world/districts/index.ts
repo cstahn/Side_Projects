@@ -1,8 +1,7 @@
 /**
  * The list of districts that make up the map. To add one: write districts/<name>.ts with a road graph and a build function
  * (see glasshouse.ts), export a DistrictModule and add it here. Node and road ids must be unique across the whole map;
- * districts join up by using the same node id at their shared edge. World coordinates: glasshouse sits in the middle,
- * rustwater to the west and south-west, redrock to the north, candy coast to the east and south-east, all inside +-1000 m.
+ * districts join up by using the same node id at their shared edge. Who sits where: docs/MAP-PLAN-v0.1.md.
  */
 import type { DistrictId, V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';

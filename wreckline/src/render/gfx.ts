@@ -133,7 +133,7 @@ export class Gfx implements IGfx {
     }
     r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam);
     const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value;
-    this.pipe.run(.34 + P.boost * .42 + P.wreck * .3, 1 - P.boost * .022);
+    this.pipe.run(.10 + P.boost * .30 + P.wreck * .2, 1 - P.boost * .016);
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
     const now = performance.now(), ms = this.lastT ? now - this.lastT : 16; this.lastT = now; this.stats.frameMs = damp(this.stats.frameMs, Math.min(ms, 200), 3, Math.min(realDt, .1)); this.stats.fps = 1000 / this.stats.frameMs; void t0;
     if (this.autoScale) this.adapt(realDt);

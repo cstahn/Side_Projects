@@ -14,7 +14,7 @@ const LESSONS: Lesson[] = [
   { bit: 0, touch: 'SLIDE YOUR THUMB TO STEER', key: 'STEER', pad: 'STEER', cap: ['A D', 'L'], max: 7, min: 1.4, when: (c) => c.t > 0.7, done: (c) => c.steered > 0.7, at: (c) => c.touch.root.querySelector('.stick') },
   { bit: 7, touch: 'STEER YOUR WRECK INTO SOMEONE TO SAVE THE CHAIN', key: 'STEER YOUR WRECK INTO SOMEONE TO SAVE THE CHAIN', pad: 'STEER YOUR WRECK INTO SOMEONE TO SAVE THE CHAIN', max: 5, when: (c) => c.g.vehicles.player.wrecked && c.g.score.chain.atRisk, done: (c) => !c.g.vehicles.player.wrecked },
   { bit: 5, touch: 'TAP THE PINK SIGN TO DROP IT', key: 'DROP IT', pad: 'DROP IT', cap: ['E', 'RB'], max: 8, when: (c) => !!c.g.setpieces.armed, done: (c) => c.fired, at: (c) => c.hud.trig },
-  { bit: 3, touch: 'TAP THE NUMBER TO BANK IT BEFORE THE BAR RUNS OUT', key: 'BANK IT BEFORE THE BAR RUNS OUT', pad: 'BANK IT BEFORE THE BAR RUNS OUT', cap: ['Q', 'Y'], max: 6, when: (c) => c.g.score.chain.active && c.g.score.chain.mult >= 3, done: (c) => c.banked, at: (c) => c.hud.pot.btn },
+  { bit: 3, touch: 'TAP THE NUMBER TO BANK IT BEFORE THE BAR RUNS OUT', key: 'BANK IT BEFORE THE BAR RUNS OUT', pad: 'BANK IT BEFORE THE BAR RUNS OUT', cap: ['Q', 'Y'], max: 6, when: (c) => c.g.score.chain.active && c.g.score.chain.mult >= 3 && !c.g.score.chain.atRisk && c.g.score.chain.timer > 1.2, done: (c) => c.banked, at: (c) => c.hud.pot.btn },
   { bit: 2, touch: 'HOLD BOOST', key: 'HOLD TO BOOST', pad: 'HOLD TO BOOST', cap: ['SHIFT', 'X'], max: 8, min: 1, when: (c) => c.t > 5 && c.g.vehicles.player.boost > 0.3, done: (c) => c.boosted > 0.5, at: (c) => c.touch.root.querySelector('.p-boost') },
   { bit: 6, touch: 'TAP THE ITEM TO USE IT', key: 'USE THE ITEM', pad: 'USE THE ITEM', cap: ['F', 'LB'], max: 7, when: (c) => !!c.g.powerups.held(c.g.vehicles.player), done: (c) => c.used, at: (c) => c.hud.power },
   { bit: 4, touch: 'TURN AND TAP DRIFT. SLIDING FILLS BOOST AND MAYHEM', key: 'TURN AND HOLD TO DRIFT', pad: 'TURN AND HOLD TO DRIFT', cap: ['SPACE', 'A'], max: 9, when: (c) => c.t > 22 && c.g.vehicles.player.speed > 18, done: (c) => c.drifted > 0.8, at: (c) => c.touch.root.querySelector('.p-drift') },
@@ -37,12 +37,13 @@ export class Coach {
     const P = g.vehicles.player; this.t += dt; if (Math.abs(g.input.drive.steer) > 0.15) this.steered += dt; if (P.boosting) this.boosted += dt; if (P.drifting) this.drifted += dt;
     if (this.cur) {
       this.shown += dt; const L = this.cur;
+      if (P.wrecked && L.bit !== 7) { this.clear(); this.rest = 1; return; }            // not now: it comes back later
       if (this.shown > L.max || (this.shown > (L.min ?? 0.6) && L.done(this))) { d.tutorial |= 1 << L.bit; g.save.touch(); this.clear(); this.rest = 1.6; }
       return;
     }
     if (this.held || (this.rest -= dt) > 0 || g.modes.view.phase !== 'play') return;
     for (const L of LESSONS) {
-      if (d.tutorial & (1 << L.bit) || !L.when(this)) continue;
+      if (d.tutorial & (1 << L.bit) || (P.wrecked && L.bit !== 7) || !L.when(this)) continue;
       if (L.bit === 3) this.banked = false; if (L.bit === 5) this.fired = false; if (L.bit === 6) this.used = false;
       const dev = g.input.device; this.cur = L; this.shown = 0;
       const text = dev !== 'touch' ? (dev === 'gamepad' ? L.pad : L.key) : L.bit === 0 && g.settings.v.steering !== 'thumb' ? (g.settings.v.steering === 'tilt' ? 'TILT THE PHONE TO STEER' : 'HOLD THE ARROWS TO STEER') : L.touch;

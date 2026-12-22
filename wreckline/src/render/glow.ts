@@ -8,13 +8,13 @@ const HALO_V = /* glsl */`
     float mode=floor(iB.w), ph=fract(iB.w), k=1.;
     if(mode==1.) k=.55+.45*step(.18,fract(sin(floor(uTime*13.+ph*97.))*43758.5))*step(.3,fract(uTime*.37+ph)+.45);
     else if(mode==2.) k=step(.5,fract(uTime*.55+ph)); else if(mode==3.) k=.35+.65*step(.66,fract(uTime*1.1+ph));
-    vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5) k*=mix(.0,1.,uNight);
+    vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5) k*=mix(.0,.7,uNight);
     float far=smoothstep(520.,160.,d); k*=far; s*=1.+d*.0045; vK=k; vC=iB.rgb*k; vQ=position.xy*2.;
     c.z+=min(.6,d*.25); c.xy+=position.xy*2.*s*vec2(1.7,1.); gl_Position=projectionMatrix*c; if(k<.01||d<.4) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const HALO_F = /* glsl */`
   varying vec2 vQ; varying vec3 vC; varying float vK;
-  void main(){ vec2 q=vQ*vec2(1.7,1.); float r=length(q); float core=exp(-r*r*34.)*2.6, soft=pow(max(0.,1.-r),2.6)*.42; float streak=exp(-abs(vQ.y)*26.)*pow(max(0.,1.-abs(vQ.x)),2.2)*.5;
+  void main(){ vec2 q=vQ*vec2(1.7,1.); float r=length(q); float core=exp(-r*r*46.)*2.0, soft=pow(max(0.,1.-r),3.2)*.16; float streak=exp(-abs(vQ.y)*34.)*pow(max(0.,1.-abs(vQ.x)),2.6)*.16;
     float a=core+soft+streak; if(a<.004) discard; gl_FragColor=vec4(vC*a,1.); }`;
 const POOL_V = /* glsl */`
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; flat varying float vT;

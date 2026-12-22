@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { Events } from '../src/core/events';
 import { Layer } from '../src/core/contracts';
 import { initRapier, Physics } from '../src/physics/physics';
@@ -7,6 +7,7 @@ import { AREA, slipLine } from '../src/world/districts/glasshouse';
 import { along, lengthOf } from '../src/world/roads';
 import type { V3 } from '../src/core/types';
 
+vi.setConfig({ testTimeout: 60_000 });
 let map: BuiltMap, ph: Physics;
 beforeAll(async () => { await initRapier(); map = buildMap(); ph = new Physics(new Events()); map.b.colliders(ph); ph.step(1 / 60); }, 60_000);
 
@@ -31,7 +32,7 @@ describe('ground', () => {
       const h = ph.ray({ x, y: y + 0.6, z }, down, 3, Layer.WORLD); if (!h || h.dist < 0.01) continue; /* inside a wall */ n++; if (Math.abs(h.point.y - y) > 0.06) bad.push(`${x.toFixed(0)},${z.toFixed(0)}: ${y.toFixed(2)} vs ${h.point.y.toFixed(2)}`);
     } expect(n).toBeGreaterThan(3000); expect(bad).toEqual([]);
   });
-  test('groundY is fast', () => { const t = performance.now(); let s = 0; for (let i = 0; i < 1e6; i++) s += map.b.groundY((i * 7.3) % 240, (i * 3.7) % 180); expect(s).toBeGreaterThan(0); expect(performance.now() - t).toBeLessThan(400); });
+  test('groundY is fast (processor time, a million calls)', () => { const c = process.cpuUsage(); let s = 0; for (let i = 0; i < 1e6; i++) s += map.b.groundY((i * 7.3) % 240, (i * 3.7) % 180); expect(s).toBeGreaterThan(0); expect(process.cpuUsage(c).user / 1000).toBeLessThan(400); });
   test('spawn points stand on something with room for a car', () => {
     for (const [n, s] of Object.entries(map.b.spawns)) { const h = ph.ray({ x: s.pos.x, y: s.pos.y + 1, z: s.pos.z }, down, 3, Layer.WORLD); expect(h, n).toBeTruthy(); expect(Math.abs(h!.point.y - s.pos.y), n).toBeLessThan(0.3); expect(blocked({ ...s.pos }, s.heading), n).toBeNull(); }
   });

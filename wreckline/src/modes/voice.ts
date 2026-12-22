@@ -35,6 +35,7 @@ const L = {
   double: [['DOUBLE DAMAGE', '30 seconds of bad decisions'], ['DOUBLE DAMAGE', 'Everything counts twice']],
   whole: [['NOT A SCRATCH', 'Never wrecked. Suspicious']],
   king: [['TOP OF THE BOWL', 'Heavy hangs the bumper'], ['TOP OF THE BOWL', 'Everyone has noticed']],
+  bounty: [['BOUNTY PAID', 'The leader has left the building'], ['BOUNTY PAID', 'Nobody liked that one anyway']],
   patched: [['PATCHED UP', 'Mostly tape']],
   outside: [['WRONG PARTY', 'The Bowl is behind you']],
   hatTrick: [['{n} IN A ROW', 'Leave some for the others'], ['{n} IN A ROW', 'Somebody hide the insurance']],

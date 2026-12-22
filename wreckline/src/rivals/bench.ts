@@ -28,6 +28,11 @@ export const LOOP: CourseSpec = {
   id: 'bench-loop', name: 'Bench Loop', laps: 3, via: ['n0_0', 'n0_3', 'n1_3', 'n1_2', 'n2_2', 'n2_4', 'n4_4', 'n4_1', 'n3_1', 'n3_0'], start: 90,
   shortcuts: [{ id: 'alley', name: 'Laundry Alley', risk: 0.55, kind: 'alley', half: 4.5, points: [{ x: 340, z: 420 }, { x: 347, z: 505 }, { x: 372, z: 590 }, { x: 425, z: 640 }, { x: 500, z: 670 }, { x: 560, z: 680 }] }],
 };
+/** 1.8 km, eight corners, a diagonal alley that cuts off the longest one. Needs a 4 x 4 grid of 150 m blocks: bench({ ...SHORT }). */
+export const SHORT: { n: number; gap: number; course: CourseSpec } = { n: 4, gap: 150, course: {
+  id: 'bench-short', name: 'Short Loop', laps: 3, via: ['n0_0', 'n0_2', 'n1_2', 'n1_3', 'n3_3', 'n3_1', 'n2_1', 'n2_0'], start: 80,
+  shortcuts: [{ id: 'dogleg', name: 'Dogleg Alley', risk: 0.5, kind: 'alley', half: 4.8, points: [{ x: 312, z: 449 }, { x: 338, z: 438 }, { x: 372, z: 410 }, { x: 410, z: 372 }, { x: 438, z: 338 }, { x: 449, z: 312 }] }],
+} };
 export interface BenchOpts { seed?: number; density?: number; wet?: number; def?: RoadGraphDef; course?: CourseSpec | null; blocks?: boolean; playerAt?: { pos: V3; heading: number }; score?: boolean; gap?: number; n?: number }
 export interface Bench { g: Game; events: Events; graph: LaneGraph; course: Course; traffic: Traffic; vehicles: Vehicles; player: Vehicle; step(n?: number, each?: () => void): void; add(sys: { fixedUpdate?(dt: number): void; postPhysics?(dt: number): void }): void; ms: { rivals: number; steps: number; /** ms of rival logic in every step; use the median, other programs disturb the mean */ each: number[] }; now(): number; standings?: Standing[] }
 
@@ -40,7 +45,7 @@ export async function bench(o: BenchOpts = {}): Promise<Bench> {
     const e = 13.5; // kerb at 10 m, pavement 3.5 m, then buildings
     for (let i = -1; i < n; i++) for (let k = -1; k < n; k++) {
       const x0 = i < 0 ? -40 : i * gap + e, x1 = i === n - 1 ? i * gap + 40 : i < 0 ? -e : (i + 1) * gap - e, z0 = k < 0 ? -40 : k * gap + e, z1 = k === n - 1 ? k * gap + 40 : k < 0 ? -e : (k + 1) * gap - e;
-      if (i === 2 && k === 3 && !o.course) { alley(box, x0, x1, z0, z1); continue; } box(x0, x1, z0, z1);
+      const cut = (o.course === undefined ? LOOP : o.course)?.shortcuts?.find((c) => c.points!.some((p) => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1)); if (cut) alley(box, cut.points!.map((p) => [p.x, p.z] as [number, number]), (cut.half ?? 5) + 0.9, x0, x1, z0, z1); else { box(x0 + 6, x1 - 6, z0, z1); box(x0, x1, z0 + 6, z1 - 6); } // corners cut off, as the kerbs are
     }
   }
   physics.step(1 / 60);
@@ -62,8 +67,8 @@ export async function bench(o: BenchOpts = {}): Promise<Bench> {
   };
   return b;
 }
-/** The block with the alley: solid apart from a bent lane from its west side to its south side. */
-function alley(box: (a: number, b: number, c: number, d: number) => void, x0: number, x1: number, z0: number, z1: number): void {
-  const P: [number, number][] = [[340, 420], [347, 505], [372, 590], [425, 640], [500, 670], [560, 680]], q = 6, free = (x: number, z: number) => { let d = 1e9; for (let i = 0; i + 1 < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return d < 5.4 + q * 0.7; };
+/** A block with an alley through it: solid apart from a lane along P. */
+function alley(box: (a: number, b: number, c: number, d: number) => void, P: [number, number][], half: number, x0: number, x1: number, z0: number, z1: number): void {
+  const q = 3, free = (x: number, z: number) => { let d = 1e9; for (let i = 0; i + 1 < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return d < half + q * 0.7; };
   for (let z = z0; z < z1; z += q) { let from = -1; for (let x = x0; x <= x1; x += q) { const f = x + q > x1 || free(x + q / 2, z + q / 2); if (!f && from < 0) from = x; if (f && from >= 0) { box(from, x, z, Math.min(z1, z + q)); from = -1; } } }
 }

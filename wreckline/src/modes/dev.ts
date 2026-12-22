@@ -13,11 +13,11 @@ import '../style.css';
 
 (window as any).__ready = false;
 const g = new WreckGame();
-g.init(document.getElementById('view') as HTMLCanvasElement, () => {}).then(() => {
+g.init(document.getElementById('view') as HTMLCanvasElement, () => {}).then(async () => {
+  // the full car pack may still be in the workshop
+  if (!g.assets.has('vesper')) try { g.assets.addPack(await (await fetch('/assets/cars_wip.bin')).arrayBuffer()); } catch (e) { console.warn('no other cars yet', e); }
   const S = (g as any).systems as GameSystem[];
   if (!(g.rivals as { setCourse?: unknown }).setCourse) { const r = createRivals(g); S[S.indexOf(g.rivals)] = r; g.rivals = r; }
-  // until game.ts hands the player's input to the player's car
-  if (g.vehicles.player.input !== g.input.drive) S.splice(S.indexOf(g.respawn) + 1, 0, { id: 'hands', fixedUpdate() { Object.assign(g.vehicles.player.input, g.input.drive); } });
   installDebug(g); const api = (window as any).__wl, o = { steer: 0, throttle: 1, brake: 0, drift: false, boost: false, pitch: 0 }, p = { x: 0, y: 0, z: 0 }; let on = false, pace = 40;
   S.splice(1, 0, { id: 'dev-racer', fixedUpdate() {
     if (!on) return; const v = g.vehicles.player, w: Where | undefined = (g.modes as any).cur?.me?.w; if (!w?.strip || !g.playing) return; g.input.override = o; const L = w.strip, a = w.s + 9 + v.speed * 0.5; L.place(a, L.read(L.line, a), p); const e = wrapPi(headingOf(p.x - v.pos.x, p.z - v.pos.z) - headingOf(v.fwd.x, v.fwd.z));

@@ -1,8 +1,9 @@
 /** When is it a good moment? Used by the rivals, who play by the same rules and buttons as you. */
-import type { Vehicle } from '../core/types';
+import type { V3, Vehicle } from '../core/types';
+import { clamp, headingOf, wrapPi } from '../core/math';
 import type { Game } from '../core/contracts';
 import type { PowerId } from './defs';
-import { airborne, isHero, leaderBut, rivalOf } from './kit';
+import { airborne, isHero, leaderBut, rivalOf, wallNear } from './kit';
 
 interface Look { heroes: number; pods: number; heroAhead: number; heroBehind: number; podsAhead: number; near: number }
 const L: Look = { heroes: 0, pods: 0, heroAhead: 1e9, heroBehind: 1e9, podsAhead: 0, near: 1e9 };
@@ -15,6 +16,24 @@ function look(g: Game, v: Vehicle, r: number): Look {
     if (isHero(o)) { if (d < r) L.heroes++; if (f > 0.8) L.heroAhead = Math.min(L.heroAhead, d); else if (f < -0.6) L.heroBehind = Math.min(L.heroBehind, d); L.near = Math.min(L.near, d); } else { if (d < r) L.pods++; if (f > 0.75 && d < 45) L.podsAhead++; }
   }
   return L;
+}
+
+/** How one driver deals with what is after it. Not everybody thinks of the counter in time. */
+export interface Nerves { id: string; clever: boolean; wait: number }
+/**
+ * The counters, played by a rival: boost out of a magnet, throw the car sideways before a tornado, hunt somebody down to get rid of a parcel.
+ * Runs after the driver AI and only bends its input for as long as the trouble lasts.
+ */
+export function counter(g: Game, v: Vehicle, id: PowerId, from: V3, n: Nerves, dt: number): void {
+  if (n.id !== id) { n.id = id; n.clever = g.rng.chance(0.68); n.wait = g.rng.range(0.3, 0.9); } n.wait -= dt; if (!n.clever || n.wait > 0) return; const i = v.input;
+  if (id === 'lovetrap' && v.boost > 0.05) { i.boost = true; i.throttle = 1; i.brake = 0; }
+  else if (id === 'spincycle') {
+    const dx = v.pos.x - from.x, dz = v.pos.z - from.z, d = Math.hypot(dx, dz); if (d > 30 || d < 6 || (dx * v.fwd.x + dz * v.fwd.z) / d < 0.3) return;
+    const l = wallNear(g, v.pos, 0.8, -v.right.x, -v.right.z, 13), r = wallNear(g, v.pos, 0.8, v.right.x, v.right.z, 13); if (l && r) return; i.steer = l || (!r && v.id % 2) ? 0.95 : -0.95; i.throttle = 0.6; i.boost = false;
+  } else if (id === 'hotpotato') {
+    let best: Vehicle | null = null, bd = 45; for (const o of g.vehicles.list) { if (o === v || o.wrecked) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, d = Math.hypot(dx, dz) * ((dx * v.fwd.x + dz * v.fwd.z) > 0 ? 1 : 2.5) * (isHero(o) ? 0.7 : 1); if (d < bd) { bd = d; best = o; } }
+    if (best) { const t = Math.min(1, bd / 40), e = wrapPi(headingOf(best.pos.x + best.vel.x * t - v.pos.x, best.pos.z + best.vel.z * t - v.pos.z) - headingOf(v.fwd.x, v.fwd.z)); i.steer = clamp(-e * 2.4, -1, 1); if (Math.abs(e) < 0.5) { i.throttle = 1; i.brake = 0; if (v.boost > 0.15) i.boost = true; } }
+  }
 }
 
 /**

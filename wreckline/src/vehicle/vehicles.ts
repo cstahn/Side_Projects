@@ -217,6 +217,8 @@ export function createVehicles(g: Game): Vehicles {
     else if (o.kind === 'setpiece') { by = o.instigator; cause = 'setpiece'; k = by && by !== v.id ? 1 : 0.6; }
     else if (o.kind === 'prop') k = 0.4;
     else return;                                                                                         // the world is measured in worldHit
+    // A driven racer against something that stands still: hitWall deals with that, once.
+    if (v.hero && v.driven && o.kind !== 'debris' && c.speed < 3 - (v.preVel.x * nx + v.preVel.y * ny + v.preVel.z * nz)) return;
     const eff = c.speed * k; if (eff < 2.5) return;
     if (by && by !== v.id) credit(v, by);
     if (o.kind === 'debris' || o.kind === 'setpiece') if (v.instigator && v.instigatorUntil > now()) o.instigator = o.instigator || creditOf(v);

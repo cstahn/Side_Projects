@@ -44,7 +44,7 @@ test('wrong way and lost: a hint, and reset puts you back on the course', async 
 
 test('the route breaker changes the race for good, and only this race', async () => {
   const r = await rig(), v = r.modes.view, R = race(r); pedals(r, { throttle: 0 }); expect(r.crane.cost).toBe(1); r.start('race', 'race-glass'); expect(r.crane.cost).toBe(3); expect(r.crane.routeBreaker).toBe(true); r.until(() => v.phase === 'play', 9); const a = v.route, next = { ...v.next! }; void next;
-  r.crane.fired = true; r.g.events.emit('setPieceFired', { id: 'crane', name: 'Tower Crane', by: 1, pos: r.crane.pos, routeBreaker: true }); expect(R.track.broken).toBe(true); expect(v.route).not.toBe(a); expect(r.calls.some((c) => c.startsWith('ROUTE CHANGED'))).toBe(true);
+  expect(r.g.setpieces.fire('crane', 1)).toBe(true); expect(R.track.broken).toBe(true); expect(v.route).not.toBe(a); expect(r.calls.some((c) => c.startsWith('ROUTE CHANGED'))).toBe(true);
   // the new way counts: drive it from the turn-off to the far side
   const T = R.track, S = T.strip(-1), b = T.breaker, p = { x: 0, y: 0, z: 0 }; skipTo(r, b.d0 - 12, 30); for (let s = S.fromMain(b.d0 - 12); s < S.fromMain(b.d1 + 12); s += 0.8) { S.place(s, 0, p); r.g.vehicles.place(P(r), { x: p.x, y: r.g.world.groundY(p.x, p.z), z: p.z }, S.heading(s), 30, true); r.frame(); } expect(R.me.w.total).toBeGreaterThan(b.d1); expect(R.me.w.off).toBe(false);
   r.start('race', 'race-glass'); expect(R.track.broken).toBe(false); expect(v.route).toBe(a); r.menu(); r.secs(0.2); expect(r.crane.cost).toBe(1); expect(r.crane.routeBreaker).toBe(false);

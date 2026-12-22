@@ -73,7 +73,7 @@ export class Cargo extends Job {
   }
   late(): Finish {
     if (this.phase === 'fly') return this.boom(); const g = this.g, v = this.me, p = this.p, m = v.def.handling.mass; this.phase = 'done'; p.x = v.pos.x; p.y = v.pos.y - 0.4; p.z = v.pos.z;
-    blast(g, p, 13, 7); if (!v.wrecked) { g.vehicles.damage(v, onCar(v, 0, roofOf(v), 0.4, 1, this.pos), { x: 0, y: -1, z: 0 }, 1.4); g.vehicles.kick(v, { x: v.right.x * m, y: m * 5, z: v.right.z * m }); }
+    blast(g, p, 10, 7); if (!v.wrecked) { g.vehicles.damage(v, onCar(v, 0, roofOf(v), 0.4, 1, this.pos), { x: 0, y: -1, z: 0 }, 1.4); g.vehicles.kick(v, { x: v.right.x * m, y: m * 5, z: v.right.z * m }); }
     g.fx?.slowmo(0.4, 1); return { won: false, text: 'DELIVERED TO YOURSELF', sub: 'Left in a safe place: the sky.' };
   }
   override impact(e: EventMap['impact']): void {
@@ -84,8 +84,8 @@ export class Cargo extends Job {
   override draw(alpha: number, dt: number): void {
     const v = this.me, K = this.k.gear, pulse = 0.5 + 0.5 * Math.sin(this.t * (6 + 16 * (1 - clamp(this.view.timeLeft / this.fuse, 0, 1)))); if (this.phase === 'done') return;
     K.beacon(this.door, Tint.target, this.hot ? 1.25 : 1); K.pool(this.door, 9, Tint.target, 0.35 + 0.25 * pulse);
-    if (this.phase === 'fly') { this.q.y = Math.sin(this.spin / 2); this.q.w = Math.cos(this.spin / 2); K.put('crate', this.pos, this.q, 1.15); K.halo(this.pos, Tint.danger, 4, 1.4, 0.6); return; }
+    if (this.phase === 'fly') { this.q.y = Math.sin(this.spin / 2); this.q.w = Math.cos(this.spin / 2); K.put('crate', this.pos, this.q, 0.9); K.halo(this.pos, Tint.danger, 4, 1.4, 0.6); return; }
     const drop = this.phase === 'drop' ? (1 - Math.min(1, this.u)) ** 2 * 13 : 0; this.swayX += (clamp(-v.latSpeed * 0.03, -0.12, 0.12) - this.swayX) * Math.min(1, dt * 7); this.swayZ += (clamp(v.input.brake * 0.1 - v.input.throttle * 0.04, -0.1, 0.1) - this.swayZ) * Math.min(1, dt * 7);
-    onCar(v, this.swayX, roofOf(v) + drop, 0.15 - this.swayZ, alpha, this.p); K.put('crate', this.p, v.rot, 1.05 + 0.03 * pulse); K.halo(this.p, Tint.danger, 2.4 + pulse * 1.6, 0.5 + pulse, 1.2);
+    onCar(v, this.swayX, roofOf(v) + drop, 0.15 - this.swayZ, alpha, this.p); K.put('crate', this.p, v.rot, 0.78 + 0.03 * pulse); K.halo(this.p, Tint.danger, 2 + pulse * 1.4, 0.5 + pulse, 0.95);
   }
 }

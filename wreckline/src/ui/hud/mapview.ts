@@ -131,7 +131,19 @@ export class BigMap {
     this.cx = Math.min(b.maxX, Math.max(b.minX, this.cx - dx / k)); this.cz = Math.min(b.maxZ, Math.max(b.minZ, this.cz - dz / k)); this.dirty = true;
   }
   zoomBy(f: number): void { this.zoom = Math.min(6, Math.max(1, this.zoom * f)); this.dirty = true; }
-  private layer = new Surface('');
+  private layer = new Surface(''); private mids: { lanes: unknown; list: { name: string; x: number; z: number; a: number; len: number }[] } = { lanes: null, list: [] };
+  /** Street names lie along their street and appear once there is room for them. */
+  private names(w: IWorld, k: number, tx: number, tz: number, W: number, H: number): void {
+    if (this.mids.lanes !== w.lanes) {
+      const best = new Map<string, Lane>(); for (const l of w.lanes) { const b = best.get(l.road); if (!b || l.len > b.len) best.set(l.road, l); }
+      this.mids = { lanes: w.lanes, list: w.roads.flatMap((r) => { const l = best.get(r.id); if (!l || !r.name) return []; const i = Math.max(1, l.pts.length >> 1), p = l.pts[i - 1], q = l.pts[i]; let a = Math.atan2(q.z - p.z, q.x - p.x); if (a > Math.PI / 2) a -= Math.PI; else if (a <= -Math.PI / 2) a += Math.PI; return [{ name: r.name.toUpperCase(), x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, a, len: l.len }]; }) };
+    }
+    const x = this.layer.x, r = this.layer.k; x.setTransform(r, 0, 0, r, 0, 0); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = '700 12px "Barlow Condensed"';
+    for (const n of this.mids.list) {
+      const px = n.x * k + tx, py = n.z * k + tz; if (px < 0 || py < 0 || px > W || py > H || n.len * k < n.name.length * 6.4 + 16) continue;
+      x.save(); x.translate(px, py); x.rotate(n.a); x.strokeStyle = 'rgba(7,8,26,.95)'; x.lineWidth = 4; x.strokeText(n.name, 0, 0); x.fillStyle = 'rgba(214,224,255,.95)'; x.fillText(n.name, 0, 0); x.restore();
+    }
+  }
   update(g: Game, w: number, h: number, dt: number): void {
     if (!w || !h) return;
     this.t += dt;
@@ -148,6 +160,7 @@ export class BigMap {
       const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, 3 / k), line: 1.4 * Math.max(1, r * 0.8), glow: true });
       const route = g.modes.view.route;
       if (route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
+      this.names(g.world, k, tx, tz, w, h);
     } else if (this.t - this.lastPaint < 0.05) return;
     this.lastPaint = this.t;
     const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h);

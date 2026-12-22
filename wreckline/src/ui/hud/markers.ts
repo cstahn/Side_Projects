@@ -9,15 +9,15 @@ class Pin {
   readonly root: HTMLElement; private t: Txt; private on: Flag; private edge: Flag; private px = 1e9; private py = 1e9; private arrow = el('i', 'pin-a');
   constructor(cls: string) { const s = el('span'); this.root = el('div', 'pin ' + cls, el('i', 'pin-d'), this.arrow, s); this.t = new Txt(s); this.on = new Flag(this.root, 'on'); this.edge = new Flag(this.root, 'edge'); }
   hide(): void { this.on.set(false); }
-  place(g: Game, p: V3, w: number, h: number, mx: number, top: number, bottom: number, lift: number, avoid?: Pin): void {
+  /** l and r: how far in from the sides the panels reach, so a pin at the edge never sits on one. */
+  place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number, avoid?: Pin): void {
     project(g, p, w, h, lift);
     let x = scr.x, y = scr.y; const back = scr.behind;
     if (back) { x = x < w / 2 ? w : 0; y = h * 0.38; }         // behind: point to the nearer side
-    const cx = Math.min(w - mx, Math.max(mx, x)), side = cx < w * 0.3 || cx > w * 0.7; let cy = Math.min(h - bottom, Math.max(side ? h * 0.42 : top, y));   // the corners belong to the panels
-    if (avoid?.on.on && Math.abs(avoid.px - cx) < 46 && Math.abs(avoid.py - cy) < 40) cy = avoid.py + 44;
-    const off = back || cx !== x;
+    let cx = Math.min(w - r, Math.max(l, x)); const cy = Math.min(h * 0.5, Math.max(h * 0.3, y)), off = back || cx !== x;
+    if (avoid?.on.on && Math.abs(avoid.px - cx) < 56 && Math.abs(avoid.py - cy) < 44) cx = avoid.px + (cx > w / 2 ? -66 : 66);   // two pins stand side by side
     this.on.set(true); this.edge.set(off);
-    if (off) { const a = Math.round((Math.atan2(y - cy, x - cx || (x < w / 2 ? -1 : 1)) * 180) / Math.PI); this.arrow.style.transform = `rotate(${a}deg)`; }
+    if (off) { const a = Math.round((Math.atan2(y - cy, x < w / 2 ? -Math.max(1, cx - x) : Math.max(1, x - cx)) * 180) / Math.PI); this.arrow.style.transform = `rotate(${a}deg)`; }
     const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; }
     const m = distXZ(p, g.vehicles.player.pos); this.t.set(m >= 1000 ? (m / 1000).toFixed(1) + ' KM' : Math.round(m / 5) * 5 + ' M');
   }
@@ -30,7 +30,7 @@ export class Markers {
   private names: NameTag[] = [];
   private tags: { e: HTMLElement; t: Txt; until: number }[] = []; private ti = 0; private jx = 0;
   w = 844; h = 390;
-  /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; private used: number[] = [];
+  /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
   /** Where score tags end up. */
   pot: () => { x: number; y: number } = () => ({ x: this.w / 2, y: 40 });
 
@@ -45,7 +45,7 @@ export class Markers {
     let x = this.w / 2, y = this.h * 0.56;
     if (pos) { project(g, pos, this.w, this.h, 1.2); if (scr.behind) y = this.h * 0.62; else { x = scr.x; y = scr.y; } }
     this.jx = (this.jx + 1) % 3;
-    x = Math.min(this.w - 90, Math.max(90, x + (this.jx - 1) * 26)); y = Math.min(this.h - 90, Math.max(this.h * 0.28, y - this.jx * 9));
+    x = Math.min(this.w - 90, Math.max(90, x + (this.jx - 1) * 26)); y = Math.min(this.h - 90, Math.max(this.h * 0.38, y - this.jx * 9));
     k.t.set(text); k.until = now + 950;
     const p = this.pot(), T = (tx: number, ty: number, s: number) => `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
     anim(k.e, [
@@ -54,9 +54,9 @@ export class Markers {
     ], 950, 'ease-out');
   }
   update(g: Game, insetX: number): void {
-    const w = this.w, h = this.h, v = g.modes.view, mx = insetX + 26, t = g.tasks.current?.target;
-    if (v.next && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, mx, h * 0.27, h * 0.5, 5); else this.next.hide();
-    if (t) this.task.place(g, t, w, h, mx, h * 0.27, h * 0.44, 3.4, this.next); else this.task.hide();
+    const w = this.w, h = this.h, v = g.modes.view, mx = insetX + 26, t = g.tasks.current?.target, l = this.left, r = this.right;
+    if (v.next && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5); else this.next.hide();
+    if (t) this.task.place(g, t, w, h, l, r, 3.4, this.next); else this.task.hide();
     const L = g.rivals.list, me = g.vehicles.player.pos, panel = this.panel; this.used.length = 0;
     for (let i = 0; i < this.names.length; i++) {
       const n = this.names[i], r = L[i]; if (!r) { n.on.set(false); continue; }

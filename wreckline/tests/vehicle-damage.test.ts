@@ -28,7 +28,7 @@ describe('applyDent', () => {
     for (let i = 0; i < part.length; i++) if (part[i] === PART.wheelFL) expect(pos[i * 3]).toBe(rest[i * 3]); expect(nr.some((x, i) => x !== n[i])).toBe(true); for (let i = 0; i < nr.length; i += 3) expect(Math.abs(Math.hypot(nr[i], nr[i + 1], nr[i + 2]) - 127)).toBeLessThan(3);
     restoreMesh(pos, rest, nr, n); expect(pos).toEqual(rest); expect(nr).toEqual(n); expect(applyDent(pos, rest, D({ y: 1.2, x: 0 }), part, { skipMask: (1 << PART.hood) | 1 }).touched).toBe(0); expect(applyDent(pos, rest, D({ depth: 0 }), part).touched).toBe(0);
   });
-  test('is fast enough to do a dozen in a frame', () => { const { rest, part } = shell(), pos = rest.slice(); const t = performance.now(); for (let i = 0; i < 400; i++) applyDent(pos, rest, D({ z: Math.sin(i) * 2 }), part); expect((performance.now() - t) / 400).toBeLessThan(0.5); });
+  test('is fast enough to do a dozen in a frame', () => { const { rest, part } = shell(), pos = rest.slice(); let best = 1e9; for (let b = 0; b < 30; b++) { const t = performance.now(); for (let i = 0; i < 20; i++) applyDent(pos, rest, D({ z: Math.sin(i + b) * 2 }), part); best = Math.min(best, (performance.now() - t) / 20); } expect(best).toBeLessThan(0.3); });   // best of 30: other programs may be hogging the machine
 });
 
 describe('damage on cars', () => {

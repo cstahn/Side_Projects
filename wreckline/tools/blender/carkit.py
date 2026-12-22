@@ -132,8 +132,14 @@ class Car:
             for k in range(n if closed else n-1):
                 q = (rings[i][k], rings[i][(k+1) % n], rings[i+1][(k+1) % n], rings[i+1][k])
                 if len(set(q)) == 4: bm.faces.new(q)
-        if caps: bm.faces.new(rings[0]); bm.faces.new(rings[-1])
-        c.solid(bm, st)
+        if closed:
+            if caps: bm.faces.new(rings[0]); bm.faces.new(rings[-1])
+            c.solid(bm, st); return
+        bm.normal_update(); cen = sum((a+b*0 for a, b in prof))/n; q = 0      # open: the front is the side away from the path
+        for f in bm.faces:
+            ce = f.calc_center_median(); i = min(range(len(path)), key=lambda i: (V(path[i])-ce).length); u = V(ups[i]) if ups else V((0, 1, 0)); q += f.normal.dot(V(outs[i])+u*.6)*f.calc_area()
+        if q < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        c.m.add(bm, st)
     def slab(c, pts, dirv, st, bevel=0.0):
         """A plate: a flat outline pushed along dirv."""
         bm = bmesh.new(); A = [bm.verts.new(p) for p in pts]; B = [bm.verts.new(V(p)+V(dirv)) for p in pts]; n = len(pts)
@@ -144,7 +150,7 @@ class Car:
             bm.normal_update(); bmesh.ops.bevel(bm, geom=[e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > .5], offset=bevel, segments=1, affect='EDGES', clamp_overlap=True)
         c.solid(bm, st)
     def rod(c, path, r, st, seg=4, caps=False): c.m.tube(path, r, st, seg=seg if c.hi else 3, caps=caps)
-    def lens(c, p, n, r, st, seg=10, ring=CHROME, depth=.05, bulge=.35):
+    def lens(c, p, n, r, st, seg=9, ring=CHROME, depth=.05, bulge=.35):
         """Round lamp: chrome bezel with a domed lens, facing n."""
         n = V(n).normalized(); q = V((1, 0, 0)).rotation_difference(n).to_matrix().to_4x4(); c.m.push(Matrix.Translation(p) @ q)
         s = seg if c.hi else 8
@@ -161,7 +167,7 @@ class Car:
 class Body:
     """See the module header. Coordinates are the car's; build only x >= 0."""
     ROWS = [(0, .0, .93), (0, .45, .985), (0, 1.0, .99), (1, .30, .982), (1, .58, 1.0), (1, .86, .985), (1, 1.0, .935)]
-    HS = [0, .30, .57, .80, 1.0]; HR = [0, .36, .68, .90, 1.0]
+    HS = [0, .40, .74, 1.0]; HR = [0, .42, .80, 1.0]
     def __init__(b, c, **k):
         b.c = c; b.k = k; lo = c.lo; b.rows = k.get('rows', Body.ROWS)
         b.use = k.get('rowsLo', [0, 2, 3, 6]) if lo else list(range(7)); b.nk = len(b.use)
@@ -438,7 +444,9 @@ class Body:
                     o = [g for g in e.link_faces if g is not f]
                     if o and o[0] in S: continue
                     q = b.pan[o[0][L]] if o else None
-                    if q is None: g, r, st = 0.0, p.get('edge', .03), b.styles[f[b.Ls]]
+                    if q is None:
+                        g, r, st = 0.0, p.get('edge', .03), b.styles[f[b.Ls]]
+                        if pid == 0 and (abs(a.co.y-b.bot(a.co.z))+abs(d.co.y-b.bot(d.co.z)) < .03 or b.k.get('noLip')): continue     # underside and bolted arches: nobody sees that edge
                     elif q['hole']: g, r, st = 0.0, q.get('depth', .06), q['wall']
                     elif q['off'] < p['off']: g, r, st = 0.0, p['off']-q['off']+.002, q['wall']
                     elif p['off'] < q['off'] or p['off'] < 0: continue
@@ -474,7 +482,13 @@ class Body:
                 n = n.normalized() if n.length > 1e-9 else V((0, 0, 1)); poly([pos[d], pos[a], qa, qd], [n]*4, st, part)
             if p['back'] is not None:
                 r = p['rim']
-                for f in F: vs = list(f.verts)[::-1]; poly([pos[v]-vn[v]*r for v in vs], [-vn[v] for v in vs], p['back'], part, -f.normal)
+                grp = {}
+                for f in F: grp.setdefault(f[b.Lo], []).append(f)
+                for o, fs in grp.items():
+                    S0, N0, fn = b.src[o]; whole = sum((S0[i]-S0[0]).cross(S0[i+1]-S0[0]).length/2 for i in range(1, len(S0)-1))
+                    if len(fs) > 1 and abs(sum(f.calc_area() for f in fs)-whole) < whole*.02: poly([q-n*r for q, n in zip(S0, N0)][::-1], [-n for n in N0][::-1], p['back'], part, -fn)
+                    else:
+                        for f in fs: vs = list(f.verts)[::-1]; poly([pos[v]-vn[v]*r for v in vs], [-vn[v] for v in vs], p['back'], part, -f.normal)
             if p['under'] > 0:       # what is left when a lamp or lid is knocked out
                 for f in F: poly([v.co-vn[v]*p['under'] for v in f.verts], cn[f], BLACK, 0, f.normal)
         for s in sides:
@@ -541,7 +555,7 @@ def engine(c, y, z, w=.46, d=.58, h=.30, col='#ff3a2a', kind='v8'):
     if c.lo: return
     m.box(w*.72, h*.72, d, IRON, y=y, z=z, taper=(.86, .96), skip=('-y',)); cs = Style(col, MATTE, .7)
     if kind == 'v8':
-        for s in c.both(): m.box(.15, .085, d*.92, cs, x=w*.30, y=y+h*.62, z=z, bevel=.022, rz=-.45); c.rod([(w*.30+.09, y+h*.55, z+d*(i-.5)*.7) for i in (0, 1)], .035, STEEL, 4)
+        for s in c.both(): m.box(.15, .085, d*.92, cs, x=w*.30, y=y+h*.62, z=z, taper=(.7, .94), rz=-.45); c.rod([(w*.30+.09, y+h*.55, z+d*(i-.5)*.7) for i in (0, 1)], .035, STEEL, 4)
         m.cyl(.15, .06, CHROME, y=y+h*.98, z=z-.02, seg=12, r2=.12); m.box(.12, h*.34, d*.62, ALLOY, y=y+h*.68, z=z, skip=('-y',))
     elif kind == 'i4':
         m.box(.17, .10, d*.98, cs, x=-.02, y=y+h*.72, z=z, bevel=.022)
@@ -572,12 +586,12 @@ def seat(c, x, y, z, col, col2=None, s=1.0, rx=-.20):
     for sx in c.both(): m.box(.055, .40, .13, k, x=.20, y=.06, z=-.06, taper=(.7, .4), skip=('-y',)); m.box(.04, .42, .012, Style(col2 or '#ffc22e', MATTE, .3), x=.072, y=.12, z=-.066, skip=('+z', '-y'))
     m.pop(); m.pop()
 
-def driver(c, x, y, z, suit='#ffc22e', helmet='#f4f7ff', stripe='#ff2e9a', wheel=(.0, .36, -.47), s=1.0):
+def driver(c, x, y, z, suit='#ffc22e', helmet='#f4f7ff', stripe='#ff2e9a', wheel=(.0, .36, -.47), s=1.0, fine=False):
     """The crash-test dummy who drives everything. (x,y,z) = seat cushion."""
     if c.lo: return
     m = c.m; st = Style(suit, MATTE, .5); hel = Style(helmet, MATTE, .9); g = INK; m.at(x, y, z, s=s)
-    m.box(.36, .44, .22, st, y=.10, z=.05, bevel=.06, rx=.14, taper=(1.08, .85), skip=('-y',)); m.box(.10, .38, .02, g, y=.14, z=-.085, rx=.14, skip=('+z', '-y'))
-    m.ball(.150, hel, y=.71, z=.03, seg=10, rings=6, sy=1.06, sz=1.10); m.box(.235, .085, .10, Style('#0c0b14', GLASS, 1), y=.685, z=-.095, bevel=.028); m.box(.05, .085, .28, Style(stripe, MATTE, .8), y=.80, z=.035, taper=(1, .6), skip=('-y',))
+    m.box(.36, .44, .22, st, y=.10, z=.05, bevel=.06 if fine else 0, rx=.14, taper=(1.08, .85), skip=('-y',)); m.box(.10, .38, .02, g, y=.14, z=-.085, rx=.14, skip=('+z', '-y'))
+    m.ball(.150, hel, y=.71, z=.03, seg=10 if fine else 8, rings=6, sy=1.06, sz=1.10); m.box(.235, .085, .10, Style('#0c0b14', GLASS, 1), y=.685, z=-.095, bevel=.028 if fine else 0); m.box(.05, .085, .28, Style(stripe, MATTE, .8), y=.80, z=.035, taper=(1, .6), skip=('-y',))
     # crash-test markers: quartered discs on helmet and shoulder
     for sx in c.both():
         for q in range(4):
@@ -588,8 +602,8 @@ def driver(c, x, y, z, suit='#ffc22e', helmet='#f4f7ff', stripe='#ff2e9a', wheel
     m.pop()
 
 def wheel_ring(c, x, y, z, r=.155, rx=.42, col=INK, hub='#ff2e9a'):
-    m = c.m; n = 12; m.at(x, y, z, rx=rx-math.pi/2)
-    path = [(r*math.cos(2*math.pi*i/n), 0, r*math.sin(2*math.pi*i/n)) for i in range(n+1)]; m.tube(path, .017, col, seg=4, caps=False)
+    m = c.m; n = 10; m.at(x, y, z, rx=rx-math.pi/2)
+    path = [(r*math.cos(2*math.pi*i/n), 0, r*math.sin(2*math.pi*i/n)) for i in range(n+1)]; m.tube(path, .017, col, seg=3, caps=False)
     for a in (math.pi*.5, math.pi*1.17, math.pi*1.83): c.rod([(0, 0, 0), (r*math.cos(a), 0, r*math.sin(a))], .012, STEEL, 3)
     m.cyl(.035, .03, Style(hub, MATTE, .6), y=-.01, seg=6); m.pop()
 
@@ -659,7 +673,7 @@ def dome(c, x, y, z, s=1.0, col='#2fd4ff'):
     if c.hi: c.lathe([(-.02, .17*s), (.05*s, .15*s)], k, PLASTIC); c.lathe([(.05*s, .125*s), (.13*s, .125*s)], k, g); c.lathe([(.13*s, .15*s), (.17*s, .13*s), (.20*s, .06*s)], k, PLASTIC); c.disc(.20*s, .06*s, k, g); c.disc(.05*s, .15*s, k, PLASTIC)
     else: c.lathe([(-.01, .15*s), (.15*s, .13*s)], k, g); c.disc(.15*s, .13*s, k, PLASTIC)
     m.pop()
-def coil(c, a, d, r=.055, st=None, seg=6, n=5, core=STEEL):
+def coil(c, a, d, r=.055, st=None, seg=6, n=4, core=STEEL):
     """Spring and damper from point a to d."""
     a, d = V(a), V(d); st = st or Style('#ff2e2e', MATTE, .7); c.rod([a, d], r*.42, core, 4)
     if c.lo: return
@@ -685,7 +699,7 @@ def wheels(c, style='five', rim='#e9e6f2', lip='#ffffff', deep=.36, disc='#a9a6b
                 bm.faces.new(rows[0]); bm.faces.new(rows[-1]); c.solid(bm, cal); m.pop()
 
 def wheel(c, r, w, style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size, bolts):
-    m = c.m; hi = c.hi; h = w/2; R = r*size; n = 20 if hi else c.k.get('segLo', 12); pod = c.k.get('pod')
+    m = c.m; hi = c.hi; h = w/2; R = r*size; n = c.k.get('seg', 18) if hi else c.k.get('segLo', 12); pod = c.k.get('pod')
     if pod and hi: n = 16
     ph = -math.pi/2; RIM = Style(rim, rimk, gl); LIP = Style(lip, METAL if rimk == METAL else MATTE, min(1, gl+.12)); BAR = Style(tuple(int(q*.55) for q in rgb(rim)), rimk, gl*.8); W = Style(wall, MATTE, .3) if wall else TYRE
     if not hi:
@@ -698,14 +712,14 @@ def wheel(c, r, w, style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size,
     if pod: T = [T[0], T[1], T[2], T[4], T[5]]
     if knob:      # off-road blocks: every other segment stands proud
         c.lathe([(-h*.90, R), (-h*.98, lerp(R, r, .6)), (-h*.86, r-knob)], n, TYRE, ph); c.lathe([(-h*.86, r-knob), (h*.86, r-knob)], n, INK, ph); c.lathe([(h*.86, r-knob), (h*1.0, lerp(R, r, .55)), (h*.93, R*1.015)], n, TYRE, ph)
-        N = 11 if n >= 20 else 8
+        N = 8
         for i in range(N*2):
             a = 2*math.pi*i/(N*2)+(0 if i % 2 else 0); da = math.pi/N*.56; sx = 1 if i % 2 else -1; x0, x1 = (h*.02, h*1.0) if sx > 0 else (-h*1.0, -h*.02); q = []
             for x, t in ((x0, -da/2), (x1, -da/2), (x1, da/2), (x0, da/2)):
                 q.append((x, a+t+(.10*sx if abs(x) < h*.5 else 0)))
             top = r if i else r; bm = bmesh.new(); A = [bm.verts.new((x, (top)*math.sin(t), (top)*math.cos(t))) for x, t in q]; B = [bm.verts.new((x*1.02, (r-knob*1.3)*math.sin(t), (r-knob*1.3)*math.cos(t))) for x, t in q]
             bm.faces.new(A)
-            for k in range(4): bm.faces.new((A[k], A[(k+1) % 4], B[(k+1) % 4], B[k]))
+            for k in (0, 1, 2): bm.faces.new((A[k], A[(k+1) % 4], B[(k+1) % 4], B[k]))
             bm.normal_update(); f0 = next(iter(bm.faces)); cx = f0.calc_center_median()
             if f0.normal.dot(V((0, cx.y, cx.z))) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
             bm.normal_update()
@@ -721,7 +735,7 @@ def wheel(c, r, w, style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size,
         c.lathe([(h*.93, R*1.015), (h*1.0, R*1.0), (h*.97, R*.935), (xb-.02, R*.875)], n, [LIP, LIP, BAR], ph)
         ds = Style(disc, METAL, .55); c.lathe([(xb+.012, R*.70), (xb+.012, R*.34), (xb+.03, 0)], 14, [ds, IRON], ph); c.disc(xb-.022, R*.87, 10, BLACK, ph)
     if bolts:
-        for i in range(12): a = 2*math.pi*i/12; m.cyl(.011, .02, STEEL, x=h*1.005, y=R*.985*math.sin(a), z=R*.985*math.cos(a), axis='x', seg=5)
+        for i in range(6): a = 2*math.pi*i/6; c.block(h*.995, R*.975*math.sin(a), R*.975*math.cos(a), .030, .030, .018, IRON, (1, 0, 0), .6, a)
     spokes(c, style, h, w, R, deep, RIM); xh = h*.93-deep*w+.012
     if not pod: c.lathe([(xh-.03, R*.20), (xh+.016, R*.16), (xh+.02, R*.09)], 9, RIM); c.lathe([(xh+.02, R*.10), (xh+.05, R*.07), (xh+.05, 0)], 6, Style(nut, MATTE, .8))
 
@@ -731,13 +745,13 @@ def spokes(c, style, h, w, R, deep, RIM):
     if style == 'five': L = [(tau*i/5, tau*i/5, .30, .21) for i in range(5)]
     elif style == 'star': L = [(tau*i/5+.5, tau*i/5+.5, .42, .10) for i in range(5)]
     elif style == 'split': L = [(tau*i/5+s*.10, tau*i/5+s*.24, .10, .055) for i in range(5) for s in (1, -1)]
-    elif style == 'mesh': L = [(tau*i/8+s*.16, tau*i/8-s*.20, .075, .040) for i in range(8) for s in (1, -1)]
+    elif style == 'mesh': L = [(tau*i/8+s*.16, tau*i/8-s*.20, .075, .040) for i in range(8) for s in (1, -1)] if hi else [(tau*i/8, tau*i/8, .1, .07) for i in range(8)]
     elif style == 'six': L = [(tau*i/6, tau*i/6, .20, .20) for i in range(6)]
     elif style == 'four': L = [(tau*i/4+.4, tau*i/4+.4, .52, .30) for i in range(4)]
     elif style == 'turbine': L = [(tau*i/9, tau*i/9+.36, .11, .10) for i in range(9)]
     elif style == 'eight': L = [(tau*i/8, tau*i/8, .16, .085) for i in range(8)]
     elif style == 'fan':
-        n = 14 if hi else 8; c.lathe([(xe-.02, R*.93), (xe+.012, R*.90), (xe-.012, R*.62), (xh, R*.22), (xh, 0)], 22 if hi else 10, RIM)
+        n = 12 if hi else 8; c.lathe([(xe-.02, R*.93), (xe+.012, R*.88), (xh, R*.20), (xh, 0)] if hi else [(xe+.012, R*.93), (xh, 0)], 18 if hi else 10, RIM)
         if hi:
             for i in range(n): a = tau*i/n; q = [(xe+.016, R*.86, a-.09), (xe+.016, R*.86, a+.09), (xh+.018, R*.42, a+.16), (xh+.018, R*.42, a+.04)]; c.quad([(x, r*math.sin(t), r*math.cos(t)) for x, r, t in q], INK, (1, 0, 0))
         return
@@ -758,6 +772,8 @@ def spokes(c, style, h, w, R, deep, RIM):
             rows.append([P(x-th, -hw*1.05), P(x, -hw*.72), P(x, hw*.72), P(x-th, hw*1.05)])
         for i in range(ns):
             for k in range(3): bm.faces.new((rows[i][k], rows[i][k+1], rows[i+1][k+1], rows[i+1][k]))
+        if not hi:      # far away: just the face of the spoke
+            for f in [f for f in bm.faces if abs(f.calc_center_median().x-xh) > .01 and len({round(v.co.x, 4) for v in f.verts}) > 2]: bm.faces.remove(f)
         bm.normal_update()
         for f in bm.faces:
             t = V((0, 0, 0)); ce = f.calc_center_median(); a = math.atan2(ce.y, ce.z)
@@ -782,8 +798,8 @@ def wing(c, z, y, w, chord=.26, st=PAINTS, plate=PAINT2S, stay=.17, foot=None, t
         for i in range(k): bm.faces.new((a[i], a[(i+1) % k], d[(i+1) % k], d[i]))
     bm.faces.new(rows[0]); bm.faces.new(rows[-1]); c.solid(bm, st)
     for s in c.both():
-        if plates: a, d = plates; c.slab([(h, y-d*.72, z-.03), (h, y+d*.30, z-.01), (h, y+chord*rake+d*.55, z+chord+.02), (h, y-d*.25, z+a+.04)], (.016, 0, 0), plate, .004)
-        f = foot or (z+chord*.55, y-stay); c.slab([(h*sx, f[1]-.01, f[0]-.09), (h*sx, y+.005, z+chord*.10), (h*sx, y+.03, z+chord*.66), (h*sx, f[1]-.01, f[0]+.10)], (.020, 0, 0), stays, .004)
+        if plates: a, d = plates; c.slab([(h, y-d*.72, z-.03), (h, y+d*.30, z-.01), (h, y+chord*rake+d*.55, z+chord+.02), (h, y-d*.25, z+a+.04)], (.016, 0, 0), plate)
+        f = foot or (z+chord*.55, y-stay); c.slab([(h*sx, f[1]-.01, f[0]-.09), (h*sx, y+.005, z+chord*.10), (h*sx, y+.03, z+chord*.66), (h*sx, f[1]-.01, f[0]+.10)], (.020, 0, 0), stays)
 
 def skirt(c, b, st=CARBON, out=.055, th=.028, z0=None, z1=None, fin=True, y=None, neon=None):
     """Side skirt blade between the arches, with a kick-up fin at the rear wheel."""
@@ -816,7 +832,7 @@ def overfender(c, b, i, st=PLASTIC, w=.055, h=.075, bolts=None, t0=-10, t1=190, 
         P, O, U = [], [], []
         for k in range(n+1):
             a = math.radians(lerp(t0, t1, k/n)); y, z = yc+ra*math.sin(a), z0+ra*math.cos(a); u = V((0, math.sin(a), math.cos(a))); q = V((0, y, z))+u*(h*.5); p, _ = b.at_side(q.z, max(q.y, b.bot(q.z)+.03)); x = max(p.x if p else 0, b.W(z)*.96+b.flare(z, y)); P.append((x-.03, y, z)); O.append((1, 0, 0)); U.append(u)
-        c.sweep(P, O, [(0, -lip), (w+.03, -lip), (w+.03, h*.30), (w*.55+.03, h*.78), (.015, h), (0, h)], st, ups=U)
+        c.sweep(P, O, [(0, -lip), (w+.03, -lip), (w+.03, h*.30), (w*.55+.03, h*.78), (0, h)] if c.hi else [(0, -lip), (w+.03, 0), (0, h)], st, ups=U, closed=False)
         if bolts and c.hi:
             for k in range(1, n, 2 if n < 10 else 3): p = V(P[k])+V((w*.36+.03, 0, 0))+U[k]*h*.86; c.block(p.x-.004, p.y, p.z, .030, .030, .014, bolts, (1, 0, 0), .6, .6)
 

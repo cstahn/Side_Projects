@@ -16,7 +16,7 @@ declare global { interface Window { go: (n: number) => void } }
 (window as any).__ready = false;
 const Q = new URLSearchParams(location.search), scene = location.hash.slice(1) || 'shunt', carId = Q.get('car') ?? 'rivet';
 (async () => {
-  const gfx = new Gfx(document.querySelector('canvas')!); gfx.autoScale = false; U.uWet.value = 0.5; const assets = new Assets(); assets.addPack(await (await fetch('/assets/cars.bin')).arrayBuffer());
+  const gfx = new Gfx(document.querySelector('canvas')!); gfx.autoScale = false; U.uWet.value = 0.5; const assets = new Assets(); assets.addPack(await (await fetch('/assets/' + (Q.get('pack') ?? 'cars') + '.bin')).arrayBuffer());
   try { const m = await import('../../src/render/textures'); U.uTex.value = await m.loadTextureArray(gfx.renderer); } catch (e) { console.warn('no textures', (e as Error).message); }
   const g = new THREE.PlaneGeometry(900, 900); g.rotateX(-Math.PI / 2); const col = new Uint8Array(16), mat = new Uint8Array(16), c2 = new Uint8Array(16); for (let i = 0; i < 4; i++) { col.set([62, 60, 74, 255], i * 4); mat.set([Kind.MATTE, 60, 0, 0], i * 4); c2.set([20, 20, 30, 1], i * 4); }
   const uv = g.attributes.uv as THREE.BufferAttribute; for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * 110, uv.getY(i) * 110); g.setAttribute('aCol', new THREE.BufferAttribute(col, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4)); g.setAttribute('aCol2', new THREE.BufferAttribute(c2, 4)); gfx.scene.add(new THREE.Mesh(g, midnight('road')));

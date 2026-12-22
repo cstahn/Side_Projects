@@ -80,10 +80,12 @@ export class Collect {
     return best;
   }
 
+  /** Used only while the world brings no list of its own. */ fallback: readonly Collectible[] | null = null;
   /** Every fixed step while playing. */
   step(): void {
     const g = this.g, w = g.world as unknown as { collectibles?: readonly Collectible[] };
     if (w?.collectibles && w.collectibles !== this.asked) { this.asked = w.collectibles; this.register(w.collectibles); }
+    else if (!w?.collectibles && this.fallback && !this.list.length && w && this.fallback.every((c) => c.pos.x > g.world.bounds.minX - 60 && c.pos.x < g.world.bounds.maxX + 60)) this.register(this.fallback);
     this.sync(); const v = g.vehicles.player; if (!v) return;
     const p = v.pos, l = this.last;
     if (this.hasLast && !v.wrecked && this.list.length) {

@@ -76,7 +76,7 @@ export class Sky implements ISky, SkyExtra {
   /** Points toward the light that casts shadows. The same object as U.uSunDir. */
   readonly sunDir: V3 = U.uSunDir.value;
   private to: Preset = 'clear'; private from: Want = { ...WEATHER.clear }; private tt = 1; private tl = 1; private nextIn = 95; private auto = 0; private simT = 0; private frameT = 0;
-  private row = new Float32Array(F); private mixW = [1, 0, 0, 0]; private at: DistrictId = 'glasshouse'; private atAge = 9; private rng = new Rng(4711); private gust = 0;
+  private row = new Float32Array(F); private mixW = [1, 0, 0, 0]; private at: DistrictId = 'glasshouse'; private atAge = 9; private rng = new Rng(4711); private jump = false; private gust = 0;
   private strikeIn = 3; private lastStrike = -9; private env = { t: 9, k: 0, soft: false, near: false, two: false }; private far = { t: 9, k: 0, d: .6 }; private claps: { t: number; dist: number; pos: V3; on: boolean }[] = Array.from({ length: 6 }, () => ({ t: 0, dist: 0, pos: { x: 0, y: 0, z: 0 }, on: false }));
   private hz = new THREE.Color(); private gl = new THREE.Color(); private tmp = new THREE.Color();
   constructor(private g: Game) { this.paint(0, true); }
@@ -98,11 +98,11 @@ export class Sky implements ISky, SkyExtra {
     const s = Sky.soak(w.rain); if (s > w.wet) w.wet = Math.min(s, w.wet + dt * (.02 + w.rain * .05)); else w.wet = Math.max(s, w.wet - dt * (.0035 + .003 * (1 - U.uNight.value) + .002 * w.wind)); // about 20 s to soak, 3 to 5 minutes to dry
     if (this.autoWeather) { this.auto += dt; if (this.auto > this.nextIn) { this.auto = 0; this.nextIn = this.g.rng.range(80, 170); const L = NEXT[this.to]; let sum = 0; for (const e of L) sum += e[1]; let x = this.g.rng.next() * sum, p = L[0][0]; for (const e of L) { x -= e[1]; if (x <= 0) { p = e[0]; break; } } this.setWeather(p, this.g.rng.range(14, 26)); } }
   }
-  reset(): void { this.env.t = this.far.t = 9; this.auto = 0; for (const c of this.claps) c.on = false; U.uFlash.value = 0; U.uLampK.value = 1; SKY.uBoltK.value = 0; SKY.uFar.value.w = 0; }
+  reset(): void { this.env.t = this.far.t = 9; this.auto = 0; for (const c of this.claps) c.on = false; U.uFlash.value = 0; U.uLampK.value = 1; SKY.uBoltK.value = 0; SKY.uFar.value.w = 0; this.jump = true; }
 
   update(dt: number, realDt: number): void {
     this.frameT += dt; if (this.frameT - this.simT > .25) { this.step(this.frameT - this.simT); this.simT = this.frameT; } else if (this.simT > this.frameT) this.frameT = this.simT; // nobody runs our fixed steps (menu): keep moving anyway
-    this.lightning(dt, realDt); this.paint(dt);
+    this.lightning(dt, realDt); this.paint(dt, this.jump); this.jump = false;
   }
 
   // ---------------------------------------------------------------- lightning

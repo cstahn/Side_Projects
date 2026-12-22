@@ -35,7 +35,7 @@ test('arena: points, penalties, live board, double damage, results', async () =>
     const r = await rig(5); r.bot('wrecker'); r.start('arena', 'arena-bowl'); const v = r.modes.view, A = (r.modes as any).rules.arena; expect(v.racers).toBe(7); r.until(() => v.phase === 'play', 10); expect(v.timeLeft).toBeGreaterThan(45);
     // a hit and a wreck by hand, so the sums are known
     const [a, b] = r.g.rivals.list.map((x) => x.vehicle), me = A.fighters[0]; r.frame(); const s0 = me.score; r.g.events.emit('impact', { a: r.g.vehicles.player, b: a, point: a.pos, normal: { x: 0, y: 0, z: 1 }, speed: 20, force: 1, instigator: 1 }); expect(me.score - s0).toBe(90);
-    r.g.vehicles.wreck(a, 1, 'ram', 1); expect(me.score - s0).toBe(590); expect(me.row).toBe(1); if (!b.wrecked) { const s1 = me.score; r.g.vehicles.wreck(b, 1, 'ram', 1); expect(me.score - s1).toBe(750); }
+    const pay = (x: typeof a) => Math.round(500 * A.pluck(r.g.vehicles.player, x)); r.g.vehicles.wreck(a, 1, 'ram', 1); expect(me.score - s0).toBe(90 + pay(a)); expect(me.row).toBe(1); if (!b.wrecked) { const s1 = me.score; r.g.vehicles.wreck(b, 1, 'ram', 1); expect(Math.abs(me.score - s1 - pay(b) * 1.5)).toBeLessThan(2); }
     const s2 = me.score; r.g.vehicles.wreck(r.g.vehicles.player, a.id, 'ram', 1); expect(me.score).toBe(s2 - 250); expect(me.downs).toBe(1); expect(v.standings.length).toBe(7);
     expect(r.until(() => !r.g.vehicles.player.wrecked && !a.wrecked, 8)).toBe(true); const B = A.bowl; expect(Math.hypot(r.g.vehicles.player.pos.x - B.centre.x, r.g.vehicles.player.pos.z - B.centre.z)).toBeLessThan(B.radius + 30);
     // bodywork grows back when you stay out of trouble

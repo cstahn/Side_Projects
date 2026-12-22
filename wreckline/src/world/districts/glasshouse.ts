@@ -67,7 +67,7 @@ export function slipLine(): V3[] {
   const R2 = 60; for (let i = 0; i <= 18; i++) { const a = (i / 18) * Math.PI / 2; add(-60 + R2 * Math.sin(a), 151 + R2 * Math.cos(a)); } // to (0, 151)
   for (let z = 146; z >= 127.5; z -= 3) add(0, z);
   let s = 0; const cum = p.map((q, i) => (i ? (s += Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1])) : 0)), climb = 112;
-  return p.map(([x, z], i) => { const t = Math.min(1, cum[i] / climb), e = t * t * (3 - 2 * t) * 0.35 + t * 0.65, kick = Math.max(0, cum[i] - (s - 11)); return { x, z, y: KERB * 0 + 0.02 + (DECK_Y - 0.02) * e + (kick * kick) * 0.0095 }; });
+  return p.map(([x, z], i) => { const t = Math.min(1, cum[i] / climb), e = t * t * (3 - 2 * t) * 0.35 + t * 0.65, kick = Math.max(0, cum[i] - (s - 11)); return { x, z, y: KERB + 0.006 + (DECK_Y - KERB - 0.006) * e + (kick * kick) * 0.0095 }; });
 }
 
 export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse', area: AREA, graph: glasshouseGraph, skyways: skywayGraph, build: buildGlasshouse };
@@ -130,7 +130,7 @@ function plazaBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (const off of [-7.5, 7.5]) { const a: P2 = [-19 + off * 0.84, -17.5 + off * -0.0], pts: V3[] = []; for (let i = 0; i <= 12; i++) { const t = i / 12, x = -19 - 50 * t, z = -20 - 74 * t; pts.push({ x: x + off * 0.83, y: KERB + 0.012, z: z - off * 0.56 }); } void a; for (let i = 0; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], u = 0.62, x1 = p.x + (q.x - p.x) * u, z1 = p.z + (q.z - p.z) * u; b.strip([{ x: p.x - 0.09, y: p.y, z: p.z + 0.06 }, { x: x1 - 0.09, y: p.y, z: z1 + 0.06 }], [{ x: p.x + 0.09, y: p.y, z: p.z - 0.06 }, { x: x1 + 0.09, y: p.y, z: z1 - 0.06 }], withMat(off < 0 ? Tube.cyan : Tube.magenta, { variant: 'road', glow: 0.6 })); if (i % 2 === 0) b.lamp({ x: p.x, y: 0.4, z: p.z, color: off < 0 ? Neon.cyan : Neon.magenta, intensity: 0.55, radius: 7, halo: 0 }); } }
   // stalls, tables, trees
   for (const [x, z, h] of [[-26, -52, -2.2], [-33, -66, -2.0], [-47, -26, 0.4], [-62, -28, 0.1]] as const) put(b, r.chance(0.5) ? 'noodle_stall' : 'fruit_stall', x, z, h);
-  put(b, 'fruit_stall', -24, -40, -1.9); put(b, 'kiosk', -78, -22, 0.3); put(b, 'statue', -84, -84, 0.6);
+  put(b, 'fruit_stall', -24, -40, -1.9); put(b, 'planter', -39, -47.5, 0.9); put(b, 'bench', -55, -76.5, 0.9); line(b, 'cafe_chair', -47, -62, -50, -60, 1.3, 1); put(b, 'kiosk', -78, -22, 0.3); put(b, 'statue', -84, -84, 0.6);
   for (let i = 0; i < 9; i++) { const x = -88 + (i % 3) * 6, z = -62 + Math.floor(i / 3) * 11.5; put(b, 'table_umbrella', x, z, r.range(0, 6)); for (const k of [0, 2.1, 4.2]) put(b, 'cafe_chair', x + Math.sin(k + i) * 1.75, z + Math.cos(k + i) * 1.75, k + i); }
   for (const [x, z] of [[-22, -24], [-36, -20], [-66, -18], [-90, -24], [-52, -84], [-86, -78], [-22, -72], [-70, -74]]) put(b, 'tree', x, z, r.range(0, 6));
   for (const [x, z, h] of [[-52, -40, 0.8], [-68, -40, -0.8], [-52, -60, 2.3], [-68, -60, -2.3], [-28, -30, 1.4], [-40, -78, 3.6]]) put(b, 'bench', x, z, h);
@@ -202,8 +202,9 @@ function siteBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   mound(b, 112, -40, 7, 10, 1.9, Math.PI / 2);
   for (const [x, z, s] of [[24, -88, 5], [84.5, -92, 0], [120, -29, 4]] as const) if (s) heap(b, x, z, s);
   // landing corridor: things to plough through
-  line(b, 'glass_panel', 88.6, -46, 99.6, -46, 2.8, 0); line(b, 'glass_panel', 88.6, -50, 99.6, -50, 2.8, 0); line(b, 'crate', 87, -62, 90, -62, 1.5, 0); line(b, 'crate', 98, -64, 101, -64, 1.5, 0.1);
-  for (const [x, z] of [[88, -74], [100, -78], [90, -86], [99, -70]]) put(b, 'pallet', x, z, r.range(0, 3));
+  line(b, 'glass_panel', 88.6, -46, 99.6, -46, 2.8, 0); line(b, 'glass_panel', 88.6, -50, 99.6, -50, 2.8, 0); line(b, 'crate', 87, -62, 91.5, -62, 1.5, 0); line(b, 'crate', 96.5, -64, 101, -64, 1.5, 0.1);
+  for (const [x, z] of [[88, -76], [100, -80], [99, -70]]) put(b, 'pallet', x, z, r.range(0, 3));
+  line(b, 'barrel', 90.5, -31, 97.5, -31, 1.4, 0); line(b, 'glass_panel', 88.6, -73, 99.6, -73, 2.8, 0); line(b, 'fence_wood', 88.4, -86, 99.6, -86, 2.6, 0); line(b, 'crate', 92.4, -92, 95.6, -92, 1.6, 0.2);
   // scaffolds along the frame
   line(b, 'scaffold', fx1 + 2, fz1 - 3, fx1 + 2, fz0 + 6, 3.4, -Math.PI / 2); line(b, 'scaffold', fx0 + 3, fz1 + 2, fx1 - 4, fz1 + 2, 3.4, Math.PI);
   line(b, 'glass_panel', 44, -56, 60, -56, 2.9, Math.PI); line(b, 'glass_panel', 44, -53.6, 54, -53.6, 2.9, Math.PI);
@@ -251,7 +252,7 @@ function alleyBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (const [x, w0, w1] of [[-17.2, 49.1, 58.9], [-126.8, 59.1, 68.9]] as const) { const hue = x > -50 ? Tube.magenta : Tube.cyan; b.chunkAt(x, (w0 + w1) / 2); b.tube([{ x, y: 0.2, z: w0 }, { x, y: 5.4, z: w0 }, { x, y: 6.4, z: w0 + 1 }, { x, y: 6.4, z: w1 - 1 }, { x, y: 5.4, z: w1 }, { x, y: 0.2, z: w1 }], 0.17, hue); b.lamp({ x, y: 5, z: (w0 + w1) / 2, color: hue.col, intensity: 0.75, radius: 12, halo: 0 }); }
   for (const [x, z0, z1, y] of [[-34, 49, 59.5, 10], [-52, 49, 59.5, 11], [-66, 49, 69.5, 9.5], [-88, 59, 69.5, 9], [-102, 59, 69.5, 10], [-120, 59, 69.5, 9]] as const) kit.cable({ x, y, z: z0 }, { x: x - 3, y: y + 0.6, z: z1 }, 1, { lanterns: 4, hues: ['red', 'warm', 'sodium'] });
   // rubbish worth hitting, kept to the sides
-  for (const [t, x, z, h] of [['dumpster', -23, 57.8, 0], ['bin', -28, 50, 0], ['bin', -29, 50.1, 0], ['crate', -38, 58.4, 0.2], ['crate', -39.3, 58.3, 0.5], ['dumpster', -47, 50.2, Math.PI], ['tyre_stack', -56, 50.2, 0], ['barrel', -57.4, 50.1, 0], ['vending_machine', -60, 49.8, Math.PI], ['dumpster', -72, 51, Math.PI], ['dumpster', -76, 51.2, Math.PI], ['crate', -80, 52, 0.3], ['crate', -80, 53.6, 0.1], ['pallet', -80, 56, 0.4], ['pallet', -76, 56.5, 0], ['crate', -72, 65.6, 0.3], ['barrel', -84, 68, 0], ['barrel', -85.2, 68.2, 0], ['dumpster', -96, 60.4, Math.PI], ['bin', -102, 68.4, 0], ['bin', -103.1, 68.3, 0], ['crate', -108, 60.2, 0], ['tyre_stack', -114, 68.2, 0], ['dumpster', -119, 60.3, Math.PI], ['bin', -124, 68.2, 0], ['noodle_stall', -73.5, 55, Math.PI * 0.95], ['container_small', -66, 51.2, 0.06], ['crate', -84.5, 60.4, 0.2]] as const) put(b, t, x, z, h);
+  for (const [t, x, z, h] of [['dumpster', -23, 57.8, 0], ['bin', -28, 50, 0], ['bin', -29, 50.1, 0], ['crate', -38, 58.4, 0.2], ['crate', -39.3, 58.3, 0.5], ['dumpster', -47, 50.2, Math.PI], ['tyre_stack', -56, 50.2, 0], ['barrel', -57.4, 50.1, 0], ['vending_machine', -60, 49.8, Math.PI], ['dumpster', -72, 51, Math.PI], ['dumpster', -76, 51.2, Math.PI], ['crate', -80, 52, 0.3], ['crate', -80, 53.6, 0.1], ['pallet', -80, 56, 0.4], ['pallet', -76, 56.5, 0], ['crate', -72, 65.6, 0.3], ['barrel', -84, 68, 0], ['barrel', -85.2, 68.2, 0], ['dumpster', -96, 60.4, Math.PI], ['bin', -102, 68.4, 0], ['bin', -103.1, 68.3, 0], ['crate', -108, 60.2, 0], ['tyre_stack', -114, 68.2, 0], ['dumpster', -119, 60.3, Math.PI], ['bin', -124, 68.2, 0], ['noodle_stall', -73.5, 55, Math.PI * 0.95], ['crate', -66.4, 60.6, 0.4], ['crate', -67.8, 61.3, 0.1], ['pallet', -70, 60.4, 0.5], ['bin', -61, 53.2, 0], ['bin', -99, 62.6, 0], ['crate', -107, 66, 0.3], ['crate', -34, 52.4, 0.2], ['bin', -41, 55.6, 0], ['container_small', -66, 51.2, 0.06], ['crate', -84.5, 60.4, 0.2]] as const) put(b, t, x, z, h);
   void r;
 }
 
@@ -353,7 +354,7 @@ function underDeck(b: WorldBuilder, kit: Kit, r: Rng, yard: P2[]): void {
   for (const [t, x, z, h] of [['generator', -52, 158, 0.2], ['floodlight', -58, 154, Math.PI], ['floodlight', -108, 160, Math.PI * 0.7], ['floodlight', -24, 196, 0.6], ['noodle_stall', -70, 176, 1.2], ['fruit_stall', -76, 184, 0.7], ['gas_pump', -96, 178, 0], ['gas_pump', -100, 178, 0], ['pipe_stack', -92, 192, 0.7], ['pallet', -66, 160, 0], ['pallet', -46, 186, 0.4], ['crate', -56, 178, 0.4], ['crate', -57.3, 178.6, 0], ['portable_toilet', -116, 170, 1.5], ['neon_sign_post', -21, 153, 1.2], ['sign_arrow', -21, 170, 1.57]] as const) put(b, t, x, z, h);
   kit.serviceWall([-17.8, 149.2], [-124, 149.2], 12, 0.8); for (const [x, z, h] of [[-40, 163, 0], [-78, 170, 1.2], [-104, 186, 2.5], [-50, 192, 3.1]]) put(b, 'lamp', x, z, h);
   for (const [ax, az, cx, cz] of [[-24, 152, -60, 200], [-62, 151, -100, 200], [-100, 151, -124, 186]]) kit.cable({ x: ax, y: 7, z: az }, { x: cx, y: 6.4, z: cz }, 1.6, { lanterns: 8, hues: ['warm', 'sodium', 'red', 'warm'] });
-  kit.billboard(-72, 4.6, 200.6, 0, 16, 8.9, Pics.billboards[2]); kit.billboard(-40, 4.2, 201.6, 0, 12, 6.7, Pics.billboards[6]); kit.letters('SCRAP MARKET', -100, 4.4, 200.2, 0, 2.2, Tube.amber, { frame: false });
+  kit.billboard(-72, 3.7, 201.2, 0, 8.4, 4.2, Pics.billboards[2]); kit.billboard(-40, 3.7, 201.9, 0, 8.4, 4.2, Pics.billboards[6]); kit.letters('SCRAP MARKET', -101, 4.2, 200.6, 0, 2, Tube.amber); // all below the deck, or they would hide the view from up there
   for (let i = 0; i < 3; i++) { put(b, 'table_umbrella', -66 - i * 4.6, 180 + (i % 2) * 4, i); put(b, 'cafe_chair', -64.4 - i * 4.6, 180.6 + (i % 2) * 4, i * 2); } line(b, 'glass_panel', -86, 174, -86, 188, 2.8, Math.PI / 2); for (const [x, z] of [[-110, 178], [-111.6, 178.4], [-110.8, 179.9], [-34, 158], [-35.4, 158.6]]) put(b, 'crate', x, z, x);
   // yard walls and low sheds that close the back
   const wall = (ax: number, az: number, bx: number, bz: number, h = 3.4) => { const l = Math.hypot(bx - ax, bz - az); b.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(ax - bx, az - bz), () => { b.box(0, 0, 0, 0.5, h, l, Look.brickDark, { aoBase: 0.4, solid: 'wall' }); b.box(0, h, 0, 0.7, 0.2, l, c); }); };

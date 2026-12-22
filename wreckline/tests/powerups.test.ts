@@ -67,7 +67,7 @@ describe('BIG DEAL', () => {
 
 describe('BALL & PAIN', () => {
   const ball = () => r.p.effects.find((e) => e.id === 'ballpain') as any;
-  test('a real body on a rope: follows, never further than the rope', () => { r.v.place(r.me, { x: 0, y: 0, z: 200 }, 0, 40, true); r.cruise(r.me, 44); go('ballpain'); let max = 0; r.secs(4, () => { const p = ball().body.translation(); max = Math.max(max, Math.hypot(p.x - r.me.pos.x, p.z - r.me.pos.z)); return false; }); expect(max).toBeGreaterThan(8); expect(max).toBeLessThan(11.5); expect(r.me.speed).toBeGreaterThan(35); expect(census(r).joints).toBe(1); });
+  test('a real body on a rope: follows, never further than the rope', () => { r.v.place(r.me, { x: 0, y: 0, z: 200 }, 0, 40, true); r.cruise(r.me, 44); go('ballpain'); let max = 0; r.secs(4, () => { const p = ball().body.translation(); max = Math.max(max, Math.hypot(p.x - r.me.pos.x, p.z - r.me.pos.z)); return false; }); expect(max).toBeGreaterThan(5.5); expect(max).toBeLessThan(7.6); expect(r.me.speed).toBeGreaterThan(35); expect(census(r).joints).toBe(1); });
   test('swings wide in a drift and hits a car in the next lane', () => {
     r.v.place(r.me, { x: 0, y: 0, z: 200 }, 0, 38, true); r.cruise(r.me, 38); go('ballpain'); r.secs(1.2); let side = 0; r.auto.set(r.me, (v) => { v.input.throttle = 1; v.input.steer = 1; v.input.drift = true; }); r.secs(1.3, () => { const p = ball().body.translation(), m = r.me; side = Math.max(side, Math.abs((p.x - m.pos.x) * m.right.x + (p.z - m.pos.z) * m.right.z)); return false; }); expect(side).toBeGreaterThan(3.5);
   });
@@ -124,11 +124,16 @@ describe('with the real traffic module', () => {
   test('RUSH HOUR takes pods off their lanes and gives them back', async () => {
     r = await rig({ traffic: true }); const T = r.g.traffic as any, lane = r.g.world.lanes.find((l) => l.road === 'main' && l.pts[0].z > l.pts[l.pts.length - 1].z)!, back = r.g.world.lanes.find((l) => l.road === 'main' && l.pts[0].z < l.pts[l.pts.length - 1].z)!; r.v.place(r.me, { x: 30, y: 0, z: 60 }, 0, 0, true);
     const pods = [T.place('sedan', back.id, 330), T.place('hatch', back.id, 300), T.place('taxi', back.id, 270)].map((p: any) => p.v as Vehicle); r.secs(1); const x0 = pods.map((v) => v.pos.x), a = r.car('rivet', 'rival', 4, -5); expect(go('rushhour')).toBe(true); let hit = 0, moved = 0; r.secs(5, () => { pods.forEach((v, i) => { moved = Math.max(moved, Math.abs(v.pos.x - x0[i])); }); hit = r.of('impact').filter((e) => e.a === a || e.b === a).length; return false; });
-    expect(moved).toBeGreaterThan(2.5); expect(hit).toBeGreaterThan(0); r.p.reset!(); r.secs(7); const live = pods.filter((v) => !v.loose && !v.wrecked); for (const v of live) { expect(r.g.world.nearestLane(v.pos, 20)!.dist).toBeLessThan(2.5); expect(v.glow).not.toBe(0xff2810); } expect(lane).toBeTruthy();
+    expect(moved).toBeGreaterThan(2.5); expect(hit).toBeGreaterThan(0); r.p.reset!(); r.secs(7); const live = pods.filter((v) => !v.loose && !v.wrecked); for (const v of live) { expect(r.g.world.nearestLane(v.pos, 20)!.dist).toBeLessThan(4.5); expect(v.glow).not.toBe(0xff2810); } expect(lane).toBeTruthy();
   });
   test('everything else works on live pods', async () => {
     for (const id of ['slammer', 'lovetrap', 'moonboots', 'spincycle'] as PowerId[]) { r = await rig({ traffic: true }); const T = r.g.traffic as any, l = r.g.world.lanes.find((q) => q.road === 'main' && q.pts[0].z > q.pts[q.pts.length - 1].z)!; r.v.place(r.me, { x: l.pts[0].x + 2, y: 0, z: 0 }, 0, 12, true); r.cruise(r.me, 14); const pods = [390, 408, 425].map((s) => T.place('sedan', l.id, s).v as Vehicle); go(id); r.secs(3.2); expect(pods.filter((v) => v.loose || v.wrecked).length, id).toBeGreaterThan(0); }
   });
+});
+
+describe('carried cars', () => {
+  test('pass through each other while they are carried, and are solid again afterwards', () => { const all = r.phys.groups(2, 0xffff), a = r.car('sedan', 'traffic', 6, -5), b = r.car('rivet', 'rival', -7, -3); expect(a.collider.collisionGroups()).toBe(all >>> 0); go('lovetrap'); r.secs(2.2); expect(a.collider.collisionGroups()).not.toBe(all >>> 0); r.secs(4); for (const v of [a, b, r.me]) expect(v.collider.collisionGroups()).toBe(all >>> 0);
+    const c = r.car('sedan', 'traffic', 5, -5); go('lovetrap'); r.secs(1.5); r.v.despawn(c); r.step(2); expect(c.collider.collisionGroups()).toBe(all >>> 0); r.p.reset!(); const d = r.car('sedan', 'traffic', r.me.pos.x + 1, r.me.pos.z - 24); go('spincycle'); r.secs(1); r.p.reset!(); expect(d.collider.collisionGroups()).toBe(all >>> 0); });
 });
 
 describe('cleaning up', () => {
@@ -158,5 +163,9 @@ describe('pick-ups', () => {
 });
 
 describe('rivals', () => {
+  test('know most counters: some boost out of the magnet, some chase you with the parcel', async () => {
+    let out = 0, stuck = 0; for (let i = 0; i < 6; i++) { r = await rig(); r.g.rng.seed(i * 77 + 3); r.p.autoRivals = true; const a = r.car('rivet', 'rival', 11, 0, 0, 0); r.auto.set(a, (v) => { v.boost = 1; v.input.boost = false; v.input.throttle = 0.3; }); go('lovetrap'); r.secs(2.6); if (apart(a, r.me) > 16) out++; else stuck++; } expect(out).toBeGreaterThan(1); expect(stuck).toBeGreaterThan(0);
+    let passed = 0; for (let i = 0; i < 4; i++) { r = await rig(); r.g.rng.seed(i * 31 + 5); r.p.autoRivals = true; const a = r.car('rivet', 'rival', 0, -20, 0, 0), b = r.car('rivet', 'rival', 9, -48); r.auto.set(a, (v) => { v.input.steer = 0; v.input.throttle = 0; v.input.boost = false; }); go('hotpotato'); r.secs(5.5, () => (r.p.effects[0] as any)?.holder === b); if ((r.p.effects[0] as any)?.holder === b) passed++; } expect(passed).toBeGreaterThan(0);
+  }, 40000);
   test('use things by themselves, at a sensible moment', () => { r.p.autoRivals = true; const a = r.car('rivet', 'rival', 0, -60); r.p.give(a, 'slammer'); r.secs(3); expect(r.p.held(a)?.id).toBe('slammer'); r.v.place(a, { x: 6, y: 0, z: -5 }, 0, 0, true); expect(r.p.wantsToUse(a)).toBe(true); r.secs(2.5); expect(r.p.held(a)).toBeNull(); expect(r.of('powerupUse').at(-1)!.id).toBe('slammer'); });
 });

@@ -1,4 +1,4 @@
-import type { Game, IPowerups, IRivals, ITasks } from './core/contracts';
+import type { Game } from './core/contracts';
 import type { GameSystem, ModeId } from './core/types';
 import { Events } from './core/events';
 import { Rng } from './core/rng';
@@ -7,7 +7,7 @@ import { createHaptics } from './core/haptics';
 import { createSave } from './core/save';
 import { createSettings } from './core/settings';
 import { initRapier, Physics } from './physics/physics';
-import { Assets } from './render/assets';
+import { Assets, grabPack } from './render/assets';
 import { CameraRig } from './render/camera';
 import { Gfx } from './render/gfx';
 import { loadTextureArray } from './render/textures';
@@ -15,7 +15,7 @@ import { LAYERS } from './render/layers';
 import { U } from './render/midnight';
 import { createSky } from './render/sky';
 import { createFx } from './fx/fx';
-// import { createAudio } from './audio/audio';
+import { createAudio } from './audio/audio';
 import { createVehicles } from './vehicle/vehicles';
 import { VehicleView } from './vehicle/view';
 import { createWorld } from './world/world';
@@ -24,11 +24,13 @@ import { createSetPieces } from './world/setpieces';
 import { createTraffic } from './traffic/traffic';
 import { createScore } from './score/score';
 import { createUi } from './ui/ui';
-import { Modes } from './modes/modes';
-import { Respawn } from './modes/respawn';
+import { createModes, type Modes } from './modes/modes';
+import { createRespawn, type Respawn } from './modes/respawn';
 import { Bot } from './debug/bot';
 import { damp } from './core/math';
-import { noAudio, noPowerups, noRivals, noTasks } from './stubs';
+import { createRivals } from './rivals/rivals';
+import { createPowerups } from './powerups/powerups';
+import { createTasks } from './tasks/tasks';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
 
@@ -39,7 +41,7 @@ export class WreckGame implements Game {
   readonly events = new Events(); readonly rng = new Rng(1); readonly time = { now: 0, real: 0, scale: 1, frame: 0 };
   readonly settings = createSettings(); readonly save = createSave(); readonly assets = new Assets();
   gfx!: Gfx; physics!: Physics; input!: Input; world!: Game['world']; vehicles!: Game['vehicles']; props!: Game['props']; setpieces!: Game['setpieces']; traffic!: Game['traffic'];
-  rivals: IRivals = noRivals(); powerups: IPowerups = noPowerups(); tasks: ITasks = noTasks();
+  rivals!: ReturnType<typeof createRivals>; powerups!: ReturnType<typeof createPowerups>; tasks!: ReturnType<typeof createTasks>;
   score!: Game['score']; modes!: Modes; sky!: Game['sky']; fx!: Game['fx']; audio!: Game['audio']; haptics!: Game['haptics']; camera!: CameraRig; ui!: Game['ui']; view!: VehicleView; respawn!: Respawn; bot!: Bot;
   playing = false; paused = false; private acc = 0; private systems: GameSystem[] = []; private last = 0; private seed = 1; manual = false;
   /** ms spent per frame in game logic, for the performance readout. */
@@ -47,12 +49,12 @@ export class WreckGame implements Game {
 
   async init(canvas: HTMLCanvasElement, progress: (p: number, what: string) => void): Promise<void> {
     progress(.02, 'Warming up'); this.gfx = new Gfx(canvas); await initRapier(); progress(.15, 'Cars');
-    const grab = async (u: string) => (await fetch(u)).arrayBuffer(); const [a, b] = await Promise.all([grab(carsUrl), grab(propsUrl)]); this.assets.addPack(a); this.assets.addPack(b); progress(.35, 'Paint');
+    const [a, b] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl)]); this.assets.addPack(a); this.assets.addPack(b); progress(.35, 'Paint');
     U.uTex.value = await loadTextureArray(this.gfx.renderer); for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = createWorld(g); progress(.8, 'Traffic');
-    this.traffic = createTraffic(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = noAudio(); this.view = new VehicleView(g); this.modes = new Modes(g); this.respawn = new Respawn(g); this.ui = createUi(g); this.bot = new Bot(g);
-    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) Object.assign(p.input, this.input.drive); else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.powerups, this.tasks, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
+    this.traffic = createTraffic(g); this.rivals = createRivals(g); this.powerups = createPowerups(g); this.tasks = createTasks(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = createAudio(g); this.view = new VehicleView(g); this.modes = createModes(g); this.respawn = createRespawn(g); this.ui = createUi(g); this.bot = new Bot(g);
+    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) Object.assign(p.input, this.input.drive); else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
     const s = this.world.spawn('start'); if (!this.vehicles.player) this.vehicles.setPlayerCar(this.save.d.car || 'rivet'); this.vehicles.place(this.vehicles.player, s.pos, s.heading, 0, true); this.paint();
     addEventListener('resize', () => this.gfx.resize()); addEventListener('orientationchange', () => setTimeout(() => this.gfx.resize(), 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); });
     this.settings.onChange(() => this.applySettings()); this.applySettings(); this.hooks(); progress(1, 'Go');

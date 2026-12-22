@@ -16,7 +16,7 @@ export class Pot {
   private streak = el('div', 'streak'); private streakTxt: Txt; private streakBar: Bar; private pips: Flag[] = [];
   private fx = el('div', 'bankfx'); private fxA: Txt; private fxB: Txt;
   private on: Flag; private hot: Flag; private risky: Flag; private rich: Flag; private stOn: Flag; private ready: Flag;
-  private shown = 0; private mult = 1; private worth = -1; private hold = 0;
+  private shown = 0; private mult = 1; private worth = -1; private hold = 0; private fxLeft = 0;
   /** Set by the HUD: where banked points fly to, in CSS pixels. */
   target: () => { x: number; y: number } = () => ({ x: 700, y: 30 });
   onBanked: (n: number) => void = () => {};
@@ -56,7 +56,7 @@ export class Pot {
     this.fx.className = 'bankfx ' + kind;
     this.fxA.set({ bank: 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: 'CHAIN LOST', saved: 'PAYBACK. CHAIN SAVED' }[kind]);
     this.fxB.set((kind === 'lost' ? '-' : '') + commas(amount));
-    this.hold = kind === 'saved' ? 0 : kind === 'lost' ? 0.9 : 0.56;   // a new chain waits until the old number has left
+    this.hold = kind === 'saved' ? 0.95 : kind === 'lost' ? 0.9 : 0.56; this.fxLeft = 1.35;   // a new chain waits until the old number has left
     if (kind === 'lost') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(1)', offset: 0.12 }, { opacity: 1, transform: 'translate(-4px,0) rotate(-1deg)', offset: 0.6 }, { opacity: 0, transform: 'translate(-14px,46px) rotate(-7deg)' }], 1300, 'ease-in', 'both'); return; }
     if (kind === 'saved') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1)', offset: 0.15 }, { opacity: 1, transform: 'scale(1)', offset: 0.8 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out', 'both'); return; }
     const r = this.root.getBoundingClientRect(), t = this.target(), dx = t.x - (r.left + r.width / 2), dy = t.y - (r.top + 28);
@@ -70,7 +70,7 @@ export class Pot {
 
   update(g: Game, dt: number): void {
     const c = g.score.chain, on = c.active && this.hold <= 0;
-    this.hold = Math.max(0, this.hold - dt);
+    this.hold = Math.max(0, this.hold - dt); if (this.fxLeft > 0 && (this.fxLeft -= dt) <= 0) for (const a of this.fx.getAnimations?.() ?? []) a.cancel();
     if (this.on.set(on) && on) { this.shown = 0; this.mult = 1; anim(this.btn, [{ transform: 'translateY(-60%) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
     if (c.active) {
       const d = c.pot - this.shown;
@@ -78,7 +78,7 @@ export class Pot {
       if (c.mult !== this.mult) {
         const up = c.mult > this.mult; this.mult = c.mult;
         this.xTxt.set(c.mult >= 100 ? String(Math.round(c.mult)) : c.mult.toFixed(1)); this.rich.set(c.mult >= 8);
-        if (up) punch(this.xBox, 1.5, 260);
+        if (up) punch(this.xBox, 1.4, 260);
       }
       const left = c.timerMax > 0 ? c.timer / c.timerMax : 0;
       this.bar.set(left); this.hot.set(left < 0.36 && !c.atRisk); this.risky.set(c.atRisk);

@@ -28,11 +28,15 @@ export const glow = (col: number, power = 0.8): Mat => mat(col, { kind: Kind.GLO
 export const withMat = (m: Mat, o: Partial<Mat>): Mat => ({ ...m, ...o });
 
 // ------------------------------------------------------------------ geometry sink
+type Buf = Float32Array | Int8Array | Uint8Array | Uint32Array;
+/** Outgrown buffers go back on the shelf for the next chunk that grows, which saves most of the garbage of a build. */
+const shelf = new Map<string, Buf[]>();
+const take = <T extends Buf>(C: new (n: number) => T, n: number): T => (shelf.get(C.name + n)?.pop() as T | undefined) ?? new C(n);
+const give = (a: Buf): void => { const k = a.constructor.name + a.length, l = shelf.get(k); l ? l.push(a) : shelf.set(k, [a]); };
 class Sink {
-  cap = 8192; n = 0;
-  pos = new Float32Array(this.cap * 3); nrm = new Int8Array(this.cap * 4); col = new Uint8Array(this.cap * 4); mat = new Uint8Array(this.cap * 4);
-  uv = new Float32Array(this.cap * 2); col2 = new Uint8Array(this.cap * 4);
-  mass: Uint32Array = new Uint32Array(12288); nm = 0; det: Uint32Array = new Uint32Array(6144); nd = 0;
+  cap = 2048; n = 0;
+  pos = take(Float32Array, 6144); nrm = take(Int8Array, 8192); col = take(Uint8Array, 8192); mat = take(Uint8Array, 8192); uv = take(Float32Array, 4096); col2 = take(Uint8Array, 8192);
+  mass: Uint32Array = take(Uint32Array, 4096); nm = 0; det: Uint32Array = take(Uint32Array, 4096); nd = 0;
   constructor(readonly variant: VariantId, readonly cx: number, readonly cz: number) {}
   append(o: Sink): void {
     while (this.n + o.n > this.cap) this.grow(); const b = this.n; this.pos.set(o.pos.subarray(0, o.n * 3), b * 3); this.nrm.set(o.nrm.subarray(0, o.n * 4), b * 4); this.col.set(o.col.subarray(0, o.n * 4), b * 4); this.mat.set(o.mat.subarray(0, o.n * 4), b * 4); this.uv.set(o.uv.subarray(0, o.n * 2), b * 2); this.col2.set(o.col2.subarray(0, o.n * 4), b * 4); this.n += o.n;
@@ -41,7 +45,7 @@ class Sink {
   }
   grow(): void {
     this.cap *= 2; const c = this.cap;
-    const f = <T extends Float32Array | Int8Array | Uint8Array>(a: T, k: number): T => { const b = new (a.constructor as any)(c * k) as T; b.set(a as any); return b; };
+    const f = <T extends Buf>(a: T, k: number): T => { const b = take(a.constructor as new (n: number) => T, c * k); b.set(a as any); give(a); return b; };
     this.pos = f(this.pos, 3); this.nrm = f(this.nrm, 4); this.col = f(this.col, 4); this.mat = f(this.mat, 4); this.uv = f(this.uv, 2); this.col2 = f(this.col2, 4);
   }
 }
@@ -57,7 +61,7 @@ export interface SetPieceAnchor {
   /** Direction it should fall or act in. */ heading: number;
   /** Free space kept clear: length along the heading and half width. */ length: number; halfWidth: number;
 }
-interface GroundPatch { pts: P2[]; minX: number; maxX: number; minZ: number; maxZ: number; h: (x: number, z: number) => number; over: boolean }
+interface GroundPatch { pts: P2[]; minX: number; maxX: number; minZ: number; maxZ: number; h: (x: number, z: number) => number; /** Height when it is the same everywhere. */ flat: number | null; over: boolean }
 
 const GCELL = 20;
 export const inPoly = (p: readonly P2[], x: number, z: number): boolean => {
@@ -111,8 +115,7 @@ export function roundCorners(p: readonly P2[], r: number | number[], seg = 5): P
   return out;
 }
 
-interface Frame { m: Float64Array }
-const frame = (): Frame => ({ m: new Float64Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]) }); // columns x,y,z then translation
+const DEPTH = 12;
 
 export interface BoxOpts { bevel?: number; top?: Mat; bottom?: boolean; aoBase?: number; solid?: SurfaceKind; rx?: number; rz?: number; skipTop?: boolean; skipBack?: boolean }
 export interface ExtrudeOpts { top?: Mat | null; aoBase?: number; aoTop?: number; smooth?: number; uOff?: number; solid?: SurfaceKind; vZero?: number; skip?: (i: number) => boolean; aoRise?: number; /** Window bay width in metres: every long wall gets a whole number of bays. */ bay?: number }
@@ -129,7 +132,8 @@ export class WorldBuilder {
   readonly keepClear: P2[][] = [];
   /** Geometry added while true is only drawn up close. */
   detail = false;
-  private stack: Frame[] = [frame()];
+  /** Nested frames, never reallocated: columns x, y, z, then translation. M is the current one, sp its depth (0 = world space). */
+  private frames = Array.from({ length: DEPTH }, () => { const m = new Float64Array(12); m[0] = m[4] = m[8] = 1; return m; }); private sp = 0; private M = this.frames[0];
   private cur: (Sink | null)[] = [null, null, null];
   private cx = 0; private cz = 0;
   private patches: GroundPatch[] = [];
@@ -151,30 +155,30 @@ export class WorldBuilder {
   }
   /** Run `f` in a local frame. The outermost frame also picks the chunk. */
   at(x: number, y: number, z: number, heading: number, f: () => void, pitch = 0, roll = 0): void {
-    const p = this.stack[this.stack.length - 1].m, F = frame(), o = F.m;
+    if (this.sp + 1 >= DEPTH) throw new Error('builder: frames nested too deep'); const p = this.M, o = this.frames[this.sp + 1];
     const ch = Math.cos(heading), sh = Math.sin(heading), cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll);
     // R = Ry(heading) * Rx(pitch) * Rz(roll), column-major
-    const r = [ch * cr + sh * sp * sr, cp * sr, -sh * cr + ch * sp * sr, -ch * sr + sh * sp * cr, cp * cr, sh * sr + ch * sp * cr, sh * cp, -sp, ch * cp];
-    for (let c = 0; c < 3; c++) for (let i = 0; i < 3; i++) o[c * 3 + i] = p[i] * r[c * 3] + p[3 + i] * r[c * 3 + 1] + p[6 + i] * r[c * 3 + 2];
+    this.col(o, 0, p, ch * cr + sh * sp * sr, cp * sr, -sh * cr + ch * sp * sr); this.col(o, 3, p, -ch * sr + sh * sp * cr, cp * cr, sh * sr + ch * sp * cr); this.col(o, 6, p, sh * cp, -sp, ch * cp);
     for (let i = 0; i < 3; i++) o[9 + i] = p[i] * x + p[3 + i] * y + p[6 + i] * z + p[9 + i];
-    if (this.stack.length === 1) this.chunkAt(o[9], o[11]);
-    this.stack.push(F); f(); this.stack.pop();
+    if (this.sp === 0) this.chunkAt(o[9], o[11]);
+    this.sp++; this.M = o; f(); this.sp--; this.M = p;
   }
+  private col(o: Float64Array, c: number, p: Float64Array, a: number, b: number, d: number): void { o[c] = p[0] * a + p[3] * b + p[6] * d; o[c + 1] = p[1] * a + p[4] * b + p[7] * d; o[c + 2] = p[2] * a + p[5] * b + p[8] * d; }
   det(f: () => void): void { const d = this.detail; this.detail = true; f(); this.detail = d; }
   /** Local point to world. */
   world(x: number, y: number, z: number): V3 {
-    const m = this.stack[this.stack.length - 1].m;
+    const m = this.M;
     return { x: m[0] * x + m[3] * y + m[6] * z + m[9], y: m[1] * x + m[4] * y + m[7] * z + m[10], z: m[2] * x + m[5] * y + m[8] * z + m[11] };
   }
-  headingWorld(h: number): number { const m = this.stack[this.stack.length - 1].m; return Math.atan2(m[6], m[8]) + h; }
+  headingWorld(h: number): number { const m = this.M; return Math.atan2(m[6], m[8]) + h; }
 
   // ---------------------------------------------------------------- raw geometry
   vert(s: Sink, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, m: Mat, ao: number): number {
     if (s.n >= s.cap) s.grow();
-    const i = s.n++, t = this.stack[this.stack.length - 1].m;
-    s.pos[i * 3] = t[0] * x + t[3] * y + t[6] * z + t[9]; s.pos[i * 3 + 1] = t[1] * x + t[4] * y + t[7] * z + t[10]; s.pos[i * 3 + 2] = t[2] * x + t[5] * y + t[8] * z + t[11];
-    const j = i * 4;
-    s.nrm[j] = Math.round((t[0] * nx + t[3] * ny + t[6] * nz) * 127); s.nrm[j + 1] = Math.round((t[1] * nx + t[4] * ny + t[7] * nz) * 127); s.nrm[j + 2] = Math.round((t[2] * nx + t[5] * ny + t[8] * nz) * 127);
+    const i = s.n++, j = i * 4;
+    if (this.sp > 0) { const t = this.M, X = t[0] * x + t[3] * y + t[6] * z + t[9], Y = t[1] * x + t[4] * y + t[7] * z + t[10], Z = t[2] * x + t[5] * y + t[8] * z + t[11], NX = t[0] * nx + t[3] * ny + t[6] * nz, NY = t[1] * nx + t[4] * ny + t[7] * nz; nz = t[2] * nx + t[5] * ny + t[8] * nz; nx = NX; ny = NY; x = X; y = Y; z = Z; }
+    s.pos[i * 3] = x; s.pos[i * 3 + 1] = y; s.pos[i * 3 + 2] = z;
+    s.nrm[j] = Math.round(nx * 127); s.nrm[j + 1] = Math.round(ny * 127); s.nrm[j + 2] = Math.round(nz * 127);
     s.col[j] = m.col >> 16; s.col[j + 1] = (m.col >> 8) & 255; s.col[j + 2] = m.col & 255; s.col[j + 3] = ao < 0 ? 0 : ao > 1 ? 255 : ao * 255;
     s.mat[j] = m.kind; s.mat[j + 1] = Math.min(255, m.gloss * 255); s.mat[j + 2] = Math.min(255, m.glow * 255); s.mat[j + 3] = 0;
     // the seed moves the picture by whole tiles: same drawing, other windows lit
@@ -183,8 +187,8 @@ export class WorldBuilder {
     return i;
   }
   tri(s: Sink, a: number, b: number, c: number): void {
-    if (this.detail) { if (s.nd + 3 > s.det.length) { const n = new Uint32Array(s.det.length * 2); n.set(s.det); s.det = n; } s.det[s.nd++] = a; s.det[s.nd++] = b; s.det[s.nd++] = c; }
-    else { if (s.nm + 3 > s.mass.length) { const n = new Uint32Array(s.mass.length * 2); n.set(s.mass); s.mass = n; } s.mass[s.nm++] = a; s.mass[s.nm++] = b; s.mass[s.nm++] = c; }
+    if (this.detail) { if (s.nd + 3 > s.det.length) { const n = take(Uint32Array, s.det.length * 2); n.set(s.det); give(s.det); s.det = n; } s.det[s.nd++] = a; s.det[s.nd++] = b; s.det[s.nd++] = c; }
+    else { if (s.nm + 3 > s.mass.length) { const n = take(Uint32Array, s.mass.length * 2); n.set(s.mass); give(s.mass); s.mass = n; } s.mass[s.nm++] = a; s.mass[s.nm++] = b; s.mass[s.nm++] = c; }
   }
   /** Four corners counter-clockwise seen from the lit side; a = lower left, b = lower right, c = upper right, d = upper left. */
   quad(a: V3, b: V3, c: V3, d: V3, m: Mat, u0 = 0, v0 = 0, u1 = 1, v1 = 1, aoLow = 1, aoHigh = 1): void {
@@ -207,7 +211,7 @@ export class WorldBuilder {
   flat(p: readonly P2[], y: number | ((x: number, z: number) => number), m: Mat, o: { holes?: P2[][]; ao?: number | ((x: number, z: number) => number); down?: boolean; tris?: number[][] } = {}): void {
     const s = this.sink(m.variant), all = o.holes ? p.concat(...o.holes) : p, tris = o.tris ?? triangulate(p, o.holes), base = s.n;
     for (const [x, z] of all) {
-      const w = this.stack.length > 1 ? this.world(x, 0, z) : { x, z };
+      const w = this.sp > 0 ? this.world(x, 0, z) : { x, z };
       this.vert(s, x, typeof y === 'number' ? y : y(x, z), z, 0, o.down ? -1 : 1, 0, w.x / m.us, w.z / m.vs, m, typeof o.ao === 'function' ? o.ao(x, z) : (o.ao ?? 1));
     }
     for (const t of tris) o.down ? this.tri(s, base + t[0], base + t[2], base + t[1]) : this.tri(s, base + t[0], base + t[1], base + t[2]);
@@ -301,7 +305,7 @@ export class WorldBuilder {
 
   // ---------------------------------------------------------------- physics
   solid(x: number, y: number, z: number, hx: number, hy: number, hz: number, surface: SurfaceKind): void {
-    const m = this.stack[this.stack.length - 1].m, p = this.world(x, y, z);
+    const m = this.M, p = this.world(x, y, z);
     // rotation matrix to quaternion
     const m00 = m[0], m10 = m[1], m20 = m[2], m01 = m[3], m11 = m[4], m21 = m[5], m02 = m[6], m12 = m[7], m22 = m[8], tr = m00 + m11 + m22; let q: [number, number, number, number];
     if (tr > 0) { const s = Math.sqrt(tr + 1) * 2; q = [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, s / 4]; }
@@ -330,7 +334,7 @@ export class WorldBuilder {
   /** Declares walkable ground: `over` patches win over plain ones (ramps, terraces); otherwise the highest wins. World space. */
   ground(p: readonly P2[], h: number | ((x: number, z: number) => number), over = false): void {
     let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const [x, z] of p) { a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, z); d = Math.max(d, z); }
-    const g: GroundPatch = { pts: [...p], minX: a, maxX: b, minZ: c, maxZ: d, h: typeof h === 'number' ? () => h : h, over }; this.patches.push(g);
+    const g: GroundPatch = { pts: [...p], minX: a, maxX: b, minZ: c, maxZ: d, h: typeof h === 'number' ? () => h : h, flat: typeof h === 'number' ? h : null, over }; this.patches.push(g);
     for (let i = Math.floor(a / GCELL); i <= Math.floor(b / GCELL); i++) for (let j = Math.floor(c / GCELL); j <= Math.floor(d / GCELL); j++) { const k = (i + 4096) * 8192 + (j + 4096); const l = this.grid.get(k); l ? l.push(g) : this.grid.set(k, [g]); }
   }
   /** Exact height from the declared patches. Slow; use groundY after bakeGround(). */
@@ -356,6 +360,7 @@ export class WorldBuilder {
         for (let i = 0, k = p.length - 1; i < p.length; k = i++) { const A = p[i], B = p[k]; if (A[1] > z !== B[1] > z) xs.push(((B[0] - A[0]) * (z - A[1])) / (B[1] - A[1]) + A[0]); }
         xs.sort((m, n) => m - n);
         for (let q = 0; q + 1 < xs.length; q += 2) for (let i = Math.max(0, Math.ceil((xs[q] - b.minX) / cell - 0.5)), e = Math.min(w - 1, Math.floor((xs[q + 1] - b.minX) / cell - 0.5)); i <= e; i++) {
+          if (!over && g.flat !== null) { const o = j * w + i; if (g.flat > d[o]) d[o] = g.flat; continue; }
           const o = j * w + i, y = g.h(b.minX + (i + 0.5) * cell, z); if (over && !won[o]) { won[o] = 1; d[o] = y; } else if (y > d[o]) d[o] = y;
         }
       }
@@ -406,6 +411,8 @@ export class WorldBuilder {
     }
     return out;
   }
+  /** Free the working memory. The builder still answers groundY afterwards. */
+  release(): void { this.sinks.clear(); shelf.clear(); this.cur = [null, null, null]; }
   /** Create all static colliders on one fixed body. */
   colliders(ph: IPhysics, layer = 1): number {
     const R = ph.R, body = ph.world.createRigidBody(R.RigidBodyDesc.fixed()), G = ph.groups(layer, 0xffff);

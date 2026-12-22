@@ -14,7 +14,7 @@ const BEAM_V = /* glsl */`
   attribute float aPart; attribute vec4 iP; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; varying float vK; flat varying float vPart; uniform float uTime;
   void main(){
     vPart=aPart; vC=iC.rgb; vQ=uv; float s=abs(iP.w), d=distance(cameraPosition.xz,iP.xyz.xz); vec3 p=position; float t=uTime+iP.x*.13; vK=1.;
-    if(aPart<.5){ float r=(2.1+p.y*1.5)*s*(1.+d*.0035); p=vec3(p.x*r,p.y*46.*min(1.,s+.25),p.z*r); vK=smoothstep(5.,22.,d); }
+    if(aPart<.5){ float r=(2.1+p.y*1.5)*s*(1.+d*.0035); p=vec3(p.x*r,p.y*46.*min(1.,s+.25),p.z*r); vK=smoothstep(10.,55.,d); }
     else if(aPart<1.5){ float r=s*(4.2+.35*sin(t*4.)); p=vec3(p.x*r,.1,p.z*r); vK=smoothstep(900.,200.,d); }
     else { float a=t*1.9, k=1.15*s*(1.+d*.011), c=cos(a), n=sin(a); p*=k; p=vec3(p.x*c-p.z*n,p.y,p.x*n+p.z*c); p.y+=5.6*s+.45*sin(t*3.2)+d*.012; vK=smoothstep(3.,9.,d); }
     if(iC.a<.5&&aPart<.5) vK=0.; if(iC.a>1.5&&aPart>.5&&aPart<1.5) vK=0.;
@@ -23,7 +23,7 @@ const BEAM_V = /* glsl */`
 const BEAM_F = /* glsl */`
   varying vec2 vQ; varying vec3 vC; varying float vK; flat varying float vPart; uniform float uTime;
   void main(){ float a; vec3 c=vC;
-    if(vPart<.5){ a=pow(1.-vQ.y,1.7)*.30*(.75+.25*sin(vQ.y*40.-uTime*7.)); a+=pow(1.-vQ.y,14.)*.5; }
+    if(vPart<.5){ a=pow(1.-vQ.y,1.7)*.24*(.75+.25*sin(vQ.y*40.-uTime*7.)); a+=pow(1.-vQ.y,14.)*.35; }
     else if(vPart<1.5){ a=smoothstep(0.,.25,vQ.y)*smoothstep(1.,.55,vQ.y)*(.55+.45*step(.5,fract(vQ.x*12.-uTime*.5))); c*=1.2; }
     else { a=1.; c=mix(c,vec3(1.),.35)*(.9+.5*vQ.y); }
     gl_FragColor=vec4(c*a*vK,1.); }`;
@@ -61,7 +61,8 @@ const PACK: Partial<Record<Model, string[]>> = { crate: ['p_crate'], toilet: ['p
 const HAZARD = 0xffb21e, STEEL = 0x565d70;
 function build(m: Model): THREE.BufferGeometry {
   if (m === 'scrap') return dress(new THREE.TorusGeometry(.40, .19, 5, 6), () => [0xffc53a, Kind.GLOW, 180, 70]);
-  if (m === 'ball') return dress(new THREE.SphereGeometry(1, 28, 20), (x, y, z) => { const a = Math.abs(y); return a < .09 ? [0xff7a2a, Kind.GLOW, 200, 200] : a < .3 ? [(Math.floor((Math.atan2(z, x) / 6.28318 + 1) * 14) & 1) ? HAZARD : 0x15161f, Kind.PAINT, 220, 0] : [STEEL, Kind.METAL, 190, 0]; });
+  // a wrecking ball that somebody has dressed up for the bowling alley: bright bands both ways, so you see it roll
+  if (m === 'ball') return dress(new THREE.SphereGeometry(1, 32, 22), (x, y, z) => { const a = Math.abs(y), b = Math.abs(x); return a < .07 || b < .07 ? [0xff8a2a, Kind.GLOW, 200, 215] : a < .24 || b < .24 ? [HAZARD, Kind.PAINT, 215, 14] : [0xb9c0d6, Kind.METAL, 150, 0]; });
   if (m === 'cap') return dress(new THREE.CylinderGeometry(.5, .5, 1, 10), () => [0xffffff, Kind.PAINT, 160, 0]);
   if (m === 'toilet') return dress(new THREE.BoxGeometry(1.3, 2.8, 1.3).translate(0, 1.4, 0), () => [0x2a7fff, Kind.PAINT, 120, 0]);
   if (m === 'crate') return dress(new THREE.BoxGeometry(1.1, 1.1, 1.1).translate(0, .55, 0), () => [0xb8743a, Kind.MATTE, 60, 0]);

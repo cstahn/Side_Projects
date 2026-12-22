@@ -373,6 +373,7 @@ def menu():
 def render(name):
     o = dict(race=race, roam=roam, arena=arena, menu=menu)[name](); s, stems, lv = o[:3]; out = {}
     for k, x in stems.items():
+        if name in ('menu', 'roam') and k in ('chords', 'lead'): x = cfx(x, lambda y: shelf(peak(y, 1900, 3.0, .7), 1300, 3.5))      # these two are dark by nature; small speakers need the upper middle
         x = fit(x, lv[k])
         if k == 'chords' and len(o) > 3: x = x + o[3] * db(lv[k]) * 1.1                                                  # needle noise rides on the chords
         x = bass_mono(x) if k != 'bass' else np.stack([x.mean(1)] * 2, 1); out[k] = np.concatenate([x, x, x]); out[k] = limit(out[k], .93, .06)[len(x):2 * len(x)]

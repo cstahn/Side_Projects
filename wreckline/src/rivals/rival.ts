@@ -47,7 +47,7 @@ export class Rival implements RivalInfo, Racer {
   }
   /** Forget the moment (after a respawn), keep the grudges. */
   calm(): void { this.corner = null; this.slipNow = null; this.slipT = 0; this.panic = 0; this.sling = this.tow = 0; this.boosting = 0; this.noBoost = 0; this.wantBoost = false; this.out = 9; this.n = 0; this.wallT = 0; this.lift = 0; this.spinT = 0; this.skill(); }
-  private skill(): void { const p = this.pilot, k = this.d.skill, t = this.f.level; p.grip = Math.min(1.02, k.corner * t.corner * this.form); p.brakes = Math.min(1.06, k.brake * t.brake); p.pace = Math.min(1, k.pace * t.pace); p.over = 0; p.shiftRate = 5.5; }
+  private skill(): void { const p = this.pilot, k = this.d.skill, t = this.f.level, cross = this.fight?.on && this.fight.why !== 'sport' ? 1.08 : 1; /* nothing sharpens the mind like a grudge */ p.grip = Math.min(1.02, k.corner * t.corner * this.form * cross); p.brakes = Math.min(1.06, k.brake * t.brake * cross); p.pace = Math.min(1, k.pace * t.pace); p.over = 0; p.shiftRate = 5.5; }
   /** Its own version of the racing line on this strip. Worked out once per strip. */
   lineOn(S: Strip): Line { let l = this.lines.get(S); if (!l) this.lines.set(S, (l = new Line(S, this.d.skill.line, this.d.skill.hug))); return l; }
   take(S: Strip): void { if (this.at.strip !== S) { this.at.strip = S; this.at.s = S.fromMain(this.at.d); } this.pilot.line = this.lineOn(S); this.pilot.at = this.at; }
@@ -115,7 +115,7 @@ export class Rival implements RivalInfo, Racer {
   private risk(shift: number): number {
     const v = this.vehicle, S = this.at.strip, L = this.pilot.line, sp = Math.max(4, v.speed), s0 = this.at.s, me = this.at.side, mh = v.def.half.z, mw = v.def.half.x, now = this.f.clock, react = this.d.skill.react * this.f.level.react, roomy = this.d.room; let cost = 0; this.riskT = 99; this.riskBy = null;
     for (let i = 0; i < this.n; i++) {
-      const q = this.A[i]; if (q.w <= 0 || (now - q.since < react && q.ds > 14) || (this.fight.on && q.v === this.fight.target)) continue;
+      const q = this.A[i]; if (q.w <= 0 || (now - q.since < react && q.ds > 14) || (this.fight.on && q.v === this.fight.target && this.pilot.hold === this.pilot.hold)) continue;
       const hl = q.hl + mh + 0.6, gap = Math.abs(q.ds) - hl, rel = sp - q.vs; let t = 0;
       if (gap > 0) { if (q.ds > 0) { if (rel < 1) { if (gap > 4) continue; t = 1.1; } else t = gap / rel; if (t > 2.7) continue; } else { if (!q.racer || rel > -1.5) continue; t = gap / -rel; if (t > 0.9) continue; } }
       const s1 = s0 + sp * t, half = S.read(S.half, s1) - mw - 0.35, want = clamp(S.read(L.side, s1) + shift, -half, half), mine = me + clamp(want - me, -6 * (t + 0.12), 6 * (t + 0.12)), his = q.side + q.vl * Math.min(t, 1.3), clear = Math.abs(mine - his) - mw - q.hw, need = roomy + (q.vs < -4 ? 0.7 : 0.25);
@@ -155,10 +155,10 @@ export class Rival implements RivalInfo, Racer {
     switch (d.boost) {
       case 'exit': go = b > 0.28 && this.out < 1.4 && str > 80; break;
       case 'sling': go = (this.sling > 0 && b > 0.08) || (b > 0.85 * v.boostMax && str > 120); break;
-      case 'ram': go = (b > 0.45 && str > 90) || (b > 0.2 && this.ahead(30)); break;
+      case 'ram': go = (b > 0.3 && str > 70) || (b > 0.2 && this.ahead(30)); break;
       case 'clear': go = b > 0.35 && str > 120 && this.n === 0; if (!go) go = b > 0.6 && str > 130 && this.riskT > 3; break;
       case 'now': go = b > 0.14 && str > 30; break;
-      case 'hunt': go = b > 0.6 * v.boostMax && str > 100; break;
+      case 'hunt': go = b > 0.4 && str > 80; break;
     }
     if (go) { if (this.f.g.rng.chance(tier.boost)) this.boosting = d.boost === 'now' ? 1.1 : 2.4; else this.noBoost = 2; this.wantBoost = this.boosting > 0; }
   }
@@ -168,6 +168,9 @@ export class Rival implements RivalInfo, Racer {
   private corners(dt: number): void {
     const p = this.pilot, L = p.line, S = L.strip, s = this.at.s, v = this.vehicle, sp = v.speed, c = L.next(s), h = v.def.handling; this.out += dt; const go = c ? (S.closed ? (c.s0 - s + S.len) % S.len : c.s0 - s) : 999, inside = !!c && (go > S.len * 0.6 && S.closed ? true : go <= 0); this.toCorner = c ? (inside ? 0 : go) : 999; this.turnsTo = c && go < 220 ? c.dir : 0;
     const vc = c ? p.cornerSpeed(v, c.k, 1, false) : 99, need = Math.max(0, (sp * sp - vc * vc) / (2 * h.brake * 0.85)); this.straight = c ? (inside ? 0 : Math.max(0, go - need)) : S.closed ? 999 : S.len - s;
+    if (c && inside && p.road > sp + 7 && (S.closed ? (s - c.apex + S.len) % S.len < S.len / 2 : s > c.apex)) { // past the apex with room to spare: the straight has begun
+      const c2 = L.next(S.closed ? (c.s1 + 1) % S.len : c.s1 + 1), g2 = c2 && c2 !== c ? (S.closed ? (c2.s0 - s + S.len) % S.len : c2.s0 - s) : 300, v2 = c2 ? p.cornerSpeed(v, c2.k, 1, false) : 99; this.straight = Math.max(0, g2 - Math.max(0, (sp * sp - v2 * v2) / (2 * h.brake * 0.85))); this.out = 0;
+    }
     if (c !== this.corner && this.corner && c !== null) { // left the last one
       this.out = 0; if (this.slipNow && this.slipNow !== 'missShortcut') { this.slipNow = null; } this.skill(); p.slide = null; this.corner = null;
     }

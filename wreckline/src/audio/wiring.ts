@@ -10,11 +10,23 @@ const MATERIAL: Record<PropMaterial, string> = { wood: 'wood', metal: 'bin', gla
 export function propSound(type: string, m: PropMaterial, big: boolean): string {
   const t = type.toLowerCase();
   if (/hydrant/.test(t)) return 'water_hydrant';
-  if (/lamp|pole|post|light|signal|mast|pylon|bollard|meter|rail|barrier_m/.test(t) && m === 'metal') return 'pole';
-  if (/sign|board|panel|shutter|gate/.test(t) && m === 'metal') return 'sign_clang';
+  if (/lamp|pole|post|light|signal|mast|pylon|bollard|meter|rail|scaffold/.test(t) && m === 'metal') return 'pole';
+  if (/sign|board|fence|chair|shutter|gate|panel/.test(t) && m === 'metal') return 'sign_clang';
   if (/window|glass|phone|screen|vending|shelter/.test(t) || m === 'glass') return big ? 'glass_big' : 'glass';
   return MATERIAL[m] ?? 'bin';
 }
+type Hit = [sound: string, vol: number, rate: number, delay: number];
+/** What the big set pieces say when they let go and when they arrive, by the first word of their id. */
+const GIANTS: [RegExp, { fire: Hit[]; land: Hit[] }][] = [
+  [/glass|atrium|billboard|screen|sign/, { fire: [['zap', 1, 0.8, 0], ['glass_big', 1, 0.9, 0.1], ['crane_groan', 0.7, 1.25, 0.1]], land: [['glass_big', 1.1, 0.8, 0.05], ['glass_big', 0.8, 1.05, 0.4]] }],
+  [/fuel|depot|tank|gas|silo|flare/, { fire: [['zap', 1, 0.7, 0], ['cable_snap', 0.8, 0.8, 0.1]], land: [['explosion_big', 1, 0.95, 0.05]] }],
+  [/water/, { fire: [['crane_groan', 1, 1.1, 0], ['cable_snap', 0.8, 1.1, 0.25]], land: [['splash', 1.2, 0.6, 0.05], ['water_hydrant', 1.1, 0.7, 0.1]] }],
+  [/rock|slide|quarry|chimney|stack|cliff/, { fire: [['concrete', 1.1, 0.7, 0], ['crane_groan', 0.6, 0.7, 0.1]], land: [['concrete', 1.1, 0.6, 0.1], ['concrete', 0.9, 0.75, 0.45]] }],
+  [/bridge|trestle|rail|wheel|ferris|coaster/, { fire: [['crane_groan', 1, 0.8, 0], ['pole', 1, 0.6, 0.15], ['cable_snap', 0.7, 0.9, 0.3]], land: [['pole', 1, 0.55, 0.1], ['debris', 1.2, 0.8, 0.5]] }],
+  [/cone|ice|pier|stall/, { fire: [['wood', 1.1, 0.6, 0], ['crane_groan', 0.7, 1.3, 0.1]], land: [['wood', 1.1, 0.55, 0.05], ['splash', 0.9, 0.7, 0.2]] }],
+];
+const CRANE = { fire: [['crane_groan', 1, 1, 0], ['cable_snap', 0.95, 1, 0.12]] as Hit[], land: [['pole', 1, 0.6, 0.05], ['debris', 1.1, 0.85, 0.7]] as Hit[] };
+const giant = (id: string) => GIANTS.find(([r]) => r.test(id))?.[1] ?? CRANE;
 const TRUCKS = /truck|bus|mixer|tanker|van|tusk|ballast|lastsupper|train/;
 /** Original eight-note tune for the ice-cream truck, in steps above D, in eighth notes. */
 const JINGLE: [number, number][] = [[0, 0], [1, 5], [2, 7], [3, 12], [4.5, 14], [5, 12], [6, 7], [7, 5], [8, 2], [9, 7], [10, 5], [12, 0]];
@@ -33,7 +45,7 @@ export interface Desk {
  */
 export class Wiring {
   private box = new Gearbox(); private scrape = 0; private others: OtherCar[] = []; private pool: OtherCar[] = []; private cars = new Map<number, { rpm: number; load: number; v: number }>(); private energy = 0.3; private heat = 0;
-  private near: Vehicle[] = []; private P = { x: 0, y: 0, z: 0 }; private F = { x: 0, y: 0, z: -1 }; private still = { x: 0, y: 0, z: 0 }; private slow = false; private cells = 0; private playing = false; private jingleAt = 0; private finished = false; private off: (() => void)[] = []; private dead = 0;
+  private near: Vehicle[] = []; private P = { x: 0, y: 0, z: 0 }; private F = { x: 0, y: 0, z: -1 }; private still = { x: 0, y: 0, z: 0 }; private slow = false; private cells = 0; private playing = false; private jingleAt = 0; private finished = false; private off: (() => void)[] = []; private dead = 0; private shown = ''; private rev = 0; private demo: EngineState = { rpm: 0.09, load: 0, gear: 0, speed: 0, boost: 0, skid: 0, scrape: 0, air: false, wet: 0 };
   /** Set by audio.ts when somebody drives these by hand. */
   readonly manual = { engine: -9, others: -9, listener: -9, scale: -9, music: false, energy: -9 };
   constructor(private g: Game, private a: Desk, private eng: () => Engines | null) { this.listen(); }
@@ -52,7 +64,7 @@ export class Wiring {
     on('scrape', (e) => { if (mine(e.v)) this.scrape = Math.max(this.scrape, clamp01(0.25 + e.speed / 45)); });
     on('smash', (e) => {
       const n = propSound(e.type, e.material, e.big), f = clamp(0.62 + e.force * 0.2, 0.6, 1.15); a.shot(n, e.pos, f, e.big ? 0.86 : 1);
-      if (n === 'water_hydrant') a.shot('pole', e.pos, 0.6, 1.15); if (e.big) a.shot(e.material === 'glass' ? 'crash_small' : 'crash_med', e.pos, 0.55, 0.9); if (e.instigator === PLAYER) this.heat = Math.min(1, this.heat + 0.03);
+      if (n === 'water_hydrant') a.shot('pole', e.pos, 0.6, 1.15); if (/tree|palm|scaffold/.test(e.type)) a.shot('wood', e.pos, 0.8, 0.85); if (this.g.props?.defs?.[e.type]?.effect === 'sparks') a.shot('zap', e.pos, 0.55, 0.9 + Math.random() * 0.3, 0.05); if (e.big) a.shot(e.material === 'glass' ? 'crash_small' : 'crash_med', e.pos, 0.55, 0.9); if (e.instigator === PLAYER) this.heat = Math.min(1, this.heat + 0.03);
     });
     on('wreck', (e) => {
       const p = e.pos, me = mine(e.victim), k = clamp(0.8 + e.force * 0.12, 0.8, 1.15); a.shot('crash_big', p, k, e.victim.heavy ? 0.74 : 0.94); a.shot('glass_big', p, 0.55 * k, 1, 0.03); a.shot('debris', p, 0.9, 1, 0.55); if (Math.random() < 0.5) a.shot('tyre_pop', p, 0.8, 1, 0.12);
@@ -65,8 +77,8 @@ export class Wiring {
     on('land', (e) => { const me = mine(e.v), i = e.impact; if (i < 1.2 && e.airTime < 0.25) return; const hard = i > 9 || e.height > 4.5; a.shot(hard ? 'land_hard' : i > 3 || e.airTime > 0.45 ? 'land' : 'suspension', e.v.pos, (me ? 1 : 0.6) * clamp(0.4 + i / 14, 0.4, 1.1), e.v.def.handling.mass > 2000 ? 0.86 : 1); });
     on('boostStart', (e) => a.shot('boost_start', e.v.pos, mine(e.v) ? 1 : 0.45, 1));
     on('setPieceArmed', (e) => { if (e) a.shot('armed', null, 1, 1); });
-    on('setPieceFired', (e) => { a.shot('crane_groan', e.pos, 1, e.routeBreaker ? 0.86 : 1); a.shot('cable_snap', e.pos, 0.95, 1, 0.12); this.heat = Math.min(1, this.heat + 0.3); });
-    on('setPieceLanded', (e) => { a.shot('collapse', e.pos, clamp(0.7 + e.power / 40, 0.75, 1.15), 1); a.shot('explosion', e.pos, 0.6, 0.7); this.heat = 1; });
+    on('setPieceFired', (e) => { for (const [n, v, r, d] of giant(e.id).fire) a.shot(n, e.pos, v, r * (e.routeBreaker ? 0.88 : 1), d); this.heat = Math.min(1, this.heat + 0.3); });
+    on('setPieceLanded', (e) => { const k = clamp(0.7 + e.power / 40, 0.75, 1.15); a.shot('collapse', e.pos, k, 1); a.shot('explosion', e.pos, 0.6, 0.7); for (const [n, v, r, d] of giant(e.id).land) a.shot(n, e.pos, v * k, r, d); this.heat = 1; });
     on('chainAction', (e) => { if (e.fresh) a.shot('chain_up', null, 1, 2 ** (Math.min(12, [0, 2, 5, 7][Math.round(e.mult) % 4] + 12 * Math.floor((Math.round(e.mult) % 8) / 4)) / 12) * 0.84); else a.shot('score_tick', null, 1, 1); });
     on('chainBank', (e) => a.shot('chain_bank', null, clamp(0.7 + Math.log10(Math.max(10, e.total)) * 0.07, 0.75, 1.1), e.auto ? 0.94 : 1)); on('chainLost', () => a.shot('chain_lost', null, 1, 1)); on('chainSaved', () => { a.shot('chain_bank', null, 0.9, 1.122); a.shot('mayhem_cell', null, 0.7, 1); });
     on('streak', (e) => { if (e.count > 1) a.shot('mayhem_cell', null, 0.8, Math.min(2, 0.84 * 2 ** ([0, 2, 5, 7, 12, 14][Math.min(5, e.count - 2)] / 12))); });
@@ -92,7 +104,7 @@ export class Wiring {
     if (t - M.scale > 0.5 && !g.paused) { a.scale(scale); const s = scale < 0.55; if (s !== this.slow && live) { if (s) a.shot('whoosh_slow', null, 1, 1); else a.shot('slowmo_out', null, 1, 1); } this.slow = s; }
     if (t - M.engine > 0.5 && p) {
       const voice = CAR_VOICE[p.def.id] ?? 'muscle';
-      if (live) { this.scrape = damp(this.scrape, 0, 9, real); a.engine(this.box.update(p, voice, dt, clamp01(g.sky?.w?.wet ?? 0), this.scrape < 0.03 ? 0 : this.scrape), voice); } else a.engine(null, voice);
+      if (live) { this.scrape = damp(this.scrape, 0, 9, real); a.engine(this.box.update(p, voice, dt, clamp01(g.sky?.w?.wet ?? 0), this.scrape < 0.03 ? 0 : this.scrape), voice); } else a.engine(this.showroom(p, real), voice);
      
     }
     if (t - M.others > 0.5) { this.gather(live, dt); a.others(this.others); }
@@ -104,6 +116,11 @@ export class Wiring {
       this.energy = e; a.energy(clamp01(e));
     }
     const k = g.tasks?.current; if (live && k?.id === 'repo') a.shot('siren', k.target ?? null, 1, 1);
+  }
+  /** Picking a car in the garage gives you a taste of its engine: two blips of the throttle and back to idle. */
+  private showroom(p: Vehicle, real: number): EngineState | null {
+    const on = this.g.ui?.screen === 'garage'; if (on && p.def.id !== this.shown) this.rev = 2.6; this.shown = on ? p.def.id : ''; if (!on) this.rev = 0; if (this.rev <= 0) return null;
+    this.rev -= real; const t = 2.6 - this.rev, s = this.demo, gas = (t > 0.35 && t < 0.62) || (t > 1.0 && t < 1.42) ? 1 : 0; s.load = damp(s.load, gas, 16, real); s.rpm = damp(s.rpm, gas ? 0.9 : 0.09, gas ? 6 : 3.2, real); return s;
   }
   /** Rivals, trucks and pods near the ears, with a guess at what their engines are doing. */
   private gather(live: boolean, dt: number): void {

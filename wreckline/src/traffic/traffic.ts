@@ -7,11 +7,15 @@
  * physics owns it: here it becomes an obstacle, and is mended or recycled later.
  *
  * Streaming: pods appear 110 m or more away, and only where the camera cannot see them pop in (behind it, behind a building, or very far off).
+ *
+ * Extra things beyond ITraffic: hunt(v, victim, seconds) sends one pod after somebody (RUSH HOUR); pods (state of every driver, `why` says what it
+ * waits for); ms (cost of the last step); place(def, laneId, s) and streaming = false for tests and staged scenes.
+ * Who does what after a crash: vehicles sets `loose` / `wrecked`, traffic mends lightly bumped pods after 4 to 8 s at rest and recycles wrecks unseen.
  */
 import type { Game, ITraffic } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { V3, Vehicle, VehicleDef } from '../core/types';
-import { approach, clamp, headingOf } from '../core/math';
+import { approach, clamp, headingOf, wrapPi } from '../core/math';
 import { graphLanes, type GraphLane } from '../world/lanes';
 import { ahead, Lead, onLane, Pod, probe, rollTemper, type PathPoint, type Seen } from './pod';
 
@@ -35,7 +39,7 @@ export class Traffic implements ITraffic {
   readonly pods: Pod[] = [];
   /** ms of the last step, for budgets. */ ms = 0;
   private free: Pod[] = [];
-  private L: GraphLane[] = []; private src: unknown = null; private roadLanes: number[] = []; private sideBySide: number[][] = []; /** Road lanes that only lead to a dead end. */ private blind: boolean[] = [];
+  private L: GraphLane[] = []; private src: unknown = null; private sideBySide: number[][] = []; /** Road lanes that only lead to a dead end. */ private blind: boolean[] = [];
   private held: Pod[][] = [];                 // connector lane id -> pods that may drive through it now
   private byVehicle = new Map<Vehicle, Pod>();
   private on = true; private frame = 0; private fill = true; private slot = 0;
@@ -52,7 +56,7 @@ export class Traffic implements ITraffic {
     e.on('wreck', (x) => { if (x.victim.kind !== 'traffic' || x.force > 0.5) this.panic(x.pos, 24 + 9 * x.force); });
     e.on('impact', (x) => {
       if (x.speed > 11) this.panic(x.point, 24);
-      for (const v of [x.a, x.b]) { const p = v && this.byVehicle.get(v); if (p && !p.loose && !v.loose && x.speed > 1.2) this.bumped(p); }
+      for (const v of [x.a, x.b]) { const p = v && this.byVehicle.get(v); if (p && !p.loose && !v.loose) this.bumped(p); }
     });
   }
   get count(): number { return this.pods.length; }
@@ -74,6 +78,19 @@ export class Traffic implements ITraffic {
       if (rng.chance(0.55)) this.honk(p);
     }
   }
+  /** Send one live pod after somebody, roads or no roads. It drives normally again afterwards. False if v is not a pod that can drive. */
+  hunt(v: Vehicle, victim: Vehicle, seconds: number): boolean {
+    const p = this.byVehicle.get(v); if (!p || v.id !== p.id || p.loose || v.loose || v.wrecked || v === victim) return false;
+    this.release(p); p.go = false; p.prey = victim; p.preyId = victim.id; p.huntT = seconds; p.mood = 'calm'; p.sw = p.swT = p.offT = p.passD = p.rev = 0; p.gap = p.stopDist = 1e3; return true;
+  }
+  /** Point it at where the victim is going to be, and floor it. */
+  private charge(p: Pod, dt: number): void {
+    const v = p.v, t = p.prey!, big = p.hz > 3; p.huntT -= dt; if (!t || t.id !== p.preyId || t.wrecked) p.huntT = 0;
+    if (p.huntT <= 0) { p.huntT = 0; p.prey = null; p.cmd = Math.max(0, v.fwdSpeed); this.relocate(p); return; }
+    const dx = t.pos.x - v.pos.x, dz = t.pos.z - v.pos.z, d = Math.hypot(dx, dz), u = Math.max(0, Math.abs(v.fwdSpeed - p.cmd) < 1 ? p.cmd : v.fwdSpeed), lead = clamp(d / (u + 8), 0, 1.5), tx = dx + t.vel.x * lead, tz = dz + t.vel.z * lead;
+    const e = wrapPi(headingOf(tx, tz) - headingOf(v.fwd.x, v.fwd.z)), want = Math.abs(e) > 0.8 ? 8 : big ? 18 : 25, u1 = approach(u, want, (want > u ? (big ? 5 : 9) : 13) * dt);
+    p.a = (u1 - u) / dt; p.cmd = u1; this.move(p, u1, clamp((e * 2.6) / Math.max(u1, 4), -1 / (p.bend * 0.8), 1 / (p.bend * 0.8)), dt);
+  }
   private bumped(p: Pod): void { if (p.mood === 'calm') { p.mood = 'freeze'; p.moodT = this.g.rng.range(0.8, 1.8); p.calmT = 3; } this.honk(p); }
   private honk(p: Pod): void { if (p.honkT > 0 || this.honkT > 0 || p.loose) return; p.honkT = this.g.rng.range(2.5, 6); this.honkT = 0.09; this.g.events.emit('honk', { v: p.v }); }
 
@@ -85,9 +102,11 @@ export class Traffic implements ITraffic {
     if (this.fill) this.populate();
     for (let i = this.pods.length - 1; i >= 0; i--) {
       const p = this.pods[i], v = p.v; p.age += dt;
-      if ((this.frame + p.slot) % 30 === 0 && this.g.vehicles.byId(v.id) !== v) { this.drop(i, false); continue; } // somebody else removed it
+      // Somebody else removed it? Car objects are pooled, so by now this one may be a rival. Hands off.
+      if (v.id !== p.id || ((this.frame + p.slot) % THINK === 0 && this.g.vehicles.byId(p.id) !== v)) { this.drop(i, false); continue; }
       if (v.loose || v.wrecked) { this.afterCrash(p, dt); continue; }
       if (p.loose) p.loose = false;
+      if (p.huntT > 0) { this.charge(p, dt); continue; }
       this.track(p);
       if ((this.frame + p.slot) % THINK === 0) this.think(p, dt * THINK);
       this.drive(p, dt);
@@ -99,7 +118,6 @@ export class Traffic implements ITraffic {
   /** A new map: look at its lanes once. */
   private learn(): void {
     this.src = this.g.world.lanes; this.L = graphLanes(this.g.world.lanes); this.held = this.L.map(() => []); this.pods.length = 0; this.byVehicle.clear();
-    this.roadLanes = this.L.filter((l) => l.kind === 'road' && l.len > 45).map((l) => l.id);
     this.blind = this.L.map((l) => l.kind === 'road' && l.next.length > 0 && l.next.every((n) => this.L[n].turn === 'uturn'));
     const bySeg = new Map<number, number[]>(); for (const l of this.L) if (l.kind === 'road' && l.segment >= 0) { const a = bySeg.get(l.segment); if (a) a.push(l.id); else bySeg.set(l.segment, [l.id]); }
     this.sideBySide = this.L.map((l) => bySeg.get(l.segment) ?? [l.id]);
@@ -154,7 +172,7 @@ export class Traffic implements ITraffic {
       if (!probe(p, L, o, H, u, see)) continue;
       const q = see.ds - p.hz - see.eL; if (q >= gap) continue;
       const op = this.byVehicle.get(o), live = !!op && !op.loose && !o.loose;
-      if (live && op!.lane !== p.lane && p.stuck > 2.5 && u < 0.6 && v.id < o.id && op!.stuck > 1.5) continue; // two pods politely blocking each other: one goes
+      if (live && op!.lane !== p.lane && p.stuck > 2.5 && u < 0.6 && (v.id < o.id || op!.lead !== v) && op!.stuck > 1.5) continue; // two pods politely blocking each other: one goes
       gap = q; lead = o; leadV = see.v; lat = see.lat; eW = see.eW; eL = see.eL; ds = see.ds;
       leadIs = live ? (op!.mood === 'freeze' && u < 3 ? Lead.Static : Lead.Pod) : o.speed < 2.5 ? Lead.Static : Lead.Pod;
     }
@@ -162,7 +180,7 @@ export class Traffic implements ITraffic {
     if ((this.frame + p.slot) % (THINK * 5) < THINK) p.wall = this.feel(p, Math.min(52, H));
     if (p.wall < gap) { gap = p.wall; lead = null; leadV = 0; leadIs = Lead.Wall; ds = gap + p.hz; }
     // a danger that was not there a moment ago takes a while to sink in
-    const need = leadV < u ? ((u - leadV) * (u - leadV)) / (2 * Math.max(0.5, gap - 1)) : 0, ahead1 = lead ? this.byVehicle.get(lead) : undefined, odd = leadIs === Lead.Static || leadIs === Lead.Wall || (lead !== null && (lead.kind !== 'traffic' || lead.loose || !ahead1 || ahead1.a < -5.5));
+    const need = leadV < u ? ((u - leadV) * (u - leadV)) / (2 * Math.max(0.5, gap - 1)) : 0, ahead1 = lead ? this.byVehicle.get(lead) : undefined, odd = leadIs === Lead.Static || leadIs === Lead.Wall || (lead !== null && (lead.kind !== 'traffic' || lead.loose || !ahead1 || (ahead1.a < -5.5 && lead.speed > 3)));
     if (need > 2.4 && odd && !p.sudden) { p.sudden = true; p.reactT = p.temper.react * rng.range(0.6, 1.5); if (rng.chance(0.5)) this.honk(p); } else if (need < 1.5) p.sudden = false;
     p.nose = lead && u < 2.5 ? this.noseGap(p, lead) : 0; p.gap = gap; p.lead = lead; p.leadV = leadV; p.leadIs = leadIs;
 
@@ -187,14 +205,14 @@ export class Traffic implements ITraffic {
     // ---- stuck behind something that will not move
     const still = u < 0.5, lp = leadIs === Lead.Pod ? ahead1 : undefined;
     p.queued = p.lane.signal >= 0 && p.stopDist < 900 && this.g.world.signal(p.lane.signal, p.lane.signalPhase) !== 'go' ? line < 12 : !!lp && lp.queued && gap < 6; // waiting for a light is not being stuck
-    p.jam = !!lp && !lp.queued && lp.stuck > 0.8;
+    p.jam = !!lp && !lp.queued && (lp.stuck > 0.8 || (lp.leadIs >= Lead.Static && u < 7));
     p.stuck = !still || p.queued ? 0 : p.mood === 'freeze' ? p.stuck : p.stuck + dt;
     if (p.passD <= 0 && p.offT !== 0) p.offT = 0;
     const dead = leadIs === Lead.Static || leadIs === Lead.Wall;
     if (dead && gap < 10 + u * 2.4 && p.planT <= 0 && p.reactT <= 0 && p.mood !== 'freeze') { p.planT = 0.35; this.goRound(p, lead, ds, lat, eL, eW, u); }
     if (p.jam && gap > 3.6 && p.stuck > 2 && p.planT <= 0 && !p.go && p.lane.kind === 'road' && line > 14) { p.planT = 0.7; const a = rng.chance(0.5) ? 1 : -1; for (const side of [a, -a]) { const to = side < 0 ? p.lane.left : p.lane.right; if (to >= 0 && this.laneFree(p, L[to], u, 0.4)) { this.changeLane(p, L[to]); break; } } }
-    if (leadIs === Lead.Static && gap < 3.2 && p.stuck > 2.2 && p.rev <= 0 && this.roomBehind(p, 7)) p.rev = 1.5; // back up to get an angle
-    else if (p.rev > 0 && !this.roomBehind(p, 1.5)) p.rev = 0.01;
+    if (leadIs === Lead.Static && gap < 3.2 && p.stuck > 2.2 && p.rev <= 0 && this.roomBehind(p, 3.2)) p.rev = this.roomBehind(p, 6) ? 1.7 : 1.1; // back up to get an angle
+    else if (p.rev > 0 && !this.roomBehind(p, 1)) p.rev = 0.01;
     if (dead && !p.go && p.stuck > 5 && turn && p.lane.next.length > 1 && gap > line) { this.choose(p, turn); p.stuck = 2; }
     if (p.stuck > 1.6 && rng.chance(dt * (0.12 + 0.45 * p.temper.honk))) this.honk(p);
     // the light is green and the one in front is dreaming
@@ -218,8 +236,9 @@ export class Traffic implements ITraffic {
     if (p.mood === 'flee' && p.reckless) return true;
     p.why = '';
     if (light === 'stop') { p.why = 'light'; p.halt = true; p.greenT = p.temper.react * (p.temper.name === 'dreamy' ? 1.8 : 0.7); return line < -2.5; }
-    if (light === 'slow') { if (!p.halt && line > (u * u) / 9 + 0.5) p.halt = true; p.why = 'light'; return !p.halt || line < -2.5; } // decided once: no second thoughts
-    p.halt = false;
+    if (light === 'slow') { // too late to stop: go on, if nobody is crossing. Decided once, no second thoughts
+      if (line < -2.5) return true; if (!p.halt && line > (u * u) / 9 + 0.5) p.halt = true; if (p.halt) { p.why = 'light'; return false; }
+    } else p.halt = false;
     if (waiting) { p.wait += dt; if (p.greenT > 0) { p.greenT -= dt; return false; } }
     // cars already in the way keep it
     const mine = RANK[turn.turn], cs = turn.conflicts;
@@ -352,7 +371,7 @@ export class Traffic implements ITraffic {
     // ---- where to (pure pursuit: aim at a point a little ahead on the way)
     if (p.swT > 0) { p.swT -= dt; if (p.swT <= 0) p.sw = 0; }
     p.bow += ((clamp(p.bend0, -0.12, 0.12) * p.hz * p.hz) / 4 - p.bow) * Math.min(1, 3 * dt); // long ones keep to the inside of a bend, so nose and tail stay in lane
-    const aim = p.offT + p.sw + (flee && p.reckless && p.lane.kind === 'road' ? Math.sin(p.weave + this.clock * 2.1) * 0.9 : 0); const off0 = p.off; p.off = approach(p.off, aim, (p.swT > 0 ? Math.min(5, u * 0.45) : p.passD > 0 || u < 3 ? clamp(0.5 + u * 0.5, 0.5, 2.6) : clamp(u * 0.24, 0.35, 2.3)) * dt);
+    const aim = p.offT + p.sw + (flee && p.reckless && p.lane.kind === 'road' ? Math.sin(p.weave + this.clock * 2.1) * 0.9 : 0); const off0 = p.off; p.off = approach(p.off, aim, (p.swT > 0 ? Math.min(5, u * 0.45) : p.passD > 0 && u < 4 ? 4.5 : p.passD > 0 || u < 3 ? clamp(0.5 + u * 0.5, 0.5, 2.6) : clamp(u * 0.24, 0.35, 2.3)) * dt);
     if (Math.abs(p.off - p.lat) > 2.6 && Math.abs(p.off - p.lat) > Math.abs(off0 - p.lat)) p.off = off0; // the plan waits for the car
     const T1 = ahead(p, this.L, clamp(p.wb * 0.7 + u * 0.4, 3.2, 13), this.T), fx = v.fwd.x, fz = v.fwd.z;
     const side = p.off - p.bow, tx = T1.x - T1.dz * side - v.pos.x, tz = T1.z + T1.dx * side - v.pos.z, d = Math.hypot(tx, tz) || 1, along = tx * fx + tz * fz;
@@ -381,13 +400,13 @@ export class Traffic implements ITraffic {
     for (const p of this.pods) {
       if (p.loose || p.v.loose || p.v.wrecked) continue; const rig = p.v.rig, u = p.v.fwdSpeed, near = p.lane.kind === 'turn' ? p.lane : p.next && p.lane.len - p.s < 38 ? p.next : null;
       rig.brakeLight = p.a < -0.9 || (u < 0.4 && p.rev <= 0); rig.reverse = p.rev > 0;
-      rig.indicator = p.mood === 'freeze' || p.mood === 'swerve' ? 2 : p.blink ? p.blink : near && near.turn !== 'straight' ? (near.turn === 'right' ? 1 : -1) : 0;
+      rig.indicator = p.huntT > 0 || p.mood === 'freeze' || p.mood === 'swerve' ? 2 : p.blink ? p.blink : near && near.turn !== 'straight' ? (near.turn === 'right' ? 1 : -1) : 0;
     }
   }
 
   // ================================================================ crashed pods
   private afterCrash(p: Pod, dt: number): void {
-    const v = p.v; if (!p.loose) { p.loose = true; p.looseT = p.restT = 0; this.release(p); p.go = false; v.rig.brakeLight = false; v.rig.indicator = v.wrecked ? 0 : 2; }
+    const v = p.v; if (!p.loose) { p.loose = true; p.looseT = p.restT = 0; this.release(p); p.go = false; }
     p.looseT += dt; p.restT = v.speed < 0.6 ? p.restT + dt : 0;
     // only shaken, still on its wheels: hazards for a while, then on with the day
     if (!v.wrecked && p.restT > p.mendT && v.up.y > 0.94 && v.health > 0.3) {
@@ -407,8 +426,11 @@ export class Traffic implements ITraffic {
   private visible(x: number, y: number, z: number, sure: number): boolean {
     const w = this.view, dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz); if (d > sure) return false;
     if (d > 12 && (dx * w.fx + dz * w.fz) / d < 0.45) return false; // outside a generous 126 degree cone
-    const o = this.o1, r = this.o2, dy = y + 1.4 - w.y; o.x = w.x; o.y = w.y; o.z = w.z; const l = Math.hypot(dx, dy, dz) || 1; r.x = dx / l; r.y = dy / l; r.z = dz / l;
-    return !this.g.physics.ray(o, r, l - 3, Layer.WORLD);
+    const o = this.o1, r = this.o2, ex = (-dz / d) * 3, ez = (dx / d) * 3; o.x = w.x; o.y = w.y; o.z = w.z;
+    for (let k = -1; k <= 1; k += 2) { // both ends of the car must be behind a building
+      const rx = dx + ex * k, rz = dz + ez * k, ry = y + 1.6 - w.y, l = Math.hypot(rx, ry, rz) || 1; r.x = rx / l; r.y = ry / l; r.z = rz / l; if (!this.g.physics.ray(o, r, l - 4, Layer.WORLD)) return true;
+    }
+    return false;
   }
   private get cap(): number { return Math.round(MAX * clamp(this.density, 0, 1.5)); }
 
@@ -423,7 +445,7 @@ export class Traffic implements ITraffic {
       this.thin = pl.speed > 12 && n < Math.max(3, Math.round(5 * this.density)) && this.density > 0.05;
       if (this.thin && this.pods.length >= this.cap) { let w = -1, wd = 60; for (let i = 0; i < this.pods.length; i++) { const p = this.pods[i], dx = p.v.pos.x - pl.pos.x, dz = p.v.pos.z - pl.pos.z, d = Math.hypot(dx, dz) * (dx * vx + dz * vz < 0 ? 1.6 : 0.8); if (d > wd && !this.visible(p.v.pos.x, p.v.pos.y, p.v.pos.z, 300)) { wd = d; w = i; } } if (w >= 0) this.drop(w, true); }
     }
-    if (this.spawnT <= 0 && this.pods.length < this.cap) { const front = this.thin || (pl.speed > 10 && this.g.rng.chance(0.62)); if (this.spawnOne(pl, front, NEAR, FAR - 8)) this.spawnT = 0.07; }
+    if (this.spawnT <= 0 && this.pods.length < this.cap) { const front = this.thin || this.g.rng.chance(pl.speed > 25 ? 0.75 : pl.speed > 10 ? 0.6 : 0); if (this.spawnOne(pl, front, NEAR, FAR - 8)) this.spawnT = 0.07; }
   }
   private retire(p: Pod, pl: Vehicle): boolean {
     const v = p.v, P = v.pos, dx = P.x - pl.pos.x, dz = P.z - pl.pos.z, d = Math.hypot(dx, dz);
@@ -434,7 +456,7 @@ export class Traffic implements ITraffic {
     if (this.pods.length > this.cap && d > 60) return !this.visible(P.x, P.y, P.z, 400);
     if (this.blind[p.lane.id] && d > 70) return !this.visible(P.x, P.y, P.z, 400); // no need to watch it turn round
     if (p.stuck > 18 && d > 50) return !this.visible(P.x, P.y, P.z, 400);
-    return pl.speed > 16 && d > 120 && dx * pl.vel.x + dz * pl.vel.z < 0 && !this.visible(P.x, P.y, P.z, 400); // left behind
+    return pl.speed > 16 && d > (pl.speed > 30 ? 90 : 120) && dx * pl.vel.x + dz * pl.vel.z < 0 && !this.visible(P.x, P.y, P.z, 400); // left behind
   }
   /** A new run: the streets are already busy when the picture comes up. */
   private populate(): void {
@@ -478,9 +500,9 @@ export class Traffic implements ITraffic {
     const p = this.free.pop() ?? new Pod(); p.start(v, lane, s, temper, rng, this.slot++); this.choose(p); this.pods.push(p); this.byVehicle.set(v, p); return p;
   }
   private drop(i: number, despawn: boolean): void {
-    const p = this.pods[i]; this.release(p); this.byVehicle.delete(p.v); this.pods[i] = this.pods[this.pods.length - 1]; this.pods.pop(); if (despawn) this.g.vehicles.despawn(p.v); p.lead = null; this.free.push(p);
+    const p = this.pods[i]; this.release(p); if (this.byVehicle.get(p.v) === p) this.byVehicle.delete(p.v); this.pods[i] = this.pods[this.pods.length - 1]; this.pods.pop(); if (despawn) this.g.vehicles.despawn(p.v); p.lead = null; this.free.push(p);
   }
-  private clear(): void { for (let i = this.pods.length - 1; i >= 0; i--) this.drop(i, this.g.vehicles.byId(this.pods[i].v.id) === this.pods[i].v); for (const h of this.held) h.length = 0; }
+  private clear(): void { for (let i = this.pods.length - 1; i >= 0; i--) this.drop(i, this.pods[i].v.id === this.pods[i].id && this.g.vehicles.byId(this.pods[i].id) === this.pods[i].v); for (const h of this.held) h.length = 0; }
 
   // ================================================================ for tests and tools
   /** Put one pod on a lane by hand. */

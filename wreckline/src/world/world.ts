@@ -54,7 +54,7 @@ export class World implements IWorld {
       }
       this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? (c.near ? c.full : c.mass) : 0; }; gfx.scene.add(this.root); gfx.setLamps(b.lamps, this.bounds, this.groundY);
     }
-    Object.assign(this.stats, { buildMs: ms, ms: performance.now() - t0, triangles: b.triangles, chunks: this.chunks.length, props: b.props.length, lamps: b.lamps.length });
+    Object.assign(this.stats, { buildMs: ms, ms: performance.now() - t0, triangles: b.triangles, chunks: this.chunks.length, props: b.props.length, lamps: b.lamps.length }); b.release();
   }
   fixedUpdate(dt: number): void { this.graph.tick(dt); }
   update(): void {

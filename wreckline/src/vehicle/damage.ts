@@ -61,7 +61,7 @@ function crumple(x: number, y: number, z: number): number {
 
 /**
  * Bend `positions` (xyz per vertex) with one dent. `rest` is the undamaged copy. Returns which vertices moved.
- * Deterministic, allocation-free, about 0.05 ms for a 9000-vertex car.
+ * Deterministic, allocation-free, well under 1 ms for a 9000-vertex car.
  */
 export function applyDent(positions: Float32Array, rest: Float32Array, dent: Dent, partOf: ArrayLike<number> | null, o: DentOptions = {}): DentResult {
   const ps = o.partStride ?? 1, po = o.partOffset ?? 0, skip = (o.skipMask ?? 0) | WHEEL_BITS;
@@ -90,7 +90,7 @@ export function applyDent(positions: Float32Array, rest: Float32Array, dent: Den
       // n' = n - grad(f) * depth * (d . n), then a random tilt for the folds.
       const j = i * ns, s8 = nrm instanceof Int8Array ? 1 / 127 : 1; let nx = nrm[j] * s8, ny = nrm[j + 1] * s8, nz = nrm[j + 2] * s8;
       const dn = dx * nx + dy * ny + dz * nz, g = 4 * q / r2 * depth * dn, w = noise * f * 0.9;
-      nx += ex * g + w * crumple(y, z, x); ny += ey * g + w * crumple(z, x, y); nz += ez * g + w * crumple(x + 3, z, y);
+      nx += ex * g + w * c; ny += ey * g + w * 0.8 * Math.sin(x * 17 - z * 13 + 1); nz += ez * g + w * 0.8 * Math.sin(y * 19 + x * 11 + 2);
       const l = 1 / (s8 * (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1));
       nrm[j] = s8 === 1 ? nx * l : Math.round(nx * l); nrm[j + 1] = s8 === 1 ? ny * l : Math.round(ny * l); nrm[j + 2] = s8 === 1 ? nz * l : Math.round(nz * l);
     }

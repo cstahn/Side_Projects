@@ -9,7 +9,7 @@ import { T, type Sprites } from './sprites';
 import { detail, rr, sgn } from './shared';
 
 export interface BurstOpts { dir?: V3; vel?: V3; power?: number; color?: number; count?: number; size?: number }
-const ZERO: V3 = { x: 0, y: 0, z: 0 }, UP: V3 = { x: 0, y: 1, z: 0 }, NONE: BurstOpts = {}, tc = new THREE.Color();
+const ZERO: V3 = { x: 0, y: 0, z: 0 }, UP: V3 = { x: 0, y: 1, z: 0 }, FAN: V3 = { x: 0, y: .42, z: 0 }, NONE: BurstOpts = {}, tc = new THREE.Color();
 const PAPER = [0xf4f7ff, 0xffe9c4, 0xbfe9ff], LEAF = [0x5f8f3a, 0xb7832e, 0x3f7f4a, 0xc9562e], CONF = [0xff2e9a, 0x29e0ff, 0xffd23c, 0x7dff6a, 0xf4f7ff, 0xff7a2e], FRUIT = [0xff6a1e, 0xffc62e, 0xe0342e, 0x8fd13a];
 
 export class Bursts {
@@ -21,7 +21,7 @@ export class Bursts {
 
   /** Orange streaks that bounce. dir = main direction (unit), vel = speed they inherit. */
   sparks(p: V3, dir: V3, vel: V3, n: number, speed: number, spread: number, life: number, hot = 1, col?: number): void {
-    const f = this.gy(p); let r = 5.4, g = 1.75, b = .34; if (col !== undefined) { tc.set(col); r = tc.r * 5; g = tc.g * 5; b = tc.b * 5; }
+    if (dir.y > .99) dir = FAN; const f = this.gy(p); let r = 5.4, g = 1.75, b = .34; if (col !== undefined) { tc.set(col); r = tc.r * 5; g = tc.g * 5; b = tc.b * 5; }
     for (let i = this.n(n); i > 0; i--) {
       const q = Math.random(), s = speed * (.25 + q * q * 1.15), k = rr(.6, 1.25) * hot, warm = col === undefined ? rr(.62, 1.15) : 1;
       const j = this.sp.add(T.STREAK, p.x + sgn() * .12, p.y + sgn() * .1, p.z + sgn() * .12, vel.x + (dir.x + sgn() * spread) * s, vel.y + (dir.y + Math.abs(sgn()) * spread * .9) * s, vel.z + (dir.z + sgn() * spread) * s, life * rr(.35, 1.25), rr(.013, .027), .009, r * k, g * k * warm, b * k * warm * warm, 1, .55, 15);
@@ -71,19 +71,19 @@ export class Bursts {
       case 'sparks': this.sparks(p, dir, vel, o.count ?? 12 + 46 * pw, 7 + 6 * q, .8, .55 + .25 * q, 1, o.color); this.sp.add(T.FLASH, p.x, p.y, p.z, 0, 0, 0, .09, .35 * q, .6 * q, 4.5, 2.4, .9, 1, 0, 0, 1); if (pw > .3) this.light(p, .4, o.color ?? 0xffa24a, 1.2 + 1.6 * pw, 6 + 3 * pw, .16); break;
       case 'metal': this.chips(C.METAL, p, dir, vel, o.count ?? 6 + 8 * pw, 5 + 4 * q, .8, .05 * sz, .16 * sz, 2.6, o.color !== undefined ? [o.color, 0x6a6a76] : [0x9a9aa8, 0x5a5a66, 0xc8ccd8]); this.sparks(p, dir, vel, 8 + 12 * pw, 8, .7, .5); break;
       case 'glass': this.glassy(p, vel, o.count ?? 14 + 26 * pw, q); break;
-      case 'splinters': this.chips(C.SPLINTER, p, dir, vel, o.count ?? 10 + 16 * pw, 5 + 4 * q, .8, .10 * sz, .30 * sz, 2.4, o.color !== undefined ? [o.color] : [0xb98850, 0x8a5c34, 0xd8b078]); this.smoke(p, 2 + pw, .8, .8, .5, .42, .34, .22, vel, 1.4, .8); break;
+      case 'splinters': this.chips(C.SPLINTER, p, dir, vel, o.count ?? 10 + 16 * pw, 5 + 4 * q, .8, .14 * sz, .42 * sz, 2.4, o.color !== undefined ? [o.color] : [0xb98850, 0x8a5c34, 0xd8b078]); this.smoke(p, 2 + pw, .8, .8, .5, .42, .34, .22, vel, 1.4, .8); break;
       case 'chunks': this.chips(C.RUBBLE, p, dir, vel, o.count ?? 10 + 14 * pw, 5 + 4 * q, .8, .05 * sz, .17 * sz, 2.8, o.color !== undefined ? [o.color, 0x5a5560] : [0x8a8690, 0x5a5560, 0xa8a4ac]); this.smoke(p, 3 + 3 * pw, 1.1 * q, 1.1, .52, .48, .46, .34, vel, 1.8, .9); break;
-      case 'leaves': this.chips(C.LEAF, p, UP, vel, o.count ?? 12 + 16 * pw, 3.5 + 2 * q, .9, .06 * sz, .12 * sz, 4.5, o.color !== undefined ? [o.color] : LEAF); break;
-      case 'papers': this.chips(C.PAPER, p, UP, vel, o.count ?? 10 + 16 * pw, 4 + 3 * q, .9, .09 * sz, .17 * sz, 5.5, o.color !== undefined ? [o.color, 0xf4f7ff] : PAPER); break;
-      case 'confetti': this.chips(C.CONFETTI, p, UP, vel, o.count ?? 26 + 30 * pw, 6 + 3 * q, .8, .035 * sz, .07 * sz, 4.5, CONF, 1.3); break;
-      case 'fruit': this.chips(C.FRUIT, p, UP, vel, o.count ?? 12 + 14 * pw, 4 + 3 * q, .8, .07 * sz, .12 * sz, 4, o.color !== undefined ? [o.color] : FRUIT); break;
+      case 'leaves': this.chips(C.LEAF, p, UP, vel, o.count ?? 12 + 16 * pw, 6 + 3 * q, 1, .09 * sz, .17 * sz, 4.5, o.color !== undefined ? [o.color] : LEAF); break;
+      case 'papers': this.chips(C.PAPER, p, UP, vel, o.count ?? 10 + 16 * pw, 6 + 4 * q, 1, .12 * sz, .24 * sz, 5.5, o.color !== undefined ? [o.color, 0xf4f7ff] : PAPER); break;
+      case 'confetti': this.chips(C.CONFETTI, p, UP, vel, o.count ?? 26 + 30 * pw, 10 + 4 * q, .9, .06 * sz, .11 * sz, 4.5, CONF, 1.8); break;
+      case 'fruit': this.chips(C.FRUIT, p, UP, vel, o.count ?? 12 + 14 * pw, 4 + 3 * q, .8, .08 * sz, .13 * sz, 4, o.color !== undefined ? [o.color] : FRUIT); break;
       case 'dust': tc.set(o.color ?? 0xb8a898); this.smoke(p, o.count ?? 4 + 5 * pw, 1.1 * q * sz, 1.2, tc.r, tc.g, tc.b, .36, vel, 1.6 * q, .7); break;
       case 'smoke': tc.set(o.color ?? 0x8a8890); this.smoke(p, o.count ?? 5 + 5 * pw, 1.4 * q * sz, 2.2, tc.r, tc.g, tc.b, .5, vel, 1.1 * q, 1.7); break;
       case 'skidsmoke': tc.set(o.color ?? 0xd8d8e4); this.smoke(p, o.count ?? 3 + 3 * pw, .9 * q * sz, 1.3, tc.r, tc.g, tc.b, .34, vel, .8, .6); break;
       case 'fire': for (let i = this.n(o.count ?? 5 + 6 * pw); i > 0; i--) this.sp.add(T.BALL, p.x + sgn() * .4 * sz, p.y + rr(0, .4), p.z + sgn() * .4 * sz, vel.x * .5 + sgn() * 1.6, rr(1.5, 4.5) * q, vel.z * .5 + sgn() * 1.6, rr(.5, 1.0), .35 * sz * q, 1.0 * sz * q, .05, .045, .05, .9, 2, -2, rr(.9, 1.3)); this.sparks(p, UP, vel, 6 * pw, 5, .6, .9); this.light(p, .8, 0xff8a34, 2 + pw * 1.6, 9 + 3 * pw, .45); break;
       case 'water': case 'splash': this.spray(p, o.count ?? 14 + 22 * pw, 4 + 4 * q, dir === UP ? UP : dir, vel); this.de.mark(D.RIPPLE, p.x, this.gy(p), p.z, 1.6 * q * sz, .5, 0, 0, 0, .8 * clamp01(wet * 1.4 + .3)); break;
       case 'boostflame': tc.set(o.color ?? 0x29e0ff); this.sp.add(T.FLASH, p.x, p.y, p.z, vel.x, vel.y, vel.z, .16, .5 * q, 1.5 * q, tc.r * 4, tc.g * 4, tc.b * 4, 1, 0, 0, 1); this.sparks(p, dir, vel, 10 * pw, 9, .35, .4, .8, o.color ?? 0x29e0ff); this.light(p, .3, o.color ?? 0x29e0ff, 2.6 * q, 8, .25); break;
-      case 'shockwave': { const R = 9 * pw * sz, col = o.color ?? 0x29e0ff; tc.set(col); this.ring(p, R, .5, col, 1.4, .7); this.sp.add(T.RING, p.x, p.y + .8, p.z, 0, 0, 0, .4, R * .2, R * 1.05, tc.r * 1.6, tc.g * 1.6, tc.b * 1.6, 1); this.skirt(p, 18, R * 1.3, 1.3 * q, .4, .38, .42, .36); this.light(p, 1.2, col, 6, R * 2, .35); if (wet > .4) this.spray(p, 30, 8); break; }
+      case 'shockwave': { const R = 9 * pw * sz, col = o.color ?? 0x29e0ff; tc.set(col); this.ring(p, R, .5, col, 1.4, .7); this.sp.add(T.RING, p.x, p.y + .8, p.z, 0, 0, 0, .4, R * .2, R * 1.05, tc.r * 1.6, tc.g * 1.6, tc.b * 1.6, 1); this.skirt(p, 18, R * 1.3, 1.3 * q, .4, .38, .42, .36); this.light(p, 1.2, col, 3.4, R * 2, .35); if (wet > .4) this.spray(p, 30, 8); break; }
       case 'explosion': this.explosion(p, 8 * pw * sz, Math.min(1.4, q)); break;
     }
   }

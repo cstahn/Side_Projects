@@ -5,6 +5,10 @@
  * grid of props. If it is about to hit one hard enough, the prop breaks BEFORE contact, so the car ploughs through and
  * only loses the speed we decide. Everything softer is left to the solver, so slow cars are stopped or push things.
  * Broken bits come from two fixed pools: RIGID real bodies for big pieces, LIGHT cheap bouncing ones for the small stuff.
+ *
+ * Drawing idea (few draw calls): the simple '_lo' version of every prop is merged into one mesh per 72 m cell. That mesh is
+ * the far view, and a twin of it with its own index list is the shadow and the wet-road reflection. Close to the camera a
+ * prop is hidden from the main list and drawn in full detail with one InstancedMesh per type. Everything loose is one more mesh.
  */
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -15,7 +19,7 @@ import { clamp, quatFromHeading, rotate, v3 } from '../core/math';
 import { PROPS, type PropInfo, type PropShape } from './propdefs';
 
 export const RIGID = 60, LIGHT = 96;
-const CELL = 8, VCELL = 32, REACH = 2.5, NEAR = 58, LOD_AT = 80, STAND = 0, GONE = 1;
+const CELL = 8, VCELL = 72, REACH = 2.5, STAND = 0, GONE = 1;
 const key = (ix: number, iz: number) => (ix + 4096) * 8192 + (iz + 4096);
 /** How the sweep feels. */
 export const SMASH = {
@@ -28,62 +32,76 @@ export const SMASH = {
 interface PackedMesh { name: string; geometry: THREE.BufferGeometry; meta: any; lo: V3; hi: V3 }
 
 // ------------------------------------------------------------------ drawing
-/** One pack mesh drawn many times. iFx = lamp on, sway, shrink, seed. */
-class Batch {
-  im: THREE.InstancedMesh | null = null; n = 0; shown = -1; private cap = 0;
-  M!: Float32Array; C!: Float32Array; F!: Float32Array; private aF!: THREE.InstancedBufferAttribute; readonly radius: number;
-  constructor(readonly draw: Draw, readonly mesh: PackedMesh, private shadow: boolean, private mirror: boolean, readonly main = true) {
-    this.radius = Math.hypot(mesh.hi.x - mesh.lo.x, mesh.hi.y - mesh.lo.y, mesh.hi.z - mesh.lo.z) / 2;
-  }
-  grow(cap: number): void {
-    if (cap <= this.cap) return; const old = this.im, g = new THREE.BufferGeometry(), src = this.mesh.geometry;
-    for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index); g.boundingSphere = src.boundingSphere;
-    this.aF = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; g.setAttribute('iFx', this.aF);
-    const im = new THREE.InstancedMesh(g, this.draw.mat, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-    im.frustumCulled = false; im.matrixAutoUpdate = false; im.name = 'prop:' + this.mesh.name;
-    if (old) { (im.instanceMatrix.array as Float32Array).set(this.M); (im.instanceColor.array as Float32Array).set(this.C); (this.aF.array as Float32Array).set(this.F); this.draw.drop(old); }
-    this.M = im.instanceMatrix.array as Float32Array; this.C = im.instanceColor.array as Float32Array; this.F = this.aF.array as Float32Array; this.cap = cap; this.im = im; this.draw.enlist(im, this.shadow, this.mirror, this.main); this.shown = -1;
-  }
-  /** Slot for one more instance; writes tint and effects, the caller writes the matrix at the returned offset / 16. */
-  add(r: number, g: number, b: number, on: number, sway: number, shrink: number, seed: number): number {
-    if (this.n >= this.cap) this.grow(Math.max(8, this.cap * 2)); const i = this.n++, c = i * 3, f = i * 4;
-    this.C[c] = r; this.C[c + 1] = g; this.C[c + 2] = b; this.F[f] = on; this.F[f + 1] = sway; this.F[f + 2] = shrink; this.F[f + 3] = seed; return i * 16;
-  }
-  pose(o: number, x: number, y: number, z: number, qx: number, qy: number, qz: number, qw: number, s: number): void {
-    const m = this.M, x2 = qx + qx, y2 = qy + qy, z2 = qz + qz, xx = qx * x2, xy = qx * y2, xz = qx * z2, yy = qy * y2, yz = qy * z2, zz = qz * z2, wx = qw * x2, wy = qw * y2, wz = qw * z2;
-    m[o] = (1 - yy - zz) * s; m[o + 1] = (xy + wz) * s; m[o + 2] = (xz - wy) * s; m[o + 3] = 0; m[o + 4] = (xy - wz) * s; m[o + 5] = (1 - xx - zz) * s; m[o + 6] = (yz + wx) * s; m[o + 7] = 0;
-    m[o + 8] = (xz + wy) * s; m[o + 9] = (yz - wx) * s; m[o + 10] = (1 - xx - yy) * s; m[o + 11] = 0; m[o + 12] = x; m[o + 13] = y; m[o + 14] = z; m[o + 15] = 1;
-  }
-  /** Send instances from..n to the graphics card. */
-  flush(from = 0): void {
-    const im = this.im; if (!im) return; im.count = this.n; im.visible = this.n > 0; const k = this.n - from; this.shown = this.n; if (k <= 0) return;
-    for (const [a, w] of [[im.instanceMatrix, 16], [im.instanceColor!, 3], [this.aF, 4]] as const) { a.clearUpdateRanges(); a.addUpdateRange(from * w, k * w); a.needsUpdate = true; }
-  }
-}
+type Attr = THREE.BufferAttribute;
+const arr = (m: PackedMesh, k: string) => (m.geometry.attributes[k] as Attr).array;
 /** Everything that touches three.js. Absent in tests. */
 class Draw {
-  readonly mat: THREE.Material; readonly root = new THREE.Group();
-  constructor(private g: Game) { this.mat = g.gfx.material('prop', { ifx: true }); this.root.name = 'props'; this.root.matrixAutoUpdate = false; g.gfx.scene.add(this.root); }
-  enlist(im: THREE.InstancedMesh, shadow: boolean, mirror: boolean, main: boolean): void {
-    this.root.add(im); if (shadow) this.g.gfx.castShadow(im); if (mirror) this.g.gfx.reflect(im); if (!main) im.layers.disable(0);
+  readonly root = new THREE.Group(); readonly near: THREE.Material; readonly flat: THREE.Material;
+  constructor(readonly g: Game) { this.near = g.gfx.material('prop', { ifx: true }); this.flat = g.gfx.material('prop'); this.root.name = 'props'; this.root.matrixAutoUpdate = false; g.gfx.scene.add(this.root); }
+  /** A plain mesh in world space, for any mix of the three passes. */
+  put(geo: THREE.BufferGeometry, name: string, main: boolean, shadow: boolean, mirror: boolean): THREE.Mesh {
+    const m = new THREE.Mesh(geo, this.flat); m.name = name; m.matrixAutoUpdate = false; this.root.add(m); if (shadow) this.g.gfx.castShadow(m); if (mirror) this.g.gfx.reflect(m); if (!main) m.layers.disable(0); return m;
   }
-  drop(im: THREE.InstancedMesh): void { this.g.gfx.castShadow(im, false); this.root.remove(im); im.dispose(); }
+}
+/** Full-detail props of one type close to the camera. iFx = lamp on, sway, shrink, seed. */
+class Batch {
+  im: THREE.InstancedMesh | null = null; n = 0; private cap = 0; private M!: Float32Array; private C!: Float32Array; private F!: THREE.InstancedBufferAttribute;
+  constructor(private draw: Draw, readonly mesh: PackedMesh) {}
+  private grow(): void {
+    const cap = Math.max(8, this.cap * 2), old = this.im, g = new THREE.BufferGeometry(), src = this.mesh.geometry; for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index);
+    const F = (this.F = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); for (let i = 0; i < cap; i++) { F.array[i * 4] = 1; F.array[i * 4 + 3] = (i * .618) % 1; } g.setAttribute('iFx', F);
+    const im = new THREE.InstancedMesh(g, this.draw.near, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; im.frustumCulled = false; im.matrixAutoUpdate = false; im.name = 'near:' + this.mesh.name;
+    const M = im.instanceMatrix.array as Float32Array, C = im.instanceColor.array as Float32Array; if (old) { M.set(this.M); C.set(this.C); this.draw.root.remove(old); old.dispose(); } this.M = M; this.C = C; this.cap = cap; this.im = im; this.draw.root.add(im);
+  }
+  add(mats: Float32Array, tint: Float32Array, i: number): void { if (this.n >= this.cap) this.grow(); const o = this.n * 16, c = this.n * 3, a = i * 16; for (let e = 0; e < 16; e++) this.M[o + e] = mats[a + e]; for (let e = 0; e < 3; e++) this.C[c + e] = tint[i * 3 + e]; this.n++; }
+  flush(): void { const im = this.im; if (!im) return; im.count = this.n; im.visible = this.n > 0; if (!this.n) return; for (const [a, w] of [[im.instanceMatrix, 16], [im.instanceColor!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * w); a.needsUpdate = true; } }
+}
+/** Growing vertex store in the shared format. */
+class Store {
+  P = new Float32Array(0); N = new Int8Array(0); C = new Uint8Array(0); A = new Uint8Array(0); U = new Float32Array(0); D = new Uint8Array(0); I: Uint32Array | Uint16Array = new Uint32Array(0); nv = 0; ni = 0;
+  need(v: number, i: number): boolean {
+    let grew = false; const up = <T extends Float32Array | Int8Array | Uint8Array | Uint32Array | Uint16Array>(a: T, n: number): T => { const b = new (a.constructor as any)(n); b.set(a); return b; };
+    if (v * 3 > this.P.length) { const n = Math.max(v, Math.ceil((this.P.length / 3) * 1.6)); this.P = up(this.P, n * 3); this.N = up(this.N, n * 4); this.C = up(this.C, n * 4); this.A = up(this.A, n * 4); this.U = up(this.U, n * 2); this.D = up(this.D, n * 4); grew = true; }
+    if (i > this.I.length) { this.I = up(this.I, Math.max(i, Math.ceil(this.I.length * 1.6))); grew = true; } return grew;
+  }
+  /** Everything but the pose: colour (tinted where it is paint), material, texture. */
+  skin(m: PackedMesh, r: number, g: number, b: number, glow: number): void {
+    const n = m.geometry.attributes.position.count, v = this.nv, c = arr(m, 'aCol') as Uint8Array, a = arr(m, 'aMat') as Uint8Array, dyed = r < .999 || g < .999 || b < .999; this.C.set(c, v * 4); this.A.set(a, v * 4); this.U.set(arr(m, 'uv') as Float32Array, v * 2); this.D.set(arr(m, 'aCol2') as Uint8Array, v * 4);
+    if (dyed || glow < 1) for (let i = 0; i < n; i++) { const o = (v + i) * 4, k = a[i * 4]; if (dyed && k === 1) { this.C[o] = tone(c[i * 4], r); this.C[o + 1] = tone(c[i * 4 + 1], g); this.C[o + 2] = tone(c[i * 4 + 2], b); } if (glow < 1 && (k === 7 || k === 10)) this.A[o + 2] = a[i * 4 + 2] * glow; }
+    const ix = m.geometry.index!.array, at = this.ni; for (let i = 0; i < ix.length; i++) this.I[at + i] = ix[i] + v; this.nv += n; this.ni += ix.length;
+  }
+  /** Transform a mesh into the store at vertex v. m = column-major 3x3 (with scale) and position. */
+  pose(m: PackedMesh, v: number, T: Float32Array, s: number): void {
+    const p = arr(m, 'position') as Float32Array, q = arr(m, 'normal') as Int8Array, n = p.length / 3, P = this.P, N = this.N, k = 1 / (s || 1), a = T[0], b = T[1], c = T[2], d = T[3], e = T[4], f = T[5], g = T[6], h = T[7], i = T[8], x0 = T[9], y0 = T[10], z0 = T[11];
+    for (let j = 0, u = 0, w = v * 3, t = v * 4; j < n; j++, w += 3, t += 4, u += 4) { const x = p[j * 3], y = p[j * 3 + 1], z = p[j * 3 + 2]; P[w] = a * x + d * y + g * z + x0; P[w + 1] = b * x + e * y + h * z + y0; P[w + 2] = c * x + f * y + i * z + z0; const l = q[u] * k, m2 = q[u + 1] * k, o = q[u + 2] * k; N[t] = a * l + d * m2 + g * o; N[t + 1] = b * l + e * m2 + h * o; N[t + 2] = c * l + f * m2 + i * o; }
+  }
+  geometry(dynamic: boolean): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry(), put = (k: string, a: any, w: number, norm: boolean): void => { const t = new THREE.BufferAttribute(a, w, norm); if (dynamic) t.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, t); };
+    put('position', this.P, 3, false); put('normal', this.N, 4, true); put('aCol', this.C, 4, true); put('aMat', this.A, 4, false); put('uv', this.U, 2, false); put('aCol2', this.D, 4, false); const ix = new THREE.BufferAttribute(this.I, 1); if (dynamic) ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(ix); return g;
+  }
+}
+/** sRGB byte times a linear tint, back to an sRGB byte. */
+const tone = (c: number, k: number): number => { const l = (c / 255) ** 2.2 * k; return Math.min(255, 255 * l ** (1 / 2.2)); };
+/** One 72 m square of standing props in their simple version. */
+class Cell {
+  readonly list: number[] = []; main: THREE.Mesh | null = null; shade: THREE.Mesh | null = null; dirty = true; full: Uint32Array | Uint16Array = new Uint32Array(0); ends: number[] = []; culls: number[] = []; shown = -1;
+  constructor(readonly x: number, readonly z: number) {}
 }
 
 interface Kind {
-  i: number; def: PropInfo; mesh: PackedMesh | null; pieces: Piece[]; count: number; cull2: number; radius: number; height: number;
-  main: Batch | null; near: Batch | null; lod: Batch | null; dyn: number; wasDyn: number;
+  i: number; def: PropInfo; mesh: PackedMesh | null; pieces: Piece[]; count: number; cull2: number; radius: number; height: number; /** Squared distance where the cheap mesh takes over. */ lod2: number;
+  lo: PackedMesh | null; near: Batch | null;
 }
 /** Physical shape of a pack mesh. */
-interface Piece { name: string; mesh: PackedMesh | null; batch: Batch | null; off: V3; half: V3; shape: PropShape; solid: RAPIER.Shape | null; size: number }
+interface Piece { name: string; mesh: PackedMesh | null; off: V3; half: V3; shape: PropShape; solid: RAPIER.Shape | null; size: number }
 
 class Rigid {
-  on = false; mesh: Piece = null!; kind = -1; prop = -1; age = 0; life = 9; shrink = 0; glow = 1; mass = 10; cool = 0; grace = 0; hard = false; sleep = false; scale = 1; r = 1; g = 1; b = 1; by: ActorId = 0; thud = 0;
+  on = false; mesh: Piece = null!; kind = -1; prop = -1; age = 0; life = 9; shrink = 0; glow = 1; mass = 10; cool = 0; grace = 0; sleep = false; scale = 1; r = 1; g = 1; b = 1; by: ActorId = 0; thud = 0; uid = 0;
   dx = 0; dy = 0; dz = 0; readonly half = v3(); readonly p = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly pp = v3(); readonly pq: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly vel = v3(); readonly ref: ColliderRef & { kind: 'debris' };
   constructor(readonly i: number, readonly body: RAPIER.RigidBody, readonly col: RAPIER.Collider) { this.ref = { kind: 'debris', index: i, instigator: 0, until: 0 }; }
 }
 class Light {
-  on = false; piece: Piece = null!; age = 0; life = 5; r = 1; g = 1; b = 1; rest = false; rad = .1; floaty = false; roll = false; readonly p = v3(); readonly v = v3(); readonly w = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
+  on = false; uid = 0; piece: Piece = null!; age = 0; life = 5; r = 1; g = 1; b = 1; rest = false; rad = .1; floaty = false; roll = false; readonly p = v3(); readonly v = v3(); readonly w = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 }
 const enum Job { Boom = 0, Break = 1, Spark = 2 }
 interface Later { job: Job; t: number; i: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; k: number; by: ActorId; on: boolean }
@@ -101,11 +119,12 @@ export class Props implements IProps {
   smashed = 0;
   private kinds: Kind[] = []; private kindOf = new Map<string, number>(); private pieces = new Map<string, Piece>();
   // placed props, one entry per index
-  private n = 0; private type = new Uint8Array(256); private state = new Uint8Array(256); private pos = new Float32Array(1024); /* x y z heading */ private size = new Float32Array(256); private tint = new Float32Array(768); private mats = new Float32Array(4096); private stamp = new Int32Array(256);
-  private cols: RAPIER.Collider[] = []; private grid = new Map<number, number[]>(); private view = new Map<number, { x: number; z: number; list: number[] }>(); private gone: number[] = []; private windy: number[] = [];
+  private n = 0; private type = new Uint8Array(256); private state = new Uint8Array(256); private pos = new Float32Array(1024); /* x y z heading */ private size = new Float32Array(256); private tint = new Float32Array(768); private mats = new Float32Array(4096);
+  private cols: RAPIER.Collider[] = []; private grid = new Map<number, number[]>(); private view = new Map<number, Cell>(); private cells: Cell[] = []; private from = new Int32Array(256); private many = new Int32Array(256); private close = new Uint8Array(256); private closeList: number[] = []; private gone: number[] = []; private windy: number[] = [];
   private rigid: Rigid[] = []; private light: Light[] = []; private later: Later[] = []; private jets: Jet[] = []; private lightAt = 0; private fresh = 0;
-  private draw: Draw | null; private col = new THREE.Color(); private dirty = true; private seen = 1; private camAt = v3(1e9); private camDir = v3(); private clock = 0; private windT = 0; private fast: Vehicle[] = [];
-  private lens: Batch[] = []; private signals: { i: number; group: number; phase: number }[] | null = null; private lensT = 0;
+  private draw: Draw | null; private col = new THREE.Color(); private dirty = true; private camAt = v3(1e9); private camDir = v3(); private clock = 0; private windT = 0; private fast: Vehicle[] = [];
+  private signals: { i: number; group: number; phase: number; from: number; per: number; lit: number }[] | null = null; private lens: THREE.Mesh | null = null; private lensT = 0;
+  private soup = new Store(); private soupMesh: THREE.Mesh | null = null; private soupSig: number[] = []; private soupN = 0; private poseT = new Float32Array(12); private soupStill = false;
   // result of the last sweep test
   private hitT = 0; private hitX = 0; private hitZ = 0;
 
@@ -136,19 +155,18 @@ export class Props implements IProps {
   private piece(name: string, shape?: PropShape): Piece {
     let p = this.pieces.get(name); if (p) return p;
     const m = this.mesh(name), h = m ? v3((m.hi.x - m.lo.x) / 2, (m.hi.y - m.lo.y) / 2, (m.hi.z - m.lo.z) / 2) : v3(.3, .2, .3), o = m?.meta?.off, s = m?.meta?.shape === 'ball' ? 'ball' : m?.meta?.shape === 'cyl' ? (m.meta.axis === 'x' ? 'cylx' : 'cyl') : shape ?? 'box', size = Math.hypot(h.x, h.y, h.z);
-    p = { name, mesh: m, batch: m && this.draw ? new Batch(this.draw, m, size > .45, false) : null, off: o ? v3(o[0], o[1], o[2]) : v3(), half: h, shape: s, solid: null, size }; this.pieces.set(name, p); return p;
+    p = { name, mesh: m, off: o ? v3(o[0], o[1], o[2]) : v3(), half: h, shape: s, solid: null, size }; this.pieces.set(name, p); return p;
   }
   private kind(type: string): Kind {
     const at = this.kindOf.get(type); if (at !== undefined) return this.kinds[at];
     const def = PROPS[type]; if (!def) throw new Error(`Unknown prop "${type}"`);
     const mesh = this.mesh(def.mesh), pieces: Piece[] = []; for (let k = 0; this.mesh(`${def.mesh}_k${k}`); k++) { const q = this.piece(`${def.mesh}_k${k}`, def.shape); pieces.push(q); if (!def.pieces.includes(q.name)) def.pieces.push(q.name); }
-    const D = this.draw, k: Kind = { i: this.kinds.length, def, mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, main: null, near: null, lod: null, dyn: 0, wasDyn: 0 };
-    if (D && mesh) { k.main = new Batch(D, mesh, false, false); k.near = new Batch(D, mesh, true, def.reflect, false); const lo = this.mesh(def.mesh + '_lo'); if (lo) k.lod = new Batch(D, lo, false, false); }
+    const D = this.draw, k: Kind = { i: this.kinds.length, def, mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(15 + def.half.y * 5 + Math.max(def.half.x, def.half.z) * 9, 20, 42) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null };
     this.kinds.push(k); this.kindOf.set(type, k.i); return k;
   }
   private room(): void {
     if (this.n < this.type.length) return; const up = <T extends Float32Array | Uint8Array | Int32Array>(a: T): T => { const b = new (a.constructor as any)(a.length * 2); b.set(a); return b; };
-    this.type = up(this.type); this.state = up(this.state); this.pos = up(this.pos); this.size = up(this.size); this.tint = up(this.tint); this.mats = up(this.mats); this.stamp = up(this.stamp);
+    this.type = up(this.type); this.state = up(this.state); this.pos = up(this.pos); this.size = up(this.size); this.tint = up(this.tint); this.mats = up(this.mats); this.from = up(this.from); this.many = up(this.many); this.close = up(this.close);
   }
   add(type: string, pos: V3, heading: number, scale = 1, tint?: number): number {
     const k = this.kind(type), d = k.def, i = this.n; this.room(); this.n++; k.count++; this.type[i] = k.i; this.state[i] = STAND; this.size[i] = scale;
@@ -158,7 +176,7 @@ export class Props implements IProps {
     const ph = this.g.physics, R = ph.R, h = d.half, desc = d.shape === 'cyl' ? R.ColliderDesc.cylinder(h.y * scale, h.x * scale) : R.ColliderDesc.cuboid(h.x * scale, h.y * scale, h.z * scale);
     const col = ph.world.createCollider(desc.setTranslation(pos.x, pos.y + h.y * scale, pos.z).setRotation(quatFromHeading(TQ, heading)).setFriction(.35).setRestitution(.1).setCollisionGroups(ph.groups(Layer.PROP, Layer.VEHICLE | Layer.DEBRIS))); ph.tag(col, { kind: 'prop', index: i }); this.cols.push(col);
     const ck = key(Math.floor(pos.x / CELL), Math.floor(pos.z / CELL)); let l = this.grid.get(ck); if (!l) this.grid.set(ck, (l = [])); l.push(i);
-    const vx = Math.floor(pos.x / VCELL), vz = Math.floor(pos.z / VCELL), vk = key(vx, vz); let v = this.view.get(vk); if (!v) this.view.set(vk, (v = { x: (vx + .5) * VCELL, z: (vz + .5) * VCELL, list: [] })); v.list.push(i);
+    const vx = Math.floor(pos.x / VCELL), vz = Math.floor(pos.z / VCELL), vk = key(vx, vz); let v = this.view.get(vk); if (!v) { this.view.set(vk, (v = new Cell((vx + .5) * VCELL, (vz + .5) * VCELL))); this.cells.push(v); } v.list.push(i); v.dirty = true;
     if (d.windTopple !== undefined) this.windy.push(i); this.dirty = true; this.signals = null; return i;
   }
 
@@ -258,7 +276,7 @@ export class Props implements IProps {
   /** Take one prop down. vel = speed of what hit it, eff = effective closing speed, shoved = only pushed loose. */
   private fell(i: number, vel: V3, eff: number, by: ActorId, shoved: boolean): void {
     const g = this.g, o = i * 4, k = this.kinds[this.type[i]], d = k.def, s = this.size[i], x = this.pos[o], y = this.pos[o + 1], z = this.pos[o + 2], head = this.pos[o + 3], rng = g.rng, vx = vel.x, vy = vel.y, vz = vel.z, sp = Math.hypot(vx, vz);
-    this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.smashed++; this.dirty = true; (g.gfx as any)?.lampsOff?.(i);
+    this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.smashed++; this.hide(i); (g.gfx as any)?.lampsOff?.(i);
     const crowded = this.fresh > 30, flat = sp > .5 ? 1 / sp : 0, dx = vx * flat, dz = vz * flat, whole = !crowded || d.topple;
     if (d.topple && !(eff > 44 && k.pieces.length > 2 && rng.chance(.3))) {
       // hinge at the foot: the top goes over in the direction of the hit, a fast hit also throws the whole thing
@@ -276,8 +294,8 @@ export class Props implements IProps {
     for (let e = 0; e < n && made < max; e++) {
       const c = k.pieces[(e + i) % n]; if (max < n && c.size < .35) continue; TQ.x = qx; TQ.y = qy; TQ.z = qz; TQ.w = qw; rotate(A, TQ, c.off); const up = clamp(c.off.y / Math.max(.5, k.height), 0, 1), ox = A.x, oz = A.z;
       const r = this.spawn(c, x + ox * s, y + A.y * s + .03, z + oz * s, TQ, s, by); if (!r) break; made++; this.setMass(r, Math.max(2, (d.mass / n) * clamp(c.size, .5, 1.4))); r.r = cr; r.g = cg; r.b = cb;
-      const f = lerp(1.08, .50, up) * rng.range(.72, 1.08), side = rng.range(-1, 1) * (1.2 + sp * .13), l = Math.hypot(ox, oz) + .3, out = 1.2 + sp * .07;
-      set3(A, vx * f + (ox / l) * out - (vz / (sp || 1)) * side, vy * .5 + 1.4 + sp * .075 * (1 + up) + rng.next() * (1.5 + sp * .05), vz * f + (oz / l) * out + (vx / (sp || 1)) * side); r.body.setLinvel(A, true);
+      const f = lerp(1.08, .50, up) * rng.range(.72, 1.08), big = clamp((c.size - .6) / 1.2, 0, 1), way = rng.range(-1, 1), side = (way + Math.sign(way || 1) * big * .9) * (1.2 + sp * (.13 + big * .07)), l = Math.hypot(ox, oz) + .3, out = 1.2 + sp * .07;
+      set3(A, vx * f + (ox / l) * out - (vz / (sp || 1)) * side, vy * .5 + 1.4 + sp * .075 * (1 + up) + rng.next() * (1.5 + sp * .05) * (1 - big * .5), vz * f + (oz / l) * out + (vx / (sp || 1)) * side); r.body.setLinvel(A, true);
       const w = clamp(2 + sp * .32, 2, 15) * (.5 + rng.next()) / Math.max(.7, c.size); set3(W, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); r.body.setAngvel(W, true);
     }
     this.fresh += made;
@@ -314,7 +332,7 @@ export class Props implements IProps {
   /** Wake a pooled body as a copy of `p`, mesh origin at x y z. */
   private spawn(p: Piece, x: number, y: number, z: number, q: Q4, s: number, by: ActorId): Rigid | null {
     const r = this.free(); if (!r) return null; const b = r.body, half = Math.SQRT1_2;
-    r.on = true; r.mesh = p; r.kind = -1; r.prop = -1; r.age = 0; r.life = SMASH.life * (.8 + this.g.rng.next() * .4); r.shrink = 0; r.glow = 1; r.cool = .25; r.grace = 0; r.hard = false; r.sleep = false; r.scale = s; r.r = r.g = r.b = 1; r.by = by; r.dx = r.dy = r.dz = 0;
+    r.on = true; r.uid++; r.mesh = p; r.kind = -1; r.prop = -1; r.age = 0; r.life = SMASH.life * (.8 + this.g.rng.next() * .4); r.shrink = 0; r.glow = 1; r.cool = .25; r.grace = 0; r.sleep = false; r.scale = s; r.r = r.g = r.b = 1; r.by = by; r.dx = r.dy = r.dz = 0;
     r.ref.instigator = by; r.ref.until = this.g.time.now + SMASH.credit; r.half.x = p.half.x * s; r.half.y = p.half.y * s; r.half.z = p.half.z * s;
     r.col.setShape(this.shapeOf(p, s)); if (p.shape === 'cylx') r.col.setRotationWrtParent({ x: 0, y: 0, z: half, w: half }); else if (p.shape === 'cylz') r.col.setRotationWrtParent({ x: half, y: 0, z: 0, w: half }); else r.col.setRotationWrtParent(IDQ);
     r.col.setCollisionGroups(p.size > .7 ? this.hard() : this.soft()); r.col.setFriction(p.shape === 'box' ? .65 : .4);
@@ -324,7 +342,7 @@ export class Props implements IProps {
   /** The whole prop as one body. */
   private whole(i: number, k: Kind, by: ActorId, life: number): Rigid | null {
     const s = this.size[i], o = i * 4, h = k.def.half; let p = this.pieces.get('=' + k.def.id);
-    if (!p) this.pieces.set('=' + k.def.id, (p = { name: k.def.mesh, mesh: k.mesh, batch: null, off: v3(), half: v3(h.x, h.y, h.z), shape: k.def.shape, solid: null, size: Math.hypot(h.x, h.y, h.z) }));
+    if (!p) this.pieces.set('=' + k.def.id, (p = { name: k.def.mesh, mesh: k.mesh, off: v3(), half: v3(h.x, h.y, h.z), shape: k.def.shape, solid: null, size: Math.hypot(h.x, h.y, h.z) }));
     const r = this.spawn(p, this.pos[o], this.pos[o + 1] + h.y * s + .04, this.pos[o + 2], quatFromHeading(TQ, this.pos[o + 3]), s, by); if (!r) return null;
     r.kind = k.i; r.prop = i; r.dy = -h.y * s; r.life = life; r.r = this.tint[i * 3]; r.g = this.tint[i * 3 + 1]; r.b = this.tint[i * 3 + 2]; this.setMass(r, k.def.mass * s); this.fresh += 1; return r;
   }
@@ -339,7 +357,7 @@ export class Props implements IProps {
     const F = this.fast, now = this.g.time.now, rng = this.g.rng;
     for (const r of this.rigid) {
       if (!r.on) continue; r.age += dt; r.cool -= dt;
-      if (r.kind >= 0 && r.grace > 0 && (r.grace -= dt) <= 0) { if (r.mass >= 55 && !this.near(r)) { r.hard = true; r.col.setCollisionGroups(this.heavy()); } else if (r.mass >= 55) r.grace = .2; }
+      if (r.kind >= 0 && r.grace > 0 && (r.grace -= dt) <= 0) { if (r.mass >= 55 && !this.near(r)) r.col.setCollisionGroups(this.heavy()); else if (r.mass >= 55) r.grace = .2; }
       if (r.age > r.life) { r.shrink = (r.age - r.life) / SMASH.fade; if (r.shrink >= 1) { this.retire(r); continue; } }
       if (r.cool > 0 || r.shrink > 0) continue;
       for (let e = 0; e < F.length; e++) {
@@ -359,7 +377,7 @@ export class Props implements IProps {
 
   // ================================================================== debris: cheap little bits
   private fling(mesh: string, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
-    const l = this.light[this.lightAt]; this.lightAt = (this.lightAt + 1) % LIGHT; const p = this.piece(mesh), rng = this.g.rng; l.on = true; l.piece = p; l.age = 0; l.life = rng.range(3.5, 6); l.rest = false; l.rad = p.shape === 'ball' ? p.half.x : Math.min(p.half.x, p.half.y, p.half.z) + .02; l.floaty = mesh === 'd_paper'; l.roll = p.shape === 'ball' || mesh === 'd_can' || mesh === 'd_wheel';
+    const l = this.light[this.lightAt]; this.lightAt = (this.lightAt + 1) % LIGHT; const p = this.piece(mesh), rng = this.g.rng; l.on = true; l.uid++; l.piece = p; l.age = 0; l.life = rng.range(3.5, 6); l.rest = false; l.rad = p.shape === 'ball' ? p.half.x : Math.min(p.half.x, p.half.y, p.half.z) + .02; l.floaty = mesh === 'd_paper'; l.roll = p.shape === 'ball' || mesh === 'd_can' || mesh === 'd_wheel';
     set3(l.p, x, y, z); set3(l.v, vx, vy, vz); const w = l.floaty ? 6 : 14; set3(l.w, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); const a = rng.next() * 6.28; l.q.x = 0; l.q.y = Math.sin(a / 2); l.q.z = 0; l.q.w = Math.cos(a / 2);
     const c = lin(mesh === 'd_fruit' ? rng.pick(FRUIT) : mesh === 'd_can' ? rng.pick(CANS) : WHITE, this.col); l.r = c.r; l.g = c.g; l.b = c.b;
   }
@@ -407,70 +425,88 @@ export class Props implements IProps {
 
   // ================================================================== drawing
   update(_dt: number, _real: number, alpha: number): void {
-    if (!this.draw) return; const cam = this.g.gfx.camera; cam.updateMatrixWorld(); const e = cam.matrixWorld.elements, f = set3(B, -e[8], -e[9], -e[10]); let moved = this.dirty;
-    for (const k of this.kinds) k.dyn = 0; for (const r of this.rigid) if (r.on && r.kind >= 0) this.kinds[r.kind].dyn++; for (const k of this.kinds) if (k.dyn !== k.wasDyn) { k.wasDyn = k.dyn; moved = true; }
-    const dx = e[12] - this.camAt.x, dy = e[13] - this.camAt.y, dz = e[14] - this.camAt.z; if (dx * dx + dy * dy + dz * dz > 9 || f.x * this.camDir.x + f.y * this.camDir.y + f.z * this.camDir.z < .9976) moved = true;
-    if (moved) { set3(this.camAt, e[12], e[13], e[14]); copy3(this.camDir, f); this.refresh(cam); this.dirty = false; }
-    this.drawLoose(alpha); this.drawSignals(moved);
+    if (!this.draw) return; const cam = this.g.gfx.camera; cam.updateMatrixWorld(); const e = cam.matrixWorld.elements, f = set3(B, -e[8], -e[9], -e[10]);
+    const dx = e[12] - this.camAt.x, dy = e[13] - this.camAt.y, dz = e[14] - this.camAt.z; if (dx * dx + dy * dy + dz * dz > 4 || f.x * this.camDir.x + f.y * this.camDir.y + f.z * this.camDir.z < .996) this.dirty = true;
+    if (this.dirty) { set3(this.camAt, e[12], e[13], e[14]); copy3(this.camDir, f); this.refresh(); this.dirty = false; }
+    this.drawLoose(alpha); this.drawSignals();
   }
-  /** Rebuild the lists of standing props: [falling ones][near, with shadow and reflection][far, in view]. */
-  private refresh(cam: THREE.PerspectiveCamera): void {
-    const c = this.camAt, d = this.camDir, l = Math.hypot(d.x, d.z), fx = l > .01 ? d.x / l : 0, fz = l > .01 ? d.z / l : -1, qx = c.x + fx * 37, qz = c.z + fz * 37, half = Math.atan(Math.tan((cam.fov * Math.PI) / 360) * Math.max(1, cam.aspect)) + .16 + (l < .75 ? 1.2 * (1 - l) : 0), sa = Math.sin(Math.min(1.5, half)), ca = Math.cos(Math.min(1.5, half)), st = ++this.seen, cr = VCELL * .71 + 4; let drawn = 0;
-    for (const k of this.kinds) { if (k.main) { if (!k.main.im) { k.main.grow(Math.min(k.count, 220) + 6); k.near!.grow(Math.min(k.count, 90) + 6); k.lod?.grow(Math.min(k.count, 160) + 4); } k.main.n = k.dyn; k.near!.n = k.dyn; if (k.lod) k.lod.n = 0; } }
-    for (let pass = 0; pass < 2; pass++) for (const v of this.view.values()) {
-      const ox = v.x - (pass ? c.x : qx), oz = v.z - (pass ? c.z : qz), r = Math.hypot(ox, oz); if (r > (pass ? 420 : NEAR) + cr) continue;
-      if (pass && r > cr) { const al = ox * fx + oz * fz, sd = Math.abs(ox * fz - oz * fx); if (sd * ca - al * sa > cr) continue; }
-      for (const i of v.list) {
-        if (this.state[i] !== STAND || this.stamp[i] === st) continue; const o = i * 4, k = this.kinds[this.type[i]]; if (!k.main) continue; const x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z; if (r2 > k.cull2) continue;
-        if (!pass) { const a = this.pos[o] - qx, b = this.pos[o + 2] - qz; if (a * a + b * b > NEAR * NEAR) continue; this.put(k.near!, i, 0); }
-        const edge = r2 / k.cull2, shrink = edge > .85 ? (edge - .85) / .15 : 0; this.stamp[i] = st; this.put(pass && k.lod && r2 > LOD_AT * LOD_AT ? k.lod : k.main, i, shrink); drawn++;
-      }
+  /** Merge the simple versions of everything in a cell, things that are visible from furthest away first. */
+  private merge(c: Cell): void {
+    const D = this.draw!, S = new Store(), T = this.poseT, M = this.mats, L = c.list; L.sort((a, b) => this.kinds[this.type[b]].cull2 - this.kinds[this.type[a]].cull2 || a - b); let nv = 0, ni = 0; for (const i of L) { const m = this.kinds[this.type[i]].lo; if (m) { nv += m.geometry.attributes.position.count; ni += m.geometry.index!.count; } }
+    if (nv < 65536) S.I = new Uint16Array(0); S.need(nv, ni); c.ends.length = c.culls.length = 0;
+    for (const i of L) {
+      const k = this.kinds[this.type[i]], m = k.lo, a = i * 16, t = i * 3; this.from[i] = S.ni; if (m) { const v = S.nv; S.skin(m, this.tint[t], this.tint[t + 1], this.tint[t + 2], 1); for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) T[r * 3 + q] = M[a + r * 4 + q]; T[9] = M[a + 12]; T[10] = M[a + 13]; T[11] = M[a + 14]; S.pose(m, v, T, this.size[i]); } this.many[i] = S.ni - this.from[i]; c.ends.push(S.ni); c.culls.push(Math.sqrt(k.cull2));
     }
-    for (const k of this.kinds) if (k.main) { k.main.flush(k.dyn); k.near!.flush(k.dyn); k.lod?.flush(); } this.stats.drawn = drawn;
+    if (c.main) { for (const m of [c.main, c.shade!]) { D.g.gfx.castShadow(m, false); D.root.remove(m); m.geometry.dispose(); } } if (!S.ni) return;
+    const g = S.geometry(false), h = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) h.setAttribute(k, g.attributes[k]); c.full = S.I; const own = (): THREE.BufferAttribute => new THREE.BufferAttribute(S.I.slice(), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute; g.setIndex(own()); h.setIndex(own()); g.computeBoundingSphere(); h.boundingSphere = g.boundingSphere;
+    c.main = D.put(g, 'props-cell', true, false, false); c.shade = D.put(h, 'props-shade', false, true, true); c.dirty = false; c.shown = -1; for (const i of L) { this.close[i] = 0; if (this.state[i] !== STAND) this.hide(i); }
   }
-  private put(b: Batch, i: number, shrink: number): void { const t = i * 3, o = b.add(this.tint[t], this.tint[t + 1], this.tint[t + 2], 1, 0, shrink, (i * .618) % 1), m = b.M, s = this.mats, a = i * 16; for (let e = 0; e < 16; e++) m[o + e] = s[a + e]; }
+  private indices(c: Cell, m: THREE.Mesh | null, i: number, on: boolean): void {
+    if (!m || c.dirty) return; const ix = m.geometry.index!, a = ix.array as Uint32Array, f = this.from[i], n = this.many[i]; if (!n) return; if (on) for (let e = f; e < f + n; e++) a[e] = c.full[e]; else a.fill(0, f, f + n); ix.addUpdateRange(f, n); ix.needsUpdate = true;
+  }
+  private cellOf(i: number): Cell { return this.view.get(key(Math.floor(this.pos[i * 4] / VCELL), Math.floor(this.pos[i * 4 + 2] / VCELL)))!; }
+  private hide(i: number): void { if (!this.draw) return; const c = this.cellOf(i); this.indices(c, c.main, i, false); this.indices(c, c.shade, i, false); this.dirty = true; }
+  private show(i: number): void { if (!this.draw) return; const c = this.cellOf(i); if (!this.close[i]) this.indices(c, c.main, i, true); this.indices(c, c.shade, i, true); this.dirty = true; }
+  /** Which cells to draw, how much of each, and who is close enough for full detail. */
+  private refresh(): void {
+    const c = this.camAt, d = this.camDir, l = Math.hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l, old = this.closeList, R = VCELL * .71; let drawn = 0; for (const k of this.kinds) if (k.near) k.near.n = 0;
+    for (const v of this.cells) {
+      if (v.dirty) this.merge(v); if (!v.main) continue; const r = Math.max(0, Math.hypot(v.x - c.x, v.z - c.z) - R); let n = v.culls.length; while (n > 0 && v.culls[n - 1] < r) n--; const end = n ? v.ends[n - 1] : 0;
+      if (end !== v.shown) { v.shown = end; v.main.visible = end > 0; v.main.geometry.setDrawRange(0, end); } v.shade!.visible = Math.hypot(v.x - c.x - fx * 34, v.z - c.z - fz * 34) - R < 48; drawn += n; if (r > 42) continue;
+      for (const i of v.list) if (!this.close[i]) { const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z; if (x * x + z * z < this.kinds[this.type[i]].lod2) { this.close[i] = 1; old.push(i); this.indices(v, v.main, i, false); } }
+    }
+    let w = 0; for (let e = 0; e < old.length; e++) {
+      const i = old[e], o = i * 4, k = this.kinds[this.type[i]], x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z; if (!this.close[i]) continue;
+      if (r2 > k.lod2 * 1.12) { this.close[i] = 0; if (this.state[i] === STAND) { const v = this.cellOf(i); this.indices(v, v.main, i, true); } continue; }
+      old[w++] = i; if (this.state[i] === STAND && (l < .5 || x * fx + z * fz > -3 - k.radius)) k.near?.add(this.mats, this.tint, i);
+    }
+    old.length = w; for (const k of this.kinds) k.near?.flush(); this.stats.drawn = drawn;
+  }
+  /** Big pieces tumbling past the camera shrink away instead of covering the screen. */
+  private lensGap(x: number, y: number, z: number, size: number): number { if (size < .4) return 1; const p = this.g.gfx.camera.position, d = Math.hypot(x - p.x, y - p.y, z - p.z) - Math.min(size, 2.2) * .8, far = 1.6 + Math.min(size, 2.2) * 1.5; return d >= far ? 1 : Math.max(.001, d <= .5 ? .001 : (d - .5) / (far - .5)); }
+  /** Everything loose in one mesh. Colours are rewritten only when the cast changes, poses only while something moves. */
   private drawLoose(alpha: number): void {
-    for (const p of this.pieces.values()) if (p.batch) p.batch.n = 0; const at = this.dynAt; at.length = this.kinds.length; at.fill(0);
-    for (const r of this.rigid) {
-      if (!r.on) continue; const a = r.pp, b = r.p, q = r.pq, w = r.q, k = 1 - alpha, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -1 : 1; TQ.x = q.x * k + w.x * alpha * sg; TQ.y = q.y * k + w.y * alpha * sg; TQ.z = q.z * k + w.z * alpha * sg; TQ.w = q.w * k + w.w * alpha * sg; const l = 1 / (Math.hypot(TQ.x, TQ.y, TQ.z, TQ.w) || 1); TQ.x *= l; TQ.y *= l; TQ.z *= l; TQ.w *= l;
-      let x = a.x * k + b.x * alpha, y = a.y * k + b.y * alpha, z = a.z * k + b.z * alpha; const s = r.scale * (1 - Math.min(1, r.shrink));
-      if (r.kind >= 0) {
-        const K = this.kinds[r.kind]; if (!K.main) continue; rotate(A, TQ, set3(A, r.dx, r.dy * (1 - Math.min(1, r.shrink)), r.dz)); x += A.x; y += A.y; z += A.z; const on = K.def.effect === 'sparks' ? (r.age > .75 ? 0 : (Math.sin(r.age * 71) > 0 ? 1 : .1) * (1 - r.age)) : 1, n = at[r.kind]++;
-        for (const B2 of [K.main, K.near!]) { const c = n * 3, f = n * 4; B2.C[c] = r.r; B2.C[c + 1] = r.g; B2.C[c + 2] = r.b; B2.F[f] = on; B2.F[f + 1] = 0; B2.F[f + 2] = 0; B2.F[f + 3] = 0; B2.pose(n * 16, x, y, z, TQ.x, TQ.y, TQ.z, TQ.w, s); }
-      } else if (r.mesh.batch) { const t = r.mesh.batch, o = t.add(r.r, r.g, r.b, r.age > .6 ? .12 : 1, 0, 0, 0); t.pose(o, x, y, z, TQ.x, TQ.y, TQ.z, TQ.w, s); }
+    const S = this.soup, sig = this.soupSig, T = this.poseT, k = 1 - alpha; let n = 0, v = 0, ni = 0, changed = false, awake = false; const sign = (x: number): void => { if (sig[n] !== x) { sig[n] = x; changed = true; } n++; };
+    for (const r of this.rigid) if (r.on && r.mesh.mesh) { const g = r.mesh.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; r.glow = this.kinds[r.kind]?.def.effect === 'sparks' ? (r.age > .8 ? 0 : Math.floor(r.age * 14) % 3 ? 1 : .1) : r.kind < 0 && r.age > .5 ? .12 : 1; sign(r.i + r.uid * 100 + r.glow * .5); if (!r.sleep || r.shrink > 0) awake = true; }
+    for (const [i, l] of this.light.entries()) if (l.on && l.piece.mesh) { const g = l.piece.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; sign(-(i + 1) - l.uid * 100); if (!l.rest || l.age > l.life) awake = true; }
+    if (n !== this.soupN) { this.soupN = n; changed = true; } if (!n) { if (this.soupMesh) this.soupMesh.visible = false; return; } if (!changed && !awake && this.soupStill) return; this.soupStill = !awake;
+    const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(true); if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; } }
+    if (changed) { S.nv = S.ni = 0; for (const r of this.rigid) if (r.on && r.mesh.mesh) S.skin(r.mesh.mesh, r.r, r.g, r.b, r.glow); for (const l of this.light) if (l.on && l.piece.mesh) S.skin(l.piece.mesh, l.r, l.g, l.b, 1); }
+    let at = 0; for (const r of this.rigid) {
+      if (!r.on || !r.mesh.mesh) continue; const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.hypot(TQ.x, TQ.y, TQ.z, TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * this.lensGap(ax, ay, az, r.mesh.size), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
+      rotate(A, TQ, set3(A, r.dx, r.dy * z, r.dz)); mat3(T, TQ, s, ax + A.x, ay + A.y, az + A.z); S.pose(r.mesh.mesh, at, T, s); at += r.mesh.mesh.geometry.attributes.position.count;
     }
-    for (const l of this.light) if (l.on && l.piece.batch) { const t = l.piece.batch, o = t.add(l.r, l.g, l.b, .5, 0, 0, 0); t.pose(o, l.p.x, l.p.y, l.p.z, l.q.x, l.q.y, l.q.z, l.q.w, l.age > l.life ? Math.max(0, 1 - (l.age - l.life) / SMASH.fade) : 1); }
-    for (const p of this.pieces.values()) { const t = p.batch; if (t && (t.n > 0 || t.shown > 0)) t.flush(); }
-    for (let i = 0; i < this.kinds.length; i++) if (at[i]) { const K = this.kinds[i]; this.head(K.main!, at[i]); this.head(K.near!, at[i]); }
+    for (const l of this.light) if (l.on && l.piece.mesh) { const s = l.age > l.life ? Math.max(.001, 1 - (l.age - l.life) / SMASH.fade) : 1; mat3(T, l.q, s, l.p.x, l.p.y, l.p.z); S.pose(l.piece.mesh, at, T, s); at += l.piece.mesh.geometry.attributes.position.count; }
+    const g = this.soupMesh.geometry, send = (a: THREE.BufferAttribute, c: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, c * a.itemSize); a.needsUpdate = true; }; g.setDrawRange(0, S.ni); this.soupMesh.visible = true; send(g.attributes.position as Attr, at); send(g.attributes.normal as Attr, at); if (changed) { for (const q of ['aCol', 'aMat', 'uv', 'aCol2']) send(g.attributes[q] as Attr, at); send(g.index!, S.ni); }
   }
-  private dynAt: number[] = [];
-  /** Upload only the first n instances (the moving ones). */
-  private head(b: Batch, n: number): void { const im = b.im!, f = im.geometry.attributes.iFx as THREE.InstancedBufferAttribute; for (const [a, w] of [[im.instanceMatrix, 16], [im.instanceColor!, 3], [f, 4]] as const) { a.addUpdateRange(0, n * w); a.needsUpdate = true; } }
 
-  /** Traffic lights show what the drivers see. */
-  private drawSignals(moved: boolean): void {
-    if ((this.lensT -= 1) > 0 && !moved) return; this.lensT = 8; const k = this.kinds.find((q) => q.def.id === 'trafficlight'); if (!k?.mesh || !this.mesh('d_lens_r')) return; if (!this.signals) this.link(k);
-    if (!this.lens.length) for (const c of 'gar') this.lens.push(new Batch(this.draw!, this.mesh('d_lens_' + c)!, false, true)); for (const b of this.lens) b.n = 0;
-    const heads: number[][] = k.mesh.meta.heads ?? [], t = this.clock;
+  /** Traffic lights show what the drivers see. All lenses are one mesh; a change rewrites their glow. */
+  private drawSignals(): void {
+    if ((this.lensT -= 1) > 0) return; this.lensT = 8; const at = this.kindOf.get('trafficlight'), k = at === undefined ? null : this.kinds[at]; if (!k?.mesh || !this.mesh('d_lens_r')) return; if (!this.signals) this.link(k);
+    const L = this.lens; if (!L) return; const a = L.geometry.attributes.aMat as Attr, b = a.array as Uint8Array; let touched = false;
     for (const s of this.signals!) {
-      const i = s.i, o = i * 4; if (this.state[i] !== STAND) continue; const x = this.pos[o], y = this.pos[o + 1], z = this.pos[o + 2], a = this.pos[o + 3], dx = x - this.camAt.x, dz = z - this.camAt.z; if (dx * dx + dz * dz > k.cull2) continue;
-      const c = (t + s.phase * 7) % 14, st = s.group >= 0 && this.g.world?.signal ? this.g.world.signal(s.group, s.phase) : c < 6 ? 'go' : c < 7.5 ? 'slow' : 'stop', n = st === 'go' ? 0 : st === 'slow' ? 1 : 2, b = this.lens[n], sz = this.size[i], sa = Math.sin(a), ca = Math.cos(a); quatFromHeading(TQ, a);
-      for (const h of heads) { const hx = h[0] * sz, hy = (h[1] + (n - 1) * .41 * h[3]) * sz, hz = (h[2] - .18 * h[3]) * sz, q = b.add(1, 1, 1, 1, 0, 0, 0); b.pose(q, x + hx * ca + hz * sa, y + hy, z - hx * sa + hz * ca, TQ.x, TQ.y, TQ.z, TQ.w, h[3] * sz); }
+      const c = (this.clock + s.phase * 7) % 14, w = s.group >= 0 && this.g.world?.signal ? this.g.world.signal(s.group, s.phase) : c < 6 ? 'go' : c < 7.5 ? 'slow' : 'stop', lit = this.state[s.i] !== STAND ? 9 : w === 'go' ? 0 : w === 'slow' ? 1 : 2; if (lit === s.lit) continue; s.lit = lit; touched = true;
+      const heads = s.per; for (let h = 0; h < heads; h++) for (let n = 0; n < 3; n++) { const o = (s.from + (h * 3 + n) * this.lensN) * 4; for (let e = 0; e < this.lensN; e++) b[o + e * 4 + 2] = n === lit ? 245 : 0; } a.addUpdateRange(s.from * 4, heads * 3 * this.lensN * 4);
     }
-    for (const b of this.lens) b.flush();
+    if (touched) a.needsUpdate = true;
   }
+  private lensN = 0;
   private link(k: Kind): void {
     this.signals = []; const lanes = this.g.world?.lanes ?? [];
     for (let i = 0; i < this.n; i++) {
       if (this.type[i] !== k.i) continue; const o = i * 4, x = this.pos[o], z = this.pos[o + 2], fx = Math.sin(this.pos[o + 3]), fz = Math.cos(this.pos[o + 3]); let best = 34, g = -1, ph = i % 2; // drivers come from the front, so they travel along +z of the prop
       for (const l of lanes) { if (l.signal < 0 || l.pts.length < 2) continue; const e = l.pts[l.pts.length - 1], b = l.pts[l.pts.length - 2], ex = e.x - b.x, ez = e.z - b.z, m = Math.hypot(ex, ez) || 1; if ((ex * fx + ez * fz) / m < .75) continue; const d = Math.hypot(e.x - x, e.z - z); if (d < best) { best = d; g = l.signal; ph = l.signalPhase; } }
-      this.signals.push({ i, group: g, phase: ph });
+      this.signals.push({ i, group: g, phase: ph, from: 0, per: 0, lit: -1 });
     }
+    // one little glowing disc per lamp, placed over the dark lenses of the model
+    const S = new Store(), heads: number[][] = k.mesh!.meta.heads ?? [], disc = ['g', 'a', 'r'].map((c) => this.mesh('d_lens_' + c)!), T = this.poseT; this.lensN = disc[0].geometry.attributes.position.count; S.need(this.signals.length * heads.length * 3 * this.lensN, this.signals.length * heads.length * 3 * disc[0].geometry.index!.count);
+    for (const s of this.signals) { const o = s.i * 4, a = this.pos[o + 3], sa = Math.sin(a), ca = Math.cos(a), z = this.size[s.i]; s.from = S.nv; s.per = heads.length; quatFromHeading(TQ, a); for (const h of heads) for (let n = 0; n < 3; n++) { const hx = h[0] * z, hy = (h[1] + (n - 1) * .41 * h[3]) * z, hz = (h[2] - .18 * h[3]) * z, v = S.nv; S.skin(disc[n], 1, 1, 1, 0); mat3(T, TQ, h[3] * z, this.pos[o] + hx * ca + hz * sa, this.pos[o + 1] + hy, this.pos[o + 2] - hx * sa + hz * ca); S.pose(disc[n], v, T, h[3] * z); } }
+    if (this.lens) { this.draw!.root.remove(this.lens); this.lens.geometry.dispose(); } const g = S.geometry(true); g.computeBoundingSphere(); this.lens = S.ni ? this.draw!.put(g, 'props-lenses', true, false, true) : null;
   }
 
   // ================================================================== start again
   restore(): void {
-    for (const i of this.gone) { this.state[i] = STAND; this.cols[i].setEnabled(true); } if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0;
+    for (const i of this.gone) { this.state[i] = STAND; this.cols[i].setEnabled(true); this.show(i); } if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0;
     for (const r of this.rigid) this.retire(r); for (const l of this.light) l.on = false; for (const l of this.later) l.on = false; for (const j of this.jets) j.on = false; this.fresh = 0; this.windT = 1;
   }
   reset(): void { if (this.gone.length || this.smashed) this.restore(); this.clock = 0; }
@@ -478,6 +514,8 @@ export class Props implements IProps {
   isStanding(i: number): boolean { return this.state[i] === STAND; }
   get loose(): readonly { on: boolean; p: V3; vel: V3; kind: number; age: number; by: ActorId; mass: number }[] { return this.rigid; }
 }
+/** Column-major rotation times scale, then the position. */
+const mat3 = (m: Float32Array, q: Q4, s: number, x: number, y: number, z: number): void => { const x2 = q.x * 2, y2 = q.y * 2, z2 = q.z * 2, xx = q.x * x2, xy = q.x * y2, xz = q.x * z2, yy = q.y * y2, yz = q.y * z2, zz = q.z * z2, wx = q.w * x2, wy = q.w * y2, wz = q.w * z2; m[0] = (1 - yy - zz) * s; m[1] = (xy + wz) * s; m[2] = (xz - wy) * s; m[3] = (xy - wz) * s; m[4] = (1 - xx - zz) * s; m[5] = (yz + wx) * s; m[6] = (xz + wy) * s; m[7] = (yz - wx) * s; m[8] = (1 - xx - yy) * s; m[9] = x; m[10] = y; m[11] = z; };
 const set3 = (o: V3, x: number, y: number, z: number): V3 => { o.x = x; o.y = y; o.z = z; return o; };
 const copy3 = (o: V3, a: V3): V3 => { o.x = a.x; o.y = a.y; o.z = a.z; return o; };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;

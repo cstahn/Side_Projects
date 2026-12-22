@@ -67,7 +67,7 @@ export class Bowling extends Job {
   }
   /** The first push points it at the head pin. Bumpers up for beginners, less so for experts. */
   private aim(sp: number): void {
-    const b = this.body!, B = this.ball, V = this.vel; let dx = this.head.x - B.x, dz = this.head.z - B.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const k = 0.95 - 0.3 * this.skill, x = (V.x / sp) * (1 - k) + dx * k, z = (V.z / sp) * (1 - k) + dz * k, m = Math.hypot(x, z) || 1, s = clamp(Math.max(sp, this.me.speed * 1.12), 16, 58);
+    const b = this.body!, B = this.ball, V = this.vel; let dx = this.head.x - B.x, dz = this.head.z - B.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const k = 0.95 - 0.3 * this.skill, x = (V.x / sp) * (1 - k) + dx * k, z = (V.z / sp) * (1 - k) + dz * k, m = Math.hypot(x, z) || 1, s = clamp(Math.max(sp, this.me.speed * 1.35 + 4), 18, 66); // always quicker than the car, so you get to watch
     b.setLinvel({ x: (x / m) * s, y: 0.5, z: (z / m) * s }, true); b.setAngvel({ x: ((z / m) * s) / R, y: 0, z: (-(x / m) * s) / R }, true);
   }
   private guide(dt: number, sp: number): void {

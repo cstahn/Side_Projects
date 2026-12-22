@@ -52,7 +52,7 @@ export class PileUp implements Rules {
   begin(e: EventDef): void {
     const g = this.m.g, view = this.m.view, P = g.vehicles.player; this.e = e; if (this.src !== g.world.lanes || this.forId !== e.id) { this.src = g.world.lanes; this.forId = e.id; this.junction = buildJunction(g.world, e.district, e.place ?? 'pileup'); }
     this.raw = 0; this.mult = 1; this.charge = 0; this.need = RIG.need; this.blasts = this.n = this.star = this.sent = 0; this.crashed = this.hit = this.last = false; this.still = 0; this.shown = -1; this.boostWas = true; this.feedT = 0;
-    const J = this.junction; this.m.place(P, J.start, 31); P.boost = P.boostMax; (g.vehicles as { autoReset?: boolean }).autoReset = false; view.timeLeft = null; view.next = J.centre; view.objective = 'Hit the junction. Hard'; this.m.open('launch', 'hot');
+    const J = this.junction; this.m.place(P, J.start, 31); P.boost = P.boostMax; view.timeLeft = null; view.next = J.centre; view.objective = 'Hit the junction. Hard'; this.m.open('launch', 'hot');
     // cross traffic already on its way, timed to be in the middle when you are
     const eta = Math.max(2, (J.run - 6) / 44); J.feeders.forEach((_, i) => { for (const [lead, side] of [[0, 1], [0.75, 2], [1.7, 1], [-0.7, 2]] as const) this.send(i, eta + lead + i * 0.25, side); });
     this.board(true);
@@ -115,7 +115,7 @@ export class PileUp implements Rules {
   private board(first: boolean): void {
     const G = this.e.goals!, b = this.bill, view = this.m.view; if (!first && b === this.shown) return; this.shown = b; let i = 0, mine = false; const $ = (n: number) => '$' + n.toLocaleString('en-US');
     if (this.crashed) view.objective = `${$(b)}${this.mult > 1 ? `  (x${this.mult})` : ''}`;
-    for (let k = 2; k >= -1; k--) { const at = k >= 0 ? G[k] : -1; if (!mine && b >= at) { mine = true; const r = this.m.row(i); r.id = 1; r.name = 'Your bill'; r.color = 0xf4f7ff; r.place = ++i; r.score = b; r.you = true; r.out = false; r.gap = undefined; } if (k < 0) break; const r = this.m.row(i); r.id = -1 - k; r.name = k === 2 ? '3 stars' : k === 1 ? '2 stars' : '1 star'; r.color = 0xffb719; r.place = ++i; r.score = at; r.you = false; r.out = false; r.gap = undefined; } view.standings.length = i;
+    for (let k = 2; k >= -1; k--) { const at = k >= 0 ? G[k] : -1; if (!mine && b >= at) { mine = true; const r = this.m.row(i); r.id = 1; r.name = 'Your bill'; r.color = 0xf4f7ff; r.place = this.star; i++; r.score = b; r.you = true; r.out = false; r.gap = undefined; } if (k < 0) break; const r = this.m.row(i); r.id = -1 - k; r.name = k ? 'stars' : 'star'; r.color = 0xffb719; r.place = k + 1; i++; r.score = at; r.you = false; r.out = false; r.gap = undefined; } view.standings.length = i;
   }
   /** Lost before the crash: back to the launch line. */ spot(): Spot { const o = this.spot_, s = this.junction.start; Object.assign(o.pos, s.pos); o.heading = s.heading; o.speed = 31; return o; }
   flag(): void { this.m.honour.stop(); }

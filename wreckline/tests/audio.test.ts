@@ -1,0 +1,115 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../src/core/contracts';
+import type { V3, Vehicle } from '../src/core/types';
+import { Events } from '../src/core/events';
+import { DEFS } from '../src/vehicle/defs';
+import { createAudio } from '../src/audio/audio';
+import { findShift, type Bank } from '../src/audio/bank';
+import { blend } from '../src/audio/engine';
+import { CAR_VOICE, Gearbox } from '../src/audio/gearbox';
+import { CLIPS, ENGINES, LOOPS, MUSIC, PULSE } from '../src/audio/manifest';
+import { stemMix } from '../src/audio/music';
+import { ALIAS, SOUNDS } from '../src/audio/sounds';
+import { MAX_VOICES, place, scale, UI_VOICES, Voices, type Ear } from '../src/audio/voices';
+import { propSound, Wiring, type Desk } from '../src/audio/wiring';
+
+const root = path.resolve(__dirname, '..'), dir = path.join(root, 'public/assets/audio');
+
+// ------------------------------------------------------------------ a pretend audio context, just enough to count things
+class P { value = 0; constructor(v = 0) { this.value = v; } setTargetAtTime(v: number) { this.value = v; } setValueAtTime(v: number) { this.value = v; } cancelScheduledValues() {} linearRampToValueAtTime(v: number) { this.value = v; } }
+const node = (o: object = {}) => ({ connect() {}, disconnect() {}, ...o });
+class Fake {
+  currentTime = 0; sampleRate = 48000; state = 'running'; live: any[] = [];
+  createGain() { return node({ gain: new P(1) }); } createBiquadFilter() { return node({ type: '', frequency: new P(350), Q: new P(1) }); } createStereoPanner() { return node({ pan: new P(0) }); }
+  createBufferSource() { const c = this, s: any = node({ buffer: null, playbackRate: new P(1), loop: false, onended: null, start(t: number, at: number, d?: number) { s.at = at; s.end = d === undefined ? Infinity : t + d / s.playbackRate.value; c.live.push(s); }, stop(t: number) { s.end = Math.min(s.end, t); } }); return s; }
+  tick(dt: number) { this.currentTime += dt; for (const s of [...this.live]) if (s.end <= this.currentTime) { this.live.splice(this.live.indexOf(s), 1); s.onended?.(); } }
+}
+const cutAll = { cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank;
+const ear = (): Ear => ({ pos: { x: 0, y: 0, z: 0 }, fwd: { x: 0, y: 0, z: -1 }, vel: { x: 0, y: 0, z: 0 } });
+const desk = () => { const c = new Fake(), e = ear(); return { c, e, v: new Voices(c as unknown as BaseAudioContext, cutAll, e, node() as any, node() as any, node() as any) }; };
+
+describe('sound files and tables', () => {
+  test('every effect has its recording, every alias leads somewhere, at least 3 variations for crashes and props', () => {
+    const count = (c: string) => { let n = CLIPS[c] ? 1 : 0; for (let i = 1; CLIPS[`${c}_${i}`]; i++) n++; return n; };
+    for (const [k, d] of Object.entries(SOUNDS)) if (d.loop) expect(LOOPS[d.clip], k).toBeTruthy(); else expect(count(d.clip), k).toBeGreaterThan(0);
+    for (const [k, [to]] of Object.entries(ALIAS)) { expect(SOUNDS[to], k).toBeTruthy(); expect(SOUNDS[k], `${k} is both a sound and an alias`).toBeUndefined(); }
+    for (const k of ['crash_small', 'crash_med', 'crash_big', 'glass', 'wood', 'plastic', 'sign_clang', 'pole', 'bin', 'concrete', 'explosion']) expect(count(k), k).toBeGreaterThanOrEqual(3);
+  });
+  test('every name the game asks for exists', () => {
+    const names = new Set<string>(); const walk = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) { if (f.name !== 'dev' && p !== path.join(root, 'src/audio')) walk(p); } else if (/\.ts$/.test(f.name)) for (const m of fs.readFileSync(p, 'utf8').matchAll(/audio\??\.play\(\s*'([a-z_0-9]+)'/g)) names.add(m[1]); } }; walk(path.join(root, 'src'));
+    expect([...names].filter((n) => !Voices.resolve(n))).toEqual([]);
+  });
+  test('the whole folder stays under 5 MB and the slices lie inside their files', () => {
+    const files = fs.readdirSync(dir), size = files.reduce((s, f) => s + fs.statSync(path.join(dir, f)).size, 0); expect(size).toBeLessThan(5e6);
+    let probe = true; try { execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); } catch { probe = false; } if (!probe) return;
+    const len: Record<string, number> = {}; for (const f of files) len[f.replace('.mp3', '')] = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(dir, f)]).toString();
+    for (const T of [CLIPS, LOOPS, ENGINES, ...Object.values(MUSIC).map((m) => m.stems as any)]) for (const [k, s] of Object.entries(T) as [string, [string, number, number]][]) expect(s[1] + s[2] + PULSE, k).toBeLessThanOrEqual(len[s[0]] + 0.001);
+  });
+  test('music: stems of a track share one loop length, 16 bars long, a whole number of samples at 44.1 and 48 kHz', () => {
+    expect(Object.keys(MUSIC).sort()).toEqual(['arena', 'menu', 'race', 'roam']);
+    for (const [k, m] of Object.entries(MUSIC)) { const L = m.stems.drums[2]; expect(L).toBeCloseTo((m.bars * 240) / m.bpm, 3); expect(m.bpm).toBeGreaterThanOrEqual(120); expect(m.bpm).toBeLessThanOrEqual(140.01); for (const s of Object.values(m.stems)) expect(Math.round((s[2] / L) * 1000) % 1000, k).toBe(0); for (const r of [44100, 48000]) expect(Math.abs(L * r - Math.round(L * r))).toBeLessThan(0.02); }
+  });
+});
+
+describe('decoder differences', () => {
+  test('finds the click wherever the decoder put it', () => {
+    for (const late of [0, 1105 / 44100, 0.05]) { const d = new Float32Array(20000), at = Math.round((PULSE + late) * 48000); for (let i = -3; i <= 3; i++) d[at + i] = 0.8 * (1 - Math.abs(i) / 4); expect(findShift(d, 48000)).toBeCloseTo(late, 3); }
+    expect(findShift(new Float32Array(20000), 48000)).toBe(0);
+  });
+});
+
+describe('voices', () => {
+  test('never more than 24, important sounds push out small ones, not the other way round', () => {
+    const { v, c } = desk(); let n = 0; for (const k of ['wood', 'plastic', 'bin', 'pole', 'concrete', 'cardboard', 'foliage', 'spark', 'debris', 'splash']) for (let i = 0; i < 4; i++) v.play(k, { x: n++ * 9 % 50, y: 0, z: (n % 5) * 9 }, 1, 1);
+    for (const k of ['ui_tap', 'chain_up', 'score_tick', 'go', 'lap', 'countdown', 'task_win', 'chain_bank']) v.play(k, null, 1, 1);
+    c.tick(0.02); expect(v.active).toBeLessThanOrEqual(MAX_VOICES); expect(c.live.length).toBeLessThanOrEqual(MAX_VOICES); expect(v.stats.refused + v.stats.stolen).toBeGreaterThan(0);
+    const before = v.log.length; v.play('explosion_big', { x: 5, y: 0, z: 0 }, 1, 1); expect(v.log.at(-1)).toBe('explosion_big'); expect(v.log.length).toBeGreaterThan(before - 1);
+    // fill the world with big things, then a spark must not get in
+    const d2 = desk(); const big = ['explosion', 'explosion_big', 'collapse', 'crash_big', 'crane_groan', 'cable_snap', 'shockwave', 'ball_hit', 'giant', 'parcel_boom']; for (const k of big) for (let i = 0; i < 3; i++) d2.v.play(k, { x: i * 9, y: 0, z: 0 }, 1.2, 1); const w = d2.v.active; expect(w).toBeGreaterThanOrEqual(MAX_VOICES - UI_VOICES - 2);
+    while (d2.v.active < MAX_VOICES - UI_VOICES) d2.v.play(big[d2.v.active % 10], { x: 40 + d2.v.active, y: 0, z: 9 * d2.v.active }, 1, 1) || expect(true).toBe(false); d2.v.play('spark', { x: 1, y: 0, z: 0 }, 1, 1); expect(d2.v.log.at(-1)).not.toBe('spark');
+  });
+  test('score and menu sounds always have room during a pile-up', () => { const { v } = desk(); for (let i = 0; i < 60; i++) v.play(['crash_big', 'explosion', 'collapse', 'glass_big'][i % 4], { x: (i * 13) % 60, y: 0, z: (i * 7) % 40 }, 1, 1); v.play('chain_bank', null, 1, 1); expect(v.log.at(-1)).toBe('chain_bank'); });
+  test('the same hit reported twice is one sound, two different hits are two', () => { const { v, c } = desk(), p = { x: 3, y: 0, z: 0 }; v.play('crash_med', p, 0.5, 1); c.tick(0.01); v.play('crash_med', { x: 3.5, y: 0, z: 0 }, 1, 1); expect(v.stats).toMatchObject({ played: 1, merged: 1 }); v.play('crash_med', { x: 40, y: 0, z: 0 }, 1, 1); expect(v.stats.played).toBe(2); });
+  test('no variation is heard twice running', () => { const { v } = desk(); for (const n of [2, 3, 5]) { let last = -1; const seen = new Set<number>(); for (let i = 0; i < 200; i++) { const k = v.pick('x' + n, n); expect(k).not.toBe(last); expect(k).toBeLessThan(n); seen.add(k); last = k; } expect(seen.size).toBe(n); } });
+  test('voices are freed when sounds end, loops when nobody asks any more', () => { const { v, c } = desk(); v.play('wood', { x: 0, y: 0, z: -3 }, 1, 1); v.play('siren', { x: 9, y: 0, z: 0 }, 1, 1); for (let i = 0; i < 100; i++) { c.tick(1 / 30); v.play('siren', { x: 9, y: 0, z: 0 }, 1, 1); v.update(); } expect(v.active).toBe(1); for (let i = 0; i < 200; i++) { c.tick(1 / 30); v.update(); } expect(v.active).toBe(0); expect(c.live.length).toBe(0); });
+  test('distance, sides and front', () => {
+    const e = ear(), o = { gain: 0, pan: 0, cut: 0, dist: 0 }, at = (x: number, z: number) => ({ ...place({ x, y: 0, z }, e, 10, 150, o) });
+    expect(at(20, 0).pan).toBeGreaterThan(0.5); expect(at(-20, 0).pan).toBeLessThan(-0.5); expect(Math.abs(at(0, -20).pan)).toBeLessThan(0.01);
+    expect(at(0, -5).gain).toBeCloseTo(1); expect(at(0, -30).gain).toBeLessThan(at(0, -15).gain); expect(at(0, -151).gain).toBe(0); expect(at(0, -100).cut).toBeLessThan(at(0, -10).cut); expect(at(0, 30).gain).toBeLessThan(at(0, -30).gain);
+  });
+  test('ticks climb a scale when they come fast', () => { for (let i = 1; i < 9; i++) expect(scale(i)).toBeGreaterThan(scale(i - 1)); expect(scale(4)).toBeCloseTo(2); });
+});
+
+describe('engine', () => {
+  test('the loops always add up to a steady level', () => { for (const v of ['muscle', 'tuner', 'diesel', 'buggy']) { const r: number[] = []; for (let i = 0; ENGINES[`${v}_on${i}`]; i++) r.push(ENGINES[`${v}_on${i}`][3]!); expect(r.length).toBeGreaterThanOrEqual(4); for (let x = r[0] * 0.8; x < r.at(-1)! * 1.15; x *= 1.02) { let p = 0; for (let i = 0; i < r.length; i++) p += blend(r, x, i) ** 2; expect(p).toBeCloseTo(1, 5); } } });
+  test('every car runs up through the gears and back down', () => {
+    for (const id of Object.keys(CAR_VOICE)) {
+      const b = new Gearbox(), d = DEFS[id]; expect(d, id).toBeTruthy(); const v = { def: d, input: { throttle: 1, brake: 0 }, fwdSpeed: 0, latSpeed: 0, speed: 0, grounded: 4, airTime: 0, drifting: false, boosting: false, wrecked: false } as unknown as Vehicle; let top = 0, flips = 0, last = 1;
+      for (let i = 0; i < 60 * 14; i++) { v.boosting = i > 600; const lim = v.boosting ? d.handling.boostSpeed : d.handling.topSpeed; v.fwdSpeed = Math.min(lim, v.fwdSpeed + (d.handling.accel * (1 - v.fwdSpeed / lim / 1.05)) / 60 * 1.4); v.speed = v.fwdSpeed; const s = b.update(v, CAR_VOICE[id], 1 / 60, 0, 0); expect(s.rpm).toBeGreaterThanOrEqual(0); expect(s.rpm).toBeLessThanOrEqual(1.05); if (s.gear !== last) flips++; last = s.gear; top = Math.max(top, s.gear); }
+      expect(top, id).toBeGreaterThanOrEqual(4); expect(flips, `${id} hunts between gears`).toBeLessThanOrEqual(top + 1);
+      v.input.throttle = 0; v.input.brake = 1; v.boosting = false; for (let i = 0; i < 300; i++) { v.fwdSpeed = Math.max(0, v.fwdSpeed - 0.4); v.speed = v.fwdSpeed; b.update(v, CAR_VOICE[id], 1 / 60, 0, 0); } expect(b.gear, id).toBe(1); expect(b.rpm).toBeLessThan(0.2);
+    }
+  });
+});
+
+describe('music mix', () => { test('more energy never makes a stem of the groove quieter, and the lead waits', () => { const a = stemMix(0, {} as any), d0 = a.drums, l0 = a.lead; const b = stemMix(1, {} as any); expect(b.drums).toBeGreaterThan(d0); expect(l0).toBe(0); expect(b.lead).toBe(1); }); });
+
+describe('game events', () => {
+  const setup = () => { const said: string[] = [], events = new Events(), g = { events, time: { now: 0, real: 1, scale: 1, frame: 0 }, playing: true, paused: false } as unknown as Game, d: Desk = { shot: (n) => said.push(n), beat: () => 0.1, listener() {}, scale() {}, engine() {}, others() {}, music: (t) => said.push('music:' + t), energy() {} }; return { said, events, w: new Wiring(g, d, () => null), g }; };
+  const car = (kind = 'player', def = 'rivet') => ({ id: kind === 'player' ? 1 : 105, kind, def: DEFS[def], pos: { x: 0, y: 0, z: 0 }, speed: 30, heavy: DEFS[def].role === 'heavy' }) as unknown as Vehicle; const O: V3 = { x: 0, y: 0, z: 0 }, N: V3 = { x: 1, y: 0, z: 0 };
+  test('harder hits make bigger sounds', () => { const { said, events } = setup(), hit = (speed: number) => { said.length = 0; events.emit('impact', { a: car(), b: car('traffic', 'sedan'), point: O, normal: N, speed, force: 1, instigator: 1 }); return said[0]; }; expect(hit(1)).toBeUndefined(); expect(hit(4)).toBe('crash_small'); expect(hit(12)).toBe('crash_med'); expect(hit(30)).toBe('crash_big'); });
+  test('every prop material has a sound', () => { for (const m of ['wood', 'metal', 'glass', 'plastic', 'concrete', 'fabric', 'plant', 'water', 'cardboard'] as const) expect(SOUNDS[propSound('thing', m, false)], m).toBeTruthy(); expect(propSound('hydrant', 'metal', false)).toBe('water_hydrant'); expect(propSound('streetlamp', 'metal', false)).toBe('pole'); expect(propSound('sign_stop', 'metal', false)).toBe('sign_clang'); });
+  test('mayhem, chain, race and truck horn', () => { const { said, events } = setup(); events.emit('mayhem', { cells: 1 }); events.emit('mayhem', { cells: 1 }); events.emit('mayhem', { cells: 3 }); events.emit('chainBank', { total: 5000, pot: 1000, mult: 5, auto: false }); events.emit('raceFinish', { v: car(), place: 5 }); events.emit('honk', { v: car('traffic', 'bus') }); expect(said).toEqual(['mayhem_cell', 'mayhem_ready', 'chain_bank', 'finish_lose', 'horn_truck']); });
+  test('a broken event never reaches the game', () => { const { events } = setup(); const w = console.warn; console.warn = () => {}; try { expect(() => events.emit('impact', {} as any)).not.toThrow(); } finally { console.warn = w; } });
+  test('music follows the mode', () => { const { said, w, g } = setup(); w.update(1 / 60, 1 / 60); (g as any).modes = { view: { mode: 'race' } }; w.update(1 / 60, 1 / 60); (g as any).playing = false; w.update(1 / 60, 1 / 60); expect(said).toEqual(['music:roam', 'music:race', 'music:menu']); });
+});
+
+test('without audio hardware everything is quiet and nothing throws', () => {
+  for (const g of [{}, { events: new Events(), time: { now: 0, real: 0, scale: 1, frame: 0 }, settings: { v: { music: 1, sfx: 1 } } }] as unknown as Game[]) {
+    const a = createAudio(g); expect(a.ready).toBe(false);
+    expect(() => { a.unlock(); a.play('crash_big', { pos: { x: 0, y: 0, z: 0 } }); a.setMusic('race'); a.setMusicEnergy(1); a.setEngine({ rpm: 1, load: 1, gear: 1, speed: 9, boost: 0, skid: 0, scrape: 0, air: false, wet: 0 }, 'muscle'); a.setOthers([]); a.setListener({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, { x: 0, y: 0, z: 0 }); a.setTimeScale(0.3); a.duck(1, 1); a.update!(0.016, 0.016, 0); a.reset!(); }).not.toThrow();
+  }
+});

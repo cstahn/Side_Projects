@@ -8,12 +8,12 @@ import type { V3, Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { clamp, smooth } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { alive, brand, chunksNear, isHero, isPlayer, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { alive, brand, chunksNear, floorAt, ghost, isHero, isPlayer, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials, pose } from '../art';
 import { Base } from './base';
 
 const T = TUNE.lovetrap, P = new THREE.Vector3(), Q = new THREE.Quaternion(), O = new THREE.Vector3(), TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0, 0));
-interface Catch { v: Vehicle; id: number; grab: number; slot: number }
+interface Catch { v: Vehicle; id: number; grab: number; slot: number; ghost: boolean }
 
 export class LoveTrap extends Base {
   readonly id = 'lovetrap' as const;
@@ -22,7 +22,7 @@ export class LoveTrap extends Base {
   private magnet: THREE.Mesh; private field: THREE.Mesh; private motes: THREE.Mesh; private lamp: LightHandle; private beat = 0;
   constructor(c: Ctx, v: Vehicle) {
     super(c, v); this.left = POWER.lovetrap.seconds; this.magnet = c.art.take('magnet'); this.field = c.art.take('hearts'); this.motes = c.art.take('heartmotes');
-    this.lamp = c.g.gfx.light(v.pos, POWER.lovetrap.color, 2.6, 16); c.g.audio.play('magnet', { pos: v.pos });
+    this.lamp = c.g.gfx.light(v.pos, POWER.lovetrap.color, 0.6, 13); c.g.audio.play('magnet', { pos: v.pos }); c.wide(v, true);
   }
   get orbiting(): number { let n = 0; for (const k of this.caught) if (k.grab >= 1) n++; return n; }
 
@@ -32,28 +32,29 @@ export class LoveTrap extends Base {
     // ---- who is in range
     if (!this.spitting) {
       if (this.tick % 6 === 1) chunksNear(g, o.pos, 22, T.chunks, this.c.art.balls, this.chunks);
-      for (const v of g.vehicles.list) if (v !== o && !this.caught.some((k) => k.v === v) && Math.hypot(v.pos.x - o.pos.x, v.pos.z - o.pos.z) < T.r && Math.abs(v.pos.y - o.pos.y) < 9) this.caught.push({ v, id: v.id, grab: 0, slot: -1 });
+      for (const v of g.vehicles.list) if (v !== o && !this.caught.some((k) => k.v === v) && Math.hypot(v.pos.x - o.pos.x, v.pos.z - o.pos.z) < T.r && Math.abs(v.pos.y - o.pos.y) < 9) this.caught.push({ v, id: v.id, grab: 0, slot: -1, ghost: false });
     }
     for (let i = this.caught.length - 1; i >= 0; i--) {
-      const k = this.caught[i], v = k.v; if (!same(g, v, k.id)) { this.caught.splice(i, 1); continue; }
+      const k = this.caught[i], v = k.v; if (!same(g, v, k.id)) { this.drop(i); continue; }
       const dx = o.pos.x - v.pos.x, dy = o.pos.y - v.pos.y, dz = o.pos.z - v.pos.z, d = Math.hypot(dx, dz) || 1, hero = isHero(v), mass = v.body.mass();
       if (k.grab < 1) {
-        if (d > T.r + 4 || this.spitting) { this.caught.splice(i, 1); continue; }
+        if (d > T.r + 4 || this.spitting) { this.drop(i); continue; }
         const free = v.boosting, close = smooth(T.r, T.near, d);
         if (free) { k.grab = Math.max(0, k.grab - 4 * dt); continue; }                                        // the counter: full throttle, no pull at all
         if (mass > T.heavy) { if (!hero) shove(g, v, dx / d * 8 * dt * close, 0, dz / d * 8 * dt * close, 0); continue; } // a tanker only leans your way
         const a = (hero ? 9 + 17 * close : 26 + 60 * close) * dt; if (!hero && d < T.r * 0.9) unhitch(g, v, by);
         v.body.applyImpulse({ x: (dx / d) * a * mass, y: 0, z: (dz / d) * a * mass }, true); if (hero) v.stun = Math.max(v.stun, 0.12 * close);
         if (!hero) { const m = v.vel; v.body.applyImpulse({ x: (o.vel.x - m.x) * 2.2 * close * dt * mass, y: 0, z: (o.vel.z - m.z) * 2.2 * close * dt * mass }, true); }
+        if (!hero && !k.ghost && d < T.near) { k.ghost = true; ghost(g, v, true); }                            // no bumping on the way in
         k.grab = d < T.near * (hero ? 0.85 : 1.15) ? k.grab + dt / (hero ? T.grabHero : T.grabPod) : Math.max(0, k.grab - dt);
         if (k.grab >= 1) {
           let heroes = 0, n = 0; for (const q of this.caught) if (q !== k && q.grab >= 1) { n++; if (isHero(q.v)) heroes++; }
-          if (n >= T.max || (hero && heroes >= T.heroes)) k.grab = 0.6; else { k.grab = 1; k.slot = this.slots++; g.vehicles.credit(v, by); g.audio.play('magnet', { pos: v.pos, vol: 0.5, rate: 1.3 + 0.1 * n }); if (isPlayer(by)) this.c.pay(by, 'NEW ADMIRER', 120, v.pos); }
+          if (n >= T.max || (hero && heroes >= T.heroes)) k.grab = 0.6; else { k.grab = 1; if (!k.ghost) { k.ghost = true; ghost(g, v, true); } k.slot = this.slots++; g.vehicles.credit(v, by); g.audio.play('magnet', { pos: v.pos, vol: 0.5, rate: 1.3 + 0.1 * n }); if (isPlayer(by)) this.c.pay(by, 'NEW ADMIRER', 120, v.pos); }
         }
         continue;
       }
       // ---- in orbit
-      if (hero && v.boosting && !this.spitting) { k.grab = 0; shove(g, v, v.fwd.x * 10, 2, v.fwd.z * 10, 0); continue; }
+      if (hero && v.boosting && !this.spitting) { k.grab = 0; if (k.ghost) { k.ghost = false; ghost(g, v, false); } shove(g, v, v.fwd.x * 10, 2, v.fwd.z * 10, 0); continue; }
       const a = this.phase + k.slot * 2.39996, R = (T.orbit + v.def.half.z * 0.35) * (0.6 + 0.4 * s), ox = Math.cos(a) * R, oz = Math.sin(a) * R, ahead = (ox * o.fwd.x + oz * o.fwd.z) / R, hgt = (5.4 - 1.2 * ahead) * (0.55 + 0.45 * s);
       const wx = o.vel.x - Math.sin(a) * R * T.w + (ox + dx) * 5, wz = o.vel.z + Math.cos(a) * R * T.w + (oz + dz) * 5, wy = o.vel.y * 0.5 + (hgt + dy) * 5; servo(v.body, wx, wy, wz, 150, dt); v.stun = Math.max(v.stun, 0.3); if (this.tick % 30 === 0) g.vehicles.credit(v, by);
       if (this.tick % 20 === i % 20) spin(v, Math.sin(a * 2) * 0.8, 0.5, Math.cos(a * 3) * 0.8);
@@ -67,14 +68,15 @@ export class LoveTrap extends Base {
     else if ((this.beat -= dt) <= 0) { this.beat = 0.46; }
   }
 
+  private drop(i: number): void { const k = this.caught[i]; if (k.ghost) ghost(this.c.g, k.v, false); this.caught.splice(i, 1); }
   again(): boolean { if (this.spitting || this.t < 0.5) return false; this.spit(); return true; }
-  private spit(): void { this.spitting = true; this.spitT = 0; for (let i = this.caught.length - 1; i >= 0; i--) if (this.caught[i].grab < 1) this.caught.splice(i, 1); this.c.g.fx.shake(0.35, this.owner.pos); }
+  private spit(): void { this.spitting = true; this.spitT = 0; for (let i = this.caught.length - 1; i >= 0; i--) if (this.caught[i].grab < 1) this.drop(i); this.c.g.fx.shake(0.35, this.owner.pos); }
   /** Machine-gun style: one car every few hundredths, aimed where you look, all the junk with the first shot. */
   private spitStep(dt: number): void {
     const { g } = this.c, o = this.owner, by = this.ownerId; this.spitT -= dt; if (this.spitT > 0) return; this.spitT = T.gap;
     if (this.chunks.length) { const r = g.rng; for (const b of this.chunks) if (alive(b)) { brand(g, b, by); b.setLinvel({ x: o.vel.x + o.fwd.x * 45 + r.range(-9, 9), y: 5 + r.range(0, 6), z: o.vel.z + o.fwd.z * 45 + r.range(-9, 9) }, true); } this.chunks.length = 0; }
     let k: Catch | null = null, best = -9; for (const q of this.caught) { const f = (q.v.pos.x - o.pos.x) * o.fwd.x + (q.v.pos.z - o.pos.z) * o.fwd.z; if (f > best) { best = f; k = q; } }
-    if (!k) { this.over = 'done'; return; } this.caught.splice(this.caught.indexOf(k), 1);
+    if (!k) { this.over = 'done'; return; } this.drop(this.caught.indexOf(k));
     const v = k.v, side = clamp((v.pos.x - o.pos.x) * o.right.x + (v.pos.z - o.pos.z) * o.right.z, -7, 7), sp = T.spit * (isHero(v) ? 0.6 : 1), fx = o.fwd.x, fz = o.fwd.z, l = Math.hypot(fx, fz) || 1;
     // meet the road about 35 m ahead: straight, a little spread out, not up into the sky
     v.body.setLinvel({ x: o.vel.x + fx / l * sp - o.right.x * side * 0.9, y: 3.2, z: o.vel.z + fz / l * sp - o.right.z * side * 0.9 }, true); g.vehicles.credit(v, by); spin(v, g.rng.range(-3, 3), g.rng.range(-3, 3), g.rng.range(-2, 2)); v.stun = Math.max(v.stun, 0.8);
@@ -86,13 +88,13 @@ export class LoveTrap extends Base {
     const o = this.owner, s = o.mods.scale; pose(o, alpha, P, Q); const pop = Math.min(1, this.t * 6), throb = 1 + 0.1 * Math.pow(0.5 + 0.5 * Math.sin(this.t * 13.6), 6), top = (o.def.half.y * 2 + 0.3) * s;
     O.set(0, top, 0.1 * s).applyQuaternion(Q).add(P); this.magnet.position.copy(O); this.magnet.quaternion.copy(Q).multiply(TILT); this.magnet.scale.setScalar(1.25 * s * pop * throb * (1 + 0.25 * Math.sin(Math.min(1, this.t * 3) * Math.PI)));
     // hearts beat on the road, pointing the way you drive
-    const y = this.c.g.world.groundY(P.x, P.z), h = Math.atan2(-o.fwd.x, -o.fwd.z), ku = dials(this.field), fade = this.spitting ? 0.35 : 1; this.field.position.set(P.x, (Number.isFinite(y) ? Math.min(y, P.y + 0.5) : P.y) + 0.07, P.z); this.field.rotation.set(0, h, 0); this.field.scale.setScalar(13); ku.uK.value = 0.85 * pop * fade;
-    this.motes.position.copy(P); dials(this.motes).uK.value = fade; this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 2.4; this.lamp.pos.z = P.z; this.lamp.intensity = 2.2 * throb * fade; void dt;
+    const y = floorAt(this.c.g, P.x, P.z, P.y), h = Math.atan2(-o.fwd.x, -o.fwd.z), ku = dials(this.field), fade = this.spitting ? 0.35 : 1; this.field.position.set(P.x, Math.min(y, P.y + 0.5) + 0.07, P.z); this.field.rotation.set(0, h, 0); this.field.scale.setScalar(11); ku.uK.value = 0.85 * pop * fade;
+    this.motes.position.copy(P); dials(this.motes).uK.value = fade; this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 2.4; this.lamp.pos.z = P.z; this.lamp.intensity = 0.55 * throb * fade; void dt;
   }
   threatens(v: Vehicle): boolean { return !this.spitting && v !== this.owner && isHero(v) && this.caught.some((k) => k.v === v && k.id === v.id); }
   end(why: EndReason): void {
-    this.c.art.put(this.magnet); this.c.art.put(this.field); this.c.art.put(this.motes); this.lamp.kill();
+    this.c.wide(this.owner, false); this.c.art.put(this.magnet); this.c.art.put(this.field); this.c.art.put(this.motes); this.lamp.kill();
     if (why === 'done' && this.thrown) this.c.pay(this.ownerId, this.heroThrown ? 'IT IS NOT YOU, IT IS ME' : this.thrown > 1 ? `LOVE BOMB x${this.thrown}` : 'BREAK-UP', 220 * this.thrown + 600 * this.heroThrown, this.owner.pos);
-    this.caught.length = 0; this.chunks.length = 0;
+    for (let i = this.caught.length - 1; i >= 0; i--) this.drop(i); this.chunks.length = 0;
   }
 }

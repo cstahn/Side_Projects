@@ -57,6 +57,18 @@ describe('the player wreck', () => {
   test('wreck() twice counts once', async () => { const L = await lab(); L.vs.wreck(L.car, 2, 'ram', 1); L.vs.wreck(L.car, 3, 'ram', 1); expect(count(L, 'wreck')).toBe(1); expect(L.car.wrecked).toBe(true); step(L, 30); }, T);
 });
 
+describe('set pieces and props', () => {
+  test('driving into a standing one is a wall hit, reported once', async () => {
+    for (const ref of [{ kind: 'setpiece', id: 'crane', instigator: 0 }, { kind: 'prop', index: 3 }] as const) {
+      const L = await lab(), v = L.car, c = box(L, 0, 2, -30, 4, 2, 1); L.p.tag(c, { ...ref } as any); L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 18, true); drive(v, { throttle: 0.3 }); step(L, 95, () => count(L, 'impact') > 0); step(L, 3); expect(count(L, 'impact')).toBe(1); expect(v.wrecked).toBe(false);
+    }
+  }, T);
+  test('being hit by a flying one wrecks you, credit to whoever dropped it', async () => {
+    const L = await lab(), v = L.car, R = L.p.R; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 0, true); const b = L.p.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-12, 1.2, 0).setLinvel(45, 0, 0)), c = L.p.world.createCollider(R.ColliderDesc.ball(1).setMass(4000).setCollisionGroups(L.p.groups(16, 0xffff)).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), b); L.p.tag(c, { kind: 'setpiece', id: 'ball', instigator: 2 });
+    step(L, 40); expect(v.wrecked).toBe(true); const w = L.log.find((x) => x.k === 'wreck')!; expect(w.e.cause).toBe('setpiece'); expect(w.e.by).toBe(2);
+  }, T);
+});
+
 describe('racers', () => {
   test('a side shove moves a rival sideways without spinning it, and slamming it into a wall wrecks it for you', async () => {
     const L = await lab(), v = L.car; box(L, 14, 4, -200, 1, 5, 600); L.vs.place(v, { x: 6, y: 0, z: 0 }, 0, 45, true); const r = L.vs.spawn('rivet', 'rival', { x: 9.4, y: 0, z: -0.5 }, 0, { id: 2, speed: 45 }) as Car; drive(r, { throttle: 0.8 }); drive(v, { throttle: 0.9, steer: 0.9 });

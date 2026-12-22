@@ -1,19 +1,20 @@
 /**
  * DEMOLITION ARENA: three minutes, no road. Damage pays, wrecks pay a lot, wrecks in a row pay more, being wrecked costs.
  * Bodywork grows back when you keep out of trouble for a few seconds, or at once with any power-up.
+ * Whoever leads has a price on his head (wrecking him pays half as much again), and small cars earn more for wrecking big ones.
  * Last half minute: double damage. Never wrecked at all: a bonus worth a wreck and a half.
  */
 import type { RunResult } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
 import { clamp, headingOf } from '../core/math';
 import { buildBowl, type Bowl } from './courses';
-import type { EventDef } from './events';
+import { tierFor, type EventDef } from './events';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
 
 export interface Fighter { id: number; name: string; color: number; v: Vehicle; score: number; wrecks: number; downs: number; row: number; rowT: number; you: boolean; downT: number; calm: number; place_: number }
 /** Arena points. Damage is paid per unit of scoring force (0..3 per hit). */
-export const PAY = { damage: 90, pod: 60, wreck: 500, heavy: 900, rowStep: 0.5, rowMax: 3, rowTime: 10, downed: 250, whole: 750, double: 30 } as const;
+export const PAY = { damage: 90, pod: 60, wreck: 500, heavy: 900, rowStep: 0.5, rowMax: 2.5, bounty: 1.5, rowTime: 10, downed: 250, whole: 750, double: 30 } as const;
 const HEAL = { wait: 4.5, rate: 0.07, power: 0.35 } as const;
 
 export class Arena implements Rules {
@@ -29,19 +30,21 @@ export class Arena implements Rules {
     g.events.on('wreck', (e) => {
       if (!on()) return; const f = this.byId.get(e.victim.id), by = this.byId.get(e.by);
       if (by && by !== f) {
-        by.wrecks++; by.row = by.rowT > 0 ? by.row + 1 : 1; by.rowT = PAY.rowTime; const k = Math.min(PAY.rowMax, 1 + (by.row - 1) * PAY.rowStep); this.pay(by, (f ? PAY.wreck : e.victim.heavy ? PAY.heavy : PAY.pod) * k);
+        by.wrecks++; by.row = by.rowT > 0 ? by.row + 1 : 1; by.rowT = PAY.rowTime; const k = Math.min(PAY.rowMax, 1 + (by.row - 1) * PAY.rowStep), top = !!f && this.order[0] === f && f.score > 1000; this.pay(by, (f ? PAY.wreck * this.pluck(by.v, f.v) * (top ? PAY.bounty : 1) : e.victim.heavy ? PAY.heavy : PAY.pod) * k); if (by.you && top) this.m.say('bounty', 'hot', 1);
         if (by.you && f && by.row >= 2) this.m.say('hatTrick', 'hot', 2, String(by.row));
       }
       if (f) { f.downs++; f.row = 0; f.rowT = 0; f.downT = 0; f.score = Math.max(0, f.score - PAY.downed); if (f.you) g.ui.tag(`-${PAY.downed}`, f.v.pos); }
     });
     g.events.on('powerupGet', (e) => { if (!on()) return; const f = this.byId.get(e.v.id); if (!f || e.v.wrecked) return; g.vehicles.repair(e.v, HEAL.power); if (f.you && e.v.health < 0.9) this.m.say('patched', 'good', 4); });
   }
+  /** Picking on somebody your own size: an armoured van gets less for squashing a hatchback than the other way round. */
+  private pluck(a: Vehicle, b: Vehicle): number { return clamp(Math.pow(b.def.handling.mass / a.def.handling.mass, 0.4), 0.55, 1.6); }
   private pay(f: Fighter, p: number): void { const n = Math.round(p * (this.double ? 2 : 1)); f.score += n; if (f.you && n >= 40) this.m.g.ui.tag(`+${n}`, f.v.pos); }
 
   begin(e: EventDef): void {
     const g = this.m.g, view = this.m.view, P = g.vehicles.player; this.e = e; if (this.src !== g.world.lanes) { this.src = g.world.lanes; this.bowl = buildBowl(g.world, e.district, 8); }
     const B = this.bowl, keys = (e.rivals ?? []).slice(0, Math.min(7, B.spawns.length - 1)); g.traffic.density = B.walled ? e.traffic : Math.max(e.traffic, 0.3);
-    this.m.place(P, B.spawns[0], 0); g.rivals.spawnGrid(keys, B.spawns.slice(1, keys.length + 1));
+    this.m.place(P, B.spawns[0], 0); (g.rivals as { tier?: string }).tier = tierFor(e, g.save.d.level); g.rivals.spawnGrid(keys, B.spawns.slice(1, keys.length + 1));
     const F = this.fighters; F.length = 0; this.byId.clear(); this.guests.length = 0; const add = (id: number, name: string, color: number, v: Vehicle, you: boolean) => { const f: Fighter = { id, name, color, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; F.push(f); this.byId.set(id, f); this.m.hold(v, v.pos.x, v.pos.z); return f; };
     this.me = add(P.id, 'You', P.paint, P, true); for (const r of g.rivals.list) add(r.id, r.name, r.color, r.vehicle, false);
     const R = g.rivals as { setArena?: (centre: V3, radius: number, walled?: boolean) => void }; R.setArena?.(B.centre, B.radius, B.walled);

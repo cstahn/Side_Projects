@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import type { IAssets, PackMesh } from '../core/contracts';
 
+/** Loads a pack from a file or an inlined data: address (some web views refuse to fetch those), unzipping if needed. */
+export async function grabPack(url: string): Promise<ArrayBuffer> {
+  let b: Uint8Array<ArrayBuffer>;
+  if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)); b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); }
+  else { const r = await fetch(url); if (!r.ok && r.status !== 0) throw new Error(`${r.status} ${url}`); b = new Uint8Array(await r.arrayBuffer()); }
+  if (b[0] !== 0x1f || b[1] !== 0x8b) return b.buffer;
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
 /** Reads the .bin packs written by tools/blender/wl.py. */
 export class Assets implements IAssets {
   private meshes = new Map<string, PackMesh>();

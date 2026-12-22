@@ -120,7 +120,7 @@ export class Touch {
   // ---------------------------------------------------------------- buttons
   private hit(x: number, y: number, was?: Set<Hold>): Set<Hold> {
     const s = new Set<Hold>(); let best: Pad | null = null, bd = 1e9;
-    for (const p of this.pads) { if (!p.use) continue; const d = Math.hypot(x - p.x, y - p.y) / p.r; if (d < 1.12) s.add(p.id); if (d < bd) { bd = d; best = p; } }
+    for (const p of this.pads) { if (!p.use) continue; const c = Math.hypot(x - p.x, y - p.y), d = c / p.r; if (c - p.r < 10 * this.L.u) s.add(p.id); if (d < bd) { bd = d; best = p; } }
     if (!s.size && best && bd < 1.75) s.add(best.id);            // close enough counts
     if (!s.size && was) return was;                               // slid off the edge: keep holding
     return s;

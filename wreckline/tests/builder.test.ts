@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+vi.setConfig({ testTimeout: 60_000 });
 import { buildMap } from '../src/world/world';
 import { area2, ccw, inPoly, inset, mat, rect, rectAt, roundCorners, triangulate, WorldBuilder } from '../src/world/builder';
 /** Every triangle must face the way its normals point, otherwise it is invisible in the game. */

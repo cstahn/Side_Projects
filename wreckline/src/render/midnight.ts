@@ -153,14 +153,14 @@ const FRAG = /* glsl */`
         vec4 t=texture(uTex,vec3(vUv,floor(vLayer+.5)));
         if(kind==${Kind.SCREEN}||kind==${Kind.CUTOUT}){
           if(t.a<.42) discard; vec3 pic=toLin(t.rgb); alb=pic*vCol;
-          if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(1.2+3.4*uNight); alb*=.35; }
+          if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(.8+1.1*uNight); alb*=.35; }
         } else {
           alb*=t.r*2.; alb=mix(alb,vCol2*(t.r*1.4+.3),t.g); gloss=max(gloss,t.a);
           if(kind==${Kind.WINDOW}){
             vec2 cell=floor(vUv*uCells[int(vLayer+.5)]); float h=hash(cell+floor(vSurf.z)*7.31+floor(vCol2.r*97.)), h2=hash(cell.yx*1.7+3.1);
             float on=step(1.-(.16+.44*vSurf.y),h)*uNight; vec3 tint=h2<.62?vec3(1.,.66,.34):(h2<.86?vec3(.62,.86,1.):mix(vec3(1.,.36,.62),vec3(.35,1.,.86),step(.93,h2)));
-            emit+=tint*t.b*on*(.55+1.5*h2*h2)*1.5; metal=t.a*.4;
-          } else emit+=mix(vCol2,vec3(1.,.8,.5),.35)*t.b*(vSurf.y*3.+.6)*(.12+.88*uNight);
+            emit+=tint*t.b*on*(.45+.9*h2*h2)*1.05; metal=t.a*.4;
+          } else emit+=mix(vCol2,vec3(1.,.8,.5),.35)*t.b*(vSurf.y*1.5+.45)*(.12+.88*uNight);
           #ifdef ROAD
             wetMask=t.a;
           #endif
@@ -182,7 +182,7 @@ const FRAG = /* glsl */`
       #ifdef PROP
         fl=vState.x;
       #endif
-      emit=vCol*vSurf.y*4.5*mix(.45,1.,uNight)*fl; }
+      emit=vCol*vSurf.y*1.9*mix(.6,1.,uNight)*fl; }
     else if(kind==${Kind.HEAD}||kind==${Kind.TAIL}){
       #if defined(CAR)||defined(POD)
         #ifdef CAR
@@ -210,12 +210,16 @@ const FRAG = /* glsl */`
       /* cars are jewellery: a soft fill from the camera side keeps their colour readable in the dark */
       light+=(vec3(.30,.32,.42)+lamp*.25)*(.35+.65*max(0.,dot(N,normalize(V+vec3(0.,.9,0.)))))*(.35+.65*uNight)*vAo;
     #endif
+    #ifdef ROAD
+      /* the road is the hero: it always has enough light of its own to read lanes, kerbs and whatever is coming */
+      light+=vec3(.30,.32,.40)*uNight*(.55+.45*smoothstep(120.,20.,distance(vW,cameraPosition)));
+    #endif
     light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
     vec3 spec=vec3(0.);
     if(uMirror<.5){
-      for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); light+=uPLc[i]*a*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
+      for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); light+=min(uPLc[i]*a,vec3(2.6))*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
       vec3 hd=vW-uHeadP.xyz; float hr=length(hd); if(uHeadP.w>0.&&hr<95.){ vec3 L=hd/hr; float side=dot(L,normalize(vec3(-uHeadD.z,0.,uHeadD.x))); float ahead=dot(L,uHeadD);
-        float cone=smoothstep(.80,.985,ahead)*(.72+.28*cos(side*14.)); float ev=(L.y-uHeadD.y); cone*=smoothstep(.16,-.02,ev); light+=uHeadC*uHeadP.w*cone*(1./(1.+hr*hr*.0028))*smoothstep(95.,45.,hr)*(max(0.,dot(N,-L))*.9+.22*max(0.,N.y))*uNight; spec+=uHeadC*cone*uHeadP.w*.0; }
+        float cone=smoothstep(.80,.985,ahead)*(.72+.28*cos(side*14.)); float ev=(L.y-uHeadD.y); cone*=smoothstep(.16,-.02,ev); light+=uHeadC*uHeadP.w*cone*(1./(1.+hr*hr*.0028))*smoothstep(95.,45.,hr)*smoothstep(-2.,16.,hr)*mix(.55,1.,step(.6,N.y))*(max(0.,dot(N,-L))*.9+.22*max(0.,N.y))*uNight; spec+=uHeadC*cone*uHeadP.w*.0; }
     }
     vec3 col=alb*light*(1.-metal*.7);
     /* reflections */
@@ -229,7 +233,7 @@ const FRAG = /* glsl */`
           uvR.x+=jag*mix(.030,.008,pud)*(1.+uRain); float up=.012*clamp(10./max(d,4.),.1,1.);
           vec3 soft=texture2D(uReflB,uvR+vec2(0.,-up)).rgb*1.25, sharp=texture2D(uRefl,uvR+vec2(0.,jag*.01)).rgb; rf=mix(soft,sharp,.12+.6*pud);
         } else rf=envAt(vW,normalize(R+vec3((hash(floor(vW.xz*9.))-.5)*.12,0.,0.)),.35);
-        float F=.05+.95*pow(1.-nv,3.2); col=col*(1.-F*w*.55)+rf*F*w*1.25+lamp*alb*0.;
+        float F=.05+.95*pow(1.-nv,3.2); rf=rf/(1.+max(rf.r,max(rf.g,rf.b))*.5); rf=mix(vec3(dot(rf,vec3(.3,.55,.15))),rf,.8); col=col*(1.-F*w*.35)+rf*F*w*.62;
         if(uRain>.05){ vec2 rc=floor(vW.xz*2.6); float ph=fract(uTime*1.7+hash(rc)*7.); vec2 o=fract(vW.xz*2.6)-.5-(vec2(hash(rc+3.),hash(rc+9.))-.5)*.5; float ring=smoothstep(.05,.0,abs(length(o)-ph*.38))*(1.-ph); col+=(uSkyHor+lamp*.7)*ring*uRain*.35*smoothstep(38.,8.,distance(vW,cameraPosition)); }
       }
     #else

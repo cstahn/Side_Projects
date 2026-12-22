@@ -3,7 +3,7 @@
  *
  *  - The player's button is read here (input action 'powerup'); nobody else has to do anything. Press again while LOVE TRAP or BALL & PAIN runs
  *    to spit or to let go of the ball early.
- *  - Rivals: they use their items by themselves (`autoRivals`), or a driver can ask `wantsToUse(v)` and call `use(v)`. `threat(v)` tells a driver what
+ *  - Rivals: they use their items by themselves and know most counters (`autoRivals`; it bends their input a little, after the driver AI), or a driver can ask `wantsToUse(v)` and call `use(v)`. `threat(v)` tells a driver what
  *    is after it and which counter works; `pickups.nearest(...)` finds a capsule to steer for.
  *  - Modifiers in `vehicle.mods` are owned by this module: every step they start at 1 and each running effect multiplies its share in.
  *    So nothing ever has to be undone, whatever order things end in.
@@ -14,7 +14,7 @@ import type { Game, IPowerups, PowerupInfo } from '../core/contracts';
 import type { ActorId, V3, Vehicle } from '../core/types';
 import { PLAYER } from '../core/types';
 import { Art } from './art';
-import { goodMoment } from './brain';
+import { counter, goodMoment, type Nerves } from './brain';
 import { isPower, POWER, type PowerDef, type PowerId } from './defs';
 import { isHero, same, type Ctx, type Effect, type EndReason } from './kit';
 import { Pickups, roll, type Pad } from './pickups';
@@ -46,7 +46,7 @@ export const wantsToUse = (g: Game, v: Vehicle): boolean => (g.powerups as Parti
 
 class PowerupSystem implements Powerups {
   readonly id = 'powerups'; readonly defs = POWER; readonly effects: Effect[] = []; readonly pickups: Pickups; autoRivals = true;
-  readonly art: Art; private c: Ctx; private pocket = new Map<Vehicle, Pocket>(); private touched = new Set<Vehicle>(); private tick = 0; private hinted = ''; private giftT = 0; private warmed = false;
+  readonly art: Art; private c: Ctx; private pocket = new Map<Vehicle, Pocket>(); private touched = new Set<Vehicle>(); private tick = 0; private hinted = ''; private giftT = 0; private warmed = false; private far = 0; private mine = false;
 
   constructor(private g: Game) {
     this.art = new Art(g); const self = this;
@@ -54,6 +54,7 @@ class PowerupSystem implements Powerups {
       g, art: this.art, now: 0, effects: this.effects,
       mod(v) { if (!self.touched.has(v)) { self.touched.add(v); clean(v); } return v.mods; },
       pay(by, label, points, pos, mult) { if (by === PLAYER && points > 0) g.score.action('powerup', label, Math.round(points), { pos, mult }); },
+      wide(v, on) { if (v !== g.vehicles.player) return; self.far += on ? 1 : -1; const k = g.camera; if (!k) return; if (self.far > 0 && k.mode === 'chase') { k.mode = 'far'; self.mine = true; } else if (self.far <= 0) { self.far = 0; if (self.mine && k.mode === 'far') k.mode = 'chase'; self.mine = false; } },
       say(v, text, sub, tone) { if (v.kind === 'player') g.ui.callout(text, sub, tone); },
     };
     this.pickups = new Pickups(g, (v, p) => this.collect(v, p)); this.art.root.add(this.pickups.mesh);
@@ -75,7 +76,7 @@ class PowerupSystem implements Powerups {
     this.pocket.set(v, { id: v.id, power: p, t: this.c.now, eager: 0 }); this.g.events.emit('powerupGet', { v, id: p.id });
   }
   private collect(v: Vehicle, p: Pad): boolean {
-    if (this.slot(v)) return false; this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, c = POWER[p.id].color; this.art.flash.star(at, 6, c, 1.3); this.g.fx.burst('confetti', at, { color: c, power: 1.2, count: 22, vel: v.vel }); this.g.gfx.light(at, c, 4, 16, 0.35); if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
+    if (this.slot(v)) return false; this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, c = POWER[p.id].color; this.art.flash.star(at, 6, c, 1.3); this.g.fx.burst('confetti', at, { color: c, power: 1.2, count: 22, vel: v.vel }); this.g.gfx.light(at, c, 0.8, 11, 0.3); if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
   }
   /** The sponsor likes what it sees. */
   private gift(to: ActorId, chance: number, pos: V3): void {
@@ -112,6 +113,15 @@ class PowerupSystem implements Powerups {
       else for (const e of this.effects) if (e instanceof LoveTrap && e.owner === v && !e.over && e.orbiting >= 3 && e.t > 2 && g.rng.chance(0.3)) e.again();
     }
   }
+  private nerves = new Map<ActorId, Nerves>();
+  /** Rivals know the counters too. Most of them. Most of the time. */
+  private dodge(dt: number): void {
+    if (!this.effects.length) { if (this.nerves.size) this.nerves.clear(); return; }
+    for (const v of this.g.vehicles.list) {
+      if (v.kind !== 'rival' || v.wrecked) continue; let e: Effect | null = null; for (const x of this.effects) if (!x.over && (x.id === 'hotpotato' || x.id === 'lovetrap' || x.id === 'spincycle') && x.threatens!(v)) { e = x; break; }
+      if (!e) { this.nerves.delete(v.id); continue; } let n = this.nerves.get(v.id); if (!n) this.nerves.set(v.id, (n = { id: '', clever: false, wait: 0 })); counter(this.g, v, e.id, e instanceof SpinCycle ? e.pos : e.owner.pos, n, dt);
+    }
+  }
   private warn(): void { const { g } = this, p = g.vehicles.player, t = p && g.playing && !p.wrecked ? this.threat(p) : null, text = t ? POWER[t.id].warn : ''; if (text !== this.hinted) { if (text || this.hinted) g.ui.hint(text || null); this.hinted = text; } }
 
   // ---------------------------------------------------------------- hooks
@@ -119,7 +129,7 @@ class PowerupSystem implements Powerups {
     const { g } = this, c = this.c; c.now += dt; this.tick++; this.giftT -= dt; if (!this.warmed) { this.warmed = true; this.art.warm(); }
     for (const v of this.touched) clean(v); this.touched.clear();
     if (g.playing && g.input.pressed('powerup')) this.use(g.vehicles.player);
-    if (this.autoRivals && g.playing && this.tick % 15 === 0) this.rivals();
+    if (this.autoRivals && g.playing) { if (this.tick % 15 === 0) this.rivals(); this.dodge(dt); }
     for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); }
     this.sweep(); this.pickups.fixed(dt); if (this.tick % 10 === 0) this.warn(); if (this.tick % 120 === 0) for (const v of this.pocket.keys()) this.slot(v);
   }
@@ -128,7 +138,7 @@ class PowerupSystem implements Powerups {
   private sweep(): void { for (let i = this.effects.length - 1; i >= 0; i--) if (this.effects[i].over) this.finish(i, this.effects[i].over!); }
   private finish(i: number, why: EndReason): void { const e = this.effects[i]; this.effects.splice(i, 1); e.end(why); if (why !== 'reset') this.g.events.emit('powerupEnd', { v: e.owner, id: e.id }); }
   cancel(v?: Vehicle): void { for (let i = this.effects.length - 1; i >= 0; i--) if (!v || this.effects[i].owner === v) this.finish(i, 'reset'); if (!v) this.pocket.clear(); else this.pocket.delete(v); }
-  reset(): void { for (let i = this.effects.length - 1; i >= 0; i--) this.finish(i, 'reset'); for (const v of this.touched) clean(v); this.touched.clear(); this.pocket.clear(); this.art.flash.clear(); this.pickups.reset(); this.giftT = 0; if (this.hinted) { this.hinted = ''; this.g.ui.hint(null); } }
+  reset(): void { for (let i = this.effects.length - 1; i >= 0; i--) this.finish(i, 'reset'); for (const v of this.touched) clean(v); this.touched.clear(); this.pocket.clear(); this.nerves.clear(); this.art.flash.clear(); this.pickups.reset(); this.giftT = 0; if (this.hinted) { this.hinted = ''; this.g.ui.hint(null); } }
 }
 const A: { info: PowerupInfo; left: number } = { info: POWER.slammer, left: 0 }, TH: Threat = { id: 'slammer', counter: '', from: 0, left: 0 };
 const clean = (v: Vehicle): void => { const m = v.mods; m.mass = m.scale = m.ram = m.bounce = m.gravity = 1; };

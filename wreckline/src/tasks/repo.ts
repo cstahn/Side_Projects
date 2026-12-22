@@ -2,7 +2,7 @@ import type { EventMap, V3, Vehicle } from '../core/types';
 import { clamp, headingOf } from '../core/math';
 import { Tint } from './gear';
 import { Job, onCar, roofOf, type Finish, type Kit } from './job';
-import { laneFor, LaneDriver, roadPoint, shove, steerTo } from './road';
+import { laneFor, LaneDriver, roadPoint, shove, steerTo, Trail } from './road';
 
 const P: V3 = { x: 0, y: 0, z: 0 }, A: V3 = { x: 0, y: 0, z: 0 }, B: V3 = { x: 0, y: 0, z: 0 };
 class Truck {
@@ -11,20 +11,22 @@ class Truck {
   /** Follow the player's own tracks until close, then go for the rear bumper. */
   chase(k: Kit, dt: number, skill: number, t: number): void {
     const g = k.g, v = this.v, p = g.vehicles.player, dx = p.pos.x - v.pos.x, dz = p.pos.z - v.pos.z, d = Math.hypot(dx, dz), T = k.trail; let want = 47 + 8 * skill, tx = p.pos.x, tz = p.pos.z;
-    const side = this.slot === 0 ? 0 : this.slot === 1 ? -2.9 : this.slot === 2 ? 2.9 : 0, behind = this.slot === 3 ? 13 : 5.2;
-    if (d < 40) {
+    const line = clamp((v.fwd.x * p.fwd.x + v.fwd.z * p.fwd.z - 0.75) * 5, 0, 1), side = (this.slot === 1 ? -2.9 : this.slot === 2 ? 2.9 : 0) * line, behind = this.slot === 3 ? 13 : 5.2; // flank on the straights, single file through corners
+    const away = (dx * p.fwd.x + dz * p.fwd.z) / (d || 1), onHim = T.count < 3 || d < 15 || (d < 42 && (away > 0.86 || away < -0.4)); let corner = 99;
+    if (onHim) {
       this.crumb = -1; const lead = clamp(d / 40, 0, 0.6); tx += p.vel.x * lead - p.fwd.x * (d < 22 ? behind : 0) + p.right.x * side; tz += p.vel.z * lead - p.fwd.z * (d < 22 ? behind : 0) + p.right.z * side;
-      want = Math.min(want + 6, Math.max(9, p.speed + clamp((d - behind - 1.5) * 0.7, -7, 13)));
+      want = Math.min(want + 8, Math.max(9, p.speed + clamp((d - behind - 1.5) * 0.7, -7, 15)));
     } else {
-      if (this.crumb < T.oldest || this.crumb < 0) this.crumb = T.nearest(v.pos); let hop = 0;
+      if (this.crumb < T.oldest || (this.n & 15) === 0) this.crumb = Math.max(this.crumb, T.nearest(v.pos)); let hop = 0;
       while (this.crumb >= 0 && this.crumb < T.n - 1 && hop++ < 12) { T.get(this.crumb, P); if (Math.hypot(P.x - v.pos.x, P.z - v.pos.z) > 9 + v.speed * 0.3) break; this.crumb++; }
       if (this.crumb >= 0 && this.crumb < T.n) { T.get(this.crumb, P); tx = P.x; tz = P.z; }
-      if (t < 9) want += 9; // they arrive in a hurry
+      for (let i = 0; i < 9; i++) { const c = T.corner(this.crumb - 1 + i, v.def.handling.grip * 0.9); if (c < 90) corner = Math.min(corner, Math.sqrt(c * c + 2 * 17 * Math.max(0, i - 1) * Trail.GAP)); } // brake in time for the bend
+      want = Math.min(want + (t < 9 ? 9 : 3), Math.max(26, p.speed + 14)); /* they arrive in a hurry */ want = Math.min(want, Math.max(13, corner));
     }
     if ((this.n++ & 7) === 0) { this.sep = 0; for (const o of g.vehicles.list) { if (o === v || o === p) continue; const ox = o.pos.x - v.pos.x, oz = o.pos.z - v.pos.z, al = ox * v.fwd.x + oz * v.fwd.z, la = ox * v.right.x + oz * v.right.z; if (al > -2 && al < 6 + v.speed * 0.6 && Math.abs(la) < 2.9) this.sep = la > 0 ? -0.45 : 0.45; } }
-    const e = Math.abs(steerTo(v, tx, tz)); v.input.steer = clamp(v.input.steer + this.sep, -1, 1); if (e > 0.45) want = Math.min(want, e > 1.1 ? 10 : 23);
+    const e = Math.abs(steerTo(v, tx, tz)); v.input.steer = clamp(v.input.steer + this.sep, -1, 1); if (e > 0.4) want = Math.min(want, e > 1.1 ? 13 : e > 0.7 ? 20 : 28);
     if (this.hooked) want = Math.max(5, p.speed - 9);
-    v.input.throttle = v.speed < want ? 1 : 0; v.input.brake = v.speed > want + 3 ? clamp((v.speed - want) / 8, 0.2, 1) : 0; if (want > 50 && v.fwdSpeed > 44 && v.fwdSpeed < want && e < 0.3) shove(g, v, 6, dt);
+    v.input.throttle = v.speed < want ? 1 : 0; v.input.brake = v.speed > want + 3 ? clamp((v.speed - want) / 8, 0.2, 1) : 0; if (d > 13 && v.fwdSpeed > 6 && v.fwdSpeed < want - 1 && e < 0.5 && !this.hooked) shove(g, v, v.fwdSpeed > 48 ? 7 : 4.5 + 5 * skill, dt);
   }
 }
 
@@ -54,13 +56,13 @@ export class Repo extends Job {
       const v = t.v; if (!this.k.mine(v)) { t.state = 'out'; this.shaken++; continue; }
       if (t.kill && !v.wrecked) g.vehicles.wreck(v, 1, t.kill === 2 ? 'wall' : 'ram', 1.7); t.kill = 0; t.hitT -= dt; t.rest -= dt;
       if (v.wrecked) { this.out(t, true); continue; }
-      const d = this.near(v.pos); t.far = d > 112 ? t.far + dt : 0; if (t.far > 2) { this.out(t, false); continue; }
+      const d = this.near(v.pos); t.far = d > 125 ? t.far + dt : 0; if (t.far > 2) { this.out(t, false); continue; }
       left++; if (d < cd) { cd = d; close = t; } t.chase(this.k, dt, this.skill, this.t); if (t.hooked) hook = t;
     }
     if (hook) this.tow(hook, dt);
     else for (const t of this.trucks) {
       if (t.state === 'out' || t.rest > 0) continue; const d = this.near(t.v.pos), dv = Math.hypot(me.vel.x - t.v.vel.x, me.vel.z - t.v.vel.z);
-      t.charge = d < 9.5 && dv < 13 && !me.wrecked && Math.abs(me.pos.y - t.v.pos.y) < 2.5 ? t.charge + dt / (1.35 - 0.45 * this.skill) : Math.max(0, t.charge - dt * 0.8);
+      t.charge = d < 11 && dv < 14 && !me.wrecked && Math.abs(me.pos.y - t.v.pos.y) < 2.5 ? t.charge + dt / (1.2 - 0.45 * this.skill) : Math.max(0, t.charge - dt * 0.45);
       if (t.charge >= 1) { t.hooked = true; t.snap = 0; t.charge = 0; this.everHooked = true; g.audio?.play('hook', { pos: me.pos }); g.fx?.shake(0.3, me.pos); g.ui?.callout('HOOKED', 'Boost to snap the cable!', 'bad'); break; }
     }
     this.view.progress = this.shaken + this.broke; this.view.target = close?.v.pos;
@@ -86,7 +88,7 @@ export class Repo extends Job {
   override impact(e: EventMap['impact']): void {
     for (const t of this.trucks) {
       const v = t.v; if (t.state === 'out' || (e.a !== v && e.b !== v) || t.hitT > 0) continue; let cut = 0, how: 1 | 2 = 1;
-      if (this.byMe(e, v)) cut = e.a === this.me ? e.force * (0.62 - 0.2 * this.skill) : e.force * 0.16; else if (!e.b) { cut = Math.max(0, e.force - 0.55) * 0.75; how = 2; } else if (e.force > 1.3) cut = 0.22;
+      if (this.byMe(e, v)) cut = e.a === this.me ? e.force * (0.62 - 0.2 * this.skill) : e.force * 0.16; else if (this.t < 2.5) continue; else if (!e.b) { cut = Math.max(0, e.force - 0.8) * 0.8; how = 2; } else if (e.force > 1.3) cut = 0.22;
       if (cut <= 0.02) continue; t.hitT = 0.3; t.hp -= cut; if (e.force > 0.8 && t.hooked) { t.hooked = false; t.rest = 3; } if (t.hp <= 0) t.kill = how;
     }
   }

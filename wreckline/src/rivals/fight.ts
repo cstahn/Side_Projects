@@ -84,9 +84,9 @@ export class Fight {
           if (near && Math.abs(goalX) > room + 0.5) { this.side = this.side > 0 ? -1 : 1; goalX = his + this.side * (wide + PIT_GAP); }
           else if (!near) { const out = r.turnsTo; if (out && Math.abs(his - out * (wide + PIT_GAP)) < room) this.side = out > 0 ? -1 : 1; else if (Math.abs(goalX) > room) this.side = his > 0 ? -1 : 1; } // from the outside of the next bend, if there is road
           v.rig.indicator = this.side > 0 ? -1 : 1; const ex = goalX - mine, es = this.ds - goalDs;
-          p.hold = near && (r.toCorner > 6 || this.calm > 0.12) ? goalX : NaN; p.bite = 1.6; p.cap = Math.max(8, o.speed + clamp(es * 1.15, -7, 13)); r.wantBoost = es > 5 && r.straight > 25;
+          p.hold = near && (r.toCorner > 6 || this.calm > 0.12) ? goalX : NaN; p.bite = 1.6; p.cap = Math.max(8, o.speed + clamp(es * 1.15, -7, 13)); r.wantBoost = es > 4 && r.straight > 25;
           this.calm = Math.abs(es) < 1.35 && Math.abs(ex) < 0.7 ? this.calm + dt : Math.max(0, this.calm - dt);
-          const corner = r.toCorner < o.speed * 1.5, ready = this.calm > 0.3; if (ready && (corner || this.pt > 2.4 + r.d.patience * 1.4)) { this.next(); break; }
+          const corner = r.toCorner > 2 && r.toCorner < o.speed * 1.5, ready = this.calm > 0.3; if (ready && (corner || (this.pt > 2.4 + r.d.patience * 1.4 && r.toCorner > 40))) { this.next(); break; }
           if (this.t > 10 + r.d.patience * 14) this.stop(3);
         } else if (this.phase === 1) { // the tap: one clean diagonal through the back wheel, and stay in it for a breath
           p.hold = his - this.side * 2.4; p.bite = 3.4; p.cap = o.speed + 3; r.wantBoost = false; if (this.landed) this.calm += dt; else this.calm = 0; if (this.calm > 0.16 || this.pt > 0.9) this.next();
