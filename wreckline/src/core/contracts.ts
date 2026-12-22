@@ -282,7 +282,7 @@ export interface IPowerups extends GameSystem {
   use(v: Vehicle): boolean;
 }
 export interface TaskView { id: string; title: string; hint: string; progress: number; goal: number; timeLeft: number; target?: V3 }
-export interface ITasks extends GameSystem { readonly current: TaskView | null; offer(id?: string): void; cancel(): void; enabled: boolean }
+export interface ITasks extends GameSystem { readonly current: TaskView | null; offer(id?: string): void; cancel(): void; enabled: boolean; readonly collect?: unknown }
 export interface Standing { id: ActorId; name: string; color: number; place: number; score: number; you: boolean; out: boolean; gap?: number }
 export interface ModeView {
   mode: ModeId; title: string; phase: 'intro' | 'countdown' | 'play' | 'outro' | 'results';
@@ -299,6 +299,8 @@ export interface RaceView {
   /** Slipstream: 0..1 charging, then seconds the free turbo stays ready. */ slip: number; slipReady: number;
   /** Burnout start, 0..1, only during the countdown. */ rev: number;
   /** Pursuit heat 0..3 and how close you are to losing them 0..1. */ heat: number; escape: number;
+  /** Driving away from the next checkpoint for more than about 1.5 s: big TURN AROUND, red arrow. */ wrongWay?: boolean;
+  /** The winner is in: seconds left to finish. Shown as FINISH IN 0:29, never instead of the race clock. null = not running. */ finishIn?: number | null;
   /** Area the race map should show. */ bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 export interface CrashView {
@@ -310,8 +312,13 @@ export interface CrashView {
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
+/** Where the player chose to go (tapped on the map or in a list). Guided there by arrow and route line until arrival or cancel. */
+export interface Goal { kind: 'site' | 'race' | 'place' | 'find' | 'rival' | 'point'; id: string; name: string; pos: V3 }
 export interface IModes extends GameSystem {
   readonly view: ModeView;
+  /** The player's own goal in the open city. It survives crash runs, duels, resets and a trip through the pause menu. */
+  readonly goal?: Goal | null; setGoal?(g: Goal | null): void;
+  /** After an event or crash: back to the same free roam, with its score and place kept. */ driveOn?(): void;
   start(mode: ModeId, eventId?: string): void;
   stop(): void;
   readonly result: RunResult | null;
