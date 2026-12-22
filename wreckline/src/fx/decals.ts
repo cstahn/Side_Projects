@@ -23,7 +23,7 @@ const FRAG = /* glsl */`
   void main(){
     float r=length(vQ), a=0.; vec3 c=vec3(0.); float left=1.-vT;
     if(vK==${D.SKID}){ float n=texture2D(tPuff,vec2(vQ.x*.12+vS,vQ.y*.07+vS*3.)).b; float x=abs(vQ.x); float tread=.72+.28*smoothstep(.25,.5,abs(fract(x*2.5)-.5)); a=smoothstep(1.,.72,x)*(.45+.75*n)*tread*vA*min(1.,left*2.2)*(1.-vHz.a); a=min(a,.86); c=vec3(.004,.004,.007)*a; }
-    else if(vK==${D.RING}){ if(r>1.) discard; float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.32+vS,.2+vT*.15)).b; float e=smoothstep(.70,.965,r)*smoothstep(1.,.97,r); c=vC*(e*e*e*(.35+1.7*n)+.10*smoothstep(.55,.95,r)*smoothstep(1.,.95,r)*n)*left*left*vA*(1.-vHz.a); }
+    else if(vK==${D.RING}){ if(r>1.) discard; float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.32+vS,.2+vT*.15)).b; float e=smoothstep(.80,.972,r)*smoothstep(1.,.975,r); c=vC*(e*e*e*(.35+1.7*n)+.10*smoothstep(.55,.95,r)*smoothstep(1.,.95,r)*n)*left*left*vA*(1.-vHz.a); }
     else if(vK==${D.DUSTRING}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.23+vS).b; a=smoothstep(.45,.88,r)*smoothstep(1.,.80,r)*smoothstep(.25,.85,n)*left*left*vA*.5; c=vC*min(vL,vec3(2.2))*a*.5; }
     else if(vK==${D.SCORCH}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.21+vS).b, m=texture2D(tPuff,vQ*.47-vS).b; float e=smoothstep(1.,.25,r+(n-.5)*.9); a=e*.88*vA*min(1.,left*3.)*(1.-vHz.a); c=vec3(.006,.005,.008)*a; float hot=max(0.,1.-vT*13.); c+=vec3(1.5,.27,.03)*pow(m,5.)*e*3.2*hot*vA; }
     else { if(r>1.) discard; float e=smoothstep(.55,.9,r)*smoothstep(1.,.9,r)+.5*smoothstep(.2,.45,r)*smoothstep(.6,.45,r); c=(vL*.35+vec3(.02,.025,.05))*e*left*vA; }
