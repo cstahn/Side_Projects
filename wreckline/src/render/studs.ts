@@ -19,7 +19,7 @@ const VERT = /* glsl */`
     vec4 c=viewMatrix*vec4(iS.xyz,1.); float d=-c.z; vec3 h=iS.xyz-uHeadP.xyz; float r=length(h), k=uHeadP.w*uNight*smoothstep(.30,.80,dot(h/max(r,.01),uHeadD)), way=mod(iS.w,10.)-1.; if(way>-.5&&dot(h.xz,vec2(sin(way),cos(way)))<0.) k*=.22;
     k*=smoothstep(5.,20.,r)*(1.-smoothstep(230.,${RANGE}.,r))*exp(-pow(d*uFogDen,1.25)*.34)*mix(.75,1.1,smoothstep(20.,120.,r))*min(1.25,.35+.65*uSee);
     float s=max(.085,d*.0040/projectionMatrix[1][1]); /* never smaller than about one point on the phone */
-    vQ=position.xy*2.; vC=(iS.w<9.5?vec3(1.02,1.10,1.20):vec3(1.75,.86,.14))*k; c.xy+=position.xy*2.*s*vec2(1.25,1.); c.y+=s*.85; c.xyz*=1.-min(.25,d*.01)/max(d,.1); gl_Position=(k<.02||d<1.)?vec4(2.,2.,2.,1.):projectionMatrix*c;
+    vQ=position.xy*2.; vC=(iS.w<9.5?vec3(1.02,1.10,1.20):vec3(1.90,1.12,.17))*k; c.xy+=position.xy*2.*s*vec2(1.25,1.); c.y+=s*.85; c.xyz*=1.-min(.25,d*.01)/max(d,.1); gl_Position=(k<.02||d<1.)?vec4(2.,2.,2.,1.):projectionMatrix*c;
   }`;
 const FRAG = /* glsl */`varying vec2 vQ; varying vec3 vC; void main(){ float a=1.-smoothstep(.55,1.,length(vQ)); if(a<.01) discard; gl_FragColor=vec4(vC*a,1.); }`;
 
