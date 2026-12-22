@@ -17,6 +17,7 @@ import { boxShip, freighter, market, maze, quayside, railYard, rowsOfBoxes, stsL
 import { breakers, bridgeFrame, depot, dryDockYard, flareStack, harbour, saltWorks } from './rustwater-south';
 import { streetside } from './rustwater-street';
 import type { DistrictModule } from './index';
+import { guideRow } from './guide';
 
 /** Driveways, jump lines, alley mouths: x, z, width along x, depth along z. No lamps and no street furniture here. */
 const CLEAR: [number, number, number, number][] = [
@@ -47,12 +48,12 @@ export const rustwater: DistrictModule = {
 /** Lights at the crossings, guide signs over the roads, big adverts on roofs: what a driver looks for from far away. */
 function overhead(b: WorldBuilder, kit: Kit, own: Own): void {
   for (const j of own.junctions) if (j.signal >= 0) for (const a of j.arms) { if (!a.lanesIn.length) continue; const rx = a.left.x - a.pos.x, rz = a.left.z - a.pos.z, l = Math.hypot(rx, rz); put(b, 'trafficlight', a.left.x + (rx / l) * 1.1, a.left.z + (rz / l) * 1.1, Math.atan2(-a.dir.x, -a.dir.z)); } // left looking out = right driving in
-  const sign = (x: number, z: number, heading: number, w: number, pics: AtlasRect[]) => b.at(x, Y, z, heading, () => {
+  const sign = (x: number, z: number, heading: number, w: number, names: readonly string[]) => b.at(x, Y, z, heading, () => {
     for (const s of [-1, 1]) b.box((s * w) / 2, 0, 0, 0.55, 7.6, 0.55, RW.craneDark, { solid: 'wall', aoBase: 0.6 }); for (const k of [6.5, 7.5]) b.beam(-w / 2, k, 0, w / 2, k, 0, 0.28, RW.craneDark); b.det(() => { for (let i = 0; i < 9; i++) b.beam(-w / 2 + (i * w) / 9, i % 2 ? 6.5 : 7.5, 0, -w / 2 + ((i + 1) * w) / 9, i % 2 ? 7.5 : 6.5, 0, 0.12, Look.metal); });
-    pics.forEach((p, i) => { const c = (0.5 - (i + 0.5) / pics.length) * (w - 2), W = Math.min(8.4, (w - 3) / pics.length), h = W / 4; b.box(c, 7 - h / 2 - 0.08, -0.32, W + 0.16, h + 0.16, 0.12, Look.metalDark, { bottom: true }); b.sign(c + W / 2, -0.4, c - W / 2, -0.4, 7 - h / 2, 7 + h / 2, Screen.guide, p); }); b.lamp({ x: 0, y: 6.2, z: -2, color: 0xdfe8ff, intensity: 0.5, radius: 13, halo: 0 });
+    guideRow(b, kit, x, Y, z, heading, w, names, 7); b.lamp({ x: 0, y: 6.2, z: -2, color: 0xdfe8ff, intensity: 0.5, radius: 13, halo: 0 });
   });
-  const G = Pics.guide, E = -Math.PI / 2, W = Math.PI / 2; // heading = the way the sign looks; drivers come from there
-  sign(-618, -8, W, 23, [G.glasshouse, G.candy]); sign(-760, -206, W, 23, [G.redrock, G.glasshouse]); sign(-640, 650, W, 23, [G.candy]); sign(-618, 441, W, 23, [G.glasshouse, G.candy]); sign(-586, 443, E, 23, [G.rustwater]); sign(-600, -8, E, 23, [G.rustwater]); sign(QX, 421, Math.PI, 27, [G.redrock, G.glasshouse]);
+  const E = -Math.PI / 2, W = Math.PI / 2; // heading = the way the sign looks; drivers come from there
+  sign(-618, -8, W, 23, ['GLASSHOUSE', 'CANDY']); sign(-760, -206, W, 23, ['REDROCK', 'GLASSHOUSE']); sign(-640, 650, W, 23, ['CANDY']); sign(-618, 441, W, 23, ['GLASSHOUSE', 'CANDY']); sign(-586, 443, E, 23, ['RUSTWATER']); sign(-600, -8, E, 23, ['RUSTWATER']); sign(QX, 421, Math.PI, 27, ['REDROCK', 'GLASSHOUSE']);
   kit.billboard(-630, Y + 14.6, -39, Math.PI, 16, 8, Pics.billboards[6], { legs: 3.4 }); kit.billboard(-816, Y + 13, 394, 0, 15, 7.5, Pics.billboards[1], { legs: 4 }); kit.billboard(-823, Y + 23.5, 631, Math.PI, 18, 9, Pics.billboards[7], { legs: 4.5 }); kit.billboard(-640, Y + 11.6, 333, Math.PI, 13, 6.5, Pics.billboards[4], { legs: 3 }); kit.billboard(-633, Y + 13.4, -178, 0, 15, 7.5, Pics.billboards[2], { legs: 3 });
 }
 /** Small things in loose groups a car's width beside the asphalt, where a late braker will find them. */

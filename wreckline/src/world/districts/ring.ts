@@ -27,7 +27,6 @@ import { RAMP, ringData } from './ring-data';
 const NODES = new Set(RING.map((n) => n.id)), ROADS = new Set(LEGS.map((l) => l.id));
 /** Metres from the leg's first node. The tunnel, breaks in the barriers, gaps in the middle, roadworks. */
 interface Plan { tunnel?: Range; weak: { s: number; w: number; side: 1 | -1; ramp?: boolean }[]; open: Range[]; works: { s: number; side: 1 | -1 }[]; signs: { s: number; ahead: string[]; back: string[] }[]; neon: 'cyan' | 'magenta' | 'sodium' | 'violet' | 'green' }
-const G = Pics.guide, guide: Record<string, readonly [number, number, number, number]> = { GLASSHOUSE: G.glasshouse, RUSTWATER: G.rustwater, REDROCK: G.redrock, CANDY: G.candy };
 export const PLAN: Record<string, Plan> = {
   'ring-dockview': { weak: [{ s: 262, w: 18, side: 1 }], open: [[150, 178]], works: [{ s: 96, side: -1 }], signs: [{ s: 282, ahead: ['REDROCK'], back: ['RUSTWATER'] }], neon: 'green' },
   'ring-north': { weak: [{ s: 292, w: 20, side: 1, ramp: true }], open: [[120, 145], [230, 258]], works: [{ s: 300, side: -1 }], signs: [{ s: 90, ahead: ['GLASSHOUSE'], back: ['RUSTWATER'] }, { s: 210, ahead: ['GLASSHOUSE', 'REDROCK'], back: ['KEEP UP'] }], neon: 'cyan' },
@@ -91,13 +90,14 @@ function buildLeg(b: WorldBuilder, kit: Kit, g: LaneGraph, s: RoadSegment, leg: 
   // edges
   const taken = [...raised, ...(P.tunnel ? [[P.tunnel[0] - 2, P.tunnel[1] + 2] as Range] : [])];
   guardRail(b, pts, hw + 0.25, [...taken, ...breaks(1), ...overlaps(g, s, pts, hw + 0.25)]); guardRail(b, pts, -hw - 0.25, [...taken, ...breaks(-1), ...overlaps(g, s, pts, -hw - 0.25)]);
-  centreBarrier(b, pts, [[0, 5], ...P.open, [L - 5, L]]);
+  const exits = [s.fromJunction, s.toJunction].map((k) => (k >= 0 && g.junctions[k].arms.length > 2 ? 48 : 5)), ends: Range[] = [[0, exits[0]], [L - exits[1], L]]; // no wall in the middle where you may turn off to the other side
+  centreBarrier(b, pts, [ends[0], ...P.open, ends[1]]);
   for (const w of P.weak) w.ramp ? brokenSlip(b, pts, w.s, w.side, hw, Tube[P.neon]) : weakSpot(b, pts, w.s, w.w, w.side, hw);
   // light
-  for (let q = 22, i = 0; q < L - 8; q += 43, i++) if (!within(q, P.open) && !(P.tunnel && q > P.tunnel[0] - 8 && q < P.tunnel[1] + 8) && !(leg.id === 'ring-toll' && Math.abs(q - TOLL_S + t0) < 22)) mast(b, pts, q, leg.lanes > 2 ? { reach: 8, h: 13, power: 1.4 } : {});
+  for (let q = 22, i = 0; q < L - 8; q += 43, i++) if (!within(q, [...P.open, ...ends]) && !(P.tunnel && q > P.tunnel[0] - 8 && q < P.tunnel[1] + 8) && !(leg.id === 'ring-toll' && Math.abs(q - TOLL_S + t0) < 22)) mast(b, pts, q, leg.lanes > 2 ? { reach: 8, h: 13, power: 1.4 } : {});
   for (const [a, z] of P.open) { place(b, 'barrier', pts, a + 1.6, 0, 0); place(b, 'barrier', pts, z - 1.6, 0, Math.PI); for (let q = a + 4; q < z - 3; q += 3.4) place(b, 'cone', pts, q, 0); }
   for (const w of P.works) roadworks(b, pts, w.s, w.side, hw, leg, r);
-  for (const q of P.signs) gantry(b, kit, pts, q.s, hw, q.ahead.map((t) => guide[t] ?? t), q.back.map((t) => guide[t] ?? t), Tube[P.neon]);
+  for (const q of P.signs) gantry(b, kit, pts, q.s, hw, q.ahead, q.back, Tube[P.neon]);
   if (leg.id === 'ring-toll') tollgate(b, kit, pts, TOLL_S - t0, hw, r);
   if (leg.id === RAMP.leg) shoulderRamp(b, pts, RAMP.s - t0);
   roadside(b, kit, g, s, pts, L, hw, r, [...raised, ...(P.tunnel ? [P.tunnel] : [])], breaks, P.tunnel);

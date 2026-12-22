@@ -11,7 +11,7 @@ export const RUN = {
   /** Traffic keeps coming for this long after the crash; good things add to it. */ feed: 6, feedMax: 19, perHit: 0.5, perBlast: 2, perPiece: 2, perStep: 1.5,
   /** Nothing broke for this long = over. */ quiet: 4, longest: 36,
   /** Slow motion by holding DRIFT, seconds of it per run. */ slow: 6,
-  cars: 31, parked: 14,
+  cars: 31, parked: 14, /** START still works this long after leaving a ring. */ offer: 4,
 } as const;
 export const BOOM = {
   first: 6, step: 2, /** The fireball is drawn as big as this; everything within `reach` is written off anyway. */ radius: 14, power: 31, reach: 18, props: 18, pieces: 36, hop: 11.5, throw: 17, tanker: 14.5, tankerPower: 24, tankerPieces: 28,
@@ -19,7 +19,7 @@ export const BOOM = {
 /** Wrecks needed for blast number n (0 = the first). */
 export const need = (n: number): number => BOOM.first + BOOM.step * n + (n * (n - 1)) / 2;
 /** Steering the wreck. m/s and m/s^2. */
-export const HAND = { push: 30, crawl: 12, help: 16, range: 34, /** Wedged and leaning on the stick: after this long the wreck hops. */ wait: 0.45, hop: 6.5, leap: 9, /** Walls up to this high (containers, not houses) are hopped over in one go. */ over: 9, rest: 1.3 } as const;
+export const HAND = { push: 30, crawl: 12, help: 16, range: 34, /** Wedged and leaning on the stick: after this long the wreck hops. */ wait: 0.45, hop: 6.5, leap: 9, /** Walls up to this high (containers, not houses) are hopped over in one go. */ over: 9, rest: 1.3, /** Lying still for this long: it backfires and jumps by itself, not as far. */ nap: 1.5, nudge: 6.5, jolt: 5.8 } as const;
 export const RING = 7;
 export const money = (n: number): string => '$' + Math.round(n).toLocaleString('en-US');
 /** Short form for call-outs: $1.2 MILLION. */

@@ -34,9 +34,9 @@ export class OpenRace {
     const n = this.cps.length, S: V3 = { x: def.start.x, y: def.start.y ?? groundY(def.start.x, def.start.z), z: def.start.z }; this.M = this.cps.map((a) => this.cps.map((b) => (a === b ? 0 : nav.distance(b.field, b.goal, a)))); this.need = n * this.laps;
     this.leg = this.cps.map((c, i) => (i ? this.M[i - 1][i] : nav.distance(c.field, c.goal, S)));
     if (this.scramble) { const t = this.tour(S, null, 0, 0); let l = nav.distance(this.cps[t[0]].field, this.cps[t[0]].goal, S); for (let i = 1; i < t.length; i++) l += this.M[t[i - 1]][t[i]]; this.length = l; } else { let lap = 0; for (let i = 1; i < n; i++) lap += this.leg[i]; this.length = this.leg[0] + lap + (this.laps - 1) * (lap + this.M[n - 1][0]); }
-    this.avg = this.length / this.need;
+    this.avg = this.length / this.need; if (this.scramble) this.table();
   }
-  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
+  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, left: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
   /** May this checkpoint be taken now? */
   open(e: Entry, i: number): boolean { return !e.finished && !e.taken[i] && (this.scramble ? i < this.cps.length - 1 || e.count === this.need - 1 : i === e.count % this.cps.length); }
   /** Call every step with where the car is. */
@@ -48,13 +48,24 @@ export class OpenRace {
   }
   /** Where to in a scramble, looked at again now and then for the player, who changes their mind. */
   suggest(e: Entry, p: V3): void { if (!this.scramble || e.finished) return; const t = this.tour(p, e, 0, 0); if (t.length) e.next = t[0]; }
+  /** Scramble: metres still to go from checkpoint i when a set of them (bits) is open, taken in the best order. Worked out once per race. */
+  private togo: Float32Array | null = null;
+  private table(): void {
+    const n = this.cps.length - 1, M = this.M; if (n < 1 || n > 11) return; const T = (this.togo = new Float32Array((1 << n) * n).fill(1e9));
+    for (let m = 1; m < 1 << n; m++) for (let i = 0; i < n; i++) { if (!(m & (1 << i))) continue; const rest = m & ~(1 << i); if (!rest) { T[m * n + i] = M[i][n]; continue; } let b = 1e9; for (let k = 0; k < n; k++) if (rest & (1 << k)) { const d = M[i][k] + T[rest * n + k]; if (d < b) b = d; } T[m * n + i] = b; }
+  }
+  /** The whole way that is left. It does not depend on which place somebody happens to head for, so nobody gains by changing their mind. */
+  private rest(e: Entry, p: V3): number {
+    const n = this.cps.length - 1, T = this.togo; if (!T) return (this.need - e.count - 1) * this.avg + e.dist; let m = 0; for (let i = 0; i < n; i++) if (!e.taken[i]) m |= 1 << i; if (!m) return e.dist;
+    const at = this.nav.snap(p, undefined, 90) ?? undefined; let b = 1e9; for (let i = 0; i < n; i++) if (m & (1 << i)) { const c = this.cps[i], d = this.nav.distance(c.field, c.goal, p, at) + T[m * n + i]; if (d < b) b = d; } return b;
+  }
   private measure(e: Entry, p: V3): void {
-    const c = this.cps[e.next]; if (!c) return; e.dist = this.nav.distance(c.field, c.goal, p); let left = e.dist; const n = this.cps.length;
-    if (this.scramble) e.total = this.length - (this.need - e.count - 1) * this.avg - Math.min(e.dist, this.avg * 1.5) * 0.66; else { for (let k = e.count + 1; k < this.need; k++) left += this.M[(k - 1) % n][k % n]; e.total = this.length - left; }
+    const c = this.cps[e.next]; if (!c) return; e.dist = e.left = this.nav.distance(c.field, c.goal, p); let left = e.dist; const n = this.cps.length;
+    if (this.scramble) { e.left = this.rest(e, p); e.total = this.length - e.left; } else { for (let k = e.count + 1; k < this.need; k++) left += this.M[(k - 1) % n][k % n]; e.total = this.length - left; }
     if (e.total > e.best) e.best = e.total;
   }
-  /** Who is in front? Checkpoints first, then metres. */
-  ahead(a: Entry, b: Entry): boolean { return a.finished !== b.finished ? a.finished : a.finished ? a.time < b.time : a.count !== b.count ? a.count > b.count : a.dist < b.dist; }
+  /** Who is in front? Checkpoints first, then metres by road: to the next one, or in a scramble the whole way that is left. */
+  ahead(a: Entry, b: Entry): boolean { return a.finished !== b.finished ? a.finished : a.finished ? a.time < b.time : a.count !== b.count ? a.count > b.count : a.left < b.left; }
 
   /** A round trip through everything that is still open (exact, up to 11 of them), the closing one last. `noise` 0..1 = how badly the distances are guessed. */
   tour(p: V3, e: Entry | null, noise: number, seed: number): number[] {

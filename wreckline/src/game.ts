@@ -1,5 +1,5 @@
 import type { Game } from './core/contracts';
-import type { GameSystem, ModeId } from './core/types';
+import type { GameSystem, ModeId, Vehicle } from './core/types';
 import { Events } from './core/events';
 import { Rng } from './core/rng';
 import { Input } from './core/input';
@@ -28,7 +28,7 @@ import { createUi } from './ui/ui';
 import { createModes, type Modes } from './modes/modes';
 import { createRespawn, type Respawn } from './modes/respawn';
 import { Bot } from './debug/bot';
-import { damp } from './core/math';
+import { clamp, damp } from './core/math';
 import { createRivals } from './rivals/rivals';
 import { createPowerups } from './powerups/powerups';
 import { createTasks } from './tasks/tasks';
@@ -60,7 +60,7 @@ export class WreckGame implements Game {
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); progress(.8, 'Traffic');
     this.traffic = createTraffic(g); this.rivals = createRivals(g); this.powerups = createPowerups(g); this.tasks = createTasks(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = createAudio(g); this.view = new VehicleView(g); this.modes = createModes(g); this.respawn = createRespawn(g); this.ui = createUi(g); this.bot = new Bot(g);
-    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) Object.assign(p.input, this.input.drive); else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
+    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) { Object.assign(p.input, this.input.drive); this.easeCorner(p); } else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
     const s = this.world.spawn('start'); if (!this.vehicles.player) this.vehicles.setPlayerCar(this.save.d.car || 'rivet'); this.vehicles.place(this.vehicles.player, s.pos, s.heading, 0, true); this.paint();
     addEventListener('resize', () => this.gfx.resize()); addEventListener('orientationchange', () => setTimeout(() => this.gfx.resize(), 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); });
     this.settings.onChange(() => this.applySettings()); this.applySettings(); this.hooks(); progress(1, 'Go');
@@ -70,6 +70,12 @@ export class WreckGame implements Game {
     const ev = this.events; ev.on('playerWrecked', () => { this.gfx.post.wreck = 1; }); ev.on('playerReset', () => { this.gfx.post.wreck = 0; });
     ev.on('impact', (e) => { if (e.a.kind === 'player' || e.b?.kind === 'player') this.haptics.pulse(Math.min(1, e.speed / 30), 30 + e.speed * 2); });
     ev.on('smash', (e) => { if (e.instigator === 1) this.haptics.pulse(e.big ? .7 : .35, e.big ? 45 : 18); });
+  }
+  private leanT = 0;
+  /** Thumb steering with automatic gas: holding the thumb hard over at speed also slows the car, because nobody has a third hand for the brake. */
+  private easeCorner(p: Vehicle): void {
+    const i = p.input, s = this.settings.v, on = this.input.device === 'touch' && s.autoGas && !this.input.override && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27; this.leanT = on ? this.leanT + STEP : 0;
+    if (this.leanT > .12) { i.throttle = 0; i.brake = Math.max(i.brake, .48 * clamp((p.fwdSpeed - 26) / 12, 0, 1)); } // under 0.5: more would start a drift
   }
   paint(): void { const p = this.vehicles.player, c = this.save.d.paint[p.def.id]; if (!c) return; const n = (h: string) => parseInt(h.replace('#', ''), 16); p.paint = n(c.a); p.paint2 = n(c.b); p.glow = n(c.glow); }
 

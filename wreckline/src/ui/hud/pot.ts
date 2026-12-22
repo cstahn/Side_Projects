@@ -12,8 +12,8 @@ export class Pot {
   private bar: Bar; private barEl = el('i');
   private bank = el('div', 'pot-bank'); private bankTxt: Txt; private bankWord: Txt; private key = el('kbd'); private keyTxt = new Txt(this.key);
   private risk = el('div', 'pot-risk', 'HIT A RIVAL TO SAVE IT');
-  private tick = el('div', 'ticker'); private tickA: { e: HTMLElement; a: Txt; b: Txt }[] = []; private ti = 0;
-  private streak = el('div', 'streak'); private streakTxt: Txt; private streakBar: Bar; private pips: Flag[] = [];
+  private tick = el('div', 'ticker'); private line!: { e: HTMLElement; a: Txt; b: Txt }; private lineAt = 9; private wait: { label: string; points: number; fresh: boolean } | null = null;
+  private streak = el('div', 'streak'); private streakTxt: Txt; private streakBar: Bar;
   private fx = el('div', 'bankfx'); private fxA: Txt; private fxB: Txt;
   private on: Flag; private small = new Flag(this.root, 'mini'); private hot: Flag; private risky: Flag; private rich: Flag; private stOn: Flag; private ready: Flag;
   private shown = 0; private mult = 1; private worth = -1; private hold = 0; private fxLeft = 0;
@@ -28,10 +28,9 @@ export class Pot {
     this.xBox.append(el('small', '', 'x'), x);
     this.bank.append(icon('bank'), bw, bt, this.key);
     this.btn.append(plate, el('div', 'pot-main', this.num.root, this.xBox), bi, this.bank, this.risk);
-    for (let i = 0; i < 2; i++) { const a = el('span'), b = el('b'), e = el('div', 'tick', a, b); this.tick.append(e); this.tickA.push({ e, a: new Txt(a), b: new Txt(b) }); }
-    const sb = el('i'), st = el('span'), pp = el('div', 'pips');
-    for (let i = 0; i < 6; i++) { const p = el('i'); pp.append(p); this.pips.push(new Flag(p, 'on')); }
-    this.streak.append(pp, st, el('div', 'streak-bar', sb)); this.streakTxt = new Txt(st); this.streakBar = new Bar(sb);
+    { const a = el('span'), b = el('b'), e = el('div', 'tick', a, b); this.tick.append(e); this.line = { e, a: new Txt(a), b: new Txt(b) }; }
+    const sb = el('i'), st = el('span');
+    this.streak.append(st, el('div', 'streak-bar', sb)); this.streakTxt = new Txt(st); this.streakBar = new Bar(sb);
     const fa = el('span', 'bankfx-a'), fb = el('b', 'bankfx-b'); this.fx.append(fa, fb); this.fxA = new Txt(fa); this.fxB = new Txt(fb);
     this.root.append(this.btn, this.tick, this.streak, this.fx);
     this.on = new Flag(this.root, 'on'); this.hot = new Flag(this.btn, 'hot'); this.risky = new Flag(this.btn, 'risk'); this.rich = new Flag(this.btn, 'rich'); this.stOn = new Flag(this.streak, 'on'); this.ready = new Flag(this.btn, 'ready');
@@ -42,16 +41,15 @@ export class Pot {
   mini(on: boolean): void { this.small.set(on); }
   setKey(k: string | null): void { this.keyTxt.set(k ?? ''); this.key.classList.toggle('off', !k); }
 
+  /** Points on their way to the score. */ private flying: { n: number; t: number }[] = [];
   private lastBase = '';
   action(e: EventMap['chainAction']): void {
-    const base = e.label.replace(/ x\d+$/, '');
-    if (base === this.lastBase && !e.fresh) { const c = this.tickA[this.ti]; c.a.set(e.label); if (e.points > 0) c.b.set('+' + commas(e.points)); return; }  // "CONES x2" growing to "CONES x3": no new line
-    this.lastBase = base;
-    const t = this.tickA[(this.ti ^= 1)], o = this.tickA[this.ti ^ 1];
-    t.a.set(e.label); t.b.set(e.points > 0 ? '+' + commas(e.points) : '');
-    t.e.classList.toggle('fresh', e.fresh);
-    anim(t.e, [{ transform: 'translateY(70%) scale(1.1)', opacity: 0 }, { transform: 'none', opacity: 1 }], 170, undefined, 'both');
-    anim(o.e, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-60%)', opacity: 0 }], 130, 'ease-in', 'both');
+    // one line, one message at a time: what comes too quickly is added up and shown a moment later under its newest name
+    const base = e.label.replace(/ x\d+$/, ''); if (base === this.lastBase && !e.fresh && !this.wait) { this.line.a.set(e.label); if (e.points > 0) this.line.b.set('+' + commas(e.points)); return; }   // "CONES x2" growing to "CONES x3"
+    if (this.lineAt < 0.42) { this.wait = { label: e.label, points: (this.wait?.points ?? 0) + e.points, fresh: e.fresh }; return; } this.write(e.label, e.points, e.fresh);
+  }
+  private write(label: string, points: number, fresh: boolean): void {
+    this.lastBase = label.replace(/ x\d+$/, ''); this.lineAt = 0; const t = this.line; t.a.set(label); t.b.set(points > 0 ? '+' + commas(points) : ''); t.e.classList.toggle('fresh', fresh); anim(t.e, [{ transform: 'scale(1.14)' }, { transform: 'none' }], 150);
   }
   /** kind: banked (safe), fumble (half), lost, saved */
   moment(kind: 'bank' | 'fumble' | 'lost' | 'saved', amount: number): void {
@@ -62,15 +60,17 @@ export class Pot {
     if (kind === 'lost') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(1)', offset: 0.12 }, { opacity: 1, transform: 'translate(-4px,0) rotate(-1deg)', offset: 0.6 }, { opacity: 0, transform: 'translate(-14px,46px) rotate(-7deg)' }], 1300, 'ease-in', 'both'); return; }
     if (kind === 'saved') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1)', offset: 0.15 }, { opacity: 1, transform: 'scale(1)', offset: 0.8 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out', 'both'); return; }
     const r = this.root.getBoundingClientRect(), t = this.target(), dx = t.x - (r.left + r.width / 2), dy = t.y - (r.top + 28);
-    const a = anim(this.fx, [
+    this.flying.push({ n: amount, t: 0.9 });   // counted on our own clock: an animation that is cut short must never keep points back
+    anim(this.fx, [
       { opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.18)', offset: 0.1 }, { opacity: 1, transform: 'scale(1)', offset: 0.2 },
       { opacity: 1, transform: 'scale(1)', offset: 0.62, easing: 'cubic-bezier(.6,0,.9,.5)' }, { opacity: 0.9, transform: `translate(${dx}px,${dy}px) scale(.34)` },
     ], 900, 'ease-out');
-    if (a) a.onfinish = () => this.onBanked(amount); else this.onBanked(amount);
   }
-  reset(): void { this.shown = 0; this.mult = 1; this.hold = 0; this.lastBase = ''; for (const t of this.tickA) { t.a.set(''); t.b.set(''); } }
+  reset(): void { this.shown = 0; this.mult = 1; this.hold = 0; this.lastBase = ''; this.wait = null; this.line.a.set(''); this.line.b.set(''); this.flying.length = 0; }
 
   update(g: Game, dt: number): void {
+    this.lineAt += dt; if (this.wait && this.lineAt > 0.42) { const w = this.wait; this.wait = null; this.write(w.label, w.points, w.fresh); }
+    for (let i = this.flying.length - 1; i >= 0; i--) if ((this.flying[i].t -= dt) <= 0) this.onBanked(this.flying.splice(i, 1)[0].n);
     const c = g.score.chain, on = c.active && this.hold <= 0;
     this.hold = Math.max(0, this.hold - dt); if (this.fxLeft > 0 && (this.fxLeft -= dt) <= 0) for (const a of this.fx.getAnimations?.() ?? []) a.cancel();
     if (this.on.set(on) && on) { this.shown = 0; this.mult = 1; anim(this.btn, [{ transform: 'translateY(-60%) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
@@ -88,6 +88,6 @@ export class Pot {
     }
     const s = g.score.streak, sOn = s.count > 1 && s.timer > 0;
     if (this.stOn.set(sOn) && sOn) anim(this.streak, [{ transform: 'scaleX(.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
-    if (sOn) { this.streakBar.set(s.timer / 10); this.streakTxt.set(s.count + ' WRECKS'); for (let i = 0; i < 6; i++) this.pips[i].set(i < s.count); }
+    if (sOn) { this.streakBar.set(s.timer / 10); this.streakTxt.set(s.count + ' WRECKS'); }
   }
 }

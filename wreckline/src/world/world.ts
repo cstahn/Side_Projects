@@ -54,7 +54,7 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   const b = new WorldBuilder(), graph = buildLaneGraph(joinGraphs(districts.map((d) => d.graph()))), skyway = buildLaneGraph(joinGraphs(districts.flatMap((d) => (d.skyways ? [d.skyways()] : [])))), terrain = new Terrain([graph]), steam: V3[] = [];
   for (const { area: a } of districts) { b.bounds.minX = Math.min(b.bounds.minX, a.minX); b.bounds.maxX = Math.max(b.bounds.maxX, a.maxX); b.bounds.minZ = Math.min(b.bounds.minZ, a.minZ); b.bounds.maxZ = Math.max(b.bounds.maxZ, a.maxZ); }
   for (const d of districts) d.land?.(terrain); lap(); yield 0.05; go();
-  for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain;
+  for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain; b.graph = graph;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
   clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
 }

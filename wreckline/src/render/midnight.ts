@@ -215,7 +215,10 @@ const FRAG = /* glsl */`
       light+=vec3(.30,.32,.40)*uNight*(.55+.45*smoothstep(120.,20.,distance(vW,cameraPosition)));
     #endif
     #ifdef TERRAIN
-      light+=(uSunCol*.35+vec3(.09,.11,.19))*(.5+.5*N.y)*uNight;
+      light+=(uSunCol*.6+vec3(.40,.45,.66))*(.4+.6*N.y)*uNight; /* moonlight: slopes and walls can be read off the road */
+    #endif
+    #if defined(DETAIL)&&!defined(ROAD)&&!defined(TERRAIN)
+      light+=vec3(.11,.12,.18)*uNight*(.35+.65*smoothstep(.4,.9,N.y));
     #endif
     light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
     vec3 spec=vec3(0.);

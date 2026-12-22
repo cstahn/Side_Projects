@@ -115,7 +115,9 @@ def wheel_g(m):
 def cone_g(m):
     for i in range(6): a = 2*PI*i/6; m.neon([(.2*cos(a), .1, .2*sin(a)), (CR*1.25*cos(a), CL-.3, CR*1.25*sin(a))], GMAG, .09)
     for r, y in ((CR*1.35, CL-.3), (3.0, CL+1.3), (2.5, CL+4.0)): m.neon([(r*cos(2*PI*i/14), y, r*sin(2*PI*i/14)) for i in range(14)], GMAG, .09, close=True)
-def deck_g(m): m.neon([(-DW/2+.2, .12, -DL/2+.2), (DW/2-.2, .12, -DL/2+.2), (DW/2-.2, .12, DL/2-.2), (-DW/2+.2, .12, DL/2-.2)], GMAG, .10, close=True)
+def deck_g(m):
+    """Along the two edges only: nothing glowing may lie across the driving line."""
+    for sx in (-1, 1): m.neon([(sx*(DW/2-.2), .14, -DL/2), (sx*(DW/2-.2), .14, DL/2)], GMAG, .10)
 def waffle(m): cone(m, 'waffle')
 def scoop_a(m): blob(m, 2.75, '#f08ab4', 1)
 def scoop_b(m): blob(m, 2.3, '#8fdcc0', 2)

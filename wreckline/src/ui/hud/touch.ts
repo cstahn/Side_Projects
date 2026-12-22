@@ -61,7 +61,7 @@ export class Touch {
     };
     const [drift, boost, brake, gas] = this.pads;
     for (const p of this.pads) { p.use = false; p.root.classList.add('off'); }
-    if (s.autoGas) { at(boost, 52, 53, 45); at(drift, 137, 41, 35); }
+    if (s.autoGas) { at(boost, 52, 53, 45); at(drift, 137, 41, 35); at(brake, 125, 108, 29); }   // BRAKE sits above DRIFT: the thumb rolls up from it
     else { at(gas, 48, 50, 42); at(boost, 48, 140, 36); at(drift, 130, 38, 33); at(brake, 124, 108, 28); }
     const aw = 168 * u; this.arrows.style.transform = `translate(${(L.lefty ? L.w - L.r - aw - 6 * u : L.l + 6 * u).toFixed(1)}px,${(H - bot - 86 * u).toFixed(1)}px)`;
   }
@@ -84,7 +84,7 @@ export class Touch {
     if (w !== this.swap) {
       this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'wait'); if (w !== 'none') b.root.classList.add('is-' + w);
       b.lbl.textContent = w === 'none' ? 'BOOST' : w.toUpperCase(); b.root.querySelector('.ic')!.replaceWith(icon(w === 'none' ? 'boost' : w === 'detonate' ? 'burst' : 'reset'));
-      const d = this.pads[0], slow = !!C && w === 'detonate'; d.lbl.textContent = slow ? 'SLOW' : 'DRIFT'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies
+      const d = this.pads[0], slow = !!C && w === 'detonate'; this.pads[2].root.classList.toggle('gone', w === 'detonate'); d.lbl.textContent = slow ? 'SLOW' : 'DRIFT'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies
     }
     if (w === 'detonate') {                                         // counts the wrecks that are still needed, then lights up
       const D = C?.detonator, have = D ? D.have / Math.max(1, D.need) : (this.g.modes as { rules?: { pileup?: { charge?: number } } }).rules?.pileup?.charge ?? 1, ready = D ? D.ready : have >= 1, t = ready ? 'BOOM' : D ? `${Math.max(1, D.need - D.have)} MORE` : 'WAIT';
@@ -128,6 +128,7 @@ export class Touch {
   private hit(x: number, y: number, was?: Set<Hold>): Set<Hold> {
     const s = new Set<Hold>(); let best: Pad | null = null, bd = 1e9;
     for (const p of this.pads) { if (!p.use) continue; const c = Math.hypot(x - p.x, y - p.y), d = c / p.r; if (c - p.r < 10 * this.L.u) s.add(p.id); if (d < bd) { bd = d; best = p; } }
+    if (s.has('brake') && (s.has('boost') || s.has('gas'))) { const b = this.pads[2], o = this.pads[s.has('boost') ? 1 : 3], closer = Math.hypot(x - b.x, y - b.y) / b.r < Math.hypot(x - o.x, y - o.y) / o.r; if (closer) { s.delete('boost'); s.delete('gas'); } else s.delete('brake'); }   // never brake and push at once
     if (!s.size && best && bd < 1.75) s.add(best.id);            // close enough counts
     if (!s.size && was) return was;                               // slid off the edge: keep holding
     return s;

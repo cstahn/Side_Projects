@@ -64,7 +64,7 @@ export class Emitters {
     if (c.id === PLAYER) this.beams(m, on);
     const cam = g.gfx.camera.position, vx = cam.x - this.P.x, vy = cam.y - this.P.y, vz = cam.z - this.P.z, vl = Math.hypot(vx, vy, vz) || 1, face = (vx * this.f.x + vy * this.f.y + vz * this.f.z) / vl, hazy = 1 + fog * .9 + g.sky.w.rain * .3;
     if (on > .02) {
-      const LEN = 8.5; if (dist < 110 && low > .1 && c.id !== PLAYER) G.pool(this.P.x + this.f.x * (m.hz + LEN), y + .05 + this.f.y * (m.hz + LEN), this.P.z + this.f.z * (m.hz + LEN), h, 3.6, LEN, 0xffeccc, .62 * on * low * far, 1, this.f.y * LEN);
+      const LEN = 8.5; if (dist < 110 && low > .1 && c.id !== PLAYER) G.pool(this.P.x + this.f.x * (m.hz + LEN), y + .05 + this.f.y * (m.hz + LEN), this.P.z + this.f.z * (m.hz + LEN), h, 3.4, LEN, 0xffeccc, .30 * on * low * far, 1, this.f.y * LEN);
       if (face > .05) { const k = Math.pow(face, 1.6) * on * far; for (const p of m.lamps) { this.at(p, this.w); G.halo(this.w.x, this.w.y, this.w.z, 0xfff0d8, (.36 + .32 * k) * hazy, .55 * k); } }
       const thick = Math.max(smooth(.2, .9, fog), g.sky.w.rain * .28); if (thick > .06 && dist < 80) { const k = thick * on * smooth(80, 40, dist) * (c.id === PLAYER ? 1 : 1.3), n = m.lamps.length, len = 8.5; for (let i = 0; i < n; i++) { this.at(m.lamps[i], this.w); const j = this.sp.add(T.BEAM, this.w.x + this.f.x * len, this.w.y + this.f.y * len - .25, this.w.z + this.f.z * len, 0, 0, 0, 1, 2.3, 2.3, 1.7, 1.5, 1.2, k); this.sp.axis(j, this.f.x * len, this.f.y * len - .35, this.f.z * len); this.sp.once(j, .3, (s.seed + i * .37) % 1); } }
     }

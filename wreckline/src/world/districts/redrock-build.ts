@@ -10,6 +10,7 @@ import { Look, Neon, Pics, Screen, Tube } from './looks';
 import { BILLBOARDS, GATES } from './redrock-data';
 import { arc, at, bed, columns, ellipse, GAPS, MOTEL, noise, padY, WALLS } from './redrock-land';
 import { ARROYO, BOWL, HAUL, MINE, MINE_IN, RIVER, RK, roadLine, TRESTLE } from './redrock-roads';
+import { guideRow } from './guide';
 
 const PI = Math.PI;
 /** Heading that looks along (dx, dz). */
@@ -49,11 +50,11 @@ function roadsides(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
     const w = at(c, a - 26); b.at(w.x + nx * 12.5, b.groundY(w.x + nx * 12.5, w.z + nz * 12.5), w.z + nz * 12.5, look(w.dx, w.dz) + PI, () => { for (const x of [-3.4, 3.4]) b.box(x, 0, 0, 0.3, 5.4, 0.3, Look.metal, { solid: 'metal' }); b.box(0, 2.6, 0, 8.4, 2.8, 0.25, mat(0x6a3a24, { gloss: 0.2 }), { bottom: true }); kit.letters(['SHORT CUT', 'NO RAIL', 'QUARRY'][i], 0, 4.15, -0.2, 0, 0.9, Tube.amber); kit.letters(['VERY SHORT', 'NO REFUNDS', 'DOWN THERE'][i], 0, 2.95, -0.2, 0, 0.62, Tube.warm); b.lamp({ x: 0, y: 3, z: -2, color: Neon.amber, intensity: 0.7, radius: 9, halo: 0 }); });
   });
   // guide signs where districts meet
-  for (const [id, s, pics] of [['rk_canyon', 70, [Pics.guide.redrock]], ['rk_canyon', 1470, [Pics.guide.glasshouse, Pics.guide.candy]], ['rk_notch', 40, [Pics.guide.redrock]], ['rk_cliff', 1850, [Pics.guide.redrock]]] as const) { const l = roadLine(g, id), p = at(l, s), hw = id === 'rk_cliff' ? 8.5 : 11; gantry(b, p.x, p.y, p.z, hw * 2 + 4, look(p.dx, p.dz) + (id === 'rk_cliff' ? 0 : PI), pics as never); }
+  for (const [id, s, pics] of [['rk_canyon', 70, ['REDROCK']], ['rk_canyon', 1470, ['GLASSHOUSE', 'CANDY']], ['rk_notch', 40, ['REDROCK']], ['rk_cliff', 1850, ['REDROCK']]] as const) { const l = roadLine(g, id), p = at(l, s), hw = id === 'rk_cliff' ? 8.5 : 11; gantry(b, kit, p.x, p.y, p.z, hw * 2 + 4, look(p.dx, p.dz) + (id === 'rk_cliff' ? 0 : PI), pics); }
   void r;
 }
-function gantry(b: WorldBuilder, x: number, y: number, z: number, w: number, heading: number, pics: (typeof Pics.guide.redrock)[]): void {
-  b.at(x, y, z, heading, () => { for (const s of [-1, 1]) b.box(s * w / 2, -0.6, 0, 0.5, 8, 0.5, Look.metal, { solid: 'wall' }); for (const k of [6.4, 7.3]) b.beam(-w / 2, k, 0, w / 2, k, 0, 0.26, Look.metal); pics.forEach((p, i) => { const c = (0.5 - (i + 0.5) / pics.length) * (w - 2), W = Math.min(9, (w - 3) / pics.length), h = W / 4; b.box(c, 6.9 - h / 2 - 0.08, -0.3, W + 0.16, h + 0.16, 0.12, Look.metalDark, { bottom: true }); b.sign(c + W / 2, -0.38, c - W / 2, -0.38, 6.9 - h / 2, 6.9 + h / 2, Screen.guide, p); }); b.lamp({ x: 0, y: 6, z: -2, color: 0xdfe8ff, intensity: 0.5, radius: 13, halo: 0 }); });
+function gantry(b: WorldBuilder, kit: Kit, x: number, y: number, z: number, w: number, heading: number, names: readonly string[]): void {
+  b.at(x, y, z, heading, () => { for (const s of [-1, 1]) b.box(s * w / 2, -0.6, 0, 0.5, 8, 0.5, Look.metal, { solid: 'wall' }); for (const k of [6.4, 7.3]) b.beam(-w / 2, k, 0, w / 2, k, 0, 0.26, Look.metal); guideRow(b, kit, x, y, z, heading, w, names, 6.9, 9); b.lamp({ x: 0, y: 6, z: -2, color: 0xdfe8ff, intensity: 0.5, radius: 13, halo: 0 }); });
 }
 
 // ================================================================== the Tumbledown Motel and the diner

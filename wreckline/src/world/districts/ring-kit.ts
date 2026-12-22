@@ -8,6 +8,7 @@ import { glow, mat, withMat, type Mat, type WorldBuilder } from '../builder';
 import { offsetLine, type RoadPt } from '../lanes';
 import { along, lengthOf, ribbon, stripe } from '../roads';
 import { put } from './furniture';
+import { guideBoard, guidePosts, isTown } from './guide';
 import type { Kit } from './kit';
 import { Look, Neon, Screen, Tube, type AtlasRect } from './looks';
 
@@ -84,8 +85,8 @@ export function gantry(b: WorldBuilder, kit: Kit, pts: readonly RoadPt[], s: num
     for (const k of [-1, 1]) { const y = spot(pts, s, k * W).y - q.y; b.box(k * W, y - 0.6, 0, 0.55, H + 2 - y, 0.75, m, { solid: 'wall' }); b.box(k * W, y - 0.6, 0, 1.3, 1.4, 1.5, CONC, { bevel: 0.15 }); }
     for (const y of [H, H + 1.5]) for (const z of [-0.45, 0.45]) b.beam(-W, y, z, W, y, z, 0.17, m); const n = Math.round(W * 0.8); for (let i = 0; i < n; i++) { const x0 = -W + (2 * W * i) / n, x1 = -W + (2 * W * (i + 1)) / n, u = i % 2; for (const z of [-0.45, 0.45]) b.beam(x0, u ? H + 1.5 : H, z, x1, u ? H : H + 1.5, z, 0.1, m); }
     b.beam(-W, H - 0.16, 0, W, H - 0.16, 0, 0.1, hue);
-    const row = (list: (AtlasRect | string)[], side: number): void => { list.forEach((r, i) => { const w = Math.min(9.4, (W - 2) / list.length - 0.4), h = w / 4.148, x = side * (1.4 + (i + 0.5) * ((W - 2) / list.length)), z = side * 0.75, a = side > 0 ? -w / 2 : w / 2; b.box(x, H + 0.75 - h / 2 - 0.1, side * 0.6, w + 0.24, h + 0.2, 0.14, Look.metalDark, { bottom: true });
-      if (typeof r === 'string') { b.box(x, H + 0.75 - h / 2, side * 0.62, w, h, 0.16, mat(0x123a5c, { gloss: 0.3 }), { bottom: true }); kit.letters(r, x, H + 0.75 - h * 0.27, z, side > 0 ? Math.PI : 0, Math.min(h * 0.55, (w * 0.92) / (r.length * 0.88)), withMat(Tube.white, { glow: 0.5 }), { thick: 0.1 }); } else b.sign(x + a, z, x - a, z, H + 0.75 - h / 2, H + 0.75 + h / 2, Screen.guide, r);
+    const row = (say: (AtlasRect | string)[], side: number): void => { const towns = guidePosts(b, q.x, q.y, q.z, side > 0 ? q.h : q.h + Math.PI, say.filter((t): t is string => typeof t === 'string')), list = [...towns.map((t) => t.town), ...say.filter((t) => !isTown(String(t)))]; list.forEach((r, i) => { const w = Math.min(9.4, (W - 2) / list.length - 0.4), h = w / 4.148, x = side * (1.4 + (i + 0.5) * ((W - 2) / list.length)), z = side * 0.75, a = side > 0 ? -w / 2 : w / 2; b.box(x, H + 0.75 - h / 2 - 0.1, side * 0.6, w + 0.24, h + 0.2, 0.14, Look.metalDark, { bottom: true });
+      const t = isTown(String(r)) ? towns.find((q) => q.town === r) : null; if (t) guideBoard(b, kit, t.town, t.turn, x + a, x - a, H + 0.75 - h / 2, H + 0.75 + h / 2, z, side > 0 ? 1 : -1); else if (typeof r === 'string') { b.box(x, H + 0.75 - h / 2, side * 0.62, w, h, 0.16, mat(0x123a5c, { gloss: 0.3 }), { bottom: true }); kit.letters(r, x, H + 0.75 - h * 0.27, z, side > 0 ? Math.PI : 0, Math.min(h * 0.55, (w * 0.92) / (r.length * 0.88)), withMat(Tube.white, { glow: 0.5 }), { thick: 0.1 }); } else b.sign(x + a, z, x - a, z, H + 0.75 - h / 2, H + 0.75 + h / 2, Screen.guide, r);
       b.lamp({ x, y: H, z: side * 2.5, color: 0xcfe0ff, intensity: 0.4, radius: 9 }); }); };
     // traffic along the line keeps right and sees the side that faces back (+z)
     row(ahead, 1); row(back, -1);

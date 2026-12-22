@@ -94,7 +94,7 @@ export interface GroundOpts { pave: (cx: number, cz: number) => Mat; drives: Dri
 /** Streets with paint, kerbs, pavements and all colliders of the town floor. Returns the blocks (closed ones only). */
 export function groundwork(b: WorldBuilder, g: LaneGraph, o: GroundOpts): P2[][] {
   const wood = (r: string) => r === 'cpierw' || r === 'cpiere'; paveRoads(b, g, { rnd: o.rnd, only: (r) => MINE.has(r) && !wood(r), node: (n) => n.startsWith('c') && !n.startsWith('cp') });
-  const H = (x: number, z: number) => townY(z) + KERB, blocks: P2[][] = [];
+  const H = (_x: number, z: number) => townY(z) + KERB, blocks: P2[][] = [];
   for (const s of g.segments) if (MINE.has(s.road) && !wood(s.road)) roadBody(b, s);
   for (const j of g.junctions) if (isMine(j) && j.node !== 'cpG' && j.node !== 'cpS') { const p = j.outline.map((q) => [q.x, q.z] as P2), t = triangulate(p); b.mesh(j.outline.map((q) => ({ x: q.x, y: j.pos.y, z: q.z })), t.flat(), 'asphalt'); b.ground(p, j.pos.y, true); }
   for (const e of traceEdges(g)) {

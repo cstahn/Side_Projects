@@ -50,13 +50,25 @@ export class CameraRig implements ICameraRig {
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); this.dipY = damp(this.dipY, 0, 6, cdt);
     // keep out of walls: ray from the roof to the wanted spot
     this.o.x = ip.x; this.o.y = ip.y + 1.25 * big; this.o.z = ip.z; const wx = sy * this.dist, wy = this.high - 1.25, wz = cy * this.dist, L = Math.hypot(wx, wy, wz); this.d.x = wx / L; this.d.y = wy / L; this.d.z = wz / L;
-    const hit = this.mode === 'hood' ? null : g.physics.ray(this.o, this.d, L + .4, Layer.WORLD | Layer.SETPIECE), k = hit ? clamp((hit.dist - .4) / L, .22, 1) : 1; this.back = k < this.back ? k : damp(this.back, k, 3, cdt);
-    this.p.set(this.o.x + wx * this.back, this.o.y + wy * this.back + (1 - this.back) * .8 + this.dipY * .5, this.o.z + wz * this.back); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6 && ip.y > gy - 1.2) this.p.y = gy + .55; // not when the car itself is underneath (tunnels, under the pier)
+    const free = this.mode === 'hood' ? 1 : this.clear(this.d, L);
+    // something is in the way: look over it instead of crawling into the boot of the car. The lowest view that has room wins.
+    let up = 0; if (free < .72 && this.mode !== 'hood') { let best = free; for (const e of [.45, .8, 1.15]) { const c = Math.cos(e), k = this.clear(this.tmpD(sy * c, Math.sin(e), cy * c), L); if (k > best + .12) { best = k; up = e; if (k > .85) break; } } }
+    this.over = snap ? up : damp(this.over, up, up > this.over ? 9 : 2.2, cdt); if (this.over > .01) { const e = Math.max(this.over, Math.asin(clamp(wy / L, -1, 1))), c = Math.cos(e); this.d.x = sy * c; this.d.y = Math.sin(e); this.d.z = cy * c; }
+    const k = this.mode === 'hood' ? 1 : this.over > .01 ? this.clear(this.d, L) : free; this.back = snap || k < this.back ? k : damp(this.back, k, 3, cdt); const reach = Math.max(L * this.back, Math.min(2.6 * big, L));
+    this.p.set(this.o.x + this.d.x * reach, this.o.y + this.d.y * reach + (1 - this.back) * .5 + this.dipY * .5, this.o.z + this.d.z * reach); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6 && ip.y > gy - 1.2) this.p.y = gy + .55; // not when the car itself is underneath (tunnels, under the pier)
     const ahead = 2.2 + sp * .05; this.at.set(ip.x - sy * ahead * (this.mode === 'wreck' ? .2 : 1), ip.y + aimUp * big + this.dipY, ip.z - cy * ahead * (this.mode === 'wreck' ? .2 : 1));
     if (this.mode === 'hood') { const f = v.fwd; this.p.set(ip.x + f.x * .3, ip.y + 1.12, ip.z + f.z * .3); this.at.set(ip.x + f.x * 12, ip.y + 1.0 + f.y * 12, ip.z + f.z * 12); }
     this.focusK = damp(this.focusK, this.focus ? 1 : 0, 3, realDt); if (this.focus && this.focusK > .01) this.at.lerp(this.tmp.set(this.focus.x, this.focus.y, this.focus.z), this.focusK * .32);
     this.roll = damp(this.roll, clamp(-v.latSpeed * .0035 - v.input.steer * smooth(15, 60, sp) * .022, -.07, .07), 4, cdt);
     this.place(cam, 0, realDt);
+  }
+  private over = 0; private e = { x: 0, y: 0, z: 0 }; private s = { x: 0, y: 0, z: 0 };
+  private tmpD(x: number, y: number, z: number): V3 { this.e.x = x; this.e.y = y; this.e.z = z; return this.e; }
+  /** How much of the way from the roof of the car (this.o) along d is open, 0.1..1. Three rays as wide as the picture near the lens, so posts and corners count too. */
+  private clear(d: V3, L: number): number {
+    const P = this.g.physics, h = Math.hypot(d.x, d.z) || 1, rx = -d.z / h, rz = d.x / h; let k = 1;
+    for (const o of [0, -.42, .42]) { this.s.x = this.o.x + rx * o; this.s.y = this.o.y; this.s.z = this.o.z + rz * o; const hit = P.ray(this.s, d, L + .4, Layer.WORLD | Layer.SETPIECE); if (hit) k = Math.min(k, clamp((hit.dist - .4) / L, .1, 1)); }
+    return k;
   }
   private tmp = new THREE.Vector3();
   private place(cam: THREE.PerspectiveCamera, ease: number, dt: number): void {

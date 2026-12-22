@@ -37,6 +37,7 @@ import { gateRow } from '../propdefs-glasshouse';
 import { AREAS } from './plan';
 import '../setpieces/glasshouse';
 import type { DistrictModule } from './index';
+import { guideRow } from './guide';
 
 export { AREA, DECK_Y, glasshouseGraph } from './glasshouse-plan';
 /** Raised roads, kept apart from the traffic network: nobody but you is silly enough to drive up there. */
@@ -336,17 +337,17 @@ function skyway(b: WorldBuilder, kit: Kit, slip: V3[]): void {
   // lamps, gantries, closed ends
   for (let q = 12; q < ML; q += 31) { const { p } = along(main, q); if (p.x > -96 && p.x < -52) continue; put(b, 'lamp', p.x, p.z - 8.2, Math.PI, { y: DECK_Y }); } for (let q = 27; q < ML; q += 31) { const { p } = along(main, q); put(b, 'lamp', p.x, p.z + 8.2, 0, { y: DECK_Y }); }
   for (const q of [40, 92, 150, 205, L - 26]) { const { p, d } = along(slip, q), nx = -d.z, nz = d.x; put(b, 'lamp', p.x + nx * -4.2, p.z + nz * -4.2, Math.atan2(-nx, -nz), { y: p.y }); }
-  gantry(b, kit, -20, 226, 20, DECK_Y, Math.PI / 2, [Pics.guide.rustwater, Pics.guide.glasshouse]); gantry(b, kit, 62, 227.2, 20, DECK_Y, -Math.PI / 2, [Pics.guide.redrock, Pics.guide.candy]);
+  gantry(b, kit, -20, 226, 20, DECK_Y, Math.PI / 2, ['RUSTWATER', 'GLASSHOUSE']); gantry(b, kit, 62, 227.2, 20, DECK_Y, -Math.PI / 2, ['REDROCK', 'CANDY']);
   for (const [x, h] of [[-160, 1], [96, -1]] as const) { const z = along(main, mAt(x)).p.z; for (let i = 0; i < 6; i++) put(b, i % 2 ? 'barrier' : 'sign_arrow', x + h * 5, z - 7 + i * 2.8, h * -Math.PI / 2, { y: DECK_Y }); b.lamp({ x: x - h * 5, y: DECK_Y + 2, z, color: Neon.amber, intensity: 0.8, radius: 16, halo: 0 }); for (const k of [-8.5, 8.5]) b.box(x - h * 7.4, DECK_Y + 0.9, z + k, 0.5, 1.6, 0.5, Look.hazard); }
   for (const [t, x, z] of [['barrier', -30, 222], ['barrier', -33, 222.6], ['cone', -44, 220], ['cone', -46, 221], ['cone', -48, 222], ['cone', -50, 223], ['generator', 30, 231], ['crate', 60, 220], ['crate', 61.6, 220.4], ['pipe_stack', 74, 233.5], ['cone', -105, 228], ['cone', -110, 227], ['tyre_stack', -130, 219], ['barrel', 84, 221], ['barrel', 85.4, 221.6]] as const) put(b, t, x, z, 0.2, { y: DECK_Y });
   // foot of the ramp
   put(b, 'sign_arrow', -148.6, 128, Math.PI * 0.02); put(b, 'neon_sign_post', -134.2, 122.5, 0); b.at(-142, 0, 130, 0, () => { for (const x of [-6.2, 6.2]) b.box(x, 0, 0, 0.6, 7.4, 0.6, Look.metal, { solid: 'wall' }); b.box(0, 6, 0, 13, 1.7, 0.4, Look.metalDark, { bottom: true }); kit.letters('SKYWAY 9', 0, 6.3, -0.28, 0, 1.05, Tube.cyan); b.lamp({ x: 0, y: 5.6, z: -2, color: Neon.cyan, intensity: 1.3, radius: 14, halo: 0 }); });
 }
 /** Overhead sign bridge across a road of width w. Faces `heading`. */
-function gantry(b: WorldBuilder, _kit: Kit, x: number, z: number, w: number, y: number, heading: number, pics: AtlasRect[]): void {
+function gantry(b: WorldBuilder, kit: Kit, x: number, z: number, w: number, y: number, heading: number, names: readonly string[]): void {
   b.at(x, y, z, heading, () => {
     for (const s of [-1, 1]) b.box(s * w / 2, 0, 0, 0.5, 7, 0.5, Look.metal, { solid: 'wall' }); for (const k of [6.1, 7]) b.beam(-w / 2, k, 0, w / 2, k, 0, 0.26, Look.metal); b.det(() => { for (let i = 0; i < 10; i++) b.beam(-w / 2 + (i * w) / 10, i % 2 ? 6.1 : 7, 0, -w / 2 + ((i + 1) * w) / 10, i % 2 ? 7 : 6.1, 0, 0.12, Look.metal); });
-    pics.forEach((p, i) => { const c = (0.5 - (i + 0.5) / pics.length) * (w - 2), W = Math.min(8, (w - 3) / pics.length), h = W / 4; b.box(c, 6.6 - h / 2 - 0.08, -0.3, W + 0.16, h + 0.16, 0.12, Look.metalDark, { bottom: true }); b.sign(c + W / 2, -0.38, c - W / 2, -0.38, 6.6 - h / 2, 6.6 + h / 2, Screen.guide, p); b.det(() => { for (const e of [-0.3, 0.3]) b.box(c + e * W, 6.6 - h / 2 - 0.2, -1, 0.5, 0.1, 0.24, Tube.white, { bottom: true }); }); });
+    guideRow(b, kit, x, y, z, heading, w, names, 6.6, 8);
     b.lamp({ x: 0, y: 6, z: -2, color: 0xdfe8ff, intensity: 0.5, radius: 13, halo: 0 });
   });
 }
@@ -426,7 +427,7 @@ function streetFurniture(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void 
   // bus shelters and bigger street pieces
   for (const [t, x, z, h] of [['bus_shelter', 15.2, 80, Math.PI / 2], ['bus_shelter', -15.2, 34, -Math.PI / 2], ['bus_shelter', -84, 15.6, 0], ['kiosk', 15.5, 92, Math.PI / 2], ['phonebox', -14.6, 88, -Math.PI / 2], ['billboard_small', 14.6, -52, 0], ['billboard_small', -140.4, -30, -Math.PI / 2], ['fruit_stall', 72, 125, Math.PI], ['noodle_stall', -60, -118.4, Math.PI], ['noodle_stall', -127.6, 44, Math.PI / 2], ['fruit_stall', 131, 74, Math.PI * 1.5], ['neon_sign_post', 15.2, 18, 0.8], ['neon_sign_post', -14.6, -92, 0]] as const) if (b.isClear(x, z)) put(b, t, x, z, h);
   // gantry sign over the avenue
-  gantry(b, kit, 0, 40, 27.6, 0, Math.PI, [Pics.guide.redrock, Pics.guide.candy]); gantry(b, kit, 0, -86, 27.6, 0, 0, [Pics.guide.rustwater, Pics.guide.candy]);
+  gantry(b, kit, 0, 40, 27.6, 0, Math.PI, ['REDROCK', 'CANDY']); gantry(b, kit, 0, -86, 27.6, 0, 0, ['RUSTWATER', 'CANDY']);
   // cables and lights across the streets
   for (const [x, z0, z1, y, k] of [[-40, -14, 18, 13, 7], [70, -17, 12, 9, 6], [-100, -5, 23, 12, 7]] as const) kit.cable({ x, y, z: z0 }, { x: x + 4, y: y + 1, z: z1 }, 1.4, { lanterns: k, hues: ['cyan', 'magenta', 'violet'] });
   for (const z of [66, 32, -26, -70]) kit.cable({ x: -17.5, y: 15, z }, { x: 17.5, y: 15.5, z: z + 3 }, 1.4, { lanterns: 0, w: 0.07 });

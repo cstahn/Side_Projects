@@ -20,12 +20,13 @@ import { Guide } from './guide';
 import { ladderResult, tierOfDuel } from './duel';
 import type { Modes, Rules, Spot } from './modes';
 import { Pursuit } from './pursuit';
+import { ontoWay } from './streets';
 import { headline, ordinal } from './voice';
 
 export interface Racer { id: number; name: string; color: number; v: Vehicle; e: Entry; done: boolean; place: number; you: boolean; gap: number; lap: number }
 /** What the map and HUD get beyond the contract. */
-export type RaceExtras = RaceView & { pursuit: { pos: V3; heading: number }[]; /** Six seconds further and further away: the arrow may pulse. */ lost: boolean };
-const MARK = 10, LAST_ORDERS = 60;
+export type RaceExtras = RaceView & { pursuit: { pos: V3; heading: number }[]; /** Six seconds further and further away: the arrow may pulse. */ lost: boolean; /** The next sharp bend on the way there: metres to it, radians, + = right. */ corner: { dist: number; angle: number } | null };
+const MARK = 10, LAST_ORDERS = 45;
 
 /** Lets the network find out what stands in its shortcuts. Costs a few milliseconds, once per map. */
 export function feel(g: Game, nav: Nav): void {
@@ -37,7 +38,8 @@ export class Race implements Rules {
   open: OpenRace | null = null; nav: Nav | null = null; readonly racers: Racer[] = []; me!: Racer; order: Racer[] = []; /** The way the arrows show, also used by resets. */ way: Way | null = null; readonly guide: Guide; readonly pursuit: Pursuit; helped = false;
   private cache = new Map<string, { race: OpenRace; src: unknown; def: RaceDef }>(); private e!: EventDef; private t = 0; private n = 0; private marks = new Float32Array(0); private marked = 0; private lastPlace = 0; private placeT = 0; private bestPlace = 9; private left = -1; private wreckedHome = false; private dnf = false; private awayT = 0; private awayD = 1e9; private hold = 0;
   private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0 }; private near: V3 = { x: 0, y: 0, z: 0 }; private tmp: V3 = { x: 0, y: 0, z: 0 }; private cv: CheckpointView[] = [];
-  readonly view: RaceExtras = { type: 'circuit', checkpoints: this.cv, left: 0, shots: 0, shotsMax: 3, shotFill: 0, burning: 0, slip: 0, slipReady: 0, rev: 0, heat: 0, escape: 0, bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, pursuit: [], lost: false };
+  readonly view: RaceExtras = { type: 'circuit', checkpoints: this.cv, left: 0, shots: 0, shotsMax: 3, shotFill: 0, burning: 0, slip: 0, slipReady: 0, rev: 0, heat: 0, escape: 0, wrongWay: false, finishIn: null, bounds: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, pursuit: [], lost: false, corner: null }; private bend = { dist: 0, angle: 0 };
+  private wrongT = 0; private wrongD = 0; private newPlace = 0; private newT = 0;
   constructor(private m: Modes) {
     this.guide = new Guide(m.g); this.pursuit = new Pursuit(m);
     m.g.events.on('setPieceLanded', (x) => { if (!this.mine || !this.nav) return; if (this.e.race?.breaker?.setPiece === x.id) { this.nav.fire(x.id); m.say('route', 'hot', 1); } this.rubble = { x: x.pos.x, y: x.pos.y, z: x.pos.z, t: 1.4 }; });
@@ -74,7 +76,7 @@ export class Race implements Rules {
     this.order = [...this.racers]; this.t = this.n = this.marked = 0; this.wreckedHome = this.dnf = false; this.lastPlace = 0; this.placeT = 0; this.bestPlace = this.racers.length; this.left = -1; this.awayT = 0; this.awayD = 1e9; this.hold = 0; const need = Math.ceil(O.length / MARK) + 2; if (this.marks.length < need) this.marks = new Float32Array(need); this.marks.fill(-1);
     const help = g.settings.v.routeHelp ?? 'auto'; this.helped = help === 'on' || (help === 'auto' && Object.keys(g.save.d.events).filter((k) => !/^(roam|rush|pile|crash|arena)/.test(k)).length < 3); this.way = new Way(O, this.me.e, tasteOf('guide', 1), true); this.way.begin(P);
     view.laps = O.laps; view.lap = 1; view.racers = this.racers.length; view.objective = e.duel ? `You against ${this.racers[0]?.name ?? 'nobody'}` : def.type === 'scramble' ? `${O.need - 1} places, any order, then the finish` : def.type === 'circuit' ? `${O.laps} laps. Any way you like` : 'Any way you like. First one there wins';
-    const V = this.view, B = V.bounds; V.type = e.duel ? 'duel' : def.type; B.minX = B.minZ = 1e9; B.maxX = B.maxZ = -1e9; for (const p of [...O.cps, def.start]) { B.minX = Math.min(B.minX, p.x); B.maxX = Math.max(B.maxX, p.x); B.minZ = Math.min(B.minZ, p.z); B.maxZ = Math.max(B.maxZ, p.z); } B.minX -= 70; B.maxX += 70; B.minZ -= 70; B.maxZ += 70; V.lost = false; view.race = V;
+    const V = this.view, B = V.bounds; V.type = e.duel ? 'duel' : def.type; B.minX = B.minZ = 1e9; B.maxX = B.maxZ = -1e9; for (const p of [...O.cps, def.start]) { B.minX = Math.min(B.minX, p.x); B.maxX = Math.max(B.maxX, p.x); B.minZ = Math.min(B.minZ, p.z); B.maxZ = Math.max(B.maxZ, p.z); } B.minX -= 70; B.maxX += 70; B.minZ -= 70; B.maxZ += 70; V.lost = V.wrongWay = false; V.finishIn = null; V.corner = null; this.wrongT = 0; this.wrongD = 1e9; this.newPlace = this.newT = 0; view.race = V;
     this.cv.length = 0; for (const p of O.cps) this.cv.push({ n: p.i + 1, name: p.name, pos: { x: p.x, y: p.y, z: p.z }, state: 'todo' }); this.pursuit.begin(def.pursuit ?? (e.level >= 5 ? 1 : 0)); this.sort(); this.publish(); this.aim(); this.gauges();
   }
   /** Two columns behind the line, following the road; you stand behind them in the middle, with a free lane through. A duel stands side by side. */
@@ -102,11 +104,12 @@ export class Race implements Rules {
     const lead = this.order[0]; for (let i = Math.floor((lead.done ? O.length : lead.e.best) / MARK); this.marked <= i && this.marked < this.marks.length; this.marked++) this.marks[this.marked] = this.t; // when did the leader pass here? Gaps are read from that
     if (this.n % 6 === 0) { this.sort(); this.publish(); } if (this.way && this.way.update(this.me.v, dt)) this.aim(); if (play) this.pursuit.step(dt); if (!play) return;
     if (this.rubble && (this.rubble.t -= dt) <= 0) { const p = this.rubble; this.rubble = null; this.survey(p); }
-    this.places(dt); if (this.n % 30 === 0) this.sense();
-    if (this.left < 0 && this.racers.length > 1 && this.racers.every((r) => r.done || r.you)) { this.left = LAST_ORDERS; this.m.say('lastOrders', 'bad'); } if (this.left >= 0) { view.timeLeft = this.left; if ((this.left -= dt) <= 0) { this.dnf = true; this.m.flag(); } }
+    this.places(dt); if (this.n % 6 === 0) this.watch(); if (this.n % 30 === 0) this.sense();
+    // the winner is in: the others get a while to come home. The race clock itself always counts up
+    if (this.left < 0) { const w = this.racers.length > 1 && !this.me.done ? this.racers.find((r) => r.done) : undefined; if (w) { this.left = Math.max(LAST_ORDERS, w.e.time * 0.45); this.m.say('lastOrders', 'bad', 1); } } if (this.left >= 0) { this.view.finishIn = this.left; if ((this.left -= dt) <= 0) { this.dnf = true; this.m.flag(); } }
   }
   /** The player went through a checkpoint. */
-  private took(i: number): void { const c = this.open!.cps[i], g = this.m.g; this.m.columns.passed(c.x, c.y, c.z, Mark.Next, c.r); g.audio.play('collect', { vol: 0.6, rate: 1 + 0.05 * Math.min(8, this.me.e.count) }); g.haptics.pulse(0.45, 35); g.score.addMayhem(0.1); this.awayD = 1e9; this.awayT = 0; this.view.lost = false; this.aim(); }
+  private took(i: number): void { const c = this.open!.cps[i], g = this.m.g; this.m.columns.passed(c.x, c.y, c.z, Mark.Next, c.r); g.audio.play('collect', { vol: 0.6, rate: 1 + 0.05 * Math.min(8, this.me.e.count) }); g.haptics.pulse(0.45, 35); g.score.addMayhem(0.1); this.awayD = 1e9; this.awayT = 0; this.wrongT = 0; this.wrongD = 1e9; this.view.lost = this.view.wrongWay = false; this.aim(); }
   private home(r: Racer): void {
     const g = this.m.g; r.done = true; r.e.time = this.t; let n = 1; for (const q of this.racers) if (q !== r && q.done) n++; r.place = n; g.events.emit('raceFinish', { v: r.v, place: n }); const info = g.rivals.list.find((q) => q.id === r.id); if (info) { info.finished = true; info.place = n; }
     if (!r.you) return; this.sort(); this.publish(); if (this.m.view.phase !== 'play') return; this.wreckedHome = r.v.wrecked; const behind = this.racers.some((q) => q !== r && q.done && this.t - q.e.time < 0.35), P = ordinal(n);
@@ -126,10 +129,20 @@ export class Race implements Rules {
     });
     view.standings.length = this.order.length; for (const q of this.m.g.rivals.list) { const r = this.racers.find((x) => x.id === q.id); if (r) { q.place = r.place; q.lap = r.lap; q.progress = r.e.total; q.finished = r.done; } }
   }
+  /** A place counts, and is called out, when it has lasted two seconds. A wreck wins nothing. */
   private places(dt: number): void {
-    const p = this.me.place, n = this.racers.length; this.placeT -= dt; if (this.t < 2.5) { this.lastPlace = p; return; } if (p === this.lastPlace || this.placeT > 0 || this.me.v.wrecked) return; const was = this.lastPlace, up = p < was; this.lastPlace = p; this.placeT = 1.6;
+    const p = this.me.place, n = this.racers.length; this.placeT -= dt; if (this.t < 2.5) { this.lastPlace = this.newPlace = p; return; } if (p !== this.newPlace) { this.newPlace = p; this.newT = 0; } else this.newT += dt;
+    if (p === this.lastPlace || this.placeT > 0 || this.newT < 2 || this.me.v.wrecked) return; const was = this.lastPlace, up = p < was; this.lastPlace = p; this.placeT = 1.6;
     if (up) { if (p < this.bestPlace) { this.bestPlace = p; this.m.g.score.addMayhem(0.25); } if (p === 1) this.m.say('lead', 'good', 1.2); else if (p <= 3 || p < n - 2) this.m.say('up', 'good', 5, ordinal(p)); }
     else if (was === 1) this.m.say('lostLead', 'bad', 1.5); else if (p === n && n > 2) this.m.say('last', 'bad', 6); else this.m.say('down', 'bad', 8, ordinal(p));
+  }
+  /** Ten times a second. WRONG WAY: the next checkpoint is behind you, it gets further by road, and the road you are on is no sensible way round either. */
+  private watch(): void {
+    const e = this.me.e, v = this.me.v, V = this.view, nav = this.nav!, c = this.open!.cps[e.next]; if (!c || e.finished) { V.wrongWay = false; return; } const dx = c.x - v.pos.x, dz = c.z - v.pos.z, l = Math.hypot(dx, dz) || 1, to = (v.vel.x * dx + v.vel.z * dz) / l, d = e.dist, more = d > this.wrongD + 0.1; this.wrongD = d;
+    if (v.wrecked || l < 25) { this.wrongT = 0; V.wrongWay = false; } else if (v.speed > 6 && to < -0.3 * v.speed) { if (more || this.wrongT > 1.4) this.wrongT = Math.min(2, this.wrongT + 0.1); } else this.wrongT = Math.max(0, this.wrongT - (to > 0 ? 0.4 : 0.1));
+    if (!V.wrongWay && this.wrongT > 1.4) { const s = nav.snap(v.pos, headingOf(v.vel.x, v.vel.z), 40), r = s && nav.find(s, c.goal, { cut: () => 1.4 }, Infinity); if (r && r.len < d * 1.4 + 40) this.wrongT = 0.4; else V.wrongWay = true; } else if (V.wrongWay && this.wrongT < 0.7) V.wrongWay = false;
+    // the next sharp bend on the way, for the brake hint
+    const w = this.way, S = w?.strip; V.corner = null; if (!S || !w!.at || w!.at.off) return; const s0 = w!.at.s; for (let s = s0 + 6; s < Math.min(S.len - 20, s0 + 150); s += 8) { const a = wrapPi(S.heading(Math.min(S.len, s + 26)) - S.heading(s)); if (Math.abs(a) > 0.95) { this.bend.dist = s + 10 - s0; this.bend.angle = -a; V.corner = this.bend; break; } }
   }
 
   // ---------------------------------------------------------------- the way
@@ -155,13 +168,10 @@ export class Race implements Rules {
     V.heat = this.pursuit.heat; V.escape = this.pursuit.escape; this.pursuit.show(V.pursuit);
   }
   frame(realDt: number): void { this.gauges(); this.guide.update(realDt, this.helped && this.m.view.phase !== 'outro' ? this.way : null); this.pursuit.draw(); }
-  /** Back on a road where you left it, facing the way to the next checkpoint, on the emptiest side. */
+  /** Back on a road near where you left it, one that leads to the next checkpoint, and facing it. */
   spot(): Spot {
-    const g = this.m.g, nav = this.nav!, O = this.open!, v = this.me.v, o = this.spot_, s = nav.snap(v.pos, v.speed > 6 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), 200), c = O.cps[this.me.e.next] ?? O.cps[0]; o.speed = 24;
-    if (!s) { const r = g.world.resetPoint(v.pos, 0); Object.assign(o.pos, r.pos); o.heading = r.heading; return o; }
-    const r = nav.find(s, c.goal, { cut: () => 1.4 }), e = nav.edges[r?.edges[0] ?? s.edge], at = Math.min(Math.max(r?.s0 ?? s.s, 4), Math.max(4, e.len - 5)), h = nav.headingAt(e, at); nav.pointAt(e, at, this.tmp); let best = 0, room = -1; const half = Math.min(6, e.half - 2.4);
-    for (const side of [Math.min(3, half), 0, -half * 0.6, half]) { const x = this.tmp.x + Math.cos(h) * side, z = this.tmp.z - Math.sin(h) * side; let d = 40; for (const q of g.vehicles.list) if (q !== v) d = Math.min(d, Math.hypot(q.pos.x - x, q.pos.z - z)); if (d > room + 1) { room = d; best = side; } if (d > 9) break; }
-    o.pos.x = this.tmp.x + Math.cos(h) * best; o.pos.z = this.tmp.z - Math.sin(h) * best; const gy = g.world.groundY(o.pos.x, o.pos.z); o.pos.y = (Number.isFinite(gy) && Math.abs(gy - this.tmp.y) < 3 ? gy : this.tmp.y) + 0.05; o.heading = h; return o;
+    const g = this.m.g, O = this.open!, v = this.me.v, o = this.spot_, c = O.cps[this.me.e.next] ?? O.cps[0]; o.speed = 24; this.wrongT = 0; this.view.wrongWay = false; if (ontoWay(g, this.nav!, v, c.goal, o)) return o;
+    const r = g.world.resetPoint(v.pos, headingOf(c.x - v.pos.x, c.z - v.pos.z)); Object.assign(o.pos, r.pos); o.heading = r.heading; return o;
   }
 
   // ---------------------------------------------------------------- the end

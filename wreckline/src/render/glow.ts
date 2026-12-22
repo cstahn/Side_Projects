@@ -17,13 +17,14 @@ const HALO_F = /* glsl */`
   void main(){ vec2 q=vQ*vec2(1.7,1.); float r=length(q); float core=exp(-r*r*46.)*2.0, soft=pow(max(0.,1.-r),3.2)*.16; float streak=exp(-abs(vQ.y)*34.)*pow(max(0.,1.-abs(vQ.x)),2.6)*.16;
     float a=core+soft+streak; if(a<.004) discard; gl_FragColor=vec4(vC*a,1.); }`;
 const POOL_V = /* glsl */`
-  attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; flat varying float vT;
-  void main(){ vQ=position.xy*2.; vT=iC.w; vC=iB.rgb; float s=sin(iB.w), k=cos(iB.w); vec2 p=vQ*iC.xy; vec3 w=iA.xyz+vec3(p.x*k-p.y*s,0.,-p.x*s-p.y*k); w.y+=iC.z*vQ.y; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`;
+  attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; flat varying float vT; varying float vD;
+  void main(){ vQ=position.xy*2.; vT=iC.w; vC=iB.rgb; float s=sin(iB.w), k=cos(iB.w); vec2 p=vQ*iC.xy; vec3 w=iA.xyz+vec3(p.x*k-p.y*s,0.,-p.x*s-p.y*k); w.y+=iC.z*vQ.y; vec4 c=viewMatrix*vec4(w,1.); vD=-c.z;
+    /* a little closer to the eye than the road, by a fixed distance: never enough to climb over a car */ c.xyz*=1.-min(.22+max(0.,vD-30.)*.012,vD*.05)/max(vD,.1); gl_Position=projectionMatrix*c; }`;
 const POOL_F = /* glsl */`
-  varying vec2 vQ; varying vec3 vC; flat varying float vT;
+  varying vec2 vQ; varying vec3 vC; flat varying float vT; varying float vD;
   void main(){ float r=length(vQ), a;
     if(vT<.5) a=pow(max(0.,1.-r),1.6);                                                   /* round pool */
-    else if(vT<1.5){ float t=vQ.y*.5+.5; float w=mix(.16,.95,t); a=smoothstep(w,w*.25,abs(vQ.x))*pow(1.-t,1.25)*smoothstep(0.,.07,t); } /* headlight fan, forward = +y */
+    else if(vT<1.5){ float t=vQ.y*.5+.5; float w=mix(.16,.95,t); a=smoothstep(w,w*.25,abs(vQ.x))*pow(1.-t,1.25)*smoothstep(0.,.07,t)*(.12+.88*smoothstep(5.,24.,vD)); } /* headlight fan, forward = +y */
     else { vec2 q=abs(vQ); float e=pow(pow(q.x,4.)+pow(q.y,4.),.25); a=smoothstep(1.,.62,e)*(.35+.65*smoothstep(.35,.72,e)); }               /* underglow */
     if(a<.003) discard; gl_FragColor=vec4(vC*a,1.); }`;
 
@@ -47,7 +48,6 @@ export class Glow {
     this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uGlowK: U.uGlowK, uStatic: { value: 1 } }, 20);
     this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uGlowK: U.uGlowK, uStatic: { value: 0 } }, 21);
     this.pools = new Batch(192, ['iA', 'iB', 'iC'], POOL_V, POOL_F, {}, 5);
-    (this.pools.mesh.material as THREE.ShaderMaterial).polygonOffset = true; (this.pools.mesh.material as THREE.ShaderMaterial).polygonOffsetFactor = -4; (this.pools.mesh.material as THREE.ShaderMaterial).polygonOffsetUnits = -8;
     scene.add(this.fixed.mesh, this.halos.mesh, this.pools.mesh);
   }
   addFixed(x: number, y: number, z: number, color: number, size: number, k: number, mode: keyof typeof MODES = 'steady', phase = 0): number {

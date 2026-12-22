@@ -10,6 +10,8 @@ import * as THREE from 'three';
 import type { Game, IPhysics, LampDef, SpawnPoint, SurfaceKind } from '../core/contracts';
 import type { V3 } from '../core/types';
 import { Kind } from '../render/kinds';
+import type { GuideSign } from './districts/guide';
+import type { LaneGraph } from './lanes';
 import type { Terrain } from './terrain';
 
 export type P2 = readonly [number, number];
@@ -159,6 +161,9 @@ export class WorldBuilder {
   /** Lakes, pools, canals that are not the sea: cars that fall in splash and are written off. Only the rule, you draw the surface. */
   readonly waters: { p: readonly P2[]; y: number }[] = [];
   water(p: readonly P2[], y: number): void { this.waters.push({ p: [...p], y }); }
+  /** The roads of the whole map, for signs that point somewhere (districts/guide.ts). */
+  graph?: LaneGraph;
+  readonly guides: GuideSign[] = [];
   /** The land under everything (terrain.ts). Missing in tests that build one flat district: then the ground is y = 0. */
   terrain?: Terrain;
   readonly colliderDefs: ColliderDef[] = [];

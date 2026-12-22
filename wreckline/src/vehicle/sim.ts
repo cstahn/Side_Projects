@@ -56,7 +56,7 @@ export class Car implements Vehicle {
   mountY = 1; droop = 0.127; travel = 0.34;
   plane = new Float32Array(16); surf = new Array<SurfaceKind>(4).fill('asphalt'); hit = new Uint8Array(4); comp = new Float32Array(4);
   gn: V3 = { x: 0, y: 1, z: 0 }; surfGrip = 1; surfDrag = 0;
-  clock = 0; steerS = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
+  clock = 0; steerS = 0; pivotT = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
   driftDir = 0; driftMax = 0; driftSum = 0; driftHold = 0; recover = 0; kickT = 0; kickA = 0; spinTurn = false; driftHeld = false; brakeT = 0;
   airY = 0; airMinV = 0; airSpin = 0; jumped = false; landT = 0; wasGrounded = 4;
   wallT = 0; wallN = v3(); wallSide = 0; touching = 0; scrapeT = 0; worldHitT = 0;
@@ -265,7 +265,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   const brakeIn = inp.drift && !v.drifting && !v.driftHeld && Math.abs(inp.steer) < 0.25 ? Math.max(inp.brake, 0.8) : inp.brake;
   let a = 0, reverse = false;
   if (brakeIn > 0.1 && vF < 1.5 && inp.brake > 0.1 && v.kind !== 'traffic') {
-    reverse = true; a = vF > -13 ? -9 * inp.brake : 0;
+    reverse = true; a = vF > -14 ? -13 * inp.brake : 0;
   } else if (brakeIn > 0.1 && !v.drifting) a = -(Math.sign(vF) || 1) * h.brake * brakeIn * Math.min(1, v.surfGrip * (0.45 + 0.55 * wet) + 0.05);
   else if (inp.throttle > 0.02 || boosting) {
     const k = vF / cap, th = boosting ? 1 : inp.throttle;
@@ -311,7 +311,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     const rec = v.recover > 0 ? 1.9 : 1; if (v.recover > 0) v.recover -= dt;
     const cut = Math.min(Math.abs(vL), (handbrake ? 9 : grip * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
     if (vF > 4) { const keep = Math.sqrt(vF * vF + vL * vL), lost = sp - keep; if (lost > 0) vF += lost * (v.recover > 0 || v.landT > 0 ? 0.92 : 0.6); }
-    if (handbrake) a = -5.5; else if (a > 0 && !boosting) a -= Math.abs(st) * 1.6 * Math.min(1, sp / top);
+    if (handbrake) a = v.pivotT > 0 ? -vF * 3 : -5.5; else if (a > 0 && !boosting) a -= Math.abs(st) * 1.6 * Math.min(1, sp / top);
     const vF1 = vF + a * dt * wf; vF = brakeIn > 0.1 && !reverse && vF * vF1 <= 0 ? 0 : vF1;
     if (inp.brake < 0.1 && inp.throttle < 0.05 && Math.abs(vF) < 0.4 && !v.boosting) vF = approach(vF, 0, 6 * dt);
   }
@@ -339,6 +339,9 @@ function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, s
   v.brakeT = inp.brake > 0.5 ? v.brakeT + 1 : 0;
   const tap = v.kind === 'player' && v.brakeT > 0 && v.brakeT < 8 && Math.abs(st) > 0.5 && vF > 18, button = inp.drift && !v.driftHeld;
   v.spinTurn = false;
+  // Brake and full lock at walking pace: the car turns round on the spot. The quick way back in a street.
+  if (inp.brake < 0.1 || Math.abs(inp.steer) < 0.3) v.pivotT = 0;
+  if (v.kind === 'player' && inp.brake > 0.5 && Math.abs(st) > 0.55 && !inp.drift && vF < 11 && vF > -1.2 && (vF > 2 || v.pivotT > 0) && v.pivotT < 1.5 && v.stun < 0.2 && n4 >= 3) { v.pivotT += 1 / 60; v.spinTurn = true; return; }
   if (!(button || tap || (inp.drift && vF < 14)) || Math.abs(inp.steer) < 0.28 || v.stun > 0.2 || v.kind === 'traffic') return;
   if (vF < 14) { v.spinTurn = inp.drift && vF > 3; return; }
   if (n4 < 3 || st * inp.steer < 0) return;

@@ -27,7 +27,7 @@ const FINAL = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tBloom; uniform
     /* grade: teal-violet shadows, warm lights, a little crunchy contrast */
     float l=dot(col,vec3(.299,.587,.114)); col=mix(vec3(l),col,1.18-uDesat*.95); col=col+uLift*(1.-l)*(1.-l)*.9; col*=mix(vec3(1.),uGain,smoothstep(.25,.9,l)); col=mix(col,col*col*(3.-2.*col),.42);
     col*=1.-smoothstep(.45,1.25,r)*(.42+.25*uWreck);
-    if(uFlashK>.001){ float ray=h(vec2(floor(atan(d.y,d.x)*26.),floor(uTime*24.))); float k=step(.62,ray)*smoothstep(.12,.7,r); float q=smoothstep(.22,.5,l); vec3 two=mix(vec3(.05,.02,.16),vec3(1.,.93,.8),q); two=mix(two,vec3(1.,.18,.6),k*.8); col=mix(col,two,uFlashK); }
+    if(uFlashK>.001){ float ray=h(vec2(floor(atan(d.y,d.x)*26.),floor(uTime*24.))); float k=step(.66,ray)*smoothstep(.40,1.05,r); /* the crash itself stays readable: hard contrast in the middle, streaks only at the rim */ vec3 two=smoothstep(vec3(.0),vec3(.70,.72,.78),col*1.15); two=mix(two,two*.4+vec3(.72,.12,.42),k*.75); col=mix(col,two,uFlashK*.85); }
     col*=1.-uFade; col=pow(max(col,0.),vec3(1./2.2)); col+=(h(gl_FragCoord.xy*.71+fract(uTime*7.))-.5)*uGrain;
     gl_FragColor=vec4(col,1.);
   }`;

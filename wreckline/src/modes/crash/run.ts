@@ -9,14 +9,14 @@
  *
  * Who counts: from the launch on everything that breaks near the site is on the player's bill, whoever broke it.
  */
-import { Layer, type CrashView, type RunResult } from '../../core/contracts';
+import { Layer, type CrashView, type Goal, type RunResult } from '../../core/contracts';
 import type { EventMap, V3, Vehicle } from '../../core/types';
 import { clamp, headingOf } from '../../core/math';
 import { applyRun } from '../../tasks/economy';
 import type { CrashSite } from '../../world/districts/data';
 import type { EventDef } from '../events';
 import type { Modes, Rules, Spot } from '../modes';
-import { navOf, type Goal } from '../../rivals/nav';
+import { navOf, type Goal as NavGoal } from '../../rivals/nav';
 import { Bill } from './bill';
 import { Director } from './camera';
 import { drawable, Feed, paintFor } from './feed';
@@ -28,6 +28,8 @@ import { DRESSING } from './sites-glasshouse';
 
 type Phase = CrashView['phase'];
 type Host = Pick<Modes, 'g' | 'view' | 'live' | 'event' | 'tally'>;
+/** What race-mode keeps for the open city: a suspended free roam and the place the player chose. Optional for tests. */
+interface Home { readonly roamWaiting?: boolean; readonly goal?: Goal | null; setGoal?(g: Goal | null): void; driveOn?(): void }
 const SKIP = ['confirm', 'bank', 'detonate', 'mayhem', 'flash'] as const, v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
 const blank = (): CrashView => ({ phase: 'cruise', sites: [], labels: [], caption: '', plan: [], bill: 0, medals: [0, 0, 0], medal: 0, best: 0, detonator: { have: 0, need: BOOM.first, ready: false, blasts: 0 }, mult: 1, quiet: 0, lines: [] });
 /** Props are put down once per city, not once per run. */
@@ -46,7 +48,8 @@ export class CrashMode implements Rules {
   }
   get phase(): Phase { return this.crash.phase; }
   /** While driving around a wreck is an accident; on site it is the point. */
-  get wreckShow(): number { return this.phase === 'cruise' ? 3 : Infinity; }
+  get wreckShow(): number { return this.phase === 'cruise' || this.phase === 'arrive' ? 3 : Infinity; }
+  private get home(): Home { return this.m as unknown as Home; }
   private get running(): boolean { return this.m.live && this.m.event.mode === 'pileup' && (this.phase === 'launch' || this.phase === 'crash'); }
   private dress(): void {
     const g = this.m.g, P = g.props as unknown as object; if (!P || dressed.has(P) || !g.props.add || !g.world || !siteById('four-way')) return; dressed.add(P);
@@ -64,13 +67,13 @@ export class CrashMode implements Rules {
       if (e.speed > (e.b ? 6.5 : 9)) for (const v of [e.a, e.b]) if (v && v.kind === 'traffic' && !v.wrecked) this.doomed.push(v);
     });
     on('wreck', (e) => {
-      const v = e.victim; if (v.kind !== 'traffic') return; this.lastWreck = this.since; const mine = this.handled.has(v.id), near = this.since - this.boomAt < 2.5 || this.phase === 'launch', price = (this.fresh.add(v.id), this.bill.car(v.def.id, v.heavy, mine ? BILL.direct : near ? 1 : BILL.stray)), D = this.crash.detonator; this.stir(); if (this.guest?.v === v) this.guest = null; this.tag(price, v.pos, 1.8);
+      const v = e.victim; if (v.kind !== 'traffic') return; this.lastWreck = this.since; this.gone.push({ def: v.def.id, at: { x: v.pos.x, y: v.pos.y, z: v.pos.z }, r: 0 }); const mine = this.handled.has(v.id), near = this.since - this.boomAt < 2.5 || this.phase === 'launch', price = (this.fresh.add(v.id), this.bill.car(v.def.id, v.heavy, mine ? BILL.direct : near ? 1 : BILL.stray)), D = this.crash.detonator; this.stir(); if (this.guest?.v === v) this.guest = null; this.tag(price, v.pos, 1.8);
       if (!D.ready) { D.have = Math.min(D.need, D.have + 1); if (this.phase === 'crash' && D.have >= D.need) this.ready(); }
       if (v.heavy) { if (mine || near) this.raise(BILL.heavyMult); this.say(v.def.id === 'tanker' ? 'tanker' : 'heavyHit', 2); g.fx.shake(0.5, v.pos); } else if (v.def.id === 'bus') this.say('bus', 1);
       if (v.def.id === 'tanker') this.fuses.push({ t: 0.45, v, id: v.id });
     });
-    on('smash', (e) => { const glass = e.material === 'glass', p = this.bill.prop(e.value, clamp(e.force, 0.6, 2), glass); if (p > 12_000) this.stir(0.8); if (p > 24_000) this.tag(p, e.pos, 1.2); if (Math.hypot(e.pos.x - g.vehicles.player.pos.x, e.pos.z - g.vehicles.player.pos.z) < (this.since - this.boomAt < 1.2 ? 20 : 7)) this.smashed.push(e.type); });
-    on('explosion', () => { this.bill.blast(); this.stir(); });
+    on('smash', (e) => { const glass = e.material === 'glass', p = this.bill.prop(e.value, clamp(e.force, 0.6, 2), glass); if (p > 12_000) this.stir(0.8); if (p > 24_000) this.tag(p, e.pos, 1.2); if (Math.hypot(e.pos.x - g.vehicles.player.pos.x, e.pos.z - g.vehicles.player.pos.z) < (this.since - this.boomAt < 1.2 ? 20 : 7)) this.smashed.push(e.type); else if (this.phase === 'crash') this.gone.push({ def: e.type, at: { x: e.pos.x, y: e.pos.y, z: e.pos.z }, r: 0 }); });
+    on('explosion', (e) => { this.bill.blast(); this.stir(); if (this.phase === 'crash') this.gone.push({ def: '', at: { x: e.pos.x, y: e.pos.y, z: e.pos.z }, r: e.radius }); });
     on('setPieceFired', (e) => { this.stir(); this.fired.push(e.id); this.feedLeft += RUN.perPiece; const p = e.pos; this.director.cutTo({ x: p.x, y: p.y + 9, z: p.z }, 40, 3.1); this.silence = -2; });
     on('setPieceLanded', (e) => { const p = this.bill.piece(e.id); this.raise(BILL.pieceMult); this.stir(); this.tag(p, e.pos, 4); this.say(/crane/.test(e.id) ? 'crane' : 'piece', 3); g.ui.callout(big(p), `Bill x${this.bill.mult}`, 'hot'); });
   }
@@ -93,22 +96,24 @@ export class CrashMode implements Rules {
   private refresh(): void {
     const g = this.m.g, d = g.save.d, S = this.crash.sites, all = allSites(); if (S.length !== all.length) { S.length = 0; for (const s of all) S.push({ id: s.id, name: s.name, pos: { x: s.ring.x, y: s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), z: s.ring.z }, medal: 0, open: false }); }
     for (let i = 0; i < all.length; i++) { S[i].medal = medalOf(d, all[i].id); S[i].open = isOpen(d, all[i].level); }
-    // the nearest one that still has a better medal to give; a site just done counts as far away
-    const P = g.vehicles.player.pos; let best = 1e9, to: CrashView['sites'][number] | undefined; for (const s of S) { if (!s.open) continue; const k = Math.hypot(s.pos.x - P.x, s.pos.z - P.z) + s.medal * 160 + (this.site?.id === s.id ? 9000 : BEEN[this.lately.indexOf(s.id)] ?? 0) - (this.crash.suggest === s.id ? 90 : 0); if (k < best) { best = k; to = s; } } this.crash.suggest = to?.id; this.m.view.next = this.phase === 'cruise' ? to?.pos : undefined;
+    // the player's own choice first; else one suggestion, and it stays until the player gets there. New ones: near by, a better medal to win, not where they just came from
+    const P = g.vehicles.player.pos, goal = this.home.goal, own = goal?.kind === 'site' ? S.find((q) => q.id === goal.id) : undefined; let to = own ?? S.find((q) => q.id === this.crash.suggest && q.open);
+    if (!to) { let best = 1e9; for (const s of S) { if (!s.open) continue; const k = Math.hypot(s.pos.x - P.x, s.pos.z - P.z) + s.medal * 160 + (this.site?.id === s.id ? 9000 : BEEN[this.lately.indexOf(s.id)] ?? 0); if (k < best) { best = k; to = s; } } }
+    const other = goal && goal.kind !== 'site' ? goal : null; this.crash.suggest = other ? undefined : to?.id; this.m.view.next = this.phase === 'cruise' ? (other ?? to)?.pos : undefined;
   }
-  /** The last three sites, newest first: nobody wants to be sent back where they came from. */ private lately: string[] = []; private routeT = 0; private routeTo = ''; private goal: Goal | null = null;
+  /** The last three sites, newest first: nobody wants to be sent back where they came from. */ private lately: string[] = []; private routeT = 0; private routeTo = ''; private navGoal: NavGoal | null = null;
   /** The way through the streets to the suggested site, for the map. Looked up again every second and a half, so it follows whatever you do. */
   private way(dt: number): void {
-    const g = this.m.g, id = this.crash.suggest ?? '', s = siteById(id), V = this.m.view; if (id === this.routeTo && (this.routeT -= dt) > 0) return; this.routeT = 1.5; const nav = navOf(g.world as never); if (!s || !nav) { V.route = undefined; return; } if (id !== this.routeTo || !this.goal) { this.goal = nav.goal({ x: s.ring.x, y: s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), z: s.ring.z }, 12); this.routeTo = id; }
-    const P = g.vehicles.player, f = P.speed > 6 ? P.vel : P.fwd, from = nav.snap(P.pos, headingOf(f.x, f.z), 90), way = from && nav.find(from, this.goal, {}, P.speed); if (!way) { V.route = undefined; return; } const out = nav.trace(way, []) as V3[]; V.route = out.length > 1 ? out : undefined;
+    const g = this.m.g, V = this.m.view, to = V.next, id = to ? `${Math.round(to.x)},${Math.round(to.z)}` : ''; if (id === this.routeTo && (this.routeT -= dt) > 0) return; this.routeT = 1.5; const nav = navOf(g.world as never); if (!to || !nav) { V.route = undefined; this.routeTo = id; return; } if (id !== this.routeTo || !this.navGoal) { this.navGoal = nav.goal(to, 12); this.routeTo = id; }
+    const P = g.vehicles.player, f = P.speed > 6 ? P.vel : P.fwd, from = nav.snap(P.pos, headingOf(f.x, f.z), 90), way = from && nav.find(from, this.navGoal, {}, P.speed); if (!way) { V.route = undefined; return; } const out = nav.trace(way, []) as V3[]; V.route = out.length > 1 ? out : undefined;
   }
   private pick(s: CrashSite): void {
-    const g = this.m.g, C = this.crash, b = saved(g.save.d, s.id); this.site = s; C.site = { id: s.id, name: s.name, blurb: s.blurb }; C.medals = s.medals; C.best = b?.best ?? 0; C.medal = 0; C.lines = []; C.labels = []; C.bill = 0; C.mult = 1; C.quiet = 0; C.plan = s.plan.map((p) => ({ text: p.text, done: false, bonus: p.bonus, now: false })); this.feed.load(s);
+    const g = this.m.g, C = this.crash, b = saved(g.save.d, s.id); this.site = s; C.site = { id: s.id, name: s.name, blurb: s.blurb }; C.medals = s.medals; C.best = b?.best ?? 0; C.medal = 0; C.lines = []; C.labels = []; C.bill = 0; C.mult = 1; C.quiet = 0; C.plan = s.plan.map((p) => ({ text: p.text, done: false, bonus: p.bonus, now: false })); this.feed.load(s); this.director.veil.load(s.focus, s.id);
   }
   private enter(p: Phase): void { this.crash.phase = p; this.t = 0; if (p !== 'cruise') this.m.view.next = this.m.view.route = undefined; this.m.view.objective = p === 'cruise' ? 'Drive to an orange pillar' : ''; }
   /** Everything stands again, the car waits on its line, the queue is in place. */
   private stage(speed: number): void {
-    const g = this.m.g, s = this.site!, P = g.vehicles.player; this.tow(); g.props.restore(); g.setpieces.restore(); (g.fx as { reset?(): void }).reset?.(); this.fuses.length = this.doomed.length = this.touched.length = this.smashed.length = this.fired.length = 0; this.bill.clear();
+    const g = this.m.g, s = this.site!, P = g.vehicles.player; this.tow(); g.props.restore(); g.setpieces.restore(); (g.fx as { reset?(): void }).reset?.(); this.fuses.length = this.doomed.length = this.touched.length = this.smashed.length = this.fired.length = this.gone.length = 0; this.bill.clear();
     const y = s.launch.y ?? g.world.groundY(s.launch.x, s.launch.z); g.vehicles.place(P, { x: s.launch.x, y: y + 0.05, z: s.launch.z }, s.launch.heading, speed, true); P.boost = P.boostMax; let n = 0;
     for (const q of s.parked) {
       const def = drawable(g, q.def), d = g.vehicles.defs[def]; if (!d) continue; const step = d.half.z * 2 + (q.gap ?? 1.6);
@@ -137,23 +142,31 @@ export class CrashMode implements Rules {
   private sees(x: number, y: number, z: number, tx: number, ty: number, tz: number, d: number): boolean { this.j.x = x; this.j.y = y; this.j.z = z; this.w.x = (tx - x) / d; this.w.y = (ty - y) / d; this.w.z = (tz - z) / d; const h = this.m.g.physics.ray(this.j, this.w, d, Layer.WORLD); return !h || h.dist > d - 5; }
   /** Rolling. This is also the instant retry: nothing here loads or waits. */
   private launch(): void {
-    const g = this.m.g, s = this.site!, C = this.crash, P = g.vehicles.player; this.pick(s); this.enter('launch'); this.director.off(); g.traffic.setEnabled(false); this.stage(s.launch.speed); this.feed.begin(s); this.marks.show(false); this.road.show(true);
-    this.hit = this.missed = this.hushed = this.lastBang = false; this.since = this.silence = this.seconds = this.airborne = this.idle = 0; this.feedLeft = RUN.feed; this.encores = 0; this.slowLeft = RUN.slow; this.boomScale = 1; this.guest = null; this.boostWas = true; this.talkT = 0; Object.assign(this.log, { hitAt: 0, encores: 0, steps: 0, maxSpeed: 0, direct: 0 }); this.handled.clear(); this.fresh.clear(); this.byHand.length = 0; this.boomAt = -9; this.slow.t = this.hopT = this.wedged = this.vaultT = this.lastWreck = this.wetT = this.spat = 0;
+    const g = this.m.g, s = this.site!, C = this.crash, P = g.vehicles.player; this.arrived(); this.pick(s); this.enter('launch'); this.director.off(); g.traffic.setEnabled(false); this.stage(s.launch.speed); this.feed.begin(s); this.marks.show(false); this.road.show(true);
+    this.hit = this.missed = this.hushed = this.lastBang = false; this.since = this.silence = this.seconds = this.airborne = this.idle = 0; this.feedLeft = RUN.feed; this.encores = 0; this.slowLeft = RUN.slow; this.boomScale = 1; this.guest = null; this.boostWas = true; this.talkT = 0; Object.assign(this.log, { hitAt: 0, encores: 0, steps: 0, maxSpeed: 0, direct: 0 }); this.handled.clear(); this.fresh.clear(); this.byHand.length = 0; this.boomAt = -9; this.slow.t = this.still = this.hopT = this.wedged = this.vaultT = this.lastWreck = this.wetT = this.spat = 0;
     const D = C.detonator; D.have = 0; D.need = need(0); D.ready = false; D.blasts = 0; C.plan.forEach((p, i) => (p.now = i === 0)); g.camera.mode = 'chase'; g.camera.cut(); g.gfx.post.fade = 0.7; g.audio.play('go'); this.say('launch', 5, 2.4); P.rig.brakeLight = false;
     g.ui.callout(s.name.toUpperCase(), `Gold: ${big(s.medals[2])}`, 'cool');
   }
   private driveOn(): void {
     const g = this.m.g, s = this.site!, P = g.vehicles.player, y = s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), r = g.world.resetPoint({ x: s.ring.x, y, z: s.ring.z }, s.launch.heading); this.director.off(); this.tow(); this.road.show(false); g.vehicles.place(P, r.pos, r.heading, 16, true); P.boost = P.boostMax * 0.6; g.traffic.setEnabled(false); g.traffic.setEnabled(true); g.camera.mode = 'chase'; g.camera.cut(); g.gfx.post.fade = 0.7;
-    const C = this.crash; this.armed = false; this.lately = [s.id, ...this.lately.filter((x) => x !== s.id)].slice(0, 3); C.site = undefined; C.labels = []; C.plan = []; C.lines = []; C.bill = 0; C.caption = ''; this.talkT = 0; this.enter('cruise'); this.refresh(); this.say('cruise', 0, 3.5);
+    const C = this.crash; this.armed = false; this.lately = [s.id, ...this.lately.filter((x) => x !== s.id)].slice(0, 3); C.suggest = undefined; C.site = undefined; C.labels = []; C.plan = []; C.lines = []; C.bill = 0; C.caption = ''; this.talkT = 0; this.enter('cruise'); this.refresh(); this.say('cruise', 0, 3.5);
   }
-  private leaveRing(): void { this.armed = false; this.crash.site = undefined; this.crash.plan = []; this.enter('cruise'); this.refresh(); this.site = null; }
+  /** At a ring. Nothing starts by itself: the player drives on as they like, and START (or the lights) works until a few seconds after the ring. */
+  private offer(dt: number): void {
+    const I = this.m.g.input, P = this.m.g.vehicles.player; this.offerT = this.marks.inside(RING)?.id === this.site!.id ? RUN.offer : this.offerT - dt; if (I.pressed('confirm') || I.pressed('flash')) this.want = 'guide'; else if (I.pressed('back') || this.offerT <= 0 || P.wrecked) this.leaveRing();
+  }
+  private offerT = 0;
+  /** The player's own goal has been reached (or turned down): it is not a goal any more. */
+  private arrived(): void { const h = this.home, q = h.goal; if (q?.kind === 'site' && q.id === this.site?.id) h.setGoal?.(null); }
+  private leaveRing(): void {
+    this.arrived(); this.lately = [this.site!.id, ...this.lately.filter((x) => x !== this.site!.id)].slice(0, 3); this.crash.suggest = undefined; this.armed = false; this.crash.site = undefined; this.crash.plan = []; this.enter('cruise'); this.refresh(); this.site = null; }
   /** For the map and the debug page: straight to a site. */
   jump(id: string, guide = true): void { const s = siteById(id); if (s && this.m.live) { this.pick(s); this.want = guide ? 'guide' : 'again'; } }
   spot(): Spot {
     const g = this.m.g, o = this.spot_, s = this.site; if (s && this.phase !== 'cruise') { o.pos.x = s.launch.x; o.pos.z = s.launch.z; o.pos.y = s.launch.y ?? g.world.groundY(s.launch.x, s.launch.z); o.heading = s.launch.heading; o.speed = s.launch.speed; return o; }
     const P = g.vehicles.player, r = g.world.resetPoint(P.pos, headingOf(P.fwd.x, P.fwd.z)); Object.assign(o.pos, r.pos); o.heading = r.heading; o.speed = 20; return o;
   }
-  clear(): void { this.tow(); this.director.off(); this.marks.show(false); this.road.show(false); this.m.view.crash = null; this.m.view.route = undefined; this.routeTo = ''; this.lately.length = 0; this.goal = null; this.crash.phase = 'cruise'; this.site = null; this.want = '';
+  clear(): void { this.tow(); this.director.off(); this.marks.show(false); this.road.show(false); this.m.view.crash = null; this.m.view.route = undefined; this.routeTo = ''; this.lately.length = 0; this.navGoal = null; this.crash.suggest = undefined; this.crash.phase = 'cruise'; this.site = null; this.want = '';
     const g = this.m.g, P = g.vehicles.player; if (g.playing) return; g.traffic.setEnabled(true); if (P.wrecked) { const r = g.world.resetPoint(P.pos); g.vehicles.place(P, r.pos, r.heading, 0, true); } // back to the menu: nobody wants to see a burning car there
   }
   result(r: RunResult): void { r.score = this.bill.total; r.stars = this.crash.medal; }
@@ -168,7 +181,7 @@ export class CrashMode implements Rules {
     const g = this.m.g, I = g.input; this.t += dt; if ((this.tagT -= dt) <= 0) { this.tagT = 0.17; this.tags = Math.max(0, this.tags - 1); }
     switch (this.phase) {
       case 'cruise': this.cruise(dt); return;
-      case 'arrive': this.hold(); if (I.pressed('back')) this.leaveRing(); else if (this.skip() || this.t > 3.2) this.want = 'guide'; return;
+      case 'arrive': this.offer(dt); return;
       case 'guide': this.hold(); if (I.pressed('back')) this.want = 'on'; else if (this.skip()) this.want = 'again'; return;
       case 'launch': this.feed.step(dt); this.seconds += dt; this.approach(dt); return;
       case 'crash': this.stickOf(); this.feed.step(dt); this.seconds += dt; this.chaos(dt); return;
@@ -179,7 +192,7 @@ export class CrashMode implements Rules {
   }
   private cruise(dt: number): void {
     const g = this.m.g, P = g.vehicles.player; if ((this.lookT -= dt) <= 0) { this.lookT = 0.4; this.refresh(); } this.way(dt); const s = this.marks.inside(RING); if (!s) { if (!this.armed && !this.marks.inside(RING * 4)) this.armed = true; return; } if (!this.armed || P.wrecked) return;
-    this.pick(s); this.enter('arrive'); this.talkT = 0; this.say(saved(g.save.d, s.id) ? 'again' : 'arrive', 5, 3); g.audio.play('task_start'); g.haptics.pulse(0.4, 30); this.boostWas = true;
+    this.pick(s); this.enter('arrive'); this.talkT = 0; this.say(saved(g.save.d, s.id) ? 'again' : 'arrive', 5, 3); g.audio.play('task_start'); g.haptics.pulse(0.4, 30); this.offerT = RUN.offer;
   }
 
   private approach(dt: number): void {
@@ -218,13 +231,21 @@ export class CrashMode implements Rules {
   private steer(P: Vehicle, dt: number): void {
     if (this.director.away) return; const S = this.stick, yaw = this.director.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw), f = S.brake > 0.1 ? -S.brake : 0.3 * S.throttle, b = P.body, act = S.steer !== 0 || S.brake > 0.1; b.linvel(this.j); this.vaultT -= dt; if (this.j.y > 13 && this.vaultT <= 0) { this.j.y = 13; b.setLinvel(this.j, true); } let vx = this.j.x, vz = this.j.z; const hs = Math.hypot(vx, vz);
     // wedged under a bus: lean on the stick and it hops free
-    this.hopT -= dt; this.wedged = act && hs < 2.5 ? this.wedged + dt : 0; if (this.wedged > HAND.wait && this.hopT <= 0 && this.since > 1) { this.wedged = 0; this.hopT = HAND.rest; let x = fx * f - fz * S.steer, z = fz * f + fx * S.steer; const l = Math.hypot(x, z) || 1; x /= l; z /= l; const up = this.vault(P, x, z); if (up < 0) { x += this.w.x; z += this.w.z; } vx = x * (up > 0 ? 4 : HAND.leap); vz = z * (up > 0 ? 4 : HAND.leap); this.j.x = vx; this.j.y = up > 0 ? up : HAND.hop; this.j.z = vz; this.vaultT = up > 0 ? 1.1 : 0; b.setLinvel(this.j, true); this.m.g.fx.burst('sparks', P.pos, { power: 0.8 }); this.m.g.audio.play('backfire', { pos: P.pos }); this.m.g.haptics.pulse(0.4, 30); return; }
+    this.hopT -= dt; this.wedged = act && hs < 2.5 ? this.wedged + dt : 0; if (this.wedged > HAND.wait && this.hopT <= 0 && this.since > 1) { const x = fx * f - fz * S.steer, z = fz * f + fx * S.steer; this.hop(P, x, z, HAND.leap, HAND.hop); return; }
+    // nobody touches the stick and it just lies there while cars still come: something in the engine goes off
+    this.still = hs < 1.6 ? this.still + dt : 0; if (this.still > HAND.nap && this.hopT <= 0 && this.since > 1.5 && (this.feed.on || this.guest)) { const to = this.comer() ?? this.site!.focus; this.hop(P, to.x - P.pos.x, to.z - P.pos.z, HAND.nudge, HAND.jolt); return; }
     if (act || hs > 6) {
       let ax = 0, az = 0; if (act) { ax = fx * f - fz * S.steer; az = fz * f + fx * S.steer; const l = Math.hypot(ax, az); if (l > 1) { ax /= l; az /= l; } ax *= HAND.push; az *= HAND.push; const cap = P.grounded ? HAND.crawl : HAND.crawl + 5, along = hs > 0.1 ? (ax * vx + az * vz) / hs : 0; if (hs > cap && along > 0) { ax -= (vx / hs) * along; az -= (vz / hs) * along; } }
       if (hs > 6) { const e = this.nearly(P, vx / hs, vz / hs, hs, S.steer), a = clamp(e * 46, -HAND.help, HAND.help); ax += (-vz / hs) * a; az += (vx / hs) * a; }
       vx += ax * dt; vz += az * dt; const n = Math.hypot(vx, vz); if (n > 36 && n > hs) { vx *= hs / n; vz *= hs / n; } this.j.x = vx; this.j.z = vz; b.setLinvel(this.j, true);
     }
     if (Math.abs(S.steer) > 0.1) { b.angvel(this.w); this.w.y -= S.steer * 2.4 * dt; this.w.x += fx * S.steer * 4.5 * dt; this.w.z += fz * S.steer * 4.5 * dt; b.setAngvel(this.w, true); }
+  }
+  private still = 0;
+  /** Up and away in a direction, over a wall if there is one. */
+  private hop(P: Vehicle, x: number, z: number, along: number, high: number): void {
+    const g = this.m.g, l = Math.hypot(x, z) || 1; x /= l; z /= l; this.wedged = this.still = 0; this.hopT = HAND.rest; const up = this.vault(P, x, z); if (up < 0) { x += this.w.x; z += this.w.z; } const k = up > 0 ? 4 : along; this.j.x = x * k; this.j.y = up > 0 ? up : high; this.j.z = z * k; this.vaultT = up > 0 ? 1.1 : 0; P.body.setLinvel(this.j, true);
+    P.body.angvel(this.w); this.w.x += z * 3; this.w.z -= x * 3; P.body.setAngvel(this.w, true); g.fx.burst('sparks', P.pos, { power: 0.9 }); g.audio.play('backfire', { pos: P.pos }); g.haptics.pulse(0.4, 30);
   }
   private vaultT = 0; private lastWreck = 0; private wetT = 0; private spat = 0; private shore = 0;
   /** The sea gives things back: a wreck that goes under (or falls down a hole in the world) is spat out on dry land, towards the chaos. */
@@ -279,15 +300,28 @@ export class CrashMode implements Rules {
   /** Cars that were hit hard in the last step are written off now, outside the physics callbacks; the plan hears what was touched. */
   private settle(): void {
     const g = this.m.g, P = g.vehicles.player.pos; for (const v of this.doomed) if (!v.wrecked && g.vehicles.byId(v.id) === v) g.vehicles.wreck(v, 1, 'pileup', 1); this.doomed.length = 0; for (const v of this.byHand) this.bullseye(v); this.byHand.length = 0; this.fresh.clear();
-    for (const t of this.touched) this.touch('hit', t.at, t.def); for (const s of this.smashed) this.touch('hit', P, s); for (const f of this.fired) this.touch('setpiece', P, f); this.touched.length = this.smashed.length = this.fired.length = 0;
+    for (const t of this.touched) this.touch('hit', t.at, t.def); for (const s of this.smashed) this.touch('hit', P, s); for (const f of this.fired) { this.touch('setpiece', P, f); const q = g.setpieces.list.find((x) => x.id === f); if (q) this.gone.push({ def: f, at: q.pos, r: 16 }); } this.causes(); this.touched.length = this.smashed.length = this.fired.length = 0;
   }
 
   // ---------------------------------------------------------------- the plan
+  private gone: { def: string; at: V3; r: number }[] = [];
+  /** Things that went up by themselves or by somebody else. The player set it all off, so a step whose target is gone counts as done: nobody can still "steer into the tanker" when there is none. */
+  private causes(): void {
+    const s = this.site, C = this.crash; if (this.gone.length && s && this.phase === 'crash') for (let i = 0; i < s.plan.length; i++) {
+      const p = s.plan[i]; if (C.plan[i].done || p.kind === 'jump' || p.kind === 'setpiece') continue; const hit = this.gone.some((q) => (p.kind === 'hit' ? (p.ref ? q.def === p.ref && Math.hypot(q.at.x - s.focus.x, q.at.z - s.focus.z) < s.radius + 30 : !!p.at && q.r === 0 && !!this.m.g.vehicles.defs[q.def] && Math.hypot(q.at.x - p.at.x, q.at.z - p.at.z) < (p.radius ?? 9)) : !!p.at && q.r > 7 && Math.hypot(q.at.x - p.at.x, q.at.z - p.at.z) < (p.radius ?? (p.kind === 'detonate' ? 20 : 9)) * 0.8 + (q.r === 16 ? 12 : 0)));
+      if (hit) this.done(i);
+    } this.gone.length = 0;
+  }
   private steps(): void { const P = this.m.g.vehicles.player; if (this.airborne > 0.6) this.touch('jump', P.pos); if (this.phase === 'crash') this.touch('steer', P.pos); }
   private touch(kind: CrashSite['plan'][number]['kind'], at: V3, ref?: string): void {
     const s = this.site; if (!s) return; const C = this.crash;
     for (let i = 0; i < s.plan.length; i++) {
       const p = s.plan[i], v = C.plan[i]; if (v.done || p.kind !== kind || (p.ref && p.ref !== ref) || (kind === 'hit' && !p.ref && !p.at)) continue; if (p.at && !(kind === 'hit' && p.ref) && Math.hypot(p.at.x - at.x, p.at.z - at.z) > (p.radius ?? (kind === 'detonate' ? 20 : 9))) continue;
+      this.done(i);
+    }
+  }
+  private done(i: number): void {
+    const C = this.crash, p = this.site!.plan[i], v = C.plan[i]; {
       v.done = true; this.log.steps++; this.bill.plan(p.bonus); this.feedLeft += RUN.perStep; const all = C.plan.every((q) => q.done); this.m.g.audio.play('task_win'); this.m.g.ui.callout(all ? 'ALL TO PLAN' : `STEP ${i + 1} DONE`, `+${money(p.bonus)}`, 'good'); this.say('step', 4, 2.4); if (all) this.raise(1);
     }
     let now = true; for (const v of C.plan) { v.now = now && !v.done; if (!v.done) now = false; }
@@ -323,7 +357,8 @@ export class CrashMode implements Rules {
 
   // ================================================================ every frame
   frame(realDt: number, alpha = 1, dt = realDt): void {
-    const g = this.m.g, C = this.crash, w = this.want; this.want = ''; if (w === 'again' && this.site) this.launch(); else if (w === 'on' && this.site) this.driveOn(); else if (w === 'guide' && this.site) this.guide(); this.talkT -= realDt; if (this.talkT <= 0 && C.caption && this.phase !== 'done') C.caption = '';
+    const g = this.m.g, C = this.crash, w = this.want; this.want = ''; if (w === 'again' && this.site) this.launch(); else if (w === 'on' && this.site) { if (this.home.roamWaiting && this.home.driveOn) { this.home.driveOn(); return; } this.driveOn(); } else if (w === 'guide' && this.site) this.guide(); this.talkT -= realDt; if (this.talkT <= 0 && C.caption && this.phase !== 'done') C.caption = '';
+    if (this.phase !== 'cruise') this.director.veil.work(this.phase === 'guide' || this.phase === 'arrive' ? 4 : 2);
     this.marks.update(realDt, this.phase === 'cruise' || this.phase === 'arrive'); this.road.update(realDt); if (this.phase === 'guide' && (this.guideT += realDt) >= this.shots[this.shotI].seconds) { this.guideT = 0; this.next(); } if (this.phase === 'bill') this.till(realDt);
     if (this.phase === 'crash') this.director.interest = this.comer(); this.director.update(realDt, dt, alpha, this.stick.steer !== 0 || this.stick.brake > 0.1);
   }
