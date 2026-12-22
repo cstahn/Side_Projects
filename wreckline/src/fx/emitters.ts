@@ -60,8 +60,8 @@ export class Emitters {
   private carry(c: Vehicle, m: Meta, s: VState, dist: number, fog: number): void {
     const G = this.glow; if (!G) return; const g = this.g, night = g.sky.night, far = smooth(GLOW_RANGE, GLOW_RANGE * .6, dist), /* lamps are seen much further than the light they throw */ lampK = smooth(LAMP_RANGE, LAMP_RANGE * .8, dist), h = headingOf(this.f.x, this.f.z), y = g.world.groundY(this.P.x, this.P.z), lift = Math.max(0, this.P.y - y), low = smooth(2.2, .1, lift) * clamp01(c.up.y * 2), sz = c.mods?.scale ?? 1, t = g.time.now;
     if (c.glow && far > .02 && night > .05 && !c.wrecked) { const pul = .88 + .12 * Math.sin(t * 2.2 + s.seed * 9); G.pool(this.P.x, y + .035, this.P.z, h, (m.hx + .5) * sz, (m.hz + .42) * sz, c.glow, .62 * pul * low * far * (.25 + .75 * night), 2, this.f.y * (m.hz + .42) * sz); }
-    const dead = c.wrecked ? (c.wreckTime < 2.5 && Math.sin(c.wreckTime * 37 + s.seed * 50) > .1 ? .6 : 0) : c.health < .25 ? .55 + .45 * Math.sign(Math.sin(t * 23 + Math.sin(t * 7) * 5)) : 1, on = dead * smooth(.08, .5, night + g.sky.w.storm * .5 + fog * .4);
-    if (c.id === PLAYER) this.beams(m, on);
+    const dead = c.wrecked ? (c.wreckTime < 2.5 && Math.sin(c.wreckTime * 37 + s.seed * 50) > .1 ? .6 : 0) : c.health < .25 ? .55 + .45 * Math.sign(Math.sin(t * 23 + Math.sin(t * 7) * 5)) : 1, lit = smooth(.08, .5, night + g.sky.w.storm * .5 + fog * .4), on = dead * lit;
+    if (c.id === PLAYER) this.beams(m, lit * (c.wrecked ? .5 * smooth(2.5, 0, c.wreckTime) : lerp(dead, 1, .75))); // broken lamps may sputter, but the light on the whole road never strobes
     const cam = g.gfx.camera.position, vx = cam.x - this.P.x, vy = cam.y - this.P.y, vz = cam.z - this.P.z, vl = Math.hypot(vx, vy, vz) || 1, face = (vx * this.f.x + vy * this.f.y + vz * this.f.z) / vl, hazy = 1 + fog * .9 + g.sky.w.rain * .3;
     if (on > .02) {
       const LEN = 8.5; if (dist < 110 && low > .1 && c.id !== PLAYER) G.pool(this.P.x + this.f.x * (m.hz + LEN), y + .05 + this.f.y * (m.hz + LEN), this.P.z + this.f.z * (m.hz + LEN), h, 3.4, LEN, 0xffeccc, .30 * on * low * far, 1, this.f.y * LEN);
