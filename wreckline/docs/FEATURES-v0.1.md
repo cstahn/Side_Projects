@@ -1,33 +1,40 @@
 # WRECKLINE: Feature checklist v0.1
 
 Legend: [ ] not started, [~] partly works, [x] works and was tested in the running game.
+Proof: **S** = `node tools/check-systems.mjs` (tests it in the running game), **C** = `node tools/check.mjs` (long runs, every mode and crash site), **T** = `npx vitest run` (simulation tests), **P** = playtesters who saw only the screen.
 
 ## Core systems
-- [ ] 1 Driving: suspension, grip, drift, air, boost
-- [ ] 1 Six cars that feel different
-- [ ] 2 Dents at the hit, glass, loose and lost parts, sparks, smoke, fire
-- [ ] 2 Damage changes handling, fast reset
-- [ ] 3 Chain, multiplier, timer, bank, fumble, lose, payback save
-- [ ] 4 Breakable props
-- [ ] 4 Eight set pieces with chain-reaction credit
-- [ ] 5 Eight or more power-ups with counters
-- [ ] 6 Traffic: lanes, lights, braking, swerving, honking, panic, pile-ups
-- [ ] 7 Six rivals with personalities, mistakes and grudges
-- [ ] 8 Day/night, clouds, rain, fog, storm, lightning, wet roads, weather change mid-race
-- [ ] 9 One map, four districts, shortcuts, hidden areas, no loading screens
-- [ ] 10 Six side tasks
-- [ ] 11 Race
-- [ ] 11 Demolition Arena
-- [ ] 11 Pile-Up
-- [ ] 11 Free Roam
-- [ ] 12 Cars, paint, upgrades, collectibles
-- [ ] 13 Tutorial, menus, garage, pause, settings, saves
-- [ ] 13 Engine and crash audio, adaptive music, haptics
-- [ ] 13 Left-handed, colour-blind, shake / slow-motion / flash switches
+- [x] 1 Driving: suspension, grip, drift, air, boost, steering help for thumbs. S T P
+- [x] 1 Eight cars that feel different (six to earn normally, two secret). S T
+- [x] 2 Dents at the hit, glass, loose and lost parts, sparks, smoke, fire. S T P
+- [x] 2 Damage changes handling, fast reset. S T
+- [x] 3 Chain, multiplier, timer, bank, fumble, lose, payback save. S T P
+- [x] 4 Breakable things, over 25 kinds, all back after a restart. S T
+- [x] 4 Fifteen set pieces with chain-reaction credit, four change the route. S T
+- [x] 5 Ten power-ups, each with a counter. S T P
+- [x] 6 Traffic: lanes, lights, braking, honking, panic, pile-ups. S T
+- [x] 7 Six rivals with personalities, mistakes and grudges. S T
+- [x] 8 Day and night, clouds, rain, fog, storm, lightning, wet roads, weather change in mid-race. S T
+- [x] 9 One map, four districts, ring road, hill, six dirt tracks, shortcuts, hidden places, no loading screens. S T P
+- [x] 10 Eight side tasks. S T
+- [x] 11 Race: 31 races (circuit, sprint, scramble, duel) through the open city. C T P
+- [x] 11 Demolition Arena. C T P
+- [x] 11 Pile-Up, now Crash Mode: 14 guided crash sites in the open city. C T P
+- [x] 11 Free Roam, plus Midnight Rush (two minutes against the score). C T P
+- [x] 12 Cars, paint, upgrades, levels, 120 things to find. S T
+- [x] 13 Tutorial learned by playing, menus, garage, pause, settings, saves. S T P
+- [x] 13 Engine and crash audio, adaptive music, haptics. S T (measured, **not yet judged by a human ear**)
+- [x] 13 Left-handed, colour-blind sets, switches for shake, slow motion, flashes, blur, steering help. S T
 
 ## Quality
-- [ ] Debug API and player-input bot
+- [x] Debug API and a bot that plays through the player's own controls
 - [ ] Automated checks: stability, stuck cars, scoring, saves, memory, 10-minute soak, every mode
 - [ ] Playtester agents: all scores 8+ or an honest reason
-- [ ] FPS meter and automatic quality
-- [ ] iOS project, icon, launch screen, privacy, store text, submission checklist
+- [x] FPS meter and automatic quality
+- [x] iOS project, icon, launch screen, privacy, store text, submission checklist
+
+## Only possible on real hardware, still open
+- [ ] Speed on a real iPhone (measured here only on a computer without a graphics card)
+- [ ] Tilt steering, vibration and a game controller in the hand
+- [ ] The app built in Xcode (needs a Mac)
+- [ ] Sound judged by ear
