@@ -1,0 +1,45 @@
+/**
+ * ROAD STUDS: small glass eyes along both edges of every road (white) and down its middle (amber). They only answer your own headlights, so by day
+ * and behind the car there is nothing. A row of them shows where the road goes long before the tarmac itself can be made out: over a crest, round a
+ * bend, through fog. They stay below the brightness at which things start to glow.
+ *
+ * Where a barrier parts the two directions they only answer the traffic of their own side, like real ones: the other half stays almost dark for the cars on it.
+ *
+ * Taken from the lane graph when the map is ready, nothing is baked. One draw call, a few hundred quads near the camera.
+ */
+import * as THREE from 'three';
+import type { LaneGraph } from '../world/lanes';
+import { along, lengthOf } from '../world/roads';
+import { U } from './midnight';
+
+const STEP = 12, RANGE = 330, MAX = 2048;
+const VERT = /* glsl */`
+  attribute vec4 iS; uniform vec4 uHeadP; uniform vec3 uHeadD; uniform float uNight, uSee, uFogDen; varying vec2 vQ; varying vec3 vC;
+  void main(){
+    vec4 c=viewMatrix*vec4(iS.xyz,1.); float d=-c.z; vec3 h=iS.xyz-uHeadP.xyz; float r=length(h), k=uHeadP.w*uNight*smoothstep(.30,.80,dot(h/max(r,.01),uHeadD)), way=mod(iS.w,10.)-1.; if(way>-.5&&dot(h.xz,vec2(sin(way),cos(way)))<0.) k*=.22;
+    k*=smoothstep(5.,20.,r)*(1.-smoothstep(230.,${RANGE}.,r))*exp(-pow(d*uFogDen,1.25)*.34)*mix(.75,1.1,smoothstep(20.,120.,r))*min(1.25,.35+.65*uSee);
+    float s=max(.085,d*.0040/projectionMatrix[1][1]); /* never smaller than about one point on the phone */
+    vQ=position.xy*2.; vC=(iS.w<9.5?vec3(1.02,1.10,1.20):vec3(1.75,.86,.14))*k; c.xy+=position.xy*2.*s*vec2(1.25,1.); c.y+=s*.85; c.xyz*=1.-min(.25,d*.01)/max(d,.1); gl_Position=(k<.02||d<1.)?vec4(2.,2.,2.,1.):projectionMatrix*c;
+  }`;
+const FRAG = /* glsl */`varying vec2 vQ; varying vec3 vC; void main(){ float a=1.-smoothstep(.55,1.,length(vQ)); if(a<.01) discard; gl_FragColor=vec4(vC*a,1.); }`;
+
+interface Row { x: number; z: number; r: number; pts: Float32Array /* x y z colour */ }
+export class Studs {
+  readonly mesh: THREE.Mesh; readonly total: number; private rows: Row[] = []; private at = new THREE.Vector3(1e9, 0, 0); private a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); private g = new THREE.InstancedBufferGeometry();
+  constructor(graph: LaneGraph, scene: THREE.Scene) {
+    let n = 0; for (const s of graph.segments) {
+      const L = lengthOf(s.pts), hw = s.halfWidth - .8, out: number[] = [], split = s.median > .5, /* way: 1 = only for traffic along the line, -1 = against it, 0 = both */ put = (q: number, off: number, amber: 0 | 1, way: number): void => { const { p, d, b } = along(s.pts, q); out.push(p.x - d.z * off, p.y + b * off + .06, p.z + d.x * off, amber * 10 + (way ? 1 + (Math.atan2(d.x * way, d.z * way) + Math.PI * 2) % (Math.PI * 2) : 0)); }, count = Math.max(1, Math.floor(L / STEP));
+      for (let i = 0; i < count; i++) { const q = (i + .5) * L / count; put(q, -hw, 0, split ? -1 : 0); put(q, hw, 0, split ? 1 : 0); if (split) { put(q, s.divider - s.median / 2 + .12, 1, -1); put(q, s.divider + s.median / 2 - .12, 1, 1); } else if (s.lanesBack && i % 2 === 0) put(q, s.divider, 1, 0); }
+      let x = 0, z = 0; const k = out.length / 4; for (let i = 0; i < k; i++) { x += out[i * 4] / k; z += out[i * 4 + 2] / k; } let r = 0; for (let i = 0; i < k; i++) r = Math.max(r, Math.hypot(out[i * 4] - x, out[i * 4 + 2] - z)); this.rows.push({ x, z, r, pts: new Float32Array(out) }); n += k;
+    }
+    this.total = n; const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iS', this.a); g.instanceCount = 0;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'studs', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uHeadP: U.uHeadP, uHeadD: U.uHeadD, uNight: U.uNight, uSee: U.uSee, uFogDen: U.uFogDen }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
+    this.mesh.name = 'studs'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh);
+  }
+  /** Picks the ones around the camera again after every 12 m. */
+  update(cam: THREE.Camera): void {
+    this.mesh.visible = U.uNight.value > .15 && this.g.instanceCount > 0; const c = cam.position; if (this.at.distanceToSquared(c) < 144) return; this.at.copy(c); const A = this.a.array as Float32Array; let n = 0;
+    for (const w of this.rows) { if (Math.hypot(w.x - c.x, w.z - c.z) > w.r + RANGE) continue; const p = w.pts; for (let i = 0; i < p.length && n < MAX; i += 4) { const dx = p[i] - c.x, dz = p[i + 2] - c.z; if (dx * dx + dz * dz > RANGE * RANGE) continue; A[n * 4] = p[i]; A[n * 4 + 1] = p[i + 1]; A[n * 4 + 2] = p[i + 2]; A[n * 4 + 3] = p[i + 3]; n++; } }
+    this.g.instanceCount = n; this.a.clearUpdateRanges(); this.a.addUpdateRange(0, n * 4); this.a.needsUpdate = true;
+  }
+}
