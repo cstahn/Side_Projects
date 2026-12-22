@@ -31,7 +31,7 @@ describe('a full race: 6 rivals, 2 laps, busy streets', () => {
 describe('personality on the clock', () => {
   let R: Rivals; const slide = new Map<string, number>(), mean = new Map<string, number>();
   beforeAll(async () => {
-    for (const seed of [5]) {
+    for (const seed of [5, 6]) { // two nights: with one, three unlucky throws of the dice make a drifter of Nana
       const f = await field(RIVAL_KEYS, { seed }, 3), { b } = f; R = f.R; (b.vehicles as any).nearby = (_p: unknown, _r: number, out: Vehicle[]) => { out.length = 0; return out; }; // ghosts: a time trial, all six at once
       for (const r of R.list) r.vehicle.collider.setCollisionGroups(b.g.physics.groups(2, 1));
       while (b.now() < 230 && !R.list.every((r) => r.finished)) { b.step(1); for (const r of R.list) if (r.vehicle.drifting) slide.set(r.key, (slide.get(r.key) ?? 0) + 1 / 60); }

@@ -17,6 +17,7 @@ import type { ColliderRef, Contact, Game, IVehicles, SpawnOpts } from '../core/c
 import { Layer } from '../core/contracts';
 import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3 } from '../core/math';
 import { DEFS } from './defs';
+import { FEEL, feelNow } from './feel';
 import { clearDamage, recordHit, stepParts, type DamageCtx } from './damage';
 import { Car, SHOT, axes, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
 
@@ -31,7 +32,7 @@ export interface Vehicles extends IVehicles {
 const CREDIT_SECONDS = 8, POD_WRECK = 14, HERO_WRECK = 25, WALL_WRECK = 32;
 
 export function createVehicles(g: Game): Vehicles {
-  const phys = g.physics, ev = g.events, rng = g.rng, env: SimEnv = { physics: phys, events: ev, rng, time: g.time }, dmg: DamageCtx = { events: ev, rng };
+  const phys = g.physics, ev = g.events, rng = g.rng, env: SimEnv = { physics: phys, events: ev, rng, time: g.time, feel: FEEL.plain }, dmg: DamageCtx = { events: ev, rng };
   const list: Car[] = [], pool = new Map<string, Car[]>(), ids = new Map<ActorId, Car>();
   const stats = { ms: 0, awake: 0, total: 0 };
   let nextId = 100, frame = 0, self: Vehicles;
@@ -41,7 +42,7 @@ export function createVehicles(g: Game): Vehicles {
   function create(defId: string, kind: Vehicle['kind'], pos: V3, heading: number, o: SpawnOpts = {}): Car {
     const def = DEFS[defId]; if (!def) throw new Error(`No such car: ${defId}`);
     const v = pool.get(defId)?.pop() ?? new Car(), fresh = !v.body;
-    v.kind = kind; v.id = o.id ?? nextId++; v.mods.mass = v.mods.scale = v.mods.ram = v.mods.bounce = v.mods.gravity = 1;
+    env.feel = feelNow(g); v.kind = kind; v.id = o.id ?? nextId++; v.mods.mass = v.mods.scale = v.mods.ram = v.mods.bounce = v.mods.gravity = 1;
     setupCar(v, def, env); if (!fresh) v.body.setEnabled(true);
     paint(v, o); v.boost = 0; v.boostMax = 1; v.wetGrip = 1; v.up_engine = v.up_armour = v.up_nitro = 1; v.draft = 0; v.shotMode = false; v.shotsFired = v.slipsUsed = 0;
     Object.assign(v.input, noInput()); v.rig.indicator = 0; v.rig.dentCount = 0; v.rig.spin.fill(0); v.airTime = 0; v.sinceHit = 99;
@@ -137,8 +138,10 @@ export function createVehicles(g: Game): Vehicles {
     // Two cars standing on the same road are never a roof landing, even when their overlapping noses report a contact from above.
     if (Math.abs(n.y) < 0.85 || Math.abs(ram.pos.y - vic.pos.y) < 0.6) closing = Math.max(closing, 0.92 * ((ram.preVel.x - vic.preVel.x) * hx + (ram.preVel.z - vic.preVel.z) * hz));
     if (closing < 1.4) return;
+    // Which end meets which: a car's nose holds its engine, its tail is a hammer. How much that matters is up to the mode (feel.ts).
+    const F = env.feel, own = ram.fwd.x * hx + ram.fwd.z * hz, met = vic.fwd.x * hx + vic.fwd.z * hz, tail = ram.hero && ram.driven && own < -0.6;
     const m1 = ram.h.mass * ram.mods.mass, m2 = vic.h.mass * vic.mods.mass, tough = Math.max(1, ram.mods.ram), r1 = 2 * m1 / (m1 + m2), r2 = 2 * m2 / (m1 + m2);
-    const eff = closing * r1 * tough * (ram.hero && !ram.driven ? 1.35 : 1), by = creditOf(ram), t = now();
+    const eff = closing * r1 * tough * (ram.hero && !ram.driven ? 1.35 : tail ? F.tailGive : 1), by = creditOf(ram), t = now();
     const again = vic.hitMark === ram.id && t - vic.hitTime < 0.25; ram.hitMark = vic.id; vic.hitMark = ram.id; ram.hitTime = vic.hitTime = t;
     const force = clamp(eff / 13, 0, 3), light = clamp(1500 / m2, 0.12, 1.4), wasDriven = vic.driven;
     ram.sinceHit = 0; vic.sinceHit = 0; ram.body.linvel(LVa); vic.body.linvel(LVb);
@@ -146,36 +149,36 @@ export function createVehicles(g: Game): Vehicles {
     // How the victim was lying across the rammer's path: from behind, from the side, or head-on.
     const rs = Math.hypot(ram.preVel.x, ram.preVel.z) || 1, along = (vic.fwd.x * ram.preVel.x + vic.fwd.z * ram.preVel.z) / rs, vicIn = vic.preVel.x * hx + vic.preVel.z * hz;
     const headOn = vicIn < -4 && along < -0.4, rear = along > 0.55 && vicIn > -2, bulk = m2 > 3000;
-    const ramAhead = Math.abs(ram.fwd.x * hx + ram.fwd.z * hz);                                              // 1 = hit with the nose
+    const ramAhead = Math.abs(own);                                              // 1 = hit with the nose
 
     // ---- the rammer keeps its speed
     if (ram.hero && ram.driven) {
       const kD = headOn ? 0.62 : rear ? 0.16 : 0.34, heavyK = m2 > m1 ? Math.pow(m2 / m1, 0.7) : 1;
-      const loss = again ? 0 : Math.min(closing * r2 * 0.62, closing * (m2 / (m1 + m2)) * kD * heavyK / (ram.h.shunt * tough));
+      const loss = again ? 0 : Math.min(closing * r2 * 0.62, closing * (m2 / (m1 + m2)) * kD * heavyK / (ram.h.shunt * tough)) * (tail ? F.tailTake : 1);
       LVa.x = ram.preVel.x - hx * loss; LVa.z = ram.preVel.z - hz * loss; LVa.y = Math.min(Math.max(LVa.y, ram.preVel.y), ram.preVel.y + 1.2 + (bulk ? 2 : 0));
       ram.body.setLinvel(LVa, true); ram.body.angvel(AVa); const calm = bulk && headOn ? 0.8 : 0.3; AVa.x *= calm; AVa.z *= calm; AVa.y = clamp(AVa.y * 0.4, -2.2, 2.2); ram.body.setAngvel(AVa, true);
-      ram.stun = Math.max(ram.stun, clamp(loss * 0.022, 0.03, 0.5));
-      const dF = bulk ? (headOn ? 1 : rear ? 0.55 : 0.8) : headOn ? 0.45 : rear ? 0.12 : 0.28, selfHit = closing * r2 * dF / tough, lim = 34 * ram.h.armour * ram.up_armour;
+      ram.stun = Math.max(ram.stun, clamp(loss * 0.022, 0.03, 0.5) * F.shock);
+      const dF = bulk ? (headOn ? 1 : rear ? 0.55 : 0.8) : headOn ? 0.45 : rear ? 0.12 : 0.28, selfHit = closing * r2 * dF / tough * (tail ? F.tailTake : own > 0.6 ? F.noseTake : 1), lim = 34 * ram.h.armour * ram.up_armour, last = lim * (1 - F.frail * (1 - ram.health));
       if (!again) { dentAt(ram, c.point, -dir.x, -dir.y, -dir.z, clamp(selfHit / 13, 0, 3)); hurt(ram, selfHit / lim * 0.3, 0.12); }
-      if (selfHit > lim && tough <= 1) { ram.killer = vic.id; wreck(ram, vic.hero ? vic.id : 0, vic.hero ? 'ram' : 'pileup', selfHit / 14); const q = ram.preVel.x * hx + ram.preVel.z * hz, keep = vicIn * (bulk ? 0.6 : 0.3) + q * (bulk ? 0.05 : 0.35); crash(ram, -hx, -hz, ram.preVel.x - hx * (q - keep), ram.preVel.z - hz * (q - keep), closing * 0.7); }
+      if (selfHit > last && tough <= 1) { ram.killer = vic.id; wreck(ram, vic.hero ? vic.id : 0, vic.hero ? 'ram' : 'pileup', selfHit / 14); const q = ram.preVel.x * hx + ram.preVel.z * hz, keep = vicIn * (bulk ? 0.6 : 0.3) + q * (bulk ? 0.05 : 0.35); crash(ram, -hx, -hz, ram.preVel.x - hx * (q - keep), ram.preVel.z - hz * (q - keep), closing * 0.7); }
     } else if (!again) { dentAt(ram, c.point, -dir.x, -dir.y, -dir.z, clamp(closing * r2 / 18, 0, 3)); if (!ram.wrecked && ram.kind === 'traffic' && closing > 4) loosen(ram, closing); }
 
     // ---- the victim flies
     credit(vic, by);
     if (!again) {
-      dentAt(vic, c.point, dir.x, dir.y, dir.z, force); vic.stun = Math.max(vic.stun, clamp(eff * 0.022, 0.08, 0.7));
+      const zone = !vic.hero ? 1 : met > 0.6 ? F.tailTake : met < -0.6 ? F.noseTake : 1; dentAt(vic, c.point, dir.x, dir.y, dir.z, force * zone); vic.stun = Math.max(vic.stun, clamp(eff * 0.022, 0.08, 0.7) * (vic.hero ? F.shock : 1));
       const ramAlong = LVa.x * hx + LVa.z * hz, need = ramAlong * 1.02 + (closing > 6 ? 1.2 + Math.min(1.5, closing * 0.04) : 0.3), have = LVb.x * hx + LVb.z * hz;
       const nose = ram.driven && ramAhead > 0.6 ? 1 : 0.5, scoop = ram.geom.nose < 0.08 && ramAhead > 0.6 ? 1.6 : 1;
       if (ram.hero && ram.driven && have < need && !(bulk && tough <= 1 && m2 > m1 * 3)) { LVb.x += hx * (need - have); LVb.z += hz * (need - have); }
       if (vic.kind === 'traffic' && eff > 7) {
         // The fun part: up, over and round. Lighter cars fly higher. Rammers from behind lift the tail.
-        const k = (eff - 6) * light * tough, lift = Math.min(ram.hero ? 12 : 6, k * (ram.hero ? 0.36 : 0.15) * nose * scoop * rng.range(0.75, 1.2));
+        const k = (eff - 6) * light * tough, high = F.lift * (ram.hero ? 1 : F.pile), lift = high * Math.min(ram.hero ? 12 : 6, k * (ram.hero ? 0.36 : 0.15) * nose * scoop * rng.range(0.75, 1.2));
         const off = ((c.point.x - vic.pos.x) * hz - (c.point.z - vic.pos.z) * hx) / vic.def.half.x;           // hit left or right of centre
         LVb.y = Math.max(LVb.y, 0) + lift;
         tumble(vic, hx, hz, Math.min(8, k * 0.27), clamp(off, -1.4, 1.4) * Math.min(7, k * 0.22) + rng.range(-1, 1) * Math.min(2.5, k * 0.09), Math.min(5, k * 0.15));
       } else if (vic.hero && vic.driven) {
         // A shove between racers: strong sideways, readable, never a random spin.
-        const push = Math.min(9, eff * 0.32) * (vic.kind === 'player' ? 0.7 : 1); LVb.x += hx * push * light; LVb.z += hz * push * light; LVb.y = Math.min(LVb.y, vic.preVel.y + 1.5);
+        const push = Math.min(9, eff * 0.32) * (vic.kind === 'player' ? 0.7 : 1) * F.shock; LVb.x += hx * push * light; LVb.z += hz * push * light; LVb.y = Math.min(LVb.y, vic.preVel.y + 1.5);
         vic.body.angvel(AVa); AVa.x *= 0.5; AVa.z *= 0.5; AVa.y = clamp(AVa.y, -3, 3); vic.body.setAngvel(AVa, true);
       }
       vic.body.setLinvel(LVb, true); if (vic.drifting) endDrift(vic, env, vic.speed);
@@ -185,10 +188,11 @@ export function createVehicles(g: Game): Vehicles {
     // (the car that wrecked you does not count as payback in the same crash)
     const payback = ram.kind === 'player' && ram.wrecked && (ram.wreckTime > 0.8 || vic.id !== ram.killer);
     let lim = vic.hero ? HERO_WRECK * vic.h.armour * vic.up_armour * (vic.kind === 'player' ? 1.4 : 1) : POD_WRECK * vic.h.armour;
+    if (vic.hero) lim /= met > 0.6 ? F.tailTake : met < -0.6 ? F.noseTake : 1; const last = vic.hero ? 1 - F.frail * (1 - vic.health) : 1;
     if (payback) lim *= vic.hero ? 0.22 : 0.45;
     if (vic.mods.ram > 1 && ramAhead < 0.5) lim *= 3;
     if (!vic.wrecked) {
-      if (eff > lim || (vic.kind === 'traffic' && vic.health - eff / lim * 0.6 <= 0)) { vic.killer = ram.id; wreck(vic, by, payback ? 'payback' : ram.hero ? 'ram' : 'pileup', force); }
+      if (eff > lim * last || (vic.kind === 'traffic' && vic.health - eff / lim * 0.6 <= 0)) { vic.killer = ram.id; wreck(vic, by, payback ? 'payback' : ram.hero ? 'ram' : 'pileup', force); }
       else { hurt(vic, eff / lim * 0.6, vic.hero ? 0.12 : 0.01); if (vic.kind === 'traffic' && eff > 3.5) loosen(vic, eff); }
     }
     if (closing > 2) impact(ram, vic, c.point, -dir.x, -dir.y, -dir.z, closing, force, by);
@@ -197,13 +201,13 @@ export function createVehicles(g: Game): Vehicles {
   }
   /** Throw a car about: tip = tail up over the nose along (hx, hz), yaw = spin, roll = random twist. rad/s. */
   function tumble(v: Car, hx: number, hz: number, tip: number, yaw: number, roll: number): void {
-    v.body.angvel(AVa); tip *= rng.range(0.6, 1.15); roll *= rng.range(-1, 1);
+    const k = env.feel.spin; v.body.angvel(AVa); tip *= k * rng.range(0.6, 1.15); roll *= k * rng.range(-1, 1); yaw *= k;
     AVa.x += hz * tip + hx * roll; AVa.y += yaw; AVa.z += -hx * tip + hz * roll; v.body.setAngvel(AVa, true);
   }
   /** A racer that just wrecked against something solid: stops, climbs, goes over. */
   function crash(v: Car, nx: number, nz: number, tx: number, tz: number, hit: number): void {
     const big = clamp(1500 / v.h.mass, 0.4, 1.2), out = 1.5 + hit * 0.07; v.body.linvel(LVa);
-    LVa.x = tx * 0.8 + nx * out; LVa.z = tz * 0.8 + nz * out; LVa.y = Math.max(LVa.y, 0) + clamp(hit * 0.16, 2.5, 8) * big; v.body.setLinvel(LVa, true); copy(v.vel, LVa);
+    LVa.x = tx * 0.8 + nx * out; LVa.z = tz * 0.8 + nz * out; LVa.y = Math.max(LVa.y, 0) + clamp(hit * 0.16, 2.5, 8) * big * env.feel.lift; v.body.setLinvel(LVa, true); copy(v.vel, LVa);
     tumble(v, -nx, -nz, clamp(hit * 0.13, 2, 6.5) * big, rng.range(-1, 1) * 2.5, clamp(hit * 0.1, 1, 4) * big);
   }
   function loosen(v: Car, eff: number): void {
@@ -261,7 +265,7 @@ export function createVehicles(g: Game): Vehicles {
   };
 
   function worldHit(v: Car, dt: number): void {
-    const pv = v.preVel, gy = phys.gravity * v.mods.gravity * dt, dx = v.vel.x - pv.x, dy = v.vel.y - pv.y + gy, dz = v.vel.z - pv.z, dv = dx * dx + dy * dy + dz * dz;
+    const pv = v.preVel, gy = phys.gravity * v.gravNow * dt, dx = v.vel.x - pv.x, dy = v.vel.y - pv.y + gy, dz = v.vel.z - pv.z, dv = dx * dx + dy * dy + dz * dz;
     if (v.touching > 0) v.touching -= dt;
     if (v.scrapeT > 0) v.scrapeT -= dt; if (v.worldHitT > 0) v.worldHitT -= dt;
     if (dv < 0.0009 || (!v.hero && dv < (v.driven ? 9 : 0.5))) return;
@@ -301,10 +305,10 @@ export function createVehicles(g: Game): Vehicles {
       if (inx > lim && steep > (shoved ? 0.3 : v.kind === 'player' ? 0.68 : 0.53)) { wreck(v, shoved ? v.instigator : 0, 'wall', f); crash(v, nx, nz, tx, tz, inx); return; }
       if (v.drifting) endDrift(v, env, sp);
       // Redirect: keep what runs along the wall, give a small push off it.
-      const keep = 1 - Math.min(0.35, 0.0045 * inx * (0.4 + steep)), out = Math.min(4.5, 0.6 + inx * 0.1) * Math.max(1, v.mods.bounce * 0.8);
+      const keep = 1 - Math.min(0.35, 0.0045 * inx * (0.4 + steep)) * env.feel.shock, out = Math.min(4.5, 0.6 + inx * 0.1) * Math.max(1, v.mods.bounce * 0.8);
       v.body.linvel(LVa); LVa.x = tx * keep + nx * out; LVa.z = tz * keep + nz * out; LVa.y = Math.min(LVa.y, pv.y + 1); v.body.setLinvel(LVa, true); copy(v.vel, LVa);
       v.body.angvel(AVa); AVa.x *= 0.4; AVa.z *= 0.4; AVa.y *= steep > 0.75 ? 0.6 : 0.25; v.body.setAngvel(AVa, true);
-      v.stun = Math.max(v.stun, steep > 0.6 ? clamp(inx * 0.012, 0, 0.35) : 0);
+      v.stun = Math.max(v.stun, steep > 0.6 ? clamp(inx * 0.012, 0, 0.35) * env.feel.shock : 0);
     }
     if (ts > 5 && v.scrapeT <= 0) { v.scrapeT = 0.03; v.rig.scratch = Math.min(1, v.rig.scratch + 0.004); scrape.v = v; copy(scrape.point, p); scrape.speed = ts; ev.emit('scrape', scrape); }
   }
@@ -391,7 +395,7 @@ export function createVehicles(g: Game): Vehicles {
     },
     wreck(v0, by, cause, force) {
       const v = v0 as Car; if (v.wrecked) return; wreck(v, by, cause, force); v.body.linvel(LVa);
-      if (LVa.y < 1.5) { LVa.y = Math.max(LVa.y, 0) + (1.6 + force) * clamp(1500 / v.h.mass, 0.35, 1.2); v.body.setLinvel(LVa, true); tumble(v, v.fwd.x, v.fwd.z, rng.range(-1.5, 2), rng.range(-2, 2), 2.5); }   // nobody hit it: it still has to look like something happened
+      if (LVa.y < 1.5) { LVa.y = Math.max(LVa.y, 0) + (1.6 + force) * clamp(1500 / v.h.mass, 0.35, 1.2) * env.feel.lift; v.body.setLinvel(LVa, true); tumble(v, v.fwd.x, v.fwd.z, rng.range(-1.5, 2), rng.range(-2, 2), 2.5); }   // nobody hit it: it still has to look like something happened
     },
     damage(v0, point, d, force) {
       const v = v0 as Car; dentAt(v, point, d.x, d.y, d.z, force); hurt(v, force * 0.08 / (v.h.armour * v.up_armour), v.hero ? 0.12 : 0.01); v.body.wakeUp(); v.asleep = false;
@@ -408,7 +412,7 @@ export function createVehicles(g: Game): Vehicles {
       return out;
     },
     fixedUpdate(dt) {
-      const t0 = performance.now(); frame++; if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
+      const t0 = performance.now(); frame++; env.feel = feelNow(g); if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
       for (let i = 0; i < list.length; i++) stepCar(list[i], env, dt);
       stats.ms = performance.now() - t0;
     },

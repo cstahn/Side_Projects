@@ -11,16 +11,17 @@ import type { ActorId, DriveInput, HandlingDef, Q4, V3, Vehicle, VehicleDef, Veh
 import { Layer, type IEvents, type IPhysics, type IRng, type ITime, type SurfaceKind } from '../core/contracts';
 import { approach, clamp, clamp01, copy, lerp, rotate, smooth } from '../core/math';
 import { GEOM, type Geom } from './defs';
-import { PART_COUNT, makeRig, partsOf } from './damage';
+import { FEEL, sheetOf, type Feel } from './feel';
+import { PART, PART_COUNT, makeRig, partsOf } from './damage';
 
-export interface SimEnv { physics: IPhysics; events: IEvents; rng: IRng; time: ITime }
+export interface SimEnv { physics: IPhysics; events: IEvents; rng: IRng; time: ITime; /** The profile of the mode being played (feel.ts). */ feel: Feel }
 
 export const GRAVITY = 19;
 const v3 = (): V3 => ({ x: 0, y: 0, z: 0 });
 export const noInput = (): DriveInput => ({ steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 });
 
-/** Air presses the car down: up to a fifth more grip at motorway speed, so the long bends of the ring can be held with the boost burning. */
-export const downforce = (sp: number): number => 1 + 0.2 * clamp01((sp - 50) / 35);
+/** Air presses the car down: up to a fifth more grip at motorway speed (k times that), so the long bends of the ring can be held with the boost burning. */
+export const downforce = (sp: number, k = 1): number => 1 + 0.2 * k * clamp01((sp - 50) / 35);
 /** Tyre grip by surface, and how much it drags. */
 const SURF: Record<SurfaceKind, [number, number]> = {
   asphalt: [1, 0], concrete: [1, 0], dirt: [0.8, 0.6], sand: [0.68, 2.2], grass: [0.7, 1.4], wood: [0.95, 0], metal: [0.86, 0], water: [0.5, 9], wall: [0.9, 0],
@@ -45,7 +46,7 @@ export class Car implements Vehicle {
   parts = new Uint8Array(PART_COUNT); heavy = false; sinceHit = 99; stun = 0;
 
   // ---- sim only
-  h!: HandlingDef; geom!: Geom; partMask = 0;
+  /** The data sheet as defs.ts has it. `def` and `h` are that sheet under the profile `feel`. */ stock!: VehicleDef; feel: Feel = FEEL.plain; h!: HandlingDef; geom!: Geom; partMask = 0;
   /** Garage upgrades, 1 = stock. */ up_engine = 1; up_armour = 1; up_nitro = 1;
   /** 0..1 slipstream behind another car: adds a little speed. */ draft = 0;
   /** Races: the bar is cut into shots. A press fires one, nothing stops it. Outside races boost burns while the button is held. */ shotMode = false;
@@ -99,10 +100,13 @@ function applyBody(v: Car): void {
   v.mountY = (v.def.wheelRadius + 0.55) * s;
 }
 
+/** The car under a mode's profile. Racers' data sheets change with it; everybody follows its rules for crashing. */
+function sheet(v: Car, f: Feel): void { v.feel = f; v.def = v.hero ? sheetOf(v.stock, f) : v.stock; v.h = { ...v.def.handling }; }
+
 /** Give a pooled car a new identity. Creates the Rapier body the first time. */
 export function setupCar(v: Car, def: VehicleDef, e: SimEnv): void {
   const R = e.physics.R, w = e.physics.world;
-  v.def = def; v.h = { ...def.handling }; v.geom = GEOM[def.id]; v.partMask = partsOf(def.id); v.heavy = def.role === 'heavy';
+  v.stock = def; sheet(v, e.feel); v.geom = GEOM[def.id]; v.partMask = partsOf(def.id); v.heavy = def.role === 'heavy';
   if (!v.body) {
     v.body = w.createRigidBody(R.RigidBodyDesc.dynamic().setCanSleep(true).setLinearDamping(0).setAngularDamping(0));
     const shape = R.ColliderDesc.convexHull(hull(def, v.geom, 1)) ?? R.ColliderDesc.cuboid(def.half.x, def.half.y, def.half.z);
@@ -120,9 +124,10 @@ function syncBody(v: Car): void {
   if (m.scale !== v.scaleNow && (Math.abs(m.scale - v.scaleNow) > 0.03 || m.scale === v.scaleSeen)) applyBody(v);
   else if (m.mass !== v.massNow) applyBody(v);
   v.scaleSeen = m.scale;
-  if (m.bounce !== v.bounceNow) { v.bounceNow = m.bounce; v.collider.setRestitution(clamp(0.12 * m.bounce + (m.bounce > 1 ? 0.25 * (m.bounce - 1) : 0), 0, 1.4)); }
-  if (m.gravity !== v.gravNow) { v.gravNow = m.gravity; v.body.setGravityScale(m.gravity, true); }
-  const fr = v.driven ? 0.05 : v.kind === 'player' ? 0.22 : 0.42;
+  const F = v.feel, live = v.driven, bo = live ? m.bounce : m.bounce * F.bounce, gr = m.gravity * (!live ? F.gravity : v.hero && v.grounded === 0 ? F.float : 1);
+  if (bo !== v.bounceNow) { v.bounceNow = bo; v.collider.setRestitution(clamp(0.12 * bo + (bo > 1 ? 0.25 * (bo - 1) : 0), 0, 1.4)); }
+  if (gr !== v.gravNow) { v.gravNow = gr; v.body.setGravityScale(gr, true); }
+  const fr = live ? 0.05 : (v.kind === 'player' ? 0.22 : 0.42) * F.drag;
   if (fr !== v.fricNow) { v.fricNow = fr; v.collider.setFriction(fr); }
   const ccd = v.speed > 22 && (v.hero || v.grounded === 0);
   if (ccd !== v.ccdNow) { v.ccdNow = ccd; v.body.enableCcd(ccd); }
@@ -150,6 +155,7 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
   if (v.stun > 0) v.stun = Math.max(0, v.stun - dt);
   if (v.wallT > 0) v.wallT -= dt;
   if (v.landT > 0) v.landT -= dt;
+  if (v.feel !== e.feel) { const kg = v.h.mass; sheet(v, e.feel); if (v.h.mass !== kg) applyBody(v); }
   syncBody(v);
   b.linvel(LV); b.angvel(AV);
 
@@ -234,7 +240,7 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
 
 // ------------------------------------------------------------------ wheels on the ground
 function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: number): void {
-  const h = v.h, inp = v.input, n = v.gn, hurt = 1 - v.health;
+  const h = v.h, inp = v.input, n = v.gn, F = v.feel, hurt = 1 - v.health;
   if (v.airTime > 0) landed(v, e, slam);
   // Ground-plane axes: F forward, R right.
   let d = v.fwd.x * n.x + v.fwd.y * n.y + v.fwd.z * n.z, fx = v.fwd.x - n.x * d, fy = v.fwd.y - n.y * d, fz = v.fwd.z - n.z * d;
@@ -244,14 +250,14 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   const w0 = AV.x * n.x + AV.y * n.y + AV.z * n.z; let w = w0;
   if (!v.driven) {                                                             // engine off: tyres only drag
     if (v.wrecked) {                                                           // a wreck grinds along in whatever direction it was thrown, turning
-      const sp = Math.sqrt(vF * vF + vL * vL), k = sp > 0.01 ? Math.max(0, sp - (v.kind === 'player' ? 5 : 12) * v.surfGrip * dt) / sp : 0; vF *= k; vL *= k;
+      const sp = Math.sqrt(vF * vF + vL * vL), k = sp > 0.01 ? Math.max(0, sp - (v.kind === 'player' ? 5 : 12) * v.feel.drag * v.surfGrip * dt) / sp : 0; vF *= k; vL *= k;
       w += (Math.sign(w || (v.id & 1) - 0.5) * Math.min(3.2, sp * 0.16) - w) * Math.min(1, (sp > 5 ? 1.6 : 3) * dt);
     } else { vF = approach(vF, 0, 4 * dt); vL = approach(vL, 0, 9 * dt); w -= w * Math.min(1, 1.5 * dt); }
     LV.x += fx * (vF - vF0) + rx * (vL - vL0); LV.y += fy * (vF - vF0) + ry * (vL - vL0); LV.z += fz * (vF - vF0) + rz * (vL - vL0); turn(n, w - w0);
     v.yawRate = w; v.accF = 0; v.accR = 0; return;
   }
   const ctl = 1 - 0.88 * clamp01(v.stun / 0.4), wf = GF[n4] * ctl, wet = v.surfDrag > 0.3 ? 0.5 + 0.5 * v.wetGrip : v.wetGrip;
-  const sp = Math.sqrt(vF * vF + vL * vL), grip = h.grip * v.surfGrip * wet * downforce(sp);
+  const sp = Math.sqrt(vF * vF + vL * vL), grip = h.grip * v.surfGrip * wet * downforce(sp, F.downforce) * wheels(v);
   const boosting = v.boosting;
 
   // Steering wheel: quick to turn in, quicker to let go. A bent car pulls a little.
@@ -259,17 +265,17 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 13 : 8.5) * dt); st = v.steerS;
 
   // ---- engine and brakes
-  const top = (h.topSpeed + v.draft * 5) * v.up_engine * (1 - 0.12 * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * v.up_engine * (1 - 0.06 * hurt), cap = boosting ? topB : top;
+  const pow = v.up_engine * engine(v), top = (h.topSpeed + v.draft * 5) * pow * (1 - 0.12 * F.limp * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * pow * (1 - 0.06 * F.limp * hurt), cap = boosting ? topB : top;
   if (!inp.drift) v.driftHeld = false; else if (v.drifting || v.spinTurn) v.driftHeld = true;
   // The drift button is also the brake when going straight (one-thumb touch layout), but not when it is still held from a drift.
   const brakeIn = inp.drift && !v.drifting && !v.driftHeld && Math.abs(inp.steer) < 0.25 ? Math.max(inp.brake, 0.8) : inp.brake;
   let a = 0, reverse = false;
   if (brakeIn > 0.1 && vF < 1.5 && inp.brake > 0.1 && v.kind !== 'traffic') {
-    reverse = true; a = vF > -14 ? -13 * inp.brake : 0;
+    reverse = true; a = vF > -14 * F.reverse ? -13 * F.reverse * inp.brake : 0;
   } else if (brakeIn > 0.1 && !v.drifting) a = -(Math.sign(vF) || 1) * h.brake * brakeIn * Math.min(1, v.surfGrip * (0.45 + 0.55 * wet) + 0.05);
   else if (inp.throttle > 0.02 || boosting) {
     const k = vF / cap, th = boosting ? 1 : inp.throttle;
-    if (vF < cap) a = (boosting ? h.boostAccel * (shot ? SHOT.accel : 1) : h.accel * (1 + v.draft * 0.25)) * v.up_engine * th * (vF <= 0 ? 1.5 : 1 - k * k * (0.75 + 0.25 * k)) * (0.55 + 0.45 * Math.min(1, v.surfGrip * wet));
+    if (vF < cap) a = (boosting ? h.boostAccel * (shot ? SHOT.accel : 1) : h.accel * (1 + v.draft * 0.25)) * pow * th * (vF <= 0 ? 1.5 : 1 - k * k * (0.75 + 0.25 * k)) * (0.55 + 0.45 * Math.min(1, v.surfGrip * wet));
     if (vF > cap * th + 0.5) a = -(1.5 + (vF - cap * th) * 0.3);
   } else a = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 2.4 + Math.abs(vF) * 0.035);
   if (v.surfDrag > 0) a -= Math.sign(vF) * v.surfDrag * Math.min(1, Math.abs(vF) / 18);
@@ -284,14 +290,14 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     const dir = v.driftDir; let beta = Math.atan2(-vL * dir, Math.max(0.01, vF)); const s = st * dir;
     v.driftTime += dt; v.driftHold = s > 0.12 ? 0 : v.driftHold + dt;
     const hold = inp.drift ? 0.12 : 0;
-    let want = s > 0.12 ? 0.42 + v.geom.tail + s * 0.36 + hold : s > -0.12 ? 0.40 - v.driftHold * 1.3 : 0.12 + s * 0.3 - v.driftHold * 0.6;
+    let want = s > 0.12 ? 0.42 + v.geom.tail + F.tail + s * 0.36 + hold : s > -0.12 ? 0.40 - v.driftHold * 1.3 : 0.12 + s * 0.3 - v.driftHold * 0.6;
     want = clamp(want, -0.1, 0.98); if (inp.throttle < 0.1 && !boosting) want *= 0.75;
-    const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / 0.42, -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf;
+    const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / 0.42 * F.snap, -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf;
     const turnV = ac / Math.max(9, sp);                                        // how fast the path bends
-    const rate = clamp(turnV + (want - beta) * 5, -2.6, 3.3);
+    const rate = clamp(turnV + (want - beta) * 5 * F.snap, -2.6 * F.snap, 3.3 * F.snap);
     w += (-dir * rate - w) * Math.min(1, 9 * dt * wf);
     // Speed: tyres scrub, the engine makes most of it back.
-    const eng = boosting ? h.boostAccel * 0.6 : inp.throttle * h.accel * 0.42, scrub = (1.4 + sp * 0.08) * clamp(beta / 0.6, 0.25, 1.3) + brakeIn * (v.driftTime > 0.3 ? 11 : 2) + v.surfDrag;
+    const eng = boosting ? h.boostAccel * 0.6 : inp.throttle * h.accel * 0.42, scrub = (1.4 + sp * 0.08) * F.scrub * clamp(beta / 0.6, 0.25, 1.3) + brakeIn * (v.driftTime > 0.3 ? 11 : 2) + v.surfDrag;
     let as = eng * (sp < cap ? 1 : 0.2) - scrub + Math.max(0, sp - cap) * -0.3 + (inp.throttle < 0.05 && !boosting ? -3 : 0); if (v.kickT > 0) as += v.kickA;
     const sp1 = Math.max(0, sp + as * dt * wf), b1 = beta - turnV * dt;
     vF = sp1 * Math.cos(b1); vL = -dir * sp1 * Math.sin(b1); aL = dir * ac * 0.8; a = as; extra = -gf * 0.8;
@@ -301,12 +307,12 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     // ---- grip driving
     v.driftAngle = sp > 4 ? Math.atan2(-vL, Math.abs(vF)) : 0;
     const av = Math.abs(vF), rMin = (v.geom.zR - v.geom.zF) * 1.9 * v.scaleNow, handbrake = v.spinTurn;
-    let yawMax = Math.min(h.steerRate, av / rMin, Math.max(h.steerHigh * 0.8 * wet * v.surfGrip, 1.04 * grip / Math.max(6, av)));
+    let yawMax = Math.min(h.steerRate, av / rMin, Math.max(h.steerHigh * 0.8 * wet * v.surfGrip, 1.04 * F.oversteer * grip / Math.max(6, av)));
     if (handbrake) yawMax = 3.3;
     let want = -st * yawMax * (vF < -0.3 ? -1 : 1);
     if (inp.brake > 0.1 && av > 12) want *= 0.8;
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
-    w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : 9.5 / Math.sqrt(Math.max(1, v.massNow))) * dt * wf);
+    w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : 9.5 / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
     // Sideways slip is eaten by the tyres up to the grip limit. Most of the speed it costs is given back: forgiving.
     const rec = v.recover > 0 ? 1.9 : 1; if (v.recover > 0) v.recover -= dt;
     const cut = Math.min(Math.abs(vL), (handbrake ? 9 : grip * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
@@ -323,7 +329,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
 
   // ---- weight: the body squats, dives and leans because the tyre force acts below its centre of mass
   const af = clamp(v.drifting ? a : (vF - vF0) / dt, -32, 32); v.accF += (af - v.accF) * Math.min(1, 14 * dt); v.accR += (clamp(aL, -30, 30) - v.accR) * Math.min(1, 12 * dt);
-  const roll = -v.accR * 0.42 * v.geom.leanRoll * dt * wf, pitch = v.accF * 0.95 * v.geom.leanPitch * dt * wf;
+  const roll = -v.accR * 0.42 * v.geom.leanRoll * F.lean * dt * wf, pitch = v.accF * 0.95 * v.geom.leanPitch * F.lean * dt * wf;
   turn(v.fwd, roll * v.invI.z); turn(v.right, pitch * v.invI.x);
   // Extra calm in pitch and roll, more right after a landing, so it never porpoises.
   const calm = Math.min(1, (v.landT > 0 ? 5 : 1.6) * dt * ctl), wp = AV.x * v.right.x + AV.y * v.right.y + AV.z * v.right.z, wr = AV.x * v.fwd.x + AV.y * v.fwd.y + AV.z * v.fwd.z;
@@ -333,6 +339,10 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
 
   v.yawRate = w; const rig = v.rig; rig.brakeLight = brakeIn > 0.1 && !reverse; rig.reverse = reverse && vF < -0.2;
 }
+
+/** Where part damage counts (feel.parts): the front end carries the engine, a wheel hanging loose does not hold the road. 1 = whole. Every part has a state 0, 1, 2. */
+const engine = (v: Car): number => 1 - v.feel.parts * 0.05 * (v.parts[PART.bumperF] + v.parts[PART.hood] + v.parts[PART.lights]);
+const wheels = (v: Car): number => { const p = v.parts, w = PART.wheelFL; return 1 - v.feel.parts * 0.06 * (p[w] + p[w + 1] + p[w + 2] + p[w + 3]); };
 
 function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, sp: number): void {
   // Button, or a tap on the brake while the wheel is well over. A brake that was already down when the steering came is just a brake.
@@ -347,13 +357,13 @@ function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, s
   if (n4 < 3 || st * inp.steer < 0) return;
   const cur = Math.atan2(-v.latSpeed, vF);
   v.drifting = true; v.driftDir = Math.sign(inp.steer); v.driftTime = 0; v.driftMax = 0; v.driftSum = 0; v.driftHold = 0; v.recover = 0;
-  if (cur * v.driftDir < 0.2) turn(v.gn, -v.driftDir * 1.1);                                // the flick that starts it
+  if (cur * v.driftDir < 0.2) turn(v.gn, -v.driftDir * 1.1 * v.feel.snap);                                // the flick that starts it
 }
 
 export function endDrift(v: Car, e: SimEnv, sp: number): void {
   if (!v.drifting) return;
   v.drifting = false; v.recover = 0.45; const t = v.driftTime;
-  if (t > 0.6 && v.stun <= 0 && v.input.throttle > 0.1) { v.kickT = 0.3; v.kickA = clamp(3 + t * 3.2, 0, 13); }
+  if (t > 0.6 && v.stun <= 0 && v.input.throttle > 0.1) { v.kickT = 0.3; v.kickA = clamp(3 + t * 3.2, 0, 13) * v.feel.kick; }
   if (t > 0.35) e.events.emit('driftEnd', { v, time: t, angle: v.driftSum / t });
 }
 
@@ -379,15 +389,22 @@ function air(v: Car, e: SimEnv, dt: number, g: number): void {
   if (!v.driven) return;
   if (v.drifting && v.airTime > 0.35) endDrift(v, e, v.speed);
   if (!v.jumped && v.airTime > 0.22) { v.jumped = true; if (v.hero) e.events.emit('jumpStart', { v }); }
-  const inp = v.input, k = v.h.airControl * dt, f = v.fwd, r = v.right, u = v.up;
+  const inp = v.input, hold = v.feel.steady, k = v.h.airControl * dt, f = v.fwd, r = v.right, u = v.up;
   const wr = AV.x * r.x + AV.y * r.y + AV.z * r.z, wu = AV.x * u.x + AV.y * u.y + AV.z * u.z, wf = AV.x * f.x + AV.y * f.y + AV.z * f.z;
   const st = clamp(inp.steer, -1, 1), pi = clamp(inp.pitch, -1, 1), trick = inp.drift ? 1.9 : 1;
   if (v.stun < 0.3) {
-    turn(r, pi * k * trick - wr * Math.min(1, (pi ? 0.8 : 1.8) * dt));
-    turn(u, -st * k * 0.62 * trick - wu * Math.min(1, (st ? 0.8 : 1.5) * dt));
+    turn(r, pi * k * trick - wr * Math.min(1, (pi ? 0.8 : 1.8 * hold) * dt));
+    turn(u, -st * k * 0.62 * trick - wu * Math.min(1, (st ? 0.8 : 1.5 * hold) * dt));
     turn(f, st * k * (inp.drift ? 1.3 : 0.16) - wf * Math.min(1, (inp.drift && st ? 0.4 : 1.9) * dt));
     // Gentle self-righting: roll level, nose toward the flight path. Off while the player is doing tricks.
     if (!(inp.drift && st)) turn(f, (u.y < 0 ? Math.sign(r.y || 1) * 6 : r.y * 8) * dt);
+    // Some modes help: the nose comes back to the flight path when the stick is let go, and the stick bends the path itself.
+    if ((hold > 1 || v.feel.glide > 0) && !inp.drift && u.y > 0.5) {
+      const hs = Math.sqrt(LV.x * LV.x + LV.z * LV.z); if (hs > 8) {
+        const px = LV.x / hs, pz = LV.z / hs, on = f.x * px + f.z * pz; if (!st && hold > 1 && on > -0.3) turn(u, Math.atan2(f.x * pz - f.z * px, on) * (1 - hold) * 5 * dt); // who jumps in reverse lands in reverse
+        const side = st * v.feel.glide * dt; LV.x -= pz * side; LV.z += px * side;
+      }
+    }
     if (!pi) { const sl = clamp(LV.y / Math.max(12, Math.sqrt(LV.x * LV.x + LV.z * LV.z)), -0.7, 0.5) * 0.55; turn(r, (sl - f.y) * 6.5 * dt); }
   }
   if (v.boosting) { const a = v.h.boostAccel * 0.3 * dt; if (v.fwdSpeed < v.h.boostSpeed) { LV.x += f.x * a; LV.y += Math.max(0, f.y) * a; LV.z += f.z * a; } }
@@ -419,7 +436,7 @@ function wreckage(v: Car, dt: number, n4: number): void {
     return;
   }
   // Settle: spinning on the ground dies out; in the air it keeps its drama.
-  const touching = n4 > 0 || v.touching > 0, k = Math.min(1, (touching ? 1.1 : 0.12) * dt); AV.x -= AV.x * k; AV.y -= AV.y * k; AV.z -= AV.z * k;
+  const touching = n4 > 0 || v.touching > 0, k = Math.min(1, (touching ? 1.1 : 0.12) * v.feel.settle * dt); AV.x -= AV.x * k; AV.y -= AV.y * k; AV.z -= AV.z * k;
   if (touching && v.speed < 2.5) { const q = Math.min(1, 3.5 * dt); LV.x -= LV.x * q; LV.z -= LV.z * q; AV.x -= AV.x * q; AV.y -= AV.y * q; AV.z -= AV.z * q; }
 }
 
