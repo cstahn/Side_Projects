@@ -291,6 +291,7 @@ export interface ModeView {
   standings: Standing[]; objective: string; next?: V3; route?: V3[];
   /** Metres still to drive to `next`, along the route and not as the crow flies: it only goes up when you leave the way. */ left?: number; /** What `next` is called, when the player did not choose it (a job). */ nextName?: string;
   /** Where the big arrow points: along the next street you can really drive, not through a building. Falls back to `next`. */ aim?: V3;
+  /** The next sharp corner (more than about 50 degrees) on the way there: metres until it, and its angle in radians, + = left. null = none within 160 m, or the player is not on that way. */ turn?: { dist: number; angle: number } | null;
   /** Open-city races (docs/RACE-AND-CRASH-v0.2.md section 1). */ race?: RaceView | null;
   /** Crash Mode (section 2). */ crash?: CrashView | null;
 }

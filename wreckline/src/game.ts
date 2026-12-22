@@ -28,7 +28,7 @@ import { createUi } from './ui/ui';
 import { createModes, type Modes } from './modes/modes';
 import { createRespawn, type Respawn } from './modes/respawn';
 import { Bot } from './debug/bot';
-import { clamp, damp } from './core/math';
+import { clamp, damp, lerp } from './core/math';
 import { createRivals } from './rivals/rivals';
 import { createPowerups } from './powerups/powerups';
 import { createTasks } from './tasks/tasks';
@@ -76,6 +76,10 @@ export class WreckGame implements Game {
   /** Steering help: full lock at speed also slows the car. Strongest with thumb steering and automatic gas, because nobody has a third hand for the brake. */
   private easeCorner(p: Vehicle): void {
     const i = p.input, s = this.settings.v, auto = this.input.device === 'touch' && s.autoGas, on = (auto || s.steerHelp) && !this.input.override && i.brake < .1 && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27; this.leanT = on ? this.leanT + STEP : 0;
+    // Automatic gas also lifts for a sharp corner on the way, so that a thumb can make it. Boosting, braking or steering away overrules it.
+    const c = this.modes.view.turn; if (auto && s.steerHelp && !this.input.override && c && !i.boost && !i.drift && i.brake < .1 && !p.wrecked && p.grounded >= 3 && c.dist < 150) {
+      const corner = lerp(34, 23, clamp((Math.abs(c.angle) - .9) / 1.1, 0, 1)), ok = Math.sqrt(corner * corner + 2 * 17 * Math.max(0, c.dist - 14)), over = p.fwdSpeed - ok; if (over > 0) { i.throttle = 0; i.brake = Math.max(i.brake, clamp(over / 6, .1, .85)); }
+    }
     if (this.leanT > (auto ? .1 : .2)) { i.throttle = Math.min(i.throttle, auto ? 0 : .35); i.brake = (auto ? .48 : .3) * clamp((p.fwdSpeed - 25) / 12, 0, 1); } // under 0.5: more would start a drift
   }
   /** The player's car in the colours of its save, or as it left the factory. The garage uses the same numbers. */

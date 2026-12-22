@@ -128,20 +128,22 @@ void finite;
 
 /** Steering help (Settings > Controls): what a thumb needs. Same car, same speeds, help off and on. */
 describe('steering help', () => {
+  /** The help works through the settings and the nearest lane, like in the game. The road runs along -Z. */
+  const helped = async (on: number) => { const L = await lab(), g = L.g as any, lane = { id: 0 }; g.settings = { v: { steerHelp: !!on } }; g.world.nearestLane = () => ({ lane, s: 0, dist: 1 }); g.world.laneAt = (_l: unknown, _s: number, o: any) => { o.dir.x = 0; o.dir.y = 0; o.dir.z = -1; }; return L; };
   const turn = async (help: number, speed: number, how: 'steer' | 'drift') => {
-    const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, speed, true); let t = 0;
-    step(L, 400, () => { v.help = help; const nose = Math.abs(wrap(Math.atan2(-v.fwd.x, -v.fwd.z))); if (nose < 1.3) { drive(v, how === 'drift' ? { throttle: 1, steer: 1, drift: true } : { throttle: 0, brake: 0.45, steer: 1 }); t++; return false; } drive(v, { throttle: 1 }); return false; });
+    const L = await helped(help), v = L.car; (L.g as any).world.nearestLane = () => null; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, speed, true); let t = 0;
+    step(L, 400, () => { const nose = Math.abs(wrap(Math.atan2(-v.fwd.x, -v.fwd.z))); if (nose < 1.3) { drive(v, how === 'drift' ? { throttle: 1, steer: 1, drift: true } : { throttle: 0, brake: 0.45, steer: 1 }); t++; return false; } drive(v, { throttle: 1 }); return false; });
     return { t: t / 60, side: Math.abs(v.pos.x), path: Math.abs(wrap(Math.atan2(-v.vel.x, -v.vel.z))) * 57.3, forward: -v.pos.z, speed: v.speed, drifting: v.drifting };
   };
   test('a drift let go at the new street really goes down the new street', async () => {
     for (const sp of [30, 42]) { const a = await turn(0, sp, 'drift'), b = await turn(1, sp, 'drift'); expect(b.path, `${sp}`).toBeGreaterThan(68); expect(b.path).toBeLessThan(112); expect(b.forward).toBeLessThan(a.forward * 0.75); expect(b.drifting).toBe(false); expect(b.speed).toBeGreaterThan(sp); }
   }, T);
   test('full lock turns tighter in town and just the same at motorway speed', async () => {
-    const r = async (help: number, sp: number) => { const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, sp, true); let w = 0; step(L, 60, () => { v.help = help; drive(v, { throttle: 0.6, steer: 1 }); w = Math.abs(v.yawRate); return false; }); return w; };
+    const r = async (help: number, sp: number) => { const L = await helped(help), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, sp, true); let w = 0; step(L, 60, () => { drive(v, { throttle: 0.6, steer: 1 }); w = Math.abs(v.yawRate); return false; }); return w; };
     expect(await r(1, 32)).toBeGreaterThan((await r(0, 32)) * 1.25); expect(await r(1, 72)).toBeCloseTo(await r(0, 72), 1);
   }, T);
   test('hands off: lines up with the street, any steering switches that off', async () => {
-    const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0.4, 30, true); step(L, 90, () => { v.help = 1; v.roadH = 0; drive(v, { throttle: 0.5 }); return false; }); expect(Math.abs(wrap(Math.atan2(-v.fwd.x, -v.fwd.z)))).toBeLessThan(0.06);
-    L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 30, true); step(L, 60, () => { v.help = 1; v.roadH = 0; drive(v, { throttle: 0.5, steer: 0.5 }); return false; }); expect(Math.abs(wrap(Math.atan2(-v.fwd.x, -v.fwd.z)))).toBeGreaterThan(0.3);
+    const L = await helped(1), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0.4, 30, true); step(L, 90, () => { drive(v, { throttle: 0.5 }); return false; }); expect(Math.abs(wrap(Math.atan2(-v.fwd.x, -v.fwd.z)))).toBeLessThan(0.06);
+    L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 30, true); step(L, 60, () => { drive(v, { throttle: 0.5, steer: 0.5 }); return false; }); expect(Math.abs(wrap(Math.atan2(-v.fwd.x, -v.fwd.z)))).toBeGreaterThan(0.3);
   }, T);
 });

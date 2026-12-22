@@ -4,7 +4,7 @@ import { checkSite, crashRig, playSite, type CrashRig } from './crash-kit';
 import { glasshouse } from '../src/world/districts/glasshouse';
 import { Bill } from '../src/modes/crash/bill';
 import { crashEvent } from '../src/modes/crash/event';
-import { isOpen, SITE_LIST, siteCards } from '../src/modes/crash/list';
+import { SITE_LIST, siteCards } from '../src/modes/crash/list';
 import { OFFICER } from '../src/modes/crash/officer';
 import { need } from '../src/modes/crash/prices';
 
@@ -28,10 +28,10 @@ describe('numbers', () => {
 });
 
 describe('sites', () => {
-  test('14 on the list, unique, opened by level or by medals', async () => {
+  test('14 on the list, unique, all open from the beginning', async () => {
     const r = await crashRig(O); expect(SITE_LIST.length).toBe(14); expect(new Set(SITE_LIST.map((s) => s[0])).size).toBe(14); const c = siteCards(r.g); expect(c.length).toBe(14);
     for (const id of ['four-way', 'window-shopping', 'level-five', 'off-ramp']) { const q = c.find((x) => x.id === id)!; expect(q.ready && !!q.pos, id).toBe(true); }
-    const d = r.g.save.d, lv = d.level, ev = d.events; d.level = 1; d.events = {}; expect(isOpen(d, 1)).toBe(true); expect(isOpen(d, 2)).toBe(false); d.events = { 'crash-four-way': { stars: 2, best: 1 } }; expect(isOpen(d, 2)).toBe(true); d.level = lv; d.events = ev;
+    const d = r.g.save.d, lv = d.level, ev = d.events; d.level = 1; d.events = {}; for (const q of siteCards(r.g)) expect(q.open, q.id).toBe(true); d.level = lv; d.events = ev;
   }, SLOW);
   test('event ids', () => { expect(crashEvent().id).toBe('crash'); expect(crashEvent('four-way')).toBe(crashEvent('crash-four-way')); expect(crashEvent('no-such-place').id).toBe('crash'); });
   test('the four Glasshouse sites are sound', async () => { for (const id of ['four-way', 'window-shopping', 'level-five', 'off-ramp']) expect(await checkSite(id, O), id).toEqual([]); }, SLOW);
@@ -86,8 +86,20 @@ describe('the flow', () => {
     // and from the menu it is the open city
     r.crash.clear(); host.fromMenu = true; r.crash.begin(host.event, true); expect(C.phase).toBe('cruise'); delete host.fromMenu; r.pad.override = null;
   }, SLOW);
+  test('CR2, CR6: ENTER and RESET always end a crash with its bill, X only ever detonates', async () => {
+    const r = await crashRig(O), C = r.crash.crash, d = r.g.save.d;
+    for (const a of ['reset', 'confirm'] as const) for (const ready of [false, true]) {
+      d.events = {}; r.start('crash-four-way', 3, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(r.until(() => C.detonator.ready, 30)).toBe(true); if (!ready) { press(r, 'detonate'); expect(C.phase).toBe('crash'); expect(C.detonator.blasts).toBe(1); expect(C.detonator.ready).toBe(false); r.frame(30); expect(C.phase).toBe('crash'); }
+      const bill = C.bill, blasts = C.detonator.blasts; press(r, a); expect(C.phase, `${a}, detonator ${ready}`).toBe('bill'); expect(C.detonator.blasts).toBe(blasts); expect(C.bill).toBeGreaterThanOrEqual(bill); expect(d.events['crash-four-way'].best).toBeGreaterThanOrEqual(bill);
+      press(r, 'reset'); expect(C.phase, 'hammering RESET does not skip the bill').toBe('bill'); expect(r.until(() => C.phase === 'done', 14)).toBe(true); press(r, 'reset'); expect(C.phase).toBe('launch');
+    }
+    r.pad.override = null;
+  }, SLOW);
+  test('CR5: every step of the plan raises the multiplier', async () => {
+    const r = await crashRig(O), C = r.crash.crash, run = r.crash as any; r.start('crash-four-way', 1, true); r.frame(2); expect(C.mult).toBe(1); run.done(0); expect(run.bill.mult).toBe(2); run.done(1); expect(run.bill.mult).toBe(3); run.done(2); expect(run.bill.mult, 'and one more for all of it').toBe(5);
+  }, SLOW);
   test('a crash that has run dry offers DONE', async () => {
-    const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 6, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(C.over).toBeFalsy(); expect(r.until(() => !!C.over || C.phase === 'bill', 80)).toBe(true); expect(C.phase).toBe('crash'); press(r, 'bank'); expect(C.phase).toBe('bill'); expect(C.over).toBe(false); r.pad.override = null;
+    const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 6, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(C.over).toBeFalsy(); expect(r.until(() => !!C.over || C.phase === 'bill', 80)).toBe(true); expect(C.phase).toBe('crash'); press(r, 'confirm'); expect(C.phase).toBe('bill'); expect(C.over).toBe(false); r.pad.override = null;
   }, SLOW);
   test('a step is done when its target goes up, whoever did it', async () => {
     const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 4, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(C.plan[1].done).toBe(false); const t = r.g.vehicles.list.find((v) => v.def.id === 'tanker')!; expect(t).toBeTruthy();
