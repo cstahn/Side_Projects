@@ -110,10 +110,10 @@ export class Emitters {
     }
     if (slip > .16) {
       // the hero's smoke rides along beside the car and rolls off to the outside of the slide: seen by the driver, and the road ahead stays clear
-      const hero = c.id === PLAYER, out = hero ? clamp01(Math.abs(c.latSpeed) / 9) * Math.sign(c.latSpeed || 1) : 0, keep = hero ? .93 : .40, push = hero ? 1.1 : 1.2, big = hero ? 1.15 : 1; let tr = .86, tg = .85, tb = .88; if (hero) { this.col.set(c.glow || 0x8890a0); tr = 1.45 + this.col.r * .5; tg = 1.42 + this.col.g * .5; tb = 1.5 + this.col.b * .5; }
+      const hero = c.id === PLAYER, out = hero ? clamp01(Math.abs(c.latSpeed) / 9) * Math.sign(c.latSpeed || 1) : 0, keep = hero ? .93 : .40, push = hero ? 1.1 : 1.2, big = hero ? 1.15 : 1; let tr = .86, tg = .85, tb = .88; const dark = g.sky.night; if (hero) { this.col.set(c.glow || 0x8890a0); const l = lerp(.74, 1.45, dark), t = .5 * dark; tr = l + this.col.r * t; tg = l * .98 + this.col.g * t; tb = l * 1.03 + this.col.b * t; } // by day it is just smoke, at night it glows with the car
       s.smoke += dt * (hero ? 15 + 47 * slip : 9 + 36 * slip) * B * (.25 + .75 * dry); while (s.smoke > 1) {
         s.smoke--; const p = m.rear[Math.random() < .5 ? 0 : 1], e = Math.random(); this.at(p, this.w); const sz = rr(.55, .95) * (.6 + slip * .6) * big, side = sgn() * push + out * rr(.5, 4), bx = hero ? this.r.x * out * .7 - this.f.x * .5 : 0, bz = hero ? this.r.z * out * .7 - this.f.z * .5 : 0;
-        sp.add(T.SMOKE, this.w.x - c.vel.x * dt * e + bx, this.w.y + .25, this.w.z - c.vel.z * dt * e + bz, c.vel.x * keep + this.r.x * side + sgn(), rr(.5, 1.7), c.vel.z * keep + this.r.z * side + sgn(), (hero ? rr(.7, 1.35) : rr(.9, 1.9)) * (.6 + .5 * slip), sz * .55, sz * 2.7, tr, tg, tb, (hero ? .95 : .52) * (.45 + .55 * slip) * (.35 + .65 * dry), hero ? .3 : 1.5, -.35);
+        sp.add(T.SMOKE, this.w.x - c.vel.x * dt * e + bx, this.w.y + .25, this.w.z - c.vel.z * dt * e + bz, c.vel.x * keep + this.r.x * side + sgn(), rr(.5, 1.7), c.vel.z * keep + this.r.z * side + sgn(), (hero ? rr(.7, 1.35) : rr(.9, 1.9)) * (.6 + .5 * slip), sz * .55, sz * 2.7, tr, tg, tb, (hero ? lerp(.60, .95, dark) : .52) * (.45 + .55 * slip) * (.35 + .65 * dry), hero ? .3 : 1.5, -.35);
       }
     } else s.smoke = Math.random() * .5;
     // spray from a wet road
