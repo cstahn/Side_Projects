@@ -394,6 +394,9 @@ class Body:
                 if (a.co-v.co).normalized().dot((d.co-v.co).normalized()) < -.99999 and all(len(f.verts) > 3 for f in v.link_faces):
                     try: bmesh.utils.vert_collapse_edge(v, v.link_edges[0])
                     except ValueError: pass
+    def tailgate(b, f):
+        """where= for a door that covers the whole tail: everything facing back, plus the little ledge at the waist."""
+        n = b.src[f[b.Lo]][2]; return f[b.Lp] == 0 and (n.z > .1 or (f.calc_center_median().z > b.back-.03 and n.y > .3))
     def swoosh(b, view, pts, st, where=None):
         """Vinyl ribbon. pts: (a, b, width) along its middle."""
         if b.c.lo: return

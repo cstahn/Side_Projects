@@ -68,7 +68,7 @@ def pico(lo=False):
              roof=[(-.1, 1.385), (.4, 1.405), (1.3, 1.36)], roofW=[(-.1, .575), (1.3, .55)], roofZ=(-.10, 1.33), roofDrop=.06, cowlBow=.13, backBow=.03, shut=.87,
              flareF=(.03, .2), flareR=(.03, .2), roundF=3.0, roundR=4.5, bowF=.05, xcols={1: .20}, stripe=(0, 1), xcolsLo={1: .20}, stripeLo=(0, 1), headerBow=.06, headerBowR=.03)
     top = lambda f: f.calc_center_median().z
-    b.cut('rear', [(0, .60), (.56, .60), (.60, .90), (.50, 1.335), (0, 1.345)], part='trunk', gap=.009, rim=.03, back=INSIDE, where=lambda f: f[b.Lp] == 0 and top(f) > 1.0, face=.12, lo=True)
+    b.cut('rear', [(0, .60), (.56, .60), (.60, .90), (.50, 1.335), (0, 1.345)], part='trunk', gap=.009, rim=.03, back=INSIDE, where=b.tailgate, face=-2, lo=True)
     b.window('front', [(0, .985), (.60, .93), (.475, 1.32), (0, 1.35)], 'glassF', where=lambda f: top(f) < .1, face=.2)
     b.window('rear', [(0, .985), (.53, .975), (.455, 1.285), (0, 1.30)], 'glassR', where=lambda f: top(f) > 1.2, face=.1)
     b.window('side', [(-.44, .945), (.48, .955), (.49, 1.30), (-.10, 1.30)], 'glassRt'); b.window('side', [(.59, .955), (1.20, .98), (1.08, 1.285), (.59, 1.30)], 'glassRt')
@@ -306,7 +306,7 @@ def ballast(lo=False):
     b.window('front', [(.05, 1.60), (.80, 1.58), (.74, 2.08), (.05, 2.12)], 'glassF', where=lambda f: t(f) < -1.0, face=.2, seal=.03)
     b.window('side', [(-1.05, 1.52), (-.24, 1.52), (-.24, 2.02), (-.86, 2.02)], 'glassRt', seal=.03)
     b.cut('front', [(.58, .84), (.90, .84), (.90, 1.10), (.58, 1.10)], INK, part='lights', off=-.05, wall=PAINT_D, under=.05, face=.1, lo=True)
-    b.cut('rear', [(0, .62), (.72, .62), (.72, 2.12), (0, 2.12)], part='trunk', gap=.012, rim=.06, back=STEEL, face=.1)
+    b.cut('rear', [(0, .62), (.72, .62), (.72, 2.12), (0, 2.12)], part='trunk', gap=.012, rim=.06, back=STEEL, where=b.tailgate, face=-2)
     b.cut('rear', [(.80, .66), (.93, .66), (.93, 1.12), (.80, 1.12)], INK, part='lights', off=-.02, wall=PAINT_D, under=.04, face=.05, lo=True)
     b.cut('side', [(-1.13, 1.12), (2.7, 1.12), (2.7, 1.27), (-1.0, 1.27)], PAINT2S, where=W2, lo=True)
     if c.hi:
@@ -382,7 +382,7 @@ def lastsupper(lo=False):
     t = lambda f: f.calc_center_median().z; y_ = lambda f: f.calc_center_median().y; W2 = lambda f: b.styles[f[b.Ls]] is PAINTS; CREAM = Style('#fff3dc', MATTE, .8); PINK = Style('#ff5fa8', MATTE, .8)
     b.window('front', [(0, 1.40), (.80, 1.34), (.70, 2.12), (0, 2.18)], 'glassF', where=lambda f: t(f) < -.9, face=.2, seal=.03)
     b.window('side', [(-.93, 1.34), (-.18, 1.34), (-.18, 2.10), (-.76, 2.10)], 'glassRt', seal=.03)
-    b.cut('rear', [(0, .62), (.64, .62), (.64, 2.08), (0, 2.12)], part='trunk', gap=.010, rim=.05, back=INSIDE, face=.1); b.window('rear', [(0, 1.44), (.50, 1.44), (.50, 1.96), (0, 1.99)], 'glassR', face=.1, seal=.03)
+    b.cut('rear', [(0, .62), (.64, .62), (.64, 2.08), (0, 2.12)], part='trunk', gap=.010, rim=.05, back=INSIDE, where=b.tailgate, face=-2); b.window('rear', [(0, 1.44), (.50, 1.44), (.50, 1.96), (0, 1.99)], 'glassR', face=.1, seal=.03)
     if c.hi:
         # serving hatch: warm light inside, counter, awning
         b.cut('side', [(.22, 1.26), (1.62, 1.26), (1.62, 2.02), (.22, 2.02)], Style('#ffd9a0', GLOW, .3, .10), off=-.10, wall=CREAM, face=.2)
@@ -600,7 +600,7 @@ def van(lo=False):
              roof=[(-1.1, 1.97), (-.5, 2.06), (2.4, 2.06)], roofW=[(-1.1, .75), (-.4, .81), (2.4, .81)], roofZ=(-1.10, 2.38), roofDrop=.10, headerBow=.08)
     t = lambda f: f.calc_center_median().z
     b.window('front', [(0, 1.31), (.76, 1.26), (.65, 1.88), (0, 1.93)], 'glassF', where=lambda f: t(f) < -1, face=.2, seal=.025); b.window('side', [(-1.24, 1.25), (-.27, 1.25), (-.27, 1.86), (-.93, 1.86)], 'glassRt', seal=.025)
-    b.cut('rear', [(0, .56), (.78, .56), (.74, 1.98), (0, 1.99)], part='trunk', gap=.010, rim=.05, back=INSIDE, face=.1)
+    b.cut('rear', [(0, .56), (.78, .56), (.74, 1.98), (0, 1.99)], part='trunk', gap=.010, rim=.05, back=INSIDE, where=b.tailgate, face=-2)
     if c.hi:
         b.cut('rear', [(0, .5), (.012, .5), (.012, 2.05), (0, 2.05)], INK, face=.1); b.cut('rear', [(.12, 1.32), (.60, 1.32), (.57, 1.82), (.12, 1.82)], GLASS_S, face=.1)
         b.cut('front', [(0, .66), (.44, .66), (.50, .80), (0, .82)], INK, off=-.02, wall=BLACK, face=.1); b.cut('front', [(0, .37), (.50, .37), (.58, .50), (0, .52)], INK, part='bumperF', off=-.04, wall=BLACK, face=.1)

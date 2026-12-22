@@ -198,7 +198,7 @@ export class Rival implements RivalInfo, Racer {
       case 'now': go = str > 48; break;
       case 'hunt': go = str > 70 && (two || !!this.audit); break;
     }
-    if (!go) return; if (free || this.f.g.rng.chance(this.f.level.boost)) this.wantBoost = true; else this.noBoost = 2.5;
+    if (!go) return; if (free || full || this.f.g.rng.chance(this.f.level.boost)) this.wantBoost = true; else this.noBoost = 2.5;
   }
   private ahead(m: number): boolean { for (let i = 0; i < this.n; i++) { const q = this.A[i]; if (q.ds > 5 && q.ds < m && Math.abs(q.side - this.at.side) < 2 && !q.bulk) return true; } return false; }
 

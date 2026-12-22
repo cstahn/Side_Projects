@@ -64,7 +64,7 @@ export const candySites: CrashSite[] = [
     ],
     parked: [{ def: 'tanker', x: 271, z: 740.6, heading: PI / 2 + 0.06 }, { def: 'van', x: 294, z: 733, heading: PI, count: 2 }, { def: 'boxtruck', x: 275, z: 768.4, heading: PI / 2 }, { def: 'bus', x: 301, z: 750.4, heading: 0.1 }, { def: 'taxi', x: 312, z: 769, heading: -PI / 2, count: 1 }],
     pickups: [{ kind: 'cash', at: { x: 452, z: 750 } }, { kind: 'x2', at: { x: 412, z: 748.8 } }, { kind: 'cash', at: { x: 372, z: 751.2 } }, { kind: 'boom', at: { x: 342, z: 751 } }],
-    feed: 1.1, heavies: 0.12, medals: [20_000_000, 50_000_000, 100_000_000], hour: 23.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [23_000_000, 61_000_000, 110_000_000], hour: 23.4, weather: 'clear',
   },
   {
     id: 'pier-pressure', name: 'Pier Pressure', district: 'candy', level: 3,

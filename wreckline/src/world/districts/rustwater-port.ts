@@ -10,6 +10,7 @@ import { Kit, lighten } from './kit';
 import { Look, Neon, Skin, Tube, type TubeId } from './looks';
 import { MAZE, SEA, SHEDS, SHIP, STS, SX, Y } from './rustwater-layout';
 import { FLOODLIGHT, RW } from './rustwater-ground';
+import { words } from './rustwater-text';
 
 // ================================================================== containers
 /** Paint and lettering of the shipping lines. */
@@ -73,7 +74,7 @@ export function maze(b: WorldBuilder, kit: Kit, r: Rng): void {
   const H = MAP.map((row) => [...row].map((ch) => (ch === '#' ? r.pick([3, 3, 4, 4, 5]) : ch === 'o' ? r.pick([1, 2]) : 0))), W = MAZE.cd / 2 - 0.06; stacks(b, MAZE.x0, MAZE.z0, H);
   // light at the crossings, letters for the lost, and a lamp every few stacks
   for (const [c, q] of [[3, 7], [7, 7], [3, 16], [7, 16], [3, 25], [7, 25]]) { const [x, z] = cellAt(c, q); mast(b, x + 7.4, z + 0.2); }
-  for (const [c, q, s] of [[5, 9, 'A'], [1, 18, 'B'], [6, 27, 'C']] as const) { const [x, z] = cellAt(c, q); kit.letters(s, x, Y + 5, z - W - 0.12, 0, 2, RW.flood, { thick: 0.16 }); }
+  for (const [c, q, s] of [[5, 9, 'A'], [1, 18, 'B'], [6, 27, 'C']] as const) { const [x, z] = cellAt(c, q); words(b, s, x, Y + 5, z - W - 0.12, 0, 2, RW.flood, { thick: 0.16 }); }
   for (let q = 1; q < 33; q += 3) for (const c of [2, 3, 4, 6, 7, 9]) { const [x, z] = cellAt(c, q); if (!mazeOpen(x, z)) continue; b.chunkAt(x, z); const s = q % 2, t = s ? Tube.sodium : RW.flood; b.box(x - 5.9, Y + 4.6, z, 0.3, 0.3, 1.2, t, { bottom: true }); b.lamp({ x: x - 3, y: Y + 4, z, color: s ? Neon.sodium : FLOODLIGHT, intensity: 1.7, radius: 15, halo: 1.6 }); }
   // smashables in the pockets and along the alleys
   const T = (t: string, c: number, q: number, dx = 0, dz = 0, hd = 0) => { const [x, z] = cellAt(c, q); put(b, t, x + dx, z + dz, hd); };
@@ -116,7 +117,7 @@ export function shed(b: WorldBuilder, kit: Kit, r: Rng, x0: number, z0: number, 
     const x = x0 + (W * (i + 0.5)) / n, cold = i % 2; b.chunkAt(x, cz); b.box(x, yE - 0.75, lane, 4.4, 0.16, 0.34, cold ? RW.flood : tube, { bottom: true }); b.lamp({ x, y: Y + 5.5, z: lane, color: cold ? FLOODLIGHT : tube.col, intensity: o.light ?? 1.05, radius: 14, halo: 0 });
     if (o.dressing !== false) for (const s of [-1, 1]) { const z = lane + s * (dw / 2 + 6), k = r.int(0, 4); if (Math.abs(z - (s > 0 ? z1 : z0)) < 2.2 || (n > 3 && (i + (s > 0 ? 1 : 0)) % 2)) continue; if (k < 2) for (let j = 0; j < 2; j++) put(b, 'crate', x - 3 + j * 1.5, z + (j % 2) * 0.4, r.range(-0.3, 0.3)); else if (k === 2) { put(b, 'pallet', x, z, 0.2); put(b, 'pallet', x + 2.4, z, -0.1); put(b, 'barrel', x - 2, z); } else if (k === 3) { put(b, 'pipe_stack', x, z, Math.PI / 2); put(b, 'tyre_stack', x + 3, z); } else put(b, 'forklift', x, z, r.range(0, 6)); }
   }
-  if (o.name) { const s = Math.min(2, (D * 0.8) / (o.name.length * 0.9)); if (o.west?.length) kit.letters(o.name, x0 - 0.5, yE - 2.6, cz, Math.PI / 2, s, tube, { thick: 0.12 }); if (o.east?.length) kit.letters(o.name, x1 + 0.5, yE - 2.6, cz, -Math.PI / 2, s, tube, { thick: 0.12 }); }
+  if (o.name) { const s = Math.min(2, (D * 0.8) / (o.name.length * 0.9)); if (o.west?.length) words(b, o.name, x0 - 0.5, yE - 2.6, cz, Math.PI / 2, s, tube, { thick: 0.12 }); if (o.east?.length) words(b, o.name, x1 + 0.5, yE - 2.6, cz, -Math.PI / 2, s, tube, { thick: 0.12 }); }
 }
 export function warehouses(b: WorldBuilder, kit: Kit, r: Rng): void {
   const names = ['LOST PROPERTY', 'COLDISH STORAGE', 'MISC AND OTHER'], mats = [RW.teal, RW.white, RW.rust], tubes: TubeId[] = ['green', 'white', 'sodium'];
@@ -124,7 +125,7 @@ export function warehouses(b: WorldBuilder, kit: Kit, r: Rng): void {
   // alleys between the sheds
   for (const [z, k] of [[-134.5, 0], [-82, 1]] as const) for (let i = 0; i < 6; i++) { const x = -672 + i * 15; put(b, ['dumpster', 'crate', 'pallet', 'barrel', 'container_small', 'bin'][(i + k * 2) % 6], x, z + (i % 2 ? 3.4 : -3.4), i % 2 ? 0 : Math.PI); b.chunkAt(x, z); if (i % 2) { b.box(x, Y + 4.4, z - 6.8, 0.8, 0.16, 0.5, Tube.sodium, { bottom: true }); b.lamp({ x, y: Y + 4, z: z - 5, color: Neon.sodium, intensity: 0.9, radius: 11, halo: 1.2 }); } }
   // customs: a small tower of offices where the papers go to die
-  kit.tower(rect(-634, -197, -614, -184), { skin: 'office', h: 22, fronts: [], ground: 'plain', roof: 'mast', neon: 'green', col: 0x5a6668, col2: 0x3a6a5c, lit: 0.35 }); kit.letters('CUSTOMS', -624, 24, -183.6, Math.PI, 2.2, Tube.green, { frame: true });
+  kit.tower(rect(-634, -197, -614, -184), { skin: 'office', h: 22, fronts: [], ground: 'plain', roof: 'mast', neon: 'green', col: 0x5a6668, col2: 0x3a6a5c, lit: 0.35 }); words(b, 'CUSTOMS', -624, 24, -183.6, Math.PI, 2.2, Tube.green, { frame: true });
   mast(b, -594, -136); mast(b, -571, -40);
 }
 
@@ -148,7 +149,7 @@ export function market(b: WorldBuilder, kit: Kit): void {
   const zc = 50, xs = Array.from({ length: 9 }, (_, i) => -678 + i * 13.4), names = ['SOUP', 'MAPS', 'MORE SOUP', 'KEYS', 'ROPE', 'HATS', 'LAMPS', 'SPARE LEGS', 'TEA', 'RADIOS', 'MISC', 'OLD SOUP', 'KNOTS', 'BUTTONS', 'STAMPS', 'LEFT BOOTS', 'BELLS', 'CHOWDER'], hues: TubeId[] = ['amber', 'green', 'cyan', 'red', 'warm', 'sodium', 'magenta'];
   xs.forEach((x, i) => { for (const s of [-1, 1]) { const k = i * 2 + (s > 0 ? 1 : 0); shop(b, kit, x, zc + s * 11.4, s > 0 ? 0 : Math.PI, k, names[k], hues[(k * 3) % hues.length], (k * 7) % 5 < 2); } });
   for (let i = 0; i < 8; i++) { const x = xs[i] + 6.7; kit.cable({ x, y: Y + 6.4, z: zc - 10 }, { x: x + (i % 2 ? 3 : -3), y: Y + 6.4, z: zc + 10 }, 1.3, { lanterns: 7, hues: ['warm', 'warm', 'amber', 'warm', 'sodium'] }); }
-  for (const [x, h] of [[-687, Math.PI / 2], [-561.5, -Math.PI / 2]] as const) b.at(x, Y, zc, h, () => { for (const s of [-1, 1]) { b.box(s * 8.6, 0, 0, 0.9, 8.4, 0.9, RW.craneDark, { solid: 'wall', bevel: 0.1 }); b.box(s * 8.6, 8.4, 0, 1.4, 0.4, 1.4, Look.metalDark); } b.box(0, 6.6, 0, 18, 2.3, 0.5, Look.metalDark, { bottom: true }); kit.letters('MIDNIGHT MARKET', 0, 7.05, -0.36, 0, 1.4, Tube.amber, { thick: 0.11 }); b.beam(-8.6, 6.5, -0.3, 8.6, 6.5, -0.3, 0.14, Tube.green); b.lamp({ x: 0, y: 6, z: -3, color: Neon.amber, intensity: 1.1, radius: 16, halo: 0 }); });
+  for (const [x, h] of [[-687, Math.PI / 2], [-561.5, -Math.PI / 2]] as const) b.at(x, Y, zc, h, () => { for (const s of [-1, 1]) { b.box(s * 8.6, 0, 0, 0.9, 8.4, 0.9, RW.craneDark, { solid: 'wall', bevel: 0.1 }); b.box(s * 8.6, 8.4, 0, 1.4, 0.4, 1.4, Look.metalDark); } b.box(0, 6.6, 0, 18, 2.3, 0.5, Look.metalDark, { bottom: true }); words(b, 'MIDNIGHT MARKET', 0, 7.05, -0.36, 0, 1.4, Tube.amber, { thick: 0.11 }); b.beam(-8.6, 6.5, -0.3, 8.6, 6.5, -0.3, 0.14, Tube.green); b.lamp({ x: 0, y: 6, z: -3, color: Neon.amber, intensity: 1.1, radius: 16, halo: 0 }); });
   // the street itself: stalls you can take at full speed
   const T = (t: string, x: number, z: number, h = 0) => put(b, t, x, z, h);
   for (const [x, z, h] of [[-664, 46.4, 1.6], [-640, 54, -1.5], [-612, 46.2, 1.5], [-588, 53.8, -1.6]]) T('noodle_stall', x, z, h); for (const [x, z, h] of [[-652, 53.6, -1.6], [-626, 46.6, 1.5], [-600, 54.2, -1.4], [-574, 47, 1.6]]) T('fruit_stall', x, z, h);
@@ -167,7 +168,7 @@ function shop(b: WorldBuilder, kit: Kit, x: number, z: number, heading: number, 
     b.box(0, 0, -W + 0.1, L * 2 - 0.3, 1.0, 0.7, withMat(Look.wood, { col: 0x6a4a34 }), { aoBase: 0.5 }); b.box(0, 1, -W + 0.05, L * 2 - 0.1, 0.1, 0.95, Look.metal);
     b.det(() => { for (let i = 0; i < 14; i++) { const q = -L + 0.8 + i * 0.8; b.box(q, 1.1, W - 0.4 - (i % 3) * 0.1, 0.5, 0.25 + ((i * 7) % 4) * 0.12, 0.3, mat([0xc84a2a, 0xd8a03a, 0x3a8a7a, 0x8a5a9a, 0xd8d0b8][(i + k) % 5])); b.box(q, 1.1, -W + 0.1, 0.3, 0.2, 0.3, mat([0xd8a03a, 0xc84a2a, 0x4aa06a][(i + k) % 3])); } });
     kit.awning(L - 0.1, -L + 0.1, 2.75, 1.9 + W, LIVERY[(k + 3) % LIVERY.length][0]);
-    const y = H + 0.45, s = Math.min(1.05, 9.4 / (name.length * 0.9)); b.box(0, y - 0.25, -W + 0.1, Math.min(11, name.length * s * 0.95 + 1), s + 0.5, 0.2, Look.metalDark, { bottom: true }); kit.letters(name, 0, y, -W - 0.05, 0, s, t, { thick: 0.09 });
+    const y = H + 0.45, s = Math.min(1.05, 9.4 / (name.length * 0.9)); b.box(0, y - 0.25, -W + 0.1, Math.min(11, name.length * s * 0.95 + 1), s + 0.5, 0.2, Look.metalDark, { bottom: true }); words(b, name, 0, y, -W - 0.05, 0, s, t, { thick: 0.09 });
     b.lamp({ x: 0, y: 2.5, z: -2.6, color: 0xffc27a, intensity: 0.85, radius: 9.5, halo: 0 }); b.lamp({ x: 0, y: y + 0.4, z: -2, color: t.col, intensity: 0.35, radius: 8, halo: 0 });
     if (second) { b.at((k % 2 ? 1 : -1) * 1.6, H + 1.75, 0.3, 0.12 * ((k % 3) - 1), () => { boxFaces(b, k + 2, { bottom: true, doors: false, ao: 0.9 }); b.det(() => { for (const w of [-3.4, 0, 3.4]) { b.wall(w + 0.7, -1.25, w - 0.7, -1.25, 0.9, 2, mat(0xffc98a, { kind: 7, glow: 0.2 })); b.box(w, 0.75, -1.28, 1.7, 0.12, 0.2, Look.metalDark); } }); }); for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.beam(sx * 5.2, H, sz * 1, sx * 5.2, H + 1.8, sz * 1, 0.18, Look.metalDark); }
   });
@@ -201,7 +202,7 @@ export function freighter(b: WorldBuilder, kit: Kit): void {
     for (const x of [d0, d1]) b.box(x, dk, zs, 0.7, dh, 1.1, Look.hazard); b.box((d0 + d1) / 2, dk + dh - 0.1, zs, d1 - d0 + 0.6, 0.6, 1.1, Look.hazard, { bottom: true });
     const l = sg > 0 ? d0 : d1, q = sg > 0 ? d1 : d0, yo = dk + dh + 3.4, yi = dk + dh + 0.6, zo = z + sg * 6.2, zn = z + sg * 0.1; b.quad({ x: l, y: yo, z: zo }, { x: q, y: yo, z: zo }, { x: q, y: yi, z: zn }, { x: l, y: yi, z: zn }, HULL, 0, 0, 3, 1); b.quad({ x: q, y: yo - 0.1, z: zo }, { x: l, y: yo - 0.1, z: zo }, { x: l, y: yi - 0.1, z: zn }, { x: q, y: yi - 0.1, z: zn }, HULL, 0, 0, 3, 1, 0.6, 0.6);
     for (const x of [d0 + 1, d1 - 1]) b.beam(x, top, z, x, yo, z + sg * 6, 0.14, Look.metal); b.beam(d0 + 1, dk + dh + 0.25, z + sg * 0.35, d1 - 1, dk + dh + 0.25, z + sg * 0.35, 0.18, Tube.green); b.lamp({ x: (d0 + d1) / 2, y: dk + dh - 0.4, z: z + sg * 3, color: Neon.green, intensity: 1.2, radius: 15, halo: 0 });
-    kit.letters('ROUGHLY SEAWORTHY', d1 + 25, 7.6, z + sg * 0.1, sg > 0 ? Math.PI : 0, 1.7, mat(0xd8d4c4), { thick: 0.22 });
+    words(b, 'ROUGHLY SEAWORTHY', d1 + 25, 7.6, z + sg * 0.1, sg > 0 ? Math.PI : 0, 1.7, mat(0xd8d4c4), { thick: 0.22 });
   });
   // hold: tread-plate floor, bulkheads, deck beams, the hatch open to the sky
   const hx = (S.hold0 + S.hold1) / 2, hw = (S.hold1 - S.hold0) / 2, tread = mat(0x5c6062, { layer: 27, m: 4, col2: 0x5a3626, gloss: 0.45, variant: 'road' });
@@ -228,7 +229,7 @@ export function freighter(b: WorldBuilder, kit: Kit): void {
 /** The big one at Long Quay. Nobody has unloaded her since Tuesday. */
 export function boxShip(b: WorldBuilder, kit: Kit): void {
   const x0 = -950, x1 = -907, z0 = -200, z1 = 70, c = (x0 + x1) / 2, F: P2[] = [[x0, z1 - 4], [x0 + 5, z1], [x1 - 5, z1], [x1, z1 - 4], [x1, z0 + 44], [c + 8, z0 + 14], [c + 0.7, z0], [c - 0.7, z0], [c - 8, z0 + 14], [x0, z0 + 44]], top = 10.5, rows = 15, w = rows * 1.25;
-  b.chunkAt(c, -60); b.extrude(F, SEA - 1.5, SEA + 1.8, withMat(BOOT, { col: 0x7a2c1e }), { top: null, aoBase: 0.6 }); b.extrude(F, SEA + 1.8, top, withMat(HULL, { col: 0x2e5c66 }), { top: DECKM }); b.solidPoly(F, SEA - 2, top, 'metal'); kit.letters('PROBABLY FINE', x1 + 0.15, 4.6, -30, -Math.PI / 2, 4, mat(0xd8d4c4), { thick: 0.5 });
+  b.chunkAt(c, -60); b.extrude(F, SEA - 1.5, SEA + 1.8, withMat(BOOT, { col: 0x7a2c1e }), { top: null, aoBase: 0.6 }); b.extrude(F, SEA + 1.8, top, withMat(HULL, { col: 0x2e5c66 }), { top: DECKM }); b.solidPoly(F, SEA - 2, top, 'metal'); words(b, 'PROBABLY FINE', x1 + 0.15, 4.6, -30, -Math.PI / 2, 4, mat(0xd8d4c4), { thick: 0.5 });
   for (let bay = 0; bay < 13; bay++) { // deck cargo: every bay its own height
     const z = z0 + 54 + bay * 13.4; if (bay === 9) continue; const max = 3 + ((bay * 5) % 4), open = bay === 0 || bay === 8 || bay === 10 || bay === 12; b.chunkAt(c, z);
     for (let k = 0; k < max; k++) { const y = top + 1 + k * 2.6, y1 = y + 2.55; for (const s of [-1, 1]) { const X = c + s * w; s > 0 ? b.wall(X, z + 6, X, z - 6, y, y1, boxSide(bay * 3 + k * 5 + 1)) : b.wall(X, z - 6, X, z + 6, y, y1, boxSide(bay * 7 + k * 3)); if (k < max - 2 && !open) continue; for (let q = 0; q < rows; q++) { const a = c - w + q * 2.5, m = boxEnd(bay + k * 3 + q * 5 + (s > 0 ? 2 : 0)); s > 0 ? b.wall(a, z + 6, a + 2.44, z + 6, y, y1, m) : b.wall(a + 2.44, z - 6, a, z - 6, y, y1, m); } } }

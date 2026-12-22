@@ -119,7 +119,7 @@ function drain(b: WorldBuilder): void {
   for (const s of [-1, 1]) { b.solid(x + s * (hw + 0.4), 1.6, (z1 + zOut) / 2, 0.4, 2.2, (zOut - z1) / 2, 'wall'); b.hull([z0 + 1, z1].flatMap((z) => [0.02, 0.8].flatMap((k) => [V(x + s * (hw + k), H(z) - 0.02, z), V(x + s * (hw + k), Math.min(drainY(z), H(z) - 0.1) - 0.5, z)])), 'wall'); }
   b.solid(x, F - 0.2, (z1 + zOut) / 2 + 1, hw, 0.14, (zOut - z1) / 2 - 1, 'concrete');
   // lamps, a lip with hazard paint, a grate at the far end that will not survive
-  for (let z = z1 + 6; z < zOut - 6; z += 15) { const s = (z / 15) & 1 ? 1 : -1; b.box(x + s * (hw - 0.14), 2.9, z, 0.2, 0.3, 1.1, z > 720 ? Neo.mint : Tube.sodium, { bottom: true }); b.lamp({ x: x + s * (hw - 1), y: 2.4, z, color: z > 720 ? Candy.mint : Neon.sodium, intensity: 1, radius: 11, halo: 1.2 }); }
+  for (let z = z1 + 5, i = 0; z < zOut - 6; z += 9.5, i++) { const s = i & 1 ? 1 : -1; b.box(x + s * (hw - 0.14), 2.9, z, 0.2, 0.3, 1.1, z > 720 ? Neo.mint : Tube.sodium, { bottom: true }); b.lamp({ x: x + s * (hw - 1), y: 2.4, z, color: z > 720 ? Candy.mint : Neon.sodium, intensity: 1.35, radius: 13, halo: 0.8 }); }
   b.box(x, F - 0.4, z1 + 0.2, hw * 2 + 1, 1.2, 0.4, Look.hazard, { bottom: true }); for (const s of [-1, 1]) line(b, 'fence_metal', x + s * (hw + 0.7), z0 + 4, x + s * (hw + 0.7), z1 - 2, 2.6, Math.PI / 2);
   b.at(x, 0, zOut + 0.1, Math.PI, () => { b.box(0, F - 0.3, 0, hw * 2 + 2, 0.9, 0.5, Sweet.wallSea, { bottom: true }); });
   put(b, 'fence_chain', x - 1.6, zOut - 1, 0, { y: drainY(zOut - 1) }); put(b, 'fence_chain', x + 1.6, zOut - 1, 0, { y: drainY(zOut - 1) }); put(b, 'crate', x - 1.4, 700, 0.3, { y: DRAIN.y }); put(b, 'barrel', x + 2.2, 728, 0, { y: DRAIN.y }); put(b, 'crate', x + 2, 676, 0.1, { y: DRAIN.y });

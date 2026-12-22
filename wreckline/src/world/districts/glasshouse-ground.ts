@@ -27,7 +27,7 @@ export function land(t: Terrain): void {
   t.shape(hillY, HILL_BOX); const core = FLAT; t.floor(core, 0); t.dry(rect(-470, -424, 552, 436));
   t.pad(rect(STEPS.x - STEPS.hw - 2, -232, STEPS.x + STEPS.hw + 2, -132), (_x, z) => stepsY(z), { blend: 7 });
   for (const id of MINE) t.road(id, { raised: false }); t.road('gh_buffer', { raised: false, flat: 2.5, blend: 9 });
-  for (const b of own().blocks) if (!isYard(b) && !inCore(b)) t.floor(inset(b.pts, 3.5));
+  for (const b of own().blocks) if (!isYard(b) && !inCore(b)) t.floor(inset(b.pts, 3.5), isHilly(b) ? undefined : 0);
   // the yard is gravel, the back lots are old asphalt, the rest of the strip under the ring is left to the weeds
   const g = own().g; t.surf((x, z) => { const n = g.nearestLane({ x, y: 0, z }, 62, undefined, true); return !!n && !inPoly(core, x, z); }, 'asphalt', { rect: { minX: -420, maxX: 470, minZ: -352, maxZ: 420 }, col: 0x34333f, col2: 0x1c1b26 });
   const yard = own().blocks.find(isYard)!; t.surf(yard.pts, 'dirt', { col: 0x7a7280, col2: 0x4c4654 });

@@ -19,7 +19,7 @@ export const ringData: DistrictData = {
   sites: [{
     id: 'rush-hour', name: 'Rush Hour', district: 'ring', blurb: 'Eight lanes, one form, and I have already signed it. Mind the tankers. Or do not mind them, that also works.',
     ring: at(R, 62, 8), launch: { ...dir(R, 52, 11.4), speed: 36 },
-    line: [at(R, 85, 11.8), at(R, 118, 14), at(R, 150, 17.6), at(R, 176, 19.1), { ...at(R, 192, 19.1), y: 3 }, { ...at(R, 212, 17.5), y: 6.4 }, { ...at(R, 234, 14.5), y: 4.6 }, at(R, 250, 11.4)],
+    line: [at(R, 52, 11.4), at(R, 85, 11.8), at(R, 118, 14), at(R, 150, 17.6), at(R, 176, 19.1), { ...at(R, 192, 19.1), y: 3 }, { ...at(R, 212, 17.5), y: 6.4 }, { ...at(R, 234, 14.5), y: 4.6 }, at(R, 250, 11.4)],
     focus: at(R, F, 1), radius: 36,
     targets: [
       { label: 'HARD SHOULDER RAMP', note: 'for emergencies only', at: { ...at(R, 188, 19.1), y: 4 }, kind: 'props' },
@@ -41,7 +41,7 @@ export const ringData: DistrictData = {
       { ...dir(R, 268, -7.2, B), def: 'tanker' }, { ...dir(R, 262, -11.4, B), def: 'boxtruck' }, { ...dir(R, 254, -3, B), def: 'hatch', count: 1 },
     ],
     pickups: [{ kind: 'cash', at: at(R, 110, 12.6) }, { kind: 'x2', at: { ...at(R, 208, 17.8), up: 5.2 } }, { kind: 'traffic', at: at(R, 140, 7.2) }, { kind: 'boom', at: at(R, 244, -5) }, { kind: 'cash', at: at(R, 160, 18.6) }],
-    feed: 1.5, heavies: 0.22, medals: [2500000, 7500000, 16000000], hour: 0.3, weather: 'clear', level: 1,
+    feed: 1.5, heavies: 0.22, medals: [26000000, 62000000, 110000000], hour: 0.3, weather: 'clear', level: 1,
   }],
   races: [
     { id: 'wreckline-lap', name: 'Once Round the Clock', blurb: 'The whole Wreckline, flat out. The tunnel echoes. So do mistakes.', type: 'circuit', district: 'city', laps: 2, start: dir(R, 128, 7),

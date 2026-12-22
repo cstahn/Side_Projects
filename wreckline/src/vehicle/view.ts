@@ -12,6 +12,7 @@ import { clamp, lerp, rotate, slerp } from '../core/math';
 import { applyDent, DENT_RING, PART, restoreMesh } from './damage';
 import { identityParts, midnight, PARTS } from '../render/midnight';
 
+/** Layer bit of the road mirror (render/gfx.ts). */ const MIRROR = 1 << 3, MIRROR_LO = 25;
 const LO_DIST = 48, POD_MAX = 40, DROPS = 16;
 const M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color(), SPH = new THREE.Sphere(), FR = new THREE.Frustum(), PV = new THREE.Matrix4();
 const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
@@ -82,7 +83,9 @@ export class VehicleView implements GameSystem {
       }
       const b = this.take(v); b.used = this.stamp; if (b.fixed !== v.rig.repaired) { b.fixed = v.rig.repaired; b.restore(); b.seen = v.rig.dentCount; for (const o of this.drops) if (o.from === b) this.hide(o); }
       if (b.seen < v.rig.dentCount - DENT_RING) b.seen = v.rig.dentCount - DENT_RING; while (b.seen < v.rig.dentCount) b.dent(b.seen++, v);
-      const lo = !!b.lo && d > LO_DIST * 1.4 && v.kind !== 'player'; b.mesh.visible = !lo; if (b.lo) b.lo.visible = lo; const me = lo ? b.lo! : b.mesh; me.matrix.copy(M); me.matrixWorldNeedsUpdate = true;
+      const lo = !!b.lo && d > LO_DIST * 1.4 && v.kind !== 'player'; b.mesh.visible = !lo; b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true;
+      // the wet-road mirror is blurred: beyond 25 m it gets the simple body even while the camera sees the full one
+      const mir = !!b.lo && !lo && v.kind !== 'player' && d > MIRROR_LO; if (b.lo) { b.lo.visible = lo || mir; if (b.lo.visible) { b.lo.matrix.copy(M); b.lo.matrixWorldNeedsUpdate = true; b.lo.layers.mask = lo ? 1 | MIRROR : MIRROR; } } if (mir) b.mesh.layers.mask &= ~MIRROR; else b.mesh.layers.mask |= MIRROR;
       const u = b.mat.uniforms; u.uPaintA.value.set(v.paint); u.uPaintB.value.set(v.paint2); const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);
       
     }
