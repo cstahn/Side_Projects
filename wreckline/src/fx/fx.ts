@@ -26,7 +26,7 @@ import { detail, flashBudget } from './shared';
 
 const MATERIAL: Record<PropMaterial, FxKind> = { wood: 'splinters', metal: 'metal', glass: 'glass', plastic: 'chunks' /* only for bursts by name, see smash below */, concrete: 'chunks', fabric: 'papers', plant: 'leaves', water: 'water', cardboard: 'papers' };
 const MAT_COL: Partial<Record<PropMaterial, number>> = { fabric: 0xff5fa8, cardboard: 0xc79a62 };
-export const LIMITS = { sprites: 1500, chips: 400, rain: 1500, skids: 700, marks: 60 };
+export const LIMITS = { sprites: 1180, chips: 320, rain: 1500, skids: 700, marks: 60 };
 
 export class Fx implements IFxSystem {
   readonly id = 'fx';

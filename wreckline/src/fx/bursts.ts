@@ -23,6 +23,7 @@ export class Bursts {
   /** Orange streaks that bounce. dir = main direction (unit), vel = speed they inherit. */
   sparks(p: V3, dir: V3, vel: V3, n: number, speed: number, spread: number, life: number, hot = 1, col?: number): void {
     if (dir.y > .99) dir = FAN; const f = this.gy(p); let r = 5.4, g = 1.75, b = .34; if (col !== undefined) { tc.set(col); r = tc.r * 5; g = tc.g * 5; b = tc.b * 5; }
+    n *= clamp(1 - (this.sp.live / this.sp.cap - .55) * 2, .25, 1); // in a big pile-up fire and smoke go first
     for (let i = this.n(n); i > 0; i--) {
       const q = Math.random(), s = speed * (.25 + q * q * 1.15), k = rr(.6, 1.25) * hot, warm = col === undefined ? rr(.62, 1.15) : 1;
       const j = this.sp.add(T.STREAK, p.x + sgn() * .12, p.y + sgn() * .1, p.z + sgn() * .12, vel.x + (dir.x + sgn() * spread) * s, vel.y + (dir.y + Math.abs(sgn()) * spread * .9) * s, vel.z + (dir.z + sgn() * spread) * s, life * rr(.35, 1.25), rr(.013, .027), .009, r * k, g * k * warm, b * k * warm * warm, 1, .55, 15);
@@ -71,7 +72,7 @@ export class Bursts {
   update(dt: number): void {
     if (dt <= 0) return; for (const c of this.comets) {
       if (!c.on) continue; c.t += dt; c.vy -= 15 * dt; const d = Math.exp(-.35 * dt); c.vx *= d; c.vz *= d; const x0 = c.x, y0 = c.y, z0 = c.z; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
-      const f = c.vy < 0 ? this.g.world.groundY(c.x, c.z) : -1e9, hit = c.y < f + .1; c.acc += dt * 64 * detail(this.g);
+      const f = c.vy < 0 ? this.g.world.groundY(c.x, c.z) : -1e9, hit = c.y < f + .1; c.acc += dt * 50 * detail(this.g);
       while (c.acc > 1) { c.acc--; const u = Math.random(), a = Math.min(1, c.t * 6), z = rr(.6, 1.35) * c.k, w = .16 * c.k; this.sp.add(T.BALL, x0 + (c.x - x0) * u + sgn() * w, y0 + (c.y - y0) * u + sgn() * w, z0 + (c.z - z0) * u + sgn() * w, c.vx * .12 + sgn() * .9, c.vy * .12 + rr(.1, 1.3), c.vz * .12 + sgn() * .9, rr(.3, 1.0), .24 * z, .62 * z, .06, .055, .06, .50 * a, 1.8, -.8, rr(.80, 1.2)); }
       const j = this.sp.add(T.FLASH, c.x, c.y, c.z, 0, 0, 0, 1, .34 * c.k, .34 * c.k, 4.2, 1.9, .5, .8, 0, 0, .3); this.sp.once(j, 0, .5);
       if (hit) { c.on = false; Q.x = c.x; Q.y = f + .1; Q.z = c.z; this.sparks(Q, UP, ZERO, 12 * c.k, 6, .9, .7); this.light(Q, .4, 0xff9a40, 1.8, 7, .22); } else if (c.t > 4) c.on = false;
