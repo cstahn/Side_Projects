@@ -51,7 +51,7 @@ const LIGHT_V = /* glsl */`attribute vec4 iA, iB; varying vec2 vQ; varying vec3 
 const LIGHT_F = `precision mediump float; varying vec2 vQ; varying vec3 vC; void main(){ float r=length(vQ); float a=max(0.,1.-r); a=a*a*(1.+2.*a); if(a<.01) discard; gl_FragColor=vec4(vC*a,1.); }`;
 
 type Row = [number, number, number, number, number, number, number]; // x y z size colour kind phase
-interface Boat { m: THREE.Object3D; x: number; z: number; h: number; v: number; bob: number; lamps: number[] }
+interface Boat { m: THREE.InstancedMesh; x: number; z: number; h: number; v: number; bob: number; lamps: number[] }
 
 /** Boats at sea: model, start, heading, speed. */
 const BOATS: [string, number, number, number, number][] = [['ri_ship', -620, 1290, -Math.PI / 2, 3.2], ['ri_ship', 760, 1520, Math.PI / 2, 2.6], ['ri_liner', 330, 1165, Math.PI / 2 + 0.05, 2.2], ['ri_sail', -120, 985, 1.2, 1.3], ['ri_sail', 250, 1030, -1.9, 1.1], ['ri_sail', 640, 975, 2.4, 1.2], ['ri_sail', -1120, 520, 0.2, 1]];
@@ -124,7 +124,7 @@ export class Horizon {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(geo, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-dark', vertexShader: DARK_V, fragmentShader: DARK_F, uniforms: { uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uNight: U.uNight, uFogDen: U.uFogDen }, transparent: true, side: THREE.DoubleSide })); m.name = 'far-bridge'; m.frustumCulled = false; m.renderOrder = 1; this.root.add(m);
   }
   private fleet(): void {
-    const g = this.g, A = g.assets; const add = (name: string, x: number, z: number, h: number, v: number, bob: number, lamps: Row[]) => { if (!A?.has(name)) return; const m = new THREE.Mesh(A.mesh(name).geometry, g.gfx!.material('prop')); m.name = name; m.position.set(x, SEA_Y, z); m.rotation.y = h; this.root.add(m); const ids = lamps.map((r) => { this.rows.push([x + r[0], SEA_Y + r[1], z + r[2], r[3], r[4], r[5], r[6]]); return this.rows.length - 1; }); this.boats.push({ m, x, z, h, v, bob, lamps: ids }); };
+    const g = this.g, A = g.assets, fleet = new Map<string, THREE.InstancedMesh>(), all = [...BOATS.map((b) => b[0]), ...BUOYS.map(() => 'ri_buoy')]; const add = (name: string, x: number, z: number, h: number, v: number, bob: number, lamps: Row[]) => { if (!A?.has(name)) return; let m = fleet.get(name); if (!m) { m = new THREE.InstancedMesh(A.mesh(name).geometry, g.gfx!.material('prop'), all.filter((q) => q === name).length); m.name = name; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3).fill(1), 3); this.root.add(m); fleet.set(name, m); } const ids = lamps.map((r) => { this.rows.push([x + r[0], SEA_Y + r[1], z + r[2], r[3], r[4], r[5], r[6]]); return this.rows.length - 1; }); this.boats.push({ m, x, z, h, v, bob, lamps: ids }); };
     for (const [n, x, z, h, v] of BOATS) { const big = n === 'ri_ship' ? 1 : n === 'ri_liner' ? 0.7 : 0, l: Row[] = big ? [[0, 40, 0, 5, 0xffe0b0, 1, 0], [0, 22, 0, 4, 0xffc070, 1, 0], [-40, 18, 0, 3.4, 0xfff0d0, 1, 0], [40, 18, 0, 3.4, 0xfff0d0, 1, 0], [0, 2.4, 0, 12, 0xffc070, 3, 0.2], [-40, 2.4, 0, 8, 0xffc070, 3, 0.5], [40, 2.4, 0, 8, 0xffc070, 3, 0.7]] : [[0, 12.5, 0, 1.2, 0xffe6c0, 1, 0], [0, 2.4, 0, 2.6, 0xffe6c0, 3, 0.4]]; add(n, x, z, h, v, big ? 0.25 : 0.7, l); }
     BUOYS.forEach(([x, z], i) => add('ri_buoy', x, z, i, 0, 0.8, [[0, 5, 0, 1.6, i % 2 ? 0xff3a28 : 0x3cff8c, 2, hash(i)], [0, 2.4, 0, 2.2, i % 2 ? 0xff3a28 : 0x3cff8c, 3, hash(i)]]));
   }
@@ -136,12 +136,12 @@ export class Horizon {
   }
   /** Once per frame: ships sail, buoys bob. */
   update(dt: number): void {
-    const cam = this.g.gfx?.camera; if (!cam || !this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.iA.array as Float32Array; let lo = Infinity, hi = -1;
+    const cam = this.g.gfx?.camera; if (!cam || !this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.iA.array as Float32Array, e = cam.matrixWorld.elements; let lo = Infinity, hi = -1; for (const b of this.boats) b.m.count = 0;
     this.boats.forEach((b, i) => {
       const dx = -Math.sin(b.h) * b.v * dt, dz = -Math.cos(b.h) * b.v * dt; b.x += dx; b.z += dz; let jx = dx, jz = dz; if (b.x > 1500) { b.x -= 3000; jx -= 3000; } else if (b.x < -1500) { b.x += 3000; jx += 3000; } if (b.z > 1650 || b.z < 900) if (Math.abs(b.x) < 1000) { b.h = Math.PI - b.h; }
-      const y = Math.sin(this.t * (b.v > 2 ? 0.5 : 1.3) + i * 1.7) * b.bob * 0.5; b.m.position.set(b.x, SEA_Y + y, b.z); b.m.rotation.set(Math.sin(this.t * 0.9 + i) * 0.06 * b.bob, b.h, Math.sin(this.t * 1.1 + i * 2) * 0.09 * b.bob); for (const k of b.lamps) { A[k * 4] += jx; A[k * 4 + 2] += jz; lo = Math.min(lo, k); hi = Math.max(hi, k); }
+      const y = Math.sin(this.t * (b.v > 2 ? 0.5 : 1.3) + i * 1.7) * b.bob * 0.5; if ((b.x - e[12]) * -e[8] + (b.z - e[14]) * -e[10] > -60) { ROT.set(Math.sin(this.t * 0.9 + i) * 0.06 * b.bob, b.h, Math.sin(this.t * 1.1 + i * 2) * 0.09 * b.bob); b.m.setMatrixAt(b.m.count++, MAT.makeRotationFromEuler(ROT).setPosition(b.x, SEA_Y + y, b.z)); } /* only those ahead of the camera, one draw call per kind */ for (const k of b.lamps) { A[k * 4] += jx; A[k * 4 + 2] += jz; lo = Math.min(lo, k); hi = Math.max(hi, k); }
     });
-    if (hi >= 0) { this.iA.clearUpdateRanges(); this.iA.addUpdateRange(lo * 4, (hi - lo + 1) * 4); this.iA.needsUpdate = true; }
+    for (const b of this.boats) { b.m.visible = b.m.count > 0; b.m.instanceMatrix.needsUpdate = true; } if (hi >= 0) { this.iA.clearUpdateRanges(); this.iA.addUpdateRange(lo * 4, (hi - lo + 1) * 4); this.iA.needsUpdate = true; }
   }
 }
-const F: V3 = { x: 0, y: 0, z: 0 };
+const F: V3 = { x: 0, y: 0, z: 0 }, ROT = new THREE.Euler(), MAT = new THREE.Matrix4();
