@@ -49,7 +49,7 @@ describe('sound files and tables', () => {
     for (const T of [CLIPS, LOOPS, ENGINES, ...Object.values(MUSIC).map((m) => m.stems as any)]) for (const [k, s] of Object.entries(T) as [string, [string, number, number]][]) expect(s[1] + s[2] + PULSE, k).toBeLessThanOrEqual(len[s[0]] + 0.001);
   });
   test('music: stems of a track share one loop length, 16 bars long, a whole number of samples at 44.1 and 48 kHz', () => {
-    expect(Object.keys(MUSIC).sort()).toEqual(['arena', 'menu', 'race', 'roam']);
+    expect(Object.keys(MUSIC).sort()).toEqual(['arena', 'menu', 'race', 'roam', 'roam_day']);
     for (const [k, m] of Object.entries(MUSIC)) { const L = m.stems.drums[2]; expect(L).toBeCloseTo((m.bars * 240) / m.bpm, 3); expect(m.bpm).toBeGreaterThanOrEqual(120); expect(m.bpm).toBeLessThanOrEqual(140.01); for (const s of Object.values(m.stems)) expect(Math.round((s[2] / L) * 1000) % 1000, k).toBe(0); for (const r of [44100, 48000]) expect(Math.abs(L * r - Math.round(L * r))).toBeLessThan(0.02); }
   });
 });
@@ -83,7 +83,7 @@ describe('voices', () => {
 });
 
 describe('engine', () => {
-  test('the loops always add up to a steady level', () => { for (const v of ['muscle', 'tuner', 'diesel', 'buggy']) { const r: number[] = []; for (let i = 0; ENGINES[`${v}_on${i}`]; i++) r.push(ENGINES[`${v}_on${i}`][3]!); expect(r.length).toBeGreaterThanOrEqual(4); for (let x = r[0] * 0.8; x < r.at(-1)! * 1.15; x *= 1.02) { let p = 0; for (let i = 0; i < r.length; i++) p += blend(r, x, i) ** 2; expect(p).toBeCloseTo(1, 5); } } });
+  test('the loops always add up to a steady level', () => { for (const v of ['muscle', 'tuner', 'diesel', 'buggy', 'gt', 'wedge', 'hauler', 'van']) { const r: number[] = []; for (let i = 0; ENGINES[`${v}_on${i}`]; i++) r.push(ENGINES[`${v}_on${i}`][3]!); expect(r.length).toBeGreaterThanOrEqual(4); for (let x = r[0] * 0.8; x < r.at(-1)! * 1.15; x *= 1.02) { let p = 0; for (let i = 0; i < r.length; i++) p += blend(r, x, i) ** 2; expect(p).toBeCloseTo(1, 5); } } });
   test('every car runs up through the gears and back down', () => {
     for (const id of Object.keys(CAR_VOICE)) {
       const b = new Gearbox(), d = DEFS[id]; expect(d, id).toBeTruthy(); const v = { def: d, input: { throttle: 1, brake: 0 }, fwdSpeed: 0, latSpeed: 0, speed: 0, grounded: 4, airTime: 0, drifting: false, boosting: false, wrecked: false } as unknown as Vehicle; let top = 0, flips = 0, last = 1;

@@ -10,6 +10,11 @@ VOICES = {
     'tuner': dict(on=[1000, 2100, 3600, 5500, 7800], off=[1800, 3900, 6600], idle=950, red=8400),
     'diesel': dict(on=[620, 1050, 1650, 2500], off=[900, 1900], idle=580, red=3000),
     'buggy': dict(on=[1000, 2000, 3500, 5600], off=[1700, 4200], idle=950, red=6800),
+    # v0.2: every hero car has an engine of its own
+    'gt': dict(on=[1050, 2300, 4100, 6400, 8900], off=[2000, 5200], idle=1000, red=9200),             # VESPER: a twelve that howls
+    'wedge': dict(on=[1300, 2700, 4700, 7200, 9900], off=[2400, 6400], idle=1250, red=10400),         # SWITCHBLADE: race engine, no silencer, gear whine
+    'hauler': dict(on=[520, 880, 1380, 2050], off=[800, 1600], idle=490, red=2400),                   # BALLAST: slow, huge, with an engine brake
+    'van': dict(on=[820, 1650, 2900, 4500], off=[1400, 3400], idle=760, red=5200),                    # LAST SUPPER: tired, rattling, brave
 }
 # firing order as (crank degrees, bank, header delay ms)
 FIRE = {
@@ -18,6 +23,10 @@ FIRE = {
     'tuner': [(0, 0, 0.0), (180, 0, .28), (360, 0, .12), (540, 0, .4)],
     'diesel': [(0, 0, 0.0), (120, 1, .4), (240, 0, .3), (360, 1, .8), (480, 0, .7), (600, 1, .2)],
     'buggy': [(0, 0, 0.0), (180, 1, .9), (360, 0, 1.5), (540, 1, .5)],
+    'gt': [(60 * i, i % 2, (.05, .16, .1, .02, .12, .08)[i % 6]) for i in range(12)],                  # even and close together: a chord, not a beat
+    'wedge': [(90 * i, i % 2, (.0, .22, .06, .3, .1, .26, .04, .18)[i]) for i in range(8)],            # flat crank: each bank fires evenly, the banks do not quite agree
+    'hauler': [(0, 0, 0.0), (120, 0, .5), (240, 0, .2), (360, 1, .9), (480, 1, .4), (600, 1, 1.1)],
+    'van': [(0, 0, 0.0), (174, 0, .5), (360, 0, 1.6), (552, 0, .8)],                                  # a worn distributor
 }
 CH = {
     #          pulse ms, pipe ms (two banks), feedback, muffler Hz, resonances (Hz, q, gain), rasp, drive, intake Hz, body
@@ -25,6 +34,10 @@ CH = {
     'tuner': dict(pw=1.7, pipe=(8.1, 8.1), fb=.46, muf=2600, res=[(140, 3, .7), (320, 3, .7), (760, 2.4, .6), (1650, 2.2, .42)], rasp=.62, drive=2.6, intake=(380, 860), ik=.55, mech=.07, whine=.035, cross=1),
     'diesel': dict(pw=3.6, pipe=(14.5, 16.4), fb=.42, muf=950, res=[(62, 3, .9), (128, 3, .8), (290, 2, .5), (700, 2, .22)], rasp=.36, drive=1.9, intake=(140, 330), ik=.35, mech=.30, whine=.03, cross=.4),
     'buggy': dict(pw=1.9, pipe=(6.4, 7.0), fb=.33, muf=3600, res=[(165, 2.5, .7), (420, 2.4, .7), (1050, 2, .55), (2100, 1.8, .4)], rasp=.80, drive=3.0, intake=(300, 700), ik=.4, mech=.16, whine=.0, cross=.5),
+    'gt': dict(pw=1.35, pipe=(5.2, 5.6), fb=.50, muf=3400, res=[(240, 2.6, .6), (610, 2.8, .9), (1230, 2.6, .8), (2500, 2.2, .45)], rasp=.42, drive=1.9, intake=(520, 1250), ik=.75, mech=.05, whine=.02, cross=.55),
+    'wedge': dict(pw=1.2, pipe=(4.3, 4.9), fb=.42, muf=4600, res=[(330, 2.4, .6), (820, 2.6, .8), (1750, 2.4, .75), (3300, 2, .5)], rasp=.85, drive=3.2, intake=(640, 1500), ik=.45, mech=.08, whine=.16, cross=.3),
+    'hauler': dict(pw=4.6, pipe=(17.5, 19.6), fb=.44, muf=820, res=[(48, 3, .8), (104, 3, .9), (232, 2.2, .7), (560, 2, .35)], rasp=.42, drive=2.3, intake=(120, 280), ik=.4, mech=.34, whine=.05, cross=.25),
+    'van': dict(pw=2.7, pipe=(9.6, 9.6), fb=.40, muf=1500, res=[(118, 3, .8), (265, 3, .7), (640, 3.2, .6), (1450, 3, .3)], rasp=.5, drive=1.7, intake=(260, 600), ik=.4, mech=.42, whine=.03, cross=1),
 }
 
 # where the energy should sit, dB per band (centres below) at idle, middle and red line, on load
@@ -34,6 +47,10 @@ TARGET = {
     'tuner': ([-11, -4, -4.5, -11, -19, -29], [-20, -6, -4, -7, -13.5, -23], [-28, -11, -3.5, -5, -10.5, -19]),
     'diesel': ([-6, -4, -7, -10, -15, -26], [-8, -3, -5.5, -10, -16, -26], [-12, -3.5, -4.5, -9, -15, -25]),
     'buggy': ([-12, -4, -5, -10, -16, -25], [-20, -6, -4, -6.5, -12, -20], [-26, -9, -4, -5, -9.5, -17]),
+    'gt': ([-14, -5, -4, -9, -17, -27], [-26, -10, -3, -5, -12, -23], [-34, -16, -5, -3, -8.5, -18]),
+    'wedge': ([-16, -6, -4, -8, -14, -24], [-28, -11, -4, -4.5, -9.5, -19], [-36, -18, -6.5, -3.5, -6.5, -15]),
+    'hauler': ([-5, -4, -6, -9, -14, -24], [-6, -3.5, -5, -9, -15, -25], [-9, -4, -4, -8, -14, -24]),
+    'van': ([-10, -4, -5, -9, -13, -22], [-17, -5, -4, -7.5, -13, -22], [-22, -8, -4, -6, -11.5, -20]),
 }
 EDGE = [(20, 80), (80, 250), (250, 800), (800, 2500), (2500, 6000), (6000, 16000)]
 def balance(z, voice, k01, load):
@@ -61,8 +78,9 @@ def loop(voice, rpm, load, seconds=1.25, seed=0):
     jit = .05 + .05 * (1 - k01); jit *= 1 if load > .5 else 2.2
     amps = 1 + r.normal(0, jit, (K, len(fire))); tj = r.normal(0, .011 if load > .5 else .02, (K, len(fire))) * (1 - .6 * k01)
     cylg = 1 + r.normal(0, .07, len(fire))
-    if load < .5:                                          # overrun: some weak firings
+    if load < .5 and voice != 'hauler':                    # overrun: some weak firings
         weak = r.random((K, len(fire))) < (.16 + .1 * k01); amps[weak] *= .35
+    if voice == 'hauler' and load < .5: amps *= np.where(np.arange(len(fire)) % 2, .45, 1.25)      # the engine brake: every other cylinder lets go with a crack
     nz = np.tile(noise(ln, r), 3)
     for rep in range(3):
         for q in range(K):
@@ -93,17 +111,17 @@ def loop(voice, rpm, load, seconds=1.25, seed=0):
     ink = bp(ink, lo * (.8 + .5 * k01), hi * (.8 + .7 * k01), 1)
     ink = sat(ink / rms(ink) * .4, 1.6) * c['ik'] * (.25 + .9 * k01) * (1 if load > .5 else .12)
     # valve train and injectors
-    ticks = np.zeros(N); nt = len(fire) * (2 if voice != 'diesel' else 1)
+    ticks = np.zeros(N); nt = len(fire) * (2 if voice not in ('diesel', 'hauler') else 1)
     tk = noise(n(.004), r) * exp_env(n(.004), .0008)
     ga = 1 + r.normal(0, .3, (K, nt))
     for rep in range(3):
         for q in range(K):
             for j in range(nt): add(ticks, tk, int(rep * ln + (q + (j + .37) / nt) * spc), ga[q, j])
-    ticks = bp(ticks, 2200, 7500, 1) if voice != 'diesel' else bp(ticks, 1100, 4200, 1) + reson(ticks, 1850, 9, .9)
-    ticks = ticks / (rms(ticks) + 1e-9) * .3 * c['mech'] * (1.0 if voice != 'diesel' else 1.2 - .5 * k01)
+    ticks = bp(ticks, 2200, 7500, 1) if voice not in ('diesel', 'hauler') else bp(ticks, 1100, 4200, 1) + reson(ticks, 1850, 9, .9)
+    ticks = ticks / (rms(ticks) + 1e-9) * .3 * c['mech'] * (1.0 if voice not in ('diesel', 'hauler') else 1.2 - .5 * k01)
     z = z / rms(z) * .3 + ink * .55 + ticks
     if c['whine']:
-        w = np.round(f0 * 3.7 * ln / SR) * SR / ln; w2 = np.round(f0 * 6.1 * ln / SR) * SR / ln; tn = np.arange(N) / SR
+        k1, k2 = (2.27, 5.45) if voice == 'wedge' else (3.7, 6.1); w = np.round(f0 * k1 * ln / SR) * SR / ln; w2 = np.round(f0 * k2 * ln / SR) * SR / ln; tn = np.arange(N) / SR
         z += (np.sin(TAU * w * tn) + .5 * np.sin(TAU * w2 * tn)) * c['whine'] * .3 * (.4 + k01)
     z = balance(z[ln:2 * ln], voice, k01, load)
     return z / rms(z)
@@ -119,8 +137,8 @@ def electric(kind, seconds=1.4):
 def render():
     out = {}
     for v, d in VOICES.items():
-        for i, rpm in enumerate(d['on']): out[f'{v}_on{i}'] = (loop(v, rpm, 1, 1.35 if rpm < 1500 else 1.15, i + 1), rpm)
-        for i, rpm in enumerate(d['off']): out[f'{v}_off{i}'] = (loop(v, rpm, 0, 1.15, i + 11), rpm)
+        for i, rpm in enumerate(d['on']): out[f'{v}_on{i}'] = (loop(v, rpm, 1, 1.15 if rpm < 1500 else .9, i + 1), rpm)
+        for i, rpm in enumerate(d['off']): out[f'{v}_off{i}'] = (loop(v, rpm, 0, .9, i + 11), rpm)
     out['electric_on0'] = (electric(0), 2100); out['electric_on1'] = (electric(1), 5200)
     return out
 
