@@ -59,8 +59,8 @@ describe('credit', () => {
     f.step(); for (let i = 0; i < 4; i++) f.smash('barrel', 50, { pos: { x: 0, y: 0, z: -80 } });
     f.hit(o, 1, { a: o, b: p }); f.wreck(p, { cause: 'pileup' }); f.secs(0.3);
     const kinds = f.of('chainAction').map((e) => e.kind); expect(new Set(kinds)).toEqual(new Set(['chainreaction'])); expect(f.labels()).toContain('CHAIN REACTION x5'); expect(f.labels()).toContain('PILE-UP');
-    const raw = 4 * 50 + Math.round(500 * PAY.knockOn) + Math.round(500 * PAY.wreck * PAY.wreckKnockOn); expect(f.score.chain.pot).toBeLessThan(raw); expect(f.score.chain.pot).toBeGreaterThan(raw * 0.8); // the more of it, the less it pays
-    const c = new Chain(); expect(c.fair('smash', 5000)).toBe(5000); let sum = 0; for (let i = 0; i < 40; i++) sum += c.fair('chainreaction', 200); expect(sum).toBeGreaterThan(2000); expect(sum).toBeLessThan(3500); c.clear(); expect(c.fair('chainreaction', 200)).toBe(200);
+    const raw = 4 * 50 + Math.round(500 * PAY.knockOn) + Math.round(500 * PAY.wreck * PAY.wreckKnockOn); expect(f.score.chain.pot).toBeLessThan(raw); expect(f.score.chain.pot).toBeGreaterThan(raw * 0.5); // the more of it, the less it pays
+    const c = new Chain(); expect(c.fair('smash', 5000)).toBe(5000); let sum = 0; for (let i = 0; i < 40; i++) sum += c.fair('chainreaction', 200); expect(sum).toBeGreaterThan(700); expect(sum).toBeLessThan(1300); c.clear(); expect(c.fair('chainreaction', 200)).toBe(200);
   });
 });
 

@@ -223,7 +223,8 @@ const FRAG = /* glsl */`
     light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
     vec3 spec=vec3(0.);
     if(uMirror<.5){
-      for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); light+=min(uPLc[i]*a,vec3(2.6))*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
+      vec3 pl=vec3(0.); for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); pl+=uPLc[i]*a*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
+      /* however many blasts go off, together they brighten a surface, they never erase it */ light+=pl/(1.+max(pl.r,max(pl.g,pl.b))*.42); spec=min(spec,vec3(3.));
       vec3 hd=vW-uHeadP.xyz; float hr=length(hd); if(uHeadP.w>0.&&hr<95.){ vec3 L=hd/hr; float side=dot(L,normalize(vec3(-uHeadD.z,0.,uHeadD.x))); float ahead=dot(L,uHeadD);
         float cone=smoothstep(.80,.985,ahead)*(.72+.28*cos(side*14.)); float ev=(L.y-uHeadD.y); cone*=smoothstep(.16,-.02,ev); light+=uHeadC*uHeadP.w*cone*(1./(1.+hr*hr*.0028))*smoothstep(95.,45.,hr)*smoothstep(-2.,16.,hr)*mix(.55,1.,step(.6,N.y))*(max(0.,dot(N,-L))*.9+.22*max(0.,N.y))*uNight; spec+=uHeadC*cone*uHeadP.w*.0; }
     }

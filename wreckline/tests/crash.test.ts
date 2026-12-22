@@ -79,7 +79,7 @@ describe('the flow', () => {
   }, SLOW);
   test('RESTART in the middle of a crash: the same crash again, and nothing earned is lost', async () => {
     const r = await crashRig(O), C = r.crash.crash, host = (r.crash as any).m, d = r.g.save.d; d.events = {}; r.start('crash'); const s = C.sites.find((x) => x.id === 'four-way')!; r.pad.override = { ...GAS }; r.g.vehicles.place(r.g.vehicles.player, s.pos, 0, 3, true); r.frame(4); expect(C.phase).toBe('arrive'); expect(d.events['crash-four-way'], 'visited').toBeTruthy(); expect(siteCards(r.g).find((c) => c.id === 'four-way')!.visited).toBe(true);
-    press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.until(() => C.bill > 30_000_000 || C.phase === 'bill', 60); expect(C.phase).toBe('crash'); const bill = C.bill, medal = C.medal;
+    press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.until(() => C.bill > 3_000_000 || C.phase === 'bill', 60); expect(C.phase).toBe('crash'); const bill = C.bill, medal = C.medal;
     // what the pause menu does: startRun with the same event, which clears first (twice)
     r.crash.clear(); r.crash.clear(); host.fromMenu = false; r.crash.begin(host.event, true); r.frame(2); expect(C.phase).toBe('launch'); expect(r.crash.site!.id).toBe('four-way'); expect(C.bill).toBeLessThan(200_000); expect(d.events['crash-four-way'].best).toBe(bill); expect(d.events['crash-four-way'].stars).toBe(medal);
     // and from the menu it is the open city

@@ -89,3 +89,17 @@ describe('the big arrow', () => {
     expect(distanceText(263, false)).toBe('260 M'); expect(distanceText(998, false)).toBe('1.0 KM'); expect(distanceText(1240, false)).toBe('1.2 KM'); expect(distanceText(100, true)).toBe('110 YD'); expect(distanceText(1609.34, true)).toBe('1.0 MI');
   });
 });
+
+// ------------------------------------------------------------------ the first tap counts
+import { GUARD, Taps } from '../src/ui/taps';
+describe('taps after a screen change', () => {
+  it('count at once when the pause screen opens over the drive', () => {
+    const t = new Taps(); t.press(1000); t.opened(5000, false); t.press(5050); expect(t.counts).toBe(true);
+  });
+  it('do not count when the finger was down before the screen opened', () => {
+    const t = new Taps(); t.press(4990); t.opened(5000, false); expect(t.counts).toBe(false); t.press(5200); expect(t.counts).toBe(true);
+  });
+  it('ignore the second half of a double tap between two menus, and nothing later than a quarter of a second', () => {
+    const t = new Taps(); t.opened(5000, true); t.press(5060); expect(t.counts).toBe(false); t.press(5000 + GUARD); expect(t.counts).toBe(true); expect(GUARD).toBe(250);
+  });
+});

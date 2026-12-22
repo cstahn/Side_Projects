@@ -72,3 +72,8 @@ test('R14 the arrow points along the street, 60 to 90 m ahead, or at the checkpo
   const r = await rig(4), v = r.modes.view; r.bot('racer'); go(r); const nav = race(r).nav!; let n = 0, onRoad = 0, near = 0, far = 0; r.until(() => { if (r.g.time.frame % 20 === 0 && v.aim && v.next) { n++; const d = Math.hypot(v.aim.x - P(r).pos.x, v.aim.z - P(r).pos.z); if (v.aim.x === v.next.x && v.aim.z === v.next.z) near++; else { if ((nav.snap(v.aim, undefined, 40)?.dist ?? 99) < 9) onRoad++; if (d > 105) far++; } } return v.phase !== 'play'; }, 40);
   console.log(`R14 ${n} looks: ${near} at the checkpoint, ${onRoad} at a point on the road, ${far} too far`); expect(n).toBeGreaterThan(40); expect(near + onRoad).toBeGreaterThan(n * 0.97); expect(far).toBe(0); expect(onRoad).toBeGreaterThan(5);
 }, SLOW);
+
+test('R10 R12 nobody starts the Bowl on top of a crate; the domino count survives a wreck', async () => {
+  const r = await rig(4); pedals(r, {}); r.start('arena', 'arena-bowl'); const y = r.g.vehicles.list.filter((v) => v.kind !== 'traffic').map((v) => ({ v, up: v.pos.y - r.g.world.groundY(v.pos.x, v.pos.z) })); r.until(() => r.modes.view.phase === 'play', 12); for (const q of y) { expect(Math.abs(q.up)).toBeLessThan(0.3); expect(q.v.up.y).toBeGreaterThan(0.97); } expect(r.g.props.smashed).toBe(0);
+  const { Domino } = await import('../src/tasks/domino'), D = Object.create(Domino.prototype); Object.assign(D, { count: 3, drops: 0, view: { goal: 5 } }); D.bank(true); expect(D.count).toBe(3); D.bank(false); expect(D.count).toBe(0);
+}, SLOW);
