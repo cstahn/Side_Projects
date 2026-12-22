@@ -16,7 +16,7 @@ export interface Field {
   readonly racers: readonly Racer[]; readonly voices: Voices; readonly hazards: Hazard[]; /** Wreckage of set pieces that lies on a road for the rest of the race. */ readonly debris: Hazard[];
   /** Seconds since the start. */ readonly clock: number; /** Nobody attacks before this. */ readonly truce: number;
   /** The lights are green. */ readonly running: boolean; /** On the grid, waiting for them. */ readonly waiting: boolean;
-  /** `streets`: no real bowl, just the roads round a junction with houses in between. */ readonly arena: { x: number; z: number; r: number; walled: boolean; streets: boolean };
+  /** `streets`: no real bowl, just the roads round a junction with houses in between. */ readonly arena: { x: number; z: number; r: number; walled: boolean; streets: boolean; lure: boolean };
   /** Shared ray buffers. */ readonly ray: { o: V3; d: V3 };
   racerOf(v: Vehicle | undefined): Racer | null;
   /** How many drivers other than r are busy attacking this car. */ hunters(o: Vehicle, r: Rival): number;

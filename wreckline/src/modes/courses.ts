@@ -2,6 +2,7 @@
  * STREETS: reads directed road stretches with their middle line back from the lanes (road records use them), and finds a place for the arena.
  * Races find their way with src/rivals/nav.ts.
  */
+import { BOWL } from '../world/districts/redrock-roads';
 import type { DistrictId, Lane, V3 } from '../core/types';
 import type { IWorld, SpawnPoint } from '../core/contracts';
 import { headingOf, wrapPi } from '../core/math';
@@ -54,11 +55,11 @@ export function named(world: IWorld, name: string): SpawnPoint | null {
 const middle = (net: Net): V3 => { let x = 0, z = 0, w = 0; for (const s of net.segs) { const m = s.pts[s.pts.length >> 1]; x += m.x * s.len; z += m.z * s.len; w += s.len; } return { x: x / (w || 1), y: 0, z: z / (w || 1) }; };
 
 // ------------------------------------------------------------------ arena
-export interface Bowl { centre: V3; radius: number; spawns: SpawnPoint[]; walled: boolean }
+export interface Bowl { centre: V3; radius: number; spawns: SpawnPoint[]; walled: boolean; /** The flat floor, an oval. Round it the bank rises for 12 m. */ oval?: { x: number; z: number; rx: number; rz: number } }
 /** The Bowl if the map has one, otherwise the streets round the busiest junction. */
 export function buildBowl(world: IWorld, district: DistrictId, count = 8): Bowl {
   const spawns: SpawnPoint[] = []; for (let i = 0; i < 12; i++) { const p = named(world, `arena_${i}`); if (p) spawns.push(p); }
-  if (spawns.length >= 4) { const c = { x: 0, y: 0, z: 0 }; for (const s of spawns) { c.x += s.pos.x / spawns.length; c.y += s.pos.y / spawns.length; c.z += s.pos.z / spawns.length; } return { centre: c, radius: Math.max(...spawns.map((s) => flat(s.pos, c))) + 12, spawns, walled: true }; }
+  if (spawns.length >= 4) { const c = { x: 0, y: 0, z: 0 }; for (const s of spawns) { c.x += s.pos.x / spawns.length; c.y += s.pos.y / spawns.length; c.z += s.pos.z / spawns.length; } return { centre: c, radius: Math.max(...spawns.map((s) => flat(s.pos, c))) + 12, spawns, walled: true, oval: Math.hypot(c.x - BOWL.x, c.z - BOWL.z) < 30 ? BOWL : undefined }; }
   const net = network(world), j = busiest(net, district, middle(net)), o = newAt(); spawns.length = 0; const ways = j ? j.arms : [];
   // two rows on every road that leads in, everybody facing the middle
   for (let row = 0; row < 3 && spawns.length < Math.max(count, 8); row++) for (const a of ways) { const s = net.segs[a], l = new Line(s.pts, false), d = l.len - 14 - row * 24; if (d < 8) continue; l.at(d, o); const side = (row & 1 ? 1 : -1) * 3; const x = o.pos.x - o.dir.z * side, z = o.pos.z + o.dir.x * side; spawns.push({ pos: { x, y: world.groundY(x, z), z }, heading: headingOf(o.dir.x, o.dir.z) }); }

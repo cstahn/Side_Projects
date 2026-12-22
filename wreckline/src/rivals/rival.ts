@@ -56,7 +56,8 @@ export class Rival implements RivalInfo, Racer {
   lineOn(S: Strip): Line { let l = this.lines.get(S); if (!l) this.lines.set(S, (l = new Line(S, this.d.skill.line, this.d.skill.hug))); return l; }
   take(S: Strip): void { if (this.at.strip !== S) { this.at.strip = S; this.at.s = S.fromMain(this.at.d); } this.pilot.line = this.lineOn(S); this.pilot.at = this.at; }
 
-  speak(k: Say, to?: Vehicle): void { if (to && to.kind !== 'player' && k !== 'revenge') return; this.f.voices.say(this.d, k, this.f.near(this.vehicle)); }
+  /** True when it was really said (somebody else may be talking). */
+  speak(k: Say, to?: Vehicle): boolean { if (to && to.kind !== 'player' && k !== 'revenge') return false; return this.f.voices.say(this.d, k, this.f.near(this.vehicle)); }
   honk(): void { this.f.g.events.emit('honk', { v: this.vehicle }); }
   slip(m: Mistake): void { this.stats.mistakes++; this.stats.kinds[m] = (this.stats.kinds[m] ?? 0) + 1; this.slipNow = m; this.slipT = 0; }
 
@@ -174,7 +175,7 @@ export class Rival implements RivalInfo, Racer {
 
   /** When to press the button. Everybody has the same bar; they just spend it differently. */
   private gas(dt: number, blocked: boolean): void {
-    const v = this.vehicle, d = this.d, tier = this.f.level, str = this.straight, b = v.boost; if (this.fight.on) return; this.boosting -= dt; this.wantBoost = false; const clear = !blocked && this.riskT > 1.4; if ((v as Car).shotMode) { this.shoot(clear); return; }
+    const v = this.vehicle, d = this.d, tier = this.f.level, str = this.straight, b = v.boost; if (this.fight.on) return; this.boosting -= dt; this.wantBoost = false; const clear = !blocked && this.riskT > 1.4; if ((v as Car).shotMode) { this.shoot(clear || (this.boosting > 0 && !blocked && this.riskT > 0.8)); return; } /* once it burns it takes more to let go */
     if (this.finished || b < 0.04 || !clear || (str < 34 && d.boost !== 'now')) { this.boosting = 0; return; }
     if (this.boosting > 0) { this.wantBoost = true; return; } let go = false;
     switch (d.boost) {
@@ -190,9 +191,9 @@ export class Rival implements RivalInfo, Racer {
   /** Races: hold = burn, let go = stop, and the rest stays in the bar. So: hold it while the road is free, let go in front of a corner, a car, or when told to take it easy. */
   private shoot(clear: boolean): void {
     const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0, burning = v.shotT > 0, may = clear && !this.finished && !v.drifting && v.grounded > 1; let str = may ? this.pilot.runway(v) : 0;
-    if (this.boosting > 0 && burning) { if (may && str > 26 && this.pilot.ease < 0.18) this.wantBoost = true; else { this.boosting = 0; this.noBoost = 0.35; } return; }
-    this.boosting = 0; if (!may || this.noBoost > 0 || this.pilot.ease > 0.1 || v.grounded < 3 || (!free && b < 0.12)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01; str *= full ? 1.5 : two ? 1.2 : 1; /* a full bar only grows mouldy */
-    if (free) go = str > 42 || this.sling > 0; else switch (d.boost) {
+    if (this.boosting > 0 && (burning || str > 30)) { if (may && str > 12 && this.pilot.ease < 0.18) this.wantBoost = true; else { this.boosting = 0; this.noBoost = 1; } return; } if (this.boosting > 0 && this.boosting < 2.2) this.noBoost = Math.max(this.noBoost, 0.6);
+    this.boosting = 0; if (!may || this.noBoost > 0 || this.pilot.ease > 0.1 || v.grounded < 3 || (!free && b < 0.12)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01; str *= full ? 1.15 : two ? 1.05 : 1; /* a full bar only grows mouldy, but a burst of half a second is worth nothing */
+    if (free) go = str > (this.sling > 0 ? 38 : 48); else switch (d.boost) {
       case 'exit': go = str > (full ? 58 : 70); break;
       case 'sling': go = (this.sling > 0 && str > 42) || (two && str > 66) || str > 115; break;
       case 'ram': go = str > 58 || (str > 38 && this.ahead(30)); break;

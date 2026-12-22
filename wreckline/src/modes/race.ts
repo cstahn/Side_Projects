@@ -118,8 +118,8 @@ export class Race implements Rules {
     // the moment it was all for: everything slows down, the place in big letters, the crowd, and somebody who is not amused
     const top = n <= 3 && this.racers.length > 2; g.fx.slowmo(n === 1 ? 0.18 : 0.25, n === 1 ? 2.2 : top ? 1.7 : 1.1, 0.7); g.fx.impactFrame(0.5); g.audio.play('applause', { vol: n === 1 ? 1 : top ? 0.8 : 0.35 }); if (n === 1) { g.audio.play('mayhem_ready', { vol: 0.8 }); g.audio.setMusicEnergy(1); } g.haptics.pulse(1, n === 1 ? 160 : 90); g.camera.addShake(n === 1 ? 0.5 : 0.25); this.cheer = n === 1 ? 7 : top ? 3 : 0; this.cheerT = 0;
     if (this.wreckedHome) this.m.say('wreckedHome', 'hot', 0, P); else if (behind) this.m.say('photo', 'bad', 0, P); else if (n === 1) this.m.say('win', 'good', 0, P); else if (n <= 3 && !this.e.duel) this.m.say('podium', 'good', 0, P); else this.m.say('finish', 'cool', 0, P);
-    const L = g.rivals.list as unknown as { id: number; vehicle: Vehicle; speak(k: string): void }[], next = n === 1 ? this.order.find((q) => !q.done && !q.you) : this.racers.find((q) => q.done && q.place === n - 1); this.word = next ? { r: L.find((q) => q.id === next.id) ?? null, k: n === 1 ? 'beaten' : 'unbeaten', t: 0.9 } : null;
-    const f = this.open!.cps[this.open!.cps.length - 1]; if (n === 1) for (const k of [-1, 1]) { this.tmp.x = f.x + r.v.right.x * 7 * k; this.tmp.y = f.y + 2.5; this.tmp.z = f.z + r.v.right.z * 7 * k; g.fx.burst('confetti', this.tmp, { power: 1.6, count: 40 }); } this.m.columns.passed(f.x, f.y, f.z, Mark.Finish, f.r); this.m.flag();
+    const L = g.rivals.list as unknown as { id: number; vehicle: Vehicle; speak(k: string): boolean }[], next = n === 1 ? this.order.find((q) => !q.done && !q.you) : this.racers.find((q) => q.done && q.place === n - 1); this.word = next ? { r: L.find((q) => q.id === next.id) ?? null, k: n === 1 ? 'beaten' : 'unbeaten', t: 0.9, n: 8 } : null;
+    const f = this.open!.cps[this.open!.cps.length - 1]; if (n === 1) for (const k of [-1, 1]) { this.tmp.x = f.x + r.v.right.x * 7 * k; this.tmp.y = f.y + 2.5; this.tmp.z = f.z + r.v.right.z * 7 * k; g.fx.burst('confetti', this.tmp, { power: 1.8, count: 40, size: 2.6 }); } this.m.columns.passed(f.x, f.y, f.z, Mark.Finish, f.r); this.m.flag();
   }
 
   // ---------------------------------------------------------------- who is where
@@ -179,11 +179,11 @@ export class Race implements Rules {
     const V = this.view, v = this.me.v as Car, q = v.boost / SHOT.cost + 0.01; if (v.boostMax !== 1) v.boostMax = 1; V.shots = Math.min(3, Math.floor(q)); V.shotFill = V.shots >= 3 ? 1 : q - V.shots; V.burning = v.shotT > 0 ? Math.max(0.02, V.shotFill) : 0; V.slip = v.slip; V.slipReady = v.slipReady; V.rev = this.m.view.phase === 'countdown' ? this.m.burnout.rev : 0;
     V.heat = this.pursuit.heat; V.escape = this.pursuit.escape; this.pursuit.show(V.pursuit);
   }
-  private cheer = 0; private cheerT = 0; private word: { r: { speak(k: string): void } | null; k: string; t: number } | null = null;
+  private cheer = 0; private cheerT = 0; private word: { r: { speak(k: string): boolean } | null; k: string; t: number; /** Tries left when somebody else is still talking. */ n: number } | null = null;
   /** After the line: confetti in bursts round the car, and the word of the loser. */
   private party(dt: number): void {
-    const v = this.me.v, g = this.m.g; if (this.word && (this.word.t -= dt) <= 0) { this.word.r?.speak(this.word.k); this.word = null; } if (this.cheer <= 0 || (this.cheerT -= dt) > 0) return; this.cheerT = 0.32; this.cheer--; const k = this.cheer & 1 ? 1 : -1;
-    this.tmp.x = v.pos.x + v.right.x * 5 * k + v.fwd.x * 6; this.tmp.y = v.pos.y + 3; this.tmp.z = v.pos.z + v.right.z * 5 * k + v.fwd.z * 6; g.fx.burst('confetti', this.tmp, { power: 1.4, count: 30 });
+    const v = this.me.v, g = this.m.g; if (this.word && (this.word.t -= dt) <= 0) { if (!this.word.r || this.word.r.speak(this.word.k) || --this.word.n < 0) this.word = null; else this.word.t = 0.3; } if (this.cheer <= 0 || (this.cheerT -= dt) > 0) return; this.cheerT = 0.32; this.cheer--; const k = this.cheer & 1 ? 1 : -1;
+    this.tmp.x = v.pos.x + v.right.x * 5 * k + v.fwd.x * 6; this.tmp.y = v.pos.y + 1.5; this.tmp.z = v.pos.z + v.right.z * 5 * k + v.fwd.z * 6; g.fx.burst('confetti', this.tmp, { power: 1.2, count: 34, size: 2.6, vel: v.vel }); /* it travels with the car, or it is behind the camera at once */
   }
   frame(realDt: number): void { if (this.m.view.phase === 'outro') this.party(realDt); this.gauges(); this.guide.update(realDt, this.helped && this.m.view.phase !== 'outro' ? this.way : null); this.pursuit.draw(); }
   /** Five times a second: on a road, on four wheels? Then this is where the player comes back to. */

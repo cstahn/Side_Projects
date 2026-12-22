@@ -56,6 +56,10 @@ const L = {
   tooFar: [['TOO FAR', 'Get closer to {n}, then flash'], ['TOO FAR', '{n} cannot see your lights']],
   arrived: [['YOU ARE HERE', '{n}'], ['ARRIVED', '{n}'], ['END OF THE LINE', '{n}']],
   rush: [['MIDNIGHT RUSH', 'Two minutes. Bank everything'], ['MIDNIGHT RUSH', 'Two minutes to ruin a city']],
+  lastChain: [['LAST CHAIN', 'Bank it. The clock has gone home'], ['LAST CHAIN', 'Bank it before it counts as litter']],
+  duelOn: [['CHALLENGE!', '{n}: from here!'], ['YOU ARE ON', '{n} will race you right here']],
+  duelFollow: [['CHALLENGE!', 'Follow {n} to the line'], ['YOU ARE ON', 'Follow {n}']],
+  notNow: [['NOT NOW', '{n} needs a moment'], ['NOT NOW', '{n} has only just raced you']],
   minute: [['1 MINUTE', 'Half the time, twice the damage'], ['1 MINUTE', 'Panic politely']],
 } satisfies Record<string, readonly Line[]>;
 export type Cue = keyof typeof L;

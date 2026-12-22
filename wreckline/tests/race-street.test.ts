@@ -6,7 +6,7 @@ import { rig, type Rig } from './modes-kit';
 
 const SLOW = 280000, P = (r: Rig) => r.g.vehicles.player;
 /** Free roam with a rival on the road and the player 25 m behind it. */
-function meet(r: Rig): Rival { r.start('roam', 'free'); r.g.traffic.density = 0; expect(r.until(() => r.rivals.list.length > 0, 15)).toBe(true); const q = r.rivals.list.find((x) => !x.vehicle.wrecked)!; tail(r, q, 22); return q; }
+function meet(r: Rig): Rival { r.start('roam', 'free'); r.g.traffic.density = 0; expect(r.until(() => r.rivals.list.length > 0, 15)).toBe(true); const q = r.rivals.list.find((x) => !x.vehicle.wrecked)!; tail(r, q, 22); const o = r.modes.offer; if (o && o.kind !== 'duel') return meet(r); /* landed in a ring: there a press means that ring */ return q; }
 function tail(r: Rig, q: Rival, d: number): void { const v = q.vehicle; r.g.vehicles.place(P(r), { x: v.pos.x - v.fwd.x * d, y: v.pos.y + 0.2, z: v.pos.z - v.fwd.z * d }, Math.atan2(-v.fwd.x, -v.fwd.z), Math.max(8, v.speed), true); r.frame(2); }
 
 test('flash your lights: from here, or follow me; either way it ends in a duel', async () => {

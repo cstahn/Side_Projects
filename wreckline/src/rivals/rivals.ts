@@ -31,7 +31,7 @@ export interface Rivals extends IRivals {
   /** Wreckage on the road, reported by the race rules. */ readonly debris: Hazard[];
   readonly open: OpenRace | null; setRace(o: OpenRace | null): void;
   setCourse(c: Course | null, track?: Track): void; setArena(centre: V3, radius: number, walled?: boolean): void;
-  readonly arena: { readonly x: number; readonly z: number; readonly r: number; readonly streets: boolean };
+  readonly arena: { readonly x: number; readonly z: number; readonly r: number; readonly streets: boolean; /** The player has had nobody to fight for a while: come and find them. Set by the arena rules. */ readonly lure: boolean };
   /** Seconds between two cars at the same spot on the course; + = b is behind a. */ gap(a: ActorId, b: ActorId): number;
   /** JS time of the last step, ms. */ readonly ms: number;
 }
@@ -47,7 +47,7 @@ class You implements Racer { at!: Where; finished = false; fresh = 0; place = 1;
 class RivalSystem implements Rivals, Field {
   readonly id = 'rivals'; readonly list: Rival[] = []; tier_: Tier = 'normal'; visitors = 3; referee = false; ms = 0;
   open: OpenRace | null = null; private planned = false; private spin = 0; track: Track | null = null; mode: FieldMode = 'roam'; readonly racers: Racer[] = []; readonly voices: Voices; readonly hazards: Hazard[] = []; readonly debris: Hazard[] = []; clock = 0; truce = 3.5; running = false; waiting = false;
-  readonly arena = { x: 0, z: 0, r: 60, walled: false, streets: false }; readonly ray = { o: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: -1 } };
+  readonly arena = { x: 0, z: 0, r: 60, walled: false, streets: false, lure: false }; readonly ray = { o: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: -1 } };
   private you: You; private frame = 0; private byV = new Map<Vehicle, Racer>(); private yours: Vehicle | null = null; private marks = new Map<ActorId, Float32Array>(); private spoke = false; private roamT = 5; private tmp: V3 = { x: 0, y: 0, z: 0 }; private own = false; private lastYou = 0; private wreckAt = new Map<Rival, number>(); private hopeT = new Map<Rival, number>();
 
   constructor(readonly g: Game) {
@@ -68,11 +68,11 @@ class RivalSystem implements Rivals, Field {
   setRace(o: OpenRace | null): void { this.open = o; if (o) this.track = null; }
   get mayPlan(): boolean { return !this.planned; }
   setCourse(c: Course | null, track?: Track): void { this.open = null; this.track = c ? track ?? new Track(c) : null; this.track?.prepare(); }
-  setArena(c: V3, radius: number, walled = true): void { this.arena.x = c.x; this.arena.z = c.z; this.arena.r = radius; this.arena.walled = walled; this.streets(c.y); }
+  setArena(c: V3, radius: number, walled = true): void { this.arena.x = c.x; this.arena.z = c.z; this.arena.r = radius; this.arena.walled = walled; this.arena.lure = false; this.streets(c.y); }
   private streets(y: number): void { const n = this.g.world?.nearestLane?.({ x: this.arena.x, y, z: this.arena.z }, 25); this.arena.streets = !!n; }
 
   spawnGrid(keys: string[], grid: SpawnPoint[]): void {
-    this.drop(); const g = this.g, T = this.track, O = this.open; this.mode = T || O ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.voices.reset(); this.hazards.length = 0; this.marks.clear(); this.own = false; this.lookT = 12; this.pity = 0;
+    this.drop(); const g = this.g, T = this.track, O = this.open; this.mode = T || O ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.voices.reset(); this.hazards.length = 0; this.stall.clear(); this.marks.clear(); this.own = false; this.lookT = 12; this.pity = 0;
     if (this.mode === 'arena') { let x = 0, z = 0, n = 0; for (const s of grid) { x += s.pos.x; z += s.pos.z; n++; } this.arena.x = x / (n || 1); this.arena.z = z / (n || 1); this.arena.r = 60; this.streets(grid[0]?.pos.y ?? 0); }
     for (let i = 0; i < keys.length && i < 8 && i < grid.length; i++) this.enter(keys[i], grid[i], 0, i);
     this.you.finished = false; this.you.fresh = 0; if (T) { this.you.at = T.start(this.you.v.pos); this.behindLine(this.you.at); this.lay(1); for (const r of this.list) this.lay(r.id); }
@@ -153,7 +153,15 @@ class RivalSystem implements Rivals, Field {
       else if (this.running && this.rolled(r, dt)) this.back(r, false);
       r.step(dt, (this.frame + r.seat) % THINK === 0); if (r.way && (r.way.plans !== was || r.way.strip !== strip)) this.planned = true;
     }
-    if (this.frame % 6 === 0) { this.order(); if (O && this.running) this.wait(O); if (this.own) this.keepClose(dt * 6); } this.ms = performance.now() - t0;
+    if (this.frame % 6 === 0) { this.order(); if (O && this.running) { this.wait(O); this.stalled(O); } if (this.own) this.keepClose(dt * 6); } this.ms = performance.now() - t0;
+  }
+  /** Ten times a second: whoever has not won 15 m of road in ten seconds, or has been under or beside every road for four, is not coming back alone (below a pier it looks as if it were on it). */
+  private stall = new Map<number, { best: number; t: number; under: number }>();
+  private stalled(O: OpenRace): void {
+    for (const r of this.list) {
+      const e = O.entries.get(r.vehicle.id); if (!e) continue; let s = this.stall.get(r.id); if (!s) this.stall.set(r.id, (s = { best: e.total, t: 0, under: 0 })); if (e.finished || r.vehicle.wrecked || this.clock < 4) { s.t = s.under = 0; s.best = e.total; continue; }
+      if (e.total > s.best + 15 || e.total < s.best - 400) { s.best = e.total; s.t = 0; } else s.t += 0.1; s.under = e.firm === 0 && r.vehicle.grounded > 1 ? s.under + 0.1 : 0; if (s.t < 10 && s.under < 4) continue; r.stats.stuck++; s.t = s.under = 0; s.best = e.total; this.back(r, false);
+    }
   }
   /** Reads what the race rules have booked: totals, laps, who is home. As a referee (tests) it books that itself. */
   private watch(O: OpenRace): void {

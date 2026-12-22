@@ -26,13 +26,14 @@ export class Bowl {
     for (const c of f.racers) {
       const o = c.v; if (c.rival === r || o.wrecked || c.fresh > 0) continue; const far = Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z), anger = r.book.anger(o.id);
       let s = (0.35 + d.aggression * 0.65) / (1 + far / 45) + anger * 1.3 + (1 - o.health) * 0.35 * d.aggression + (o === this.target ? 0.18 : 0); if (d.boost === 'hunt') { const w = f.worth(c); s = (w > 1200 ? 0.3 + Math.min(1.5, w / 5000) : 0) + anger + 0.09 / (1 + far / 60); }
-      if (d.aggression < 0.05 && anger <= 0) s = 0; if (o.kind === 'player') s *= f.hunters(o, r) >= 2 ? 0.35 : 1.05; if (s > best) { best = s; b = o; }
+      if (d.aggression < 0.05 && anger <= 0) s = 0; if (o.kind === 'player') s = f.hunters(o, r) >= 2 ? s * 0.35 : f.arena.lure && d.aggression >= 0.05 ? s * 1.4 + 0.5 : s * 1.05; if (s > best) { best = s; b = o; }
     }
     return b;
   }
 
   private think(dt: number): void {
     const r = this.r, f = r.f, v = r.vehicle, A = f.arena, d = r.d, rng = f.g.rng; this.boost = false;
+    if (A.lure && this.plan !== 'hunt' && this.target?.kind !== 'player' && this.plan !== 'flee' && rng.chance(dt * 1.5)) this.keep = 0; // somebody out there is bored
     if (this.keep <= 0 || !this.target || this.target.wrecked) { this.target = this.pick(); this.keep = rng.range(2.5, 6) * (0.5 + d.patience); this.bored = 0; }
     const o = this.target, hurt = v.health < 0.3 + (1 - d.aggression) * 0.12;
     if (hurt && this.plan !== 'flee' && v.sinceHit < 2.5 && d.aggression < 0.95) { this.plan = 'flee'; this.t = rng.range(4, 7); }

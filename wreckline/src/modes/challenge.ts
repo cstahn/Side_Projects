@@ -23,7 +23,7 @@ export class Challenge {
   private t = 0; private cool = 0; private want: { id: string } | null = null; private to: V3 = { x: 0, y: 0, z: 0 }; private toHead = 0; private farT = 0; private src: unknown = null; private level = -1; private nudged = false;
   constructor(private m: Modes) {}
   event(id: string | undefined): EventDef | undefined { return id ? this.duels.get(id) : undefined; }
-  begin(): void { this.state = 'none'; this.who = null; this.want = null; this.t = this.cool = 0; this.level = -1; this.lines(); }
+  begin(): void { this.quiet.clear(); this.now = 0; this.state = 'none'; this.who = null; this.want = null; this.t = this.cool = 0; this.level = -1; this.lines(); }
   end(): void { if (this.who) this.who.cruise.lead(null); this.state = 'none'; this.who = null; this.m.columns.hide(); }
 
   /** Rings at every start, two of them never on the same spot. */
@@ -37,18 +37,34 @@ export class Challenge {
     const g = this.m.g, me = g.vehicles.player; this.cool -= dt; if (this.state === 'none') { if (g.input.pressed('flash') || g.input.pressed('horn')) this.flash(); this.nudge(); return; } this.t += dt; const r = this.who!, v = r.vehicle; if (v.wrecked || g.vehicles.byId(r.id) !== v) { this.over(); return; }
     if (this.state === 'here') { if (this.t > 1.3) this.duel(r, this.standing(me.pos, headingOf(me.fwd.x, me.fwd.z)), true); return; }
     const d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); this.farT = d > 190 ? this.farT + dt : 0; if (this.farT > 7 || this.t > 110) { r.speak('gone'); this.over(); return; }
-    this.m.view.next = v.pos; if (r.cruise.arrived && d < 22) this.duel(r, { ...this.to, heading: this.toHead }, false); else if (r.cruise.arrived && this.t > 8 && this.cool < 0) { this.cool = 12; r.speak('wait'); }
+    if (r.cruise.arrived && d < 22) this.duel(r, { ...this.to, heading: this.toHead }, false); else if (r.cruise.arrived && this.t > 8 && this.cool < 0) { this.cool = 12; r.speak('wait'); }
   }
   /** Once per frame: starting a run inside a physics step would pull the floor away under the others. */
   frame(): void { const w = this.want; if (!w) return; this.want = null; this.m.g.startRun('race', w.id); }
-  private over(): void { if (this.who) this.who.cruise.lead(null); this.state = 'none'; this.who = null; this.cool = 4; this.m.view.objective = ''; this.m.view.next = undefined; }
+  private over(): void { if (this.who) this.who.cruise.lead(null); this.state = 'none'; this.who = null; this.cool = 4; this.m.view.objective = ''; }
+
+  // ---- the offer: somebody worth racing is right in front (roam.ts shows it, and it stays up for four seconds after they pull away)
+  private seenT = 0; private seenId = 0; private quiet = new Map<string, number>(); private now = 0;
+  /** The rival to offer, or null. `held` = the one on offer already: a little more slack for that one. */
+  ahead(dt: number, held: string): Rival | null {
+    const g = this.m.g, me = g.vehicles.player, R = g.rivals as unknown as Rivals; this.now += dt; let best: Rival | null = null, bd = 99; if (this.cool <= 0) for (const r of R.list) { const v = r.vehicle, dx = v.pos.x - me.pos.x, dz = v.pos.z - me.pos.z, d = Math.hypot(dx, dz), h = r.key === held; if (v.wrecked || d > (h ? REACH : 38) || d >= bd || dx * me.fwd.x + dz * me.fwd.z < d * (h ? 0.3 : 0.75) || Math.abs(v.pos.y - me.pos.y) > 6 || (!h && (this.quiet.get(r.key) ?? 0) > this.now)) continue; bd = d; best = r; }
+    if (!best) { this.seenId = 0; return null; } if (best.id !== this.seenId) { this.seenId = best.id; this.seenT = 0; } this.seenT += dt; return best.key === held || this.seenT > 0.5 ? best : null;
+  }
+  /** Nobody pressed: not again for a while. */ declined(key: string): void { this.quiet.set(key, this.now + 25); }
+  /** Pressed while the offer stood. That always counts, even when they are a little further on by now. */
+  accept(key: string): void { const r = this.front() ?? (this.m.g.rivals as unknown as Rivals).list.find((q) => q.key === key); if (!r || r.vehicle.wrecked) { this.m.say('notNow', 'cool', 0, r?.name ?? 'Nobody'); return; } this.take(r); }
+  /** The nearest one in front of the bonnet, near enough to see the lights. */
+  private front(): Rival | null { const g = this.m.g, me = g.vehicles.player; let best: Rival | null = null, bd = REACH; for (const r of (g.rivals as unknown as Rivals).list) { const v = r.vehicle, dx = v.pos.x - me.pos.x, dz = v.pos.z - me.pos.z, d = Math.hypot(dx, dz); if (d < bd && !v.wrecked && dx * me.fwd.x + dz * me.fwd.z > -6 && Math.abs(v.pos.y - me.pos.y) < 6) { bd = d; best = r; } } return best; }
 
   /** Lights! Is there a racer in front of the bonnet? */
   private flash(): void {
-    const g = this.m.g, me = g.vehicles.player, R = g.rivals as unknown as Rivals; let best: Rival | null = null, bd = REACH, far = null as Rival | null, fd = 1e9; for (const r of R.list) { const v = r.vehicle, dx = v.pos.x - me.pos.x, dz = v.pos.z - me.pos.z, d = Math.hypot(dx, dz); if (d < FAR && d < fd && !v.wrecked) { fd = d; far = r; } if (d < bd && !v.wrecked && dx * me.fwd.x + dz * me.fwd.z > -6 && Math.abs(v.pos.y - me.pos.y) < 6) { bd = d; best = r; } }
+    const g = this.m.g, me = g.vehicles.player, R = g.rivals as unknown as Rivals; const best = this.front(); let far = null as Rival | null, fd = FAR; for (const r of R.list) { const v = r.vehicle, d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); if (d < fd && !v.wrecked) { fd = d; far = r; } }
     if (!best) { if (far && this.cool <= 0) { this.cool = 1.5; this.m.say('tooFar', 'cool', 0, far.name.split(' ')[0].toUpperCase() === 'THE' ? far.name : far.name.split(' ')[0]); } return; }
-    if (this.cool > 0) { best.speak('no'); return; } g.audio.play('horn', { pos: best.vehicle.pos, rate: 1.15 }); this.who = best; this.t = this.farT = 0; const line = g.rng.chance(0.55) ? this.line(best) : null; best.honk();
-    if (line) { this.state = 'follow'; this.to = { x: line.x, y: line.y, z: line.z }; this.toHead = line.heading; best.cruise.lead(this.to); best.speak('follow'); this.m.view.objective = `Follow ${best.name}`; } else { this.state = 'here'; best.speak('here'); this.m.view.objective = `${best.name}: from here!`; }
+    if (this.cool > 0) { best.speak('no'); this.m.say('notNow', 'cool', 0, best.name); return; } this.take(best);
+  }
+  private take(best: Rival): void {
+    const g = this.m.g; g.audio.play('horn', { pos: best.vehicle.pos, rate: 1.15 }); this.who = best; this.t = this.farT = 0; const line = g.rng.chance(0.55) ? this.line(best) : null; best.honk();
+    if (line) { this.state = 'follow'; this.to = { x: line.x, y: line.y, z: line.z }; this.toHead = line.heading; best.cruise.lead(this.to); best.speak('follow'); this.m.say('duelFollow', 'hot', 0, best.name); this.m.view.objective = `Follow ${best.name}`; } else { this.state = 'here'; best.speak('here'); this.m.say('duelOn', 'hot', 0, best.name); this.m.view.objective = `${best.name}: from here!`; }
   }
   /** A straight 180 to 700 m of road away, to race from. */
   private line(r: Rival): { x: number; y: number; z: number; heading: number } | null {

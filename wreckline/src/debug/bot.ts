@@ -34,7 +34,11 @@ export class Bot implements GameSystem {
   }
   /** Everybody else follows the lanes, more or less. */
   private lanes(dt: number): void {
-    const g = this.g, v = g.vehicles.player, i = this.inp, w = g.world;
+    const g = this.g, v = g.vehicles.player, i = this.inp, w = g.world, foe = g.modes.view.mode === 'arena' ? g.modes.view.next : undefined;
+    if (foe) { // no lanes in the arena: go where the arrow points
+      const e = wrapPi(headingOf(foe.x - v.pos.x, foe.z - v.pos.z) - headingOf(v.fwd.x, v.fwd.z)), a = Math.abs(e); i.steer = clamp(-e * (this.style === 'casual' ? 1.4 : 2.2) + (this.style === 'casual' ? Math.sin(this.t * 1.3) * .12 : 0), -1, 1); i.throttle = a > 1.2 && v.speed > 16 ? .3 : 1; i.brake = 0; i.drift = this.style !== 'casual' && a > .7 && v.speed > 16; i.boost = this.style !== 'casual' && a < .25 && v.boost > .2;
+      this.stuck = v.speed < 2 ? this.stuck + dt : 0; if (this.stuck > 1) { this.rev = 1; this.stuck = 0; } if (this.rev > 0) { this.rev -= dt; i.throttle = 0; i.brake = 1; i.steer = -i.steer; } return;
+    }
     if (!this.lane || dist(v.pos, this.p.pos) > 60) { const n = w.nearestLane(v.pos, 80); if (!n) { i.throttle = 1; i.steer = 0; return; } this.lane = n.lane; this.s = n.s; }
     const look = 10 + v.speed * .55; w.laneAt(this.lane, this.s, this.p); let guard = 0; while (dist(v.pos, this.p.pos) < look && guard++ < 40) { this.s += 2; if (this.s >= this.lane.len) { const nx: number[] = this.lane!.next; if (!nx.length) { this.s = this.lane.len; break; } this.lane = w.lanes[nx[Math.floor(this.r() * nx.length)]] as Lane; this.s = 0; } w.laneAt(this.lane, this.s, this.p); }
     let tx = this.p.pos.x, tz = this.p.pos.z; const h = headingOf(v.fwd.x, v.fwd.z);

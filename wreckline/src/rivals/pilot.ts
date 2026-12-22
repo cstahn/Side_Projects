@@ -89,7 +89,7 @@ export class Pilot {
     const top = v.def.handling.topSpeed; vt = Math.min(vt, v.boosting || this.boost ? 1e3 : top * this.pace + 2);
     if (this.stamp) { I.throttle = 0; I.brake = 1; return; }
     const d = sp - vt; I.brake = d > 0.7 ? clamp(0.25 + d * 0.3, 0, 1) : 0; I.throttle = d > 0.7 ? 0 : clamp(0.55 - d * 0.6, 0, 1) * this.pace;
-    if (this.boost && d < -2.5 && Math.abs(this.err) < 0.3) I.boost = true;
+    if (this.boost && d < (v.boosting ? -0.5 : -2.5) && Math.abs(this.err) < 0.3) I.boost = true;
   }
 
   /** Scandinavian manners: flick it in, hold the angle, let the tyres pay. True while it is in charge of the steering. */
