@@ -33,7 +33,7 @@ const L = {
   photo: [['PHOTO FINISH', 'By a coat of paint']],
   lastOrders: [['LAST ORDERS', 'They are packing up the finish line']],
   // ---- arena
-  bowlIn: [['WRECK THEM ALL', 'Wrecks pay. Being wrecked costs'], ['NO ROAD. NO RULES', 'One rule: hit things']],
+  bowlIn: [['WRECK THEM ALL', 'Tail first: your engine is in the nose'], ['NO ROAD. NO RULES', 'One rule: hit things']],
   double: [['DOUBLE DAMAGE', '30 seconds of bad decisions'], ['DOUBLE DAMAGE', 'Everything counts twice']],
   whole: [['NOT A SCRATCH', 'Never wrecked. Suspicious']],
   king: [['TOP OF THE BOWL', 'Heavy hangs the bumper'], ['TOP OF THE BOWL', 'Everyone has noticed']],

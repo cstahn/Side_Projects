@@ -27,6 +27,7 @@ import { CrashMarks, LaunchMarks, type Pick as Pickup } from './marks';
 import { line, type Say } from './officer';
 import { big, BILL, BOOM, HAND, money, need, RING, RUN } from './prices';
 import { DRESSING } from './sites-glasshouse';
+import { FEEL } from '../../vehicle/feel';
 
 type Phase = CrashView['phase'];
 type Host = Pick<Modes, 'g' | 'view' | 'live' | 'event' | 'tally'>;
@@ -279,7 +280,7 @@ export class CrashMode implements Rules {
     if (this.spat > 0) { this.spat -= dt; P.body.linvel(this.j); if (P.pos.y < this.shore + 3 && (this.j.x * x + this.j.z * z) / l < 12) { this.j.x += (x / l) * 45 * dt; this.j.z += (z / l) * 45 * dt; P.body.setLinvel(this.j, true); } } // over the edge of the quay
     const W = (g.world as unknown as { horizon?: { waterAt(x: number, z: number): number | null } }).horizon, sea = W && P.pos.y < 40 ? W.waterAt(P.pos.x, P.pos.z) : null, fy = F.y ?? g.world.groundY(F.x, F.z), top = g.world.groundY(P.pos.x, P.pos.z), hole = P.pos.y < Math.min(fy, top) - 12; this.underT = P.pos.y < top - 1.9 ? this.underT + dt : 0; const below = this.underT > 1.3; // lost below a pier or a deck: up through the planks
     if (!hole && !below && (sea === null || P.pos.y > sea + 0.1)) { this.wetT = Math.max(0, this.wetT - dt); return; } if ((this.wetT += dt) < 0.55 && !hole && !below) return; this.underT = 0; this.wetT = -1; this.spat = 1.6; this.shore = fy;
-    const from = below ? top + 0.8 : Math.max(P.pos.y, sea ?? fy - 2), H = Math.max(5, fy - from + 5.5), up = Math.sqrt(38 * H), T = up / 19 + Math.sqrt(Math.max(0, 2 * (H - fy + from)) / 19), v = clamp((l - 6) / T, 6, 27), at = { x: P.pos.x, y: from + 0.3, z: P.pos.z }; this.vaultT = T;
+    const from = below ? top + 0.8 : Math.max(P.pos.y, sea ?? fy - 2), H = Math.max(5, fy - from + 5.5), G = g.physics.gravity * FEEL.crash.gravity, up = Math.sqrt(2 * G * H), T = up / G + Math.sqrt(Math.max(0, 2 * (H - fy + from)) / G), v = clamp((l - 6) / T, 6, 27), at = { x: P.pos.x, y: from + 0.3, z: P.pos.z }; this.vaultT = T;
     P.body.setTranslation(at, true); P.body.setLinvel({ x: (x / l) * v, y: up, z: (z / l) * v }, true); P.body.setAngvel({ x: (z / l) * 5, y: g.rng.range(-3, 3), z: (-x / l) * 5 }, true);
     if (below) { g.fx.burst('splinters', at, { power: 1.6 }); g.fx.burst('dust', at, { power: 1.4 }); g.audio.play('crash_big', { pos: at }); this.say('deck', 6, 2.6); } else if (sea !== null) { g.fx.burst('splash', at, { power: 2.4 }); g.fx.burst('water', at, { power: 2.2, count: 40, vel: { x: 0, y: 14, z: 0 } }); g.audio.play('splash', { pos: at, vol: 1.2 }); this.say('sea', 6, 2.6); } g.haptics.pulse(0.7, 80); this.stir(0.6);
   }
