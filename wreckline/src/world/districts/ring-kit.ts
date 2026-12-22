@@ -57,14 +57,14 @@ export function centreBarrier(b: WorldBuilder, pts: readonly RoadPt[], gaps: rea
       if (i % 2) { b.box(p.x, p.y + h, p.z, 0.16, 0.12, 0.16, EYE_A); } box(b, p, q, 0, h / 2, 0.36, h / 2 + 0.15); s += d;
     }
     for (const e of [0, l.length - 1]) { // crash cushion at both ends
-      const p = l[e], q = spot(l, e ? lengthOf(l) : 0); b.at(p.x, p.y, p.z, q.h, () => { b.box(0, 0, 0, 1.15, 1.15, 0.5, Look.hazard, { bevel: 0.08 }); b.box(0, 1.15, 0, 0.3, 0.3, 0.3, Tube.amber, {}); });
+      const p = l[e], q = spot(l, e ? lengthOf(l) : 0); b.at(p.x, p.y, p.z, q.h, () => { b.box(0, 0, 0, 1.15, 1.15, 0.5, Look.hazard, { bevel: 0.08 }); b.box(0, 1.15, 0, 0.14, 0.75, 0.14, Look.metalDark); b.box(0, 1.85, 0, 1.1, 1.4, 0.12, Look.hazard); b.box(0, 3.25, 0, 0.42, 0.42, 0.42, Tube.amber, {}); }); // tall enough to be read over the roof of your own car
     }
   }
 }
 /** Lines and reflecting studs of a road with a median. */
 export function motorwayPaint(b: WorldBuilder, pts: readonly RoadPt[], o: { lanes: number; laneWidth: number; median: number; studs?: boolean }): void {
   const L = lengthOf(pts), e = o.median / 2 + o.lanes * o.laneWidth; if (L < 4) return;
-  for (const k of [-1, 1]) { stripe(b, pts, k * (e + 0.2), 0, L, 0.2, Look.paintWhite); stripe(b, pts, k * (o.median / 2 - 0.12), 0, L, 0.18, Look.paintYellow); for (let i = 1; i < o.lanes; i++) for (let q = 2; q + 5 < L; q += 13) stripe(b, pts, k * (o.median / 2 + i * o.laneWidth), q, q + 5, 0.18, Look.paintWhite, 6); }
+  for (const k of [-1, 1]) { stripe(b, pts, k * (e + 0.2), 0, L, 0.3, Look.paintWhite); stripe(b, pts, k * (o.median / 2 - 0.12), 0, L, 0.18, Look.paintYellow); for (let i = 1; i < o.lanes; i++) for (let q = 2; q + 5 < L; q += 13) stripe(b, pts, k * (o.median / 2 + i * o.laneWidth), q, q + 5, 0.18, Look.paintWhite, 6); }
   if (o.studs !== false) for (let q = 9.5; q < L; q += 13) for (const k of [-1, 1]) { for (let i = 1; i <= o.lanes; i++) { const c = spot(pts, q, k * (o.median / 2 + i * o.laneWidth + (i === o.lanes ? 0.5 : 0))); stud(b, c, i === o.lanes ? EYE_R : EYE_W); } }
 }
 function stud(b: WorldBuilder, c: Spot, m: Mat): void { b.at(c.x, c.y + 0.02, c.z, c.h, () => { b.quad({ x: -0.09, y: 0.05, z: 0.08 }, { x: 0.09, y: 0.05, z: 0.08 }, { x: 0.09, y: 0.05, z: -0.08 }, { x: -0.09, y: 0.05, z: -0.08 }, m); b.quad({ x: -0.09, y: 0, z: 0.1 }, { x: 0.09, y: 0, z: 0.1 }, { x: 0.09, y: 0.06, z: 0.08 }, { x: -0.09, y: 0.06, z: 0.08 }, m); b.quad({ x: 0.09, y: 0, z: -0.1 }, { x: -0.09, y: 0, z: -0.1 }, { x: -0.09, y: 0.06, z: -0.08 }, { x: 0.09, y: 0.06, z: -0.08 }, m); }); }
@@ -101,7 +101,7 @@ export function weakSpot(b: WorldBuilder, pts: readonly RoadPt[], s: number, w: 
 /** A road through open country: asphalt, lines, reflector posts, and rails wherever the land falls away. Returns its line. */
 export function countryRoad(b: WorldBuilder, pts: readonly RoadPt[], hw: number, o: { gapsL?: Range[]; gapsR?: Range[]; rails?: boolean; posts?: number; drop?: number; divider?: boolean } = {}): void {
   const L = lengthOf(pts); ribbon(b, pts, hw, Look.asphalt);
-  for (const k of [-1, 1]) stripe(b, pts, k * (hw - 1.1), 0, L, 0.16, Look.paintWhite); if (o.divider !== false) for (let q = 1; q + 4 < L; q += 9) stripe(b, pts, 0, q, q + 4, 0.17, Look.paintYellow, 5);
+  for (const k of [-1, 1]) stripe(b, pts, k * (hw - 1.1), 0, L, 0.24, Look.paintWhite); if (o.divider !== false) for (let q = 1; q + 4 < L; q += 9) stripe(b, pts, 0, q, q + 4, 0.17, Look.paintYellow, 5);
   for (const side of [1, -1] as const) {
     const gaps = [...(side > 0 ? o.gapsR ?? [] : o.gapsL ?? [])], safe: Range[] = []; let from = -1; const drop = o.drop ?? 3;
     // stretches with level ground or a bank beside them need no rail
