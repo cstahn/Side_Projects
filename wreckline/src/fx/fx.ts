@@ -12,6 +12,7 @@ import { PLAYER, type FxKind, type PropMaterial, type V3 } from '../core/types';
 import { Layer } from '../core/contracts';
 import { clamp, clamp01, smooth } from '../core/math';
 import { WIND } from '../render/sky';
+import { U } from '../render/midnight';
 import { Bursts, type BurstOpts } from './bursts';
 import { Chips, C } from './chips';
 import { Decals } from './decals';
@@ -31,7 +32,7 @@ export class Fx implements IFxSystem {
   /** Slow motion. game.ts only reads `fx.warp.scale`; update() below moves it along. */
   readonly warp: TimeWarp; readonly drama: Drama;
   readonly sprites: Sprites; readonly chips: Chips; readonly decals: Decals; readonly rain: Rain; readonly bursts: Bursts; readonly emitters: Emitters;
-  private flash = 0; private flashT = 0; private hit = 0; private lightRest = 0; private lastBoom = { t: -9, x: 0, y: 0, z: 0 }; private roofAt = 0; private wake = { p: { x: 0, y: -99, z: 0 } as V3, v: { x: 0, y: 0, z: 0 } as V3 }; private up: V3 = { x: 0, y: 1, z: 0 };
+  private flash = 0; private flashT = 0; private hit = 0; private lightRest = 0; private lastBoom = { t: -9, x: 0, y: 0, z: 0 }; private roofAt = 0; private openTo = 1; private probe: V3 = { x: 0, y: 0, z: 0 }; private wake = { p: { x: 0, y: -99, z: 0 } as V3, v: { x: 0, y: 0, z: 0 } as V3 }; private up: V3 = { x: 0, y: 1, z: 0 };
 
   constructor(private g: Game) {
     const ground = (x: number, z: number): number => g.world.groundY(x, z); this.warp = new TimeWarp(g.settings);
@@ -58,7 +59,11 @@ export class Fx implements IFxSystem {
     this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
     this.emitters.update(dt, alpha);
     // are we under a bridge? then it does not rain on the lens
-    if (w.rain > .02 && (this.roofAt -= realDt) <= 0) { this.roofAt = .15; const h = g.physics?.ray?.(cam.position, this.up, 40, Layer.WORLD); this.rain.open = h && h.dist > .5 ? .12 : 1; }
+    if (w.rain > .02) {
+      if ((this.roofAt -= realDt) <= 0) { this.roofAt = .12; const e = cam.matrixWorld.elements, l = Math.hypot(e[8], e[10]) || 1, roof = (d: number): boolean => { this.probe.x = cam.position.x - e[8] / l * d; this.probe.y = cam.position.y; this.probe.z = cam.position.z - e[10] / l * d; const h = g.physics?.ray?.(this.probe, this.up, 40, Layer.WORLD); return !!h && h.dist > .5; }; this.openTo = roof(0) ? (roof(14) ? 0 : .3) : 1; }
+      this.rain.open += (this.openTo - this.rain.open) * Math.min(1, realDt * 7); if (this.rain.open < .01) this.rain.open = 0;
+    }
+    U.uRain.value = w.rain * this.rain.open; // the rings on the road stop at the tunnel mouth too
     const el = g.gfx.renderer?.domElement, H = el?.height || 800; this.rain.update(dt, cam, w.rain, WIND.x, WIND.z, H, detail(g)); this.sprites.flush(cam, H); this.chips.flush(); this.decals.flush();
     if (this.flashT > 0) { P.flash = this.flash; this.flashT -= realDt; } else P.flash = P.flash > .02 ? P.flash * Math.exp(-realDt * 30) : 0; this.hit = Math.max(0, this.hit - realDt * 3.2); P.hit = this.hit * this.hit;
   }
