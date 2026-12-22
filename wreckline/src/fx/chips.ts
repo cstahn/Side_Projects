@@ -61,7 +61,7 @@ export class Chips {
   /** r, g, b are linear. */
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, r: number, g: number, b: number, life: number, floor: number): void {
     let i = this.cur; const n = this.cap; for (let k = 0; k < 24 && this.max[i] > 0; k++) i = i + 1 === n ? 0 : i + 1; this.cur = i + 1 === n ? 0 : i + 1; if (i >= this.top) this.top = i + 1; if (this.max[i] <= 0) this.live++;
-    this.kind[i] = kind; this.rest[i] = 0; this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.t[i] = 0; this.max[i] = life; this.sz[i] = size; this.sd[i] = Math.random(); this.fl[i] = floor; this.an[i] = Math.random() * 6.28; this.sp[i] = MOVE[kind][4] * (.4 + Math.random()) * (Math.random() < .5 ? -1 : 1);
+    this.kind[i] = kind; this.rest[i] = 0; this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.t[i] = 0; this.max[i] = life; this.sz[i] = size; this.sd[i] = Math.random(); this.fl[i] = floor; this.an[i] = Math.random() * 6.28; this.sp[i] = MOVE[kind][4] * Math.min(1.25, Math.max(.3, .13 / size)) /* big pieces turn slowly */ * (.4 + Math.random()) * (Math.random() < .5 ? -1 : 1);
     const o = i * 3; this.col[o] = r; this.col[o + 1] = g; this.col[o + 2] = b; let a = Math.random() * 2 - 1, c = Math.random() * 2 - 1, d = Math.random() * 2 - 1; const l = Math.hypot(a, c, d) || 1; a /= l; c /= l; d /= l; this.axs[o] = a; this.axs[o + 1] = c; this.axs[o + 2] = d;
   }
   clear(): void { this.max.fill(0); this.live = 0; this.top = 0; this.cur = 0; this.g.instanceCount = 0; this.mesh.visible = false; }

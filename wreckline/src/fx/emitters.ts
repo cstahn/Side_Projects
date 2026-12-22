@@ -46,7 +46,7 @@ export class Emitters {
   rescan(): void { this.vents = null; }
 
   update(dt: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, cx = cam.position.x, cz = cam.position.z, wet = g.sky.w.wet, fog = g.sky.w.fog; this.frame++; this.budget = Math.max(0, 1 - Math.max(0, this.sp.live / this.sp.cap - .55) * 2.6) * detail(g);
+    const g = this.g, cam = g.gfx.camera, cx = cam.position.x, cz = cam.position.z, wet = g.sky.w.wet, fog = g.sky.w.fog; this.frame++; this.budget = Math.max(0, 1 - Math.max(0, this.sp.live / this.sp.cap - .55) * 2.6) * (1 - .85 * smooth(8, 16, this.sp.fill)) * detail(g); // thick smoke close by leaves less room for more of it
     for (const c of g.vehicles.list) {
       const dx = c.pos.x - cx, dz = c.pos.z - cz, d2 = dx * dx + dz * dz; if (d2 > GLOW_RANGE * GLOW_RANGE) continue;
       const a = alpha, b = c.prevPos, q = c.prevRot, R = c.rot; this.P.x = lerp(b.x, c.pos.x, a); this.P.y = lerp(b.y, c.pos.y, a); this.P.z = lerp(b.z, c.pos.z, a); const sg = q.x * R.x + q.y * R.y + q.z * R.z + q.w * R.w < 0 ? -1 : 1; this.Q.x = lerp(q.x, R.x * sg, a); this.Q.y = lerp(q.y, R.y * sg, a); this.Q.z = lerp(q.z, R.z * sg, a); this.Q.w = lerp(q.w, R.w * sg, a); const l = Math.hypot(this.Q.x, this.Q.y, this.Q.z, this.Q.w) || 1; this.Q.x /= l; this.Q.y /= l; this.Q.z /= l; this.Q.w /= l;
@@ -126,7 +126,7 @@ export class Emitters {
     // damage smoke, then fire
     const mine = c.wrecked && c.id === PLAYER ? .4 : 1, hurt = c.wrecked ? 1 : smooth(.55, .12, c.health); // you still have to see where your own wreck is going
     if (hurt > .02) {
-      s.dmg += dt * mine * (c.wrecked ? 15 * smooth(14, 3, c.wreckTime) : 5 + 17 * hurt) * B; const dark = lerp(.40, .035, hurt); while (s.dmg > 1) { s.dmg--; this.at(m.hood, this.w); const sz = rr(.45, .8) * (.7 + hurt * .7); sp.add(T.SMOKE, this.w.x + sgn() * .3 - c.vel.x * dt * Math.random(), this.w.y, this.w.z + sgn() * .3 - c.vel.z * dt * Math.random(), c.vel.x * .38 + sgn() * .5, rr(1.2, 2.6), c.vel.z * .38 + sgn() * .5, rr(1.1, 2.4), sz * .5, sz * 2.7, dark, dark, dark * 1.1, .34 + .34 * hurt, 1.0, -.6); } }
+      s.dmg += dt * mine * (c.wrecked ? 15 * smooth(14, 3, c.wreckTime) : 5 + 17 * hurt) * B; const dark = c.wrecked ? .085 : lerp(.40, .035, hurt); if (c.wrecked && c.wreckTime < 18) this.column(this.at(m.hood, this.w), .8 * smooth(18, 7, c.wreckTime) * mine, dt, dist); while (s.dmg > 1) { s.dmg--; this.at(m.hood, this.w); const sz = rr(.45, .8) * (.7 + hurt * .7); sp.add(T.SMOKE, this.w.x + sgn() * .3 - c.vel.x * dt * Math.random(), this.w.y, this.w.z + sgn() * .3 - c.vel.z * dt * Math.random(), c.vel.x * .38 + sgn() * .5, rr(1.2, 2.6), c.vel.z * .38 + sgn() * .5, rr(1.1, 2.4), sz * .5, sz * 2.7, dark, dark, dark * 1.1, .34 + .34 * hurt, 1.0, -.6); } }
     const sea = c.wrecked || c.health < .2 ? (g.world as { horizon?: { waterAt(x: number, z: number): number | null } }).horizon?.waterAt(c.pos.x, c.pos.z) ?? null : null, burn = sea !== null && sea > c.pos.y ? 0 /* under water */ : c.wrecked ? smooth(10, 1, c.wreckTime) : smooth(.2, .05, c.health); if (burn > .05) {
       s.fire += dt * 26 * burn * mine * B; while (s.fire > 1) { s.fire--; this.at(m.hood, this.w); const h = rr(.5, 1.0) * (.7 + .5 * burn), j = sp.add(T.LICK, this.w.x + this.r.x * sgn() * .5, this.w.y + h * .55, this.w.z + this.r.z * sgn() * .5, c.vel.x * .86, 1.1, c.vel.z * .86, rr(.22, .42), .55 * (.7 + .5 * burn), .42, 1, 1, 1, .95, 0, 0, rr(1.05, 1.45)); const back = clamp01(spd / 40); sp.axis(j, -c.vel.x / Math.max(spd, 1) * h * back, h * (1 - back * .45), -c.vel.z / Math.max(spd, 1) * h * back); }
       if (Math.random() < dt * 9) { this.at(m.hood, this.w); this.bu.light(this.w, .8, 0xff8232, (.8 + 1.8 * mine) * burn * rr(.7, 1.1), 8, .22); } if (Math.random() < dt * 12 * B) { this.at(m.hood, this.w); const j = sp.add(T.STREAK, this.w.x, this.w.y, this.w.z, c.vel.x * .6 + sgn() * 2, rr(2, 5), c.vel.z * .6 + sgn() * 2, rr(.5, 1.2), .012, .008, 4.4, 1.4, .2, 1, .8, -.5); sp.streak(j, .025, -1e6); } }
@@ -135,12 +135,18 @@ export class Emitters {
     if (drag > 0) { s.spark += dt * 26 * drag * smooth(9, 30, spd) * B * (1 - wet * .4); if (s.spark > 1) { this.o.x = sgn() * m.hx * .8; this.o.y = .06; this.o.z = c.parts[1] === 1 ? -m.hz * .85 : m.hz * .9; this.at(this.o, this.w); this.o.x = -this.f.x * .5; this.o.y = .3; this.o.z = -this.f.z * .5; const n = Math.floor(s.spark); s.spark -= n; this.w.y = Math.max(this.w.y, c.pos.y + .05); this.o.y = .32; VEL.x = c.vel.x * .55; VEL.y = 0; VEL.z = c.vel.z * .55; this.bu.sparks(this.w, this.o, VEL, n / Math.max(.3, detail(g)), 6, .35, .55); if (Math.random() < .25) this.bu.light(this.w, .2, 0xffa24a, 1.5, 5, .1); } }
   }
 
+  /** Thick smoke that stands over a fire for a long time: slow, wide, still orange at the foot. In Crash Mode in full, elsewhere thinner and only from a distance, so it never hides the road. */
+  private column(p: V3, k: number, dt: number, dist: number): void {
+    const crash = this.g.modes?.view?.mode === 'pileup', q = k * (crash ? 1 : .6 * smooth(9, 24, dist)); if (q < .04 || Math.random() > dt * 4.2 * Math.min(1.6, .5 + q) * this.budget) return;
+    const s = rr(.8, 1.25) * Math.sqrt(Math.max(.35, k)); this.sp.add(T.BALL, p.x + sgn() * .5 * s, p.y + 1.1 * s, p.z + sgn() * .5 * s, sgn() * .5, rr(2.2, 3.4), sgn() * .5, rr(5, 8.5), .8 * s, rr(3.4, 4.8) * s, .10, .088, .092, Math.min(.78, .38 + .36 * q), .16, -.05, rr(.24, .46));
+  }
   private sources(dt: number): void {
     for (const s of this.src) {
       if (s.left <= 0) continue; s.left -= dt; const f = clamp01(s.left / s.total), B = this.budget, p = s.p; s.lit -= dt;
       if (s.kind === 'burn') {
         s.acc += dt * 20 * s.k * (.3 + .7 * f) * B; while (s.acc > 1) { s.acc--; const h = rr(.5, 1.15) * s.k * (.4 + .6 * f); const j = this.sp.add(T.LICK, p.x + sgn() * .9 * s.k, p.y + h * .8, p.z + sgn() * .9 * s.k, 0, .7, 0, rr(.35, .7), h * .8, h * .6, 1, 1, 1, .95, 0, 0, rr(1, 1.4)); this.sp.axis(j, sgn() * .1, h, sgn() * .1); }
-        s.next += dt * 5 * s.k * B; while (s.next > 1) { s.next--; this.sp.add(T.SMOKE, p.x + sgn() * .6, p.y + 1.2 * s.k, p.z + sgn() * .6, sgn() * .4, rr(1.8, 3), sgn() * .4, rr(2, 3.6), .6 * s.k, 2.7 * s.k, .04, .036, .042, .6 * (.4 + .6 * f), .5, -.4); }
+        const cam = this.g.gfx.camera.position; this.column(p, s.k * (.45 + .55 * f) * 1.5, dt, Math.hypot(p.x - cam.x, p.z - cam.z));
+        if (Math.random() < dt * 9 * s.k * B) { const j = this.sp.add(T.STREAK, p.x + sgn() * s.k, p.y + rr(.4, 2), p.z + sgn() * s.k, sgn() * 1.6, rr(2.5, 5.5), sgn() * 1.6, rr(1.6, 3.6), .026, .012, 5.2, 1.5, .2, 1, .5, -.6); this.sp.streak(j, .03, -1e6); }
         if (s.lit <= 0) { s.lit = rr(.08, .16); this.bu.light(p, 1.3, 0xff8230, 3 * s.k * (.3 + .7 * f) * rr(.75, 1.1), 11 * s.k, .3); }
       } else if (s.kind === 'geyser') {
         const pr = smooth(0, .25, f); s.acc += dt * 120 * B; while (s.acc > 1) { s.acc--; const j = this.sp.add(T.DROP, p.x + sgn() * .08, p.y + .2, p.z + sgn() * .08, sgn() * 1.3, rr(8, 13) * (.35 + .65 * pr), sgn() * 1.3, rr(.9, 1.5), rr(.028, .06), .03, .9, .96, 1, .9, .3, 13); this.sp.streak(j, .035, p.y - .2); }

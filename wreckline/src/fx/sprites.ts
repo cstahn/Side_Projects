@@ -64,14 +64,14 @@ const FRAG = /* glsl */`
       float core=smoothstep(w*.55,0.,abs(x))*smoothstep(.75,0.,t); float dia=.62+.75*pow(.5+.5*cos(t*30.-1.2),3.)*smoothstep(.62,.05,t); vec3 tip=mix(vC.rgb,vec3(1.1,.12,1.35),smoothstep(.25,.9,t)*.75); c=(tip*e*2.4*(1.15-t)+vec3(2.6,3.4,4.2)*core*dia)*vC.a*add; }
     else if(vT==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
     else if(vT==${T.LICK}){ vec4 t=texture2D(tPuff,vUv); float y=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.16+vM.w,y*.20-uTime*.62)).b, n2=texture2D(tPuff,vec2(vQ.x*.31-vM.w,y*.36-uTime*1.05)).b;
-      float body=(1.-abs(vQ.x*(1.-.25*y)+(n-.5)*1.7*y))*1.30-y*.92; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
+      float body=(1.-abs(vQ.x*(1.-.25*y)+(n-.5)*1.7*y))*1.30-y*.92; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y)*smoothstep(1.,.72,abs(vQ.x)); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
     else {
       /* a turned puff samples past its own cell at the corners, and a young one is not empty where the picture is: close both off, or the square shows */
-      vec4 t=texture2D(tPuff,vUv); t.a*=smoothstep(1.,.86,length(vQ)); float ground=smoothstep(-.05,.55,vSoft)*smoothstep(0.,.10,t.a);
+      vec4 t=texture2D(tPuff,vUv); t.a*=smoothstep(1.,.60,length(vQ)); float ground=smoothstep(-.05,.55,vSoft)*smoothstep(0.,.10,t.a);
       if(vT==${T.BALL}){
-        float heat=vM.z; float eat=mix(-.05,.80,smoothstep(.25,1.,age)); a=smoothstep(eat,eat+.34,t.a*(.55+.7*t.b))*vC.a*ground;
+        float heat=vM.z; float eat=mix(-.05,.80,smoothstep(.25,1.,age)); a=smoothstep(eat,eat+mix(.52,.34,smoothstep(.0,.3,age)),t.a*(.55+.7*t.b))*vC.a*ground;
         /* patches cool at different moments; what has cooled is soot, lit by what still burns */
-        float h=heat*1.32-t.b*mix(1.15,.42,clamp(heat,0.,1.))+(t.a-.6)*.30*heat; vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
+        /* and every billow is deepest in its middle: its rim and its creases are the first to go from white to orange to red */ vec2 nn=t.rg*2.-1.; float rim=1.-sqrt(max(0.,1.-dot(nn,nn))); float h=heat*1.36-t.b*mix(1.15,.46,clamp(heat,0.,1.))+(t.a-.6)*.36*heat-rim*.62*min(heat,1.15); vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
         c=vC.rgb*puffLight(t)*a*soot+vec3(.75,.12,.012)*smoothstep(.05,.55,heat)*(1.-t.b)*a*soot; c+=e*a*(1.-vHz.a*.6); c=mix(c,vHz.rgb*a,vHz.a*.8);
       } else if(vT==${T.MIST}){ vec4 f=texture2D(tPuff,vUv*3.7+vM.w); float g=t.a*(.35+.65*t.b)*(.45+1.1*f.b*f.b); a=smoothstep(age*.30,age*.30+.95,g*2.3)*vC.a*ground; c=vC.rgb*(vAmb+vL*(.75+.55*max(0.,.3-vDir.z)))*a; c=mix(c,vHz.rgb*a,vHz.a); }
       else { float eat=mix(-.15,.62,age*age); a=smoothstep(eat,eat+.75,t.a*(.62+.5*t.b))*vC.a*ground; c=vC.rgb*puffLight(t)*a; c=mix(c,vHz.rgb*a,vHz.a); }
@@ -82,7 +82,7 @@ const FRAG = /* glsl */`
 
 const BUCKETS = 256;
 export class Sprites {
-  readonly mesh: THREE.Mesh; live = 0;
+  readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0;
   readonly px: Float32Array; readonly py: Float32Array; readonly pz: Float32Array; readonly vx: Float32Array; readonly vy: Float32Array; readonly vz: Float32Array;
   readonly ax: Float32Array; readonly ay: Float32Array; readonly az: Float32Array;
   private t: Float32Array; private max: Float32Array; private s0: Float32Array; private s1: Float32Array; private rot: Float32Array; private spin: Float32Array; private drag: Float32Array; private grav: Float32Array;
@@ -140,7 +140,7 @@ export class Sprites {
     this.px2.value.x = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, pixelH);
     for (let i = 0; i < n; i++) { if (this.max[i] <= 0) continue; const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz, k = d <= 0 ? 0 : Math.min(BUCKETS - 1, Math.floor(Math.log2(1 + d) * 32)); key[i] = BUCKETS - 1 - k; cnt[key[i] + 1]++; m++; }
     for (let i = 0; i < BUCKETS; i++) cnt[i + 1] += cnt[i];
-    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i;
+    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i; let fill = 0; const lens = 1 / Math.tan(cam.fov * Math.PI / 360);
     const P = this.iP.array as Float32Array, C = this.iC.array as Float32Array, A = this.iA.array as Float32Array, M = this.iM.array as Float32Array;
     for (let j = 0; j < m; j++) {
       const i = this.order[j], o = j * 4, u = this.flag[i] ? this.t[i] : this.t[i] / this.max[i], k = this.kind[i], inv = 1 - u; let s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv), a = this.ca[i], heat = this.heat[i];
@@ -151,9 +151,10 @@ export class Sprites {
         else if (k === T.LICK) a *= Math.min(1, u * 8) * Math.min(1, inv * 2.2); else a *= Math.min(1, u * 9) * inv * Math.sqrt(inv);
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
+      if (k === T.SMOKE || k === T.BALL || k === T.MIST) { const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5) { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
       P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i];
     }
-    this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
+    this.fill = fill; this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
     for (let q = 0; q < 4; q++) { const b = this.all[q]; b.clearUpdateRanges(); b.addUpdateRange(0, m * 4); b.needsUpdate = true; }
   }
 }

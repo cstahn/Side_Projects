@@ -52,16 +52,32 @@ export class Bursts {
   explosion(p: V3, radius: number, power = 1): void {
     const R = clamp(radius, 2, 26), s = R / 9, q = Math.sqrt(s), gy = this.gy(p), y = Math.max(p.y, gy + .5), sp = this.sp; P.x = p.x; P.y = y; P.z = p.z; const near = y - gy < R * .6;
     const calm = .22 + .78 * clamp01((this.eye(p) - 5) / 26); /* a blast right in front of the lens must not blind */ sp.add(T.FLASH, p.x, y + .6 * s, p.z, 0, 0, 0, .13, R * .75 * (.55 + .45 * calm), R * 1.15 * (.55 + .45 * calm), 11 * calm, 8 * calm, 5 * calm, 1, 0, 0, .8); sp.add(T.FLASH, p.x, y + s, p.z, 0, 1, 0, .55, R * .8, R * 1.1, 1.5, .52, .11, .8, 0, 0, 0);
-    this.light(P, 1.6 * s + .5, 0xffd9a0, 9 * power * calm, R * 3.6, .16); this.light(P, 2.2 * s + .5, 0xff8a34, 6.5 * power * (.4 + .6 * clamp01((this.eye(p) - 6) / 16)), R * 3.1, 1.15);
-    for (let i = this.n(11); i > 0; i--) { const a = Math.random() * 6.283, v = rr(3, 13) * s; sp.add(T.BALL, p.x + sgn() * .8 * s, y + rr(0, 1.2) * s, p.z + sgn() * .8 * s, Math.cos(a) * v, rr(2, 11) * s, Math.sin(a) * v, rr(.75, 1.25) * q, 1.2 * s, rr(2.6, 3.8) * s, .035, .03, .034, 1, 3.4, -1.2, rr(1.35, 1.7)); }                 // hot heart
-    for (let i = this.n(17); i > 0; i--) { const a = Math.random() * 6.283, v = rr(9, 25) * s, e = Math.random(); sp.add(T.BALL, p.x, y + .5 * s, p.z, Math.cos(a) * v * (1 - e * .6), rr(1, 7) * s + e * 16 * s, Math.sin(a) * v * (1 - e * .6), rr(1.2, 2.3) * q, .9 * s, rr(1.9, 3.4) * s, .04, .035, .04, .96, 3.5, -1.5, rr(1.0, 1.4)); } // rolling body
-    for (let i = this.n(8); i > 0; i--) sp.add(T.BALL, p.x + sgn() * 1.6 * s, y + rr(1, 3.4) * s, p.z + sgn() * 1.6 * s, sgn() * 2 * s, rr(5, 10) * s, sgn() * 2 * s, rr(2.1, 3.4) * q, 1.5 * s, rr(3.6, 5.2) * s, .045, .04, .046, .84, 1.6, -.5, rr(.6, .95));                                              // black column
+    this.light(P, 1.6 * s + .5, 0xffdca8, 10 * power * calm, R * 5.2, .20); this.light(P, 2.4 * s + .5, 0xff8a34, 7.5 * power * (.4 + .6 * clamp01((this.eye(p) - 6) / 16)), R * 4.2, 1.5); // the whole street flares up, walls too
+    const ball = (n: number, v0: number, v1: number, u0: number, u1: number, t0: number, t1: number, a0: number, b0: number, b1: number, soot: number, k: number, drag: number, h0: number, h1: number, lift = 0): void => { for (let i = this.n(n); i > 0; i--) { const a = Math.random() * 6.283, v = rr(v0, v1) * s, c = Math.cos(a), d = Math.sin(a), o = .5 * s; sp.add(T.BALL, p.x + c * o * Math.random(), y + (lift + rr(-.1, .7)) * s, p.z + d * o * Math.random(), c * v, rr(u0, u1) * s, d * v, rr(t0, t1) * q, a0 * s, rr(b0, b1) * s, soot, soot * .9, soot * .96, k, drag, -1.2, rr(h0, h1)); } };
+    ball(8, 1, 6, 2, 8, .55, .95, 1.4, 3.2, 4.4, .035, 1, 3.0, 1.5, 1.85, .4);        // white heart
+    ball(18, 9, 25, 1, 13, 1.1, 2.2, .85, 2.1, 3.7, .04, .97, 3.5, 1.05, 1.45, .2);    // rolling body
+    ball(6, 2, 6, 9, 15, 1.9, 3.0, 1.3, 3.2, 4.6, .045, .95, 1.7, .85, 1.12, 1);       // head that climbs
+    if (near) ball(9, 17, 28, 0, 1.2, .4, .8, .5, 1.3, 1.9, .05, .85, 3.1, .95, 1.25, -.1); // fire that runs out over the ground
+    ball(9, 1, 5, 3.5, 8, 3.2, 5.5, 1.5, 4.2, 6.2, .06, .82, 1.0, .34, .62, 1.4);      // black smoke, still burning inside
     this.sparks(P, UP, ZERO, 70 * q, 21 * q, .85, 1.25, 1.25); for (let i = this.n(34 * q); i > 0; i--) { const j = sp.add(T.STREAK, p.x + sgn() * R * .35, y + rr(0, R * .25), p.z + sgn() * R * .25, sgn() * 4, rr(3, 9), sgn() * 4, rr(1.4, 3), .036, .02, 6.5, 1.7, .22, 1, .9, 1.2); sp.streak(j, .03, gy); } // flying embers
-    for (let i = this.n(5); i > 0; i--) { const a = Math.random() * 6.283, v = rr(9, 17) * q; sp.add(T.BALL, p.x, y + .4, p.z, Math.cos(a) * v, rr(7, 13) * q, Math.sin(a) * v, rr(.7, 1.1), .28 * q, .75 * q, .05, .045, .05, .9, .7, 15, 1.2); }                                             // burning lumps with arcs
-    this.chips(C.METAL, P, UP, ZERO, 16 * q, 14 * q, .9, .06, .2, 2.8, [0x5a5a66, 0x3a3338, 0x8a4a32]); this.chips(C.RUBBLE, P, UP, ZERO, 10 * q, 11 * q, .9, .05, .14, 2.6, [0x4a444a, 0x2f2a30]);
-    if (near) { this.ring(P, R * 1.35, .42, 0xffa860, 1.1 * power, .8); this.skirt(P, 16, 13 * s, 1.5 * s, .30, .26, .26, .42); this.de.mark(D.SCORCH, p.x, gy, p.z, R * .5, 24, 0, 0, 0, .95); if (this.wet() > .5) this.spray(P, 26 * q, 9 * q); }
+    for (let i = this.n(Math.min(6, 2 + 3.4 * q)); i > 0; i--) { const a = Math.random() * 6.283, v = rr(8, 17) * q; this.comet(p.x, y + .6, p.z, Math.cos(a) * v, rr(9, 16) * q, Math.sin(a) * v, rr(.8, 1.25) * q); } // burning pieces that draw arcs
+    this.chips(C.METAL, P, UP, ZERO, 16 * q, 14 * q, .9, .06, .2, 2.8, [0x5a5a66, 0x3a3338, 0x8a4a32]); this.chips(C.METAL, P, UP, ZERO, 6 * q, 10 * q, .9, .24, .46, 3.4, [0x4a4a55, 0x33303a, 0x6e5a50]); this.chips(C.RUBBLE, P, UP, ZERO, 10 * q, 11 * q, .9, .05, .14, 2.6, [0x4a444a, 0x2f2a30]);
+    if (near) { this.ring(P, R * 1.35, .42, 0xffa860, 1.1 * power, .8); this.skirt(P, 16, 13 * s, 1.5 * s, .30, .26, .26, .42); this.de.mark(D.SCORCH, p.x, gy, p.z, R * .72, 45, 0, 0, 0, .95); if (this.wet() > .5) this.spray(P, 26 * q, 9 * q); }
     sp.add(T.RING, p.x, y + s, p.z, 0, 0, 0, .30, R * .25, R * 1.3, .55, .34, .20, .5);
   }
+  private comets: { on: boolean; x: number; y: number; z: number; vx: number; vy: number; vz: number; k: number; acc: number; t: number }[] = Array.from({ length: 12 }, () => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, k: 1, acc: 0, t: 0 }));
+  private comet(x: number, y: number, z: number, vx: number, vy: number, vz: number, k: number): void { const c = this.comets.find((q) => !q.on); if (!c) return; c.on = true; c.x = x; c.y = y; c.z = z; c.vx = vx; c.vy = vy; c.vz = vz; c.k = k; c.acc = 0; c.t = 0; }
+  /** Burning pieces in the air: each one pulls a tail of fire and smoke behind it and breaks up in sparks on the road. */
+  update(dt: number): void {
+    if (dt <= 0) return; for (const c of this.comets) {
+      if (!c.on) continue; c.t += dt; c.vy -= 15 * dt; const d = Math.exp(-.35 * dt); c.vx *= d; c.vz *= d; const x0 = c.x, y0 = c.y, z0 = c.z; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+      const f = c.vy < 0 ? this.g.world.groundY(c.x, c.z) : -1e9, hit = c.y < f + .1; c.acc += dt * 44 * detail(this.g);
+      while (c.acc > 1) { c.acc--; const u = Math.random(), a = Math.min(1, c.t * 6); this.sp.add(T.BALL, x0 + (c.x - x0) * u, y0 + (c.y - y0) * u, z0 + (c.z - z0) * u, c.vx * .12 + sgn() * .4, c.vy * .12 + rr(.2, 1), c.vz * .12 + sgn() * .4, rr(.4, .95), .30 * c.k, rr(.45, .72) * c.k, .06, .055, .06, .85 * a, 1.6, -.8, rr(.92, 1.2)); }
+      const j = this.sp.add(T.FLASH, c.x, c.y, c.z, 0, 0, 0, 1, .34 * c.k, .34 * c.k, 4.2, 1.9, .5, .8, 0, 0, .3); this.sp.once(j, 0, .5);
+      if (hit) { c.on = false; Q.x = c.x; Q.y = f + .1; Q.z = c.z; this.sparks(Q, UP, ZERO, 12 * c.k, 6, .9, .7); this.light(Q, .4, 0xff9a40, 1.8, 7, .22); } else if (c.t > 4) c.on = false;
+    }
+  }
+  clear(): void { for (const c of this.comets) c.on = false; }
   /** Water thrown up from a wet road. */
   spray(p: V3, n: number, speed: number, dir: V3 = UP, vel: V3 = ZERO, f = this.gy(p)): void {
     for (let i = this.n(n); i > 0; i--) { const a = Math.random() * 6.283, s = speed * rr(.3, 1.1), j = this.sp.add(T.DROP, p.x + Math.cos(a) * .3, f + .08, p.z + Math.sin(a) * .3, vel.x * .5 + Math.cos(a) * s * .6 + dir.x * s, rr(.5, 1) * s * .75, vel.z * .5 + Math.sin(a) * s * .6 + dir.z * s, rr(.35, .8), rr(.014, .034), .012, .9, .96, 1, .85, .5, 15); this.sp.streak(j, .03, f - .4); }
@@ -91,4 +107,4 @@ export class Bursts {
     }
   }
 }
-const L: V3 = { x: 0, y: 0, z: 0 }, P: V3 = { x: 0, y: 0, z: 0 };
+const L: V3 = { x: 0, y: 0, z: 0 }, P: V3 = { x: 0, y: 0, z: 0 }, Q: V3 = { x: 0, y: 0, z: 0 };
