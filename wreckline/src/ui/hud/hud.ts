@@ -122,8 +122,8 @@ export class Hud {
       if (r) this.lane.say(r.name, t.sub!, 'talk', ms + 300, hex(r.color)); else this.lane.say(t.text, t.sub ?? '', t.tone ?? 'info', ms);
     });
     this.pot.onBanked = (n) => { this.held = Math.max(0, this.held - n); if (this.held < 1) this.held = 0; punch(this.scoreBox, 1.16, 300); this.scoreBox.classList.add('gain'); setTimeout(() => this.scoreBox.classList.remove('gain'), 420); };
-    this.pot.target = () => ({ x: this.L.w - this.L.r - this.L.u * 130, y: this.L.t + this.L.u * 22 });
-    this.marks.pot = () => (this.small ? { x: this.L.lefty && this.L.touch ? this.L.w - this.L.r - this.L.u * 86 : this.L.w - this.L.r - this.L.u * 86, y: this.L.t + this.L.u * 72 } : { x: this.L.w / 2, y: this.L.t + this.L.u * 30 });
+    this.pot.target = () => ({ x: this.L.lefty && this.L.touch ? this.L.l + this.L.u * 130 : this.L.w - this.L.r - this.L.u * 130, y: this.L.t + this.L.u * 22 });
+    this.marks.pot = () => (this.small ? { x: this.L.lefty && this.L.touch ? this.L.l + this.L.u * 86 : this.L.w - this.L.r - this.L.u * 86, y: this.L.t + this.L.u * 72 } : { x: this.L.w / 2, y: this.L.t + this.L.u * 30 });
   }
   private small = false;
   /** A crash run from the fly-through to the receipt: the chain, jobs and small talk are off. */
@@ -158,7 +158,7 @@ export class Hud {
   update(dt: number): void {
     const g = this.g, v = g.modes.view, P = g.vehicles.player, C = v.crash ?? null, L = this.L, phase = C?.phase ?? ''; if (phase !== this.crashPhase) { this.crashPhase = phase; this.root.dataset.crash = phase; this.slow = 0; if (phase === 'launch' || phase === 'guide') this.callQ.length = 0; }
     const live = v.phase !== 'countdown' && v.phase !== 'intro' && !this.handsOff, way = live && !P.wrecked && this.wayTo(dt); if (!way) this.way.hide(); this.marksOn.set(live);
-    const small = way || !!v.race || phase === 'cruise'; if (small !== this.small) { this.small = this.marks.corner = small; this.pot.mini(small); this.slow = 0; }
+    const small = way || !!v.race || phase === 'cruise'; if (small !== this.small) { this.small = small; this.marks.corner = small ? (L.lefty && L.touch ? -1 : 1) : 0; this.pot.mini(small); this.slow = 0; }
     if (!this.crashing) this.pot.update(g, dt); if (!this.handsOff) { this.gauge.update(g, dt); if (!this.gauge.shown) this.dash.update(g, dt, this.gauge); if (v.race && this.whole) this.course.update(g, dt); else this.map.update(g, dt); }
     if (live) this.marks.update(g, L.l, way || !!C); this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? C.caption : ''); this.lane.update(dt); this.info.frame(g, [REV.lo, REV.hi]); this.wreckedF.set(P.wrecked);
     // --- score rolls up, and waits for the points that are still flying

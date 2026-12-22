@@ -24,7 +24,7 @@ const tankerTuesday: CrashSite = {
   ],
   parked: [{ def: 'bus', x: -688.6, z: 444, heading: N, count: 1 }, { def: 'tanker', x: -652, z: 437, heading: W, count: 3, gap: 2 }, { def: 'sedan', x: -654, z: 445, heading: E, count: 3 }, { def: 'van', x: -686, z: 459, heading: N, count: 1 }, { def: 'hatch', x: -673, z: 465.5, heading: W, count: 1 }],
   pickups: [{ kind: 'cash', at: { x: -800, z: 444 } }, { kind: 'cash', at: { x: -770, z: 441.5 } }, { kind: 'x2', at: { x: -738, z: 446 } }, { kind: 'traffic', at: { x: -752, z: 440.5 } }, { kind: 'boom', at: { x: -676, z: 466, up: 1.4 } }],
-  feed: 1.1, heavies: 0.1, medals: [20000000, 50000000, 100000000],
+  feed: 1.1, heavies: 0.1, medals: [16000000, 37000000, 85000000],
 };
 const b = BRIDGE, ramp = (z: number): number => rampY(z - b.foot0);
 const mindTheGap: CrashSite = {
@@ -50,8 +50,9 @@ const mindTheGap: CrashSite = {
 const returnToSender: CrashSite = {
   id: 'return-to-sender', name: 'Return to Sender', district: 'rustwater', level: 3,
   blurb: 'All goods must leave the quay in one piece. We will settle for several.',
-  ring: { x: QX + 5, z: 78 }, launch: { x: QX + 4, z: 110, heading: N, speed: 38 },
-  line: [{ x: QX + 4, z: 110 }, { x: QX + 4, z: 85 }, { x: QX + 4, z: 60 }, { x: QX + 4, z: 34 }],
+  ring: { x: QX + 5, z: 78 }, launch: { x: QX + 3, z: 162, heading: N, speed: 27 },
+  // off the north half of the stuck bridge, downhill all the way to the counter
+  line: [{ x: QX + 3, z: 162, y: ramp(162) }, { x: QX + 3, z: 140, y: ramp(140) }, { x: QX + 4, z: 114 }, { x: QX + 4, z: 85 }, { x: QX + 4, z: 60 }, { x: QX + 4.6, z: 34 }],
   focus: { x: QX + 3, z: 0 }, radius: 38,
   targets: [
     { label: 'LORRY QUEUE x3', note: 'paperwork pending', at: { x: QX + 4, z: 20, y: 4.4 }, kind: 'heavy', ref: 'boxtruck' }, { label: 'CONCRETE, STILL WET', note: '$450,000', at: { x: QX - 6, z: -10, y: 4.4 }, kind: 'heavy', ref: 'mixer' }, { label: 'DRUMS IN A NICE ROW', note: 'who does that', at: { x: -857, z: -14, y: 3 }, kind: 'explosive', ref: 'barrel' },
@@ -60,17 +61,17 @@ const returnToSender: CrashSite = {
   plan: [{ text: 'Sign for the lorries', kind: 'hit', ref: 'boxtruck', bonus: 400000 }, { text: 'Steer into the drums', kind: 'steer', at: { x: -857, z: -14 }, radius: 12, bonus: 600000 }, { text: 'Return the crane', kind: 'setpiece', ref: 'rwgantry', bonus: 1500000 }],
   shots: [
     { from: { x: -806, y: 40, z: 44 }, to: { x: -820, y: 32, z: 28 }, look: { x: QX, y: 12, z: -20 }, seconds: 1.8 }, { from: { x: -860, y: 4.4, z: 40 }, to: { x: -861, y: 5, z: 14 }, look: { x: QX + 4, y: 2.4, z: 14 }, lookTo: { x: QX, y: 16, z: -40 }, seconds: 1.6 },
-    { from: { x: -846, y: 4, z: 4 }, to: { x: -850, y: 6, z: -2 }, look: { x: -857, y: 1.5, z: -14 }, lookTo: { x: -853, y: 9, z: -34 }, seconds: 1.4 }, { from: { x: QX, y: 5, z: 80 }, to: { x: QX + 4, y: 3.2, z: 119 }, look: { x: QX + 3, y: 6, z: 0 }, seconds: 1.2 },
+    { from: { x: -846, y: 5.4, z: 5 }, to: { x: -850, y: 6.6, z: -1 }, look: { x: -857, y: 1.5, z: -14 }, lookTo: { x: -853, y: 9, z: -34 }, seconds: 1.4 }, { from: { x: QX, y: 6, z: 104 }, to: { x: QX + 3, y: ramp(172) + 2.4, z: 172 }, look: { x: QX + 3, y: 6, z: 0 }, seconds: 1.2 },
   ],
-  parked: [{ def: 'boxtruck', x: QX + 4, z: 12, heading: N, count: 3, gap: 2 }, { def: 'mixer', x: QX - 6.2, z: -6, heading: S, count: 2, gap: 2 }, { def: 'van', x: QX - 13, z: 8, heading: N, count: 1 }, { def: 'tanker', x: -846.5, z: -20, heading: 0.35, count: 1 }],
-  pickups: [{ kind: 'cash', at: { x: QX + 4, z: 82 } }, { kind: 'x2', at: { x: QX + 7, z: 60 } }, { kind: 'cash', at: { x: QX + 2, z: 46 } }, { kind: 'traffic', at: { x: QX - 1, z: 66 } }, { kind: 'boom', at: { x: -859, z: -4, up: 1.3 } }],
-  feed: 1.2, heavies: 0.2, medals: [20000000, 50000000, 100000000],
+  parked: [{ def: 'boxtruck', x: QX + 5, z: 12, heading: N, count: 3, gap: 2 }, { def: 'mixer', x: QX - 6.2, z: -6, heading: S, count: 2, gap: 2 }, { def: 'van', x: QX - 13, z: 8, heading: N, count: 1 }, { def: 'tanker', x: -846.5, z: -20, heading: 0.35, count: 1 }],
+  pickups: [{ kind: 'cash', at: { x: QX + 3, z: 136 } }, { kind: 'x2', at: { x: QX + 6, z: 76 } }, { kind: 'cash', at: { x: QX + 2, z: 46 } }, { kind: 'traffic', at: { x: QX - 1, z: 66 } }, { kind: 'boom', at: { x: -859, z: -4, up: 1.3 } }],
+  feed: 1.2, heavies: 0.13, medals: [25000000, 85000000, 150000000],
 };
 /** Drums that somebody left standing in a row: a fuse from each crash site to its star attraction. x, z of a pair. */
 export const FUSES: [number, number][] = [
   [-675, 452.6], [-665, 460], // the pumps; tank 5 is one drum too far, somebody has to help
   [-860.4, 294.6], [-861.2, 289.6], [-863.4, 285], [-865.6, 281.2], ...[278, 272.5, 267, 261.5, 256, 250.5, 245, 239.8].map((z): [number, number] => [QX + 5.7, z]), // from the junction up the south ramp to the bridge
-  [-858.4, -5], [-857.4, -10.5], [-856.6, -16], [-855.8, -21.5], [-855, -26.6], // the junction to the crane leg
+  [-856.8, -14.5], [-856.4, -18.2], [-855.8, -21.5], [-855, -26.6], // the junction to the crane leg
 ];
 
 // ------------------------------------------------------------------ races

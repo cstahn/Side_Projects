@@ -23,9 +23,9 @@ interface Tag { e: HTMLElement; t: Txt; until: number; x: number; y: number; /**
 
 export class Markers {
   readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
-  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumV = 0; private sumHold = 0; private sumX = 0; private sumY = 0; private sumOn = false;
+  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumV = 0; private sumHold = 0; private sumX = 0; private sumY = 0; private sumOn = false; private odd = 0;
   w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
-  /** The pot sits in the right corner: points pop up on that side only, so they never cross the call-outs. */ corner = false;
+  /** The pot sits in the right corner: points pop up on that side only, so they never cross the call-outs. 1 = right, -1 = left, 0 = wherever it happened. */ corner: -1 | 0 | 1 = 0;
   /** Where points end up. */ pot: () => { x: number; y: number } = () => ({ x: this.w / 2, y: 40 });
 
   constructor() {
@@ -39,13 +39,14 @@ export class Markers {
     const now = performance.now(), v = price ? parseInt(price[1].replace(/,/g, ''), 10) : 0, big = v >= 300000 ? 2 : v >= 100000 ? 1 : 0, u = this.u; let k = this.tags[0]; for (const t of this.tags) { if (t.until < now) { k = t; break; } if (t.until < k.until) k = t; }
     x = Math.min(this.w - 70 * u, Math.max(70 * u, x)); y = Math.min(this.h * 0.8, Math.max(this.h * (price ? 0.38 : 0.29), y)); const h2 = (big === 2 ? 17 : big ? 12 : 9.5) * u, w2 = text.length * h2 * 0.52;
     for (let i = 0; i < 4; i++) for (const t of this.tags) if (t !== k && t.until > now && Math.abs(t.x - x) < t.w + w2 && Math.abs(t.y - y) < t.h + h2) y = t.y - t.h - h2 - 1;   // stack upwards, never on top of each other
+    if (price && y < this.h * 0.33) y = this.h * (0.42 + 0.05 * (this.odd = (this.odd + 1) % 4));
     k.x = x; k.y = y; k.w = w2; k.h = h2; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
     anim(k.e, [{ transform: T(6, 0.4), opacity: 0 }, { transform: T(0, 1.18), opacity: 1, offset: 0.12 }, { transform: T(-4, 1), opacity: 1, offset: 0.22 }, { transform: T(-20 * u, 1), opacity: 1, offset: 0.75 }, { transform: T(-34 * u, 0.9), opacity: 0 }], price ? 1000 : 900, 'ease-out', 'both');
   }
   /** Points pop up beside the road on the side where it happened, count together, then fly to the pot. */
   private add(g: Game, n: number, pos?: V3): void {
     const now = performance.now(), T = (s: number) => `translate(${this.sumX.toFixed(1)}px,${this.sumY.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
-    if (!this.sumOn || now > this.sumHold) { let side = 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * 0.31; this.sumOn = true; }
+    if (!this.sumOn || now > this.sumHold) { let side: number = this.corner || 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * 0.31; this.sumOn = true; }
     this.sumV += n; this.sumHold = now + 460; this.sumT.set('+' + commas(this.sumV)); for (const a of this.sum.getAnimations?.() ?? []) a.cancel(); anim(this.sum, [{ transform: T(1.35), opacity: 1 }, { transform: T(1), opacity: 1 }], 140, 'ease-out', 'forwards');
   }
   reset(): void { this.sumOn = false; for (const e of [this.sum, ...this.tags.map((t) => t.e)]) for (const a of e.getAnimations?.() ?? []) a.cancel(); for (const t of this.tags) t.until = 0; }

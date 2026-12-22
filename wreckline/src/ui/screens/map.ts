@@ -19,6 +19,7 @@ export class MapScreen implements Screen {
     this.root.append(this.box, header(sh, 'MAP', chips), el('div', 'map-side', btn({ cls: 'sysbtn nav', label: '+', aria: 'Zoom in', act: z(1.5) }), btn({ cls: 'sysbtn nav', label: '−', aria: 'Zoom out', act: z(1 / 1.5) })),
       el('div', 'map-foot', el('div', 'road pl', el('div', 'road-n', b, a), el('div', 'road-r', k1, v1), this.col2, this.go), el('div', 'tagb map-f', icon('hidden'), f)));
     const B = this.box; B.addEventListener('pointerdown', (e) => { this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.moved = 0; this.gap = 0; try { B.setPointerCapture(e.pointerId); } catch { /* test event */ } });
+    B.addEventListener('click', (e) => { if (e.detail === 0) this.act?.(); });   // Enter or A on a chosen mark goes there
     B.addEventListener('pointermove', (e) => {
       const q = this.pts.get(e.pointerId); if (!q) return; const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY; this.moved += Math.abs(dx) + Math.abs(dy);
       if (this.pts.size === 2) { const [m, n] = [...this.pts.values()], g = Math.hypot(m.x - n.x, m.y - n.y); if (this.gap) this.map.zoomBy(g / this.gap); this.gap = g; this.map.move(dx / 2, dy / 2, sh.g); } else this.map.move(dx, dy, sh.g);

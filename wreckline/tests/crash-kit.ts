@@ -28,6 +28,8 @@ import { findWays } from '../src/modes/crash/feed';
 import { SITE_LIST, siteById, tryoutSites } from '../src/modes/crash/list';
 import { money } from '../src/modes/crash/prices';
 
+// breakable things of every district, even when only one district is built
+import.meta.glob('../src/world/propdefs-*.ts', { eager: true });
 class Pad implements IInput {
   readonly id = 'input'; readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 }; readonly device = 'keyboard' as const; override: IInput['override'] = null; private q: InputAction[] = []; private now = new Set<InputAction>();
   pressed(a: InputAction): boolean { return this.now.has(a); } press(a: InputAction): void { this.q.push(a); } touchSteer(): void {} touchHold(): void {}

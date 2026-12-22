@@ -563,7 +563,7 @@ def sedan(lo=False, taxi=False):
                 z = -.72+i*.165; y = .605 if i % 2 else .53; q = [b.at_side(a, d)[0]+V((.007, 0, 0)) for a, d in ((z, y), (z+.163, y), (z+.163, y+.075), (z, y+.075))]
                 for s in c.both('door' if z < .02 else None): m.part = m.part if z < .02 else 0; c.quad(q, INK, (1, 0, 0))
     guts(c, b); crash_frame(c, b, core=False); pod_guts(c, b)
-    c.piv.update(bumperF=[-.82, .42, -1.84], bumperR=[-.82, .46, 1.86], hood=[0, .96, -.80], trunk=[0, 1.0, 1.30], doorR=[.86, .6, -.84], doorL=[-.86, .6, -.84], lights=[0, .64, -2.2])
+    c.piv.update(bumperF=[-.82, .42, -1.84], bumperR=[-.82, .46, 1.86], hood=[0, .96, -.80], trunk=[0, 1.0, 1.30], lights=[0, .64, -2.2])
     pod_lamps(c, b, [(.60, .640, .30, .075)] if c.lo else [(.60, .655, .32, .035), (.60, .612, .32, .025), (.36, .635, .06, .06)], [(.60, .68, .30, .10)], 0, 0); mirrors(c, b, -.52, w=.15, h=.09, arm=.07, st=PLASTIC)
     if taxi:
         m = c.part('extra', (0, 1.42, .2)); m.box(.70, .17, .22, Style('#ffb52e', GLOW, .3, .55), y=1.42, z=.18, taper=(.88, .7)); dome(c, 0, 1.585, .18, .8)
@@ -586,7 +586,7 @@ def hatch(lo=False):
         b.cut('side', [(.42, 1.0), (.49, 1.0), (.49, 1.43), (.42, 1.43)], INK, where=lambda f: f.calc_center_median().y > .98)
         b.cut('front', [(0, .32), (.40, .32), (.48, .46), (0, .47)], INK, part='bumperF', off=-.04, wall=BLACK, face=.1); b.cut('rear', [(0, .70), (.62, .70), (.62, .73), (0, .73)], INK)
     guts(c, b, boot=False); crash_frame(c, b, core=False); pod_guts(c, b, .55)
-    c.piv.update(bumperF=[-.78, .40, -1.54], bumperR=[-.78, .44, 1.56], hood=[0, 1.05, -.60], doorR=[.82, .6, -.64], doorL=[-.82, .6, -.64], lights=[0, .68, -1.75]); c.part('lights')
+    c.piv.update(bumperF=[-.78, .40, -1.54], bumperR=[-.78, .44, 1.56], hood=[0, 1.05, -.60], lights=[0, .68, -1.75]); c.part('lights')
     for s in c.both():
         p, n = b.at_front(.52, .685); c.lens((.53, .685, p.z+.01), (.22, .12, -1), .115, LED, 10, bulge=.2); p, n = b.at_rear(.64, .74); c.block(.64, .80, p.z-.012, .13, .26, .035, TAILL, (.25, .05, 1))
         if c.hi: p, n = b.at_front(.52, .50); m.part = PI['bumperF']; c.block(.55, .51, p.z+.02, .16, .035, .02, AMBER, (.3, 0, -1)); m.part = PI['lights']
@@ -617,7 +617,7 @@ def van(lo=False):
     if c.hi:
         c.quad([(-.80, .36, -.12), (.80, .36, -.12), (.80, 1.95, -.12), (-.80, 1.95, -.12)], INSIDE, (0, 0, 1))
         for x, y, z, w, h, col in ((-.42, .40, 2.0, .66, .52, '#c89058'), (.36, .40, 1.95, .74, .40, '#b87f48'), (-.45, .93, 1.95, .48, .40, '#c89058')): m.box(w, h, .56, Style(col, MATTE, .1), x=x, y=y, z=z, skip=('-y',)); c.quad([(x-.05, y, z+.281), (x+.05, y, z+.281), (x+.05, y+h, z+.281), (x-.05, y+h, z+.281)], Style('#e8d0a0', MATTE, .4), (0, 0, 1))
-    c.piv.update(bumperF=[-.88, .42, -2.12], bumperR=[-.88, .44, 2.36], hood=[0, 1.24, -1.72], trunk=[0, 1.98, 2.47], doorR=[.92, .8, -1.15], doorL=[-.92, .8, -1.15], lights=[0, .72, -2.45])
+    c.piv.update(bumperF=[-.88, .42, -2.12], bumperR=[-.88, .44, 2.36], hood=[0, 1.24, -1.72], trunk=[0, 1.98, 2.47], lights=[0, .72, -2.45])
     pod_lamps(c, b, [(.66, .74, .26, .15)] if c.lo else [(.66, .775, .27, .05), (.66, .705, .27, .04)], [(.84, .90, .09, .34)], 0, 0)
     if c.hi: c.part('lights'); [c.block(.845, .68, b.at_rear(.845, .68)[0].z-.012, .09, .08, .03, AMBER, (0, 0, 1)) for s in c.both()]
     mirrors(c, b, -1.18, w=.10, h=.24, arm=.09, y=1.34, st=PLASTIC); dome(c, 0, 2.05, -.55, 1.1); b.finish(); wheels(c, 'steel', rim=RIMG, size=.64); return c.done()
@@ -771,10 +771,13 @@ BUILD = dict(rivet=rivet, pico=pico, tusk=tusk, vesper=vesper, dunerat=dunerat, 
 
 def main():
     a = [x for x in sys.argv[1:] if not x.startswith('--')]; out = a[0]; names = a[1:] or list(BUILD); items = []; hero = {'rivet', 'pico', 'tusk', 'vesper', 'dunerat', 'ballast', 'switchblade', 'lastsupper'}
+    hinged = ['bumperF', 'bumperR', 'hood', 'trunk', 'doorL', 'doorR', 'mirrorL', 'mirrorR', 'spoiler', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'extra']
     for n in names:
         for lo in (False, True):
-            me = BUILD[n](lo); me.name = n+('_lo' if lo else ''); it = me.finish(rays=20 if lo else 36, dist=1.1); items.append(it); note = ''
-            if '--check' in sys.argv: note = 'check: flipped=%d holes=%d of %d %s' % check(me)
+            me = BUILD[n](lo); miss = [p for p in hinged if PI[p] in me.meta['has'] and p not in me.meta['piv']]; assert not miss, (n, 'no pivot for', miss); assert me.meta['lo'][1] > -.001, (n, 'below the road', me.meta['lo'][1])
+            me.name = n+('_lo' if lo else ''); it = me.finish(rays=20 if lo else 36, dist=1.1); items.append(it)
+            a, b = ((1200, 2000) if lo else (5000, 8500)) if n in hero else ((300, 600) if lo else (1500, 3000)); note = '' if a <= me.tris() <= b else 'OVER BUDGET '
+            if '--check' in sys.argv: note += 'check: flipped=%d holes=%d of %d %s' % check(me)
             print(f"{me.name:16s} {me.tris():5d} tris {len(it['P']):5d} verts  x {me.meta['lo'][0]:.2f}..{me.meta['hi'][0]:.2f} y {me.meta['lo'][1]:.3f}..{me.meta['hi'][1]:.2f} z {me.meta['lo'][2]:.2f}..{me.meta['hi'][2]:.2f} {note}")
     write_pack(out, items)
 

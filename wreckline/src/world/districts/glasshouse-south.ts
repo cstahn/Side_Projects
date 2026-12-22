@@ -8,6 +8,7 @@ import { inPoly, mat, rect, withMat, type P2, type WorldBuilder } from '../build
 import type { LaneGraph } from '../lanes';
 import { along, curbside, deck, KERB, lengthOf } from '../roads';
 import type { Terrain } from '../terrain';
+import '../propdefs-rustwater'; // the forklift on the loading dock
 import { line, put } from './furniture';
 import type { CityKit } from './glasshouse-kit';
 import { CORE_NODES, onHill } from './glasshouse-plan';

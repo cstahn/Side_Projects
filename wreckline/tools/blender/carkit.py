@@ -269,6 +269,8 @@ class Body:
                 elif i >= aR and k < kbR: p = b.pBR
                 elif b.iF <= i < b.iB and k >= k1: p = b.pD
                 face((R[i][k], R[i][k+1], R[i+1][k+1], R[i+1][k]), p, s2 if two is not None and b.use[k] < two else 0)
+        hx = max(b.sidept(b.dF, k).x for k in b.use); hy = (b.hub(b.dF)+b.belt(b.dF))/2      # door hinges: front edge, at the skin
+        c.piv['doorR'] = [hx, hy, b.dF]; c.piv['doorL'] = [-hx, hy, b.dF]
         # top grids
         J, Jh, rat = b.J, b.Jh, [b.sf[j]/b.sJ for j in range(b.J+1)]; top = nk-1; crown = b.k.get('crownP', 2.4); cb = b.k.get('cowlBow', .10); bb = b.k.get('backBow', .06); zJ = R[J][top].co.z
         def topv(side, off0, off1, w, j):

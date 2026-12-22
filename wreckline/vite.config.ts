@@ -3,6 +3,8 @@ import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import pkg from './package.json' with { type: 'json' };
+// @ts-ignore plain script
+import { mapHash } from './tools/lib/map-hash.mjs';
 
 const single = !!process.env.SINGLE;
 /** WEB=1: a small folder for hosting. Everything is inside the script except the sound files. */
@@ -10,11 +12,11 @@ const web = !!process.env.WEB;
 /** Model packs shrink to about 40% when zipped. src/render/assets.ts unzips them. */
 const zipPacks: Plugin = {
   name: 'zip-packs', apply: 'build', enforce: 'pre',
-  load(id) { if (!/(cars|props|map_\w+)\.bin\?url$/.test(id)) return; return `export default "data:application/gzip;base64,${gzipSync(readFileSync(id.split('?')[0]), { level: 9 }).toString('base64')}"`; },
+  load(id) { if (!/(cars|props|map|map_\w+)\.bin\?url$/.test(id)) return; return `export default "data:application/gzip;base64,${gzipSync(readFileSync(id.split('?')[0]), { level: 9 }).toString('base64')}"`; },
 };
 export default defineConfig(({ command }) => ({
   base: './',
-  define: { __VERSION__: JSON.stringify(pkg.version) },
+  define: { __VERSION__: JSON.stringify(pkg.version), __MAP_HASH__: JSON.stringify(mapHash()) },
   publicDir: command === 'build' ? false : 'public', // everything the game needs is imported; public/ is for the dev pages
   plugins: [zipPacks, ...(single ? [viteSingleFile({ removeViteModuleLoader: true })] : [])],
   build: {

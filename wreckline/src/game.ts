@@ -34,6 +34,8 @@ import { createPowerups } from './powerups/powerups';
 import { createTasks } from './tasks/tasks';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
+/** Each district may add breakable things and set pieces. They must be known before a baked map refers to them. */
+import.meta.glob(['./world/propdefs-*.ts', './world/setpieces/*.ts'], { eager: true });
 /** Extra model packs, one per district: public/assets/map_<district>.bin */
 const mapPacks = import.meta.glob<string>('../public/assets/map_*.bin', { query: '?url', import: 'default', eager: true });
 

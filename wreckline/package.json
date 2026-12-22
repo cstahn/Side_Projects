@@ -5,10 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
-    "build:single": "tsc --noEmit && SINGLE=1 vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --maxWorkers=2",
+    "bake": "node tools/bake-map.mjs",
+    "build": "npm run bake && tsc --noEmit && vite build",
+    "build:single": "npm run bake && tsc --noEmit && SINGLE=1 vite build",
+    "build:web": "npm run bake && tsc --noEmit && WEB=1 vite build",
+    "check": "node tools/check.mjs all",
+    "store:check": "node tools/store/check.mjs"
   },
   "dependencies": {
     "@capacitor/core": "^9.2.0",
