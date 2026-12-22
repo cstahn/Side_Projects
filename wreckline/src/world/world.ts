@@ -57,7 +57,7 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   for (const d of districts) d.land?.(terrain); lap(); yield 0.05; go();
   for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain; b.graph = graph;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
-  bendSigns(b, graph); clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
+  if (districts.length > 1) bendSigns(b, graph, skyway); /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
 }
 
 /** Where roads of two districts overlap (arms leaving a junction side by side), a lamp post of one can stand in a lane of the other. Out it goes, with its light. */
