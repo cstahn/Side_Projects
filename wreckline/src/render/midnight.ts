@@ -231,7 +231,8 @@ const FRAG = /* glsl */`
     #if defined(DETAIL)&&!defined(ROAD)&&!defined(TERRAIN)
       light+=vec3(.11,.12,.18)*uNight*uSee*(.35+.65*smoothstep(.4,.9,N.y));
     #endif
-    light*=1.+(uSee-1.)*.5*uNight; light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
+    light*=1.+(uSee-1.)*.5*uNight;
+    light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
     vec3 spec=vec3(0.);
     if(uMirror<.5){
       vec3 pl=vec3(0.); for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); pl+=uPLc[i]*a*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
@@ -241,6 +242,9 @@ const FRAG = /* glsl */`
       #endif
       light+=uHeadC*mix(bm.x*(.34+.66*max(0.,dot(N,normalize(uHeadP.xyz-vW)))),mix(bm.y,bm.y*.75/(.6+bm.y)+bm.z*.58,paint),smoothstep(.45,.85,N.y));
     }
+    #ifdef ROAD
+      light=mix(light,min(light,vec3(2.4)),paint*uNight); /* lines are bright, they never glow */
+    #endif
     vec3 col=alb*light*(1.-metal*.7);
     /* reflections */
     vec3 R=reflect(-V,N); float nv=max(0.,dot(N,V)); float fr=f0+(1.-f0)*pow(1.-nv,5.);
