@@ -2,6 +2,11 @@
 import * as THREE from 'three';
 import { U } from './midnight';
 
+/** Marks painted with light (checkpoint columns, rings, arrows on the road). At night they only add light. By day a bright sky would swallow them, so they also cover
+ *  what is behind them: write gl_FragColor = lightPaint(colour, strength) and put uNight into the uniforms. */
+export const LIGHT_PAINT = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as const;
+export const LIGHT_PAINT_GLSL = 'uniform float uNight; vec4 lightPaint(vec3 c, float a){ float day = 1. - uNight; a = min(1., a * (1. + day * 1.6)); return vec4(c * a, a * day); }';
+
 const HALO_V = /* glsl */`
   attribute vec4 iA; attribute vec4 iB; varying vec2 vQ; varying vec3 vC; varying float vK; uniform float uTime, uNight, uStatic, uAspect, uGlowK;
   void main(){
