@@ -26,7 +26,7 @@ export class Gfx implements IGfx {
   /** Player headlights. k = 0 turns them off. */
   readonly head = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, k: 0 };
   private casters = new Set<THREE.Mesh>(); private farCasters = new Set<THREE.Mesh>();
-  private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
+  private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private shC: THREE.WebGLRenderTarget; /** The far map is redrawn a quarter per frame into shC, then the two swap. -1 = nothing to do. */ private farStep = -1; private farNext = new THREE.Matrix4(); private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
   private farAt = new THREE.Vector3(1e9, 0, 0); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
   private lights: Light[] = []; private pace = new Pace(); private size = new THREE.Vector2(); private lastT = 0;
   private lampData: Uint16Array | null = null; private lampTex: THREE.DataTexture | null = null; private lampW = 0; private lampH = 0; private lamps: (LampDef & { h: number; off?: boolean })[] = []; private lampB = { minX: 0, minZ: 0, tx: 1, tz: 1 };
@@ -37,7 +37,7 @@ export class Gfx implements IGfx {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.shadowMap.enabled = false; r.autoClear = true; r.setClearColor(0x05060f, 1);
     const mk = (n: number) => { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat }); /* nobody reads the colour: one byte instead of four */ t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter; return t; };
-    this.shA = mk(2048); this.shB = mk(1024); U.uShA.value = this.shA.depthTexture; U.uShB.value = this.shB.depthTexture;
+    this.shA = mk(2048); this.shB = mk(1024); this.shC = mk(1024); U.uShA.value = this.shA.depthTexture; U.uShB.value = this.shB.depthTexture;
     this.camA.layers.set(L_SHADOW); this.camB.layers.set(L_FAR); this.mcam.layers.set(L_MIRROR);
     this.pipe = new Post(r); this.dome = createDome(); this.dome.layers.enable(L_MIRROR); this.scene.add(this.dome); this.glow = new Glow(this.scene);
     this.glow.fixed.mesh.layers.enable(L_MIRROR); this.glow.halos.mesh.layers.enable(L_MIRROR);
@@ -106,11 +106,17 @@ export class Gfx implements IGfx {
     const t = (2 * half) / res, v = new THREE.Vector3(0, 0, 0).applyMatrix4(cam.matrixWorldInverse), ox = v.x - Math.round(v.x / t) * t, oy = v.y - Math.round(v.y / t) * t; cam.translateX(ox); cam.translateY(oy); cam.updateMatrixWorld(true);
     M.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   }
-  private depthPass(set: Set<THREE.Mesh>, cam: THREE.OrthographicCamera, rt: THREE.WebGLRenderTarget): void {
+  private depthPass(set: Iterable<THREE.Mesh>, cam: THREE.OrthographicCamera, rt: THREE.WebGLRenderTarget, clear = true): void {
     const keep: THREE.Material[] = []; for (const m of set) { keep.push(m.material as THREE.Material); m.material = (m.material as THREE.ShaderMaterial).userData.depth ?? m.material; }
-    this.renderer.setRenderTarget(rt); this.renderer.clear(); this.renderer.render(this.scene, cam); let i = 0; for (const m of set) m.material = keep[i++];
+    this.renderer.setRenderTarget(rt); if (clear) this.renderer.clear(); this.renderer.autoClear = false; this.renderer.render(this.scene, cam); this.renderer.autoClear = true; let i = 0; for (const m of set) m.material = keep[i++];
   }
 
+  /** Shadows of far buildings change slowly: a quarter of them per frame, so no single frame pays for all. After a jump everything at once. */
+  private farShadow(at: THREE.Vector3): void {
+    const d = this.farAt.distanceToSquared(at), jump = d > 200 * 200; if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60) return; this.farAt.copy(at); this.farAge = 0; this.farStep = 0; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, 1024, this.farNext); }
+    const n = jump ? 1 : 4, step = this.farStep++, now: THREE.Mesh[] = [], later: THREE.Mesh[] = []; let i = 0; for (const m of this.farCasters) (n === 1 || i++ % n === step ? now : later).push(m); for (const m of later) m.layers.disable(L_FAR); this.depthPass(now, this.camB, this.shC, step === 0); for (const m of later) m.layers.enable(L_FAR);
+    if (n === 1 || this.farStep >= n) { this.farStep = -1; const t = this.shB; this.shB = this.shC; this.shC = t; U.uShB.value = this.shB.depthTexture; U.uShMB.value.copy(this.farNext); }
+  }
   /** Called at the start of a frame, before other systems push sprites. */
   begin(): void { this.glow.begin(); }
   update(_dt: number, realDt: number): void {
@@ -128,7 +134,7 @@ export class Gfx implements IGfx {
     // shadows
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
     this.fit(this.camA, cx, this.mirrorY, cz, half, 90, 2048, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.stats.shadowCalls = r.info.render.calls;
-    if (++this.farAge > 400 || this.farAt.distanceToSquared(cam.position) > 60 * 60) { this.farAt.copy(cam.position); this.farAge = 0; this.fit(this.camB, cam.position.x, this.mirrorY, cam.position.z, 330, 420, 1024, U.uShMB.value); this.depthPass(this.farCasters, this.camB, this.shB); }
+    this.farShadow(cam.position);
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // wet road mirror
     if (U.uReflOn.value) {
