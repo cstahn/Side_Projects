@@ -23,8 +23,8 @@ const browserEnv = (): Env => {
 export const defaultSettings = (env: Env = browserEnv()): Settings => ({
   steering: 'thumb', tiltSense: 1, steerSense: 1,          // senses are multipliers, 1 = normal
   autoGas: true, leftHanded: false,
-  glow: 0.5, night: 0.5, routeHelp: 'auto',
-  shake: env.reducedMotion ? 0.3 : 1, slowmo: true, flashes: !env.reducedMotion, motionBlur: !env.reducedMotion,
+  glow: 0.5, routeHelp: 'auto',
+  shake: env.reducedMotion ? 0.3 : 1, slowmo: true, flashes: !env.reducedMotion, motionBlur: !env.reducedMotion, night: 0.5,
   music: 0.7, sfx: 0.9, haptics: true,
   colour: 'normal', quality: 'auto', fps: false, units: unitsFor(env.language),
 });
