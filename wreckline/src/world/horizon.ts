@@ -32,15 +32,15 @@ const BAND_F = /* glsl */`precision highp float; varying vec3 vP; uniform vec3 u
     vec2 d=normalize(vP.xz); float a=atan(d.y,d.x), u=a*2300., y=vP.y, air=clearAir(); if(air<.02) discard;
     float land=smoothstep(-.20,.22,max(-d.y,d.x*.95-max(0.,d.y)*1.1)); vec3 hz=haze(); vec3 col=vec3(0.); float al=0.;
     if(land>.01){ float r1=land*(135.+120.*n1(u/520.)+46.*n1(u/170.+9.)+15.*n1(u/52.)), r2=land*(70.+80.*n1(u/390.+40.)+30.*n1(u/120.+3.)+9.*n1(u/33.));
-      float e1=smoothstep(r1+3.,r1-3.,y), e2=smoothstep(r2+2.,r2-2.,y); vec3 far=hz*.62+uSunCol*.05*smoothstep(r1-60.,r1,y), near=hz*.40+uSunCol*.05*smoothstep(r2-40.,r2,y); col=mix(far,near,e2); al=e1*mix(.55,.82,smoothstep(0.,140.,y)); al=max(al,e2*.8); al*=smoothstep(-6.,30.,y)*.75+.25; }
+      float e1=smoothstep(r1+3.,r1-3.,y), e2=smoothstep(r2+2.,r2-2.,y); float dk=1.-uNight; vec3 far=hz*mix(vec3(.62),vec3(.70,.78,.90),dk)+uSunCol*.05*smoothstep(r1-60.,r1,y), near=hz*mix(vec3(.40),vec3(.50,.60,.74),dk)+uSunCol*.05*smoothstep(r2-40.,r2,y); col=mix(far,near,e2); al=e1*mix(.55,.82,smoothstep(0.,140.,y)); al=max(al,e2*.8); al*=smoothstep(-6.,30.,y)*.75+.25; }
     float sea=1.-land; if(sea>.01){ float dens=n1(u/760.+5.)*.8+.35*n1(u/210.); float b=floor(u/26.), w=fract(u/26.), hb=h1(b), tall=(14.+120.*pow(hb,3.2)+26.*n1(u/90.))*clamp(dens*1.5-.25,0.,1.); float body=step(y,tall)*step(.06,w)*step(w,.94)*sea;
       vec2 g=vec2(u/13.,y/11.); vec2 c=floor(g), f=fract(g)-.5; float on=step(.60,h1(c.x*1.7+c.y*37.3)); float dot_=on*smoothstep(.42,.10,length(f*vec2(1.,1.2))); float hue=h1(c.x*3.1+c.y*11.); vec3 lampc=hue<.62?vec3(1.,.62,.28):(hue<.88?vec3(.55,.80,1.):vec3(1.,.30,.62));
-      vec3 dark=hz*.42; col=mix(col,dark,body); col+=body*dot_*lampc*.75*uNight; al=max(al,body*.92); float shore=exp(-abs(y-3.)*.35)*step(.35,h1(floor(u/17.)))*sea*clamp(dens*1.4,0.,1.); col+=shore*vec3(1.,.62,.30)*.55*uNight; al=max(al,shore*.8);
+      vec3 dark=hz*mix(vec3(.60,.68,.82),vec3(.42),uNight); /* by day the far shore is pale and blue */ col=mix(col,dark,body); col+=body*dot_*lampc*.75*uNight; al=max(al,body*.92); float shore=exp(-abs(y-3.)*.35)*step(.35,h1(floor(u/17.)))*sea*clamp(dens*1.4,0.,1.); col+=shore*vec3(1.,.62,.30)*.55*uNight; al=max(al,shore*.8);
       float tip=step(.90,hb)*step(tall,y)*smoothstep(tall+13.,tall,y)*smoothstep(.12,.0,abs(w-.5)); col+=tip*vec3(1.,.12,.08)*step(.5,fract(uTime*.5+hb*7.))*1.6*uNight; al=max(al,tip*.6);
       float glow=exp(-max(0.,y)/95.)*sea*clamp(dens*1.3,0.,1.); col+=uGlowCol*glow*.55*uNight*(1.-body); al=max(al,glow*.22); }
     gl_FragColor=vec4(col,al*air); }`;
 const DARK_V = `varying float vD, vY; void main(){ vec4 w=modelMatrix*vec4(position,1.); vY=w.y; vec4 c=viewMatrix*w; vD=-c.z; gl_Position=projectionMatrix*c; ${FAR_Z} }`;
-const DARK_F = `precision highp float; varying float vD, vY; uniform vec3 uSkyHor,uGlowCol; uniform float uNight,uFogDen; ${HAZE} void main(){ float k=clamp(.30+vD*.00028,0.,.72); vec3 c=haze(); gl_FragColor=vec4(mix(c*.16,c,k),clearAir()); }`;
+const DARK_F = `precision highp float; varying float vD, vY; uniform vec3 uSkyHor,uGlowCol; uniform float uNight,uFogDen; ${HAZE} void main(){ float k=clamp(.30+vD*.00028,0.,.72); vec3 c=haze(); gl_FragColor=vec4(mix(c*mix(vec3(.42,.48,.60),vec3(.16),uNight),c,k),clearAir()); }`;
 /** iA: place, size. iB: colour, kind + phase. Kinds: 0 lamp (only beyond 200 m), 1 steady, 2 blinking, 3 streak on the water. */
 const LIGHT_V = /* glsl */`attribute vec4 iA, iB; varying vec2 vQ; varying vec3 vC; uniform float uTime,uNight,uFogDen,uPx;
   void main(){ float kind=floor(iB.w), ph=fract(iB.w), k=uNight*exp(-max(0.,uFogDen-.0021)*420.); vQ=position.xy*2.; vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=max(1.,-c.z);

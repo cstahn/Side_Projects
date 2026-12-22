@@ -16,7 +16,7 @@ export const GLSL_BASE = /* glsl */`
   /* same haze as the world shader: rgb = haze colour, a = how much of it */
   vec4 hazeAt(vec3 w){ vec3 d=w-cameraPosition; float r=length(d); vec3 v=d/max(r,.01);
     float f=1.-exp(-pow(r*uFogDen,1.25)*exp(-max(0.,w.y-uMirrorY)*.006));
-    return vec4(mix(uSkyHor,uSkyTop,smoothstep(0.,.6,v.y))+uGlowCol*exp(-max(0.,v.y)*7.)*.42*uNight+uFlash*.4,clamp(f,0.,.97)); }
+    return vec4(mix(uSkyHor,uSkyTop,smoothstep(0.,mix(.27,.6,uNight),v.y))+uGlowCol*exp(-max(0.,v.y)*7.)*.42*uNight+uFlash*.4,clamp(f,0.,.97)); }
   /* light arriving at a small thing in the air. dir = where most of it comes from (length = how one-sided it is) */
   vec3 lightAt(vec3 w, out vec3 dir){
     vec4 lm=lampAt(w.xz); float h=max(0.,w.y-lm.a); vec3 L=lm.rgb*uLampK*uNight*(h<7.?1.:exp(-(h-7.)*.16));
