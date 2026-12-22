@@ -31,13 +31,13 @@ describe('a full race: 6 rivals, 2 laps, busy streets', () => {
 describe('personality on the clock', () => {
   let R: Rivals; const slide = new Map<string, number>(), mean = new Map<string, number>();
   beforeAll(async () => {
-    for (const seed of [5, 6]) { // two nights: with one, three unlucky throws of the dice make a drifter of Nana
+    for (const seed of [5, 6, 7, 8]) { // four nights: with one, three unlucky throws of the dice make a drifter of Nana, and with two the slowest and the fastest differ by luck more than by nature
       const f = await field(RIVAL_KEYS, { seed }, 3), { b } = f; R = f.R; (b.vehicles as any).nearby = (_p: unknown, _r: number, out: Vehicle[]) => { out.length = 0; return out; }; // ghosts: a time trial, all six at once
       for (const r of R.list) r.vehicle.collider.setCollisionGroups(b.g.physics.groups(2, 1));
       while (b.now() < 230 && !R.list.every((r) => r.finished)) { b.step(1); for (const r of R.list) if (r.vehicle.drifting) slide.set(r.key, (slide.get(r.key) ?? 0) + 1 / 60); }
       for (const r of R.list) { const l = r.stats.laps.slice(1); mean.set(r.key, (mean.get(r.key) ?? 0) + l.reduce((a, x) => a + x, 0) / l.length); }
     }
-  }, 240000);
+  }, 480000);
   test('average flying laps differ, but by no more than about 8%', () => { const t = [...mean.values()], lo = Math.min(...t), hi = Math.max(...t); expect(R.list.every((r) => r.finished)).toBe(true); expect(hi / lo).toBeLessThan(1.085); expect(hi / lo).toBeGreaterThan(1.015); expect(new Set(t.map((x) => x.toFixed(1))).size).toBeGreaterThanOrEqual(5); });
   test('Kid Static goes sideways, Prudence never does', () => { expect(slide.get('kid') ?? 0).toBeGreaterThan(7); expect(slide.get('prudence') ?? 0).toBeLessThan(0.5); expect(slide.get('kid')!).toBeGreaterThan(4 * (slide.get('nana') ?? 0)); });
   test('Dex takes the alley, Prudence does not', () => { const n = (k: string) => R.list.find((r) => r.key === k)!.stats.shortcuts; expect(n('dex')).toBeGreaterThanOrEqual(1); expect(n('prudence')).toBe(0); });
