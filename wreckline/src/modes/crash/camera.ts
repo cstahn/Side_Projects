@@ -14,6 +14,7 @@ import type { Game } from '../../core/contracts';
 import { Layer } from '../../core/contracts';
 import type { V3, Vehicle } from '../../core/types';
 import { clamp, damp, headingOf, lerp, rotate, smooth, wrapPi } from '../../core/math';
+import { U } from '../../render/midnight';
 import type { At, CrashSite } from '../../world/districts/data';
 import { Dots, fit, hold, inside, place, type Rig } from './frame';
 import { Veil } from './veil';
@@ -46,7 +47,10 @@ export class Director {
     const hit = (k: number, at: V3) => { if (this.mode === 'off') return; const d = Math.hypot(at.x - this.p.x, at.z - this.p.z), f = clamp(1.25 - d / 70, 0, 1); this.trauma = Math.min(1, this.trauma + k * f); };
     g.events.on('explosion', (e) => hit(clamp(e.radius / 22, 0.25, 0.8), e.pos)); g.events.on('setPieceLanded', (e) => hit(1, e.pos)); g.events.on('wreck', (e) => hit(0.1 + 0.08 * e.force, e.pos)); g.events.on('impact', (e) => { const me = e.a.kind === 'player' || e.b?.kind === 'player'; if (e.speed > 6) hit((me ? 0.5 : 0.16) * clamp(e.speed / 26, 0, 1), e.point); });
   }
-  off(): void { if (this.mode === 'off') return; this.mode = 'off'; this.shot = this.far = null; this.trauma = 0; this.all = false; this.pieces.length = this.hot.length = 0; if (this.g.playing) { this.g.camera.mode = 'chase'; this.g.camera.cut(); } }
+  off(): void { if (this.mode === 'off') return; this.mode = 'off'; this.shot = this.far = null; this.trauma = 0; this.all = false; this.mirrors(0); this.pieces.length = this.hot.length = 0; if (this.g.playing) { this.g.camera.mode = 'chase'; this.g.camera.cut(); } }
+  /** From high up the wet road mirrors next to nothing, but the mirror costs a quarter of the draw calls: off above 18 m, on again below 15 m. */
+  private mirrors(up: number): void { const G = this.g.gfx as unknown as { quality?: string } | undefined, off = up > (this.dull ? 15 : 18); if (off || off !== this.dull) U.uReflOn.value = off || G?.quality === 'low' ? 0 : 1; this.dull = off; }
+  private dull = false;
   private cut(): void { this.snap = true; this.cutAge = 0; this.g.camera.cut(); }
   /** One move of the guide. */
   play(s: Shot): void { this.mode = 'shot'; this.shot = s; this.shotT = 0; this.cut(); }
@@ -147,7 +151,7 @@ export class Director {
     this.fov = snap ? fov : damp(this.fov, fov, 4, realDt);
     // out of the ground
     const gy = this.g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + 0.9 && this.p.y > gy - 5) this.p.y = gy + 0.9;
-    cam.position.set(this.p.x, this.p.y, this.p.z); cam.up.set(0, 1, 0); cam.lookAt(this.look.x, this.look.y, this.look.z);
+    this.mirrors(this.mode === 'shot' ? 0 : this.p.y - gy); cam.position.set(this.p.x, this.p.y, this.p.z); cam.up.set(0, 1, 0); cam.lookAt(this.look.x, this.look.y, this.look.z);
     this.trauma = Math.max(0, this.trauma - realDt * 1.5); const q = this.trauma * this.trauma * this.g.settings.v.shake, T = this.t * 22;
     if (q > 0.0005) { cam.position.x += noise(T, 1) * q * 0.35; cam.position.y += noise(T, 5) * q * 0.3; cam.position.z += noise(T, 9) * q * 0.35; cam.rotateX(noise(T, 13) * q * 0.03); cam.rotateY(noise(T, 17) * q * 0.03); roll += noise(T, 21) * q * 0.05; } if (roll) cam.rotateZ(roll);
     const f = this.fov * (cam.aspect > 1.9 ? 0.94 : 1); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }

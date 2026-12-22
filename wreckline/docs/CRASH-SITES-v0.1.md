@@ -33,7 +33,7 @@
 - A joke in the labels. The voice is a **cheerful, dry safety officer** who has filled in every form. Clean for 9+, all vehicles are driverless.
 
 ## Prices (before the multiplier)
-Hatch $42,000, sedan $55,000, cab $64,000, van $88,000, box truck $160,000, bus $290,000, mixer $450,000, tanker $600,000. Pods you hit yourself (stick held, or right after a blast) cost 3.2 times as much, strays that run into the mess 20%, those that run into your wreck while nobody steers 50%. Every further wreck in the same run costs 4% more. Every second direct hit +1 multiplier, every blast the player sets off +1, heavies (hit or blown up by you) +1, set pieces +1 (and $2,500,000; one that comes down by itself in the fire at the end pays 40% and no +1), tankers explode. Street furniture 100 x its point value.
+Hatch $42,000, sedan $55,000, cab $64,000, van $88,000, box truck $160,000, bus $290,000, mixer $450,000, tanker $600,000. Pods you hit yourself (stick held, or right after a blast) cost 3.5 times as much, strays that run into the mess 20%, those that run into your wreck while nobody steers 50%. Every further wreck in the same run costs 4% more. Every second direct hit +1 multiplier, every blast the player sets off +1, heavies (hit or blown up by you) +1, set pieces +1 (and $2,500,000; one that comes down by itself in the fire at the end pays 40% and no +1), tankers explode. Street furniture 100 x its point value.
 
 ## Test and tune: `tests/crash-kit.ts`
 ```ts

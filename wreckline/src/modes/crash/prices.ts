@@ -4,7 +4,7 @@ export const BILL = {
   /** Every further wreck costs this much more: the fifth hatchback of the night is somehow dearer. */ inflation: 0.04,
   prop: 100, /** per m/s of any bump */ paint: 900, blast: 60_000, piece: 2_500_000, cash: 100_000, /** Share for a set piece that came down by itself, in the fire at the end. */ luck: 0.4, /** Every blast you set off yourself raises the multiplier by this (the last one, that goes off by itself, does not). */ boomMult: 1, /** ... and for the first bang of a burning wreck; every further one in the run pays `chain` more, so the last ones are the dearest. */ ember: 0.4, chain: 0.4,
   heavyMult: 1, pieceMult: 1, multMax: 20,
-  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost far more. */ stray: 0.2, /** ... or this, when they ran into your wreck while nobody was steering it. */ bumped: 0.5, direct: 3.2, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 2,
+  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost far more. */ stray: 0.2, /** ... or this, when they ran into your wreck while nobody was steering it. */ bumped: 0.5, direct: 3.5, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 2,
 } as const;
 export const RUN = {
   /** Seconds to reach the crash before the tow truck wins. */ launch: 14,
@@ -32,8 +32,8 @@ export const HAND = { push: 36, crawl: 13, help: 16, range: 34, /** Wedged and l
  * drivers, five seeds each: silver is a good run of the middling one, gold a good run of the great one.
  */
 export const MEDALS: Record<string, [number, number, number]> = {
-  'four-way': [28, 60, 105], 'window-shopping': [45, 75, 125], 'level-five': [28, 58, 100], 'off-ramp': [35, 75, 105], 'tanker-tuesday': [32, 58, 90], 'mind-the-gap': [32, 62, 90], 'return-to-sender': [32, 65, 120],
-  'checkout-time': [27.777777, 60, 88], 'off-the-rails': [38, 68, 88], 'gravel-business': [40, 62, 80], 'wheel-of-misfortune': [32, 75, 110], 'brain-freeze': [32, 80, 112], 'pier-pressure': [42, 60, 88], 'rush-hour': [32, 68, 92],
+  'four-way': [28, 60, 105], 'window-shopping': [45, 75, 125], 'level-five': [24, 48, 95], 'off-ramp': [35, 75, 105], 'tanker-tuesday': [32, 58, 90], 'mind-the-gap': [32, 56, 90], 'return-to-sender': [32, 58, 110],
+  'checkout-time': [27.777777, 60, 95], 'off-the-rails': [38, 68, 88], 'gravel-business': [40, 62, 80], 'wheel-of-misfortune': [28, 72, 112], 'brain-freeze': [32, 80, 112], 'pier-pressure': [42, 60, 88], 'rush-hour': [32, 68, 92],
 };
 export const RING = 7;
 export const money = (n: number): string => '$' + Math.round(n).toLocaleString('en-US');
