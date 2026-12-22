@@ -474,7 +474,7 @@ export class Props implements IProps {
       const X = v.x - c.x, Z = v.z - c.z, far = Math.hypot(X, Z) - H, sees = wide || (X * fx + Z * fz > -H && Math.abs(X * fz - Z * fx) - H * (1 + side) < (X * fx + Z * fz) * side), shade = Math.hypot(v.x - sx, v.z - sz) - H < 74; if (!sees && !shade) continue; const f2 = far > 0 ? far * far : 0;
       for (const i of v.list) {
         const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z, r = k.radius * this.size[i], ahead = x * fx + z * fz;
-        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[q < 900 ? 1 : 2]); /* thin bits throw no shadow you could see from 30 m */ }
+        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[r2 < 900 || k.height <= 1.5 ? 1 : 2]); /* thin bits of tall things throw no shadow you could see from 30 m */ }
         if (r2 > k.cull2 || !(wide || (ahead > -3 - r && Math.abs(x * fz - z * fx) < ahead * side + r * 1.5 + 4))) continue; drawn++;
         if (r2 < k.lod2 * (this.close[i] ? 1.12 : 1) && k.near) { now.push(i); k.near.add(this.mats, this.tint, i); } else V.take(full, this.from[i], k.cut[r2 < T0 ? 0 : r2 < T1 ? 1 : r2 < T2 ? 2 : 3]);
         if (r2 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[2]);
