@@ -78,6 +78,15 @@ export class Bursts {
     }
   }
   clear(): void { for (const c of this.comets) c.on = false; }
+  /** Tons of steel or concrete meet the street: a wall of dust that rolls away over the ground, rubble thrown up, a slow cloud that hangs there. k = 0.7..1.75 */
+  landing(p: V3, k: number): void {
+    const sp = this.sp, gy = this.gy(p), y = Math.max(gy, p.y - 1), wet = this.wet(), dry = 1 - .45 * smooth(.45, .9, wet), n = this.n(30 * k), B = 1 + 1.15 * this.g.sky.night /* at night dust has to catch what little light there is, or nobody sees it */; P.x = p.x; P.y = y + .4; P.z = p.z;
+    for (let i = 0; i < n; i++) { const t = (i + Math.random()) / n * 6.283, v = rr(10, 27) * k, c = Math.cos(t), d = Math.sin(t), g = rr(.36, .50) * B; sp.add(T.SMOKE, p.x + c * 1.5, y + rr(.3, 1.4), p.z + d * 1.5, c * v, rr(.4, 2.6), d * v, rr(1.7, 3.6), 1.1 * k, rr(3.6, 5.6) * k, g * 1.06, g * .96, g * .90, .74 * dry, 1.9, -.05); }
+    for (let i = this.n(14 * k); i > 0; i--) { const g = rr(.30, .42) * B; sp.add(T.SMOKE, p.x + sgn() * 5 * k, y + rr(.4, 3) * k, p.z + sgn() * 5 * k, sgn() * 2, rr(1.2, 3.6), sgn() * 2, rr(3.6, 6.5), 2 * k, rr(4.6, 7) * k, g * 1.06, g * .97, g * .92, .60 * dry, .7, -.02); }
+    for (let i = this.n(12 * k); i > 0; i--) { const g = rr(.34, .46) * B; sp.add(T.SMOKE, p.x + sgn() * 2, y + .4, p.z + sgn() * 2, sgn() * 5 * k, rr(8, 17) * k, sgn() * 5 * k, rr(1.2, 2.2), .7, rr(1.8, 3) * k, g, g * .93, g * .88, .8 * dry, 1.3, 7); }
+    this.chips(C.RUBBLE, P, UP, ZERO, 26 * k, 15 * k, .8, .10, .40, 3.6, [0x8a8690, 0x5a5560, 0xa8a4ac, 0x6a5f58]); this.chips(C.METAL, P, UP, ZERO, 16 * k, 15 * k, .8, .12, .42, 3.4, [0x8a8a96, 0x5a5a66, 0xffb52e]);
+    this.ring(P, 15 * k, .7, 0xffc890, .7, 1); this.sparks(P, UP, ZERO, 80, 17 * k, .9, 1.4, 1.2); this.light(P, 3, 0xffc27a, 9, 46 * k, .42); if (wet > .4) this.spray(P, 46, 12);
+  }
   /** Water thrown up from a wet road. */
   spray(p: V3, n: number, speed: number, dir: V3 = UP, vel: V3 = ZERO, f = this.gy(p)): void {
     for (let i = this.n(n); i > 0; i--) { const a = Math.random() * 6.283, s = speed * rr(.3, 1.1), j = this.sp.add(T.DROP, p.x + Math.cos(a) * .3, f + .08, p.z + Math.sin(a) * .3, vel.x * .5 + Math.cos(a) * s * .6 + dir.x * s, rr(.5, 1) * s * .75, vel.z * .5 + Math.sin(a) * s * .6 + dir.z * s, rr(.35, .8), rr(.014, .034), .012, .9, .96, 1, .85, .5, 15); this.sp.streak(j, .03, f - .4); }
