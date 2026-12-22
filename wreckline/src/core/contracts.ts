@@ -311,7 +311,7 @@ export interface CrashView {
   plan: { text: string; done: boolean; bonus: number; now: boolean }[];
   bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
-  /** Nothing much happens any more: show a DONE button. It sends 'bank' and goes to the bill at once. */ over?: boolean;
+  /** Nothing much happens any more: show a DONE button. It sends 'bank' and goes to the bill at once. */ over?: boolean; /** The player may end the show early (also 'bank'). */ finish?: boolean; /** The wide look before the bill: nothing but the picture and the sum. */ last?: boolean;
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
 /** Where the player chose to go (tapped on the map or in a list). Guided there by arrow and route line until arrival or cancel. */

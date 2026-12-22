@@ -36,8 +36,9 @@ export class CrashHud {
   private marks = el('div', 'cr-labels'); private labels = [new Label(), new Label(), new Label(), new Label()];
   private name = el('div', 'cr-name'); private nA: Txt; private nB: Txt; private go: HTMLButtonElement; private goK = el('kbd'); private skip = el('div', 'cr-skip'); private skipT: Txt; private tap = el('div', 'cr-tap');
   private plan = el('div', 'cr-plan'); private steps: Step[] = []; private medals: { t: Txt; on: Flag }[][] = [];
-  private bill = el('div', 'cr-bill'); private till = new Till('cr-till'); private mult: Txt; private multB = el('b', 'cr-mult'); private track: Bar; private ticks: HTMLElement[] = []; private tickOn: Flag[] = []; private quiet: Bar; private quietOn: Flag; private nextT: Txt; private shown = 0; private lastMult = 1; private lastMedal = 0; private scale = 0;
+  private num = el('div', 'cr-num'); private bill = el('div', 'cr-bill'); private till = new Till('cr-till'); private mult: Txt; private multB = el('b', 'cr-mult'); private track: Bar; private ticks: HTMLElement[] = []; private tickOn: Flag[] = []; private quiet: Bar; private quietOn: Flag; private nextT: Txt; private shown = 0; private lastMult = 1; private lastMedal = 0; private scale = 0;
   private deto = el('div', 'cr-deto'); private detoN: Txt; private detoT: Txt; private detoOn: Flag; private detoBar: Bar; private detoK = el('kbd');
+  /** Points at the player's own wreck: from far up, in smoke and fire. */ private me = el('div', 'cr-me', el('b', '', 'YOU'), el('i')); private meOn: Flag; private meAt = ''; private fin: HTMLButtonElement; private finOn: Flag; private finK = el('kbd'); private jump = 0; private lastOn = new Flag(this.root, 'last');
   private sheet = el('div', 'sheet'); private paper = el('div', 'paper'); private pLines = el('div', 'paper-l'); private pSite: Txt; private pTotal = new Till('paper-n'); private printed = 0; private stamp = el('div', 'stamp'); private stampT: Txt; private stampOn: Flag; private bestT: Txt; private bestF: Flag; private total = 0; private retry: HTMLButtonElement; private drive: HTMLButtonElement; private retryK = el('kbd'); private lastPhase = ''; private medalSaid = -1;
   /** Safe-area inset on the side of the plan. */ left = 0;
   /** The phase that is on screen, '' when no crash run is going. */ phase = '';
@@ -46,7 +47,7 @@ export class CrashHud {
     const sk = el('span'); this.skip.append(sk); this.skipT = new Txt(sk);
     this.plan.append(el('small', '', 'THE PLAN')); for (let i = 0; i < 4; i++) { const a = el('i', 'st-n', String(i + 1)), t = el('span'), b = el('em'), r = el('div', 'cr-step', a, t, b); a.append(icon('check')); this.plan.append(r); this.steps.push({ root: r, t: new Txt(t), b: new Txt(b), done: new Flag(r, 'done'), now: new Flag(r, 'now'), on: new Flag(r, 'on') }); }
     const tr = el('i'), tb = el('div', 'cr-track', el('div', 'cr-tr', tr)), q = el('i'), qb = el('div', 'cr-quiet', q), nx = el('span', 'cr-next'); for (let i = 1; i < 4; i++) { const m = el('em', 'm' + i, icon('trophy')); tb.append(m); this.ticks.push(m); this.tickOn.push(new Flag(m, 'on')); }
-    this.track = new Bar(tr); this.quiet = new Bar(q); this.quietOn = new Flag(qb, 'on'); this.nextT = new Txt(nx); this.mult = new Txt(this.multB); this.bill.append(el('div', 'cr-num', this.till.root, this.multB), tb, qb, nx);
+    this.track = new Bar(tr); this.quiet = new Bar(q); this.quietOn = new Flag(qb, 'on'); this.nextT = new Txt(nx); this.mult = new Txt(this.multB); this.num.append(this.till.root, this.multB); this.bill.append(this.num, tb, qb, nx);
     const d1 = el('b'), d2 = el('span'), db = el('i'); this.detoN = new Txt(d1); this.detoT = new Txt(d2); this.detoBar = new Bar(db); this.deto.append(this.detoK, icon('burst'), el('div', 'cr-dt', d1, d2), el('div', 'bar', db)); this.detoOn = new Flag(this.deto, 'ready');
     // --- receipt
     const ps = el('span'), be = el('span', 'paper-b'), st = el('b'); this.pSite = new Txt(ps); this.bestT = new Txt(be); this.bestF = new Flag(be, 'new'); this.stampT = new Txt(st); this.stamp.append(icon('trophy'), st); this.stampOn = new Flag(this.stamp, 'on');
@@ -55,11 +56,12 @@ export class CrashHud {
     this.end.append(el('div', 'cr-scrim'), el('div', 'cr-side', this.medalRow('tall')), this.sheet, el('div', 'cr-btns', this.drive, this.retry));
     this.tap.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press('confirm'); });
     this.go.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sound('go'); press('confirm'); punch(this.go, 0.92, 160); });
-    this.root.append(this.marks, this.tap, this.name, this.go, this.plan, this.bill, this.deto, this.skip, this.end); this.marks.append(...this.labels.map((l) => l.root));
+    this.meOn = new Flag(this.me, 'on'); this.fin = btn({ cls: 'cr-fin', label: 'FINISH', aria: 'Finish and see the bill', act: () => {} }, icon('check'), this.finK); this.finOn = new Flag(this.fin, 'on'); this.fin.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sound('tap'); press('bank'); });
+    this.root.append(this.marks, this.me, this.tap, this.name, this.go, this.plan, this.bill, this.deto, this.fin, this.skip, this.end); this.marks.append(...this.labels.map((l) => l.root));
   }
   private medalRow(cls = ''): HTMLElement { const r = el('div', 'cr-meds ' + cls), row: { t: Txt; on: Flag }[] = []; for (let i = 1; i < 4; i++) { const t = el('span'), m = el('div', 'cr-med m' + i, icon('trophy'), t); r.append(m); row.push({ t: new Txt(t), on: new Flag(m, 'on') }); } this.medals.push(row); return r; }
   setDevice(d: 'touch' | 'keyboard' | 'gamepad'): void {
-    const set = (e: HTMLElement, k: string) => { e.textContent = k; e.classList.toggle('off', !k); }, t = d === 'touch'; set(this.goK, t ? '' : d === 'keyboard' ? 'ENTER' : 'Y'); this.dev = d; this.detoKey(); set(this.retryK, t ? '' : d === 'keyboard' ? 'ENTER' : 'A'); this.skipT.set(t ? 'TAP TO SKIP' : d === 'keyboard' ? 'ENTER TO SKIP' : 'Y TO SKIP');
+    const set = (e: HTMLElement, k: string) => { e.textContent = k; e.classList.toggle('off', !k); }, t = d === 'touch'; set(this.goK, t ? '' : d === 'keyboard' ? 'ENTER' : 'Y'); this.dev = d; this.detoKey(); set(this.finK, t ? '' : d === 'keyboard' ? 'Q' : 'Y'); set(this.retryK, t ? '' : d === 'keyboard' ? 'ENTER' : 'A'); this.skipT.set(t ? 'TAP TO SKIP' : d === 'keyboard' ? 'ENTER TO SKIP' : 'Y TO SKIP');
   }
   private dev: 'touch' | 'keyboard' | 'gamepad' = 'touch'; private wasOver = false;
   /** The box by the bill: what the next button does. */ private detoKey(): void { const k = this.dev === 'touch' ? '' : this.wasOver ? (this.dev === 'keyboard' ? 'ENTER' : 'Y') : this.dev === 'keyboard' ? 'X' : 'RB'; this.detoK.textContent = k; this.detoK.classList.toggle('off', !k); }
@@ -73,7 +75,7 @@ export class CrashHud {
     if (p === 'cruise') return;
     if (p === 'guide') for (let i = 0; i < 4; i++) { const l = C.labels[i]; if (l) this.labels[i].place(this.g, l, W, H, u, i, this.labels, this.left + 236 * u); else this.labels[i].hide(); }
     if (p === 'arrive' || p === 'guide' || p === 'launch' || p === 'crash') this.planSync(C);
-    if (p === 'launch' || p === 'crash') this.run(C, dt);
+    if (p === 'launch' || p === 'crash') this.run(C, dt); if (p === 'crash') this.find(W, H, u); this.finOn.set(p === 'crash' && !!C.finish && !C.over); this.lastOn.set(p === 'crash' && !!C.last);
     if (p === 'bill' || p === 'done') this.receipt(C, dt);
   }
   private enter(C: CrashView, was: string): void {
@@ -81,11 +83,15 @@ export class CrashHud {
     for (const row of this.medals) for (let i = 0; i < 3; i++) { row[i].t.set('$' + short(C.medals[i])); row[i].on.set(p === 'bill' || p === 'done' ? false : C.medal > i || C.best >= C.medals[i]); }
     if (p === 'arrive') { anim(this.name, [{ transform: 'translateX(-50%) translateY(-60%)', opacity: 0 }, { transform: 'translateX(-50%)', opacity: 1 }], 260); anim(this.go, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260); }
     if (p === 'launch' || (p === 'crash' && was !== 'launch')) { this.shown = 0; this.till.set(0); this.lastMult = 1; this.lastMedal = 0; this.scale = Math.max(1, C.medals[2]) * 1.12; this.ticks.forEach((t, i) => { t.style.left = `${(C.medals[i] / this.scale) * 100}%`; this.tickOn[i].set(false); }); }
-    if (p === 'bill' || (p === 'done' && was !== 'bill')) { this.printed = 0; this.total = 0; this.rest = null; this.pLines.replaceChildren(); this.pSite.set((s?.name ?? '').toUpperCase()); this.pTotal.set(0); this.stampOn.set(false); this.medalSaid = -1; this.bestT.set(''); this.bestF.set(false); anim(this.sheet, [{ transform: 'translateY(-70%) rotate(-2deg)', opacity: 0 }, { transform: 'rotate(-2deg)', opacity: 1 }], 320); }
+    if (p === 'bill' || (p === 'done' && was !== 'bill')) { this.printed = 0; this.total = this.shown2 = 0; this.rest = null; this.pLines.replaceChildren(); this.pSite.set((s?.name ?? '').toUpperCase()); this.pTotal.set(0); this.stampOn.set(false); this.medalSaid = -1; this.bestT.set(''); this.bestF.set(false); anim(this.sheet, [{ transform: 'translateY(-70%) rotate(-2deg)', opacity: 0 }, { transform: 'rotate(-2deg)', opacity: 1 }], 320); }
+  }
+  /** The arrow over the wreck. It steps aside when the wreck is large enough to be seen, and while the picture shows something elsewhere. */
+  private find(W: number, H: number, u: number): void {
+    project(this.g, this.g.vehicles.player.pos, W, H, 1.9); const x = Math.min(W - 40 * u, Math.max(40 * u, scr.x)), y = Math.min(H * 0.86, Math.max(118 * u, scr.y)); this.meOn.set(!scr.behind && scr.depth > 13 && scr.x > -20 && scr.x < W + 20 && scr.y > -20 && scr.y < H + 20 && !this.g.modes.view.crash!.last); const k = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (k !== this.meAt) { this.meAt = k; this.me.style.transform = k; }
   }
   private planSync(C: CrashView): void { for (let i = 0; i < 4; i++) { const s = this.steps[i], q = C.plan[i]; s.on.set(!!q); if (!q) continue; s.t.set(q.text); s.b.set('+$' + short(q.bonus)); s.now.set(q.now && !q.done); if (s.done.set(q.done) && q.done) punch(s.root, 1.12, 300); } }
   private run(C: CrashView, dt: number): void {
-    const d = C.bill - this.shown; if (d !== 0) { this.shown = Math.abs(d) < 1 ? C.bill : this.shown + d * Math.min(1, dt * 6) + Math.sign(d) * Math.min(Math.abs(d), 900 * dt); this.till.set(this.shown); }
+    const d = C.bill - this.shown; this.jump -= dt; if (C.phase === 'crash' && this.jump <= 0 && d > 40_000 && d > this.shown * 0.05) { this.jump = 0.4; punch(this.num, 1 + Math.min(0.3, 0.1 + d / (this.shown + 1) * 0.2), 260); } if (d !== 0) { this.shown = Math.abs(d) < 1 ? C.bill : this.shown + d * Math.min(1, dt * 6) + Math.sign(d) * Math.min(Math.abs(d), 900 * dt); this.till.set(this.shown); }
     if (C.mult !== this.lastMult) { if (C.mult > this.lastMult) punch(this.multB, 1.6, 320); this.lastMult = C.mult; } this.mult.set(C.mult > 1 ? 'x' + (Number.isInteger(C.mult) ? C.mult : C.mult.toFixed(1)) : '');
     this.track.set(this.shown / this.scale); let m = 0; for (let i = 0; i < 3; i++) if (this.shown >= C.medals[i]) m = i + 1; if (m !== this.lastMedal) { for (let i = 0; i < 3; i++) this.tickOn[i].set(i < m); if (m > this.lastMedal) { punch(this.ticks[m - 1], 2, 400); this.sound('star'); } this.lastMedal = m; } this.nextT.set(m < 3 ? `${MEDAL[m + 1]} $${short(C.medals[m])}` : 'GOLD');
     this.quietOn.set(C.phase === 'crash' && C.quiet > 0.4); if (C.quiet > 0.4) this.quiet.set(1 - C.quiet / 4);
