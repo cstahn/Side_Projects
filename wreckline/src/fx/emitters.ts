@@ -109,7 +109,12 @@ export class Emitters {
       const str = clamp01(slip * 1.15) * dry; this.de.tyre(k.x, k.y, k.z, x, y, z, k.sx, k.sz, sx, sz, str * .9); k.x = x; k.y = y; k.z = z; k.sx = sx; k.sz = sz; k.k = str;
     }
     if (slip > .16) {
-      s.smoke += dt * (9 + 36 * slip) * B * (.25 + .75 * dry); while (s.smoke > 1) { s.smoke--; const p = m.rear[Math.random() < .5 ? 0 : 1], e = Math.random(); this.at(p, this.w); const sz = rr(.55, .95) * (.6 + slip * .6); sp.add(T.SMOKE, this.w.x - c.vel.x * dt * e, this.w.y + .25, this.w.z - c.vel.z * dt * e, c.vel.x * .40 + this.r.x * sgn() * 1.2 + sgn(), rr(.5, 1.7), c.vel.z * .40 + this.r.z * sgn() * 1.2 + sgn(), rr(.9, 1.9) * (.6 + .5 * slip), sz * .55, sz * 2.7, .86, .85, .88, .52 * (.45 + .55 * slip) * (.35 + .65 * dry), 1.5, -.35); }
+      // the hero's smoke rides along beside the car and rolls off to the outside of the slide: seen by the driver, and the road ahead stays clear
+      const hero = c.id === PLAYER, out = hero ? clamp01(Math.abs(c.latSpeed) / 9) * Math.sign(c.latSpeed || 1) : 0, keep = hero ? .93 : .40, push = hero ? 1.1 : 1.2, big = hero ? 1.15 : 1; let tr = .86, tg = .85, tb = .88; if (hero) { this.col.set(c.glow || 0x8890a0); tr = 1.45 + this.col.r * .5; tg = 1.42 + this.col.g * .5; tb = 1.5 + this.col.b * .5; }
+      s.smoke += dt * (hero ? 15 + 47 * slip : 9 + 36 * slip) * B * (.25 + .75 * dry); while (s.smoke > 1) {
+        s.smoke--; const p = m.rear[Math.random() < .5 ? 0 : 1], e = Math.random(); this.at(p, this.w); const sz = rr(.55, .95) * (.6 + slip * .6) * big, side = sgn() * push + out * rr(.5, 4), bx = hero ? this.r.x * out * .7 - this.f.x * .5 : 0, bz = hero ? this.r.z * out * .7 - this.f.z * .5 : 0;
+        sp.add(T.SMOKE, this.w.x - c.vel.x * dt * e + bx, this.w.y + .25, this.w.z - c.vel.z * dt * e + bz, c.vel.x * keep + this.r.x * side + sgn(), rr(.5, 1.7), c.vel.z * keep + this.r.z * side + sgn(), (hero ? rr(.7, 1.35) : rr(.9, 1.9)) * (.6 + .5 * slip), sz * .55, sz * 2.7, tr, tg, tb, (hero ? .95 : .52) * (.45 + .55 * slip) * (.35 + .65 * dry), hero ? .3 : 1.5, -.35);
+      }
     } else s.smoke = Math.random() * .5;
     // spray from a wet road
     const ws = ground ? smooth(.28, .75, wet) * smooth(7, 34, spd) : 0; if (ws > .02) {
