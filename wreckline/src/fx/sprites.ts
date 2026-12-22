@@ -59,14 +59,15 @@ const FRAG = /* glsl */`
     if(vT==${T.STREAK}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*sqrt(x)*(.12+.88*t*t)*smoothstep(1.,.9,t); c=1.7*vec3(1.,1.-.5*age,1.-.75*age)*(vC.rgb+vec3(1.,.9,.6)*lum3(vC.rgb)*.45*smoothstep(.75,1.,t)*x)*e*vC.a*add; }
     else if(vT==${T.DROP}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*smoothstep(0.,.5,t)*smoothstep(1.,.85,t)*vC.a; c=(vL*2.6+vAmb*2.4)*vC.rgb*e; a=e*.35; c=mix(c,vHz.rgb*a,vHz.a); }
     else if(vT==${T.FLASH}){ float r=length(vQ); float g=pow(max(0.,1.-r),3.)*1.1+exp(-r*r*60.)*2.4; float st=(exp(-abs(vQ.y)*34.)*pow(max(0.,1.-abs(vQ.x)),2.)+exp(-abs(vQ.x)*46.)*pow(max(0.,1.-abs(vQ.y)),3.)*.5)*vM.z; c=vC.rgb*(g+st)*vC.a*add; }
-    else if(vT==${T.RING}){ float r=length(vQ); float e=smoothstep(.70,.955,r)*smoothstep(1.,.965,r); float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.16+vM.w,.25+age*.2)).b; c=vC.rgb*(e*e*(.4+1.1*n)+.10*smoothstep(1.,.2,r))*vC.a*add; }
+    else if(vT==${T.RING}){ float r=length(vQ); float e=smoothstep(.70,.955,r)*smoothstep(1.,.965,r); float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.16+vM.w,.25+age*.2)).b; c=vC.rgb*(e*e*(.4+1.1*n)+.10*smoothstep(1.,.2,r))*vC.a*add*smoothstep(0.,3.5,vSoft); /* melts into the road instead of being cut by it */ }
     else if(vT==${T.JET}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.11+vM.w,t*.32-uTime*2.9)).b-.45; float x=vQ.x+n*t*.55; float w=(1.-t)*(.42+.58*smoothstep(0.,.22,t))*(1.+n*.5); float e=smoothstep(w,w*.25,abs(x))*smoothstep(1.,.45,t);
       float core=smoothstep(w*.55,0.,abs(x))*smoothstep(.75,0.,t); float dia=.62+.75*pow(.5+.5*cos(t*30.-1.2),3.)*smoothstep(.62,.05,t); vec3 tip=mix(vC.rgb,vec3(1.1,.12,1.35),smoothstep(.25,.9,t)*.75); c=(tip*e*2.4*(1.15-t)+vec3(2.6,3.4,4.2)*core*dia)*vC.a*add; }
     else if(vT==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
     else if(vT==${T.LICK}){ vec4 t=texture2D(tPuff,vUv); float y=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.16+vM.w,y*.20-uTime*.62)).b, n2=texture2D(tPuff,vec2(vQ.x*.31-vM.w,y*.36-uTime*1.05)).b;
       float body=(1.-abs(vQ.x*(1.-.25*y)+(n-.5)*1.7*y))*1.30-y*.92; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
     else {
-      vec4 t=texture2D(tPuff,vUv); float ground=smoothstep(-.05,.55,vSoft);
+      /* a turned puff samples past its own cell at the corners, and a young one is not empty where the picture is: close both off, or the square shows */
+      vec4 t=texture2D(tPuff,vUv); t.a*=smoothstep(1.,.86,length(vQ)); float ground=smoothstep(-.05,.55,vSoft)*smoothstep(0.,.10,t.a);
       if(vT==${T.BALL}){
         float heat=vM.z; float eat=mix(-.05,.80,smoothstep(.25,1.,age)); a=smoothstep(eat,eat+.34,t.a*(.55+.7*t.b))*vC.a*ground;
         /* patches cool at different moments; what has cooled is soot, lit by what still burns */
