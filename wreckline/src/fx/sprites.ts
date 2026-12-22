@@ -41,7 +41,7 @@ const VERT = /* glsl */`
     vec4 lm=lampAt(w.xz); vSoft=w.y-lm.a;
     /* readability comes first: nothing soft may sit on the lens, or between the lens and the player's car */
     if(vT==${T.BALL}||vT==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,iM.x)); /* a blast in your face is gone after 0.3 s */
-    else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth); else k*=smoothstep(.15,.7,depth);
+    else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vT==${T.STREAK}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
     if(uCar.w>0.&&(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST})){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*.86*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
     vec3 dir=vec3(0.); vL=vec3(0.); vAmb=vec3(0.);
     if(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST}||vT==${T.DROP}){ vL=lightAt(mix(c,w,.8),dir); vAmb=mix(uAmbDn,uAmbUp,.65)*1.25+uSkyHor*.35+uGlowCol*.22*uNight; if(vT==${T.SMOKE}||vT==${T.MIST}){ vL*=.85/(1.+lum(vL)*.6); vAmb*=.95; } }
@@ -151,7 +151,7 @@ export class Sprites {
         else if (k === T.LICK) a *= Math.min(1, u * 8) * Math.min(1, inv * 2.2); else a *= Math.min(1, u * 9) * inv * Math.sqrt(inv);
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
-      if (k === T.SMOKE || k === T.BALL || k === T.MIST) { const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && !(k === T.BALL && s > d * .33 && u > .13)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
+      if (k === T.SMOKE || k === T.BALL || k === T.MIST) { const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (k !== T.BALL ? .72 : u > .13 ? .33 : 9)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
       P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i];
     }
     this.fill = fill; this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;

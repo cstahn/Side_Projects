@@ -125,7 +125,7 @@ const FRAG = /* glsl */`
     float cracks(vec2 q, float dmg){
       vec2 g=floor(q/.62), h=vec2(hash(g+3.7),hash(g+9.1)); vec2 d=q-(g+.32+.36*h)*.62; float r=length(d), px=max(fwidth(q.x)+fwidth(q.y),.0015), k=9.+floor(h.x*5.), s=atan(d.y,d.x)*k/6.2832+h.y; float id=floor(s), side=(.5-abs(fract(s)-.5))*r*6.2832/k, rnd=hash(vec2(id,h.x*31.));
       float ray=smoothstep(px*1.5,px*.3,side)*step(r,(.10+.24*rnd)*(.5+dmg)); float ring=smoothstep(px*1.4,px*.3,abs(fract(r*15.+rnd*.7)-.5)/15.)*step(.45,hash(vec2(floor(r*15.+rnd*.7),id)))*step(r,.19*(.5+dmg));
-      return min(1.,ray+ring*.8+smoothstep(.055*dmg,.0,r))*smoothstep(.31,.24,r); }
+      return min(1.,(ray+ring*.8)*min(1.,.009/px)+smoothstep(.055*dmg,.0,r))*smoothstep(.31,.24,r); } /* from far away the lines melt into the glass instead of growing into white blobs */
   #endif
   float shadow(vec3 w, vec3 n){
     if(uShOn<.5||uMirror>.5) return 1.;

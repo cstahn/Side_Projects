@@ -137,8 +137,8 @@ export class Emitters {
 
   /** Thick smoke that stands over a fire for a long time: slow, wide, still orange at the foot. In Crash Mode in full, elsewhere thinner and only from a distance, so it never hides the road. */
   private column(p: V3, k: number, dt: number, dist: number): void {
-    const crash = this.g.modes?.view?.mode === 'pileup', q = k * (crash ? 1 : .6 * smooth(9, 24, dist)); if (q < .04 || Math.random() > dt * 4.2 * Math.min(1.6, .5 + q) * this.budget) return;
-    const s = rr(.8, 1.25) * Math.sqrt(Math.max(.35, k)); this.sp.add(T.BALL, p.x + sgn() * .5 * s, p.y + 1.1 * s, p.z + sgn() * .5 * s, sgn() * .5, rr(2.2, 3.4), sgn() * .5, rr(5, 8.5), .8 * s, rr(3.4, 4.8) * s, .10, .088, .092, Math.min(.78, .38 + .36 * q), .16, -.05, rr(.24, .46));
+    const crash = this.g.modes?.view?.mode === 'pileup', q = k * (crash ? 1 : .6 * smooth(9, 24, dist)); if (q < .04 || Math.random() > dt * 6 * Math.min(1.5, .5 + q) * this.budget) return;
+    const s = rr(.8, 1.25) * Math.sqrt(Math.max(.35, k)); this.sp.add(T.BALL, p.x + sgn() * .5 * s, p.y + 1.1 * s, p.z + sgn() * .5 * s, sgn() * .5, rr(2.2, 3.4), sgn() * .5, rr(5, 8.5), .9 * s, rr(3.6, 5.4) * s, .095, .084, .09, Math.min(.74, .34 + .34 * q), .16, -.05, rr(.10, .40));
   }
   private sources(dt: number): void {
     for (const s of this.src) {
