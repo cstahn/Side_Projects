@@ -8,7 +8,7 @@ At 200 km/h the player must always see, in this order: **the road and its edges,
 ---
 
 ## 1. RACE MODE: open-city street racing
-The feeling: midnight, the whole city is the track, nobody tells you which way to go.
+The feeling: midnight, the whole city is the track, nobody tells you which way to go. (Midnight is home. About a third of the events run in daylight or at sunset, at the owner's wish: each event has its own `hour`, `src/modes/light.ts` holds it.)
 
 ### 1.1 Checkpoints, not walls
 - A race is a list of **checkpoints** spread over the open city. Between them **any route is allowed**: main roads, alleys, plazas, car parks, stairs, rooftops, the wrong side of the road.

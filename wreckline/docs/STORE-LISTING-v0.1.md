@@ -49,7 +49,7 @@ TEN POWER-UPS, NONE OF THEM SENSIBLE
 Turn into a giant. Swing a wrecking ball. Stick a ticking parcel on somebody else. Every one has a counter if you can find it. [M2]
 
 ONE CITY, FOUR DISTRICTS, NO LOADING SCREENS
-Neon towers, oily docks, moonlit canyon and a boardwalk full of lights, all joined by one ring road. Rain slicks the streets, storms roll in mid-race, and the clock runs from midnight to a smoggy gold morning. [M3]
+Neon towers, oily docks, moonlit canyon and a boardwalk full of lights, all joined by one ring road. Rain slicks the streets, storms roll in mid-race, and the clock runs from midnight to blazing noon and back. [M3]
 
 CARS WITH CHARACTER
 A muscle coupe, an angry hatchback, a lifted pickup, a long sleek GT, a buggy and an armoured bank van. They dent, shed parts and drive differently for it. Two more cars are hidden. [M4]

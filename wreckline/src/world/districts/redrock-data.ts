@@ -108,7 +108,7 @@ export const gravelBusiness: CrashSite = {
 // ------------------------------------------------------------------ races
 const cp = (name: string, x: number, z: number, radius?: number) => ({ name, x, z, ...(radius ? { radius } : {}) });
 const races: RaceDef[] = [
-  { id: 'red-ring', name: 'Red Dust Ring', blurb: 'Down the canyon, up the quarry, home along the cliff. The bridge is fine. Mostly.', type: 'circuit', district, laps: 2, level: 1, rivals: 5, traffic: 0.6, hour: 17.6, weather: 'clear', start: { x: -338, z: -571.6, heading: -1.6 },
+  { id: 'red-ring', name: 'Red Dust Ring', blurb: 'Down the canyon, up the quarry, home along the cliff. The bridge is fine. Mostly.', type: 'circuit', district, laps: 2, level: 1, rivals: 5, traffic: 0.6, hour: 16.9, weather: 'clear', start: { x: -338, z: -571.6, heading: -1.6 },
     checkpoints: [cp('Low Bridge', -120, -626), cp('Last Gasp', 75, -588), cp('Quarry Gate', 434, -527), cp('Top of the Quarry', 700, -590), cp('Scenic Drop', 232, -744.8), cp('Very Short Cut', -350, -687.3), cp('West Gate', -690, -495, 16), cp('The Croquet Hoop', -388, -580)], breaker: { setPiece: 'trestle', name: 'Redrock & Back Railway' } },
   { id: 'gravity-assisted', name: 'Gravity Assisted', blurb: 'From the highest road in Splinter Bay to the lowest. Brakes are a personal decision.', type: 'sprint', district, laps: 1, level: 2, rivals: 5, traffic: 0.5, hour: 23.5, weather: 'clear', start: { x: 247, z: -744.8, heading: PI / 2 },
     checkpoints: [cp('No Refunds', -20, -721), cp('Very Short Cut', -350, -687.3), cp('The Bend', -692, -743), cp('West Gate', -690, -495, 16), cp('The Lizard', -590, -606), cp('Arroyo Road', -452, -450), cp('Back Way Out', -434, -335)] },

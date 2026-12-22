@@ -201,8 +201,10 @@ const FRAG = /* glsl */`
     /* daylight: colours painted for lamp light open up, darkest first. Tarmac turns warm grey, its paint stays white */
     #ifdef ROAD
       alb=mix(alb,pow(alb,vec3(.68))*vec3(1.03,1.,.93),day);
+    #elif defined(TERRAIN)
+      alb=mix(alb,pow(alb,vec3(abs(vLayer-1.)<.5?.68:.95)),day);
     #elif defined(DETAIL)
-      if(kind!=${Kind.WATER}) alb=mix(alb,pow(alb,vec3(abs(vLayer-1.)<.5?.68:.84)),day);
+      if(kind!=${Kind.WATER}) alb=mix(alb,pow(alb,vec3(.84)),day);
     #endif
     float wetUp=uWet*smoothstep(.35,.9,N.y);
     #if !defined(CAR)&&!defined(POD)
