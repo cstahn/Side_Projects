@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
-import type { V3, Vehicle } from '../../core/types';
+import type { Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { clamp, smooth } from '../../core/math';
 import { POWER, TUNE } from '../defs';
@@ -19,7 +19,7 @@ export class LoveTrap extends Base {
   readonly id = 'lovetrap' as const;
   /** Everyone in range. grab 1 = in orbit. */ readonly caught: Catch[] = [];
   private chunks: RAPIER.RigidBody[] = []; private tick = 0; private phase = 0; private slots = 0; private spitting = false; private spitT = 0; private thrown = 0; private heroThrown = 0;
-  private magnet: THREE.Mesh; private field: THREE.Mesh; private motes: THREE.Mesh; private lamp: LightHandle; private beat = 0;
+  private magnet: THREE.Mesh; private field: THREE.Mesh; private motes: THREE.Mesh; private lamp: LightHandle;
   constructor(c: Ctx, v: Vehicle) {
     super(c, v); this.left = POWER.lovetrap.seconds; this.magnet = c.art.take('magnet'); this.field = c.art.take('hearts'); this.motes = c.art.take('heartmotes');
     this.lamp = c.g.gfx.light(v.pos, POWER.lovetrap.color, 0.6, 13); c.g.audio.play('magnet', { pos: v.pos }); c.wide(v, true);
@@ -61,11 +61,11 @@ export class LoveTrap extends Base {
     }
     // ---- junk
     for (let i = 0; i < this.chunks.length; i++) {
-      const b = this.chunks[i]; if (!alive(b)) { this.chunks.splice(i--, 1); continue; } const p = b.translation(), a = this.phase * 1.7 + i * 2.39996, R = 3.6 + (i % 4) * 0.5, ox = Math.cos(a) * R, oz = Math.sin(a) * R, near = Math.hypot(p.x - o.pos.x, p.z - o.pos.z);
-      servo(b, o.vel.x - Math.sin(a) * R * T.w * 1.7 + (o.pos.x + ox - p.x) * 5, o.vel.y + (o.pos.y + 2.6 + (i % 5) * 0.45 - p.y) * 5, o.vel.z + Math.cos(a) * R * T.w * 1.7 + (o.pos.z + oz - p.z) * 5, near < 12 ? 160 : 60, dt); if (this.tick % 30 === 0) brand(g, b, by);
+      const b = this.chunks[i]; if (!alive(b)) { this.chunks.splice(i--, 1); continue; } const p = b.translation(), a = this.phase * 1.7 + i * 2.39996, R = 3.6 + (i % 4) * 0.5, ox = Math.cos(a) * R, oz = Math.sin(a) * R, near = Math.hypot(p.x - o.pos.x, p.z - o.pos.z), ahead = (ox * o.fwd.x + oz * o.fwd.z) / R; // high behind the car, so the junk never hangs between you and the road
+     
+      servo(b, o.vel.x - Math.sin(a) * R * T.w * 1.7 + (o.pos.x + ox - p.x) * 5, o.vel.y + (o.pos.y + 4.5 - 1.5 * ahead + (i % 4) * 0.35 - p.y) * 5, o.vel.z + Math.cos(a) * R * T.w * 1.7 + (o.pos.z + oz - p.z) * 5, near < 12 ? 160 : 60, dt); if (this.tick % 30 === 0) brand(g, b, by);
     }
     if (this.spitting) this.spitStep(dt);
-    else if ((this.beat -= dt) <= 0) { this.beat = 0.46; }
   }
 
   private drop(i: number): void { const k = this.caught[i]; if (k.ghost) ghost(this.c.g, k.v, false); this.caught.splice(i, 1); }
@@ -81,15 +81,15 @@ export class LoveTrap extends Base {
     // meet the road about 35 m ahead: straight, a little spread out, not up into the sky
     v.body.setLinvel({ x: o.vel.x + fx / l * sp - o.right.x * side * 0.9, y: 3.2, z: o.vel.z + fz / l * sp - o.right.z * side * 0.9 }, true); g.vehicles.credit(v, by); spin(v, g.rng.range(-3, 3), g.rng.range(-3, 3), g.rng.range(-2, 2)); v.stun = Math.max(v.stun, 0.8);
     g.vehicles.damage(v, { x: v.pos.x - fx * v.def.half.z, y: v.pos.y + 0.6, z: v.pos.z - fz * v.def.half.z }, o.fwd, 1); this.thrown++; if (isHero(v)) this.heroThrown++;
-    g.audio.play('shockwave', { pos: v.pos, vol: 0.55, rate: 1.7 + this.thrown * 0.12 }); g.fx.burst('confetti', v.pos, { color: POWER.lovetrap.color, power: 1, count: 12 }); this.c.art.flash.star(v.pos, 5, POWER.lovetrap.color, 1.2); g.fx.shake(0.2, o.pos);
+    g.audio.play('shockwave', { pos: v.pos, vol: 0.55, rate: 1.7 + this.thrown * 0.12 }); g.fx.burst('confetti', v.pos, { color: POWER.lovetrap.color, power: 1, count: 12 }); this.c.art.flash.star(v.pos, 3.5, POWER.lovetrap.color, 0.7); g.fx.shake(0.2, o.pos);
   }
 
-  draw(dt: number, alpha: number): void {
+  draw(_dt: number, alpha: number): void {
     const o = this.owner, s = o.mods.scale; pose(o, alpha, P, Q); const pop = Math.min(1, this.t * 6), throb = 1 + 0.1 * Math.pow(0.5 + 0.5 * Math.sin(this.t * 13.6), 6), top = (o.def.half.y * 2 + 0.3) * s;
     O.set(0, top, 0.1 * s).applyQuaternion(Q).add(P); this.magnet.position.copy(O); this.magnet.quaternion.copy(Q).multiply(TILT); this.magnet.scale.setScalar(1.25 * s * pop * throb * (1 + 0.25 * Math.sin(Math.min(1, this.t * 3) * Math.PI)));
     // hearts beat on the road, pointing the way you drive
     const y = floorAt(this.c.g, P.x, P.z, P.y), h = Math.atan2(-o.fwd.x, -o.fwd.z), ku = dials(this.field), fade = this.spitting ? 0.35 : 1; this.field.position.set(P.x, Math.min(y, P.y + 0.5) + 0.07, P.z); this.field.rotation.set(0, h, 0); this.field.scale.setScalar(11); ku.uK.value = 0.85 * pop * fade;
-    this.motes.position.copy(P); dials(this.motes).uK.value = fade; this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 2.4; this.lamp.pos.z = P.z; this.lamp.intensity = 0.55 * throb * fade; void dt;
+    this.motes.position.copy(P); dials(this.motes).uK.value = fade; this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 2.4; this.lamp.pos.z = P.z; this.lamp.intensity = 0.55 * throb * fade;
   }
   threatens(v: Vehicle): boolean { return !this.spitting && v !== this.owner && isHero(v) && this.caught.some((k) => k.v === v && k.id === v.id); }
   end(why: EndReason): void {

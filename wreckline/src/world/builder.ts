@@ -10,11 +10,14 @@ import * as THREE from 'three';
 import type { Game, IPhysics, LampDef, SpawnPoint, SurfaceKind } from '../core/contracts';
 import type { V3 } from '../core/types';
 import { Kind } from '../render/kinds';
+import type { Terrain } from './terrain';
 
 export type P2 = readonly [number, number];
 export type VariantId = 'world' | 'road' | 'terrain';
 const VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
 export const CHUNK = 160;
+/** Beyond a few hundred metres everything in a square this big is drawn as one silhouette. */
+export const FAR_TILE = 480;
 
 /** Surface look. `us`/`vs` = metres per texture repeat (or 1 for atlas rects given explicitly). */
 export interface Mat {
@@ -56,6 +59,8 @@ export type ColliderDef =
   | { t: 'hull'; pts: Float32Array; surface: SurfaceKind }
   | { t: 'mesh'; pts: Float32Array; idx: Uint32Array; surface: SurfaceKind };
 export interface PropPlacement { type: string; x: number; y: number; z: number; heading: number; scale?: number; tint?: number; /** Lamps that die with this prop. */ lights?: LampDef[] }
+/** One pack mesh standing in the static world, see WorldBuilder.model(). */
+export interface ModelPlacement { name: string; x: number; y: number; z: number; heading: number; pitch: number; roll: number; scale: number; tint?: number }
 export interface SetPieceAnchor {
   id: string; pos: V3;
   /** Direction it should fall or act in. */ heading: number;
@@ -64,6 +69,8 @@ export interface SetPieceAnchor {
 interface GroundPatch { pts: P2[]; minX: number; maxX: number; minZ: number; maxZ: number; h: (x: number, z: number) => number; /** Height when it is the same everywhere. */ flat: number | null; over: boolean }
 
 const GCELL = 20;
+/** Baked ground: tiles of TILE x TILE cells of 0.5 m, only where somebody declared ground. */
+const TILE = 128, TCELL = 0.5, TOFF = 64;
 export const inPoly = (p: readonly P2[], x: number, z: number): boolean => {
   let c = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; }
@@ -120,10 +127,14 @@ const DEPTH = 12;
 export interface BoxOpts { bevel?: number; top?: Mat; bottom?: boolean; aoBase?: number; solid?: SurfaceKind; rx?: number; rz?: number; skipTop?: boolean; skipBack?: boolean }
 export interface ExtrudeOpts { top?: Mat | null; aoBase?: number; aoTop?: number; smooth?: number; uOff?: number; solid?: SurfaceKind; vZero?: number; skip?: (i: number) => boolean; aoRise?: number; /** Window bay width in metres: every long wall gets a whole number of bays. */ bay?: number }
 
+export interface FinishedChunk { variant: VariantId; geometry: THREE.BufferGeometry; massCount: number; fullCount: number; center: THREE.Vector3; far: boolean; /** Silhouette of this 480 m tile, shown instead of its chunks when far away. */ tile: [number, number] | null }
 export class WorldBuilder {
   readonly sinks = new Map<string, Sink>();
   readonly lamps: LampDef[] = [];
   readonly props: PropPlacement[] = [];
+  readonly models: ModelPlacement[] = [];
+  /** The land under everything (terrain.ts). Missing in tests that build one flat district: then the ground is y = 0. */
+  terrain?: Terrain;
   readonly colliderDefs: ColliderDef[] = [];
   readonly anchors: SetPieceAnchor[] = [];
   readonly spawns: Record<string, SpawnPoint> = {};
@@ -266,6 +277,14 @@ export class WorldBuilder {
     }
     if (o.top !== null) this.flat(p, y1, o.top ?? m);
     if (o.solid) this.solidPoly(p, y0, y1, o.solid);
+    if (!this.locked && !this.detail && m.variant === 'world' && (m.kind === Kind.WINDOW ? y1 - y0 > 5 : m.kind === Kind.GLOW ? y0 > 14 : y1 - y0 > 14)) this.silhouette(p, y0, y1, m, vz);
+  }
+  /** Walls only, once more, for the view from far away. */
+  private silhouette(p: readonly P2[], y0: number, y1: number, m: Mat, vz: number): void {
+    const w = this.world(p[0][0], 0, p[0][1]), tx = Math.floor(w.x / FAR_TILE), tz = Math.floor(w.z / FAR_TILE), k = `far|${tx}|${tz}`; let s = this.sinks.get(k); if (!s) this.sinks.set(k, (s = new Sink('world', 200064 + tx, tz)));
+    const n = p.length, thin = m.kind === Kind.GLOW ? Math.max(0, 0.5 - (y1 - y0) / 2) : 0; let u = 0;
+    for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l < 0.4) continue; const nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l, v0 = (y0 - vz) / m.vs, v1 = (y1 - vz) / m.vs, u1 = u + l / m.us;
+      const j = this.vert(s, a[0], y0 - thin, a[1], nx, 0, nz, u, v0, m, 0.8); this.vert(s, b[0], y0 - thin, b[1], nx, 0, nz, u1, v0, m, 0.8); this.vert(s, b[0], y1 + thin, b[1], nx, 0, nz, u1, v1, m, 1); this.vert(s, a[0], y1 + thin, a[1], nx, 0, nz, u, v1, m, 1); this.tri(s, j, j + 1, j + 2); this.tri(s, j, j + 2, j + 3); u = u1; }
   }
   cyl(x: number, y: number, z: number, r: number, h: number, m: Mat, o: { seg?: number; r2?: number; cap?: Mat | false; ao?: number; solid?: SurfaceKind } = {}): void {
     const seg = o.seg ?? 10, r2 = o.r2 ?? r, s = this.sink(m.variant), sl = (r - r2) / Math.max(0.01, h), nl = Math.hypot(1, sl), base = s.n, per = (Math.PI * 2 * r) / m.us, reps = Math.max(1, Math.round(per));
@@ -339,33 +358,41 @@ export class WorldBuilder {
   }
   /** Exact height from the declared patches. Slow; use groundY after bakeGround(). */
   readonly groundExact = (x: number, z: number): number => {
-    const l = this.grid.get((Math.floor(x / GCELL) + 4096) * 8192 + (Math.floor(z / GCELL) + 4096)); if (!l) return 0;
-    let y = 0, over = false;
+    const l = this.grid.get((Math.floor(x / GCELL) + 4096) * 8192 + (Math.floor(z / GCELL) + 4096)); let y = this.terrain ? this.terrain.groundY(x, z) : 0, over = false; if (!l) return y;
     for (let i = 0; i < l.length; i++) { const g = l[i]; if (x < g.minX || x > g.maxX || z < g.minZ || z > g.maxZ || (over && !g.over) || !inPoly(g.pts, x, z)) continue; const h = g.h(x, z); if (g.over && !over) { over = true; y = h; } else if (h > y) y = h; }
     return y;
   };
-  private raster: { d: Float32Array; w: number; h: number; x0: number; z0: number; k: number } | null = null;
-  /** Top of the drivable ground at street level (decks and roofs do not count). One array read once baked. */
+  private tiles: (Float32Array | null)[] | null = null;
+  /** Top of the drivable ground at street level (decks and roofs do not count): land, roads and declared patches. Two array reads once baked. */
   readonly groundY = (x: number, z: number): number => {
-    const r = this.raster; if (!r) return this.groundExact(x, z);
-    const i = Math.floor((x - r.x0) * r.k), j = Math.floor((z - r.z0) * r.k); return i < 0 || j < 0 || i >= r.w || j >= r.h ? 0 : r.d[j * r.w + i];
+    const T = this.tiles; if (!T) return this.groundExact(x, z);
+    const i = Math.floor(x / TCELL) + TOFF * TILE, j = Math.floor(z / TCELL) + TOFF * TILE, a = i >> 7, b = j >> 7, t = a >= 0 && b >= 0 && a < 2 * TOFF && b < 2 * TOFF ? T[b * 2 * TOFF + a] : null;
+    if (t) { const v = t[(j & 127) * TILE + (i & 127)]; if (v === v) return v; } return this.terrain ? this.terrain.groundY(x, z) : 0;
   };
-  /** Paint all patches into a height grid (0.5 m cells for one district, coarser when the map is huge). */
-  bakeGround(b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
-    const cell = Math.max(0.5, Math.max(b.maxX - b.minX, b.maxZ - b.minZ) / 2048), w = Math.ceil((b.maxX - b.minX) / cell), h = Math.ceil((b.maxZ - b.minZ) / cell), d = new Float32Array(w * h), won = new Uint8Array(w * h), xs: number[] = [];
+  /** Paint all patches into 0.5 m height tiles. Cells nobody declared stay NaN and fall through to the land. */
+  bakeGround(_bounds?: unknown): void {
+    const T: (Float32Array | null)[] = new Array(4 * TOFF * TOFF).fill(null), won = new Map<number, Uint8Array>(), xs: number[] = [], land = this.terrain;
     for (const over of [false, true]) for (const g of this.patches) {
-      if (g.over !== over) continue; const j1 = Math.min(h - 1, Math.floor((g.maxZ - b.minZ) / cell)), p = g.pts;
-      for (let j = Math.max(0, Math.floor((g.minZ - b.minZ) / cell)); j <= j1; j++) {
-        const z = b.minZ + (j + 0.5) * cell; xs.length = 0;
+      if (g.over !== over) continue; const p = g.pts;
+      for (let j = Math.floor(g.minZ / TCELL), j1 = Math.floor(g.maxZ / TCELL); j <= j1; j++) {
+        const z = (j + 0.5) * TCELL; xs.length = 0;
         for (let i = 0, k = p.length - 1; i < p.length; k = i++) { const A = p[i], B = p[k]; if (A[1] > z !== B[1] > z) xs.push(((B[0] - A[0]) * (z - A[1])) / (B[1] - A[1]) + A[0]); }
-        xs.sort((m, n) => m - n);
-        for (let q = 0; q + 1 < xs.length; q += 2) for (let i = Math.max(0, Math.ceil((xs[q] - b.minX) / cell - 0.5)), e = Math.min(w - 1, Math.floor((xs[q + 1] - b.minX) / cell - 0.5)); i <= e; i++) {
-          if (!over && g.flat !== null) { const o = j * w + i; if (g.flat > d[o]) d[o] = g.flat; continue; }
-          const o = j * w + i, y = g.h(b.minX + (i + 0.5) * cell, z); if (over && !won[o]) { won[o] = 1; d[o] = y; } else if (y > d[o]) d[o] = y;
+        xs.sort((m, n) => m - n); const J = j + TOFF * TILE, tb = J >> 7; if (tb < 0 || tb >= 2 * TOFF) continue;
+        for (let q = 0; q + 1 < xs.length; q += 2) {
+          let i = Math.ceil(xs[q] / TCELL - 0.5); const e = Math.floor(xs[q + 1] / TCELL - 0.5);
+          while (i <= e) { // one run per tile
+            const I = i + TOFF * TILE, ta = I >> 7, stop = Math.min(e, i + (TILE - 1 - (I & 127))); if (ta < 0 || ta >= 2 * TOFF) { i = stop + 1; continue; }
+            const id = tb * 2 * TOFF + ta; let t = T[id]; if (!t) T[id] = t = new Float32Array(TILE * TILE).fill(NaN); let w = over ? won.get(id) : undefined; if (over && !w) won.set(id, (w = new Uint8Array(TILE * TILE)));
+            for (let o = (J & 127) * TILE + (I & 127); i <= stop; i++, o++) {
+              const x = (i + 0.5) * TCELL, y = g.flat ?? g.h(x, z);
+              if (w) { if (!w[o]) { w[o] = 1; t[o] = y; } else if (y > t[o]) t[o] = y; }
+              else { const old = t[o], low = old === old ? old : land ? land.groundY(x, z) : 0; t[o] = y > low ? y : low; }
+            }
+          }
         }
       }
     }
-    this.raster = { d, w, h, x0: b.minX, z0: b.minZ, k: 1 / cell };
+    this.tiles = T;
   }
 
   // ---------------------------------------------------------------- things
@@ -374,6 +401,14 @@ export class WorldBuilder {
   prop(type: string, x: number, z: number, heading = 0, o: { y?: number; scale?: number; tint?: number } = {}): PropPlacement {
     const w = this.world(x, o.y ?? 0, z), p: PropPlacement = { type, x: w.x, y: o.y === undefined ? this.groundY(w.x, w.z) : w.y, z: w.z, heading: this.headingWorld(heading), scale: o.scale, tint: o.tint };
     this.props.push(p); return p;
+  }
+  /**
+   * A mesh from a model pack (public/assets/map_*.bin, props.bin) as part of the static world. Local coordinates like prop(), y is exact.
+   * Drawn instanced: one draw call per name. `<name>_lo` takes over past about 120 m if the pack has it. Near ones cast shadows and show in
+   * wet roads. tint colours the PAINT parts. No collider: add your own with solid() / hull() / mesh().
+   */
+  model(name: string, x: number, y: number, z: number, heading = 0, o: { scale?: number; tint?: number; roll?: number; pitch?: number } = {}): void {
+    const w = this.world(x, y, z); this.models.push({ name, x: w.x, y: w.y, z: w.z, heading: this.headingWorld(heading), pitch: o.pitch ?? 0, roll: o.roll ?? 0, scale: o.scale ?? 1, tint: o.tint });
   }
   anchor(id: string, x: number, z: number, heading: number, length: number, halfWidth: number): void { const w = this.world(x, 0, z); this.anchors.push({ id, pos: { x: w.x, y: this.groundY(w.x, w.z), z: w.z }, heading: this.headingWorld(heading), length, halfWidth }); }
   spawn(name: string, x: number, z: number, heading: number, y?: number): void { const w = this.world(x, 0, z); this.spawns[name] = { pos: { x: w.x, y: y ?? this.groundY(w.x, w.z), z: w.z }, heading: this.headingWorld(heading) }; }
@@ -395,8 +430,9 @@ export class WorldBuilder {
     }
   }
   /** Geometry per chunk. `massCount` = number of indices to draw when far away (big shapes only). */
-  finish(): { variant: VariantId; geometry: THREE.BufferGeometry; massCount: number; fullCount: number; center: THREE.Vector3; far: boolean }[] {
-    this.tidy(); const out = [];
+  finish(): FinishedChunk[] { return [...this.finishSteps()]; }
+  *finishSteps(): Generator<FinishedChunk> {
+    this.tidy();
     for (const s of this.sinks.values()) {
       if (!s.nm && !s.nd) continue;
       const g = new THREE.BufferGeometry(), n = s.n, idx = n > 65535 ? new Uint32Array(s.nm + s.nd) : new Uint16Array(s.nm + s.nd); idx.set(s.mass.subarray(0, s.nm)); idx.set(s.det.subarray(0, s.nd), s.nm);
@@ -407,24 +443,24 @@ export class WorldBuilder {
       g.setIndex(new THREE.BufferAttribute(idx, 1));
       let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; for (let i = 0; i < pos.length; i += 3) { const x = pos[i], y = pos[i + 1], z = pos[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
       g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)); const c = g.boundingBox.getCenter(new THREE.Vector3()); g.boundingSphere = new THREE.Sphere(c, c.distanceTo(g.boundingBox.max));
-      out.push({ variant: s.variant, geometry: g, massCount: s.nm, fullCount: s.nm + s.nd, center: c, far: s.cx >= 100000 });
+      yield { variant: s.variant, geometry: g, massCount: s.nm, fullCount: s.nm + s.nd, center: c, far: s.cx >= 100000, tile: s.cx >= 200000 ? [s.cx - 200064, s.cz] : null };
     }
-    return out;
   }
   /** Free the working memory. The builder still answers groundY afterwards. */
   release(): void { this.sinks.clear(); shelf.clear(); this.cur = [null, null, null]; }
   /** Create all static colliders on one fixed body. */
-  colliders(ph: IPhysics, layer = 1): number {
-    const R = ph.R, body = ph.world.createRigidBody(R.RigidBodyDesc.fixed()), G = ph.groups(layer, 0xffff);
+  colliders(ph: IPhysics, layer = 1): number { let n = 0; for (const k of this.colliderSteps(ph, layer)) n = k; return n; }
+  *colliderSteps(ph: IPhysics, layer = 1): Generator<number> {
+    let n = 0; const R = ph.R, body = ph.world.createRigidBody(R.RigidBodyDesc.fixed()), G = ph.groups(layer, 0xffff);
     for (const c of this.colliderDefs) {
       let d = null;
       if (c.t === 'box') d = R.ColliderDesc.cuboid(c.hx, c.hy, c.hz).setTranslation(c.x, c.y, c.z).setRotation({ x: c.q[0], y: c.q[1], z: c.q[2], w: c.q[3] });
       else if (c.t === 'hull') d = R.ColliderDesc.convexHull(c.pts);
       else d = R.ColliderDesc.trimesh(c.pts, c.idx, R.TriMeshFlags.FIX_INTERNAL_EDGES);
       if (!d) continue;
-      ph.tag(ph.world.createCollider(d.setCollisionGroups(G).setFriction(c.surface === 'wall' ? 0.25 : 0.7).setRestitution(0.05), body), { kind: 'world', surface: c.surface });
+      ph.tag(ph.world.createCollider(d.setCollisionGroups(G).setFriction(c.surface === 'wall' ? 0.25 : 0.7).setRestitution(0.05), body), { kind: 'world', surface: c.surface }); if (++n % 60 === 0) yield n;
     }
-    return this.colliderDefs.length;
+    yield this.colliderDefs.length;
   }
   /** Hand the recorded props to the destruction module and link lamps to them. */
   placeProps(g: Pick<Game, 'props'>): void {

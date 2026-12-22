@@ -1,5 +1,5 @@
 /**
- * The collectibles of the first district, until the world module hands over its own list as `world.collectibles` (that one wins).
+ * The collectibles of the first district, until the world module hands over a list in `world.data.collectibles` (that one wins; the lead may simply move this list there).
  * Ids are stored in saves: never rename or reuse them. tests/tasks-finds.test.ts checks every place against the real map.
  */
 import type { Collectible } from './collect';

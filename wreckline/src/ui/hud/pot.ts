@@ -15,7 +15,7 @@ export class Pot {
   private tick = el('div', 'ticker'); private tickA: { e: HTMLElement; a: Txt; b: Txt }[] = []; private ti = 0;
   private streak = el('div', 'streak'); private streakTxt: Txt; private streakBar: Bar; private pips: Flag[] = [];
   private fx = el('div', 'bankfx'); private fxA: Txt; private fxB: Txt;
-  private on: Flag; private hot: Flag; private risky: Flag; private rich: Flag; private stOn: Flag; private ready: Flag;
+  private on: Flag; private small = new Flag(this.root, 'mini'); private hot: Flag; private risky: Flag; private rich: Flag; private stOn: Flag; private ready: Flag;
   private shown = 0; private mult = 1; private worth = -1; private hold = 0; private fxLeft = 0;
   /** Set by the HUD: where banked points fly to, in CSS pixels. */
   target: () => { x: number; y: number } = () => ({ x: 700, y: 30 });
@@ -38,6 +38,8 @@ export class Pot {
     // pointerdown, not click: banking is a reflex
     this.btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); punch(this.btn, 0.93, 160); });
   }
+  /** Races and the drive to a crash site have an arrow at the top: the pot moves to the right side and shrinks. */
+  mini(on: boolean): void { this.small.set(on); }
   setKey(k: string | null): void { this.keyTxt.set(k ?? ''); this.key.classList.toggle('off', !k); }
 
   private lastBase = '';

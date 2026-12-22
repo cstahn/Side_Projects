@@ -1,0 +1,44 @@
+/**
+ * The low line: one narrow place under the car for everything that is said in words. A hint, somebody talking, or a short notice, never two at once.
+ * Hints go first; the others wait a moment and are dropped when they are old news.
+ */
+import { Flag, Txt, anim, el } from '../dom';
+import { icon } from '../icons';
+
+interface Msg { a: string; b: string; cls: string; ms: number; color?: string; officer?: boolean; born: number }
+export class Lane {
+  readonly root = el('div', 'lane'); readonly hintBox = el('div', 'hint');
+  private box = el('div', 'say'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag; private a: Txt; private b: Txt; private q: Msg[] = []; private left = 0; private cap = ''; private capOn = false; private color = '';
+  constructor() {
+    const hs = el('span'); this.hintBox.append(this.hK, hs); this.hT = new Txt(hs); this.hKT = new Txt(this.hK); this.hintOn = new Flag(this.hintBox, 'on');
+    const a = el('b'), b = el('span'); this.box.append(icon('helmet'), el('div', 'say-t', a, b)); this.a = new Txt(a); this.b = new Txt(b); this.root.append(this.box, this.hintBox);
+  }
+  hint(text: string | null, key?: string): void {
+    if (!text) { this.hintOn.set(false); return; }
+    this.hT.set(text.toUpperCase()); this.hKT.set(key ?? ''); this.hK.classList.toggle('off', !key);
+    if (this.hintOn.set(true)) { this.stop(); anim(this.hintBox, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
+  }
+  say(a: string, b: string, cls: string, ms: number, color?: string): void {
+    const last = this.q[this.q.length - 1]; if (last && last.a === a && last.b === b) return;
+    if (this.q.length > 2) this.q.shift(); this.q.push({ a, b, cls, ms, color, born: performance.now() });
+  }
+  /** What the safety officer is saying right now; stays until it changes. Empty = quiet. */
+  caption(t: string): void {
+    if (t === this.cap) return; this.cap = t;
+    if (!t) { if (this.capOn) { this.capOn = false; this.stop(); } return; }
+    this.capOn = true; this.left = 1e6; this.show({ a: 'SAFETY OFFICER', b: t, cls: 'talk', ms: 0, officer: true, born: 0 });
+  }
+  private show(m: Msg): void {
+    for (const x of this.box.getAnimations?.() ?? []) x.cancel();
+    this.box.className = `say t-${m.cls}${m.officer ? ' officer' : ''}${m.ms ? '' : ' stay'}`; this.a.set(m.a); this.b.set(m.b); const c = m.color ?? ''; if (c !== this.color) { this.color = c; this.box.style.setProperty('--who', c || 'rgb(var(--heat))'); }
+    if (!m.ms) { anim(this.box, [{ transform: 'translateY(40%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200); return; }
+    const f = Math.min(0.2, 150 / m.ms); anim(this.box, [{ transform: 'translateX(-18px)', opacity: 0 }, { transform: 'none', opacity: 1, offset: f }, { transform: 'none', opacity: 1, offset: 1 - f }, { transform: 'translateX(12px)', opacity: 0 }], m.ms, 'linear', 'both');
+  }
+  private stop(): void { this.left = 0; this.box.classList.remove('stay'); for (const x of this.box.getAnimations?.() ?? []) x.cancel(); }
+  reset(): void { this.q.length = 0; this.cap = ''; this.capOn = false; this.stop(); this.hintOn.set(false); }
+  update(dt: number): void {
+    if (this.left > 0 && !this.capOn && (this.left -= dt) <= 0) this.stop();
+    if (this.left > 0 || this.capOn || this.hintOn.on || !this.q.length) return;
+    const now = performance.now(); let m = this.q.shift(); while (m && now - m.born > 5000) m = this.q.shift(); if (!m) return; this.left = m.ms / 1000; this.show(m);
+  }
+}

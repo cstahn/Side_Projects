@@ -45,7 +45,7 @@ export interface Desk {
  */
 export class Wiring {
   private box = new Gearbox(); private scrape = 0; private others: OtherCar[] = []; private pool: OtherCar[] = []; private cars = new Map<number, { rpm: number; load: number; v: number }>(); private energy = 0.3; private heat = 0;
-  private near: Vehicle[] = []; private P = { x: 0, y: 0, z: 0 }; private F = { x: 0, y: 0, z: -1 }; private still = { x: 0, y: 0, z: 0 }; private slow = false; private cells = 0; private playing = false; private jingleAt = 0; private finished = false; private off: (() => void)[] = []; private dead = 0; private shown = ''; private rev = 0; private demo: EngineState = { rpm: 0.09, load: 0, gear: 0, speed: 0, boost: 0, skid: 0, scrape: 0, air: false, wet: 0 };
+  private near: Vehicle[] = []; private P = { x: 0, y: 0, z: 0 }; private F = { x: 0, y: 0, z: -1 }; private still = { x: 0, y: 0, z: 0 }; private slow = false; private cells = 0; private playing = false; private jingleAt = 0; private finished = false; private off: (() => void)[] = []; private dead = 0; private hornAt = 0; private boostAt = -9; private shown = ''; private rev = 0; private demo: EngineState = { rpm: 0.09, load: 0, gear: 0, speed: 0, boost: 0, skid: 0, scrape: 0, air: false, wet: 0 };
   /** Set by audio.ts when somebody drives these by hand. */
   readonly manual = { engine: -9, others: -9, listener: -9, scale: -9, music: false, energy: -9 };
   constructor(private g: Game, private a: Desk, private eng: () => Engines | null) { this.listen(); }
@@ -75,7 +75,7 @@ export class Wiring {
     on('explosion', (e) => { a.shot(e.radius > 13 || e.power > 16 ? 'explosion_big' : 'explosion', e.pos, clamp(0.55 + e.radius / 26, 0.6, 1.15), 1); this.heat = Math.min(1, this.heat + 0.15); });
     on('nearMiss', (e) => { if (mine(e.v)) a.shot('whoosh_near', e.other.pos, clamp(1.15 - e.gap * 0.2, 0.6, 1.1) * (e.oncoming ? 1.15 : 1), clamp(0.7 + e.v.speed / 110, 0.7, 1.4)); });
     on('land', (e) => { const me = mine(e.v), i = e.impact; if (i < 1.2 && e.airTime < 0.25) return; const hard = i > 9 || e.height > 4.5; a.shot(hard ? 'land_hard' : i > 3 || e.airTime > 0.45 ? 'land' : 'suspension', e.v.pos, (me ? 1 : 0.6) * clamp(0.4 + i / 14, 0.4, 1.1), e.v.def.handling.mass > 2000 ? 0.86 : 1); });
-    on('boostStart', (e) => a.shot('boost_start', e.v.pos, mine(e.v) ? 1 : 0.45, 1));
+    on('boostStart', (e) => { const now = this.g.time?.real ?? 0, me = mine(e.v), since = me ? now - this.boostAt : 9; if (me) this.boostAt = now; a.shot('boost_start', e.v.pos, (me ? 1 : 0.45) * clamp(0.35 + since / 2.5, 0.4, 1), 1); });
     on('setPieceArmed', (e) => { if (e) a.shot('armed', null, 1, 1); });
     on('setPieceFired', (e) => { for (const [n, v, r, d] of giant(e.id).fire) a.shot(n, e.pos, v, r * (e.routeBreaker ? 0.88 : 1), d); this.heat = Math.min(1, this.heat + 0.3); });
     on('setPieceLanded', (e) => { const k = clamp(0.7 + e.power / 40, 0.75, 1.15); a.shot('collapse', e.pos, k, 1); a.shot('explosion', e.pos, 0.6, 0.7); for (const [n, v, r, d] of giant(e.id).land) a.shot(n, e.pos, v * k, r, d); this.heat = 1; });
@@ -88,7 +88,8 @@ export class Wiring {
     on('raceLap', (e) => { if (mine(e.v)) a.shot('lap', null, 1, 1); }); on('raceFinish', (e) => { if (mine(e.v)) { this.finished = true; a.shot(e.place <= 3 ? 'finish_win' : 'finish_lose', null, 1, 1); } });
     on('runStart', () => { this.box.reset(); this.heat = 0; this.cells = 0; this.scrape = 0; this.finished = false; });
     on('thunder', (e) => a.shot(e.dist < 700 ? 'thunder_near' : 'thunder_far', e.pos, clamp(1.1 - e.dist / 3500, 0.35, 1), 1));
-    on('honk', (e) => { const id = e.v.def.id; if (id === 'lastsupper') this.jingle(e.v.pos); else a.shot(TRUCKS.test(id) || e.v.heavy ? 'horn_truck' : e.v.id % 2 ? 'horn_a' : 'horn_b', e.v.pos, 1, 0.94 + (e.v.id % 7) * 0.02); });
+    on('honk', (e) => { const id = e.v.def.id, now = this.g.time?.real ?? 0; if (now < this.hornAt) return; this.hornAt = now + 0.3 + Math.random() * 0.5; // a street full of horns is funny, a wall of them is not
+      if (id === 'lastsupper') this.jingle(e.v.pos); else a.shot(TRUCKS.test(id) || e.v.heavy ? 'horn_truck' : e.v.id % 2 ? 'horn_a' : 'horn_b', e.v.pos, 1, 0.94 + (e.v.id % 7) * 0.02); });
   }
   /** LAST SUPPER plays its tune in time, and in tune, with the music. */
   jingle(pos: V3): void { const now = this.g.time?.real ?? 0; if (now < this.jingleAt) return; const b = this.a.beat(0.5), w = this.a.beat(); this.jingleAt = now + 14 * b; for (const [t, n] of JINGLE) this.a.shot('musicbox', pos, 1, 2 ** (n / 12), w + t * b); }

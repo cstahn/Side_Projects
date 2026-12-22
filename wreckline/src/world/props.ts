@@ -51,7 +51,7 @@ class Batch {
     const cap = Math.max(8, this.cap * 2), old = this.im, g = new THREE.BufferGeometry(), src = this.mesh.geometry; for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); g.setIndex(src.index);
     const F = (this.F = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4)); for (let i = 0; i < cap; i++) { F.array[i * 4] = 1; F.array[i * 4 + 3] = (i * .618) % 1; } g.setAttribute('iFx', F);
     const im = new THREE.InstancedMesh(g, this.draw.near, cap); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; im.frustumCulled = false; im.matrixAutoUpdate = false; im.name = 'near:' + this.mesh.name;
-    const M = im.instanceMatrix.array as Float32Array, C = im.instanceColor.array as Float32Array; if (old) { M.set(this.M); C.set(this.C); this.draw.root.remove(old); old.dispose(); } this.M = M; this.C = C; this.cap = cap; this.im = im; this.draw.root.add(im);
+    const M = im.instanceMatrix.array as Float32Array, C = im.instanceColor.array as Float32Array; if (old) { M.set(this.M); C.set(this.C); this.draw.root.remove(old); old.geometry.dispose(); old.dispose(); } this.M = M; this.C = C; this.cap = cap; this.im = im; this.draw.root.add(im);
   }
   add(mats: Float32Array, tint: Float32Array, i: number): void { if (this.n >= this.cap) this.grow(); const o = this.n * 16, c = this.n * 3, a = i * 16; for (let e = 0; e < 16; e++) this.M[o + e] = mats[a + e]; for (let e = 0; e < 3; e++) this.C[c + e] = tint[i * 3 + e]; this.n++; }
   flush(): void { const im = this.im; if (!im) return; im.count = this.n; im.visible = this.n > 0; if (!this.n) return; for (const [a, w] of [[im.instanceMatrix, 16], [im.instanceColor!, 3]] as const) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * w); a.needsUpdate = true; } }
@@ -451,8 +451,8 @@ export class Props implements IProps {
   private refresh(): void {
     const c = this.camAt, d = this.camDir, l = Math.hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l, old = this.closeList, R = VCELL * .71; let drawn = 0; for (const k of this.kinds) if (k.near) k.near.n = 0;
     for (const v of this.cells) {
-      if (v.dirty) this.merge(v); if (!v.main) continue; const r = Math.max(0, Math.hypot(v.x - c.x, v.z - c.z) - R); let n = v.culls.length; while (n > 0 && v.culls[n - 1] < r) n--; const end = n ? v.ends[n - 1] : 0;
-      if (end !== v.shown) { v.shown = end; v.main.visible = end > 0; v.main.geometry.setDrawRange(0, end); } v.shade!.visible = Math.hypot(v.x - c.x - fx * 34, v.z - c.z - fz * 34) - R < 48; drawn += n; if (r > 42) continue;
+      if (v.dirty) this.merge(v); if (!v.main) continue; const far = Math.hypot(v.x - c.x, v.z - c.z), r = Math.max(0, far - R); let n = v.culls.length; while (n > 0 && v.culls[n - 1] < far - R * .3) n--; const end = n ? v.ends[n - 1] : 0;
+      if (end !== v.shown) { v.shown = end; v.main.visible = end > 0; v.main.geometry.setDrawRange(0, end); } v.shade!.visible = Math.hypot(v.x - c.x - fx * 34, v.z - c.z - fz * 34) - R < 48; if (v.shade!.visible) { let q = v.culls.length; if (r > 22) while (q > 0 && v.culls[q - 1] < 155) q--; v.shade!.geometry.setDrawRange(0, q ? v.ends[q - 1] : 0); } drawn += n; if (r > 42) continue;
       for (const i of v.list) if (!this.close[i]) { const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z; if (x * x + z * z < this.kinds[this.type[i]].lod2) { this.close[i] = 1; old.push(i); this.indices(v, v.main, i, false); } }
     }
     let w = 0; for (let e = 0; e < old.length; e++) {

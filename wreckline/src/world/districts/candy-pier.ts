@@ -1,0 +1,78 @@
+/**
+ * CANDY COAST, the pier: a wooden deck 200 m out to sea with a road loop, a fairground in the middle, room to drive underneath,
+ * and the Long Plank, a boardwalk that leads from its far end back to the beach in the west.
+ * The forecourts left and right of the entrance and the whole Long Plank are set pieces (setpieces/candy.ts): here are only holes and posts.
+ */
+import type { V3 } from '../../core/types';
+import type { Rng } from '../../core/rng';
+import { mat, rect, withMat, type WorldBuilder } from '../builder';
+import { offsetLine, type LaneGraph } from '../lanes';
+import { along, lengthOf, stripe } from '../roads';
+import { line, put } from './furniture';
+import type { Kit } from './kit';
+import { bulbs, Candy, Look, Neo, Neon, pic, Pics, pierLamp, Sweet } from './candy-build';
+import { beachY, DECK, FORECOURT, PIER, PLANK, PLANK_W, SEA_FRONT, WALL_Z, WHEEL } from './candy-plan';
+import { floor } from './candy-ground';
+
+const V = (x: number, y: number, z: number): V3 => ({ x, y, z });
+const { x0, x1, z1 } = PIER, F = SEA_FRONT + 0.14, Y = DECK;
+/** Height of the pier: it lifts a little off the promenade. */
+export const pierY = (z: number): number => (z < WALL_Z ? F : z > 789 ? Y : F + ((Y - F) * (z - WALL_Z)) / (789 - WALL_Z));
+
+export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
+  // ------------------------------------------------------------ the deck
+  const holes = [{ x0: 8, x1: 47, z0: 781.5, z1: 805.5 }, { x0: 73, x1: 112, z0: 781.5, z1: 805.5 }], area = rect(x0, WALL_Z, x1, z1);
+  floor(b, area, (_x, z) => pierY(z), withMat(Sweet.planks, {}), { cell: 24, holes, surface: 'wood' }); b.ground(area, (_x, z) => pierY(z), true);
+  // its edge and what holds it up
+  const under = Y - 0.7; for (const [ax, az, cx, cz] of [[x0, WALL_Z, x0, z1], [x0, z1, x1, z1], [x1, z1, x1, WALL_Z]] as const) { const L = Math.hypot(cx - ax, cz - az), n = Math.ceil(L / 24); for (let i = 0; i < n; i++) { const t = i / n, u = (i + 1) / n, p = [ax + (cx - ax) * t, az + (cz - az) * t, ax + (cx - ax) * u, az + (cz - az) * u]; b.chunkAt(p[0], p[1]); b.wall(p[0], p[1], p[2], p[3], under - 0.2, Y + 0.02, Sweet.timber, 0, 0.5, 1); } }
+  for (let z = WALL_Z; z < z1 - 1; z += 24) { const c = Math.min(z1, z + 24); b.chunkAt(60, z + 12); if (z > 800) b.quad(V(x0, under, z), V(x1, under, z), V(x1, under, c), V(x0, under, c), Sweet.planksDark, 0, 0, 26, 6, 0.45, 0.45); }
+  for (let z = 790; z <= 978; z += 12) { if (z > 812 && z < 836) continue; const gy = Math.max(-5.5, beachY(60, z)) - 0.5; b.chunkAt(60, z); b.beam(x0, under - 0.2, z, x1, under - 0.2, z, 0.4, Sweet.timber); for (let x = x0 + 3; x < x1; x += 17) { b.cyl(x, gy, z, 0.42, under - gy, Sweet.timber, { seg: 6, cap: false, ao: 0.4 }); b.solid(x, (gy + under) / 2, z, 0.4, (under - gy) / 2, 0.4, 'wall'); } }
+  // the lane under the pier: braces, lamps that somebody forgot, two tubes that show the way
+  for (const z of [812, 836]) { b.beam(x0, under - 0.3, z, x1, under - 0.3, z, 0.5, Sweet.timber); b.beam(x0, under - 0.62, z, x1, under - 0.62, z, 0.09, z < 820 ? Neo.pink : Neo.mint); for (let x = x0 + 3; x < x1; x += 17) { const gy = beachY(x, z) - 0.5; b.cyl(x, gy, z, 0.42, under - gy, Sweet.timber, { seg: 6, cap: false, ao: 0.4 }); b.solid(x, (gy + under) / 2, z, 0.4, (under - gy) / 2, 0.4, 'wall'); } }
+  for (let x = x0 + 12; x < x1; x += 21) { b.box(x, under - 0.5, 824, 0.5, 0.2, 0.5, Neo.bulb, { bottom: true }); b.lamp({ x, y: under - 0.8, z: 824, color: Neon.sodium, intensity: 1, radius: 14, halo: 1.3 }); }
+
+  // ------------------------------------------------------------ road marks on the boards
+  for (const s of g.segments) if (s.road === 'cpierw' || s.road === 'cpiere') {
+    const L = offsetLine(s.pts, -s.halfWidth + 0.2), R = offsetLine(s.pts, s.halfWidth - 0.2), m = withMat(Sweet.planks, { col: 0x51444c, col2: 0x3a3038, gloss: 0.4 });
+    for (let i = 0; i + 1 < L.length; i += 6) { const k = Math.min(L.length - 1, i + 6), up = (p: V3): V3 => V(p.x, p.y + 0.018, p.z); b.chunkAt(L[i].x, L[i].z); b.strip(L.slice(i, k + 1).map(up), R.slice(i, k + 1).map(up), m); }
+    const T = lengthOf(s.pts); for (const k of [-1, 1]) stripe(b, s.pts.map((p) => V(p.x, p.y + 0.012, p.z)), k * (s.halfWidth - 0.5), 0, T, 0.16, Look.paintWhite); for (let q = 4; q + 3 < T; q += 8) stripe(b, s.pts.map((p) => V(p.x, p.y + 0.012, p.z)), 0, q, q + 3, 0.14, Look.paintYellow);
+  }
+  // ------------------------------------------------------------ railings with bulbs, open where the Long Plank begins and at the wheel's way out
+  const rail = (ax: number, az: number, cx: number, cz: number) => {
+    const L = Math.hypot(cx - ax, cz - az), n = Math.max(1, Math.round(L / 24)), h = Math.atan2(-(cx - ax), -(cz - az)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, l = L / n; b.at(ax + (cx - ax) * t, pierY(az + (cz - az) * t), az + (cz - az) * t, h, () => { for (const y of [0.55, 1.1]) b.beam(0, y, -l / 2, 0, y, l / 2, y > 1 ? 0.14 : 0.09, Sweet.white); b.det(() => { for (let z = -l / 2 + 1; z < l / 2; z += 2.4) b.box(0, 0, z, 0.13, 1.1, 0.13, Sweet.white, { skipTop: true }); }); bulbs(b, [V(0, 1.34, -l / 2 + 0.6), V(0, 1.34, l / 2)], 2.4, 0.16, [Neo.bulb, Neo.cream]); b.solid(0, 0.7, 0, 0.15, 0.7, l / 2, 'wall'); }); }
+  };
+  rail(x0, 789, x0, 936); rail(x0, 952, x0, z1); rail(x0, z1, x1, z1); rail(x1, z1, x1, 858); rail(x1, 842, x1, 789); line(b, 'fence_wood', x1, 844, x1, 856, 2.6, Math.PI / 2, { y: Y });
+  for (const [x, z] of [[x0 + 0.6, 830], [x0 + 0.6, 870], [x0 + 0.6, 910], [x0 + 0.6, 966], [x1 - 0.6, 826], [x1 - 0.6, 876], [x1 - 0.6, 916], [x1 - 0.6, 960], [38, z1 - 0.6], [82, z1 - 0.6]] as const) pierLamp(b, x, Y, z);
+  for (const x of [51.2, 68.8]) for (const z of [779, 792, 804]) pierLamp(b, x, pierY(z), z);
+
+  // ------------------------------------------------------------ entrance
+  const gy = pierY(780); b.model('cc_gate', 60, gy, 780, 0); for (const s of [-1, 1]) b.solid(60 + s * 10.2, gy + 5, 780, 1.5, 5, 1.5, 'wall'); kit.letters('THE PIERLESS PIER', 60, gy + 8.35, 779.6, 0, 0.98, Neo.pink, { thick: 0.09 }); kit.letters('SORRY YOU LEFT', 60, gy + 8.35, 780.4, Math.PI, 0.98, Neo.mint, { thick: 0.09 });
+  for (const x of [54, 66]) b.lamp({ x, y: gy + 7, z: 779, color: Candy.bulb, intensity: 1.2, radius: 15, halo: 0 });
+
+  // ------------------------------------------------------------ the fairground, inside the loop
+  b.anchor('wheel-candy', WHEEL.x, WHEEL.z, -Math.PI / 2, 60, 8); b.anchors[b.anchors.length - 1].pos.y = Y;
+  b.model('cc_legs', WHEEL.x, Y, WHEEL.z, Math.PI / 2); for (const [x, c] of [[-9, Candy.pink], [9, Candy.mint]] as const) b.lamp({ x: WHEEL.x + x, y: Y + 6, z: WHEEL.z - 8, color: c, intensity: 0.9, radius: 17, halo: 0 });
+  const ride = (name: string, x: number, z: number, rad: number, c: number, h = 0) => { b.model(name, x, Y, z, h); b.solid(x, Y + 3, z, rad * 0.72, 3.4, rad * 0.72, 'wall'); b.at(x, Y + 3, z, Math.PI / 4, () => b.solid(0, 0, 0, rad * 0.72, 3.4, rad * 0.72, 'wall')); b.lamp({ x, y: Y + 4, z: z - rad, color: c, intensity: 1.1, radius: rad + 11, halo: 0 }); b.lamp({ x, y: Y + 4, z: z + rad, color: c, intensity: 0.8, radius: rad + 9, halo: 0 }); };
+  ride('cc_helter', 42, 890, 4.2, 0xffb070); ride('cc_carousel', 78, 894, 6.4, Candy.bulb); ride('cc_swing', 48, 922, 2.6, Candy.mint);
+  // arcade: two rows of open fronts, back to back, with a lane through the middle of the island
+  for (const [x, z, h, name, hue] of [[76, 922, Math.PI / 2, 'TILT', 'pink'], [76, 940, Math.PI / 2, 'HOOK A DUCT', 'mint'], [40, 942, -Math.PI / 2, 'CLAW AND ORDER', 'bulb']] as const) b.at(x, Y, z, h, () => {
+    const w = 15, d = 9; b.box(0, 0, 0, w, 4.6, d, mat(0x5a3a5c, { layer: 11, m: 3, col2: 0x3a2444, gloss: 0.25 }), { top: Look.roof, solid: 'wall', aoBase: 0.5 }); b.wall(w / 2 - 0.4, -d / 2 - 0.02, -w / 2 + 0.4, -d / 2 - 0.02, 0.2, 3.2, mat(0x2a1a38, { kind: 7, glow: 0.06 })); for (let i = 0; i < 6; i++) { const q = w / 2 - 1.5 - i * 2.4; b.box(q, 0.1, -d / 2 - 0.3, 1, 1.9, 0.7, mat([0xc83a6a, 0x3a8ab8, 0xc88a2a][i % 3], { gloss: 0.4 })); b.wall(q + 0.36, -d / 2 - 0.67, q - 0.36, -d / 2 - 0.67, 1.05, 1.7, mat([0xffc8e0, 0xb8f0ff, 0xffe8b0][i % 3], { kind: 7, glow: 0.3 })); }
+    b.box(0, 3.3, -d / 2 - 0.9, w + 0.6, 1.6, 1.8, mat(0x2c1a3c, { gloss: 0.4 }), { bottom: true }); kit.letters(name, 0, 3.6, -d / 2 - 1.86, 0, Math.min(1.05, 13 / (name.length * 0.9)), Neo[hue], { thick: 0.09 }); bulbs(b, [V(w / 2 + 0.3, 3.3, -d / 2 - 1.85), V(-w / 2 - 0.3, 3.3, -d / 2 - 1.85), V(-w / 2 - 0.3, 4.9, -d / 2 - 1.85), V(w / 2 + 0.3, 4.9, -d / 2 - 1.85), V(w / 2 + 0.3, 3.3, -d / 2 - 1.85)], 0.8, 0.16, [Neo.bulb, Neo[hue]], 9); b.lamp({ x: 0, y: 2.6, z: -d / 2 - 3, color: 0xffc090, intensity: 1.1, radius: 12, halo: 0 });
+  });
+  // the last word, readable from the ring road
+  b.at(60, Y, z1 - 1.4, 0, () => { kit.letters('THE END', 0, 5.2, 0, 0, 4.6, Neo.pink, { thick: 0.26 }); b.beam(14, 4.7, 0.2, -14, 4.7, 0.2, 0.22, Look.metal); b.beam(14, 8, 0.24, -14, 8, 0.24, 0.16, Look.metal); for (const x of [-13, -4.5, 4.5, 13]) { b.beam(x, 0, 0.4, x, 9.6, 0.4, 0.24, Look.metal); b.beam(x, 6, 0.4, x, 0, 1.2, 0.16, Look.metal); } kit.letters('MIND THE SEA', 0, 3.2, 0, 0, 1, Neo.bulb, { thick: 0.08 }); b.lamp({ x: 0, y: 5, z: -5, color: Candy.pink, intensity: 0.9, radius: 20, halo: 0 }); });
+  for (const [a, c] of [[[52, 812], [38, 840]], [[68, 812], [82, 840]], [[42, 874], [78, 878]], [[36, 906], [84, 906]], [[44, 934], [72, 930]], [[46, 954], [72, 952]]] as const) kit.cable(V(a[0], Y + 7.5, a[1]), V(c[0], Y + 7.5, c[1]), 1.6, { lanterns: 8, hues: ['warm', 'pink', 'warm', 'amber'] });
+  // things to drive through
+  const T: [string, number, number, number][] = [['kiosk', 52, 826, 0.3], ['kiosk', 68, 826, -0.3], ['noodle_stall', 36, 868, Math.PI / 2], ['fruit_stall', 36, 876, Math.PI / 2], ['noodle_stall', 86, 868, -Math.PI / 2], ['fruit_stall', 86, 876, -Math.PI / 2], ['fruit_stall', 62, 906, 0.1], ['noodle_stall', 58, 936, 0], ['table_umbrella', 58, 878, 0], ['table_umbrella', 64, 880, 1], ['cafe_chair', 59.6, 878, 1.6], ['cafe_chair', 56.4, 878.4, 4.6], ['cafe_chair', 65.6, 880.5, 1.8], ['dodgem', 56, 916, 0.4], ['dodgem', 60, 919, 2.2], ['dodgem', 64, 914, 4.1], ['vending_machine', 50, 906, 0], ['bin', 47, 868, 0], ['bin', 73, 868, 0], ['bench', 47, 872, -1.57], ['bench', 73, 872, 1.57], ['swan', 52, 948, 0.8], ['swan', 56, 951, 1.2], ['swan', 61, 949, 0.5], ['generator', 84, 930, 0.2], ['crate', 60, 956, 0.2], ['crate', 61.4, 956.3, 0.4], ['crate', 60.6, 954.7, 0], ['neon_sign_post', 52, 860, 0.2], ['neon_sign_post', 68, 860, -0.2], ['barrel', 88, 934, 0], ['barrel', 89, 935, 0], ['planter', 44, 834, 0], ['planter', 76, 834, 0]];
+  for (const [t, x, z, h] of T) put(b, t, x, z, h, { y: Y }); for (const z of [828, 846, 884, 902, 926]) { put(b, 'bench', 9.4, z, -Math.PI / 2, { y: Y }); put(b, 'bench', 110.6, z + 4, Math.PI / 2, { y: Y }); }
+
+  // ------------------------------------------------------------ set pieces: forecourts and the Long Plank (sections stand in setpieces/candy.ts)
+  b.anchor('boardwalk-forecourt', 60, 796, Math.PI, 30, 50); b.anchors[b.anchors.length - 1].pos.y = Y; b.anchor('boardwalk-plank', PLANK[3].x, PLANK[3].z, 0, 200, 8); b.anchors[b.anchors.length - 1].pos.y = Y;
+  for (const [x, z] of FORECOURT) if (z > 790 && z < 800) for (const s of [-5, 5]) { const y = beachY(x, z); b.cyl(x + s, y - 0.5, z, 0.3, Y - y - 0.6, Sweet.timber, { seg: 6, cap: false }); }
+  const L = lengthOf(PLANK); for (let q = 4; q < L - 20; q += 16) { const { p, d } = along(PLANK, q), y = Math.max(-6, beachY(p.x, p.z)) - 0.5; b.chunkAt(p.x, p.z); if (p.y - y < 1.4) continue; for (const s of [-1, 1]) b.cyl(p.x - d.z * s * (PLANK_W - 1), y, p.z + d.x * s * (PLANK_W - 1), 0.32, p.y - 0.95 - y, Sweet.timber, { seg: 6, cap: false }); b.beam(p.x - d.z * PLANK_W, p.y - 1.1, p.z + d.x * PLANK_W, p.x + d.z * PLANK_W, p.y - 1.1, p.z - d.x * PLANK_W, 0.3, Sweet.timber); }
+  { const l = PLANK.map((p) => p), A = offsetLine(l, -PLANK_W), C = offsetLine(l, PLANK_W); for (let i = 0; i + 1 < l.length; i++) { const a = l[i], c = l[i + 1], dx = c.x - a.x, dz = c.z - a.z, q = dx * dx + dz * dz; b.ground([[A[i].x, A[i].z], [C[i].x, C[i].z], [C[i + 1].x, C[i + 1].z], [A[i + 1].x, A[i + 1].z]], (x, z) => a.y + (c.y - a.y) * Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / q)), true); } }
+  b.at(2, Y, 944.5, Math.PI / 2 - 0.3, () => { for (const x of [-7.4, 7.4]) b.box(x, 0, 0, 0.5, 5.4, 0.5, Sweet.white, { solid: 'wall' }); b.box(0, 4.6, 0, 15.3, 1.5, 0.4, mat(0x2c1a3c, { gloss: 0.4 }), { bottom: true }); kit.letters('THE LONG PLANK', 0, 4.95, -0.26, 0, 0.8, Neo.mint, { thick: 0.07 }); kit.letters('YOU MADE IT', 0, 4.95, 0.26, Math.PI, 0.8, Neo.bulb, { thick: 0.07 }); b.lamp({ x: 0, y: 4.2, z: -2, color: Candy.mint, intensity: 1, radius: 13, halo: 0 }); });
+  // boats at the moorings
+  for (const [x, z, h] of [[-18, 978, 0.7], [142, 934, 2.4], [176, 958, 1.2], [134, 976, -0.5], [-60, 962, 2], [230, 930, 0.3], [-130, 930, 1.1]] as const) { b.model('cc_trawler', x, -2.05, z, h, { roll: 0.03 }); b.lamp({ x, y: 4.8, z, color: Candy.bulb, intensity: 0.5, radius: 10, halo: 2.2 }); }
+  void r; void pic; void Pics;
+}

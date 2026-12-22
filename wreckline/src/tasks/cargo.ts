@@ -41,7 +41,7 @@ export class Cargo extends Job {
     const g = this.g, v = this.me, V = this.view;
     if (this.phase === 'drop') { this.u += dt / 0.55; if (this.u >= 1) { this.phase = 'carry'; g.fx?.shake(0.35, v.pos); g.fx?.burst('dust', onCar(v, 0, roofOf(v), 0, 1, this.p), { power: 0.6 }); g.audio?.play('crate', { pos: v.pos }); } return null; }
     if (this.phase === 'fly') {
-      this.u += dt / this.flight; lerpV(this.pos, this.from, this.door, Math.min(1, this.u)); this.pos.y += Math.sin(Math.min(1, this.u) * Math.PI) * (2 + this.flight * 3) + 1.2; this.spin += dt * 9; V.timeLeft += dt;
+      this.u += dt / this.flight; lerpV(this.pos, this.from, this.door, Math.min(1, this.u)); this.pos.y += Math.sin(Math.min(1, this.u) * Math.PI) * (1.5 + this.flight * 5) + 1.2; this.spin += dt * 9; V.timeLeft += dt;
       return this.u >= 1 ? this.boom() : null;
     }
     const d = this.near(this.door); V.progress = clamp(V.goal - d, 0, V.goal);
@@ -61,7 +61,7 @@ export class Cargo extends Job {
   }
   private boosted = false;
   private toss(v: Vehicle, d: number, boosted: boolean): null {
-    onCar(v, 0, roofOf(v), 0, 1, this.from); this.phase = 'fly'; this.u = 0; this.flight = clamp(d / 52, 0.4, 1.25); this.boosted = boosted; this.view.hint = boosted ? 'Express delivery!' : 'Close enough.'; this.g.audio?.play('whoosh', { pos: v.pos }); return null;
+    onCar(v, 0, roofOf(v), 0, 1, this.from); this.phase = 'fly'; this.u = 0; this.flight = clamp(d / 95, 0.28, 0.7); /* it must land while the doors are still in front of you */ this.boosted = boosted; this.view.hint = boosted ? 'Express delivery!' : 'Close enough.'; this.g.audio?.play('whoosh', { pos: v.pos }); return null;
   }
   private boom(): Finish {
     const g = this.g, D = this.door, n = this.n, big = this.boosted, p = this.p; this.phase = 'done'; p.x = D.x + n.x * 2; p.y = D.y + 1.4; p.z = D.z + n.z * 2;
@@ -83,9 +83,9 @@ export class Cargo extends Job {
   override crashed(): void { if (this.phase === 'carry' || this.phase === 'drop') this.burst = true; if (this.phase === 'drop') this.phase = 'carry'; }
   override draw(alpha: number, dt: number): void {
     const v = this.me, K = this.k.gear, pulse = 0.5 + 0.5 * Math.sin(this.t * (6 + 16 * (1 - clamp(this.view.timeLeft / this.fuse, 0, 1)))); if (this.phase === 'done') return;
-    K.beacon(this.door, Tint.target, this.hot ? 1.25 : 1); K.pool(this.door, 9, Tint.target, 0.35 + 0.25 * pulse);
-    if (this.phase === 'fly') { this.q.y = Math.sin(this.spin / 2); this.q.w = Math.cos(this.spin / 2); K.put('crate', this.pos, this.q, 0.9); K.halo(this.pos, Tint.danger, 4, 1.4, 0.6); return; }
+    K.beacon(this.door, Tint.target, this.hot ? 1.25 : 1); K.pool(this.door, 8, Tint.target, 0.22 + 0.15 * pulse);
+    if (this.phase === 'fly') { this.q.y = Math.sin(this.spin / 2); this.q.w = Math.cos(this.spin / 2); K.put('crate', this.pos, this.q, 0.9); K.halo(this.pos, Tint.danger, 2, 1, 0.6); return; }
     const drop = this.phase === 'drop' ? (1 - Math.min(1, this.u)) ** 2 * 13 : 0; this.swayX += (clamp(-v.latSpeed * 0.03, -0.12, 0.12) - this.swayX) * Math.min(1, dt * 7); this.swayZ += (clamp(v.input.brake * 0.1 - v.input.throttle * 0.04, -0.1, 0.1) - this.swayZ) * Math.min(1, dt * 7);
-    onCar(v, this.swayX, roofOf(v) + drop, 0.15 - this.swayZ, alpha, this.p); K.put('crate', this.p, v.rot, 0.78 + 0.03 * pulse); K.halo(this.p, Tint.danger, 2 + pulse * 1.4, 0.5 + pulse, 0.95);
+    onCar(v, this.swayX, roofOf(v) + drop, 0.15 - this.swayZ, alpha, this.p); K.put('crate', this.p, v.rot, 0.78 + 0.03 * pulse); K.halo(this.p, Tint.danger, 1.1 + pulse * 0.7, 0.35 + 0.5 * pulse, 0.95);
   }
 }

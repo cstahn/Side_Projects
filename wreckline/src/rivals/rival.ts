@@ -14,6 +14,8 @@ import { Gear, Pilot } from './pilot';
 import type { Field, Racer } from './field';
 import { Bowl } from './bowl';
 import { Cruise } from './cruise';
+import type { Way } from './open';
+import { SHOT, type Car } from '../vehicle/sim';
 
 /** Another car, in road terms: how far ahead, how far across, how fast along and across. */
 export interface Seen { v: Vehicle; racer: Racer | null; id: ActorId; ds: number; side: number; vs: number; vl: number; hl: number; hw: number; /** how bad it would be to hit it */ w: number; since: number; bulk: boolean }
@@ -22,7 +24,8 @@ const near: Vehicle[] = [], RULER = new Ruler(), back = { x: 0, y: 0, z: 0 };
 
 export class Rival implements RivalInfo, Racer {
   readonly key: string; readonly name: string; readonly tag: string; readonly color: number;
-  vehicle!: Vehicle; at!: Where; place = 1; lap = 1; progress = 0; grudge = 0; finished = false; finishT = 0; order = 0;
+  vehicle!: Vehicle; at!: Where; place = 1; lap = 1; progress = 0; grudge = 0; finished = false; finishT = 0; /** the lap it is on, counted here (the race rules also write `lap`) */ round = 1;
+  /** Open race: the way it has chosen. */ way: Way | null = null;
   /** Simulated unbanked chain and banked points, so rivals have something to lose too. */ pot = 0; mult = 1; potT = 0; score = 0;
   /** Seconds since it came back; nobody attacks it and it attacks nobody. */ fresh = 0; down = 0;
   readonly book: GrudgeBook; readonly pilot = new Pilot(); readonly fight: Fight; readonly bowl: Bowl; readonly cruise: Cruise;
@@ -32,7 +35,8 @@ export class Rival implements RivalInfo, Racer {
   private riskT = 99; private riskBy: Seen | null = null; private wall = 0; private wallT = 0;
   // ---- plan
   /** Metres of road before the next braking zone, and to the next corner. */ straight = 0; toCorner = 999; /** which way the next corner goes, + = right, 0 = none near */ turnsTo = 0; wantBoost = false; /** the one the Accountant is after */ audit: ActorId = 0;
-  private lines = new Map<Strip, Line>(); private corner: Corner | null = null; private out = 9; private slipNow: Mistake | null = null; private slipT = 0; private chosen = -1; private chosenLap = -1; private boosting = 0; private noBoost = 0;
+  private lines = new Map<Strip, Line>(); private corner: Corner | null = null; private out = 9; private slipNow: Mistake | null = null; private slipT = 0; private chosen = -1; private chosenLap = -9999; private cut0 = 0; private cut1 = 0; private boosting = 0; private noBoost = 0;
+  private cutIn: unknown = null; private lostT = 0;
   private tow = 0; private sling = 0; private panic = 0; private launch = 0; private form = 1; private waited = 0; private rayI = 0; private lift = 0; private airPeak = 0; private spinT = 0; private lastPlace = 9;
 
   constructor(readonly f: Field, readonly d: Driver, readonly id: ActorId, readonly seat: number) {
@@ -41,12 +45,12 @@ export class Rival implements RivalInfo, Racer {
   get v(): Vehicle { return this.vehicle; } get rival(): Rival { return this; }
 
   begin(v: Vehicle): void {
-    const r = this.f.g.rng; this.vehicle = v; this.finished = false; this.finishT = 0; this.pot = 0; this.mult = 1; this.score = 0; this.fresh = 0; this.down = 0; this.book.clear(); this.form = r.range(0.985, 1.012); this.launch = this.d.skill.react * this.f.level.react * r.range(0.6, 1.6); this.lines.clear();
-    const s = this.stats; s.mistakes = s.attacks = s.landed = s.revenge = s.avenged = s.wrecks = s.wrecked = s.resets = s.stuck = s.shortcuts = 0; s.kinds = {}; s.laps.length = 0; this.audit = 0; this.chosen = this.chosenLap = -1; this.waited = 0;
-    this.pilot.reset(); this.pilot.phase(r.range(0, 40)); this.fight.reset(); this.calm(); this.bowl.reset(); this.cruise.reset();
+    const r = this.f.g.rng; this.vehicle = v; this.finished = false; this.finishT = 0; this.round = this.lap = 1; this.pot = 0; this.mult = 1; this.score = 0; this.fresh = 0; this.down = 0; this.book.clear(); this.form = r.range(0.985, 1.012); this.launch = this.d.skill.react * this.f.level.react * r.range(0.6, 1.6); this.lines.clear();
+    const s = this.stats; s.mistakes = s.attacks = s.landed = s.revenge = s.avenged = s.wrecks = s.wrecked = s.resets = s.stuck = s.shortcuts = 0; s.kinds = {}; s.laps.length = 0; this.audit = 0; this.chosen = -1; this.chosenLap = -9999; this.waited = 0;
+    this.pilot.reset(); this.pilot.phase(r.range(0, 40)); this.fight.reset(); this.calm(); this.bowl.reset(); this.cruise.reset(); this.way = null; this.cutIn = null; this.lostT = 0;
   }
   /** Forget the moment (after a respawn), keep the grudges. */
-  calm(): void { this.corner = null; this.slipNow = null; this.slipT = 0; this.panic = 0; this.sling = this.tow = 0; this.boosting = 0; this.noBoost = 0; this.wantBoost = false; this.out = 9; this.n = 0; this.wallT = 0; this.lift = 0; this.spinT = 0; this.skill(); }
+  calm(): void { this.chosen = -1; this.corner = null; this.slipNow = null; this.slipT = 0; this.panic = 0; this.sling = this.tow = 0; this.boosting = 0; this.noBoost = 0; this.wantBoost = false; this.out = 9; this.n = 0; this.wallT = 0; this.lift = 0; this.spinT = 0; this.skill(); }
   private skill(): void { const p = this.pilot, k = this.d.skill, t = this.f.level, cross = this.fight?.on && this.fight.why !== 'sport' ? 1.08 : 1; /* nothing sharpens the mind like a grudge */ p.grip = Math.min(1.02, k.corner * t.corner * this.form * cross); p.brakes = Math.min(1.06, k.brake * t.brake * cross); p.pace = Math.min(1, k.pace * t.pace); p.over = 0; p.shiftRate = 5.5; }
   /** Its own version of the racing line on this strip. Worked out once per strip. */
   lineOn(S: Strip): Line { let l = this.lines.get(S); if (!l) this.lines.set(S, (l = new Line(S, this.d.skill.line, this.d.skill.hug))); return l; }
@@ -70,8 +74,28 @@ export class Rival implements RivalInfo, Racer {
     if (!f.running) { const I = v.input; I.steer = 0; I.brake = f.waiting ? 1 : 0; I.throttle = 0; I.boost = I.drift = false; return; }
     if (this.launch > 0) { this.launch -= dt; v.input.throttle = 0; return; }
     if (f.mode === 'arena') { this.bowl.step(dt, think); return; }
-    if (f.mode === 'roam') { this.cruise.step(dt, think); return; } if (!this.at || !f.track) return;
+    if (f.mode === 'roam') { this.cruise.step(dt, think); return; } if (f.open) { this.across(dt, think); return; } if (!this.at || !f.track) return;
     this.along(dt, think);
+  }
+  /** For the chauffeur: no lights, no waiting, just drive. */ drive(dt: number, think: boolean): void { this.book.tick(dt); this.across(dt, think); }
+  /** An open race: keep the way up to date, then drive it like any other strip. */
+  private across(dt: number, think: boolean): void {
+    const w = this.way, v = this.vehicle; if (this.finished || !w) { this.cruise.want = 24; this.cruise.step(dt, think); return; }
+    if (w.update(v, dt, this.f.mayPlan)) this.onto(w); if (!w.strip || !w.at || !this.at) { v.input.throttle = 0.5; v.input.brake = 0; v.input.steer = 0; if ((this.lostT += dt) > 2.5) { this.lostT = 0; this.f.hopeless(this); } return; } this.lostT = 0;
+    if (this.at !== w.at) this.onto(w); this.byways(); this.along(dt, think);
+  }
+  /** The strip under the wheels was replaced. When it only grew, what the driver had in mind for the next corner stays. */
+  onto(w: Way): void {
+    const p = this.pilot, S = w.strip!, a = w.at!, keep = w.shifted >= 0 && this.at?.strip !== undefined, was = this.corner; this.at = a; this.lines.clear(); p.line = this.lineOn(S); p.at = a;
+    if (!keep) { this.corner = null; p.slide = null; this.slipNow = null; this.skill(); p.shift = clamp(a.side - S.read(p.line.side, a.s), -14, 14); return; }
+    if (was) { let near: Corner | null = null, bd = 14; for (const c of p.line.corners) { const d = Math.abs(c.apex - (was.apex - w.shifted)); if (d < bd && c.dir === was.dir) { bd = d; near = c; } } this.corner = near; if (p.slide) p.slide = near; }
+  }
+  /** Going down an alley or over a roof: now and then somebody gets the entrance wrong. */
+  private byways(): void {
+    const w = this.way!, s = w.at!.s, p = this.pilot; let next: Way['cuts'][number] | null = null; for (const c of w.cuts) if (c.s1 > s && c.s0 < s + 80) { next = c; break; }
+    if (!next) { if (this.cutIn) { this.cutIn = null; if (this.slipNow === 'missShortcut') { this.slipNow = null; p.over = 0; this.skill(); } } return; }
+    if (this.cutIn !== next.cut && s < next.s0) { this.cutIn = next.cut; this.stats.shortcuts++; this.speak('shortcut'); const m = this.d.slip.missShortcut, r = this.f.g.rng; if (m && r.chance(m * Math.min(1.3, this.f.level.slip))) { this.slip('missShortcut'); this.lift = (r.chance(0.5) ? 1 : -1) * r.range(2.4, 3.8); p.brakes *= 1.25; } }
+    if (this.slipNow === 'missShortcut') { const k = s - next.s0; p.over = k > -26 && k < 14 ? this.lift : 0; if (k > 34) { this.slipNow = null; p.over = 0; this.skill(); this.speak('oops'); } }
   }
   /** Driving along a strip: the race course, or a street in free roam. */
   along(dt: number, think: boolean, cap = 1e3): void {
@@ -79,7 +103,7 @@ export class Rival implements RivalInfo, Racer {
     if (this.at.off && this.at.offT > 0.2) { // thrown off the road: head back to it, a little further on
       const S = this.at.strip; S.place(this.at.s + 14, clamp(this.at.side, -S.read(S.half, this.at.s) + 3, S.read(S.half, this.at.s) - 3), back); if (this.fight.on) this.fight.stop(3); p.seek(v, dt, back.x, back.z, 16, 1); if (this.at.offT > 5 || p.tries > 2) this.f.hopeless(this); return;
     }
-    if (think) { this.look(); this.corners(dt * 5); if (this.f.mode === 'race' && !this.finished) this.shortcut(); this.hunt(dt * 5); if (!this.fight.on) this.fight.choose(this.A, this.n, dt * 5); this.plan(dt * 5, cap); }
+    if (think) { this.look(); this.corners(dt * 5); if (this.f.track && this.f.mode === 'race' && !this.finished) this.shortcut(); this.hunt(dt * 5); if (!this.fight.on) this.fight.choose(this.A, this.n, dt * 5); this.plan(dt * 5, cap); }
     if (this.fight.on) this.fight.run(dt); this.feel(dt);
     if (this.panic > 0) { this.panic -= dt; p.stamp = this.panic > 0.55; p.shiftT = Math.sin(this.panic * 14) * 3.2; p.shiftRate = 12; }
     this.air(dt); p.boost = this.wantBoost && this.panic <= 0 && this.noBoost <= 0; if (this.noBoost > 0) this.noBoost -= dt;
@@ -93,7 +117,7 @@ export class Rival implements RivalInfo, Racer {
     const f = this.f, v = this.vehicle, T = f.track ?? RULER, S = this.at.strip, s0 = this.at.s, now = f.clock, old = this.A, was = this.n, buf = this.B, reach = clamp(45 + v.speed * 1.9, 60, 165), tx = S.read(S.tx, s0), tz = S.read(S.tz, s0), half0 = S.half; let n = 0;
     f.g.vehicles.nearby(v.pos, reach, near); const care = this.d.care;
     for (let i = 0; i < near.length && n < MAXSEEN; i++) {
-      const o = near[i]; if (o === v) continue; const ox = o.pos.x - v.pos.x, oz = o.pos.z - v.pos.z, al = ox * tx + oz * tz; if (al < (o.kind === 'traffic' ? -8 : -45) || Math.abs(o.pos.y - v.pos.y) > 6 + al * 0.12) continue;
+      const o = near[i]; if (o === v || o.id === v.id) continue; const ox = o.pos.x - v.pos.x, oz = o.pos.z - v.pos.z, al = ox * tx + oz * tz; if (al < (o.kind === 'traffic' ? -8 : -45) || Math.abs(o.pos.y - v.pos.y) > 6 + al * 0.12) continue;
       let p = T.project(S, o.pos.x, o.pos.z, s0 + al); if (p.err > 1.5 || Math.abs(p.side) > 40) p = T.scan(S, o.pos.x, o.pos.z, s0 - 20, s0 + reach);
       if (Math.abs(p.side) > S.read(half0, p.s) + 5) continue; const ds = this.delta(p.s - s0); if (ds > reach) continue;
       const q = buf[n++], a = S.read(S.tx, p.s), b = S.read(S.tz, p.s), c = Math.min(1, Math.abs(o.fwd.x * a + o.fwd.z * b)), sn = Math.sqrt(1 - c * c), hz = o.def.half.z * o.mods.scale, hx = o.def.half.x * o.mods.scale;
@@ -149,7 +173,7 @@ export class Rival implements RivalInfo, Racer {
 
   /** When to press the button. Everybody has the same bar; they just spend it differently. */
   private gas(dt: number, blocked: boolean): void {
-    const v = this.vehicle, d = this.d, tier = this.f.level, str = this.straight, b = v.boost; if (this.fight.on) return; this.boosting -= dt; this.wantBoost = false; const clear = !blocked && this.riskT > 1.4;
+    const v = this.vehicle, d = this.d, tier = this.f.level, str = this.straight, b = v.boost; if (this.fight.on) return; this.boosting -= dt; this.wantBoost = false; const clear = !blocked && this.riskT > 1.4; if ((v as Car).shotMode) { this.shoot(clear, str); return; }
     if (this.finished || b < 0.04 || !clear || (str < 34 && d.boost !== 'now')) { this.boosting = 0; return; }
     if (this.boosting > 0) { this.wantBoost = true; return; } let go = false;
     switch (d.boost) {
@@ -161,6 +185,19 @@ export class Rival implements RivalInfo, Racer {
       case 'hunt': go = b > 0.4 && str > 80; break;
     }
     if (go) { if (this.f.g.rng.chance(tier.boost)) this.boosting = d.boost === 'now' ? 1.1 : 2.4; else this.noBoost = 2; this.wantBoost = this.boosting > 0; }
+  }
+  /** Races: three shots and what the slipstream gives. One press each, and then there is no way back, so look at the road first. */
+  private shoot(clear: boolean, str: number): void {
+    const v = this.vehicle as Car, d = this.d, b = v.boost, free = v.slipReady > 0; if (v.shotT > 0 || !clear || this.finished || this.noBoost > 0 || (!free && b < SHOT.cost)) return; let go = false; const full = b > 0.95, two = b > 2 * SHOT.cost - 0.01;
+    if (free) go = str > 45 || this.sling > 0; else switch (d.boost) {
+      case 'exit': go = str > 95 && (this.out < 1.6 || full || this.f.clock < 4); break;
+      case 'sling': go = (this.sling > 0 && str > 60) || (two && str > 110); break;
+      case 'ram': go = str > 85 || (str > 45 && this.ahead(30)); break;
+      case 'clear': go = str > 125 && this.riskT > 2.5; break;
+      case 'now': go = str > 55; break;
+      case 'hunt': go = str > 90 && (two || !!this.audit); break;
+    }
+    if (!go) return; if (free || this.f.g.rng.chance(this.f.level.boost)) this.wantBoost = true; else this.noBoost = 2.5;
   }
   private ahead(m: number): boolean { for (let i = 0; i < this.n; i++) { const q = this.A[i]; if (q.ds > 5 && q.ds < m && Math.abs(q.side - this.at.side) < 2 && !q.bulk) return true; } return false; }
 
@@ -185,22 +222,23 @@ export class Rival implements RivalInfo, Racer {
   // ================================================================ shortcuts
   private shortcut(): void {
     const T = this.f.track!, W = this.at, cuts = T.cuts, r = this.f.g.rng, p = this.pilot; if (!cuts.length || W.off || this.fight.move === 'pit') return;
-    if (W.strip.s0 >= 0 && W.strip !== T.strip(-1)) { // on the way through one, or done with it
-      const S = W.strip; if (W.s > S.s1 + 6) { this.take(T.strip(-1)); this.skill(); if (this.slipNow === 'missShortcut') this.slipNow = null; }
-      else if (this.slipNow === 'missShortcut') { p.over = W.s > S.s0 - 30 && W.s < S.s0 + 22 ? this.lift : 0; if (W.s > S.s0 + 40) { this.slipNow = null; this.skill(); this.speak('oops'); } }
+    if (this.chosen >= 0) { // on the way through one, or done with it. Measured in total metres, so a shortcut may start right after the line
+      if (W.total > this.cut1 + 6 || W.strip.s0 < 0) { this.chosen = -1; this.take(T.strip(-1)); this.skill(); if (this.slipNow === 'missShortcut') this.slipNow = null; }
+      else if (this.slipNow === 'missShortcut') { const k = W.total - this.cut0; p.over = k > -30 && k < 22 ? this.lift : 0; if (k > 40) { this.slipNow = null; this.skill(); this.speak('oops'); } }
       return;
     }
+    const L = T.len, loop = T.course.closed;
     for (let i = 0; i < cuts.length; i++) {
-      const c = cuts[i], to = c.d0 - W.d, key = W.lap * 16 + i; if (to > 190 || to < 45 || this.chosenLap === key || !T.open(i)) continue; this.chosenLap = key; this.chosen = -1; const def = T.course.shortcuts![i];
+      const c = cuts[i], to = loop ? (((c.d0 - W.d) % L) + L) % L : c.d0 - W.d; if (to > 190 || to < 45 || !T.open(i)) continue; const key = Math.round((W.total + to) / 10) * 16 + i; if (this.chosenLap === key || Math.abs(this.chosenLap - key) < 160) continue; this.chosenLap = key; if (W.total + to > T.distance - 30) continue; const def = T.course.shortcuts![i];
       if (c.own > c.d1 - c.d0 + 10 && def.kind !== 'jump') continue; const brave = this.d.bravery * (def.kind === 'jump' ? 0.75 + this.d.show * 0.6 : 1) + (this.audit ? -0.4 : 0), yes = clamp(0.5 + (brave - def.risk) * 2.2, 0, 1); if (brave < 0.15 || !r.chance(yes)) continue;
-      this.chosen = i; this.stats.shortcuts++; this.take(T.strip(i)); this.speak('shortcut'); const m = this.d.slip.missShortcut; if (m && r.chance(m * Math.min(1.3, this.f.level.slip))) { this.slip('missShortcut'); this.lift = (r.chance(0.5) ? 1 : -1) * r.range(3.2, 4.6); p.brakes *= 1.3; }
+      this.chosen = i; this.cut0 = W.total + to; this.cut1 = this.cut0 + c.d1 - c.d0; this.stats.shortcuts++; this.take(T.strip(i)); this.speak('shortcut'); const m = this.d.slip.missShortcut; if (m && r.chance(m * Math.min(1.3, this.f.level.slip))) { this.slip('missShortcut'); this.lift = (r.chance(0.5) ? 1 : -1) * r.range(3.2, 4.6); p.brakes *= 1.3; }
     }
   }
 
   // ================================================================ the Accountant's day job
   private hunt(dt: number): void {
     if (this.d.boost !== 'hunt') return; const f = this.f; let best = 0, id = 0; if (f.clock < 8) return;
-    for (const c of f.racers) { if (c.rival === this || c.finished || c.v.wrecked) continue; const worth = f.worth(c), far = f.track && f.mode === 'race' ? Math.abs(c.at.total - this.at.total) : Math.hypot(c.v.pos.x - this.vehicle.pos.x, c.v.pos.z - this.vehicle.pos.z); if (worth < 2500 || far > 260) continue; const s = worth / (1 + far / 90) * (c.v.id === this.audit ? 1.4 : 1); if (s > best) { best = s; id = c.v.id; } }
+    for (const c of f.racers) { if (c.rival === this || c.finished || c.v.wrecked) continue; const worth = f.worth(c), far = f.mode === 'race' && c.at ? Math.abs(c.at.total - this.at.total) : Math.hypot(c.v.pos.x - this.vehicle.pos.x, c.v.pos.z - this.vehicle.pos.z); if (worth < 2500 || far > 260) continue; const s = worth / (1 + far / 90) * (c.v.id === this.audit ? 1.4 : 1); if (s > best) { best = s; id = c.v.id; } }
     if (id && id !== this.audit) this.speak('grudge'); this.audit = id; if (!id) this.waited = Math.max(0, this.waited - dt * 0.12);
   }
   /** The target is behind: slow down and let it come. Only for so long; there is still a finish line. */

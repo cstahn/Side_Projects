@@ -50,7 +50,7 @@ def drift():
     for s, col in ((-.55, MAGENTA), (.55, CYAN)):
         v = at+f @ Vector((s, -2.30, .5))-C; tube([(C+Matrix.Rotation(math.radians(k*4), 3, 'Z') @ v).to_tuple() for k in range(40)], col, 8, .165)
     area((-4, 3, 5), at, SODIUM, 460, 2, 3); area((4.5, -2.5, 5), at, (.30, .55, 1), 150, 1, 4); g = area((at.x, at.y, .16), (at.x, at.y, -1), MAGENTA, 90, 2.0, 4.2); g.rotation_euler = (0, 0, h)
-    camera((0, -.01, 14), (0, 0, 0), 80); a, al = render(); p = at+f @ Vector((.70, 2.12, .6)); x, y = project(p)
-    a = sparks(a, x, y, 90, 62, 26, 520, grav=.10, width=5, power=8, seed=11); a = sparks(a, x, y, 60, 190, 50, 300, grav=.10, width=4, power=8, seed=5)
-    a = a+screen_glow(x/PX, y/PX, .020, .020, (9, 3.6, .7), 1.2)+screen_glow(x/PX, y/PX, .13, .13, (.35, .085, .01), 1.2); a = bloom(a, 1., (.55, .42, .3)); img = film(a, 1.12, 1.12, .40)
-    yy, xx = np.mgrid[0:PX, 0:PX]/PX; variant(img, np.clip((img.max(2)-.42)*2.4, 0, 1)*np.clip((np.hypot(xx-.18, yy-.18)-.30)/.12, 0, 1))
+    camera((0, -.01, 14), (0, 0, 0), 80); a, al = render(); p = at+f @ Vector((.60, 1.93, .6)); x, y = project(p)
+    a = sparks(a, x, y, 75, 66, 27, 520, grav=.10, width=5, power=8, seed=11); a = sparks(a, x, y, 45, 200, 48, 280, grav=.10, width=4, power=8, seed=5)
+    a = a+screen_glow(x/PX, y/PX, .016, .016, (8, 3.2, .6), 1.2)+screen_glow(x/PX, y/PX, .13, .13, (.35, .085, .01), 1.2); a = bloom(a, 1., (.55, .42, .3)); img = film(a, 1.12, 1.12, .40)
+    yy, xx = np.mgrid[0:PX, 0:PX]/PX; variant(img, np.clip((img.max(2)-.60)*3.2, 0, 1)*np.clip((np.hypot(xx-.12, yy-.12)-.26)/.10, 0, 1)*np.clip((np.hypot(xx-.99, yy-.77)-.055)/.04, 0, 1))

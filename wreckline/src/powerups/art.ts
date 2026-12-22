@@ -30,7 +30,7 @@ export class Art {
   take(id: ArtId): THREE.Mesh {
     let l = this.free.get(id); if (!l) this.free.set(id, (l = [])); let m = l.pop();
     if (!m) { m = this.make(id); m.userData.art = id; this.made.set(id, (this.made.get(id) ?? 0) + 1); this.root.add(m); }
-    m.visible = true; m.scale.setScalar(1); m.quaternion.identity(); m.position.set(0, -500, 0); const u = (m.material as THREE.ShaderMaterial).uniforms; if (u?.uK && u.uAge) { u.uK.value = 1; u.uAge.value = 0; }
+    m.visible = true; m.scale.setScalar(1); m.quaternion.identity(); m.position.set(0, id === 'chain' || id === 'eyes' ? 0 : -500, 0); /* instanced ones place themselves */ const u = (m.material as THREE.ShaderMaterial).uniforms; if (u?.uK && u.uAge) { u.uK.value = 1; u.uAge.value = 0; }
     this.out.add(m); return m;
   }
   put(m: THREE.Object3D | null): void { if (!m || !this.out.delete(m)) return; m.visible = false; this.free.get(m.userData.art as ArtId)!.push(m as THREE.Mesh); }
@@ -56,13 +56,14 @@ export class Art {
   }
   private make(id: ArtId): THREE.Mesh {
     const g = this.geometry(id), gfx = this.g.gfx, c = (p: keyof typeof POWER) => POWER[p].color; let m: THREE.Object3D;
-    const solid = (n = 0, side: THREE.Side = THREE.FrontSide) => { const mat = gfx.material('prop', side === THREE.FrontSide ? {} : { side }); let o: THREE.Mesh; if (n) { const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; o = im; } else o = new THREE.Mesh(g, mat); gfx.castShadow(o); gfx.reflect(o); return o; };
+    const solid = (n = 0, side: THREE.Side = THREE.FrontSide, small = false) => { const mat = gfx.material('prop', side === THREE.FrontSide ? {} : { side }); let o: THREE.Mesh; if (n) { const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; o = im; } else o = new THREE.Mesh(g, mat); if (!small) { gfx.castShadow(o); gfx.reflect(o); } return o; };                                                  // small things save two draw calls each
     const light = (mat: THREE.ShaderMaterial, order: number, mirror = false) => { const o = new THREE.Mesh(g, mat); o.renderOrder = order; if (mirror) gfx.reflect(o); return o; };
     const motes = (col: number, r: number, h: number, kind: number) => { const o = new THREE.Points(g, neon('motes', col, new THREE.Vector3(r, h, kind))); o.renderOrder = 23; o.onBeforeRender = (rn) => { const s = rn.getRenderTarget(); (o.material as THREE.ShaderMaterial).uniforms.uSeed.value = (s ? s.height : 390) * 0.5; }; return o; };
     switch (id) {
-      case 'magnet': case 'plow': case 'ball': case 'parcel': case 'beacon': m = solid(); break;
+      case 'magnet': case 'plow': case 'ball': case 'parcel': m = solid(); break;
+      case 'beacon': m = solid(0, THREE.FrontSide, true); break;
       case 'laundry': m = solid(0, THREE.DoubleSide); break;
-      case 'chain': m = solid(LINKS); break;
+      case 'chain': m = solid(LINKS, THREE.FrontSide, true); break;
       case 'wave': m = light(neon('wave', c('slammer')), 18, true); break;
       case 'hearts': m = light(ground(neon('hearts', c('lovetrap'))), 6); break;
       case 'heartmotes': m = motes(c('lovetrap'), 12, 3, 0); break;
@@ -92,7 +93,9 @@ function waveGeo(): THREE.BufferGeometry {
 }
 /** Upright band around a rounded rectangle of half size 1 x 1; x and z are scaled to the car. */
 function bandGeo(): THREE.BufferGeometry {
-  const p: number[] = [], u: number[] = [], i: number[] = [], N = 48; for (let k = 0; k <= N; k++) { const a = (k / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), l = Math.pow(Math.pow(Math.abs(c), 5) + Math.pow(Math.abs(s), 5), -1 / 5), x = c * l, z = s * l; p.push(x, -0.5, z, x, 0.5, z); u.push(k / N, 0, k / N, 1); if (k < N) { const b = k * 2; i.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); } }
+  const p: number[] = [], u: number[] = [], i: number[] = [], N = 72, at2 = (k: number) => { const a = (k / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), l = Math.pow(Math.pow(Math.abs(c), 5) + Math.pow(Math.abs(s), 5), -1 / 5); return [c * l, s * l]; }, cum = [0];
+  for (let k = 1; k <= N; k++) { const [x, z] = at2(k), [x0, z0] = at2(k - 1); cum.push(cum[k - 1] + Math.hypot(x - x0, (z - z0) * 2.3)); }                      // bulbs evenly spaced on a car-shaped outline
+  for (let k = 0; k <= N; k++) { const [x, z] = at2(k), t = cum[k] / cum[N]; p.push(x, -0.5, z, x, 0.5, z); u.push(t, 0, t, 1); if (k < N) { const b = k * 2; i.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(u), 2)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.length), 3)); g.setIndex(i); return g;
 }
 export const dials = (m: THREE.Object3D): Record<string, THREE.IUniform> => ((m as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;

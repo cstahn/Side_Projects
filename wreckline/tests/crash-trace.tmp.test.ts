@@ -1,0 +1,7 @@
+import { it } from 'vitest';
+import { appendFileSync } from 'node:fs';
+import { crashRig } from './crash-kit';
+import { glasshouse } from '../src/world/districts/glasshouse';
+const out = (s: string) => appendFileSync(process.env.OUT!, s + '\n');
+it('trace', async () => { const r = await crashRig({ districts: [glasshouse] }), c = r.crash; r.start(process.env.SITE ?? 'four-way', +(process.env.SEED ?? 1), true); r.bot.start((process.env.SKILL ?? 'great') as any, 36); let n = 0;
+  r.until(() => { if (c.phase === 'crash' && n++ % 15 === 0) { const P = r.g.vehicles.player, near = r.g.vehicles.list.filter((v) => v !== P && !v.wrecked).map((v) => Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z)).sort((a, b) => a - b).slice(0, 3).map((x) => x.toFixed(0)); const t = (r.bot as any).tgt; out(`${c.since.toFixed(2)} sc${r.g.time.scale.toFixed(1)} pos ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(1)},${P.pos.z.toFixed(0)} v ${P.vel.x.toFixed(0)},${P.vel.y.toFixed(0)},${P.vel.z.toFixed(0)} gr${P.grounded} st ${r.pad.drive.steer.toFixed(1)} br${r.pad.drive.brake} yaw ${(c.director.yaw * 57.3).toFixed(0)} tgt ${t ? t.x.toFixed(0) + ',' + t.z.toFixed(0) : '-'} live ${near} dir ${c.log.direct} w ${c.bill.wrecks} det ${c.crash.detonator.have}/${c.crash.detonator.need} q ${c.crash.quiet.toFixed(1)} fd ${(c as any).feedLeft.toFixed(1)} ${c.crash.bill}`); } return c.phase === 'bill'; }, 100); out(r.calls.join(' ; ')); }, 1e6);

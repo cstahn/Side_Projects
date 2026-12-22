@@ -53,7 +53,7 @@ export class RoadBoss extends Job {
   override wreck(e: EventMap['wreck']): void { if (e.by === 1 && e.victim !== this.me) this.add(e.victim.def.value * clamp(e.force, 0.6, 3)); }
   override draw(): void {
     const K = this.k.gear; if (this.kind === 'damage') return; if (!this.run) K.beacon(this.startP, Tint.stunt, 1.1); K.beacon(this.endP, Tint.target, 1.2);
-    if (!this.run) return; this.r.at(this.g, Math.min(this.b, this.a + this.clock * this.pace), this.G); const p = this.G.pos; p.x -= this.G.dir.z * 0; K.beacon(p, Tint.ghost, 0.85, 'pin'); // the ghost: two lamps and a pool of light at record pace
-    K.pool(p, 4.5, Tint.ghost, 0.5); const rx = -this.G.dir.z * 0.7, rz = this.G.dir.x * 0.7; p.y += 0.7; p.x += rx; p.z += rz; K.halo(p, Tint.ghost, 2.4, 1.1); p.x -= 2 * rx; p.z -= 2 * rz; K.halo(p, Tint.ghost, 2.4, 1.1);
+    if (!this.run) return; this.r.at(this.g, Math.min(this.b, this.a + this.clock * this.pace), this.G); const p = this.G.pos; K.beacon(p, Tint.ghost, 0.85, 'pin'); // the ghost: two lamps and a pool of light at record pace
+    K.pool(p, 4, Tint.ghost, 0.3); const rx = -this.G.dir.z * 0.7, rz = this.G.dir.x * 0.7; p.y += 0.7; p.x += rx; p.z += rz; K.halo(p, Tint.ghost, 1.4, 0.8); p.x -= 2 * rx; p.z -= 2 * rz; K.halo(p, Tint.ghost, 1.4, 0.8);
   }
 }

@@ -70,12 +70,12 @@ export function slipLine(): V3[] {
   return p.map(([x, z], i) => { const t = Math.min(1, cum[i] / climb), e = t * t * (3 - 2 * t) * 0.35 + t * 0.65, kick = Math.max(0, cum[i] - (s - 11)); return { x, z, y: KERB + 0.006 + (DECK_Y - KERB - 0.006) * e + (kick * kick) * 0.0095 }; });
 }
 
-export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse', area: AREA, graph: glasshouseGraph, skyways: skywayGraph, build: buildGlasshouse };
+export const glasshouse: DistrictModule = { id: 'glasshouse', name: 'Glasshouse', area: AREA, graph: glasshouseGraph, skyways: skywayGraph, land: (t) => t.floor(rect(AREA.minX, AREA.minZ, AREA.maxX, AREA.maxZ), 0), build: buildGlasshouse };
 
 export function buildGlasshouse(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r), slip = slipLine();
   // ------------------------------------------------------------ ground
-  b.solid(0, -2, 0, 700, 2, 700, 'asphalt'); // nothing can ever fall out of the world
+  b.solid((AREA.minX + AREA.maxX) / 2, -2, (AREA.minZ + AREA.maxZ) / 2, (AREA.maxX - AREA.minX) / 2, 2, (AREA.maxZ - AREA.minZ) / 2, 'asphalt'); // the floor of the district; the land around it belongs to terrain.ts
   const plaza: P2[] = [[-17, -16.5], [-17, -95.5], [-90, -94], [-97, -86], [-97, -15.5], [-60, -14]];
   const yard: P2[] = [[-17.5, 151], [-17.5, 198], [-56, 200], [-112, 200], [-124, 188], [-124, 151]];
   const alleyN: P2[] = [[-17.3, 49], [-82, 49], [-82, 59], [-127, 59]], alleyS: P2[] = [[-127, 69], [-79, 69], [-59, 59], [-17.3, 59]];
@@ -153,7 +153,7 @@ function marquee(b: WorldBuilder, kit: Kit): void {
     for (const x of [-1.95, 1.95]) b.beam(x, 8.4, -1.72, x, 35.4, -1.72, 0.16, Tube.amber); b.tube([{ x: 1.95, y: 35.4, z: -1.72 }, { x: 0, y: 37.6, z: -1.72 }, { x: -1.95, y: 35.4, z: -1.72 }], 0.16, Tube.amber);
     b.lamp({ x: 0, y: 14, z: -4, color: Neon.magenta, intensity: 1.3, radius: 26, halo: 0 }); b.lamp({ x: 0, y: 37.8, z: -1.8, color: Neon.amber, intensity: 0.1, radius: 1, halo: 4, mode: 'blink' });
     // two giant screens beside it
-    for (const s of [-1, 1]) { kit.billboard(s * 14.5, 9.5, -0.7, 0, 18, 10.1, Pics.billboards[s < 0 ? 0 : 1], { power: 0.22 }); }
+    for (const s of [-1, 1]) { kit.billboard(s * 14.5, 9.5, -0.7, 0, 18, 10.1, Pics.billboards[s < 0 ? 0 : 1], { power: 0.34 }); }
   });
 }
 function fountain(b: WorldBuilder, x: number, z: number, R: number): void {
@@ -194,7 +194,7 @@ function siteBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (const s of [0, 1]) { b.sign(s ? fx1 + 0.1 : fx0 + 4, s ? fz1 - 4 : fz1 + 0.1, s ? fx1 + 0.1 : fx0 + 22, s ? fz1 - 22 : fz1 + 0.1, 11.5, 21.6, Screen.board, Pics.billboards[2 + s]); }
   kit.letters('OVERKILL & SONS', 58, floors * fh + 1.2, fz1 - 0.4, Math.PI, 2.6, Tube.amber, { frame: true });
   // old brick block that refuses to leave, with an advert on its side
-  kit.brick([[104.5, -66], [129.5, -66], [129.5, -99], [104.5, -98]], 30, [1, 2], { escape: 1, neon: 'violet' }); kit.billboard(104.1, 9, -82, Math.PI / 2, 20, 11.2, Pics.billboards[1], { power: 0.2 });
+  kit.brick([[104.5, -66], [129.5, -66], [129.5, -99], [104.5, -98]], 30, [1, 2], { escape: 1, neon: 'violet' }); kit.billboard(104.1, 9, -82, Math.PI / 2, 20, 11.2, Pics.billboards[1], { power: 0.34 });
   // site cabins, two high
   for (const [x, z, c] of [[113, -58, 0x3a7aa0], [122.5, -58, 0xc8862a]] as const) for (const y of [0, 1]) { b.box(x, KERB + y * 2.9, z, 9, 2.8, 4.4, mat(c, { layer: 11, m: 3, col2: 0x2c3048, gloss: 0.3 }), { bevel: 0.08, solid: 'metal' }); b.det(() => { for (const k of [-2.6, 0.4]) b.wall(x + k, z + 2.24, x + k + 1.8, z + 2.24, KERB + y * 2.9 + 1, KERB + y * 2.9 + 2.1, mat(0xffc98a, { kind: 7, glow: 0.22 })); b.wall(x + 2.9, z + 2.24, x + 3.8, z + 2.24, KERB + y * 2.9, KERB + y * 2.9 + 2.1, Look.metalDark); }); }
   b.lamp({ x: 117, y: 2, z: -53.5, color: 0xffb870, intensity: 0.9, radius: 11 });
@@ -261,7 +261,7 @@ function parkBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // the tallest tower stands on the centre crossing
   const T = roundCorners([[17.5, 45], [49, 45], [49, 14.8], [17.5, 16.5]], [4, 4, 4, 4], 1);
   kit.tower(T, { skin: 'glass', h: 132, col: 0x24547c, col2: 0x3aa8c8, fronts: [5, 7, 3], ground: 'lobby', neon: 'cyan', edges: true, podium: 4, setbacks: 2, crown: 'slant', roof: 'none', lit: 0.5, seed: 31, back: withMat(Look.concrete, { col: 0x8c88a0 }) });
-  kit.billboard(17.1, 9.4, 31, Math.PI / 2, 19, 10.7, Pics.billboards[0], { power: 0.24 });
+  kit.billboard(17.1, 9.4, 31, Math.PI / 2, 19, 10.7, Pics.billboards[0], { power: 0.34 });
   kit.tower([[17.5, 95.5], [56, 95.5], [56, 62.8], [17.5, 62.8]], { skin: 'ribbon', h: 47, fronts: [0, 3], neon: 'magenta', bands: 4, roof: 'mast', back: Look.brick });
   kit.brick([[49.4, 45], [61.6, 45], [61.6, 14.2], [49.4, 14.6]], 13, [2], { escape: -1, neon: 'pink', back: Look.brickDark });
   kit.serviceWall([56, 62.8], [17.5, 62.8], 18); kit.serviceWall([17.5, 45], [61.6, 45], 12); kit.door([56, 62.8], [17.5, 62.8], 12, 4); kit.door([17.5, 45], [61.6, 45], 30, 4);
@@ -412,7 +412,7 @@ function streetEnds(b: WorldBuilder, kit: Kit, r: Rng): void {
 function tower2(b: WorldBuilder, kit: Kit): void {
   kit.tower(rect(-31, -238, 31, -180.4), { skin: 'ribbon', h: 34, fronts: [], ground: 'plain', neon: 'cyan', roof: 'none', solid: false, bands: 3, col: 0x34406c, col2: 0x6a7cc0 });
   kit.tower(roundCorners(rect(-21, -228, 21, -190), 5, 2), { skin: 'glass', h: 158, fronts: [], ground: 'plain', neon: 'cyan', edges: true, setbacks: 3, crown: 'spire', roof: 'none', solid: false, lit: 0.55, col: 0x2a4688, col2: 0x5c90e0 });
-  for (const s of [-1, 1]) kit.billboard(s * 22, 13, -180, Math.PI, 14, 15, Pics.billboards[s > 0 ? 2 : 3], { power: 0.22 });
+  for (const s of [-1, 1]) kit.billboard(s * 22, 13, -180, Math.PI, 14, 15, Pics.billboards[s > 0 ? 2 : 3], { power: 0.34 });
 }
 /** Portal, ten bays of lit tiles, then a wall of barriers. `heading` points into the tunnel. */
 function tunnel(b: WorldBuilder, kit: Kit, x: number, z: number, heading: number, hw: number, name: string): void {

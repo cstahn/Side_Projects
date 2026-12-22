@@ -75,7 +75,7 @@ export class Pilot {
   private pedals(v: Vehicle, I: DriveInput, sp: number, vt: number, _dt: number): void {
     const top = v.def.handling.topSpeed; vt = Math.min(vt, v.boosting || this.boost ? 1e3 : top * this.pace + 2);
     if (this.stamp) { I.throttle = 0; I.brake = 1; return; }
-    const d = sp - vt; I.brake = d > 0.7 ? clamp(0.25 + d * 0.3, 0, 1) : 0; I.throttle = d > 0.7 ? 0 : clamp(0.55 - d * 0.6, 0, 1) * (vt > top * 0.98 ? this.pace : 1);
+    const d = sp - vt; I.brake = d > 0.7 ? clamp(0.25 + d * 0.3, 0, 1) : 0; I.throttle = d > 0.7 ? 0 : clamp(0.55 - d * 0.6, 0, 1) * this.pace;
     if (this.boost && d < -2.5 && Math.abs(this.err) < 0.3) I.boost = true;
   }
 

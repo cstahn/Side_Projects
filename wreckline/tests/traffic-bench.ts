@@ -24,10 +24,18 @@ export interface Bench {
 export async function bench(def: RoadGraphDef, o: { seed?: number; blocks?: { x: number; z: number; hx: number; hz: number }[]; player?: V3; heading?: number; density?: number; wet?: number } = {}): Promise<Bench> {
   await initRapier();
   const events = new Events(), rng = new Rng(o.seed ?? 7), physics = new Physics(events), graph = buildLaneGraph(def), time = { now: 0, real: 0, scale: 1, frame: 0 }, R = physics.R;
-  const ground = physics.world.createCollider(R.ColliderDesc.cuboid(3000, 1, 3000).setTranslation(0, -1, 0).setCollisionGroups(physics.groups(Layer.WORLD, Layer.ALL))); physics.tag(ground, { kind: 'world', surface: 'asphalt' });
+  // Hills: the ground follows the roads (level junctions, banked bends) and the height function everywhere else.
+  const at = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, H = def.height && ((x: number, z: number) => { const n = graph.nearestLane({ x, y: def.height!(x, z), z }, 16); if (!n) return def.height!(x, z); graph.laneAt(n.lane, n.s, at); return at.pos.y; }); let shape = R.ColliderDesc.cuboid(3000, 1, 3000).setTranslation(0, -1, 0);
+  if (H) { // hills: a real triangle surface under the roads
+    const B = graph.bounds, c = 3, x0 = B.minX - 40, z0 = B.minZ - 40, nx = Math.ceil((B.maxX - x0 + 40) / c), nz = Math.ceil((B.maxZ - z0 + 40) / c), v = new Float32Array((nx + 1) * (nz + 1) * 3), t = new Uint32Array(nx * nz * 6);
+    for (let i = 0, k = 0; i <= nz; i++) for (let j = 0; j <= nx; j++) { const x = x0 + j * c, z = z0 + i * c; v[k++] = x; v[k++] = H(x, z); v[k++] = z; }
+    for (let i = 0, k = 0; i < nz; i++) for (let j = 0; j < nx; j++) { const a = i * (nx + 1) + j, b = a + nx + 1; t[k++] = a; t[k++] = b; t[k++] = a + 1; t[k++] = a + 1; t[k++] = b; t[k++] = b + 1; }
+    shape = R.ColliderDesc.trimesh(v, t);
+  }
+  const ground = physics.world.createCollider(shape.setCollisionGroups(physics.groups(Layer.WORLD, Layer.ALL))); physics.tag(ground, { kind: 'world', surface: 'asphalt' });
   for (const b of o.blocks ?? []) { const c = physics.world.createCollider(R.ColliderDesc.cuboid(b.hx, 15, b.hz).setTranslation(b.x, 15, b.z).setCollisionGroups(physics.groups(Layer.WORLD, Layer.ALL))); physics.tag(c, { kind: 'world', surface: 'wall' }); }
   physics.step(1 / 60);
-  const world = { id: 'world', lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, spawn: () => ({ pos: { x: 0, y: 0, z: 0 }, heading: 0 }), groundY: () => 0, districtAt: () => 'glasshouse',
+  const world = { id: 'world', lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, spawn: () => ({ pos: { x: 0, y: 0, z: 0 }, heading: 0 }), groundY: (x: number, z: number) => H?.(x, z) ?? 0, districtAt: () => 'glasshouse',
     nearestLane: (p: V3, m?: number) => graph.nearestLane(p, m), laneAt: graph.laneAt.bind(graph), resetPoint: (p: V3, h?: number) => graph.resetPoint(p, h), signal: (a: number, b: number) => graph.signal(a, b) };
   const g = { events, rng, time, physics, world, sky: { w: { wet: o.wet ?? 0 } } } as unknown as Game & { vehicles: unknown; traffic: unknown };
   const vehicles = createVehicles(g); (g as any).vehicles = vehicles; const traffic = createTraffic(g); (g as any).traffic = traffic; if (o.density !== undefined) traffic.density = o.density;

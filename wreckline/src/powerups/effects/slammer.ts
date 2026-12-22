@@ -30,7 +30,7 @@ export class Slammer extends Base {
   private slam(): void {
     const { g } = this.c, v = this.owner, s = v.mods.scale; this.rolling = true; Object.assign(this.at, v.pos); this.max = clamp((T.r + this.high * T.rPerMetre) * Math.sqrt(s), 0, T.rMax * s); chunksNear(g, this.at, this.max, 60, this.c.art.balls, this.chunks);
     this.c.art.flash.ring(this.at, this.max, this.max / T.wave * 1.15, POWER.slammer.color, 0.95, v.up); this.c.art.flash.ring(this.at, this.max * 0.6, this.max / T.wave * 1.3, 0xffe9c0, 0.4, v.up);
-    g.gfx.light({ x: this.at.x, y: this.at.y + 1.6, z: this.at.z }, POWER.slammer.color, 0.9, this.max, 0.35); g.fx.burst('dust', this.at, { power: 1.4, count: 12 }); for (const s1 of [-1, 1]) g.fx.burst('sparks', { x: this.at.x + v.right.x * s1, y: this.at.y + 0.2, z: this.at.z + v.right.z * s1 }, { power: 0.8, count: 12, dir: { x: v.right.x * s1, y: 0.4, z: v.right.z * s1 } }); g.audio.play('shockwave', { pos: this.at });
+    g.gfx.light({ x: this.at.x + v.fwd.x * 7, y: this.at.y + 4, z: this.at.z + v.fwd.z * 7 }, POWER.slammer.color, 0.7, this.max, 0.35); g.fx.burst('dust', this.at, { power: 1.4, count: 12 }); for (const s1 of [-1, 1]) g.fx.burst('sparks', { x: this.at.x + v.right.x * s1, y: this.at.y + 0.2, z: this.at.z + v.right.z * s1 }, { power: 0.8, count: 12, dir: { x: v.right.x * s1, y: 0.4, z: v.right.z * s1 } }); g.audio.play('shockwave', { pos: this.at });
     g.fx.shake(0.75, this.at); if (isPlayer(this.ownerId)) { g.fx.slowmo(0.35, 0.25); g.haptics.pulse(1, 120); } g.traffic.panic(this.at, this.max * 1.6);
   }
   private sweep(a: number, b: number): void {

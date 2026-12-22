@@ -46,6 +46,9 @@ export class Car implements Vehicle {
   h!: HandlingDef; geom!: Geom; partMask = 0;
   /** Garage upgrades, 1 = stock. */ up_engine = 1; up_armour = 1; up_nitro = 1;
   /** 0..1 slipstream behind another car: adds a little speed. */ draft = 0;
+  /** Races: the bar is cut into shots. A press fires one, nothing stops it. Outside races boost burns while the button is held. */ shotMode = false;
+  /** Seconds left of the burning shot, and how long it was. */ shotT = 0; shotLen = 1; boostHeld = false;
+  /** Slipstream turbo (only with shots): 0..1 charging, then seconds the free burst stays ready. */ slip = 0; slipReady = 0; /** Shots fired and free bursts used in this run. */ shotsFired = 0; slipsUsed = 0;
   invI = v3();                       // inverse inertia per kg about right, up, fwd
   scaleNow = 0; scaleSeen = 1; massNow = 0; bounceNow = 1; gravNow = 1; fricNow = -1; ccdNow = false;
   mountY = 1; droop = 0.127; travel = 0.34;
@@ -254,7 +257,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 11 : 6.5) * dt); st = v.steerS;
 
   // ---- engine and brakes
-  const top = (h.topSpeed + v.draft * 5) * v.up_engine * (1 - 0.12 * hurt), topB = (h.boostSpeed + v.draft * 3) * v.up_engine * (1 - 0.06 * hurt), cap = boosting ? topB : top;
+  const top = (h.topSpeed + v.draft * 5) * v.up_engine * (1 - 0.12 * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * v.up_engine * (1 - 0.06 * hurt), cap = boosting ? topB : top;
   if (!inp.drift) v.driftHeld = false; else if (v.drifting || v.spinTurn) v.driftHeld = true;
   // The drift button is also the brake when going straight (one-thumb touch layout), but not when it is still held from a drift.
   const brakeIn = inp.drift && !v.drifting && !v.driftHeld && Math.abs(inp.steer) < 0.25 ? Math.max(inp.brake, 0.8) : inp.brake;
@@ -264,7 +267,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   } else if (brakeIn > 0.1 && !v.drifting) a = -(Math.sign(vF) || 1) * h.brake * brakeIn * Math.min(1, v.surfGrip * (0.45 + 0.55 * wet) + 0.05);
   else if (inp.throttle > 0.02 || boosting) {
     const k = vF / cap, th = boosting ? 1 : inp.throttle;
-    if (vF < cap) a = (boosting ? h.boostAccel : h.accel * (1 + v.draft * 0.25)) * v.up_engine * th * (vF <= 0 ? 1.5 : 1 - k * k * (0.75 + 0.25 * k)) * (0.55 + 0.45 * Math.min(1, v.surfGrip * wet));
+    if (vF < cap) a = (boosting ? h.boostAccel * (shot ? SHOT.accel : 1) : h.accel * (1 + v.draft * 0.25)) * v.up_engine * th * (vF <= 0 ? 1.5 : 1 - k * k * (0.75 + 0.25 * k)) * (0.55 + 0.45 * Math.min(1, v.surfGrip * wet));
     if (vF > cap * th + 0.5) a = -(1.5 + (vF - cap * th) * 0.3);
   } else a = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, 2.4 + Math.abs(vF) * 0.035);
   if (v.surfDrag > 0) a -= Math.sign(vF) * v.surfDrag * Math.min(1, Math.abs(vF) / 18);
@@ -415,12 +418,22 @@ function wreckage(v: Car, dt: number, n4: number): void {
   if (touching && v.speed < 2.5) { const q = Math.min(1, 3.5 * dt); LV.x -= LV.x * q; LV.z -= LV.z * q; AV.x -= AV.x * q; AV.y -= AV.y * q; AV.z -= AV.z * q; }
 }
 
+/** Nitro shots in races. cost = share of the bar, kick = m/s at once. */
+export const SHOT = { cost: 1 / 3, seconds: 2.4, accel: 1.3, speed: 6, kick: 4, slipSeconds: 1.5, slipCharge: 2, slipKeep: 4 } as const;
+function shots(v: Car, dt: number): boolean {
+  const press = v.input.boost && !v.boostHeld; v.boostHeld = v.input.boost; if (v.slipReady > 0) v.slipReady = Math.max(0, v.slipReady - dt); if (v.shotT > 0) v.shotT = v.driven ? Math.max(0, v.shotT - dt) : 0;
+  if (press && v.shotT <= 0 && v.driven && v.stun < 0.3) {
+    const free = v.slipReady > 0; if (free) { v.slipReady = 0; v.shotT = v.shotLen = SHOT.slipSeconds; v.slipsUsed++; } else if (v.boost >= SHOT.cost - 0.004) { v.boost = Math.max(0, v.boost - SHOT.cost); v.shotT = v.shotLen = SHOT.seconds * v.up_nitro; v.shotsFired++; }
+    if (v.shotT > 0 && v.grounded > 1 && v.fwdSpeed > 2 && v.fwdSpeed < v.h.boostSpeed) { LV.x += v.fwd.x * SHOT.kick; LV.z += v.fwd.z * SHOT.kick; }
+  }
+  if (v.shotT <= 0 && v.kind === 'rival') v.boostHeld = false; return v.shotT > 0; // a driver who leans on the button gets the next one by itself
+}
 /** Seconds of boost in a full bar (boost = 1). */
 export const BOOST_SECONDS = 3.4;
 function boostMeter(v: Car, e: SimEnv, dt: number): void {
   if (!v.hero) return;
-  const want = v.input.boost && v.driven && v.boost > (v.boosting ? 0 : 0.05) && v.stun < 0.3;
-  if (want) v.boost = Math.max(0, v.boost - dt / (BOOST_SECONDS * v.up_nitro));
+  const want = v.shotMode ? shots(v, dt) : v.input.boost && v.driven && v.boost > (v.boosting ? 0 : 0.05) && v.stun < 0.3;
+  if (want && !v.shotMode) v.boost = Math.max(0, v.boost - dt / (BOOST_SECONDS * v.up_nitro));
   if (want !== v.boosting) { v.boosting = want; e.events.emit(want ? 'boostStart' : 'boostEnd', { v }); }
 }
 

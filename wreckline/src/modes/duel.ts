@@ -1,0 +1,40 @@
+/**
+ * DUELS: one rival, one night, three wins. Every rival has a ladder of three duels: longer and harder each time. The third win hands over
+ * their car, or, if you already own that model, their paint. Wins are kept in the save as event `duel-<key>` (stars = wins, 0..3).
+ */
+import type { Game, IWorld, RunResult, SaveData } from '../core/contracts';
+import type { V3 } from '../core/types';
+import type { RaceDef } from '../world/districts/data';
+import { DRIVERS, RIVAL_KEYS, type RivalKey, type Tier } from '../rivals/drivers';
+import { navOf } from '../rivals/nav';
+import { Rng } from '../core/rng';
+import { CARS } from '../tasks/economy';
+import { asEvent, placesOf } from './races';
+import type { EventDef } from './events';
+
+export const duelId = (k: RivalKey) => `duel-${k}`;
+export const winsOf = (d: SaveData, k: RivalKey): number => Math.min(3, d.events[duelId(k)]?.stars ?? 0);
+const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+export interface Rung { key: RivalKey; name: string; color: number; wins: number; car: string; /** What the third win pays. */ prize: string }
+/** For the menu: everybody's ladder. */
+export const ladder = (d: SaveData): Rung[] => RIVAL_KEYS.map((key) => { const r = DRIVERS[key], own = d.owned.includes(r.car) && winsOf(d, key) < 3; return { key, name: r.name, color: r.color, wins: winsOf(d, key), car: r.car, prize: own ? `${r.tag}'S PAINT` : CARS.find((c) => c.id === r.car)?.name ?? r.car.toUpperCase() }; });
+/** Paint jobs won so far, ready to go into save.d.paint[car]. */
+export const liveries = (d: SaveData): { id: string; name: string; car: string; a: string; b: string; glow: string }[] => RIVAL_KEYS.filter((k) => winsOf(d, k) >= 3).map((k) => { const r = DRIVERS[k]; return { id: k, name: `${r.name}'s colours`, car: r.car, a: hex(r.paint), b: hex(r.paint2), glow: hex(r.glow) }; });
+export const tierOfDuel = (d: SaveData, k: RivalKey): Tier => (winsOf(d, k) === 0 ? 'easy' : winsOf(d, k) === 1 ? 'normal' : 'hard');
+
+export function ladderResult(g: Game, k: RivalKey, won: boolean, r: RunResult): void {
+  const d = g.save.d, was = winsOf(d, k), now = won ? Math.min(3, was + 1) : was, D = DRIVERS[k]; r.stars = now; r.title = `DUEL: ${D.name.toUpperCase()}`; r.headline = won ? (now >= 3 && was < 3 ? 'THE KEYS, PLEASE' : `${now} OF 3`) : 'ONLY SECOND'; if (!won || now < 3 || was >= 3) return;
+  if (!d.owned.includes(D.car)) { d.owned.push(D.car); r.unlocked.push(`NEW CAR: ${CARS.find((c) => c.id === D.car)?.name ?? D.car.toUpperCase()}`); } else { d.paint[D.car] = { a: hex(D.paint), b: hex(D.paint2), glow: hex(D.glow) }; r.unlocked.push(`NEW PAINT: ${D.tag}`); } g.save.touch();
+}
+
+/** A sprint from a place on the road, through places the driver is not already standing in. Longer with every win. */
+export function duelEvent(world: IWorld, k: RivalKey, start: { x: number; y: number; z: number; heading: number }, wins: number, seed: number, here: boolean): EventDef | null {
+  const nav = navOf(world as never), D = DRIVERS[k]; if (!nav) return null; const from = nav.snap(start, start.heading, 60); if (!from) return null; const P = placesOf(world, nav), rng = new Rng(seed * 31 + 7), want = [1000, 1450, 1900][Math.min(2, wins)]; rng.next(); if (P.length < 3) return null;
+  const goals = P.map((p) => nav.goal(p.pos, 12)), fields = goals.map((q) => nav.field(q)), ahead = P.map((p, i) => { const r = nav.find(from, goals[i], {}, Infinity), x = p.pos.x - start.x, z = p.pos.z - start.z, l = Math.hypot(x, z) || 1; return r && r.len > 90 && r.len < 700 ? r.len * (1.6 - (-Math.sin(start.heading) * x - Math.cos(start.heading) * z) / l) : 1e9; });
+  const firsts = P.map((_, i) => i).filter((i) => ahead[i] < 1e9).sort((a, b) => ahead[a] - ahead[b]).slice(0, 4); if (!firsts.length) return null; let best: number[] = [], bs = -1e9;
+  for (let t = 0; t < 120; t++) { const path = [firsts[Math.floor(rng.next() * firsts.length)]]; let len = Math.min(700, ahead[path[0]]), turn = 0; while (len < want && path.length < 8) { const a = path[path.length - 1], o = P.map((_, i) => i).filter((i) => !path.includes(i) && dist(a, i) > 90 && dist(a, i) < 750); if (!o.length) break; const b = o[Math.floor(rng.next() * o.length)]; if (path.length > 1 && back(P[path[path.length - 2]].pos, P[a].pos, P[b].pos)) turn++; len += dist(a, b); path.push(b); } const s = -Math.abs(len - want) / want * 4 - turn + (path.length > 2 ? 1 : 0); if (s > bs) { bs = s; best = path; } }
+  function dist(a: number, b: number): number { return nav!.distance(fields[b], goals[b], P[a].pos); }
+  const def: RaceDef = { id: duelId(k), name: `Duel: ${D.name}`, blurb: D.says.challenge?.[0] ?? '', type: 'sprint', district: world.districtAt(start.x, start.z), laps: 1, start: { ...start }, checkpoints: best.map((i) => ({ ...P[i].pos, name: P[i].name })), rivals: 1, traffic: 0.8, pursuit: wins >= 2 ? 1 : 0, hour: 0, weather: 'clear', level: 1 };
+  return asEvent(def, { duel: k, here, rivals: [k] });
+}
+const back = (z: V3, a: V3, b: V3) => { const x1 = a.x - z.x, z1 = a.z - z.z, x2 = b.x - a.x, z2 = b.z - a.z; return (x1 * x2 + z1 * z2) / (Math.hypot(x1, z1) * Math.hypot(x2, z2) || 1) < -0.7; };

@@ -7,7 +7,7 @@
  *  - Tiling layers (use wall, window, ground): uv = metres / tile. Keep whole tiles for windows so cells are not cut.
  *  - Atlases have `rects`. Rects are already inset, use them as they are. tileU / tileV: the rect spans the full layer width / height (or a whole
  *    number of repeats), so u / v may run on past it for long fences, strips and lines. In the other direction cut the mesh at the rect edge.
- *  - `markings` strips with tileU (zebra, stop, checker, hatch) repeat only inside their rect: use one quad per repeat.
+ *  - strip (zebra, stop, checker, hatch, chevrons): the left and right edges match, so lay copies side by side, one quad each.
  *
  * Channels: R tone (0.5 neutral), G mix to aCol2, B glow, A gloss or wetness. use 'picture' = real colours + coverage (Kind.SCREEN or Kind.CUTOUT).
  */
@@ -17,6 +17,7 @@ export interface LayerRect {
   /** Width / height it should have in the world. */ readonly aspect: number;
   /** Suggested size in the world, [width, height] in metres. */ readonly metres?: readonly [number, number];
   /** May repeat along u / v. */ readonly tileU?: boolean; readonly tileV?: boolean;
+  /** Edges match along u, but one quad per copy. */ readonly strip?: boolean;
   /** Drawn in white: colour it with aCol. */ readonly tint?: boolean;
 }
 export interface LayerDef {
@@ -119,7 +120,7 @@ export const LAYERS = {
     sign_speed: { u0: 0.25293, v0: 0.75293, u1: 0.49707, v1: 0.99707, aspect: 1.0 },
     sign_dontstop: { u0: 0.50293, v0: 0.75293, u1: 0.74707, v1: 0.99707, aspect: 1.0 },
     sign_turn: { u0: 0.75293, v0: 0.75293, u1: 0.99707, v1: 0.99707, aspect: 1.0 },
-    chevrons: { u0: 0.001953, v0: 0.626953, u1: 0.498047, v1: 0.748047, aspect: 4.097, tileU: true },
+    chevrons: { u0: 0.0, v0: 0.625, u1: 0.5, v1: 0.75, aspect: 4.0, strip: true },
     detour: { u0: 0.00293, v0: 0.50293, u1: 0.49707, v1: 0.62207, aspect: 4.148 },
     plate_wrecked: { u0: 0.50293, v0: 0.69043, u1: 0.74707, v1: 0.74707, aspect: 4.31 },
     plate_oops: { u0: 0.50293, v0: 0.62793, u1: 0.74707, v1: 0.68457, aspect: 4.31 },
@@ -177,10 +178,10 @@ export const LAYERS = {
     arrow_right: { u0: 0.667969, v0: 0.679688, u1: 0.824219, v1: 1.0, aspect: 0.381, metres: [1.6, 4.2] },
     arrow_ahead_right: { u0: 0.828125, v0: 0.679688, u1: 0.996094, v1: 1.0, aspect: 0.381, metres: [1.6, 4.2] },
     slow: { u0: 0.347656, v0: 0.460938, u1: 0.820312, v1: 0.671875, aspect: 1.231, metres: [3.2, 2.6] },
-    zebra: { u0: 0.349609, v0: 0.28125, u1: 0.818359, v1: 0.453125, aspect: 1.667, metres: [5, 3], tileU: true },
-    stop: { u0: 0.351562, v0: 0.226562, u1: 0.996094, v1: 0.273438, aspect: 6.8, metres: [3.4, 0.5], tileU: true },
-    checker: { u0: 0.351562, v0: 0.098633, u1: 1.0, v1: 0.217773, aspect: 5.455, metres: [6, 1.1], tileU: true },
-    hatch: { u0: 0.351562, v0: 0.003906, u1: 1.0, v1: 0.087891, aspect: 7.5, metres: [6, 0.8], tileU: true },
+    zebra: { u0: 0.349609, v0: 0.28125, u1: 0.818359, v1: 0.453125, aspect: 1.667, metres: [5, 3], strip: true },
+    stop: { u0: 0.351562, v0: 0.226562, u1: 0.996094, v1: 0.273438, aspect: 6.8, metres: [3.4, 0.5], strip: true },
+    checker: { u0: 0.351562, v0: 0.098633, u1: 1.0, v1: 0.217773, aspect: 5.455, metres: [6, 1.1], strip: true },
+    hatch: { u0: 0.351562, v0: 0.003906, u1: 1.0, v1: 0.087891, aspect: 7.5, metres: [6, 0.8], strip: true },
     manhole: { u0: 0.832031, v0: 0.503906, u1: 0.996094, v1: 0.667969, aspect: 1.0, metres: [1, 1] },
     drain: { u0: 0.832031, v0: 0.328125, u1: 0.996094, v1: 0.492188, aspect: 1.0, metres: [1, 1] },
   } },

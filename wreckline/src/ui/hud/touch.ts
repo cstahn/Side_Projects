@@ -4,7 +4,7 @@
  * so changing direction is instant. The right-hand buttons are one surface: a thumb can roll from DRIFT to BOOST, or rest between them and hold both.
  */
 import type { Game } from '../../core/contracts';
-import { Flag, el, svg } from '../dom';
+import { Flag, el, punch, svg } from '../dom';
 import { icon } from '../icons';
 import type { Layout } from '../layout';
 import { Tilt } from './tilt';
@@ -20,8 +20,10 @@ export class Touch {
   private zone = el('div', 't-zone'); private stick = el('div', 'stick'); private knob = el('div', 'knob'); private pads: Pad[] = []; private area = el('div', 't-area'); private face = el('div', 't-face');
   private arrows = el('div', 't-arrows'); private aL = el('div', 'pad arrow'); private aR = el('div', 'pad arrow');
   private sid = -1; private bx = 0; private kx = 0; private range = 62; private steer = 0; private held = new Map<number, Set<Hold>>(); private visible = false;
-  private ring = svg('<svg class="pad-r" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" pathLength="100" stroke-dasharray="0 200"/></svg>'); private charge = -1;
-  private actF: Flag; private L!: Layout; private arrowIds = new Map<number, number>(); private homeX = 0; private homeY = 0; private swap: 'none' | 'detonate' | 'reset' = 'none'; private skey = '';
+  /** Rings round the BOOST button, where the thumb does not cover them: how much there is (or three nitro shots), and outside it the slipstream. */
+  private ring = svg(`<svg class="pad-r" viewBox="0 0 100 100"><g class="r-one"><circle class="bg" cx="50" cy="50" r="45.500" pathLength="100"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200"/></g><g class="r-shots">${[0, 1, 2].map((i) => `<circle class="bg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="29 200" transform="rotate(${i * 120 + 8} 50 50)"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200" transform="rotate(${i * 120 + 8} 50 50)"/>`).join('')}</g><circle class="slip" cx="50" cy="50" r="51.500" pathLength="100" stroke-dasharray="0 200"/></svg>`);
+  private arcs = [...this.ring.querySelectorAll('.fg')]; private slipArc = this.ring.querySelector('.slip')!; private dash = [-1, -1, -1, -1, -1]; private ringCls = '';
+  private actF: Flag; private L!: Layout; private arrowIds = new Map<number, number>(); private homeX = 0; private homeY = 0; private swap: 'none' | 'detonate' | 'reset' = 'none'; private skey = ''; private count = '';
   /** True while the thumb is on the stick (first-run hints use it). */ used = { steer: 0, boost: 0, drift: 0 };
 
   constructor(private g: Game) {
@@ -59,8 +61,8 @@ export class Touch {
     };
     const [drift, boost, brake, gas] = this.pads;
     for (const p of this.pads) { p.use = false; p.root.classList.add('off'); }
-    if (s.autoGas) { at(boost, 52, 52, 46); at(drift, 144, 42, 38); }
-    else { at(gas, 48, 50, 44); at(boost, 56, 144, 36); at(drift, 134, 38, 34); at(brake, 136, 112, 30); }
+    if (s.autoGas) { at(boost, 52, 53, 45); at(drift, 137, 41, 35); }
+    else { at(gas, 48, 50, 42); at(boost, 48, 140, 36); at(drift, 130, 38, 33); at(brake, 124, 108, 28); }
     const aw = 168 * u; this.arrows.style.transform = `translate(${(L.lefty ? L.w - L.r - aw - 6 * u : L.l + 6 * u).toFixed(1)}px,${(H - bot - 86 * u).toFixed(1)}px)`;
   }
   /** Settings that move the controls. The UI calls layout() when this changes. */
@@ -78,18 +80,22 @@ export class Touch {
     if (!this.visible) return;
     if (s.steering === 'tilt') { this.tilt.check(); if (this.tilt.state === 'on') { const v = this.tilt.value(s.tiltSense); this.send(v); this.put(this.homeX, this.homeY, v); } }
     // the BOOST button is useless in a wreck, so it becomes the thing you need
-    const w: typeof this.swap = !P.wrecked ? 'none' : this.g.modes.view.mode === 'pileup' ? 'detonate' : P.wreckTime > 0.5 ? 'reset' : 'none';
+    const V = this.g.modes.view, C = V.crash, R = V.race, w: typeof this.swap = C?.phase === 'crash' ? 'detonate' : !P.wrecked ? 'none' : V.mode === 'pileup' && !C ? 'detonate' : C ? 'none' : P.wreckTime > 0.5 ? 'reset' : 'none', b = this.pads[1];
     if (w !== this.swap) {
-      this.swap = w; const b = this.pads[1]; b.root.classList.remove('is-detonate', 'is-reset'); if (w !== 'none') b.root.classList.add('is-' + w);
+      this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'wait'); if (w !== 'none') b.root.classList.add('is-' + w);
       b.lbl.textContent = w === 'none' ? 'BOOST' : w.toUpperCase(); b.root.querySelector('.ic')!.replaceWith(icon(w === 'none' ? 'boost' : w === 'detonate' ? 'burst' : 'reset'));
     }
-    if (w === 'detonate') {                                         // the detonator fills up; older modes without a charge count as ready
-      const c = Math.round(100 * ((this.g.modes as { rules?: { pileup?: { charge?: number } } }).rules?.pileup?.charge ?? 1));
-      if (c !== this.charge) { this.charge = c; this.ring.firstElementChild!.setAttribute('stroke-dasharray', `${c} 200`); this.pads[1].root.classList.toggle('wait', c < 100); }
-    } else if (this.charge >= 0) { this.charge = -1; this.pads[1].root.classList.remove('wait'); }
-    const empty = P.boost < 0.03; const k = empty ? 'e' : P.boosting ? 'b' : 'n';
-    if (k !== this.skey) { this.skey = k; this.pads[1].root.classList.toggle('empty', empty); this.pads[1].root.classList.toggle('burn', P.boosting); }
+    if (w === 'detonate') {                                         // counts the wrecks that are still needed, then lights up
+      const D = C?.detonator, have = D ? D.have / Math.max(1, D.need) : (this.g.modes as { rules?: { pileup?: { charge?: number } } }).rules?.pileup?.charge ?? 1, ready = D ? D.ready : have >= 1, t = ready ? 'BOOM' : D ? `${Math.max(1, D.need - D.have)} MORE` : 'WAIT';
+      if (t !== this.count) { this.count = t; b.lbl.textContent = t; b.root.classList.toggle('wait', !ready); if (ready) { punch(b.root.querySelector('.pad-g')!, 1.5, 300); this.g.haptics.pulse(0.7, 50); } } this.arc(0, ready ? 1 : have, 100); this.rings('one');
+    } else if (R) { for (let i = 0; i < 3; i++) this.arc(1 + i, i < R.shots ? 1 : i === R.shots ? (R.burning > 0 ? R.burning : R.shotFill * 0.999) : 0, 29); this.arc(4, R.slipReady > 0 ? R.slipReady / 4 : R.slip, 100); this.rings('shots' + (R.slipReady > 0 ? ' free' : '') + (R.shotsMax < 3 ? ' few' : ''));
+    } else { this.arc(0, P.boost / Math.max(1, P.boostMax), 100); this.rings('one'); }
+    const burn = P.boosting || (R?.burning ?? 0) > 0, empty = R ? R.shots < 1 && !burn && R.slipReady <= 0 : P.boost < 0.03, k = empty ? 'e' : burn ? 'b' : 'n';
+    if (k !== this.skey) { this.skey = k; b.root.classList.toggle('empty', empty); b.root.classList.toggle('burn', burn); }
   }
+  /** Ring part i, 0..1, written in steps of one percent. */
+  private arc(i: number, f: number, len: number): void { const q = Math.round(Math.min(1, Math.max(0, f)) * 100); if (q === this.dash[i]) return; this.dash[i] = q; (i < 4 ? this.arcs[i] : this.slipArc).setAttribute('stroke-dasharray', `${(q * len) / 100} 200`); if (i > 0 && i < 4) this.arcs[i].classList.toggle('full', q === 100); }
+  private rings(c: string): void { if (c !== this.ringCls) { this.ringCls = c; this.ring.setAttribute('class', 'pad-r ' + c); } }
 
   // ---------------------------------------------------------------- steering
   private send(v: number): void { if (v !== this.steer) { this.steer = v; this.g.input.touchSteer(v); } }

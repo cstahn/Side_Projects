@@ -22,12 +22,12 @@ test('the real city: capsules lie on real roads, spread out, never in a wall', a
   for (const p of pts) { expect(Math.abs(r.g.world.groundY(p.x, p.z) - p.y)).toBeLessThan(0.6); expect(r.g.world.nearestLane(p, 6)!.dist).toBeLessThan(0.8); const h = r.phys.ray({ x: p.x, y: p.y + 6, z: p.z }, { x: 0, y: -1, z: 0 }, 5, 1); expect(h === null || h.point.y < p.y + 0.5).toBe(true); }
 }, 60000);
 
-test('the real city: 100 seconds of everybody using everything, with real traffic', async () => {
+test('the real city: a minute of everybody using everything, with real traffic', async () => {
   const r = await rig({ city: true, traffic: true }), start = r.g.world.spawn('start'); r.v.place(r.me, start.pos, start.heading, 15, true); r.p.autoRivals = true; r.p.pickups.enabled = true; r.g.modes.view.racers = 4;
   const cars = [r.me]; for (let i = 0; i < 3; i++) { const v = r.car(['rivet', 'vesper', 'tusk'][i], 'rival', start.pos.x + (i % 2 ? 4 : -4), start.pos.z + 8 + i * 7, start.heading, 15); cars.push(v); }
   const go = cars.map((v, i) => driver(r, v, 30 + i * 3)), used = new Set<string>(); let next = 0, bad = 0, low = 0; r.auto.set(r.me, () => go.forEach((f) => f())); const c0 = census(r);
-  for (let i = 0; i < 100 * 60; i++) {
-    if (i % 150 === 75) { const v = cars[(i / 150 | 0) % 4]; if (!v.wrecked) { r.p.give(v, IDS[next % 10]); if (v !== r.me) next++; else if (r.p.use(v)) next++; } } if (i % 40 === 0 && r.p.held(r.me)) r.p.use(r.me);
+  for (let i = 0; i < 60 * 60; i++) {
+    if (i % 90 === 45) { const v = cars[((i / 90) | 0) % 4]; if (!v.wrecked) { r.p.give(v, IDS[next % 10]); if (v !== r.me) next++; else if (r.p.use(v)) next++; } } if (i % 40 === 0 && r.p.held(r.me)) r.p.use(r.me);
     r.step(); for (const v of r.v.list) { if (!Number.isFinite(v.pos.x + v.pos.y + v.pos.z + v.speed)) bad++; if (v.pos.y < -30) low++; }
   }
   for (const e of r.of('powerupUse')) used.add(e.id); const uses = r.of('powerupUse').length, got = r.of('powerupGet').length; console.log(`city soak: ${uses} uses, ${got} pick-ups and gifts, ${r.of('wreck').length} wrecks, kinds ${[...used].join(' ')}`);

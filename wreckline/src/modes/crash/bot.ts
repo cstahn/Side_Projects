@@ -1,0 +1,49 @@
+/**
+ * Three test drivers for crash sites, through the player's own controls. Used by tests/crash-kit.ts to tune medals and by crash-dev.html.
+ *   clumsy   follows the arrows a bit late, never boosts, hardly steers the wreck, forgets the detonator for a while
+ *   decent   boosts now and then, steers at the nearest traffic, fires soon after the light comes on
+ *   great    full boost, takes the pickups, goes for the plan and the heavies, waits for a good moment to fire
+ */
+import type { Game, InputAction } from '../../core/contracts';
+import type { DriveInput, V3, Vehicle } from '../../core/types';
+import { clamp, headingOf, wrapPi } from '../../core/math';
+import type { CrashMode } from './run';
+
+export type Skill = 'clumsy' | 'decent' | 'great';
+export class CrashBot {
+  on = false; skill: Skill = 'decent'; readonly out: DriveInput & { actions: InputAction[] } = { steer: 0, throttle: 1, brake: 0, drift: false, boost: false, pitch: 0, actions: [] };
+  /** Only drives; leave the bill alone. */ stopAtBill = true; private t = 0; private readyT = 0; private seed = 7; private tgt: V3 | null = null; private thinkT = 0; private phase = ''; private wob = 0;
+  constructor(private g: Game, private c: () => CrashMode) {}
+  start(skill: Skill, seed = 7): void { this.on = true; this.skill = skill; this.seed = Math.max(1, seed); this.g.input.override = this.out; this.phase = ''; }
+  stop(): void { this.on = false; this.g.input.override = null; }
+  private r(): number { this.seed = (this.seed * 48271) % 2147483647; return this.seed / 2147483647; }
+  fixedUpdate(dt: number): void {
+    if (!this.on) return; const c = this.c(), g = this.g, o = this.out, P = g.vehicles.player; o.actions.length = 0; if (c.phase !== this.phase) { this.phase = c.phase; this.t = this.readyT = this.thinkT = 0; this.tgt = null; this.wob = this.r() * 6; } this.t += dt; o.steer = 0; o.throttle = 1; o.brake = 0; o.boost = o.drift = false;
+    if (c.phase === 'guide' || c.phase === 'arrive') { if (this.t > 0.2) { o.actions.push('confirm'); this.t = 0; } return; } if (c.phase === 'launch') this.drive(P, dt); else if (c.phase === 'crash') this.wreck(P, dt);
+  }
+  private drive(P: Vehicle, _dt: number): void {
+    const s = this.c().site!, L = s.line, o = this.out, look = 9 + P.speed * 0.42, k = this.skill; let best = 1e9, bi = 0, bt = 0; for (let i = 0; i + 1 < L.length; i++) { const a = L[i], b = L[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = clamp(((P.pos.x - a.x) * dx + (P.pos.z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1), d = Math.hypot(a.x + dx * t - P.pos.x, a.z + dz * t - P.pos.z); if (d < best) { best = d; bi = i; bt = t; } }
+    const ahead = (far: number): V3 => { let i = bi, t = bt, left = far; for (;;) { const a = L[i], b = L[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, rest = l * (1 - t); if (left <= rest || i + 2 >= L.length) { const q = t + left / l; return { x: a.x + (b.x - a.x) * q, y: 0, z: a.z + (b.z - a.z) * q }; } left -= rest; t = 0; i++; } };
+    let to = ahead(look); if (k === 'great') for (const p of this.c().road.picks) { if (p.gone) continue; const dx = p.x - P.pos.x, dz = p.z - P.pos.z, f = dx * P.fwd.x + dz * P.fwd.z, side = dx * P.right.x + dz * P.right.z; if (f > 6 && f < 48 && Math.abs(side) < f * 0.22) { to = { x: p.x, y: 0, z: p.z }; break; } }
+    const h = headingOf(P.fwd.x, P.fwd.z), e = wrapPi(headingOf(to.x - P.pos.x, to.z - P.pos.z) - h); o.steer = clamp(-e * (k === 'clumsy' ? 1.7 : 2.5) + (k === 'clumsy' ? Math.sin(this.t * 1.7 + this.wob) * 0.16 : 0), -1, 1);
+    // slow down for bends that are too tight
+    let lim = 99; const h0 = headingOf(ahead(1).x - P.pos.x, ahead(1).z - P.pos.z); void h0; for (let d = 6; d < 60; d += 6) { const a = ahead(d), b = ahead(d + 8), q = ahead(d + 16), turn = Math.abs(wrapPi(headingOf(q.x - b.x, q.z - b.z) - headingOf(b.x - a.x, b.z - a.z))) / 8; if (turn > 0.006) lim = Math.min(lim, Math.sqrt(19 / turn + 30 * d)); }
+    o.throttle = P.speed < lim ? 1 : 0; o.brake = P.speed > lim + 3 ? 1 : 0; const free = lim > P.speed + 6 && Math.abs(e) < 0.2; o.boost = free && (k === 'great' || (k === 'decent' && this.t > 0.8 && this.t % 2.2 < 1.3));
+  }
+  private wreck(P: Vehicle, dt: number): void {
+    const c = this.c(), g = this.g, o = this.out, k = this.skill, D = c.crash.detonator, s = c.site!; this.readyT = D.ready ? this.readyT + dt : 0;
+    if ((this.thinkT -= dt) <= 0) { this.thinkT = k === 'great' ? 0.12 : 0.45; this.tgt = k === 'clumsy' ? null : this.choose(P); }
+    if (this.tgt) { const yaw = c.director.yaw, dx = this.tgt.x - P.pos.x, dz = this.tgt.z - P.pos.z, l = Math.hypot(dx, dz) || 1, f = (dx * -Math.sin(yaw) + dz * -Math.cos(yaw)) / l, r = (dx * Math.cos(yaw) + dz * -Math.sin(yaw)) / l; o.steer = clamp(r * (k === 'great' ? 2.4 : 1.6), -1, 1); if (f < -0.35 && k === 'great') o.brake = 1; if (k === 'decent') o.steer *= 0.85; }
+    if (!D.ready) return; if (k === 'clumsy') { if (this.readyT > 3.2) o.actions.push('detonate'); return; } if (k === 'decent') { if (this.readyT > 1.1) o.actions.push('detonate'); return; }
+    let n = 0; for (const v of g.vehicles.list) if (v !== P && !v.wrecked && Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) < 17) n += v.heavy ? 3 : 1; const next = s.plan.findIndex((_p, i) => !c.crash.plan[i].done), want = next >= 0 ? s.plan[next] : null, piece = want?.kind === 'setpiece' && want.ref ? g.setpieces.list.find((q) => q.id === want.ref && !q.fired) : undefined; const close = piece ? Math.hypot(piece.pos.x - P.pos.x, piece.pos.z - P.pos.z) < 37 : false;
+    if (close || n >= 2 || this.readyT > (piece ? 3.2 : 1.7)) o.actions.push('detonate');
+  }
+  /** Where to steer the wreck. */
+  private choose(P: Vehicle): V3 | null {
+    const c = this.c(), g = this.g, s = c.site!, great = this.skill === 'great'; if (great) for (let i = 0; i < s.plan.length; i++) {
+      const p = s.plan[i]; if (c.crash.plan[i].done || p.kind === 'jump') continue; if (p.kind === 'setpiece') { const D = c.crash.detonator; if (!D.ready && D.need - D.have > 3) break; const q = g.setpieces.list.find((x) => x.id === p.ref && !x.fired); if (q) return q.pos; continue; } if (p.at) return { x: p.at.x, y: 0, z: p.at.z };
+      const v = g.vehicles.list.filter((x) => x.def.id === p.ref && !x.wrecked).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) return v.pos; const t = s.targets.find((x) => x.ref === p.ref); if (t) return { x: t.at.x, y: 0, z: t.at.z };
+    }
+    let best = 60, to: V3 | null = null; for (const v of g.vehicles.list) { if (v === P || v.wrecked) continue; const t = 0.5, x = v.pos.x + v.vel.x * t, z = v.pos.z + v.vel.z * t, d = Math.hypot(x - P.pos.x, z - P.pos.z) * (great && v.heavy ? 0.4 : great && v.def.half.z > 3 ? 0.7 : 1); if (d < best) { best = d; to = { x, y: 0, z }; } } return to;
+  }
+}

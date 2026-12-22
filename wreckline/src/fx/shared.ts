@@ -4,12 +4,12 @@ import { MAX_LIGHTS, U } from '../render/midnight';
 
 /** Uniforms the effect shaders read. They are the same objects as the world shader's, so effects sit in the same light. */
 export const LIT = {
-  uTime: U.uTime, uFogDen: U.uFogDen, uNight: U.uNight, uFlash: U.uFlash, uLampK: U.uLampK, uMirrorY: U.uMirrorY, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbUp: U.uAmbUp, uAmbDn: U.uAmbDn,
+  uGlowK: U.uGlowK, uTime: U.uTime, uFogDen: U.uFogDen, uNight: U.uNight, uFlash: U.uFlash, uLampK: U.uLampK, uMirrorY: U.uMirrorY, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbUp: U.uAmbUp, uAmbDn: U.uAmbDn,
   uSkyTop: U.uSkyTop, uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uLamp: U.uLamp, uLampRect: U.uLampRect, uPLn: U.uPLn, uPLp: U.uPLp, uPLc: U.uPLc, uHeadP: U.uHeadP, uHeadD: U.uHeadD, uHeadC: U.uHeadC,
 };
 
 export const GLSL_BASE = /* glsl */`
-  uniform float uTime, uFogDen, uNight, uFlash, uLampK, uMirrorY; uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol;
+  uniform float uGlowK, uTime, uFogDen, uNight, uFlash, uLampK, uMirrorY; uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol;
   uniform sampler2D uLamp; uniform vec4 uLampRect; uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}]; uniform vec4 uHeadP; uniform vec3 uHeadD, uHeadC;
   float lum(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
   vec4 lampAt(vec2 xz){ return texture2D(uLamp,(xz-uLampRect.xy)*uLampRect.zw); }

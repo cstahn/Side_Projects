@@ -89,7 +89,7 @@ Please try three things and tell us how they felt:
 1. Your first ten seconds after pressing Play. Did you smash something and see a number climb?
 2. Steering with your thumb right at the edge of the screen. Did the phone ever leave the game by accident?
 3. Banking a chain, and losing one. Was it clear what happened?
-If it stutters, open Settings, turn on the FPS meter and send a screenshot. Low Power Mode slows every game down, so switch it off first.
+If it stutters, open Settings, turn on the Performance meter and send a screenshot. Low Power Mode slows every game down, so switch it off first.
 ```
 
 ## Category

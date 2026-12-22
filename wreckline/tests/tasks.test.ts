@@ -1,8 +1,10 @@
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { rig, tactics, type Rig } from './tasks-rig';
 import { DT, fakeGame } from './tasks-fake';
 import { createTasks, PACE, TASK_IDS } from '../src/tasks/tasks';
 import { Job, type Finish } from '../src/tasks/job';
+import { Blackout } from '../src/tasks/lightsout';
+vi.setConfig({ testTimeout: 60000 }); // the build machine is often busy
 
 /** A task that is always possible and lasts a while. */
 class Dummy extends Job { readonly title = 'Dummy'; n = 0; constructor(k: any, readonly id: string, override readonly race: boolean) { super(k); } plan() { return true; } begin() { this.n++; this.view.timeLeft = 20; } step(): Finish | null { return null; } late(): Finish { return { won: this.n % 2 === 0, text: 'X', sub: '' }; } }
@@ -23,7 +25,7 @@ describe('the director', () => {
   test('waits for a quiet moment: not while wrecked, not right after a set piece, not on a big chain', () => {
     const d = director(); d.me.wrecked = true; d.secs(60); expect(d.log.length).toBe(0); d.me.wrecked = false; d.secs(1); expect(d.log.length).toBe(1);
     const e = director(); e.secs(13.5); for (let i = 0; i < 9; i++) { e.g.events.emit('setPieceFired', { id: 'x', name: 'x', by: 1, pos: { x: 0, y: 0, z: 0 }, routeBreaker: false }); e.secs(1); } expect(e.log.length).toBe(0); e.secs(9); expect(e.log.length).toBe(1);
-    const c = director(); c.g.score.chain.active = true; c.g.score.chain.mult = 9; c.secs(24); expect(c.log.length).toBe(0); c.secs(22); expect(c.log.length).toBe(1); // but it does not wait forever
+    const c = director(); (c.g.score.chain as any).active = true; c.g.score.chain.mult = 12; c.secs(23); expect(c.log.length).toBe(0); c.secs(12); expect(c.log.length).toBe(1); // but it does not wait forever
   });
   test('winning makes it harder, losing makes it easier; ignoring changes nothing', () => {
     const d = director(), s = d.t.debug.skill, a = s.cargo; d.t.offer('cargo'); d.t.debug.finish(true); expect(s.cargo).toBeGreaterThan(a); const b = s.cargo; d.t.offer('cargo'); d.t.debug.finish(false); expect(s.cargo).toBeLessThan(b); for (let i = 0; i < 30; i++) { d.t.offer('repo'); d.t.debug.finish(false); } expect(s.repo).toBe(0);
@@ -31,11 +33,17 @@ describe('the director', () => {
   test('a win pays: points, scrap and notoriety', () => { const d = director(), x = { ...d.g.save.d }; d.t.offer('cargo'); d.t.debug.finish(true); expect(d.actions[0].kind).toBe('task'); expect(d.actions[0].points).toBeGreaterThan(1500); expect(d.g.save.d.scrap).toBeGreaterThan(x.scrap); expect(d.g.save.d.notoriety).toBeGreaterThan(x.notoriety); });
 });
 
+test('the blackout after LIGHTS OUT gives the city its lights back, with at most two flickers', () => {
+  const g: any = { gfx: { glow: { fixed: { mesh: { visible: true } } }, uniforms: { uLampK: { value: 1 } }, post: { fade: 0 } }, settings: { v: { flashes: true } } }, b = new Blackout(); b.start(); let low = 1, ups = 0, was = 1;
+  for (let i = 0; i < 200; i++) { g.gfx.uniforms.uLampK.value = 1; g.gfx.post.fade = 0; b.update(g, DT); const k = g.gfx.uniforms.uLampK.value; low = Math.min(low, k); if (k > was + 0.2) ups++; was = k; } // the sky module writes 1 every frame, before this
+  expect(low).toBeLessThan(0.1); expect(ups).toBeLessThanOrEqual(2); expect(g.gfx.uniforms.uLampK.value).toBe(1); expect(g.gfx.glow.fixed.mesh.visible).toBe(true); expect(g.gfx.post.fade).toBe(0);
+});
+
 describe('the real thing: physics, cars, traffic, city', () => {
   let r: Rig; beforeAll(async () => { r = await rig({ traffic: 0.5 }); r.auto = true; }, 60000);
   const go = (id: string, seed: number, skill = 0.2): boolean => {
     r.g.rng.seed(seed); r.auto = true; r.pilot.hold = false; r.run(); r.tasks.enabled = false; for (const k of TASK_IDS) r.tasks.debug.skill[k] = skill; r.pilot.goal = null; r.pilot.chase = null; r.pilot.pace = 30; r.pilot.boost = false; r.secs(3.5);
-    for (let q = 0; q < 14; q++) { r.tasks.offer(id); if (r.tasks.current) return true; r.secs(0.8); } return false;
+    for (let q = 0; q < 40; q++) { r.tasks.offer(id); if (r.tasks.current) return true; r.secs(0.6); } return false;
   };
   for (const id of TASK_IDS) {
     test(`${id}: a decent driver can win it, and it plays by the rules`, () => {

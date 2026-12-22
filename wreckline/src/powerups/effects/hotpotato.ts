@@ -51,8 +51,9 @@ export class HotPotato extends Base {
     const { g } = this.c, h = this.holder, by = this.from === h.id ? this.ownerId === h.id ? 0 : this.ownerId : this.from, p: V3 = { x: h.pos.x, y: h.pos.y + 0.4, z: h.pos.z }; this.boomed = true; this.over = 'done';
     if (by) g.vehicles.credit(h, by); g.vehicles.wreck(h, by, 'powerup', 2.6); const k = 0.45 + 0.55 * heft(h); g.physics.explode(p, T.r, T.power, by); h.body.linvel(LV); LV.y = 15 * k; h.body.setLinvel(LV, true); // straight up, whatever the blast says
     spin(h, g.rng.range(-5, 5) * k, g.rng.range(-4, 4) * k, g.rng.range(-5, 5) * k);
-    const up = { x: p.x, y: p.y + 1.5, z: p.z }; g.fx.burst('explosion', up, { power: 1.6 }); g.fx.burst('confetti', up, { power: 2.4, count: 60 }); g.fx.burst('papers', up, { power: 2, count: 26 }); this.c.art.flash.ring(h.pos, T.r * 1.4, 0.45, 0xff5a3c, 1.2); this.c.art.flash.star(up, 13, 0xffd23c, 1.4); g.gfx.light(up, 0xffa040, 1.6, 28, 0.5);
-    g.audio.play('parcel_boom', { pos: p }); const pl = g.vehicles.player, near = Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z); g.fx.shake(clamp(1.2 - near / 60, 0.1, 1), p); if (near < 45) { g.fx.slowmo(0.3, 0.4); g.fx.impactFrame(0.8); }
+    const up = { x: p.x, y: p.y + 1.5, z: p.z }; g.fx.burst('confetti', up, { power: 2.4, count: 60 }); g.fx.burst('papers', up, { power: 2, count: 26 }); this.c.art.flash.ring(h.pos, T.r * 1.4, 0.45, 0xff5a3c, 0.6); this.c.art.flash.star(up, 8, 0xffd23c, 0.5);                 // the fire itself comes from the explosion event
+   
+    g.audio.play('parcel_boom', { pos: p }); const pl = g.vehicles.player, near = Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z); g.fx.shake(clamp(1.2 - near / 60, 0.1, 1), p); if (near < 45) { g.fx.slowmo(0.3, 0.4); g.fx.impactFrame(0.5); }
     this.c.pay(by, this.passes ? `SPECIAL DELIVERY x${this.passes + 1}` : 'SPECIAL DELIVERY', 500 + 150 * this.passes, p);
   }
   draw(dt: number, alpha: number): void {

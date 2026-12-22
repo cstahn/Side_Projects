@@ -5,6 +5,7 @@ import { EVENTS } from '../../modes/events';
 import { Txt, anim, btn, clock, commas, el, ordinal } from '../dom';
 import { icon } from '../icons';
 import { logo, vinyl } from '../logo';
+import { raceEvents, siteCards } from '../places';
 import { LevelBadge, Purse, type Screen, type Shell } from './common';
 
 declare const __VERSION__: string;
@@ -15,7 +16,7 @@ export class Title implements Screen {
   constructor(private sh: Shell) {
     this.cta = btn({ cls: 'play nav first', act: () => sh.play('roam'), aria: 'Play' }, el('i', 'play-g'), el('span', 'play-t', 'PLAY'), icon('play'), this.kb);
     this.root.append(el('div', 'ti-in', this.logo, el('p', 'tagline', 'SPLINTER BAY, MIDNIGHT. ', el('b', '', 'EVERYTHING MUST GO.'))),
-      el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'MODES & GARAGE', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version));
+      el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version));
   }
   enter(): void {
     const d = this.sh.g.input.device; this.kb.textContent = d === 'keyboard' ? 'ENTER' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch');
@@ -31,10 +32,10 @@ export class Menu implements Screen {
   constructor(private sh: Shell) {
     this.purse = new Purse(sh);
     const events = (m: ModeId) => () => { sh.sound('tap'); sh.eventMode = m; sh.show('events'); }, L: Item[] = [
-      { id: 'race', name: 'RACE', sub: 'WHEEL TO WHEEL', line: 'Six rivals, one ring road, no rules about contact.', ic: 'flag', mode: 'race', act: events('race') },
+      { id: 'race', name: 'RACE', sub: 'WHEEL TO WHEEL', line: 'Six rivals, the whole city, and nobody tells you which way to go.', ic: 'flag', mode: 'race', act: events('race') },
+      { id: 'crash', name: 'CRASH', sub: 'GUIDED CHAOS', line: 'Fourteen places that were asking for it. We show you where to aim.', ic: 'crash', act: () => { sh.sound('tap'); sh.show('crashsites'); } },
       { id: 'arena', name: 'ARENA', sub: 'LAST ONE RUNNING', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
-      { id: 'pileup', name: 'PILE-UP', sub: 'ONE LAUNCH', line: 'One car, one busy junction, one enormous bill.', ic: 'pileup', mode: 'pileup', act: events('pileup') },
-      { id: 'roam', name: 'FREE ROAM', sub: 'NO PLAN', line: 'The whole bay, all night. Jobs find you.', ic: 'roam', act: events('roam') },
+      { id: 'roam', name: 'FREE ROAM', sub: 'NO PLAN', line: 'The whole bay, all night. Jobs and rivals find you.', ic: 'roam', act: events('roam') },
       { id: 'garage', name: 'GARAGE', sub: 'CARS, PAINT, UPGRADES', line: '', ic: 'car', act: () => { sh.sound('tap'); sh.show('garage'); } },
       { id: 'settings', name: 'SETTINGS', sub: 'CONTROLS, SOUND, COMFORT', line: 'Steering, sound, comfort and colour-blind palettes.', ic: 'gear', act: () => { sh.sound('tap'); sh.show('settings'); } },
     ];
@@ -52,8 +53,9 @@ export class Menu implements Screen {
     if (it.id === 'garage') { this.tL.set(`${d.owned.length} of ${CARS.length} cars collected.`); }
     else this.tL.set(it.line);
     if (it.mode) {
-      const E = EVENTS.filter((e) => e.mode === it.mode), got = E.reduce((n, e) => n + (d.events[e.id]?.stars ?? 0), 0), open = E.filter((e) => eventOpen(d, e.id)).length;
+      const E = it.mode === 'race' ? raceEvents(this.sh.g) : EVENTS.filter((e) => e.mode === it.mode), got = E.reduce((n, e) => n + (d.events[e.id]?.stars ?? 0), 0), open = E.filter((e) => eventOpen(d, e.id)).length;
       this.tB.append(el('span', 'tagb', icon('star'), `${got}/${E.length * 3}`), el('span', 'tagb', icon('flag'), `${open} OF ${E.length} OPEN`));
+    } else if (it.id === 'crash') { const S = siteCards(this.sh.g), n = S.length || 14; this.tB.append(el('span', 'tagb', icon('trophy'), `${S.filter((s) => s.medal === 3).length}/${n} GOLD`), el('span', 'tagb', icon('crash'), `${S.filter((s) => s.visited).length} VISITED`));
     } else if (it.id === 'roam') this.tB.append(el('span', 'tagb', icon('hidden'), `${d.found.length} FOUND`));
     anim(this.info, [{ transform: 'translateX(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
   }
@@ -70,8 +72,7 @@ export class Pause implements Screen {
   constructor(private sh: Shell) {
     const w = (name: string, ic: string, act: () => void, cls = '') => btn({ cls: 'word word-s nav ' + cls, act }, el('i', 'word-b'), el('span', 'word-t', name));
     this.root.append(vinyl(), el('div', 'ps-l', el('small', 'eyebrow', 'ENGINE OFF'), el('h1', 'ps-h', 'PAUSED'), el('nav', 'words',
-      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }),
-      w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.keys));
+      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.keys));
   }
   enter(): void {
     const g = this.sh.g, v = g.modes.view, c = g.score.chain, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
@@ -80,8 +81,8 @@ export class Pause implements Screen {
     if (v.racers > 1 && v.place > 0) this.stats.append(line('PLACE', v.place + ordinal(v.place) + ' OF ' + v.racers));
     if (v.laps > 1) this.stats.append(line('LAP', `${Math.max(1, v.lap)} OF ${v.laps}`));
     this.stats.append(line(v.timeLeft !== null ? 'TIME LEFT' : 'TIME', clock(v.timeLeft ?? v.timeUsed)));
-    const dev = g.input.device, rows: [string, string][] = dev === 'keyboard' ? [['A D', 'STEER'], ['W S', 'GAS, BRAKE'], ['SPACE', 'DRIFT'], ['SHIFT', 'BOOST'], ['Q', 'BANK'], ['E', 'SET PIECE'], ['F', 'ITEM'], ['R', 'RESET'], ['C', 'CAMERA'], ['M', 'MAP']]
-      : dev === 'gamepad' ? [['L', 'STEER'], ['RT LT', 'GAS, BRAKE'], ['A', 'DRIFT'], ['X', 'BOOST'], ['Y', 'BANK'], ['RB', 'SET PIECE'], ['LB', 'ITEM'], ['VIEW', 'RESET']] : [];
+    const dev = g.input.device, rows: [string, string][] = dev === 'keyboard' ? [['A D', 'STEER'], ['W S', 'GAS, BRAKE'], ['SPACE', 'DRIFT'], ['SHIFT', 'BOOST'], ['Q', 'BANK'], ['E', 'SET PIECE'], ['F', 'ITEM'], ['H', 'LIGHTS'], ['X', 'DETONATE'], ['R', 'RESET'], ['C', 'CAMERA'], ['M', 'MAP'], ['TAB', 'RACE MAP']]
+      : dev === 'gamepad' ? [['L', 'STEER'], ['RT LT', 'GAS, BRAKE'], ['A', 'DRIFT'], ['X', 'BOOST'], ['Y', 'BANK'], ['RB', 'SET PIECE'], ['LB', 'ITEM'], ['L3', 'LIGHTS'], ['R3', 'CAMERA'], ['VIEW', 'RESET'], ['RIGHT', 'RACE MAP']] : [];
     this.keys.replaceChildren(...rows.map(([k, t]) => el('span', '', el('kbd', '', k), t))); this.keys.classList.toggle('off', !rows.length);
     this.root.querySelectorAll('.word').forEach((e, i) => anim(e, [{ transform: 'translateX(-40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, undefined, 'backwards', i * 22));
   }

@@ -87,12 +87,12 @@ describe('limits', () => {
     for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) W.props.add(PROP_TYPES[(i * 7 + j * 3) % PROP_TYPES.length], v3(i * 6 - 120, 0, j * 6 - 120), (i * j) % 6); const n = W.props.standing; expect(n).toBe(1600);
     const colliders = W.physics.world.colliders.len(); W.car(0, 80, 0, 0); for (let k = 0; k < 8; k++) { W.props.smashInRadius(v3(k * 18 - 60, 0, 0), 14, 16, 1); W.run(.5); } expect(W.props.smashed).toBeGreaterThan(80); expect(W.props.standing).toBe(n - W.props.smashed);
     for (const r of W.props.loose) if (r.on) { expect(Number.isFinite(r.p.x + r.p.y + r.p.z)).toBe(true); expect(r.p.y).toBeGreaterThan(-3); expect(Math.hypot(r.p.x, r.p.z)).toBeLessThan(400); } expect(W.props.loose.length).toBe(RIGID);
-    expect(W.physics.world.colliders.len()).toBe(colliders + 1); const t = performance.now(); W.props.restore(); expect(performance.now() - t).toBeLessThan(25); expect(W.props.standing).toBe(n); expect(W.props.loose.some((r) => r.on)).toBe(false); W.run(.2); expect(W.props.smashed).toBe(0);
-  });
+    expect(W.physics.world.colliders.len()).toBe(colliders + 1); const t = process.cpuUsage(); W.props.restore(); expect(process.cpuUsage(t).user / 1000).toBeLessThan(25); expect(W.props.standing).toBe(n); expect(W.props.loose.some((r) => r.on)).toBe(false); W.run(.2); expect(W.props.smashed).toBe(0);
+  }, 30000);
   test('debris goes away by itself and the numbers stay cheap', () => {
-    for (let j = 0; j < 30; j++) W.props.add(PROP_TYPES[j % PROP_TYPES.length], v3(0, 0, -8 - j * 5), 0); W.car(0, 0, 0, 60); let worst = 0, sum = 0, c = 0; W.run(4, () => { worst = Math.max(worst, W.physics.stats.ms); sum += W.physics.stats.ms + W.props.stats.sweepMs; c++; });
-    console.log(`plough through 30 props: average ${(sum / c).toFixed(2)} ms, worst physics step ${worst.toFixed(2)} ms, smashed ${W.props.smashed}`); expect(sum / c).toBeLessThan(6); W.run(12); expect(W.props.loose.filter((r) => r.on)).toHaveLength(0);
-  });
+    for (let j = 0; j < 30; j++) W.props.add(PROP_TYPES[j % PROP_TYPES.length], v3(0, 0, -8 - j * 5), 0); W.car(0, 0, 0, 60); const T: number[] = []; W.run(4, () => { T.push(W.physics.stats.ms + W.props.stats.sweepMs); }); T.sort((a, b) => a - b); const mid = T[T.length >> 1], high = T[Math.floor(T.length * .75)]; // medians: other programs on this machine must not decide the result
+    console.log(`plough through 30 props: median ${mid.toFixed(2)} ms, upper quarter ${high.toFixed(2)} ms, smashed ${W.props.smashed}`); expect(mid).toBeLessThan(5); W.run(12); expect(W.props.loose.filter((r) => r.on)).toHaveLength(0);
+  }, 30000);
   test('same seed, same result', () => { const go = () => { const w = world(); for (let j = 0; j < 12; j++) w.props.add('crate', v3((j % 3) - 1, 0, -8 - j * 3), 0); w.car(0, 0, 0, 40); w.run(1.5); return w.props.loose.filter((r) => r.on).map((r) => [r.p.x.toFixed(3), r.p.z.toFixed(3)]); }; expect(go()).toEqual(go()); });
 });
 
@@ -124,7 +124,8 @@ describe('tower crane', () => {
   test('a player who keeps driving passes under the mast after the fall', () => { const s = site({ x: -95, speed: 0 }); s.sp.fire('crane', 1); s.run(3.2); s.me.body.setTranslation({ x: -60, y: .02, z: -25 }, true); s.me.body.setLinvel({ x: 45, y: 0, z: 0 }, true); s.run(2.2); expect(s.me.wrecked).toBe(false); expect(s.me.pos.x).toBeGreaterThan(20); });
   test('the doughnut lands and really rolls away down the road', () => { const s = site(); s.sp.fire('crane', 1); let hit = 0; s.run(2.2); hit = (s.sp.find('crane') as any).load.x; s.run(2.5); const l = (s.sp.find('crane') as any).load; expect(l.x).toBeGreaterThan(hit + 14); expect(l.y).toBeGreaterThan(1.8); expect(l.y).toBeLessThan(4); });
   test('a very hard hit on the foot brings it down, a tap does not', () => { const s = site(); const v = s.car(0, 14, 0, 12, { id: 1 }); s.run(1.5); expect(s.sp.list[0].fired).toBe(false); v.body.setTranslation({ x: 0, y: .02, z: 14 }, true); v.body.setLinvel({ x: 0, y: 0, z: -40 }, true); (s as any).sync(); s.run(1); expect(s.sp.list[0].fired).toBe(true); });
-  test('restore puts it back up at once', () => { const s = site(); s.sp.fire('crane', 1); s.run(3); const t = performance.now(); s.sp.restore(); expect(performance.now() - t).toBeLessThan(10); expect(s.sp.list[0].fired).toBe(false); expect(s.physics.ray({ x: 0, y: 30, z: -39 }, { x: 0, y: -1, z: 0 }, 40, Layer.SETPIECE)).toBeNull(); s.run(.3); expect(s.sp.fire('crane', 2)).toBe(true); s.run(3); expect(s.ev.filter((e) => e === 'landed')).toHaveLength(2); });
+  test('the ballast lands beyond the road and stays there, the ramp stays clear', () => { const s = site(); s.sp.fire('crane', 1); s.run(6); const c = s.sp.find('crane') as any, p = s.plan(); for (const b of c.blocks) { expect(b.p.z).toBeLessThan(-42); expect(b.p.y).toBeLessThan(3); } for (const x of [-20, -17, -15.5]) expect(s.physics.ray({ x, y: 6, z: -p.ramp.s }, { x: 0, y: -1, z: 0 }, 9, Layer.ALL)!.point.y).toBeLessThan(.6); });
+  test('restore puts it back up at once', () => { const s = site(); s.sp.fire('crane', 1); s.run(3); const t = process.cpuUsage(); s.sp.restore(); expect(process.cpuUsage(t).user / 1000).toBeLessThan(10); expect(s.sp.list[0].fired).toBe(false); expect(s.physics.ray({ x: 0, y: 30, z: -39 }, { x: 0, y: -1, z: 0 }, 40, Layer.SETPIECE)).toBeNull(); s.run(.3); expect(s.sp.fire('crane', 2)).toBe(true); s.run(3); expect(s.ev.filter((e) => e === 'landed')).toHaveLength(2); });
 });
 
 describe('drawing', () => {
@@ -138,6 +139,10 @@ describe('drawing', () => {
     look(70); expect(live(one('props-cell'))).toBeGreaterThan(lo * .95); expect(one('near:')?.visible ?? false).toBe(false); look(10); expect(live(one('props-cell'))).toBe(0); expect(one('near:').count).toBe(1); expect(live(one('props-shade'), 1e9)).toBeGreaterThan(lo * .95);
     w.props.smash(i, v3(0, 0, -20), 1, 1); w.props.update(.016, .016, 1); expect(one('near:').visible).toBe(false); expect(live(one('props-shade'), 1e9)).toBe(0); expect(one('props-loose').visible).toBe(true); expect(live(one('props-loose'))).toBeGreaterThan(100); look(70); expect(live(one('props-cell'))).toBe(0);
     w.props.restore(); w.props.update(.016, .016, 1); expect(live(one('props-cell'))).toBeGreaterThan(lo * .95); expect(live(one('props-shade'), 1e9)).toBeGreaterThan(lo * .95); expect(one('props-loose').visible).toBe(false);
+  });
+  test('the shared debris mesh is cheap to refill', () => {
+    const w = world(true); for (let j = 0; j < 40; j++) w.props.add(PROP_TYPES[j % PROP_TYPES.length], v3(0, 0, -8 - j * 6), 0); const v = w.car(0, 0, 0, 60), T: number[] = []; w.run(3, () => { w.camera.position.set(v.pos.x, 3, v.pos.z + 6); w.camera.lookAt(v.pos.x, 1, v.pos.z - 20); const t = performance.now(); w.props.update(.016, .016, .5); T.push(performance.now() - t); });
+    T.sort((a, b) => a - b); console.log(`draw upkeep with debris: median ${T[T.length >> 1].toFixed(2)} ms`); expect(T[T.length >> 1]).toBeLessThan(5);
   });
   test('driving through the city keeps the lists right and cheap', () => {
     const w = city(); let sum = 0, n = 0; for (let z = 60; z > -140; z -= 1) { w.camera.position.set(Math.sin(z * .05) * 20, 2, z); w.camera.lookAt(0, 2, z - 40); const t = process.cpuUsage().user; w.props.update(.016, .016, 1); sum += process.cpuUsage().user - t; n++; } console.log(`list upkeep ${(sum / n / 1000).toFixed(3)} ms per frame at 60 m/s`); expect(sum / n / 1000).toBeLessThan(4);

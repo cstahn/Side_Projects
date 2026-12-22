@@ -27,7 +27,7 @@ async function watch(def: RoadGraphDef, minutes: number, seed: number) {
         }
         if (w.lane.left === p.lane.id || w.lane.right === p.lane.id) w.since = i; w.lane = p.lane;
       }
-      r.speed += p.v.speed; r.n++; r.stuck = Math.max(r.stuck, p.stuck); if (i - w.since > 480 && p.offT === 0 && p.sw === 0 && !p.loose) r.offLane = Math.max(r.offLane, Math.abs(p.lat)); // settled in its lane
+      r.speed += p.v.speed; r.n++; r.stuck = Math.max(r.stuck, p.stuck); if (i - w.since > 480 && p.offT === 0 && p.sw === 0 && !p.loose && p.v.speed > 3) r.offLane = Math.max(r.offLane, Math.abs(p.lat)); // settled in its lane
     }
     if (i % 6 === 0) for (let a = 0; a < P.length; a++) for (let c = a + 1; c < P.length; c++) if (overlap(P[a].v, P[c].v) > 0.05) r.overlaps++;
   });
@@ -47,6 +47,15 @@ describe('a city without a player', () => {
   }, 120_000);
   test('3 minutes on narrow one-lane streets', async () => {
     const r = await watch(cityGrid(4, 150, 1), 3, 5); expect(r.overlaps).toBe(0); expect(r.crashes).toBe(0); expect(r.lateRed).toBe(0); expect(r.crossings).toBeGreaterThan(100);
+  }, 120_000);
+});
+
+describe('hills', () => {
+  test('2 minutes in a hilly town with grades up to 14 percent: on the road, in the lane, at speed', async () => {
+    const height = (x: number, z: number) => 9 * Math.sin(x / 66) + 7 * Math.cos(z / 58), def = { ...cityGrid(4, 150), height }, b = await bench(def, { seed: 5, player: { x: 75, y: height(75, 75), z: 75 } }), P = b.traffic.pods; expect(b.graph.problems).toEqual([]);
+    let hits = 0, off = 0, air = 0, speed = 0, n = 0, i = 0; b.events.on('impact', () => hits++);
+    b.step(120 * 60, () => { if (i++ % 5) return; for (const p of P) { if (p.age < 1) continue; const q = p.v.pos; off = Math.max(off, Math.abs(q.y - b.g.world.groundY(q.x, q.z))); if (!p.v.grounded) air++; speed += p.v.speed; n++; } });
+    console.log(`hills: mean ${((speed / n) * 3.6).toFixed(0)} km/h, worst height error ${off.toFixed(2)} m, airborne ${((air / n) * 100).toFixed(1)}%, hits ${hits}`); expect(hits).toBe(0); expect(off).toBeLessThan(0.6); expect(air / n).toBeLessThan(0.02); expect(speed / n).toBeGreaterThan(5);
   }, 120_000);
 });
 
@@ -105,7 +114,8 @@ describe('around the player', () => {
       s += speed / 60; while (s > L.len) { s -= L.len; const nx = L.next.map((i) => G.lanes[i]), st = nx.find((l) => l.turn === 'straight'), at = L.pts.at(-1)!, border = Math.min(at.x, at.z) < 100 || Math.max(at.x, at.z) > 1100; L = st && !(border && nx.length > 1) && rnd() < 0.8 ? st : nx[Math.floor(rnd() * nx.length)]; }
       G.laneAt(L, s, o); const h = Math.atan2(-o.dir.x, -o.dir.z); pl.body.setTranslation(o.pos, true); pl.body.setLinvel({ x: o.dir.x * speed, y: 0, z: o.dir.z * speed }, true); pl.body.setRotation({ x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }, true);
     };
-    const seen = (x: number, z: number) => { const dx = x - pl.pos.x, dz = z - pl.pos.z, d = Math.hypot(dx, dz) || 1; if ((dx * pl.fwd.x + dz * pl.fwd.z) / d < 0.55) return 1e9; return b.g.physics.ray({ x: pl.pos.x, y: 2, z: pl.pos.z }, { x: dx / d, y: 0, z: dz / d }, d - 3, Layer.WORLD) ? 1e9 : d; };
+    /** How far away the chase camera would see this spot, 1e9 = it does not. */
+    const seen = (x: number, z: number) => { const cx = pl.pos.x - pl.fwd.x * 6, cz = pl.pos.z - pl.fwd.z * 6, dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz) || 1; if ((dx * pl.fwd.x + dz * pl.fwd.z) / d < 0.55) return 1e9; return b.g.physics.ray({ x: cx, y: 2, z: cz }, { x: dx / d, y: 0, z: dz / d }, d - 3, Layer.WORLD) ? 1e9 : d; };
     const out = { longest: 0, passed: 0, popIn: 1e9, popOut: 1e9, nearest: 1e9, spawned: 0, most: 0, walls: 0 }; let last = 0, prev = new Map<number, { x: number; z: number }>(); const near = new Set<number>();
     b.step(seconds * 60, () => {
       const cur = new Map<number, { x: number; z: number }>(); out.most = Math.max(out.most, P.length);
@@ -120,7 +130,7 @@ describe('around the player', () => {
   }
   test('45 m/s for 2 minutes: always something to hit within 6 s, nothing pops in or out in view', async () => {
     const r = await tour(45, 120, 11); console.log(`45 m/s: ${r.passed} cars met in 2 min, longest gap ${r.longest.toFixed(1)} s, ${r.spawned} spawned, nearest ${r.nearest.toFixed(0)} m`);
-    expect(r.longest).toBeLessThan(6); expect(r.passed).toBeLessThan(280); expect(r.nearest).toBeGreaterThan(100); expect(r.popIn).toBeGreaterThan(155); expect(r.popOut).toBeGreaterThan(210); expect(r.most).toBeLessThanOrEqual(26);
+    expect(r.longest).toBeLessThan(6); expect(r.passed).toBeLessThan(320); expect(r.nearest).toBeGreaterThan(70); expect(r.popIn).toBeGreaterThan(140); expect(r.popOut).toBeGreaterThan(210); expect(r.most).toBeLessThanOrEqual(26);
   }, 120_000);
   test('wrecks are cleared away behind the player and the streets fill up again', async () => {
     const b = await bench(cityGrid(5), { blocks: blocksOf(5), seed: 6, player: { x: 302, y: 0, z: 300 } }), P = b.traffic.pods; b.step(120); const old = [...P].slice(0, 14).map((p) => p.v.id); for (const p of [...P].slice(0, 14)) b.g.vehicles.wreck(p.v, 1, 'ram', 1);

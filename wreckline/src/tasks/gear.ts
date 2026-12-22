@@ -1,6 +1,7 @@
 /**
  * What side tasks draw: one shared mesh for all light beams, and a few instanced models (crate, scrap, ball, toilets, bars).
  * Immediate mode: jobs say every frame what should be seen, so there is nothing to clean up and nothing can be left behind.
+ * The road and oncoming cars must stay easier to see than any of this: beams are thin, and everything fades out as you get close.
  * Without a renderer (tests) every call does nothing.
  */
 import * as THREE from 'three';
@@ -14,18 +15,18 @@ const BEAM_V = /* glsl */`
   attribute float aPart; attribute vec4 iP; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; varying float vK; flat varying float vPart; uniform float uTime;
   void main(){
     vPart=aPart; vC=iC.rgb; vQ=uv; float s=abs(iP.w), d=distance(cameraPosition.xz,iP.xyz.xz); vec3 p=position; float t=uTime+iP.x*.13; vK=1.;
-    if(aPart<.5){ float r=(2.1+p.y*1.5)*s*(1.+d*.0035); p=vec3(p.x*r,p.y*46.*min(1.,s+.25),p.z*r); vK=smoothstep(10.,55.,d); }
+    if(aPart<.5){ float r=(1.1+p.y*.9)*s*(1.+d*.0045); p=vec3(p.x*r,p.y*46.*min(1.,s+.25),p.z*r); vK=smoothstep(10.,55.,d); }
     else if(aPart<1.5){ float r=s*(4.2+.35*sin(t*4.)); p=vec3(p.x*r,.1,p.z*r); vK=smoothstep(900.,200.,d); }
-    else { float a=t*1.9, k=1.15*s*(1.+d*.011), c=cos(a), n=sin(a); p*=k; p=vec3(p.x*c-p.z*n,p.y,p.x*n+p.z*c); p.y+=5.6*s+.45*sin(t*3.2)+d*.012; vK=smoothstep(3.,9.,d); }
+    else { float a=t*1.9, k=.85*s*(1.+d*.012), c=cos(a), n=sin(a); p*=k; p=vec3(p.x*c-p.z*n,p.y,p.x*n+p.z*c); p.y+=5.6*s+.45*sin(t*3.2)+d*.012; vK=smoothstep(9.,34.,d); }
     if(iC.a<.5&&aPart<.5) vK=0.; if(iC.a>1.5&&aPart>.5&&aPart<1.5) vK=0.;
     gl_Position=projectionMatrix*viewMatrix*vec4(p+iP.xyz,1.); if(vK<.01) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const BEAM_F = /* glsl */`
   varying vec2 vQ; varying vec3 vC; varying float vK; flat varying float vPart; uniform float uTime;
   void main(){ float a; vec3 c=vC;
-    if(vPart<.5){ a=pow(1.-vQ.y,1.7)*.24*(.75+.25*sin(vQ.y*40.-uTime*7.)); a+=pow(1.-vQ.y,14.)*.35; }
+    if(vPart<.5){ a=pow(1.-vQ.y,1.7)*.20*(.75+.25*sin(vQ.y*40.-uTime*7.)); a+=pow(1.-vQ.y,14.)*.2; }
     else if(vPart<1.5){ a=smoothstep(0.,.25,vQ.y)*smoothstep(1.,.55,vQ.y)*(.55+.45*step(.5,fract(vQ.x*12.-uTime*.5))); c*=1.2; }
-    else { a=1.; c=mix(c,vec3(1.),.35)*(.9+.5*vQ.y); }
+    else { a=1.; c=mix(c,vec3(1.),.08)*(.55+.5*vQ.y); }
     gl_FragColor=vec4(c*a*vK,1.); }`;
 
 function beamGeometry(): THREE.BufferGeometry {
@@ -61,8 +62,8 @@ const PACK: Partial<Record<Model, string[]>> = { crate: ['p_crate'], toilet: ['p
 const HAZARD = 0xffb21e, STEEL = 0x565d70;
 function build(m: Model): THREE.BufferGeometry {
   if (m === 'scrap') return dress(new THREE.TorusGeometry(.40, .19, 5, 6), () => [0xffc53a, Kind.GLOW, 180, 70]);
-  // a wrecking ball that somebody has dressed up for the bowling alley: bright bands both ways, so you see it roll
-  if (m === 'ball') return dress(new THREE.SphereGeometry(1, 32, 22), (x, y, z) => { const a = Math.abs(y), b = Math.abs(x); return a < .07 || b < .07 ? [0xff8a2a, Kind.GLOW, 200, 215] : a < .24 || b < .24 ? [HAZARD, Kind.PAINT, 215, 14] : [0xb9c0d6, Kind.METAL, 150, 0]; });
+  // a wrecking ball that somebody has dressed up for the bowling alley: a lit belt and hazard blocks, so you see it roll (limits sit on the sphere's own rings)
+  if (m === 'ball') return dress(new THREE.SphereGeometry(1, 32, 20), (x, y, z) => { const a = Math.abs(y), k = Math.floor((Math.atan2(z, x) / 6.2831853 + 1) * 32 + 1e-3) >> 1; return a < .13 ? [0xff8a2a, Kind.GLOW, 200, 190] : a < .43 ? [k & 1 ? HAZARD : 0x15161f, Kind.PAINT, 215, k & 1 ? 14 : 0] : a > .97 ? [0xff8a2a, Kind.GLOW, 200, 120] : [0xb9c0d6, Kind.METAL, 150, 0]; });
   if (m === 'cap') return dress(new THREE.CylinderGeometry(.5, .5, 1, 10), () => [0xffffff, Kind.PAINT, 160, 0]);
   if (m === 'toilet') return dress(new THREE.BoxGeometry(1.3, 2.8, 1.3).translate(0, 1.4, 0), () => [0x2a7fff, Kind.PAINT, 120, 0]);
   if (m === 'crate') return dress(new THREE.BoxGeometry(1.1, 1.1, 1.1).translate(0, .55, 0), () => [0xb8743a, Kind.MATTE, 60, 0]);

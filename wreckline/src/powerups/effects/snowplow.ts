@@ -16,9 +16,11 @@ export class Snowplow extends Base {
   /** The blade only works while the car really goes nose first. */
   get leading(): boolean { const v = this.owner; return v.fwdSpeed > 3 && Math.abs(v.latSpeed) < v.fwdSpeed * 0.75; }
   fixed(dt: number): void {
-    this.clock(dt); const { g } = this.c, v = this.owner; this.tick++; this.clink -= dt; if (this.left <= 0) { this.over = 'time'; return; }
+    this.clock(dt); const { g } = this.c, v = this.owner; this.tick++; if (this.left <= 0) { this.over = 'time'; return; }
     if (!this.leading) return; this.c.mod(v).ram *= T.ram;
-    if (v.speed > 6 && this.tick % 2 === 0) { const f = (v.def.half.z + 0.9) * v.mods.scale + v.speed * dt * 2; S.x = v.pos.x + v.fwd.x * f; S.y = v.pos.y + 0.7; S.z = v.pos.z + v.fwd.z * f; g.props.smashInRadius(S, 1.7 * v.mods.scale, 10 + v.speed * 0.5, this.ownerId); }
+    if (v.speed > 6 && this.tick % 2 === 0) { const f = (v.def.half.z + 0.9) * v.mods.scale + v.speed * dt * 2; S.x = v.pos.x + v.fwd.x * f; S.y = v.pos.y + 0.7; S.z = v.pos.z + v.fwd.z * f; g.props.smashInRadius(S, 1.9 * v.mods.scale, 10 + v.speed * 0.5, this.ownerId); }
+    // the blade is wider than the car: what only the blade touches is shovelled aside too
+    if (v.speed > 6) for (const o of g.vehicles.list) { if (o === v || this.t - (this.last.get(o.id) ?? -9) < 0.35) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, f = dx * v.fwd.x + dz * v.fwd.z, s = v.mods.scale, hz = v.def.half.z * s; if (f < hz - 1 || f > hz + 7 || Math.abs(o.pos.y - v.pos.y) > 1.6) continue; const c = Math.abs(o.fwd.x * v.fwd.x + o.fwd.z * v.fwd.z), n = Math.sqrt(Math.max(0, 1 - c * c)), oz = o.def.half.z * c + o.def.half.x * n, ox = o.def.half.x * c + o.def.half.z * n; if (f - oz > hz + 0.9 || Math.abs(dx * v.right.x + dz * v.right.z) > this.wide + ox - 0.15) continue; const rel = v.fwdSpeed - (o.vel.x * v.fwd.x + o.vel.z * v.fwd.z); if (rel > 4) this.shovel(o, { x: o.pos.x - v.fwd.x * oz, y: v.pos.y + 0.6, z: o.pos.z - v.fwd.z * oz }, rel); }
   }
   /** Which part of the car was touched: + = towards the nose, -1..1. */
   private along(p: V3): number { const v = this.owner; return ((p.x - v.pos.x) * v.fwd.x + (p.z - v.pos.z) * v.fwd.z) / (v.def.half.z * v.mods.scale); }
@@ -28,23 +30,31 @@ export class Snowplow extends Base {
       if (this.t - (this.last.get(o.id) ?? -9) < 0.35) return; this.last.set(o.id, this.t);
       const other = this.c.effects.find((x) => x !== this && x.id === 'snowplow' && x.owner === o) as Snowplow | undefined;
       if (other && other.along(e.point) > T.front) { shove(g, v, -v.fwd.x * 12, 3, -v.fwd.z * 12, 0); shove(g, o, -o.fwd.x * 12, 3, -o.fwd.z * 12, 0); return; } // blade to blade: both bounce
-      const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, side = dx * v.right.x + dz * v.right.z, sg = Math.abs(side) < 0.15 ? (g.rng.chance(0.5) ? 1 : -1) : Math.sign(side), h = heft(o), k = Math.min(1, 0.4 + v.speed / 45) * (isHero(o) ? 0.75 : 1);
-      unhitch(g, o, this.ownerId); shove(g, o, (v.right.x * sg * T.aside + v.fwd.x * 6) * h * k, T.up * h * k, (v.right.z * sg * T.aside + v.fwd.z * 6) * h * k, this.ownerId); spin(o, v.fwd.x * -sg * 3 * h, sg * 2 * h, v.fwd.z * -sg * 3 * h); v.body.angvel(AV); AV.y *= 0.15; v.body.setAngvel(AV, true); // the blade does not even twitch
-      this.n++; g.fx.burst('sparks', e.point, { power: 2, count: 34, dir: { x: v.right.x * sg, y: 0.7, z: v.right.z * sg } }); this.c.art.flash.star(e.point, 2.4, POWER.snowplow.color, 0.6); g.fx.shake(0.3, e.point);
-      this.c.pay(this.ownerId, this.n > 1 ? `ROAD CLEARED x${this.n}` : 'ROAD CLEARED', 90 + 30 * Math.min(this.n, 8), o.pos);
+      this.shovel(o, e.point, 0);
     } else if (e.speed > T.knock && f < 0.35 && !(e.a === v && this.leading)) this.knocked(o, e);
+  }
+  /** Half width of the blade. */ private get wide(): number { return (this.owner.def.half.x + T.over) * this.owner.mods.scale; }
+  /** Up and out of the way. `alone` = closing speed if the car itself never touched it. */
+  private shovel(o: Vehicle, at: V3, alone: number): void {
+    const { g } = this.c, v = this.owner; this.last.set(o.id, this.t);
+    const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, side = dx * v.right.x + dz * v.right.z, sg = Math.abs(side) < 0.15 ? (g.rng.chance(0.5) ? 1 : -1) : Math.sign(side), h = heft(o), k = Math.min(1, 0.4 + v.speed / 45) * (isHero(o) ? 0.75 : 1);
+    if (alone > 0) { g.vehicles.damage(o, at, v.fwd, Math.min(3, alone / 9)); if (!o.wrecked && (isHero(o) ? alone > 30 : alone > 10)) g.vehicles.wreck(o, this.ownerId, 'powerup', Math.min(3, alone / 12)); }
+    unhitch(g, o, this.ownerId); shove(g, o, (v.right.x * sg * T.aside + v.fwd.x * 6) * h * k, T.up * h * k, (v.right.z * sg * T.aside + v.fwd.z * 6) * h * k, this.ownerId); spin(o, v.fwd.x * -sg * 3 * h, sg * 2 * h, v.fwd.z * -sg * 3 * h); v.body.angvel(AV); AV.y *= 0.15; v.body.setAngvel(AV, true); // the blade does not even twitch
+    this.n++; g.fx.burst('sparks', at, { power: 1.2, count: 16, dir: { x: v.right.x * sg, y: 0.7, z: v.right.z * sg } }); this.c.art.flash.star(at, 2.4, POWER.snowplow.color, 0.6); g.fx.shake(0.3, at);
+    this.c.pay(this.ownerId, this.n > 1 ? `ROAD CLEARED x${this.n}` : 'ROAD CLEARED', 90 + 30 * Math.min(this.n, 8), o.pos);
   }
   private knocked(by: Vehicle, e: EventMap['impact']): void {
     const { g } = this.c, v = this.owner; this.over = 'broken'; g.vehicles.damage(v, e.point, { x: -e.normal.x, y: 0, z: -e.normal.z }, 1.2); v.stun = Math.max(v.stun, 0.4); this.c.art.flash.fling(this.mesh, v, by);
     if (isPlayer(this.ownerId)) this.c.say(v, 'PLOW LOST', 'Hit from the side', 'bad'); this.c.pay(by.id, 'UNPLOWED', 500, v.pos);
   }
   draw(dt: number, alpha: number): void {
+    this.clink -= dt;
     const v = this.owner, s = v.mods.scale, w = v.def.half.x * s; pose(v, alpha, P, Q); const pop = Math.min(1, this.t * 7), over = 1 + 0.35 * Math.sin(Math.min(1, this.t * 3.5) * Math.PI);
-    O.set(0, 0.12 * s, -v.def.half.z * s + 0.12).applyQuaternion(Q).add(P); this.mesh.position.copy(O); this.mesh.quaternion.copy(Q); this.mesh.scale.set(w * 1.42 * pop * over, (0.95 + 0.2 * v.def.half.y) * s * pop, 1.1 * s * pop);
+    O.set(0, 0.12 * s, -v.def.half.z * s + 0.12).applyQuaternion(Q).add(P); this.mesh.position.copy(O); this.mesh.quaternion.copy(Q); this.mesh.scale.set(this.wide / 1.2 * pop * over, (0.95 + 0.2 * v.def.half.y) * s * pop, 1.1 * s * pop);
     // an amber beacon on the roof, sweeping over the street: that is what you see from behind
     const a = this.t * 7.5; O.set(0, (v.def.half.y * 2 + 0.33) * s, 0.15 * s).applyQuaternion(Q).add(P); this.beacon.position.copy(O); this.beacon.quaternion.copy(Q); this.beacon.rotateY(a); this.beacon.scale.setScalar(1.15 * s * pop * over); this.lamp.pos.x = P.x + Math.cos(a) * 4.5; this.lamp.pos.y = P.y + 1.6; this.lamp.pos.z = P.z - Math.sin(a) * 4.5; this.lamp.intensity = 0.9 * pop;
     if (this.left < 1.6 && Math.sin(this.t * 34) > 0.4) this.mesh.scale.multiplyScalar(0.96); // about to go: it rattles
-    if (v.grounded > 2 && v.speed > 14 && this.clink <= 0) { this.clink = 0.09; O.set((Math.random() * 2 - 1) * w, 0.05, -v.def.half.z * s - 0.5).applyQuaternion(Q).add(P); this.c.g.fx.burst('sparks', O, { power: 0.5, count: 3, vel: v.vel }); } void dt;
+    if (v.grounded > 2 && v.speed > 14 && this.clink <= 0) { this.clink = 0.09; O.set((Math.random() * 2 - 1) * w, 0.05, -v.def.half.z * s - 0.5).applyQuaternion(Q).add(P); this.c.g.fx.burst('sparks', O, { power: 0.5, count: 3, vel: v.vel }); }
   }
   threatens(v: Vehicle): boolean { const o = this.owner, dx = v.pos.x - o.pos.x, dz = v.pos.z - o.pos.z, d = Math.hypot(dx, dz); return v !== o && d < 24 && (dx * o.fwd.x + dz * o.fwd.z) / (d || 1) > 0.8; }
   end(why: EndReason): void { if (why === 'time') this.c.art.flash.fling(this.mesh, this.owner, null); else if (why !== 'broken') this.c.art.put(this.mesh); this.c.art.put(this.beacon); this.lamp.kill(); this.last.clear(); }

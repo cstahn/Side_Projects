@@ -83,13 +83,14 @@ export const Pics = {
 export const Shops = {
   count: 4, w: 6, h: 4,
   hues: [[0xff4a30, 0xff7a30, 0xffb040], [0xff2e9a, 0x9a4cff, 0x29e0ff], [0xffb020, 0xff6a2c, 0xb6e03c], [0x29e0ff, 0x4dffa6, 0xffd070]],
-  mat: (i: number, col: number, col2: number): Mat => mat(col, { layer: 19 + (i % 4), m: 1, col2, glow: 0.55, gloss: 0.25 }),
+  mat: (i: number, col: number, col2: number): Mat => mat(col, { layer: 19 + (i % 4), m: 1, col2, glow: 0.8, gloss: 0.25 }),
 };
 export const Screen = {
-  board: mat(0xffffff, { layer: 24, m: 1, kind: Kind.SCREEN, glow: 0.2 }),
-  sign: mat(0xffffff, { layer: 25, m: 1, kind: Kind.SCREEN, glow: 0.5 }),
-  poster: mat(0xffffff, { layer: 26, m: 1, kind: Kind.SCREEN, glow: 0.12 }),
-  guide: mat(0xffffff, { layer: 26, m: 1, kind: Kind.SCREEN, glow: 0.3 }),
+  board: mat(0xffffff, { layer: 24, m: 1, kind: Kind.SCREEN, glow: 0.32 }),
+  sign: mat(0xffffff, { layer: 25, m: 1, kind: Kind.SCREEN, glow: 0.95 }),
+  poster: mat(0xffffff, { layer: 26, m: 1, kind: Kind.SCREEN, glow: 0.14 }),
+  guide: mat(0xffffff, { layer: 26, m: 1, kind: Kind.SCREEN, glow: 0.38 }),
 };
-export const Tube = { cyan: glow(Neon.cyan, 0.5), magenta: glow(Neon.magenta, 0.55), sodium: glow(Neon.sodium, 0.55), red: glow(Neon.red, 0.6), green: glow(Neon.green, 0.42), violet: glow(Neon.violet, 0.7), blue: glow(Neon.blue, 0.75), warm: glow(Neon.warm, 0.45), white: glow(Neon.white, 0.42), amber: glow(Neon.amber, 0.5), pink: glow(Neon.pink, 0.5), lime: glow(Neon.lime, 0.42) };
+/** Brightness is tuned for uBloom about 0.26 in post.ts. If bloom goes up, bring these down together. */
+export const Tube = { cyan: glow(Neon.cyan, 0.85), magenta: glow(Neon.magenta, 0.95), sodium: glow(Neon.sodium, 0.85), red: glow(Neon.red, 1), green: glow(Neon.green, 0.7), violet: glow(Neon.violet, 1), blue: glow(Neon.blue, 1), warm: glow(Neon.warm, 0.7), white: glow(Neon.white, 0.6), amber: glow(Neon.amber, 0.8), pink: glow(Neon.pink, 0.8), lime: glow(Neon.lime, 0.65) };
 export type TubeId = keyof typeof Tube;

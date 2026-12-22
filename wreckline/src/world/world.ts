@@ -1,79 +1,115 @@
 /**
  * WORLD: builds the map and answers questions about it (ground height, nearest lane, safe reset places, traffic lights).
  *
- *   const world = createWorld(g)      // geometry, colliders, lamps, props. Needs g.gfx, g.physics, g.props (each optional in tests)
+ *   const world = createWorld(g)                              // all at once (tests, dev pages)
+ *   const world = await createWorldAsync(g, (p, what) => {})  // the same in short slices, so a loading bar can move. p = 0..1
+ *   Geometry, colliders, lamps, props. Needs g.gfx, g.physics, g.props, g.assets (each optional in tests).
  *
  * Extra things beyond IWorld, for the owners of traffic, set pieces and effects:
  *   world.graph      LaneGraph (paths, junctions, turns)
- *   world.skyway     LaneGraph of the raised slip road (not used by traffic)
+ *   world.skyway     LaneGraph of raised and secret roads (not used by traffic)
+ *   world.terrain    Terrain (normals, surface kinds)
  *   world.anchors    where set pieces stand: { id, pos, heading (falls that way), length, halfWidth }
  *   world.steam      street vents that should breathe steam
  *   world.stats      build time, triangles, colliders
+ *
+ * What is drawn: land chunks (terrain.ts, 3 levels), 160 m chunks of buildings and roads (small things only up close), and for
+ * anything past FAR metres one silhouette mesh per 480 m tile: big walls with lit windows and neon, nothing else.
  */
 import * as THREE from 'three';
 import type { Game, IWorld, SpawnPoint } from '../core/contracts';
 import type { DistrictId, Lane, RoadInfo, V3 } from '../core/types';
 import { Rng } from '../core/rng';
-import { WorldBuilder, type SetPieceAnchor } from './builder';
+import { FAR_TILE, WorldBuilder, type SetPieceAnchor } from './builder';
 import { buildLaneGraph, type LaneGraph } from './lanes';
-import { DISTRICTS, joinGraphs } from './districts/index';
+import { Models } from './models';
+import { Terrain } from './terrain';
+import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
+import { joinData, type DistrictData } from './districts/data';
 
 /** Chunks whose edge is further away than this only draw their big shapes. Mirror and shadow passes never draw the small ones. */
 const DETAIL = 80;
-interface Chunk { mesh: THREE.Mesh; mass: number; full: number; box: THREE.Box3; far: boolean; near: boolean }
+/** Beyond this a whole 480 m tile is drawn as one silhouette. */
+const FAR = 400, CULL = 1400;
+interface Chunk { mesh: THREE.Mesh; mass: number; full: number; box: THREE.Box3; far: boolean; near: boolean; tile: Tile | null }
+interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean }
 
-export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; steam: V3[]; ms: number }
+export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number }
 /** Pure part: no renderer, no physics. Tests use this directly. */
-export function buildMap(seed = 1203, districts = DISTRICTS): BuiltMap {
-  const t0 = performance.now(), b = new WorldBuilder(), graph = buildLaneGraph(joinGraphs(districts.map((d) => d.graph()))), skyway = buildLaneGraph(joinGraphs(districts.flatMap((d) => (d.skyways ? [d.skyways()] : [])))), steam: V3[] = [];
+export function buildMap(seed = 1203, districts: readonly DistrictModule[] = DISTRICTS): BuiltMap { const s = mapSteps(seed, districts); for (;;) { const r = s.next(); if (r.done) return r.value; } }
+/** The same in slices. Yields progress 0..1. */
+export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DISTRICTS): Generator<number, BuiltMap> {
+  let t0 = performance.now(), ms = 0; const lap = () => { ms += performance.now() - t0; }, go = () => { t0 = performance.now(); };
+  const b = new WorldBuilder(), graph = buildLaneGraph(joinGraphs(districts.map((d) => d.graph()))), skyway = buildLaneGraph(joinGraphs(districts.flatMap((d) => (d.skyways ? [d.skyways()] : [])))), terrain = new Terrain([graph]), steam: V3[] = [];
   for (const { area: a } of districts) { b.bounds.minX = Math.min(b.bounds.minX, a.minX); b.bounds.maxX = Math.max(b.bounds.maxX, a.maxX); b.bounds.minZ = Math.min(b.bounds.minZ, a.minZ); b.bounds.maxZ = Math.max(b.bounds.maxZ, a.maxZ); }
-  districts.forEach((d, i) => steam.push(...d.build(b, graph, new Rng(seed + i * 7919)).steam)); b.bakeGround(b.bounds);
-  return { b, graph, skyway, steam, ms: performance.now() - t0 };
+  for (const d of districts) d.land?.(terrain); lap(); yield 0.05; go();
+  for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain;
+  for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
+  b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
 }
 
 export class World implements IWorld {
   readonly id = 'world';
-  readonly lanes: Lane[]; readonly roads: RoadInfo[]; readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-  readonly graph: LaneGraph; readonly skyway: LaneGraph; readonly anchors: SetPieceAnchor[]; readonly steam: V3[]; readonly spawns: Record<string, SpawnPoint>;
-  readonly root = new THREE.Group(); readonly groundY: (x: number, z: number) => number;
-  readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0 };
-  private chunks: Chunk[] = [];
+  readonly data: DistrictData;
+  lanes!: Lane[]; roads!: RoadInfo[]; bounds!: { minX: number; maxX: number; minZ: number; maxZ: number };
+  graph!: LaneGraph; skyway!: LaneGraph; terrain!: Terrain; anchors!: SetPieceAnchor[]; steam!: V3[]; spawns!: Record<string, SpawnPoint>;
+  readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null;
+  readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** Longest slice in ms. */ longest: 0 };
+  private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
 
-  constructor(private g: Partial<Game>) {
-    const t0 = performance.now(), { b, graph, skyway, steam, ms } = buildMap();
-    this.graph = graph; this.skyway = skyway; this.lanes = graph.lanes; this.roads = graph.roads; this.bounds = b.bounds; this.anchors = b.anchors; this.steam = steam; this.spawns = b.spawns; this.groundY = b.groundY;
-    if (g.physics) this.stats.colliders = b.colliders(g.physics);
-    if (g.props) b.placeProps(g as Game);
+  /** `now` = false: nothing happens until you run steps() to the end (createWorldAsync does). */
+  constructor(private g: Partial<Game>, now = true, readonly districts: readonly DistrictModule[] = DISTRICTS) { this.data = joinData(districts.map((d) => d.data)); if (now) for (const _ of this.steps()) void _; }
+  *steps(): Generator<number> {
+    const g = this.g, first = performance.now(); let t0 = first; const mark = () => { const t = performance.now(); this.stats.longest = Math.max(this.stats.longest, t - t0); }, go = () => { t0 = performance.now(); };
+    const map = mapSteps(1203, this.districts); let built: BuiltMap; for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } go();
+    const { b, graph, skyway, terrain, steam, ms } = built;
+    this.graph = graph; this.skyway = skyway; this.terrain = terrain; this.lanes = graph.lanes; this.roads = graph.roads; this.bounds = b.bounds; this.anchors = b.anchors; this.steam = steam; this.spawns = b.spawns; this.groundY = b.groundY;
+    if (g.physics) { for (const n of terrain.colliderSteps(g.physics)) { this.stats.colliders = n; mark(); yield 0.6; go(); } let k = 0; for (const n of b.colliderSteps(g.physics)) { k = n; mark(); yield 0.65; go(); } this.stats.colliders += k; }
+    if (g.props) { b.placeProps(g as Game); mark(); yield 0.7; go(); }
+    const triangles = b.triangles;
     if (g.gfx) {
-      const gfx = g.gfx; this.root.name = 'world';
-      for (const c of b.finish()) {
+      const gfx = g.gfx; this.root.name = 'world'; let k = 0;
+      for (const p of terrain.meshSteps(gfx)) { mark(); yield 0.7 + p * 0.08; go(); } this.root.add(terrain.root);
+      for (const c of b.finishSteps()) {
         const m = new THREE.Mesh(c.geometry, gfx.material(c.variant)); m.name = `${c.variant}${c.far ? '-far' : ''}`; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m);
-        const k: Chunk = { mesh: m, mass: c.massCount, full: c.fullCount, box: c.geometry.boundingBox!, far: c.far, near: true }; this.chunks.push(k);
-        if (k.full > k.mass) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, k.near && cam === gfx.camera ? k.full : k.mass); };
-        if (c.variant === 'world') { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
+        const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
+        else { const q: Chunk = { mesh: m, mass: c.massCount, full: c.fullCount, box: c.geometry.boundingBox!, far: c.far, near: true, tile }; this.chunks.push(q); if (q.full > q.mass) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, q.near && cam === gfx.camera ? q.full : q.mass); }; }
+        if (c.variant === 'world') { if (!c.far && !sil) gfx.castShadow(m); gfx.reflect(m); }
+        if (++k % 12 === 0) { mark(); yield 0.78 + Math.min(0.12, k * 0.0005); go(); }
       }
-      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? (c.near ? c.full : c.mass) : 0; }; gfx.scene.add(this.root); gfx.setLamps(b.lamps, this.bounds, this.groundY);
+      if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
+      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? (c.near ? c.full : c.mass) : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.scene.add(this.root); gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.98; go();
     }
-    Object.assign(this.stats, { buildMs: ms, ms: performance.now() - t0, triangles: b.triangles, chunks: this.chunks.length, props: b.props.length, lamps: b.lamps.length }); b.release();
+    b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, chunks: this.chunks.length, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
   }
+  private tile(tx: number, tz: number): Tile { const k = (tx + 64) * 128 + tz + 64; let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = { minX: tx * FAR_TILE, minZ: tz * FAR_TILE, sil: null, near: true })); return t; }
   fixedUpdate(dt: number): void { this.graph.tick(dt); }
   update(): void {
-    const cam = this.g.gfx?.camera.position; if (!cam) return;
-    for (const c of this.chunks) { const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), lim = c.near ? DETAIL + 10 : DETAIL; c.near = !c.far && dx * dx + dz * dz < lim * lim; }
+    const view = this.g.gfx?.camera, cam = view?.position; if (!cam) return;
+    for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)); t.near = d < (t.near ? FAR + 30 : FAR); if (t.sil) t.sil.visible = !t.near && d < CULL; }
+    for (const c of this.chunks) { const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), lim = c.near ? DETAIL + 10 : DETAIL; c.near = !c.far && dx * dx + dz * dz < lim * lim; c.mesh.visible = !c.tile || c.tile.near; }
+    this.terrain.update(cam); this.models?.update(view);
   }
   reset(): void { this.graph.time = 0; }
 
   spawn(name: string): SpawnPoint { const s = this.spawns[name] ?? this.spawns.start; return { pos: { ...s.pos }, heading: s.heading }; }
   /** The district whose area contains the point, otherwise the nearest one. */
-  districtAt(x: number, z: number): DistrictId { let id: DistrictId = 'glasshouse', best = Infinity; for (const d of DISTRICTS) { const a = d.area, k = Math.hypot(Math.max(a.minX - x, 0, x - a.maxX), Math.max(a.minZ - z, 0, z - a.maxZ)); if (k < best) { best = k; id = d.id; } } return id; }
+  districtAt(x: number, z: number): DistrictId { let id: DistrictId = 'glasshouse', best = Infinity; for (const d of this.districts) { if (d.id === 'ring') continue; const a = d.area, k = Math.hypot(Math.max(a.minX - x, 0, x - a.maxX), Math.max(a.minZ - z, 0, z - a.maxZ)); if (k < best) { best = k; id = d.home ?? (d.id as DistrictId); } } return id; }
   nearestLane(p: V3, maxDist = 40): { lane: Lane; s: number; dist: number } | null { return this.graph.nearestLane(p, maxDist); }
   laneAt(lane: Lane, s: number, out: { pos: V3; dir: V3 }): void { this.graph.laneAt(lane, s, out); }
   resetPoint(p: V3, heading?: number): SpawnPoint {
-    // on the raised road you go back onto the raised road, but never right at the broken end
-    if (p.y > 4) { const n = this.skyway.nearestLane(p, 40); if (n) { const o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }; this.skyway.laneAt(n.lane, Math.max(6, Math.min(n.s, n.lane.len - 75)), o); if (Math.abs(o.pos.y - p.y) < 6) return { pos: o.pos, heading: Math.atan2(-o.dir.x, -o.dir.z) }; } }
+    // on a raised road you go back onto the raised road, but never right at the broken end
+    if (p.y > this.groundY(p.x, p.z) + 4) { const n = this.skyway.nearestLane(p, 40); if (n) { const o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }; this.skyway.laneAt(n.lane, Math.max(6, Math.min(n.s, n.lane.len - 75)), o); if (Math.abs(o.pos.y - p.y) < 6) return { pos: o.pos, heading: Math.atan2(-o.dir.x, -o.dir.z) }; } }
     return this.graph.resetPoint(p, heading);
   }
   signal(group: number, phase: number): 'go' | 'slow' | 'stop' { return this.graph.signal(group, phase); }
 }
 
 export const createWorld = (g: Game): World => new World(g);
+const breathe = (): Promise<void> => new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); });
+/** Builds the world without freezing the page: gives the browser a turn after about 25 ms of work, and a frame now and then. */
+export async function createWorldAsync(g: Partial<Game>, onProgress: (p: number, what: string) => void = () => {}): Promise<World> {
+  const w = new World(g, false); let t0 = performance.now(), shown = t0;
+  for (const p of w.steps()) { const t = performance.now(); if (t - t0 < 25) continue; onProgress(p, p < 0.17 ? 'Land' : p < 0.55 ? 'Streets' : p < 0.7 ? 'Concrete' : 'Lights'); if (t - shown > 60 && typeof requestAnimationFrame === 'function' && !document.hidden) { await new Promise((f) => requestAnimationFrame(f)); shown = performance.now(); } await breathe(); t0 = performance.now(); }
+  return w;
+}

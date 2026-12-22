@@ -1,7 +1,7 @@
 /**
  * COLLECTIBLES: 40 billboards, 40 gates and 12 big jumps (or however many the world registers).
  *
- * World side: hand over the list once, either as `world.collectibles` (picked up by itself) or through `tasks.collect.register(list)`.
+ * World side: `world.data.collectibles` (districts/data.ts) is picked up by itself. Anything else can call `tasks.collect.register(list)`.
  *   { id: 'bb-glass-03', kind: 'billboard', pos }                     broken when a prop with "billboard" in its type is smashed within `radius` (6 m), or driven through
  *   { id: 'gate-rust-01', kind: 'gate', pos, heading, width: 6 }      driven through (either way), or its fence/gate prop smashed
  *   { id: 'jump-red-02', kind: 'jump', pos, heading, name: 'Quarry Leap' }  take off within `radius` (14 m) of pos roughly along heading, stay up `air` seconds (0.9), land it
@@ -46,7 +46,7 @@ export class Collect {
   readonly counts: Record<CollectKind, Count> & { all: Count } = { billboard: { found: 0, total: 0 }, gate: { found: 0, total: 0 }, jump: { found: 0, total: 0 }, all: { found: 0, total: 0 } };
   /** For tasks: something was just hit, passed or landed, new or not. */
   onHit: ((e: CollectEvent) => void) | null = null;
-  private ids = new Map<string, Collectible>(); private cells = new Map<number, Collectible[]>(); private got = new Set<string>(); private seen = 0; private asked: unknown = null;
+  private ids = new Map<string, Collectible>(); private cells = new Map<number, Collectible[]>(); private got = new Set<string>(); private seen = 0; private asked: unknown = null; private askedN = 0;
   private last: V3 = { x: 0, y: 0, z: 0 }; private hasLast = false; private again = new Map<string, number>(); private jump: Collectible | null = null; private f: V3 = { x: 0, y: 0, z: 0 }; private line = 0;
 
   constructor(private g: Game) {
@@ -83,9 +83,9 @@ export class Collect {
   /** Used only while the world brings no list of its own. */ fallback: readonly Collectible[] | null = null;
   /** Every fixed step while playing. */
   step(): void {
-    const g = this.g, w = g.world as unknown as { collectibles?: readonly Collectible[] };
-    if (w?.collectibles && w.collectibles !== this.asked) { this.asked = w.collectibles; this.register(w.collectibles); }
-    else if (!w?.collectibles && this.fallback && !this.list.length && w && this.fallback.every((c) => c.pos.x > g.world.bounds.minX - 60 && c.pos.x < g.world.bounds.maxX + 60)) this.register(this.fallback);
+    const g = this.g, L: readonly Collectible[] | undefined = g.world.data?.collectibles;
+    if (L?.length) { if (L !== this.asked || L.length !== this.askedN) { this.asked = L; this.askedN = L.length; this.register(L); } }
+    else if (this.fallback && !this.list.length && this.fallback.every((c) => c.pos.x > g.world.bounds.minX - 60 && c.pos.x < g.world.bounds.maxX + 60)) this.register(this.fallback);
     this.sync(); const v = g.vehicles.player; if (!v) return;
     const p = v.pos, l = this.last;
     if (this.hasLast && !v.wrecked && this.list.length) {

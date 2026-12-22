@@ -2,7 +2,8 @@
  * RIVALS: the system. Six drivers (drivers.ts) in real cars, steering through DriveInput only.
  *
  *   const rivals = createRivals(g);                 // register it before vehicles, like any system
- *   rivals.setCourse(course, track?);               // race; share the Track object with the race rules
+ *   rivals.setRace(open);                           // open-city race (open.ts); the race rules feed it, every rival finds its own way
+ *   rivals.setCourse(course, track?);               // a fixed course instead (tests, tuning)
  *   rivals.spawnGrid(['nana', 'dex'], track.grid(2));
  *   rivals.setArena(centre, radius);                // after spawnGrid in arena mode
  *   rivals.tier = 'hard';                           // 'easy' | 'normal' | 'hard', chosen by the player
@@ -19,12 +20,15 @@ import type { ActorId, V3, Vehicle } from '../core/types';
 import { clamp, headingOf } from '../core/math';
 import { Track, type Course, type Where } from './course';
 import { driverOf, RIVAL_KEYS, TIERS, type Tier } from './drivers';
+import { newWhere, Way, type Entry, type OpenRace } from './open';
+import { SLOPPY, tasteOf } from './taste';
 import type { Field, FieldMode, Hazard, Racer } from './field';
 import { Rival } from './rival';
 import { Voices, type FeedItem } from './voice';
 
 export interface Rivals extends IRivals {
   readonly list: readonly Rival[]; tier: Tier; /** How many turn up by themselves in free roam. */ visitors: number; referee: boolean; readonly feed: readonly FeedItem[]; readonly track: Track | null; readonly mode: FieldMode;
+  readonly open: OpenRace | null; setRace(o: OpenRace | null): void;
   setCourse(c: Course | null, track?: Track): void; setArena(centre: V3, radius: number, walled?: boolean): void;
   readonly arena: { readonly x: number; readonly z: number; readonly r: number; readonly streets: boolean };
   /** Seconds between two cars at the same spot on the course; + = b is behind a. */ gap(a: ActorId, b: ActorId): number;
@@ -38,10 +42,10 @@ export const createRivals = (g: Game): Rivals => new RivalSystem(g);
 class You implements Racer { at!: Where; finished = false; fresh = 0; place = 1; readonly rival = null; constructor(private g: Game) {} get v(): Vehicle { return this.g.vehicles.player; } }
 
 class RivalSystem implements Rivals, Field {
-  readonly id = 'rivals'; readonly list: Rival[] = []; tier_: Tier = 'normal'; visitors = 2; referee = false; ms = 0;
-  track: Track | null = null; mode: FieldMode = 'roam'; readonly racers: Racer[] = []; readonly voices: Voices; readonly hazards: Hazard[] = []; clock = 0; truce = 3.5; running = false; waiting = false;
+  readonly id = 'rivals'; readonly list: Rival[] = []; tier_: Tier = 'normal'; visitors = 3; referee = false; ms = 0;
+  open: OpenRace | null = null; private planned = false; private spin = 0; track: Track | null = null; mode: FieldMode = 'roam'; readonly racers: Racer[] = []; readonly voices: Voices; readonly hazards: Hazard[] = []; clock = 0; truce = 3.5; running = false; waiting = false;
   readonly arena = { x: 0, z: 0, r: 60, walled: false, streets: false }; readonly ray = { o: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: -1 } };
-  private you: You; private frame = 0; private byV = new Map<Vehicle, Racer>(); private yours: Vehicle | null = null; private marks = new Map<ActorId, Float32Array>(); private done = 0; private spoke = false; private roamT = 5; private tmp: V3 = { x: 0, y: 0, z: 0 }; private own = false; private lastYou = 0; private wreckAt = new Map<Rival, number>(); private hopeT = new Map<Rival, number>();
+  private you: You; private frame = 0; private byV = new Map<Vehicle, Racer>(); private yours: Vehicle | null = null; private marks = new Map<ActorId, Float32Array>(); private spoke = false; private roamT = 5; private tmp: V3 = { x: 0, y: 0, z: 0 }; private own = false; private lastYou = 0; private wreckAt = new Map<Rival, number>(); private hopeT = new Map<Rival, number>();
 
   constructor(readonly g: Game) {
     this.voices = new Voices(g); this.you = new You(g); const e = g.events;
@@ -58,20 +62,24 @@ class RivalSystem implements Rivals, Field {
   get level(): (typeof TIERS)['normal'] { return TIERS[this.tier_]; }
 
   // ------------------------------------------------------------------ setting up
-  setCourse(c: Course | null, track?: Track): void { this.track = c ? track ?? new Track(c) : null; this.track?.prepare(); }
+  setRace(o: OpenRace | null): void { this.open = o; if (o) this.track = null; }
+  get mayPlan(): boolean { return !this.planned; }
+  setCourse(c: Course | null, track?: Track): void { this.open = null; this.track = c ? track ?? new Track(c) : null; this.track?.prepare(); }
   setArena(c: V3, radius: number, walled = true): void { this.arena.x = c.x; this.arena.z = c.z; this.arena.r = radius; this.arena.walled = walled; this.streets(c.y); }
   private streets(y: number): void { const n = this.g.world?.nearestLane?.({ x: this.arena.x, y, z: this.arena.z }, 25); this.arena.streets = !!n; }
 
   spawnGrid(keys: string[], grid: SpawnPoint[]): void {
-    this.drop(); const g = this.g, T = this.track; this.mode = T ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.done = 0; this.voices.reset(); this.hazards.length = 0; this.marks.clear(); this.own = false;
+    this.drop(); const g = this.g, T = this.track, O = this.open; this.mode = T || O ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.voices.reset(); this.hazards.length = 0; this.marks.clear(); this.own = false;
     if (this.mode === 'arena') { let x = 0, z = 0, n = 0; for (const s of grid) { x += s.pos.x; z += s.pos.z; n++; } this.arena.x = x / (n || 1); this.arena.z = z / (n || 1); this.arena.r = 60; this.streets(grid[0]?.pos.y ?? 0); }
     for (let i = 0; i < keys.length && i < 8 && i < grid.length; i++) this.enter(keys[i], grid[i], 0, i);
     this.you.finished = false; this.you.fresh = 0; if (T) { this.you.at = T.start(this.you.v.pos); this.behindLine(this.you.at); this.lay(1); for (const r of this.list) this.lay(r.id); }
+    if (O) { this.you.at = newWhere(null as never); this.lastYou = 0; }
     this.count(); this.order();
   }
   private enter(key: string, at: SpawnPoint, speed: number, i: number): Rival {
     const g = this.g, d = driverOf(key), id = 2 + i, r = new Rival(this, d, id, i), T = this.track, car = this.carFor(d.car), v = g.vehicles.spawn(car, 'rival', at.pos, at.heading, { id, paint: d.paint, paint2: d.paint2, glow: d.glow, speed });
-    v.boost = START_BOOST * v.boostMax; if (T) { r.at = T.start(v.pos); this.behindLine(r.at); } r.begin(v); if (T) { r.take(T.strip(-1)); r.pilot.shift = clamp(r.at.side - r.at.strip.read(r.pilot.line.side, r.at.s), -14, 14); } this.list.push(r); this.byV.set(v, r); return r;
+    const O = this.open; v.boost = START_BOOST * v.boostMax; if (T) { r.at = T.start(v.pos); this.behindLine(r.at); } r.begin(v); if (T) { r.take(T.strip(-1)); r.pilot.shift = clamp(r.at.side - r.at.strip.read(r.pilot.line.side, r.at.s), -14, 14); } if (O) { const N = O.nav, e = O.entries.get(id) ?? O.enter(id, v.pos), seed = Math.floor(g.rng.range(0, 1000)); r.way = new Way(O, e, tasteOf(d.key, seed, g, (x, y, z) => { const q = N.snap({ x, y, z }, undefined, 9, true); return q ? N.edges[q.edge].seg : -1; }), false, SLOPPY[d.key]); if (r.way.begin(v)) r.onto(r.way); }
+    this.list.push(r); this.byV.set(v, r); return r;
   }
   /** The driver's own car, or the starter while its model does not exist yet. */
   private carFor(id: string): string { const A = this.g.assets, D = this.g.vehicles.defs; return D[id] && (!A?.has || A.has(id)) ? id : D.rivet ? 'rivet' : Object.keys(D)[0]; }
@@ -80,7 +88,7 @@ class RivalSystem implements Rivals, Field {
   private lay(id: ActorId): void { const T = this.track!; this.marks.set(id, new Float32Array(Math.ceil(T.distance / MARK) + 3).fill(-1)); }
   private count(): void { this.racers.length = 0; this.racers.push(this.you); for (const r of this.list) this.racers.push(r); }
   private drop(): void { for (const r of this.list) { if (this.g.vehicles.byId(r.id) === r.vehicle) this.g.vehicles.despawn(r.vehicle); this.byV.delete(r.vehicle); } this.list.length = 0; this.byV.clear(); this.yours = null; this.wreckAt.clear(); this.hopeT.clear(); this.count(); }
-  clear(): void { this.drop(); this.track = null; this.mode = 'roam'; this.running = false; this.roamT = 5; this.hazards.length = 0; }
+  clear(): void { this.drop(); this.track = null; this.open = null; this.mode = 'roam'; this.running = false; this.roamT = 5; this.hazards.length = 0; }
   reset(): void { this.clear(); this.voices.reset(); this.clock = 0; }
 
   // ------------------------------------------------------------------ what drivers ask about
@@ -89,7 +97,6 @@ class RivalSystem implements Rivals, Field {
   worth(c: Racer): number { if (c.rival) return c.rival.pot * c.rival.mult; const k = this.g.score?.chain; return k?.active ? k.pot * k.mult : 0; }
   near(v: Vehicle): number { const p = this.g.vehicles.player.pos; return Math.hypot(v.pos.x - p.x, v.pos.z - p.z); }
   byId(id: ActorId): Vehicle | undefined { return this.g.vehicles.byId(id); }
-  settled(r: Rival, won: boolean): void { if (won) this.g.score?.action('task', `BEAT ${r.tag}`, 2500, { pos: r.vehicle.pos }); }
 
   // ------------------------------------------------------------------ hits
   private contact(a: Vehicle, b: Vehicle, force: number, speed: number): void {
@@ -113,31 +120,41 @@ class RivalSystem implements Rivals, Field {
   fixedUpdate(dt: number): void {
     const t0 = performance.now(), g = this.g, ph = g.modes?.view?.phase as string | undefined; if (!this.list.length) { this.roamers(dt); this.ms = performance.now() - t0; return; }
     this.waiting = ph === 'intro' || ph === 'countdown'; this.running = !this.waiting && (g.playing || ph === 'outro'); if (this.running) this.clock += dt; this.frame++; this.voices.tick(dt); for (const h of this.hazards) if (h.t > 0) h.t -= dt;
-    const Y = this.you, T = this.track; if (Y.fresh > 0) Y.fresh -= dt; if (Y.v !== this.yours) { if (this.yours) this.byV.delete(this.yours); this.yours = Y.v; this.byV.set(Y.v, Y); }
+    const Y = this.you, T = this.track, O = this.open; this.planned = false; if (O) this.watch(O); if (Y.fresh > 0) Y.fresh -= dt; if (Y.v !== this.yours) { if (this.yours) this.byV.delete(this.yours); this.yours = Y.v; this.byV.set(Y.v, Y); }
     if (T && Y.at) this.follow(Y.at, Y.v.pos, dt, Y, 1);
     if (this.running && !this.spoke && this.clock > 0.8) { this.spoke = true; if (!this.own) this.voices.say(g.rng.pick(this.list).d, 'start', 0); }
-    for (let i = 0; i < this.list.length; i++) {
-      const r = this.list[i], v = r.vehicle; if (T && r.at) this.follow(r.at, v.pos, dt, r, r.id); r.progress = T ? r.at.total : r.score; r.grudge = r.book.heat(1); r.bankTick(dt);
+    const L = this.list.length, first = L ? (this.spin = (this.spin + 1) % L) : 0; // take turns: whoever comes first may plan a new way in this step
+    for (let i = 0; i < L; i++) {
+      const r = this.list[(first + i) % L], v = r.vehicle, was = r.way?.plans ?? 0, strip = r.way?.strip; if (T && r.at) this.follow(r.at, v.pos, dt, r, r.id); r.progress = T ? r.at.total : O && r.way ? r.way.entry.total : r.score; r.grudge = r.book.heat(1); r.bankTick(dt);
       if (this.wreckAt.has(r)) { if (!v.wrecked) { this.wreckAt.delete(r); r.fresh = Math.max(r.fresh, 1.5); r.calm(); r.pilot.reset(); if (r.at && T) r.take(T.strip(-1)); } else if (this.running && (r.down += dt) >= DOWN) this.back(r, true); }
       else if (this.running && this.rolled(r, dt)) this.back(r, false);
-      r.step(dt, (this.frame + r.seat) % THINK === 0);
+      r.step(dt, (this.frame + r.seat) % THINK === 0); if (r.way && (r.way.plans !== was || r.way.strip !== strip)) this.planned = true;
     }
     if (this.frame % 6 === 0) { this.order(); if (this.own) this.keepClose(dt * 6); } this.ms = performance.now() - t0;
   }
+  /** Reads what the race rules have booked: totals, laps, who is home. As a referee (tests) it books that itself. */
+  private watch(O: OpenRace): void {
+    const Y = this.you, me = O.entries.get(Y.v.id); if (this.referee && this.running) for (const c of this.racers) { const e = O.entries.get(c.v.id); if (e && !e.finished) { O.follow(e, c.v.pos); if (e.finished) e.time = this.clock; } }
+    if (me && Y.at) { Y.at.total = me.total; Y.at.best = me.best; Y.finished = me.finished; } for (const r of this.list) { const e = r.way?.entry; if (!e) continue; if (e.lap > r.round && !e.finished) { r.round = e.lap; if (this.referee) this.g.events.emit('raceLap', { v: r.vehicle, lap: e.lap }); this.lapTime(r); } r.lap = r.round; if (e.finished && !r.finishT) this.home(r); }
+  }
+  private entry(c: Racer): Entry | undefined { return this.open?.entries.get(c.v.id); }
   private follow(w: Where, pos: V3, dt: number, c: Racer, id: ActorId): void {
     const T = this.track!, was = w.best; T.follow(w, pos, dt); if (w.best > was) { const m = this.marks.get(id); if (m) for (let i = Math.max(0, Math.ceil(was / MARK)); i * MARK <= w.best && i < m.length; i++) if (m[i] < 0) m[i] = this.clock; }
-    if (c.rival) { const lap = clamp(Math.floor(w.total / T.len) + 1, 1, T.course.laps); if (lap > c.rival.lap) { if (this.referee) this.g.events.emit('raceLap', { v: c.v, lap }); this.lapTime(c.rival); } c.rival.lap = Math.max(c.rival.lap, lap); }
-    if (!c.finished && w.total >= T.distance && this.running) this.home(c);
+    if (c.rival) { const lap = clamp(Math.floor(w.total / T.len) + 1, 1, T.course.laps); if (lap > c.rival.round) { c.rival.round = lap; if (this.referee) this.g.events.emit('raceLap', { v: c.v, lap }); this.lapTime(c.rival); } c.rival.lap = c.rival.round; }
+    if (w.total >= T.distance && this.running && !(c.rival ? c.rival.finishT : c.finished)) this.home(c); // the race rules may have waved the flag already
   }
   private lapTime(r: Rival): void { const l = r.stats.laps; let used = 0; for (const x of l) used += x; l.push(this.clock - used); }
   private home(c: Racer): void {
-    c.finished = true; const place = ++this.done; if (c.rival) { const r = c.rival; this.lapTime(r); r.finishT = this.clock; r.place = place; r.fight.stop(99); if (place === 1) this.voices.say(r.d, 'win', 0); else if (this.done === this.racers.length || this.near(r.vehicle) < 60) r.speak('lose'); }
+    c.finished = true; let place = 1; for (const q of this.racers) if (q !== c && (q.rival ? q.rival.finishT > 0 : q.finished)) place++; if (c.rival) { const r = c.rival; this.lapTime(r); r.finishT = Math.max(this.clock, 0.01); r.place = place; r.fight.stop(99); if (place === 1) this.voices.say(r.d, 'win', 0); else if (place === this.racers.length || this.near(r.vehicle) < 60) r.speak('lose'); }
     if (this.referee) this.g.events.emit('raceFinish', { v: c.v, place });
   }
 
   // ------------------------------------------------------------------ places
   private order(): void {
-    const L = this.list, T = this.track; if (T) {
+    const L = this.list, T = this.track, O = this.open; if (O) {
+      L.sort((a, b) => { const x = this.entry(a), y = this.entry(b); return !x || !y ? 0 : O.ahead(x, y) ? -1 : O.ahead(y, x) ? 1 : 0; }); const me = O.entries.get(this.you.v.id); let yp = 1; for (let i = 0; i < L.length; i++) { const e = this.entry(L[i]), front = !me || (!!e && O.ahead(e, me)); if (front && me) yp++; L[i].place = i + 1 + (front ? 0 : 1); }
+      if (me && !me.finished) { if (this.clock > 5 && this.lastYou && yp > this.lastYou) { for (const r of L) if (r.place === yp - 1 && this.near(r.vehicle) < 40) r.speak('pass'); } this.lastYou = yp; this.you.place = yp; }
+    } else if (T) {
       const ahead = (a: Racer, b: Racer) => (a.finished !== b.finished ? a.finished : a.finished && a.rival && b.rival ? a.rival.finishT < b.rival.finishT : !a.finished && a.at.total > b.at.total);
       for (let i = 1; i < L.length; i++) { const r = L[i]; let k = i - 1; while (k >= 0 && ahead(r, L[k])) { L[k + 1] = L[k]; k--; } L[k + 1] = r; }
       const you = this.you, yt = you.at ? you.at.total : -1e9; let yp = 1; for (let i = 0; i < L.length; i++) { const r = L[i], infront = you.finished ? r.finished && r.place < you.place : r.finished || r.at.total > yt; if (infront) yp++; if (!r.finished) r.place = i + 1 + (infront ? 0 : 1); }
@@ -164,7 +181,11 @@ class RivalSystem implements Rivals, Field {
   /** Rolling again at the speed the player gets, some way behind where it went wrong, and not in front of the camera. */
   private back(r: Rival, wrecked: boolean): void {
     const T = this.track, v = r.vehicle, g = this.g, p = this.tmp; this.hopeT.delete(r); let heading = 0, ok = false;
-    if (T && r.at) {
+    const W = this.open && r.way?.strip ? r.way : null;
+    if (W) { // back along its own way
+      const S = W.strip!, from = W.at!.s - (wrecked ? 14 : 6); let s = from; for (let pass = 0; pass < 2 && !ok; pass++) for (let k = 0; k < 9 && !ok; k++) { s = Math.max(2, from - k * 12); const half = S.read(S.half, s) - 2.4; for (const side of [0, half * 0.55, -half * 0.55]) { S.place(s, side, p); if (this.clearAt(p, v, 9) && (pass === 1 || !this.seen(p))) { heading = S.heading(s); ok = true; break; } } }
+      if (!ok) { if (r.down < DOWN + 3) return; S.place(s, 0, p); heading = S.heading(s); }
+    } else if (T && r.at) {
       const from = Math.min(this.wreckAt.get(r) ?? r.at.total, r.at.total) - (wrecked ? 14 : 6), S = T.strip(-1); let total = from;
       for (let pass = 0; pass < 2 && !ok; pass++) for (let k = 0; k < 12 && !ok; k++) { total = from - k * 13; if (!T.course.closed && total < 4) total = 4; const d = T.course.closed ? ((total % T.len) + T.len) % T.len : clamp(total, 0, T.len), s = S.fromMain(d), half = S.read(S.half, s) - 2.4; for (const side of [0, half * 0.55, -half * 0.55]) { S.place(s, side, p); if (this.clearAt(p, v, 9) && (pass === 1 || !this.seen(p))) { heading = S.heading(s); ok = true; break; } } }
       if (!ok) { if (r.down < DOWN + 3) return; const s = S.fromMain(((total % T.len) + T.len) % T.len); S.place(s, 0, p); heading = S.heading(s); } T.jump(r.at, total);
@@ -173,7 +194,7 @@ class RivalSystem implements Rivals, Field {
       p.x = bx; p.z = bz; p.y = g.world.groundY(bx, bz); if (A.streets) { const s = g.world.resetPoint(p, headingOf(A.x - bx, A.z - bz)); p.x = s.pos.x; p.y = s.pos.y; p.z = s.pos.z; } heading = headingOf(A.x - p.x, A.z - p.z);
     } else { const s = g.world.resetPoint(v.pos, headingOf(v.fwd.x, v.fwd.z)); p.x = s.pos.x; p.y = s.pos.y; p.z = s.pos.z; heading = s.heading; if (!this.clearAt(p, v, 6) && r.down < DOWN + 3) { r.down += 0.02; return; } }
     const y = g.world.groundY(p.x, p.z); if (Number.isFinite(y) && Math.abs(y - p.y) < 6) p.y = y; p.y += 0.05; r.stats.resets++; const boost = v.boost; g.vehicles.place(v, p, heading, ROLL, true); v.boost = Math.max(boost, 0.3 * v.boostMax);
-    this.wreckAt.delete(r); r.down = 0; r.fresh = 2.2; r.calm(); r.pilot.reset(); if (T) r.take(T.strip(-1)); r.bowl.reset(); r.cruise.stray(); if (wrecked) r.speak('back');
+    this.wreckAt.delete(r); r.down = 0; r.fresh = 2.2; r.calm(); r.pilot.reset(); if (T) r.take(T.strip(-1)); if (W) { W.plan(v, 'back'); r.onto(W); } r.bowl.reset(); r.cruise.stray(); if (wrecked) r.speak('back');
   }
 
   // ------------------------------------------------------------------ free roam: they live here too
@@ -187,6 +208,6 @@ class RivalSystem implements Rivals, Field {
   }
   /** Roamers that the player left behind turn up round another corner. */
   private keepClose(_dt: number): void {
-    const g = this.g; for (const r of this.list) { if (r.cruise.dare > 0 || r.vehicle.wrecked || this.near(r.vehicle) < 340 || this.seen(r.vehicle.pos)) continue; const s = this.somewhere(); if (!s) continue; g.vehicles.place(r.vehicle, s.pos, s.heading, 18, true); r.calm(); r.pilot.reset(); r.cruise.stray(); break; }
+    const g = this.g; for (const r of this.list) { if (r.cruise.to || r.vehicle.wrecked || this.near(r.vehicle) < 340 || this.seen(r.vehicle.pos)) continue; const s = this.somewhere(); if (!s) continue; g.vehicles.place(r.vehicle, s.pos, s.heading, 18, true); r.calm(); r.pilot.reset(); r.cruise.stray(); break; }
   }
 }

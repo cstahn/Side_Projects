@@ -50,7 +50,7 @@ export class CameraRig implements ICameraRig {
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); this.dipY = damp(this.dipY, 0, 6, cdt);
     // keep out of walls: ray from the roof to the wanted spot
     this.o.x = ip.x; this.o.y = ip.y + 1.25 * big; this.o.z = ip.z; const wx = sy * this.dist, wy = this.high - 1.25, wz = cy * this.dist, L = Math.hypot(wx, wy, wz); this.d.x = wx / L; this.d.y = wy / L; this.d.z = wz / L;
-    const hit = this.mode === 'hood' ? null : g.physics.ray(this.o, this.d, L + .4, Layer.WORLD), k = hit ? clamp((hit.dist - .4) / L, .22, 1) : 1; this.back = k < this.back ? k : damp(this.back, k, 3, cdt);
+    const hit = this.mode === 'hood' ? null : g.physics.ray(this.o, this.d, L + .4, Layer.WORLD | Layer.SETPIECE), k = hit ? clamp((hit.dist - .4) / L, .22, 1) : 1; this.back = k < this.back ? k : damp(this.back, k, 3, cdt);
     this.p.set(this.o.x + wx * this.back, this.o.y + wy * this.back + (1 - this.back) * .8 + this.dipY * .5, this.o.z + wz * this.back); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6) this.p.y = gy + .55;
     const ahead = 2.2 + sp * .05; this.at.set(ip.x - sy * ahead * (this.mode === 'wreck' ? .2 : 1), ip.y + aimUp * big + this.dipY, ip.z - cy * ahead * (this.mode === 'wreck' ? .2 : 1));
     if (this.mode === 'hood') { const f = v.fwd; this.p.set(ip.x + f.x * .3, ip.y + 1.12, ip.z + f.z * .3); this.at.set(ip.x + f.x * 12, ip.y + 1.0 + f.y * 12, ip.z + f.z * 12); }

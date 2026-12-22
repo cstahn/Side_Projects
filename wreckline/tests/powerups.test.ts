@@ -47,6 +47,7 @@ describe('SNOWPLOW', () => {
   test('nose first, nothing stops you', () => {
     r.v.place(r.me, { x: 0, y: 0, z: 100 }, 0, 40, true); r.cruise(r.me, 42); const c = r.auto.get(r.me)!; r.auto.set(r.me, (v) => { c(v); v.input.steer = Math.max(-1, Math.min(1, -v.pos.x * 0.15 - v.fwd.x * 3)); }); const pods = [0, 1, 2, 3].map((i) => r.car(i === 2 ? 'boxtruck' : 'sedan', 'traffic', 0.4, 60 - i * 26)); go('snowplow'); r.secs(3.4); for (const p of pods) expect(p.wrecked).toBe(true); expect(r.me.wrecked).toBe(false); expect(r.me.speed).toBeGreaterThan(33); expect(r.me.health).toBeGreaterThan(0.8); expect(r.p.active(r.me)?.info.id).toBe('snowplow');
   });
+  test('the blade is wider than the car', () => { r.v.place(r.me, { x: 0, y: 0, z: 40 }, 0, 34, true); r.cruise(r.me, 34); const a = r.car('sedan', 'traffic', 2.5, 0), b = r.car('sedan', 'traffic', -4.4, 0); go('snowplow'); r.secs(1.6); expect(a.wrecked).toBe(true); expect(a.pos.x).toBeGreaterThan(4); expect(b.wrecked).toBe(false); });
   test('counter: a hit in the side knocks the blade off', () => {
     const a = r.car('tusk', 'rival', 26, 0, Math.PI / 2, 26); r.cruise(a, 26); go('snowplow'); r.secs(1.6); expect(r.of('impact').length).toBeGreaterThan(0); expect(r.p.active(r.me)).toBeNull(); expect(r.calls).toContain('say PLOW LOST'); expect(r.me.mods.ram).toBe(1);
   });
@@ -163,6 +164,7 @@ describe('pick-ups', () => {
 });
 
 describe('rivals', () => {
+  test('give the player a break between two aimed attacks', () => { r.p.autoRivals = true; const a = r.car('rivet', 'rival', 6, 20), b = r.car('rivet', 'rival', -6, 20); r.p.give(a, 'hotpotato'); r.p.give(b, 'hotpotato'); r.secs(4); expect(r.of('powerupUse').length).toBe(1); r.secs(22); expect(r.of('powerupUse').length).toBe(2); });
   test('know most counters: some boost out of the magnet, some chase you with the parcel', async () => {
     let out = 0, stuck = 0; for (let i = 0; i < 6; i++) { r = await rig(); r.g.rng.seed(i * 77 + 3); r.p.autoRivals = true; const a = r.car('rivet', 'rival', 11, 0, 0, 0); r.auto.set(a, (v) => { v.boost = 1; v.input.boost = false; v.input.throttle = 0.3; }); go('lovetrap'); r.secs(2.6); if (apart(a, r.me) > 16) out++; else stuck++; } expect(out).toBeGreaterThan(1); expect(stuck).toBeGreaterThan(0);
     let passed = 0; for (let i = 0; i < 4; i++) { r = await rig(); r.g.rng.seed(i * 31 + 5); r.p.autoRivals = true; const a = r.car('rivet', 'rival', 0, -20, 0, 0), b = r.car('rivet', 'rival', 9, -48); r.auto.set(a, (v) => { v.input.steer = 0; v.input.throttle = 0; v.input.boost = false; }); go('hotpotato'); r.secs(5.5, () => (r.p.effects[0] as any)?.holder === b); if ((r.p.effects[0] as any)?.holder === b) passed++; } expect(passed).toBeGreaterThan(0);

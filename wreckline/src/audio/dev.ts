@@ -1,5 +1,5 @@
 /** The sound desk: audio-dev.html. Plays everything without the game. window.__audio is there for tests. */
-import '../ui/fonts';
+import { loadFonts } from '../ui/fonts';
 import type { EngineState, Game } from '../core/contracts';
 import { Events } from '../core/events';
 import { DEFS } from '../vehicle/defs';
@@ -8,6 +8,7 @@ import { CAR_VOICE, Gearbox } from './gearbox';
 import type { OtherCar } from './engine';
 import { SOUNDS } from './sounds';
 
+void loadFonts();
 const $ = (id: string) => document.getElementById(id)!, events = new Events(), settings = { v: { music: 0.7, sfx: 0.9, quality: 'high' } };
 const g = { events, settings, time: { now: 0, real: 0, scale: 1, frame: 0 }, playing: true, paused: false } as unknown as Game;
 const a = createAudio(g, { auto: false });
@@ -21,7 +22,7 @@ const one = (box: HTMLElement, b: HTMLElement) => { box.querySelectorAll('button
 
 // ---------------------------------------------------------------- engine
 let voice = 'muscle', running = false, dt = 1 / 60; const VB = $('voices');
-for (const [car, v] of Object.entries(CAR_VOICE)) btn(VB, `${DEFS[car]?.name ?? car} (${v})`, (b) => { voice = v; carId = car; running = true; one(VB, b); }); btn(VB, 'Traffic pod (electric)', (b) => { voice = 'electric'; running = true; one(VB, b); }); btn(VB, 'Engine off', (b) => { running = false; one(VB, b); });
+for (const [car, v] of Object.entries(CAR_VOICE)) btn(VB, `${DEFS[car]?.name ?? car}: ${v.split('@')[0]}`, (b) => { voice = v; carId = car; running = true; one(VB, b); }); btn(VB, 'Traffic pod (electric)', (b) => { voice = 'electric'; running = true; one(VB, b); }); btn(VB, 'Engine off', (b) => { running = false; one(VB, b); });
 let carId = 'rivet'; const held = { gas: false, brake: false, boost: false, drift: false }, DR = $('drive'); let auto = false;
 for (const [k, t] of [['gas', 'Gas'], ['brake', 'Brake'], ['boost', 'Boost'], ['drift', 'Drift']] as const) { const b = btn(DR, t, () => {}); const on = (x: boolean) => (e: Event) => { e.preventDefault(); a.unlock(); held[k] = x; if (x) { auto = true; running = true; } b.classList.toggle('on', x); }; b.onpointerdown = on(true); b.onpointerup = b.onpointerleave = b.onpointercancel = on(false); }
 btn(DR, 'Back to sliders', () => { auto = false; });
@@ -36,7 +37,7 @@ function drive(): EngineState {
 }
 // ---------------------------------------------------------------- music
 const TB = $('tracks'), M = $('mus'); for (const t of ['menu', 'roam', 'race', 'arena', 'none'] as const) btn(TB, t === 'none' ? 'Stop' : { menu: 'Menu: Wet Concrete', roam: 'Roam: Sodium Drive', race: 'Race: Redline Ritual', arena: 'Arena: Overkill Radio' }[t], (b) => { a.setMusic(t); one(TB, b); });
-slide(M, 'energy', 'Energy', 0, 1, 0.8); slide(M, 'music', 'Music volume', 0, 1, 0.7); slide(M, 'sfx', 'Effect volume', 0, 1, 0.9); btn($('musx'), 'Duck', () => a.duck(0.7, 1)); btn($('musx'), 'Pause menu', (b) => { (g as { paused: boolean }).paused = !g.paused; b.classList.toggle('on', g.paused); });
+slide(M, 'energy', 'Energy', 0, 1, 0.8); slide(M, 'music', 'Music', 0, 1, 0.7); slide(M, 'sfx', 'Effects', 0, 1, 0.9); btn($('musx'), 'Duck', () => a.duck(0.7, 1)); btn($('musx'), 'Pause menu', (b) => { (g as { paused: boolean }).paused = !g.paused; b.classList.toggle('on', g.paused); });
 // ---------------------------------------------------------------- place, traffic, weather
 const map = $('map') as HTMLCanvasElement, mc = map.getContext('2d')!, at = { x: 0, y: 1, z: -6 }; const R = 60; let flat = true;
 const poke = (e: PointerEvent) => { const r = map.getBoundingClientRect(); at.x = ((e.clientX - r.left) / r.width - 0.5) * 2 * R; at.z = ((e.clientY - r.top) / r.height - 0.5) * 2 * R / (r.width / r.height); flat = false; }; map.onpointerdown = (e) => { map.setPointerCapture(e.pointerId); poke(e); a.unlock(); a.play(last, { pos: { ...at }, vol: val.vol, rate: val.rate }); }; map.onpointermove = (e) => { if (e.buttons) poke(e); };

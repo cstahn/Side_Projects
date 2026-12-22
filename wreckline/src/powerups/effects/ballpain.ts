@@ -35,7 +35,7 @@ export class BallAndPain extends Base {
   fixed(dt: number): void {
     this.t += dt; const { g } = this.c, v = this.owner, b = this.body; this.tick++; b.linvel(this.vel); this.speed = Math.hypot(this.vel.x, this.vel.y, this.vel.z); Object.assign(this.old[this.tick % 5], this.vel); const p = b.translation();
     if (this.freeT < 0) {
-      this.left = Math.max(0, POWER.ballpain.seconds - this.t); if (this.left <= 0) { this.letGo('time'); return; }
+      this.left = Math.max(0, POWER.ballpain.seconds - this.t); if (this.left <= 0) { this.letGo(); return; }
       // the owner was put down somewhere else: the ball comes along
       if (Math.hypot(v.pos.x - this.home.x, v.pos.y - this.home.y, v.pos.z - this.home.z) > 12 + v.speed * dt * 3) { const k = v.def.half.z + T.r + 1.5; b.setTranslation({ x: v.pos.x - v.fwd.x * k, y: v.pos.y + T.r + 0.3, z: v.pos.z - v.fwd.z * k }, true); b.setLinvel(v.vel, true); this.now.set(v.pos.x - v.fwd.x * k, v.pos.y + T.r + 0.3, v.pos.z - v.fwd.z * k); this.was.copy(this.now); } Object.assign(this.home, v.pos);
       if (this.joint && v.speed > T.snap) this.testChain(p);
@@ -51,10 +51,10 @@ export class BallAndPain extends Base {
     a.x += d.x * 0.7; a.y += d.y * 0.7; a.z += d.z * 0.7; const c = ph.world.castShape(a, IDQ, d, (FAT ??= new ph.R.Ball(0.34))!, 0, l - T.r - 0.7, true, undefined, ph.groups(0xffff, Layer.PROP)), ref = c && ph.ref(c.collider.handle); if (!c || ref?.kind !== 'prop') return;
     const k = c.collider, q = k.translation(), top = q.y + (k.shapeType() === ph.R.ShapeType.Cuboid ? k.halfExtents()!.y : k.halfHeight()) - (this.owner.pos.y); g.props.smash(ref.index, this.vel, 1.6, this.ownerId); if (top > T.pole) this.snap({ x: q.x, y: a.y, z: q.z }); // low things are mown down, poles win
   }
-  private snap(at: V3): void { const { g } = this.c; g.fx.burst('sparks', at, { power: 2, count: 30 }); g.audio.play('ball_hit', { pos: at, rate: 1.6 }); this.c.say(this.owner, 'CHAIN SNAPPED', undefined, 'bad'); this.letGo('broken'); }
-  private letGo(_why: EndReason): void { if (this.joint) { this.c.wide(this.owner, false); this.c.g.physics.world.removeImpulseJoint(this.joint, true); this.joint = null; } this.freeT = 0; this.left = 0; }
+  private snap(at: V3): void { const { g } = this.c; g.fx.burst('sparks', at, { power: 2, count: 30 }); g.audio.play('ball_hit', { pos: at, rate: 1.6 }); this.c.say(this.owner, 'CHAIN SNAPPED', undefined, 'bad'); this.letGo(); }
+  private letGo(): void { if (this.joint) { this.c.wide(this.owner, false); this.c.g.physics.world.removeImpulseJoint(this.joint, true); this.joint = null; } this.freeT = 0; this.left = 0; }
   again(): boolean {
-    if (!this.joint || this.t < 0.5) return false; const v = this.owner; this.letGo('done'); this.body.linvel(this.vel); const k = 16; this.body.setLinvel({ x: this.vel.x + v.fwd.x * k, y: this.vel.y + 6, z: this.vel.z + v.fwd.z * k }, true); this.c.g.audio.play('ball_hit', { pos: v.pos, rate: 1.2 }); return true;
+    if (!this.joint || this.t < 0.5) return false; const v = this.owner; this.letGo(); this.body.linvel(this.vel); const k = 16; this.body.setLinvel({ x: this.vel.x + v.fwd.x * k, y: this.vel.y + 6, z: this.vel.z + v.fwd.z * k }, true); this.c.g.audio.play('ball_hit', { pos: v.pos, rate: 1.2 }); return true;
   }
   contact(k: Contact): void {
     const mine = k.a === this.ref ? k.b : k.b === this.ref ? k.a : null; if (!mine) return; const { g } = this.c, sg = k.a === this.ref ? -1 : 1, s = k.speed;
@@ -64,7 +64,7 @@ export class BallAndPain extends Base {
   }
   private strike(v: Vehicle, at: V3, nx: number, nz: number, s: number): void {
     const { g } = this.c, own = v === this.owner, now = this.t; if (s < (own ? T.own : T.strike * 0.45) || now - (this.last.get(v.id) ?? -9) < 0.45) return; this.last.set(v.id, now); const vl = this.speed || 1, l0 = Math.hypot(nx * 0.4 + this.vel.x / vl, nz * 0.4 + this.vel.z / vl) || 1, x = (nx * 0.4 + this.vel.x / vl) / l0, z = (nz * 0.4 + this.vel.z / vl) / l0, h = heft(v), f = clamp(s / 11, 0.5, 3), hero = isHero(v), dv = Math.min(24, T.dv + s * 0.35) * h * (own ? 0.5 : hero ? 0.6 : 1);
-    g.fx.burst('sparks', at, { power: 2, count: 36 }); g.audio.play('ball_hit', { pos: at, vol: clamp(s / 18, 0.5, 1) }); this.c.art.flash.star(at, 4.5, 0xffc21a, 1.2); g.fx.shake(0.4, at);
+    g.fx.burst('sparks', at, { power: 2, count: 36 }); g.audio.play('ball_hit', { pos: at, vol: clamp(s / 18, 0.5, 1) }); this.c.art.flash.star(at, 3, 0xffc21a, 0.8); g.fx.shake(0.4, at);
     unhitch(g, v, own ? 0 : this.ownerId); shove(g, v, x * dv, (own ? 3 : hero ? 4 : 7) * h, z * dv, own ? 0 : this.ownerId); g.vehicles.damage(v, at, { x, y: 0.1, z }, f); const r = g.rng.range(-1, 1); spin(v, z * 2.5 * h, r * 3.5 * h, -x * 2.5 * h); v.stun = Math.max(v.stun, hero ? 0.6 : 0.5);
     if (own) { this.c.say(v, 'OWN GOAL', 'Never brake-check a wrecking ball', 'bad'); if (s > 27 * v.def.handling.armour) g.vehicles.wreck(v, 0, 'powerup', f); return; }
     if (!v.wrecked && (hero ? s > 21 * v.def.handling.armour || v.health < 0.18 : s > T.strike * Math.max(0.8, v.def.handling.armour))) g.vehicles.wreck(v, this.ownerId, 'powerup', f);
@@ -77,12 +77,12 @@ export class BallAndPain extends Base {
     if (!this.joint) { this.chain.count = 0; return; }
     pose(v, alpha, P, Q); A.set(this.anchor.x, this.anchor.y, this.anchor.z).multiplyScalar(v.mods.scale).applyQuaternion(Q).add(P); X.set(0, T.r * 1.12, 0).applyQuaternion(this.mesh.quaternion); const len = Math.max(0.01, A.distanceTo(B) - T.r), sag = Math.sqrt(Math.max(0, T.rope * T.rope - len * len)) * 0.22, low = floorAt(g, B.x, B.z, B.y - T.r) + 0.08;
     C.copy(A).sub(B).normalize().multiplyScalar(T.r).add(B); this.chain.count = LINKS; let px = A.x, py = A.y, pz = A.z;
-    for (let i = 0; i < LINKS; i++) { const e = (i + 1) / LINKS; X.lerpVectors(A, C, e); X.y = Math.max(low, X.y - Math.sin(e * Math.PI) * sag); const mx = (px + X.x) / 2, my = (py + X.y) / 2, mz = (pz + X.z) / 2; P.set(X.x - px, X.y - py, X.z - pz); const l = P.length(); P.normalize(); Q.setFromUnitVectors(UP, P); if (i & 1) Q.multiply(ROLL); px = X.x; py = X.y; pz = X.z; P.set(mx, my, mz); S1.set(1.25, Math.max(0.5, l * 2.35), 1.25); this.chain.setMatrixAt(i, M.compose(P, Q, S1)); }
+    for (let i = 0; i < LINKS; i++) { const e = (i + 1) / LINKS; X.lerpVectors(A, C, e); X.y = Math.max(low, X.y - Math.sin(e * Math.PI) * sag); const mx = (px + X.x) / 2, my = (py + X.y) / 2, mz = (pz + X.z) / 2; P.set(X.x - px, X.y - py, X.z - pz); const l = P.length(); P.normalize(); Q.setFromUnitVectors(UP, P); if (i & 1) Q.multiply(ROLL); px = X.x; py = X.y; pz = X.z; P.set(mx, my, mz); S1.set(1.9, Math.max(0.5, l * 2.5), 1.9); this.chain.setMatrixAt(i, M.compose(P, Q, S1)); }
     this.chain.instanceMatrix.needsUpdate = true;
   }
   threatens(v: Vehicle): boolean { if (v === this.owner || !this.joint) return false; const dx = v.pos.x - this.now.x, dz = v.pos.z - this.now.z; return Math.hypot(dx, dz) < 13; }
-  end(why: EndReason): void {
+  end(_why: EndReason): void {
     const ph = this.c.g.physics; if (this.joint) { this.c.wide(this.owner, false); if (this.joint.isValid()) ph.world.removeImpulseJoint(this.joint, true); this.joint = null; }
-    this.c.art.balls.delete(this.body.handle); ph.untag(this.collider); ph.world.removeRigidBody(this.body); this.chain.count = 0; this.c.art.put(this.mesh); this.c.art.put(this.chain); this.last.clear(); void why;
+    this.c.art.balls.delete(this.body.handle); ph.untag(this.collider); ph.world.removeRigidBody(this.body); this.chain.count = 0; this.c.art.put(this.mesh); this.c.art.put(this.chain); this.last.clear();
   }
 }

@@ -1,0 +1,51 @@
+# How to make a crash site v0.1
+
+*For district builders. A site is one `CrashSite` object (src/world/districts/data.ts) in your module's `data.sites`. No code needed. Worked examples: `src/modes/crash/sites-glasshouse.ts`.*
+
+## The run, so you know what each field does
+1. Player drives into the **ring**. 2. **Guide**: camera flies your `shots`, labels stick to your `targets`, your `plan` is read out. 3. **Launch**: car is put on `launch`, rolling at `speed`, boost full, arrows along `line`, `pickups` in the air. 4. First big hit writes the car off; from then on the player steers the **wreck**. 5. Traffic keeps coming through `focus` and does not brake. 6. Every N wrecks the detonator is ready: blast radius 26 m, throws the player about 25 m, sets off set pieces within 36 m and explosive props within 18 m. 7. Four quiet seconds end it, then the bill and the medal.
+
+## Fixed ids (saves use `crash-<id>`)
+`four-way` `window-shopping` `level-five` `off-ramp` | `tanker-tuesday` `mind-the-gap` `return-to-sender` | `checkout-time` `off-the-rails` `gravel-business` | `wheel-of-misfortune` `brain-freeze` `pier-pressure` | `rush-hour`
+
+## Fields
+| Field | Exactly |
+|---|---|
+| `ring` | On a normal road, 5 m away from kerbs, not on a racing line taken flat out. Driving within 7 m starts the site. After DRIVE ON the player stands here |
+| `launch` | `heading` 0 = -Z, positive = left. `speed` 25 to 38 m/s. **150 to 300 m** of road between here and `focus` |
+| `line` | Points every 15 to 40 m from the launch to the first thing to hit. Give `y` on ramps, decks and in the air, leave it out on the ground. A car at 55 to 75 m/s must be able to follow it: no walls, no sharp corners. Breakable props on it are welcome |
+| `focus`, `radius` | Middle of the chaos, 22 to 40 m. **Feeders find themselves:** every traffic lane that passes within `radius * 0.7` of the focus sends pods, all directions, about 100 m of run-up each. No lane there (a yard, a pier)? Add `feeders: [[{x,z},...],...]`, paths of 80 m or more in driving direction that pass near the focus and go on 40 m behind it |
+| `targets` | 4 to 7 labels, max 22 letters, `note` max 26 (a price or a joke). `at.y` = height of the label anchor (roof height, default 2.5 m). Shown when a shot looks at them |
+| `plan` | 2 or 3 steps, max 30 letters each. `jump`: 0.6 s in the air (near `at` if given). `hit`: you touch a pod of type `ref`, smash a prop of type `ref`, or touch any pod within `radius` of `at`. `steer`: your **wreck** gets within `radius` (default 9) of `at`. `setpiece`: `ref` comes down and it was you. `detonate`: a blast within `radius` of `at` (no `at` = any blast). `bonus` $250,000 to $2,000,000 |
+| `shots` | 3 or 4, **6 s in total**. Each is one smooth move; between shots it cuts. Stay 2 m away from walls. Good set: high and wide over the focus, low past the star attraction, along the queue, back to the car |
+| `parked` | Waiting pods, asleep until hit. `count` more stand **behind** the first one (opposite to `heading`), `gap` metres bumper to bumper (default 1.6). At most 14 per site. Leave the launch line free up to the first target |
+| `pickups` | 3 to 6, on or 1 to 3 m beside the line, `up` = metres above ground (default 1.1; put some in the jump). `cash` $100,000, `x2`/`x3` add 1/2 to the multiplier, `boom` = detonator ready at once and bigger, `traffic` = heavy traffic for the whole run |
+| `feed`, `heavies` | 1 = a pod about every 0.8 s over all lanes. 0.6 for tight places, 1.5 for a motorway. `heavies` 0.05 to 0.3 |
+| `medals` | See tuning |
+| `level` | 1 opens at once. Higher: that player level, or 2 medal points per level above 1 |
+
+## What makes a site good
+- One **star attraction** that multiplies the bill (set piece or explosives) reachable by a steered wreck or by the second blast, not by the first hit.
+- Things that chain: explosive props (`barrel` 9 m, `generator` 11 m, `gas_pump` 14 m, tankers 22 m) one blast radius apart, leading from the focus to the star attraction.
+- Three or more lanes crossing the focus, so wrecks are always hit again. Long things (bus, boxtruck, tanker) parked across or along the lanes.
+- A joke in the labels. The voice is a **cheerful, dry safety officer** who has filled in every form. Clean for 9+, all vehicles are driverless.
+
+## Prices (before the multiplier)
+Hatch $42,000, sedan $55,000, cab $64,000, van $88,000, box truck $160,000, bus $290,000, mixer $450,000, tanker $600,000. Pods you hit yourself cost double, strays that run into the mess 30%. Every further wreck in the same run costs 4% more. Every third direct hit +1 multiplier, heavies (hit or blown up by you) +1, set pieces +2, tankers explode. Street furniture 100 x its point value.
+
+## Test and tune: `tests/crash-kit.ts`
+```ts
+import { it, expect } from 'vitest';
+import { checkSite, tuneSite } from './crash-kit';
+import { rustwater } from '../src/world/districts/rustwater';
+const site = rustwater.data!.sites[0];
+it('site is sound', async () => { expect(await checkSite(site, { districts: [rustwater] })).toEqual([]); }, 60000);
+it('medals fit', async () => { const t = await tuneSite(site, { districts: [rustwater] }); console.log(t.table); expect(t.problems).toEqual([]); }, 240000);
+```
+- `checkSite` lists mistakes: ring off the road, walls on the line, cameras inside walls, too few feeders, wrong ids, labels too long.
+- `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: clumsy = nothing or bronze, decent = silver, great = gold. Copy the suggested numbers, rounded to something funny.
+- `playSite(site, 'great', { districts, seed: 2 })` returns one run in detail (bill lines, plan steps done, where the wreck went).
+- `districts` = the modules to build (leave out = the whole game map). Vitest needs the lock: `tools/lock.sh npx vitest run tests/crash-rustwater.test.ts`.
+
+## See it
+In the game: `__wl.play('pileup', 'crash-<id>')`, then `__wl.seconds(n)`. With `crash-dev.html#<id>` you get the same plus `__wl.crash.phase('guide' | 'launch')`, `__wl.crash.auto('great')` and `__wl.crash.film(...)`: see the header of `src/modes/crash/dev.ts`.

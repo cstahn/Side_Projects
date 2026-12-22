@@ -1,13 +1,13 @@
 """Downloads the CC0 source photos (Poly Haven, ambientCG) into the cache. They are only raw material for masks and are never shipped.
    /opt/bvenv/bin/python -I tools/textures/fetch.py"""
-import io, os, zipfile
+import io, os, tempfile, zipfile
 from concurrent.futures import ThreadPoolExecutor
 import requests
 
-CACHE = os.environ.get('WLTEX_CACHE', '/tmp/claude-0/s/826104784036/scratchpad/textures')
+CACHE = os.environ.get('WLTEX_CACHE') or os.path.join(tempfile.gettempdir(), 'wreckline-textures')     # same rule as wltex.py
 D = CACHE + '/dl/'
-POLYHAVEN = 'asphalt_02 brushed_concrete brick_wall_10 cliff_side dry_ground_rocks dark_wooden_planks rusty_metal_02 concrete_floor_worn_001 tarred_gravel'.split()
-AMBIENTCG = 'Asphalt031 Concrete034 Ground080 Ground037 Gravel022 Planks037A Rock030'.split()
+POLYHAVEN = 'asphalt_02 brushed_concrete brick_wall_10 cliff_side dry_ground_rocks dark_wooden_planks rusty_metal_02 tarred_gravel'.split()
+AMBIENTCG = 'Asphalt031 Concrete034 Ground080 Ground037 Gravel022'.split()
 
 def polyhaven(s):
     j = requests.get(f'https://api.polyhaven.com/files/{s}', timeout=60).json()

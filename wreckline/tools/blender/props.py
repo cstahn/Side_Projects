@@ -188,11 +188,11 @@ def stripes(a, b, n, w=.5, axis=0, phase=0.0, slant=0.0):
     """Colour function: bands along an axis."""
     return lambda f: (a if (((f.calc_center_median()[axis]+slant*f.calc_center_median()[1]) / w + phase) % 1.0) < n else b)
 
-def canopy(m, w, h, x, y, z, seed, rect='tree', n=3):
-    """Leaf cards crossing each other round a dark core, so there is never a hole in the middle."""
-    r = random.Random(seed); a0 = r.uniform(0, PI); uv = RC('foliage', rect)
-    for i in range(n): u = uv if i % 2 else (uv[2], uv[1], uv[0], uv[3]); m.card(w*r.uniform(.92, 1.06), h*r.uniform(.92, 1.06), LEAVES, x, y-h*.5, z, ry=a0+i*PI/n, rx=r.uniform(-.12, .12), uv=u)
-    m.ball(min(w, h)*.27, S('#2f6a3a', MATTE, .05, smooth=180), x, y-h*.04, z, sx=w/min(w, h)*.95, sy=.85, sz=w/min(w, h)*.95, ico=1)
+def canopy(m, w, h, x, y, z, seed, rect='tree', n=4):
+    """Leaf cards crossing each other, plus tilted ones on top so it is full from every side and from above."""
+    r = random.Random(seed); a0 = r.uniform(0, PI); uv = RC('foliage', rect); k = 2 if LOW else n
+    for i in range(k): u = uv if i % 2 else (uv[2], uv[1], uv[0], uv[3]); m.card(w*r.uniform(.9, 1.06), h*r.uniform(.9, 1.06), LEAVES, x+r.uniform(-.06, .06)*w, y-h*.5, z+r.uniform(-.06, .06)*w, ry=a0+i*PI/k, rx=r.uniform(-.10, .10), uv=u)
+    for s_ in (-1, 1): m.at(x, y+h*.04, z, ry=a0+.4); m.card(w*.66, h*.52, LEAVES, 0, -h*.02, s_*h*.05, rx=s_*.85, uv=uv, up=1); m.pop()
 
 # ------------------------------------------------------------------------------------------------ small street furniture
 def cone():
@@ -279,12 +279,12 @@ def planter():
     ch = shards(p, bm_box(w, h, d, bevel=.05, taper=(1.06, 1.12)), st, CONCIN, [(-.65, .3, .1), (.0, .25, -.25), (.1, .35, .3), (.7, .3, 0)])
     p.w.box(w*.94, .03, d*.92, S('#3a2820'), y=h-.01); p.w.box(w*1.075, .07, d*1.15, TEAL, y=.40, bevel=0)
     a = p.k(); b = p.k()
-    canopy(a, 1.25, .95, -.42, h+.36, 0, 3, 'bush'); canopy(b, 1.3, 1.05, .42, h+.40, .02, 5, 'bush')
+    canopy(a, 1.15, .95, -.44, h+.36, 0, 3, 'bush'); canopy(b, 1.2, 1.05, .44, h+.40, .02, 5, 'bush')
     return p
 
 def bush():
     p = Prop('bush'); a = p.k(); b = p.k(); c = p.k()
-    canopy(a, 2.0, 1.2, -.40, .56, .05, 3, 'bush', 2); canopy(b, 1.9, 1.35, .38, .62, -.05, 6, 'bush', 2); c.card(1.2, .9, LEAVES, 0, -.02, -.62, uv=RC('foliage', 'grass_tuft')); c.card(1.0, .8, LEAVES, .5, -.02, -.55, ry=1.0, uv=RC('foliage', 'agave'))
+    canopy(a, 1.9, 1.2, -.42, .56, .05, 3, 'bush', 4); canopy(b, 1.8, 1.35, .40, .62, -.05, 6, 'bush', 4); c.card(.9, .7, LEAVES, -.6, -.02, -.45, ry=-.6, uv=RC('foliage', 'grass_tuft')); c.card(1.2, .9, LEAVES, 0, -.02, -.62, uv=RC('foliage', 'grass_tuft')); c.card(1.0, .8, LEAVES, .5, -.02, -.55, ry=1.0, uv=RC('foliage', 'agave'))
     return p
 
 def crate():
@@ -435,7 +435,7 @@ def letters(m, s, x, y, z, h, st, t=.2):
     F = {'S': [(0,1,1,1),(0,.5,0,1),(0,.5,1,.5),(1,0,1,.5),(0,0,1,0)], 'T': [(0,1,1,1),(.5,0,.5,1)], 'O': [(0,0,0,1),(1,0,1,1),(0,1,1,1),(0,0,1,0)], 'P': [(0,0,0,1),(0,1,1,1),(1,.5,1,1),(0,.5,1,.5)],
          'E': [(0,0,0,1),(0,1,1,1),(0,.5,.8,.5),(0,0,1,0)], 'N': [(0,0,0,1),(1,0,1,1),(0,1,1,0)], 'D': [(0,0,0,1),(0,1,.8,.9),(.8,.9,1,.5),(1,.5,.8,.1),(.8,.1,0,0)], 'U': [(0,0,0,1),(1,0,1,1),(0,0,1,0)],
          'L': [(0,0,0,1),(0,0,1,0)], 'I': [(.5,0,.5,1)], 'K': [(0,0,0,1),(0,.5,1,1),(0,.5,1,0)], 'R': [(0,0,0,1),(0,1,1,1),(1,.5,1,1),(0,.5,1,.5),(.4,.5,1,0)], 'A': [(0,0,.5,1),(.5,1,1,0),(.2,.4,.8,.4)],
-         'M': [(0,0,0,1),(1,0,1,1),(0,1,.5,.4),(.5,.4,1,1)], 'H': [(0,0,0,1),(1,0,1,1),(0,.5,1,.5)], 'C': [(0,0,0,1),(0,1,1,1),(0,0,1,0)], 'F': [(0,0,0,1),(0,1,1,1),(0,.5,.8,.5)], 'G': [(0,0,0,1),(0,1,1,1),(0,0,1,0),(1,0,1,.45),(.5,.45,1,.45)], 'Z': [(0,1,1,1),(1,1,0,0),(0,0,1,0)], 'Y': [(0,1,.5,.5),(1,1,.5,.5),(.5,.5,.5,0)], 'V': [(0,1,.5,0),(1,1,.5,0)], 'W': [(0,1,.2,0),(.2,0,.5,.6),(.5,.6,.8,0),(.8,0,1,1)]}
+         'M': [(0,0,0,1),(1,0,1,1),(0,1,.5,.4),(.5,.4,1,1)], 'H': [(0,0,0,1),(1,0,1,1),(0,.5,1,.5)], 'C': [(0,0,0,1),(0,1,1,1),(0,0,1,0)], 'F': [(0,0,0,1),(0,1,1,1),(0,.5,.8,.5)], 'G': [(0,0,0,1),(0,1,1,1),(0,0,1,0),(1,0,1,.45),(.5,.45,1,.45)], 'Z': [(0,1,1,1),(1,1,0,0),(0,0,1,0)], 'Y': [(0,1,.5,.5),(1,1,.5,.5),(.5,.5,.5,0)], 'V': [(0,1,.5,0),(1,1,.5,0)], '9': [(0,.5,0,1),(0,1,1,1),(1,0,1,1),(0,.5,1,.5),(0,0,1,0)], 'W': [(0,1,.2,0),(.2,0,.5,.6),(.5,.6,.8,0),(.8,0,1,1)]}
     w = h*.62; gap = w*1.42; n = len(s); th = h*t/2
     for i, ch in enumerate(s):
         x0 = x + (n-1)/2*gap - i*gap + w/2     # the viewer's left is +x
@@ -818,7 +818,7 @@ def far_versions():
     D('lamp', lambda m: lamp_lo(m, (-1,))); D('lamp_double', lambda m: lamp_lo(m, (-1, 1)))
     def tree_lo(m):
         m.box(1.3, .14, 1.3, CONC); m.cyl(.2, 2.9, BARK, y=.1, r2=.13, seg=4, caps=False); 
-        uv = RC('foliage', 'tree'); [m.card(4.9, 4.0, LEAVES, 0, 2.75, 0, ry=i*PI/3+.3, uv=uv) for i in range(3)]; m.ball(1.2, S('#173f22', MATTE, .05, smooth=180), 0, 4.6, 0, ico=1)
+        uv = RC('foliage', 'tree'); [m.card(4.9, 4.2, LEAVES, 0, 2.7, 0, ry=i*PI/3+.3, uv=uv) for i in range(3)]; m.card(4.4, 3.6, LEAVES, 0, 4.7, -1.6, rx=1.45, uv=uv, up=1)
         for i in range(6): q = i*2.2; m.box(.12, .12, .12, WARM, x=cos(q)*1.5, y=3.7+(i % 3)*.6, z=sin(q)*1.4)
     D('tree', tree_lo)
     def palm_lo(m):
@@ -901,7 +901,13 @@ def crane():
             for i in range(6): m.box(.06, .55, .06, YELLOW, x=sx*1.66, y=.36, z=.5+i*2.5)
             m.box(.07, .07, 13.0, CR, x=sx*1.66, y=.88, z=6.9); m.box(.02, .10, 13.6, YSTRIP, x=sx*1.73, y=.14, z=7.0)
         m.box(1.6, .8, 2.0, S('#4a8a5c', MATTE, .5), y=-.8, z=5.2, bevel=.06); m.cyl(.42, 1.7, IRON, y=-.42, z=3.4, axis='x', seg=10)
-    def ballast(m): m.box(3.0, 2.5, .80, CONC, y=-1.25, bevel=.08); m.box(3.02, .26, .82, YSTRIP, y=-.2); m.box(.5, .2, .3, IRON, y=1.24)
+    def ballast(m):
+        c_ = S('#8b8896', MATTE, .1); m.box(3.0, 2.5, .80, c_, y=-1.25, bevel=.10)
+        for q in (0, PI):
+            m.at(0, 0, 0, ry=q)
+            for i in range(6): m.raw([(-1.4+i*.48, -1.0, -.405), (-1.2+i*.48, -.62, -.405), (-.96+i*.48, -.62, -.405), (-1.16+i*.48, -1.0, -.405)], [(0, 0)]*4, YSTRIP if i % 2 == 0 else INK)
+            letters(m, '9T', 0, -.15, -.405, .8, INK, .2); m.pop()
+        for x in (-.9, .9): m.box(.16, .16, .3, IRON, x=x, y=1.24)
     def rope(m): m.cyl(.05, 1.0, IRON, seg=4, caps=False)
     # magenta outline and landing marks: only drawn while the player can set the piece off
     MAG = glow('#ff2e9a', .55)

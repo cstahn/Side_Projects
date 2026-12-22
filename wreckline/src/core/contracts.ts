@@ -3,6 +3,7 @@
  * Rule: talk to other modules only through these interfaces, `g.events`, and the data types in types.ts.
  */
 import type * as THREE from 'three';
+import type { DistrictData } from '../world/districts/data';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
   ActorId, ActionKind, DistrictId, DriveInput, EventMap, GameSystem, IFx, Lane, ModeId, PropDef, Q4, RoadInfo,
@@ -91,7 +92,8 @@ export interface IInput extends GameSystem {
   /** The touch layer in ui/ calls these. */
   touchSteer(v: number): void; touchHold(b: 'boost' | 'drift' | 'brake' | 'gas', down: boolean): void; press(a: InputAction): void;
 }
-export type InputAction = 'bank' | 'mayhem' | 'powerup' | 'reset' | 'pause' | 'camera' | 'horn' | 'detonate' | 'confirm' | 'back';
+/** 'flash' = lights or horn: challenges rivals, asks traffic to move. */
+export type InputAction = 'flash' | 'bank' | 'mayhem' | 'powerup' | 'reset' | 'pause' | 'camera' | 'horn' | 'detonate' | 'confirm' | 'back';
 
 // ------------------------------------------------------------------ assets and drawing
 export interface PartMeta { piv: Record<string, [number, number, number]>; wheelR: [number, number]; zF: number; zR: number; track: number; lo: number[]; hi: number[]; exhaust?: number[][]; lamps?: number[][] }
@@ -124,6 +126,7 @@ export interface IGfx extends GameSystem {
   light(pos: V3, color: number, intensity: number, radius: number, seconds?: number): LightHandle;
   /** All fixed lamps of the world, once after building. gfx bakes a lamp map (light on ground, cars and props) and halos from it. */
   setLamps(lamps: LampDef[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, groundY: (x: number, z: number) => number): void;
+  /** Lamps that belong to a smashed prop go dark, and come back on a restart. */ lampsOff(prop: number): void; lampsRestore(): void;
   /** Height of the mirror plane for wet reflections (road level near the camera). */
   mirrorY: number;
   /** 0..1 dials for the final image. */
@@ -202,6 +205,7 @@ export interface IVehicles extends GameSystem {
 // ------------------------------------------------------------------ world
 export interface SpawnPoint { pos: V3; heading: number }
 export interface IWorld extends GameSystem {
+  /** Crash sites, races, collectibles and landmarks of all districts. */ readonly data: DistrictData;
   readonly lanes: Lane[];
   readonly roads: RoadInfo[];
   readonly bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -233,7 +237,7 @@ export interface ISetPieces extends GameSystem {
   readonly list: readonly SetPieceInfo[];
   /** The one the player could fire right now, if any. */
   readonly armed: SetPieceInfo | null;
-  fire(id: string, by: ActorId): boolean;
+  /** toward = where the chaos is wanted, if the piece can choose. */ fire(id: string, by: ActorId, toward?: V3): boolean;
   restore(): void;
 }
 
@@ -244,6 +248,7 @@ export interface ITraffic extends GameSystem {
   /** Frighten drivers nearby: they swerve, brake, honk. */
   panic(pos: V3, radius: number): void;
   readonly count: number;
+  /** Sends a pod after a vehicle for a while. False if it cannot. */ hunt(v: Vehicle, victim: Vehicle, seconds: number): boolean;
 }
 export interface RivalInfo { id: ActorId; key: string; name: string; tag: string; color: number; vehicle: Vehicle; place: number; lap: number; progress: number; grudge: number; finished: boolean }
 export interface IRivals extends GameSystem {
@@ -281,6 +286,26 @@ export interface ModeView {
   countdown: number; timeLeft: number | null; timeUsed: number;
   lap: number; laps: number; place: number; racers: number;
   standings: Standing[]; objective: string; next?: V3; route?: V3[];
+  /** Open-city races (docs/RACE-AND-CRASH-v0.2.md section 1). */ race?: RaceView | null;
+  /** Crash Mode (section 2). */ crash?: CrashView | null;
+}
+export interface CheckpointView { n: number; name?: string; pos: V3; state: 'next' | 'after' | 'todo' | 'done' | 'finish' }
+export interface RaceView {
+  type: 'circuit' | 'sprint' | 'scramble' | 'duel'; checkpoints: CheckpointView[]; left: number;
+  /** Nitro shots: whole ones ready, how full the next one is, and how much of the burning one is left (0 = none burning). */ shots: number; shotsMax: number; shotFill: number; burning: number;
+  /** Slipstream: 0..1 charging, then seconds the free turbo stays ready. */ slip: number; slipReady: number;
+  /** Burnout start, 0..1, only during the countdown. */ rev: number;
+  /** Pursuit heat 0..3 and how close you are to losing them 0..1. */ heat: number; escape: number;
+  /** Area the race map should show. */ bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+}
+export interface CrashView {
+  phase: 'cruise' | 'arrive' | 'guide' | 'launch' | 'crash' | 'bill' | 'done'; site?: { id: string; name: string; blurb: string };
+  /** All sites for the map and the suggestion arrow. */ sites: { id: string; name: string; pos: V3; medal: 0 | 1 | 2 | 3; open: boolean }[]; suggest?: string;
+  /** Fly-through labels to pin on the world right now. */ labels: { text: string; note?: string; pos: V3; kind: string }[]; caption: string;
+  plan: { text: string; done: boolean; bonus: number; now: boolean }[];
+  bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
+  detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
+  /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
 export interface IModes extends GameSystem {
   readonly view: ModeView;
@@ -329,7 +354,7 @@ export interface ICameraRig extends GameSystem {
 }
 
 // ------------------------------------------------------------------ interface
-export type ScreenId = 'title' | 'menu' | 'garage' | 'events' | 'settings' | 'pause' | 'results' | 'hud' | 'map' | 'none';
+export type ScreenId = 'crashsites' | 'title' | 'menu' | 'garage' | 'events' | 'settings' | 'pause' | 'results' | 'hud' | 'map' | 'none';
 export interface IUi extends GameSystem {
   show(s: ScreenId): void;
   readonly screen: ScreenId;

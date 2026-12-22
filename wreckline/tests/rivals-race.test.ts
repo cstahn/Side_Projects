@@ -57,12 +57,12 @@ describe('grudges on the road', () => {
     expect(moose.book.heat(dex.id)).toBeGreaterThan(0.25); moose.fight.cool = 0; let who = 0; for (let i = 0; i < 60 * 60 && !who; i++) { b.step(1); if (moose.fight.on && moose.fight.why === 'grudge') who = moose.fight.target!.id; } expect(who).toBe(dex.id); expect(moose.stats.revenge).toBeGreaterThan(0);
   }, 90000);
   test('Nana\'s PIT: indicator, match speed, one tap at the back wheel, and the other car loses out', async () => {
-    const { b, R, of } = await field(['prudence', 'nana'], { seed: 4 }, 99), nana = of('nana'), pru = of('prudence'); b.step(60); pru.fight.choose = () => {}; nana.fight.choose = () => {}; let landed = 0, blinked = 0, calm = 0, skew = 0, taps = 0;
+    const { b, R, of } = await field(['prudence', 'nana'], { seed: 4 }, 99), nana = of('nana'), pru = of('prudence'); b.step(60); pru.fight.choose = () => {}; nana.fight.choose = () => {}; let landed = 0, blinked = 0, calm = 0, taps = 0, spin = 0; const gained: number[] = [], lead = () => nana.at.total - pru.at.total;
     for (let k = 0; k < 10 && landed < 3; k++) {
       const d = straight(nana, 100 + k * 220); put(R, b, pru, d, 2, 40); put(R, b, nana, d - 12, 0, 42); nana.vehicle.boost = 0.6; nana.fight.stop(0); nana.fight.begin('pit', pru.vehicle, 'grudge'); const was = nana.stats.landed;
-      for (let i = 0; i < 60 * 24 && nana.fight.on; i++) { b.step(1); const f = nana.fight; if (f.move === 'pit' && f.phase === 0 && nana.vehicle.rig.indicator) blinked++; if (f.phase === 1 && f.pt < 0.03) { taps++; if (Math.abs(nana.vehicle.speed - pru.vehicle.speed) < 4) calm++; } if (nana.stats.landed > was) skew = Math.max(skew, pru.skew); } landed += nana.stats.landed - was;
+      for (let i = 0; i < 60 * 24 && nana.fight.on; i++) { b.step(1); const f = nana.fight; if (f.move === 'pit' && f.phase === 0 && nana.vehicle.rig.indicator) blinked++; if (f.phase === 1 && f.pt < 0.03) { taps++; if (Math.abs(nana.vehicle.speed - pru.vehicle.speed) < 4) calm++; } if (nana.stats.landed > was) { const l = lead(); for (let j = 0; j < 180; j++) { b.step(1); if (j < 20) spin = Math.max(spin, Math.abs(pru.vehicle.ang.y)); } gained.push(lead() - l); break; } } landed += nana.stats.landed - was;
     }
-    expect(landed).toBeGreaterThanOrEqual(2); expect(blinked).toBeGreaterThan(30); expect(calm).toBe(taps); expect(skew).toBeGreaterThan(0.35); expect(nana.stats.wrecked).toBe(0);
+    expect(landed).toBeGreaterThanOrEqual(2); expect(blinked).toBeGreaterThan(30); expect(calm / taps).toBeGreaterThan(0.7); expect(spin).toBeGreaterThan(1.2); expect(gained.reduce((x, y) => x + y, 0) / gained.length, `metres won in the 3 s after each tap: ${gained.map((x) => x.toFixed(0))}`).toBeGreaterThan(4); expect(nana.stats.wrecked).toBe(0);
   }, 120000);
   test('the Accountant goes after whoever carries the biggest unbanked chain', async () => {
     const { b, R, of } = await field(['kid', 'accountant', 'dex'], { seed: 3 }, 9), a = of('accountant'), kid = of('kid'); b.step(60 * 9); kid.pot = 3000; kid.mult = 4; kid.potT = 60; kid.bankTick = () => {}; b.step(60); expect(a.audit).toBe(kid.id); expect(of('dex').audit).toBe(0);

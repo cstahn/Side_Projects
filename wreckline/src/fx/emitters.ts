@@ -87,7 +87,7 @@ export class Emitters {
       j = this.sp.add(T.FLASH, x - this.f.x * .08, y, z - this.f.z * .08, 0, 0, 0, 1, .22, .22, .4, 1.3, 2.2, .45 * k, 0, 0, .35); this.sp.once(j, 0, .5); G?.halo(x - this.f.x * .2, y, z - this.f.z * .2, 0x29b8ff, .8 * k, .28 * k);
     }
     const gy = this.g.world.groundY(this.w.x, this.w.z); if (G && this.w.y - gy < 1.6) G.pool(this.P.x - this.f.x * (m.hz + 1.5), gy + .045, this.P.z - this.f.z * (m.hz + 1.5), headingOf(this.f.x, this.f.z), 1.8, 2.5, 0x2aa8ff, .30 * k * rr(.85, 1), 0);
-    if (c.id === PLAYER || dist < 45) { if (!s.flame?.alive) s.flame = this.g.gfx.light(this.w, 0x3ab4ff, 0, 7.5); const L = s.flame, p = L.pos; p.x = this.P.x - this.f.x * (m.hz + .9); p.y = this.P.y + .55; p.z = this.P.z - this.f.z * (m.hz + .9); L.intensity = 1.35 * k * rr(.85, 1.1); }
+    if (c.id === PLAYER || dist < 45) { if (!s.flame?.alive) s.flame = this.g.gfx.light(this.w, 0x3ab4ff, 0, 7.5); const L = s.flame, p = L.pos; p.x = this.P.x - this.f.x * (m.hz + .9); p.y = this.P.y + .55; p.z = this.P.z - this.f.z * (m.hz + .9); L.intensity = .7 * k * rr(.85, 1.1); }
     s.ember += dt * 26 * this.budget; while (s.ember > 1) { s.ember--; const e = m.exhaust[Math.floor(Math.random() * n)]; this.at(e, this.w); const j = this.sp.add(T.STREAK, this.w.x, this.w.y, this.w.z, c.vel.x * .72 - this.f.x * rr(4, 12) + sgn() * 1.5, c.vel.y + rr(-.5, 2), c.vel.z * .72 - this.f.z * rr(4, 12) + sgn() * 1.5, rr(.2, .5), .011, .006, .9, 2.2, 4.2, 1, 1, 8); this.sp.streak(j, .022, this.P.y); }
   }
 
@@ -102,12 +102,12 @@ export class Emitters {
       const str = clamp01(slip * 1.15) * dry; this.de.tyre(k.x, k.y, k.z, x, y, z, k.sx, k.sz, sx, sz, str * .9); k.x = x; k.y = y; k.z = z; k.sx = sx; k.sz = sz; k.k = str;
     }
     if (slip > .16) {
-      s.smoke += dt * (12 + 58 * slip) * B * (.25 + .75 * dry); while (s.smoke > 1) { s.smoke--; const p = m.rear[Math.random() < .5 ? 0 : 1], e = Math.random(); this.at(p, this.w); const sz = rr(.55, .95) * (.6 + slip * .6); sp.add(T.SMOKE, this.w.x - c.vel.x * dt * e, this.w.y + .25, this.w.z - c.vel.z * dt * e, c.vel.x * .40 + this.r.x * sgn() * 1.2 + sgn(), rr(.5, 1.7), c.vel.z * .40 + this.r.z * sgn() * 1.2 + sgn(), rr(.9, 1.9) * (.6 + .5 * slip), sz * .55, sz * 3.1, .92, .92, .97, .66 * (.45 + .55 * slip) * (.35 + .65 * dry), 1.5, -.35); }
+      s.smoke += dt * (9 + 36 * slip) * B * (.25 + .75 * dry); while (s.smoke > 1) { s.smoke--; const p = m.rear[Math.random() < .5 ? 0 : 1], e = Math.random(); this.at(p, this.w); const sz = rr(.55, .95) * (.6 + slip * .6); sp.add(T.SMOKE, this.w.x - c.vel.x * dt * e, this.w.y + .25, this.w.z - c.vel.z * dt * e, c.vel.x * .40 + this.r.x * sgn() * 1.2 + sgn(), rr(.5, 1.7), c.vel.z * .40 + this.r.z * sgn() * 1.2 + sgn(), rr(.9, 1.9) * (.6 + .5 * slip), sz * .55, sz * 2.7, .86, .85, .88, .52 * (.45 + .55 * slip) * (.35 + .65 * dry), 1.5, -.35); }
     } else s.smoke = Math.random() * .5;
     // spray from a wet road
     const ws = ground ? smooth(.28, .75, wet) * smooth(7, 34, spd) : 0; if (ws > .02) {
       s.spray += dt * (18 + 84 * ws) * B; while (s.spray > 1) { s.spray--; const p = m.rear[Math.random() < .5 ? 0 : 1], e = Math.random(); this.at(p, this.w); const x = this.w.x - c.vel.x * dt * e, z = this.w.z - c.vel.z * dt * e;
-        if (Math.random() < .42) { const sz = rr(.30, .52) * (.7 + ws * .5); sp.add(T.MIST, x, this.w.y + .18, z, c.vel.x * .80 + sgn() * 1.4, rr(.5, 2.1) * (.5 + ws), c.vel.z * .80 + sgn() * 1.4, rr(.45, .95), sz * .7, sz * 3.0, .9, .95, 1, .60 * ws, .8, 1.2); }
+        if (Math.random() < .42) { const sz = rr(.30, .52) * (.7 + ws * .5); sp.add(T.MIST, x, this.w.y + .18, z, c.vel.x * .80 + sgn() * 1.4, rr(.5, 2.1) * (.5 + ws), c.vel.z * .80 + sgn() * 1.4, rr(.45, .95), sz * .7, sz * 3.0, .9, .95, 1, .46 * ws, .8, 1.2); }
         else { const j = sp.add(T.DROP, x + sgn() * .12, this.w.y + .1, z + sgn() * .12, c.vel.x * .74 + sgn() * 2.2, rr(1.5, 6) * (.5 + ws * .6), c.vel.z * .74 + sgn() * 2.2, rr(.25, .6), rr(.010, .024), .010, .9, .96, 1, .8, .6, 14); sp.streak(j, .026, this.w.y - .5); } }
       if (slip > .35 && Math.random() < dt * 20 * B) { this.at(m.rear[Math.random() < .5 ? 0 : 1], this.w); this.de.mark(D.RIPPLE, this.w.x, this.w.y, this.w.z, .9, .4, 0, 0, 0, .7); }
     }

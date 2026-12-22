@@ -1,0 +1,222 @@
+/**
+ * THE WRECKLINE: the closed ring motorway, 3.3 km, flat out. Line and heights: ring-road.ts. Parts: ring-kit.ts. Places, races and
+ * the crash site: ring-data.ts.
+ *
+ *   rW  -- Dockview Stretch -- rNW -- North Viaduct -- rN -- Skyline Viaduct -- rNE -- Eastbank Descent -- rE
+ *   rE  -- Hillcut Tunnel   -- rSE -- Southbank Flyover -- rS -- Rush Hour Mile (8 lanes) -- rSW -- Tollgate Straight -- rW
+ *
+ * Land carries the road except on viaducts (deck). Ring nodes stand on pads of land at node height, so every district can join
+ * them from the ground. This file draws the ring nodes' junctions; everybody else starts at the stop lines.
+ */
+import type { V3 } from '../../core/types';
+import type { Rng } from '../../core/rng';
+import { headingOf } from '../../core/math';
+import { mat, withMat, type P2, type WorldBuilder } from '../builder';
+import { offsetLine, type LaneGraph, type RoadPt, type RoadSegment } from '../lanes';
+import { along, corners, decal, deck, lengthOf, ribbon, stripe } from '../roads';
+import type { Terrain } from '../terrain';
+import { line, put } from './furniture';
+import type { DistrictModule } from './index';
+import { Kit } from './kit';
+import { Look, Marks, Neon, Pics, Screen, Tube } from './looks';
+import { RING } from './plan';
+import { centreBarrier, gantry, guardRail, mast, motorwayPaint, piece, place, rest, spot, weakSpot, within, type Range } from './ring-kit';
+import { LEGS, legLines, ringGraph, type Leg } from './ring-road';
+import { ringData } from './ring-data';
+
+const NODES = new Set(RING.map((n) => n.id)), ROADS = new Set(LEGS.map((l) => l.id));
+/** Metres along the leg's trimmed line. The tunnel, breaks in the barriers, gaps in the middle, roadworks. */
+interface Plan { tunnel?: Range; weak: { s: number; w: number; side: 1 | -1; ramp?: boolean }[]; open: Range[]; works: { s: number; side: 1 | -1 }[]; signs: { s: number; ahead: string[]; back: string[] }[]; neon: 'cyan' | 'magenta' | 'sodium' | 'violet' | 'green' }
+const G = Pics.guide, guide: Record<string, readonly [number, number, number, number]> = { GLASSHOUSE: G.glasshouse, RUSTWATER: G.rustwater, REDROCK: G.redrock, CANDY: G.candy };
+export const PLAN: Record<string, Plan> = {
+  'ring-dockview': { weak: [{ s: 262, w: 18, side: 1, ramp: true }], open: [[150, 178]], works: [{ s: 96, side: -1 }], signs: [{ s: 282, ahead: ['REDROCK'], back: ['RUSTWATER'] }], neon: 'green' },
+  'ring-north': { weak: [{ s: 236, w: 20, side: 1, ramp: true }], open: [[120, 145], [320, 348]], works: [{ s: 330, side: -1 }], signs: [{ s: 90, ahead: ['GLASSHOUSE'], back: ['RUSTWATER'] }, { s: 372, ahead: ['GLASSHOUSE', 'REDROCK'], back: ['KEEP UP'] }], neon: 'cyan' },
+  'ring-skyline': { weak: [{ s: 262, w: 20, side: 1, ramp: true }, { s: 120, w: 16, side: -1 }], open: [[190, 218]], works: [{ s: 70, side: 1 }], signs: [{ s: 332, ahead: ['HILL ROAD', 'GLASSHOUSE'], back: ['REDROCK'] }], neon: 'magenta' },
+  'ring-eastbank': { weak: [{ s: 118, w: 20, side: 1, ramp: true }], open: [[170, 198]], works: [{ s: 230, side: -1 }], signs: [{ s: 40, ahead: ['DOWN WE GO'], back: ['REDROCK'] }, { s: 318, ahead: ['HILL ROAD', 'CANDY'], back: ['GLASSHOUSE'] }], neon: 'cyan' },
+  'ring-hillcut': { tunnel: [44, 224], weak: [], open: [[232, 256]], works: [{ s: 285, side: 1 }], signs: [{ s: 300, ahead: ['CANDY'], back: ['LIGHTS ON'] }], neon: 'sodium' },
+  'ring-south': { weak: [{ s: 176, w: 20, side: 1, ramp: true }, { s: 262, w: 16, side: -1 }], open: [[110, 138], [300, 328]], works: [{ s: 330, side: 1 }], signs: [{ s: 60, ahead: ['CANDY', 'GLASSHOUSE'], back: ['HILL ROAD'] }, { s: 366, ahead: ['GLASSHOUSE'], back: ['MIND THE GAP'] }], neon: 'magenta' },
+  'ring-rush': { weak: [{ s: 330, w: 16, side: -1 }], open: [[196, 262]], works: [{ s: 120, side: -1 }], signs: [{ s: 66, ahead: ['RUSTWATER', 'NO STOPPING'], back: ['CANDY', 'GLASSHOUSE'] }, { s: 318, ahead: ['RUSTWATER'], back: ['CANDY'] }], neon: 'violet' },
+  'ring-toll': { weak: [{ s: 80, w: 16, side: -1 }, { s: 300, w: 16, side: 1 }], open: [[60, 84], [246, 270]], works: [], signs: [{ s: 70, ahead: ['HAVE CHANGE'], back: ['GLASSHOUSE', 'CANDY'] }, { s: 318, ahead: ['RUSTWATER', 'GLASSHOUSE'], back: ['HAVE CHANGE'] }], neon: 'green' },
+};
+const TOLL_S = 168;
+
+// ------------------------------------------------------------------ land
+const circle = (x: number, z: number, r: number, n = 20): P2[] => Array.from({ length: n }, (_, i) => [x + Math.cos((-i / n) * Math.PI * 2) * r, z + Math.sin((-i / n) * Math.PI * 2) * r] as P2);
+function land(t: Terrain): void {
+  // a spur of the hill for the tunnel to go through
+  t.shape((x, z, y) => { const a = (x - 566) / (x < 566 ? 82 : 170), c = (z - 128) / 128, d = a * a + c * c * c * c; return d >= 1 ? y : Math.max(y, y + (1 - d) ** 1.5 * Math.max(0, 31 - y * 0.75)); }, { minX: 480, maxX: 740, minZ: -10, maxZ: 262 });
+  for (const n of RING) { const r = n.id === 'rS' || n.id === 'rSW' ? 58 : 46; t.pad(circle(n.x, n.z, r), n.y, { blend: 14 + n.y * 1.5 }); }
+  t.road('ring-hillcut', { blend: 15 });
+  for (const p of tracks()) t.path(p.pts, p.hw, { surf: 'dirt', blend: 9 });
+}
+/** Dirt service roads beside and under the viaducts, for the brave: [leg, from s, to s, offset]. Inside of the ring = shorter. */
+const TRACKS: { id: string; name: string; leg: string; a: number; z: number; off: number }[] = [
+  { id: 'track-north', name: 'Underpass Lane', leg: 'ring-north', a: 46, z: 416, off: 34 },
+  { id: 'track-toll', name: 'Exact Change Lane', leg: 'ring-toll', a: 92, z: 262, off: -34 },
+  { id: 'track-south', name: 'Drainpipe Dash', leg: 'ring-south', a: 40, z: 372, off: 34 },
+];
+interface Track { id: string; name: string; pts: V3[]; hw: number }
+let trackCache: Track[] | null = null;
+function tracks(): Track[] {
+  if (trackCache) return trackCache; const L = legLines(9), sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  return (trackCache = TRACKS.map((t) => {
+    const l = L[LEGS.findIndex((q) => q.id === t.leg)], hw = 13, pts: V3[] = []; let low = Infinity; for (const p of l) low = Math.min(low, p.y);
+    for (let s = t.a; s <= t.z; s += 8) { const k = Math.min(sm(t.a, t.a + 70, s), sm(t.z, t.z - 70, s)), side = Math.sign(t.off), q = spot(l, s, side * (hw - 3) + (t.off - side * (hw - 3)) * k), ground = Math.max(0.6, Math.min(q.y, q.z < -380 ? 6 : 0.8)), dy = sm(0.25, 0.95, k); pts.push({ x: q.x, y: q.y + (ground - q.y) * dy, z: q.z }); }
+    return { id: t.id, name: t.name, pts, hw: 5.5 };
+  }));
+}
+const skyways = () => ({ nodes: tracks().flatMap((t) => [{ id: t.id + '-a', ...t.pts[0] }, { id: t.id + '-z', ...t.pts[t.pts.length - 1] }]), roads: tracks().map((t) => ({ id: t.id, name: t.name, district: 'glasshouse' as const, path: [t.id + '-a', ...t.pts.slice(1, -1), t.id + '-z'], lanes: 1, lanesBack: 1, laneWidth: 5, shoulder: 0.5, speed: 24 })) });
+
+// ------------------------------------------------------------------ building
+function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
+  const kit = new Kit(b, r);
+  for (const s of g.segments) { const leg = LEGS.find((l) => l.id === s.road); if (leg) buildLeg(b, kit, g, s, leg, r); }
+  junctions(b, g, kit); service(b, kit, r);
+  const s0 = g.segments.find((s) => s.road === 'ring-rush'); if (s0) { const q = spot(s0.pts, 40, 8); b.spawn('ring', q.x, q.z, q.h, q.y); }
+  const t0 = g.segments.find((s) => s.road === 'ring-hillcut'); if (t0) { const q = spot(t0.pts, 14, 5); b.spawn('tunnel', q.x, q.z, q.h, q.y); }
+  return { steam: kit.steam };
+}
+function buildLeg(b: WorldBuilder, kit: Kit, g: LaneGraph, s: RoadSegment, leg: Leg, r: Rng): void {
+  const pts = s.pts as RoadPt[], L = lengthOf(pts), hw = s.halfWidth, P = PLAN[leg.id], T = b.terrain, raised: Range[] = (T?.raisedRanges(s) ?? []).filter(([a, z]) => z - a > 6).map(([a, z]) => [Math.max(0, a - 3), Math.min(L, z + 3)]), track = TRACKS.filter((t) => t.leg === leg.id);
+  const breaks = (side: 1 | -1): Range[] => [...P.weak.filter((w) => w.side === side).map((w): Range => [w.s - w.w / 2, w.s + w.w / 2]), ...track.filter((t) => Math.sign(t.off) === side).flatMap((t): Range[] => [[t.a - 26, t.a + 34], [t.z - 34, t.z + 26]])];
+  // surface: ribbon on land, deck in the air
+  for (const [a, z] of rest(L, raised)) ribbon(b, piece(pts, a, z, 8), hw, Look.asphalt);
+  for (const [a, z] of raised) {
+    const line = piece(pts, a, z, 8), cut = (side: 1 | -1) => breaks(side).map(([p, q]): Range => [p - a, q - a]);
+    deck(b, { pts: line, halfWidth: hw, ground: b.groundY, thick: 1.5, columns: 36, neon: Tube[P.neon], gapsL: cut(-1), gapsR: cut(1), paint: false, keep: (x, zz) => tracks().some((t) => t.pts.some((p) => Math.hypot(p.x - x, p.z - zz) < 11)) || busy(g, s.road, x, zz) });
+    for (let q = 18; q < z - a - 6; q += 36) { const c = spot(line, q); b.lamp({ x: c.x, y: c.y - 2.6, z: c.z, color: Tube[P.neon].col, intensity: 0.8, radius: 20, halo: 0 }); } // light under the bridge
+  }
+  motorwayPaint(b, pts, leg);
+  if (P.tunnel) tunnel(b, kit, pts, P.tunnel, hw);
+  // edges
+  const taken = [...raised, ...(P.tunnel ? [[P.tunnel[0] - 2, P.tunnel[1] + 2] as Range] : [])];
+  guardRail(b, pts, hw + 0.25, [...taken, ...breaks(1)]); guardRail(b, pts, -hw - 0.25, [...taken, ...breaks(-1)]);
+  centreBarrier(b, pts, [[0, 5], ...P.open, [L - 5, L]]);
+  for (const w of P.weak) { weakSpot(b, pts, w.s, w.w, w.side, hw); if (w.ramp) kicker(b, pts, w.s, w.side, hw, w.w); }
+  // light
+  for (let q = 22, i = 0; q < L - 8; q += 43, i++) if (!within(q, P.open) && !(P.tunnel && q > P.tunnel[0] - 8 && q < P.tunnel[1] + 8) && !(leg.id === 'ring-toll' && Math.abs(q - TOLL_S) < 22)) mast(b, pts, q, leg.lanes > 2 ? { reach: 8, h: 13, power: 1.8 } : {});
+  for (const [a, z] of P.open) { place(b, 'barrier', pts, a + 1.6, 0, 0); place(b, 'barrier', pts, z - 1.6, 0, Math.PI); for (let q = a + 4; q < z - 3; q += 3.4) place(b, 'cone', pts, q, 0); }
+  for (const w of P.works) roadworks(b, pts, w.s, w.side, hw, leg, r);
+  for (const q of P.signs) gantry(b, kit, pts, q.s, hw, q.ahead.map((t) => guide[t] ?? t), q.back.map((t) => guide[t] ?? t), Tube[P.neon]);
+  if (leg.id === 'ring-toll') tollgate(b, kit, pts, TOLL_S, hw, r);
+  roadside(b, kit, g, s, pts, L, hw, r, [...raised, ...(P.tunnel ? [P.tunnel] : [])], breaks);
+}
+/** Is another road under this spot? */
+const N = { x: 0, y: 0, z: 0 };
+function busy(g: LaneGraph, own: string, x: number, z: number): boolean { N.x = x; N.z = z; N.y = 0; const n = g.nearestLane(N, 11, undefined, true); return !!n && n.lane.road !== own; }
+
+/** Wedge that throws you over the edge at a weak spot. */
+function kicker(b: WorldBuilder, pts: readonly RoadPt[], s: number, side: 1 | -1, hw: number, w: number): void {
+  const q = spot(pts, s, side * (hw - 2.4)), W = w * 0.42, l = 4.6, h = 1.15, y = spot(pts, s, side * (hw - 4.8)).y;
+  b.at(q.x, 0, q.z, q.h - (side * Math.PI) / 2, () => { // -z points over the edge
+    const p: V3[] = [{ x: -W, y: y + 0.01, z: l / 2 }, { x: W, y: y + 0.01, z: l / 2 }, { x: W, y: y + h, z: -l / 2 }, { x: -W, y: y + h, z: -l / 2 }, { x: -W, y: y - 0.5, z: -l / 2 }, { x: W, y: y - 0.5, z: -l / 2 }, { x: -W, y: y - 0.5, z: l / 2 }, { x: W, y: y - 0.5, z: l / 2 }], m = Look.hazard;
+    b.quad(p[0], p[1], p[2], p[3], withMat(Look.metal, { layer: 27, col: 0x8088a0, col2: 0x6a4a3a }), 0, 0.02, (W * 2) / 4, 0.48); b.quad(p[1], p[7], p[5], p[2], m, 0, 0.52, 1, 0.75); b.quad(p[6], p[0], p[3], p[4], m, 0, 0.52, 1, 0.75); b.quad(p[5], p[4], p[3], p[2], m, 0, 0.52, (W * 2) / 4, 0.98); b.hull(p, 'metal');
+    b.beam(-W, y + h + 0.05, -l / 2, W, y + h + 0.05, -l / 2, 0.12, Tube.amber); for (const k of [-0.5, 0, 0.5]) b.at(k * W, 0, 0, 0, () => { const u = 0.55, c = 0.6, e = (zz: number) => y + 0.03 + (h * (l / 2 - zz)) / l; for (const sg of [-1, 1]) b.quad({ x: sg * u, y: e(c), z: c }, { x: sg * u + 0.28, y: e(c), z: c }, { x: 0.14, y: e(-c), z: -c }, { x: -0.14, y: e(-c), z: -c }, Tube.amber); });
+  });
+}
+
+/** Closed shoulder: taper of cones, barrels, machines, work light. */
+function roadworks(b: WorldBuilder, pts: readonly RoadPt[], s: number, side: 1 | -1, hw: number, leg: Leg, r: Rng): void {
+  const e = leg.median / 2 + leg.lanes * leg.laneWidth, a = side > 0 ? 0 : Math.PI, L = lengthOf(pts), ok = (q: number) => q > 4 && q < L - 4, P = (t: string, q: number, off: number, turn = 0) => { if (ok(q)) place(b, t, pts, q, side * off, a + turn); };
+  const f = side > 0 ? 1 : -1; for (let i = 0; i < 9; i++) P('cone', s - f * (26 - i * 2.6), hw - 0.5 - i * ((hw - e - 1.1) / 9)); for (let i = 0; i < 12; i++) P('cone', s + f * i * 2.6, e + 0.95);
+  P('sign_arrow', s - f * 2, hw - 1.5); P('barrier', s + f * 1.5, hw - 1.4); for (const [t, q, off, h] of [['barrel', 5, 1.1, 0], ['barrel', 6, 1.9, 0], ['pipe_stack', 10, 1.4, Math.PI / 2], ['generator', 15, 1.2, Math.PI / 2], ['floodlight', 18, 0.7, 0.4], ['portable_toilet', 21, 1.1, Math.PI / 2 * side], ['pallet', 24, 1.5, 0.2], ['barrel', 27, 1.2, 0], ['barrel', 28.2, 1.7, 0]] as const) P(t, s + f * q, hw - off, h);
+  P('barrier', s + f * 31, hw - 1.4, Math.PI); void r;
+}
+
+/** Things beside the road on land: adverts, bushes, machines, fences to crash through. */
+function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts: readonly RoadPt[], L: number, hw: number, r: Rng, skip: readonly Range[], breaks: (side: 1 | -1) => Range[]): void {
+  let n = 0; for (const side of [1, -1] as const) for (let q = 34 + (side > 0 ? 0 : 40); q < L - 30; q += 86) {
+    if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5), c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17)) continue;
+    const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = c.h + Math.PI + side * 0.42; if (PLAN[seg.road].tunnel && within(q, [PLAN[seg.road].tunnel!])) continue;
+    kit.billboard(c.x, y + 5.2, c.z, facing, 13, 6.5, Pics.billboards[(n * 3 + LEGS.findIndex((l) => l.id === seg.road)) % 8], { power: 0.3 }); b.chunkAt(c.x, c.z);
+    const gy = b.groundY(c.x, c.z); for (const k of [-4, 4]) { const x = c.x + Math.cos(facing) * k, z = c.z - Math.sin(facing) * k; b.beam(x, Math.min(gy, b.groundY(x, z)) - 1, z, x, y + 5.2, z, 0.42, Look.metal); if (!up) b.solid(x, gy + 3, z, 0.25, 3, 0.25, 'wall'); } n++;
+  }
+  // shoulders are never empty: something light to flick away every now and then
+  for (let q = 16; q < L - 12; q += r.range(17, 31)) { const side = r.chance(0.5) ? 1 : -1; if (PLAN[seg.road].tunnel && within(q, [PLAN[seg.road].tunnel!])) continue; const off = side * (hw - 0.75), t = r.pick(['cone', 'cone', 'barrel', 'tyre_stack', 'crate', 'bin'] as const); place(b, t, pts, q, off, r.range(0, 6)); if (t === 'cone') { place(b, 'cone', pts, q + 1.2, off + side * 0.1); place(b, 'cone', pts, q + 2.5, off); } }
+  // scrub on the slopes
+  for (let q = 10; q < L - 10; q += 9) for (const side of [1, -1]) { if (r.chance(0.45)) continue; const c = spot(pts, q, side * (hw + r.range(4, 15))); if (!b.terrain?.solidAt(c.x, c.z) || busyWide(g, seg.road, c.x, c.z, 9) || nearTrack(c.x, c.z, 8)) continue; put(b, 'bush', c.x, c.z, r.range(0, 6), { scale: r.range(0.9, 1.5) }); }
+}
+const busyWide = (g: LaneGraph, own: string, x: number, z: number, d: number): boolean => { N.x = x; N.z = z; N.y = 0; const n = g.nearestLane(N, d + 14, undefined, true); return !!n && n.lane.road !== own && n.dist < d; };
+const nearTrack = (x: number, z: number, d: number): boolean => tracks().some((t) => t.pts.some((p) => Math.hypot(p.x - x, p.z - z) < d + 4));
+
+/** Dirt tracks: ruts, smashables, low lamps. */
+function service(b: WorldBuilder, kit: Kit, r: Rng): void {
+  for (const t of tracks()) {
+    const L = lengthOf(t.pts), dirt = withMat(Look.dirt, { col: 0x6a5648, col2: 0x3a3034, variant: 'road' });
+    ribbon(b, piece(t.pts, 6, L - 6, 6), t.hw - 0.8, dirt, 0.03, false); for (const o of [-1.5, 1.5]) stripe(b, t.pts, o, 10, L - 10, 0.55, withMat(dirt, { col: 0x33292c, col2: 0x241c22 }), 5);
+    for (let q = 42; q < L - 36; q += 30) { const c = spot(t.pts, q, (r.chance(0.5) ? 1 : -1) * (t.hw + 1.2)); if (b.groundY(c.x, c.z) < c.y + 2) put(b, r.chance(0.5) ? 'floodlight' : 'lamp', c.x, c.z, headingOf(spot(t.pts, q).x - c.x, spot(t.pts, q).z - c.z)); }
+    for (let q = 52; q < L - 50; q += 37) { const c = spot(t.pts, q), k = r.int(0, 3); if (k === 0) line(b, 'crate', c.x - c.rx * 2.4, c.z - c.rz * 2.4, c.x + c.rx * 2.4, c.z + c.rz * 2.4, 1.5, c.h); else if (k === 1) line(b, 'fence_wood', c.x - c.rx * 4, c.z - c.rz * 4, c.x + c.rx * 4, c.z + c.rz * 4, 2.6, c.h); else if (k === 2) for (const o of [-2.4, 0, 2.4]) place(b, 'pallet', t.pts, q + o, o, o); else for (const o of [-1.2, 0, 1.2]) place(b, 'barrel', t.pts, q, o * 1.6); }
+  }
+  void kit;
+}
+
+/** Tollgate: a lit canopy over five islands with glass booths. Go through a lane, or through a booth. */
+function tollgate(b: WorldBuilder, kit: Kit, pts: readonly RoadPt[], s: number, hw: number, r: Rng): void {
+  const q = spot(pts, s), W = hw + 4, H = 6.6;
+  b.at(q.x, q.y, q.z, q.h, () => {
+    b.box(0, H, 0, W * 2, 1.5, 11, withMat(Look.metalDark, { col: 0x2c3048 }), { bevel: 0.25, bottom: true }); b.quad({ x: W - 0.6, y: H - 0.02, z: 5 }, { x: -W + 0.6, y: H - 0.02, z: 5 }, { x: -W + 0.6, y: H - 0.02, z: -5 }, { x: W - 0.6, y: H - 0.02, z: -5 }, mat(0xffd9a8, { kind: 7, glow: 0.16 }));
+    b.neonRing([[-W, 5.5], [W, 5.5], [W, -5.5], [-W, -5.5]], H + 0.3, Tube.green, 0.2, 0.08); b.neonRing([[-W, 5.5], [W, 5.5], [W, -5.5], [-W, -5.5]], H + 1.25, Tube.sodium, 0.14, 0.08);
+    for (const z of [1, -1]) { kit.letters('TOLLGATE', 0, H + 1.9, z * 4.6, z > 0 ? Math.PI : 0, 2.3, Tube.amber, { frame: true }); }
+    for (const x of [-W + 0.9, W - 0.9]) for (const z of [-3.6, 3.6]) b.box(x, -0.4, z, 0.8, H + 0.4, 0.8, Look.concrete, { bevel: 0.1, solid: 'wall' });
+    b.box(0, 0, -3, 0.7, H, 0.7, Look.concrete, { solid: 'wall' }); b.box(0, 0, 3, 0.7, H, 0.7, Look.concrete, { solid: 'wall' });
+    // lane signals: green arrow, red cross, and one that cannot make up its mind
+    [-7.8, -3.2, 3.2, 7.8].forEach((x, i) => { for (const z of [1, -1]) { b.box(x, H - 1.25, z * 5.7, 1.3, 1.1, 0.2, Look.black, { bottom: true }); const t = (x > 0) === z > 0 ? (i % 2 ? Tube.green : Tube.amber) : Tube.red, y = H - 0.7, zz = z * 5.83; if (t === Tube.red) { b.beam(x - 0.35, y - 0.35, zz, x + 0.35, y + 0.35, zz, 0.12, t); b.beam(x - 0.35, y + 0.35, zz, x + 0.35, y - 0.35, zz, 0.12, t); } else { b.beam(x, y + 0.4, zz, x, y - 0.4, zz, 0.12, t); b.beam(x - 0.3, y - 0.05, zz, x, y - 0.42, zz, 0.12, t); b.beam(x + 0.3, y - 0.05, zz, x, y - 0.42, zz, 0.12, t); } } });
+    for (const x of [-10, -3.5, 3.5, 10]) b.lamp({ x, y: H - 0.4, z: 0, color: 0xffd2a0, intensity: 1.35, radius: 15 }); b.lamp({ x: 0, y: H, z: 9, color: Neon.green, intensity: 0.7, radius: 18 }); b.lamp({ x: 0, y: H, z: -9, color: Neon.green, intensity: 0.7, radius: 18 });
+  });
+  for (const x of [-10.9, -5.5, 5.5, 10.9]) for (const k of [-2.1, 2.1]) place(b, 'bus_shelter', pts, s + k, x, Math.PI / 2 + (x > 0 ? Math.PI : 0));
+  for (const x of [-5.5, 5.5]) { const e = Math.sign(x); for (const k of [-6.4, 6.4]) { place(b, 'barrier', pts, s + k, x, k > 0 ? 0 : Math.PI); } place(b, 'bollard', pts, s + e * 8, x); place(b, 'bollard', pts, s - e * 8, x); const c = spot(pts, s, x); decal(b, c.x, c.z, c.y, 1.3, 9, c.h, Look.marks, Marks.hatch); }
+  for (const x of [-10.9, 10.9]) for (const k of [-6.6, 6.6]) { place(b, 'barrel', pts, s + k, x - 0.5); place(b, 'barrel', pts, s + k, x + 0.5); }
+  for (const side of [-1, 1]) { const c = spot(pts, s + side * 16, side * (hw + 6)); put(b, 'kiosk', c.x, c.z, c.h - (side * Math.PI) / 2); put(b, 'vending_machine', c.x + 3, c.z + 3, c.h - (side * Math.PI) / 2); } void r;
+}
+
+/** The bore: tiled walls, orange lamps, portals, and the hill put back on top. */
+function tunnel(b: WorldBuilder, kit: Kit, pts: readonly RoadPt[], [a, z]: Range, hw: number): void {
+  const T = b.terrain, W = hw + 0.5, line = piece(pts, a, z, 7.5), n = line.length, tile = withMat(Look.tile, { col: 0xb8ae98, col2: 0xb06a2c }), low = withMat(Look.concreteDark, { col: 0x3c3444 }), roof = withMat(Look.concreteDark, { col: 0x4a4250 });
+  const prof: [number, number][] = [[W, 0], [W, 1], [W, 5], [W * 0.93, 6.4], [W * 0.74, 7.4], [W * 0.4, 7.95], [0, 8.1]], ring = line.map((p, i) => { const q = spot(line, (lengthOf(line) * i) / (n - 1)); return prof.flatMap(([x, y], k) => (k === 6 ? [{ x: p.x, y: p.y + y, z: p.z }] : [-1, 1].map((sg) => ({ x: p.x + q.rx * x * sg, y: p.y + y + (y < 1.1 ? (p.b ?? 0) * x * sg : 0), z: p.z + q.rz * x * sg })))); });
+  const at = (i: number, k: number, sg: number): V3 => (k === 6 ? ring[i][12] : ring[i][k * 2 + (sg > 0 ? 1 : 0)]); let s = 0;
+  for (let i = 0; i + 1 < n; i++) {
+    const p = line[i], q = line[i + 1], l = Math.hypot(q.x - p.x, q.z - p.z), h = headingOf(q.x - p.x, q.z - p.z); b.chunkAt((p.x + q.x) / 2, (p.z + q.z) / 2);
+    for (let k = 0; k < 6; k++) for (const sg of [-1, 1]) { const A = at(i, k, sg), B = at(i + 1, k, sg), C = at(i + 1, k + 1, sg), D = at(i, k + 1, sg), m = k === 0 ? low : k < 3 ? tile : roof, u0 = s / 4, u1 = (s + l) / 4, v0 = (k === 1 ? 0 : k === 2 ? 1 : 0) as number, v1 = v0 + (k === 1 ? 1 : 0.4), ao0 = k === 0 ? 0.55 : 0.95; sg > 0 ? b.quad(B, A, D, C, m, u1, v0, u0, v1, ao0, 1) : b.quad(A, B, C, D, m, u0, v0, u1, v1, ao0, 1); }
+    b.at((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, h, () => {
+      for (const sg of [-1, 1]) {
+        b.solid(sg * (W + 0.6), 3.5, 0, 0.6, 4.5, l / 2 + 0.15, 'wall'); b.box(sg * W * 0.5, 7.42, 0, 0.5, 0.16, 3.4, Look.metalDark, { bottom: true }); b.box(sg * W * 0.5, 7.36, 0, 0.36, 0.08, 3.1, glowOrange, { bottom: true, skipTop: true });
+        b.lamp({ x: sg * W * 0.5, y: 7.2, z: 0, color: Neon.sodium, intensity: 0.95, radius: 13, halo: 1.1 }); b.beam(sg * (W - 0.12), 1.12, -l / 2, sg * (W - 0.12), 1.12, l / 2, 0.1, i % 6 === 0 ? Tube.cyan : Tube.sodium);
+      }
+      b.solid(0, 8.7, 0, W, 0.55, l / 2 + 0.1, 'wall'); if (i % 3 === 1) b.det(() => { for (const sg of [-1, 1]) { b.box(sg * W * 0.2, 6.9, 0, 1.1, 1.1, 2.6, Look.metal, { bottom: true, bevel: 0.2 }); } });
+    }, Math.atan2(q.y - p.y, l)); s += l;
+  }
+  // the hill on top
+  const top = (x: number, zz: number): number => Math.max(T ? T.landY(x, zz) : 12, 0), reach = 46, step = 5.5, mat0 = mat(0x463e38, { layer: 15, m: 7, col2: 0x2e4e3c, variant: 'terrain' }), rock = mat(0x545868, { layer: 13, m: 9, col2: 0x747a8c, variant: 'terrain' }), rows = piece(pts, a, z, step), S = rows.map((p, i) => { const q = spot(rows, (lengthOf(rows) * i) / (rows.length - 1)); return Array.from({ length: 2 * Math.round(reach / step) + 1 }, (_, k) => { const off = (k - Math.round(reach / step)) * step, x = p.x + q.rx * off, zz = p.z + q.rz * off, y = Math.max(top(x, zz), Math.abs(off) < W + 3 ? p.y + 9.6 : -99); return { x, y, z: zz }; }); });
+  const V: V3[] = S.flat(), I: number[] = [], w = S[0].length; for (let i = 0; i + 1 < S.length; i++) for (let k = 0; k + 1 < w; k++) { const A = S[i][k], B = S[i][k + 1], C = S[i + 1][k + 1], D = S[i + 1][k]; if ([A, B, C, D].every((p) => b.groundY(p.x, p.z) > p.y - 0.3)) continue; b.chunkAt(A.x, A.z); const steep = Math.max(Math.abs(A.y - C.y), Math.abs(B.y - D.y)) > step * 1.1; b.quad(A, B, C, D, steep ? rock : mat0, A.x / 7, A.z / 7, C.x / 7, C.z / 7); const o = i * w + k; I.push(o, o + 1, o + w + 1, o, o + w + 1, o + w); } b.mesh(V, I, 'grass');
+  // portals
+  for (const e of [0, 1]) {
+    const p = e ? line[n - 1] : line[0], q = spot(line, e ? lengthOf(line) : 0), sg = e ? 1 : -1; // outside looks along sg * line
+    b.at(p.x, p.y, p.z, q.h + (e ? 0 : Math.PI), () => { // -z = out of the tunnel
+      const face = withMat(Look.concrete, { col: 0x8a8494 }), Z = -0.6, arch = (x: number): number => { const u = Math.abs(x); if (u >= W) return -1.5; for (let k = 0; k + 1 < prof.length; k++) if (u <= prof[k][0] && u >= prof[k + 1][0]) { const t = (prof[k][0] - u) / (prof[k][0] - prof[k + 1][0] || 1); return prof[k][1] + (prof[k + 1][1] - prof[k][1]) * t; } return 8.1; }, H = (x: number): number => { const c = b.world(x, 0, 0); return Math.max(top(c.x, c.z) - p.y + 1.1, Math.abs(x) < W + 4 ? 11 : -3); };
+      const xs = [-44, -38, -32, -26, -21, -W - 0.01, -W, -W * 0.93, -W * 0.74, -W * 0.4, 0, W * 0.4, W * 0.74, W * 0.93, W, W + 0.01, 21, 26, 32, 38, 44]; for (let i = 0; i + 1 < xs.length; i++) { const x0 = xs[i], x1 = xs[i + 1], b0 = x0 <= -W - 0.005 || x1 >= W + 0.005 ? -2 : arch(x0), b1 = x0 <= -W - 0.005 || x1 >= W + 0.005 ? -2 : arch(x1), h0 = H(x0), h1 = H(x1); if (h0 <= b0 + 0.2 && h1 <= b1 + 0.2) continue; if (x1 - x0 < 0.02) continue;
+        b.quad({ x: x1, y: b1, z: Z }, { x: x0, y: b0, z: Z }, { x: x0, y: h0, z: Z }, { x: x1, y: h1, z: Z }, face, -x1 / 5, b1 / 5, -x0 / 5, h0 / 5, 0.75, 1); b.quad({ x: x1, y: h1, z: Z }, { x: x0, y: h0, z: Z }, { x: x0, y: h0, z: 0.5 }, { x: x1, y: h1, z: 0.5 }, Look.barrier, 0, 0, 1, 0.2); }
+      for (const k of [-1, 1]) { b.solid(k * (W + 16), 8, 0, 15.6, 12, 0.6, 'wall'); b.box(k * (W + 1), -1, -1.1, 2.2, 10.4, 1.6, Look.concrete, { bevel: 0.2 }); b.box(k * (W + 1), 1.2, -1.96, 1.5, 2.4, 0.12, Look.hazard); } b.solid(0, 10.2, 0, W + 1, 1.8, 0.6, 'wall');
+      b.box(0, 9.3, -1.1, W * 2 + 4.2, 2.1, 1.6, Look.concrete, { bevel: 0.2, bottom: true }); const P = prof.map(([x, y]) => [x + 0.12, y + 0.12]); b.tube([...P.map(([x, y]) => ({ x: -x, y, z: -0.8 })), ...[...P].reverse().slice(1).map(([x, y]) => ({ x, y, z: -0.8 }))], 0.22, Tube.sodium);
+      kit.letters('HILLCUT', 0, 12.1, -1.4, 0, 2.6, Tube.cyan, { frame: true }); b.lamp({ x: 0, y: 7, z: -5, color: Neon.sodium, intensity: 1.6, radius: 22, halo: 0 }); b.lamp({ x: 0, y: 12, z: -4, color: Neon.cyan, intensity: 0.8, radius: 20, halo: 0 });
+    });
+    void sg;
+  }
+}
+const glowOrange = mat(0xff9238, { kind: 7, glow: 0.95 });
+
+/** Level plates where the districts join, with rails round the corners. */
+function junctions(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
+  for (const j of g.junctions) {
+    if (!NODES.has(j.node)) continue; b.chunkAt(j.pos.x, j.pos.z); const hy = new Map(j.outline.map((q) => [q.x * 7919 + q.z, q.y])); b.flat(j.outline.map((q) => [q.x, q.z] as P2), (x, z) => hy.get(x * 7919 + z) ?? j.pos.y, Look.asphalt, { ao: 0.85 });
+    if (j.arms.length < 3) continue;
+    for (const a of j.arms) { const own = ROADS.has(g.segments[a.segment].road); if (own) continue; // side roads stop here
+      const rx = -a.dir.z, rz = a.dir.x, w = a.halfWidth * 0.94, P = (o: number, d: number): V3 => ({ x: a.pos.x + rx * o + a.dir.x * d, y: a.pos.y + 0.018, z: a.pos.z + rz * o + a.dir.z * d }), k = Marks.stop, n = Math.max(1, Math.round(w / 4)); for (let i = 0; i < n; i++) b.quad(P(-(i * w) / n, -0.7), P(-((i + 1) * w) / n, -0.7), P(-((i + 1) * w) / n, 0), P(-(i * w) / n, 0), Look.marks, k[0], k[1], k[2], k[3]); }
+    // guide lines carry the ring straight on
+    const ring = j.arms.filter((a) => ROADS.has(g.segments[a.segment].road)); if (ring.length === 2) { const [p, q] = ring, l = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z), N1 = Math.max(4, Math.round(l / 5)); const c: RoadPt[] = []; for (let i = 0; i <= N1; i++) { const t = i / N1, u = 1 - t, cx = j.pos.x, cz = j.pos.z; c.push({ x: u * u * p.pos.x + 2 * u * t * cx + t * t * q.pos.x, y: j.pos.y, z: u * u * p.pos.z + 2 * u * t * cz + t * t * q.pos.z }); } const T = lengthOf(c); for (const o of [-5.5, 0, 5.5]) for (let s = 1; s + 2 < T; s += 6) stripe(b, c, o, s, s + 2.4, 0.18, o ? Look.paintWhite : Look.paintYellow, 6); }
+    // corners
+    corners(j).forEach((c) => { const pts: V3[] = c.map(([x, z]) => ({ x, y: j.pos.y, z })); if (lengthOf(pts) < 6) return; guardRail(b, pts, -0.35, [], {}); const m = pts[pts.length >> 1], o = offsetLine(pts, -2.2)[pts.length >> 1], d = headingOf(j.pos.x - m.x, j.pos.z - m.z); b.at(o.x, b.groundY(o.x, o.z), o.z, d, () => { for (const x of [-1.6, 1.6]) b.box(x, 0, 0, 0.18, 2.8, 0.18, Look.metal); b.sign(2.4, -0.12, -2.4, -0.12, 1.4, 2.6, Screen.poster, Pics.chevrons); b.box(0, 1.3, 0, 5, 1.4, 0.14, Look.metalDark, { bottom: true }); b.lamp({ x: 0, y: 9, z: -4, color: Neon.sodium, intensity: 1.5, radius: 24, halo: 2.4 }); b.cyl(0, 0, 0.4, 0.17, 9.2, Look.metal, { seg: 6, r2: 0.1, cap: false }); b.beam(0, 9, 0.4, 0, 9.3, -4, 0.12, Look.metal); b.box(0, 9.1, -4, 0.5, 0.18, 1.3, Look.metalDark, { bottom: true }); }); });
+  }
+  void kit; void along;
+}
+
+export const ring: DistrictModule = { id: 'ring', home: 'glasshouse', name: 'The Wreckline', area: { minX: -520, maxX: 600, minZ: -480, maxZ: 500 }, graph: ringGraph, skyways, land, build, data: ringData };

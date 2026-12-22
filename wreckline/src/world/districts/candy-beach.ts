@@ -1,0 +1,123 @@
+/**
+ * CANDY COAST, the seafront: promenade, sea wall with its ramps, the lido steps, minigolf, beach huts, boats, the lighthouse,
+ * and lamps, palms and small things along all our streets.
+ */
+import type { V3 } from '../../core/types';
+import type { Rng } from '../../core/rng';
+import { mat, rect, withMat, type P2, type WorldBuilder } from '../builder';
+import type { LaneGraph } from '../lanes';
+import { along, curbside, lengthOf } from '../roads';
+import type { Terrain } from '../terrain';
+import { line, put } from './furniture';
+import type { Kit } from './kit';
+import { bulbs, Candy, Look, Neo, Neon, pierLamp, steps, Sweet, wedge } from './candy-build';
+import { beachY, DRAIN, LIDO, LIGHTHOUSE, MINE, PIER, RAMPS, SEA_FRONT, shoreZ, TOWN, WALL_Z } from './candy-plan';
+import { floor } from './candy-ground';
+
+const V = (x: number, y: number, z: number): V3 => ({ x, y, z }), F = SEA_FRONT + 0.14, X0 = TOWN[0][0], X1 = TOWN[1][0];
+export const GOLF = { x0: -184, x1: -84, z1: 806 } as const;
+/** Big jump over the boats, on the beach in the east. */
+export const BOAT_JUMP = { x: 548, z: 806, l: 15, w: 9, h: 2.7, heading: -Math.PI / 2 } as const;
+
+/** The land around the lighthouse and the track that leads to it. */
+export function beachLand(t: Terrain): void {
+  const ring = (r: number): P2[] => Array.from({ length: 12 }, (_, i) => [LIGHTHOUSE.x + Math.cos((-i / 12) * Math.PI * 2) * r, LIGHTHOUSE.z + Math.sin((-i / 12) * Math.PI * 2) * r] as P2);
+  t.pad(ring(25), 3.4, { blend: 13, surf: 'rock' }); t.pad(ring(13), 3.8, { blend: 5, surf: 'concrete' });
+  t.path([V(640, 4.2, 718), V(656, 3.7, 742), V(676, 3.4, 770), V(696, 3.5, 792), V(706, 3.8, 802)], 5, { blend: 14, surf: 'dirt' }); t.path([V(596, 0.1, 806), V(640, 0.6, 800), V(676, 2.2, 798), V(698, 3.6, 800)], 5, { blend: 12, surf: 'sand' });
+}
+
+export function beach(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
+  seaWall(b, kit); golf(b, kit); sands(b, kit, r); surf(b, r); lighthouse(b, kit); streets(b, g, r); seaSide(b, kit, r);
+}
+
+// ------------------------------------------------------------------ wall, ramps, steps
+function seaWall(b: WorldBuilder, kit: Kit): void {
+  const gaps: [number, number][] = [...RAMPS.map(([x, w]) => [x - w, x + w] as [number, number]), [LIDO.x - LIDO.hw, LIDO.x + LIDO.hw], [DRAIN.x - DRAIN.hw, DRAIN.x + DRAIN.hw], [PIER.x0, PIER.x1], [GOLF.x0, GOLF.x1]];
+  floor(b, rect(X0, WALL_Z, X1, 790), beachY, Sweet.sand, { cell: 14, surface: 'sand', holes: [] });
+  let x = X0; for (const [a, c] of [...gaps, [X1, X1] as [number, number]].sort((p, q) => p[0] - q[0])) {
+    while (x < a - 0.1) { const e = Math.min(a, x + 26); b.chunkAt((x + e) / 2, 770); b.wall(x, WALL_Z, e, WALL_Z, -0.6, F + 0.02, Sweet.wallSea, x, 0.4, 1); b.beam(x, F + 0.1, WALL_Z - 0.3, e, F + 0.1, WALL_Z - 0.3, 0.6, Sweet.white, 0.22); b.beam(x, F - 0.2, WALL_Z + 0.06, e, F - 0.2, WALL_Z + 0.06, 0.09, Math.round(x / 26) % 2 ? Neo.mint : Neo.pink); b.solid((x + e) / 2, F - 1.6, WALL_Z - 0.4, (e - x) / 2, 1.55, 0.4, 'concrete'); x = e; }
+    x = Math.max(x, c);
+  }
+  for (const [c, w] of RAMPS) { const l = 27, drop = F - beachY(c, WALL_Z + l) + 0.05; b.at(c, F - drop, WALL_Z + l / 2, 0, () => wedge(b, w * 2, l, drop, withMat(Look.concreteFloor, { col: 0x746c7c }), Sweet.wallSea, 'concrete')); b.ground(rect(c - w, WALL_Z, c + w, WALL_Z + l), (_x, z) => F - (drop * (z - WALL_Z)) / l, true); for (const s of [-1, 1]) { b.beam(c + s * w, F + 0.05, WALL_Z, c + s * w, F - drop + 0.08, WALL_Z + l, 0.12, Neo.bulb); pierLamp(b, c + s * (w + 0.8), F, WALL_Z - 1.2); } }
+  { const { x: c, hw, l } = LIDO, drop = F - beachY(c, WALL_Z + l) + 0.05; b.at(c, F, WALL_Z, 0, () => steps(b, hw * 2, l, drop, withMat(Look.concreteFloor, { col: 0x8a7e8c }), { n: 9, edge: Sweet.white })); b.ground(rect(c - hw, WALL_Z, c + hw, WALL_Z + l), (_x, z) => F - (drop * (z - WALL_Z)) / l, true); for (const s of [-1, 1]) b.beam(c + s * hw, F + 0.05, WALL_Z, c + s * hw, F - drop + 0.1, WALL_Z + l, 0.14, Neo.pink); for (const x of [-24, -8, 8, 24]) pierLamp(b, c + x, F, WALL_Z - 1); }
+  for (const [x, z, h, t, hue] of [[262, 777, Math.PI, 'LIDO', 'mint'], [-206, 776.6, Math.PI, 'SLIPWAY', 'bulb']] as const) b.at(x, F, z, h, () => { const w = t.length * 1.7; for (const s of [-1, 1]) b.beam(s * w, 0, 0, s * w, 6.6, 0, 0.3, Sweet.white); b.beam(-w, 6.4, 0, w, 6.4, 0, 0.2, Sweet.white); kit.letters(t, 0, 6.8, 0, 0, 1.8, Neo[hue], { thick: 0.13 }); kit.letters(t, 0, 6.8, 0.1, Math.PI, 1.8, Neo[hue], { thick: 0.13 }); });
+}
+/** Eighteen holes, one of them deliberate. A turf deck level with the promenade, with the seaside's best ramp at its end. */
+function golf(b: WorldBuilder, kit: Kit): void {
+  const { x0, x1, z1 } = GOLF; b.chunkAt((x0 + x1) / 2, 790); floor(b, rect(x0, WALL_Z, x1, z1), () => F, Sweet.turf, { cell: 26, surface: 'grass' }); b.ground(rect(x0, WALL_Z, x1, z1), F, true);
+  b.wall(x0, z1, x1, z1, -2, F, Sweet.wallSea, 0, 0.4, 1); b.wall(x1, z1, x1, WALL_Z, -2, F, Sweet.wallSea, 0, 0.4, 1); b.wall(x0, WALL_Z, x0, z1, -2, F, Sweet.wallSea, 0, 0.4, 1); b.beam(x0, F - 0.2, z1 + 0.06, x1, F - 0.2, z1 + 0.06, 0.1, Neo.mint);
+  // the big one: up the curved lip and off the end of the deck, over the slipway
+  b.at(-154, F, 791, Math.PI / 2, () => { wedge(b, 9, 17, 2.7, withMat(Sweet.turf, { col: 0x3a8a62 }), Sweet.white, 'wood', { back: 0.6, edge: Neo.pink }); for (let i = 0; i < 4; i++) { const z = 6 - i * 4, y = (q: number) => (2.7 * (8.5 - q)) / 17 + 0.03; for (const s of [-1, 1]) { const p = [V(0, y(z - 1.8), z - 1.8), V(s * 2.4, y(z), z), V(s * 2.4, y(z - 1), z - 1), V(0, y(z - 2.8), z - 2.8)], m = withMat(Neo.bulb, { variant: 'road', glow: 0.35 }); s > 0 ? b.quad(p[0], p[1], p[2], p[3], m) : b.quad(p[1], p[0], p[3], p[2], m); } } });
+  b.ground(rect(-162.5, 786.5, -145.5, 795.5), (x) => F + (2.7 * (-145.5 - x)) / 17, true);
+  // small ramps and lanes with white kerbs that break nothing
+  for (const [x, z, w, l, h, a] of [[-100, 800, 5, 6, 1, 1.2], [-128, 800, 5, 7, 1.2, 1.7], [-172, 801, 4.5, 5, 0.9, -1.4]] as const) { b.at(x, F, z, a, () => wedge(b, w, l, h, withMat(Sweet.turf, { col: 0x44986c }), Sweet.white, 'wood', { back: 3 })); }
+  for (const [x, z, a] of [[-104, 791, 0.3], [-120, 797, -0.4], [-137, 800.5, 0.2], [-168, 797, 0.5]] as const) b.at(x, F + 0.02, z, a, () => { b.det(() => { b.flat([[-1.1, 4], [1.1, 4], [1.1, -4], [-1.1, -4]], 0, withMat(Sweet.turf, { col: 0x5ab07c })); b.cyl(0, 0, -3.2, 0.2, 0.02, Look.black, { seg: 6 }); b.beam(0, 0, -3.2, 0, 2.4, -3.2, 0.05, Sweet.white); b.quad(V(0, 2.4, -3.2), V(0.9, 2.1, -3.2), V(0.9, 2.1, -3.2), V(0, 1.8, -3.2), Neo.pink); b.quad(V(0.9, 2.1, -3.2), V(0, 2.4, -3.2), V(0, 1.8, -3.2), V(0.9, 2.1, -3.2), Neo.pink); }); });
+  for (const [n, x, z, h, rad] of [['cc_windmill', -114, 787, 0.5, 2.2], ['cc_flamingo', -178, 784, 0.7, 1.4], ['cc_golfball', -92, 784, 0, 1.6], ['cc_flamingo', -88, 802, -0.9, 1.4]] as const) { b.model(n, x, F, z, h); b.solid(x, F + 2.4, z, rad, 2.4, rad, 'wall'); b.lamp({ x, y: F + 3.5, z: z - rad - 1, color: n === 'cc_flamingo' ? Candy.pink : Candy.bulb, intensity: 1.1, radius: 12, halo: 0 }); }
+  b.at(-126, F, 779.4, 0, () => { for (const s of [-13, 13]) b.beam(s, 0, 0, s, 5.4, 0, 0.26, Sweet.white); b.box(0, 5, 0, 27, 2.5, 0.4, mat(0x1c3a34, { gloss: 0.4 }), { bottom: true }); kit.letters('PAR FOR THE COARSE', 0, 5.5, -0.28, 0, 1.45, Neo.mint, { thick: 0.12 }); bulbs(b, [V(13.4, 5, -0.24), V(-13.4, 5, -0.24), V(-13.4, 7.5, -0.24), V(13.4, 7.5, -0.24), V(13.4, 5, -0.24)], 1.2, 0.17, [Neo.bulb, Neo.pink], 8); });
+  for (const [x, z] of [[-98, 780], [-140, 804], [-110, 804.5], [-182, 804]] as const) put(b, 'palm', x, z, x, { y: F }); for (const [t, x, z, h] of [['kiosk', -90, 792, 1.2], ['bench', -132, 781, Math.PI], ['bin', -129, 781, 0], ['table_umbrella', -106, 802, 0], ['cafe_chair', -104.4, 802, 1.6], ['cafe_chair', -107.6, 802.5, 4.7], ['bush', -146, 784, 0], ['bush', -148, 784.6, 1], ['bush', -166, 804, 0], ['bush', -120, 804, 2], ['fence_wood', -163, 785, 1.57], ['fence_wood', -163, 797, 1.57]] as const) put(b, t, x, z, h, { y: F });
+  for (const x of [-96, -122, -148, -174]) pierLamp(b, x, F, 805);
+}
+
+// ------------------------------------------------------------------ on the sand
+function sands(b: WorldBuilder, kit: Kit, r: Rng): void {
+  const T = (t: string, x: number, z: number, h: number, o: { tint?: number } = {}) => put(b, t, x, z, h, o);
+  // beach huts: the wheel comes straight through the big colony
+  for (const z of [808, 822, 836]) for (let x = 154; x < 238; x += 6.4) { if (z === 808 && x > 226) continue; if (Math.abs(x - DRAIN.x) < 5 && z < 820) continue; T('beach_hut', x, z + Math.sin(x) * 0.6, r.range(-0.08, 0.08) + (z === 822 ? Math.PI : 0)); }
+  for (let x = -64; x < 0; x += 6.4) if (Math.abs(x + 30) > 9) T('beach_hut', x, 796 + Math.sin(x) * 0.5, r.range(-0.06, 0.06)); for (let x = 316; x < 420; x += 6.4) T('beach_hut', x, 800 + Math.sin(x * 0.4) * 1.4, Math.PI + r.range(-0.08, 0.08)); for (let i = 0; i < 6; i++) T('beach_hut', -250 + i * 6.4, 792, r.range(-0.08, 0.08));
+  for (const [x, z] of [[-228, 806], [-78, 814], [-8, 822], [126, 826], [300, 822], [388, 822], [470, 806]] as const) T('guard_tower', x, z, r.range(-0.3, 0.3));
+  for (const [x0, z0, n] of [[-60, 810, 6], [-20, 808, 5], [246, 822, 6], [330, 814, 7], [360, 816, 6], [400, 812, 6], [500, 800, 5]] as const) for (let i = 0; i < n; i++) { T('deck_chair', x0 + i * 1.7, z0 + (i % 2) * 1.6, Math.PI + r.range(-0.4, 0.4)); if (i % 3 === 1) T('table_umbrella', x0 + i * 1.7, z0 + 3.4, 0); }
+  for (const [x, z, h] of [[290, 838, 0.4], [294, 840, 0.7], [298, 838, 0.2], [302, 841, 0.6], [-74, 830, 2], [-70, 832, 2.3], [410, 836, -0.4], [414, 838, -0.7]] as const) T('swan', x, z, h);
+  // giant sandcastle, upturned boats, a ramp of planks over them
+  { const x = 452, z = 818, y = beachY(x, z); b.model('cc_castle', x, y - 0.3, z, 0.3); b.solid(x, y + 1.6, z, 3.6, 1.8, 3.6, 'sand'); b.lamp({ x, y: y + 5, z: z - 7, color: Candy.bulb, intensity: 1, radius: 14, halo: 0 }); put(b, 'floodlight', x + 8, z - 7, 2.2); b.at(x - 9, y, z - 6, Math.PI + 0.3, () => { b.beam(1.6, 0, 0.1, 1.6, 2, 0.1, 0.12, Sweet.white); b.beam(-1.6, 0, 0.1, -1.6, 2, 0.1, 0.12, Sweet.white); b.box(0, 1.1, 0, 4, 1.3, 0.14, Sweet.dark, { bottom: true }); kit.letters('1ST OF 1', 0, 1.4, -0.12, 0, 0.62, Neo.bulb, { thick: 0.06 }); }); }
+  const J = BOAT_JUMP, y = beachY(J.x, J.z); b.at(J.x, y - 0.05, J.z, J.heading, () => wedge(b, J.w, J.l, J.h, withMat(Sweet.planks, { col: 0x94765c }), Sweet.timber, 'wood', { back: 0.5, edge: Neo.pink })); b.ground(rect(J.x - J.l / 2, J.z - J.w / 2, J.x + J.l / 2, J.z + J.w / 2), (x) => y + (J.h * (x - J.x + J.l / 2)) / J.l, true); for (const s of [-1, 1]) pierLamp(b, J.x - J.l / 2, y, J.z + s * (J.w / 2 + 1.4));
+  for (const [x, z, h, c] of [[563, 806, 1.5, 0xd86a8c], [567.5, 807, 1.6, 0x58b09c], [572, 805.6, 1.5, 0xd8a858], [576.5, 806.6, 1.7, 0x6a8ac8], [581, 806, 1.5, 0xd8d0e0], [-236, 801, 0.4, 0x58b09c], [-232, 800, 0.6, 0xd86a8c], [-240, 802, 0.3, 0xd8a858], [118, 816, 1.2, 0x6a8ac8], [-52, 820, 2, 0xd8d0e0], [430, 806, 0.8, 0xd86a8c]] as const) { const q = b.groundY(x, z); b.model('cc_boat', x, q, z, h, { tint: c }); b.at(x, q, z, h, () => b.solid(0, 0.35, 0, 0.8, 0.4, 2.1, 'wood')); }
+  // the run along the water: posts with a glow stripe every so often, so that the dark sand has edges
+  for (let x = -240; x < 690; x += 36) { if (x > PIER.x0 - 8 && x < PIER.x1 + 8) continue; const z = shoreZ(x) - 21, q = b.groundY(x, z); if (Math.abs(x - LIGHTHOUSE.x) < 40) continue; b.beam(x, q - 0.3, z, x, q + 1.5, z, 0.2, Sweet.timber); b.box(x, q + 1.15, z, 0.26, 0.22, 0.26, x % 72 ? Neo.pink : Neo.mint); b.lamp({ x, y: q + 1.6, z, color: x % 72 ? Candy.pink : Candy.mint, intensity: 0.7, radius: 13, halo: 1 }); }
+}
+/** Thin broken lines of foam where the sea meets the sand. */
+function surf(b: WorldBuilder, r: Rng): void {
+  const m = mat(0xcfe0f4, { kind: 7, glow: 0.12, variant: 'terrain' }), m2 = mat(0xa8c4e0, { kind: 7, glow: 0.06, variant: 'terrain' });
+  for (let row = 0; row < 3; row++) for (let x = -300; x < 960; ) { const l = r.range(12, 30), z = (q: number) => shoreZ(q) - 6.4 + row * 6 + Math.sin(q * 0.11 + row * 2) * 1.6, n = 4, L: V3[] = [], R: V3[] = [], y = -1.97 + row * 0.004; if (Math.abs(x + l / 2 - LIGHTHOUSE.x) < 34) { x += l; continue; } for (let i = 0; i <= n; i++) { const q = x + (l * i) / n, w = 0.6 * Math.sin((i / n) * Math.PI) + 0.06; L.push(V(q, y, z(q) - w)); R.push(V(q, y, z(q) + w)); } b.chunkAt(x, 850); b.strip(L, R, row ? m2 : m); x += l + r.range(3, 9); }
+}
+function lighthouse(b: WorldBuilder, kit: Kit): void {
+  const { x, z } = LIGHTHOUSE, y = b.groundY(x, z); b.model('cc_lighthouse', x, y, z, Math.PI); b.solid(x, y + 6, z, 3.4, 7, 3.4, 'wall'); b.at(x, y, z, Math.PI, () => b.solid(6.6, 1.6, 1.5, 3, 2, 2.5, 'wall')); b.lamp({ x, y: y + 28, z, color: 0xffe6b0, intensity: 0.3, radius: 2, halo: 9 }); b.lamp({ x: x - 6, y: y + 3, z: z - 7, color: Candy.bulb, intensity: 1.4, radius: 18, halo: 0 });
+  // boulders round the foot of the mound
+  for (let i = 0; i < 15; i++) { const a = (i / 15) * Math.PI * 2 + 0.2; if (a > 3.4 && a < 4.9) continue; const q = 25 + 4 * Math.sin(i * 2.3), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q, s = 1.7 + 1.3 * Math.abs(Math.sin(i * 1.7)), g = b.groundY(px, pz), n = 6, ring = (rr: number, h: number, o: number) => Array.from({ length: n }, (_, k) => V(px + Math.cos((-k / n) * Math.PI * 2 + o) * rr * (1 + 0.2 * Math.sin(k * 2.1 + i)), g + h, pz + Math.sin((-k / n) * Math.PI * 2 + o) * rr * (1 + 0.2 * Math.cos(k * 1.7 + i)))), A = ring(s, -0.6, i), B = ring(s * 0.72, s * 0.75, i + 0.3); b.chunkAt(px, pz); for (let k = 0; k < n; k++) { const j = (k + 1) % n; b.quad(A[k], A[j], B[j], B[k], Sweet.rock, k, 0, k + 1, 1, 0.5, 1); } b.flat(B.map((p) => [p.x, p.z] as P2), g + s * 0.75, Sweet.rock); b.hull([...A, ...B], 'dirt'); }
+  b.at(686, b.groundY(686, 778), 778, -2.5, () => { b.beam(0, 0, 0, 0, 2.6, 0, 0.16, Sweet.white); b.box(0, 1.6, -0.1, 4.4, 1.5, 0.14, Sweet.dark, { bottom: true }); kit.letters('NO LOITERING', 0, 2.4, -0.2, 0, 0.44, Neo.bulb, { thick: 0.05 }); kit.letters('KEEPER GONE', 0, 1.8, -0.2, 0, 0.44, Neo.pink, { thick: 0.05 }); });
+  for (const [t, px, pz, h] of [['bench', 700, 822, 1.2], ['crate', 706, 795, 0.2], ['crate', 707.4, 795.6, 0.5], ['barrel', 709, 794, 0], ['pallet', 728, 800, 0.3], ['crate', 660, 756, 0.1], ['fence_wood', 668, 752, 2.4], ['fence_wood', 670.4, 754.2, 2.4]] as const) put(b, t, px, pz, h); for (const [px, pz] of [[652, 736], [664, 762], [682, 782]] as const) put(b, 'lamp', px + 7, pz - 3, 2.2);
+}
+/** East and west of the town: palms, hoardings, a filling station that chains nicely. */
+function seaSide(b: WorldBuilder, kit: Kit, r: Rng): void {
+  // SALTY FUEL, by the west end of the boulevard
+  b.at(-243, F, 694, -2.2, () => { b.box(0, 5, 0, 15, 0.8, 9, Sweet.white, { bottom: true, bevel: 0.15 }); for (const s of [-1, 1]) b.box(s * 5.4, 0, 0, 0.5, 5, 0.5, Sweet.white, { solid: 'wall' }); b.neonRing(rect(-7.5, -4.5, 7.5, 4.5), 5.4, Neo.pink, 0.12, 0.06); kit.letters('LAST GAS', 0, 6.2, -4.3, 0, 1.6, Neo.coral, { thick: 0.12 }); for (const x of [-4.5, 0, 4.5]) { b.box(x, 4.86, 0, 2.4, 0.14, 1, Neo.cream, { bottom: true }); b.lamp({ x, y: 4.4, z: 0, color: 0xfff0d8, intensity: 1.1, radius: 12, halo: 0 }); } for (const x of [-3, 0, 3]) put(b, 'gas_pump', x, 0, 0, { y: 0 }); put(b, 'barrel', 6.6, 2.4, 0, { y: 0 }); put(b, 'barrel', 6.9, 1.2, 0, { y: 0 }); put(b, 'vending_machine', -7, 5.4, 0, { y: 0 }); });
+  for (const [x, z, h, i] of [[-300, 654, -0.7, 7], [596, 700, 2.6, 0], [740, 575, 2.4, 1], [796, 470, 2.9, 7], [36, 498, Math.PI, 1], [-300, 520, -2.2, 0]] as const) { const y = b.groundY(x, z); kit.billboard(x, y + 4.6, z, h, 13, 6.6, PIC[i], { legs: 4.6, power: 0.3 }); }
+  for (let i = 0; i < 26; i++) { const x = 566 + i * 9 + r.range(-3, 3), z = 684 - i * 7.4 + r.range(-6, 6); put(b, i % 4 === 3 ? 'bush' : 'palm', x - 14, z - 22, i); }
+  for (const [x, z] of [[-300, 690], [-286, 706], [-276, 730], [-250, 760], [-316, 700], [600, 746], [622, 738], [676, 700], [700, 676]] as const) put(b, 'palm', x, z, x);
+}
+import { Pics } from './looks';
+const PIC = Pics.billboards;
+
+// ------------------------------------------------------------------ along the kerbs
+function streets(b: WorldBuilder, g: LaneGraph, r: Rng): void {
+  for (const s of g.segments) {
+    if (!MINE.has(s.road) || s.road.startsWith('cpier')) continue; const wide = s.road === 'cblvd', L = lengthOf(s.pts), small = s.road === 'cmarz' || s.road === 'cnougat';
+    const inTown = (x: number, z: number) => x > X0 + 2 && x < X1 - 2 && z > 540 && z < 776, open = (x: number, z: number) => b.isClear(x, z, 1.4) && !(z > 768 && x > PIER.x0 + 30 && x < PIER.x1 - 30);
+    // the palm line in the middle of the boulevard, with double lamps between
+    if (wide || s.road === 'cparade') { const step = wide ? 13 : 0; if (wide) for (let q = 7, i = 0; q < L - 6; q += step, i++) { const { p, d } = along(s.pts, q); put(b, i % 3 === 1 ? 'lamp_double' : 'palm', p.x, p.z, i % 3 === 1 ? Math.atan2(-d.x, -d.z) + Math.PI / 2 : i * 1.7, { y: p.y + 0.02 }); } }
+    for (const side of [1, -1] as const) {
+      const y = (x: number, z: number, q: number) => (inTown(x, z) ? undefined : along(s.pts, q).p.y); const at = (t: string, x: number, z: number, h: number, q: number) => { const v = y(x, z, q); put(b, t, x, z, h, v === undefined ? {} : { y: Math.min(v, b.groundY(x, z) + 0.05) }); };
+      if (!small) curbside(s, side, wide ? 39 : 30, inTown(s.pts[s.pts.length >> 1].x, s.pts[s.pts.length >> 1].z) ? 1.05 : 1.5, (x, z, h, q) => { if (open(x, z)) at('lamp', x, z, h, q); }, side > 0 ? 9 : 24, 4);
+      else curbside(s, side, 44, 0.8, (x, z, h, q) => { if (open(x, z)) at('lamp', x, z, h, q); }, side > 0 ? 12 : 34, 6);
+      let k = r.int(0, 9); curbside(s, side, wide ? 6.6 : 7.8, 1.2, (x, z, h, q) => {
+        k++; if (!inTown(x, z) || !open(x, z) || r.chance(0.28)) return; if (q < 9 || q > L - 9) { if (!small) at('bollard', x, z, h, q); return; } const w = k % 10;
+        at(small ? (w < 4 ? 'planter' : w < 6 ? 'crate' : w < 8 ? 'bin' : 'bench') : w < 2 ? 'parking_meter' : w === 2 ? 'hydrant' : w === 3 ? 'bin' : w === 4 ? 'bench' : w === 5 ? 'newsbox' : w === 6 ? 'planter' : w === 7 ? 'mailbox' : w === 8 ? 'phonebox' : 'parking_meter', x, z, h, q);
+      }, 5, 4);
+      if (wide && side > 0) curbside(s, side, 21, 5.6, (x, z, h, q) => { if (inTown(x, z) && open(x, z) && z < 775) at(['palm', 'bench', 'fruit_stall', 'palm', 'table_umbrella', 'noodle_stall', 'palm', 'kiosk'][Math.round(q / 21) % 8], x, z, h, q); }, 16, 10);
+    }
+  }
+  for (const j of g.junctions) if (j.signal >= 0 && j.node.startsWith('c')) for (const a of j.arms) { if (!a.lanesIn.length) continue; const rx = a.left.x - a.pos.x, rz = a.left.z - a.pos.z, l = Math.hypot(rx, rz), x = a.left.x + (rx / l) * 0.9 - a.dir.x * 0.2, z = a.left.z + (rz / l) * 0.9 - a.dir.z * 0.2; if (b.isClear(x, z)) put(b, 'trafficlight', x, z, Math.atan2(-a.dir.x, -a.dir.z)); }
+  // the racing line: something loose on the inside of every fast corner
+  const T = (t: string, x: number, z: number, h = 0) => put(b, t, x, z, h); line(b, 'cone', 52.6, 716, 52.6, 736, 3, 0, { y: SEA_FRONT }); line(b, 'cone', 296, 766, 330, 766, 4, 0, { y: SEA_FRONT }); line(b, 'cone', -150, 757.5, -178, 754, 4, 0, { y: SEA_FRONT });
+  for (const [x, z] of [[-56, 742], [44, 742], [77, 770.5], [272, 741], [-84, 742], [276, 771]] as const) if (b.isClear(x, z)) { T('sign_arrow', x, z, x); T('barrier', x + 2.2, z, 0); T('barrier', x - 2.2, z, 0); }
+  for (const [t, x, z, h] of [['billboard_small', -120, 768.5, Math.PI], ['billboard_small', 300, 770, Math.PI], ['billboard_small', 420, 769, Math.PI], ['bus_shelter', -110, 738.6, Math.PI], ['bus_shelter', 398, 741, Math.PI], ['bus_shelter', 150, 773.6, 0], ['noodle_stall', 40, 773, 0], ['fruit_stall', 128, 774, 0], ['neon_sign_post', 47, 771.4, 0], ['neon_sign_post', 73, 771.4, 0], ['neon_sign_post', -84, 768, 0.2]] as const) if (b.isClear(x, z)) T(t, x, z, h); void Neon;
+}

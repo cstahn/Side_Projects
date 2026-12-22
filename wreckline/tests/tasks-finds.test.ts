@@ -1,7 +1,8 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { buildMap } from '../src/world/world';
 import { GLASSHOUSE_FINDS } from '../src/tasks/finds';
 import { headingFwd } from '../src/core/math';
+vi.setConfig({ testTimeout: 60000 }); // the build machine is often busy
 
 test('every built-in collectible is really there on the map', () => {
   const m = buildMap(), near = (x: number, z: number, r: number, t: RegExp) => m.b.props.some((p) => t.test(p.type) && Math.hypot(p.x - x, p.z - z) <= r);

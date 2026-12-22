@@ -1,137 +1,184 @@
 /**
- * The neon street map. Streets come straight from g.world.lanes.
- * Trick for the outline look: stroke every lane wide in neon, then every lane a little thinner in dark. Lanes merge, only the outside edge glows.
+ * Three maps from one set of streets (g.world.lanes):
+ *   CourseMap  the whole race area, north up, every checkpoint and every racer with a place number
+ *   MiniMap    round street map that turns with you
+ *   BigMap     the whole bay on the full screen, with pan and zoom
+ * Every kind of mark has its own shape, so colour is never the only signal. Streets are baked once and only copied per frame.
  */
-import type { Game, IWorld } from '../../core/contracts';
+import type { CheckpointView, Game, IWorld, RivalInfo } from '../../core/contracts';
 import type { Lane, V3 } from '../../core/types';
 import { DISTRICT, pal, palVersion, rgba } from '../palette';
 import { Surface, TAU } from './canvas';
 import { hex } from '../dom';
+import { hidden, landmarks, starts, trucks, type Seen, type SiteCard } from '../places';
 
-export interface MapLook { wide: number; line: number; glow: boolean }
+export interface MapLook { wide: number; line: number; glow: boolean; /** Quiet streets under busy marks. */ calm?: boolean }
+const INK = '#05050f';
 
-/** Draw all lanes with the context already in world space (1 unit = 1 m, z down). */
-function streets(x: CanvasRenderingContext2D, w: IWorld, scale: number, look: MapLook): void {
-  const lanes = w.lanes, road = new Map(w.roads.map((r) => [r.id, r]));
-  x.lineCap = 'round'; x.lineJoin = 'round';
-  const groups = new Map<string, Lane[]>();
-  for (const l of lanes) {
-    const d = road.get(l.road)?.district ?? w.districtAt(l.pts[0].x, l.pts[0].z);
-    let a = groups.get(d); if (!a) groups.set(d, (a = [])); a.push(l);
-  }
-  const trace = (ls: Lane[]) => { x.beginPath(); for (const l of ls) { x.moveTo(l.pts[0].x, l.pts[0].z); for (let i = 1; i < l.pts.length; i++) x.lineTo(l.pts[i].x, l.pts[i].z); } };
-  const px = 1 / scale;
-  for (const [d, ls] of groups) {
-    const c = DISTRICT[d]?.neon ?? '#8fa4ff';
-    if (look.glow) { trace(ls); x.strokeStyle = rgba(c, 0.13); x.lineWidth = look.wide + px * 9; x.stroke(); x.strokeStyle = rgba(c, 0.2); x.lineWidth = look.wide + px * 4.5; x.stroke(); }
-  }
-  for (const [d, ls] of groups) { trace(ls); x.strokeStyle = DISTRICT[d]?.neon ?? '#8fa4ff'; x.globalAlpha = 0.92; x.lineWidth = look.wide + px * look.line * 2; x.stroke(); x.globalAlpha = 1; }
-  for (const [, ls] of groups) { trace(ls); x.strokeStyle = '#12143a'; x.lineWidth = look.wide; x.stroke(); }
+/** Draw all lanes with the context already in world space (1 unit = 1 m, z down). Stroke wide in neon, then a little thinner in dark: lanes merge and only the edge glows. */
+export function streets(x: CanvasRenderingContext2D, w: IWorld, scale: number, look: MapLook): void {
+  const road = new Map(w.roads.map((r) => [r.id, r])), groups = new Map<string, Lane[]>(); x.lineCap = 'round'; x.lineJoin = 'round';
+  for (const l of w.lanes) { const d = road.get(l.road)?.district ?? w.districtAt(l.pts[0].x, l.pts[0].z); let a = groups.get(d); if (!a) groups.set(d, (a = [])); a.push(l); }
+  const trace = (ls: Lane[]) => { x.beginPath(); for (const l of ls) { x.moveTo(l.pts[0].x, l.pts[0].z); for (let i = 1; i < l.pts.length; i++) x.lineTo(l.pts[i].x, l.pts[i].z); } }, px = 1 / scale;
+  if (look.glow) for (const [d, ls] of groups) { const c = DISTRICT[d]?.neon ?? '#8fa4ff'; trace(ls); x.strokeStyle = rgba(c, 0.13); x.lineWidth = look.wide + px * 9; x.stroke(); x.strokeStyle = rgba(c, 0.2); x.lineWidth = look.wide + px * 4.5; x.stroke(); }
+  for (const [d, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#5b68ad' : DISTRICT[d]?.neon ?? '#8fa4ff'; x.globalAlpha = 0.92; x.lineWidth = look.wide + px * look.line * 2; x.stroke(); x.globalAlpha = 1; }
+  for (const [, ls] of groups) { trace(ls); x.strokeStyle = look.calm ? '#2a3060' : '#12143a'; x.lineWidth = look.wide; x.stroke(); }
 }
 
-const enum Mark { Rival, Piece, Breaker, Target, Next }
-/** Every kind of mark has its own shape: rival = arrow, set piece = diamond, target = star in a ring, checkpoint = ring. */
-function mark(x: CanvasRenderingContext2D, k: Mark, px: number, py: number, r: number, color: string, turn = 0, pulse = 0): void {
-  x.save(); x.translate(px, py);
-  if (k === Mark.Rival) {
-    x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r, r); x.lineTo(0, r * 0.45); x.lineTo(-r, r); x.closePath();
-    x.lineWidth = r * 0.7; x.strokeStyle = '#05050f'; x.stroke(); x.fillStyle = color; x.fill();
-  } else if (k === Mark.Piece || k === Mark.Breaker) {
-    const s = r * (k === Mark.Breaker ? 1.35 : 1);
-    x.rotate(Math.PI / 4); x.lineWidth = r * 0.8; x.strokeStyle = '#05050f'; x.strokeRect(-s * 0.75, -s * 0.75, s * 1.5, s * 1.5);
-    x.fillStyle = color; x.fillRect(-s * 0.75, -s * 0.75, s * 1.5, s * 1.5);
-    if (k === Mark.Breaker) { x.fillStyle = '#fff'; x.fillRect(-s * 0.3, -s * 0.3, s * 0.6, s * 0.6); }
-  } else {
-    x.beginPath(); x.arc(0, 0, r * (1.3 + pulse * 0.9), 0, TAU); x.strokeStyle = rgba(color, 0.75 - pulse * 0.6); x.lineWidth = r * 0.45; x.stroke();
-    x.beginPath(); x.arc(0, 0, r * 0.75, 0, TAU); x.lineWidth = r * 0.6; x.strokeStyle = '#05050f'; x.stroke(); x.fillStyle = color; x.fill();
-  }
+// ------------------------------------------------------------------ marks
+/** rival = arrow, set piece = diamond, job = ring with a dot, start line = flag, crash site = burst in a triangle, hidden = small square. */
+export type MarkKind = 'rival' | 'piece' | 'breaker' | 'target' | 'start' | 'site' | 'hidden' | 'got' | 'mark';
+export function mark(x: CanvasRenderingContext2D, k: MarkKind, px: number, py: number, r: number, color: string, turn = 0, pulse = 0): void {
+  x.save(); x.translate(px, py); x.lineJoin = 'round';
+  if (k === 'rival') { x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r, r); x.lineTo(0, r * 0.45); x.lineTo(-r, r); x.closePath(); x.lineWidth = r * 0.7; x.strokeStyle = INK; x.stroke(); x.fillStyle = color; x.fill(); }
+  else if (k === 'piece' || k === 'breaker') {
+    const s = r * (k === 'breaker' ? 1.35 : 1) * 0.75; x.rotate(Math.PI / 4); x.lineWidth = r * 0.8; x.strokeStyle = INK; x.strokeRect(-s, -s, s * 2, s * 2); x.fillStyle = color; x.fillRect(-s, -s, s * 2, s * 2); if (k === 'breaker') { x.fillStyle = '#fff'; x.fillRect(-s * 0.4, -s * 0.4, s * 0.8, s * 0.8); }
+  } else if (k === 'target') {
+    x.beginPath(); x.arc(0, 0, r * (1.3 + pulse * 0.9), 0, TAU); x.strokeStyle = rgba(color, 0.75 - pulse * 0.6); x.lineWidth = r * 0.45; x.stroke(); x.beginPath(); x.arc(0, 0, r * 0.75, 0, TAU); x.lineWidth = r * 0.6; x.strokeStyle = INK; x.stroke(); x.fillStyle = color; x.fill();
+  } else if (k === 'start') {
+    const a = -r * 0.7, b = -r * 1.5, w = r * 1.9, h = r * 1.35; x.strokeStyle = INK; x.lineWidth = r * 0.9; x.strokeRect(a, b, w, h); x.beginPath(); x.moveTo(a, b); x.lineTo(a, r * 1.1); x.stroke(); x.fillStyle = '#fff'; x.fillRect(a, b, w, h);
+    x.fillStyle = color; x.fillRect(a, b, w / 2, h / 2); x.fillRect(a + w / 2, b + h / 2, w / 2, h / 2); x.strokeStyle = '#fff'; x.lineWidth = r * 0.35; x.beginPath(); x.moveTo(a, b); x.lineTo(a, r * 1.1); x.stroke();
+  } else if (k === 'site') {
+    const t = () => { x.beginPath(); x.moveTo(0, -r * 1.35); x.lineTo(r * 1.35, r); x.lineTo(-r * 1.35, r); x.closePath(); }; t(); x.strokeStyle = INK; x.lineWidth = r * 0.9; x.stroke(); x.fillStyle = color; x.fill(); x.strokeStyle = color; x.lineWidth = r * 0.3; x.stroke();
+    x.fillStyle = INK; x.fillRect(-r * 0.19, -r * 0.62, r * 0.38, r * 0.85); x.fillRect(-r * 0.19, r * 0.42, r * 0.38, r * 0.36);
+  } else if (k === 'got') { x.strokeStyle = INK; x.lineWidth = r * 1.5; const t = () => { x.beginPath(); x.moveTo(-r, 0); x.lineTo(-r * 0.25, r * 0.75); x.lineTo(r, -r * 0.8); x.stroke(); }; t(); x.strokeStyle = color; x.lineWidth = r * 0.6; t(); }
+  else { x.rotate(k === 'mark' ? 0 : 0.2); x.fillStyle = INK; x.fillRect(-r * 1.1, -r * 1.1, r * 2.2, r * 2.2); x.fillStyle = color; x.fillRect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4); }
   x.restore();
 }
-function you(x: CanvasRenderingContext2D, r: number): void {
-  x.beginPath(); x.moveTo(0, -r * 1.35); x.lineTo(r, r); x.lineTo(0, r * 0.4); x.lineTo(-r, r); x.closePath();
-  x.lineJoin = 'round'; x.lineWidth = r * 0.75; x.strokeStyle = '#05050f'; x.stroke();
-  x.fillStyle = '#fff'; x.fill(); x.lineWidth = r * 0.2; x.strokeStyle = pal.boost; x.stroke();
+/** A racer: a disc with the place in it and a nose that shows the direction. */
+function racer(x: CanvasRenderingContext2D, px: number, py: number, r: number, color: string, turn: number, place: number, you: boolean, font: string): void {
+  x.save(); x.translate(px, py); x.rotate(turn); x.lineJoin = 'round'; x.beginPath(); x.arc(0, 0, r, deg(-28), deg(208)); x.lineTo(0, -r * 1.85); x.closePath();
+  x.strokeStyle = INK; x.lineWidth = you ? 3.4 : 2.6; x.stroke(); if (you) { x.strokeStyle = pal.boost; x.lineWidth = 1.4; x.stroke(); } x.fillStyle = color; x.fill(); x.rotate(-turn);
+  if (place > 0) { x.fillStyle = INK; x.font = font; x.fillText(String(place), 0, r * 0.06); } x.restore();
 }
-const headingOf = (f: V3) => Math.atan2(f.x, -f.z); // 0 = up the map (-Z), clockwise
+const deg = (d: number) => (d * Math.PI) / 180;
+export function you(x: CanvasRenderingContext2D, r: number): void {
+  x.beginPath(); x.moveTo(0, -r * 1.35); x.lineTo(r, r); x.lineTo(0, r * 0.4); x.lineTo(-r, r); x.closePath(); x.lineJoin = 'round'; x.lineWidth = r * 0.75; x.strokeStyle = INK; x.stroke(); x.fillStyle = '#fff'; x.fill(); x.lineWidth = r * 0.2; x.strokeStyle = pal.boost; x.stroke();
+}
+export const headingOf = (f: V3) => Math.atan2(f.x, -f.z); // 0 = up the map (-Z), clockwise
+export const medalColor = (m: number) => ['#ff9a3c', '#d98352', '#dfe6ff', '#ffc21a'][m] ?? '#ff9a3c';
+/** Slow enough to be safe for everyone (under three flashes a second). */
+const blink = (t: number) => (t * 4.6) % 2 < 1.2;
 
+// ------------------------------------------------------------------ the race map
+interface Dot { id: number; x: number; y: number; r: number; place: number; color: string; turn: number; you: boolean; out: boolean }
+export class CourseMap {
+  readonly s = new Surface('course-c'); private bake = new Surface(''); private w = 0; private h = 0; private key = ''; private k = 1; private tx = 0; private ty = 0; private t = 0; private wait = 0; private dots: Dot[] = []; private n = 0;
+  resize(w: number, h: number): void { if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.key = ''; } }
+  private prepare(g: Game, b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
+    const W = this.w, H = this.h, m = 13 * (W / 150); this.s.fit(W, H); this.bake.fit(W, H); const x = this.bake.begin();
+    this.k = Math.min((W - m * 2) / Math.max(60, b.maxX - b.minX), (H - m * 2) / Math.max(60, b.maxZ - b.minZ)); this.tx = W / 2 - ((b.minX + b.maxX) / 2) * this.k; this.ty = H / 2 - ((b.minZ + b.maxZ) / 2) * this.k;
+    x.fillStyle = 'rgba(7,8,26,.74)'; x.fillRect(0, 0, W, H); const q = this.bake.k; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); streets(x, g.world, this.k * q, { wide: Math.max(11, 2.6 / this.k), line: 0.8 * Math.max(1, q * 0.7), glow: false, calm: true });
+  }
+  private dot(i: number): Dot { return (this.dots[i] ??= { id: 0, x: 0, y: 0, r: 0, place: 0, color: '', turn: 0, you: false, out: false }); }
+
+  update(g: Game, dt: number): void {
+    const R = g.modes.view.race; this.t += dt; if (!R || !this.w || !g.world.lanes.length) return; if ((this.wait += dt) < 0.032) return; this.wait = 0;
+    const b = R.bounds, key = `${Math.round(b.minX)} ${Math.round(b.maxX)} ${Math.round(b.minZ)} ${Math.round(b.maxZ)} ${g.world.lanes.length} ${palVersion} ${this.w}`; if (key !== this.key) { this.key = key; this.prepare(g, b); }
+    const x = this.s.begin(), W = this.w, H = this.h, u = W / 150, k = this.k, tx = this.tx, ty = this.ty, C = R.checkpoints; x.drawImage(this.bake.c, 0, 0, W, H); x.textAlign = 'center'; x.textBaseline = 'middle';
+    // the way through the checkpoints, thin, so the order can be read at a glance. Any order has no line.
+    if (R.type !== 'scramble' && C.length > 1) { x.beginPath(); C.forEach((c, i) => { const px = c.pos.x * k + tx, py = c.pos.z * k + ty; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); if (R.type === 'circuit') x.closePath(); x.strokeStyle = 'rgba(214,224,255,.4)'; x.lineWidth = 1; x.setLineDash([2.5, 3.5]); x.stroke(); x.setLineDash([]); }
+    const small = `700 ${(8.6 * u).toFixed(1)}px "Barlow Condensed"`; let next: CheckpointView | null = null;
+    for (const c of C) { if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small); }
+    if (next) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small);
+    for (const q of trucks(g)) { const on = (this.t * 2.2) % 1 < 0.6; x.beginPath(); x.arc(q.pos.x * k + tx, q.pos.z * k + ty, 3.6 * u, 0, TAU); x.lineWidth = 2; x.strokeStyle = INK; x.stroke(); x.fillStyle = on ? '#ffb01a' : '#fff4d8'; x.fill(); }
+    // racers: leader first, so the ones in front lie on top; you last of all
+    const L = g.rivals.list, S = g.modes.view.standings, p = g.vehicles.player; this.n = 0;
+    for (const r of L) this.fill(r, S, k, tx, ty, u); const me = this.dot(this.n++); me.id = p.id; me.x = p.pos.x * k + tx; me.y = p.pos.z * k + ty; me.r = 7.6 * u; me.place = g.modes.view.place; me.color = '#ffffff'; me.turn = headingOf(p.fwd); me.you = true; me.out = p.wrecked;
+    this.spread(W, H); const f1 = `700 ${(9.4 * u).toFixed(1)}px "Barlow Condensed"`, f2 = `700 ${(12.4 * u).toFixed(1)}px "Barlow Condensed"`;
+    for (let pass = 9; pass >= 0; pass--) for (let i = 0; i < this.n; i++) { const d = this.dots[i]; if ((d.you ? 0 : Math.min(9, Math.max(1, d.place))) !== pass || (d.out && !blink(this.t))) continue; racer(x, d.x, d.y, d.r, d.color, d.turn, d.place, d.you, d.you ? f2 : f1); }
+  }
+  private fill(r: RivalInfo, S: Game['modes']['view']['standings'], k: number, tx: number, ty: number, u: number): void {
+    const d = this.dot(this.n++); d.id = r.id; d.x = r.vehicle.pos.x * k + tx; d.y = r.vehicle.pos.z * k + ty; d.r = 5.6 * u; d.color = hex(r.color); d.turn = headingOf(r.vehicle.fwd); d.you = false; d.out = r.vehicle.wrecked; d.place = r.place; for (const s of S) if (s.id === r.id) { d.place = s.place; break; }
+  }
+  /** Cars that drive side by side are nudged apart, never by more than a few pixels, so every number stays readable. */
+  private spread(W: number, H: number): void {
+    const D = this.dots, n = this.n; for (let it = 0; it < 6; it++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = D[i], b = D[j]; let dx = b.x - a.x, dy = b.y - a.y; const want = (a.r + b.r) * 1.02; let l = Math.hypot(dx, dy); if (l >= want) continue; if (l < 0.5) { const q = (i * 2.4 + j) * 1.3; dx = Math.cos(q); dy = Math.sin(q); l = 1; }
+      const m = (want - l) / l, wa = b.you ? 1 : a.you ? 0 : 0.5; a.x -= dx * m * wa; a.y -= dy * m * wa; b.x += dx * m * (1 - wa); b.y += dy * m * (1 - wa);
+    }
+    for (let i = 0; i < n; i++) { const d = D[i], m = d.r * 1.35; d.x = Math.min(W - m, Math.max(m, d.x)); d.y = Math.min(H - m, Math.max(m, d.y)); }
+  }
+  private gate(x: CanvasRenderingContext2D, c: CheckpointView, px: number, py: number, u: number, font: string): void {
+    const st = c.state, r = (st === 'next' ? 7 : st === 'after' || st === 'finish' ? 5.8 : st === 'done' ? 3.8 : 5.2) * u;
+    if (st === 'done') { mark(x, 'got', px, py, r * 0.8, '#7d89c4'); return; }
+    if (st === 'next') { const q = (this.t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q * 1.1), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
+    if (st === 'finish') { // chequered square, so it is never taken for a number
+      x.fillStyle = INK; x.fillRect(px - r - 1.2, py - r - 1.2, r * 2 + 2.4, r * 2 + 2.4); const q = r / 1.5; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { x.fillStyle = (i + j) & 1 ? pal.mayhem : '#fff'; x.fillRect(px - r + i * q, py - r + j * q, q, q); } return;
+    }
+    x.beginPath(); x.arc(px, py, r, 0, TAU); x.fillStyle = st === 'next' ? pal.boost : '#0a0b26'; x.fill(); x.strokeStyle = st === 'next' ? INK : st === 'after' ? '#fff' : 'rgba(190,206,255,.75)'; x.lineWidth = st === 'after' ? 1.5 : 1.1; x.stroke();
+    x.fillStyle = st === 'next' ? INK : '#fff'; x.font = font; x.fillText(String(c.n), px, py + u * 0.4);
+  }
+}
+
+// ------------------------------------------------------------------ the street map
 /** Round, heading-up map in the corner of the HUD. */
 export class MiniMap {
   readonly s = new Surface('map-c');
   private bake: HTMLCanvasElement | null = null; private bakeK = 0; private ox = 0; private oz = 0;
   private size = 0; private lanes: unknown = null; private pv = -1; private rim = new Surface(''); private skip = 0; private t = 0; private turn = 0; private range = 170;
-
+  constructor(private seen: Seen) {}
   resize(px: number): void { this.size = px; this.pv = -1; }
 
   private prepare(w: IWorld): void {
-    const b = w.bounds, W = Math.max(1, b.maxX - b.minX), H = Math.max(1, b.maxZ - b.minZ), pad = 60;
-    const k = Math.min(0.62, 1500 / Math.max(W + pad * 2, H + pad * 2));
-    const c = (this.bake ??= document.createElement('canvas')); c.width = Math.ceil((W + pad * 2) * k); c.height = Math.ceil((H + pad * 2) * k);
-    this.ox = b.minX - pad; this.oz = b.minZ - pad; this.bakeK = k;
-    const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, -this.ox * k, -this.oz * k);
-    streets(x, w, k, { wide: 11, line: 1.5, glow: true });
+    const b = w.bounds, W = Math.max(1, b.maxX - b.minX), H = Math.max(1, b.maxZ - b.minZ), pad = 60, k = Math.min(0.62, 1500 / Math.max(W + pad * 2, H + pad * 2));
+    const c = (this.bake ??= document.createElement('canvas')); c.width = Math.ceil((W + pad * 2) * k); c.height = Math.ceil((H + pad * 2) * k); this.ox = b.minX - pad; this.oz = b.minZ - pad; this.bakeK = k;
+    const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, -this.ox * k, -this.oz * k); streets(x, w, k, { wide: 11, line: 1.5, glow: true });
   }
   private drawRim(): void {
     const S = this.size; this.rim.fit(S, S); const x = this.rim.begin(), c = S / 2, R = S / 2 - 3;
-    const v = x.createRadialGradient(c, c, R * 0.62, c, c, R); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, 'rgba(6,6,20,.82)');
-    x.fillStyle = v; x.beginPath(); x.arc(c, c, R, 0, TAU); x.fill();
-    for (const [w, a] of [[6, 0.12], [3.2, 0.2], [1.3, 0.9]]) { x.strokeStyle = `rgba(190,206,255,${a})`; x.lineWidth = w; x.beginPath(); x.arc(c, c, R, 0, TAU); x.stroke(); }
+    const v = x.createRadialGradient(c, c, R * 0.62, c, c, R); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, 'rgba(6,6,20,.82)'); x.fillStyle = v; x.beginPath(); x.arc(c, c, R, 0, TAU); x.fill();
+    for (const [w, a] of [[4, 0.14], [1.3, 0.8]]) { x.strokeStyle = `rgba(190,206,255,${a})`; x.lineWidth = w; x.beginPath(); x.arc(c, c, R, 0, TAU); x.stroke(); }
   }
 
   update(g: Game, dt: number): void {
-    if (!this.size || !g.world.lanes.length) return;
-    this.t += dt;
-    if ((this.skip = (this.skip + 1) & 1) && dt < 0.03) return;   // 30 times a second is plenty for a map
-    const fresh = this.s.fit(this.size, this.size);
-    if (this.lanes !== g.world.lanes || this.pv !== palVersion || fresh) { if (this.lanes !== g.world.lanes) this.prepare(g.world); this.lanes = g.world.lanes; this.pv = palVersion; this.drawRim(); }
-    const S = this.size, c = S / 2, cy = S * 0.62, x = this.s.begin(), p = g.vehicles.player, R = S / 2 - 3;
-    let d = headingOf(p.fwd) - this.turn; d = Math.atan2(Math.sin(d), Math.cos(d)); this.turn += d * Math.min(1, dt * 14);
-    this.range += ((150 + Math.min(130, p.speed * 1.7)) - this.range) * Math.min(1, dt * 1.6);   // zoom out with speed
-    const k = S / 2 / this.range, cs = Math.cos(-this.turn), sn = Math.sin(-this.turn);
-    x.save(); x.beginPath(); x.arc(c, c, R, 0, TAU); x.clip();
-    x.fillStyle = 'rgba(7,8,26,.80)'; x.fillRect(0, 0, S, S);
-    x.translate(c, cy); x.rotate(-this.turn); x.scale(k, k); x.translate(-p.pos.x, -p.pos.z);
-    if (this.bake) x.drawImage(this.bake, this.ox, this.oz, this.bake.width / this.bakeK, this.bake.height / this.bakeK);
-    const route = g.modes.view.route;
-    if (route && route.length > 1) this.route(x, route, k);
-    x.restore();
-    // marks stay upright and stick to the rim when far away
-    const put = (o: V3, kind: Mark, r: number, col: string, h = 0, stick = true, pulse = 0) => {
-      const dx = (o.x - p.pos.x) * k, dz = (o.z - p.pos.z) * k; let mx = c + dx * cs - dz * sn, my = cy + dx * sn + dz * cs;
-      const ex = mx - c, ey = my - c, l = Math.hypot(ex, ey), lim = R - r * 1.3;
-      if (l > lim) { if (!stick) return; mx = c + (ex / l) * lim; my = c + (ey / l) * lim; r *= 0.8; }
-      mark(x, kind, mx, my, r, col, h - this.turn, pulse);
+    if (!this.size || !g.world.lanes.length) return; this.t += dt; if ((this.skip = (this.skip + 1) & 1) && dt < 0.03) return;   // 30 times a second is plenty for a map
+    const fresh = this.s.fit(this.size, this.size); if (this.lanes !== g.world.lanes || this.pv !== palVersion || fresh) { if (this.lanes !== g.world.lanes) this.prepare(g.world); this.lanes = g.world.lanes; this.pv = palVersion; this.drawRim(); }
+    const S = this.size, c = S / 2, cy = S * 0.62, x = this.s.begin(), p = g.vehicles.player, R = S / 2 - 3, V = g.modes.view, race = V.race;
+    let d = headingOf(p.fwd) - this.turn; d = Math.atan2(Math.sin(d), Math.cos(d)); this.turn += d * Math.min(1, dt * 14); this.range += ((150 + Math.min(130, p.speed * 1.7)) - this.range) * Math.min(1, dt * 1.6);   // zoom out with speed
+    const k = S / 2 / this.range, cs = Math.cos(-this.turn), sn = Math.sin(-this.turn), u = S / 96;
+    x.save(); x.beginPath(); x.arc(c, c, R, 0, TAU); x.clip(); x.fillStyle = 'rgba(7,8,26,.78)'; x.fillRect(0, 0, S, S); x.translate(c, cy); x.rotate(-this.turn); x.scale(k, k); x.translate(-p.pos.x, -p.pos.z);
+    if (this.bake) x.drawImage(this.bake, this.ox, this.oz, this.bake.width / this.bakeK, this.bake.height / this.bakeK); if (V.route && V.route.length > 1) this.route(x, V.route, k); x.restore();
+    // marks stay upright and the important ones stick to the rim when they are far away
+    const far = this.range * 1.9, put = (o: V3, kind: MarkKind, r: number, col: string, h = 0, stick = true, pulse = 0, num = 0) => {
+      const wx = o.x - p.pos.x, wz = o.z - p.pos.z; if (!stick && Math.abs(wx) + Math.abs(wz) > far) return; const dx = wx * k, dz = wz * k; let mx = c + dx * cs - dz * sn, my = cy + dx * sn + dz * cs;
+      const ex = mx - c, ey = my - c, l = Math.hypot(ex, ey), lim = R - r * 1.3; if (l > lim) { if (!stick) return; mx = c + (ex / l) * lim; my = c + (ey / l) * lim; r *= 0.8; }
+      if (num) racer(x, mx, my, r * 1.35, col, h - this.turn, num, false, font); else mark(x, kind, mx, my, r, col, h - this.turn, pulse);
     };
-    const u = S / 96, pulse = (this.t * 1.1) % 1;
-    for (const s of g.setpieces.list) if (!s.fired) put(s.pos, s.routeBreaker ? Mark.Breaker : Mark.Piece, 3.1 * u, pal.mayhem, 0, false);
-    const n = g.modes.view.next; if (n) put(n, Mark.Next, 4 * u, pal.boost, 0, true, pulse);
-    for (const r of g.rivals.list) put(r.vehicle.pos, Mark.Rival, 3.4 * u, hex(r.color), headingOf(r.vehicle.fwd), true);
-    const t = g.tasks.current?.target; if (t) put(t, Mark.Target, 4.4 * u, pal.heat, 0, true, pulse);
-    x.save(); x.translate(c, cy); you(x, 4.6 * u); x.restore();
-    x.drawImage(this.rim.c, 0, 0, S, S);
-    // north tick
-    const na = -this.turn - Math.PI / 2; x.fillStyle = '#fff'; x.beginPath(); x.arc(c + Math.cos(na) * R, c + Math.sin(na) * R, 2.2 * u, 0, TAU); x.fill();
+    const pulse = (this.t * 1.1) % 1, font = `700 ${(9 * u).toFixed(1)}px "Barlow Condensed"`; x.textAlign = 'center'; x.textBaseline = 'middle';
+    if (!race) {
+      const roam = V.mode === 'roam' || !!V.crash; for (const h of hidden(g)) if (this.seen.has(h.id)) put(h.pos, this.seen.got(h.id) ? 'got' : 'hidden', 2 * u, this.seen.got(h.id) ? '#7d89c4' : pal.bank, 0, false);
+      if (roam) for (const s of starts(g)) if (s.open) put(s.pos, 'start', 3 * u, pal.boost, 0, false);
+      const cr = V.crash; if (cr) for (const s of cr.sites) put(s.pos, 'site', (s.id === cr.suggest ? 4.2 : 3.2) * u, medalColor(s.medal), 0, s.id === cr.suggest); else if (roam) for (const s of g.world.data?.sites ?? []) put(s.ring as V3, 'site', 3.2 * u, pal.heat, 0, false);
+    }
+    for (const s of g.setpieces.list) if (!s.fired) put(s.pos, s.routeBreaker ? 'breaker' : 'piece', 3 * u, pal.mayhem, 0, false);
+    if (race) for (const q of race.checkpoints) { if (q.state === 'next') continue; if (q.state !== 'done') put(q.pos, 'target', 2.6 * u, '#ffffff', 0, false, 0.4); }
+    const n = V.next; if (n) put(n, 'target', 4 * u, pal.boost, 0, true, pulse);
+    for (const q of trucks(g)) put(q.pos, 'mark', 3 * u, (this.t * 2.2) % 1 < 0.6 ? '#ffb01a' : '#fff4d8', 0, true);
+    for (const r of g.rivals.list) if (!r.vehicle.wrecked || blink(this.t)) put(r.vehicle.pos, 'rival', 3.4 * u, hex(r.color), headingOf(r.vehicle.fwd), true, 0, race ? r.place : 0);
+    const t = g.tasks.current?.target; if (t) put(t, 'target', 4.4 * u, pal.heat, 0, true, pulse);
+    x.save(); x.translate(c, cy); you(x, 4.6 * u); x.restore(); x.drawImage(this.rim.c, 0, 0, S, S);
+    const na = -this.turn - Math.PI / 2; x.fillStyle = '#fff'; x.beginPath(); x.arc(c + Math.cos(na) * R, c + Math.sin(na) * R, 2.2 * u, 0, TAU); x.fill(); // north tick
   }
   private route(x: CanvasRenderingContext2D, r: V3[], k: number): void {
-    x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(r[0].x, r[0].z); for (let i = 1; i < r.length; i++) x.lineTo(r[i].x, r[i].z);
-    x.strokeStyle = rgba(pal.boost, 0.35); x.lineWidth = 7 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.4 / k; x.stroke();
+    x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(r[0].x, r[0].z); for (let i = 1; i < r.length; i++) x.lineTo(r[i].x, r[i].z); x.strokeStyle = rgba(pal.boost, 0.35); x.lineWidth = 7 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.4 / k; x.stroke();
   }
 }
 
-/** The whole bay on one sheet, with pan and zoom. North up. */
+// ------------------------------------------------------------------ the whole bay
+export interface Pick { kind: 'start' | 'site' | 'landmark' | 'hidden' | 'rival'; id: string; pos: V3 }
+/** North up, with pan and zoom. `show` holds the layers that are switched on. */
 export class BigMap {
-  readonly s = new Surface('bigmap-c');
-  cx = 0; cz = 0; zoom = 1; private fitK = 0.2; private dirty = true; private t = 0; private lastPaint = 0;
+  readonly s = new Surface('bigmap-c'); cx = 0; cz = 0; zoom = 1; /** Pixels the middle is moved down, to clear a header. */ oy = 0; sites: SiteCard[] = []; picked: Pick | null = null; readonly show = { start: true, site: true, landmark: true, hidden: true, rival: true };
+  private fitK = 0.2; private dirty = true; private t = 0; private last = -1; private layer = new Surface(''); private mids: { lanes: unknown; list: { name: string; x: number; z: number; a: number; len: number }[] } = { lanes: null, list: [] }; private goal: { x: number; z: number } | null = null; private boxes: number[] = [];
+  constructor(private seen: Seen | null, private plain = false) {}
   touch(): void { this.dirty = true; }
-  open(g: Game): void {
-    const b = g.world.bounds; this.zoom = 1; this.cx = (b.minX + b.maxX) / 2; this.cz = (b.minZ + b.maxZ) / 2; this.dirty = true;
-  }
+  open(g: Game): void { const b = g.world.bounds; this.zoom = 1; this.cx = (b.minX + b.maxX) / 2; this.cz = (b.minZ + b.maxZ) / 2; this.goal = null; this.dirty = true; }
   scaleNow(): number { return this.fitK * this.zoom; }
-  move(dx: number, dz: number, g: Game): void {
-    const k = this.scaleNow(), b = g.world.bounds;
-    this.cx = Math.min(b.maxX, Math.max(b.minX, this.cx - dx / k)); this.cz = Math.min(b.maxZ, Math.max(b.minZ, this.cz - dz / k)); this.dirty = true;
-  }
-  zoomBy(f: number): void { this.zoom = Math.min(6, Math.max(1, this.zoom * f)); this.dirty = true; }
-  private layer = new Surface(''); private mids: { lanes: unknown; list: { name: string; x: number; z: number; a: number; len: number }[] } = { lanes: null, list: [] };
+  move(dx: number, dz: number, g: Game): void { const k = this.scaleNow(), b = g.world.bounds; this.goal = null; this.cx = Math.min(b.maxX, Math.max(b.minX, this.cx - dx / k)); this.cz = Math.min(b.maxZ, Math.max(b.minZ, this.cz - dz / k)); this.dirty = true; }
+  zoomBy(f: number): void { this.zoom = Math.min(7, Math.max(1, this.zoom * f)); this.dirty = true; }
+  /** Glide to a place. */
+  go(p: { x: number; z: number }, zoom = 0): void { this.goal = { x: p.x, z: p.z }; if (zoom > this.zoom) this.zoom = zoom; this.dirty = true; }
   /** Street names lie along their street and appear once there is room for them. */
   private names(w: IWorld, k: number, tx: number, tz: number, W: number, H: number): void {
     if (this.mids.lanes !== w.lanes) {
@@ -141,45 +188,46 @@ export class BigMap {
     const x = this.layer.x, r = this.layer.k; x.setTransform(r, 0, 0, r, 0, 0); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = '700 12px "Barlow Condensed"';
     for (const n of this.mids.list) {
       const px = n.x * k + tx, py = n.z * k + tz; if (px < 0 || py < 0 || px > W || py > H || n.len * k < n.name.length * 6.4 + 16) continue;
-      x.save(); x.translate(px, py); x.rotate(n.a); x.strokeStyle = 'rgba(7,8,26,.95)'; x.lineWidth = 4; x.strokeText(n.name, 0, 0); x.fillStyle = 'rgba(214,224,255,.95)'; x.fillText(n.name, 0, 0); x.restore();
+      x.save(); x.translate(px, py); x.rotate(n.a); x.strokeStyle = 'rgba(7,8,26,.95)'; x.lineWidth = 4; x.strokeText(n.name, 0, 0); x.fillStyle = 'rgba(190,204,255,.8)'; x.fillText(n.name, 0, 0); x.restore();
     }
   }
+  /** A name next to a mark, unless another name is already there. */
+  private label(x: CanvasRenderingContext2D, text: string, px: number, py: number, col: string, force = false): void {
+    const w = x.measureText(text).width + 8, B = this.boxes; for (let i = 0; !force && i < B.length; i += 3) if (Math.abs(B[i + 1] - py) < 13 && px < B[i] + B[i + 2] && px + w > B[i]) return;
+    B.push(px, py, w); x.lineWidth = 3.4; x.strokeStyle = 'rgba(7,8,26,.95)'; x.strokeText(text, px, py); x.fillStyle = col; x.fillText(text, px, py);
+  }
   update(g: Game, w: number, h: number, dt: number): void {
-    if (!w || !h) return;
-    this.t += dt;
-    if (this.s.fit(w, h)) this.dirty = true;
-    const b = g.world.bounds; this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 80), (h - 30) / (b.maxZ - b.minZ + 80));
-    const k = this.scaleNow(), tx = w / 2 - this.cx * k, tz = h / 2 - this.cz * k;
+    if (!w || !h) return; this.t += dt; if (this.s.fit(w, h)) this.dirty = true;
+    if (this.goal) { const q = Math.min(1, dt * 9), dx = this.goal.x - this.cx, dz = this.goal.z - this.cz; this.cx += dx * q; this.cz += dz * q; this.dirty = true; if (Math.abs(dx) + Math.abs(dz) < 1) this.goal = null; }
+    const b = g.world.bounds; this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 80), (h - 30 - this.oy * 2) / (b.maxZ - b.minZ + 80)); const k = this.scaleNow(), tx = w / 2 - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
     if (this.dirty) {
-      this.dirty = false; this.layer.fit(w, h); const x = this.layer.begin();
-      // printed grid
-      x.strokeStyle = 'rgba(140,170,255,.09)'; x.lineWidth = 1; x.beginPath();
-      for (let gx = Math.ceil(b.minX / 200) * 200; gx <= b.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); }
-      for (let gz = Math.ceil(b.minZ / 200) * 200; gz <= b.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); }
-      x.stroke();
-      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, 3 / k), line: 1.4 * Math.max(1, r * 0.8), glow: true });
-      const route = g.modes.view.route;
-      if (route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
+      this.dirty = false; this.layer.fit(w, h); const x = this.layer.begin(); x.strokeStyle = 'rgba(140,170,255,.09)'; x.lineWidth = 1; x.beginPath();   // printed grid
+      for (let gx = Math.ceil(b.minX / 200) * 200; gx <= b.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(b.minZ / 200) * 200; gz <= b.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
+      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
+      const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
       this.names(g.world, k, tx, tz, w, h);
-    } else if (this.t - this.lastPaint < 0.05) return;
-    this.lastPaint = this.t;
-    const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h);
-    const u = Math.min(1.5, 0.9 + this.zoom * 0.12), at = (p: V3): [number, number] => [p.x * k + tx, p.z * k + tz], pulse = (this.t * 1.1) % 1;
-    for (const s of g.setpieces.list) { const [a, c] = at(s.pos); x.globalAlpha = s.fired ? 0.3 : 1; mark(x, s.routeBreaker ? Mark.Breaker : Mark.Piece, a, c, 4.6 * u, pal.mayhem); x.globalAlpha = 1; }
-    for (const r of g.rivals.list) { const [a, c] = at(r.vehicle.pos); mark(x, Mark.Rival, a, c, 5 * u, hex(r.color), headingOf(r.vehicle.fwd)); }
-    const n = g.modes.view.next; if (n) { const [a, c] = at(n); mark(x, Mark.Next, a, c, 6 * u, pal.boost, 0, pulse); }
-    const t = g.tasks.current?.target; if (t) { const [a, c] = at(t); mark(x, Mark.Target, a, c, 6 * u, pal.heat, 0, pulse); }
-    const p = g.vehicles.player, [a, c] = at(p.pos);
-    x.beginPath(); x.arc(a, c, (8 + pulse * 16) * u, 0, TAU); x.strokeStyle = `rgba(255,255,255,${0.7 * (1 - pulse)})`; x.lineWidth = 2; x.stroke();
-    x.save(); x.translate(a, c); x.rotate(headingOf(p.fwd)); you(x, 7 * u); x.restore();
+    } else if (this.t - this.last < 0.05) return;
+    this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.5, 0.95 + this.zoom * 0.1), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
+    x.font = '700 12px "Barlow Condensed"'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; this.boxes.length = 0; const wide = this.zoom >= 1.45;
+    if (!this.plain) {
+      if (Z.hidden) for (const c of hidden(g)) { const got = this.seen?.got(c.id); if (got || this.seen?.has(c.id)) mark(x, got ? 'got' : 'hidden', X(c.pos), Y(c.pos), (got ? 2.4 : 2.8) * u, got ? pal.bank : '#ffffff'); }
+      if (Z.landmark) for (const l of landmarks(g)) { if (l.secret && !this.seen?.has(l.id)) continue; const a = X(l.pos), c = Y(l.pos); mark(x, 'mark', a, c, 2.2 * u, '#c9d4ff'); if (wide || is('landmark', l.id)) this.label(x, l.name.toUpperCase(), a + 7, c, '#c9d4ff'); }
+      for (const s of g.setpieces.list) { x.globalAlpha = s.fired ? 0.3 : 1; mark(x, s.routeBreaker ? 'breaker' : 'piece', X(s.pos), Y(s.pos), 3.6 * u, pal.mayhem); x.globalAlpha = 1; }
+    }
+    if (Z.start && !this.plain) for (const s of starts(g)) { const a = X(s.pos), c = Y(s.pos), on = is('start', s.id); x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'start', a, c, (on ? 6 : 4.6) * u, pal.boost); x.globalAlpha = 1; if (on || wide) this.label(x, s.name.toUpperCase(), a + 9 * u, c, '#fff', on); }
+    if (Z.site) for (const s of this.sites) { if (!s.pos) continue; const a = X(s.pos), c = Y(s.pos), on = is('site', s.id); if (on) { x.beginPath(); x.arc(a, c, (9 + pulse * 13) * u, 0, TAU); x.strokeStyle = rgba(pal.heat, 0.9 * (1 - pulse)); x.lineWidth = 2; x.stroke(); } x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'site', a, c, (on ? 6.4 : 5) * u, medalColor(s.medal)); x.globalAlpha = 1; if (on || (wide && !this.plain)) this.label(x, s.name.toUpperCase(), a + 10 * u, c, on ? '#fff' : '#ffd9b0', on); }
+    if (Z.rival && !this.plain) for (const r of g.rivals.list) { const a = X(r.vehicle.pos), c = Y(r.vehicle.pos); mark(x, 'rival', a, c, 5 * u, hex(r.color), headingOf(r.vehicle.fwd)); if (wide) this.label(x, r.name.toUpperCase(), a + 9 * u, c, hex(r.color)); }
+    if (!this.plain && g.playing) {
+      const race = g.modes.view.race; if (race) for (const c of race.checkpoints) if (c.state !== 'done') { mark(x, 'target', X(c.pos), Y(c.pos), 4.4 * u, c.state === 'next' ? pal.boost : '#ffffff', 0, c.state === 'next' ? pulse : 0.3); }
+      const n = g.modes.view.next; if (n && !race) mark(x, 'target', X(n), Y(n), 6 * u, pal.boost, 0, pulse); const t = g.tasks.current?.target; if (t) mark(x, 'target', X(t), Y(t), 6 * u, pal.heat, 0, pulse);
+    }
+    if (this.plain && !g.playing) return;
+    const p = g.vehicles.player, a = X(p.pos), c = Y(p.pos); x.beginPath(); x.arc(a, c, (8 + pulse * 16) * u, 0, TAU); x.strokeStyle = `rgba(255,255,255,${0.7 * (1 - pulse)})`; x.lineWidth = 2; x.stroke(); x.save(); x.translate(a, c); x.rotate(headingOf(p.fwd)); you(x, (this.plain ? 5 : 7) * u); x.restore();
+  }
+  /** Everything that can be chosen on the map, left to right, for the arrow keys and for taps. */
+  picks(g: Game): Pick[] {
+    const Z = this.show, L: Pick[] = []; if (Z.start && !this.plain) for (const s of starts(g)) L.push({ kind: 'start', id: s.id, pos: s.pos }); if (Z.site) for (const s of this.sites) if (s.pos) L.push({ kind: 'site', id: s.id, pos: s.pos });
+    if (Z.landmark && !this.plain) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) L.push({ kind: 'landmark', id: l.id, pos: l.pos }); return L.sort((a, b) => a.pos.x - b.pos.x || a.pos.z - b.pos.z);
   }
 }
 
-/** A road or route outline for event cards. Returns an SVG path fitted into 100x60. */
-export function routePath(pts: readonly V3[]): string {
-  if (pts.length < 2) return '';
-  let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const p of pts) { a = Math.min(a, p.x); b = Math.max(b, p.x); c = Math.min(c, p.z); d = Math.max(d, p.z); }
-  const k = Math.min(92 / Math.max(1, b - a), 52 / Math.max(1, d - c)), ox = 50 - ((a + b) / 2) * k, oz = 30 - ((c + d) / 2) * k;
-  let s = ''; pts.forEach((p, i) => { s += (i ? 'L' : 'M') + (p.x * k + ox).toFixed(1) + ' ' + (p.z * k + oz).toFixed(1); });
-  return s;
-}

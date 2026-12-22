@@ -10,7 +10,7 @@ const web = !!process.env.WEB;
 /** Model packs shrink to about 40% when zipped. src/render/assets.ts unzips them. */
 const zipPacks: Plugin = {
   name: 'zip-packs', apply: 'build', enforce: 'pre',
-  load(id) { if (!/(cars|props)\.bin\?url$/.test(id)) return; return `export default "data:application/gzip;base64,${gzipSync(readFileSync(id.split('?')[0]), { level: 9 }).toString('base64')}"`; },
+  load(id) { if (!/(cars|props|map_\w+)\.bin\?url$/.test(id)) return; return `export default "data:application/gzip;base64,${gzipSync(readFileSync(id.split('?')[0]), { level: 9 }).toString('base64')}"`; },
 };
 export default defineConfig(({ command }) => ({
   base: './',

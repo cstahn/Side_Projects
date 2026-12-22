@@ -17,7 +17,7 @@ export const PARTS = 20;
 const c = (h: number) => new THREE.Color(h); // hex is sRGB, stored linear
 
 export const U = {
-  uTime: { value: 0 }, uWind: { value: 0.25 },
+  uGlowK: { value: 1 }, uTime: { value: 0 }, uWind: { value: 0.25 },
   uSunDir: { value: new THREE.Vector3(0.35, 0.8, 0.45).normalize() }, uSunCol: { value: c(0x7f93d8).multiplyScalar(0.55) },
   uAmbUp: { value: c(0x3a3f86).multiplyScalar(0.55) }, uAmbDn: { value: c(0x4a2f4a).multiplyScalar(0.35) },
   uSkyTop: { value: c(0x05081c) }, uSkyHor: { value: c(0x1c1a3e) }, uGlowCol: { value: c(0x9a5230).multiplyScalar(.6) },
@@ -45,7 +45,7 @@ const VERT = /* glsl */`
   #define MIDNIGHT
   attribute vec4 aCol; attribute vec4 aMat;
   #ifdef DETAIL
-    attribute vec4 aCol2; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2;
+    attribute vec4 aCol2; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2; flat varying float vSeed;
   #endif
   varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; varying vec3 vPaint;
   ${COMMON}
@@ -96,7 +96,7 @@ const VERT = /* glsl */`
       w.xyz+=vec3(sin(t),.25*sin(t*1.7),cos(t*.8))*k*(.10+uWind*.55);
     }
     #ifdef DETAIL
-      vUv=uv; vLayer=aCol2.a; vCol2=toLin(aCol2.rgb/255.);
+      vUv=uv; vSeed=floor(aMat.w+.5)*7.31+floor(aCol2.r*.38+.5); vLayer=aCol2.a; vCol2=toLin(aCol2.rgb/255.);
     #endif
     vW=w.xyz; vN=n;
     gl_Position=projectionMatrix*viewMatrix*w;
@@ -108,7 +108,7 @@ const FRAG = /* glsl */`
   varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; varying vec3 vPaint;
   ${COMMON}
   #ifdef DETAIL
-    uniform sampler2DArray uTex; uniform vec2 uCells[32]; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2;
+    uniform sampler2DArray uTex; uniform vec2 uCells[32]; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2; flat varying float vSeed;
   #endif
   #if defined(CAR)||defined(POD)||defined(PROP)
     flat varying vec4 vState;
@@ -157,7 +157,7 @@ const FRAG = /* glsl */`
         } else {
           alb*=t.r*2.; alb=mix(alb,vCol2*(t.r*1.4+.3),t.g); gloss=max(gloss,t.a);
           if(kind==${Kind.WINDOW}){
-            vec2 cell=floor(vUv*uCells[int(vLayer+.5)]); float h=hash(cell+floor(vSurf.z)*7.31+floor(vCol2.r*97.)), h2=hash(cell.yx*1.7+3.1);
+            vec2 cell=floor(vUv*uCells[int(vLayer+.5)]); float h=hash(cell+vSeed), h2=hash(cell.yx*1.7+3.1);
             float on=step(1.-(.16+.44*vSurf.y),h)*uNight; vec3 tint=h2<.62?vec3(1.,.66,.34):(h2<.86?vec3(.62,.86,1.):mix(vec3(1.,.36,.62),vec3(.35,1.,.86),step(.93,h2)));
             emit+=tint*t.b*on*(.45+.9*h2*h2)*1.05; metal=t.a*.4;
           } else emit+=mix(vCol2,vec3(1.,.8,.5),.35)*t.b*(vSurf.y*1.5+.45)*(.12+.88*uNight);
@@ -214,6 +214,9 @@ const FRAG = /* glsl */`
       /* the road is the hero: it always has enough light of its own to read lanes, kerbs and whatever is coming */
       light+=vec3(.30,.32,.40)*uNight*(.55+.45*smoothstep(120.,20.,distance(vW,cameraPosition)));
     #endif
+    #ifdef TERRAIN
+      light+=(uSunCol*.35+vec3(.09,.11,.19))*(.5+.5*N.y)*uNight;
+    #endif
     light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
     vec3 spec=vec3(0.);
     if(uMirror<.5){
@@ -262,7 +265,7 @@ const DEPTH_FRAG = /* glsl */`precision mediump sampler2DArray; flat varying int
 
 export type Variant = 'world' | 'road' | 'terrain' | 'prop' | 'pod' | 'car';
 const DEF: Record<Variant, Record<string, unknown>> = {
-  world: { DETAIL: 1, CLIPY: 1 }, road: { DETAIL: 1, ROAD: 1 }, terrain: { DETAIL: 1, CLIPY: 1 }, prop: { DETAIL: 1, PROP: 1, CLIPY: 1 }, pod: { POD: 1 }, car: { CAR: 1 },
+  world: { DETAIL: 1, CLIPY: 1 }, road: { DETAIL: 1, ROAD: 1 }, terrain: { DETAIL: 1, CLIPY: 1, TERRAIN: 1 }, prop: { DETAIL: 1, PROP: 1, CLIPY: 1 }, pod: { POD: 1 }, car: { CAR: 1 },
 };
 const cache = new Map<string, THREE.ShaderMaterial>();
 

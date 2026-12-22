@@ -1,73 +1,66 @@
-/** Things pinned to places in the world: waypoint and target arrows, rival name tags, and score tags that fly to the pot. */
+/** Things pinned to places in the world: the job marker, rival name tags, points that fly to the pot, price tags. All small, and none of them stays on the road. */
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
 import { distXZ } from '../../core/math';
-import { Flag, Txt, anim, el, hex } from '../dom';
+import { Flag, Txt, anim, commas, el, hex } from '../dom';
+import { distanceText } from './arrow';
 import { project, scr } from './project';
 
 class Pin {
   readonly root: HTMLElement; private t: Txt; private on: Flag; private edge: Flag; private px = 1e9; private py = 1e9; private arrow = el('i', 'pin-a');
   constructor(cls: string) { const s = el('span'); this.root = el('div', 'pin ' + cls, el('i', 'pin-d'), this.arrow, s); this.t = new Txt(s); this.on = new Flag(this.root, 'on'); this.edge = new Flag(this.root, 'edge'); }
   hide(): void { this.on.set(false); }
-  /** l and r: how far in from the sides the panels reach, so a pin at the edge never sits on one. */
-  place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number, avoid?: Pin): void {
-    project(g, p, w, h, lift);
-    let x = scr.x, y = scr.y; const back = scr.behind;
-    if (back) { x = x < w / 2 ? w : 0; y = h * 0.38; }         // behind: point to the nearer side
-    let cx = Math.min(w - r, Math.max(l, x)); const cy = Math.min(h * 0.5, Math.max(h * 0.3, y)), off = back || cx !== x;
-    if (avoid?.on.on && Math.abs(avoid.px - cx) < 56 && Math.abs(avoid.py - cy) < 44) cx = avoid.px + (cx > w / 2 ? -66 : 66);   // two pins stand side by side
-    this.on.set(true); this.edge.set(off);
+  /** l and r: how far in from the sides the panels reach, so a pin at the edge never sits on one. It rides above the horizon, not on the road. */
+  place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number): void {
+    project(g, p, w, h, lift); let x = scr.x, y = scr.y; const back = scr.behind; if (back) { x = x < w / 2 ? w : 0; y = h * 0.3; }         // behind: point to the nearer side
+    const cx = Math.min(w - r, Math.max(l, x)), cy = Math.min(h * 0.36, Math.max(h * 0.27, y)), off = back || cx !== x; this.on.set(true); this.edge.set(off);
     if (off) { const a = Math.round((Math.atan2(y - cy, x < w / 2 ? -Math.max(1, cx - x) : Math.max(1, x - cx)) * 180) / Math.PI); this.arrow.style.transform = `rotate(${a}deg)`; }
-    const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; }
-    const m = distXZ(p, g.vehicles.player.pos); this.t.set(m >= 1000 ? (m / 1000).toFixed(1) + ' KM' : Math.round(m / 5) * 5 + ' M');
+    const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; } this.t.set(distanceText(distXZ(p, g.vehicles.player.pos), g.settings.v.units === 'mph'));
   }
 }
-interface NameTag { root: HTMLElement; t: Txt; on: Flag; id: number; x: number; y: number; s: number }
+interface NameTag { root: HTMLElement; pl: Txt; t: Txt; on: Flag; id: number; x: number; y: number }
+interface Tag { e: HTMLElement; t: Txt; until: number; x: number; y: number; big: number }
 
 export class Markers {
-  readonly root = el('div', 'marks');
-  private next = new Pin('pin-next'); private task = new Pin('pin-task');
-  private names: NameTag[] = [];
-  private tags: { e: HTMLElement; t: Txt; until: number }[] = []; private ti = 0; private jx = 0;
-  w = 844; h = 390;
-  /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
-  /** Where score tags end up. */
-  pot: () => { x: number; y: number } = () => ({ x: this.w / 2, y: 40 });
+  readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
+  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumV = 0; private sumHold = 0; private sumX = 0; private sumY = 0; private sumOn = false;
+  w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
+  /** The pot sits in the right corner: points pop up on that side only, so they never cross the call-outs. */ corner = false;
+  /** Where points end up. */ pot: () => { x: number; y: number } = () => ({ x: this.w / 2, y: 40 });
 
   constructor() {
-    this.root.append(this.next.root, this.task.root);
-    for (let i = 0; i < 6; i++) { const s = el('span'), e = el('div', 'nametag', s); this.root.append(e); this.names.push({ root: e, t: new Txt(s), on: new Flag(e, 'on'), id: -1, x: 1e9, y: 1e9, s: 0 }); }
-    for (let i = 0; i < 12; i++) { const e = el('div', 'ptag'), t = new Txt(e); this.root.append(e); this.tags.push({ e, t, until: 0 }); }
+    this.sumT = new Txt(this.sum); this.root.append(this.next.root, this.task.root, this.sum);
+    for (let i = 0; i < 6; i++) { const p = el('b'), s = el('span'), e = el('div', 'nametag', p, s); this.root.append(e); this.names.push({ root: e, pl: new Txt(p), t: new Txt(s), on: new Flag(e, 'on'), id: -1, x: 1e9, y: 1e9 }); }
+    for (let i = 0; i < 9; i++) { const e = el('div', 'ptag'); this.root.append(e); this.tags.push({ e, t: new Txt(e), until: 0, x: 0, y: 0, big: 0 }); }
   }
   tag(g: Game, text: string, pos?: V3): void {
-    const now = performance.now(); let k = this.tags[this.ti = (this.ti + 1) % this.tags.length];
-    for (const t of this.tags) if (t.until < now) { k = t; break; }
-    let x = this.w / 2, y = this.h * 0.56;
-    if (pos) { project(g, pos, this.w, this.h, 1.2); if (scr.behind) y = this.h * 0.62; else { x = scr.x; y = scr.y; } }
-    this.jx = (this.jx + 1) % 3;
-    x = Math.min(this.w - 90, Math.max(90, x + (this.jx - 1) * 26)); y = Math.min(this.h - 90, Math.max(this.h * 0.38, y - this.jx * 9));
-    k.t.set(text); k.until = now + 950;
-    const p = this.pot(), T = (tx: number, ty: number, s: number) => `translate(${tx.toFixed(1)}px,${ty.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
-    anim(k.e, [
-      { transform: T(x, y, 0.4), opacity: 0 }, { transform: T(x, y - 12, 1.2), opacity: 1, offset: 0.12 }, { transform: T(x, y - 18, 1), opacity: 1, offset: 0.24 },
-      { transform: T(x, y - 30, 1), opacity: 1, offset: 0.62, easing: 'cubic-bezier(.55,0,.9,.4)' }, { transform: T(p.x, p.y, 0.35), opacity: 0.2 },
-    ], 950, 'ease-out');
+    const plus = /^\+([\d,]+)$/.exec(text), price = /^-?\$([\d,]+)$/.exec(text); if (plus) { const c = g.modes.view.crash?.phase; if (c !== 'launch' && c !== 'crash') this.add(g, parseInt(plus[1].replace(/,/g, ''), 10), pos); return; }
+    let x = this.w / 2, y = this.h * 0.4; if (pos) { project(g, pos, this.w, this.h, 1.4); if (scr.behind) { if (price) return; y = this.h * 0.42; } else { x = scr.x; y = scr.y; } }
+    const now = performance.now(), v = price ? parseInt(price[1].replace(/,/g, ''), 10) : 0, big = v >= 250000 ? 2 : v >= 80000 ? 1 : 0, u = this.u; let k = this.tags[0]; for (const t of this.tags) { if (t.until < now) { k = t; break; } if (t.until < k.until) k = t; }
+    x = Math.min(this.w - 70 * u, Math.max(70 * u, x)); y = Math.min(this.h * 0.8, Math.max(this.h * (price ? 0.38 : 0.29), y)); const lh = (big === 2 ? 34 : 22) * u;
+    for (let i = 0; i < 4; i++) for (const t of this.tags) if (t !== k && t.until > now && Math.abs(t.x - x) < 78 * u && Math.abs(t.y - y) < lh) y = t.y - lh;   // stack upwards, never on top of each other
+    k.x = x; k.y = y; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
+    anim(k.e, [{ transform: T(6, 0.4), opacity: 0 }, { transform: T(0, 1.18), opacity: 1, offset: 0.12 }, { transform: T(-4, 1), opacity: 1, offset: 0.22 }, { transform: T(-20 * u, 1), opacity: 1, offset: 0.75 }, { transform: T(-34 * u, 0.9), opacity: 0 }], price ? 1000 : 900, 'ease-out', 'both');
   }
-  update(g: Game, insetX: number): void {
-    const w = this.w, h = this.h, v = g.modes.view, mx = insetX + 26, t = g.tasks.current?.target, l = this.left, r = this.right;
-    if (v.next && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5); else this.next.hide();
-    if (t) this.task.place(g, t, w, h, l, r, 3.4, this.next); else this.task.hide();
-    const L = g.rivals.list, me = g.vehicles.player.pos, panel = this.panel; this.used.length = 0;
+  /** Points pop up beside the road on the side where it happened, count together, then fly to the pot. */
+  private add(g: Game, n: number, pos?: V3): void {
+    const now = performance.now(), T = (s: number) => `translate(${this.sumX.toFixed(1)}px,${this.sumY.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
+    if (!this.sumOn || now > this.sumHold) { let side = 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * 0.31; this.sumOn = true; }
+    this.sumV += n; this.sumHold = now + 460; this.sumT.set('+' + commas(this.sumV)); for (const a of this.sum.getAnimations?.() ?? []) a.cancel(); anim(this.sum, [{ transform: T(1.35), opacity: 1 }, { transform: T(1), opacity: 1 }], 140, 'ease-out', 'forwards');
+  }
+  reset(): void { this.sumOn = false; for (const e of [this.sum, ...this.tags.map((t) => t.e)]) for (const a of e.getAnimations?.() ?? []) a.cancel(); for (const t of this.tags) t.until = 0; }
+
+  update(g: Game, insetX: number, arrow: boolean): void {
+    const w = this.w, h = this.h, v = g.modes.view, t = g.tasks.current?.target, l = this.left, r = this.right, race = !!v.race;
+    if (this.sumOn && performance.now() > this.sumHold) { this.sumOn = false; const p = this.pot(), a = `translate(${this.sumX.toFixed(1)}px,${this.sumY.toFixed(1)}px) translate(-50%,-50%)`; for (const q of this.sum.getAnimations?.() ?? []) q.cancel(); anim(this.sum, [{ transform: `${a} scale(1)`, opacity: 1 }, { transform: `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-50%) scale(.4)`, opacity: 0.1 }], 300, 'cubic-bezier(.5,0,.9,.5)'); }
+    if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4); else this.task.hide();
+    const L = g.rivals.list, me = g.vehicles.player.pos, panel = this.panel, mx = insetX + 26; this.used.length = 0;
     for (let i = 0; i < this.names.length; i++) {
-      const n = this.names[i], r = L[i]; if (!r) { n.on.set(false); continue; }
-      const d = distXZ(r.vehicle.pos, me); project(g, r.vehicle.pos, w, h, 2.1);
-      let ok = d < 95 && !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.26 && scr.y < h * 0.72 && !(scr.x < panel.x && scr.y < panel.y) && !(scr.x > w - panel.x && scr.y < panel.y);
-      if (ok) for (let k = 0; k < this.used.length; k += 2) if (Math.abs(this.used[k] - scr.x) < panel.x * 0.42 && Math.abs(this.used[k + 1] - scr.y) < 22) { ok = false; break; }   // two tags never sit on each other
-      if (ok) this.used.push(scr.x, scr.y);
-      n.on.set(ok); if (!ok) continue;
-      if (n.id !== r.id) { n.id = r.id; n.t.set(r.name.toUpperCase()); n.root.style.setProperty('--c', hex(r.color)); }
-      const X = Math.round(scr.x), Y = Math.round(scr.y), s = Math.round(Math.max(0.78, Math.min(1, 1.12 - d / 260)) * 20) / 20;
-      if (X !== n.x || Y !== n.y || s !== n.s) { n.x = X; n.y = Y; n.s = s; n.root.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%) scale(${s})`; }
+      const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me); let ok = d < 85; if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !(scr.x < panel.x && scr.y < panel.y) && !(scr.x > w - panel.x && scr.y < panel.y); }
+      if (ok) for (let k = 0; k < this.used.length; k += 2) if (Math.abs(this.used[k] - scr.x) < 74 * this.u && Math.abs(this.used[k + 1] - scr.y) < 18 * this.u) { ok = false; break; }   // two tags never sit on each other
+      if (ok) this.used.push(scr.x, scr.y); n.on.set(ok); if (!ok) continue;
+      if (n.id !== q.id) { n.id = q.id; n.t.set(q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]); n.root.style.setProperty('--c', hex(q.color)); } n.pl.set(race && q.place > 0 ? String(q.place) : '');
+      const X = Math.round(scr.x), Y = Math.round(scr.y); if (X !== n.x || Y !== n.y) { n.x = X; n.y = Y; n.root.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; }
     }
   }
 }

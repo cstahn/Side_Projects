@@ -170,13 +170,13 @@ class Body:
     HS = [0, .40, .74, 1.0]; HR = [0, .42, .80, 1.0]
     def __init__(b, c, **k):
         b.c = c; b.k = k; lo = c.lo; b.rows = k.get('rows', Body.ROWS)
-        b.use = k.get('rowsLo', [0, 2, 3, 6]) if lo else list(range(7)); b.nk = len(b.use)
+        b.use = k.get('rowsLo', [0, 2, 3, 6]) if lo else k.get('use', list(range(7))); b.nk = len(b.use)
         b.W, b.bot, b.belt, b.deck = (fn1(k[n]) for n in ('W', 'bot', 'belt', 'deck'))
         b.pz = k.get('dx'); up = k.get('archUp', .012); gap = k.get('archGap', .042)
         b.arch = [(c.zF, c.r+up, c.r+gap, *k.get('flareF', (.07, .24))), (c.zR, c.r2+up, c.r2+gap, *k.get('flareR', (.08, .26)))]
         b.zfs, b.zrs = k['side']; b.nose, b.tail = k['nose'], k['tail']; b.dF, b.dB = k['door']; b.cowl = k['cowl']; b.back = k['back']
         b.shr = k.get('shut', .84); b.fw = min(b.cowl, b.dF)-.03; b.gn, b.gt = k.get('roundF', 3.2), k.get('roundR', 4.0); b.kb = k.get('bumperRow', 3); b.kbR = k.get('bumperRowR', b.kb)
-        b.hs = [0, .5, 1.0] if lo else k.get('hs', Body.HS); b.hr = [0, .55, 1.0] if lo else k.get('hr', Body.HR); b.sJ = k.get('apex', .93)
+        b.hs = k.get('hsLo', [0, .5, 1.0]) if lo else k.get('hs', Body.HS); b.hr = k.get('hsLo', [0, .55, 1.0]) if lo else k.get('hr', Body.HR); b.sJ = k.get('apex', .93)
         b.xc = k.get('xcols', {}) if not lo else {}; b.sf = [h*b.shr*b.sJ for h in b.hs] + [b.sJ] + ([1.0] if lo else [.985, 1.0]); b.Jh = len(b.hs)-1; b.J = b.Jh+1
         for j, x in b.xc.items(): b.sf[j] = x/(b.W(k['side'][0])*b.rows[6][2])      # columns that hold a constant x, so stripes need no cutting
         b.bm = bmesh.new(); f = b.bm.faces.layers.int; b.Lp = f.new('pan'); b.Ls = f.new('sty'); b.Lo = f.new('src'); b.Lr = f.new('reg')
@@ -196,6 +196,11 @@ class Body:
     def under(b, z, d=.06):
         """Highest y at z that is safely below both the fender and the hood."""
         return min(b.belt(z), b.deck(z))-d
+    def hw(b, z):
+        """Half width of the skin at z, round the corners too."""
+        zc, ze, n = (b.zfs, max(p[0] for p in b.nose[2:6]), b.gn) if z < b.zfs else (b.zrs, min(p[0] for p in b.tail[2:6]), b.gt)
+        if b.zfs <= z <= b.zrs: return b.W(z)
+        t = min(1, abs(z-zc)/max(1e-3, abs(ze-zc))); return b.W(zc)*max(.05, (1-t**n)**(1/n))
     def hub(b, z): t = sm((z-b.c.zF)/(b.c.zR-b.c.zF)); return lerp(b.arch[0][1], b.arch[1][1], t)
     def flare(b, z, y):
         s = 0
@@ -215,7 +220,7 @@ class Body:
         x = b.W(z)*xm+b.flare(z, y)*(1 if k < 6 else .55)*(.8 if k == 0 else 1)+(b.pz(z, y, k) if b.pz else 0)
         return V((x, y, zz))
     def stations(b):
-        c = b.c; fix = [b.zfs, b.zrs, b.dF, b.dB, b.cowl, b.back] + ([b.cowl-b.k.get('cowlStrip', .07)] if c.hi else []) + (b.k.get('stations', []) if c.hi else [])
+        c = b.c; fix = [b.zfs, b.zrs, b.dF, b.dB, b.cowl, b.back] + ([b.cowl-b.k.get('cowlStrip', .07)] if c.hi and b.k.get('cowlStrip', .07) else []) + (b.k.get('stations', []) if c.hi else [])
         for z0, yc, ra, *_ in b.arch: fix += [z0-ra, z0+ra]
         fix = sorted(set(round(z, 4) for z in fix)); out = []
         for z in fix:
@@ -245,7 +250,7 @@ class Body:
         aF = idx(b.arch[0][0]-b.arch[0][2]); aR = idx(b.arch[1][0]+b.arch[1][2]); b.aF, b.aR = aF, aR
         rowi = lambda k: max(i for i, u in enumerate(b.use) if u <= k)
         kb, kbR, k1 = rowi(b.kb), rowi(b.kbR), rowi(b.k.get('doorRow', 1)); shell = 0
-        b.pBF = b.newpan('bumperF', rim=.03); b.pBR = b.newpan('bumperR', rim=.03); b.pH = b.newpan('hood', back=INSIDE); b.pT = b.newpan('trunk', back=INSIDE); b.pD = b.newpan('doorR', back=INSIDE, rim=.045)
+        rb = 0 if c.k.get('pod') else .03; b.pBF = b.newpan('bumperF', rim=rb, edge=rb); b.pBR = b.newpan('bumperR', rim=rb, edge=rb); b.pH = b.newpan('hood', back=INSIDE); b.pT = b.newpan('trunk', back=INSIDE); b.pD = b.newpan('doorR', back=INSIDE, rim=.045)
         def face(q, p, st=0):
             u = []
             for v in q:
@@ -455,7 +460,8 @@ class Body:
                     if lo: g = r = 0
                     if g:
                         t = (d.co-a.co).normalized(); inn = N3(f).cross(t).normalized()
-                        for v in (a, d): mv.setdefault(v, []).append(inn)
+                        ge = min(g, .32*f.calc_area()/max(1e-4, e.calc_length()))
+                        for v in (a, d): mv.setdefault(v, []).append((inn, ge))
                     if r > 0: seams.append((a, d, r, st, f, g))
             pos = {}
             for f in F:
@@ -465,13 +471,14 @@ class Body:
                     if p['off'] and not lo: q = q+vn[v]*p['off']
                     if v in mv:
                         ds = mv[v]; s = V((0, 0, 0)); u = []
-                        for d in ds:
+                        gm = min(x[1] for x in ds)
+                        for d, _ in ds:
                             if not any(d.dot(e) > .98 for e in u): u.append(d)
                         for d in u: s += d
                         if len(u) > 1: s = s/(1+max(-.2, u[0].dot(u[1])))
                         if s.length > 2.2: s = s.normalized()*2.2
                         if v.co.x < 1e-5: s.x = 0
-                        q = q+s*p['gap']
+                        q = q+s*gm
                     pos[v] = q
             part = p['part']; t0 = len(P)
             for f in F: poly([pos[v] for v in f.verts], cn[f], b.styles[f[b.Ls]], part, f.normal)
@@ -513,39 +520,41 @@ def guts(c, b, eng=True, boot=True, col=DARK, bay=None):
     """Floor, wheel wells, and open tubs for engine, cabin and boot, so a lost panel shows something believable."""
     m = c.m; m.part = 0; hi = c.hi; zN = min(p[0] for p in b.nose)+.13; zT = max(p[0] for p in b.tail)-.10; xi = {}
     for z0, yc, ra, F, wf in b.arch: xi[z0] = b.k.get('wellIn') or min(c.tx-(c.ww2 if z0 == c.zR else c.ww)/2-.07, b.W(z0)*.72)
-    xin = min(xi.values()); n = 6 if hi else 3
+    xin = min(xi.values()); n = (8 if not c.k.get('pod') else 7) if hi else 2; b.open = not boot
     for s in c.both():
         for z0, yc, ra, F, wf in b.arch:
-            ang = lambda z: -math.asin(max(-1, min(1, (yc-b.bot(z)-.012)/ra))); a0, a1 = ang(z0+ra), math.pi-ang(z0-ra); k = 8 if hi else 4; xo = lambda z, y: b.W(z)*.985+b.flare(z, y)-.028
+            ang = lambda z: -math.asin(max(-1, min(1, (yc-b.bot(z)-.012)/ra))); a0, a1 = ang(z0+ra), math.pi-ang(z0-ra); k = 8 if hi else 2 if c.k.get('pod') else 4; xo = lambda z, y: b.W(z)*.985+b.flare(z, y)-.028
             A = [(yc+ra*math.sin(lerp(a0, a1, i/k)), z0+ra*math.cos(lerp(a0, a1, i/k))) for i in range(k+1)]
             c.skin(lambda u, v: V((lerp(xo(A[round(u*k)][1], A[round(u*k)][0]), xi[z0], v), *A[round(u*k)])), k, 1, BLACK, lambda p: V((0, yc-p.y, z0-p.z)))
             c.quad([(xi[z0], y, z) for y, z in A], BLACK, (1, 0, 0))
     yf = lambda z: b.bot(z)+.012; Z = [lerp(zN, zT, i/n) for i in range(n+1)]
-    c.skin(lambda u, v: V((lerp(-1, 1, u)*min(b.W(Z[round(v*n)])*.90, 9 if all(abs(Z[round(v*n)]-a[0]) > a[2] for a in b.arch) else xin), yf(Z[round(v*n)]), Z[round(v*n)])), 1, n, BLACK, (0, -1, 0))
+    c.skin(lambda u, v: V((lerp(-1, 1, u)*min(b.hw(Z[round(v*n)])*.90, 9 if all(abs(Z[round(v*n)]-a[0]) > a[2] for a in b.arch) else xin), yf(Z[round(v*n)]), Z[round(v*n)])), 1, n, BLACK, (0, -1, 0))
     if c.lo: return
     top = lambda z: b.under(z, .055); zN = max(zN, next((z/50 for z in range(-300, 0) if z/50 > zN and b.under(z/50, .07) > b.bot(c.zF)+.20), zN))
     def tub(z0, z1, yb, st, ledge=True):
         k = max(2, round((z1-z0)/.45)); zz = [lerp(z0, z1, i/k) for i in range(k+1)]
-        c.skin(lambda u, v: V((lerp(-xin, xin, u), yb, zz[round(v*k)])), 2, k, st, (0, 1, 0))
+        xi_ = lambda z: min(xin, b.hw(z)*.80); c.skin(lambda u, v: V((lerp(-1, 1, u)*xi_(zz[round(v*k)]), yb, zz[round(v*k)])), 2, k, st, (0, 1, 0))
         for s in c.both():
-            c.skin(lambda u, v: V((xin, lerp(yb, top(zz[round(u*k)]), v), zz[round(u*k)])), k, 1, st, (-1, 0, 0))
-            if ledge: c.skin(lambda u, v: V((lerp(xin, b.W(zz[round(u*k)])*.93, v), top(zz[round(u*k)]), zz[round(u*k)])), k, 1, st, (0, 1, 0))
-    ze = b.fw; tub(zN+.08, ze, b.bot(c.zF)+.10, col); tub(b.back+.02, zT-.02, b.bot(c.zR)+.16, col)
-    c.quad([(-xin, .3, zN+.08), (xin, .3, zN+.08), (xin, top(zN+.1)+.0, zN+.08), (-xin, top(zN+.1)+.0, zN+.08)], col, (0, 0, 1))
+            c.skin(lambda u, v: V((xi_(zz[round(u*k)]), lerp(yb, top(zz[round(u*k)]), v), zz[round(u*k)])), k, 1, st, (-1, 0, 0))
+            if ledge: c.skin(lambda u, v: V((lerp(xi_(zz[round(u*k)]), b.hw(zz[round(u*k)])*.90, v), top(zz[round(u*k)]), zz[round(u*k)])), k, 1, st, (0, 1, 0))
+    ze = b.fw; tub(zN+.08, ze, b.bot(c.zF)+.10, col)
+    if boot: tub(b.back+.02, zT-.02, b.bot(c.zR)+.16, col)
+    xn = min(xin, b.hw(zN+.08)*.80); c.quad([(-xn, .3, zN+.08), (xn, .3, zN+.08), (xn, top(zN+.1), zN+.08), (-xn, top(zN+.1), zN+.08)], col, (0, 0, 1))
     c.quad([(-xin-.12, .3, ze), (xin+.12, .3, ze), (xin+.12, b.belt(ze)+.02, ze), (-xin-.12, b.belt(ze)+.02, ze)], col, (0, 0, -1))
     c.quad([(-xin-.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.05, b.cowl), (-xin-.12, b.belt(ze)+.05, b.cowl)], col, (0, 1, 0))
+    if not boot: return xin      # one-box bodies: the cabin runs through to the tailgate
     c.quad([(-xin, .3, b.back+.02), (xin, .3, b.back+.02), (xin, top(b.back), b.back+.02), (-xin, top(b.back), b.back+.02)], col, (0, 0, 1))
-    c.quad([(-xin, .3, zT-.02), (xin, .3, zT-.02), (xin, top(zT-.02), zT-.02), (-xin, top(zT-.02), zT-.02)], col, (0, 0, -1))
+    xt = min(xin, b.hw(zT-.02)*.80); c.quad([(-xt, .3, zT-.02), (xt, .3, zT-.02), (xt, top(zT-.02), zT-.02), (-xt, top(zT-.02), zT-.02)], col, (0, 0, -1))
     return xin
 
 def crash_frame(c, b, core=True, front=True):
     """Beam, radiator and a big front intercooler behind the front bumper; beam and box section behind the rear one."""
     if c.lo: return
-    m = c.m; m.part = 0; zN = b.nose[2][0]; zT = b.tail[2][0]; w = b.W(b.zfs); y = b.hub(c.zF)
-    m.box(w*1.5, .10, .07, IRON, y=y+.06, z=zN+.17) if front else None; m.box(w*1.5, .11, .07, IRON, y=y+.04, z=zT-.17)
+    m = c.m; m.part = 0; zN = b.nose[2][0]; zT = b.tail[2][0]; w = b.W(b.zfs); y = b.hub(c.zF); rf = min(.80, b.hw(zN+.22)/w-.10); rr = min(.80, b.hw(zT-.22)/w-.10)
+    m.box(w*1.8*rf, .10, .07, IRON, y=y+.06, z=zN+.18) if front else None; m.box(w*1.8*rr, .11, .07, IRON, y=y+.04, z=zT-.18)
     # solid dark face so no daylight shows through the nose
-    yh = min(b.belt(b.zfs)-.05, b.deck(zN+.21)-.05); c.quad([(-w*.80, b.bot(b.zfs)+.02, zN+.21), (w*.80, b.bot(b.zfs)+.02, zN+.21), (w*.80, yh, zN+.21), (-w*.80, yh, zN+.21)], BLACK, (0, 0, -1))
-    c.quad([(-w*.80, b.bot(b.zrs)+.02, zT-.21), (w*.80, b.bot(b.zrs)+.02, zT-.21), (w*.80, b.belt(b.zrs)-.05, zT-.21), (-w*.80, b.belt(b.zrs)-.05, zT-.21)], BLACK, (0, 0, 1))
+    yr = y+.16 if getattr(b, 'open', False) else b.belt(b.zrs)-.07; yh = min(b.belt(b.zfs)-.05, b.deck(zN+.21)-.05); c.quad([(-w*rf, b.bot(b.zfs)+.02, zN+.22), (w*rf, b.bot(b.zfs)+.02, zN+.22), (w*rf, yh, zN+.22), (-w*rf, yh, zN+.22)], BLACK, (0, 0, -1))
+    c.quad([(-w*rr, b.bot(b.zrs)+.02, zT-.22), (w*rr, b.bot(b.zrs)+.02, zT-.22), (w*rr, yr, zT-.22), (-w*rr, yr, zT-.22)], BLACK, (0, 0, 1))
     if core:
         m.box(w*1.02, .17, .05, Style('#b9b6c6', MATTE, .6), y=y-.15, z=zN+.13, skip=('+z',))
         for i in range(4): c.quad([(-w*.5, y-.13+i*.036, zN+.103), (w*.5, y-.13+i*.036, zN+.103), (w*.5, y-.115+i*.036, zN+.103), (-w*.5, y-.115+i*.036, zN+.103)], INK, (0, 0, -1))
@@ -622,14 +631,16 @@ def cabin(c, b, seatz=None, col='#d8342c', col2='#ffc22e', cage='#cfccda', drive
     fit = min(1.0, (fn1(b.k['roof'])(mid)-.06-ys)/.99) if b.k.get('roof') else 1.0
     if fit < .97: ys -= .04; fit = min(1.0, fit+.045)
     for x in ((-dx, dx) if passenger else (-dx,)): seat(c, x, ys, mid, col, col2, s=fit)
+    if not passenger:      # no co-driver: a nitrous bottle rides along
+        for i in (0,): m.at(dx, ys+.10, mid+.05, rx=-.5); m.cyl(.10, .44, Style('#2f6bff', MATTE, .85), seg=7); m.cyl(.03, .09, CHROME, y=.42, seg=5, caps=False); m.pop()
     wheel_ring(c, -dx, ys+.44*fit, mid-.53*fit)
     if drive: driver(c, -dx, ys+.10*fit, mid-.02, s=fit, suit=suit, helmet=helmet, stripe=stripe, wheel=(0, .34, -.50))
     if cage and b.k.get('roof'):
-        cg = Style(cage, MATTE, .6); ry, rw = fn1(b.k['roof']), fn1(b.k['roofW']); r0, r1 = b.k['roofZ']; h = mid+.33; zh = min(h, r1-.06); wt = lambda z: rw(z)-.11; yt = lambda z: ry(z)-.11; R = .021; w = min(w, b.W(0)*b.rows[6][2]*b.shr-.045)
-        c.rod([(-w*.90, yf, h), (-w*.90, b.belt(h), h), (-wt(zh), yt(zh), zh), (wt(zh), yt(zh), zh), (w*.90, b.belt(h), h), (w*.90, yf, h)], R, cg); c.rod([(-w*.88, yf+.1, h), (wt(zh)*.8, yt(zh)-.03, zh)], R*.9, cg)
+        cg = Style(cage, MATTE, .6); ry, rw = fn1(b.k['roof']), fn1(b.k['roofW']); r0, r1 = b.k['roofZ']; h = mid+.33; zh = min(h, r1-.06); wt = lambda z: rw(z)-.11; yt = lambda z: ry(z)-.11; R = .023; w = min(w, b.W(0)*b.rows[6][2]*b.shr-.045)
+        c.rod([(-w*.90, yf, h), (-w*.90, b.belt(h), h), (-wt(zh), yt(zh), zh), (wt(zh), yt(zh), zh), (w*.90, b.belt(h), h), (w*.90, yf, h)], R, cg, 3); c.rod([(-w*.88, yf+.1, h), (wt(zh)*.8, yt(zh)-.03, zh)], R*.9, cg, 3)
         for s in c.both():
-            c.rod([(wt(zh), yt(zh), zh), (wt(r0+.05), yt(r0+.05), r0+.05), (w*.92, b.belt(b.cowl)-.02, b.cowl+.12), (w*.92, yf, b.cowl+.14)], R, cg)
-            c.rod([(w*.90, yf+.32, h), (w*.92, yf+.16, b.cowl+.2)], R*.9, cg); c.rod([(wt(zh), yt(zh)-.03, zh), (w*.70, b.belt(z1)-.04, z1-.05)], R*.9, cg)
+            c.rod([(wt(zh), yt(zh), zh), (wt(r0+.05), yt(r0+.05), r0+.05), (w*.92, b.belt(b.cowl)-.02, b.cowl+.12), (w*.92, yf, b.cowl+.14)], R, cg, 3)
+            c.rod([(w*.90, yf+.32, h), (w*.92, yf+.16, b.cowl+.2)], R*.9, cg, 3); c.rod([(wt(zh), yt(zh)-.03, zh), (w*.70, b.belt(z1)-.04, z1-.05)], R*.9, cg, 3)
 
 def headliner(c, b):
     """Inside of the roof and pillars, so the cabin is not see-through when glass is gone."""
@@ -640,25 +651,42 @@ def headliner(c, b):
             for j, l in ((0, nj-2), (nj-2, nj-1)): q = [RF[a][j], RF[d][j], RF[d][l], RF[a][l]]; c.quad([(p.x*.985, p.y-.028, p.z) for p in q], st, (0, -1, 0))
 
 # ------------------------------------------------------------------ box-built bodies (trucks, buses)
-def hull(c, prof, st, ch=.06, nx=3, side=None, nz=None):
-    """Closed body from a side outline. prof: (z, y, half width) going round, front bottom first and up. st: one style, or per edge a style / (style, part) / None.
-    ch = chamfer. The sides are one flat face each, or a grid of nz columns when nz is given (for dents and stripes)."""
-    n = len(prof); m = c.m; p0 = m.part; cz = sum(p[0] for p in prof)/n; cy = sum(p[1] for p in prof)/n; mid = V((0, cy, cz))
-    def ins(i):      # outline pulled in by ch, for the flat side
-        z, y, w = prof[i]; a = V((0, prof[i-1][1]-y, prof[i-1][0]-z)); d = V((0, prof[(i+1) % n][1]-y, prof[(i+1) % n][0]-z)); a.normalize(); d.normalize(); s = a+d; k = abs(a.cross(d).x); s = s*(ch/max(.25, k)) if s.length > 1e-3 else V((0, 0, 0)); return V((w, y+s.y, z+s.z))
-    S = [ins(i) for i in range(n)]
+def flat(c, pts, st, out, dz=None):
+    """Flat outline (may be hollow like an arch), sliced every dz metres along z so it can dent."""
+    bm = bmesh.new(); bm.faces.new([bm.verts.new(p) for p in pts]); bm.normal_update()
+    if bm.faces[:][0].normal.dot(V(out)) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    if dz and c.hi:
+        z0, z1 = min(p[2] for p in pts), max(p[2] for p in pts); n = max(1, round((z1-z0)/dz))
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        for i in range(1, n): bmesh.ops.bisect_plane(bm, geom=bm.verts[:]+bm.edges[:]+bm.faces[:], dist=1e-4, plane_co=(0, 0, lerp(z0, z1, i/n)), plane_no=(0, 0, 1))
+        bmesh.ops.dissolve_limit(bm, angle_limit=.01, verts=bm.verts, edges=[e for e in bm.edges if abs(e.verts[0].co.z-e.verts[1].co.z) > 1e-4])
+    c.m.add(bm, st)
+def well(c, z0, yc, ra, x0, x1, a0=.0):
+    """Dark wheel housing for box-built bodies."""
+    k = 7 if c.hi else 3; A = [(yc+ra*math.sin(lerp(a0, math.pi-a0, i/k)), z0+ra*math.cos(lerp(a0, math.pi-a0, i/k))) for i in range(k+1)]
+    for s in c.both(): c.skin(lambda u, v: V((lerp(x0, x1, v), *A[round(u*k)])), k, 1, BLACK, lambda p: V((0, yc-p.y, z0-p.z))); c.quad([(x1, y, z) for y, z in A], BLACK, (1, 0, 0)) if c.hi else None
+def hull(c, prof, st, ch=.06, nx=3, side=None, arch=(), dz=.8, inner=True):
+    """Closed body from a side outline. prof: (z, y, half width) going round: front bottom first, then up, back, down. st: one style, or one per edge
+    (edge i joins point i to i+1): style, (style, part) or None. ch = chamfer. arch: (z, y, r) wheel cut-outs in the bottom edge."""
+    n = len(prof); m = c.m; p0 = m.part; cz = sum(p[0] for p in prof)/n; cy = sum(p[1] for p in prof)/n; mid = V((0, cy, cz)); ch = ch if c.hi else ch*.6
+    def ins(i, q=1.0):      # outline pulled in by the chamfer
+        z, y, w = prof[i]; a = V((0, prof[i-1][1]-y, prof[i-1][0]-z)); d = V((0, prof[(i+1) % n][1]-y, prof[(i+1) % n][0]-z)); a.normalize(); d.normalize(); v = a+d; k = abs(a.cross(d).x); v = v*(ch*q/max(.25, k)) if v.length > 1e-3 else V((0, 0, 0)); return V((w, y+v.y, z+v.z))
+    S = [ins(i) for i in range(n)]; sd = side or (st if isinstance(st, Style) else PAINTS)
     for i in range(n):
         j = (i+1) % n; e = st[i] if isinstance(st, list) else st
         if e is None: continue
-        e, part = e if isinstance(e, tuple) else (e, None); m.part = PI[part] if part else p0
-        (z0, y0, w0), (z1, y1, w1) = prof[i], prof[j]; out = V((0, z1-z0, -(y1-y0))); ce = V((0, (y0+y1)/2, (z0+z1)/2)); out = out if out.dot(ce-mid) > 0 else -out
-        c.skin(lambda u, v: V((lerp(-1, 1, u)*(lerp(w0, w1, v)-ch), lerp(y0, y1, v), lerp(z0, z1, v))), nx, 1, e, out); m.part = p0; sd = e if part is None else (side or e)
-        for s in c.both(): c.quad([(w0-ch, y0, z0), (w1-ch, y1, z1), S[j], S[i]], sd, out*.5/out.length+V((.5, 0, 0)))
-    m.part = p0; sd = side or (st if isinstance(st, Style) else PAINTS)
-    for s in c.both():
-        if nz is None: c.quad(S, sd, (1, 0, 0))
-        else:      # columns between the bottom and top edges of a box-like outline
-            z0, z1 = min(p.z for p in S), max(p.z for p in S); y0, y1 = min(p.y for p in S), max(p.y for p in S); w = S[0].x; c.skin(lambda u, v: V((w, lerp(y0, y1, v), lerp(z0, z1, u))), nz[0], nz[1], sd, (1, 0, 0), nz[2] if len(nz) > 2 else None)
+        e, part = e if isinstance(e, tuple) else (e, None); (z0, y0, w0), (z1, y1, w1) = prof[i], prof[j]; out = V((0, z1-z0, -(y1-y0))); ce = V((0, (y0+y1)/2, (z0+z1)/2)); out = out if out.dot(ce-mid) > 0 else -out; L = V((0, y1-y0, z1-z0)).length; nv = max(1, round(L/1.3)) if c.hi else 1
+        m.part = PI[part] if part else p0; c.skin(lambda u, v: V((lerp(-1, 1, u)*(lerp(w0, w1, v)-ch), lerp(y0, y1, v), lerp(z0, z1, v))), nx if c.hi else 1, nv, e, out); m.part = p0
+        if part is None:
+            for s in c.both(): c.quad([(w0-ch, y0, z0), (w1-ch, y1, z1), S[j], S[i]], e, out*.5/out.length+V((.5, 0, 0)))
+        else:
+            for s in c.both(): c.quad([(w0-ch, y0, z0), (w1-ch, y1, z1), S[j], S[i]], sd, out*.5/out.length+V((.5, 0, 0)))
+            if inner and c.hi: o = out.normalized()*-.05; c.quad([V((q*(w-ch), y, z))+o for q, w, y, z in ((-1, w0, y0, z0), (1, w0, y0, z0), (1, w1, y1, z1), (-1, w1, y1, z1))], BLACK, out)
+    P = list(S); yb = S[-1].y
+    for z, y, r in sorted(arch, reverse=True):
+        a0 = math.asin(max(-1, min(1, (yb-y)/r))); k = 8 if c.hi else 4; P += [V((S[0].x, y+r*math.sin(lerp(a0, math.pi-a0, i/k)), z+r*math.cos(lerp(a0, math.pi-a0, i/k)))) for i in range(k+1)]
+    for s in c.both(): flat(c, P, sd, (1, 0, 0), dz)
+    for z, y, r in arch: well(c, z, y, r, S[0].x, S[0].x-.44)
 def panel(c, pts, st, d=.014, rim=DARK, back=None):
     """Raised flat panel (door, hatch) from points on a plane, facing +x for the right side: outline -> face pushed out by d with a dark rim."""
     P = [V(p) for p in pts]; n = (P[1]-P[0]).cross(P[2]-P[0]).normalized(); n = n if n.dot(V((1, 0, 0))) > .05 or abs(n.x) < .05 and n.dot(sum(P, V((0, 0, 0)))/len(P)) > 0 else -n; Q = [p+n*d for p in P]; c.quad(Q, st, n)
@@ -668,7 +696,7 @@ def markers(c, pts, st=AMBER, w=.10, h=.045, face=(0, 0, -1)):
     for p in pts: c.block(*p, w, h, .02, st, face)
 def dome(c, x, y, z, s=1.0, col='#2fd4ff'):
     """Glowing sensor dome: nobody is driving this one."""
-    m = c.part('extra', (x, y, z)); k = 10 if c.hi else 6; g = Style(col, GLOW, .6, .5)
+    m = c.part('extra', (x, y, z)); k = 10 if c.hi else 5; g = Style(col, GLOW, .6, .5)
     m.push(Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.pi/2, 4, 'Z'))
     if c.hi: c.lathe([(-.02, .17*s), (.05*s, .15*s)], k, PLASTIC); c.lathe([(.05*s, .125*s), (.13*s, .125*s)], k, g); c.lathe([(.13*s, .15*s), (.17*s, .13*s), (.20*s, .06*s)], k, PLASTIC); c.disc(.20*s, .06*s, k, g); c.disc(.05*s, .15*s, k, PLASTIC)
     else: c.lathe([(-.01, .15*s), (.15*s, .13*s)], k, g); c.disc(.15*s, .13*s, k, PLASTIC)
@@ -679,7 +707,7 @@ def coil(c, a, d, r=.055, st=None, seg=6, n=4, core=STEEL):
     if c.lo: return
     ax = (d-a); L = ax.length; q = V((1, 0, 0)).rotation_difference(ax).to_matrix().to_4x4(); c.m.push(Matrix.Translation(a) @ q); pr = [(L*.12, r*.55)]
     for i in range(n): x = L*lerp(.14, .88, i/n); k = L*.74/n; pr += [(x+k*.25, r), (x+k*.55, r), (x+k*.98, r*.62)]
-    c.lathe(pr, seg, [st if i % 3 else INK for i in range(len(pr)-1)] if False else st); c.m.pop()
+    c.lathe(pr, seg, st); c.m.pop()
 
 # ------------------------------------------------------------------ wheels
 def wheels(c, style='five', rim='#e9e6f2', lip='#ffffff', deep=.36, disc='#a9a6b8', caliper='#ff2e2e', wall=None, nut='#ff2e9a', knob=0.0, rimk=MATTE, gl=.75, size=.735, bolts=False, styleR=None):
@@ -687,7 +715,10 @@ def wheels(c, style='five', rim='#e9e6f2', lip='#ffffff', deep=.36, disc='#a9a6b
     m = c.m
     for pn, z, r, w in (('wheelF', c.zF, c.r, c.ww), ('wheelR', c.zR, c.r2, c.ww2)):
         for s in c.both(pn, (c.tx, r, z)): m.at(c.tx, r, z); wheel(c, r, w, styleR if styleR and pn == 'wheelR' else style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size, bolts); m.pop()
-        if c.hi:
+        if c.hi and c.k.get('pod'):
+            m.part = 0
+            for s in c.both(): m.cyl(.07, .16, IRON, x=c.tx-w*.42, y=r, z=z, axis='x', seg=5)
+        elif c.hi:
             m.part = 0; cal = Style(caliper, MATTE, .75); R = r*size
             for s in c.both():
                 m.at(c.tx, r, z); xb = -w*.12; c.lathe([(xb-.12, .06), (xb-.03, .06)], 6, IRON); c.lathe([(xb-.05, R*.60), (xb-.03, R*.58), (xb-.03, 0)], 9, IRON)
@@ -706,6 +737,12 @@ def wheel(c, r, w, style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size,
         c.lathe([(-h*.9, R), (-h*.86, r), (h*.86, r), (h*.98, lerp(R, r, .4)), (h*.92, R*.96)] if not pod else [(-h*.9, r), (h*.9, r), (h*.98, R)], n, TYRE, ph)
         c.disc(h*.50 if style != 'steel' else h*.8, R*.98, n, INK, ph) if not pod else c.disc(h*.9, R*1.0, n, RIM, ph)
         if not pod: spokes(c, style, h, w, R, deep*.5, RIM)
+        return
+    if pod:
+        n = c.k.get('seg', 12); c.lathe([(-h*.92, R*.9), (-h*.92, r), (h*.86, r), (h, lerp(R, r, .5)), (h*.94, R)], n, TYRE, ph); c.disc(-h*.5, R*.95, 8, BLACK, ph)
+        if style == 'truck': c.lathe([(h*.94, R), (h*.45, R*.80), (h*.45, R*.45), (h*.95, R*.32), (h, 0)], n, [LIP, RIM, RIM, Style(nut, MATTE, .5)], ph)
+        else: c.lathe([(h*.94, R), (h*.62, R*.84), (h*.80, R*.30), (h*.80, 0)], n, [LIP, RIM, RIM], ph)
+        for i in range(c.k.get('holes', 5)): a = 2*math.pi*(i+.5)/c.k.get('holes', 5); x, q = (h*.46, .62) if style == 'truck' else (h*.735, .58); c.disc(x, R*.10, 5, INK, a, y=R*q*math.sin(a), z=R*q*math.cos(a))
         return
     # tyre and rim in one turned profile, from the inner bead over the tread to the bottom of the dish
     xs = h*.93-deep*w; T = [(-h*.97, R*1.0), (-h*.84, r), (h*.80, r), (h*.97, lerp(R, r, .80)), (h*1.0, lerp(R, r, .45)), (h*.93, R*1.015)]
@@ -735,7 +772,7 @@ def wheel(c, r, w, style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size,
         c.lathe([(h*.93, R*1.015), (h*1.0, R*1.0), (h*.97, R*.935), (xb-.02, R*.875)], n, [LIP, LIP, BAR], ph)
         ds = Style(disc, METAL, .55); c.lathe([(xb+.012, R*.70), (xb+.012, R*.34), (xb+.03, 0)], 14, [ds, IRON], ph); c.disc(xb-.022, R*.87, 10, BLACK, ph)
     if bolts:
-        for i in range(6): a = 2*math.pi*i/6; c.block(h*.995, R*.975*math.sin(a), R*.975*math.cos(a), .030, .030, .018, IRON, (1, 0, 0), .6, a)
+        for i in range(10): a = 2*math.pi*i/10; c.disc(h*1.012, .017, 4, IRON, a, y=R*.972*math.sin(a), z=R*.972*math.cos(a))
     spokes(c, style, h, w, R, deep, RIM); xh = h*.93-deep*w+.012
     if not pod: c.lathe([(xh-.03, R*.20), (xh+.016, R*.16), (xh+.02, R*.09)], 9, RIM); c.lathe([(xh+.02, R*.10), (xh+.05, R*.07), (xh+.05, 0)], 6, Style(nut, MATTE, .8))
 
@@ -763,7 +800,7 @@ def spokes(c, style, h, w, R, deep, RIM):
         k = 14 if hi else 8; c.lathe([(h*.30, R*.93), (h*.42, R*.72), (h*.42, R*.46), (h*.98, R*.34), (h*1.02, 0)], k, [RIM, RIM, RIM, Style('#ffc22e', MATTE, .5)] if hi else RIM)
         for i in range(8 if hi else 0): a = tau*i/8; c.disc(h*.425, R*.07, 5, INK, y=R*.59*math.sin(a), z=R*.59*math.cos(a))
         return
-    ns = 2 if hi and len(L) < 12 else 1
+    ns = 2 if hi and len(L) < 8 else 1
     for a0, a1, w0, w1 in L:
         rows = []; bm = bmesh.new()
         for i in range(ns+1):
@@ -782,11 +819,31 @@ def spokes(c, style, h, w, R, deep, RIM):
             if not ok: f.normal_flip()
         m.add(bm, RIM)
 
+def dead_axle(c, z, r, w, rim='#b9b4c6'):
+    """Extra rear axle of a heavy. It belongs to the body, so its wheels are plain discs that do not show they stand still."""
+    c.m.part = 0; h = w/2; R = r*.62; RM = Style(rim, MATTE, .6)
+    for s in c.both():
+        c.m.at(c.tx, r, z)
+        if c.hi: c.lathe([(-h*.92, r), (h*.86, r), (h, lerp(R, r, .5)), (h*.94, R), (h*.45, R*.80), (h*.62, 0)], 12, [TYRE, TYRE, TYRE, RM, RM], -math.pi/2)
+        else: c.lathe([(-h, r), (h, r), (h*.9, 0)], 8, [TYRE, RM], -math.pi/2)
+        c.m.pop()
+def pod_guts(c, b, z=None, bay=True):
+    """Inside a driverless pod: benches, a server rack with lights, a battery under the hood. No wheel, no people."""
+    if c.lo: return
+    m = c.m; m.part = 0; z0, z1 = b.fw, b.back+.02; w = b.W(0)*.80; yf = b.bot(0)+.08; mid = lerp(b.dF, b.dB, .6) if z is None else z; SEAT = Style('#4a5a8a', MATTE, .2)
+    c.quad([(-w, yf, z0), (w, yf, z0), (w, yf, z1), (-w, yf, z1)], INSIDE, (0, 1, 0))
+    for s in c.both(): c.quad([(w, yf, z0), (w, yf, z1), (w, b.belt(z1)-.03, z1), (w, b.belt(z0)-.03, z0)], INSIDE, (-1, 0, 0))
+    m.box(w*1.7, .34, .46, SEAT, y=yf, z=mid, skip=('-y',)); m.box(w*1.7, .52, .13, SEAT, y=yf+.30, z=mid+.27, taper=(1, .6), skip=('-y',))
+    m.box(w*1.3, .50, .26, PLASTIC, y=yf, z=b.cowl+.22, skip=('-y',)); c.block(0, yf+.40, b.cowl+.35, w*.9, .06, .02, Style('#29e0ff', GLOW, .3, .4), (0, 0, 1)); c.block(0, yf+.28, b.cowl+.35, w*.6, .05, .02, Style('#ff2e9a', GLOW, .3, .3), (0, 0, 1))
+    if bay:
+        zb = (b.zfs+b.fw)/2; y = b.bot(c.zF)+.10; h = b.under(zb, .10)-y; m.box(.86, h, .62, Style('#3a62c8', MATTE, .4), y=y, z=zb, taper=(.94, .94), skip=('-y',)); m.box(.70, .03, .10, GOLD, y=y+h, z=zb-.12, skip=('-y',))
 # ------------------------------------------------------------------ bolt-ons
 def mirrors(c, b, z, y=None, st=PAINTS, w=.17, h=.105, arm=.10, glow=None):
     y = b.belt(z)+.06 if y is None else y; p, n = b.at_side(z, b.belt(z)-.03); x = p.x-.05
+    if c.lo and c.k.get('pod'): return
     for s in c.both('mirror', (x, y-.03, z)):
         m = c.m
+        if c.k.get('pod'): m.box(w+arm*.8, h, .10, st, x=x+arm*.6+w*.42, y=y-.02, z=z-.01, taper=(.9, .8), skip=('+z',)); m.box(w*.8, h*.8, .012, Style('#9fd8ff', METAL, 1), x=x+arm+w*.42, y=y-.01, z=z+.045, skip=('-z',)); continue
         if c.hi: c.rod([(x, y-.05, z+.02), (x+arm, y+.02, z)], .018, PLASTIC, 5)
         m.box(w, h, .10, st, x=x+arm+w*.42, y=y-.02, z=z-.01, bevel=.026 if c.hi else 0, taper=(.92, .8)); m.box(w*.78, h*.7, .012, Style('#9fd8ff', METAL, 1), x=x+arm+w*.42, y=y+.0, z=z+.045) if c.hi else None
 
@@ -825,7 +882,7 @@ def exhaust(c, x, y, z, r=.055, L=.42, st=CHROME, seg=10, both=True, rx=0.0, par
     else: one()
     c.meta.setdefault('exhaust', []).extend([[round(x*s, 3), y, round(z+.05, 3)] for s in ((1, -1) if both else (1,))])
 
-def overfender(c, b, i, st=PLASTIC, w=.055, h=.075, bolts=None, t0=-10, t1=190, n=9, lip=.012):
+def overfender(c, b, i, st=PLASTIC, w=.055, h=.075, bolts=None, t0=-10, t1=190, n=7, lip=.012):
     """Bolt-on flare round arch i (0 front, 1 rear)."""
     z0, yc, ra, F, wf = b.arch[i]; c.m.part = 0; n = n if c.hi else 5
     for s in c.both():
@@ -834,7 +891,7 @@ def overfender(c, b, i, st=PLASTIC, w=.055, h=.075, bolts=None, t0=-10, t1=190, 
             a = math.radians(lerp(t0, t1, k/n)); y, z = yc+ra*math.sin(a), z0+ra*math.cos(a); u = V((0, math.sin(a), math.cos(a))); q = V((0, y, z))+u*(h*.5); p, _ = b.at_side(q.z, max(q.y, b.bot(q.z)+.03)); x = max(p.x if p else 0, b.W(z)*.96+b.flare(z, y)); P.append((x-.03, y, z)); O.append((1, 0, 0)); U.append(u)
         c.sweep(P, O, [(0, -lip), (w+.03, -lip), (w+.03, h*.30), (w*.55+.03, h*.78), (0, h)] if c.hi else [(0, -lip), (w+.03, 0), (0, h)], st, ups=U, closed=False)
         if bolts and c.hi:
-            for k in range(1, n, 2 if n < 10 else 3): p = V(P[k])+V((w*.36+.03, 0, 0))+U[k]*h*.86; c.block(p.x-.004, p.y, p.z, .030, .030, .014, bolts, (1, 0, 0), .6, .6)
+            for k in range(1, n, 2): p = V(P[k])+V((w*.36+.03, 0, 0))+U[k]*h*.86; c.block(p.x-.004, p.y, p.z, .030, .030, .014, bolts, (1, 0, 0), .6, .6)
 
 def plate(c, z, y, d, text=True, part=None, w=.36, h=.10, st=None):
     """Blank show plate with a colour band. No lettering, no real format."""

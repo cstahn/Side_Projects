@@ -25,10 +25,10 @@ export const T = {
 
 const VERT = /* glsl */`
   attribute vec4 iP; /* place, half size */ attribute vec4 iC; /* colour, opacity */ attribute vec4 iA; /* axis (half length), kind */ attribute vec4 iM; /* age 0..1, turn, heat, seed */
-  uniform vec2 uPx; varying vec2 vQ, vUv; varying vec4 vC; varying vec3 vL, vAmb; varying vec3 vDir; varying vec4 vHz; flat varying int vT; varying vec4 vM; varying float vSoft; flat varying vec2 vRot;
+  uniform vec2 uPx; uniform vec4 uCar; varying vec2 vQ, vUv; varying vec4 vC; varying vec3 vL, vAmb; varying vec3 vDir; varying vec4 vHz; flat varying int vT; varying vec4 vM; varying float vSoft; flat varying vec2 vRot; flat varying float vGk;
   ${GLSL_BASE}
   void main(){
-    vec2 q=position.xy*2.; vQ=q; vT=int(iA.w+.5); vM=iM; vC=iC; float s=iP.w, k=1.; vec3 c=iP.xyz, w; vec4 vc=viewMatrix*vec4(c,1.); float depth=-vc.z;
+    vec2 q=position.xy*2.; vQ=q; vGk=uGlowK; vT=int(iA.w+.5); vM=iM; vC=iC; float s=iP.w, k=1.; vec3 c=iP.xyz, w; vec4 vc=viewMatrix*vec4(c,1.); float depth=-vc.z;
     float al=length(iA.xyz); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
     if(al>.001){
       vec3 ax=iA.xyz/al, tv=normalize(cameraPosition-c); vec3 sd=cross(ax,tv); float sl=length(sd); sd=sl>.02?sd/sl:rt;
@@ -39,15 +39,17 @@ const VERT = /* glsl */`
     float a=iM.y, cs=cos(a), sn=sin(a); vRot=vec2(cs,sn); vec2 r=mat2(cs,sn,-sn,cs)*q; float cell=floor(iM.w*4.); if(vT==${T.BALL}) cell=floor(iM.w*2.); if(vT==${T.MIST}) cell=2.+floor(iM.w*2.);
     vUv=(r*.49+.5+vec2(mod(cell,2.),floor(cell*.5)))*.5;
     vec4 lm=lampAt(w.xz); vSoft=w.y-lm.a;
-    /* do not fill the screen: puffs fade out right in front of the lens */
-    if(vT==${T.BALL}||vT==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth); else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(.6,2.2+s*1.3,depth); else k*=smoothstep(.15,.7,depth);
+    /* readability comes first: nothing soft may sit on the lens, or between the lens and the player's car */
+    if(vT==${T.BALL}||vT==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-.94*smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,iM.x)); /* a blast in your face is gone after 0.3 s */
+    else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth); else k*=smoothstep(.15,.7,depth);
+    if(uCar.w>0.&&(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST})){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*.86*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
     vec3 dir=vec3(0.); vL=vec3(0.); vAmb=vec3(0.);
-    if(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST}||vT==${T.DROP}){ vL=lightAt(mix(c,w,.8),dir); vAmb=mix(uAmbDn,uAmbUp,.65)*1.25+uSkyHor*.35+uGlowCol*.22*uNight; }
+    if(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST}||vT==${T.DROP}){ vL=lightAt(mix(c,w,.8),dir); vAmb=mix(uAmbDn,uAmbUp,.65)*1.25+uSkyHor*.35+uGlowCol*.22*uNight; if(vT==${T.SMOKE}||vT==${T.MIST}){ vL*=.85/(1.+lum(vL)*.6); vAmb*=.95; } }
     vDir=(viewMatrix*vec4(dir,0.)).xyz; vHz=hazeAt(w); vC.a*=k; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
     if(vC.a<.003||depth<.12) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const FRAG = /* glsl */`
-  precision highp float; uniform sampler2D tPuff; uniform float uTime; varying vec2 vQ, vUv; varying vec4 vC; varying vec3 vL, vAmb, vDir; varying vec4 vHz; flat varying int vT; varying vec4 vM; varying float vSoft; flat varying vec2 vRot;
+  precision highp float; uniform sampler2D tPuff; uniform float uTime; varying vec2 vQ, vUv; varying vec4 vC; varying vec3 vL, vAmb, vDir; varying vec4 vHz; flat varying int vT; varying vec4 vM; varying float vSoft; flat varying vec2 vRot; flat varying float vGk;
   float lum3(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
   /* glowing gas: red edge, orange body, white core */
   vec3 fire(float h){ h=max(h,0.); return vec3(3.9,.66,.055)*smoothstep(.04,.60,h)*(.25+h*.75)+vec3(3.2,2.5,1.4)*smoothstep(.80,1.38,h); }
@@ -73,6 +75,7 @@ const FRAG = /* glsl */`
       } else if(vT==${T.MIST}){ vec4 f=texture2D(tPuff,vUv*3.7+vM.w); float g=t.a*(.35+.65*t.b)*(.45+1.1*f.b*f.b); a=smoothstep(age*.30,age*.30+.95,g*2.3)*vC.a*ground; c=vC.rgb*(vAmb+vL*(.75+.55*max(0.,.3-vDir.z)))*a; c=mix(c,vHz.rgb*a,vHz.a); }
       else { float eat=mix(-.15,.62,age*age); a=smoothstep(eat,eat+.75,t.a*(.62+.5*t.b))*vC.a*ground; c=vC.rgb*puffLight(t)*a; c=mix(c,vHz.rgb*a,vHz.a); }
     }
+    if(vT!=${T.SMOKE}&&vT!=${T.MIST}&&vT!=${T.DROP}) c*=.55+.45*min(vGk,1.);
     if(a<.002&&max(c.r,max(c.g,c.b))<.003) discard; gl_FragColor=vec4(max(c,0.),clamp(a,0.,1.));
   }`;
 
@@ -84,7 +87,7 @@ export class Sprites {
   private t: Float32Array; private max: Float32Array; private s0: Float32Array; private s1: Float32Array; private rot: Float32Array; private spin: Float32Array; private drag: Float32Array; private grav: Float32Array;
   private cr: Float32Array; private cg: Float32Array; private cb: Float32Array; private ca: Float32Array; private heat: Float32Array; private seed: Float32Array; private floor: Float32Array; private len: Float32Array; private kind: Uint8Array; private flag: Uint8Array;
   private order: Uint16Array; private key: Uint8Array; private count = new Uint16Array(BUCKETS + 1); private cur = 0; private top = 0;
-  private iP: THREE.InstancedBufferAttribute; private iC: THREE.InstancedBufferAttribute; private iA: THREE.InstancedBufferAttribute; private iM: THREE.InstancedBufferAttribute; private g = new THREE.InstancedBufferGeometry(); private px2 = { value: new THREE.Vector2(.002, 0) };
+  private iP: THREE.InstancedBufferAttribute; private iC: THREE.InstancedBufferAttribute; private iA: THREE.InstancedBufferAttribute; private iM: THREE.InstancedBufferAttribute; private all: THREE.InstancedBufferAttribute[]; private g = new THREE.InstancedBufferGeometry(); /** Player's car, w = how much to keep it clear of smoke. */ readonly car = { value: new THREE.Vector4(0, 0, 0, 0) }; private px2 = { value: new THREE.Vector2(.002, 0) };
 
   constructor(readonly cap: number, private ground: (x: number, z: number) => number) {
     const f = (): Float32Array => new Float32Array(cap); this.px = f(); this.py = f(); this.pz = f(); this.vx = f(); this.vy = f(); this.vz = f(); this.ax = f(); this.ay = f(); this.az = f();
@@ -92,8 +95,8 @@ export class Sprites {
     this.kind = new Uint8Array(cap); this.flag = new Uint8Array(cap); this.order = new Uint16Array(cap); this.key = new Uint8Array(cap);
     const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (n: string): THREE.InstancedBufferAttribute => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
-    this.iP = at('iP'); this.iC = at('iC'); this.iA = at('iA'); this.iM = at('iM'); g.instanceCount = 0;
-    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, tPuff: { value: puffTexture() }, uPx: this.px2 }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+    this.iP = at('iP'); this.iC = at('iC'); this.iA = at('iA'); this.iM = at('iM'); this.all = [this.iP, this.iC, this.iA, this.iM]; g.instanceCount = 0;
+    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, tPuff: { value: puffTexture() }, uPx: this.px2, uCar: this.car }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20.5; /* smoke hides street-lamp halos (20) but not the lamps of cars (21) */ this.mesh.visible = false; this.mesh.name = 'fx-sprites';
   }
   /** Add one. Returns its slot so the caller can set axis, floor and so on with the helpers below. Never fails: the oldest one goes when full. */
@@ -150,6 +153,6 @@ export class Sprites {
       P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i];
     }
     this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
-    for (const b of [this.iP, this.iC, this.iA, this.iM]) { b.clearUpdateRanges(); b.addUpdateRange(0, m * 4); b.needsUpdate = true; }
+    for (let q = 0; q < 4; q++) { const b = this.all[q]; b.clearUpdateRanges(); b.addUpdateRange(0, m * 4); b.needsUpdate = true; }
   }
 }

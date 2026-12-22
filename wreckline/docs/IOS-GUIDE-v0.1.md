@@ -129,7 +129,7 @@ Write down anything that is wrong.
 - [ ] Crashes buzz in your hand
 - [ ] Take a phone call or open Control Centre in a race: the game pauses, and sound works afterwards
 - [ ] Switch on Airplane Mode and restart the game: everything still works
-- [ ] FPS meter in Settings: write down the number and your phone model. **Low Power Mode off**, it slows the picture down on purpose
+- [ ] Settings > **Performance meter**: write down the frames per second and your phone model. **Low Power Mode off**, it slows the picture down on purpose
 
 ---
 

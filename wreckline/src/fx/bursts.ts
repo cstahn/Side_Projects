@@ -14,6 +14,7 @@ const PAPER = [0xf4f7ff, 0xffe9c4, 0xbfe9ff], LEAF = [0x5f8f3a, 0xb7832e, 0x3f7f
 
 export class Bursts {
   constructor(private g: Game, readonly sp: Sprites, readonly ch: Chips, readonly de: Decals, private wet: () => number) {}
+  private eye(p: V3): number { const c = this.g.gfx.camera.position; return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); }
   private gy(p: V3): number { return this.g.world.groundY(p.x, p.z); }
   private n(x: number): number { const k = x * detail(this.g), f = Math.floor(k); return f + (Math.random() < k - f ? 1 : 0); }
   /** Short light on the road. */
@@ -49,7 +50,7 @@ export class Bursts {
   explosion(p: V3, radius: number, power = 1): void {
     const R = clamp(radius, 2, 26), s = R / 9, q = Math.sqrt(s), gy = this.gy(p), y = Math.max(p.y, gy + .5), sp = this.sp; P.x = p.x; P.y = y; P.z = p.z; const near = y - gy < R * .6;
     sp.add(T.FLASH, p.x, y + .6 * s, p.z, 0, 0, 0, .13, R * .75, R * 1.15, 11, 8, 5, 1, 0, 0, .8); sp.add(T.FLASH, p.x, y + s, p.z, 0, 1, 0, .55, R * .8, R * 1.1, 1.5, .52, .11, .8, 0, 0, 0);
-    this.light(P, 1.6 * s + .5, 0xffd9a0, 9 * power, R * 3.6, .16); this.light(P, 2.2 * s + .5, 0xff8a34, 6.5 * power, R * 3.1, 1.15);
+    this.light(P, 1.6 * s + .5, 0xffd9a0, 9 * power, R * 3.6, .16); this.light(P, 2.2 * s + .5, 0xff8a34, 6.5 * power * (.4 + .6 * clamp01((this.eye(p) - 6) / 16)), R * 3.1, 1.15);
     for (let i = this.n(11); i > 0; i--) { const a = Math.random() * 6.283, v = rr(3, 13) * s; sp.add(T.BALL, p.x + sgn() * .8 * s, y + rr(0, 1.2) * s, p.z + sgn() * .8 * s, Math.cos(a) * v, rr(2, 11) * s, Math.sin(a) * v, rr(.75, 1.25) * q, 1.2 * s, rr(2.6, 3.8) * s, .035, .03, .034, 1, 3.4, -1.2, rr(1.35, 1.7)); }                 // hot heart
     for (let i = this.n(17); i > 0; i--) { const a = Math.random() * 6.283, v = rr(9, 25) * s, e = Math.random(); sp.add(T.BALL, p.x, y + .5 * s, p.z, Math.cos(a) * v * (1 - e * .6), rr(1, 7) * s + e * 16 * s, Math.sin(a) * v * (1 - e * .6), rr(1.2, 2.3) * q, .9 * s, rr(1.9, 3.4) * s, .04, .035, .04, .96, 3.5, -1.5, rr(1.0, 1.4)); } // rolling body
     for (let i = this.n(8); i > 0; i--) sp.add(T.BALL, p.x + sgn() * 1.6 * s, y + rr(1, 3.4) * s, p.z + sgn() * 1.6 * s, sgn() * 2 * s, rr(5, 10) * s, sgn() * 2 * s, rr(2.1, 3.4) * q, 1.5 * s, rr(3.6, 5.2) * s, .045, .04, .046, .84, 1.6, -.5, rr(.6, .95));                                              // black column
@@ -71,7 +72,7 @@ export class Bursts {
       case 'sparks': this.sparks(p, dir, vel, o.count ?? 12 + 46 * pw, 7 + 6 * q, .8, .55 + .25 * q, 1, o.color); this.sp.add(T.FLASH, p.x, p.y, p.z, 0, 0, 0, .09, .35 * q, .6 * q, 4.5, 2.4, .9, 1, 0, 0, 1); if (pw > .3) this.light(p, .4, o.color ?? 0xffa24a, 1.2 + 1.6 * pw, 6 + 3 * pw, .16); break;
       case 'metal': this.chips(C.METAL, p, dir, vel, o.count ?? 6 + 8 * pw, 5 + 4 * q, .8, .05 * sz, .16 * sz, 2.6, o.color !== undefined ? [o.color, 0x6a6a76] : [0x9a9aa8, 0x5a5a66, 0xc8ccd8]); this.sparks(p, dir, vel, 8 + 12 * pw, 8, .7, .5); break;
       case 'glass': this.glassy(p, vel, o.count ?? 14 + 26 * pw, q); break;
-      case 'splinters': this.chips(C.SPLINTER, p, dir, vel, o.count ?? 10 + 16 * pw, 5 + 4 * q, .8, .14 * sz, .42 * sz, 2.4, o.color !== undefined ? [o.color] : [0xb98850, 0x8a5c34, 0xd8b078]); this.smoke(p, 2 + pw, .8, .8, .5, .42, .34, .22, vel, 1.4, .8); break;
+      case 'splinters': this.chips(C.SPLINTER, p, dir, vel, o.count ?? 10 + 16 * pw, 5 + 4 * q, .8, .07 * sz, .23 * sz, 2.4, o.color !== undefined ? [o.color] : [0xb98850, 0x8a5c34, 0xd8b078]); this.smoke(p, 2 + pw, .8, .8, .5, .42, .34, .22, vel, 1.4, .8); break;
       case 'chunks': this.chips(C.RUBBLE, p, dir, vel, o.count ?? 10 + 14 * pw, 5 + 4 * q, .8, .05 * sz, .17 * sz, 2.8, o.color !== undefined ? [o.color, 0x5a5560] : [0x8a8690, 0x5a5560, 0xa8a4ac]); this.smoke(p, 3 + 3 * pw, 1.1 * q, 1.1, .52, .48, .46, .34, vel, 1.8, .9); break;
       case 'leaves': this.chips(C.LEAF, p, UP, vel, o.count ?? 12 + 16 * pw, 6 + 3 * q, 1, .09 * sz, .17 * sz, 4.5, o.color !== undefined ? [o.color] : LEAF); break;
       case 'papers': this.chips(C.PAPER, p, UP, vel, o.count ?? 10 + 16 * pw, 6 + 4 * q, 1, .12 * sz, .24 * sz, 5.5, o.color !== undefined ? [o.color, 0xf4f7ff] : PAPER); break;

@@ -33,7 +33,7 @@ export function grid(n = 4, gap = 150, lanes = 2): RoadGraphDef {
 export function flatWorld(graph: LaneGraph, spawns: Record<string, SpawnPoint> = {}): IWorld {
   const start = spawns.start ?? graph.resetPoint({ x: graph.bounds.minX + 60, y: 0, z: graph.bounds.minZ }, -Math.PI / 2);
   return {
-    id: 'world', lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, spawn: (n) => spawns[n] ?? start, groundY: () => 0, districtAt: () => 'glasshouse',
+    id: 'world', data: { sites: [], races: [], collectibles: [], landmarks: [] }, lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, spawn: (n) => spawns[n] ?? start, groundY: () => 0, districtAt: () => 'glasshouse',
     nearestLane: (p: V3, m?: number) => graph.nearestLane(p, m), laneAt: (l, s, out) => graph.laneAt(l, s, out), resetPoint: (p, h) => graph.resetPoint(p, h), signal: (g, p) => graph.signal(g, p), fixedUpdate: (dt) => graph.tick(dt),
   };
 }
@@ -71,7 +71,8 @@ export async function rig(seed = 3): Promise<Rig> {
   }
   function endRun(): void { if (!g.playing) return; (g as any).playing = false; events.emit('runEnd', { mode: modes.view.mode }); (g.ui as any).screen = 'results'; }
   function step(): void { const dt = 1 / 60; for (const s of S) s.fixedUpdate?.(dt); physics.step(dt); for (const s of S) s.postPhysics?.(dt); if (g.playing) time.now += dt; }
-  const r: Rig = {
+  const r: Rig & { robot: Bot } = {
+    robot,
     g, modes, respawn, input, rivals, calls, sounds, hints, log, warp, get crane() { return g.setpieces.list.find((x) => x.id === 'crane')!; }, start: startRun,
     frame(n = 1) { for (let i = 0; i < n; i++) { const real = 1 / 60; time.real += real; time.frame++; time.scale = g.paused ? 0 : warp.update(real); acc += real * time.scale; while (acc >= 1 / 60 - 1e-9) { step(); acc -= 1 / 60; } for (const s of S) s.update?.(real * time.scale, real, 1); } },
     secs(s) { r.frame(Math.round(s * 60)); }, until(f, max) { for (let i = 0; i < max * 60; i++) { if (f()) return true; r.frame(); } return f(); }, menu() { (g as any).playing = false; (g as any).paused = false; (g.ui as any).screen = 'menu'; },

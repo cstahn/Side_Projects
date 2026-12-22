@@ -1,6 +1,6 @@
 import type { EventMap, V3, Vehicle } from '../core/types';
 import { clamp, headingOf } from '../core/math';
-import { Tint } from './gear';
+import { Tint, type Gear } from './gear';
 import { Job, onCar, roofOf, type Finish, type Kit } from './job';
 import { laneFor, LaneDriver, roadPoint, shove, steerTo, Trail } from './road';
 
@@ -30,13 +30,20 @@ class Truck {
   }
 }
 
+/** The boom on the bed. Leaves its tip in B. */
+function boom(K: Gear, v: Vehicle, alpha: number): void { const back = v.def.half.z; onCar(v, 0, 1.05, back * 0.15, alpha, A); onCar(v, 0, 2.5, back + 0.5, alpha, B); K.bar(A, B, 0.2, 0xffb21e); onCar(v, 0, 1.0, back * 0.8, alpha, A); onCar(v, 0, 1.95, back * 0.72, alpha, P); K.bar(A, P, 0.16, 0x15161f); }
+/** A recovery truck on duty in a race (src/modes/pursuit.ts): boom, dangling hook, amber lights. */
+export function drawTruck(K: Gear, v: Vehicle, alpha: number, flash: number, slot: number): void {
+  boom(K, v, alpha); A.x = B.x; A.y = B.y - 0.9; A.z = B.z; K.bar(B, A, 0.05, 0xe8ecf5); if (v.wrecked) return; const f = Math.sin(flash * 11 + slot * 2) > 0; onCar(v, f ? 0.55 : -0.55, roofOf(v) + 0.15, 0, alpha, A); K.halo(A, Tint.tow, 3, 1.3);
+}
+
 /** REPO MEN: tow trucks want the car back. Outrun them, wreck them, or introduce them to a wall. */
 export class Repo extends Job {
   readonly id = 'repo'; readonly title = 'Repo Men'; override readonly race = true;
   private trucks: Truck[] = []; private towed = 0; private limit = 6; private spots: { p: V3; h: number }[] = []; private shaken = 0; private broke = 0; private everHooked = false; private flash = 0; private sound = 0; private bye: V3 = { x: 0, y: 0, z: 0 };
 
   plan(force: boolean): boolean {
-    const g = this.g, w = this.k.way(), T = this.k.trail; this.spots.length = 0; if (!force && this.me.speed < 12) return false;
+    const g = this.g, w = this.k.way(), T = this.k.trail; this.spots.length = 0; if (!force && this.me.speed < 12) return false; if ((g.modes?.view as { race?: { pursuit?: unknown[] } | null } | undefined)?.race?.pursuit?.length) return false; // the race already has its own
     for (let i = 0, d = 58; i < 7 && this.spots.length < 4; i++, d += 13) {
       const c = T.back(d); let h: number; if (c > 0 && T.back(d + 12) >= 0) { T.get(c, P); const e = T.back(d - 7); if (e < 0) continue; T.get(e, A); h = headingOf(A.x - P.x, A.z - P.z); }
       else { P.x = this.me.pos.x - w.x * d; P.y = this.me.pos.y; P.z = this.me.pos.z - w.z * d; const n = laneFor(g, P, w.x, w.z, 26); if (!n) continue; const r = roadPoint(); g.world.laneAt(n.lane, n.s, r); P.x = r.pos.x; P.y = r.pos.y; P.z = r.pos.z; h = headingOf(r.dir.x, r.dir.z); }
@@ -97,10 +104,9 @@ export class Repo extends Job {
   override draw(alpha: number): void {
     const K = this.k.gear, me = this.me;
     for (const t of this.trucks) {
-      if (!this.k.mine(t.v)) continue; const v = t.v, back = v.def.half.z, on = !v.wrecked; onCar(v, 0, 1.05, back * 0.15, alpha, A); onCar(v, 0, 2.5, back + 0.5, alpha, B); K.bar(A, B, 0.2, 0xffb21e); // the boom on the bed
-      onCar(v, 0, 1.0, back * 0.8, alpha, A); onCar(v, 0, 1.95, back * 0.72, alpha, P); K.bar(A, P, 0.16, 0x15161f);
-      if (t.hooked) { onCar(me, 0, 0.6, me.def.half.z * 0.96, alpha, A); K.bar(B, A, 0.07, 0xe8ecf5); K.halo(A, Tint.danger, 1.6, 1); } else { A.x = B.x; A.y = B.y - 0.9; A.z = B.z; K.bar(B, A, 0.05, 0xe8ecf5); K.put('scrap', A, null, 0.5); }
-      if (!on || t.state === 'out') continue; const f = Math.sin(this.flash * 11 + t.slot * 2) > 0 ? 1 : 0; onCar(v, f ? 0.55 : -0.55, roofOf(v) + 0.15, 0, alpha, A); K.halo(A, Tint.tow, 3, 1.3); if (t.charge > 0.15) { onCar(v, 0, 0.7, -back - 0.4, alpha, A); K.halo(A, Tint.danger, 1 + 2 * t.charge, t.charge); }
+      if (!this.k.mine(t.v)) continue; const v = t.v, back = v.def.half.z, on = !v.wrecked; boom(K, v, alpha);
+      if (t.hooked) { onCar(me, 0, 0.6, me.def.half.z * 0.96, alpha, A); K.bar(B, A, 0.07, 0xe8ecf5); K.halo(A, Tint.danger, 0.9, 0.8); } else { A.x = B.x; A.y = B.y - 0.9; A.z = B.z; K.bar(B, A, 0.05, 0xe8ecf5); K.put('scrap', A, null, 0.5); }
+      if (!on || t.state === 'out') continue; const f = Math.sin(this.flash * 11 + t.slot * 2) > 0 ? 1 : 0; onCar(v, f ? 0.55 : -0.55, roofOf(v) + 0.15, 0, alpha, A); K.halo(A, Tint.tow, 1.5, 0.9); if (t.charge > 0.15) { onCar(v, 0, 0.7, -back - 0.4, alpha, A); K.halo(A, Tint.danger, 1 + 2 * t.charge, t.charge); }
     }
   }
 }

@@ -4,6 +4,7 @@ import { Events } from './core/events';
 import { Rng } from './core/rng';
 import { Input } from './core/input';
 import { createHaptics } from './core/haptics';
+import { tellHost } from './core/native';
 import { createSave } from './core/save';
 import { createSettings } from './core/settings';
 import { initRapier, Physics } from './physics/physics';
@@ -18,7 +19,7 @@ import { createFx } from './fx/fx';
 import { createAudio } from './audio/audio';
 import { createVehicles } from './vehicle/vehicles';
 import { VehicleView } from './vehicle/view';
-import { createWorld } from './world/world';
+import { createWorldAsync } from './world/world';
 import { createProps } from './world/props';
 import { createSetPieces } from './world/setpieces';
 import { createTraffic } from './traffic/traffic';
@@ -33,6 +34,8 @@ import { createPowerups } from './powerups/powerups';
 import { createTasks } from './tasks/tasks';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
+/** Extra model packs, one per district: public/assets/map_<district>.bin */
+const mapPacks = import.meta.glob<string>('../public/assets/map_*.bin', { query: '?url', import: 'default', eager: true });
 
 export const STEP = 1 / 60;
 
@@ -49,17 +52,17 @@ export class WreckGame implements Game {
 
   async init(canvas: HTMLCanvasElement, progress: (p: number, what: string) => void): Promise<void> {
     progress(.02, 'Warming up'); this.gfx = new Gfx(canvas); await initRapier(); progress(.15, 'Cars');
-    const [a, b] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl)]); this.assets.addPack(a); this.assets.addPack(b); progress(.35, 'Paint');
+    const [a, b] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl)]); this.assets.addPack(a); this.assets.addPack(b); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
     U.uTex.value = await loadTextureArray(this.gfx.renderer); for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
-    this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = createWorld(g); progress(.8, 'Traffic');
+    this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); progress(.8, 'Traffic');
     this.traffic = createTraffic(g); this.rivals = createRivals(g); this.powerups = createPowerups(g); this.tasks = createTasks(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = createAudio(g); this.view = new VehicleView(g); this.modes = createModes(g); this.respawn = createRespawn(g); this.ui = createUi(g); this.bot = new Bot(g);
     this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) Object.assign(p.input, this.input.drive); else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
     const s = this.world.spawn('start'); if (!this.vehicles.player) this.vehicles.setPlayerCar(this.save.d.car || 'rivet'); this.vehicles.place(this.vehicles.player, s.pos, s.heading, 0, true); this.paint();
     addEventListener('resize', () => this.gfx.resize()); addEventListener('orientationchange', () => setTimeout(() => this.gfx.resize(), 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); });
     this.settings.onChange(() => this.applySettings()); this.applySettings(); this.hooks(); progress(1, 'Go');
   }
-  private applySettings(): void { const q = this.settings.v.quality; this.gfx.autoScale = q === 'auto' && !navigator.webdriver; if (q !== 'auto') this.gfx.setQuality(q); }
+  private applySettings(): void { const q = this.settings.v.quality; this.gfx.autoScale = q === 'auto' && !navigator.webdriver; if (q !== 'auto') this.gfx.setQuality(q); this.gfx.glowK = this.settings.v.glow * 2; }
   private hooks(): void {
     const ev = this.events; ev.on('playerWrecked', () => { this.gfx.post.wreck = 1; }); ev.on('playerReset', () => { this.gfx.post.wreck = 0; });
     ev.on('impact', (e) => { if (e.a.kind === 'player' || e.b?.kind === 'player') this.haptics.pulse(Math.min(1, e.speed / 30), 30 + e.speed * 2); });
@@ -89,5 +92,5 @@ export class WreckGame implements Game {
     this.gfx.begin(); const P = this.gfx.post, pl = this.vehicles.player; P.boost = damp(P.boost, pl?.boosting && this.playing && this.settings.v.motionBlur ? 1 : 0, 6, realDt); P.fade = damp(P.fade, 0, 9, realDt); if (pl) this.gfx.mirrorY = damp(this.gfx.mirrorY, this.world.groundY(this.gfx.camera.position.x, this.gfx.camera.position.z), 8, realDt);
     for (const s of this.systems) s.update?.(dt, realDt, alpha); const t = performance.now(); if (draw) this.gfx.render(realDt); this.cost.draw = performance.now() - t;
   }
-  start(): void { const loop = (t: number) => { requestAnimationFrame(loop); const dt = this.last ? (t - this.last) / 1000 : 1 / 60; this.last = t; if (!this.manual) this.frame(dt); }; requestAnimationFrame(loop); }
+  start(): void { let told = false; const loop = (t: number) => { requestAnimationFrame(loop); const on = this.playing && !this.paused; if (on !== told) tellHost((told = on)); const dt = this.last ? (t - this.last) / 1000 : 1 / 60; this.last = t; if (!this.manual) this.frame(dt); }; requestAnimationFrame(loop); }
 }

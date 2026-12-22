@@ -3,8 +3,10 @@
  *   createUi(g) -> IUi. The game calls show() for the big moments (hud, pause, results); everything inside menus is handled here.
  * Rules inside: read the game only through its interfaces, write to the page only when something changed, animate only transform and opacity.
  */
+import './boot';
 import './css/base.css';
 import './css/hud.css';
+import './css/crash.css';
 import './css/menu.css';
 import type { Game, IUi, ScreenId } from '../core/contracts';
 import type { ModeId, V3 } from '../core/types';
@@ -24,10 +26,11 @@ import { Garage } from './screens/garage';
 import { SettingsScreen } from './screens/settings';
 import { Results } from './screens/results';
 import { MapScreen } from './screens/map';
+import { Sites } from './screens/sites';
 
 const SOUNDS: Record<UiSound, string> = { move: 'ui_move', tap: 'ui_tap', back: 'ui_back', buy: 'ui_buy', no: 'ui_no', star: 'ui_star', count: 'ui_count', go: 'ui_go', open: 'ui_open' };
 /** Where "back" leads when the player did not come from somewhere special. */
-const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu' };
+const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu', crashsites: 'menu' };
 
 /** Where the car stands on each screen: metres to the right and metres down from the middle. */
 const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.2], menu: [0.95, -0.35], garage: [-0.5, -0.62] };
@@ -44,18 +47,18 @@ class Ui implements IUi, Shell {
   get ms(): number { return this.cost; }
 
   constructor(readonly g: Game) {
-    this.root.id = 'ui'; this.hud = new Hud(g); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
-    this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this) };
+    this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
+    this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this) };
     for (const s of Object.values(this.scr)) this.box.append(s.root);
     this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe, el('div', 'rotate', icon('tilt'), el('b', '', 'TURN YOUR PHONE'), el('span', '', 'The road is wider than it is tall.')));
     document.body.append(this.root);
-    this.nav = new Nav({ root: () => (this.cur === 'hud' || this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => this.back(), sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d) }, this.root);
+    this.nav = new Nav({ root: () => (this.cur === 'hud' ? this.hud.crash.nav : this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => { if (this.cur === 'hud') g.input.press('back'); else this.back(); }, sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d) }, this.root);
     applyPalette(this.root, g.settings.v.colour); g.settings.onChange((s) => { applyPalette(this.root, s.colour); });
-    void loadFonts().then(() => { this.hud.gauge.fontsReady(); this.root.classList.add('fonts'); });
+    void loadFonts().then(() => { this.hud.gauge.fontsReady(); this.hud.dash.fontsReady(); this.root.classList.add('fonts'); });
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
     this.guards();
     g.events.on('runStart', (e) => { if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
-    this.hud.release(this.hud.mapBtn, () => this.openMap());
+    this.hud.onMap = () => this.openMap();
   }
 
   private guards(): void {
@@ -64,7 +67,7 @@ class Ui implements IUi, Shell {
     this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled')) { this.root.classList.add('ring'); this.nav.focus(n); } });
     this.root.addEventListener('click', (e) => { if (performance.now() < this.clickFrom && e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }, true);
     this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
-    window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } });
+    window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.toggleMap(); } });
   }
   private openMap(): void { const g = this.g; if (!g.playing) return; g.setPaused(true); this.mapFromHud = true; this.sound('tap'); this.show('map'); this.mapFromHud = true; }
 
@@ -75,8 +78,8 @@ class Ui implements IUi, Shell {
     const was = this.cur; if (s === 'results' && !this.g.modes.result) s = 'menu';
     if (was !== s) {
       const o = this.scr[was]; o?.root.classList.remove('open'); o?.leave?.();
-      if (was === 'pause' || was === 'results') { if (s === 'settings' || s === 'map' || s === 'garage' || s === 'events') this.from[s] = was; }
-      else if (was !== 'settings' && was !== 'map' && was !== 'garage' && was !== 'events') delete this.from[s];
+      if (was === 'pause' || was === 'results') { if (s === 'settings' || s === 'map' || s === 'garage' || s === 'events' || s === 'crashsites') this.from[s] = was; }
+      else if (was !== 'settings' && was !== 'map' && was !== 'garage' && was !== 'events' && was !== 'crashsites') delete this.from[s];
     }
     if (this.g.camera.focus === this.spot) this.g.camera.focus = null;
     this.cur = s; const n = this.scr[s], playing = s === 'hud';
@@ -137,6 +140,9 @@ class Ui implements IUi, Shell {
     // the camera key belongs to nobody else
     if (this.cur === 'hud' && this.g.input.pressed('camera')) { const c = this.g.camera; c.mode = c.mode === 'chase' ? 'far' : c.mode === 'far' ? 'hood' : 'chase'; }
   }
+  /** Receipt buttons that arrow keys may use while the game goes on. */ private over: HTMLElement | null = null; private pad15 = false;
+  /** Right on the pad's cross switches the race map. */
+  private padMap(): void { if (this.g.input.device !== 'gamepad') return; const p = navigator.getGamepads?.().find((q) => q && q.connected && q.mapping === 'standard'), b = !!p?.buttons[15]?.pressed; if (b && !this.pad15 && this.g.modes.view.race) this.hud.toggleMap(); this.pad15 = b; }
   /** Menus frame the car: x metres right, y metres down on the screen, by moving the point the camera looks at. */
   private frame(): void {
     const S = STAGE[this.cur], c = this.g.camera; if (!S) return; const p = this.g.vehicles.player.pos, m = this.g.gfx.camera.matrixWorld.elements, k = Math.min(1, this.g.gfx.camera.aspect / 2.1);
@@ -144,7 +150,10 @@ class Ui implements IUi, Shell {
   }
   update(_dt: number, realDt: number): void {
     const t0 = performance.now(); this.relayout();
-    if (this.cur === 'hud') { this.touch.update(); this.hud.update(realDt); if (this.g.playing) this.coach.update(realDt); }
+    if (this.cur === 'hud') {
+      this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(); this.hud.update(realDt); if (this.g.playing && !this.hud.handsOff) this.coach.update(realDt);
+      const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + 350; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();
+    }
     else { this.frame(); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
     this.cost += (performance.now() - t0 - this.cost) * 0.05; this.hud.cost = this.cost * 1000;
   }

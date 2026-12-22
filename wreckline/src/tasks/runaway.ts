@@ -47,7 +47,7 @@ export class Runaway extends Job {
   }
   late(): Finish { return { won: false, text: 'IT GOT AWAY', sub: 'It is already telling its friends.' }; }
   override draw(alpha: number): void {
-    const v = this.pod; if (!v || v.wrecked) return; onCar(v, 0, 0, 0, alpha, this.p); this.k.gear.beacon(this.p, Tint.scrap, 0.8, 'spot'); onCar(v, 0, roofOf(v) + 0.3, 0, alpha, this.p); this.k.gear.halo(this.p, Tint.scrap, 3.4, 0.8);
+    const v = this.pod; if (!v || v.wrecked) return; onCar(v, 0, 0, 0, alpha, this.p); this.k.gear.beacon(this.p, Tint.scrap, 0.8, 'spot'); onCar(v, 0, roofOf(v) + 0.3, 0, alpha, this.p); this.k.gear.halo(this.p, Tint.scrap, 1.5, 0.7);
   }
   override end(): void { if (this.pod) this.k.retire(this.pod, this.drv); this.pod = null; this.drv = null; }
 }

@@ -45,8 +45,8 @@ export class RushHour extends Base {
     if ((this.tick + v.id) % 15 === 0) { const n = g.world.nearestLane(v.pos, 24); p.lost = !this.onRoad || !n || n.dist > T.road + 3 || (behind && p.t > 2.5) ? p.lost + 0.5 : 0; }
     if (!this.onRoad) return;                                                                                  // it does not know that place: back to normal driving
     const maxW = big ? 0.75 : T.turn, wantU = Math.abs(e) > 0.8 ? 9 : top; p.u = approach(Math.max(p.u, 0), wantU, (wantU > p.u ? 11 : 16) * dt); p.w = approach(p.w, clamp(e * 2.6, -maxW, maxW) * Math.min(1, p.u / 5), 6 * dt);
-    const h = Math.hypot(v.fwd.x, v.fwd.z) || 1, cx = v.fwd.x / h, cz = v.fwd.z / h; b.linvel(LV); const along = LV.x * cx + LV.z * cz; if (v.fwdSpeed < p.u - 7) p.u = Math.max(0, v.fwdSpeed + 7);
-    LV.x = cx * (p.u + 0.06); LV.z = cz * (p.u + 0.06); b.setLinvel(LV, true); b.angvel(AV); AV.y = p.w; b.setAngvel(AV, true); v.rig.indicator = 2; v.rig.brakeLight = false; v.rig.steer = clamp(p.w * 0.35, -0.5, 0.5); void along;
+    const h = Math.hypot(v.fwd.x, v.fwd.z) || 1, cx = v.fwd.x / h, cz = v.fwd.z / h; b.linvel(LV); if (v.fwdSpeed < p.u - 7) p.u = Math.max(0, v.fwdSpeed + 7);
+    LV.x = cx * (p.u + 0.06); LV.z = cz * (p.u + 0.06); b.setLinvel(LV, true); b.angvel(AV); AV.y = p.w; b.setAngvel(AV, true); v.rig.indicator = 2; v.rig.brakeLight = false; v.rig.steer = clamp(p.w * 0.35, -0.5, 0.5);
   }
   /** Somebody hired met the victim. */
   bang(a: Vehicle, b: Vehicle | null): void { const o = a === this.victim ? b : b === this.victim ? a : null; if (o && this.been.has(o.id)) { this.hits++; this.c.pay(this.ownerId, this.hits > 1 ? `PEAK TRAFFIC x${this.hits}` : 'PEAK TRAFFIC', isHero(this.victim) ? 260 : 120, this.victim.pos); } }

@@ -18,7 +18,7 @@ import { Layer } from '../core/contracts';
 import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3 } from '../core/math';
 import { DEFS } from './defs';
 import { clearDamage, recordHit, stepParts, type DamageCtx } from './damage';
-import { Car, axes, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
+import { Car, SHOT, axes, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
 
 /** Extra knobs on top of the shared contract. */
 export interface Vehicles extends IVehicles {
@@ -43,7 +43,7 @@ export function createVehicles(g: Game): Vehicles {
     const v = pool.get(defId)?.pop() ?? new Car(), fresh = !v.body;
     v.kind = kind; v.id = o.id ?? nextId++; v.mods.mass = v.mods.scale = v.mods.ram = v.mods.bounce = v.mods.gravity = 1;
     setupCar(v, def, env); if (!fresh) v.body.setEnabled(true);
-    paint(v, o); v.boost = 0; v.boostMax = 1; v.wetGrip = 1; v.up_engine = v.up_armour = v.up_nitro = 1; v.draft = 0;
+    paint(v, o); v.boost = 0; v.boostMax = 1; v.wetGrip = 1; v.up_engine = v.up_armour = v.up_nitro = 1; v.draft = 0; v.shotMode = false; v.shotsFired = v.slipsUsed = 0;
     Object.assign(v.input, noInput()); v.rig.indicator = 0; v.rig.dentCount = 0; v.rig.spin.fill(0); v.airTime = 0; v.sinceHit = 99;
     put(v, pos, heading, o.speed ?? 0, true); v.loose = !!o.loose;
     if (kind === 'player') list.unshift(v); else list.push(v); ids.set(v.id, v); return v;
@@ -68,7 +68,7 @@ export function createVehicles(g: Game): Vehicles {
     if (v.drifting) v.drifting = false; if (v.boosting) { v.boosting = false; ev.emit('boostEnd', { v }); }
     v.speed = v.fwdSpeed = speed; v.latSpeed = 0; v.grounded = 4; v.wasGrounded = 4; v.airTime = 0; v.driftAngle = v.driftTime = 0; v.recover = v.kickT = 0; v.spinTurn = v.driftHeld = false; v.brakeT = 0;
     v.wrecked = false; v.wreckTime = 0; v.loose = false; v.stun = 0; v.sinceHit = 99; v.instigator = 0; v.instigatorUntil = 0; v.hitMark = v.killer = -1; v.hitTime = -9;
-    v.stuckT = v.flipT = v.restT = v.touching = v.wallT = v.wallSide = v.landT = v.scrapeT = v.worldHitT = 0; v.steerS = v.yawRate = v.accF = v.accR = v.joltY = 0; v.asleep = false; v.steps = 0; v.jumped = false;
+    v.shotT = v.slip = v.slipReady = 0; v.boostHeld = v.input.boost; v.stuckT = v.flipT = v.restT = v.touching = v.wallT = v.wallSide = v.landT = v.scrapeT = v.worldHitT = 0; v.steerS = v.yawRate = v.accF = v.accR = v.joltY = 0; v.asleep = false; v.steps = 0; v.jumped = false;
     v.hit.fill(0); copy(v.gn, up); v.aimX = fw.x; v.aimZ = fw.z; v.rig.susp.fill(0); v.rig.steer = 0; v.rig.brakeLight = v.rig.reverse = false; if (v.kind !== 'traffic' || repair) v.rig.indicator = 0;
     if (repair) clearDamage(v); else v.health = Math.max(v.health, 0.35);
     v.anyLoose = !repair;
@@ -349,11 +349,13 @@ export function createVehicles(g: Game): Vehicles {
     for (const v of list) {
       if (!v.hero) continue; let best = 0;
       if (v.driven && v.speed > 24) for (const o of list) {
-        if (o === v || o.speed < 18) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, ahead = dx * v.fwd.x + dz * v.fwd.z; if (ahead < 4 || ahead > 26) continue;
-        const side = Math.abs(dx * v.right.x + dz * v.right.z); if (side > 1.9 || Math.abs(o.pos.y - v.pos.y) > 2.5 || o.fwd.x * v.fwd.x + o.fwd.z * v.fwd.z < 0.8) continue;
-        best = Math.max(best, (1 - (ahead - 4) / 24) * (1 - side / 2.6));
+        if (o === v || o.speed < 18) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, ahead = dx * v.fwd.x + dz * v.fwd.z; if (ahead < 4 || ahead > 32) continue;
+        const side = Math.abs(dx * v.right.x + dz * v.right.z); if (side > 2.3 || Math.abs(o.pos.y - v.pos.y) > 2.5 || o.fwd.x * v.fwd.x + o.fwd.z * v.fwd.z < 0.8) continue;
+        best = Math.max(best, (1 - (ahead - 4) / 30) * (1 - side / 3.1));
       }
-      v.draft += (best - v.draft) * 0.3;
+      v.draft += (best - v.draft) * 0.3; if (!v.shotMode) continue;
+      // in a race two seconds in somebody's wake load a free burst
+      if (best > 0.12 && v.shotT <= 0 && v.slipReady <= 0) { v.slip += (0.1 / SHOT.slipCharge) * (0.75 + 0.6 * best); if (v.slip >= 1) { v.slip = 0; v.slipReady = SHOT.slipKeep; } } else v.slip = Math.max(0, v.slip - 0.06);
     }
   }
 

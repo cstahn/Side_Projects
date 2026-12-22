@@ -6,7 +6,7 @@ Pages were read on 21 December 2026. Apple changes them, so look again if months
 ## 1. The game is ready [L]
 - [ ] Every mode can be played from start to finish on a real iPhone
 - [ ] Every claim tag (`[M1]` to `[M4]`) in `docs/STORE-LISTING-v0.1.md` and `store/scenes.json` was checked in the real build, then removed (or the claim was removed)
-- [ ] The debug API (`window.__wl`) and FPS meter do no harm in the release build
+- [ ] The debug API (`window.__wl`) and performance meter do no harm in the release build
 - [ ] There is a credits screen with the licence notices: three.js (MIT), Rapier (Apache 2.0), Capacitor (MIT), Anton and Barlow Condensed (OFL), and every row of `docs/CREDITS-v0.1.md`
 - [ ] Works in Airplane Mode, from a fresh install
 - [ ] Looks right in **odd window shapes**: iPad windows, tall narrow windows, almost square (iPhone Duo inner screen is 951 x 669 points). Since iOS 27 the system may resize even landscape-only games ([Apple TN3192](https://developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key))

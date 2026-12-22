@@ -6,7 +6,7 @@ import type { LightHandle } from '../../core/contracts';
 import { Layer } from '../../core/contracts';
 import { clamp, damp, headingOf, smooth, wrapPi } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { alive, brand, chunksNear, floorAt, ghost, heft, isHero, isPlayer, leaderBut, rivalOf, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { alive, brand, chunksNear, floorAt, ghost, heft, isHero, isPlayer, leaderBut, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials } from '../art';
 import { Base } from './base';
 
@@ -16,14 +16,14 @@ interface Load { v: Vehicle; id: ActorId; t: number }
 export class SpinCycle extends Base {
   readonly id = 'spincycle' as const; override readonly tied = false;
   readonly pos: V3 = { x: 0, y: 0, z: 0 }; heading = 0; speed = 0; target: Vehicle | null = null; private targetId: ActorId = 0;
-  readonly loads: Load[] = []; private free = new Map<ActorId, number>(); private chunks: RAPIER.RigidBody[] = []; private tick = 0; private was: V3 = { x: 0, y: 0, z: 0 }; private tossed = 0; private done = -1; private k = 0;
+  readonly loads: Load[] = []; private free = new Map<ActorId, number>(); private chunks: RAPIER.RigidBody[] = []; private tick = 0; private was: V3 = { x: 0, y: 0, z: 0 }; private tossed = 0; private done = -1;
   private funnel: THREE.Mesh; private wash: THREE.Mesh; private suds: THREE.Mesh; private lamp: LightHandle; private dust = 0; private mark: THREE.Mesh; private caught = false; private hum = 0; private floor = 0;
   constructor(c: Ctx, v: Vehicle) {
     super(c, v); this.left = POWER.spincycle.seconds; const p = this.pos, f = v.fwd; p.x = v.pos.x + f.x * 10; p.z = v.pos.z + f.z * 10; p.y = this.floor = v.pos.y; Object.assign(this.was, p); this.heading = headingOf(v.vel.x || f.x, v.vel.z || f.z); if (v.speed < 4) this.heading = headingOf(f.x, f.z); this.speed = Math.max(T.min + 8, v.speed + 6);
     this.funnel = c.art.take('funnel'); this.wash = c.art.take('laundry'); this.suds = c.art.take('suds'); this.mark = c.art.take('mark'); dials(this.mark).uCol.value.set(POWER.spincycle.color); this.lamp = c.g.gfx.light(p, POWER.spincycle.color, 0.8, 15); c.g.audio.play('magnet', { pos: p, rate: 0.4 }); this.aim();
   }
   /** Who it wants. Racers first; on an empty road it goes shopping in traffic. */
-  private aim(): void { const { g } = this.c; let t = same(g, this.owner, this.ownerId) ? leaderBut(g, this.owner) : null; if (!t || t.wrecked || this.free.has(t.id)) { t = null; let best = 1e9; for (const o of g.vehicles.list) { if (o === this.owner || o.wrecked || this.free.has(o.id)) continue; const d = Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z), a = Math.abs(wrapPi(headingOf(o.pos.x - this.pos.x, o.pos.z - this.pos.z) - this.heading)), s = d * (1 + a) * (isHero(o) ? 0.4 : 1); if (d < 200 && s < best) { best = s; t = o; } } } this.target = t; this.targetId = t?.id ?? 0; void rivalOf; }
+  private aim(): void { const { g } = this.c; let t = same(g, this.owner, this.ownerId) ? leaderBut(g, this.owner) : null; if (!t || t.wrecked || this.free.has(t.id)) { t = null; let best = 1e9; for (const o of g.vehicles.list) { if (o === this.owner || o.wrecked || this.free.has(o.id)) continue; const d = Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z), a = Math.abs(wrapPi(headingOf(o.pos.x - this.pos.x, o.pos.z - this.pos.z) - this.heading)), s = d * (1 + a) * (isHero(o) ? 0.4 : 1); if (d < 200 && s < best) { best = s; t = o; } } } this.target = t; this.targetId = t?.id ?? 0; }
   fixed(dt: number): void {
     this.clock(dt); const { g } = this.c, p = this.pos; this.tick++; Object.assign(this.was, p); if (this.left <= 0 && this.done < 0) this.done = 0;
     if (this.done >= 0) { this.done += dt; if (this.done > 0.9) { this.over = 'done'; return; } }
@@ -57,7 +57,7 @@ export class SpinCycle extends Base {
     if (!hero && !v.wrecked) g.vehicles.wreck(v, this.ownerId, 'powerup', 1.4); this.c.pay(this.ownerId, hero ? 'TUMBLE DRIED' : this.tossed > 1 ? `RINSE AND REPEAT x${this.tossed}` : 'RINSED', hero ? 700 : 110, v.pos);
   }
   draw(dt: number, alpha: number): void {
-    const { g } = this.c, w = this.was, p = this.pos, x = w.x + (p.x - w.x) * alpha, y = w.y + (p.y - w.y) * alpha, z = w.z + (p.z - w.z) * alpha, open = smooth(0, 0.5, this.t) * (this.done >= 0 ? 1 - smooth(0.1, 0.9, this.done) : 1); this.k = open;
+    const { g } = this.c, w = this.was, p = this.pos, x = w.x + (p.x - w.x) * alpha, y = w.y + (p.y - w.y) * alpha, z = w.z + (p.z - w.z) * alpha, open = smooth(0, 0.5, this.t) * (this.done >= 0 ? 1 - smooth(0.1, 0.9, this.done) : 1);
     const s = 0.25 + 0.75 * open; this.funnel.position.set(x, y - 0.1, z); this.funnel.scale.set(s, s, s); dials(this.funnel).uK.value = open; this.wash.position.set(x, y, z); this.wash.rotation.set(0, -this.t * 6.5, 0); this.wash.scale.setScalar(s); this.suds.position.set(x, y, z); dials(this.suds).uK.value = open; this.lamp.pos.x = x; this.lamp.pos.y = y + 2.5; this.lamp.pos.z = z; this.lamp.intensity = 0.8 * open;
     if ((this.dust -= dt) <= 0) { this.dust = 0.07; g.fx.burst('dust', { x, y: y + 0.2, z }, { power: 1.1, count: 4, size: 1.6 }); if (Math.random() < 0.3) g.fx.burst('papers', { x, y: y + 1, z }, { power: 1, count: 2 }); }
     const t = this.target; if (t && this.done < 0 && isHero(t)) { this.mark.position.set(t.prevPos.x + (t.pos.x - t.prevPos.x) * alpha, t.pos.y + 0.12, t.prevPos.z + (t.pos.z - t.prevPos.z) * alpha); this.mark.scale.setScalar(4.2); this.mark.visible = true; } else this.mark.visible = false;

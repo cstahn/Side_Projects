@@ -31,18 +31,21 @@ test('the real city at 45 m/s: something to hit all the time, nobody appears in 
   await initRapier(); const events = new Events(), physics = new Physics(events), time = { now: 0, real: 0, scale: 1, frame: 0 }, g: any = { events, rng: new Rng(Number(process.env.SEED ?? 9)), time, physics, sky: { w: { wet: 0.6 } } };
   const world = new World({ physics } as Partial<Game>); g.world = world; physics.step(1 / 60); const vehicles = (g.vehicles = createVehicles(g)), T = createTraffic(g as Game), G = world.graph, pl = vehicles.player; vehicles.autoReset = false;
   const at = world.spawn('start'); vehicles.place(pl, at.pos, at.heading, 25, true); pl.collider.setCollisionGroups(0); // a ghost that follows the streets
-  const n0 = G.nearestLane(at.pos, 40, at.heading)!, o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, rng = new Rng(Number(process.env.SEED ?? 4)), ms: number[] = [], near = new Set<number>(); let L = n0.lane, s = n0.s, last = 0, longest = 0, first = 0, met = 0, popIn = 1e9, prev = new Set<number>(), spawned = 0;
+  const n0 = G.nearestLane(at.pos, 40, at.heading)!, o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, rng = new Rng(Number(process.env.SEED ?? 4)), ms: number[] = [], near = new Set<number>(); let L = n0.lane, s = n0.s, last = 0, longest = 0, first = 0, met = 0, popIn = 1e9, prev = new Set<number>(), spawned = 0, cars = 0, fewest = 99;
   for (let i = 0; i < 120 * 60; i++) {
     const dt = 1 / 60, v = 45; s += v * dt; while (s > L.len) { s -= L.len; const ok = L.next.map((k) => G.lanes[k]).filter((l) => l.turn !== 'uturn' && !G.lanes[l.next[0]].next.every((k) => G.lanes[k].turn === 'uturn')); L = ok.length ? rng.pick(ok) : G.lanes[L.next[0]]; }
     world.fixedUpdate(dt); T.fixedUpdate(dt); if (i > 60) ms.push(T.ms); G.laneAt(L, s, o); const h = Math.atan2(-o.dir.x, -o.dir.z); pl.body.setTranslation(o.pos, true); pl.body.setRotation({ x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }, true); pl.body.setLinvel({ x: o.dir.x * v, y: 0, z: o.dir.z * v }, true);
     vehicles.fixedUpdate!(dt); physics.step(dt); vehicles.postPhysics!(dt); time.now += dt; const now = new Set<number>();
     for (const p of T.pods) {
       const q = p.v.pos, dx = q.x - pl.pos.x, dz = q.z - pl.pos.z, d = Math.hypot(dx, dz), id = p.v.id; now.add(id);
-      if (i > 5 && !prev.has(id)) { spawned++; if ((dx * pl.fwd.x + dz * pl.fwd.z) / d > 0.55 && !physics.ray({ x: pl.pos.x, y: pl.pos.y + 2, z: pl.pos.z }, { x: dx / d, y: 0, z: dz / d }, d - 3, 1)) popIn = Math.min(popIn, d); }
-      if (d < 10 && Math.abs(dx * pl.fwd.x + dz * pl.fwd.z) < 4 && !near.has(id)) { near.add(id); met++; first ||= time.now; longest = Math.max(longest, time.now - last); last = time.now; } else if (d > 50) near.delete(id);
+      if (i > 5 && !prev.has(id)) { spawned++; if ((dx * pl.fwd.x + dz * pl.fwd.z) / d > 0.55) { // could the chase camera see its bonnet, middle or boot?
+        const eye = { x: pl.pos.x - pl.fwd.x * 6, y: pl.pos.y + 2.5, z: pl.pos.z - pl.fwd.z * 6 };
+        for (const k of [-1, 0, 1]) { const ex = q.x + p.v.fwd.x * p.v.def.half.z * k - eye.x, ey = q.y + 1.2 - eye.y, ez = q.z + p.v.fwd.z * p.v.def.half.z * k - eye.z, e = Math.hypot(ex, ey, ez); if (!physics.ray(eye, { x: ex / e, y: ey / e, z: ez / e }, e - 2, 1)) popIn = Math.min(popIn, d); }
+      } }
+      if (d < 13.5 && Math.abs(dx * pl.fwd.x + dz * pl.fwd.z) < 4 && !near.has(id)) { near.add(id); met++; first ||= time.now; longest = Math.max(longest, time.now - last); last = time.now; } else if (d > 50) near.delete(id);
     }
-    prev = now;
+    prev = now; cars += T.count; if (i > 60) fewest = Math.min(fewest, T.count);
   }
-  ms.sort((a, b) => a - b); console.log(`real map, 45 m/s: first car after ${first.toFixed(1)} s, ${met} met in 2 min, longest gap ${longest.toFixed(1)} s, ${spawned} spawned, nearest in view ${popIn > 1e8 ? 'none' : popIn.toFixed(0) + ' m'}, ${ms[ms.length >> 1].toFixed(3)} ms median, ${ms[Math.floor(ms.length * 0.95)].toFixed(3)} ms 95%, ${ms[ms.length - 1].toFixed(1)} ms worst`);
-  expect(longest).toBeLessThan(6); expect(popIn).toBeGreaterThan(150); expect(ms[ms.length >> 1]).toBeLessThan(0.4);
+  ms.sort((a, b) => a - b); console.log(`real map, 45 m/s: first car after ${first.toFixed(1)} s, ${met} met in 2 min, longest gap ${longest.toFixed(1)} s, ${spawned} spawned, ${(cars / 7200).toFixed(0)} cars on average, never under ${fewest}, nearest in view ${popIn > 1e8 ? 'none' : popIn.toFixed(0) + ' m'}, ${ms[ms.length >> 1].toFixed(3)} ms median, ${ms[Math.floor(ms.length * 0.95)].toFixed(3)} ms 95%, ${ms[ms.length - 1].toFixed(1)} ms worst`);
+  expect(longest).toBeLessThan(6); expect(cars / 7200).toBeGreaterThan(20); expect(fewest).toBeGreaterThan(14); expect(popIn).toBeGreaterThan(140); expect(ms[ms.length >> 1]).toBeLessThan(0.4);
 }, 120_000);

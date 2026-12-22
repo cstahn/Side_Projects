@@ -1,0 +1,95 @@
+/**
+ * RACES: the list of everything that can be raced, and the course maker.
+ *  - DOWNTOWN: our own, drawn for the 3 x 3 blocks that exist today; they keep working when the map grows round them.
+ *  - every district hands over its own in `world.data.races`. The old menu rows (race-rust, race-candy ...) show the district's 1st and 2nd race
+ *    as soon as it has them, and something made up from its streets until then.
+ *  - `cityRace` invents sprints, scrambles and loops across the whole map through named landmarks. Same map, same seed: same race.
+ */
+import type { IWorld } from '../core/contracts';
+import type { V3 } from '../core/types';
+import type { Landmark, RaceDef } from '../world/districts/data';
+import type { RivalKey } from '../rivals/drivers';
+import { Rng } from '../core/rng';
+import { wrapPi } from '../core/math';
+import { navOf, type Edge, type Nav } from '../rivals/nav';
+import { EVENTS, type EventDef } from './events';
+
+const E = -Math.PI / 2, W = Math.PI / 2;
+const base = { district: 'glasshouse' as const, laps: 1, rivals: 6, traffic: 0.6, hour: 0, weather: 'clear' as const };
+export const DOWNTOWN: readonly RaceDef[] = [
+  { ...base, id: 'race-glass', name: 'Glass Half Empty', blurb: 'Three laps of expensive windows.', type: 'circuit', laps: 3, level: 1, rivals: 5, traffic: 0.45, hour: 23.5, start: { x: 0, z: 52, heading: 0 },
+    checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: 0, z: 52, name: 'Meridian Avenue' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
+  { ...base, id: 'race-glass2', name: 'Corner Office', blurb: 'Tight, tall and full of glass.', type: 'circuit', laps: 3, level: 9, traffic: 0.7, hour: 2, weather: 'cloudy', later: { at: 35, weather: 'rain' }, pursuit: 1, start: { x: -62, z: 111, heading: E },
+    checkpoints: [{ x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -116, name: 'North Beacon' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -62, z: 111, name: 'Canal Row' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
+  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Seven corners. Pick your own order.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 0.5, start: { x: 0, z: 158, heading: 0 },
+    checkpoints: [{ x: 144, z: -116, name: 'North Beacon' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -50, z: -66, name: 'Fountain' }, { x: 94, z: -58, name: 'Building Site' }, { x: 0, z: 0, name: 'Four Ways' }] },
+  { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'One end of town to the other. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -186, z: 17, heading: E - 0.06 },
+    checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 60, z: -2, name: 'Lumen Street' }] },
+  { ...base, id: 'race-tow', name: 'Overdue Payment', blurb: 'The recovery trucks are racing too. For you.', type: 'circuit', laps: 2, level: 6, rivals: 5, traffic: 0.7, hour: 3, pursuit: 2, start: { x: 66, z: -113, heading: W },
+    checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 66, z: -113, name: 'Halogen Street' }] },
+];
+
+// ------------------------------------------------------------------ the course maker
+interface Place { name: string; pos: V3; edge: number; s: number }
+/** Named places on real roads. When the map has too few, crossings get names from their streets. */
+export function placesOf(world: Pick<IWorld, 'data'>, nav: Nav): Place[] {
+  const out: Place[] = [], add = (name: string, x: number, z: number, y?: number) => { const s = nav.snap({ x, y: y ?? 0, z }, undefined, 45, true) ?? (y === undefined ? near(nav, x, z) : null); if (!s) return; const e = nav.edges[s.edge], p = nav.pointAt(e, s.s, { x: 0, y: 0, z: 0 }); if (out.some((q) => Math.hypot(q.pos.x - p.x, q.pos.z - p.z) < 70)) return; out.push({ name, pos: p, edge: s.edge, s: s.s }); };
+  for (const l of (world.data?.landmarks ?? []) as Landmark[]) if (!l.secret) add(l.name, l.at.x, l.at.z, l.at.y);
+  if (out.length < 9) for (const n of nav.nodes) { const names = new Set(n.out.map((i) => nav.edges[i]).filter((e) => !e.cut).map((e) => e.name.replace(/ (Avenue|Street|Road|Row|Drive|Lane)$/, ''))); if (names.size >= 2) add([...names].slice(0, 2).join(' & '), n.x, n.z, n.y); } return out;
+}
+const near = (nav: Nav, x: number, z: number) => { let b = null as ReturnType<Nav['snap']>, bd = 45; for (const e of nav.edges) { if (e.cut) continue; for (let i = 0; i < e.pts.length; i++) { const d = Math.hypot(e.pts[i].x - x, e.pts[i].z - z); if (d < bd) { bd = d; b = { edge: e.id, s: e.cum[i], side: 0, dist: d }; } } } return b; };
+/** A straight bit of road for a grid, near a place, pointing where the race goes. */
+function gridAt(nav: Nav, p: Place, first: V3): { x: number; y: number; z: number; heading: number } {
+  let best: { e: Edge; s: number } | null = null, bs = Infinity; const to = nav.goal(first, 12);
+  for (const e of nav.edges) { if (e.cut || e.len < 74 || e.half < 6.5) continue; const s = Math.min(e.len - 12, Math.max(58, e.len * 0.6)), q = nav.pointAt(e, s, { x: 0, y: 0, z: 0 }), d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); if (d > 260) continue; let bend = 0; const h = nav.headingAt(e, s); for (let b = 8; b <= 54; b += 8) bend = Math.max(bend, Math.abs(wrapPi(nav.headingAt(e, Math.max(0, s - b)) - h))); const r = nav.find({ edge: e.id, s, side: 0, dist: 0 }, to, {}, Infinity), score = d / 60 + bend * 12 + (r ? r.time / 12 : 9); if (score < bs) { bs = score; best = { e, s }; } }
+  const e = best?.e ?? nav.edges[p.edge], s = best?.s ?? p.s, q = nav.pointAt(e, s, { x: 0, y: 0, z: 0 }); return { ...q, heading: nav.headingAt(e, s) };
+}
+export interface CityPlan { id: string; name: string; blurb: string; type: RaceDef['type']; seed: number; /** Wanted length in metres. */ length: number; level: number; pursuit?: RaceDef['pursuit']; hour?: number; weather?: RaceDef['weather']; later?: RaceDef['later']; /** Only this district's places. */ only?: string; laps?: number }
+/** Never throws; null when there are hardly any roads. */
+export function cityRace(world: IWorld, plan: CityPlan): RaceDef | null {
+  const nav = navOf(world as never); if (!nav) return null; let P = placesOf(world, nav); if (plan.only) { const mine = P.filter((p) => world.districtAt(p.pos.x, p.pos.z) === plan.only); if (mine.length >= 5) P = mine; } if (P.length < 4) return null; const rng = new Rng(plan.seed * 7919 + 13); rng.next();
+  const n = P.length, D = P.map((a) => { const g = nav.goal(a.pos, 12), F = nav.field(g); return P.map((b) => nav.distance(F, g, b.pos)); }), ok = (d: number) => d < 1e5, far = Math.max(...D.flat().filter(ok)); let pick: number[] = [];
+  if (plan.type === 'scramble') { // spread out over an area of the right size
+    const size = Math.min(far, plan.length / 3.2), c = Math.floor(rng.next() * n), pool = P.map((_, i) => i).filter((i) => ok(D[c][i]) && D[c][i] < size); pick = [c]; const want = Math.min(8, pool.length); while (pick.length < want) { let b = -1, bd = -1; for (const i of pool) { if (pick.includes(i)) continue; const d = Math.min(...pick.map((k) => D[i][k])) * (0.75 + rng.next() * 0.5); if (d > bd) { bd = d; b = i; } } if (b < 0) break; pick.push(b); } pick.push(pick.shift()!);
+  } else {
+    const loop = plan.type === 'circuit'; let best = -Infinity; // many random walks from place to place, the best one wins
+    for (let k = 0; k < 260; k++) {
+      const path = [Math.floor(rng.next() * n)]; let len = 0, turn = 0; const goal = plan.length * (0.85 + rng.next() * 0.3);
+      while (path.length < 12 && len < goal) { const a = path[path.length - 1], opts = P.map((_, i) => i).filter((i) => !path.includes(i) && ok(D[a][i]) && D[a][i] > 90 && D[a][i] < Math.max(260, plan.length / 3)); if (!opts.length) break; const b = opts[Math.floor(rng.next() * opts.length)]; if (path.length > 1) { const z = path[path.length - 2], h = Math.abs(wrapPi(Math.atan2(P[b].pos.x - P[a].pos.x, P[b].pos.z - P[a].pos.z) - Math.atan2(P[a].pos.x - P[z].pos.x, P[a].pos.z - P[z].pos.z))); if (h > 2.3) turn += 1.2; } len += D[a][b]; path.push(b); }
+      if (path.length < 4) continue; const back = D[path[path.length - 1]][path[0]], total = loop ? len + back : len, places = new Set(path.map((i) => world.districtAt(P[i].pos.x, P[i].pos.z))).size, score = -Math.abs(total - plan.length) / plan.length * 5 - turn + (loop ? -back / plan.length : (2 * back) / Math.min(far, plan.length)) + places * 0.5 + Math.min(path.length, 8) * 0.12; if (score > best) { best = score; pick = path; }
+    }
+    if (pick.length < 3) return null; const first = pick.shift()!; if (loop) pick.push(first); else { const g = gridAt(nav, P[first], P[pick[0]].pos); return done(plan, pick.map((i) => P[i]), g); } return done(plan, pick.map((i) => P[i]), gridAt(nav, P[first], P[pick[0]].pos));
+  }
+  return done(plan, pick.map((i) => P[i]), gridAt(nav, P[pick[pick.length - 1]], P[pick[0]].pos));
+}
+function done(p: CityPlan, places: Place[], start: { x: number; y: number; z: number; heading: number }): RaceDef { return { id: p.id, name: p.name, blurb: p.blurb, type: p.type, district: 'city', laps: p.type === 'circuit' ? p.laps ?? 2 : 1, start, checkpoints: places.map((q) => ({ x: q.pos.x, y: q.pos.y, z: q.pos.z, name: q.name })), rivals: 6, traffic: 0.7, pursuit: p.pursuit, hour: p.hour ?? 0, weather: p.weather ?? 'clear', later: p.later, level: p.level }; }
+
+/** Across the whole bay. They grow with the map: on the small one they are short. */
+export const CITY: readonly CityPlan[] = [
+  { id: 'city-1', name: 'Last Train Home', blurb: 'Straight across the bay. No timetable.', type: 'sprint', seed: 1, length: 3600, level: 2 },
+  { id: 'city-2', name: 'Lost Property', blurb: 'Eight places, any order, all of them far away.', type: 'scramble', seed: 5, length: 5200, level: 5 },
+  { id: 'city-3', name: 'Night Shift', blurb: 'Long, fast and watched by City Recovery.', type: 'sprint', seed: 8, length: 5200, level: 10, pursuit: 2, hour: 2.5, weather: 'drizzle' },
+  { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 4400, level: 14, hour: 1 },
+  { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Bring all three shots.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
+];
+/** What the old menu rows become while their district has no race of its own. */
+const STAND_IN: Record<string, Partial<CityPlan>> = {
+  'race-rust': { type: 'circuit', seed: 2, length: 1500, only: 'rustwater', laps: 3 }, 'race-rust2': { type: 'circuit', seed: 9, length: 1900, only: 'rustwater', laps: 3, pursuit: 1 }, 'race-candy': { type: 'sprint', seed: 3, length: 2600, only: 'candy' }, 'race-candy2': { type: 'scramble', seed: 12, length: 2600, only: 'candy' },
+  'race-red': { type: 'sprint', seed: 4, length: 3200, only: 'redrock' }, 'race-red2': { type: 'circuit', seed: 13, length: 2000, only: 'redrock', laps: 3 }, 'race-ring': { type: 'circuit', seed: 28, length: 6000, laps: 1, pursuit: 3 },
+};
+const ALL: RivalKey[] = ['nana', 'dex', 'moose', 'prudence', 'kid', 'accountant'];
+/** A race definition as an event the menu and the modes understand. */
+export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, goals: [30000 + 3000 * l, 60000 + 5000 * l, 90000 + 8000 * l], race: d, ...over }; }
+
+const lists = new WeakMap<object, { n: number; all: EventDef[]; byId: Map<string, EventDef> }>();
+/** Every race on this map, easiest first. Built once per map, 5 to 30 ms. */
+export function racesOf(world: IWorld): { all: readonly EventDef[]; byId: ReadonlyMap<string, EventDef> } {
+  const data = world.data?.races ?? [], had = lists.get(world.lanes); if (had && had.n === data.length) return had; const all: EventDef[] = [], used = new Set<string>(), put = (e: EventDef) => { if (used.has(e.id)) return; used.add(e.id); all.push(e); };
+  const down = new Map(DOWNTOWN.map((d) => [d.id, d])), left = data.slice(), home = (world as { roads?: { id: string }[] }).roads?.some((r) => r.id === 'meridian');
+  for (const e of EVENTS) { // rows the menu has always had
+    if (e.mode !== 'race') continue; const own = home ? down.get(e.id) : undefined, i = own ? -1 : left.findIndex((d) => d.id === e.id || (d.district === e.district && !down.has(e.id) && e.id !== 'race-ring')); let d: RaceDef | null | undefined = own; if (i >= 0) d = left.splice(i, 1)[0];
+    d ??= cityRace(world, { id: e.id, name: e.name, blurb: e.blurb, type: 'circuit', seed: 1, length: 1400, level: e.level, hour: e.hour, weather: e.weather, later: e.later, ...STAND_IN[e.id] }); if (d) put({ ...asEvent(d), id: e.id, name: i >= 0 ? d.name : e.name, blurb: i >= 0 ? d.blurb : e.blurb, level: e.level, goals: e.goals, district: e.district });
+  }
+  if (home) for (const d of DOWNTOWN) put(asEvent(d)); for (const d of left) put(asEvent(d)); for (const c of CITY) { const d = cityRace(world, c); if (d) put(asEvent(d)); }
+  all.sort((a, b) => a.level - b.level); const made = { n: data.length, all, byId: new Map(all.map((e) => [e.id, e])) }; lists.set(world.lanes, made); return made;
+}

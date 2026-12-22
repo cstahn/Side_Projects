@@ -25,13 +25,13 @@ const FRAG = /* glsl */`
     if(vK==${D.SKID}){ float n=texture2D(tPuff,vec2(vQ.x*.12+vS,vQ.y*.07+vS*3.)).b; float x=abs(vQ.x); float tread=.72+.28*smoothstep(.25,.5,abs(fract(x*2.5)-.5)); a=smoothstep(1.,.72,x)*(.45+.75*n)*tread*vA*min(1.,left*2.2)*(1.-vHz.a); a=min(a,.86); c=vec3(.004,.004,.007)*a; }
     else if(vK==${D.RING}){ if(r>1.) discard; float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.32+vS,.2+vT*.15)).b; float e=smoothstep(.70,.965,r)*smoothstep(1.,.97,r); c=vC*(e*e*e*(.35+1.7*n)+.10*smoothstep(.55,.95,r)*smoothstep(1.,.95,r)*n)*left*left*vA*(1.-vHz.a); }
     else if(vK==${D.DUSTRING}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.23+vS).b; a=smoothstep(.45,.88,r)*smoothstep(1.,.80,r)*smoothstep(.25,.85,n)*left*left*vA*.5; c=vC*min(vL,vec3(2.2))*a*.5; }
-    else if(vK==${D.SCORCH}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.21+vS).b, m=texture2D(tPuff,vQ*.47-vS).b; float e=smoothstep(1.,.25,r+(n-.5)*.9); a=e*.88*vA*min(1.,left*3.)*(1.-vHz.a); c=vec3(.006,.005,.008)*a; float hot=max(0.,1.-vT*7.); c+=vec3(3.2,.62,.07)*pow(m,5.)*e*3.2*hot*vA; }
+    else if(vK==${D.SCORCH}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.21+vS).b, m=texture2D(tPuff,vQ*.47-vS).b; float e=smoothstep(1.,.25,r+(n-.5)*.9); a=e*.88*vA*min(1.,left*3.)*(1.-vHz.a); c=vec3(.006,.005,.008)*a; float hot=max(0.,1.-vT*13.); c+=vec3(1.5,.27,.03)*pow(m,5.)*e*3.2*hot*vA; }
     else { if(r>1.) discard; float e=smoothstep(.55,.9,r)*smoothstep(1.,.9,r)+.5*smoothstep(.2,.45,r)*smoothstep(.6,.45,r); c=(vL*.35+vec3(.02,.025,.05))*e*left*vA; }
     if(a<.002&&max(c.r,max(c.g,c.b))<.002) discard; gl_FragColor=vec4(c,a);
   }`;
 
 export class Decals {
-  readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private a: THREE.InstancedBufferAttribute[] = []; private skid = 0; private fx = 0; private lo = 1e9; private hi = -1;
+  readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private a: THREE.InstancedBufferAttribute[] = []; private skid = 0; private fx = 0; private lo = 1e9; private hi = -1; private until = -1;
   constructor(readonly skids: number, readonly marks: number, private ground: (x: number, z: number) => number) {
     const n = skids + marks, g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     for (const [k, s] of [['iA', 4], ['iB', 4], ['iS', 4], ['iC', 4], ['iK', 2]] as const) { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * s), s); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); this.a.push(b); }
@@ -41,7 +41,7 @@ export class Decals {
   }
   private put(i: number, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, life: number, s0: number, s1: number, s2: number, s3: number, r: number, g: number, b: number, kind: number, k: number): void {
     const [A, B, S, C, K] = this.a, o = i * 4; let q = A.array as Float32Array; q[o] = x0; q[o + 1] = y0; q[o + 2] = z0; q[o + 3] = U.uTime.value; q = B.array as Float32Array; q[o] = x1; q[o + 1] = y1; q[o + 2] = z1; q[o + 3] = life; q = S.array as Float32Array; q[o] = s0; q[o + 1] = s1; q[o + 2] = s2; q[o + 3] = s3; q = C.array as Float32Array; q[o] = r; q[o + 1] = g; q[o + 2] = b; q[o + 3] = kind; q = K.array as Float32Array; q[i * 2] = k; q[i * 2 + 1] = Math.random();
-    if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i; this.mesh.visible = true;
+    if (i < this.lo) this.lo = i; if (i > this.hi) this.hi = i; this.mesh.visible = true; this.until = Math.max(this.until, U.uTime.value + life);
   }
   /** One piece of tyre mark between two wheel positions, with the half-width vectors at both ends. */
   tyre(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, ax: number, az: number, bx: number, bz: number, k: number): void { this.put(this.skid, x0, y0, z0, x1, y1, z1, 26, ax, az, bx, bz, 0, 0, 0, D.SKID, k); this.skid = (this.skid + 1) % this.skids; }
@@ -49,6 +49,8 @@ export class Decals {
   mark(kind: number, x: number, y: number, z: number, radius: number, life: number, r: number, g: number, b: number, k: number): void {
     const G = this.ground, c = (v: number): number => Math.max(-radius * .3, Math.min(radius * .3, v - y)); this.put(this.skids + this.fx, x, y, z, radius, 0, 0, life, c(G(x - radius, z - radius)), c(G(x + radius, z - radius)), c(G(x - radius, z + radius)), c(G(x + radius, z + radius)), r, g, b, kind, k); this.fx = (this.fx + 1) % this.marks;
   }
-  clear(): void { (this.a[4].array as Float32Array).fill(0); (this.a[0].array as Float32Array).fill(-1e6); this.lo = 0; this.hi = this.skids + this.marks - 1; this.skid = this.fx = 0; if (this.mesh) this.mesh.visible = false; }
-  flush(): void { if (this.hi < this.lo) return; for (const b of this.a) { b.clearUpdateRanges(); b.addUpdateRange(this.lo * b.itemSize, (this.hi - this.lo + 1) * b.itemSize); b.needsUpdate = true; } this.lo = 1e9; this.hi = -1; }
+  clear(): void { (this.a[4].array as Float32Array).fill(0); (this.a[0].array as Float32Array).fill(-1e6); this.lo = 0; this.hi = this.skids + this.marks - 1; this.skid = this.fx = 0; this.until = -1; if (this.mesh) this.mesh.visible = false; }
+  /** three empties the ranges itself after the upload. Do not do it here: while the mesh is hidden nothing is uploaded yet,
+   *  and a forgotten range would bring old marks back after a restart. */
+  flush(): void { if (U.uTime.value > this.until) this.mesh.visible = false; if (this.hi < this.lo) return; for (const b of this.a) { if (b.updateRanges.length > 12) { b.clearUpdateRanges(); b.addUpdateRange(0, b.array.length); } else b.addUpdateRange(this.lo * b.itemSize, (this.hi - this.lo + 1) * b.itemSize); b.needsUpdate = true; } this.lo = 1e9; this.hi = -1; }
 }

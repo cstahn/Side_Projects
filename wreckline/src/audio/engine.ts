@@ -76,7 +76,7 @@ export interface OtherCar { id: ActorId; pos: V3; vel: V3; rpm: number; load: nu
 /** Everything that hums: the player's car and what it does to the road and air, up to four other cars, and the weather. */
 export class Engines {
   private motor: Motor | null = null; private beds: Record<string, Bed>; private others: Other[] = [];
-  private gear = 1; private dip = 0; private spool = 0; private wasLoad = 0; private wasBoost = 0; private popAt = 0; private pops = 0; private wob = 0; private speedUp = 0; private skid = 0; private stale = 0;
+  private gear = 1; private dip = 0; private spool = 0; private wasLoad = 0; private wasBoost = 0; private popAt = 0; private popRest = 0; private pops = 0; private wob = 0; private speedUp = 0; private skid = 0; private stale = 0;
   /** Slow motion pitch. */ warp = 1;
   /** Extra one-shots (gear clunk, backfire, blow-off) go through the effect mixer. */
   onShot: (name: string, vol: number, rate: number) => void = () => {};
@@ -98,11 +98,11 @@ export class Engines {
     if (!s || !m) { m?.set(0.05, 0, 0, 1, 800, 0.12); for (const k of ['skid', 'skid_low', 'skid_wet', 'scrape', 'boost', 'turbo', 'wind']) B[k].set(0, 1, 18000, 0.12); this.spool = 0; this.wasLoad = 0; this.wasBoost = 0; return; }
     const v = V[m.base], w = this.warp, rpm = clamp(s.rpm, 0, 1.08), load = clamp01(s.load), boost = clamp01(s.boost), now = this.ctx.currentTime;
     // gear change: a short hole in the sound, a clunk, and unburnt fuel when it was working hard
-    if (s.gear !== this.gear) { const up = s.gear > this.gear; this.gear = s.gear; this.dip = up ? 1 : 0.5; if (s.gear > 0) this.onShot('gear', up ? 1 : 0.7, 1); if (up && this.wasLoad > 0.6 && Math.random() < v.pops * 0.6) { this.pops = 1; this.popAt = now + 0.05; } if (up && this.spool > 0.6 && v.blow) this.onShot('blowoff', 0.55 * v.blow, 1.1); }
+    if (s.gear !== this.gear) { const up = s.gear > this.gear; this.gear = s.gear; this.dip = up ? 1 : 0.5; if (s.gear > 0 && (up || this.dip === 0.5 && load > 0.3)) this.onShot('gear', up ? 1 : 0.7, 1); if (up && this.wasLoad > 0.6 && now > this.popRest && Math.random() < v.pops * 0.35) { this.pops = 1; this.popAt = now + 0.05; this.popRest = now + 2.5; } if (up && this.spool > 0.6 && v.blow) this.onShot('blowoff', 0.55 * v.blow, 1.1); }
     this.dip = damp(this.dip, 0, 13, dt);
-    const lift = this.wasLoad > 0.55 && load < 0.25; if (lift) { this.wasLoad = load; if (rpm > 0.55 && Math.random() < v.pops) { this.pops = 1 + Math.floor(Math.random() * 3 * v.pops + rpm); this.popAt = now + 0.09; } if (this.spool > 0.5 && v.blow) this.onShot('blowoff', v.blow * (0.5 + this.spool * 0.6), m.base === 'diesel' ? 0.75 : 1); }
+    const lift = this.wasLoad > 0.55 && load < 0.25; if (lift) { this.wasLoad = load; if (rpm > 0.55 && now > this.popRest && Math.random() < v.pops) { this.popRest = now + 2.5; this.pops = 1 + Math.floor(Math.random() * 3 * v.pops + rpm); this.popAt = now + 0.09; } if (this.spool > 0.5 && v.blow) this.onShot('blowoff', v.blow * (0.5 + this.spool * 0.6), m.base === 'diesel' ? 0.75 : 1); }
     else this.wasLoad = damp(this.wasLoad, load, load > this.wasLoad ? 20 : 4, dt);
-    if (this.wasBoost > 0.6 && boost < 0.3 && v.pops > 0.2) { this.pops = 2; this.popAt = now + 0.06; } this.wasBoost = boost;
+    if (this.wasBoost > 0.6 && boost < 0.3 && v.pops > 0.2 && now > this.popRest) { this.popRest = now + 2.5; this.pops = 2; this.popAt = now + 0.06; } this.wasBoost = boost;
     if (this.pops > 0 && now >= this.popAt) { this.pops--; this.popAt = now + 0.05 + Math.random() * 0.13; this.onShot('backfire', 0.5 + Math.random() * 0.6, 0.9 + Math.random() * 0.25); }
     this.spool = damp(this.spool, clamp01(load * smooth(0.18, 0.75, rpm) + boost * 0.3), load > 0.4 ? 1.9 : 4.5, dt);
     this.wob += dt * (5 + rpm * 9); const shake = 1 + (Math.sin(this.wob * 6.1) + Math.sin(this.wob * 9.7 + 1)) * (0.004 + 0.006 * (1 - rpm)) + boost * 0.012 * Math.sin(this.wob * 23); // no engine turns perfectly evenly

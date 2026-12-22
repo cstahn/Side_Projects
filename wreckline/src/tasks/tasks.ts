@@ -4,7 +4,7 @@
  *   const tasks = createTasks(g);        // in the system list after powerups, before vehicles (jobs write v.input)
  *   tasks.offer('cargo')                 // start one now (tests, debug); offer() lets the director choose. Does nothing while one is running.
  *   tasks.cancel()                       // stop quietly and remove everything
- *   tasks.collect.register([...])        // billboards, gates and big jumps, see collect.ts. `world.collectibles` is picked up by itself.
+ *   tasks.collect.register([...])        // billboards, gates and big jumps, see collect.ts. `world.data.collectibles` is picked up by itself.
  *
  * Ids: runaway, cargo, repo, roadboss, domino, showtime, bowling, lightsout.
  * Sends taskStart, taskEnd, toast and record. The winner's points go through score.action('task'), scrap and notoriety straight into the save.
@@ -30,7 +30,7 @@ import { Blackout, LightsOut } from './lightsout';
 export const TASK_IDS = ['runaway', 'cargo', 'repo', 'roadboss', 'domino', 'showtime', 'bowling', 'lightsout'] as const;
 export type TaskId = (typeof TASK_IDS)[number];
 /** Seconds between the end of one task and the offer of the next. */
-export const PACE = { first: [14, 22], roam: [45, 75], firstRace: [38, 52], race: [85, 130], retry: 2.5, patience: 20, memory: 3 } as const;
+export const PACE = { first: [14, 22], roam: [45, 75], firstRace: [38, 52], race: [85, 130], retry: 2.5, patience: 11, memory: 3 } as const;
 export const PAY = { points: 1800, perSkill: 1800, scrap: 35, scrapSkill: 35, fame: 160, boost: 0.6, mayhem: 0.5 } as const;
 
 export interface Tasks extends ITasks {
@@ -42,6 +42,7 @@ interface Leaving { v: Vehicle; id: number; driver: LaneDriver | null; t: number
 
 class TaskSystem implements Tasks, Kit {
   readonly id = 'tasks'; enabled = true;
+  /** Others who want to draw with the same toolbox (pursuit trucks in races). */ readonly guests: ((G: Gear, alpha: number) => void)[] = [];
   readonly gear: Gear; readonly trail = new Trail(); readonly collect: Collect; readonly scrap: Scrap;
   private jobs: Job[]; private job: Job | null = null; private owned = new Map<Vehicle, number>(); private leaving: Leaving[] = [];
   private wait = 18; private overdue = 0; private skills: Record<string, number> = {}; private log: string[] = []; private plays = new Map<string, number>(); private serial = 0; private bored = 0;
@@ -98,12 +99,12 @@ class TaskSystem implements Tasks, Kit {
   }
   /** After every system has set its values for this frame. */
   update(dt: number, realDt: number, alpha: number): void {
-    const G = this.gear; if (!G.on) return; G.begin(); if (this.g.playing) { this.job?.draw(alpha, dt); this.scrap.draw(G); } G.end(); this.blackout.update(this.g, realDt);
+    const G = this.gear; if (!G.on) return; G.begin(); if (this.g.playing) { this.job?.draw(alpha, dt); this.scrap.draw(G); for (const f of this.guests) f(G, alpha); } G.end(); this.blackout.update(this.g, realDt);
   }
   private allowed(): boolean { const m = this.g.modes?.view; if (!m) return true; return (m.mode === 'roam' || m.mode === 'race') && m.phase === 'play' && (m.timeLeft === null || m.timeLeft > 24); }
   /** Something bigger is going on: do not talk over it. */
   private busy(): boolean {
-    const g = this.g, v = g.vehicles.player, s = g.score; return v.wrecked || this.sinceReset < 3 || this.sinceBoom < 6 || g.time.scale < 0.85 || v.airTime > 0.3 || v.drifting || v.speed < 5 || !!g.setpieces?.armed || (s?.streak.count ?? 0) >= 2 && s.streak.timer > 5 || (s?.chain.active && s.chain.mult >= 5) || false;
+    const g = this.g, v = g.vehicles.player, s = g.score; return v.wrecked || this.sinceReset < 3 || this.sinceBoom < 6 || g.time.scale < 0.85 || v.airTime > 0.3 || v.drifting || v.speed < 5 || !!g.setpieces?.armed || (s?.streak.count ?? 0) >= 2 && s.streak.timer > 5 || (s?.chain.active && s.chain.mult >= 9) || false;
   }
   private gap(): number { const r = this.race, [a, b] = this.first ? (r ? PACE.firstRace : PACE.first) : r ? PACE.race : PACE.roam; return this.g.rng.range(a, b) * (this.bored >= 2 ? 1.4 : 1); }
 

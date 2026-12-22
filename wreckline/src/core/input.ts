@@ -2,8 +2,8 @@ import type { Game, IInput, InputAction } from './contracts';
 import type { DriveInput } from './types';
 import { approach, clamp } from './math';
 
-const KEYS: Record<string, InputAction> = { KeyQ: 'bank', Enter: 'bank', KeyE: 'mayhem', KeyF: 'powerup', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyH: 'horn', KeyX: 'detonate' };
-const PADS: [number, InputAction][] = [[3, 'bank'], [5, 'mayhem'], [4, 'powerup'], [8, 'reset'], [9, 'pause'], [10, 'horn'], [11, 'camera']];
+const KEYS: Record<string, InputAction> = { KeyQ: 'bank', Enter: 'bank', KeyE: 'mayhem', KeyF: 'powerup', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyH: 'flash', KeyL: 'flash', KeyX: 'detonate' };
+const PADS: [number, InputAction][] = [[3, 'bank'], [5, 'mayhem'], [4, 'powerup'], [8, 'reset'], [9, 'pause'], [10, 'flash'], [11, 'camera']];
 const GAME_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', ...Object.keys(KEYS)]);
 
 /** Merges keyboard, gamepad and touch into one DriveInput. The bot replaces it through `override`. */

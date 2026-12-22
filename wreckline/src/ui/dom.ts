@@ -107,3 +107,31 @@ export function anim(e: Element, frames: Keyframe[], ms: number, easing = 'cubic
   return e.animate(frames, { duration: calm() ? Math.min(ms, 120) : ms, easing, fill, delay });
 }
 export const punch = (e: Element, k = 1.35, ms = 240) => anim(e, [{ transform: `scale(${k})` }, { transform: 'scale(1)' }], ms);
+/**
+ * A till: every digit is a strip of 0 to 9 that rolls past a window, the next one is dragged along when the one below passes nine.
+ * Only transforms are written while it runs; a column appears once, when the number gets longer.
+ */
+export class Till {
+  readonly root: HTMLElement;
+  private cols: { box: HTMLElement; strip: HTMLElement; y: number; on: boolean }[] = []; private seps: { e: HTMLElement; on: boolean }[] = []; private v = -1;
+  constructor(cls: string, private max = 8, sign = '$') {
+    this.root = el('span', 'till ' + cls); const parts: HTMLElement[] = [];
+    for (let i = 0; i < max; i++) {
+      const strip = el('span', 'till-c'); for (let d = 0; d <= 10; d++) strip.append(el('i', '', String(d % 10)));
+      const box = el('i', 'till-b off', strip); parts.push(box); this.cols.push({ box, strip, y: -1, on: false });
+      if (i % 3 === 2 && i < max - 1) { const e = el('i', 'till-p off', ','); parts.push(e); this.seps.push({ e, on: false }); }
+    }
+    this.root.append(el('i', 'till-s', sign), ...parts.reverse()); this.set(0);
+  }
+  /** Fractions roll: set(1234.5) shows the last digit half way between 4 and 5. */
+  set(n: number): void {
+    n = Math.max(0, n); if (Math.abs(n - this.v) < 0.02) return; this.v = n;
+    let whole = Math.floor(n), carry = n - whole; const len = Math.max(1, String(whole).length);
+    for (let i = 0; i < this.max; i++) {
+      const c = this.cols[i], d = whole % 10, on = i < len; whole = Math.floor(whole / 10);
+      if (on !== c.on) { c.on = on; c.box.classList.toggle('off', !on); if (i % 3 === 0 && i > 0) { const s = this.seps[i / 3 - 1]; if (s && s.on !== on) { s.on = on; s.e.classList.toggle('off', !on); } } }
+      const y = Math.round((d + carry) * 50) / 50; if (on && y !== c.y) { c.y = y; c.strip.style.transform = `translateY(${((-y * 100) / 11).toFixed(2)}%)`; }
+      carry = d === 9 ? carry : 0;
+    }
+  }
+}

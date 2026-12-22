@@ -2,7 +2,7 @@
   "help": [
     "Sizes are Apple's, read on 21 December 2026: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/",
     "devices: w,h = exact pixels; dpr = pixel ratio (w/dpr must be whole); text = caption size factor; inset = space for the camera cut-out.",
-    "scenes: setup = JS lines run in order (window.__wl is the debug API, src/debug/api.ts); until = fast-forward without drawing while 'when' is false, s = __wl.state(), max = game seconds; then = JS after that, use __wl.step(n) so the last frame is drawn; caption = top-left, top-right, bottom-left or bottom-right; accent = a name from 'accents'.",
+    "scenes: setup = JS lines run in order (window.__wl is the debug API, src/debug/api.ts); until = fast-forward without drawing while 'when' is false, s = __wl.state(), max = game seconds; then = JS after that, use __wl.step(n) so the last frame is drawn; caption = top-left, top-right, bottom-left or bottom-right; accent = a name from 'accents'; hide = CSS selectors of interface parts that would sit under the caption, for example a hint box or the timer.",
     "verify = the milestone that makes the caption true. Delete it only after seeing it in the game. --release refuses scenes that still have one.",
     "Set-piece names below are found by a word in their id, because the ids were not final when this was written."
   ],

@@ -32,7 +32,7 @@ def asphalt():
     L = []
     for s, a, n, w in (((84, 16), 1.52, 62, 3.6), ((210, 226), .10, 40, 3.2), ((402, 180), 1.7, 24, 2.8)):     # one long, one across, one short branch
         p = wander(r, s, a, n, 7, .05); L.append((p, w, 1.0)); k = p[n * 2 // 3]; L.append((wander(r, k, a + r.choice((-1, 1)) * .8, n // 5, 6, .12), w * .8, 1.0))
-    _, tar = strokes(N, N, L); tar = sat(np.maximum(warp(tar, fbm(8, 6, 60, 1) * .8, fbm(9, 6, 60, 1) * .8), seam * .8))
+    _, tar = strokes(N, N, L); tar = sat(np.maximum(warp(tar, fbm(8, 6, 60, 1) * .8, fbm(9, 6, 60, 1) * .8), seam * .38))
     ck = cracks(21, 11, 2.0, wob=9) * ss(-.4, .5, fbm(22, 1, 6, 1)); ck2 = cracks(24, 90, 1.7, wob=4) * ss(.7, 1.4, fbm(25, 1, 5, 1))
     ck = np.maximum(ck, ck2 * .8)
     R = R * (1 - .42 * ck); R = mix(R, .30 + g * .012, tar); G = np.maximum(G, tar)

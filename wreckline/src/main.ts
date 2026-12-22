@@ -1,10 +1,18 @@
+import '@fontsource/anton/latin-400.css';
 import { WreckGame } from './game';
 import { installDebug } from './debug/api';
+import { startBackup } from './core/native';
 import './style.css';
 
 declare const __VERSION__: string;
 (window as any).__ready = false;
-const canvas = document.getElementById('view') as HTMLCanvasElement, boot = document.getElementById('boot')!, bar = document.getElementById('bar')!, g = new WreckGame();
-g.init(canvas, (p) => { bar.style.transform = `scaleX(${p})`; }).then(() => {
-  installDebug(g); g.toMenu(); g.ui.show('title'); g.start(); requestAnimationFrame(() => { boot.classList.add('gone'); setTimeout(() => boot.remove(), 500); (window as any).__ready = true; }); console.info(`WRECKLINE ${__VERSION__}`);
-}).catch((e) => { console.error(e); const m = document.getElementById('msg')!; m.textContent = 'Something broke while loading: ' + (e?.message ?? e); (window as any).__ready = true; throw e; });
+const el = (id: string) => document.getElementById(id)!, boot = el('boot'), bar = el('bar');
+void document.fonts?.load('44px Anton').finally(() => boot.classList.add('type')); // no jump from a stand-in font
+
+async function start(): Promise<void> {
+  await startBackup(); // before anything reads a save
+  const g = new WreckGame(); await g.init(el('view') as HTMLCanvasElement, (p) => { bar.style.transform = `scaleX(${p})`; });
+  installDebug(g); g.toMenu(); g.ui.show('title'); g.start(); console.info(`WRECKLINE ${__VERSION__}`);
+  requestAnimationFrame(() => { boot.classList.add('gone'); setTimeout(() => boot.remove(), 500); (window as any).__ready = true; });
+}
+start().catch((e) => { console.error(e); el('msg').textContent = 'Something broke while loading: ' + (e?.message ?? e); (window as any).__ready = true; throw e; });

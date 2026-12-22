@@ -13,6 +13,7 @@ import type { ModeId, V3, Vehicle } from '../core/types';
 import { applyRun, rewardFor } from '../tasks/economy';
 import { clamp, lerp } from '../core/math';
 import { eventById, FREE, pickEvent, RUSH, type EventDef } from './events';
+import { crashEvent } from './crash/event';
 import { Honour } from './honour';
 import { RoadRecords } from './records';
 import { headline, Voice, type Cue, type Tone } from './voice';
@@ -20,7 +21,10 @@ import { Race } from './race';
 import { Arena } from './arena';
 import { PileUp } from './pileup';
 import { Roam } from './roam';
-import { Gates } from './gates';
+import { Columns } from './columns';
+import { Challenge, type StartLine } from './challenge';
+import { Burnout, LAUNCH, type Start } from './nitro';
+import { racesOf } from './races';
 
 export interface Spot { pos: V3; heading: number; speed: number }
 export interface Rules {
@@ -29,7 +33,7 @@ export interface Rules {
   begin(e: EventDef, again: boolean): void;
   /** Lights out. `launch` = speed the player's start earned. */ go?(launch: number): void;
   step(dt: number): void;
-  /** Once per frame while the run lives. */ frame?(realDt: number): void;
+  /** Once per frame while the run lives. */ frame?(realDt: number, alpha: number, dt: number): void;
   /** The flag has dropped: bank, wave, let go. */ flag?(): void;
   result(r: RunResult): void;
   clear(): void;
@@ -37,8 +41,6 @@ export interface Rules {
   /** Seconds a wreck is shown before that happens by itself. Infinity = never. */ readonly wreckShow: number;
 }
 
-/** Boost pressed this close to GO is a perfect start. Seconds before and after. */
-export const PERFECT = { early: 0.3, late: 0.2, good: 0.55 } as const;
 const INTRO = 2.1, COUNT = 3, QUICK = 1.45; // QUICK: how much faster the lights run on a restart
 const blankView = (): ModeView => ({ mode: 'roam', title: '', phase: 'results', countdown: 0, timeLeft: null, timeUsed: 0, lap: 0, laps: 0, place: 0, racers: 1, standings: [], objective: '' });
 interface Held { v: Vehicle; x: number; z: number; boost: number; wait: number }
@@ -46,18 +48,19 @@ interface Held { v: Vehicle; x: number; z: number; boost: number; wait: number }
 export class Modes implements IModes {
   readonly id = 'modes'; readonly view: ModeView = blankView(); result: RunResult | null = null;
   event: EventDef = eventById(RUSH)!;
-  readonly voice: Voice; readonly records: RoadRecords; readonly honour: Honour; readonly gates: Gates;
+  readonly voice: Voice; readonly records: RoadRecords; readonly honour: Honour; readonly columns: Columns; readonly challenge: Challenge; readonly burnout = new Burnout();
   /** What the player did in this run. */ readonly tally = { wrecks: 0, smashes: 0, bestChain: 0 };
   /** A run is under way (it may be paused). */ live = false;
   /** This start interrupted free roam / came from a menu rather than from a retry. */ fromRoam = false; fromMenu = false;
-  /** How the last start went, for the HUD and tests. */ start_: 'none' | 'perfect' | 'good' | 'early' = 'none';
+  /** How the last start went, for the HUD and tests. */ start_: Start = 'none';
   private rules: Record<ModeId, Rules>; private cur: Rules; private held: Held[] = []; private heldN = 0;
   private t = 0; private rate = 1; private outT = 0; private seen = new Set<string>(); private opening: { cue: Cue; tone: Tone } | null = null; private turned = false; private hinted = false;
-  private boostRaw = false; private boostFrame = -1; private pressAt = -99; private goAt = -1; private launched = false; private shotOn = false; private zero: V3 = { x: 0, y: 0, z: 0 }; private tv: V3 = { x: 0, y: 0, z: 0 }; private puff = 0; private parkT = 0;
+  private boostRaw = false; private boostFrame = -1; private launched = false; private shotOn = false; private zero: V3 = { x: 0, y: 0, z: 0 }; private tv: V3 = { x: 0, y: 0, z: 0 }; private puff = 0; private parkT = 0;
 
+  readonly raceRules: Race;
   constructor(readonly g: Game) {
-    this.voice = new Voice(g); this.records = new RoadRecords(g); this.honour = new Honour(g); this.gates = new Gates(g);
-    this.rules = { race: new Race(this), arena: new Arena(this), pileup: new PileUp(this), roam: new Roam(this) }; this.cur = this.rules.roam;
+    this.voice = new Voice(g); this.records = new RoadRecords(g); this.honour = new Honour(g); this.columns = new Columns(g); this.challenge = new Challenge(this); this.raceRules = new Race(this);
+    this.rules = { race: this.raceRules, arena: new Arena(this), pileup: new PileUp(this), roam: new Roam(this) }; this.cur = this.rules.roam;
     g.events.on('wreck', (e) => { if (this.live && e.by === 1 && e.victim.kind !== 'player') this.tally.wrecks++; });
     g.events.on('smash', (e) => { if (this.live && e.instigator === 1) this.tally.smashes++; });
     g.events.on('chainBank', (e) => { if (this.live) this.tally.bestChain = Math.max(this.tally.bestChain, e.total); });
@@ -65,23 +68,23 @@ export class Modes implements IModes {
 
   // ------------------------------------------------------------------ starting and stopping
   start(mode: ModeId, eventId?: string): void {
-    const g = this.g, v = this.view, e = pickEvent(mode, eventId), was = g.ui?.screen; this.reset(); this.fromMenu = was === 'title' || was === 'menu' || was === 'events';
-    const again = e === this.event && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.gates.hide(); this.cur = rules; this.event = e;
-    this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.pressAt = -99; this.goAt = -1; this.launched = true; this.boostRaw = true; this.outT = 0; this.shotOn = false;
-    v.mode = e.mode; v.title = e.name; v.countdown = 0; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = undefined; v.route = undefined;
+    const g = this.g, v = this.view, e = mode === 'pileup' ? crashEvent(eventId) : mode === 'race' ? this.raceEvent(eventId) : pickEvent(mode, eventId), was = g.ui?.screen; this.reset(); this.fromMenu = was === 'title' || was === 'menu' || was === 'events';
+    const again = e === this.event && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.columns.hide(); this.cur = rules; this.event = e;
+    this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.burnout.reset(); this.launched = true; this.boostRaw = true; this.outT = 0; this.shotOn = false;
+    v.mode = e.mode; v.title = e.name; v.countdown = 0; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = undefined; v.route = undefined; v.race = null;
     g.rivals.clear(); (g.vehicles as { autoReset?: boolean }).autoReset = false; // getting unstuck is the mode's business (respawn.ts): on the course, not on the nearest road
     g.tasks.enabled = !!e.jobs; g.traffic.setEnabled(true); g.traffic.density = e.traffic;
     // free roam keeps the night you left; everything else brings its own weather
     if (e.id !== FREE || !this.seen.has(FREE)) { g.sky.setHour(e.hour); g.sky.setWeather(e.weather, 0); }
     rules.begin(e, again); this.seen.add(e.id); this.live = true;
-    this.fromRoam = false; if (rules.grid) { this.launched = false; this.rate = again ? QUICK : 1; this.t = again ? 0 : INTRO; v.phase = again ? 'countdown' : 'intro'; v.countdown = COUNT; } else v.phase = 'play';
+    this.fromRoam = false; if (rules.grid) { this.launched = false; this.rate = again ? QUICK : 1; const quick = again || !!e.here; this.t = quick ? 0 : INTRO; v.phase = quick ? 'countdown' : 'intro'; v.countdown = COUNT; } else v.phase = 'play';
   }
   /** startRun() resets every system just before start(). A run that was still going is closed here, while its score can still be read. */
   reset(): void { if (!this.live) return; this.fromRoam = this.event.id === FREE; this.leave(); }
   /** Leaves the run without results (menu, or a restart half way). What was earned by breaking things is still paid. */
   stop(): void { if (this.live) this.leave(); this.view.phase = 'results'; }
   private leave(): void {
-    const g = this.g, T = this.tally, sec = this.view.timeUsed; this.live = false; this.records.leave(); this.cur.clear(); this.gates.hide(); g.tasks.enabled = false; g.ui?.hint(null);
+    const g = this.g, T = this.tally, sec = this.view.timeUsed; this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
     if (this.shotOn) { this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
     if (sec > 25 && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
       const r = this.blank(); r.scrap = Math.max(1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
@@ -89,6 +92,12 @@ export class Modes implements IModes {
     }
   }
   private blank(): RunResult { const T = this.tally; return { mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }
+  /** Every race on this map, easiest first: ours, those of the districts, and city races from the course maker. EventDef.race holds the checkpoints. */
+  get races(): readonly EventDef[] { return racesOf(this.g.world).all; }
+  /** Start lines for the map in free roam. */ get starts(): readonly StartLine[] { return this.challenge.starts; }
+  private raceEvent(id?: string): EventDef { const R = racesOf(this.g.world), d = this.challenge.event(id) ?? (id?.startsWith('duel-') ? this.challenge.event(this.challenge.arrange(id.slice(5) as never) ?? undefined) : undefined); return d ?? R.byId.get(id ?? '') ?? R.all[0]; }
+  /** After an event: back to free roam, at the spot where it was started or finished. */
+  driveOn(): void { const v = this.g.vehicles.player, h = Math.atan2(-v.fwd.x, -v.fwd.z); this.challenge.resume = { pos: { ...v.pos }, heading: h, speed: 20 }; this.g.startRun('roam', FREE); }
   /** Midnight Rush from wherever you are in free roam. */
   rush(): void { if (this.live && this.event.id === FREE) this.g.startRun('roam', RUSH); }
 
@@ -103,7 +112,7 @@ export class Modes implements IModes {
   get wreckShow(): number { return this.cur.wreckShow === Infinity ? Infinity : this.live && this.view.phase === 'play' ? this.cur.wreckShow : this.view.phase === 'outro' ? 1.4 : Infinity; }
   /** The run is decided. Slow motion, camera, honours; results follow by themselves. */
   flag(): void {
-    const g = this.g, v = this.view; if (v.phase !== 'play') return; v.phase = 'outro'; this.outT = 0; v.next = undefined; this.gates.hide(); g.tasks.cancel(); g.tasks.enabled = false; g.ui.hint(null);
+    const g = this.g, v = this.view; if (v.phase !== 'play') return; v.phase = 'outro'; this.outT = 0; v.next = undefined; v.route = undefined; this.columns.hide(); g.tasks.cancel(); g.tasks.enabled = false; g.ui.hint(null);
     g.score.bank(true); this.records.leave(); this.cur.flag?.();
   }
 
@@ -111,12 +120,12 @@ export class Modes implements IModes {
   fixedUpdate(dt: number): void {
     const g = this.g, v = this.view;
     if (!g.playing || !this.live) { this.honour.step(dt); return; }
-    if (this.opening) { const o = this.opening; this.opening = null; this.say(o.cue, o.tone); }
+    if (g.input.pressed('flash') || g.input.pressed('horn')) this.honk(); if (this.opening) { const o = this.opening; this.opening = null; this.say(o.cue, o.tone); }
     if (v.phase === 'intro') { this.pin(dt, 0); if ((this.t -= dt) <= 0 || g.input.pressed('confirm') || g.input.pressed('bank') || this.pressed()) this.lights(); return; }
     if (v.phase === 'countdown') { this.count(dt); return; }
     if (v.phase === 'outro') { if (this.honour.mode !== 'off') this.honour.step(dt); this.cur.step(dt); return; }
     if (v.phase !== 'play') return;
-    v.timeUsed += dt; if (this.heldN) this.pin(dt, v.timeUsed); if (!this.launched) this.lateStart();
+    v.timeUsed += dt; if (this.heldN) this.pin(dt, v.timeUsed); if (!this.launched) this.lateStart(dt);
     const L = this.event.later; if (L && !this.turned && v.timeUsed > L.at) { this.turned = true; g.sky.setWeather(L.weather, 14); this.say('weather', 'cool', 2); }
     this.records.step(dt); this.cur.step(dt);
   }
@@ -135,19 +144,18 @@ export class Modes implements IModes {
   }
   private lights(): void { const g = this.g; this.view.phase = 'countdown'; this.t = 0; this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
   private count(dt: number): void {
-    const v = this.view, g = this.g, was = v.countdown; if (this.pressed()) this.pressAt = v.countdown / this.rate; // seconds before GO
+    const v = this.view, g = this.g, was = v.countdown, held = g.input.drive.drift; this.burnout.spin(dt, held);
     if (was === COUNT) g.audio.play('countdown'); v.countdown = Math.max(0, was - dt * this.rate); if (v.countdown > 0 && Math.ceil(was) !== Math.ceil(v.countdown)) g.audio.play('countdown');
-    if (!this.hinted && v.countdown < 1.6 && v.countdown > 0 && g.save.d.stats.runs < 12) { this.hinted = true; g.ui.hint('BOOST EXACTLY ON GO', g.input.device === 'keyboard' ? 'SHIFT' : g.input.device === 'gamepad' ? 'X' : undefined); }
+    if (!this.hinted && v.countdown < 2.4 && v.countdown > 0 && g.save.d.stats.runs < 12) { this.hinted = true; g.ui.hint('HOLD DRIFT, LET GO ON GO', g.input.device === 'keyboard' ? 'SPACE' : g.input.device === 'gamepad' ? 'A' : undefined); }
     this.pin(dt, 0); if (v.countdown > 0) return;
-    v.phase = 'play'; this.goAt = 0; this.hinted = false; g.ui.hint(null); g.audio.play('go'); const p = this.pressAt;
-    this.launch(p < -9 ? 'none' : p <= PERFECT.early ? 'perfect' : p <= PERFECT.good ? 'good' : 'early');
+    v.phase = 'play'; this.hinted = false; g.ui.hint(null); g.audio.play('go'); const how = this.burnout.go(held); this.launch(how ?? 'none'); this.launched = how !== null;
   }
-  /** Not pressed yet at GO: a moment later still counts. */
-  private lateStart(): void { const t = this.view.timeUsed; if (this.pressed()) this.launch(t <= PERFECT.late ? 'perfect' : 'good'); else if (t > PERFECT.good) this.launched = true; }
+  /** Still holding DRIFT at GO: a moment later still counts. Until then the button must not brake. */
+  private lateStart(dt: number): void { const d = this.g.input.drive, how = this.burnout.late(dt, d.drift); d.drift = false; this.g.vehicles.player.input.drift = false; if (how) { this.launched = true; if (how !== 'none') this.launch(how); } }
+  private honk(): void { const g = this.g, p = g.vehicles.player; g.events.emit('honk', { v: p }); (g.traffic as { makeWay?: (v: Vehicle) => void }).makeWay?.(p); }
   private launch(how: Modes['start_']): void {
-    const g = this.g, p = g.vehicles.player, first = this.view.timeUsed === 0; this.start_ = how; this.launched = how !== 'none';
-    const speed = how === 'perfect' ? 27 : how === 'good' ? 18 : how === 'early' ? 5 : 10;
-    if (how === 'perfect') { p.boost = Math.min(p.boostMax, p.boost + 0.5); g.score.addMayhem(0.25); this.say('perfect', 'good'); g.audio.play('applause', { vol: 0.7 }); g.camera.addShake(0.35); g.haptics.pulse(0.8, 60); } else if (how === 'good') { p.boost = Math.min(p.boostMax, p.boost + 0.2); this.say('good', 'good'); } else if (how === 'early') this.say('keen', 'bad');
+    const g = this.g, p = g.vehicles.player, first = this.view.timeUsed === 0; this.start_ = how; const speed = LAUNCH[how], car = p as Vehicle & { shotMode?: boolean; slipReady?: number };
+    if (how === 'perfect') { if (car.shotMode) car.slipReady = 4; else p.boost = Math.min(p.boostMax, p.boost + 0.5); g.score.addMayhem(0.25); this.say('perfect', 'good'); g.audio.play('applause', { vol: 0.7 }); g.camera.addShake(0.35); g.haptics.pulse(0.8, 60); } else if (how === 'good') { p.boost = Math.min(p.boostMax, p.boost + 0.2); this.say('good', 'good'); } else if (how === 'early') this.say('keen', 'bad');
     if (first) { for (let i = 0; i < this.heldN; i++) if (this.held[i].v === p) this.held[i].wait = 0; this.cur.go?.(speed); }
     const have = p.vel.x * p.fwd.x + p.vel.z * p.fwd.z; if (speed > have) { this.tv.x = p.fwd.x * speed; this.tv.y = p.vel.y; this.tv.z = p.fwd.z * speed; p.body.setLinvel(this.tv, true); }
   }
@@ -165,16 +173,16 @@ export class Modes implements IModes {
   postPhysics(dt: number): void {
     if (!this.live || this.view.phase !== 'countdown') return; const g = this.g; this.puff -= dt; const smoke = this.puff <= 0; if (smoke) this.puff = 0.09;
     for (let i = 0; i < this.heldN; i++) {
-      const v = this.held[i].v, gas = v.kind === 'player' ? v.input.throttle : this.view.countdown < 1.6 ? 1 : 0; if (gas < 0.4) continue; v.rig.spin[2] += 38 * dt * gas; v.rig.spin[3] += 38 * dt * gas;
+      const v = this.held[i].v, gas = v.kind === 'player' ? this.burnout.rev * 1.3 : this.view.countdown < 1.6 ? 1 : 0; if (gas < 0.4) continue; v.rig.spin[2] += 38 * dt * gas; v.rig.spin[3] += 38 * dt * gas;
       if (smoke && (i + ((this.view.countdown * 11) | 0)) % 2 === 0) { const s = v.def.track / 2 * (i & 1 ? 1 : -1), z = v.def.half.z * 0.62; this.tv.x = v.pos.x + v.right.x * s - v.fwd.x * z; this.tv.y = v.pos.y + 0.15; this.tv.z = v.pos.z + v.right.z * s - v.fwd.z * z; g.fx.burst('skidsmoke', this.tv, { power: 0.6, count: 1 }); }
     }
   }
 
   // ------------------------------------------------------------------ every frame
-  update(_dt: number, realDt: number): void {
+  update(dt: number, realDt: number, alpha = 1): void {
     const g = this.g, v = this.view; if (this.live && !g.playing) { this.leave(); v.phase = 'results'; }
     if (!this.live) { this.afterwards(realDt); return; } if (g.paused) return;
-    if (v.phase === 'intro') this.shot(1 - this.t / INTRO); this.cur.frame?.(realDt); this.gates.update(realDt, v);
+    if (v.phase === 'intro') this.shot(1 - this.t / INTRO); this.cur.frame?.(realDt, alpha, dt); this.columns.update(realDt);
     if (v.phase !== 'outro') return; const was = this.outT; this.outT += realDt;
     if (was < 0.85 && this.outT >= 0.85 && !g.vehicles.player.wrecked) { g.camera.mode = 'orbit'; g.camera.look = { yaw: Math.atan2(g.gfx.camera.position.x - g.vehicles.player.pos.x, g.gfx.camera.position.z - g.vehicles.player.pos.z), pitch: 0.16, dist: 7.5 }; }
     const skip = this.outT > 0.9 && (g.input.pressed('confirm') || g.input.pressed('bank')); if (this.outT > this.cur.outro || skip) this.finish();
@@ -187,7 +195,7 @@ export class Modes implements IModes {
   private finish(): void {
     const g = this.g; g.score.bank(true); const r = this.blank(); this.cur.result(r); r.stars = clamp(Math.floor(r.stars), 0, 3); if (!r.headline) r.headline = headline({ mode: r.mode, place: r.place, stars: r.stars });
     const pay = rewardFor(r, this.view.timeUsed), rec = this.records.won.length; r.scrap = pay.scrap + 15 * Math.min(6, rec); r.notoriety = pay.notoriety + 60 * Math.min(6, rec);
-    applyRun(g.save, r, { eventId: this.event.id, seconds: this.view.timeUsed }); this.result = r; this.live = false; this.view.phase = 'results'; this.gates.hide(); if (this.honour.mode === 'off' && r.mode !== 'pileup') this.honour.donut(); g.endRun();
+    applyRun(g.save, r, { eventId: this.event.id, seconds: this.view.timeUsed }); this.result = r; this.live = false; this.view.phase = 'results'; this.columns.hide(); if (this.honour.mode === 'off' && r.mode !== 'pileup') this.honour.donut(); g.endRun();
   }
   /** The opening: low past the front of the grid, back to your own car. */
   private shot(k: number): void {

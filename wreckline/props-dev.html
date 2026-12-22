@@ -13,6 +13,7 @@ w.__ready = true;
 async function game() {
   const { WreckGame } = await import('/src/game.ts'); const g = (w.G = new WreckGame()); g.manual = true; await g.init(canvas, () => {}); g.gfx.autoScale = false;
   g.traffic.density = +(Q.get('traffic') ?? 0); if (!g.traffic.density) g.traffic.setEnabled(false);
+  const ui = g.ui.update.bind(g.ui); g.ui.update = (...a) => { try { ui(...a); } catch (e) { if (!w.uiWarned) console.warn('interface:', e.message); w.uiWarned = true; } }; // the interface is not what is tested here
   g.startRun('roam', 'free'); const cam = g.gfx.camera, free = { on: false, p: [0, 3, 0], t: [0, 0, 0], fov: 60 };
   const up = g.camera.update.bind(g.camera); g.camera.update = (...a) => { if (!free.on) return up(...a); cam.position.set(...free.p); cam.up.set(0, 1, 0); cam.lookAt(...free.t); cam.fov = free.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); };
   const dev = (w.dev = {

@@ -88,7 +88,7 @@ export class Scrap {
     g.audio?.play('scrap', { rate: 1 + Math.min(12, this.combo) * 0.05, vol: 0.7 }); g.fx?.burst('sparks', this.p, { power: 0.3, count: 5, color: Tint.scrap });
   }
   private pay(): void { if (this.combo) { this.g.ui?.tag(`+${this.combo * Scrap.WORTH} SCRAP`, this.g.vehicles.player.pos); this.g.score?.action('task', this.combo > 1 ? `SCRAP x${this.combo}` : 'SCRAP', 40 * this.combo); } this.combo = 0; }
-  draw(gear: Gear): void { for (const n of this.nuts) { const p = this.p, k = n.life < 2 ? (Math.floor(n.life * 6) & 1 ? 1 : 0.35) : 1; p.x = n.x; p.y = n.y; p.z = n.z; this.q.y = Math.sin(n.a / 2); this.q.w = Math.cos(n.a / 2); gear.put('scrap', p, this.q, k); gear.halo(p, Tint.scrap, 1.7, 0.55 * k); } }
+  draw(gear: Gear): void { for (const n of this.nuts) { const p = this.p, k = n.life < 2 ? (Math.floor(n.life * 6) & 1 ? 1 : 0.35) : 1; p.x = n.x; p.y = n.y; p.z = n.z; this.q.y = Math.sin(n.a / 2); this.q.w = Math.cos(n.a / 2); gear.put('scrap', p, this.q, k); gear.halo(p, Tint.scrap, 1.05, 0.4 * k); } }
 }
 
 // ------------------------------------------------------------------ things several jobs do

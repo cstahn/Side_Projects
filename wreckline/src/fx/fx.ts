@@ -14,13 +14,13 @@ import { clamp, clamp01, smooth } from '../core/math';
 import { WIND } from '../render/sky';
 import { Bursts, type BurstOpts } from './bursts';
 import { Chips, C } from './chips';
-import { Decals, D } from './decals';
+import { Decals } from './decals';
 import { Drama } from './drama';
 import { Emitters } from './emitters';
 import { Rain } from './rain';
 import { T, Sprites } from './sprites';
 import { TimeWarp } from './timewarp';
-import { detail, flashBudget, rr } from './shared';
+import { detail, flashBudget } from './shared';
 
 const MATERIAL: Record<PropMaterial, FxKind> = { wood: 'splinters', metal: 'metal', glass: 'glass', plastic: 'chunks', concrete: 'chunks', fabric: 'papers', plant: 'leaves', water: 'water', cardboard: 'papers' };
 const MAT_COL: Partial<Record<PropMaterial, number>> = { plastic: 0xff7a3a, fabric: 0xff5fa8, cardboard: 0xc79a62 };
@@ -31,7 +31,7 @@ export class Fx implements IFxSystem {
   /** Slow motion. game.ts only reads `fx.warp.scale`; update() below moves it along. */
   readonly warp: TimeWarp; readonly drama: Drama;
   readonly sprites: Sprites; readonly chips: Chips; readonly decals: Decals; readonly rain: Rain; readonly bursts: Bursts; readonly emitters: Emitters;
-  private flash = 0; private flashT = 0; private hit = 0; private lightRest = 0; private roofAt = 0; private wake = { p: { x: 0, y: -99, z: 0 } as V3, v: { x: 0, y: 0, z: 0 } as V3 }; private up: V3 = { x: 0, y: 1, z: 0 };
+  private flash = 0; private flashT = 0; private hit = 0; private lightRest = 0; private lastBoom = { t: -9, x: 0, y: 0, z: 0 }; private roofAt = 0; private wake = { p: { x: 0, y: -99, z: 0 } as V3, v: { x: 0, y: 0, z: 0 } as V3 }; private up: V3 = { x: 0, y: 1, z: 0 };
 
   constructor(private g: Game) {
     const ground = (x: number, z: number): number => g.world.groundY(x, z); this.warp = new TimeWarp(g.settings);
@@ -43,7 +43,9 @@ export class Fx implements IFxSystem {
   get live(): number { return this.sprites.live + this.chips.live; }
 
   // ---------------------------------------------------------------- what others call
-  burst(kind: FxKind, pos: V3, opts?: BurstOpts): void { if (this.far(pos) < 220) this.bursts.burst(kind, pos, opts); }
+  burst(kind: FxKind, pos: V3, opts?: BurstOpts): void { if (this.far(pos) > 220 || (kind === 'explosion' && this.again(pos))) return; this.bursts.burst(kind, pos, opts); }
+  /** The same blast is often reported twice (physics event and a direct burst): show it once. */
+  private again(p: V3): boolean { const l = this.lastBoom, t = this.g.time.real; if (t - l.t < .2 && Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z) < 5) return true; l.t = t; l.x = p.x; l.y = p.y; l.z = p.z; return false; }
   shake(amount: number, at?: V3): void { const k = this.g.settings.v.shake; if (k <= 0) return; const f = at ? smooth(75, 6, this.far(at)) : 1; if (amount * f > .01) this.g.camera.addShake(amount * f * k); }
   slowmo(scale: number, seconds: number, ease?: number): void { this.warp.request(scale, seconds, ease); }
   /** 2 to 3 frames of contrast pop with radial streaks, then a short zoom blur. */
@@ -52,7 +54,7 @@ export class Fx implements IFxSystem {
   // ---------------------------------------------------------------- the frame
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, P = g.gfx.post, w = g.sky.w; cam.updateMatrixWorld(); this.lightRest -= realDt; if (!g.paused) { this.warp.update(realDt); this.drama.update(realDt); }
-    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; }
+    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, smooth(26, 14, this.far(pl.pos))); }
     this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
     this.emitters.update(dt, alpha);
     // are we under a bridge? then it does not rain on the lens
@@ -80,12 +82,12 @@ export class Fx implements IFxSystem {
     e.on('scrape', (s) => { const d = this.far(s.point); if (d > 90 || s.speed < 3) return; const k = clamp01(s.speed / 40), l = Math.max(s.v.speed, 1); N.x = -s.v.vel.x / l * .5; N.y = .38; N.z = -s.v.vel.z / l * .5; V.x = s.v.vel.x * .62; V.y = 0; V.z = s.v.vel.z * .62; b.sparks(s.point, N, V, 2 + 7 * k, 5 + 7 * k, .5, .55, 1); this.lit(s.point, .3, 0xffa24a, 1.2 + 1.3 * k, 5.5, .12); if (s.v.id === PLAYER) this.shake(.03 + .05 * k); });
     e.on('smash', (s) => {
       if (this.far(s.pos) > 150) return; const f = clamp(s.force, .15, 3), o: BurstOpts = { vel: { x: s.vel.x * .5, y: Math.min(3, Math.abs(s.vel.y)), z: s.vel.z * .5 }, power: (s.big ? 1.2 : .45) + f * .45, color: MAT_COL[s.material], size: s.big ? 1.35 : 1 }; b.burst(MATERIAL[s.material], s.pos, o); if (s.material === 'metal' || s.big) b.smoke(s.pos, s.big ? 4 : 1.5, s.big ? 1.7 : .9, 1.1, .48, .44, .42, .26, o.vel!, 1.6, .9);
-      const x = g.props?.defs?.[s.type]?.effect; if (x === 'hydrant') { this.emitters.start('geyser', s.pos, 8); b.spray(s.pos, 30, 7); } else if (x === 'explode') { if (!s.big) { b.explosion(s.pos, 5.5, .9); this.emitters.start('burn', s.pos, 5, .8); } } else if (x === 'sparks') { this.emitters.start('arc', { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z }, 1.9); b.sparks(s.pos, this.up, o.vel!, 16, 7, .8, .7, 1, 0xbfe0ff); this.lit(s.pos, 1, 0xa8d4ff, 3.2, 10, .16); } else if (x) b.burst(x, s.pos, { vel: o.vel, power: o.power });
+      const x = g.props?.defs?.[s.type]?.effect; if (x === 'hydrant') { this.emitters.start('geyser', s.pos, 8); b.spray(s.pos, 30, 7); } else if (x === 'explode') { /* props sets it off itself: see the explosion event */ } else if (x === 'sparks') { this.emitters.start('arc', { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z }, 1.9); b.sparks(s.pos, this.up, o.vel!, 16, 7, .8, .7, 1, 0xbfe0ff); this.lit(s.pos, 1, 0xa8d4ff, 3.2, 10, .16); } else if (x) b.burst(x, s.pos, { vel: o.vel, power: o.power });
       if (s.instigator === PLAYER) this.shake((s.big ? .22 : .06) + f * .06, s.pos);
     });
     e.on('wreck', (w) => { if (this.far(w.pos) > 170) return; const p = w.pos, vel = w.victim.vel, f = clamp(w.force, .5, 3), at: V3 = { x: p.x, y: p.y + .6, z: p.z }; V.x = vel.x * .5; V.y = 2; V.z = vel.z * .5; b.sparks(at, this.up, V, 34 + 22 * f, 11 + 3 * f, .9, 1.0, 1.15); b.glassy(at, V, 20 + 12 * f, 1.3); b.chips(C.METAL, at, this.up, V, 9 + 6 * f, 8, .9, .05, .19, 2.8, [w.victim.paint, w.victim.paint2, 0x7a7a86]); const you = w.victim.id === PLAYER; b.burst('fire', at, { vel: V, power: you ? .5 : .9 + f * .5, size: w.victim.heavy ? 2 : you ? .9 : 1.35 }); b.smoke(at, you ? 3 : 9, 1.7, 2.4, .17, .155, .165, .62, V, 2.4, 2.2); b.ring(at, 5 + 2 * f, .36, 0xffb070, .8, .55); this.lit(at, .8, 0xff9a48, 5 + 1.5 * f, 16, .42); this.sprites.add(T.FLASH, at.x, at.y, at.z, 0, 0, 0, .12, 1.6 + f * .6, 2.6 + f, 8, 5, 2.4, 1, 0, 0, 1); if (w.victim.id === PLAYER || w.by === PLAYER) this.shake(.55 + .15 * f); else this.shake(.4, p); });
     e.on('glass', (q) => { if (this.far(q.pos) < 110) b.glassy(q.pos, q.vel, 8 + 26 * clamp(q.amount, 0, 2), 1); });
-    e.on('explosion', (x) => { if (this.far(x.pos) > 420) return; b.explosion(x.pos, x.radius, clamp(x.power > 4 ? 1.2 : .7 + x.power * .15, .6, 1.4)); if (x.radius > 4) this.emitters.start('burn', { x: x.pos.x, y: g.world.groundY(x.pos.x, x.pos.z), z: x.pos.z }, 3 + x.radius * .35, clamp(x.radius / 9, .6, 1.8)); this.shake(clamp(x.radius / 9, .4, 1.3), x.pos); if (this.far(x.pos) < x.radius * 3) this.impactFrame(.7); });
+    e.on('explosion', (x) => { if (this.far(x.pos) > 420 || this.again(x.pos)) return; b.explosion(x.pos, x.radius, clamp(x.power > 4 ? 1.2 : .7 + x.power * .15, .6, 1.4)); if (x.radius > 4) this.emitters.start('burn', { x: x.pos.x, y: g.world.groundY(x.pos.x, x.pos.z), z: x.pos.z }, 3 + x.radius * .35, clamp(x.radius / 9, .6, 1.8)); this.shake(clamp(x.radius / 9, .4, 1.3), x.pos); if (this.far(x.pos) < x.radius * 3) this.impactFrame(.7); });
     e.on('partGone', (p) => { if (this.far(p.pos) > 100) return; V.x = p.vel.x * .6; V.y = 1; V.z = p.vel.z * .6; b.sparks(p.pos, this.up, V, 14, 7, .7, .6); b.chips(C.METAL, p.pos, this.up, V, 4, 4, .8, .04, .11, 2.2, [p.v.paint, 0x6a6a76]); });
     e.on('land', (l) => { const v = l.v; if (this.far(v.pos) > 110) return; const k = clamp01(l.impact / 14) * (l.airTime > .35 ? 1 : .5); if (k < .08) return; const p: V3 = { x: v.pos.x, y: v.pos.y + .15, z: v.pos.z }; V.x = v.vel.x * .6; V.y = 0; V.z = v.vel.z * .6; if (wet() > .4) b.spray(p, 16 + 34 * k, 4 + 5 * k, undefined, V); else b.smoke(p, 5 + 8 * k, 1.2, 1.1, .50, .46, .45, .34, V, 3 + 2 * k, .5); if (k > .3) { b.sparks(p, this.up, V, 34 * k, 8, .8, .7); this.lit(p, .3, 0xffa24a, 3 * k, 8, .16); } if (k > .55) b.ring(p, 4 + 3 * k, .3, 0xffc890, .4, .4); if (v.id === PLAYER) this.shake(.1 + .45 * k); });
     e.on('boostStart', (q) => { const v = q.v; if (this.far(v.pos) > 90) return; const p: V3 = { x: v.pos.x - v.fwd.x * v.def.half.z, y: v.pos.y + .4, z: v.pos.z - v.fwd.z * v.def.half.z }; b.burst('boostflame', p, { dir: { x: -v.fwd.x, y: .1, z: -v.fwd.z }, vel: v.vel, power: 1 }); if (v.id === PLAYER) this.shake(.10); });
@@ -93,7 +95,6 @@ export class Fx implements IFxSystem {
     e.on('setPieceFired', (s) => { if (this.far(s.pos) < 260) { b.burst('shockwave', s.pos, { color: 0xff2e9a, power: 1.3 }); } });
     e.on('thunder', (t) => { if (t.dist < 700) this.shake(.22 * smooth(700, 150, t.dist)); });
     e.on('chainBank', (c) => { const v = g.vehicles.player; if (v && c.pot > 0 && !c.auto) { const p: V3 = { x: v.pos.x, y: v.pos.y + .5, z: v.pos.z }; b.ring(p, 5, .4, 0x7dff6a, .6, 0); this.lit(p, .6, 0x7dff6a, 3, 9, .3); } });
-    e.on('runStart', () => this.reset()); void D; void rr;
   }
 }
 const V0: V3 = { x: 0, y: 0, z: 0 };

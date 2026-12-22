@@ -17,7 +17,7 @@ const VERT = /* glsl */`
       bool far=iK.y>.5; vec3 box=far?vec3(44.,16.,44.):vec3(16.,8.,16.); vec3 c=cameraPosition+uFwd*box.x*.36; vec3 p=mod(iR.xyz*box+uOff-c,box)-box*.5; w=c+p;
       float sp=length(uRel); vec3 ax=uRel/max(sp,.01); float len=clamp(sp*(far?.026:.020),.15,2.1)*(.7+.6*iR.w); vec3 tv=cameraPosition-w; float d=length(tv); tv/=d; vec3 sd=cross(ax,tv); float sl=length(sd); sd/=max(sl,.02);
       float wd=max(far?.010:.0065,d*uPx*.75); vec3 dd; vec3 L=lightAt(w,dd); float fade=smoothstep(.5,far?9.:2.2,d)*smoothstep(box.x*.52,box.x*.36,d)*mix(.35,1.,smoothstep(.02,.3,sl));
-      vec4 hz=hazeAt(w); vec3 col=(uAmbUp*.5+uSkyHor*.35)+L*1.15; float k=(far?.62:.60)*fade*min(1.,(far?.012:.008)/wd+.45); vC=vec4(mix(col,hz.rgb,hz.a*.5)*k,k*.22); vec3 e=w+ax*len*.5*q.y+sd*wd*q.x; gl_Position=projectionMatrix*viewMatrix*vec4(e,1.);
+      vec4 hz=hazeAt(w); vec3 col=(uAmbUp*.5+uSkyHor*.35)+L*1.15; float k=(far?.50:.46)*fade*min(1.,(far?.012:.008)/wd+.45); vC=vec4(mix(col,hz.rgb,hz.a*.5)*k,k*.22); vec3 e=w+ax*len*.5*q.y+sd*wd*q.x; gl_Position=projectionMatrix*viewMatrix*vec4(e,1.);
     } else {
       float t=uTime*(2.1+iR.w)+iR.z*7., cy=floor(t), ph=fract(t); vec2 a=vec2(h1(iR.x*37.+cy*1.7),h1(iR.y*53.+cy*2.3))*44.; vec2 c=cameraPosition.xz+uFwd.xz*15.; vec2 xz=mod(a-c,44.)-22.+c; float g=lampAt(xz).a; float s=.022+.055*ph*(.5+iR.w); w=vec3(xz.x,g+.01,xz.y);
       vec3 L=lightAt(w+vec3(0.,.2,0.),dir); float d=distance(cameraPosition,w); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); float hh=(.03+.05*iR.w)*4.*ph*(1.-ph)+.006; s=max(s,d*uPx*1.2); hh=max(hh,d*uPx*.9);

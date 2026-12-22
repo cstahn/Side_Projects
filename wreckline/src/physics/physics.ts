@@ -1,6 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, V3 } from '../core/types';
+import { rotate } from '../core/math';
 import type { ColliderRef, Contact, IEvents, IPhysics, RayHit } from '../core/contracts';
+
+const isMesh = (c: RAPIER.Collider) => { const t = c.shapeType(); return t === RAPIER.ShapeType.TriMesh || t === RAPIER.ShapeType.HeightField; };
 
 let ready: Promise<void> | null = null;
 export const initRapier = () => (ready ??= RAPIER.init());
@@ -18,7 +21,7 @@ export class Physics implements IPhysics {
   private hit: RayHit = { dist: 0, point: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 1, z: 0 }, ref: undefined };
   private pre = new Map<number, Float32Array>(); // body handle -> [vx vy vz wx wy wz px py pz]
   private pairs: number[] = [];
-  private tv = { x: 0, y: 0, z: 0 };
+  private tv = { x: 0, y: 0, z: 0 }; private tq = { x: 0, y: 0, z: 0 };
   private contact: Contact = { a: null!, b: null!, ca: null!, cb: null!, point: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 1, z: 0 }, speed: 0, started: true };
 
   constructor(private events: IEvents) {
@@ -94,8 +97,13 @@ export class Physics implements IPhysics {
       const nrm = m.normal(this.tv as any); // from collider1 to collider2 of the manifold
       const k = flipped ? 1 : -1;            // we want b -> a
       c.normal.x = nrm.x * k; c.normal.y = nrm.y * k; c.normal.z = nrm.z * k;
-      const cnt = m.numSolverContacts(); let x = 0, y = 0, z = 0;
+      let cnt = m.numSolverContacts(), x = 0, y = 0, z = 0;
       for (let i = 0; i < cnt; i++) { const p = m.solverContactPoint(i); if (p) { x += p.x; y += p.y; z += p.z; } }
+      if (!cnt) { // triangle meshes report no solver contacts: use the points on whichever side is not the mesh
+        const mesh1 = isMesh(ca), side = mesh1 ? cb : ca, first = mesh1 === flipped, r = side.rotation(), t = side.translation(); let n = 0;
+        for (let i = 0; i < m.numContacts(); i++) { if (m.contactDist(i) > 0.06) continue; const p = first ? m.localContactPoint1(i) : m.localContactPoint2(i); if (!p) continue; rotate(this.tq, r, p); x += this.tq.x + t.x; y += this.tq.y + t.y; z += this.tq.z + t.z; n++; }
+        cnt = n;
+      }
       if (cnt) { c.point.x = x / cnt; c.point.y = y / cnt; c.point.z = z / cnt; found = true; }
     });
     if (!found) return;

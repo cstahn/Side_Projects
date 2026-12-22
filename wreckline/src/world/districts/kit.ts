@@ -127,7 +127,7 @@ export class Kit {
         const col2 = r.chance(0.55) ? Shops.hues[s][0] : this.pick(Shops.hues[s]), hue = o.neon && r.chance(0.3) ? o.neon : this.pick(HOT), tube = Tube[hue];
         b.wall(l, z, q, z, 0, 0.16, Look.metalDark);
         if (closed) { b.sign(l - 0.3, z, q + 0.3, z, 0.16, 3.1, withMat(Look.shutter, { col2: tube.col }), [0, 0, Math.max(1, Math.round((w - 0.6) / 3)), 1]); b.wall(l, z, q, z, 3.1, h, withMat(tone, { col: darken(tone.col, 0.3) })); b.det(() => { if (r.chance(0.6)) b.sign(mid + 0.6, z - 0.03, mid - 0.6, z - 0.03, 1, 2.55, Screen.poster, this.pick(Pics.posters)); }); b.beam(l - 0.3, 3.3, -0.05, q + 0.3, 3.3, -0.05, 0.08, Tube[this.pick(WARM)]); b.lamp({ x: mid, y: 3, z: -1.5, color: Neon.sodium, intensity: 0.5, radius: 7 }); continue; }
-        b.sign(l, z, q, z, 0.16, h - 0.1, Shops.mat(s, tone.col, col2)); b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(col2, 0xffc890, 0.5), intensity: 0.42, radius: 7.5 });
+        b.sign(l, z, q, z, 0.16, h - 0.1, Shops.mat(s, tone.col, col2)); b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(col2, 0xffc890, 0.5), intensity: 0.55, radius: 7.5 });
         // half of them hide the painted name behind a neon board, so no two streets read the same
         const k = r.next(); if (k < 0.5) { const wide = r.chance(0.5), pic = this.pick(wide ? Pics.wide : Pics.half), sh = 1.12, sw = sh * (wide ? 4 : 2); b.box(mid, 3.0, -0.02, w - 0.75, 1.14, 0.3, Look.metalDark, { bottom: true, skipBack: true }); b.sign(mid + sw / 2, -0.19, mid - sw / 2, -0.19, 3.01, 3.01 + sh, Screen.sign, pic); if (!wide) for (const e of [-1, 1]) b.beam(mid + e * (sw / 2 + 0.12), 3.55, -0.2, mid + e * (w / 2 - 0.6), 3.55, -0.2, 0.08, tube); }
         b.det(() => {
@@ -161,7 +161,7 @@ export class Kit {
     b.box(x, y, zc, 0.24, h, w, Look.metalDark, { bottom: true });
     b.sign(x + 0.13, zc + w / 2, x + 0.13, zc - w / 2, y + 0.05, y + h - 0.05, Screen.sign, s); b.sign(x - 0.13, zc - w / 2, x - 0.13, zc + w / 2, y + 0.05, y + h - 0.05, Screen.sign, s);
     b.tube([{ x, y: y - 0.05, z: zc - w / 2 - 0.05 }, { x, y: y + h + 0.05, z: zc - w / 2 - 0.05 }], 0.12, Tube[hue]); b.det(() => { b.beam(x, y + h * 0.8, z, x, y + h * 0.8, zc + w / 2, 0.08, Look.metal); b.beam(x, y + h * 0.2, z, x, y + h * 0.2, zc + w / 2, 0.08, Look.metal); });
-    b.lamp({ x, y: y + h / 2, z: zc, color: Tube[hue].col, intensity: 0.32, radius: 9, halo: 0 });
+    b.lamp({ x, y: y + h / 2, z: zc, color: Tube[hue].col, intensity: 0.45, radius: 9, halo: 1.6 });
   }
   /** Metal stairs down the front of a brick building. s = metres from a. */
   fireEscape(a: P2, c: P2, s: number, y0: number, floors: number, fh = 3): void {
@@ -183,7 +183,7 @@ export class Kit {
   /** Big advert on legs. Faces `heading`. y is the bottom edge of the picture. */
   billboard(x: number, y: number, z: number, heading: number, w: number, h: number, pic: AtlasRect, o: { legs?: number; back?: boolean; lampY?: number; power?: number } = {}): void {
     const b = this.b; b.at(x, y, z, heading, () => {
-      b.box(0, -0.25, 0.25, w + 0.6, h + 0.5, 0.4, Look.metalDark, { bottom: true }); b.sign(w / 2, 0.03, -w / 2, 0.03, 0, h, withMat(Screen.board, { glow: o.power ?? 0.42 }), pic);
+      b.box(0, -0.25, 0.25, w + 0.6, h + 0.5, 0.4, Look.metalDark, { bottom: true }); b.sign(w / 2, 0.03, -w / 2, 0.03, 0, h, withMat(Screen.board, { glow: o.power ?? 0.34 }), pic);
       const e = 0.12; b.tube([{ x: -w / 2 - 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: h + 0.15, z: -0.05 }, { x: -w / 2 - 0.15, y: h + 0.15, z: -0.05 }], e, this.r.chance(0.5) ? Tube.cyan : Tube.magenta, true);
       if (o.legs) for (const k of [-0.35, 0, 0.35]) { b.beam(k * w, -o.legs, 0.5, k * w, 0, 0.3, 0.3, Look.metal); b.beam(k * w, -o.legs, 2.6, k * w, h * 0.6, 0.45, 0.2, Look.metal); }
       b.lamp({ x: 0, y: h * 0.4, z: -4, color: 0xc8b0ff, intensity: 0.45, radius: Math.max(12, w * 1.2) });

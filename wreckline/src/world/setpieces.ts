@@ -33,8 +33,10 @@ const ME: ActorId = 1;
 export abstract class SetPiece {
   phase: 'idle' | 'warning' | 'action' | 'landed' = 'idle'; t = 0; by: ActorId = 0; readonly ref: ColliderRef & { kind: 'setpiece' };
   constructor(protected g: Game, readonly info: SetPieceInfo) { this.ref = { kind: 'setpiece', id: info.id, instigator: 0 }; }
-  fire(by: ActorId): boolean {
-    if (this.info.fired) return false; this.info.fired = true; this.info.armed = false; this.by = this.ref.instigator = by; this.phase = 'warning'; this.t = 0; this.onWarn();
+  /** `toward` = where the chaos is wanted; pieces that can choose a side fall that way. */
+  protected toward: V3 | null = null;
+  fire(by: ActorId, toward?: V3): boolean {
+    if (this.info.fired) return false; this.toward = toward ?? null; this.info.fired = true; this.info.armed = false; this.by = this.ref.instigator = by; this.phase = 'warning'; this.t = 0; this.onWarn();
     const i = this.info; this.g.events.emit('setPieceFired', { id: i.id, name: i.name, by, pos: { ...i.pos }, routeBreaker: i.routeBreaker }); return true;
   }
   step(dt: number): void {
@@ -62,7 +64,7 @@ export class SetPieces implements ISetPieces {
   get list(): readonly SetPieceInfo[] { this.link(); return this.infos; }
   get armed(): SetPieceInfo | null { return this.now?.info ?? null; }
   find(id: string): SetPiece | undefined { return this.pieces.find((p) => p.info.id === id); }
-  fire(id: string, by: ActorId): boolean { this.link(); const p = this.find(id); if (!p || !p.fire(by)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
+  fire(id: string, by: ActorId, toward?: V3): boolean { this.link(); const p = this.find(id); if (!p || !p.fire(by, toward)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
   restore(): void { this.link(); for (const p of this.pieces) p.restore(); this.arm(null); this.look(null); }
   reset(): void { for (const p of this.pieces) if (p.info.fired) p.restore(); this.arm(null); }
   private link(): void {
@@ -109,7 +111,7 @@ const shift = (x: number, y: number, z: number, ry = 0, sy = 1): THREE.Matrix4 =
 
 /** One moving piece: a body, its picture, and its pose in this step and the last one (world space). */
 class Part {
-  readonly p = v3(); readonly q = quat(); readonly pp = v3(); readonly pq = quat(); readonly group = new THREE.Group(); body: RAPIER.RigidBody; col: RAPIER.Collider; live = false; private first = true;
+  readonly p = v3(); readonly q = quat(); readonly pp = v3(); readonly pq = quat(); readonly group = new THREE.Group(); body: RAPIER.RigidBody; col: RAPIER.Collider; live = false; /** Has come down and stays there. */ still = false; private first = true;
   constructor(private g: Game, readonly moving: boolean, shape: RAPIER.ColliderDesc, ref: ColliderRef, kg = 0) {
     const R = g.physics.R, w = g.physics.world; this.body = w.createRigidBody((moving ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic().setLinearDamping(.02).setAngularDamping(.1).setCcdEnabled(true)).setEnabled(false));
     if (kg) shape.setMass(kg); this.col = w.createCollider(shape.setFriction(moving ? .75 : .9).setRestitution(.12).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS).setCollisionGroups(g.physics.groups(Layer.SETPIECE, moving ? 0 : Layer.WORLD | Layer.VEHICLE | Layer.DEBRIS)), this.body); g.physics.tag(this.col, ref);
@@ -117,7 +119,7 @@ class Part {
   }
   /** Moving parts pass through cars while they whip through the air (the crushing is done by hand) and turn solid on landing. */
   solid(on: boolean): void { this.col.setCollisionGroups(this.g.physics.groups(Layer.SETPIECE, on ? Layer.VEHICLE | Layer.DEBRIS : 0)); }
-  enable(on: boolean): void { this.live = on; this.body.setEnabled(on); this.first = true; if (on) { this.body.setTranslation(this.p, true); this.body.setRotation(this.q, true); } }
+  enable(on: boolean): void { this.live = on; this.still = false; this.body.setEnabled(on); this.first = true; if (on) { this.body.setTranslation(this.p, true); this.body.setRotation(this.q, true); } }
   /** Record the pose for drawing and hand it to the body. */
   pose(): void { if (this.first) { this.keep(); this.first = false; } if (this.live && this.moving) { this.body.setNextKinematicTranslation(this.p); this.body.setNextKinematicRotation(this.q); } }
   keep(): void { this.pp.x = this.p.x; this.pp.y = this.p.y; this.pp.z = this.p.z; this.pq.x = this.q.x; this.pq.y = this.q.y; this.pq.z = this.q.z; this.pq.w = this.q.w; }
@@ -165,7 +167,7 @@ class Crane extends SetPiece {
   private put(t: Part, x: number, y: number, s: number, q: Q4): void { t.keep(); this.toWorld(x, y, s, t.p); qMul(t.q, this.frame, q); }
 
   private build(n1: number, n2: number): void {
-    const g = this.g; if (!g.gfx?.scene || !g.assets.has('sp_crane_mast')) return; const add = (t: Part, name: string, at: THREE.Matrix4[]): void => { const m = bits(g, name, at); if (!m) return; t.group.add(m); g.gfx.castShadow(m); g.gfx.reflect(m); this.lamps.push(m); };
+    const g = this.g; if (!g.gfx?.scene || !g.assets.has('sp_crane_mast')) return; const add = (t: Part, name: string, at: THREE.Matrix4[]): void => { const m = bits(g, name, at); if (!m) return; t.group.add(m); g.gfx.castShadow(m); if (!/cab|trolley|ballast/.test(name)) g.gfx.reflect(m); this.lamps.push(m); };
     const stack = (n: number) => Array.from({ length: n }, (_, i) => shift(0, i * SEC, 0)); add(this.lower, 'sp_crane_mast', stack(n1)); add(this.upper, 'sp_crane_mast', stack(n2)); add(this.head, 'sp_crane_top', [shift(0, 0, 0)]); add(this.head, 'sp_crane_cab', [shift(1.95, .1, -.9)]); add(this.jib, 'sp_crane_jib', [shift(0, 0, 0)]); add(this.jib, 'sp_crane_trolley', [shift(0, 0, -this.reach)]); add(this.deck, 'sp_crane_counter', [shift(0, 0, 0)]); add(this.donut, 'sp_crane_block', [shift(0, 0, 0)]); for (const b of this.blocks) add(b, 'sp_crane_ballast', [shift(0, 0, 0)]);
     const base = bits(g, 'sp_crane_base', [shift(this.a.pos.x, this.a.pos.y, this.a.pos.z, this.a.heading)]); if (base) { this.root.add(base); g.gfx.castShadow(base); g.gfx.reflect(base); }
     // while it stands, everything above the foot is one mesh
@@ -201,7 +203,7 @@ class Crane extends SetPiece {
 
   protected onWarn(): void {
     const g = this.g, v = g.vehicles?.byId?.(this.by) ?? (this.by === ME ? g.vehicles?.player : undefined); // the jib goes away from whoever fired, so the ramp faces them
-    this.side = v && (v.pos.x - this.a.pos.x) * this.X.x + (v.pos.z - this.a.pos.z) * this.X.z > 0 ? -1 : 1; this.gy = clamp((g.world?.groundY?.(this.info.pos.x, this.info.pos.z) ?? this.a.pos.y) - this.a.pos.y, -1.5, 1.5);
+    this.side = this.toward ? ((this.toward.x - this.a.pos.x) * this.X.x + (this.toward.z - this.a.pos.z) * this.X.z > 0 ? 1 : -1) : v && (v.pos.x - this.a.pos.x) * this.X.x + (v.pos.z - this.a.pos.z) * this.X.z > 0 ? -1 : 1; this.gy = clamp((g.world?.groundY?.(this.info.pos.x, this.info.pos.z) ?? this.a.pos.y) - this.a.pos.y, -1.5, 1.5);
     this.samples.length = 0; for (let s = 3; s < this.far + 2; s += 3.4) this.samples.push({ x: 0, s, part: 0, done: false }); for (let x = 1; x < JIB; x += 3.4) this.samples.push({ x: x * this.side, s: this.far + 2.2, part: 1, done: false }); for (let x = 2; x < DECK + 1; x += 3.4) this.samples.push({ x: -x * this.side, s: this.rampS, part: 2, done: false });
     this.show(true); g.fx?.shake(.18, this.info.pos); this.spark(this.head, 0, 1, 0, 1.4); this.spark(this.jib, 0, 1.7, -14, .8);
   }
@@ -234,10 +236,12 @@ class Crane extends SetPiece {
   /** The counter-jib tears off, the ballast blocks fly to the far pavement. */
   private snap(): void {
     this.loose = true; const d = this.deck; this.dp.x = d.p.x; this.dp.y = d.p.y; this.dp.z = d.p.z; this.dq.x = d.q.x; this.dq.y = d.q.y; this.dq.z = d.q.z; this.dq.w = d.q.w; this.spark(d, 0, .3, .5, 1.5); this.say('crane_groan', d.p, .7);
-    const G = this.g.physics.gravity; this.blocks.forEach((b, i) => { b.enable(true); const T = Math.sqrt((2 * Math.max(2, b.p.y - this.a.pos.y - 1)) / G), to = this.toWorld(-this.side * (5 + i * 4.5), 0, this.far + 3.4, Vb); b.body.setLinvel({ x: (to.x - b.p.x) / T, y: 0, z: (to.z - b.p.z) / T }, true); b.body.setAngvel({ x: 1.5 - i, y: .6, z: i - 1 }, true); });
+    const G = this.g.physics.gravity; this.blocks.forEach((b, i) => { b.enable(true); const T = Math.sqrt((2 * Math.max(2, b.p.y - this.a.pos.y - 1)) / G), to = this.toWorld(-this.side * (3.2 + i * 4.2), 0, this.far + 4.6, Vb); b.body.setLinvel({ x: (to.x - b.p.x) / T, y: 0, z: (to.z - b.p.z) / T }, true); b.body.setAngvel({ x: 1.5 - i, y: .6, z: i - 1 }, true); });
   }
   private stepDeck(): void {
-    if (!this.loose) return; const d = this.deck, u = this.phase === 'action' ? clamp01((this.ang - .85) / (this.a2 - .85)) * .92 : clamp01(.92 + this.t * .8), e = u * u; d.keep();
+    if (!this.loose) return;
+    for (const b of this.blocks) if (b.live && !b.still && b.p.y < this.a.pos.y + this.gy + 1.9) { b.still = true; b.body.linvel(Va); b.body.setLinvel({ x: Va.x * .08, y: Math.min(0, Va.y * .2), z: Va.z * .08 }, true); b.body.setAngvel({ x: 0, y: 0, z: 0 }, true); b.body.setLinearDamping(1.5); this.g.fx?.burst('chunks', b.p, { power: 1.2, size: 1.4 }); this.g.fx?.shake(.35, b.p); this.g.props?.smashInRadius(b.p, 2.4, 18, this.by); } /* nine tonnes do not bounce */
+    const d = this.deck, u = this.phase === 'action' ? clamp01((this.ang - .85) / (this.a2 - .85)) * .92 : clamp01(.92 + this.t * .8), e = u * u; d.keep();
     const lo = this.gy - .3, hi = this.rampY + this.gy, tilt = Math.asin(clamp((hi - lo) / DECK, -.6, .6)); this.toWorld(-this.side * 1.0, hi, this.rampS, Vb); // deck runs down along its +z, towards the player
     // +z of the deck must point to -side along the road and down by `tilt`
     quatFromHeading(Qa, -this.side * Math.PI / 2); qMul(Qa, Qa, qX(Qb, tilt)); qMul(Qb, this.frame, Qa); slerp(d.q, this.dq, Qb, smooth(0, 1, u)); d.p.x = this.dp.x + (Vb.x - this.dp.x) * u; d.p.z = this.dp.z + (Vb.z - this.dp.z) * u; d.p.y = this.dp.y + (Vb.y - this.dp.y) * e;

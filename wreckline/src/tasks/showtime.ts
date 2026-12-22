@@ -47,5 +47,5 @@ export class Showtime extends Job {
   override impact(e: EventMap['impact']): void { if (this.act === 'near' && e.b && (e.a === this.me || e.b === this.me) && e.speed > 5 && this.sum > 0) { this.sum = Math.max(0, this.sum - 1); this.g.ui?.tag('TOUCHED IT', this.me.pos); } }
   override hitThing(e: CollectEvent): void { if (e.item === this.item) { this.done = true; this.fly = e.seconds ?? 0; } }
   late(): Finish { return { won: false, text: { jump: 'GROUNDED', billboard: 'AD CONTINUES', drift: 'STRAIGHT PAST', near: 'TOO POLITE' }[this.act], sub: { jump: 'The ramp waited. The ramp remembers.', billboard: 'Thank you for watching this message.', drift: 'Corners are just sideways opportunities.', near: 'You gave way. On television.' }[this.act] }; }
-  override draw(): void { this.k.gear.beacon(this.spot, Tint.stunt, this.inside ? 1.4 : 1.15); this.k.gear.pool(this.spot, this.act === 'drift' ? 16 : 9, Tint.stunt, 0.3); }
+  override draw(): void { this.k.gear.beacon(this.spot, Tint.stunt, this.inside ? 1.4 : 1.15); this.k.gear.pool(this.spot, this.act === 'drift' ? 16 : 9, Tint.stunt, 0.18); }
 }

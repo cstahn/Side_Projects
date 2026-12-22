@@ -1,0 +1,101 @@
+/** RUSTWATER as data: three crash sites, four races, ten billboards, ten gates, three big jumps, the places with names. */
+import type { Collectible, CrashSite, DistrictData, Landmark, RaceDef } from './data';
+import { BRIDGE, DOCK, LEAF_TIP, QX, rampY, SHEDS, SX, Y } from './rustwater-layout';
+import { SALT } from './rustwater-south';
+
+const N = 0, S = Math.PI, E = -Math.PI / 2, W = Math.PI / 2, CXL = -548;
+
+// ------------------------------------------------------------------ crash sites (docs/CRASH-SITES-v0.1.md)
+const tankerTuesday: CrashSite = {
+  id: 'tanker-tuesday', name: 'Tanker Tuesday', district: 'rustwater', level: 1,
+  blurb: 'Fuel is delivered on Tuesdays. Please do not make a thing of it.',
+  ring: { x: -800, z: 446 }, launch: { x: -858, z: 444, heading: E, speed: 34 },
+  line: [{ x: -858, z: 444 }, { x: -830, z: 444 }, { x: -800, z: 444 }, { x: -770, z: 444 }, { x: -740, z: 444 }, { x: -712, z: 444 }, { x: -690, z: 445 }],
+  focus: { x: -684, z: 448 }, radius: 36,
+  targets: [
+    { label: 'TANKER QUEUE x3', note: '$600,000 each, very cross', at: { x: -668, z: 445, y: 5 }, kind: 'explosive', ref: 'tanker' }, { label: 'BUS, NOT IN SERVICE', note: 'like most of them', at: { x: -682, z: 423, y: 4 }, kind: 'heavy', ref: 'bus' },
+    { label: 'PUMPS 1 TO 6', note: 'self service', at: { x: -676, z: 466, y: 4 }, kind: 'explosive', ref: 'gas_pump' }, { label: 'TANK 5', note: 'loosely attached', at: { x: -650, z: 465, y: 7 }, kind: 'setpiece', ref: 'rwdepot' },
+    { label: 'FUEL DEPOT', note: 'no naked flames, please', at: { x: -622, z: 512, y: 14 }, kind: 'setpiece', ref: 'rwdepot' }, { label: 'THE PATIENT ONES x4', note: 'light has been red since 9', at: { x: -662, z: 436, y: 3 }, kind: 'pods', ref: 'sedan' },
+  ],
+  plan: [{ text: 'Post yourself into the tankers', kind: 'hit', ref: 'tanker', bonus: 400000 }, { text: 'Steer the wreck to the pumps', kind: 'steer', at: { x: -676, z: 462 }, radius: 13, bonus: 600000 }, { text: 'Let Tuesday reach the depot', kind: 'setpiece', ref: 'rwdepot', bonus: 1500000 }],
+  shots: [
+    { from: { x: -742, y: 26, z: 402 }, to: { x: -716, y: 20, z: 410 }, look: { x: -676, y: 2, z: 450 }, seconds: 1.8 }, { from: { x: -652, y: 5, z: 429 }, to: { x: -682, y: 4, z: 431 }, look: { x: -666, y: 2.5, z: 446 }, lookTo: { x: -690, y: 2.5, z: 446 }, seconds: 1.5 },
+    { from: { x: -662, y: 9, z: 482 }, to: { x: -655, y: 13, z: 486 }, look: { x: -622, y: 7, z: 522 }, seconds: 1.5 }, { from: { x: -830, y: 5, z: 441 }, to: { x: -868, y: 3.4, z: 443 }, look: { x: -690, y: 2, z: 446 }, seconds: 1.2 },
+  ],
+  parked: [{ def: 'tanker', x: -654, z: 444.6, heading: E, count: 2, gap: 1.8 }, { def: 'sedan', x: -678, z: 437, heading: W, count: 3 }, { def: 'bus', x: -682, z: 423, heading: 1.2, count: 1 }, { def: 'van', x: -686, z: 456, heading: N, count: 1 }, { def: 'hatch', x: -673, z: 465.5, heading: W, count: 1, gap: 4 }],
+  pickups: [{ kind: 'cash', at: { x: -800, z: 444 } }, { kind: 'cash', at: { x: -770, z: 441.5 } }, { kind: 'x2', at: { x: -738, z: 446 } }, { kind: 'traffic', at: { x: -752, z: 440.5 } }, { kind: 'boom', at: { x: -676, z: 466, up: 1.4 } }],
+  feed: 1.1, heavies: 0.16, medals: [2500000, 9000000, 21000000],
+};
+const b = BRIDGE, ramp = (z: number): number => rampY(z - b.foot0);
+const mindTheGap: CrashSite = {
+  id: 'mind-the-gap', name: 'Mind the Gap', district: 'rustwater', level: 2,
+  blurb: 'The bridge opens on request. It was requested in March.',
+  ring: { x: QX + 5, z: 40 }, launch: { x: QX, z: 26, heading: S, speed: 38 },
+  line: [{ x: QX, z: 26 }, { x: QX, z: 60 }, { x: QX, z: 95 }, { x: QX, z: b.foot0, y: Y }, { x: QX, z: 142, y: ramp(142) }, { x: QX, z: b.hinge0, y: b.deckY }, { x: QX, z: b.hinge0 + LEAF_TIP.d, y: LEAF_TIP.y }, { x: QX, z: 205, y: 16.5 }, { x: QX, z: 228, y: 16 }, { x: QX, z: 250, y: 11 }],
+  focus: { x: QX + 6, z: 288 }, radius: 39,
+  targets: [
+    { label: 'THE GAP', note: 'mind it', at: { x: QX, z: 200, y: 13 }, kind: 'setpiece', ref: 'rwbridge' }, { label: 'MIDDLE BIT, 90 TONNES', note: 'temporarily up there', at: { x: QX, z: 200, y: 31 }, kind: 'setpiece', ref: 'rwbridge' },
+    { label: 'WAITING SINCE MARCH x5', note: 'engines running', at: { x: QX + 3, z: 264, y: 7 }, kind: 'pods', ref: 'sedan' }, { label: 'REPLACEMENT BUS', note: 'replaces the bridge', at: { x: QX - 3.4, z: 262, y: 8 }, kind: 'heavy', ref: 'bus' }, { label: 'TANKER, LOST', note: '$600,000', at: { x: QX + 15, z: 284, y: 5 }, kind: 'explosive', ref: 'tanker' },
+  ],
+  plan: [{ text: 'Jump the gap', kind: 'jump', at: { x: QX, z: 196 }, bonus: 500000 }, { text: 'Land on the queue', kind: 'hit', at: { x: QX, z: 268 }, radius: 26, bonus: 500000 }, { text: 'Close the bridge. Firmly', kind: 'setpiece', ref: 'rwbridge', bonus: 1500000 }],
+  shots: [
+    { from: { x: -820, y: 34, z: 150 }, to: { x: -832, y: 26, z: 172 }, look: { x: QX, y: 14, z: 205 }, seconds: 1.8 }, { from: { x: -858, y: 6, z: 215 }, to: { x: -857, y: 9, z: 236 }, look: { x: QX, y: 24, z: 200 }, lookTo: { x: QX, y: 6, z: 262 }, seconds: 1.6 },
+    { from: { x: -884, y: 6, z: 300 }, to: { x: -888, y: 8, z: 272 }, look: { x: QX, y: 3, z: 274 }, seconds: 1.4 }, { from: { x: -864, y: 5, z: 70 }, to: { x: QX, y: 3.2, z: 14 }, look: { x: QX, y: 9, z: 180 }, seconds: 1.2 },
+  ],
+  parked: [{ def: 'sedan', x: QX + 3.2, z: 250, heading: N, count: 4 }, { def: 'bus', x: QX - 3.4, z: 258, heading: N, count: 1 }, { def: 'boxtruck', x: QX - 3.4, z: 274, heading: N, count: 1 }, { def: 'tanker', x: QX + 15, z: 284, heading: 0.5, count: 1 }, { def: 'van', x: QX - 14, z: 300, heading: N, count: 1 }],
+  pickups: [{ kind: 'cash', at: { x: QX, z: 72 } }, { kind: 'x2', at: { x: QX, z: 200, y: 16, up: 1 } }, { kind: 'cash', at: { x: QX, z: 224, y: 16, up: 1 } }, { kind: 'traffic', at: { x: QX + 3.4, z: 100 } }],
+  feed: 1.1, heavies: 0.14, medals: [2000000, 8000000, 20000000],
+};
+const returnToSender: CrashSite = {
+  id: 'return-to-sender', name: 'Return to Sender', district: 'rustwater', level: 3,
+  blurb: 'All goods must leave the quay in one piece. We will settle for several.',
+  ring: { x: QX + 5, z: 78 }, launch: { x: QX + 4, z: 108, heading: N, speed: 36 },
+  line: [{ x: QX + 4, z: 108 }, { x: QX + 4, z: 80 }, { x: QX + 4, z: 50 }, { x: QX + 4, z: 20 }, { x: QX + 4, z: -8 }],
+  focus: { x: QX, z: -46 }, radius: 38,
+  targets: [
+    { label: 'LORRY QUEUE x3', note: 'paperwork pending', at: { x: QX + 4, z: -26, y: 4.4 }, kind: 'heavy', ref: 'boxtruck' }, { label: 'THREE BOXES', note: 'held up by optimism', at: { x: QX + 1, z: -40, y: 20 }, kind: 'setpiece', ref: 'rwgantry' }, { label: 'GANTRY CRANE', note: 'one good knock', at: { x: QX - 10, z: -40, y: 32 }, kind: 'setpiece', ref: 'rwgantry' },
+    { label: 'CONCRETE, STILL WET', note: '$450,000', at: { x: QX - 6, z: -58, y: 4.4 }, kind: 'heavy', ref: 'mixer' }, { label: 'FRAGILE', note: 'says so on the box', at: { x: -846, z: -40, y: 9 }, kind: 'props' },
+  ],
+  plan: [{ text: 'Sign for the lorries', kind: 'hit', ref: 'boxtruck', bonus: 400000 }, { text: 'Steer into a crane leg', kind: 'steer', at: { x: -853, z: -40 }, radius: 14, bonus: 600000 }, { text: 'Return the crane', kind: 'setpiece', ref: 'rwgantry', bonus: 1500000 }],
+  shots: [
+    { from: { x: -800, y: 40, z: 20 }, to: { x: -816, y: 32, z: 4 }, look: { x: QX, y: 14, z: -40 }, seconds: 1.8 }, { from: { x: -858, y: 4.4, z: -6 }, to: { x: -859, y: 5, z: -24 }, look: { x: QX + 4, y: 2.4, z: -28 }, lookTo: { x: QX, y: 18, z: -40 }, seconds: 1.6 },
+    { from: { x: -889, y: 6, z: -74 }, to: { x: -888, y: 9, z: -60 }, look: { x: QX, y: 3, z: -44 }, seconds: 1.4 }, { from: { x: QX, y: 5, z: 70 }, to: { x: QX + 4, y: 3.2, z: 119 }, look: { x: QX + 3, y: 6, z: -30 }, seconds: 1.2 },
+  ],
+  parked: [{ def: 'boxtruck', x: QX + 4, z: -36, heading: N, count: 2, gap: 2 }, { def: 'mixer', x: QX - 6, z: -52, heading: S, count: 1, gap: 2 }, { def: 'van', x: QX + 8, z: -48, heading: N, count: 2 }, { def: 'tanker', x: QX + 14, z: -62, heading: N, count: 1 }],
+  pickups: [{ kind: 'cash', at: { x: QX + 4, z: 70 } }, { kind: 'x2', at: { x: QX + 7, z: 40 } }, { kind: 'cash', at: { x: QX + 2, z: 14 } }, { kind: 'traffic', at: { x: QX - 2, z: 28 } }, { kind: 'boom', at: { x: -852, z: -22, up: 1.3 } }],
+  feed: 1.2, heavies: 0.2, medals: [2500000, 10000000, 24000000],
+};
+
+// ------------------------------------------------------------------ races
+const races: RaceDef[] = [
+  { id: 'rw-night-shift', name: 'Night Shift', type: 'circuit', district: 'rustwater', laps: 3, level: 1, blurb: 'Round the quay until somebody clocks off.', start: { x: QX + 4, z: 56, heading: N },
+    checkpoints: [{ x: QX, z: -110, name: 'Long Quay' }, { x: -786, z: -206 }, { x: -640, z: -211, name: 'Cold Storage Road' }, { x: -552, z: -60, name: 'Customs' }, { x: -556, z: 100 }, { x: -760, z: 100, name: 'Bilge Street' }, { x: QX, z: 60, name: 'Clocking-off line' }], rivals: 5, traffic: 0.6, hour: 0, weather: 'clear' },
+  { id: 'rw-express', name: 'Express Delivery', type: 'sprint', district: 'rustwater', laps: 1, level: 2, blurb: 'Three to five working days, compressed.', start: { x: -640, z: 646, heading: W },
+    checkpoints: [{ x: -760, z: 650, name: 'Haddock Way' }, { x: QX, z: 540, name: 'Long Quay South' }, { x: -780, z: 440, name: 'Flashpoint Road' }, { x: SX, z: 340 }, { x: SX, z: 200, y: 2.6, name: 'MV Roughly Seaworthy', radius: 14 }, { x: SX, z: 40, name: 'Spreader Street' }, { x: -610, z: -108, name: 'Coldish Storage', radius: 15 }, { x: -552, z: -150 }, { x: -470, z: -314, name: 'Returns desk' }], rivals: 5, traffic: 0.7, hour: 1, weather: 'drizzle' },
+  { id: 'rw-inventory', name: 'Inventory', type: 'scramble', district: 'rustwater', laps: 1, level: 3, blurb: 'Seven things are missing. Find them in any order.', start: { x: SX - 4, z: 400, heading: N },
+    checkpoints: [{ x: QX, z: -150, name: 'Under the cranes' }, { x: -803, z: -105, name: 'The maze', radius: 14 }, { x: -620, z: 50, name: 'Midnight Market', radius: 14 }, { x: -790, z: 348.5, y: DOCK.floor, name: 'Dry dock', radius: 14 }, { x: -626, z: 396, name: 'Half a ship', radius: 14 }, { x: -526, z: 652, name: 'Harbour' }, { x: QX, z: 600, name: 'Salt works' }, { x: SX, z: 440, name: 'Flashpoint crossing' }], rivals: 5, traffic: 0.6, hour: 23, weather: 'fog' },
+  { id: 'rw-bridge-too-short', name: 'A Bridge Too Short', type: 'circuit', district: 'rustwater', laps: 3, level: 4, blurb: 'Two halves of a bridge. One of you is optimistic.', start: { x: QX - 4, z: -60, heading: S }, pursuit: 1,
+    checkpoints: [{ x: QX, z: 60, name: 'Last chance' }, { x: QX, z: 340, name: 'The far side' }, { x: -780, z: 440 }, { x: -600, z: 441, name: 'Flashpoint Road' }, { x: CXL, z: 200, name: 'The lock' }, { x: -610, z: 2, name: 'Demurrage Drive' }, { x: -790, z: -8 }, { x: QX, z: -40, name: 'Gantry line' }], rivals: 6, traffic: 0.6, hour: 2, weather: 'rain', later: { at: 70, weather: 'storm' }, breaker: { setPiece: 'rwbridge', name: 'CLOSE THE BRIDGE' } },
+];
+
+// ------------------------------------------------------------------ finds. The builder puts a billboard_small on every billboard here.
+const bb = (i: number, x: number, z: number, heading: number, name: string, y = Y): Collectible => ({ id: `bb-rust-${String(i).padStart(2, '0')}`, kind: 'billboard', pos: { x, y, z }, heading, name, district: 'rustwater' });
+const gate = (i: number, x: number, z: number, heading: number, width: number, name: string, y = Y): Collectible => ({ id: `gate-rust-${String(i).padStart(2, '0')}`, kind: 'gate', pos: { x, y, z }, heading, width, name, district: 'rustwater' });
+export const BILLBOARDS: Collectible[] = [
+  bb(1, -735, -148, W, 'End of aisle A'), bb(2, -852, -205, S, 'North quay'), bb(3, -745, 75, W, 'Track 4'), bb(4, -688, 28, W, 'Market, tradesmen'), bb(5, -594, 140, W, 'Canal head'),
+  bb(6, -740, 200, E, 'In the hold', 2.6), bb(7, -748, 372, W, 'Under the keel', DOCK.floor), bb(8, -572, 350, W, 'Breakers, far end'), bb(9, -628, 558, N, 'Behind the tanks'), bb(10, -526, 742, N, 'End of the pier'),
+];
+const gates: Collectible[] = [
+  ...SHEDS.map((s, i) => gate(i + 1, s.x0, s.z, E, 13, ['Lost Property', 'Coldish Storage', 'Misc and Other'][i])), gate(4, -712.5, -128, E, 9, 'Maze, fire exit'), gate(5, -855, 348.5, E, 15, 'Dry dock'), gate(6, -687, 348.5, E, 15, 'Breakers Yard'),
+  gate(7, -757, 453, S, 13, 'Salt works'), gate(8, -846, 410, E, 13, 'Spare Boat'), gate(9, -668, 323.5, E, 9, 'Bolts Only'), gate(10, -592, 638.4, N, 14, 'Depot, back way'),
+];
+const jumps: Collectible[] = [
+  { id: 'jump-rust-01', kind: 'jump', pos: { x: QX, y: LEAF_TIP.y, z: 200 }, radius: 21, air: 1, name: 'Mind the Gap', district: 'rustwater' }, { id: 'jump-rust-02', kind: 'jump', pos: { x: DOCK.x1, y: DOCK.lip, z: 348.5 }, heading: E, radius: 14, air: 0.8, name: 'Dry Run', district: 'rustwater' },
+  { id: 'jump-rust-03', kind: 'jump', pos: { x: SALT.x, y: Y + SALT.h, z: SALT.z1 }, heading: S, radius: 14, air: 0.9, name: 'Season to Taste', district: 'rustwater' },
+];
+const landmarks: Landmark[] = [
+  { id: 'lm-rust-bridge', name: 'The Lifting Bridge', at: { x: QX, z: 100 } }, { id: 'lm-rust-cranes', name: 'Crane Row', at: { x: QX, z: -97 } }, { id: 'lm-rust-ship', name: 'MV Roughly Seaworthy', at: { x: SX, z: 126 } }, { id: 'lm-rust-market', name: 'Midnight Market', at: { x: SX, z: 50 } },
+  { id: 'lm-rust-dock', name: 'The Dry Dock', at: { x: QX, z: 348 } }, { id: 'lm-rust-depot', name: 'Flashpoint Fuels', at: { x: SX, z: 462 } }, { id: 'lm-rust-salt', name: 'The Salt Works', at: { x: QX, z: 560 } }, { id: 'lm-rust-harbour', name: 'Haddock Harbour', at: { x: -520, z: 652 } }, { id: 'lm-rust-lock', name: 'The Lock', at: { x: CXL, z: 200 } }, { id: 'lm-rust-customs', name: 'Customs House', at: { x: -590, z: -214 } },
+  { id: 'lm-rust-maze', name: 'Lost in Transit', at: { x: -803, z: -105 }, secret: true }, { id: 'lm-rust-half', name: 'Half a Ship', at: { x: -626, z: 396 }, secret: true },
+];
+export const rustwaterData: DistrictData = { sites: [tankerTuesday, mindTheGap, returnToSender], races, collectibles: [...BILLBOARDS, ...gates, ...jumps], landmarks };

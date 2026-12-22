@@ -122,7 +122,7 @@ def variant(img, glow):
     if MODE == 'dark': return save(img, keep)
     l = (img@np.array([.30, .59, .11]))*keep; l = np.clip(l*1.25, 0, 1)**.85; save(np.repeat(l[..., None], 3, 2))
 def project(p):
-    from bpy_extras.object_utils import world_to_camera_view as w; v = w(bpy.context.scene, bpy.context.scene.camera, Vector(p)); return v.x*PX, (1-v.y)*PX
+    from bpy_extras.object_utils import world_to_camera_view as w; e = bpy.context.scene.render; e.resolution_x = e.resolution_y = PX; bpy.context.view_layer.update(); v = w(bpy.context.scene, bpy.context.scene.camera, Vector(p)); return v.x*PX, (1-v.y)*PX
 
 # ---------------------------------------------------------------- finishing, in linear light
 def blur(a, s):
@@ -157,6 +157,7 @@ def sparks(a, x, y, n, ang, spread, length, col=(1, .42, .08), width=2.2, power=
         pt = lambda s: (x*S+vx*s, y*S+vy*s+grav*v*s*s)
         for i in range(10):
             s, e = s0+(s1-s0)*i/10, s0+(s1-s0)*(i+1)/10; d.line([pt(s), pt(e)], fill=float(b*((i+1)/10)**1.5), width=max(1, int(w*(.35+.65*(i+1)/10))))
+        (hx, hy), q = pt(s1), w*.5; d.ellipse([hx-q, hy-q, hx+q, hy+q], fill=float(b))
     m = np.asarray(L.resize((PX, PX), Image.BOX)); return a+m[..., None]*np.array(col)*power+np.clip(m-.45, 0, 1)[..., None]*power
 def film(a, exposure=1., sat=1.12, vig=.35):
     a = np.maximum(a*exposure, 0); y, x = np.mgrid[0:PX, 0:PX]/PX-.5; a = a*(1-vig*np.clip((x*x+y*y)*2, 0, 1))[..., None]

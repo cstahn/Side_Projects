@@ -49,12 +49,12 @@ const FRAG = /* glsl */`
 export class Chips {
   readonly mesh: THREE.Mesh; live = 0;
   private px: Float32Array; private py: Float32Array; private pz: Float32Array; private vx: Float32Array; private vy: Float32Array; private vz: Float32Array; private t: Float32Array; private max: Float32Array; private sz: Float32Array; private sp: Float32Array; private an: Float32Array; private fl: Float32Array; private kind: Uint8Array; private rest: Uint8Array;
-  private col: Float32Array; private axs: Float32Array; private sd: Float32Array; private cur = 0; private top = 0; private g = new THREE.InstancedBufferGeometry(); private iP: THREE.InstancedBufferAttribute; private iC: THREE.InstancedBufferAttribute; private iR: THREE.InstancedBufferAttribute; private iS: THREE.InstancedBufferAttribute;
+  private col: Float32Array; private axs: Float32Array; private sd: Float32Array; private cur = 0; private top = 0; private g = new THREE.InstancedBufferGeometry(); private iP: THREE.InstancedBufferAttribute; private iC: THREE.InstancedBufferAttribute; private iR: THREE.InstancedBufferAttribute; private iS: THREE.InstancedBufferAttribute; private all: THREE.InstancedBufferAttribute[];
   constructor(readonly cap: number, private ground: (x: number, z: number) => number) {
     const f = (): Float32Array => new Float32Array(cap); this.px = f(); this.py = f(); this.pz = f(); this.vx = f(); this.vy = f(); this.vz = f(); this.t = f(); this.max = f(); this.sz = f(); this.sp = f(); this.an = f(); this.fl = f(); this.sd = f(); this.kind = new Uint8Array(cap); this.rest = new Uint8Array(cap); this.col = new Float32Array(cap * 3); this.axs = new Float32Array(cap * 3);
     const v: number[] = [], ix: number[] = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; v.push(Math.cos(a), Math.sin(a), i + 1); } for (let i = 1; i < 7; i++) ix.push(0, i, i + 1);
     const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3)); g.setIndex(ix); const at = (n: string, k: number): THREE.InstancedBufferAttribute => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
-    this.iP = at('iP', 4); this.iC = at('iC', 4); this.iR = at('iR', 4); this.iS = at('iS', 1); g.instanceCount = 0;
+    this.iP = at('iP', 4); this.iC = at('iC', 4); this.iR = at('iR', 4); this.iS = at('iS', 1); this.all = [this.iP, this.iC, this.iR, this.iS]; g.instanceCount = 0;
     const m = new THREE.ShaderMaterial({ name: 'fx-chips', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT }, side: THREE.DoubleSide }); this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.name = 'fx-chips'; this.mesh.renderOrder = 3;
   }
   /** r, g, b are linear. */
@@ -81,6 +81,6 @@ export class Chips {
   flush(): void {
     const P = this.iP.array as Float32Array, K = this.iC.array as Float32Array, R = this.iR.array as Float32Array, S = this.iS.array as Float32Array; let m = 0;
     for (let i = 0; i < this.top; i++) { if (this.max[i] <= 0) continue; const o = m * 4, q = i * 3, left = this.max[i] - this.t[i]; P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = this.sz[i] * Math.min(1, left * 2.2); K[o] = this.col[q]; K[o + 1] = this.col[q + 1]; K[o + 2] = this.col[q + 2]; K[o + 3] = this.kind[i]; R[o] = this.axs[q]; R[o + 1] = this.axs[q + 1]; R[o + 2] = this.axs[q + 2]; R[o + 3] = this.an[i]; S[m] = this.sd[i]; m++; }
-    this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return; for (const b of [this.iP, this.iC, this.iR, this.iS]) { b.clearUpdateRanges(); b.addUpdateRange(0, m * b.itemSize); b.needsUpdate = true; }
+    this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return; for (let q = 0; q < 4; q++) { const b = this.all[q]; b.clearUpdateRanges(); b.addUpdateRange(0, m * b.itemSize); b.needsUpdate = true; }
   }
 }

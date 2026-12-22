@@ -7,12 +7,14 @@
  */
 import type { DistrictId, ModeId } from '../core/types';
 import type { RivalKey } from '../rivals/drivers';
+import type { RaceDef } from '../world/districts/data';
 import type { CoursePlan } from './courses';
 
 export type Weather = 'clear' | 'cloudy' | 'drizzle' | 'rain' | 'fog' | 'storm';
 export interface EventDef {
   id: string; mode: ModeId; name: string; blurb: string; district: DistrictId; level: number;
-  /** Race: the way. */ course?: CoursePlan;
+  /** Race: the checkpoints. Filled by racesOf() in races.ts, which also knows the races of every district. */ race?: RaceDef; /** One against one: whose ladder this is. */ duel?: RivalKey; /** Starts rolling from where the cars are, without the opening shot. */ here?: boolean;
+  /** Old fixed courses, only for thumbnails until the interface reads `race`. */ course?: CoursePlan;
   /** Pile-Up and Arena: spawn name to use when the map has it. */ place?: string;
   /** Who turns up. */ rivals?: RivalKey[];
   /**

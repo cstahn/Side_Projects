@@ -5,6 +5,7 @@
  */
 import type { RunResult } from '../core/contracts';
 import { headingOf } from '../core/math';
+import { CrashMarks } from './crash/marks';
 import { FREE, type EventDef } from './events';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
@@ -13,7 +14,8 @@ export class Roam implements Rules {
   readonly grid = false; readonly outro = 2.4; readonly wreckShow = 3;
   /** Where the next rush begins. null = the start point of the map. */ from: Spot | null = null;
   private e!: EventDef; private star = 0; private horn = -9; private lost = 0; private minute = false; private told = false; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private last: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private saveT = 0; private roaming = false;
-  constructor(private m: Modes) {}
+  /** Orange columns of the crash sites. A ring starts its site, but only once you have driven in from outside. */ readonly marks: CrashMarks; private outside = false;
+  constructor(private m: Modes) { this.marks = new CrashMarks(m.g); }
 
   begin(e: EventDef, again: boolean): void {
     const g = this.m.g, p = g.vehicles.player, view = this.m.view; this.e = e; this.star = 0; this.horn = -9; this.minute = this.told = false; const free = e.id === FREE;
@@ -21,7 +23,8 @@ export class Roam implements Rules {
       if (this.m.fromRoam) this.from = { pos: { ...this.last.pos }, heading: this.last.heading, speed: 25 }; else if (!again || this.m.fromMenu) this.from = null; // a retry keeps its place, a fresh start from the menu does not
       if (this.from) { const s = g.world.resetPoint(this.from.pos, this.from.heading); this.m.place(p, s, 28); }
     }
-    this.roaming = free; this.saveT = 0; this.keep();
+    if (free) { const s = this.m.challenge.resume; this.m.challenge.resume = null; if (s) { const q = g.world.resetPoint(s.pos, s.heading); this.m.place(p, q, 20); } this.m.challenge.begin(); }
+    this.roaming = free; this.outside = false; this.saveT = 0; this.keep();
     view.objective = free ? '' : 'Smash. Bank. Repeat.'; this.m.open(free ? 'roam' : 'rush', 'cool'); if (!free) this.board();
   }
   private keep(): void { const v = this.m.g.vehicles.player; if (v.wrecked || v.grounded < 3) return; Object.assign(this.last.pos, v.pos); this.last.heading = v.speed > 4 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z); }
@@ -29,8 +32,10 @@ export class Roam implements Rules {
   step(dt: number): void {
     const g = this.m.g, view = this.m.view; if (view.phase !== 'play') return; if ((this.saveT -= dt) <= 0) { this.saveT = 0.5; this.keep(); }
     if (this.roaming) {
-      if (!this.told && view.timeUsed > 40 && g.save.d.stats.runs < 8) { this.told = true; g.events.emit('toast', { text: 'MIDNIGHT RUSH', sub: 'Honk twice to start it anywhere', tone: 'info' }); }
-      if (g.input.pressed('horn')) { if (view.timeUsed - this.horn < 0.7) { this.horn = -9; this.want = true; } else this.horn = view.timeUsed; } return;
+      this.m.challenge.step(dt); // two flashes with nobody around: the two-minute rush
+      if (this.m.challenge.state !== 'none') this.horn = -9; else if (g.input.pressed('flash') || g.input.pressed('horn')) { if (view.timeUsed - this.horn < 0.7) { this.horn = -9; this.want = true; } else this.horn = view.timeUsed; }
+      if (!this.told && view.timeUsed > 40 && g.save.d.stats.runs < 8) { this.told = true; g.events.emit('toast', { text: 'MIDNIGHT RUSH', sub: 'Flash your lights twice to start it', tone: 'info' }); }
+      return;
     }
     const goals = this.e.goals!, s = g.score.total; while (this.star < 3 && s >= goals[this.star]) { this.star++; this.m.say('star', 'good', 0, String(this.star)); g.audio.play('ui_star'); } this.board();
     if (!this.minute && view.timeLeft! <= 60) { this.minute = true; this.m.say('minute', 'cool', 2.5); }
@@ -38,7 +43,10 @@ export class Roam implements Rules {
   }
   private want = false;
   /** Starting a run inside a physics step would pull the floor away under the others: do it between frames. */
-  frame(): void { if (this.want) { this.want = false; this.m.rush(); } }
+  frame(realDt: number): void {
+    if (this.want) { this.want = false; this.m.rush(); return; } if (this.roaming) this.m.challenge.frame(); this.marks.update(realDt, this.roaming); if (!this.roaming || this.m.view.phase !== 'play') return;
+    const site = this.marks.inside(); if (!site) this.outside = true; else if (this.outside && !this.m.g.vehicles.player.wrecked) this.m.g.startRun('pileup', 'crash-' + site.id);
+  }
 
   /** The leaderboard is you against the three stars. The number in front of a row is a number of stars, also yours. */
   private board(): void {
@@ -49,5 +57,5 @@ export class Roam implements Rules {
   spot(): Spot { const g = this.m.g, v = g.vehicles.player, s = g.world.resetPoint(v.wrecked ? v.pos : this.last.pos, this.last.heading), o = this.spot_; Object.assign(o.pos, s.pos); o.heading = s.heading; o.speed = 21; return o; }
   flag(): void { this.m.honour.donut(); }
   result(r: RunResult): void { const g = this.e.goals; r.stars = g ? g.filter((x) => r.score >= x).length : 0; r.headline = headline({ mode: 'roam', place: 0, stars: r.stars }); }
-  clear(): void { this.roaming = false; this.want = false; }
+  clear(): void { if (this.roaming) this.m.challenge.end(); this.roaming = false; this.want = false; this.marks.show(false); }
 }

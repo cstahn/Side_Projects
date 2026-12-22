@@ -41,6 +41,6 @@ export class Blackout {
   update(g: { gfx: any; settings?: any }, realDt: number): void {
     const f = g.gfx?.glow?.fixed?.mesh; if (this.t > 2.4) return; this.t += realDt; if (this.t > 2.4) { if (f) f.visible = true; return; }
     const t = this.t, flash = g.settings?.v?.flashes !== false, dead = t < 1.5; let k = dead ? 0.04 : flash ? (t < 1.64 ? 0.7 : t < 1.95 ? 0.12 : 1) : (t - 1.5) / 0.9; k = Math.min(1, k);
-    const u = g.gfx?.uniforms?.uLampK; if (u) u.value = Math.min(u.value, 1) * k; if (f) f.visible = k > 0.3;
+    const u = g.gfx?.uniforms?.uLampK; if (u) u.value = Math.min(u.value, 1) * k; if (f) f.visible = k > 0.3; const P = g.gfx?.post; if (P) P.fade = Math.max(P.fade, (1 - k) * 0.7); // signs and windows go dark with the lamps
   }
 }

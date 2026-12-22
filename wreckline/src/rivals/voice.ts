@@ -7,7 +7,7 @@ import type { Driver, Say } from './drivers';
 
 export interface FeedItem { t: number; key: string; name: string; color: number; kind: Say; text: string }
 /** Important lines may push in; small talk waits its turn. */
-const WEIGHT: Record<Say, number> = { start: 2, pass: 1, hitYou: 1, gotHit: 1, grudge: 3, revenge: 3, oops: 1, shortcut: 1, wrecked: 3, back: 0, win: 4, lose: 2, challenge: 3, beaten: 4, unbeaten: 4, trick: 1 };
+const WEIGHT: Record<Say, number> = { start: 2, pass: 1, hitYou: 1, gotHit: 1, grudge: 3, revenge: 3, oops: 1, shortcut: 1, wrecked: 3, back: 0, win: 4, lose: 2, challenge: 3, follow: 4, here: 4, wait: 4, gone: 3, no: 3, beaten: 4, unbeaten: 4, trick: 1 };
 
 export class Voices {
   /** Newest last, at most 12. */ readonly feed: FeedItem[] = [];

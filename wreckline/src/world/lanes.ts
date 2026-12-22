@@ -54,6 +54,7 @@ export interface RoadDef {
   curve?: 'spline' | 'arc';
   /** Corner radius for curve 'arc'. Default 24 m. */ radius?: number;
   /** The path closes on itself (ring road). Do not repeat the first point. */ loop?: boolean;
+  /** Banking in bends: greatest rise per metre of width (0.1 = 5.7 degrees), reached at a radius of about 200 m or less. Level at junctions. */ bank?: number;
 }
 export interface RoadGraphDef {
   nodes: RoadNodeDef[];
@@ -64,6 +65,11 @@ export interface RoadGraphDef {
   timing?: Partial<SignalTiming>;
 }
 export interface SignalTiming { go: number; slow: number; clear: number }
+
+/** Centre-line points may lean: `b` = rise per metre to the right. offsetLine(), ribbons, decks, lanes and the land follow it. */
+export type RoadPt = V3 & { b?: number };
+/** A line walked the other way: the lean changes sides. */
+export const reversed = (pts: readonly RoadPt[]): RoadPt[] => pts.map((p) => (p.b ? { ...p, b: -p.b } : p)).reverse();
 
 // ------------------------------------------------------------------ the result
 export type Turn = 'left' | 'straight' | 'right' | 'uturn';
@@ -119,7 +125,7 @@ export interface NearestLane { lane: GraphLane; s: number; dist: number }
 const wrap = (a: number) => { a = (a + Math.PI) % (Math.PI * 2); return (a < 0 ? a + Math.PI * 2 : a) - Math.PI; };
 /** Same convention as core/math headingOf: 0 = -Z, positive = left. */
 const headingXZ = (x: number, z: number) => Math.atan2(-x, -z);
-const lerpV = (a: V3, b: V3, t: number): V3 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+const lerpV = (a: RoadPt, b: RoadPt, t: number): RoadPt => { const o: RoadPt = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }; if (a.b || b.b) o.b = (a.b ?? 0) + ((b.b ?? 0) - (a.b ?? 0)) * t; return o; };
 const d2 = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.z - b.z);
 const d3 = (a: V3, b: V3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
@@ -170,9 +176,9 @@ export function simplify(pts: V3[], tol = 0.03, maxStep = 14): V3[] {
   }
   return out;
 }
-/** Parallel line at `off` metres to the right of the driving direction. */
-export function offsetLine(pts: V3[], off: number): V3[] {
-  const n = pts.length, out: V3[] = [];
+/** Parallel line at `off` metres to the right of the driving direction. Follows the lean of the road. */
+export function offsetLine(pts: RoadPt[], off: number): RoadPt[] {
+  const n = pts.length, out: RoadPt[] = [];
   for (let i = 0; i < n; i++) {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], p = pts[i];
     // average the two unit directions, and widen at a corner so the line stays parallel
@@ -182,9 +188,16 @@ export function offsetLine(pts: V3[], off: number): V3[] {
     if (lu <= 1e-6) { ux = vx; uz = vz; } if (lv <= 1e-6) { vx = ux; vz = uz; }
     let mx = ux + vx, mz = uz + vz; const m = Math.hypot(mx, mz) || 1; mx /= m; mz /= m;
     const k = off / Math.max(0.5, mx * ux + mz * uz);
-    out.push({ x: p.x - mz * k, y: p.y, z: p.z + mx * k });
+    out.push(p.b ? { x: p.x - mz * k, y: p.y + p.b * off, z: p.z + mx * k, b: p.b } : { x: p.x - mz * k, y: p.y, z: p.z + mx * k });
   }
   return out;
+}
+/** Leans a dense centre line into its bends: outside edge up. */
+function lean(pts: RoadPt[], cum: number[], most: number, fade: (s: number) => number): void {
+  const n = pts.length, L = cum[n - 1], head = (s: number): number => { const a = pointAt(pts, cum, Math.max(0, s - 9)), b = pointAt(pts, cum, Math.min(L, s + 9)); return headingXZ(b.x - a.x, b.z - a.z); };
+  const raw = cum.map((s) => { const a = Math.max(0, s - 12), b = Math.min(L, s + 12), bend = wrap(head(b) - head(a)) / (b - a || 1); return Math.sign(bend) * Math.min(1, Math.abs(bend) * 200) * most; });
+  const soft = raw.map((_, i) => { let S = 0, w = 0; for (let j = i; j >= 0 && cum[i] - cum[j] < 22; j--) { S += raw[j]; w++; } for (let j = i + 1; j < n && cum[j] - cum[i] < 22; j++) { S += raw[j]; w++; } return (S / w) * fade(cum[i]); });
+  for (let i = 0; i < n; i++) if (Math.abs(soft[i]) > 0.002) pts[i].b = soft[i];
 }
 
 interface Ctl extends V3 { node?: string; fixedY: boolean }
@@ -350,6 +363,7 @@ export function buildLaneGraph(def: RoadGraphDef): LaneGraph {
     roads.push({ id: r.id, name: r.name, district: r.district, length, start: { ...closed[0] }, end: { ...closed[closed.length - 1] } });
   }
 
+  const banks = new Map(def.roads.map((r) => [r.id, r.bank ?? 0])), ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1))); return t * t * (3 - 2 * t); };
   // 4. how far back every arm stops
   for (const j of junctions) {
     const n = nodes.get(j.node)!; j.arms.sort((a, b) => headingXZ(a.dir.x, a.dir.z) - headingXZ(b.dir.x, b.dir.z));
@@ -379,7 +393,11 @@ export function buildLaneGraph(def: RoadGraphDef): LaneGraph {
       const k = Math.max(0.2, room / (ta + tb)); if (a) a.trim *= k; if (b) b.trim *= k;
       problems.push(`road "${s.road}" is too short between two junctions (${s.len.toFixed(0)} m, wants ${(ta + tb + 14).toFixed(0)} m)`);
     }
-    const L = s.len; s.pts = simplify(cut(s.full, a?.trim ?? 0, L - (b?.trim ?? 0)), 0.02, 8);
+    const L = s.len, flatA = a && junctions[s.fromJunction].kind === 'junction' ? a.trim + 1 : 0, flatB = b && junctions[s.toJunction].kind === 'junction' ? b.trim + 1 : 0, cum = arcTable(s.full);
+    // a junction is a level plate: roads arrive at its height and take up their slope outside it
+    if (flatA || flatB) { const ya = flatA ? junctions[s.fromJunction].pos.y : 0, yb = flatB ? junctions[s.toJunction].pos.y : 0; s.full.forEach((p, i) => { if (flatA) p.y = ya + (p.y - ya) * ease(flatA, flatA * 3.2, cum[i]); if (flatB) p.y = yb + (p.y - yb) * ease(flatB, flatB * 3.2, L - cum[i]); }); }
+    if (banks.get(s.road)) lean(s.full, cum, banks.get(s.road)!, (q) => (flatA ? ease(flatA, flatA + 45, q) : 1) * (flatB ? ease(flatB, flatB + 45, L - q) : 1));
+    s.pts = simplify(cut(s.full, a?.trim ?? 0, L - (b?.trim ?? 0)), 0.02, 8);
     s.full = simplify(s.full, 0.02, 8); s.len = arcTable(s.pts)[s.pts.length - 1];
     for (const arm of [a, b]) {
       if (!arm) continue;
@@ -397,7 +415,7 @@ export function buildLaneGraph(def: RoadGraphDef): LaneGraph {
     lanes.push(g); return g;
   };
   for (const s of segments) {
-    const W = (s.lanesFwd + s.lanesBack) * s.laneWidth + s.median, dense = resample(s.pts, STEP), rev = [...dense].reverse();
+    const W = (s.lanesFwd + s.lanesBack) * s.laneWidth + s.median, dense = resample(s.pts, STEP), rev = reversed(dense);
     for (const fwd of [true, false]) {
       const n = fwd ? s.lanesFwd : s.lanesBack, first = lanes.length;
       for (let i = 0; i < n; i++) {
@@ -503,7 +521,8 @@ function outlineOf(j: Junction): V3[] {
   return out;
 }
 
-const CLEAR = 4.2; // long vehicles sweep about this wide in a turn
+/** Two middle lines closer than this are a conflict. Long vehicles sweep wide in a turn; going straight they stay in their lane. */
+const CLEAR_TURN = 4.2, CLEAR_STRAIGHT = 3;
 function findConflicts(lanes: GraphLane[], turns: number[]): void {
   const dense = turns.map((t) => { // points about every metre: x, y, z
     const l = lanes[t], n = Math.max(3, Math.ceil(l.len)), o = new Float64Array((n + 1) * 3); let i = 0;
@@ -513,6 +532,7 @@ function findConflicts(lanes: GraphLane[], turns: number[]): void {
   for (let a = 0; a < turns.length; a++) for (let b = a + 1; b < turns.length; b++) {
     const A = lanes[turns[a]], B = lanes[turns[b]];
     if (A.prev[0] === B.prev[0]) continue; // same start: they simply follow each other
+    const CLEAR = A.turn === 'straight' && B.turn === 'straight' && A.next[0] !== B.next[0] ? CLEAR_STRAIGHT : CLEAR_TURN;
     let a0 = 1e9, a1 = -1, b0 = 1e9, b1 = -1, near = 1e9;
     const da = dense[a], db = dense[b], na = da.length / 3, nb = db.length / 3, sa = A.len / (na - 1), sb = B.len / (nb - 1);
     for (let i = 0; i < na; i++) for (let k = 0; k < nb; k++) {

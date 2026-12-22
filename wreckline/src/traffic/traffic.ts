@@ -6,7 +6,8 @@
  * Live pods are driven through `v.input` plus exact speed and yaw on their body. The moment the vehicles module marks one `loose` or `wrecked`,
  * physics owns it: here it becomes an obstacle, and is mended or recycled later.
  *
- * Streaming: pods appear 110 m or more away, and only where the camera cannot see them pop in (behind it, behind a building, or very far off).
+ * Streaming: pods appear 110 m or more away (72 m behind a building), and only where the camera cannot see them pop in. A scout looks at every street
+ * the player could be in within a few seconds and keeps each of them stocked.
  *
  * Extra things beyond ITraffic: hunt(v, victim, seconds) sends one pod after somebody (RUSH HOUR); pods (state of every driver, `why` says what it
  * waits for); ms (cost of the last step); place(def, laneId, s) and streaming = false for tests and staged scenes.
@@ -20,7 +21,8 @@ import { graphLanes, type GraphLane } from '../world/lanes';
 import { ahead, Lead, onLane, Pod, probe, rollTemper, type PathPoint, type Seen } from './pod';
 
 // ---- population
-const MAX = 26, NEAR = 110, SEEN = 170, FAR = 220, THINK = 3;
+/** NEAR: new cars keep this distance (CLOSE when a building hides them for sure). SEEN: in plain view they must be this far. FAR: beyond it they are taken away. */
+const MAX = 26, CLOSE = 72, NEAR = 110, SEEN = 170, FAR = 220, THINK = 3;
 /** Chance of each vehicle type. Types that the vehicles module does not know are skipped. */
 const MIX: Record<string, number> = { sedan: 32, hatch: 25, taxi: 15, van: 13, boxtruck: 8, bus: 5 };
 const HEAVY_EVERY = 38; // seconds between heavies, at least
@@ -43,7 +45,7 @@ export class Traffic implements ITraffic {
   private held: Pod[][] = [];                 // connector lane id -> pods that may drive through it now
   private byVehicle = new Map<Vehicle, Pod>();
   private on = true; private frame = 0; private fill = true; private slot = 0;
-  private spawnT = 0; private heavyT = 6; private checkT = 0; private thin = false; private honkT = 0; private turnOf = 0; private clock = 0;
+  private spawnT = 0; private heavyT = 6; private checkT = 0; private honkT = 0; private turnOf = 0; private clock = 0;
   private T = pt(); private see: Seen = { ds: 0, lat: 0, eL: 0, eW: 0, v: 0 }; private ol = { s: 0, lat: 0 };
   private lv = { x: 0, y: 0, z: 0 }; private av = { x: 0, y: 0, z: 0 }; private o1: V3 = { x: 0, y: 0, z: 0 }; private o2: V3 = { x: 0, y: 0, z: 0 };
   private cars: { def: VehicleDef; w: number }[] = []; private heavies: VehicleDef[] = [];
@@ -61,7 +63,7 @@ export class Traffic implements ITraffic {
   }
   get count(): number { return this.pods.length; }
   setEnabled(on: boolean): void { if (on === this.on) return; this.on = on; if (on) this.fill = true; else this.clear(); }
-  reset(): void { this.clear(); this.fill = true; this.heavyT = 6; this.spawnT = this.checkT = this.honkT = this.clock = 0; this.thin = false; }
+  reset(): void { this.clear(); this.fill = true; this.heavyT = 6; this.spawnT = this.checkT = this.honkT = this.clock = 0; this.needy.length = 0; }
 
   /** Frighten drivers nearby. Some floor it, some freeze, some swerve. */
   panic(pos: V3, radius: number): void {
@@ -79,6 +81,13 @@ export class Traffic implements ITraffic {
     }
   }
   /** Send one live pod after somebody, roads or no roads. It drives normally again afterwards. False if v is not a pod that can drive. */
+  /** Horn or lights behind them: pods in front that go the same way move over for a moment. */
+  makeWay(from: Vehicle): void {
+    const f = from.fwd, r = from.right, rng = this.g.rng; for (const p of this.pods) {
+      const v = p.v; if (v.loose || v.wrecked || p.huntT > 0) continue; const dx = v.pos.x - from.pos.x, dz = v.pos.z - from.pos.z, al = dx * f.x + dz * f.z, la = dx * r.x + dz * r.z; if (al < 3 || al > 75 || Math.abs(la) > 5.5 || v.fwd.x * f.x + v.fwd.z * f.z < 0.6) continue;
+      p.sw = (la >= -0.3 ? 1 : -1) * rng.range(1.3, 2.1) * (p.hz > 3 ? 0.6 : 1); p.swT = rng.range(1.7, 2.8); p.dodgeT = Math.max(p.dodgeT, 1.5); if (rng.chance(0.3 * p.temper.honk)) this.honk(p);
+    }
+  }
   hunt(v: Vehicle, victim: Vehicle, seconds: number): boolean {
     const p = this.byVehicle.get(v); if (!p || v.id !== p.id || p.loose || v.loose || v.wrecked || v === victim) return false;
     this.release(p); p.go = false; p.prey = victim; p.preyId = victim.id; p.huntT = seconds; p.mood = 'calm'; p.sw = p.swT = p.offT = p.passD = p.rev = 0; p.gap = p.stopDist = 1e3; return true;
@@ -154,7 +163,7 @@ export class Traffic implements ITraffic {
   // ================================================================ 20 times a second
   private think(p: Pod, dt: number): void {
     const v = p.v, u = Math.max(0, v.fwdSpeed), rng = this.g.rng, all = this.g.vehicles.list, L = this.L, see = this.see;
-    if (Math.abs(p.lat - p.off) > 4.5) this.relocate(p);
+    if (Math.abs(p.lat - p.off) > 4.5 && p.lostT <= 0) { p.lostT = 0.5; this.relocate(p); } p.lostT -= dt;
     // timers
     p.honkT -= dt; p.calmT -= dt; p.dodgeT -= dt; p.planT -= dt; p.lcCool -= dt; p.reactT -= dt; if (p.blinkT > 0 && (p.blinkT -= dt) <= 0) p.blink = 0;
     if (p.mood !== 'calm' && (p.moodT -= dt) <= 0) { p.mood = 'calm'; p.reckless = false; }
@@ -169,9 +178,12 @@ export class Traffic implements ITraffic {
         if (t > 0 && t < p.temper.nerve * 1.25 && Math.hypot(dx + wx * t, dz + wz * t) < p.hx + o.def.half.x + 1.3) fast = o;
       }
       const R = H + o.def.half.z; if (d2 > R * R || dx * v.fwd.x + dz * v.fwd.z < -2) continue;
-      if (!probe(p, L, o, H, u, see)) continue;
-      const q = see.ds - p.hz - see.eL; if (q >= gap) continue;
       const op = this.byVehicle.get(o), live = !!op && !op.loose && !o.loose;
+      if (!probe(p, L, o, H, u, see)) { // not in the way yet, but it may be moving over into my lane: let it in
+        if (!live || op!.lane !== p.lane || op!.offT !== 0 || p.offT !== 0 || p.passD > 0 || op!.s <= p.s) continue;
+        see.ds = op!.s - p.s; see.eL = op!.hz; see.eW = op!.hx; see.lat = op!.lat; see.v = Math.max(0, o.fwdSpeed);
+      }
+      const q = see.ds - p.hz - see.eL; if (q >= gap) continue;
       if (live && op!.lane !== p.lane && p.stuck > 2.5 && u < 0.6 && (v.id < o.id || op!.lead !== v) && op!.stuck > 1.5) continue; // two pods politely blocking each other: one goes
       gap = q; lead = o; leadV = see.v; lat = see.lat; eW = see.eW; eL = see.eL; ds = see.ds;
       leadIs = live ? (op!.mood === 'freeze' && u < 3 ? Lead.Static : Lead.Pod) : o.speed < 2.5 ? Lead.Static : Lead.Pod;
@@ -344,11 +356,17 @@ export class Traffic implements ITraffic {
     if (r > 0.3 && r < 0.85 && dx * v.fwd.x + dz * v.fwd.z > 0) { p.mood = 'freeze'; p.moodT = rng.range(0.7, 1.4); }
     else if (r > 0.9) { p.mood = 'flee'; p.reckless = false; p.moodT = 1.6; }
   }
-  /** Pushed off its lane but still alive: find the nearest one again. */
+  /** Pushed off its lane but still alive: find the lane that fits its place AND its heading best. */
   private relocate(p: Pod): void {
-    const n = this.g.world.nearestLane(p.v.pos, 30); if (!n) return; const l = this.L[n.lane.id]; this.g.world.laneAt(l, n.s, this.at);
-    if (this.at.dir.x * p.v.fwd.x + this.at.dir.z * p.v.fwd.z < -0.2 && l.left < 0 && this.sideBySide[l.id].length > 1) { p.off = clamp(p.lat, -9, 9); return; } // on the wrong side: just steer back over
-    this.release(p); p.lane = l; p.s = n.s; p.i = 0; while (p.i < l.pts.length - 2 && l.cum[p.i + 1] < p.s) p.i++; p.go = false; this.choose(p); if (l.kind === 'turn') this.hold(p, l); this.track(p); p.off = clamp(p.lat, -9, 9);
+    const P = p.v.pos, f = p.v.fwd, ol = this.ol, at = this.at; let best: GraphLane | null = null, bs = 0, bc = 260;
+    for (const l of this.L) {
+      const m = l.pts[l.pts.length >> 1], r = l.len * 0.5 + 16; if (Math.abs(m.x - P.x) > r || Math.abs(m.z - P.z) > r) continue;
+      onLane(l, P.x, P.z, l.len / 2, l.len, ol); if (ol.s < -2 || ol.s > l.len + 2 || ol.lat * ol.lat > bc) continue; const s = clamp(ol.s, 0, l.len); this.g.world.laneAt(l, s, at);
+      if (Math.abs(at.pos.y - P.y) > 3) continue; const c = ol.lat * ol.lat + (1 - at.dir.x * f.x - at.dir.z * f.z) * 45 + (l === p.lane ? -3 : 0); if (c < bc) { bc = c; best = l; bs = s; }
+    }
+    if (!best || best === p.lane) { p.off = clamp(p.lat, -9, 9); return; } // its own lane is still the best: just steer back
+    this.release(p); p.lane = best; p.s = bs; p.i = 0; while (p.i < best.pts.length - 2 && best.cum[p.i + 1] < bs) p.i++;
+    p.go = false; p.offT = p.passD = 0; this.choose(p); if (best.kind === 'turn') this.hold(p, best); this.track(p); p.off = clamp(p.lat, -9, 9);
   }
 
   // ================================================================ gas, brake, wheel
@@ -422,15 +440,21 @@ export class Traffic implements ITraffic {
     if (c?.matrixWorld) { const e = c.matrixWorld.elements; w.x = e[12]; w.y = e[13]; w.z = e[14]; const l = Math.hypot(e[8], e[10]) || 1; w.fx = -e[8] / l; w.fz = -e[10] / l; if (pl && Math.hypot(w.x - pl.pos.x, w.z - pl.pos.z) < 60) return; }
     if (pl) { w.x = pl.pos.x - pl.fwd.x * 6; w.y = pl.pos.y + 2.5; w.z = pl.pos.z - pl.fwd.z * 6; w.fx = pl.fwd.x; w.fz = pl.fwd.z; }
   }
-  /** Could the player notice something appear or vanish here? */
-  private visible(x: number, y: number, z: number, sure: number): boolean {
+  /** Could the player notice something appear or vanish here? Further than `sure` metres: no. */
+  private visible(P: V3, sure: number, tall = 1.5, half = 2.3): boolean {
+    const { x, y, z } = P;
     const w = this.view, dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz); if (d > sure) return false;
     if (d > 12 && (dx * w.fx + dz * w.fz) / d < 0.45) return false; // outside a generous 126 degree cone
-    const o = this.o1, r = this.o2, ex = (-dz / d) * 3, ez = (dx / d) * 3; o.x = w.x; o.y = w.y; o.z = w.z;
-    for (let k = -1; k <= 1; k += 2) { // both ends of the car must be behind a building
-      const rx = dx + ex * k, rz = dz + ez * k, ry = y + 1.6 - w.y, l = Math.hypot(rx, ry, rz) || 1; r.x = rx / l; r.y = ry / l; r.z = rz / l; if (!this.g.physics.ray(o, r, l - 4, Layer.WORLD)) return true;
+    return !this.hidden(P, tall, half);
+  }
+  /** Behind a building, seen from the camera: the middle and both ends of its roof must be covered, and its doors (think of a low bridge). */
+  private hidden(P: V3, tall: number, half: number): boolean {
+    const { x, y, z } = P;
+    const w = this.view, dx = x - w.x, dz = z - w.z, d = Math.hypot(dx, dz) || 1, o = this.o1, r = this.o2, ex = (-dz / d) * (half + 0.8), ez = (dx / d) * (half + 0.8); o.x = w.x; o.y = w.y; o.z = w.z;
+    for (let k = -1; k <= 2; k++) {
+      const q = k === 2 ? 0 : k, rx = dx + ex * q, rz = dz + ez * q, ry = y + (k === 2 ? 0.7 : tall) - w.y, l = Math.hypot(rx, ry, rz) || 1; r.x = rx / l; r.y = ry / l; r.z = rz / l; if (!this.g.physics.ray(o, r, l - 4, Layer.WORLD)) return false;
     }
-    return false;
+    return true;
   }
   private get cap(): number { return Math.round(MAX * clamp(this.density, 0, 1.5)); }
 
@@ -439,24 +463,26 @@ export class Traffic implements ITraffic {
     this.heavyT -= dt; this.spawnT -= dt; this.checkT -= dt;
     // one pod per step is checked for retirement
     if (this.pods.length) { this.turnOf = (this.turnOf + 1) % this.pods.length; if (this.retire(this.pods[this.turnOf], pl)) this.drop(this.turnOf, true); }
-    if (this.checkT <= 0) { // is there something to hit on the way the player is going?
-      this.checkT = 0.4; let n = 0; const s = pl.speed || 1, vx = pl.speed > 8 ? pl.vel.x / s : pl.fwd.x, vz = pl.speed > 8 ? pl.vel.z / s : pl.fwd.z;
-      for (const p of this.pods) { const dx = p.v.pos.x - pl.pos.x, dz = p.v.pos.z - pl.pos.z, al = dx * vx + dz * vz, la = Math.abs(dx * vz - dz * vx); if (al > 35 && al < 235 && la < 13 + al * 0.08) n++; }
-      this.thin = pl.speed > 12 && n < Math.max(3, Math.round(5 * this.density)) && this.density > 0.05;
-      if (this.thin && this.pods.length >= this.cap) { let w = -1, wd = 60; for (let i = 0; i < this.pods.length; i++) { const p = this.pods[i], dx = p.v.pos.x - pl.pos.x, dz = p.v.pos.z - pl.pos.z, d = Math.hypot(dx, dz) * (dx * vx + dz * vz < 0 ? 1.6 : 0.8); if (d > wd && !this.visible(p.v.pos.x, p.v.pos.y, p.v.pos.z, 300)) { wd = d; w = i; } } if (w >= 0) this.drop(w, true); }
+    if (this.checkT <= 0) {
+      this.checkT = 0.3; this.scout(pl);
+      // all cars are out, but in the wrong streets: fetch the ones that are missed least
+      if (pl.speed > 8) for (let k = Math.min(3, this.needy.length, this.pods.length + 3 - this.cap); k > 0; k--) {
+        let w = -1, wd = 60; for (let i = 0; i < this.pods.length; i++) { const p = this.pods[i], P = p.v.pos; if (this.wanted.has(p.lane.segment)) continue; const dx = P.x - pl.pos.x, dz = P.z - pl.pos.z, d = Math.hypot(dx, dz) * (dx * pl.vel.x + dz * pl.vel.z < 0 ? 1.5 : 1); if (d > wd && !this.visible(P, 400, 1.5, p.hz)) { wd = d; w = i; } }
+        if (w < 0) break; this.drop(w, true);
+      }
     }
-    if (this.spawnT <= 0 && this.pods.length < this.cap) { const front = this.thin || this.g.rng.chance(pl.speed > 25 ? 0.75 : pl.speed > 10 ? 0.6 : 0); if (this.spawnOne(pl, front, NEAR, FAR - 8)) this.spawnT = 0.07; }
+    if (this.spawnT <= 0 && this.pods.length < this.cap) { const front = this.g.rng.chance(pl.speed > 25 ? 0.6 : pl.speed > 10 ? 0.45 : 0); if (this.spawnOne(pl, front, NEAR, FAR - 8)) this.spawnT = 0.07; }
   }
   private retire(p: Pod, pl: Vehicle): boolean {
     const v = p.v, P = v.pos, dx = P.x - pl.pos.x, dz = P.z - pl.pos.z, d = Math.hypot(dx, dz);
     if (!(d < 1e6) || P.y < this.L[p.lane.id].pts[0].y - 60) return true;
     if (d > FAR + 80) return true;
-    if (d > FAR) return !this.visible(P.x, P.y, P.z, 1e4);
-    if (p.loose) { let n = 0; for (const q of this.pods) if (q.loose) n++; const old = p.looseT > 20 || n > this.cap * 0.42; return old && d > (n > this.cap * 0.42 ? 45 : 80) && !this.visible(P.x, P.y, P.z, 400); }
-    if (this.pods.length > this.cap && d > 60) return !this.visible(P.x, P.y, P.z, 400);
-    if (this.blind[p.lane.id] && d > 70) return !this.visible(P.x, P.y, P.z, 400); // no need to watch it turn round
-    if (p.stuck > 18 && d > 50) return !this.visible(P.x, P.y, P.z, 400);
-    return pl.speed > 16 && d > (pl.speed > 30 ? 90 : 120) && dx * pl.vel.x + dz * pl.vel.z < 0 && !this.visible(P.x, P.y, P.z, 400); // left behind
+    if (d > FAR) return !this.visible(P, 1e4, 1.5, p.hz);
+    if (p.loose) { let n = 0; for (const q of this.pods) if (q.loose) n++; const old = p.looseT > 20 || n > this.cap * 0.42; return old && d > (n > this.cap * 0.42 ? 45 : 80) && !this.visible(P, 400, 1.5, p.hz); }
+    if (this.pods.length > this.cap && d > 60) return !this.visible(P, 400, 1.5, p.hz);
+    if (this.blind[p.lane.id] && d > 70) return !this.visible(P, 400, 1.5, p.hz); // no need to watch it turn round
+    if (p.stuck > 18 && d > 50) return !this.visible(P, 400, 1.5, p.hz);
+    return false; // cars left behind stay until a street ahead needs them (see stream)
   }
   /** A new run: the streets are already busy when the picture comes up. */
   private populate(): void {
@@ -464,13 +490,35 @@ export class Traffic implements ITraffic {
     for (let n = 0; n < want * 5 && this.pods.length < want; n++) this.spawnOne(pl, n % 5 < 3, n % 5 === 0 ? 48 : 70, 200, true);
   }
 
+  /** The lane the player is driving along (its opposite twin when he is on the wrong side), or null when he is off the road. */
+  private playerLane(pl: Vehicle): GraphLane | null {
+    const L = this.L, n = this.g.world.nearestLane(pl.pos, 40); if (!n) return null; const s0 = pl.speed || 1, vx = pl.speed > 5 ? pl.vel.x / s0 : pl.fwd.x, vz = pl.speed > 5 ? pl.vel.z / s0 : pl.fwd.z;
+    let l = L[n.lane.id]; this.plS = n.s; this.g.world.laneAt(l, n.s, this.at);
+    if (l.kind === 'road' && this.at.dir.x * vx + this.at.dir.z * vz < 0) for (const x of this.sideBySide[l.id]) if (L[x].forward !== l.forward) { this.plS = L[x].len * (1 - n.s / l.len); l = L[x]; break; }
+    return l;
+  }
+  private plS = 0; private needy: number[] = []; private wanted = new Set<number>();
+  /** Looks at every street the player could be in within the next few seconds and notes the ones that are too empty. */
+  private scout(pl: Vehicle): void {
+    const L = this.L; this.needy.length = 0; this.wanted.clear(); let l = this.playerLane(pl); if (!l) return;
+    if (l.kind === 'turn') { l = L[l.next[0]]; if (!l) return; this.plS = 0; } if (l.segment < 0) return;
+    this.consider(l, this.plS, 1); this.exits(l, true);
+  }
+  private exits(l: GraphLane, deeper: boolean): void {
+    for (const m of this.sideBySide[l.id]) if (this.L[m].forward === l.forward) for (const t of this.L[m].next) { const out = this.L[this.L[t].next[0]]; if (this.L[t].kind !== 'turn' || !out || this.L[t].turn === 'uturn') continue; this.consider(out, 0, deeper ? 1 : 0.6); if (deeper) this.exits(out, false); }
+  }
+  private consider(l: GraphLane, from: number, k: number): void {
+    if (this.wanted.has(l.segment) || this.blind[l.id]) return; this.wanted.add(l.segment); let n = 0;
+    for (const p of this.pods) if (p.lane.segment === l.segment && (from === 0 || (p.lane.forward === l.forward ? p.s > from : p.lane.len - p.s > from))) n++;
+    if (n < Math.round(clamp((l.len - from) / 42, 1, 4) * k * Math.min(1.2, this.density))) this.needy.push(l.id);
+  }
+
   private spawnOne(pl: Vehicle, front: boolean, min: number, max: number, start = false): boolean {
     const rng = this.g.rng, L = this.L; let lane: GraphLane | null = null, s = 0;
-    if (front) { // walk along the road the player is on, mostly straight on
-      const n = this.g.world.nearestLane(pl.pos, 40); if (!n) return false; const s0 = pl.speed || 1, vx = pl.speed > 5 ? pl.vel.x / s0 : pl.fwd.x, vz = pl.speed > 5 ? pl.vel.z / s0 : pl.fwd.z;
-      let l = L[n.lane.id]; s = n.s; this.g.world.laneAt(l, s, this.at);
-      if (this.at.dir.x * vx + this.at.dir.z * vz < 0) { const back = this.sideBySide[l.id].find((x) => L[x].forward !== l.forward); if (back !== undefined && l.kind === 'road') { s = L[back].len * (1 - s / l.len); l = L[back]; } }
-      s += rng.range(min + 4, max + 10); for (let k = 0; k < 24 && s > l.len; k++) { s -= l.len; let nx = l.next[0]; for (const c of l.next) if (L[c].turn === 'straight') nx = c; if (l.next.length > 1 && rng.chance(0.18)) nx = rng.pick(l.next); if (nx === undefined) return false; l = L[nx]; }
+    if (!start && this.needy.length && rng.chance(0.8)) { const l = L[rng.pick(this.needy)]; lane = L[rng.pick(this.sideBySide[l.id])]; s = rng.range(0, lane.len); } // a street that needs somebody
+    else if (front) { // walk along the road the player is on, mostly straight on
+      let l = this.playerLane(pl); if (!l) return false; s = this.plS;
+      s += rng.range(min + 4, max + 10); for (let k = 0; k < 24 && s > l.len; k++) { s -= l.len; let nx: number = l.next[0]; for (const c of l.next) if (L[c].turn === 'straight') nx = c; if (l.next.length > 1 && rng.chance(0.18)) nx = rng.pick(l.next); if (nx === undefined) return false; l = L[nx]; }
       if (l.kind !== 'road') return false; const mates = this.sideBySide[l.id], m = L[rng.pick(mates)]; if (m.forward !== l.forward) s = m.len * (1 - s / l.len); else s *= m.len / l.len; lane = m;
     } else {
       const a = rng.range(0, Math.PI * 2), r = Math.sqrt(rng.range(min * min, max * max)); const q = this.o1; q.x = pl.pos.x + Math.cos(a) * r; q.y = pl.pos.y; q.z = pl.pos.z + Math.sin(a) * r;
@@ -478,13 +526,14 @@ export class Traffic implements ITraffic {
     }
     const def = this.pickDef(); if (!def) return false; const long = def.half.z > 3; if (long && this.blind[lane.id]) return false; if (long && rng.chance(0.75)) while (lane.right >= 0) { s *= L[lane.right].len / lane.len; lane = L[lane.right]; }
     if (s < def.half.z + 5 || lane.len - s < def.half.z + 16) return false;
-    this.g.world.laneAt(lane, s, this.at); const P = this.at.pos, D = this.at.dir, dp = Math.hypot(P.x - pl.pos.x, P.z - pl.pos.z); if (dp < min || dp > max) return false;
+    this.g.world.laneAt(lane, s, this.at); const P = this.at.pos, D = this.at.dir, dp = Math.hypot(P.x - pl.pos.x, P.z - pl.pos.z); if (dp < (start ? min : CLOSE) || dp > max) return false;
     let queue = 0; for (const q of this.pods) if (q.lane === lane && !q.loose && q.v.speed < 3) queue++; if (queue > 2) return false; // enough waiting here already
+    const tall = def.half.y * 2 + 0.4;
     for (const o of this.g.vehicles.list) { // never a wall of cars: nothing beside it, and a fair gap in its own lane
       const dx = P.x - o.pos.x, dz = P.z - o.pos.z, d = Math.hypot(dx, dz), r = def.half.z + o.def.half.z; if (d < r + 9) return false;
       if (d < r + 24 && Math.abs(dz * D.x - dx * D.z) < 2.6) return false;
     }
-    if (!start && this.visible(P.x, P.y, P.z, SEEN)) return false;
+    if (!start && (dp < min ? !this.hidden(P, tall, def.half.z) : this.visible(P, SEEN, tall, def.half.z))) return false;
     this.make(def, lane, s, P, D); return true;
   }
   private pickDef(): VehicleDef | null {
@@ -496,6 +545,7 @@ export class Traffic implements ITraffic {
     const rng = this.g.rng, temper = rollTemper(rng), speed = lane.speed * temper.pace * rng.range(0.75, 0.95); let paint = rng.pick(PAINT), paint2 = 0xf4f7ff, glow = 0;
     if (def.id === 'taxi') { paint = 0xffb21e; paint2 = 0x14141c; } else if (def.id === 'van') paint = rng.pick(VAN); else if (def.id === 'boxtruck') paint = rng.pick(TRUCK); else if (def.id === 'bus') { paint = 0x12646b; paint2 = 0xffb21e; }
     else if (def.role === 'heavy') { paint = 0xe8ecf5; paint2 = 0xffb21e; this.heavyT = HEAVY_EVERY + rng.range(0, 25); } else if (rng.chance(0.14)) glow = rng.pick(GLOW); // night cruisers with underglow
+    const gy = this.g.world.groundY(P.x, P.z); if (Math.abs(gy - P.y) < 3) P.y = gy; // the ground knows best (a bridge overhead is further away than that)
     const v = this.g.vehicles.spawn(def.id, 'traffic', P, headingOf(D.x, D.z), { paint, paint2, glow, speed }); v.loose = false;
     const p = this.free.pop() ?? new Pod(); p.start(v, lane, s, temper, rng, this.slot++); this.choose(p); this.pods.push(p); this.byVehicle.set(v, p); return p;
   }

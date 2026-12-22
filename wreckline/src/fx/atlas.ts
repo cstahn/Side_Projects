@@ -1,6 +1,7 @@
 /**
  * Smoke pictures, made once at start-up (nothing to download).
- * 2 x 2 cells: 0 and 1 are fat rolling puffs, 2 and 3 are wispy. RG = surface direction, B = fine detail, A = thickness.
+ * 2 x 2 cells: 0 and 1 are fat rolling puffs, 2 and 3 are wispy. RG = surface direction, A = thickness.
+ * B = fine detail that repeats without a seam over the whole picture: flames, beams, rings and scorch marks scroll through it.
  */
 import * as THREE from 'three';
 
@@ -11,6 +12,12 @@ function noise(T: Float32Array, x: number, y: number): number {
   const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
   const a = i & 63, b = (i + 1) & 63, c = (j & 63) << 6, d = ((j + 1) & 63) << 6; const p = T[a + c], q = T[b + c], r = T[a + d], w = T[b + d];
   return p + (q - p) * u + (r - p) * v + (p - q - r + w) * u * v;
+}
+const OCT = [13, 28, 60, 128, 256];
+/** Value noise that repeats after w cells. */
+function tiled(T: Float32Array, x: number, y: number, w: number, o: number): number {
+  const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const m = (a: number, b: number): number => T[((a % w) * 131 + (b % w) * 1009 + o) & 4095];
+  const p = m(i, j), q = m(i + 1, j), r = m(i, j + 1), t = m(i + 1, j + 1); return p + (q - p) * u + (r - p) * v + (p - q - r + t) * u * v;
 }
 export function bakePuffs(): Uint8Array {
   const out = new Uint8Array(N * N * 4), T = table(77), H = new Float32Array(C * C), A = new Float32Array(C * C); let s = 5; const R = (): number => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -28,7 +35,7 @@ export function bakePuffs(): Uint8Array {
     for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) {
       const at = (a: number, b: number): number => H[Math.min(C - 1, Math.max(0, b)) * C + Math.min(C - 1, Math.max(0, a))];
       const gx = (at(i + 2, j) - at(i - 2, j)) * 22, gy = (at(i, j + 2) - at(i, j - 2)) * 22, l = Math.hypot(gx, gy, 1), o = ((oy + j) * N + ox + i) * 4;
-      const x = i / C * 2 - 1, y = j / C * 2 - 1; let d = 0, a = .52, k = 3.2; for (let q = 0; q < 5; q++) { const e = noise(T, x * k + q * 9 + off, y * k + 13); d += a * (q < 2 ? e : Math.abs(e * 2 - 1)); a *= .52; k *= 2.15; } d = Math.min(1, Math.max(0, (d - .22) * 1.75));
+let d = 0, a = .52; for (let q = 0; q < OCT.length; q++) { const e = tiled(T, (ox + i) / N * OCT[q], (oy + j) / N * OCT[q], OCT[q], q * 577); d += a * (q < 2 ? e : Math.abs(e * 2 - 1)); a *= .52; } d = Math.min(1, Math.max(0, (d - .22) * 1.75)); // one seamless field over the whole picture, so it can scroll
       const t = Math.min(1, A[j * C + i] * 1.04), flat = Math.min(1, t * 1.6); out[o] = 128 - gx / l * 127 * flat; out[o + 1] = 128 - gy / l * 127 * flat; out[o + 2] = Math.min(255, d * 255); out[o + 3] = t * t * (3 - 2 * t) * 255;
     }
   }
@@ -37,5 +44,5 @@ export function bakePuffs(): Uint8Array {
 let tex: THREE.DataTexture | null = null;
 export function puffTexture(): THREE.DataTexture {
   if (tex) return tex; tex = new THREE.DataTexture(bakePuffs(), N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true; return tex;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true; return tex;
 }

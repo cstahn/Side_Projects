@@ -13,7 +13,7 @@ PACKS = {  # folder: (page, author, files)
     'workshop68': ('68-workshop-sounds', 'bart', ['workshop.7z']),
     'castiron': ('33-metal-clang-sounds-cast-iron-pans', 'bart', ['cast_iron_clangs.7z']),
     'metal27': ('27-metal-audio-samples-sfx', 'blacklodgegames', ['27-Metal-Audio-Samples-blacklodgegames.com_.zip']),
-    'glassbreak': ('glass-break', 'T (tinyworlds)', ['glass_breaking.wav']),
+    'glassbreak': ('glass-break', 'Till Behrend (submitted by TinyWorlds)', ['glass_breaking.wav']),
     'chunky': ('chunky-explosion', 'Joth', ['Chunky%20Explosion.mp3']),
     'expl4': ('explosions-4', 'EZduzziteh', ['explosion1_0.ogg', 'explosion3.ogg']),
     'crunch5': ('5-break-crunch-impacts', 'Independent.nu', ['independent_nu_ljudbank-break_crunch_impact.7z']),

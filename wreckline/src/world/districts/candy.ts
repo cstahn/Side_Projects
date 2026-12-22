@@ -1,0 +1,40 @@
+/**
+ * CANDY COAST: an out-of-season seaside resort at midnight, one week before it is pulled down. South of the ring, down to the sea.
+ *   candy-plan.ts    roads, heights, coordinates of everything big      candy-ground.ts  streets, kerbs, floors
+ *   candy-town.ts    hotels, old town, storm drain, dodgem hall         candy-pier.ts    the pier and its fairground, the Long Plank
+ *   candy-beach.ts   promenade, beach, minigolf, lido, lighthouse       candy-data.ts    crash sites, races, collectibles, landmarks
+ *   ../setpieces/candy.ts   the wheel, the cone, the decks
+ */
+import type { V3 } from '../../core/types';
+import type { Rng } from '../../core/rng';
+import '../propdefs-candy';
+import '../setpieces/candy';
+import { rect, type WorldBuilder } from '../builder';
+import type { LaneGraph } from '../lanes';
+import type { Terrain } from '../terrain';
+import type { DistrictModule } from './index';
+import { Kit } from './kit';
+import { AREA, beachY, candyGraph, TOWN, townY, WALL_Z } from './candy-plan';
+import { groundwork } from './candy-ground';
+import { town, TOWN_DRIVES, TOWN_HOLES } from './candy-town';
+import { Sweet } from './candy-build';
+import { pier } from './candy-pier';
+import { beach, beachLand } from './candy-beach';
+import { shoreZ } from './candy-plan';
+
+function land(t: Terrain): void {
+  t.shape((x, z, y) => { const k = Math.min(1, Math.max(0, (z - 700) / 60)), e = Math.min(1, Math.max(0, (x + 330) / 40)); return y + (beachY(x, z) - y) * k * e; }, { minX: -330, maxX: 1000, minZ: 700, maxZ: 1000 });
+  t.floor(TOWN, (x, z) => (z > WALL_Z - 3 ? beachY(x, Math.max(z, WALL_Z + 2)) : townY(z)));
+  t.surf((x, z) => z > 772 && z < shoreZ(x) + 40, 'sand', { rect: { minX: -330, maxX: 1000, minZ: 760, maxZ: 930 } }); beachLand(t);
+  for (const id of ['cblvd', 'csalt', 'ctaffy', 'cparade']) t.road(id, { raised: false }); t.road('cgate', { raised: true, blend: 1 }); t.road('cpierw', { raised: true }); t.road('cpiere', { raised: true });
+}
+/** Ways that the street furniture must leave open: x, z, width, depth. */
+const CLEAR: [number, number, number, number][] = [...TOWN_DRIVES.map((d) => [d.x, d.z, d.r * 2 + 2, d.r * 2 + 6] as [number, number, number, number]), [139, 616, 13, 130], [139, 762, 26, 34], [60, 776, 20, 20], [262, 772, 56, 14], [40, 798, 70, 44]];
+function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
+  const kit = new Kit(b, r);
+  groundwork(b, g, { rnd: () => r.next(), drives: TOWN_DRIVES, holes: [...TOWN_HOLES, { x0: TOWN[0][0], x1: TOWN[1][0], z0: WALL_Z, z1: 789 }], pave: (_x, z) => (z > 740 ? Sweet.promenade : Sweet.promenade) });
+  for (const [x, z, w, d] of CLEAR) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2));
+  town(b, g, kit, r); pier(b, g, kit, r); beach(b, g, kit, r);
+  return { steam: kit.steam };
+}
+export const candy: DistrictModule = { id: 'candy', name: 'Candy Coast', area: AREA, graph: candyGraph, land, build };

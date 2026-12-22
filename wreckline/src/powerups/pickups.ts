@@ -42,7 +42,7 @@ const VERT = /* glsl */`
     int part=int(aInfo.x+.5); vPart=aInfo.x; vCell=iInfo.y; vPop=iInfo.w; int r=int(iInfo.x+.5); vC=uTint[r]; vec3 c=iPos.xyz; float t=uTime+iInfo.z*7.; float d=distance(c,cameraPosition), s=iPos.w*(1.+d*.0065); vec3 p=position; vN=normal; vQ=uv*2.-1.; bool hide=iPos.w<.01||(part==2&&abs(aInfo.y-iInfo.x)>.5);
     float bob=1.55+.16*sin(t*2.2); vec3 w;
     if(part==0) w=c+vec3(p.x,0.,p.z)*s*1.25+vec3(0.,.06,0.);
-    else if(part==1){ vec3 v=cameraPosition-c; vec3 sd=normalize(vec3(v.z,0.,-v.x)); w=c+sd*p.x*(.55+d*.004)*s+vec3(0.,p.y*7.5*min(1.,s),0.); }
+    else if(part==1){ vec3 v=cameraPosition-c; vec3 sd=normalize(vec3(v.z,0.,-v.x)); w=c+sd*p.x*(.5+d*.004)*s+vec3(0.,p.y*1.5*min(1.15,s),0.); }
     else if(part==2){ float a=t*1.7, k=cos(a), n=sin(a); mat3 R=mat3(k,0.,-n,0.,1.,0.,n,0.,k); w=c+R*p*s+vec3(0.,bob*min(1.15,s),0.); vN=R*normal; }
     else { vec3 v=normalize(cameraPosition-c-vec3(0.,bob,0.)); vec3 sd=normalize(vec3(v.z,0.,-v.x)), up=cross(v,sd); w=c+vec3(0.,bob*min(1.15,s),0.)+(sd*p.x+up*p.y)*s*(1.+.05*sin(t*4.))+v*.55*s; }
     vW=w; gl_Position=hide?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.);
@@ -52,8 +52,8 @@ const FRAG = /* glsl */`
   void main(){
     float air=exp(-pow(distance(vW,cameraPosition)*uFogDen,1.25)); vec3 c=vec3(0.); float a=0.; int part=int(vPart+.5);
     if(part==0){ float r=length(vQ), an=atan(vQ.y,vQ.x); c=vC*(smoothstep(.07,.0,abs(r-.78))*step(.3,fract(an*.9549+uTime*.5))*.95+pow(max(0.,1.-r),1.5)*.28); }
-    else if(part==1){ float y=vQ.y*.5+.5; c=vC*(exp(-abs(vQ.x)*7.)*.7+exp(-abs(vQ.x)*2.6)*.06)*pow(1.-y,1.5)*smoothstep(1.,.86,abs(vQ.x)); }
-    else if(part==2){ vec3 V=normalize(cameraPosition-vW); float nv=abs(dot(normalize(vN),V)), rim=pow(1.-nv,2.); float scan=smoothstep(.86,1.,sin(vW.y*7.-uTime*5.)); c=vC*(rim*1.25+.10+scan*.18)+vec3(1.)*pow(rim,4.)*.5; a=.5; c+=vC*vPop*1.5; }
+    else if(part==1){ float y=vQ.y*.5+.5; c=vC*(exp(-abs(vQ.x)*7.)*.7+exp(-abs(vQ.x)*2.6)*.06)*(1.-y*.6)*.8*smoothstep(1.,.86,abs(vQ.x)); }                                  /* only a stalk of light: tall columns are checkpoints */
+    else if(part==2){ vec3 V=normalize(cameraPosition-vW); float nv=abs(dot(normalize(vN),V)), rim=pow(1.-nv,2.); float scan=smoothstep(.86,1.,sin(vW.y*7.-uTime*5.)); c=vC*(rim*1.2+.045+scan*.10)+vec3(1.)*pow(rim,4.)*.5; a=.74; c+=vC*vPop*1.5;                  /* dark glass, so the picture inside stands out */ }
     else { vec2 uv=(vec2(mod(vCell,${CELLS}.),floor(vCell/${CELLS}.))+vec2(vQ.x*.5+.5,.5-vQ.y*.5))/vec2(${CELLS}.,3.); vec4 t=texture2D(uIcons,uv); float on=max(t.r,t.g); c=(vec3(1.)*t.r+mix(vC,vec3(1.),.12)*t.g*1.3)*1.1; a=on; if(on<.02) discard; }
     gl_FragColor=vec4(c*air,a*air);
   }`;
@@ -67,7 +67,7 @@ function merge(l: THREE.BufferGeometry[], flat = false): THREE.BufferGeometry {
 }
 /** Every part of every shell, back to front, in one geometry. */
 function allShapes(): THREE.InstancedBufferGeometry {
-  const ring = new THREE.PlaneGeometry(2, 2); ring.rotateX(-Math.PI / 2); const beam = new THREE.PlaneGeometry(1, 1); beam.translate(0, 0.5, 0); const pic = new THREE.PlaneGeometry(1.25, 1.25), pill = new THREE.CapsuleGeometry(0.66, 0.75, 4, 12); pill.rotateZ(Math.PI / 2);
+  const ring = new THREE.PlaneGeometry(2, 2); ring.rotateX(-Math.PI / 2); const beam = new THREE.PlaneGeometry(1, 1); beam.translate(0, 0.5, 0); const pic = new THREE.PlaneGeometry(1.5, 1.5), pill = new THREE.CapsuleGeometry(0.66, 0.75, 4, 12); pill.rotateZ(Math.PI / 2);
   const parts: [THREE.BufferGeometry, number, number][] = [[ring, 0, 0], [beam, 1, 0], [pill, 2, 0], [gemGeo(), 2, 1], [starGeo(), 2, 2], [pic, 3, 0]], m = merge(parts.map((p) => p[0])), info: number[] = []; for (const [g, a, b] of parts) { const n = g.index ? g.index.count : g.attributes.position.count; for (let i = 0; i < n; i++) info.push(a, b, 0); }
   const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, m.attributes[k]); g.setAttribute('aInfo', new THREE.BufferAttribute(new Float32Array(info), 3)); return g;
 }

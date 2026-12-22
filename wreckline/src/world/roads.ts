@@ -9,7 +9,7 @@
 import type { V3 } from '../core/types';
 import { clamp, headingOf } from '../core/math';
 import { area2, inPoly, inset, triangulate, type Mat, type P2, type WorldBuilder, withMat, segDist } from './builder';
-import { offsetLine, type Junction, type LaneGraph, type RoadSegment } from './lanes';
+import { offsetLine, reversed, type Junction, type LaneGraph, type RoadPt, type RoadSegment } from './lanes';
 import { Look, Marks, type AtlasRect } from './districts/looks';
 
 export const KERB = 0.14;
@@ -17,7 +17,7 @@ export const KERB = 0.14;
 // ------------------------------------------------------------------ tracing the land between roads
 export interface Block { pts: P2[]; outer: boolean; cx: number; cz: number }
 /** Kerb corner between arm i (its left edge) and arm i + 1 (its right edge). */
-function corners(j: Junction): P2[][] {
+export function corners(j: Junction): P2[][] {
   const o = j.outline, n = j.arms.length, out: P2[][] = []; let k = 0;
   const same = (a: V3, b: V3) => Math.abs(a.x - b.x) + Math.abs(a.z - b.z) < 1e-4;
   for (let i = 0; i < n; i++) {
@@ -51,15 +51,15 @@ export function traceBlocks(g: LaneGraph): Block[] {
 // ------------------------------------------------------------------ asphalt and paint
 const lift = (p: V3, y: number): V3 => ({ x: p.x, y: p.y + y, z: p.z });
 /** Point and direction at s metres along a line. */
-export function along(pts: readonly V3[], s: number): { p: V3; d: V3 } {
+export function along(pts: readonly RoadPt[], s: number): { p: V3; d: V3; /** lean: rise per metre to the right */ b: number } {
   let i = 0, r = s; for (; i < pts.length - 2; i++) { const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z); if (r <= l) break; r -= l; }
-  const a = pts[i], b = pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, t = r / l; return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }, d: { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: (b.z - a.z) / l } };
+  const a = pts[i], b = pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, t = r / l; return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }, d: { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: (b.z - a.z) / l }, b: (a.b ?? 0) + ((b.b ?? 0) - (a.b ?? 0)) * t };
 }
 export const lengthOf = (p: readonly V3[]): number => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return l; };
 /** Painted stripe between s0 and s1 at `off` metres right of the line. */
-function stripe(b: WorldBuilder, pts: readonly V3[], off: number, s0: number, s1: number, w: number, m: Mat, step = 9): void {
+export function stripe(b: WorldBuilder, pts: readonly V3[], off: number, s0: number, s1: number, w: number, m: Mat, step = 9): void {
   const n = Math.max(1, Math.ceil((s1 - s0) / step)), L: V3[] = [], R: V3[] = [];
-  for (let i = 0; i <= n; i++) { const { p, d } = along(pts, s0 + ((s1 - s0) * i) / n); L.push({ x: p.x - d.z * (off - w / 2), y: p.y + 0.015, z: p.z + d.x * (off - w / 2) }); R.push({ x: p.x - d.z * (off + w / 2), y: p.y + 0.015, z: p.z + d.x * (off + w / 2) }); }
+  for (let i = 0; i <= n; i++) { const { p, d, b: k } = along(pts, s0 + ((s1 - s0) * i) / n); L.push({ x: p.x - d.z * (off - w / 2), y: p.y + 0.015 + k * (off - w / 2), z: p.z + d.x * (off - w / 2) }); R.push({ x: p.x - d.z * (off + w / 2), y: p.y + 0.015 + k * (off + w / 2), z: p.z + d.x * (off + w / 2) }); }
   b.chunkAt(L[0].x, L[0].z); b.strip(L, R, m);
 }
 /** Decal from the markings atlas: centre, size, `h` = heading of its top edge. */
@@ -73,11 +73,13 @@ export function ribbon(b: WorldBuilder, pts: readonly V3[], hw: number, m: Mat, 
   // cut into runs so every piece lands in its own chunk
   for (let i = 0; i + 1 < pts.length; i++) { b.chunkAt((pts[i].x + pts[i + 1].x) / 2, (pts[i].z + pts[i + 1].z) / 2); for (let c = 0; c + 1 < cols.length; c++) b.strip([lines[c][i], lines[c][i + 1]], [lines[c + 1][i], lines[c + 1][i + 1]], m, { aoL: ao[c], aoR: ao[c + 1] }); }
 }
-export function paveRoads(b: WorldBuilder, g: LaneGraph, o: { noPaint?: Set<string>; rnd: () => number }): void {
-  for (const s of g.segments) { ribbon(b, s.pts, s.halfWidth, Look.asphalt); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd); }
+/** `only`: draw just these segments and junctions (a district draws its own part of the joined map). */
+export function paveRoads(b: WorldBuilder, g: LaneGraph, o: { noPaint?: Set<string>; rnd: () => number; only?: (road: string) => boolean; node?: (id: string) => boolean }): void {
+  for (const s of g.segments) { if (o.only && !o.only(s.road)) continue; ribbon(b, s.pts, s.halfWidth, Look.asphalt); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd); }
   for (const j of g.junctions) {
-    b.chunkAt(j.pos.x, j.pos.z); const p = j.outline.map((q) => [q.x, q.z] as P2);
-    b.flat(p, j.pos.y, Look.asphalt, { ao: (x, z) => (j.arms.some((a) => Math.hypot(a.left.x - x, a.left.z - z) < 0.1 || Math.hypot(a.right.x - x, a.right.z - z) < 0.1) ? 0.6 : 0.78) });
+    if (o.node ? !o.node(j.node) : o.only && !j.arms.every((a) => o.only!(g.segments[a.segment].road))) continue;
+    b.chunkAt(j.pos.x, j.pos.z); const p = j.outline.map((q) => [q.x, q.z] as P2), hy = new Map(j.outline.map((q) => [q.x * 7919 + q.z, q.y]));
+    b.flat(p, (x, z) => hy.get(x * 7919 + z) ?? j.pos.y, Look.asphalt, { ao: (x, z) => (j.arms.some((a) => Math.hypot(a.left.x - x, a.left.z - z) < 0.1 || Math.hypot(a.right.x - x, a.right.z - z) < 0.1) ? 0.6 : 0.78) });
     if (j.kind === 'junction') for (const a of j.arms) zebra(b, a.pos, a.dir, a.halfWidth);
     if (j.arms.length >= 3) { decal(b, j.pos.x + 3.1, j.pos.z - 2.2, j.pos.y, 1.3, 1.3, 0.4, Look.marks, Marks.manhole); decal(b, j.pos.x - 4.4, j.pos.z + 4.9, j.pos.y, 1.2, 1.2, 1.4, Look.marks, Marks.manhole); }
   }
@@ -98,14 +100,14 @@ function paint(b: WorldBuilder, g: LaneGraph, s: RoadSegment, rnd: () => number)
   // stop lines across the lanes that arrive, and arrows before them
   for (const [j, fwd] of [[to, true], [from, false]] as const) {
     if (!j || j.kind !== 'junction') continue; const n = fwd ? s.lanesFwd : s.lanesBack; if (!n) continue;
-    const line = fwd ? s.pts : [...s.pts].reverse(), dvv = fwd ? dv : -dv, a = along(line, L - 0.3), r0 = dvv + s.median / 2 + 0.3, r1 = dvv + s.median / 2 + n * s.laneWidth;
-    const P = (off: number, d: number): V3 => ({ x: a.p.x - a.d.z * off + a.d.x * d, y: a.p.y + 0.016, z: a.p.z + a.d.x * off + a.d.z * d }); b.chunkAt(a.p.x, a.p.z);
+    const line = fwd ? s.pts : reversed(s.pts), dvv = fwd ? dv : -dv, a = along(line, L - 0.3), r0 = dvv + s.median / 2 + 0.3, r1 = dvv + s.median / 2 + n * s.laneWidth;
+    const P = (off: number, d: number): V3 => ({ x: a.p.x - a.d.z * off + a.d.x * d, y: a.p.y + 0.016 + a.b * off, z: a.p.z + a.d.x * off + a.d.z * d }); b.chunkAt(a.p.x, a.p.z);
     { const k = Marks.stop, m = Math.max(1, Math.round((r1 - r0) / 4)), w = (r1 - r0) / m; for (let i = 0; i < m; i++) b.quad(P(r0 + i * w, -0.6), P(r0 + (i + 1) * w, -0.6), P(r0 + (i + 1) * w, 0), P(r0 + i * w, 0), Look.marks, k[0], k[1], k[2], k[3]); }
-    if (L > 34) for (let i = 0; i < n; i++) { const q = along(line, L - 11), off = dvv + s.median / 2 + (i + 0.5) * s.laneWidth; decal(b, q.p.x - q.d.z * off, q.p.z + q.d.x * off, q.p.y, 1.7, 5, headingOf(q.d.x, q.d.z), Look.marks, n === 1 ? Marks.arrowUp : i === 0 ? Marks.arrowLeft : i === n - 1 ? Marks.arrowRight : Marks.arrowUp); }
+    if (L > 34) for (let i = 0; i < n; i++) { const q = along(line, L - 11), off = dvv + s.median / 2 + (i + 0.5) * s.laneWidth; decal(b, q.p.x - q.d.z * off, q.p.z + q.d.x * off, q.p.y + q.b * off, 1.7, 5, headingOf(q.d.x, q.d.z), Look.marks, n === 1 ? Marks.arrowUp : i === 0 ? Marks.arrowLeft : i === n - 1 ? Marks.arrowRight : Marks.arrowUp); }
   }
   // manholes and drains
-  for (let q = 14 + rnd() * 8; q < L - 8; q += 26 + rnd() * 16) { const a = along(s.pts, q), off = (rnd() - 0.5) * W * 0.8; decal(b, a.p.x - a.d.z * off, a.p.z + a.d.x * off, a.p.y, 1.15, 1.15, rnd() * 3, Look.marks, Marks.manhole); }
-  for (let q = 9; q < L - 5; q += 21) for (const k of [-1, 1]) { const a = along(s.pts, q + (k > 0 ? 7 : 0)); const off = k * (s.halfWidth - 0.42); decal(b, a.p.x - a.d.z * off, a.p.z + a.d.x * off, a.p.y, 0.62, 1.5, headingOf(a.d.x, a.d.z), Look.marks, Marks.drain); }
+  for (let q = 14 + rnd() * 8; q < L - 8; q += 26 + rnd() * 16) { const a = along(s.pts, q), off = (rnd() - 0.5) * W * 0.8; decal(b, a.p.x - a.d.z * off, a.p.z + a.d.x * off, a.p.y + a.b * off, 1.15, 1.15, rnd() * 3, Look.marks, Marks.manhole); }
+  for (let q = 9; q < L - 5; q += 21) for (const k of [-1, 1]) { const a = along(s.pts, q + (k > 0 ? 7 : 0)); const off = k * (s.halfWidth - 0.42); decal(b, a.p.x - a.d.z * off, a.p.z + a.d.x * off, a.p.y + a.b * off, 0.62, 1.5, headingOf(a.d.x, a.d.z), Look.marks, Marks.drain); }
 }
 
 // ------------------------------------------------------------------ pavements
@@ -161,25 +163,25 @@ export interface DeckOpts {
   pts: V3[]; halfWidth: number;
   /** Slab thickness. */ thick?: number;
   /** Barrier on the left / right side: ranges along the deck (metres) where it is left out. */ gapsL?: [number, number][]; gapsR?: [number, number][]; noL?: boolean; noR?: boolean;
-  /** Ground height for supports and the solid ramp part. */ ground?: number;
+  /** Ground height for supports and the solid ramp part: a number, or a function (b.groundY) on hilly land. */ ground?: number | ((x: number, z: number) => number);
   /** Columns every this many metres where the deck is above `clear` metres. 0 = none. */ columns?: number;
   /** Skip a column here (roads below). */ keep?: (x: number, z: number) => boolean;
   neon?: Mat; lanes?: number; paint?: boolean; solidBelow?: number; startCap?: boolean; endCap?: boolean;
 }
 /** Slab with bevelled fascia, concrete barriers with a light strip, columns with cross heads. */
 export function deck(b: WorldBuilder, o: DeckOpts): void {
-  const p = o.pts, hw = o.halfWidth, th = o.thick ?? 1.1, g = o.ground ?? KERB, below = o.solidBelow ?? 3.2, n = p.length, bw = 0.45, bh = 0.95;
+  const p = o.pts, hw = o.halfWidth, th = o.thick ?? 1.1, gf = o.ground, G = typeof gf === 'function' ? (q: { x: number; z: number }) => gf(q.x, q.z) : () => gf ?? KERB, below = o.solidBelow ?? 3.2, n = p.length, bw = 0.45, bh = 0.95;
   const L = offsetLine(p, -hw), R = offsetLine(p, hw), Lu = offsetLine(p, -hw + 1.5), Ru = offsetLine(p, hw - 1.5); let s = 0;
   const inGap = (q: number, gaps?: [number, number][]) => !!gaps?.some(([a, c]) => q >= a && q <= c);
   ribbon(b, p, hw, Look.deckRoad, 0, true);
-  const bot = (q: V3) => (q.y - g < below ? g - 0.05 : q.y - th), P: V3[] = [], I: number[] = [];
+  const bot = (q: V3) => (q.y - G(q) < below ? G(q) - 0.05 : q.y - th), P: V3[] = [], I: number[] = [];
   for (let i = 0; i < n; i++) P.push(L[i], R[i]);
   for (let i = 0; i + 1 < n; i++) {
     const a = p[i], c = p[i + 1], l = Math.hypot(c.x - a.x, c.z - a.z); b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2);
     const k = i * 2; I.push(k, k + 1, k + 3, k, k + 3, k + 2);
-    const low = a.y - g < below || c.y - g < below, m = Look.deckSide;
+    const low = a.y - G(a) < below || c.y - G(c) < below, m = Look.deckSide;
     for (const [E, U, sg] of [[L, Lu, -1], [R, Ru, 1]] as const) {
-      const e0 = E[i], e1 = E[i + 1], y0 = low ? g - 0.05 : bot(e0), y1 = low ? g - 0.05 : bot(e1);
+      const e0 = E[i], e1 = E[i + 1], y0 = low ? Math.min(G(e0) - 0.05, e0.y - 0.02) : bot(e0), y1 = low ? Math.min(G(e1) - 0.05, e1.y - 0.02) : bot(e1);
       const A = { x: e0.x, y: y0, z: e0.z }, B = { x: e1.x, y: y1, z: e1.z }, u0 = s / m.us, u1 = (s + l) / m.us;
       // fascia, seen from outside
       if (sg > 0) b.quad(A, B, e1, e0, m, u0, 0, u1, (e0.y - y0) / m.vs, 0.5, 1); else b.quad(B, A, e0, e1, m, u1, 0, u0, (e0.y - y0) / m.vs, 0.5, 1);
@@ -199,19 +201,19 @@ export function deck(b: WorldBuilder, o: DeckOpts): void {
     }
     if (!low) { const a2 = Lu[i], b2 = Ru[i], c2 = Ru[i + 1], d2 = Lu[i + 1], y0 = bot(p[i]) - 0.35, y1 = bot(p[i + 1]) - 0.35; b.quad({ x: d2.x, y: y1, z: d2.z }, { x: c2.x, y: y1, z: c2.z }, { x: b2.x, y: y0, z: b2.z }, { x: a2.x, y: y0, z: a2.z }, Look.deckSide, 0, 0, (hw * 2) / 4, l / 4, 0.35, 0.35); }
     if (low) { // solid embankment
-      b.hull([L[i], R[i], L[i + 1], R[i + 1]].flatMap((q) => [{ x: q.x, y: q.y - 0.02, z: q.z }, { x: q.x, y: g - 0.6, z: q.z }]), 'asphalt');
+      b.hull([L[i], R[i], L[i + 1], R[i + 1]].flatMap((q) => [{ x: q.x, y: q.y - 0.02, z: q.z }, { x: q.x, y: Math.min(G(q), q.y) - 0.6, z: q.z }]), 'asphalt');
     }
     s += l;
   }
   // top surface and underside as one mesh each
   b.mesh(P, I, 'asphalt');
-  const U = P.map((q) => ({ x: q.x, y: q.y - th, z: q.z })), J: number[] = []; for (let i = 0; i + 1 < n; i++) if (p[i].y - g >= below && p[i + 1].y - g >= below) { const k = i * 2; J.push(k, k + 3, k + 1, k, k + 2, k + 3); }
+  const U = P.map((q) => ({ x: q.x, y: q.y - th, z: q.z })), J: number[] = []; for (let i = 0; i + 1 < n; i++) if (p[i].y - G(p[i]) >= below && p[i + 1].y - G(p[i + 1]) >= below) { const k = i * 2; J.push(k, k + 3, k + 1, k, k + 2, k + 3); }
   if (J.length) b.mesh(U, J, 'concrete');
   for (const [cap, i, sg] of [[o.startCap, 0, 1], [o.endCap, n - 1, -1]] as const) if (cap) { // broken or closed end of the slab
     const a = L[i], c = R[i], y0 = bot(p[i]) - 0.2; b.chunkAt(p[i].x, p[i].z); const A = { x: a.x, y: y0, z: a.z }, C = { x: c.x, y: y0, z: c.z }; if (sg > 0) b.quad(A, C, c, a, Look.deckSide, 0, 0, hw / 2, 0.5, 0.4, 0.8); else b.quad(C, A, a, c, Look.deckSide, 0, 0, hw / 2, 0.5, 0.4, 0.8);
     b.hull([a, c].flatMap((q) => [0, 1].flatMap((t) => { const d = along(p, i ? lengthOf(p) - 0.4 * t : 0.4 * t).p, o2 = { x: d.x - p[i].x, z: d.z - p[i].z }; return [{ x: q.x + o2.x, y: q.y - 0.06, z: q.z + o2.z }, { x: q.x + o2.x, y: q.y - th, z: q.z + o2.z }]; })), 'concrete');
   }
-  if (o.columns) { let q = o.columns / 2; const T = lengthOf(p); for (; q < T; q += o.columns) { const { p: c, d } = along(p, q); if (c.y - g < below + 1.2 || o.keep?.(c.x, c.z)) continue; column(b, c.x, c.z, g, c.y - th - 0.35, hw, headingOf(d.x, d.z)); } }
+  if (o.columns) { let q = o.columns / 2; const T = lengthOf(p); for (; q < T; q += o.columns) { const { p: c, d } = along(p, q); if (c.y - G(c) < below + 1.2 || o.keep?.(c.x, c.z)) continue; column(b, c.x, c.z, G(c) - (typeof gf === 'function' ? 1 : 0), c.y - th - 0.35, hw, headingOf(d.x, d.z)); } }
   if (o.paint !== false) {
     const T = lengthOf(p), ln = o.lanes ?? 2, w = (hw - 1) * 2 / ln; for (const k of [-1, 1]) stripe(b, p, k * (hw - 0.95), 0, T, 0.14, k < 0 ? Look.paintYellow : Look.paintWhite, 6);
     for (let i = 1; i < ln; i++) for (let q = 2; q + 4 < T; q += 10) stripe(b, p, -hw + 1 + i * w, q, q + 4, 0.15, Look.paintWhite, 4);

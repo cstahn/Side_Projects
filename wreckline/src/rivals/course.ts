@@ -56,7 +56,7 @@ export class Strip {
   /** Where this strip leaves and rejoins the main one, in its own metres. -1 = it is the main one. */ s0 = -1; s1 = -1;
   /** Metres to each waypoint it was made from. */ readonly knots: number[];
 
-  constructor(pts: readonly CoursePoint[], readonly closed: boolean, mainAt: readonly number[] | null, readonly mainLen: number, readonly key: number, /** Leave out the racing line (cheap, for ordinary driving). */ plain = false) {
+  constructor(pts: readonly CoursePoint[], readonly closed: boolean, mainAt: readonly number[] | null, readonly mainLen: number, readonly key: number, /** Leave out the racing line (cheap, for ordinary driving). */ plain = false, /** Share of the usual polishing of the racing line. */ effort = 1) {
     const C = smoothPoints(pts, mainAt, closed, mainLen); this.knots = C.knots; const L = C.cum[C.cum.length - 1], n = Math.max(4, Math.round(L / DS)), cnt = closed ? n : n + 1;
     this.n = cnt; this.len = L; this.x = new Float32Array(cnt); this.y = new Float32Array(cnt); this.z = new Float32Array(cnt); this.tx = new Float32Array(cnt); this.tz = new Float32Array(cnt);
     this.half = new Float32Array(cnt); this.grip = new Float32Array(cnt); this.bend = new Float32Array(cnt); this.main = new Float32Array(cnt); this.line = new Float32Array(cnt);
@@ -70,7 +70,7 @@ export class Strip {
       const a = this.at(i - 1), b = this.at(i + 1), dx = this.x[b] - this.x[a], dz = this.z[b] - this.z[a], l = Math.hypot(dx, dz) || 1; this.tx[i] = dx / l; this.tz[i] = dz / l;
     }
     for (let i = 0; i < cnt; i++) { const a = this.at(i - 1), b = this.at(i + 1), h = Math.atan2(this.tx[a] * this.tz[b] - this.tz[a] * this.tx[b], this.tx[a] * this.tx[b] + this.tz[a] * this.tz[b]); this.bend[i] = h / (2 * this.step); }
-    if (!plain) racingLine(this);
+    if (!plain) racingLine(this, effort);
   }
   /** Real spacing of the samples (DS, stretched a little so they fit exactly). */
   get step(): number { return this.closed ? this.len / this.n : this.len / (this.n - 1); }
@@ -118,7 +118,7 @@ function smoothPoints(p: readonly CoursePoint[], mainAt: readonly number[] | nul
  * Out, in, out. Every point slides sideways until the bend changes evenly from one neighbour to the next, first in big steps
  * and then in finer ones (the idea of Remi Coulom's K1999 path optimiser, written from scratch for strips of changing width).
  */
-function racingLine(S: Strip): void {
+function racingLine(S: Strip, effort = 1): void {
   const n = S.n, e = new Float64Array(n), px = new Float64Array(n), pz = new Float64Array(n), lo = new Float64Array(n), hi = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const l = Math.max(0, S.half[i] - EDGE), b = S.bend[i]; lo[i] = -l; hi[i] = l;
@@ -139,7 +139,7 @@ function racingLine(S: Strip): void {
     setE(i, Math.abs(r) > 1e-9 ? v + (del / r) * want : v);
   };
   for (let st = 32; st >= 1; st >>= 1) {
-    if (n / st < 6) continue; const m = Math.floor(n / st), I = (k: number) => (S.closed ? (((k % m) + m) % m) * st : clamp(k, 0, m - 1) * st), rounds = Math.round(30 * Math.sqrt(st)) + 10;
+    if (n / st < 6) continue; const m = Math.floor(n / st), I = (k: number) => (S.closed ? (((k % m) + m) % m) * st : clamp(k, 0, m - 1) * st), rounds = Math.round((30 * Math.sqrt(st) + 10) * effort);
     for (let r = 0; r < rounds; r++) for (let k = S.closed ? 0 : 1; k < (S.closed ? m : m - 1); k++) {
       const a = I(k - 1), i = I(k), b = I(k + 1), aa = I(k - 2), bb = I(k + 2), r0 = aa === a ? 0 : curv(aa, a, i), r1 = bb === b ? 0 : curv(i, b, bb);
       const l0 = Math.hypot(px[i] - px[a], pz[i] - pz[a]), l1 = Math.hypot(px[b] - px[i], pz[b] - pz[i]); adjust(a, i, b, (l1 * r0 + l0 * r1) / (l0 + l1 || 1));
@@ -384,7 +384,7 @@ function viaRoads(g: LaneGraph, roads: string[], closed: boolean, bad: (m: strin
   return out;
 }
 /** Round curve across a junction from a (heading along ax, az) to b. */
-function join(out: CoursePoint[], a: V3, ax: number, az: number, b: V3, bx: number, bz: number, h0: number, h1: number): void {
+export function join(out: CoursePoint[], a: V3, ax: number, az: number, b: V3, bx: number, bz: number, h0: number, h1: number): void {
   const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1; ax /= la; az /= la; bx /= lb; bz /= lb; const d = Math.hypot(b.x - a.x, b.z - a.z); if (d < 3) return;
   const phi = Math.acos(clamp(ax * bx + az * bz, -1, 1)), k = phi < 0.1 ? d / 3 : ((4 / 3) * Math.tan(phi / 4) * d) / (2 * Math.sin(phi / 2)), n = Math.max(2, Math.round(d / 4));
   for (let i = 1; i < n; i++) { const t = i / n, u = 1 - t, A = u * u * u, B = 3 * u * u * t, C = 3 * u * t * t, D = t * t * t; out.push({ x: A * a.x + B * (a.x + ax * k) + C * (b.x - bx * k) + D * b.x, y: a.y + (b.y - a.y) * t, z: A * a.z + B * (a.z + az * k) + C * (b.z - bz * k) + D * b.z, half: h0 + (h1 - h0) * t }); }

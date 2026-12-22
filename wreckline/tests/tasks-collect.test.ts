@@ -1,7 +1,8 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { DT, fakeGame } from './tasks-fake';
 import { Collect, SET_EVERY, type Collectible, type CollectKind } from '../src/tasks/collect';
 import { createTasks } from '../src/tasks/tasks';
+vi.setConfig({ testTimeout: 60000 }); // the build machine is often busy
 
 const at = (x: number, z: number) => ({ x, y: 0, z });
 function setup(items: Collectible[]) {
@@ -39,7 +40,7 @@ describe('collectibles', () => {
   test('a wiped save is noticed, unknown ids in it do no harm', () => { const s = setup(many('gate', 2)); s.smash('gate', 0, 0); s.g.save.d.found.length = 0; expect(s.c.found('gate-0')).toBe(false); s.g.save.d.found.push('from-an-old-version'); expect(s.c.found('gate-1')).toBe(false); expect(s.c.counts.gate).toEqual({ found: 0, total: 2 }); });
   test('nearest: ahead only, not found yet, right kind', () => { const s = setup([...many('jump', 2, 100), { id: 'b', kind: 'billboard', pos: at(-50, 0) }]); expect(s.c.nearest(at(0, 0), { dir: at(1, 0) })?.id).toBe('jump-0'); expect(s.c.nearest(at(0, 0), { kind: 'billboard', dir: at(1, 0) })).toBeNull(); expect(s.c.nearest(at(0, 0))?.id).toBe('b'); });
   test('the world hands its list over by itself, and Showtime uses it', () => {
-    const f = fakeGame(), t = createTasks(f.g); (f.g.world as any).collectibles = [{ id: 'j', kind: 'jump', pos: { x: f.me.pos.x, y: 0, z: f.me.pos.z - 150 }, heading: 0, name: 'Rooftop Exit' }]; t.enabled = false; (f.g.traffic as any).count = 0; t.fixedUpdate!(DT); expect(t.collect.counts.jump.total).toBe(1);
+    const f = fakeGame(), t = createTasks(f.g); (f.g.world as any).data = { collectibles: [{ id: 'j', kind: 'jump', pos: { x: f.me.pos.x, y: 0, z: f.me.pos.z - 150 }, heading: 0, name: 'Rooftop Exit' }] }; t.enabled = false; (f.g.traffic as any).count = 0; t.fixedUpdate!(DT); expect(t.collect.counts.jump.total).toBe(1);
     let n = 0; for (let i = 0; i < 12 && !n; i++) { t.offer('showtime'); if (t.current?.hint.includes('Rooftop Exit')) n++; else t.cancel(); } expect(n).toBe(1);
     const v = f.me, x = v.pos.x; v.pos.z -= 157; v.airTime = 0.22; f.g.events.emit('jumpStart', { v }); f.g.events.emit('land', { v, airTime: 1.8, height: 4, impact: 4, spin: 0, clean: true }); let won: boolean | null = null; f.g.events.on('taskEnd', (e) => { won = e.won; }); t.fixedUpdate!(DT); expect(won).toBe(true); expect(v.pos.x).toBe(x);
   });

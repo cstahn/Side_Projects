@@ -28,9 +28,9 @@ import { Wiring, type Desk } from './wiring';
 const EFFECTS: FileId[] = ['sfx', 'booms', 'loops', 'engines'];
 /**
  * Mixing desk, set by measuring scenes from tools/audio/render.mjs. Race with engine and music sits near -17 dB, a big
- * crash jumps about 8 dB above that, and the limiter only works during pile-ups.
+ * crash jumps about 6 dB above that, and the limiter only works during pile-ups.
  */
-export const LEVEL = { world: 1.7, own: 0.5, traffic: 0.75, air: 0.4, ui: 0.7, music: 0.42, echo: 0.42 };
+export const LEVEL = { world: 1.4, own: 0.5, traffic: 0.75, air: 0.4, ui: 0.7, music: 0.42, echo: 0.42 };
 
 export interface AudioOptions { /** false = do not listen to the game, only do as told (the sound page). */ auto?: boolean; /** Draw the sound into this instead of the speaker (tools/audio/render.mjs). */ offline?: OfflineAudioContext }
 /** The extra handles the sound page and tests use. */
@@ -64,8 +64,8 @@ class Audio implements AudioDebug, Desk {
     const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -20; glue.knee.value = 14; glue.ratio.value = 2.4; glue.attack.value = 0.008; glue.release.value = 0.2;
     const lim = (this.limiter = ctx.createDynamicsCompressor()); lim.threshold.value = -5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
     // browsers add make-up gain to compressors; take it back out so levels mean what they say
-    const trim = G(0.70), post = G(0.92), clip = ctx.createWaveShaper(), n = 2049, c = new Float32Array(n), k = 0.72; for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < k ? a : k + (0.97 - k) * Math.tanh((a - k) / (0.97 - k))); } clip.curve = c;
-    this.master = G(1); this.master.connect(glue); glue.connect(trim); trim.connect(lim); lim.connect(post); post.connect(clip); clip.connect(ctx.destination); this.meter = ctx.createAnalyser(); this.meter.fftSize = 2048; clip.connect(this.meter);
+    const trim = G(0.70), post = G(0.86), clip = ctx.createWaveShaper(), n = 2049, c = new Float32Array(n), k = 0.72; for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < k ? a : k + (0.97 - k) * Math.tanh((a - k) / (0.97 - k))); } clip.curve = c;
+    this.master = G(1); const rum = ctx.createBiquadFilter(); rum.type = 'highpass'; rum.frequency.value = 34; rum.Q.value = 0.6; this.master.connect(rum); rum.connect(glue); /* nobody hears below that, but the limiter does */ glue.connect(trim); trim.connect(lim); lim.connect(post); post.connect(clip); clip.connect(ctx.destination); this.meter = ctx.createAnalyser(); this.meter.fftSize = 2048; clip.connect(this.meter);
     const all = G(1), fil = ctx.createBiquadFilter(); fil.type = 'lowpass'; fil.frequency.value = 20000; fil.Q.value = 0.6; fil.connect(all); all.connect(this.master); this.sfx = new Dial(all.gain, 0.9); this.slow = new Dial(fil.frequency, undefined, 0.02);
     this.bed = G(1); this.bed.connect(fil); for (const b of ['world', 'own', 'traffic', 'air'] as const) { this.bus[b] = G(LEVEL[b]); this.bus[b].connect(b === 'world' ? fil : this.bed); } this.bus.ui = G(LEVEL.ui); this.bus.ui.connect(all);
     let echo: AudioNode | null = null;

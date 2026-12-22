@@ -40,6 +40,7 @@ export class Pod {
   /** Why it is not allowed over the line, for debugging. */ why = '';
   // patience and manners
   queued = false; jam = false; wait = 0; greenT = 0; stuck = 0; planT = 0; honkT = 0; dodgeT = 0; lcSide: -1 | 0 | 1 = 0; lcT = 0; lcCool = 0; blinkT = 0; blink: -1 | 0 | 1 = 0;
+  /** Pause between looking for a better lane. */ lostT = 0;
   // sent after somebody (power-up)
   prey: Vehicle | null = null; preyId = 0; huntT = 0;
   // after a crash
@@ -54,7 +55,7 @@ export class Pod {
     this.gap = this.stopDist = this.vCap = this.wall = 1e3; this.leadV = 0; this.lead = null; this.leadIs = Lead.None;
     this.cmd = Math.max(0, v.fwdSpeed); this.a = this.bend0 = this.bow = this.reactT = this.rev = 0; this.queued = this.jam = this.halt = this.go = this.reckless = this.sudden = false; this.mood = 'calm'; this.moodT = 0; this.weave = rng.range(0, 6.28); this.calmT = 0;
     this.wait = this.greenT = this.stuck = this.planT = this.dodgeT = this.lcT = this.blinkT = 0; this.honkT = rng.range(0, 0.6); this.lcSide = 0; this.lcCool = rng.range(2, 9); this.blink = 0;
-    this.prey = null; this.huntT = 0; this.loose = false; this.looseT = this.restT = this.age = 0; this.mendT = rng.range(3.5, 8);
+    this.prey = null; this.huntT = this.lostT = 0; this.loose = false; this.looseT = this.restT = this.age = 0; this.mendT = rng.range(3.5, 8);
   }
   /** Sideways position on the lane, `ds` metres ahead, if the current plan is carried out. */
   latAt(ds: number, u: number): number {

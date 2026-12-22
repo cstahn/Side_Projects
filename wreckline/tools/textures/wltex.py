@@ -4,7 +4,7 @@ Every layer is a float array [512, 512, 4] in 0..1, image rows top to bottom (th
 Mask layers: R tone (0.5 neutral), G mix to second colour, B glow, A gloss or wetness. Picture layers: sRGB colour + coverage.
 Everything that says "tile" is drawn with wrap-around, so left/right and top/bottom edges always meet.
 """
-import os
+import os, tempfile
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as ndi
@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 
 N = 512
 SS = 4                       # supersampling of drawn layers
-CACHE = os.environ.get('WLTEX_CACHE', '/tmp/claude-0/s/826104784036/scratchpad/textures')
+CACHE = os.environ.get('WLTEX_CACHE') or os.path.join(tempfile.gettempdir(), 'wreckline-textures')     # photos, drawn layers, contact sheets
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 FONTS = ROOT + '/node_modules/@fontsource/'
 

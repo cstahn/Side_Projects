@@ -6,6 +6,8 @@
     tools/lock.sh /opt/bvenv/bin/python tools/textures/build.py neon rock  only these layers, the rest from the cache
     ... --sheet                                                            also contact sheets into the cache folder
 
+Photos and half-finished layers live in $WLTEX_CACHE (default: the temp folder).
+
 Writes public/assets/tex/layers.bin (all layers), src/render/layers.ts (names, sizes, atlas rects), tools/textures/layers.json (the same table for Blender scripts).
 
 layers.bin: 'WLT1', uint32 header length, JSON header, then WebP images. Each layer has four greyscale planes stored apart, so alpha is never premultiplied and
