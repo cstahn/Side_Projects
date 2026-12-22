@@ -19,7 +19,6 @@ import '../../style.css';
 (window as any).__ready = false;
 const g = new WreckGame();
 g.init(document.getElementById('view') as HTMLCanvasElement, () => {}).then(async () => {
-  if (!g.assets.has('tanker')) try { g.assets.addPack(await (await fetch('/assets/cars_wip.bin')).arrayBuffer()); } catch (e) { console.warn('no lorries yet', e); } // the full car pack may still be in the workshop
   installDebug(g); const api = (window as any).__wl, mode = (): CrashMode => (g.modes as any).rules.pileup, bot = new CrashBot(g, mode), S = (g as any).systems as GameSystem[]; S.splice(1, 0, { id: 'crash-bot', fixedUpdate: (dt) => bot.fixedUpdate(dt) });
   api.crash = {
     get mode() { return mode(); }, phase(p: 'guide' | 'launch', id = 'four-way') { if (g.modes.view.mode !== 'pileup' || !g.playing) g.startRun('pileup', 'crash'); mode().jump(id, p === 'guide'); api.step(2); return api.crash.info(); },

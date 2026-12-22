@@ -13,13 +13,14 @@ const TASTE: Taste = { cut: () => 1.4 }, P: V3 = { x: 0, y: 0, z: 0 };
  * Puts `out` on a road near the car from where the goal is reached soonest without turning round first. A road that begins by leading away from
  * the goal has to be a good deal quicker to win: after a reset nobody wants to look at the wrong end of the street. False when there is no road.
  */
-export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot): boolean {
-  let near = nav.around(v.pos, 45); if (!near.length) near = nav.around(v.pos, 110); if (!near.length) { const s = nav.snap(v.pos, undefined, 300, true); if (!s) return false; near = [s]; const b = nav.edges[s.edge]; if (b.back >= 0) near.push({ edge: b.back, s: b.len - s.s, side: 0, dist: s.dist }); }
-  const gx = goal.x - v.pos.x, gz = goal.z - v.pos.z, gl = Math.hypot(gx, gz) || 1; let best: OnRoad | null = null, bc = Infinity;
-  for (const s of near) {
-    const r = nav.find(s, goal, TASTE, Infinity); if (!r) continue; const h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + s.dist * 0.12 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
+export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /** Look for a road here instead of where the car is now. */ at: V3 = v.pos, /** At least so many metres must still be left: a reset is no lift. */ least = 0): boolean {
+  let near = nav.around(at, 45); if (!near.length) near = nav.around(at, 110); if (!near.length) { const s = nav.snap(at, undefined, 300, true); if (!s) return false; near = [s]; const b = nav.edges[s.edge]; if (b.back >= 0) near.push({ edge: b.back, s: b.len - s.s, side: 0, dist: s.dist }); }
+  const gx = goal.x - at.x, gz = goal.z - at.z, gl = Math.hypot(gx, gz) || 1; let best: OnRoad | null = null, bc = Infinity;
+  for (let s of near) {
+    const r = nav.find(s, goal, TASTE, Infinity); if (!r) continue; let back = 0; if (r.len < least) { const to = Math.max(4, s.s - (least - r.len)); back = Math.max(0, least - r.len - (s.s - to)); s = { ...s, s: to }; } /* back along the road until nothing is won */
+    const h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + s.dist * 0.12 + back * 0.4 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
   }
-  if (!best) return false; const e = nav.edges[best.edge], at = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5)), h = nav.headingAt(e, at); nav.pointAt(e, at, P);
+  if (!best) return false; const e = nav.edges[best.edge], where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5)), h = nav.headingAt(e, where); nav.pointAt(e, where, P);
   // the emptiest part of the road
   let side = 0, room = -1; const half = Math.min(6, Math.max(0, e.half - 2.4)); for (const k of [Math.min(3, half), 0, -half * 0.6, half]) { const x = P.x + Math.cos(h) * k, z = P.z - Math.sin(h) * k; let d = 40; for (const q of g.vehicles.list) if (q !== v) d = Math.min(d, Math.hypot(q.pos.x - x, q.pos.z - z)); if (d > room + 1) { room = d; side = k; } if (d > 9) break; }
   out.pos.x = P.x + Math.cos(h) * side; out.pos.z = P.z - Math.sin(h) * side; const y = g.world.groundY(out.pos.x, out.pos.z); out.pos.y = (Number.isFinite(y) && Math.abs(y - P.y) < 3 ? y : P.y) + 0.05; out.heading = h; return true;
@@ -35,6 +36,8 @@ export function alongLine(L: readonly V3[], p: V3, metres: number, out: V3): boo
   let left = metres; for (let i = bi; i + 1 < L.length; i++) { const a = L[i], c = L[i + 1], l = Math.hypot(c.x - a.x, c.z - a.z), t0 = i === bi ? bt : 0, rest = l * (1 - t0); if (rest >= left) { const t = t0 + left / (l || 1); out.x = a.x + (c.x - a.x) * t; out.y = a.y + (c.y - a.y) * t; out.z = a.z + (c.z - a.z) * t; return true; } left -= rest; } const e = L[L.length - 1]; out.x = e.x; out.y = e.y; out.z = e.z; return true;
 }
 const D: V3 = { x: 0, y: 0, z: 0 }, E: V3 = { x: 0, y: 0, z: 0 };
+/** The road leads there about as directly as the eye does. Seen across a beach, a plaza or the water is not the same as being able to drive there. */
+export const straightOn = (air: number, road: number): boolean => road < air * 1.12 + 8;
 /** Nothing solid between the car and that place: then the arrow may simply point at it. */
 export function inSight(g: Game, v: Vehicle, c: V3, reach = 220): boolean {
   E.x = v.pos.x; E.y = v.pos.y + 1.6; E.z = v.pos.z; D.x = c.x - E.x; D.y = c.y + 2.2 - E.y; D.z = c.z - E.z; const l = Math.hypot(D.x, D.y, D.z); if (l > reach) return false; if (l < 8) return true; D.x /= l; D.y /= l; D.z /= l; return !g.physics.ray(E, D, l - 4, Layer.WORLD, v.body);

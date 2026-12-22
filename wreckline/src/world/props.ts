@@ -537,6 +537,9 @@ export class Props implements IProps {
     for (const r of this.rigid) this.retire(r); for (const l of this.light) l.on = false; for (const l of this.later) l.on = false; for (const j of this.jets) j.on = false; this.fresh = 0; this.windT = 1;
   }
   reset(): void { if (this.gone.length || this.smashed) this.restore(); this.clock = 0; }
+  /** What is broken right now. */ get broken(): readonly number[] { return this.gone; }
+  /** Free roam goes on after a race: these were broken before, and lie nowhere any more. No noise, no points. */
+  clear(list: readonly number[]): void { for (const i of list) { if (i < 0 || i >= this.n || this.state[i] !== STAND) continue; this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.hide(i); (this.g.gfx as any)?.lampsOff?.(i); } this.dirty = true; }
   /** For tests and the debug API. */
   isStanding(i: number): boolean { return this.state[i] === STAND; }
   get loose(): readonly { on: boolean; p: V3; vel: V3; kind: number; age: number; by: ActorId; mass: number }[] { return this.rigid; }

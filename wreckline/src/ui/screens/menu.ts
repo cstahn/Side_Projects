@@ -77,7 +77,7 @@ export class Pause implements Screen {
   /** In a crash only the bill counts: what it is, what the next medal needs, and which steps of the plan are done. */
   private bill(C: CrashView, line: Ln): HTMLElement[] {
     const i = C.medals.findIndex((m) => C.bill < m), L = [line('BILL SO FAR', '$' + commas(C.bill) + (C.mult > 1 ? `  x${C.mult}` : '')), line(i < 0 ? 'MEDAL' : `NEXT: ${['BRONZE', 'SILVER', 'GOLD'][i]}`, i < 0 ? 'GOLD' : '$' + commas(C.medals[i]), 'm' + (i < 0 ? 3 : i + 1))]; if (C.best) L.push(line('BEST BILL', '$' + commas(C.best)));
-    if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', '+$' + short(p.bonus)))))); return L;
+    if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', `+$${short(p.bonus)} +x1`))))); return L;
   }
   readonly root = el('section', 'scr s-pause'); private stats = el('div', 'pstats'); private keys = el('div', 'keys');
   constructor(private sh: Shell) {

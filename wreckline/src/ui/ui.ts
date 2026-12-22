@@ -34,6 +34,8 @@ const SOUNDS: Record<UiSound, string> = { move: 'ui_move', tap: 'ui_tap', back: 
 /** Where "back" leads when the player did not come from somewhere special. */
 const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu', crashsites: 'menu' };
 
+/** What a power-up looks like to the one it is aimed at. */
+const THREAT: Record<string, string> = { slammer: 'SHOCKWAVE', lovetrap: 'MAGNET', snowplow: 'SNOWPLOW', bigdeal: 'GIANT CAR', ballpain: 'WRECKING BALL', hotpotato: 'BOMB', moonboots: 'NO GRAVITY', pinball: 'PINBALL', spincycle: 'TORNADO', rushhour: 'RUSH HOUR' };
 /** Where the car stands on each screen: metres to the right and metres down from the middle. */
 const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.2], menu: [0.95, -0.35], garage: [-0.5, -0.62] };
 
@@ -60,7 +62,7 @@ class Ui implements IUi, Shell {
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
     this.guards();
     g.events.on('runStart', (e) => { if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
-    this.hud.onMap = () => this.openMap();
+    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event);
   }
 
   private guards(): void {
@@ -100,7 +102,16 @@ class Ui implements IUi, Shell {
   callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void { this.hud.callout(text, sub, tone); }
   tag(text: string, pos?: V3): void { if (this.cur === 'hud') this.hud.tag(text, pos); }
   /** Other systems (wrong way, power-up warnings) outrank the lessons; a lesson that was cut off comes back later. */
-  hint(text: string | null, key?: string): void { if (text) { this.coach.hold(true); this.hud.hint(text, key); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
+  hint(text: string | null, key?: string): void { if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
+  /** "TURN SHARPLY!" alone says neither what is coming nor from whom: "NANA: TORNADO. TURN SHARPLY". */
+  private threat(text: string): string | null {
+    const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
+    const who = g.rivals.list.find((r) => r.id === t.from)?.name.toUpperCase().replace(/^THE /, '').split(' ')[0]; return `${who ? who + ': ' : ''}${THREAT[t.id] ?? P.defs[t.id].name}. ${text.replace(/[!.]+$/, '')}`;
+  }
+  /** "X: PRESS LIGHTS TO CRASH HERE": say the word that stands on the button, or show the key that does it. */
+  private plain(text: string, key?: string): [string, string | undefined] {
+    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device; return d === 'touch' ? [`${m[1]}: TAP ${m[2]}`, undefined] : [`${m[2]}: ${m[1]}`, d === 'gamepad' ? 'L3' : 'ENTER'];
+  }
   private curtain(big: boolean): void {
     const [a, b] = this.wipe.children, ms = big ? 420 : 300; anim(a, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.5,0,.2,1)', 'backwards'); anim(b, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.4,0,.2,1)', 'backwards', 50);
   }

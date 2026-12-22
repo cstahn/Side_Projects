@@ -32,16 +32,16 @@ export class Respawn implements GameSystem {
       this.settled = v.speed < 1.5 ? this.settled + dt : 0;
       if ((this.real > 0.25 && (I.pressed('reset') || I.pressed('confirm'))) || (this.real > 0.7 && I.pressed('bank')) || this.real > show || (this.settled > 0.7 && this.real > 1.2)) this.back(); return;
     }
-    if (I.pressed('reset') || v.pos.y < -25) { this.back(); return; } if (phase !== 'play') return;
+    if (I.pressed('reset')) { (g.score as unknown as { fumble?: () => void }).fumble?.(); this.back(false); return; } if (v.pos.y < -25) { this.back(); return; } if (phase !== 'play') return;
     // on its roof, wedged, or pushing against something that will not move
     this.flipped = v.up.y < 0.25 && v.speed < 9 ? this.flipped + dt : 0; const trying = v.input.throttle > 0.3 || v.input.brake > 0.3; this.stuck = trying && v.speed < 1.4 ? this.stuck + dt : 0; if (this.flipped > 1 || this.stuck > 1.6) { this.back(); return; }
     // wriggling on the spot is being stuck too: no more than a car length won in three seconds of trying
     if (Math.hypot(v.pos.x - this.ax, v.pos.z - this.az) > 6 || !trying) { this.ax = v.pos.x; this.az = v.pos.z; this.pinned = 0; } else if ((this.pinned += dt) > 3) { this.pinned = 0; this.back(); }
   }
-  /** Back on the road, rolling, in one step. The vehicles module announces it with 'playerReset'. */
-  back(): void {
+  /** Back on the road, rolling, in one step. A RESET by hand mends nothing. The vehicles module announces it with 'playerReset'. */
+  back(repair = true): void {
     const g = this.g, v = g.vehicles.player, s = this.m.spot, boost = Math.max(v.boost, 0.3 * v.boostMax); this.wrecked = false;
-    g.vehicles.place(v, s.pos, s.heading, s.speed, true); v.boost = Math.min(v.boostMax, boost); if (g.playing && this.m.view.phase === 'play') { g.camera.mode = 'chase'; } g.camera.cut(); g.gfx.post.fade = 0.55;
+    g.vehicles.place(v, s.pos, s.heading, s.speed, repair); v.boost = Math.min(v.boostMax, boost); if (g.playing && this.m.view.phase === 'play') { g.camera.mode = 'chase'; } g.camera.cut(); g.gfx.post.fade = 0.55;
     if (g.playing && (this.m.view.mode === 'race' || this.m.view.mode === 'roam')) { this.solid(); this.thin = v; this.thinT = 1.4; ghost(g, v, true); }
   }
 }

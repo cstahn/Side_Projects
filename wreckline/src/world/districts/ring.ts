@@ -23,6 +23,10 @@ import { RING } from './plan';
 import { centreBarrier, gantry, guardRail, mast, motorwayPaint, piece, place, rest, spot, weakSpot, within, type Range } from './ring-kit';
 import { LEGS, legLines, ringGraph, type Leg } from './ring-road';
 import { RAMP, ringData } from './ring-data';
+import { joinData } from './data';
+import { wilds } from './wilds';
+import { wildsData } from './wilds-data';
+import { wildsLand, wildsSkyways } from './wilds-road';
 
 const NODES = new Set(RING.map((n) => n.id)), ROADS = new Set(LEGS.map((l) => l.id));
 /** Metres from the leg's first node. The tunnel, breaks in the barriers, gaps in the middle, roadworks. */
@@ -47,6 +51,7 @@ function land(t: Terrain): void {
   for (const n of RING) { const r = n.id === 'rS' || n.id === 'rSW' ? 58 : 46; t.pad(circle(n.x, n.z, r), n.y, { blend: 14 + n.y * 1.5 }); }
   t.road('ring-hillcut', { blend: 15 }); t.road('lumen', { raised: false }); // downtown's road up to rE comes on an embankment
   for (const p of tracks()) t.path(p.pts, p.hw, { surf: 'dirt', blend: 9 });
+  wildsLand(t);
 }
 /** Dirt service roads beside and under the viaducts, for the brave: [leg, from s, to s, offset]. Inside of the ring = shorter. */
 const TRACKS: { id: string; name: string; leg: string; a: number; z: number; off: number }[] = [
@@ -64,13 +69,14 @@ function tracks(): Track[] {
     return { id: t.id, name: t.name, pts, hw: 5.5 };
   }));
 }
-const skyways = () => ({ nodes: tracks().flatMap((t) => [{ id: t.id + '-a', ...t.pts[0] }, { id: t.id + '-z', ...t.pts[t.pts.length - 1] }]), roads: tracks().map((t) => ({ id: t.id, name: t.name, district: 'glasshouse' as const, path: [t.id + '-a', ...t.pts.slice(1, -1), t.id + '-z'], lanes: 1, lanesBack: 1, laneWidth: 5, shoulder: 0.5, speed: 24 })) });
+const skyways = () => { const own = serviceWays(), w = wildsSkyways(); return { nodes: [...own.nodes, ...w.nodes], roads: [...own.roads, ...w.roads] }; };
+const serviceWays = () => ({ nodes: tracks().flatMap((t) => [{ id: t.id + '-a', ...t.pts[0] }, { id: t.id + '-z', ...t.pts[t.pts.length - 1] }]), roads: tracks().map((t) => ({ id: t.id, name: t.name, district: 'glasshouse' as const, path: [t.id + '-a', ...t.pts.slice(1, -1), t.id + '-z'], lanes: 1, lanesBack: 1, laneWidth: 5, shoulder: 0.5, speed: 24 })) });
 
 // ------------------------------------------------------------------ building
 function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r);
   for (const s of g.segments) { const leg = LEGS.find((l) => l.id === s.road); if (leg) buildLeg(b, kit, g, s, leg, r); }
-  junctions(b, g, kit); service(b, kit, r);
+  junctions(b, g, kit); service(b, kit, r); wilds(b, kit, r);
   const s0 = g.segments.find((s) => s.road === 'ring-rush'); if (s0) { const q = spot(s0.pts, 40, 8); b.spawn('ring', q.x, q.z, q.h, q.y); }
   const t0 = g.segments.find((s) => s.road === 'ring-hillcut'); if (t0) { const q = spot(t0.pts, 14, 5); b.spawn('tunnel', q.x, q.z, q.h, q.y); }
   return { steam: kit.steam };
@@ -250,4 +256,4 @@ function junctions(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   void kit; void along;
 }
 
-export const ring: DistrictModule = { id: 'ring', home: 'glasshouse', name: 'The Wreckline', area: { minX: -520, maxX: 600, minZ: -480, maxZ: 500 }, graph: ringGraph, skyways, land, build, data: ringData };
+export const ring: DistrictModule = { id: 'ring', home: 'glasshouse', name: 'The Wreckline', area: { minX: -520, maxX: 600, minZ: -480, maxZ: 500 }, graph: ringGraph, skyways, land, build, data: joinData([ringData, wildsData]) };

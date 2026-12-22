@@ -29,7 +29,7 @@ export class Dash {
     for (let i = 0; i < N; i++) { x.fillStyle = i / N >= RED ? rgba(pal.bad, 0.3) : 'rgba(160,182,255,.17)'; this.lamp(x, i); }
     if (this.fonts) { x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = 'italic 700 11px "Barlow Condensed"'; x.fillStyle = 'rgba(200,212,255,.9)'; x.fillText(this.mph ? 'MPH' : 'KM/H', 119, 49); }
     x = this.lit.begin(); x.scale(u, u); for (let i = 0; i < N; i++) { x.fillStyle = i / N >= RED ? pal.bad : i < N * 0.42 ? '#dfe6ff' : pal.heat; this.lamp(x, i); }
-    const fs = 27 * u, w = (this.gw = Math.ceil(fs * 0.86)), h = (this.gh = Math.ceil(fs * 1.35)), q = (this.glyph.fit(w * 12, h * 2), this.glyph.begin()); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#f4f7ff'; if (!this.fonts) return;
+    const fs = 24 * u, w = (this.gw = Math.ceil(fs * 0.86)), h = (this.gh = Math.ceil(fs * 1.35)), q = (this.glyph.fit(w * 12, h * 2), this.glyph.begin()); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#f4f7ff'; if (!this.fonts) return;
     const put = (t: string, i: number, row: number) => { q.save(); q.translate(w * (i + 0.5), h * (row + 0.5)); q.transform(1, 0, -0.18, 1, 0, 0); q.fillText(t, 0, 0); q.restore(); };
     q.font = `400 ${fs}px Anton`; for (let i = 0; i < 10; i++) put(String(i), i, 0); q.font = `400 ${13 * u}px Anton`; q.fillStyle = pal.heat; for (let i = 1; i < 10; i++) put(String(i), i, 1); put('R', 10, 1); put('-', 11, 1);
   }
@@ -43,7 +43,7 @@ export class Dash {
       const m = Math.max(1, R.shotsMax), gap = 0.012; for (let i = 0; i < m; i++) { const a = i / m + gap, b = (i + 1) / m - gap, L = b - a; bar(a, b, 'rgba(3,4,16,.8)'); if (i < R.shots) bar(a, b, pal.boost); else if (i === R.shots) { if (R.burning > 0) bar(a, a + L * R.burning, Math.floor(this.t * 30) & 1 ? '#fff' : pal.boost); else bar(a, a + L * clamp01(R.shotFill), rgba(pal.boost, 0.45)); } }
     } else { bar(0, 1, 'rgba(3,4,16,.8)'); bar(0, G.boost, burn && Math.floor(this.t * 30) & 1 ? '#fff' : pal.boost); }
     // speed and gear
-    let q = G.kmh; const n = q > 99 ? 3 : q > 9 ? 2 : 1; if (this.fonts) { for (let i = 0; i < n; i++, q = Math.floor(q / 10)) this.stamp(x, q % 10, 0, 108 - i * 13.4, 40); this.stamp(x, dead ? 11 : G.gear < 0 ? 10 : Math.min(9, G.gear), 1, 126, 34.5); }
+    let q = G.kmh; const n = q > 99 ? 3 : q > 9 ? 2 : 1; if (this.fonts) { for (let i = 0; i < n; i++, q = Math.floor(q / 10)) this.stamp(x, q % 10, 0, 108 - i * 12.2, 41.2); this.stamp(x, dead ? 11 : G.gear < 0 ? 10 : Math.min(9, G.gear), 1, 126, 34.5); }
     // mayhem
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 6);
     for (let i = 0; i < 3; i++) {

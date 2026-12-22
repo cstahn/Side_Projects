@@ -77,7 +77,7 @@ export class Events implements Screen {
     this.todo.length = 0; this.cards = []; const cards = L.map((e, i) => {
       const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && (e.goals || e.race) && have < 3 ? starText(e)[have] ?? '' : ''; cv.width = 420; cv.height = 192; this.todo.push(() => thumb(cv, g.world, e, !open));
       const c = btn({ cls: `card nav${open ? '' : ' locked'}${i === Math.max(0, next) ? ' first' : ''}`, act: (ev) => this.tap(ev, c) },
-        cv, el('div', 'card-t', el('small', '', kind || D.name.toUpperCase()), el('b', '', e.name.toUpperCase()), el('span', '', e.blurb)),
+        cv, el('div', 'card-t', el('small', '', kind || D.name.toUpperCase()), el('b', '', e.name.toUpperCase()), el('span', e.name.length > 17 ? 'tight' : '', e.blurb)),
         open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', s.place ? `${s.place}${ordinal(s.place)}  ` : '', commas(s.best)) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${e.level}`)));
       c.style.setProperty('--c', open ? D.neon : '#7a84b8'); this.cards.push({ e: c, kind: kind || D.name.toUpperCase(), name: e.name.toUpperCase(), goal: goal ? `NEXT STAR: ${goal}` : (open && have >= 3 ? 'ALL THREE STARS' : ''), lock: open ? '' : `LEVEL ${e.level}`, color: open ? D.neon : '#7a84b8', start: () => sh.play(e.mode, e.id) }); return c;
     });

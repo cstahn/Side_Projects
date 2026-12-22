@@ -8,14 +8,15 @@ import { icon } from '../icons';
 interface Msg { a: string; b: string; cls: string; ms: number; color?: string; officer?: boolean; born: number }
 export class Lane {
   readonly root = el('div', 'lane'); readonly hintBox = el('div', 'hint');
-  private box = el('div', 'say'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag; private hinting = new Flag(this.root, 'hinting'); private a: Txt; private b: Txt; private q: Msg[] = []; private left = 0; private cap = ''; private capOn = false; private color = '';
+  private box = el('div', 'say'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag; private warnOn = new Flag(this.hintBox, 'warn'); private hinting = new Flag(this.root, 'hinting'); private a: Txt; private b: Txt; private q: Msg[] = []; private left = 0; private cap = ''; private capOn = false; private color = '';
   constructor() {
     const hs = el('span'); this.hintBox.append(this.hK, hs); this.hT = new Txt(hs); this.hKT = new Txt(this.hK); this.hintOn = new Flag(this.hintBox, 'on');
     const a = el('b'), b = el('span'); this.box.append(icon('helmet'), el('div', 'say-t', a, b)); this.a = new Txt(a); this.b = new Txt(b); this.root.append(this.box, this.hintBox);
   }
-  hint(text: string | null, key?: string): void {
+  /** `warn`: somebody is after you. Red and larger, so it is never taken for advice. */
+  hint(text: string | null, key?: string, warn = false): void {
     this.hinting.set(!!text); if (!text) { this.hintOn.set(false); return; }
-    this.hT.set(text.toUpperCase()); this.hKT.set(key ?? ''); this.hK.classList.toggle('off', !key);
+    this.warnOn.set(warn); this.hT.set(text.toUpperCase()); this.hKT.set(key ?? ''); this.hK.classList.toggle('off', !key);
     if (this.hintOn.set(true)) { if (!this.capOn) this.stop(); anim(this.hintBox, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
   }
   say(a: string, b: string, cls: string, ms: number, color?: string): void {

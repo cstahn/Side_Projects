@@ -52,6 +52,7 @@ export function findWays(world: Game['world'], site: CrashSite): Way[] {
   for (const w of group) { w.early = !group.some((q) => q !== w && Math.abs(Math.sin(wrapPi(q.h - w.h))) > 0.5 && group.indexOf(q) < group.indexOf(w)); if (w.early) for (const p of site.parked) if (dist(w, p.x, p.z) < 3.4) { w.early = false; break; } }
   // nobody dawdles on the run-up in the player's own lane: the first thing to hit is at the end of the arrows
   const free = group.filter((w) => w.early && !onRunUp(w, site)); if (free.length) for (const w of group) if (w.early && !free.includes(w)) w.early = false;
+  if (!out.some((w) => w.early)) { const w = out.find((q) => q.made); if (w) w.early = true; } // every lane is parked full: then the first feeder keeps the place moving
   return out;
 }
 function onRunUp(w: Way, s: CrashSite): boolean {

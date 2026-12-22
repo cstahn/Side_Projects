@@ -237,7 +237,7 @@ export class BigMap {
       for (const s of g.setpieces.list) { x.globalAlpha = s.fired ? 0.3 : 1; mark(x, s.routeBreaker ? 'breaker' : 'piece', X(s.pos), Y(s.pos), 3.6 * u, pal.mayhem); x.globalAlpha = 1; }
     }
     if (Z.start && !this.plain) for (const s of starts(g)) { const a = X(s.pos), c = Y(s.pos), on = is('start', s.id); x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'start', a, c, (on ? 6 : 4.6) * u, pal.boost); x.globalAlpha = 1; if (on || wide) this.label(x, s.name.toUpperCase(), a + 9 * u, c, '#fff', on); }
-    if (Z.site) for (const s of this.sites) { if (!s.pos) continue; const a = X(s.pos), c = Y(s.pos), on = is('site', s.id); if (on) { x.beginPath(); x.arc(a, c, (9 + pulse * 13) * u, 0, TAU); x.strokeStyle = rgba(pal.heat, 0.9 * (1 - pulse)); x.lineWidth = 2; x.stroke(); } x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'site', a, c, (on ? 6.4 : 5) * u, medalColor(s.medal)); x.globalAlpha = 1; if (on || (wide && !this.plain)) this.label(x, s.name.toUpperCase(), a + 10 * u, c, on ? '#fff' : '#ffd9b0', on); }
+    if (Z.site || this.plain) for (const s of this.sites) { if (!s.pos) continue; const a = X(s.pos), c = Y(s.pos), on = is('site', s.id); if (on) { x.beginPath(); x.arc(a, c, (9 + pulse * 13) * u, 0, TAU); x.strokeStyle = rgba(pal.heat, 0.9 * (1 - pulse)); x.lineWidth = 2; x.stroke(); } x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'site', a, c, (on ? 6.4 : 5) * u, medalColor(s.medal)); x.globalAlpha = 1; if (on || (wide && !this.plain)) this.label(x, s.name.toUpperCase(), a + 10 * u, c, on ? '#fff' : '#ffd9b0', on); }
     if (Z.rival && !this.plain) for (const r of g.rivals.list) { const a = X(r.vehicle.pos), c = Y(r.vehicle.pos); mark(x, 'rival', a, c, 5 * u, hex(r.color), headingOf(r.vehicle.fwd)); if (wide) this.label(x, r.name.toUpperCase(), a + 9 * u, c, hex(r.color)); }
     if (!this.plain && g.playing) {
       const race = g.modes.view.race; if (race) for (const c of race.checkpoints) if (c.state !== 'done') { mark(x, 'target', X(c.pos), Y(c.pos), 4.4 * u, c.state === 'next' ? pal.boost : '#ffffff', 0, c.state === 'next' ? pulse : 0.3); }
@@ -250,7 +250,7 @@ export class BigMap {
   }
   /** Everything that can be chosen on the map, left to right, for the arrow keys and for taps. */
   picks(g: Game, all = false): Pick[] {
-    const Z = this.show, L: Pick[] = []; if (Z.start && !this.plain) for (const s of starts(g)) L.push({ kind: 'start', id: s.id, pos: s.pos }); if (Z.site) for (const s of this.sites) if (s.pos) L.push({ kind: 'site', id: s.id, pos: s.pos });
+    const Z = this.show, L: Pick[] = []; if (Z.start && !this.plain) for (const s of starts(g)) L.push({ kind: 'start', id: s.id, pos: s.pos }); if (Z.site || this.plain) for (const s of this.sites) if (s.pos) L.push({ kind: 'site', id: s.id, pos: s.pos });
     if (Z.landmark && !this.plain) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) L.push({ kind: 'landmark', id: l.id, pos: l.pos });
     if (Z.rival && !this.plain && g.playing) for (const r of g.rivals.list) L.push({ kind: 'rival', id: String(r.id), pos: r.vehicle.pos }); if (all && Z.hidden && !this.plain) for (const h of hidden(g)) if (this.seen?.has(h.id)) L.push({ kind: 'hidden', id: h.id, pos: h.pos }); return L.sort((a, b) => a.pos.x - b.pos.x || a.pos.z - b.pos.z);
   }

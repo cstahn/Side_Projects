@@ -47,6 +47,7 @@ it('medals fit', async () => { const t = await tuneSite(site, { districts: [rust
 - `checkSite` lists mistakes: ring off the road, walls on the line, cameras inside walls, too few feeders, wrong ids, labels too long.
 - `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: clumsy = nothing or bronze, decent = silver, great = gold. Bills differ by a factor of three between seeds. A median of 14 runs can still be off by a third, so use 28 seeds on the **whole map** before you believe one. Copy the suggested numbers, rounded to something funny.
 - `playSite(site, 'great', { districts, seed: 2 })` returns one run in detail (bill lines, plan steps done, where the wreck went).
+- Every plan step adds 1 to the multiplier, the last one 2, so the plan is worth about a third of a good bill.
 - A plan step also counts when its target goes up by itself or by somebody else (tanker, prop type, explosion near `at`).
 - A blast brings down the set piece of the `plan` from up to 36 m, others named in `targets` from 22 m, all the rest from 13 m. If something big stands within a wreck's reach, put it in the plan, or careless players will get it more often than careful ones.
 - `districts` = the modules to build (leave out = the whole game map). Vitest needs the lock: `tools/lock.sh npx vitest run --maxWorkers=1 tests/crash-rustwater.test.ts`.

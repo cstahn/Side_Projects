@@ -5,15 +5,15 @@
  *   const marks = new CrashMarks(g); marks.update(realDt, true); marks.inside() -> the site whose ring the player is in, or null
  */
 import * as THREE from 'three';
-import type { Game } from '../../core/contracts';
+import type { CrashView, Game, Goal } from '../../core/contracts';
 import type { At, CrashSite } from '../../world/districts/data';
 import { allSites, isOpen, medalOf } from './list';
 import { RING } from './prices';
 
 const COL_V = /* glsl */`
-  attribute vec2 aQ; attribute float aPart; attribute vec4 iPos; /* place, state 0 open 1 gold 2 closed */ varying vec2 vQ; varying float vPart, vK, vS;
-  void main(){ vQ = aQ; vPart = aPart; vS = iPos.w; vec3 p = position; float d = distance(cameraPosition.xz, iPos.xz); if (aPart < .5) p.xz *= 1. + d * .006; else p.xz *= ${RING.toFixed(1)}; p.y += aPart > .5 ? .09 + d * .002 : 0.;
-    vK = aPart < .5 ? smoothstep(16., 60., d) * smoothstep(1500., 500., d) : smoothstep(130., 60., d); gl_Position = projectionMatrix * viewMatrix * vec4(p + iPos.xyz, 1.); }`;
+  attribute vec2 aQ; attribute float aPart; attribute vec4 iPos; /* place, state 0 open 1 gold 2 closed, +4 = another one is chosen */ varying vec2 vQ; varying float vPart, vK, vS;
+  void main(){ vQ = aQ; vPart = aPart; float other = step(3.5, iPos.w); vS = iPos.w - 4. * other; vec3 p = position; float d = distance(cameraPosition.xz, iPos.xz); if (aPart < .5) p.xz *= 1. + d * .006; else p.xz *= ${RING.toFixed(1)}; p.y += aPart > .5 ? .09 + d * .002 : 0.;
+    vK = aPart < .5 ? smoothstep(16., 60., d) * smoothstep(1500., 500., d) : smoothstep(130., 60., d); if (aPart < .5) vK *= 1. - .78 * other; gl_Position = projectionMatrix * viewMatrix * vec4(p + iPos.xyz, 1.); }`;
 const COL_F = /* glsl */`
   uniform float uTime; varying vec2 vQ; varying float vPart, vK, vS;
   void main(){ float a; vec3 c = vS > 1.5 ? vec3(.32,.34,.42) : vS > .5 ? vec3(1.,.74,.16) : vec3(1.,.36,.05);
@@ -63,8 +63,9 @@ export class CrashMarks {
   show(on: boolean): void { if (this.mesh) this.mesh.visible = on && this.n > 0; this.shown = on; }
   private shown = false;
   update(realDt: number, on: boolean): void {
-    if (!on) { if (this.shown) this.show(false); return; } this.make(); this.u.uTime.value += realDt; this.shown = true; if ((this.checkT -= realDt) > 0) return; this.checkT = 1; const S = allSites(), d = this.g.save.d; if (!this.mesh) return;
-    const key = S.map((s) => s.id + medalOf(d, s.id) + isOpen(d, s.level)).join(); if (key !== this.key) { this.key = key; const a = this.pos.array as Float32Array; this.n = 0; for (const s of S) { if (this.n >= 24) break; a.set([s.ring.x, s.ring.y ?? this.g.world.groundY(s.ring.x, s.ring.z), s.ring.z, !isOpen(d, s.level) ? 2 : medalOf(d, s.id) === 3 ? 1 : 0], this.n++ * 4); } this.pos.needsUpdate = true; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.n; } this.mesh.visible = this.n > 0;
+    if (!on) { if (this.shown) this.show(false); return; } this.make(); this.u.uTime.value += realDt; this.shown = true; if ((this.checkT -= realDt) > 0) return; this.checkT = 0.4; const S = allSites(), d = this.g.save.d; if (!this.mesh) return;
+    const M = this.g.modes as { goal?: Goal | null; view: { crash?: CrashView | null } }, one = M.goal?.kind === 'site' ? M.goal.id : M.goal ? '' : M.view.crash?.suggest ?? ''; // the one the arrow points at; the others step back
+    const key = one + S.map((s) => s.id + medalOf(d, s.id) + isOpen(d, s.level)).join(); if (key !== this.key) { this.key = key; const a = this.pos.array as Float32Array; this.n = 0; for (const s of S) { if (this.n >= 24) break; a.set([s.ring.x, s.ring.y ?? this.g.world.groundY(s.ring.x, s.ring.z), s.ring.z, (!isOpen(d, s.level) ? 2 : medalOf(d, s.id) === 3 ? 1 : 0) + (one && one !== s.id ? 4 : 0)], this.n++ * 4); } this.pos.needsUpdate = true; (this.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount = this.n; } this.mesh.visible = this.n > 0;
   }
   /** The open site whose ring the player is in. */
   inside(radius = RING): CrashSite | null { const P = this.g.vehicles.player.pos; for (const s of allSites()) { const dx = P.x - s.ring.x, dz = P.z - s.ring.z; if (dx * dx + dz * dz < radius * radius && Math.abs(P.y - (s.ring.y ?? this.g.world.groundY(s.ring.x, s.ring.z))) < 4 && isOpen(this.g.save.d, s.level)) return s; } return null; }

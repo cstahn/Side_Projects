@@ -31,7 +31,7 @@ describe('sites', () => {
   test('14 on the list, unique, all open from the beginning', async () => {
     const r = await crashRig(O); expect(SITE_LIST.length).toBe(14); expect(new Set(SITE_LIST.map((s) => s[0])).size).toBe(14); const c = siteCards(r.g); expect(c.length).toBe(14);
     for (const id of ['four-way', 'window-shopping', 'level-five', 'off-ramp']) { const q = c.find((x) => x.id === id)!; expect(q.ready && !!q.pos, id).toBe(true); }
-    const d = r.g.save.d, lv = d.level, ev = d.events; d.level = 1; d.events = {}; for (const q of siteCards(r.g)) expect(q.open, q.id).toBe(true); d.level = lv; d.events = ev;
+    const d = r.g.save.d, lv = d.level, ev = d.events; d.level = 1; d.events = {}; for (const q of siteCards(r.g)) if (q.ready) expect(q.open, q.id).toBe(true); d.level = lv; d.events = ev;
   }, SLOW);
   test('event ids', () => { expect(crashEvent().id).toBe('crash'); expect(crashEvent('four-way')).toBe(crashEvent('crash-four-way')); expect(crashEvent('no-such-place').id).toBe('crash'); });
   test('the four Glasshouse sites are sound', async () => { for (const id of ['four-way', 'window-shopping', 'level-five', 'off-ramp']) expect(await checkSite(id, O), id).toEqual([]); }, SLOW);

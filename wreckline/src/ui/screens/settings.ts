@@ -15,7 +15,7 @@ export class SettingsScreen implements Screen {
   constructor(private sh: Shell) {
     const g = sh.g, s = () => g.settings.v, set = (p: Partial<S>) => { g.settings.set(p); this.vis(); }, keep = <T extends Control>(c: T): HTMLElement => { this.ctl.push(c); return c.root; };
     const num = (k: 'tiltSense' | 'steerSense' | 'shake' | 'music' | 'sfx' | 'glow', label: string, sub: string, done?: () => void) => { const r = SETTING_RANGE[k] ?? [0, 1]; return keep(slider(sh, label, sub, () => s()[k], (v) => set({ [k]: v }), r[0], r[1], k === 'glow' ? (v) => (v < 0.03 ? 'LOW' : Math.round(v * 200) + '%') : pct, done)); };
-    const flag = (k: 'autoGas' | 'leftHanded' | 'slowmo' | 'flashes' | 'motionBlur' | 'haptics' | 'fps', label: string, sub: string) => keep(toggle(sh, label, sub, () => s()[k], (v) => set({ [k]: v })));
+    const flag = (k: 'steerHelp' | 'autoGas' | 'leftHanded' | 'slowmo' | 'flashes' | 'motionBlur' | 'haptics' | 'fps', label: string, sub: string) => keep(toggle(sh, label, sub, () => s()[k], (v) => set({ [k]: v })));
     const cal = btn({ cls: 'row nav row-bt', act: () => { sh.calibrateTilt(); sh.sound('tap'); sh.note('STRAIGHT AHEAD SET', 'THE WAY YOU HOLD IT NOW', 'good'); } }, el('div', 'row-l', el('span', '', 'Set straight ahead'), this.tiltNote), icon('tilt')), ts = num('tiltSense', 'Tilt sensitivity', 'How far you have to tip the phone.'), ss = num('steerSense', 'Thumb sensitivity', 'How far your thumb has to travel.');
     this.onlyTilt = [ts, cal]; this.onlyThumb = [ss];
     const page = (...k: HTMLElement[]) => el('div', 'page', ...k);
@@ -25,7 +25,7 @@ export class SettingsScreen implements Screen {
     } }, el('div', 'row-l', wipeT, wipeS), icon('trash'));
     this.pages = {
       controls: page(keep(choice(sh, 'Steering', 'On a touch screen.', [['thumb', 'THUMB'], ['tilt', 'TILT'], ['buttons', 'ARROWS']], () => s().steering, (v) => { if (v === 'tilt') void sh.askTilt().then((ok) => { set({ steering: ok ? 'tilt' : 'thumb' }); this.sync(); if (!ok) sh.note('NO TILT SENSOR', 'STEERING STAYS ON THUMB', 'bad'); }); else set({ steering: v }); })),
-        ss, ts, cal, flag('autoGas', 'Automatic gas', 'Off adds a GAS button.'), flag('leftHanded', 'Left-handed', 'Swaps the two sides of the screen.'), flag('haptics', 'Vibration', 'Feel hits in your hands.')),
+        ss, ts, cal, flag('steerHelp', 'Steering help', 'Grips harder in corners and straightens the car along the road.'), flag('autoGas', 'Automatic gas', 'Off adds a GAS button.'), flag('leftHanded', 'Left-handed', 'Swaps the two sides of the screen.'), flag('haptics', 'Vibration', 'Feel hits in your hands.')),
       comfort: page(num('shake', 'Camera shake', 'Zero keeps the view steady.', () => g.camera.addShake(0.5)), flag('slowmo', 'Slow motion', 'On big hits and wrecks.'), flag('flashes', 'Flashes', 'Contrast pops on the biggest hits.'), flag('motionBlur', 'Speed blur', 'Stretching at the screen edges.'),
         keep(choice(sh, 'Colours', 'Every cue also has its own shape.', [['normal', 'NORMAL'], ['redgreen', 'RED-GREEN'], ['blueyellow', 'BLUE-YELLOW'], ['highcontrast', 'CONTRAST']], () => s().colour, (v) => set({ colour: v }))), this.legend()),
       sound: page(num('music', 'Music', ''), num('sfx', 'Engines and crashes', '', () => g.audio.play('smash_glass'))),

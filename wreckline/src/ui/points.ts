@@ -21,4 +21,4 @@ export const eventOf = (g: Game): { id: string } | undefined => (g.modes as unkn
 const KEY = 'wl.times'; let times: Record<string, number> | null = null;
 const all = (): Record<string, number> => { if (!times) { try { times = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, number>; } catch { times = {}; } } return times ?? (times = {}); };
 export const bestTime = (id: string): number => all()[id] ?? 0;
-export function keepTime(id: string, s: number): void { const t = all(); if (!(s > 0) || (t[id] && t[id] <= s)) return; t[id] = Math.round(s * 100) / 100; try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode */ } }
+export function keepTime(id: string, s: number): void { const t = all(); if (!(s > 0) || (t[id] && t[id] <= s)) return; t[id] = s; /* not rounded: the same clock must show the same tenth */ try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* private mode */ } }

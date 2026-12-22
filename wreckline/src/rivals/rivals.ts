@@ -99,7 +99,7 @@ class RivalSystem implements Rivals, Field {
     for (let i = 0; i < L.length; i++) {
       const r = L[i], gap = r.way!.entry.total - me.total, share = (SHARE[i] ?? 0) * (1 - 0.6 * done) - 35 * done, over = clamp((gap - share) / 80, 0, 1), far = clamp((gap - share - 80) / 110, 0, 1), d = this.near(r.vehicle), sight = lerp(0.58, 1, clamp((d - 90) / 90, 0, 1));
       // while the player is a wreck the cars around hold back a little: that costs a place or two, not five
-      const want = Math.max((0.5 * over + 0.2 * far) * K * sight, sorry && gap > -140 && gap < 160 ? 0.32 : 0); r.pilot.ease += clamp(want - r.pilot.ease, -0.12, sorry ? 0.12 : 0.06); r.pilot.idle = lerp(17, 11, clamp((d - 200) / 80, 0, 1)); if (gap > 0) last = r;
+      const want = Math.max((0.5 * over + 0.2 * far) * K * sight, sorry && gap > -140 && gap < 160 ? 0.32 : 0); r.pilot.ease += clamp(want - r.pilot.ease, -0.03, sorry ? 0.08 : 0.025); /* a change of pace, not a brake */ r.pilot.idle = lerp(17, 11, clamp((d - 200) / 80, 0, 1)); if (gap > 0) last = r;
     }
     if (last && last.pilot.ease > 0.2 && this.clock > this.lookT) { this.lookT = this.clock + 24; last.speak('wait'); } // the one just in front looks back
   }

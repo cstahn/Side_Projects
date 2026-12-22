@@ -39,7 +39,6 @@ export class Chauffeur {
     if (this.open && this.entry && !this.entry.finished) r.drive(dt, think); else { r.finished = !!this.entry?.finished; r.cruise.step(dt, think); }
     // a sudden stab at the brake with the wheel over starts a drift in the player's car (tryDrift in sim.ts): squeeze it instead
     this.foot = o.brake > 0.5 ? this.foot + 1 : 0; if (this.foot > 0 && this.foot < 9 && Math.abs(o.steer) > 0.3 && !o.drift && !v.drifting) { o.brake = 0.5; this.foot = 0; }
-    if (o.boost && (v as Car).shotMode && ((v as Car).boostHeld || (v as Car).shotT > 0)) o.boost = false; // a shot wants a fresh press
   }
   /** The car was put somewhere else. */
   moved(): void { const r = this.r; this.helpless = false; if (!r) return; r.calm(); r.pilot.reset(); r.fresh = 1; r.cruise.stray(); if (r.way) { r.way.lost = 0; r.way.plan(r.vehicle, 'back'); if (r.way.strip) r.onto(r.way); } }

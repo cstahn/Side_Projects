@@ -38,8 +38,8 @@ export const saved = (d: SaveData, id: string) => d.events[EVENT + id];
 export const medalOf = (d: SaveData, id: string): 0 | 1 | 2 | 3 => (saved(d, id)?.stars ?? 0) as 0 | 1 | 2 | 3;
 /** 1 for bronze, 2 silver, 3 gold, all sites together. */
 export const medalPoints = (d: SaveData): number => { let n = 0; for (const r of SITE_LIST) n += d.events[EVENT + r[0]]?.stars ?? 0; return n; };
-/** Open by player level, or by being good at crashing: two medal points per level above 1. */
-export const isOpen = (d: SaveData, level: number): boolean => d.level >= level || medalPoints(d) >= 2 * (level - 1);
+/** Every site is open from the beginning (playtest round 2). To close some again: d.level >= level || medalPoints(d) >= 2 * (level - 1). */
+export const isOpen = (_d: SaveData, _level: number): boolean => true;
 export function siteCards(g: Pick<Game, 'save' | 'world'>): SiteCard[] {
   const d = g.save.d; return SITE_LIST.map(([id, name, district, star, level]) => {
     const s = siteById(id), e = saved(d, id), lv = s?.level ?? level; return { id, event: EVENT + id, name: s?.name ?? name, district, star, blurb: s?.blurb ?? 'The paperwork for this one is still wet.', medals: s?.medals ?? [0, 0, 0], pos: s ? { x: s.ring.x, y: s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), z: s.ring.z } : null, ready: !!s, open: !!s && isOpen(d, lv), visited: !!e, medal: medalOf(d, id), best: e?.best ?? 0, level: lv };

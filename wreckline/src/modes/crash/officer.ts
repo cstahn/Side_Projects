@@ -25,6 +25,7 @@ const L = {
   blast: ['Was that necessary? Do it again.', 'There goes my eyebrows. Well done.', 'I will put "gust of wind".', 'That was on the good insurance.'],
   bus: ['The bus is rolling. Buses should not roll.', 'Next stop: upside down.'],
   sea: ['The sea did not want it either.', 'Returned to sender. Slightly damp.', 'Item refused by the harbour.'],
+  deck: ['It was under the floor. Now it is not.', 'Found it. It was in the basement.', 'Mind the boards. Those were the boards.'],
   wave: ['Oh good, more traffic.', 'Second helping, coming in from the side.', 'They really should look where they are going.'],
   hush: ['Is that it? I shall just close the f...', 'Quiet. Too qui...', 'Well, that seems to be ev...', 'Right. Lids on pens, every...'],
   encore: ['...no. No, it is not over.', '...oh. Oh dear. Here comes another.', '...spoke too soon.', '...is that a lorry?'],

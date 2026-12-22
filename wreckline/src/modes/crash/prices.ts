@@ -19,7 +19,7 @@ export const BOOM = {
 /** Wrecks needed for blast number n (0 = the first). */
 export const need = (n: number): number => BOOM.first + BOOM.step * n + (n * (n - 1)) / 2;
 /** Steering the wreck. m/s and m/s^2. */
-export const HAND = { push: 30, crawl: 12, help: 16, range: 34, /** Wedged and leaning on the stick: after this long the wreck hops. */ wait: 0.45, hop: 6.5, leap: 9, /** Walls up to this high (containers, not houses) are hopped over in one go. */ over: 9, rest: 1.3, /** Lying still for this long: it backfires and jumps by itself, not as far. */ nap: 1.5, nudge: 6.5, jolt: 5.8, /** After letting go of the stick, hits still count as your own for this long. */ led: 1.2 } as const;
+export const HAND = { push: 30, crawl: 12, help: 16, range: 34, /** Wedged and leaning on the stick: after this long the wreck hops. */ wait: 0.45, hop: 6.5, leap: 9, /** Walls up to this high (containers, not houses) are hopped over in one go. */ over: 9, rest: 1.3, /** Lying still for this long: it backfires and jumps by itself, not as far. */ nap: 1.5, /** Slows a wreck that is leaving the scene, m/s^2. */ drag: 15, nudge: 6.5, jolt: 5.8, /** After letting go of the stick, hits still count as your own for this long. */ led: 1.2 } as const;
 export const RING = 7;
 export const money = (n: number): string => '$' + Math.round(n).toLocaleString('en-US');
 /** Short form for call-outs: $1.2 MILLION. */

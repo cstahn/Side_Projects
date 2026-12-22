@@ -11,7 +11,7 @@ import type { V3, Vehicle } from '../core/types';
 import type { RaceDef } from '../world/districts/data';
 import { clamp, headingOf } from '../core/math';
 import { Ruler, Strip, type CoursePoint, type Where } from './course';
-import type { Cut, Goal, Nav, Taste } from './nav';
+import type { Cut, Goal, Nav, Spot, Taste } from './nav';
 
 export const RADIUS = 13;
 /** Counted this much further out than the ring on the ground shows: whoever hugs the inside of the corner has been there too. */
@@ -22,6 +22,7 @@ export interface Entry {
   /** The one to go for: the only one, or in a scramble the best guess. */ next: number; /** Metres to it by road. */ dist: number; /** What places are decided by: the same, but in a scramble the metres through everything still open. */ left: number;
   /** Metres of race done, comparable between racers. Negative on the grid is fine. */ total: number; best: number;
   finished: boolean; time: number; x: number; y: number; z: number; wait: number;
+  /** Where it was measured last, at which checkpoint, and how often in a row the car stood on a road since. */ mx: number; mz: number; mc: number; firm: number;
 }
 
 export class OpenRace {
@@ -36,7 +37,7 @@ export class OpenRace {
     if (this.scramble) { const t = this.tour(S, null, 0, 0); let l = nav.distance(this.cps[t[0]].field, this.cps[t[0]].goal, S); for (let i = 1; i < t.length; i++) l += this.M[t[i - 1]][t[i]]; this.length = l; } else { let lap = 0; for (let i = 1; i < n; i++) lap += this.leg[i]; this.length = this.leg[0] + lap + (this.laps - 1) * (lap + this.M[n - 1][0]); }
     this.avg = this.length / this.need; if (this.scramble) this.table();
   }
-  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, left: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
+  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, left: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0, mx: p.x, mz: p.z, mc: -1, firm: 9 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
   /** May this checkpoint be taken now? */
   open(e: Entry, i: number): boolean { return !e.finished && !e.taken[i] && (this.scramble ? i < this.cps.length - 1 || e.count === this.need - 1 : i === e.count % this.cps.length); }
   /** Call every step with where the car is. */
@@ -46,6 +47,8 @@ export class OpenRace {
     if (hit >= 0) { e.taken[hit] = true; e.count++; if (e.count >= this.need) { e.finished = true; e.dist = 0; e.total = e.best = this.length; return hit; } if (!this.scramble && e.count % this.cps.length === 0) { e.lap++; e.taken.fill(false); } e.next = this.scramble ? this.tour(p, e, 0, 0)[0] : e.count % this.cps.length; e.wait = 0; }
     if ((e.wait -= 1) <= 0) { e.wait = 7; this.measure(e, p); } return hit;
   }
+  /** The best order when checkpoint i comes first. */
+  tourFrom(i: number, e: Entry): number[] { if (!this.scramble || e.taken[i] || i === this.cps.length - 1) return this.tour(this.cps[i], e, 0, 0); e.taken[i] = true; const t = this.tour(this.cps[i], e, 0, 0); e.taken[i] = false; return [i, ...t]; }
   /** Where to in a scramble, looked at again now and then for the player, who changes their mind. */
   suggest(e: Entry, p: V3): void { if (!this.scramble || e.finished) return; const t = this.tour(p, e, 0, 0); if (t.length) e.next = t[0]; }
   /** Scramble: metres still to go from checkpoint i when a set of them (bits) is open, taken in the best order. Worked out once per race. */
@@ -55,13 +58,16 @@ export class OpenRace {
     for (let m = 1; m < 1 << n; m++) for (let i = 0; i < n; i++) { if (!(m & (1 << i))) continue; const rest = m & ~(1 << i); if (!rest) { T[m * n + i] = M[i][n]; continue; } let b = 1e9; for (let k = 0; k < n; k++) if (rest & (1 << k)) { const d = M[i][k] + T[rest * n + k]; if (d < b) b = d; } T[m * n + i] = b; }
   }
   /** The whole way that is left. It does not depend on which place somebody happens to head for, so nobody gains by changing their mind. */
-  private rest(e: Entry, p: V3): number {
+  private rest(e: Entry, p: V3, at?: Spot): number {
     const n = this.cps.length - 1, T = this.togo; if (!T) return (this.need - e.count - 1) * this.avg + e.dist; let m = 0; for (let i = 0; i < n; i++) if (!e.taken[i]) m |= 1 << i; if (!m) return e.dist;
-    const at = this.nav.snap(p, undefined, 90) ?? undefined; let b = 1e9; for (let i = 0; i < n; i++) if (m & (1 << i)) { const c = this.cps[i], d = this.nav.distance(c.field, c.goal, p, at) + T[m * n + i]; if (d < b) b = d; } return b;
+    let b = 1e9; for (let i = 0; i < n; i++) if (m & (1 << i)) { const c = this.cps[i], d = this.nav.distance(c.field, c.goal, p, at) + T[m * n + i]; if (d < b) b = d; } return b;
   }
   private measure(e: Entry, p: V3): void {
-    const c = this.cps[e.next]; if (!c) return; e.dist = e.left = this.nav.distance(c.field, c.goal, p); let left = e.dist; const n = this.cps.length;
-    if (this.scramble) { e.left = this.rest(e, p); e.total = this.length - e.left; } else { for (let k = e.count + 1; k < this.need; k++) left += this.M[(k - 1) % n][k % n]; e.total = this.length - left; }
+    const c = this.cps[e.next]; if (!c) return; const at = this.nav.snap(p, undefined, 90) ?? undefined, moved = Math.hypot(p.x - e.mx, p.z - e.mz), was = e.left; e.mx = p.x; e.mz = p.z; e.firm = at && at.dist < this.nav.edges[at.edge].half + 3 && Math.abs(this.nav.pointAt(this.nav.edges[at.edge], at.s, Q).y - p.y) < 4 ? e.firm + 1 : 0;
+    e.dist = this.nav.distance(c.field, c.goal, p, at); let now = this.scramble ? this.rest(e, p, at) : e.dist;
+    // in the sea or in the air another road may be the nearest one, half a lap further on: nobody gets ahead faster than they drive, until they really are on that road
+    if (e.mc === e.count && e.firm < 8 && now < was - moved * 1.5 - 6) now = Math.max(now, was - moved); e.mc = e.count; e.left = now; let left = now; const n = this.cps.length;
+    if (this.scramble) { e.total = this.length - e.left; } else { for (let k = e.count + 1; k < this.need; k++) left += this.M[(k - 1) % n][k % n]; e.total = this.length - left; }
     if (e.total > e.best) e.best = e.total;
   }
   /** Who is in front? Checkpoints first, then metres by road: to the next one, or in a scramble the whole way that is left. */
@@ -93,6 +99,8 @@ export class Way {
   private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; /** Standing off the road (beach, roof, yard): begin here. */ private head: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0;
   constructor(readonly race: OpenRace, readonly entry: Entry, public taste: Taste, /** Leave out the racing line. */ private plain = false, /** How badly it plans a scramble. */ private sloppy = 0) {}
 
+  /** Scramble: this one next, whatever was planned before. */
+  choose(i: number, v: Vehicle): boolean { this.order = this.race.tourFrom(i, this.entry); this.count = this.entry.count; return this.plan(v, 'choice'); }
   /** Chooses an order and the first stretch. False when no road is near. */
   begin(v: Vehicle): boolean { this.sort(v.pos); this.count = this.entry.count; return this.plan(v, 'start'); }
   private sort(p: V3): void { const R = this.race, e = this.entry, n = R.cps.length; if (R.scramble) this.order = R.tour(p, e, this.sloppy, (this.taste.seed ?? 0) + 1); else { this.order.length = 0; for (let k = e.count; k < R.need; k++) this.order.push(k % n); } }
@@ -134,6 +142,6 @@ export class Way {
     let s = 0; for (const m of this.marks) s = m.s = nearest(S, this.race.cps[m.cp], s); this.cuts = raw.map((c) => ({ cut: c.cut, s0: at(c.i0), s1: at(c.i1) }));
   }
 }
-const T: V3 = { x: 0, y: 0, z: 0 };
+const T: V3 = { x: 0, y: 0, z: 0 }, Q: V3 = { x: 0, y: 0, z: 0 };
 /** First place at or after s where the strip comes closest to p (a way may pass the same corner twice). */
 function nearest(S: Strip, p: V3, from: number): number { let b = 1e18, bs = from; for (let i = Math.floor(from / S.step); i < S.n; i++) { const d = (S.x[i] - p.x) ** 2 + (S.z[i] - p.z) ** 2; if (d < b) { b = d; bs = i * S.step; } else if (b < 81 && d > b + 900) break; } return bs; }

@@ -23,14 +23,16 @@ interface Tag { e: HTMLElement; t: Txt; until: number; x: number; y: number; /**
 
 export class Markers {
   readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
-  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumV = 0; private sumHold = 0; private sumX = 0; private sumY = 0; private sumOn = false; private odd = 0;
+  /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumW: Txt; private sumNew: Flag; private word = ''; private fresh = false; private wordAt = -1e9; private shownAt = -1e9;
+  /** The place you are driving to, with its name on it. */ goal: { name: string; pos: V3 } | null = null; private flag = el('div', 'goalpin'); private flagT: Txt; private flagOn: Flag; private fx = 1e9; private fy = 1e9; private sumV = 0; private sumHold = 0; private sumX = 0; private sumY = 0; private sumOn = false; private odd = 0;
   w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
   /** A call-out is up: name tags keep out of its way. */ call = false;
   /** The pot sits in the right corner: points pop up on that side only, so they never cross the call-outs. 1 = right, -1 = left, 0 = wherever it happened. */ corner: -1 | 0 | 1 = 0;
   /** Where points end up. */ pot: () => { x: number; y: number } = () => ({ x: this.w / 2, y: 40 });
 
   constructor() {
-    this.sumT = new Txt(this.sum); this.root.append(this.next.root, this.task.root, this.sum);
+    { const n = el('i', 'psum-new', 'NEW'), a = el('span'), b = el('b'); this.sum.append(n, a, b); this.sumW = new Txt(a); this.sumT = new Txt(b); this.sumNew = new Flag(this.sum, 'new'); const f = el('span'); this.flag.append(f); this.flagT = new Txt(f); this.flagOn = new Flag(this.flag, 'on'); this.root.append(this.flag); }
+    this.root.append(this.next.root, this.task.root, this.sum);
     for (let i = 0; i < 6; i++) { const p = el('b'), s = el('span'), e = el('div', 'nametag', p, s); this.root.append(e); this.names.push({ root: e, pl: new Txt(p), t: new Txt(s), on: new Flag(e, 'on'), id: -1, x: 1e9, y: 1e9 }); }
     for (let i = 0; i < 9; i++) { const e = el('div', 'ptag'); this.root.append(e); this.tags.push({ e, t: new Txt(e), until: 0, x: 0, y: 0, w: 0, h: 0 }); }
   }
@@ -44,11 +46,14 @@ export class Markers {
     k.x = x; k.y = y; k.w = w2; k.h = h2; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
     anim(k.e, [{ transform: T(6, 0.4), opacity: 0 }, { transform: T(0, 1.18), opacity: 1, offset: 0.12 }, { transform: T(-4, 1), opacity: 1, offset: 0.22 }, { transform: T(-20 * u, 1), opacity: 1, offset: 0.75 }, { transform: T(-34 * u, 0.9), opacity: 0 }], price ? 1000 : 900, 'ease-out', 'both');
   }
+  /** What the next number is for. `fresh`: new in this chain, so the multiplier went up. */
+  named(word: string, fresh: boolean): void { this.word = word; this.wordAt = performance.now(); if (fresh) this.fresh = true; }
   /** Points pop up beside the road on the side where it happened, count together, then fly to the pot. */
   private add(g: Game, n: number, pos?: V3): void {
     const now = performance.now(), T = (s: number) => `translate(${this.sumX.toFixed(1)}px,${this.sumY.toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
-    if (!this.sumOn || now > this.sumHold) { let side: number = this.corner || 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * (this.corner && g.tasks.current?.target ? 0.41 : 0.31); this.sumOn = true; }
-    this.sumV += n; this.sumHold = now + 460; this.sumT.set('+' + commas(this.sumV)); for (const a of this.sum.getAnimations?.() ?? []) a.cancel(); anim(this.sum, [{ transform: T(1.35), opacity: 1 }, { transform: T(1), opacity: 1 }], 140, 'ease-out', 'forwards');
+    if (!this.sumOn || now > this.sumHold) { let side: number = this.corner || 1; if (pos && !this.corner) { project(g, pos, this.w, this.h, 1); side = (scr.behind ? 1 : scr.x < this.w / 2 ? -1 : 1); } this.sumV = 0; this.sumW.set(''); this.sumNew.set(false); this.shownAt = -1e9; this.sumX = this.w / 2 + side * Math.min(this.w * 0.19, 160 * this.u); this.sumY = this.h * (this.corner && g.tasks.current?.target ? 0.41 : 0.31); this.sumOn = true; }
+    if (now - this.wordAt < 300 && this.word && now - this.shownAt > 260) { this.sumW.set(this.word); this.shownAt = now; } if (this.fresh) { this.fresh = false; this.sumNew.set(true); }
+    this.sumV += n; this.sumHold = now + 620; this.sumT.set('+' + commas(this.sumV)); for (const a of this.sum.getAnimations?.() ?? []) a.cancel(); anim(this.sum, [{ transform: T(1.35), opacity: 1 }, { transform: T(1), opacity: 1 }], 140, 'ease-out', 'forwards');
   }
   reset(): void { this.sumOn = false; for (const e of [this.sum, ...this.tags.map((t) => t.e)]) for (const a of e.getAnimations?.() ?? []) a.cancel(); for (const t of this.tags) t.until = 0; }
 
@@ -56,6 +61,8 @@ export class Markers {
     const w = this.w, h = this.h, v = g.modes.view, t = g.tasks.current?.target, l = this.left, r = this.right, race = !!v.race;
     if (this.sumOn && performance.now() > this.sumHold) { this.sumOn = false; const p = this.pot(), a = `translate(${this.sumX.toFixed(1)}px,${this.sumY.toFixed(1)}px) translate(-50%,-50%)`; for (const q of this.sum.getAnimations?.() ?? []) q.cancel(); anim(this.sum, [{ transform: `${a} scale(1)`, opacity: 1 }, { transform: `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-50%) scale(.4)`, opacity: 0.1 }], 300, 'cubic-bezier(.5,0,.9,.5)'); }
     if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4); else this.task.hide();
+    // the name stands on the pillar you are driving to
+    { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700; if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(G!.name.toUpperCase()); const X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, scr.y)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
     const L = g.rivals.list, me = g.vehicles.player.pos, panel = this.panel, mx = insetX + 26; this.used.length = 0;
     for (let i = 0; i < this.names.length; i++) {
       const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me); let ok = d < 85; if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !(this.call && scr.y < 172 * this.u && Math.abs(scr.x - w / 2) < 150 * this.u) && !(scr.x < panel.x && scr.y < panel.y) && !(scr.x > w - panel.x && scr.y < panel.y); }

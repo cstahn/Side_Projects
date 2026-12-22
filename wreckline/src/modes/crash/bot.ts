@@ -45,7 +45,7 @@ export class CrashBot {
     if (close || n >= 2 || this.readyT > (piece ? 3.2 : 1.7)) o.actions.push('detonate');
   }
   /** The plan is done and something big still stands near by: a good player sees that too. */
-  private extra(P: Vehicle): { pos: V3 } | undefined { let best = 62, to: { pos: V3 } | undefined; for (const q of this.g.setpieces.list) { const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z); if (!q.fired && d < best) { best = d; to = q; } } return to; }
+  private extra(P: Vehicle): { pos: V3 } | undefined { let best = this.c().bill.pieces ? 62 : 115, to: { pos: V3 } | undefined; /* nothing big has come down yet: worth a longer way */ for (const q of this.g.setpieces.list) { const d = Math.hypot(q.pos.x - P.pos.x, q.pos.z - P.pos.z); if (!q.fired && d < best) { best = d; to = q; } } return to; }
   /** Where to steer the wreck. */
   private choose(P: Vehicle): V3 | null {
     const c = this.c(), g = this.g, s = c.site!, great = this.skill === 'great', plan = great || c.since < 9; if (plan) for (let i = 0; i < s.plan.length; i++) {

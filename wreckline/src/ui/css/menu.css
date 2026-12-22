@@ -115,7 +115,7 @@
 #ui .off { display: none !important; }
 
 /* results: finishing order */
-#ui .re-order { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 1.8rem); grid-auto-columns: auto; justify-content: space-between; gap: .2rem 1.6rem; max-width: 47rem; margin-top: .7rem; } #ui .re-recs:empty { min-height: 0; margin: .5rem 0 0; } #ui .re-order:empty { display: none; } #ui .ro { display: flex; align-items: center; gap: .6rem; font: 700 1.3rem/1 var(--ft); color: rgb(var(--dim)); min-width: 0; } #ui .ro b { width: 1rem; text-align: right; color: #fff; } #ui .ro i { width: .7rem; height: 1.1rem; background: var(--c); transform: skewX(var(--sk)); } #ui .ro span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ui .ro em { font-variant-numeric: tabular-nums; } #ui .ro.you, #ui .ro.you em { color: #fff; }
+#ui .re-order { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, 1.8rem); grid-auto-columns: auto; justify-content: start; gap: .2rem 2.2rem; max-width: 47rem; margin-top: .7rem; } #ui .re-recs:empty { min-height: 0; margin: .5rem 0 0; } #ui .re-order:empty { display: none; } #ui .ro { display: flex; align-items: center; gap: .6rem; font: 700 1.3rem/1 var(--ft); color: rgb(var(--dim)); min-width: 0; } #ui .ro b { width: 1rem; text-align: right; color: #fff; } #ui .ro i { width: .7rem; height: 1.1rem; background: var(--c); transform: skewX(var(--sk)); } #ui .ro span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #ui .ro em { font-variant-numeric: tabular-nums; } #ui .ro.you, #ui .ro.you em { color: #fff; }
 #ui .sw-p.won > i { background: var(--c); }
 #ui .lic { white-space: pre-line; padding: 1rem 1.8rem 1.4rem; font: 600 1.3rem/1.3 var(--ft); color: rgb(var(--dim)); user-select: text; -webkit-user-select: text; } #ui .row-bt > .ic { transition: transform .15s; } #ui .row-bt.open > .ic { transform: rotate(90deg); }
 #ui .re-b .btn { padding: 0 1.5rem; } @media (max-width: 700px) { #ui .re-b { gap: .7rem; } #ui .re-b .btn { padding: 0 1.2rem; gap: .5rem; } #ui .retry { padding: 0 2.6rem; } }
@@ -124,3 +124,10 @@
 /* --- messages stand low in the middle, never on tabs or the way back */
 #ui .note { top: auto; bottom: calc(max(var(--sb) * .6,.8rem) + 7.2rem); }
 #ui[data-screen=garage] .note { bottom: calc(max(var(--sb) * .6,.8rem) + 14.4rem); }
+#ui .card-t span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } #ui .card-t span.tight { -webkit-line-clamp: 2; }
+/* the top row of the main menu lies on whatever the city shows there: signs, lamps, neon */
+#ui .s-menu::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9rem; pointer-events: none; background: linear-gradient(180deg, rgba(5,5,20,.92), rgba(5,5,20,.78) 55%, rgba(5,5,20,0)); }
+/* how far from your best: beside RETRY, that is where it matters */
+#ui .re-b .re-diff { margin-left: auto; display: grid; justify-items: end; gap: .3rem; font: 700 1.25rem/1 var(--ft); } #ui .re-b .re-diff b { font: 400 2.2rem/1 var(--fd); transform: skewX(-8deg); } #ui .re-b .re-diff:not(.off) + .retry { margin-left: .4rem; }
+#ui .si-drive.shut { filter: grayscale(1) brightness(.62); } #ui .si-drive.shut .play-g { display: none; } #ui .si-drive .play-t { white-space: nowrap; }
+#ui .mn-top { position: relative; z-index: 1; }
