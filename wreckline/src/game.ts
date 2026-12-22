@@ -6,7 +6,7 @@ import { Input } from './core/input';
 import { createHaptics } from './core/haptics';
 import { tellHost } from './core/native';
 import { createSave } from './core/save';
-import { createSettings } from './core/settings';
+import { createSettings, nightLight } from './core/settings';
 import { initRapier, Physics } from './physics/physics';
 import { Assets, grabPack } from './render/assets';
 import { CameraRig } from './render/camera';
@@ -68,7 +68,7 @@ export class WreckGame implements Game {
     addEventListener('resize', () => this.gfx.resize()); addEventListener('orientationchange', () => setTimeout(() => this.gfx.resize(), 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); });
     this.settings.onChange(() => this.applySettings()); this.applySettings(); this.hooks(); progress(1, 'Go');
   }
-  private applySettings(): void { const q = this.settings.v.quality; this.gfx.autoScale = q === 'auto' && !navigator.webdriver; if (q !== 'auto') this.gfx.setQuality(q); this.gfx.glowK = this.settings.v.glow * 2; const n = this.settings.v.night; U.uNightK.value = n < .5 ? .35 + 1.3 * n : 1 + (n - .5) * 2.4; }
+  private applySettings(): void { const q = this.settings.v.quality; this.gfx.autoScale = q === 'auto' && !navigator.webdriver; if (q !== 'auto') this.gfx.setQuality(q); this.gfx.glowK = this.settings.v.glow * 2; U.uNightK.value = nightLight(this.settings.v.night); }
   private hooks(): void {
     const ev = this.events; ev.on('playerWrecked', () => { this.gfx.post.wreck = 1; }); ev.on('playerReset', () => { this.gfx.post.wreck = 0; });
     ev.on('impact', (e) => { if (e.a.kind === 'player' || e.b?.kind === 'player') this.haptics.pulse(Math.min(1, e.speed / 30), 30 + e.speed * 2); });

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildMap, type BuiltMap } from '../src/world/world';
 import { along, lengthOf } from '../src/world/roads';
-import { applySettings, defaultSettings } from '../src/core/settings';
+import { applySettings, defaultSettings, nightLight } from '../src/core/settings';
 
 /** Reading the road at night: signs on the bends stand where they help and nowhere else. */
 let m: BuiltMap;
@@ -35,4 +35,5 @@ describe('bend signs', () => {
 });
 describe('night brightness', () => {
   it('starts in the middle and stays within 0..1', () => { const s = defaultSettings({}); expect(s.night).toBe(0.5); applySettings(s, { night: 7 }); expect(s.night).toBe(1); applySettings(s, { night: 'x' }); expect(s.night).toBe(1); });
+  it('the middle lights the road well, with room above and below', () => { const at = [0, 0.25, 0.5, 0.75, 1].map(nightLight); expect(at[2]).toBeCloseTo(2.2); for (let i = 1; i < 5; i++) expect(at[i] - at[i - 1]).toBeGreaterThan(0.3); expect(at[0]).toBeGreaterThan(0.5); expect(at[4]).toBeLessThan(3.5); });
 });
