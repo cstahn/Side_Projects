@@ -14,7 +14,7 @@ export const checkoutTime: CrashSite = {
   line: [{ x: 8, z: -452 }, { x: 21, z: -486 }, { x: 35, z: -524 }, { x: 49.5, z: -561 }, { x: 62, z: -592 }, { x: 70, z: -613 }],
   focus: { x: 75, z: -611 }, radius: 38,
   targets: [
-    { label: 'TAXI QUEUE x4', note: 'The meters are running', at: { ...G(0, 20), y: 26.6 }, kind: 'pods' },
+    { label: 'TAXI QUEUE x3', note: 'The meters are running', at: { ...G(0, 20), y: 26.6 }, kind: 'pods' },
     { label: 'GAS PUMPS', note: 'Please do not. Please.', at: { ...G(-8, 0), y: 27.6 }, kind: 'explosive', ref: 'gas_pump' },
     { label: 'FUEL DELIVERY', note: '30,000 litres, on time', at: { ...G(17, 5), y: 28 }, kind: 'heavy' },
     { label: 'COACH PARTY', note: 'Seats 52. Contains 0', at: { ...G(-15, 9), y: 28 }, kind: 'heavy' },

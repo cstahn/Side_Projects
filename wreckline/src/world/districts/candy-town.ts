@@ -74,6 +74,12 @@ function parlour(b: WorldBuilder, kit: Kit): void {
     // the cradle that holds the cone
     b.cyl(2.5, 9.6, -4, 2.6, 0.7, Look.metalDark, { seg: 12 }); for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) b.beam(2.5 + x * 2.4, 9.8, -4 + z * 2.4, 2.5 + x * 1.5, 12.2, -4 + z * 1.5, 0.22, Look.metal);
   });
+  // its other walls: painted ice lollies and a name on the side everybody drives past, pipes and caged lamps at the back
+  b.at(321, F, 733, -Math.PI / 2, () => {
+    for (let i = 0; i < 5; i++) { const x = 6.8 - i * 3.4, c = [0xc8486e, 0x4a9c88, 0xc89a40, 0x7a68b0, 0xc86a48][i]; b.box(x, 1.5, -0.08, 1.9, 2.3, 0.1, mat(c, { gloss: 0.35 }), { bevel: 0.04 }); b.box(x, 0.7, -0.07, 0.34, 0.9, 0.08, mat(0xc8a070, { gloss: 0.2 })); b.beam(x + 0.5, 2, -0.16, x + 0.5, 3.3, -0.16, 0.12, Sweet.white); }
+    b.box(0, 5.4, 1.6, 15, 2.6, 0.24, Sweet.dark, { bottom: true }); kit.letters('COLD COMFORT', 0, 6, 1.4, 0, 1.35, Neo.mint, { thick: 0.1 }); bulbs(b, [V(7.6, 5.3, 1.4), V(-7.6, 5.3, 1.4)], 1.1, 0.17, [Neo.bulb, Neo.pink], 7); b.lamp({ x: 0, y: 3.4, z: -4, color: 0xffb0c0, intensity: 1.1, radius: 13, halo: 0 });
+  });
+  b.at(0, F, 0, 0, () => { kit.serviceWall([321, 724.5], [297, 724.5], 5, 1); kit.serviceWall([297, 724.5], [297, 736], 5, 0.8); });
   b.anchor('cone-brainfreeze', CONE.x, CONE.z, Math.PI, 40, 6); b.anchors[b.anchors.length - 1].pos.y = CONE.y;
 }
 const Skin3 = (c: number) => mat(c, { kind: 7, glow: 0.2 });

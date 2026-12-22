@@ -452,5 +452,5 @@ function racingLine(b: WorldBuilder, r: Rng): void {
   for (let i = 0; i < 5; i++) { T('cone', 40 + i * 3, 7.9 - i * 0.1); T('cone', -44 - i * 3, -5.2); } T('crate', -70, 14, 0.4); T('crate', -71.6, 14.2, 0.1); T('barrel', 112, -13.2, 0); T('barrel', 114, -13.2, 0);
   // Canal, Halogen, Tanner, Beacon: groups at the kerb every few seconds
   for (const [x, z, k] of [[-40, 102.2, 0], [40, 101.8, 1], [100, 116.6, 0], [-60, -100.6, 1], [104, -106.8, 0], [-112, -116.6, 2]] as const) { const S = [['crate', 'crate', 'pallet'], ['cone', 'cone', 'barrier'], ['barrel', 'barrel', 'tyre_stack']][k]; S.forEach((t, i) => T(t, x + i * 1.9, z, r.range(-0.4, 0.4))); }
-  for (const [x, z, k] of [[-162.6, -40, 0], [-133.6, 80, 2], [135.4, -80, 1], [153, -60, 2], [141, 78, 0], [161, 50, 1]] as const) { const S = [['crate', 'crate', 'pallet'], ['cone', 'cone', 'barrier'], ['barrel', 'barrel', 'tyre_stack']][k]; S.forEach((t, i) => T(t, x, z + i * 1.9, r.range(-0.4, 0.4) + Math.PI / 2)); }
+  for (const [x, z, k] of [[-162.6, -40, 0], [-133.6, 80, 2], [134.2, -80, 1], [153, -60, 2], [141, 78, 0], [161, 50, 1]] as const) { const S = [['crate', 'crate', 'pallet'], ['cone', 'cone', 'barrier'], ['barrel', 'barrel', 'tyre_stack']][k]; S.forEach((t, i) => T(t, x, z + i * 1.9, r.range(-0.4, 0.4) + Math.PI / 2)); }
 }

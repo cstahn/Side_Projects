@@ -26,8 +26,10 @@
 
 ## What makes a site good
 - One **star attraction** that multiplies the bill (set piece or explosives) reachable by a steered wreck or by the second blast, not by the first hit.
-- Things that chain: explosive props (`barrel` 9 m, `generator` 11 m, `gas_pump` 14 m, tankers 17 m) one blast radius apart, leading from the focus to the star attraction.
+- Things that chain: explosive props (`barrel` 9 m, `generator` 11 m, `gas_pump` 14 m, tankers 14 m) one blast radius apart, leading from the focus to the star attraction.
 - Three or more lanes crossing the focus, so wrecks are always hit again. Long things (bus, boxtruck, tanker) parked across or along the lanes.
+- **Something solid on the line itself.** Park a pod exactly where the arrows end and a bus across the road 10 m behind it. A gap of 5 m between two rows is a gap the player drives through at 270 km/h, and then nothing happens.
+- The game helps by itself: a wedged wreck hops, also over walls up to 9 m; one that falls into the sea is thrown back towards the focus; when nothing has broken for 1.7 s, pods start to swerve into whatever is within 8 to 13 m of their lane; a blast far outside throws you back towards the focus.
 - A joke in the labels. The voice is a **cheerful, dry safety officer** who has filled in every form. Clean for 9+, all vehicles are driverless.
 
 ## Prices (before the multiplier)
@@ -43,7 +45,7 @@ it('site is sound', async () => { expect(await checkSite(site, { districts: [rus
 it('medals fit', async () => { const t = await tuneSite(site, { districts: [rustwater] }); console.log(t.table); expect(t.problems).toEqual([]); }, 240000);
 ```
 - `checkSite` lists mistakes: ring off the road, walls on the line, cameras inside walls, too few feeders, wrong ids, labels too long.
-- `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: clumsy = nothing or bronze, decent = silver, great = gold. Copy the suggested numbers, rounded to something funny.
+- `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: clumsy = nothing or bronze, decent = silver, great = gold. Bills differ by a factor of two between seeds, so use seven seeds (`seeds: [1, 2, 3, 4, 5, 6, 7]`) on the **whole map** before you believe a median. Copy the suggested numbers, rounded to something funny.
 - `playSite(site, 'great', { districts, seed: 2 })` returns one run in detail (bill lines, plan steps done, where the wreck went).
 - `districts` = the modules to build (leave out = the whole game map). Vitest needs the lock: `tools/lock.sh npx vitest run --maxWorkers=1 tests/crash-rustwater.test.ts`.
 

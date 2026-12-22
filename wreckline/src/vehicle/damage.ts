@@ -116,7 +116,7 @@ const NO_LID = bit(PART.hood, PART.spoiler), POD = ALL & ~bit(PART.spoiler);
 export const PARTS_OF: Record<string, number> = {
   sedan: POD, taxi: POD, hatch: POD & ~bit(PART.trunk), van: POD & ~bit(PART.glassR),
   boxtruck: ALL & ~NO_LID & ~bit(PART.glassR), mixer: ALL & ~NO_LID & ~bit(PART.trunk, PART.glassR), tanker: ALL & ~NO_LID & ~bit(PART.trunk, PART.glassR),
-  bus: ALL & ~NO_LID & ~bit(PART.trunk, PART.doorL, PART.doorR, PART.extra),
+  bus: ALL & ~NO_LID & ~bit(PART.trunk, PART.doorL, PART.doorR),
 };
 export const partsOf = (id: string) => PARTS_OF[id] ?? ALL;
 

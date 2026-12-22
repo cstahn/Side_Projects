@@ -96,7 +96,7 @@ export interface IInput extends GameSystem {
 export type InputAction = 'flash' | 'bank' | 'mayhem' | 'powerup' | 'reset' | 'pause' | 'camera' | 'horn' | 'detonate' | 'confirm' | 'back';
 
 // ------------------------------------------------------------------ assets and drawing
-export interface PartMeta { piv: Record<string, [number, number, number]>; wheelR: [number, number]; zF: number; zR: number; track: number; lo: number[]; hi: number[]; exhaust?: number[][]; lamps?: number[][] }
+export interface PartMeta { piv: Record<string, [number, number, number]>; wheelR: [number, number]; zF: number; zR: number; track: number; lo: number[]; hi: number[]; exhaust?: number[][]; lamps?: number[][]; /** Tail lamp centres. */ tails?: number[][]; /** Part numbers this model has. */ has?: number[] }
 export interface PackMesh {
   name: string;
   /** position float32x3, normal, aCol (rgb + occlusion), aMat (kind, gloss, glow, part), optional uv and aCol2 (rgb + texture layer). */

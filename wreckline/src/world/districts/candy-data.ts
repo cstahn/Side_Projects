@@ -91,7 +91,7 @@ export const candySites: CrashSite[] = [
       { from: up(66, 9.6, 572), to: up(66, 8.4, 558), look: up(62.6, 7.6, 549), seconds: 1.3 },
     ],
     parked: [
-      { def: 'sedan', x: 63.4, z: 786, y: DECK, heading: PI, count: 1 }, { def: 'hatch', x: 56.6, z: 784, y: DECK, heading: PI, count: 2 }, { def: 'bus', x: 40, z: 794, y: DECK, heading: 1.3 }, { def: 'van', x: 22, z: 788, y: DECK, heading: 0.4 },
+      { def: 'sedan', x: 64.2, z: 787, y: DECK, heading: PI, count: 1 }, { def: 'hatch', x: 60.2, z: 786, y: DECK, heading: PI, count: 2 }, { def: 'taxi', x: 56.2, z: 785, y: DECK, heading: PI }, { def: 'bus', x: 60, z: 797, y: DECK, heading: 1.45 }, { def: 'bus', x: 40, z: 794, y: DECK, heading: 1.3 }, { def: 'van', x: 22, z: 788, y: DECK, heading: 0.4 },
       { def: 'taxi', x: 80, z: 788, y: DECK, heading: -0.6 }, { def: 'boxtruck', x: 90, z: 797, y: DECK, heading: 1.8 }, { def: 'sedan', x: 103, z: 789, y: DECK, heading: 0.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 62.4, z: 588 } }, { kind: 'x2', at: { x: 58, z: 634 } }, { kind: 'cash', at: { x: 61, z: 680 } }, { kind: 'traffic', at: { x: 64.6, z: 716 } }],

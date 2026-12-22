@@ -563,8 +563,11 @@ def guts(c, b, eng=True, boot=True, col=DARK, bay=None):
     ze = b.fw; tub(zN+.08, ze, b.bot(c.zF)+.10, col)
     if boot: tub(b.back+.02, zT-.02, b.bot(c.zR)+.16, col)
     xn = min(xin, b.hw(zN+.08)*.80); c.quad([(-xn, b.bot(zN+.08)+.03, zN+.08), (xn, b.bot(zN+.08)+.03, zN+.08), (xn, cap(xn, zN+.08), zN+.08), (-xn, cap(xn, zN+.08), zN+.08)], col, (0, 0, 1))
-    c.quad([(-xin-.12, b.bot(ze)+.03, ze), (xin+.12, b.bot(ze)+.03, ze), (xin+.12, b.belt(ze)+.02, ze), (-xin-.12, b.belt(ze)+.02, ze)], col, (0, 0, -1))
-    c.quad([(-xin-.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.02, ze), (xin+.12, b.belt(ze)+.05, b.cowl), (-xin-.12, b.belt(ze)+.05, b.cowl)], col, (0, 1, 0))
+    # firewall and the shelf under the windscreen, both kept below the skin
+    xs = xin+.12; ys = lambda z, d: min([b.belt(ze)+d]+[p.y-.035 for p in (b.hit((xs, 5, z), (0, -1, 0))[0], b.hit((xs*.7, 5, z), (0, -1, 0))[0]) if p is not None])
+    y0, y1 = ys(ze, .02), ys(b.cowl-.02, .05)
+    c.quad([(-xs, b.bot(ze)+.03, ze), (xs, b.bot(ze)+.03, ze), (xs, y0, ze), (-xs, y0, ze)], col, (0, 0, -1))
+    c.quad([(-xs, y0, ze), (xs, y0, ze), (xs, y1, b.cowl), (-xs, y1, b.cowl)], col, (0, 1, 0))
     if not boot: return xin      # one-box bodies: the cabin runs through to the tailgate
     c.quad([(-xin, b.bot(b.back+.02)+.03, b.back+.02), (xin, b.bot(b.back+.02)+.03, b.back+.02), (xin, top(b.back), b.back+.02), (-xin, top(b.back), b.back+.02)], col, (0, 0, 1))
     xt = min(xin, b.hw(zT-.02)*.80); c.quad([(-xt, b.bot(zT-.02)+.03, zT-.02), (xt, b.bot(zT-.02)+.03, zT-.02), (xt, cap(xt, zT-.02), zT-.02), (-xt, cap(xt, zT-.02), zT-.02)], col, (0, 0, -1))

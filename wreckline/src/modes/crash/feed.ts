@@ -50,7 +50,12 @@ export function findWays(world: Game['world'], site: CrashSite): Way[] {
   // which of them may run together before the crash: the ones that cross the player's way, else all that run along it
   const hs = site.launch, lx = site.line[site.line.length - 1], h0 = headingOf(fx - hs.x, fz - hs.z); void lx; const across = out.filter((w) => !w.made && Math.abs(Math.sin(wrapPi(w.h - h0))) > 0.6), along = out.filter((w) => !w.made), group = across.length ? across : along.length ? along : out;
   for (const w of group) { w.early = !group.some((q) => q !== w && Math.abs(Math.sin(wrapPi(q.h - w.h))) > 0.5 && group.indexOf(q) < group.indexOf(w)); if (w.early) for (const p of site.parked) if (dist(w, p.x, p.z) < 3.4) { w.early = false; break; } }
+  // nobody dawdles on the run-up in the player's own lane: the first thing to hit is at the end of the arrows
+  const free = group.filter((w) => w.early && !onRunUp(w, site)); if (free.length) for (const w of group) if (w.early && !free.includes(w)) w.early = false;
   return out;
+}
+function onRunUp(w: Way, s: CrashSite): boolean {
+  const L = s.line; for (let i = 0; i + 1 < L.length; i++) for (let k = 0; k < 4; k++) { const x = L[i].x + ((L[i + 1].x - L[i].x) * k) / 4, z = L[i].z + ((L[i + 1].z - L[i].z) * k) / 4; if (Math.hypot(x - s.focus.x, z - s.focus.z) < s.radius * 0.8) continue; for (let q = 0; q < w.len; q += 3) { at(w, q, P); if (Math.hypot(P.x - x, P.z - z) < 2.8 && Math.abs(P.y - (L[i].y ?? P.y)) < 4) return true; } } return false;
 }
 function dist(w: Way, x: number, z: number): number { let d = 1e9; for (let s = Math.max(0, w.mid - 60); s < Math.min(w.len, w.mid + 30); s += 2) { at(w, s, P); d = Math.min(d, Math.hypot(P.x - x, P.z - z)); } return d; }
 

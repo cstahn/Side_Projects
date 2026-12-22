@@ -45,6 +45,6 @@ export class CrashBot {
       const v = g.vehicles.list.filter((x) => x.def.id === p.ref && !x.wrecked).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) return v.pos; const t = c.since < 6 ? s.targets.find((x) => x.ref === p.ref) : undefined; if (t) return { x: t.at.x, y: 0, z: t.at.z };
     }
     const F = s.focus, gone = Math.hypot(P.pos.x - F.x, P.pos.z - F.z) > s.radius + 14; let best = gone ? 20 : 60, to: V3 | null = gone ? { x: F.x, y: 0, z: F.z } : null; // thrown far out: back to where it all is, unless something passes close by
-    for (const v of g.vehicles.list) { if (v === P || v.wrecked) continue; const t = 0.5, x = v.pos.x + v.vel.x * t, z = v.pos.z + v.vel.z * t, d = Math.hypot(x - P.pos.x, z - P.pos.z) * (great && v.heavy ? 0.4 : great && v.def.half.z > 3 ? 0.7 : 1); if (d < best) { best = d; to = { x, y: 0, z }; } } return to;
+    for (const v of g.vehicles.list) { if (v === P || v.wrecked) continue; const t = great ? clamp(Math.hypot(v.pos.x - P.pos.x, v.pos.z - P.pos.z) / 16, 0.15, 1.3) : 0.2, x = v.pos.x + v.vel.x * t, z = v.pos.z + v.vel.z * t, d = Math.hypot(x - P.pos.x, z - P.pos.z) * (great && v.heavy ? 0.7 : great && v.def.half.z > 3 ? 0.85 : 1); if (d < best) { best = d; to = { x, y: 0, z }; } } return to;
   }
 }

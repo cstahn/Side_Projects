@@ -94,7 +94,7 @@ export class CrashMode implements Rules {
     const g = this.m.g, d = g.save.d, S = this.crash.sites, all = allSites(); if (S.length !== all.length) { S.length = 0; for (const s of all) S.push({ id: s.id, name: s.name, pos: { x: s.ring.x, y: s.ring.y ?? g.world.groundY(s.ring.x, s.ring.z), z: s.ring.z }, medal: 0, open: false }); }
     for (let i = 0; i < all.length; i++) { S[i].medal = medalOf(d, all[i].id); S[i].open = isOpen(d, all[i].level); }
     // the nearest one that still has a better medal to give; a site just done counts as far away
-    const P = g.vehicles.player.pos; let best = 1e9, to: CrashView['sites'][number] | undefined; for (const s of S) { if (!s.open) continue; const k = Math.hypot(s.pos.x - P.x, s.pos.z - P.z) + s.medal * 160 + (this.site?.id === s.id || this.lately === s.id ? 400 : 0) - (this.crash.suggest === s.id ? 90 : 0); if (k < best) { best = k; to = s; } } this.crash.suggest = to?.id; this.m.view.next = this.phase === 'cruise' ? to?.pos : undefined;
+    const P = g.vehicles.player.pos; let best = 1e9, to: CrashView['sites'][number] | undefined; for (const s of S) { if (!s.open) continue; const k = Math.hypot(s.pos.x - P.x, s.pos.z - P.z) + s.medal * 160 + (this.site?.id === s.id || this.lately === s.id ? 9000 : 0) - (this.crash.suggest === s.id ? 90 : 0); if (k < best) { best = k; to = s; } } this.crash.suggest = to?.id; this.m.view.next = this.phase === 'cruise' ? to?.pos : undefined;
   }
   private lately = ''; private routeT = 0; private routeTo = ''; private goal: Goal | null = null;
   /** The way through the streets to the suggested site, for the map. Looked up again every second and a half, so it follows whatever you do. */
@@ -212,7 +212,7 @@ export class CrashMode implements Rules {
   private tension(ready: boolean, dry: boolean): void {
     if (!dry || this.guest) return; if (this.silence > 1.3 && !this.hushed) { this.hushed = true; if (ready) this.say('ready', 5, 2); else this.say('hush', 4, 2.2); }
     if (this.silence < 2.3 || ready || this.encores >= 2 || this.bill.wrecks < (this.encores ? 24 : 6)) return; this.encores++; if (this.encores === 2 && !this.m.g.rng.chance(0.4)) return;
-    const v = this.feed.encore(this.encores === 1 ? 'bus' : 'tanker'); if (!v) return; this.guest = { v, id: v.id, t: 7 }; this.silence = 2; this.log.encores++; this.m.g.events.emit('honk', { v }); this.say('encore', 7, 2.4);
+    const v = this.feed.encore(this.encores === 1 ? 'bus' : 'tanker'); if (!v) return; this.guest = { v, id: v.id, t: 5.5 }; this.silence = 2; this.log.encores++; this.m.g.events.emit('honk', { v }); this.say('encore', 7, 2.4);
   }
   /** Aftertouch: the stick pushes the wreck across the picture, strongly. A little help bends the way towards whatever you are nearly going to hit. */
   private steer(P: Vehicle, dt: number): void {
