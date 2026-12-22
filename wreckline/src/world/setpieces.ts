@@ -61,6 +61,7 @@ export class SetPieces implements ISetPieces {
   constructor(private g: Game) {
     g.physics.onContact((c) => { const a = c.a, b = c.b; if (a.kind === 'setpiece' && b.kind === 'vehicle') this.find(a.id)?.struck(b.vehicle, c.speed, c.point); else if (b.kind === 'setpiece' && a.kind === 'vehicle') this.find(b.id)?.struck(a.vehicle, c.speed, c.point); });
     g.events.on('explosion', (e) => { for (const p of this.pieces) if (!p.info.fired) p.boom(e.pos, e.radius, e.power, e.instigator); });
+    g.events.on('setPieceLanded', (e) => { if (this.coming?.id === e.id) this.coming.life = Math.min(this.coming.life, .8); });
   }
   register(make: Maker): SetPiece { const kids = this.g.gfx?.scene?.children, before = kids?.length ?? 0, p = make(this.g); if (kids && kids.length > before) this.stages.push({ p, objs: kids.slice(before), zone: 0, far: FAR_SEEN[p.info.id.split(/[-.]/)[0]] ?? 900 }); const i = this.pieces.findIndex((q) => q.info.id === p.info.id); if (i >= 0) throw new Error(`Set piece "${p.info.id}" exists already`); this.pieces.push(p); this.infos.push(p.info); return p; }
   get list(): readonly SetPieceInfo[] { this.link(); return this.infos; }
@@ -90,18 +91,18 @@ export class SetPieces implements ISetPieces {
     for (const p of this.pieces) p.step(dt);
   }
   postPhysics(): void { for (const p of this.pieces) p.after(); }
-  /** Standing pieces far away cost less: no shadow and no reflection from about 200 m, nothing at all when too far to be seen. */
+  /** Standing pieces far away cost less: no shadow and no reflection from about 140 m, nothing at all when too far to be seen. */
   private stages: { p: SetPiece; objs: THREE.Object3D[]; zone: number; far: number }[] = []; private stageT = 0;
   private stage(): void {
     const c = this.g.gfx?.camera?.position; if (!c) return; for (const s of this.stages) {
-      const i = s.p.info, d = Math.hypot(c.x - i.pos.x, c.z - i.pos.z), near = 100 + i.radius * .6, z = s.p.phase !== 'idle' || d < near + (s.zone ? 0 : 20) ? 0 : d < s.far + (s.zone === 1 ? 40 : 0) ? 1 : 2; if (z === s.zone) continue; s.zone = z;
+      const i = s.p.info, d = Math.hypot(c.x - i.pos.x, c.z - i.pos.z), near = 80 + i.radius * .3, z = s.p.phase !== 'idle' || d < near + (s.zone ? 0 : 20) ? 0 : d < s.far + (s.zone === 1 ? 40 : 0) ? 1 : 2; if (z === s.zone) continue; s.zone = z;
       for (const o of s.objs) o.traverse((m) => { const base = (m.userData.layers0 ??= m.layers.mask) as number; m.layers.mask = z === 0 ? base : z === 1 ? base & 1 : 0; });
     }
   }
-  update(_dt: number, realDt: number, alpha: number): void { if (++this.stageT % 8 === 0) this.stage(); for (const p of this.pieces) p.draw(alpha); if (this.lookT > 0 && (this.lookT -= realDt) <= 0) this.look(null); }
+  update(_dt: number, realDt: number, alpha: number): void { if (++this.stageT % 8 === 0) this.stage(); for (const p of this.pieces) p.draw(alpha); if (this.lookT > 0 && (this.lookT -= realDt) <= 0) { const c = this.coming; if (c && c.life > 0 && this.g.vehicles?.player?.wrecked) { c.life -= .1; this.lookT = .1; } else { this.coming = null; this.look(null); } } }
   // the camera glances at what you just set off, then lets go
-  private lookT = 0; private mine: V3 | null = null;
-  private glance(p: SetPiece): void { const v = this.g.vehicles?.player; if (!v) return; const d = Math.hypot(v.pos.x - p.info.pos.x, v.pos.z - p.info.pos.z); if (d < 25 || d > 280) return; this.look({ x: p.info.pos.x, y: p.info.pos.y + 14, z: p.info.pos.z }); this.lookT = 1.8; }
+  private lookT = 0; private mine: V3 | null = null; /** Still falling. A wrecked driver has nothing to steer, so the camera stays with it until it is down. */ private coming: { id: string; life: number } | null = null;
+  private glance(p: SetPiece): void { const v = this.g.vehicles?.player; if (!v) return; const d = Math.hypot(v.pos.x - p.info.pos.x, v.pos.z - p.info.pos.z); if (d < 25 || d > 280) return; this.look({ x: p.info.pos.x, y: p.info.pos.y + 14, z: p.info.pos.z }); this.lookT = 1.8; this.coming = { id: p.info.id, life: 5 }; }
   private look(at: V3 | null): void { const c = this.g.camera; if (!c) return; if (at) { this.mine = at; c.focus = at; } else if (this.mine) { if (c.focus === this.mine) c.focus = null; this.mine = null; } }
 }
 export function createSetPieces(g: Game): SetPieces { return new SetPieces(g); }

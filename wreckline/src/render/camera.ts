@@ -42,7 +42,7 @@ export class CameraRig implements ICameraRig {
       const DD = Math.max(D * r, 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap || sp0 > 4 ? 99 : 6, realDt); return;
     }
     const vh = sp > 4 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), fh = headingOf(v.fwd.x, v.fwd.z);
-    if (this.mode === 'wreck') { this.wreckYaw += cdt * .55; wantYaw = vh + this.wreckYaw * .6; dist = 8.2; high = 2.6; wantFov = 48; rate = 3.2; aimUp = .7; }
+    if (this.mode === 'wreck') { this.wreckYaw += cdt * .55; wantYaw = vh + this.wreckYaw * .6; dist = 8.2; high = 2.6; wantFov = 48; rate = 3.2; aimUp = .7; if (this.focus) { wantYaw = headingOf(this.focus.x - ip.x, this.focus.z - ip.z); rate = 4.5; wantFov = 56; dist = 9.5; } } // nobody is steering: put what is coming down behind the car
     else {
       this.wreckYaw = 0; const rev = v.fwdSpeed < -3 && v.input.brake > 0 ? 1 : 0;
       // between where the car points and where it goes, so drifts show the side of the car

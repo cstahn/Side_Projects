@@ -5,9 +5,9 @@
 import * as THREE from 'three';
 import { GLSL_BASE, LIT } from './shared';
 
-export const C = { GLASS: 0, SPLINTER: 1, METAL: 2, PAPER: 3, LEAF: 4, CONFETTI: 5, FRUIT: 6, RUBBLE: 7 } as const;
+export const C = { GLASS: 0, SPLINTER: 1, METAL: 2, PAPER: 3, LEAF: 4, CONFETTI: 5, FRUIT: 6, RUBBLE: 7, /** Broken cones, barriers, bins: thin curved shards that keep their bright colour. */ PLASTIC: 8 } as const;
 /** How each kind moves: gravity, air drag, bounce, flutter, spin. */
-const MOVE: [number, number, number, number, number][] = [[17, .5, .34, 0, 13], [17, .7, .3, 0, 14], [18, .3, .4, 0, 15], [5, 2.6, .02, 2.4, 5], [3.4, 2.4, .02, 2.8, 5], [4.2, 2.8, .02, 3, 11], [18, .2, .5, 0, 8], [19, .25, .32, 0, 11]];
+const MOVE: [number, number, number, number, number][] = [[17, .5, .34, 0, 13], [17, .7, .3, 0, 14], [18, .3, .4, 0, 15], [5, 2.6, .02, 2.4, 5], [3.4, 2.4, .02, 2.8, 5], [4.2, 2.8, .02, 3, 11], [18, .2, .5, 0, 8], [19, .25, .32, 0, 11], [16, .6, .48, 0, 14]];
 
 const VERT = /* glsl */`
   attribute vec4 iP; /* place, size */ attribute vec4 iC; /* colour, kind */ attribute vec4 iR; /* spin axis, angle */ attribute float iS; /* seed */
@@ -19,13 +19,14 @@ const VERT = /* glsl */`
     int k=int(iC.w+.5); vT=k; vS=iS; vec2 d=position.xy; float id=position.z; vec3 p, n=vec3(0.,0.,1.); vec2 sq=d/max(max(abs(d.x),abs(d.y)),.001);
     if(k==${C.GLASS}||k==${C.RUBBLE}) p=vec3(d*(.35+.75*h1(id+1.)),0.);
     else if(k==${C.SPLINTER}) p=vec3(sq.x*(.10+.05*h1(id))*(1.-.6*step(.5,sq.y)),sq.y,0.);
+    else if(k==${C.PLASTIC}) p=vec3(sq*vec2(.42+.25*h1(id),.72+.28*h1(id+5.)),0.);
     else if(k==${C.METAL}) p=vec3(sq*vec2(.55,.8)*(.6+.4*h1(id)),0.);
     else if(k==${C.PAPER}) p=vec3(sq*vec2(.72,1.),0.);
     else if(k==${C.LEAF}) p=vec3(d.x*.48*(1.-.35*d.y),d.y,0.);
     else if(k==${C.CONFETTI}) p=vec3(sq*vec2(.4,.75),0.);
     else p=vec3(d,0.);
-    if(k==${C.PAPER}||k==${C.LEAF}||k==${C.METAL}||k==${C.CONFETTI}){ float b=(k==${C.METAL}?.5:.34)*(iS*2.-1.); p.z=p.y*p.y*b+p.x*p.y*b*.5; n=normalize(vec3(-p.y*b*.5,-2.*p.y*b,1.)); }
-    vQ=d; vec4 c0=viewMatrix*vec4(iP.xyz,1.); float mn=-c0.z*.0017; float s=max(iP.w,mn);
+    if(k==${C.PAPER}||k==${C.LEAF}||k==${C.METAL}||k==${C.CONFETTI}||k==${C.PLASTIC}){ float b=(k==${C.METAL}||k==${C.PLASTIC}?.5:.34)*(iS*2.-1.); p.z=p.y*p.y*b+p.x*p.y*b*.5; n=normalize(vec3(-p.y*b*.5,-2.*p.y*b,1.)); }
+    vQ=d; vec4 c0=viewMatrix*vec4(iP.xyz,1.); float mn=-c0.z*.0017; float s=max(iP.w,mn)*smoothstep(.9,2.8,-c0.z); /* nothing may cover the lens */
     vec3 w; if(k==${C.FRUIT}||k==${C.RUBBLE}){ vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); float cs=cos(iR.w), sn=sin(iR.w); if(k==${C.RUBBLE}) p.xy=mat2(cs,sn,-sn,cs)*p.xy; w=iP.xyz+(rt*p.x+up*p.y)*s; vN=vec3(0.); }
     else { w=iP.xyz+rot(p,iR.xyz,iR.w)*s; vN=rot(n,iR.xyz,iR.w); }
     vW=w; vC=iC.rgb; vec3 dir; vL=lightAt(w,dir); vDir=dir; vAmb=mix(uAmbDn,uAmbUp,.6); vHz=hazeAt(w); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
@@ -42,7 +43,7 @@ const FRAG = /* glsl */`
     vec3 R=reflect(-V,N); vec3 lamp=lampAt(vW.xz+R.xz*min(5./max(abs(R.y),.15),20.)).rgb*uLampK*uNight; float sp=pow(max(0.,dot(R,normalize(vDir+vec3(0.,.001,0.)))),24.);
     if(vT==${C.GLASS}) c=vC*(light*.30+mix(uSkyHor,uSkyTop,max(R.y,0.))*.5)+(lamp*1.4+vL*.25)*vC+vL*sp*7.;
     else if(vT==${C.METAL}) c=c*.45+vC*(lamp*1.2+mix(uSkyHor,uSkyTop,max(R.y,0.)))+vL*sp*3.;
-    else if(vT==${C.FRUIT}) c+=vL*sp*.5; else if(vT==${C.CONFETTI}) c=c*1.25+vL*sp*1.5;
+    else if(vT==${C.FRUIT}) c+=vL*sp*.5; else if(vT==${C.CONFETTI}) c=c*1.25+vL*sp*1.5; else if(vT==${C.PLASTIC}) c=c*1.35+vC*.05+vL*sp*2.;
     c=mix(c,vHz.rgb,vHz.a); gl_FragColor=vec4(max(c,0.),1.);
   }`;
 
@@ -60,7 +61,7 @@ export class Chips {
   /** r, g, b are linear. */
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, r: number, g: number, b: number, life: number, floor: number): void {
     let i = this.cur; const n = this.cap; for (let k = 0; k < 24 && this.max[i] > 0; k++) i = i + 1 === n ? 0 : i + 1; this.cur = i + 1 === n ? 0 : i + 1; if (i >= this.top) this.top = i + 1; if (this.max[i] <= 0) this.live++;
-    this.kind[i] = kind; this.rest[i] = 0; this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.t[i] = 0; this.max[i] = life; this.sz[i] = size; this.sd[i] = Math.random(); this.fl[i] = floor; this.an[i] = Math.random() * 6.28; this.sp[i] = MOVE[kind][4] * (.4 + Math.random()) * (Math.random() < .5 ? -1 : 1);
+    this.kind[i] = kind; this.rest[i] = 0; this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.t[i] = 0; this.max[i] = life; this.sz[i] = size; this.sd[i] = Math.random(); this.fl[i] = floor; this.an[i] = Math.random() * 6.28; this.sp[i] = MOVE[kind][4] * Math.min(1.25, Math.max(.3, .13 / size)) /* big pieces turn slowly */ * (.4 + Math.random()) * (Math.random() < .5 ? -1 : 1);
     const o = i * 3; this.col[o] = r; this.col[o + 1] = g; this.col[o + 2] = b; let a = Math.random() * 2 - 1, c = Math.random() * 2 - 1, d = Math.random() * 2 - 1; const l = Math.hypot(a, c, d) || 1; a /= l; c /= l; d /= l; this.axs[o] = a; this.axs[o + 1] = c; this.axs[o + 2] = d;
   }
   clear(): void { this.max.fill(0); this.live = 0; this.top = 0; this.cur = 0; this.g.instanceCount = 0; this.mesh.visible = false; }

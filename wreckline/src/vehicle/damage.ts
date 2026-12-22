@@ -190,7 +190,7 @@ export function recordHit(v: Car, lx: number, ly: number, lz: number, dx: number
     const d = rig.dents[rig.dentCount % DENT_RING]; rig.dentCount++;
     d.x = clamp(lx, -h.x, h.x); d.y = clamp(ly, y0, y0 + h.y * 2); d.z = clamp(lz, -h.z, h.z);
     const l = Math.hypot(dx, dy, dz) || 1; d.dx = dx / l; d.dy = dy / l; d.dz = dz / l;
-    d.r = (0.5 + 0.32 * force) * big; d.depth = clamp(0.06 + 0.17 * force, 0, 0.5) * Math.min(1.2, big);
+    d.r = (0.5 + 0.32 * force) * big; d.depth = clamp(0.06 + 0.17 * force, 0, 0.5) * (v.heavy ? 1.65 : Math.min(1.2, big)); // buses and trucks fold like cars do, not a hand's breadth
   }
   rig.scratch = Math.min(1, rig.scratch + force * 0.07);
 

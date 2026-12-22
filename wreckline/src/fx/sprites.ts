@@ -40,13 +40,13 @@ const VERT = /* glsl */`
     vUv=(r*.49+.5+vec2(mod(cell,2.),floor(cell*.5)))*.5;
     vec4 lm=lampAt(w.xz); vSoft=w.y-lm.a;
     /* readability comes first: nothing soft may sit on the lens, or between the lens and the player's car */
-    if(vT==${T.BALL}||vT==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-.94*smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,iM.x)); /* a blast in your face is gone after 0.3 s */
-    else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth); else k*=smoothstep(.15,.7,depth);
+    if(vT==${T.BALL}||vT==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,iM.x))*smoothstep(1.2,.7,s/max(depth,.1)); /* a blast in your face is gone after 0.3 s */
+    else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vT==${T.STREAK}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
     if(uCar.w>0.&&(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST})){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*.86*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
     vec3 dir=vec3(0.); vL=vec3(0.); vAmb=vec3(0.);
     if(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST}||vT==${T.DROP}){ vL=lightAt(mix(c,w,.8),dir); vAmb=mix(uAmbDn,uAmbUp,.65)*1.25+uSkyHor*.35+uGlowCol*.22*uNight; if(vT==${T.SMOKE}||vT==${T.MIST}){ vL*=.85/(1.+lum(vL)*.6); vAmb*=.95; } }
     vDir=(viewMatrix*vec4(dir,0.)).xyz; vHz=hazeAt(w); vC.a*=k; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
-    if(vC.a<.003||depth<.12) gl_Position=vec4(2.,2.,2.,1.);
+    if(vC.a<.006||depth<.12) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const FRAG = /* glsl */`
   precision highp float; uniform sampler2D tPuff; uniform float uTime; varying vec2 vQ, vUv; varying vec4 vC; varying vec3 vL, vAmb, vDir; varying vec4 vHz; flat varying int vT; varying vec4 vM; varying float vSoft; flat varying vec2 vRot; flat varying float vGk;
@@ -59,21 +59,22 @@ const FRAG = /* glsl */`
     if(vT==${T.STREAK}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*sqrt(x)*(.12+.88*t*t)*smoothstep(1.,.9,t); c=1.7*vec3(1.,1.-.5*age,1.-.75*age)*(vC.rgb+vec3(1.,.9,.6)*lum3(vC.rgb)*.45*smoothstep(.75,1.,t)*x)*e*vC.a*add; }
     else if(vT==${T.DROP}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*smoothstep(0.,.5,t)*smoothstep(1.,.85,t)*vC.a; c=(vL*2.6+vAmb*2.4)*vC.rgb*e; a=e*.35; c=mix(c,vHz.rgb*a,vHz.a); }
     else if(vT==${T.FLASH}){ float r=length(vQ); float g=pow(max(0.,1.-r),3.)*1.1+exp(-r*r*60.)*2.4; float st=(exp(-abs(vQ.y)*34.)*pow(max(0.,1.-abs(vQ.x)),2.)+exp(-abs(vQ.x)*46.)*pow(max(0.,1.-abs(vQ.y)),3.)*.5)*vM.z; c=vC.rgb*(g+st)*vC.a*add; }
-    else if(vT==${T.RING}){ float r=length(vQ); float e=smoothstep(.70,.955,r)*smoothstep(1.,.965,r); float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.16+vM.w,.25+age*.2)).b; c=vC.rgb*(e*e*(.4+1.1*n)+.10*smoothstep(1.,.2,r))*vC.a*add; }
+    else if(vT==${T.RING}){ float r=length(vQ); float e=smoothstep(.70,.955,r)*smoothstep(1.,.965,r); float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.16+vM.w,.25+age*.2)).b; c=vC.rgb*(e*e*(.4+1.1*n)+.10*smoothstep(1.,.2,r))*vC.a*add*smoothstep(0.,3.5,vSoft); /* melts into the road instead of being cut by it */ }
     else if(vT==${T.JET}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.11+vM.w,t*.32-uTime*2.9)).b-.45; float x=vQ.x+n*t*.55; float w=(1.-t)*(.42+.58*smoothstep(0.,.22,t))*(1.+n*.5); float e=smoothstep(w,w*.25,abs(x))*smoothstep(1.,.45,t);
       float core=smoothstep(w*.55,0.,abs(x))*smoothstep(.75,0.,t); float dia=.62+.75*pow(.5+.5*cos(t*30.-1.2),3.)*smoothstep(.62,.05,t); vec3 tip=mix(vC.rgb,vec3(1.1,.12,1.35),smoothstep(.25,.9,t)*.75); c=(tip*e*2.4*(1.15-t)+vec3(2.6,3.4,4.2)*core*dia)*vC.a*add; }
     else if(vT==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
     else if(vT==${T.LICK}){ vec4 t=texture2D(tPuff,vUv); float y=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.16+vM.w,y*.20-uTime*.62)).b, n2=texture2D(tPuff,vec2(vQ.x*.31-vM.w,y*.36-uTime*1.05)).b;
-      float body=(1.-abs(vQ.x*(1.-.25*y)+(n-.5)*1.7*y))*1.30-y*.92; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
+      float body=(1.-abs(vQ.x*(1.-.25*y)+(n-.5)*1.7*y))*1.30-y*.92; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y)*smoothstep(1.,.72,abs(vQ.x)); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
     else {
-      vec4 t=texture2D(tPuff,vUv); float ground=smoothstep(-.05,.55,vSoft);
+      /* a turned puff samples past its own cell at the corners, and a young one is not empty where the picture is: close both off, or the square shows */
+      vec4 t=texture2D(tPuff,vUv); t.a*=smoothstep(1.,.60,length(vQ)); float ground=smoothstep(-.05,.55,vSoft)*smoothstep(0.,.10,t.a);
       if(vT==${T.BALL}){
-        float heat=vM.z; float eat=mix(-.05,.80,smoothstep(.25,1.,age)); a=smoothstep(eat,eat+.34,t.a*(.55+.7*t.b))*smoothstep(.0,.10,t.a)*vC.a*ground; /* the last factor: young fire has a negative threshold, which lit the empty corners too */
+        float heat=vM.z; float eat=mix(-.05,.80,smoothstep(.25,1.,age)); a=smoothstep(eat,eat+mix(.52,.34,smoothstep(.0,.3,age)),t.a*(.55+.7*t.b))*vC.a*ground;
         /* patches cool at different moments; what has cooled is soot, lit by what still burns */
-        float h=heat*1.32-t.b*mix(1.15,.42,clamp(heat,0.,1.))+(t.a-.6)*.30*heat; vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
+        /* and every billow is deepest in its middle: its rim and its creases are the first to go from white to orange to red */ vec2 nn=t.rg*2.-1.; float rim=1.-sqrt(max(0.,1.-dot(nn,nn))); float hc=clamp(heat,0.,1.), h=heat*1.36-t.b*mix(.80,.46,hc)-.17*(1.-hc)+(t.a-.6)*.36*heat-rim*.62*min(heat,1.15); vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
         c=vC.rgb*puffLight(t)*a*soot+vec3(.75,.12,.012)*smoothstep(.05,.55,heat)*(1.-t.b)*a*soot; c+=e*a*(1.-vHz.a*.6); c=mix(c,vHz.rgb*a,vHz.a*.8);
       } else if(vT==${T.MIST}){ vec4 f=texture2D(tPuff,vUv*3.7+vM.w); float g=t.a*(.35+.65*t.b)*(.45+1.1*f.b*f.b); a=smoothstep(age*.30,age*.30+.95,g*2.3)*vC.a*ground; c=vC.rgb*(vAmb+vL*(.75+.55*max(0.,.3-vDir.z)))*a; c=mix(c,vHz.rgb*a,vHz.a); }
-      else { float eat=mix(-.15,.62,age*age); a=smoothstep(eat,eat+.75,t.a*(.62+.5*t.b))*smoothstep(.0,.10,t.a)*vC.a*ground; c=vC.rgb*puffLight(t)*a; c=mix(c,vHz.rgb*a,vHz.a); }
+      else { float eat=mix(-.15,.62,age*age); a=smoothstep(eat,eat+.75,t.a*(.62+.5*t.b))*vC.a*ground; c=vC.rgb*puffLight(t)*a; c=mix(c,vHz.rgb*a,vHz.a); }
     }
     if(vT!=${T.SMOKE}&&vT!=${T.MIST}&&vT!=${T.DROP}) c*=.55+.45*min(vGk,1.);
     if(a<.002&&max(c.r,max(c.g,c.b))<.003) discard; gl_FragColor=vec4(max(c,0.),clamp(a,0.,1.));
@@ -81,7 +82,7 @@ const FRAG = /* glsl */`
 
 const BUCKETS = 256;
 export class Sprites {
-  readonly mesh: THREE.Mesh; live = 0;
+  readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0; /** 0..1 how far that is over what a phone can take: then a part of the older smoke steps back. */ private crowd = 0;
   readonly px: Float32Array; readonly py: Float32Array; readonly pz: Float32Array; readonly vx: Float32Array; readonly vy: Float32Array; readonly vz: Float32Array;
   readonly ax: Float32Array; readonly ay: Float32Array; readonly az: Float32Array;
   private t: Float32Array; private max: Float32Array; private s0: Float32Array; private s1: Float32Array; private rot: Float32Array; private spin: Float32Array; private drag: Float32Array; private grav: Float32Array;
@@ -139,7 +140,7 @@ export class Sprites {
     this.px2.value.x = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, pixelH);
     for (let i = 0; i < n; i++) { if (this.max[i] <= 0) continue; const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz, k = d <= 0 ? 0 : Math.min(BUCKETS - 1, Math.floor(Math.log2(1 + d) * 32)); key[i] = BUCKETS - 1 - k; cnt[key[i] + 1]++; m++; }
     for (let i = 0; i < BUCKETS; i++) cnt[i + 1] += cnt[i];
-    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i;
+    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i; let fill = 0; const lens = 1 / Math.tan(cam.fov * Math.PI / 360), over = Math.min(1, Math.max(0, (this.fill - 9) / 10)); this.crowd += (over - this.crowd) * .06; const crowd = this.crowd;
     const P = this.iP.array as Float32Array, C = this.iC.array as Float32Array, A = this.iA.array as Float32Array, M = this.iM.array as Float32Array;
     for (let j = 0; j < m; j++) {
       const i = this.order[j], o = j * 4, u = this.flag[i] ? this.t[i] : this.t[i] / this.max[i], k = this.kind[i], inv = 1 - u; let s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv), a = this.ca[i], heat = this.heat[i];
@@ -150,9 +151,10 @@ export class Sprites {
         else if (k === T.LICK) a *= Math.min(1, u * 8) * Math.min(1, inv * 2.2); else a *= Math.min(1, u * 9) * inv * Math.sqrt(inv);
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
+      if (k === T.SMOKE || k === T.BALL || k === T.MIST) { if (crowd > .02 && u > .25 && (k !== T.BALL || this.heat[i] < .7)) /* smoke, never the fireballs */ a *= Math.min(1, Math.max(0, 1 + (this.seed[i] - crowd * .7) * 5)); const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (k !== T.BALL ? .72 : u > .13 ? .33 : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
       P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i];
     }
-    this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
+    this.fill = fill; this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
     for (let q = 0; q < 4; q++) { const b = this.all[q]; b.clearUpdateRanges(); b.addUpdateRange(0, m * 4); b.needsUpdate = true; }
   }
 }

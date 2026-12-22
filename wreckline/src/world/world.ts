@@ -108,6 +108,8 @@ export class World implements IWorld {
     const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
     else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
     if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
+    // nothing reads the corners again: once the graphics chip has them, our copy goes (about 45 MB for the city). After a lost context the page starts over anyway
+    if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); for (const q of [...Object.values(c.geometry.attributes), c.geometry.index!] as THREE.BufferAttribute[]) q.onUpload(function (this: THREE.BufferAttribute) { this.array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); });
   }
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
@@ -117,9 +119,10 @@ export class World implements IWorld {
     const view = this.g.gfx?.camera, cam = view?.position, fr = this.frustum; if (!view || !cam) return; view.updateMatrixWorld(); fr.setFromProjectionMatrix(this.pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
     if (this.rest.length) { const t = performance.now(); while (this.rest.length && performance.now() - t < STREAM) if (this.rest[0].next().done) this.rest.shift(); }
     for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)); t.near = d < (t.near ? FAR + 30 : FAR); if (t.sil) t.sil.visible = !t.near && d < CULL; }
+    const near = this.g.gfx!.quality === 'low' ? 1.6 : this.g.gfx!.quality === 'medium' ? 1.25 : 1; // slower phones: fine detail ends sooner
     for (const c of this.chunks) {
       c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z));
-      let l = 0; while (l < LODS.length && d > LODS[l]) l++; if (l < c.lod && d > LODS[l] - 10) l = c.lod; c.lod = l;
+      let l = 0; while (l < LODS.length && d * near > LODS[l]) l++; if (l < c.lod && d * near > LODS[l] - 10) l = c.lod; c.lod = l;
       c.mirror = c.n[4]; c.shadow = c.n[d < 30 ? 3 : 4]; if (c.wall) { if (d < MIRROR && c.mirror) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
     }
     this.terrain.update(cam, this.fresh, fr); this.fresh = false; this.models?.update(cam, fr); this.horizon.update(dt);
