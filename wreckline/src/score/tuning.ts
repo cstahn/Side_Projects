@@ -11,7 +11,9 @@ export const CHAIN = {
   time: 5.0,             // seconds on a fresh chain
   timePerStep: 0.12,     // lost per multiplier step above x1
   timeMin: 2.4,
-  repeat: [1, 0.5, 0.25, 0.1] as readonly number[], // multiplier gained by the 1st, 2nd, 3rd, then every further action of one kind
+  repeat: [1, 0.4, 0.15, 0.05] as readonly number[], // multiplier gained by the 1st, 2nd, 3rd, then every further action of one kind
+  luckStep: 0.5,         // chain reactions count this much of that: nobody did them on purpose
+  luck: 700,             // points of chain reaction in one chain after which the next ones pay half
   fumble: 0.5,           // share that is kept when the timer runs out
   heavyMult: 3,
   resetGrace: 1.2,       // the timer waits this long after a saved wreck puts you back on the road
@@ -41,8 +43,8 @@ export const PAY = {
   drift: 40, driftEnd: 30,                                  // per second at a good angle and 30 m/s
   air: 50, airEnd: 60, airHeight: 8, cleanLanding: 1.5, roughLanding: 0.5, halfTurn: 150,
   draft: 40, oncoming: 40, grind: 25,                       // per second
-  setPieceFire: 250, setPieceLand: 600, routeBreaker: 2.5,
-  boom: 70, boomPerMetre: 5, boomMax: 220, donut: 120,
+  setPieceFire: 250, setPieceLand: 340, routeBreaker: 2.5,
+  boom: 60, boomPerMetre: 4, boomMax: 160, donut: 120,
   tagMin: 12,                                               // smaller gains do not fly a number across the screen
 } as const;
 

@@ -4,7 +4,6 @@ import { icon } from '../icons';
 import { DISTRICT } from '../palette';
 import { siteCards, type SiteCard } from '../places';
 import { BigMap } from '../hud/mapview';
-import { MEDAL } from '../hud/crash';
 import { SHAKE } from './events';
 import { header, type Screen, type Shell } from './common';
 
@@ -30,7 +29,7 @@ export class Sites implements Screen {
   }
   private pick(c: SiteCard | null): void {
     if (!c || c === this.at) { if (!c) this.nm.set('NO SITES YET'); return; } this.at = c; for (const [id, e] of this.rows) e.classList.toggle('on', id === c.id);
-    this.nm.set(c.name.toUpperCase()); this.di.set(place(c.district)); this.bl.set(c.blurb); this.st.set(c.star); this.be.set(c.best ? '$' + commas(c.best) : MEDAL[0]); this.meds.forEach((m, i) => { m.t.set(c.medals[i] ? '$' + short(c.medals[i]) : '?'); m.e.classList.toggle('on', c.medal > i); });
+    this.nm.set(c.name.toUpperCase()); this.di.set(place(c.district)); this.bl.set(c.blurb); this.st.set(c.star); this.be.set(c.best ? '$' + commas(c.best) : 'NONE YET'); this.meds.forEach((m, i) => { m.t.set(c.medals[i] ? '$' + short(c.medals[i]) : '?'); m.e.classList.toggle('on', c.medal > i); });
     const jump = c.open && c.ready && c.visited; this.goT.set(!c.ready || !c.pos ? 'NOT BUILT YET' : !c.open ? `LEVEL ${c.level}` : jump ? 'JUMP THERE' : 'DRIVE THERE FIRST'); this.goI.replaceChildren(icon(jump ? 'next' : 'lock')); this.go.classList.toggle('dim', !jump); this.map.picked = c.pos ? { kind: 'site', id: c.id, pos: c.pos } : null; if (c.pos) this.map.go(c.pos, 1.7);
   }
   private start(): void { const c = this.at; if (!c) return; if (c.open && c.ready && c.visited) this.sh.play('pileup', c.event); else { this.sh.sound('no'); this.sh.note(c.open ? 'NOT VISITED YET' : 'LOCKED', !c.ready ? 'THIS SITE IS STILL BEING BUILT' : c.open ? 'DRIVE INTO ITS RING ONCE' : `LEVEL ${c.level}, OR MORE MEDALS`, 'bad'); anim(this.go, SHAKE, 260); } }

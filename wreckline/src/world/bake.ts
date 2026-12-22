@@ -8,7 +8,7 @@
  *   mapHashOf(bytes) => string          the fingerprint of the sources it was made from (tools/lib/map-hash.mjs)
  *
  * Packing: numbers are fixed-point, stored as the difference to a guess (last vertex; for the fourth corner of a quad the parallelogram)
- * in 1 to 4 bytes. Materials are a palette, normals / occlusion / materials are runs. Colliders keep full floats, so physics is exactly the same.
+ * in 1 to 4 bytes. Materials are a palette, normals / occlusion / materials are runs. Collider corners are whole 1/1024 m already when the map is built, so physics is exactly the same.
  */
 import * as THREE from 'three';
 import type { LampDef, SurfaceKind } from '../core/contracts';
@@ -19,7 +19,8 @@ import { openSea, SEA_CELLS } from './horizon';
 import { Terrain } from './terrain';
 import type { BuiltMap } from './world';
 
-const MAGIC = 0x314d4c57, VERSION = 5, POS = 512, UV = 4096, LAND = 256, VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
+export const roundColliders = (list: readonly ColliderDef[]): void => { for (const c of list) if (c.t !== 'box') for (let i = 0; i < c.pts.length; i++) c.pts[i] = Math.round(c.pts[i] * COLL) / COLL; };
+const MAGIC = 0x314d4c57, VERSION = 6, POS = 512, /** Collider corners: the build rounds them to the same steps (world.ts), so physics is exactly the same. */ COLL = 1024, UV = 4096, LAND = 256, VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
 const SURFACES: SurfaceKind[] = ['asphalt', 'concrete', 'dirt', 'sand', 'grass', 'wood', 'metal', 'water', 'wall'], MODES: LampDef['mode'][] = [undefined, 'steady', 'flicker', 'blink', 'chase'];
 
 // ------------------------------------------------------------------ bytes
@@ -98,7 +99,7 @@ export function encodeMap(m: BuiltMap, hash: string): Uint8Array {
   for (const l of b.lamps) { o.f32(l.x); o.f32(l.y); o.f32(l.z); o.u32(l.color); o.f32(l.intensity); o.f32(l.radius); o.f32(l.halo ?? -1); o.u8(MODES.indexOf(l.mode)); o.f32(l.phase ?? -1); }
   for (const p of b.props) { o.u8(types.indexOf(p.type)); o.f32(p.x); o.f32(p.y); o.f32(p.z); o.f32(p.heading); o.f32(p.scale ?? -1); o.u32(p.tint === undefined ? 0xffffffff : p.tint); o.v(p.lights?.length ?? 0); for (const l of p.lights ?? []) o.v(lampOf.get(l)! + 1); }
   for (const q of b.models) { o.v(names.indexOf(q.name)); for (const v of [q.x, q.y, q.z, q.heading, q.pitch, q.roll, q.scale]) o.f32(v); o.u32(q.tint === undefined ? 0xffffffff : q.tint); }
-  for (const c of b.colliderDefs) { o.u8((c.t === 'box' ? 0 : c.t === 'hull' ? 16 : 32) | SURFACES.indexOf(c.surface)); if (c.t === 'box') for (const v of [c.x, c.y, c.z, c.hx, c.hy, c.hz, ...c.q]) o.f32(v); else { o.v(c.pts.length); for (const v of c.pts) o.f32(v); if (c.t === 'mesh') { o.v(c.idx.length); let p = 0; for (const v of c.idx) { o.z(v - p); p = v; } } } }
+  for (const c of b.colliderDefs) { o.u8((c.t === 'box' ? 0 : c.t === 'hull' ? 16 : 32) | SURFACES.indexOf(c.surface)); if (c.t === 'box') for (const v of [c.x, c.y, c.z, c.hx, c.hy, c.hz, ...c.q]) o.f32(v); else { o.v(c.pts.length); const l = [0, 0, 0]; c.pts.forEach((v, k) => { const q = Math.round(v * COLL); o.z(q - l[k % 3]); l[k % 3] = q; }); if (c.t === 'mesh') { o.v(c.idx.length); let p = 0; for (const v of c.idx) { o.z(v - p); p = v; } } } }
   // land
   const { H, side: S } = t; for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const q = (a: number, c: number) => (a < 0 || c < 0 ? 0 : Math.round(H[c * S + a] * LAND)); o.z(q(i, j) - (i && j ? q(i - 1, j) + q(i, j - 1) - q(i - 1, j - 1) : i ? q(i - 1, j) : q(i, j - 1))); }
   o.runs(t.roadGap); o.runs(t.gone); o.runs(t.kind); o.runs(t.paintOf); o.runs(openSea(t));
@@ -120,7 +121,7 @@ export function* decodeSteps(bytes: Uint8Array): Generator<number, BuiltMap> {
   for (let k = 0; k < h.counts[2]; k++) { const name = h.names[i.v()], x = i.f32(), y = i.f32(), z = i.f32(), heading = i.f32(), pitch = i.f32(), roll = i.f32(), scale = i.f32(); b.models.push({ name, x, y, z, heading, pitch, roll, scale, tint: col(i.u32()) }); }
   for (let k = 0; k < h.counts[3]; k++) {
     const f = i.u8(), surface = SURFACES[f & 15]; let c: ColliderDef; if (f < 16) c = { t: 'box', x: i.f32(), y: i.f32(), z: i.f32(), hx: i.f32(), hy: i.f32(), hz: i.f32(), q: [i.f32(), i.f32(), i.f32(), i.f32()], surface };
-    else { const pts = new Float32Array(i.v()); for (let q = 0; q < pts.length; q++) pts[q] = i.f32(); if (f < 32) c = { t: 'hull', pts, surface }; else { const idx = new Uint32Array(i.v()); let p = 0; for (let q = 0; q < idx.length; q++) idx[q] = p += i.z(); c = { t: 'mesh', pts, idx, surface }; } } b.colliderDefs.push(c);
+    else { const pts = new Float32Array(i.v()); let x = 0, y = 0, z = 0; for (let q = 0; q < pts.length; q += 3) { pts[q] = (x += i.z()) / COLL; pts[q + 1] = (y += i.z()) / COLL; pts[q + 2] = (z += i.z()) / COLL; } if (f < 32) c = { t: 'hull', pts, surface }; else { const idx = new Uint32Array(i.v()); let p = 0; for (let q = 0; q < idx.length; q++) idx[q] = p += i.z(); c = { t: 'mesh', pts, idx, surface }; } } b.colliderDefs.push(c);
   }
   lap(); yield 0.4; go(); const t = new Terrain([graph]), H = t.H, S = t.side; for (let j = 0, o = 0; j < S; j++) { let left = 0, ul = 0; for (let k = 0; k < S; k++, o++) { const up = j ? H[o - S] : 0, v = i.z() + (k && j ? left + up - ul : k ? left : up); H[o] = v; left = v; ul = up; } } for (let o = 0; o < H.length; o++) H[o] /= LAND;
   i.runs(t.roadGap); i.runs(t.gone); i.runs(t.kind); i.runs(t.paintOf); t.seaCells = i.runs(new Uint8Array(SEA_CELLS)); t.coarseSize = h.coarse; t.dyes.push(...h.dyes); for (const d of h.dries) t.dry(d); t.ready = true; t.release(); b.terrain = t;

@@ -545,7 +545,7 @@ export class Traffic implements ITraffic {
     const rng = this.g.rng, temper = rollTemper(rng), speed = lane.speed * temper.pace * rng.range(0.75, 0.95); let paint = rng.pick(PAINT), paint2 = 0xf4f7ff, glow = 0;
     if (def.id === 'taxi') { paint = 0xffb21e; paint2 = 0x14141c; } else if (def.id === 'van') paint = rng.pick(VAN); else if (def.id === 'boxtruck') paint = rng.pick(TRUCK); else if (def.id === 'bus') { paint = 0x12646b; paint2 = 0xffb21e; }
     else if (def.role === 'heavy') { paint = 0xe8ecf5; paint2 = 0xffb21e; this.heavyT = HEAVY_EVERY + rng.range(0, 25); } else if (rng.chance(0.14)) glow = rng.pick(GLOW); // night cruisers with underglow
-    const gy = this.g.world.groundY(P.x, P.z); if (Math.abs(gy - P.y) < 3) P.y = gy; // the ground knows best (a bridge overhead is further away than that)
+    const gy = this.g.world.groundY(P.x, P.z); if (Math.abs(gy - P.y) < 0.6) P.y = gy; // the ground knows best, but it knows nothing of bridges: where a ramp leaves the land the lane is right
     const v = this.g.vehicles.spawn(def.id, 'traffic', P, headingOf(D.x, D.z), { paint, paint2, glow, speed }); v.loose = false;
     const p = this.free.pop() ?? new Pod(); p.start(v, lane, s, temper, rng, this.slot++); this.choose(p); this.pods.push(p); this.byVehicle.set(v, p); return p;
   }

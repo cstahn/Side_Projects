@@ -11,7 +11,7 @@ import type { Landmark, RaceDef } from '../world/districts/data';
 import type { RivalKey } from '../rivals/drivers';
 import { Rng } from '../core/rng';
 import { wrapPi } from '../core/math';
-import { navOf, type Edge, type Nav } from '../rivals/nav';
+import { navOf, type Edge, type Goal, type Nav } from '../rivals/nav';
 import { RING } from '../world/districts/plan';
 import { EVENTS, type EventDef } from './events';
 
@@ -47,10 +47,12 @@ function gridAt(nav: Nav, p: Place, first: V3): { x: number; y: number; z: numbe
   let best: { e: Edge; s: number } | null = null, bs = Infinity; for (const c of list.sort((a, b) => a.k - b.k).slice(0, 8)) { const r = nav.find({ edge: c.e.id, s: c.s, side: 0, dist: 0 }, to, {}, Infinity), score = c.k + (r ? r.time / 12 : 9); if (score < bs) { bs = score; best = c; } }
   const e = best?.e ?? nav.edges[p.edge], s = best?.s ?? p.s, q = nav.pointAt(e, s, { x: 0, y: 0, z: 0 }); return { ...q, heading: nav.headingAt(e, s) };
 }
-/** Named places and the metres by road between them, worked out once per map. */
-const tables = new WeakMap<Nav, { n: number; P: Place[]; D: number[][] }>();
-function table(world: IWorld, nav: Nav): { P: Place[]; D: number[][] } {
-  const n = world.data?.landmarks?.length ?? 0, had = tables.get(nav); if (had && had.n === n) return had; const P = placesOf(world, nav), D = P.map(() => P.map(() => 0)); P.forEach((b, k) => { const g = nav.goal(b.pos, 12), F = nav.field(g); P.forEach((a, i) => { D[i][k] = nav.distance(F, g, a.pos); }); }); const t = { n, P, D }; tables.set(nav, t); return t;
+/** Named places and the metres by road between them, worked out once per map (about 10 ms; with crossings 30 to 60 ms). */
+export interface Table { n: number; P: Place[]; goals: Goal[]; /** From place a to place b. */ D: number[][] }
+const tables = new WeakMap<Nav, [Table?, Table?]>();
+export function table(world: Pick<IWorld, 'data'>, nav: Nav, more = false): Table {
+  const n = world.data?.landmarks?.length ?? 0, slot = more ? 1 : 0, all = tables.get(nav) ?? []; tables.set(nav, all as [Table?, Table?]); const had = all[slot]; if (had && had.n === n) return had;
+  const P = placesOf(world, nav, more), goals = P.map((b) => nav.goal(b.pos, 12)), D = P.map(() => P.map(() => 0)); goals.forEach((g, k) => { const F = nav.field(g); P.forEach((a, i) => { D[i][k] = nav.distance(F, g, a.pos, { edge: a.edge, s: a.s, side: 0, dist: 0 }); }); }); return (all[slot] = { n, P, goals, D });
 }
 export interface CityPlan { id: string; name: string; blurb: string; type: RaceDef['type']; seed: number; /** Wanted length in metres, of one lap for a circuit. */ length: number; level: number; pursuit?: RaceDef['pursuit']; hour?: number; weather?: RaceDef['weather']; later?: RaceDef['later']; /** Only this district's places. */ only?: string; laps?: number }
 /** Never throws; null when there are hardly any roads. */
@@ -91,17 +93,28 @@ const STAND_IN: Record<string, Partial<CityPlan>> = {
   'race-red': { type: 'sprint', seed: 4, length: 3200, only: 'redrock' }, 'race-red2': { type: 'circuit', seed: 13, length: 2000, only: 'redrock', laps: 3 }, 'race-ring': { type: 'circuit', seed: 28, length: 6000, laps: 1, pursuit: 3 },
 };
 const ALL: RivalKey[] = ['nana', 'dex', 'moose', 'prudence', 'kid', 'accountant'];
+/** The extra star for points: 60,000 for every minute the distance takes. Half of the runs of a driver who only races stay below 30,000 a minute. */
+function pointsFor(d: RaceDef): [number, number, number] {
+  let m = 0, x = d.start.x, z = d.start.z; for (const c of d.checkpoints) { m += Math.hypot(c.x - x, c.z - z); x = c.x; z = c.z; } const g = Math.max(40000, Math.round((m * 1.2 * Math.max(1, d.laps)) / 32 / 60 * 60000 / 5000) * 5000); return [g, g * 2, g * 3];
+}
 /** A race definition as an event the menu and the modes understand. */
-export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, goals: [30000 + 3000 * l, 60000 + 5000 * l, 90000 + 8000 * l], race: d, ...over }; }
+export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, goals: pointsFor(d), race: d, ...over }; }
+
+/** Checkpoints of a district's own race that stand in a yard or inside a building move to the road outside: everybody has to find a way through them, at speed. */
+function onRoads(nav: Nav, d: RaceDef): RaceDef {
+  let moved = false; const checkpoints = d.checkpoints.map((c) => { const g = nav.goal(c, 13); if (!g.off || g.spots[0].dist < 14) return c; const q = g.spots[0], e = nav.edges[q.edge]; if (e.cut) return c; moved = true; return { ...c, ...nav.pointAt(e, Math.min(e.len - 6, Math.max(6, q.s)), { x: 0, y: 0, z: 0 }) }; }); let laps = d.laps;
+  if (d.type === 'circuit' && laps > 1) { const goals = checkpoints.map((c) => nav.goal(c, 13)); let lap = 0; goals.forEach((g, i) => { lap += nav.distance(nav.field(g), g, goals[(i + goals.length - 1) % goals.length]); }); if (lap > 4050 && lap < 1e5) laps = 1; } // a lap of more than four kilometres is a whole race
+  return moved || laps !== d.laps ? { ...d, checkpoints, laps } : d;
+}
 
 const lists = new WeakMap<object, { n: number; all: EventDef[]; byId: Map<string, EventDef> }>();
 /** Every race on this map, easiest first. Built once per map, 5 to 30 ms. */
 export function racesOf(world: IWorld): { all: readonly EventDef[]; byId: ReadonlyMap<string, EventDef> } {
   const data = world.data?.races ?? [], had = lists.get(world.lanes); if (had && had.n === data.length) return had; const all: EventDef[] = [], used = new Set<string>(), put = (e: EventDef) => { if (used.has(e.id)) return; used.add(e.id); all.push(e); };
-  const down = new Map(DOWNTOWN.map((d) => [d.id, d])), left = data.slice(), home = (world as { roads?: { id: string }[] }).roads?.some((r) => r.id === 'meridian');
+  const nav = navOf(world as never), down = new Map(DOWNTOWN.map((d) => [d.id, d])), left = data.map((d) => (nav ? onRoads(nav, d) : d)), home = (world as { roads?: { id: string }[] }).roads?.some((r) => r.id === 'meridian');
   for (const e of EVENTS) { // rows the menu has always had
     if (e.mode !== 'race') continue; const own = home ? down.get(e.id) : undefined, i = own ? -1 : left.findIndex((d) => d.id === e.id || (d.district === e.district && !down.has(e.id) && e.id !== 'race-ring')); let d: RaceDef | null | undefined = own; if (i >= 0) d = left.splice(i, 1)[0]; if (e.id === 'race-ring') d = ringRace(world, e);
-    d ??= cityRace(world, { id: e.id, name: e.name, blurb: e.blurb, type: 'circuit', seed: 1, length: 1400, level: e.level, hour: e.hour, weather: e.weather, later: e.later, ...STAND_IN[e.id] }); if (d) put({ ...asEvent(d), id: e.id, name: i >= 0 ? d.name : e.name, blurb: i >= 0 ? d.blurb : e.blurb, level: e.level, goals: e.goals, district: e.district });
+    d ??= cityRace(world, { id: e.id, name: e.name, blurb: e.blurb, type: 'circuit', seed: 1, length: 1400, level: e.level, hour: e.hour, weather: e.weather, later: e.later, ...STAND_IN[e.id] }); if (d) put({ ...asEvent(d), id: e.id, name: i >= 0 ? d.name : e.name, blurb: i >= 0 ? d.blurb : e.blurb, level: e.level, district: e.district });
   }
   if (home) for (const d of DOWNTOWN) put(asEvent(d)); for (const d of left) put(asEvent(d)); for (const c of CITY) { const d = cityRace(world, c); if (d) put(asEvent(d)); }
   all.sort((a, b) => a.level - b.level); const made = { n: data.length, all, byId: new Map(all.map((e) => [e.id, e])) }; lists.set(world.lanes, made); return made;

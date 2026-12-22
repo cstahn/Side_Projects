@@ -3,14 +3,16 @@ import type { V3 } from '../../core/types';
 import { Txt, btn, clock, commas, el, short } from '../dom';
 import { icon } from '../icons';
 import { DISTRICT } from '../palette';
+import { AREAS } from '../../world/districts/plan';
 import { landmarks, siteCards, starts, type Seen } from '../places';
 import { BigMap, type Pick } from '../hud/mapview';
 import { header, type Screen, type Shell } from './common';
 
 const LAYERS = [['start', 'RACES', 'flag'], ['site', 'CRASHES', 'crash'], ['landmark', 'PLACES', 'diamond'], ['hidden', 'FINDS', 'hidden'], ['rival', 'RIVALS', 'car']] as const;
+const REGIONS = ['glasshouse', 'hill', 'candy', 'rustwater', 'redrock'] as const;
 export class MapScreen implements Screen {
   readonly root = el('section', 'scr s-map'); private map: BigMap; private box = el('div', 'map-b'); private nm: Txt; private di: Txt; private k1: Txt; private v1: Txt; private k2: Txt; private v2: Txt; private found: Txt; private go: HTMLButtonElement; private goT: Txt; private act: (() => void) | null = null;
-  private labels: { e: HTMLElement; at: V3 }[] = []; private p: V3 = { x: 0, y: 0, z: 0 }; private pts = new Map<number, { x: number; y: number }>(); private moved = 0; private gap = 0; private w = 0; private h = 0; private built: unknown = null; private col2: HTMLElement; private layers = new Map<string, HTMLElement>();
+  private labels: { e: HTMLElement; at: V3 }[] = []; private p: V3 = { x: 0, y: 0, z: 0 }; private pts = new Map<number, { x: number; y: number }>(); private moved = 0; private gap = 0; private w = 0; private h = 0; private built: unknown = null; private near = false; private col2: HTMLElement; private layers = new Map<string, HTMLElement>();
   constructor(private sh: Shell, seen: Seen) {
     this.map = new BigMap(seen); this.map.oy = 24; const a = el('b'), b = el('small'), k1 = el('small'), v1 = el('b'), k2 = el('small'), v2 = el('b'), f = el('span'); this.nm = new Txt(a); this.di = new Txt(b); this.k1 = new Txt(k1); this.v1 = new Txt(v1); this.k2 = new Txt(k2); this.v2 = new Txt(v2); this.found = new Txt(f);
     const gl = el('span', 'lbl'); this.goT = new Txt(gl); this.go = btn({ cls: 'btn cta nav map-go off', act: () => this.act?.() }, gl); this.col2 = el('div', 'road-r', k2, v2);
@@ -28,16 +30,17 @@ export class MapScreen implements Screen {
     const up = (e: PointerEvent) => { if (this.pts.delete(e.pointerId) && this.moved < 8 && e.type === 'pointerup') this.tap(e.clientX, e.clientY); this.gap = 0; }; B.addEventListener('pointerup', up); B.addEventListener('pointercancel', up); B.addEventListener('wheel', (e) => { e.preventDefault(); this.map.zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   }
   enter(): void {
-    const g = this.sh.g, r = this.box.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.map.sites = siteCards(g); this.map.picked = null; this.map.open(g);
+    const g = this.sh.g, r = this.box.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.map.ox = this.w > this.h * 1.7 ? this.w * 0.07 : 0; this.map.sites = siteCards(g); this.map.picked = null; this.map.open(g);
     const C = (g.tasks as unknown as { collect?: { counts?: { all: { found: number; total: number } } } }).collect?.counts?.all; this.found.set(C?.total ? `${C.found} OF ${C.total} FOUND` : `${g.save.d.found.length} FOUND`);
-    if (this.built !== g.world.lanes && g.world.roads.length) {                 // one name per district, at the middle of its roads
-      this.built = g.world.lanes; for (const l of this.labels) l.e.remove(); this.labels = []; const sum = new Map<string, [number, number, number]>(); for (const q of g.world.roads) { const s = sum.get(q.district) ?? [0, 0, 0]; s[0] += (q.start.x + q.end.x) / 2; s[1] += (q.start.z + q.end.z) / 2; s[2]++; sum.set(q.district, s); }
-      for (const [d, s] of sum) { const e = el('div', 'dist', DISTRICT[d]?.name.toUpperCase() ?? d); e.style.setProperty('--c', DISTRICT[d]?.neon ?? '#fff'); this.box.append(e); this.labels.push({ e, at: { x: s[0] / s[2], y: 0, z: s[1] / s[2] } }); }
+    if (this.built !== g.world.lanes && g.world.lanes.length) {                 // one name per region, in the middle of its streets
+      this.built = g.world.lanes; for (const l of this.labels) l.e.remove(); this.labels = []; const sum = new Map<string, [number, number, number]>();
+      for (const l of g.world.lanes) { const p = l.pts[l.pts.length >> 1], id = REGIONS.find((q) => p.x > AREAS[q].minX && p.x < AREAS[q].maxX && p.z > AREAS[q].minZ && p.z < AREAS[q].maxZ); if (!id) continue; const s = sum.get(id) ?? [0, 0, 0]; s[0] += p.x * l.len; s[1] += p.z * l.len; s[2] += l.len; sum.set(id, s); }
+      for (const [d, s] of sum) { const e = el('div', 'dist', d === 'hill' ? 'RESERVOIR HILL' : DISTRICT[d].name.toUpperCase()); e.style.setProperty('--c', DISTRICT[d]?.neon ?? '#a9c4ff'); this.box.append(e); this.labels.push({ e, at: { x: s[0] / s[2], y: 0, z: s[1] / s[2] } }); }
     }
     this.road(g.vehicles.player.pos);
   }
   private tap(cx: number, cy: number): void {
-    const r = this.box.getBoundingClientRect(), k = this.map.scaleNow(), x = (this.p.x = (cx - r.left - r.width / 2) / k + this.map.cx), z = (this.p.z = (cy - r.top - r.height / 2 - this.map.oy) / k + this.map.cz); let best: Pick | null = null, bd = 24 / k; for (const q of this.map.picks(this.sh.g)) { const d = Math.hypot(q.pos.x - x, q.pos.z - z); if (d < bd) { bd = d; best = q; } }
+    const r = this.box.getBoundingClientRect(), k = this.map.scaleNow(), x = (this.p.x = (cx - r.left - r.width / 2 - this.map.ox) / k + this.map.cx), z = (this.p.z = (cy - r.top - r.height / 2 - this.map.oy) / k + this.map.cz); let best: Pick | null = null, bd = 24 / k; for (const q of this.map.picks(this.sh.g)) { const d = Math.hypot(q.pos.x - x, q.pos.z - z); if (d < bd) { bd = d; best = q; } }
     this.sh.sound('move'); this.map.picked = best; if (best) this.info(best); else this.road(this.p);
   }
   private hop(d: number): void { const L = this.map.picks(this.sh.g); if (!L.length) return; const now = this.map.picked, i = now ? L.findIndex((q) => q.kind === now.kind && q.id === now.id) : -1, n = L[(i + d + L.length + (i < 0 && d < 0 ? 1 : 0)) % L.length]; this.map.picked = n; this.map.go(n.pos, 1.9); this.info(n); this.sh.sound('move'); }
@@ -50,6 +53,6 @@ export class MapScreen implements Screen {
   }
   private road(p: V3): void { const g = this.sh.g, id = g.world.nearestLane(p, 400)?.lane.road ?? '', r = g.world.roads.find((x) => x.id === id), rec = g.save.d.roads[id]; this.set(r?.name ?? 'Off road', r ? DISTRICT[r.district]?.name ?? '' : '', ['BEST TIME', rec?.time ? clock(rec.time, true) : 'NONE YET'], ['BEST DAMAGE', rec?.damage ? commas(rec.damage) : 'NONE YET']); }
   update(dt: number): void {
-    this.map.update(this.sh.g, this.w, this.h, dt); const k = this.map.scaleNow(); for (const l of this.labels) l.e.style.transform = `translate(${((l.at.x - this.map.cx) * k + this.w / 2).toFixed(0)}px,${((l.at.z - this.map.cz) * k + this.h / 2 + this.map.oy).toFixed(0)}px) translate(-50%,-50%)`;
+    this.map.update(this.sh.g, this.w, this.h, dt); const k = this.map.scaleNow(), near = this.map.zoom >= 1.45; if (near !== this.near) { this.near = near; this.box.classList.toggle('near', near); } for (const l of this.labels) l.e.style.transform = `translate(${((l.at.x - this.map.cx) * k + this.w / 2 + this.map.ox).toFixed(0)}px,${((l.at.z - this.map.cz) * k + this.h / 2 + this.map.oy).toFixed(0)}px) translate(-50%,-50%)`;
   }
 }

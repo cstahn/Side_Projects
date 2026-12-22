@@ -24,6 +24,7 @@ const L = {
   ready: ['Detonator is warm. Press the big one.', 'You may press it now. I am not looking.', 'The red button is lonely.'],
   blast: ['Was that necessary? Do it again.', 'There goes my eyebrows. Well done.', 'I will put "gust of wind".', 'That was on the good insurance.'],
   bus: ['The bus is rolling. Buses should not roll.', 'Next stop: upside down.'],
+  sea: ['The sea did not want it either.', 'Returned to sender. Slightly damp.', 'Item refused by the harbour.'],
   wave: ['Oh good, more traffic.', 'Second helping, coming in from the side.', 'They really should look where they are going.'],
   hush: ['Is that it? I shall just close the f...', 'Quiet. Too qui...', 'Well, that seems to be ev...', 'Right. Lids on pens, every...'],
   encore: ['...no. No, it is not over.', '...oh. Oh dear. Here comes another.', '...spoke too soon.', '...is that a lorry?'],
@@ -45,4 +46,4 @@ export const forKind = (k: CrashSite['targets'][number]['kind']): Say => k;
 
 /** Names on the till receipt. */
 export const ITEM: Record<string, string> = { hatch: 'City pods', sedan: 'Sedans', taxi: 'Cabs, meter running', van: 'Parcel vans, late', boxtruck: 'Box trucks', bus: 'Night buses', mixer: 'Cement mixers', tanker: 'Fuel tankers' };
-export const PIECE: [RegExp, string][] = [[/crane/, 'Crane, tower, one'], [/wheel|ferris/, 'Ferris wheel, rolling'], [/cone|ice/, 'Ice cream, enormous'], [/bridge/, 'Bridge, slightly used'], [/tower|water/, 'Water tower, emptied'], [/fuel|depot/, 'Fuel depot, all of it'], [/gantry/, 'Gantry and contents'], [/trestle|rail/, 'Railway, elevated'], [/pier/, 'Pier, part of'], [/./, 'Landmark, one']];
+export const PIECE: [RegExp, string][] = [[/crane/, 'Crane, tower, one'], [/wheel|ferris/, 'Ferris wheel, rolling'], [/cone|ice/, 'Ice cream, enormous'], [/bridge/, 'Bridge, slightly used'], [/tower|water/, 'Water tower, emptied'], [/fuel|depot/, 'Fuel depot, all of it'], [/gantry/, 'Gantry and contents'], [/trestle|rail/, 'Railway, elevated'], [/pier/, 'Pier, part of'], [/boardwalk/, 'Boardwalk, now planks'], [/./, 'Landmark, one']];

@@ -4,6 +4,7 @@ import { Layer } from '../src/core/contracts';
 import { initRapier, Physics } from '../src/physics/physics';
 import { buildMap, type BuiltMap } from '../src/world/world';
 import { ring } from '../src/world/districts/ring';
+import { DISTRICTS } from '../src/world/districts/index';
 import { hill } from '../src/world/districts/hill';
 import { hillData } from '../src/world/districts/hill-data';
 import { DAM, RUNWAY, SPILL } from '../src/world/districts/hill-road';
@@ -46,7 +47,7 @@ describe('driving ring and hill', () => {
   beforeAll(async () => {
     await initRapier(); const ev = new Events(), physics = new Physics(ev), time = { now: 0, real: 0, scale: 1, frame: 0 };
     g = { events: ev, rng: new Rng(3), time, physics, playing: true, paused: false, save: createSave(null as never), sky: { w: { wet: 0, rain: 0, storm: 0, wind: 0 } }, assets: { has: () => false, names: () => [], mesh: () => { throw new Error('no meshes in tests'); } } } as unknown as Game;
-    (g as any).props = createProps(g); (g as any).setpieces = createSetPieces(g); w = new World(g, true, [ring, hill]); (g as any).world = w; (g as any).vehicles = createVehicles(g); (g.vehicles as any).autoReset = false; if (!g.vehicles.player) g.vehicles.setPlayerCar('rivet'); v = g.vehicles.player;
+    (g as any).props = createProps(g); (g as any).setpieces = createSetPieces(g); w = new World(g, true, process.env.ALONE ? [ring, hill] : DISTRICTS); (g as any).world = w; (g as any).vehicles = createVehicles(g); (g.vehicles as any).autoReset = false; if (!g.vehicles.player) g.vehicles.setPlayerCar('rivet'); v = g.vehicles.player;
     const S: any[] = [g.world, g.vehicles, g.props, g.setpieces]; step = (n = 1) => { for (let i = 0; i < n; i++) { for (const q of S) q.fixedUpdate?.(1 / 60); physics.step(1 / 60); for (const q of S) q.postPhysics?.(1 / 60); time.now += 1 / 60; } };
   }, 90_000);
   interface Run { done: boolean; slow: number; top: number; air: number; flipped: boolean; seconds: number; land: V3 | null; low: number; at: string }
@@ -73,7 +74,7 @@ describe('driving ring and hill', () => {
   test('every kicker over the edge ends on the ground below', () => {
     for (const [id, p] of Object.entries(PLAN)) for (const k of p.weak.filter((q) => q.ramp)) { const q = w.graph.segments.find((c) => c.road === id)!, node = q.full[0], t0 = Math.hypot(q.pts[0].x - node.x, q.pts[0].z - node.z), s = k.s - t0, l = slipLine(q.pts, s, k.side, q.halfWidth), run: V3[] = []; for (let d = -130; d < -66; d += 8) { const c = spot(q.pts, Math.max(1, Math.min(lengthOf(q.pts) - 1, s + d * k.side)), k.side * 6); if (!run.length || Math.hypot(c.x - run[run.length - 1].x, c.z - run[run.length - 1].z) > 3) run.push({ x: c.x, y: c.y, z: c.z }); } const E = l[l.length - 1], F = l[l.length - 3], dx = E.x - F.x, dz = E.z - F.z, n = Math.hypot(dx, dz), pts = [...run, ...l.slice(2), { x: E.x + (dx / n) * 160, y: 0, z: E.z + (dz / n) * 160 }]; const r = drive(pts, 34, 56, { limit: 14, boost: true, stopOnLand: true, corner: 60 }); console.log(id, JSON.stringify(r)); expect(r.land, `${id} ${JSON.stringify(r)}`).toBeTruthy(); expect(r.flipped, `${id} ${JSON.stringify(r)}`).toBe(false); }
   });
-  test('dirt tracks and the fire break', () => { for (const q of w.skyway.segments) { if (q.road === 'hill-runway') continue; const l = q.pts.map((p) => ({ x: p.x, y: w.groundY(p.x, p.z), z: p.z })), r = drive(l, 16, 26, { limit: 60, corner: 10 }); expect(r.done, `${q.road} ${JSON.stringify(r)}`).toBe(true); expect(r.flipped, q.road).toBe(false); } });
+  test('dirt tracks and the fire break', () => { const mine = new Set([ring, hill].flatMap((d) => d.skyways!().roads.map((r) => r.id))); for (const q of w.skyway.segments) { if (q.road === 'hill-runway' || !mine.has(q.road)) continue; const l = q.pts.map((p) => ({ x: p.x, y: w.groundY(p.x, p.z), z: p.z })), r = drive(l, 16, 26, { limit: 60, corner: 10 }); expect(r.done, `${q.road} ${JSON.stringify(r)}`).toBe(true); expect(r.flipped, q.road).toBe(false); } });
   test('the dam gate washes the ford clean', () => {
     const pod = g.vehicles.spawn('sedan', 'traffic', { x: 646, y: w.groundY(646, -213) + 0.5, z: -213 }, 0); g.vehicles.place(v, { x: 700, y: 60, z: 40 }, 0, 0, true); step(30); const x0 = pod.pos.x; expect(g.setpieces.list.some((p) => p.id === 'damgate')).toBe(true); expect(g.setpieces.fire('damgate', 1)).toBe(true); step(60 * 9); expect(pod.wrecked).toBe(true); expect(x0 - pod.pos.x, `moved from ${x0.toFixed(0)} to ${pod.pos.x.toFixed(0)},${pod.pos.y.toFixed(0)},${pod.pos.z.toFixed(0)}`).toBeGreaterThan(25); expect(Number.isFinite(pod.pos.y)).toBe(true);
   });

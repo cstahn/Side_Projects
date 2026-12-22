@@ -28,7 +28,7 @@ import { grabPack } from '../render/assets';
 import { Horizon } from './horizon';
 import { Models } from './models';
 import { Terrain } from './terrain';
-import { decodeSteps, mapHashOf } from './bake';
+import { decodeSteps, mapHashOf, roundColliders } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
 import { joinData, type DistrictData } from './districts/data';
 
@@ -56,7 +56,15 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   for (const d of districts) d.land?.(terrain); lap(); yield 0.05; go();
   for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
-  b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
+  clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
+}
+
+/** Where roads of two districts overlap (arms leaving a junction side by side), a lamp post of one can stand in a lane of the other. Out it goes, with its light. */
+function clearLanes(b: WorldBuilder, g: LaneGraph): void {
+  const O = { x: 0, y: 0, z: 0 }, D = { x: 0, y: 0, z: 0 }; for (let i = b.props.length - 1; i >= 0; i--) {
+    const p = b.props[i]; if (!/^(lamp|trafficlight|sign_|billboard)/.test(p.type)) continue; const n = g.nearestLane({ x: p.x, y: p.y, z: p.z }, 3, undefined, true); if (!n || n.dist > n.lane.width / 2) continue; g.laneAt(n.lane, n.s, { pos: O, dir: D }); if (Math.abs(O.y - p.y) > 2) continue;
+    b.props.splice(i, 1); for (const l of p.lights ?? []) { const k = b.lamps.indexOf(l); if (k >= 0) b.lamps.splice(k, 1); }
+  }
 }
 
 export class World implements IWorld {

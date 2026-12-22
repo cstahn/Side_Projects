@@ -5,10 +5,10 @@ import { CHAIN } from './tuning';
 /** Seconds you get to find the next action. Bigger chains are harder to hold. */
 export const chainTime = (mult: number) => Math.max(CHAIN.timeMin, CHAIN.time - CHAIN.timePerStep * Math.max(0, mult - 1));
 /** Multiplier gained by the nth (0-based) action of one kind in one chain. */
-export const varietyStep = (n: number) => CHAIN.repeat[Math.min(n, CHAIN.repeat.length - 1)];
+export const varietyStep = (n: number, kind?: ActionKind) => CHAIN.repeat[Math.min(n, CHAIN.repeat.length - 1)] * (kind === 'chainreaction' ? CHAIN.luckStep : 1);
 
-/** Every step counts fully up to x8, half up to x12, and a fifth beyond: a lucky pile-up must not be worth an evening of good driving. */
-export const softMult = (steps: number) => (steps <= 8 ? steps : steps <= 16 ? 8 + (steps - 8) * 0.5 : 12 + (steps - 16) * 0.2);
+/** Every step counts fully up to x6, half up to x10, and a fifth beyond: a lucky pile-up must not be worth an evening of good driving. */
+export const softMult = (steps: number) => (steps <= 6 ? steps : steps <= 14 ? 6 + (steps - 6) * 0.5 : 10 + (steps - 14) * 0.2);
 
 /** The pot, the multiplier and the clock. Pure maths: no game, no events. */
 export class Chain implements ChainView {
@@ -17,14 +17,16 @@ export class Chain implements ChainView {
   serial = 0;
   /** Seconds the clock still stands still. */
   hold = 0;
-  private steps = 0;
+  private steps = 0; private luck = 0;
   private seen = new Map<ActionKind, number>();
 
+  /** What happened by itself (one thing falls on the next) pays less and less within one chain: the first bang is yours, the fortieth is physics. */
+  fair(kind: ActionKind, points: number): number { if (kind !== 'chainreaction') return points; const p = Math.round(points / (1 + this.luck / CHAIN.luck)); this.luck += p; return p; }
   /** A new action. Returns true if this kind is new to the chain. */
   add(kind: ActionKind, label: string, points: number, extra = 0): boolean {
     const n = this.seen.get(kind) ?? 0;
     this.seen.set(kind, n + 1);
-    this.steps += varietyStep(n) + extra;
+    this.steps += varietyStep(n, kind) + extra;
     this.mult = Math.max(1, Math.round(softMult(this.steps) * 100) / 100);
     this.active = true; this.actions++; this.last = label; this.pot += points;
     this.refill();
@@ -46,7 +48,7 @@ export class Chain implements ChainView {
   }
   worth(share = 1): number { return Math.round(this.pot * this.mult * share); }
   clear(): void {
-    this.active = false; this.pot = 0; this.mult = 1; this.steps = 0; this.timer = 0; this.timerMax = CHAIN.time;
+    this.active = false; this.pot = 0; this.mult = 1; this.steps = this.luck = 0; this.timer = 0; this.timerMax = CHAIN.time;
     this.actions = 0; this.last = ''; this.atRisk = false; this.hold = 0; this.seen.clear(); this.serial++;
   }
 }

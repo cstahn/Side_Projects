@@ -26,8 +26,10 @@ export const BOAT_JUMP = { x: 548, z: 806, l: 15, w: 9, h: 2.7, heading: -Math.P
 export function beachLand(t: Terrain): void {
   const ring = (r: number): P2[] => Array.from({ length: 12 }, (_, i) => [LIGHTHOUSE.x + Math.cos((-i / 12) * Math.PI * 2) * r, LIGHTHOUSE.z + Math.sin((-i / 12) * Math.PI * 2) * r] as P2);
   t.pad(ring(25), 3.4, { blend: 13 }); t.pad(ring(13), 3.8, { blend: 5 });
-  // one material for the whole headland: the land is painted in 4 m cells, so every border between two of them would show as teeth
-  t.surf((x, z) => x > 596 && x < 790 && z > 738 - Math.max(0, x - 640) * 0.35 && z < 880, 'sand', { rect: { minX: 590, maxX: 800, minZ: 680, maxZ: 890 } });
+  // Dunes from the coast road down to the sea, all one material. The land is painted in 4 m cells, so a border between two materials shows as
+  // teeth: this one runs along the middle of the road, where the asphalt covers it.
+  const R: [number, number][] = [[556, 738], [640, 702], [734, 612], [786, 512], [796, 470]], seaSide = (x: number, z: number) => { for (let i = 0; i + 1 < R.length; i++) { const [ax, az] = R[i], [cx, cz] = R[i + 1]; if (x >= ax && x <= cx) return z > az + ((cz - az) * (x - ax)) / (cx - ax); } return x > R[R.length - 1][0] && z > R[R.length - 1][1]; };
+  t.surf((x, z) => seaSide(x, z) && z < shoreZ(x) + 40, 'sand', { rect: { minX: 556, maxX: 1000, minZ: 470, maxZ: 930 } });
   t.path([V(640, 4.2, 718), V(656, 3.7, 742), V(676, 3.4, 770), V(696, 3.5, 792), V(706, 3.8, 802)], 5, { blend: 14 }); t.path([V(596, 0.1, 806), V(640, 0.6, 800), V(676, 2.2, 798), V(698, 3.6, 800)], 5, { blend: 12 });
 }
 
@@ -118,6 +120,8 @@ function streets(b: WorldBuilder, g: LaneGraph, r: Rng): void {
       if (wide && side > 0) curbside(s, side, 21, 5.6, (x, z, h, q) => { if (inTown(x, z) && open(x, z) && z < 775) at(['palm', 'bench', 'fruit_stall', 'palm', 'table_umbrella', 'noodle_stall', 'palm', 'kiosk'][Math.round(q / 21) % 8], x, z, h, q); }, 16, 10);
     }
   }
+  // roads outside the town have no kerbs: low posts with a light strip mark their edges, warm on the right, cool on the left
+  for (const s of g.segments) if (MINE.has(s.road) && !s.road.startsWith('cp') && s.road !== 'cgate') for (const side of [1, -1] as const) curbside(s, side, 15, 0.9, (x, z, h, q) => { if (x > X0 - 3 && x < X1 + 3 && z > 533) return; const y = along(s.pts, q).p.y; b.chunkAt(x, z); b.beam(x, y - 0.6, z, x, y + 0.85, z, 0.16, Sweet.white); b.box(x, y + 0.6, z, 0.2, 0.2, 0.2, side > 0 ? Neo.bulb : Neo.cream); void h; }, 7, 5);
   for (const j of g.junctions) if (j.signal >= 0 && j.node.startsWith('c')) for (const a of j.arms) { if (!a.lanesIn.length) continue; const rx = a.left.x - a.pos.x, rz = a.left.z - a.pos.z, l = Math.hypot(rx, rz), x = a.left.x + (rx / l) * 0.9 - a.dir.x * 0.2, z = a.left.z + (rz / l) * 0.9 - a.dir.z * 0.2; if (b.isClear(x, z)) put(b, 'trafficlight', x, z, Math.atan2(-a.dir.x, -a.dir.z)); }
   // the racing line: something loose on the inside of every fast corner
   const T = (t: string, x: number, z: number, h = 0) => put(b, t, x, z, h); line(b, 'cone', 52.6, 716, 52.6, 736, 3, 0, { y: SEA_FRONT }); line(b, 'cone', 296, 766, 330, 766, 4, 0, { y: SEA_FRONT }); line(b, 'cone', -150, 757.5, -178, 754, 4, 0, { y: SEA_FRONT });

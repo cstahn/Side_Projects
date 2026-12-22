@@ -104,7 +104,7 @@ export function depot(b: WorldBuilder, kit: Kit): void {
   // lorry park and office
   kit.tower(rect(-592, 600, -566, 618), { skin: 'office', h: 12, fronts: [], ground: 'plain', roof: 'plant', neon: 'red', col: 0x6a6460, col2: 0x7a3a2c, lit: 0.5 }); kit.billboard(-690 + 1.4, Y + 5.5, 560, Math.PI / 2, 14, 7, Pics.billboards[5], { legs: 6.4 });
   for (const [x, z, k] of [[-680, 620, 1], [-664, 626, 4], [-640, 620, 2]] as const) container(b, x, Y, z, 0.1 * k, k); for (const [t, x, z, h] of [['crate', -650, 604, 0.2], ['crate', -648.6, 604.4, 0], ['pallet', -652, 600, 0], ['forklift', -640, 600, 2], ['portable_toilet', -598, 596, 0], ['dumpster', -562, 604, -1.57], ['container_small', -620, 630, 0.2], ['tyre_stack', -612, 580, 0], ['tyre_stack', -611, 581, 0]] as const) T(t, x, z, h);
-  line(b, 'fence_chain', -688.6, 492, -688.6, 508, 3.15, Math.PI / 2); line(b, 'fence_chain', -688.6, 574, -688.6, 636, 3.15, Math.PI / 2, { skip: (i) => i % 8 > 2 }); line(b, 'fence_chain', -676, 638.4, -572, 638.4, 3.15, Math.PI, { skip: (i) => i % 9 > 2 }); line(b, 'fence_chain', -656, 451.6, -566, 451.6, 3.15, 0, { skip: (i) => i % 10 > 2 }); mast(b, -604, 566); mast(b, -656, 588);
+  line(b, 'fence_chain', -688.6, 492, -688.6, 508, 3.15, Math.PI / 2); line(b, 'fence_chain', -688.6, 590, -688.6, 636, 3.15, Math.PI / 2, { skip: (i) => i % 8 > 2 }); line(b, 'fence_chain', -676, 638.4, -572, 638.4, 3.15, Math.PI, { skip: (i) => i % 9 > 2 }); line(b, 'fence_chain', -656, 451.6, -566, 451.6, 3.15, 0, { skip: (i) => i % 10 > 2 }); mast(b, -604, 566); mast(b, -656, 588);
   for (const x of [-600, -650]) b.sign(x + 2, 451.2, x - 2, 451.2, Y + 0.7, Y + 2.7, withMat(Screen.poster, { glow: 0.2 }), Pics.posters[2]);
 }
 

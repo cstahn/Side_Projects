@@ -163,7 +163,7 @@ def stack(i):
     return f
 def rubble(m):
     rn = random.Random(5); br = S('#8a4a3c', MATTE, .08, col2='#5a3a3a', layer=LI('brick'))
-    for i in range(11): a = rn.uniform(0, 6.28); r = 3.4*math.sqrt(rn.random()); s = rn.uniform(.4, 1.1); m.at(r*math.cos(a), rn.uniform(-.1, .5)*(1-r/4), r*math.sin(a), rn.uniform(-.5, .5), a, rn.uniform(-.5, .5)); m.box(s*1.4, s*.7, s, br); m.pop()
+    for i in range(8): a = rn.uniform(0, 6.28); r = 3.4*math.sqrt(rn.random()); s = rn.uniform(.4, 1.1); m.at(r*math.cos(a), rn.uniform(-.1, .5)*(1-r/4), r*math.sin(a), rn.uniform(-.5, .5), a, rn.uniform(-.5, .5)); m.box(s*1.4, s*.7, s, br); m.pop()
 
 # ------------------------------------------------------------------ roadside giants
 def lizard(m):

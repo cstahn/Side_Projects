@@ -54,7 +54,7 @@ export function stacks(b: WorldBuilder, x0: number, z0: number, H: readonly (rea
     for (let k = 0; k < n; k++) {
       const y = Y + k * BOX.h, y1 = y + BOX.h - 0.05, ao = k ? 0.85 : 0.45, a = C(c, q, k, 0), d = C(c, q, k, 1), j = ((a % 5) - 2) * 0.07; // nobody stacks perfectly
       if (h(c, q + 1) <= k) b.wall(x - L + j, z + W, x + L + j, z + W, y, y1, boxSide(d), 0, ao); if (h(c, q - 1) <= k) b.wall(x + L + j, z - W, x - L + j, z - W, y, y1, boxSide(a), 0, ao);
-      for (const s of [-1, 1]) if (h(c + s, q) <= k) for (const [za, zb, id] of [[z - W, z - 0.05, a], [z + 0.05, z + W, d]] as const) { const X = x + s * L + j; s > 0 ? b.wall(X, zb, X, za, y, y1, boxEnd(id), 0, ao) : b.wall(X, za, X, zb, y, y1, boxEnd(id), 0, ao); if (k < 2) b.at(X, y, (za + zb) / 2, (s * -Math.PI) / 2, () => doors(b, 0)); }
+      for (const s of [-1, 1]) if (h(c + s, q) <= k) for (const [za, zb, id] of [[z - W, z - 0.05, a], [z + 0.05, z + W, d]] as const) { const X = x + s * L + j; s > 0 ? b.wall(X, zb, X, za, y, y1, boxEnd(id), 0, ao) : b.wall(X, za, X, zb, y, y1, boxEnd(id), 0, ao); if (k < 1) b.at(X, y, (za + zb) / 2, (s * -Math.PI) / 2, () => doors(b, 0)); }
     }
     const t = Y + n * BOX.h - 0.05; for (const [za, zb, id] of [[z - W, z - 0.05, C(c, q, n - 1, 0)], [z + 0.05, z + W, C(c, q, n - 1, 1)]] as const) b.quad({ x: x - L, y: t, z: zb }, { x: x + L, y: t, z: zb }, { x: x + L, y: t, z: za }, { x: x - L, y: t, z: za }, boxEnd(id), 0, 0, 5, 1);
   }
@@ -84,7 +84,7 @@ export function maze(b: WorldBuilder, kit: Kit, r: Rng): void {
 }
 /** Tall light mast with a ring of cold floodlights. */
 export function mast(b: WorldBuilder, x: number, z: number, o: { h?: number; k?: number; color?: number } = {}): void {
-  const h = o.h ?? 23; b.model('rw_mast', x, Y, z, 0, { scale: h / 23 }); b.at(x, 0, z, 0, () => b.solid(0, Y + 4, 0, 0.45, 4, 0.45, 'wall')); b.lamp({ x, y: Y + h, z, color: o.color ?? FLOODLIGHT, intensity: 1.75 * (o.k ?? 1), radius: 46, halo: 5 });
+  const h = o.h ?? 23; b.chunkAt(x, z); b.at(x, Y, z, 0, () => { b.box(0, 0, 0, 1.5, 0.6, 1.5, RW.quay, { aoBase: 0.6 }); b.cyl(0, 0.6, 0, 0.34, h - 0.6, Look.metal, { seg: 6, r2: 0.17, cap: false }); b.box(0, 0.6, 0, 0.8, 1, 0.8, Look.hazard, { skipTop: true }); for (const q of [0, Math.PI / 2]) b.at(0, h - 0.2, 0, q, () => { b.box(0, 0.22, 0, 3.6, 0.16, 0.3, Look.metalDark, { bottom: true }); for (const e of [-1.5, 1.5]) b.box(e, -0.05, 0, 0.85, 0.3, 0.6, RW.flood, { bottom: true }); }); }); b.at(x, 0, z, 0, () => b.solid(0, Y + 4, 0, 0.45, 4, 0.45, 'wall')); b.lamp({ x, y: Y + h, z, color: o.color ?? FLOODLIGHT, intensity: 1.75 * (o.k ?? 1), radius: 46, halo: 5 });
 }
 
 // ================================================================== sheds
@@ -130,6 +130,11 @@ export function warehouses(b: WorldBuilder, kit: Kit, r: Rng): void {
 }
 
 // ================================================================== rail yard
+export function bollard(b: WorldBuilder, x: number, z: number): void { b.chunkAt(x, z); b.cyl(x, Y, z, 0.42, 0.6, Look.black, { seg: 6, r2: 0.32, cap: false }); b.cyl(x, Y + 0.6, z, 0.54, 0.24, Look.black, { seg: 6, r2: 0.42 }); }
+/** An empty flat wagon, long side along X: drawn in place, so it costs no model of its own. */
+export function flatWagon(b: WorldBuilder, x: number, z: number, heading: number): void {
+  b.chunkAt(x, z); b.at(x, Y, z, heading, () => { b.box(0, 0.95, 0, 12.8, 0.34, 2.6, Look.metalDark, { bottom: true, top: Look.wood }); for (const s of [-1, 1]) b.box(s * 4.4, 0.05, 0, 3, 0.9, 1.9, Look.black, { skipTop: true }); b.det(() => { for (const s of [-1, 1]) for (const q of [-1, 1]) b.box(s * 6.2, 1.2, q * 1.36, 0.12, 1, 0.12, Look.metal); }); });
+}
 export function railYard(b: WorldBuilder, r: Rng): void {
   const x0 = -848, x1 = -713, rail = mat(0x9aa0a8, { gloss: 0.7, variant: 'road' }), wood = withMat(Look.wood, { col: 0x3a2e26, variant: 'road' });
   for (const z of [16, 28, 40, 66]) {
@@ -139,7 +144,7 @@ export function railYard(b: WorldBuilder, r: Rng): void {
   }
   // wagons with gaps that make one fast diagonal and two slow ones
   const W: [string, number, number, number?][] = [['tank', -834, 16], ['tank', -819, 16], ['flat', -770, 16, 1], ['hopper', -755, 16], ['flat', -740, 16, 3], ['hopper', -826, 28], ['flat', -786, 28, 5], ['tank', -742, 28], ['tank', -727, 28], ['flat', -834, 40, 2], ['hopper', -802, 40], ['hopper', -787, 40], ['flat', -748, 40, 6], ['hopper', -780, 66], ['flat', -765, 66, 4], ['tank', -735, 66]];
-  for (const [t, x, z, k] of W) { b.model(`rw_wagon_${t}`, x, Y, z, 0, { tint: r.pick([0x8a3a24, 0x2c6a68, 0x9a6a24, 0x4a5a6a]) }); b.at(x, 0, z, 0, () => b.solid(0, Y + 1.7, 0, 6.9, 1.7, 1.45, 'metal')); if (k !== undefined) container(b, x, Y + 1.25, z, 0, k); }
+  for (const [t, x, z, k] of W) { const paint = r.pick([0x8a3a24, 0x2c6a68, 0x9a6a24, 0x4a5a6a]); if (t === 'flat') flatWagon(b, x, z, 0); else b.model(`rw_wagon_${t}`, x, Y, z, 0, { tint: paint }); b.at(x, 0, z, 0, () => b.solid(0, Y + 1.7, 0, 6.9, 1.7, 1.45, 'metal')); if (k !== undefined) container(b, x, Y + 1.25, z, 0, k); }
   for (const [t, x, z, h] of [['barrel', -800, 16, 0], ['barrel', -798.6, 16.4, 0], ['crate', -794, 26, 0.3], ['crate', -768, 30, 0.1], ['pallet', -766, 40.5, 0.3], ['generator', -812, 34, 0.5], ['pipe_stack', -806, 60, 1.2], ['pipe_stack', -801, 60.5, 1.3], ['fence_wood', -711.4, 52, Math.PI / 2], ['fence_wood', -711.4, 54.8, Math.PI / 2], ['forklift', -790, 55, 0.8], ['tyre_stack', -760, 56, 0], ['container_small', -725, 50, 0.3], ['container_small', -838, 56, 1.2], ['portable_toilet', -846, 76, Math.PI / 2]] as const) put(b, t, x, z, h);
   mast(b, -812, 48); mast(b, -752, 53); mast(b, -780, 84); for (const x of [-840, -724]) line(b, 'fence_chain', x, 86, x + 6, 86, 3.1, 0);
 }
@@ -166,7 +171,7 @@ function shop(b: WorldBuilder, kit: Kit, x: number, z: number, heading: number, 
     // lit inside: back wall with a glowing shelf, warm ceiling strip, counter
     b.wall(L - 0.1, W - 0.12, -L + 0.1, W - 0.12, 0, H, mat(0x9a7a58, { layer: 16, m: 3, col2: 0x6a4a34 }), 0, 0.5, 1); b.wall(L - 0.3, W - 0.16, -L + 0.3, W - 0.16, 1.9, 2.5, mat(0xffc98a, { kind: 7, glow: 0.12 })); b.box(0, 2.45, -0.4, L * 1.7, 0.1, 0.25, Tube.warm, { bottom: true });
     b.box(0, 0, -W + 0.1, L * 2 - 0.3, 1.0, 0.7, withMat(Look.wood, { col: 0x6a4a34 }), { aoBase: 0.5 }); b.box(0, 1, -W + 0.05, L * 2 - 0.1, 0.1, 0.95, Look.metal);
-    b.det(() => { for (let i = 0; i < 14; i++) { const q = -L + 0.8 + i * 0.8; b.box(q, 1.1, W - 0.4 - (i % 3) * 0.1, 0.5, 0.25 + ((i * 7) % 4) * 0.12, 0.3, mat([0xc84a2a, 0xd8a03a, 0x3a8a7a, 0x8a5a9a, 0xd8d0b8][(i + k) % 5])); b.box(q, 1.1, -W + 0.1, 0.3, 0.2, 0.3, mat([0xd8a03a, 0xc84a2a, 0x4aa06a][(i + k) % 3])); } });
+    b.det(() => { for (let i = 0; i < 9; i++) { const q = -L + 1 + i * 1.25; b.box(q, 1.1, W - 0.4 - (i % 3) * 0.1, 0.8, 0.3 + ((i * 7) % 4) * 0.12, 0.3, mat([0xc84a2a, 0xd8a03a, 0x3a8a7a, 0x8a5a9a, 0xd8d0b8][(i + k) % 5])); b.box(q, 1.1, -W + 0.1, 0.55, 0.26, 0.4, mat([0xd8a03a, 0xc84a2a, 0x4aa06a][(i + k) % 3])); } });
     kit.awning(L - 0.1, -L + 0.1, 2.75, 1.9 + W, LIVERY[(k + 3) % LIVERY.length][0]);
     const y = H + 0.45, s = Math.min(1.05, 9.4 / (name.length * 0.9)); b.box(0, y - 0.25, -W + 0.1, Math.min(11, name.length * s * 0.95 + 1), s + 0.5, 0.2, Look.metalDark, { bottom: true }); words(b, name, 0, y, -W - 0.05, 0, s, t, { thick: 0.09 });
     b.lamp({ x: 0, y: 2.5, z: -2.6, color: 0xffc27a, intensity: 0.85, radius: 9.5, halo: 0 }); b.lamp({ x: 0, y: y + 0.4, z: -2, color: t.col, intensity: 0.35, radius: 8, halo: 0 });
@@ -221,7 +226,7 @@ export function freighter(b: WorldBuilder, kit: Kit): void {
     s < 0 ? b.quad(B, A, D, C, m, 0, 0.02, 4, 0.48) : b.quad(A, B, C, D, m, 0, 0.02, 4, 0.48); b.hull([A, B, C, D].flatMap((p) => [p, { x: p.x, y: p.y - (p.y > 2 ? 0.8 : 0.5), z: p.z }]), 'metal');
     for (const x of [x0, x1]) { b.beam(x, Y + 0.4, zq, x, dk + 0.4, zs, 0.45, Look.hazard, 0.7); b.at(x, (Y + dk) / 2, zm, s < 0 ? Math.PI : 0, () => b.solid(0, 0.5, 0, 0.22, 0.5, L / 2, 'wall'), Math.atan2(up, L)); }
     b.ground(rect(x0, Math.min(zq, zs), x1, Math.max(zq, zs)), (_x, z) => Y + (up * Math.abs(z - zq)) / L, true); b.det(() => { for (let k = 2; k < L; k += 3.2) { const y = Y + 0.05 + (up * k) / L, z = zq - s * k; b.quad({ x: x0 + 1, y, z: z + 0.1 }, { x: x1 - 1, y, z: z + 0.1 }, { x: x1 - 1, y, z: z - 0.1 }, { x: x0 + 1, y, z: z - 0.1 }, withMat(Look.metalDark, { variant: 'road' })); } });
-    for (const x of [-760, -735, -660]) { b.beam(x, 0, zc + s * 13, x + 4, Y + 0.6, zc + s * 32.6, 0.16, mat(0x9a8a6a)); b.model('rw_bollard', x + 4, Y, zc + s * 33, 0); }
+    for (const x of [-760, -735, -660]) { b.beam(x, 0, zc + s * 13, x + 4, Y + 0.6, zc + s * 32.6, 0.16, mat(0x9a8a6a)); bollard(b, x + 4, zc + s * 33); }
   }
   b.ground(rect(S.hold0, S.z0, S.hold1, S.z1), dk, true);
   for (const [t, x, z, h] of [['crate', -706, 196, 0.2], ['crate', -704.6, 196.2, 0.5], ['crate', -705.4, 197.6, 0.1], ['pallet', -694, 204, 0.3], ['pallet', -696, 206, 0.1], ['barrel', -714, 192, 0], ['barrel', -715.3, 192.4, 0], ['forklift', -686, 194, 2], ['container_small', -722, 206, 0.2], ['container_small', -680, 208, -0.3], ['crate', -730, 196, 0.4], ['crate', -731.4, 196.4, 0], ['generator', -738, 204, 0.6], ['tyre_stack', -676, 193, 0], ['tyre_stack', -675, 194, 0], ['pipe_stack', -724, 193, 1.57]] as const) put(b, t, x, z, h, { y: dk });
@@ -242,7 +247,7 @@ export function boxShip(b: WorldBuilder, kit: Kit): void {
 export function quayside(b: WorldBuilder, r: Rng): void {
   for (const z of STS.z) { b.model('rw_sts', STS.x, Y, z, 0); stsSolids(b, z); stsLamps(b, z); }
   for (const [x, z] of [[-803.4, -76], [-754.4, -160]] as const) { b.model('rw_rtg', x, Y, z, 0); b.lamp({ x, y: 25, z, color: Neon.red, intensity: 0.05, radius: 1, halo: 4, mode: 'blink', phase: r.next() }); b.lamp({ x, y: 18, z, color: FLOODLIGHT, intensity: 0.8, radius: 20, halo: 2.4 }); }
-  for (const z of [-205, -180, -120, -66, -10, 64, 90, 140, 250, 320, 380, 470, 540, 610, 680]) b.model('rw_bollard', -896.4, Y, z, 0);
+  for (const z of [-205, -180, -120, -66, -10, 64, 120, 140, 250, 320, 470, 540, 570, 680]) bollard(b, -896.4, z);
   for (const [t, x, z, h] of [['container_small', -838, 132, 0.1], ['container_small', -834, 135, 0.4], ['crate', -820, 140, 0], ['crate', -818.6, 140.3, 0.3], ['crate', -819.4, 138.8, 0.6], ['barrel', -806, 146, 0], ['barrel', -804.7, 146.4, 0], ['barrel', -805.2, 147.7, 0], ['generator', -780, 134, 0.4], ['pipe_stack', -768, 146, 0.8], ['pipe_stack', -764, 146.5, 0.7], ['forklift', -752, 134, 1.8], ['pallet', -740, 138, 0], ['pallet', -738, 138.6, 0.4], ['tyre_stack', -728, 148, 0], ['tyre_stack', -727, 149, 0], ['crate', -670, 134, 0.2], ['crate', -668.6, 134.2, 0], ['forklift', -655, 142, -0.6], ['container_small', -640, 136, 0.2], ['barrel', -628, 146, 0], ['barrel', -626.6, 146, 0], ['pallet', -612, 136, 0.4], ['portable_toilet', -596, 120, 0], ['sign_arrow', -716, 150, Math.PI], ['sign_arrow', -684, 150, Math.PI], ['sign_arrow', -716, 250, 0], ['sign_arrow', -684, 250, 0]] as const) put(b, t, x, z, h);
   line(b, 'cone', -711, 122, -709, 150, 9, 0); line(b, 'cone', -689, 122, -691, 150, 9, 0); line(b, 'cone', -711, 278, -709, 250, 9, 0); line(b, 'cone', -689, 278, -691, 250, 9, 0);
   for (const [x, z] of [[-812, 130], [-722, 124], [-634, 130], [-586, 150], [-822, 268], [-722, 276], [-634, 268], [-584, 250]]) mast(b, x, z);

@@ -16,10 +16,10 @@ export type P2 = readonly [number, number];
 export type VariantId = 'world' | 'road' | 'terrain';
 const VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
 export const CHUNK = 160;
-/** From these distances on, shapes are left out that would cover less than 16, 32, 48 pixels or be thinner than 0.6 of one (glowing ones stay longer). */
+/** From these distances on, shapes are left out that would cover less than about 20, 40, 66 pixels or be thinner than 0.6 of one (glowing ones stay much longer, or neon letters would lose their short strokes). */
 export const SIZE_AT = [60, 120, 220] as const;
 /** Is a shape with this surface and this length worth drawing from d metres away? One pixel is about d / 600 metres wide. */
-export const worth = (area: number, length: number, d: number, glows = false): boolean => { const p = d / 600, k = glows ? 5 : 1; return area * k >= Math.min(48, d * 0.27) * p * p && area * k >= 0.6 * p * length; };
+export const worth = (area: number, length: number, d: number, glows = false): boolean => { const p = d / 600, k = glows ? 18 : 1; return area * k >= Math.min(66, d * 0.36) * p * p && area * k >= 0.6 * p * length; };
 /** Beyond a few hundred metres everything in a square this big is drawn as one silhouette. */
 export const FAR_TILE = 480;
 

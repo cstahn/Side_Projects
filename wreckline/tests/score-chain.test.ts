@@ -7,12 +7,12 @@ import { Rng } from '../src/core/rng';
 import { car, drive, fake } from './score-fake';
 
 describe('chain maths', () => {
-  test('a new kind adds 1, repeats add 0.5, 0.25, then 0.1', () => {
-    expect([0, 1, 2, 3, 9].map(varietyStep)).toEqual([1, 0.5, 0.25, 0.1, 0.1]);
+  test('a new kind adds 1, repeats add 0.4, 0.15, then 0.05; chain reactions half of that', () => {
+    expect([0, 1, 2, 3, 9].map((n) => varietyStep(n))).toEqual([1, 0.4, 0.15, 0.05, 0.05]); expect(varietyStep(0, 'chainreaction')).toBe(0.5);
     const c = new Chain(), m: number[] = [];
     for (let i = 0; i < 5; i++) { c.add('smash', 'X', 10); m.push(c.mult); }
-    expect(m).toEqual([1, 1.5, 1.75, 1.85, 1.95]);
-    c.add('drift', 'D', 10); expect(c.mult).toBeCloseTo(2.95, 5); expect(c.pot).toBe(60); expect(c.actions).toBe(6);
+    expect(m).toEqual([1, 1.4, 1.55, 1.6, 1.65]);
+    c.add('drift', 'D', 10); expect(c.mult).toBeCloseTo(2.65, 5); expect(c.pot).toBe(60); expect(c.actions).toBe(6);
   });
   test('variety beats repetition', () => {
     const same = new Chain(), mix = new Chain();

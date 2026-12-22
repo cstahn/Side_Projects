@@ -51,7 +51,9 @@ export class Race implements Rules {
       for (let s = Math.max(0, n.s - 42); s < Math.min(e.len, n.s + 42); s += 11) { nav.pointAt(e, s, a); const h = nav.headingAt(e, s); d.x = -Math.sin(h); d.z = -Math.cos(h); for (let k = 0; k <= lanes; k++) { const side = -e.half + 0.8 + ((e.half * 2 - 1.6) * k) / lanes; o.x = a.x - d.z * side; o.y = a.y + 0.75; o.z = a.z + d.x * side; const r = g.physics.ray(o, d, 11.5, Layer.SETPIECE); if (!r) continue; hit[k] = true; if (out && out.length < 40) out.push({ x: r.point.x, z: r.point.z, r: 1.2, t: 1e9 }); } }
       let run = 0, free = 0; for (const x of hit) { run = x ? 0 : run + 1; free = Math.max(free, run); } if (free * 2.1 < 4.4) shut.push(e.id);
     }
-    if (shut.length) { nav.close(shut); if (!this.e.race?.breaker) this.m.say('route', 'hot', 1); }
+    if (!shut.length) return; nav.close(shut); // never cut the race in half: then it is only wreckage, and there is a way past it somewhere
+    const C = this.open!.cps, free = { cut: () => 1 }, ok = C.every((c, i) => { const b = C[(i + 1) % C.length], s = c.goal.spots.find((q) => nav.open(q.edge)); return (i === C.length - 1 && this.open!.need <= C.length) || (!!s && c.goal !== b.goal && !!nav.find(s, b.goal, free, 0)); });
+    if (!ok) nav.reopen(shut); else if (!this.e.race?.breaker) this.m.say('route', 'hot', 1);
   }
   private get mine(): boolean { return this.m.live && this.m.event.mode === 'race' && !!this.open; }
 

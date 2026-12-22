@@ -31,7 +31,7 @@ const G = Pics.guide, guide: Record<string, readonly [number, number, number, nu
 export const PLAN: Record<string, Plan> = {
   'ring-dockview': { weak: [{ s: 262, w: 18, side: 1 }], open: [[150, 178]], works: [{ s: 96, side: -1 }], signs: [{ s: 282, ahead: ['REDROCK'], back: ['RUSTWATER'] }], neon: 'green' },
   'ring-north': { weak: [{ s: 292, w: 20, side: 1, ramp: true }], open: [[120, 145], [230, 258]], works: [{ s: 300, side: -1 }], signs: [{ s: 90, ahead: ['GLASSHOUSE'], back: ['RUSTWATER'] }, { s: 210, ahead: ['GLASSHOUSE', 'REDROCK'], back: ['KEEP UP'] }], neon: 'cyan' },
-  'ring-skyline': { weak: [{ s: 112, w: 20, side: 1, ramp: true }, { s: 234, w: 20, side: -1, ramp: true }], open: [[318, 346]], works: [{ s: 236, side: 1 }], signs: [{ s: 372, ahead: ['HILL ROAD', 'GLASSHOUSE'], back: ['REDROCK'] }], neon: 'magenta' },
+  'ring-skyline': { weak: [{ s: 112, w: 20, side: 1, ramp: true }], open: [[318, 346]], works: [{ s: 236, side: 1 }], signs: [{ s: 372, ahead: ['HILL ROAD', 'GLASSHOUSE'], back: ['REDROCK'] }], neon: 'magenta' },
   'ring-eastbank': { weak: [{ s: 196, w: 20, side: 1, ramp: true }], open: [[96, 124]], works: [{ s: 250, side: -1 }], signs: [{ s: 40, ahead: ['DOWN WE GO'], back: ['REDROCK'] }, { s: 318, ahead: ['HILL ROAD', 'CANDY'], back: ['GLASSHOUSE'] }], neon: 'cyan' },
   'ring-hillcut': { tunnel: [44, 224], weak: [], open: [[232, 256]], works: [{ s: 285, side: 1 }], signs: [{ s: 300, ahead: ['CANDY'], back: ['LIGHTS ON'] }], neon: 'sodium' },
   'ring-south': { weak: [{ s: 244, w: 20, side: 1, ramp: true }, { s: 170, w: 16, side: -1 }], open: [[110, 138], [300, 328]], works: [{ s: 330, side: -1 }], signs: [{ s: 98, ahead: ['CANDY', 'GLASSHOUSE'], back: ['HILL ROAD'] }, { s: 366, ahead: ['GLASSHOUSE'], back: ['MIND THE GAP'] }], neon: 'magenta' },
@@ -84,7 +84,7 @@ function buildLeg(b: WorldBuilder, kit: Kit, g: LaneGraph, s: RoadSegment, leg: 
   for (const [a, z] of raised) {
     const line = piece(pts, a, z, 8), cut = (side: 1 | -1) => breaks(side).map(([p, q]): Range => [p - a, q - a]);
     deck(b, { pts: line, halfWidth: hw, ground: b.groundY, thick: 1.5, columns: 36, neon: Tube[P.neon], gapsL: cut(-1), gapsR: cut(1), paint: false, keep: (x, zz) => tracks().some((t) => t.pts.some((p) => Math.hypot(p.x - x, p.z - zz) < 11)) || busy(g, s.road, x, zz) });
-    for (let q = 18; q < z - a - 6; q += 36) { const c = spot(line, q); b.lamp({ x: c.x, y: c.y - 2.6, z: c.z, color: Tube[P.neon].col, intensity: 0.8, radius: 20, halo: 0 }); } // light under the bridge
+    // no lamps under the bridge: the light map has one layer, they would light the road on top
   }
   motorwayPaint(b, pts, leg);
   if (P.tunnel) tunnel(b, kit, pts, P.tunnel, hw);

@@ -9,7 +9,7 @@ import { offsetLine, type Junction, type LaneGraph, type RoadSegment } from '../
 import { curbside, decal, lengthOf, paveRoads } from '../roads';
 import { put } from './furniture';
 import { Look, Marks, Neon, Tube } from './looks';
-import { BRIDGE, CANAL, canalPoly, DOCK, DOCK_X, dockPoly, dockY, EDGE, FLOOR, rampY, SEA, Y } from './rustwater-layout';
+import { BAY, bays, BRIDGE, CANAL, canalPoly, DOCK, DOCK_X, dockPoly, dockY, EDGE, FLOOR, rampY, SEA, Y } from './rustwater-layout';
 
 // ------------------------------------------------------------------ looks of this district
 export const RW = {
@@ -66,8 +66,8 @@ export const roadShapes = (v: Own): P2[][] => [...v.segments.map((s) => [...offs
 
 // ------------------------------------------------------------------ the floor
 export function buildGround(b: WorldBuilder, g: LaneGraph, r: Rng): Own {
-  const v = ownRoads(g), roads = roadShapes(v), wet = [canalPoly, dockPoly];
-  b.ground(FLOOR, Y); b.ground(canalPoly, SEA, true); b.ground(box(DOCK.x0, DOCK.lane, DOCK.x1, DOCK.z1), DOCK.floor, true); b.ground(box(DOCK.x0, DOCK.z0, DOCK.x1, DOCK.lane), (x) => dockY(x), true);
+  const v = ownRoads(g), roads = roadShapes(v), wet = [canalPoly, dockPoly, ...bays];
+  b.ground(FLOOR, Y); b.ground(canalPoly, SEA, true); for (const p of bays) b.ground(p, SEA, true); b.ground(box(DOCK.x0, DOCK.lane, DOCK.x1, DOCK.z1), DOCK.floor, true); b.ground(box(DOCK.x0, DOCK.z0, DOCK.x1, DOCK.lane), (x) => dockY(x), true);
   for (const s of [0, 1]) b.ground(box(BRIDGE.x - 7, s ? BRIDGE.hinge1 : BRIDGE.foot0, BRIDGE.x + 7, s ? BRIDGE.foot1 : BRIDGE.hinge0), (_x, z) => rampY(s ? BRIDGE.foot1 - z : z - BRIDGE.foot0), true);
   { const mine = new Set(v.segments.map((s) => s.road)); paveRoads(b, g, { rnd: () => r.next(), only: (id) => mine.has(id), node: ours }); }
   // zones of different floor, then the apron around them
@@ -77,7 +77,7 @@ export function buildGround(b: WorldBuilder, g: LaneGraph, r: Rng): Own {
   ];
   zones.forEach(([m, p], i) => carpet(b, m, Y, [p], [...roads, ...wet, ...zones.slice(0, i).map((q) => q[1])])); carpet(b, RW.apron, Y, [FLOOR], [...roads, ...wet, ...zones.map((q) => q[1])]);
   // one thick slab per trapezoid
-  for (const t of carve([FLOOR], [canalPoly, dockPoly], { minX: -1000, maxX: -300, minZ: -400, maxZ: 900 })) b.solidPoly(t, -4, Y, 'concrete');
+  for (const t of carve([FLOOR], [canalPoly, dockPoly, ...bays], { minX: -1000, maxX: -300, minZ: -400, maxZ: 900 })) b.solidPoly(t, -4, Y, 'concrete');
   edges(b, v); quays(b); lamps(b, v); return v;
 }
 /** Pale concrete strips along the asphalt, so the road reads even where the yard next to it is just as flat. */
@@ -112,7 +112,8 @@ export function quayEdge(b: WorldBuilder, pts: readonly P2[], o: { rail?: boolea
 function quays(b: WorldBuilder): void {
   const E = EDGE, C = CANAL, x1 = C.x1, gangN: [number, number][] = [[x1 - -688, x1 - -712]], gangS: [number, number][] = [[-712 - E, -688 - E]];
   // walking with the water on the left: north along the west quay, so the sea is at -X
-  quayEdge(b, [[E, C.z0], [E, -225]], { phase: 4 }); quayEdge(b, [[E, 700], [E, C.z1]], { phase: 9 });
+  const X = BAY.x, bite = (n: number): P2[] => { const [a, c] = BAY.z[n]; return [[E, c], [X, c], [X, a], [E, a]]; };
+  quayEdge(b, [[E, C.z0], ...bite(0), [E, -225]], { phase: 4 }); quayEdge(b, [[E, 700], ...bite(2), ...bite(1), [E, C.z1]], { phase: 9 });
   quayEdge(b, [[x1, C.z0], [E, C.z0]], { gaps: gangN, phase: 6 }); quayEdge(b, [[E, C.z1], [x1, C.z1]], { gaps: gangS, phase: 3 }); quayEdge(b, [[x1, C.z1], [x1, C.z0]], { lamps: 14 });
   // lock gates at the head of the canal
   for (const s of [-1, 1]) b.at(x1 - 2.5, 0, 200, 0, () => { b.box(0, -5, s * 14, 1.2, 6.6, 26, RW.rust, { bevel: 0.1 }); b.box(0.3, 1.6, s * 14, 2.2, 0.14, 26, RW.steel, { bottom: true }); b.det(() => { for (let i = -5; i <= 5; i++) b.beam(1.3, 1.7, s * 14 + i * 2.4, 1.3, 2.7, s * 14 + i * 2.4, 0.07, Look.hazard); }); b.beam(1.3, 2.7, s * 1.5, 1.3, 2.7, s * 27, 0.09, Look.hazard); });

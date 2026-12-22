@@ -25,6 +25,7 @@ export class Markers {
   readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
   /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumV = 0; private sumHold = 0; private sumX = 0; private sumY = 0; private sumOn = false; private odd = 0;
   w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
+  /** A call-out is up: name tags keep out of its way. */ call = false;
   /** The pot sits in the right corner: points pop up on that side only, so they never cross the call-outs. 1 = right, -1 = left, 0 = wherever it happened. */ corner: -1 | 0 | 1 = 0;
   /** Where points end up. */ pot: () => { x: number; y: number } = () => ({ x: this.w / 2, y: 40 });
 
@@ -57,7 +58,7 @@ export class Markers {
     if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4); else this.task.hide();
     const L = g.rivals.list, me = g.vehicles.player.pos, panel = this.panel, mx = insetX + 26; this.used.length = 0;
     for (let i = 0; i < this.names.length; i++) {
-      const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me); let ok = d < 85; if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !(scr.x < panel.x && scr.y < panel.y) && !(scr.x > w - panel.x && scr.y < panel.y); }
+      const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me); let ok = d < 85; if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !(this.call && scr.y < 172 * this.u && Math.abs(scr.x - w / 2) < 150 * this.u) && !(scr.x < panel.x && scr.y < panel.y) && !(scr.x > w - panel.x && scr.y < panel.y); }
       if (ok) for (let k = 0; k < this.used.length; k += 2) if (Math.abs(this.used[k] - scr.x) < 74 * this.u && Math.abs(this.used[k + 1] - scr.y) < 18 * this.u) { ok = false; break; }   // two tags never sit on each other
       if (ok) this.used.push(scr.x, scr.y); n.on.set(ok); if (!ok) continue;
       if (n.id !== q.id) { n.id = q.id; n.t.set(q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]); n.root.style.setProperty('--c', hex(q.color)); } n.pl.set(race && q.place > 0 ? String(q.place) : '');

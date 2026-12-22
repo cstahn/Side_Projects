@@ -17,8 +17,8 @@ import type { Kit } from './kit';
 import { Look, Neon, Tube } from './looks';
 import { BILLBOARDS, FUSES, rustwaterData } from './rustwater-data';
 import { FLOODLIGHT, RW, roadShapes, type Own } from './rustwater-ground';
-import { canalPoly, dockPoly, FLOOR, rustwaterSkyways, SEA, SHEDS, SX, Y } from './rustwater-layout';
-import { BOX, boxEnd, boxSide, mast, shipLine } from './rustwater-port';
+import { bays, canalPoly, dockPoly, FLOOR, rustwaterSkyways, SEA, SHEDS, SX, Y } from './rustwater-layout';
+import { BOX, boxEnd, boxSide, flatWagon, mast, shipLine } from './rustwater-port';
 import { ROLLER, SALT } from './rustwater-south';
 import { words } from './rustwater-text';
 
@@ -56,7 +56,7 @@ class Plan {
     const c = Math.cos(h), s = Math.sin(h), nx = Math.max(2, Math.ceil(hl / 1.5)), nz = Math.max(1, Math.ceil(hw / 1.5));
     for (let i = -nx; i <= nx; i++) for (let j = -nz; j <= nz; j++) {
       const lx = (i / nx) * hl, lz = (j / nz) * hw, X = x + lx * c + lz * s, Z = z - lx * s + lz * c;
-      if (!inPoly(FLOOR, X, Z) || inPoly(canalPoly, X, Z) || inPoly(dockPoly, X, Z) || !this.b.isClear(X, Z) || Math.abs(this.b.groundY(X, Z) - Y) > 0.1) return false;
+      if (!inPoly(FLOOR, X, Z) || inPoly(canalPoly, X, Z) || inPoly(dockPoly, X, Z) || bays.some((p) => inPoly(p, X, Z)) || !this.b.isClear(X, Z) || Math.abs(this.b.groundY(X, Z) - Y) > 0.1) return false;
       for (const r of this.rects) if (X > r.x0 - air && X < r.x1 + air && Z > r.z0 - air && Z < r.z1 + air) return false; for (const l of this.lines) if (segDist(l.a, l.b, X, Z) < l.w) return false;
       if ((Math.abs(i) === nx || Math.abs(j) === nz) && this.road(X, Z) < room) return false;
     }
@@ -83,7 +83,7 @@ function boxRow(b: WorldBuilder, H: readonly number[], seed: number): void {
 /** Big steel pipes, three, two, one. */
 function pipePile(b: WorldBuilder, seed: number): void {
   const R = 0.72, col = [0x7a4a30, 0x4a6a72, 0x8a8478][Math.floor(seed * 7) % 3], m = mat(col, { layer: 11, m: 3, col2: 0x4a2a20, gloss: 0.3 }), rows = [[-2 * R, 0, 2 * R], [-R, R], [0]];
-  rows.forEach((zs, k) => zs.forEach((z, i) => b.at(5.8 + (hash(seed, k * 3 + i) - 0.5) * 0.7, R + k * R * 1.74, z, 0, () => b.cyl(0, 0, 0, R, 11.6, m, { seg: 8, cap: Look.black }), 0, Math.PI / 2)));
+  rows.forEach((zs, k) => zs.forEach((z, i) => b.at(5.8 + (hash(seed, k * 3 + i) - 0.5) * 0.7, R + k * R * 1.74, z, 0, () => b.cyl(0, 0, 0, R, 11.6, m, { seg: 7, cap: Look.black }), 0, Math.PI / 2)));
   for (const x of [-4, 4]) for (const s of [-1, 1]) b.box(x, 0, s * 2.45, 0.3, 1.5, 0.3, Look.hazard); b.solid(0, 1.7, 0, 5.9, 1.7, 2.1, 'metal');
 }
 /** Two storeys of pipework on legs, with lights under it. */
@@ -125,10 +125,10 @@ function rows(b: WorldBuilder, own: Own, P: Plan): number {
           if (kind === 'boxes') { const H = Array.from({ length: n }, (_, i) => 2 + Math.floor(hash(k + i * 1.7, q + si) * 2.99)); boxRow(b, H, k * 13 + q); } else if (kind === 'pipes') pipePile(b, u); else if (kind === 'rack') rack(b, n); else if (kind === 'boats') boatRack(b, n, k + q, at, h);
           else { const rail = mat(0x9aa0a8, { gloss: 0.7, variant: 'road' }); for (const e of [-1, 1]) b.box(0, 0, e * 0.78, len + 3, 0.05, 0.13, rail); b.solid(0, 1.7, 0, len / 2 - 0.4, 1.7, 1.45, 'metal'); }
           // a lamp on the wall and its pool on the ground in front of it, by turns warm and cold
-          const cold = (k + count) % 3 === 0, y = kind === 'pipes' ? 3.9 : kind === 'wagons' ? 0 : 4.6; if (y) { b.box(0, y, -deep - 0.12, 1.3, 0.24, 0.34, cold ? RW.flood : Tube.sodium, { bottom: true }); b.lamp({ x: 0, y, z: -deep - 2.4, color: cold ? FLOODLIGHT : Neon.sodium, intensity: 1.55, radius: 18, halo: 1.3 }); }
-          if (len > 30) for (const e of [-1, 1]) b.lamp({ x: e * len * 0.36, y: 5, z: -deep - 1.5, color: cold ? FLOODLIGHT : Neon.sodium, intensity: 0.9, radius: 15, halo: 0 });
+          const cold = (k + count) % 3 === 0, y = kind === 'pipes' ? 3.9 : kind === 'wagons' ? 0 : 4.6; if (y) { b.box(0, y, -deep - 0.12, 1.3, 0.24, 0.34, cold ? RW.flood : Tube.sodium, { bottom: true }); b.lamp({ x: 0, y, z: -deep - 2.4, color: cold ? FLOODLIGHT : Neon.sodium, intensity: s.halfWidth < 9 ? 0.75 : 1.3, radius: 17, halo: 1.3 }); }
+          if (len > 30) for (const e of [-1, 1]) b.lamp({ x: e * len * 0.36, y: 5, z: -deep - 1.5, color: cold ? FLOODLIGHT : Neon.sodium, intensity: s.halfWidth < 9 ? 0.45 : 0.8, radius: 15, halo: 0 });
         });
-        if (kind === 'wagons') for (let i = 0; i < n; i++) { const p = at((i - (n - 1) / 2) * 14.6, 0); b.model(`rw_wagon_${WAGONS[(k + i) % WAGONS.length]}`, p.x, p.y, p.z, h, { tint: [0x8a3a24, 0x2c6a68, 0x9a6a24, 0x4a5a6a][(k * 3 + i) % 4] }); }
+        if (kind === 'wagons') for (let i = 0; i < n; i++) { const p = at((i - (n - 1) / 2) * 14.6, 0); const t = WAGONS[(k + i) % WAGONS.length]; if (t === 'flat') flatWagon(b, p.x, p.z, h); else b.model(`rw_wagon_${t}`, p.x, p.y, p.z, h, { tint: [0x8a3a24, 0x2c6a68, 0x9a6a24, 0x4a5a6a][(k * 3 + i) % 4] }); }
         P.add(x, z, h, len / 2, deep); done = len; count++;
       }
       if (!done) { q += 5; k += u > 0.6 ? 1 : 0; continue; } q += done; k++;
@@ -143,40 +143,40 @@ function rows(b: WorldBuilder, own: Own, P: Plan): number {
 // ================================================================== over the road
 type Over = 'pipes' | 'gallery' | 'arch' | 'gantry';
 /** Local frame: X across the road, Z along it. half = asphalt half width. legs: 0 both, 1 only at +X, -1 only at -X, 2 none (it rests on what stands there). */
-function crossing(b: WorldBuilder, kit: Kit, x: number, z: number, h: number, half: number, kind: Over, text: string, warm: boolean, legs = 0): void {
+function crossing(b: WorldBuilder, kit: Kit, x: number, z: number, h: number, half: number, kind: Over, text: string, warm: boolean, legs = 0, base = Y): void {
   b.chunkAt(x, z); const S = half + 3.7, col = warm ? Tube.sodium : RW.flood, pool = warm ? Neon.sodium : FLOODLIGHT, sides = ([-1, 1] as const).filter((s) => legs === 0 || legs === s);
   if (kind === 'gantry') { b.model('rw_rtg', x, Y, z, h); b.at(x, Y, z, h, () => { for (const s of [-1, 1]) { for (const q of [-4, 4]) b.solid(s * 15.2, 4, q, 0.7, 4, 0.9, 'wall'); b.lamp({ x: s * 8, y: 17, z: 0, color: FLOODLIGHT, intensity: 1.2, radius: 24, halo: 2.2 }); } b.lamp({ x: 0, y: 24.4, z: 0, color: Neon.red, intensity: 0.05, radius: 1, halo: 4, mode: 'blink' }); }); return; }
-  b.at(x, Y, z, h, () => {
+  b.at(x, base, z, h, () => {
     if (kind === 'arch') { // two piles of three, and three more laid across on a steel beam
       for (const s of sides) b.at(s * (S + 1.3), 0, 0, Math.PI / 2, () => boxRow(b, [3], x + s)); const y = 3 * BOX.h + 0.7; for (const q of [-0.9, 0.9]) b.box(0, y - 0.7, q, 2 * S + 5.4, 0.66, 0.4, RW.craneDark, { bottom: true });
       b.at(0, y, 0, 0, () => { for (let i = -1; i <= 1; i++) { const c = Math.floor(hash(x, i) * 90), X = i * 12.1, L = BOX.l / 2, W = BOX.w / 2, H = BOX.h - 0.05, e = boxEnd(c); b.wall(X - L, W, X + L, W, 0, H, boxSide(c)); b.wall(X + L, -W, X - L, -W, 0, H, boxSide(c)); b.quad({ x: X - L, y: H, z: W }, { x: X + L, y: H, z: W }, { x: X + L, y: H, z: -W }, { x: X - L, y: H, z: -W }, e, 0, 0, 5, 1); b.quad({ x: X - L, y: 0, z: -W }, { x: X + L, y: 0, z: -W }, { x: X + L, y: 0, z: W }, { x: X - L, y: 0, z: W }, e, 0, 0, 5, 1, 0.5, 0.5); if (i) b.wall(X + i * L, i * W, X + i * L, -i * W, 0, H, e); } b.solid(0, 1.3, 0, 18.1, 1.3, 1.25, 'metal'); });
-      for (const s of [-1, 1]) if (text) words(b, text, 0, y + BOX.h + 0.35, s * 0.9, s < 0 ? 0 : Math.PI, 1.5, warm ? Tube.amber : Tube.green, { thick: 0.12 });
+      for (const s of [-1, 1]) if (text) words(b, text, 0, y + BOX.h + 0.35, s * 0.9, s < 0 ? 0 : Math.PI, 1.8, warm ? Tube.amber : Tube.green, { thick: 0.26 });
     } else {
       const y = kind === 'pipes' ? 7.3 : legs ? 9.8 : 7.8, W = kind === 'pipes' ? 1.5 : 1.7;
-      for (const s of sides) { for (const q of [-1, 1]) { b.box(s * S, 0, q * W, 0.5, y, 0.5, RW.craneDark, { solid: 'wall', aoBase: 0.6 }); b.box(s * S, 0, q * W, 0.62, 1.3, 0.62, Look.hazard, { skipTop: true }); } b.det(() => { for (let k = 0; k < 3; k++) b.beam(s * S, 0.6 + k * 2.3, k % 2 ? W : -W, s * S, 2.9 + k * 2.3, k % 2 ? -W : W, 0.16, RW.craneDark); }); b.beam(s * S, y, -W - 0.4, s * S, y, W + 0.4, 0.5, RW.craneDark, 0.5, true); }
+      for (const s of sides) { for (const q of [-1, 1]) { b.box(s * S, Y - base, q * W, 0.5, y + base - Y, 0.5, RW.craneDark, { solid: 'wall', aoBase: 0.6 }); b.box(s * S, 0, q * W, 0.62, 1.3, 0.62, Look.hazard, { skipTop: true }); } b.det(() => { for (let k = 0; k < 3; k++) b.beam(s * S, 0.6 + k * 2.3, k % 2 ? W : -W, s * S, 2.9 + k * 2.3, k % 2 ? -W : W, 0.16, RW.craneDark); }); b.beam(s * S, y, -W - 0.4, s * S, y, W + 0.4, 0.5, RW.craneDark, 0.5, true); }
       const X = S + 1.4;
       if (kind === 'pipes') { const pale = mat(0xb4b8b0, { gloss: 0.45 }), red = mat(0xa03a28, { gloss: 0.4 }); for (const [q, up, w, m] of [[-1.1, 0.6, 0.8, pale], [0, 0.5, 0.5, red], [1, 0.62, 0.86, RW.rust], [-0.4, 1.4, 0.44, pale]] as const) b.beam(-X, y + up, q, X, y + up, q, w, m, w, true); for (const s of sides) for (const q of [-1.1, 1]) b.beam(s * X, 0, q, s * X, y + 1, q, 0.6, q < 0 ? pale : RW.rust); b.solid(0, y + 0.8, 0, X, 0.7, 1.5, 'metal'); }
       else { // an enclosed conveyor with a strip of lit windows
         const hgt = 2.7, skin = warm ? RW.teal : RW.white; b.box(0, y + 0.2, 0, 2 * X + (legs ? 4 : 0), hgt, 2 * W, skin, { bottom: true, top: RW.steel }); for (const s of [-1, 1]) b.box(0, y + 1.7, s * (W + 0.02), 2 * X - 1.4, 0.42, 0.08, RW.dim); b.solid(0, y + 1.5, 0, X, 1.4, W, 'metal'); b.det(() => { for (let k = -4; k <= 4; k++) for (const s of [-1, 1]) b.box((k * X) / 4.4, y + 0.2, s * (W + 0.05), 0.16, hgt, 0.16, RW.craneDark); });
       }
-      const face = kind === 'pipes' ? 1.75 : W + 0.2; if (text) for (const s of [-1, 1]) { if (kind === 'pipes') b.box(0, y + 1.9, s * (face - 0.15), text.length * 1.24 + 1, 1.9, 0.14, Look.metalDark); words(b, text, 0, kind === 'pipes' ? y + 2.15 : y + 3.1, s * face, s < 0 ? 0 : Math.PI, kind === 'pipes' ? 1.35 : 1.6, warm ? Tube.amber : Tube.green, { thick: 0.11 }); }
+      const face = kind === 'pipes' ? 1.75 : W + 0.2; if (text) for (const s of [-1, 1]) { if (kind === 'pipes') b.box(0, y + 1.9, s * (face - 0.15), text.length * 1.58 + 1, 2.4, 0.14, Look.metalDark); words(b, text, 0, kind === 'pipes' ? y + 2.15 : y + 3.1, s * face, s < 0 ? 0 : Math.PI, 1.8, warm ? Tube.amber : Tube.green, { thick: 0.27 }); }
       for (const q of [-0.5, 0.5]) b.box(q * half * 1.1, y - 0.12, 0, 2.6, 0.16, 0.4, col, { bottom: true });
     }
     // light on the road below: what crosses overhead also shows you the lanes
-    for (const q of [-0.55, 0.55]) b.lamp({ x: q * half, y: 6.6, z: 0, color: pool, intensity: 1.15, radius: 16, halo: 0 });
+    for (const q of [-0.55, 0.55]) b.lamp({ x: q * half, y: 6.6, z: 0, color: pool, intensity: 0.6, radius: 17, halo: 0 });
   });
 }
 /** road, metres from its first node to the place, what, sign, warm light?, legs */
 const OVER: [string, number, number, Over, string, boolean, number?][] = [
-  ['spreader', SX, -161, 'gallery', 'THIS WAY UP', false, 2], ['spreader', SX, -56, 'gallery', 'MIND THE FORKLIFT', true, 2], ['spreader', SX, 24, 'pipes', 'NO HOT WORK', true], ['spreader', SX, 78, 'arch', '', false],
-  ['demurrage', -790, -8, 'pipes', 'PLEASE HURRY SLOWLY', true], ['demurrage', -660, -8, 'gallery', 'LATE FEES APPLY', false],
+  ['spreader', SX, -161, 'gallery', 'THIS WAY UP', false, 2], ['spreader', SX, -56, 'gallery', 'MIND THE FORKS', true, 2], ['spreader', SX, 24, 'pipes', 'NO HOT WORK', true], ['spreader', SX, 78, 'arch', '', false],
+  ['demurrage', -790, -8, 'pipes', 'HURRY SLOWLY', true], ['demurrage', -660, -8, 'gallery', 'LATE FEES APPLY', false],
   ['bilge', -808, 100, 'gallery', 'DO NOT DRINK', false], ['bilge', -652, 100, 'gallery', 'SOUP THIS WAY', true],
-  ['customs', -559, -88, 'gantry', '', false], ['customs', -548, 142, 'gallery', 'ANYTHING TO DECLARE', false], ['customs', -548, 262, 'pipes', 'WATER BOTH SIDES', true], ['customs', -548, 372, 'arch', 'STILL LOST', false],
-  ['coldstorage', -664, -210, 'pipes', 'BRING A COAT', false], ['ballastrow', -800, 300, 'pipes', 'HEAVY ON PURPOSE', false], ['ballastrow', -586, 300, 'gallery', 'NEARLY A SHIP', true],
-  ['spreader_s', -700, 404, 'arch', '', true], ['spreader_s', -700, 516, 'pipes', 'SMELLS FINE TO US', true], ['spreader_s', -700, 596, 'gallery', 'SALT IN TRANSIT', false],
-  ['longquay_s', -872, 497, 'gallery', 'BULK, MOSTLY DUST', true], ['longquay_s', -872, 566, 'gantry', '', false],
-  ['flashpoint', -806, 440, 'gallery', 'SMOKE ELSEWHERE', false, 2], ['flashpoint', -492, 446, 'pipes', 'COAST AND TROUBLE', true],
-  ['haddock', -806, 650, 'pipes', 'GRITTING ALL YEAR', false], ['haddock', -574, 652, 'gallery', 'FISH ABOVE', true], ['haddock', -468, 652, 'arch', '', false], ['slipway', -537, 552, 'pipes', 'BOATS ASLEEP', true],
+  ['customs', -559, -88, 'gantry', '', false], ['customs', -548, 142, 'gallery', 'DECLARE SOUP', false], ['customs', -548, 262, 'pipes', 'WET BOTH SIDES', true], ['customs', -548, 372, 'arch', 'STILL LOST', false],
+  ['coldstorage', -664, -210, 'pipes', 'BRING A COAT', false], ['ballastrow', -800, 300, 'pipes', 'HEAVY STUFF', false], ['ballastrow', -586, 300, 'gallery', 'NEARLY A SHIP', true],
+  ['spreader_s', -700, 404, 'arch', '', true], ['spreader_s', -700, 516, 'pipes', 'SMELLS FINE', true], ['spreader_s', -700, 596, 'gallery', 'SALT IN TRANSIT', false],
+  ['longquay_s', -872, 497, 'gallery', 'MOSTLY DUST', true], ['longquay_s', -872, 566, 'gantry', '', false],
+  ['flashpoint', -806, 440, 'gallery', 'SMOKE ELSEWHERE', false, 2], ['flashpoint', -492, 446, 'pipes', 'TROUBLE AHEAD', true],
+  ['haddock', -806, 650, 'pipes', 'GRIT ALL YEAR', false], ['haddock', -574, 652, 'gallery', 'FISH ABOVE', true], ['haddock', -468, 652, 'arch', '', false], ['slipway', -537, 552, 'pipes', 'BOATS ASLEEP', true],
 ];
 function overheads(b: WorldBuilder, kit: Kit, own: Own, P: Plan): string[] {
   const skipped: string[] = []; for (const [road, ax, az, kind, text, warm, legs] of OVER) {
@@ -193,11 +193,11 @@ function overheads(b: WorldBuilder, kit: Kit, own: Own, P: Plan): string[] {
 /** Every crossing gets a tall warm light on one corner, a pile of something on another, and loose things on the inside line of all of them. */
 function corners(b: WorldBuilder, own: Own, P: Plan): void {
   own.junctions.forEach((j, ji) => {
-    if (j.arms.length < 2) return; b.lamp({ x: j.pos.x, y: 9, z: j.pos.z, color: Neon.sodium, intensity: 0.95, radius: 34, halo: 0 }); let lit = 0, smash = 0;
+    if (j.arms.length < 2) return; b.lamp({ x: j.pos.x, y: 9, z: j.pos.z, color: Neon.sodium, intensity: 0.42, radius: 36, halo: 0 }); let lit = 0, smash = 0;
     j.arms.forEach((A, i) => { for (let k = i + 1; k < j.arms.length; k++) {
       const B = j.arms[k], dot = A.dir.x * B.dir.x + A.dir.z * B.dir.z; if (Math.abs(dot) > 0.45) continue; const at = (m: number): P2 => { let q = 9; for (; q < 34; q += 0.5) if (P.road(j.pos.x + (A.dir.x + B.dir.x) * q, j.pos.z + (A.dir.z + B.dir.z) * q) > m) break; return [j.pos.x + (A.dir.x + B.dir.x) * q, j.pos.z + (A.dir.z + B.dir.z) * q]; };
       const a = at(1.3), h = headingOf(-A.dir.x - B.dir.x, -A.dir.z - B.dir.z); if (smash < 2 && P.free(a[0], a[1], h, 2.4, 0.4, 0.9, 0.2)) { const set = [['barrel', 'cone', 'barrel', 'cone'], ['crate', 'pallet', 'crate'], ['cone', 'cone', 'cone', 'cone'], ['tyre_stack', 'barrel', 'tyre_stack']][(ji + i) % 4]; set.forEach((t, n) => { const e = (n - (set.length - 1) / 2) * 1.4; put(b, t, a[0] + Math.cos(h) * e, a[1] - Math.sin(h) * e, h); }); smash++; }
-      if (lit < 1) { const m = at(5.5); if (P.free(m[0], m[1], 0, 0.7, 0.7, 4)) { mast(b, m[0], m[1], { h: 15, color: Neon.sodium, k: 0.95 }); P.add(m[0], m[1], 0, 1, 1); lit++; continue; } }
+      if (lit < 1) { const m = at(5.5); if (P.free(m[0], m[1], 0, 0.7, 0.7, 4)) { mast(b, m[0], m[1], { h: 15, color: Neon.sodium, k: 0.55 }); P.add(m[0], m[1], 0, 1, 1); lit++; continue; } }
       const c = at(9), hh = headingOf(-A.dir.x, -A.dir.z) + Math.PI / 2; for (const q of [hh, hh + Math.PI / 2]) if (P.free(c[0], c[1], q, 6.1, 1.3, 5)) { b.chunkAt(c[0], c[1]); b.at(c[0], Y, c[1], q, () => { boxRow(b, [2 + ((ji + i) % 2)], ji * 7 + i); }); P.add(c[0], c[1], q, 6.1, 1.3); break; }
     } });
   });
@@ -223,9 +223,16 @@ function coaster(b: WorldBuilder, kit: Kit): void {
   });
 }
 /** Mooring posts out in the channel, each with a strong little light. The water mirrors them as long streaks towards whoever looks. */
-const POSTS: [number, number, number][] = [[-932, 96, 0], [-958, 122, 1], [-926, 150, 2], [-978, 176, 0], [-938, 204, 1], [-966, 236, 2], [-930, 262, 0], [-986, 288, 1], [-944, 316, 2], [-928, 350, 1], [-972, 372, 0], [-936, 404, 2], [-960, 436, 1], [-942, 548, 0], [-928, 578, 2], [-970, 606, 1], [-934, 636, 0], [-958, 672, 2], [-860, 200, 1], [-818, 182, 0], [-800, 219, 2], [-604, 186, 1], [-604, 214, 0], [-624, 770, 1], [-590, 786, 0], [-548, 778, 2], [-500, 766, 1], [-464, 748, 0], [-690, 726, 2], [-814, 730, 1], [-862, 748, 0]];
+const POSTS: [number, number, number][] = [[-901, 92, 2], [-899, 342, 0], [-908, 368, 2], [-900, 398, 1], [-909, 424, 0], [-900, 448, 2], [-900, 592, 1], [-908, 612, 0], [-899, 632, 2], [-932, 96, 0], [-958, 122, 1], [-926, 150, 2], [-978, 176, 0], [-938, 204, 1], [-966, 236, 2], [-930, 262, 0], [-986, 288, 1], [-944, 316, 2], [-928, 350, 1], [-972, 372, 0], [-936, 404, 2], [-960, 436, 1], [-942, 548, 0], [-928, 578, 2], [-970, 606, 1], [-934, 636, 0], [-958, 672, 2], [-860, 200, 1], [-818, 182, 0], [-800, 219, 2], [-604, 186, 1], [-604, 214, 0], [-624, 770, 1], [-590, 786, 0], [-548, 778, 2], [-500, 766, 1], [-464, 748, 0], [-690, 726, 2], [-814, 730, 1], [-862, 748, 0]];
 function posts(b: WorldBuilder): void {
-  const tone = [Neon.sodium, Neon.green, FLOODLIGHT]; for (const [x, z, c] of POSTS) { b.chunkAt(x, z); for (const [dx, dz] of [[-0.6, 0.4], [0.6, 0.4], [0, -0.6]]) b.beam(x + dx * 1.6, -6, z + dz * 1.6, x + dx * 0.3, 0.4, z + dz * 0.3, 0.42, Look.wood); b.cyl(x, 0.2, z, 0.75, 0.5, RW.craneDark, { seg: 6 }); b.box(x, 0.9, z, 0.3, 0.6, 0.3, [Tube.sodium, RW.green, RW.flood][c]); b.lamp({ x, y: 1.6, z, color: tone[c], intensity: 2.6, radius: 11, halo: 1.7 }); }
+  const tone = [Neon.sodium, Neon.green, FLOODLIGHT]; for (const [x, z, c] of POSTS) { b.chunkAt(x, z); b.cyl(x, -4, z, 0.8, 4.6, Look.wood, { seg: 5, r2: 0.5, cap: RW.craneDark }); b.box(x, 0.9, z, 0.3, 0.6, 0.3, [Tube.sodium, RW.green, RW.flood][c]); b.lamp({ x, y: 1.6, z, color: tone[c], intensity: 2.8, radius: 10, halo: 1.5 }); }
+}
+/** The two roads that come down from the hills go through a gate with our name on it. The ground slopes there, so they are placed by hand. */
+function gates(b: WorldBuilder, kit: Kit, own: Own): void {
+  for (const [road, ax, az, text, warm] of [['coldstorage', -524, -272, 'PORT OF RUSTWATER', true], ['riverroad', SX, -262, 'PORT OF RUSTWATER', false]] as const) {
+    let best = 1e9, o = { x: 0, y: 0, z: 0, h: 0, w: 10 }; for (const s of own.segments) if (s.road === road) for (let q = 0, L = lengthOf(s.pts); q <= L; q += 2) { const { p, d } = along(s.pts, q), e = Math.hypot(p.x - ax, p.z - az); if (e < best) { best = e; o = { x: p.x, y: p.y, z: p.z, h: headingOf(d.x, d.z), w: s.halfWidth }; } }
+    crossing(b, kit, o.x, o.z, o.h, o.w, 'gallery', text, warm, 0, o.y); for (const k of [-1, 1]) for (const f of [-30, 0, 30]) b.lamp({ x: o.x + Math.cos(o.h) * k * 24 - Math.sin(o.h) * f, y: o.y + 9, z: o.z - Math.sin(o.h) * k * 24 - Math.cos(o.h) * f, color: (f === 0) === warm ? Neon.sodium : FLOODLIGHT, intensity: 0.7, radius: 24, halo: 0 });
+  }
 }
 /** The yards are lit from the masts, weakly but everywhere: black asphalt next to grey concrete is what makes the road readable. */
 function pools(b: WorldBuilder): void {
@@ -234,5 +241,5 @@ function pools(b: WorldBuilder): void {
 
 /** Everything in this file. Call it when the rest of the district stands. Returns what found no room, for the tests. */
 export function streetside(b: WorldBuilder, kit: Kit, own: Own, g: LaneGraph, _r: Rng): { rows: number; skipped: string[] } {
-  alley(b, kit); const P = new Plan(b, own, g), skipped = overheads(b, kit, own, P); corners(b, own, P); const n = rows(b, own, P); coaster(b, kit); posts(b); pools(b); return { rows: n, skipped };
+  alley(b, kit); const P = new Plan(b, own, g), skipped = overheads(b, kit, own, P); corners(b, own, P); const n = rows(b, own, P); coaster(b, kit); gates(b, kit, own); posts(b); pools(b); return { rows: n, skipped };
 }

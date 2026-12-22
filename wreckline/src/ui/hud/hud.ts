@@ -160,7 +160,7 @@ export class Hud {
     const live = v.phase !== 'countdown' && v.phase !== 'intro' && !this.handsOff, way = live && !P.wrecked && this.wayTo(dt); if (!way) this.way.hide(); this.marksOn.set(live);
     const small = way || !!v.race || phase === 'cruise'; if (small !== this.small) { this.small = small; this.marks.corner = small ? (L.lefty && L.touch ? -1 : 1) : 0; this.pot.mini(small); this.slow = 0; }
     if (!this.crashing) this.pot.update(g, dt); if (!this.handsOff) { this.gauge.update(g, dt); if (!this.gauge.shown) this.dash.update(g, dt, this.gauge); if (v.race && this.whole) this.course.update(g, dt); else this.map.update(g, dt); }
-    if (live) this.marks.update(g, L.l, way || !!C); this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? C.caption : ''); this.lane.update(dt); this.info.frame(g, [REV.lo, REV.hi]); this.wreckedF.set(P.wrecked);
+    this.marks.call = this.callLeft > 0; if (live) this.marks.update(g, L.l, way || !!C); this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? C.caption : ''); this.lane.update(dt); this.info.frame(g, [REV.lo, REV.hi]); this.wreckedF.set(P.wrecked);
     // --- score rolls up, and waits for the points that are still flying
     if (v.mode === 'pileup' && !C) { let b = 0; for (const s of v.standings) if (s.you) b = s.score; this.wantScore = b; } else this.wantScore = Math.max(0, g.score.total - this.held);
     if (this.shownScore !== this.wantScore) { const d = this.wantScore - this.shownScore; this.shownScore = Math.abs(d) < 2 ? this.wantScore : this.shownScore + d * Math.min(1, dt * 8); this.scoreNum.set((v.mode === 'pileup' && !C ? '$' : '') + commas(this.shownScore)); }
@@ -219,7 +219,7 @@ export class Hud {
       if (t.id !== this.tId) { this.tId = t.id; this.tAge = 0; } this.tAge += 0.12; this.tHintOn.set(this.tAge > 7);
       this.tT.set(t.title.toUpperCase()); this.tH.set(t.hint); this.tC.set(clock(t.timeLeft)); this.tHot.set(t.timeLeft < 6); this.tBar.set(t.goal > 0 ? t.progress / t.goal : 0); const n = t.goal > 1 && t.goal < 1000 && Number.isInteger(t.goal); this.tNumOn.set(!n); if (n) this.tN.set(`${Math.floor(t.progress)}/${t.goal}`);
     } else this.tId = '';
-    const u = this.L.u; this.marks.left = this.L.l + (show || v.race ? 184 : 40) * u; this.marks.right = this.L.r + (t || this.small ? 184 : 40) * u;
+    const u = this.L.u; this.marks.left = this.L.l + (show || v.race ? 184 : this.L.touch ? 134 : 40) * u; this.marks.right = this.L.r + (t || this.small ? 184 : 40) * u;
     // damage
     const hurt = P.health < 0.985; this.dmgOn.set(hurt && !this.crashing); this.dmgBad.set(P.health < 0.35); this.dmgBar.set(P.health);
     for (const q of this.panels) { const s = q.p === 0 ? (P.health < 0.3 ? 2 : P.health < 0.65 ? 1 : 0) : P.parts[q.p] ?? 0; if (s !== q.s) { q.s = s; q.e.setAttribute('class', s === 2 ? 'gone' : s === 1 ? 'loose' : ''); } }

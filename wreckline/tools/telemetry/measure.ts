@@ -105,15 +105,15 @@ export async function soak(car = 'rivet', seconds = 120, seed = 1, pods = 10) {
   for (let i = 0; i < 6; i++) box(L, r.range(-110, 110), 0.2, r.range(-110, 110), 4, 1.2, 9, 'wood', 0.24, r.range(0, 6)); for (let i = 0; i < 5; i++) box(L, r.range(-110, 110), 0.0, r.range(-110, 110), 12, 0.16, 9, 'concrete', 0, r.range(0, 6));
   L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 20, true); const ids = ['sedan', 'hatch', 'van', 'taxi', 'bus', 'mixer'], cars: Car[] = [];
   for (let i = 0; i < pods; i++) cars.push(L.vs.spawn(ids[i % 6], 'traffic', { x: r.range(-120, 120), y: 0, z: r.range(-120, 120) }, r.range(0, 6), { speed: 8 }) as Car);
-  let bad = 0, maxV = 0, wreckT = 0, js = 0, phys = 0, bottom = 0, stuckLong = 0, still = 0; const inp = { steer: 0, throttle: 1, brake: 0, drift: false, boost: false, pitch: 0 };
+  let bad = 0, maxV = 0, wreckT = 0, js = 0, phys = 0, bottom = 0, stuckLong = 0, still = 0, sunk = 0; const inp = { steer: 0, throttle: 1, brake: 0, drift: false, boost: false, pitch: 0 };
   step(L, seconds * 60, (i) => {
     if (i % 17 === 0) { inp.steer = r.chance(0.3) ? 0 : r.range(-1, 1); inp.throttle = r.chance(0.8) ? 1 : 0; inp.brake = r.chance(0.12) ? 1 : 0; inp.drift = r.chance(0.2); inp.boost = r.chance(0.4); inp.pitch = r.chance(0.2) ? r.range(-1, 1) : 0; } Object.assign(v.input, inp); v.boost = 1;
     for (const c of cars) { if (i % 60 === 0) drive(c, { throttle: 0.5, steer: r.range(-0.4, 0.4) }); if (c.wrecked && c.body.isSleeping() && r.chance(0.01)) L.vs.place(c, { x: r.range(-120, 120), y: 0, z: r.range(-120, 120) }, r.range(0, 6), 8, true); }
     wreckT = v.wrecked ? wreckT + DT : 0; if (wreckT > 3) L.vs.place(v, { x: r.range(-20, 0), y: 0, z: r.range(-20, 0) }, r.range(0, 6), 20, true);
-    if (!finite(v) || cars.some((c) => !finite(c))) bad++; for (const c of [v, ...cars]) { if (c.pos.y < -1.5 || Math.abs(c.pos.x) > S + 3 || Math.abs(c.pos.z) > S + 3) falls++; bottom = Math.min(bottom, c.pos.y); }
+    if (!finite(v) || cars.some((c) => !finite(c))) bad++; for (const c of [v, ...cars]) { if (c.pos.y < -1.5 || Math.abs(c.pos.x) > S + 3 || Math.abs(c.pos.z) > S + 3) { if (c === v) falls++; else { sunk++; L.vs.place(c, { x: r.range(-120, 120), y: 0, z: r.range(-120, 120) }, 0, 8, true); } } bottom = Math.min(bottom, c.pos.y); }
     maxV = Math.max(maxV, v.speed); js += L.vs.stats.ms; phys += L.p.stats.ms; still = v.speed < 1 ? still + DT : 0; stuckLong = Math.max(stuckLong, still);
   });
-  return { bad, falls, bottom, resets, wrecks, impacts, maxV, stuckLong, jsPerStep: js / (seconds * 60), physPerStep: phys / (seconds * 60) };
+  return { bad, falls, /** Pods squeezed into the ground by something heavier; in the game traffic takes them away. */ sunk, bottom, resets, wrecks, impacts, maxV, stuckLong, jsPerStep: js / (seconds * 60), physPerStep: phys / (seconds * 60) };
 }
 /** JS cost of one fully simulated car per step, ms. */
 export async function cost(car = 'rivet', n = 8) {

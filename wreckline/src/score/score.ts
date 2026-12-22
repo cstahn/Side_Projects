@@ -88,7 +88,7 @@ class ScoreSystem implements Score, HeldSink {
 
   action(kind: ActionKind, label: string, points: number, opts?: { pos?: V3; mult?: number }): void {
     if (!this.g.playing) return;
-    const p = Math.max(0, Math.round(points) || 0), fresh = this.c.add(kind, label, p, opts?.mult ?? 0);
+    const p = this.c.fair(kind, Math.max(0, Math.round(points) || 0)), fresh = this.c.add(kind, label, p, opts?.mult ?? 0);
     this.tell(kind, label, p, fresh);
     if (opts?.pos) this.tag(p, opts.pos);
   }
@@ -176,9 +176,9 @@ class ScoreSystem implements Score, HeldSink {
       return;
     }
     if (G.type !== type) G.mixed = true;
-    G.n++; G.last = this.clock; G.owed += p;
-    this.c.grow(this.groupName(id), p);
-    this.tag(p, pos);
+    const q = this.c.fair(kind, p); G.n++; G.last = this.clock; G.owed += q;
+    this.c.grow(this.groupName(id), q);
+    this.tag(q, pos);
     if (this.clock - G.told >= MERGE.emitEvery) this.flushGroup(id);
   }
   private groupName(id: GroupId): string {

@@ -90,15 +90,20 @@ def dockcrane(m):  # level-luffing jib crane, jib towards -z
     m.bar((0, 20.5, .6), tip, .10, IRON, seg=4); m.bar(tip, (0, 9.0, -17), .05, IRON, seg=3); m.box(.6, 1.0, .5, YELLOW, y=8.2, z=-17, bevel=.05); m.ball(.24, REDL, y=24.4, z=-17, seg=8, rings=5); m.box(1.6, .18, .6, FLOOD, y=11.6, z=-1.5)
 
 def wagon(m, body):
+    if low():  # 50 m and further away: a frame, two bogies, a load
+        m.box(12.6, .5, 2.6, BLACK, y=.95, skip=('-y',))
+        for x in (-4.4, 4.4): m.box(3.0, .9, 2.0, INK, x=x, y=.05, skip=('-y', '+y'))
+        body(m); return
     m.box(12.6, .5, 2.6, BLACK, y=.95, bevel=.04)
     for s in (-1, 1):
         for k in (-1, 1):
-            for q in (-1, 1): m.cyl(.46, .16, STEEL, x=s*4.4+k*.95, y=.48, z=q*.78, axis='z', seg=8)
+            for q in (-1, 1): m.cyl(.46, .16, STEEL, x=s*4.4+k*.95, y=.48, z=q*.78, axis='z', seg=6)
         m.box(2.9, .4, .24, IRON, x=s*4.4, y=.42, z=1.0); m.box(2.9, .4, .24, IRON, x=s*4.4, y=.42, z=-1.0); m.cyl(.24, .5, STEEL, x=s*6.5, y=1.15, z=.8, axis='x', seg=6); m.cyl(.24, .5, STEEL, x=s*6.5, y=1.15, z=-.8, axis='x', seg=6); m.box(.06, .22, .22, RSTRIP, x=s*6.34, y=1.0, z=1.15)
     body(m)
 def w_flat(m): wagon(m, lambda m: (m.box(12.9, .14, 2.7, WOOD, y=1.18), [m.box(.12, 1.0, .12, IRON, x=x, y=1.2, z=q*1.36) for x in (-6.2, 6.2) for q in (-1, 1)]))
 def w_tank(m):
     def body(m):
+        if low(): m.cyl(1.42, 12.0, TINT, y=2.75, axis='x', seg=8); m.cyl(1.46, 1.0, WHITE, y=2.75, axis='x', seg=8, caps=False); m.box(8.6, .3, .7, IRON, y=4.1, skip=('-y',)); return
         m.cyl(1.42, 11.0, TINT, y=2.75, axis='x', seg=14, caps=False); m.ball(1.42, TINT, x=5.5, y=2.75, sx=.35, seg=10, rings=6); m.ball(1.42, TINT, x=-5.5, y=2.75, sx=.35, seg=10, rings=6)
         m.cyl(.55, .5, IRON, y=4.1, seg=10); m.box(8.6, .08, .7, IRON, y=4.2); m.cyl(1.44, 1.0, WHITE, y=2.75, axis='x', seg=14, caps=False)
         for s in (-1, 1): m.box(.3, 1.2, 2.2, BLACK, x=s*3.6, y=1.3); m.bar((s*.6, 1.2, 1.45), (s*.6, 4.2, 1.2), .04, STEEL, seg=3); m.panel(.9, .9, S('#ffffff', SCREEN, .2, .12, layer=LI('posters')), x=2.2, y=2.3, z=s*1.46, ry=0 if s < 0 else PI, uv=RC('posters', 'sign_danger'))
@@ -106,7 +111,8 @@ def w_tank(m):
 def w_hopper(m):
     def body(m):
         prof = [(-1.4, 4.0), (-1.4, 2.4), (-.7, 1.25), (.7, 1.25), (1.4, 2.4), (1.4, 4.0)]; m.extrude(prof, 11.6, TINT, axis='x')
-        for k in range(8): x = -5.2+k*1.49; m.box(.14, 1.6, .16, TINT, x=x, y=2.4, z=1.46); m.box(.14, 1.6, .16, TINT, x=x, y=2.4, z=-1.46)
+        if low(): m.box(11.6, .3, 2.6, S('#4a4038', MATTE, .1), y=3.9, skip=('-y',)); return
+        for k in range(6): x = -5.2+k*2.08; m.box(.16, 1.6, .16, TINT, x=x, y=2.4, z=1.46, skip=('-y', '+y')); m.box(.16, 1.6, .16, TINT, x=x, y=2.4, z=-1.46, skip=('-y', '+y'))
         m.box(11.8, .16, 3.0, IRON, y=3.95); m.ball(1.2, S('#4a4038', MATTE, .1, layer=LI('sand'), col2='#2a241e'), x=-2.6, y=4.0, sx=2.0, sy=.55, sz=1.0, seg=9, rings=5); m.ball(1.2, S('#4a4038', MATTE, .1), x=2.8, y=4.0, sx=2.1, sy=.45, sz=1.0, seg=9, rings=5)
     wagon(m, body)
 
@@ -198,13 +204,13 @@ def forklift():
     for s in (-1, 1): w.cyl(.30, .24, TYRE, x=s*.52, y=.30, z=-.2, axis='x', seg=10); w.cyl(.24, .22, TYRE, x=s*.5, y=.24, z=.95, axis='x', seg=10); w.cyl(.13, .26, YELLOW, x=s*.52, y=.30, z=-.2, axis='x', seg=8)
     return p
 
-MODELS = dict(sts=sts, rtg=rtg, dockcrane=dockcrane, wagon_flat=w_flat, wagon_tank=w_tank, wagon_hopper=w_hopper, boat=boat, tug=tug, prop=prop_, mast=mast, bollard=bollard_, tank=tank)
+MODELS = dict(sts=sts, rtg=rtg, dockcrane=dockcrane, wagon_flat=w_flat, wagon_tank=w_tank, wagon_hopper=w_hopper, boat=boat, tug=tug, prop=prop_, tank=tank)
 PIECES = dict(lid=lid, burst=burst, roller=roller, cradle=cradle, g_sts=g_sts, g_tank=g_tank)
 if __name__ == '__main__':
     out = sys.argv[1]; names = sys.argv[2:]; items = []
     for n, f in MODELS.items():
         if names and n not in names: continue
-        for it, t in hilo('rw_'+n, f, lo=n not in ('bollard', 'mast', 'prop')): items.append(it); print(f"{it['name']:22s} {t:5d} tris  {it['P'].min(0).round(1)} {it['P'].max(0).round(1)}")
+        for it, t in hilo('rw_'+n, f, lo=n != 'prop'): items.append(it); print(f"{it['name']:22s} {t:5d} tris  {it['P'].min(0).round(1)} {it['P'].max(0).round(1)}")
     for n, f in PIECES.items():
         if names and n not in names: continue
         for it, t in hilo('rw_'+n, f, ground=n in ('burst', 'cradle'), lo=False): items.append(it); print(f"{it['name']:22s} {t:5d} tris")

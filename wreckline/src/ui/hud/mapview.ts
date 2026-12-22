@@ -68,7 +68,7 @@ export class CourseMap {
   private prepare(g: Game, b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
     const W = this.w, H = this.h, m = 13 * (W / 150); this.s.fit(W, H); this.bake.fit(W, H); const x = this.bake.begin();
     this.k = Math.min((W - m * 2) / Math.max(60, b.maxX - b.minX), (H - m * 2) / Math.max(60, b.maxZ - b.minZ)); this.tx = W / 2 - ((b.minX + b.maxX) / 2) * this.k; this.ty = H / 2 - ((b.minZ + b.maxZ) / 2) * this.k;
-    x.fillStyle = 'rgba(7,8,26,.86)'; x.fillRect(0, 0, W, H); const q = this.bake.k; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); streets(x, g.world, this.k * q, { wide: Math.max(11, 2.6 / this.k), line: 0.8 * Math.max(1, q * 0.7), glow: false, calm: true });
+    x.fillStyle = 'rgba(7,8,26,.86)'; x.fillRect(0, 0, W, H); const q = this.bake.k; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); const far = this.k < 0.14; streets(x, g.world, this.k * q, { wide: Math.max(11, (far ? 0.9 : 2.6) / this.k), line: far ? 0.55 * q : 0.8 * Math.max(1, q * 0.7), glow: false, calm: true });   // a race across the whole city gets fine lines, so the marks stay on top
   }
   private dot(i: number): Dot { return (this.dots[i] ??= { id: 0, x: 0, y: 0, r: 0, place: 0, color: '', turn: 0, you: false, out: false }); }
 
@@ -90,7 +90,7 @@ export class CourseMap {
     for (let pass = 9; pass >= 0; pass--) for (let i = 0; i < this.n; i++) { const d = this.dots[i]; if ((d.you ? 0 : Math.min(9, Math.max(1, d.place))) !== pass || (d.out && !blink(this.t))) continue; racer(x, d.x, d.y, d.r, d.color, d.turn, d.place, d.you, d.you ? f2 : f1); }
   }
   private fill(r: RivalInfo, S: Game['modes']['view']['standings'], k: number, tx: number, ty: number, u: number): void {
-    const d = this.dot(this.n++); d.id = r.id; d.x = r.vehicle.pos.x * k + tx; d.y = r.vehicle.pos.z * k + ty; d.r = 5.6 * u; d.color = hex(r.color); d.turn = headingOf(r.vehicle.fwd); d.you = false; d.out = r.vehicle.wrecked; d.place = r.place; for (const s of S) if (s.id === r.id) { d.place = s.place; break; }
+    const d = this.dot(this.n++); d.id = r.id; d.x = r.vehicle.pos.x * k + tx; d.y = r.vehicle.pos.z * k + ty; d.r = (this.k < 0.14 ? 5.2 : 5.6) * u; d.color = hex(r.color); d.turn = headingOf(r.vehicle.fwd); d.you = false; d.out = r.vehicle.wrecked; d.place = r.place; for (const s of S) if (s.id === r.id) { d.place = s.place; break; }
   }
   /** Cars that drive side by side are nudged apart, never by more than a few pixels, so every number stays readable. */
   private spread(W: number, H: number): void {
@@ -170,13 +170,18 @@ export class MiniMap {
 export interface Pick { kind: 'start' | 'site' | 'landmark' | 'hidden' | 'rival'; id: string; pos: V3 }
 /** North up, with pan and zoom. `show` holds the layers that are switched on. */
 export class BigMap {
-  readonly s = new Surface('bigmap-c'); cx = 0; cz = 0; zoom = 1; /** Pixels the middle is moved down, to clear a header. */ oy = 0; sites: SiteCard[] = []; picked: Pick | null = null; readonly show = { start: true, site: true, landmark: true, hidden: true, rival: true };
+  readonly s = new Surface('bigmap-c'); cx = 0; cz = 0; zoom = 1; /** Pixels the middle is moved right and down, to clear header and card. */ ox = 0; oy = 0; sites: SiteCard[] = []; picked: Pick | null = null; readonly show = { start: true, site: true, landmark: true, hidden: true, rival: true };
   private fitK = 0.2; private dirty = true; private t = 0; private last = -1; private layer = new Surface(''); private mids: { lanes: unknown; list: { name: string; x: number; z: number; a: number; len: number }[] } = { lanes: null, list: [] }; private goal: { x: number; z: number } | null = null; private boxes: number[] = [];
   constructor(private seen: Seen | null, private plain = false) {}
   touch(): void { this.dirty = true; }
-  open(g: Game): void { const b = g.world.bounds; this.zoom = 1; this.cx = (b.minX + b.maxX) / 2; this.cz = (b.minZ + b.maxZ) / 2; this.goal = null; this.dirty = true; }
+  private ext: { lanes: unknown; minX: number; maxX: number; minZ: number; maxZ: number } = { lanes: null, minX: 0, maxX: 1, minZ: 0, maxZ: 1 };
+  /** Where the streets are. The land around them is much bigger and nearly empty. */
+  private area(w: IWorld): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    const e = this.ext; if (e.lanes === w.lanes) return e; e.lanes = w.lanes; e.minX = e.minZ = 1e9; e.maxX = e.maxZ = -1e9; for (const l of w.lanes) for (const p of l.pts) { e.minX = Math.min(e.minX, p.x); e.maxX = Math.max(e.maxX, p.x); e.minZ = Math.min(e.minZ, p.z); e.maxZ = Math.max(e.maxZ, p.z); } if (!w.lanes.length) Object.assign(e, w.bounds); return e;
+  }
+  open(g: Game): void { const b = this.area(g.world); this.zoom = 1; this.cx = (b.minX + b.maxX) / 2; this.cz = (b.minZ + b.maxZ) / 2; this.goal = null; this.dirty = true; }
   scaleNow(): number { return this.fitK * this.zoom; }
-  move(dx: number, dz: number, g: Game): void { const k = this.scaleNow(), b = g.world.bounds; this.goal = null; this.cx = Math.min(b.maxX, Math.max(b.minX, this.cx - dx / k)); this.cz = Math.min(b.maxZ, Math.max(b.minZ, this.cz - dz / k)); this.dirty = true; }
+  move(dx: number, dz: number, g: Game): void { const k = this.scaleNow(), b = this.area(g.world); this.goal = null; this.cx = Math.min(b.maxX, Math.max(b.minX, this.cx - dx / k)); this.cz = Math.min(b.maxZ, Math.max(b.minZ, this.cz - dz / k)); this.dirty = true; }
   zoomBy(f: number): void { this.zoom = Math.min(7, Math.max(1, this.zoom * f)); this.dirty = true; }
   /** Glide to a place. */
   go(p: { x: number; z: number }, zoom = 0): void { this.goal = { x: p.x, z: p.z }; if (zoom > this.zoom) this.zoom = zoom; this.dirty = true; }
@@ -200,10 +205,10 @@ export class BigMap {
   update(g: Game, w: number, h: number, dt: number): void {
     if (!w || !h) return; this.t += dt; if (this.s.fit(w, h)) this.dirty = true;
     if (this.goal) { const q = Math.min(1, dt * 9), dx = this.goal.x - this.cx, dz = this.goal.z - this.cz; this.cx += dx * q; this.cz += dz * q; this.dirty = true; if (Math.abs(dx) + Math.abs(dz) < 1) this.goal = null; }
-    const b = g.world.bounds; this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 80), (h - 30 - this.oy * 2) / (b.maxZ - b.minZ + 80)); const k = this.scaleNow(), tx = w / 2 - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
+    const b = this.area(g.world), B = g.world.bounds; this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 60), (h - 20 - this.oy * 2) / (b.maxZ - b.minZ + 60)); const k = this.scaleNow(), tx = w / 2 + this.ox - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
     if (this.dirty) {
       this.dirty = false; this.layer.fit(w, h); const x = this.layer.begin(); x.strokeStyle = 'rgba(140,170,255,.09)'; x.lineWidth = 1; x.beginPath();   // printed grid
-      for (let gx = Math.ceil(b.minX / 200) * 200; gx <= b.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(b.minZ / 200) * 200; gz <= b.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
+      for (let gx = Math.ceil(B.minX / 200) * 200; gx <= B.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(B.minZ / 200) * 200; gz <= B.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
       const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
       const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
       this.names(g.world, k, tx, tz, w, h);

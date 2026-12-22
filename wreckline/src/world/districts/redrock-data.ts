@@ -60,7 +60,7 @@ export const offTheRails: CrashSite = {
   ],
   shots: [
     { from: { x: -196, y: 40, z: -582 }, to: { x: -172, y: 36, z: -594 }, look: { x: -120, y: 40, z: -626 }, lookTo: { x: -122, y: 30, z: -624 }, seconds: 1.8 },
-    { from: { x: -152, y: 21, z: -628 }, to: { x: -140, y: 22, z: -632 }, look: { x: -130, y: 21, z: -620 }, lookTo: { x: -116, y: 24, z: -616 }, seconds: 1.5 },
+    { from: { x: -158, y: 22.6, z: -626 }, to: { x: -148, y: 24.2, z: -630 }, look: { x: -130, y: 21, z: -620 }, lookTo: { x: -116, y: 24, z: -616 }, seconds: 1.5 },
     { from: { x: -96, y: 23, z: -622 }, to: { x: -98, y: 28, z: -626 }, look: { x: -120, y: 30, z: -616 }, lookTo: { x: -120, y: 50, z: -626 }, seconds: 1.5 },
     { from: { x: -262, y: 27, z: -570 }, to: { x: -308, y: 20.5, z: -563 }, look: { x: -180, y: 21, z: -602 }, lookTo: { x: -250, y: 18, z: -576 }, seconds: 1.2 },
   ],

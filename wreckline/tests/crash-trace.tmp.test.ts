@@ -1,6 +1,14 @@
 import { it } from 'vitest';
 import { appendFileSync } from 'node:fs';
 import { crashRig } from './crash-kit';
-import { glasshouse } from '../src/world/districts/glasshouse';
 const out = (s: string) => appendFileSync(process.env.OUT!, s + '\n');
-it('launch trace', async () => { const r = await crashRig({ districts: [glasshouse] }), c = r.crash; for (const k of ['clumsy', 'decent', 'great'] as const) { r.start(process.env.SITE ?? 'four-way', 1, true); r.bot.start(k, 36); let n = 0; out('== ' + k); r.until(() => { if (n++ % 15 === 0) { const P = r.g.vehicles.player; out(`${(n / 60).toFixed(1)} pos ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(1)},${P.pos.z.toFixed(0)} v ${P.speed.toFixed(0)} vy ${P.vel.y.toFixed(1)} gr${P.grounded} st ${r.pad.drive.steer.toFixed(1)} b${r.pad.drive.boost ? 1 : 0} ${c.phase}`); } return c.phase === 'crash' || c.phase === 'bill'; }, 14); const P = r.g.vehicles.player; out(`   ${c.phase} at ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(1)},${P.pos.z.toFixed(0)} v ${P.speed.toFixed(0)}`); } }, 1e6);
+it('trace', async () => {
+  const r = await crashRig(), c = r.crash;
+  for (const job of process.env.JOBS!.split(',')) {
+    const [id, k, sd] = job.split('/'), seed = +sd; r.start(id, seed, true); r.bot.start(k as never, seed * 31 + 5); let n = 0, w = 0; out('== ' + job);
+    r.until(() => {
+      if (n++ % 30 === 0) { const P = r.g.vehicles.player, F = c.site!.focus, W = (r.g.world as any).horizon?.waterAt(P.pos.x, P.pos.z); out(`${c.phase} ${c.since.toFixed(1)} pos ${P.pos.x.toFixed(0)},${P.pos.y.toFixed(1)},${P.pos.z.toFixed(0)} v ${P.speed.toFixed(0)} vy ${P.vel.y.toFixed(1)} sea ${W?.toFixed?.(1) ?? '-'} far ${Math.hypot(P.pos.x - F.x, P.pos.z - F.z).toFixed(0)} wr +${c.bill.wrecks - w} mult ${c.bill.mult} $${(c.bill.total / 1e6).toFixed(1)}M det ${c.crash.detonator.have}/${c.crash.detonator.need} ${c.director.away ? 'cut' : ''} ${r.captions.at(-1) ?? ''}`); w = c.bill.wrecks; }
+      return c.phase === 'bill' || c.phase === 'done';
+    }, 150); r.bot.stop();
+  }
+}, 1e6);

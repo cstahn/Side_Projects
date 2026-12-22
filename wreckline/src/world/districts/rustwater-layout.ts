@@ -27,7 +27,7 @@ export const Y = 1, SEA = -2;
 export const QX = -872, SX = -700, CX = -548;
 /** Edge of the west quay. */
 export const EDGE = -898;
-export const CANAL = { x0: EDGE, x1: -578, z0: 169, z1: 231 } as const;
+export const CANAL = { x0: EDGE, x1: -568, z0: 169, z1: 231 } as const;
 /** Dry dock: drive lane on the north side, ship on blocks on the south side. */
 export const DOCK = { x0: -852, x1: -728, z0: 340, z1: 377, lane: 357, floor: -3.5, in: -818, out: -771, lip: 2 } as const;
 export const BRIDGE = { x: QX, hw: 7, foot0: 118, hinge0: 166, hinge1: 234, foot1: 282, deckY: 7, leaf: 20, raised: 0.288, spanY: 31 } as const;
@@ -42,6 +42,9 @@ export const AREA: Area = { minX: -1000, maxX: -400, minZ: -330, maxZ: 1000 };
 /** Everything we draw and collide ourselves. */
 export const FLOOR: P2[] = [[-898, 700], [-420, 700], [-420, 505], [-468, 440], [-500, 330], [-516, 250], [-516, -180], [-560, -225], [-898, -225]];
 export const canalPoly: P2[] = [[CANAL.x0 - 4, CANAL.z1], [CANAL.x1, CANAL.z1], [CANAL.x1, CANAL.z0], [CANAL.x0 - 4, CANAL.z0]];
+/** Bites out of the west quay: here the black water comes to within three metres of Long Quay, so you see it from the road. */
+export const BAY = { x: -887, z: [[76, 110], [330, 455], [582, 640]] } as const;
+export const bays: P2[][] = BAY.z.map(([a, c]) => [[EDGE - 4, c], [BAY.x, c], [BAY.x, a], [EDGE - 4, a]]);
 export const dockPoly: P2[] = [[DOCK.x0, DOCK.z1], [DOCK.x1, DOCK.z1], [DOCK.x1, DOCK.z0], [DOCK.x0, DOCK.z0]];
 
 /** Height of the bridge approach, s metres from its foot. Ends at slope 0.25. */

@@ -37,7 +37,7 @@ export class Director {
   /** Heading of the picture with the clearest view of a point: no walls, no cars in front of the lens, player's wreck in the background if possible. */
   private best(at: V3, dist: number, pitch: number): number {
     const P = this.g.vehicles.player.pos; let yaw = this.yaw, top = -1e9;
-    for (let i = 0; i < 12; i++) { const y = this.yaw + (i / 12) * Math.PI * 2, r = this.reach(at, y, pitch, dist); this.spot(at, y, pitch, dist * r, this.c); let s = r * 10 - Math.abs(wrapPi(y - this.yaw)) * 0.5; for (const v of this.g.vehicles.list) if (v.kind !== 'player' && Math.hypot(v.pos.x - this.c.x, v.pos.y - this.c.y, v.pos.z - this.c.z) < 8) s -= 1.2; const dx = P.x - at.x, dz = P.z - at.z, d = Math.hypot(dx, dz) || 1; if (d > 4) s += (-(dx / d) * Math.sin(y) - (dz / d) * Math.cos(y)) * 0.6; if (s > top) { top = s; yaw = y; } }
+    for (let i = 0; i < 12; i++) { const y = this.yaw + (i / 12) * Math.PI * 2, r = this.reach(at, y, pitch, dist); this.spot(at, y, pitch, dist * r, this.c); let s = r * 10 - this.clutter(this.c, at, 16) * 2.2 - Math.abs(wrapPi(y - this.yaw)) * 0.5; for (const v of this.g.vehicles.list) if (v.kind !== 'player' && Math.hypot(v.pos.x - this.c.x, v.pos.y - this.c.y, v.pos.z - this.c.z) < 8) s -= 1.2; const dx = P.x - at.x, dz = P.z - at.z, d = Math.hypot(dx, dz) || 1; if (d > 4) s += (-(dx / d) * Math.sin(y) - (dz / d) * Math.cos(y)) * 0.6; if (s > top) { top = s; yaw = y; } }
     return yaw;
   }
   /** Camera place for a heading and pitch around a point. */
@@ -47,7 +47,13 @@ export class Director {
     const c = Math.cos(pitch), d = this.d; d.x = Math.sin(yaw) * c; d.y = Math.sin(pitch); d.z = Math.cos(yaw) * c; const h = this.g.physics.ray(at, d, dist + 0.8, SOLID); if (!h) return 1; const r = clamp((h.dist - 0.8) / dist, 0.12, 1); if (h.dist > 2.2) return r;
     const e = this.e; e.x = at.x + d.x * dist; e.y = at.y + d.y * dist; e.z = at.z + d.z * dist; d.x = -d.x; d.y = -d.y; d.z = -d.z; const b = this.g.physics.ray(e, d, dist, SOLID); return !b || (b.dist > dist - 2.8 && b.dist > 1) ? 1 : r;
   }
-  private e = v3();
+  private e = v3(); private q = v3();
+  /** 0..4: how much stands close to the lens all over the picture. One ray to the middle does not see a lattice of beams or the edge of a house. */
+  private clutter(c: V3, at: V3, near: number): number {
+    const x = at.x - c.x, y = at.y - c.y, z = at.z - c.z, l = Math.hypot(x, y, z); if (l < 2.5) return 0; const L = Math.min(near, l - 1.5), h = Math.hypot(x, z) || 1, rx = -z / h, rz = x / h, q = this.q; let n = 0;
+    for (let k = 0; k < 6; k++) { const a = k < 4 ? (k - 1.5) * 0.24 : (k === 4 ? -0.1 : 0.1), u = k < 4 ? (k & 1 ? 0.08 : -0.08) : k === 4 ? 0.2 : -0.12; q.x = x / l + rx * a; q.y = y / l + u; q.z = z / l + rz * a; const m = Math.hypot(q.x, q.y, q.z); q.x /= m; q.y /= m; q.z /= m; const t = this.g.physics.ray(c, q, L, SOLID); if (t && Math.abs(t.normal.y) < 0.75) n += 0.7 * (1.15 - t.dist / L); }
+    return Math.min(4, n);
+  }
 
   update(realDt: number, dt: number, alpha: number, steering: boolean): void {
     const cam = this.g.gfx?.camera as PerspectiveCamera | undefined; if (this.mode === 'off' || !cam) return; this.g.camera.mode = 'free'; this.t += realDt; const snap = this.snap; this.snap = false; this.g.gfx.post.wreck = 0;
@@ -71,7 +77,7 @@ export class Director {
   }
   /** How good a place is: 2 = far enough away with nothing in between. Buses count as walls when they stand in front of the lens. */
   private view(at: V3, yaw: number, pitch: number, dist: number, me: Vehicle): number {
-    const r = this.reach(at, yaw, pitch, dist), c = this.spot(at, yaw, pitch, dist * r, this.c); let s = r * 2; for (const o of this.g.vehicles.list) {
+    const r = this.reach(at, yaw, pitch, dist), c = this.spot(at, yaw, pitch, dist * r, this.c); let s = r * 2 - this.clutter(c, at, 9) * 0.45; for (const o of this.g.vehicles.list) {
       if (o === me) continue; const h = o.def.half, x = o.pos.x - c.x, y = o.pos.y + h.y - c.y, z = o.pos.z - c.z, d = Math.hypot(x, y, z); if (d < h.z + 2.2) s -= 0.8; else if (d < dist && h.y > 0.8) { const lx = at.x - c.x, ly = at.y - c.y, lz = at.z - c.z, l = Math.hypot(lx, ly, lz) || 1, t = (x * lx + y * ly + z * lz) / l; if (t > 0 && t < l - 2.5 && Math.hypot(x - (lx / l) * t, y - (ly / l) * t, z - (lz / l) * t) < h.y + 0.6) s -= 0.6; }
     } return s;
   }
@@ -87,9 +93,9 @@ export class Director {
     const calm = clamp(1 - hs / 9, 0, 1) * (1 - this.punch); this.wide = Math.max(0, this.wide - realDt * 0.7); // lying still: look down on the crossing and see who is coming
     const pitch0 = 0.36 - this.punch * 0.12 + calm * 0.17 + this.wide * 0.14, dist = (11.5 + calm * 4 + clamp(hs * 0.1, 0, 3.4) - this.punch * 3.4 + this.wide * 6 + clamp(v.pos.y - g.world.groundY(v.pos.x, v.pos.z), 0, 8) * 0.35);
     // a clear line: over what is in the way, and only if that does not help, round it
-    let pitch = pitch0, top = -1e9, turn = 0; for (let k = 0; k < 12; k++) { const up = k < 5 ? k * 0.2 : 0.25, dy2 = k < 5 ? 0 : k === 11 ? Math.PI : (k & 1 ? 1 : -1) * (0.6 + 0.65 * ((k - 5) >> 1)); if (k >= 5 && top > 1.1) break; const q = this.view(at, this.yaw + dy2, pitch0 + up, dist, v) - up * 0.7 - Math.abs(dy2) * 0.25; if (q > top + 0.02) { top = q; pitch = pitch0 + up; turn = dy2; } }
+    let pitch = pitch0, top = -1e9, turn = 0, was = 0; for (let k = 0; k < 12; k++) { const up = k < 5 ? k * 0.2 : 0.25, dy2 = k < 5 ? 0 : k === 11 ? Math.PI : (k & 1 ? 1 : -1) * (0.6 + 0.65 * ((k - 5) >> 1)); if (k >= 5 && top > 1.1) break; const q = this.view(at, this.yaw + dy2, pitch0 + up, dist, v) - up * 0.7 - Math.abs(dy2) * 0.25; if (k === 5) was = top; if (q > top + 0.02) { top = q; pitch = pitch0 + up; turn = dy2; } }
     // squeezed against a wall for a while: change sides with a clean cut, otherwise swing round
-    this.tight = this.free < 0.42 && turn ? this.tight + realDt : 0; if (this.tight > 0.55) { this.tight = 0; this.yaw += turn; this.pitch = pitch; this.dist = dist; this.free = 1; this.g.camera.cut(); } else if (turn) this.yaw += clamp(turn, -1.6, 1.6) * cdt * (steering ? 0.8 : 1.6);
+    this.tight = turn && (this.free < 0.42 || top > was + 0.75) ? this.tight + realDt : 0; if (this.tight > 0.55) { this.tight = 0; this.yaw += turn; this.pitch = pitch; this.dist = dist; this.free = 1; this.g.camera.cut(); } else if (turn) this.yaw += clamp(turn, -1.6, 1.6) * cdt * (steering ? 0.8 : 1.6);
     if (!snap) { this.pitch = damp(this.pitch, pitch, 3.6, cdt); this.dist = damp(this.dist, dist, 3, cdt); } else { this.pitch = pitch; this.dist = dist; this.free = this.reach(at, this.yaw, pitch, dist); }
     const now = this.reach(at, this.yaw, this.pitch, this.dist); this.free = now < this.free ? now : damp(this.free, now, 3, realDt); this.spot(at, this.yaw, this.pitch, this.dist * this.free, this.p);
     const lead = 1.5 + clamp(hs * 0.05, 0, 1.5); this.look.x = at.x - Math.sin(this.yaw) * lead; this.look.y = at.y + 0.2; this.look.z = at.z - Math.cos(this.yaw) * lead;

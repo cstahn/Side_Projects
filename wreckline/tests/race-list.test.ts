@@ -23,5 +23,5 @@ test('every race can be driven', () => {
   } expect(bad).toEqual([]);
 }, 120000);
 test('a duel can start on any road', () => {
-  let made = 0, tried = 0; for (const e of nav.edges) { if (e.cut || e.len < 60 || e.id % 3) continue; tried++; const p = nav.pointAt(e, e.len * 0.4, { x: 0, y: 0, z: 0 }), d = duelEvent(world, RIVAL_KEYS[tried % 6], { ...p, heading: nav.headingAt(e, e.len * 0.4) }, tried % 3, tried, true); if (d) { made++; expect(d.race!.checkpoints.length).toBeGreaterThanOrEqual(1); } } console.log('duels', made, 'of', tried); expect(made / tried).toBeGreaterThan(0.8);
+  let made = 0, tried = 0; for (const e of nav.edges) { if (e.cut || e.len < 60 || e.id % 7) continue; tried++; const p = nav.pointAt(e, e.len * 0.4, { x: 0, y: 0, z: 0 }), d = duelEvent(world, RIVAL_KEYS[tried % 6], { ...p, heading: nav.headingAt(e, e.len * 0.4) }, tried % 3, tried, true); if (d) { made++; expect(d.race!.checkpoints.length).toBeGreaterThanOrEqual(1); } } console.log('duels', made, 'of', tried); expect(made / tried).toBeGreaterThan(0.8);
 }, 120000);

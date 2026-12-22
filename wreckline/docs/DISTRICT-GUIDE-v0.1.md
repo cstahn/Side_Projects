@@ -15,7 +15,13 @@ Read after AGENT-GUIDE: `docs/ART-BIBLE-v0.2.md`, `docs/RACE-AND-CRASH-v0.2.md`,
 - **Readability beats decoration** (owner feedback): dark, clean road surfaces, visible edges, lamps that light the road, neon mostly above 4 m or on side walls, never across the driver's view.
 - Darkness needs shape: every view has a skyline, lit windows, water, hills or lights far away. No empty horizons, no bare boxes at street level.
 - Fun first: put smashables on racing lines, jumps where you naturally arrive fast, shortcuts that reward a brave turn, and something huge to look at from every main road.
-- Budgets: map plan. `node tools/check-map.mjs <district>` does not exist yet; measure with `world.stats` and `window.__wl.perf()`.
+- Budgets: static world and props together, all passes, in any driving view: at most 130 draw calls and 200k triangles. With cars the whole game must stay under 200 and 300k.
+  - `node tools/draws.mjs` measures 22 views without a browser. `--only <view> --chunks <view>` lists every chunk, `--tables` the dearest models and props, `--d <name>` builds one district, `--baked` uses map.bin.
+  - Shapes that would be only a few pixels large are left out by themselves from 60, 120 and 220 m (`worth()` in builder.ts). `b.det()` parts show only within 25 m of their 160 m chunk. Beyond 340 m only walls over 14 m, lit windows and high neon remain, as one silhouette per 480 m.
+  - Props cost one draw call per pass, whatever their number. Models (`b.model`) cost one per name, so use few names and give them a light `_lo`.
+  - The light map has one layer: a lamp under a bridge also lights the road on top of it.
+- `node tools/bake-map.mjs` packs the map into `public/assets/map.bin` for the release build (npm run build does it). In development the map is built live; add `?baked` to the address to try the packed one.
+- After changes run `tests/city.test.ts`: it builds the whole island and looks for walls in lanes, missing floors, blocked slip roads and props in the way.
 - Names on signs: original and funny, clean for 9+. No alcohol, gambling, drugs, real brands or places.
 
 ## How to look at it

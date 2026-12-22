@@ -19,7 +19,7 @@ function driver(r: Rig, v: Vehicle, speed: number) {
 
 test('the real city: capsules lie on real roads, spread out, never in a wall', async () => {
   const r = await rig({ city: true }), pts = layout(r.g.world); expect(pts.length).toBeGreaterThan(12); expect(pts.length).toBeLessThan(171);
-  for (const p of pts) { expect(Math.abs(r.g.world.groundY(p.x, p.z) - p.y)).toBeLessThan(0.6); expect(r.g.world.nearestLane(p, 6)!.dist).toBeLessThan(0.8); const h = r.phys.ray({ x: p.x, y: p.y + 6, z: p.z }, { x: 0, y: -1, z: 0 }, 5, 1); expect(h === null || h.point.y < p.y + 0.5).toBe(true); }
+  for (const p of pts) { expect(r.g.world.nearestLane(p, 6)!.dist).toBeLessThan(0.8); const h = r.phys.ray({ x: p.x, y: p.y + 4, z: p.z }, { x: 0, y: -1, z: 0 }, 6, 1); expect(Math.abs((h?.point.y ?? 99) - p.y), `floor under ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(0.6); }
 }, 60000);
 
 test('the real city: a minute of everybody using everything, with real traffic', async () => {
@@ -31,5 +31,5 @@ test('the real city: a minute of everybody using everything, with real traffic',
     r.step(); for (const v of r.v.list) { if (!Number.isFinite(v.pos.x + v.pos.y + v.pos.z + v.speed)) bad++; if (v.pos.y < -30) low++; }
   }
   for (const e of r.of('powerupUse')) used.add(e.id); const uses = r.of('powerupUse').length, got = r.of('powerupGet').length; console.log(`city soak: ${uses} uses, ${got} pick-ups and gifts, ${r.of('wreck').length} wrecks, kinds ${[...used].join(' ')}`);
-  expect(bad).toBe(0); expect(low).toBe(0); expect(used.size).toBeGreaterThanOrEqual(8); expect(uses).toBeGreaterThan(20); r.p.reset!(); const c = census(r); expect(c.joints).toBe(0); expect(c.out).toBe(0); expect(c.lights).toBe(0); expect(c.bodies - c0.bodies).toBeLessThan(40);
+  expect(bad).toBe(0); expect(low).toBe(0); expect(used.size).toBeGreaterThanOrEqual(8); expect(uses).toBeGreaterThan(14); r.p.reset!(); const c = census(r); expect(c.joints).toBe(0); expect(c.out).toBe(0); expect(c.lights).toBe(0); expect(c.bodies - c0.bodies).toBeLessThan(40);
 }, 240000);

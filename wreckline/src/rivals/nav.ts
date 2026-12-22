@@ -97,6 +97,8 @@ export class Nav {
   fire(id: string): void { this.fired.add(id); this.refresh(); }
   /** Something lies across these roads. */
   close(ids: readonly number[]): void { if (!ids.length) return; for (const id of ids) { this.shut.add(id); const b = this.edges[id].back; if (b >= 0) this.shut.add(b); } this.refresh(); }
+  /** Takes a close() back: there was no other way round. */
+  reopen(ids: readonly number[]): void { if (!ids.length) return; for (const id of ids) { this.shut.delete(id); const b = this.edges[id].back; if (b >= 0) this.shut.delete(b); } this.refresh(); }
   /** Where a road passes p, and at what distance. */
   touch(e: Edge, p: V3): { s: number; d: number } { return nearestOn(e, p); }
   restore(): void { if (!this.fired.size && !this.shut.size) return; this.fired.clear(); this.shut.clear(); this.refresh(); }
@@ -180,9 +182,9 @@ export class Nav {
     while (open.length) { let b = 0; for (let i = 1; i < open.length; i++) if (F[open[i]] < F[open[b]]) b = i; const u = open[b]; open[b] = open[open.length - 1]; open.pop(); for (const id of into[u]) { const e = E[id]; if (e.cut && (e.cut.risk > 0.55 || e.cut.needs)) continue; put(e.a, F[u] + e.len); } }
     return F;
   }
-  /** Metres from a place to the goal of that field. Never less than the straight line. */
-  distance(F: Float32Array, g: Goal, p: V3): number {
-    const air = Math.hypot(p.x - g.x, p.z - g.z); if (air < 40) return air; const s = this.snap(p, undefined, 90); if (!s) return air * 1.3; const e = this.edges[s.edge]; let d = Math.min(F[e.b] + e.len - s.s, e.back >= 0 ? F[e.a] + s.s : Infinity);
+  /** Metres from a place to the goal of that field. Never less than the straight line. `at` = where that place is on the roads, when known. */
+  distance(F: Float32Array, g: Goal, p: V3, at?: Spot): number {
+    const air = Math.hypot(p.x - g.x, p.z - g.z); if (air < 40) return air; const s = at ?? this.snap(p, undefined, 90); if (!s) return air * 1.3; const e = this.edges[s.edge]; let d = Math.min(F[e.b] + e.len - s.s, e.back >= 0 ? F[e.a] + s.s : Infinity);
     for (const q of g.spots) if (q.edge === s.edge && q.s >= s.s) d = Math.min(d, q.s - s.s); else if (q.edge === e.back) { const b = e.len - s.s; if (q.s >= b) d = Math.min(d, q.s - b); }
     return Math.max(air, Math.min(d, 1e6) + s.dist * 0.5);
   }

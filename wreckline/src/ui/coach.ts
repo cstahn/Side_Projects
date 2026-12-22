@@ -39,25 +39,31 @@ export class Coach {
   /** Somebody else is using the hint line. */ held = false;
   private cur: Lesson | null = null; private shown = 0; private rest = 0; private lit: HTMLElement | null = null;
   constructor(readonly g: Game, readonly hud: Hud, readonly touch: Touch) {
-    g.events.on('chainBank', (e) => { if (!e.auto) this.banked = true; }); g.events.on('setPieceFired', (e) => { if (e.by === 1) this.fired = true; }); g.events.on('powerupUse', (e) => { if (e.v === g.vehicles.player) this.used = true; }); hud.flashBtn.addEventListener('pointerdown', () => { this.flashed = true; }); hud.mapBtn.addEventListener('pointerdown', () => { this.mapped = true; });
+    // whoever does a thing without being told never hears about it
+    g.events.on('chainBank', (e) => { if (!e.auto && g.playing) { this.banked = true; this.learn(3); } }); g.events.on('setPieceFired', (e) => { if (e.by === 1) { this.fired = true; this.learn(5); } }); g.events.on('powerupUse', (e) => { if (e.v === g.vehicles.player) { this.used = true; this.learn(6); } });
+    hud.flashBtn.addEventListener('pointerdown', () => { this.flashed = true; this.learn(12); }); hud.mapBtn.addEventListener('pointerdown', () => { this.mapped = true; if (race(this)) this.learn(8); });
   }
+  /** Learned for good: kept in the save, never shown again. */
+  private learn(bit: number): void { const d = this.g.save.d; if (!(d.tutorial & (1 << bit))) { d.tutorial |= 1 << bit; this.g.save.touch(); } }
+  /** Seconds each lesson has been on screen. One that was cut off after it could be read is not repeated. */ private seen: number[] = [];
   /** Is a rival a little way in front, going the same way? */
   behind(): boolean { const P = this.g.vehicles.player; for (const r of this.g.rivals.list) { const v = r.vehicle, dx = v.pos.x - P.pos.x, dz = v.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (!v.wrecked && d > 6 && d < 38 && (dx * P.fwd.x + dz * P.fwd.z) > d * 0.8) return true; } return false; }
-  hold(on: boolean): void { if (on && this.cur) { this.lit?.classList.remove('coach'); this.lit = null; this.cur = null; } this.held = on; this.rest = 1.2; }
+  hold(on: boolean): void { if (on && this.cur) { this.read(); this.lit?.classList.remove('coach'); this.lit = null; this.cur = null; } this.held = on; this.rest = 1.2; }
   reset(): void { this.held = false; this.t = 0; this.steered = this.boosted = this.drifted = 0; this.clear(); this.rest = 0; }
   /** Somebody else has the stage (fly-through, receipt): what was being taught comes back later. */
   quiet(): void { if (this.cur) { this.clear(); this.rest = 1; } }
-  private clear(): void { if (this.cur) this.hud.hint(null); this.lit?.classList.remove('coach'); this.lit = null; this.cur = null; }
+  private read(): void { const L = this.cur; if (!L) return; const n = (this.seen[L.bit] = (this.seen[L.bit] ?? 0) + this.shown); this.shown = 0; if (n > 2.5) this.learn(L.bit); }
+  private clear(): void { this.read(); if (this.cur) this.hud.hint(null); this.lit?.classList.remove('coach'); this.lit = null; this.cur = null; }
   update(dt: number): void {
     const g = this.g, d = g.save.d; if ((d.tutorial & ALL) === ALL) { if (this.cur) this.clear(); return; }
-    const P = g.vehicles.player; this.t += dt; if (Math.abs(g.input.drive.steer) > 0.15) this.steered += dt; if (P.boosting || (g.modes.view.race?.burning ?? 0) > 0) this.boosted += dt; if (g.input.pressed('flash')) this.flashed = true; if (P.drifting) this.drifted += dt;
+    const P = g.vehicles.player; this.t += dt; if (Math.max(Math.abs(g.input.drive.steer), Math.abs(P.input.steer)) > 0.15) this.steered += dt; if (P.boosting || (g.modes.view.race?.burning ?? 0) > 0) this.boosted += dt; if (g.input.pressed('flash')) { this.flashed = true; this.learn(12); } if (P.drifting) this.drifted += dt;
     if (this.cur) {
       this.shown += dt; const L = this.cur;
       if (P.wrecked && !WRECK.has(L.bit)) { this.clear(); this.rest = 1; return; }            // not now: it comes back later
-      if (this.shown > L.max || (this.shown > (L.min ?? 0.6) && L.done(this))) { d.tutorial |= 1 << L.bit; g.save.touch(); this.clear(); this.rest = 1.6; }
+      if (this.shown > L.max || (this.shown > (L.min ?? 0.6) && L.done(this))) { this.learn(L.bit); this.clear(); this.rest = 1.6; }
       return;
     }
-    if (!(d.tutorial & 1) && this.steered > 0.25) { d.tutorial |= 1; g.save.touch(); }   // already steering: nothing to teach
+    if (this.steered > 0.25) this.learn(0); if (this.boosted > 0.5) this.learn(race(this) ? 9 : 2); if (this.drifted > 0.8) this.learn(4);   // already doing it: nothing to teach
     const run = g.modes.view.crash, stage = !!run && run.phase !== 'cruise'; if (this.held || (this.rest -= dt) > 0 || g.modes.view.phase !== 'play') return;
     for (const L of LESSONS) {
       if ((stage && (run.phase !== 'crash' || L.bit < 13)) || d.tutorial & (1 << L.bit) || (P.wrecked && !WRECK.has(L.bit)) || !L.when(this)) continue;

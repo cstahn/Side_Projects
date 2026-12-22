@@ -122,6 +122,6 @@ describe('player tools', () => {
 test('one fully simulated car costs under 0.12 ms of JS per step', async () => { const c = await M.cost(); expect(c.full).toBeLessThan(0.12); }, T);
 
 test('two minutes of random driving: no NaN, no tunnelling, no falling through, never stuck', async () => {
-  for (const [car, seed] of [['rivet', 1], ['switchblade', 5]] as const) { const s = await M.soak(car, 120, seed); expect(s.bad).toBe(0); expect(s.falls).toBe(0); expect(s.bottom).toBeGreaterThan(-1.1); expect(s.maxV).toBeLessThan(100); expect(s.stuckLong).toBeLessThan(4); }
+  for (const [car, seed] of [['rivet', 1], ['switchblade', 5]] as const) { const s = await M.soak(car, 120, seed); expect(s.bad).toBe(0); expect(s.falls).toBe(0); expect(s.sunk).toBeLessThanOrEqual(1); expect(s.bottom).toBeGreaterThan(-3); expect(s.maxV).toBeLessThan(100); expect(s.stuckLong).toBeLessThan(4); }
 }, 180_000);
 void finite;

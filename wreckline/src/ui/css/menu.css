@@ -109,3 +109,4 @@
 #ui .sw-p.won > i { background: var(--c); }
 #ui .lic { white-space: pre-line; padding: 1rem 1.8rem 1.4rem; font: 600 1.3rem/1.3 var(--ft); color: rgb(var(--dim)); user-select: text; -webkit-user-select: text; } #ui .row-bt > .ic { transition: transform .15s; } #ui .row-bt.open > .ic { transform: rotate(90deg); }
 #ui .re-b .btn { padding: 0 1.5rem; } @media (max-width: 700px) { #ui .re-b { gap: .7rem; } #ui .re-b .btn { padding: 0 1.2rem; gap: .5rem; } #ui .retry { padding: 0 2.6rem; } }
+#ui .dist { transition: opacity .2s; } #ui .map-b.near .dist { opacity: .22; } #ui .map-side .sysbtn::before { background: rgba(14,15,44,.92); }

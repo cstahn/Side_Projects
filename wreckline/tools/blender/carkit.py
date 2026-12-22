@@ -576,7 +576,7 @@ def crash_frame(c, b, core=True, front=True):
     m = c.m; m.part = 0; zN = b.nose[2][0]; zT = b.tail[2][0]; w = b.W(b.zfs); y = b.hub(c.zF); rf = min(.80, b.hw(zN+.22)/w-.10); rr = min(.80, b.hw(zT-.22)/w-.10)
     m.box(w*1.8*rf, .10, .07, IRON, y=y+.06, z=zN+.18) if front else None; m.box(w*1.8*rr, .11, .07, IRON, y=y+.04, z=zT-.18)
     # solid dark face so no daylight shows through the nose
-    yr = y+.16 if getattr(b, 'open', False) else b.belt(b.zrs)-.07; yh = min(b.belt(b.zfs)-.05, b.deck(zN+.21)-.05); c.quad([(-w*rf, b.bot(b.zfs)+.02, zN+.22), (w*rf, b.bot(b.zfs)+.02, zN+.22), (w*rf, yh, zN+.22), (-w*rf, yh, zN+.22)], BLACK, (0, 0, -1))
+    yr = y+.16 if getattr(b, 'open', False) else b.belt(b.zrs)-.07; yh = min([b.belt(b.zfs)-.05, b.deck(zN+.21)-.05]+[(p.y if p is not None else y)-.07 for p in (b.hit((w*rf*k, 5, zN+.22), (0, -1, 0))[0] for k in (0, .6, 1))]); yh = max(yh, b.bot(b.zfs)+.08); c.quad([(-w*rf, b.bot(b.zfs)+.02, zN+.22), (w*rf, b.bot(b.zfs)+.02, zN+.22), (w*rf, yh, zN+.22), (-w*rf, yh, zN+.22)], BLACK, (0, 0, -1))
     c.quad([(-w*rr, b.bot(b.zrs)+.02, zT-.22), (w*rr, b.bot(b.zrs)+.02, zT-.22), (w*rr, yr, zT-.22), (-w*rr, yr, zT-.22)], BLACK, (0, 0, 1))
     if core:
         m.box(w*1.02, .17, .05, Style('#b9b6c6', MATTE, .6), y=y-.15, z=zN+.13, skip=('+z',))

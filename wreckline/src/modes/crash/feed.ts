@@ -13,7 +13,7 @@ import type { CrashSite } from '../../world/districts/data';
 import { RUN } from './prices';
 
 export interface Way { x: Float32Array; y: Float32Array; z: Float32Array; cum: Float32Array; len: number; /** Where it passes the focus. */ mid: number; h: number; /** Runs before the crash too. */ early: boolean; /** Laid by hand. */ made: boolean }
-interface Pod { v: Vehicle; id: number; w: Way; s: number; want: number; off: number; to: number; honk: boolean; special: boolean }
+interface Pod { v: Vehicle; id: number; w: Way; s: number; want: number; off: number; to: number; honk: boolean; special: boolean; aim: number }
 const DEFS = ['sedan', 'hatch', 'taxi', 'sedan', 'van', 'hatch', 'boxtruck', 'taxi', 'sedan', 'hatch'] as const, HEAVY = ['mixer', 'bus', 'tanker', 'bus'] as const;
 const PAINT = [0xc9ced8, 0x2a3a8c, 0x8c1226, 0x12646b, 0x5a2a86, 0xb8472a, 0x2f6b46, 0xd9b13b, 0x3f8fd2, 0xe8ecf5];
 export const paintFor = (def: string, pick: (a: readonly number[]) => number): { paint: number; paint2: number } =>
@@ -55,13 +55,13 @@ export function findWays(world: Game['world'], site: CrashSite): Way[] {
 function dist(w: Way, x: number, z: number): number { let d = 1e9; for (let s = Math.max(0, w.mid - 60); s < Math.min(w.len, w.mid + 30); s += 2) { at(w, s, P); d = Math.min(d, Math.hypot(P.x - x, P.z - z)); } return d; }
 
 export class Feed {
-  ways: Way[] = []; readonly pods: Pod[] = []; /** Sent since the launch. */ sent = 0; /** Everything runs. */ open = false; on = false; density = 1; heavies = 0.1;
+  ways: Way[] = []; readonly pods: Pod[] = []; /** Sent since the launch. */ sent = 0; /** Everything runs. */ open = false; /** Nothing broke for a moment: drivers get careless and find something to hit. */ hungry = false; on = false; density = 1; heavies = 0.1;
   private t = 0; private clock = 0; private turn = 0; private site: CrashSite | null = null; private src: unknown = null; private o = { ...P };
   constructor(private g: Game) {}
   load(site: CrashSite): void { if (this.site === site && this.src === this.g.world.lanes) return; this.site = site; this.src = this.g.world.lanes; this.ways = findWays(this.g.world, site); }
   /** Streets are already busy when the car starts rolling. */
   begin(site: CrashSite): void {
-    this.load(site); this.clear(); this.on = true; this.open = false; this.sent = 0; this.t = 0.4; this.clock = 0; this.turn = 0; this.density = site.feed; this.heavies = site.heavies;
+    this.load(site); this.clear(); this.on = true; this.open = this.hungry = false; this.sent = 0; this.t = 0.4; this.clock = 0; this.turn = 0; this.density = site.feed; this.heavies = site.heavies;
     const gap = clamp(30 / Math.max(0.4, site.feed), 20, 44); for (const w of this.ways) if (w.early) for (let s = w.mid - 118 + this.g.rng.range(0, 14); s < w.mid + 30; s += gap * this.g.rng.range(0.8, 1.3)) this.spawn(w, s, 17);
   }
   /** The crash has happened: every lane, at once. */
@@ -77,7 +77,7 @@ export class Feed {
     const g = this.g, rng = g.rng; if (s < 5 || s > w.len - 5) return null; const id = drawable(g, def ?? (rng.chance(this.heavies) ? rng.pick(HEAVY) : rng.pick(DEFS))), d = g.vehicles.defs[id]; if (!d || g.vehicles.list.length >= RUN.cars + (special ? 3 : 0)) return null; if (w.made && !def && d.half.z > 3.6) return null;
     at(w, s, this.o); const o = this.o; for (const q of g.vehicles.list) if (Math.hypot(q.pos.x - o.x, q.pos.z - o.z) < q.def.half.z + d.half.z + 5) return null;
     const v = g.vehicles.spawn(id, 'traffic', { x: o.x, y: Math.max(o.y, g.world.groundY(o.x, o.z)) + 0.05, z: o.z }, headingOf(o.dx, o.dz), { speed: want, ...paintFor(id, (a) => rng.pick(a)) });
-    this.pods.push({ v, id: v.id, w, s, want: want + rng.range(-1.5, 2.5) - (d.half.z > 3 ? 2 : 0), off: 0, to: 0, honk: rng.chance(0.5), special }); this.sent++; return v;
+    this.pods.push({ v, id: v.id, w, s, want: want + rng.range(-1.5, 2.5) - (d.half.z > 3 ? 2 : 0), off: 0, to: 0, honk: rng.chance(0.5), special, aim: rng.next() * 0.3 }); this.sent++; return v;
   }
 
   step(dt: number): void {
@@ -88,13 +88,22 @@ export class Feed {
       for (let k = 0; k < 3; k++) { at(p.w, p.s, this.o); const a = (v.pos.x - this.o.x) * this.o.dx + (v.pos.z - this.o.z) * this.o.dz; p.s += a; if (Math.abs(a) < 0.5) break; }
       if (p.s > p.w.len - 7) { if (this.far(v)) { V.despawn(v); this.pods.splice(i, 1); } else { v.input.throttle = 0; v.input.brake = 0.4; } continue; }
       const left = p.w.mid - p.s; if (p.honk && left < 38 && left > 0) { p.honk = false; g.events.emit('honk', { v }); if (this.open && g.rng.chance(0.4)) p.to = g.rng.range(-3.4, 3.4); }
-      p.off += clamp(p.to - p.off, -3 * dt, 3 * dt); at(p.w, Math.min(p.w.len, p.s + 6 + v.speed * 0.5), this.o); const tx = this.o.x - this.o.dz * p.off, tz = this.o.z + this.o.dx * p.off, e = wrapPi(headingOf(tx - v.pos.x, tz - v.pos.z) - headingOf(v.fwd.x, v.fwd.z));
+      let quick = 3; if (this.open && (this.hungry || p.special)) { quick = 9; if ((p.aim -= dt) <= 0) { p.aim = 0.3; const to = this.prey(v); if (to !== null) p.to = to; } }
+      p.off += clamp(p.to - p.off, -quick * dt, quick * dt); at(p.w, Math.min(p.w.len, p.s + 6 + v.speed * 0.5), this.o); const tx = this.o.x - this.o.dz * p.off, tz = this.o.z + this.o.dx * p.off, e = wrapPi(headingOf(tx - v.pos.x, tz - v.pos.z) - headingOf(v.fwd.x, v.fwd.z));
       const I = v.input, slow = Math.abs(e) > 0.35 ? 11 : p.want; I.steer = clamp(-e * 2.2, -1, 1); I.throttle = v.speed < slow ? 1 : 0; I.brake = v.speed > slow + 6 ? 0.5 : 0;
     }
     if (!this.on || (this.t -= dt) > 0) return;
     // it breathes: 5 s busy, 2 s nearly nothing
     const lull = this.open && this.clock % 7.4 > 5.6, base = 0.85 / Math.max(0.3, this.density); this.t = base * (lull ? 2.6 : g.rng.range(0.6, 1.25)); if (V.list.length >= RUN.cars) this.trim(); const n = this.ways.length; if (!n) return;
     for (let k = 0; k < n; k++) { const w = this.ways[(this.turn = (this.turn + 1 + (g.rng.chance(0.4) ? 1 : 0)) % n)]; if (!this.open && !w.early) continue; const back = Math.min(w.mid - 6, this.open ? 92 : 118); if (back < 26) continue; if (this.spawn(w, w.mid - back, this.open ? 21 : 17)) break; }
+  }
+  /** Sideways distance (from the middle of the lane) to the best thing ahead to run into, or null. The player's wreck first, then other wrecks, then whoever comes the other way. `o` = the place on the way. */
+  private prey(me: Vehicle): number | null {
+    const o = this.o, V = this.g.vehicles, H = this.hungry; let best = 1e9, to: number | null = null;
+    for (const q of V.list) {
+      if (q === me) continue; const dx = q.pos.x - o.x, dz = q.pos.z - o.z, ahead = dx * o.dx + dz * o.dz; if (ahead < 6 || ahead > 52) continue; const mine = q === V.player, t = q.wrecked ? 0 : Math.min(1.5, ahead / Math.max(12, me.speed + 8)), lat = -(dx + q.vel.x * t) * o.dz + (dz + q.vel.z * t) * o.dx; if (Math.abs(lat) > (mine ? 13 : 8)) continue;
+      const along = q.vel.x * o.dx + q.vel.z * o.dz; if (!q.wrecked && along > 6) continue; if (!mine && !H) continue; const k = ahead + Math.abs(lat) * 3 - (mine ? 30 : 0); if (k < best) { best = k; to = lat; }
+    } return to;
   }
   private far(v: Vehicle): boolean { const c = this.g.gfx?.camera; if (!c) return true; const e = c.matrixWorld.elements, x = v.pos.x - e[12], z = v.pos.z - e[14], d = Math.hypot(x, z) || 1; return d > 75 || (x * -e[8] + z * -e[10]) / d < 0.35; }
   /** Too many cars: tow away the one that is missed least (old wrecks at the edge, out of the picture). */
