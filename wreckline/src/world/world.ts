@@ -108,6 +108,8 @@ export class World implements IWorld {
     const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
     else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
     if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
+    // nothing reads the corners again: once the graphics chip has them, our copy goes (about 45 MB for the city). After a lost context the page starts over anyway
+    if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); for (const q of [...Object.values(c.geometry.attributes), c.geometry.index!] as THREE.BufferAttribute[]) q.onUpload(function (this: THREE.BufferAttribute) { this.array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); });
   }
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
