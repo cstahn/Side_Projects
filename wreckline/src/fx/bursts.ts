@@ -61,8 +61,8 @@ export class Bursts {
     sp.add(T.RING, p.x, y + s, p.z, 0, 0, 0, .30, R * .25, R * 1.3, .55, .34, .20, .5);
   }
   /** Water thrown up from a wet road. */
-  spray(p: V3, n: number, speed: number, dir: V3 = UP, vel: V3 = ZERO): void {
-    const f = this.gy(p); for (let i = this.n(n); i > 0; i--) { const a = Math.random() * 6.283, s = speed * rr(.3, 1.1), j = this.sp.add(T.DROP, p.x + Math.cos(a) * .3, f + .08, p.z + Math.sin(a) * .3, vel.x * .5 + Math.cos(a) * s * .6 + dir.x * s, rr(.5, 1) * s * .75, vel.z * .5 + Math.sin(a) * s * .6 + dir.z * s, rr(.35, .8), rr(.014, .034), .012, .9, .96, 1, .85, .5, 15); this.sp.streak(j, .03, f - .4); }
+  spray(p: V3, n: number, speed: number, dir: V3 = UP, vel: V3 = ZERO, f = this.gy(p)): void {
+    for (let i = this.n(n); i > 0; i--) { const a = Math.random() * 6.283, s = speed * rr(.3, 1.1), j = this.sp.add(T.DROP, p.x + Math.cos(a) * .3, f + .08, p.z + Math.sin(a) * .3, vel.x * .5 + Math.cos(a) * s * .6 + dir.x * s, rr(.5, 1) * s * .75, vel.z * .5 + Math.sin(a) * s * .6 + dir.z * s, rr(.35, .8), rr(.014, .034), .012, .9, .96, 1, .85, .5, 15); this.sp.streak(j, .03, f - .4); }
     for (let i = this.n(n * .22); i > 0; i--) this.sp.add(T.MIST, p.x + sgn() * .5, f + .3, p.z + sgn() * .5, vel.x * .4 + dir.x * speed * .3 + sgn() * speed * .3, speed * rr(.12, .3), vel.z * .4 + dir.z * speed * .3 + sgn() * speed * .3, rr(.4, .9), .35, 1.5, .8, .88, 1, .34, 2.4, 2);
   }
 
@@ -82,7 +82,7 @@ export class Bursts {
       case 'smoke': tc.set(o.color ?? 0x8a8890); this.smoke(p, o.count ?? 5 + 5 * pw, 1.4 * q * sz, 2.2, tc.r, tc.g, tc.b, .5, vel, 1.1 * q, 1.7); break;
       case 'skidsmoke': tc.set(o.color ?? 0xd8d8e4); this.smoke(p, o.count ?? 3 + 3 * pw, .9 * q * sz, 1.3, tc.r, tc.g, tc.b, .34, vel, .8, .6); break;
       case 'fire': for (let i = this.n(o.count ?? 5 + 6 * pw); i > 0; i--) this.sp.add(T.BALL, p.x + sgn() * .4 * sz, p.y + rr(0, .4), p.z + sgn() * .4 * sz, vel.x * .5 + sgn() * 1.6, rr(1.5, 4.5) * q, vel.z * .5 + sgn() * 1.6, rr(.5, 1.0), .35 * sz * q, 1.0 * sz * q, .05, .045, .05, .9, 2, -2, rr(.9, 1.3)); this.sparks(p, UP, vel, 6 * pw, 5, .6, .9); this.light(p, .8, 0xff8a34, 2 + pw * 1.6, 9 + 3 * pw, .45); break;
-      case 'water': case 'splash': this.spray(p, o.count ?? 14 + 22 * pw, 4 + 4 * q, dir === UP ? UP : dir, vel); this.de.mark(D.RIPPLE, p.x, this.gy(p), p.z, 1.6 * q * sz, .5, 0, 0, 0, .8 * clamp01(wet * 1.4 + .3)); break;
+      case 'water': case 'splash': { const top = kind === 'splash' ? Math.max(p.y - .1, this.gy(p)) : this.gy(p); /* a splash belongs on the water, not on the sea bed */ this.spray(p, o.count ?? 14 + 22 * pw, 4 + 4 * q, dir === UP ? UP : dir, vel, top); this.de.mark(D.RIPPLE, p.x, top, p.z, 1.6 * q * sz, .5, 0, 0, 0, .8 * clamp01(wet * 1.4 + .3)); break; }
       case 'boostflame': tc.set(o.color ?? 0x29e0ff); this.sp.add(T.FLASH, p.x, p.y, p.z, vel.x, vel.y, vel.z, .16, .5 * q, 1.5 * q, tc.r * 4, tc.g * 4, tc.b * 4, 1, 0, 0, 1); this.sparks(p, dir, vel, 10 * pw, 9, .35, .4, .8, o.color ?? 0x29e0ff); this.light(p, .3, o.color ?? 0x29e0ff, 2.6 * q, 8, .25); break;
       case 'shockwave': { const R = 9 * pw * sz, col = o.color ?? 0x29e0ff; tc.set(col); this.ring(p, R, .5, col, 1.4, .7); this.sp.add(T.RING, p.x, p.y + .8, p.z, 0, 0, 0, .4, R * .2, R * 1.05, tc.r * 1.6, tc.g * 1.6, tc.b * 1.6, 1); this.skirt(p, 18, R * 1.3, 1.3 * q, .4, .38, .42, .36); this.light(p, 1.2, col, 3.4, R * 2, .35); if (wet > .4) this.spray(p, 30, 8); break; }
       case 'explosion': this.explosion(p, 8 * pw * sz, Math.min(1.4, q)); break;

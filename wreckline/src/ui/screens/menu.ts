@@ -2,7 +2,9 @@
 import type { ModeId } from '../../core/types';
 import { CARS, eventOpen } from '../../tasks/economy';
 import { EVENTS } from '../../modes/events';
-import { Txt, anim, btn, clock, commas, el, ordinal } from '../dom';
+import type { CrashView } from '../../core/contracts';
+import { Txt, anim, btn, clock, commas, el, ordinal, short } from '../dom';
+import { loose, scoreNow } from '../points';
 import { icon } from '../icons';
 import { logo, vinyl } from '../logo';
 import { raceEvents, siteCards } from '../places';
@@ -35,15 +37,17 @@ export class Menu implements Screen {
       { id: 'race', name: 'RACE', sub: 'CIRCUIT, SPRINT, SCRAMBLE, DUEL', line: 'Six rivals, the whole city, and nobody tells you which way to go.', ic: 'flag', mode: 'race', act: events('race') },
       { id: 'crash', name: 'CRASH', sub: 'GUIDED CHAOS', line: 'Fourteen places that were asking for it. We show you where to aim.', ic: 'crash', act: () => { sh.sound('tap'); sh.show('crashsites'); } },
       { id: 'arena', name: 'ARENA', sub: 'LAST ONE RUNNING', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
-      { id: 'roam', name: 'FREE ROAM', sub: 'NO PLAN', line: 'The whole bay, all night. Jobs and rivals find you.', ic: 'roam', act: events('roam') },
+      { id: 'rush', name: 'MIDNIGHT RUSH', sub: 'TWO MINUTES', line: 'Two minutes. As much as you can bank.', ic: 'clock', act: () => sh.play('roam', 'rush') },
+      { id: 'roam', name: 'FREE ROAM', sub: 'NO PLAN', line: 'The whole bay, all night. Jobs and rivals find you.', ic: 'roam', act: () => sh.play('roam', 'roam') },
       { id: 'garage', name: 'GARAGE', sub: 'CARS, PAINT, UPGRADES', line: '', ic: 'car', act: () => { sh.sound('tap'); sh.show('garage'); } },
       { id: 'settings', name: 'SETTINGS', sub: 'CONTROLS, SOUND, COMFORT', line: 'Steering, sound, comfort and colour-blind palettes.', ic: 'gear', act: () => { sh.sound('tap'); sh.show('settings'); } },
     ];
+    const low = el('div', 'words-low');
     for (const it of L) {
-      const e = btn({ cls: 'word nav' + (it.id === 'race' ? ' first' : ''), act: it.act }, el('i', 'word-b'), el('span', 'word-t', it.name)); e.dataset.id = it.id;
-      e.addEventListener('foc', () => this.pick(it)); this.items.push({ it, e }); this.list.append(e);
+      const small = it.id === 'garage' || it.id === 'settings', e = btn({ cls: 'word nav' + (small ? ' word-s' : '') + (it.id === 'race' ? ' first' : ''), act: it.act }, el('i', 'word-b'), el('span', 'word-t', it.name)); e.dataset.id = it.id;
+      e.addEventListener('foc', () => this.pick(it)); this.items.push({ it, e }); (small ? low : this.list).append(e);
     }
-    const a = el('b'), b = el('span'), c = el('small'), cn = el('b'); this.tT = new Txt(a); this.tL = new Txt(b); this.tS = new Txt(c); this.car = new Txt(cn);
+    this.list.append(low); const a = el('b'), b = el('span'), c = el('small'), cn = el('b'); this.tT = new Txt(a); this.tL = new Txt(b); this.tS = new Txt(c); this.car = new Txt(cn);
     this.info = el('div', 'inf pl', this.icon, el('div', 'inf-t', c, a, b, this.tB));
     this.root.append(vinyl(), el('div', 'mn-top', btn({ cls: 'mn-logo nav', aria: 'Title', act: () => { sh.sound('back'); sh.show('title'); } }, logo('wide')), el('div', 'mn-who', el('div', 'ride', icon('car'), cn), this.lvl.root, this.purse.root)), this.list, this.info);
   }
@@ -56,6 +60,7 @@ export class Menu implements Screen {
       const E = it.mode === 'race' ? raceEvents(this.sh.g) : EVENTS.filter((e) => e.mode === it.mode), got = E.reduce((n, e) => n + (d.events[e.id]?.stars ?? 0), 0), open = E.filter((e) => eventOpen(d, e.id)).length;
       this.tB.append(el('span', 'tagb', icon('star'), `${got}/${E.length * 3}`), el('span', 'tagb', icon('flag'), `${open} OF ${E.length} OPEN`));
     } else if (it.id === 'crash') { const S = siteCards(this.sh.g), n = S.length || 14; this.tB.append(el('span', 'tagb', icon('trophy'), `${S.filter((s) => s.medal === 3).length}/${n} GOLD`), el('span', 'tagb', icon('crash'), `${S.filter((s) => s.visited).length} VISITED`));
+    } else if (it.id === 'rush') { const e = d.events.rush, best = e?.best ?? 0; this.tB.append(el('span', 'tagb', icon('star'), `${e?.stars ?? 0}/3`), el('span', 'tagb', icon('trophy'), best ? `YOUR BEST ${commas(best)}` : 'NO SCORE YET'));
     } else if (it.id === 'roam') this.tB.append(el('span', 'tagb', icon('hidden'), `${d.found.length} FOUND`));
     anim(this.info, [{ transform: 'translateX(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
   }
@@ -67,7 +72,13 @@ export class Menu implements Screen {
   update(dt: number): void { this.purse.update(dt); }
 }
 
+type Ln = (a: string, b: string, cls?: string) => HTMLElement;
 export class Pause implements Screen {
+  /** In a crash only the bill counts: what it is, what the next medal needs, and which steps of the plan are done. */
+  private bill(C: CrashView, line: Ln): HTMLElement[] {
+    const i = C.medals.findIndex((m) => C.bill < m), L = [line('BILL SO FAR', '$' + commas(C.bill) + (C.mult > 1 ? `  x${C.mult}` : '')), line(i < 0 ? 'MEDAL' : `NEXT: ${['BRONZE', 'SILVER', 'GOLD'][i]}`, i < 0 ? 'GOLD' : '$' + commas(C.medals[i]), 'm' + (i < 0 ? 3 : i + 1))]; if (C.best) L.push(line('BEST BILL', '$' + commas(C.best)));
+    if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', '+$' + short(p.bonus)))))); return L;
+  }
   readonly root = el('section', 'scr s-pause'); private stats = el('div', 'pstats'); private keys = el('div', 'keys');
   constructor(private sh: Shell) {
     const w = (name: string, ic: string, act: () => void, cls = '') => btn({ cls: 'word word-s nav ' + cls, act }, el('i', 'word-b'), el('span', 'word-t', name));
@@ -75,13 +86,14 @@ export class Pause implements Screen {
       w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.keys));
   }
   enter(): void {
-    const g = this.sh.g, v = g.modes.view, c = g.score.chain, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
-    this.stats.replaceChildren(el('h2', '', v.title.toUpperCase() || 'FREE ROAM'), line('BANKED', commas(g.score.total)));
-    if (c.active) this.stats.append(line('NOT BANKED', commas(c.pot * c.mult), 'hot'));
+    const g = this.sh.g, v = g.modes.view, C = v.crash, crash = C && C.phase !== 'cruise' && C.phase !== 'arrive' ? C : null, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
+    this.stats.replaceChildren(el('h2', '', (crash?.site?.name ?? v.title).toUpperCase() || 'FREE ROAM'), ...(crash ? this.bill(crash, line) : [line('SCORE', commas(scoreNow(g)))]));
+    if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'AT RISK, HIT ANY CAR' : 'NOT BANKED YET', '+' + commas(loose(g)), 'hot'));
     if (v.racers > 1 && v.place > 0) this.stats.append(line('PLACE', v.place + ordinal(v.place) + ' OF ' + v.racers));
     if (v.laps > 1) this.stats.append(line('LAP', `${Math.max(1, v.lap)} OF ${v.laps}`));
-    this.stats.append(line(v.timeLeft !== null ? 'TIME LEFT' : 'TIME', clock(v.timeLeft ?? v.timeUsed)));
-    const dev = g.input.device, rows: [string, string][] = dev === 'keyboard' ? [['A D', 'STEER'], ['W S', 'GAS, BRAKE'], ['SPACE', 'DRIFT'], ['SHIFT', 'BOOST'], ['Q', 'BANK'], ['E', 'SET PIECE'], ['F', 'ITEM'], ['H', 'LIGHTS'], ['X', 'DETONATE'], ['R', 'RESET'], ['C', 'CAMERA'], ['M', 'MAP'], ['TAB', 'RACE MAP']]
+    if (g.modes.goal && this.sh.canDrive) this.stats.append(line('GOING TO', g.modes.goal.name.toUpperCase()));
+    if (!crash) this.stats.append(line(v.timeLeft !== null ? 'TIME LEFT' : 'TIME', clock(v.timeLeft ?? v.timeUsed)));
+    this.root.classList.toggle('billed', !!crash); const dev = g.input.device, rows: [string, string][] = dev === 'keyboard' ? [['A D', 'STEER'], ['W S', 'GAS, BRAKE'], ['SPACE', 'DRIFT'], ['SHIFT', 'BOOST'], ['Q', 'BANK'], ['E', 'SET PIECE'], ['F', 'ITEM'], ['H', 'LIGHTS'], ['X', 'DETONATE'], ['R', 'RESET'], ['C', 'CAMERA'], ['M', 'MAP'], ['TAB', 'RACE MAP']]
       : dev === 'gamepad' ? [['L', 'STEER'], ['RT LT', 'GAS, BRAKE'], ['A', 'DRIFT'], ['X', 'BOOST'], ['Y', 'BANK'], ['RB', 'SET PIECE'], ['LB', 'ITEM'], ['L3', 'LIGHTS'], ['R3', 'CAMERA'], ['VIEW', 'RESET'], ['RIGHT', 'RACE MAP']] : [];
     this.keys.replaceChildren(...rows.map(([k, t]) => el('span', '', el('kbd', '', k), t))); this.keys.classList.toggle('off', !rows.length);
     this.root.querySelectorAll('.word').forEach((e, i) => anim(e, [{ transform: 'translateX(-40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, undefined, 'backwards', i * 22));

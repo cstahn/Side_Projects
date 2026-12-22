@@ -1,5 +1,6 @@
 /** What every menu screen needs from the interface, plus shared pieces: header, scrap and level badges, sliders, switches, choices. */
-import type { Game, ScreenId } from '../../core/contracts';
+import type { Game, Goal, ScreenId } from '../../core/contracts';
+import type { Before } from '../points';
 import type { ModeId } from '../../core/types';
 import { levelProgress } from '../../tasks/economy';
 import { Txt, btn, commas, el, type Kid } from '../dom';
@@ -13,6 +14,10 @@ export interface Shell {
   sound(n: UiSound): void;
   /** Start driving. Runs inside a tap, so it also unlocks sound and the tilt sensor. */
   play(mode: ModeId, eventId?: string): void;
+  /** Go to a place in the open city: at once when you are driving, otherwise by starting a drive. */
+  drive(to: Goal): void;
+  /** False during a race and other runs that end by themselves. */ readonly canDrive: boolean;
+  /** Best score and time from before this run. */ readonly before: Before;
   retry(): void;
   quit(): void;
   eventMode: ModeId;

@@ -34,17 +34,18 @@ export class Arrow {
   get visible(): boolean { return this.on.on; }
   hide(): void { this.on.set(false); this.best = 1e9; this.worse = 0; this.back = 0; if (this.red) { this.red = false; this.turn.set(false); this.drawn = ''; } }
 
-  update(g: Game, dt: number, to: V3, look: ArrowLook, name = '', id = 0, wrong?: boolean): void {
-    if (this.on.set(true)) { this.a = bearing(g, to); this.drawn = ''; }
+  /** `aim` is the street to take, `to` is the place itself (its distance is what is written). */
+  update(g: Game, dt: number, to: V3, look: ArrowLook, name = '', id = 0, wrong?: boolean, aim: V3 = to): void {
+    if (this.on.set(true)) { this.a = bearing(g, aim); this.drawn = ''; }
     const me = g.vehicles.player.pos, d = Math.hypot(to.x - me.x, to.z - me.z); this.t += dt;
     if (id !== this.key || look !== this.look) { this.key = id; this.look = look; this.best = d; this.worse = 0; this.drawn = ''; anim(this.root, [{ transform: 'translateX(-50%) scale(1.3)' }, { transform: 'translateX(-50%) scale(1)' }], 300); }
     // further away for six seconds: it pulses, and that is all the nagging there is
     if (d < this.best + 4) { this.best = Math.min(this.best, d); this.worse = 0; } else if ((this.worse += dt) > 14) { this.best = d; this.worse = 0; }
     this.dist.set(distanceText(d, g.settings.v.units === 'mph')); this.name.set(name); this.nameOn.set(!!name);
     // behind you: red, bigger, words. It stays until the target is clearly in front again, so it never flickers
-    const off = Math.abs(bearing(g, to)); if (off > BACK.angle && g.vehicles.player.speed > BACK.speed && this.worse > 0) this.back += dt; else if (off < BACK.off) this.back = 0; const red = wrong ?? this.back > BACK.after;
+    const off = Math.abs(bearing(g, aim)); if (off > BACK.angle && g.vehicles.player.speed > BACK.speed && (aim !== to || this.worse > 0)) this.back += dt; else if (off < BACK.off) this.back = 0; const red = wrong ?? this.back > BACK.after;
     if (red !== this.red) { this.red = red; this.turn.set(red); this.drawn = ''; if (red) anim(this.root, [{ transform: 'translateX(-50%) scale(1.5)' }, { transform: 'translateX(-50%) scale(1)' }], 360); }
-    let e = bearing(g, to) - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11);
+    let e = bearing(g, aim) - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11);
     const pulse = red || this.worse > 6 ? Math.round((0.5 + 0.5 * Math.sin(this.t * 9)) * 12) : 0, sig = `${Math.round(this.a * 60)} ${pulse} ${palVersion} ${red ? 1 : 0}`;
     if (sig !== this.drawn && this.w) { this.drawn = sig; this.s.fit(this.w, this.h); this.draw(this.a, 1 + pulse * 0.014); }
   }

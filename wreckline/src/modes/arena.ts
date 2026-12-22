@@ -4,7 +4,7 @@
  * Whoever leads has a price on his head (wrecking him pays half as much again), and small cars earn more for wrecking big ones.
  * Last half minute: double damage. Never wrecked at all: a bonus worth a wreck and a half.
  */
-import type { RunResult } from '../core/contracts';
+import { Layer, type RunResult } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
 import { clamp, headingOf } from '../core/math';
 import { buildBowl, type Bowl } from './courses';
@@ -42,13 +42,21 @@ export class Arena implements Rules {
   private pay(f: Fighter, p: number): void { const n = Math.round(p * (this.double ? 2 : 1)); f.score += n; if (f.you && n >= 40) this.m.g.ui.tag(`+${n}`, f.v.pos); }
 
   begin(e: EventDef): void {
-    const g = this.m.g, view = this.m.view, P = g.vehicles.player; this.e = e; if (this.src !== g.world.lanes) { this.src = g.world.lanes; this.bowl = buildBowl(g.world, e.district, 8); }
+    const g = this.m.g, view = this.m.view, P = g.vehicles.player; this.e = e; if (this.src !== g.world.lanes) { this.src = g.world.lanes; this.bowl = buildBowl(g.world, e.district, 8); this.sweep(this.bowl); }
     const B = this.bowl, keys = (e.rivals ?? []).slice(0, Math.min(7, B.spawns.length - 1)); g.traffic.density = B.walled ? e.traffic : Math.max(e.traffic, 0.3);
     this.m.place(P, B.spawns[0], 0); (g.rivals as { tier?: string }).tier = tierFor(e, g.save.d.level); g.rivals.spawnGrid(keys, B.spawns.slice(1, keys.length + 1));
     const F = this.fighters; F.length = 0; this.byId.clear(); this.guests.length = 0; const add = (id: number, name: string, color: number, v: Vehicle, you: boolean) => { const f: Fighter = { id, name, color, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; F.push(f); this.byId.set(id, f); this.m.hold(v, v.pos.x, v.pos.z); return f; };
     this.me = add(P.id, 'You', P.paint, P, true); for (const r of g.rivals.list) add(r.id, r.name, r.color, r.vehicle, false);
     const R = g.rivals as { setArena?: (centre: V3, radius: number, walled?: boolean) => void }; R.setArena?.(B.centre, B.radius, B.walled);
     this.order = [...F]; this.n = 0; this.double = this.told = false; this.lead = 0; this.outT = 0; this.heavyT = 20; this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Being wrecked costs'; this.publish();
+  }
+  /** Nobody starts on top of a crate: a starting place with something on it moves along the ring until it is free. */
+  private sweep(B: Bowl): void {
+    const g = this.m.g, o: V3 = { x: 0, y: 0, z: 0 }, d: V3 = { x: 0, y: 0, z: 0 }, free = (x: number, y: number, z: number): boolean => { for (let i = 0; i < 12; i++) for (const h of [0.35, 0.9]) { o.x = x; o.y = y + h; o.z = z; d.x = Math.sin((i / 6) * Math.PI); d.z = Math.cos((i / 6) * Math.PI); if (g.physics.ray(o, d, 3.6, Layer.PROP | Layer.WORLD | Layer.SETPIECE)) return false; } return true; };
+    for (const s of B.spawns) {
+      if (free(s.pos.x, s.pos.y, s.pos.z)) continue; const dx = s.pos.x - B.centre.x, dz = s.pos.z - B.centre.z, turn = s.heading - headingOf(-dx, -dz);
+      search: for (let k = 1; k <= 16; k++) for (const w of [1, -1]) for (const f of [1, 0.88, 0.76]) { const a = (w * k * Math.PI) / 36, x = B.centre.x + (dx * Math.cos(a) - dz * Math.sin(a)) * f, z = B.centre.z + (dx * Math.sin(a) + dz * Math.cos(a)) * f, y = g.world.groundY(x, z); if (Math.abs(y - s.pos.y) > 1.5 || B.spawns.some((q) => q !== s && Math.hypot(q.pos.x - x, q.pos.z - z) < 9) || !free(x, y, z)) continue; s.pos = { x, y, z }; s.heading = headingOf(B.centre.x - x, B.centre.z - z) + turn; break search; }
+    }
   }
   go(): void { this.m.open('bowlIn', 'hot'); }
 

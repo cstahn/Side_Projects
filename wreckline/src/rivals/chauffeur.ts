@@ -42,5 +42,5 @@ export class Chauffeur {
     if (o.boost && (v as Car).shotMode && ((v as Car).boostHeld || (v as Car).shotT > 0)) o.boost = false; // a shot wants a fresh press
   }
   /** The car was put somewhere else. */
-  moved(): void { const r = this.r; this.helpless = false; if (!r) return; r.calm(); r.pilot.reset(); r.fresh = 1; r.cruise.stray(); if (r.way) { r.way.lost = 0; r.way.plan(r.vehicle, 'back'); r.onto(r.way); } }
+  moved(): void { const r = this.r; this.helpless = false; if (!r) return; r.calm(); r.pilot.reset(); r.fresh = 1; r.cruise.stray(); if (r.way) { r.way.lost = 0; r.way.plan(r.vehicle, 'back'); if (r.way.strip) r.onto(r.way); } }
 }

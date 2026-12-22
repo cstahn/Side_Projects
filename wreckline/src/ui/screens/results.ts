@@ -1,12 +1,13 @@
 /** After the run: count up, stars, what you earned, and a RETRY that works from the first moment. */
 import type { RunResult } from '../../core/contracts';
 import { MAX_LEVEL, levelFor } from '../../tasks/economy';
-import { Digits, Txt, anim, btn, commas, el, hex, ordinal, punch, short } from '../dom';
+import { Digits, Txt, anim, btn, clock, commas, el, hex, ordinal, punch, short } from '../dom';
 import { icon } from '../icons';
+import { bestTime, eventOf, keepTime, scoreNow } from '../points';
 import { LevelBadge, stars, type Screen, type Shell } from './common';
 
 export class Results implements Screen {
-  readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private order = el('div', 're-order'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd'); private drive: HTMLElement;
+  readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private pts = 0; private diff = el('div', 're-diff'); private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private order = el('div', 're-order'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd'); private drive: HTMLElement;
   /** Races end where the finish was: the city is still there. */ private on(): (() => void) | null { const m = this.sh.g.modes as unknown as { driveOn?: () => void }; return m.driveOn ? () => m.driveOn!() : null; }
   private r: RunResult | null = null; private t = 0; private done = true; private lines: { e: HTMLElement; b: Txt; v: number; at: number; f: (n: number) => string; on: boolean }[] = []; private from = 0; private lit = 0; private lv = 0; private tick = 0;
   constructor(private sh: Shell) {
@@ -21,11 +22,17 @@ export class Results implements Screen {
     const g = this.sh.g, r = (this.r = g.modes.result); const d = g.input.device; this.kb.textContent = d === 'keyboard' ? 'ENTER' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch'); if (!r) { this.done = true; return; }
     if (this.t > 0 && this.lines.length && (this.root as { _r?: unknown })._r === r) return; (this.root as { _r?: unknown })._r = r;   // back from the garage: do not count again
     this.t = 0; this.done = false; this.lit = 0; this.sub.set(r.title.toUpperCase()); this.head.set(r.headline.toUpperCase()); this.headE.classList.toggle('long', r.headline.length > 16); this.score.set('0'); this.star.replaceChildren(stars(0)); this.sh.eventMode = r.mode;
+    // the arena counts its own points, and everywhere the number is the one that stood in the corner. Then: how far from your best
+    this.pts = r.mode === 'arena' ? scoreNow(g) || r.score : r.score; const B = this.sh.before, id = eventOf(g)?.id, same = !!id && B.id === id, old = same ? B.best : 0, far = this.pts - old, tell = old > 0 && id !== 'roam' && r.mode !== 'pileup' && (r.mode !== 'race' || far > 0);
+    this.diff.className = 're-diff' + (tell ? (far > 0 ? ' up' : '') : ' off'); if (tell) this.diff.textContent = far > 0 ? `${commas(far)} OVER YOUR BEST` : far === 0 ? 'LEVEL WITH YOUR BEST' : `${commas(-far)} SHORT OF YOUR BEST, ${commas(old)}`;
     this.lines = []; this.rows.replaceChildren(); const n = (x: number) => commas(x), add = (l: string, v: number, f = n) => { const b = el('b'), e = el('div', 'ln', el('span', '', l), b); this.rows.append(e); this.lines.push({ e, b: new Txt(b), v, at: 0.75 + this.lines.length * 0.16, f, on: false }); };
-    if (r.place > 0) add('PLACE', r.place, (x) => { const p = Math.max(1, Math.round(x)); return p + ordinal(p); }); add('BEST CHAIN', r.bestChain); add('WRECKS', r.wrecks); add('SMASHES', r.smashes);
+    if (r.place > 0) add('PLACE', r.place, (x) => { const p = Math.max(1, Math.round(x)); return p + ordinal(p); }); const home = (g.modes as unknown as { raceRules?: { dnf?: boolean } }).raceRules?.dnf !== true;
+    if (r.mode === 'race' && same) { const t = home ? B.used : 0, best = B.time; add('TIME', t, (x) => (home ? clock(x, true) : 'NOT HOME')); if (home && id) keepTime(id, t); const now = id ? bestTime(id) : 0; add(home && best > 0 && t < best ? 'NEW BEST TIME' : 'BEST TIME', now, (x) => (now ? clock(x, true) : 'NONE YET')); }
+    if (r.mode !== 'arena') add('BEST CHAIN', r.bestChain); add('WRECKS', r.wrecks); add('SMASHES', r.smashes);
+    this.rows.classList.toggle('many', this.lines.length > 4);
     // who came where, in the colours everybody had in the run
     const S = r.mode === 'race' || r.mode === 'arena' ? g.modes.view.standings.slice(0, 8) : []; this.order.replaceChildren(...S.map((q) => { const e = el('div', 'ro' + (q.you ? ' you' : ''), el('b', '', String(q.place)), el('i'), el('span', '', q.you ? 'YOU' : q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]), el('em', '', q.out ? 'OUT' : r.mode === 'arena' ? short(q.score) : q.gap ? '+' + q.gap.toFixed(1) : q.gap === 0 ? 'FIRST' : '')); e.style.setProperty('--c', q.you ? '#fff' : hex(q.color)); return e; }));
-    this.drive.classList.toggle('off', r.mode !== 'race' || !this.on()); this.recs.replaceChildren(...r.records.map((x) => el('span', 'tagb rec', icon('trophy'), 'NEW: ' + x.toUpperCase())));
+    this.drive.classList.toggle('off', r.mode !== 'race' || !this.on()); this.recs.replaceChildren(this.diff, ...r.records.filter((x) => !(tell && far > 0 && /best score/i.test(x))).map((x) => el('span', 'tagb rec', icon('trophy'), 'NEW: ' + x.toUpperCase())));
     this.un.replaceChildren(...r.unlocked.slice(0, 3).map((x) => { const [k, ...v] = x.split(': '), what = v.join(': '); return el('div', 'un pl', icon(/car/i.test(k) ? 'car' : /event/i.test(k) ? 'flag' : /paint/i.test(k) ? 'nitro' : 'star'), el('div', '', el('small', '', what ? k : 'YOU ARE NOW'), el('b', '', what || k))); }));
     if (r.unlocked.length > 3) this.un.append(el('small', 'more', `AND ${r.unlocked.length - 3} MORE IN THE GARAGE`));
     this.from = Math.max(0, g.save.d.notoriety - r.notoriety); this.lv = Math.min(MAX_LEVEL, levelFor(this.from)); this.lvl.set(this.from); this.payT.set('+0');
@@ -36,7 +43,7 @@ export class Results implements Screen {
   private skip(): void { if (this.done) return; this.t = 99; for (const e of [this.recs, this.un, this.pay, this.order]) for (const a of e.getAnimations?.() ?? []) a.finish(); }
   update(dt: number): void {
     const r = this.r; if (!r || this.done) return; this.t += dt; const t = this.t, ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return 1 - Math.pow(1 - x, 3); };
-    const k = ease((t - 0.25) / 1.1); this.score.set(commas(r.score * k)); if (k > 0 && k < 1 && (this.tick -= dt) <= 0) { this.tick = 0.055; this.sh.sound('count'); }
+    const k = ease((t - 0.25) / 1.1); this.score.set(commas(this.pts * k)); if (k > 0 && k < 1 && (this.tick -= dt) <= 0) { this.tick = 0.055; this.sh.sound('count'); }
     const want = t > 90 ? r.stars : Math.min(r.stars, Math.floor((t - 1.05) / 0.26) + 1);
     if (want > this.lit && want > 0) { const row = this.star.querySelectorAll('.ic'); for (let i = this.lit; i < want; i++) { row[i]?.classList.add('on'); if (row[i]) punch(row[i], 2.1, 300); } this.lit = want; this.sh.sound('star'); this.sh.g.haptics.pulse(0.6, 30); }
     for (const l of this.lines) { const q = ease((t - l.at) / 0.5); if (!l.on && t > l.at) { l.on = true; l.e.classList.add('on'); } l.b.set(l.f(l.v * q)); }

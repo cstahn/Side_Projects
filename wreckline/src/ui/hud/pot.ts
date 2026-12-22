@@ -11,12 +11,12 @@ export class Pot {
   private xBox = el('div', 'pot-x'); private xTxt: Txt;
   private bar: Bar; private barEl = el('i');
   private bank = el('div', 'pot-bank'); private bankTxt: Txt; private bankWord: Txt; private key = el('kbd'); private keyTxt = new Txt(this.key);
-  private risk = el('div', 'pot-risk', 'HIT A RIVAL TO SAVE IT');
+  private risk = el('div', 'pot-risk', 'HIT ANY CAR TO SAVE IT');
   private tick = el('div', 'ticker'); private line!: { e: HTMLElement; a: Txt; b: Txt }; private lineAt = 9; private wait: { label: string; points: number; fresh: boolean } | null = null;
   private streak = el('div', 'streak'); private streakTxt: Txt; private streakBar: Bar;
   private fx = el('div', 'bankfx'); private fxA: Txt; private fxB: Txt;
   private on: Flag; private small = new Flag(this.root, 'mini'); private hot: Flag; private risky: Flag; private rich: Flag; private stOn: Flag; private ready: Flag;
-  private shown = 0; private mult = 1; private worth = -1; private hold = 0; private fxLeft = 0;
+  private shown = 0; private mult = 0; private worth = -1; private hold = 0; private fxLeft = 0;
   /** Set by the HUD: where banked points fly to, in CSS pixels. */
   target: () => { x: number; y: number } = () => ({ x: 700, y: 30 });
   onBanked: (n: number) => void = () => {};
@@ -54,31 +54,34 @@ export class Pot {
   /** kind: banked (safe), fumble (half), lost, saved */
   moment(kind: 'bank' | 'fumble' | 'lost' | 'saved', amount: number): void {
     this.fx.className = 'bankfx ' + kind;
-    this.fxA.set({ bank: 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: 'CHAIN LOST', saved: 'PAYBACK. CHAIN SAVED' }[kind]);
+    this.fxA.set({ bank: 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: 'CHAIN LOST', saved: 'SAVED' }[kind]);
     this.fxB.set((kind === 'lost' ? '-' : '') + commas(amount));
-    this.hold = kind === 'saved' ? 0.95 : kind === 'lost' ? 0.9 : 0.56; this.fxLeft = 1.35;   // a new chain waits until the old number has left
+    this.hold = kind === 'bank' ? 0.56 : kind === 'fumble' ? 1.2 : 0.95; this.fxLeft = 1.35;   // a new chain waits until the old number has left
     if (kind === 'lost') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(1)', offset: 0.12 }, { opacity: 1, transform: 'translate(-4px,0) rotate(-1deg)', offset: 0.6 }, { opacity: 0, transform: 'translate(-14px,46px) rotate(-7deg)' }], 1300, 'ease-in', 'both'); return; }
     if (kind === 'saved') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1)', offset: 0.15 }, { opacity: 1, transform: 'scale(1)', offset: 0.8 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out', 'both'); return; }
     const r = this.root.getBoundingClientRect(), t = this.target(), dx = t.x - (r.left + r.width / 2), dy = t.y - (r.top + 28);
     this.flying.push({ n: amount, t: 0.9 });   // counted on our own clock: an animation that is cut short must never keep points back
+    if (kind === 'fumble') { anim(this.fx, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.1)', offset: 0.08 }, { opacity: 1, transform: 'scale(1)', offset: 0.16 }, { opacity: 1, transform: 'scale(1)', offset: 0.9 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out'); return; }   // stands still long enough to be read
     anim(this.fx, [
       { opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.18)', offset: 0.1 }, { opacity: 1, transform: 'scale(1)', offset: 0.2 },
       { opacity: 1, transform: 'scale(1)', offset: 0.62, easing: 'cubic-bezier(.6,0,.9,.5)' }, { opacity: 0.9, transform: `translate(${dx}px,${dy}px) scale(.34)` },
     ], 900, 'ease-out');
   }
-  reset(): void { this.shown = 0; this.mult = 1; this.hold = 0; this.lastBase = ''; this.wait = null; this.line.a.set(''); this.line.b.set(''); this.flying.length = 0; }
+  /** Banked, but the number is still on its way to the corner. */ get inFlight(): number { let n = 0; for (const f of this.flying) n += f.n; return n; }
+  /** The arena has no chain. */ off(): void { this.on.set(false); this.stOn.set(false); this.flying.length = 0; }
+  reset(): void { this.shown = 0; this.mult = 0; this.hold = 0; this.lastBase = ''; this.wait = null; this.line.a.set(''); this.line.b.set(''); this.flying.length = 0; }
 
   update(g: Game, dt: number): void {
     this.lineAt += dt; if (this.wait && this.lineAt > 0.42) { const w = this.wait; this.wait = null; this.write(w.label, w.points, w.fresh); }
     for (let i = this.flying.length - 1; i >= 0; i--) if ((this.flying[i].t -= dt) <= 0) this.onBanked(this.flying.splice(i, 1)[0].n);
     const c = g.score.chain, on = c.active && this.hold <= 0;
     this.hold = Math.max(0, this.hold - dt); if (this.fxLeft > 0 && (this.fxLeft -= dt) <= 0) for (const a of this.fx.getAnimations?.() ?? []) a.cancel();
-    if (this.on.set(on) && on) { this.shown = 0; this.mult = 1; anim(this.btn, [{ transform: 'translateY(-60%) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
+    if (this.on.set(on) && on) { this.shown = 0; this.mult = 0; anim(this.btn, [{ transform: 'translateY(-60%) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
     if (c.active) {
       const d = c.pot - this.shown;
       if (d !== 0) { this.shown = Math.abs(d) < 1 ? c.pot : this.shown + d * Math.min(1, dt * 11) + Math.sign(d) * Math.min(Math.abs(d), 40 * dt); this.num.set(commas(this.shown)); }
       if (c.mult !== this.mult) {
-        const up = c.mult > this.mult; this.mult = c.mult;
+        const up = this.mult > 0 && c.mult > this.mult; this.mult = c.mult;
         this.xTxt.set(c.mult >= 100 ? String(Math.round(c.mult)) : c.mult.toFixed(1)); this.rich.set(c.mult >= 8);
         if (up) punch(this.xBox, 1.4, 260);
       }

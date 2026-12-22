@@ -23,7 +23,7 @@ export class Touch {
   /** Rings round the BOOST button, where the thumb does not cover them: how much there is (or three nitro shots), and outside it the slipstream. */
   private ring = svg(`<svg class="pad-r" viewBox="0 0 100 100"><g class="r-one"><circle class="bg" cx="50" cy="50" r="45.500" pathLength="100"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200"/></g><g class="r-shots">${[0, 1, 2].map((i) => `<circle class="bg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="29 200" transform="rotate(${i * 120 + 8} 50 50)"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200" transform="rotate(${i * 120 + 8} 50 50)"/>`).join('')}</g><circle class="slip" cx="50" cy="50" r="51.500" pathLength="100" stroke-dasharray="0 200"/></svg>`);
   private arcs = [...this.ring.querySelectorAll('.fg')]; private slipArc = this.ring.querySelector('.slip')!; private dash = [-1, -1, -1, -1, -1]; private ringCls = '';
-  private actF: Flag; private L!: Layout; private arrowIds = new Map<number, number>(); private homeX = 0; private homeY = 0; private swap: 'none' | 'detonate' | 'reset' = 'none'; private skey = ''; private count = '';
+  private actF: Flag; private L!: Layout; private arrowIds = new Map<number, number>(); private homeX = 0; private homeY = 0; private swap: 'none' | 'detonate' | 'reset' | 'done' = 'none'; private skey = ''; private count = '';
   /** True while the thumb is on the stick (first-run hints use it). */ used = { steer: 0, boost: 0, drift: 0 };
 
   constructor(private g: Game) {
@@ -80,11 +80,11 @@ export class Touch {
     if (!this.visible) return;
     if (s.steering === 'tilt') { this.tilt.check(); if (this.tilt.state === 'on') { const v = this.tilt.value(s.tiltSense); this.send(v); this.put(this.homeX, this.homeY, v); } }
     // the BOOST button is useless in a wreck, so it becomes the thing you need
-    const V = this.g.modes.view, C = V.crash, R = V.race, w: typeof this.swap = C?.phase === 'crash' ? 'detonate' : !P.wrecked ? 'none' : V.mode === 'pileup' && !C ? 'detonate' : C ? 'none' : P.wreckTime > 0.5 ? 'reset' : 'none', b = this.pads[1];
+    const V = this.g.modes.view, C = V.crash, R = V.race, w: typeof this.swap = C?.phase === 'crash' ? (C.over ? 'done' : 'detonate') : !P.wrecked ? 'none' : V.mode === 'pileup' && !C ? 'detonate' : C ? 'none' : P.wreckTime > 0.5 ? 'reset' : 'none', b = this.pads[1];
     if (w !== this.swap) {
-      this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'wait'); if (w !== 'none') b.root.classList.add('is-' + w);
-      b.lbl.textContent = w === 'none' ? 'BOOST' : w.toUpperCase(); b.root.querySelector('.ic')!.replaceWith(icon(w === 'none' ? 'boost' : w === 'detonate' ? 'burst' : 'reset'));
-      const d = this.pads[0], slow = !!C && w === 'detonate'; this.pads[2].root.classList.toggle('gone', w === 'detonate'); d.lbl.textContent = slow ? 'SLOW' : 'DRIFT'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies
+      this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'is-done', 'wait'); if (w !== 'none') b.root.classList.add('is-' + w);
+      b.lbl.textContent = w === 'none' ? 'BOOST' : w.toUpperCase(); b.root.querySelector('.ic')!.replaceWith(icon(w === 'none' ? 'boost' : w === 'detonate' ? 'burst' : w === 'done' ? 'check' : 'reset'));
+      const d = this.pads[0], slow = !!C && (w === 'detonate' || w === 'done'); this.pads[2].root.classList.toggle('gone', w === 'detonate' || w === 'done'); d.lbl.textContent = slow ? 'SLOW' : 'DRIFT'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies
     }
     if (w === 'detonate') {                                         // counts the wrecks that are still needed, then lights up
       const D = C?.detonator, have = D ? D.have / Math.max(1, D.need) : (this.g.modes as { rules?: { pileup?: { charge?: number } } }).rules?.pileup?.charge ?? 1, ready = D ? D.ready : have >= 1, t = ready ? 'BOOM' : D ? `${Math.max(1, D.need - D.have)} MORE` : 'WAIT';
@@ -127,7 +127,7 @@ export class Touch {
   // ---------------------------------------------------------------- buttons
   private hit(x: number, y: number, was?: Set<Hold>): Set<Hold> {
     const s = new Set<Hold>(); let best: Pad | null = null, bd = 1e9;
-    for (const p of this.pads) { if (!p.use) continue; const c = Math.hypot(x - p.x, y - p.y), d = c / p.r; if (c - p.r < 10 * this.L.u) s.add(p.id); if (d < bd) { bd = d; best = p; } }
+    for (const p of this.pads) { if (!p.use || (p.id === 'brake' && (this.swap === 'detonate' || this.swap === 'done'))) continue; const c = Math.hypot(x - p.x, y - p.y), d = c / p.r; if (c - p.r < 10 * this.L.u) s.add(p.id); if (d < bd) { bd = d; best = p; } }
     if (s.has('brake') && (s.has('boost') || s.has('gas'))) { const b = this.pads[2], o = this.pads[s.has('boost') ? 1 : 3], closer = Math.hypot(x - b.x, y - b.y) / b.r < Math.hypot(x - o.x, y - o.y) / o.r; if (closer) { s.delete('boost'); s.delete('gas'); } else s.delete('brake'); }   // never brake and push at once
     if (!s.size && best && bd < 1.75) s.add(best.id);            // close enough counts
     if (!s.size && was) return was;                               // slid off the edge: keep holding
@@ -139,7 +139,7 @@ export class Touch {
       const a = was?.has(p.id) ? 1 : 0, b = next?.has(p.id) ? 1 : 0; if (a === b) continue;
       const before = p.n > 0; p.n += b - a; const now = p.n > 0; if (before === now) continue;
       p.on.set(now);
-      if (p.id === 'boost' && this.swap !== 'none' && now) { this.g.input.press(this.swap); this.g.haptics.pulse(0.5, 20); continue; }
+      if (p.id === 'boost' && this.swap !== 'none' && now) { this.g.input.press(this.swap === 'done' ? 'bank' : this.swap); this.g.haptics.pulse(0.5, 20); continue; }
       this.g.input.touchHold(p.id, now);
       if (now) { if (p.id === 'boost') this.used.boost++; if (p.id === 'drift') this.used.drift++; this.g.haptics.pulse(0.15, 10); }
     }

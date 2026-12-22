@@ -210,8 +210,8 @@ export class Nav {
   }
   /** Metres from a place to the goal of that field. Never less than the straight line. `at` = where that place is on the roads, when known. */
   distance(F: Float32Array, g: Goal, p: V3, at?: Spot): number {
-    const air = Math.hypot(p.x - g.x, p.z - g.z); if (air < 40) return air; const s = at ?? this.snap(p, undefined, 90); if (!s) return air * 1.3; const e = this.edges[s.edge]; let d = Math.min(F[e.b] + e.len - s.s, e.back >= 0 ? F[e.a] + s.s : Infinity);
-    for (const q of g.spots) if (q.edge === s.edge && q.s >= s.s) d = Math.min(d, q.s - s.s); else if (q.edge === e.back) { const b = e.len - s.s; if (q.s >= b) d = Math.min(d, q.s - b); }
+    const air = Math.hypot(p.x - g.x, p.z - g.z); if (air < 40) return air; const s = at ?? this.snap(p, undefined, 90); if (!s) return air * 1.3; const e = this.edges[s.edge]; let d = Math.min(F[e.b] + e.len - s.s, e.back >= 0 || e.split ? F[e.a] + s.s : Infinity); // the other half of a divided road is only a few metres away: no jump of a whole block for touching it
+    for (const q of g.spots) if (q.edge === s.edge && (q.s >= s.s || e.split)) d = Math.min(d, Math.abs(q.s - s.s)); else if (q.edge === e.back) { const b = e.len - s.s; if (q.s >= b) d = Math.min(d, q.s - b); }
     return Math.max(air, Math.min(d, 1e6) + s.dist * 0.5);
   }
 }

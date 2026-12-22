@@ -18,7 +18,7 @@ export class Gfx implements IGfx {
   readonly renderer: THREE.WebGLRenderer;
   readonly uniforms = U as Record<string, THREE.IUniform>;
   readonly post = { boost: 0, wreck: 0, hit: 0, flash: 0, fade: 0, desat: 0 };
-  readonly stats = { drawCalls: 0, triangles: 0, frameMs: 16, fps: 60, shadowCalls: 0, mirrorCalls: 0 };
+  readonly stats = { drawCalls: 0, triangles: 0, frameMs: 16, fps: 60, shadowCalls: 0, mirrorCalls: 0, shadowTris: 0, mirrorTris: 0 };
   readonly glow: Glow; readonly pipe: Post; readonly dome: THREE.Mesh;
   /** Settings > Glow. 1 = as designed, 0 = almost none, 2 = the full 2003. */ glowK = 1;
   mirrorY = 0; quality: 'low' | 'medium' | 'high' = 'high'; autoScale = true; scale = 1;
@@ -128,11 +128,12 @@ export class Gfx implements IGfx {
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
     this.fit(this.camA, cx, this.mirrorY, cz, half, 90, 2048, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.stats.shadowCalls = r.info.render.calls;
     if (++this.farAge > 400 || this.farAt.distanceToSquared(cam.position) > 60 * 60) { this.farAt.copy(cam.position); this.farAge = 0; this.fit(this.camB, cam.position.x, this.mirrorY, cam.position.z, 330, 420, 1024, U.uShMB.value); this.depthPass(this.farCasters, this.camB, this.shB); }
+    const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // wet road mirror
     if (U.uReflOn.value) {
       const h = this.mirrorY, m = this.mcam, p = cam.position; const tgt = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(p), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
       m.position.set(p.x, 2 * h - p.y, p.z); m.up.set(-up.x, up.y, -up.z); m.lookAt(tgt.x, 2 * h - tgt.y, tgt.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld(true);
-      U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; this.stats.mirrorCalls = r.info.render.calls - c0; this.pipe.runSmear(this.mirror, this.smA, this.smB);
+      U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; this.stats.mirrorCalls = r.info.render.calls - c0; this.stats.mirrorTris = r.info.render.triangles - t1; this.pipe.runSmear(this.mirror, this.smA, this.smB);
     }
     r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam);
     const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = .26 * this.glowK; U.uGlowK.value = this.glowK;

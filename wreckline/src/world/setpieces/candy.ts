@@ -23,8 +23,10 @@ const wrap = (a: number): number => { a = (a + Math.PI) % (Math.PI * 2); return 
 function inst(g: Game, name: string, n: number, shadow = true): THREE.InstancedMesh | null {
   if (!g.gfx?.scene || !g.assets?.has(name)) return null; const src = g.assets.mesh(name).geometry, geo = new THREE.BufferGeometry(); for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]); geo.setIndex(src.index);
   const fx = new Float32Array(n * 4); for (let i = 0; i < n; i++) fx[i * 4] = 1; geo.setAttribute('iFx', new THREE.InstancedBufferAttribute(fx, 4)); const m = new THREE.InstancedMesh(geo, g.gfx.material('prop', { ifx: true }), n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.name = name; for (let i = 0; i < n; i++) m.setMatrixAt(i, M0); g.gfx.scene.add(m); if (shadow) g.gfx.castShadow(m); g.gfx.reflect(m); return m;
+  m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6); m.name = name; for (let i = 0; i < n; i++) m.setMatrixAt(i, M0); g.gfx.scene.add(m); if (shadow) g.gfx.castShadow(m); g.gfx.reflect(m); return m;
 }
+/** Tell each pass where it stands, so that nothing behind the camera is drawn. Without this call a mesh is always drawn. */
+const bound = (m: THREE.InstancedMesh | null, x: number, y: number, z: number, r: number): void => { if (m) { m.boundingSphere!.center.set(x, y, z); m.boundingSphere!.radius = r; } };
 const dim = (m: THREE.InstancedMesh | null, k: number, i = -1): void => { if (!m) return; const f = m.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; if (i >= 0) f.setX(i, k); else for (let j = 0; j < f.count; j++) f.setX(j, k); f.needsUpdate = true; };
 
 abstract class Seaside extends SetPiece {
@@ -115,9 +117,9 @@ export class FerrisWheel extends Seaside {
   draw(alpha: number): void {
     this.beam?.update(); if (!this.rim && !this.rimLo) return; const a = this.q, b = this.p, L = (x: number, y: number) => x + (y - x) * alpha, cam = this.g.gfx.camera.position, yaw = a.yaw + wrap(b.yaw - a.yaw) * alpha, lean = L(a.lean, b.lean), roll = L(a.roll, b.roll);
     // yaw, then lean over the direction of travel, then roll about the axle. Rolling along -z turns the top forward: negative about +x.
-    TV.set(L(a.x, b.x), L(a.y, b.y), L(a.z, b.z)); Q1.setFromAxisAngle(Y_AXIS, yaw).multiply(Q2.setFromAxisAngle(Z_AXIS, -lean)); M1.compose(TV, Q1, ONE); const near = Math.hypot(cam.x - TV.x, cam.z - TV.z) < 170; const frame = FRAME.copy(M1); Q1.multiply(Q2.setFromAxisAngle(X_AXIS, -roll)); M1.compose(TV, Q1, ONE);
+    TV.set(L(a.x, b.x), L(a.y, b.y), L(a.z, b.z)); Q1.setFromAxisAngle(Y_AXIS, yaw).multiply(Q2.setFromAxisAngle(Z_AXIS, -lean)); M1.compose(TV, Q1, ONE); const far = Math.hypot(cam.x - TV.x, cam.z - TV.z), near = far < 130; for (const m of [this.rim, this.rimLo, this.pods, this.podsLo]) bound(m, TV.x, TV.y, TV.z, 32); const frame = FRAME.copy(M1); Q1.multiply(Q2.setFromAxisAngle(X_AXIS, -roll)); M1.compose(TV, Q1, ONE);
     if (this.rim) { this.rim.visible = near || !this.rimLo; this.rim.setMatrixAt(0, M1); this.rim.instanceMatrix.needsUpdate = true; } if (this.rimLo) { this.rimLo.visible = !near; this.rimLo.setMatrixAt(0, M1); this.rimLo.instanceMatrix.needsUpdate = true; }
-    const pods = near || !this.podsLo ? this.pods : this.podsLo, other = pods === this.pods ? this.podsLo : this.pods; if (other) other.visible = false;
+    const pods = far < 80 || !this.podsLo ? this.pods : this.podsLo, other = pods === this.pods ? this.podsLo : this.pods; if (other) other.visible = false;
     if (pods) { pods.visible = this.left > 0; for (let i = 0; i < PODS; i++) { if (this.popped[i]) { pods.setMatrixAt(i, M0); continue; } const w = roll + (i / PODS) * Math.PI * 2; P1.set(0, Math.cos(w) * R0, -Math.sin(w) * R0).applyMatrix4(frame); Q2.setFromAxisAngle(Y_AXIS, yaw); Q1.setFromAxisAngle(X_AXIS, this.swing * .5 + Math.sin(this.clock * 1.1 + i) * .04).premultiply(Q2); if (lean > .8) Q1.multiply(Q2.setFromAxisAngle(Z_AXIS, -lean * .8)); pods.setMatrixAt(i, M1.compose(P1, Q1, ONE)); } pods.instanceMatrix.needsUpdate = true; }
     this.pulse((m) => { m.setMatrixAt(0, frame); });
   }
@@ -186,7 +188,7 @@ export class GiantCone extends Seaside {
   draw(alpha: number): void {
     const a = this.pp, b = this.pq, L = (x: number, y: number) => x + (y - x) * alpha; if (!this.whole && !this.waffle) return; const fired = this.phase === 'landed', cam = this.g.gfx.camera.position, near = Math.hypot(cam.x - b.x, cam.z - b.z) < 130;
     TV.set(L(a.x, b.x), L(a.y, b.y), L(a.z, b.z)); Q1.setFromAxisAngle(Y_AXIS, a.head + wrap(b.head - a.head) * alpha).multiply(Q2.setFromAxisAngle(X_AXIS, -L(a.ang, b.ang))).multiply(Q2.setFromAxisAngle(Y_AXIS, L(a.roll, b.roll))); M1.compose(TV, Q1, ONE);
-    const show = (m: THREE.InstancedMesh | null, on: boolean) => { if (!m) return; m.visible = on; if (on) { m.setMatrixAt(0, M1); m.instanceMatrix.needsUpdate = true; } }; show(this.whole, !fired && (near || !this.far)); show(this.far, !fired && !near); show(this.waffle, fired);
+    const show = (m: THREE.InstancedMesh | null, on: boolean) => { if (!m) return; m.visible = on; if (on) { bound(m, TV.x, TV.y, TV.z, 24); m.setMatrixAt(0, M1); m.instanceMatrix.needsUpdate = true; } }; show(this.whole, !fired && (near || !this.far)); show(this.far, !fired && !near); show(this.waffle, fired);
     this.scoops.forEach((s, i) => { const m = this.balls[i]; if (!m) return; m.visible = s.on; if (!s.on) return; const sp = Math.hypot(s.v.x, s.v.z) || 1; Q1.setFromAxisAngle(TV.set(s.v.z / sp, 0, -s.v.x / sp), s.roll); m.setMatrixAt(0, M1.compose(TV.set(s.p.x, s.p.y, s.p.z), Q1, ONE)); m.instanceMatrix.needsUpdate = true; });
     if (this.mess && this.splats.length) { this.mess.visible = true; this.splats.forEach((s, i) => { const k = s.r * (1 - (1 - Math.min(1, s.t * 2.6)) ** 3); Q1.setFromAxisAngle(Y_AXIS, s.a); this.mess!.setMatrixAt(i, M1.compose(TV.set(s.x, s.y, s.z), Q1, TS.set(k, 1, k))); }); this.mess.instanceMatrix.needsUpdate = true; } else if (this.mess) this.mess.visible = false;
     this.pulse((m) => { TV.set(this.a.pos.x, this.a.pos.y, this.a.pos.z); m.setMatrixAt(0, M1.makeTranslation(TV.x, TV.y, TV.z)); });
@@ -203,6 +205,7 @@ export class Boardwalk extends Seaside {
     if (this.long) { let L = 0; const cum = PLANK.map((p, i) => (i ? (L += Math.hypot(p.x - PLANK[i - 1].x, p.z - PLANK[i - 1].z)) : 0)), n = Math.round(L / 8), at = (s: number): V3 => { let i = 1; while (i < cum.length - 1 && cum[i] < s) i++; const t = (s - cum[i - 1]) / (cum[i] - cum[i - 1]), a0 = PLANK[i - 1], b0 = PLANK[i]; return v3(a0.x + (b0.x - a0.x) * t, a0.y + (b0.y - a0.y) * t, a0.z + (b0.z - a0.z) * t); }; for (let i = 0; i < n; i++) { const m = at(((i + .5) * L) / n), p = at((i * L) / n), q = at(((i + 1) * L) / n), l = Math.hypot(q.x - p.x, q.z - p.z); put(m.x, m.y, m.z, Math.atan2(-(q.x - p.x), -(q.z - p.z)), Math.atan2(q.y - p.y, l)); } }
     else for (const [x, z] of FORECOURT) if (x < 60 === a.id.endsWith('west')) put(x, DECK, z, 0, 0);
     this.hi = inst(g, 'cc_deck', this.parts.length); this.lo = inst(g, 'cc_deck_lo', this.parts.length, false); this.outline = inst(g, 'cc_deck_g', this.parts.length, false);
+    const P = this.parts, mx = P.reduce((q, p) => q + p.x, 0) / P.length, mz = P.reduce((q, p) => q + p.z, 0) / P.length, r = P.reduce((q, p) => Math.max(q, Math.hypot(p.x - mx, p.z - mz)), 0) + 16; for (const m of [this.hi, this.lo]) { bound(m, mx, DECK, mz, r); if (m) g.gfx.reflect(m, false); }
   }
   protected override gap(p: V3): number { let d = 1e9; for (const q of this.parts) d = Math.min(d, Math.hypot(p.x - q.x, p.z - q.z)); return d; }
   protected onRestore(): void { for (const p of this.parts) { p.at = -1; p.t = p.vy = p.dy = p.py = p.tilt = p.ptilt = 0; p.gone = false; p.body.setTranslation({ x: p.x, y: p.y, z: p.z }, false); p.body.setRotation(quat(p.head, p.pitch, 0, 0), false); p.body.setEnabled(true); } this.dirty = true; this.falling = 0; this.doomed.clear(); }
@@ -232,7 +235,7 @@ export class Boardwalk extends Seaside {
   }
   /** How many sections still stand. */ get standing(): number { let n = 0; for (const p of this.parts) if (!p.gone) n++; return n; }
   draw(alpha: number): void {
-    const hi = this.hi, lo = this.lo; if (hi) { const cam = this.g.gfx.camera.position; if (++this.look % 12 === 0) for (const p of this.parts) { const n = (cam.x - p.x) ** 2 + (cam.z - p.z) ** 2 < 75 * 75; if (n !== p.near) { p.near = n; this.dirty = true; } }
+    const hi = this.hi, lo = this.lo; if (hi) { const cam = this.g.gfx.camera.position; if (++this.look % 12 === 0) for (const p of this.parts) { const n = (cam.x - p.x) ** 2 + (cam.z - p.z) ** 2 < 50 * 50; if (n !== p.near) { p.near = n; this.dirty = true; } }
       if (this.dirty) { this.dirty = this.phase === 'action' || this.phase === 'landed' ? this.parts.some((p) => p.vy !== 0 && p.dy !== p.py) : false; let a = 0, z = 0; this.parts.forEach((p) => { TV.set(p.x, p.y + p.py + (p.dy - p.py) * alpha, p.z); const t = p.ptilt + (p.tilt - p.ptilt) * alpha, q = quat(p.head, p.pitch + t, t * .6, 0); Q1.set(q.x, q.y, q.z, q.w); M1.compose(TV, Q1, ONE); if (p.near || !lo) hi.setMatrixAt(a++, M1); else lo.setMatrixAt(z++, M1); }); hi.count = a; hi.visible = a > 0; hi.instanceMatrix.needsUpdate = true; if (lo) { lo.count = z; lo.visible = z > 0; lo.instanceMatrix.needsUpdate = true; } } }
     this.pulse((m) => this.parts.forEach((p, i) => { const q = quat(p.head, p.pitch, 0, 0); Q1.set(q.x, q.y, q.z, q.w); m.setMatrixAt(i, M1.compose(TV.set(p.x, p.y, p.z), Q1, ONE)); }));
   }

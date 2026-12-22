@@ -131,7 +131,7 @@ function pointers(b: WorldBuilder, kit: Kit, g: LaneGraph): void {
 /** The way from the view to the jump: a lit track along the rim, with things in it that nobody will miss. */
 function trail(b: WorldBuilder, kit: Kit, r: Rng): void {
   const L = lengthOf(TRAIL), dirt = withMat(Look.dirt, { col: 0x6e5844, col2: 0x3c3030, variant: 'road' }), road = (q: number): boolean => { const c = spot(TRAIL, q); return c.x > 792 && c.x < 820; };
-  for (const [a, z] of [[0, 36], [68, L]] as const) { ribbon(b, piece(TRAIL, a, z, 4).map((p) => ({ x: p.x, y: b.groundY(p.x, p.z), z: p.z })), 4, dirt, 0.05, false); }
+  for (const [a, z] of [[0, 36], [68, L]] as const) { ribbon(b, piece(TRAIL, a, z, 4).map((p) => ({ x: p.x, y: b.groundY(p.x, p.z), z: p.z })), 4, dirt, 0.09, false); }
   for (let q = 5, i = 0; q < L - 4; q += 12, i++) { if (road(q)) continue; const s = i % 2 ? 1 : -1, c = spot(TRAIL, q, s * 4.9), y = b.groundY(c.x, c.z), warm = i % 4 < 2; b.box(c.x, y - 0.3, c.z, 0.3, 1.3, 0.3, Look.wood); b.box(c.x, y + 1, c.z, 0.36, 0.3, 0.36, warm ? Tube.warm : Tube.amber); b.lamp({ x: c.x, y: y + 1.5, z: c.z, color: warm ? 0xffc27a : Neon.amber, intensity: 0.8, radius: 12, halo: 1.3 }); }
   for (const [q, n] of [[92, 8], [122, 8], [152, 8], [184, 8]] as const) { const p = spot(TRAIL, q, -6.2), c = spot(TRAIL, q + 9, 6.2), py = b.groundY(p.x, p.z), cy = b.groundY(c.x, c.z); for (const [e, y] of [[p, py], [c, cy]] as const) b.beam(e.x, y - 0.5, e.z, e.x, y + 6.3, e.z, 0.2, Look.wood); kit.cable({ x: p.x, y: py + 6.2, z: p.z }, { x: c.x, y: cy + 6.2, z: c.z }, 1.1, { lanterns: n, hues: ['warm', 'pink', 'sodium', 'cyan'] }); }
   // in the way, on purpose

@@ -48,7 +48,7 @@ export class Director {
   /** 0..1 of the way that is free of walls. A wreck leaning on a shop front may have its middle inside the wall: then the way back counts. */
   private reach(at: V3, yaw: number, pitch: number, dist: number): number {
     const c = Math.cos(pitch), d = this.d; d.x = Math.sin(yaw) * c; d.y = Math.sin(pitch); d.z = Math.cos(yaw) * c; const h = this.g.physics.ray(at, d, dist + 0.8, SOLID); if (!h) return 1; const r = clamp((h.dist - 0.8) / dist, 0.12, 1); if (h.dist > 2.2) return r;
-    const e = this.e; e.x = at.x + d.x * dist; e.y = at.y + d.y * dist; e.z = at.z + d.z * dist; d.x = -d.x; d.y = -d.y; d.z = -d.z; const b = this.g.physics.ray(e, d, dist, SOLID); return !b || (b.dist > dist - 2.8 && b.dist > 1) ? 1 : r;
+    const e = this.e; e.x = at.x + d.x * dist; e.y = at.y + d.y * dist; e.z = at.z + d.z * dist; d.x = -d.x; d.y = -d.y; d.z = -d.z; const b = this.g.physics.ray(e, d, dist, SOLID); return !b || (b.dist > dist - 3.6 && b.dist > 1) ? 1 : r;
   }
   private e = v3(); private q = v3();
   /** 0..4: how much stands close to the lens all over the picture. One ray to the middle does not see a lattice of beams or the edge of a house. */

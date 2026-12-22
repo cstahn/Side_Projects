@@ -42,5 +42,6 @@ export class SettingsScreen implements Screen {
   tab(d: -1 | 1): void { const i = PAGES.findIndex((p) => p[0] === this.at); this.go(PAGES[(i + d + PAGES.length) % PAGES.length][0]); this.sh.sound('move'); this.sh.refocus(); }
   private vis(): void { const m = this.sh.g.settings.v.steering; for (const e of this.onlyTilt) e.classList.toggle('off', m !== 'tilt'); for (const e of this.onlyThumb) e.classList.toggle('off', m !== 'thumb'); this.tiltNote.textContent = { on: 'Hold the phone the way you like, then tap.', waiting: 'Waiting for the sensor.', denied: 'Motion access was refused in this browser.', missing: 'No tilt sensor found.' }[this.sh.tiltState()] ?? 'Hold the phone the way you like, then tap.'; }
   private sync(): void { for (const c of this.ctl) c.sync(); this.vis(); }
-  enter(): void { this.sync(); }
+  /** Always on CONTROLS, never by accident on the page that erases the save. */
+  enter(): void { this.go('controls'); this.sync(); }
 }

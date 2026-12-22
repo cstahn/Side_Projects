@@ -15,7 +15,7 @@ export class Sites implements Screen {
     const a = el('b'), b = el('small'), c = el('p'), d = el('span'), e = el('b'), t = el('span'); this.nm = new Txt(a); this.di = new Txt(b); this.bl = new Txt(c); this.st = new Txt(d); this.be = new Txt(e); this.tally = new Txt(t);
     const med = el('div', 'cr-meds'); for (let i = 1; i < 4; i++) { const q = el('span'), m = el('div', 'cr-med m' + i, icon('trophy'), q); med.append(m); this.meds.push({ e: m, t: new Txt(q) }); }
     const gl = el('span', 'lbl'); this.goT = new Txt(gl); this.go = btn({ cls: 'btn nav si-go', act: () => this.start() }, this.goI, gl);
-    const drive = btn({ cls: 'play nav first si-drive', aria: 'Open city', act: () => sh.play('pileup') }, el('i', 'play-g'), el('span', 'play-t', 'OPEN CITY'), icon('play'));
+    const drive = btn({ cls: 'play nav first si-drive', aria: 'Drive there', act: () => this.drive() }, el('i', 'play-g'), el('span', 'play-t', 'DRIVE THERE'), icon('play'));
     this.box.append(this.map.s.c); this.root.append(header(sh, 'CRASH', el('div', 'tagb', icon('trophy'), t)), this.list, el('div', 'si-right', this.box, el('div', 'si-card pl', el('div', 'si-h', el('div', '', b, a), el('div', 'si-best', el('small', '', 'BEST BILL'), e)), c, el('div', 'si-star', icon('star'), d), med), el('div', 'si-foot', this.go, drive)));
   }
   enter(): void {
@@ -30,8 +30,13 @@ export class Sites implements Screen {
   private pick(c: SiteCard | null): void {
     if (!c || c === this.at) { if (!c) this.nm.set('NO SITES YET'); return; } this.at = c; for (const [id, e] of this.rows) e.classList.toggle('on', id === c.id);
     this.nm.set(c.name.toUpperCase()); this.di.set(place(c.district)); this.bl.set(c.blurb); this.st.set(c.star); this.be.set(c.best ? '$' + commas(c.best) : 'NONE YET'); this.meds.forEach((m, i) => { m.t.set(c.medals[i] ? '$' + short(c.medals[i]) : '?'); m.e.classList.toggle('on', c.medal > i); });
-    const jump = c.open && c.ready && c.visited; this.goT.set(!c.ready || !c.pos ? 'NOT BUILT YET' : !c.open ? `LEVEL ${c.level}` : jump ? 'JUMP THERE' : 'DRIVE THERE FIRST'); this.goI.replaceChildren(icon(jump ? 'next' : 'lock')); this.go.classList.toggle('dim', !jump); this.map.picked = c.pos ? { kind: 'site', id: c.id, pos: c.pos } : null; if (c.pos) this.map.go(c.pos, 1.7);
+    const jump = c.open && c.ready && c.visited; this.goT.set(!c.ready || !c.pos ? 'NOT BUILT YET' : !c.open ? `LEVEL ${c.level}` : 'JUMP THERE'); this.goI.replaceChildren(icon(jump ? 'next' : 'lock')); this.go.classList.toggle('gone', c.open && c.ready && !jump); this.go.classList.toggle('dim', !jump); this.map.picked = c.pos ? { kind: 'site', id: c.id, pos: c.pos } : null; if (c.pos) this.map.go(c.pos, 1.7);
   }
-  private start(): void { const c = this.at; if (!c) return; if (c.open && c.ready && c.visited) this.sh.play('pileup', c.event); else { this.sh.sound('no'); this.sh.note(c.open ? 'NOT VISITED YET' : 'LOCKED', !c.ready ? 'THIS SITE IS STILL BEING BUILT' : c.open ? 'DRIVE INTO ITS RING ONCE' : `LEVEL ${c.level}, OR MORE MEDALS`, 'bad'); anim(this.go, SHAKE, 260); } }
+  private start(): void { const c = this.at; if (!c) return; if (c.open && c.ready && c.visited) this.sh.play('pileup', c.event); else this.drive(); }
+  /** Through the open city, with the arrow on the chosen site. */
+  private drive(): void {
+    const c = this.at, sh = this.sh; if (!c) { sh.play('pileup', 'crash'); return; } if (c.open && c.ready && c.pos) { const to = { kind: 'site' as const, id: c.id, name: c.name, pos: c.pos }; if (sh.canDrive) sh.drive(to); else { sh.g.modes.setGoal?.(to); sh.play('pileup', 'crash'); } return; }
+    sh.sound('no'); sh.note('LOCKED', !c.ready ? 'THIS SITE IS STILL BEING BUILT' : `LEVEL ${c.level}, OR MORE MEDALS`, 'bad'); anim(this.go, SHAKE, 260);
+  }
   update(dt: number): void { this.map.update(this.sh.g, this.w, this.h, dt); }
 }

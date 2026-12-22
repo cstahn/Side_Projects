@@ -8,7 +8,8 @@ import './css/base.css';
 import './css/hud.css';
 import './css/crash.css';
 import './css/menu.css';
-import type { Game, IUi, ScreenId } from '../core/contracts';
+import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
+import type { Before } from './points';
 import type { ModeId, V3 } from '../core/types';
 import { anim, el } from './dom';
 import { icon } from './icons';
@@ -17,6 +18,7 @@ import { applyPalette } from './palette';
 import { layout, measure } from './layout';
 import { Nav } from './nav';
 import { Coach } from './coach';
+import { GUARD, Taps } from './taps';
 import { Hud } from './hud/hud';
 import { Touch } from './hud/touch';
 import type { Screen, Shell, UiSound } from './screens/common';
@@ -40,7 +42,7 @@ class Ui implements IUi, Shell {
   private cur: ScreenId = 'none'; private from: Partial<Record<ScreenId, ScreenId>> = {};
   private root = el('div'); private probe = el('div', 'probe'); private wipe = el('div', 'wipe', el('i'), el('i')); private scrim = el('div', 'scrim'); private box = el('div', 'screens');
   private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
-  private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false; private clickFrom = 0;
+  private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false; private taps = new Taps();
   private spot: V3 = { x: 0, y: 0, z: 0 };
   eventMode: ModeId = 'race';
   /** Milliseconds per frame, smoothed. Shown by the performance meter and read by tests. */
@@ -52,7 +54,7 @@ class Ui implements IUi, Shell {
     for (const s of Object.values(this.scr)) this.box.append(s.root);
     this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe, el('div', 'rotate', icon('tilt'), el('b', '', 'TURN YOUR PHONE'), el('span', '', 'The road is wider than it is tall.')));
     document.body.append(this.root);
-    this.nav = new Nav({ root: () => (this.cur === 'hud' ? this.hud.crash.nav : this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => { if (this.cur === 'hud') g.input.press('back'); else this.back(); }, sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d), solo: () => this.cur === 'hud' }, this.root);
+    this.nav = new Nav({ root: () => (this.cur === 'hud' ? this.hud.crash.nav : this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => { if (this.cur === 'hud') g.input.press('back'); else this.back(); }, sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d) }, this.root);
     applyPalette(this.root, g.settings.v.colour); g.settings.onChange((s) => { applyPalette(this.root, s.colour); });
     void loadFonts().then(() => { this.hud.gauge.fontsReady(); this.hud.dash.fontsReady(); this.root.classList.add('fonts'); });
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
@@ -64,8 +66,9 @@ class Ui implements IUi, Shell {
   private guards(): void {
     const g = this.g, unlock = () => { try { g.audio?.unlock(); } catch { /* sound is optional */ } }; window.addEventListener('pointerdown', unlock, true); window.addEventListener('pointerup', unlock, true); window.addEventListener('keydown', unlock, true);
     for (const n of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart', 'dblclick']) this.root.addEventListener(n, (e) => e.preventDefault());
-    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled')) { this.root.classList.add('ring'); this.nav.focus(n); } });
-    this.root.addEventListener('click', (e) => { if (performance.now() < this.clickFrom && e.isTrusted) { e.stopPropagation(); e.preventDefault(); } }, true);
+    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled') && !n.classList.contains('card')) { this.root.classList.add('ring'); this.nav.focus(n); } });
+    window.addEventListener('pointerdown', (e) => this.taps.press(e.timeStamp || performance.now()), true);
+    this.root.addEventListener('click', (e) => { if (e.isTrusted && e.detail > 0 && this.cur !== 'hud' && !this.taps.counts) { e.stopPropagation(); e.preventDefault(); } }, true);   // detail 0 = a key
     this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.toggleMap(); } });
   }
@@ -88,8 +91,8 @@ class Ui implements IUi, Shell {
     if (n) {
       if (s === 'results' || s === 'pause' || s === 'title') this.nav.forget(n.root);
       n.root.classList.add('open'); n.enter(); this.nav.enter(n.root);
-      // a finger that is still down from driving must not press what appears under it; at the end of a run thumbs are still hammering BOOST where RETRY appears
-      if (was === 'hud') { const t = performance.now(); this.clickFrom = t + (s === 'results' ? 500 : 300); if (s === 'results') this.nav.blockUntil = this.clickFrom; }
+      // see taps.ts: out of the driving view the first tap counts at once; at the end of a run thumbs are still hammering BOOST where RETRY appears
+      if (was !== s) { const t = performance.now(); this.taps.opened(t, was !== 'none' && !(was === 'hud' && s !== 'results')); if (s === 'results') this.nav.blockUntil = t + GUARD; }
     }
     if (playing) { this.nav.cur?.classList.remove('foc'); }
     if (was !== s && s !== 'none' && was !== 'none' && s !== 'pause' && !(was === 'pause' && s === 'hud')) this.curtain(playing);
@@ -112,6 +115,13 @@ class Ui implements IUi, Shell {
     this.sound('back'); this.show(this.from[c] ?? (g.paused ? 'pause' : PARENT[c] ?? 'menu'));
   }
   play(mode: ModeId, event?: string): void { if (this.g.settings.v.steering === 'tilt' && this.g.input.device === 'touch') void this.askTilt(); this.last = { mode, event }; this.sound('go'); this.g.haptics.pulse(0.5, 30); this.g.startRun(mode, event); }
+  get before(): Before { return this.hud.before; }
+  get canDrive(): boolean { const g = this.g, v = g.modes.view, p = v.crash?.phase; return !g.playing || (!v.race && ((v.mode === 'roam' && v.timeLeft === null) || p === 'cruise' || p === 'arrive')); }
+  drive(to: Goal): void {
+    const g = this.g, m = g.modes; if (!this.canDrive) return;
+    if (g.playing) { m.setGoal?.(to); this.sound('go'); this.g.haptics.pulse(0.4, 25); this.mapFromHud = false; this.from = {}; if (g.paused) g.setPaused(false); else this.show('hud'); return; }
+    if (to.kind === 'site') { m.setGoal?.(to); this.play('pileup', 'crash'); } else { this.play('roam', 'roam'); m.setGoal?.(to); }
+  }
   /** The same event again. Free roam can turn into another event half way, so the mode's own note wins over what was picked in the menu. */
   retry(): void { const m = this.g.modes.view.mode, now = (this.g.modes as { event?: { id: string } }).event?.id; this.play(m, now ?? (this.last.mode === m ? this.last.event : undefined)); }
   quit(): void {
@@ -121,7 +131,7 @@ class Ui implements IUi, Shell {
   sound(n: UiSound): void { const t = performance.now(); if (n === 'move' && t < this.quietUntil) return; this.quietUntil = t + 40; try { this.g.audio.play(SOUNDS[n], { vol: n === 'move' || n === 'count' ? 0.5 : 0.8 }); } catch { /* sound is optional */ } }
   note(a: string, b = '', tone: 'good' | 'bad' | 'info' = 'info'): void {
     const n = el('div', 'note t-' + tone, el('b', '', a), b ? el('span', '', b) : null); this.root.querySelectorAll('.note').forEach((x) => x.remove()); this.root.append(n);
-    const m = anim(n, [{ transform: 'translate(-50%,-120%)', opacity: 0 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.08 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.9 }, { transform: 'translate(-50%,-60%)', opacity: 0 }], 2100, 'ease-out', 'both'); if (m) m.onfinish = () => n.remove(); else setTimeout(() => n.remove(), 2000);
+    const m = anim(n, [{ transform: 'translate(-50%,80%)', opacity: 0 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.08 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.9 }, { transform: 'translate(-50%,40%)', opacity: 0 }], 2100, 'ease-out', 'both'); if (m) m.onfinish = () => n.remove(); else setTimeout(() => n.remove(), 2000);
   }
   refocus(): void { const r = this.scr[this.cur]?.root; if (r) { this.nav.forget(r); this.nav.enter(r); } }
   async askTilt(): Promise<boolean> { const ok = await this.touch.tilt.ask(); if (!ok && this.g.settings.v.steering === 'tilt') this.g.settings.set({ steering: 'thumb' }); this.tilting = ok; return ok; }
@@ -152,7 +162,7 @@ class Ui implements IUi, Shell {
     const t0 = performance.now(); this.relayout();
     if (this.cur === 'hud') {
       this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(); this.hud.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
-      const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + 350; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();
+      const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + GUARD; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();
     }
     else { this.frame(); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
     this.cost += (performance.now() - t0 - this.cost) * 0.05; this.hud.cost = this.cost * 1000;

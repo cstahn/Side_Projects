@@ -12,6 +12,11 @@ import { Surface, TAU } from './canvas';
 import { hex } from '../dom';
 import { hidden, landmarks, starts, trucks, type Seen, type SiteCard } from '../places';
 
+/** Which kinds of marks are on. One choice for the big map and the round one, kept until it is changed again. */
+export const filters = { start: true, site: true, landmark: true, hidden: true, rival: true };
+try { Object.assign(filters, JSON.parse(localStorage.getItem('wl.mapmarks') ?? '{}')); } catch { /* private mode, tests */ }
+export function keepFilters(): void { try { localStorage.setItem('wl.mapmarks', JSON.stringify(filters)); } catch { /* not stored */ } }
+
 export interface MapLook { wide: number; line: number; glow: boolean; /** Quiet streets under busy marks. */ calm?: boolean }
 const INK = '#05050f';
 
@@ -148,9 +153,9 @@ export class MiniMap {
     };
     const pulse = (this.t * 1.1) % 1, font = `700 ${(9 * u).toFixed(1)}px "Barlow Condensed"`; x.textAlign = 'center'; x.textBaseline = 'middle';
     if (!race) {
-      const roam = V.mode === 'roam' || !!V.crash; for (const h of hidden(g)) if (this.seen.has(h.id)) put(h.pos, this.seen.got(h.id) ? 'got' : 'hidden', 2 * u, this.seen.got(h.id) ? '#7d89c4' : pal.bank, 0, false);
-      if (roam) for (const s of starts(g)) if (s.open) put(s.pos, 'start', 3 * u, pal.boost, 0, false);
-      const cr = V.crash; if (cr) for (const s of cr.sites) put(s.pos, 'site', (s.id === cr.suggest ? 4.2 : 3.2) * u, medalColor(s.medal), 0, s.id === cr.suggest); else if (roam) for (const s of g.world.data?.sites ?? []) put(s.ring as V3, 'site', 3.2 * u, pal.heat, 0, false);
+      const roam = V.mode === 'roam' || !!V.crash, F = filters; if (F.hidden) for (const h of hidden(g)) if (this.seen.has(h.id)) put(h.pos, this.seen.got(h.id) ? 'got' : 'hidden', 2 * u, this.seen.got(h.id) ? '#7d89c4' : pal.bank, 0, false);
+      if (roam && F.start) for (const s of starts(g)) if (s.open) put(s.pos, 'start', 3 * u, pal.boost, 0, false);
+      const cr = V.crash; if (!F.site) { /* switched off */ } else if (cr) for (const s of cr.sites) put(s.pos, 'site', (s.id === cr.suggest ? 4.2 : 3.2) * u, medalColor(s.medal), 0, s.id === cr.suggest); else if (roam) for (const s of g.world.data?.sites ?? []) put(s.ring as V3, 'site', 3.2 * u, pal.heat, 0, false);
     }
     for (const s of g.setpieces.list) if (!s.fired) put(s.pos, s.routeBreaker ? 'breaker' : 'piece', 3 * u, pal.mayhem, 0, false);
     if (race) for (const q of race.checkpoints) { if (q.state === 'next') continue; if (q.state !== 'done') put(q.pos, 'target', 2.6 * u, '#ffffff', 0, false, 0.4); }
@@ -158,7 +163,7 @@ export class MiniMap {
     for (const q of trucks(g)) put(q.pos, 'mark', 3 * u, (this.t * 2.2) % 1 < 0.6 ? '#ffb01a' : '#fff4d8', 0, true);
     for (const r of g.rivals.list) if (!r.vehicle.wrecked || blink(this.t)) put(r.vehicle.pos, 'rival', 3.4 * u, hex(r.color), headingOf(r.vehicle.fwd), true, 0, race ? r.place : 0);
     const t = g.tasks.current?.target; if (t) put(t, 'target', 4.4 * u, pal.heat, 0, true, pulse);
-    x.save(); x.translate(c, cy); you(x, 4.6 * u); x.restore(); x.drawImage(this.rim.c, 0, 0, S, S);
+    x.save(); x.translate(c, cy); you(x, 5.6 * u); x.restore(); x.drawImage(this.rim.c, 0, 0, S, S);
     const na = -this.turn - Math.PI / 2; x.fillStyle = '#fff'; x.beginPath(); x.arc(c + Math.cos(na) * R, c + Math.sin(na) * R, 2.2 * u, 0, TAU); x.fill(); // north tick
   }
   private route(x: CanvasRenderingContext2D, r: V3[], k: number): void {
@@ -167,10 +172,10 @@ export class MiniMap {
 }
 
 // ------------------------------------------------------------------ the whole bay
-export interface Pick { kind: 'start' | 'site' | 'landmark' | 'hidden' | 'rival'; id: string; pos: V3 }
+export interface Pick { kind: 'start' | 'site' | 'landmark' | 'hidden' | 'rival' | 'point'; id: string; pos: V3 }
 /** North up, with pan and zoom. `show` holds the layers that are switched on. */
 export class BigMap {
-  readonly s = new Surface('bigmap-c'); cx = 0; cz = 0; zoom = 1; /** Pixels the middle is moved right and down, to clear header and card. */ ox = 0; oy = 0; sites: SiteCard[] = []; picked: Pick | null = null; readonly show = { start: true, site: true, landmark: true, hidden: true, rival: true };
+  readonly s = new Surface('bigmap-c'); cx = 0; cz = 0; zoom = 1; /** Pixels the middle is moved right and down, to clear header and card. */ ox = 0; oy = 0; sites: SiteCard[] = []; picked: Pick | null = null; readonly show = filters; /** Where your own arrow is drawn: x, y, width, height. No name goes under it. */ private keep: [number, number, number, number] | null = null; private taken: number[] = []; private lw = 0;
   private fitK = 0.2; private dirty = true; private t = 0; private last = -1; private layer = new Surface(''); private mids: { lanes: unknown; list: { name: string; x: number; z: number; a: number; len: number }[] } = { lanes: null, list: [] }; private goal: { x: number; z: number } | null = null; private boxes: number[] = [];
   constructor(private seen: Seen | null, private plain = false) {}
   touch(): void { this.dirty = true; }
@@ -194,16 +199,24 @@ export class BigMap {
     const x = this.layer.x, r = this.layer.k; x.setTransform(r, 0, 0, r, 0, 0); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = '700 12px "Barlow Condensed"';
     for (const n of this.mids.list) {
       const px = n.x * k + tx, py = n.z * k + tz; if (px < 0 || py < 0 || px > W || py > H || n.len * k < n.name.length * 6.4 + 16) continue;
+      const w = x.measureText(n.name).width / 2 + 5, c = Math.abs(Math.cos(n.a)), s = Math.abs(Math.sin(n.a)), hw = c * w + s * 7, hh = s * w + c * 7; if (px - hw < 0 || px + hw > W || !this.free(px - hw, py - hh, hw * 2, hh * 2)) continue;
       x.save(); x.translate(px, py); x.rotate(n.a); x.strokeStyle = 'rgba(7,8,26,.95)'; x.lineWidth = 4; x.strokeText(n.name, 0, 0); x.fillStyle = 'rgba(190,204,255,.8)'; x.fillText(n.name, 0, 0); x.restore();
     }
   }
+  /** Room for a street name? Then it is taken. */
+  private free(x: number, y: number, w: number, h: number): boolean { const T = this.taken; for (let i = 0; i < T.length; i += 4) if (x < T[i] + T[i + 2] && x + w > T[i] && y < T[i + 1] + T[i + 3] && y + h > T[i + 1]) return false; T.push(x, y, w, h); return true; }
+  /** Marks and their names come first: the streets write around them. */
+  private reserve(g: Game, k: number, tx: number, tz: number): void {
+    const T = this.taken; T.length = 0; if (this.zoom < 1.45 || this.plain) return; const x = this.layer.x; x.font = '700 12px "Barlow Condensed"'; const put = (p: V3, n: string) => { const w = x.measureText(n.toUpperCase()).width + 24, a = p.x * k + tx; T.push(a + w > this.lw ? a - w + 9 : a - 9, p.z * k + tz - 9, w, 18); };
+    if (this.show.start) for (const s of starts(g)) put(s.pos, s.name); if (this.show.site) for (const s of this.sites) if (s.pos) put(s.pos, s.name); if (this.show.landmark) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) put(l.pos, l.name);
+  }
   /** A name next to a mark, unless another name is already there. */
   private label(x: CanvasRenderingContext2D, text: string, px: number, py: number, col: string, force = false): void {
-    const w = x.measureText(text).width + 8, B = this.boxes; for (let i = 0; !force && i < B.length; i += 3) if (Math.abs(B[i + 1] - py) < 13 && px < B[i] + B[i + 2] && px + w > B[i]) return;
+    const w = x.measureText(text).width + 8, B = this.boxes, K = this.keep, W = this.lw; if (px < 0 || px > W) return; if (px + w > W) px -= w + 16; if (K && !force && px + w > K[0] && px < K[0] + K[2] && py + 7 > K[1] && py - 7 < K[1] + K[3]) return; for (let i = 0; !force && i < B.length; i += 3) if (Math.abs(B[i + 1] - py) < 13 && px < B[i] + B[i + 2] && px + w > B[i]) return;
     B.push(px, py, w); x.lineWidth = 3.4; x.strokeStyle = 'rgba(7,8,26,.95)'; x.strokeText(text, px, py); x.fillStyle = col; x.fillText(text, px, py);
   }
   update(g: Game, w: number, h: number, dt: number): void {
-    if (!w || !h) return; this.t += dt; if (this.s.fit(w, h)) this.dirty = true;
+    if (!w || !h) return; this.t += dt; this.lw = w; if (this.s.fit(w, h)) this.dirty = true;
     if (this.goal) { const q = Math.min(1, dt * 9), dx = this.goal.x - this.cx, dz = this.goal.z - this.cz; this.cx += dx * q; this.cz += dz * q; this.dirty = true; if (Math.abs(dx) + Math.abs(dz) < 1) this.goal = null; }
     const b = this.area(g.world), B = g.world.bounds; this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 60), (h - 20 - this.oy * 2) / (b.maxZ - b.minZ + 60)); const k = this.scaleNow(), tx = w / 2 + this.ox - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
     if (this.dirty) {
@@ -211,10 +224,13 @@ export class BigMap {
       for (let gx = Math.ceil(B.minX / 200) * 200; gx <= B.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(B.minZ / 200) * 200; gz <= B.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
       const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
       const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
-      this.names(g.world, k, tx, tz, w, h);
+      this.reserve(g, k, tx, tz); this.names(g.world, k, tx, tz, w, h);
     } else if (this.t - this.last < 0.05) return;
     this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.5, 0.95 + this.zoom * 0.1), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
-    x.font = '700 12px "Barlow Condensed"'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; this.boxes.length = 0; const wide = this.zoom >= 1.45;
+    x.font = '700 12px "Barlow Condensed"'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; this.boxes.length = 0; const wide = this.zoom >= 1.45 && !g.modes.view.race, own = !this.plain && g.playing ? g.vehicles.player.pos : null; this.keep = own ? [X(own) - 24, Y(own) - 24, 48, 62] : null;
+    // names keep clear of marks, and the name of what you picked comes first
+    const spot = (p: V3) => this.boxes.push(X(p) - 6, Y(p), 12); if (wide && !this.plain) { if (Z.start) for (const s of starts(g)) spot(s.pos); if (Z.site) for (const s of this.sites) if (s.pos) spot(s.pos); }
+    if (sel) { const n = sel.kind === 'start' ? starts(g).find((s) => s.id === sel.id)?.name : sel.kind === 'site' ? this.sites.find((s) => s.id === sel.id)?.name : ''; if (n) this.boxes.push(X(sel.pos) - 6, Y(sel.pos), x.measureText(n.toUpperCase()).width + 24 * u); }
     if (!this.plain) {
       if (Z.hidden) for (const c of hidden(g)) { const got = this.seen?.got(c.id); if (got || this.seen?.has(c.id)) mark(x, got ? 'got' : 'hidden', X(c.pos), Y(c.pos), (got ? 2.4 : 2.8) * u, got ? pal.bank : '#ffffff'); }
       if (Z.landmark) for (const l of landmarks(g)) { if (l.secret && !this.seen?.has(l.id)) continue; const a = X(l.pos), c = Y(l.pos); mark(x, 'mark', a, c, 2.2 * u, '#c9d4ff'); if (wide || is('landmark', l.id)) this.label(x, l.name.toUpperCase(), a + 7, c, '#c9d4ff'); }
@@ -227,13 +243,16 @@ export class BigMap {
       const race = g.modes.view.race; if (race) for (const c of race.checkpoints) if (c.state !== 'done') { mark(x, 'target', X(c.pos), Y(c.pos), 4.4 * u, c.state === 'next' ? pal.boost : '#ffffff', 0, c.state === 'next' ? pulse : 0.3); }
       const n = g.modes.view.next; if (n && !race) mark(x, 'target', X(n), Y(n), 6 * u, pal.boost, 0, pulse); const t = g.tasks.current?.target; if (t) mark(x, 'target', X(t), Y(t), 6 * u, pal.heat, 0, pulse);
     }
-    if (this.plain && !g.playing) return;
-    const p = g.vehicles.player, a = X(p.pos), c = Y(p.pos); x.beginPath(); x.arc(a, c, (8 + pulse * 16) * u, 0, TAU); x.strokeStyle = `rgba(255,255,255,${0.7 * (1 - pulse)})`; x.lineWidth = 2; x.stroke(); x.save(); x.translate(a, c); x.rotate(headingOf(p.fwd)); you(x, (this.plain ? 5 : 7) * u); x.restore();
+    const G = g.modes.goal; if (G) { const a = X(G.pos), c = Y(G.pos); for (const r of [11, 11 + pulse * 9]) { x.beginPath(); x.arc(a, c, r * u, 0, TAU); x.lineWidth = 6; x.strokeStyle = 'rgba(5,5,15,.6)'; if (r === 11) x.stroke(); x.lineWidth = 2.6; x.strokeStyle = rgba(pal.boost, r === 11 ? 1 : 1 - pulse); x.stroke(); } }
+    if (sel?.kind === 'point' || sel?.kind === 'hidden' || sel?.kind === 'rival') { const a = X(sel.pos), c = Y(sel.pos); x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.arc(a, c, 10 * u, 0, TAU); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.4; x.stroke(); if (sel.kind === 'point') { x.fillStyle = '#fff'; x.beginPath(); x.arc(a, c, 2.6 * u, 0, TAU); x.fill(); } }
+    if (!g.playing || !this.plain) return;   // on the big map your arrow is an element of its own, above every name
+    const p = g.vehicles.player, a = X(p.pos), c = Y(p.pos); x.beginPath(); x.arc(a, c, (8 + pulse * 16) * u, 0, TAU); x.strokeStyle = `rgba(255,255,255,${0.7 * (1 - pulse)})`; x.lineWidth = 2; x.stroke(); x.save(); x.translate(a, c); x.rotate(headingOf(p.fwd)); you(x, 6 * u); x.restore();
   }
   /** Everything that can be chosen on the map, left to right, for the arrow keys and for taps. */
-  picks(g: Game): Pick[] {
+  picks(g: Game, all = false): Pick[] {
     const Z = this.show, L: Pick[] = []; if (Z.start && !this.plain) for (const s of starts(g)) L.push({ kind: 'start', id: s.id, pos: s.pos }); if (Z.site) for (const s of this.sites) if (s.pos) L.push({ kind: 'site', id: s.id, pos: s.pos });
-    if (Z.landmark && !this.plain) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) L.push({ kind: 'landmark', id: l.id, pos: l.pos }); return L.sort((a, b) => a.pos.x - b.pos.x || a.pos.z - b.pos.z);
+    if (Z.landmark && !this.plain) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) L.push({ kind: 'landmark', id: l.id, pos: l.pos });
+    if (Z.rival && !this.plain && g.playing) for (const r of g.rivals.list) L.push({ kind: 'rival', id: String(r.id), pos: r.vehicle.pos }); if (all && Z.hidden && !this.plain) for (const h of hidden(g)) if (this.seen?.has(h.id)) L.push({ kind: 'hidden', id: h.id, pos: h.pos }); return L.sort((a, b) => a.pos.x - b.pos.x || a.pos.z - b.pos.z);
   }
 }
 

@@ -83,7 +83,7 @@ function sands(b: WorldBuilder, kit: Kit, r: Rng): void {
 }
 /** Thin broken lines of foam where the sea meets the sand. */
 function surf(b: WorldBuilder, r: Rng): void {
-  const m = mat(0xcfe0f4, { kind: 7, glow: 0.12, variant: 'terrain' }), m2 = mat(0xa8c4e0, { kind: 7, glow: 0.06, variant: 'terrain' });
+  const m = mat(0x8298bc, { kind: 7, glow: 0.05, variant: 'terrain' }), m2 = mat(0x647aa2, { kind: 7, glow: 0.03, variant: 'terrain' });
   for (let row = 0; row < 3; row++) for (let x = -300; x < 960; ) { const l = r.range(12, 30), z = (q: number) => shoreZ(q) - 6.4 + row * 6 + Math.sin(q * 0.11 + row * 2) * 1.6, n = 4, L: V3[] = [], R: V3[] = [], y = -1.97 + row * 0.004; if (Math.abs(x + l / 2 - LIGHTHOUSE.x) < 34) { x += l; continue; } for (let i = 0; i <= n; i++) { const q = x + (l * i) / n, w = 0.6 * Math.sin((i / n) * Math.PI) + 0.06; L.push(V(q, y, z(q) - w)); R.push(V(q, y, z(q) + w)); } b.chunkAt(x, 850); b.strip(L, R, row ? m2 : m); x += l + r.range(3, 9); }
 }
 function lighthouse(b: WorldBuilder, kit: Kit): void {

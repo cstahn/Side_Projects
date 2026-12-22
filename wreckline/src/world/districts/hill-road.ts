@@ -68,7 +68,7 @@ export function hillLand(t: Terrain): void {
   // valley below the dam
   t.shape((x, z, y) => { let best = 1e9, h = 0; for (let i = 0; i + 1 < SPILL.length; i++) { const a = SPILL[i], b = SPILL[i + 1], dx = b.x - a.x, dz = b.z - a.z, k = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz))), d = Math.hypot(x - a.x - dx * k, z - a.z - dz * k); if (d < best) { best = d; h = a.y + (b.y - a.y) * k; } } const w = 1 - sm(SPILL_W + 1, SPILL_W + 34, best); return best < SPILL_W + 34 && y > h ? y + (h - y) * w : y; }, { minX: 480, maxX: 786, minZ: -262, maxZ: -160 });
   t.pad(PLATEAU, (x, z) => TOP_Y + 2.4 * sm(770, 930, x) + 0 * z, { blend: 46 });
-  t.path(RUNWAY.slice(0, 7), 8, { surf: 'asphalt', blend: 10 }); t.path(FIRE, 5.5, { surf: 'dirt', blend: 9 }); t.path(TRAIL, 5, { surf: 'dirt', blend: 8 }); t.path(SPILL, SPILL_W, { surf: 'concrete', blend: 9, flat: 0 });
+  t.path(RUNWAY.slice(0, 7), 8, { surf: 'asphalt', blend: 10 }); t.path(FIRE, 5.5, { surf: 'dirt', blend: 9 }); t.path(TRAIL, 5.5, { blend: 8 }); t.path(SPILL, SPILL_W, { surf: 'concrete', blend: 9, flat: 0 });
   t.surf((x, z) => { const e = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz); return e < 1.08 && x > DAM.x + 8; }, 'rock', { rect: { minX: 790, maxX: 960, minZ: -300, maxZ: -90 } });
   t.road('hill-dam', { blend: 12, raised: false }); t.road('hill-hairpin', { blend: 22, raised: false }); t.road('hill-switch', { blend: 20, raised: false }); t.road('hill-flood', { blend: 24, raised: false }); t.road('hill-down', { raised: false });
 }
