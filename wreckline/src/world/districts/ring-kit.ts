@@ -57,10 +57,12 @@ export function centreBarrier(b: WorldBuilder, pts: readonly RoadPt[], gaps: rea
       if (i % 2) { b.box(p.x, p.y + h, p.z, 0.16, 0.12, 0.16, EYE_A); } box(b, p, q, 0, h / 2, 0.36, h / 2 + 0.15); s += d;
     }
     for (const e of [0, l.length - 1]) { // crash cushion at both ends
-      const p = l[e], q = spot(l, e ? lengthOf(l) : 0); b.at(p.x, p.y, p.z, q.h, () => { b.box(0, 0, 0, 1.15, 1.15, 0.5, Look.hazard, { bevel: 0.08 }); b.box(0, 1.15, 0, 0.14, 0.75, 0.14, Look.metalDark); b.box(0, 1.85, 0, 1.1, 1.4, 0.12, Look.hazard); b.box(0, 3.25, 0, 0.42, 0.42, 0.42, Tube.amber, {}); }); // tall enough to be read over the roof of your own car
+      const p = l[e], q = spot(l, e ? lengthOf(l) : 0); b.at(p.x, p.y, p.z, q.h, () => { b.box(0, 0, 0, 1.15, 1.15, 0.5, Look.metalDark, { bevel: 0.08 }); stripes(b, 1.09, 0.06, 1.09, 0.262); b.box(0, 1.15, 0, 0.14, 0.75, 0.14, Look.metalDark); b.box(0, 1.8, 0, 1.34, 1.34, 0.1, Look.metalDark); stripes(b, 1.24, 1.85, 3.09, 0.056); b.box(0, 3.14, 0, 0.3, 0.3, 0.3, Tube.amber, {}); }); // tall enough to be read over the roof of your own car
     }
   }
 }
+/** Yellow and black stripes on both faces of a board, w wide, from y0 to y1, z0 in front of the middle. (The upper half of the hazard picture; a plain box shows its lower half, which is steel plate.) */
+function stripes(b: WorldBuilder, w: number, y0: number, y1: number, z0: number): void { const r = [0, 0.515, w / 4, 0.515 + (y1 - y0) / 4]; b.sign(-w / 2, z0, w / 2, z0, y0, y1, Look.hazard, r); b.sign(w / 2, -z0, -w / 2, -z0, y0, y1, Look.hazard, r); }
 /** Lines and reflecting studs of a road with a median. */
 export function motorwayPaint(b: WorldBuilder, pts: readonly RoadPt[], o: { lanes: number; laneWidth: number; median: number; studs?: boolean }): void {
   const L = lengthOf(pts), e = o.median / 2 + o.lanes * o.laneWidth; if (L < 4) return;
