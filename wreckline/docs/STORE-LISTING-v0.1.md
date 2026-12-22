@@ -2,7 +2,7 @@
 
 Ready to paste into App Store Connect, once the tags are gone.
 
-**How the tags work.** A tag like `[M2]` after a sentence means: *this claim is only true once milestone M2 is in the game.* None of the claims below had been seen working in the joined-up game when this was written (21 December 2026). Before release, the lead tries each one in the real build and deletes its tag, or deletes the sentence.
+**Checked.** Every claim below was tested in the joined-up game on 22 December 2026 (`node tools/check-systems.mjs`, `node tools/check.mjs all`). Tilt and game controllers work in code and in the browser, but nobody has tried them on a real iPhone yet, so try both before release.
 `node tools/store/check.mjs` counts every field (without the tags) against Apple's limits and lists the tags that are left. `node tools/store/check.mjs --release` fails while any tag or TO DO remains.
 
 Limits are from Apple: [app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) and [platform version information](https://developer.apple.com/help/app-store-connect/reference/platform-version-information/).
@@ -31,41 +31,41 @@ One long night, one doomed city. Drift, smash and chain your way through Splinte
 ```text
 The city comes down at dawn. You have one long night, a fast car, and permission.
 
-WRECKLINE is street racing where crashing is the reward. Press Play and you are already moving. Smash the noodle stall, launch the van in front, watch the number climb. [M1]
+WRECKLINE is street racing where crashing is the reward. Press Play and you are already moving. Smash the noodle stall, launch the van in front, watch the number climb.
 
 BANK IT OR RISK IT
-Near misses, drifts, jumps, smashes and wrecks all feed one chain. Mix your moves and the multiplier grows. Bank it and the points are yours. Keep going and you could lose the lot. [M1]
-Wrecked? Time slows and you steer what is left of your car. Clip a rival on the way down and your chain is saved. [M2]
+Near misses, drifts, jumps, smashes and wrecks all feed one chain. Mix your moves and the multiplier grows. Bank it and the points are yours. Keep going and you could lose the lot.
+Wrecked? Time slows and you steer what is left of your car. Clip a rival on the way down and your chain is saved.
 
 BRING THE CITY DOWN
-Drive with style to fill the Mayhem meter, then spend it on something enormous. Drop a tower crane. Topple a water tower. Send a ferris wheel rolling down the pier. [M3]
-Chain reactions keep paying whoever started them. [M1]
-Fill the whole meter and you can change the route of the race itself. [M2]
+Drive with style to fill the Mayhem meter, then spend it on something enormous. Drop a tower crane. Topple a water tower. Send a ferris wheel rolling down the pier.
+Chain reactions keep paying whoever started them.
+Fill the whole meter and you can change the route of the race itself.
 
 SIX RIVALS WHO REMEMBER
-Nana Torque is patient, precise and merciless in corners. Moose just shoves. The Accountant hunts whoever is holding the biggest unbanked chain. They race, they make mistakes and they hold grudges. [M2]
+Nana Torque is patient, precise and merciless in corners. Moose just shoves. The Accountant hunts whoever is holding the biggest unbanked chain. They race, they make mistakes and they hold grudges.
 
 TEN POWER-UPS, NONE OF THEM SENSIBLE
-Turn into a giant. Swing a wrecking ball. Stick a ticking parcel on somebody else. Every one has a counter if you can find it. [M2]
+Turn into a giant. Swing a wrecking ball. Stick a ticking parcel on somebody else. Every one has a counter if you can find it.
 
 ONE CITY, FOUR DISTRICTS, NO LOADING SCREENS
-Neon towers, oily docks, moonlit canyon and a boardwalk full of lights, all joined by one ring road. Rain slicks the streets, storms roll in mid-race, and the clock runs from midnight to a smoggy gold morning. [M3]
+Neon towers, oily docks, moonlit canyon and a boardwalk full of lights, all joined by one ring road. Rain slicks the streets, storms roll in mid-race, and the clock runs from midnight to a smoggy gold morning.
 
 CARS WITH CHARACTER
-A muscle coupe, an angry hatchback, a lifted pickup, a long sleek GT, a buggy and an armoured bank van. They dent, shed parts and drive differently for it. Two more cars are hidden. [M4]
-Earn cars, paint and upgrades by driving. [M4]
+A muscle coupe, an angry hatchback, a lifted pickup, a long sleek GT, a buggy and an armoured bank van. They dent, shed parts and drive differently for it. Two more cars are hidden.
+Earn cars, paint and upgrades by driving.
 
 FOUR WAYS TO PLAY
-Race six rivals. Outlast everyone in the Demolition Arena. Cause one gigantic Pile-Up. Or roam free and pick up trouble as you go. [M3]
+Race through the open city, any way you like, against six rivals who know the shortcuts. Outlast everyone in the Demolition Arena. Drive to one of fourteen crash sites, get the plan, then cause the most expensive accident in town. Or roam free, find a rival, flash your lights and see who is faster.
 
 PLAYS YOUR WAY
-Touch, tilt or game controller. [M2]
-Left-handed layout, colour-blind palettes, and off switches for screen shake, flashes, slow motion and motion blur. [M4]
+Touch, tilt or game controller.
+Left-handed layout, colour-blind palettes, and off switches for screen shake, flashes, slow motion and motion blur.
 
 NO CATCH
 No ads. No purchases. No account. No tracking. No internet needed.
 
-Every other vehicle in traffic is driverless, and every wrecked rival walks away complaining. The cars get hurt. The people do not. [M2]
+Every other vehicle in traffic is driverless, and every wrecked rival walks away complaining. The cars get hurt. The people do not.
 ```
 
 ## Keywords (100 bytes, commas, no spaces after commas)
@@ -144,16 +144,16 @@ HOW TO PLAY
 2. Tap PLAY. The car is already moving and accelerates by itself.
 3. Slide your left thumb to steer. DRIFT and BOOST are on the right.
 4. Hit scenery and traffic to build a chain of points. Tap the points counter to bank them.
-Other modes are in the main menu: Race, Demolition Arena, Pile-Up and Free Roam. [M3]
+Other modes are in the main menu: Race, Crash, Arena, Midnight Rush and Free Roam.
 
 MOTION
 Motion data is used only if the player chooses tilt steering in Settings. It is used live to steer the car and is never stored or sent.
 
 VIOLENCE
-The game is about wrecking vehicles and scenery in a cartoon style. The city in the story has been evacuated. All traffic is driverless. There are no pedestrians, no blood and no injuries. A wrecked rival driver pops out inside a padded ball, unhurt. We answered "infrequent" for cartoon or fantasy violence because harm to characters is rare and comic, even though vehicle damage is common. [M2]
+The game is about wrecking vehicles and scenery in a cartoon style. The city in the story has been evacuated. All traffic is driverless. There are no pedestrians, no blood and no injuries. A wrecked rival driver pops out inside a padded ball, unhurt. We answered "infrequent" for cartoon or fantasy violence because harm to characters is rare and comic, even though vehicle damage is common.
 
 COMFORT
-Screen shake, slow motion, flashes and motion blur can each be turned off in Settings. No flash repeats faster than three times a second. [M4]
+Screen shake, slow motion, flashes and motion blur can each be turned off in Settings. No flash repeats faster than three times a second.
 
 TECHNOLOGY
 The game is written in TypeScript and drawn with WebGL inside the app. All code and content is inside the app; nothing is downloaded after installation.
