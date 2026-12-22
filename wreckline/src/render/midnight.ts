@@ -69,7 +69,7 @@ const VERT = /* glsl */`
   void main(){
     vec3 p=position, n=normal; vKind=int(aMat.x+.5); vSurf=vec3(aMat.y/255., aMat.z/255., aMat.w); vCol=toLin(aCol.rgb); vAo=aCol.a; vDmg=0.; vPaint=vec3(1.);
     #ifdef CAR
-      mat4 pm=uPart[int(aMat.w+.5)]; p=(pm*vec4(p,1.)).xyz; n=mat3(pm)*n; vDmg=aDmg; vState=uState; vO=p;
+      mat4 pm=uPart[int(aMat.w+.5)]; vO=p; p=(pm*vec4(p,1.)).xyz; n=mat3(pm)*n; vDmg=aDmg; vState=uState;
       if(vKind==1) vCol*=uPaintA; else if(vKind==2) vCol*=uPaintB;
     #endif
     #ifdef POD
@@ -201,7 +201,7 @@ const FRAG = /* glsl */`
         #ifdef CAR
           float on=vState.x, br=vState.y;
         #else
-          float on=1., br=vState.z;
+          float on=step(-.5,vState.z), br=max(0.,vState.z); /* -1 = a wreck, lights out */
         #endif
         float broken=step(.35,vDmg); emit=vCol*(kind==${Kind.HEAD}?5.*on*mix(.35,1.,uNight):(.9+5.*br)*on)*(1.-broken);
       #else
