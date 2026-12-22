@@ -82,7 +82,7 @@ const FRAG = /* glsl */`
 
 const BUCKETS = 256;
 export class Sprites {
-  readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0;
+  readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0; /** 0..1 how far that is over what a phone can take: then a part of the older smoke steps back. */ private crowd = 0;
   readonly px: Float32Array; readonly py: Float32Array; readonly pz: Float32Array; readonly vx: Float32Array; readonly vy: Float32Array; readonly vz: Float32Array;
   readonly ax: Float32Array; readonly ay: Float32Array; readonly az: Float32Array;
   private t: Float32Array; private max: Float32Array; private s0: Float32Array; private s1: Float32Array; private rot: Float32Array; private spin: Float32Array; private drag: Float32Array; private grav: Float32Array;
@@ -140,7 +140,7 @@ export class Sprites {
     this.px2.value.x = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, pixelH);
     for (let i = 0; i < n; i++) { if (this.max[i] <= 0) continue; const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz, k = d <= 0 ? 0 : Math.min(BUCKETS - 1, Math.floor(Math.log2(1 + d) * 32)); key[i] = BUCKETS - 1 - k; cnt[key[i] + 1]++; m++; }
     for (let i = 0; i < BUCKETS; i++) cnt[i + 1] += cnt[i];
-    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i; let fill = 0; const lens = 1 / Math.tan(cam.fov * Math.PI / 360);
+    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i; let fill = 0; const lens = 1 / Math.tan(cam.fov * Math.PI / 360), over = Math.min(1, Math.max(0, (this.fill - 9) / 10)); this.crowd += (over - this.crowd) * .06; const crowd = this.crowd;
     const P = this.iP.array as Float32Array, C = this.iC.array as Float32Array, A = this.iA.array as Float32Array, M = this.iM.array as Float32Array;
     for (let j = 0; j < m; j++) {
       const i = this.order[j], o = j * 4, u = this.flag[i] ? this.t[i] : this.t[i] / this.max[i], k = this.kind[i], inv = 1 - u; let s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv), a = this.ca[i], heat = this.heat[i];
@@ -151,7 +151,7 @@ export class Sprites {
         else if (k === T.LICK) a *= Math.min(1, u * 8) * Math.min(1, inv * 2.2); else a *= Math.min(1, u * 9) * inv * Math.sqrt(inv);
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
-      if (k === T.SMOKE || k === T.BALL || k === T.MIST) { const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (k !== T.BALL ? .72 : u > .13 ? .33 : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
+      if (k === T.SMOKE || k === T.BALL || k === T.MIST) { if (crowd > .02 && u > .25 && (k !== T.BALL || this.heat[i] < .7)) /* smoke, never the fireballs */ a *= Math.min(1, Math.max(0, 1 + (this.seed[i] - crowd * .7) * 5)); const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (k !== T.BALL ? .72 : u > .13 ? .33 : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
       P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i];
     }
     this.fill = fill; this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
