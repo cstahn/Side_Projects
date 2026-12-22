@@ -29,7 +29,7 @@ export const U = {
   uRefl: { value: null as THREE.Texture | null }, uReflB: { value: null as THREE.Texture | null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uMirror: { value: 0 }, uMirrorY: { value: 0 },
   uPLn: { value: 0 }, uPLp: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
   uHeadP: { value: new THREE.Vector4(0, -999, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, uHeadC: { value: c(0xfff0d0).multiplyScalar(2.2) },
-  uCam: { value: new THREE.Vector3() },
+  uCam: { value: new THREE.Vector3() }, /* Settings > Night brightness: own headlights, reflectors and the fill light on road and land. 1 = as designed */ uSee: { value: 1 },
 } satisfies Record<string, THREE.IUniform>;
 
 const COMMON = /* glsl */`
@@ -116,7 +116,7 @@ const FRAG = /* glsl */`
   uniform sampler2DShadow uShA, uShB; uniform mat4 uShMA, uShMB;
   uniform sampler2D uRefl, uReflB; uniform mat4 uReflM;
   uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
-  uniform vec4 uHeadP; uniform vec3 uHeadD, uHeadC;
+  uniform vec4 uHeadP; uniform vec3 uHeadD, uHeadC; uniform float uSee;
 
   float shadow(vec3 w, vec3 n){
     if(uShOn<.5||uMirror>.5) return 1.;
@@ -139,6 +139,13 @@ const FRAG = /* glsl */`
     vec3 ground=(uAmbUp*.25+L*.22)*vec3(.55,.55,.65);
     return mix(ground,sky*(1.-.35*pk)+lamps,smoothstep(-.06,.06,r.y));
   }
+  /* Your own headlights. x = on things that stand up, y = on the ground, z = how much of it anything that throws light straight back (paint, reflectors) returns.
+     The road is hit at a grazing angle and is nearly black, so the ground gets a share of its own: a wide soft pool near the car, two lobes that reach far. */
+  vec3 beam(vec3 w){
+    vec3 d=w-uHeadP.xyz; float r=length(d); if(uHeadP.w<=0.||uMirror>.5||r>330.) return vec3(0.); d/=max(r,.01);
+    float ahead=dot(d,uHeadD), side=abs(dot(d,normalize(vec3(-uHeadD.z,0.,uHeadD.x))))-.075, k=uHeadP.w*uNight*uSee*smoothstep(.24,.05,d.y-uHeadD.y);
+    float wide=smoothstep(.62,.97,ahead), lobe=smoothstep(.86,.95,ahead)*exp(-side*side*85.);
+    return k*vec3((.45*wide+.75*lobe)/(1.+r*r*.00011)*smoothstep(330.,230.,r), (wide*1.05/(1.+r*r*.0010)+lobe*1.55/(1.+r*r*.00055))*smoothstep(.5,11.,r)*smoothstep(230.,70.,r), smoothstep(.45,.88,ahead)*smoothstep(3.,16.,r)*smoothstep(330.,230.,r)); }
   void main(){
     #ifdef CLIPY
       if(uMirror>.5&&vW.y<uMirrorY-.02) discard;
@@ -182,7 +189,7 @@ const FRAG = /* glsl */`
       #ifdef PROP
         fl=vState.x;
       #endif
-      emit=vCol*vSurf.y*1.9*mix(.6,1.,uNight)*fl; }
+      emit=vCol*vSurf.y*1.9*mix(.6,1.,uNight)*fl; if(vSurf.y<.58) emit*=1.+1.3*beam(vW).z; /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
     else if(kind==${Kind.HEAD}||kind==${Kind.TAIL}){
       #if defined(CAR)||defined(POD)
         #ifdef CAR
@@ -201,6 +208,10 @@ const FRAG = /* glsl */`
     #if !defined(CAR)&&!defined(POD)
       if(kind!=${Kind.WATER}&&kind!=${Kind.SCREEN}){ alb*=1.-.42*wetUp*(1.-gloss*.5); gloss=max(gloss,wetUp*.55); }
     #endif
+    vec3 bm=beam(vW); float paint=0.;
+    #ifdef ROAD
+      paint=smoothstep(.16,.38,max(alb.r,alb.g)); /* lines and arrows are full of glass beads */
+    #endif
     vec4 lm=lampAt(vW.xz); vec3 lamp=lm.rgb*uLampK*uNight; lamp/=1.+max(lamp.r,max(lamp.g,lamp.b))*.55; /* pools stay pools, they never burn the paint out */ float hg=max(0.,vW.y-lm.a); float hAtt=hg<7.?1.:exp(-(hg-7.)*.16);
     float sh=shadow(vW,N); float ndl=dot(N,uSunDir); float sun=smoothstep(-.02,.45,ndl)*sh;
     vec3 amb=mix(uAmbDn,uAmbUp,N.y*.5+.5)*(vAo*.85+.15);
@@ -212,21 +223,23 @@ const FRAG = /* glsl */`
     #endif
     #ifdef ROAD
       /* the road is the hero: it always has enough light of its own to read lanes, kerbs and whatever is coming */
-      light+=vec3(.30,.32,.40)*uNight*(.55+.45*smoothstep(120.,20.,distance(vW,cameraPosition)));
+      light+=vec3(.30,.32,.40)*uNight*uSee*(.55+.45*smoothstep(120.,20.,distance(vW,cameraPosition)));
     #endif
     #ifdef TERRAIN
-      light+=(uSunCol*.6+vec3(.40,.45,.66))*(.4+.6*N.y)*uNight; /* moonlight: slopes and walls can be read off the road */
+      light+=(uSunCol*.6+vec3(.40,.45,.66)*uSee)*(.4+.6*N.y)*uNight; /* moonlight: slopes and walls can be read off the road */ emit+=vec3(.010,.013,.023)*uNight*uSee*(.45+.55*N.y); /* dark grass is never black */
     #endif
     #if defined(DETAIL)&&!defined(ROAD)&&!defined(TERRAIN)
-      light+=vec3(.11,.12,.18)*uNight*(.35+.65*smoothstep(.4,.9,N.y));
+      light+=vec3(.11,.12,.18)*uNight*uSee*(.35+.65*smoothstep(.4,.9,N.y));
     #endif
-    light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
+    light*=1.+(uSee-1.)*.5*uNight; light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
     vec3 spec=vec3(0.);
     if(uMirror<.5){
       vec3 pl=vec3(0.); for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=max(0.,1.-r/uPLp[i].w); a*=a; vec3 L=d/max(r,.01); pl+=uPLc[i]*a*(max(0.,dot(N,L))*.8+.2); vec3 H=normalize(L+V); spec+=uPLc[i]*a*pow(max(0.,dot(N,H)),mix(12.,90.,gloss))*gloss; }
       /* however many blasts go off, together they brighten a surface, they never erase it */ light+=pl/(1.+max(pl.r,max(pl.g,pl.b))*.42); spec=min(spec,vec3(3.));
-      vec3 hd=vW-uHeadP.xyz; float hr=length(hd); if(uHeadP.w>0.&&hr<95.){ vec3 L=hd/hr; float side=dot(L,normalize(vec3(-uHeadD.z,0.,uHeadD.x))); float ahead=dot(L,uHeadD);
-        float cone=smoothstep(.80,.985,ahead)*(.72+.28*cos(side*14.)); float ev=(L.y-uHeadD.y); cone*=smoothstep(.16,-.02,ev); light+=uHeadC*uHeadP.w*cone*(1./(1.+hr*hr*.0028))*smoothstep(95.,45.,hr)*smoothstep(-2.,16.,hr)*mix(.55,1.,step(.6,N.y))*(max(0.,dot(N,-L))*.9+.22*max(0.,N.y))*uNight; spec+=uHeadC*cone*uHeadP.w*.0; }
+      #if defined(CAR)||defined(POD)
+        bm.x*=1.7; /* the body of an oncoming car has to show between its lamps */
+      #endif
+      light+=uHeadC*mix(bm.x*(.34+.66*max(0.,dot(N,normalize(uHeadP.xyz-vW)))),mix(bm.y,bm.y*.75/(.6+bm.y)+bm.z*.58,paint),smoothstep(.45,.85,N.y));
     }
     vec3 col=alb*light*(1.-metal*.7);
     /* reflections */
