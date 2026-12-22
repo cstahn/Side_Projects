@@ -253,7 +253,7 @@ const FRAG = /* glsl */`
           uvR.x+=jag*mix(.030,.008,pud)*(1.+uRain); float up=.012*clamp(10./max(d,4.),.1,1.);
           vec3 soft=texture2D(uReflB,uvR+vec2(0.,-up)).rgb*1.25, sharp=texture2D(uRefl,uvR+vec2(0.,jag*.01)).rgb; rf=mix(soft,sharp,.12+.6*pud);
         } else rf=envAt(vW,normalize(R+vec3((hash(floor(vW.xz*9.))-.5)*.12,0.,0.)),.35);
-        float F=.05+.95*pow(1.-nv,3.2); rf=rf/(1.+max(rf.r,max(rf.g,rf.b))*.5); rf=mix(vec3(dot(rf,vec3(.3,.55,.15))),rf,.8); col=col*(1.-F*w*.35)+rf*F*w*.62;
+        float F=.05+.95*pow(1.-nv,3.2); F*=1.-.62*uNight*smoothstep(45.,170.,distance(vW,cameraPosition)); /* far ahead the road would only be a mirror of the lights behind it: there it stays darker than its edges */ rf=rf/(1.+max(rf.r,max(rf.g,rf.b))*.5); rf=mix(vec3(dot(rf,vec3(.3,.55,.15))),rf,.8); col=col*(1.-F*w*.35)+rf*F*w*.62;
         if(uRain>.05){ vec2 rc=floor(vW.xz*2.6); float ph=fract(uTime*1.7+hash(rc)*7.); vec2 o=fract(vW.xz*2.6)-.5-(vec2(hash(rc+3.),hash(rc+9.))-.5)*.5; float ring=smoothstep(.05,.0,abs(length(o)-ph*.38))*(1.-ph); col+=(uSkyHor+lamp*.7)*ring*uRain*.35*smoothstep(38.,8.,distance(vW,cameraPosition)); }
       }
     #else
