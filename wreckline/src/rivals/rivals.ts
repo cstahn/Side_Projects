@@ -89,15 +89,15 @@ class RivalSystem implements Rivals, Field {
   private freshId(): ActorId { for (let k = 0; k < 56; k++) { this.lastId = this.lastId >= 57 ? 2 : this.lastId + 1; if (!this.g.vehicles.byId(this.lastId)) return this.lastId; } return 58; }
   /** 0..1: how much the field waits for the player in this race. */ mercy = 0;
   /**
-   * Nobody likes racing alone. Whoever is further ahead of the player than their share of the lead eases off: a lot when nobody can see it, hardly
-   * at all in plain view, never below a brisk pace. They also lose their concentration (more slips) and keep their nitro for later. The leader's
-   * share is about five seconds at the start and half of that at the flag, so the front is always in reach. Nobody is ever moved or pushed.
+   * Nobody likes racing alone. Whoever is further ahead of the player than their share of the lead eases off: a lot when nobody can see it, less
+   * in plain view (about 140 km/h on a straight), never below a brisk pace. They also lose their concentration (more slips) and keep their nitro for later. The leader's
+   * share is about five seconds at the start and next to nothing at the flag, so the front is always in reach: it still has to be passed. Nobody is ever moved or pushed.
    */
   private wait(O: OpenRace): void {
     const me = O.entries.get(this.you.v.id), K = this.mercy, Y = this.you.v; if (Y.wrecked) this.pity = 3.5; else this.pity -= 0.1; const sorry = this.pity > 0; if (!me || me.finished || (K <= 0 && !sorry)) { for (const r of this.list) r.pilot.ease = 0; return; }
     const L = this.waitL; L.length = 0; for (const r of this.list) if (r.way && !r.way.entry.finished) L.push(r); L.sort((a, b) => b.way!.entry.total - a.way!.entry.total); const done = clamp(me.total / O.length, 0, 1); let last: Rival | null = null;
     for (let i = 0; i < L.length; i++) {
-      const r = L[i], gap = r.way!.entry.total - me.total, share = (SHARE[i] ?? 0) * (1 - 0.55 * done), over = clamp((gap - share) / 80, 0, 1), far = clamp((gap - share - 80) / 110, 0, 1), d = this.near(r.vehicle), sight = lerp(0.34, 1, clamp((d - 90) / 90, 0, 1));
+      const r = L[i], gap = r.way!.entry.total - me.total, share = (SHARE[i] ?? 0) * (1 - 0.6 * done) - 35 * done, over = clamp((gap - share) / 80, 0, 1), far = clamp((gap - share - 80) / 110, 0, 1), d = this.near(r.vehicle), sight = lerp(0.58, 1, clamp((d - 90) / 90, 0, 1));
       // while the player is a wreck the cars around hold back a little: that costs a place or two, not five
       const want = Math.max((0.5 * over + 0.2 * far) * K * sight, sorry && gap > -140 && gap < 160 ? 0.32 : 0); r.pilot.ease += clamp(want - r.pilot.ease, -0.12, sorry ? 0.12 : 0.06); r.pilot.idle = lerp(17, 11, clamp((d - 200) / 80, 0, 1)); if (gap > 0) last = r;
     }

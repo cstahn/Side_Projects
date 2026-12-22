@@ -474,6 +474,7 @@ export class Traffic implements ITraffic {
     if (this.spawnT <= 0 && this.pods.length < this.cap) { const front = this.g.rng.chance(pl.speed > 25 ? 0.6 : pl.speed > 10 ? 0.45 : 0); if (this.spawnOne(pl, front, NEAR, FAR - 8)) this.spawnT = 0.07; }
   }
   private retire(p: Pod, pl: Vehicle): boolean {
+    if (p.v.pos.y < this.g.world.groundY(p.v.pos.x, p.v.pos.z) - 5) return true; // sunk in the harbour: gone
     const v = p.v, P = v.pos, dx = P.x - pl.pos.x, dz = P.z - pl.pos.z, d = Math.hypot(dx, dz);
     if (!(d < 1e6) || P.y < this.L[p.lane.id].pts[0].y - 60) return true;
     if (d > FAR + 80) return true;
