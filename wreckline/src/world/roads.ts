@@ -94,8 +94,8 @@ function paint(b: WorldBuilder, g: LaneGraph, s: RoadSegment, rnd: () => number)
   const L = lengthOf(s.pts), W = (s.lanesFwd + s.lanesBack) * s.laneWidth + s.median, e = W / 2, dv = s.divider;
   if (L < 6) return;
   if (s.lanesBack) for (const k of [-1, 1]) stripe(b, s.pts, dv + k * (s.median / 2 + 0.17), 0, L, 0.15, Look.paintYellow);
-  for (const [n, sg] of [[s.lanesFwd, 1], [s.lanesBack, -1]] as const) for (let i = 1; i < n; i++) for (let q = 2; q + 3 < L; q += 8) stripe(b, s.pts, dv + sg * (s.median / 2 + i * s.laneWidth), q, q + 3.4, 0.15, Look.paintWhite);
-  for (const k of [-1, 1]) if (s.lanesBack || k > 0 || true) stripe(b, s.pts, k * (e + 0.15), 0, L, 0.12, Look.paintWhite);
+  for (const [n, sg] of [[s.lanesFwd, 1], [s.lanesBack, -1]] as const) for (let i = 1; i < n; i++) for (let q = 2; q + 3 < L; q += 8) stripe(b, s.pts, dv + sg * (s.median / 2 + i * s.laneWidth), q, q + 3.4, 0.2, Look.paintWhite);
+  for (const k of [-1, 1]) if (s.lanesBack || k > 0 || true) stripe(b, s.pts, k * (e + 0.15), 0, L, 0.24, Look.paintWhite); /* wide enough to stay a line far ahead */
   const from = g.junctions[s.fromJunction], to = g.junctions[s.toJunction];
   // stop lines across the lanes that arrive, and arrows before them
   for (const [j, fwd] of [[to, true], [from, false]] as const) {

@@ -259,6 +259,7 @@ export interface Settings {
   /** Strength of lamp and neon glow, 0..1, 0.5 = as designed. */ glow: number;
   /** Arrows on the road that suggest a route: 'auto' = first three races. */ routeHelp: 'auto' | 'on' | 'off';
   shake: number; slowmo: boolean; flashes: boolean; motionBlur: boolean;
+  /** Night brightness: own headlights, reflectors, light on road and land. 0..1, 0.5 = as designed. */ night: number;
   music: number; sfx: number; haptics: boolean;
   colour: 'normal' | 'redgreen' | 'blueyellow' | 'highcontrast';
   quality: 'auto' | 'low' | 'medium' | 'high';
