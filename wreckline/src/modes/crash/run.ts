@@ -77,7 +77,7 @@ export class CrashMode implements Rules {
     });
     on('smash', (e) => { if (!this.near(e.pos)) return; const glass = e.material === 'glass', p = this.bill.prop(e.value, clamp(e.force, 0.6, 2), glass); if (p > 3_000) this.show.money(e.pos, p); if (p > 12_000) this.stir(0.8); if (p > 24_000) this.tag(p, e.pos, 1.2); if (Math.hypot(e.pos.x - g.vehicles.player.pos.x, e.pos.z - g.vehicles.player.pos.z) < (this.since - this.boomAt < 1.2 ? 20 : 7)) this.smashed.push(e.type); else if (this.phase === 'crash') this.gone.push({ def: e.type, at: { x: e.pos.x, y: e.pos.y, z: e.pos.z }, r: 0 }); });
     on('explosion', (e) => { if (!this.near(e.pos)) return; this.show.money(e.pos, this.bill.blast(this.show.banging ? BILL.ember * (1 + BILL.chain * (this.show.bangs - 1)) : 1) * clamp(e.radius / 6, 0.6, 3)); this.stir(); if (this.phase === 'crash') this.show.spread(e.pos, e.radius); if (this.phase === 'crash') this.gone.push({ def: '', at: { x: e.pos.x, y: e.pos.y, z: e.pos.z }, r: e.radius }); });
-    on('setPieceFired', (e) => { this.stir(); if (this.led > 0 && !this.lastBang && !this.show.staging) this.ownPiece.add(e.id); this.fired.push(e.id); this.show.more(RUN.perPiece); this.director.piece(e.id, e.pos); this.silence = -0.5; g.fx.slowmo(0.45, 0.5, 0.5); });
+    on('setPieceFired', (e) => { this.stir(); if (this.led > 0 && !this.lastBang && !this.show.staging) this.ownPiece.add(e.id); this.fired.push(e.id); this.show.more(RUN.perPiece); this.director.veil.fallen(e.id); this.director.piece(e.id, e.pos); this.silence = -0.5; g.fx.slowmo(0.45, 0.5, 0.5); });
     on('setPieceLanded', (e) => this.down(e.id, e.pos));
   }
   /** The nearest set piece of the plan that still stands. */
@@ -129,7 +129,7 @@ export class CrashMode implements Rules {
   private enter(p: Phase): void { this.crash.phase = p; this.t = 0; if (p !== 'cruise') this.m.view.next = this.m.view.route = this.m.view.aim = undefined; this.aimT = 0; this.m.view.objective = p === 'cruise' ? 'Drive to an orange pillar' : ''; }
   /** Everything stands again, the car waits on its line, the queue is in place. */
   private stage(speed: number): void {
-    const g = this.m.g, s = this.site!, P = g.vehicles.player; this.tow(); g.props.restore(); g.setpieces.restore(); (g.fx as { reset?(): void }).reset?.(); this.fuses.length = this.doomed.length = this.touched.length = this.smashed.length = this.fired.length = this.gone.length = 0; this.bill.clear();
+    const g = this.m.g, s = this.site!, P = g.vehicles.player; this.tow(); g.props.restore(); g.setpieces.restore(); this.director.veil.again(); (g.fx as { reset?(): void }).reset?.(); this.fuses.length = this.doomed.length = this.touched.length = this.smashed.length = this.fired.length = this.gone.length = 0; this.bill.clear();
     const y = s.launch.y ?? g.world.groundY(s.launch.x, s.launch.z); g.vehicles.place(P, { x: s.launch.x, y: y + 0.05, z: s.launch.z }, s.launch.heading, speed, true); P.boost = P.boostMax; let n = 0;
     for (const q of s.parked) {
       const def = drawable(g, q.def), d = g.vehicles.defs[def]; if (!d) continue; const step = d.half.z * 2 + (q.gap ?? 1.6);
