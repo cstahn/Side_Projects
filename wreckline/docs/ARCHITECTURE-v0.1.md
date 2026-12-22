@@ -49,6 +49,7 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 - Traffic follows lanes cheaply and only becomes fully physical when something hits it.
 - Props are solid at low speed. If a car is about to hit one faster than its break speed, it breaks *before* contact, so the car ploughs through.
 - Debris bodies come from a fixed pool.
+- Each mode has a profile in `vehicle/feel.ts` (grip, speed, weight, gravity in the air, how things fly when hit). `v.def.handling` is the car's data sheet **under the profile of the moment**; `g.vehicles.defs` keeps the original. Code that needs to know how a car drives reads `v.def.handling` and is right in every mode.
 
 ## Credit for chain reactions
 Every vehicle and debris body carries `instigator` and `instigatorUntil`. Impacts copy it to whatever they hit.
