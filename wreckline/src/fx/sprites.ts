@@ -84,7 +84,7 @@ const FRAG = /* glsl */`
 const BUCKETS = 256, ss = smooth;
 /** Crash Mode, in layers over the whole picture: how much smoke, how much burning gas, and how much of everything soft together with flashes and shock rings, is drawn at most. First goes what nobody
  *  can see: puffs behind other puffs that already hide them (a coarse picture of GW x GH cells says which). Only what is still over the limit is thinned out: some puffs go, the others get denser
- *  (`denser`). Smoke gives way first, but keeps half of its share; fire always keeps most of its puffs, also while it cools, so a blast stays as big as it is. */ export const RATION = { soft: 2.2, hot: 2.4, all: 4, least: .16, fire: .65 };
+ *  (`denser`). Smoke gives way first, but keeps half of its share; fire always keeps most of its puffs, also while it cools, so a blast stays as big as it is. */ export const RATION = { soft: 2, hot: 2.1, all: 3.4, least: .16, fire: .65 };
 const GW = 32, GH = 16;
 /** A flash or a ring that is weaker than this only costs. */ const FAINT = .045;
 /** Opacity of a puff that stands for 1/keep of them, two at most: in a thick cloud that is enough, and a lone puff over the street must not turn into a black ball. */ export const denser = (a: number, keep: number): number => (a <= 0 ? 0 : Math.max(a, Math.min(.94, 1 - Math.pow(1 - Math.min(.99, a), 1 / Math.max(.5, keep)))));

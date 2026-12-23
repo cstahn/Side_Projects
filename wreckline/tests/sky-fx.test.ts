@@ -6,6 +6,7 @@ import type { Game } from '../src/core/contracts';
 import type { FxKind } from '../src/core/types';
 import { createFx, LIMITS } from '../src/fx/fx';
 import { bakePuffs } from '../src/fx/atlas';
+import { D } from '../src/fx/decals';
 import { denser, RATION, Sprites, T } from '../src/fx/sprites';
 import { Trails } from '../src/fx/trails';
 import { FlashBudget } from '../src/fx/shared';
@@ -32,6 +33,10 @@ describe('particles', () => {
     const { fx, run, cars } = make(); cars.length = 0; const K = fx.decals.mesh.geometry.attributes.iK as THREE.InstancedBufferAttribute, gpu = new Float32Array(K.array.length); const draw = () => { if (!fx.decals.mesh.visible) return; for (const r of K.updateRanges) gpu.set((K.array as Float32Array).subarray(r.start, r.start + r.count), r.start); K.clearUpdateRanges(); };
     draw(); fx.burst('explosion', { x: 0, y: .5, z: -20 }); run(1 / 60); draw(); expect(gpu.some((v, i) => i % 2 === 0 && v > 0)).toBe(true);
     fx.reset(); run(.5); draw(); fx.decals.tyre(0, 0, 0, 0, 0, -1, .1, 0, .1, 0, 1); run(1 / 60); draw(); let on = 0; for (let i = 0; i < gpu.length; i += 2) if (gpu[i] > 0) on++; expect(on).toBe(1);
+  });
+  test('a place that burns again keeps one scorch mark, a place beside it gets its own', () => {
+    const { fx } = make(), K = fx.decals.mesh.geometry.attributes.iK.array as Float32Array, n = () => { let k = 0; for (let i = fx.decals.skids; i < fx.decals.skids + fx.decals.marks; i++) if (K[i * 2] > 0) k++; return k; };
+    fx.decals.mark(D.SCORCH, 0, 0, 0, 5, 45, 0, 0, 0, 1); expect(n()).toBe(1); fx.decals.mark(D.SCORCH, .8, 0, 0, 6, 45, 0, 0, 0, 1); expect(n()).toBe(1); fx.decals.mark(D.SCORCH, 1, 0, 0, 2, 45, 0, 0, 0, 1); expect(n()).toBe(2); fx.decals.mark(D.SCORCH, 9, 0, 0, 6, 45, 0, 0, 0, 1); expect(n()).toBe(3); fx.decals.mark(D.RING, 1, 0, 0, 9, .4, 1, 1, 1, 1); expect(n()).toBe(4);
   });
   test('the smoke detail repeats without a seam', () => { const p = bakePuffs(), at = (x: number, y: number) => p[(y * 512 + x) * 4 + 2]; let edge = 0, inside = 0; for (let i = 0; i < 512; i++) { edge = Math.max(edge, Math.abs(at(511, i) - at(0, i)), Math.abs(at(i, 511) - at(i, 0))); inside = Math.max(inside, Math.abs(at(200, i) - at(201, i))); } expect(edge).toBeLessThan(inside * 1.6 + 8); });
   test('a blast that is reported twice is shown once', () => { const n = (twice: boolean) => { const { fx, run, g, cars } = make(); cars.length = 0; run(1); const p = { x: 0, y: .5, z: -9 }; g.events.emit('explosion', { pos: p, radius: 9, power: 9, instigator: 1 }); if (twice) fx.burst('explosion', { x: 0, y: 1.5, z: -9 }, { power: 1.6 }); return fx.live; }; expect(n(true)).toBe(n(false)); });
