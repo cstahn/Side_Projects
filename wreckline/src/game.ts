@@ -105,7 +105,7 @@ export class WreckGame implements Game {
     this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
   /** Things that are otherwise made at their first use are made now and stay hidden, so that gfx.warm() builds their shaders behind the loading bar and not in the first second of a race. */
   prime(): void {
-    this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime();
+    this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime(); (this.powerups as unknown as { art: { warm(): void } }).art.warm();
     (this.world as unknown as { horizon?: { under: { build(): void } } }).horizon?.under.build(); // the sea bed, for the first car that dives (private there, because its file is part of the map fingerprint)
   }
   /** The garage needs a clear place, wherever the run ended: never a rail across the car or the wreck of somebody else in front of it. */
