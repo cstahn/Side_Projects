@@ -94,7 +94,7 @@ export const SOUNDS: Record<string, SoundDef> = {
   powerup_get: D('powerup_get', 0.36, 7, { max: 2, gap: 0.2, near: 12, far: 90, echo: 0.1 }),
   powerup_use: D('powerup_use', 0.6, 7, { max: 2, gap: 0.12, near: 14, far: 160, echo: 0.16 }),
   magnet: D('magnet', 0.72, 6, { max: 3, gap: 0.06, near: 14, far: 150, echo: 0.1 }),
-  giant: D('giant', 0.88, 7, { max: 3, gap: 0.06, near: 18, far: 220, echo: 0.2 }),
+  giant: D('giant', 0.62, 7, { max: 3, gap: 0.06, near: 18, far: 220, echo: 0.2 }),
   ball_hit: D('ball_hit', 1.1, 7, { jit: 0.07, max: 3, gap: 0.08, near: 14, far: 240, echo: 0.24, hold: 0.08 }),
   parcel_tick: D('parcel_tick', 0.45, 5, { max: 2, gap: 0.05, near: 10, far: 90 }),
   parcel_boom: D('parcel_boom', 1.25, 9, { max: 2, gap: 0.2, near: 20, far: 360, echo: 0.3, hold: 0.25 }),

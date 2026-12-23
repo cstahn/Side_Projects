@@ -21,7 +21,7 @@ const NEAR = 9, SAME = 0.15, LISTS = 14;
  */
 export class Hits {
   private now: Blow[] = []; private n = 0; private past: { x: number; z: number; t: number; force: number }[] = []; private k = 0; private t = 0; /** How much has been crashing in the last second: ears get used to a pile-up. */ private din = 0; private dinT = 0;
-  /** Smashed things started in this step, so that a kiosk is not eleven sounds at the same instant. */ private smashed = 0; private smashT = -1;
+  /** Smashed things started in this step, so that a kiosk is not eleven sounds at the same instant. */ private smashed = 0; private smashT = -1; private litter = 0; private litterT = 0;
   constructor(private shot: Shot, private rnd: () => number = Math.random) { for (let i = 0; i < LISTS; i++) { this.now.push({ x: 0, y: 0, z: 0, force: 0, me: false, his: false, wall: false, mass: 0, wreck: false, glass: 0, metal: 0 }); this.past.push({ x: 0, z: 0, t: -9, force: 0 }); } }
 
   /** Report a blow (or more about one already reported in this step). */
@@ -31,8 +31,11 @@ export class Hits {
     if (force > b.force) { b.force = force; b.x = pos.x; b.y = pos.y; b.z = pos.z; if (!b.me) b.wall = !!o.wall; }
     b.me ||= !!o.me; b.his ||= !!o.his; b.wreck ||= !!o.wreck; b.mass = Math.max(b.mass, o.mass ?? 0); b.glass = Math.max(b.glass, o.glass ?? 0); b.metal = Math.max(b.metal, o.metal ?? 0);
   }
-  /** Things breaking in the same instant come one after another within an eighth of a second, each a little quieter. */
-  spread(): { delay: number; vol: number } { if (this.t !== this.smashT) { this.smashT = this.t; this.smashed = 0; } const i = this.smashed++; return { delay: i === 0 ? 0 : Math.min(0.16, i * 0.028 + this.rnd() * 0.025), vol: Math.max(0.35, 1 - i * 0.14) }; }
+  /** Things breaking in the same instant come one after another within an eighth of a second, each a little quieter. Somebody who ploughs through a whole street hears less of every lamp post, and some not at all (vol 0). */
+  spread(): { delay: number; vol: number } {
+    this.litter *= Math.exp(-(this.t - this.litterT) / 0.9); this.litterT = this.t; const busy = clamp01((this.litter - 1) / 6); this.litter++; if (this.t !== this.smashT) { this.smashT = this.t; this.smashed = 0; } const i = this.smashed++;
+    return { delay: i === 0 ? 0 : Math.min(0.16, i * 0.028 + this.rnd() * 0.025), vol: this.rnd() < busy * 0.5 ? 0 : Math.max(0.35, 1 - i * 0.14) * (1 - 0.5 * busy) };
+  }
 
   /** Once per frame: play what was collected. time in real seconds. */
   flush(time: number): void { this.t = time; for (let i = 0; i < this.n; i++) this.play(this.now[i], time); this.n = 0; }
@@ -59,5 +62,5 @@ export class Hits {
     if (b.wreck) { if (rnd() < 0.35) shot('tyre_pop', p, v(0.7), tune(0.05), 0.1 + rnd() * 0.15); if (f > 0.7 && room(0.9)) shot('debris', p, v(loud * 0.45), tune(0.18) * 0.85, 0.85 + rnd() * 0.5); if (heavy > 0.3) shot('collapse', p, v(0.55 * loud), 1.25, 0.05); }
     if (f > 0.12 && rnd() < 0.7) shot('spark', p, clamp01(f + 0.2), 0.85 + rnd() * 0.3, rnd() * 0.05);
   }
-  reset(): void { this.n = 0; this.din = 0; for (const q of this.past) q.t = -9; }
+  reset(): void { this.n = 0; this.din = this.litter = 0; for (const q of this.past) q.t = -9; }
 }

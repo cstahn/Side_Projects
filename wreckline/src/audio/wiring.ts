@@ -69,8 +69,8 @@ export class Wiring {
     });
     on('scrape', (e) => { if (mine(e.v)) this.scrape = Math.max(this.scrape, clamp01(0.25 + e.speed / 45)); });
     on('smash', (e) => {
-      const n = propSound(e.type, e.material, e.big), q = this.hits.spread(), f = clamp(0.62 + e.force * 0.2, 0.6, 1.15) * q.vol; a.shot(n, e.pos, f, e.big ? 0.86 : 1, q.delay);
-      if (n === 'water_hydrant') a.shot('pole', e.pos, 0.6, 1.15); if (/tree|palm|scaffold/.test(e.type)) a.shot('wood', e.pos, 0.8 * q.vol, 0.85, q.delay); if (this.g.props?.defs?.[e.type]?.effect === 'sparks') a.shot('zap', e.pos, 0.55, 0.9 + Math.random() * 0.3, 0.05); if (e.big) this.hits.add(e.pos, clamp(0.28 + e.force * 0.12, 0.3, 0.6), { his: e.instigator === PLAYER, glass: e.material === 'glass' ? 0.8 : 0, mass: 2500 }); if (e.instigator === PLAYER) this.heat = Math.min(1, this.heat + 0.03);
+      const n = propSound(e.type, e.material, e.big), q = this.hits.spread(), f = clamp(0.62 + e.force * 0.2, 0.6, 1.15) * q.vol; if (f) a.shot(n, e.pos, f, e.big ? 0.86 : 1, q.delay);
+      if (n === 'water_hydrant') a.shot('pole', e.pos, 0.6, 1.15); if (f && /tree|palm|scaffold/.test(e.type)) a.shot('wood', e.pos, 0.8 * q.vol, 0.85, q.delay); if (f && this.g.props?.defs?.[e.type]?.effect === 'sparks') a.shot('zap', e.pos, 0.55 * q.vol, 0.9 + Math.random() * 0.3, 0.05); if (e.big) this.hits.add(e.pos, clamp(0.28 + e.force * 0.12, 0.3, 0.6), { his: e.instigator === PLAYER, glass: e.material === 'glass' ? 0.8 : 0, mass: 2500 }); if (e.instigator === PLAYER) this.heat = Math.min(1, this.heat + 0.03);
     });
     on('wreck', (e) => {
       const p = e.pos, me = mine(e.victim); this.hits.add(p, clamp(0.68 + e.force * 0.12, 0.68, 1), { me: me || e.by === PLAYER, his: this.g.modes?.view?.mode === 'pileup', wreck: true, glass: 0.7, mass: e.victim.def?.handling?.mass ?? 1300 });

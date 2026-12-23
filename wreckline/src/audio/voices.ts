@@ -49,7 +49,7 @@ export class Voices {
   private strips: Strip[] = [];
   private lists = new Map<string, Slice[]>(); private prev = new Map<string, number>();
   private climbs = new Map<string, { n: number; t: number }>();
-  private tmp: Placed = { gain: 1, pan: 0, cut: 20000, dist: 0 };
+  private last = 0; private tmp: Placed = { gain: 1, pan: 0, cut: 20000, dist: 0 };
   /** Slow motion pitch, applied to world sounds only. */
   warp = 1;
   onDuck: (amount: number, seconds: number) => void = () => {};
@@ -155,11 +155,11 @@ export class Voices {
   }
   /** The car moves at 60 m/s, so a crash that began in front is soon behind. */
   update(): void {
-    const now = this.ctx.currentTime, P = this.tmp;
+    const now = this.ctx.currentTime, P = this.tmp, worn = Math.exp(-clamp(now - this.last, 0, 0.1) / 1.5); this.last = now;
     for (const s of this.strips) {
       if (!s.src || !s.def) continue;
       if (s.def.loop && now > s.hold) { const src = s.src; s.src = null; s.loud = 0; s.gain.gain.setTargetAtTime(0, now, 0.15); src.stop(now + 0.8); continue; }
-      if (s.ui || now < s.born + 0.02) continue;
+      if (s.ui || now < s.born + 0.02) continue; if (s.front && now > s.born + 0.8) s.fade *= worn; // slow motion stretches a three second rumble to six, and then there is no quiet left for the next bang
       if (!s.pos) { this.level(s, now); continue; }
       place(s.pos, this.ear, s.def.near ?? 10, s.def.far ?? 150, P); s.loud = s.vol * s.def.vol * P.gain;
       this.level(s, now); if (s.pan && Math.abs(P.pan - s.p) > 0.015) { s.p = P.pan; s.pan.pan.setTargetAtTime(P.pan, now, 0.05); } const c = muffle(P.cut, s.tone); if (s.filt && Math.abs(c - s.c) > s.c * 0.03) { s.c = c; s.filt.frequency.setTargetAtTime(c, now, 0.06); }
