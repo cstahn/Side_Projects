@@ -22,12 +22,12 @@ export const DOWNTOWN: readonly RaceDef[] = [
     checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: 0, z: 52, name: 'Meridian Avenue' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
   { ...base, id: 'race-glass2', name: 'Corner Office', blurb: 'Tight, tall and full of glass.', type: 'circuit', laps: 3, level: 9, traffic: 0.7, hour: 2, weather: 'cloudy', later: { at: 35, weather: 'rain' }, pursuit: 1, start: { x: -62, z: 111, heading: E },
     checkpoints: [{ x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -116, name: 'North Beacon' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -62, z: 111, name: 'Canal Row' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
-  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Eight corners in any order. The finish is in the middle.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 8.3, start: { x: 0, z: 158, heading: 0 },
+  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Eight corners in any order. The finish is in the middle.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 8.3, start: { x: 0.7, z: 225, heading: 0.02 },
     checkpoints: [{ x: 144, z: -116, name: 'North Beacon' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 0, z: 0, name: 'Four Ways' }] },
-  { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'One end of town to the other. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -186, z: 17, heading: E - 0.06 },
+  { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'One end of town to the other. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -248.5, z: 24.8, heading: E + 0.12 },
     checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 60, z: -2, name: 'Lumen Street' }] },
-  { ...base, id: 'race-tow', name: 'Overdue Payment', blurb: 'The recovery trucks are racing too. For you.', type: 'circuit', laps: 4, level: 6, rivals: 5, traffic: 0.7, hour: 3, pursuit: 2, start: { x: 66, z: -113, heading: W },
-    checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 66, z: -113, name: 'Halogen Street' }] },
+  { ...base, id: 'race-tow', name: 'Overdue Payment', blurb: 'The recovery trucks are racing too. For you.', type: 'circuit', laps: 4, level: 6, rivals: 5, traffic: 0.7, hour: 3, pursuit: 2, start: { x: 108, z: -114.7, heading: W + 0.03 },
+    checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 108, z: -114.7, name: 'Halogen Street' }] },
 ];
 
 // ------------------------------------------------------------------ the course maker
@@ -102,11 +102,14 @@ const ALL: RivalKey[] = ['nana', 'dex', 'moose', 'prudence', 'kid', 'accountant'
 /** A race definition as an event the menu and the modes understand. */
 export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: CARD[d.id] ?? d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, race: d.rivals > ALL.length ? { ...d, rivals: ALL.length } : d, ...over }; }
 
-/** Start lines that lay on the wrong side of a crossing: every lap ended with turning round on the boulevard. */
-const LINE: Record<string, { x: number; z: number }> = { 'candy-sugar-rush': { x: -8, z: 756 } };
+/** Grids of the districts that stood too close to the first corner. The player starts in the last row and has at least 120 m from there: whoever is on the gas at GO needs a moment to find out where they are. */
+const GRID: Record<string, { x: number; y?: number; z: number; heading: number }> = {
+  'flash-flood': { x: 240, z: -581, heading: 1.78 }, 'candy-sugar-rush': { x: 60, y: 4, z: 708, heading: Math.PI }, 'candy-needlework': { x: 60, y: 4, z: 728, heading: 0 }, 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
+  'lost-property': { x: 24.5, y: 18.7, z: -495.6, heading: -0.365 }, 'glass-errands': { x: 253.6, y: 0, z: 105.3, heading: -0.51 },
+};
 /** Checkpoints of a district's own race that stand in a yard or inside a building move to the road outside: everybody has to find a way through them, at speed. */
 function onRoads(nav: Nav, d: RaceDef): RaceDef {
-  const L = LINE[d.id]; if (L) { const cps = d.checkpoints.slice(); cps[cps.length - 1] = { ...cps[cps.length - 1], x: L.x, z: L.z }; d = { ...d, start: { ...d.start, x: L.x }, checkpoints: cps }; }
+  const L = GRID[d.id], last = d.checkpoints[d.checkpoints.length - 1]; if (L) { const own = d.type === 'circuit' && Math.hypot(last.x - d.start.x, last.z - d.start.z) < 60; d = { ...d, start: { ...d.start, ...L }, checkpoints: own ? [...d.checkpoints.slice(0, -1), { ...last, x: L.x, y: L.y ?? last.y, z: L.z }] : d.checkpoints }; } // a lap ends where its grid is
   let moved = false; const checkpoints = d.checkpoints.map((c) => { const g = nav.goal(c, 13); if (!g.off || g.spots[0].dist < 14) return c; const q = g.spots[0], e = nav.edges[q.edge]; if (e.cut) return c; moved = true; return { ...c, ...nav.pointAt(e, Math.min(e.len - 6, Math.max(6, q.s)), { x: 0, y: 0, z: 0 }) }; }); let laps = d.laps;
   if (d.type === 'circuit' && laps > 1) { const goals = checkpoints.map((c) => nav.goal(c, 13)); let lap = 0; goals.forEach((g, i) => { lap += nav.distance(nav.field(g), g, goals[(i + goals.length - 1) % goals.length]); }); if (lap > 4050 && lap < 1e5) laps = 1; } // a lap of more than four kilometres is a whole race
   return moved || laps !== d.laps ? { ...d, checkpoints, laps } : d;

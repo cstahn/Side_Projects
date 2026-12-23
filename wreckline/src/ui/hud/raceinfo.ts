@@ -6,7 +6,7 @@ import { icon } from '../icons';
 export class RaceInfo {
   readonly root = el('div', 'race'); readonly heat = el('div', 'heat'); readonly rev = el('div', 'rev');
   private plBox = el('div', 'race-p'); private pl: Txt; private plO: Txt; private plN: Txt; private cp: Txt; private lap: Txt; private tm: Txt; private big: Txt; private cpBox = el('span', 'race-cp');
-  private on: Flag; private placeOn: Flag; private bigOn: Flag; private hot: Flag; private lapOn: Flag; private cpOn: Flag; private last = 0; private left = -1;
+  private on: Flag; private placeOn: Flag; private bigOn: Flag; private hot: Flag; private lapOn: Flag; private cpOn: Flag; /** Any order: how many are done is the only measure there is. */ private scram = new Flag(this.root, 'scram'); private last = 0; private left = -1;
   private stars: Flag[] = []; private heatOn: Flag; private esc: Bar; private escOn: Flag; private losing: Flag; private level = 0;
   private fin: Txt; private finOn: Flag; private finHot: Flag; private revOn: Flag; private needle = el('i', 'rev-n'); private zone = el('i', 'rev-z'); private revX = -1; private inZone: Flag; private over: Flag; private revHeld = false; private revK: Txt; private revKey = el('kbd');
   constructor() {
@@ -38,7 +38,7 @@ export class RaceInfo {
     if (timed && !race) { this.big.set(clock(v.timeLeft!, v.timeLeft! < 10)); this.hot.set(v.timeLeft! < 10.5); }
     if (race) { this.lap.set(`LAP ${Math.max(1, v.lap)}/${v.laps}`); this.tm.set(clock(v.timeUsed)); }
     const fin = R?.finishIn; this.finOn.set(typeof fin === 'number'); if (typeof fin === 'number') { this.fin.set(clock(Math.ceil(fin))); this.finHot.set(fin < 10); }
-    if (R) { this.cp.set(R.left === 1 ? 'LAST ONE' : `${R.left} LEFT`); if (R.left !== this.left) { if (this.left >= 0 && R.left < this.left) punch(this.cpBox, 1.35, 300); this.left = R.left; } }
+    if (R) { const S = R as { done?: number; total?: number }, any = R.type === 'scramble' && !!S.total; this.scram.set(any); this.cp.set(any ? `${S.done ?? 0} OF ${S.total}` : R.left === 1 ? 'LAST ONE' : `${R.left} LEFT`); if (R.left !== this.left) { if (this.left >= 0 && R.left < this.left) punch(this.cpBox, 1.35, 300); this.left = R.left; } }
     const heat = R?.heat ?? 0; this.heatOn.set(heat > 0); if (heat > 0) { for (let i = 0; i < 3; i++) this.stars[i].set(i < heat); if (heat > this.level) punch(this.heat, 1.25, 320); this.esc.set(R!.escape); this.escOn.set(R!.escape > 0.01); this.losing.set(R!.escape > 0.6); } this.level = heat;
   }
 }
