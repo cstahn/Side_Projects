@@ -62,7 +62,7 @@ export const SOUNDS: Record<string, SoundDef> = {
   // ---------------------------------------------------------------- driving
   whoosh_near: D('whoosh_near', 0.9, 7, { jit: 0.08, max: 3, gap: 0.12, near: 14, far: 60, hold: 0.05 }),
   land: D('land', 0.6, 5, { jit: 0.08, max: 2, gap: 0.12, near: 9, far: 80, echo: 0.06 }),
-  land_hard: D('land_hard', 0.95, 7, { jit: 0.07, max: 2, gap: 0.15, near: 11, far: 130, echo: 0.14, hold: 0.06 }),
+  land_hard: D('land_hard', 1.1, 7, { jit: 0.07, max: 2, gap: 0.15, near: 11, far: 130, echo: 0.14, hold: 0.06 }),
   suspension: D('suspension', 0.36, 1, { jit: 0.12, max: 2, gap: 0.14, near: 8, far: 40 }),
   backfire: D('backfire', 0.42, 3, { jit: 0.12, max: 4, gap: 0.03, near: 8, far: 110, echo: 0.2 }),
   blowoff: D('blowoff', 0.26, 3, { jit: 0.06, max: 2, gap: 0.2, near: 7, far: 60, echo: 0.08 }),
@@ -77,7 +77,7 @@ export const SOUNDS: Record<string, SoundDef> = {
   whoosh_slow: D('whoosh_slow', 0.72, 8, { max: 1, gap: 0.4, ui: true, duck: [0.3, 0.5] }),
   slowmo_out: D('slowmo_out', 0.95, 8, { max: 1, gap: 0.25, ui: true }),
   // ---------------------------------------------------------------- score
-  score_tick: D('score_tick', 0.5, 4, { max: 3, gap: 0.028, ui: true, climb: 8, rate: 0.5 }),
+  score_tick: D('score_tick', 0.64, 4, { max: 3, gap: 0.028, ui: true, climb: 8, rate: 0.5 }),
   chain_up: D('chain_up', 0.6, 6, { max: 2, gap: 0.09, ui: true }),
   chain_bank: D('chain_bank', 0.78, 9, { max: 1, gap: 0.2, ui: true, duck: [0.35, 0.6] }),
   chain_lost: D('chain_lost', 0.68, 9, { max: 1, gap: 0.3, ui: true, duck: [0.5, 0.9] }),

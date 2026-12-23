@@ -86,7 +86,7 @@ export function createHaptics(g: Pick<Game, 'settings'> & Partial<Pick<Game, 'ev
     ev.on('land', (e) => { if (mine(e.v) && (e.impact > 2.5 || e.airTime > 0.45)) h.play(e.impact > 9 || e.height > 4.5 ? 'landHard' : 'land', 0.7 + Math.min(0.5, e.impact / 16)); });
     ev.on('nearMiss', (e) => { if (mine(e.v)) h.play('near', e.oncoming ? 1.3 : 1); }); ev.on('boostStart', (e) => { if (mine(e.v)) h.play('boost'); });
     ev.on('chainBank', (e) => { if (!e.auto) h.play('bank'); }); ev.on('chainLost', () => h.play('lost')); ev.on('chainSaved', () => h.play('win')); ev.on('mayhem', (e) => { if (e.cells >= 1) h.play('cell', e.cells >= 3 ? 1.3 : 1); });
-    ev.on('taskEnd', (e) => h.play(e.won ? 'win' : 'lose')); ev.on('raceLap', (e) => { if (mine(e.v)) h.play('cell'); }); ev.on('raceFinish', (e) => { if (mine(e.v)) h.play(e.place <= 3 ? 'win' : 'lose'); }); ev.on('runStart', () => h.stop());
+    ev.on('taskEnd', (e) => { if (!e.quiet) h.play(e.won ? 'win' : 'lose'); }); ev.on('raceStart', (e) => { if (e.how === 'perfect') h.play('cell', 1.3); }); ev.on('raceLap', (e) => { if (mine(e.v)) h.play('cell'); }); ev.on('raceFinish', (e) => { if (mine(e.v)) h.play(e.place <= 3 ? 'win' : 'lose'); }); ev.on('runStart', () => h.stop());
   }
   return h;
 }

@@ -35,6 +35,8 @@ const JINGLE: [number, number][] = [[0, 0], [1, 5], [2, 7], [3, 12], [4.5, 14], 
 
 /** Each part of town has its own balance of the same music: downtown everything, the docks heavy and dull, the canyon wide and lonely, the coast bright. */
 const TINTS: Record<DistrictId, Tint> = { glasshouse: PLAIN, rustwater: [1.12, 1.2, 0.72, 0.85, 0.8], redrock: [0.72, 1, 1.22, 0.7, 0.9], candy: [0.95, 0.88, 1.08, 1.25, 1.35] };
+/** A race in the sun: the same tune with the windows down. */
+const DAYLIGHT: Tint = [0.95, 0.9, 1.12, 1.12, 1.4];
 const UP: V3 = { x: 0, y: 1, z: 0 };
 
 /** What audio.ts lets the wiring do. */
@@ -85,11 +87,12 @@ export class Wiring {
     on('setPieceFired', (e) => { for (const [n, v, r, d] of giant(e.id).fire) a.shot(n, e.pos, v, r * (e.routeBreaker ? 0.88 : 1), d); this.heat = Math.min(1, this.heat + 0.3); });
     on('setPieceLanded', (e) => { const k = clamp(0.7 + e.power / 40, 0.75, 1.15); a.shot('collapse', e.pos, k, 1); a.shot('explosion', e.pos, 0.7, 0.7); a.shot('thud', e.pos, 1.1, 0.7); for (const [n, v, r, d] of giant(e.id).land) a.shot(n, e.pos, v * k, r, d); this.heat = 1; });
     on('chainAction', (e) => { if (e.fresh) a.shot('chain_up', null, 1, 2 ** (Math.min(12, [0, 2, 5, 7][Math.round(e.mult) % 4] + 12 * Math.floor((Math.round(e.mult) % 8) / 4)) / 12) * 0.84); else if (this.g.modes?.view?.mode !== 'pileup') a.shot('score_tick', null, 0.8, 1); }); // a crash run counts money instead, see till()
-    on('chainBank', (e) => a.shot('chain_bank', null, clamp(0.7 + Math.log10(Math.max(10, e.total)) * 0.07, 0.75, 1.1), e.auto ? 0.94 : 1)); on('chainLost', () => a.shot('chain_lost', null, 1, 1)); on('chainSaved', () => { a.shot('chain_bank', null, 0.9, 1.122); a.shot('mayhem_cell', null, 0.7, 1); });
+    on('chainBank', (e) => a.shot('chain_bank', null, clamp(0.7 + Math.log10(Math.max(10, e.total)) * 0.07, 0.75, 1.1), e.auto ? 0.94 : e.nice ? 1.122 : 1)); on('chainLost', () => a.shot('chain_lost', null, 1, 1)); on('chainSaved', () => { a.shot('chain_bank', null, 0.9, 1.122); a.shot('mayhem_cell', null, 0.7, 1); });
     on('streak', (e) => { if (e.count > 1 && (this.g.modes?.view?.mode !== 'pileup' || e.count === 3 || e.count % 5 === 0)) a.shot('mayhem_cell', null, 0.8, Math.min(2, 0.84 * 2 ** ([0, 2, 5, 7, 12, 14][Math.min(5, e.count - 2)] / 12))); });
     on('mayhem', (e) => { if (e.cells > this.cells) a.shot(e.cells >= 3 ? 'mayhem_ready' : 'mayhem_cell', null, 1, e.cells === 2 ? 1.122 : 1); this.cells = e.cells; });
     on('powerupGet', (e) => a.shot('powerup_get', mine(e.v) ? null : e.v.pos, mine(e.v) ? 1 : 0.5, 1)); on('powerupUse', (e) => a.shot('powerup_use', e.v.pos, mine(e.v) ? 1 : 0.7, 1)); on('powerupEnd', (e) => { if (mine(e.v)) a.shot('powerdown', null, 0.5, 1.4); });
-    on('playerReset', () => { this.box.reset(); a.shot('slowmo_out', null, 0.8, 1.25); }); on('taskStart', () => a.shot('task_start', null, 1, 1)); on('taskEnd', (e) => a.shot(e.won ? 'task_win' : 'task_fail', null, 1, 1)); on('record', () => a.shot('ui_star', null, 1, 1));
+    on('playerReset', () => { this.box.reset(); a.shot('slowmo_out', null, 0.8, 1.25); }); on('taskStart', () => a.shot('task_start', null, 1, 1)); on('taskEnd', (e) => { if (!e.quiet) a.shot(e.won ? 'task_win' : 'task_fail', null, 1, 1); }); // drove off and forgot about it: nobody plays a sad trombone
+    on('raceStart', (e) => { if (e.how === 'perfect') { a.shot('mayhem_cell', null, 1, 1.122); a.shot('backfire', null, 1.6, 0.8, 0.04); a.shot('backfire', null, 1.3, 0.95, 0.13); } else if (e.how === 'good') a.shot('chain_up', null, 1, 1.122); else if (e.how === 'early') a.shot('blowoff', null, 1.4, 0.7); }); on('record', () => a.shot('ui_star', null, 1, 1));
     on('raceLap', (e) => { if (mine(e.v)) a.shot('lap', null, 1, 1); }); on('raceFinish', (e) => { if (mine(e.v)) { this.finished = true; a.shot(e.place <= 3 ? 'finish_win' : 'finish_lose', null, 1, 1); } });
     on('runStart', () => { this.hits.reset(); this.box.reset(); this.heat = 0; this.cells = 0; this.scrape = 0; this.finished = false; });
     on('thunder', (e) => a.shot(e.dist < 700 ? 'thunder_near' : 'thunder_far', e.pos, clamp(1.1 - e.dist / 3500, 0.35, 1), 1));
@@ -125,7 +128,7 @@ export class Wiring {
       if (C.phase === 'done' && was === 'bill') a.shot('stamp', null, C.medal ? 1 : 0.55, C.medal ? 1 : 0.8, 0.45); // when the stamp on the bill hits the paper
     }
     if (C.phase !== 'crash' || C.bill <= this.paid || t < this.paidAt) return;
-    const up = clamp01(C.bill / Math.max(1, C.medals[2])), jump = (C.bill - this.paid) / Math.max(1, C.medals[0]); if (jump < 0.01) return; this.paid = C.bill; this.paidAt = t + 0.075; a.shot('score_tick', null, clamp(0.45 + jump * 2, 0.45, 1), 0.8 * 2 ** (Math.sqrt(up) * 1.2));
+    const up = clamp01(C.bill / Math.max(1, C.medals[2])), jump = (C.bill - this.paid) / Math.max(1, C.medals[0]); if (jump < 0.01) return; this.paid = C.bill; this.paidAt = t + 0.075; a.shot('score_tick', null, clamp(0.65 + jump * 2, 0.65, 1.15), 0.8 * 2 ** (Math.sqrt(up) * 1.2));
   }
   private get buzz(): Partial<Buzzer> | undefined { return this.g.haptics as Partial<Buzzer> | undefined; }
   /** What the hands feel for as long as it lasts: tyres letting go, bodywork on a wall, the flame. */
@@ -155,7 +158,7 @@ export class Wiring {
     if (t - M.energy > 1.5) {
       this.heat = Math.max(0, this.heat - real * 0.055); this.energy = g.playing && p ? this.mood(p) : 0.62; const ph = g.playing ? g.modes?.view?.phase ?? '' : '';
       if (ph === 'play' && this.phase === 'countdown') a.snap?.(0.66); else a.energy(clamp01(this.energy)); this.phase = ph; // the music holds its breath on the grid and drops on GO
-      a.tint?.(g.playing && p && g.modes?.view?.mode === 'roam' && g.world?.lanes ? TINTS[g.world.districtAt(p.pos.x, p.pos.z)] ?? PLAIN : PLAIN);
+      a.tint?.(g.playing && p && g.modes?.view?.mode === 'roam' && g.world?.lanes ? TINTS[g.world.districtAt(p.pos.x, p.pos.z)] ?? PLAIN : g.playing && this.day ? DAYLIGHT : PLAIN);
     }
     const k = g.tasks?.current; if (live && k?.id === 'repo') a.shot('siren', k.target ?? null, 1, 1);
   }

@@ -53,10 +53,12 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 ## Sound rules
 - Recordings are all equally loud. What a sound means decides its level (`audio/sounds.ts`), and how hard the blow was decides the rest: a tap is up to 20 dB under the worst crash.
 - Nobody plays a crash. Game events report blows to `audio/hits.ts`; at the end of the frame it builds one crash per place out of thud, body, crumple, glass, second slam and debris, never twice the same.
-- The loudest thing sets the roof (`Roof` in `audio/voices.ts`): engine, wind, music and small sounds step aside for as long as it lasts. Do not turn a big sound up, let it push the rest down.
+- The loudest thing sets the roof (`Roof` in `audio/voices.ts`): engine, wind, music and small sounds step aside for as long as it lasts. Do not turn a big sound up, let it push the rest down. A new bang also pushes the tails of older ones aside, and a busy scene builds its crashes from fewer parts: the valley between two bangs is what makes them big.
 - A phone plays nothing under about 250 Hz. Every low sound needs overtones.
+- `audio/wiring.ts` plays one sound when time slows down and one when it runs again, however much a crash show changes its mind in between. The music only slows below half speed.
 - In slow motion only the crash stays readable. The bed sinks to a hum and a heartbeat; the way back ends in a punch.
-- Music energy: races follow speed and place, free roam the chain, crash runs the money. By day free roam swaps its chords and keeps drums and bass.
+- Music energy: races follow speed and place, free roam the chain, crash runs the money. By day free roam swaps its chords and keeps drums and bass, everything else opens up. The loops are half a minute long: `arrange()` in `audio/music.ts` lets the band take turns so that they last two, and GO starts them at bar one.
+- A new vehicle needs a voice in `CAR_VOICE` and `BOX` (`audio/gearbox.ts`), `V` (`audio/engine.ts`) and `tools/audio/engines.py`; a test says so.
 - Vibration is a rhythm from `BUZZ` in `core/haptics.ts`, never a rattle.
 - Nobody can hear in a test: `node tools/audio/record.mjs OUT crash:four-way race ...` records the real game, `python tools/audio/listen.py OUT` measures and draws it. Sound files come from `tools/audio/build.py` and stay under 5 MB together.
 
