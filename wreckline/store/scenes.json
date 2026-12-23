@@ -73,13 +73,13 @@
       "accent": "sodium",
       "caption": "bottom-left",
       "setup": [
-        "__wl.play('roam')",
-        "__wl.hour(0); __wl.weather('drizzle')",
-        "__wl.bot(true,'wrecker',7)"
+        "const b=await import('/src/modes/crash/bot.ts'), g=__wl.g, m=()=>g.modes.rules.pileup; window.__cb=new b.CrashBot(g,m); g.systems.splice(1,0,{id:'crash-bot',fixedUpdate:(t)=>__cb.fixedUpdate(t)}); __wl.bot(false)",
+        "__wl.play('pileup','crash-tanker'); __cb.start('great',5)"
       ],
       "until": {
-        "when": "s.pot > 8000 && s.kmh > 90 && s.wrecks > 0",
-        "max": 120
+        "when": "(__wl.g.modes.view.crash?.bill ?? 0) > 1e7",
+        "max": 60,
+        "every": 0.1
       },
       "then": [
         "__wl.step(12)"
@@ -87,7 +87,8 @@
       "hide": [
         ".hint",
         ".rushcard",
-        ".intro"
+        ".intro",
+        "#ui .lane .say"
       ]
     },
     {
@@ -102,12 +103,13 @@
         "__wl.teleport(6,62,0,24); __wl.input({throttle:.6}); __wl.step(40,'none'); __wl.fire('crane')"
       ],
       "then": [
-        "__wl.seconds(2.1)"
+        "__wl.step(210)"
       ],
       "hide": [
         ".hint",
         ".rushcard",
-        ".intro"
+        ".intro",
+        "#ui .lane .say"
       ]
     },
     {
@@ -154,7 +156,8 @@
       "hide": [
         ".hint",
         ".rushcard",
-        ".intro"
+        ".intro",
+        "#ui .lane .say"
       ]
     },
     {
@@ -164,20 +167,23 @@
       "accent": "magenta",
       "caption": "bottom-left",
       "setup": [
-        "__wl.play('race')",
-        "__wl.bot(true,'racer',5)"
+        "__wl.play('race','race-lumen')",
+        "__wl.hour(22); __wl.weather('clear')",
+        "__wl.bot(true,'casual',5)"
       ],
       "until": {
-        "when": "s.phase !== 'countdown' && s.t > 12 && s.kmh > 120",
-        "max": 60
+        "when": "s.phase!=='countdown'&&s.t>7",
+        "max": 60,
+        "every": 0.1
       },
       "then": [
-        "__wl.step(10)"
+        "__wl.step(90)"
       ],
       "hide": [
         ".hint",
         ".rushcard",
-        ".intro"
+        ".intro",
+        "#ui .lane .say"
       ]
     },
     {
@@ -185,14 +191,14 @@
       "title": "Storms roll in mid-race",
       "sub": "One city, four districts, no loading screens",
       "accent": "cyan",
-      "caption": "top-left",
+      "caption": "bottom-left",
       "setup": [
-        "__wl.play('roam')",
+        "__wl.play('race','race-rust')",
         "__wl.hour(21); __wl.weather('storm')",
         "__wl.bot(true,'casual',9)"
       ],
       "until": {
-        "when": "s.kmh > 110 && !s.wrecked",
+        "when": "s.phase !== 'countdown' && s.t > 6 && s.kmh > 110 && !s.wrecked",
         "max": 60
       },
       "then": [
@@ -201,7 +207,8 @@
       "hide": [
         ".hint",
         ".rushcard",
-        ".intro"
+        ".intro",
+        "#ui .lane .say"
       ]
     },
     {
@@ -209,22 +216,24 @@
       "title": "Fourteen places to crash",
       "sub": "One launch, maximum damage bill",
       "accent": "sodium",
-      "caption": "bottom-left",
+      "caption": "bottom-right",
       "setup": [
-        "__wl.play('pileup','crash-four-way')",
-        "__wl.bot(true,'wrecker',2)"
+        "const b=await import('/src/modes/crash/bot.ts'), g=__wl.g, m=()=>g.modes.rules.pileup; window.__cb=new b.CrashBot(g,m); g.systems.splice(1,0,{id:'crash-bot',fixedUpdate:(t)=>__cb.fixedUpdate(t)}); __wl.bot(false)",
+        "__wl.play('pileup','crash-off-the-rails'); __cb.start('great',5)"
       ],
       "until": {
-        "when": "s.wrecks >= 4",
-        "max": 90
+        "when": "__wl.g.modes.view.crash?.phase==='crash'",
+        "max": 60,
+        "every": 0.1
       },
       "then": [
-        "__wl.step(6)"
+        "__wl.step(825)"
       ],
       "hide": [
         ".hint",
         ".rushcard",
-        ".intro"
+        ".intro",
+        "#ui .lane .say"
       ]
     },
     {
@@ -237,7 +246,10 @@
         "__wl.g.toMenu(); __wl.g.ui.show('garage')",
         "__wl.step(60)"
       ],
-      "wait": 600
+      "wait": 600,
+      "hide": [
+        ".g-card"
+      ]
     }
   ]
 }

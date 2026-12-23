@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const SIZES: [number, number][] = [[844, 390], [667, 375], [1024, 768]];
+const SIZES: [number, number][] = [[844, 390], [667, 375], [1024, 768], [951, 669]];
 const BOXES = ['.score', '.sys-reset', '.sysbtn:not(.sys-reset)', '.pot', '.psum', '.offer:not(.backbtn).on', '.backbtn.on', '.trig.on', '.flashbtn.on', '.pwr.on', '.pwr-n.show', '.task.on', '.way.on .way-c', '.way.on .way-t', '.h-map', '.objective.on', '.race.on', '.stand.on', '.lane .say', '.lane .hint.on', '.inst', '.p-boost', '.p-drift', '.p-brake', '.stick', '.tricks.on', '.loss.on', '.dmg.on', '.callout', '.pin.on:not(.bare) span', '.goalpin.on span', '.nametag.on', '.rkey.on', '.p-gas', '.t-arrows'];
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let browser: any, server: any, url = '';
