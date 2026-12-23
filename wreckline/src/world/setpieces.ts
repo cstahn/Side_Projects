@@ -73,8 +73,8 @@ export class SetPieces implements ISetPieces {
     const L = this.g.vehicles?.list, q = p.info.pos; if (!L) return undefined; let best: V3 | undefined, most = 0;
     for (const a of L) { if (a.id === ME || Math.hypot(a.pos.x - q.x, a.pos.z - q.z) > 75) continue; let n = 1; for (const b of L) if (b !== a && b.id !== ME && Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 16) n++; if (n > most) { most = n; best = a.pos; } } return best && { ...best };
   }
-  /** Crash Mode: where things should fall when nobody says otherwise (chain reactions). */ aim: V3 | null = null;
-  fire(id: string, by: ActorId, toward: V3 | undefined = this.aim ?? undefined): boolean { this.link(); const p = this.find(id); if (!p || !p.fire(by, toward)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
+  /** Crash Mode: where things should fall when nobody says otherwise (chain reactions). */ aim: V3 | null = null; /** ... and what may not fall yet, whoever knocks (the star attraction, before the player had a chance at it). */ hold: ((id: string, by: ActorId) => boolean) | null = null;
+  fire(id: string, by: ActorId, toward: V3 | undefined = this.aim ?? undefined): boolean { this.link(); const p = this.find(id); if (!p || this.hold?.(id, by) || !p.fire(by, toward)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
   restore(): void { this.link(); for (const p of this.pieces) p.restore(); this.arm(null); this.look(null); }
   reset(): void { for (const p of this.pieces) if (p.info.fired) p.restore(); this.arm(null); }
   private link(): void {

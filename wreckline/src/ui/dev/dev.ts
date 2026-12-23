@@ -2,7 +2,7 @@
  * ui-dev.html: every screen and HUD state by name in the address, with a fake game behind it.
  *   #hud-chain   #hud-race   #hud-risk   #hud-armed   #hud-breaker  #hud-arena  #hud-pileup  #hud-roam  #hud-countdown  #hud-go  #hud-intro  #hud-wrecked
  *   #hud-boost   #hud-task   #hud-power  #hud-banked  #hud-fumble   #hud-lost   #hud-saved   #hud-streak #hud-hint      #hud-district  #hud-toast  #hud-quiet
- *   #hud-turn (wrong way) #hud-last (finish in) #hud-goal #hud-corner #hud-offer #hud-rush (star ladder) #hud-over (crash, DONE) #hud-warn #hud-both (offer and set piece) #hud-longdrop #hud-start (first hints)
+ *   #hud-turn (wrong way) #hud-last (finish in) #hud-goal #hud-corner #hud-offer #hud-rush (star ladder) #hud-over (crash, FINISH asks to be pressed) #hud-warn #hud-both (offer and set piece) #hud-longdrop #hud-start (first hints)
  *   #hud-scramble #hud-shots #hud-heat #hud-burnout #hud-finish #hud-talk #hud-follow #hud-busy   Crash Mode: #hud-cruise #hud-arrive #hud-guide #hud-launch #hud-crash #hud-boom #hud-bill #hud-done
  *   #crashsites #title #menu #events #garage #settings #pause #results #map #icons
  * Options after a semicolon: ;keys ;pad ;lefty ;manual (no automatic gas) ;tilt ;arrows ;safe (iPhone notch insets) ;new (fresh save) ;fps ;cvd=redgreen ;mode=arena ;tab=tune ;page=sound ;still  ;cards (results with three unlock cards, over your best) ;free (menus out of free roam, not out of a race)

@@ -22,7 +22,7 @@ export const candySites: CrashSite[] = [
       { label: 'BEACH HUTS x40', note: 'in the way, sadly', at: { x: 190, z: 822, y: 4 }, kind: 'props', ref: 'beach_hut' },
     ],
     plan: [
-      { text: 'Hit the coach at the gates', kind: 'hit', ref: 'bus', bonus: 300_000, name: 'the coach' },
+      { text: 'Hit the coach at the gates', kind: 'hit', ref: 'bus', queue: true, bonus: 300_000, name: 'the coach' },
       { text: 'Steer onto the pier', kind: 'steer', at: { x: 60, z: 806, y: DECK }, radius: 14, bonus: 750_000, name: 'the pier', mark: { x: 60, z: 806, y: 7 } },
       { text: 'Blast by the big wheel', kind: 'setpiece', ref: 'wheel-candy', bonus: 2_000_000, name: 'the big wheel', mark: { x: 60, z: 850, y: 14 } },
     ],
@@ -37,7 +37,7 @@ export const candySites: CrashSite[] = [
       { def: 'boxtruck', x: 88, z: 751, heading: PI / 2 }, { def: 'hatch', x: 38, z: 769, heading: 1.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: -142, z: 754 } }, { kind: 'x2', at: { x: -88, z: 762.4 } }, { kind: 'cash', at: { x: -50, z: 759.6 } }, { kind: 'traffic', at: { x: -8, z: 763.4 } }],
-    feed: 1.2, heavies: 0.12, medals: [7_000_000, 60_000_000, 220_000_000], hour: 0.2, weather: 'clear',
+    feed: 1.2, heavies: 0.12, medals: [10_000_000, 110_000_000, 220_000_000], hour: 0.2, weather: 'clear',
   },
   {
     id: 'brain-freeze', name: 'Brain Freeze', district: 'candy', level: 1,
@@ -46,15 +46,15 @@ export const candySites: CrashSite[] = [
     line: [{ x: 494, z: 746.6 }, { x: 462, z: 749.6 }, { x: 430, z: 750.8 }, { x: 396, z: 751 }, { x: 362, z: 751.2 }, { x: 336, z: 751 }, { x: 318, z: 750.8 }, { x: 305, z: 750.6 }],
     focus: { x: 288, z: 755 }, radius: 30,
     targets: [
-      { label: 'NIGHT BUS', note: 'sideways since June', at: { x: 301, z: 750.4, y: 8 }, kind: 'heavy', ref: 'bus' },
+      { label: 'SEASIDE BUS', note: 'sideways since June', at: { x: 301, z: 750.4, y: 8 }, kind: 'heavy', ref: 'bus' },
       { label: 'MILK TANKER', note: 'mostly fuel, sorry', at: { x: 271, z: 740.6, y: 8 }, kind: 'explosive', ref: 'tanker' },
       { label: 'ICE CREAM VANS x3', note: 'jingle sold separately', at: { x: 294, z: 729, y: 7 }, kind: 'pods' },
       { label: 'THE LAST SCOOP', note: '16 m, no sprinkles left', at: { x: 306, z: 737, y: 31 }, kind: 'setpiece', ref: 'cone-brainfreeze' },
       { label: 'DECK CHAIRS', note: 'loss: negligible', at: { x: 262, z: 822, y: 2.4 }, kind: 'props', ref: 'deck_chair' },
     ],
     plan: [
-      { text: 'Hit the sideways bus', kind: 'hit', ref: 'bus', bonus: 250_000, name: 'the sideways bus' },
-      { text: 'Steer into the milk tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the milk tanker' },
+      { text: 'Hit the sideways bus', kind: 'hit', ref: 'bus', queue: true, bonus: 250_000, name: 'the sideways bus' },
+      { text: 'Steer into the milk tanker', kind: 'hit', ref: 'tanker', queue: true, bonus: 750_000, name: 'the milk tanker' },
       { text: 'Bring down the giant cone', kind: 'setpiece', ref: 'cone-brainfreeze', bonus: 1_500_000, name: 'the giant cone', mark: { x: 306, z: 737, y: 22 } },
     ],
     shots: [
@@ -65,7 +65,7 @@ export const candySites: CrashSite[] = [
     ],
     parked: [{ def: 'tanker', x: 271, z: 740.6, heading: PI / 2 + 0.06 }, { def: 'van', x: 294, z: 733, heading: PI, count: 2 }, { def: 'boxtruck', x: 275, z: 768.4, heading: PI / 2 }, { def: 'bus', x: 301, z: 750.4, heading: 0.1 }, { def: 'taxi', x: 312, z: 769, heading: -PI / 2, count: 1 }],
     pickups: [{ kind: 'cash', at: { x: 452, z: 750 } }, { kind: 'x2', at: { x: 412, z: 748.8 } }, { kind: 'cash', at: { x: 372, z: 751.2 } }, { kind: 'boom', at: { x: 342, z: 751 } }],
-    feed: 1.1, heavies: 0.12, medals: [20_000_000, 80_000_000, 150_000_000], hour: 14.5, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [20_000_000, 140_000_000, 250_000_000], hour: 14.5, weather: 'clear',
   },
   {
     id: 'pier-pressure', name: 'Pier Pressure', district: 'candy', level: 3,
@@ -81,7 +81,7 @@ export const candySites: CrashSite[] = [
       { label: 'FORECOURT EAST', note: 'max. load: also a picnic', at: { x: 93, z: 794, y: 6 }, kind: 'setpiece', ref: 'boardwalk-east' },
     ],
     plan: [
-      { text: 'Clear the queue at the pier', kind: 'hit', at: { x: 60, z: 782, y: DECK }, radius: 20, bonus: 250_000, name: 'the pier queue', mark: { x: 60, z: 786, y: 7 } },
+      { text: 'Clear the queue at the pier', kind: 'hit', queue: true, at: { x: 60, z: 787, y: DECK }, radius: 14, bonus: 250_000, name: 'the pier queue', mark: { x: 60, z: 786, y: 7 } },
       { text: 'Blast by the balloon gas', kind: 'setpiece', ref: 'boardwalk-west', bonus: 1_000_000, name: 'the balloon gas tank', mark: { x: 48, z: 782, y: 6.4 } },
       { text: 'Blast the big wheel as well', kind: 'setpiece', ref: 'wheel-candy', bonus: 1_500_000, name: 'the big wheel', mark: { x: 60, z: 850, y: 14 } },
     ],
@@ -96,7 +96,7 @@ export const candySites: CrashSite[] = [
       { def: 'taxi', x: 80, z: 788, y: DECK, heading: -0.6 }, { def: 'boxtruck', x: 90, z: 797, y: DECK, heading: 1.8 }, { def: 'sedan', x: 103, z: 789, y: DECK, heading: 0.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 62.4, z: 588 } }, { kind: 'x2', at: { x: 58, z: 634 } }, { kind: 'cash', at: { x: 61, z: 680 } }, { kind: 'traffic', at: { x: 64.6, z: 716 } }],
-    feed: 1, heavies: 0.1, medals: [20_000_000, 85_000_000, 155_000_000], hour: 0.8, weather: 'fog',
+    feed: 1, heavies: 0.1, medals: [20_000_000, 75_000_000, 200_000_000], hour: 0.8, weather: 'fog',
   },
 ];
 

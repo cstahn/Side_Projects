@@ -50,6 +50,7 @@ export class Fx implements IFxSystem {
   private again(p: V3): boolean { const l = this.lastBoom, t = this.g.time.real; if (t - l.t < .2 && Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z) < 5) return true; l.t = t; l.x = p.x; l.y = p.y; l.z = p.z; return false; }
   shake(amount: number, at?: V3): void { const k = this.g.settings.v.shake; if (k <= 0) return; const f = at ? smooth(75, 6, this.far(at)) : 1; if (amount * f > .01) this.g.camera.addShake(amount * f * k); }
   slowmo(scale: number, seconds: number, ease?: number): void { this.warp.request(scale, seconds, ease); }
+  rush(scale: number, seconds: number): void { this.warp.rush(scale, seconds); }
   /** 2 to 3 frames of contrast pop with radial streaks, then a short zoom blur. */
   impactFrame(strength: number): void { const s = this.g.settings.v, free = !this.g.vehicles.player?.wrecked && this.g.playing, k = clamp01(strength) * (free ? .4 : 1); /* whoever still has the wheel must see the road */ this.hit = Math.max(this.hit, k * (s.motionBlur ? 1 : .25) * (s.flashes ? 1 : .6)); if (s.flashes && k > .3 && flashBudget.ask(this.g.time.real)) { this.flash = k; this.flashT = .055; } }
 
