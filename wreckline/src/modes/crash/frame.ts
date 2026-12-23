@@ -38,5 +38,5 @@ export function place(o: V3, yaw: number, pitch: number, q: Rig, p: V3): V3 {
 export function inside(o: V3, yaw: number, pitch: number, q: Rig, tan: number, aspect: number, px: number, py: number, pz: number): boolean {
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), x = px - o.x, y = py - o.y, z = pz - o.z, k = (q.d - x * sy * cp - y * sp - z * cy * cp) * tan, u = -x * sy * sp + y * cp - z * cy * sp - q.u; return k > 0.5 && Math.abs(x * cy - z * sy - q.r) < k * aspect * 0.94 && u < k * 0.66 && u > -k * 0.94;
 }
-/** Shift a rig just as much as it takes to have the origin on the screen again. edge = half screens. */
-export function hold(q: Rig, tan: number, aspect: number, edge = 0.84): void { const a = edge * tan * aspect * q.d, b = edge * tan * q.d; q.r = clamp(q.r, -a, a); q.u = clamp(q.u, -b * 0.5, b); }
+/** Shift a rig so that the origin sits inside a window of the screen, in half screens: at most `side` from the middle, between low and high. */
+export function seat(q: Rig, tan: number, aspect: number, side: number, low: number, high: number): void { const a = tan * aspect * q.d, b = tan * q.d; q.r = clamp(q.r, -side * a, side * a); q.u = clamp(q.u, -high * b, -low * b); }

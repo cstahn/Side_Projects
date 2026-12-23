@@ -198,6 +198,7 @@ export class Hud {
     if (d === this.device) return; this.device = d; const k = d === 'touch' ? null : KEYS[d]; this.pot.setKey(k?.bank ?? null); this.crash.setDevice(d); this.info.setKey(d === 'touch' ? null : d === 'keyboard' ? 'SPACE' : 'A'); this.offerK.textContent = d === 'touch' ? '' : d === 'keyboard' ? 'ENTER' : 'L3'; this.offerK.classList.toggle('off', d === 'touch'); this.backK.textContent = d === 'keyboard' ? 'R' : 'VIEW'; this.backK.classList.toggle('off', d === 'touch'); for (const q of this.kbds) { q.t.set(k?.[q.a] ?? ''); q.e.classList.toggle('off', !k); }
   }
   callout(a: string, b = '', tone: Tone = 'good'): void {
+    if (this.crashPhase === 'crash') { const s = this.crash.say(this.words(a), this.words(b), tone); if (s) this.callLeft = s; return; } // during a crash they come with their bang (hud/crash.ts)
     const now = performance.now(); if (a === this.lastCall && now - this.lastCallAt < 1100) return;             // two systems announcing the same thing
     this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3 || this.countLeft > 0) { if (this.callQ.length > 1) { const k = this.callQ.findIndex((q) => q.tone !== 'gold'); this.callQ.splice(k < 0 ? 0 : k, 1); } this.callQ.push({ a, b, tone }); return; } this.playCall({ a, b, tone });
   }

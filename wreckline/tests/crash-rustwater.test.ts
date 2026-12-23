@@ -8,7 +8,7 @@ const o = { districts: [rustwater] }, total = (a: { bill: number }[]): number =>
 describe.each(rustwater.data!.sites.map((s) => [s.id, s] as const))('%s', (_id, site) => {
   it('is sound', async () => { expect(await checkSite(site, o)).toEqual([]); }, 120000);
   it('a good run hits, does the plan and brings the star attraction down, and earns more than a clumsy one', async () => {
-    const good = [], clumsy = []; for (const seed of [1, 2, 3]) { good.push(await playSite(site, 'great', { ...o, seed })); clumsy.push(await playSite(site, 'clumsy', { ...o, seed })); } console.log([...good, ...clumsy].map(row).join('\n'));
-    expect([...good, ...clumsy].some((r) => r.missed)).toBe(false); expect(good.filter((r) => r.pieces > 0).length).toBeGreaterThanOrEqual(2); expect(good.every((r) => r.plan.filter(Boolean).length >= 2)).toBe(true); expect(total(good)).toBeGreaterThan(total(clumsy) * 1.15);
+    const good = [], clumsy = []; for (const seed of [1, 2, 3, 4, 5, 6]) /* six: the bills of one driver differ by a factor of three, with three seeds luck decides */ { good.push(await playSite(site, 'great', { ...o, seed })); clumsy.push(await playSite(site, 'clumsy', { ...o, seed })); } console.log([...good, ...clumsy].map(row).join('\n'));
+    expect([...good, ...clumsy].some((r) => r.missed)).toBe(false); expect(good.filter((r) => r.pieces > 0).length).toBeGreaterThanOrEqual(4); expect(good.every((r) => r.plan.filter(Boolean).length >= 2)).toBe(true); expect(total(good)).toBeGreaterThan(total(clumsy) * 1.15);
   }, 600000);
 });

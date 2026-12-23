@@ -54,10 +54,11 @@ export class Fx implements IFxSystem {
   /** 2 to 3 frames of contrast pop with radial streaks, then a short zoom blur. */
   impactFrame(strength: number): void { const s = this.g.settings.v, free = !this.g.vehicles.player?.wrecked && this.g.playing, k = clamp01(strength) * (free ? .4 : 1); /* whoever still has the wheel must see the road */ this.hit = Math.max(this.hit, k * (s.motionBlur ? 1 : .25) * (s.flashes ? 1 : .6)); if (s.flashes && k > .3 && flashBudget.ask(this.g.time.real)) { this.flash = k; this.flashT = .055; } }
 
+  /** 0..1.1: smoke between the lens and the player's own car steps back, from any distance. Crash Mode asks for it while the wreck can be steered. */ clear = 0;
   // ---------------------------------------------------------------- the frame
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, P = g.gfx.post, w = g.sky.w; cam.updateMatrixWorld(); this.lightRest -= realDt; if (!g.paused) { this.warp.update(realDt); this.drama.update(realDt); }
-    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, smooth(26, 14, this.far(pl.pos))); }
+    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, Math.max(this.clear, smooth(26, 14, this.far(pl.pos)))); }
     this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined, realDt); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
     if (this.after > 0 && (this.after -= realDt) <= 0) g.camera.addShake(this.afterK * g.settings.v.shake);
     if (this.dip > 0) { this.dip = Math.max(0, this.dip - realDt); U.uLampK.value *= 1 - .45 * smooth(0, .5, this.dip) * (.6 + .4 * Math.sin(this.dip * 47)); } // sky.ts sets it fresh every frame
