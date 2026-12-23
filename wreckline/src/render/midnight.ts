@@ -32,12 +32,13 @@ export const U = {
   uPLn: { value: 0 }, uPLp: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
   uHeadP: { value: new THREE.Vector4(0, -999, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, /** Sideways of uHeadD. */ uHeadS: { value: new THREE.Vector3(1, 0, 0) }, /** Strength of the beam on the world: lamps x uLit x brightness setting, 0 on a clear day and in the mirror pass. Set once per frame (gfx.ts). */ uHeadK: { value: 0 }, uHeadC: { value: c(0xfff0d0).multiplyScalar(2.2) },
   uCam: { value: new THREE.Vector3() }, /** The player's car, and 1 when whatever stands between it and the camera should turn see-through. */ uSee: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** Crash Mode (modes/crash/camera.ts), all 0 elsewhere. A roof dissolves where one looks through it at the ground round the wreck: middle x and z of that place, y = height from which on things dissolve, w = its radius. */ uLid: { value: new THREE.Vector4(0, 0, 0, 0) }, /** x = height of the ground there, y = metres in front of the lens in which things dissolve. */ uLens: { value: new THREE.Vector2(0, 0) },
   /** Settings > Night brightness: own headlights, reflectors and the fill light on road and land. 1 = as designed. */ uNightK: { value: 1 },
 } satisfies Record<string, THREE.IUniform>;
 
 const COMMON = /* glsl */`
   uniform float uTime, uWind, uFogDen, uFogH, uNight, uLit, uWet, uRain, uFlash, uLampK, uShOn, uReflOn, uMirror, uMirrorY;
-  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uMist, uCam; uniform vec4 uSee;
+  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uMist, uCam; uniform vec4 uSee, uLid; uniform vec2 uLens;
   uniform sampler2D uLamp; uniform vec4 uLampRect;
   vec3 toLin(vec3 s){ return s*(s*(s*.305306011+.682171111)+.012522878); }
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -214,6 +215,12 @@ const FRAG = /* glsl */`
         #endif
         if(st>.01&&st<far){ float sr=(.45+1.25*min(st,1.))*wide, sd=length(cross(sa,sb))/(length(sb)*max(st,1.));
         if(sd<sr&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(sr,sr*.6,sd)*.88) discard; } }
+      /* the same screen of holes, bigger: whatever comes close to the lens of a crash, and the roof the wreck lies under. The player's own car (uSee 0,0,0) stays whole, and cars are no roofs */
+      if(uLens.y>0.&&uMirror<.5&&vKind!=${Kind.WATER}&&dot(uSee.xyz,uSee.xyz)>0.){ vec3 la=vW-cameraPosition; float gone=.98*(1.-smoothstep(uLens.y*.55,uLens.y,length(la)));
+        #if !defined(CAR)&&!defined(POD)
+          if(uLid.w>0.&&vW.y>uLid.y&&la.y<-.01){ float on=length(vW.xz-uLid.xz)*.62+step(uLid.y+4.5,vW.y)*99.; gone=max(gone,.98*(1.-smoothstep(uLid.w*.72,uLid.w,min(on,length(cameraPosition.xz+la.xz*((uLens.x-cameraPosition.y)/la.y)-uLid.xz))))); }
+        #endif
+        if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<gone) discard; }
     #endif
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
     vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; int kind=vKind; vec3 alb=vCol; float gloss=vSurf.x, glow=0.; vec3 emit=vec3(0.); float metal=0., f0=.04; float wetMask=0., pane=0., day=1.-uNight; vec3 hd; vec4 hb=inBeam(vW,hd);
