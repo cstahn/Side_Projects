@@ -9,6 +9,7 @@ import { Pace } from './pace';
 import { createDome } from './skydome';
 
 const L_MAIN = 0, L_SHADOW = 1, L_FAR = 2, L_MIRROR = 3;
+const T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), KEEP: THREE.Material[] = [];
 const BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
 class Light implements LightHandle { pos: V3 = { x: 0, y: -999, z: 0 }; dir?: V3; intensity = 0; radius = 10; color = new THREE.Color(); alive = false; life = 0; max = 0; score = 0; kill(): void { this.alive = false; } }
 
@@ -22,11 +23,12 @@ export class Gfx implements IGfx {
   readonly stats = { drawCalls: 0, triangles: 0, frameMs: 16, fps: 60, shadowCalls: 0, mirrorCalls: 0, shadowTris: 0, mirrorTris: 0 };
   readonly glow: Glow; readonly pipe: Post; readonly dome: THREE.Mesh;
   /** Settings > Glow. 1 = as designed, 0 = almost none, 2 = the full 2003. */ glowK = 1;
-  mirrorY = 0; quality: 'low' | 'medium' | 'high' = 'high'; autoScale = true; scale = 1;
+  mirrorY = 0; /** 0..1: how close the picture is to the limit of 300k triangles. World, props and cars then end their fine detail up to a quarter sooner. */ load = 0; /** The camera is so high above the street that a wet road mirrors next to nothing (crash mode): no mirror pass. */ highUp = false; quality: 'low' | 'medium' | 'high' = 'high'; autoScale = true; scale = 1;
+  /** Called when the camera stands where this picture is taken from, before anything is drawn. */ readonly before: (() => void)[] = [];
   /** Player headlights. k = 0 turns them off. */
   readonly head = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, k: 0 };
   private casters = new Set<THREE.Mesh>(); private farCasters = new Set<THREE.Mesh>();
-  private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private shC: THREE.WebGLRenderTarget; /** The far map is redrawn a quarter per frame into shC, then the two swap. -1 = nothing to do. */ private farStep = -1; private farNext = new THREE.Matrix4(); private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
+  private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private shC: THREE.WebGLRenderTarget; /** The far map is redrawn an eighth per frame into shC, then the two swap. -1 = nothing to do. */ private farStep = -1; private farNext = new THREE.Matrix4(); private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
   private farAt = new THREE.Vector3(1e9, 0, 0); private farSun = new THREE.Vector3(); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
   private lights: Light[] = []; private pace = new Pace(); private size = new THREE.Vector2(); private lastT = 0;
   private lampData: Uint16Array | null = null; private lampTex: THREE.DataTexture | null = null; private lampW = 0; private lampH = 0; private lamps: (LampDef & { h: number; off?: boolean })[] = []; private lampB = { minX: 0, minZ: 0, tx: 1, tz: 1 };
@@ -70,7 +72,7 @@ export class Gfx implements IGfx {
     this.lamps = lamps.map((l) => ({ ...l, h: -1 })); for (const l of this.lamps) this.splat(F, l, 1);
     this.lampF = F; const D = (this.lampData = new Uint16Array(F.length)); for (let i = 0; i < F.length; i++) D[i] = THREE.DataUtils.toHalfFloat(clamp(F[i], -400, 1000));
     this.lampTex?.dispose(); const t = (this.lampTex = new THREE.DataTexture(D, W, H, THREE.RGBAFormat, THREE.HalfFloatType)); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLamp.value = t; U.uLampRect.value.set(b.minX, b.minZ, 1 / w, 1 / d);
-    this.glow.fixed.n = 0; for (const l of this.lamps) if (l.halo) l.h = this.glow.addFixed(l.x, l.y, l.z, l.color, l.halo, .55 + l.intensity * .5, l.mode, l.phase ?? Math.abs(Math.sin(l.x * 12.9 + l.z * 78.2))); this.glow.fixed.flush();
+    this.glow.clearFixed(); for (const l of this.lamps) if (l.halo) l.h = this.glow.addFixed(l.x, l.y, l.z, l.color, l.halo, .55 + l.intensity * .5, l.mode, l.phase ?? Math.abs(Math.sin(l.x * 12.9 + l.z * 78.2)));
   }
   private lampF: Float32Array | null = null; private cc = new THREE.Color();
   private splat(F: Float32Array, l: LampDef, sign: number): [number, number, number, number] {
@@ -85,7 +87,7 @@ export class Gfx implements IGfx {
   private patch(l: LampDef & { h: number }, sign: number): void {
     const F = this.lampF, D = this.lampData, t = this.lampTex; if (!F || !D || !t) return; const [i0, i1, j0, j1] = this.splat(F, l, sign), W = this.lampW;
     for (let j = j0; j <= j1; j++) { const a = (j * W + i0) * 4, b = (j * W + i1 + 1) * 4; for (let o = a; o < b; o++) D[o] = THREE.DataUtils.toHalfFloat(clamp(F[o], (o & 3) === 3 ? -400 : 0, 1000)); t.addUpdateRange(a, b - a); }
-    t.needsUpdate = true; this.glow.fixedSize(l.h, sign < 0 ? 0 : l.halo ?? 0); this.glow.fixed.flush();
+    t.needsUpdate = true; this.glow.fixedSize(l.h, sign < 0 ? 0 : l.halo ?? 0);
   }
   /** Lamp light colour at a place, for tinting smoke and UI. */
   lampColor(x: number, z: number, out: THREE.Color): THREE.Color { const F = this.lampF; if (!F) return out.setRGB(.1, .1, .15); const i = clamp(Math.floor((x - this.lampB.minX) / this.lampB.tx), 0, this.lampW - 1), j = clamp(Math.floor((z - this.lampB.minZ) / this.lampB.tz), 0, this.lampH - 1), o = (j * this.lampW + i) * 4; return out.setRGB(F[o], F[o + 1], F[o + 2]); }
@@ -103,18 +105,19 @@ export class Gfx implements IGfx {
     const s = U.uSunDir.value; cam.left = cam.bottom = -half; cam.right = cam.top = half; cam.near = 1; cam.far = depth * 2; cam.updateProjectionMatrix();
     cam.up.set(0, 0, 1); cam.position.set(cx + s.x * depth, cy + s.y * depth, cz + s.z * depth); cam.lookAt(cx, cy, cz); cam.updateMatrixWorld(true);
     // snap to texels so shadows do not crawl
-    const t = (2 * half) / res, v = new THREE.Vector3(0, 0, 0).applyMatrix4(cam.matrixWorldInverse), ox = v.x - Math.round(v.x / t) * t, oy = v.y - Math.round(v.y / t) * t; cam.translateX(ox); cam.translateY(oy); cam.updateMatrixWorld(true);
+    const t = (2 * half) / res, v = T1.set(0, 0, 0).applyMatrix4(cam.matrixWorldInverse), ox = v.x - Math.round(v.x / t) * t, oy = v.y - Math.round(v.y / t) * t; cam.translateX(ox); cam.translateY(oy); cam.updateMatrixWorld(true);
     M.multiplyMatrices(BIAS, cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   }
   private depthPass(set: Iterable<THREE.Mesh>, cam: THREE.OrthographicCamera, rt: THREE.WebGLRenderTarget, clear = true): void {
-    const keep: THREE.Material[] = []; for (const m of set) { keep.push(m.material as THREE.Material); m.material = (m.material as THREE.ShaderMaterial).userData.depth ?? m.material; }
+    const keep = KEEP; keep.length = 0; for (const m of set) { keep.push(m.material as THREE.Material); m.material = (m.material as THREE.ShaderMaterial).userData.depth ?? m.material; }
     this.renderer.setRenderTarget(rt); if (clear) this.renderer.clear(); this.renderer.autoClear = false; this.renderer.render(this.scene, cam); this.renderer.autoClear = true; let i = 0; for (const m of set) m.material = keep[i++];
   }
 
-  /** Shadows of far buildings change slowly: a quarter of them per frame, so no single frame pays for all. After a jump everything at once. */
-  private farShadow(at: THREE.Vector3): void {
-    const d = this.farAt.distanceToSquared(at), sun = this.farSun.dot(U.uSunDir.value), jump = d > 200 * 200 || sun < .97; /* also when the clock was set: long shadows must agree with short ones */ if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60 && sun >= .9994) return; this.farAt.copy(at); this.farSun.copy(U.uSunDir.value); this.farAge = 0; this.farStep = 0; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, 1024, this.farNext); }
-    const n = jump ? 1 : 4, step = this.farStep++, now: THREE.Mesh[] = [], later: THREE.Mesh[] = []; let i = 0; for (const m of this.farCasters) (n === 1 || i++ % n === step ? now : later).push(m); for (const m of later) m.layers.disable(L_FAR); this.depthPass(now, this.camB, this.shC, step === 0); for (const m of later) m.layers.enable(L_FAR);
+  private now: THREE.Mesh[] = []; private later: THREE.Mesh[] = [];
+  /** Shadows of far buildings change slowly: an eighth of them per frame, so no single frame pays for all. After a jump everything at once. */
+  private farShadow(at: THREE.Vector3, wait = false): void {
+    const d = this.farAt.distanceToSquared(at), sun = this.farSun.dot(U.uSunDir.value), jump = d > 200 * 200 || sun < .97; /* also when the clock was set: long shadows must agree with short ones */ if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60 && sun >= .9994) return; this.farAt.copy(at); this.farSun.copy(U.uSunDir.value); this.farAge = 0; this.farStep = 0; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, 1024, this.farNext); if (wait && !jump) return; }
+    const n = jump ? 1 : 8, step = this.farStep++, now = this.now, later = this.later; now.length = later.length = 0; let i = 0; for (const m of this.farCasters) (n === 1 || i++ % n === step ? now : later).push(m); for (const m of later) m.layers.disable(L_FAR); this.depthPass(now, this.camB, this.shC, step === 0); for (const m of later) m.layers.enable(L_FAR);
     if (n === 1 || this.farStep >= n) { this.farStep = -1; const t = this.shB; this.shB = this.shC; this.shC = t; U.uShB.value = this.shB.depthTexture; U.uShMB.value.copy(this.farNext); }
   }
   /** Behind the loading bar: build every shader program there is, also for things that are hidden until the first skid or smash. Otherwise each one stops the game for a moment when it is first drawn. */
@@ -122,36 +125,55 @@ export class Gfx implements IGfx {
     const r = this.renderer, keep = r.getRenderTarget(), was: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []; try {
       r.setRenderTarget(this.pipe.scene); const a = r.compileAsync(this.scene, this.camera);
       for (const m of this.casters) { was.push([m, m.material]); m.material = (m.material as THREE.ShaderMaterial).userData.depth ?? m.material; } r.setRenderTarget(this.shA); const b = r.compileAsync(this.scene, this.camA); for (const [m, x] of was) m.material = x; was.length = 0;
-      await Promise.race([Promise.all([a, b]), new Promise((ok) => setTimeout(ok, 4000))]);
+      await Promise.race([Promise.all([a, b]), new Promise((ok) => setTimeout(ok, 4000))]); if (!this.cheap) this.once(); // a test browser completes them on the processor, slowly, and nobody feels a hitch there
     } catch (e) { console.warn('warm-up skipped', e); } finally { for (const [m, x] of was) m.material = x; r.setRenderTarget(keep); }
   }
+  /** Linked is not finished: a graphics chip completes a shader when it first draws with it, and again for every kind of picture (smoothed main picture, road mirror, shadow map). So each one draws a single triangle into each of them now. */
+  private once(): void {
+    const r = this.renderer, seen = new Set<string>(), main = new THREE.Scene(), glass = new THREE.Scene(), dark = new THREE.Scene(), made: THREE.Object3D[] = [];
+    this.scene.traverse((q) => {
+      const o = q as THREE.Mesh & Partial<THREE.InstancedMesh>, m = o.material as THREE.ShaderMaterial, g = o.geometry; if (!m || Array.isArray(m) || !g?.attributes?.position || !(o.isMesh || (q as THREE.Points).isPoints)) return;
+      const kind = `${m.name || m.uuid}|${m.side}|${m.blending}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${Object.keys(g.attributes).map((k) => { const a = g.attributes[k]; return k + a.itemSize + (a.array?.constructor.name ?? '') + a.normalized; })}`; if (seen.has(kind)) return; seen.add(kind);
+      const inst = (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry, t = inst ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) t.setAttribute(k, g.attributes[k]); t.setIndex(g.index); t.setDrawRange(0, 3); t.boundingSphere = new THREE.Sphere(); if (inst) (t as THREE.InstancedBufferGeometry).instanceCount = 1;
+      const twin = (mat: THREE.Material): THREE.Object3D => { let x: THREE.Object3D; if (o.isInstancedMesh) { const i = new THREE.InstancedMesh(t, mat, 0); i.instanceMatrix = o.instanceMatrix!; i.instanceColor = o.instanceColor!; i.count = 1; i.boundingSphere = t.boundingSphere; x = i; } else x = (q as THREE.Points).isPoints ? new THREE.Points(t, mat) : new THREE.Mesh(t, mat); x.frustumCulled = false; made.push(x); return x; };
+      main.add(twin(m)); if (o.layers.mask & (1 << L_MIRROR)) glass.add(twin(m)); const d = m.userData.depth as THREE.Material | undefined; if (d && this.casters.has(o)) dark.add(twin(d));
+    });
+    r.setRenderTarget(this.pipe.scene); r.render(main, this.camera); r.setRenderTarget(this.mirror); r.render(glass, this.camera); r.setRenderTarget(this.shA); r.render(dark, this.camera); r.info.reset();
+    for (const x of made) { const t = (x as THREE.Mesh).geometry; for (const k of Object.keys(t.attributes)) t.deleteAttribute(k); t.setIndex(null); t.dispose(); } // the corners belong to the real things: let go of them first
+  }
+  /** In slow motion, and when a full picture (a crash seen by a camera that hardly moves) is too much for a phone, the shadows near the camera, a piece of the far ones and the mirror in the wet road take turns, one of them per picture. After a cut and while driving all are made. */
+  private slow = false; /** Triangles of a picture with everything in it. */ private whole = 0; private held = 0; private parts = { near: 0, mirror: 0 }; private turn = 0; private wasAt = new THREE.Vector3(1e9, 0, 0); private wasTo = new THREE.Quaternion();
+  private share(cam: THREE.Camera): boolean { const step = this.wasAt.distanceToSquared(cam.position), same = !this.pipe.cut && step < 4 && Math.abs(this.wasTo.dot(cam.quaternion)) > .9995, still = this.whole > 270e3 && step < .3 * .3; this.wasAt.copy(cam.position); this.wasTo.copy(cam.quaternion); return (this.slow || still) && same; }
   /** Called at the start of a frame, before other systems push sprites. */
   begin(): void { this.glow.begin(); }
   update(_dt: number, realDt: number): void {
+    this.slow = _dt > 0 && _dt < realDt * .7;
     U.uTime.value += _dt; for (const l of this.lights) if (l.alive && l.life !== Infinity) { l.life -= _dt || realDt * .2; if (l.life <= 0) l.alive = false; }
   }
 
   render(realDt: number): void {
     const r = this.renderer, cam = this.camera, t0 = performance.now(); r.info.reset();
-    cam.updateMatrixWorld(true); U.uCam.value.copy(cam.position); this.glow.flush();
+    cam.updateMatrixWorld(true); U.uCam.value.copy(cam.position); this.glow.flush(); this.glow.choose(cam, this.mirrorY); for (const f of this.before) f();
     // brightest lights first
     const L = this.lights; for (const l of L) { if (!l.alive) { l.score = 0; continue; } const d = Math.hypot(l.pos.x - cam.position.x, l.pos.y - cam.position.y, l.pos.z - cam.position.z); l.score = l.intensity * (l.life === Infinity ? 1 : l.life / l.max) * l.radius / (12 + d); }
     L.sort((a, b) => b.score - a.score); let n = 0; const cap = this.quality === 'low' ? 2 : MAX_LIGHTS;
     for (; n < cap && L[n].score > .02; n++) { const l = L[n], k = l.intensity * (l.life === Infinity ? 1 : l.life / l.max); U.uPLp.value[n].set(l.pos.x, l.pos.y, l.pos.z, l.radius); U.uPLc.value[n].set(l.color.r * k, l.color.g * k, l.color.b * k); } U.uPLn.value = n;
-    U.uHeadP.value.set(this.head.pos.x, this.head.pos.y, this.head.pos.z, this.head.k); U.uHeadD.value.set(this.head.dir.x, this.head.dir.y, this.head.dir.z).normalize(); U.uMirrorY.value = this.mirrorY;
+    U.uHeadP.value.set(this.head.pos.x, this.head.pos.y, this.head.pos.z, this.head.k); const hd = U.uHeadD.value.set(this.head.dir.x, this.head.dir.y, this.head.dir.z).normalize(); U.uHeadS.value.set(-hd.z, 0, hd.x).normalize(); const N = U.uNight, beam = this.head.k * (N.value = N.value > .999 ? 1 : N.value < .001 ? 0 : N.value) * U.uNightK.value; /* exactly 0 or 1, so the shaders can leave out the other half of the day */ U.uHeadK.value = beam; U.uMirrorY.value = this.mirrorY;
     // shadows
-    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
-    this.fit(this.camA, cx, this.mirrorY, cz, half, 90, 2048, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.stats.shadowCalls = r.info.render.calls;
-    this.farShadow(cam.position);
+    const f = T2.set(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
+    const wet = this.quality !== 'low' && !this.highUp && U.uWet.value > .11 + .1 * U.uNight.value, had = U.uReflOn.value > 0, share = this.share(cam), jobs = 1 + (wet ? 1 : 0) + (this.farStep >= 0 ? 1 : 0), job = share ? this.turn++ % jobs : -1, mirror = wet && (job < 0 || job === 1 || !had);
+    if (job <= 0) { this.fit(this.camA, cx, this.mirrorY, cz, half, 90, 2048, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.parts.near = r.info.render.triangles; } this.stats.shadowCalls = r.info.render.calls;
+    this.held = job < 0 && this.farStep >= 0 && this.whole > 285e3 && !this.pipe.cut && this.held < 40 ? this.held + 1 : 0; // a full picture: the far ones can wait half a second
+    if (!this.held && (job < 0 || this.farStep < 0 || job === jobs - 1)) this.farShadow(cam.position, share || this.whole > 285e3);
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // wet road mirror
-    U.uReflOn.value = this.quality !== 'low' && U.uWet.value > .11 + .1 * U.uNight.value ? 1 : 0; // a dry road by day has no mirror: that pass is free
-    if (U.uReflOn.value) {
-      const h = this.mirrorY, m = this.mcam, p = cam.position; const tgt = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(p), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    U.uReflOn.value = wet ? 1 : 0; // a dry road by day has no mirror: that pass is free
+    if (mirror) {
+      const h = this.mirrorY, m = this.mcam, p = cam.position; const tgt = T1.set(0, 0, -1).applyQuaternion(cam.quaternion).add(p), up = T2.set(0, 1, 0).applyQuaternion(cam.quaternion);
       m.position.set(p.x, 2 * h - p.y, p.z); m.up.set(-up.x, up.y, -up.z); m.lookAt(tgt.x, 2 * h - tgt.y, tgt.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld(true);
-      U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; this.stats.mirrorCalls = r.info.render.calls - c0; this.stats.mirrorTris = r.info.render.triangles - t1; this.pipe.runSmear(this.mirror, this.smA, this.smB);
+      U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; U.uHeadK.value = 0; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; U.uHeadK.value = beam; this.stats.mirrorCalls = r.info.render.calls - c0; this.parts.mirror = this.stats.mirrorTris = r.info.render.triangles - t1; this.pipe.runSmear(this.mirror, this.smA, this.smB);
     } else this.stats.mirrorCalls = this.stats.mirrorTris = 0;
-    r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam);
+    const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); this.load += (clamp((this.whole - 250e3) / 40e3, 0, 1) - this.load) * .1;
     const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = .26 * this.glowK; q.uDay.value = this.pipe.bright.uniforms.uDay.value = 1 - U.uNight.value; U.uGlowK.value = this.glowK;
     this.pipe.run(.10 + P.boost * .30 + P.wreck * .2, 1 - P.boost * .016);
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;

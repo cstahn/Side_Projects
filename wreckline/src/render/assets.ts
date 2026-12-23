@@ -36,6 +36,11 @@ export class Assets implements IAssets {
       if (name.startsWith('p_sign_arrow')) this.mirror(name, name.replace('arrow', 'arrow_l'));
     }
   }
+  /** Coarser triangles for the car bodies and the crane (tools/car-mids.mjs); call it after their packs. A list that was made for another body is ignored: that one keeps its full body. */
+  addMids(buf: ArrayBuffer): void {
+    const dv = new DataView(buf), n = dv.getUint32(4, true), t = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))) as Record<string, { vc: number; sum: number; at: number; n: number }>;
+    for (const [name, e] of Object.entries(t)) { const m = this.meshes.get(name), I = m?.geometry.index?.array; if (!m || !I || m.geometry.attributes.position.count !== e.vc) continue; let h = 2166136261; for (let i = 0; i < I.length; i++) h = Math.imul(h ^ I[i], 16777619); if (h >>> 0 === e.sum) m.mid = new Uint16Array(buf, 8 + n + e.at, e.n); else console.warn('cars_mid.bin does not fit ' + name + ': run node tools/car-mids.mjs'); }
+  }
   /** The same mesh seen in a mirror (left and right swapped). */
   private mirror(from: string, to: string): void {
     const m = this.mesh(from), g = m.geometry.clone(), P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index!.array; for (let i = 0; i < P.length; i += 3) P[i] = -P[i]; for (let i = 0; i < N.length; i += 4) N[i] = -N[i]; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; }

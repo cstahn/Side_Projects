@@ -34,7 +34,7 @@ export class Columns {
   private mesh: THREE.Mesh | null = null; private pos = attr(MAX_MARKS, 4); private set_ = attr(MAX_MARKS, 3); private n = 0; private u = { uTime: { value: 0 }, uNight: U.uNight }; private flash = -1;
   constructor(private g: Game) {}
   get count(): number { return this.n; }
-  private make(): void {
+  make(): void {
     if (this.mesh || !this.g.gfx?.scene?.add) return; const p: number[] = [], q: number[] = [], part: number[] = [], ix: number[] = [], N = 18, R = 56, vert = (x: number, y: number, z: number, u: number, v: number, k: number) => { p.push(x, y, z); q.push(u, v); part.push(k); };
     for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); vert(x, 0, z, i / N, 0, 0); vert(x, 1, z, i / N, 1, 0); if (i < N) { const b = i * 2; ix.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } const o = p.length / 3;
     for (let i = 0; i <= R; i++) { const a = (i / R) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); vert(x * 0.93, 0, z * 0.93, i / R, 0, 1); vert(x, 0, z, i / R, 1, 1); if (i < R) { const b = o + i * 2; ix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }

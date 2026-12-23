@@ -34,10 +34,14 @@ import { clamp, damp, lerp } from './core/math';
 import type { LaneGraph } from './world/lanes';
 import { createRivals } from './rivals/rivals';
 import { createPowerups } from './powerups/powerups';
+import { BombClock } from './powerups/bombclock';
+import type { CrashMode } from './modes/crash/run';
 import { createTasks } from './tasks/tasks';
+import type { Gear } from './tasks/gear';
 import { paintNumbers } from './tasks/economy';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
+import midsUrl from '../public/assets/cars_mid.bin?url';
 /** Each district may add breakable things and set pieces. They must be known before a baked map refers to them. */
 import.meta.glob(['./world/propdefs-*.ts', './world/setpieces/*.ts'], { eager: true });
 /** Extra model packs, one per district: public/assets/map_<district>.bin */
@@ -60,7 +64,7 @@ export class WreckGame implements Game {
 
   async init(canvas: HTMLCanvasElement, progress: (p: number, what: string) => void): Promise<void> {
     progress(.02, 'Warming up'); this.gfx = new Gfx(canvas); await initRapier(); progress(.15, 'Cars');
-    const [a, b] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl)]); this.assets.addPack(a); this.assets.addPack(b); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
+    const [a, b, c] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl), grabPack(midsUrl)]); this.assets.addPack(a); this.assets.addPack(b); this.assets.addMids(c); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
     U.uTex.value = await loadTextureArray(this.gfx.renderer); for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); const graph = (this.world as unknown as { graph?: LaneGraph }).graph; if (graph) this.studs = new Studs(graph, this.gfx.scene); progress(.8, 'Traffic');
@@ -99,6 +103,11 @@ export class WreckGame implements Game {
   toMenu(): void {
     this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
     this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
+  /** Things that are otherwise made at their first use are made now and stay hidden, so that gfx.warm() builds their shaders behind the loading bar and not in the first second of a race. */
+  prime(): void {
+    this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime();
+    (this.world as unknown as { horizon?: { under: { build(): void } } }).horizon?.under.build(); // the sea bed, for the first car that dives (private there, because its file is part of the map fingerprint)
+  }
   setPaused(p: boolean): void { if (!this.playing || p === this.paused) return; this.paused = p; this.ui.show(p ? 'pause' : 'hud'); if (!p) this.input.flush(); }
 
   setSeed(n: number): void { this.seed = Math.max(1, n | 0); this.rng.seed(this.seed); }
