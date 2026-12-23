@@ -50,9 +50,18 @@ export class Markers {
    * A price in Crash Mode. The middle of the picture up to CLEAR belongs to the bill and the call-outs, whether one is up or not, so none of them ever comes up on top of a price. Prices that would sit on each other become one sum;
    * the marker of the plan is stepped round.
    */
+  /** Where the thumbs work in a crash (stick, BOOM, SLOW), in pixels: what stands on the buttons is read there, so no price comes up on them. Looked up while prices come, at most five times a second: the stick follows the thumb. */
+  private hands: { l: number; r: number; t: number; b: number }[] = []; private handsAt = -1e9;
+  private thumbs(): readonly { l: number; r: number; t: number; b: number }[] {
+    const now = performance.now(); if (now - this.handsAt < 200) return this.hands; this.handsAt = now; this.hands.length = 0; const ui = this.root.closest('#ui'); if (!ui || ui.classList.contains('cr-rest')) return this.hands;
+    for (const e of ui.querySelectorAll('.touch.on :is(.pad:not(.off):not(.gone), .st-l)')) { const q = e.getBoundingClientRect(); if (q.width > 8 && q.height > 8) this.hands.push({ l: q.left, r: q.right, t: q.top, b: q.bottom }); } return this.hands;
+  }
+  /** The highest button or stick that a price of this size would touch there, or null. */
+  private onThumb(x: number, y: number, w2: number, h2: number): { t: number } | null { const u = this.u; let top: { t: number } | null = null; for (const q of this.thumbs()) if (x + w2 > q.l - 3 * u && x - w2 < q.r + 3 * u && y + h2 > q.t && y - RISE * u - h2 < q.b && (!top || q.t < top.t)) top = q; return top; }
   private price(x: number, y: number, v: number): void {
     const now = performance.now(), u = this.u, K = this.keep, size = () => { h2 = (v >= 300000 ? 17 : v >= 100000 ? 12 : 9.5) * u; w2 = (commas(v).length + 1) * h2 * 0.54; }; let h2 = 0, w2 = 0, at: Tag | null = null; size();
-    const fit = () => { x = Math.min(this.w - w2 - 8 * u, Math.max(w2 + 8 * u, x)); y = Math.min(this.h * 0.8, Math.max((Math.abs(x - this.w / 2) < 150 * u + w2 ? CLEAR : 150) * u + RISE * u + h2, y)); if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) y = K.y + K.h + RISE * u + h2 + 4 * u; const Y = this.you; if (Y?.on && Math.abs(Y.x - x) < w2 + 18 * u && y + h2 > Y.y0 && y - RISE * u - h2 < Y.y1) { const s = Y.x + w2 + 22 * u < this.w - w2 - 8 * u && (x >= Y.x || Y.x - w2 - 22 * u < w2 + 8 * u) ? 1 : -1; x = Y.x + s * (w2 + 22 * u); } };
+    const fit = () => { x = Math.min(this.w - w2 - 8 * u, Math.max(w2 + 8 * u, x)); y = Math.min(this.h * 0.8, Math.max((Math.abs(x - this.w / 2) < 150 * u + w2 ? CLEAR : 150) * u + RISE * u + h2, y)); if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) y = K.y + K.h + RISE * u + h2 + 4 * u; const Y = this.you; if (Y?.on && Math.abs(Y.x - x) < w2 + 18 * u && y + h2 > Y.y0 && y - RISE * u - h2 < Y.y1) { const s = Y.x + w2 + 22 * u < this.w - w2 - 8 * u && (x >= Y.x || Y.x - w2 - 22 * u < w2 + 8 * u) ? 1 : -1; x = Y.x + s * (w2 + 22 * u); }
+      for (let i = 0; i < 3; i++) { const q = this.onThumb(x, y, w2, h2); if (!q) break; y = q.t - h2 - 5 * u; const m = this.w / 2; if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) x = K.x + (K.x > m ? -1 : 1) * (K.w + w2 + 5 * u); /* beside the marker, towards the middle */ if (Math.abs(x - m) < 150 * u + w2) y = Math.max(y, (CLEAR + RISE) * u + h2); } };
     fit(); for (let n = 0; n < 6; n++) {
       const t = this.tags.find((q) => q !== at && q.until > now && Math.abs(q.x + q.dx - x) < q.w + w2 + 4 * u && Math.abs(q.y + q.dy - y) < q.h + h2 + RISE * u); if (!t) break; if (now - t.at < 700) { v += t.v; if (!at) { x = t.x + t.dx; y = t.y + t.dy; } } /* one that is nearly gone just goes */ if (at) this.drop(at); at = t; size(); fit();
     }
@@ -67,7 +76,7 @@ export class Markers {
       if (t.until <= now || !t.v) continue; const x = t.x + t.dx, y = t.y + t.dy, top = y - RISE * u - t.h, low = y + t.h, dx = t.dx, dy = t.dy;
       if (K?.on && Math.abs(K.x - x) < K.w + t.w && low > K.y - K.h && top < K.y + K.h) t.dy += Math.min(9 * u, K.y + K.h - top + 2 * u);
       else if (Y?.on && Math.abs(Y.x - x) < t.w + 16 * u && low > Y.y0 && top < Y.y1) { const s = x >= Y.x ? 1 : -1, gap = t.w + 18 * u - Math.abs(Y.x - x), to = x + s * gap; if (to > t.w && to < this.w - t.w) t.dx += s * Math.min(14 * u, gap); }
-      if (t.dx !== dx || t.dy !== dy) t.e.style.translate = `${t.dx.toFixed(1)}px ${t.dy.toFixed(1)}px`;
+      if (t.dx !== dx || t.dy !== dy) t.e.style.translate = `${t.dx.toFixed(1)}px ${t.dy.toFixed(1)}px`; if ((t.dx !== dx || t.dy !== dy) && this.onThumb(t.x + t.dx, t.y + t.dy, t.w, t.h)) { this.drop(t); continue; } // pushed onto a button: it goes
       for (const q of this.tags) if (q !== t && q.v && q.until > now && Math.abs(q.x + q.dx - t.x - t.dx) < q.w + t.w && Math.abs(q.y + q.dy - t.y - t.dy) < q.h + t.h + RISE * u) { this.drop(q.at < t.at ? q : t); break; } // pushed onto each other: the older one goes
     }
   }
