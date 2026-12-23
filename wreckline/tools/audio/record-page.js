@@ -50,7 +50,7 @@ window.__record = async (name, ...args) => {
   const a = createAudio(g, { offline: ctx }); g.audio = a; g.systems[i0] = a; while (!a.ready) await new Promise((r) => setTimeout(r, 40)); const bank = a.parts.bank; bank.drop = () => {}; await Promise.all(Object.values(MUSIC).flatMap((t) => Object.values(t.stems).map((s) => bank.load(s[0]))));
   const m = ctx.createChannelMerger(8); m.connect(ctx.destination); TAPS.forEach((k, i) => (k === 'world' && a.bus.crash ? a.bus.crash : a.bus[k]).connect(m, 0, i + 2)); a.bus.front?.connect(m, 0, 2); a.parts.music.out.connect(m, 0, 7);
   const log = { scene: name, args, sounds: [], buzz: [], trace: [], squash: 0 }, v = a.parts.voices, push = v.log.push.bind(v.log); let t = 0, top = 0; v.log.push = (n) => { log.sounds.push([+t.toFixed(3), n]); return push(n); };
-  window.Capacitor = { Plugins: { Haptics: { impact: async (o) => { log.buzz.push([+t.toFixed(3), { LIGHT: 0.3, MEDIUM: 0.6, HEAVY: 1 }[o.style]]); }, vibrate: async () => {} } } }; // a phone that writes down what it feels
+  window.__buzz = (o) => log.buzz.push([+t.toFixed(3), { LIGHT: 0.3, MEDIUM: 0.6, HEAVY: 1 }[o.style]]); window.Capacitor ??= { Plugins: { Haptics: { impact: async (o) => window.__buzz(o), vibrate: async () => {} } } }; // a phone that writes down what it feels
   const real = performance.now.bind(performance), t0 = real(); performance.now = () => t0 + t * 1000; const cpu = []; S.start(a, ctx); let ended = 0; const N = Math.floor(S.secs * 60), tick = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
   const up = a.update.bind(a); a.update = (d, r) => { const c = real(); up(d, r); cpu.push(real() - c); };
   for (let i = 1; i < N; i++) ctx.suspend(i / 60).then(async () => {

@@ -31,7 +31,7 @@ export type Tint = readonly [drums: number, bass: number, chords: number, lead: 
 export const PLAIN: Tint = [1, 1, 1, 1, 1];
 
 /** pos = seconds of music played since the start of the loop; rate = the speed it really runs at right now. */
-interface Deck { track: Track; bus: GainNode; stems: { src: AudioBufferSourceNode; g: Dial; r: Dial; id: StemId }[]; t0: number; pos: number; rate: number; len: number }
+interface Deck { track: Track; bus: GainNode; /** The bass alone, on its way to growl(). */ low: GainNode; stems: { src: AudioBufferSourceNode; g: Dial; r: Dial; id: StemId }[]; t0: number; pos: number; rate: number; len: number }
 const GLIDE = 0.045;
 /** Music that passes in dt seconds while the speed glides from `rate` to `to`, and the speed at the end. Exact, so the beat is still known after a hundred slow-motions. */
 export function glide(rate: number, to: number, dt: number, tc = GLIDE): { played: number; rate: number } { const k = Math.exp(-dt / tc); return { played: to * dt + (rate - to) * tc * (1 - k), rate: to + (rate - to) * k }; }
@@ -43,8 +43,15 @@ export class Music {
   private energy = 0.3; private goal = 0.3; private warp = 1; private mix = { drums: 0, bass: 0, chords: 0, lead: 0 } as Record<StemId, number>; private quietTo = 1; private hush = 0; private vol: Dial; private back = 0;
   /** Beats per minute of what is playing, 0 = nothing. */ bpm = 0;
   constructor(private ctx: BaseAudioContext, private bank: Bank, to: AudioNode) {
-    this.out = ctx.createGain(); this.filt = ctx.createBiquadFilter(); this.filt.type = 'lowpass'; this.filt.Q.value = 0.8; this.filt.frequency.value = 18000; this.low = ctx.createBiquadFilter(); this.low.type = 'highpass'; this.low.frequency.value = 20; this.duckG = ctx.createGain();
-    this.filt.connect(this.low); this.low.connect(this.duckG); this.duckG.connect(this.out); this.out.connect(to); this.cut = new Dial(this.filt.frequency, undefined, 0.02); this.vol = new Dial(this.out.gain, 0);
+    this.out = ctx.createGain(); this.filt = ctx.createBiquadFilter(); this.filt.type = 'lowpass'; this.filt.Q.value = 0.8; this.filt.frequency.value = 18000; this.low = ctx.createBiquadFilter(); this.low.type = 'highpass'; this.low.frequency.value = 36; this.duckG = ctx.createGain();
+    this.filt.connect(this.low); this.low.connect(this.duckG); this.duckG.connect(this.out); this.out.connect(to); this.cut = new Dial(this.filt.frequency, undefined, 0.02); this.vol = new Dial(this.out.gain, 0); this.grit = this.growl();
+  }
+  /** The bass line lies below what a phone can play. This adds its harmonics, so that the tune still has a floor: two decibels more bass there, half of one on headphones. */
+  private grit: AudioNode | null = null;
+  private growl(): AudioNode | null {
+    const c = this.ctx; if (typeof c.createWaveShaper !== 'function') return null; const F = (type: BiquadFilterType, hz: number, q: number) => { const f = c.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; return f; };
+    const into = F('lowpass', 190, 0.6), bend = c.createWaveShaper(), w = new Float32Array(1025), up = F('highpass', 230, 0.8), top = F('lowpass', 1100, 0.5), g = c.createGain(); for (let i = 0; i < 1025; i++) w[i] = Math.tanh((i / 512 - 1) * 7 + 0.4) - Math.tanh(0.4); bend.curve = w; g.gain.value = 0.38;
+    into.connect(bend); bend.connect(up); up.connect(top); top.connect(g); g.connect(this.filt); return into;
   }
   set(track: Track): void {
     if (track === this.want) return; this.want = track; const my = ++this.token;
@@ -59,16 +66,16 @@ export class Music {
   /** Decode ahead of time so the switch is instant. */
   prime(track: Track): void { if (MUSIC[track]) for (const s of STEMS) void this.bank.prefetch(MUSIC[track].stems[s][0] as FileId); }
   private begin(track: Track, from: Deck | null = null, hit = false): void {
-    const ctx = this.ctx, t = ctx.currentTime + (hit ? 0.03 : 0.12), bus = ctx.createGain(), info = MUSIC[track]; bus.gain.value = 0; bus.gain.setTargetAtTime(1, t, from ? 0.6 : hit ? 0.004 : 0.25); bus.connect(this.filt); stemMix(this.energy, this.mix); const len = info.stems.drums[2], pos = from ? from.pos + (t - this.at) * from.rate : 0;
+    const ctx = this.ctx, t = ctx.currentTime + (hit ? 0.03 : 0.12), bus = ctx.createGain(), low = ctx.createGain(), info = MUSIC[track]; for (const b of [bus, low]) { b.gain.value = 0; b.gain.setTargetAtTime(1, t, from ? 0.6 : hit ? 0.004 : 0.25); } bus.connect(this.filt); if (this.grit) low.connect(this.grit); stemMix(this.energy, this.mix); const len = info.stems.drums[2], pos = from ? from.pos + (t - this.at) * from.rate : 0;
     const stems = STEMS.map((id) => {
-      const c = this.bank.cut(info.stems[id])!, src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = c.buf; src.loop = true; src.loopStart = c.at; src.loopEnd = c.at + c.len; src.playbackRate.value = this.warp; g.gain.value = this.mix[id]; src.connect(g); g.connect(bus); src.start(t, c.at + (pos % c.len));
+      const c = this.bank.cut(info.stems[id])!, src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = c.buf; src.loop = true; src.loopStart = c.at; src.loopEnd = c.at + c.len; src.playbackRate.value = this.warp; g.gain.value = this.mix[id]; src.connect(g); g.connect(bus); if (id === 'bass') g.connect(low); src.start(t, c.at + (pos % c.len));
       return { src, id, g: new Dial(g.gain), r: new Dial(src.playbackRate, undefined, 0.0005) };
     });
-    this.deck = { track, bus, stems, t0: t, pos, rate: this.warp, len }; this.bpm = info.bpm;
+    this.deck = { track, bus, low, stems, t0: t, pos, rate: this.warp, len }; this.bpm = info.bpm;
   }
   private end(fade: number): void {
     const d = this.deck; if (!d) return; this.deck = null; this.bpm = 0; const t = this.ctx.currentTime;
-    d.bus.gain.cancelScheduledValues(t); d.bus.gain.setTargetAtTime(0, t, fade / 4); for (const s of d.stems) s.src.stop(t + fade); d.stems[0].src.onended = () => d.bus.disconnect();
+    for (const b of [d.bus, d.low]) { b.gain.cancelScheduledValues(t); b.gain.setTargetAtTime(0, t, fade / 4); } for (const s of d.stems) s.src.stop(t + fade); d.stems[0].src.onended = () => { d.bus.disconnect(); d.low.disconnect(); };
   }
   /** Where the music plays: a different balance in each part of town. */
   tint: Tint = PLAIN;
