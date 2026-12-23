@@ -205,7 +205,7 @@ export class CrashMode implements Rules {
     const P = g.vehicles.player, r = g.world.resetPoint(P.pos, headingOf(P.fwd.x, P.fwd.z)); Object.assign(o.pos, r.pos); o.heading = r.heading; o.speed = 20; return o;
   }
   /** The site of a run that was cut off (restart, menu). */ private broken = '';
-  clear(): void { this.abandon(); if (!this.m.g.playing) this.broken = ''; else if (this.site) this.broken = this.phase !== 'cruise' && this.phase !== 'arrive' ? this.site.id : ''; /* only a RESTART comes back to it, never QUIT and a new choice */ this.tow(); this.director.off(); this.marks.show(false); this.road.show(false); this.m.view.crash = null; this.m.view.route = this.m.view.aim = undefined; this.routeTo = ''; this.lately.length = 0; this.navGoal = null; this.crash.suggest = undefined; this.crash.phase = 'cruise'; this.site = null; this.want = '';
+  clear(): void { this.abandon(); if (!this.m.g.playing) this.broken = ''; else if (this.site) this.broken = this.phase !== 'cruise' && this.phase !== 'arrive' ? this.site.id : ''; /* only a RESTART comes back to it, never QUIT and a new choice */ this.tow(); this.director.off(); (this.m.g.fx as { clear?: number }).clear = 0; this.marks.show(false); this.road.show(false); this.m.view.crash = null; this.m.view.route = this.m.view.aim = undefined; this.routeTo = ''; this.lately.length = 0; this.navGoal = null; this.crash.suggest = undefined; this.crash.phase = 'cruise'; this.site = null; this.want = '';
     const g = this.m.g, P = g.vehicles.player; if (g.playing) return; g.traffic.setEnabled(true); if (P.wrecked) { const r = g.world.resetPoint(P.pos); g.vehicles.place(P, r.pos, r.heading, 0, true); } // back to the menu: nobody wants to see a burning car there
   }
   result(r: RunResult): void { r.score = this.bill.total; r.stars = this.crash.medal; }
@@ -276,7 +276,7 @@ export class CrashMode implements Rules {
   }
   /** Aftertouch: the stick pushes the wreck across the picture, strongly. A little help bends the way towards whatever you are nearly going to hit. */
   private steer(P: Vehicle, dt: number): void {
-    this.leash(P, dt); if (this.director.away || this.show.curtain) return; const S = this.stick, yaw = this.director.hand, fx = -Math.sin(yaw), fz = -Math.cos(yaw), f = S.brake > 0.1 ? -S.brake : 0.3 * S.throttle, b = P.body, act = S.steer !== 0 || S.brake > 0.1; b.linvel(this.j); this.vaultT -= dt; if (this.j.y > 13 && this.vaultT <= 0) { this.j.y = 13; b.setLinvel(this.j, true); } let vx = this.j.x, vz = this.j.z; const hs = Math.hypot(vx, vz);
+    this.leash(P, dt); if (this.show.curtain) return; /* the last look: the interface has taken the stick off the screen */ const S = this.stick, yaw = this.director.hand, fx = -Math.sin(yaw), fz = -Math.cos(yaw), f = S.brake > 0.1 ? -S.brake : 0.3 * S.throttle, b = P.body, act = S.steer !== 0 || S.brake > 0.1; b.linvel(this.j); this.vaultT -= dt; if (this.j.y > 13 && this.vaultT <= 0) { this.j.y = 13; b.setLinvel(this.j, true); } let vx = this.j.x, vz = this.j.z; const hs = Math.hypot(vx, vz);
     // wedged under a bus: lean on the stick and it hops free
     if (act) this.led = Math.max(this.led, HAND.led); this.hopT -= dt; this.wedged = act && hs < 2.5 ? this.wedged + dt : 0; if (this.wedged > HAND.wait && this.hopT <= 0 && this.since > 1) { const x = fx * f - fz * S.steer, z = fz * f + fx * S.steer; this.hop(P, x, z, HAND.leap, HAND.hop); return; }
     // nobody touches the stick and it just lies there while cars still come: something in the engine goes off
@@ -334,7 +334,7 @@ export class CrashMode implements Rules {
     g.physics.explode(at, BOOM.radius * k, BOOM.power * k, 1); g.props.smashInRadius(at, BOOM.props * k, 18, 1); this.bringDown(at, BOOM.pieces * k); for (const v of g.vehicles.list) if (v.kind === 'traffic' && !v.wrecked && this.lift(v, at, k)) this.doomed.push(v);
     // everybody else flies outwards; the wreck pops up and goes where the stick points, or into the next bunch of cars
     const yaw = this.director.hand, fx = -Math.sin(yaw), fz = -Math.cos(yaw), st = S.steer, held = Math.abs(st) > 0.1 || S.brake > 0.1; let x: number, z: number, go: number = BOOM.throw; if (held) { const f = S.brake > 0.1 ? -S.brake : 1 - 0.8 * Math.abs(st); x = fx * f - fz * st; z = fz * f + fx * st; } else { const to = this.ripe(P); x = to.x - P.pos.x; z = to.z - P.pos.z; go = clamp(Math.hypot(x, z) / 2.1, 3, BOOM.throw); } const l = Math.hypot(x, z) || 1; x /= l; z /= l; P.body.setLinvel({ x: x * go, y: BOOM.hop, z: z * go }, true); P.body.setAngvel({ x: z * 6, y: g.rng.range(-3, 3), z: -x * 6 }, true); P.wreckTime = 0;
-    g.fx.burst('shockwave', at, { power: 1.7 }); this.later(0.3, this.lastBang ? 0.42 : 0.3, this.lastBang ? 0.4 : 0.7, 0.5); g.fx.impactFrame(0.7); g.gfx?.light?.(at, 0xffa040, 9, 40, 0.5); g.haptics.pulse(1, 160); g.audio.play('explosion_big', { pos: at }); this.director.recoil();
+    g.fx.burst('shockwave', at, { power: 1.7 }); this.later(0.3, this.lastBang ? 0.42 : 0.3, this.lastBang ? 0.4 : 0.7, 0.5); g.fx.impactFrame(0.7); g.gfx?.light?.(at, 0xffa040, 9, 40, 0.5); g.haptics.pulse(1, 160); g.audio.play('explosion_big', { pos: at }); if (this.lastBang) this.director.finale(); else this.director.recoil();
     this.show.more(RUN.perBlast); this.slowLeft = Math.min(RUN.slow, this.slowLeft + 1.5); this.silence = 0; if (!this.lastBang) { this.raise(BILL.boomMult); g.ui.callout('KABOOM', `Bill x${this.bill.mult}. Next one needs ${D.need} wrecks`, 'hot'); this.say('blast', 4, 2.6); }
   }
   /** Within reach of a blast? Then up it goes, also outside the fireball. */
@@ -348,7 +348,7 @@ export class CrashMode implements Rules {
   private burn(dt: number): void {
     const g = this.m.g; for (let i = this.fuses.length - 1; i >= 0; i--) {
       const f = this.fuses[i], v = f.v; if ((f.t -= dt) > 0) continue; this.fuses.splice(i, 1); if (g.vehicles.byId(f.id) !== v) continue; const at = { x: v.pos.x, y: v.pos.y + 1, z: v.pos.z };
-      g.physics.explode(at, BOOM.tanker, BOOM.tankerPower, 1); g.props.smashInRadius(at, 13, 18, 1); this.director.recoil(); if (this.show.act) this.later(0.2, 0.36, 0.5, 0.5); g.fx.impactFrame(0.6); g.ui.callout('TANKER', `Bill x${this.bill.mult}`, 'hot'); this.bringDown(at, BOOM.tankerPieces);
+      g.physics.explode(at, BOOM.tanker, BOOM.tankerPower, 1); g.props.smashInRadius(at, 13, 18, 1); this.director.recoil(false); if (this.show.act) this.later(0.2, 0.36, 0.5, 0.5); g.fx.impactFrame(0.6); g.ui.callout('TANKER', `Bill x${this.bill.mult}`, 'hot'); this.bringDown(at, BOOM.tankerPieces);
     }
   }
   /** Cars that were hit hard in the last step are written off now, outside the physics callbacks; the plan hears what was touched. */
@@ -416,7 +416,7 @@ export class CrashMode implements Rules {
     const g = this.m.g, C = this.crash, w = this.want; this.want = ''; if (w === 'again' && this.site) this.launch(); else if (w === 'on' && this.site) { if (this.visitor && this.home.roamWaiting && this.home.driveOn) { this.home.driveOn(); return; } this.driveOn(); } else if (w === 'guide' && this.site) this.guide(); this.talkT -= realDt; if (this.talkT <= 0 && C.caption && this.phase !== 'done') C.caption = '';
     if (this.phase !== 'cruise') this.director.veil.work(this.phase === 'guide' || this.phase === 'arrive' ? 4 : 2);
     this.marks.update(realDt, this.phase === 'cruise' || this.phase === 'arrive'); this.road.update(realDt); if (this.phase === 'guide' && (this.guideT += realDt) >= this.shots[this.shotI].seconds) { this.guideT = 0; this.next(); } if (this.phase === 'bill') this.till(realDt);
-    this.point(); if (this.phase === 'crash') { this.show.frame(realDt); this.director.interest = this.comer(); if (this.show.curtain && (this.show.curtain -= realDt) <= 0 && !this.show.encore()) this.toBill(); } this.director.update(realDt, dt, alpha, this.stick.steer !== 0 || this.stick.brake > 0.1);
+    this.point(); if (this.phase === 'crash') { this.show.frame(realDt); this.director.interest = this.comer(); this.director.aim = this.crash.mark?.pos ?? null; if (this.show.curtain && (this.show.curtain -= realDt) <= 0 && !this.show.encore()) this.toBill(); } (g.fx as { clear?: number }).clear = this.phase === 'crash' && !this.lastBang && !this.show.curtain ? 1.1 : 0; /* you see what you steer; at the end the whole cloud stands */ this.director.update(realDt, dt, alpha, this.stick.steer !== 0 || this.stick.brake > 0.1);
   }
   /** The marker on whatever the current step of the plan is about. */
   private point(): void {

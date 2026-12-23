@@ -2,11 +2,17 @@
  * THE DIRECTOR: every picture of Crash Mode that is not plain driving. Guide shots from site data, the show after the first hit, and the
  * slow turn over the mess while the bill adds up.
  *
- * THE SHOW is one flight, hardly ever a cut: close behind the car at the first hit, then back and up as the pile-up grows. In the picture are
- * the player's wreck (always), what broke in the last seconds (note), set pieces until they lie still (piece, landed), the next car that
- * arrives (interest) and, less strongly, every wreck near by. frame.ts works out the distance; `scout` tries places all round, a few per
- * frame, and the picture swings to the one that sees most of it. Rules: never inside or behind a wall, never a fast turn while the player
- * steers, a cut only when the wreck cannot be seen any more. Something big that falls too far away gets a picture of its own until it lies.
+ * THE SHOW is one flight, hardly ever a cut: close behind the car at the first hit, then back and up to CLOSE. While the player steers it
+ * goes no farther: from there the wreck is as large as a car should be (about a tenth of the picture), and what lies ahead of it is seen past
+ * it, not by stepping back. It goes wide for a BOOM (recoil), from the last blast on (finale) and for the last look (wide). In the picture are
+ * the player's wreck (always), the target of the plan (aim), the next car that arrives (interest), the nearest cars, what broke in the last
+ * seconds (note) and set pieces until they lie still (piece, landed). frame.ts works out the distance; `sweep` tries places all round, a few
+ * per frame, and the picture swings to the one that sees most of it. Rules: never inside or behind a wall, below a roof when the wreck is
+ * below one, never a fast turn while the player steers, a cut only when the wreck cannot be seen any more.
+ *
+ * A SET PIECE lets go: the picture turns at once to a place from which it falls behind the wreck, and looks up at it from low down (duo). Is
+ * there none, it stays with the wreck and cuts to the place where the thing comes down LEAD seconds before it does, and back LINGER seconds after: two seconds, with the money in
+ * the picture. A BOOM ends such a cut. The stick works all the time and keeps its meaning (hand).
  */
 import type { PerspectiveCamera } from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -16,30 +22,35 @@ import type { V3, Vehicle } from '../../core/types';
 import { clamp, damp, headingOf, lerp, rotate, smooth, wrapPi } from '../../core/math';
 import { U } from '../../render/midnight';
 import type { At, CrashSite } from '../../world/districts/data';
-import { Dots, fit, hold, inside, place, type Rig } from './frame';
+import { Dots, fit, inside, place, seat, type Rig } from './frame';
 import { Veil } from './veil';
 
 type Shot = CrashSite['shots'][number];
 const ease = (t: number) => t * t * (3 - 2 * t), noise = (t: number, s: number) => Math.sin(t + s) * 0.5 + Math.sin(t * 2.3 + s * 1.7) * 0.3 + Math.sin(t * 4.1 + s * 2.9) * 0.2;
 const v3 = (): V3 => ({ x: 0, y: 0, z: 0 }), rig = (): Rig => ({ r: 0, u: 0, d: NEAR });
 const SOLID = Layer.WORLD | Layer.SETPIECE;
-/** Metres. Things farther from the wreck than TOGETHER do not share a picture with it. NEAR is the first picture, FAR and WIDE the longest distances of the show and of the last look. */
-const TOGETHER = 70, NEAR = 7.5, FAR = 52, WIDE = 54, /** ... the same for a set piece while it falls: that is worth a longer step back. */ APART = 88, FALL = 60;
+/** Metres. Things farther from the wreck than TOGETHER do not share a picture with it. NEAR is the first picture, CLOSE the longest distance while the player steers, BLAST the step back for a BOOM (PUFF for a tanker), FAR and WIDE the longest distances after the last blast and of the last look. */
+const TOGETHER = 70, NEAR = 7.5, CLOSE = 15.5, PUFF = 24, BLAST = 34, FAR = 50, WIDE = 54, /** ... for a set piece while it falls: how far it may be from the wreck, and the camera from it in a picture of its own. */ APART = 130, FALL = 56;
+/** Seconds of real time a picture of its own begins before a set piece lands and ends after it. */
+const LEAD = 1.1, LINGER = 0.9;
+/** Seconds of game time from letting go to the ground, by the first part of the id: that is how the camera knows when to be there. */
+const FALLS: Record<string, number> = { crane: 2.32, cone: 2.65, watertower: 1.63, chimney: 2.6, rwbridge: 1.97, rwgantry: 1.67, rwdepot: 1.97, trestle: 2.87, boardwalk: 1.88 };
+const kindOf = (id: string): string => id.split(/[-.]/)[0];
 /** The scout tries headings all round at three heights, and once from low down (under roofs), so many per frame. */
 const TURNS = 16, TRIES = TURNS * 4, PER_FRAME = 4, LIFT = 0.27, LOW = 0.15;
 interface Hot { x: number; y: number; z: number; w: number; t: number }
-interface Piece { id: string; at: V3; t: number; /** Seconds since it landed, -1 = still falling. */ down: number; cols: RAPIER.Collider[]; /** Something that rolls on through the city: where it is now. */ roll: { pos: V3 } | null; /** Seconds out of the picture. */ out: number; /** Middle of its moving parts. */ mid: V3 }
+interface Piece { id: string; at: V3; t: number; /** Seconds since it landed, -1 = still falling. */ down: number; cols: RAPIER.Collider[]; /** Something that rolls on through the city: where it is now. */ roll: { pos: V3 } | null; /** Middle of its moving parts. */ mid: V3; /** How long the fall takes. */ T: number; /** It has had its picture. */ had: boolean }
 
 export class Director {
   mode: 'off' | 'shot' | 'wreck' | 'orbit' = 'off'; /** Which way the picture looks, flat. */ yaw = 0;
-  /** What the stick is read against: the picture, except that a held stick keeps its meaning when the picture jumps. */ get hand(): number { return this.yaw + this.grip; } private grip = 0;
+  /** What the stick is read against: the picture, except that a held stick keeps its meaning when the picture jumps, and all of them while it shows something elsewhere. */ get hand(): number { return this.far ? this.kept : this.yaw + this.grip; } private grip = 0; private kept = 0;
   /** The picture has left the wreck, for something big that falls elsewhere. */ get away(): boolean { return !!this.far; }
-  /** The last look at everything before the bill. */ all = false;
+  /** The last look at everything before the bill. */ all = false; /** The last blast has gone off: nothing left to aim at, only to look at. */ private ending = false;
   private p = v3(); private look = v3(); private pitch = 0.34; private fov = 52; private free = 1; private trauma = 0; private t = 0; private snap = true;
   private shot: Shot | null = null; private shotT = 0; private around = v3(); /** The middle of the site. */ private heart = v3(); private o = v3(); private c = v3(); private d = v3(); private v = v3();
-  /** Something worth having in the picture: the next car that will hit. */ interest: V3 | null = null; /** Extra drama right after the first hit, 1 to 0. */ punch = 0;
-  private hot: Hot[] = []; private pieces: Piece[] = []; private far: Piece | null = null; private parts = new Map<string, RAPIER.Collider[]>(); private dots = new Dots(); private keys = Array.from({ length: 6 }, () => ({ x: 0, y: 0, z: 0, w: 0 }));
-  private rig = rig(); private want = rig(); private trial = rig(); private age = 0; private grown = 0; private back = 0; private blind = 0; /** Seconds during which most of the fresh damage lay outside the picture. */ private away_ = 0; /** How much better the place is that the picture is turning to. */ private gain = 0; private cutAge = 9; private steering = false;
+  /** Something worth having in the picture: the next car that will hit. */ interest: V3 | null = null; /** What the plan is about. */ aim: V3 | null = null; /** Extra drama right after the first hit, 1 to 0. */ punch = 0;
+  private hot: Hot[] = []; private pieces: Piece[] = []; private far: Piece | null = null; private parts = new Map<string, RAPIER.Collider[]>(); private dots = new Dots(); private keys = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, w: 0 }));
+  private rig = rig(); private want = rig(); private trial = rig(); private age = 0; private grown = 0; private back = 0; /** How far that step back goes. */ private step = BLAST; /** Seconds left of a quick turn. */ private rush = 0; /** Metres of free air over the wreck. */ private lid = 99; private hid = 0; private farT = 0; private blind = 0; /** Seconds during which most of the fresh damage lay outside the picture. */ private away_ = 0; /** How much better the place is that the picture is turning to. */ private gain = 0; private cutAge = 9; private steering = false;
   private goal = 0; private lift = 0; private i = 0; private base = 0; private top = -1e9; private topYaw = 0; private topLift = 0;
   /** Knows the things without colliders. */ readonly veil: Veil;
   constructor(private g: Game) {
@@ -47,9 +58,9 @@ export class Director {
     const hit = (k: number, at: V3) => { if (this.mode === 'off') return; const d = Math.hypot(at.x - this.p.x, at.z - this.p.z), f = clamp(1.25 - d / 70, 0, 1); this.trauma = Math.min(1, this.trauma + k * f); };
     g.events.on('explosion', (e) => hit(clamp(e.radius / 22, 0.25, 0.8), e.pos)); g.events.on('setPieceLanded', (e) => hit(1, e.pos)); g.events.on('wreck', (e) => hit(0.1 + 0.08 * e.force, e.pos)); g.events.on('impact', (e) => { const me = e.a.kind === 'player' || e.b?.kind === 'player'; if (e.speed > 6) hit((me ? 0.5 : 0.16) * clamp(e.speed / 26, 0, 1), e.point); });
   }
-  off(): void { if (this.mode === 'off') return; this.mode = 'off'; this.shot = this.far = null; this.trauma = 0; this.all = false; this.mirrors(0); this.pieces.length = this.hot.length = 0; if (this.g.playing) { this.g.camera.mode = 'chase'; this.g.camera.cut(); } }
-  /** From high up the wet road mirrors next to nothing, but the mirror costs a quarter of the draw calls: off above 18 m, on again below 15 m. */
-  private mirrors(up: number): void { const G = this.g.gfx as unknown as { quality?: string } | undefined, off = up > (this.dull ? 15 : 18); if (off || off !== this.dull) U.uReflOn.value = off || G?.quality === 'low' ? 0 : 1; this.dull = off; }
+  off(): void { if (this.mode === 'off') return; this.mode = 'off'; this.shot = this.far = null; this.trauma = 0; this.all = this.ending = false; this.mirrors(0); this.pieces.length = this.hot.length = 0; if (this.g.playing) { this.g.camera.mode = 'chase'; this.g.camera.cut(); } }
+  /** The mirror in the wet road costs a quarter of the draw calls: off from the first hit on (behind its flash) until somebody drives again. Before that off above 18 m, where it shows next to nothing, on again below 15 m. */
+  private mirrors(up: number): void { if (this.mode === 'wreck' || this.mode === 'orbit') up = 99; const G = this.g.gfx as unknown as { quality?: string } | undefined, off = up > (this.dull ? 15 : 18); if (off || off !== this.dull) U.uReflOn.value = off || G?.quality === 'low' ? 0 : 1; this.dull = off; }
   private dull = false;
   private cut(): void { this.snap = true; this.cutAge = 0; this.g.camera.cut(); }
   /** One move of the guide. */
@@ -57,8 +68,8 @@ export class Director {
   /** The first hit: from here on the show, starting from where the driver was looking. */
   follow(heart: V3): void {
     Object.assign(this.heart, heart);
-    const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode === 'wreck') return; this.yaw = this.goal = headingOf(f.x, f.z); this.pitch = 0.2; this.free = 1; this.fov = 58; this.extra = Math.max(0, P.def.half.z - 3) * 1.1; this.rig.d = NEAR + this.extra; this.rig.r = 0; this.rig.u = 1; this.lift = 0; this.i = 0;
-    this.mode = 'wreck'; this.punch = 1; this.all = false; this.far = null; this.hot.length = this.pieces.length = 0; this.age = this.grown = this.back = this.blind = this.away_ = this.gain = this.grip = 0; this.held = 0; this.g.camera.cut(); this.cutAge = 0; this.snap = false;
+    const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode === 'wreck') return; this.yaw = this.goal = headingOf(f.x, f.z); this.pitch = 0.2; this.free = 1; this.fov = 60; this.extra = Math.max(0, P.def.half.z - 3) * 1.1; this.rig.d = NEAR + this.extra; this.rig.r = 0; this.rig.u = 1; this.lift = 0; this.i = 0;
+    this.mode = 'wreck'; this.punch = 1; this.all = this.ending = false; this.far = this.duo = null; this.hot.length = this.pieces.length = 0; this.age = this.grown = this.back = this.blind = this.away_ = this.gain = this.grip = this.rush = this.hid = 0; this.held = 0; this.lid = 99; this.g.camera.cut(); this.cutAge = 0; this.snap = false;
   }
   /** The show is over: one wide look at all of it. */
   wide(centre: V3): void { if (this.mode !== 'wreck') return; const far = this.far; Object.assign(this.around, centre); this.all = true; this.far = null; this.back = 0; if (far) this.fresh(); }
@@ -72,18 +83,31 @@ export class Director {
   /** A set piece lets go: it stays in the picture until landed(), and a moment longer. */
   piece(id: string, at: V3): void {
     if (this.mode !== 'wreck' || this.pieces.some((q) => q.id === id)) return; const F = this.g.physics; let cols = this.parts.get(id); if (!cols) { cols = []; F.world.forEachCollider((c) => { const r = F.ref(c.handle); if (r?.kind === 'setpiece' && r.id === id) cols!.push(c); }); this.parts.set(id, cols); }
-    const q: Piece = { id, at: { ...at }, t: 0, down: -1, cols, roll: null, out: 0, mid: { ...at } }, P = this.g.vehicles.player.pos; const s = (this.g.setpieces as unknown as { find?(id: string): { state?: { pos?: V3; s?: number } } | undefined }).find?.(id)?.state; if (s?.pos && s.s !== undefined) q.roll = (this.g.setpieces as unknown as { find(id: string): { state: { pos: V3 } } }).find(id).state; this.pieces.push(q); if (Math.hypot(at.x - P.x, at.z - P.z) > APART && !this.all) this.leave(q);
+    const q: Piece = { id, at: { ...at }, t: 0, down: -1, cols, roll: null, mid: { x: at.x, y: at.y + 20, z: at.z }, T: FALLS[kindOf(id)] ?? 3, had: false }, s = (this.g.setpieces as unknown as { find?(id: string): { state?: { pos?: V3; s?: number } } | undefined }).find?.(id)?.state; if (s?.pos && s.s !== undefined) q.roll = (this.g.setpieces as unknown as { find(id: string): { state: { pos: V3 } } }).find(id).state; this.pieces.push(q); if (!this.all && !this.far) this.swing(q);
   }
-  landed(id: string, at: V3): void { const q = this.pieces.find((x) => x.id === id); if (!q) return; q.down = 0; Object.assign(q.at, at); }
+  landed(id: string, at: V3): void { const q = this.pieces.find((x) => x.id === id); if (!q) return; q.down = 0; Object.assign(q.at, at); if (this.mode === 'wreck' && !this.far && !this.all && !q.had && !this.shows(q)) this.leave(q); }
   /** A wheel that rolls through half the city is not waited for: it counts as down when it has been seen rolling for a while. */
-  overdue(): { id: string; at: V3 } | null { for (const q of this.pieces) if (q.roll && q.down < 0 && q.t > 3) return q; return null; }
+  overdue(): { id: string; at: V3 } | null { for (const q of this.pieces) if (q.roll && q.down < 0 && q.t > (this.far === q ? 1.1 : 3)) return q; return null; }
   /** Is a set piece still coming down? */
   get falling(): boolean { return this.pieces.some((q) => q.down < 0); }
-  private leave(q: Piece | null): void { this.far = q; this.fresh(); }
+  /** The set piece that falls or rolls behind the wreck, in one picture with it. */ private duo: Piece | null = null;
+  /** Turn round so that it falls behind the wreck, if there is a place that shows both. */
+  private swing(q: Piece): void {
+    const o = this.home(1); if (Math.hypot(q.at.x - o.x, q.at.z - o.z) > 72) return; const goal = this.goal, lift = this.lift, was = this.duo; this.duo = q; this.gather(o); this.i = 0; this.sweep(true); const c = this.trial, y = this.goal, l = this.lift; fit(o, this.dots, y, this.tilt(this.rig.d, l), this.tan, this.aspect, this.least, this.most, c); this.sit(c);
+    const pit = this.tilt(c.d, l), p = { ...place(o, y, pit, c, this.c) }, M = this.g.vehicles.player.pos; if (this.sees(p, M.x, M.y + 1, M.z) && this.spots(q).every((t) => inside(o, y, pit, c, this.tan, this.aspect, t.x, t.y, t.z) && this.sees(p, t.x, t.y, t.z))) this.rush = 1.2; else { this.duo = was; this.goal = goal; this.lift = lift; }
+  }
+  /** Where to look for a set piece: the place where it comes down, or the hub of a wheel. */
+  private spots(q: Piece): V3[] { const r = q.roll?.pos; return [r ? { x: r.x, y: r.y, z: r.z } : { x: q.at.x, y: q.at.y + 3, z: q.at.z }]; }
+  /** Is it in the picture now, and nothing in front of it? */
+  private shows(q: Piece): boolean { return this.spots(q).every((t) => inside(this.was, this.yaw, this.pitch, this.rig, this.tan, this.aspect, t.x, t.y, t.z) && this.sees(this.p, t.x, t.y, t.z) > 0); }
+  /** Cut to a set piece, or (null) back to the wreck. */
+  private leave(q: Piece | null): void { const was = this.hand; this.farT = 0; this.duo = null; if (q) q.had = true; if (this.far) this.yaw = this.goal = was; this.far = q; this.kept = was; this.fresh(); if (!q) this.grip = this.steering ? wrapPi(was - this.yaw) : 0; }
   /** Cut to the best place there is for what the picture belongs to now. */
-  private fresh(): void { this.i = 0; this.rig.d = 40; this.gather(this.home(1)); this.sweep(true); this.yaw = this.goal; this.cut(); }
-  /** Step back quickly, to see everything fly. */
-  recoil(): void { this.punch = 0; this.back = 1.5; }
+  private fresh(): void { this.i = this.rush = 0; this.rig.d = this.far || this.all ? 40 : CLOSE; this.gather(this.home(1)); this.sweep(true); this.yaw = this.goal; this.cut(); }
+  /** Step back quickly, to see everything fly. big = the player's own BOOM: that is seen, whatever the picture shows. */
+  recoil(big = true): void { this.punch = 0; if (big) { this.back = 1.5; this.step = BLAST; if (this.far) { this.leave(null); this.snap = true; } } else if (this.back <= 0) { this.back = 0.9; this.step = PUFF; } }
+  /** The last blast: from here on the picture only opens. */
+  finale(): void { this.recoil(); this.ending = true; }
 
   private q = v3();
   /** Share of the picture that something near stands in front of, 0..1: a few rays of L metres all over it; streets and squares do not count, roofs do. One ray to the middle does not see the edge of a house or a sign. */
@@ -104,33 +128,42 @@ export class Director {
   }
   private gather(o: V3): void {
     const me = this.g.vehicles.player, near = smooth(0.5, 2.6, this.age), M = me.pos, lean = this.falling ? 0.45 : 1; /* while something big falls, everything else counts less */ this.dots.clear(); for (const k of this.keys) k.w = 0;
-    for (const q of this.pieces) { const w = q.down < 0 ? 1 : this.all ? 0.8 : clamp(1.9 - q.down / 1.1, 0, 1); if (!w || (this.far && q !== this.far)) continue; if (q.roll) { q.at.x = q.roll.pos.x; q.at.z = q.roll.pos.z; for (const s of [-13, 13]) this.put(o, q.at.x + s, q.at.y + 13, q.at.z + s, w, 1, APART); } this.put(o, q.at.x, q.at.y + 2, q.at.z, w, 2, APART); if (q.down < 0) { this.sum.x = this.sum.z = this.sumN = 0; for (const c of q.cols) this.ends(o, c, q.at.y); if (this.sumN) { q.mid.x = this.sum.x / this.sumN; q.mid.z = this.sum.z / this.sumN; } } }
+    for (const q of this.pieces) { const w = q.down < 0 || this.far ? 1 : this.all ? 0.8 : clamp(1.9 - q.down / 1.1, 0, 1); if (!w || (this.far && q !== this.far)) continue; if (q.roll) { q.at.x = q.roll.pos.x; q.at.z = q.roll.pos.z; for (const s of [-13, 13]) this.put(o, q.at.x + s, q.roll.pos.y - 8, q.at.z + s, w, 1.5, APART); q.mid.y = q.roll.pos.y; } this.put(o, q.at.x, q.at.y + 2, q.at.z, w, 2, APART); if (q.down < 0 && !q.roll) { this.sum.x = this.sum.y = this.sum.z = this.sumN = 0; for (const c of q.cols) this.ends(o, c, q.at.y); if (this.sumN) { q.mid.x = this.sum.x / this.sumN; q.mid.y = this.sum.y / this.sumN; q.mid.z = this.sum.z / this.sumN; } } }
     for (const h of this.hot) this.put(o, h.x, h.y + 1, h.z, clamp(1.9 - h.t / 1.4, 0, 1) * clamp(h.w * 3, 0, 1), 0.5 + h.w * 0.3);
-    let n = 0; for (const v of this.g.vehicles.list) if (v.wrecked && v !== me) { const d = Math.hypot(v.pos.x - o.x, v.pos.z - o.z); if (d < 40) n++; if (this.all) { this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, clamp(2 - d / 26, 0, 1), d < 30 ? 0.6 : 0); } else this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.5 * near * lean * clamp(1.6 - d / 32, 0, 1)); } else if (v.kind === 'traffic' && !this.all) this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.45 * near * lean * clamp(1.7 - Math.min(Math.hypot(v.pos.x - o.x, v.pos.z - o.z) / 20, Math.hypot(v.pos.x - this.heart.x, v.pos.z - this.heart.z) / 24), 0, 1)); this.grown = n;
-    if (this.all) { if (Math.hypot(M.x - o.x, M.z - o.z) < 52) this.put(o, M.x, M.y + 1, M.z, 1, 1); return; } if (this.far) return;
-    const i = this.interest; if (i) this.put(o, i.x, i.y + 1, i.z, 0.75 * near, 0.6); this.put(o, M.x + me.vel.x * 0.45, M.y + 1, M.z + me.vel.z * 0.45, 0.8);
+    let n = 0; for (const v of this.g.vehicles.list) if (v.wrecked && v !== me) { const d = Math.hypot(v.pos.x - o.x, v.pos.z - o.z); if (d < 40) n++; if (this.all) { this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, clamp(2 - d / 26, 0, 1), d < 30 ? 0.6 : 0); } else this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.5 * near * lean * clamp(1.6 - d / 32, 0, 1)); } else if (v.kind === 'traffic' && !this.all) this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.45 * near * lean * clamp(1.7 - Math.min(Math.hypot(v.pos.x - o.x, v.pos.z - o.z) / 20, Math.hypot(v.pos.x - this.heart.x, v.pos.z - this.heart.z) / 24), 0, 1), Math.hypot(v.pos.x - o.x, v.pos.z - o.z) < 36 ? 0.5 : 0); this.grown = n;
+    if (this.all) { if (Math.hypot(M.x - o.x, M.z - o.z) < 52) this.put(o, M.x, M.y + 1, M.z, 1, 1); return; } if (this.far) { if (Math.hypot(M.x - o.x, M.z - o.z) < 44) this.put(o, M.x, M.y + 1, M.z, 0.8, 0.8); return; }
+    const i = this.interest, a = this.aim; if (i) this.put(o, i.x, i.y + 1, i.z, 0.75 * near, 0.7); if (a) this.put(o, a.x, a.y, a.z, 0.8 * near * lean, 0.9); this.put(o, M.x + me.vel.x * 0.45, M.y + 1, M.z + me.vel.z * 0.45, 0.8);
   }
   private sum = v3(); private sumN = 0;
   /** Both ends of a falling beam, or the middle of anything else. Tall things count up to a third of a house: their feet matter more than their tops. */
   private ends(o: V3, c: RAPIER.Collider, floor: number): void {
-    const b = c.parent(); if (!c.isEnabled() || (b && !b.isEnabled())) return; const p = c.translation(); if (b && !b.isFixed()) { this.sum.x += p.x; this.sum.z += p.z; this.sumN++; } const h = (c.shape as { halfExtents?: V3 }).halfExtents, top = floor + 15; if (!h || Math.max(h.x, h.y, h.z) < 4) { this.put(o, p.x, Math.min(top, p.y), p.z, 1, 0, APART); return; }
+    const b = c.parent(); if (!c.isEnabled() || (b && !b.isEnabled())) return; const p = c.translation(); if (b && !b.isFixed()) { this.sum.x += p.x; this.sum.y += p.y; this.sum.z += p.z; this.sumN++; } const h = (c.shape as { halfExtents?: V3 }).halfExtents, top = floor + 15; if (!h || Math.max(h.x, h.y, h.z) < 4) { this.put(o, p.x, Math.min(top, p.y), p.z, 1, 0, APART); return; }
     const q = this.q; q.x = q.y = q.z = 0; if (h.x > h.y && h.x > h.z) q.x = h.x; else if (h.y > h.z) q.y = h.y; else q.z = h.z; rotate(this.v, c.rotation(), q); for (const s of [-0.9, 0.9]) this.put(o, p.x + this.v.x * s, clamp(p.y + this.v.y * s, floor, top), p.z + this.v.z * s, 1, 0.8, APART);
   }
   private get tan(): number { return Math.tan((this.fov * this.squash * Math.PI) / 360); } private get aspect(): number { return (this.g.gfx.camera as PerspectiveCamera).aspect || 2; } private get squash(): number { return this.aspect > 1.9 ? 0.94 : 1; }
+  /** The player steers and nothing else is going on: stay near. */ private get tight(): boolean { return !this.far && !this.all && !this.ending && this.back <= 0; }
   /** The shortest distance that is allowed now: it grows with the seconds and with the wrecks. */
-  private get least(): number { return this.all ? 36 : this.far ? 26 : Math.max(this.back > 0 ? 34 : 0, NEAR + this.extra + 7.5 * smooth(0.1, 1.6, this.age) + Math.min(15, this.grown * 0.6)); }
-  private get most(): number { return this.all ? WIDE : this.far || this.falling ? FALL : FAR; }
-  /** Looking down a little more from farther away. */
-  private tilt(d: number, lift: number): number { return lift < 0 || this.under ? LOW : Math.min(1.25, 0.24 + 0.32 * smooth(7, 38, d) + (this.all ? 0.05 : 0) + lift); }
+  private get least(): number { return this.all ? 36 : this.far ? 24 : this.ending ? 34 : this.back > 0 ? this.step - 4 : Math.min(CLOSE, NEAR + 5.5 * smooth(0.1, 1.6, this.age) + Math.min(2.5, this.grown * 0.2)) + this.extra; }
+  private get most(): number { return this.all ? WIDE : this.far ? FALL : this.ending ? FAR : (this.back > 0 ? this.step : CLOSE) + this.extra; }
+  /** Looking down a little more from farther away, but never from above the roof that the wreck lies under. */
+  private tilt(d: number, lift: number): number { const t = lift < 0 || this.under ? LOW : Math.min(1.25, 0.27 + 0.31 * smooth(7, 36, d) + (this.all ? 0.05 : 0) + lift); if (this.all || this.far) return t; const roof = this.lid > 30 ? 9 : Math.asin(clamp((this.lid - 2.2) / d, 0.12, 1)); return Math.min(t, roof, this.up(d)); }
+  /** With a set piece behind the wreck: how far down the picture may look so that the falling thing is still below the bill. Below zero it looks up. */
+  private up(d: number): number { const q = this.duo; if (!q) return 9; const o = this.o; return clamp(Math.atan(0.5 * this.tan) - Math.atan2(q.mid.y - o.y - 3, Math.hypot(q.mid.x - o.x, q.mid.z - o.z) + d), -0.2, 9); }
+  /** Metres of free air over the wreck: a canopy, a deck, the rails. */
+  private roof(o: V3): number { const d = this.d; d.x = d.z = 0; d.y = 1; const h = this.g.physics.ray(o, d, 16, Layer.WORLD), v = this.veil.ray(o, 0, 1, 0, 16), l = Math.min(h ? h.dist : 99, v >= 0 ? v : 99); return l > 2.4 ? l : 99; }
 
   // ---------------------------------------------------------------- where to stand
   private line(a: V3, x: number, y: number, z: number, short: number, layers: number): number { const d = this.d; d.x = x - a.x; d.y = y - a.y; d.z = z - a.z; const l = Math.hypot(d.x, d.y, d.z); if (l < short + 0.5) return 0; d.x /= l; d.y /= l; d.z /= l; const h = this.g.physics.ray(a, d, l - short, layers); return h ? l - h.dist : 0; }
   /** Can this place see that one? 1 = yes, 0.5 = past something that is only there for a while, 0 = no. */
   private sees(c: V3, x: number, y: number, z: number): number { if (this.line(c, x, y, z, 2.2, Layer.WORLD)) return 0; const l = Math.hypot(x - c.x, y - c.y, z - c.z); if (l > 4 && this.veil.ray(c, (x - c.x) / l, (y - c.y) / l, (z - c.z) / l, l - 2.6) >= 0) return 0; return this.line(c, x, y, z, 2.6, Layer.SETPIECE) ? 0.5 : 1; }
+  /** Does another car stand between the lens and the wreck? */
+  private behind(c: V3, M: V3): boolean { const d = this.d; d.x = M.x - c.x; d.y = M.y + 0.8 - c.y; d.z = M.z - c.z; const l = Math.hypot(d.x, d.y, d.z); if (l < 4) return false; d.x /= l; d.y /= l; d.z /= l; return !!this.g.physics.ray(c, d, l - 1.6, Layer.VEHICLE, this.g.vehicles.player.body); }
+  /** Where the wreck may be in the picture: while the player steers in the middle and a little below it, with what lies ahead above it; clear of thumbs and bill. */
+  private sit(q: Rig): void { const t = this.tight; seat(q, this.tan, this.aspect, t ? 0.42 : 0.6, t ? (this.duo ? -0.62 : -0.5) : -0.6, t ? -0.08 : 0.3); }
   /** How good a place is. 5.5 = close, sees the wreck and everything that matters, hardly any turn. */
   private view(o: V3, yaw: number, lift: number): number {
     const d0 = this.rig.d, q = fit(o, this.dots, yaw, this.tilt(d0, lift), this.tan, this.aspect, this.least, this.most, this.trial), c = place(o, yaw, this.tilt(q.d, lift), q, this.c), M = this.g.vehicles.player.pos, out = this.far || (this.all && Math.hypot(M.x - o.x, M.z - o.z) > 52);
-    let s = 0, me = 1; if (!this.under && c.y < this.g.world.groundY(c.x, c.z) + 1.4 && c.y > this.g.world.groundY(c.x, c.z) - 6) s -= 2; if (this.veil.inside(c)) s -= 3; if (!out) { me = this.sees(c, M.x, M.y + 1, M.z); s += 3.6 * me; } else s += 3.6;
+    let s = 0, me = 1; if (!this.under && c.y < this.g.world.groundY(c.x, c.z) + 1.4 && c.y > this.g.world.groundY(c.x, c.z) - 6) s -= 2; if (this.veil.inside(c)) s -= 3; if (!out) { me = this.sees(c, M.x, M.y + 1, M.z); s += 3.6 * me; if (me && q.d < 26 && this.behind(c, M)) s -= 1.4; } else s += 3.6;
     let w = 0, k = 0; for (const e of this.keys) if (e.w > 0.05) { w += e.w; k += e.w * (me && inside(o, yaw, this.tilt(d0, lift), q, this.tan, this.aspect, e.x, e.y, e.z) ? this.sees(c, e.x, e.y + 0.6, e.z) : 0); } s += 2.5 * (w ? k / w : 1); if (me) s -= this.cover(c, yaw, this.tilt(q.d, lift), clamp(q.d * 0.72, 5, 38)) * 3.6; for (const v of this.g.vehicles.list) if (Math.abs(v.pos.x - c.x) < 9 && Math.abs(v.pos.z - c.z) < 9 && Math.abs(v.pos.y - c.y) < 9) s -= 0.8;
     return s - q.d / 40 - Math.abs(wrapPi(yaw - this.yaw)) * (this.steering ? 0.5 : 0.24) - (lift < 0 ? 0.9 : lift * 1.1);
   }
@@ -148,7 +181,7 @@ export class Director {
     if (this.mode === 'shot' && this.shot) {
       const s = this.shot; this.shotT = Math.min(1, this.shotT + realDt / s.seconds); const k = ease(clamp(this.shotT * 0.9 + 0.05, 0, 1)), L = s.lookTo ?? s.look, y = (a: At & { y: number }) => a.y;
       this.p.x = lerp(s.from.x, s.to.x, k); this.p.y = lerp(y(s.from), y(s.to), k); this.p.z = lerp(s.from.z, s.to.z, k); this.look.x = lerp(s.look.x, L.x, k); this.look.y = lerp(s.look.y, L.y, k); this.look.z = lerp(s.look.z, L.z, k); fov = 46; this.fov = fov; roll = Math.sin(this.shotT * 3) * 0.012;
-    } else { this.show(cdt, dt, realDt, alpha, steering, snap); fov = this.mode === 'orbit' ? 48 : 52 + this.punch * 8; }
+    } else { this.show(cdt, dt, realDt, alpha, steering, snap); fov = this.mode === 'orbit' ? 48 : this.tight ? 58 + this.punch * 4 : 52; }
     this.fov = snap ? fov : damp(this.fov, fov, 4, realDt);
     // out of the ground
     const gy = this.g.world.groundY(this.p.x, this.p.z); if (!this.under && this.p.y < gy + 0.9 && this.p.y > gy - 5) this.p.y = gy + 0.9;
@@ -158,33 +191,36 @@ export class Director {
     const f = this.fov * (cam.aspect > 1.9 ? 0.94 : 1); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
   }
   private show(cdt: number, dt: number, realDt: number, alpha: number, steering: boolean, snap: boolean): void {
-    this.steering = steering; this.age += realDt; this.cutAge += realDt; this.punch = Math.max(0, this.punch - realDt * 0.8); this.back = Math.max(0, this.back - realDt); if (!steering) this.grip = 0;
+    this.steering = steering; this.age += realDt; this.cutAge += realDt; this.punch = Math.max(0, this.punch - realDt * 0.8); this.back = Math.max(0, this.back - realDt); this.rush = Math.max(0, this.rush - realDt); if (!steering) this.grip = 0;
     for (let i = this.hot.length - 1; i >= 0; i--) if ((this.hot[i].t += cdt) > 2.7) this.hot.splice(i, 1);
-    for (let i = this.pieces.length - 1; i >= 0; i--) { const q = this.pieces[i]; q.t += dt; if (q.down >= 0) q.down += dt; else if (q.t > 6) q.down = 0; q.out = q.down < 0 && q.t > 0.4 && !this.far && !this.all && !inside(this.was, this.yaw, this.pitch, this.rig, this.tan * 0.9, this.aspect, (q.roll ? q.at : q.mid).x, q.at.y + 4, (q.roll ? q.at : q.mid).z) ? q.out + realDt : 0; if (q.down > 2.2 && !this.all) this.pieces.splice(i, 1); }
-    const F = this.far; if (F && (F.down > 0.7 || !this.pieces.includes(F))) { this.leave(null); snap = true; this.snap = false; }
-    else if (!F) for (const q of this.pieces) if (q.out > 0.5) { this.leave(q); snap = true; this.snap = false; break; }
+    for (let i = this.pieces.length - 1; i >= 0; i--) { const q = this.pieces[i]; q.t += dt; if (q.down >= 0) q.down += realDt; else if (q.t > q.T + 2.5) q.down = 0; if (q === this.duo && (q.down > LINGER + 0.4 || this.all || this.ending)) this.duo = null; if (q.down > 2.2 && !this.all) this.pieces.splice(i, 1); }
+    const F = this.far; this.farT += realDt; if (F && (F.down > LINGER || this.farT > LEAD + LINGER + 0.5 || !this.pieces.includes(F))) { this.leave(null); snap = true; this.snap = false; }
+    else if (!F && !this.all) for (const q of this.pieces) if (q.down < 0 && !q.had && (q.roll ? this.duo !== q && q.t > 0.15 : q.T - q.t < LEAD * Math.max(0.35, this.g.time.scale) && !this.shows(q))) { this.leave(q); snap = true; this.snap = false; break; }
     // the picture may change hands (the wreck, the middle of it all): the camera itself does not jump
     const o = this.home(alpha), h = this.was; if (!snap && this.held !== this.kind) { const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch), x = h.x - o.x, y = h.y - o.y, z = h.z - o.z, q = this.rig; q.r += x * cy - z * sy; q.u += -x * sy * sp + y * cp - z * cy * sp; q.d -= -x * sy * cp - y * sp - z * cy * cp; } this.held = this.kind; Object.assign(h, o);
-    this.under = !this.far && !this.all && o.y - 1 < this.g.world.groundY(o.x, o.z) - 1; this.gather(o); if (this.age > 0.35) this.sweep(); if (this.all) this.turn(o, realDt);
+    this.under = !this.far && !this.all && o.y - 1 < this.g.world.groundY(o.x, o.z) - 1; { const l = this.far || this.all ? 99 : this.roof(o); this.lid = l < this.lid ? l : Math.min(l, this.lid + 9 * realDt); } this.gather(o); if (this.age > 0.35) this.sweep(); if (this.all) this.turn(o, realDt);
     // turn, gently; a hidden wreck is a reason to hurry, or to cut
     let e = wrapPi(this.goal - this.yaw), rate = (steering ? 0.4 : 0.6) + clamp(this.gain - 0.6, 0, 1.4) * (steering ? 0.2 : 0.4); if (this.blind > 0.08) rate = 1.9; if (this.punch > 0.55) rate = 0;
-    if (snap) { this.yaw = this.goal; e = 0; } this.yaw = wrapPi(this.yaw + clamp(e * 1.8, -rate, rate) * cdt);
+    if (snap) { this.yaw = this.goal; e = 0; } if (this.rush > 0) { const dy = clamp(e * 5, -3.4, 3.4) * realDt; this.yaw = wrapPi(this.yaw + dy); if (steering) this.grip -= dy; } else this.yaw = wrapPi(this.yaw + clamp(e * 1.8, -rate, rate) * cdt);
     const tan = this.tan, W = this.want, R = this.rig, pitch = this.tilt(R.d, this.lift); fit(o, this.dots, this.yaw, this.pitch, tan, this.aspect, this.least, this.most, W); if (this.all) W.d = Math.min(WIDE + 8, Math.max(W.d, R.d + 1.5)); // the last look only ever opens
     if (snap) { Object.assign(R, W); this.pitch = this.tilt(W.d, this.lift); this.free = 1; } else {
-      this.pitch = damp(this.pitch, pitch, this.blind > 0.08 ? 6 : 2.2, cdt); const out = W.d > R.d, k = 1 - Math.exp(-(out ? (this.back > 0.6 ? 5 : this.all ? 1.7 : 2.3) : 0.7) * cdt), m = 1 - Math.exp(-2.6 * cdt); R.d += (W.d - R.d) * k; R.r += (W.r - R.r) * m; R.u += (W.u - R.u) * m;
+      this.pitch = damp(this.pitch, pitch, this.blind > 0.08 ? 6 : 2.2, cdt); const out = W.d > R.d, k = 1 - Math.exp(-(out ? (this.back > 0.3 ? 5 : this.all ? 1.7 : 2.3) : 1.7) * cdt), m = 1 - Math.exp(-2.6 * cdt); R.d += (W.d - R.d) * k; R.r += (W.r - R.r) * m; R.u += (W.u - R.u) * m;
     }
-    if (!this.far && !this.all) hold(R, tan, this.aspect); place(o, this.yaw, this.pitch, R, this.p);
-    // something right in front of the lens: come forward past it at once, go back slowly. A roof or a sign farther off may hide the wreck for a moment, the arrow over it does not go away
-    const p = this.p, L = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) || 1, shut = this.veil.inside(p) || this.cover(p, this.yaw, this.pitch, 9) >= 0.45; let wall = 1; if (shut || this.free < 0.99) { const back = this.line(o, p.x, p.y, p.z, -0.8, Layer.WORLD); if (back) wall = clamp((L - back - 1) / L, Math.min(1, 5.5 / L), 1); else if (shut) wall = Math.min(1, Math.max(0.6, 8 / L)); }
+    if (!this.far && !this.all) this.sit(R); place(o, this.yaw, this.pitch, R, this.p);
+    // something right in front of the lens, or a wall, a roof or a sign between it and the wreck: come forward past it at once, go back slowly
+    const p = this.p, L = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) || 1, own = !this.far && !this.all, shut = this.veil.inside(p) || this.cover(p, this.yaw, this.pitch, 9) >= 0.45; this.hid = own && !this.sees(p, o.x, o.y, o.z) ? this.hid + realDt : 0;
+    let wall = 1; if (shut || this.hid > 0.1 || this.free < 0.99) { const free = own ? this.open(o, p, L) : L - this.line(o, p.x, p.y, p.z, -0.8, Layer.WORLD); if (free < L) wall = clamp((free - 1) / L, Math.min(1, 6 / L), 1); else if (shut) wall = Math.min(1, Math.max(0.6, 8 / L)); }
     this.free = snap || wall < this.free ? wall : damp(this.free, wall, 1.6, realDt); const k = Math.min(this.free, wall); if (k < 1) { p.x = o.x + (p.x - o.x) * k; p.y = o.y + (p.y - o.y) * k; p.z = o.z + (p.z - o.z) * k; }
     const cp = Math.cos(this.pitch); this.look.x = p.x - Math.sin(this.yaw) * cp * 10; this.look.y = p.y - Math.sin(this.pitch) * 10; this.look.z = p.z - Math.cos(this.yaw) * cp * 10;
     // still nothing to see? Then somewhere else, at once, if there is such a place
-    const lost = this.age < 0.6 ? 0 : k * L < Math.min(11, L * 0.7) ? (this.all ? 1 : 2) : !this.far && !this.all && !this.sees(p, o.x, o.y, o.z) ? 1 : 0; if (lost && !this.blind) this.i = 0; this.blind = lost ? this.blind + realDt * lost : Math.max(0, this.blind - realDt * 2);
+    const lost = this.age < 0.6 ? 0 : k * L < Math.min(this.tight ? 7 : 11, L * 0.7) ? (this.all ? 1 : 2) : !this.far && !this.all && !this.sees(p, o.x, o.y, o.z) ? 1 : 0; if (lost && !this.blind) this.i = 0; this.blind = lost ? this.blind + realDt * lost : Math.max(0, this.blind - realDt * 2);
     // dear things break behind the camera: turn round with a cut, not with a long swing
     let miss = 0, have = 0; for (const x of this.hot) if (x.t < 1.8) { if (inside(o, this.yaw, this.pitch, R, tan, this.aspect, x.x, x.y + 1, x.z)) have += x.w; else miss += x.w; } this.away_ = !this.far && !this.all && miss > have * 1.4 + (steering ? 3 : 1.5) ? this.away_ + realDt : 0;
     if (this.away_ > 0.3 && this.cutAge > 2.4) { this.away_ = 0; const goal = this.goal, lift = this.lift, now = this.view(o, this.yaw, lift); this.i = 0; this.sweep(true); if (this.top < now + 1 || Math.abs(wrapPi(this.goal - this.yaw)) < 0.6) { this.goal = goal; this.lift = lift; } else { if (steering) this.grip = wrapPi(this.hand - this.goal); this.yaw = this.goal; this.cut(); return; } }
     if (this.blind > 0.3 && this.cutAge > (lost > 1 ? 1.2 : 2.4)) { this.blind = 0; const goal = this.goal, lift = this.lift; this.i = 0; this.sweep(true); if (this.top < this.view(o, this.yaw, lift) + 0.3 && lost < 2) { this.goal = goal; this.lift = lift; } else if (Math.abs(wrapPi(this.goal - this.yaw)) > 0.4 || k < 0.7) { if (steering) this.grip = wrapPi(this.hand - this.goal); this.yaw = this.goal; this.cut(); } }
   }
+  /** Metres from the wreck towards the camera until the first thing that hides it. */
+  private open(o: V3, p: V3, L: number): number { const d = this.d; d.x = (p.x - o.x) / L; d.y = (p.y - o.y) / L; d.z = (p.z - o.z) / L; const h = this.g.physics.ray(o, d, L + 0.8, Layer.WORLD); let v = -1; if (this.veil.ready) { const q = this.q; q.x = o.x + d.x * 2; q.y = o.y + d.y * 2; q.z = o.z + d.z * 2; v = this.veil.ray(q, d.x, d.y, d.z, L - 1.4); if (v >= 0) v += 2; } return Math.min(h ? h.dist : 1e9, v >= 0 ? v : 1e9); }
   /** The slow turn at the end, away from walls: it goes the other way when the next few metres are not free, and stops between two of them. */
   private turn(o: V3, realDt: number): void {
     if ((this.probe -= realDt) <= 0) { this.probe = 0.25; const free = (s: number): boolean => { const y = this.yaw + s * 0.3, c = place(o, y, this.pitch, this.rig, this.c); return !this.veil.inside(c) && !this.line(o, c.x, c.y, c.z, -1.5, Layer.WORLD) && this.cover(c, y, this.pitch, 10) < 0.3; }; if (!this.spin || !free(this.spin)) { const other = this.spin ? -this.spin : 1; this.spin = free(other) ? other : this.spin ? 0 : free(-other) ? -other : 0; } }
