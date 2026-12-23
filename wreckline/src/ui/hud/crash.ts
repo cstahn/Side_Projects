@@ -100,7 +100,7 @@ export class CrashHud {
   }
   /** The arrow over the wreck. It steps aside when the wreck is large enough to be seen, and while the picture shows something elsewhere. */
   private find(W: number, H: number, u: number): void {
-    project(this.g, this.g.vehicles.player.pos, W, H, 1.9); const x = Math.min(W - 40 * u, Math.max(40 * u, scr.x)), y = Math.min(H * 0.86, Math.max(118 * u, scr.y)); this.meOn.set(!scr.behind && scr.depth > 13 && scr.x > -20 && scr.x < W + 20 && scr.y > -20 && scr.y < H + 20 && !this.g.modes.view.crash!.last); const k = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (k !== this.meAt) { this.meAt = k; this.me.style.transform = k; }
+    project(this.g, this.g.vehicles.player.pos, W, H, 1.9); const x = Math.min(W - 40 * u, Math.max(40 * u, scr.x)), y = Math.min(H * 0.86, Math.max(140 * u, scr.y)); this.meOn.set(!scr.behind && scr.depth > 13 && scr.x > -20 && scr.x < W + 20 && scr.y > -20 && scr.y < H + 20 && !this.g.modes.view.crash!.last); const k = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (k !== this.meAt) { this.meAt = k; this.me.style.transform = k; }
   }
   private planSync(C: CrashView): void { for (let i = 0; i < 4; i++) { const s = this.steps[i], q = C.plan[i]; s.on.set(!!q); if (!q) continue; if (!q.done || s.name !== q.text) s.b.set(`+$${short(q.bonus)} +x${lastOpen(C.plan) === i ? 2 : 1}`); s.name = q.text; s.t.set(q.text); s.now.set(q.now && !q.done); if (s.done.set(q.done) && q.done) punch(s.root, 1.12, 300); } }
   private run(C: CrashView, dt: number): void {
