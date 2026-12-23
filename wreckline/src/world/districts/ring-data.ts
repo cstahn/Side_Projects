@@ -25,7 +25,7 @@ export const ringData: DistrictData = {
       { label: 'HARD SHOULDER RAMP', note: 'for emergencies only', at: { ...at(R, 188, 19.1), y: 4 }, kind: 'props' },
       { label: 'THE QUEUE', note: 'nobody is moving', at: { ...at(R, 247, 7.2), y: 4 }, kind: 'pods', ref: 'sedan' },
       { label: 'BUS, OUT OF SERVICE', note: 'soon even more so', at: { ...at(R, 262, 3), y: 6 }, kind: 'heavy', ref: 'bus' },
-      { label: 'TANKER: goes boom', note: '$600,000', at: { ...at(R, 276, 11.4), y: 6 }, kind: 'explosive', ref: 'tanker' },
+      { label: 'TANKER: goes boom', note: '$3,000,000', at: { ...at(R, 276, 11.4), y: 6 }, kind: 'explosive', ref: 'tanker' },
       { label: 'SECOND TANKER', note: 'they come in pairs', at: { ...at(R, 268, -7.2), y: 6 }, kind: 'explosive', ref: 'tanker' },
       { label: 'ONCOMING: 4 LANES', note: 'the gap is on purpose', at: { ...at(R, 240, -8), y: 4 }, kind: 'pods' },
     ],

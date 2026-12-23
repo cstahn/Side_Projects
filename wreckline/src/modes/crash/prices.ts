@@ -2,16 +2,16 @@
  * What everything costs, and how Crash Mode is tuned. Dollars, metres, seconds. The how-to for sites (docs/CRASH-SITES) quotes these.
  * One price per thing: what a label says is what the bill pays when the player breaks it (tests/crash-rules.test.ts compares them). Then comes the multiplier.
  */
-export const PRICE: Record<string, number> = { hatch: 170_000, sedan: 220_000, taxi: 250_000, van: 350_000, boxtruck: 600_000, bus: 1_100_000, mixer: 1_800_000, tanker: 2_400_000 };
+export const PRICE: Record<string, number> = { hatch: 200_000, sedan: 260_000, taxi: 300_000, van: 420_000, boxtruck: 750_000, bus: 1_400_000, mixer: 2_200_000, tanker: 3_000_000 };
 export const BILL = {
-  /** Share of the price for what broke without the player: cars that join in by themselves, the fire at the end. Waiting must not pay. */ luck: 0.07,
+  /** Share of the price for what broke without the player: cars that join in by themselves, the fire at the end. Waiting must not pay. */ luck: 0.055,
   /** A pane or a piece of street furniture costs this many dollars per point it is worth on the road; panes always the same, furniture more when it is hit hard. */ prop: 150,
-  /** Per m/s of any bump. */ paint: 1_350, blast: 90_000, piece: 3_750_000, cash: 150_000, /** Share for a set piece that came down by itself, in the fire at the end. */ fluke: 0.14,
+  /** Per m/s of any bump. */ paint: 1_350, blast: 90_000, piece: 4_500_000, cash: 150_000, /** Share for a set piece that came down by itself, in the fire at the end. */ fluke: 0.11,
   /** Every blast you set off yourself raises the multiplier by this (the last one, that goes off by itself, does not). */ boomMult: 1,
   /** Every bang of a burning wreck adds this share of what the player has broken with their own hands so far; every further one in the run `chain` more, so the last ones are the dearest. Nothing broken, nothing to burn. */ ember: 0.008, chain: 0.4,
   /** A step of the plan whose target went up without the player: this share of its bonus, and no tick. */ lucky: 0.1,
   heavyMult: 1, pieceMult: 1, multMax: 20,
-  /** Rolling into something that was a wreck already. */ again: 0.15, /** This many direct hits raise the multiplier by one. */ perMult: 2,
+  /** Rolling into something that was a wreck already, or throwing it up once more with a blast. */ again: 0.2, /** This many direct hits raise the multiplier by one. */ perMult: 2,
 } as const;
 export const RUN = {
   /** Seconds to reach the crash before the tow truck wins. */ launch: 14,
@@ -25,7 +25,7 @@ export const SHOW = { /** The lorry sets off, and at the latest. */ big: 2.7, bi
 /** Wrecks that catch fire and bang. early and most = how many in a run before and with the big one. jump = metres beyond the fireball; gap = seconds between two bangs. */
 export const FIRE = { radius: 6.5, power: 12, jump: 4.5, early: 4, most: 16, gap: 0.1, /** The fire runs to the star attraction: seconds until it sets off, metres and seconds between two bangs. */ fuse: 0.4, stride: 11, beat: 0.12, /** Farther from the middle of the site than this it does not get: the lifting bridge of Mind the Gap is 104 m away. */ reach: 110 } as const;
 /** The wreck belongs in the pile-up: how fast it may still be after the first hit, and how far from the middle of the site it gets without being held back (the brake grows with every metre more). */
-export const HOLD = { /** A first hit up to this far short of the site: the wreck is thrown the rest of the way, along the road. m/s it gets at least, and more for every metre. */ short: 62, push: 13, perShort: 0.5, least: 10, most: 15, perMetre: 0.42, /** Share of the site's radius: everything in the plan stands inside it. */ leash: 0.9, brake: 9, perOver: 1.9 } as const;
+export const HOLD = { /** A first hit up to this far short of the site: the wreck is thrown the rest of the way, along the road. m/s it gets at least, and more for every metre. */ short: 90, push: 14, perShort: 0.5, least: 10, most: 15, perMetre: 0.42, /** Share of the site's radius: everything in the plan stands inside it. */ leash: 0.9, brake: 9, perOver: 1.9 } as const;
 export const BOOM = {
   first: 6, step: 2, /** The fireball is drawn as big as this; everything within `reach` is written off anyway. */ radius: 14, power: 31, reach: 18, props: 18, pieces: 36, /** Share of that reach for set pieces that are not in the plan. */ offPlan: 0.62, /** ... and of those the site does not mention at all. */ offSite: 0.36, hop: 11.5, throw: 17, tanker: 14.5, tankerPower: 24, tankerPieces: 28,
 } as const;

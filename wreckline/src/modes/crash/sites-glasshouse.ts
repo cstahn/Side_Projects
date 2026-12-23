@@ -47,7 +47,7 @@ export const glasshouseSites: CrashSite[] = [
     focus: { x: 0, z: -108 }, radius: 32,
     targets: [
       { label: 'CITY BUS x2', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
-      { label: 'GLASS FRONTS', note: '$19,000 a pane', at: { x: -32, z: -124.6, y: 3.2 }, kind: 'glass', ref: 'shop_window' },
+      { label: 'GLASS FRONTS', note: '$28,500 a pane', at: { x: -32, z: -124.6, y: 3.2 }, kind: 'glass', ref: 'shop_window' },
       { label: 'WINDOW DELIVERY', note: 'sign here, please', at: { x: -26, z: -101, y: 3 }, kind: 'glass', ref: 'glass_panel' },
       { label: 'GENERATOR', note: 'leads to barrels, leads to', at: { x: 14.4, z: -87.6, y: 2.2 }, kind: 'explosive', ref: 'generator' },
       { label: 'GIANT DOUGHNUT', note: 'rolls. Trust us', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },

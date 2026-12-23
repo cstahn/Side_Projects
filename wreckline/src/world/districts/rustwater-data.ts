@@ -13,7 +13,7 @@ const tankerTuesday: CrashSite = {
   line: [{ x: -858, z: 444 }, { x: -830, z: 444 }, { x: -800, z: 444 }, { x: -770, z: 444 }, { x: -740, z: 444 }, { x: -712, z: 444 }, { x: -690, z: 445 }],
   focus: { x: -684, z: 448 }, radius: 36,
   targets: [
-    { label: 'TANKER QUEUE x3', note: '$600,000 each, very cross', at: { x: -644, z: 437, y: 5 }, kind: 'explosive', ref: 'tanker' }, { label: 'BUS, NOT IN SERVICE', note: 'like most of them', at: { x: -689, z: 444, y: 4.4 }, kind: 'heavy', ref: 'bus' },
+    { label: 'TANKER QUEUE x3', note: '$3,000,000 each, cross', at: { x: -644, z: 437, y: 5 }, kind: 'explosive', ref: 'tanker' }, { label: 'BUS, NOT IN SERVICE', note: 'like most of them', at: { x: -689, z: 444, y: 4.4 }, kind: 'heavy', ref: 'bus' },
     { label: 'PUMPS 1 TO 6', note: 'self service', at: { x: -676, z: 466, y: 4 }, kind: 'explosive', ref: 'gas_pump' }, { label: 'TANK 5', note: 'loosely attached', at: { x: -650, z: 465, y: 7 }, kind: 'setpiece', ref: 'rwdepot' },
     { label: 'FUEL DEPOT', note: 'no naked flames, please', at: { x: -622, z: 512, y: 14 }, kind: 'setpiece', ref: 'rwdepot' }, { label: 'THE PATIENT ONES x3', note: 'light has been red since 9', at: { x: -662, z: 445, y: 3 }, kind: 'pods', ref: 'sedan' },
   ],
@@ -36,7 +36,7 @@ const mindTheGap: CrashSite = {
   focus: { x: QX + 4, z: 304 }, radius: 40,
   targets: [
     { label: 'THE GAP', note: 'mind it', at: { x: QX, z: 200, y: 13 }, kind: 'setpiece', ref: 'rwbridge' }, { label: 'MIDDLE BIT, 90 TONNES', note: 'temporarily up there', at: { x: QX, z: 200, y: 31 }, kind: 'setpiece', ref: 'rwbridge' }, { label: 'WAITING SINCE MARCH x8', note: 'engines running', at: { x: QX + 4, z: 306, y: 4 }, kind: 'pods', ref: 'sedan' },
-    { label: 'REPLACEMENT BUS', note: 'replaces the bridge', at: { x: -858, z: 312, y: 5 }, kind: 'heavy', ref: 'bus' }, { label: 'DRUMS UP THE RAMP', note: 'nobody signed for them', at: { x: -878, z: 281, y: 3.4 }, kind: 'explosive', ref: 'barrel' }, { label: 'TANKER, LOST', note: '$600,000', at: { x: -851, z: 324, y: 5 }, kind: 'explosive', ref: 'tanker' },
+    { label: 'REPLACEMENT BUS', note: 'replaces the bridge', at: { x: -858, z: 312, y: 5 }, kind: 'heavy', ref: 'bus' }, { label: 'DRUMS UP THE RAMP', note: 'nobody signed for them', at: { x: -878, z: 281, y: 3.4 }, kind: 'explosive', ref: 'barrel' }, { label: 'TANKER, LOST', note: '$3,000,000', at: { x: -851, z: 324, y: 5 }, kind: 'explosive', ref: 'tanker' },
   ],
   plan: [{ text: 'Jump the gap', kind: 'jump', at: { x: QX, z: 230 }, radius: 50, bonus: 500000, name: 'the gap', mark: { x: QX, z: 200, y: 13 } }, { text: 'Land on the queue', kind: 'hit', ref: 'sedan', queue: true, land: true, bonus: 500000, name: 'the queue' }, { text: 'Light the drums on the ramp', kind: 'setpiece', ref: 'rwbridge', bonus: 1500000, name: 'the ramp drums', mark: { x: -878, z: 281, y: 3.4 } }],
   shots: [
@@ -55,7 +55,7 @@ const returnToSender: CrashSite = {
   line: [{ x: QX + 3, z: 162, y: ramp(162) }, { x: QX + 3, z: 140, y: ramp(140) }, { x: QX + 4, z: 114 }, { x: QX + 4, z: 85 }, { x: QX + 4, z: 60 }, { x: QX + 4.6, z: 34 }],
   focus: { x: QX + 3, z: 0 }, radius: 38,
   targets: [
-    { label: 'LORRY QUEUE x3', note: 'paperwork pending', at: { x: QX + 4, z: 20, y: 4.4 }, kind: 'heavy', ref: 'boxtruck' }, { label: 'CONCRETE, STILL WET', note: '$450,000', at: { x: QX - 6, z: -10, y: 4.4 }, kind: 'heavy', ref: 'mixer' }, { label: 'DRUMS IN A NICE ROW', note: 'who does that', at: { x: -857, z: -14, y: 3 }, kind: 'explosive', ref: 'barrel' },
+    { label: 'LORRY QUEUE x3', note: 'paperwork pending', at: { x: QX + 4, z: 20, y: 4.4 }, kind: 'heavy', ref: 'boxtruck' }, { label: 'CONCRETE, STILL WET', note: '$2,200,000', at: { x: QX - 6, z: -10, y: 4.4 }, kind: 'heavy', ref: 'mixer' }, { label: 'DRUMS IN A NICE ROW', note: 'who does that', at: { x: -857, z: -14, y: 3 }, kind: 'explosive', ref: 'barrel' },
     { label: 'THREE BOXES', note: 'held up by optimism', at: { x: QX + 1, z: -40, y: 20 }, kind: 'setpiece', ref: 'rwgantry' }, { label: 'GANTRY CRANE', note: 'one good knock', at: { x: QX - 10, z: -40, y: 32 }, kind: 'setpiece', ref: 'rwgantry' }, { label: 'FRAGILE', note: 'says so on the box', at: { x: -845, z: -40, y: 9 }, kind: 'props' },
   ],
   plan: [{ text: 'Sign for the lorries', kind: 'hit', ref: 'boxtruck', queue: true, bonus: 400000, name: 'the lorry queue' }, { text: 'Steer into the drums', kind: 'hit', ref: 'barrel', at: { x: -856, z: -19 }, radius: 12, bonus: 600000, name: 'the drums' }, { text: 'Return the crane', kind: 'setpiece', ref: 'rwgantry', bonus: 1500000, name: 'the gantry crane', mark: { x: QX - 10, z: -40, y: 22 } }],
