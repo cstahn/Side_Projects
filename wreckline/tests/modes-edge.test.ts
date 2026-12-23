@@ -44,7 +44,7 @@ test('no nagging: any direction is fine; reset puts you on a road, facing the ne
 
 test('scramble: any order counts, taken ones are ticked off, the last one opens at the end', async () => {
   const r = await rig(), v = r.modes.view; pedals(r, {}); r.start('race', 'race-post'); r.until(() => v.phase === 'play', 9); const O = race(r).open!, V = v.race!; expect(V.type).toBe('scramble'); expect(V.checkpoints.at(-1)!.state).toBe('finish'); expect(V.checkpoints.filter((c) => c.state === 'next').length).toBe(1);
-  const hop = (i: number) => { r.g.vehicles.place(P(r), { x: O.cps[i].x, y: O.cps[i].y, z: O.cps[i].z }, 0, 0, true); r.frame(3); }; hop(6); expect(V.left).toBe(7); for (const [k, i] of [4, 0, 3, 5, 1, 2].entries()) { hop(i); expect(V.left).toBe(6 - k); expect(V.checkpoints[i].state).toBe('done'); } expect(V.checkpoints[6].state).toBe('next'); expect(v.phase).toBe('play'); hop(6); expect(v.phase).toBe('outro');
+  const hop = (i: number) => { r.g.vehicles.place(P(r), { x: O.cps[i].x, y: O.cps[i].y, z: O.cps[i].z }, 0, 0, true); r.frame(3); }; const F = O.cps.length - 1; hop(F); expect(V.left).toBe(F + 1); for (const [k, i] of [4, 0, 3, 5, 1, 7, 2, 6].entries()) { hop(i); expect(V.left).toBe(F - k); expect(V.checkpoints[i].state).toBe('done'); } expect(V.checkpoints[F].state).toBe('next'); expect(v.phase).toBe('play'); hop(F); expect(v.phase).toBe('outro');
 }, SLOW);
 
 test('the route breaker closes a street for this race only', async () => {

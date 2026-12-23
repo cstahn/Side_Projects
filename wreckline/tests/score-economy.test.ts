@@ -58,7 +58,7 @@ describe('a finished run', () => {
     expect(win.scrap / fourth.scrap).toBeGreaterThan(2.7); expect(win.scrap / fourth.scrap).toBeLessThan(3.6); expect(win.scrap).toBeGreaterThan(wild.scrap * 2); expect(win.notoriety).toBeGreaterThan(wild.notoriety * 2); for (let p = 2; p < 7; p++) expect(pay(p, 3, 20000).scrap).toBeLessThan(pay(p - 1, 3, 20000).scrap);
   });
   test('a two-star result pays about the same per minute in every mode', () => {
-    const per = (mode: ModeId, score: number, sec: number) => (rewardFor(result({ mode, score, ...(mode === 'race' ? { place: 2, stars: 2 } : {}) }), sec).notoriety - 100) / (sec / 60), race = per('race', 60000, 150); // goals from src/modes/events.ts
+    const per = (mode: ModeId, score: number, sec: number) => (rewardFor(result({ mode, score, stars: 2, ...(mode === 'race' ? { place: 2 } : {}) }), sec).notoriety - 100) / (sec / 60), race = per('race', 60000, 150); // goals from src/modes/events.ts
     for (const x of [per('arena', 2800, 180), per('pileup', 180000, 48), per('roam', 60000, 120)]) { expect(x / race).toBeGreaterThan(0.7); expect(x / race).toBeLessThan(1.5); }
   });
   test('odd numbers do no harm', () => { const s = createSave(null); applyRun(s, result({ score: NaN, bestChain: NaN, stars: 9 }), { eventId: 'x' }); expect(Number.isFinite(s.d.notoriety)).toBe(true); expect(Number.isFinite(s.d.scrap)).toBe(true); expect(s.d.events.x).toMatchObject({ stars: 3, best: 0 }); });

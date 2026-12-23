@@ -152,7 +152,7 @@ class PowerupSystem implements Powerups {
     for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; this.busy = e; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); } this.busy = null;
     this.sweep(); this.pickups.fixed(dt); if (this.tick % 10 === 0) this.warn(); if (this.tick % 120 === 0) for (const v of this.pocket.keys()) this.slot(v);
   }
-  postPhysics(dt: number): void { for (const e of this.effects) if (!e.over) e.post?.(dt); this.sweep(); }
+  postPhysics(dt: number): void { for (const e of this.effects) if (!e.over) { this.busy = e; e.post?.(dt); } this.busy = null; this.sweep(); }
   update(dt: number, _real: number, alpha: number): void { for (const e of this.effects) e.draw?.(dt, alpha); this.art.flash.update(dt); if (this.g.playing) this.pickups.draw(dt); else this.pickups.mesh.visible = false; }
   private sweep(): void { for (let i = this.effects.length - 1; i >= 0; i--) if (this.effects[i].over) this.finish(i, this.effects[i].over!); }
   private finish(i: number, why: EndReason): void { const e = this.effects[i]; this.effects.splice(i, 1); e.end(why); if (why !== 'reset') this.g.events.emit('powerupEnd', { v: e.owner, id: e.id }); }

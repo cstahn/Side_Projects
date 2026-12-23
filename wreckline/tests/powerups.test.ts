@@ -171,3 +171,19 @@ describe('rivals', () => {
   }, 40000);
   test('use things by themselves, at a sensible moment', () => { r.p.autoRivals = true; const a = r.car('rivet', 'rival', 0, -60); r.p.give(a, 'slammer'); r.secs(3); expect(r.p.held(a)?.id).toBe('slammer'); r.v.place(a, { x: 6, y: 0, z: -5 }, 0, 0, true); expect(r.p.wantsToUse(a)).toBe(true); r.secs(2.5); expect(r.p.held(a)).toBeNull(); expect(r.of('powerupUse').at(-1)!.id).toBe('slammer'); });
 });
+
+describe('who was that? (playtest round 4)', () => {
+  const ears = () => { const S: string[] = []; (r.g.ui as any).callout = (t: string, s?: string) => { S.push(s ? `${t} | ${s}` : t); r.calls.push('say ' + t); }; return S; };
+  test('every power-up that gets the player says what it was and whose', async () => {
+    const got: string[] = [], at: Record<string, [number, number, number]> = { slammer: [7, 0, 0], lovetrap: [10, 0, 0], moonboots: [9, 0, 0], hotpotato: [0, 14, 0], spincycle: [0, 34, 0], bigdeal: [3, 26, 28], snowplow: [0, 26, 26], pinball: [0.4, 24, 24], ballpain: [0, 60, 0], rushhour: [0, 30, 0] };
+    for (const id of Object.keys(at)) { r = await rig({ traffic: id === 'rushhour' }); const S = ears(), [x, z, v] = at[id], foe = r.car('rivet', 'rival', x, z, 0, v); if (v) r.cruise(foe, v); if (id === 'rushhour') for (let i = 0; i < 8; i++) r.car('sedan', 'traffic', 3.5, -20 - i * 9, Math.PI, 6); r.p.give(foe, id); r.step(2); expect(r.p.use(foe), id).toBe(true); if (id === 'ballpain') { r.secs(1); const b = (r.p.effects.find((e) => e.id === 'ballpain') as any).body, t = b.translation(); r.v.place(r.me, { x: t.x + 3.4, y: 0, z: t.z }, 0, 0, true); r.step(2); b.setLinvel({ x: 18, y: 0, z: 0 }, true); } r.secs(id === 'spincycle' ? 5 : 3, () => S.some((s) => s.includes('Rival 2'))); const hit = S.find((s) => s.includes('Rival 2')); got.push(`${id}: ${hit ?? '-'}`); }
+    console.log('who ' + got.join('\n    ')); expect(got.filter((s) => s.endsWith('-')).length, got.join(', ')).toBe(0);
+  });
+  test('also a car that somebody pushed, once and not every frame; an ordinary bump in traffic has no name', () => {
+    const S = ears(), foe = r.car('rivet', 'rival', 40, 0), pod = r.car('taxi', 'traffic', 0, 14); r.v.credit(pod, foe.id); pod.loose = true; pod.body.setLinvel({ x: 0, y: 0, z: -20 }, true); r.secs(1.2); expect(S.filter((s) => /CAB POD \| from Rival 2/.test(s)).length).toBe(1);
+    S.length = 0; r.secs(6); const other = r.car('sedan', 'traffic', r.me.pos.x, r.me.pos.z + 14); other.loose = true; other.body.setLinvel({ x: 0, y: 0, z: -20 }, true); r.secs(1.2); expect(S.filter((s) => /from/.test(s)).length).toBe(0);
+  });
+  test('after the finish nobody picks on the player any more: no throw, no text, no warning', () => {
+    const S = ears(), foe = r.car('rivet', 'rival', 7, 0); r.p.give(foe, 'lovetrap'); r.p.use(foe); r.secs(0.4); (r.g.modes.view as any).phase = 'outro'; r.secs(0.4); expect(r.p.effects.length).toBe(0); expect(r.hints.at(-1) ?? null).toBeNull(); S.length = 0; const x = r.me.pos.x; r.p.give(foe, 'slammer'); expect(r.p.use(foe)).toBe(false); (r.g.modes.view as any).phase = 'play'; r.p.use(foe); (r.g.modes.view as any).phase = 'outro'; r.secs(1.5); expect(Math.abs(r.me.pos.x - x)).toBeLessThan(0.6); expect(S.length).toBe(0);
+  });
+});

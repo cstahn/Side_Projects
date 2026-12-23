@@ -14,9 +14,10 @@ import { footing, inSight, straightOn } from './streets';
 
 /** A bend counts from this curve on (1/m), and is told from this angle on (35 degrees). TURN = how far ahead view.turn tells it; REACH = how far we look. */
 const CURVE = 1 / 75, BEND = 0.61, TURN = 250, REACH = 260, /** A normal car turns in so many metres before the middle of a crossing: about at the stop line. */ LINE = 16;
-export interface Bend { dist: number; angle: number }
-interface Found { /** Metres on the strip: where the curve begins, where it ends, and where a normal car turns in. -1 = none. */ s0: number; s1: number; at: number; angle: number; /** Where the two streets cross. */ x: number; z: number }
-const none = (): Found => ({ s0: -1, s1: -1, at: -1, angle: 0, x: 0, z: 0 }), A: V3 = { x: 0, y: 0, z: 0 }, E: V3 = { x: 0, y: 0, z: 0 };
+export interface Bend { dist: number; angle: number; /** Where the two streets cross, the heading of the new one, and half its width: enough to drive the arc, also where the road just bends and no crossing is on the map. */ x: number; z: number; to: number; half: number }
+const bend = (): Bend => ({ dist: 0, angle: 0, x: 0, z: 0, to: 0, half: 8 });
+interface Found { /** Metres on the strip: where the curve begins, where it ends, and where a normal car turns in. -1 = none. */ s0: number; s1: number; at: number; angle: number; /** Where the two streets cross, the way on from there, half its width. */ x: number; z: number; to: number; half: number }
+const none = (): Found => ({ s0: -1, s1: -1, at: -1, angle: 0, x: 0, z: 0, to: 0, half: 8 }), A: V3 = { x: 0, y: 0, z: 0 }, E: V3 = { x: 0, y: 0, z: 0 };
 /** The first bend of more than 35 degrees that begins at or after s. Short straight bits belong to it. */
 function find(S: Strip, s: number, end: number, until: number, o: Found): boolean {
   const st = S.step, n = Math.min(S.n - 1, Math.ceil(end / st)); o.s0 = o.s1 = o.at = -1; let i = Math.max(0, Math.floor(s / st));
@@ -25,7 +26,7 @@ function find(S: Strip, s: number, end: number, until: number, o: Found): boolea
     if (sum <= BEND) { i = last + 1; continue; } o.s0 = i * st; o.s1 = Math.min(S.len, (last + 1) * st); o.angle = -sum * sg;
     // where the line of this street meets the line of the next one: the middle of the crossing. In a long sweep of the road the wheel goes over where it begins
     S.place(Math.max(0, o.s0 - 3), 0, A); S.place(Math.min(S.len, o.s1 + 3), 0, E); const h0 = S.heading(Math.max(0, o.s0 - 3)), h1 = S.heading(Math.min(S.len, o.s1 + 3)), dx = -Math.sin(h0), dz = -Math.cos(h0), ux = -Math.sin(h1), uz = -Math.cos(h1), c = dx * uz - dz * ux, t = Math.abs(c) < 0.2 ? -1 : ((E.x - A.x) * uz - (E.z - A.z) * ux) / c;
-    if (t > 0 && t < o.s1 - o.s0 + 20) { o.x = A.x + dx * t; o.z = A.z + dz * t; o.at = o.s1 - o.s0 > 48 ? o.s0 : clamp(o.s0 - 3 + t - LINE, o.s0 - LINE, o.s1); } else { S.place((o.s0 + o.s1) / 2, 0, A); o.x = A.x; o.z = A.z; o.at = o.s0; } return true;
+    o.to = h1; o.half = S.read(S.half, Math.min(S.len, o.s1 + 3)); if (t > 0 && t < o.s1 - o.s0 + 20) { o.x = A.x + dx * t; o.z = A.z + dz * t; o.at = o.s1 - o.s0 > 48 ? o.s0 : clamp(o.s0 - 3 + t - LINE, o.s0 - LINE, o.s1); } else { S.place((o.s0 + o.s1) / 2, 0, A); o.x = A.x; o.z = A.z; o.at = o.s0; } return true;
   }
   return false;
 }
@@ -34,7 +35,7 @@ function find(S: Strip, s: number, end: number, until: number, o: Found): boolea
  * round it (`round`), and from then on until the car is through: braking makes the 2.5 seconds shorter, but the arrow does not flip back for that.
  */
 export class Bends {
-  private a = none(); private b = none(); private S: Strip | null = null; private out: Bend = { dist: 0, angle: 0 }; private out2: Bend = { dist: 0, angle: 0 }; private out3: Bend = { dist: 0, angle: 0 }; private end: V3 = { x: 0, y: 0, z: 0 }; private told: V3 = { x: 1e9, y: 0, z: 0 }; private on = false; private passed = -1; /** There was time to see it coming. */ private fair = false;
+  private a = none(); private b = none(); private S: Strip | null = null; private out = bend(); private out2 = bend(); private out3 = bend(); private end: V3 = { x: 0, y: 0, z: 0 }; private told: V3 = { x: 1e9, y: 0, z: 0 }; private on = false; private passed = -1; /** There was time to see it coming. */ private fair = false;
   clear(): void { this.S = null; this.a.s0 = this.a.s1 = this.b.s0 = -1; this.on = false; this.told.x = 1e9; this.passed = -1; }
   /** Metres on the strip where the bend begins and ends. -1 = there is none. */ get from(): number { return this.a.s0; } get to(): number { return this.a.s1; }
   /** Looks for the next ones, from s metres on. Ten times a second is plenty. Nothing behind `until` counts: that is the run-out behind the flag. */
@@ -46,11 +47,11 @@ export class Bends {
   read(S: Strip, s: number, v: Vehicle, until = Infinity, reach = TURN): Bend | null {
     if (S !== this.S) this.look(S, s, until); const o = this.out, a = this.a; if (a.s0 < 0 || s > a.s1 + 2 || a.at - s > reach) return null; const h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), off = (at: number) => Math.abs(wrapPi(S.heading(at) - h)), in_ = Math.max(0, Math.min(a.s0, a.at) - 4);
     if (off(s) > 1.05 && (s < a.at || off(in_) > 1.05) && off(Math.min(S.len, a.s1 + 3)) > 1.05) return null; // running wide in the bend itself still counts as being on the way
-    if (s <= a.at) { o.dist = a.at - s; o.angle = a.angle; return o; } const rest = wrapPi(S.heading(Math.min(S.len, a.s1 + 3)) - h);
+    o.x = a.x; o.z = a.z; o.to = a.to; o.half = a.half; if (s <= a.at) { o.dist = a.at - s; o.angle = a.angle; return o; } const rest = wrapPi(S.heading(Math.min(S.len, a.s1 + 3)) - h);
     if (Math.abs(rest) < 0.4 || rest * a.angle < 0) { if (this.passed >= a.s1) return null; this.passed = a.s1; this.look(S, s, until); return this.read(S, s, v, until, reach); } /* round: on to the next one */ o.dist = 0; o.angle = rest; return o;
   }
   /** The bend after the one read() told, metres from the car as well. For THEN LEFT / THEN RIGHT. */
-  second(s: number): Bend | null { if (this.a.s0 < 0 || this.b.s0 < 0) return null; const o = this.out3; o.dist = Math.max(0, this.b.at - s); o.angle = this.b.angle; return o; }
+  second(s: number): Bend | null { if (this.a.s0 < 0 || this.b.s0 < 0) return null; const o = this.out3; const b = this.b; o.dist = Math.max(0, b.at - s); o.angle = b.angle; o.x = b.x; o.z = b.z; o.to = b.to; o.half = b.half; return o; }
   /** Straight on over the crossing, and not turning: this corner is history. `half` = half the width of the street it should have taken. */
   past(S: Strip, s: number, v: Vehicle): boolean {
     const a = this.a; if (S !== this.S || a.s0 < 0 || !this.fair || s < a.at - 6 || v.speed < 5) return false; const h0 = S.heading(Math.max(0, a.s0 - 3)), h = headingOf(v.vel.x, v.vel.z), b = -(v.pos.x - a.x) * Math.sin(h0) - (v.pos.z - a.z) * Math.cos(h0), turned = wrapPi(h - h0) * Math.sign(a.angle);
@@ -58,7 +59,7 @@ export class Bends {
   }
   /** The same bend as long as the arrow points round it. */
   then(S: Strip, s: number, v: Vehicle, until = Infinity): Bend | null {
-    const b = this.read(S, s, v, until, REACH); if (!b) return null; if (!this.on) { if (b.dist > Math.max(100, v.speed * 2.5)) return null; this.on = true; this.told.x = this.end.x; this.told.z = this.end.z; } const o = this.out2; o.dist = b.dist; o.angle = b.angle; return o;
+    const b = this.read(S, s, v, until, REACH); if (!b) return null; if (!this.on) { if (b.dist > Math.max(100, v.speed * 2.5)) return null; this.on = true; this.told.x = this.end.x; this.told.z = this.end.z; } return Object.assign(this.out2, b);
   }
   /**
    * Where the arrow points then: round the corner and down the street behind it. For a right angle that is a lean of about 28 degrees from 100 m, 45 from 50 m

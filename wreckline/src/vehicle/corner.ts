@@ -66,6 +66,12 @@ export function findCorner(g: LaneGraph, p: V3, h: number, speed: number, side: 
   }
   if (cost === Infinity) return false; c.side = side; c.waited = 0; return true;
 }
+/** A bend on the way that is no crossing at all (a point inside one road): the race knows where the two lines meet and how wide the new one is. */
+export interface Bend { dist: number; angle: number; x?: number; z?: number; to?: number; half?: number }
+export function fromBend(b: Bend | null | undefined, p: V3, h: number, speed: number, side: number, c: Corner): boolean {
+  if (!b || b.to === undefined || b.x === undefined || b.z === undefined || b.dist > 75 || b.angle * side < 0.5) return false; const half = b.half ?? 8, dx = -Math.sin(h), dz = -Math.cos(h), d = wrapPi(b.to - h) * side; if (d < 0.4 || d > 2.3) return false;
+  c.h = b.to; c.x = b.x + dx * half * 0.15; c.z = b.z + dz * half * 0.15; c.ox = dx * half * 0.5; c.oz = dz * half * 0.5; c.go = clamp(3.4 * half - 2.5, 14, R_MAX); c.base = h; const r = arcNow(c, p, h, speed); if (r <= 0) return false; c.r = r; c.wait = arcTo(p, h, c.x, c.z, c.h) > c.go * 1.04; c.side = side; c.waited = 0; return true;
+}
 /** While waiting: is it time? Keeps count of the metres left, for the brakes. */
 export function ready(c: Corner, p: V3, h: number): boolean { const need = arcTo(p, h, c.x, c.z, c.h); c.ahead = Math.max(0, (need - c.go) * Math.tan(Math.abs(wrapPi(c.h - h)) / 2)); return need <= c.go * 1.04; }
 const T = noCorner();

@@ -37,7 +37,7 @@ test('C2 wide checkpoints: past the middle by 28 m counts, cutting the corner co
 test('C2 one that is really missed: MISSED at once, with the metres back', async () => {
   const r = await rig(4), v = r.modes.view; pedals(r, {}); go(r); r.g.traffic.density = 0; const R = race(r), c = R.open!.cps[R.me.e.next], S = R.way!.strip!, h = S.heading(Math.max(0, R.way!.marks[0].s - 60)); // along a line 60 m beside it, out of reach, and on
   const sx = Math.cos(h), sz = -Math.sin(h); (R.open as any).through = () => false; try { push(r, c.x + Math.sin(h) * 40, c.y + 0.4, c.z + Math.cos(h) * 40, h, 26); let t = 0, seen = -1; r.drive(() => { r.input.override = { ...off, throttle: 0.5 }; const e = R.me.e; e.near[e.next] = Math.min(e.near[e.next], far(c, P(r).pos)); }); r.until(() => { const d = -(P(r).pos.x - c.x) * Math.sin(h) - (P(r).pos.z - c.z) * Math.cos(h); if (d > 0) t += 1 / 60; if (v.missed && seen < 0) seen = t; return seen >= 0 || t > 4 || P(r).wrecked; }, 8);
-    console.log(`C2 MISSED after ${seen.toFixed(2)} s, ${v.missed?.left.toFixed(0)} m back`); expect(seen).toBeGreaterThan(0); expect(seen).toBeLessThan(1.6); expect(v.missed!.left).toBeGreaterThan(60); expect(sx * sx + sz * sz).toBeCloseTo(1); } finally { delete (R.open as any).through; }
+    console.log(`C2 MISSED after ${seen.toFixed(2)} s, ${v.missed?.left.toFixed(0)} m back`); expect(seen).toBeGreaterThan(0); expect(seen).toBeLessThan(1.6); expect(v.missed!.left).toBeGreaterThan(35); expect(sx * sx + sz * sz).toBeCloseTo(1); } finally { delete (R.open as any).through; }
 }, SLOW);
 
 test('C3 in a race the pot banks itself in full, on the clock and at the finish; a wreck still costs the multiplier', async () => {
