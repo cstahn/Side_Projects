@@ -38,7 +38,6 @@ export abstract class Job {
   protected get g(): Game { return this.k.g; }
   protected get me(): Vehicle { return this.k.g.vehicles.player; }
 
-  /** Makes no sense at the moment, wherever the player is: it is never offered then. */ get closed(): boolean { return false; }
   /** Is there a good place for this right here? Remembers it. `force` = the player or a test asked for it, so be less picky. */
   abstract plan(force: boolean): boolean;
   /** Seconds and first hint are set here. */ abstract begin(): void;

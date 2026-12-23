@@ -88,7 +88,7 @@ class TaskSystem implements Tasks, Kit {
   // ---------------------------------------------------------------- what others see
   get current(): TaskView | null { return this.job ? this.job.view : null; }
   readonly debug = ((s: TaskSystem) => ({ get job() { return s.job; }, get wait() { return s.wait; }, get cars() { return s.owned.size; }, get skill() { return s.skills; }, get history() { return s.log; }, finish(won: boolean) { if (s.job) s.close({ won, text: won ? 'DONE' : 'NOPE', sub: '' }); } }))(this);
-  offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && !j.closed && j.plan(true)) this.launch(j); return; } this.choose(true); }
+  offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.launch(j); return; } this.choose(true); }
   cancel(): void { if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
   reset(): void { this.cancel(); this.fresh(); this.garage.reset(); }
   private fresh(): void { this.trail.clear(); this.first = true; this.overdue = 0; this.bored = 0; this.sinceReset = this.sinceBoom = 9; this.log.length = 0; this.wait = this.gap(); }
@@ -116,7 +116,7 @@ class TaskSystem implements Tasks, Kit {
   /** RIGHT OF WAY: the taxi gets its fares sooner, and twice the money. */ private get cab(): boolean { return has(this.g.vehicles?.player, 'rightofway'); }
 
   private choose(force: boolean): boolean {
-    const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => (!this.race || j.race) && !j.closed);
+    const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => !this.race || j.race);
     // not the last few again, and the longer something has not been seen the likelier it gets
     const order = pool.map((j) => { const age = this.serial - (this.plays.get(j.id) ?? -6); return { j, w: (late.includes(j.id) ? 0.001 : 1 + Math.min(8, age)) * (0.35 + this.g.rng.next()) }; }).sort((a, b) => b.w - a.w);
     for (const { j, w } of order) { if (w < 0.01 && !force && this.overdue < PACE.patience) break; if (j.plan(false)) { this.launch(j); return true; } }

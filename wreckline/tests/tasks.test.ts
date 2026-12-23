@@ -34,7 +34,7 @@ describe('the director', () => {
 });
 
 test('LIGHTS OUT is only on offer while the lamps are lit', () => {
-  const d = director(), g = d.g as any, job = new LightsOut(d.t as any); job.plan = () => true; (d.t as any).jobs[TASK_IDS.indexOf('lightsout')] = job; g.sky = { lamps: 0 };
+  const d = director(), g = d.g as any, job = new LightsOut(d.t as any); (job as any).r = { build: () => true, project: () => 100, off: () => 0 }; /* a street full of lamps right ahead */ (g.gfx ??= {}).lamps = Array.from({ length: 30 }, () => ({ x: d.me.pos.x, y: 0, z: d.me.pos.z, prop: 1 })); (d.t as any).jobs[TASK_IDS.indexOf('lightsout')] = job; g.sky = { lamps: 0 };
   d.secs(1200); expect(d.log.length).toBeGreaterThan(10); expect(d.log.map((x) => x.id)).not.toContain('lightsout'); d.t.cancel?.(); d.t.offer('lightsout'); expect(d.t.current).toBeNull(); g.sky.lamps = 1; d.t.offer('lightsout'); expect(d.t.current?.id).toBe('lightsout');
 });
 
