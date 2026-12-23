@@ -72,9 +72,9 @@ export function feelNow(g: Game): Feel {
 }
 
 const sheets = new Map<Feel, Map<VehicleDef, VehicleDef>>();
-/** A car's data sheet under a profile. Made once per car and profile. `stock` must come from DEFS. */
+/** A car's data sheet under a profile. Made once per car and profile; its talent is always the one in DEFS. `stock` must come from DEFS. */
 export function sheetOf(stock: VehicleDef, f: Feel): VehicleDef {
   let m = sheets.get(f); if (!m) sheets.set(f, (m = new Map())); let d = m.get(stock);
-  if (!d) { const h = { ...stock.handling }; for (const k of Object.keys(f.car) as (keyof HandlingDef)[]) h[k] *= f.car[k]!; m.set(stock, (d = { ...stock, handling: h })); }
+  if (!d) { const h = { ...stock.handling }; for (const k of Object.keys(f.car) as (keyof HandlingDef)[]) h[k] *= f.car[k]!; m.set(stock, (d = { ...stock, handling: h, get talent() { return stock.talent; } })); }
   return d;
 }

@@ -33,6 +33,7 @@ import { decodeSteps, mapHashOf, roundColliders } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
 import { joinData, type DistrictData } from './districts/data';
 import { beyond, edgeLand, edgeOut } from './districts/edge';
+import { allSites } from '../modes/crash/list';
 
 /** What each 160 m chunk draws depends on how far away its edge is: everything, then ever bigger shapes only (builder.ts, SIZE_AT).
  *  The shadow map and the blurred mirror picture in wet roads make do with less. */
@@ -111,7 +112,9 @@ export class World implements IWorld {
     else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
     if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
     // nothing reads the corners again: once the graphics chip has them, our copy goes (about 45 MB for the city). After a lost context the page starts over anyway
-    if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); for (const q of [...Object.values(c.geometry.attributes), c.geometry.index!] as THREE.BufferAttribute[]) q.onUpload(function (this: THREE.BufferAttribute) { this.array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); });
+    // Only round the crash sites the shapes stay: the camera there looks past signs and canopies that have no collider (modes/crash/veil.ts)
+    if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); const B = c.geometry.boundingBox!, keep = m.name === 'world' && allSites().some((s) => B.max.x > s.focus.x - 84 && B.min.x < s.focus.x + 84 && B.max.z > s.focus.z - 84 && B.min.z < s.focus.z + 84) ? [c.geometry.attributes.position, c.geometry.index!] : [];
+    for (const q of [...Object.values(c.geometry.attributes), c.geometry.index!] as THREE.BufferAttribute[]) if (!(keep as THREE.BufferAttribute[]).includes(q)) q.onUpload(function (this: THREE.BufferAttribute) { this.array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); });
   }
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
