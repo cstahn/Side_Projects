@@ -104,12 +104,16 @@ export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { co
 
 /** Grids of the districts that stood too close to the first corner. The player starts in the last row and has at least 120 m from there: whoever is on the gas at GO needs a moment to find out where they are. */
 const GRID: Record<string, { x: number; y?: number; z: number; heading: number }> = {
-  'flash-flood': { x: 240, z: -581, heading: 1.78 }, 'candy-sugar-rush': { x: 60, y: 4, z: 708, heading: Math.PI }, 'candy-needlework': { x: 60, y: 4, z: 728, heading: 0 }, 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
+  'city-2': { x: -106, z: -270, heading: -1.55 }, 'flash-flood': { x: 240, z: -581, heading: 1.78 }, 'candy-lost-property': { x: 389, z: 749, heading: 1.6 }, /* it stood on the wrong half of the boulevard */ 'candy-sugar-rush': { x: 60, y: 4, z: 708, heading: Math.PI }, 'candy-needlework': { x: 60, y: 4, z: 728, heading: 0 }, 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
   'lost-property': { x: 24.5, y: 18.7, z: -495.6, heading: -0.365 }, 'glass-errands': { x: 253.6, y: 0, z: 105.3, heading: -0.51 },
 };
+function grid(d: RaceDef): RaceDef { // a lap ends where its grid is
+  const L = GRID[d.id], last = d.checkpoints[d.checkpoints.length - 1]; if (!L) return d; const own = d.type === 'circuit' && Math.hypot(last.x - d.start.x, last.z - d.start.z) < 60;
+  return { ...d, start: { ...d.start, ...L }, checkpoints: own ? [...d.checkpoints.slice(0, -1), { ...last, x: L.x, y: L.y ?? last.y, z: L.z }] : d.checkpoints };
+}
 /** Checkpoints of a district's own race that stand in a yard or inside a building move to the road outside: everybody has to find a way through them, at speed. */
 function onRoads(nav: Nav, d: RaceDef): RaceDef {
-  const L = GRID[d.id], last = d.checkpoints[d.checkpoints.length - 1]; if (L) { const own = d.type === 'circuit' && Math.hypot(last.x - d.start.x, last.z - d.start.z) < 60; d = { ...d, start: { ...d.start, ...L }, checkpoints: own ? [...d.checkpoints.slice(0, -1), { ...last, x: L.x, y: L.y ?? last.y, z: L.z }] : d.checkpoints }; } // a lap ends where its grid is
+  d = grid(d);
   let moved = false; const checkpoints = d.checkpoints.map((c) => { const g = nav.goal(c, 13); if (!g.off || g.spots[0].dist < 14) return c; const q = g.spots[0], e = nav.edges[q.edge]; if (e.cut) return c; moved = true; return { ...c, ...nav.pointAt(e, Math.min(e.len - 6, Math.max(6, q.s)), { x: 0, y: 0, z: 0 }) }; }); let laps = d.laps;
   if (d.type === 'circuit' && laps > 1) { const goals = checkpoints.map((c) => nav.goal(c, 13)); let lap = 0; goals.forEach((g, i) => { lap += nav.distance(nav.field(g), g, goals[(i + goals.length - 1) % goals.length]); }); if (lap > 4050 && lap < 1e5) laps = 1; } // a lap of more than four kilometres is a whole race
   return moved || laps !== d.laps ? { ...d, checkpoints, laps } : d;
@@ -124,6 +128,6 @@ export function racesOf(world: IWorld): { all: readonly EventDef[]; byId: Readon
     if (e.mode !== 'race') continue; const own = home ? down.get(e.id) : undefined, i = own ? -1 : left.findIndex((d) => d.id === e.id || (d.district === e.district && !down.has(e.id) && e.id !== 'race-ring')); let d: RaceDef | null | undefined = own; if (i >= 0) d = left.splice(i, 1)[0]; if (e.id === 'race-ring') d = ringRace(world, e);
     d ??= cityRace(world, { id: e.id, name: e.name, blurb: e.blurb, type: 'circuit', seed: 1, length: 1400, level: e.level, hour: e.hour, weather: e.weather, later: e.later, ...STAND_IN[e.id] }); if (d) put({ ...asEvent(d), id: e.id, name: i >= 0 ? d.name : e.name, blurb: i >= 0 ? d.blurb : e.blurb, level: e.level, district: e.district });
   }
-  if (home) for (const d of DOWNTOWN) put(asEvent(d)); for (const d of left) put(asEvent(d)); for (const c of CITY) { const d = cityRace(world, c); if (d) put(asEvent(d)); }
+  if (home) for (const d of DOWNTOWN) put(asEvent(d)); for (const d of left) put(asEvent(d)); for (const c of CITY) { const d = cityRace(world, c); if (d) put(asEvent(grid(d))); }
   all.sort((a, b) => a.level - b.level); const made = { n: data.length, all, byId: new Map(all.map((e) => [e.id, e])) }; lists.set(world.lanes, made); return made;
 }

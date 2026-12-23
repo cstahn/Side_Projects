@@ -67,7 +67,7 @@ export class OpenRace {
   tourFrom(i: number, e: Entry): number[] { if (!this.scramble || e.taken[i] || i === this.cps.length - 1) return this.tour(this.cps[i], e, 0, 0); e.taken[i] = true; const t = this.tour(this.cps[i], e, 0, 0); e.taken[i] = false; return [i, ...t]; }
   /** Metres to drive to checkpoint i for a car that stands there and points that way. Turning round first counts as metres too. */
   drive(p: V3, heading: number, speed: number, i: number): number {
-    const c = this.cps[i], s = this.nav.snap(p, heading, 90), r = s && this.nav.find(s, c.goal, ANY, speed); if (!r) return this.nav.distance(c.field, c.goal, p) + 60; return Math.max(Math.hypot(p.x - c.x, p.z - c.z), r.len + s.dist * 0.5) + (r.edges[0] === s.edge ? 0 : 60 + Math.min(80, speed) * 2 + r.len); // turning round for it: only when it is much nearer than anything ahead
+    const c = this.cps[i], s = this.nav.snap(p, heading, 90), r = s && this.nav.find(s, c.goal, ANY, speed); if (!r) return this.nav.distance(c.field, c.goal, p) + (speed === Infinity ? 3000 : 60); return Math.max(Math.hypot(p.x - c.x, p.z - c.z), r.len + s.dist * 0.5) + (r.edges[0] === s.edge ? 0 : 60 + Math.min(80, speed) * 2 + r.len); // turning round for it: only when it is much nearer than anything ahead
   }
   /**
    * The order for the player's arrow: always the nearest open place, by road and from the way the car points, like a person reads the map. Of those that are

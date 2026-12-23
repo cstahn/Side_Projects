@@ -2,11 +2,13 @@
 
 *Read this first if you are picking the project up. Updated at every milestone and big merge.*
 
-**Now (22 December 2026):** M0 to M4 are built and joined up in one game. We are in the polish loop: fresh playtesters score it, we fix, they score again. Then M5 (release candidate).
+**Now (23 December 2026):** M0 to M4 are built and joined up in one game. We are in the polish loop: fresh playtesters score it, we fix, they score again. Then M5 (release candidate).
 
 | Area | State | Proof |
 |---|---|---|
-| Driving, damage, 8 cars | Works | `tools/check-systems.mjs`, 100 car and physics tests |
+| Driving, damage, 14 vehicles with talents, unlock tasks and goals | Works | `tools/check-systems.mjs`, car and physics tests |
+| Corner help and turn-round help for thumbs | Works: 95 of 96 corners, 75 of 80 streets | `check-systems`, `tests/vehicle-corner.test.ts` |
+| Daylight levels, handling per mode, crash show with $ counter | Works (built in the owner's other chat, joined 23 December) | same, plus `check.mjs modes` |
 | Chain, bank, fumble, payback, mayhem | Works | same |
 | 10 power-ups, each with a counter | Works | same, plus pictures of each |
 | 15 set pieces, 4 change the route | Works, all fall and pay | same |
@@ -15,23 +17,23 @@
 | One city: 4 districts, ring road, hill, 53 roads, 26 km | Works, no loading screens | same, plus map tests |
 | 8 side tasks | Work | same |
 | Race (31 events), Arena, Crash Mode (14 sites), Free Roam, Midnight Rush | Playable start to finish | `tools/check.mjs modes` |
-| Garage, paint, upgrades, levels, finds (98) | Works | `check-systems` |
+| Garage, paint, upgrades, levels, finds (129) | Works | `check-systems` |
 | Menus, map, touch, tilt, keyboard, gamepad, colour-blind, left-handed | Works; tilt and gamepad never tried on real hardware | `check-systems` |
 | Sound, music | Plays and mixes; nobody has listened to it by ear yet | `check-systems` measures it |
 | iOS project, icon, privacy, store kit | Made; Swift build never run (needs a Mac) | `ios/`, `docs/IOS-GUIDE-v0.1.md` |
 
 **Playtests** (four fresh testers each time; reports in `docs/PLAYTEST-ROUND-*-v0.1.md`)
 
-| Average of 10 | Round 1 | Round 2 | Round 3 |
-|---|---|---|---|
-| Crash satisfaction | 8.1 | 8.0 | 8.4 |
-| Variety | 7.6 | 7.8 | 8.0 |
-| Looks | 7.0 | 7.5 | 7.8 |
-| One more run | 6.8 | 6.8 | 7.4 |
-| Controls | 5.0 | 5.8 | 5.9 |
-| Clarity | 5.0 | 5.3 | 5.8 |
+| Average of 10 | Round 1 | Round 2 | Round 3 | Round 4 |
+|---|---|---|---|---|
+| Crash satisfaction | 8.1 | 8.0 | 8.4 | 8.1 |
+| Variety | 7.6 | 7.8 | 8.0 | 7.8 |
+| Looks | 7.0 | 7.5 | 7.8 | 8.1 |
+| One more run | 6.8 | 6.8 | 7.4 | 7.4 |
+| Controls | 5.0 | 5.8 | 5.9 | 6.3 |
+| Clarity | 5.0 | 5.3 | 5.8 | 5.9 |
 
-Being fixed now: round 3 findings (corners, early arrow, messages, map edges), and fourteen vehicles with talents, tasks and goals (`docs/VEHICLES-v0.1.md`).
+Being fixed now: round 4 findings (one plan for sign, map and pin; turning round; jobs by offer; crash guidance).
 
 ## How to run
 ```
