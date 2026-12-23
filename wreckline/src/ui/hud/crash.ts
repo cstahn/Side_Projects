@@ -119,7 +119,7 @@ export class CrashHud {
   }
   private enter(C: CrashView, was: string): void {
     const p = (this.lastPhase = C.phase), s = C.site; this.nA.set((s?.name ?? '').toUpperCase()); this.nB.set(s?.blurb ?? ''); if (p !== 'guide') for (const l of this.labels) l.hide();
-    for (const row of this.medals) for (let i = 0; i < 3; i++) { row[i].t.set('$' + short(C.medals[i])); row[i].on.set(p === 'bill' || p === 'done' ? false : C.medal > i || C.best >= C.medals[i]); }
+    for (const row of this.medals) for (let i = 0; i < 3; i++) { row[i].t.set('$' + short(C.medals[i])); row[i].on.set(p === 'bill' || p === 'done' ? false : Math.max(C.medal, C.won ?? 0) > i); }
     if (p === 'bill' || p === 'done') { const L0 = siteCards(this.g).filter((q) => q.open && q.ready), i = L0.findIndex((q) => q.id === s?.id), L = L0.slice(i + 1).concat(L0.slice(0, Math.max(0, i))), n = L.find((q) => q.medal < 3) ?? L[0]; this.nextTo = n?.event ?? ''; this.next.classList.toggle('off', !n); }
     if (p === 'arrive') { this.goT.set('START'); anim(this.name, [{ transform: 'translateX(-50%) translateY(-60%)', opacity: 0 }, { transform: 'translateX(-50%)', opacity: 1 }], 260); anim(this.go, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260); }
     if (p === 'launch' || (p === 'crash' && was !== 'launch')) { this.newsE.replaceChildren(); this.shown = 0; this.till.set(0); this.lastMult = 1; this.lastMedal = 0; this.scale = Math.max(1, C.medals[2]) * 1.12; this.ticks.forEach((t, i) => { t.style.left = `${(C.medals[i] / this.scale) * 100}%`; this.tickOn[i].set(false); }); }

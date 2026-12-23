@@ -6,7 +6,7 @@ import { glasshouse } from '../src/world/districts/glasshouse';
 import { DISTRICTS } from '../src/world/districts/index';
 import { Bill } from '../src/modes/crash/bill';
 import { Deeds } from '../src/modes/crash/deeds';
-import { allSites } from '../src/modes/crash/list';
+import { allSites, siteCards } from '../src/modes/crash/list';
 import { ITEM } from '../src/modes/crash/officer';
 import { BILL, PRICE, RUN } from '../src/modes/crash/prices';
 import { PROPS } from '../src/world/propdefs';
@@ -110,11 +110,20 @@ describe('what the second round of testers found', () => {
   }, SLOW);
   test('Window Shopping: "Steer into the shop windows" is done by the wreck in the glass, not by a BOOM across the street', async () => {
     const r = await town(), C = r.crash.crash, P = r.g.vehicles.player, pane = (far: number) => { r.g.events.emit('smash', { type: 'shop_window', value: 190, force: 1, pos: { x: P.pos.x + far, y: 1, z: P.pos.z }, vel: { x: 0, y: 0, z: 0 }, material: 'glass', big: true, instigator: 1 } as never); steps(r); };
-    await crash(r, 'window-shopping', { x: 0, z: -108 }); steps(r, 30); (r.crash as any).blast(P); steps(r, 6); pane(3); pane(15); expect(C.plan[1].done, 'the BOOM broke it').toBe(false); (r.crash as any).boomAt = -9; (r.crash as any).work.lead(1); pane(15); expect(C.plan[1].done, 'something it threw').toBe(false); (r.crash as any).work.lead(1); pane(3); expect(C.plan[1].done).toBe(true); r.pad.override = null;
+    await crash(r, 'window-shopping', { x: 0, z: -108 }); steps(r, 30); (r.crash as any).blast(P); steps(r, 6); pane(3); pane(15); expect(C.plan[1].done, 'the BOOM broke it').toBe(false); (r.crash as any).boomAt = -9; (r.crash as any).work.lead(1); pane(15); expect(C.plan[1].done, 'something it threw').toBe(false); (r.crash as any).work.lead(1); pane(3); expect(C.plan[1].done, 'nobody has touched the stick').toBe(false); r.crash.bill.lit = true; (r.crash as any).work.lead(1); pane(3); expect(C.plan[1].done).toBe(true); r.pad.override = null;
   }, SLOW);
   test('Pier Pressure: what the first hit has set burning does no step for somebody who only watches', async () => {
     const r = await city(), C = r.crash.crash, P = r.g.vehicles.player; await crash(r, 'pier-pressure', { x: 60, y: 4.8, z: 790 }); steps(r, 40); (r.crash as any).work.lead(1); expect(Math.hypot(P.pos.x - 60, P.pos.z - 850)).toBeGreaterThan(30); expect(r.g.setpieces.fire('wheel-candy', 1), 'a chain that runs on by itself').toBe(false); expect(C.plan[2].done).toBe(false);
     (r.crash as any).boomAt = r.crash.since; expect(r.g.setpieces.fire('wheel-candy', 1), 'a chain from their BOOM').toBe(true); steps(r); expect(C.plan[2].done).toBe(true); r.pad.override = null;
+  }, SLOW);
+  test('gas and BOOST from the start line, then hands off at the first hit: bronze at best at all 14 sites, and never the whole plan', async () => {
+    const r = await city(), C = r.crash.crash; r.bot.stop(); for (const [id, seed] of [...allSites().map((s) => [s.id, 1] as const), ['gravel-business', 2] as const, ['gravel-business', 3] as const]) {
+      r.start('crash-' + id, seed, true); r.pad.override = { ...GAS }; r.until(() => C.phase !== 'launch', 20); r.pad.override = { ...REST }; expect(r.until(() => C.phase === 'bill', 30), id).toBe(true); expect(C.medal, `${id} #${seed}: $${(C.bill / 1e6).toFixed(1)}M`).toBeLessThanOrEqual(1); expect(C.plan.every((p) => p.done), `${id} #${seed}`).toBe(false);
+    } r.pad.override = null;
+  }, SLOW);
+  test('an old save: banner, list and save show the same medal, none is taken away, and a best bill over a line of today counts', async () => {
+    const r = await town(), d = r.g.save.d, C = r.crash.crash, s = allSites().find((q) => q.id === 'four-way')!, had = d.events; const look = (stars: number, best: number) => { d.events = { 'crash-four-way': { stars, best } }; r.start('crash-four-way', 1, false); const list = siteCards(r.g).find((q) => q.id === 'four-way')!.medal; return [C.won, list, d.events['crash-four-way'].stars, C.sites.find((q) => q.id === 'four-way')?.medal ?? list]; };
+    expect(look(3, s.medals[1] + 1), 'an old gold under the line of today').toEqual([3, 3, 3, 3]); expect(look(2, s.medals[2] + 1), 'an old silver over the gold line of today').toEqual([3, 3, 3, 3]); expect(look(1, s.medals[0] - 1)).toEqual([1, 1, 1, 1]); expect(look(0, 100)).toEqual([0, 0, 0, 0]); d.events = had; r.crash.clear();
   }, SLOW);
   test('a BOOM raises the bill only when the wreck was steered into something before it, and says so', async () => {
     const r = await town(), c = r.crash as any, P = r.g.vehicles.player; await crash(r, 'four-way', { x: 0, z: 60 }); c.sure = false; const m = c.bill.mult; c.blast(P); expect(c.bill.mult).toBe(m); expect(r.calls.at(-1)).toMatch(/^KABOOM \| It pays more when you steer into something first/);

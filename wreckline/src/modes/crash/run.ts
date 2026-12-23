@@ -25,7 +25,7 @@ import { Bill } from './bill';
 import { Director } from './camera';
 import { Deeds } from './deeds';
 import { drawable, Feed, paintFor } from './feed';
-import { allSites, EVENT, isOpen, medalOf, saved, SITE_LIST, siteById } from './list';
+import { allSites, EVENT, isOpen, keepMedals, medalOf, saved, SITE_LIST, siteById } from './list';
 import { CrashMarks, LaunchMarks, type Pick as Pickup } from './marks';
 import { line, type Say } from './officer';
 import { big, BILL, BOOM, FIRE, HAND, HOLD, money, need, RING, RUN, SHOW } from './prices';
@@ -153,7 +153,7 @@ export class CrashMode implements Rules {
 
   // ================================================================ coming and going
   begin(e: EventDef, again: boolean): void {
-    const g = this.m.g, s = siteById(e.id); this.dress(); this.m.view.crash = this.crash; this.crash.sites.length = 0; this.want = ''; this.boostWas = true; this.crash.caption = ''; this.talkT = 0; this.armed = !this.marks.inside(RING * 1.5); this.road.show(false); this.site = null; const M = this.m as { fromMenu?: boolean; fromRoam?: boolean }; this.visitor = !!M.fromRoam || (this.visitor && again && !M.fromMenu); const back = again && !s && !M.fromMenu ? siteById(this.broken) : undefined; this.broken = ''; const C = this.crash; C.site = undefined; C.plan = []; C.lines = []; C.labels = []; C.bill = C.medal = 0; C.mult = 1; C.over = false; this.enter('cruise'); this.refresh();
+    const g = this.m.g, s = siteById(e.id); if (keepMedals(g.save.d)) g.save.touch(); this.dress(); this.m.view.crash = this.crash; this.crash.sites.length = 0; this.want = ''; this.boostWas = true; this.crash.caption = ''; this.talkT = 0; this.armed = !this.marks.inside(RING * 1.5); this.road.show(false); this.site = null; const M = this.m as { fromMenu?: boolean; fromRoam?: boolean }; this.visitor = !!M.fromRoam || (this.visitor && again && !M.fromMenu); const back = again && !s && !M.fromMenu ? siteById(this.broken) : undefined; this.broken = ''; const C = this.crash; C.site = undefined; C.plan = []; C.lines = []; C.labels = []; C.bill = C.medal = 0; C.mult = 1; C.over = false; this.enter('cruise'); this.refresh();
     if (back) { this.pick(back); this.launch(); } // RESTART in the middle of a crash: the same crash again, at once, not the open city
     else if (s) { this.pick(s); if (again && !M.fromMenu) this.launch(); else this.guide(); } else { const to = this.home.goal?.kind === 'site' ? siteById(this.home.goal.id) : undefined; if (to) this.m.light?.set(to.hour ?? 0.5, to.weather ?? 'clear'); /* on the way there it is already the right time of day */ this.face(); g.traffic.setEnabled(true); this.say('cruise', 0, 4); }
   }
@@ -180,7 +180,7 @@ export class CrashMode implements Rules {
     const P = g.vehicles.player, f = P.speed > 6 ? P.vel : P.fwd, from = nav.snap(P.pos, headingOf(f.x, f.z), 90), way = from && nav.find(from, this.navGoal, {}, P.speed); if (!way) { V.route = undefined; return; } const out = nav.trace(way, []) as V3[]; V.route = out.length > 1 ? out : undefined;
   }
   private pick(s: CrashSite): void {
-    const g = this.m.g, C = this.crash, b = saved(g.save.d, s.id); this.site = s; C.site = { id: s.id, name: s.name, blurb: s.blurb }; C.medals = s.medals; C.best = b?.best ?? 0; C.medal = 0; C.lines = []; C.labels = []; C.bill = 0; C.mult = 1; C.quiet = 0; C.over = false; C.fast = C.again = C.finish = false; C.tip = C.paid = undefined; C.mark = null; C.plan = s.plan.map((p) => ({ text: p.text, done: false, bonus: p.bonus, now: false, lucky: 0, hot: false })); this.feed.load(s); this.director.veil.load(s.focus, s.id);
+    const g = this.m.g, C = this.crash, b = saved(g.save.d, s.id); this.site = s; C.site = { id: s.id, name: s.name, blurb: s.blurb }; C.medals = s.medals; C.best = b?.best ?? 0; C.won = medalOf(g.save.d, s.id); C.medal = 0; C.lines = []; C.labels = []; C.bill = 0; C.mult = 1; C.quiet = 0; C.over = false; C.fast = C.again = C.finish = false; C.tip = C.paid = undefined; C.mark = null; C.plan = s.plan.map((p) => ({ text: p.text, done: false, bonus: p.bonus, now: false, lucky: 0, hot: false })); this.feed.load(s); this.director.veil.load(s.focus, s.id);
   }
   private enter(p: Phase): void { this.crash.phase = p; this.t = 0; if (p !== 'cruise') this.m.view.next = this.m.view.route = this.m.view.aim = undefined; this.aimT = 0; this.m.view.objective = p === 'cruise' ? 'Drive to an orange pillar' : ''; }
   /** Everything stands again, the car waits on its line, the queue is in place. */
@@ -421,7 +421,7 @@ export class CrashMode implements Rules {
   private settle(): void {
     const g = this.m.g, W = this.work; for (const { v, own } of this.doomed) if (!v.wrecked && g.vehicles.byId(v.id) === v) { if (own) W.threw(v); g.vehicles.wreck(v, own ? 1 : 0, 'pileup', 1); } this.doomed.length = 0;
     for (const { v, by } of this.broken_) this.wrote(v, W.owns(v) || (by && W.warm)); this.broken_.length = 0; for (const v of this.byHand) this.bullseye(v); this.byHand.length = 0; this.fresh.clear();
-    for (const d of W.list) if (d.self && this.since - this.leanAt < HAND.led) this.sure = true; for (const d of W.list) this.plan((p) => p.kind === 'hit' && this.fits(p, d.def, d.id, d.at) && (d.self || !(p.self || p.land)) && (!p.land || this.since - this.flown < HAND.land)); for (const f of this.fired) this.plan((p) => p.kind === 'setpiece' && p.ref === f); this.fired.length = 0; W.settled(); this.causes();
+    for (const d of W.list) if (d.self && this.since - this.leanAt < HAND.led) this.sure = true; for (const d of W.list) this.plan((p) => p.kind === 'hit' && this.fits(p, d.def, d.id, d.at) && (d.self || !(p.self || p.land)) && (!p.self || this.since < 0.3 || this.bill.lit) /* where the wreck slides to when nobody has touched the stick yet is no steering */ && (!p.land || this.since - this.flown < HAND.land)); for (const f of this.fired) this.plan((p) => p.kind === 'setpiece' && p.ref === f); this.fired.length = 0; W.settled(); this.causes();
   }
 
   // ---------------------------------------------------------------- the plan: only the player's own work ticks it (deeds.ts)
