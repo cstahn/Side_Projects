@@ -8,15 +8,18 @@ import { project, scr } from './project';
 
 export class Aim {
   readonly root = el('div', 'aim'); private ring = el('i', 'aim-r'); private arrow = el('i', 'aim-a'); private box = el('div', 'aim-t'); private name: Txt; private price: Txt; private on: Flag; private edge: Flag; private key = ''; private half = 60; private rx = 1e9; private ry = 1e9; private bx = 1e9; private by = 1e9; private deg = 1e9;
-  constructor() { const a = el('b'), b = el('span'); this.box.append(a, b); this.name = new Txt(a); this.price = new Txt(b); this.root.append(this.ring, this.arrow, this.box); this.on = new Flag(this.root, 'on'); this.edge = new Flag(this.root, 'edge'); }
+  constructor() { const a = el('b'), b = el('span'); this.box.append(a, b); this.name = new Txt(a); this.price = new Txt(b); this.root.append(this.ring, this.arrow, this.box); this.on = new Flag(this.root, 'on'); this.edge = new Flag(this.root, 'edge'); this.hot = new Flag(this.root, 'hot'); }
   /** A reward is written across the picture: the words step back, the ring stays. */ quiet(on: boolean): void { this.hushed.set(on); } private hushed = new Flag(this.root, 'quiet');
   /** The player is there already: the ring steps out of the way of the arrow over the wreck. */ near(on: boolean): void { this.there.set(on); } private there = new Flag(this.root, 'there'); get x(): number { return this.rx; } get y(): number { return this.ry; }
   /** The space it takes: price tags go below it. */ readonly keep = { on: false, x: 0, y: 0, w: 0, h: 0 };
+  /** Crash Mode: the call-out in the middle of the picture. Neither the ring nor the words stand in it, nor on the bill or on FINISH. */ words: { on: boolean; low: number; half: number } | null = null;
+  /** How much of the time is left before the fire takes it, 1 to 0: the ring burns down. */ private hot: Flag; private left = -1;
   hide(): void { if (this.on.on) this.on.set(false); this.key = ''; this.keep.on = false; }
   /** l, r: safe-area insets. `done`: the DONE button is up. */
   update(g: Game, m: CrashView['mark'], w: number, h: number, u: number, l: number, r: number, done: boolean): void {
     if (!m) { this.hide(); return; } const key = m.name + m.price, fresh = key !== this.key; if (fresh) { this.key = key; this.name.set(m.name.toUpperCase()); this.price.set(m.price); this.half = (this.box.offsetWidth || 120) / 2; }
-    project(g, m.pos, w, h, 0.8); const back = scr.behind, top = (this.hushed.on ? 178 : 112) * u /* below the call-out while one is up */, low = h - 104 * u, x0 = l + 34 * u, x1 = w - r - 34 * u; let x = scr.x, y = scr.y; if (back) { x = x < w / 2 ? -w : 2 * w; y = h * 0.5; }
+    { const t = m.left === undefined ? -1 : Math.ceil(m.left * 40) / 40; if (t !== this.left) { this.left = t; this.hot.set(t >= 0); this.ring.style.setProperty('--left', String(Math.max(0, t))); } }
+    project(g, m.pos, w, h, 0.8); const back = scr.behind, C = this.words, mid = back ? 1e9 : Math.abs(scr.x - w / 2), under = !!C?.on && mid < C.half + 40 * u, top = C ? (under ? C.low + 34 * u : mid < 200 * u /* the bill */ ? 130 * u : !back && scr.x > w - r - 132 * u /* FINISH */ ? 148 * u : 112 * u) : (this.hushed.on ? 178 : 112) * u /* below the call-out while one is up */, low = h - 104 * u, x0 = l + 34 * u, x1 = w - r - 34 * u; let x = scr.x, y = scr.y; if (back) { x = x < w / 2 ? -w : 2 * w; y = h * 0.5; }
     let cx = Math.min(x1, Math.max(x0, x)), cy = Math.min(low, Math.max(top - 14 * u, y)); const off = back || cx !== x || Math.abs(cy - y) > 26 * u;
     if (off) { cy = Math.min(h * 0.56, Math.max(top + 38 * u, cy)); if (done && cx > w - r - 200 * u) cx = w - r - 200 * u; }   // at the edge: a band of its own, inside DONE
     // the words stand over the ring, or under it when the bill is in the way; at the edge they lie on the inner side of the arrow

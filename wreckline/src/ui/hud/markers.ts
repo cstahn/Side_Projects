@@ -19,8 +19,9 @@ class Pin {
     const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; } this.t.set(distanceText(distXZ(p, g.vehicles.player.pos), g.settings.v.units === 'mph'));
   }
 }
+/** In units of the layout: down to here the middle of the picture is kept for the bill and the call-outs of Crash Mode, and so far a price rises. */ const CLEAR = 174, RISE = 14;
 interface NameTag { root: HTMLElement; pl: Txt; t: Txt; on: Flag; id: number; x: number; y: number }
-interface Tag { e: HTMLElement; t: Txt; until: number; x: number; y: number; /** half the width */ w: number; h: number }
+interface Tag { e: HTMLElement; t: Txt; until: number; x: number; y: number; /** half the width */ w: number; h: number; /** Dollars, and when it came up. */ v: number; at: number; /** Moved by so much since then, because the marker or the wreck came by. */ dx: number; dy: number }
 
 export class Markers {
   readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
@@ -41,18 +42,45 @@ export class Markers {
     { const n = el('i', 'psum-new', 'NEW'), a = el('span'), b = el('b'); this.sum.append(n, a, b); this.sumW = new Txt(a); this.sumT = new Txt(b); this.sumNew = new Flag(this.sum, 'new'); const f = el('span'); this.flag.append(f); this.flagT = new Txt(f); this.flagOn = new Flag(this.flag, 'on'); this.root.append(this.flag); }
     this.lane.append(this.sum); this.root.append(this.next.root, this.task.root, this.lane);
     for (let i = 0; i < 6; i++) { const p = el('b'), s = el('span'), e = el('div', 'nametag', p, s); this.root.append(e); this.names.push({ root: e, pl: new Txt(p), t: new Txt(s), on: new Flag(e, 'on'), id: -1, x: 1e9, y: 1e9 }); }
-    for (let i = 0; i < 9; i++) { const e = el('div', 'ptag'); this.root.append(e); this.tags.push({ e, t: new Txt(e), until: 0, x: 0, y: 0, w: 0, h: 0 }); }
+    for (let i = 0; i < 9; i++) { const e = el('div', 'ptag'); this.root.append(e); this.tags.push({ e, t: new Txt(e), until: 0, x: 0, y: 0, w: 0, h: 0, v: 0, at: 0, dx: 0, dy: 0 }); }
+  }
+  /** ... nor the arrow over the player's wreck: they come up beside it. */ you: { on: boolean; x: number; y0: number; y1: number } | null = null;
+  /** Crash Mode runs: price tags have a place of their own, below the call-out. */ crash = false;
+  /**
+   * A price in Crash Mode. The middle of the picture up to CLEAR belongs to the bill and the call-outs, whether one is up or not, so none of them ever comes up on top of a price. Prices that would sit on each other become one sum;
+   * the marker of the plan is stepped round.
+   */
+  private price(x: number, y: number, v: number): void {
+    const now = performance.now(), u = this.u, K = this.keep, size = () => { h2 = (v >= 300000 ? 17 : v >= 100000 ? 12 : 9.5) * u; w2 = (commas(v).length + 1) * h2 * 0.54; }; let h2 = 0, w2 = 0, at: Tag | null = null; size();
+    const fit = () => { x = Math.min(this.w - w2 - 8 * u, Math.max(w2 + 8 * u, x)); y = Math.min(this.h * 0.8, Math.max((Math.abs(x - this.w / 2) < 150 * u + w2 ? CLEAR : 150) * u + RISE * u + h2, y)); if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) y = K.y + K.h + RISE * u + h2 + 4 * u; const Y = this.you; if (Y?.on && Math.abs(Y.x - x) < w2 + 18 * u && y + h2 > Y.y0 && y - RISE * u - h2 < Y.y1) { const s = Y.x + w2 + 22 * u < this.w - w2 - 8 * u && (x >= Y.x || Y.x - w2 - 22 * u < w2 + 8 * u) ? 1 : -1; x = Y.x + s * (w2 + 22 * u); } };
+    fit(); for (let n = 0; n < 6; n++) {
+      const t = this.tags.find((q) => q !== at && q.until > now && Math.abs(q.x + q.dx - x) < q.w + w2 + 4 * u && Math.abs(q.y + q.dy - y) < q.h + h2 + RISE * u); if (!t) break; if (now - t.at < 700) { v += t.v; if (!at) { x = t.x + t.dx; y = t.y + t.dy; } } /* one that is nearly gone just goes */ if (at) this.drop(at); at = t; size(); fit();
+    }
+    let k = at ?? this.tags[0]; if (!at) for (const t of this.tags) { if (t.until < now) { k = t; break; } if (t.until < k.until) k = t; }
+    k.x = x; k.y = y; k.w = w2; k.h = h2; k.v = v; k.at = now; k.until = now + 1000; k.dx = k.dy = 0; k.e.style.translate = ''; k.t.set('$' + commas(v)); k.e.className = 'ptag price b' + (v >= 300000 ? 2 : v >= 100000 ? 1 : 0); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
+    anim(k.e, [{ transform: T(0, 0.5), opacity: 0 }, { transform: T(0, 1.12), opacity: 1, offset: 0.12 }, { transform: T(0, 1), opacity: 1, offset: 0.22 }, { transform: T(-RISE * u * 0.6, 1), opacity: 1, offset: 0.75 }, { transform: T(-RISE * u, 0.92), opacity: 0 }], 1000, 'ease-out', 'both');
+  }
+  private drop(t: Tag): void { t.until = 0; for (const a of t.e.getAnimations?.() ?? []) a.cancel(); }
+  /** Marker and wreck move with the picture: a price that one of them comes across steps down below the one and aside for the other. */
+  private dodge(): void {
+    const now = performance.now(), K = this.keep, Y = this.you, u = this.u; for (const t of this.tags) {
+      if (t.until <= now || !t.v) continue; const x = t.x + t.dx, y = t.y + t.dy, top = y - RISE * u - t.h, low = y + t.h, dx = t.dx, dy = t.dy;
+      if (K?.on && Math.abs(K.x - x) < K.w + t.w && low > K.y - K.h && top < K.y + K.h) t.dy += Math.min(9 * u, K.y + K.h - top + 2 * u);
+      else if (Y?.on && Math.abs(Y.x - x) < t.w + 16 * u && low > Y.y0 && top < Y.y1) { const s = x >= Y.x ? 1 : -1, gap = t.w + 18 * u - Math.abs(Y.x - x), to = x + s * gap; if (to > t.w && to < this.w - t.w) t.dx += s * Math.min(14 * u, gap); }
+      if (t.dx !== dx || t.dy !== dy) t.e.style.translate = `${t.dx.toFixed(1)}px ${t.dy.toFixed(1)}px`;
+    }
   }
   tag(g: Game, text: string, pos?: V3): void {
     const plus = /^\+([\d,]+)$/.exec(text), price = /^-?\$([\d,]+)$/.exec(text); if (plus) { const c = g.modes.view.crash?.phase; if (c !== 'launch' && c !== 'crash') this.add(g, parseInt(plus[1].replace(/,/g, ''), 10)); return; }
     let x = this.w / 2, y = this.h * 0.4; if (pos) { project(g, pos, this.w, this.h, 1.4); if (scr.behind) { if (price) return; y = this.h * 0.42; } else { x = scr.x; y = scr.y; } }
+    if (price && this.crash && text[0] === '$') { this.price(x, y, parseInt(price[1].replace(/,/g, ''), 10)); return; }
     const now = performance.now(), v = price ? parseInt(price[1].replace(/,/g, ''), 10) : 0, big = v >= 300000 ? 2 : v >= 100000 ? 1 : 0, u = this.u; let k = this.tags[0]; for (const t of this.tags) { if (t.until < now) { k = t; break; } if (t.until < k.until) k = t; }
     x = Math.min(this.w - 70 * u, Math.max(70 * u, x)); y = Math.min(this.h * 0.8, Math.max(this.h * (price ? 0.38 : 0.29), y)); const h2 = (big === 2 ? 17 : big ? 12 : 9.5) * u, w2 = text.length * h2 * 0.52;
     for (let i = 0; i < 4; i++) for (const t of this.tags) if (t !== k && t.until > now && Math.abs(t.x - x) < t.w + w2 && Math.abs(t.y - y) < t.h + h2) y = t.y - t.h - h2 - 1;   // stack upwards, never on top of each other
     if (Math.abs(x - this.w / 2) < 170 * u) y = Math.max(y, this.top + h2 + 6 * u);
     { const K = this.keep; if (K?.on && Math.abs(K.x - x) < K.w + w2 && Math.abs(K.y - y) < K.h + h2) y = K.y + K.h + h2 + 3; }
     if (price && y < this.h * 0.33) y = this.h * (0.42 + 0.05 * (this.odd = (this.odd + 1) % 4));
-    k.x = x; k.y = y; k.w = w2; k.h = h2; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
+    k.v = k.dx = k.dy = 0; k.e.style.translate = ''; k.x = x; k.y = y; k.w = w2; k.h = h2; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
     anim(k.e, [{ transform: T(6, 0.4), opacity: 0 }, { transform: T(0, 1.18), opacity: 1, offset: 0.12 }, { transform: T(-4, 1), opacity: 1, offset: 0.22 }, { transform: T(-20 * u, 1), opacity: 1, offset: 0.75 }, { transform: T(-34 * u, 0.9), opacity: 0 }], price ? 1000 : 900, 'ease-out', 'both');
   }
   /** What the next number is for. `fresh`: new in this chain, so the multiplier went up. */
@@ -71,7 +99,7 @@ export class Markers {
   reset(): void { this.sumOn = false; for (const e of [this.sum, ...this.tags.map((t) => t.e)]) for (const a of e.getAnimations?.() ?? []) a.cancel(); for (const t of this.tags) t.until = 0; }
 
   update(g: Game, insetX: number, arrow: boolean): void {
-    const w = this.w, h = this.h, v = g.modes.view, t = g.tasks.current?.target, l = this.left, r = this.right, race = !!v.race;
+    if (this.crash) this.dodge(); const w = this.w, h = this.h, v = g.modes.view, t = g.tasks.current?.target, l = this.left, r = this.right, race = !!v.race;
     if (this.sumOn && performance.now() > this.sumHold) { this.sumOn = false; this.calm(); anim(this.sum, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${Math.round(-46 * this.u)}px) scale(.5)`, opacity: 0.1 }], 240, 'cubic-bezier(.5,0,.9,.5)'); }
     if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5, false, this.top, this.u); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4, arrow && !!v.nextName, this.top, this.u); else this.task.hide();
     // the name stands on the pillar you are driving to
