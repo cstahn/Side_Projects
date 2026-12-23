@@ -26,12 +26,12 @@ export class Domino extends Job {
     }
     this.view.goal = Math.max(2, Math.min(this.pods.length, 3 + Math.round(2.2 * this.skill))); this.view.hint = this.want_(); const mid = this.pods[this.pods.length >> 1]; this.view.target = mid?.pos;
   }
-  private want_(): string { return `Wreck ${this.view.goal > 1 ? this.view.goal : 'some'} of the tailgaters in one chain.`; }
+  private want_(): string { return `Wreck ${this.view.goal > 1 ? this.view.goal : 'some'} of the marked cars in one chain.${this.k.race ? '' : ' Do not BANK.'}`; }
   step(dt: number): Finish | null {
     if (!this.pods.length) return this.quiet('The dominoes stayed in the box.');
     let live: Vehicle | null = null, ld = 1e9; for (let i = 0; i < this.pods.length; i++) { const v = this.pods[i]; if (!this.k.mine(v) || v.wrecked) continue; if (!v.loose) this.drv[i].step(dt, 11.5, 1, true); const d = this.near(v.pos); if (d < ld) { ld = d; live = v; } }
     this.view.target = live?.pos ?? this.over; this.view.progress = Math.min(this.count, this.view.goal);
-    const left = this.view.goal - this.count; this.view.hint = this.count ? (left > 0 ? this.me.wrecked ? `${left} more. They are still standing there` : `${left} more before the chain ends!` : 'Timber!') : this.drops ? 'Same chain, please. Again!' : this.want_();
+    const left = this.view.goal - this.count; this.view.hint = this.count ? (left > 0 ? `Wreck ${left} more before the chain ends.` : 'Timber!') : this.want_();
     if (left <= 0) { this.settle += dt; this.view.timeLeft += dt; if (this.settle > 1.1) { const extra = this.count - this.view.goal; return { won: true, text: extra > 1 ? 'DOMINO CATHEDRAL' : 'DOMINO EFFECT', sub: `${this.count} down. Physics sends an invoice.`, quality: 1 + 0.2 * extra + this.view.timeLeft / 90, at: this.over }; } }
     return null;
   }

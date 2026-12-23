@@ -31,7 +31,7 @@ export class Showtime extends Job {
     if (this.act === 'drift') { V.goal = 1 + 1.2 * s; V.timeLeft = d / 18 + 16; } else if (this.act === 'near') { V.goal = 3 + Math.round(2 * s); V.timeLeft = 34; } else { V.goal = 1; V.timeLeft = d / 17 + 18; }
     V.hint = this.line();
   }
-  private line(): string { return this.act === 'jump' ? `Take ${this.item?.name ?? 'the jump'}. Land on something.` : this.act === 'billboard' ? 'Go through the billboard. The art, not the legs.' : this.act === 'drift' ? (this.inside ? 'Sideways! Hold it!' : 'Drift the lit corner. Style counts.') : 'Near misses before the light. No touching.'; }
+  private line(): string { return this.act === 'jump' ? `Jump the ramp at the light${this.item?.name ? `: ${this.item.name}` : ''}.` : this.act === 'billboard' ? 'Drive through the billboard at the light.' : this.act === 'drift' ? (this.inside ? 'Hold the drift.' : 'Drift round the corner at the light.') : `Pass close to ${this.view.goal} cars before the light. Do not touch.`; }
   step(dt: number): Finish | null {
     const V = this.view, me = this.me, d = this.near(this.spot);
     if (this.act === 'drift') { this.inside = d < 48; if (this.inside && me.drifting && !me.wrecked) this.sum += dt; V.progress = Math.min(V.goal, this.sum); if (this.sum >= V.goal) this.done = true; if (this.done && (!me.drifting || !this.inside)) return this.applause(clamp(0.8 + this.sum / V.goal / 3, 1, 2)); }

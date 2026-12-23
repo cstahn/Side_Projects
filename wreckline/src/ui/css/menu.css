@@ -173,3 +173,4 @@
 #ui .card-t span.tight { -webkit-line-clamp: 3; font-size: 1.28rem; line-height: 1.08; }
 #ui .ps-free .pstats .ln.wide { grid-column: 1 / -1; order: 9; }
 #ui .left-roam .re-stars { display: none; }
+#ui .re-near { display: flex; align-items: center; gap: .7rem; font: 700 1.35rem/1.1 var(--ft); color: #ffd98a; } #ui .re-near .ic { flex: none; width: 1.7rem; height: 1.7rem; }

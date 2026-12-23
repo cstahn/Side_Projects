@@ -91,8 +91,8 @@ export class CourseMap {
     if (R.type !== 'scramble' && C.length > 1) { x.beginPath(); C.forEach((c, i) => { const px = c.pos.x * k + tx, py = c.pos.z * k + ty; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); if (R.type === 'circuit') x.closePath(); x.strokeStyle = 'rgba(214,224,255,.4)'; x.lineWidth = 1; x.setLineDash([2.5, 3.5]); x.stroke(); x.setLineDash([]); }
     const way = g.modes.view.route; if (way && way.length > 1) { x.beginPath(); way.forEach((q, i) => (i ? x.lineTo(q.x * k + tx, q.z * k + ty) : x.moveTo(q.x * k + tx, q.z * k + ty))); x.lineJoin = 'round'; x.strokeStyle = rgba(pal.boost, 0.55); x.lineWidth = 2.2 * u; x.stroke(); }   // only with route help
     const small = `700 ${(8.6 * u).toFixed(1)}px "Barlow Condensed"`; let next: CheckpointView | null = null;
-    for (let i = 0; i < C.length; i++) { const c = C[i]; if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble'); }
-    if (next) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small);
+    for (let i = 0; i < C.length; i++) { const c = C[i]; if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble', R.type === 'scramble'); }
+    if (next) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small, false, R.type === 'scramble' && R.left > 1);
     for (const q of trucks(g)) { const on = (this.t * 2.2) % 1 < 0.6; x.beginPath(); x.arc(q.pos.x * k + tx, q.pos.z * k + ty, 3.6 * u, 0, TAU); x.lineWidth = 2; x.strokeStyle = INK; x.stroke(); x.fillStyle = on ? '#ffb01a' : '#fff4d8'; x.fill(); }
     // racers: leader first, so the ones in front lie on top; you last of all
     const L = g.rivals.list, S = g.modes.view.standings, p = g.vehicles.player; this.n = 0;
@@ -111,8 +111,13 @@ export class CourseMap {
     }
     for (let i = 0; i < n; i++) { const d = D[i], m = d.r * 1.35; d.x = Math.min(W - m, Math.max(m, d.x)); d.y = Math.min(H - m, Math.max(m, d.y)); }
   }
-  private gate(x: CanvasRenderingContext2D, c: CheckpointView, px: number, py: number, u: number, font: string, last = false): void {
-    const st = last ? 'finish' : c.state, r = (st === 'next' ? 7 : st === 'after' || st === 'finish' ? 5.8 : st === 'done' ? 3.8 : 5.2) * u;
+  /** Any order: a diamond without a number. Numbers and discs are cars. The one on the sign is large and bright. */
+  private place(x: CanvasRenderingContext2D, px: number, py: number, u: number, next: boolean): void {
+    const r = (next ? 6.4 : 4) * u; if (next) { const q = (this.t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
+    x.beginPath(); x.moveTo(px, py - r * 1.25); x.lineTo(px + r * 1.25, py); x.lineTo(px, py + r * 1.25); x.lineTo(px - r * 1.25, py); x.closePath(); x.lineJoin = 'round'; x.lineWidth = 3; x.strokeStyle = INK; x.stroke(); x.fillStyle = next ? pal.boost : '#6f7db8'; x.fill(); if (next) { x.lineWidth = 1.3; x.strokeStyle = '#fff'; x.stroke(); }
+  }
+  private gate(x: CanvasRenderingContext2D, c: CheckpointView, px: number, py: number, u: number, font: string, last = false, any = false): void {
+    const st = last ? 'finish' : c.state; if (any && st !== 'done' && st !== 'finish') { this.place(x, px, py, u, st === 'next'); return; } const r = (st === 'next' ? 7 : st === 'after' || st === 'finish' ? 5.8 : st === 'done' ? 3.8 : 5.2) * u;
     if (st === 'done') { mark(x, 'got', px, py, r * 0.8, '#7d89c4'); return; }
     if (st === 'next') { const q = (this.t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q * 1.1), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
     if (st === 'finish') { // chequered square, so it is never taken for a number
