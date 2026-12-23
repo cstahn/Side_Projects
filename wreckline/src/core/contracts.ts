@@ -316,10 +316,11 @@ export interface CrashView {
   phase: 'cruise' | 'arrive' | 'guide' | 'launch' | 'crash' | 'bill' | 'done'; site?: { id: string; name: string; blurb: string };
   /** All sites for the map and the suggestion arrow. */ sites: { id: string; name: string; pos: V3; medal: 0 | 1 | 2 | 3; open: boolean }[]; suggest?: string;
   /** Fly-through labels to pin on the world right now. */ labels: { text: string; note?: string; pos: V3; kind: string }[]; caption: string;
-  plan: { text: string; done: boolean; bonus: number; now: boolean }[];
+  plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. */ lucky?: number }[];
   bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
-  /** Nothing much happens any more: show a DONE button. It sends 'confirm', which always ends a crash with its bill; 'detonate' never does. */ over?: boolean; /** The player may end the show early (the same way). */ finish?: boolean; /** The wide look before the bill: nothing but the picture and the sum. */ last?: boolean;
+  /** Nothing much happens any more: FINISH asks to be pressed. */ over?: boolean; /** Show FINISH, the one button that ends a crash. It sends 'confirm'; the rest of the show then runs by fast and is counted in full. 'detonate' never ends anything. */ finish?: boolean; /** ... and now it does. */ fast?: boolean;
+  /** Phases 'launch' and 'crash': this run is lost (stopped short, off the road, nothing left to hit). A big TRY AGAIN, which sends 'reset': back at the start at once. */ again?: boolean; /** The wide look before the bill: nothing but the picture and the sum. */ last?: boolean;
   /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3 } | null;
   /** One thing to try next time and what it is worth, in phase 'done'. At most 60 letters. */ tip?: string;
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];

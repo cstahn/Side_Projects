@@ -27,6 +27,8 @@ export class Show {
   reset(): void { this.act = this.real = this.heat = this.curtain = this.bangs = this.rest = this.extra = 0; this.guest = this.goal = null; this.trail.length = 0; this.wait = -1; this.embers.length = 0; this.burnt.clear(); this.due = SHOW.big; }
   /** Something broke here and cost this much, before the multiplier. */
   money(at: V3, dollars: number): void { this.s.director.note(at, dollars); this.heat = Math.min(3, this.heat + clamp(dollars / 90_000, 0, 1.5)); }
+  /** The player has seen enough: the lorry sets off now. */
+  hurry(since: number): void { if (this.act === 0) this.due = Math.min(this.due, since); }
   /** Good driving earns more show, up to a limit. */
   more(secs: number): void { if (this.act === 0) this.due = Math.min(SHOW.bigMax, this.due + secs); }
   /** The last look begins: what still glows may bang, nothing new catches fire, and everything that was wrecked burns once more for the picture. */
@@ -49,7 +51,7 @@ export class Show {
   private burn(dt: number): void {
     this.rest -= dt; for (let i = this.embers.length - 1; i >= 0; i--) {
       const e = this.embers[i], v = e.v; if ((e.t -= dt) > 0 || this.rest > 0) continue; this.embers.splice(i, 1); if (this.g.vehicles.byId(e.id) !== v) continue; this.rest = FIRE.gap; this.bangs++; const big = v.def.half.z > 3, at = { x: v.pos.x, y: v.pos.y + 0.6, z: v.pos.z };
-      this.banging = true; this.g.physics.explode(at, big ? FIRE.radius * 1.3 : FIRE.radius, big ? FIRE.power * 1.2 : FIRE.power, 1); this.g.props.smashInRadius(at, FIRE.radius * 0.8, 14, 1); this.banging = false;
+      this.banging = true; this.g.physics.explode(at, big ? FIRE.radius * 1.3 : FIRE.radius, big ? FIRE.power * 1.2 : FIRE.power, 0); this.g.props.smashInRadius(at, FIRE.radius * 0.8, 14, 0); /* 0: nobody's work (deeds.ts) */ this.banging = false;
     }
   }
 
@@ -60,7 +62,7 @@ export class Show {
     if (!this.goal) { // from the nearest wreck straight to its feet
       const q = (this.goal = this.s.star()); if (!q) { this.wait = -1; return; } let a = g.vehicles.player.pos, best = 1e9; for (const v of g.vehicles.list) if (v.wrecked) { const d = Math.hypot(v.pos.x - q.pos.x, v.pos.z - q.pos.z); if (d < best) { best = d; a = v.pos; } } const x = q.pos.x - a.x, z = q.pos.z - a.z, l = Math.hypot(x, z) || 1, n = Math.max(0, Math.min(8, Math.floor((l - 12) / FIRE.stride))); for (let i = 0; i < n; i++) { const k = (6 + ((i + 0.5) * (l - 12)) / n) / l, X = a.x + x * k, Z = a.z + z * k; this.trail.push({ x: X, y: g.world.groundY(X, Z) + 0.8, z: Z }); }
     }
-    const p = this.trail.shift(); this.staging = true; if (p) { this.banging = true; g.physics.explode(p, FIRE.radius * 0.9, FIRE.power * 0.7, 1); g.props.smashInRadius(p, 4.5, 14, 1); this.banging = false; this.wait = FIRE.beat; } else { const q = this.s.star(); if (q?.id === this.goal!.id) g.setpieces.fire(q.id, 1); this.goal = null; this.wait = -1; } this.staging = false;
+    const p = this.trail.shift(); this.staging = true; if (p) { this.banging = true; g.physics.explode(p, FIRE.radius * 0.9, FIRE.power * 0.7, 0); g.props.smashInRadius(p, 4.5, 14, 0); this.banging = false; this.wait = FIRE.beat; } else { const q = this.s.star(); if (q?.id === this.goal!.id) g.setpieces.fire(q.id, 0); this.goal = null; this.wait = -1; } this.staging = false;
   }
 
   // ---------------------------------------------------------------- the big one

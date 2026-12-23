@@ -21,7 +21,7 @@ export const candySites: CrashSite[] = [
       { label: 'BEACH HUTS x40', note: 'in the way, sadly', at: { x: 190, z: 822, y: 4 }, kind: 'props', ref: 'beach_hut' },
     ],
     plan: [
-      { text: 'Hit the coach at the gates', kind: 'hit', ref: 'bus', bonus: 300_000, name: 'the coach' },
+      { text: 'Hit the coach at the gates', kind: 'hit', ref: 'bus', queue: true, bonus: 300_000, name: 'the coach' },
       { text: 'Steer onto the pier', kind: 'steer', at: { x: 60, z: 806, y: DECK }, radius: 14, bonus: 750_000, name: 'the pier', mark: { x: 60, z: 806, y: 7 } },
       { text: 'Blast by the big wheel', kind: 'setpiece', ref: 'wheel-candy', bonus: 2_000_000, name: 'the big wheel', mark: { x: 60, z: 850, y: 14 } },
     ],
@@ -45,15 +45,15 @@ export const candySites: CrashSite[] = [
     line: [{ x: 494, z: 746.6 }, { x: 462, z: 749.6 }, { x: 430, z: 750.8 }, { x: 396, z: 751 }, { x: 362, z: 751.2 }, { x: 336, z: 751 }, { x: 318, z: 750.8 }, { x: 305, z: 750.6 }],
     focus: { x: 288, z: 755 }, radius: 30,
     targets: [
-      { label: 'NIGHT BUS', note: 'sideways since June', at: { x: 301, z: 750.4, y: 8 }, kind: 'heavy', ref: 'bus' },
+      { label: 'SEASIDE BUS', note: 'sideways since June', at: { x: 301, z: 750.4, y: 8 }, kind: 'heavy', ref: 'bus' },
       { label: 'MILK TANKER', note: 'mostly fuel, sorry', at: { x: 271, z: 740.6, y: 8 }, kind: 'explosive', ref: 'tanker' },
       { label: 'ICE CREAM VANS x3', note: 'jingle sold separately', at: { x: 294, z: 729, y: 7 }, kind: 'pods' },
       { label: 'THE LAST SCOOP', note: '16 m, no sprinkles left', at: { x: 306, z: 737, y: 31 }, kind: 'setpiece', ref: 'cone-brainfreeze' },
       { label: 'DECK CHAIRS', note: 'loss: negligible', at: { x: 262, z: 822, y: 2.4 }, kind: 'props', ref: 'deck_chair' },
     ],
     plan: [
-      { text: 'Hit the sideways bus', kind: 'hit', ref: 'bus', bonus: 250_000, name: 'the sideways bus' },
-      { text: 'Steer into the milk tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the milk tanker' },
+      { text: 'Hit the sideways bus', kind: 'hit', ref: 'bus', queue: true, bonus: 250_000, name: 'the sideways bus' },
+      { text: 'Steer into the milk tanker', kind: 'hit', ref: 'tanker', queue: true, bonus: 750_000, name: 'the milk tanker' },
       { text: 'Bring down the giant cone', kind: 'setpiece', ref: 'cone-brainfreeze', bonus: 1_500_000, name: 'the giant cone', mark: { x: 306, z: 737, y: 22 } },
     ],
     shots: [
@@ -80,7 +80,7 @@ export const candySites: CrashSite[] = [
       { label: 'FORECOURT EAST', note: 'max. load: also a picnic', at: { x: 93, z: 794, y: 6 }, kind: 'setpiece', ref: 'boardwalk-east' },
     ],
     plan: [
-      { text: 'Clear the queue at the pier', kind: 'hit', at: { x: 60, z: 782, y: DECK }, radius: 20, bonus: 250_000, name: 'the pier queue', mark: { x: 60, z: 786, y: 7 } },
+      { text: 'Clear the queue at the pier', kind: 'hit', queue: true, at: { x: 60, z: 787, y: DECK }, radius: 14, bonus: 250_000, name: 'the pier queue', mark: { x: 60, z: 786, y: 7 } },
       { text: 'Blast by the balloon gas', kind: 'setpiece', ref: 'boardwalk-west', bonus: 1_000_000, name: 'the balloon gas tank', mark: { x: 48, z: 782, y: 6.4 } },
       { text: 'Blast the big wheel as well', kind: 'setpiece', ref: 'wheel-candy', bonus: 1_500_000, name: 'the big wheel', mark: { x: 60, z: 850, y: 14 } },
     ],

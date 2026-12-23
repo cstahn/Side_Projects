@@ -22,7 +22,7 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'GIANT DOUGHNUT', note: 'not to scale. It is.', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Boost into the crossing', kind: 'hit', at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
+      { text: 'Boost into the crossing', kind: 'hit', self: true, at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
       { text: 'Steer into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the tanker' },
       { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
@@ -46,14 +46,14 @@ export const glasshouseSites: CrashSite[] = [
     line: [{ x: 137, z: -113.5 }, { x: 112, z: -113 }, { x: 84, z: -112 }, { x: 56, z: -111.2 }, { x: 34, z: -110.8 }, { x: 16, z: -110.6 }],
     focus: { x: 0, z: -108 }, radius: 32,
     targets: [
-      { label: 'NIGHT BUS x2', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
+      { label: 'CITY BUS x2', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
       { label: 'GLASS FRONTS', note: '$19,000 a pane', at: { x: -32, z: -124.6, y: 3.2 }, kind: 'glass', ref: 'shop_window' },
       { label: 'WINDOW DELIVERY', note: 'sign here, please', at: { x: -26, z: -101, y: 3 }, kind: 'glass', ref: 'glass_panel' },
       { label: 'GENERATOR', note: 'leads to barrels, leads to', at: { x: 14.4, z: -87.6, y: 2.2 }, kind: 'explosive', ref: 'generator' },
       { label: 'GIANT DOUGHNUT', note: 'rolls. Trust us', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Hit the night buses', kind: 'hit', ref: 'bus', bonus: 300_000, name: 'the night buses' },
+      { text: 'Hit the two buses', kind: 'hit', ref: 'bus', queue: true, bonus: 300_000, name: 'the two buses' },
       { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
       { text: 'Blast by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the generator', mark: { x: 14.4, z: -87.6, y: 2.2 } },
     ],
@@ -86,7 +86,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     plan: [
       { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000, name: 'the edge of the roof', mark: { x: 94, z: 17, y: 10 } },
-      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', bonus: 600_000, name: 'the cement mixers' },
+      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', queue: true, land: true, bonus: 600_000, name: 'the cement mixers' },
       { text: 'Light the barrels by the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000, name: 'the barrels', mark: { x: 80, z: -46.4, y: 2 } },
     ],
     shots: [
@@ -123,7 +123,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     plan: [
       { text: 'Drop off the broken Skyway', kind: 'jump', at: { x: 0, z: 100 }, radius: 40, bonus: 300_000, name: 'the end of the road', mark: { x: 0, z: 127, y: 10.6 } },
-      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', bonus: 700_000, name: 'the bus queue' },
+      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', queue: true, land: true, bonus: 700_000, name: 'the bus queue' },
       { text: 'Roll down to the crane, blast', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
@@ -148,7 +148,8 @@ export const glasshouseSites: CrashSite[] = [
 export const DRESSING: readonly (readonly [string, number, number, number, number?, number?, number?])[] = [
   // Window Shopping: glass in front of the shops on both sides of Halogen Street, and a delivery at the kerb
   ['shop_window', -56, -125.2, PI, 10, 3.7, 0.02], ['shop_window', 23, -126, PI, 9, 3.7, 0.02], ['glass_panel', -31, -101.6, 0, 4, 2.9, 0], ['glass_panel', -31, -100.4, 0, 4, 2.9, 0],
-  ['generator', -14.6, -123.4, 1.2], ['barrel', -17.6, -123.6, 0, 3, 0.9, 0],
+  // (no second generator here: there is one yellow box to blow up at this site, and it leads to the crane)
+  ['fruit_stall', -14.6, -123.2, PI], ['newsbox', -17.6, -123.6, PI, 3, 0.9, 0],
   // ... and from the generator a trail of barrels along the kerb, to the foot of the crane
   ['generator', 14.4, -87.6, 1.5], ['barrel', 14.4, -83.4, 0, 2, 0.3, 1], ['barrel', 14.4, -78.4, 0, 2, 0.3, 1], ['barrel', 14.6, -73.4, 0, 2, 0.3, 1], ['barrel', 14.8, -68.6, 0, 2, 0.4, 1], ['barrel', 19.6, -65.6, 0, 2, 0.8, 0.6], ['barrel', 23.8, -63.2, 0, 2, 0.8, 0.6], ['generator', 27.2, -61, 0.6],
   // Four-Way Stop: what the crane crew left at the kerb

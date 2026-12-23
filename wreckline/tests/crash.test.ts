@@ -18,7 +18,7 @@ describe('numbers', () => {
   test('the receipt adds up to the bill, whatever happens', () => {
     const b = new Bill();
     for (let i = 0; i < 60; i++) {
-      b.car(['hatch', 'sedan', 'taxi', 'van', 'bus', 'tanker', 'mixer', 'boxtruck'][i % 8], i % 8 > 4, [1, 2, 0.3][i % 3]); b.prop(37 + i, 0.7 + (i % 5) * 0.2, i % 2 === 0); b.paint(i * 0.37); if (i % 9 === 0) b.raise(1); if (i % 20 === 0) { b.blast(); b.piece('crane'); b.plan(250_000); }
+      b.car(['hatch', 'sedan', 'taxi', 'van', 'bus', 'tanker', 'mixer', 'boxtruck'][i % 8], i % 8 > 4, i % 3 > 0); b.ember(i % 16); b.prop(37 + i, 0.7 + (i % 5) * 0.2, i % 2 === 0); b.paint(i * 0.37); if (i % 9 === 0) b.raise(1); if (i % 20 === 0) { b.blast(); b.piece('crane'); b.plan(250_000); }
       expect(b.lines().reduce((s, l) => s + l.amount, 0)).toBe(b.total);
     }
     expect(b.lines().length).toBeLessThanOrEqual(8); const was = b.total; b.raise(1); expect(b.total).toBeGreaterThan(was); b.clear(); expect(b.total).toBe(0); expect(b.lines()).toEqual([]);

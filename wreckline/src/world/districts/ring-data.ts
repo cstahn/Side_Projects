@@ -29,7 +29,7 @@ export const ringData: DistrictData = {
       { label: 'SECOND TANKER', note: 'they come in pairs', at: { ...at(R, 268, -7.2), y: 6 }, kind: 'explosive', ref: 'tanker' },
       { label: 'ONCOMING: 4 LANES', note: 'the gap is on purpose', at: { ...at(R, 240, -8), y: 4 }, kind: 'pods' },
     ],
-    plan: [{ text: 'Take the hard shoulder ramp', kind: 'jump', at: at(R, 212, 17), radius: 45, bonus: 400000, name: 'the ramp', mark: { ...at(R, 188, 19.1), y: 4 } }, { text: 'Land on the tanker', kind: 'hit', ref: 'tanker', bonus: 750000, name: 'the tanker' }, { text: 'Roll into the oncoming lanes', kind: 'steer', at: at(R, F, -8), radius: 11, bonus: 1000000, name: 'the oncoming lanes', mark: { ...at(R, F, -8), y: 4 } }],
+    plan: [{ text: 'Take the hard shoulder ramp', kind: 'jump', at: at(R, 212, 17), radius: 45, bonus: 400000, name: 'the ramp', mark: { ...at(R, 188, 19.1), y: 4 } }, { text: 'Land on the tanker', kind: 'hit', ref: 'tanker', land: true, bonus: 750000, name: 'the tanker' }, { text: 'Roll into the oncoming lanes', kind: 'steer', at: at(R, F, -8), radius: 11, bonus: 1000000, name: 'the oncoming lanes', mark: { ...at(R, F, -8), y: 4 } }],
     shots: [
       { from: cam(R, 330, 26, 34), to: cam(R, 300, 18, 24), look: cam(R, F, 0, 1), seconds: 1.7 },
       { from: cam(R, 306, 14, 5.5), to: cam(R, 284, 16, 3.2), look: cam(R, 268, 9, 2.5), seconds: 1.5 },

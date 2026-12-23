@@ -49,5 +49,5 @@ export function line(k: Say): string { const a = OFFICER[k], was = last.get(k) ?
 export const forKind = (k: CrashSite['targets'][number]['kind']): Say => k;
 
 /** Names on the till receipt. */
-export const ITEM: Record<string, string> = { hatch: 'City pods', sedan: 'Sedans', taxi: 'Cabs, meter running', van: 'Parcel vans, late', boxtruck: 'Box trucks', bus: 'Night buses', mixer: 'Cement mixers', tanker: 'Fuel tankers' };
+export const ITEM: Record<string, string> = { hatch: 'City pods', sedan: 'Sedans', taxi: 'Cabs, meter running', van: 'Parcel vans, late', boxtruck: 'Box trucks', bus: 'Buses, one careful owner', mixer: 'Cement mixers', tanker: 'Fuel tankers' };
 export const PIECE: [RegExp, string][] = [[/crane/, 'Crane, tower, one'], [/wheel|ferris/, 'Ferris wheel, rolling'], [/cone|ice/, 'Ice cream, enormous'], [/bridge/, 'Bridge, slightly used'], [/tower|water/, 'Water tower, emptied'], [/fuel|depot/, 'Fuel depot, all of it'], [/gantry/, 'Gantry and contents'], [/trestle|rail/, 'Railway, elevated'], [/pier/, 'Pier, part of'], [/boardwalk/, 'Boardwalk, now planks'], [/./, 'Landmark, one']];
