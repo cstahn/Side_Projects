@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 
 const V = /* glsl */`varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
-const BRIGHT = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tPrev; uniform vec2 uPx; uniform float uTrail, uZoom;
-  vec3 b(vec2 u){ vec3 c=min(texture2D(tA,u).rgb,vec3(24.)); float l=max(c.r,max(c.g,c.b)); return c*smoothstep(1.25,3.6,l); }
+const BRIGHT = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tPrev; uniform vec2 uPx; uniform float uTrail, uZoom, uDay;
+  /* by day a sunlit wall is as bright as a lamp at night: only the sun, its glints and fire may glow */
+  vec3 b(vec2 u){ vec3 c=min(texture2D(tA,u).rgb,vec3(24.)); float l=max(c.r,max(c.g,c.b)); return c*smoothstep(1.25+uDay*1.15,3.6+uDay*2.4,l); }
   void main(){ vec3 c=(b(vUv+uPx*vec2(-1.,-1.))+b(vUv+uPx*vec2(1.,-1.))+b(vUv+uPx*vec2(-1.,1.))+b(vUv+uPx*vec2(1.,1.)))*.25;
     vec2 q=(vUv-vec2(.5,.47))*uZoom+vec2(.5,.47); vec3 p=texture2D(tPrev,q).rgb; gl_FragColor=vec4(max(c,p*uTrail),1.); }`;
 const DOWN = /* glsl */`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPx;
@@ -13,7 +14,7 @@ const UP = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tB; uniform vec2 u
     c+=(texture2D(tA,vUv+uPx*.5).rgb+texture2D(tA,vUv-uPx*.5).rgb+texture2D(tA,vUv+uPx*vec2(.5,-.5)).rgb+texture2D(tA,vUv+uPx*vec2(-.5,.5)).rgb)*.125; gl_FragColor=vec4(texture2D(tB,vUv).rgb+c*uK,1.); }`;
 const SMEAR = /* glsl */`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPx; uniform float uLen;
   void main(){ vec3 c=vec3(0.); float s=0.; for(int i=-6;i<=6;i++){ float t=float(i)/6., w=exp(-t*t*2.4); vec3 q=texture2D(tA,vUv+vec2(uPx.x*(mod(float(i)+6.,2.)-.5),t*uLen)).rgb; float l=max(q.r,max(q.g,q.b)); q*=1./(1.+l*.06); c+=q*w; s+=w; } gl_FragColor=vec4(c/s,1.); }`;
-const FINAL = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tBloom; uniform float uBoost, uHit, uFlashK, uFade, uWreck, uDesat, uTime, uBloom, uAspect, uGrain; uniform vec3 uLift, uGain; uniform vec2 uPx;
+const FINAL = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tBloom; uniform float uBoost, uHit, uFlashK, uFade, uWreck, uDesat, uTime, uBloom, uAspect, uGrain, uDay; uniform vec3 uLift, uGain; uniform vec2 uPx;
   float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
   vec3 tone(vec3 x){ x*=.92; vec3 a=x*(2.51*x+.03), b=x*(2.43*x+.59)+.14; return clamp(a/b,0.,1.); }
   void main(){
@@ -26,7 +27,7 @@ const FINAL = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tBloom; uniform
     col=tone(col*1.04);
     /* grade: teal-violet shadows, warm lights, a little crunchy contrast */
     float l=dot(col,vec3(.299,.587,.114)); col=mix(vec3(l),col,1.18-uDesat*.95); col=col+uLift*(1.-l)*(1.-l)*.9; col*=mix(vec3(1.),uGain,smoothstep(.25,.9,l)); col=mix(col,col*col*(3.-2.*col),.42);
-    col*=1.-smoothstep(.45,1.25,r)*(.42+.25*uWreck);
+    col*=1.-smoothstep(.45,1.25,r)*(.42-.24*uDay+.25*uWreck);
     if(uFlashK>.001){ float ray=h(vec2(floor(atan(d.y,d.x)*26.),floor(uTime*24.))); float k=step(.66,ray)*smoothstep(.40,1.05,r); /* the crash itself stays readable: hard contrast in the middle, streaks only at the rim */ vec3 two=smoothstep(vec3(.0),vec3(.70,.72,.78),col*1.15); two=mix(two,two*.4+vec3(.72,.12,.42),k*.75); col=mix(col,two,uFlashK*.85); }
     col*=1.-uFade; col=pow(max(col,0.),vec3(1./2.2)); col+=(h(gl_FragCoord.xy*.71+fract(uTime*7.))-.5)*uGrain;
     gl_FragColor=vec4(col,1.);
@@ -36,10 +37,10 @@ export class Post {
   scene!: THREE.WebGLRenderTarget; private trail: THREE.WebGLRenderTarget[] = []; private mips: THREE.WebGLRenderTarget[] = []; private ups: THREE.WebGLRenderTarget[] = [];
   private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private tri: THREE.Mesh; private sc = new THREE.Scene(); private flip = 0;
   private mk = (f: string, u: Record<string, THREE.IUniform>) => new THREE.ShaderMaterial({ vertexShader: V, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false });
-  bright = this.mk(BRIGHT, { tA: { value: null }, tPrev: { value: null }, uPx: { value: new THREE.Vector2() }, uTrail: { value: 0 }, uZoom: { value: 1 } });
+  bright = this.mk(BRIGHT, { tA: { value: null }, tPrev: { value: null }, uPx: { value: new THREE.Vector2() }, uTrail: { value: 0 }, uZoom: { value: 1 }, uDay: { value: 0 } });
   down = this.mk(DOWN, { tA: { value: null }, uPx: { value: new THREE.Vector2() } });
   up = this.mk(UP, { tA: { value: null }, tB: { value: null }, uPx: { value: new THREE.Vector2() }, uK: { value: 1 } });
-  final = this.mk(FINAL, { tA: { value: null }, tBloom: { value: null }, uBoost: { value: 0 }, uHit: { value: 0 }, uFlashK: { value: 0 }, uFade: { value: 0 }, uWreck: { value: 0 }, uDesat: { value: 0 }, uTime: { value: 0 }, uBloom: { value: .26 }, uAspect: { value: 2 }, uGrain: { value: .022 }, uPx: { value: new THREE.Vector2() }, uLift: { value: new THREE.Vector3(.004, .005, .022) }, uGain: { value: new THREE.Vector3(1.05, 1.0, .93) } });
+  final = this.mk(FINAL, { tA: { value: null }, tBloom: { value: null }, uBoost: { value: 0 }, uHit: { value: 0 }, uFlashK: { value: 0 }, uFade: { value: 0 }, uWreck: { value: 0 }, uDesat: { value: 0 }, uTime: { value: 0 }, uBloom: { value: .26 }, uAspect: { value: 2 }, uGrain: { value: .022 }, uDay: { value: 0 }, uPx: { value: new THREE.Vector2() }, uLift: { value: new THREE.Vector3(.004, .005, .022) }, uGain: { value: new THREE.Vector3(1.05, 1.0, .93) } });
   smear = this.mk(SMEAR, { tA: { value: null }, uPx: { value: new THREE.Vector2() }, uLen: { value: .085 } });
   /** Vertical blur that turns a mirror image into wet tarmac. */
   runSmear(src: THREE.WebGLRenderTarget, a: THREE.WebGLRenderTarget, b: THREE.WebGLRenderTarget): void { const u = this.smear.uniforms; u.tA.value = src.texture; u.uPx.value.set(1 / src.width, 1 / src.height); u.uLen.value = .035; this.pass(this.smear, a); u.tA.value = a.texture; u.uLen.value = .10; this.pass(this.smear, b); }

@@ -9,7 +9,7 @@ const event = (id: string) => EVENTS.find((e) => e.id === id)!;
 const SLOW = 170000;
 function sane(res: RunResult | null, seconds: number): asserts res is RunResult {
   expect(res).toBeTruthy(); const r = res!; for (const k of ['place', 'score', 'bestChain', 'wrecks', 'smashes', 'scrap', 'notoriety', 'stars'] as const) { expect(Number.isFinite(r[k]), k).toBe(true); expect(r[k], k).toBeGreaterThanOrEqual(0); }
-  expect(r.stars).toBeLessThanOrEqual(3); expect(r.scrap).toBeGreaterThan(0); expect(r.scrap).toBeLessThan(150 + 450 * Math.max(1, seconds / 60)); expect(r.notoriety).toBeGreaterThan(0); expect(r.headline.length).toBeGreaterThan(3); expect(r.headline.length).toBeLessThan(34); expect(r.title.length).toBeGreaterThan(2);
+  expect(r.stars).toBeLessThanOrEqual(3); expect(r.scrap).toBeGreaterThan(0); expect(r.scrap).toBeLessThan(200 + 450 * Math.max(1, seconds / 60)); /* the flat prizes for place, stars and a new level weigh more since races are quicker: Glass Half Empty is won in 55 s */ expect(r.notoriety).toBeGreaterThan(0); expect(r.headline.length).toBeGreaterThan(3); expect(r.headline.length).toBeLessThan(34); expect(r.title.length).toBeGreaterThan(2);
 }
 const done = (r: { modes: { view: { phase: string } } }) => () => r.modes.view.phase === 'results';
 

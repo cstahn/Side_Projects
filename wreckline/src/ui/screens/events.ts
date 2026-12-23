@@ -1,13 +1,13 @@
 /** Event select: one card per event, with its real course (or its corner of the real street map), stars, best score and what the next star asks for. */
 import type { IWorld } from '../../core/contracts';
-import { EVENTS, starText, type EventDef } from '../../modes/events';
+import { EVENTS, lightAt, starText, type EventDef } from '../../modes/events';
 import { ladder } from '../../modes/duel';
 import type { V3 } from '../../core/types';
 import { Txt, anim, btn, commas, el, hex, ordinal } from '../dom';
 import { icon } from '../icons';
 import { DISTRICT, rgba } from '../palette';
 import { raceEvents } from '../places';
-import { Adviser, Purse, header, stars, type Screen, type Shell } from './common';
+import { Adviser, Purse, header, lightMark, stars, type Screen, type Shell } from './common';
 
 const NAMES = { race: 'RACE', arena: 'ARENA', pileup: 'PILE-UP', roam: 'FREE ROAM' } as const;
 const hash = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -20,7 +20,7 @@ function courseOf(ev: EventDef): Way | null {
 /** Streets of the district in neon, seen at a slant like a table map. Races show their line on top. */
 export function thumb(c: HTMLCanvasElement, w: IWorld, ev: EventDef, locked: boolean): void {
   const W = c.width, H = c.height, x = c.getContext('2d')!, neon = locked ? '#7a84b8' : DISTRICT[ev.district].neon, seed = hash(ev.id), course = courseOf(ev), TILT = 0.74;
-  const sky = x.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, rgba(neon, locked ? 0.05 : 0.2)); sky.addColorStop(1, 'rgba(8,9,28,.2)'); x.clearRect(0, 0, W, H); x.fillStyle = sky; x.fillRect(0, 0, W, H); if (!w.lanes.length) return;
+  const sky = x.createLinearGradient(0, 0, 0, H); const L = lightAt(ev.hour); sky.addColorStop(0, L === 'night' ? rgba(neon, locked ? 0.05 : 0.2) : rgba({ morning: '#ffcf9a', day: '#7fd0ff', sunset: '#ff8a5c' }[L], locked ? 0.14 : 0.5)); sky.addColorStop(1, 'rgba(8,9,28,.2)'); x.clearRect(0, 0, W, H); x.fillStyle = sky; x.fillRect(0, 0, W, H); if (!w.lanes.length) return;
   let mx = 0, mz = 0, k = 1, a = 0;
   if (course) {                                                       // turn the long side of the course sideways and fit it
     const P = course.pts; let best = 0; for (let t = 0; t < 12; t++) { const q = (t * Math.PI) / 12, cs = Math.cos(q), sn = Math.sin(q); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of P) { const u = p.x * cs - p.z * sn, v = p.x * sn + p.z * cs; x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); } const f = Math.min((W * 0.8) / Math.max(20, x1 - x0), (H * 0.74) / Math.max(20, (y1 - y0) * TILT)); if (f > best) { best = f; a = q; const u = (x0 + x1) / 2, v = (y0 + y1) / 2; mx = u * cs + v * sn; mz = -u * sn + v * cs; } } k = best;
@@ -77,9 +77,9 @@ export class Events implements Screen {
     this.todo.length = 0; this.cards = []; const cards = L.map((e, i) => {
       const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && (e.goals || e.race) && have < 3 ? starText(e)[have] ?? '' : ''; cv.width = 420; cv.height = 192; this.todo.push(() => thumb(cv, g.world, e, !open));
       const c = btn({ cls: `card nav${open ? '' : ' locked'}${i === Math.max(0, next) ? ' first' : ''}`, act: (ev) => this.tap(ev, c) },
-        cv, el('div', 'card-t', el('small', '', kind || D.name.toUpperCase()), el('b', '', e.name.toUpperCase()), el('span', e.name.length > 17 ? 'tight' : '', e.blurb)),
+        cv, lightMark(e.hour, false), el('div', 'card-t', el('small', '', kind || D.name.toUpperCase()), el('b', '', e.name.toUpperCase()), el('span', e.name.length > 17 ? 'tight' : '', e.blurb)),
         open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', s.place ? `${s.place}${ordinal(s.place)}  ` : '', commas(s.best)) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${e.level}`)));
-      c.style.setProperty('--c', open ? D.neon : '#7a84b8'); this.cards.push({ id: e.id, e: c, kind: kind || D.name.toUpperCase(), name: e.name.toUpperCase(), goal: goal ? `NEXT STAR: ${goal}` : (open && have >= 3 ? 'ALL THREE STARS' : ''), lock: open ? '' : `LEVEL ${e.level}`, color: open ? D.neon : '#7a84b8', start: () => sh.play(e.mode, e.id) }); return c;
+      c.style.setProperty('--c', open ? D.neon : '#7a84b8'); this.cards.push({ id: e.id, e: c, kind: `${kind || D.name.toUpperCase()}, ${lightAt(e.hour).toUpperCase()}`, name: e.name.toUpperCase(), goal: goal ? `NEXT STAR: ${goal}` : (open && have >= 3 ? 'ALL THREE STARS' : ''), lock: open ? '' : `LEVEL ${e.level}`, color: open ? D.neon : '#7a84b8', start: () => sh.play(e.mode, e.id) }); return c;
     });
     if (race && (K === 'all' || K === 'duel')) for (const r of ladder(d)) {
       const col = hex(r.color), cv = el('canvas', 'card-c'); cv.width = 420; cv.height = 192; this.todo.push(() => faceOff(cv, col, r.wins)); const c = btn({ cls: 'card nav', act: (ev) => this.tap(ev, c) }, cv, el('div', 'card-t', el('small', '', 'DUEL, ONE ON ONE'), el('b', '', r.name.toUpperCase()), el('span', '', r.wins >= 3 ? 'Beaten three times. Still wants another.' : 'Three wins, and this is yours:'), r.wins >= 3 ? null : el('em', '', icon('trophy'), r.prize)), el('div', 'card-f', stars(r.wins), el('span', 'best new', r.wins >= 3 ? '' : `${r.wins} OF 3`))); c.style.setProperty('--c', col); this.cards.push({ id: 'duel-' + r.key, e: c, kind: 'DUEL, ONE ON ONE', name: r.name.toUpperCase(), goal: r.wins >= 3 ? 'BEATEN THREE TIMES' : `${r.wins} OF 3 WINS`, lock: '', color: col, start: () => sh.play('race', 'duel-' + r.key) }); cards.push(c);

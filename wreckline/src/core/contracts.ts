@@ -316,7 +316,7 @@ export interface CrashView {
   plan: { text: string; done: boolean; bonus: number; now: boolean }[];
   bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
-  /** Nothing much happens any more: show a DONE button. It sends 'confirm', which always ends a crash with its bill; 'detonate' never does. */ over?: boolean;
+  /** Nothing much happens any more: show a DONE button. It sends 'confirm', which always ends a crash with its bill; 'detonate' never does. */ over?: boolean; /** The player may end the show early (the same way). */ finish?: boolean; /** The wide look before the bill: nothing but the picture and the sum. */ last?: boolean;
   /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3 } | null;
   /** One thing to try next time and what it is worth, in phase 'done'. At most 60 letters. */ tip?: string;
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];

@@ -1,25 +1,32 @@
 /** What everything costs, and how Crash Mode is tuned. Dollars, metres, seconds. The how-to for sites (docs/CRASH-SITES) quotes these. */
 export const PRICE: Record<string, number> = { hatch: 42_000, sedan: 55_000, taxi: 64_000, van: 88_000, boxtruck: 160_000, bus: 290_000, mixer: 450_000, tanker: 600_000 };
 export const BILL = {
+  /** Everything on the bill costs this much more than its own price says. The show lasts 10 to 18 seconds instead of up to 36: this keeps the medals of the sites where they are, gold just within reach of a great driver (tests/crash-table.test.ts). */ all: 1.5,
   /** Every further wreck costs this much more: the fifth hatchback of the night is somehow dearer. */ inflation: 0.04,
-  prop: 100, /** per m/s of any bump */ paint: 900, blast: 60_000, piece: 2_500_000, cash: 100_000,
+  prop: 100, /** per m/s of any bump */ paint: 900, blast: 60_000, piece: 2_500_000, cash: 100_000, /** Share for a set piece that came down by itself, in the fire at the end. */ luck: 0.4, /** Every blast you set off yourself raises the multiplier by this (the last one, that goes off by itself, does not). */ boomMult: 1, /** ... and for the first bang of a burning wreck; every further one in the run pays `chain` more, so the last ones are the dearest. */ ember: 0.4, chain: 0.4,
   heavyMult: 1, pieceMult: 1, multMax: 20,
-  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost far more. */ stray: 0.25, /** ... or this, when they ran into your wreck while nobody was steering it. */ bumped: 0.5, direct: 2.6, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 2,
+  /** Pods that ran into the mess by themselves cost this share; the ones you hit yourself cost far more. */ stray: 0.2, /** ... or this, when they ran into your wreck while nobody was steering it. */ bumped: 0.5, direct: 3.5, /** Rolling into something that was a wreck already. */ again: 0.5, /** This many direct hits raise the multiplier by one. */ perMult: 2,
 } as const;
 export const RUN = {
   /** Seconds to reach the crash before the tow truck wins. */ launch: 14,
-  /** Traffic keeps coming for this long after the crash; good things add to it. */ feed: 6, feedMax: 19, perHit: 0.5, perBlast: 2, perPiece: 2, perStep: 1.5,
-  /** Nothing broke for this long = over. */ quiet: 4, longest: 36, /** Nothing moves any more and no blast is left: after `lull` the run closes, with a last look round of `close`. */ lull: 1.5, close: 1,
+  /** Good things put the end off by this many seconds of game time. */ perHit: 0.2, perBlast: 0.7, perPiece: 0.8, perStep: 0.5,
+  /** Nothing broke for this long, after the big one = over. */ quiet: 0.6, /** The end in any case, seconds of real time; a falling set piece may land first. */ longest: 12.3, latest: 15.5, /** ... and a set piece that is still falling then gets this much longer to land. */ grace: 2.2, /** From the last blast to the last look, at most, real. */ fade: 1.5, /** From here on there is a button for people in a hurry. */ finish: 4,
   /** Slow motion by holding DRIFT, seconds of it per run. */ slow: 6,
   cars: 31, parked: 14, /** START still works this long after leaving a ring. */ offer: 4,
 } as const;
+/** How a crash builds up (show.ts). Seconds of game time unless it says real. */
+export const SHOW = { /** The lorry sets off, and at the latest. */ big: 2.7, bigMax: 4.3, /** ... or after so many real seconds, plus what good driving earned. */ wait: 3.9, /** Time runs this much slower while money is flowing. */ slow: 0.36, /** Real seconds in which the flow is forgotten. */ cool: 0.9, /** Real seconds of the last look. */ curtain: 1.6 } as const;
+/** Wrecks that catch fire and bang. early and most = how many in a run before and with the big one. jump = metres beyond the fireball; gap = seconds between two bangs. */
+export const FIRE = { radius: 6.5, power: 12, jump: 4.5, early: 4, most: 16, gap: 0.1, /** The fire runs to the star attraction: seconds until it sets off, metres and seconds between two bangs. */ fuse: 0.4, stride: 11, beat: 0.12, /** Farther from the middle of the site than this it does not get: the lifting bridge of Mind the Gap is 104 m away. */ reach: 110 } as const;
+/** The wreck belongs in the pile-up: how fast it may still be after the first hit, and how far from the middle of the site it gets without being held back (the brake grows with every metre more). */
+export const HOLD = { least: 10, most: 15, perMetre: 0.42, /** Share of the site's radius: everything in the plan stands inside it. */ leash: 0.9, brake: 9, perOver: 1.9 } as const;
 export const BOOM = {
   first: 6, step: 2, /** The fireball is drawn as big as this; everything within `reach` is written off anyway. */ radius: 14, power: 31, reach: 18, props: 18, pieces: 36, /** Share of that reach for set pieces that are not in the plan. */ offPlan: 0.62, /** ... and of those the site does not mention at all. */ offSite: 0.36, hop: 11.5, throw: 17, tanker: 14.5, tankerPower: 24, tankerPieces: 28,
 } as const;
 /** Wrecks needed for blast number n (0 = the first). */
 export const need = (n: number): number => BOOM.first + BOOM.step * n + (n * (n - 1)) / 2;
 /** Steering the wreck. m/s and m/s^2. */
-export const HAND = { push: 30, crawl: 12, help: 16, range: 34, /** Wedged and leaning on the stick: after this long the wreck hops. */ wait: 0.45, hop: 6.5, leap: 9, /** Walls up to this high (containers, not houses) are hopped over in one go. */ over: 9, rest: 1.3, /** Lying still for this long: it backfires and jumps by itself, not as far. */ nap: 1.5, /** Slows a wreck that is leaving the scene, m/s^2. */ drag: 15, nudge: 6.5, jolt: 5.8, /** After letting go of the stick, hits still count as your own for this long. */ led: 1.2 } as const;
+export const HAND = { push: 36, crawl: 13, help: 16, range: 34, /** Wedged and leaning on the stick: after this long the wreck hops. */ wait: 0.45, hop: 6.5, leap: 9, /** Walls up to this high (containers, not houses) are hopped over in one go. */ over: 9, rest: 1.3, /** Lying still for this long: it backfires and jumps by itself, not as far. */ nap: 1.5, nudge: 6.5, jolt: 5.8, /** After letting go of the stick, hits still count as your own for this long. */ led: 1.2 } as const;
 export const RING = 7;
 export const money = (n: number): string => '$' + Math.round(n).toLocaleString('en-US');
 /** Short form for call-outs: $1.2 MILLION. */

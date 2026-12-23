@@ -41,7 +41,7 @@ export const glasshouseSites: CrashSite[] = [
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
-    blurb: 'Fresh glass, both sides, delivered this evening. Please look with your eyes.',
+    blurb: 'Fresh glass, both sides, delivered this morning. Please look with your eyes.',
     ring: { x: 134, z: -111 }, launch: { x: 137, z: -113.5, heading: PI / 2 - 0.04, speed: 36 },
     line: [{ x: 137, z: -113.5 }, { x: 112, z: -113 }, { x: 84, z: -112 }, { x: 56, z: -111.2 }, { x: 34, z: -110.8 }, { x: 16, z: -110.6 }],
     focus: { x: 0, z: -108 }, radius: 32,
@@ -59,7 +59,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     shots: [
       { from: up(34, 16, -101), to: up(27, 12, -110), look: up(-6, 1, -110), seconds: 1.8 },
-      { from: up(-8, 2, -114), to: up(-42, 2.2, -114), look: up(-28, 2, -125), lookTo: up(-58, 2, -125), seconds: 1.6 },
+      { from: up(-19, 2.2, -113), to: up(-42, 2.2, -114), look: up(-32, 2, -125), lookTo: up(-58, 2, -125), seconds: 1.6 },
       { from: up(1, 3.2, -103), to: up(3.5, 2.6, -94), look: up(14.6, 1.2, -88), lookTo: up(17, 4.5, -66), seconds: 1.5 },
       { from: up(116, 3.4, -108), to: up(131, 1.7, -109), look: up(137, 1, -113.5), seconds: 1.2 },
     ],
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [15_000_000, 60_000_000, 155_000_000], hour: 22.8, weather: 'drizzle',
+    feed: 1, heavies: 0.08, medals: [15_000_000, 60_000_000, 155_000_000], hour: 13, weather: 'clear',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,

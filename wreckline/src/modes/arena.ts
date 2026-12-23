@@ -53,7 +53,7 @@ export class Arena implements Rules {
     const F = this.fighters; F.length = 0; this.byId.clear(); this.guests.length = 0; const add = (id: number, name: string, color: number, v: Vehicle, you: boolean) => { const f: Fighter = { id, name, color, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; F.push(f); this.byId.set(id, f); this.m.hold(v, v.pos.x, v.pos.z); return f; };
     this.me = add(P.id, 'You', P.paint, P, true); for (const r of g.rivals.list) add(r.id, r.name, r.color, r.vehicle, false);
     const R = g.rivals as { setArena?: (centre: V3, radius: number, walled?: boolean) => void }; R.setArena?.(B.centre, B.radius, B.walled);
-    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = 20; this.alone = 0; this.foe = null; this.foeT = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Being wrecked costs'; this.publish();
+    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = 20; this.alone = 0; this.foe = null; this.foeT = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Ram tail first'; this.publish();
   }
   /** Nobody starts on top of a crate: a starting place with something on it moves along the ring until it is free. */
   private sweep(B: Bowl): void {

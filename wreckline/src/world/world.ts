@@ -28,10 +28,12 @@ import { grabPack } from '../render/assets';
 import { Horizon } from './horizon';
 import { Models } from './models';
 import { Terrain } from './terrain';
+import { bendSigns } from './bends';
 import { decodeSteps, mapHashOf, roundColliders } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
 import { joinData, type DistrictData } from './districts/data';
 import { beyond, edgeLand, edgeOut } from './districts/edge';
+import { allSites } from '../modes/crash/list';
 
 /** What each 160 m chunk draws depends on how far away its edge is: everything, then ever bigger shapes only (builder.ts, SIZE_AT).
  *  The shadow map and the blurred mirror picture in wet roads make do with less. */
@@ -57,7 +59,7 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   for (const d of districts) d.land?.(terrain); if (districts.some((d) => d.id === 'ring')) edgeLand(terrain); lap(); yield 0.05; go();
   for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain; b.graph = graph;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
-  clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
+  if (districts.length > 1) bendSigns(b, graph, skyway); /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
 }
 
 /** Where roads of two districts overlap (arms leaving a junction side by side), a lamp post of one can stand in a lane of the other. Out it goes, with its light. */
@@ -109,6 +111,10 @@ export class World implements IWorld {
     const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
     else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
     if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
+    // nothing reads the corners again: once the graphics chip has them, our copy goes (about 45 MB for the city). After a lost context the page starts over anyway
+    // Only round the crash sites the shapes stay: the camera there looks past signs and canopies that have no collider (modes/crash/veil.ts)
+    if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); const B = c.geometry.boundingBox!, keep = m.name === 'world' && allSites().some((s) => B.max.x > s.focus.x - 84 && B.min.x < s.focus.x + 84 && B.max.z > s.focus.z - 84 && B.min.z < s.focus.z + 84) ? [c.geometry.attributes.position, c.geometry.index!] : [];
+    for (const q of [...Object.values(c.geometry.attributes), c.geometry.index!] as THREE.BufferAttribute[]) if (!(keep as THREE.BufferAttribute[]).includes(q)) q.onUpload(function (this: THREE.BufferAttribute) { this.array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); });
   }
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
@@ -127,9 +133,10 @@ export class World implements IWorld {
     const view = this.g.gfx?.camera, cam = view?.position, fr = this.frustum; if (!view || !cam) return; view.updateMatrixWorld(); fr.setFromProjectionMatrix(this.pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
     if (this.rest.length) { const t = performance.now(); while (this.rest.length && performance.now() - t < STREAM) if (this.rest[0].next().done) this.rest.shift(); }
     for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)); t.near = d < (t.near ? FAR + 30 : FAR); if (t.sil) t.sil.visible = !t.near && d < CULL; }
+    const near = this.g.gfx!.quality === 'low' ? 1.6 : this.g.gfx!.quality === 'medium' ? 1.25 : 1; // slower phones: fine detail ends sooner
     for (const c of this.chunks) {
       c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z));
-      let l = 0; while (l < LODS.length && d > LODS[l]) l++; if (l < c.lod && d > LODS[l] - 10) l++; c.lod = l;
+      let l = 0; while (l < LODS.length && d * near > LODS[l]) l++; if (l < c.lod && d * near > LODS[l] - 10) l++; c.lod = l;
       c.mirror = c.n[4]; c.shadow = c.n[d < 30 ? 3 : 4]; if (c.wall) { if (d < MIRROR && c.mirror) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
     }
     this.terrain.update(cam, this.fresh, fr); this.fresh = false; this.models?.update(cam, fr); this.horizon.update(dt);

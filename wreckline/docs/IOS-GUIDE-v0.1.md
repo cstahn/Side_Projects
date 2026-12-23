@@ -19,7 +19,7 @@ For someone who has never used Xcode. Do the parts in order. After each step you
 
 ## Part 1: Prepare the Mac (once)
 
-You need: a Mac that can run **macOS Tahoe 26.6 or newer**, an iPhone with **iOS 16 or newer**, a cable, an Apple Account (the one you use for the App Store), and plenty of free disk space, because Xcode is very large.
+You need: a Mac that can run **macOS Tahoe 26.6 or newer**, an iPhone with **iOS 16.4 or newer**, a cable, an Apple Account (the one you use for the App Store), and plenty of free disk space, because Xcode is very large.
 
 1. **Update macOS.** Apple menu > System Settings > General > Software Update. Install everything offered.
    *You should see:* "Your Mac is up to date". Xcode 27 needs macOS 26.6 or newer [1].

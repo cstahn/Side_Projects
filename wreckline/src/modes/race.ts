@@ -231,7 +231,7 @@ export class Race implements Rules {
   result(r: RunResult): void {
     const n = this.dnf ? this.racers.length : this.me.place; r.place = n; if (this.e.duel) { ladderResult(this.m.g, this.e.duel, !this.dnf && n === 1, r); return; }
     // the place decides: a win is three stars, the podium two, coming home one. Who never crossed the line gets none
-    r.stars = this.dnf ? 0 : n === 1 ? 3 : n <= 3 && n < this.racers.length ? 2 : 1; r.headline = headline({ mode: 'race', place: n, stars: r.stars, wreckedHome: this.wreckedHome, dnf: this.dnf });
+    r.stars = this.dnf ? 0 : n === 1 ? 3 : n <= 3 && n < this.racers.length ? 2 : 1; r.headline = headline({ mode: 'race', place: n, stars: r.stars, wreckedHome: this.wreckedHome, dnf: this.dnf, day: (this.m.g.sky?.night ?? 1) < 0.6 });
   }
   clear(): void {
     const v = this.m.g.vehicles.player as Car; v.shotMode = false; v.shotT = 0; this.arm(undefined); this.guide.hide(); this.pursuit.end(); this.nav?.restore(); this.way = null; this.open = null; this.racers.length = 0; this.order.length = 0; this.m.view.race = null;

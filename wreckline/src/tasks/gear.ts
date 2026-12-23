@@ -4,6 +4,7 @@
  * The road and oncoming cars must stay easier to see than any of this: beams are thin, and everything fades out as you get close.
  * Without a renderer (tests) every call does nothing.
  */
+import { LIGHT_PAINT, LIGHT_PAINT_GLSL } from '../render/glow';
 import * as THREE from 'three';
 import type { Game } from '../core/contracts';
 import type { Q4, V3 } from '../core/types';
@@ -22,12 +23,12 @@ const BEAM_V = /* glsl */`
     gl_Position=projectionMatrix*viewMatrix*vec4(p+iP.xyz,1.); if(vK<.01) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const BEAM_F = /* glsl */`
-  varying vec2 vQ; varying vec3 vC; varying float vK; flat varying float vPart; uniform float uTime;
+  varying vec2 vQ; varying vec3 vC; varying float vK; flat varying float vPart; uniform float uTime; ${LIGHT_PAINT_GLSL}
   void main(){ float a; vec3 c=vC;
     if(vPart<.5){ a=pow(1.-vQ.y,1.7)*.20*(.75+.25*sin(vQ.y*40.-uTime*7.)); a+=pow(1.-vQ.y,14.)*.2; }
     else if(vPart<1.5){ a=smoothstep(0.,.25,vQ.y)*smoothstep(1.,.55,vQ.y)*(.55+.45*step(.5,fract(vQ.x*12.-uTime*.5))); c*=1.2; }
     else { a=1.; c=mix(c,vec3(1.),.08)*(.55+.5*vQ.y); }
-    gl_FragColor=vec4(c*a*vK,1.); }`;
+    gl_FragColor=lightPaint(c,a*vK); }`;
 
 function beamGeometry(): THREE.BufferGeometry {
   const pos: number[] = [], uv: number[] = [], part: number[] = [], add = (p: number, ...v: number[]) => { for (let i = 0; i < v.length; i += 5) { pos.push(v[i], v[i + 1], v[i + 2]); uv.push(v[i + 3], v[i + 4]); part.push(p); } };
@@ -109,7 +110,7 @@ export class Gear {
   private makeBeams(): void {
     const src = beamGeometry(), geo = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'uv', 'aPart']) geo.setAttribute(k, src.attributes[k]);
     this.bp = new THREE.InstancedBufferAttribute(new Float32Array(Gear.BEAMS * 4), 4); this.bc = new THREE.InstancedBufferAttribute(new Float32Array(Gear.BEAMS * 4), 4); this.bp.setUsage(THREE.DynamicDrawUsage); this.bc.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iP', this.bp); geo.setAttribute('iC', this.bc); geo.instanceCount = 0;
-    const mat = new THREE.ShaderMaterial({ name: 'task-beam', vertexShader: BEAM_V, fragmentShader: BEAM_F, uniforms: { uTime: this.g.gfx.uniforms.uTime ?? { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
+    const mat = new THREE.ShaderMaterial({ name: 'task-beam', vertexShader: BEAM_V, fragmentShader: BEAM_F, uniforms: { uTime: this.g.gfx.uniforms.uTime ?? { value: 0 }, uNight: this.g.gfx.uniforms.uNight ?? { value: 1 } }, side: THREE.DoubleSide, ...LIGHT_PAINT });
     this.beams = new THREE.Mesh(geo, mat); this.beams.frustumCulled = false; this.beams.renderOrder = 19; this.beams.name = 'task-beams'; this.g.gfx.scene.add(this.beams); this.g.gfx.reflect(this.beams);
   }
 }

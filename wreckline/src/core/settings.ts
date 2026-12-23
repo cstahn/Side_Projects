@@ -23,16 +23,18 @@ const browserEnv = (): Env => {
 export const defaultSettings = (env: Env = browserEnv()): Settings => ({
   steering: 'thumb', tiltSense: 1, steerSense: 1,          // senses are multipliers, 1 = normal
   autoGas: true, leftHanded: false, steerHelp: true,
-  glow: 0.5, routeHelp: 'auto',
-  shake: env.reducedMotion ? 0.3 : 1, slowmo: true, flashes: !env.reducedMotion, motionBlur: !env.reducedMotion,
+  glow: 0.5, routeHelp: 'auto', roamLight: 'cycle',
+  shake: env.reducedMotion ? 0.3 : 1, slowmo: true, flashes: !env.reducedMotion, motionBlur: !env.reducedMotion, night: 0.5,
   music: 0.7, sfx: 0.9, haptics: true,
   colour: 'normal', quality: 'auto', fps: false, units: unitsFor(env.language),
 });
 
 const CHOICES: { [K in keyof Settings]?: readonly Settings[K][] } = {
-  steering: ['thumb', 'tilt', 'buttons'], colour: ['normal', 'redgreen', 'blueyellow', 'highcontrast'], quality: ['auto', 'low', 'medium', 'high'], units: ['kmh', 'mph'],
+  steering: ['thumb', 'tilt', 'buttons'], roamLight: ['cycle', 'day', 'sunset', 'night'], colour: ['normal', 'redgreen', 'blueyellow', 'highcontrast'], quality: ['auto', 'low', 'medium', 'high'], units: ['kmh', 'mph'],
 };
-export const SETTING_RANGE: { [K in keyof Settings]?: readonly [number, number] } = { tiltSense: [0.4, 2], steerSense: [0.4, 2], glow: [0, 1], shake: [0, 1], music: [0, 1], sfx: [0, 1] };
+export const SETTING_RANGE: { [K in keyof Settings]?: readonly [number, number] } = { tiltSense: [0.4, 2], steerSense: [0.4, 2], glow: [0, 1], night: [0, 1], shake: [0, 1], music: [0, 1], sfx: [0, 1] };
+/** The Night brightness slider as a factor on headlights, reflectors and the fill light on road and land (uNightK in midnight.ts). The middle is a road you can read at full speed with a phone in a lit room; the left end is the darkest one that is still fair, the right end is for sunlight on the screen. */
+export const nightLight = (n: number): number => (n < 0.5 ? 0.8 + 2.8 * n : 2.2 + (n - 0.5) * 2);
 
 /** Copies the valid parts of `patch` into `into`. Returns true if anything changed. Unknown keys and wrong types are ignored. */
 export function applySettings(into: Settings, patch: unknown): boolean {

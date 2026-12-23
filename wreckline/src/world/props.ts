@@ -68,10 +68,10 @@ class Store {
     if (i > this.I.length) { this.I = up(this.I, Math.max(i, Math.ceil(this.I.length * 1.6))); grew = true; } return grew;
   }
   /** Everything but the pose: colour (tinted where it is paint), material, texture. */
-  skin(m: PackedMesh, r: number, g: number, b: number, glow: number): void {
+  skin(m: PackedMesh, r: number, g: number, b: number, glow: number, burst = false): void {
     const n = m.geometry.attributes.position.count, v = this.nv, c = arr(m, 'aCol') as Uint8Array, a = arr(m, 'aMat') as Uint8Array, dyed = r < .999 || g < .999 || b < .999; this.C.set(c, v * 4); this.A.set(a, v * 4); this.U.set(arr(m, 'uv') as Float32Array, v * 2); this.D.set(arr(m, 'aCol2') as Uint8Array, v * 4);
     if (dyed || glow < 1) for (let i = 0; i < n; i++) { const o = (v + i) * 4, k = a[i * 4]; if (dyed && k === 1) { this.C[o] = tone(c[i * 4], r); this.C[o + 1] = tone(c[i * 4 + 1], g); this.C[o + 2] = tone(c[i * 4 + 2], b); } if (glow < 1 && (k === 7 || k === 10)) this.A[o + 2] = a[i * 4 + 2] * glow; }
-    const ix = m.geometry.index!.array, at = this.ni; for (let i = 0; i < ix.length; i++) this.I[at + i] = ix[i] + v; this.nv += n; this.ni += ix.length;
+    const ix = m.geometry.index!.array; let at = this.ni; for (let i = 0; i < ix.length; i += 3) { const o = ix[i] * 4; if (burst && a[o] === 7 && c[o] > 90 && c[o] < 200 && c[o + 2] > 225) continue; /* the pale lit panes of a phone box fly as shards, the frame tumbles empty */ this.I[at++] = ix[i] + v; this.I[at++] = ix[i + 1] + v; this.I[at++] = ix[i + 2] + v; } this.nv += n; this.ni = at;
   }
   /** Transform a mesh into the store at vertex v. m = column-major 3x3 (with scale) and position. */
   pose(m: PackedMesh, v: number, T: Float32Array, s: number): void {
@@ -313,7 +313,8 @@ export class Props implements IProps {
     const d = k.def, n = k.pieces.length, rng = this.g.rng, sp = Math.hypot(vx, vz), max = this.fresh > 34 ? 2 : this.fresh > 20 ? 4 : n, qx = q.x, qy = q.y, qz = q.z, qw = q.w; let made = 0;
     for (let e = 0; e < n && made < max; e++) {
       const c = k.pieces[(e + i) % n]; if (max < n && c.size < .35) continue; TQ.x = qx; TQ.y = qy; TQ.z = qz; TQ.w = qw; rotate(A, TQ, c.off); const up = clamp(c.off.y / Math.max(.5, k.height), 0, 1), ox = A.x, oz = A.z;
-      const r = this.spawn(c, x + ox * s, y + A.y * s + .03, z + oz * s, TQ, s, by); if (!r) break; made++; this.setMass(r, Math.max(2, (d.mass / n) * clamp(c.size, .5, 1.4))); r.r = cr; r.g = cg; r.b = cb;
+      const small = s * (1 - .34 * clamp((c.size - .75) / .9, 0, 1)); // a whole shop counter tumbling over the bonnet hides the road: the biggest slabs lose their edges as they break off
+      const r = this.spawn(c, x + ox * s, y + A.y * s + .03, z + oz * s, TQ, small, by); if (!r) break; made++; this.setMass(r, Math.max(2, (d.mass / n) * clamp(c.size, .5, 1.4))); r.r = cr; r.g = cg; r.b = cb;
       const f = lerp(1.08, .50, up) * rng.range(.72, 1.08), big = clamp((c.size - .6) / 1.2, 0, 1), way = rng.range(-1, 1), side = (way + Math.sign(way || 1) * big * .9) * (1.2 + sp * (.13 + big * .07)), l = Math.hypot(ox, oz) + .3, out = 1.2 + sp * .07;
       set3(A, vx * f + (ox / l) * out - (vz / (sp || 1)) * side, vy * .5 + 1.4 + sp * .075 * (1 + up) + rng.next() * (1.5 + sp * .05) * (1 - big * .5), vz * f + (oz / l) * out + (vx / (sp || 1)) * side); r.body.setLinvel(A, true);
       const w = clamp(2 + sp * .32, 2, 15) * (.5 + rng.next()) / Math.max(.7, c.size); set3(W, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); r.body.setAngvel(W, true);
@@ -474,7 +475,7 @@ export class Props implements IProps {
       const X = v.x - c.x, Z = v.z - c.z, far = Math.hypot(X, Z) - H, sees = wide || (X * fx + Z * fz > -H && Math.abs(X * fz - Z * fx) - H * (1 + side) < (X * fx + Z * fz) * side), shade = Math.hypot(v.x - sx, v.z - sz) - H < 74; if (!sees && !shade) continue; const f2 = far > 0 ? far * far : 0;
       for (const i of v.list) {
         const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z, r = k.radius * this.size[i], ahead = x * fx + z * fz;
-        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[1]); }
+        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[r2 < 900 || k.height <= 1.5 ? 1 : 2]); /* thin bits of tall things throw no shadow you could see from 30 m */ }
         if (r2 > k.cull2 || !(wide || (ahead > -3 - r && Math.abs(x * fz - z * fx) < ahead * side + r * 1.5 + 4))) continue; drawn++;
         if (r2 < k.lod2 * (this.close[i] ? 1.12 : 1) && k.near) { now.push(i); k.near.add(this.mats, this.tint, i); } else V.take(full, this.from[i], k.cut[r2 < T0 ? 0 : r2 < T1 ? 1 : r2 < T2 ? 2 : 3]);
         if (r2 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[2]);
@@ -488,10 +489,10 @@ export class Props implements IProps {
   private drawLoose(alpha: number): void {
     const S = this.soup, sig = this.soupSig, T = this.poseT, k = 1 - alpha; let n = 0, v = 0, ni = 0, changed = false, awake = false; const sign = (x: number): void => { if (sig[n] !== x) { sig[n] = x; changed = true; } n++; };
     for (const r of this.rigid) if (r.on && r.mesh.mesh) { const g = r.mesh.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; r.glow = this.kinds[r.kind]?.def.effect === 'sparks' ? (r.age > .8 ? 0 : Math.floor(r.age * 14) % 3 ? 1 : .1) : r.kind < 0 && r.age > .5 ? .12 : 1; sign(r.i + r.uid * 100 + r.glow * .5); if (!r.sleep || r.shrink > 0) awake = true; }
-    for (const [i, l] of this.light.entries()) if (l.on && l.piece.mesh) { const g = l.piece.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; sign(-(i + 1) - l.uid * 100); if (!l.rest || l.age > l.life) awake = true; }
+    for (let i = 0; i < this.light.length; i++) { const l = this.light[i]; if (!l.on || !l.piece.mesh) continue; const g = l.piece.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; sign(-(i + 1) - l.uid * 100); if (!l.rest || l.age > l.life) awake = true; }
     if (n !== this.soupN) { this.soupN = n; changed = true; } if (!n) { if (this.soupMesh) this.soupMesh.visible = false; return; } if (!changed && !awake && this.soupStill) return; this.soupStill = !awake;
     const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(true); if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; } }
-    if (changed) { S.nv = S.ni = 0; for (const r of this.rigid) if (r.on && r.mesh.mesh) S.skin(r.mesh.mesh, r.r, r.g, r.b, r.glow); for (const l of this.light) if (l.on && l.piece.mesh) S.skin(l.piece.mesh, l.r, l.g, l.b, 1); }
+    if (changed) { S.nv = S.ni = 0; for (const r of this.rigid) if (r.on && r.mesh.mesh) S.skin(r.mesh.mesh, r.r, r.g, r.b, r.glow, r.kind < 0); for (const l of this.light) if (l.on && l.piece.mesh) S.skin(l.piece.mesh, l.r, l.g, l.b, 1); }
     let at = 0; for (const r of this.rigid) {
       if (!r.on || !r.mesh.mesh) continue; const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.hypot(TQ.x, TQ.y, TQ.z, TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * this.lensGap(ax, ay, az, r.mesh.size), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
       rotate(A, TQ, set3(A, r.dx, r.dy * z, r.dz)); mat3(T, TQ, s, ax + A.x, ay + A.y, az + A.z); S.pose(r.mesh.mesh, at, T, s); at += r.mesh.mesh.geometry.attributes.position.count;
@@ -527,7 +528,7 @@ export class Props implements IProps {
   /** Only the lights that are near enough to matter. */
   private pickLenses(side: number, fx: number, fz: number, wide: boolean): void {
     const L = this.lens, all = this.signals; if (!L || !all?.length) return; const ix = L.geometry.index!, a = ix.array as Uint32Array, per = this.lensAll.length / all.length; let n = 0;
-    for (let k = 0; k < all.length; k++) { const o = all[k].i * 4, x = this.pos[o] - this.camAt.x, z = this.pos[o + 2] - this.camAt.z, ahead = x * fx + z * fz; if (x * x + z * z > 280 * 280 || !(wide || (ahead > -8 && Math.abs(x * fz - z * fx) < ahead * side + 12))) continue; for (let e = k * per; e < (k + 1) * per; e++) a[n++] = this.lensAll[e]; }
+    for (let k = 0; k < all.length; k++) { if (this.state[all[k].i] !== STAND) continue; /* the pole is down: its lamps do not stay hanging in the air */ const o = all[k].i * 4, x = this.pos[o] - this.camAt.x, z = this.pos[o + 2] - this.camAt.z, ahead = x * fx + z * fz; if (x * x + z * z > 190 * 190 || !(wide || (ahead > -8 && Math.abs(x * fz - z * fx) < ahead * side + 12))) continue; for (let e = k * per; e < (k + 1) * per; e++) a[n++] = this.lensAll[e]; }
     L.visible = n > 0; L.geometry.setDrawRange(0, n); if (n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = true; }
   }
 

@@ -7,16 +7,22 @@ import type { DriveInput, V3 } from '../../src/core/types';
 import { initRapier, Physics } from '../../src/physics/physics';
 import { createVehicles, type Vehicles } from '../../src/vehicle/vehicles';
 import type { Car } from '../../src/vehicle/sim';
+import type { FEEL } from '../../src/vehicle/feel';
 
 export const DT = 1 / 60, KMH = 3.6, DEG = 180 / Math.PI;
 export interface Lab { g: Game; p: Physics; vs: Vehicles; ev: Events; log: { k: string; e: any; t: number }[]; car: Car; jsMs: number; steps: number }
 export interface TrackOpts { car?: string; floor?: boolean; seed?: number; log?: boolean }
 
+/** Which mode's profile (src/vehicle/feel.ts) every new lab runs under. 'plain' = no mode at all. Set it, measure, set it back. */
+export const track: { mode: keyof typeof FEEL } = { mode: 'plain' };
+/** Pretend that a mode is being played. */
+export const play = (L: Lab, mode: keyof typeof FEEL): void => { Object.assign(L.g, mode === 'plain' ? { modes: undefined, playing: false } : { playing: true, modes: { view: { mode: mode === 'crash' ? 'pileup' : mode, phase: 'play', crash: { phase: mode === 'crash' ? 'crash' : 'cruise' } } } }); };
+
 export async function lab(o: TrackOpts = {}): Promise<Lab> {
   await initRapier();
   const ev = new Events(), p = new Physics(ev), rng = new Rng(o.seed ?? 7), time = { now: 0, real: 0, scale: 1, frame: 0 };
   const g = { events: ev, physics: p, rng, time, save: { d: { car: o.car ?? 'rivet', upgrades: {} } }, world: { groundY: () => 0, resetPoint: (q: V3, h?: number) => ({ pos: { x: q.x, y: 0, z: q.z }, heading: h ?? 0 }) } } as unknown as Game;
-  const L = { g, p, ev, log: [], jsMs: 0, steps: 0 } as unknown as Lab;
+  const L = { g, p, ev, log: [], jsMs: 0, steps: 0 } as unknown as Lab; play(L, track.mode);
   if (o.floor !== false) box(L, 0, -1, 0, 3000, 1, 3000, 'asphalt');
   const vs = createVehicles(g); (g as any).vehicles = vs; L.vs = vs; L.car = vs.player as Car;
   if (o.log !== false) for (const k of ['impact', 'scrape', 'wreck', 'partLoose', 'partGone', 'glass', 'land', 'jumpStart', 'driftEnd', 'boostStart', 'boostEnd', 'playerReset'] as const)

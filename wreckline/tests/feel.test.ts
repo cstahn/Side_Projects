@@ -1,0 +1,98 @@
+/** Every mode has its own physics (src/vehicle/feel.ts): the same car, the same hit, the same corner, measured in each. And nothing of a mode is left when it is over. */
+import { afterAll, describe, expect, test } from 'vitest';
+import * as M from '../tools/telemetry/measure';
+import * as T from '../tools/telemetry/modes';
+import { drive, lab, play, step } from '../tools/telemetry/harness';
+import { DEFS } from '../src/vehicle/defs';
+import { FEEL, type Feel } from '../src/vehicle/feel';
+import type { Car } from '../src/vehicle/sim';
+import { rig, type Rig } from './modes-kit';
+
+const SLOW = 170_000, KMH = 3.6, { under } = T;
+
+describe('crash: what gets hit flies', () => {
+  test('higher, longer, further than in any other mode', async () => {
+    const of = async (m: T.ModeKey, side: boolean) => under(m, () => T.launch('rivet', 40, side)); for (const side of [false, true]) {
+      const c = await of('crash', side); for (const m of ['roam', 'race', 'arena'] as const) { const o = await of(m, side); expect(c.high, `${m} height`).toBeGreaterThan(o.high * 1.4); expect(c.time, `${m} tumbling`).toBeGreaterThan(o.time * 1.2); expect(c.turns, m).toBeGreaterThan(o.turns * 1.3); expect(c.far, m).toBeGreaterThan(o.far * 1.25); expect(o.high, m).toBeGreaterThan(2); }
+      expect(c.high).toBeLessThan(16); expect(c.time).toBeLessThan(11);                                       // still a car crash, not a space programme
+    }
+  }, SLOW);
+  test('the run-up is the plain car, so the sites drive as they were built', async () => { expect(FEEL.crash.car).toEqual({}); const a = await under('plain', () => M.straight()), b = await under('crash', () => M.straight()); expect(b.t100).toBe(a.t100); expect(b.top).toBe(a.top); const j = await under('plain', () => T.leap()), k = await under('crash', () => T.leap()); expect(k.far).toBeCloseTo(j.far, 3); }, SLOW);
+});
+
+describe('race: grip, speed, and knocks that cost a moment', () => {
+  test('fastest and tightest of all', async () => {
+    const R = await under('race', async () => ({ s: await M.straight(), t: await M.turning('rivet', 150), d: await M.drift('rivet', 40, 0.75, 2.5) })); for (const m of ['roam', 'arena', 'crash'] as const) {
+      const o = await under(m, async () => ({ s: await M.straight(), t: await M.turning('rivet', 150), d: await M.drift('rivet', 40, 0.75, 2.5) })); expect(R.s.top, m).toBeGreaterThan(o.s.top * 1.03); expect(R.s.boost, m).toBeGreaterThan(o.s.boost * 1.03); expect(R.t.radius, m).toBeLessThan(o.t.radius * 0.9); expect(R.d.s2, `${m}: out of a drift`).toBeGreaterThan(o.d.s2 * 1.05); expect(R.d.radius, m).toBeLessThan(o.d.radius * 0.93);
+    }
+  }, SLOW);
+  test('a street corner at racing speed, with good technique: 160 km/h in a drift, clearly more than by grip alone', async () => { const g = await under('race', () => T.street('rivet')), d = await under('race', () => T.street('rivet', true)); expect(d.entry * KMH).toBeGreaterThan(160); expect(d.exit * KMH).toBeGreaterThan(180); expect(g.entry * KMH).toBeGreaterThan(130); expect(d.entry).toBeGreaterThan(g.entry * 1.1); }, SLOW);
+  test('every racer\'s car gets round a street corner', async () => { for (const car of ['pico', 'tusk', 'vesper', 'dunerat', 'ballast']) expect((await under('race', () => T.street(car, true))).entry * KMH, car).toBeGreaterThan(135); }, SLOW);
+  test('small hits: less speed lost, less damage', async () => {
+    const f = async () => ({ w: await M.wallGlance('rivet', 25, 45), s: await M.shunt('rivet', 55, 15) }), r = await under('race', f), o = await under('roam', f); expect(r.w.keep).toBeGreaterThan(o.w.keep); expect(r.w.health).toBeGreaterThan(o.w.health); expect(r.s.loss).toBeLessThan(o.s.loss * 0.9); expect(r.s.health).toBeGreaterThan(o.s.health);
+  }, SLOW);
+  test('it lands straight', async () => { const r = await under('race', () => T.leap()), p = await under('plain', () => T.leap()); expect(r.yaw).toBeLessThan(p.yaw * 0.75); expect(r.wrecked).toBe(false); }, SLOW);
+});
+
+describe('arena: a demolition derby', () => {
+  test('heavier, slower, stronger, more sideways, and quick in reverse', async () => {
+    const f = async () => ({ s: await M.straight(), t: await M.turning('rivet', 150), d: await M.drift('rivet', 40, 0.75, 2.5) }), a = await under('arena', f), o = await under('roam', f); expect(a.s.top).toBeLessThan(o.s.top * 0.8); expect(a.s.t100).toBeLessThan(o.s.t100 * 0.9); expect(a.t.radius).toBeGreaterThan(o.t.radius * 1.1); expect(a.d.avg).toBeGreaterThan(o.d.avg + 4); expect(-a.s.rev).toBeGreaterThan(-o.s.rev * 1.4);
+    const L = await lab(); play(L, 'arena'); step(L, 2); expect(L.car.body.mass()).toBeCloseTo(DEFS.rivet.handling.mass * 1.35, 0);
+  }, SLOW);
+  test('damage adds up: three to six good hits, where elsewhere the same hits never wreck anybody', async () => {
+    const hits = async (m: T.ModeKey, v: number) => (await under(m, () => T.hitsToWreck(v))).n; for (const [v, lo, hi] of [[16, 4, 6], [22, 2, 4]]) { const n = await hits('arena', v); expect(n, `${v} m/s`).toBeGreaterThanOrEqual(lo); expect(n, `${v} m/s`).toBeLessThanOrEqual(hi); } for (const m of ['roam', 'race'] as const) expect(await hits(m, 16), m).toBe(Infinity);
+    expect(await hits('arena', 7), 'nudges').toBeGreaterThan(8);
+  }, SLOW);
+  test('tail first is the clever way: fewer hits, and they cost less', async () => {
+    const nose = await under('arena', () => T.hitsToWreck(16)), tail = await under('arena', () => T.hitsToWreck(16, true)); expect(tail.n).toBeLessThan(nose.n); expect(1 - tail.me).toBeLessThan((1 - nose.me) * 0.4); const back = await under('arena', () => T.hitsToWreck(16, false, 'rivet', 'tail')), front = await under('arena', () => T.hitsToWreck(16, false, 'rivet', 'nose')); expect(back.n).toBeGreaterThan(front.n);
+  }, SLOW);
+  test('a broken nose costs speed, loose wheels cost grip; in a race they do not', async () => {
+    const top = async (m: T.ModeKey, broken: boolean) => under(m, async () => { const L = await lab(), v = L.car; if (broken) for (let i = 0; i < 4; i++) L.vs.damage(v, { x: 0.2, y: 0.5, z: -2.3 }, { x: 0, y: 0, z: 1 }, 2); v.health = 1; drive(v, { throttle: 1 }); step(L, 600); return v.speed; });
+    expect((await top('arena', true)) / (await top('arena', false))).toBeLessThan(0.85); expect((await top('race', true)) / (await top('race', false))).toBeGreaterThan(0.98);
+  }, SLOW);
+});
+
+describe('open world: big floaty jumps that can be steered', () => {
+  test('longer in the air, nose back on the flight path', async () => { const r = await under('roam', () => T.leap()), p = await under('plain', () => T.leap()), q = await under('race', () => T.leap()); expect(r.air).toBeGreaterThan(p.air * 1.12); expect(r.air).toBeGreaterThan(q.air * 1.1); expect(r.over).toBeGreaterThan(p.over * 1.12); expect(r.yaw).toBeLessThan(p.yaw * 0.85); expect(r.wrecked).toBe(false); }, SLOW);
+  test('the stick moves the landing by several metres', async () => {
+    const land = async (steer: number) => under('roam', async () => { const L = await lab(), v = L.car; L.vs.autoReset = false; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 45, true); v.body.setLinvel({ x: 0, y: 14, z: -45 }, true); drive(v, { throttle: 1 }); let air = 0, x = 0; step(L, 200, (i) => { drive(v, { throttle: 1, steer: i < 45 ? steer : 0 }); if (i > 5 && !v.grounded) air = i; const down = i > 20 && v.grounded > 0; if (down) x = v.pos.x; return down; }); return { x, air, up: v.up.y, slip: Math.abs(v.driftAngle) }; });
+    const l = await land(-1), r = await land(1), n = await land(0); expect(Math.abs(n.x)).toBeLessThan(0.5); expect(r.x).toBeGreaterThan(3); expect(l.x).toBeCloseTo(-r.x, 0); expect(r.up).toBeGreaterThan(0.9);
+  }, SLOW);
+});
+
+test('power-ups multiply on top, whichever comes first, and neither spoils the other', async () => {
+  const L = await lab(), v = L.car, kg = DEFS.rivet.handling.mass; play(L, 'arena'); v.mods.mass = 3; v.mods.gravity = 0.5; v.mods.scale = 2; step(L, 3); expect(v.body.mass()).toBeCloseTo(kg * 1.35 * 3, 0); expect(v.body.gravityScale()).toBeCloseTo(0.5, 4); expect(v.scaleNow).toBe(2);
+  play(L, 'roam'); step(L, 3); expect(v.body.mass()).toBeCloseTo(kg * 3, 0); expect(v.scaleNow).toBe(2); v.body.setTranslation({ x: 0, y: 30, z: 0 }, true); step(L, 8); expect(v.body.gravityScale()).toBeCloseTo(0.5 * FEEL.roam.float, 4);
+  v.mods.mass = v.mods.gravity = v.mods.scale = 1; step(L, 2); expect(v.body.mass()).toBeCloseTo(kg, 0); expect(v.body.gravityScale()).toBeCloseTo(FEEL.roam.float, 4); play(L, 'crash'); step(L, 2); expect(v.body.gravityScale()).toBe(1); L.vs.wreck(v, 0, 'wall', 1); v.mods.gravity = 0.5; step(L, 2); expect(v.body.gravityScale()).toBeCloseTo(0.5 * FEEL.crash.gravity, 4);
+});
+
+describe('in the real modes', () => {
+  const car = (r: Rig) => r.g.vehicles.player as Car, before = { ...DEFS.rivet.handling };
+  /** Every racer on the road drives under this profile, sheet and body; traffic keeps its own sheet. */
+  const holds = (r: Rig, f: Feel, why: string) => { r.frame(2); for (const v of r.g.vehicles.list as readonly Car[]) { expect(v.feel.name, `${why}: ${v.kind} ${v.def.id}`).toBe(f.name); if (v.kind === 'traffic') { expect(v.def, why).toBe(DEFS[v.def.id]); continue; } const s = DEFS[v.def.id].handling; for (const k of Object.keys(s) as (keyof typeof s)[]) { expect(v.def.handling[k], `${why}: ${k}`).toBeCloseTo(s[k] * (f.car[k] ?? 1), 6); expect(v.h[k]).toBe(v.def.handling[k]); } expect(v.body.mass()).toBeCloseTo(s.mass * (f.car.mass ?? 1), 0); } };
+  const go = (r: Rig) => { expect(r.until(() => r.modes.view.phase === 'play', 14)).toBe(true); };
+  afterAll(async () => { (await rig(1)).menu(); });
+  test('started, restarted, quit, finished: each mode has its own, and the open city is the open city again', async () => {
+    const r = await rig(3); r.input.override = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 } as never; r.menu(); holds(r, FEEL.roam, 'menu');
+    r.start('race', 'race-glass'); holds(r, FEEL.race, 'grid'); go(r); r.secs(1); holds(r, FEEL.race, 'race'); r.start('race', 'race-glass'); holds(r, FEEL.race, 'restarted'); r.menu(); holds(r, FEEL.roam, 'quit');
+    r.start('arena', 'arena-bowl'); go(r); r.secs(1); holds(r, FEEL.arena, 'arena'); r.modes.driveOn(); holds(r, FEEL.roam, 'out of the arena into the city'); r.start('roam', 'rush'); holds(r, FEEL.roam, 'midnight rush'); r.start('arena', 'arena-bowl'); go(r); r.modes.flag(); holds(r, FEEL.arena, 'waving'); expect(r.until(() => !r.g.playing, 12)).toBe(true); holds(r, FEEL.roam, 'results');
+    r.start('race', 'duel-nana'); go(r); holds(r, FEEL.race, 'duel'); r.modes.driveOn(); holds(r, FEEL.roam, 'back from the duel'); expect({ ...car(r).def, handling: 0 }).toEqual({ ...DEFS.rivet, handling: 0 }); expect(DEFS.rivet.handling, 'the original is never touched').toEqual(before);
+  }, SLOW);
+  test('a crash site entered from the open city: crash rules there, open world on the way in and out, and after a retry, a restart and a quit', async () => {
+    const r = await rig(5), C = () => r.modes.view.crash!; r.input.override = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 } as never; r.start('roam', 'free'); r.secs(0.5); holds(r, FEEL.roam, 'free roam'); r.start('pileup', 'crash'); holds(r, FEEL.roam, 'looking for a site'); expect(C().phase).toBe('cruise');
+    const s = C().sites.find((q) => q.id === 'four-way')!; r.g.vehicles.place(car(r), s.pos, 0, 3, true); r.frame(4); expect(C().phase).toBe('arrive'); holds(r, FEEL.roam, 'at the ring'); r.input.press('confirm'); r.frame(3); expect(C().phase).toBe('guide'); holds(r, FEEL.crash, 'guide'); r.secs(0.5); r.input.press('confirm'); r.frame(3); expect(C().phase).toBe('launch'); holds(r, FEEL.crash, 'run-up');
+    r.input.override = { steer: 0, throttle: 1, brake: 0, drift: false, boost: true, pitch: 0 } as never; expect(r.until(() => C().phase === 'crash', 14)).toBe(true); r.frame(3); expect(car(r).body.gravityScale()).toBeCloseTo(FEEL.crash.gravity, 4); r.secs(1.6); r.input.press('confirm'); r.frame(3); expect(C().phase, 'ENTER in a crash is the bill').toBe('bill'); holds(r, FEEL.crash, 'bill'); expect(r.until(() => C().phase === 'done', 16)).toBe(true); r.input.press('reset'); r.frame(30); expect(C().phase).toBe('launch'); expect(car(r).body.gravityScale()).toBe(1); holds(r, FEEL.crash, 'again');
+    r.input.press('back'); r.frame(30); expect(C()?.phase ?? 'none').not.toBe('launch'); holds(r, FEEL.roam, 'driving on'); r.start('pileup', 'crash-four-way'); r.frame(3); holds(r, FEEL.crash, 'straight to the site'); r.menu(); holds(r, FEEL.roam, 'quit in the middle'); r.start('race', 'race-glass'); holds(r, FEEL.race, 'and a race after that');
+  }, SLOW);
+  test('30, 60 or 120 pictures a second: the same drive ends in the same place, crash included', async () => {
+    const r = await rig(9), go60 = (mode: 'roam' | 'race' | 'arena', id: string, hz: number) => {
+      r.input.override = null; r.start(mode, id); go(r); r.g.rivals.clear(); (r.rivals as any).visitors = 0; r.g.traffic.density = 0; r.modes.live = false; r.g.traffic.setEnabled(false); const V = r.g.vehicles; for (const v of [...V.list]) if (v !== V.player) V.despawn(v); r.g.settings.v.slowmo = false; r.warp.cancel(); r.frame(4); V.player.boost = 1;
+      const S = { x: -161.85, z: 12.13, dx: -0.99248, dz: 0.12237 }, H = Math.atan2(-S.dx, -S.dz); let k = 0; V.place(V.player, { x: S.x, y: 0.1, z: S.z }, H, 20, true); const q = V.spawn('sedan', 'traffic', { x: S.x + S.dx * 90, y: 0.1, z: S.z + S.dz * 90 }, H, { speed: 0 }); r.g.rng.seed(5); const at: number[] = [];
+      r.drive(() => { const s = k / 60; if (k === 150 || k === 300) at.push(V.player.pos.x, V.player.pos.z, V.player.speed, q.pos.x, q.pos.y); k++; Object.assign(r.input.drive, { steer: s > 1.6 && s < 1.9 ? 0.4 : s >= 1.9 && s < 2.1 ? -0.4 : s > 3 && s < 3.6 ? 1 : 0, throttle: 1, brake: 0, drift: s > 3 && s < 3.3, boost: s < 1, pitch: 0 }); }); for (let i = 0; i < 2000 && at.length < 10; i++) r.frame(1, 1 / hz); r.drive(null); return at.map((x) => +x.toFixed(4));
+    };
+    for (const [m, id] of [['roam', 'free'], ['race', 'race-glass'], ['arena', 'arena-bowl']] as const) { const a = go60(m, id, 60); expect(a.length).toBe(10); expect(go60(m, id, 30), `${m} at 30`).toEqual(a); expect(go60(m, id, 120), `${m} at 120`).toEqual(a); }
+  }, SLOW);
+  test('a car that is spawned, swapped or taken from the pool gets the profile of the moment', async () => {
+    const r = await rig(7), V = r.g.vehicles; r.start('arena', 'arena-bowl'); go(r); const a = V.spawn('tusk', 'rival', { x: 0, y: 60, z: 0 }, 0, { id: 77 }) as Car; expect(a.feel).toBe(FEEL.arena); V.despawn(a); r.start('roam', 'free'); r.frame(2); const b = V.spawn('tusk', 'rival', { x: 0, y: 60, z: 0 }, 0, { id: 78 }) as Car; expect(b.feel).toBe(FEEL.roam); expect(b.body.mass()).toBeCloseTo(DEFS.tusk.handling.mass, 0); V.despawn(b); V.setPlayerCar('pico'); holds(r, FEEL.roam, 'another car'); V.setPlayerCar('rivet');
+  }, SLOW);
+});

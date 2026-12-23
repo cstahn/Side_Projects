@@ -66,7 +66,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
       hitYou: ['Pardon me.', 'Was that your bumper?'],
       oops: ['The road moved.'],
       wrecked: ['Oh, sugar lumps.', 'I have had softer landings off a ladder.'], back: ['Where were we?'],
-      win: ['Home in time for the news.', 'And I stopped for petrol.'], lose: ['Lovely evening. I know where you all park.'],
+      win: ['Home in time for the news.', 'And I stopped for petrol.'], lose: ['Lovely drive. I know where you all park.'],
       challenge: ['Fancy a little drive, dear?'], follow: ['Follow me, dear. Do keep up.', 'I know a nice straight road. Come along.'], here: ['From here? How modern. Ready?', 'Right here will do. Belts on.'], wait: ['Tick tock, poppet.'], gone: ['Lost already? Oh dear.'], no: ['Not just now, dear. My tea is on the dash.'], beaten: ['Well driven. Do not tell the others.'], unbeaten: ['You will get there, dear. Slowly.'],
     },
   },

@@ -50,7 +50,7 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'redrock', level: 2, blurb: 'Three minutes, seven cars, most points wins. The wrecked come back.', place: 'arena', traffic: 0, hour: 0, weather: 'clear', time: 180, rivals: ALL, goals: [800, 4000, 9000] },
   { id: 'race-rust', mode: 'race', name: 'Rust Hour', district: 'rustwater', level: 2, blurb: 'Cranes on the left, water on the right.', traffic: 0.5, hour: 1, weather: 'fog', rivals: ALL, jobs: true },
   { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.', place: 'pileup_rustwater', traffic: 0.8, hour: 3, weather: 'fog', heavies: 0.35, goals: [80000, 230000, 520000] },
-  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.', place: 'arena', traffic: 0, hour: 2, weather: 'cloudy', time: 180, heavies: 1, rivals: ALL, goals: [1200, 5000, 10000] },
+  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.', place: 'arena', traffic: 0, hour: 15.5, weather: 'clear', time: 180, heavies: 1, rivals: ALL, goals: [1200, 5000, 10000] },
   { id: 'race-rust2', mode: 'race', name: 'Dock Block', district: 'rustwater', level: 13, blurb: 'The bridge may or may not be there.', traffic: 0.7, hour: 4, weather: 'rain', later: { at: 50, weather: 'storm' }, rivals: ALL, jobs: true },
   { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Three minutes of storm, lorries and everyone who hates you. Most points wins.', place: 'arena', traffic: 0, hour: 0, weather: 'storm', time: 180, heavies: 1, rivals: ALL, goals: [2000, 6500, 13000] },
   { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.', place: 'pileup_fuel', traffic: 1.1, hour: 5, weather: 'cloudy', heavies: 0.4, goals: [140000, 380000, 850000] },
@@ -71,6 +71,10 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.', traffic: 0.8, hour: 0, weather: 'cloudy', later: { at: 75, weather: 'storm' }, rivals: ALL, jobs: true },
 ];
 
+
+/** What the clock on the wall means for the eyes. Words for cards and lists; the icons have the same names. */
+export type Light = 'morning' | 'day' | 'sunset' | 'night';
+export const lightAt = (h: number): Light => (h < 5.4 || h >= 19 ? 'night' : h < 9 ? 'morning' : h < 16.5 ? 'day' : 'sunset');
 
 export const eventById = (id: string | undefined): EventDef | undefined => EVENTS.find((e) => e.id === id);
 /** How well the others drive tonight. They never cheat; early on they simply have not warmed up. */

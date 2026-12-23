@@ -6,6 +6,8 @@
  */
 import * as THREE from 'three';
 import type { CrashView, Game, Goal } from '../../core/contracts';
+import { LIGHT_PAINT, LIGHT_PAINT_GLSL } from '../../render/glow';
+import { U } from '../../render/midnight';
 import type { At, CrashSite } from '../../world/districts/data';
 import { allSites, isOpen, medalOf } from './list';
 import { RING } from './prices';
@@ -15,17 +17,17 @@ const COL_V = /* glsl */`
   void main(){ vQ = aQ; vPart = aPart; float other = step(3.5, iPos.w); vS = iPos.w - 4. * other; vec3 p = position; float d = distance(cameraPosition.xz, iPos.xz); if (aPart < .5) p.xz *= 1. + d * .006; else p.xz *= ${RING.toFixed(1)}; p.y += aPart > .5 ? .09 + d * .002 : 0.;
     vD = d; vK = aPart < .5 ? smoothstep(16., 60., d) * smoothstep(1300., 260., d) : smoothstep(130., 60., d); if (aPart < .5) vK *= 1. - .78 * other; gl_Position = projectionMatrix * viewMatrix * vec4(p + iPos.xyz, 1.); }`;
 const COL_F = /* glsl */`
-  uniform float uTime; varying vec2 vQ; varying float vPart, vK, vS, vD;
+  uniform float uTime; varying vec2 vQ; varying float vPart, vK, vS, vD; ${LIGHT_PAINT_GLSL}
   void main(){ if (vPart < .5 && !gl_FrontFacing) discard; /* the far side would turn the stripes into a lattice */ float a; vec3 c = vS > 1.5 ? vec3(.32,.34,.42) : vS > .5 ? vec3(1.,.74,.16) : vec3(1.,.36,.05);
     if (vPart < .5) { float s = fract(vQ.x * 4. + vQ.y * 9. - uTime * .22), st = smoothstep(.0,.06,s) * smoothstep(.56,.5,s); a = (st * .62 + .05) * pow(1. - vQ.y, 1.5) * smoothstep(0., .02 + vD * .0004, vQ.y); /* far ones melt into the haze instead of being cut off by a roof */ }
     else { float r = vQ.y, s = fract(vQ.x * 16. + r * .9 + uTime * .12), st = smoothstep(.0,.05,s) * smoothstep(.55,.5,s); a = smoothstep(.0,.12,r) * smoothstep(1.,.88,r) * (st * .85 + .10); }
-    gl_FragColor = vec4(c * a * vK, 1.); }`;
+    gl_FragColor = lightPaint(c, a * vK); }`;
 const ARR_V = /* glsl */`
   attribute vec4 iPos; attribute vec2 iDir; attribute float iN; varying vec2 vQ; varying float vK, vN; uniform float uShow;
   void main(){ vQ = position.xz; vN = iN; float d = distance(cameraPosition, iPos.xyz); vK = uShow * smoothstep(4., 12., d) * smoothstep(190., 90., d); vec2 r = vec2(-iDir.y, iDir.x); vec3 w = iPos.xyz + vec3(r.x * position.x + iDir.x * -position.z * 3.4, .08 + d * .0025, r.y * position.x + iDir.y * -position.z * 3.4); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`;
 const ARR_F = /* glsl */`
-  uniform float uTime; varying vec2 vQ; varying float vK, vN;
-  void main(){ float y = -vQ.y / 1.5, x = abs(vQ.x) / 1.7, u = y + x * .85; float a = smoothstep(.12,.2,u) * smoothstep(.72,.64,u) * smoothstep(1.,.93,x); float run = fract(vN * .11 - uTime * 1.3); a *= .42 + .6 * smoothstep(.6, 1., run); if (a * vK < .004) discard; gl_FragColor = vec4(vec3(1.,.40,.06) * a * vK, 1.); }`;
+  uniform float uTime; varying vec2 vQ; varying float vK, vN; ${LIGHT_PAINT_GLSL}
+  void main(){ float y = -vQ.y / 1.5, x = abs(vQ.x) / 1.7, u = y + x * .85; float a = smoothstep(.12,.2,u) * smoothstep(.72,.64,u) * smoothstep(1.,.93,x); float run = fract(vN * .11 - uTime * 1.3); a *= .42 + .6 * smoothstep(.6, 1., run); if (a * vK < .004) discard; gl_FragColor = lightPaint(vec3(1.,.40,.06), a * vK); }`;
 const PICK_V = /* glsl */`
   attribute vec4 iPos; /* place, pop */ attribute float iKind; varying vec2 vQ; varying float vKind, vPop, vK; uniform float uTime;
   void main(){ vQ = position.xy; vKind = iKind; vPop = iPos.w; vec3 c = iPos.xyz; c.y += sin(uTime * 2.4 + iPos.x) * .12; float d = distance(cameraPosition, c); vK = smoothstep(4.5, 9., d); float a = sin(uTime * 1.9 + iPos.z) * .5, s = (1.15 + d * .009) * (1. + vPop * .5); vec4 v = viewMatrix * vec4(c, 1.); v.xy += vec2(position.x * cos(a), position.y) * s; gl_Position = projectionMatrix * v; }`;
@@ -51,14 +53,14 @@ function signs(): THREE.Texture {
 const attr = (n: number, k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
 
 export class CrashMarks {
-  private mesh: THREE.Mesh | null = null; private pos!: THREE.InstancedBufferAttribute; private n = -1; private key = ''; private u = { uTime: { value: 0 } }; private checkT = 0;
+  private mesh: THREE.Mesh | null = null; private pos!: THREE.InstancedBufferAttribute; private n = -1; private key = ''; private u = { uTime: { value: 0 }, uNight: U.uNight }; private checkT = 0;
   constructor(private g: Game) {}
   private make(): void {
     if (this.mesh || !this.g.gfx?.scene?.add) return; const p: number[] = [], q: number[] = [], part: number[] = [], ix: number[] = [], N = 20, H = 90; const vert = (x: number, y: number, z: number, u: number, v: number, k: number) => { p.push(x, y, z); q.push(u, v); part.push(k); };
     for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); vert(x * 1.7, 0, z * 1.7, i / N, 0, 0); vert(x * 1.7, H, z * 1.7, i / N, 1, 0); if (i < N) { const b = i * 2; ix.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } const o = p.length / 3, R = 40;
     for (let i = 0; i <= R; i++) { const a = (i / R) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); vert(x * 0.84, 0, z * 0.84, i / R, 0, 1); vert(x, 0, z, i / R, 1, 1); if (i < R) { const b = o + i * 2; ix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(q, 2)); g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1)); g.setIndex(ix); this.pos = attr(24, 4); g.setAttribute('iPos', this.pos);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'crash-marks', vertexShader: COL_V, fragmentShader: COL_F, uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.name = 'crash-marks'; this.g.gfx.scene.add(this.mesh);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'crash-marks', vertexShader: COL_V, fragmentShader: COL_F, uniforms: this.u, ...LIGHT_PAINT, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; this.mesh.name = 'crash-marks'; this.g.gfx.scene.add(this.mesh);
   }
   show(on: boolean): void { if (this.mesh) this.mesh.visible = on && this.n > 0; this.shown = on; }
   private shown = false;
@@ -73,11 +75,11 @@ export class CrashMarks {
 
 /** Arrows on the road and pickups of one site. */
 export class LaunchMarks {
-  readonly picks: Pick[] = []; private arrows: THREE.Mesh | null = null; private signs: THREE.Mesh | null = null; private aP!: THREE.InstancedBufferAttribute; private aD!: THREE.InstancedBufferAttribute; private aN!: THREE.InstancedBufferAttribute; private pP!: THREE.InstancedBufferAttribute; private pK!: THREE.InstancedBufferAttribute; private u = { uTime: { value: 0 }, uShow: { value: 0 }, uTex: { value: null as THREE.Texture | null } }; private want = 0;
+  readonly picks: Pick[] = []; private arrows: THREE.Mesh | null = null; private signs: THREE.Mesh | null = null; private aP!: THREE.InstancedBufferAttribute; private aD!: THREE.InstancedBufferAttribute; private aN!: THREE.InstancedBufferAttribute; private pP!: THREE.InstancedBufferAttribute; private pK!: THREE.InstancedBufferAttribute; private u = { uTime: { value: 0 }, uShow: { value: 0 }, uTex: { value: null as THREE.Texture | null }, uNight: U.uNight }; private want = 0;
   constructor(private g: Game) {}
   private make(): void {
     if (this.arrows || !this.g.gfx?.scene?.add || typeof document === 'undefined') return; const quad = (a: number[]) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0; return g; };
-    const A = quad([-1.7, 0, 0.2, 1.7, 0, 0.2, 1.7, 0, -1.6, -1.7, 0, -1.6]); this.aP = attr(64, 4); this.aD = attr(64, 2); this.aN = attr(64, 1); A.setAttribute('iPos', this.aP); A.setAttribute('iDir', this.aD); A.setAttribute('iN', this.aN); const add = (g: THREE.BufferGeometry, v: string, f: string, b: THREE.Blending, name: string) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: v, fragmentShader: f, uniforms: this.u, transparent: true, depthWrite: false, blending: b, side: THREE.DoubleSide, premultipliedAlpha: b === THREE.NormalBlending })); m.frustumCulled = false; m.visible = false; m.renderOrder = 5; m.name = name; this.g.gfx.scene.add(m); return m; };
+    const A = quad([-1.7, 0, 0.2, 1.7, 0, 0.2, 1.7, 0, -1.6, -1.7, 0, -1.6]); this.aP = attr(64, 4); this.aD = attr(64, 2); this.aN = attr(64, 1); A.setAttribute('iPos', this.aP); A.setAttribute('iDir', this.aD); A.setAttribute('iN', this.aN); const add = (g: THREE.BufferGeometry, v: string, f: string, b: THREE.Blending, name: string) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: v, fragmentShader: f, uniforms: this.u, transparent: true, depthWrite: false, blending: b, side: THREE.DoubleSide, premultipliedAlpha: b === THREE.NormalBlending, ...(b === THREE.AdditiveBlending ? LIGHT_PAINT : {}) })); m.frustumCulled = false; m.visible = false; m.renderOrder = 5; m.name = name; this.g.gfx.scene.add(m); return m; };
     this.arrows = add(A, ARR_V, ARR_F, THREE.AdditiveBlending, 'crash-arrows'); const B = quad([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]); this.pP = attr(16, 4); this.pK = attr(16, 1); B.setAttribute('iPos', this.pP); B.setAttribute('iKind', this.pK); this.u.uTex.value = signs(); this.signs = add(B, PICK_V, PICK_F, THREE.NormalBlending, 'crash-picks');
   }
   load(s: CrashSite): void {

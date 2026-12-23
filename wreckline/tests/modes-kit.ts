@@ -46,7 +46,7 @@ export interface Rig {
   /** The test driver behind bot(). */ robot: Bot;
   /** From now on the player's car is driven by touch: automatic gas and steering help, both through the real function in game.ts. Use it with drive(), which then only sets input.drive. */ thumb(on?: boolean): Promise<void>;
   g: Game; modes: Modes; respawn: Respawn; input: FakeInput; rivals: Rivals; calls: string[]; sounds: string[]; hints: (string | null)[]; log: { k: keyof EventMap; e: any }[]; warp: TimeWarp; crane: SetPieceInfo;
-  start(mode: ModeId, id?: string): void; frame(n?: number): void; secs(s: number): void; until(f: () => boolean, max: number): boolean; menu(): void; drive(f: ((dt: number) => void) | null): void; /** The real test driver from src/debug. */ bot(style: BotStyle | null, seed?: number): void; of<K extends keyof EventMap>(k: K): EventMap[K][]; listeners(): number;
+  start(mode: ModeId, id?: string): void; frame(n?: number, /** Seconds per picture. */ real?: number): void; secs(s: number): void; until(f: () => boolean, max: number): boolean; menu(): void; drive(f: ((dt: number) => void) | null): void; /** The real test driver from src/debug. */ bot(style: BotStyle | null, seed?: number): void; of<K extends keyof EventMap>(k: K): EventMap[K][]; listeners(): number;
 }
 let ready: Promise<unknown> | null = null, one: (Rig & { renew(seed: number): void }) | null = null;
 /** The whole game without a picture. Building the city takes seconds, so a test file has one and every test gets it wiped clean. */
@@ -79,7 +79,7 @@ async function build(seed: number): Promise<Rig & { renew(seed: number): void }>
     renew(sd) { void r.thumb(false); r.menu(); r.frame(3); driver = null; robot.enable(false); input.override = null; input.flush(); seedNow = sd; rng.seed(sd); calls.length = sounds.length = hints.length = log.length = 0; g.save.reset(); g.settings.v.routeHelp = undefined as never; (g.vehicles as any).setPlayerCar('rivet'); g.rivals.clear(); rivals.visitors = 3; modes.result = null; (modes as any).seen.clear(); modes.fromRoam = modes.fromMenu = false; (modes as any).session = null; modes.setGoal(null); g.setpieces.restore(); g.props.restore(); },
     robot,
     g, modes, respawn, input, rivals, calls, sounds, hints, log, warp, get crane() { return g.setpieces.list.find((x) => x.id === 'crane')!; }, start: startRun,
-    frame(n = 1) { for (let i = 0; i < n; i++) { const real = 1 / 60; time.real += real; time.frame++; time.scale = g.paused ? 0 : warp.update(real); acc += real * time.scale; while (acc >= 1 / 60 - 1e-9) { step(); acc -= 1 / 60; } for (const s of S) s.update?.(real * time.scale, real, 1); } },
+    frame(n = 1, real = 1 / 60) { for (let i = 0; i < n; i++) { time.real += real; time.frame++; time.scale = g.paused ? 0 : warp.update(real); acc += real * time.scale; while (acc >= 1 / 60 - 1e-9) { step(); acc -= 1 / 60; } for (const s of S) s.update?.(real * time.scale, real, 1); } },
     secs(s) { r.frame(Math.round(s * 60)); }, until(f, max) { for (let i = 0; i < max * 60; i++) { if (f()) return true; r.frame(); } return f(); }, menu() { (g as any).playing = false; (g as any).paused = false; (g.ui as any).screen = 'menu'; },
     drive(f) { driver = f; if (!f) input.override = null; }, bot(style, sd = 7) { driver = null; robot.enable(!!style, style ?? 'racer', sd); }, of: (k) => log.filter((x) => x.k === k).map((x) => x.e), listeners: () => { let n = 0; for (const a of (events as any).map.values()) n += a.length; return n; },
   };

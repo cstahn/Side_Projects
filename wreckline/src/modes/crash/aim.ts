@@ -27,14 +27,14 @@ export function stepPlace(g: Game, s: CrashSite, p: Step, me: V3, out: V3): V3 {
 }
 
 /** What one more thing would have been worth: its price and the multiplier it brings, on top of this bill. */
-const worth = (b: Bill, price: number, mult: number, bonus = 0): number => (b.raw + price) * Math.min(BILL.multMax, b.mult + mult) + bonus - b.raw * b.mult;
+const worth = (b: Bill, price: number, mult: number, bonus = 0): number => (b.raw + price * BILL.all) * Math.min(BILL.multMax, b.mult + mult) + bonus - b.raw * b.mult;
 
 /** One concrete thing for the next run, with what it would have been worth. At most 60 letters. */
 export function nextTime(g: Game, s: CrashSite, b: Bill, done: readonly boolean[], picks: readonly { kind: string; gone: boolean }[], missed: boolean): string {
   if (missed) return 'Stay on the arrows, full gas. The middle is worth millions'; let best = 0, say = ''; const offer = (n: number, text: string) => { if (n > best) { best = n; say = text; } }, left = done.filter((d) => !d).length;
   s.plan.forEach((p, i) => {
     if (done[i]) return; const def = p.ref ? PRICE[p.ref] : undefined, big = p.kind === 'setpiece', heavy = (def ?? 0) > 400_000, n = worth(b, big ? BILL.piece : (def ?? 100_000) * BILL.direct, (left === 1 ? 2 : 1) + (big || heavy ? 1 : 0), p.bonus);
-    offer(left === 1 ? Math.max(n, s.medals[1] - b.total) : n, big ? `${cap(p.name)} ${were(p.name)} still standing` : p.kind === 'hit' ? `${cap(p.name)} got away` : `You never got to ${p.name}`);
+    offer(left === 1 ? Math.max(n, s.medals[1] - b.total) : n, big ? (g.setpieces.list.some((q) => q.id === p.ref && q.fired) ? `${cap(p.name)} came down without you` : `${cap(p.name)} ${were(p.name)} still standing`) : p.kind === 'hit' ? `${cap(p.name)} got away` : `You never got to ${p.name}`);
   });
   if (!left) {
     for (const q of g.setpieces.list) if (!q.fired && (s.targets.some((t) => t.ref === q.id) || Math.hypot(q.pos.x - s.focus.x, q.pos.z - s.focus.z) < s.radius + 60)) offer(worth(b, BILL.piece, BILL.pieceMult), `${q.name} was still standing`);

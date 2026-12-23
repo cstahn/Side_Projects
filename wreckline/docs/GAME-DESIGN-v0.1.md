@@ -55,6 +55,28 @@ Every moving thing remembers **who set it moving** (`instigator`) for 8 seconds,
 - Damage nibbles at top speed and pulls the steering a little (never more than 12%). Boosting always feels good.
 - **Reset**: 0.6 s, anywhere, any time.
 
+### Every mode drives differently
+One table in `src/vehicle/feel.ts` holds a profile per mode. It works on the player and the rivals alike; the rules for cars that were hit also hold for traffic. Power-ups and garage upgrades multiply on top. The vehicles ask which profile holds before every physics step, so nothing can be left behind by a restart, a quit, or a crash site entered from the open city.
+
+- **Open world**: the car as it is, a little softer on its springs and soft on mistakes. Every hill is a big, floaty jump: the stick moves the landing by several metres, and the nose comes back to the flight path when you let go.
+- **Race**: most grip and speed, planted at top speed. A drift bites at once, turns tighter than grip ever will, and shoots you out. A knock costs a moment, not the race.
+- **Arena**: a third heavier, slow but strong, sideways all the time. Damage adds up, a broken nose costs engine power, loose wheels cost grip. **Ram tail first**: it hits harder and costs you far less. In reverse the picture swings round so you can aim.
+- **Crash site**: the run-up is the plain car. Whatever gets hit flies nearly twice as high, tumbles half as long again and is thrown much further. Between sites it is the open world.
+
+| Rivet, same test in each mode | Open world | Race | Arena | Crash site |
+|---|---|---|---|---|
+| 0 to 100 km/h | 2.3 s | 1.9 s | 1.9 s | 2.3 s |
+| Top speed, with boost | 229, 314 km/h | 241, 327 | 170, 222 | 229, 314 |
+| Corner radius at 150 km/h | 67 m | 55 m | 79 m | 67 m |
+| Changing lanes at 216 km/h (4 m) | 1.3 s | 0.8 s | 2.0 s | 1.4 s |
+| Street corner, fastest entry by grip, in a drift | 124, 151 km/h | 140, 173 | 113, 140 | 124, 151 |
+| Drift angle, speed after 2.5 s and straightening (from 144 km/h) | 40 deg, 196 km/h | 40 deg, 220 | 45 deg, 172 | 40 deg, 196 |
+| Ramp at 162 km/h: air time, distance | 2.1 s, 103 m | 1.8 s, 95 m | 1.6 s, 72 m | 1.8 s, 89 m |
+| Sedan hit from behind at 144 km/h: height, tumbling | 6 m, 4.5 s | 6 m, 4.5 s | 5 m, 4.2 s | 11 m, 6.9 s |
+| Side rams at 58 km/h to wreck the same car | never | never | 5 (tail first: 3) | never |
+
+New numbers: `node tools/telemetry/run.mjs modes [car]`. `tests/feel.test.ts` fails when two modes become the same.
+
 ### Controls
 | | Touch (default) | Keyboard | Gamepad |
 |---|---|---|---|

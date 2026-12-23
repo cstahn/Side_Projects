@@ -33,7 +33,13 @@ export class Assets implements IAssets {
       g.computeBoundingSphere(); g.computeBoundingBox();
       const b = g.boundingBox!;
       this.meshes.set(name, { name, geometry: g, meta: e.meta ?? {}, lo: { ...b.min }, hi: { ...b.max }, tris: e.ic / 3 });
+      if (name.startsWith('p_sign_arrow')) this.mirror(name, name.replace('arrow', 'arrow_l'));
     }
+  }
+  /** The same mesh seen in a mirror (left and right swapped). */
+  private mirror(from: string, to: string): void {
+    const m = this.mesh(from), g = m.geometry.clone(), P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index!.array; for (let i = 0; i < P.length; i += 3) P[i] = -P[i]; for (let i = 0; i < N.length; i += 4) N[i] = -N[i]; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; }
+    g.computeBoundingSphere(); g.computeBoundingBox(); const b = g.boundingBox!, meta = { ...m.meta } as PackMesh['meta'] & { off?: number[] }; if (meta.off) meta.off = [-meta.off[0], meta.off[1], meta.off[2]]; this.meshes.set(to, { name: to, geometry: g, meta, lo: { ...b.min }, hi: { ...b.max }, tris: m.tris });
   }
   mesh(name: string): PackMesh { const m = this.meshes.get(name); if (!m) throw new Error(`Missing mesh "${name}"`); return m; }
   has(name: string): boolean { return this.meshes.has(name); }

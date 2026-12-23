@@ -47,7 +47,7 @@ test('RA5 the arena: points early, nobody leaves the bowl, the arrow stays on an
     const r = await rig(seed), v = r.modes.view; r.bot(style, seed); r.start('arena', 'arena-bowl'); const A = (r.modes as any).rules.arena, O = A.bowl.oval; expect(O).toBeTruthy(); r.until(() => v.phase === 'play', 12); let out2 = 0, first = -1, no = 0, n = 0;
     r.until(() => { n++; for (const f of A.fighters) if (!f.v.wrecked && Math.hypot((f.v.pos.x - O.x) / (O.rx + 15), (f.v.pos.z - O.z) / (O.rz + 15)) > 1) out2++; if (first < 0 && A.me.score > 0) first = v.timeUsed; if (!v.next || !v.nextName) no++; return v.phase !== 'play' || v.timeUsed > 60; }, 80);
     out.push(`${style} ${seed}: first points after ${first.toFixed(1)} s, ${A.me.score} after a minute, ${(out2 / 60).toFixed(1)} car-seconds outside`); expect(first).toBeGreaterThan(0); expect(first).toBeLessThan(30); expect(out2).toBeLessThan(60); expect(no / n).toBeLessThan(0.05);
-    r.g.vehicles.wreck(P(r), 0, 'wall', 2); expect(r.until(() => !P(r).wrecked, 6)).toBe(true); const f = v.next!, d = far(f, P(r).pos); expect(d).toBeLessThan(75); if (style === 'casual') expect(Math.abs(wrapPi(headingOf(A.foe.v.pos.x - P(r).pos.x, A.foe.v.pos.z - P(r).pos.z) - look(r)))).toBeLessThan(1.2); }
+    r.g.vehicles.wreck(P(r), 0, 'wall', 2); expect(r.until(() => !P(r).wrecked, 6)).toBe(true); let k = 0; r.until(() => ++k > 2, 1); /* the arrow picks its enemy in the step after the car is back */ const f = v.next!, d = far(f, P(r).pos); expect(d).toBeLessThan(75); if (style === 'casual') expect(Math.abs(wrapPi(headingOf(A.foe.v.pos.x - P(r).pos.x, A.foe.v.pos.z - P(r).pos.z) - look(r)))).toBeLessThan(1.2); }
   console.log('RA5 ' + out.join('\n    '));
 }, SLOW);
 

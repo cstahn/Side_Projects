@@ -1,6 +1,6 @@
 /** Crash Mode: the bill, the list of sites, the whole flow from open city to receipt, retry, drive on, saves, and the four Glasshouse sites with real physics. */
 import { describe, expect, test } from 'vitest';
-import { checkSite, crashRig, playSite, type CrashRig } from './crash-kit';
+import { checkSite, crashRig, playSite, type CrashRig, type Played } from './crash-kit';
 import { glasshouse } from '../src/world/districts/glasshouse';
 import { Bill } from '../src/modes/crash/bill';
 import { crashEvent } from '../src/modes/crash/event';
@@ -80,7 +80,7 @@ describe('the flow', () => {
   }, SLOW);
   test('RESTART in the middle of a crash: the same crash again, and nothing earned is lost', async () => {
     const r = await crashRig(O), C = r.crash.crash, host = (r.crash as any).m, d = r.g.save.d; d.events = {}; r.start('crash'); const s = C.sites.find((x) => x.id === 'four-way')!; r.pad.override = { ...GAS }; r.g.vehicles.place(r.g.vehicles.player, s.pos, 0, 3, true); r.frame(4); expect(C.phase).toBe('arrive'); expect(d.events['crash-four-way'], 'visited').toBeTruthy(); expect(siteCards(r.g).find((c) => c.id === 'four-way')!.visited).toBe(true);
-    press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.until(() => C.bill > 3_000_000 || C.phase === 'bill', 60); expect(C.phase).toBe('crash'); const bill = C.bill, medal = C.medal;
+    press(r, 'confirm'); r.frame(20); press(r, 'confirm'); expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.until(() => C.bill > 3_000_000 || C.phase === 'bill', 60); expect(C.phase).toBe('crash'); const bill = r.crash.bill.total, medal = C.medal; // the till itself: the view is one step behind when something breaks in the very last one
     // what the pause menu does: startRun with the same event, which clears first (twice)
     r.crash.clear(); r.crash.clear(); host.fromMenu = false; r.crash.begin(host.event, true); r.frame(2); expect(C.phase).toBe('launch'); expect(r.crash.site!.id).toBe('four-way'); expect(C.bill).toBeLessThan(200_000); expect(d.events['crash-four-way'].best).toBeGreaterThanOrEqual(bill); expect(d.events['crash-four-way'].stars).toBe(medal);
     // and from the menu it is the open city
@@ -112,8 +112,8 @@ describe('the flow', () => {
   }, SLOW);
   test('round 3, C3: when nothing moves any more it closes, with a last look round', async () => {
     const r = await crashRig(O), C = r.crash.crash, run = r.crash as any, V = r.g.vehicles, P = V.player; r.start('crash-four-way', 1, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; r.secs(8);
-    // the street is empty, no surprise is left, the counter still asks for cars
-    run.encores = 2; run.feedLeft = 0; for (const v of [...V.list]) if (v !== P) V.despawn(v); C.detonator.ready = false; C.detonator.have = 0; C.detonator.need = 15; P.body.setLinvel({ x: 0, y: 0, z: 0 }, true); const t0 = run.since; expect(r.until(() => run.closing > 0, 12)).toBe(true); expect(run.since - t0).toBeLessThan(4.5); expect(run.lull).toBeGreaterThanOrEqual(1.5); expect(C.phase).toBe('crash'); expect(C.over).toBe(true); expect(C.mark).toBeNull(); expect(r.crash.director.away).toBeDefined(); let n = 0; r.until(() => { n++; return C.phase === 'bill'; }, 6); expect(C.phase).toBe('bill'); expect(n / 60, 'a short beat').toBeLessThan(2.6); r.pad.override = null;
+    // the street is empty, no surprise is left, the counter still asks for cars: the show ends by itself, with its wide look (show.ts)
+    run.feed.on = false; for (const v of [...V.list]) if (v !== P) V.despawn(v); C.detonator.ready = false; C.detonator.have = 0; C.detonator.need = 15; P.body.setLinvel({ x: 0, y: 0, z: 0 }, true); const t0 = run.since; expect(r.until(() => run.show.curtain > 0, 12)).toBe(true); expect(run.since - t0).toBeLessThan(4.5); expect(C.phase).toBe('crash'); r.frame(2); expect(C.last).toBe(true); expect(C.mark).toBeNull(); expect(r.crash.director.away).toBeDefined(); let n = 0; r.until(() => { n++; return C.phase === 'bill'; }, 6); expect(C.phase).toBe('bill'); expect(n / 60, 'a short beat').toBeLessThan(2.6); r.pad.override = null;
   }, SLOW);
   test('round 3, C5: what breaks before the player hits something costs nothing and ticks nothing', async () => {
     const r = await crashRig(O), C = r.crash.crash, V = r.g.vehicles; r.start('crash-four-way', 1, true); r.pad.override = { ...GAS, throttle: 0, brake: 1, boost: false }; r.secs(1.5); const far = V.list.filter((v) => v.kind === 'traffic').slice(0, 3); for (const v of far) V.wreck(v, 0, 'pileup', 2); r.frame(5); expect(C.phase).toBe('launch'); expect(C.bill).toBe(0); expect(C.detonator.have).toBe(0); expect(C.plan.some((p) => p.done)).toBe(false);
@@ -145,7 +145,9 @@ describe('the flow', () => {
 
 describe('played by the test driver', () => {
   test('steering pays: great beats clumsy, and it always ends', async () => {
-    const c = await playSite('four-way', 'clumsy', { ...O, seed: 1 }), g = await playSite('four-way', 'great', { ...O, seed: 1 }); expect(g.bill).toBeGreaterThan(c.bill * 1.3); expect(g.direct).toBeGreaterThan(c.direct); expect(g.plan.filter(Boolean).length).toBeGreaterThanOrEqual(2);
-    for (const p of [c, g]) { expect(p.missed).toBe(false); expect(p.seconds).toBeLessThan(50); expect(p.cars).toBeLessThan(40); expect(p.camInWall).toBeLessThan(p.frames * 0.08); expect(Number.isFinite(p.end.x)).toBe(true); }
+    // the show is short, so luck weighs more in a single run: three runs each
+    const c: Played[] = [], g: Played[] = []; for (const seed of [1, 2, 3]) { c.push(await playSite('four-way', 'clumsy', { ...O, seed })); g.push(await playSite('four-way', 'great', { ...O, seed })); } const sum = (a: Played[], f: (p: Played) => number) => a.reduce((n, p) => n + f(p), 0);
+    expect(sum(g, (p) => p.bill)).toBeGreaterThan(sum(c, (p) => p.bill) * 1.3); expect(sum(g, (p) => p.direct)).toBeGreaterThan(sum(c, (p) => p.direct)); expect(sum(g, (p) => p.plan.filter(Boolean).length)).toBeGreaterThanOrEqual(6);
+    for (const p of [...c, ...g]) { expect(p.missed).toBe(false); expect(p.seconds).toBeLessThan(50); expect(p.cars).toBeLessThan(40); expect(p.camInWall).toBeLessThan(p.frames * 0.08); expect(Number.isFinite(p.end.x)).toBe(true); }
   }, SLOW);
 });

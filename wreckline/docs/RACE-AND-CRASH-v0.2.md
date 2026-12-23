@@ -8,7 +8,7 @@ At 200 km/h the player must always see, in this order: **the road and its edges,
 ---
 
 ## 1. RACE MODE: open-city street racing
-The feeling: midnight, the whole city is the track, nobody tells you which way to go.
+The feeling: midnight, the whole city is the track, nobody tells you which way to go. (Midnight is home. About a third of the events run in daylight or at sunset, at the owner's wish: each event has its own `hour`, `src/modes/light.ts` holds it.)
 
 ### 1.1 Checkpoints, not walls
 - A race is a list of **checkpoints** spread over the open city. Between them **any route is allowed**: main roads, alleys, plazas, car parks, stairs, rooftops, the wrong side of the road.
@@ -68,7 +68,7 @@ The feeling: a demolition playground. You drive to a spot, someone shows you all
 3. **Traffic keeps coming** and piles in. Every pod shows its price when it is hit.
 4. **Detonator:** the number of wrecks needed counts down on screen (for example 8). Then the button lights up: BOOM, everything near flies again and you fly too. It recharges with more wrecks, needing more each time.
 5. **Big targets** at every site: at least one set piece or explosive that multiplies the bill.
-6. The run ends when it has been quiet for 4 s. The bill adds up line by line like a till, then the medal, then RETRY (instant) or DRIVE ON (you are back on the road at the site, no loading).
+6. **The show lasts 10 to 18 s** from the first hit to the bill and gets dearer all the way (`src/modes/crash/show.ts`): cars pile in, then a fuel lorry arrives with more cars from every side, it goes up, the fire jumps from wreck to wreck, the player's own wreck goes last (louder with a loaded detonator). Time runs gently slow for as long as money is flowing. The camera flies back and up as the pile-up grows, keeps the wreck, the damage of the last seconds and every falling set piece in the picture, and an arrow marks the player's wreck (`camera.ts`, `frame.ts`). FINISH ends it from the fourth second on. Then one wide look at the whole mess and the bill. The bill adds up line by line like a till, then the medal, then RETRY (instant) or DRIVE ON (you are back on the road at the site, no loading).
 
 ### 2.4 The 14 sites
 | District | Site | Star attraction |

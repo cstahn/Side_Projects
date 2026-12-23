@@ -5,8 +5,10 @@
  *   veil.load(focus, id)   start on another site (nothing to do when it is the same one)
  *   veil.work(ms)          fill for at most so many milliseconds; ready when done
  *   veil.ray(from, dir, len)   metres to the first solid cell, or -1
+ * Set pieces are drawn apart from the city, so they have a second map: everything of them that stands, and once one has been set off only
+ * what is still standing of it (a railway bridge keeps its outer spans).   veil.fallen(id) when a set piece lets go.
  */
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
 
@@ -17,19 +19,25 @@ interface KindLike { hi: { geometry: THREE.BufferGeometry }; M: Float32Array; fl
 export class Veil {
   ready = false; /** For the debug page. */ readonly stats = { ms: 0, tris: 0, cells: 0 };
   private grid: Uint8Array | null = null; private x0 = 0; private y0 = 0; private z0 = 0; private id = ''; private job: Generator<void> | null = null;
+  private near: Uint8Array | null = null; private out!: Uint8Array; private still = new Map<string, THREE.Mesh[]>(); private gone = new Set<string>(); private job2: Generator<void> | null = null; private at = { x: 0, z: 0 };
   constructor(private g: Game) {}
   load(focus: { x: number; z: number; y?: number }, id: string): void {
     const root = (this.g.world as unknown as { root?: { children: unknown[] } }).root; if (id === this.id || !root?.children.length || !this.g.gfx?.scene) return; this.id = id; this.ready = false; this.grid ??= new Uint8Array(W * W * H); this.grid.fill(0);
-    const y = focus.y ?? this.g.world.groundY(focus.x, focus.z); this.x0 = focus.x - R; this.z0 = focus.z - R; this.y0 = y - 9; Object.assign(this.stats, { ms: 0, tris: 0, cells: 0 }); this.job = this.fill();
+    const y = focus.y ?? this.g.world.groundY(focus.x, focus.z); this.x0 = focus.x - R; this.z0 = focus.z - R; this.y0 = y - 9; Object.assign(this.stats, { ms: 0, tris: 0, cells: 0 }); this.job = this.fill(); this.at.x = focus.x; this.at.z = focus.z; this.near ??= new Uint8Array(W * W * H); this.stand();
   }
-  work(ms: number): void { if (!this.job) return; const t = performance.now(); while (performance.now() - t < ms) if (this.job.next().done) { this.job = null; this.ready = true; break; } this.stats.ms += performance.now() - t; }
+  /** All set pieces stand again (a new run). */
+  again(): void { if (this.gone.size) this.stand(); }
+  stand(): void { if (!this.near) return; this.gone.clear(); this.still.clear(); this.job2 = this.pieces(); }
+  fallen(id: string): void { if (!this.near || this.gone.has(id)) return; this.gone.add(id); this.job2 = this.pieces(); }
+  work(ms: number): void { const t = performance.now(); while ((this.job || this.job2) && performance.now() - t < ms) { if (this.job) { if (this.job.next().done) { this.job = null; this.ready = true; } } else if (this.job2!.next().done) this.job2 = null; } this.stats.ms += performance.now() - t; }
   /** Is this point inside something that is drawn? */
-  inside(p: V3): boolean { const G = this.grid, x = Math.floor(p.x - this.x0), y = Math.floor(p.y - this.y0), z = Math.floor(p.z - this.z0); return !!G && this.ready && x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < W && G[(y * W + z) * W + x] >= SOLID; }
+  inside(p: V3): boolean { const G = this.grid, N = this.near, x = Math.floor(p.x - this.x0), y = Math.floor(p.y - this.y0), z = Math.floor(p.z - this.z0); return !!G && this.ready && x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < W && (G[(y * W + z) * W + x] >= SOLID || N![(y * W + z) * W + x] >= SOLID); }
   /** Straight walk through the cells. */
   ray(o: V3, dx: number, dy: number, dz: number, len: number): number {
-    const G = this.grid; if (!G || !this.ready) return -1; for (let s = 0.6; s < len; s += 0.75) { const x = Math.floor(o.x + dx * s - this.x0), y = Math.floor(o.y + dy * s - this.y0), z = Math.floor(o.z + dz * s - this.z0); if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= W) continue; if (G[(y * W + z) * W + x] >= SOLID) return s; } return -1;
+    const G = this.grid, N = this.near!; if (!G || !this.ready) return -1; for (let s = 0.6; s < len; s += 0.75) { const x = Math.floor(o.x + dx * s - this.x0), y = Math.floor(o.y + dy * s - this.y0), z = Math.floor(o.z + dz * s - this.z0); if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= W) continue; const c = (y * W + z) * W + x; if (G[c] >= SOLID || N[c] >= SOLID) return s; } return -1;
   }
   private *fill(): Generator<void> {
+    this.out = this.grid!;
     const w = this.g.world as unknown as { root: { children: Meshish[] }; models?: { kinds?: KindLike[] } | null }, x1 = this.x0 + W, z1 = this.z0 + W;
     for (const m of [...w.root.children]) {
       if (m.name !== 'world' || !m.geometry?.index) continue; const g = m.geometry, b = g.boundingBox; if (b && (b.max.x < this.x0 || b.min.x > x1 || b.max.z < this.z0 || b.min.z > z1)) continue; yield* this.mesh(g, null, 0);
@@ -38,8 +46,15 @@ export class Veil {
       if (k.flat) continue; for (let i = 0; i < k.M.length; i += 16) { const x = k.M[i + 12], z = k.M[i + 14]; if (x < this.x0 - 6 || x > x1 + 6 || z < this.z0 - 6 || z > z1 + 6) continue; yield* this.mesh(k.hi.geometry, k.M, i); }
     }
   }
+  private *pieces(): Generator<void> {
+    const L = (this.g.setpieces as unknown as { stages?: { p: { info: { id: string; pos: V3 } }; objs: THREE.Object3D[] }[] }).stages ?? [], M = new THREE.Matrix4(), one = new Float32Array(16); this.near!.fill(0); this.out = this.near!;
+    for (const { p, objs } of L) {
+      const id = p.info.id, gone = this.gone.has(id); if (Math.hypot(p.info.pos.x - this.at.x, p.info.pos.z - this.at.z) > R + 50 || (gone && (p as { state?: { s?: number } }).state?.s !== undefined)) continue; /* a wheel that rolls away hides nothing here any more */ let all = this.still.get(id); if (!all) { all = []; const add = (m: THREE.Object3D): void => { if ((m as THREE.Mesh).isMesh && (m as THREE.Mesh).geometry?.index) all!.push(m as THREE.Mesh); }; for (const o of objs) { if (!o.children.length) add(o); for (const c of o.children) c.traverseVisible(add); } this.still.set(id, all); } // the root itself may be switched off by distance
+      for (const m of all) { if (gone && !m.visible) continue; const n = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1; m.updateWorldMatrix(true, false); for (let i = 0; i < n; i++) { M.copy(m.matrixWorld); if ((m as THREE.InstancedMesh).isInstancedMesh) { (m as THREE.InstancedMesh).getMatrixAt(i, TMP); M.multiply(TMP); } M.toArray(one); yield* this.mesh(m.geometry, one, 0); } }
+    }
+  }
   private *mesh(g: THREE.BufferGeometry, M: Float32Array | null, o: number): Generator<void> {
-    const p = g.getAttribute('position'), I = g.index!, n = I.count, P = new Float32Array(9), G = this.grid!, x0 = this.x0, y0 = this.y0, z0 = this.z0;
+    const p = g.getAttribute('position'), I = g.index!, n = I.count, P = new Float32Array(9), G = this.out, x0 = this.x0, y0 = this.y0, z0 = this.z0;
     for (let i = 0; i + 2 < n; i += 3) {
       if (i % 1536 === 0) yield; for (let k = 0; k < 3; k++) { const v = I.getX(i + k); let x = p.getX(v), y = p.getY(v), z = p.getZ(v); if (M) { const a = x, b = y, c = z; x = M[o] * a + M[o + 4] * b + M[o + 8] * c + M[o + 12]; y = M[o + 1] * a + M[o + 5] * b + M[o + 9] * c + M[o + 13]; z = M[o + 2] * a + M[o + 6] * b + M[o + 10] * c + M[o + 14]; } P[k * 3] = x - x0; P[k * 3 + 1] = y - y0; P[k * 3 + 2] = z - z0; }
       if ((P[0] < 0 && P[3] < 0 && P[6] < 0) || (P[0] > W && P[3] > W && P[6] > W) || (P[2] < 0 && P[5] < 0 && P[8] < 0) || (P[2] > W && P[5] > W && P[8] > W) || (P[1] > H && P[4] > H && P[7] > H) || (P[1] < 0 && P[4] < 0 && P[7] < 0)) continue;
@@ -49,3 +64,4 @@ export class Veil {
     }
   }
 }
+const TMP = new THREE.Matrix4();
