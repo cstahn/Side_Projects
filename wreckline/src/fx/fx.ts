@@ -57,7 +57,7 @@ export class Fx implements IFxSystem {
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, P = g.gfx.post, w = g.sky.w; cam.updateMatrixWorld(); this.lightRest -= realDt; if (!g.paused) { this.warp.update(realDt); this.drama.update(realDt); }
     const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, smooth(26, 14, this.far(pl.pos))); }
-    this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
+    this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined, realDt); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
     if (this.after > 0 && (this.after -= realDt) <= 0) g.camera.addShake(this.afterK * g.settings.v.shake);
     if (this.dip > 0) { this.dip = Math.max(0, this.dip - realDt); U.uLampK.value *= 1 - .45 * smooth(0, .5, this.dip) * (.6 + .4 * Math.sin(this.dip * 47)); } // sky.ts sets it fresh every frame
     this.bursts.update(dt); this.trails.tick(dt); this.emitters.update(dt, alpha); this.trails.flush(cam);
@@ -68,7 +68,7 @@ export class Fx implements IFxSystem {
     }
     U.uRain.value = w.rain * this.rain.open; // the rings on the road stop at the tunnel mouth too
     const el = g.gfx.renderer?.domElement, H = el?.height || 800; this.rain.update(dt, cam, w.rain, WIND.x, WIND.z, H, detail(g)); this.sprites.flush(cam, H); this.chips.flush(); this.decals.flush();
-    if (this.flashT > 0) { P.flash = this.flash; this.flashT -= realDt; } else P.flash = P.flash > .02 ? P.flash * Math.exp(-realDt * 30) : 0; this.hit = Math.max(0, this.hit - realDt * 3.2); P.hit = this.hit * this.hit;
+    if (this.flashT > 0) { P.flash = this.flash; this.flashT -= realDt; } else P.flash = P.flash > .02 ? P.flash * Math.exp(-realDt * 45) : 0; this.hit = Math.max(0, this.hit - realDt * 3.2); P.hit = this.hit * this.hit;
   }
   reset(): void { this.sprites.clear(); this.chips.clear(); this.decals.clear(); this.bursts.clear(); this.emitters.clear(); this.trails.clear(); this.emitters.rescan(); this.warp.cancel(); this.warp.total = 0; this.drama.reset(); this.flash = this.flashT = this.hit = this.after = this.dip = 0; const P = this.g.gfx.post; P.flash = P.hit = 0; }
 
