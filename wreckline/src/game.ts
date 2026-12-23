@@ -34,14 +34,17 @@ import { clamp, damp, lerp } from './core/math';
 import type { LaneGraph } from './world/lanes';
 import { createRivals } from './rivals/rivals';
 import { createPowerups } from './powerups/powerups';
+import { BombClock } from './powerups/bombclock';
+import type { CrashMode } from './modes/crash/run';
 import { createTasks } from './tasks/tasks';
+import type { Gear } from './tasks/gear';
 import { paintNumbers } from './tasks/economy';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
+import midsUrl from '../public/assets/cars_mid.bin?url';
 /** Each district may add breakable things and set pieces. They must be known before a baked map refers to them. */
 import.meta.glob(['./world/propdefs-*.ts', './world/setpieces/*.ts'], { eager: true });
 /** Extra model packs, one per district: public/assets/map_<district>.bin */
-import midsUrl from '../public/assets/cars_mid.bin?url';
 const mapPacks = import.meta.glob<string>('../public/assets/map_*.bin', { query: '?url', import: 'default', eager: true });
 
 export const STEP = 1 / 60;
@@ -102,6 +105,11 @@ export class WreckGame implements Game {
   toMenu(): void {
     this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
     this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
+  /** Things that are otherwise made at their first use are made now and stay hidden, so that gfx.warm() builds their shaders behind the loading bar and not in the first second of a race. */
+  prime(): void {
+    this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime();
+    (this.world as unknown as { horizon?: { under: { build(): void } } }).horizon?.under.build(); // the sea bed, for the first car that dives (private there, because its file is part of the map fingerprint)
+  }
   setPaused(p: boolean): void { if (!this.playing || p === this.paused) return; this.paused = p; this.ui.show(p ? 'pause' : 'hud'); if (!p) this.input.flush(); }
 
   setSeed(n: number): void { this.seed = Math.max(1, n | 0); this.rng.seed(this.seed); }

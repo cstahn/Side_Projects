@@ -55,7 +55,7 @@ const attr = (n: number, k: number) => { const a = new THREE.InstancedBufferAttr
 export class CrashMarks {
   private mesh: THREE.Mesh | null = null; private pos!: THREE.InstancedBufferAttribute; private n = -1; private key = ''; private u = { uTime: { value: 0 }, uNight: U.uNight }; private checkT = 0;
   constructor(private g: Game) {}
-  private make(): void {
+  make(): void {
     if (this.mesh || !this.g.gfx?.scene?.add) return; const p: number[] = [], q: number[] = [], part: number[] = [], ix: number[] = [], N = 20, H = 90; const vert = (x: number, y: number, z: number, u: number, v: number, k: number) => { p.push(x, y, z); q.push(u, v); part.push(k); };
     for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); vert(x * 1.7, 0, z * 1.7, i / N, 0, 0); vert(x * 1.7, H, z * 1.7, i / N, 1, 0); if (i < N) { const b = i * 2; ix.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); } } const o = p.length / 3, R = 40;
     for (let i = 0; i <= R; i++) { const a = (i / R) * Math.PI * 2, x = Math.sin(a), z = Math.cos(a); vert(x * 0.84, 0, z * 0.84, i / R, 0, 1); vert(x, 0, z, i / R, 1, 1); if (i < R) { const b = o + i * 2; ix.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
@@ -77,7 +77,7 @@ export class CrashMarks {
 export class LaunchMarks {
   readonly picks: Pick[] = []; private arrows: THREE.Mesh | null = null; private signs: THREE.Mesh | null = null; private aP!: THREE.InstancedBufferAttribute; private aD!: THREE.InstancedBufferAttribute; private aN!: THREE.InstancedBufferAttribute; private pP!: THREE.InstancedBufferAttribute; private pK!: THREE.InstancedBufferAttribute; private u = { uTime: { value: 0 }, uShow: { value: 0 }, uTex: { value: null as THREE.Texture | null }, uNight: U.uNight }; private want = 0;
   constructor(private g: Game) {}
-  private make(): void {
+  make(): void {
     if (this.arrows || !this.g.gfx?.scene?.add || typeof document === 'undefined') return; const quad = (a: number[]) => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = 0; return g; };
     const A = quad([-1.7, 0, 0.2, 1.7, 0, 0.2, 1.7, 0, -1.6, -1.7, 0, -1.6]); this.aP = attr(64, 4); this.aD = attr(64, 2); this.aN = attr(64, 1); A.setAttribute('iPos', this.aP); A.setAttribute('iDir', this.aD); A.setAttribute('iN', this.aN); const add = (g: THREE.BufferGeometry, v: string, f: string, b: THREE.Blending, name: string) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name, vertexShader: v, fragmentShader: f, uniforms: this.u, transparent: true, depthWrite: false, blending: b, side: THREE.DoubleSide, premultipliedAlpha: b === THREE.NormalBlending, ...(b === THREE.AdditiveBlending ? LIGHT_PAINT : {}) })); m.frustumCulled = false; m.visible = false; m.renderOrder = 5; m.name = name; this.g.gfx.scene.add(m); return m; };
     this.arrows = add(A, ARR_V, ARR_F, THREE.AdditiveBlending, 'crash-arrows'); const B = quad([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]); this.pP = attr(16, 4); this.pK = attr(16, 1); B.setAttribute('iPos', this.pP); B.setAttribute('iKind', this.pK); this.u.uTex.value = signs(); this.signs = add(B, PICK_V, PICK_F, THREE.NormalBlending, 'crash-picks');

@@ -15,7 +15,7 @@ const N = 15, GAP = 13;
 export class Guide {
   private mesh: THREE.Mesh | null = null; private pos!: THREE.InstancedBufferAttribute; private dir!: THREE.InstancedBufferAttribute; private u = { uShow: { value: 0 }, uNight: U.uNight }; private p: V3 = { x: 0, y: 0, z: 0 }; private on = false;
   constructor(private g: Game) {}
-  private make(): void {
+  make(): void {
     if (this.mesh || !this.g.gfx?.scene?.add) return; const geo = new THREE.InstancedBufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute([-1.25, 0, 0.3, 1.25, 0, 0.3, 1.25, 0, -1.7, -1.25, 0, -1.7], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]); this.pos = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4); this.dir = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2); this.pos.setUsage(THREE.DynamicDrawUsage); this.dir.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iPos', this.pos); geo.setAttribute('iDir', this.dir); geo.instanceCount = 0;
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({ name: 'route-help', vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u, ...LIGHT_PAINT, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 5; this.mesh.visible = false; this.mesh.name = 'route-help'; this.g.gfx.scene.add(this.mesh);
   }
