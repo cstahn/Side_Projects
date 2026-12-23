@@ -1,4 +1,4 @@
-# WRECKLINE: Art Bible v0.2
+# TOTAL LOSS CLUB: Art Bible v0.2
 
 *Changed in v0.2: the owner asked for nostalgic midnight street-racing graphics. This replaces the sunny "Sunprint" poster look of v0.1.*
 

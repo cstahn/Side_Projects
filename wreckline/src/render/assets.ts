@@ -17,7 +17,7 @@ export class Assets implements IAssets {
 
   addPack(buf: ArrayBuffer): void {
     const dv = new DataView(buf), magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-    if (magic !== 'WLP1') throw new Error('Not a WRECKLINE pack');
+    if (magic !== 'WLP1') throw new Error('Not a model pack of this game');
     const n = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))), base = 8 + n;
     for (const [name, e] of Object.entries<any>(head.meshes)) {
       const vc = e.vc as number, q = new Uint16Array(buf, base + e.pos, vc * 4), P = new Float32Array(vc * 3);

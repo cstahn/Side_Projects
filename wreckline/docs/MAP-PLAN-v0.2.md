@@ -1,4 +1,4 @@
-# WRECKLINE: Map plan v0.2
+# TOTAL LOSS CLUB: Map plan v0.2
 
 *v0.2 fixes the coordinates. The numbers live in `src/world/districts/plan.ts`; that file wins if they differ.*
 
@@ -8,7 +8,7 @@ Splinter Bay. 2 km x 2 km, x = east, z = south, centre crossing at (0, 0). North
  z=-1000 ┌───────────── rim mountains, stars ───────────────────┐
          │  REDROCK canyon: mesas, motel, trestle, quarry bowl   │
          │                                              bRockHill│
-  -400   ├─rNW───────── rN (Wreckline ring) ─────rNE──┐          │
+  -400   ├─rNW───────── rN (Write-Off ring) ─────rNE──┐          │
          │  │                                          │  HILL   │
  bDocks  │  │            GLASSHOUSE                    rE reservoir,
   Rock   │ rW              downtown                    │ hairpins,│
@@ -19,7 +19,7 @@ Splinter Bay. 2 km x 2 km, x = east, z = south, centre crossing at (0, 0). North
   +850   └────────── sea, ships, bridge lights, horizon ──────────┘
 ```
 
-## The Wreckline (ring)
+## The Write-Off (ring)
 Closed loop of about 3.6 km around downtown, 2+2 wide lanes with a central barrier that has gaps, sodium lamps, long bends taken flat out. Partly on viaducts, partly in cuttings, with one tunnel. Eight nodes (rW rNW rN rNE rE rSE rS rSW) join it to the districts. It has its own billboard gantries and the "Rush Hour" crash site.
 
 ## Region briefs

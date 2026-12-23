@@ -1,5 +1,5 @@
 /**
- * GLASSHOUSE, the plan: roads, heights and fixed places of downtown, from the 3 x 3 core out to the Wreckline.
+ * GLASSHOUSE, the plan: roads, heights and fixed places of downtown, from the 3 x 3 core out to the Write-Off.
  * Building is in glasshouse.ts (core) and glasshouse-*.ts (quarters). North = -Z.
  *
  *            rN (16 m up)                                   rNE (24 m up)

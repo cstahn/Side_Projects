@@ -1,7 +1,7 @@
 /**
  * RESERVOIR HILL set pieces. Importing this file adds the maker for anchors called
  *   damgate   the three gates of the dam go up, a wall of water runs down the spillway, over the ford of Floodgate Lane and out
- *             under the Wreckline, and takes everything that stands in it along
+ *             under the Write-Off, and takes everything that stands in it along
  */
 import * as THREE from 'three';
 import type { Game } from '../../core/contracts';

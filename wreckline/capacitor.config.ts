@@ -7,8 +7,8 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * first upload. docs/IOS-GUIDE-v0.1.md, part "Choose your bundle id", says exactly where to change it (two places).
  */
 const config: CapacitorConfig = {
-  appId: 'com.overkillandsons.wreckline',
-  appName: 'WRECKLINE',
+  appId: 'com.overkillandsons.totallossclub',
+  appName: 'Total Loss Club',
   webDir: 'dist',
   // Same colour as the boot screen, so there is never a white flash between the launch screen and the game.
   backgroundColor: '#05060f',

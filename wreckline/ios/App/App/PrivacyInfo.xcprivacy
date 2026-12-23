@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
-<!-- WRECKLINE collects nothing, tracks nobody and talks to no server.
+<!-- Total Loss Club collects nothing, tracks nobody and talks to no server.
      UserDefaults (reason CA92.1, only our own app reads it) is used by the Capacitor Preferences plugin for the second copy of
      the save game (src/core/native.ts). Neither our Swift code nor Capacitor 9 or its Haptics plugin calls file timestamps,
      disk space, boot time or active keyboards.

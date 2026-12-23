@@ -1,4 +1,4 @@
-# WRECKLINE: App Store submission checklist v0.1
+# TOTAL LOSS CLUB: App Store submission checklist v0.1
 
 Tick from top to bottom. **[L]** = the lead (developer), **[O]** = the owner (you). Nothing in this project submits anything by itself; the last button is always yours.
 Pages were read on 21 December 2026. Apple changes them, so look again if months have passed.
@@ -25,7 +25,7 @@ Pages were read on 21 December 2026. Apple changes them, so look again if months
 
 ## 3. Account and legal [O]
 - [ ] Apple Developer Program membership active, agreements accepted under **Business**
-- [ ] The name WRECKLINE is free: searched in the App Store, and in the trademark registers of the countries you care about
+- [ ] The name TOTAL LOSS CLUB is free: searched in the App Store, and in the trademark registers of the countries you care about
 - [ ] **EU trader status** answered (App Store Connect asks). A free hobby game with no income is often "not a trader", but only you can decide. A trader's address, phone and email are shown publicly ([Apple's page](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/))
 - [ ] Countries: leave out **mainland China** (games need a government approval number) and **Vietnam** (games need a licence) unless you have those papers ([Apple's page](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/))
 - [ ] Privacy policy (`docs/PRIVACY-v0.1.md`, part 1) is online at a public address, placeholders filled in

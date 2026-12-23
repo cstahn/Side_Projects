@@ -17,7 +17,7 @@ beforeAll(async () => { await initRapier(); map = buildMap(1203, [ring]); ph = n
 /** Anything solid where a car would be? */
 const blocked = (p: V3, h: number, lift = 0.5, half = { x: 1, y: 0.6, z: 2.2 }): string | null => { const c = ph.world.intersectionWithShape({ x: p.x, y: p.y + lift + half.y, z: p.z }, { x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }, new ph.R.Cuboid(half.x, half.y, half.z)); if (!c) return null; const r = ph.ref(c.handle), t = c.translation(); return `${r && 'surface' in r ? r.surface : r?.kind} at ${t.x.toFixed(0)},${t.y.toFixed(1)},${t.z.toFixed(0)}`; };
 
-describe('the Wreckline', () => {
+describe('the Write-Off', () => {
   test('one closed smooth loop through the eight nodes, no bend tighter than 200 m', () => {
     const P = legLines(5).flatMap((l) => l.slice(0, -1)), n = P.length; let L = 0, tight = Infinity; for (let i = 0; i < n; i++) { const a = P[(i + n - 6) % n], b = P[i], c = P[(i + 6) % n]; L += Math.hypot(P[(i + 1) % n].x - b.x, P[(i + 1) % n].z - b.z); const t = Math.abs(Math.atan2((b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x), (b.x - a.x) * (c.x - b.x) + (b.z - a.z) * (c.z - b.z))); tight = Math.min(tight, 30 / Math.max(t, 1e-6)); }
     expect(L).toBeGreaterThan(3000); expect(L).toBeLessThan(3800); expect(tight).toBeGreaterThan(200); for (const q of RING) expect(P.some((p) => Math.hypot(p.x - q.x, p.z - q.z) < 1 && Math.abs(p.y - q.y) < 0.1), q.id).toBe(true);

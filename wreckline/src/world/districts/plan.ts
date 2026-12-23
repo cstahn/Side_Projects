@@ -1,7 +1,7 @@
 /**
  * THE MASTER PLAN of Splinter Bay (docs/MAP-PLAN-v0.2.md). Owned by the lead. Every district builds on these fixed points.
  *
- *  - RING: the Wreckline, a closed fast road between downtown and the other districts. Its eight nodes are the ONLY places where
+ *  - RING: the Write-Off, a closed fast road between downtown and the other districts. Its eight nodes are the ONLY places where
  *    districts touch the ring. A district joins it by using the node id as the end of one of its own roads.
  *  - BORDER: extra nodes where two districts meet directly. Both use the same id.
  *  - AREAS: who may build where. The ring owner also owns a strip of 30 m either side of the ring.
@@ -14,7 +14,7 @@ export const MAP = { minX: -1000, maxX: 1000, minZ: -1000, maxZ: 1000 } as const
 export const SEA_Y = -2;
 
 export interface PlanNode { id: string; x: number; z: number; y: number }
-/** The Wreckline, clockwise seen from above starting in the west. Closed. About 3.6 km. */
+/** The Write-Off, clockwise seen from above starting in the west. Closed. About 3.6 km. */
 export const RING: readonly PlanNode[] = [
   { id: 'rW', x: -480, z: 40, y: 1 }, { id: 'rNW', x: -430, z: -320, y: 8 }, { id: 'rN', x: 0, z: -430, y: 16 }, { id: 'rNE', x: 430, z: -370, y: 24 },
   { id: 'rE', x: 560, z: 0, y: 18 }, { id: 'rSE', x: 480, z: 350, y: 6 }, { id: 'rS', x: 60, z: 450, y: 2 }, { id: 'rSW', x: -370, z: 390, y: 1 },

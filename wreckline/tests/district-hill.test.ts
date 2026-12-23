@@ -64,7 +64,7 @@ describe('driving ring and hill', () => {
   }
   /** Line down the middle of the right (way 1) or left (way -1) carriageway of one road or a chain of them. */
   const lane = (ids: string[], way: 1 | -1, off = 5): V3[] => { const out: V3[] = []; for (const id of ids) { const segs = w.graph.segments.filter((q) => q.road === id); for (const q of way > 0 ? segs : [...segs].reverse()) { const L = lengthOf(q.pts), l: V3[] = []; for (let s = 1; s < L; s += 6) { const c = spot(q.pts, s, off * way); l.push({ x: c.x, y: c.y, z: c.z }); } out.push(...(way > 0 ? l : l.reverse())); } } return out; };
-  test('a flying lap of the Wreckline, both ways', () => {
+  test('a flying lap of the Write-Off, both ways', () => {
     const ids = LEGS.map((l) => l.id); let r = drive(lane(ids, 1, 6), 40, 72, { limit: 90, boost: true, corner: 13 }); console.log('lap', JSON.stringify(r)); expect(r.done, JSON.stringify(r)).toBe(true); expect(r.flipped).toBe(false); expect(r.slow, r.at).toBeGreaterThan(28); expect(r.top).toBeGreaterThan(55); expect(r.low).toBeGreaterThan(-1.2);
     step(660); // let the bits of the first lap fade away
     r = drive(lane([...ids].reverse(), -1, 6), 40, 72, { limit: 90, boost: true, corner: 13 }); console.log('lap back', JSON.stringify(r)); expect(r.done, JSON.stringify(r)).toBe(true); expect(r.flipped).toBe(false); expect(r.slow, r.at).toBeGreaterThan(28);

@@ -1,4 +1,4 @@
-# WRECKLINE: Game Design v0.1
+# TOTAL LOSS CLUB: Game Design v0.1
 
 **One line:** The city comes down at dawn. You have one long night, a car, and permission.
 
@@ -7,7 +7,7 @@ Splinter Bay has been evacuated for demolition. Every vehicle in traffic is a **
 The demolition firm, **Overkill & Sons**, found it cheaper to televise the wrecking than to pay for it. Six rival drivers turned up.
 A wrecked rival pops out in a padded ejector ball, complaining. Nobody is hurt.
 
-**The Wreckline** is the ring road that ties the four districts together. It is also the name of the show.
+**The Write-Off** is the ring road that ties the four districts together.
 
 ## 2. The first ten seconds
 | Second | What happens |

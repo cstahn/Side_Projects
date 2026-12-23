@@ -1,7 +1,7 @@
 /**
  * CANDY COAST, fixed points: roads, heights, where every big thing stands. No geometry here, so tests and data can use it cheaply.
  *
- *   rSW ─────────────── rS ─────────────────── rSE  (the Wreckline)
+ *   rSW ─────────────── rS ─────────────────── rSE  (the Write-Off)
  *     \ Saltwater Rd     | Grand Parade          / Taffy Hill                      bHillCoast
  *      oW ~~~ oN ~~~~~~~ oM ~~~~~~~ oS ~~~~~~~ oE   Marzipan Lane  (old town, y 7)     |
  *      |      | Nougat   |  market  | Sherbet  |                                      /

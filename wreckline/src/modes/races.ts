@@ -78,7 +78,7 @@ const NUMBER = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Ei
 /** What a card must say so that it fits the rules, where the district's own text does not (the finish is no errand, and laps can be cut above). A test counts them. */
 const CARD: Record<string, string> = {
   'glass-errands': 'Six errands in any order, then the finish. No parking. Leave a crumb trail.',
-  'wreckline-lap': 'Twice round the whole Wreckline, flat out. The tunnel echoes. So do mistakes.',
+  'wreckline-lap': 'Twice round the whole Write-Off, flat out. The tunnel echoes. So do mistakes.',
 };
 /** Across the whole bay. They grow with the map: on the small one they are short. */
 export const CITY: readonly CityPlan[] = [

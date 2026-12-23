@@ -1,5 +1,5 @@
 /**
- * The line of THE WRECKLINE: one closed smooth curve through the eight ring nodes of plan.ts, cut into eight named legs.
+ * The line of THE WRITE-OFF: one closed smooth curve through the eight ring nodes of plan.ts, cut into eight named legs.
  * Every leg is its own road (own record times), but they meet without a kink because all of them are pieces of the same curve.
  */
 import type { V3 } from '../../core/types';

@@ -1,5 +1,5 @@
 /**
- * WRECKLINE shared contracts.
+ * TOTAL LOSS CLUB shared contracts.
  * Systems talk to each other only through these types, the event bus and the Game context.
  * Units: metres, seconds, kilograms, radians. +Y up. A vehicle's local forward is -Z, right is +X.
  */

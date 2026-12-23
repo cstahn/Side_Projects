@@ -1,5 +1,5 @@
 /**
- * RUSTWATER, where everything stands. A container port on the west shore: x -900 (black water) to -516 (the Wreckline), z -225 to 700.
+ * RUSTWATER, where everything stands. A container port on the west shore: x -900 (black water) to -516 (the Write-Off), z -225 to 700.
  *
  *            bDocksRock
  *   q0 ═══ Cold Storage Road ═ m0 ═════ e0 ══ rNW        node ids are rw_q0 ... north = -Z, three lines run south:

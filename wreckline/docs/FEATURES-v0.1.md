@@ -1,4 +1,4 @@
-# WRECKLINE: Feature checklist v0.1
+# TOTAL LOSS CLUB: Feature checklist v0.1
 
 Legend: [ ] not started, [~] partly works, [x] works and was tested in the running game.
 Proof: **S** = `node tools/check-systems.mjs` (tests it in the running game), **C** = `node tools/check.mjs` (long runs, every mode and crash site), **T** = `npx vitest run` (simulation tests), **P** = playtesters who saw only the screen.

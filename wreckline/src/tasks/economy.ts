@@ -89,7 +89,7 @@ export const EVENTS: readonly EventUnlock[] = [
   { id: 'race-red2', mode: 'race', name: 'Loose Gravel', district: 'redrock', level: 23, blurb: 'The quarry road, at night, in rain.' },
   { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Three minutes of storm, lorries and everyone who hates you. Most points wins.' },
   { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.' },
-  { id: 'race-ring', mode: 'race', name: 'The Wreckline', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.' },
+  { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.' },
 ];
 export const eventOpen = (d: SaveData, id: string) => { const e = EVENTS.find((x) => x.id === id); return !e || d.level >= e.level; };
 

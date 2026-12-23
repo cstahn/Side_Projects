@@ -1,5 +1,5 @@
 /**
- * SKYLINE: cheap solid towers with lit windows between the finished blocks of Glasshouse and the Wreckline (the ring road).
+ * SKYLINE: cheap solid towers with lit windows between the finished blocks of Glasshouse and the Write-Off (the ring road).
  * Land, sea, far bridge and rim mountains are in terrain.ts and horizon.ts.
  */
 import type { Rng } from '../../core/rng';

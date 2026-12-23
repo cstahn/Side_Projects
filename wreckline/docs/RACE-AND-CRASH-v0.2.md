@@ -1,4 +1,4 @@
-# WRECKLINE: Race Mode and Crash Mode v0.2
+# TOTAL LOSS CLUB: Race Mode and Crash Mode v0.2
 
 *Written after the owner played the first preview. This replaces the Race and Pile-Up parts of GAME-DESIGN-v0.1.md. Mechanics only: names, art, sound, cars and places are ours.*
 
@@ -86,7 +86,7 @@ The feeling: a demolition playground. You drive to a spot, someone shows you all
 | Candy Coast | Wheel of Misfortune | The ferris wheel |
 | Candy Coast | Brain Freeze | The giant ice-cream cone |
 | Candy Coast | Pier Pressure | The pier entrance |
-| The Wreckline | Rush Hour | Eight lanes of motorway |
+| The Write-Off | Rush Hour | Eight lanes of motorway |
 
 Medals unlock events and pay scrap. Gold on all sites unlocks a secret car.
 

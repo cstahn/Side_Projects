@@ -3,7 +3,7 @@ import Capacitor
 import UIKit
 import WebKit
 
-/// Everything WRECKLINE adds to the standard Capacitor web view. Settings that are plain switches live in
+/// Everything Total Loss Club adds to the standard Capacitor web view. Settings that are plain switches live in
 /// capacitor.config.ts (no bounce, no zoom, background colour) and in Info.plist (landscape, 120 Hz, texts).
 final class GameViewController: CAPBridgeViewController {
 
