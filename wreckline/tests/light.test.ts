@@ -34,7 +34,7 @@ describe('daylight', () => {
 });
 
 test('the first two rushes of a new player: full daylight, long shadows, dry road, and everything else of the event as always', () => {
-  const rush = eventById('rush')!, e = rushFor(rush, 0), { sky, light } = make(); light.event(e); expect(sky.night).toBe(0); expect(U.uWet.value).toBeLessThan(0.1); expect(U.uFogDen.value).toBeLessThan(0.0016); expect(lightAt(e.hour)).toBe('sunset'); const s = U.uSunDir.value; expect(s.y).toBeGreaterThan(0.2); expect(s.y).toBeLessThan(0.65); expect(U.uSunCol.value.r).toBeGreaterThan(U.uSunCol.value.b * 1.2); expect(U.uSunCol.value.r).toBeGreaterThan(1);
+  const rush = eventById('rush')!, e = rushFor(rush, 0), { sky, light } = make(); light.event(e); expect(sky.night).toBe(0); expect(U.uWet.value).toBeLessThan(0.1); expect(U.uFogDen.value).toBeLessThan(0.0016); expect(lightAt(e.hour)).toBe('day'); const s = U.uSunDir.value; expect(s.y).toBeGreaterThan(0.2); expect(s.y).toBeLessThan(0.65); expect(U.uSunCol.value.r).toBeGreaterThan(U.uSunCol.value.b * 1.2); expect(U.uSunCol.value.r).toBeGreaterThan(1);
   for (const k of ['id', 'mode', 'time', 'goals', 'traffic', 'district', 'jobs'] as const) expect(e[k], k).toBe(rush[k]); expect(rushFor(rush, 1)).toBe(e); expect(rushFor(rush, 2)).toBe(rush); expect(rushFor(eventById('race-glass')!, 0)).toBe(eventById('race-glass'));
 });
 
