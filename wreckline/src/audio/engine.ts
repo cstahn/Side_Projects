@@ -127,10 +127,12 @@ export class Engines {
     this.info.spool = this.spool; this.info.rpm = rpm; this.info.load = load;
   }
 
+  /** Four rivals beside the car are together as loud as one, or the player cannot hear his own gears in a race. */
+  private pack = 1; private packed = 0;
   /** Every frame. Keeps the four that matter most, preferring the ones already playing. */
   crowd(list: readonly OtherCar[], dt: number): void {
     if (!this.bank.get('engines')) return;
-    for (const o of this.others) o.seen = 0;
+    for (const o of this.others) o.seen = 0; this.pack = 1 / Math.sqrt(Math.max(1, this.packed)); this.packed = 0;
     for (let pass = 0; pass < 4; pass++) {
       let best = -1, score = 0.03;
       for (let i = 0; i < list.length; i++) { const c = list[i]; let taken = false; for (const o of this.others) if (o.seen === 1 && o.id === c.id) taken = true; if (taken) continue; const near = c.big ? 15 : 10; place(c.pos, this.ear, near, c.big ? 130 : 85, this.P); let g = this.P.gain * (c.big ? 1.3 : 1) * (0.5 + 0.5 * c.load); for (const o of this.others) if (o.id === c.id) g *= 1.35; if (g > score) { score = g; best = i; } }
@@ -146,7 +148,7 @@ export class Engines {
     if (!o.m || o.voice !== voice) { o.m?.kill(0.06); o.m = new Motor(this.ctx, this.bank, voice, o.g, true); o.voice = voice; if (!o.m.ok) { o.m = null; return; } }
     // doppler: closing speed along the line between us, with a little showmanship
     const dx = c.pos.x - this.ear.pos.x, dy = c.pos.y - this.ear.pos.y, dz = c.pos.z - this.ear.pos.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, close = -((c.vel.x - this.ear.vel.x) * dx + (c.vel.y - this.ear.vel.y) * dy + (c.vel.z - this.ear.vel.z) * dz) / d, dop = clamp(343 / (343 - clamp(close * 1.25, -140, 140)), 0.7, 1.7);
-    o.m.set(clamp01(c.rpm), 0.35 + 0.65 * clamp01(c.load), 0.62 * (0.45 + 0.55 * c.rpm), dop * lerp(0.6, 1, this.warp), Math.min(P.cut, 1500 + 9000 * c.rpm) * (0.4 + 0.6 * this.warp), 0.05); o.vol.to(P.gain, now, 0.06); o.pd?.to(P.pan, now, 0.06);
+    o.m.set(clamp01(c.rpm), 0.35 + 0.65 * clamp01(c.load), 0.62 * (0.45 + 0.55 * c.rpm), dop * lerp(0.6, 1, this.warp), Math.min(P.cut, 1500 + 9000 * c.rpm) * (0.4 + 0.6 * this.warp), 0.05); this.packed += P.gain * P.gain; o.vol.to(P.gain * this.pack, now, 0.06); o.pd?.to(P.pan, now, 0.06);
   }
 
   /** Rain, gale and city hum, 0..1 each. */
