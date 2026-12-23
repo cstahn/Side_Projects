@@ -28,12 +28,14 @@ export interface Kit {
   /** Which way the player is going, flat and normalised. Shared object. */ way(): V3;
 }
 
-const LEAVE = 5;
+/** A job whose place or car is further away than FAR metres, and getting further for LEAVE seconds, is over. */
+const FAR = 350, LEAVE = 4;
 export abstract class Job {
   abstract readonly id: string; abstract readonly title: string;
   /** May be offered in the middle of a race. */ readonly race: boolean = false;
   readonly view: TaskView = { id: '', title: '', hint: '', progress: 0, goal: 1, timeLeft: 0, target: undefined };
-  protected skill = 0.35; protected t = 0; private away = 0;
+  protected skill = 0.35; protected t = 0; private away = 0; private lookT = 0; private was = 0; private growing = false; /** Where the arrow goes when a job has nothing to point at for a moment: never nowhere. */ private kept: V3 = { x: 0, y: 0, z: 0 };
+  /** Said when the player has driven off. */ protected readonly farewell: string = 'It will manage without you.';
   constructor(protected readonly k: Kit) {}
   protected get g(): Game { return this.k.g; }
   protected get me(): Vehicle { return this.k.g.vehicles.player; }
@@ -49,10 +51,15 @@ export abstract class Job {
   wreck?(e: EventMap['wreck']): void; smash?(e: EventMap['smash']): void; impact?(e: EventMap['impact']): void; nearMiss?(e: EventMap['nearMiss']): void;
   land?(e: EventMap['land']): void; bank?(lost: boolean): void; crashed?(): void; replaced?(): void; hitThing?(e: CollectEvent): void;
 
-  open(skill: number): void { this.skill = skill; this.t = 0; this.away = 0; const v = this.view; v.id = this.id; v.title = this.title; v.progress = 0; v.goal = 1; v.target = undefined; v.hint = ''; }
-  tick(dt: number): Finish | null { this.t += dt; this.view.timeLeft = Math.max(0, this.view.timeLeft - dt); return this.step(dt) ?? (this.view.timeLeft <= 0 ? this.late() : null); }
-  /** True once the player has been further than `far` from p for a while: they are not interested, and that is fine. */
-  protected leaving(p: V3, far: number, dt: number): boolean { const m = this.me.pos; this.away = Math.hypot(p.x - m.x, p.z - m.z) > far ? this.away + dt : 0; return this.away > LEAVE; }
+  open(skill: number): void { this.skill = skill; this.t = 0; this.away = this.lookT = 0; this.was = 1e9; this.growing = false; const v = this.view; v.id = this.id; v.title = this.title; v.progress = 0; v.goal = 1; v.target = undefined; v.hint = ''; }
+  tick(dt: number): Finish | null { this.t += dt; this.view.timeLeft = Math.max(0, this.view.timeLeft - dt); const f = this.step(dt) ?? (this.view.timeLeft <= 0 ? this.late() : null); this.point(); return f ?? (this.strayed(dt) ? { won: false, quiet: true, text: 'TOO FAR AWAY', sub: this.farewell } : null); }
+  /** A running job always points somewhere: `view.target` is never empty. */
+  point(): void { const V = this.view; if (V.target) { this.kept.x = V.target.x; this.kept.y = V.target.y; this.kept.z = V.target.z; } else { if (this.t <= 0) Object.assign(this.kept, this.me.pos); V.target = this.kept; } }
+  /** Metres to what this job is about. */ protected metres(): number { return this.view.target ? this.near(this.view.target) : 0; }
+  /** Far away and getting further: they are not interested, and that is fine. */
+  private strayed(dt: number): boolean {
+    const d = this.metres(); if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.growing = d > this.was + 0.5; this.was = d; } this.away = d > FAR && this.growing ? this.away + dt : d > FAR ? Math.max(0, this.away - dt) : 0; return this.away > LEAVE;
+  }
   protected quiet(sub: string): Finish { return { won: false, quiet: true, text: this.title, sub }; }
   protected near(p: V3): number { const m = this.me.pos; return Math.hypot(p.x - m.x, p.z - m.z); }
   protected byMe(e: { a: Vehicle; b: Vehicle | null }, v: Vehicle): boolean { const m = this.me; return (e.a === m && e.b === v) || (e.b === m && e.a === v); }

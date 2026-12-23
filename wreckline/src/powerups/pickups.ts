@@ -8,16 +8,21 @@ import type { Lane, V3, Vehicle } from '../core/types';
 import { U } from '../render/midnight';
 import { powerIcon } from '../ui/icons';
 import { wallNear } from './kit';
-import { IDS, POWER, RARITY_CHANCE, RARITY_COLOR, type PowerId, type Rarity } from './defs';
+import { FIRST, IDS, NEWCOMER, POWER, RARITY_CHANCE, RARITY_COLOR, type PowerId, type Rarity } from './defs';
 
 export interface Pad { readonly pos: V3; id: PowerId; /** On the road now? */ up: boolean; /** Seconds until it is back. */ wait: number; pop: number; readonly phase: number; /** Dropped by an ice cream truck: only for the player, only once, gone after `wait` seconds. */ readonly once?: true }
 export const RESPAWN = 12, /** Seconds a dropped one waits for the player. */ DROPPED = 14;
 const DRAW = 40, SEE = 210, REACH = 2.1, CELLS = 4;
 
 /** A power-up id by rarity and weight. */
-export function roll(rng: Game['rng'], not?: string): PowerId {
-  let r = rng.next(), k = 0; while (k < 2 && r >= RARITY_CHANCE[k]) { r -= RARITY_CHANCE[k]; k++; }
-  let sum = 0; for (const i of IDS) if (POWER[i].rarity === k && i !== not) sum += POWER[i].weight; let w = rng.next() * sum; for (const i of IDS) if (POWER[i].rarity === k && i !== not) { w -= POWER[i].weight; if (w <= 0) return i; } return 'slammer';
+export function roll(rng: Game['rng'], not?: string, fits: (id: PowerId) => boolean = () => true): PowerId {
+  const ok = (i: PowerId): boolean => i !== not && fits(i); let r = rng.next(), k = 0; while (k < 2 && r >= RARITY_CHANCE[k]) { r -= RARITY_CHANCE[k]; k++; } while (k > 0 && !IDS.some((i) => POWER[i].rarity === k && ok(i))) k--;
+  let sum = 0; for (const i of IDS) if (POWER[i].rarity === k && ok(i)) sum += POWER[i].weight; let w = rng.next() * sum; for (const i of IDS) if (POWER[i].rarity === k && ok(i)) { w -= POWER[i].weight; if (w <= 0) return i; } return 'slammer';
+}
+/** Does this one make sense here and now? RUSH HOUR needs traffic, and the arena has none. The first two runs of a player know four things only. */
+export function fits(g: Game, id: PowerId): boolean {
+  if ((g.save?.d?.stats?.runs ?? 9) < NEWCOMER && !FIRST.includes(id)) return false; if (id !== 'rushhour') return true;
+  return g.modes?.view?.mode !== 'arena' && (g.traffic.count > 0 || g.traffic.density > 0.2);
 }
 
 /** Places along the map: a row about every 170 m on each side of the road, one to three capsules wide. */
@@ -92,8 +97,7 @@ export class Pickups {
     const mat = new THREE.ShaderMaterial({ name: 'pickups', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uTime: U.uTime, uFogDen: U.uFogDen, uIcons: { value: iconTexture() }, uTint: { value: RARITY_COLOR.map((c) => new THREE.Color(c)) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(geo, mat); this.mesh.name = 'pickups'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 16; this.mesh.visible = false; g.gfx.reflect(this.mesh);
   }
-  /** What fits here: no RUSH HOUR where there is no traffic. */
-  private pick(not?: string): PowerId { let id = roll(this.g.rng, not); for (let i = 0; i < 6 && id === 'rushhour' && !(this.g.traffic.count > 0 || this.g.traffic.density > 0.2); i++) id = roll(this.g.rng, not); return id; }
+  private pick(not?: string): PowerId { return roll(this.g.rng, not, (id) => fits(this.g, id)); }
   /** Use these places instead of the road network (arena, tests). null = back to the roads. */
   place(points: V3[] | null): void { this.own = !!points; this.src = null; if (points) this.build(points); }
   private build(points: V3[]): void { this.pads.length = 0; points.forEach((p, i) => this.pads.push({ pos: { x: p.x, y: p.y, z: p.z }, id: this.pick(), up: true, wait: 0, pop: 1, phase: (i * 0.618) % 1 })); }

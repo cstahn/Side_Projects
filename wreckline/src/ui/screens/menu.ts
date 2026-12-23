@@ -1,6 +1,6 @@
 /** Title, main menu and pause. Big slanted words over the live 3D view. */
 import type { ModeId } from '../../core/types';
-import { CARS, eventOpen } from '../../tasks/economy';
+import { CARS } from '../../tasks/economy';
 import { EVENTS } from '../../modes/events';
 import type { CrashView } from '../../core/contracts';
 import { Txt, anim, btn, clock, commas, el, ordinal, short } from '../dom';
@@ -36,7 +36,7 @@ export class Menu implements Screen {
   constructor(private sh: Shell) {
     this.purse = new Purse(sh);
     const events = (m: ModeId) => () => { sh.sound('tap'); sh.eventMode = m; sh.show('events'); }, L: Item[] = [
-      { id: 'race', name: 'RACE', sub: 'CIRCUIT, SPRINT, SCRAMBLE, DUEL', line: 'Five rivals, the whole city, and a sign at the top that shows the way.', ic: 'flag', mode: 'race', act: events('race') },
+      { id: 'race', name: 'RACE', sub: 'CIRCUIT, SPRINT, SCRAMBLE, DUEL', line: 'Up to six rivals, the whole city, and a sign at the top that shows the way.', ic: 'flag', mode: 'race', act: events('race') },
       { id: 'crash', name: 'CRASH', sub: 'GUIDED CHAOS', line: 'Fourteen places that were asking for it. We show you where to aim.', ic: 'crash', act: () => { sh.sound('tap'); sh.show('crashsites'); } },
       { id: 'arena', name: 'ARENA', sub: 'MOST POINTS WINS', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
       { id: 'rush', name: 'MIDNIGHT RUSH', sub: 'TWO MINUTES', line: 'Two minutes. As much as you can bank.', ic: 'clock', act: () => sh.play('roam', 'rush') },
@@ -59,7 +59,7 @@ export class Menu implements Screen {
     if (it.id === 'garage') { this.tL.set(`${d.owned.length} of ${CARS.length} cars collected.`); }
     else this.tL.set(it.line);
     if (it.mode) {
-      const E = it.mode === 'race' ? raceEvents(this.sh.g) : EVENTS.filter((e) => e.mode === it.mode), got = E.reduce((n, e) => n + (d.events[e.id]?.stars ?? 0), 0), open = E.filter((e) => eventOpen(d, e.id)).length;
+      const E = it.mode === 'race' ? raceEvents(this.sh.g) : EVENTS.filter((e) => e.mode === it.mode), got = E.reduce((n, e) => n + (d.events[e.id]?.stars ?? 0), 0), open = E.filter((e) => d.level >= e.level).length;
       this.tB.append(el('span', 'tagb', icon('star'), `${got}/${E.length * 3}`), el('span', 'tagb', icon('flag'), `${open} OF ${E.length} OPEN`));
     } else if (it.id === 'crash') { const S = siteCards(this.sh.g), n = S.length || 14; this.tB.append(el('span', 'tagb', icon('trophy'), `${S.filter((s) => s.medal === 3).length}/${n} GOLD`), el('span', 'tagb', icon('crash'), `${S.filter((s) => s.visited).length} VISITED`));
     } else if (it.id === 'rush') { const e = d.events.rush, best = e?.best ?? 0; this.tB.append(el('span', 'tagb', icon('star'), `${e?.stars ?? 0}/3`), el('span', 'tagb', icon('trophy'), best ? `YOUR BEST ${commas(best)}` : 'NO SCORE YET'));
@@ -81,27 +81,34 @@ export class Pause implements Screen {
     const i = C.medals.findIndex((m) => C.bill < m), L = [line('BILL SO FAR', '$' + commas(C.bill) + (C.mult > 1 ? `  x${C.mult}` : '')), line(i < 0 ? 'MEDAL' : `NEXT: ${['BRONZE', 'SILVER', 'GOLD'][i]}`, i < 0 ? 'GOLD' : '$' + commas(C.medals[i]), 'm' + (i < 0 ? 3 : i + 1))]; if (C.best) L.push(line('BEST BILL', '$' + commas(C.best)));
     if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p, i) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', `+$${short(p.bonus)}${p.done ? '' : lastOpen(C.plan) === i ? ' +x2' : ' +x1'}`))))); return L;
   }
-  readonly root = el('section', 'scr s-pause'); private back: HTMLElement; private stats = el('div', 'pstats'); private keys = el('div', 'keys'); private light = el('div', 'ps-light'); private sync: () => void;
+  readonly root = el('section', 'scr s-pause'); private back: HTMLElement; private stats = el('div', 'pstats'); private keys = el('div', 'keys'); private light = el('div', 'ps-light'); private again: HTMLElement; private sure = 0; private side: HTMLElement; private sync: () => void;
   constructor(private sh: Shell) {
     const w = (name: string, ic: string, act: () => void, cls = '') => btn({ cls: 'word word-s nav ' + cls, act }, el('i', 'word-b'), el('span', 'word-t', name));
     const L = roamLight(sh, 'TIME OF DAY', ''); this.sync = L.sync; this.light.append(L.root);
     this.root.append(vinyl(), el('div', 'ps-l', el('small', 'eyebrow', 'ENGINE OFF'), el('h1', 'ps-h', 'PAUSED'), el('nav', 'words',
-      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), w('RESTART', 'retry', () => sh.retry()), (this.back = w('BACK TO ROAM', 'roam', () => { sh.sound('go'); (sh.g.modes as unknown as { driveOn?: () => void }).driveOn?.(); }, 'off')), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), el('div', 'ps-r pl', this.stats, this.light, this.keys));
+      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), (this.again = w('RESTART', 'retry', () => this.restart())), (this.back = w('BACK TO ROAM', 'roam', () => { sh.sound('go'); (sh.g.modes as unknown as { driveOn?: () => void }).driveOn?.(); }, 'off')), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), (this.side = el('div', 'ps-r pl', this.stats, this.light, this.keys)));
   }
+  /** Free roam has no RESTART: it would only throw the points away. After twenty seconds of a race the first tap asks. */
+  private restart(): void {
+    const v = this.sh.g.modes.view, ask = !v.crash && v.mode !== 'pileup' && v.timeUsed > 20; if (!ask || this.sure) { this.calm(); this.sh.retry(); return; }
+    this.sh.sound('no'); this.again.querySelector('.word-t')!.textContent = 'SURE?'; this.again.classList.add('sure'); this.sure = window.setTimeout(() => this.calm(), 3000);
+  }
+  private calm(): void { clearTimeout(this.sure); this.sure = 0; this.again.classList.remove('sure'); this.again.querySelector('.word-t')!.textContent = 'RESTART'; }
   enter(): void {
     const g = this.sh.g, v = g.modes.view, C = v.crash, crash = C && C.phase !== 'cruise' && C.phase !== 'arrive' ? C : null, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
+    const free = v.mode === 'roam' && v.timeLeft === null && !v.race && !crash; this.calm(); this.again.classList.toggle('off', free); this.root.classList.toggle('ps-free', free);
     this.back.classList.toggle('off', !(g.modes as unknown as { roamWaiting?: boolean }).roamWaiting);
     this.stats.replaceChildren(el('h2', '', (crash?.site?.name ?? v.title).toUpperCase() || 'FREE ROAM'), ...(crash ? this.bill(crash, line) : [line('SCORE', commas(scoreNow(g)))]));
-    if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'POINTS ARE SAFE' : 'NOT BANKED YET', '+' + commas(loose(g)), 'hot'));
+    if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'POINTS ARE SAFE' : 'NOT BANKED', '+' + commas(loose(g)), 'hot'));
     this.light.classList.toggle('off', v.mode !== 'roam' || v.timeLeft !== null); this.sync();
     if (v.racers > 1 && v.place > 0) this.stats.append(line('PLACE', v.place + ordinal(v.place) + ' OF ' + v.racers));
     if (v.laps > 1) this.stats.append(line('LAP', `${Math.max(1, v.lap)} OF ${v.laps}`));
-    if (g.modes.goal && this.sh.canDrive) this.stats.append(line('GOING TO', g.modes.goal.name.toUpperCase()));
+    if (g.modes.goal && this.sh.canDrive) this.stats.append(line('GOING TO', g.modes.goal.name.toUpperCase(), 'wide'));
     if (!crash) this.stats.append(line(v.timeLeft !== null ? 'TIME LEFT' : 'TIME', clock(v.timeLeft ?? v.timeUsed)));
-    this.root.classList.toggle('billed', !!crash); const dev = g.input.device, rows: [string, string][] = dev === 'keyboard' ? [['A D', 'STEER'], ['W S', 'GAS, BRAKE'], ['SPACE', 'DRIFT'], ['SHIFT', 'BOOST'], ['Q', 'BANK'], ['E', 'SET PIECE'], ['F', 'ITEM'], ['H', 'LIGHTS'], ['X', 'DETONATE'], ['ENTER', 'START, END A CRASH'], ['R', 'RESET (NOT IN A CRASH)'], ['C', 'CAMERA'], ['M', 'MAP'], ['TAB', 'RACE MAP']]
-      : dev === 'gamepad' ? [['L', 'STEER'], ['RT LT', 'GAS, BRAKE'], ['A', 'DRIFT'], ['X', 'BOOST'], ['Y', 'BANK, END A CRASH'], ['RB', 'SET PIECE'], ['LB', 'ITEM'], ['L3', 'LIGHTS'], ['R3', 'CAMERA'], ['VIEW', 'RESET (NOT IN A CRASH)'], ['RIGHT', 'RACE MAP']] : [];
-    const touch = dev === 'touch' ? ([['bank', 'BANK', 'Puts your points in safety'], ['burst', 'PINK SIGN', 'Something big falls down'], ['diamond', 'DIAMONDS', 'Smash to fill them. They pay for the sign'], ['nitro', 'ROUND BUTTON', 'Use your item'], ['lights', 'LIGHTS', v.race ? 'Not needed in a race' : 'Traffic moves aside, rivals race you']] as const).filter((q) => !v.race || (q[0] !== 'bank' && q[0] !== 'lights') || raceLook.full) : [];
-    this.keys.replaceChildren(...rows.map(([k, t]) => el('span', '', el('kbd', '', k), t)), ...touch.map(([i, n, t]) => el('span', i, icon(i), el('b', '', n), el('em', '', t)))); this.keys.classList.toggle('touchy', dev === 'touch'); this.keys.classList.toggle('off', !!crash && dev === 'touch');
+    this.root.classList.toggle('billed', !!crash); const dev = g.input.device, rows: [string, string][] = dev === 'keyboard' ? [['A D', 'STEER'], ['W S', 'GAS, BRAKE'], ['SPACE', 'DRIFT'], ['SHIFT', 'BOOST'], ['Q', 'BANK'], ['E', 'SET PIECE'], ['F', 'ITEM'], ['H', 'LIGHTS'], ['X', 'DETONATE'], ['ENTER', 'START, END A CRASH'], ['R', 'RESET THE CAR'], ['C', 'CAMERA'], ['M', 'MAP'], ['TAB', 'RACE MAP']]
+      : dev === 'gamepad' ? [['L', 'STEER'], ['RT LT', 'GAS, BRAKE'], ['A', 'DRIFT'], ['X', 'BOOST'], ['Y', 'BANK, END A CRASH'], ['RB', 'SET PIECE'], ['LB', 'ITEM'], ['L3', 'LIGHTS'], ['R3', 'CAMERA'], ['VIEW', 'RESET THE CAR'], ['RIGHT', 'RACE MAP']] : [];
+    const touch = dev === 'touch' ? ([['bank', 'BANK', 'Puts your points in safety'], ['burst', 'PINK SIGN', 'Something big falls down'], ['diamond', 'DIAMONDS', 'Smash to fill, they pay the sign'], ['nitro', 'ROUND BUTTON', 'Use your item'], ['lights', 'LIGHTS', v.race ? 'Not needed in a race' : 'Clear the road, call a rival']] as const).filter((q) => !v.race || (q[0] !== 'bank' && q[0] !== 'lights') || raceLook.full) : [];
+    this.keys.replaceChildren(...rows.map(([k, t]) => el('span', '', el('kbd', '', k), t)), ...touch.map(([i, n, t]) => el('span', i, icon(i), el('b', '', n), el('em', '', t)))); this.keys.classList.toggle('touchy', dev === 'touch'); this.keys.classList.toggle('off', !!crash && dev === 'touch'); this.side.classList.remove('scrolls'); this.side.classList.toggle('scrolls', this.side.scrollHeight > this.root.clientHeight - 12);
     this.root.querySelectorAll('.word').forEach((e, i) => anim(e, [{ transform: 'translateX(-40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, undefined, 'backwards', i * 22));
   }
 }

@@ -8,7 +8,7 @@ import { Route, roadPoint } from './road';
 const REACH = 64, UP: V3 = { x: 0, y: 0, z: 0 }, SIDE: V3 = { x: 0, y: 0, z: 0 };
 /** HOT CARGO: a fizzing crate lands on your roof. Boost it through the marked doors before it decides for itself. */
 export class Cargo extends Job {
-  readonly id = 'cargo'; readonly title = 'Hot Cargo';
+  readonly id = 'cargo'; readonly title = 'Hot Cargo'; protected override readonly farewell = 'Returned to sender. Eventually.';
   private r = new Route(); private T = roadPoint(); private door: V3 = { x: 0, y: 0, z: 0 }; private n: V3 = { x: 0, y: 0, z: 1 }; private wall = false; private dist = 400;
   private phase: 'drop' | 'carry' | 'fly' | 'done' = 'drop'; private u = 0; private flight = 1; private from: V3 = { x: 0, y: 0, z: 0 }; private pos: V3 = { x: 0, y: 0, z: 0 }; private hot = false; private fizz = 0; private tickT = 0; private fuse = 30; private hits = 0; private burst = false; private p: V3 = { x: 0, y: 0, z: 0 }; private spin = 0; private swayX = 0; private swayZ = 0; private q = { x: 0, y: 0, z: 0, w: 1 };
 
@@ -38,7 +38,7 @@ export class Cargo extends Job {
     return false;
   }
   begin(): void {
-    this.fuse = this.dist / (25 + 8 * this.skill) + 7.5; this.view.timeLeft = this.fuse; this.view.goal = Math.max(60, this.near(this.door)); this.view.hint = 'Roof delivery. Do not shake it.'; this.view.target = this.door;
+    this.fuse = this.dist / (25 + 8 * this.skill) + 7.5; this.view.timeLeft = this.fuse; this.view.goal = Math.max(60, this.near(this.door)); this.view.hint = 'Take it to the doors. Do not shake it.'; this.view.target = this.door;
     this.phase = 'drop'; this.u = 0; this.hits = 0; this.burst = this.hot = false; this.fizz = this.tickT = this.spin = 0;
   }
   step(dt: number): Finish | null {
@@ -59,8 +59,7 @@ export class Cargo extends Job {
       const dx = (this.door.x - v.pos.x) / (d || 1), dz = (this.door.z - v.pos.z) / (d || 1), aim = dx * v.fwd.x + dz * v.fwd.z;
       if (v.boosting && aim > 0.2) return this.toss(v, d, true); if (d < 17) return this.toss(v, d, false);
       V.hint = aim > 0.2 ? 'BOOST to throw it at the doors!' : 'Doors are behind you. So is the clock.';
-    } else V.hint = this.hits ? 'Gently! Bumps burn the fuse.' : 'Roof delivery. Do not shake it.';
-    if (d > V.goal + 170 && this.leaving(this.door, V.goal + 170, dt)) return this.quiet('Returned to sender. Eventually.');
+    } else V.hint = this.hits ? 'Gently! Bumps burn the fuse.' : 'Take it to the doors. Do not shake it.';
     return null;
   }
   private boosted = false;

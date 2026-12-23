@@ -74,7 +74,7 @@ export const EVENTS: readonly EventUnlock[] = [
   { id: 'pile-cross', mode: 'pileup', name: 'Four-Way Stop', district: 'glasshouse', level: 1, blurb: 'Nobody stops.' },
   { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'redrock', level: 2, blurb: 'Three minutes, seven cars, most points wins. The wrecked come back.' },
   { id: 'race-rust', mode: 'race', name: 'Rust Hour', district: 'rustwater', level: 2, blurb: 'Cranes on the left, water on the right.' },
-  { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 4, blurb: 'Boardwalk sprint. Mind the ferris wheel.' },
+  { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 1, blurb: 'Along the beach, round the houses, round again.' },
   { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.' },
   { id: 'race-red', mode: 'race', name: 'Red Eye', district: 'redrock', level: 6, blurb: 'Canyon run with a great deal of cliff.' },
   { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.' },
@@ -220,7 +220,7 @@ export function reward(save: ISave, scrap: number, notoriety: number): Unlock[] 
  * Books a finished run. Fills result.scrap and result.notoriety when the mode left them at 0, adds first-time bonuses,
  * updates bests and lifetime counters, and returns what was unlocked (also as text in result.unlocked).
  */
-export function applyRun(save: ISave, result: RunResult, opts: { eventId?: string; seconds?: number } = {}): Unlock[] {
+export function applyRun(save: ISave, result: RunResult, opts: { eventId?: string; seconds?: number; /** Paid, but what it unlocks is told with the next results. */ later?: boolean } = {}): Unlock[] {
   const d = save.d, pay = rewardFor(result, opts.seconds);
   if (!(result.scrap > 0)) result.scrap = pay.scrap;
   if (!(result.notoriety > 0)) result.notoriety = pay.notoriety;
@@ -240,7 +240,7 @@ export function applyRun(save: ISave, result: RunResult, opts: { eventId?: strin
   s.bestChain = Math.max(s.bestChain, Math.round(result.bestChain) || 0);
   s.wrecks += Math.max(0, result.wrecks || 0); s.smashes += Math.max(0, result.smashes || 0); s.runs++;
   d.scrap += result.scrap; d.notoriety += result.notoriety;
-  const got = checkUnlocks(save);
+  const got = opts.later ? [] : checkUnlocks(save);
   for (const u of got) if (!result.unlocked.includes(u.text)) result.unlocked.push(u.text);
   save.touch();
   return got;

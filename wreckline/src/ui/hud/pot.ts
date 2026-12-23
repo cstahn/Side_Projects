@@ -40,7 +40,7 @@ export class Pot {
   }
   setKey(k: string | null): void { this.keyTxt.set(k ?? ''); this.key.classList.toggle('off', !k); }
 
-  private keep = new Keep();
+  private keep = new Keep(); /** Wrecked at the bottom of the sea. */ sunk = false;
   /** Points on their way to the score. */ private flying: { n: number; t: number }[] = [];
   /** kind: banked (safe), fumble (half), lost (the multiplier, the points stay), saved */
   moment(kind: 'bank' | 'fumble' | 'lost' | 'saved', amount: number, nice = false, mult = 0): void {
@@ -71,7 +71,7 @@ export class Pot {
       this.xTxt.set(c.mult >= 100 ? String(Math.round(c.mult)) : c.mult.toFixed(1)); this.rich.set(c.mult >= 8);
       if (up) punch(this.xBox, 1.4, 260);
     }
-    this.bar.set(c.timerMax > 0 ? c.timer / c.timerMax : 0); if (this.risky.set(c.atRisk) || c.atRisk) this.keep.set(`HIT ANY CAR TO KEEP x${c.mult >= 100 ? Math.round(c.mult) : c.mult.toFixed(1)}`);
+    this.bar.set(c.timerMax > 0 ? c.timer / c.timerMax : 0); if (this.risky.set(c.atRisk) || c.atRisk) this.keep.set(this.sunk ? 'NOTHING TO HIT DOWN HERE' : `HIT ANY CAR TO KEEP x${c.mult >= 100 ? Math.round(c.mult) : c.mult.toFixed(1)}`);
     // value and danger. risk goes up in the last two seconds and when the car is nearly wrecked
     const late = !!c.late, k = c.risk ?? 0, w = Math.round(c.pot * c.mult * (late ? LATE : 1)); this.d1.set(!c.atRisk && k > 0.3); this.d2.set(!c.atRisk && k > 0.66);
     if (this.late.set(late)) { this.bankWord.set(late ? 'NOW +25%' : 'BANK'); if (late) punch(this.bank, 1.2, 180); }

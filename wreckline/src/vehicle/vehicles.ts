@@ -325,9 +325,9 @@ export function createVehicles(g: Game): Vehicles {
    * glances off and keeps most of its speed, instead of standing still from 200 km/h. Not in the arena and not in the run-up to a crash.
    */
   function glance(v: Car, sp: number): boolean {
-    const F = env.feel; if (!v.driven || F === FEEL.crash || F === FEEL.arena || v.grounded < 2) return false; const pv = v.preVel, dx = pv.x / sp, dz = pv.z / sp, rx = -dz, rz = dx, hw = v.def.half.x + 0.12, free = (at: number): boolean => { for (const o of [-hw, 0, hw]) for (const y of [-v.def.half.y * 0.3, v.def.half.y * 0.6]) { set(AH, v.pos.x + rx * (at + o), v.pos.y + y, v.pos.z + rz * (at + o)); set(RP.dir, dx, clamp(pv.y / sp, -0.3, 0.3), dz); if (phys.ray(AH, RP.dir, 16, Layer.WORLD | Layer.SETPIECE)) return false; } return true; };
-    for (const d of [0.35, 0.7, 1.05, 1.4]) for (const s of [1, -1]) {
-      if (!free(d * s)) continue; set(AH, v.pos.x, v.pos.y, v.pos.z); set(RP.dir, rx * s, 0, rz * s); if (phys.ray(AH, RP.dir, hw + d + 0.1, Layer.WORLD | Layer.SETPIECE)) continue;
+    const F = env.feel; if (!v.driven || F === FEEL.crash || F === FEEL.arena || v.grounded < 2) return false; const pv = v.preVel, dx = pv.x / sp, dz = pv.z / sp, rx = -dz, rz = dx, hw = v.def.half.x + 0.12, free = (at: number): boolean => { for (const o of [-hw, 0, hw]) for (const y of [0.5, v.def.half.y * 1.6]) /* v.pos is on the ground */ { set(AH, v.pos.x + rx * (at + o), v.pos.y + y, v.pos.z + rz * (at + o)); set(RP.dir, dx, clamp(pv.y / sp, -0.3, 0.3), dz); const h = phys.ray(AH, RP.dir, 9, Layer.WORLD | Layer.SETPIECE); if (h && h.normal.y < 0.6) return false; /* a road that climbs is no obstacle */ } return true; };
+    for (const d of [0.35, 0.7, 1.05, 1.4, 1.8, 2.2]) for (const s of [1, -1]) {
+      if (!free(d * s)) continue; set(AH, v.pos.x, v.pos.y + 0.7, v.pos.z); set(RP.dir, rx * s, 0, rz * s); if (phys.ray(AH, RP.dir, hw + d + 0.1, Layer.WORLD | Layer.SETPIECE)) continue;
       v.body.setTranslation({ x: v.pos.x + rx * s * d, y: v.pos.y + 0.03, z: v.pos.z + rz * s * d }, true); v.body.setLinvel({ x: pv.x * 0.84 + rx * s * 2.5, y: Math.min(pv.y, 1), z: pv.z * 0.84 + rz * s * 2.5 }, true); v.body.setAngvel({ x: 0, y: v.preAng.y * 0.5, z: 0 }, true);
       v.vel.x = pv.x * 0.84; v.vel.z = pv.z * 0.84; v.stun = Math.max(v.stun, 0.08); return true;
     } return false;
@@ -386,10 +386,10 @@ export function createVehicles(g: Game): Vehicles {
   /** Nose against something and the engine pulls: nobody has to find reverse. The car backs off by itself, swings its nose to the open side and drives on. Under a second. */
   function unstick(v: Car): void {
     if (v.freeT > 0) return; const I = v.input, pull = (I.throttle > 0.3 || v.boosting) && I.brake < 0.1; if (!v.help || !pull || v.wrecked || v.grounded < 2 || v.speed > 3 || v.up.y < 0.6 || g.input?.override || (g.modes?.view && g.modes.view.phase !== 'play')) { v.blockT = 0; return; }
-    const f = v.fwd, fl = Math.hypot(f.x, f.z) || 1, hx = f.x / fl, hz = f.z / fl, ray = (x: number, z: number, len: number): number => { let d = len; for (const y of [-v.def.half.y * 0.35, v.def.half.y * 0.5]) { AH.x = v.pos.x; AH.y = v.pos.y + y; AH.z = v.pos.z; RP.dir.x = x; RP.dir.y = f.y; RP.dir.z = z; const h = g.physics.ray(AH, RP.dir, len, Layer.WORLD | Layer.SETPIECE); if (h) d = Math.min(d, h.dist); } return d; };
+    const f = v.fwd, fl = Math.hypot(f.x, f.z) || 1, hx = f.x / fl, hz = f.z / fl, ray = (x: number, z: number, len: number): number => { let d = len; for (const y of [0.45, v.def.half.y * 1.6]) /* v.pos is on the ground */ { AH.x = v.pos.x; AH.y = v.pos.y + y; AH.z = v.pos.z; RP.dir.x = x; RP.dir.y = f.y; RP.dir.z = z; const h = g.physics.ray(AH, RP.dir, len, Layer.WORLD | Layer.SETPIECE); if (h) d = Math.min(d, h.dist); } return d; };
     const long = v.def.half.z, shut = ray(hx, hz, long + 1.6) < long + 1.5 || v.touching > 0 || v.wallT > 0; v.blockT = shut ? v.blockT + 0.05 : 0; if (v.blockT < 0.35) return;
     const aim = g.modes?.view?.aim, st = I.steer, nose = Math.atan2(-hx, -hz); let best = -1e9; for (const a of [0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2]) {
-      const h = nose + a, x = -Math.sin(h), z = -Math.cos(h), l = aim ? Math.hypot(aim.x - v.pos.x, aim.z - v.pos.z) || 1 : 1, k = ray(x, z, 16) - Math.abs(a) * 1.5 + (st * a < -0.2 ? 3 : 0) + (aim ? (3 * ((aim.x - v.pos.x) * x + (aim.z - v.pos.z) * z)) / l : 0); if (k > best) { best = k; v.freeH = h; } }
+      const h = nose + a, x = -Math.sin(h), z = -Math.cos(h), l = aim ? Math.hypot(aim.x - v.pos.x, aim.z - v.pos.z) || 1 : 1, k = ray(x, z, 9) - Math.abs(a) * 3.2 + (st * a < -0.2 ? 3 : 0) + (aim ? (3 * ((aim.x - v.pos.x) * x + (aim.z - v.pos.z) * z)) / l : 0); if (k > best) { best = k; v.freeH = h; } }
     v.freeBack = ray(-hx, -hz, long + 2.4) > long + 2.2; v.freeT = 0.85; v.blockT = 0;
   }
   /** Leaning on something heavy with the engine pulling: it gives way, and with boost it goes up. A lorry is no parking brake. */

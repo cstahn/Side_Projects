@@ -9,12 +9,12 @@ import { project, scr } from './project';
 class Pin {
   readonly root: HTMLElement; private t: Txt; private on: Flag; private edge: Flag; private bare: Flag; private px = 1e9; private py = 1e9; private arrow = el('i', 'pin-a');
   constructor(cls: string) { const s = el('span'); this.root = el('div', 'pin ' + cls, el('i', 'pin-d'), this.arrow, s); this.t = new Txt(s); this.on = new Flag(this.root, 'on'); this.edge = new Flag(this.root, 'edge'); this.bare = new Flag(this.root, 'bare'); }
-  hide(): void { this.on.set(false); }
+  hide(): void { this.on.set(false); } get x(): number { return this.on.on ? this.px : 1e9; } get y(): number { return this.py; }
   /** l and r: how far in from the sides the panels reach, so a pin at the edge never sits on one. It rides above the horizon, not on the road. */
   /** `led`: the big arrow leads there by road. Then this only marks the thing itself, while it can be seen, without a second distance. */
-  place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number, led = false): void {
+  place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number, led = false, top = 0, u = 1): void {
     project(g, p, w, h, lift); let x = scr.x, y = scr.y; const back = scr.behind; if (back) { x = x < w / 2 ? -w : 2 * w; y = h * 0.3; }         // behind: point to the nearer side
-    const cx = Math.min(w - r, Math.max(l, x)), cy = Math.min(h * 0.36, Math.max(h * 0.27, y)), off = back || cx !== x; if (led && off) { this.on.set(false); return; } this.on.set(true); this.edge.set(off); this.bare.set(led);
+    const cx = Math.min(w - r, Math.max(l, x)), cy = Math.max(Math.abs(cx - w / 2) < 170 * u ? top + 26 * u : 0, Math.min(h * 0.36, Math.max(h * 0.27, y))), off = back || cx !== x; if (led && off) { this.on.set(false); return; } this.on.set(true); this.edge.set(off); this.bare.set(led);
     if (off) { const a = Math.round((Math.atan2(y - cy, x < w / 2 ? -Math.max(1, cx - x) : Math.max(1, x - cx)) * 180) / Math.PI); this.arrow.style.transform = `rotate(${a}deg)`; }
     const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; } this.t.set(distanceText(distXZ(p, g.vehicles.player.pos), g.settings.v.units === 'mph'));
   }
@@ -26,10 +26,16 @@ export class Markers {
   readonly root = el('div', 'marks'); private task = new Pin('pin-task'); private next = new Pin('pin-next'); private names: NameTag[] = []; private tags: Tag[] = [];
   /** Points: one running number. What arrives while it is up is added to it. */ private sum = el('div', 'ptag psum'); private sumT: Txt; private sumW: Txt; private sumNew: Flag; /** The NEW tag is on screen. */ get fresh_(): boolean { return this.sumOn && this.sumNew.on; } private word = ''; private fresh = false; private wordAt = -1e9; private shownAt = -1e9; /** Holds the running number still, right under the pot. */ private lane = el('div', 'ptlane');
   /** The place you are driving to, with its name on it. */ goal: { name: string; pos: V3 } | null = null; private flag = el('div', 'goalpin'); private flagT: Txt; private flagOn: Flag; private fx = 1e9; private fy = 1e9; private sumV = 0; private sumHold = 0; private sumOn = false; private odd = 0;
-  w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205 }; left = 40; right = 40; private used: number[] = [];
+  w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205, r: 190 }; left = 40; right = 40; private used: number[] = [];
   /** A bomb stands on your roof: no name in front of it. */ bomb = false;
   /** Crash Mode's marker: price tags do not cover it. */ keep: { on: boolean; x: number; y: number; w: number; h: number } | null = null;
-  /** A call-out is up: name tags keep out of its way. */ call = false; /** A vehicle was won: nothing else pops up beside it. */ hush = false;
+  /** The side with the map is on the right (left-handed). */ flip = false; /** A job card stands beside the map. */ job = 0; /** A button stands under the points. */ button = false;
+  /** Would a word this wide lie on a panel, the sign or a call-out? */
+  private shut(x: number, hw: number, y0: number): boolean {
+    const u = this.u, w = this.w, X = this.flip ? w - x : x, P = this.panel; if (X - hw < P.x + 6 * u && y0 < P.y) return true; if (this.job && X - hw < this.job && y0 < 104 * u) return true;
+    if (X + hw > w - P.r && y0 < (this.button ? this.h - 150 * u : 142 * u)) return true; return y0 < this.top && Math.abs(x - w / 2) < 95 * u + hw;
+  }
+  /** Bottom of the sign and the call-out under it, in pixels: nothing in the middle stands higher than this. */ top = 0; /** A vehicle was won: nothing else pops up beside it. */ hush = false;
 
   constructor() {
     { const n = el('i', 'psum-new', 'NEW'), a = el('span'), b = el('b'); this.sum.append(n, a, b); this.sumW = new Txt(a); this.sumT = new Txt(b); this.sumNew = new Flag(this.sum, 'new'); const f = el('span'); this.flag.append(f); this.flagT = new Txt(f); this.flagOn = new Flag(this.flag, 'on'); this.root.append(this.flag); }
@@ -43,6 +49,7 @@ export class Markers {
     const now = performance.now(), v = price ? parseInt(price[1].replace(/,/g, ''), 10) : 0, big = v >= 300000 ? 2 : v >= 100000 ? 1 : 0, u = this.u; let k = this.tags[0]; for (const t of this.tags) { if (t.until < now) { k = t; break; } if (t.until < k.until) k = t; }
     x = Math.min(this.w - 70 * u, Math.max(70 * u, x)); y = Math.min(this.h * 0.8, Math.max(this.h * (price ? 0.38 : 0.29), y)); const h2 = (big === 2 ? 17 : big ? 12 : 9.5) * u, w2 = text.length * h2 * 0.52;
     for (let i = 0; i < 4; i++) for (const t of this.tags) if (t !== k && t.until > now && Math.abs(t.x - x) < t.w + w2 && Math.abs(t.y - y) < t.h + h2) y = t.y - t.h - h2 - 1;   // stack upwards, never on top of each other
+    if (Math.abs(x - this.w / 2) < 170 * u) y = Math.max(y, this.top + h2 + 6 * u);
     { const K = this.keep; if (K?.on && Math.abs(K.x - x) < K.w + w2 && Math.abs(K.y - y) < K.h + h2) y = K.y + K.h + h2 + 3; }
     if (price && y < this.h * 0.33) y = this.h * (0.42 + 0.05 * (this.odd = (this.odd + 1) % 4));
     k.x = x; k.y = y; k.w = w2; k.h = h2; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
@@ -66,15 +73,15 @@ export class Markers {
   update(g: Game, insetX: number, arrow: boolean): void {
     const w = this.w, h = this.h, v = g.modes.view, t = g.tasks.current?.target, l = this.left, r = this.right, race = !!v.race;
     if (this.sumOn && performance.now() > this.sumHold) { this.sumOn = false; this.calm(); anim(this.sum, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${Math.round(-46 * this.u)}px) scale(.5)`, opacity: 0.1 }], 240, 'cubic-bezier(.5,0,.9,.5)'); }
-    if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4, arrow && !!v.nextName && !g.modes.goal); else this.task.hide();
+    if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5, false, this.top, this.u); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4, arrow && !!v.nextName, this.top, this.u); else this.task.hide();
     // the name stands on the pillar you are driving to
-    { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700; if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(G!.name.toUpperCase()); const X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, scr.y)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
-    const L = g.rivals.list, me = g.vehicles.player.pos, panel = this.panel, mx = insetX + 26; this.used.length = 0;
+    { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700; if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(G!.name.toUpperCase()); const hw = (G!.name.length * 3.9 + 12) * this.u, X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, Math.abs(scr.x - w / 2) < 95 * this.u + hw ? this.top + 24 * this.u : 0, scr.y)); this.flagOn.set(!this.shut(X, hw, Y - 22 * this.u) && !(Math.abs(this.task.x - X) < hw + 34 * this.u && Math.abs(this.task.y - Y) < 44 * this.u)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
+    const L = g.rivals.list, me = g.vehicles.player.pos, mx = insetX + 26, u = this.u, P = g.powerups as unknown as { threat?(v: unknown): { id: string } | null }; this.used.length = 0; for (const p of [this.task, this.next]) if (p.x < 1e8) this.used.push(p.x, p.y);
     for (let i = 0; i < this.names.length; i++) {
-      const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me); let ok = d < 85 && (!this.lean || Math.abs(q.place - v.place) < 2); if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !(this.call && scr.y < 172 * this.u && Math.abs(scr.x - w / 2) < 150 * this.u) && !(scr.x < panel.x + 30 * this.u && scr.y < panel.y) && !(scr.x > w - panel.x - 50 * this.u && scr.y < 200 * this.u) && !(this.bomb && Math.abs(scr.x - w / 2) < 80 * this.u); }
+      const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me), bomb = P.threat?.(q.vehicle)?.id === 'hotpotato'; let ok = d < (bomb ? 170 : 85) && (bomb || !this.lean || Math.abs(q.place - v.place) < 2); if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !this.shut(scr.x, ((bomb ? 11 : 0) + Math.min(10, q.name.length) + 2) * 4 * u + 8 * u, scr.y - 21 * u) && !(this.bomb && Math.abs(scr.x - w / 2) < 80 * this.u); }
       if (ok) for (let k = 0; k < this.used.length; k += 2) if (Math.abs(this.used[k] - scr.x) < 74 * this.u && Math.abs(this.used[k + 1] - scr.y) < 18 * this.u) { ok = false; break; }   // two tags never sit on each other
       if (ok) this.used.push(scr.x, scr.y); n.on.set(ok); if (!ok) continue;
-      if (n.id !== q.id) { n.id = q.id; n.t.set(q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]); n.root.style.setProperty('--c', hex(q.color)); } n.pl.set(race && q.place > 0 ? String(q.place) : '');
+      const key = q.id * 2 + (bomb ? 1 : 0); if (n.id !== key) { n.id = key; n.t.set(q.name.toUpperCase().replace(/^THE /, '').split(' ')[0] + (bomb ? ' HAS A BOMB' : '')); n.root.style.setProperty('--c', hex(q.color)); } n.pl.set(race && q.place > 0 ? String(q.place) : '');
       const X = Math.round(scr.x), Y = Math.round(scr.y); if (X !== n.x || Y !== n.y) { n.x = X; n.y = Y; n.root.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; }
     }
   }

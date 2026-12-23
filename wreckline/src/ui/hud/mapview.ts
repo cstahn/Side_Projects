@@ -195,6 +195,7 @@ export class MiniMap {
 // ------------------------------------------------------------------ the whole bay
 export interface Pick { kind: 'start' | 'site' | 'landmark' | 'hidden' | 'rival' | 'point'; id: string; pos: V3 }
 /** North up, with pan and zoom. `show` holds the layers that are switched on. */
+/** Metres in the city. `tall`: where they stand on a screen that has no sea left and right of the city. */ const REGIONS: readonly { id: string; name: string; at: readonly [number, number]; tall?: readonly [number, number] }[] = [{ id: 'redrock', name: 'REDROCK', at: [1080, -640], tall: [800, -790] }, { id: 'rustwater', name: 'RUSTWATER', at: [-1200, 100], tall: [-1000, -560] }, { id: 'glasshouse', name: 'GLASSHOUSE', at: [205, -335] }, { id: 'candy', name: 'CANDY COAST', at: [-315, 940] }, { id: 'hill', name: 'RESERVOIR|HILL', at: [1160, 120], tall: [760, 925] }];
 export class BigMap {
   readonly s = new Surface('bigmap-c'); cx = 0; cz = 0; zoom = 1; /** Pixels the middle is moved right and down, to clear header and card. */ ox = 0; oy = 0; sites: SiteCard[] = []; picked: Pick | null = null; readonly show = filters; /** Where your own arrow is drawn: x, y, width, height. No name goes under it. */ private keep: [number, number, number, number] | null = null; private taken: number[] = []; private lw = 0;
   private fitK = 0.2; private dirty = true; private t = 0; private last = -1; private layer = new Surface(''); private mids: { lanes: unknown; list: { name: string; x: number; z: number; a: number; len: number }[] } = { lanes: null, list: [] }; private goal: { x: number; z: number } | null = null; private boxes: number[] = [];
@@ -225,11 +226,17 @@ export class BigMap {
       x.save(); x.translate(px, py); x.rotate(n.a); x.strokeStyle = 'rgba(7,8,26,.95)'; x.lineWidth = 4; x.strokeText(n.name, 0, 0); x.fillStyle = 'rgba(190,204,255,.8)'; x.fillText(n.name, 0, 0); x.restore();
     }
   }
+  /** District names with the whole city on the screen: small, always in the same empty corner or out at sea, and painted under the streets and marks. */
+  private regions(x: CanvasRenderingContext2D, k: number, tx: number, tz: number, w: number): void {
+    const r = this.layer.k, S = Math.max(11, Math.min(16, k * 72)), tall = w - k * 2000 < 40; x.setTransform(r, 0, 0, r, 0, 0); x.font = `400 ${S.toFixed(1)}px Anton, Impact, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
+    for (const q of REGIONS) { const L = q.name.split('|'), hw = Math.max(...L.map((t) => x.measureText(t).width)) / 2 + 4, at = (tall && q.tall) || q.at, X = Math.min(w - hw - 2, Math.max(hw + 2, at[0] * k + tx)), Y = at[1] * k + tz; L.forEach((t, i) => { const y = Y + (i - (L.length - 1) / 2) * S * 1.1; x.lineWidth = 4; x.strokeStyle = 'rgba(5,5,18,.9)'; x.strokeText(t, X, y); x.fillStyle = q.id === 'hill' ? '#c4d4ff' : DISTRICT[q.id]?.neon ?? '#fff'; x.fillText(t, X, y); }); this.named.push(X - hw, Y - (S * L.length) / 2 - 3, hw * 2, S * L.length + 6); }
+  }
+  private named: number[] = [];
   /** Room for a street name? Then it is taken. */
   private free(x: number, y: number, w: number, h: number): boolean { const T = this.taken; for (let i = 0; i < T.length; i += 4) if (x < T[i] + T[i + 2] && x + w > T[i] && y < T[i + 1] + T[i + 3] && y + h > T[i + 1]) return false; T.push(x, y, w, h); return true; }
   /** Marks and their names come first: the streets write around them. */
   private reserve(g: Game, k: number, tx: number, tz: number): void {
-    const T = this.taken; T.length = 0; if (this.zoom < 1.45 || this.plain) return; const x = this.layer.x; x.font = '700 12px "Barlow Condensed"'; const put = (p: V3, n: string) => { const w = x.measureText(n.toUpperCase()).width + 24, a = p.x * k + tx; T.push(a + w > this.lw ? a - w + 9 : a - 9, p.z * k + tz - 9, w, 18); };
+    const T = this.taken; T.length = 0; T.push(...this.named); this.named.length = 0; if (this.zoom < 1.45 || this.plain) return; const x = this.layer.x; x.font = '700 12px "Barlow Condensed"'; const put = (p: V3, n: string) => { const w = x.measureText(n.toUpperCase()).width + 24, a = p.x * k + tx; T.push(a + w > this.lw ? a - w + 9 : a - 9, p.z * k + tz - 9, w, 18); };
     if (this.show.start) for (const s of starts(g)) put(s.pos, s.name); if (this.show.site) for (const s of this.sites) if (s.pos) put(s.pos, s.name); if (this.show.landmark) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) put(l.pos, l.name);
   }
   /** A name next to a mark, unless another name is already there. */
@@ -245,7 +252,7 @@ export class BigMap {
     if (this.dirty) {
       this.dirty = false; this.layer.fit(w, h); const x = this.layer.begin(); x.strokeStyle = 'rgba(140,170,255,.09)'; x.lineWidth = 1; x.beginPath();   // printed grid
       for (let gx = Math.ceil(B.minX / 200) * 200; gx <= B.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(B.minZ / 200) * 200; gz <= B.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
-      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); sea(x, g.world); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
+      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); sea(x, g.world); if (!this.plain && this.zoom < 1.45) this.regions(x, k, tx, tz, w); x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
       const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
       this.reserve(g, k, tx, tz); this.dirt = dirtLanes(g); this.names(g.world, k, tx, tz, w, h);
     } else if (this.t - this.last < 0.05) return;

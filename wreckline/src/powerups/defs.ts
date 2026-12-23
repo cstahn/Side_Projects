@@ -21,6 +21,9 @@ export const POWER: Record<PowerId, PowerDef> = {
   bigdeal:   d('bigdeal',   'BIG DEAL',    0x7dff6a, 8,   2, 1.0, 'Too slow to turn: dodge it',       'DODGE IT!',                 'You are one'),
   spincycle: d('spincycle', 'SPIN CYCLE',  0x4dffe0, 13,  2, 0.9, 'Turn sharply, it corners badly',   'TURN SHARPLY!',             'Delicates only'),
 };
+/** What a new player meets in the first two runs, on the road and in the hands of the others: things that explain themselves. */
+export const FIRST: readonly PowerId[] = ['slammer', 'snowplow', 'bigdeal', 'pinball'];
+export const NEWCOMER = 2;
 export const isPower = (id: string): id is PowerId => Object.prototype.hasOwnProperty.call(POWER, id);
 /** Shell colour of a pick-up, by rarity. Not cyan and not magenta: those belong to checkpoints and to things you can trigger. */
 export const RARITY_COLOR = [0x4dffa6, 0xffb52e, 0xc07bff] as const;

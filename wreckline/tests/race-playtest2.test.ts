@@ -51,11 +51,10 @@ test('RA5 the arena: points early, nobody leaves the bowl, the arrow stays on an
   console.log('RA5 ' + out.join('\n    '));
 }, SLOW);
 
-test('RA6 Midnight Rush: an open chain at 0:00 is the LAST CHAIN, six seconds at most, over as soon as it is banked', async () => {
+test('RA6 Midnight Rush: at 0:00 the open chain is banked and it is over, with or without one', async () => { // round 6a: no LAST CHAIN any more, the clock means what it says
   const r = await rig(5), v = r.modes.view, S = r.g.score; const till = () => { r.start('roam', 'rush'); pedals(r, {}); r.g.traffic.density = 0; r.secs(0.5); v.timeLeft = 0.3; };
   till(); expect(r.until(() => v.phase === 'outro', 1)).toBe(true); expect(r.calls.at(-1)).toContain('TIME!');
-  till(); S.action('smash', 'X', 5000); expect(r.until(() => (r.calls.at(-1) ?? '').includes('LAST CHAIN'), 3)).toBe(true); expect(v.phase).toBe('play'); const was = S.total; r.input.press('bank'); r.secs(0.2); expect(v.phase).toBe('outro'); expect(S.total).toBeGreaterThan(was);
-  till(); const from = v.timeUsed; S.action('smash', 'X', 5000); let k = 0; r.until(() => { if (++k % 30 === 0) S.action('smash', 'X', 500); return v.phase !== 'play'; }, 20); expect(v.phase).toBe('outro'); expect(v.timeUsed - from).toBeLessThan(6.6); expect(v.timeUsed - from).toBeGreaterThan(5.8);
+  till(); S.action('smash', 'X', 5000); const was = S.total, pot = S.chain.pot; expect(r.until(() => v.phase === 'outro', 4)).toBe(true); /* the slow motion of the one before may still run */ expect(S.total - was).toBeGreaterThanOrEqual(pot); expect(r.calls.at(-1)).toContain('TIME!');
 }, SLOW);
 
 test('RA8 the finish is a moment: slow motion, the place in big letters, a crowd, and the beaten one says something', async () => {

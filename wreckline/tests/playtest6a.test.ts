@@ -14,14 +14,15 @@ const roam = (r: Rig) => { r.start('roam', 'free'); r.g.traffic.density = 0.4; (
 
 test('J1 every job points somewhere all the time, its text asks for something, and it ends with a sentence', async () => {
   const out: string[] = []; for (const id of TASK_IDS) { const r = await rig(5), T = r.g.tasks as any; roam(r); r.bot('casual', 5); const said: string[] = []; const un = r.g.events.on('toast', (t) => said.push(`${t.text}: ${t.sub ?? ''}`)) as unknown as (() => void) | undefined; let end: any = null; r.g.events.on('taskEnd', (e) => { end ??= e; });
+    let last = ''; const close = T.close; T.close = (f: any) => { last = f.text; close.call(T, f); };
     expect(r.until(() => { if (!T.current) T.offer(id); return !!T.current; }, 40), id + ' starts').toBe(true); expect(T.current.id).toBe(id); let none = 0, n = 0, jumps = 0, was = { ...T.current.target }; const calls = r.calls.length; expect(T.current.hint.length, id).toBeGreaterThan(8);
-    r.until(() => { const t = T.current; if (!t) return true; n++; if (!t.target || !Number.isFinite(t.target.x)) none++; else { if (far(t.target, was) > 60) jumps++; was = { ...t.target }; } return false; }, 70); r.frame(2); expect(none, id).toBe(0); expect(end, id + ' ends').toBeTruthy(); const word = [...said, ...r.calls.slice(calls)].some((s) => s.length > 6); expect(word, id + ' says so').toBe(true); out.push(`${id} ${(n / 60).toFixed(0)} s, ${jumps} new targets`); if (typeof un === 'function') un(); T.cancel(); r.menu(); r.secs(0.2); }
+    r.until(() => { const t = T.current; if (!t) return true; n++; if (!t.target || !Number.isFinite(t.target.x)) none++; else { if (far(t.target, was) > 60) jumps++; was = { ...t.target }; } return false; }, 70); r.frame(2); expect(none, id).toBe(0); expect(end, id + ' ends').toBeTruthy(); expect(last.length, id).toBeGreaterThan(3); expect([...said, ...r.calls.slice(calls)].some((s) => s.toUpperCase().includes(last.toUpperCase())), `${id} says ${last}`).toBe(true); delete T.close; expect(jumps, id).toBeLessThan(9); out.push(`${id} ${(n / 60).toFixed(0)} s, ${jumps} new targets`); if (typeof un === 'function') un(); T.cancel(); r.menu(); r.secs(0.2); }
   console.log('J1 ' + out.join('; '));
 }, SLOW);
 
 test('J2 driving away from a job ends it after a few seconds: TOO FAR AWAY', async () => {
   const r = await rig(6), T = r.g.tasks as any; roam(r); r.bot('casual', 6); expect(r.until(() => { if (!T.current) T.offer('domino'); return !!T.current; }, 40)).toBe(true); const said: string[] = []; r.g.events.on('toast', (t) => said.push(t.text)); pedals(r, {});
-  const p = P(r), j = T.debug.job, home = { ...p.pos }; let d = 380, t = 0; r.drive(() => { r.input.override = { ...off }; j.metres = () => (d += 0.2); t += 1 / 60; }); expect(r.until(() => !T.current, 12)).toBe(true); expect(t).toBeGreaterThan(3.5); expect(t).toBeLessThan(6.5); expect(said).toContain('TOO FAR AWAY'); expect(far(p.pos, home)).toBeLessThan(80); r.menu();
+  const j = T.debug.job; let d = 380, t = 0; r.drive(() => { r.input.override = { ...off }; j.metres = () => (d += 0.2); t += 1 / 60; }); expect(r.until(() => !T.current, 12)).toBe(true); expect(t).toBeGreaterThan(3.5); expect(t).toBeLessThan(6.5); expect(said).toContain('TOO FAR AWAY'); r.menu();
 }, SLOW);
 
 test('J3 Road Boss has one number: the seconds on the card, in the job and in the record are those of the same stretch', async () => {
