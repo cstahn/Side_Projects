@@ -68,7 +68,7 @@ export class Hud {
   private pwIcon = el('div', 'pwr-i'); private pwName: Txt; private pwRing: SVGCircleElement; private pwId = ''; private pwOn: Flag; private pwLive: Flag; private pwDash = -1; private pwNew = 0; private pwNameOn: Flag;
   private trName: Txt; private trOn: Flag; private trCls = new Flag(this.root, 'trigged'); private trBig: Flag; private trCells: Flag[] = []; private trId = '';
   private dmg = el('div', 'dmg'); private dmgOn: Flag; private dmgBad: Flag; private panels: { p: number; e: SVGElement; s: number }[] = []; private dmgBar: Bar;
-  private call = el('div', 'callout'); private cA: Txt; private cB: Txt; private callQ: { a: string; b: string; tone: Tone }[] = []; private callLeft = 0; private lastCall = ''; private lastCallAt = 0;
+  private call = el('div', 'callout'); private cA: Txt; private cB: Txt; private callQ: { a: string; b: string; tone: Tone; age: number }[] = []; private callLeft = 0; private lastCall = ''; private lastCallAt = 0;
   private count = el('div', 'count'); private cntT: Txt; private cnt = -1; private wasCount = false; private countLeft = 0; private cntOn = new Flag(this.count, 'on');
   private intro = el('div', 'intro'); private inA: Txt; private inB: Txt; private inC: Txt; private introOn: Flag;
   private perf = el('div', 'perf'); private pfA: Txt; private pfB: Txt; private perfOn: Flag; private pfc = el('canvas', 'perf-c'); private pfx = this.pfc.getContext('2d')!; private pfi = 0;
@@ -115,8 +115,9 @@ export class Hud {
   }
   /** RESET next to PAUSE: a healthy car needs the finger on it for 0.4 s, a stuck or wrecked one goes back at once. END in a crash is a plain button. */
   private holdReset(press: (a: InputAction) => void): void {
-    const b = this.resetBtn, fill = el('i', 'sys-fill'); b.append(fill); b.type = 'button'; b.tabIndex = -1; let t = 0; const stop = () => { clearTimeout(t); t = 0; b.classList.remove('held'); };
+    const b = this.resetBtn, fill = el('i', 'sys-fill'); b.append(fill); b.type = 'button'; b.tabIndex = -1; let t = 0, word = 0; const stop = () => { clearTimeout(t); t = 0; b.classList.remove('held'); };
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const P = this.g.vehicles.player, now = this.ends || P.wrecked || P.health < 0.6 || P.up.y < 0.5 || this.stuck > 1; punch(b, 0.94, 140); if (now) { press('reset'); return; } b.classList.add('held'); t = window.setTimeout(() => { stop(); press('reset'); }, 400); });
+    b.addEventListener('pointerup', () => { if (!t || this.ends) return; /* a tap on a healthy car: the button itself says what it wants */ this.resetT.set('HOLD'); punch(b, 1.12, 200); clearTimeout(word); word = window.setTimeout(() => this.resetT.set(this.ends ? 'END' : 'RESET'), 1300); });
     for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(n, stop);
   }
   /** Whole course or turning street map. The choice is kept for the next race. */
@@ -204,7 +205,7 @@ export class Hud {
   callout(a: string, b = '', tone: Tone = 'good'): void {
     if (this.crashPhase === 'crash') { const s = this.crash.say(this.words(a), this.words(b), tone); if (s) this.callLeft = s; return; } // during a crash they come with their bang (hud/crash.ts)
     const now = performance.now(); if (a === this.lastCall && now - this.lastCallAt < 1100) return;             // two systems announcing the same thing
-    this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3 || this.countLeft > 0) { if (this.callQ.length > 1) { const k = this.callQ.findIndex((q) => q.tone !== 'gold'); this.callQ.splice(k < 0 ? 0 : k, 1); } this.callQ.push({ a, b, tone }); return; } this.playCall({ a, b, tone });
+    this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3 || this.countLeft > 0) { if (this.callQ.length > 1) { const k = this.callQ.findIndex((q) => q.tone !== 'gold'); this.callQ.splice(k < 0 ? 0 : k, 1); } this.callQ.push({ a, b, tone, age: 0 }); return; } this.playCall({ a, b, tone });
   }
   /** The first hit. The ordinary box leaves the screen now, so what it was saying about this hit goes on in the box of the crash: STEP 1 DONE is called one step of the game before the crash begins. */
   private handOver(): void { const L = this.callLeft > 0 && this.nowCall && (this.callLeft > 0.6 || /^STEP|^ALL TO/i.test(this.nowCall.a)) ? [this.nowCall, ...this.callQ] : [...this.callQ]; this.callQ.length = 0; if (this.callLeft > 0) this.stop(this.call); this.callLeft = 0; for (const c of L) { const s = this.crash.say(this.words(c.a), this.words(c.b), c.tone); if (s) this.callLeft = s; } }
@@ -240,7 +241,7 @@ export class Hud {
     if (this.shownScore !== this.wantScore) { const d = this.wantScore - this.shownScore; this.shownScore = Math.abs(d) < 2 ? this.wantScore : this.shownScore + d * Math.min(1, dt * 8); const t = commas(this.shownScore); this.scoreNum.set((v.mode === 'pileup' && !C ? '$' : '') + t); this.mine?.v.set(t); /* the list says the same number in the same frame */ }
     this.cheer(live); // your best score, passed in the middle of the run
     // --- queues
-    if (this.callLeft > 0 && (this.callLeft -= dt) <= 0) this.stop(this.call); if (this.callLeft <= 0.3 && this.callQ.length && this.countLeft <= 0) this.playCall(this.callQ.shift()!); if (this.countLeft > 0 && (this.countLeft -= dt) <= 0) { this.cntOn.set(false); this.stop(this.count); }
+    if (this.callLeft > 0 && (this.callLeft -= dt) <= 0) this.stop(this.call); for (const c of this.callQ) c.age += dt; if (this.callLeft <= 0.3 && this.countLeft <= 0) { while (this.callQ.length && this.callQ[0].tone !== 'gold' && this.callQ[0].age > 1.3) this.callQ.shift(); /* old news: FIRST PLACE when somebody has long gone past, a bomb that has gone off */ if (this.callQ.length) this.playCall(this.callQ.shift()!); } if (this.countLeft > 0 && (this.countLeft -= dt) <= 0) { this.cntOn.set(false); this.stop(this.count); }
     // --- countdown
     const counting = v.phase === 'countdown' && v.countdown > 0;
     if (counting) { const c = Math.ceil(v.countdown); if (c !== this.cnt && c <= 3) { this.cnt = c; this.playCount(String(c), false); } this.wasCount = true; } else if (this.wasCount) { this.wasCount = false; this.cnt = -1; if (v.phase === 'play') this.playCount('GO', true); }

@@ -1,0 +1,29 @@
+/** Last playtest round (four fresh players, 23 December): a missed corner far behind, a job far away by a long road, small untrue words. */
+import { expect, test } from 'vitest';
+import { headingOf, wrapPi } from '../src/core/math';
+import { navOf } from '../src/rivals/nav';
+import { rig, type Rig } from './modes-kit';
+
+const SLOW = 280000, off = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 };
+/** Straight on at the first sharp corner, then along whatever road that is, for `T` seconds. */
+async function lost(id: string, T: number): Promise<{ corner: number; before: number; after: number; round: boolean; offered: boolean }> {
+  const r: Rig = await rig(4), g = r.g, v = r.modes.view, R = (r.modes as any).raceRules, P = g.vehicles.player; r.start('race', id); r.bot('racer', 4); expect(r.until(() => v.phase === 'play', 14)).toBe(true); g.traffic.density = 0.2;
+  expect(r.until(() => !!v.turn && v.turn.dist < 14 && v.turn.dist > 3 && Math.abs(v.turn.angle) > 0.9 && !P.wrecked && P.speed > 12, 40), id).toBe(true);
+  const at = { ...P.pos }, road = (p = P.pos): number => { const c = R.open.cps[R.me.e.next]; return R.nav.distance(c.field, c.goal, p); }, d = { ...off, throttle: 0.7 }; let offered = false;
+  r.drive(() => { const s = R.nav.snap(P.pos, headingOf(P.fwd.x, P.fwd.z), 30); if (s) { const e = R.nav.edges[s.edge]; d.steer = Math.max(-0.4, Math.min(0.4, -1.5 * wrapPi(R.nav.headingAt(e, Math.min(e.len, s.s + 12)) - headingOf(P.fwd.x, P.fwd.z)))); } (r.g.input as any).override = d; });
+  r.secs(T); offered = !!v.lost; const before = road(), corner = road(at); (r.g.input as any).press('reset'); r.frame(2); const after = road(); r.bot('racer', 4); let round = false; r.until(() => { round ||= !!v.around; return false; }, 3); r.menu(); return { corner, before, after, round, offered };
+}
+
+test('L1 a missed corner, then half a minute the wrong way: BACK TO THE RACE is offered and leads back to that corner', async () => {
+  let n = 0; for (const [id, T] of [['race-glass', 6], ['race-lumen', 14], ['race-rust', 8], ['race-candy', 14]] as const) { const q = await lost(id, T); console.log(id, JSON.stringify(q)); expect(q.after, id).toBeLessThan(q.corner + 20); if (q.before > q.corner + 60) { n++; expect(q.offered, id + ' offered').toBe(true); } expect(q.round, id + ' faces the right way').toBe(false); } expect(n).toBeGreaterThan(1);
+}, SLOW);
+
+test('L2 a job far away: its own road may lead away from it for a while, only driving off ends it', async () => {
+  const r = await rig(6), T = r.g.tasks as any, P = r.g.vehicles.player, nav = navOf(r.g.world as never)!; r.start('roam', 'free'); r.g.traffic.density = 0; (r.rivals as any).visitors = 0; r.g.rivals.clear(); T.wait = 999; r.bot('casual', 6); expect(r.until(() => { if (!T.current) T.offer('showtime'); return !!T.current; }, 40)).toBe(true); const j = T.debug.job; r.drive(() => { (r.g.input as any).override = off; });
+  let far = 0, away = 0; for (const [a, b] of [[{ x: 302, z: 435 }, { x: 236, z: 238 }], [{ x: 302, z: 435 }, { x: -233, z: 117 }], [{ x: 600, z: -200 }, { x: 60, z: 757 }], [{ x: -600, z: -200 }, { x: 420, z: -500 }]] as const) {
+    const A = { ...a, y: 0 }, B = { ...b, y: 0 }, goal = nav.goal(B, 14), s = nav.snap(A, undefined, 300, true)!, w = nav.find(s, goal, {}, 10); expect(w).toBeTruthy(); const pts = nav.trace(w!, []); j.view.target = B; const old = { ...P.pos };
+    const run = (P2: readonly { x: number; z: number }[]): boolean => { j.away = j.lookT = 0; j.was = j.wasRoad = 1e9; let gone = false, last = 0; for (let i = 1; i < P2.length && !gone; i++) { const l = Math.hypot(P2[i].x - P2[i - 1].x, P2[i].z - P2[i - 1].z), n = Math.max(1, Math.round(l / 0.4)); for (let k = 0; k < n && !gone; k++) { P.pos.x = P2[i - 1].x + ((P2[i].x - P2[i - 1].x) * k) / n; P.pos.z = P2[i - 1].z + ((P2[i].z - P2[i - 1].z) * k) / n; const d = Math.hypot(P.pos.x - B.x, P.pos.z - B.z); far = Math.max(far, d); if (d > 350 && d > last) away++; last = d; gone = j.strayed(1 / 60); } } return gone; };
+    expect(run(pts), JSON.stringify([a, b])).toBe(false); if (Math.hypot(a.x - b.x, a.z - b.z) > 500) expect(run([...pts].reverse()), 'and back').toBe(true); Object.assign(P.pos, old);
+  }
+  console.log('L2 furthest', far.toFixed(0), 'steps that lead away', away); expect(away).toBeGreaterThan(60); r.menu();
+}, SLOW);

@@ -1,5 +1,6 @@
 /** What a side task is made of, and the toolbox every side task gets. The director in tasks.ts runs them. */
 import type { Game, SpawnOpts, TaskView } from '../core/contracts';
+import { navOf } from '../rivals/nav';
 import { PLAYER, type EventMap, type V3, type Vehicle } from '../core/types';
 import type { Collect, CollectEvent } from './collect';
 import { Gear, Tint } from './gear';
@@ -34,7 +35,7 @@ export abstract class Job {
   abstract readonly id: string; abstract readonly title: string;
   /** May be offered in the middle of a race. */ readonly race: boolean = false;
   readonly view: TaskView = { id: '', title: '', hint: '', progress: 0, goal: 1, timeLeft: 0, target: undefined };
-  protected skill = 0.35; protected t = 0; private away = 0; private lookT = 0; private was = 0; private growing = false; /** Where the arrow goes when a job has nothing to point at for a moment: never nowhere. */ private kept: V3 = { x: 0, y: 0, z: 0 };
+  protected skill = 0.35; protected t = 0; private away = 0; private lookT = 0; private was = 0; private growing = false; private wasRoad = 1e9; /** Where the arrow goes when a job has nothing to point at for a moment: never nowhere. */ private kept: V3 = { x: 0, y: 0, z: 0 };
   /** Said when the player has driven off. */ protected readonly farewell: string = 'It will manage without you.';
   constructor(protected readonly k: Kit) {}
   protected get g(): Game { return this.k.g; }
@@ -51,15 +52,16 @@ export abstract class Job {
   wreck?(e: EventMap['wreck']): void; smash?(e: EventMap['smash']): void; impact?(e: EventMap['impact']): void; nearMiss?(e: EventMap['nearMiss']): void;
   land?(e: EventMap['land']): void; bank?(lost: boolean): void; crashed?(): void; replaced?(): void; hitThing?(e: CollectEvent): void;
 
-  open(skill: number): void { this.skill = skill; this.t = 0; this.away = this.lookT = 0; this.was = 1e9; this.growing = false; const v = this.view; v.id = this.id; v.title = this.title; v.progress = 0; v.goal = 1; v.target = undefined; v.hint = ''; }
+  open(skill: number): void { this.skill = skill; this.t = 0; this.away = this.lookT = 0; this.was = this.wasRoad = 1e9; this.growing = false; const v = this.view; v.id = this.id; v.title = this.title; v.progress = 0; v.goal = 1; v.target = undefined; v.hint = ''; }
   tick(dt: number): Finish | null { this.t += dt; this.view.timeLeft = Math.max(0, this.view.timeLeft - dt); const f = this.step(dt) ?? (this.view.timeLeft <= 0 ? this.late() : null); this.point(); return f ?? (this.strayed(dt) ? { won: false, quiet: true, text: 'TOO FAR AWAY', sub: this.farewell } : null); }
   /** A running job always points somewhere: `view.target` is never empty. */
   point(): void { const V = this.view; if (V.target) { this.kept.x = V.target.x; this.kept.y = V.target.y; this.kept.z = V.target.z; } else { if (this.t <= 0) Object.assign(this.kept, this.me.pos); V.target = this.kept; } }
   /** Metres to what this job is about. */ protected metres(): number { return this.view.target ? this.near(this.view.target) : 0; }
-  /** Far away and getting further: they are not interested, and that is fine. */
+  /** Far away and getting further: they are not interested, and that is fine. Whoever gets nearer by road is on the way there, even while the road leads away for a while. */
   private strayed(dt: number): boolean {
-    const d = this.metres(); if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.growing = d > this.was + 0.5; this.was = d; } this.away = d > FAR && this.growing ? this.away + dt : d > FAR ? Math.max(0, this.away - dt) : 0; return this.away > LEAVE;
+    const d = this.metres(); if ((this.lookT -= dt) <= 0) { this.lookT = 0.5; this.growing = d > this.was + 0.5; this.was = d; const by = d > FAR ? this.byRoad() : 1e9; if (by < this.wasRoad - 0.5) this.growing = false; this.wasRoad = by; } this.away = d > FAR && this.growing ? this.away + dt : d > FAR ? Math.max(0, this.away - dt) : 0; return this.away > LEAVE;
   }
+  /** Metres by road to it, for a place far away. */ private byRoad(): number { const p = this.view.target, n = navOf(this.g.world as never); if (!p || !n) return 1e9; const q = n.goal(p, 14); return n.distance(n.field(q), q, this.me.pos); }
   protected quiet(sub: string): Finish { return { won: false, quiet: true, text: this.title, sub }; }
   protected near(p: V3): number { const m = this.me.pos; return Math.hypot(p.x - m.x, p.z - m.z); }
   protected byMe(e: { a: Vehicle; b: Vehicle | null }, v: Vehicle): boolean { const m = this.me; return (e.a === m && e.b === v) || (e.b === m && e.a === v); }

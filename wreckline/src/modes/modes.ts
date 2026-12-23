@@ -132,7 +132,7 @@ export class Modes implements IModes {
    * downtown. Races in any order come after three finished ones, and nobody has to find the end of the pier in their first five.
    */
   get nextRace(): string | undefined {
-    if (this.event.mode !== 'race') return undefined; const L = this.races, d = this.g.save.d, W = this.g.world, done = L.filter((e) => d.events[e.id]?.place).length;
+    const L = this.races, d = this.g.save.d, W = this.g.world, done = L.filter((e) => d.events[e.id]?.place).length; if (this.event.id === 'rush' && !done) return L.find((e) => d.level >= e.level)?.id; /* nobody has raced yet: the results of the first Midnight Rush point there */ if (this.event.mode !== 'race') return undefined;
     const suits = (e: EventDef): boolean => !(done < 3 && e.race?.type === 'scramble') && !(done < 5 && e.race && onPier(e.race)), all = L.filter((e) => e.id !== this.event.id && d.level >= e.level), open = all.some(suits) ? all.filter(suits) : all, fresh = open.filter((e) => (d.events[e.id]?.stars ?? 0) < 3); if (!open.length) return undefined;
     const pool = fresh.length ? fresh.filter((e) => e.level <= fresh[0].level + 2) : open, now = this.event.race, part = (e: EventDef): string => (e.race ? W.districtAt(e.race.start.x, e.race.start.z) : e.district), day = (e: EventDef): boolean => e.hour > 6.5 && e.hour < 19; let best = pool[0], bs = -1;
     for (const e of pool) { const second = done <= 1 ? (day(e) ? 3 : 0) + (part(e) !== 'glasshouse' ? 6 : 0) : 0, s = second + (part(e) !== part(this.event) ? 4 : 0) + (e.race?.type !== now?.type ? 2 : 0) + (day(e) !== day(this.event) ? 1 : 0); if (s > bs) { bs = s; best = e; } } return best.id; // the list is in ladder order, so the easiest one wins a tie
