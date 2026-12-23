@@ -9,6 +9,7 @@ import './css/hud.css';
 import './css/finish.css';
 import './css/crash.css';
 import './css/menu.css';
+import type { RunResult } from '../core/contracts';
 import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
 import { forgetTimes, type Before } from './points';
 import { FleetWatch, qty, stand, type CarCard } from './fleet';
@@ -57,9 +58,9 @@ class Ui implements IUi, Shell {
     this.watch = new FleetWatch(g, {
       // quiet: one short line down where people talk
       moved: (c, text, have, need) => { if (this.cur === 'hud' && !this.hud.crashing) this.hud.lane.say(c.name, `${text}: ${qty(have, need)} OF ${qty(need, need)}`, 'goal', 1900); },
-      goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(last ? 'ALL THREE GOALS' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, c.name, q.text); else if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS. NEW PAINT' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${c.name}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
-      // one small line while driving; the big card is on the receipt of a crash, otherwise the results screen has it
-      won: (c) => { this.won.push(c); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news('YOURS NOW', c.name, c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.showCar(c.id); }); else if (this.cur === 'hud') { this.hud.lane.say('YOURS NOW', `${c.name}. ${c.talent?.line ?? 'It waits in the garage'}`, 'good', 3800); try { g.audio.play('finish_win'); } catch { /* sound is optional */ } g.haptics.pulse(0.8, 90); } },
+      goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(last ? 'ALL THREE GOALS' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, c.name, q.text); else if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS DONE' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${c.name}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
+      // never while driving: the card is on the receipt of a crash, otherwise on the next results screen, whichever run that belongs to
+      won: (c) => { if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news('YOURS NOW', c.name, c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.showCar(c.id); }); else this.won.push(c); },
     });
     this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
     this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this) };
@@ -113,7 +114,7 @@ class Ui implements IUi, Shell {
   callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void { this.hud.callout(text, sub, tone); }
   tag(text: string, pos?: V3): void { if (this.cur === 'hud') this.hud.tag(text, pos); }
   /** Other systems (wrong way, power-up warnings) outrank the lessons; a lesson that was cut off comes back later. */
-  hint(text: string | null, key?: string): void { if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
+  hint(text: string | null, key?: string): void { if (text && this.isTouch && /PRESS LIGHTS TO CRASH/.test(text) && this.hud.muted((this.g.modes as { offer?: { id: string } | null }).offer?.id)) return; if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
   /** "TURN SHARPLY!" alone says neither what is coming nor from whom: "NANA: TORNADO. TURN SHARPLY". */
   private threat(text: string): string | null {
     const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
@@ -137,8 +138,9 @@ class Ui implements IUi, Shell {
     this.sound('back'); this.show(this.from[c] ?? (g.paused ? 'pause' : PARENT[c] ?? 'menu'));
   }
   play(mode: ModeId, event?: string): void { if (this.g.settings.v.steering === 'tilt' && this.g.input.device === 'touch') void this.askTilt(); this.last = { mode, event }; this.sound('go'); this.g.haptics.pulse(0.5, 30); this.g.startRun(mode, event); }
+  /** The results screen has shown what was won: only then it is forgotten. */ private told = false;
   /** What this run brought: goals that were finished, vehicles that were won. Looks once more, because the last thing often happens at the finish. */
-  harvest(): { goals: RunGoal[]; won: CarCard[] } { this.watch.look(); return { goals: this.goalsDone, won: this.won }; }
+  harvest(): { goals: RunGoal[]; won: CarCard[] } { this.watch.look(); this.told = true; return { goals: this.goalsDone, won: this.won }; }
   showCar(id: string): void { (this.scr.garage as Garage).show = id; this.sound('tap'); this.show('garage'); }
   forget(): void { forgetTimes(); this.hud.seen.forget(); }
   get before(): Before { return this.hud.before; }
@@ -151,7 +153,10 @@ class Ui implements IUi, Shell {
   /** The same event again. Free roam can turn into another event half way, so the mode's own note wins over what was picked in the menu. */
   retry(): void { const m = this.g.modes.view.mode, now = (this.g.modes as { event?: { id: string } }).event?.id; this.play(m, now ?? (this.last.mode === m ? this.last.event : undefined)); }
   quit(): void {
-    const g = this.g as Game & { toMenu?: () => void }; this.quitting = true; g.endRun(); this.quitting = false; this.from = {}; this.mapFromHud = false;
+    const g = this.g as Game & { toMenu?: () => void }, m = g.modes as unknown as { leaveRoam?(): RunResult | null }, v = g.modes.view;
+    // out of a free roam that brought something: first the sum of it, with a way back in
+    if (g.playing && m.leaveRoam && v.mode === 'roam' && v.timeLeft === null && !v.race && !v.crash) { const r = m.leaveRoam(); this.watch.look(); if (r) { this.from = {}; this.mapFromHud = false; (g as { paused: boolean }).paused = false; g.endRun(); return; } }
+    this.quitting = true; g.endRun(); this.quitting = false; this.from = {}; this.mapFromHud = false;
     if (g.toMenu) g.toMenu(); else { g.camera.mode = 'menu'; this.show('menu'); }
   }
   sound(n: UiSound): void { const t = performance.now(); if (n === 'move' && t < this.quietUntil) return; this.quietUntil = t + 40; try { this.g.audio.play(SOUNDS[n], { vol: n === 'move' || n === 'count' ? 0.5 : 0.8 }); } catch { /* sound is optional */ } }
@@ -174,6 +179,7 @@ class Ui implements IUi, Shell {
   }
   fixedUpdate(): void {
     // the camera key belongs to nobody else
+    if (this.cur === 'hud' && this.g.input.pressed('confirm')) this.hud.confirm();
     if (this.cur === 'hud' && this.g.input.pressed('camera')) { const c = this.g.camera; c.mode = c.mode === 'chase' ? 'far' : c.mode === 'far' ? 'hood' : 'chase'; }
   }
   /** Receipt buttons that arrow keys may use while the game goes on. */ private over: HTMLElement | null = null; private coachPhase: string | undefined; private pad15 = false;
@@ -193,7 +199,7 @@ class Ui implements IUi, Shell {
     else { this.frame(); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
     this.cost += (performance.now() - t0 - this.cost) * 0.05; this.hud.cost = this.cost * 1000;
   }
-  reset(): void { this.hud.reset(); this.coach.reset(); this.goalsDone = []; this.won = []; }
+  reset(): void { this.hud.reset(); this.coach.reset(); this.goalsDone = this.told ? [] : this.goalsDone.filter((q) => q.last); if (this.told) this.won = []; this.told = false; }
 }
 export const createUi = (g: Game): IUi => new Ui(g);
 export type { Ui };

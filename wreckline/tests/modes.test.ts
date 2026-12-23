@@ -22,7 +22,7 @@ test('a whole race: grid, lights, laps, places, results, reward', async () => {
   expect(r.until(() => { if (r.g.time.frame % 30 === 0 && v.phase === 'play') { const S = v.standings; for (let i = 0; i < S.length; i++) { if (S[i].place !== i + 1 || (i > 0 && !(S[i].gap! > 0)) || S.filter((s) => s.you).length !== 1) gapsOk = false; } } return v.phase === 'outro'; }, 150)).toBe(true); expect(gapsOk).toBe(true); expect(laps).toBe(3);
   // lap of honour: the car drives itself through the outro and on under the results
   expect(r.modes.honour.mode).toBe('lap'); expect(r.until(done(r), 9)).toBe(true); expect(r.g.playing).toBe(false); const res = r.modes.result; sane(res, v.timeUsed); expect(res.place).toBeGreaterThanOrEqual(1); expect(res.place).toBeLessThanOrEqual(6); expect(res.stars).toBeGreaterThanOrEqual(1); expect(res.score).toBe(r.g.score.total);
-  expect(save.scrap).toBeGreaterThanOrEqual(scrap0 + res.scrap); expect(save.events['race-glass'].place).toBe(res.place); expect(save.stats.runs).toBe(1); expect(r.of('raceFinish').length).toBeGreaterThanOrEqual(1);
+  expect(save.scrap).toBeGreaterThanOrEqual(scrap0 + res.scrap); expect(save.events['race-glass'].place).toBe(res.place); expect(save.stats.runs).toBe(10); /* the rig's player has driven nine before */ expect(r.of('raceFinish').length).toBeGreaterThanOrEqual(1);
   const p = { ...r.g.vehicles.player.pos }; r.secs(4); expect(Math.hypot(r.g.vehicles.player.pos.x - p.x, r.g.vehicles.player.pos.z - p.z)).toBeGreaterThan(20);
   r.menu(); r.secs(5); expect(r.g.vehicles.player.speed).toBeLessThan(2); expect(r.g.rivals.list.length).toBe(0); expect(r.modes.honour.mode).toBe('off');
 }, SLOW);

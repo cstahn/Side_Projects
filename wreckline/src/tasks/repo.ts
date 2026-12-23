@@ -3,7 +3,7 @@ import { clamp, headingOf } from '../core/math';
 import { Tint, type Gear } from './gear';
 import { Job, onCar, roofOf, type Finish, type Kit } from './job';
 import { has } from '../vehicle/talents';
-import { laneFor, LaneDriver, roadPoint, shove, steerTo, Trail } from './road';
+import { laneFor, LaneDriver, roadPoint, Route, shove, steerTo, Trail } from './road';
 
 const P: V3 = { x: 0, y: 0, z: 0 }, A: V3 = { x: 0, y: 0, z: 0 }, B: V3 = { x: 0, y: 0, z: 0 };
 class Truck {
@@ -53,9 +53,9 @@ export class Repo extends Job {
     return this.spots.length >= 1;
   }
   begin(): void {
-    const g = this.g, n = Math.min(this.spots.length, this.skill < 0.3 ? 2 : this.skill < 0.7 ? 3 : 4); this.view.timeLeft = 45; this.view.hint = 'You missed a payment. All of them.'; this.towed = this.shaken = this.broke = this.flash = this.sound = 0; this.everHooked = false; this.limit = 6.5 - 1.5 * this.skill;
+    const g = this.g, n = Math.min(this.spots.length, this.skill < 0.3 ? 2 : this.skill < 0.7 ? 3 : 4); this.view.timeLeft = 45; this.view.hint = 'Outrun the tow trucks, or slam them.'; this.towed = this.shaken = this.broke = this.flash = this.sound = 0; this.everHooked = false; this.limit = 6.5 - 1.5 * this.skill;
     for (let i = 0; i < n; i++) { const s = this.spots[i], v = this.k.spawn(['tusk', 'van', 'sedan'], 'rival', s.p, s.h, { paint: 0xffb21e, paint2: 0x15161f, glow: Tint.tow, speed: Math.min(44, this.me.speed + 8) }); if (v) this.trucks.push(new Truck(v, i)); }
-    this.view.goal = Math.max(1, this.trucks.length); g.audio?.play('horn', { pos: this.spots[0].p, rate: 0.7 });
+    this.view.goal = Math.max(1, this.trucks.length); this.fleeT = this.preyT = 0; this.prey = null; this.aim(null, 0); g.audio?.play('horn', { pos: this.spots[0].p, rate: 0.7 });
   }
   step(dt: number): Finish | null {
     const g = this.g, me = this.me; this.flash += dt; let left = 0, close: Truck | null = null, cd = 1e9, hook: Truck | null = null;
@@ -73,11 +73,24 @@ export class Repo extends Job {
       t.charge = d < 11 && dv < 14 && !me.wrecked && Math.abs(me.pos.y - t.v.pos.y) < 2.5 ? t.charge + dt / (1.2 - 0.45 * this.skill) : Math.max(0, t.charge - dt * 0.45);
       if (t.charge >= 1) { t.hooked = true; t.snap = 0; t.charge = 0; this.everHooked = true; g.audio?.play('hook', { pos: me.pos }); g.fx?.shake(0.3, me.pos); g.ui?.callout('HOOKED', 'Boost to snap the cable!', 'bad'); break; }
     }
-    this.view.progress = this.shaken + this.broke; this.view.target = close?.v.pos;
-    this.view.hint = hook ? 'HOOKED! Boost to snap the cable!' : cd < 16 ? 'Shake it, slam it, find it a wall.' : left < this.trucks.length ? 'They are starting to take this personally.' : 'You missed a payment. All of them.';
+    this.view.progress = this.shaken + this.broke; this.aim(close, dt);
+    this.view.hint = hook ? 'HOOKED! Boost to snap the cable!' : cd < 16 ? 'Shake it, slam it, find it a wall.' : left < this.trucks.length ? `${left} to go. Keep going, or slam ${left > 1 ? 'them' : 'it'}.` : 'Outrun the tow trucks, or slam them.';
     if (this.towed > this.limit || (me.wrecked && hook)) return this.taken();
     if (!left) return this.broke > this.shaken ? { won: true, text: 'WHO TOWS THE TOW TRUCK', sub: `${this.broke} wrecked. Nobody came to collect them.`, quality: 1.1 + 0.25 * this.broke + (this.everHooked ? 0 : 0.15), at: this.bye } : { won: true, text: 'ADDRESS UNKNOWN', sub: 'They will send a letter.', quality: 1 + (this.everHooked ? 0 : 0.2), at: this.bye };
     return null;
+  }
+  private road = new Route(); private flee: V3 = { x: 0, y: 0, z: 0 }; private fleeT = 0; private spot = roadPoint(); /** The truck the arrow points at, and how long one has been right in front. */ private prey: Truck | null = null; private preyT = 0;
+  /** Their distance has a rule of its own (125 m, two seconds): the way out may be as far away as it likes. */ protected override metres(): number { return 0; }
+  /**
+   * The arrow shows the way out: a place a good way down the road, the next one before it is reached. A truck that has been right in front of the bumper for a
+   * moment is the better goal, until it is out of reach or behind.
+   */
+  private aim(t: Truck | null, dt: number): void {
+    const me = this.me, w = this.k.way(), side = (q: V3): number => ((q.x - me.pos.x) * w.x + (q.z - me.pos.z) * w.z) / (this.near(q) || 1);
+    const K = this.prey; if (K && (K.state === 'out' || K.hooked || !this.k.mine(K.v) || this.near(K.v.pos) > 70 || side(K.v.pos) < -0.2)) { this.prey = null; this.preyT = -2; }
+    this.preyT = t && !t.hooked && this.near(t.v.pos) < 40 && side(t.v.pos) > 0.85 ? this.preyT + dt : Math.min(this.preyT + dt, 0); if (!this.prey && t && this.preyT > 0.6) this.prey = t; if (this.prey) { this.view.target = this.prey.v.pos; return; }
+    const F = this.flee; this.fleeT -= dt; this.view.target = F; if (this.fleeT > 0 && (this.fleeT > 21 || (this.near(F) > 90 && side(F) > -0.2))) return;
+    this.fleeT = 24; if (this.road.build(this.g, me.pos, w.x, w.z, 420, 'calm')) { this.road.at(this.g, Math.max(20, this.road.len - 8), this.spot); Object.assign(F, this.spot.pos); } else { F.x = me.pos.x + w.x * 250; F.y = me.pos.y; F.z = me.pos.z + w.z * 250; }
   }
   private out(t: Truck, wrecked: boolean): void {
     const g = this.g; t.state = 'out'; t.hooked = false; Object.assign(this.bye, t.v.pos); if (wrecked) { this.broke++; for (let i = 0; i < 5; i++) this.k.scrap.drop(t.v.pos, t.v.vel.x * 0.5, t.v.vel.z * 0.5, 7); } else { this.shaken++; t.drv = new LaneDriver(g, t.v); if (!t.drv.start('calm')) t.drv = null; }

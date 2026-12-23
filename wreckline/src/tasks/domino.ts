@@ -6,7 +6,7 @@ import { LaneDriver, Route, roadPoint } from './road';
 
 /** DOMINO: a convoy of tailgating pods. Wreck enough of anything inside ONE chain. */
 export class Domino extends Job {
-  readonly id = 'domino'; readonly title = 'Domino'; override readonly race = true;
+  readonly id = 'domino'; readonly title = 'Domino'; protected override readonly farewell = 'They parked. Beautifully.'; override readonly race = true;
   private pods: Vehicle[] = []; private drv: LaneDriver[] = []; private r = new Route(); private d0 = 0; private want = 6; private spot = roadPoint(); private count = 0; private best = 0; private over: V3 = { x: 0, y: 0, z: 0 }; private settle = 0; private p: V3 = { x: 0, y: 0, z: 0 }; private drops = 0;
   private static readonly GAP = 7.4;
 
@@ -19,20 +19,21 @@ export class Domino extends Job {
     return false;
   }
   begin(): void {
-    const g = this.g; this.count = this.best = this.settle = this.drops = 0; this.view.timeLeft = 38; this.view.hint = 'They are all tailgating. Teach them why not.';
+    const g = this.g; this.count = this.best = this.settle = this.drops = 0; this.view.timeLeft = 38; this.view.hint = this.want_();
     for (let i = this.want - 1; i >= 0; i--) {
       this.r.at(g, this.d0 + i * Domino.GAP, this.spot); const s = this.spot, v = this.k.spawn(['hatch', 'sedan'], 'traffic', s.pos, headingOf(s.dir.x, s.dir.z), { paint: i & 1 ? 0xf4f7ff : 0x15161f, paint2: i & 1 ? 0x15161f : 0xf4f7ff, glow: Tint.target, speed: 11 }); if (!v) continue;
       v.health = 0.5; this.pods.push(v); const D = new LaneDriver(g, v); D.start('calm'); this.drv.push(D);
     }
-    this.view.goal = Math.max(2, Math.min(this.pods.length, 3 + Math.round(2.2 * this.skill))); const mid = this.pods[this.pods.length >> 1]; this.view.target = mid?.pos;
+    this.view.goal = Math.max(2, Math.min(this.pods.length, 3 + Math.round(2.2 * this.skill))); this.view.hint = this.want_(); const mid = this.pods[this.pods.length >> 1]; this.view.target = mid?.pos;
   }
+  private want_(): string { return `Wreck ${this.view.goal > 1 ? this.view.goal : 'some'} of the tailgaters in one chain.`; }
   step(dt: number): Finish | null {
     if (!this.pods.length) return this.quiet('The dominoes stayed in the box.');
     let live: Vehicle | null = null, ld = 1e9; for (let i = 0; i < this.pods.length; i++) { const v = this.pods[i]; if (!this.k.mine(v) || v.wrecked) continue; if (!v.loose) this.drv[i].step(dt, 11.5, 1, true); const d = this.near(v.pos); if (d < ld) { ld = d; live = v; } }
-    this.view.target = live?.pos; this.view.progress = Math.min(this.count, this.view.goal);
-    const left = this.view.goal - this.count; this.view.hint = this.count ? (left > 0 ? this.me.wrecked ? `${left} more. They are still standing there` : `${left} more before the chain ends!` : 'Timber!') : this.drops ? 'Same chain, please. Again!' : 'They are all tailgating. Teach them why not.';
+    this.view.target = live?.pos ?? this.over; this.view.progress = Math.min(this.count, this.view.goal);
+    const left = this.view.goal - this.count; this.view.hint = this.count ? (left > 0 ? this.me.wrecked ? `${left} more. They are still standing there` : `${left} more before the chain ends!` : 'Timber!') : this.drops ? 'Same chain, please. Again!' : this.want_();
     if (left <= 0) { this.settle += dt; this.view.timeLeft += dt; if (this.settle > 1.1) { const extra = this.count - this.view.goal; return { won: true, text: extra > 1 ? 'DOMINO CATHEDRAL' : 'DOMINO EFFECT', sub: `${this.count} down. Physics sends an invoice.`, quality: 1 + 0.2 * extra + this.view.timeLeft / 90, at: this.over }; } }
-    return live && this.leaving(live.pos, 230, dt) ? this.quiet('They parked. Beautifully.') : null;
+    return null;
   }
   override wreck(e: EventMap['wreck']): void {
     if (e.by !== 1 || e.victim === this.me) return; if (!this.pods.includes(e.victim) && !this.pods.some((v) => this.k.mine(v) && Math.hypot(v.pos.x - e.pos.x, v.pos.z - e.pos.z) < 45)) return; /* a crash three streets away is no domino */ this.count++; this.best = Math.max(this.best, this.count); Object.assign(this.over, e.pos); if (this.count <= this.view.goal) this.g.audio?.play('domino', { pos: e.pos, rate: 0.9 + this.count * 0.12 });

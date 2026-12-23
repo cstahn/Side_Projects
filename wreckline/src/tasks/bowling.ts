@@ -13,7 +13,7 @@ interface Pin { p: V3; up: boolean; fall: number; dx: number; dz: number; speed:
  * Ram the ball, it rolls down the road and into the toilets. Driving through them yourself also counts; nobody is checking.
  */
 export class Bowling extends Job {
-  readonly id = 'bowling'; readonly title = 'Overkill Lanes';
+  readonly id = 'bowling'; readonly title = 'Overkill Lanes'; protected override readonly farewell = 'The toilets remain occupied.';
   private body: RAPIER.RigidBody | null = null; private stop: RAPIER.RigidBody | null = null; private r = new Route(); private T = roadPoint(); private ball: V3 = { x: 0, y: 0, z: 0 }; private prev: V3 = { x: 0, y: 0, z: 0 }; private q = { x: 0, y: 0, z: 0, w: 1 }; private vel: V3 = { x: 0, y: 0, z: 0 };
   private pins: Pin[] = []; private dir: V3 = { x: 0, y: 0, z: -1 }; private head: V3 = { x: 0, y: 0, z: 0 }; private rolling = false; private rollT = 0; private down = 0; private settle = 0; private hq = { x: 0, y: 0, z: 0, w: 1 }; private lastDown: V3 = { x: 0, y: 0, z: 0 }; private bumped = new Set<number>(); private p: V3 = { x: 0, y: 0, z: 0 };
 
@@ -28,7 +28,7 @@ export class Bowling extends Job {
     return false;
   }
   begin(): void {
-    const g = this.g, P = g.physics, B = P.R, D = this.dir; this.view.goal = 6 + Math.round(2 * this.skill); this.view.timeLeft = 32; this.view.hint = 'One wrecking ball. Ten toilets. You know what to do.'; this.rolling = false; this.rollT = this.down = this.settle = 0; this.bumped.clear();
+    const g = this.g, P = g.physics, B = P.R, D = this.dir; this.view.goal = 6 + Math.round(2 * this.skill); this.view.timeLeft = 32; this.view.hint = 'Ram the wrecking ball into the toilets.'; this.rolling = false; this.rollT = this.down = this.settle = 0; this.bumped.clear();
     this.ball.y += R + 0.05; Object.assign(this.prev, this.ball); quatFromHeading(this.hq, headingOf(D.x, D.z)); this.q.x = this.q.y = this.q.z = 0; this.q.w = 1; this.vel.x = this.vel.y = this.vel.z = 0;
     if (!this.body) {
       this.body = P.world.createRigidBody(B.RigidBodyDesc.dynamic().setLinearDamping(0.06).setAngularDamping(0.1).setCcdEnabled(true));
@@ -49,7 +49,7 @@ export class Bowling extends Job {
       if (this.near(B) < 26 + me.speed * 0.25) b.lockTranslations(false, true); // held in place until the player is here, so traffic cannot steal it
       const ram = sp > 5 && this.near(B) < 12; if (ram) { this.rolling = true; this.rollT = 0; this.aim(sp); g.fx?.shake(0.5, B); g.fx?.burst('metal', B, { power: 1 }); g.fx?.burst('sparks', B, { power: 1.6 }); g.audio?.play('bowl', { pos: B }); g.ui?.callout('BOWL!', undefined, 'hot'); this.view.target = this.pins[4].p; }
     } else {
-      this.rollT += dt; if (this.rollT < 2.2) this.guide(dt, sp); else if (sp < 3 || this.rollT > 6) this.view.target = this.pins.find((x) => x.up)?.p;
+      this.rollT += dt; if (this.rollT < 2.2) this.guide(dt, sp); else if (sp < 3 || this.rollT > 6) this.view.target = this.pins.find((x) => x.up)?.p ?? this.head;
       if (sp > 9 && ((this.t * 60) | 0) % 3 === 0) g.props?.smashInRadius(B, R + 0.4, sp * 0.7, 1);
       if (sp > 7) for (const o of g.vehicles.list) { // whatever it meets, it flattens, and the player gets the bill
         if (o === me || o.wrecked || this.bumped.has(o.id)) continue; const dx = o.pos.x - B.x, dz = o.pos.z - B.z, d = Math.hypot(dx, dz); if (d > R + o.def.half.z + 0.4 || Math.abs(o.pos.y - B.y + R) > 2.5) continue; const la = Math.abs(dx * o.fwd.x + dz * o.fwd.z), si = Math.abs(dx * o.right.x + dz * o.right.z); if (la > o.def.half.z + R + 0.3 || si > o.def.half.x + R + 0.3) continue;
@@ -61,9 +61,9 @@ export class Bowling extends Job {
       let dx = pin.p.x - B.x, dz = pin.p.z - B.z; if (sp > 2 && Math.hypot(dx, dz) < R + 0.95) { this.knock(pin, V.x, V.z, 0); continue; }
       for (const o of g.vehicles.list) { if (o.speed < 2.5) continue; dx = pin.p.x - o.pos.x; dz = pin.p.z - o.pos.z; if (dx * dx + dz * dz > 60) continue; if (Math.abs(dx * o.fwd.x + dz * o.fwd.z) < o.def.half.z + 0.6 && Math.abs(dx * o.right.x + dz * o.right.z) < o.def.half.x + 0.6 && Math.abs(o.pos.y - pin.p.y) < 2.6) { pin.foul = !this.rolling && o !== me && !(o.instigator === 1 && o.instigatorUntil > g.time.now); this.knock(pin, o.vel.x, o.vel.z, 0); break; } }
     }
-    this.view.progress = Math.min(this.down, this.view.goal); this.view.hint = this.rolling ? (this.down ? `${this.down} of 10. ${this.down < this.view.goal ? 'Drive through the rest!' : 'Beautiful form.'}` : 'Here it goes...') : 'One wrecking ball. Ten toilets. You know what to do.';
+    this.view.progress = Math.min(this.down, this.view.goal); this.view.hint = this.rolling ? (this.down ? `${this.down} of 10. ${this.down < this.view.goal ? 'Drive through the rest!' : 'Beautiful form.'}` : 'Here it goes...') : 'Ram the wrecking ball into the toilets.';
     if (this.down >= this.view.goal) { this.settle += dt; this.view.timeLeft += dt; if (this.settle > 1.5 || this.down >= 10) { const all = this.down >= 10, first = all && this.rolling && this.rollT < 7; if (first) g.fx?.slowmo(0.3, 0.9); return { won: true, text: first ? 'STRIKE' : all ? 'SPARE' : 'GOOD ENOUGH', sub: first ? 'Overkill & Sons have asked for their toilets back.' : `${this.down} of 10. Please wash your hands.`, quality: first ? 1.8 : all ? 1.3 : 0.9, at: this.lastDown }; } }
-    return this.leaving(this.head, 210, dt) ? this.quiet('The toilets remain occupied.') : null;
+    return null;
   }
   /** The first push points it at the head pin. Bumpers up for beginners, less so for experts. */
   private aim(sp: number): void {

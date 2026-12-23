@@ -22,7 +22,7 @@ function onto(l: Lane, p: V3): V3 {
 export class MapScreen implements Screen {
   readonly root = el('section', 'scr s-map'); private map: BigMap; private box = el('div', 'map-b'); private nm: Txt; private di: Txt; private k1: Txt; private v1: Txt; private k2: Txt; private v2: Txt; private found: Txt; private tip: Txt; private ln2: HTMLElement;
   private panel = el('div', 'map-p'); private drive: HTMLButtonElement; private driveT: Txt; private go: HTMLButtonElement; private goT: Txt; private act: (() => void) | null = null; private want: Goal | null = null; /** Why you cannot go there yet. */ private shut = ''; private to: Txt; private off: HTMLButtonElement; private name = '';
-  private labels: { e: HTMLElement; at: V3; w: number; h: number; x: number; y: number }[] = []; private me = el('div', 'me'); private arrow = svg('<svg viewBox="-16 -16 32 32"><path d="M0 -13L10 10L0 4L-10 10Z"/></svg>'); private p: V3 = { x: 0, y: 0, z: 0 }; private pts = new Map<number, { x: number; y: number }>(); private moved = 0; private gap = 0; private w = 0; private h = 0; private built: unknown = null; private near = false; private looked = false; private layers = new Map<string, HTMLElement>();
+  private me = el('div', 'me'); private arrow = svg('<svg viewBox="-16 -16 32 32"><path d="M0 -13L10 10L0 4L-10 10Z"/></svg>'); private p: V3 = { x: 0, y: 0, z: 0 }; private pts = new Map<number, { x: number; y: number }>(); private moved = 0; private gap = 0; private w = 0; private h = 0; private near = false; private looked = false; private layers = new Map<string, HTMLElement>();
   constructor(private sh: Shell, seen: Seen) {
     this.map = new BigMap(seen); const a = el('b'), b = el('small'), k1 = el('span'), v1 = el('b'), k2 = el('span'), v2 = el('b'), f = el('span'), t = el('p'), g1 = el('b'); this.nm = new Txt(a); this.di = new Txt(b); this.k1 = new Txt(k1); this.v1 = new Txt(v1); this.k2 = new Txt(k2); this.v2 = new Txt(v2); this.found = new Txt(f); this.tip = new Txt(t); this.to = new Txt(g1);
     const dl = el('span', 'lbl'), gl = el('span', 'lbl'); this.driveT = new Txt(dl); this.goT = new Txt(gl); this.drive = btn({ cls: 'btn cta nav map-go', act: () => this.toggle() }, dl); this.go = btn({ cls: 'btn nav map-now', act: () => this.act?.() }, gl); this.ln2 = el('div', 'ln', k2, v2);
@@ -47,12 +47,6 @@ export class MapScreen implements Screen {
     this.choice.replaceChildren();
     const g = this.sh.g, r = this.box.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.looked = false; this.map.sites = siteCards(g); this.map.picked = null; this.map.open(g); this.chips();
     const C = (g.tasks as unknown as { collect?: { counts?: { all: { found: number; total: number } } } }).collect?.counts?.all; this.found.set(C?.total ? `${C.found} OF ${C.total} FOUND` : `${g.save.d.found.length} FOUND`);
-    if (this.built !== g.world.lanes && g.world.lanes.length) {                 // one name per region, in the middle of its streets
-      this.built = g.world.lanes; for (const l of this.labels) l.e.remove(); this.labels = []; const sum = new Map<string, [number, number, number]>();
-      for (const l of g.world.lanes) { const p = l.pts[l.pts.length >> 1], id = REGIONS.find((q) => p.x > AREAS[q].minX && p.x < AREAS[q].maxX && p.z > AREAS[q].minZ && p.z < AREAS[q].maxZ); if (!id) continue; const s = sum.get(id) ?? [0, 0, 0]; s[0] += p.x * l.len; s[1] += p.z * l.len; s[2] += l.len; sum.set(id, s); }
-      for (const [d, s] of sum) { const e = el('div', 'dist', d === 'hill' ? 'RESERVOIR HILL' : DISTRICT[d].name.toUpperCase()); e.style.setProperty('--c', DISTRICT[d]?.neon ?? '#a9c4ff'); this.me.before(e); this.labels.push({ e, at: { x: s[0] / s[2], y: 0, z: s[1] / s[2] }, w: 0, h: 0, x: 0, y: 0 }); }
-    }
-    this.put = ''; for (const l of this.labels) { l.w = l.e.offsetWidth / 2 + 4; l.h = l.e.offsetHeight; }
     this.me.classList.toggle('off', !g.playing); const G = g.modes.goal, now = G && this.map.picks(g, true).find((q) => GOAL[q.kind] === G.kind && q.id === G.id);
     if (G) { const q: Pick = now ?? { kind: 'point', id: G.id, pos: G.pos }; this.map.picked = q; if (now) this.info(now); else this.road(G.pos, true); }
     else if (g.playing) this.road(g.vehicles.player.pos, false); else { this.want = null; this.show('Splinter Bay', 'The whole city', ['RACES', String(starts(g).length)], ['CRASH SITES', String(this.map.sites.length)]); }
@@ -102,21 +96,6 @@ export class MapScreen implements Screen {
   }
   update(dt: number): void {
     const g = this.sh.g; this.map.update(g, this.w, this.h, dt); const k = this.map.scaleNow(), near = this.map.zoom >= 1.45, X = (p: V3) => (p.x - this.map.cx) * k + this.w / 2 + this.map.ox, Y = (p: V3) => (p.z - this.map.cz) * k + this.h / 2 + this.map.oy; if (near !== this.near) { this.near = near; this.box.classList.toggle('near', near); }
-    if (!near) this.regions(X, Y);
     if (g.playing) { const p = g.vehicles.player; this.me.style.transform = `translate(${X(p.pos).toFixed(1)}px,${Y(p.pos).toFixed(1)}px)`; this.arrow.style.transform = `rotate(${((headingOf(p.fwd) * 180) / Math.PI).toFixed(0)}deg)`; }
-  }
-  /** The names of the districts look for the free spot nearest to their middle: clear of your arrow and of each other, and on as few marks as can be. */
-  private put = '';
-  private regions(X: (p: V3) => number, Y: (p: V3) => number): void {
-    const g = this.sh.g, me = g.playing ? g.vehicles.player.pos : null, mx = me ? X(me) : -999, my = me ? Y(me) : -999, M = this.map.picks(g, true), S = g.setpieces.list, L0 = this.labels[0], sig = `${L0 ? X(L0.at).toFixed(0) + ' ' + Y(L0.at).toFixed(0) : ''} ${this.w} ${this.h} ${this.map.zoom.toFixed(2)} ${M.length} ${(mx / 6).toFixed(0)} ${(my / 6).toFixed(0)}`; if (sig === this.put) return; this.put = sig;
-    this.labels.forEach((l, i) => {
-      const x0 = X(l.at), y0 = Y(l.at), hh = l.h / 2; let best = 1e9;
-      for (let dy = -72; dy <= 72; dy += 8) for (let dx = -96; dx <= 96; dx += 16) {
-        const x = Math.min(this.w - l.w, Math.max(l.w, x0 + dx)), y = Math.min(this.h - hh - 2, Math.max(hh + 2, y0 + dy)); let c = (Math.abs(x - x0) * 0.6 + Math.abs(y - y0)) * 0.08; const hit = (a: number, b: number, r: number) => Math.abs(a - x) < l.w + r && Math.abs(b - y) < hh + r;
-        if (hit(mx, my, 22) || hit(mx, my + 34, 14)) c += 60; for (let k = 0; k < i; k++) { const q = this.labels[k]; if (Math.abs(q.x - x) < q.w + l.w + 4 && Math.abs(q.y - y) < q.h / 2 + hh) c += 100; }
-        if (c < best) for (const m of M) { if (hit(X(m.pos), Y(m.pos), m.kind === 'landmark' ? 2 : 6)) c += m.kind === 'landmark' ? 0.7 : 4; } if (c < best) for (const m of S) if (hit(X(m.pos), Y(m.pos), 5)) c += 3; if (c < best) { best = c; l.x = x; l.y = y; }
-      }
-      l.e.style.transform = `translate(${l.x.toFixed(0)}px,${l.y.toFixed(0)}px) translate(-50%,-50%)`;
-    });
   }
 }

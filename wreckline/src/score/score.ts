@@ -74,7 +74,7 @@ class ScoreSystem implements Score, HeldSink {
     };
     const grp = (): Group => ({ type: '', one: '', many: '', n: 0, mixed: false, start: -99, last: -99, told: -99, owed: 0, serial: -1, kind: 'smash' });
     this.groups = { smash: grp(), chain: grp(), boom: grp(), hit: grp(), scrap: grp() };
-    const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing) f.call(this, e); });
+    const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing && !this.shut) f.call(this, e); });
     on('impact', this.onImpact); on('smash', this.onSmash); on('wreck', this.noteWreck); on('explosion', this.onExplosion);
     on('setPieceFired', this.onFired); on('setPieceLanded', this.onLanded);
     on('jumpStart', (e) => { if (e.v === this.car && !this.watch.mine) this.watch.foreign.air = true; });
@@ -88,9 +88,11 @@ class ScoreSystem implements Score, HeldSink {
   // ---------------------------------------------------------------- what others see
   get chain(): ChainView { return this.c; }
   get mayhem(): number { return this.cells; }
+  /** Midnight Rush after 0:00: the number on the screen is the result, nothing is added any more. */
+  private get shut(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'roam' && m.phase === 'outro'; }
 
   action(kind: ActionKind, label: string, points: number, opts?: { pos?: V3; mult?: number }): void {
-    if (!this.g.playing) return;
+    if (!this.g.playing || this.shut) return;
     if (kind === 'jump' && has(this.car, 'goat')) points *= JUMP_PAY;
     const p = this.c.fair(kind, Math.max(0, Math.round(points) || 0)), fresh = this.c.add(kind, label, p, opts?.mult ?? 0);
     this.tell(kind, label, p, fresh);
@@ -140,7 +142,7 @@ class ScoreSystem implements Score, HeldSink {
   fixedUpdate(): void { if (this.g.playing && this.g.input?.pressed('bank')) this.bank(); }
 
   postPhysics(dt: number): void {
-    if (!this.g.playing) return;
+    if (!this.g.playing || this.shut) return;
     const v = this.g.vehicles.player; if (!v) return;
     this.clock += dt; this.c.extra = has(v, 'secondwind') ? CHAIN_EXTRA : 0;
     if (v !== this.car || this.fresh) {

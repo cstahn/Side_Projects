@@ -5,8 +5,9 @@
  *   turned too soon the thumb already holds the lock, the car waits for the right moment by itself: LEFT IN 40 M, and the arrow fills up with yellow
  *   too fast        BRAKE, red, only for those whose car does not brake by itself
  *   the moment      LEFT NOW, dark on bright yellow, beating, until the car points down the new street
- *   wrong way       a red U-turn. MISSED: the same in orange, with the way back
- * Only where there are no streets (the arena, a field, off the road) it is a compass needle.
+ *   off course      a compass needle straight to the place, its name and how far it is. Nothing else (src/modes/steady.ts)
+ *   it lies behind  a U-turn
+ * Where there are no streets (the arena, a field) it is a compass needle as well. The straight arrow leans the way the road bends.
  */
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
@@ -17,7 +18,7 @@ import { Surface, TAU } from './canvas';
 export type ArrowLook = 'next' | 'finish' | 'site';
 export interface Bend { dist: number; angle: number; /** What it can be driven at, m/s. */ vc?: number }
 /** What the sign needs to know. `turn` and `turn2` are the next two bends, dist from the car, + = left; undefined = nobody knows the streets here. */
-export interface Way { to: V3; look: ArrowLook; name?: string; /** The place has just changed. */ fresh?: boolean; id?: number; wrong?: boolean; aim?: V3; left?: number; turn?: Bend | null; turn2?: Bend | null; missed?: { left: number } | null; /** The way really begins by turning round: the rules know, nothing is guessed. undefined = they do not say. */ around?: boolean; /** The car brakes for corners by itself. */ self?: boolean; /** How to turn round, in the words of this device. */ how?: string }
+export interface Way { to: V3; look: ArrowLook; name?: string; /** The place has just changed. */ fresh?: boolean; id?: number; wrong?: boolean; aim?: V3; left?: number; turn?: Bend | null; turn2?: Bend | null; missed?: { left: number } | null; /** The way really begins by turning round: the rules know, nothing is guessed. undefined = they do not say. */ around?: boolean; /** Off course: a needle straight to `to`. */ needle?: boolean; /** The car brakes for corners by itself. */ self?: boolean; /** How to turn round, in the words of this device. */ how?: string }
 /** The bend is on the sign from here on;  a second bend counts within this distance of the first. */ const NEAR = 300, NEXT = 110, /** Further away than this a bend is news, not an order: small, dark, only outlined. */ FAR = 60;
 /** 0 = news, 1 = BRAKE, 2 = NOW. The faster the car, the earlier. BRAKE stays until the moment comes or the car is slow enough; it does not come up when there is not enough time left to read it. */
 export function step(dist: number, v: number, vc = 24, braking = false): 0 | 1 | 2 {
@@ -56,7 +57,7 @@ export class Arrow {
     let glyph: Glyph = 'up', side = 0, metres = -1, now = false, brake = false; const b = bearing(g, aim), wide = Math.abs(b), head = Math.atan2(P.fwd.x, P.fwd.z);
     let T = T0; if (T && T.dist < 3) { if (!this.inside) { this.inside = true; this.h0 = head; this.over = false; } const r = Math.abs(Math.atan2(Math.sin(head - this.h0), Math.cos(head - this.h0))); if (r > Math.max(0.35, this.sharp - 0.4)) this.over = true; } else this.inside = this.over = false;
     let N = W.turn2; if (T && this.over) { T = N && N.dist > 3 ? N : null; N = null; }
-    if (W.wrong || W.missed || W.around) glyph = 'uturn';
+    if (W.wrong || W.around) glyph = 'uturn'; else if (W.needle) glyph = 'needle';
     else if (T && T.dist < NEAR) {
       glyph = 'bend'; side = T.angle > 0 ? -1 : 1; metres = T.dist; const fresh = this.g !== 'bend' || side !== this.side || T.dist > this.last + 12; this.sharp = fresh ? Math.abs(T.angle) : Math.max(this.sharp, Math.abs(T.angle)); this.last = T.dist;
       const st = step(T.dist, P.speed, T.vc, this.slowOn.on && !fresh); now = st === 2; brake = st === 1 && !W.self;   // turning early is safe: the car waits for the corner by itself
@@ -69,14 +70,14 @@ export class Arrow {
     const K = (P as unknown as { corner?: { on: boolean; wait?: boolean } }).corner; if (glyph === 'bend' && K?.on && !K.wait && metres < 25) { now = true; brake = false; } const ask = glyph === 'bend' && !now && !brake && !!K?.wait; if (!ask) this.asked = 0; else if (!this.asked) this.asked = Math.max(12, metres); const full = ask ? Math.round(12 * Math.min(1, Math.max(0.12, 1 - (metres < 0 ? 0 : metres) / this.asked))) / 12 : 0; this.askOn.set(ask);
     if ((glyph !== this.g || side !== this.side) && !first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.22)' }, { transform: 'translateX(-50%) scale(1)' }], 220); this.g = glyph; this.side = side;
     // --- the words
-    const d = W.left ?? Math.hypot(W.to.x - me.x, W.to.z - me.z), lost = !W.wrong && !!W.missed, bend = glyph === 'bend';
+    const d = W.left ?? Math.hypot(W.to.x - me.x, W.to.z - me.z), lost = false, bend = glyph === 'bend';
     this.turn.set(!!W.wrong); this.lostOn.set(lost); this.bendOn.set(bend); this.nowOn.set(now); this.slowOn.set(brake); const news = bend && !now && !brake && !ask && metres > FAR; this.farOn.set(news);
     this.word.set(lost ? 'MISSED' : brake ? 'BRAKE' : bend ? (side < 0 ? 'LEFT' : 'RIGHT') + (now ? ' NOW' : ask && metres >= 0 ? ' IN' : '') : glyph === 'uturn' ? 'TURN ROUND' : ''); this.numOn.set(now || brake || (bend && metres < 0) || (glyph === 'uturn' && !lost)); this.dist.set(distanceText(lost ? W.missed!.left : bend ? Math.max(0, metres) : d, mph)); { const how = glyph === 'uturn' && !lost ? W.how ?? '' : ''; const f = !how && !!W.fresh && !!W.name; this.freshOn.set(f); this.name.set(how || (f ? 'NEXT: ' : '') + (W.name ?? '')); this.nameOn.set(!!how || f || (!!W.name && !bend && glyph !== 'uturn')); }
     const two = bend && metres >= 0 && N && N.dist - metres < NEXT ? (N.angle > 0 ? -1 : 1) : 0; if (two !== this.thenSide) { this.thenSide = two; this.thenOn.set(two !== 0); this.thenR.set(two > 0); if (two) this.thenT.set(two < 0 ? 'THEN LEFT' : 'THEN RIGHT'); }
     // --- the picture
     let e = b - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11); const beat = now || W.wrong || brake ? Math.round((0.5 + 0.5 * Math.sin(this.t * 14)) * 8) : 0, angle = this.sharp < 0.95 ? 45 : this.sharp < 1.95 ? 90 : 135;
-    const sig = `${glyph} ${glyph === 'needle' ? Math.round(this.a * 60) : bend ? side * angle : 0} ${beat} ${now ? 1 : 0} ${W.wrong || brake ? 1 : 0} ${lost ? 1 : 0} ${this.look} ${full} ${news ? 1 : 0} ${palVersion}`;
-    if (sig !== this.drawn && this.w) { this.drawn = sig; this.s.fit(this.w, this.w); this.draw(glyph, side, angle, beat / 8, now, !!W.wrong || brake, lost, full, news); }
+    const lean = glyph === 'up' && Math.abs(this.a) > 0.09 ? Math.max(-0.9, Math.min(0.9, this.a)) : 0, sig = `${glyph} ${glyph === 'needle' ? Math.round(this.a * 60) : bend ? side * angle : Math.round(lean * 30)} ${beat} ${now ? 1 : 0} ${W.wrong || brake ? 1 : 0} ${lost ? 1 : 0} ${this.look} ${full} ${news ? 1 : 0} ${palVersion}`;
+    if (sig !== this.drawn && this.w) { this.drawn = sig; this.s.fit(this.w, this.w); this.draw(glyph, side, angle, beat / 8, now, !!W.wrong || brake, lost, full, news, lean); }
   }
   /** The straight one, also the needle. */
   private path(x: CanvasRenderingContext2D, r: number): void {
@@ -92,13 +93,13 @@ export class Arrow {
     const w = 0.34 * r + grow, g2 = grow * 0.6; x.lineWidth = w; x.lineCap = 'butt'; x.beginPath(); x.moveTo(0.4 * r, 0.72 * r + grow * 0.4); x.lineTo(0.4 * r, -0.12 * r); x.arc(0.03 * r, -0.12 * r, 0.37 * r, 0, Math.PI, true); x.lineTo(-0.34 * r, 0.1 * r); x.stroke();
     x.beginPath(); x.moveTo(-0.34 * r, 0.66 * r + g2 * 1.4); x.lineTo(0.1 * r + g2, 0.08 * r - g2); x.lineTo(-0.78 * r - g2, 0.08 * r - g2); x.closePath(); x.fill();
   }
-  private draw(k: Glyph, side: number, deg: number, beat: number, now: boolean, wrong: boolean, lost: boolean, full: number, news: boolean): void {
+  private draw(k: Glyph, side: number, deg: number, beat: number, now: boolean, wrong: boolean, lost: boolean, full: number, news: boolean, lean = 0): void {
     const x = this.s.begin(), W = this.w, r = W * 0.47, main = wrong ? '#ffffff' : lost ? pal.heat : now ? '#14122e' : this.look === 'site' ? pal.heat : this.look === 'finish' && k !== 'bend' ? '#ffffff' : pal.boost, rim = now ? '#fff6c9' : INK; x.translate(W / 2, W / 2);
     x.beginPath(); x.arc(0, 0, r, 0, TAU); x.fillStyle = wrong ? '#b3121c' : now ? (beat > 0.5 ? '#fff27a' : '#ffd21f') : 'rgba(8,9,28,.84)'; x.fill(); x.lineWidth = r * (now || wrong || full ? 0.09 : 0.05); x.strokeStyle = now || wrong ? '#fff' : full ? '#ffd21f' : 'rgba(200,214,255,.55)'; x.stroke();
     if (k === 'bend' || k === 'uturn') {
       if (k === 'bend' && side < 0) x.scale(-1, 1); const put = (c: string, grow: number) => { x.strokeStyle = x.fillStyle = c; if (k === 'bend') this.bent(x, r * 0.94, deg, grow); else this.back(x, r * 0.94, grow); }; if (!now) { put('#fff', r * 0.2); put(rim, r * 0.12); } put(full ? '#5d6690' : news ? '#0b0c26' : main, 0); if (full) { x.save(); x.beginPath(); x.rect(-r, r * (0.8 - 1.7 * full), r * 2, r * 2); x.clip(); put('#ffd21f', 0); x.restore(); } return;
     }
-    if (k === 'needle') { x.fillStyle = '#fff'; x.fillRect(-r * 0.045, -r * 1.02, r * 0.09, r * 0.13); x.rotate(this.a); } x.lineJoin = 'round'; this.path(x, r); x.lineWidth = r * 0.24; x.strokeStyle = INK; x.stroke(); x.fillStyle = main; x.fill();
+    if (k === 'needle') { x.fillStyle = '#fff'; x.fillRect(-r * 0.045, -r * 1.02, r * 0.09, r * 0.13); x.rotate(this.a); } else if (lean) x.rotate(lean); x.lineJoin = 'round'; this.path(x, r); x.lineWidth = r * 0.24; x.strokeStyle = INK; x.stroke(); x.fillStyle = main; x.fill();
     if (this.look !== 'next') {
       x.save(); this.path(x, r); x.clip(); const q = SHAFT * r;
       if (this.look === 'finish') { x.fillStyle = pal.mayhem; for (let i = 0; i < 4; i++) x.fillRect(i & 1 ? 0 : -q, NECK * r + i * q * 0.82, q, q * 0.82); } else { x.fillStyle = '#1b0f12'; for (let i = 0; i < 2; i++) { const y = (0.12 + i * 0.32) * r; x.beginPath(); x.moveTo(-q, y + q * 0.5); x.lineTo(q, y - q * 0.5); x.lineTo(q, y + q * 0.2); x.lineTo(-q, y + q * 1.2); x.fill(); } }
