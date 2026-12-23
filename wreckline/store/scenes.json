@@ -83,6 +83,11 @@
       },
       "then": [
         "__wl.step(12)"
+      ],
+      "hide": [
+        ".hint",
+        ".rushcard",
+        ".intro"
       ]
     },
     {
@@ -92,12 +97,17 @@
       "accent": "magenta",
       "caption": "bottom-left",
       "setup": [
-        "__wl.play('roam')",
+        "__wl.play('roam','rush')",
         "__wl.hour(23.5); __wl.weather('clear')",
-        "const q=__wl.g.setpieces.list.find(x=>/crane/i.test(x.id+' '+(x.name??''))); if(!q) throw new Error('no set piece like crane'); const k=q.pos??q.at??q; __wl.teleport(k.x-30,k.z-30,0,20); __wl.step(30,'none'); __wl.fire(q.id);"
+        "__wl.teleport(6,62,0,24); __wl.input({throttle:.6}); __wl.step(40,'none'); __wl.fire('crane')"
       ],
       "then": [
-        "__wl.seconds(1.6)"
+        "__wl.seconds(2.1)"
+      ],
+      "hide": [
+        ".hint",
+        ".rushcard",
+        ".intro"
       ]
     },
     {
@@ -107,16 +117,21 @@
       "accent": "cyan",
       "caption": "top-left",
       "setup": [
-        "__wl.play('roam')",
+        "__wl.play('race','race-lumen')",
         "__wl.hour(0); __wl.weather('rain')",
         "__wl.bot(true,'racer',3)"
       ],
       "until": {
-        "when": "s.kmh > 200 && s.grounded && !s.wrecked",
-        "max": 90
+        "when": "s.phase !== 'countdown' && s.kmh > 185 && s.grounded && !s.wrecked && s.t > 6",
+        "max": 60
       },
       "then": [
         "__wl.step(20)"
+      ],
+      "hide": [
+        ".hint",
+        ".rushcard",
+        ".intro"
       ]
     },
     {
@@ -135,6 +150,11 @@
       },
       "then": [
         "__wl.step(10)"
+      ],
+      "hide": [
+        ".hint",
+        ".rushcard",
+        ".intro"
       ]
     },
     {
@@ -153,6 +173,11 @@
       },
       "then": [
         "__wl.step(10)"
+      ],
+      "hide": [
+        ".hint",
+        ".rushcard",
+        ".intro"
       ]
     },
     {
@@ -172,6 +197,11 @@
       },
       "then": [
         "__wl.step(30)"
+      ],
+      "hide": [
+        ".hint",
+        ".rushcard",
+        ".intro"
       ]
     },
     {
@@ -190,6 +220,11 @@
       },
       "then": [
         "__wl.step(6)"
+      ],
+      "hide": [
+        ".hint",
+        ".rushcard",
+        ".intro"
       ]
     },
     {
