@@ -65,16 +65,16 @@ describe('the map', () => {
     const holes: string[] = []; for (let x = -429.31; x < 520; x += 9.137) for (let z = -389.27; z < 400; z += 9.071) { const h = g.physics.ray({ x, y: 260, z }, { x: 0, y: -1, z: 0 }, 400, Layer.WORLD); if (!h || h.point.y < -9) holes.push(`${x},${z}`); } expect(holes.slice(0, 10)).toEqual([]);
     for (const [n, s] of Object.entries(w.spawns)) { const h = g.physics.ray({ x: s.pos.x, y: s.pos.y + 1.4, z: s.pos.z }, { x: 0, y: -1, z: 0 }, 4, Layer.WORLD); expect(h, n).toBeTruthy(); expect(Math.abs(h!.dist - 1.4), n).toBeLessThan(0.35); }
   });
-  test('budgets', () => { const t = new World({}, true, [glasshouse]), s = t.stats; console.log('glasshouse alone', JSON.stringify(s)); expect(s.triangles).toBeLessThan(220_000); expect(s.props).toBeGreaterThan(900); expect(s.props).toBeLessThanOrEqual(1500); expect(statSync('public/assets/map_glasshouse.bin').size).toBeLessThan(900 * 1024); });
+  test('budgets', () => { const t = new World({}, true, [glasshouse]), s = t.stats; console.log('glasshouse alone', JSON.stringify(s)); expect(s.triangles).toBeLessThan(220_000); expect(s.props).toBeGreaterThan(900); expect(s.props).toBeLessThanOrEqual(1720); /* 1500 until the courts between the blocks were furnished */ expect(statSync('public/assets/map_glasshouse.bin').size).toBeLessThan(900 * 1024); });
 });
 
 describe('data', () => {
   /** These are in saves. Taking one away or renaming it robs somebody of a find. */
   const SAVED = ['bb-glass-01', 'bb-glass-02', 'bb-glass-03', 'bb-glass-04', 'gate-glass-01', 'gate-glass-02', 'gate-glass-03', 'gate-glass-04', 'gate-glass-05', 'jump-glass-01'];
-  test('enough of everything, no id twice, none of the saved ones lost', () => { const d = glasshouse.data!, n = (k: string) => d.collectibles.filter((c) => c.kind === k).length; expect([n('billboard'), n('gate'), n('jump')]).toEqual([10, 10, 3]); expect(new Set(d.races.map((r) => r.type)).size).toBe(3); expect(d.races.some((r) => r.district === 'city')).toBe(true); expect(d.landmarks.length).toBeGreaterThanOrEqual(10); const ids = [...d.races, ...d.collectibles, ...d.landmarks].map((q) => q.id); expect(new Set(ids).size).toBe(ids.length); expect(ids).toEqual(expect.arrayContaining(SAVED)); });
+  test('enough of everything, no id twice, none of the saved ones lost', () => { const d = glasshouse.data!, n = (k: string) => d.collectibles.filter((c) => c.kind === k && !c.secret).length; expect([n('billboard'), n('gate'), n('jump')]).toEqual([10, 10, 3]); expect(new Set(d.races.map((r) => r.type)).size).toBe(3); expect(d.races.some((r) => r.district === 'city')).toBe(true); expect(d.landmarks.length).toBeGreaterThanOrEqual(10); const ids = [...d.races, ...d.collectibles, ...d.landmarks].map((q) => q.id); expect(new Set(ids).size).toBe(ids.length); expect(ids).toEqual(expect.arrayContaining(SAVED)); });
   test('every find can be smashed where the data says: gates break like gates', () => {
     for (const c of glasshouse.data!.collectibles) {
-      if (c.kind === 'jump') continue; g.props.restore(); smashed.length = 0; g.props.smashInRadius({ x: c.pos.x, y: c.pos.y + 1, z: c.pos.z }, c.kind === 'gate' ? 3 : 2, 40, 1); step(2); expect(smashed, c.id).toContain(c.kind === 'gate' ? 'gate' : 'billboard_small');
+      if (c.kind === 'jump' || c.secret) continue; g.props.restore(); smashed.length = 0; g.props.smashInRadius({ x: c.pos.x, y: c.pos.y + 1, z: c.pos.z }, c.kind === 'gate' ? 3 : 2, 40, 1); step(2); expect(smashed, c.id).toContain(c.kind === 'gate' ? 'gate' : 'billboard_small');
     } g.props.restore();
   });
   test('checkpoints and landmarks are on roads or on known secret ways', () => { for (const r of glasshouse.data!.races) for (const c of [{ ...r.start, name: 'start' }, ...r.checkpoints]) { const y = (c as { y?: number }).y ?? w.groundY(c.x, c.z), p = { x: c.x, y, z: c.z }; expect(!!w.graph.nearestLane(p, 60) || !!w.skyway.nearestLane(p, 12), `${r.id} ${c.name}`).toBe(true); } });
@@ -94,6 +94,23 @@ describe('driving', () => {
   test.each([26, 40])('over the wagons at %i m/s', (sp) => { const l = [...P([330, 96], [330, 170]), { x: 330, y: 3.1, z: 195 }, ...P([330, 224], [330, 246], [330, 318])], r = drive(l, 22, sp, { limit: 20, boost: sp > 30 }); expect(r.done, show(r)).toBe(true); expect(r.air, show(r)).toBeGreaterThan(0.45); expect(r.flipped, show(r)).toBe(false); });
   test('off both ends of the closed motorway', () => { const y = 8.6, W = drive([{ x: -100, y, z: 225 }, { x: -160, y, z: 226 }, { x: -184, y: 7.2, z: 227 }, { x: -206, y: 7.2, z: 228 }], 24, 27, { limit: 8 }); expect(W.done, show(W)).toBe(true); expect(W.end.y, show(W)).toBeGreaterThan(6.5); const E = drive([{ x: 20, y, z: 226 }, { x: 96, y, z: 228.5 }, { x: 140, y: 0, z: 231 }, { x: 160, y: 0, z: 232 }], 24, 34, { limit: 9 }); expect(E.done, show(E)).toBe(true); expect(E.air, show(E)).toBeGreaterThan(0.6); });
   test('the office steps, down and up', () => { const l = P([262, -244], [262, -205], [262, -176], [262, -150], [262, -120]); for (const line of [l, back(l)]) { const r = drive(line, 16, 30, { limit: 15 }); expect(r.done, show(r)).toBe(true); expect(r.slow, show(r)).toBeGreaterThan(8); expect(r.flipped).toBe(false); } });
+  /** Playtest 5: racers who missed a corner got lost between the houses. Every court has a way through that a car can take at speed. */
+  test.each([
+    ['Long Stay, Meridian Avenue to Canal Row over the ramp', 24, [[-6, 245], [-60, 245], [-120, 245], [-156, 238], [-164, 215], [-164, 150], [-158, 124]]],
+    ['Long Stay, out past the roofs', 20, [[-60, 268], [-140, 268], [-176, 288], [-204, 306], [-214, 322], [-214, 334]]],
+    ['Loading Bay, Meridian Avenue to Beacon Street over the ramp', 24, [[8, 213.4], [60, 213.4], [110, 213], [134, 206], [146, 202]]],
+    ['Loading Bay, out of the yard in the west', 14, [[104, 156], [70, 156.5], [48, 157], [42.5, 163], [42.4, 190], [30, 214], [8, 215]]],
+    ['Loading Bay, out of the yard in the middle', 14, [[60, 156.5], [80, 157], [87.5, 164], [87.6, 188], [96, 205], [128, 206]]],
+    ['Loading Bay, out of the yard in the east', 14, [[60, 156.5], [108, 155], [117, 162], [117.4, 184], [124, 200], [140, 203]]],
+    ['Brick Court, Halogen Street to Lumen Street', 26, [[-214, -112], [-214, -60], [-214, 0], [-214, 16]]],
+    ['Brick Court, over the ramp', 20, [[-256, -47], [-229, -47], [-214, -44], [-212, -30], [-214, 10]]],
+    ['Stage Lot, Encore Street to Tanner Street', 16, [[-262, -250], [-260, -234], [-250, -221], [-204, -220], [-192, -230], [-164, -231], [-152, -231]]],
+    ['Gate Court, round the tunnel', 18, [[0, -163], [-34, -164], [-46, -176], [-46, -215], [-56, -236], [-57.5, -262]]],
+    ['East Court, Halogen Street to Lumen Street', 16, [[183.6, -112], [184, -80], [183.6, -50], [183, -36], [184, -14]]],
+    ['East Court, over the ramp', 20, [[190, -64], [222, -64], [250, -63], [264, -48], [272, -28]]],
+    ['Lift Lot, down to Halogen Street', 18, [[262, -212], [240, -194], [214, -184], [206, -160], [200, -132], [200, -116]]],
+    ['the alley beside the arcade', 16, [[-112, -268], [-112, -240], [-112, -160], [-114.6, -136], [-114.6, -112]]],
+  ] as [string, number, [number, number][]][])('%s', (_n, sp, pts) => { for (const line of [P(...pts), back(P(...pts))]) { const r = drive(line, 10, sp, { limit: 40 }); expect(r.done, show(r)).toBe(true); expect(r.slow, show(r)).toBeGreaterThan(3); expect(r.flipped, show(r)).toBe(false); } });
   test('Soup Lane', () => { const r = drive(P([2, 270], [-40, 270], [-140, 276], [-190, 290], [-214, 312], [-214, 332]), 18, 26, { limit: 25 }); expect(r.done, show(r)).toBe(true); });
 });
 

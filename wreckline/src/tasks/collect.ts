@@ -119,6 +119,7 @@ export class Collect {
     const g = this.g, now = g.time.now, before = this.again.get(c.id) ?? -99; if (now >= before && now - before < 3) return; this.again.set(c.id, now);
     const fresh = !this.got.has(c.id), pay = PAY[c.kind], n = this.counts[c.kind], label = c.kind === 'jump' ? (c.name ?? 'BIG JUMP').toUpperCase() : c.kind === 'gate' ? 'GATECRASHER' : 'AD BLOCKER';
     if (pay.points) g.score.action(c.kind === 'jump' ? 'jump' : 'gate', label, fresh ? pay.points : pay.points * 0.4, { pos: c.pos });
+    if (fresh && (c as { secret?: boolean }).secret) g.events.emit('toast', { text: (c.name ?? '').toUpperCase(), sub: 'A secret place. Tell nobody.', tone: 'good' }); // world/districts/secrets.ts
     if (fresh) {
       g.save.d.found.push(c.id); this.recount(); g.save.touch();
       let scrap = pay.scrap, fame = pay.fame, extra = '';

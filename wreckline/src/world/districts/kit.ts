@@ -107,7 +107,7 @@ export class Kit {
   }
   tank(x: number, y: number, z: number, r: number): void {
     const b = this.b, l = r * 0.72; for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.beam(x + sx * l, y, z + sz * l, x + sx * l * 0.9, y + 2.6, z + sz * l * 0.9, 0.22, Look.metalDark);
-    b.cyl(x, y + 2.5, z, r, r * 1.7, Look.wood, { seg: 10, r2: r * 0.95, cap: false }); b.cyl(x, y + 2.5 + r * 1.7, z, r * 1.08, r * 0.7, Look.metal, { seg: 10, r2: 0.05, cap: false }); b.det(() => { for (const k of [0.25, 0.85, 1.4]) b.cyl(x, y + 2.5 + r * k, z, r * 1.03, 0.12, Look.metalDark, { seg: 10, cap: false }); });
+    b.cyl(x, y + 2.5, z, r, r * 1.7, Look.wood, { seg: 8, r2: r * 0.95, cap: false }); b.cyl(x, y + 2.5 + r * 1.7, z, r * 1.08, r * 0.7, Look.metal, { seg: 8, r2: 0.05, cap: false }); b.det(() => { for (const k of [0.3, 1.3]) b.cyl(x, y + 2.5 + r * k, z, r * 1.03, 0.12, Look.metalDark, { seg: 8, cap: false }); });
   }
   /** Soft dark edge where a building meets the pavement. */
   contact(p: P2[], y = 0.155): void {
@@ -186,28 +186,28 @@ export class Kit {
     const b = this.b; b.at(x, y, z, heading, () => {
       b.box(0, -0.25, 0.25, w + 0.6, h + 0.5, 0.4, Look.metalDark, { bottom: true }); b.sign(w / 2, 0.03, -w / 2, 0.03, 0, h, withMat(Screen.board, { glow: o.power ?? 0.34 }), pic);
       if (o.back !== false) { const all = Pics.billboards, i = all.indexOf(pic); b.sign(-w / 2, 0.47, w / 2, 0.47, 0, h, withMat(Screen.board, { glow: (o.power ?? 0.34) * 0.8 }), all[(i + 3) % all.length]); }
-      const e = 0.12; b.tube([{ x: -w / 2 - 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: h + 0.15, z: -0.05 }, { x: -w / 2 - 0.15, y: h + 0.15, z: -0.05 }], e, this.r.chance(0.5) ? Tube.cyan : Tube.magenta, true);
+      { const t = this.r.chance(0.5) ? Tube.cyan : Tube.magenta, X = w / 2 + 0.22, z = -0.06; for (const y of [-0.22, h + 0.08]) b.wall(X, z, -X, z, y, y + 0.14, t); for (const x of [X, -X + 0.14]) b.wall(x, z, x - 0.14, z, -0.08, h + 0.08, t); } // a tube, seen from the front: nobody sees its sides
       if (o.legs) for (const k of [-0.35, 0, 0.35]) { b.beam(k * w, -o.legs, 0.5, k * w, 0, 0.3, 0.3, Look.metal); b.beam(k * w, -o.legs, 2.6, k * w, h * 0.6, 0.45, 0.2, Look.metal); }
       b.lamp({ x: 0, y: h * 0.4, z: -4, color: 0xc8b0ff, intensity: 0.45, radius: Math.max(12, w * 1.2) });
     });
   }
   /** Name in real neon tubes. Each letter is h high. Faces `heading`. Returns the width. */
-  letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v' } = {}): number {
+  letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v'; /** No dark plate behind: the caller builds the back. */ bare?: boolean } = {}): number {
     const b = this.b, u = h / 6, adv = (ch: string) => (ch === ' ' ? 3 : ch === 'I' || ch === '1' ? 2.2 : 5.4) * u, W = [...text].reduce((s, c) => s + adv(c), 0) - 1.4 * u, t = o.thick ?? Math.max(0.09, h * 0.045);
     b.at(x, y, z, heading, () => {
       let px = W / 2;
       [...text].forEach((ch, i) => { const g = GLYPHS[ch], ox = o.align === 'v' ? 2 * u : px, oy = o.align === 'v' ? -i * h * 1.22 : 0; if (g) for (const line of g) b.tube(line.map(([a, c]) => ({ x: ox - a * u, y: oy + c * u, z: 0 })), t, tube); px -= adv(ch); });
       // nobody reads a sign from behind: a dark plate that only exists for people behind it (one-sided, so nothing changes from the front)
-      { const v = o.align === 'v', w = v ? 2.6 * u : W / 2 + 0.2 * h, y0 = v ? -(text.length - 1) * h * 1.22 - 0.15 * h : -0.15 * h, y1 = 1.15 * h, z = t / 2 + 0.03; b.quad({ x: -w, y: y0, z }, { x: w, y: y0, z }, { x: w, y: y1, z }, { x: -w, y: y1, z }, Look.metalDark, 0, 0, w, h); }
+      if (!o.bare) { const v = o.align === 'v', w = v ? 2.6 * u : W / 2 + 0.2 * h, y0 = v ? -(text.length - 1) * h * 1.22 - 0.15 * h : -0.15 * h, y1 = 1.15 * h, z = t / 2 + 0.03; b.quad({ x: -w, y: y0, z }, { x: w, y: y0, z }, { x: w, y: y1, z }, { x: -w, y: y1, z }, Look.boardBack, 0, 0, w, h / 2); }
       if (o.frame) { b.beam(W / 2 + 0.3, -0.25, 0.25, -W / 2 - 0.3, -0.25, 0.25, 0.18, Look.metalDark); b.beam(W / 2 + 0.3, h * 0.55, 0.3, -W / 2 - 0.3, h * 0.55, 0.3, 0.14, Look.metalDark); const n = Math.max(2, Math.round(W / 4)); for (let i = 0; i <= n; i++) { const q = W / 2 - (W * i) / n; b.beam(q, -2.4, 0.4, q, h, 0.4, 0.14, Look.metalDark); b.beam(q, -2.4, 2.4, q, h * 0.6, 0.4, 0.1, Look.metalDark); } }
     });
     return W;
   }
   /** Sagging cable, optionally with lanterns. */
   cable(a: V3, c: V3, sag: number, o: { lanterns?: number; hues?: TubeId[]; w?: number } = {}): void {
-    const b = this.b, n = Math.max(4, Math.min(12, Math.round(Math.hypot(c.x - a.x, c.z - a.z) / 3))), P = (t: number): V3 => ({ x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t - sag * 4 * t * (1 - t), z: a.z + (c.z - a.z) * t }), pts = Array.from({ length: n + 1 }, (_, i) => P(i / n));
+    const b = this.b, n = Math.max(4, Math.min(8, Math.round(Math.hypot(c.x - a.x, c.z - a.z) / 4))), P = (t: number): V3 => ({ x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t - sag * 4 * t * (1 - t), z: a.z + (c.z - a.z) * t }), pts = Array.from({ length: n + 1 }, (_, i) => P(i / n));
     b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.det(() => b.tube(pts, o.w ?? 0.05, Look.black));
-    const k = o.lanterns ?? 0; for (let i = 1; i <= k; i++) { const p = P(i / (k + 1)), hue = (o.hues ?? ['warm', 'sodium', 'red'])[i % (o.hues?.length ?? 3)]; b.cyl(p.x, p.y - 0.62, p.z, 0.16, 0.26, Tube[hue], { seg: 6, r2: 0.3, cap: false }); b.cyl(p.x, p.y - 0.36, p.z, 0.3, 0.26, Tube[hue], { seg: 6, r2: 0.16, cap: false }); if (i % 2) b.lamp({ x: p.x, y: p.y - 0.4, z: p.z, color: Tube[hue].col, intensity: 0.32, radius: 8, halo: 1.1 }); }
+    const k = o.lanterns ?? 0; for (let i = 1; i <= k; i++) { const p = P(i / (k + 1)), hue = (o.hues ?? ['warm', 'sodium', 'red'])[i % (o.hues?.length ?? 3)]; b.cyl(p.x, p.y - 0.62, p.z, 0.16, 0.26, Tube[hue], { seg: 5, r2: 0.3, cap: false }); b.cyl(p.x, p.y - 0.36, p.z, 0.3, 0.26, Tube[hue], { seg: 5, r2: 0.16, cap: false }); if (i % 2) b.lamp({ x: p.x, y: p.y - 0.4, z: p.z, color: Tube[hue].col, intensity: 0.32, radius: 8, halo: 1.1 }); }
   }
   /** Pipes, air conditioners, posters, meters on a blank wall, and a caged lamp every eight metres or so. */
   serviceWall(a: P2, c: P2, h: number, density = 1, hues: TubeId[] = ['sodium', 'sodium', 'amber', 'cyan', 'sodium', 'magenta']): void {

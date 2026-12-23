@@ -7,6 +7,7 @@ import type { Rng } from '../../core/rng';
 import { mat, withMat, type WorldBuilder } from '../builder';
 import type { LaneGraph } from '../lanes';
 import { lengthOf, ribbon, stripe } from '../roads';
+import '../propdefs-more';
 import '../propdefs-wilds';
 import { put } from './furniture';
 import type { Kit } from './kit';
@@ -39,7 +40,7 @@ class Way {
     const { b, L, w, kit } = this, hw = w.hw + 0.7, no = (s: number) => this.keep.some(([a, z]) => s > a && s < z);
     for (let s = 9; s < L - 6; s += 14) for (const k of [-1, 1]) { if (no(s)) continue; const c = this.at(s, k * (hw - 0.3)); b.at(c.x, c.y, c.z, c.h, () => { b.box(0, -0.2, 0, 0.12, 1.1, 0.12, Look.wood, { skipTop: true }); b.box(0, 0.86, 0, 0.18, 0.2, 0.18, k > 0 ? Tube.amber : Tube.white); }); }
     let side = 1; for (let q0 = 16; q0 < L - 12; q0 += 26) { const s = [0, 9, -9].map((d) => q0 + d).find((q) => !no(q)); /* beside a ramp, not on it */ if (s === undefined || strings.some((q) => Math.abs(q - s) < 15)) continue; this.put('oldlamp', s, side * (hw + 0.9), side > 0 ? -W90 : W90); side = -side; }
-    for (const s of strings) { const p = this.at(s - 5, -hw - 2.4), c = this.at(s + 5, hw + 2.4); for (const e of [p, c]) { b.chunkAt(e.x, e.z); b.beam(e.x, e.y - 0.6, e.z, e.x, e.y + 6.5, e.z, 0.2, Look.wood); b.solid(e.x, e.y + 2, e.z, 0.12, 2, 0.12, 'wood'); } kit.cable({ x: p.x, y: p.y + 6.4, z: p.z }, { x: c.x, y: c.y + 6.4, z: c.z }, 0.9, { lanterns: 7, hues }); const m = this.at(s); b.lamp({ x: m.x, y: m.y + 5.2, z: m.z, color: 0xffc27a, intensity: 0.75, radius: 15 }); }
+    for (const s of strings) { const p = this.at(s - 5, -hw - 2.4), c = this.at(s + 5, hw + 2.4); for (const e of [p, c]) b.prop('stringpole', e.x, e.z, e.h, { y: e.y, tint: 0x86603e }); /* they snap: nothing thin beside a track may stop a car */ kit.cable({ x: p.x, y: p.y + 6.4, z: p.z }, { x: c.x, y: c.y + 6.4, z: c.z }, 0.9, { lanterns: 7, hues }); const m = this.at(s); b.lamp({ x: m.x, y: m.y + 5.2, z: m.z, color: 0xffc27a, intensity: 0.75, radius: 15 }); }
   }
   /** Name board with an arrow into the track, at either end. */
   board(s: number, off: number, out: 1 | -1): void { const { b, kit, w } = this; this.local(s, off, () => { for (const x of [-2.1, 2.1]) b.box(x, -0.4, 0.1, 0.22, 3.9, 0.22, Look.wood); b.box(0, 1.35, 0, 4.9, 2.1, 0.16, RED, { bottom: true, bevel: 0.06 }); w.say.forEach((t, i) => kit.letters(t, 0, 2.72 - i * 0.85, -0.16, 0, Math.min(0.62, 4.2 / (t.length * 0.88)), Tube.warm, { thick: 0.09 })); b.lamp({ x: 0, y: 2.6, z: -2.2, color: 0xffc27a, intensity: 0.7, radius: 9 }); }, out > 0 ? Math.PI : 0); }

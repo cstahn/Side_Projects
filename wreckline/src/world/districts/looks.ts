@@ -42,6 +42,8 @@ export const Look = {
   shutter: mat(0x70748a, { layer: 18, m: 3, col2: Neon.magenta, gloss: 0.3 }),
   metal: mat(0x4a4c60, { gloss: 0.45 }),
   metalDark: mat(0x26283a, { gloss: 0.45 }),
+  /** What people see who come from the wrong side: backs of boards and signs. Ribbed grey sheet, never plain black. */
+  boardBack: mat(0x868ca2, { layer: 11, m: 2, col2: 0x565c72, gloss: 0.25 }),
   chrome: mat(0xa9b0c8, { kind: Kind.METAL, gloss: 0.8 }),
   glass: mat(0x3c5a78, { kind: Kind.GLASS, gloss: 1 }),
   water: mat(0x2a6a8c, { kind: Kind.WATER, gloss: 1 }),

@@ -5,18 +5,18 @@ export const IDS = ['slammer', 'lovetrap', 'snowplow', 'bigdeal', 'ballpain', 'h
 export type PowerId = (typeof IDS)[number];
 /** Rarity shows as colour AND shape on the road: 0 pill, 1 gem, 2 star. */
 export type Rarity = 0 | 1 | 2;
-export interface PowerDef extends PowerupInfo { id: PowerId; rarity: Rarity; weight: number; /** Second line of the call-out when the player uses it. */ line: string; /** What a victim is told to do. */ warn: string }
+export interface PowerDef extends PowerupInfo { id: PowerId; rarity: Rarity; weight: number; /** Second line of the call-out when the player uses it. */ line: string; /** What a victim is told to do. It must be possible, and it must work the first time (Obey in powerups.ts). Empty = too quick to do anything about. */ warn: string }
 
 const d = (id: PowerId, name: string, color: number, seconds: number, rarity: Rarity, weight: number, counter: string, warn: string, line: string): PowerDef => ({ id, name, icon: id, color, seconds, rarity, weight, counter, warn, line });
 
 export const POWER: Record<PowerId, PowerDef> = {
-  slammer:   d('slammer',   'SLAMMER',     0xff9a3c, 0.6, 0, 1.0, 'Be in the air',                    'JUMP!',                     'Everybody bounce'),
-  snowplow:  d('snowplow',  'SNOWPLOW',    0xffd23c, 9,   0, 1.0, 'Hit the sides or rear',            'HIT THE SIDE!',             'Seasonal work'),
-  pinball:   d('pinball',   'PINBALL',     0xb06bff, 9,   0, 0.9, 'Pin its owner against a wall',     'PIN IT TO A WALL!',         'Insert coin'),
+  slammer:   d('slammer',   'SLAMMER',     0xff9a3c, 0.6, 0, 1.0, 'Be in the air',                    '',                          'Everybody bounce'),
+  snowplow:  d('snowplow',  'SNOWPLOW',    0xffd23c, 9,   0, 1.0, 'Hit the sides or rear',            'MOVE OVER!',                'Seasonal work'),
+  pinball:   d('pinball',   'PINBALL',     0xb06bff, 9,   0, 0.9, 'Pin its owner against a wall',     'KEEP AWAY!',                'Insert coin'),
   hotpotato: d('hotpotato', 'HOT POTATO',  0xff5a3c, 9,   0, 0.9, 'Touch anyone to pass it on',       'TOUCH ANYONE TO PASS IT ON', 'Signed-for delivery'),
   lovetrap:  d('lovetrap',  'LOVE TRAP',   0xff5fa8, 5,   1, 1.0, 'Boost away',                       'BOOST AWAY!',               'So attractive'),
-  ballpain:  d('ballpain',  'BALL & PAIN', 0x9fd0ff, 14,  1, 1.0, 'Stay in front, or brake-check it', 'BRAKE-CHECK IT!',           'Swing wide'),
-  moonboots: d('moonboots', 'MOON BOOTS',  0x7fa8ff, 8,   1, 0.9, 'Stay fast and low, leave the bubble', 'FAST AND LOW!',          'One small step'),
+  ballpain:  d('ballpain',  'BALL & PAIN', 0x9fd0ff, 14,  1, 1.0, 'Stay in front, or brake-check it', 'KEEP AWAY!',                'Swing wide'),
+  moonboots: d('moonboots', 'MOON BOOTS',  0x7fa8ff, 8,   1, 0.9, 'Stay fast and low, leave the bubble', 'BOOST OUT!',             'One small step'),
   rushhour:  d('rushhour',  'RUSH HOUR',   0xff7a1e, 10,  1, 0.9, 'Use pavements and shortcuts',      'TAKE THE PAVEMENT!',        'Everybody is late'),
   bigdeal:   d('bigdeal',   'BIG DEAL',    0x7dff6a, 8,   2, 1.0, 'Too slow to turn: dodge it',       'DODGE IT!',                 'You are one'),
   spincycle: d('spincycle', 'SPIN CYCLE',  0x4dffe0, 13,  2, 0.9, 'Turn sharply, it corners badly',   'TURN SHARPLY!',             'Delicates only'),

@@ -39,14 +39,14 @@ def build_sfx():
     import sfx, engines
     clips, loops = sfx.clips(); size = {}; man = {}
     low = [k for k in clips if k.rsplit('_', 1)[0] in ('thunder_near', 'thunder_far', 'collapse', 'crane_groan', 'explosion_big', 'explosion') or k in ('giant', 'magnet', 'powerdown', 'finish_lose', 'shockwave', 'chain_lost')]
-    a, wa = sprite([(k, x, False) for k, x in clips.items() if k not in low]); size['sfx'] = encode('sfx', a, 64); b, wb = sprite([(k, clips[k], False) for k in low]); size['booms'] = encode('booms', b, 48, sr=32000)
-    c, wc = sprite([(k, x, True) for k, x in loops.items()]); size['loops'] = encode('loops', c, 48, sr=32000)
-    e = engines.render(); d, wd = sprite([(k, x * .2, True) for k, (x, _) in e.items()]); size['engines'] = encode('engines', d, 48, sr=32000)
+    a, wa = sprite([(k, x, False) for k, x in clips.items() if k not in low]); size['sfx'] = encode('sfx', a, 52); b, wb = sprite([(k, clips[k], False) for k in low]); size['booms'] = encode('booms', b, 46, sr=32000)
+    c, wc = sprite([(k, x, True) for k, x in loops.items()]); size['loops'] = encode('loops', c, 46, sr=32000)
+    e = engines.render(); d, wd = sprite([(k, x * .2, True) for k, (x, _) in e.items()]); size['engines'] = encode('engines', d, 28, sr=24000)
     man['clips'] = {**{k: ['sfx', *v] for k, v in wa.items()}, **{k: ['booms', *v] for k, v in wb.items()}}; man['loops'] = {k: ['loops', *v] for k, v in wc.items()}; man['engines'] = {k: ['engines', *v, e[k][1]] for k, v in wd.items()}
     save(WORK / 'enc/_check_sfx.wav', a); return man, size
 def build_music():
     from scipy.io import wavfile; man = {}; size = {}
-    spec = dict(drums=(1, 56, 44100), bass=(1, 32, 24000), chords=(2, 56, 32000), lead=(2, 40, 32000))
+    spec = dict(drums=(1, 52, 44100), bass=(1, 32, 24000), chords=(2, 48, 32000), lead=(2, 36, 32000))                       # the folder has to stay under 5 MB; each step down costs about half a dB of noise against the mask
     for nm, k, bars in (('menu', 8229, 16), ('roam', 9216, 16), ('race', 8348, 16), ('arena', 8727, 16)):
         if not (WORK / f'music/{nm}_drums.wav').exists(): print('no stems for', nm); continue
         man[nm] = dict(bpm=round(1152000 / k, 5), bars=bars, stems={})
@@ -54,6 +54,11 @@ def build_music():
             x = wavfile.read(WORK / f'music/{nm}_{st}.wav')[1].astype(float)
             if ch == 1: x = x.mean(1)
             y = np.concatenate([head(ch), lapped(x, .08), np.zeros((n(.06),) + x.shape[1:])]); size[f'{nm}_{st}'] = encode(f'{nm}_{st}', y, rate, ch, sr); man[nm]['stems'][st] = [f'{nm}_{st}', round(LEAD + .08 - PULSE, 5), round(len(x) / SR, 7)]
+    # free roam by day: the drums, bass and lead of "roam" under a brighter set of chords
+    f = WORK / 'music/day_chords.wav'
+    if f.exists() and 'roam' in man:
+        ch, rate, sr = spec['chords']; x = wavfile.read(f)[1].astype(float); y = np.concatenate([head(ch), lapped(x, .08), np.zeros((n(.06), 2))]); size['roam_day_chords'] = encode('roam_day_chords', y, rate, ch, sr)
+        man['roam_day'] = dict(bpm=man['roam']['bpm'], bars=16, stems={**man['roam']['stems'], 'chords': ['roam_day_chords', *man['roam']['stems']['chords'][1:]]})
     return man, size
 def write(man):
     files = sorted({v[0] for g in ('clips', 'loops', 'engines') for v in man[g].values()} | {s[0] for m in man['music'].values() for s in m['stems'].values()}); T = ROOT / 'src/audio'

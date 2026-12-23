@@ -36,7 +36,7 @@ export interface RaceDef {
   /** Set piece that opens or closes a way for the rest of the race. */ breaker?: { setPiece: string; name: string };
   level: number;
 }
-export interface Collectible { id: string; kind: 'billboard' | 'gate' | 'jump'; pos: { x: number; y: number; z: number }; heading?: number; width?: number; radius?: number; air?: number; name?: string; district?: DistrictId }
+export interface Collectible { id: string; kind: 'billboard' | 'gate' | 'jump'; pos: { x: number; y: number; z: number }; heading?: number; width?: number; radius?: number; air?: number; name?: string; district?: DistrictId; /** One of the six secret places (secrets.ts): counts as a gate, and says its name when you find it. */ secret?: boolean }
 /** A place with a name: used for checkpoints made on the fly, task targets, the map and "discovered" messages. */
 export interface Landmark { id: string; name: string; at: At; secret?: boolean }
 

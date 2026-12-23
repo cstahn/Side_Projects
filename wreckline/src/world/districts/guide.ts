@@ -85,5 +85,5 @@ export function guideBoard(b: WorldBuilder, kit: Kit | null, town: Town, turn: n
 
 /** A row of boards on a sign bridge of width w, in the frame b.at(x, y, z, heading): it looks along -z, readers come from there. yc = height of the middle. */
 export function guideRow(b: WorldBuilder, kit: Kit | null, x: number, y: number, z: number, heading: number, w: number, names: readonly string[], yc: number, widest = 8.4): void {
-  const L = guidePosts(b, x, y, z, heading + Math.PI, names); L.forEach((s, i) => { const c = (0.5 - (i + 0.5) / L.length) * (w - 2), W = Math.min(widest, (w - 3) / L.length), h = W / 4.148; b.box(c, yc - h / 2 - 0.08, -0.3, W + 0.16, h + 0.16, 0.12, Look.metalDark, { bottom: true }); guideBoard(b, kit, s.town, s.turn, c + W / 2, c - W / 2, yc - h / 2, yc + h / 2, -0.38, -1); });
+  const L = guidePosts(b, x, y, z, heading + Math.PI, names); L.forEach((s, i) => { const c = (0.5 - (i + 0.5) / L.length) * (w - 2), W = Math.min(widest, (w - 3) / L.length), h = W / 4.148; b.box(c, yc - h / 2 - 0.08, -0.3, W + 0.16, h + 0.16, 0.12, Look.boardBack, { bottom: true }); guideBoard(b, kit, s.town, s.turn, c + W / 2, c - W / 2, yc - h / 2, yc + h / 2, -0.38, -1); });
 }

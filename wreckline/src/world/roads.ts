@@ -56,11 +56,18 @@ export function along(pts: readonly RoadPt[], s: number): { p: V3; d: V3; /** le
   const a = pts[i], b = pts[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, t = r / l; return { p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }, d: { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: (b.z - a.z) / l }, b: (a.b ?? 0) + ((b.b ?? 0) - (a.b ?? 0)) * t };
 }
 export const lengthOf = (p: readonly V3[]): number => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return l; };
+/** Indices of the points a line needs: on straight, level stretches one every 40 m will do. `off` = metres sideways nobody notices; up and down only a third of it, or paint would sink into the asphalt. */
+export function lean(p: readonly V3[], off = 0.012, far = 40): number[] {
+  const out = [0], n = p.length; let a = 0; for (let i = 1; i < n; i++) {
+    if (i === n - 1) { out.push(i); break; } const A = p[a], B = p[i + 1], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, l = Math.hypot(dx, dz); let ok = l < far; for (let k = a + 1; ok && k <= i; k++) { const q = p[k], t = ((q.x - A.x) * dx + (q.z - A.z) * dz) / (l * l || 1); ok = Math.abs((q.x - A.x) * dz - (q.z - A.z) * dx) / (l || 1) < off && Math.abs(q.y - A.y - dy * t) < off * 0.35; }
+    if (!ok) { out.push(i); a = i; }
+  } return out;
+}
 /** Painted stripe between s0 and s1 at `off` metres right of the line. */
 export function stripe(b: WorldBuilder, pts: readonly V3[], off: number, s0: number, s1: number, w: number, m: Mat, step = 9): void {
   const n = Math.max(1, Math.ceil((s1 - s0) / step)), L: V3[] = [], R: V3[] = [];
   for (let i = 0; i <= n; i++) { const { p, d, b: k } = along(pts, s0 + ((s1 - s0) * i) / n); L.push({ x: p.x - d.z * (off - w / 2), y: p.y + 0.015 + k * (off - w / 2), z: p.z + d.x * (off - w / 2) }); R.push({ x: p.x - d.z * (off + w / 2), y: p.y + 0.015 + k * (off + w / 2), z: p.z + d.x * (off + w / 2) }); }
-  b.chunkAt(L[0].x, L[0].z); b.strip(L, R, m);
+  const keep = L.length > 2 ? lean(L) : null, cut = (l: V3[]): V3[] => (keep ? keep.map((i) => l[i]) : l); b.chunkAt(L[0].x, L[0].z); b.strip(cut(L), cut(R), m);
 }
 /** Decal from the markings atlas: centre, size, `h` = heading of its top edge. */
 export function decal(b: WorldBuilder, x: number, z: number, y: number, w: number, l: number, h: number, m: Mat, r: AtlasRect): void {
@@ -69,9 +76,9 @@ export function decal(b: WorldBuilder, x: number, z: number, y: number, w: numbe
 }
 /** Road surface with darker gutters. */
 export function ribbon(b: WorldBuilder, pts: readonly V3[], hw: number, m: Mat, y = 0, gutter = true): void {
-  const cols = gutter ? [-hw, -hw + 1.6, 0, hw - 1.6, hw] : [-hw, 0, hw], ao = gutter ? [0.55, 1, 1, 1, 0.55] : [1, 1, 1], lines = cols.map((c) => offsetLine(pts as V3[], c).map((p) => lift(p, y)));
+  const cols = gutter ? [-hw, -hw + 1.6, 0, hw - 1.6, hw] : [-hw, 0, hw], ao = gutter ? [0.55, 1, 1, 1, 0.55] : [1, 1, 1], whole = cols.map((c) => offsetLine(pts as V3[], c).map((p) => lift(p, y))), keep = [...new Set([...lean(whole[0]), ...lean(whole[whole.length - 1])])].sort((p, q) => p - q), lines = whole.map((l) => keep.map((i) => l[i]));
   // cut into runs so every piece lands in its own chunk
-  for (let i = 0; i + 1 < pts.length; i++) { b.chunkAt((pts[i].x + pts[i + 1].x) / 2, (pts[i].z + pts[i + 1].z) / 2); for (let c = 0; c + 1 < cols.length; c++) b.strip([lines[c][i], lines[c][i + 1]], [lines[c + 1][i], lines[c + 1][i + 1]], m, { aoL: ao[c], aoR: ao[c + 1] }); }
+  for (let i = 0; i + 1 < keep.length; i++) { const p = pts[keep[i]], q = pts[keep[i + 1]]; b.chunkAt((p.x + q.x) / 2, (p.z + q.z) / 2); for (let c = 0; c + 1 < cols.length; c++) b.strip([lines[c][i], lines[c][i + 1]], [lines[c + 1][i], lines[c + 1][i + 1]], m, { aoL: ao[c], aoR: ao[c + 1] }); }
 }
 /** `only`: draw just these segments and junctions (a district draws its own part of the joined map). */
 export function paveRoads(b: WorldBuilder, g: LaneGraph, o: { noPaint?: Set<string>; rnd: () => number; only?: (road: string) => boolean; node?: (id: string) => boolean }): void {

@@ -6,7 +6,7 @@ import { icon } from '../icons';
 export class RaceInfo {
   readonly root = el('div', 'race'); readonly heat = el('div', 'heat'); readonly rev = el('div', 'rev');
   private plBox = el('div', 'race-p'); private pl: Txt; private plO: Txt; private plN: Txt; private cp: Txt; private lap: Txt; private tm: Txt; private big: Txt; private cpBox = el('span', 'race-cp');
-  private on: Flag; private placeOn: Flag; private bigOn: Flag; private hot: Flag; private lapOn: Flag; private cpOn: Flag; private last = 0; private left = -1;
+  private on: Flag; private placeOn: Flag; private bigOn: Flag; private hot: Flag; private lapOn: Flag; private cpOn: Flag; /** Any order: how many are done is the only measure there is. */ private scram = new Flag(this.root, 'scram'); private last = 0; private left = -1;
   private stars: Flag[] = []; private heatOn: Flag; private esc: Bar; private escOn: Flag; private losing: Flag; private level = 0;
   private fin: Txt; private finOn: Flag; private finHot: Flag; private revOn: Flag; private needle = el('i', 'rev-n'); private zone = el('i', 'rev-z'); private revX = -1; private inZone: Flag; private over: Flag; private revHeld = false; private revK: Txt; private revKey = el('kbd');
   constructor() {
@@ -25,7 +25,7 @@ export class RaceInfo {
   frame(g: Game, sweet: readonly [number, number]): void {
     const v = g.modes.view, r = v.race, on = !!r && v.phase === 'countdown' && v.countdown > 0; if (this.revOn.set(on) && on) { this.zone.style.left = sweet[0] * 100 + '%'; this.zone.style.width = (sweet[1] - sweet[0]) * 100 + '%'; }
     if (!on || !r) return; const x = Math.round(r.rev * 200) / 2; if (x !== this.revX) { this.revX = x; this.needle.style.transform = `translateX(${x}%)`; } const good = r.rev >= sweet[0] && r.rev <= sweet[1]; this.inZone.set(good); this.over.set(r.rev > sweet[1]);
-    if (r.rev > 0.05) this.revHeld = true; const say = !!(v as { startHint?: string }).startHint || g.save.d.stats.runs < 1; this.revK.set(say && r.rev <= sweet[1] ? (this.revHeld ? 'KEEP HOLDING, LET GO ON GO' : 'HOLD DRIFT, LET GO ON GO') : !this.revHeld ? 'HOLD DRIFT' : r.rev > sweet[1] ? 'TOO MUCH. EASE OFF' : good ? (v.countdown < 1.2 ? 'LET GO ON GO' : 'HOLD IT THERE') : 'MORE REVS');
+    if (r.rev > 0.05) this.revHeld = true; const say = !!(v as { startHint?: string }).startHint || g.save.d.stats.runs < 1; this.revK.set(v.tooEarly && r.rev <= 0.05 ? 'TOO EARLY. HOLD DRIFT AGAIN' : say && r.rev <= sweet[1] ? (this.revHeld ? 'KEEP HOLDING, LET GO ON GO' : 'HOLD DRIFT, LET GO ON GO') : !this.revHeld ? 'HOLD DRIFT' : r.rev > sweet[1] ? 'TOO MUCH. EASE OFF' : good ? (v.countdown < 1.2 ? 'LET GO ON GO' : 'HOLD IT THERE') : 'MORE REVS');
   }
   /** A few times a second. */
   slow(g: Game): void {
@@ -36,9 +36,9 @@ export class RaceInfo {
       if (this.last) { const up = v.place < this.last; this.plBox.className = 'race-p ' + (up ? 'up' : 'dn'); punch(this.plBox, up ? 1.3 : 0.85, 320); setTimeout(() => (this.plBox.className = 'race-p'), 700); } this.last = v.place;
     }
     if (timed && !race) { this.big.set(clock(v.timeLeft!, v.timeLeft! < 10)); this.hot.set(v.timeLeft! < 10.5); }
-    if (race) { this.lap.set(`LAP ${Math.max(1, v.lap)}/${v.laps}`); this.tm.set(clock(v.timeUsed)); }
+    if (race) { { const S = R as { done?: number; total?: number } | null; if (R?.type === 'scramble' && S?.total) { this.lapOn.set(true); this.lap.set(`${S.done ?? 0} OF ${S.total}`); } else this.lap.set(`LAP ${Math.max(1, v.lap)}/${v.laps}`); } this.tm.set(clock(v.timeUsed)); }
     const fin = R?.finishIn; this.finOn.set(typeof fin === 'number'); if (typeof fin === 'number') { this.fin.set(clock(Math.ceil(fin))); this.finHot.set(fin < 10); }
-    if (R) { this.cp.set(R.left === 1 ? 'LAST ONE' : `${R.left} LEFT`); if (R.left !== this.left) { if (this.left >= 0 && R.left < this.left) punch(this.cpBox, 1.35, 300); this.left = R.left; } }
+    if (R) { const S = R as { done?: number; total?: number }, any = R.type === 'scramble' && !!S.total; this.scram.set(any); this.cp.set(R.left === 1 ? 'LAST ONE' : `${R.left} LEFT`); if (R.left !== this.left) { if (this.left >= 0 && R.left < this.left) punch(this.cpBox, 1.35, 300); this.left = R.left; } }
     const heat = R?.heat ?? 0; this.heatOn.set(heat > 0); if (heat > 0) { for (let i = 0; i < 3; i++) this.stars[i].set(i < heat); if (heat > this.level) punch(this.heat, 1.25, 320); this.esc.set(R!.escape); this.escOn.set(R!.escape > 0.01); this.losing.set(R!.escape > 0.6); } this.level = heat;
   }
 }

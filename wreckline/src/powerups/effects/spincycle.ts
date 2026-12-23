@@ -6,7 +6,7 @@ import type { LightHandle } from '../../core/contracts';
 import { Layer } from '../../core/contracts';
 import { clamp, damp, headingOf, smooth, wrapPi } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { nameOf, alive, brand, chunksNear, floorAt, ghost, heft, isHero, isPlayer, leaderBut, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { finishOff, nameOf, alive, brand, chunksNear, floorAt, ghost, heft, isHero, isPlayer, leaderBut, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials } from '../art';
 import { Base } from './base';
 
@@ -51,10 +51,13 @@ export class SpinCycle extends Base {
     if (this.caught && !this.loads.length && isHero(this.target ?? this.owner) && this.done < 0) this.done = 0; // got what it came for
     if ((this.hum -= dt) <= 0) { this.hum = 0.9; g.audio.play('magnet', { pos: p, vol: 0.5, rate: 0.42 }); }
   }
+  shaken(v: Vehicle): void { // it overshoots: off to the other side, looking for somebody else
+    this.free.set(v.id, 1e9); const i = this.loads.findIndex((l) => l.v === v); if (i >= 0) { ghost(this.c.g, v, false); this.loads.splice(i, 1); } if (this.target === v) this.target = null; const h = headingOf(v.vel.x || v.fwd.x, v.vel.z || v.fwd.z), s = wrapPi(this.heading - h) >= 0 ? 1 : -1; this.heading = h + s * 1.3; this.speed = Math.max(this.speed, T.min + 12); this.tick = 1;
+  }
   private toss(l: Load): void {
     const { g } = this.c, v = l.v, hero = isHero(v), a = this.t * 7 + v.id * 1.9, r = g.rng; ghost(g, v, false); this.free.set(v.id, this.t + T.again); const k = hero ? 0.55 : 1, sx = -Math.sin(a), sz = Math.cos(a);
     v.body.setLinvel({ x: -Math.sin(this.heading) * this.speed * 0.55 + sx * 17 * k, y: 6.5 * k, z: -Math.cos(this.heading) * this.speed * 0.55 + sz * 17 * k }, true); spin(v, r.range(-3, 3) * k, 0, r.range(-3, 3) * k); g.vehicles.credit(v, this.ownerId); g.vehicles.damage(v, { x: v.pos.x + sx, y: v.pos.y + 0.8, z: v.pos.z + sz }, { x: -sx, y: 0, z: -sz }, hero ? 0.8 : 1.6); v.stun = Math.max(v.stun, 0.6); this.tossed++;
-    if (!hero && !v.wrecked) g.vehicles.wreck(v, this.ownerId, 'powerup', 1.4); this.c.pay(this.ownerId, hero ? 'TUMBLE DRIED' : this.tossed > 1 ? `RINSE AND REPEAT x${this.tossed}` : 'RINSED', hero ? 700 : 110, v.pos);
+    if (!hero && !v.wrecked) finishOff(g, v, this.ownerId, 1.4); this.c.pay(this.ownerId, hero ? 'TUMBLE DRIED' : this.tossed > 1 ? `RINSE AND REPEAT x${this.tossed}` : 'RINSED', hero ? 700 : 110, v.pos);
   }
   draw(dt: number, alpha: number): void {
     const { g } = this.c, w = this.was, p = this.pos, x = w.x + (p.x - w.x) * alpha, y = w.y + (p.y - w.y) * alpha, z = w.z + (p.z - w.z) * alpha, open = smooth(0, 0.5, this.t) * (this.done >= 0 ? 1 - smooth(0.1, 0.9, this.done) : 1);

@@ -22,7 +22,7 @@ import { worth } from './builder';
 import type { ShopGlass } from './shopglass';
 
 export const RIGID = 60, LIGHT = 96;
-const CELL = 8, VCELL = 72, REACH = 2.5, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 110 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
+const CELL = 8, VCELL = 72, REACH = 2.5, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 85 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
 const key = (ix: number, iz: number) => (ix + 4096) * 8192 + (iz + 4096);
 /** How the sweep feels. */
 export const SMASH = {
@@ -40,7 +40,7 @@ const arr = (m: PackedMesh, k: string) => (m.geometry.attributes[k] as Attr).arr
 /** Everything that touches three.js. Absent in tests. */
 class Draw {
   readonly root = new THREE.Group(); readonly near: THREE.Material; readonly flat: THREE.Material;
-  constructor(readonly g: Game) { this.near = g.gfx.material('prop', { ifx: true }); this.flat = g.gfx.material('prop'); this.root.name = 'props'; this.root.matrixAutoUpdate = false; g.gfx.scene.add(this.root); }
+  constructor(readonly g: Game) { this.near = g.gfx.material('prop', { ifx: true }); this.flat = g.gfx.material('prop', { see: true }); this.root.name = 'props'; this.root.matrixAutoUpdate = false; g.gfx.scene.add(this.root); }
   /** A plain mesh in world space, for any mix of the three passes. */
   put(geo: THREE.BufferGeometry, name: string, main: boolean, shadow: boolean, mirror: boolean): THREE.Mesh {
     const m = new THREE.Mesh(geo, this.flat); m.name = name; m.matrixAutoUpdate = false; this.root.add(m); if (shadow) this.g.gfx.castShadow(m); if (mirror) this.g.gfx.reflect(m); if (!main) m.layers.disable(0); return m;

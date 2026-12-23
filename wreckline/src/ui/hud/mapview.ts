@@ -10,6 +10,8 @@ import type { Lane, V3 } from '../../core/types';
 import { DISTRICT, pal, palVersion, rgba } from '../palette';
 import { Surface, TAU } from './canvas';
 import { hex } from '../dom';
+import { openSea } from '../../world/horizon';
+import type { Terrain } from '../../world/terrain';
 import { WILDS } from '../../world/districts/wilds-road';
 import { dirtLanes, hidden, landmarks, starts, trucks, type Seen, type SiteCard } from '../places';
 
@@ -35,10 +37,11 @@ export function streets(x: CanvasRenderingContext2D, w: IWorld, scale: number, l
 
 // ------------------------------------------------------------------ marks
 /** rival = arrow, set piece = diamond, job = ring with a dot, start line = flag, crash site = burst in a triangle, hidden = small square. */
-export type MarkKind = 'rival' | 'piece' | 'breaker' | 'target' | 'start' | 'site' | 'hidden' | 'got' | 'mark';
+export type MarkKind = 'ask' | 'rival' | 'piece' | 'breaker' | 'target' | 'start' | 'site' | 'hidden' | 'got' | 'mark';
 export function mark(x: CanvasRenderingContext2D, k: MarkKind, px: number, py: number, r: number, color: string, turn = 0, pulse = 0): void {
   x.save(); x.translate(px, py); x.lineJoin = 'round';
-  if (k === 'rival') { x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r, r); x.lineTo(0, r * 0.45); x.lineTo(-r, r); x.closePath(); x.lineWidth = r * 0.7; x.strokeStyle = INK; x.stroke(); x.fillStyle = color; x.fill(); }
+  if (k === 'ask') { x.beginPath(); x.arc(0, 0, r * 1.5, 0, TAU); x.fillStyle = INK; x.fill(); x.lineWidth = r * 0.35; x.strokeStyle = color; x.stroke(); x.fillStyle = color; x.font = `700 ${(r * 2.5).toFixed(1)}px "Barlow Condensed"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 0, r * 0.12); }
+  else if (k === 'rival') { x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r, r); x.lineTo(0, r * 0.45); x.lineTo(-r, r); x.closePath(); x.lineWidth = r * 0.7; x.strokeStyle = INK; x.stroke(); x.fillStyle = color; x.fill(); }
   else if (k === 'piece' || k === 'breaker') {
     const s = r * (k === 'breaker' ? 1.35 : 1) * 0.75; x.rotate(Math.PI / 4); x.lineWidth = r * 0.8; x.strokeStyle = INK; x.strokeRect(-s, -s, s * 2, s * 2); x.fillStyle = color; x.fillRect(-s, -s, s * 2, s * 2); if (k === 'breaker') { x.fillStyle = '#fff'; x.fillRect(-s * 0.4, -s * 0.4, s * 0.8, s * 0.8); }
   } else if (k === 'target') {
@@ -122,6 +125,21 @@ export class CourseMap {
 
 // ------------------------------------------------------------------ the street map
 /** Round, heading-up map in the corner of the HUD. */
+/** The sea, from the same 20 m cells the water sheet is made of (world.terrain.seaCells), with rounded shores and a light edge. Drawn once. */
+let seaT: unknown = null, seaCells: Uint8Array | null = null, seaOf: unknown = null, seaPic: HTMLCanvasElement | null = null;
+function sea(x: CanvasRenderingContext2D, w: IWorld): void {
+  const T = (w as unknown as { terrain?: Terrain & { seaCells?: Uint8Array | null } }).terrain; if (!T) return; if (seaT !== T) { seaT = T; try { seaCells = T.seaCells ?? openSea(T); } catch { seaCells = null; } } const c = seaCells; if (!c) return; const n = Math.round(Math.sqrt(c.length)), M = 40, half = n * 10 + M * 20;   // M cells of open sea or land all round, so that the map has no edge
+  if (seaOf !== c) {
+    seaOf = c; const p = 6, C = (seaPic = document.createElement('canvas')); C.width = C.height = (n + M * 2) * p; const q = C.getContext('2d')!, at = (i: number, j: number) => c[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] > 0; q.fillStyle = '#0c2c5e'; const E = new Path2D(), F = new Path2D();
+    for (let j = -M; j < n + M; j++) for (let i = -M; i < n + M; i++) {   // marching squares between the middles of the cells
+      const v = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; if (!v[0] && !v[1] && !v[2] && !v[3]) continue; const X = (i + M + 0.5) * p, Y = (j + M + 0.5) * p, K: [number, number][] = [[X, Y], [X + p, Y], [X + p, Y + p], [X, Y + p]], out: [number, number][] = [], cut: [number, number][] = [];
+      for (let k = 0; k < 4; k++) { const a = K[k], b = K[(k + 1) % 4]; if (v[k]) out.push(a); if (v[k] !== v[(k + 1) % 4]) { const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; out.push(m); cut.push(m); } }
+      out.forEach((o, k) => (k ? F.lineTo(o[0], o[1]) : F.moveTo(o[0], o[1]))); F.closePath(); for (let k = 0; k + 1 < cut.length; k += 2) { E.moveTo(cut[k][0], cut[k][1]); E.lineTo(cut[k + 1][0], cut[k + 1][1]); }
+    }
+    q.fill(F); q.strokeStyle = '#0c2c5e'; q.lineWidth = 1; q.stroke(F); q.lineCap = 'round'; q.strokeStyle = 'rgba(120,190,255,.28)'; q.lineWidth = 7; q.stroke(E); q.strokeStyle = '#7fc2ff'; q.lineWidth = 2.2; q.stroke(E);
+  }
+  x.drawImage(seaPic!, -half, -half, half * 2, half * 2);
+}
 export class MiniMap {
   readonly s = new Surface('map-c');
   private bake: HTMLCanvasElement | null = null; private bakeK = 0; private ox = 0; private oz = 0;
@@ -132,7 +150,7 @@ export class MiniMap {
   private prepare(w: IWorld): void {
     const b = w.bounds, W = Math.max(1, b.maxX - b.minX), H = Math.max(1, b.maxZ - b.minZ), pad = 60, k = Math.min(0.62, 1500 / Math.max(W + pad * 2, H + pad * 2));
     const c = (this.bake ??= document.createElement('canvas')); c.width = Math.ceil((W + pad * 2) * k); c.height = Math.ceil((H + pad * 2) * k); this.ox = b.minX - pad; this.oz = b.minZ - pad; this.bakeK = k;
-    const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, -this.ox * k, -this.oz * k); streets(x, w, k, { wide: 11, line: 1.5, glow: true });
+    const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, -this.ox * k, -this.oz * k); sea(x, w); streets(x, w, k, { wide: 11, line: 1.5, glow: true });
   }
   private drawRim(): void {
     const S = this.size; this.rim.fit(S, S); const x = this.rim.begin(), c = S / 2, R = S / 2 - 3;
@@ -156,7 +174,7 @@ export class MiniMap {
     };
     const pulse = (this.t * 1.1) % 1, font = `700 ${(9 * u).toFixed(1)}px "Barlow Condensed"`; x.textAlign = 'center'; x.textBaseline = 'middle';
     if (!race) {
-      const roam = V.mode === 'roam' || !!V.crash, F = filters; if (F.hidden) for (const h of hidden(g)) if (this.seen.has(h.id)) put(h.pos, this.seen.got(h.id) ? 'got' : 'hidden', 2 * u, this.seen.got(h.id) ? '#7d89c4' : pal.bank, 0, false);
+      const roam = V.mode === 'roam' || !!V.crash, F = filters; if (F.hidden) for (const h of hidden(g)) if (roam && !this.seen.got(h.id) && Math.abs(h.pos.x - p.pos.x) < 120 && Math.abs(h.pos.z - p.pos.z) < 120 && Math.hypot(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 120) put(h.pos, 'ask', 3.4 * u, '#ffffff', 0, false); else if (this.seen.has(h.id)) put(h.pos, this.seen.got(h.id) ? 'got' : 'hidden', 2 * u, this.seen.got(h.id) ? '#7d89c4' : pal.bank, 0, false);
       if (roam && F.start) for (const s of starts(g)) if (s.open) put(s.pos, 'start', 3 * u, pal.boost, 0, false);
       const cr = V.crash; if (!F.site) { /* switched off */ } else if (cr) for (const s of cr.sites) put(s.pos, 'site', (s.id === cr.suggest ? 4.2 : 3.2) * u, medalColor(s.medal), 0, s.id === cr.suggest); else if (roam) for (const s of g.world.data?.sites ?? []) put(s.ring as V3, 'site', 3.2 * u, pal.heat, 0, false);
     }
@@ -216,24 +234,25 @@ export class BigMap {
   }
   /** A name next to a mark, unless another name is already there. */
   private label(x: CanvasRenderingContext2D, text: string, px: number, py: number, col: string, force = false): void {
-    const w = x.measureText(text).width + 8, B = this.boxes, K = this.keep, W = this.lw; if (px < 0 || px > W) return; if (px + w > W) px -= w + 16; if (K && !force && px + w > K[0] && px < K[0] + K[2] && py + 7 > K[1] && py - 7 < K[1] + K[3]) return; for (let i = 0; !force && i < B.length; i += 3) if (Math.abs(B[i + 1] - py) < 13 && px < B[i] + B[i + 2] && px + w > B[i]) return;
+    const w = x.measureText(text).width + 8, B = this.boxes, K = this.keep, W = this.lw; if (px < 0 || px > W) return; if (px + w > W) px -= w + 16; if (!force) { /* right of the mark, else left, above or below: never on another mark or name */ const hit = (a: number, b: number) => { if (a < 2 || a + w > W) return true; for (let i = 0; i < B.length; i += 3) if (Math.abs(B[i + 1] - b) < 13 && a < B[i] + B[i + 2] && a + w > B[i]) return true; return false; }; const at = ([[px, py], [px - w - 22, py], [px - w / 2 - 8, py - 15], [px - w / 2 - 8, py + 15]] as const).find((q) => !hit(q[0], q[1])); if (!at) return; px = at[0]; py = at[1]; } if (K && !force && px + w > K[0] && px < K[0] + K[2] && py + 7 > K[1] && py - 7 < K[1] + K[3]) return; for (let i = 0; !force && i < B.length; i += 3) if (Math.abs(B[i + 1] - py) < 13 && px < B[i] + B[i + 2] && px + w > B[i]) return;
     B.push(px, py, w); x.lineWidth = 3.4; x.strokeStyle = 'rgba(7,8,26,.95)'; x.strokeText(text, px, py); x.fillStyle = col; x.fillText(text, px, py);
   }
   update(g: Game, w: number, h: number, dt: number): void {
     if (!w || !h) return; this.t += dt; this.lw = w; if (this.s.fit(w, h)) this.dirty = true;
     if (this.goal) { const q = Math.min(1, dt * 9), dx = this.goal.x - this.cx, dz = this.goal.z - this.cz; this.cx += dx * q; this.cz += dz * q; this.dirty = true; if (Math.abs(dx) + Math.abs(dz) < 1) this.goal = null; }
-    const b = this.area(g.world), B = g.world.bounds; this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 60), (h - 20 - this.oy * 2) / (b.maxZ - b.minZ + 60)); const k = this.scaleNow(), tx = w / 2 + this.ox - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
+    const b = this.area(g.world), B = g.world.bounds; { /* zoomed out, the whole city stands in the middle; the closer you are, the further you may move */ const f = 1 - 1 / this.zoom, mx = (b.minX + b.maxX) / 2, mz = (b.minZ + b.maxZ) / 2, rx = ((b.maxX - b.minX) / 2 + 60) * f, rz = ((b.maxZ - b.minZ) / 2 + 60) * f, X0 = Math.min(mx + rx, Math.max(mx - rx, this.cx)), Z0 = Math.min(mz + rz, Math.max(mz - rz, this.cz)); if (X0 !== this.cx || Z0 !== this.cz) { this.cx = X0; this.cz = Z0; this.dirty = true; if (this.goal) { this.goal.x = Math.min(mx + rx, Math.max(mx - rx, this.goal.x)); this.goal.z = Math.min(mz + rz, Math.max(mz - rz, this.goal.z)); } } }
+    this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 60), (h - 20 - this.oy * 2) / (b.maxZ - b.minZ + 60)); const k = this.scaleNow(), tx = w / 2 + this.ox - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
     if (this.dirty) {
       this.dirty = false; this.layer.fit(w, h); const x = this.layer.begin(); x.strokeStyle = 'rgba(140,170,255,.09)'; x.lineWidth = 1; x.beginPath();   // printed grid
       for (let gx = Math.ceil(B.minX / 200) * 200; gx <= B.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(B.minZ / 200) * 200; gz <= B.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
-      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
+      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); sea(x, g.world); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
       const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
       this.reserve(g, k, tx, tz); this.dirt = dirtLanes(g); this.names(g.world, k, tx, tz, w, h);
     } else if (this.t - this.last < 0.05) return;
-    this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.5, 0.95 + this.zoom * 0.1), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
+    this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.6, 1.3 + (this.zoom - 1) * 0.08), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
     x.font = '700 12px "Barlow Condensed"'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; this.boxes.length = 0; const wide = this.zoom >= 1.45 && !g.modes.view.race, own = !this.plain && g.playing ? g.vehicles.player.pos : null; this.keep = own ? [X(own) - 24, Y(own) - 24, 48, 62] : null;
     // names keep clear of marks, and the name of what you picked comes first
-    const spot = (p: V3) => this.boxes.push(X(p) - 6, Y(p), 12); if (wide && !this.plain) { if (Z.start) for (const s of starts(g)) spot(s.pos); if (Z.site) for (const s of this.sites) if (s.pos) spot(s.pos); }
+    const spot = (p: V3) => this.boxes.push(X(p) - 5, Y(p), 10); if (wide && !this.plain) { if (Z.start) for (const s of starts(g)) spot(s.pos); if (Z.site) for (const s of this.sites) if (s.pos) spot(s.pos); if (Z.landmark) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) spot(l.pos); for (const s of g.setpieces.list) spot(s.pos); }
     if (sel) { const n = sel.kind === 'start' ? starts(g).find((s) => s.id === sel.id)?.name : sel.kind === 'site' ? this.sites.find((s) => s.id === sel.id)?.name : ''; if (n) this.boxes.push(X(sel.pos) - 6, Y(sel.pos), x.measureText(n.toUpperCase()).width + 24 * u); }
     if (!this.plain) {
       if (Z.hidden) for (const c of hidden(g)) { const got = this.seen?.got(c.id); if (got || this.seen?.has(c.id)) mark(x, got ? 'got' : 'hidden', X(c.pos), Y(c.pos), (got ? 2.4 : 2.8) * u, got ? pal.bank : '#ffffff'); }
@@ -241,7 +260,7 @@ export class BigMap {
       for (const s of g.setpieces.list) { x.globalAlpha = s.fired ? 0.3 : 1; mark(x, s.routeBreaker ? 'breaker' : 'piece', X(s.pos), Y(s.pos), 3.6 * u, pal.mayhem); x.globalAlpha = 1; }
     }
     if (Z.start && !this.plain) for (const s of starts(g)) { const a = X(s.pos), c = Y(s.pos), on = is('start', s.id); x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'start', a, c, (on ? 6 : 4.6) * u, pal.boost); x.globalAlpha = 1; if (on || wide) this.label(x, s.name.toUpperCase(), a + 9 * u, c, '#fff', on); }
-    if (Z.site || this.plain) for (const s of this.sites) { if (!s.pos) continue; const a = X(s.pos), c = Y(s.pos), on = is('site', s.id); if (on) { x.beginPath(); x.arc(a, c, (9 + pulse * 13) * u, 0, TAU); x.strokeStyle = rgba(pal.heat, 0.9 * (1 - pulse)); x.lineWidth = 2; x.stroke(); } x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'site', a, c, (on ? 6.4 : 5) * u, medalColor(s.medal)); x.globalAlpha = 1; if (on || (wide && !this.plain)) this.label(x, s.name.toUpperCase(), a + 10 * u, c, on ? '#fff' : '#ffd9b0', on); }
+    if (Z.site || this.plain) for (const last of [false, true]) for (const s of this.sites) { if (!s.pos || is('site', s.id) !== last) continue; /* the chosen one on top of all others, with its whole name */ const a = X(s.pos), c = Y(s.pos), on = is('site', s.id); if (on) { x.beginPath(); x.arc(a, c, (9 + pulse * 13) * u, 0, TAU); x.strokeStyle = rgba(pal.heat, 0.9 * (1 - pulse)); x.lineWidth = 2; x.stroke(); } x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'site', a, c, (on ? 6.4 : 5) * u, medalColor(s.medal)); x.globalAlpha = 1; if (on || (wide && !this.plain)) this.label(x, s.name.toUpperCase(), a + 10 * u, c, on ? '#fff' : '#ffd9b0', on); }
     if (Z.rival && !this.plain) for (const r of g.rivals.list) { const a = X(r.vehicle.pos), c = Y(r.vehicle.pos); mark(x, 'rival', a, c, 5 * u, hex(r.color), headingOf(r.vehicle.fwd)); if (wide) this.label(x, r.name.toUpperCase(), a + 9 * u, c, hex(r.color)); }
     if (!this.plain && g.playing) {
       const race = g.modes.view.race; if (race) for (const c of race.checkpoints) if (c.state !== 'done') { mark(x, 'target', X(c.pos), Y(c.pos), 4.4 * u, c.state === 'next' ? pal.boost : '#ffffff', 0, c.state === 'next' ? pulse : 0.3); }

@@ -7,7 +7,7 @@ LAY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '.
 LI = lambda n: LAY[n]['index']
 PI = math.pi; cos = math.cos; sin = math.sin; S = Style; out = []
 def glow(c, k=.7): return S(c, GLOW, .5, k)
-CONC = S('#8f8a9c', MATTE, .12); DARK = S('#2a2a3a', MATTE, .35); STEEL = S('#7c8096', METAL, .55); WHITE = S('#d8d6e4', MATTE, .35); BARK = S('#3c2c28', MATTE, .04, smooth=60)
+CONC = S('#8f8a9c', MATTE, .12); DARK = S('#2a2a3a', MATTE, .35); STEEL = S('#7c8096', METAL, .55); WHITE = S('#d8d6e4', MATTE, .35); BARK = S('#5c4436', MATTE, .04, smooth=60)
 RED = glow('#ff3b30', .95); WARM = glow('#ffcf8a', .6); COOL = glow('#cfe4ff', .7); CYAN = glow('#29e0ff', .8); SOD = glow('#ff9a3c', .9)
 def done(m, **k): r = m.finish(**{**dict(rays=20, dist=1.6), **k}); out.append(r); print(f'{m.name:16s} {m.tris():4d} tris')
 
@@ -18,7 +18,7 @@ def skirt(m, r, h, y, seg, seed, col, tipcol, x=0, z=0):
         a = a0 + PI * i / seg; k = (1 if i % 2 == 0 else .66) * rn.uniform(.88, 1.1); pts.append(Vector((x + cos(a) * r * k, y - (r * .16 if i % 2 == 0 else -r * .06) + rn.uniform(-.08, .08) * r, z + sin(a) * r * k)))
     n = len(pts); a, b = S(col, MATTE, .05, smooth=25), S(tipcol, MATTE, .05, smooth=25)
     for i in range(n): m.poly([pts[(i + 1) % n], pts[i], top], a if i % 4 < 2 else b)
-    m.poly([Vector((p.x * .98, p.y + .02, p.z * .98)) for p in pts], S('#0d1a1c', MATTE, 0))
+    m.poly([Vector((p.x * .98, p.y + .02, p.z * .98)) for p in pts], S('#22504a', MATTE, 0)) # the underside: dark green, not black. You see it when the tree falls over your car
 def pine(name, H, R, tiers, seg, seed, cols, low=False):
     m = Mesh(name); m.cyl(R * .13, H * .3, BARK, r2=R * .09, seg=4 if low else 6, caps=False)
     for t in range(tiers):

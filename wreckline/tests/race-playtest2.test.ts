@@ -89,7 +89,7 @@ test('RA12 a wreck in free roam: back in the same street, facing the same way', 
 }, SLOW);
 
 test('RA7 RA13 back from a race the city is as you left it; from the menu it is a new night', async () => {
-  const r = await rig(7), S = r.g.score as any, W = r.g.props as any, sky = r.g.sky as any; quiet(r); r.secs(1); r.g.props.smashInRadius({ ...P(r).pos }, 60, 1, 5); r.secs(1.2); const n = W.broken.length; expect(n).toBeGreaterThan(3); sky.w.hour = 1.75; r.secs(0.6); S.action('smash', 'X', 4000); S.bank(); const had = S.total, at = { ...P(r).pos };
+  const r = await rig(7), S = r.g.score as any, W = r.g.props as any, sky = r.g.sky as any; quiet(r); { const s = r.g.world.spawn('start'); r.g.vehicles.place(P(r), s.pos, s.heading, 0, true); } r.secs(1); r.g.props.smashInRadius({ ...P(r).pos }, 60, 1, 5); r.secs(1.2); const n = W.broken.length; expect(n).toBeGreaterThan(3); sky.w.hour = 1.75; r.secs(0.6); S.action('smash', 'X', 4000); S.bank(); const had = S.total, at = { ...P(r).pos };
   r.start('race', 'race-glass'); expect(W.broken.length).toBeLessThan(n); r.secs(1); expect(r.modes.roamWaiting).toBe(true); r.modes.driveOn(); r.frame(2); expect(W.broken.length).toBeGreaterThanOrEqual(n); expect(S.total).toBeGreaterThanOrEqual(had); expect(far(at, P(r).pos)).toBeLessThan(15); expect(sky.w.hour).toBeCloseTo(1.75, 1);
   r.menu(); r.secs(0.4); r.start('roam', 'free'); r.frame(2); expect(S.total).toBe(0); expect(W.broken.length).toBe(0); expect(r.modes.goal).toBeNull();
 }, SLOW);

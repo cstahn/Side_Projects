@@ -28,6 +28,9 @@ import { grabPack } from '../render/assets';
 import { Horizon } from './horizon';
 import { Models } from './models';
 import { ShopGlass } from './shopglass';
+import { Studs } from '../render/studs';
+import { countryEyes } from './eyes';
+import { meadows } from './meadows';
 import { Terrain } from './terrain';
 import { bendSigns } from './bends';
 import { decodeSteps, mapHashOf, roundColliders } from './bake';
@@ -60,7 +63,7 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   for (const d of districts) d.land?.(terrain); if (districts.some((d) => d.id === 'ring')) edgeLand(terrain); lap(); yield 0.05; go();
   for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain; b.graph = graph;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
-  if (districts.length > 1) bendSigns(b, graph, skyway); /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
+  if (districts.length > 1) bendSigns(b, graph, skyway); if (districts.length > 4) meadows(b, graph, skyway); /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
 }
 
 /** Where roads of two districts overlap (arms leaving a junction side by side), a lamp post of one can stand in a lane of the other. Out it goes, with its light. */
@@ -78,6 +81,7 @@ export class World implements IWorld {
   graph!: LaneGraph; skyway!: LaneGraph; terrain!: Terrain; anchors!: SetPieceAnchor[]; steam!: V3[]; spawns!: Record<string, SpawnPoint>;
   readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon; /** Shop windows that break. */ glass!: ShopGlass;
   readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** 1 = came from map.bin */ baked: 0, /** Longest slice in ms. */ longest: 0 };
+  /** Reflectors of country roads and dirt tracks. */ private eyes: Studs | null = null;
   private rest: Generator<number>[] = []; private fresh = false; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
 
   /** `now` = false: nothing happens until you run steps() to the end (createWorldAsync does). */
@@ -98,7 +102,7 @@ export class World implements IWorld {
       const props = (g.props as { stream?(at: V3): Generator<number> } | undefined)?.stream?.(home), jobs: Generator<number>[] = [this.geometry(b, home), terrain.meshSteps(gfx, home)]; if (props) jobs.push(props); let k = 0;
       for (const job of jobs) { k++; for (;;) { const r = job.next(); mark(); if (r.done) break; if (this.stats.baked && r.value > NOW) { if (job !== props) this.rest.push(job); break; } yield 0.7 + k * 0.07; go(); } go(); }
       if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
-      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.96; go(); this.horizon.build(b.lamps); mark(); yield 0.98; go();
+      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.96; go(); this.horizon.build(b.lamps); if (gfx.scene && skyway.lanes.some((l) => l.road.startsWith('wild-'))) this.eyes = new Studs(null, gfx.scene as THREE.Scene, countryEyes(graph, this.groundY)); mark(); yield 0.98; go();
     }
     if (!this.rest.length) b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
   }
@@ -141,7 +145,7 @@ export class World implements IWorld {
       let l = 0; while (l < LODS.length && d * near > LODS[l]) l++; if (l < c.lod && d * near > LODS[l] - 10) l++; c.lod = l;
       c.mirror = c.n[4]; c.shadow = c.n[d < 30 ? 3 : 4]; if (c.wall) { if (d < MIRROR && c.mirror) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
     }
-    this.terrain.update(cam, this.fresh, fr); this.fresh = false; this.models?.update(cam, fr); this.horizon.update(dt);
+    this.terrain.update(cam, this.fresh, fr); this.fresh = false; this.models?.update(cam, fr); this.eyes?.update(view); this.horizon.update(dt);
   }
   reset(): void { this.graph.time = 0; }
 

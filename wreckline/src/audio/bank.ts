@@ -25,6 +25,14 @@ export async function bytes(url: string): Promise<ArrayBuffer> {
   return r.arrayBuffer();
 }
 
+/** The sample rate a file was made at (build.py). Decoded sound is big: at the 48 kHz of the phone the soundtrack, engines and explosions would take a third more memory and sound the same. */
+export const rateOf = (f: string): number => (f === 'sfx' || f.endsWith('_drums') ? 0 : f.endsWith('_bass') || f === 'engines' ? 24000 : 32000);
+/** A decoder that leaves the sound at that rate; the player takes care of the difference. The context itself when that is not possible. */
+function decoder(ctx: BaseAudioContext, rate: number): BaseAudioContext {
+  if (!rate || rate >= ctx.sampleRate || typeof OfflineAudioContext === 'undefined') return ctx;
+  try { return new OfflineAudioContext(1, 1, rate); } catch { return ctx; }
+}
+
 /** Fetches and decodes on demand. A file that fails is simply silent. */
 export class Bank {
   private raw = new Map<FileId, Promise<ArrayBuffer>>();
@@ -46,7 +54,7 @@ export class Bank {
       p = this.prefetch(f).then((raw) => new Promise<Loaded | null>((ok, no) => {
         const c = this.ctx(); if (!c) return ok(null);
         const got = (buf: AudioBuffer) => { const l = { buf, shift: findShift(buf.getChannelData(0), buf.sampleRate) }; this.done.set(f, l); ok(l); };
-        const r = c.decodeAudioData(raw.slice(0), got, no); // the callback form also works in old web views
+        const r = decoder(c, rateOf(f)).decodeAudioData(raw.slice(0), got, no); // the callback form also works in old web views
         if (r && typeof r.catch === 'function') r.catch(no);
       })).catch((e) => { this.failed.push(`${f}: ${e?.message ?? e}`); return null; }).finally(() => this.busy.delete(f));
       this.busy.set(f, p);

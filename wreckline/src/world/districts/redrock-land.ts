@@ -6,6 +6,7 @@
  * A wall is a line of [x, z, rim height, depth] along its foot, running left to right for somebody in front of it. The land stays low
  * until the top line (foot + depth) and jumps there inside one cell; the wall's cap reaches 8 m back over that jump and hides it.
  */
+import { gorgeLand } from './secrets';
 import type { V3 } from '../../core/types';
 import { mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import type { Terrain } from '../terrain';
@@ -98,7 +99,7 @@ export function redrockLand(t: Terrain): void {
     if (z < -600) return y; const d = lowEdge.at(x, z, 48); return d < 48 ? mix(lowY(x, z), y, sm(0, 48, d)) : y;
   }, { minX: -1000, maxX: 860, minZ: -1000, maxZ: -330 });
   t.pad(MOTEL, (x) => padY(x), { blend: 7, surf: 'sand' });
-  for (const k of TRACKS) t.path(k.pts, k.hw, { blend: k.id === 'river' ? 9 : k.id === 'haul' ? 8 : 7, surf: k.surface });
+  gorgeLand(t); for (const k of TRACKS) t.path(k.pts, k.hw, { blend: k.id === 'river' ? 9 : k.id === 'haul' ? 8 : 7, surf: k.surface });
   // the way into the mine and out of it; between the portals the tunnel is on its own
   const s = arc(MINE); t.path(MINE.filter((_, i) => s[i] <= MINE_IN.from + 4), 7, { blend: 8, surf: 'dirt' }); t.path(MINE.filter((_, i) => s[i] >= MINE_IN.to - 4), 7, { blend: 7, surf: 'dirt' });
   t.hole(quadAt(MINE, MINE_IN.from + 1, MINE_IN.from + 30, 11)); t.hole(quadAt(MINE, MINE_IN.to - 26, MINE_IN.to - 1, 10));

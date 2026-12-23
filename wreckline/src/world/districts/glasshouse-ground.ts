@@ -30,7 +30,7 @@ export function land(t: Terrain): void {
   for (const b of own().blocks) if (!isYard(b) && !inCore(b)) t.floor(inset(b.pts, 3.5), isHilly(b) ? undefined : 0);
   // the yard is gravel, the back lots are old asphalt, the rest of the strip under the ring is left to the weeds
   const g = own().g; t.surf((x, z) => { const n = g.nearestLane({ x, y: 0, z }, 62, undefined, true); return !!n && !inPoly(core, x, z); }, 'asphalt', { rect: { minX: -420, maxX: 470, minZ: -352, maxZ: 420 }, col: 0x34333f, col2: 0x1c1b26 });
-  const yard = own().blocks.find(isYard)!; t.surf(yard.pts, 'dirt', { col: 0x7a7280, col2: 0x4c4654 });
+  const yard = own().blocks.find(isYard)!; t.surf(yard.pts, 'dirt', { col: 0x5f5766, col2: 0x3c3644 });
 }
 
 /** Lowered kerbs: x, z, radius. */
@@ -43,10 +43,15 @@ export function groundwork(b: WorldBuilder, map: LaneGraph, rnd: () => number, o
   const ring = new Set(RING.map((n) => n.id)), mine = new Set(own().g.junctions.map((j) => j.node));
   paveRoads(b, map, { rnd, only: (r) => MINE.has(r), node: (n) => mine.has(n) && !ring.has(n) });
   for (const blk of own().blocks) {
-    if (isYard(blk)) continue; const zones = o.zones.filter((z) => inPoly(blk.pts, z.at[0], z.at[1])).map((z) => ({ ...z.zone, pts: turn(z.zone.pts) })), pave = o.pave?.(blk.cx, blk.cz);
+    if (isYard(blk)) { edging(b, blk.pts); continue; } const zones = o.zones.filter((z) => inPoly(blk.pts, z.at[0], z.at[1])).map((z) => ({ ...z.zone, pts: turn(z.zone.pts) })), pave = o.pave?.(blk.cx, blk.cz);
     if (isHilly(blk)) slopeBlock(b, blk.pts, o.drives, pave ?? Look.pavement); else paveBlock(b, blk, { zones, drives: o.drives, pave });
   }
   outerPavement(b, o.drives);
+}
+/** Open ground that starts right at the asphalt: a flat kerb stone and a strip of slabs draw the line between the two. You can drive over it. */
+function edging(b: WorldBuilder, outline: readonly P2[]): void {
+  const src = finer(outline, [], true), rows = [src, inset(src, () => 0.38), inset(src, () => 1.9)], at = (r: number, i: number, y: number): V3 => { const p = rows[r][i % src.length], q = src[i % src.length]; return { x: p[0], y: b.groundY(q[0], q[1]) + y, z: p[1] }; };
+  for (let i = 0; i < src.length; i++) { const k = i + 1, u0 = (src[i][0] + src[i][1]) / 2, u1 = (src[k % src.length][0] + src[k % src.length][1]) / 2; b.chunkAt(at(0, i, 0).x, at(0, i, 0).z); b.quad(at(0, i, 0.01), at(0, k, 0.01), at(1, k, 0.06), at(1, i, 0.06), Look.kerb, u0, 0, u1, 0.1, 0.7, 1); b.strip([at(2, i, 0.02), at(2, k, 0.02)], [at(1, i, 0.06), at(1, k, 0.06)], Look.pavement); }
 }
 const TILE = 8;
 /**

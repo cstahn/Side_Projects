@@ -61,10 +61,11 @@ export class Car implements Vehicle {
   mountY = 1; droop = 0.127; travel = 0.34;
   plane = new Float32Array(16); surf = new Array<SurfaceKind>(4).fill('asphalt'); hit = new Uint8Array(4); comp = new Float32Array(4);
   gn: V3 = { x: 0, y: 1, z: 0 }; surfGrip = 1; surfDrag = 0;
-  clock = 0; steerS = 0; pivotT = 0; /** Steering help 0 or 1, and the heading of the road here (NaN = none). Set by vehicles.ts for the player. */ help = 0; roadH = NaN; easeT = 0; /** See corner.ts. */ readonly corner: Corner = noCorner(); /** Turning round for the arrow: the way it wants to point, NaN = not now. Set by vehicles.ts. */ aboutH = NaN; /** Seconds of sliding on the roof. */ roofT = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
+  clock = 0; steerS = 0; pivotT = 0; /** Steering help 0 or 1, and the heading of the road here (NaN = none). Set by vehicles.ts for the player. */ help = 0; roadH = NaN; easeT = 0; /** See corner.ts. */ readonly corner: Corner = noCorner(); /** Turning round for the arrow: the way it wants to point, NaN = not now. Set by vehicles.ts. */ aboutH = NaN; /** Which way round: 1 = left. */ aboutS = 1; /** Seconds of sliding on the roof. */ roofT = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
   driftDir = 0; driftMax = 0; driftSum = 0; driftHold = 0; recover = 0; kickT = 0; kickA = 0; spinTurn = false; driftHeld = false; brakeT = 0;
   airY = 0; airMinV = 0; airSpin = 0; jumped = false; landT = 0; wasGrounded = 4;
   wallT = 0; wallN = v3(); wallSide = 0; touching = 0; scrapeT = 0; worldHitT = 0;
+  /** Getting free by itself (vehicles.ts unstick): seconds left, where the nose wants to go, room behind; seconds blocked, seconds pushing something. */ freeT = 0; freeH = 0; freeBack = true; blockT = 0; pushT = 0;
   stuckT = 0; flipT = 0; restT = 0; settleT = 0; settleLim = 2.2; asleep = false; hitMark = -1; hitTime = -9; killer = -1;
   aimX = 0; aimZ = -1; steps = 0; spawned = false;
   wear = new Float32Array(PART_COUNT); partTimer = new Float32Array(PART_COUNT); hingeVel = new Float32Array(PART_COUNT); anyLoose = false;
@@ -279,7 +280,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 13 : 8.5) * dt); st = v.steerS;
 
   // ---- corner help: how much of the corner is left, seen from the way the car is moving
-  const C = v.corner, early = C.on && C.wait && v.stun <= 0.1, taken = C.on && !C.wait && vF > 6 && v.stun <= 0.1, path = taken || C.settle > 0 ? Math.atan2(-LV.x, -LV.z) : 0, left = taken ? wrapPi(C.h - path) * C.side : 0, round = taken && left > 0.07 && C.caught === 0, lim = cornerSpeed(C.r) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)) /* a bus goes round as well, only slower */; if (taken && !round) C.caught++;
+  const C = v.corner, early = C.on && C.wait && v.stun <= 0.1, taken = C.on && !C.wait && vF > 6 && v.stun <= 0.1, path = taken || C.settle > 0 ? Math.atan2(-LV.x, -LV.z) : 0, left = taken ? wrapPi(C.h - path) * C.side : 0, round = taken && left > 0.07 && C.caught === 0, lim = cornerSpeed(C.r, F.car.grip) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)) /* a bus goes round as well, only slower */; if (taken && !round) C.caught++;
 
   // ---- engine and brakes
   const pow = v.up_engine * engine(v), top = (h.topSpeed + v.draft * 5) * pow * (1 - 0.12 * F.limp * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * pow * (1 - 0.06 * F.limp * hurt), cap = boosting ? topB : top;
@@ -302,9 +303,15 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
 
   let aL = 0;                                                                // sideways acceleration, for body roll
   if (early && v.drifting && v.driftTime < 0.5) { v.drifting = v.driftHeld = false; }     // the drift comes when the corner does
-  const about = v.aboutH === v.aboutH && v.stun <= 0.1 && n4 > 0; if (about) { if (v.drifting) { v.drifting = v.driftHeld = false; } v.spinTurn = vF < 11; v.pivotT = v.spinTurn ? 0.02 : 0; if (!v.spinTurn) a = Math.min(a, -27 * v.surfGrip); else if (vF < 3) a = Math.max(0, a); }
+  const about = v.aboutH === v.aboutH && v.stun <= 0.1 && n4 > 0; if (about) { v.drifting = v.driftHeld = false; v.spinTurn = true; v.pivotT = 0; }
   if (!v.drifting && !early && !about) tryDrift(v, inp, st, vF, n4, sp);
-  if (v.drifting) {
+  if (v.freeT > 0) {
+    v.freeT -= dt; const d = wrapPi(v.freeH - Math.atan2(-fx, -fz)); w += (clamp(d * 6, -3.2, 3.2) - w) * Math.min(1, 10 * dt * wf); vL *= 1 - 6 * dt; if (v.freeBack) vF = Math.max(-9, vF - 26 * dt * wf); else vF = approach(vF, 0, 20 * dt); if (v.freeT <= 0 || (Math.abs(d) < 0.2 && v.freeT < 0.45)) { v.freeT = 0; v.kickT = 0.4; v.kickA = 16; } a = 0; v.drifting = v.driftHeld = false; v.easeT = 0;
+  } else if (about) {
+    // ---- turning round: the nose whips about while the car slides on down its own lane, then the engine throws it back the way it came. About 1.2 s from 90 mph.
+    const dir = v.aboutS, rest = wrapPi(v.aboutH - Math.atan2(-fx, -fz)) * dir, to = rest < -0.6 ? rest + Math.PI * 2 : rest, away = Math.abs(Math.atan2(vL, vF)), sp1 = Math.max(away < 1.7 ? 3 : 0, sp - 42 * v.surfGrip * dt * wf);
+    w += (dir * clamp(to * 7, 1.4, 5) - w) * Math.min(1, 11 * dt * wf); if (sp > 0.5) { vF *= sp1 / sp; vL *= sp1 / sp; } if (away > 1.9 || sp < 6) { vF += 24 * dt * wf; vL *= 1 - 5 * dt; } a = 0; v.driftAngle = 0; v.easeT = 0;
+  } else if (v.drifting) {
     // ---- drift: the car points into the turn, its path follows. We steer the slip angle directly.
     const dir = v.driftDir; let beta = Math.atan2(-vL * dir, Math.max(0.01, vF)); const s = st * dir;
     v.driftTime += dt; v.driftHold = s > 0.12 ? 0 : v.driftHold + dt;
@@ -336,8 +343,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     // Hands off the wheel: the car lines up with the street it is on. Any steering switches this off at once.
     v.easeT = Math.abs(inp.steer) < 0.1 ? v.easeT + dt : 0;
     if (v.help > 0 && v.easeT > 0.06 && vF > 9 && n4 >= 3 && v.stun <= 0 && v.roadH === v.roadH) { let d = v.roadH - Math.atan2(-fx, -fz); d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); if (Math.abs(d) < (C.settle > 0 ? 0.95 : 0.62)) want += clamp(d * 2.6, -0.75, 0.75) * Math.min(1, v.easeT * 5) * v.help; }
-    if (about && !v.spinTurn) want = v.roadH === v.roadH ? clamp(wrapPi(v.roadH - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8) : 0; // straight until it is slow enough to spin
-    else if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(cornerSpeed(C.go) ** 2 + 2 * 18 * C.ahead); want = clamp(wrapPi(h - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (vF > ok) a = Math.min(a, -Math.min(24, (vF - ok) * 6)); }
+    if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(cornerSpeed(C.go, F.car.grip) ** 2 + 2 * 18 * C.ahead); want = clamp(wrapPi(h - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (vF > ok) a = Math.min(a, -Math.min(24, (vF - ok) * 6)); }
     else if (round) { want = C.side * clamp(av / C.r, 0.3, 2.6) * Math.min(1, 0.3 + left * 3); if (vF > lim) a = Math.min(a, -Math.min(32, (vF - lim) * 7)); } else if (taken) want = clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6);
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
     w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : taken ? 14 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);

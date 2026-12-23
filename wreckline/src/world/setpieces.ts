@@ -31,6 +31,7 @@ const ME: ActorId = 1;
 
 // ------------------------------------------------------------------ framework
 export abstract class SetPiece {
+  /** When the player last had it in plain sight. */ seen = -9;
   phase: 'idle' | 'warning' | 'action' | 'landed' = 'idle'; t = 0; by: ActorId = 0; readonly ref: ColliderRef & { kind: 'setpiece' };
   constructor(protected g: Game, readonly info: SetPieceInfo) { this.ref = { kind: 'setpiece', id: info.id, instigator: 0 }; }
   /** `toward` = where the chaos is wanted; pieces that can choose a side fall that way. */
@@ -67,6 +68,11 @@ export class SetPieces implements ISetPieces {
   get list(): readonly SetPieceInfo[] { this.link(); return this.infos; }
   get armed(): SetPieceInfo | null { return this.now?.info ?? null; }
   find(id: string): SetPiece | undefined { return this.pieces.find((p) => p.info.id === id); }
+  /** Where most of the cars near it are, the player's own aside: things that can choose a side fall on them. */
+  private crowd(p: SetPiece): V3 | undefined {
+    const L = this.g.vehicles?.list, q = p.info.pos; if (!L) return undefined; let best: V3 | undefined, most = 0;
+    for (const a of L) { if (a.id === ME || Math.hypot(a.pos.x - q.x, a.pos.z - q.z) > 75) continue; let n = 1; for (const b of L) if (b !== a && b.id !== ME && Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 16) n++; if (n > most) { most = n; best = a.pos; } } return best && { ...best };
+  }
   /** Crash Mode: where things should fall when nobody says otherwise (chain reactions). */ aim: V3 | null = null;
   fire(id: string, by: ActorId, toward: V3 | undefined = this.aim ?? undefined): boolean { this.link(); const p = this.find(id); if (!p || !p.fire(by, toward)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
   restore(): void { this.link(); for (const p of this.pieces) p.restore(); this.arm(null); this.look(null); }
@@ -76,18 +82,22 @@ export class SetPieces implements ISetPieces {
     for (const a of w.anchors ?? []) { const m = MAKERS[a.id.split(/[-.]/)[0]]; if (m && !this.find(a.id)) this.register(m(a)); }
   }
   private arm(p: SetPiece | null): void { if (p === this.now) return; if (this.now) this.now.info.armed = false; this.now = p; if (p) p.info.armed = true; this.g.events.emit('setPieceArmed', p ? { id: p.info.id, name: p.info.name } : null); }
-  /** The best one the player can afford, near enough and in front. */
+  /**
+   * The best one the player can afford: in front, in plain sight, and far enough away that it comes down before the car has gone by.
+   * Whoever taps the sign wants to see it fall.
+   */
   private choose(): SetPiece | null {
-    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9;
+    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9; const near = Math.max(28, v.speed * 1.1);
     for (const p of this.pieces) {
       const i = p.info; if (i.fired || cells < i.cost) continue; const dx = i.pos.x - v.pos.x, dz = i.pos.z - v.pos.z, d = Math.hypot(dx, dz), keep = p === this.now ? 1.12 : 1; if (d > i.radius * keep) continue;
-      const ahead = d < 1 ? 1 : (dx * v.fwd.x + dz * v.fwd.z) / d; if (ahead < (p === this.now ? .1 : .35) && d > 30) continue; const s = d * (1.6 - ahead * .6); if (s < score) { score = s; best = p; }
+      const ahead = d < 1 ? 1 : (dx * v.fwd.x + dz * v.fwd.z) / d; if (p === this.now ? ahead < .55 || d < near * .6 : ahead < .72 || d < near) continue; const s = d * (1.6 - ahead * .6); if (s >= score) continue;
+      if (this.sees(v, p, d)) p.seen = g.time.now; else if (p !== this.now || g.time.now - p.seen > .5) continue; score = s; best = p;
     }
     return best;
   }
   fixedUpdate(dt: number): void {
     this.link(); if ((this.watchT -= dt) <= 0) { this.watchT = .1; this.arm(this.choose()); }
-    if (this.now && this.g.input?.pressed('mayhem') && this.g.score.spendMayhem(this.now.info.cost)) this.fire(this.now.info.id, ME);
+    if (this.now && this.g.input?.pressed('mayhem') && this.g.score.spendMayhem(this.now.info.cost)) this.fire(this.now.info.id, ME, this.aim ?? this.crowd(this.now));
     for (const p of this.pieces) p.step(dt);
   }
   postPhysics(): void { for (const p of this.pieces) p.after(); }
@@ -104,7 +114,7 @@ export class SetPieces implements ISetPieces {
   private lookT = 0; private mine: V3 | null = null; /** Still falling. A wrecked driver has nothing to steer, so the camera stays with it until it is down. */ private coming: { id: string; life: number } | null = null;
   private glance(p: SetPiece): void { const v = this.g.vehicles?.player; if (!v) return; const d = Math.hypot(v.pos.x - p.info.pos.x, v.pos.z - p.info.pos.z); if (d < 25 || d > 280 || !this.sees(v, p, d)) return; this.look({ x: p.info.pos.x, y: p.info.pos.y + 14, z: p.info.pos.z }); this.lookT = 2.6; this.coming = { id: p.info.id, life: 5 }; if (d > 45 && !v.wrecked) this.g.fx?.slowmo?.(0.5, 1.3, 0.5); }
   /** Nobody turns their head to look at the wall of a shop. */
-  private sees(v: Vehicle, p: SetPiece, d: number): boolean { const y = p.info.pos.y + 14 - v.pos.y - 2, l = Math.hypot(d, y), a = { x: v.pos.x, y: v.pos.y + 2, z: v.pos.z }, b = { x: (p.info.pos.x - v.pos.x) / l, y: y / l, z: (p.info.pos.z - v.pos.z) / l }, h = this.g.physics?.ray(a, b, l - 12, Layer.WORLD); return !h; }
+  private sees(v: Vehicle, p: SetPiece, d: number): boolean { const a = { x: v.pos.x, y: v.pos.y + 2, z: v.pos.z }; for (const up of [14, 28]) { const y = p.info.pos.y + up - v.pos.y - 2, l = Math.hypot(d, y), b = { x: (p.info.pos.x - v.pos.x) / l, y: y / l, z: (p.info.pos.z - v.pos.z) / l }; if (!this.g.physics?.ray(a, b, l - 12, Layer.WORLD)) return true; } return false; }
   private look(at: V3 | null): void { const c = this.g.camera; if (!c) return; if (at) { this.mine = at; c.focus = at; } else if (this.mine) { if (c.focus === this.mine) c.focus = null; this.mine = null; } }
 }
 export function createSetPieces(g: Game): SetPieces { return new SetPieces(g); }
@@ -120,6 +130,11 @@ function bits(g: Game, name: string, at: THREE.Matrix4[]): THREE.InstancedMesh |
   if (!g.gfx?.scene || !g.assets.has(name)) return null; const src = g.assets.mesh(name).geometry, geo = new THREE.BufferGeometry(); for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]); geo.setIndex(src.index);
   const fx = new Float32Array(at.length * 4); for (let i = 0; i < at.length; i++) fx[i * 4] = 1; geo.setAttribute('iFx', new THREE.InstancedBufferAttribute(fx, 4)); const m = new THREE.InstancedMesh(geo, g.gfx.material('prop', { ifx: true }), at.length); at.forEach((q, i) => m.setMatrixAt(i, q));
   m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(at.length * 3).fill(1), 3); m.computeBoundingSphere(); m.name = name; return m;
+}
+/** A plain block as big as a model, in its middle colour. Lattice lets light through, so the block is a little thinner than what it stands for. */
+function block(src: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!src.boundingBox) src.computeBoundingBox(); const b = src.boundingBox!, w = b.max.x - b.min.x, h = b.max.y - b.min.y, d = b.max.z - b.min.z, long = Math.max(w, h, d), thin = (q: number): number => (q < long * 0.6 ? 0.72 : 1), box = new THREE.BoxGeometry(w * thin(w), h * thin(h), d * thin(d)).translate((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2), n = box.attributes.position.count, C = src.attributes.aCol.array, m = src.attributes.aCol.count, mid = [0, 0, 0]; for (let i = 0; i < m; i++) for (let k = 0; k < 3; k++) mid[k] += C[i * 4 + k] / m;
+  const g = new THREE.BufferGeometry(), fill = (v: number[]): Uint8Array => { const o = new Uint8Array(n * 4); for (let i = 0; i < n; i++) o.set(v, i * 4); return o; }; g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); g.setAttribute('aCol', new THREE.BufferAttribute(fill([...mid, 230]), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(fill([0, 60, 0, 0]), 4)); g.setAttribute('aCol2', new THREE.BufferAttribute(fill([0, 0, 0, 0]), 4)); g.setIndex(box.index); return g;
 }
 const shift = (x: number, y: number, z: number, ry = 0, sy = 1): THREE.Matrix4 => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(1, sy, 1));
 
@@ -185,9 +200,11 @@ class Crane extends SetPiece {
     const stack = (n: number) => Array.from({ length: n }, (_, i) => shift(0, i * SEC, 0)); add(this.lower, 'sp_crane_mast', stack(n1)); add(this.upper, 'sp_crane_mast', stack(n2)); add(this.head, 'sp_crane_top', [shift(0, 0, 0)]); add(this.head, 'sp_crane_cab', [shift(1.95, .1, -.9)]); add(this.jib, 'sp_crane_jib', [shift(0, 0, 0)]); add(this.jib, 'sp_crane_trolley', [shift(0, 0, -this.reach)]); add(this.deck, 'sp_crane_counter', [shift(0, 0, 0)]); add(this.donut, 'sp_crane_block', [shift(0, 0, 0)]); for (const b of this.blocks) add(b, 'sp_crane_ballast', [shift(0, 0, 0)]);
     const base = bits(g, 'sp_crane_base', [shift(this.a.pos.x, this.a.pos.y, this.a.pos.z, this.a.heading)]); if (base) { this.root.add(base); g.gfx.castShadow(base); g.gfx.reflect(base); }
     // while it stands, everything above the foot is one mesh
-    this.rest(); const list: THREE.BufferGeometry[] = [], M = new THREE.Matrix4(), I = new THREE.Matrix4(); for (const t of [this.lower, this.upper, this.head, this.jib, this.deck, ...this.blocks]) for (const m of t.group.children as THREE.InstancedMesh[]) for (let i = 0; i < m.count; i++) { const src = g.assets.mesh(m.name).geometry, c = src.clone(); m.getMatrixAt(i, I); M.compose(TV.set(t.p.x, t.p.y, t.p.z), TQ.set(t.q.x, t.q.y, t.q.z, t.q.w), ONE).multiply(I); c.applyMatrix4(M); list.push(c); }
+    this.rest(); const list: THREE.BufferGeometry[] = [], plain: THREE.BufferGeometry[] = [], M = new THREE.Matrix4(), I = new THREE.Matrix4(); for (const t of [this.lower, this.upper, this.head, this.jib, this.deck, ...this.blocks]) for (const m of t.group.children as THREE.InstancedMesh[]) for (let i = 0; i < m.count; i++) { const src = g.assets.mesh(m.name).geometry, c = src.clone(); m.getMatrixAt(i, I); M.compose(TV.set(t.p.x, t.p.y, t.p.z), TQ.set(t.q.x, t.q.y, t.q.z, t.q.w), ONE).multiply(I); c.applyMatrix4(M); list.push(c); plain.push(block(src).applyMatrix4(M)); }
     const rope = g.assets.mesh('sp_crane_rope').geometry, line = (a: V3, b: V3): void => { const c = rope.clone(); M.copy(this.span(a, b)); c.applyMatrix4(M); list.push(c); }, inPart = (t: Part, x: number, y: number, z: number): V3 => { rotate(Va, t.q, { x, y, z }); return { x: t.p.x + Va.x, y: t.p.y + Va.y, z: t.p.z + Va.z }; }, tip = inPart(this.head, 0, 5.5, 0); line(inPart(this.jib, 0, 1.75, -14), tip); line(inPart(this.jib, 0, 1.75, -30), tip); line(inPart(this.deck, 0, .4, 10), tip);
-    const geo = mergeGeometries(list)!; geo.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array([1, 0, 0, 0]), 4)); const idle = (this.idle = new THREE.InstancedMesh(geo, g.gfx.material('prop', { ifx: true }), 1)); idle.setMatrixAt(0, new THREE.Matrix4()); idle.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3); idle.computeBoundingSphere(); this.root.add(idle); g.gfx.castShadow(idle); g.gfx.reflect(idle);
+    const geo = mergeGeometries(list)!; geo.setAttribute('iFx', new THREE.InstancedBufferAttribute(new Float32Array([1, 0, 0, 0]), 4)); const idle = (this.idle = new THREE.InstancedMesh(geo, g.gfx.material('prop', { ifx: true }), 1)); idle.setMatrixAt(0, new THREE.Matrix4()); idle.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array([1, 1, 1]), 3); idle.computeBoundingSphere(); this.root.add(idle);
+    // its shadow and its picture in wet roads: one block for every part instead of 7000 triangles of lattice, twice
+    const low = (this.low = new THREE.Mesh(mergeGeometries(plain)!, g.gfx.material('prop', { see: true }))); low.name = 'crane-plain'; this.root.add(low); g.gfx.castShadow(low); g.gfx.reflect(low); low.layers.disable(0);
     this.ropes = bits(g, 'sp_crane_rope', [shift(0, 0, 0), shift(0, 0, 0)]); if (this.ropes) { this.ropes.frustumCulled = false; this.ropes.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.root.add(this.ropes); } const hook = bits(g, 'sp_crane_hook', [shift(0, DONUT + .15, 0)]); if (hook) { hook.name = 'hook'; this.donut.group.add(hook); }
     // the pink outline that says "you can set this off"
     const world = (t: Part, m: THREE.Matrix4): THREE.Matrix4 => new THREE.Matrix4().compose(TV.set(t.p.x, t.p.y, t.p.z), TQ.set(t.q.x, t.q.y, t.q.z, t.q.w), ONE).multiply(m), marks: THREE.Matrix4[] = []; for (let s = this.mid - 9; s <= this.mid + 9.5; s += 4.5) { this.toWorld(0, 0, s, Va); marks.push(shift(Va.x, (g.world?.groundY?.(Va.x, Va.z) ?? this.a.pos.y) + .02, Va.z, this.a.heading)); }
@@ -212,7 +229,8 @@ class Crane extends SetPiece {
     this.ang = 0; this.rate = 0; this.yaw = this.yaw0; this.loose = this.down = this.donutDown = false; this.rig(); const x = Math.sin(-this.yaw0) * this.reach, s = Math.cos(this.yaw0) * this.reach; this.toWorld(x, 12.5, s, this.donut.p); quatFromHeading(Qb, Math.PI / 2); qMul(this.donut.q, this.frame, Qb); this.quiet = false; for (const t of this.parts) t.keep();
   }
   protected onRestore(): void { for (const t of this.parts) { t.enable(false); if (t.moving) t.solid(false); } this.rest(); this.hits.clear(); this.show(false); this.glow(1); }
-  private show(fired: boolean): void { if (this.idle) this.idle.visible = !fired; if (this.ropes) this.ropes.visible = !fired; for (const t of this.parts) t.group.visible = fired || t === this.donut; const h = this.donut.group.getObjectByName('hook'); if (h) h.visible = !fired; }
+  /** Stand-in of the standing crane for shadow map and mirror. */ private low: THREE.Mesh | null = null;
+  private show(fired: boolean): void { if (this.idle) this.idle.visible = !fired; if (this.low) this.low.visible = !fired; if (this.ropes) this.ropes.visible = !fired; for (const t of this.parts) t.group.visible = fired || t === this.donut; const h = this.donut.group.getObjectByName('hook'); if (h) h.visible = !fired; }
   private glow(k: number): void { for (const m of this.lamps) { const f = m.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; for (let i = 0; i < f.count; i++) f.setX(i, k); f.needsUpdate = true; } }
 
   protected onWarn(): void {

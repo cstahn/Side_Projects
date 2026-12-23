@@ -8,7 +8,7 @@ import type { ActorId, V3, Vehicle } from '../../core/types';
 import { Layer, type ColliderRef, type Contact } from '../../core/contracts';
 import { clamp } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { floorAt, heft, isHero, isPlayer, shove, spin, unhitch, wallNear, type Ctx, type EndReason } from '../kit';
+import { finishOff, floorAt, heft, isHero, isPlayer, shove, spin, unhitch, wallNear, type Ctx, type EndReason } from '../kit';
 import { LINKS, pose } from '../art';
 import { Base } from './base';
 
@@ -24,9 +24,9 @@ export class BallAndPain extends Base {
     super(c, v); const { g } = c, ph = g.physics, R = ph.R, s = v.mods.scale; this.left = POWER.ballpain.seconds;
     this.anchor = { x: 0, y: 0.55 + v.def.half.y * 0.5, z: v.def.half.z + 0.05 }; const back = wallNear(g, v.pos, 1, -v.fwd.x, -v.fwd.z, v.def.half.z * s + T.r * 2 + 1) ? 0 : v.def.half.z * s + T.r + 0.8, px = v.pos.x - v.fwd.x * back, pz = v.pos.z - v.fwd.z * back, py = back ? Math.max(v.pos.y, floorAt(g, px, pz, v.pos.y)) + T.r + 0.15 : v.pos.y + v.def.half.y * 2.4 * s + T.r; // backed against a wall: it starts on the roof
     this.body = ph.world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(px, py, pz).setLinvel(v.vel.x, Math.max(0, v.vel.y), v.vel.z).setLinearDamping(0.035).setAngularDamping(0.25).setCcdEnabled(true).setCanSleep(false));
-    this.collider = ph.world.createCollider(R.ColliderDesc.ball(T.r).setMass(T.mass).setFriction(0.25).setRestitution(0.25).setCollisionGroups(ph.groups(Layer.DEBRIS, Layer.WORLD | Layer.VEHICLE | Layer.SETPIECE)).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), this.body);
+    this.collider = ph.world.createCollider(R.ColliderDesc.ball(T.r).setMass(isPlayer(v.id) ? T.mass * 0.08 : T.mass).setFriction(0.25).setRestitution(0.25).setCollisionGroups(ph.groups(Layer.DEBRIS, Layer.WORLD | Layer.VEHICLE | Layer.SETPIECE)).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), this.body);
     this.ref = { kind: 'debris', index: -1, instigator: v.id, until: Infinity }; ph.tag(this.collider, this.ref); c.art.balls.add(this.body.handle);
-    this.joint = ph.world.createImpulseJoint(R.JointData.rope(T.rope, { x: this.anchor.x, y: this.anchor.y, z: this.anchor.z }, { x: 0, y: 0, z: 0 }), v.body, this.body, true); this.joint.setContactsEnabled(true);
+    this.joint = ph.world.createImpulseJoint(R.JointData.rope(T.rope, { x: this.anchor.x, y: this.anchor.y, z: this.anchor.z }, { x: 0, y: 0, z: 0 }), v.body, this.body, true); this.joint.setContactsEnabled(!isPlayer(v.id)); // the player's own ball passes through the player's car
     this.now.set(px, py, pz); this.was.copy(this.now); Object.assign(this.home, v.pos); this.mesh = c.art.take('ball'); this.chain = c.art.take('chain') as THREE.InstancedMesh; g.audio.play('ball_hit', { pos: v.pos, vol: 0.5, rate: 0.8 }); c.wide(v, true);
   }
   get attached(): boolean { return this.joint !== null; }
@@ -38,12 +38,19 @@ export class BallAndPain extends Base {
       this.left = Math.max(0, POWER.ballpain.seconds - this.t); if (this.left <= 0) { this.letGo(); return; }
       // the owner was put down somewhere else: the ball comes along
       if (Math.hypot(v.pos.x - this.home.x, v.pos.y - this.home.y, v.pos.z - this.home.z) > 12 + v.speed * dt * 3) { const k = v.def.half.z + T.r + 1.5; b.setTranslation({ x: v.pos.x - v.fwd.x * k, y: v.pos.y + T.r + 0.3, z: v.pos.z - v.fwd.z * k }, true); b.setLinvel(v.vel, true); this.now.set(v.pos.x - v.fwd.x * k, v.pos.y + T.r + 0.3, v.pos.z - v.fwd.z * k); this.was.copy(this.now); } Object.assign(this.home, v.pos);
-      if (this.joint && v.speed > T.snap) this.testChain(p);
+      if (this.joint && v.speed > T.snap) this.testChain(p); if (isPlayer(v.id) && this.joint) this.follow(p, dt);
       // brake check: it keeps rolling, you do not
-      const rx = p.x - v.pos.x, rz = p.z - v.pos.z, s = v.mods.scale, close = (this.vel.x - v.vel.x) * v.fwd.x + (this.vel.z - v.vel.z) * v.fwd.z; if (this.t > 0.6 && close > T.own && this.t - (this.last.get(v.id) ?? -9) > 0.6 && Math.abs(rx * v.right.x + rz * v.right.z) < v.def.half.x * s + 0.4 && -(rx * v.fwd.x + rz * v.fwd.z) < v.def.half.z * s + T.r + 0.3) this.strike(v, { x: p.x + v.fwd.x * T.r, y: p.y, z: p.z + v.fwd.z * T.r }, v.fwd.x, v.fwd.z, close);
+      const rx = p.x - v.pos.x, rz = p.z - v.pos.z, s = v.mods.scale, close = (this.vel.x - v.vel.x) * v.fwd.x + (this.vel.z - v.vel.z) * v.fwd.z; if (!isPlayer(v.id) && this.t > 0.6 && close > T.own && this.t - (this.last.get(v.id) ?? -9) > 0.6 && Math.abs(rx * v.right.x + rz * v.right.z) < v.def.half.x * s + 0.4 && -(rx * v.fwd.x + rz * v.fwd.z) < v.def.half.z * s + T.r + 0.3) this.strike(v, { x: p.x + v.fwd.x * T.r, y: p.y, z: p.z + v.fwd.z * T.r }, v.fwd.x, v.fwd.z, close);
     } else { this.left = 0; if ((this.freeT += dt) > T.loose || p.y < v.pos.y - 60) this.over = 'done'; }
     if (this.speed > 5 && this.tick % 2 === 1) g.props.smashInRadius({ x: p.x + this.vel.x * dt * 2, y: p.y, z: p.z + this.vel.z * dt * 2 }, T.r + 0.55, 8 + this.speed * 0.5, this.ownerId);
   }
+  /** It is a present, not an anchor: the ball never pulls the player back or round. When the chain is taut it is the ball that gets the speed, and one that hangs behind a corner jumps after the car. */
+  private follow(p: V3, dt: number): void {
+    const v = this.owner, a = this.anchorNow(this.an), dx = p.x - a.x, dz = p.z - a.z, l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, reach = T.rope * v.mods.scale; if (l < reach * 0.8) { this.slack = 0; return; }
+    const out = (this.vel.x - v.vel.x) * nx + (this.vel.z - v.vel.z) * nz; if (out > -1) { const k = Math.min(1, 14 * dt), add = (-1 - out) * k - Math.max(0, out); this.body.setLinvel({ x: this.vel.x + nx * add, y: this.vel.y, z: this.vel.z + nz * add }, true); }
+    this.slack = l > reach * 1.15 ? this.slack + dt : 0; if (this.slack > 0.25) { this.slack = 0; const k = v.def.half.z + T.r + 1.5; this.body.setTranslation({ x: v.pos.x - v.fwd.x * k, y: v.pos.y + T.r + 0.3, z: v.pos.z - v.fwd.z * k }, true); this.body.setLinvel(v.vel, true); }
+  }
+  private slack = 0;
   /** Does anything solid stand between the car and the ball? Buildings: a thin ray. Props: a fat one, because a pole passes by between two steps. */
   private testChain(p: V3): void {
     const { g } = this.c, ph = g.physics, a = this.anchorNow(this.an), d = this.dir; d.x = p.x - a.x; d.y = p.y - a.y; d.z = p.z - a.z; const l = Math.hypot(d.x, d.y, d.z); if (l < T.r + 1.4) return; d.x /= l; d.y /= l; d.z /= l;
@@ -67,7 +74,7 @@ export class BallAndPain extends Base {
     g.fx.burst('sparks', at, { power: 2, count: 36 }); g.audio.play('ball_hit', { pos: at, vol: clamp(s / 18, 0.5, 1) }); this.c.art.flash.star(at, 3, 0xffc21a, 0.8); g.fx.shake(0.4, at);
     unhitch(g, v, own ? 0 : this.ownerId); shove(g, v, x * dv, (own ? 3 : hero ? 4 : 7) * h, z * dv, own ? 0 : this.ownerId); g.vehicles.damage(v, at, { x, y: 0.1, z }, f); const r = g.rng.range(-1, 1); spin(v, z * 2.5 * h, r * 3.5 * h, -x * 2.5 * h); v.stun = Math.max(v.stun, hero ? 0.6 : 0.5);
     if (own) { this.c.say(v, 'OWN GOAL', 'Never brake-check a wrecking ball', 'bad'); if (s > 27 * v.def.handling.armour) g.vehicles.wreck(v, 0, 'powerup', f); return; }
-    if (!v.wrecked && (hero ? s > 21 * v.def.handling.armour || v.health < 0.18 : s > T.strike * Math.max(0.8, v.def.handling.armour))) g.vehicles.wreck(v, this.ownerId, 'powerup', f);
+    if (!v.wrecked && (hero ? s > 21 * v.def.handling.armour || v.health < 0.18 : s > T.strike * Math.max(0.8, v.def.handling.armour))) finishOff(g, v, this.ownerId, f);
     this.hits++; if (isPlayer(this.ownerId)) g.fx.slowmo(0.45, 0.12); this.c.pay(this.ownerId, this.hits > 1 ? `WRECKING BALL x${this.hits}` : 'WRECKING BALL', 160 + 25 * Math.min(10, this.hits), at);
   }
   post(): void { this.was.copy(this.now); this.rw.copy(this.rn); const p = this.body.translation(), r = this.body.rotation(); this.now.set(p.x, p.y, p.z); this.rn.set(r.x, r.y, r.z, r.w); }

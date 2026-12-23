@@ -24,7 +24,7 @@ const M4 = (x: number, y: number, z: number, q: Q4 = quat(), sx = 1, sy = 1, sz 
 /** Pack mesh at fixed places inside its parent. Returns null without a renderer. */
 function bits(g: Game, name: string, at: THREE.Matrix4[], cast = true): THREE.InstancedMesh | null {
   if (!g.gfx?.scene || !g.assets.has(name) || !at.length) return null; const src = g.assets.mesh(name).geometry, geo = new THREE.BufferGeometry(); for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]); geo.setIndex(src.index);
-  const m = new THREE.InstancedMesh(geo, g.gfx.material('prop'), at.length); at.forEach((q, i) => m.setMatrixAt(i, q)); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(at.length * 3).fill(1), 3); m.computeBoundingSphere(); m.name = name; if (cast) { g.gfx.castShadow(m); g.gfx.reflect(m); } return m;
+  const m = new THREE.InstancedMesh(geo, g.gfx.material('prop', { see: true }), at.length); at.forEach((q, i) => m.setMatrixAt(i, q)); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(at.length * 3).fill(1), 3); m.computeBoundingSphere(); m.name = name; if (cast) { g.gfx.castShadow(m); g.gfx.reflect(m); } return m;
 }
 /** Pink tubes that say "you can set this off". One draw call, brightness through iFx.x. */
 function outline(g: Game, lines: [V3, V3][], w: number, rgb: readonly [number, number, number] = [255, 46, 154], glow = 235): THREE.InstancedMesh | null {

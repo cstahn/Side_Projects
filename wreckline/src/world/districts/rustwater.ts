@@ -14,6 +14,7 @@ import { BILLBOARDS, FUSES, rustwaterData } from './rustwater-data';
 import { buildGround, RW, type Own } from './rustwater-ground';
 import { Look, Pics, Screen, type AtlasRect } from './looks';
 import { boxShip, freighter, market, maze, quayside, railYard, rowsOfBoxes, stsLamps, warehouses } from './rustwater-port';
+import { quayLife } from './rustwater-quay';
 import { breakers, bridgeFrame, depot, dryDockYard, flareStack, harbour, saltWorks } from './rustwater-south';
 import { calm } from './rustwater-light';
 import { streetside } from './rustwater-street';
@@ -36,7 +37,7 @@ export const rustwater: DistrictModule = {
   build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
     const kit = new Kit(b, r); for (const [x, z, w, d] of CLEAR) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2)); for (const p of bays) b.clearZone(p);
     const lamps = b.lamps.length, own = buildGround(b, g, r);
-    maze(b, kit, r); warehouses(b, kit, r); railYard(b, r); market(b, kit); freighter(b, kit); boxShip(b, kit); quayside(b, r); rowsOfBoxes(b);
+    maze(b, kit, r); warehouses(b, kit, r); railYard(b, r); market(b, kit); freighter(b, kit); boxShip(b, kit); quayside(b, r); rowsOfBoxes(b); quayLife(b);
     bridgeFrame(b, kit); dryDockYard(b, kit, r); breakers(b, kit, r); depot(b, kit); saltWorks(b, kit, r); harbour(b, kit, r); flareStack(b); overhead(b, kit, own); { const q = streetside(b, kit, own, g, r); if (q.skipped.length) console.warn(`rustwater: no room for ${q.skipped.join('; ')}`); } kerbside(b, own, r);
     for (const [x, z] of FUSES) for (const k of [-0.45, 0.45]) put(b, 'barrel', x + k * 0.3, z + k);
     for (const c of BILLBOARDS) put(b, 'billboard_small', c.pos.x, c.pos.z, c.heading ?? 0, { y: c.pos.y }); line(b, 'fence_chain', -712.5, -131, -712.5, -125, 3.1, Math.PI / 2); line(b, 'fence_chain', -598, 638.4, -586, 638.4, 3.1, Math.PI);

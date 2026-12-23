@@ -22,6 +22,8 @@ Read after AGENT-GUIDE: `docs/ART-BIBLE-v0.2.md`, `docs/RACE-AND-CRASH-v0.2.md`,
   - The light map has one layer: a lamp under a bridge also lights the road on top of it.
 - `node tools/bake-map.mjs` packs the map into `public/assets/map.bin` for the release build (npm run build does it). In development the map is built live; add `?baked` to the address to try the packed one.
 - After changes run `tests/city.test.ts`: it builds the whole island and looks for walls in lanes, missing floors, blocked slip roads and props in the way.
+- Nothing thin and solid beside a track, on a beach or in a court: poles are props (`oldlamp`, `stringpole`) and snap. Tested in district-wilds.
+- No bare backs: whoever leaves the road sees them. `murals.ts` paints a wall for 10 to 60 triangles, `glasshouse-lots.ts` shows how (paint, arrow, lane, ramp, bays), and every court needs a way out that a car can take at speed.
 - A shop front of your own gets a window that breaks with one line inside its frame: `b.pane(left, right, top, picture 0..3, colour)`. `kit.shops()` and `kit.lobby()` do it by themselves. Run `node tools/bake-map.mjs` afterwards.
 - Names on signs: original and funny, clean for 9+. No alcohol, gambling, drugs, real brands or places.
 
@@ -29,6 +31,9 @@ Read after AGENT-GUIDE: `docs/ART-BIBLE-v0.2.md`, `docs/RACE-AND-CRASH-v0.2.md`,
 - `wilds-road.ts` has the lines, `wilds.ts` what stands on them (metres along the track, metres to its right), `wilds-data.ts` the gate, billboard and jump of each. `tests/district-wilds.test.ts` drives every track four times with the real car.
 - Something to do every 50 m at most and a lamp every 45 m at most (both tested). Mounds and ramps go right across the way and work from both ends: a one-way kicker is a wall for everybody who comes back.
 - Keep ramps on stretches that turn less than about 25 degrees in 44 m, with nothing breakable within 14 m of the middle. Explosive barrels stand alone, 1.6 m beside the way and 12 m from anything that throws bits; on the driving line they turn the car over.
+- The land is blended where two materials meet (LAND in `src/render/midnight.ts`): the border runs softly along the cells you painted, about 2 m wide. Where open ground starts right at asphalt, lay a kerb stone or a strip of slabs over it (`edging()` in `glasshouse-ground.ts`). `tests/road-edge.test.ts` finds land that stands above a road.
+- Backs of boards and signs: `Look.boardBack` or planks, never black. Meshes of your own that stand beside roads: `gfx.material('prop', { see: true })`, or they stay solid in front of the player's car.
+- `src/world/meadows.ts` fills open country by itself after all districts are built: nothing to do, but use `b.clearZone()` for a run-up that has to stay empty.
 - `b.at(0, y, 0, 0, ...)` files everything inside it under the chunk at 0,0, which is then drawn downtown. Call `b.chunkAt(x, z)` first.
 
 ## How to look at it

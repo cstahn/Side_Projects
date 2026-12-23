@@ -1,4 +1,5 @@
 /** What the Write-Off offers the rules: crash site, races, finds and named places. Positions are measured along the legs, so they follow the road if it moves. */
+import { secretPlaces, SECRETS } from './secrets-data';
 import type { At, AtDir, DistrictData } from './data';
 import { LEGS, legLines } from './ring-road';
 import { spot, type Spot } from './ring-kit';
@@ -52,8 +53,8 @@ export const ringData: DistrictData = {
       checkpoints: [{ ...at('ring-south', 0.5), name: 'Southbank Flyover', radius: 16 }, { ...at('ring-hillcut', 0.4), name: 'Hillcut Tunnel', radius: 16 }, { ...at('ring-eastbank', 0.4), name: 'Eastbank', radius: 16 }, { ...at('ring-north', 0.55), name: 'North Viaduct', radius: 16 }, { ...at('ring-toll', 0.5), name: 'Tollgate', radius: 16 }, { ...at(R, 300), name: 'Rush Hour Mile', radius: 20 }],
       rivals: 6, traffic: 1, pursuit: 2, hour: 1.5, weather: 'drizzle', later: { at: 60, weather: 'rain' }, level: 6 },
   ],
-  collectibles: [],
-  landmarks: [
+  collectibles: [...SECRETS.ring],
+  landmarks: [...secretPlaces('ring'),
     { id: 'tollgate', name: 'The Tollgate', at: at('ring-toll', 0.5) }, { id: 'north-viaduct', name: 'North Viaduct', at: at('ring-north', 0.5) }, { id: 'skyline-viaduct', name: 'Skyline Viaduct', at: at('ring-skyline', 0.5) },
     { id: 'hillcut', name: 'Hillcut Tunnel', at: at('ring-hillcut', 0.36) }, { id: 'southbank', name: 'Southbank Flyover', at: at('ring-south', 0.5) }, { id: 'rush-hour-mile', name: 'Rush Hour Mile', at: at(R, 0.5) },
   ],

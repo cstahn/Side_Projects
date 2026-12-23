@@ -1,4 +1,4 @@
-"""Original soundtrack. Four tracks, each rendered as four stems (drums, bass, chords, lead) that loop on the sample.
+"""Original soundtrack. Four tracks, each rendered as four stems (drums, bass, chords, lead) that loop on the sample, and a daytime set of chords for free roam.
 Everything is written into circular buffers: notes, delays and reverb tails that run past the end come back in at the start.
 Tempos are chosen so that 16 bars are a whole number of samples at both 44.1 and 48 kHz."""
 import numpy as np
@@ -299,6 +299,29 @@ def roam():
     lead = cverb(cdelay(lead + pl * .55, s.beat * .75, .5, .42, (400, 2800)), .22, **FX); lead = cfx(lead, lambda y: hp(y, 200, 2))
     return s, dict(drums=drums, bass=bass, chords=chords, lead=lead), dict(drums=-17.0, bass=-19.0, chords=-19.0, lead=-21.0), cr
 
+# ================================================================== ROAM BY DAY: the same drums and bass as "Sodium Drive", windows down: guitar chops, brass, tambourine, a glass-bright electric piano
+def day():
+    s = Song(9216, swing=.17, seed=21); K = kit(2, 1.0); r = rng(72); prog = [45, 45, 41, 43, 45, 45, 38, 40]
+    V = {45: (64, 67, 72, 76), 41: (64, 69, 72, 76), 43: (62, 67, 71, 76), 38: (65, 69, 72, 76), 40: (62, 68, 71, 76)}                                  # high and open: the same roots sound like C major up here
+    e = s.buf(); gtr = s.buf(); br = s.buf(); pc = s.buf(); bell = s.buf()
+    def clean(ms, dur, seed): return st(guitar(ms, dur, True, seed, gain=1.1), lambda y: hp(peak(y, 3000, 5, .8), 260, 1))
+    for i, rt in enumerate(prog):
+        b = i * 2; ch = V[rt]
+        for bb, a, l, v in ((0, 0, 3, .95), (0, 6, 1.5, .7), (0, 10, 4, .85), (1, 0, 1.5, .8), (1, 3, 1.5, .65), (1, 7, 2, .85), (1, 12, 3, .75)):
+            for j, m in enumerate(ch): cput(e, rhodes(m, s.sec(l), min(1, v * 1.1)), s.at(b + bb, a) + n(.004 * j), .30, -.3 + .2 * j)
+        for bb in (0, 1):                                                            # sixteenth-note guitar, accents off the beat
+            for a, v in ((2, .9), (3, .45), (5, .5), (6, .95), (8, .4), (10, .9), (11, .5), (13, .55), (14, 1.0)): cput(gtr, clean(ch[1:], s.sec(.8 if v < .8 else 1.3), i * 40 + bb * 16 + a), s.at(b + bb, a), .42 * v, .45)
+        horns = ((0, 0, 1.2, 1.0), (0, 3, 1.0, .8), (0, 6, 3.4, .95)) if i % 2 == 0 else ((0, 4, 1.0, .8), (0, 7, 1.0, .85), (0, 10, 2.0, .9), (1, 10, 1.0, .8), (1, 12, 1.0, .85), (1, 14, 1.6, 1.0))
+        for bb, a, l, v in horns: cput(br, supersaw([m for m in ch[1:]] + [ch[3] - 12], s.sec(l), 5200 * v, 1500, .10, .012, .5, .8, .05, (-7, 0, 6)), s.at(b + bb, a), .50 * v, -.15)
+        for q in range(16):
+            if q in (0, 3, 6, 9, 11, 14): m = ch[(q * 5 + i) % 4] + 12; ln = n(.5); t = np.arange(ln) / SR; cput(bell, np.sin(TAU * hz(m) * t + 1.4 * np.exp(-t / .06) * np.sin(TAU * hz(m) * 3 * t)) * ad(ln, .001, .16) * rel(ln, .03), s.at(b + 1, q), .16, .6 * (-1) ** q)
+    cl = lambda: sum(np.r_[np.zeros(n(d)), bp(noise(n(.12), r), 900, 4200, 1) * exp_env(n(.12), .022 if d == .022 else .006), np.zeros(n(.03 - d))] for d in (0, .011, .022))
+    for b in range(16):
+        for a, v in ((4, .9), (12, 1.0)): cput(pc, norm(cl(), .9), s.at(b, a), .30 * v, .15)
+        for a in range(0, 16): v = (.35, .2, .8, .25)[a % 4]; ln = n(.07); cput(pc, sum(reson(noise(ln, r), f, 18) for f in (5200, 7100, 9400)) * exp_env(ln, .016) * 1.6, s.at(b, a), .30 * v, -.4)
+    br = cdelay(br, s.beat * .75, .25, .16, (500, 5000)); bell = cdelay(bell, s.beat * .75, .5, .5, (600, 6000)); s.kicks = [s.at(b, a) for b in range(16) for a in (0, 9)]; duck = s.duck(.28, .02, .12)
+    chords = cverb((e + gtr * .85 + br * .72 + bell * .8 + pc * .8) * duck, .12, sec=1.1, bright=9000, dark=3500); return s, dict(chords=cfx(chords, lambda y: hp(y, 150, 2))), dict(chords=-18.0)
+
 # ================================================================== ARENA: "Overkill Radio", D minor, 132, big beat with a loud guitar
 def arena():
     s = Song(8727, swing=.10, seed=31); K = kit(5, .92); d = s.buf(); r = rng(32)
@@ -371,7 +394,7 @@ def menu():
     return s, dict(drums=drums, bass=bass, chords=chords, lead=lead), dict(drums=-18.5, bass=-19.5, chords=-19.0, lead=-21.5), cr
 
 def render(name):
-    o = dict(race=race, roam=roam, arena=arena, menu=menu)[name](); s, stems, lv = o[:3]; out = {}
+    o = dict(race=race, roam=roam, arena=arena, menu=menu, day=day)[name](); s, stems, lv = o[:3]; out = {}
     for k, x in stems.items():
         if name in ('menu', 'roam') and k in ('chords', 'lead'): x = cfx(x, lambda y: shelf(peak(y, 1900, 3.0, .7), 1300, 3.5))      # these two are dark by nature; small speakers need the upper middle
         x = fit(x, lv[k])
@@ -381,6 +404,6 @@ def render(name):
 if __name__ == '__main__':
     import sys, time, os, pathlib
     W = pathlib.Path(os.environ.get('WL_AUDIO_WORK', '/tmp/wreckline-audio-work')) / 'music'
-    for nm in (sys.argv[1:] or ['menu', 'roam', 'race', 'arena']):
+    for nm in (sys.argv[1:] or ['menu', 'roam', 'race', 'arena', 'day']):
         t0 = time.time(); s, st_ = render(nm); print(nm, round(s.bpm, 3), 'bpm', s.L / SR, 's', round(time.time() - t0, 1), 's to render')
         for k, x in st_.items(): save(W / f'{nm}_{k}.wav', x)

@@ -31,6 +31,10 @@ describe('the wild tracks', () => {
     }
   });
   test('nothing of the districts stands on them, no pines', () => { const bad: string[] = []; for (const w of WILDS) for (const q of m.b.models) if (near(w.pts, q.x, q.z).d < w.hw + 1.5) bad.push(`${w.id} ${q.name} ${q.x.toFixed(0)},${q.z.toFixed(0)}`); for (const w of WILDS) for (const p of m.b.props) if (p.type.startsWith('pine_') && near(w.pts, p.x, p.z).d < w.hw + 1.5) bad.push(`${w.id} pine ${p.x.toFixed(0)},${p.z.toFixed(0)}`); expect(bad).toEqual([]); });
+  test('nothing thin and solid stands beside a track or on the beach: poles are props, and they snap', () => {
+    const bad: string[] = []; for (const c of m.b.colliderDefs) { if (c.t !== 'box' || Math.max(c.hx, c.hz) > 0.36 || c.hy < 0.5) continue; const y = m.b.groundY(c.x, c.z); if (c.y - c.hy - y > 1.6 || c.y + c.hy - y < 0.6) continue; const on = WILDS.find((w) => near(w.pts, c.x, c.z).d < w.hw + 9); if (on || (c.z > 782 && c.x > -340 && c.x < 700 && y < 3.4)) bad.push(`${on?.id ?? 'beach'} ${c.x.toFixed(0)},${c.z.toFixed(0)} ${c.hx.toFixed(2)}`); }
+    expect(bad).toEqual([]); const poles = m.b.props.filter((p) => p.type === 'stringpole'); for (const w of WILDS) expect(poles.filter((p) => near(w.pts, p.x, p.z).d < 12).length, w.id).toBeGreaterThan(5);
+  });
   test('every track has its finds', () => { for (const w of WILDS) for (const k of ['gate', 'billboard', 'jump']) { const l = wildsData.collectibles.filter((c) => c.kind === k && c.id.endsWith('-' + w.id.slice(5))); expect(l.length, `${w.id} ${k}`).toBe(1); if (k === 'billboard') expect(m.b.props.some((p) => p.type === 'billboard_small' && Math.hypot(p.x - l[0].pos.x, p.z - l[0].pos.z) < 3), l[0].id).toBe(true); } });
   test('you can turn off the road into every track, at both ends', async () => {
     await initRapier(); const ph = new Physics(new Events()); m.terrain.colliders(ph); m.b.colliders(ph); ph.step(1 / 60); const bad: string[] = [];

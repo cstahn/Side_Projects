@@ -4,6 +4,7 @@ import { steerCurve } from '../src/ui/hud/touch';
 import { screenRoll } from '../src/ui/hud/tilt';
 import { capacitorHaptics } from '../src/core/haptics';
 import { clock, commas, ordinal, short } from '../src/ui/dom';
+import { step } from '../src/ui/hud/arrow';
 
 // ------------------------------------------------------------------ colour blindness: Machado et al. 2009, full strength, linear RGB
 type V = [number, number, number];
@@ -105,5 +106,16 @@ describe('taps after a screen change', () => {
   it('count at once for a tap somewhere else: it cannot be the second half of the last one', () => {
     const t = new Taps(); t.press(4900, 100, 100); t.opened(5000, true); t.press(5060, 104, 98); expect(t.counts).toBe(false); t.press(5120, 600, 300); expect(t.counts).toBe(true);
     const r = new Taps(); r.press(3000, 700, 330); r.opened(5000, true); r.press(5080, 700, 330); expect(r.counts).toBe(true);   // nobody was hammering
+  });
+});
+
+describe('the sign before a corner', () => {
+  /** Drives at a corner, braking or not, and tells how long each step stood there. */
+  const drive = (v: number, brakes: number, vc = 24) => { let d = 320, on = false; const t = [0, 0, 0], dt = 1 / 60, order: number[] = []; while (d > 0) { const s = step(d, v, vc, on); on = s === 1; if (order[order.length - 1] !== s) order.push(s); t[s] += dt; d -= v * dt; if (on) v = Math.max(vc, v - brakes * dt); } return { t, order }; };
+  it('shows every step for 0.7 seconds or more at 40, 55 and 70 m/s, braking or not, and does not blink', () => {
+    for (const v of [40, 55, 70]) for (const b of [0, 12, 18]) { const { t, order } = drive(v, b); expect(['0,1,2', '0,1,0,2'], `${v} ${b}`).toContain(order.join()); for (const k of t) expect(k, `${v} ${b} ${t.map((q) => q.toFixed(2))}`).toBeGreaterThanOrEqual(0.7); }
+  });
+  it('never flashes BRAKE for a moment, at any speed', () => {
+    for (let v = 10; v < 90; v += 0.5) for (const b of [0, 6, 18]) for (const vc of [18, 24, 34]) { const { t } = drive(v, b, vc); if (t[1] > 0) expect(t[1], `${v} ${b} ${vc}`).toBeGreaterThan(0.24); if (v <= 26) expect(t[1]).toBe(0); }
   });
 });

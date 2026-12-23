@@ -1,4 +1,5 @@
 /** REDROCK, plain data: three crash sites, four races, thirteen things to find on wheels, ten billboards, places with names. */
+import { secretPlaces, SECRETS } from './secrets-data';
 import { at, arc } from './redrock-land';
 import type { Collectible, CrashSite, DistrictData, Landmark, RaceDef } from './data';
 import { ARROYO, BOWL, HAUL, MINE } from './redrock-roads';
@@ -136,6 +137,6 @@ const landmarks: Landmark[] = [
   { id: 'rr-drop', name: 'Scenic Drop', at: { x: 232, z: -744.8 } }, { id: 'rr-quarry', name: 'Quarry Gate', at: { x: 434, z: -527 } }, { id: 'rr-top', name: 'Top of the Quarry', at: { x: 700, z: -590 } }, { id: 'rr-west', name: 'West Gate', at: { x: -690, z: -495 } }, { id: 'rr-spanner', name: 'The Giant Spanner', at: { x: 409, z: -564 } },
   { id: 'rr-bowl', name: 'The Bowl', at: { x: BOWL.x, z: BOWL.z }, secret: true }, { id: 'rr-mine', name: 'Nobody\'s Business Mine', at: { x: at(MINE, 180).x, z: at(MINE, 180).z, y: at(MINE, 180).y }, secret: true }, { id: 'rr-river', name: 'The Dry River', at: { x: -201, z: -568 }, secret: true },
 ];
-export const redrockData: DistrictData = { sites: [checkoutTime, offTheRails, gravelBusiness], races, collectibles, landmarks };
+export const redrockData: DistrictData = { sites: [checkoutTime, offTheRails, gravelBusiness], races, collectibles: [...collectibles, ...SECRETS.redrock], landmarks: [...landmarks, ...secretPlaces('redrock')] };
 /** Called at the end of the build: puts every found-thing on the ground it stands on. */
 export function settleData(groundY: (x: number, z: number) => number): void { for (const c of collectibles) if (!Number.isFinite(c.pos.y)) c.pos.y = groundY(c.pos.x, c.pos.z); void arc; }

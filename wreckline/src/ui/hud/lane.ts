@@ -29,6 +29,9 @@ export class Lane {
     if (!t) { if (this.capOn) { this.capOn = false; this.stop(); } return; }
     this.capOn = true; this.left = 1e6; this.show({ a: 'SAFETY OFFICER', b: t, cls: 'talk', ms: 0, officer: true, born: 0 });
   }
+  /** A side job on offer: stays while the offer stands. '' = none. */
+  offer(a: string, b: string): void { const k = a + b; if (k === this.offered) return; this.offered = k; if (this.capOn) return; if (!k) { if (this.job) { this.job = false; this.stop(); } return; } this.job = true; this.hint(null); /* the offer is the news now */ this.left = 1e6; this.show({ a, b, cls: 'goal', ms: 0, born: 0 }); }
+  private offered = ''; private job = false;
   private show(m: Msg): void {
     for (const x of this.box.getAnimations?.() ?? []) x.cancel();
     this.box.className = `say t-${m.cls}${m.officer ? ' officer' : ''}${m.ms ? '' : ' stay'}${m.b ? '' : ' solo'}`; this.a.set(m.a); this.b.set(m.b); this.fit(); const c = m.color ?? ''; if (c !== this.color) { this.color = c; this.box.style.setProperty('--who', c || 'rgb(var(--heat))'); }
@@ -38,7 +41,7 @@ export class Lane {
   /** Two lines at most: longer sentences get smaller type, one step at a time. Reads the layout once per message. */
   private fit(): void { const t = this.box.querySelector<HTMLElement>('.say-t span')!, B = this.box.classList; for (const c of ['s1', 's2']) { const line = parseFloat(getComputedStyle(t).lineHeight) || 16; if (t.offsetHeight < line * 2.5) return; B.add(c); } }
   private stop(): void { this.left = 0; this.box.classList.remove('stay'); for (const x of this.box.getAnimations?.() ?? []) x.cancel(); }
-  reset(): void { this.q.length = 0; this.cap = ''; this.capOn = false; this.stop(); this.hint(null); }
+  reset(): void { this.offered = ''; this.job = false; this.q.length = 0; this.cap = ''; this.capOn = false; this.stop(); this.hint(null); }
   update(dt: number): void {
     if (this.left > 0 && !this.capOn && (this.left -= dt) <= 0) this.stop();
     if (this.left > 0 || this.capOn || this.hintOn.on || !this.q.length) return;

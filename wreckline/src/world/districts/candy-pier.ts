@@ -7,9 +7,10 @@ import type { V3 } from '../../core/types';
 import { mat, rect, withMat, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph } from '../lanes';
 import { along, lengthOf, stripe } from '../roads';
+import '../propdefs-more';
 import { line, put } from './furniture';
 import type { Kit } from './kit';
-import { bulbs, Candy, Look, Neo, Neon, pierLamp, Sweet } from './candy-build';
+import { bulbs, Candy, Look, Neo, Neon, pierLamp, Sweet, wedge } from './candy-build';
 import { beachY, DECK, FORECOURT, PIER, PLANK, PLANK_W, SEA_FRONT, WALL_Z, WHEEL } from './candy-plan';
 import { floor } from './candy-ground';
 
@@ -61,7 +62,7 @@ export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   const rail = (ax: number, az: number, cx: number, cz: number) => {
     const L = Math.hypot(cx - ax, cz - az), n = Math.max(1, Math.round(L / 24)), h = Math.atan2(-(cx - ax), -(cz - az)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, l = L / n; b.at(ax + (cx - ax) * t, pierY(az + (cz - az) * t), az + (cz - az) * t, h, () => { for (const y of [0.55, 1.1]) b.beam(0, y, -l / 2, 0, y, l / 2, y > 1 ? 0.14 : 0.09, Sweet.white); b.det(() => { for (let z = -l / 2 + 1; z < l / 2; z += 2.4) b.box(0, 0, z, 0.13, 1.1, 0.13, Sweet.white, { skipTop: true }); }); bulbs(b, [V(0, 1.34, -l / 2 + 0.6), V(0, 1.34, l / 2)], 2.4, 0.16, [Neo.bulb, Neo.cream]); b.solid(0, 0.7, 0, 0.15, 0.7, l / 2, 'wall'); }); }
   };
-  rail(x0, 789, x0, 936); rail(x0, 952, x0, z1); rail(x0, z1, x1, z1); rail(x1, z1, x1, 858); rail(x1, 842, x1, 789); line(b, 'fence_wood', x1, 844, x1, 856, 2.6, Math.PI / 2, { y: Y });
+  rail(x0, 789, x0, 936); rail(x0, 952, x0, z1); rail(x1, z1, x1, 858); rail(x1, 842, x1, 789); line(b, 'fence_wood', x1, 844, x1, 856, 2.6, Math.PI / 2, { y: Y });
   for (const [x, z] of [[x0 + 0.6, 830], [x0 + 0.6, 870], [x0 + 0.6, 910], [x0 + 0.6, 966], [x1 - 0.6, 826], [x1 - 0.6, 876], [x1 - 0.6, 916], [x1 - 0.6, 960], [38, z1 - 0.6], [82, z1 - 0.6]] as const) pierLamp(b, x, Y, z);
   for (const x of [51.2, 68.8]) for (const z of [779, 792, 804]) pierLamp(b, x, pierY(z), z);
 
@@ -79,12 +80,14 @@ export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
     const w = 15, d = 9; b.box(0, 0, 0, w, 4.6, d, mat(0x5a3a5c, { layer: 11, m: 3, col2: 0x3a2444, gloss: 0.25 }), { top: Look.roof, solid: 'wall', aoBase: 0.5 }); b.wall(w / 2 - 0.4, -d / 2 - 0.02, -w / 2 + 0.4, -d / 2 - 0.02, 0.2, 3.2, mat(0x2a1a38, { kind: 7, glow: 0.06 })); for (let i = 0; i < 6; i++) { const q = w / 2 - 1.5 - i * 2.4; b.box(q, 0.1, -d / 2 - 0.3, 1, 1.9, 0.7, mat([0xc83a6a, 0x3a8ab8, 0xc88a2a][i % 3], { gloss: 0.4 })); b.wall(q + 0.36, -d / 2 - 0.67, q - 0.36, -d / 2 - 0.67, 1.05, 1.7, mat([0xffc8e0, 0xb8f0ff, 0xffe8b0][i % 3], { kind: 7, glow: 0.3 })); }
     b.box(0, 3.3, -d / 2 - 0.9, w + 0.6, 1.6, 1.8, mat(0x2c1a3c, { gloss: 0.4 }), { bottom: true }); kit.letters(name, 0, 3.6, -d / 2 - 1.86, 0, Math.min(1.05, 13 / (name.length * 0.9)), Neo[hue], { thick: 0.09 }); bulbs(b, [V(w / 2 + 0.3, 3.3, -d / 2 - 1.85), V(-w / 2 - 0.3, 3.3, -d / 2 - 1.85), V(-w / 2 - 0.3, 4.9, -d / 2 - 1.85), V(w / 2 + 0.3, 4.9, -d / 2 - 1.85), V(w / 2 + 0.3, 3.3, -d / 2 - 1.85)], 0.8, 0.16, [Neo.bulb, Neo[hue]], 9); b.lamp({ x: 0, y: 2.6, z: -d / 2 - 3, color: 0xffc090, intensity: 1.1, radius: 12, halo: 0 });
   });
-  // the last word, readable from the ring road
-  b.at(60, Y, z1 - 1.4, 0, () => { kit.letters('THE END', 0, 5.2, 0, 0, 4.6, Neo.pink, { thick: 0.26 }); b.beam(14, 4.7, 0.2, -14, 4.7, 0.2, 0.22, Look.metal); b.beam(14, 8, 0.24, -14, 8, 0.24, 0.16, Look.metal); for (const x of [-13, -4.5, 4.5, 13]) { b.beam(x, 0, 0.4, x, 9.6, 0.4, 0.24, Look.metal); b.beam(x, 6, 0.4, x, 0, 1.2, 0.16, Look.metal); } kit.letters('MIND THE SEA', 0, 3.2, 0, 0, 1, Neo.bulb, { thick: 0.08 }); b.lamp({ x: 0, y: 5, z: -5, color: Candy.pink, intensity: 0.9, radius: 20, halo: 0 }); });
+  // the last word, readable from the ring road. All of it breaks, and so does the rail behind it: who reads it at speed is in the sea a moment later
+  for (let x = x0 + 2.25; x < x1; x += 4.5) put(b, 'pier_rail', x, z1, 0, { y: Y });
+  [...'THEEND'].forEach((c, i) => put(b, `end_${c.toLowerCase()}`, 60 + [11.5, 7.36, 3.22, -3.22, -7.36, -11.5][i], z1 - 0.62, 0, { y: Y })); put(b, 'end_board', 60, z1 - 0.62, 0, { y: Y }); b.lamp({ x: 60, y: Y + 5, z: z1 - 6.4, color: Candy.pink, intensity: 0.9, radius: 20, halo: 0 });
+  { const w = 11, l = 6, h = 0.95, e = z1 - 1.15; b.at(60, Y, e - l / 2, Math.PI, () => { wedge(b, w, l, h, Sweet.planks, Look.hazard, 'wood', { edge: Neo.bulb }); for (let i = 0; i < 2; i++) for (const s of [-1, 1]) { const P = (x: number, t: number): V3 => V(x, 0.03 + h * t, l / 2 - l * t), t = 0.12 + i * 0.4; s > 0 ? b.quad(P(0, t + 0.22), P(3.4, t), P(3.4, t + 0.14), P(0, t + 0.36), Neo.pink) : b.quad(P(-3.4, t), P(0, t + 0.22), P(0, t + 0.36), P(-3.4, t + 0.14), Neo.pink); } b.beam(-w / 2, h + 0.02, -l / 2, w / 2, h + 0.02, -l / 2, 0.1, Neo.pink); }); b.ground(rect(60 - w / 2, e - l, 60 + w / 2, e), (_x, z) => Y + (h * (z - e + l)) / l, true); }
   for (const [a, c] of [[[52, 812], [38, 840]], [[68, 812], [82, 840]], [[42, 874], [78, 878]], [[36, 906], [84, 906]], [[44, 934], [72, 930]], [[46, 954], [72, 952]]] as const) kit.cable(V(a[0], Y + 7.5, a[1]), V(c[0], Y + 7.5, c[1]), 1.6, { lanterns: 8, hues: ['warm', 'pink', 'warm', 'amber'] });
   // things to drive through
   const T: [string, number, number, number][] = [['kiosk', 52, 826, 0.3], ['kiosk', 68, 826, -0.3], ['noodle_stall', 36, 868, Math.PI / 2], ['fruit_stall', 36, 876, Math.PI / 2], ['noodle_stall', 86, 868, -Math.PI / 2], ['fruit_stall', 86, 876, -Math.PI / 2], ['fruit_stall', 62, 906, 0.1], ['noodle_stall', 58, 936, 0], ['table_umbrella', 58, 878, 0], ['table_umbrella', 64, 880, 1], ['cafe_chair', 59.6, 878, 1.6], ['cafe_chair', 56.4, 878.4, 4.6], ['cafe_chair', 65.6, 880.5, 1.8], ['dodgem', 56, 916, 0.4], ['dodgem', 60, 919, 2.2], ['dodgem', 64, 914, 4.1], ['vending_machine', 50, 906, 0], ['bin', 47, 868, 0], ['bin', 73, 868, 0], ['bench', 47, 872, -1.57], ['bench', 73, 872, 1.57], ['swan', 52, 948, 0.8], ['swan', 56, 951, 1.2], ['swan', 61, 949, 0.5], ['generator', 84, 930, 0.2], ['crate', 60, 956, 0.2], ['crate', 61.4, 956.3, 0.4], ['crate', 60.6, 954.7, 0], ['neon_sign_post', 52, 860, 0.2], ['neon_sign_post', 68, 860, -0.2], ['barrel', 88, 934, 0], ['barrel', 89, 935, 0], ['planter', 44, 834, 0], ['planter', 76, 834, 0], /* balloon gas: a fuse from the gates to the wheel */ ['barrel', 66, 820, 0], ['barrel', 67, 821.4, 0], ['barrel', 64.4, 828, 0], ['barrel', 65.6, 829, 0], ['barrel', 67, 836, 0], ['barrel', 68.2, 837, 0], ['barrel', 66, 843, 0], ['generator', 69.5, 843.5, 0.3], ['barrel', 49, 780, 0], ['barrel', 48, 781, 0], ['barrel', 71, 780, 0], ['barrel', 72, 781, 0], ['barrel', 50, 788, 0], ['barrel', 70, 789, 0], ['barrel', 49.6, 797, 0], ['barrel', 70.4, 798, 0]];
-  for (const [t, x, z, h] of T) put(b, t, x, z, h, { y: Y }); for (const z of [828, 846, 884, 902, 926]) { put(b, 'bench', 9.4, z, -Math.PI / 2, { y: Y }); put(b, 'bench', 110.6, z + 4, Math.PI / 2, { y: Y }); }
+  for (const [t, x, z, h] of T) put(b, t, x, z, h, { y: Y }); for (const z of [846, 902]) { put(b, 'bench', 9.4, z, -Math.PI / 2, { y: Y }); put(b, 'bench', 110.6, z + 4, Math.PI / 2, { y: Y }); }
 
   // ------------------------------------------------------------ set pieces: forecourts and the Long Plank (sections stand in setpieces/candy.ts)
   for (const [n, x] of [['west', 27.5], ['east', 92.5]] as const) { b.anchor(`boardwalk-${n}`, x, 793.5, Math.PI, 24, 20); b.anchors[b.anchors.length - 1].pos.y = Y; } b.anchor('boardwalk-plank', PLANK[3].x, PLANK[3].z, 0, 200, 8); b.anchors[b.anchors.length - 1].pos.y = Y;

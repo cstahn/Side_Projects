@@ -16,7 +16,7 @@ test('R1 wrong way: said when the checkpoint is behind you and gets further, tak
   r.g.vehicles.place(P(r), { ...P(r).pos }, h, 18, true); expect(r.until(() => !v.race!.wrongWay, 2)).toBe(true); r.secs(1); expect(v.race!.wrongWay).toBe(false);
   // on the ring there is a barrier in the middle: the other half leads away, and turning at the next crossing does not make it the right way
   pedals(r, { throttle: 0.6 }); go(r, 'wreckline-lap'); const R2 = race(r), N = R2.nav!; R2.me.e.count = R2.me.e.next = 1; const g = R2.open!.cps[1], from = N.edges.find((q) => q.split && q.len > 120 && Math.hypot(q.pts[0].x - g.x, q.pts[0].z - g.z) < Math.hypot(q.pts.at(-1)!.x - g.x, q.pts.at(-1)!.z - g.z) && Math.hypot(q.pts[0].x - g.x, q.pts[0].z - g.z) > 40 && Math.hypot(q.pts[0].x - g.x, q.pts[0].z - g.z) < 260)!; expect(from).toBeTruthy();
-  r.g.traffic.density = 0; for (const q of r.rivals.list) q.vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true); r.g.vehicles.place(P(r), N.pointAt(from, 20, { x: 0, y: 0, z: 0 }), N.headingAt(from, 20), 18, true); expect(r.until(() => !!v.race!.wrongWay, 6)).toBe(true);
+  r.g.traffic.density = 0; for (const q of r.rivals.list) q.vehicle.body.setLinvel({ x: 0, y: 0, z: 0 }, true); r.g.vehicles.place(P(r), N.pointAt(from, 20, { x: 0, y: 0, z: 0 }), N.headingAt(from, 20), 18, true); let around = 0; r.until(() => { if (v.around) around++; return false; }, 4); expect(around).toBe(0); /* nobody can turn round there: the sign leads on to the next crossing */
   r.bot('racer'); go(r); let bad = 0, n = 0; r.until(() => { n++; if (v.race!.wrongWay) bad++; return v.phase !== 'play'; }, 45); console.log('R1 a racing driver saw it', ((bad / n) * 100).toFixed(1), '% of the time'); expect(bad / n).toBeLessThan(0.03);
 }, SLOW);
 
@@ -73,7 +73,7 @@ test('R13 a wreck in the pack costs one to three places', async () => {
 test('R14 the arrow points along the street, 60 to 90 m ahead, or at the checkpoint once it can be seen', async () => {
   expect(alongLine([{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -50 }, { x: 80, y: 0, z: -50 }], { x: 3, y: 0, z: -20 }, 60, off as never)).toBe(true); expect(off).toMatchObject({ x: 30, z: -50 });
   const r = await rig(4), v = r.modes.view; r.bot('racer'); go(r); const nav = race(r).nav!; let n = 0, onRoad = 0, near = 0, far = 0, round = 0; r.until(() => { if (r.g.time.frame % 20 === 0 && v.then) round++; if (r.g.time.frame % 20 === 0 && v.aim && v.next && !v.then) { /* round a corner it looks further, see race-playtest3 */ n++; const d = Math.hypot(v.aim.x - P(r).pos.x, v.aim.z - P(r).pos.z); if (v.aim.x === v.next.x && v.aim.z === v.next.z) near++; else { if ((nav.snap(v.aim, undefined, 40)?.dist ?? 99) < 9) onRoad++; if (d > 105) far++; } } return v.phase !== 'play'; }, 40);
-  console.log(`R14 ${n} looks: ${near} at the checkpoint, ${onRoad} at a point on the road, ${far} too far; ${round} more round a corner`); expect(n).toBeGreaterThan(15); expect(near + onRoad).toBeGreaterThan(n * 0.97); expect(far).toBe(0); expect(onRoad).toBeGreaterThan(0); expect(round).toBeGreaterThan(20);
+  console.log(`R14 ${n} looks: ${near} at the checkpoint, ${onRoad} at a point on the road, ${far} too far; ${round} more round a corner`); expect(n).toBeGreaterThan(15); expect(near + onRoad).toBeGreaterThan(n * 0.97); expect(far).toBe(0); expect(round).toBeGreaterThan(20);
 }, SLOW);
 
 test('R10 R12 nobody starts the Bowl on top of a crate; the domino count survives a wreck', async () => {

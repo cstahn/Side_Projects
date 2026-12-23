@@ -5,7 +5,7 @@ import type { V3, Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { clamp, smooth } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { alive, brand, chunksNear, floorAt, heft, height, isHero, same, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { gentle, TAKEN, alive, brand, chunksNear, floorAt, heft, height, isHero, same, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials, pose } from '../art';
 import { Base } from './base';
 
@@ -33,8 +33,8 @@ export class MoonBoots extends Base {
     }
     for (let i = this.inside.length - 1; i >= 0; i--) {
       const f = this.inside[i], v = f.v; if (!same(g, v, f.id)) { this.inside.splice(i, 1); continue; } const d = Math.hypot(v.pos.x - o.pos.x, v.pos.y - o.pos.y, v.pos.z - o.pos.z);
-      if (d > R + 1.5) { if (!isHero(v)) shove(g, v, 0, -3, 0, by); this.inside.splice(i, 1); continue; }                     // out of the bubble: hello, gravity
-      f.t += dt; const hero = isHero(v), k = hero ? MoonBoots.grip(v) : 1, m = this.c.mod(v); m.gravity *= 1 - (1 - T.gravity) * k;
+      if (d > R + 1.5) { if (!isHero(v)) shove(g, v, 0, -3, 0, by); if (gentle(g, v, by) && f.t > 0.3) { if (d < R + 40) continue; } this.inside.splice(i, 1); continue; }                     // out of the bubble: hello, gravity
+      f.t += dt; const hero = isHero(v); if (gentle(g, v, by) && f.t > TAKEN - 1.2) continue; /* the moon lets go of the player, and not again this time */ const k = hero ? MoonBoots.grip(v) : 1, m = this.c.mod(v); m.gravity *= 1 - (1 - T.gravity) * k;
       if (hero) { if (k > 0.35 && v.grounded > 1 && (f.hop -= dt) <= 0) { f.hop = 0.9; shove(g, v, 0, 2.2 + 3.2 * k, 0, by); spin(v, g.rng.range(-0.5, 0.5) * k, g.rng.range(-0.5, 0.5) * k, g.rng.range(-0.5, 0.5) * k); } continue; }
       f.base = floorAt(g, v.pos.x, v.pos.z, f.base); const h = v.pos.y - f.base, b = v.body; b.linvel(LV); const wy = clamp((f.high + Math.sin(f.t * 1.7 + f.id) * 0.5 - h) * 1.5, -2.5, 7); LV.y += (wy - LV.y) * Math.min(1, 3.2 * dt); LV.x -= LV.x * 0.35 * dt; LV.z -= LV.z * 0.35 * dt; b.setLinvel(LV, true); v.stun = Math.max(v.stun, 0.2); if (this.tick % 40 === 0) g.vehicles.credit(v, by);
     }
@@ -45,6 +45,7 @@ export class MoonBoots extends Base {
     const o = this.owner, R = Math.max(0.1, this.r); pose(o, alpha, P, Q); const gy = Math.min(P.y, floorAt(this.c.g, P.x, P.z, P.y)), u = dials(this.bubble), wob = 1 + 0.012 * Math.sin(this.t * 5); this.bubble.position.copy(P); this.bubble.scale.set(R * wob, R / wob, R * wob); u.uSeed.value = gy + 0.05; u.uK.value = 0.9;
     this.motes.position.set(P.x, gy, P.z); dials(this.motes).uCol2.value.set(R * 0.95, R * 0.55, 1); this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 5; this.lamp.pos.z = P.z;
   }
+  shaken(v: Vehicle): void { for (const f of this.inside) if (f.v === v) f.t = 99; }
   threatens(v: Vehicle): boolean { return isHero(v) && v !== this.owner && this.inside.some((f) => f.v === v && f.id === v.id); }
   end(_why: EndReason): void { this.inside.length = 0; this.chunks.length = 0; this.c.art.put(this.bubble); this.c.art.put(this.motes); this.lamp.kill(); }
 }

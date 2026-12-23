@@ -45,17 +45,14 @@ export class Pot {
   /** kind: banked (safe), fumble (half), lost (the multiplier, the points stay), saved */
   moment(kind: 'bank' | 'fumble' | 'lost' | 'saved', amount: number, nice = false, mult = 0): void {
     this.fx.className = 'bankfx ' + kind + (kind === 'bank' && (nice || amount >= GOLD) ? ' gold' : '');
-    this.fxA.set({ bank: nice ? 'NICE TIMING' : 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: mult > 1.05 ? `x${mult.toFixed(1)} LOST. POINTS KEPT` : 'POINTS KEPT', saved: 'SAVED' }[kind]);
+    this.fxA.set({ bank: nice ? 'NICE TIMING' : 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: mult > 1.05 ? `x${mult.toFixed(1)} LOST, POINTS KEPT` : 'POINTS KEPT', saved: 'SAVED' }[kind]);
     this.fxB.set((kind === 'lost' ? '+' : '') + commas(amount));
-    this.hold = kind === 'bank' ? 0.56 : kind === 'fumble' || kind === 'lost' ? 1.2 : 0.95; this.fxLeft = 1.35;   // a new chain waits until the old number has left
+    this.hold = kind === 'bank' ? 0.9 : kind === 'fumble' || kind === 'lost' ? 1.2 : 0.95; this.fxLeft = 1.35;   // a new chain waits until the old number has left
     if (kind === 'saved') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1)', offset: 0.15 }, { opacity: 1, transform: 'scale(1)', offset: 0.8 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out', 'both'); return; }
     const r = this.root.getBoundingClientRect(), t = this.target(), dx = t.x - (r.left + r.width / 2), dy = t.y - (r.top + 28);
     this.flying.push({ n: amount, t: 0.9 });   // counted on our own clock: an animation that is cut short must never keep points back
     if (kind === 'fumble' || kind === 'lost') { anim(this.fx, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.1)', offset: 0.08 }, { opacity: 1, transform: 'scale(1)', offset: 0.16 }, { opacity: 1, transform: 'scale(1)', offset: 0.9 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out'); return; }   // stands still long enough to be read
-    anim(this.fx, [
-      { opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.18)', offset: 0.1 }, { opacity: 1, transform: 'scale(1)', offset: 0.2 },
-      { opacity: 1, transform: 'scale(1)', offset: 0.62, easing: 'cubic-bezier(.6,0,.9,.5)' }, { opacity: 0.9, transform: `translate(${dx}px,${dy}px) scale(.34)` },
-    ], 900, 'ease-out');
+    anim(this.fx, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1.04)', offset: 0.1 }, { opacity: 1, transform: 'none', offset: 0.2 }, { opacity: 1, transform: 'none', offset: 0.85 }, { opacity: 0, transform: 'none' }], 900, 'ease-out');
   }
   /** Banked, but the number is still on its way to the corner. */ get inFlight(): number { let n = 0; for (const f of this.flying) n += f.n; return n; }
   /** The arena has no chain. */ off(): void { this.on.set(false); this.flying.length = 0; }

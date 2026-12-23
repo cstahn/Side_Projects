@@ -3,6 +3,7 @@
  * downtown races in src/modes/races.ts.
  * Ids of collectibles are stored in saves: never rename or reuse them. tests/district-glasshouse.test.ts checks every place on the real map.
  */
+import { secretPlaces, SECRETS } from './secrets-data';
 import type { At, Collectible, DistrictData, Landmark, RaceDef } from './data';
 import { DOWNHILL, LONGDECK, onHill, OVERKILL, ROOFS, smooth, SUB } from './glasshouse-plan';
 
@@ -54,5 +55,5 @@ export const PLACES: Landmark[] = [
   { id: 'gh-market', name: 'Night Market', at: { x: -236, z: 118 } }, { id: 'gh-yard', name: 'Buffer Yard', at: { x: 330, z: 330 } }, { id: 'gh-touchdown', name: 'Touchdown', at: { x: 330, z: -16 } }, { id: 'gh-lowbridge', name: 'Low Bridge', at: { x: 451, z: 205, y: -5.6 } },
   { id: 'gh-steps', name: 'Please Take the Lift', at: { x: 262, z: -190 }, secret: true }, { id: 'gh-arcade', name: 'The Arcade', at: { x: -84, z: -190 }, secret: true }, { id: 'gh-subway', name: 'Lost Property Station', at: { x: SUB.x, z: -50, y: SUB.y }, secret: true }, { id: 'gh-roofs', name: 'The Roofs', at: { x: ROOFS.x, z: 160, y: ROOFS.y1 }, secret: true }, { id: 'gh-longdeck', name: 'Staff Only', at: { x: long.x, z: long.z, y: long.y }, secret: true },
 ];
-export const glasshouseData: DistrictData = { sites: [], races: RACES, collectibles: FINDS, landmarks: PLACES };
+export const glasshouseData: DistrictData = { sites: [], races: RACES, collectibles: [...FINDS, ...SECRETS.glasshouse], landmarks: [...PLACES, ...secretPlaces('glasshouse')] };
 void DOWNHILL;
