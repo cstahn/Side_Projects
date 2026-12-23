@@ -88,11 +88,11 @@ class Store {
 const tone = (c: number, k: number): number => { const l = (c / 255) ** 2.2 * k; return Math.min(255, 255 * l ** (1 / 2.2)); };
 /** One 72 m square of standing props, those that are visible from furthest away first. */
 class Cell { readonly list: number[] = []; dirty = true; constructor(readonly x: number, readonly z: number) {} }
-/** Triangle corners a view has room for from the start: more than the densest street needs (Four-Way in a pile-up: about ROOMK). */ const ROOM = 420000;
+/** Triangle corners the lists for the picture, the shadow map and the mirror have room for from the start: nearly twice the longest ones measured in roam, race and crash (116,000, 39,000 and 13,000). */ const ROOM = { cell: 200000, shade: 70000, mirror: 30000 };
 /** One index list over the big vertex buffer. The corners themselves (60 MB for the whole city) are shared by all views and may only be thrown away when they are really new. */
 class View {
-  mesh: THREE.Mesh | null = null; I = new Uint32Array(ROOM); n = 0; private geo: THREE.BufferGeometry | null = null;
-  constructor(private draw: Draw, private name: string, private pass: [boolean, boolean, boolean]) {}
+  mesh: THREE.Mesh | null = null; I: Uint32Array; n = 0; private geo: THREE.BufferGeometry | null = null;
+  constructor(private draw: Draw, private name: string, private pass: [boolean, boolean, boolean], room: number) { this.I = new Uint32Array(room); }
   /** New vertex buffer (or the first one). */
   over(src: THREE.BufferGeometry): void { const old = this.mesh; if (old) { this.draw.drop(old); this.geo!.dispose(); } const g = (this.geo = new THREE.BufferGeometry()); for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); this.index(); this.mesh = this.draw.put(g, this.name, ...this.pass); this.mesh.frustumCulled = false; this.mesh.visible = false; }
   private index(): void { this.geo!.setIndex(new THREE.BufferAttribute(this.I, 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute); }
@@ -462,7 +462,7 @@ export class Props implements IProps {
   *merge(at?: { x: number; z: number }): Generator<number> {
     const D = this.draw; if (!D || !this.raw.length) return; const S = (this.all ??= new Store()), T = this.poseT, M = this.mats, L = this.raw, far = (i: number): number => (at ? Math.hypot(this.pos[i * 4] - at.x, this.pos[i * 4 + 2] - at.z) : 0); this.raw = []; let nv = S.nv, ni = S.ni; if (at) { const d = new Map(L.map((i) => [i, far(i)])); L.sort((a, b) => d.get(a)! - d.get(b)!); }
     for (const i of L) { const m = this.kinds[this.type[i]].lo; if (m) { nv += m.geometry.attributes.position.count; ni += m.geometry.index!.count; } } const grew = nv * 3 > S.P.length || ni > S.I.length; if (grew) S.need(Math.ceil(nv * 1.02) + 3000, Math.ceil(ni * 1.02) + 6000);
-    if (!this.views.length) this.views = [new View(D, 'props-cell', [true, false, false]), new View(D, 'props-shade', [false, true, false]), new View(D, 'props-mirror', [false, false, true])]; if (grew) { const g = S.geometry(false); for (const v of this.views) v.over(g); } const G = this.views[0].mesh!.geometry;
+    if (!this.views.length) this.views = [new View(D, 'props-cell', [true, false, false], ROOM.cell), new View(D, 'props-shade', [false, true, false], ROOM.shade), new View(D, 'props-mirror', [false, false, true], ROOM.mirror)]; if (grew) { const g = S.geometry(false); for (const v of this.views) v.over(g); } const G = this.views[0].mesh!.geometry;
     for (const c of this.cells) if (c.dirty) { c.list.sort((a, b) => this.kinds[this.type[b]].cull2 - this.kinds[this.type[a]].cull2 || a - b); c.dirty = false; }
     for (let e = 0, v0 = S.nv; e < L.length; e++) {
       const i = L[e], k = this.kinds[this.type[i]], m = k.lo, a = i * 16, t = i * 3, f = S.ni; if (m) { const v = S.nv; S.skin(m, this.tint[t], this.tint[t + 1], this.tint[t + 2], 1); for (let q = 0; q < k.ix.length; q++) S.I[f + q] = k.ix[q] + v; for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) T[r * 3 + q] = M[a + r * 4 + q]; T[9] = M[a + 12]; T[10] = M[a + 13]; T[11] = M[a + 14]; S.pose(m, v, T, this.size[i]); } this.from[i] = f;

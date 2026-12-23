@@ -18,7 +18,7 @@ import { FLAT } from './talents';
 /** Who stands in while a model is not in the pack yet. Anything else missing is drawn as the starter. */
 const STAND_IN: Record<string, string> = { oldflame: 'dunerat', meter: 'taxi', towtruck: 'tusk', highchair: 'tusk', nightbus: 'bus', premium: 'tanker' };
 
-/** Layer bits of the shadow map and the road mirror (render/gfx.ts). Both are blurred: other cars use the simple body there. */ const SHADOW = 1 << 1, MIRROR = 1 << 3, MIRROR_LO = 9;
+/** Layer bits of the shadow map and the road mirror (render/gfx.ts). Both are blurred: other cars use the simple body there. */ const SHADOW = 1 << 1, MIRROR = 1 << 3, /** Metres from the camera: from here on another racer is the simple body in the mirror. */ MIRROR_LO = 7;
 /** The player's own car never turns see-through. */ const SOLID = { value: new THREE.Vector4(0, 0, 0, 0) };
 const LO_DIST = 38, /** The picture is this many metres high where the car stands: from here on the middle version does. */ MID_VIEW = 21, POD_MAX = 40, DROPS = PARTS; // lost parts share the list of matrices of one 'car' shader
 const M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color(), SPH = new THREE.Sphere(), FR = new THREE.Frustum(), PV = new THREE.Matrix4();
