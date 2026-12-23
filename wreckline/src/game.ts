@@ -108,6 +108,11 @@ export class WreckGame implements Game {
     this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime();
     (this.world as unknown as { horizon?: { under: { build(): void } } }).horizon?.under.build(); // the sea bed, for the first car that dives (private there, because its file is part of the map fingerprint)
   }
+  /** The garage needs a clear place, wherever the run ended: never a rail across the car or the wreck of somebody else in front of it. */
+  stage(): void {
+    if (this.playing) return; const s = this.world.spawn('start'), p = this.vehicles.player; if (!p || (!p.wrecked && Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < 4)) return;
+    this.props.restore(); this.setpieces.restore(); this.vehicles.place(p, s.pos, s.heading, 0, true); for (const v of [...this.vehicles.list]) if (v !== p && Math.hypot(v.pos.x - s.pos.x, v.pos.z - s.pos.z) < 20) this.vehicles.despawn(v); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut();
+  }
   setPaused(p: boolean): void { if (!this.playing || p === this.paused) return; this.paused = p; this.ui.show(p ? 'pause' : 'hud'); if (!p) this.input.flush(); }
 
   setSeed(n: number): void { this.seed = Math.max(1, n | 0); this.rng.seed(this.seed); }

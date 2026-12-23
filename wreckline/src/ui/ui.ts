@@ -84,8 +84,11 @@ class Ui implements IUi, Shell {
     window.addEventListener('pointerdown', (e) => { mx = e.clientX; my = e.clientY; this.taps.press(e.timeStamp || performance.now(), mx, my); }, true); window.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, true);
     this.root.addEventListener('click', (e) => { if (e.isTrusted && e.detail > 0 && this.cur !== 'hud' && !this.taps.counts) { e.stopPropagation(); e.preventDefault(); } }, true);   // detail 0 = a key
     this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
-    window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.toggleMap(); } });
+    window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.toggleMap(); } else if (e.code === 'KeyG' && this.cur === 'hud') this.hud.confirm(); else if (e.code === 'Backspace' && this.cur === 'hud' && g.tasks.current) { e.preventDefault(); clearTimeout(this.leaving); this.leaving = window.setTimeout(() => { if (this.cur === 'hud') this.hud.leaveJob(); }, 600); } });
+    window.addEventListener('keyup', (e) => { if (e.code === 'Backspace') clearTimeout(this.leaving); });
   }
+  /** BACKSPACE is down. */ private leaving = 0;
+  leaveJob(): void { this.hud.leaveJob(); this.g.setPaused(false); }
   private openMap(): void { const g = this.g; if (!g.playing) return; g.setPaused(true); this.mapFromHud = true; this.sound('tap'); this.show('map'); this.mapFromHud = true; }
 
   // ---------------------------------------------------------------- IUi
@@ -114,7 +117,7 @@ class Ui implements IUi, Shell {
   callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void { this.hud.callout(text, sub, tone); }
   tag(text: string, pos?: V3): void { if (this.cur === 'hud') this.hud.tag(text, pos); }
   /** Other systems (wrong way, power-up warnings) outrank the lessons; a lesson that was cut off comes back later. */
-  hint(text: string | null, key?: string): void { if (text && this.isTouch && /PRESS LIGHTS TO CRASH/.test(text) && this.hud.muted((this.g.modes as { offer?: { id: string } | null }).offer?.id)) return; if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
+  hint(text: string | null, key?: string): void { if (text && this.hud.suggesting && /PRESS LIGHTS TO/.test(text)) return; if (text && this.isTouch && /PRESS LIGHTS TO CRASH/.test(text) && this.hud.muted((this.g.modes as { offer?: { id: string } | null }).offer?.id)) return; if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
   /** "TURN SHARPLY!" alone says neither what is coming nor from whom: "NANA: TORNADO. TURN SHARPLY". */
   private threat(text: string): string | null {
     const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
@@ -179,12 +182,11 @@ class Ui implements IUi, Shell {
   }
   fixedUpdate(): void {
     // the camera key belongs to nobody else
-    if (this.cur === 'hud' && this.g.input.pressed('confirm')) this.hud.confirm();
     if (this.cur === 'hud' && this.g.input.pressed('camera')) { const c = this.g.camera; c.mode = c.mode === 'chase' ? 'far' : c.mode === 'far' ? 'hood' : 'chase'; }
   }
   /** Receipt buttons that arrow keys may use while the game goes on. */ private over: HTMLElement | null = null; private coachPhase: string | undefined; private pad15 = false;
   /** Right on the pad's cross switches the race map. */
-  private padMap(): void { if (this.g.input.device !== 'gamepad') return; const p = navigator.getGamepads?.().find((q) => q && q.connected && q.mapping === 'standard'), b = !!p?.buttons[15]?.pressed; if (b && !this.pad15 && this.g.modes.view.race) this.hud.toggleMap(); this.pad15 = b; }
+  private padMap(): void { if (this.g.input.device !== 'gamepad') return; const p = navigator.getGamepads?.().find((q) => q && q.connected && q.mapping === 'standard'), b = !!p?.buttons[15]?.pressed; if (b && !this.pad15) { if (this.g.modes.view.race) this.hud.toggleMap(); else this.hud.confirm(); } this.pad15 = b; }
   /** Menus frame the car: x metres right, y metres down on the screen, by moving the point the camera looks at. */
   private frame(): void {
     const S = STAGE[this.cur], c = this.g.camera; if (!S) return; const p = this.g.vehicles.player.pos, m = this.g.gfx.camera.matrixWorld.elements, { back: B, mid } = stand(this.g), k = Math.min(1, this.g.gfx.camera.aspect / 2.1) * B, D = (c.look.dist = BACK[this.cur]! * B);   // a bus needs more room than a hatchback

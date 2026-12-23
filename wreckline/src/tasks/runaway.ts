@@ -15,7 +15,7 @@ export class Runaway extends Job {
     return false;
   }
   begin(): void {
-    const s = this.spot, g = this.g; this.view.timeLeft = 42; this.view.hint = 'Catch the golden pod and wreck it.'; this.hp = 1; this.leak = 1; this.kill = this.gone = this.dead = this.byYou = false; this.hitT = this.juke = 0; this.got = this.k.scrap.taken;
+    const s = this.spot, g = this.g; this.view.timeLeft = 42; this.view.hint = 'Catch the golden car and wreck it.'; this.hp = 1; this.leak = 1; this.kill = this.gone = this.dead = this.byYou = false; this.hitT = this.juke = 0; this.got = this.k.scrap.taken;
     this.pod = this.k.spawn(['van', 'sedan'], 'rival', s.pos, headingOf(s.dir.x, s.dir.z), { paint: 0xffc02e, paint2: 0x15161f, glow: Tint.scrap, speed: 22 });
     if (!this.pod) { this.gone = true; return; } this.drv = new LaneDriver(g, this.pod); this.drv.start('wander'); this.view.target = this.pod.pos;
     g.fx?.burst('sparks', s.pos, { power: 1.2, color: Tint.scrap }); g.audio?.play('horn', { pos: s.pos, rate: 1.25 });
@@ -31,7 +31,7 @@ export class Runaway extends Job {
     this.juke -= dt; if (scared && this.juke <= 0) { this.juke = 1.5 + (1 - s) * 1.2; this.side = -this.side; } this.drv!.side = scared ? this.side * (1.6 + 1.6 * s) : 0;
     this.drv!.step(dt, want, 1.05 + 0.2 * s, false);
     this.leak -= dt * (scared ? 1.5 : 1); if (this.leak <= 0 && v.speed > 8) { this.leak = 0.85; onCar(v, 0, 0.6, v.def.half.z, 1, this.p); this.k.scrap.drop(this.p, v.vel.x * 0.35, v.vel.z * 0.35, 3); }
-    this.view.progress = clamp(1 - this.hp, 0, 1); this.view.hint = this.hp < 0.45 ? 'One more and it is a parts bin.' : scared ? 'Ram it! It bruises easily.' : 'Catch the golden pod and wreck it.';
+    this.view.progress = clamp(1 - this.hp, 0, 1); this.view.hint = this.hp < 0.45 ? 'Nearly broken. Ram it again.' : scared ? 'Ram the golden car until it breaks.' : 'Catch the golden car and wreck it.';
     return null;
   }
   override impact(e: EventMap['impact']): void {

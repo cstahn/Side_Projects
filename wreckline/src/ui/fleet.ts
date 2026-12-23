@@ -61,3 +61,15 @@ export class FleetWatch {
 /** Few steps count one by one, many only at every quarter: a note, not a ticker. */
 /** "3 / 5", and "1.5 / 2.5" where the goal is not a whole number. */ export const qty = (n: number, need: number): string => (Number.isInteger(need) ? commas(Math.floor(n)) : n.toFixed(1));
 export const step = (have: number, need: number): number => (need <= 6 ? Math.floor(have) : Math.floor((4 * have) / Math.max(1, need)));
+
+/** What is still missing, one and many. The tasks are in src/tasks/goals.ts; one that is not in here is told in its own words. */
+const MORE: Record<string, [string, string]> = {
+  tusk: ['MORE WRECK', 'MORE WRECKS'], dunerat: ['MORE BIG JUMP', 'MORE BIG JUMPS'], oldflame: ['MORE DUEL WON', 'MORE DUELS WON'], meter: ['MORE SIDE JOB', 'MORE SIDE JOBS'], vesper: ['MORE RACE WON', 'MORE RACES WON'], towtruck: ['MORE REPO MEN JOB WON', 'MORE REPO MEN JOBS WON'],
+  ballast: ['MORE ARENA EVENT WITH 2 STARS', 'MORE ARENA EVENTS WITH 2 STARS'], highchair: ['MORE DIRT TRACK GATE', 'MORE DIRT TRACK GATES'], lastsupper: ['MORE FIND', 'MORE FINDS'], nightbus: ['MORE SITE WITH SILVER', 'MORE SITES WITH SILVER'], switchblade: ['MORE EVENT WITH 3 STARS', 'MORE EVENTS WITH 3 STARS'], premium: ['MORE SITE WITH GOLD', 'MORE SITES WITH GOLD'],
+};
+/** "6 MORE WRECKS: TUSK IS YOURS": the vehicle that is nearest, by its task or by the level, whichever is closer. '' = all of them are yours. */
+export function nextCar(g: Game): string {
+  const lv = g.save.d.level; let b: CarCard | null = null, bs = -1; for (const c of fleet(g)) if (!c.owned && built(g, c.id)) { const s = share(c, lv); if (s > bs) { bs = s; b = c; } } if (!b) return '';
+  const u = b.unlock, task = u && !/^reach level/i.test(u.text) && u.have / u.need >= lv / b.level, n = Math.max(1, Math.ceil(task ? u!.need - u!.have : b.level - lv)), w = task ? MORE[b.id] : (['MORE LEVEL', 'MORE LEVELS'] as [string, string]);
+  return w ? `${commas(n)} ${w[n === 1 ? 0 : 1]}: ${b.name} IS YOURS` : `${u!.text.toUpperCase()}: ${b.name} IS YOURS`;
+}

@@ -20,7 +20,7 @@ export class LightsOut extends Job {
   }
   /** Downtown the shop windows count too, and there are a lot of them. */ private need(s: number): number { const p = this.me?.pos; return 5 + Math.round(4 * s) + (p && this.g.world?.districtAt?.(p.x, p.z) === 'glasshouse' ? 4 : 0); }
   begin(): void { this.n = this.look = this.shown = 0; this.aimed = null; this.view.goal = this.need(this.skill); this.view.timeLeft = 30; this.view.hint = this.want(); this.mark(); }
-  private want(): string { const left = Math.max(1, this.view.goal - this.n); return this.n ? `${left} to go. The grid is sweating.` : `Knock out ${left} street lamps.`; }
+  private want(): string { const left = Math.max(1, this.view.goal - this.n); return `Knock over ${left}${this.n ? ' more' : ''} street lamp${left > 1 ? 's' : ''}.`; }
   step(dt: number): Finish | null {
     this.view.progress = Math.min(this.n, this.view.goal); if (this.n >= this.view.goal) return { won: true, text: 'LIGHTS OUT', sub: 'Meter reading: finally zero.', quality: 1 + this.view.timeLeft / 30, at: this.at };
     this.look -= dt; if (this.look <= 0) { this.look = 0.2; this.mark(); } this.view.hint = this.want(); return null;

@@ -38,9 +38,10 @@ export const PACE = { first: [14, 22], roam: [45, 75], firstRace: [38, 52], race
 /** Seconds an offer stands in free roam, and metres to the next corner of a drive with a goal within which nobody asks anything. */
 const ASK = 8, CORNER = 120, /** Side jobs begin with this run (counted from 0). */ NEWCOMER = 2;
 /** One line for the offer card. */
+/** On offer: first what to do, then the joke. */
 export const PITCH: Record<TaskId, string> = {
-  runaway: 'A golden pod is getting away. Wreck it.', cargo: 'One fragile parcel on your roof. Gently.', repo: 'Tow trucks want your car. Shake them off.', roadboss: 'Beat the record of this road.',
-  domino: 'A convoy of tailgaters. Topple them in one chain.', showtime: 'One stunt for the cameras, right ahead.', bowling: 'One wrecking ball. Ten toilets.', lightsout: 'Knock out the street lamps, one by one.',
+  runaway: 'Wreck the golden car. It is full of scrap.', cargo: 'Drive a parcel to its doors. It ticks.', repo: 'Get away from the tow trucks. They want your car.', roadboss: 'Beat the record of this road. The road is neutral.',
+  domino: 'Wreck a row of cars in one chain. They tailgate.', showtime: 'Do one stunt at the light. The cameras are on.', bowling: 'Push a wrecking ball into ten toilets.', lightsout: 'Knock over street lamps. The grid had it coming.',
 };
 const RUSH = new Set<string>(['showtime', 'domino', 'lightsout', 'bowling', 'runaway']);
 export interface Proposal { id: TaskId; title: string; line: string; reward: string; /** Seconds it still stands. */ left: number }
@@ -116,7 +117,7 @@ class TaskSystem implements Tasks, Kit {
   private propose(j: Job): void { const s = this.skill(j.id), f = this.cab ? FARE.pay : 1, id = j.id as TaskId; this.first = false; this.overdue = 0; this.plays.set(j.id, ++this.serial); this.log.push(j.id); this.proposal = { id, title: j.title, line: PITCH[id], reward: `${(Math.round(((PAY.points + PAY.perSkill * s) * f) / 50) * 50).toLocaleString('en-US')} points, ${Math.round(((PAY.scrap + PAY.scrapSkill * s) * f) / 5) * 5} scrap`, left: ASK }; }
   private get cornering(): boolean { const m = this.g.modes, t = m?.view?.turn; return !!m?.goal && !!t && t.dist < CORNER; }
   offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.launch(j); return; } this.choose(true); }
-  cancel(): void { this.proposal = this.taken = this.gone = null; if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
+  cancel(): void { this.proposal = this.taken = this.gone = null; if (this.job) { const j = this.job; this.job = null; j.end(false); this.wait = this.gap(); /* left on purpose: not the next one at once */ } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
   reset(): void { this.cancel(); this.fresh(); this.garage.reset(); }
   private fresh(): void { this.bossT = -1; this.trail.clear(); this.first = true; this.overdue = 0; this.bored = 0; this.sinceReset = this.sinceBoom = 9; this.log.length = 0; this.wait = this.gap(); }
 

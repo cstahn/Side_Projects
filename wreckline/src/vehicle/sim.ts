@@ -343,7 +343,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     // Hands off the wheel: the car lines up with the street it is on. Any steering switches this off at once.
     v.easeT = Math.abs(inp.steer) < 0.1 ? v.easeT + dt : 0;
     if (v.help > 0 && v.easeT > 0.06 && vF > 9 && n4 >= 3 && v.stun <= 0 && v.roadH === v.roadH) { let d = v.roadH - Math.atan2(-fx, -fz); d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); if (Math.abs(d) < (C.settle > 0 ? 0.95 : 0.62)) want += clamp(d * 2.6, -0.75, 0.75) * Math.min(1, v.easeT * 5) * v.help; }
-    if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(cornerSpeed(C.go, F.corner * F.corner) ** 2 + 2 * 18 * C.ahead); want = clamp(wrapPi(h - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (vF > ok) a = Math.min(a, -Math.min(24, (vF - ok) * 6)); }
+    if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(cornerSpeed(C.go, F.corner * F.corner) ** 2 + 2 * 18 * C.ahead); want = clamp(wrapPi(h + C.side * 0.05 /* it leans that way: the thumb is heard */ - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (vF > ok) a = Math.min(a, -Math.min(24, (vF - ok) * 6)); }
     else if (round) { want = C.side * clamp(av / C.r, 0.3, 2.6) * Math.min(1, 0.3 + left * 3); if (vF > lim) a = Math.min(a, -Math.min(32, (vF - lim) * 7)); } else if (taken) want = clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6);
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
     w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : taken ? 14 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);

@@ -26,3 +26,22 @@ Nothing crashed, froze or trapped anybody. "On normal streets the yellow sign is
 | 8 | Texts that are not true (races open, NOBODY AROUND, Road Boss time, HIT ANY CAR under water), pause panel cut off | Corrected one by one | ui, race-mode |
 | 9 | Too much at once in the very first run | The first two runs: no side jobs, only four simple power-ups, fewer panels | race-mode, ui |
 | 10 | Second race of a newcomer is an any-order race on the pier | A simple race by day in another part of the city | race-mode |
+
+**Part B:** one more new first-timer (Omar, touch) on commit 572a53e, with the new sign. Three races driven entirely by thumb.
+
+| Controls | Crash satisfaction | Clarity | Variety | Looks | One more run |
+|---|---|---|---|---|---|
+| 7 | 8 | 6 | 8 | 7 | 7 |
+
+"On the route it is excellent." "BACK TO THE RACE put me on the road, facing the right way, every time I pressed it." What was left, all repaired the same evening:
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Thumb held on the yellow sign, let go a moment too early: straight on | Half a second towards the corner on the sign is an order: the car finishes the corner by itself (79 of 96 corners when let go after 0.6 s; before: none). While it waits it already leans that way |
+| 2 | Needle through houses while standing in a street | The needle is for off the road. In a street the next corner stays on the sign until 70 m before the place |
+| 3 | A side job does not say what to do and cannot be left | Orders first, jokes second, an X on the card, LEAVE JOB in the pause menu |
+| 4 | Garage behind a guard rail, results camera inside a wheel | The garage has its own clear place, and the picture avoids other wrecks |
+| 5 | Power-up bubbles fill the screen | They shrink near the lens |
+| 6 | Wedged at 0 mph without a button | BACK TO THE RACE after 0.9 s |
+| 7 | The first run leaves the city after eight seconds | It starts on Lumen Street: 650 m of shops and traffic, even for somebody who never steers |
+| 8 | Nearest unlock only visible in the garage | "25 MORE WRECKS: TUSK IS YOURS" on every results page |

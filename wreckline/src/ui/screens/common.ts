@@ -19,6 +19,7 @@ export interface Shell {
   play(mode: ModeId, eventId?: string): void;
   /** Go to a place in the open city: at once when you are driving, otherwise by starting a drive. */
   drive(to: Goal): void;
+  /** Out of the side job that is running, and on with the drive. */ leaveJob(): void;
   /** Goals finished and vehicles won in the run that just ended. */ harvest(): { goals: RunGoal[]; won: CarCard[] };
   /** The garage, with this vehicle on the floor. */ showCar(id: string): void;
   /** False during a race and other runs that end by themselves. */ readonly canDrive: boolean;
