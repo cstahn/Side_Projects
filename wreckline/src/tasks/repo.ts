@@ -53,7 +53,7 @@ export class Repo extends Job {
     return this.spots.length >= 1;
   }
   begin(): void {
-    const g = this.g, n = Math.min(this.spots.length, this.skill < 0.3 ? 2 : this.skill < 0.7 ? 3 : 4); this.view.timeLeft = 45; this.view.hint = 'Outrun the tow trucks, or slam them.'; this.towed = this.shaken = this.broke = this.flash = this.sound = 0; this.everHooked = false; this.limit = 6.5 - 1.5 * this.skill;
+    const g = this.g, n = Math.min(this.spots.length, this.skill < 0.3 ? 2 : this.skill < 0.7 ? 3 : 4); this.view.timeLeft = 45; this.view.hint = 'Drive away from the tow trucks, or ram them.'; this.towed = this.shaken = this.broke = this.flash = this.sound = 0; this.everHooked = false; this.limit = 6.5 - 1.5 * this.skill;
     for (let i = 0; i < n; i++) { const s = this.spots[i], v = this.k.spawn(['tusk', 'van', 'sedan'], 'rival', s.p, s.h, { paint: 0xffb21e, paint2: 0x15161f, glow: Tint.tow, speed: Math.min(44, this.me.speed + 8) }); if (v) this.trucks.push(new Truck(v, i)); }
     this.view.goal = Math.max(1, this.trucks.length); this.fleeT = this.preyT = 0; this.prey = null; this.aim(null, 0); g.audio?.play('horn', { pos: this.spots[0].p, rate: 0.7 });
   }
@@ -74,7 +74,7 @@ export class Repo extends Job {
       if (t.charge >= 1) { t.hooked = true; t.snap = 0; t.charge = 0; this.everHooked = true; g.audio?.play('hook', { pos: me.pos }); g.fx?.shake(0.3, me.pos); g.ui?.callout('HOOKED', 'Boost to snap the cable!', 'bad'); break; }
     }
     this.view.progress = this.shaken + this.broke; this.aim(close, dt);
-    this.view.hint = hook ? 'HOOKED! Boost to snap the cable!' : cd < 16 ? 'Shake it, slam it, find it a wall.' : left < this.trucks.length ? `${left} to go. Keep going, or slam ${left > 1 ? 'them' : 'it'}.` : 'Outrun the tow trucks, or slam them.';
+    this.view.hint = hook ? 'HOOKED! Hold BOOST to snap the cable.' : left < this.trucks.length ? `${left} more. Drive away, or ram ${left > 1 ? 'them' : 'it'}.` : 'Drive away from the tow trucks, or ram them.';
     if (this.towed > this.limit || (me.wrecked && hook)) return this.taken();
     if (!left) return this.broke > this.shaken ? { won: true, text: 'WHO TOWS THE TOW TRUCK', sub: `${this.broke} wrecked. Nobody came to collect them.`, quality: 1.1 + 0.25 * this.broke + (this.everHooked ? 0 : 0.15), at: this.bye } : { won: true, text: 'ADDRESS UNKNOWN', sub: 'They will send a letter.', quality: 1 + (this.everHooked ? 0 : 0.2), at: this.bye };
     return null;

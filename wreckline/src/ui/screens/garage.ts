@@ -30,7 +30,7 @@ export class Garage implements Screen {
   /** Opened from a "new vehicle" card: show that one. */ show = '';
   enter(): void {
     const { g } = this.sh, d = g.save.d; this.purse.sync(); this.lvl.set(d.notoriety);
-    g.camera.mode = 'garage'; Object.assign(g.camera.look, { yaw: 2.55, pitch: 0.13 });
+    (g as { stage?: () => void }).stage?.(); g.camera.mode = 'garage'; Object.assign(g.camera.look, { yaw: 2.55, pitch: 0.13 });
     this.cars = fleet(g); this.count.set(`${this.cars.filter((c) => c.owned).length} OF ${this.cars.length}`); this.see = ''; this.list.replaceChildren(); const want = this.show || d.car; this.show = ''; this.view(want); this.setTab(this.tab_); this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'center' });
     [...this.list.children].forEach((e, i) => anim(e, [{ transform: 'translateX(-50px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, undefined, 'backwards', i * 24));
   }

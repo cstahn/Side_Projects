@@ -44,7 +44,7 @@ const VERT = /* glsl */`
   attribute vec3 aInfo; /* part: 0 ring 1 beam 2 shell 3 picture; shape 0..2; spare */ attribute vec4 iPos; /* place, size */ attribute vec4 iInfo; /* rarity, picture cell, phase, pop */
   uniform float uTime; uniform vec3 uTint[3]; varying vec2 vQ; varying vec3 vC, vN, vW; flat varying float vPart; varying float vPop; flat varying float vCell;
   void main(){
-    int part=int(aInfo.x+.5); vPart=aInfo.x; vCell=iInfo.y; vPop=iInfo.w; int r=int(iInfo.x+.5); vC=uTint[r]; vec3 c=iPos.xyz; float t=uTime+iInfo.z*7.; float d=distance(c,cameraPosition), s=iPos.w*(1.+d*.0065); vec3 p=position; vN=normal; vQ=uv*2.-1.; bool hide=iPos.w<.01||(part==2&&abs(aInfo.y-iInfo.x)>.5);
+    int part=int(aInfo.x+.5); vPart=aInfo.x; vCell=iInfo.y; vPop=iInfo.w; int r=int(iInfo.x+.5); vC=uTint[r]; vec3 c=iPos.xyz; float t=uTime+iInfo.z*7.; float d=distance(c,cameraPosition), s=iPos.w*(1.+d*.0065)*smoothstep(3.,13.,d) /* never a wall of glass in front of the lens */; vec3 p=position; vN=normal; vQ=uv*2.-1.; bool hide=iPos.w<.01||(part==2&&abs(aInfo.y-iInfo.x)>.5);
     float bob=1.55+.16*sin(t*2.2); vec3 w;
     if(part==0) w=c+vec3(p.x,0.,p.z)*s*1.25+vec3(0.,.06,0.);
     else if(part==1){ vec3 v=cameraPosition-c; vec3 sd=normalize(vec3(v.z,0.,-v.x)); w=c+sd*p.x*(.5+d*.004)*s+vec3(0.,p.y*1.5*min(1.15,s),0.); }

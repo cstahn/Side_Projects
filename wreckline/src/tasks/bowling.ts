@@ -28,7 +28,7 @@ export class Bowling extends Job {
     return false;
   }
   begin(): void {
-    const g = this.g, P = g.physics, B = P.R, D = this.dir; this.view.goal = 6 + Math.round(2 * this.skill); this.view.timeLeft = 32; this.view.hint = 'Ram the wrecking ball into the toilets.'; this.rolling = false; this.rollT = this.down = this.settle = 0; this.bumped.clear();
+    const g = this.g, P = g.physics, B = P.R, D = this.dir; this.view.goal = 6 + Math.round(2 * this.skill); this.view.timeLeft = 32; this.view.hint = 'Push the wrecking ball into the toilets.'; this.rolling = false; this.rollT = this.down = this.settle = 0; this.bumped.clear();
     this.ball.y += R + 0.05; Object.assign(this.prev, this.ball); quatFromHeading(this.hq, headingOf(D.x, D.z)); this.q.x = this.q.y = this.q.z = 0; this.q.w = 1; this.vel.x = this.vel.y = this.vel.z = 0;
     if (!this.body) {
       this.body = P.world.createRigidBody(B.RigidBodyDesc.dynamic().setLinearDamping(0.06).setAngularDamping(0.1).setCcdEnabled(true));
@@ -61,7 +61,7 @@ export class Bowling extends Job {
       let dx = pin.p.x - B.x, dz = pin.p.z - B.z; if (sp > 2 && Math.hypot(dx, dz) < R + 0.95) { this.knock(pin, V.x, V.z, 0); continue; }
       for (const o of g.vehicles.list) { if (o.speed < 2.5) continue; dx = pin.p.x - o.pos.x; dz = pin.p.z - o.pos.z; if (dx * dx + dz * dz > 60) continue; if (Math.abs(dx * o.fwd.x + dz * o.fwd.z) < o.def.half.z + 0.6 && Math.abs(dx * o.right.x + dz * o.right.z) < o.def.half.x + 0.6 && Math.abs(o.pos.y - pin.p.y) < 2.6) { pin.foul = !this.rolling && o !== me && !(o.instigator === 1 && o.instigatorUntil > g.time.now); this.knock(pin, o.vel.x, o.vel.z, 0); break; } }
     }
-    this.view.progress = Math.min(this.down, this.view.goal); this.view.hint = this.rolling ? (this.down ? `${this.down} of 10. ${this.down < this.view.goal ? 'Drive through the rest!' : 'Beautiful form.'}` : 'Here it goes...') : 'Ram the wrecking ball into the toilets.';
+    this.view.progress = Math.min(this.down, this.view.goal); this.view.hint = !this.rolling ? 'Push the wrecking ball into the toilets.' : this.down < this.view.goal ? `Knock over ${this.view.goal - this.down} more toilets with your car.` : 'That is enough of them. Well bowled.';
     if (this.down >= this.view.goal) { this.settle += dt; this.view.timeLeft += dt; if (this.settle > 1.5 || this.down >= 10) { const all = this.down >= 10, first = all && this.rolling && this.rollT < 7; if (first) g.fx?.slowmo(0.3, 0.9); return { won: true, text: first ? 'STRIKE' : all ? 'SPARE' : 'GOOD ENOUGH', sub: first ? 'Overkill & Sons have asked for their toilets back.' : `${this.down} of 10. Please wash your hands.`, quality: first ? 1.8 : all ? 1.3 : 0.9, at: this.lastDown }; } }
     return null;
   }

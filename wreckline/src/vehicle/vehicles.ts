@@ -420,6 +420,8 @@ export function createVehicles(g: Game): Vehicles {
     if (!G || g.input?.override) { C.on = C.wait = false; v.aboutH = NaN; return; }
     const against = side !== C.side && Math.abs(st) > 0.2; if (Math.abs(st) < 0.4 || against) {
       if (v.aboutH === v.aboutH && Math.abs(wrapPi(v.aboutH - Math.atan2(-v.fwd.x, -v.fwd.z))) < 1 && Math.abs(st) < 0.4) { about(v, C.side); return; } // nearly round: it finishes that by itself
+      // Held for half a second towards the corner on the sign: that was an order. Letting go does not take it back, the car waits and turns by itself. Steering the other way does.
+      if (C.on && !against && !C.caught && C.held >= 30 && v.fwdSpeed > 5 && !v.boosting && (C.waited += 3) < 330) { const h = Math.atan2(-v.vel.x, -v.vel.z); if (C.wait) { if (ready(C, v.pos, h)) C.wait = false; } else { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; } return; }
       const rest = C.on ? Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) : 9;
       if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, Math.atan2(-v.vel.x, -v.vel.z), v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
       if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.wait = C.spent = false; C.held = C.caught = 0; C.side = side; v.aboutH = NaN; return;
