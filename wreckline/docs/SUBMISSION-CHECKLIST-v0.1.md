@@ -4,15 +4,21 @@ Tick from top to bottom. **[L]** = the lead (developer), **[O]** = the owner (yo
 Pages were read on 21 December 2026. Apple changes them, so look again if months have passed.
 
 ## 1. The game is ready [L]
-- [ ] Every mode can be played from start to finish on a real iPhone
-- [ ] Every claim tag (`[M1]` to `[M4]`) in `docs/STORE-LISTING-v0.1.md` and `store/scenes.json` was checked in the real build, then removed (or the claim was removed)
-- [ ] The debug API (`window.__wl`) and performance meter do no harm in the release build
-- [ ] There is a credits screen with the licence notices: three.js (MIT), Rapier (Apache 2.0), Capacitor (MIT), Anton and Barlow Condensed (OFL), and every row of `docs/CREDITS-v0.1.md`
-- [ ] Works in Airplane Mode, from a fresh install
-- [ ] Looks right in **odd window shapes**: iPad windows, tall narrow windows, almost square (iPhone Duo inner screen is 951 x 669 points). Since iOS 27 the system may resize even landscape-only games ([Apple TN3192](https://developer.apple.com/documentation/technotes/tn3192-migrating-your-app-from-the-deprecated-uirequiresfullscreen-key))
+Done and checked on a computer (proof: `docs/PROOF-v0.1.md`):
+- [x] Every claim in `docs/STORE-LISTING-v0.1.md` and `store/scenes.json` was checked in the running game, no tags are left
+- [x] The debug API (`window.__wl`) and the performance meter do no harm: they send nothing anywhere and change nothing until somebody calls them
+- [x] Credits with the licence notices are in the game (Settings > Licences): three.js (MIT), Rapier (Apache 2.0), Capacitor (MIT), Anton and Barlow Condensed (OFL), and every row of `docs/CREDITS-v0.1.md`
+- [x] The game loads nothing from the internet (`node tools/store/check.mjs`), also from an empty save
+- [x] Looks right at 844x390, 667x375, 1024x768 and 951x669 points (iPhone, small iPhone, iPad, iPhone Duo inner screen): tested with every button
+- [x] **Saves are safe:** a second copy is kept in the phone's own preferences (`src/core/native.ts`), because iOS may clear web storage when space is low. The privacy manifest says so (UserDefaults, reason CA92.1)
+- [x] The game pauses when a call or Control Centre covers it, and the sound is woken up again (tested in a browser only)
+
+Only possible with a real iPhone:
+- [ ] Every mode played from start to finish on it
+- [ ] Airplane Mode, from a fresh install
 - [ ] Sound comes back after a phone call and after Control Centre
-- [ ] **Saves are safe.** The game saves in the web view's localStorage, and Capacitor warns that iOS may delete that when the phone runs low on space ([storage guide](https://capacitorjs.com/docs/guides/storage)). Decide before release: add `@capacitor/preferences` as a second copy, or accept the risk. If it is added, the privacy manifest needs UserDefaults with reason CA92.1, and `check.mjs` will say so
-- [ ] `node tools/store/check.mjs --release` ends with 0 problems and 0 things left
+- [ ] Speed: at least 60 pictures a second with Low Power Mode off (Settings > Performance meter)
+- [ ] `node tools/store/check.mjs --release` ends with 0 problems and 0 things left (now: 0 problems, 2 left, both are your own name and addresses)
 
 ## 2. The build [O, with docs/IOS-GUIDE-v0.1.md]
 - [ ] Final bundle id chosen (it can never change after the first upload)
