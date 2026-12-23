@@ -23,7 +23,7 @@ export const checkoutTime: CrashSite = {
   ],
   plan: [
     { text: 'Skip the taxi queue', kind: 'hit', ref: 'taxi', queue: true, bonus: 250_000, name: 'the taxi queue' },
-    { text: 'Roll into the gas pumps', kind: 'steer', at: G(-3, 2), radius: 9, bonus: 500_000, name: 'the gas pumps' },
+    { text: 'Roll into the gas pumps', kind: 'steer', at: G(0, 0), radius: 10, bonus: 500_000, name: 'the gas pumps' },
     { text: 'Bring down the water tower', kind: 'setpiece', ref: 'watertower', bonus: 1_000_000, name: 'the water tower', mark: { x: 126, z: -652, y: 40 } },
   ],
   shots: [

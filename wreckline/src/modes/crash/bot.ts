@@ -49,8 +49,8 @@ export class CrashBot {
   /** Where to steer the wreck. */
   private choose(P: Vehicle): V3 | null {
     const c = this.c(), g = this.g, s = c.site!, great = this.skill === 'great', plan = great || c.since < 9; if (plan) for (let i = 0; i < s.plan.length; i++) {
-      const p = s.plan[i]; if (c.crash.plan[i].done || p.kind === 'jump') continue; if (p.kind === 'setpiece') { const D = c.crash.detonator; if (!D.ready && D.need - D.have > (c.since > 7 ? 7 : 3)) break; const q = g.setpieces.list.find((x) => x.id === p.ref && !x.fired); if (q) return q.pos; continue; } if (p.at) return { x: p.at.x, y: 0, z: p.at.z };
-      const v = g.vehicles.list.filter((x) => x.def.id === p.ref && !x.wrecked).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) return v.pos; const t = c.since < 6 ? s.targets.find((x) => x.ref === p.ref) : undefined; if (t) return { x: t.at.x, y: 0, z: t.at.z };
+      const p = s.plan[i]; if (c.crash.plan[i].done || p.kind === 'jump') continue; if (p.kind === 'setpiece') { const D = c.crash.detonator; if (!D.ready && D.need - D.have > (c.since > 7 ? 7 : 3)) break; const q = g.setpieces.list.find((x) => x.id === p.ref && !x.fired); if (q) return q.pos; continue; } const A = p.mark ?? p.at; if (A && !p.ref) return { x: A.x, y: 0, z: A.z }; if (p.at) return { x: p.at.x, y: 0, z: p.at.z };
+      const v = g.vehicles.list.filter((x) => x.def.id === p.ref && !x.wrecked && (!p.queue || c.waits(x.id))).sort((a, b) => Math.hypot(a.pos.x - P.pos.x, a.pos.z - P.pos.z) - Math.hypot(b.pos.x - P.pos.x, b.pos.z - P.pos.z))[0]; if (v) return v.pos; const t = c.since < 6 ? s.targets.find((x) => x.ref === p.ref) : undefined; if (t) return { x: t.at.x, y: 0, z: t.at.z };
     }
     if (great) { const D = c.crash.detonator, x = D.ready || D.need - D.have <= 2 ? this.extra(P) : undefined; if (x) return x.pos; }
     const F = s.focus, gone = Math.hypot(P.pos.x - F.x, P.pos.z - F.z) > s.radius + 14; let best = gone ? 20 : 60, to: V3 | null = gone ? { x: F.x, y: 0, z: F.z } : null; // thrown far out: back to where it all is, unless something passes close by
