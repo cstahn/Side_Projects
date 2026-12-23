@@ -20,7 +20,7 @@ export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /*
     const r = nav.find(s, goal, TASTE, Infinity); if (!r) continue; let back = 0; if (r.len < least) { const to = Math.max(4, s.s - (least - r.len)); back = Math.max(0, least - r.len - (s.s - to)); s = { ...s, s: to }; } /* back along the road until nothing is won */
     const on = after && nav.find({ edge: r.edges[r.edges.length - 1], s: r.s1, side: 0, dist: 0 }, after, TASTE, Infinity), h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + (on ? on.time : 0) + s.dist * 0.12 + back * 0.4 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
   }
-  if (!best) return false; let e = nav.edges[best.edge]; let where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - nav.nodes[e.b].trim - 4)); /* not in the mouth of a crossing, where the way already bends */
+  if (!best) return false; let e = nav.edges[best.edge]; let where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5));
   // the way turns off at the end of this road: then well before that corner, nobody is carried round it
   const r = nav.find(best, goal, TASTE, Infinity), n = r && r.edges.length > 1 ? nav.edges[r.edges[1]] : null; if (n && Math.abs(wrapPi(n.h0 - e.h1)) > 0.6) {
     let end = e.len - nav.nodes[e.b].trim - BEFORE; for (let k = 0; k < 3 && end < 4; k++) { const a: number = e.a, h0 = e.h0, id = e.back, p = nav.edges.find((q) => q.b === a && !q.cut && q.id !== id && nav.open(q.id) && Math.abs(wrapPi(q.h1 - h0)) < 0.4); if (!p) break; e = p; end += p.len; where = Math.min(end, p.len - 5); } // a short piece between two junctions: further back on the road that leads into it

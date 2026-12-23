@@ -199,7 +199,7 @@ export function checkUnlocks(save: ISave): Unlock[] {
   for (const c of CARS) if (!d.owned.includes(c.id) && carEarned(d, c)) {
     d.owned.push(c.id); out.push({ kind: 'car', id: c.id, name: c.name, text: `NEW CAR: ${c.name}` });
   }
-  for (const e of EVENTS) if (e.level > from && e.level <= to) out.push({ kind: 'event', id: e.id, name: e.name, text: `NEW EVENT: ${e.name.toUpperCase()}` });
+  for (const e of EVENTS) if (e.mode !== 'pileup' && e.level > from && e.level <= to) out.push({ kind: 'event', id: e.id, name: e.name, text: `NEW EVENT: ${e.name.toUpperCase()}` });
   for (const p of [...PAINTS, ...GLOWS]) if (p.level > from && p.level <= to) out.push({ kind: 'paint', id: p.id, name: p.name, text: `NEW PAINT: ${p.name.toUpperCase()}` });
   if (out.length) save.touch();
   return out;

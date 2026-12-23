@@ -193,7 +193,7 @@ export class Race implements Rules {
     if (!O.scramble || !this.way || e.finished || this.me.v.wrecked) return; // the place on the arrow stays the place on the arrow, until another one has been clearly nearer for three seconds
     const nav = this.nav!, at = nav.snap(this.me.v.pos, undefined, 90) ?? undefined, far = (i: number) => nav.distance(O.cps[i].field, O.cps[i].goal, this.me.v.pos, at), mine = far(e.next); let best = -1, bd = Math.min(mine * 0.6, mine - 70); for (const c of O.cps) if (c.i !== e.next && O.open(e, c.i)) { const q = far(c.i); if (q < bd) { bd = q; best = c.i; } }
     if (best >= 0) { const v = this.me.v, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z); if (O.drive(v.pos, h, v.speed, best) > O.drive(v.pos, h, v.speed, e.next) * 0.75) best = -1; } // nearer, but behind the car: no
-    if (best < 0 || best !== this.nearer) { this.nearer = best; this.nearT = 0; return; } if ((this.nearT += 0.5) < 3) return; this.nearT = 0; this.nearer = -1; e.next = best; if (this.way.choose(best, this.me.v)) { this.awayD = 1e9; this.awayT = 0; this.aim(); }
+    if (best < 0 || best !== this.nearer) { this.nearer = best; this.nearT = 0; return; } if ((this.nearT += 0.5) < 3) return; this.nearT = 0; this.nearer = -1; e.next = best; if (this.way.choose(best, this.me.v)) { this.awayD = 1e9; this.awayT = 0; this.aim(); this.watch(); this.corner(0); /* place, arrow and metres change in one frame */ }
   }
   /** Nitro, slipstream, revs, pursuit. Every frame. */
   private gauges(): void {
@@ -210,7 +210,7 @@ export class Race implements Rules {
   /** Five times a second: on a road, on four wheels? Then this is where the player comes back to. */
   private note(): void {
     const v = this.me.v, nav = this.nav!, K = this.mark, w = this.way, a = w?.at, S = w?.strip; if (v.wrecked || v.grounded < 3) return; const s = nav.snap(v.pos, undefined, 24); if (!s) return; const e = nav.edges[s.edge]; if (s.dist > e.half + 1.5 || Math.abs(nav.pointAt(e, s.s, this.tmp).y - v.pos.y) > 2.5) return; Object.assign(K.pos, v.pos); K.count = this.me.e.count;
-    K.plan = -1; if (S && a && !a.off && Math.abs(a.side) < S.read(S.half, a.s) + 1) { S.place(a.s, 0, K.mid); if (Math.abs(K.mid.y - v.pos.y) < 2.5) { K.plan = w!.plans; K.half = S.read(S.half, a.s); K.h = S.heading(a.s); } }
+    K.plan = -1; const f = this.bends.from; if (f >= 0 && a && a.s > f - BEFORE + 5) return; /* in a corner or right before it: then the road decides, and that one stops well before it */ if (S && a && !a.off && Math.abs(a.side) < S.read(S.half, a.s) + 1) { S.place(a.s, 0, K.mid); if (Math.abs(K.mid.y - v.pos.y) < 2.5) { K.plan = w!.plans; K.half = S.read(S.half, a.s); K.h = S.heading(a.s); } }
   }
   /** As fast as the others around are going, so that nobody has to start again from walking pace. */
   private rolling(): number { let sum = 0, n = 0; for (const r of this.racers) if (!r.you && !r.done && !r.v.wrecked && Math.abs(r.e.total - this.me.e.total) < 260) { sum += r.v.speed; n++; } return clamp(n ? sum / n : 26, 20, 32); }

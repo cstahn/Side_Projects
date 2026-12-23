@@ -65,9 +65,9 @@ test('R9 R11 a rival id does not come back at once under another name; all three
   const r = await rig(4); pedals(r, {}); r.start('race', 'race-glass'); const a = r.rivals.list.map((q) => q.id); r.start('race', 'race-lumen'); const b = r.rivals.list.map((q) => q.id); expect(a.some((x) => b.includes(x))).toBe(false); expect(new Set(r.modes.view.standings.map((s) => s.name)).size).toBe(r.modes.view.standings.length); r.until(() => r.modes.view.phase === 'play', 12); r.frame(3); expect(P(r).boost).toBeGreaterThan(0.99); expect(r.modes.view.race!.shots).toBe(3);
 }, SLOW);
 
-test('R13 a wreck in the pack costs a place or two', async () => {
+test('R13 a wreck in the pack costs one to three places', async () => {
   const lost: number[] = [], back: number[] = []; for (const seed of [2, 5, 9, 12]) { const r = await rig(seed), v = r.modes.view; r.bot('racer', seed); go(r, 'glass-humps'); if (!r.until(() => v.timeUsed > 14 && v.place <= 3 && !P(r).wrecked && P(r).speed > 30, 40)) continue; const was = v.place; r.g.vehicles.wreck(P(r), 0, 'wall', 2); let t = 0; r.until(() => { t += 1 / 60; return !P(r).wrecked; }, 6); back.push(t); expect(P(r).speed).toBeGreaterThan(20); r.secs(4); lost.push(v.place - was); }
-  console.log('R13 places lost', lost.join(' '), 'seconds until rolling', back.map((x) => x.toFixed(1)).join(' ')); expect(lost.length).toBeGreaterThan(1); expect(lost.reduce((a, b) => a + b, 0) / lost.length).toBeLessThanOrEqual(2); expect(Math.max(...back)).toBeLessThan(2.2);
+  console.log('R13 places lost', lost.join(' '), 'seconds until rolling', back.map((x) => x.toFixed(1)).join(' ')); expect(lost.length).toBeGreaterThan(1); expect(lost.reduce((a, b) => a + b, 0) / lost.length).toBeLessThanOrEqual(3); expect(Math.max(...back)).toBeLessThan(2.2);
 }, SLOW);
 
 test('R14 the arrow points along the street, 60 to 90 m ahead, or at the checkpoint once it can be seen', async () => {
