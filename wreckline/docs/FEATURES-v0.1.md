@@ -5,23 +5,24 @@ Proof: **S** = `node tools/check-systems.mjs` (tests it in the running game), **
 
 ## Core systems
 - [x] 1 Driving: suspension, grip, drift, air, boost, steering help for thumbs. S T P
-- [x] 1 Eight cars that feel different (six to earn normally, two secret). S T
+- [x] 1 Corner help: full lock at a crossing takes the car into that street (10 of 12 in the real game, 0 of 12 without it). S T
+- [x] 1 Fourteen vehicles that feel different, from a hot rod to an 11 m night bus. S T
 - [x] 2 Dents at the hit, glass, loose and lost parts, sparks, smoke, fire. S T P
 - [x] 2 Damage changes handling, fast reset. S T
-- [x] 3 Chain, multiplier, timer, bank, fumble, lose, payback save. S T P
+- [x] 3 Chain, multiplier, timer, bank (+25% in the last second), fumble. A wreck costs the multiplier, never the points; hitting a car saves it. S T
 - [x] 4 Breakable things, over 25 kinds, all back after a restart. S T
 - [x] 4 Fifteen set pieces with chain-reaction credit, four change the route. S T
 - [x] 5 Ten power-ups, each with a counter. S T P
 - [x] 6 Traffic: lanes, lights, braking, honking, panic, pile-ups. S T
 - [x] 7 Six rivals with personalities, mistakes and grudges. S T
 - [x] 8 Day and night, clouds, rain, fog, storm, lightning, wet roads, weather change in mid-race. S T
-- [x] 9 One map, four districts, ring road, hill, six dirt tracks, shortcuts, hidden places, no loading screens. S T P
+- [x] 9 One map, four districts, ring road, hill, nine dirt tracks, a visible end of the map, life under water, shortcuts, hidden places, no loading screens. S T P
 - [x] 10 Eight side tasks. S T
 - [x] 11 Race: 31 races (circuit, sprint, scramble, duel) through the open city. C T P
 - [x] 11 Demolition Arena. C T P
 - [x] 11 Pile-Up, now Crash Mode: 14 guided crash sites in the open city. C T P
 - [x] 11 Free Roam, plus Midnight Rush (two minutes against the score). C T P
-- [x] 12 Cars, paint, upgrades, levels, 120 things to find. S T
+- [x] 12 Vehicles with a talent, an unlock task and three goals each, exclusive paints, upgrades, levels, 129 things to find. S T
 - [x] 13 Tutorial learned by playing, menus, garage, pause, settings, saves. S T P
 - [x] 13 Engine and crash audio, adaptive music, haptics. S T (measured, **not yet judged by a human ear**)
 - [x] 13 Left-handed, colour-blind sets, switches for shake, slow motion, flashes, blur, steering help. S T
