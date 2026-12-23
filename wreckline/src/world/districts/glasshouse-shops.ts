@@ -17,8 +17,6 @@ import { Look, Neon, Pics, Screen, Shops, Skin, Tube, type AtlasRect, type TubeI
 
 // ------------------------------------------------------------------ which windows are cut from the same picture
 const KIN: Record<string, readonly string[]> = { car: ['bay', 'garage', 'grip'], pots: ['counter', 'kitchen', 'hatch', 'slurp'], shelf: ['shelves', 'racks', 'twin', 'bars', 'fruit', 'market', 'owl'], games: ['cabinets', 'arcade', 'tilt'], paper: ['notices', 'boards'], grid: ['swatch', 'screens', 'plates', 'balloons', 'lamps'] }, kinOf = (look: string): string => Object.keys(KIN).find((k) => KIN[k].includes(look)) ?? look;
-/** What is at the back of the shop once the glass is gone (shopglass.ts): the counter, the arcade, the garage; everybody else has shelves. */
-const PICTURE: Record<string, number> = { pots: 0, games: 1, car: 2, works: 2, cinema: 1, tank: 0 };
 
 // ------------------------------------------------------------------ colours
 const HUE = { red: 0xff4a30, orange: 0xff7a30, amber: 0xffb020, yellow: 0xffd040, lime: 0xa8e03c, green: 0x3fe08a, teal: 0x2fd0b8, cyan: 0x29c8ff, blue: 0x4a7aff, violet: 0x9a5cff, magenta: 0xff2e9a, pink: 0xff86b8, cream: 0xffd8a0, white: 0xc8d8f0 };
@@ -192,6 +190,9 @@ for (const [name, look, hue] of [['NOT TODAY', 'shut', 'cyan'], ['GONE', 'shut',
 /** One unit while it is being built: from l (viewer's left) to q, window from 0.16 to Y. */
 interface Unit { f: Front; l: number; q: number; w: number; mid: number; Y: number; hue: number; tone: Mat; r: Rng }
 const PLAIN: AtlasRect = [1.25 / 6, 3.08 / 4, 1.45 / 6, 3.66 / 4], BULBS: AtlasRect = [0.4 / 6, 3.64 / 4, 5.6 / 6, 3.72 / 4], JAMB = 0.22;
+
+/** What is at the back of the shop once the glass is gone (shopglass.ts): the counter, the arcade, the garage; everybody else has shelves. */
+const PICTURE: Record<string, number> = { pots: 0, games: 1, car: 2, works: 2, cinema: 1, tank: 0 };
 
 export class Shopfronts {
   /** Everything handed out so far, for checks. */
