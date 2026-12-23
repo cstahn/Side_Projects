@@ -34,8 +34,8 @@ describe('the director', () => {
 });
 
 test('LIGHTS OUT is only on offer while the lamps are lit', () => {
-  const d = director(), g = d.g as any, job = new LightsOut(d.t as any); (job as any).r = { build: () => true, project: () => 100, off: () => 0 }; /* a street full of lamps right ahead */ (g.gfx ??= {}).lamps = Array.from({ length: 30 }, () => ({ x: d.me.pos.x, y: 0, z: d.me.pos.z, prop: 1 })); (d.t as any).jobs[TASK_IDS.indexOf('lightsout')] = job; g.sky = { lamps: 0 };
-  d.secs(1200); expect(d.log.length).toBeGreaterThan(10); expect(d.log.map((x) => x.id)).not.toContain('lightsout'); d.t.cancel?.(); d.t.offer('lightsout'); expect(d.t.current).toBeNull(); g.sky.lamps = 1; d.t.offer('lightsout'); expect(d.t.current?.id).toBe('lightsout');
+  const d = director('race'), g = d.g as any, job = new LightsOut(d.t as any); (job as any).r = { build: () => true, project: () => 100, off: () => 0 }; /* a street full of lamps right ahead */ (g.gfx ??= {}).lamps = Array.from({ length: 30 }, () => ({ x: d.me.pos.x, y: 0, z: d.me.pos.z, prop: 1 })); (d.t as any).jobs[TASK_IDS.indexOf('lightsout')] = job; g.sky = { lamps: 0 };
+  d.secs(2400); expect(d.log.length).toBeGreaterThan(10); /* a race, where jobs start without being asked for */ expect(d.log.map((x) => x.id)).not.toContain('lightsout'); d.t.cancel?.(); d.t.offer('lightsout'); expect(d.t.current).toBeNull(); g.sky.lamps = 1; d.t.offer('lightsout'); expect(d.t.current?.id).toBe('lightsout');
 });
 
 test('the blackout after LIGHTS OUT gives the city its lights back, with at most two flickers', () => {
