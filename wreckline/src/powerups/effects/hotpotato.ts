@@ -69,9 +69,9 @@ export class HotPotato extends Base {
   draw(dt: number, alpha: number): void {
     const h = this.holder, s = h.mods.scale, hot = 1 - this.left / POWER.hotpotato.seconds; pose(h, alpha, P, Q); O.set(0, (h.def.half.y * 2 + 0.18) * s, 0.1).applyQuaternion(Q).add(P);
     if (this.fly > 0) { const n = this.t === 0 ? T.flight : 0.24, f = clamp(1 - this.fly / n, 0, 1); W.lerpVectors(this.start, O, f); W.y += Math.sin(f * Math.PI) * (n > 0.4 ? 5.5 : 2.2); this.mesh.position.copy(W); R.setFromAxisAngle(AX, f * Math.PI * 2 * (n > 0.4 ? 2 : 1)); this.mesh.quaternion.copy(Q).multiply(R); this.mesh.scale.setScalar(1); }
-    else { this.mesh.position.copy(O); this.mesh.quaternion.copy(Q); const j = hot * hot * 0.09; this.mesh.rotateY(Math.sin(this.t * 41) * j); this.mesh.rotateZ(Math.sin(this.t * 53) * j); const b = 1 + this.pulse * (0.10 + 0.24 * hot) + hot * 0.18; this.mesh.scale.set(b, b * (1 - this.pulse * 0.06), b); }
+    else { this.mesh.position.copy(O); this.mesh.quaternion.copy(Q); const j = hot * hot * 0.09; this.mesh.rotateY(Math.sin(this.t * 41) * j); this.mesh.rotateZ(Math.sin(this.t * 53) * j); const b = (1 + this.pulse * (0.10 + 0.24 * hot) + hot * 0.18) * (isPlayer(h.id) ? 0.62 : 1); /* on the player's own roof it must not hide the road */ this.mesh.scale.set(b, b * (1 - this.pulse * 0.06), b); }
     const m = this.mesh.position; this.lamp.pos.x = m.x; this.lamp.pos.y = m.y + 0.9; this.lamp.pos.z = m.z; this.lamp.intensity = this.rate < 0.36 ? 0.5 + 0.9 * hot : 0.15 + this.pulse * (0.5 + 0.6 * hot); // steady when the ticking gets quick: no strobe
-    this.at.x = m.x; this.at.y = m.y + (this.whose === 'me' ? 1.15 : 1.9) * s; this.at.z = m.z; this.clock_.show(this.at, this.left, this.whose, this.pulse);
+    this.at.x = m.x; this.at.y = m.y + (this.whose === 'me' ? 0.8 : 1.9) * s; this.at.z = m.z; this.clock_.show(this.at, this.left, this.whose, this.pulse);
     this.away += dt; if (this.away > 0.12) { this.away = 0; this.c.g.fx.burst('sparks', { x: m.x, y: m.y + 1, z: m.z }, { power: 0.35, count: 2 + Math.round(hot * 3), vel: h.vel }); }
   }
   threatens(v: Vehicle): boolean { return v === this.holder && !this.over; }

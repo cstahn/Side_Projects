@@ -392,7 +392,7 @@ export function createVehicles(g: Game): Vehicles {
   }
   /** The arrow points backwards and the wheel is right over: brake, spin round where the car stands, go. One and a half seconds, on any street. */
   function about(v: Car, side: number): boolean {
-    const C = v.corner, to = g.modes?.view?.aim, nose = Math.atan2(-v.fwd.x, -v.fwd.z); if (v.aboutH === v.aboutH) { if (Math.abs(wrapPi(v.aboutH - nose)) < 0.4) { C.h = v.aboutH; C.settle = 42; C.spent = true; C.held = 0; v.aboutH = NaN; v.spinTurn = false; v.kickT = 0.45; v.kickA = 18; } return true; }
+    const C = v.corner, to = g.modes?.view?.aim, nose = Math.atan2(-v.fwd.x, -v.fwd.z); if (v.aboutH === v.aboutH) { if (Math.abs(wrapPi(v.aboutH - nose)) < 0.4) { C.h = v.aboutH; C.settle = 42; C.spent = true; C.held = 0; v.aboutH = NaN; v.spinTurn = false; v.kickT = 0.8; v.kickA = 22; } return true; }
     if (!to || C.spent || C.held < 9 || v.boosting || g.modes?.view?.phase !== 'play') return false; const dx = to.x - v.pos.x, dz = to.z - v.pos.z, l = Math.hypot(dx, dz); if (l < 12 || (dx * v.fwd.x + dz * v.fwd.z) / l > -0.55) return false; const T = g.modes?.view?.turn; if (T && T.dist < 45 && T.angle * side > 0.5 && Math.abs(T.angle) < 2.3) return false;
     const n = g.world.nearestLane(v.pos, 12); let h = Math.atan2(-dx, -dz); if (n) { g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * dx + RP.dir.z * dz < 0 ? -1 : 1, r = Math.atan2(-RP.dir.x * s, -RP.dir.z * s); if (Math.abs(wrapPi(r - nose)) > 1.6) h = r; } v.aboutH = h; v.aboutS = side; return true;
   }
