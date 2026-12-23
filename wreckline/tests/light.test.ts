@@ -38,7 +38,7 @@ describe('fog by day', () => {
   /** Share of the picture that is haze at this distance, as in the world shader. */
   const haze = (m: number) => 1 - Math.exp(-Math.pow(m * U.uFogDen.value, 1.25));
   test('is no white wall: cool, in the middle of the scale, and thin enough to see 160 m ahead in every district from morning to evening', () => {
-    for (const d of D) for (const h of [6.5, 7.4, 10, 13, 16, 18]) {
+    for (const d of D) for (const h of [5.8, 6.5, 7.4, 10, 13, 16, 18, 19]) {
       const { sky, st } = make(); st.district = d; sky.setHour(h); sky.setWeather('fog', 0); const c = U.uSkyHor.value, at = `${d} ${h}`;
       expect(lum(c), at).toBeGreaterThan(0.12); expect(lum(c), at).toBeLessThan(0.27); expect(c.b, at).toBeGreaterThan(c.g * 0.95); /* a lamp or a white line is 1 */ expect(haze(80), at).toBeLessThan(0.62); expect(haze(160), at).toBeLessThan(0.9); expect(haze(160), `${at}: still fog`).toBeGreaterThan(0.7);
     }
