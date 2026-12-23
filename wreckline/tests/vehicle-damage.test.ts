@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { applyDent, DENT_RING, PART, restoreMesh } from '../src/vehicle/damage';
+import { applyDent, DENT_RING, LID, lidOpen, PART, restoreMesh, stepParts } from '../src/vehicle/damage';
 import type { Dent } from '../src/core/types';
 import { PartState } from '../src/core/types';
 import { count, drive, lab, step } from '../tools/telemetry/harness';
@@ -42,6 +42,13 @@ describe('damage on cars', () => {
   });
   test('the hood flies open at speed and then off', async () => {
     const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 50, true); v.wear[PART.hood] = 0.5; L.vs.damage(v, front, back, 0.5); expect(v.parts[PART.hood]).toBe(PartState.Loose); drive(v, { throttle: 1 }); let open = 0; step(L, 400, () => { open = Math.max(open, v.rig.hinge[PART.hood]); }); expect(open).toBeGreaterThan(0.7); expect(open).toBeLessThan(1); /* never upright in front of the player's eyes */ expect(v.parts[PART.hood]).toBe(PartState.Gone);
+  });
+  test('no loose lid hides the road from the driver, in any car; on a wreck both stand open', async () => {
+    for (const id of ['rivet', 'vesper', 'switchblade', 'meter', 'tusk']) {
+      const L = await lab({ car: id }), v = L.car, LIDS = [PART.hood, PART.trunk]; const flap = (n: number) => { let seen = 0, swing = 0; for (let i = 0; i < n; i++) { v.joltY = i % 40 < 6 ? 30 : 0; stepParts(v, 1 / 60, { events: L.g.events, rng: L.g.rng } as never); for (const p of LIDS) { seen = Math.max(seen, lidOpen(v, p)); swing = Math.max(swing, v.rig.hinge[p]); } } return { seen, swing }; };
+      const loose = () => { for (const p of LIDS) { v.parts[p] = PartState.Loose; v.hingeVel[p] = 9; } }; loose(); const driving = flap(240); expect(driving.swing, id).toBeGreaterThan(LID * 1.5); expect(driving.seen, id).toBeLessThanOrEqual(LID); expect(driving.seen, `${id}: it still flaps`).toBeGreaterThan(LID * 0.5);
+      loose(); v.wrecked = true; const wreck = flap(120); expect(wreck.seen, id).toBeGreaterThan(1); expect(wreck.seen).toBe(wreck.swing);
+    }
   });
   test('wheels may wobble while driving but only wrecks lose them', async () => {
     const L = await lab(), v = L.car, hit = () => { for (let i = 0; i < 12; i++) L.vs.damage(v, { x: -0.95, y: 0.4, z: -1.5 }, { x: 1, y: 0, z: 0 }, 2); }; hit(); expect(v.parts[PART.wheelFL]).toBe(PartState.Loose); expect(v.wrecked).toBe(false); L.vs.wreck(v, 0, 'wall', 2); hit(); expect(v.parts[PART.wheelFL]).toBe(PartState.Gone); step(L, 60);

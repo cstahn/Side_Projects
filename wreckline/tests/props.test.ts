@@ -16,6 +16,13 @@ const STEP = 1 / 60;
 const assets = new Assets();
 beforeAll(async () => { await initRapier(); const b = fs.readFileSync('public/assets/props.bin'); assets.addPack(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); });
 
+test('a bend sign is black and yellow in front and bare grey metal behind, whichever way it points', () => {
+  for (const name of assets.names('p_sign_arrow')) {
+    const a = assets.mesh(name).geometry.attributes, N = a.normal.array, C = a.aCol.array; let front = 0, back = 0, holes = 0;
+    for (let i = 0; i < C.length; i += 4) { const l = Math.max(C[i], C[i + 1], C[i + 2]); if (l < 60 && N[i + 2] < -90) front++; if (l < 60 && N[i + 2] > 90) holes++; if (C[i] === 104 && N[i + 2] > 90) back++; } expect(holes, name).toBe(0); if (!/_k\d/.test(name)) { expect(front, name).toBeGreaterThan(0); expect(back, name).toBeGreaterThan(0); }
+  }
+});
+
 /** A small city block with real physics and just enough of the other modules. */
 function world(draw = false) {
   const events = new Events(), physics = new Physics(events), rng = new Rng(7), time = { now: 0, real: 0, scale: 1, frame: 0 }, list: Vehicle[] = [], R = physics.R, fx: string[] = [];

@@ -9,7 +9,9 @@ import { U } from '../src/render/midnight';
 import { EVENTS, eventById, lightAt } from '../src/modes/events';
 import { CITY, DOWNTOWN } from '../src/modes/races';
 import { allSites } from '../src/modes/crash/list';
-import { Light } from '../src/modes/light';
+import { Light, ROAM_LIGHT } from '../src/modes/light';
+import { createSettings, SETTINGS_KEY } from '../src/core/settings';
+import { createSave, SAVE_KEY } from '../src/core/save';
 import { DISTRICTS } from '../src/world/districts/index';
 
 function make(roamLight: Settings['roamLight'] = 'cycle') {
@@ -31,6 +33,22 @@ describe('daylight', () => {
   test('rain by day still makes a mirror, a storm turns the lamps on', () => { const { sky } = make(); sky.setHour(13); sky.setWeather('rain', 0); expect(U.uWet.value).toBeGreaterThan(0.9); sky.setWeather('storm', 0); expect(sky.night).toBeGreaterThan(0.4); });
 });
 
+describe('fog by day', () => {
+  const lum = (c: THREE.Color) => 0.3 * c.r + 0.55 * c.g + 0.15 * c.b, D = ['glasshouse', 'rustwater', 'redrock', 'candy'] as const;
+  /** Share of the picture that is haze at this distance, as in the world shader. */
+  const haze = (m: number) => 1 - Math.exp(-Math.pow(m * U.uFogDen.value, 1.25));
+  test('is no white wall: cool, in the middle of the scale, and thin enough to see 160 m ahead in every district from morning to evening', () => {
+    for (const d of D) for (const h of [5.8, 6.5, 7.4, 10, 13, 16, 18, 19]) {
+      const { sky, st } = make(); st.district = d; sky.setHour(h); sky.setWeather('fog', 0); const c = U.uSkyHor.value, at = `${d} ${h}`;
+      expect(lum(c), at).toBeGreaterThan(0.12); expect(lum(c), at).toBeLessThan(0.27); expect(c.b, at).toBeGreaterThan(c.g * 0.95); /* a lamp or a white line is 1 */ expect(haze(80), at).toBeLessThan(0.62); expect(haze(160), at).toBeLessThan(0.9); expect(haze(160), `${at}: still fog`).toBeGreaterThan(0.7);
+    }
+  });
+  test('everybody has the lights on, on a clear day nobody does, and at night nothing changes', () => {
+    const { sky } = make(); sky.setHour(13); sky.setWeather('fog', 0); expect(sky.night).toBe(0); expect(sky.lamps).toBeGreaterThan(0.8); expect(U.uMist.value.r).toBeGreaterThan(0.05);
+    sky.setWeather('clear', 0); expect(sky.lamps).toBe(0); expect(U.uMist.value.r).toBe(0); expect(U.uFogH.value).toBeCloseTo(0.006, 6); sky.setHour(0); sky.setWeather('fog', 0); expect(sky.lamps).toBe(1); expect(U.uMist.value.r).toBe(0); expect(U.uFogH.value).toBeCloseTo(0.006, 6);
+  });
+});
+
 describe('what time it is', () => {
   const races = [...DOWNTOWN, ...DISTRICTS.flatMap((d) => d.data?.races ?? []), ...CITY.map((c) => ({ ...c, district: 'city', hour: c.hour ?? 0 }))], sites = allSites(), arenas = EVENTS.filter((e) => e.mode === 'arena'), sunny = (e: { hour?: number }) => lightAt(e.hour ?? 0) !== 'night';
   test('about a third of all events have daylight, in every district', () => {
@@ -46,7 +64,19 @@ describe('what time it is', () => {
 describe('free roam', () => {
   test('goes on at the hour and in the weather it was left', () => { const { sky, light, run } = make(); light.roam(); run(120); sky.setWeather('drizzle', 0); const h = sky.w.hour; light.leave(); light.event({ ...eventById('race-glass')!, hour: 12 }); run(60); light.roam(); expect(sky.w.hour).toBeCloseTo(h, 5); expect(sky.preset).toBe('drizzle'); });
   test('day, sunset and night stay what they are for an hour', () => { for (const [c, want] of [['day', 'day'], ['sunset', 'sunset'], ['night', 'night']] as const) { const { sky, light, run } = make(c); light.roam(); for (let i = 0; i < 6; i++) { expect(lightAt(sky.w.hour)).toBe(want); run(600); } } });
-  test('a cycle gives day and night a fair share', () => { const { sky, light, run } = make(); light.roam(); let day = 0, dark = 0, n = 0; run(960, () => { n++; if (sky.night < 0.35) day++; else if (sky.night > 0.65) dark++; }); expect(day / n).toBeGreaterThan(0.38); expect(dark / n).toBeGreaterThan(0.33); expect(sky.w.hour).toBeCloseTo(1.5, 0); });
+  test('a cycle gives day and night a fair share', () => { const { sky, light, run } = make(); light.roam(); let day = 0, dark = 0, n = 0; run(960, () => { n++; if (sky.night < 0.35) day++; else if (sky.night > 0.65) dark++; }); expect(day / n).toBeGreaterThan(0.38); expect(dark / n).toBeGreaterThan(0.33); expect(Math.abs(sky.w.hour - ROAM_LIGHT.cycle.hour)).toBeLessThan(0.5); });
+  test('somebody new starts in the late afternoon, sees the sun go down within three minutes and is told once where the switch is', () => {
+    const { g, sky, light, run } = make(), toasts: string[] = [], bank = () => g.events.emit('chainBank', { pot: 1, mult: 1, total: 1 } as never); (g as { save: unknown }).save = createSave(null); g.events.on('toast', (e) => toasts.push(`${e.text} ${e.sub}`)); expect(createSettings(null).v.roamLight).toBe('cycle');
+    light.roam(); expect(lightAt(sky.w.hour)).toBe('day'); expect(sky.w.hour).toBeGreaterThan(15); bank(); expect(toasts).toEqual([]); run(110); expect(lightAt(sky.w.hour)).toBe('sunset'); run(80); expect(sky.night).toBeGreaterThan(0.85); // the sun is down
+    light.leave(); bank(); expect(toasts).toEqual([]); light.roam(); bank(); expect(toasts).toEqual(['LIKE IT BRIGHTER? PAUSE, THEN TIME OF DAY']); bank(); light.leave(); light.roam(); bank(); expect(toasts.length).toBe(1);
+  });
+  test('what a player has chosen before stays, after an update too, and nobody who chose is told about it', () => {
+    for (const [c, want] of [['day', 'day'], ['sunset', 'sunset'], ['night', 'night'], ['cycle', 'day']] as const) {
+      const disk = new Map([[SETTINGS_KEY, JSON.stringify({ roamLight: c, night: 0.8, units: 'mph' })], [SAVE_KEY, JSON.stringify({ version: 2, notoriety: 900, level: 4, scrap: 10, owned: ['rivet'], stats: { runs: 12 } })]]), store = { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => void disk.set(k, v), removeItem: (k: string) => void disk.delete(k) };
+      const S = createSettings(store), { g, sky, light, run } = make(S.v.roamLight), toasts: string[] = []; expect(S.v.roamLight, c).toBe(c); expect(S.v.night).toBe(0.8); (g as { save: unknown }).save = createSave(store); g.events.on('toast', (e) => toasts.push(e.text)); light.roam(); expect(lightAt(sky.w.hour), c).toBe(want);
+      if (c !== 'cycle') { run(600); expect(lightAt(sky.w.hour), c).toBe(want); g.events.emit('chainBank', { pot: 1, mult: 1, total: 1 } as never); expect(toasts, c).toEqual([]); } S.flush(); expect(JSON.parse(disk.get(SETTINGS_KEY)!).roamLight, c).toBe(c);
+    }
+  });
   test('a choice made while driving is seen at once, one made during a race waits', () => {
     const { g, sky, light, st } = make('night'); light.roam(); g.settings.set({ roamLight: 'day' } as Partial<Settings>); expect(lightAt(sky.w.hour)).toBe('day'); const h = sky.w.hour; g.settings.set({ roamLight: 'cycle' } as Partial<Settings>); expect(sky.w.hour).toBeCloseTo(h, 5); // a cycle goes on from here
     light.leave(); st.roaming = false; light.event(eventById('rush')!); const m = sky.w.hour; g.settings.set({ roamLight: 'sunset' } as Partial<Settings>); expect(sky.w.hour).toBe(m); light.roam(); expect(lightAt(sky.w.hour)).toBe('sunset');

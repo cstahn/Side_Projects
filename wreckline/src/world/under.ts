@@ -21,7 +21,7 @@ export class Under {
   private root = new THREE.Group(); private made = false; private fish: THREE.InstancedMesh | null = null; private air: THREE.InstancedMesh | null = null; private shell: THREE.Mesh | null = null;
   private b: Bubble[] = []; private next = 0; private due = 0; private t = 0; private top = 0; private at: V3 = { x: 0, y: 0, z: 0 }; private o = new THREE.Object3D(); private lent = false; /** Seconds since a car was last sinking here, counted down. */ private live = 0; private bed: THREE.Mesh | null = null;
   /** The camera walks round the car by this much, and where it wants to be. */ private turn = 0; private to = 0; private busy = 0;
-  private keep = { fog: 0, lamp: 0, top: new THREE.Color(), hor: new THREE.Color(), glow: new THREE.Color(), up: new THREE.Color(), dn: new THREE.Color() };
+  private keep = { fog: 0, thin: 0, sun: new THREE.Color(), lamp: 0, top: new THREE.Color(), hor: new THREE.Color(), glow: new THREE.Color(), up: new THREE.Color(), dn: new THREE.Color() };
   /** `ground` = the bed here. `shut` = no open water here: shore, quay, hull. `own` = no land is drawn here, so our bed has to show. */
   constructor(private g: Partial<Game>, private ground: (x: number, z: number) => number, private shut: (x: number, z: number) => boolean = () => false, private own: (x: number, z: number) => boolean = () => false) { this.root.name = 'under'; this.root.visible = false; }
 
@@ -73,10 +73,10 @@ export class Under {
     scene.onBeforeRender = (...a: Parameters<typeof was>) => { was.apply(scene, a); if (this.on && (a[2] as unknown) === gfx.camera) this.lend(); }; scene.onAfterRender = (...a: Parameters<typeof then>) => { this.giveBack(); then.apply(scene, a); };
   }
   private lend(): void {
-    if (this.lent) return; this.lent = true; const k = this.keep; k.fog = U.uFogDen.value; k.lamp = U.uLampK.value; k.top.copy(U.uSkyTop.value); k.hor.copy(U.uSkyHor.value); k.glow.copy(U.uGlowCol.value); k.up.copy(U.uAmbUp.value); k.dn.copy(U.uAmbDn.value);
-    U.uFogDen.value = 0.036; U.uLampK.value = k.lamp * 0.25; U.uSkyTop.value.copy(TEAL.top); U.uSkyHor.value.copy(TEAL.low).lerp(TEAL.top, 0.42); U.uGlowCol.value.copy(BLACK); U.uAmbUp.value.copy(TEAL.up); U.uAmbDn.value.copy(TEAL.dn);
+    if (this.lent) return; this.lent = true; const k = this.keep; k.fog = U.uFogDen.value; k.thin = U.uFogH.value; k.sun.copy(U.uMist.value); k.lamp = U.uLampK.value; k.top.copy(U.uSkyTop.value); k.hor.copy(U.uSkyHor.value); k.glow.copy(U.uGlowCol.value); k.up.copy(U.uAmbUp.value); k.dn.copy(U.uAmbDn.value);
+    U.uFogDen.value = 0.036; U.uFogH.value = 0.006; U.uMist.value.copy(BLACK); U.uLampK.value = k.lamp * 0.25; U.uSkyTop.value.copy(TEAL.top); U.uSkyHor.value.copy(TEAL.low).lerp(TEAL.top, 0.42); U.uGlowCol.value.copy(BLACK); U.uAmbUp.value.copy(TEAL.up); U.uAmbDn.value.copy(TEAL.dn);
   }
-  private giveBack(): void { if (!this.lent) return; this.lent = false; const k = this.keep; U.uFogDen.value = k.fog; U.uLampK.value = k.lamp; U.uSkyTop.value.copy(k.top); U.uSkyHor.value.copy(k.hor); U.uGlowCol.value.copy(k.glow); U.uAmbUp.value.copy(k.up); U.uAmbDn.value.copy(k.dn); }
+  private giveBack(): void { if (!this.lent) return; this.lent = false; const k = this.keep; U.uFogDen.value = k.fog; U.uFogH.value = k.thin; U.uMist.value.copy(k.sun); U.uLampK.value = k.lamp; U.uSkyTop.value.copy(k.top); U.uSkyHor.value.copy(k.hor); U.uGlowCol.value.copy(k.glow); U.uAmbUp.value.copy(k.up); U.uAmbDn.value.copy(k.dn); }
 
   /** surface = height of the water over the camera, null on land. */
   update(dt: number, cam: V3, surface: number | null): void {

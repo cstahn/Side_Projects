@@ -81,6 +81,7 @@ const FRAG = /* glsl */`
   }`;
 
 const BUCKETS = 256;
+/** Share of the player's clock that flashes keep in slow motion, and the part of a fireball's life in which it is white. */ export const QUICK = .75, WHITE = .22;
 export class Sprites {
   readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0; /** 0..1 how far that is over what a phone can take: then a part of the older smoke steps back. */ private crowd = 0;
   readonly px: Float32Array; readonly py: Float32Array; readonly pz: Float32Array; readonly vx: Float32Array; readonly vy: Float32Array; readonly vz: Float32Array;
@@ -115,13 +116,15 @@ export class Sprites {
   once(i: number, age = .3, seed = -1): void { this.flag[i] = 1; this.t[i] = age; this.max[i] = 1; if (seed >= 0) this.seed[i] = seed; }
   clear(): void { this.max.fill(0); this.live = 0; this.top = 0; this.cur = 0; this.g.instanceCount = 0; this.mesh.visible = false; }
 
-  /** wx, wz = wind in m/s. push = a car that drags smoke along with it. */
-  sim(dt: number, wx: number, wz: number, push?: { p: V3; v: V3 }): void {
-    let live = 0, top = 0; const n = this.top, px = push ? push.p.x : 0, py = push ? push.p.y + .7 : 0, pz = push ? push.p.z : 0, sp = push ? Math.hypot(push.v.x, push.v.z) : 0;
+  /** wx, wz = wind in m/s. push = a car that drags smoke along with it. real = seconds on the player's clock: in slow motion a flash and the white
+   *  start of a fireball go by at (nearly) full speed, otherwise the brightest 60 ms of a crash hide the car for a third of a second. */
+  sim(game: number, wx: number, wz: number, push?: { p: V3; v: V3 }, real = game): void {
+    const quick = game > 0 ? Math.max(game, real * QUICK) : 0; let live = 0, top = 0; const n = this.top, px = push ? push.p.x : 0, py = push ? push.p.y + .7 : 0, pz = push ? push.p.z : 0, sp = push ? Math.hypot(push.v.x, push.v.z) : 0;
     for (let i = 0; i < n; i++) {
       if (this.max[i] <= 0) continue; if (this.flag[i]) { this.max[i] = 0; continue; }
+      const k = this.kind[i], dt = k === T.FLASH || (k === T.BALL && this.heat[i] > 1 && this.t[i] < this.max[i] * WHITE) ? quick : game;
       const t = (this.t[i] += dt); if (t >= this.max[i]) { this.max[i] = 0; continue; } live++; top = i + 1;
-      const k = this.kind[i], d = Math.exp(-this.drag[i] * dt); let vx = this.vx[i], vy = this.vy[i], vz = this.vz[i];
+      const d = Math.exp(-this.drag[i] * dt); let vx = this.vx[i], vy = this.vy[i], vz = this.vz[i];
       if (k === T.SMOKE || k === T.BALL || k === T.MIST) {
         vx = wx + (vx - wx) * d; vz = wz + (vz - wz) * d; vy = vy * d - this.grav[i] * dt;
         if (sp > 6) { const dx = this.px[i] - px, dy = this.py[i] - py, dz = this.pz[i] - pz, q = dx * dx + dy * dy + dz * dz; if (q < 7) { const f = (1 - q / 7) * Math.min(1, dt * 7); vx += (push!.v.x * .45 - vx) * f + dx * f * 3; vz += (push!.v.z * .45 - vz) * f + dz * f * 3; vy += f * 1.6; } }

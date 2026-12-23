@@ -3,7 +3,7 @@ import { rig, tactics, type Rig } from './tasks-rig';
 import { DT, fakeGame } from './tasks-fake';
 import { createTasks, PACE, TASK_IDS } from '../src/tasks/tasks';
 import { Job, type Finish } from '../src/tasks/job';
-import { Blackout } from '../src/tasks/lightsout';
+import { Blackout, LightsOut } from '../src/tasks/lightsout';
 vi.setConfig({ testTimeout: 60000 }); // the build machine is often busy
 
 /** A task that is always possible and lasts a while. */
@@ -31,6 +31,11 @@ describe('the director', () => {
     const d = director(), s = d.t.debug.skill, a = s.cargo; d.t.offer('cargo'); d.t.debug.finish(true); expect(s.cargo).toBeGreaterThan(a); const b = s.cargo; d.t.offer('cargo'); d.t.debug.finish(false); expect(s.cargo).toBeLessThan(b); for (let i = 0; i < 30; i++) { d.t.offer('repo'); d.t.debug.finish(false); } expect(s.repo).toBe(0);
   });
   test('a win pays: points, scrap and notoriety', () => { const d = director(), x = { ...d.g.save.d }; d.t.offer('cargo'); d.t.debug.finish(true); expect(d.actions[0].kind).toBe('task'); expect(d.actions[0].points).toBeGreaterThan(1500); expect(d.g.save.d.scrap).toBeGreaterThan(x.scrap); expect(d.g.save.d.notoriety).toBeGreaterThan(x.notoriety); });
+});
+
+test('LIGHTS OUT is only on offer while the lamps are lit', () => {
+  const d = director('race'), g = d.g as any, job = new LightsOut(d.t as any); (job as any).r = { build: () => true, project: () => 100, off: () => 0 }; /* a street full of lamps right ahead */ (g.gfx ??= {}).lamps = Array.from({ length: 30 }, () => ({ x: d.me.pos.x, y: 0, z: d.me.pos.z, prop: 1 })); (d.t as any).jobs[TASK_IDS.indexOf('lightsout')] = job; g.sky = { lamps: 0 };
+  d.secs(2400); expect(d.log.length).toBeGreaterThan(10); /* a race, where jobs start without being asked for */ expect(d.log.map((x) => x.id)).not.toContain('lightsout'); d.t.cancel?.(); d.t.offer('lightsout'); expect(d.t.current).toBeNull(); g.sky.lamps = 1; d.t.offer('lightsout'); expect(d.t.current?.id).toBe('lightsout');
 });
 
 test('the blackout after LIGHTS OUT gives the city its lights back, with at most two flickers', () => {

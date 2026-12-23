@@ -22,21 +22,22 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0.35, 0.8, 0.45).normalize() }, uSunCol: { value: c(0x7f93d8).multiplyScalar(0.55) },
   uAmbUp: { value: c(0x3a3f86).multiplyScalar(0.55) }, uAmbDn: { value: c(0x4a2f4a).multiplyScalar(0.35) },
   uSkyTop: { value: c(0x05081c) }, uSkyHor: { value: c(0x1c1a3e) }, uGlowCol: { value: c(0x9a5230).multiplyScalar(.6) },
-  uFogDen: { value: 0.0021 }, uNight: { value: 1 }, uWet: { value: 0.55 }, uRain: { value: 0 }, uFlash: { value: 0 },
+  uFogDen: { value: 0.0021 }, /** How fast the haze thins out with height: morning mist lies in the street, the roofs stand out of it. */ uFogH: { value: .006 }, /** Low sun shining through daytime mist; black in clear weather. */ uMist: { value: c(0x000000) }, uNight: { value: 1 },
+  /** How much lamps count: car lights, reflectors, studs, street lamps. 1 at night, 0 on a clear day, in between when mist makes everybody switch them on. */ uLit: { value: 1 }, uWet: { value: 0.55 }, uRain: { value: 0 }, uFlash: { value: 0 },
   uLamp: { value: null as THREE.Texture | null }, uLampRect: { value: new THREE.Vector4(-1000, -1000, 1 / 2000, 1 / 2000) }, uLampK: { value: 1 },
   uTex: { value: null as THREE.Texture | null }, uCells: { value: Array.from({ length: 32 }, () => new THREE.Vector2(4, 4)) },
   uShA: { value: null as THREE.Texture | null }, uShB: { value: null as THREE.Texture | null },
   uShMA: { value: new THREE.Matrix4() }, uShMB: { value: new THREE.Matrix4() }, uShOn: { value: 1 },
   uRefl: { value: null as THREE.Texture | null }, uReflB: { value: null as THREE.Texture | null }, uReflM: { value: new THREE.Matrix4() }, uReflOn: { value: 0 }, uMirror: { value: 0 }, uMirrorY: { value: 0 },
   uPLn: { value: 0 }, uPLp: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4(0, -999, 0, 1)) }, uPLc: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
-  uHeadP: { value: new THREE.Vector4(0, -999, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, /** Sideways of uHeadD. */ uHeadS: { value: new THREE.Vector3(1, 0, 0) }, /** Strength of the beam on the world: lamps x night x brightness setting, 0 by day and in the mirror pass. Set once per frame (gfx.ts). */ uHeadK: { value: 0 }, uHeadC: { value: c(0xfff0d0).multiplyScalar(2.2) },
+  uHeadP: { value: new THREE.Vector4(0, -999, 0, 0) }, uHeadD: { value: new THREE.Vector3(0, 0, -1) }, /** Sideways of uHeadD. */ uHeadS: { value: new THREE.Vector3(1, 0, 0) }, /** Strength of the beam on the world: lamps x uLit x brightness setting, 0 on a clear day and in the mirror pass. Set once per frame (gfx.ts). */ uHeadK: { value: 0 }, uHeadC: { value: c(0xfff0d0).multiplyScalar(2.2) },
   uCam: { value: new THREE.Vector3() }, /** The player's car, and 1 when whatever stands between it and the camera should turn see-through. */ uSee: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** Settings > Night brightness: own headlights, reflectors and the fill light on road and land. 1 = as designed. */ uNightK: { value: 1 },
 } satisfies Record<string, THREE.IUniform>;
 
 const COMMON = /* glsl */`
-  uniform float uTime, uWind, uFogDen, uNight, uWet, uRain, uFlash, uLampK, uShOn, uReflOn, uMirror, uMirrorY;
-  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uCam; uniform vec4 uSee;
+  uniform float uTime, uWind, uFogDen, uFogH, uNight, uLit, uWet, uRain, uFlash, uLampK, uShOn, uReflOn, uMirror, uMirrorY;
+  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uMist, uCam; uniform vec4 uSee;
   uniform sampler2D uLamp; uniform vec4 uLampRect;
   vec3 toLin(vec3 s){ return s*(s*(s*.305306011+.682171111)+.012522878); }
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -271,7 +272,7 @@ const FRAG = /* glsl */`
       #ifdef PROP
         fl=vState.x;
       #endif
-      emit=vCol*vSurf.y*1.9*mix(.16,1.,uNight)*fl; if(vSurf.y<.58&&hb.x>0.) emit*=1.+1.3*beamBack(hb); /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
+      emit=vCol*vSurf.y*1.9*mix(.16,1.,uLit)*fl; if(vSurf.y<.58&&hb.x>0.) emit*=1.+1.3*beamBack(hb); /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
     #endif
     #if !defined(ROAD)&&!defined(TERRAIN)
     else if(kind==${Kind.HEAD}||kind==${Kind.TAIL}){
@@ -281,7 +282,7 @@ const FRAG = /* glsl */`
         #else
           float on=step(-.5,vState.z), br=max(0.,vState.z); /* -1 = a wreck, lights out */
         #endif
-        float broken=step(.35,vDmg); emit=vCol*(kind==${Kind.HEAD}?5.*on*mix(.35,1.,uNight):(.9+5.*br)*on)*(1.-broken);
+        float broken=step(.35,vDmg); emit=vCol*(kind==${Kind.HEAD}?5.*on*mix(.35,1.,uLit):(.9+5.*br)*on)*(1.-broken);
       #else
         emit=vCol*vSurf.y*3.;
       #endif
@@ -315,7 +316,7 @@ const FRAG = /* glsl */`
       if(kind!=${Kind.WATER}&&kind!=${Kind.SCREEN}){ alb*=1.-.42*wetUp*(1.-gloss*.5); gloss=max(gloss,wetUp*.55); }
     #endif
     #ifdef ROAD
-      float paint=uNight>0.?smoothstep(.16,.38,max(alb.r,alb.g)):0.; /* lines and arrows are full of glass beads */
+      float paint=uLit>0.?smoothstep(.16,.38,max(alb.r,alb.g)):0.; /* lines and arrows are full of glass beads */
     #endif
     vec4 lm=lampAt(vW.xz);
     float sh=shadow(vW,N); float ndl=dot(N,uSunDir); float sun=smoothstep(-.02,.45,ndl)*sh;
@@ -393,8 +394,8 @@ const FRAG = /* glsl */`
     #endif
     col+=emit;
     /* haze, tinted by the city and by the lamps you look through */
-    float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*.006));
-    vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,mix(.27,.6,uNight),-V.y))+uGlowCol*exp(-max(0.,-V.y)*7.)*.42*uNight+uFlash*.4;
+    float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*uFogH));
+    vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,mix(.27,.6,uNight),-V.y))+uGlowCol*exp(-max(0.,-V.y)*7.)*.42*uNight+uMist*pow(max(0.,-dot(V,uSunDir)),6.)+uFlash*.4;
     col=mix(col,fc,clamp(fog,0.,.97));
     gl_FragColor=vec4(max(col,0.),1.);
   }

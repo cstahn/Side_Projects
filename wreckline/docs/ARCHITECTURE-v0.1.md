@@ -19,7 +19,7 @@
 2. While enough game time has built up: `fixedUpdate(1/60)` on every system → Rapier step → read poses and contacts → `postPhysics`.
 3. `update(dt)` once per frame, then draw. Poses are blended between the last two physics steps, so 120 Hz screens and slow motion stay smooth.
 
-Slow motion scales game time, never the physics step, so physics stays stable.
+Slow motion scales game time, never the physics step, so physics stays stable. Flashes of light and the white start of a fireball are the exception: they run on the player's clock (`QUICK` in `src/fx/sprites.ts`), so a crash is never hidden behind white for more than about 60 ms.
 
 ## Folders
 | Folder | Owns |

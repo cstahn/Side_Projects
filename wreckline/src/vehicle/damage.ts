@@ -219,6 +219,12 @@ export function recordHit(v: Car, lx: number, ly: number, lz: number, dx: number
   if (F * S > 0.2) v.pull = clamp(v.pull + (L ? -1 : 1) * force * 0.2 * F * S, -1, 1);
 }
 
+/** How far bonnet and boot lid are seen to open on the car the player is driving, in radians. */
+export const LID = 0.35;
+/** The angle a loose lid is drawn at. Who drives has to see the road: at the full swing of stepParts (0.95 and 1.4) the bonnet hid it from 20 to 150 m and the boot lid hid all of it, so on the
+ *  player's own car both flap a hand's breadth over the roof line at most. Only the picture: when they fly off is decided by the swing. Wrecks and other cars show it wide open. */
+export const lidOpen = (v: Pick<Car, 'kind' | 'wrecked' | 'rig'>, part: number): number => { const a = v.rig.hinge[part]; return v.kind === 'player' && !v.wrecked ? Math.min(LID, (a * LID) / (part === PART.hood ? 0.95 : 1.4)) : a; };
+
 /** Loose parts swing, drag and finally let go. Cheap: returns at once when nothing is loose. */
 export function stepParts(v: Car, dt: number, c: DamageCtx): void {
   if (!v.anyLoose) { let any = false; for (let p = 1; p < PART_COUNT; p++) if (v.parts[p] === PartState.Loose) { any = true; break; } if (!any) return; v.anyLoose = true; }

@@ -67,9 +67,9 @@ const col = new THREE.Color();
 export class Glow {
   /** Street lamps in sight, chosen from `all` every few metres. */ readonly fixed: Batch; readonly halos: Batch; readonly pools: Batch; private allA = new Float32Array(4096 * 4); private allB = new Float32Array(4096 * 4); private all = 0; private pick = new Pick();
   constructor(scene: THREE.Scene) {
-    this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uGlowK: U.uGlowK, uStatic: { value: 1 } }, 20);
-    this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uGlowK: U.uGlowK, uStatic: { value: 0 } }, 21);
-    this.pools = new Batch(192, ['iA', 'iB', 'iC'], POOL_V, POOL_F, { uNight: U.uNight }, 5);
+    this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uStatic: { value: 1 } }, 20);
+    this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uStatic: { value: 0 } }, 21);
+    this.pools = new Batch(192, ['iA', 'iB', 'iC'], POOL_V, POOL_F, { uNight: U.uLit }, 5);
     scene.add(this.fixed.mesh, this.halos.mesh, this.pools.mesh);
   }
   addFixed(x: number, y: number, z: number, color: number, size: number, k: number, mode: keyof typeof MODES = 'steady', phase = 0): number {

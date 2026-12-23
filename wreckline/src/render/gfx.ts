@@ -13,6 +13,8 @@ const T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), KEEP: THREE.Material[]
 const BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
 class Light implements LightHandle { pos: V3 = { x: 0, y: -999, z: 0 }; dir?: V3; intensity = 0; radius = 10; color = new THREE.Color(); alive = false; life = 0; max = 0; score = 0; kill(): void { this.alive = false; } }
 
+/** What is left for one more point light: k = its strength, spent = what the brighter ones already took, d = metres from the lens. A blast 20 m away keeps everything. */
+export const flare = (k: number, spent: number, d: number): number => Math.min(k, Math.max(0, 5 + .7 * d - spent));
 export class Gfx implements IGfx {
   readonly id = 'gfx';
   readonly scene = new THREE.Scene();
@@ -148,7 +150,7 @@ export class Gfx implements IGfx {
   begin(): void { this.glow.begin(); }
   update(_dt: number, realDt: number): void {
     this.slow = _dt > 0 && _dt < realDt * .7;
-    U.uTime.value += _dt; for (const l of this.lights) if (l.alive && l.life !== Infinity) { l.life -= _dt || realDt * .2; if (l.life <= 0) l.alive = false; }
+    U.uTime.value += _dt; for (const l of this.lights) if (l.alive && l.life !== Infinity) { l.life -= _dt ? (l.max <= .5 ? Math.max(_dt, realDt * .75) : _dt) /* slow motion must not hold a flash of light */ : realDt * .2; if (l.life <= 0) l.alive = false; }
   }
 
   render(realDt: number): void {
@@ -157,8 +159,9 @@ export class Gfx implements IGfx {
     // brightest lights first
     const L = this.lights; for (const l of L) { if (!l.alive) { l.score = 0; continue; } const d = Math.hypot(l.pos.x - cam.position.x, l.pos.y - cam.position.y, l.pos.z - cam.position.z); l.score = l.intensity * (l.life === Infinity ? 1 : l.life / l.max) * l.radius / (12 + d); }
     L.sort((a, b) => b.score - a.score); let n = 0; const cap = this.quality === 'low' ? 2 : MAX_LIGHTS;
-    for (; n < cap && L[n].score > .02; n++) { const l = L[n], k = l.intensity * (l.life === Infinity ? 1 : l.life / l.max); U.uPLp.value[n].set(l.pos.x, l.pos.y, l.pos.z, l.radius); U.uPLc.value[n].set(l.color.r * k, l.color.g * k, l.color.b * k); } U.uPLn.value = n;
-    U.uHeadP.value.set(this.head.pos.x, this.head.pos.y, this.head.pos.z, this.head.k); const hd = U.uHeadD.value.set(this.head.dir.x, this.head.dir.y, this.head.dir.z).normalize(); U.uHeadS.value.set(-hd.z, 0, hd.x).normalize(); const N = U.uNight, beam = this.head.k * (N.value = N.value > .999 ? 1 : N.value < .001 ? 0 : N.value) * U.uNightK.value; /* exactly 0 or 1, so the shaders can leave out the other half of the day */ U.uHeadK.value = beam; U.uMirrorY.value = this.mirrorY;
+    /* hit, wreck and fire of one crash light the same wall: close to the lens their sum is limited, or car and wall drown in white */ let spent = 0;
+    for (; n < cap && L[n].score > .02; n++) { const l = L[n], d = Math.hypot(l.pos.x - cam.position.x, l.pos.y - cam.position.y, l.pos.z - cam.position.z), k = flare(l.intensity * (l.life === Infinity ? 1 : l.life / l.max), spent, d); spent += k; U.uPLp.value[n].set(l.pos.x, l.pos.y, l.pos.z, l.radius); U.uPLc.value[n].set(l.color.r * k, l.color.g * k, l.color.b * k); } U.uPLn.value = n;
+    U.uHeadP.value.set(this.head.pos.x, this.head.pos.y, this.head.pos.z, this.head.k); const hd = U.uHeadD.value.set(this.head.dir.x, this.head.dir.y, this.head.dir.z).normalize(); U.uHeadS.value.set(-hd.z, 0, hd.x).normalize(); for (const N of [U.uNight, U.uLit]) N.value = N.value > .999 ? 1 : N.value < .001 ? 0 : N.value; /* exactly 0 or 1, so the shaders can leave out the other half of the day */ const beam = this.head.k * U.uLit.value * U.uNightK.value; U.uHeadK.value = beam; U.uMirrorY.value = this.mirrorY;
     // shadows
     const f = T2.set(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
     const wet = this.quality !== 'low' && !this.highUp && U.uWet.value > .11 + .1 * U.uNight.value, had = U.uReflOn.value > 0, share = this.share(cam), jobs = 1 + (wet ? 1 : 0) + (this.farStep >= 0 ? 1 : 0), job = share ? this.turn++ % jobs : -1, mirror = wet && (job < 0 || job === 1 || !had);

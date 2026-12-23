@@ -52,7 +52,10 @@ Home is **midnight**. Daylight is the second look, asked for by the owner so tha
 | **Redrock** | apricot dust, rose rock | cobalt sky, the hardest sun, rock glowing into the shade | rose sky, violet shade, burning cliffs |
 | **Candy Coast** | strawberry haze | postcard turquoise sky and sea, whipped clouds with a breath of pink | pink and lilac, peach walls |
 
-Rain, fog and storm by day: slate sky, wet mirror, lamps on, the road still brighter than at midnight. Fog takes the colour of the district's haze.
+Rain, fog and storm by day: slate sky, wet mirror, lamps on, the road still brighter than at midnight.
+
+**Fog by day is never a white wall.** It is cool, no brighter than the middle of the scale (luminance .165 under a low sun, .25 at noon), a little lighter above than at road height, and it lies low: roofs, hills and the blue sky stand out of it. So white lamps, white lines and dark cars all show up against it. Everybody has the lights on: headlamps, tail lights, reflectors, studs in the road and street lamps count almost as at night (`uLit`), and a low sun glows through (`uMist`). Rule for changes: an oncoming car 60 to 200 m ahead differs from the picture without it by at least 100 of 255, as in our clear daylight. Night fog glows with the city as before.
+
 Dusk (violet and orange), night and the blue hour before dawn stay as they were.
 
 ## Shapes
@@ -65,7 +68,7 @@ Dusk (violet and orange), night and the blue hour before dawn stay as they were.
 Textures are **masks**, not photos: R = tone, G = second colour, B = glows, A = glossy/wet. CC0 photo textures are simplified and tinted before use. Slightly crunchy detail is welcome, blur is not.
 
 ## Effects
-- **Light trails** behind lamps on boost and drift. **Lens streaks** on the brightest lamps.
+- **Light trails** behind lamps on boost and drift. They sink to the road within a car's length and lie on it: never across the sky, never beyond the lamp they come from, none in the air. **Lens streaks** on the brightest lamps.
 - **Sparks**: many, orange, bouncing, lighting the road.
 - **Smoke, steam, tyre smoke**: soft-edged, lit by the nearest neon colour.
 - **Explosions**: white core, orange body, black smoke lit from inside, ring on the wet road.
