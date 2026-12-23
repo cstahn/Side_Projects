@@ -201,6 +201,9 @@ interface Unit { f: Front; l: number; q: number; w: number; mid: number; Y: numb
 const POSTERS = Pics.posters.slice(1), ADS = Pics.billboards.filter((_, i) => i !== 1);
 const PLAIN: AtlasRect = [1.25 / 6, 3.08 / 4, 1.45 / 6, 3.66 / 4], BULBS: AtlasRect = [0.4 / 6, 3.64 / 4, 5.6 / 6, 3.72 / 4], JAMB = 0.22;
 
+/** What is at the back of the shop once the glass is gone (shopglass.ts): the counter, the arcade, the garage; everybody else has shelves. */
+const PICTURE: Record<string, number> = { pots: 0, games: 1, car: 2, works: 2, cinema: 1, tank: 0 };
+
 export class Shopfronts {
   /** Everything handed out so far, for checks. */
   readonly placed: { name: string; look: LookId; x: number; z: number; block: string }[] = []; private byName = new Map<string, { x: number; z: number }[]>(); private taken = new Map<string, Set<string>>(); private blades: { x: number; z: number; id: string }[] = [];
@@ -232,7 +235,7 @@ export class Shopfronts {
       W.forEach((w, i) => {
         const q = l - w, mid = (l + q) / 2, at = b.world(mid, 0, 0); dark = !dark && w < 9.4 && r.chance(0.17); if (i === 0 && W.length < 3) dark = false;
         const f = this.deal(at.x, at.z, block, w, dark, r), hue = HUE[r.pick(f.hues)];
-        this.unit({ f, l: l - JAMB, q: q + JAMB, w: w - JAMB * 2, mid, Y: 3, hue, tone, r }, h); if (dark) { if (i % 2) b.lamp({ x: mid, y: 3, z: -1.4, color: Neon.sodium, intensity: 0.5, radius: 7 }); } else if (full || i % 2 === 0 || w > 9) b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(hue, 0xffc890, 0.5), intensity: full ? 0.6 : 0.75, radius: full ? 8 : 9.5 });
+        const u: Unit = { f, l: l - JAMB, q: q + JAMB, w: w - JAMB * 2, mid, Y: 3, hue, tone, r }; this.unit(u, h); if (!dark && f.look !== 'carwash') b.pane(u.l, u.q, u.Y - 0.05, PICTURE[kinOf(f.look)] ?? 3, hue); if (dark) { if (i % 2) b.lamp({ x: mid, y: 3, z: -1.4, color: Neon.sodium, intensity: 0.5, radius: 7 }); } else if (full || i % 2 === 0 || w > 9) b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(hue, 0xffc890, 0.5), intensity: full ? 0.6 : 0.75, radius: full ? 8 : 9.5 });
         if (full) b.box(l, 0, -0.1, 0.5, h, 0.34, tone, { aoBase: 0.4, skipBack: true, skipTop: true });
         if (o.signs !== false && !dark && r.chance(full ? 0.3 : 0.13)) this.blade(f, l, r); l = q;
       });

@@ -27,6 +27,7 @@ import { buildLaneGraph, type LaneGraph } from './lanes';
 import { grabPack } from '../render/assets';
 import { Horizon } from './horizon';
 import { Models } from './models';
+import { ShopGlass } from './shopglass';
 import { Terrain } from './terrain';
 import { bendSigns } from './bends';
 import { decodeSteps, mapHashOf, roundColliders } from './bake';
@@ -75,7 +76,7 @@ export class World implements IWorld {
   readonly data: DistrictData;
   lanes!: Lane[]; roads!: RoadInfo[]; bounds!: { minX: number; maxX: number; minZ: number; maxZ: number };
   graph!: LaneGraph; skyway!: LaneGraph; terrain!: Terrain; anchors!: SetPieceAnchor[]; steam!: V3[]; spawns!: Record<string, SpawnPoint>;
-  readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon;
+  readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon; /** Shop windows that break. */ glass!: ShopGlass;
   readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** 1 = came from map.bin */ baked: 0, /** Longest slice in ms. */ longest: 0 };
   private rest: Generator<number>[] = []; private fresh = false; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
 
@@ -89,6 +90,7 @@ export class World implements IWorld {
     this.horizon = new Horizon(g, terrain, b.waters);
     if (g.physics) { for (const n of terrain.colliderSteps(g.physics)) { this.stats.colliders = n; mark(); yield 0.6; go(); } let k = 0; for (const n of b.colliderSteps(g.physics)) { k = n; mark(); yield 0.65; go(); } this.stats.colliders += k; }
     const home = b.spawns.start?.pos ?? { x: 0, y: 0, z: 0 }; if (g.props) for (const _ of b.propSteps(g as Game)) { mark(); yield 0.68; go(); }
+    this.glass = new ShopGlass(g, b.panes, b.lamps); if (g.props) (g.props as { glass?: ShopGlass }).glass = this.glass;
     const triangles = b.triangles;
     if (g.gfx) {
       const gfx = g.gfx; this.root.name = 'world'; gfx.scene.add(this.root); this.root.add(terrain.root); this.fresh = true;
@@ -119,7 +121,7 @@ export class World implements IWorld {
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
   private tile(tx: number, tz: number): Tile { const k = (tx + 64) * 128 + tz + 64; let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = { minX: tx * FAR_TILE, minZ: tz * FAR_TILE, sil: null, near: true })); return t; }
-  fixedUpdate(dt: number): void { this.graph.tick(dt); this.horizon.fixedUpdate(dt); this.fence(dt); }
+  fixedUpdate(dt: number): void { this.graph.tick(dt); this.horizon.fixedUpdate(dt); this.glass.fixedUpdate(dt); this.fence(dt); }
   /** Seconds until somebody who left the map is put back, 0 = nobody did. */ private lost = 0;
   /** The cliffs at the end of the map keep cars in. Who gets over them all the same is told so, and stands on the nearest road a moment later, looking inward. */
   private fence(dt: number): void {

@@ -39,6 +39,7 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 - **One shader** (`render/midnight.ts`) with small variants: world, instanced props, car.
 - Colour lives in vertices. Detail comes from one shared texture array of masks (tone, second colour, glow, gloss).
 - Buildings and roads are merged per 160 m chunk: about one draw call per chunk.
+- Shop windows (`world/shopglass.ts`) are not props and have no collider: the house behind them is always solid. What hits the wall there (`impact`, `scrape`, heavy debris, `props.smashInRadius`) breaks them and sends a `smash` of a `shop_window`. All broken ones together are one draw call; whole ones cost nothing.
 - Props are instanced per type. Undamaged traffic is instanced per model.
 - A damaged car is **one draw call**: the vertex shader moves parts using a small list of matrices, so doors can flap and wheels spin without extra meshes. Dents edit that car's own vertices.
 - In the shadow map, in the wet road and beyond 45 m damaged cars join the instanced simple bodies. All lost parts share one mesh. A pile-up costs about one call per wreck.
