@@ -88,7 +88,7 @@ export class Roam implements Rules {
 
   /** The leaderboard is you against the three stars. The number in front of a row is a number of stars, also yours. */
   private board(): void {
-    const g = this.m.g, goals = this.e.goals!, s = g.score.total + Math.round(g.score.chain.pot * g.score.chain.mult * (g.score.chain.atRisk ? 0 : 1)); let i = 0, mine = false;
+    const g = this.m.g, goals = this.e.goals!, s = g.score.total + Math.round(g.score.chain.pot * g.score.chain.mult * (g.score.chain.atRisk ? 1 / g.score.chain.mult : 1)); let i = 0, mine = false;
     for (let k = 2; k >= -1; k--) { const at = k >= 0 ? goals[k] : -1; if (!mine && s >= at) { mine = true; const r = this.m.row(i); r.id = 1; r.name = 'You'; r.color = 0xf4f7ff; r.place = this.star; i++; r.score = s; r.you = true; r.out = false; r.gap = undefined; } if (k < 0) break; const r = this.m.row(i); r.id = -1 - k; r.name = k ? 'stars' : 'star'; r.color = 0xffb719; r.place = k + 1; i++; r.score = at; r.you = false; r.out = false; r.gap = undefined; }
     this.m.view.standings.length = i;
   }

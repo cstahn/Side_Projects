@@ -123,10 +123,10 @@ export class Hud {
     e.on('chainBank', (x) => { if (this.arena) return; this.topBank = Math.max(this.topBank, this.g.save.d.stats.bestChain ?? 0); const n = x.total > 0 ? x.total : x.pot * x.mult * (x.auto ? 0.5 : 1); this.pot.moment(x.auto ? 'fumble' : 'bank', n, !!x.nice);
       if (!x.auto && (x.nice ? n >= GREEN : n >= GOLD)) { this.callout('+' + commas(n), x.nice ? 'NICE TIMING +25%' : n > this.topBank ? 'YOUR BIGGEST BANK' : 'BANKED', 'gold'); if (n >= GOLD) sound('star'); } this.topBank = Math.max(this.topBank, n);   // big or clever: said out loud
     });
-    e.on('chainLost', (x) => { if (!this.arena) this.pot.moment('lost', x.pot * x.mult); }); e.on('chainSaved', (x) => { if (this.arena) return; this.pot.moment('saved', x.pot * x.mult); this.callout('SAVED', `${commas(x.pot * x.mult)} STILL ALIVE`, 'good'); });
+    e.on('chainLost', (x) => { if (!this.arena) this.pot.moment('lost', x.kept, false, x.mult); }); e.on('chainSaved', (x) => { if (this.arena) return; this.pot.moment('saved', x.pot * x.mult); this.callout('SAVED', `${commas(x.pot * x.mult)} STILL ALIVE`, 'good'); });
     e.on('streak', (s) => { if (s.count > 1 && !this.crashing) this.callout(s.label, s.count > 5 ? `${s.count} WRECKS` : '', 'hot'); });
     e.on('setPieceFired', (s) => { if (s.by === 1) this.callout(s.name, s.routeBreaker ? 'NEW ROUTE OPEN' : 'LOOK OUT BELOW', 'bad'); });
-    e.on('playerWrecked', () => { if (!this.crashing) this.callout('WRECKED', this.g.score.chain.atRisk && !this.arena ? 'HIT ANY CAR TO SAVE YOUR CHAIN' : '', 'bad'); });
+    e.on('playerWrecked', () => { if (!this.crashing) this.callout('WRECKED', this.g.score.chain.atRisk && !this.arena ? 'HIT ANY CAR TO KEEP YOUR MULTIPLIER' : '', 'bad'); });
     e.on('raceLap', (l) => { if (l.v === this.g.vehicles.player && l.lap > 1) this.callout(l.lap >= this.g.modes.view.laps ? 'FINAL LAP' : 'LAP ' + l.lap, '', 'cool'); });
     e.on('district', (d) => { if (!this.crashing) this.lane.say('NOW ENTERING', d.name || DISTRICT[d.id]?.name || d.id, 'district d-' + d.id, 2400); });
     e.on('record', (r) => this.lane.say('ROAD RECORD', `${r.road}  ${r.kind === 'time' ? clock(r.value, true) : commas(r.value)}`, 'good', 2800));
@@ -137,7 +137,7 @@ export class Hud {
       const sub = (t.sub ?? '').replace(/^flash your lights/i, this.device === 'touch' ? 'Tap LIGHTS' : this.device === 'gamepad' ? 'Press L3' : 'Press H');   // the real name of the button
       if (r) this.lane.say(r.name, sub, 'talk', ms + 300, hex(r.color)); else this.lane.say(t.text, sub, t.tone ?? 'info', ms);
     });
-    this.pot.onBanked = () => { punch(this.scoreBox, 1.16, 300); this.scoreBox.classList.add('gain'); setTimeout(() => this.scoreBox.classList.remove('gain'), 420); };
+    this.pot.onBanked = () => { this.scoreBox.classList.add('gain');   /* colour only: a box that is scaled by the compositor went missing for the testers until the screen changed */ setTimeout(() => this.scoreBox.classList.remove('gain'), 420); };
     this.pot.target = () => ({ x: this.L.lefty && this.L.touch ? this.L.l + this.L.u * 130 : this.L.w - this.L.r - this.L.u * 130, y: this.L.t + this.L.u * 22 });
       }
   /** A crash run from the fly-through to the receipt: the chain, jobs and small talk are off. */
@@ -257,7 +257,7 @@ export class Hud {
         r.pl.set(q.place); r.you.set(q.you); r.out.set(q.out); r.best.set(q.best); r.v.set(q.value);
       }
       this.mine = race || mine < 0 || L[me].out ? null : this.rows[mine]; const at = rush ? mine : -1; if (at !== this.climbAt) { this.climbAt = at; if (at < 0) this.climb.remove(); else this.rows[at].root.prepend(this.climb); }
-      if (at >= 0) { const more = g.score.chain.atRisk ? 0 : loose(g), top = Math.max(1, me > 0 ? L[me - 1].at : this.shownScore + more); this.safe.set(this.shownScore / top); this.risky.set((this.shownScore + more) / top); }
+      if (at >= 0) { const more = loose(g), top = Math.max(1, me > 0 ? L[me - 1].at : this.shownScore + more); this.safe.set(this.shownScore / top); this.risky.set((this.shownScore + more) / top); }
     }
     // task card: the explanation is read once, then only name, clock and bar stay
     const t = g.tasks.current; if (this.tOn.set(!!t && !this.crashing) && t) anim(this.task, [{ transform: 'translateX(60%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);

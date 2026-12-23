@@ -21,7 +21,7 @@ export class CameraRig implements ICameraRig {
 
   /** What a bus needs on top of a car: metres further back, and metres higher so that the road can be seen over the roof. 0 for everything the size of a pickup. */
   private long = 0; private tall = 0; private roof = 1.4; private sized = '';
-  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp((this.roof - 2.6) * 8, 0, 2.8); this.long = Math.max(0, half.z - 2.75) * 1.4 + this.tall * 0.65; }
+  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp((this.roof - 2.6) * 8, 0, 2.3); this.long = Math.max(0, half.z - 2.75) * 1.4 + this.tall * 0.65; }
 
   constructor(private g: Game) {
     g.events.on('impact', (e) => { if (e.a === g.vehicles.player || e.b === g.vehicles.player) { const s = clamp(e.speed / 34, 0, 1); const k = e.a === g.vehicles.player ? 1 : -1; this.kickV.addScaledVector(new THREE.Vector3(e.normal.x, 0, e.normal.z), k * s * .5); } });

@@ -163,6 +163,10 @@ describe('goals', () => {
   test.each([...HERO_IDS])('%s: all three can be done, and they win the paint', (id) => {
     const m = mini(id), scrap = m.d.scrap; m.b.step(); for (const [i, q] of GOALS[id].entries()) for (let n = 0; n < 200 && m.d.goals[id]?.[i] !== q.need; n++) play[q.on](m); expect(m.d.goals[id]).toEqual(GOALS[id].map((q) => q.need)); expect(m.d.scrap).toBe(scrap + 550); const c = m.b.list().find((x) => x.id === id)!; expect(c.goals.every((q) => q.done)).toBe(true); expect(c.paint!.earned).toBe(true);
   });
+  test('points kept after a wreck count like a bank: into the sum, as a try for one big chain, and for the Rush', () => {
+    const m = mini('rivet'), lost = (kept: number) => m.ev.emit('chainLost', { pot: kept, mult: 4, kept }); lost(30000); m.ev.emit('chainBank', { total: 50000, pot: 1, mult: 1, auto: false }); expect(m.d.goals.rivet).toEqual([80000, 0, 50000]); lost(0); expect(m.d.goals.rivet[0]).toBe(80000);
+    const t = mini('tusk'); t.mode('roam', { id: 'rush' }); (t.g.score as any).total = 70000; t.ev.emit('chainLost', { pot: 9000, mult: 2, kept: 9000 }); expect(t.d.goals.tusk[1]).toBe(70000); const s = mini('lastsupper'); s.ev.emit('chainLost', { pot: 81000, mult: 2, kept: 81000 }); expect(s.d.goals.lastsupper[2]).toBe(80000);
+  });
   test('what must not count: a wreck spoils the clean circuit, driving off does not end a row, a flag after the flag is nothing', () => {
     const m = mini('pico'); m.mode('race', { id: 'c', race: { type: 'circuit' } }); m.ev.emit('wreck', { victim: m.me, by: 0, cause: 'wall', force: 1, pos: { x: 0, y: 0, z: 0 } }); finish(m, 1); expect(m.d.goals.pico).toEqual([0, 1, 0]);
     m.mode('race', { id: 'c', race: { type: 'circuit' } }); (m.g.modes.view as any).phase = 'outro'; finish(m, 1); expect(m.d.goals.pico[1]).toBe(1);

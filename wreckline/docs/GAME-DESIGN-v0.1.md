@@ -27,7 +27,7 @@ A wrecked rival pops out in a padded ejector ball, complaining. Nobody is hurt.
 - **Timer**: starts at 5.0 s and shrinks 0.12 s per multiplier step, never below 2.4 s. Bigger chains are harder to hold.
 - **BANK** (tap the pot): pot x multiplier, safe forever. Also gives a small boost gift.
 - **Timer runs out**: "FUMBLED". Half is banked, half is gone.
-- **You get wrecked**: everything unbanked is at risk. Time slows, you steer your own wreck ("PAYBACK"). Touch a rival or a heavy and the chain is saved and grows. Miss and it is lost.
+- **You get wrecked**: your multiplier is at risk, never your points (owner's rule, 23 December). Time slows, you steer your own wreck ("PAYBACK"). Touch any car and the whole chain is saved; a rival or a heavy also makes it grow. Miss, and the multiplier is gone, but every point in the pot is banked as it is.
 
 ### 3.2 Boost (blue bar)
 Filled by near misses, oncoming lane, drifting, air, drafting, smashing scenery (FlatOut), wrecks (biggest). Wrecks also extend the bar for the race (up to 2x).

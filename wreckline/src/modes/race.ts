@@ -32,7 +32,10 @@ const LAST_ORDERS = 60;
 
 /** Lets the network find out what stands in its shortcuts. Costs a few milliseconds, once per map. */
 export function feel(g: Game, nav: Nav): void {
-  const d: V3 = { x: 0, y: 0, z: 0 }; nav.probe((a, b) => { d.x = b.x - a.x; d.y = b.y - a.y; d.z = b.z - a.z; const l = Math.hypot(d.x, d.y, d.z) || 1; d.x /= l; d.y /= l; d.z /= l; const h = g.physics.ray(a, d, l, Layer.WORLD); return !!h && Math.abs(h.normal.y) < 0.6; });
+  const d: V3 = { x: 0, y: 0, z: 0 }, o: V3 = { x: 0, y: 0, z: 0 }, e: V3 = { x: 0, y: 0, z: 0 }, hit = (a: V3, b: V3): boolean => { d.x = b.x - a.x; d.y = b.y - a.y; d.z = b.z - a.z; const l = Math.hypot(d.x, d.y, d.z) || 1; d.x /= l; d.y /= l; d.z /= l; const h = g.physics.ray(a, d, l, Layer.WORLD); return !!h && Math.abs(h.normal.y) < 0.6; };
+  // a track may be drawn up to a metre under the ground it really runs on. Then the ray runs into the ground, not into a wall: look again from the true height
+  const lift = (p: V3, q: V3): void => { o.x = p.x; o.y = p.y + 1.7; o.z = p.z; const h = g.physics.ray(o, { x: 0, y: -1, z: 0 }, 4, Layer.WORLD); q.x = p.x; q.z = p.z; q.y = h && h.normal.y > 0.6 ? h.point.y + 0.8 : p.y; }, A: V3 = { x: 0, y: 0, z: 0 };
+  nav.probe((a, b) => { if (!hit(a, b)) return false; lift(a, A); lift(b, e); return hit(A, e); });
 }
 
 export class Race implements Rules {

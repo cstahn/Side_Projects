@@ -6,7 +6,7 @@ export function scoreNow(g: Game): number {
   const v = g.modes.view; if (v.mode === 'arena') { for (const s of v.standings) if (s.you) return s.score; return 0; } return g.score.total;
 }
 /** Points of the running chain: they still have to be banked. The arena has no chain. */
-export function loose(g: Game): number { const c = g.score.chain; return c.active && g.modes.view.mode !== 'arena' ? Math.round(c.pot * c.mult) : 0; }
+export function loose(g: Game): number { const c = g.score.chain; return c.active && g.modes.view.mode !== 'arena' ? Math.round(c.pot * (c.atRisk ? 1 : c.mult)) : 0; }
 
 /** What the save knew about this event before the run. The run itself overwrites it, and the result wants to say by how much it was beaten. */
 export class Before {
