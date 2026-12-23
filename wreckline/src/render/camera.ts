@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Game, ICameraRig } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { V3 } from '../core/types';
-import { U } from './midnight';
+import { MINE, U } from './midnight';
 import type { Car } from '../vehicle/sim';
 import { clamp, damp, headingOf, lerp, slerp, smooth, wrapPi } from '../core/math';
 import { GEOM } from '../vehicle/defs';
@@ -21,9 +21,9 @@ export class CameraRig implements ICameraRig {
   /** Interpolated pose of the player this frame, for others that draw. */
   readonly target = new THREE.Vector3();
 
-  /** What a bus needs on top of a car: metres further back, and metres higher so that the road can be seen over the roof. 0 for everything the size of a pickup. */
+  /** What a bus needs on top of a car: metres further back, and metres higher so that the road can be seen over the roof. 0 for a normal car. */
   private long = 0; private tall = 0; private roof = 1.4; private sized = '';
-  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp((this.roof - 2.6) * 8, 0, 2.3); this.long = Math.max(0, half.z - 2.75) * 1.4 + this.tall * 0.65; }
+  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp(Math.max(this.roof * 1.18 - 1.6, (this.roof - 2.6) * 8), 0, 2.3); /* the line over the roof meets the road 35 m ahead: an oncoming car is seen whole, whatever one drives */ this.long = Math.max(0, half.z - 2.75) * 1.4 + this.tall * 0.8; }
 
   constructor(private g: Game) {
     g.events.on('impact', (e) => { if (e.a === g.vehicles.player || e.b === g.vehicles.player) { const s = clamp(e.speed / 34, 0, 1); const k = e.a === g.vehicles.player ? 1 : -1; this.kickV.addScaledVector(new THREE.Vector3(e.normal.x, 0, e.normal.z), k * s * .5); } });
@@ -36,7 +36,7 @@ export class CameraRig implements ICameraRig {
 
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), this.mode !== 'hood' && this.mode !== 'garage' && d > 2.5 && d < 32 ? 1 : 0); }
-    if (this.mode === 'free' || !v) return;
+    if (!v) return; MINE.value.w = v.def.id === 'lastsupper' && !v.wrecked && v.speed > 7 && this.mode !== 'free' && this.mode !== 'garage' && this.mode !== 'menu' && this.mode !== 'orbit' ? -(1000.2 + lerp(v.prevPos.y, v.pos.y, alpha) + this.roof) : 0; /* the road can be seen through the ice cream */ if (this.mode === 'free') return;
     // in slow motion the camera keeps some of its own speed so it feels alive
     const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
     const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);

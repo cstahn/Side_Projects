@@ -54,7 +54,7 @@ export class Arrow {
     const P = g.vehicles.player, me = P.pos, aim = W.aim ?? W.to, mph = g.settings.v.units === 'mph', T0 = W.turn, id = W.id ?? 0; this.t += dt; const first = this.on.set(true); if (first) this.a = bearing(g, aim);
     if (id !== this.key || W.look !== this.look) { this.key = id; this.look = W.look; if (!first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.2)' }, { transform: 'translateX(-50%) scale(1)' }], 260); }
     // --- which sign. A bend is over the moment the car points down the new street, whatever the rules still say: then the next one counts
-    let glyph: Glyph = 'up', side = 0, metres = -1, now = false, brake = false; const b = bearing(g, aim), wide = Math.abs(b), head = Math.atan2(P.fwd.x, P.fwd.z);
+    let glyph: Glyph = 'up', side = 0, metres = -1, now = false, brake = false; let b = bearing(g, aim); const wide = Math.abs(b), head = Math.atan2(P.fwd.x, P.fwd.z);
     let T = T0; if (T && T.dist < 3) { if (!this.inside) { this.inside = true; this.h0 = head; this.over = false; } const r = Math.abs(Math.atan2(Math.sin(head - this.h0), Math.cos(head - this.h0))); if (r > Math.max(0.35, this.sharp - 0.4)) this.over = true; } else this.inside = this.over = false;
     let N = W.turn2; if (T && this.over) { T = N && N.dist > 3 ? N : null; N = null; }
     if (W.wrong || W.around) glyph = 'uturn'; else if (W.needle) glyph = 'needle';
@@ -62,7 +62,7 @@ export class Arrow {
       glyph = 'bend'; side = T.angle > 0 ? -1 : 1; metres = T.dist; const fresh = this.g !== 'bend' || side !== this.side || T.dist > this.last + 12; this.sharp = fresh ? Math.abs(T.angle) : Math.max(this.sharp, Math.abs(T.angle)); this.last = T.dist;
       const st = step(T.dist, P.speed, T.vc, this.slowOn.on && !fresh); now = st === 2; brake = st === 1 && !W.self;   // turning early is safe: the car waits for the corner by itself
     } else if (T0 === undefined) glyph = 'needle';
-    else if (W.around === false) { if (wide > (this.g === 'needle' ? 0.7 : 0.87)) glyph = 'needle'; }                      // off the roads: a compass needle towards the way
+    else if (W.around === false) { if (wide > (this.g === 'needle' ? 0.7 : 0.87)) { glyph = 'needle'; b = bearing(g, W.to); } }   // the way does not begin where the car is looking: a needle, and a needle always points at the place itself
     else if (wide > (this.g === 'uturn' ? 1.9 : 2.3)) glyph = 'uturn';                                                      // facing the other way
     else if (wide > (this.g === 'bend' && this.last > 1e8 ? 0.6 : 0.95)) { glyph = 'bend'; side = b < 0 ? -1 : 1; this.sharp = wide; }   // standing at a crossing: the way is there, but no metres to count
     if (metres < 0) this.last = 1e9;

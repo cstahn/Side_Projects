@@ -19,10 +19,10 @@ import { racesOf, table } from './races';
 export interface StartLine { id: string; name: string; type: 'circuit' | 'sprint' | 'scramble' | 'duel'; pos: V3; open: boolean }
 const REACH = 55, FAR = 180, RING = 6.5;
 export class Challenge {
-  state: 'none' | 'here' | 'follow' = 'none'; who: Rival | null = null; readonly starts: StartLine[] = []; /** The duel that a retry repeats, per rival. */ private duels = new Map<string, EventDef>();
+  state: 'none' | 'here' | 'follow' = 'none'; who: Rival | null = null; readonly starts: StartLine[] = []; /** The duel that a retry repeats, per rival. */ private duels = new Map<string, EventDef>(); /** Wins against that rival when it was made: after a win the next one is a new one, longer and in another light. */ private rung = new Map<string, number>();
   private t = 0; private cool = 0; private want: { id: string } | null = null; private to: V3 = { x: 0, y: 0, z: 0 }; private toHead = 0; private farT = 0; private src: unknown = null; private level = -1; private nudged = false;
   constructor(private m: Modes) {}
-  event(id: string | undefined): EventDef | undefined { return id ? this.duels.get(id) : undefined; }
+  event(id: string | undefined): EventDef | undefined { const e = id ? this.duels.get(id) : undefined; return e?.duel && this.rung.get(id!) !== winsOf(this.m.g.save.d, e.duel as RivalKey) ? undefined : e; }
   begin(): void { this.quiet.clear(); this.now = 0; this.state = 'none'; this.who = null; this.want = null; this.t = this.cool = 0; this.level = -1; this.lines(); }
   end(): void { if (this.who) this.who.cruise.lead(null); this.state = 'none'; this.who = null; this.m.columns.hide(); }
 
@@ -72,10 +72,10 @@ export class Challenge {
   }
   private standing(p: V3, h: number): { x: number; y: number; z: number; heading: number } { const nav = navOf(this.m.g.world as never)!, s = nav.snap(p, h, 80); if (!s) return { ...p, heading: h }; const e = nav.edges[s.edge], at = Math.min(e.len - 3, s.s + 8), q = nav.pointAt(e, at, { x: 0, y: 0, z: 0 }); return { ...q, heading: nav.headingAt(e, at) }; }
   private duel(r: Rival, at: { x: number; y: number; z: number; heading: number }, here: boolean): void {
-    const g = this.m.g, k = r.key as RivalKey, e = duelEvent(g.world, k, at, winsOf(g.save.d, k), g.rng.int(1, 9999), here); this.over(); if (!e) { r.speak('no'); return; } this.duels.set(duelId(k), e); this.want = { id: e.id };
+    const g = this.m.g, k = r.key as RivalKey, e = duelEvent(g.world, k, at, winsOf(g.save.d, k), g.rng.int(1, 9999), here); this.over(); if (!e) { r.speak('no'); return; } this.duels.set(duelId(k), e); this.rung.set(duelId(k), winsOf(g.save.d, k)); this.want = { id: e.id };
   }
   /** From the menu: a duel at the usual place. */
-  arrange(k: RivalKey): string | null { const g = this.m.g, s = racesOf(g.world).all[0]?.race?.start; if (!s) return null; const e = duelEvent(g.world, k, { x: s.x, y: s.y ?? g.world.groundY(s.x, s.z), z: s.z, heading: s.heading }, winsOf(g.save.d, k), g.rng.int(1, 9999), false); if (!e) return null; this.duels.set(e.id, e); return e.id; }
+  arrange(k: RivalKey): string | null { const g = this.m.g, s = racesOf(g.world).all[0]?.race?.start; if (!s) return null; const e = duelEvent(g.world, k, { x: s.x, y: s.y ?? g.world.groundY(s.x, s.z), z: s.z, heading: s.heading }, winsOf(g.save.d, k), g.rng.int(1, 9999), false); if (!e) return null; this.duels.set(e.id, e); this.rung.set(e.id, winsOf(g.save.d, k)); return e.id; }
 
   /** The green ring the player stands in. */
   ring(): StartLine | null { const p = this.m.g.vehicles.player.pos; for (const s of this.starts) if (s.open && Math.abs(p.x - s.pos.x) < RING && Math.abs(p.z - s.pos.z) < RING && Math.abs(p.y - s.pos.y) < 4) return s; return null; }

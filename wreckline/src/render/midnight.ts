@@ -17,6 +17,8 @@ export const MAX_LIGHTS = 6;
 export const PARTS = 20;
 const c = (h: number) => new THREE.Color(h); // hex is sRGB, stored linear
 
+/** What the player's own car gets instead of uSee: it never turns see-through, but for what stands on its roof (render/camera.ts). */
+export const MINE = { value: new THREE.Vector4(0, 0, 0, 0) };
 export const U = {
   uGlowK: { value: 1 }, uTime: { value: 0 }, uWind: { value: 0.25 },
   uSunDir: { value: new THREE.Vector3(0.35, 0.8, 0.45).normalize() }, uSunCol: { value: c(0x7f93d8).multiplyScalar(0.55) },
@@ -215,6 +217,8 @@ const FRAG = /* glsl */`
         #endif
         if(st>.01&&st<far){ float sr=(.45+1.25*min(st,1.))*wide, sd=length(cross(sa,sb))/(length(sb)*max(st,1.));
         if(sd<sr&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(sr,sr*.6,sd)*.88) discard; } }
+      /* and the giant ice cream on the player's own roof, while driving: MINE.w = -(1000 + the height it begins at) */
+      if(uSee.w<-.5&&uMirror<.5&&vW.y>-uSee.w-1000.&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<.7) discard;
       /* the same screen of holes, bigger: whatever comes close to the lens of a crash, and the roof the wreck lies under. The player's own car (uSee 0,0,0) stays whole, and cars are no roofs */
       if(uLens.y>0.&&uMirror<.5&&vKind!=${Kind.WATER}&&dot(uSee.xyz,uSee.xyz)>0.){ vec3 la=vW-cameraPosition; float gone=.98*(1.-smoothstep(uLens.y*.55,uLens.y,length(la)));
         #if !defined(CAR)&&!defined(POD)

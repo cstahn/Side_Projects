@@ -27,3 +27,14 @@ test('L2 a job far away: its own road may lead away from it for a while, only dr
   }
   console.log('L2 furthest', far.toFixed(0), 'steps that lead away', away); expect(away).toBeGreaterThan(60); r.menu();
 }, SLOW);
+
+test('L3 a duel has room for a comeback, and after a win the next one is another, longer one in another light', async () => {
+  const r = await rig(5), M = r.modes as any, d = r.g.save.d; const len = (e: any): number => { let p = e.race.start, l = 0; for (const c of e.race.checkpoints) { l += Math.hypot(c.x - p.x, c.z - p.z); p = c; } return l; };
+  const a = M.raceEvent('duel-nana'); expect(a.duel).toBe('nana'); expect(M.raceEvent('duel-nana')).toBe(a); /* a retry is the same one */ d.events['duel-nana'] = { stars: 1, best: 1, place: 1 } as never; const b = M.raceEvent('duel-nana'); expect(b).not.toBe(a); expect(b.hour).not.toBe(a.hour); d.events['duel-nana'] = { stars: 2, best: 1, place: 1 } as never; const c = M.raceEvent('duel-nana');
+  console.log('L3 metres as the crow flies', len(a).toFixed(0), len(b).toFixed(0), len(c).toFixed(0), 'hours', a.hour, b.hour, c.hour); expect(len(a)).toBeGreaterThan(1200); expect(len(c)).toBeGreaterThan(len(a)); expect([a, b, c].some((e) => e.hour > 8 && e.hour < 18), 'one of three by day').toBe(true); r.menu();
+}, SLOW);
+
+test('L4 every car: the line of sight over its own roof meets an oncoming car forty metres ahead', async () => {
+  const { DEFS, GEOM } = await import('../src/vehicle/defs'), { CameraRig } = await import('../src/render/camera'), rigged = new CameraRig({ events: { on: () => {} } } as never) as any;
+  for (const v of Object.values(DEFS)) { if (v.role === 'traffic') continue; rigged.measure(v.id, v.half); const roof = (GEOM[v.id]?.clear ?? 0.3) + v.half.y * 2, high = 1.95 - 0.2 + rigged.tall, dist = 6.4 + rigged.long, front = Math.min(1.2, v.half.z * 0.4), y = high - ((high - roof) * (dist + 40)) / (dist + front); expect(y, `${v.id}: sees down to ${y.toFixed(2)} m at 40 m`).toBeLessThan(1.2); }
+});
