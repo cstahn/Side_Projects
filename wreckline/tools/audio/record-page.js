@@ -51,7 +51,7 @@ window.__record = async (name, ...args) => {
   const m = ctx.createChannelMerger(8); m.connect(ctx.destination); TAPS.forEach((k, i) => (k === 'world' && a.bus.crash ? a.bus.crash : a.bus[k]).connect(m, 0, i + 2)); a.bus.front?.connect(m, 0, 2); a.parts.music.out.connect(m, 0, 7);
   const log = { scene: name, args, sounds: [], buzz: [], trace: [], squash: 0 }, v = a.parts.voices, push = v.log.push.bind(v.log); let t = 0, top = 0; v.log.push = (n) => { log.sounds.push([+t.toFixed(3), n]); return push(n); };
   window.__buzz = (o) => log.buzz.push([+t.toFixed(3), { LIGHT: 0.3, MEDIUM: 0.6, HEAVY: 1 }[o.style]]); window.Capacitor ??= { Plugins: { Haptics: { impact: async (o) => window.__buzz(o), vibrate: async () => {} } } }; // a phone that writes down what it feels
-  const real = performance.now.bind(performance), t0 = real(); performance.now = () => t0 + t * 1000; const cpu = []; S.start(a, ctx); let ended = 0; const N = Math.floor(S.secs * 60), tick = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
+  const real = performance.now.bind(performance), t0 = Math.max(real(), window.__clock ?? 0); performance.now = () => t0 + t * 1000; /* never backwards from one scene to the next */ const cpu = []; S.start(a, ctx); let ended = 0; const N = Math.floor(S.secs * 60), tick = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); });
   const up = a.update.bind(a); a.update = (d, r) => { const c = real(); up(d, r); cpu.push(real() - c); };
   for (let i = 1; i < N; i++) ctx.suspend(i / 60).then(async () => {
     t = i / 60; try { if (!ended) { if (S.step(t)) ended = t; } W.step(1, 'none'); } catch (e) { if (!window.__said) { window.__said = 1; console.error('scene ' + name + ': ' + (e?.stack ?? e)); } }
@@ -59,7 +59,7 @@ window.__record = async (name, ...args) => {
     if (i % 6 === 0) { const p = P(), M = g.modes.view, c = M.crash; log.trace.push([+t.toFixed(2), +p.speed.toFixed(1), +g.time.scale.toFixed(2), v.active, +a.parts.squash().toFixed(1), +a.parts.music.level.toFixed(2), +(a.parts.engines.info.rpm ?? 0).toFixed(2), a.parts.music.playing, c && M.mode === 'pileup' ? c.phase : M.phase, c?.bill ?? g.score.total, p.wrecked ? 1 : 0, +p.pos.x.toFixed(0), +p.pos.z.toFixed(0), +g.score.chain.mult.toFixed(1)]); if (i % 60 === 0) await tick(); }
     ctx.resume();
   });
-  const b = await ctx.startRendering(); performance.now = real; W.input(null); W.bot(false);
+  const b = await ctx.startRendering(); performance.now = real; window.__clock = t0 + S.secs * 1000 + 1000; W.input(null); W.bot(false);
   const n = ended ? Math.min(b.length, Math.ceil((ended + 0.5) * RATE)) : b.length, mix = new Int16Array(n * 2), st = new Int16Array(n * 6), ch = Array.from({ length: 8 }, (_, i) => b.getChannelData(i)); let peak = 0;
   for (let i = 0; i < n; i++) { for (let c = 0; c < 2; c++) { const x = ch[c][i]; peak = Math.max(peak, Math.abs(x)); mix[i * 2 + c] = Math.max(-1, Math.min(1, x)) * 32767; } for (let c = 0; c < 6; c++) st[i * 6 + c] = Math.max(-1, Math.min(1, ch[c + 2][i] / 4)) * 32767; }
   cpu.sort((x, y) => x - y); log.stats = { ...v.stats }; log.voices = top; log.memMB = Math.round(bank.memory / 1e6); log.secs = n / RATE;

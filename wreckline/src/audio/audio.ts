@@ -31,7 +31,7 @@ import { Wiring, type Desk } from './wiring';
 const EFFECTS: FileId[] = ['sfx', 'booms', 'loops', 'engines'];
 /**
  * Mixing desk, set by measuring scenes with tools/audio/record.mjs and listen.py. Driving sits near -16 LUFS, a pile-up near -14, and the first hit of a crash
- * run stands 7 dB above the run-up. Peaks stay under 0.9, and the limiter only works in pile-ups (4 dB at most).
+ * run stands 7 dB above the run-up. Peaks stay under 0.9, and the limiter only works in pile-ups (5 dB at most).
  */
 export const LEVEL = { world: 1.9, own: 0.62, traffic: 0.75, air: 0.42, ui: 0.6, music: 0.48, echo: 0.42, pipe: 0.5, fat: 0.5 };
 
