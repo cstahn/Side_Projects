@@ -292,11 +292,12 @@ export interface ModeView {
   countdown: number; timeLeft: number | null; timeUsed: number;
   lap: number; laps: number; place: number; racers: number;
   standings: Standing[]; objective: string; next?: V3; route?: V3[];
-  /** Metres still to drive to `next`, along the route and not as the crow flies: it only goes up when you leave the way. */ left?: number; /** What `next` is called, when the player did not choose it (a job). */ nextName?: string;
+  /** Metres to `next` in a straight line: the number under its name. */ left?: number; /** What `next` is called, when the player did not choose it (a job). */ nextName?: string;
   /** Where the big arrow points: along the next street you can really drive, not through a building. Falls back to `next`. */ aim?: V3;
   /** The next corner (more than about 35 degrees) on the way there, also when it comes right after the checkpoint: metres until a normal car turns in (about the stop line of the crossing), counting down every frame and 0 in the corner itself, and its angle in radians, + = left. A corner driven past is replaced by the next one of the new way within half a second. null = none within 250 m. x, z = where the two streets cross, `to` = heading of the new one, `half` = half its width. */ turn?: { dist: number; angle: number; x?: number; z?: number; to?: number; half?: number; /** The speed it can be driven at, m/s. Bends in the road count as soon as they need less than 60 % of the speed now. */ vc?: number } | null;
   /** The corner after that one, metres counted from the car as well. */ turn2?: { dist: number; angle: number } | null;
   /** TURN ROUND: the way has begun by turning round for a second, and the car is not in a corner. The only reason to show it. `aim` is behind the car then. */ around?: boolean;
+  /** Off course: no orders, only a needle straight to `next` (= `aim`), and `around` when that lies behind the car. See src/modes/steady.ts. */ compass?: boolean;
   /** Races: off the roads (at once), or driving the wrong way for 2 seconds. Offer the way back (RESET). */ lost?: boolean;
   /** A checkpoint was driven past just now: seconds since, and the metres back to it. Null again after 2.5 s. */ missed?: { t: number; left: number } | null;
   /** Any-order races: the sign has just changed to another place, because the old one was passed or lies behind. For 1.5 seconds. */ newTarget?: { name: string; t: number } | null;
@@ -344,6 +345,7 @@ export interface IModes extends GameSystem {
 }
 export interface RunResult { mode: ModeId; title: string; place: number; score: number; bestChain: number; wrecks: number; smashes: number; scrap: number; notoriety: number; stars: number; records: string[]; unlocked: string[]; headline: string;
   /** Races: what cost the most, with a number, at most 60 letters. Shown under "What cost you". */ tip?: string;
+  /** Free roam, left with QUIT: this is the summary of the whole drive. `found` = places and hidden things found in it, `level` = the level at its end. */ left?: true; found?: number; level?: number;
   /** Races: seconds this time (missing when not home), the best before this run, and whether it was beaten. */ time?: number; bestTime?: number; newBest?: boolean }
 
 // ------------------------------------------------------------------ mood

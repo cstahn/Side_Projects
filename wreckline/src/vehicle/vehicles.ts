@@ -419,7 +419,7 @@ export function createVehicles(g: Game): Vehicles {
       if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, Math.atan2(-v.vel.x, -v.vel.z), v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
       if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.wait = C.spent = false; C.held = C.caught = 0; C.side = side; v.aboutH = NaN; return;
     }
-    if (Math.abs(st) > 0.7) { C.held += 3; C.side = side; C.settle = 0; }
+    const T0 = g.modes?.view?.turn, asks = !!T0 && T0.angle * side > 0.5 && T0.dist < 85 + v.speed; /* half a turn of the wheel towards the corner on the sign is meant as a whole one */ if (Math.abs(st) > (asks ? 0.48 : 0.7)) { C.held += 3; C.side = side; C.settle = 0; }
     if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = C.wait = false; C.spent = true; }
     const h = Math.atan2(-v.vel.x, -v.vel.z); if (!C.on && about(v, side)) return;
     if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 85 && (findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle, g.modes?.view?.turn?.dist) || fromBend(g.modes?.view?.turn as Bend | null, v.pos, h, v.speed, side, C))) { C.on = true; C.caught = 0; }
