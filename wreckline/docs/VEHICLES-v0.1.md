@@ -15,7 +15,7 @@ Fourteen vehicles. Each one **drives differently**, has **one talent** (a rule o
 | vesper | VESPER | Long, sleek GT | **SLIPSTREAM** Drafting charges twice as fast | Ring road races | Win 5 races (17) |
 | towtruck | FINAL NOTICE | Repo tow truck | **REPOSSESSED** A rival you wreck hands over boost and item; pursuit leaves you alone | Rivals and pursuit | Win the Repo Men job 3 times (19) |
 | ballast | BALLAST | Armoured bank van | **BANK VAULT** Walls never wreck it | Demolition Arena | 2 stars in 2 arena events (22) |
-| highchair | HIGH CHAIR | Monster truck | **UPSTAIRS** Drives over cars and flattens them | Arena, dirt tracks | Take the gate on all six dirt tracks (24) |
+| highchair | HIGH CHAIR | Monster truck | **UPSTAIRS** Drives over cars and flattens them | Arena, dirt tracks | Take the gate on 6 of the 9 dirt tracks (24) |
 | lastsupper | LAST SUPPER | Ice cream truck | **SPRINKLES** Every fifth wreck drops an item | Free Roam | Find 45 hidden things (26) |
 | nightbus | NIGHT SERVICE | Night bus, 11 m long | **LONG VEHICLE** Cars you wreck in one sweep pay half as much again | Crash Mode crossings | Silver at 4 crash sites (28) |
 | switchblade | SWITCHBLADE | Flat wedge | **SCOOP** Traffic goes over the nose and does not stop you | Three-star hunting | 3 stars in 12 events (30) |

@@ -30,6 +30,10 @@ describe('corner help', () => {
     for (const early of [58, 40, 25]) for (const speed of [22, 34]) for (const drift of [false, true]) { const r = await corner({ speed, early, side: 1, asked: true, drift }); expect(inStreet(r), `${early} m early at ${speed}${drift ? ' drifting' : ''}: ${JSON.stringify(r)}`).toBe(true); }
   }, T);
   test('letting go while it waits calls the turn off', async () => { const r = await corner({ speed: 27, early: 58, side: 1, asked: true, hold: 25 }); expect(Math.abs(wrap(r.path + Math.PI / 2))).toBeLessThan(0.3); }, T);
+  test('the arrow points back and the wheel is right over: turned round within three seconds, in the same street', async () => {
+    for (const drift of [false, true]) { const L = await lab(), g = L.g as any, v = L.car; g.settings = { v: { steerHelp: true } }; g.world.graph = G; g.world.nearestLane = (p: any, m?: number) => G.nearestLane(p, m); g.world.laneAt = (l: any, s: number, out: any) => G.laneAt(l, s, out); L.vs.place(v, { x: 153, y: 0, z: 90 }, 0, 30, true); g.modes = { view: { phase: 'play', turn: null, aim: { x: 150, y: 0, z: 200 } } };
+      let t = 0; step(L, 200, () => { t++; const back = Math.abs(wrap(Math.atan2(-v.fwd.x, -v.fwd.z) - Math.PI)) < 0.4; drive(v, { throttle: 1, steer: back ? 0 : 1, drift: drift && !back }); return back && v.speed > 8 && v.vel.z > 0; }); expect(t).toBeLessThan(180); expect(Math.abs(v.pos.x - 150)).toBeLessThan(11); expect(v.vel.z).toBeGreaterThan(4); }
+  }, T);
   test('a short tug or a light touch is not a corner', async () => {
     const r = await corner({ speed: 27, early: 6, side: 1, hold: 7 }); expect(Math.abs(wrap(r.path + Math.PI / 2))).toBeLessThan(0.3); // still going north
   }, T);

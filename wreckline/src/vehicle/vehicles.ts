@@ -364,23 +364,30 @@ export function createVehicles(g: Game): Vehicles {
   /** Steering help: which way does the street run a moment ahead of the player? */
   const RP = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, AH = { x: 0, y: 0, z: 0 };
   function guide(v: Car): void {
-    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded < 3) { v.corner.on = v.corner.wait = false; v.corner.held = v.corner.settle = 0; return; }
+    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (v.help && v.grounded > 0 && v.grounded < 3 && !v.wrecked) return; /* two wheels up for a moment, over a kerb or on the brakes: nothing is called off */ if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded === 0) { v.aboutH = NaN; v.corner.on = v.corner.wait = false; v.corner.held = v.corner.settle = 0; return; }
     cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
     const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
+    const off = ((AH.x - RP.pos.x) * RP.dir.z - (AH.z - RP.pos.z) * RP.dir.x) * s; if (Math.abs(off) > 1.5) v.roadH -= clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24); // off the lanes, on the pavement after a wide corner: back onto the road
+  }
+  /** The arrow points backwards and the wheel is right over: brake, spin round where the car stands, go. One and a half seconds, on any street. */
+  function about(v: Car, side: number): boolean {
+    const C = v.corner, to = g.modes?.view?.aim, nose = Math.atan2(-v.fwd.x, -v.fwd.z); if (v.aboutH === v.aboutH) { if (Math.abs(wrapPi(v.aboutH - nose)) < 0.4) { C.h = v.aboutH; C.settle = 42; C.spent = true; C.held = 0; v.aboutH = NaN; v.spinTurn = false; v.kickT = 0.4; v.kickA = 12; } return true; }
+    if (!to || C.spent || C.held < 9 || v.boosting || g.modes?.view?.phase !== 'play') return false; const dx = to.x - v.pos.x, dz = to.z - v.pos.z, l = Math.hypot(dx, dz); if (l < 12 || (dx * v.fwd.x + dz * v.fwd.z) / l > -0.55) return false; const T = g.modes?.view?.turn; if (T && T.dist < 45 && T.angle * side > 0.5 && Math.abs(T.angle) < 2.3) return false;
+    const n = g.world.nearestLane(v.pos, 12); let h = Math.atan2(-dx, -dz); if (n) { g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * dx + RP.dir.z * dz < 0 ? -1 : 1, r = Math.atan2(-RP.dir.x * s, -RP.dir.z * s); if (Math.abs(wrapPi(r - nose)) > 1.6) h = r; } v.aboutH = h; return true;
   }
   /** Corner help: the wheel right over near a crossing means that street. Runs every third step. Robots plan their own corners. */
   function cornering(v: Car): void {
     const C = v.corner, st = v.input.steer, side = st > 0 ? -1 : 1, G = (g.world as unknown as { graph?: LaneGraph }).graph; if (C.settle > 0) C.settle -= 3;
-    if (!G || g.input?.override) { C.on = C.wait = false; return; }
+    if (!G || g.input?.override) { C.on = C.wait = false; v.aboutH = NaN; return; }
     const against = side !== C.side && Math.abs(st) > 0.2; if (Math.abs(st) < 0.4 || against) {
       const rest = C.on ? Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) : 9;
       if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, Math.atan2(-v.vel.x, -v.vel.z), v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
-      if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.wait = C.spent = false; C.held = C.caught = 0; C.side = side; return;
+      if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.wait = C.spent = false; C.held = C.caught = 0; C.side = side; v.aboutH = NaN; return;
     }
     if (Math.abs(st) > 0.7) { C.held += 3; C.side = side; C.settle = 0; }
     if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = C.wait = false; C.spent = true; }
-    const h = Math.atan2(-v.vel.x, -v.vel.z);
+    const h = Math.atan2(-v.vel.x, -v.vel.z); if (!C.on && about(v, side)) return;
     if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 62 && (findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle, g.modes?.view?.turn?.dist) || fromBend(g.modes?.view?.turn as Bend | null, v.pos, h, v.speed, side, C))) { C.on = true; C.caught = 0; }
     if (C.on && C.wait) { if (ready(C, v.pos, h)) C.wait = false; else if ((C.waited += 3) > 170) { C.on = C.wait = false; C.spent = true; } }
     else if (C.on && !C.wait && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
@@ -398,6 +405,8 @@ export function createVehicles(g: Game): Vehicles {
     if (v.wrecked) return;
     const inp = v.input, wait = v.kind === 'player' ? 1.2 : 2.6;
     v.flipT = v.up.y < 0.4 && v.grounded < 2 && v.speed < 7 ? v.flipT + dt : 0;
+    // On the roof, sliding or lying: after a good second of that it pops back onto its wheels and drives on. No reset, no repair.
+    if (v.kind === 'player') { v.roofT = v.up.y < 0.25 && (v.touching > 0 || v.speed < 2) ? v.roofT + dt : 0; if (v.roofT > 1.1) { v.roofT = 0; const q = { x: 0, y: 0, z: 0, w: 1 }; quatFromHeading(q, Math.atan2(-v.vel.x, -v.vel.z)); v.body.setRotation(q, true); v.body.setTranslation({ x: v.pos.x, y: v.pos.y - v.def.half.y * (0.2 - v.up.y), z: v.pos.z }, true); v.body.setAngvel({ x: 0, y: 0, z: 0 }, true); v.body.setLinvel({ x: v.vel.x * 0.85, y: Math.max(1.5, v.vel.y), z: v.vel.z * 0.85 }, true); v.flipT = 0; return; } }
     const trying = inp.throttle > 0.3 || inp.brake > 0.3;
     v.stuckT = trying && v.speed < 1.4 && (v.touching > 0 || v.grounded < 3) ? v.stuckT + dt : Math.max(0, v.stuckT - dt * 2);
     if ((v.flipT > wait || v.stuckT > wait) && (v.kind !== 'player' || self.autoReset)) rescue(v);
