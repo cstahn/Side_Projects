@@ -7,8 +7,8 @@ import { grid } from './modes-kit';
 
 const T = 60_000, G = buildLaneGraph(grid(3, 150));
 /** Drives south to north (-Z) toward the middle crossing at (150, 150) and pulls the wheel over `early` metres before its stop line. */
-const corner = async (o: { speed: number; early: number; side: 1 | -1; help?: number; id?: string; off?: number; drift?: boolean; hold?: number }) => {
-  const L = await lab(o.id), g = L.g as any, v = L.car; g.settings = { v: { steerHelp: o.help !== 0 } }; g.world.graph = G; g.world.nearestLane = (p: any, m?: number) => G.nearestLane(p, m); g.world.laneAt = (l: any, s: number, out: any) => G.laneAt(l, s, out);
+const corner = async (o: { speed: number; early: number; side: 1 | -1; help?: number; off?: number; drift?: boolean; hold?: number }) => {
+  const L = await lab(), g = L.g as any, v = L.car; g.settings = { v: { steerHelp: o.help !== 0 } }; g.world.graph = G; g.world.nearestLane = (p: any, m?: number) => G.nearestLane(p, m); g.world.laneAt = (l: any, s: number, out: any) => G.laneAt(l, s, out);
   const J = G.junctions.find((j) => Math.hypot(j.pos.x - 150, j.pos.z - 150) < 1)!, A = J.arms.find((a) => a.dir.z > 0.9)!; L.vs.place(v, { x: 150 + (o.off ?? 3), y: 0, z: A.pos.z + 45 }, 0, o.speed, true);
   let t = 0, there = 0; step(L, 400, () => {
     const h = Math.atan2(-v.fwd.x, -v.fwd.z), go = v.pos.z < A.pos.z + o.early; if (go) t++; if (Math.abs(wrap(h - o.side * Math.PI / 2)) < 0.3) there++;

@@ -55,7 +55,7 @@ The feeling: a demolition playground. You drive to a spot, someone shows you all
 
 ### 2.1 Finding crash sites
 - Choose CRASH in the menu: you are in the open city straight away, with **14 crash sites** marked on the map and by an orange-striped light column. The nearest one is suggested with the arrow.
-- Drive into the ring at a site. The world does not load or change place. (Sites also show in free roam. The menu can jump to any site you have visited.)
+- Drive into the ring at a site. The world does not load or change place. (Sites also show in free roam. The menu can jump to any site.)
 
 ### 2.2 The guide (6 seconds, skippable with any button)
 - The camera flies through the site while the announcer (Overkill & Sons' cheerful safety officer) points things out with labels stuck on the real objects: "TANKER: goes boom", "BUS QUEUE x3", "GLASS FRONT $40,000", "CRANE: one good knock".

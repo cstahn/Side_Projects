@@ -101,7 +101,7 @@ export class Modes implements IModes {
   private leave(): void {
     const g = this.g, T = this.tally, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { g.score.bank(true); this.session = { score: g.score.total, ...this.roam.where(), broken: this.broken, sky: { ...this.night } }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
     if (this.shotOn) { this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
-    if (sec > 25 && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
+    if (sec > 25 && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes + T.wrecks > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
       const r = this.blank(); r.score = Math.max(0, r.score - had); r.scrap = Math.max(1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
       applyRun(g.save, r, { eventId: this.event.mode === 'roam' ? this.event.id : undefined, seconds: sec });
     }

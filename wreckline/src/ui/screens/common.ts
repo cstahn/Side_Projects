@@ -25,7 +25,7 @@ export interface Shell {
   /** Everything the interface remembers about progress: best times, places seen on the map. */ forget(): void;
   retry(): void;
   quit(): void;
-  eventMode: ModeId;
+  eventMode: ModeId; /** The event page opens on this one, once. */ eventPick: string;
   askTilt(): Promise<boolean>;
   calibrateTilt(): void;
   tiltState(): string;

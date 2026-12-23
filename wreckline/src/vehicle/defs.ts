@@ -119,14 +119,14 @@ def({
   id: 'nightbus', name: 'NIGHT SERVICE', role: 'hero', talent: 'longvehicle', best: 'Crash Mode crossings', blurb: 'Eleven metres. Request stop.',
   half: { x: 1.25, y: 1.35, z: 5.20 }, track: 2.02, wheelRadius: 0.48, value: 3600, stats: { speed: 4, accel: 3, grip: 3, weight: 10 },
   // slow to turn, slower to stop, and nothing on wheels makes it do either
-  handling: { mass: 8500, topSpeed: 56.5, boostSpeed: 78.5, accel: 9.4, boostAccel: 18.4, brake: 21, grip: 21.2, driftGrip: 21.6, steerRate: 1.25, steerHigh: 0.35, airControl: 2.2, suspStiff: 115, suspDamp: 13.5, suspRest: 0.36, comY: 0.8, armour: 2.8, shunt: 5 },
+  handling: { mass: 8500, topSpeed: 56.5, boostSpeed: 78.5, accel: 9, boostAccel: 18, brake: 21, grip: 21.2, driftGrip: 21.6, steerRate: 1.05, steerHigh: 0.35, airControl: 2.2, suspStiff: 115, suspDamp: 13.5, suspRest: 0.36, comY: 0.8, armour: 2.8, shunt: 5 },
   geom: { zF: -3.55, zR: 2.80, clear: 0.32, belt: 0.7, roof: [0.92, -0.97, 0.97], nose: 0.10, noseW: 0.95, leanRoll: 0.85, leanPitch: 0.7, tail: 0.12 },
 });
 def({
   id: 'premium', name: 'PREMIUM', role: 'hero', talent: 'donotsmoke', best: 'Crash Mode gold', blurb: 'Ten metres of unleaded. Please do not smoke.',
   half: { x: 1.22, y: 1.40, z: 4.60 }, track: 2.02, wheelRadius: 0.54, value: 3800, stats: { speed: 4, accel: 3, grip: 3, weight: 10 },
   // full to the brim: the load arrives in the corner a moment after the lorry does
-  handling: { mass: 9000, topSpeed: 57.2, boostSpeed: 80.5, accel: 9.1, boostAccel: 19, brake: 19.5, grip: 20.8, driftGrip: 21.2, steerRate: 1.2, steerHigh: 0.34, airControl: 2, suspStiff: 95, suspDamp: 10.5, suspRest: 0.38, comY: 0.88, armour: 2.4, shunt: 5 },
+  handling: { mass: 9000, topSpeed: 57.2, boostSpeed: 80.5, accel: 8.8, boostAccel: 18.8, brake: 19.5, grip: 20.8, driftGrip: 21.2, steerRate: 1, steerHigh: 0.34, airControl: 2, suspStiff: 95, suspDamp: 10.5, suspRest: 0.38, comY: 0.88, armour: 2.4, shunt: 5 },
   geom: { zF: -3.30, zR: 2.60, clear: 0.36, belt: 0.6, roof: [0.72, -0.92, 0.95], nose: 0.10, noseW: 0.93, leanRoll: 0.95, leanPitch: 0.85, tail: 0.10 },
 });
 

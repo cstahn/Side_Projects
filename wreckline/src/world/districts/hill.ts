@@ -20,7 +20,7 @@ import { Look, Neon, Pics, Screen, Tube } from './looks';
 import { inPoly } from '../builder';
 import { countryRoad, gantry, piece, place, spot, weakSpot, type Range } from './ring-kit';
 import { headingOf } from '../../core/math';
-import { CLEARINGS, wild } from './wilds-road';
+import { CLEARINGS, wild, WILDS } from './wilds-road';
 
 const GOAT = wild('wild-goat').pts, OWL = wild('wild-owl').pts;
 
@@ -32,13 +32,18 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r), mine = g.segments.filter((s) => s.road.startsWith('hill-'));
   for (const s of mine) {
     const L = lengthOf(s.pts), weak = WEAK.filter((w) => w[0] === s.road), gap = (side: 1 | -1): Range[] => weak.filter((w) => w[3] === side).map((w) => [w[1] - w[2] / 2, w[1] + w[2] / 2]); if (s.road === 'hill-dam' && s.pts[0].z > -100) { gap(1); }
-    countryRoad(b, s.pts, s.halfWidth, { gapsL: gap(-1), gapsR: gap(1) }); for (const w of weak) if (w[1] < L) weakSpot(b, s.pts, w[1], w[2], w[3], s.halfWidth);
+    countryRoad(b, s.pts, s.halfWidth, { gapsL: [...gap(-1), ...openings(s.pts, s.halfWidth, -1)], gapsR: [...gap(1), ...openings(s.pts, s.halfWidth, 1)] }); for (const w of weak) if (w[1] < L) weakSpot(b, s.pts, w[1], w[2], w[3], s.halfWidth);
     lamps(b, s.pts, s.halfWidth, L, r);
   }
   junctions(b, g); dam(b, kit, r); spillway(b, r); lookout(b, kit, r); runway(b, kit); trail(b, kit, r); pointers(b, kit, g); fire(b, r); observatory(b, kit); sign(b, kit); forest(b, g, r); roadside(b, kit, g, r);
   b.spawn('lookout', LOOKOUT.x + 34, LOOKOUT.z - 6, W90 + 0.1, b.groundY(LOOKOUT.x + 34, LOOKOUT.z - 6)); b.spawn('runway', RUNWAY[0].x - 6, RUNWAY[0].z - 1, headingOf(RUNWAY[2].x - RUNWAY[0].x, RUNWAY[2].z - RUNWAY[0].z), RUNWAY[0].y); b.spawn('dam', 800, -150, 0, 54);
   b.anchor('damgate', 785, -197, W90, 230, 13);
   return { steam: kit.steam };
+}
+/** No rail where a dirt track leaves the road, nor where the flood crosses it. */
+function openings(pts: readonly RoadPt[], hw: number, side: 1 | -1): Range[] {
+  const L = lengthOf(pts), out: Range[] = [], ends = [...WILDS.flatMap((w) => [w.pts[0], w.pts[w.pts.length - 1]].map((p) => ({ p, r: 8 }))), ...[SPILL[2], SPILL[4]].map((p) => ({ p, r: SPILL_W + 2 }))];
+  for (const { p, r } of ends) { let best = 1e9, at = 0; for (let s = 0; s <= L; s += 1.5) { const c = spot(pts, s, side * hw), d = Math.hypot(c.x - p.x, c.z - p.z); if (d < best) { best = d; at = s; } } const o = spot(pts, at, -side * hw); if (best < (r > 10 ? 24 : 12) && best < Math.hypot(o.x - p.x, o.z - p.z)) out.push([at - r, at + r]); } return out;
 }
 /** One lamp on the outside of every bend and now and then on the straights: islands of light in the dark. */
 function lamps(b: WorldBuilder, pts: readonly RoadPt[], hw: number, L: number, r: Rng): void {

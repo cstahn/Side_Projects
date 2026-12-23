@@ -1,7 +1,7 @@
 /** Garage: pick a vehicle, see what it is good at and how to win it, follow its three goals, spray it, light it, tune it. The car itself stands in the middle of the live 3D view and turns with a finger. */
 import { GLOWS, MAX_UPGRADE, PAINTS, UPGRADE_LINES, buyPaint, buyUpgrade, paintNumbers, paintOf, paintPrice, selectCar, upgradeEffect, upgradePrice, type Paint, type PaintSlot } from '../../tasks/economy';
 import { liveries } from '../../modes/duel';
-import { allDone, built, fleet, share, type CarCard, type CarPaint } from '../fleet';
+import { allDone, built, fleet, qty, share, type CarCard, type CarPaint } from '../fleet';
 import { Txt, anim, btn, commas, el, short } from '../dom';
 import { icon } from '../icons';
 import { SHAKE } from './events';
@@ -101,14 +101,14 @@ export class Garage implements Screen {
   private key(c?: CarCard): HTMLElement[] {
     const lv = this.sh.g.save.d.level, bar = (k: number) => { const i = el('i'); i.style.transform = `scaleX(${Math.min(1, k).toFixed(3)})`; return el('div', 'bar', i); }; if (!c || !this.built(this.see)) return [el('p', 'key-t', 'STILL IN THE WORKSHOP')];
     const u = c.unlock && !/^reach level/i.test(c.unlock.text) ? c.unlock : null, L: HTMLElement[] = [el('small', 'eyebrow', 'HOW TO GET IT')];
-    if (u) { L.push(el('p', 'key-t', u.text)); if (u.need > 1) L.push(el('div', 'key-b', bar(u.have / u.need), el('b', '', `${commas(u.have)} / ${commas(u.need)}`))); }
+    if (u) { L.push(el('p', 'key-t', u.text)); if (u.need > 1) L.push(el('div', 'key-b', bar(u.have / u.need), el('b', '', `${qty(u.have, u.need)} / ${qty(u.need, u.need)}`))); }
     L.push(el('p', u ? 'key-o' : 'key-t', `${u ? 'Or reach' : 'Reach'} level ${c.level}`), el('div', 'key-b', bar(lv / c.level), el('b', '', `${lv} / ${c.level}`))); return L;
   }
   private goals(c?: CarCard): HTMLElement[] {
     if (!c) return []; const p = c.paint;
     return c.goals.map((q, i) => {
       const f = el('i'), last = i === c.goals.length - 1; f.style.transform = `scaleX(${Math.min(1, q.have / Math.max(1, q.need)).toFixed(3)})`; const sw = el('i', 'goal-p'); if (last && p) sw.style.background = `linear-gradient(105deg, ${p.a} 0 58%, ${p.b} 58%)`;
-      return el('div', 'goal' + (q.done ? ' done' : ''), el('span', 'goal-n', q.done ? icon('check') : String(i + 1)), el('div', 'goal-t', el('b', '', q.text), el('div', 'key-b', el('div', 'bar', f), el('em', '', q.done ? 'DONE' : `${short(q.have)} / ${short(q.need)}`))), el('span', 'goal-r', ...(q.scrap ? [icon('scrap'), commas(q.scrap)] : p ? [sw, 'PAINT'] : [])));
+      return el('div', 'goal' + (q.done ? ' done' : ''), el('span', 'goal-n', q.done ? icon('check') : String(i + 1)), el('div', 'goal-t', el('b', '', q.text), el('div', 'key-b', el('div', 'bar', f), el('em', '', q.done ? 'DONE' : Number.isInteger(q.need) ? `${short(q.have)} / ${short(q.need)}` : `${qty(q.have, q.need)} / ${qty(q.need, q.need)}`))), el('span', 'goal-r', ...(q.scrap ? [icon('scrap'), commas(q.scrap)] : p ? [sw, 'PAINT'] : [])));
     });
   }
   /** The paint for all three goals: both colours and the glow at once. */

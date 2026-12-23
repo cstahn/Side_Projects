@@ -54,7 +54,7 @@ export class Race implements Rules {
     if (this.piece) { this.piece.info.cost = this.piece.cost; this.piece.info.routeBreaker = this.piece.flag; this.piece = null; } const info = id ? this.m.g.setpieces.list.find((s) => s.id === id) : undefined; if (!info) return; this.piece = { info, cost: info.cost, flag: info.routeBreaker }; info.cost = 3; info.routeBreaker = true;
   }
   /** Where the player was on the road last: resets and wrecks lead back here, never further along. */ private mark = { pos: { x: 0, y: 0, z: 0 } as V3, count: -1, /** The way it was on then, the middle of the road there, its width and direction. */ plan: -1, mid: { x: 0, y: 0, z: 0 } as V3, half: 0, h: 0 }; private fell = false;
-  /** The last corner on the way that has not been driven yet: a place well before it, where it ends, and the seconds since the car went past without turning. */ private gate = { on: false, t: 0, pos: { x: 0, y: 0, z: 0 } as V3, h: 0, half: 0, end: { x: 0, y: 0, z: 0 } as V3, out: 0 };
+  /** The last corner on the way that has not been driven yet: a place well before it, where it ends, and the seconds since the car went past without turning. */ private gate = { on: false, t: 0, pos: { x: 0, y: 0, z: 0 } as V3, h: 0, half: 0, end: { x: 0, y: 0, z: 0 } as V3, out: 0, /** The checkpoint that has to be taken on the way round, as a number of taken ones. */ need: 0 };
   private rubble: (V3 & { t: number }) | null = null;
   /** The dust has settled: feel with short rays what lies on the roads around. No way past: the road is closed for this race and everybody looks for another. */
   private survey(p: V3): void {
@@ -168,8 +168,8 @@ export class Race implements Rules {
   /** Keeps the last corner in mind until the car is through it: a RESET in the middle of the crossing, or in the wrong street behind it, leads back to before it. */
   private missed(dt: number, S: NonNullable<Way['strip']>, s: number, lost: boolean): void {
     const G = this.gate, B = this.bends, v = this.me.v; if (v.wrecked) return;
-    if (!lost && B.from >= 0 && s <= B.from && B.from - s < BEFORE + 15) { const q = Math.max(3, B.from - BEFORE); G.on = true; G.t = 0; S.place(q, 0, G.pos); G.h = S.heading(q); G.half = S.read(S.half, q); S.place(B.to, 0, G.end); G.out = S.heading(Math.min(S.len, B.to + 3)); return; }
-    if (!G.on) return; G.t += dt; const h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z); if (G.t > 8 || (Math.hypot(v.pos.x - G.end.x, v.pos.z - G.end.z) < 16 && Math.abs(wrapPi(h - G.out)) < 0.6)) G.on = false;
+    if (!lost && B.from >= 0 && s <= B.from && B.from - s < BEFORE + 15) { const q = Math.max(3, B.from - BEFORE); S.place(B.to, 0, this.tmp); if (B.from - q < 20) { if (G.on && Math.hypot(this.tmp.x - G.end.x, this.tmp.z - G.end.z) < 16) G.t = 0; else G.on = false; return; } /* the way was only just planned and begins right here: keep the better place, or let the road decide */ G.on = true; G.t = 0; S.place(q, 0, G.pos); G.h = S.heading(q); G.half = S.read(S.half, q); S.place(B.to, 0, G.end); G.out = S.heading(Math.min(S.len, B.to + 3)); const m = this.way!.marks[0]; G.need = this.me.e.count + (m && m.s < B.to + 6 ? 1 : 0); return; }
+    if (!G.on) return; G.t += dt; const h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z); if (G.t > 8 || (this.me.e.count >= G.need && Math.hypot(v.pos.x - G.end.x, v.pos.z - G.end.z) < 16 && Math.abs(wrapPi(h - G.out)) < 0.6)) G.on = false; // round the corner, but past the checkpoint in it, is not through
   }
 
   // ---------------------------------------------------------------- the way
@@ -219,7 +219,7 @@ export class Race implements Rules {
     const g = this.m.g, O = this.open!, v = this.me.v, o = this.spot_, c = O.cps[this.me.e.next] ?? O.cps[0], K = this.mark, G = this.gate, from = K.count === this.me.e.count ? K.pos : v.pos, crash = v.wrecked && !this.fell; this.wrongT = 0; this.view.wrongWay = false; this.fell = false;
     o.speed = crash ? this.rolling() : 18; if (G.on && G.t < (crash ? 2.5 : 8) && Math.hypot(v.pos.x - G.pos.x, v.pos.z - G.pos.z) < 320) { settle(g, v, G.pos, G.h, G.half, o); o.speed = Math.min(o.speed, 22); return o; }
     if (K.plan >= 0 && K.plan === this.way?.plans) { settle(g, v, K.mid, K.h, K.half, o); return o; }
-    if (ontoWay(g, this.nav!, v, c.goal, o, from, this.nav!.distance(c.field, c.goal, from))) return o; // a wreck has cost enough; a reset and the sea are no lift
+    const E = this.me.e, i2 = O.scramble ? (this.way?.order[0] === E.next ? this.way.order[1] : undefined) : E.count + 1 < O.need ? (E.next + 1) % O.cps.length : undefined, after = i2 === undefined ? undefined : O.cps[i2].goal; if (ontoWay(g, this.nav!, v, c.goal, o, from, this.nav!.distance(c.field, c.goal, from), after)) return o; // a wreck has cost enough; a reset and the sea are no lift
     const r = g.world.resetPoint(v.pos, headingOf(c.x - v.pos.x, c.z - v.pos.z)); Object.assign(o.pos, r.pos); o.heading = r.heading; return o;
   }
 

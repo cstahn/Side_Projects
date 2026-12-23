@@ -230,7 +230,7 @@ export class CrashMode implements Rules {
     const fd = Math.hypot(P.pos.x - s.focus.x, P.pos.z - s.focus.z); this.nearest = Math.min(this.nearest, fd); if (this.nearest < s.radius * 0.85 && (fd > Math.max(this.nearest + 9, s.radius * 0.9) || P.speed < 7) && this.airborne < 0.1) { g.audio.play('tyre_pop', { pos: P.pos }); this.impact(P); this.say('burst', 7, 3); return; }
     // too careful, or somewhere else entirely
     const run = Math.hypot(s.launch.x - s.focus.x, s.launch.z - s.focus.z), gone = Math.hypot(P.pos.x - s.launch.x, P.pos.z - s.launch.z); this.idle = P.speed < 4 && this.t > 1.5 ? this.idle + dt : 0; this.feed.hold = P.speed < 9 && this.t > 1;
-    if (this.t > RUN.launch || this.idle > 1.6 || P.pos.y < g.world.groundY(P.pos.x, P.pos.z) - 9 || gone > run + s.radius + 55) { this.missed = true; this.say(gone < run * 0.5 ? 'late' : 'missed', 9, 6); this.toBill(); }
+    if (this.t > RUN.launch || this.idle > 1.6 || P.pos.y < g.world.groundY(P.pos.x, P.pos.z) - 9 || gone > run + s.radius + 55) { this.missed = true; this.say(this.nearest > run * 0.5 ? 'late' : 'missed', 9, 6); this.toBill(); }
   }
   /** The first big hit: the car is a write-off and becomes the ball. */
   private impact(P: Vehicle): void {

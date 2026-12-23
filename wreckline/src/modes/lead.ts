@@ -86,7 +86,7 @@ export class Lead {
     if (this.lineT <= 0) { this.lineT = 1; this.line(v, to); }
   }
   private plan(g: Game, nav: Nav, v: Vehicle, to: V3): void {
-    this.age = 0; if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = v.speed > 5 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = footing(g, nav, v, h), r = s && nav.find(s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; return; }
+    this.age = 0; if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = v.speed > 5 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = (this.straight ? nav.snap(v.pos, h, 40, true) : null) ?? footing(g, nav, v, h), r = s && nav.find(s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; return; }
     this.pts.length = 0; nav.trace({ ...r, s0: Math.max(0, r.s0 - 16) }, this.pts); if (this.pts.length < 2) { this.S = null; return; } this.S = new Strip(this.pts, false, null, 0, -30, true); this.s = RULE.scan(this.S, v.pos.x, v.pos.z, 0, Math.min(90, this.S.len)).s; this.lineT = 0; this.tick = 0;
   }
   private line(v: Vehicle, to: V3): void { const S = this.S; if (!S) { this.route = undefined; return; } const out: V3[] = [{ x: v.pos.x, y: v.pos.y, z: v.pos.z }]; for (let s = this.s + 14; s < S.len - 6; s += 14) out.push(S.place(s, 0, { x: 0, y: 0, z: 0 })); out.push({ x: to.x, y: to.y, z: to.z }); this.route = out; }

@@ -48,10 +48,10 @@ export class CityKit extends Kit {
 
   /**
    * Names in neon tube, a little thicker than in the shared kit: the city leaves out what is thinner than a pixel, and names should be read from far.
-   * Flat strips, two triangles a stroke instead of eight: nobody can see the sides of a glowing tube.
+   * Flat strips, two triangles a stroke instead of eight: nobody can see the sides of a glowing tube. A third wider to make up for them.
    */
   override letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v' } = {}): number {
-    const b = this.b, t = o.thick ?? Math.max(0.1, h * 0.075), W = strokeW(text, h), v = o.align === 'v';
+    const b = this.b, t = (o.thick ?? Math.max(0.1, h * 0.075)) * 1.35, W = strokeW(text, h), v = o.align === 'v';
     b.at(x, y, z, heading, () => {
       strokes(b, text, 0, 0, -t / 2, h, t, tube, v); const w = v ? (2.6 * h) / 6 : W / 2 + 0.2 * h, y0 = v ? -(text.length - 1) * h * 1.22 - 0.15 * h : -0.15 * h, y1 = 1.15 * h, k = t / 2 + 0.03; b.quad({ x: -w, y: y0, z: k }, { x: w, y: y0, z: k }, { x: w, y: y1, z: k }, { x: -w, y: y1, z: k }, Look.metalDark, 0, 0, w, h); // for people behind it
       if (o.frame) { b.beam(W / 2 + 0.3, -0.25, 0.25, -W / 2 - 0.3, -0.25, 0.25, 0.18, Look.metalDark); b.beam(W / 2 + 0.3, h * 0.55, 0.3, -W / 2 - 0.3, h * 0.55, 0.3, 0.14, Look.metalDark); const n = Math.max(2, Math.round(W / 4)); for (let i = 0; i <= n; i++) { const q = W / 2 - (W * i) / n; b.beam(q, -2.4, 0.4, q, h, 0.4, 0.14, Look.metalDark); b.beam(q, -2.4, 2.4, q, h * 0.6, 0.4, 0.1, Look.metalDark); } }
@@ -64,6 +64,22 @@ export class CityKit extends Kit {
     const b = this.b, n = Math.max(4, Math.min(12, Math.round(Math.hypot(c.x - a.x, c.z - a.z) / 3))), t = (o.w ?? 0.05) * 0.6, P = (k: number, up: number): V3 => ({ x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k - sag * 4 * k * (1 - k) + up, z: a.z + (c.z - a.z) * k });
     b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.det(() => { for (let i = 0; i < n; i++) { const p = i / n, q = (i + 1) / n; b.quad(P(p, -t), P(q, -t), P(q, t), P(p, t), Look.black); b.quad(P(q, -t), P(p, -t), P(p, t), P(q, t), Look.black); } });
     const k = o.lanterns ?? 0; for (let i = 1; i <= k; i++) { const p = P(i / (k + 1), 0), hue = (o.hues ?? ['warm', 'sodium', 'red'])[i % (o.hues?.length ?? 3)]; b.cyl(p.x, p.y - 0.62, p.z, 0.16, 0.26, Tube[hue], { seg: 6, r2: 0.3, cap: false }); b.cyl(p.x, p.y - 0.36, p.z, 0.3, 0.26, Tube[hue], { seg: 6, r2: 0.16, cap: false }); if (i % 2) b.lamp({ x: p.x, y: p.y - 0.4, z: p.z, color: Tube[hue].col, intensity: 0.32, radius: 8, halo: 1.1 }); }
+  }
+
+  /** Metal stairs as in the shared kit, but the thin rails only have the faces that somebody in the street can see: half the triangles. */
+  override fireEscape(a: P2, c: P2, s: number, y0: number, floors: number, fh = 3): void {
+    const b = this.b, L = Math.hypot(c[0] - a[0], c[1] - a[1]), head = headingOf(-(c[1] - a[1]) / L, (c[0] - a[0]) / L), W = 2.3, D = 1.25, m = Look.metalDark, t = 0.03;
+    b.at(a[0] + ((c[0] - a[0]) * s) / L, y0, a[1] + ((c[1] - a[1]) * s) / L, head, () => {
+      for (let i = 0; i < floors; i++) {
+        const y = i * fh; b.box(0, y, -D / 2 - 0.05, W * 2, 0.1, D, m, { bottom: true, skipBack: true });
+        b.det(() => {
+          for (const k of [0.55, 1.05]) b.wall(W, -D, -W, -D, y + k - t, y + k + t, m); b.wall(W, 0, W, -D, y + 1.02, y + 1.08, m); b.wall(-W, -D, -W, 0, y + 1.02, y + 1.08, m); // rails: front, left end, right end
+          for (const x of [W, 0, -W]) { b.wall(x + t, -D, x - t, -D, y, y + 1.05, m); if (x) b.wall(x, x > 0 ? -D + t * 2 : -D, x, x > 0 ? -D : -D + t * 2, y, y + 1.05, m); }
+          if (i + 1 < floors) { const d = i % 2 ? 2 : -2; b.beam(d * W * 0.36, y + 0.1, -D * 0.45, -d * W * 0.22, y + fh, -D * 0.45, 0.55, m, 0.08); }
+        });
+      }
+      b.det(() => b.beam(W * 0.8, -2.2, -D * 0.6, W * 0.8, 0, -D * 0.6, 0.4, m, 0.06));
+    });
   }
 
   // ---------------------------------------------------------------- shop fronts

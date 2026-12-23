@@ -21,7 +21,7 @@ export class CameraRig implements ICameraRig {
 
   /** What a bus needs on top of a car: metres further back, and metres higher so that the road can be seen over the roof. 0 for everything the size of a pickup. */
   private long = 0; private tall = 0; private roof = 1.4; private sized = '';
-  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp((this.roof - 2.6) * 8, 0, 2.8); this.long = Math.max(0, half.z - 2.75) * 1.25 + this.tall * 0.45; }
+  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp((this.roof - 2.6) * 8, 0, 2.8); this.long = Math.max(0, half.z - 2.75) * 1.4 + this.tall * 0.65; }
 
   constructor(private g: Game) {
     g.events.on('impact', (e) => { if (e.a === g.vehicles.player || e.b === g.vehicles.player) { const s = clamp(e.speed / 34, 0, 1); const k = e.a === g.vehicles.player ? 1 : -1; this.kickV.addScaledVector(new THREE.Vector3(e.normal.x, 0, e.normal.z), k * s * .5); } });
@@ -50,7 +50,7 @@ export class CameraRig implements ICameraRig {
       this.wreckYaw = 0; const rev = v.fwdSpeed < -3 && v.input.brake > 0 ? 1 : 0;
       // between where the car points and where it goes, so drifts show the side of the car
       const dv = wrapPi(vh - fh); wantYaw = fh + (rev ? 0 : clamp(dv, -.9, .9) * smooth(6, 22, sp) * .62); rate = lerp(4.5, 9, smooth(5, 45, sp)); if (v.grounded === 0) { wantYaw = vh; rate = 2.5; }
-      const s = clamp(sp / 80, 0, 1); dist = (this.mode === 'far' ? 8.4 : 5.7) + this.long + s * .9 + boost * .75; high = (this.mode === 'far' ? 3 : 1.95) + this.tall - s * .25; aimUp += this.tall * .4; wantFov = 48 + s * 14 + boost * 9;
+      const s = clamp(sp / 80, 0, 1); dist = (this.mode === 'far' ? 8.4 : 5.7) + this.long + s * .9 + boost * .75; high = (this.mode === 'far' ? 3 : 1.95) + this.tall - s * .25; aimUp += this.tall * .15; wantFov = 48 + s * 14 + boost * 9;
       // Nose against a wall at walking pace: from above, to see the way out.
       if ((this.pinT += cdt) > .12) { this.pinT = 0; let shut = false; if (sp < 7 && v.grounded > 1 && this.mode !== 'hood') { const f = v.fwd; this.s.x = v.pos.x; this.s.y = v.pos.y + .9; this.s.z = v.pos.z; shut = !!g.physics.ray(this.s, f, v.def.half.z + 5.5, Layer.WORLD | Layer.SETPIECE); } this.pinned = shut; }
       this.pin = damp(this.pin, this.pinned ? 1 : 0, this.pinned ? 4 : 1.6, cdt); dist += this.pin * 2.6; high += this.pin * 4.2;
@@ -71,6 +71,7 @@ export class CameraRig implements ICameraRig {
     this.over = snap ? up : damp(this.over, up, up > this.over ? 9 : 2.2, cdt); if (this.over > .01) { const e = Math.max(this.over, Math.asin(clamp(wy / L, -1, 1))), c = Math.cos(e); this.d.x = sy * c; this.d.y = Math.sin(e); this.d.z = cy * c; }
     const k = this.mode === 'hood' ? 1 : this.over > .01 ? this.clear(this.d, L) : free; this.back = snap || k < this.back ? k : damp(this.back, k, 3, cdt); const reach = Math.max(L * this.back, Math.min((this.mode === 'wreck' ? 4.4 : 3.5) * big + this.long * .8, L));
     this.p.set(this.o.x + this.d.x * reach, this.o.y + this.d.y * reach + (1 - this.back) * .5 + this.dipY * .5, this.o.z + this.d.z * reach); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6 && ip.y > gy - 1.2) this.p.y = gy + .55; // not when the car itself is underneath (tunnels, under the pier)
+    if (this.mode !== 'hood') (g.world as { horizon?: { under?: { pull(car: V3, cam: V3): void } } }).horizon?.under?.pull(ip, this.p); // into the sea with it
     const ahead = 2.2 + sp * .05; this.at.set(ip.x - sy * ahead * (this.mode === 'wreck' ? .2 : 1), ip.y + aimUp * big + this.dipY, ip.z - cy * ahead * (this.mode === 'wreck' ? .2 : 1));
     if (this.mode === 'hood') { const f = v.fwd, n = .3 + Math.max(0, v.def.half.z - 2.75), up = Math.max(0, this.roof - 2.6) * 1.8; this.p.set(ip.x + f.x * n, ip.y + 1.12 + up + f.y * n, ip.z + f.z * n); this.at.set(ip.x + f.x * (12 + n), ip.y + 1.0 + up * .8 + f.y * (12 + n), ip.z + f.z * (12 + n)); }
     if (lift > .001) this.at.y += Math.tan(lift) * Math.hypot(this.at.x - this.p.x, this.at.z - this.p.z);

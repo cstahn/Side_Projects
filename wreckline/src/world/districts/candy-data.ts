@@ -1,7 +1,7 @@
 /** CANDY COAST, everything the rules need to know: crash sites, races, things to find, places with names. */
 import type { Collectible, CrashSite, DistrictData, Landmark, RaceDef } from './data';
 import { BOAT_JUMP } from './candy-beach';
-import { beachY, DECK, DODGEMS, townY } from './candy-plan';
+import { beachY, DECK, DODGEMS, SLOPES, slopeY, townY } from './candy-plan';
 
 const PI = Math.PI, up = (x: number, y: number, z: number) => ({ x, y, z });
 
@@ -36,7 +36,7 @@ export const candySites: CrashSite[] = [
       { def: 'boxtruck', x: 88, z: 751, heading: PI / 2 }, { def: 'hatch', x: 38, z: 769, heading: 1.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: -142, z: 754 } }, { kind: 'x2', at: { x: -88, z: 762.4 } }, { kind: 'cash', at: { x: -50, z: 759.6 } }, { kind: 'traffic', at: { x: -8, z: 763.4 } }],
-    feed: 1.2, heavies: 0.12, medals: [25_000_000, 85_000_000, 220_000_000], hour: 0.2, weather: 'clear',
+    feed: 1.2, heavies: 0.12, medals: [7_000_000, 60_000_000, 220_000_000], hour: 0.2, weather: 'clear',
   },
   {
     id: 'brain-freeze', name: 'Brain Freeze', district: 'candy', level: 1,
@@ -64,7 +64,7 @@ export const candySites: CrashSite[] = [
     ],
     parked: [{ def: 'tanker', x: 271, z: 740.6, heading: PI / 2 + 0.06 }, { def: 'van', x: 294, z: 733, heading: PI, count: 2 }, { def: 'boxtruck', x: 275, z: 768.4, heading: PI / 2 }, { def: 'bus', x: 301, z: 750.4, heading: 0.1 }, { def: 'taxi', x: 312, z: 769, heading: -PI / 2, count: 1 }],
     pickups: [{ kind: 'cash', at: { x: 452, z: 750 } }, { kind: 'x2', at: { x: 412, z: 748.8 } }, { kind: 'cash', at: { x: 372, z: 751.2 } }, { kind: 'boom', at: { x: 342, z: 751 } }],
-    feed: 1.1, heavies: 0.12, medals: [45_000_000, 100_000_000, 145_000_000], hour: 23.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [20_000_000, 80_000_000, 150_000_000], hour: 23.4, weather: 'clear',
   },
   {
     id: 'pier-pressure', name: 'Pier Pressure', district: 'candy', level: 3,
@@ -95,7 +95,7 @@ export const candySites: CrashSite[] = [
       { def: 'taxi', x: 80, z: 788, y: DECK, heading: -0.6 }, { def: 'boxtruck', x: 90, z: 797, y: DECK, heading: 1.8 }, { def: 'sedan', x: 103, z: 789, y: DECK, heading: 0.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 62.4, z: 588 } }, { kind: 'x2', at: { x: 58, z: 634 } }, { kind: 'cash', at: { x: 61, z: 680 } }, { kind: 'traffic', at: { x: 64.6, z: 716 } }],
-    feed: 1, heavies: 0.1, medals: [50_000_000, 100_000_000, 145_000_000], hour: 0.8, weather: 'fog',
+    feed: 1, heavies: 0.1, medals: [20_000_000, 85_000_000, 155_000_000], hour: 0.8, weather: 'fog',
   },
 ];
 
@@ -114,7 +114,7 @@ const C = (kind: Collectible['kind'], n: number, x: number, y: number, z: number
 const town = (z: number): number => townY(z) + 0.14, sand = beachY;
 /** Nobody draws these but us: candy.ts puts a billboard_small on every billboard and breakable fences across every gate, at exactly this height. */
 export const candyFinds: Collectible[] = [
-  C('billboard', 1, 139, sand(139, 790), 790, { heading: 0, name: 'Out of Office' }), C('billboard', 2, -194, sand(-194, 803.4), 803.4, { heading: -PI / 2 + 0.3, name: 'Hole in One Piece' }), C('billboard', 3, 590, sand(590, 806), 806, { heading: PI / 2, name: 'Boat Show' }), C('billboard', 4, 334, town(716), 717, { heading: 0, name: 'No Diving' }), C('billboard', 5, 214, 0.35, 716, { heading: 0, name: 'Down the Drain' }),
+  C('billboard', 1, 139, slopeY(SLOPES[1], 139, 790), 790, { heading: 0, name: 'Out of Office' }), C('billboard', 2, -194, sand(-194, 803.4), 803.4, { heading: -PI / 2 + 0.3, name: 'Hole in One Piece' }), C('billboard', 3, 590, sand(590, 806), 806, { heading: PI / 2, name: 'Boat Show' }), C('billboard', 4, 334, town(716), 717, { heading: 0, name: 'No Diving' }), C('billboard', 5, 214, 0.35, 716, { heading: 0, name: 'Down the Drain' }),
   C('billboard', 6, -118, town(706), 706, { heading: 0, name: 'Tradesmen Only' }), C('billboard', 7, 60, DECK, 942, { heading: 0, name: 'The End is Near' }), C('billboard', 8, 411, town(706), 706, { heading: 0, name: 'Staff Entrance' }), C('billboard', 9, 60, sand(60, 824), 824, { heading: PI / 2, name: 'Under New Management' }), C('billboard', 10, 176, town(596), 596, { heading: PI / 2, name: 'Bless This Mess' }),
   C('gate', 1, -191, town(620), 620, { heading: PI / 2, width: 9, name: 'Thread, West Gate' }), C('gate', 2, 485, town(620), 620.4, { heading: PI / 2, width: 9, name: 'Thread, East Gate' }), C('gate', 3, 139, town(573), 573, { heading: 0, width: 9, name: 'Eye of the Needle' }), C('gate', 4, 125.5, town(682), 682, { heading: 0, width: 9, name: 'Real Cars Welcome' }), C('gate', 5, 214, 0.35, 672, { heading: 0, width: 6, name: 'Storm Drain' }),
   C('gate', 6, -4, DECK, 939.7, { heading: 1.27, width: 10, name: 'The Long Plank' }), C('gate', 7, 262, sand(262, 808), 808, { heading: 0, width: 12, name: 'Lido Steps' }), C('gate', 8, -20, town(690), 690, { heading: 0, width: 9, name: 'Service Entrance' }), C('gate', 9, 669, 3.5, 760, { heading: 2.5, width: 9, name: 'Keeper Gone' }), C('gate', 10, 122, sand(122, 824), 824, { heading: PI / 2, width: 10, name: 'Under the Pier' }),

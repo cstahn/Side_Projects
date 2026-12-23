@@ -34,8 +34,8 @@ export const levelGift = (level: number) => 100 + 20 * level;
 /** What wins a vehicle. `have` reads it from the save; reaching `level` always works too, so nobody is ever stuck. */
 export interface CarTask { text: string; need: number; have(d: SaveData): number }
 export interface CarUnlock { id: string; name: string; level: number; task?: CarTask }
-/** The gates of the six dirt tracks (src/world/districts/wilds-data.ts). */
-export const DIRT_GATES = ['gate-scarecrow', 'gate-smugglers', 'gate-drain', 'gate-derby', 'gate-goat', 'gate-back'] as const;
+/** The gates of the dirt tracks (src/world/districts/wilds-data.ts). Any six of them will do: when the plan was made there were six. */
+export const DIRT_GATES = ['gate-scarecrow', 'gate-smugglers', 'gate-drain', 'gate-derby', 'gate-goat', 'gate-back', 'gate-owl', 'gate-firefly', 'gate-keeper'] as const;
 export type Tally = 'traffic' | 'duels' | 'tasks' | 'wins' | 'repo';
 const tally = (k: Tally) => (d: SaveData): number => d.tally?.[k] ?? 0;
 /** Events (by the start of their id) in which at least this many stars or medals were won. */
@@ -51,7 +51,7 @@ export const CARS: readonly CarUnlock[] = [
   { id: 'vesper', name: 'VESPER', level: 17, task: { text: 'Win 5 races', need: 5, have: tally('wins') } },
   { id: 'towtruck', name: 'FINAL NOTICE', level: 19, task: { text: 'Win the Repo Men job 3 times', need: 3, have: tally('repo') } },
   { id: 'ballast', name: 'BALLAST', level: 22, task: { text: '2 stars in 2 arena events', need: 2, have: starred(2, 'arena-') } },
-  { id: 'highchair', name: 'HIGH CHAIR', level: 24, task: { text: 'Take the gate on all six dirt tracks', need: DIRT_GATES.length, have: (d) => DIRT_GATES.reduce((n, g) => n + (d.found.includes(g) ? 1 : 0), 0) } },
+  { id: 'highchair', name: 'HIGH CHAIR', level: 24, task: { text: 'Take the gate on 6 dirt tracks', need: 6, have: (d) => DIRT_GATES.reduce((n, g) => n + (d.found.includes(g) ? 1 : 0), 0) } },
   { id: 'lastsupper', name: 'LAST SUPPER', level: 26, task: { text: 'Find 45 hidden things', need: 45, have: (d) => d.found.length } },
   { id: 'nightbus', name: 'NIGHT SERVICE', level: 28, task: { text: 'Silver at 4 crash sites', need: 4, have: starred(2, 'crash-') } },
   { id: 'switchblade', name: 'SWITCHBLADE', level: 30, task: { text: '3 stars in 12 events', need: 12, have: starred(3) } },

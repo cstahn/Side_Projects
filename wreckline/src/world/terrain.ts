@@ -85,7 +85,7 @@ const TONES: Tone[] = [
   /* west  */ { rock: [0x4c5058, 0x66686c], sand: [0x6a6456, 0x3a3c40], dirt: [0x585650, 0x30383a], grass: [0x4c4a42, 0x3a5648], auto: 'dirt', ...hard },
   /* north */ { rock: [0xa04c38, 0xc87c54], sand: [0xa05c42, 0x64343a], dirt: [0x8c5440, 0x54303a], grass: [0x8a5040, 0x6a6038], auto: 'sand', ...hard },
   /* south */ { rock: [0x70605c, 0x92806c], sand: [0xb0906c, 0x6e5a58], dirt: [0x7c6450, 0x4a3c40], grass: [0x5c5444, 0x4a6e48], auto: 'grass', ...hard },
-  /* east  */ { rock: [0x4c4a58, 0x6c6876], sand: [0x6e6456, 0x443e44], dirt: [0x564a42, 0x342e34], grass: [0x463e38, 0x2e4e3c], auto: 'grass', ...hard },
+  /* east  */ { rock: [0x5e5c6c, 0x827e8e], sand: [0x7a7060, 0x504a50], dirt: [0x685a50, 0x443c42], grass: [0x5a5248, 0x42704f], auto: 'grass', ...hard },
 ];
 const regW = [0, 0, 0, 0, 0];
 /** How much of each region is here, sums to 1. The returned array is reused. */

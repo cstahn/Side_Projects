@@ -18,7 +18,7 @@ import { Gauge } from './gauge';
 import { Lane } from './lane';
 import { CourseMap, MiniMap } from './mapview';
 import { Markers } from './markers';
-import { Pot } from './pot';
+import { GOLD, GREEN, Pot } from './pot';
 import { Prize } from './prize';
 import { RaceInfo } from './raceinfo';
 
@@ -30,7 +30,7 @@ const KEYS: Record<'keyboard' | 'gamepad', Partial<Record<InputAction, string>>>
   keyboard: { bank: 'Q', mayhem: 'E', powerup: 'F', reset: 'R', pause: 'ESC' },
   gamepad: { bank: 'Y', mayhem: 'RB', powerup: 'LB', reset: 'VIEW', pause: 'MENU' },
 };
-type Tone = 'good' | 'bad' | 'hot' | 'cool';
+type Tone = 'good' | 'bad' | 'hot' | 'cool' | /** money and records: larger */ 'gold';
 interface Row { root: HTMLElement; pl: Txt; nm: Txt; v: Txt; you: Flag; out: Flag; vis: Flag; best: Flag; y: number; c: number }
 /** One line of the list. */ interface Line { place: string; name: string; color: number; value: string; you: boolean; out: boolean; best: boolean; at: number }
 export type HudSound = (n: 'count' | 'buy' | 'star' | 'tap' | 'go' | 'back') => void;
@@ -53,7 +53,7 @@ export class Hud {
   readonly mapBtn = el('button', 'h-map'); readonly pauseBtn = el('button', 'sysbtn'); readonly resetBtn = el('button', 'sysbtn sys-reset'); readonly flashBtn = el('button', 'flashbtn');
   readonly power = el('button', 'pwr'); readonly trig = el('button', 'trig');
   /** Outside races a tap on the corner map opens the big one. Set by the interface. */ onMap: () => void = () => {};
-  private L!: Layout; private courseOn: Flag; private raceCls = new Flag(this.root, 'racing'); private courseCls = new Flag(this.root, 'coursed'); private preCls = new Flag(this.root, 'pre'); /** Race map: true = whole course. Remembered. */ private whole = true;
+  private L!: Layout; private courseOn: Flag; private raceCls = new Flag(this.root, 'racing'); private courseCls = new Flag(this.root, 'coursed'); private preCls = new Flag(this.root, 'pre'); /** The orange button of a race, crash or duel is up. */ private offered = new Flag(this.root, 'offered'); /** Race map: true = whole course. Remembered. */ private whole = true;
   private obj = el('div', 'objective'); private objT: Txt; private objOn: Flag; private objText = ''; private objLeft = 0;
   private stand = el('div', 'stand'); private rows: Row[] = []; private standOn: Flag; private lines: Line[] = []; /** Your row, when it shows points. */ private mine: Row | null = null; /** The star ladder: solid = banked, light = still in the chain. */ private climb = el('div', 'st-climb'); private safe: Bar; private risky: Bar; private climbAt = -1; readonly before = new Before();
   private offer = el('button', 'offer'); private offerN: Txt; private offerT: Txt; private offerOn: Flag; private offerK = el('kbd');
@@ -69,8 +69,8 @@ export class Hud {
   private slow = 0; private wreckedF: Flag; private marksOn = new Flag(this.marks.root, 'on'); private scoreBig = new Flag(this.scoreBox, 'bill'); private device = ''; private crashPhase = 'x';
   /** Microseconds the whole interface needed, for the meter. */ cost = 0;
 
-  constructor(private g: Game, sound: HudSound) {
-    const press = (a: InputAction) => { g.input.press(a); }; this.seen = new Seen(g); this.map = new MiniMap(this.seen); this.pot = new Pot(() => press('bank')); this.crash = new CrashHud(g, press, sound); try { this.whole = localStorage.getItem('wl.racemap') !== 'street'; } catch { /* private mode */ }
+  constructor(private g: Game, private sound: HudSound) {
+    const press = (a: InputAction) => { g.input.press(a); }; this.seen = new Seen(g); this.map = new MiniMap(this.seen); this.pot = new Pot(() => press('bank')); this.crash = new CrashHud(g, press, sound); this.marks.keep = this.crash.aim.keep; try { this.whole = localStorage.getItem('wl.racemap') !== 'street'; } catch { /* private mode */ }
     // --- maps
     this.mapBtn.append(this.map.s.c, this.course.s.c); this.mapBtn.setAttribute('aria-label', 'Map'); this.courseOn = new Flag(this.mapBtn, 'course');
     // --- objective and standings
@@ -105,7 +105,7 @@ export class Hud {
     // buttons that open a screen act when the finger lifts, otherwise the lift would press whatever the new screen puts there
     this.release(this.pauseBtn, () => press('pause')); this.release(this.mapBtn, () => { if (this.g.modes.view.race) this.toggleMap(); else this.onMap(); });
     for (const [b, act] of [[this.resetBtn, 'reset'], [this.flashBtn, 'flash'], [this.power, 'powerup'], [this.trig, 'mayhem'], [this.offer, 'confirm']] as const) { b.type = 'button'; b.tabIndex = -1; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(act); punch(b, 0.9, 160); }); }
-    this.mapBtn.type = 'button'; this.mapBtn.tabIndex = -1; this.wire();
+    this.mapBtn.type = 'button'; this.mapBtn.tabIndex = -1; this.wire(sound);
   }
   /** Whole course or turning street map. The choice is kept for the next race. */
   toggleMap(): void { this.whole = !this.whole; try { localStorage.setItem('wl.racemap', this.whole ? 'course' : 'street'); } catch { /* not stored */ } this.slow = 0; punch(this.mapBtn, 0.92, 180); }
@@ -117,10 +117,12 @@ export class Hud {
   private kbds: { e: HTMLElement; t: Txt; a: InputAction }[] = [];
   private kbd(a: InputAction): HTMLElement { const e = el('kbd'); this.kbds.push({ e, t: new Txt(e), a }); return e; }
 
-  private wire(): void {
+  private wire(sound: HudSound): void {
     const e = this.g.events, buzz = (k: number, ms: number) => this.g.haptics.pulse(k, ms);
-    e.on('chainBank', (x) => buzz(x.auto ? 0.3 : 0.6, 40)); e.on('chainLost', () => buzz(0.9, 90)); e.on('chainSaved', () => buzz(0.8, 60)); e.on('mayhem', () => buzz(0.35, 20)); e.on('chainAction', (x) => { this.pot.action(x); this.marks.named(GAIN[x.kind] ?? '', x.fresh); });
-    e.on('chainBank', (x) => { if (this.arena) return; const full = x.pot * x.mult, share = x.auto ? 0.5 : 1, n = x.total > 0 && x.total <= full * 1.02 ? x.total : full * share; this.pot.moment(x.auto ? 'fumble' : 'bank', n); });
+    e.on('chainBank', (x) => buzz(x.auto ? 0.3 : 0.6, 40)); e.on('chainLost', () => buzz(0.9, 90)); e.on('chainSaved', () => buzz(0.8, 60)); e.on('mayhem', () => buzz(0.35, 20)); e.on('chainAction', (x) => { this.marks.named(GAIN[x.kind] ?? '', x.fresh); });
+    e.on('chainBank', (x) => { if (this.arena) return; this.topBank = Math.max(this.topBank, this.g.save.d.stats.bestChain ?? 0); const n = x.total > 0 ? x.total : x.pot * x.mult * (x.auto ? 0.5 : 1); this.pot.moment(x.auto ? 'fumble' : 'bank', n, !!x.nice);
+      if (!x.auto && (x.nice ? n >= GREEN : n >= GOLD)) { this.callout('+' + commas(n), x.nice ? 'NICE TIMING +25%' : n > this.topBank ? 'YOUR BIGGEST BANK' : 'BANKED', 'gold'); if (n >= GOLD) sound('star'); } this.topBank = Math.max(this.topBank, n);   // big or clever: said out loud
+    });
     e.on('chainLost', (x) => { if (!this.arena) this.pot.moment('lost', x.pot * x.mult); }); e.on('chainSaved', (x) => { if (this.arena) return; this.pot.moment('saved', x.pot * x.mult); this.callout('SAVED', `${commas(x.pot * x.mult)} STILL ALIVE`, 'good'); });
     e.on('streak', (s) => { if (s.count > 1 && !this.crashing) this.callout(s.label, s.count > 5 ? `${s.count} WRECKS` : '', 'hot'); });
     e.on('setPieceFired', (s) => { if (s.by === 1) this.callout(s.name, s.routeBreaker ? 'NEW ROUTE OPEN' : 'LOOK OUT BELOW', 'bad'); });
@@ -132,13 +134,12 @@ export class Hud {
     // rivals talk through toasts: the text is their name, the line below is what they say
     e.on('toast', (t) => {
       if (this.crashing) return; const up = t.text.toUpperCase(), r = t.sub ? this.g.rivals.list.find((q) => q.name.toUpperCase() === up) : undefined, ms = 1500 + (t.text.length + (t.sub?.length ?? 0)) * 28;
-      if (r) this.lane.say(r.name, t.sub!, 'talk', ms + 300, hex(r.color)); else this.lane.say(t.text, t.sub ?? '', t.tone ?? 'info', ms);
+      const sub = (t.sub ?? '').replace(/^flash your lights/i, this.device === 'touch' ? 'Tap LIGHTS' : this.device === 'gamepad' ? 'Press L3' : 'Press H');   // the real name of the button
+      if (r) this.lane.say(r.name, sub, 'talk', ms + 300, hex(r.color)); else this.lane.say(t.text, sub, t.tone ?? 'info', ms);
     });
     this.pot.onBanked = () => { punch(this.scoreBox, 1.16, 300); this.scoreBox.classList.add('gain'); setTimeout(() => this.scoreBox.classList.remove('gain'), 420); };
     this.pot.target = () => ({ x: this.L.lefty && this.L.touch ? this.L.l + this.L.u * 130 : this.L.w - this.L.r - this.L.u * 130, y: this.L.t + this.L.u * 22 });
-    this.marks.pot = () => (this.small ? { x: this.L.lefty && this.L.touch ? this.L.l + this.L.u * 86 : this.L.w - this.L.r - this.L.u * 86, y: this.L.t + this.L.u * 72 } : { x: this.L.w / 2, y: this.L.t + this.L.u * 30 });
-  }
-  private small = false;
+      }
   /** A crash run from the fly-through to the receipt: the chain, jobs and small talk are off. */
   get crashing(): boolean { const p = this.g.modes.view.crash?.phase; return !!p && p !== 'cruise' && p !== 'arrive'; }
   /** The arena counts its own points; the chain is not shown there. */ private get arena(): boolean { return this.g.modes.view.mode === 'arena'; }
@@ -149,23 +150,29 @@ export class Hud {
     this.L = L; const u = L.u, t = L.touch; this.crash.left = L.l; this.crash.right = L.r; this.marks.w = L.w; this.marks.h = L.h; this.marks.u = u; const few = (this.few = t || L.w < 1000); this.root.classList.toggle('few', few); this.marks.panel.x = L.l + (few ? 148 : 172) * u; this.marks.panel.y = (few ? 172 : 265) * u;
     this.gauge.shown = !t; this.gauge.resize(Math.round(u * 160)); this.dash.resize(u); this.map.resize(Math.round(u * (t ? 100 : 128))); this.course.resize(Math.round(u * (t ? 132 : 156)), Math.round(u * (t ? 102 : 136))); this.way.resize(Math.round(u * 66)); this.rowH = u * (t ? 15.6 : 15); this.slow = 0;
   }
+  private bested = false; private topBank = 0; private goldCls = new Flag(this.scoreBox, 'best');
+  /** Once per run, at the moment it happens. */
+  private cheer(live: boolean): void {
+    if (this.bested || !live) return; const g = this.g, v = g.modes.view, B = this.before; if (v.phase !== 'play' || v.mode === 'race' || v.crash || (v.mode === 'roam' && v.timeLeft === null) || B.best <= 0 || B.id !== eventOf(g)?.id || this.wantScore <= B.best) return;
+    this.bested = true; this.goldCls.set(true); this.callout('NEW BEST', `${commas(this.wantScore)} AND COUNTING`, 'gold'); this.sound('star'); try { g.audio.play('finish_win', { vol: 0.7 }); } catch { /* sound is optional */ } g.haptics.pulse(0.9, 120);
+  }
   private rowH = 17; /** Phones and small windows: only the car ahead, you, the car behind. The rest would lie on the side street. */ private few = true;
   setDevice(d: Game['input']['device']): void {
     if (d === this.device) return; this.device = d; const k = d === 'touch' ? null : KEYS[d]; this.pot.setKey(k?.bank ?? null); this.crash.setDevice(d); this.info.setKey(d === 'touch' ? null : d === 'keyboard' ? 'SPACE' : 'A'); this.offerK.textContent = d === 'touch' ? '' : d === 'keyboard' ? 'ENTER' : 'L3'; this.offerK.classList.toggle('off', d === 'touch'); for (const q of this.kbds) { q.t.set(k?.[q.a] ?? ''); q.e.classList.toggle('off', !k); }
   }
   callout(a: string, b = '', tone: Tone = 'good'): void {
     const now = performance.now(); if (a === this.lastCall && now - this.lastCallAt < 1100) return;             // two systems announcing the same thing
-    this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3) { this.callQ.length = Math.min(this.callQ.length, 1); this.callQ.push({ a, b, tone }); return; } this.playCall({ a, b, tone });
+    this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3 || this.prize.on || this.countLeft > 0) { if (this.callQ.length > 1) { const k = this.callQ.findIndex((q) => q.tone !== 'gold'); this.callQ.splice(k < 0 ? 0 : k, 1); } this.callQ.push({ a, b, tone }); return; } this.playCall({ a, b, tone });
   }
   private playCall(c: { a: string; b: string; tone: Tone }): void {
-    this.call.className = 'callout t-' + c.tone + (c.a.length > 16 ? ' long' : ''); this.cA.set(c.a.toUpperCase()); this.cB.set(c.b.toUpperCase()); this.callLeft = 1.15; const T = 'translateX(-50%) ';
-    anim(this.call, [{ transform: T + 'scale(1.7)', opacity: 0 }, { transform: T + 'scale(.97)', opacity: 1, offset: 0.12 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.18 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.84 }, { transform: T + 'translateY(6px)', opacity: 0 }], 1150, 'ease-out', 'both');
+    this.call.className = 'callout t-' + c.tone + (c.a.length > 16 ? ' long' : ''); this.cA.set(c.a.toUpperCase()); this.cB.set(c.b.toUpperCase()); const ms = c.tone === 'gold' ? 1700 : 1150; this.callLeft = ms / 1000; const T = 'translateX(-50%) ';
+    anim(this.call, [{ transform: T + 'scale(1.7)', opacity: 0 }, { transform: T + 'scale(.97)', opacity: 1, offset: 0.12 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.18 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.84 }, { transform: T + 'translateY(6px)', opacity: 0 }], ms, 'ease-out', 'both');
   }
   tag(text: string, pos?: V3): void { if (this.arena && text[0] === '+' && pos !== this.g.vehicles.player.pos) return; /* chain points do not count there */ this.marks.tag(this.g, text, pos); }
   hint(text: string | null, key?: string, warn = false): void { this.lane.hint(text, key, warn); }
   /** A new run: forget numbers and messages from the last one. */
   reset(): void {
-    this.pot.reset(); this.marks.reset(); this.lane.reset(); this.crash.reset(); this.info.reset(); this.way.hide(); this.prize.reset(); this.shownScore = this.wantScore = 0; this.before.reset(); this.scoreNum.set('0'); this.callQ.length = 0; this.cnt = -1; this.wasCount = false; this.objText = ''; this.objLeft = 0; this.slow = 0; this.crashPhase = 'x';
+    this.bested = false; this.goldCls.set(false); this.pot.reset(); this.marks.reset(); this.lane.reset(); this.crash.reset(); this.info.reset(); this.way.hide(); this.prize.reset(); this.shownScore = this.wantScore = 0; this.before.reset(); this.scoreNum.set('0'); this.callQ.length = 0; this.cnt = -1; this.wasCount = false; this.objText = ''; this.objLeft = 0; this.slow = 0; this.crashPhase = 'x';
     this.callLeft = 0; for (const e of [this.call, this.count]) for (const a of e.getAnimations?.() ?? []) a.cancel();
   }
 
@@ -173,14 +180,14 @@ export class Hud {
     this.fin.update(1 / 60);
     const g = this.g, v = g.modes.view, P = g.vehicles.player, C = v.crash ?? null, L = this.L, phase = C?.phase ?? ''; if (phase !== this.crashPhase) { this.crashPhase = phase; this.root.dataset.crash = phase; this.slow = 0; if (phase === 'launch' || phase === 'guide') this.callQ.length = 0; }
     const live = v.phase !== 'countdown' && v.phase !== 'intro' && !this.handsOff, way = live && !P.wrecked && this.wayTo(dt); if (!way) this.way.hide(); this.marksOn.set(live);
-    const small = way || !!v.race || phase === 'cruise'; if (small !== this.small) { this.small = small; this.marks.corner = small ? (L.lefty && L.touch ? -1 : 1) : 0; this.pot.mini(small); this.slow = 0; }
     if (this.arena) this.pot.off(); else if (!this.crashing) this.pot.update(g, dt); if (!this.handsOff) { this.gauge.update(g, dt); if (!this.gauge.shown) this.dash.update(g, dt, this.gauge); if (v.race && this.whole) this.course.update(g, dt); else this.map.update(g, dt); }
     this.marks.call = this.callLeft > 0; if (live) this.marks.update(g, L.l, way || !!C); this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? C.caption : ''); this.lane.update(dt); this.info.frame(g, [REV.lo, REV.hi]); this.wreckedF.set(P.wrecked);
     // --- score rolls up, and waits for the points that are still flying
     if (v.mode === 'pileup' && !C) { let b = 0; for (const s of v.standings) if (s.you) b = s.score; this.wantScore = b; } else this.wantScore = Math.max(0, scoreNow(g) - this.pot.inFlight);
     if (this.shownScore !== this.wantScore) { const d = this.wantScore - this.shownScore; this.shownScore = Math.abs(d) < 2 ? this.wantScore : this.shownScore + d * Math.min(1, dt * 8); const t = commas(this.shownScore); this.scoreNum.set((v.mode === 'pileup' && !C ? '$' : '') + t); this.mine?.v.set(t); /* the list says the same number in the same frame */ }
+    this.cheer(live); // your best score, passed in the middle of the run
     // --- queues
-    if (this.callLeft > 0) { this.callLeft -= dt; if (this.callLeft <= 0.3 && this.callQ.length) this.playCall(this.callQ.shift()!); else if (this.callLeft <= 0) this.stop(this.call); } if (this.countLeft > 0 && (this.countLeft -= dt) <= 0) this.stop(this.count);
+    if (this.callLeft > 0 && (this.callLeft -= dt) <= 0) this.stop(this.call); if (this.callLeft <= 0.3 && this.callQ.length && !this.prize.on && this.countLeft <= 0) this.playCall(this.callQ.shift()!); if (this.countLeft > 0 && (this.countLeft -= dt) <= 0) this.stop(this.count);
     // --- countdown
     const counting = v.phase === 'countdown' && v.countdown > 0;
     if (counting) { const c = Math.ceil(v.countdown); if (c !== this.cnt && c <= 3) { this.cnt = c; this.playCount(String(c), false); } this.wasCount = true; } else if (this.wasCount) { this.wasCount = false; this.cnt = -1; if (v.phase === 'play') this.playCount('GO', true); }
@@ -237,9 +244,9 @@ export class Hud {
     const G = g.modes.goal, way = G && !v.race && ((v.mode === 'roam' && v.timeLeft === null) || C?.phase === 'cruise') ? `Drive to ${G.name}` : v.objective; this.marks.goal = way !== v.objective ? G! : null;
     if (way !== this.objText) { this.objText = way; this.objLeft = race || v.mode === 'arena' ? 6 : 1e9; if (way) this.objT.set(way); } if (v.phase === 'play') this.objLeft -= 0.12; this.objOn.set(!!way && !intro && !onBill && !this.crashing && v.phase === 'play' && this.objLeft > 0);
     this.introOn.set(intro && !!v.title); if (intro) { this.inA.set({ race: v.race ? { circuit: 'CIRCUIT', sprint: 'SPRINT', scramble: 'SCRAMBLE', duel: 'DUEL' }[v.race.type] : 'RACE', arena: 'DEMOLITION ARENA', pileup: 'CRASH', roam: 'FREE ROAM' }[v.mode]); this.inB.set(v.title.toUpperCase()); this.inC.set(v.objective); }
-    const O = (g.modes as unknown as { offer?: { name: string; kind: string } | null }).offer ?? null; if (this.offerOn.set(!!O && !P.wrecked && !C)) anim(this.offer, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240); { const both = !!O && !P.wrecked && !C && this.trOn.on; this.flashGo.set(both); this.flashT.set(both ? (O!.kind === 'crash' ? 'CRASH' : 'RACE') : 'LIGHTS'); }   // a set piece has the place of the orange button: then the lights button is the orange one, it does the same
+    const O = (g.modes as unknown as { offer?: { name: string; kind: string } | null }).offer ?? null; if (this.offerOn.set(!!O && !P.wrecked && !C)) anim(this.offer, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240); { const both = !!O && !P.wrecked && !C && this.trOn.on; this.flashGo.set(both); this.flashT.set(both ? (O!.kind === 'crash' ? 'CRASH' : O!.kind === 'duel' ? 'DUEL' : 'RACE') : 'LIGHTS'); this.offered.set(this.offerOn.on); }   // a set piece has the place of the orange button: then the lights button is the orange one, it does the same
     { const e = C?.phase === 'crash'; if (e !== this.ends) { this.ends = e; this.resetT.set(e ? 'END' : 'RESET'); this.resetBtn.querySelector('.ic')!.replaceWith(icon(e ? 'flag' : 'reset')); this.resetBtn.setAttribute('aria-label', e ? 'End the crash' : 'Reset the car'); } }
-    if (O) { this.offerN.set(O.name.toUpperCase()); this.offerT.set(O.kind === 'crash' ? 'CRASH' : 'RACE'); }
+    if (O) { this.offerN.set(O.name.toUpperCase()); this.offerT.set(O.kind === 'crash' ? 'CRASH' : O.kind === 'duel' ? 'DUEL' : 'RACE'); }
     // the list: everybody, always. With points it is the same number as in the corner
     const S = v.standings, show = S.length > 1 && !intro && !C; this.standOn.set(show); if (!show) this.mine = null;
     if (show) {
@@ -258,7 +265,7 @@ export class Hud {
       if (t.id !== this.tId) { this.tId = t.id; this.tAge = 0; } this.tAge += 0.12; this.tHintOn.set(this.tAge > 7);
       this.tT.set(t.title.toUpperCase()); this.tH.set(t.hint); this.tC.set(clock(t.timeLeft)); this.tHot.set(t.timeLeft < 6); this.tBar.set(t.goal > 0 ? t.progress / t.goal : 0); const n = t.goal > 1 && t.goal < 1000 && Number.isInteger(t.goal); this.tNumOn.set(!n); if (n) this.tN.set(`${Math.floor(t.progress)}/${t.goal}`);
     } else this.tId = '';
-    const u = this.L.u; { const flip = this.L.lefty && this.L.touch, a = (this.objOn.on ? 312 : show || v.race ? (this.few ? 160 : 184) : this.L.touch ? 134 : 40) * u, b = (t || this.small || this.offerOn.on ? 184 : 40) * u; this.marks.left = this.L.l + (flip ? b : a); this.marks.right = this.L.r + (flip ? a : b); }
+    const u = this.L.u; { const flip = this.L.lefty && this.L.touch, a = (this.objOn.on ? 312 : show || v.race ? (this.few ? 160 : 184) : this.L.touch ? 134 : 40) * u, b = 184 * u; this.marks.left = this.L.l + (flip ? b : a); this.marks.right = this.L.r + (flip ? a : b); }
     // damage
     const hurt = P.health < 0.985; this.dmgOn.set(hurt && !this.crashing); this.dmgBad.set(P.health < 0.35); this.dmgBar.set(P.health);
     for (const q of this.panels) { const s = q.p === 0 ? (P.health < 0.3 ? 2 : P.health < 0.65 ? 1 : 0) : P.parts[q.p] ?? 0; if (s !== q.s) { q.s = s; q.e.setAttribute('class', s === 2 ? 'gone' : s === 1 ? 'loose' : ''); } }

@@ -1,5 +1,5 @@
 /**
- * GLASSHOUSE, shop fronts: about 120 different ones, and a dealer that never puts the same one twice in a block.
+ * GLASSHOUSE, shop fronts: 137 different ones, and a dealer that never puts the same one twice in a block.
  *
  * No pictures of our own. A front is a window (cut out of the shared shop and window pictures, or built from a few flat shapes), a painted
  * name, a cover and sometimes a hanging sign. The names are set in letters cut out of SLURP STATION, GRIP HAPPENS and TILT CITY, two
@@ -15,6 +15,9 @@ import { blockAt, own } from './glasshouse-ground';
 import { darken, GLYPHS, HOT, lighten, mixCol, WARM, type GroundOpts } from './kit';
 import { Look, Neon, Pics, Screen, Shops, Skin, Tube, type AtlasRect, type TubeId } from './looks';
 
+// ------------------------------------------------------------------ which windows are cut from the same picture
+const KIN: Record<string, readonly string[]> = { car: ['bay', 'garage', 'grip'], pots: ['counter', 'kitchen', 'hatch', 'slurp'], shelf: ['shelves', 'racks', 'twin', 'bars', 'fruit', 'market', 'owl'], games: ['cabinets', 'arcade', 'tilt'], paper: ['notices', 'boards'], grid: ['swatch', 'screens', 'plates', 'balloons', 'lamps'] }, kinOf = (look: string): string => Object.keys(KIN).find((k) => KIN[k].includes(look)) ?? look;
+
 // ------------------------------------------------------------------ colours
 const HUE = { red: 0xff4a30, orange: 0xff7a30, amber: 0xffb020, yellow: 0xffd040, lime: 0xa8e03c, green: 0x3fe08a, teal: 0x2fd0b8, cyan: 0x29c8ff, blue: 0x4a7aff, violet: 0x9a5cff, magenta: 0xff2e9a, pink: 0xff86b8, cream: 0xffd8a0, white: 0xc8d8f0 };
 type Hue = keyof typeof HUE;
@@ -24,12 +27,12 @@ const lin = (c: number, k: number): number => { const f = (s: number): number =>
 /** The three boards: number in Shops, foot and height of the letters in metres, how far they lean, and what makes the paint behind them equally bright. */
 const BOARD = [{ i: 0, y: 3.14, h: 0.48, lean: 0.12, k: 1 }, { i: 2, y: 3.12, h: 0.52, lean: 0.14, k: 1.03 }, { i: 1, y: 3.1, h: 0.56, lean: 0.16, k: 1.08 }] as const;
 const CUT: Record<string, readonly [board: 0 | 1 | 2, x0: number, x1: number]> = { S: [0, 1.54, 1.775], L: [0, 1.805, 2], U: [0, 2.015, 2.255], T: [0, 3.17, 3.38], O: [0, 3.985, 4.23], R: [1, 1.55, 1.805], P: [1, 1.955, 2.21], A: [1, 2.655, 2.92], I: [1, 1.825, 1.925], N: [1, 3.74, 3.99], G: [1, 1.265, 1.52], H: [1, 2.375, 2.625], E: [1, 3.5, 3.712], C: [2, 2.42, 2.705], Y: [2, 3.125, 3.4] };
-/** Part of a letter: which one, left, right, foot, top of the part (0..1), where it goes (x in widths of that letter, y 0..1), turned upside down. */
-type Piece = readonly [from: string, a: number, b: number, c: number, d: number, x0: number, x1: number, y0: number, y1: number, turn?: 1];
+/** Part of a letter: which one, left, right, foot, top of the part (0..1; the wrong way round = mirrored), where it goes (x in widths of that letter, y 0..1). */
+type Piece = readonly [from: string, a: number, b: number, c: number, d: number, x0: number, x1: number, y0: number, y1: number];
 const PARTS: Record<string, readonly Piece[]> = {
   F: [['E', 0, 1, 0.25, 1, 0, 1, 0.25, 1], ['P', 0, 0.8, 0, 0.25, 0, 0.8, 0, 0.25]], B: [['P', 0, 1, 0.4, 1, 0, 1.04, 0, 0.53], ['P', 0, 1, 0.4, 1, 0, 1, 0.47, 1]], D: [['P', 0, 1, 0.4, 1, 0, 1.04, 0, 1]], V: [['Y', 0, 1, 0.36, 1, 0, 0.95, 0, 1]],
-  X: [['Y', 0, 1, 0.42, 1, 0, 0.95, 0, 0.5, 1], ['Y', 0, 1, 0.42, 1, 0, 0.95, 0.5, 1]], K: [['I', 0, 1, 0, 1, 0, 1, 0, 1], ['Y', 0, 0.5, 0.42, 1, 0.27, 0.8, 0, 0.5, 1], ['Y', 0.5, 1, 0.42, 1, 0.27, 0.8, 0.5, 1]],
-  M: [['I', 0, 1, 0, 1, 0, 1, 0, 1], ['Y', 0, 1, 0.36, 1, 0.16, 0.86, 0, 1], ['I', 0, 1, 0, 1, 1.66, 2.66, 0, 1]], W: [['Y', 0, 1, 0.36, 1, 0, 0.72, 0, 1], ['Y', 0, 1, 0.36, 1, 0.52, 1.24, 0, 1]], J: [['U', 0.5, 1, 0, 1, 0.5, 1, 0, 1], ['U', 0, 0.5, 0, 0.36, 0, 0.5, 0, 0.36]],
+  X: [['Y', 1, 0, 1, 0.42, 0, 0.95, 0, 0.5], ['Y', 0, 1, 0.42, 1, 0, 0.95, 0.5, 1]], K: [['I', 0, 1, 0, 1, 0, 1, 0, 1], ['Y', 0.5, 0, 1, 0.42, 0.27, 0.8, 0, 0.5], ['Y', 0.5, 1, 0.42, 1, 0.27, 0.8, 0.5, 1]],
+  M: [['N', 0, 0.7, 0, 1, 0, 0.62, 0, 1], ['N', 0.7, 0, 0, 1, 0.62, 1.24, 0, 1]], W: [['Y', 0, 1, 0.36, 1, 0, 0.72, 0, 1], ['Y', 0, 1, 0.36, 1, 0.49, 1.21, 0, 1]], J: [['U', 0.5, 1, 0, 1, 0.5, 1, 0, 1], ['U', 0, 0.5, 0, 0.36, 0, 0.5, 0, 0.36]],
   '.': [['I', 0, 1, 0, 0.17, 0, 1, 0, 0.17]], '!': [['I', 0, 1, 0.27, 1, 0, 1, 0.27, 1], ['I', 0, 1, 0, 0.17, 0, 1, 0, 0.17]],
 };
 const partsOf = (ch: string): readonly Piece[] => PARTS[ch] ?? (CUT[ch] ? [[ch, 0, 1, 0, 1, 0, 1, 0, 1]] : []);
@@ -42,10 +45,10 @@ export function word(b: WorldBuilder, text: string, x: number, y: number, z: num
   const s = b['sink']('world'), grow = 0.012; let px = -(up ? 0 : textW(text) * h) / 2; // px runs to the viewer's right, which is -X
   [...text].forEach((ch, i) => {
     const w = letterW(ch) * h, foot = up ? y - i * h * 1.13 : y, left = up ? -(w - 0.05 * h) / 2 : px; px += w;
-    for (const [from, a, e, c, d, x0, x1, y0, y1, turn] of partsOf(ch)) {
+    for (const [from, a, e, c, d, x0, x1, y0, y1] of partsOf(ch)) {
       const [k, u0, u1] = CUT[from], B = BOARD[k], W = u1 - u0, key = hue * 4 + k; let m = paint.get(key); if (!m) paint.set(key, (m = Shops.mat(B.i, 0x4a4660, lin(hue, B.k))));
-      const uv = (fx: number, fy: number): [number, number] => { const v = fy * B.h; return [(u0 + (fx <= a ? a * W - grow : e * W + grow) + B.lean * v) / Shops.w, (B.y + v) / Shops.h]; }, q = wide(from) * h, g = (grow / W) * q, X0 = left + x0 * q - g, X1 = left + x1 * q + g, Y0 = foot + y0 * h, Y1 = foot + y1 * h;
-      const T = turn ? [uv(e, d), uv(a, d), uv(a, c), uv(e, c)] : [uv(a, c), uv(e, c), uv(e, d), uv(a, d)], P = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]]; let n = 0;
+      const uv = (fx: number, fy: number): [number, number] => { const v = fy * B.h; return [(u0 + fx * W + ((fx === a) === (a < e) ? -grow : grow) + B.lean * v) / Shops.w, (B.y + v) / Shops.h]; }, q = wide(from) * h, g = (grow / W) * q, X0 = left + x0 * q - g, X1 = left + x1 * q + g, Y0 = foot + y0 * h, Y1 = foot + y1 * h;
+      const T = [uv(a, c), uv(e, c), uv(e, d), uv(a, d)], P = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]]; let n = 0;
       P.forEach(([vx, vy], j) => { const o = b.vert(s, x - vx - LEAN * (vy - foot), vy, z, 0, 0, -1, T[j][0], T[j][1], m!, 1); if (!j) n = o; }); b.tri(s, n, n + 1, n + 2); b.tri(s, n, n + 2, n + 3);
     }
   });
@@ -67,10 +70,10 @@ export function strokes(b: WorldBuilder, text: string, x: number, y: number, z: 
 // ------------------------------------------------------------------ the shops
 type Cover = 'none' | 'slope' | 'stripes' | 'shell' | 'canopy' | 'flags';
 type Icon = 'ring' | 'balls' | 'clock' | 'fish' | 'specs' | 'brolly' | 'note' | 'key' | 'hat' | 'cup' | 'tooth' | 'leaf' | 'slice' | 'snip' | 'heart' | 'wheel' | 'bowl' | 'cat' | 'palm' | 'arrow' | 'bolt' | 'star';
-type LookId = 'slurp' | 'tilt' | 'grip' | 'owl' | 'counter' | 'kitchen' | 'hatch' | 'bay' | 'garage' | 'shelves' | 'racks' | 'twin' | 'cabinets' | 'office' | 'deco' | 'glass' | 'works' | 'bars' | 'laundry' | 'screens' | 'tank' | 'fruit' | 'lamps' | 'notices' | 'carwash' | 'cinema' | 'arcade' | 'market' | 'shut' | 'boards' | 'half';
+type LookId = 'slurp' | 'tilt' | 'grip' | 'owl' | 'counter' | 'kitchen' | 'hatch' | 'bay' | 'garage' | 'shelves' | 'racks' | 'twin' | 'cabinets' | 'office' | 'deco' | 'glass' | 'works' | 'bars' | 'laundry' | 'screens' | 'tank' | 'fruit' | 'lamps' | 'notices' | 'dummies' | 'swatch' | 'plates' | 'rolls' | 'blinds' | 'balloons' | 'carwash' | 'cinema' | 'arcade' | 'market' | 'shut' | 'boards' | 'half';
 interface Front { name: string; does: string; look: LookId; hues: Hue[]; cover: Cover; icon?: Icon; /** Needs 10 m or more. */ wide?: boolean; dark?: boolean; /** One of the neon pictures instead of a painted name. */ pic?: AtlasRect; aspect?: number }
 /** name | trade | window | colours | cover | icon */
-const LIST = `SOUP AGAIN|SOUP|kitchen|red amber|slope|bowl
+const LIST = `SOUP AGAIN|CANTEEN|kitchen|red amber|slope|bowl
 PLAN B|BURGERS|hatch|red teal|stripes
 FLAT FOOD|PIES|counter|green red|stripes|slice
 RAW DEAL|SUSHI|kitchen|pink white|flags|fish
@@ -78,7 +81,7 @@ HOLE TRUTH|DOUGHNUTS|shelves|pink violet|shell|ring
 OLD NEWS|CHIPS|hatch|blue cream|canopy|fish
 BETWEEN BREAD|LUNCH|kitchen|lime amber|slope
 BUN FIGHT|BAKERY|shelves|orange cream|stripes
-SAY CHEESE|CHEESE|racks|yellow|slope|slice
+SAY CHEESE|DAIRY|racks|yellow|slope|slice
 LET THEM EAT|CAKE|twin|pink violet|shell|heart
 STILL AWAKE|COFFEE|counter|teal orange|canopy|cup
 TEA LEAVES|TEA|deco|green|none|cup
@@ -89,7 +92,7 @@ SEEMS FRESH|GROCER|fruit|green orange|slope|leaf
 EAT IT ANYWAY|GRILL|kitchen|orange violet|canopy
 THE LAST SLICE|PIE SHOP|hatch|amber green|shell|slice
 CRUMBS|BISCUITS|twin|cream red|stripes
-OTHER NOODLES|NOODLES|kitchen|magenta cyan|flags|bowl
+OTHER NOODLES|NOODLE BAR|kitchen|magenta cyan|flags|bowl
 COLD COMFORT|ICES|hatch|cyan pink|shell|heart
 WISHY WASHY|LAUNDRY|laundry|cyan|canopy
 SPIN DOCTOR|LAUNDRY|laundry|violet lime|none|ring
@@ -97,7 +100,7 @@ SPOTLESS RECORD|DRY CLEANING|office|blue teal|canopy
 PRESSING MATTERS|IRONING|deco|magenta|none
 SECOND THOUGHTS|PAWN SHOP|bars|amber|none|balls
 NO REMORSE|PAWN SHOP|bars|green violet|slope|balls
-LOOSE ENDS|TAILOR|twin|violet|none|snip
+LOOSE ENDS|TAILOR|dummies|violet|none|snip
 HEM AND HAW|TAILOR|deco|blue|slope|snip
 JUST A TRIM|BARBER|glass|red cyan|stripes|snip
 BAD HAIR DAYS|SALON|glass|magenta lime|none|snip
@@ -108,29 +111,29 @@ LIGHTS OUT|LAMPS|lamps|yellow|none|star
 OUT OF TUNE|PIANOS|deco|violet red|none|note
 GOOD BOY|PETS|twin|lime orange|slope|heart
 STILL GROWING|PLANTS|fruit|green|none|leaf
-LEFT SHOES ONLY|SHOES|shelves|red teal|canopy
-HATS OFF|HATS|twin|magenta amber|shell|hat
+LEFT SHOES ONLY|FOOTWEAR|shelves|red teal|canopy
+HATS OFF|HATTER|twin|magenta amber|shell|hat
 WRONG WEATHER|UMBRELLAS|twin|blue|stripes|brolly
 MOSTLY CHAIRS|FURNITURE|glass|cream|none
 FIVE MORE MINUTES|BEDS|glass|blue violet|slope|clock
-RUG PULL|CARPETS|works|red|none
-WATCH IT DRY|PAINT|racks|lime magenta|none
-MIND THE PANE|GLAZIER|works|cyan|none
+RUG PULL|CARPETS|rolls|red|none
+WATCH IT DRY|PAINT|swatch|lime magenta|none
+MIND THE PANE|WINDOWS|works|cyan|none
 NOPE MUTUAL|INSURANCE|office|blue red|none|brolly
 MAYBE TOMORROW|GYM|glass|red lime|none|clock
 ELSEWHERE|TRAVEL|notices|cyan orange|slope|palm
 SPOILER ALERT|BOOKS|racks|red|canopy
-BROKEN RECORDS|MUSIC|shelves|violet|none|note
+BROKEN RECORDS|MUSIC|swatch|violet|none|note
 SOME ASSEMBLY|TOYS|twin|yellow cyan|stripes|star
 ONE SCREW LOOSE|TOOLS|bay|orange|slope
-SMASHING PLATES|CHINA|shelves|white magenta|none
-SPARE ME|PARTS|garage|amber|none|wheel
-EXHAUSTED|EXHAUSTS|garage|red|none
+SMASHING PLATES|CHINA|plates|white magenta|none
+SPARE ME|PARTS|bars|amber|none|wheel
+EXHAUSTED|EXHAUSTS|works|red|none
 IT WAS LIKE THAT|REPAIRS|bay|green|none|wheel
 SCRATCH THAT|BODY SHOP|garage|blue lime|slope
 HOLD PLEASE|PHONES|office|teal|flags
 NOW YOU SEE IT|MAGIC|deco|violet|flags|star
-NOT MY FACE|COSTUMES|twin|magenta|flags|hat
+NOT MY FACE|COSTUMES|dummies|magenta|flags|hat
 LOST AGAIN|MAPS|notices|green|none|arrow
 REPEATS|TV|screens|blue|none
 OBJECTION|LAWYERS|office|cream|none
@@ -145,34 +148,36 @@ DRIP|PLUMBER|works|blue|none
 LAST RESORT|HOTEL|deco|magenta cyan|canopy|palm
 BURNT OUT|CANDLES|lamps|amber|shell
 LOOK AT YOU|MIRRORS|glass|violet|canopy
-LET DOWN|BALLOONS|twin|red|shell|heart
+LET DOWN|BALLOONS|balloons|red|shell|heart
 MIND THAT WALL|DRIVING LESSONS|notices|red|none|arrow
 KNEW YOU WOULD|FORTUNES|deco|violet green|slope|cat
 HOLD STILL|PHOTOS|notices|pink|none
-STICKY|SWEETS|racks|pink lime|stripes
+STICKY|SWEETS|swatch|pink lime|stripes
 PAPER JAM|PRINTS|office|cyan|none
-SECOND SOCK|SOCKS|twin|lime|slope
-ALMOST ANTIQUE|JUNK|bars|amber|stripes
-FLAT BATTERY|BATTERIES|garage|lime|none|bolt
+SECOND SOCK|SOCKS|swatch|lime|slope
+NEARLY OLD|JUNK|bars|amber|stripes
+FLAT BATTERY|BATTERIES|racks|lime|none|bolt
 SOLE SURVIVOR|COBBLER|hatch|green|none
 TWO LEFT FEET|DANCE CLASS|glass|magenta|flags|note
 NO REFUNDS|GIFTS|shelves|red|stripes|heart
 THIS WAY UP|BOXES|works|orange|none|arrow
 SHORT CIRCUIT|RADIOS|screens|green|slope|bolt
 NINE LIVES|CATS|racks|teal|shell|cat
-ONE SIZE|T SHIRTS|twin|orange|canopy
-TOTAL ECLIPSE|BLINDS|works|violet|slope
+WILL IT FIT|T SHIRTS|dummies|orange|canopy
+TOTAL ECLIPSE|BLINDS|blinds|violet|slope
 WASHED UP|CAR WASH|carwash|cyan magenta|none||wide
 MUD OFF|CAR WASH|carwash|lime blue|none||wide
 THE INTERVAL|PART NINE|cinema|red|none||wide
 THE LONG CUT|NO SEATS|cinema|violet|none||wide
 ON AND ON|ARCADE|arcade|cyan|none|star|wide
 SAME AGAIN|ARCADE|arcade|amber|none|bolt|wide
+ONE MORE GO|ARCADE|arcade|magenta|none|star|wide
+OUT OF ORDER|ARCADE|arcade|lime|none|bolt|wide
 BULK BUY|EVERYTHING TWICE|market|red|stripes||wide
 PLENTY MORE|SUPERMARKET|market|green|slope||wide
 THE BIG SIT|SOFAS|glass|cream|canopy||wide
 BUMPER CROP|USED CARS|garage|lime|flags|wheel|wide
-HALF THE CITY|HARDWARE|bay|orange|slope||wide
+HALF THE CITY|HARDWARE|works|orange|slope||wide
 CLEAN BREAK|LAUNDRY|laundry|teal|stripes||wide`;
 const FRONTS: Front[] = LIST.split('\n').map((l) => { const [name, does, look, hues, cover, icon, w] = l.split('|'); return { name, does, look: look as LookId, hues: hues.split(' ') as Hue[], cover: cover as Cover, icon: (icon || undefined) as Icon | undefined, wide: !!w }; });
 // the four painted units as they are, and the neon words, each with a window of its own
@@ -192,13 +197,15 @@ export class Shopfronts {
   constructor(private b: WorldBuilder) {}
 
   // ---------------------------------------------------------------- dealing
+  /** Within a shop's length of a crossing. */
+  private corner(x: number, z: number): boolean { return own().g.junctions.some((j) => j.kind === 'junction' && Math.hypot(j.pos.x - x, j.pos.z - z) < j.radius + 16); }
   /** The front that is furthest from its last twin. Never one this block already has, and never the same window as its neighbours. */
   private deal(x: number, z: number, block: string, w: number, dark: boolean, r: Rng): Front {
-    const near = this.placed.slice(-60).filter((p) => Math.hypot(p.x - x, p.z - z) < 17).map((p) => p.look);
-    const T = this.taken.get(block) ?? new Set<string>(); this.taken.set(block, T); let best = FRONTS[0], score = -1e9; const big = w > 9.4;
+    const near: string[] = [], kin: string[] = []; for (const p of this.placed) { const e = Math.hypot(p.x - x, p.z - z); if (e < 17) near.push(p.look); if (e < (kinOf(p.look) === 'car' ? 48 : 13)) kin.push(kinOf(p.look)); }
+    const T = this.taken.get(block) ?? new Set<string>(); this.taken.set(block, T); let best = FRONTS[0], score = -1e9; const big = w > 9.4, corner = big && this.corner(x, z);
     for (const f of FRONTS) {
       if (!!f.dark !== dark || !!f.wide !== big) continue; let d = 260; for (const p of this.byName.get(f.name) ?? []) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
-      const s = d + r.next() * 45 - (T.has(f.name) ? 1e6 : 0) - (near.includes(f.look) ? 400 : 0); if (s > score) { score = s; best = f; }
+      const s = d + r.next() * 45 - (d < 130 ? 300 : 0) - (T.has(f.name) ? 1e6 : 0) - (near.includes(f.look) ? 400 : 0) - (kin.includes(kinOf(f.look)) ? 130 : 0) + (big && (f.look === 'arcade') === corner ? 170 : 0); if (s > score) { score = s; best = f; }
     }
     T.add(best.name); const l = this.byName.get(best.name); if (l) l.push({ x, z }); else this.byName.set(best.name, [{ x, z }]); this.placed.push({ name: best.name, look: best.look, x, z, block }); return best;
   }
@@ -206,7 +213,9 @@ export class Shopfronts {
   row(a: P2, c: P2, o: GroundOpts, full: boolean): void {
     const b = this.b, L = Math.hypot(c[0] - a[0], c[1] - a[1]), h = o.h ?? 4.3, head = headingOf(-(c[1] - a[1]) / L, (c[0] - a[0]) / L), tone = o.tone ?? Look.concrete, A = b.world((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2), r = new Rng(Math.round(A.x * 71) * 7919 + Math.round(A.z * 53));
     // widths first: mostly 6 to 8.5 m, now and then a big one
-    const W: number[] = []; for (let left = L; left > 0.01; ) { let w = left < 9 ? left : left > 20 && r.chance(0.16) ? r.range(10.5, 12.5) : left > 10.4 && left < 12.6 && r.chance(0.4) ? left : r.range(6.2, 8.6); if (left - w < 5.4 && left - w > 0.01) w = left > 14 ? left - 6.4 : left / 2; W.push(w); left -= w; }
+    const W: number[] = [], ends = [a, c].map(([x, z]) => { const p = b.world(x, 0, z); return this.corner(p.x, p.z); }), big = L > 18 && (ends[0] || ends[1]) && r.chance(0.4) ? r.range(10.4, 11.6) : 0; // arcades belong on corners
+    for (let left = L - big; left > 0.01; ) { let w = left < 9 ? left : left > 20 && r.chance(0.16) ? r.range(10.5, 12.5) : left > 10.4 && left < 12.6 && r.chance(0.4) ? left : r.range(6.2, 8.6); if (left - w < 5.4 && left - w > 0.01) w = left > 14 ? left - 6.4 : left / 2; W.push(w); left -= w; }
+    if (big) { if (ends[0]) W.unshift(big); else W.push(big); }
     b.at((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2, head, () => {
       const inn = b.world(0, 0, 4), B = blockAt(inn.x, inn.z), block = B ? `b${own().blocks.indexOf(B)}` : `o${Math.floor(inn.x / 150)},${Math.floor(inn.z / 150)}`; let l = L / 2, dark = true;
       b.wall(L / 2, 0.1, -L / 2, 0.1, 0, h, withMat(tone, { col: darken(tone.col, 0.12) }), 0, 0.45);
@@ -225,8 +234,8 @@ export class Shopfronts {
   /** Cut-out of a shop picture, in metres of that picture. Swap x0 and x1 to mirror it (only where nothing is written). */
   private pane(l: number, q: number, y0: number, y1: number, shop: number, x0: number, x1: number, v0: number, v1: number, u: Unit, z = 0.03): void { this.b.sign(l, z, q, z, y0, y1, Shops.mat(shop, u.tone.col, u.hue), [x0 / 6, v0 / 4, x1 / 6, v1 / 4]); }
   private flat(l: number, q: number, y0: number, y1: number, m: Mat, z = 0.03): void { this.b.wall(l, z, q, z, y0, y1, m); }
-  /** Windows of the big facades at street level, all lit: n cells wide, from one storey of the picture. */
-  private cells(u: Unit, skin: Mat, y0: number, y1: number, cols: number, rows: number, n: number, lo: number, hi: number): void { const c = u.r.int(0, cols - 1), j = u.r.int(0, rows - 1); this.b.sign(u.l, 0.03, u.q, 0.03, y0, y1, skin, [c / cols, (j + lo) / rows, (c + n) / cols, (j + hi) / rows]); }
+  /** Windows of the big facades at street level: n cells wide, from one storey of the picture. Drawn as a shop, not as a WINDOW: the shader keeps four in ten of those dark. */
+  private cells(u: Unit, skin: Mat, y0: number, y1: number, cols: number, rows: number, n: number, lo: number, hi: number): void { const c = u.r.int(0, cols - 1), j = u.r.int(0, rows - 1); this.b.sign(u.l, 0.03, u.q, 0.03, y0, y1, withMat(skin, { kind: 0, glow: 0.8, seed: 0, gloss: 0.4 }), [c / cols, (j + lo) / rows, (c + n) / cols, (j + hi) / rows]); }
   private riser(u: Unit, top: number, wood = true): void { this.flat(u.l, u.q, 0, top, wood ? mat(darken(u.hue, 0.45), { layer: 16, m: 3, col2: darken(u.hue, 0.3), gloss: 0.15 }) : mat(darken(u.hue, 0.5), { layer: 3, m: 4, col2: darken(u.hue, 0.65), gloss: 0.3 })); }
   /** Flat shape facing the street: corners counter-clockwise for the viewer, x to the viewer's right. */
   private shape(x: number, y: number, z: number, p: readonly (readonly [number, number])[], m: Mat): void { const P = (i: number): V3 => ({ x: x - p[i][0], y: y + p[i][1], z }), n = p.length; for (let i = 1; i + 1 < n; i += 2) this.b.quad(P(0), P(i), P(i + 1), P(Math.min(i + 2, n - 1)), m); }
@@ -311,17 +320,25 @@ export class Shopfronts {
       case 'racks': this.pane(l, q, 0, Y, 3, 0.37, 3.04, 0.14, 2.98, u); break;
       case 'twin': { const k = w * 0.37; this.riser(u, Y); this.pane(l - 0.1, l - k, 0.62, Y - 0.12, 3, 1.82, 3.02, 0.55, 2.88, u, 0.0); this.pane(q + k, q + 0.1, 0.62, Y - 0.12, 3, 3.06, 4.24, 0.55, 2.88, u, 0.0); this.pane(mid + w * 0.1, mid - w * 0.1, 0.1, Y - 0.2, 2, 4.6, 5.46, 1.32, 2.76, u, 0.0); break; }
       case 'cabinets': this.pane(l, q, 0, Y, 1, 0.36, 5.64, 0.14, 2.98, u); break;
-      case 'office': this.riser(u, 0.55, false); this.cells(u, Skin.ribbon(lighten(u.tone.col, 0.1), hue, 1, r.int(0, 250)), 0.55, Y, 2, 4, 1, 0.38, 0.97); break;
-      case 'deco': this.cells(u, Skin.deco(darken(hue, 0.55), hue, 1, r.int(0, 250)), 0.06, Y, 4, 4, 2, 0.02, 0.98); break;
-      case 'glass': this.cells(u, Skin.glass(0x2c4a6a, darken(hue, 0.1), 1, r.int(0, 250)), 0.1, Y, 8, 8, big ? 8 : 4, 0.03, 1); for (let i = 0; i < (big ? 3 : 1); i++) { const x = big ? l - w * (0.2 + i * 0.3) : mid + (flip ? 1 : -1) * w * 0.2; this.flat(x + 0.9, x - 0.9, 0.55, 0.8, glow(hue, 0.3), 0.01); this.flat(x + 0.9, x - 0.9, 0.14, 0.55, Look.black, 0.01); } break;
-      case 'works': this.cells(u, Skin.warehouse(darken(hue, 0.6), hue, 1, r.int(0, 250)), 0, Y, 4, 1, 2, 0.46, 0.9); break;
+      case 'office': this.riser(u, 0.55, false); this.cells(u, Skin.ribbon(lighten(u.tone.col, 0.1), hue), 0.55, Y, 2, 4, 1, 0.38, 0.97); break;
+      case 'deco': this.cells(u, Skin.deco(darken(hue, 0.55), hue), 0.06, Y, 4, 4, 2, 0.02, 0.98); break;
+      case 'glass': this.cells(u, Skin.glass(0x2c4a6a, darken(hue, 0.1)), 0.1, Y, 8, 8, big ? 8 : 4, 0.03, 1); for (let i = 0; i < (big ? 3 : 1); i++) { const x = big ? l - w * (0.2 + i * 0.3) : mid + (flip ? 1 : -1) * w * 0.2; this.flat(x + 0.9, x - 0.9, 0.55, 0.8, glow(hue, 0.3), 0.01); this.flat(x + 0.9, x - 0.9, 0.14, 0.55, Look.black, 0.01); } break;
+      case 'works': this.cells(u, Skin.warehouse(darken(hue, 0.6), hue), 0, Y, 4, 1, 2, 0.46, 0.9); break;
       case 'bars': this.riser(u, 0.7, false); this.pane(l, q, 0.7, Y, 3, ...M(1.8, 4.24), 0.55, 2.88, u); for (let i = 1; i < 9; i++) { const x = l - (w * i) / 9; this.flat(x + 0.045, x - 0.045, 0.7, Y, Look.black, -0.02); } this.flat(l, q, 1.75, 1.84, Look.black, -0.03); break;
       case 'laundry': { this.flat(l, q, 0, Y, glow(mixCol(hue, 0xe8f4ff, 0.7), 0.2)); this.flat(l, q, 2.2, 2.32, glow(hue, 0.5), 0.01); const n = Math.round(w / 1.55), s = w / n; for (let i = 0; i < n; i++) { const x = l - s * (i + 0.5); this.flat(x + s * 0.45, x - s * 0.45, 0.2, 1.62, mat(0xc8ccda, { gloss: 0.4 }), 0.01); this.disc(x, 0.85, -0.01, 0.42, Look.metalDark, 8); this.disc(x, 0.85, -0.02, 0.3, glow(i % 3 === 1 ? 0xffd9a0 : hue, i % 3 === 2 ? 0.12 : 0.42), 6, i); } break; }
       case 'screens': { this.flat(l, q, 0, Y, Look.black); const n = Math.round(w / 1.5), s = w / n, p = r.pick(Pics.billboards); for (let j = 0; j < 3; j++) for (let i = 0; i < n; i++) b.sign(l - s * i - 0.08, 0.0, l - s * (i + 1) + 0.08, 0.0, 0.42 + j * 0.82, 1.12 + j * 0.82, withMat(Screen.board, { glow: (i * 3 + j) % 7 === 2 ? 0.08 : 0.42 }), p); break; }
       case 'tank': { this.riser(u, 0.7, false); this.flat(l, q, 0.7, Y, glow(mixCol(hue, 0x1060c0, 0.45), 0.24)); this.flat(l, q, Y - 0.24, Y - 0.12, glow(0xd8f4ff, 0.4), 0.01); for (let i = 0; i < 5; i++) { const x = l - (w * (i + 0.6)) / 5.2, y = 1.05 + ((i * 7) % 5) * 0.3, k = i % 2 ? 1 : -1, s = 0.3 + (i % 3) * 0.1, m = glow([0xff8a30, 0xffd040, 0xff5a7a][i % 3], 0.5); this.shape(x, y, 0.0, k > 0 ? [[-s, 0], [0, -s * 0.5], [s * 0.6, 0], [0, s * 0.5]] : [[-s * 0.6, 0], [0, -s * 0.5], [s, 0], [0, s * 0.5]], m); this.shape(x - k * s * 0.5, y, 0.0, k > 0 ? [[0, 0], [s * 0.5, -s * 0.4], [s * 0.5, s * 0.4]] : [[0, 0], [-s * 0.5, s * 0.4], [-s * 0.5, -s * 0.4]], m); } break; }
       case 'fruit': { this.pane(l, q, 0, Y, 3, ...M(1.8, 4.24), 0.4, 2.88, u); const n = Math.round(w / 1.2), s = (w - 0.4) / n, C = [0xff5a30, 0xffc030, 0x7ad040, 0xd03a6a, 0xff9a40, 0x4ab060]; for (let i = 0; i < n; i++) { const x = l - 0.2 - s * i, e = x - s + 0.08; b.quad({ x, y: 0.62, z: -0.95 }, { x: e, y: 0.62, z: -0.95 }, { x: e, y: 1.02, z: -0.15 }, { x, y: 1.02, z: -0.15 }, mat(C[(i * 5 + (flip ? 2 : 0)) % 6], { layer: 15, m: 1.5, col2: lighten(C[(i * 5 + (flip ? 2 : 0)) % 6], 0.4), gloss: 0.3 })); } this.flat(l - 0.2, q + 0.2, 0, 0.62, withMat(Look.wood, {}), -0.96); break; }
       case 'lamps': { this.flat(l, q, 0, Y, glow(mixCol(hue, 0x8a4a20, 0.6), 0.12)); this.flat(l, q, 0, 0.6, Look.wood, 0.01); const n = Math.round(w / 1.15); for (let i = 0; i < n; i++) { const x = l - (w * (i + 0.5)) / n, y = 1.3 + ((i * 5) % 4) * 0.33, s = 0.2 + ((i * 3) % 3) * 0.06; this.flat(x + 0.02, x - 0.02, y, Y, Look.black, 0.01); this.disc(x, y, 0.0, s, glow(i % 4 === 1 ? 0xffffff : hue, 0.62), 6, i % 2 ? 0.5 : 0); } break; }
-      case 'notices': { this.pane(l, q, 0, Y, 2, ...M(4.6, 5.46), 1.32, 2.76, u); const n = Math.round(w / 1.3), s = w / n, k = r.int(0, 4); for (let i = 0; i < n; i++) { const x = l - s * (i + 0.5), y = 0.75 + (i % 2) * 0.22; b.sign(x + 0.5, 0.0, x - 0.5, 0.0, y, y + 1.4, withMat(Screen.poster, { glow: 0.3 }), Pics.posters[(k + i) % 5]); } break; }
+      case 'notices': { this.pane(l, q, 0, Y, 2, ...M(4.6, 5.46), 1.32, 2.24, u); const n = Math.round(w / 1.3), s = w / n, k = r.int(0, 4); for (let i = 0; i < n; i++) { const x = l - s * (i + 0.5), y = 0.75 + (i % 2) * 0.22; b.sign(x + 0.5, 0.0, x - 0.5, 0.0, y, y + 1.4, withMat(Screen.poster, { glow: 0.3 }), Pics.posters[(k + i) % 5]); } break; }
+      case 'dummies': { this.flat(l, q, 0, Y, glow(mixCol(hue, 0xffd8b0, 0.55), 0.2)); this.flat(l, q, 0, 0.42, mat(darken(hue, 0.5), { gloss: 0.3 }), 0.01); const n = Math.round(w / 1.5), C = [darken(hue, 0.45), 0x2a2440, lighten(hue, 0.25)]; // coats on stands: shoulders, waist, hem
+        for (let i = 0; i < n; i++) { const x = l - (w * (i + 0.5)) / n, k = 1 + ((i * 3) % 4) * 0.05, m = mat(C[(i + (flip ? 1 : 0)) % 3], { gloss: 0.2 }); this.shape(x, 0.42, 0.0, [[-0.04, 0], [0.04, 0], [0.04, 0.6], [-0.04, 0.6]], Look.black); this.shape(x, 0.42, -0.01, [[-0.4 * k, 0.55], [0.4 * k, 0.55], [0.2, 1.1], [0.36, 1.62 * k], [0.12, 1.78 * k], [-0.12, 1.78 * k], [-0.36, 1.62 * k], [-0.2, 1.1]], m); this.disc(x, 0.42 + 1.95 * k, 0.0, 0.13, Look.black, 6); } break; }
+      case 'swatch': { const wood = f.does === 'MUSIC', nx = Math.round(w / (wood ? 0.95 : 0.8)), ny = wood ? 3 : 4, s = w / nx, t = (Y - 0.5) / ny, C = [0xff4a4a, 0xffb030, 0xffe060, 0x60d060, 0x30c0d0, 0x4070ff, 0xb060ff, 0xff70b0, 0xf0f0ff]; this.flat(l, q, 0, Y, mat(0x1c1a2c, { gloss: 0.2 })); // tins, jars, sleeves, socks: rows of colours
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const x = l - s * i, y = 0.42 + t * j, k = (i * 4 + j * 7 + (flip ? 3 : 0)) % 9; if ((i * 5 + j * 3) % 11 !== 4) this.flat(x - s * 0.12, x - s * 0.88, y, y + t * (wood ? 0.86 : 0.7), glow(C[k], 0.2 + (k % 3) * 0.06), 0.01); } break; }
+      case 'plates': { this.flat(l, q, 0, Y, glow(mixCol(hue, 0x203058, 0.8), 0.16)); const n = Math.round(w / 0.95); for (let j = 0; j < 3; j++) { this.flat(l, q, 0.5 + j * 0.8, 0.56 + j * 0.8, Look.black, 0.0); for (let i = 0; i < n; i++) if ((i * 3 + j * 5) % 7 !== 2) this.disc(l - (w * (i + 0.5)) / n, 0.88 + j * 0.8, 0.01, 0.31, glow((i + j) % 3 ? 0xf0f4ff : hue, 0.34), 6, j * 0.4); } break; }
+      case 'rolls': { this.flat(l, q, 0, Y, glow(mixCol(hue, 0x5a3010, 0.6), 0.14)); const n = Math.round(w / 0.5), C = [hue, 0xd8a040, 0x3a7a8a, 0xb04a7a, 0x6a8a40, 0xe8d8b0, 0x5a4a9a]; for (let i = 0; i < n; i++) { const x = l - 0.1 - ((w - 0.2) * i) / n, m = mat(C[(i * 3 + (flip ? 2 : 0)) % 7], { layer: 3, m: 1.4, col2: darken(C[(i * 3 + (flip ? 2 : 0)) % 7], 0.35) }), t = 1.7 + ((i * 7) % 5) * 0.22; this.flat(x, x - 0.4, 0.05, t, m, 0.0); this.flat(x - 0.06, x - 0.34, t, t + 0.06, Look.black, 0.0); } break; }
+      case 'blinds': { this.flat(l, q, 0, Y, glow(mixCol(hue, 0xffd8a0, 0.6), 0.32)); for (let y = 0.3; y < Y - 0.1; y += 0.34) this.flat(l - 0.05, q + 0.05, y, y + 0.22, mat(darken(hue, 0.35), { gloss: 0.3 }), 0.0); break; }
+      case 'balloons': { this.flat(l, q, 0, Y, glow(mixCol(hue, 0xfff0e0, 0.6), 0.16)); const n = Math.round(w / 0.8), C = [0xff4060, 0xffc030, 0x40c0ff, 0x70e060, 0xff80d0, 0xa070ff]; for (let i = 0; i < n; i++) { const x = l - (w * (i + 0.5)) / n, y = 1.35 + ((i * 7) % 5) * 0.27; this.flat(x + 0.015, x - 0.015, 0.2, y, Look.black, 0.01); this.disc(x, y, 0.0, 0.34, glow(C[(i * 5 + (flip ? 2 : 0)) % 6], 0.42), 8); } break; }
       case 'market': this.pane(l, mid, 0, Y, 3, 0.37, 5.63, 0.14, 2.98, u); this.pane(mid, q, 0, Y, 3, ...M(1.8, 4.24), 0.4, 2.88, u); break;
       case 'arcade': { const k = w / 3; this.pane(l, l - k, 0, Y, 1, 0.4, 2.2, 0.14, 2.98, u); this.pane(l - k, q + k, 0, Y, 1, 0.36, 5.64, 0.14, 2.98, u); this.pane(q + k, q, 0, Y, 1, 3.76, 5.6, 0.14, 2.98, u); const m = Shops.mat(1, 0x4a4660, hue); b.sign(l, -0.36, q, -0.36, Y - 0.16, Y + 0.02, m, BULBS); for (const x of [l, l - k, q + k, q]) this.flat(x + 0.09, x - 0.09, 0, Y, glow(hue, 0.6), -0.04); break; }
       case 'carwash': {
@@ -334,9 +351,9 @@ export class Shopfronts {
   /** A lit white board over the doors with black letters on it, running bulbs, and the name standing above. */
   private cinema(u: Unit, h: number): void {
     const { f, l, q, w, mid, hue } = u, b = this.b, out = 1.7, y0 = 2.95, y1 = 3.95, bulbs = Shops.mat(1, 0x4a4660, hue);
-    this.cells(u, Skin.deco(darken(hue, 0.6), HUE.amber, 1, u.r.int(0, 250)), 0.06, y0, 4, 4, 4, 0.02, 0.98); for (const k of [0, 1]) b.sign(k ? q + 1.7 : l - 0.3, -0.02, k ? q + 0.3 : l - 1.7, -0.02, 0.7, 2.6, withMat(Screen.poster, { glow: 0.36 }), Pics.posters[(k * 3) % 5]);
+    this.cells(u, Skin.deco(darken(hue, 0.6), HUE.amber), 0.06, y0, 4, 4, 4, 0.02, 0.98); for (const k of [0, 1]) b.sign(k ? q + 1.7 : l - 0.3, -0.02, k ? q + 0.3 : l - 1.7, -0.02, 0.7, 2.6, withMat(Screen.poster, { glow: 0.36 }), Pics.posters[(k * 3) % 5]);
     b.box(mid, y0, -out / 2, w, y1 - y0, out, Look.metalDark, { bottom: true, skipBack: true }); this.flat(l - 0.12, q + 0.12, y0 + 0.16, y1 - 0.16, glow(0xfff0d0, 0.3), -out - 0.02); b.sign(l, -out - 0.03, q, -out - 0.03, y0, y0 + 0.14, bulbs, BULBS); b.sign(l, -out - 0.03, q, -out - 0.03, y1 - 0.14, y1, bulbs, BULBS);
-    b.quad({ x: l, y: y0 - 0.01, z: 0 }, { x: q, y: y0 - 0.01, z: 0 }, { x: q, y: y0 - 0.01, z: -out }, { x: l, y: y0 - 0.01, z: -out }, glow(0xffc070, 0.3)); const th = Math.min(0.46, (w - 0.7) / textW(f.does) / 1.45); strokes(b, f.does, mid, (y0 + y1) / 2 - th / 2, -out - 0.04, Math.min(0.46, ((w - 0.7) * 6) / ([...f.does].reduce((s, c) => s + adv(c), 0) - 1.4)), 0.075, Look.black);
+    b.quad({ x: l, y: y0 - 0.01, z: 0 }, { x: q, y: y0 - 0.01, z: 0 }, { x: q, y: y0 - 0.01, z: -out }, { x: l, y: y0 - 0.01, z: -out }, glow(0xffc070, 0.3)); const th = Math.min(0.46, (w - 0.7) / textW(f.does) / 1.45); strokes(b, f.does, mid, (y0 + y1) / 2 - th / 2, -out - 0.04, Math.min(0.46, ((w - 0.7) * 6) / ([...f.does].reduce((s, c) => s + adv(c), 0) - 1.4)), 0.11, Look.black);
     const nh = Math.min(1.1, (w - 1) / textW(f.name)), y = Math.max(h, y1) + 0.1; b.sign(l - 0.2, -0.75, q + 0.2, -0.75, y, y + nh + 0.36, Shops.mat(0, 0x4a4660, hue), PLAIN); b.wall(q + 0.2, -0.72, l - 0.2, -0.72, y, y + nh + 0.36, Look.metalDark); word(b, f.name, mid, y + 0.18, -0.77, nh, hue);
   }
   private closed(u: Unit, h: number): void {

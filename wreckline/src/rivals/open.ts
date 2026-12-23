@@ -15,7 +15,7 @@ import type { Cut, Goal, Nav, Spot, Taste } from './nav';
 
 export const RADIUS = 13;
 /** Counted this much further out than the ring on the ground shows: whoever hugs the inside of the corner has been there too. */
-const GRACE = 4.5;
+const GRACE = 7;
 export interface Checkpoint extends V3 { i: number; r: number; name?: string; goal: Goal; field: Float32Array }
 export interface Entry {
   readonly id: number; /** Taken in this lap (circuit) or in the race. */ readonly taken: boolean[]; /** All checkpoints taken so far. */ count: number; /** 1-based. */ lap: number;
@@ -136,7 +136,7 @@ export class Way {
   }
   /** From scratch, from where the car is. `straight`: it was just put on the road facing the right way, so the way must not begin with turning round. */
   plan(v: Vehicle, why: string, straight = false): boolean {
-    const t0 = performance.now(), N = this.race.nav, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230); this.cool = 1.1; this.why = why; this.plans++; if (!s || !this.order.length) return false;
+    const t0 = performance.now(), N = this.race.nav, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = (straight ? N.snap(v.pos, h, 40, true) : null) ?? this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230); this.cool = 1.1; this.why = why; this.plans++; if (!s || !this.order.length) return false;
     const goal = this.race.cps[this.order[0]].goal, sp = straight ? Infinity : v.speed, r = N.find(s, goal, this.taste, sp) ?? N.find(s, goal, ANY, sp); if (!r) return false; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
     this.further(); if (this.plain) this.further(); this.build(); this.at ??= newWhere(this.strip!); this.at.strip = this.strip!; this.at.s = RULE.scan(this.strip!, v.pos.x, v.pos.z, 0, Math.min(90, this.strip!.len)).s; this.at.offT = 0; this.at.off = false; this.ms = performance.now() - t0; return true;
   }

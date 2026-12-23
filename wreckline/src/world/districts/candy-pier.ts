@@ -25,11 +25,11 @@ const DENSE = [9, 26, 43, 60, 77, 94, 111], WIDE = [8, 34, 60, 86, 112];
 function underside(b: WorldBuilder, kit: Kit, under: number): void {
   const a = x0 - 1, c = x1 + 1, z = 811.2, low = -6, box = (p0: number, p1: number, q0: number, q1: number, top: number) => b.solid((p0 + p1) / 2, (low + top) / 2, (q0 + q1) / 2, (p1 - p0) / 2, (top - low) / 2, (q1 - q0) / 2, 'wood'), lip = F + 0.005;
   box(47.4, 72.6, WALL_Z - 1, 806.4, under); box(a, c, 806.3, z, under); box(a, c, WALL_Z - 1.5, 781.2, under); for (const [p, q] of [[a, x0 + 0.5], [x1 - 0.5, c]] as const) box(p, q, WALL_Z - 1.5, z, F - 0.02);
-  const board = withMat(Sweet.planks, { col: 0x7a6660, col2: 0x4c3e48 }), y = (x: number) => beachY(x, z) - 0.4; for (let x = a; x < c - 1; x += 22) { b.chunkAt(x + 11, z); b.wall(x, z, x + 22, z, y(x + 11), under, board, x / 4, 0.5, 0.9); }
+  const board = withMat(Sweet.planks, { col: 0x7c6862, col2: 0x6c5a58, gloss: 0.1, variant: 'world' }), y = (x: number) => beachY(x, z) - 0.4; for (let x = a; x < c - 1; x += 22) { b.chunkAt(x + 11, z); b.wall(x, z, x + 22, z, y(x + 11), under, board, x / 4, 0.5, 0.9); }
   for (const [x, s] of [[a, -1], [c, 1]] as const) { b.chunkAt(x, 795); const l = s < 0 ? [x, WALL_Z, x, z] : [x, z, x, WALL_Z]; b.wall(l[0], l[1], l[2], l[3], -0.6, lip, board, 0, 0.6, 1); b.quad(V(Math.min(x, x - s), lip, z), V(Math.max(x, x - s), lip, z), V(Math.max(x, x - s), lip, WALL_Z), V(Math.min(x, x - s), lip, WALL_Z), Sweet.planks, 0, 0, 0.3, 8); b.beam(x + s * 0.06, F + 0.7, WALL_Z + 1, x + s * 0.06, 0.95, z - 1, 0.14, Neo.bulb); }
   // two arrows, each to the nearer end, and what the seaside has to say about it
   for (const [cx, k, hue] of [[33, 1, 'mint'], [87, -1, 'mint']] as const) { b.at(cx, 1.55, z + 0.14, Math.PI, () => { const A = (p: number, q: number) => V(k * p, q, 0); for (const o of [-9, 0, 9]) { b.tube([A(o - 2.4, 0), A(o + 2.2, 0)], 0.2, Neo[hue]); b.tube([A(o + 1.2, 0.8), A(o + 2.4, 0), A(o + 1.2, -0.8)], 0.2, Neo[hue]); } b.lamp({ x: 0, y: 1, z: -4, color: Candy.mint, intensity: 1, radius: 17, halo: 0 }); }); }
-  kit.letters('WAY OUT: NOT HERE', 60, 1.5, z + 0.12, Math.PI, 0.86, Neo.bulb, { thick: 0.08 }); b.lamp({ x: 60, y: 2.4, z: z + 4, color: Candy.bulb, intensity: 1.1, radius: 15, halo: 0 });
+  kit.letters('NO WAY UP HERE', 60, 1.5, z + 0.12, Math.PI, 0.86, Neo.bulb, { thick: 0.08 }); b.lamp({ x: 60, y: 2.4, z: z + 4, color: Candy.bulb, intensity: 1.1, radius: 15, halo: 0 });
 }
 
 export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit): void {

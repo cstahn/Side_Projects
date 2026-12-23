@@ -26,7 +26,7 @@ export class HotPotato extends Base {
   /** Whose business is it, seen from the driver's seat? */ get whose(): Whose { return isPlayer(this.holder.id) ? 'me' : isPlayer(this.from) ? 'mine' : 'other'; }
   /** Says it when it lands on the player (and from whom), or leaves them (and where to). */
   private tell(): void {
-    const w = this.whose, s = Math.ceil(this.left); if (w === 'me') this.c.say(this.holder, 'BOMB ON YOU', `From ${this.name(this.from)}. ${s} s. Touch a car to pass it on`, 'bad');
+    const w = this.whose, s = Math.ceil(this.left); if (w === 'me') this.c.say(this.holder, 'BOMB ON YOU', `${isPlayer(this.from) ? 'It came back' : `From ${this.name(this.from)}`}. ${s} s. Touch a car to pass it on`, 'bad');
     else if (w === 'mine') { const p = this.c.g.vehicles.player; this.c.say(p, 'YOUR BOMB', `Now on ${this.name(this.holder.id)}. ${s} s. Keep away from it`, 'cool'); }
   }
   /** Seconds between ticks: slow, then not slow at all. */
@@ -71,7 +71,7 @@ export class HotPotato extends Base {
     if (this.fly > 0) { const n = this.t === 0 ? T.flight : 0.24, f = clamp(1 - this.fly / n, 0, 1); W.lerpVectors(this.start, O, f); W.y += Math.sin(f * Math.PI) * (n > 0.4 ? 5.5 : 2.2); this.mesh.position.copy(W); R.setFromAxisAngle(AX, f * Math.PI * 2 * (n > 0.4 ? 2 : 1)); this.mesh.quaternion.copy(Q).multiply(R); this.mesh.scale.setScalar(1); }
     else { this.mesh.position.copy(O); this.mesh.quaternion.copy(Q); const j = hot * hot * 0.09; this.mesh.rotateY(Math.sin(this.t * 41) * j); this.mesh.rotateZ(Math.sin(this.t * 53) * j); const b = 1 + this.pulse * (0.10 + 0.24 * hot) + hot * 0.18; this.mesh.scale.set(b, b * (1 - this.pulse * 0.06), b); }
     const m = this.mesh.position; this.lamp.pos.x = m.x; this.lamp.pos.y = m.y + 0.9; this.lamp.pos.z = m.z; this.lamp.intensity = this.rate < 0.36 ? 0.5 + 0.9 * hot : 0.15 + this.pulse * (0.5 + 0.6 * hot); // steady when the ticking gets quick: no strobe
-    this.at.x = m.x; this.at.y = m.y + 2.3 * s; this.at.z = m.z; this.clock_.show(this.at, this.left, this.whose, this.pulse);
+    this.at.x = m.x; this.at.y = m.y + (this.whose === 'me' ? 1.15 : 1.9) * s; this.at.z = m.z; this.clock_.show(this.at, this.left, this.whose, this.pulse);
     this.away += dt; if (this.away > 0.12) { this.away = 0; this.c.g.fx.burst('sparks', { x: m.x, y: m.y + 1, z: m.z }, { power: 0.35, count: 2 + Math.round(hot * 3), vel: h.vel }); }
   }
   threatens(v: Vehicle): boolean { return v === this.holder && !this.over; }

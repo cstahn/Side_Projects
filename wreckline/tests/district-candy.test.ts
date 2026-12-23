@@ -15,14 +15,16 @@ import { buildMap, type BuiltMap } from '../src/world/world';
 import { along, lengthOf } from '../src/world/roads';
 import { LINKS } from '../src/world/districts/plan';
 import { candy } from '../src/world/districts/candy';
-import { DECK, MINE, PLANK, TOWN } from '../src/world/districts/candy-plan';
+import { beachY, candyWays, DECK, DRAIN, MINE, PLANK, SLOPES, TOWN } from '../src/world/districts/candy-plan';
+import { DUNES } from '../src/world/districts/candy-beach';
+import { navOf, type Nav } from '../src/rivals/nav';
 import type { Boardwalk, FerrisWheel, GiantCone } from '../src/world/setpieces/candy';
 
 vi.setConfig({ testTimeout: 120_000 });
 let map: BuiltMap, g: Game, ev: Events, v: Vehicle, step: (n?: number) => void, ph: Physics, sp: SetPieces;
 beforeAll(async () => {
   await initRapier(); ev = new Events(); map = buildMap(1203, [candy]); ph = new Physics(ev); const time = { now: 0, real: 0, scale: 1, frame: 0 }; map.terrain.colliders(ph); map.b.colliders(ph);
-  const world = { lanes: map.graph.lanes, roads: map.graph.roads, groundY: map.b.groundY, terrain: map.terrain, anchors: map.b.anchors, nearestLane: (p: V3, m?: number) => map.graph.nearestLane(p, m), laneAt: () => {}, resetPoint: (p: V3) => map.graph.resetPoint(p), signal: () => 'go' };
+  const world = { graph: map.graph, skyway: map.skyway, lanes: map.graph.lanes, roads: map.graph.roads, groundY: map.b.groundY, terrain: map.terrain, anchors: map.b.anchors, nearestLane: (p: V3, m?: number) => map.graph.nearestLane(p, m), laneAt: () => {}, resetPoint: (p: V3) => map.graph.resetPoint(p), signal: () => 'go' };
   g = { events: ev, rng: new Rng(3), time, physics: ph, world, playing: true, paused: false, save: createSave(null as never), sky: { w: { wet: 0, rain: 0, storm: 0, wind: 0 } }, assets: { has: () => false, names: () => [] } } as unknown as Game;
   (g as any).props = createProps(g); (g as any).setpieces = sp = createSetPieces(g); map.b.placeProps(g); (g as any).vehicles = createVehicles(g); (g.vehicles as any).autoReset = false; if (!g.vehicles.player) g.vehicles.setPlayerCar('rivet'); v = g.vehicles.player; void sp.list;
   const S: any[] = [g.vehicles, g.props, g.setpieces]; step = (n = 1) => { for (let i = 0; i < n; i++) { for (const s of S) s.fixedUpdate?.(1 / 60); ph.step(1 / 60); for (const s of S) s.postPhysics?.(1 / 60); time.now += 1 / 60; time.frame++; } }; step(1);
@@ -77,6 +79,39 @@ describe('big jumps', () => {
   test('boats', () => { const pts = P([470, 800], [520, 806], [541, 806], [555, 806], [600, 806], [640, 800]); const r = drive(pts, 24, 50, 20, true); report('boats', r); expect(r.air).toBeGreaterThan(0.6); expect(r.land!.x).toBeGreaterThan(583); expect(r.flipped).toBe(false); });
 });
 
+describe('nobody gets under the land', () => {
+  /** What the car should be standing on at the very least. Beside a drop the lower side counts. */
+  const floorAt = (x: number, z: number) => (z > 777 && x > 3 && x < 117 ? beachY(x, z) : Math.min(...[[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].map(([a, c]) => (z + c > 777 && x + a > 3 && x + a < 117 ? beachY(x + a, z + c) : map.b.groundY(x + a, z + c)))));
+  const AIM: [string, number, number, number][] = []; // what, where, and from which side (heading of the way out, radians: 0 = from the sea)
+  for (let x = -264; x <= 560; x += 6) AIM.push(['sea wall', x, 779, 0]); for (const x of [-245, -223, 431, 449, -184, -60, 5, 115, 152, 167, 236, 288, DRAIN.x - 3.6, DRAIN.x + 3.6]) for (const z of [779, 785, 791, 797, 803, 809]) AIM.push(['corner', x, z, 0]);
+  for (let x = 4; x <= 116; x += 8) AIM.push(['boards under the pier', x, 811, 0]); for (const x of [5, 115]) for (const z of [780, 788, 796, 804, 811]) AIM.push(['side of the pier', x, z, x < 60 ? -Math.PI / 2 : Math.PI / 2]);
+  for (let z = 690; z <= 776; z += 10) AIM.push(['west end', -267, z, -Math.PI / 2], ['east end', 563, z, Math.PI / 2]); for (let x = -180; x <= -64; x += 12) AIM.push(['minigolf', x, 807, 0]);
+  test('cars at 20 to 60 m/s against every ramp, wall and pier corner, from many angles', () => {
+    const under: string[] = []; let n = 0; const count = new Map<string, number>(); AIM.forEach(([what, ax, az, side], i) => { for (let k = 0; k < 7; k++) {
+      const speed = 20 + ((i * 11 + k * 17) % 41), a = side + (k - 3) * 0.44, d = 9 + speed * 0.12, x = ax + Math.sin(a) * d, z = az + Math.cos(a) * d; if (map.b.groundY(x, z) < -1.9 && !(x > 4 && x < 116)) continue; const y = z > 777 && x > 3 && x < 117 ? beachY(x, z) : map.b.groundY(x, z); if (blocked({ x, y, z }, a)) continue; n++; count.set(what, (count.get(what) ?? 0) + 1);
+      g.vehicles.place(v, { x, y: y + 0.12, z }, a, speed, true); v.wrecked = false; Object.assign(v.input, { steer: 0, throttle: 1, brake: 0, drift: false, boost: false });
+      for (let t = 0; t < 70; t++) { step(); const p = v.pos; if (p.y < Math.max(-6, floorAt(p.x, p.z)) - 0.9 && !(Math.abs(p.x - DRAIN.x) < 5.5 && p.z < 786 && p.y > -0.5)) { under.push(`${what} ${ax}, ${az}, ${((a * 180) / Math.PI).toFixed(0)} degrees, ${speed} m/s -> ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`); break; } }
+    } }); g.props.restore(); console.log(`sweep: ${n} runs (${[...count].map(([k, c]) => `${k} ${c}`).join(', ')}), under the land ${under.length}\n${under.slice(0, 30).join('\n')}`); expect(n).toBeGreaterThan(900); expect(under).toEqual([]);
+  });
+  test('and hard landings from above stay on top', () => { const under: string[] = []; for (let i = 0; i < 40; i++) { const x = -250 + i * 20, z = 764 + (i % 5) * 9; if (x > 0 && x < 118) continue; g.vehicles.place(v, { x, y: 16, z }, i, 30, true); v.wrecked = false; for (let t = 0; t < 110; t++) { step(); if (v.pos.y < floorAt(v.pos.x, v.pos.z) - 0.9 && Math.abs(v.pos.x - DRAIN.x) > 5.5) { under.push(`${x}, ${z}`); break; } } } g.props.restore(); expect(under).toEqual([]); });
+});
+describe('the way out from under the pier', () => {
+  const nav = (): Nav => navOf(g.world as never)!, start: [number, number][] = [[48, 824], [14, 831], [106, 818], [34, 845], [86, 843], [-90, 822], [200, 829], [400, 832], [560, 816], [-150, 818]];
+  const route = (x: number, z: number, to: { x: number; y?: number; z: number }): V3[] => { const N = nav(), s = N.snap({ x, y: beachY(x, z), z }, undefined, 80); expect(s, `${x}, ${z} is near no way`).toBeTruthy(); const r = N.find(s!, N.goal(to, 12)); expect(r, `no way from ${x}, ${z}`).toBeTruthy(); return N.trace(r!, []).map((p) => ({ x: p.x, y: p.y ?? map.b.groundY(p.x, p.z), z: p.z })); };
+  test('every way without traffic is joined to the streets at both ends', () => { const have = new Set(nav().edges.filter((e) => e.cut && nav().open(e.id)).map((e) => e.cut!.id.replace(/^sky-|-\d+$/g, ''))); expect(candyWays().roads.map((r) => r.id).filter((id) => !have.has(id))).toEqual([]); });
+  test('every part of the beach is close to a way that leads up', () => { const far: string[] = []; for (let x = -240; x < 690; x += 15) { const z = x > 570 ? 803 : 820, s = nav().snap({ x, y: beachY(x, z), z }, undefined, 80); if (!s || s.dist > 20) far.push(`${x}, ${z}: ${s?.dist.toFixed(0)}`); } expect(far).toEqual([]); });
+  test('the route to The Pierless Pier goes up to the gates and onto the pier, never along the sand to a wall', () => {
+    const gates = candy.data!.landmarks.find((l) => l.id === 'candy-pier-gates')!, end = candy.data!.landmarks.find((l) => l.id === 'candy-the-end')!;
+    for (const [x, z] of start) for (const to of [gates, end]) { const t = route(x, z, to.at), last = t[t.length - 1]; expect(last.y, `${to.name} from ${x}, ${z}`).toBeGreaterThan(3.8); expect(Math.hypot(last.x - to.at.x, last.z - to.at.z)).toBeLessThan(14); let steep = 0, wall: string | null = null; for (let i = 0; i + 1 < t.length; i++) { const a = t[i], b = t[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z); if (l < 0.5) continue; steep = Math.max(steep, Math.abs(b.y - a.y) / l); for (let q = 0; q < l; q += 3) { const k = q / l, X = a.x + (b.x - a.x) * k, Z = a.z + (b.z - a.z) * k, Y = a.y + (b.y - a.y) * k; const f = ph.ray({ x: X + 0.13, y: Y + 2.4, z: Z + 0.17 }, down, 5, HARD), y = f ? f.point.y : -9; if (Math.abs(y - Y) > 1.4) wall ??= `floor ${y.toFixed(1)} but way ${Y.toFixed(1)} at ${X.toFixed(0)}, ${Z.toFixed(0)}`; const hit = blocked({ x: X, y, z: Z }, Math.atan2(-(b.x - a.x), -(b.z - a.z)), { x: 1, y: 0.4, z: 1.2 }, 0.8); if (hit) wall ??= `${hit} from ${X.toFixed(0)}, ${y.toFixed(1)}, ${Z.toFixed(0)}`; } } expect(wall, `${to.name} from ${x}, ${z}`).toBeNull(); expect(steep, `${to.name} from ${x}, ${z}`).toBeLessThan(0.45); }
+  });
+  test('and a car that follows it arrives', () => { for (const [x, z] of start.slice(0, 7)) { const t = route(x, z, { x: 60, z: 757 }); const r = drive(t, 6, 17, 60); report(`out from ${x}, ${z}`, r); expect(r.done, `from ${x}, ${z}: stopped at ${r.end.x.toFixed(0)}, ${r.end.y.toFixed(1)}, ${r.end.z.toFixed(0)}`).toBe(true); expect(r.end.y).toBeGreaterThan(3.8); } });
+  test('straight up both slopes, and room between the posts', () => { for (const s of SLOPES) { const x = (s.x0 + s.x1) / 2 + 4, r = drive(P([x, 818], [x, 806], [x, 780], [x, 768]), 8, 16, 20); report(`slope ${x}`, r); expect(r.done).toBe(true); expect(r.slow).toBeGreaterThan(4); } for (const z of [815, 820, 826, 832, 844]) for (let x = -4; x < 124; x += 2) expect(blocked({ x, y: beachY(x, z), z }, -Math.PI / 2, { x: 1.2, y: 0.5, z: 0.9 }, 0.4), `${x}, ${z}`).toBeNull(); });
+});
+describe('the eastern beach', () => {
+  test('something to hit every few seconds', () => { const empty: string[] = [], hits = map.b.props.filter((p) => p.z > 782 && p.x > 288 && p.x < 700 && p.type !== 'lamp' && p.type !== 'palm'); for (let x = 296; x < 690; x += 8) { const n = hits.filter((p) => Math.abs(p.x - x) < 28).length; if (n < 3) empty.push(`${x}: ${n}`); } console.log(`east: ${hits.length} things to hit between x 288 and 700`); expect(empty).toEqual([]); expect(hits.length).toBeGreaterThan(70); });
+  for (const [i, D] of DUNES.entries()) for (const way of [1, -1]) test(`dune ${i + 1} ${way > 0 ? 'east' : 'west'}`, () => { const dx = -Math.sin(D.heading) * way, dz = -Math.cos(D.heading) * way, at = (q: number): [number, number] => [D.x + dx * q, D.z + dz * q], r = drive(P(at(-46), at(-20), at(0), at(24), at(42)), 26, 38, 12); report(`dune ${i + 1}`, r); expect(r.flipped).toBe(false); expect(r.air).toBeGreaterThan(0.4); expect(r.done).toBe(true); });
+});
+
 describe('set pieces', () => {
   const find = <T>(id: string) => sp.find(id) as unknown as T & { phase: string; restore(): void }, count = () => { const c = { wrecks: 0, smashes: 0 }, a = ev.on('wreck', (e) => { if (e.by === 1) c.wrecks++; }), b = ev.on('smash', (e) => { if (e.instigator === 1) c.smashes++; }); return { c, off: () => { a(); b(); } }; };
   const park = (x: number, y: number, z: number, h: number, id = 'sedan') => { const q = g.vehicles.spawn(id, 'traffic', { x, y: y + 0.1, z }, h, { loose: true }); return q; };
@@ -101,7 +136,7 @@ describe('set pieces', () => {
 });
 describe('data and budgets', () => {
   const D = candy.data!, y = (p: { x: number; z: number; y?: number }) => p.y ?? map.b.groundY(p.x, p.z);
-  test('static triangles, props, model pack', () => { console.log(`budget: ${map.b.triangles} triangles, ${map.b.props.length} props, ${map.b.lamps.length} lamps, ${map.b.colliderDefs.length} colliders, pack ${(statSync('public/assets/map_candy.bin').size / 1024).toFixed(0)} KB`); expect(map.b.triangles).toBeLessThan(160_000); expect(map.b.props.length).toBeGreaterThan(400); expect(map.b.props.length).toBeLessThanOrEqual(900); expect(statSync('public/assets/map_candy.bin').size).toBeLessThan(900 * 1024); });
+  test('static triangles, props, model pack', () => { console.log(`budget: ${map.b.triangles} triangles, ${map.b.props.length} props (${Object.entries(map.b.props.reduce((o: Record<string, number>, p) => ((o[p.type] = (o[p.type] ?? 0) + 1), o), {})).sort((a, c) => c[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}), ${map.b.lamps.length} lamps, ${map.b.colliderDefs.length} colliders, pack ${(statSync('public/assets/map_candy.bin').size / 1024).toFixed(0)} KB`); expect(map.b.triangles).toBeLessThan(160_000); expect(map.b.props.length).toBeGreaterThan(400); expect(map.b.props.length).toBeLessThanOrEqual(900); expect(statSync('public/assets/map_candy.bin').size).toBeLessThan(900 * 1024); });
   test('numbers of everything, no id twice', () => { const n = (k: string) => D.collectibles.filter((c) => c.kind === k).length, ids = [...D.sites, ...D.races, ...D.collectibles, ...D.landmarks].map((q) => q.id); expect(new Set(ids).size).toBe(ids.length); expect([D.sites.length, D.races.length, n('billboard'), n('gate'), n('jump')]).toEqual([3, 4, 10, 10, 3]); expect(D.landmarks.length).toBeGreaterThanOrEqual(8); expect(new Set(D.races.map((r) => r.type)).size).toBeGreaterThanOrEqual(3); });
   test('spawns, race starts and checkpoints stand on something with room for a car', () => {
     const bad: string[] = [], spot = (n: string, p: { x: number; z: number; y?: number }, h = 0, room = true) => { const q = y(p), hit = ph.ray({ x: p.x, y: q + 1.2, z: p.z }, down, 4, HARD); if (!hit || Math.abs(hit.point.y - q) > 0.35) bad.push(`${n}: floor ${hit?.point.y.toFixed(2)} but y ${q.toFixed(2)}`); const b = room && blocked({ x: p.x, y: q, z: p.z }, h); if (b) bad.push(`${n}: ${b}`); };

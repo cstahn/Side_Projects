@@ -273,7 +273,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 13 : 8.5) * dt); st = v.steerS;
 
   // ---- corner help: how much of the corner is left, seen from the way the car is moving
-  const C = v.corner, taken = C.on && vF > 6 && v.stun <= 0.1, path = taken || C.settle > 0 ? Math.atan2(-LV.x, -LV.z) : 0, left = taken ? wrapPi(C.h - path) * C.side : 0, round = taken && left > 0.07 && C.caught === 0, lim = cornerSpeed(C.r); if (taken && !round) C.caught++;
+  const C = v.corner, taken = C.on && vF > 6 && v.stun <= 0.1, path = taken || C.settle > 0 ? Math.atan2(-LV.x, -LV.z) : 0, left = taken ? wrapPi(C.h - path) * C.side : 0, round = taken && left > 0.07 && C.caught === 0, lim = cornerSpeed(C.r) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)) /* a bus goes round as well, only slower */; if (taken && !round) C.caught++;
 
   // ---- engine and brakes
   const top = (h.topSpeed + v.draft * 5) * v.up_engine * (1 - 0.12 * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * v.up_engine * (1 - 0.06 * hurt), cap = boosting ? topB : top;

@@ -18,6 +18,7 @@ import { has, Sweep } from '../vehicle/talents';
 export interface Fighter { id: number; name: string; color: number; v: Vehicle; score: number; wrecks: number; downs: number; row: number; rowT: number; you: boolean; downT: number; calm: number; place_: number }
 /** Arena points. Damage is paid per unit of scoring force (0..3 per hit). */
 export const PAY = { damage: 90, /** Part of it for a hit that was somebody else's idea: they are dented too. */ back: 0.35, pod: 60, wreck: 500, heavy: 900, rowStep: 0.5, rowMax: 2.5, bounty: 1.5, rowTime: 10, downed: 250, whole: 750, double: 30 } as const;
+/** Below a quarter of your weight it is no fight any more, and pays accordingly. Only the bus and the tanker are that big. */ const THUG = 0.24;
 const EYE: V3 = { x: 0, y: 0, z: 0 };
 const HEAL = { wait: 4.5, rate: 0.07, power: 0.35 } as const;
 
@@ -42,7 +43,7 @@ export class Arena implements Rules {
     g.events.on('powerupGet', (e) => { if (!on()) return; const f = this.byId.get(e.v.id); if (!f || e.v.wrecked) return; g.vehicles.repair(e.v, HEAL.power); if (f.you && e.v.health < 0.9) this.m.say('patched', 'good', 4); });
   }
   /** Picking on somebody your own size: an armoured van gets less for squashing a hatchback than the other way round. */
-  private pluck(a: Vehicle, b: Vehicle): number { return clamp(Math.pow(b.def.handling.mass / a.def.handling.mass, 0.4), 0.55, 1.6); }
+  private pluck(a: Vehicle, b: Vehicle): number { const k = b.def.handling.mass / a.def.handling.mass; return clamp(Math.pow(k, 0.4) * (k < THUG ? Math.pow(k / THUG, 2) : 1), 0.12, 1.6); }
   private pay(f: Fighter, p: number): void { const n = Math.round(p * (this.double ? 2 : 1)); f.score += n; if (f.you && n >= 40) this.m.g.ui.tag(`+${n}`, f.v.pos); }
 
   begin(e: EventDef): void {

@@ -6,6 +6,7 @@ import type { CrashView } from '../../core/contracts';
 import { Txt, anim, btn, clock, commas, el, ordinal, short } from '../dom';
 import { loose, scoreNow } from '../points';
 import { icon } from '../icons';
+import { lastOpen } from '../hud/crash';
 import { logo, vinyl } from '../logo';
 import { raceEvents, siteCards } from '../places';
 import { LevelBadge, Purse, type Screen, type Shell } from './common';
@@ -36,7 +37,7 @@ export class Menu implements Screen {
     const events = (m: ModeId) => () => { sh.sound('tap'); sh.eventMode = m; sh.show('events'); }, L: Item[] = [
       { id: 'race', name: 'RACE', sub: 'CIRCUIT, SPRINT, SCRAMBLE, DUEL', line: 'Up to six rivals, the whole city, and nobody tells you which way to go.', ic: 'flag', mode: 'race', act: events('race') },
       { id: 'crash', name: 'CRASH', sub: 'GUIDED CHAOS', line: 'Fourteen places that were asking for it. We show you where to aim.', ic: 'crash', act: () => { sh.sound('tap'); sh.show('crashsites'); } },
-      { id: 'arena', name: 'ARENA', sub: 'LAST ONE RUNNING', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
+      { id: 'arena', name: 'ARENA', sub: 'MOST POINTS WINS', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
       { id: 'rush', name: 'MIDNIGHT RUSH', sub: 'TWO MINUTES', line: 'Two minutes. As much as you can bank.', ic: 'clock', act: () => sh.play('roam', 'rush') },
       { id: 'roam', name: 'FREE ROAM', sub: 'NO PLAN', line: 'The whole bay, all night. Jobs and rivals find you.', ic: 'roam', act: () => sh.play('roam', 'roam') },
       { id: 'garage', name: 'GARAGE', sub: 'CARS, PAINT, UPGRADES', line: '', ic: 'car', act: () => { sh.sound('tap'); sh.show('garage'); } },
@@ -77,7 +78,7 @@ export class Pause implements Screen {
   /** In a crash only the bill counts: what it is, what the next medal needs, and which steps of the plan are done. */
   private bill(C: CrashView, line: Ln): HTMLElement[] {
     const i = C.medals.findIndex((m) => C.bill < m), L = [line('BILL SO FAR', '$' + commas(C.bill) + (C.mult > 1 ? `  x${C.mult}` : '')), line(i < 0 ? 'MEDAL' : `NEXT: ${['BRONZE', 'SILVER', 'GOLD'][i]}`, i < 0 ? 'GOLD' : '$' + commas(C.medals[i]), 'm' + (i < 0 ? 3 : i + 1))]; if (C.best) L.push(line('BEST BILL', '$' + commas(C.best)));
-    if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', `+$${short(p.bonus)} +x1`))))); return L;
+    if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p, i) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', `+$${short(p.bonus)}${p.done ? '' : lastOpen(C.plan) === i ? ' +x2' : ' +x1'}`))))); return L;
   }
   readonly root = el('section', 'scr s-pause'); private back: HTMLElement; private stats = el('div', 'pstats'); private keys = el('div', 'keys');
   constructor(private sh: Shell) {

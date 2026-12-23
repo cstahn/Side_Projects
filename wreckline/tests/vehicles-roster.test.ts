@@ -34,7 +34,7 @@ describe('data', () => {
     expect(Object.keys(GOALS).sort()).toEqual([...HERO_IDS].sort()); expect(Object.values(GOALS).flat().length).toBe(42); expect(new Set(Object.values(GOALS).flat().map((g) => g.text)).size).toBe(42);
     const looks = new Set<string>(); for (const id of HERO_IDS) { for (const g of GOALS[id]) expect(g.need).toBeGreaterThan(0); const p = PRIZE_PAINT[id], s = STOCK[id]; for (const c of [p.a, p.b, p.glow, s.a, s.b, s.glow]) expect(c).toMatch(/^#[0-9a-f]{6}$/); looks.add(p.a + p.b); expect(p.a + p.b).not.toBe(s.a + s.b); } expect(looks.size).toBe(14);
   });
-  test('the six gates and enough big jumps really stand in the world', async () => {
+  test('the gates of the dirt tracks and enough big jumps really stand in the world', async () => {
     const ids = wildsData.collectibles.filter((c) => c.kind === 'gate').map((c) => c.id).sort(); expect([...DIRT_GATES].sort()).toEqual(ids);
     const r = await jobs({ traffic: 0 }), J = r.g.world.data.collectibles.filter((c: { kind: string }) => c.kind === 'jump'); expect(J.length).toBeGreaterThanOrEqual(8 + 2); const s = createSave(null), jumps = CARS.find((c) => c.id === 'dunerat')!.task!, none = r.g.world.data.collectibles.filter((c: { kind: string }) => c.kind !== 'jump'); s.d.found = none.map((c: { id: string }) => c.id); expect(jumps.have(s.d)).toBe(0); s.d.found = J.map((c: { id: string }) => c.id); expect(jumps.have(s.d), 'every big jump counts, whatever its district calls it').toBe(J.length);
   }, 60_000);
@@ -133,7 +133,7 @@ describe('unlock tasks', () => {
   test('tasks read from what the save knows already', () => {
     const s = createSave(null), d = s.d, now = () => checkUnlocks(s).filter((u) => u.kind === 'car').map((u) => u.id), ev = (id: string, stars: number) => { d.events[id] = { stars, best: 1 }; };
     for (let i = 0; i < 7; i++) d.found.push(`jump-x-${i}`); d.found.push('gate-hill-01', 'bb-1'); expect(now()).toEqual([]); d.found.push('jump-x-7'); expect(now()).toEqual(['dunerat']);
-    d.found.push(...DIRT_GATES.slice(1)); expect(now()).toEqual([]); d.found.push(DIRT_GATES[0]); expect(now()).toEqual(['highchair']);
+    d.found.push(...DIRT_GATES.slice(4)); expect(now()).toEqual([]); d.found.push(DIRT_GATES[0]); expect(now()).toEqual(['highchair']);
     ev('arena-bowl', 2); ev('arena-heavy', 1); expect(now()).toEqual([]); ev('arena-heavy', 2); expect(now()).toEqual(['ballast']);
     for (const c of ['a', 'b', 'c']) ev('crash-' + c, 2); expect(now()).toEqual([]); ev('crash-d', 2); expect(now()).toEqual(['nightbus']); for (const c of ['a', 'b', 'c', 'd']) ev('crash-' + c, 3); expect(now()).toEqual([]); ev('crash-e', 3); expect(now()).toEqual(['premium']);
     while (d.found.length < 44) d.found.push('bb-n' + d.found.length); expect(now()).toEqual([]); d.found.push('bb-last'); expect(now()).toEqual(['lastsupper']);

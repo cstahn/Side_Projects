@@ -3,6 +3,8 @@ import type { RunResult } from '../../core/contracts';
 import { MAX_LEVEL, levelFor } from '../../tasks/economy';
 import { Digits, Txt, anim, btn, clock, commas, el, hex, ordinal, punch, short } from '../dom';
 import { icon } from '../icons';
+import { EVENTS } from '../../modes/events';
+import { raceEvents, siteCards } from '../places';
 import { fleet } from '../fleet';
 import { GUARD } from '../taps';
 import { bestTime, eventOf, keepTime, scoreNow } from '../points';
@@ -18,7 +20,7 @@ export class Results implements Screen {
     this.drive = btn({ cls: 'btn nav re-drive', icon: icon('roam'), label: 'DRIVE ON', act: () => { sh.sound('go'); this.on()?.(); } });
     this.next = btn({ cls: 'btn nav re-next', icon: icon('next'), label: 'NEXT RACE', act: () => { const id = this.sh.g.modes.nextRace; if (id) sh.play('race', id); } });
     this.root.append(el('div', 're-l', s, this.headE, el('div', 're-score', this.score.root, this.star), this.recs, this.rows, this.order), el('div', 're-r', el('div', 'pl re-prog', this.lvl.root, this.pay), this.un),
-      el('div', 're-b', btn({ cls: 'btn nav', icon: icon('home'), label: 'MENU', act: () => { sh.sound('back'); sh.quit(); } }), btn({ cls: 'btn nav', icon: icon('car'), label: 'GARAGE', act: () => { sh.sound('tap'); sh.show('garage'); } }), btn({ cls: 'btn nav re-ev', icon: icon('flag'), label: 'EVENTS', act: () => { sh.sound('tap'); sh.show('events'); } }), this.drive, this.diff, this.next, this.retry));
+      el('div', 're-b', btn({ cls: 'btn nav', icon: icon('home'), label: 'MENU', act: () => { sh.sound('back'); sh.quit(); } }), btn({ cls: 'btn nav', icon: icon('car'), label: 'GARAGE', act: () => { sh.sound('tap'); sh.show('garage'); } }), btn({ cls: 'btn nav re-ev', icon: icon('flag'), label: 'EVENTS', act: () => { sh.sound('tap'); this.toEvents(); } }), this.drive, this.diff, this.next, this.retry));
     this.root.addEventListener('pointerdown', () => { if (this.t > 0.25) this.skip(); });
   }
   enter(): void {
@@ -40,7 +42,7 @@ export class Results implements Screen {
     // vehicles first and proud (a tap shows them in the garage), then finished goals, then everything else
     const got = this.sh.harvest(), all = fleet(g), cars = new Map<string, HTMLElement>(), rest: HTMLElement[] = [], card = (ic: string, small: string, big: string, cls = '') => el('div', 'un pl ' + cls, icon(ic), el('div', '', el('small', '', small), el('b', '', big)));
     const car = (name: string) => { const k = name.toUpperCase(), c = all.find((q) => q.name.toUpperCase() === k); if (!cars.has(k)) cars.set(k, c ? btn({ cls: 'un pl car nav', act: () => this.sh.showCar(c.id) }, icon('car'), el('div', '', el('small', '', 'YOURS NOW'), el('b', '', c.name), c.talent ? el('span', '', c.talent.line) : null), icon('next', 'un-go')) : card('car', 'NEW CAR', name)); };
-    for (const x of r.unlocked) { const [k, ...v] = x.split(': '), what = v.join(': '); if (/^new (car|vehicle)/i.test(k) && what) car(what); else rest.push(card(/event/i.test(k) ? 'flag' : /paint/i.test(k) ? 'nitro' : 'star', what ? k : 'YOU ARE NOW', what || k)); }
+    for (const x of r.unlocked) { const [k, ...v] = x.split(': '), what = v.join(': '); if (/^new (car|vehicle)/i.test(k) && what) car(what); else if (/^new event/i.test(k) && what && !this.known(what)) continue; /* an event that is in no list any more */ else rest.push(card(/event/i.test(k) ? 'flag' : /paint/i.test(k) ? 'nitro' : 'star', what ? k : 'YOU ARE NOW', what || k)); }
     for (const c of got.won) car(c.name); const list = [...cars.values(), ...got.goals.map((q) => card('check', q.last ? `${q.car}: ALL THREE GOALS` : `${q.car}: GOAL DONE${q.scrap ? ' +' + commas(q.scrap) : ''}`, q.text.toUpperCase(), 'goalc')), ...rest];
     const room = cars.size ? 2 : 3; this.un.replaceChildren(...list.slice(0, room)); if (list.length > room) this.un.append(el('small', 'more', `AND ${list.length - room} MORE IN THE GARAGE`));
     this.from = Math.max(0, g.save.d.notoriety - r.notoriety); this.lv = Math.min(MAX_LEVEL, levelFor(this.from)); this.lvl.set(this.from); this.payT.set('+0');
@@ -49,6 +51,16 @@ export class Results implements Screen {
     // the row comes up when presses count (see taps.ts), and nothing in it moves: a button that can be seen can be pressed
     anim(this.root.querySelector('.re-b')!, [{ opacity: 0 }, { opacity: 1 }], 110, undefined, 'backwards', GUARD - 20); anim(this.retry.querySelector('.play-t')!, [{ transform: 'skewX(-12deg) scale(1.5)' }, { transform: 'skewX(-12deg)' }], 260, undefined, 'backwards', GUARD - 20);
   }
+  /** To the list with something new in it, on the new card; otherwise on the one that was just played. Midnight Rush has no list of its own: then it is the races. */
+  private toEvents(): void {
+    const sh = this.sh, g = sh.g, q = this.fresh(), id = eventOf(g)?.id ?? '', m = this.r?.mode; if (q === 'site') { sh.show('crashsites'); return; }
+    sh.eventMode = q ? q.mode : m === 'arena' ? 'arena' : 'race'; sh.eventPick = q ? q.id : m === 'race' || m === 'arena' ? id : ''; sh.show('events');
+  }
+  /** What a "NEW EVENT" line stands for: a race or an arena event, a crash site, or nothing that can be played from a menu. */
+  private known(name: string): { mode: 'race' | 'arena'; id: string } | 'site' | null {
+    const k = name.toUpperCase(), g = this.sh.g, e = raceEvents(g).find((q) => q.name.toUpperCase() === k) ?? EVENTS.find((q) => q.mode === 'arena' && q.name.toUpperCase() === k); return e ? { mode: e.mode === 'arena' ? 'arena' : 'race', id: e.id } : siteCards(g).some((s) => s.name.toUpperCase() === k) ? 'site' : null;
+  }
+  private fresh(): { mode: 'race' | 'arena'; id: string } | 'site' | null { for (const x of this.r?.unlocked ?? []) { const m = /^NEW (?:EVENT|RACE|CRASH SITE): (.+)$/i.exec(x), q = m && this.known(m[1]); if (q) return q; } return null; }
   private skip(): void { if (this.done) return; this.t = 99; for (const e of [this.recs, this.un, this.pay, this.order]) for (const a of e.getAnimations?.() ?? []) a.finish(); }
   update(dt: number): void {
     const r = this.r; if (!r || this.done) return; this.t += dt; const t = this.t, ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return 1 - Math.pow(1 - x, 3); };

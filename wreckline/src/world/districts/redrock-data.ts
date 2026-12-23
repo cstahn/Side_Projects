@@ -37,7 +37,7 @@ export const checkoutTime: CrashSite = {
     { ...G(17.5, 6), heading: GH + 0.25, def: 'tanker' }, { ...G(-15.5, 9), heading: GH + 1.2, def: 'bus' }, { x: 122, z: -632, heading: 1.2, def: 'van' }, { x: 116, z: -640, heading: 1.05, def: 'sedan' },
   ],
   pickups: [{ kind: 'cash', at: { x: 21, z: -486 } }, { kind: 'x2', at: { x: 38, z: -524 } }, { kind: 'cash', at: { x: 49, z: -561 } }, { kind: 'traffic', at: { x: 55.5, z: -580 } }, { kind: 'boom', at: { ...G(9, 13), up: 1.2 } }],
-  feed: 1.1, heavies: 0.14, medals: [50_000_000, 105_000_000, 140_000_000],
+  feed: 1.1, heavies: 0.14, medals: [10_000_000, 80_000_000, 145_000_000],
 };
 
 export const offTheRails: CrashSite = {
@@ -69,7 +69,7 @@ export const offTheRails: CrashSite = {
     { x: -128, z: -631, heading: 1.75, def: 'mixer' }, { x: -112, z: -632.5, heading: 1.55, def: 'sedan', count: 1, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: { x: -278, z: -571 } }, { kind: 'x2', at: { x: -240, z: -581.5 } }, { kind: 'cash', at: { x: -204, z: -595.5 } }, { kind: 'traffic', at: { x: -180, z: -606 } }, { kind: 'boom', at: { x: -152, z: -626, up: 1.2 } }],
-  feed: 0.95, heavies: 0.05, medals: [45_000_000, 105_000_000, 122_000_000],
+  feed: 0.95, heavies: 0.05, medals: [20_000_000, 80_000_000, 135_000_000],
 };
 
 const H = (s: number, o = 0) => { const p = at(HAUL, s); return { x: Math.round((p.x - p.dz * o) * 10) / 10, z: Math.round((p.z + p.dx * o) * 10) / 10 }; };
@@ -102,7 +102,7 @@ export const gravelBusiness: CrashSite = {
     { x: 552, z: -576.5, heading: -0.4, def: 'sedan' }, { x: 598, z: -583, heading: 1.6, def: 'sedan', count: 1, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: H(45) }, { kind: 'x2', at: H(80) }, { kind: 'cash', at: H(115) }, { kind: 'traffic', at: H(150) }, { kind: 'boom', at: { x: 566, z: -574, up: 1.2 } }],
-  feed: 1, heavies: 0.12, medals: [50_000_000, 110_000_000, 155_000_000],
+  feed: 1, heavies: 0.12, medals: [20_000_000, 85_000_000, 160_000_000],
 };
 
 // ------------------------------------------------------------------ races

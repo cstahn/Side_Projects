@@ -11,7 +11,7 @@ import './css/crash.css';
 import './css/menu.css';
 import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
 import { forgetTimes, type Before } from './points';
-import { FleetWatch, stand, type CarCard } from './fleet';
+import { FleetWatch, qty, stand, type CarCard } from './fleet';
 import type { ModeId, V3 } from '../core/types';
 import { anim, commas, el } from './dom';
 import { icon } from './icons';
@@ -49,17 +49,17 @@ class Ui implements IUi, Shell {
   private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
   private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false; private taps = new Taps(); private watch: FleetWatch; private won: CarCard[] = []; private goalsDone: RunGoal[] = [];
   private spot: V3 = { x: 0, y: 0, z: 0 };
-  eventMode: ModeId = 'race';
+  eventMode: ModeId = 'race'; eventPick = '';
   /** Milliseconds per frame, smoothed. Shown by the performance meter and read by tests. */
   get ms(): number { return this.cost; }
 
   constructor(readonly g: Game) {
     this.watch = new FleetWatch(g, {
       // quiet: one short line down where people talk
-      moved: (c, text, have, need) => { if (this.cur === 'hud' && !this.hud.crashing) this.hud.lane.say(c.name, `${text}: ${commas(have)} OF ${commas(need)}`, 'goal', 1900); },
-      goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS. NEW PAINT' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${c.name}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
-      // proud: in free roam at once, otherwise the results screen has it
-      won: (c) => { this.won.push(c); if (this.cur === 'hud' && g.modes.view.mode === 'roam') { this.hud.prize.show(c.name, c.talent?.line ?? 'It waits in the garage'); try { g.audio.play('finish_win'); } catch { /* sound is optional */ } g.haptics.pulse(0.8, 90); } },
+      moved: (c, text, have, need) => { if (this.cur === 'hud' && !this.hud.crashing) this.hud.lane.say(c.name, `${text}: ${qty(have, need)} OF ${qty(need, need)}`, 'goal', 1900); },
+      goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(last ? `${c.name}: ALL THREE GOALS` : `${c.name}: GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, q.text); else if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS. NEW PAINT' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${c.name}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
+      // proud: in free roam at once, on the receipt of a crash, otherwise the results screen has it
+      won: (c) => { this.won.push(c); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(c.name, c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.showCar(c.id); }); else if (this.cur === 'hud' && g.modes.view.mode === 'roam') { this.hud.prize.show(c.name, c.talent?.line ?? 'It waits in the garage'); try { g.audio.play('finish_win'); } catch { /* sound is optional */ } g.haptics.pulse(0.8, 90); } },
     });
     this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
     this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this) };
@@ -78,8 +78,9 @@ class Ui implements IUi, Shell {
   private guards(): void {
     const g = this.g, unlock = () => { try { g.audio?.unlock(); } catch { /* sound is optional */ } }; window.addEventListener('pointerdown', unlock, true); window.addEventListener('pointerup', unlock, true); window.addEventListener('keydown', unlock, true);
     for (const n of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart', 'dblclick']) this.root.addEventListener(n, (e) => e.preventDefault());
-    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled') && !n.classList.contains('card')) { this.root.classList.add('ring'); this.nav.focus(n); } });
-    window.addEventListener('pointerdown', (e) => this.taps.press(e.timeStamp || performance.now()), true);
+    let mx = -1, my = -1;   // a new screen slides in under a mouse that rests: that chooses nothing
+    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse' || (e.clientX === mx && e.clientY === my)) return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled') && !n.classList.contains('card')) { this.root.classList.add('ring'); this.nav.focus(n); } });
+    window.addEventListener('pointerdown', (e) => { mx = e.clientX; my = e.clientY; this.taps.press(e.timeStamp || performance.now(), mx, my); }, true); window.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, true);
     this.root.addEventListener('click', (e) => { if (e.isTrusted && e.detail > 0 && this.cur !== 'hud' && !this.taps.counts) { e.stopPropagation(); e.preventDefault(); } }, true);   // detail 0 = a key
     this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.toggleMap(); } });
@@ -120,7 +121,7 @@ class Ui implements IUi, Shell {
   }
   /** "X: PRESS LIGHTS TO CRASH HERE": say the word that stands on the button, or show the key that does it. */
   private plain(text: string, key?: string): [string, string | undefined] {
-    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device; return d === 'touch' ? [`${m[1]}: TAP ${m[2]}`, undefined] : [`${m[2]}: ${m[1]}`, d === 'gamepad' ? 'L3' : 'ENTER'];
+    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device, w = m[2] === 'CHALLENGE' ? 'DUEL' : m[2]; return d === 'touch' ? [`${m[1]}: TAP ${w}`, undefined] : [`${w}: ${m[1]}`, d === 'gamepad' ? 'L3' : 'ENTER'];
   }
   private curtain(big: boolean): void {
     const [a, b] = this.wipe.children, ms = big ? 420 : 300; anim(a, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.5,0,.2,1)', 'backwards'); anim(b, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.4,0,.2,1)', 'backwards', 50);

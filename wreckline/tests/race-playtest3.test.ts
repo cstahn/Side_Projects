@@ -31,18 +31,25 @@ test('R2 R13 a RESET stands before the missed corner, faces along the arrow and 
   console.log('R2 ' + seen.join(', '));
 }, SLOW);
 
+test('R2 round the corner but past the checkpoint: RESET leads back to before the corner, not to its far side', async () => {
+  const r = await rig(4), v = r.modes.view; r.bot('racer'); go(r); r.g.traffic.density = 0; const R = race(r); expect(r.until(() => !!v.then && v.then.dist < 20 && v.then.dist > 8, 20)).toBe(true); pedals(r, {}); const need = R.me.e.next, G = (R as any).gate, before = { ...G.pos }, count = R.me.e.count; expect(G.need).toBe(count + 1);
+  // across the pavement into the next street, out of reach of the ring (pushed there, not put there: that would count as a reset)
+  const S = R.way!.strip!, s = Math.min(S.len, (R as any).bends.to + 24), q = S.place(s, 0, { x: 0, y: 0, z: 0 }), h = S.heading(s), b = P(r).body; b.setTranslation({ x: q.x, y: q.y + 0.4, z: q.z }, true); b.setRotation({ x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }, true); b.setLinvel({ x: -Math.sin(h) * 14, y: 0, z: -Math.cos(h) * 14 }, true); r.secs(0.5); expect(R.me.e.count).toBe(count); expect(G.on).toBe(true);
+  r.input.press('reset'); r.frame(1); expect(far(P(r).pos, before)).toBeLessThan(12); expect(v.then!.angle).toBeGreaterThan(1); expect(v.then!.dist).toBeGreaterThan(20); expect(v.left!).toBeLessThan(90); r.bot('racer'); expect(r.until(() => R.me.e.next !== need, 12)).toBe(true); r.frame(2); expect(v.left!).toBeLessThan(190);
+}, SLOW);
+
 test('R2 wherever it was and however it stood: after RESET the bonnet, the arrow and the route agree', async () => {
   const r = await rig(6), v = r.modes.view, out: number[] = []; let n = 0, bad = 0; for (const id of ['race-glass', 'race-post', 'race-candy']) { pedals(r, {}); go(r, id); const R = race(r), nav = R.nav!, rng = r.g.rng; r.g.traffic.density = 0;
-    for (let k = 0; k < 22; k++) { const e = nav.edges[Math.floor(rng.next() * nav.edges.length)]; if (e.cut || e.len < 40) continue; const c = R.open!.cps[R.me.e.next], q = nav.pointAt(e, e.len * rng.next(), { x: 0, y: 0, z: 0 }); if (far(q, c) > 500 || far(q, c) < 40) continue; r.g.vehicles.place(P(r), { x: q.x + rng.range(-9, 9), y: q.y + 0.2, z: q.z + rng.range(-9, 9) }, rng.range(-3, 3), 0, true); r.frame(8); if (v.phase !== 'play') break; r.input.press('reset'); r.frame(1); const S = R.way!.strip!, a = Math.abs(wrapPi(S.heading(R.way!.at!.s) - look(r))) * 57.3; n++; out.push(a); if (a > 25 || Math.abs(lean(r)) > 100) bad++; } }
+    for (let k = 0; k < 32; k++) { const e = nav.edges[Math.floor(rng.next() * nav.edges.length)]; if (e.cut || e.len < 40) continue; const c = R.open!.cps[R.me.e.next], q = nav.pointAt(e, e.len * rng.next(), { x: 0, y: 0, z: 0 }); if (far(q, c) > 500 || far(q, c) < 40) continue; r.g.vehicles.place(P(r), { x: q.x + rng.range(-9, 9), y: q.y + 0.2, z: q.z + rng.range(-9, 9) }, rng.range(-3, 3), 0, true); r.frame(8); if (v.phase !== 'play') break; r.input.press('reset'); r.frame(1); const S = R.way!.strip!, a = Math.abs(wrapPi(S.heading(R.way!.at!.s) - look(r))) * 57.3; n++; out.push(a); if (a > 25 || Math.abs(lean(r)) > 100) bad++; } }
   console.log(`R2 ${n} resets from anywhere: route and bonnet ${Math.max(...out).toFixed(0)} degrees apart at worst, ${bad} bad`); expect(n).toBeGreaterThan(20); expect(bad).toBeLessThanOrEqual(1);
 }, SLOW);
 
 test('R3 any-order races: the arrow takes the nearest place by road, the number under it only falls', async () => {
   const r = await rig(6), v = r.modes.view; r.bot('racer', 6); go(r, 'race-post'); const R = race(r), O = R.open!; let picks = 0, key = -1, last = 0, up = 0, jump = 0, worst = 0;
   const check = () => { const p = P(r), h = p.speed > 7 ? headingOf(p.vel.x, p.vel.z) : look(r), d = O.cps.filter((c) => O.open(R.me.e, c.i)).map((c) => ({ i: c.i, m: O.drive(p.pos, h, p.speed, c.i) })).sort((a, b) => a.m - b.m), mine = d.find((q) => q.i === R.me.e.next); if (!mine) return; picks++; worst = Math.max(worst, mine.m / d[0].m); };
-  check(); r.until(() => { const k = R.me.e.count * 100 + R.me.e.next; if (v.left !== undefined) { if (k !== key) { key = k; } else { if (v.left > last + 0.01) up++; if (last - v.left > 6) jump++; } last = v.left; } return v.phase !== 'play'; }, 100);
+  check(); let resets = r.of('playerReset').length; r.until(() => { const k = R.me.e.count * 100 + R.me.e.next; if (r.of('playerReset').length !== resets) { resets = r.of('playerReset').length; key = -1; } /* put somewhere else: another number, at once */ if (v.left !== undefined) { if (k !== key) { key = k; } else { if (v.left > last + 0.01) up++; if (last - v.left > 6) jump++; } last = v.left; } return v.phase !== 'play'; }, 100);
   console.log(`R3 first pick ${worst.toFixed(2)} times as far as the nearest; the number went up ${up} times, more than 6 m in one frame ${jump} times`); expect(worst).toBeLessThan(1.35); expect(up).toBeLessThan(3); expect(jump).toBe(0);
-  const m = new Metres(); expect(m.tell(1, 510, 40, 0.1)).toBe(510); let x = 510; for (let i = 0; i < 5; i++) { const y = m.tell(1, 330, 40, 0.1); expect(y).toBeLessThan(x); expect(x - y).toBeLessThan(11); x = y; } expect(m.tell(1, 420, 40, 0.1)).toBe(x); expect(m.tell(2, 700, 40, 0.1)).toBe(700);
+  const m = new Metres(); expect(m.tell(1, 510, 40, 0.1)).toBe(510); let x = 510; for (let i = 0; i < 5; i++) { const y = m.tell(1, 330, 40, 0.1); expect(y).toBeLessThan(x); expect(x - y).toBeLessThan(11); x = y; } expect(m.tell(1, x + 40, 40, 0.1)).toBe(x); expect(m.tell(2, 700, 40, 0.1)).toBe(700);
 }, SLOW);
 
 test('R4 the cards say what the rules are', async () => {
@@ -81,3 +88,10 @@ test('R12 Road Boss pays at its finish and nowhere else, in the time it said', a
   // as far along as the finish, but forty metres to the side of it
   job.run = true; job.clock = 1; job.d = job.b; const D = job.G.dir, end = { ...job.endP }; job.r.at(r.g, job.b, job.G); r.g.vehicles.place(P(r), { x: end.x - D.z * 40, y: end.y + 1, z: end.z + D.x * 40 }, 0, 0, true); expect(job.step(1 / 60)).toBeNull(); r.g.vehicles.place(P(r), { x: end.x, y: end.y + 0.2, z: end.z }, 0, 0, true); job.d = job.b; const f = job.step(1 / 60); expect(f?.won).toBe(true); T.cancel();
 }, SLOW);
+
+test('R11 Hot Potato: who threw it, where yours went, and whose it is', async () => {
+  const { HotPotato } = await import('../src/powerups/effects/hotpotato'); const said: string[] = [], car = (id: number, kind: string, z: number) => ({ id, kind, pos: { x: 0, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, def: { half: { x: 1, y: 0.6, z: 2 } }, mods: { scale: 1 }, wrecked: false }) as any, me = car(1, 'player', 0), moose = car(9, 'rival', -20), nana = car(12, 'rival', -40), all = [me, moose, nana];
+  const mesh = () => ({ position: { x: 0, y: 0, z: 0, copy() {} }, quaternion: {}, scale: {} }), g = { vehicles: { player: me, list: all, byId: (id: number) => all.find((v) => v.id === id) }, rivals: { list: [{ id: 9, name: 'Moose' }, { id: 12, name: 'Nana Torque' }] }, audio: { play() {} }, gfx: { light: () => ({ pos: { x: 0, y: 0, z: 0 }, intensity: 0, kill() {} }) }, fx: { burst() {} } } as any, c = { g, art: { take: mesh, put() {} }, now: 0, effects: [], pay() {}, wide() {}, mod() {}, say: (v: any, t: string, s?: string) => { if (v === me) said.push(`${t} | ${s}`); } } as any;
+  const mine = new HotPotato(c, me, moose); expect(mine.whose).toBe('mine'); expect(said).toEqual([]); for (let i = 0; i < 45; i++) mine.fixed(1 / 60); expect(said.at(-1)).toMatch(/^YOUR BOMB \| Now on Moose\. 9 s/); (mine as any).pass(me); expect(mine.whose).toBe('me'); expect(said.at(-1)).toMatch(/^BOMB ON YOU \| From Moose/); mine.end('done');
+  const other = new HotPotato(c, moose, nana); const n = said.length; for (let i = 0; i < 45; i++) other.fixed(1 / 60); expect(other.whose).toBe('other'); expect(said.length).toBe(n); (other as any).pass(me); expect(said.at(-1)).toMatch(/From Nana Torque/); other.end('done');
+});

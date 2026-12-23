@@ -3,6 +3,7 @@
  * The rules offer it as `g.garage`; without them the plain list of cars is shown, with no talents and no goals.
  */
 import type { Game } from '../core/contracts';
+import { commas } from './dom';
 import { CARS, STARTER, carEarned, carHint, paintNumbers, selectCar } from '../tasks/economy';
 
 export interface CarGoal { id: string; text: string; have: number; need: number; done: boolean; /** 0 = the paint is the reward. */ scrap: number }
@@ -58,4 +59,5 @@ export class FleetWatch {
   }
 }
 /** Few steps count one by one, many only at every quarter: a note, not a ticker. */
+/** "3 / 5", and "1.5 / 2.5" where the goal is not a whole number. */ export const qty = (n: number, need: number): string => (Number.isInteger(need) ? commas(Math.floor(n)) : n.toFixed(1));
 export const step = (have: number, need: number): number => (need <= 6 ? Math.floor(have) : Math.floor((4 * have) / Math.max(1, need)));

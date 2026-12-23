@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { Events } from '../src/core/events';
+import { Layer } from '../src/core/contracts';
 import { initRapier, Physics } from '../src/physics/physics';
 import { buildMap, World, type BuiltMap } from '../src/world/world';
 import { ring } from '../src/world/districts/ring';
@@ -31,6 +32,11 @@ describe('the wild tracks', () => {
   });
   test('nothing of the districts stands on them, no pines', () => { const bad: string[] = []; for (const w of WILDS) for (const q of m.b.models) if (near(w.pts, q.x, q.z).d < w.hw + 1.5) bad.push(`${w.id} ${q.name} ${q.x.toFixed(0)},${q.z.toFixed(0)}`); for (const w of WILDS) for (const p of m.b.props) if (p.type.startsWith('pine_') && near(w.pts, p.x, p.z).d < w.hw + 1.5) bad.push(`${w.id} pine ${p.x.toFixed(0)},${p.z.toFixed(0)}`); expect(bad).toEqual([]); });
   test('every track has its finds', () => { for (const w of WILDS) for (const k of ['gate', 'billboard', 'jump']) { const l = wildsData.collectibles.filter((c) => c.kind === k && c.id.endsWith('-' + w.id.slice(5))); expect(l.length, `${w.id} ${k}`).toBe(1); if (k === 'billboard') expect(m.b.props.some((p) => p.type === 'billboard_small' && Math.hypot(p.x - l[0].pos.x, p.z - l[0].pos.z) < 3), l[0].id).toBe(true); } });
+  test('you can turn off the road into every track, at both ends', async () => {
+    await initRapier(); const ph = new Physics(new Events()); m.terrain.colliders(ph); m.b.colliders(ph); ph.step(1 / 60); const bad: string[] = [];
+    for (const w of WILDS) for (const e of [0, 1]) { const L = lengthOf(w.pts), a = spot(w.pts, e ? L : 0), n = m.graph.nearestLane(a, 40, undefined, true); if (!n) continue; /* two tracks that meet */ const o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }; m.graph.laneAt(n.lane, n.s, o); const c = spot(w.pts, e ? L - 10 : 10); let open = 0; for (const off of [-3, -1.5, 0, 1.5, 3]) { const q = { x: o.pos.x + a.rx * off, y: Math.max(o.pos.y, m.b.groundY(o.pos.x, o.pos.z)) + 0.75, z: o.pos.z + a.rz * off }, t = { x: c.x + a.rx * off, z: c.z + a.rz * off }, l = Math.hypot(t.x - q.x, t.z - q.z), ty = m.b.groundY(t.x, t.z) + 0.75, d = { x: (t.x - q.x) / l, y: (ty - q.y) / l, z: (t.z - q.z) / l }, h = ph.ray(q, d, l, Layer.WORLD); if (!h || (h.normal && h.normal.y > 0.6)) open++; } if (open < 4) bad.push(`${w.id} ${e ? 'end' : 'start'} ${a.x.toFixed(0)},${a.z.toFixed(0)} on ${n.lane.road}: ${open} of 5 open`); }
+    expect(bad).toEqual([]);
+  });
   test('halo lamps fit in their batch', () => { expect(m.b.lamps.filter((l) => (l.halo ?? 0) > 0).length).toBeLessThan(3900); });
 });
 

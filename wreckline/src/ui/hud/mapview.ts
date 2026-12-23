@@ -10,7 +10,8 @@ import type { Lane, V3 } from '../../core/types';
 import { DISTRICT, pal, palVersion, rgba } from '../palette';
 import { Surface, TAU } from './canvas';
 import { hex } from '../dom';
-import { hidden, landmarks, starts, trucks, type Seen, type SiteCard } from '../places';
+import { WILDS } from '../../world/districts/wilds-road';
+import { dirtLanes, hidden, landmarks, starts, trucks, type Seen, type SiteCard } from '../places';
 
 /** Which kinds of marks are on. One choice for the big map and the round one, kept until it is changed again. */
 export const filters = { start: true, site: true, landmark: true, hidden: true, rival: true };
@@ -193,10 +194,11 @@ export class BigMap {
   /** Glide to a place. */
   go(p: { x: number; z: number }, zoom = 0): void { this.goal = { x: p.x, z: p.z }; if (zoom > this.zoom) this.zoom = zoom; this.dirty = true; }
   /** Street names lie along their street and appear once there is room for them. */
+  private dirt: Lane[] = [];
   private names(w: IWorld, k: number, tx: number, tz: number, W: number, H: number): void {
     if (this.mids.lanes !== w.lanes) {
-      const best = new Map<string, Lane>(); for (const l of w.lanes) { const b = best.get(l.road); if (!b || l.len > b.len) best.set(l.road, l); }
-      this.mids = { lanes: w.lanes, list: w.roads.flatMap((r) => { const l = best.get(r.id); if (!l || !r.name) return []; const i = Math.max(1, l.pts.length >> 1), p = l.pts[i - 1], q = l.pts[i]; let a = Math.atan2(q.z - p.z, q.x - p.x); if (a > Math.PI / 2) a -= Math.PI; else if (a <= -Math.PI / 2) a += Math.PI; return [{ name: r.name.toUpperCase(), x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, a, len: l.len }]; }) };
+      const best = new Map<string, Lane>(); for (const l of [...w.lanes, ...this.dirt]) { const b = best.get(l.road); if (!b || l.len > b.len) best.set(l.road, l); }
+      this.mids = { lanes: w.lanes, list: [...w.roads, ...WILDS].flatMap((r) => { const l = best.get(r.id); if (!l || !r.name) return []; const i = Math.max(1, l.pts.length >> 1), p = l.pts[i - 1], q = l.pts[i]; let a = Math.atan2(q.z - p.z, q.x - p.x); if (a > Math.PI / 2) a -= Math.PI; else if (a <= -Math.PI / 2) a += Math.PI; return [{ name: r.name.toUpperCase(), x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, a, len: l.len }]; }) };
     }
     const x = this.layer.x, r = this.layer.k; x.setTransform(r, 0, 0, r, 0, 0); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.font = '700 12px "Barlow Condensed"';
     for (const n of this.mids.list) {
@@ -226,7 +228,7 @@ export class BigMap {
       for (let gx = Math.ceil(B.minX / 200) * 200; gx <= B.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(B.minZ / 200) * 200; gz <= B.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
       const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 2.2 : 3) / k), line: (this.plain ? 0.9 : 1.2) * Math.max(1, r * 0.8), glow: !this.plain });
       const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
-      this.reserve(g, k, tx, tz); this.names(g.world, k, tx, tz, w, h);
+      this.reserve(g, k, tx, tz); this.dirt = dirtLanes(g); this.names(g.world, k, tx, tz, w, h);
     } else if (this.t - this.last < 0.05) return;
     this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.5, 0.95 + this.zoom * 0.1), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
     x.font = '700 12px "Barlow Condensed"'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; this.boxes.length = 0; const wide = this.zoom >= 1.45 && !g.modes.view.race, own = !this.plain && g.playing ? g.vehicles.player.pos : null; this.keep = own ? [X(own) - 24, Y(own) - 24, 48, 62] : null;

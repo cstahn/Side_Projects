@@ -65,21 +65,21 @@ def deck_chair():
 
 def bonfire():
     """Driftwood, lit by somebody who has left since."""
-    p = Prop('bonfire', .04); K = [p.k() for _ in range(3)]; n = 6 if low() else 9
-    for i in range(n): a = 2*PI*i/n; r = .72 if i % 2 else .6; K[i % 3].bar((r*cos(a), 0, r*sin(a)), (-.12*cos(a), 1.25+.12*(i % 3), -.12*sin(a)), .085, WOOD2 if i % 2 else WOOD)
-    K[0].cyl(.46, 1.05, glow('#ff6a1c', .62), y=.12, r2=.05, seg=5 if low() else 7); K[1].cyl(.26, 1.5, glow('#ffc04a', .75), y=.1, r2=.03, seg=5)
-    for i in range(0 if low() else 7): a = 2*PI*(i+.4)/7; K[i % 3].box(.3, .2, .24, CSTONE, x=.92*cos(a), z=.92*sin(a), ry=a)
+    p = Prop('bonfire', .04); K = [p.k() for _ in range(2)]; n = 5 if low() else 6
+    for i in range(n): a = 2*PI*i/n; r = .72 if i % 2 else .6; K[i % 2].bar((r*cos(a), 0, r*sin(a)), (-.12*cos(a), 1.25+.12*(i % 3), -.12*sin(a)), .1, WOOD2 if i % 2 else WOOD)
+    K[0].cyl(.46, 1.05, glow('#ff6a1c', .62), y=.12, r2=.05, seg=5); K[1].cyl(.26, 1.5, glow('#ffc04a', .75), y=.1, r2=.03, seg=4)
+    for i in range(0 if low() else 5): a = 2*PI*(i+.4)/5; K[i % 2].box(.3, .2, .24, CSTONE, x=.92*cos(a), z=.92*sin(a), ry=a)
     return p
 
 def sandcastle():
-    p = Prop('sandcastle', .06); A = paint('#b49878', .05); a, b, c = [p.k() for _ in range(3)]; n = 5 if low() else 7
+    p = Prop('sandcastle', .06); A = paint('#b49878', .05); a, b = [p.k() for _ in range(2)]; n = 5 if low() else 6
     a.cyl(.86, .36, A, r2=.72, seg=n)
-    for m, x, z, r, h in ((a, -.38, -.3, .27, .62), (b, .3, .22, .36, 1.0), (c, .36, -.4, .22, .5), (c, -.34, .38, .24, .56)): m.cyl(r, h, A, x=x, y=.32, z=z, r2=r*.74, seg=n); m.cyl(r*.9, .12, A, x=x, y=.32+h, z=z, seg=n)
+    for m, x, z, r, h in ((a, -.38, -.3, .27, .62), (b, .3, .22, .36, 1.0), (b, .36, -.4, .22, .5), (a, -.34, .38, .24, .56)): m.cyl(r, h, A, x=x, y=.32, z=z, r2=r*.74, seg=n); (None if low() else m.cyl(r*.9, .12, A, x=x, y=.32+h, z=z, seg=n))
     b.bar((.3, 1.4, .22), (.3, 1.95, .22), .018, WHITE); q = [(0, 0)]*3; b.raw([(.3, 1.95, .22), (.3, 1.7, .22), (.68, 1.82, .22)], q, CPINK); b.raw([(.68, 1.82, .22), (.3, 1.7, .22), (.3, 1.95, .22)], q, CPINK)
     return p
 
 def windbreak():
-    p = Prop('windbreak', .02); a, b = p.k(), p.k(); TT = S('#ffffff', PAINT, .2); n = 6; q = [(0, 0)]*4
+    p = Prop('windbreak', .02); a = b = p.k(); TT = S('#ffffff', PAINT, .2); n = 6; q = [(0, 0)]*4
     for i in range(4): (a if i < 2 else b).bar((-1.5+i, 0, .04*(-1)**i), (-1.5+i, 1.3, .04*(-1)**i), .025, WOOD)
     for i in range(n): m = a if i < 3 else b; x0 = -1.5+.5*i; x1 = x0+.5; st = TT if i % 2 == 0 else WHITE; m.raw([(x0, .12, 0), (x0, 1.16, 0), (x1, 1.16, 0), (x1, .12, 0)], q, st); m.raw([(x1, .12, 0), (x1, 1.16, 0), (x0, 1.16, 0), (x0, .12, 0)], q, st)
     return p

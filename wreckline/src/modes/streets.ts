@@ -13,16 +13,18 @@ const TASTE: Taste = { cut: () => 1.4 }, P: V3 = { x: 0, y: 0, z: 0 };
  * Puts `out` on a road near the car from where the goal is reached soonest without turning round first. A road that begins by leading away from
  * the goal has to be a good deal quicker to win: after a reset nobody wants to look at the wrong end of the street. False when there is no road.
  */
-export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /** Look for a road here instead of where the car is now. */ at: V3 = v.pos, /** At least so many metres must still be left: a reset is no lift. */ least = 0): boolean {
-  let near = nav.around(at, 45); /* real roads only, not the track along the water */ if (!near.length) near = nav.around(at, 110); if (!near.length) { const s = nav.snap(at, undefined, 300, true); if (!s) return false; near = [s]; const b = nav.edges[s.edge]; if (b.back >= 0) near.push({ edge: b.back, s: b.len - s.s, side: 0, dist: s.dist }); }
+export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /** Look for a road here instead of where the car is now. */ at: V3 = v.pos, /** At least so many metres must still be left: a reset is no lift. */ least = 0, /** And where it goes from there: nobody should reach the goal from the side that leads the long way round afterwards. */ after?: Goal): boolean {
+  let near = nav.around(at, 45); /* real roads only, not the track along the water */ if (!near.some((q) => q.dist < 20)) { const l = nav.around(at, 75); if (l.length) near = l; } /* well beside the road: the other half of a divided one is as good */ if (!near.length) near = nav.around(at, 110); if (!near.length) { const s = nav.snap(at, undefined, 300, true); if (!s) return false; near = [s]; const b = nav.edges[s.edge]; if (b.back >= 0) near.push({ edge: b.back, s: b.len - s.s, side: 0, dist: s.dist }); }
   const gx = goal.x - at.x, gz = goal.z - at.z, gl = Math.hypot(gx, gz) || 1; let best: OnRoad | null = null, bc = Infinity;
   for (let s of near) {
     const r = nav.find(s, goal, TASTE, Infinity); if (!r) continue; let back = 0; if (r.len < least) { const to = Math.max(4, s.s - (least - r.len)); back = Math.max(0, least - r.len - (s.s - to)); s = { ...s, s: to }; } /* back along the road until nothing is won */
-    const h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + s.dist * 0.12 + back * 0.4 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
+    const on = after && nav.find({ edge: r.edges[r.edges.length - 1], s: r.s1, side: 0, dist: 0 }, after, TASTE, Infinity), h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + (on ? on.time : 0) + s.dist * 0.12 + back * 0.4 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
   }
-  if (!best) return false; const e = nav.edges[best.edge]; let where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5));
+  if (!best) return false; let e = nav.edges[best.edge]; let where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5));
   // the way turns off at the end of this road: then well before that corner, nobody is carried round it
-  const r = nav.find(best, goal, TASTE, Infinity), n = r && r.edges.length > 1 ? nav.edges[r.edges[1]] : null; if (n && Math.abs(wrapPi(n.h0 - e.h1)) > 0.6) where = Math.max(4, Math.min(where, e.len - nav.nodes[e.b].trim - BEFORE));
+  const r = nav.find(best, goal, TASTE, Infinity), n = r && r.edges.length > 1 ? nav.edges[r.edges[1]] : null; if (n && Math.abs(wrapPi(n.h0 - e.h1)) > 0.6) {
+    let end = e.len - nav.nodes[e.b].trim - BEFORE; for (let k = 0; k < 3 && end < 4; k++) { const a: number = e.a, h0 = e.h0, id = e.back, p = nav.edges.find((q) => q.b === a && !q.cut && q.id !== id && nav.open(q.id) && Math.abs(wrapPi(q.h1 - h0)) < 0.4); if (!p) break; e = p; end += p.len; where = Math.min(end, p.len - 5); } // a short piece between two junctions: further back on the road that leads into it
+    where = Math.max(4, Math.min(where, end)); }
   const h = nav.headingAt(e, where); nav.pointAt(e, where, P); settle(g, v, P, h, e.half, out); return true;
 }
 const Q: V3 = { x: 0, y: 0, z: 0 };
