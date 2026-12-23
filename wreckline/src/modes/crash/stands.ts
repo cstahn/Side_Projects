@@ -11,9 +11,8 @@ export interface Stand { /** The lens: x, y, z. */ readonly from: readonly [numb
 const at = (x: number, y: number, z: number, yaw: number, pitch: number, pitch1: number, yaw1 = yaw): Stand => ({ from: [x, y, z], yaw, pitch, yaw1, pitch1 });
 
 export const STANDS: Record<string, Stand> = {
-  crane: at(57, 10.1, -22, 1.105, -0.149, -0.049),
-  'level-five/crane': at(58.3, 10.1, 12.3, 0.748, -0.18, -0.08), // the barrels at its foot go up as well
-  'window-shopping/crane': at(64.4, 10, -2.8, 0.781, -0.206, -0.105), // it falls the other way round, over the generator
+  crane: at(58.3, 10.1, 12.3, 0.748, -0.18, -0.08),
+  'window-shopping/crane': at(64.4, 10, -2.8, 0.781, -0.206, -0.105), // its arm comes down on the other side, over the generator
   rwdepot: at(-665.5, 22, 557.9, -0.707, -0.04, 0.057),
   rwbridge: at(-837.4, 8, 180.5, 1.87, -0.254, -0.154),
   rwgantry: at(-863, 15, 10, -0.022, 0.005, 0.105),

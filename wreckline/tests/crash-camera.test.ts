@@ -38,7 +38,7 @@ describe('the picture', () => {
   test('with the stick held the picture turns by sixty degrees at most, however good the other side is; only when the wreck cannot be seen from there it cuts farther', async () => {
     const r = await hit('four-way', 6), D = r.crash.director as any, turned = () => Math.abs(wrapPi(D.yaw - from)); r.secs(1.5); D.note = () => {}; D.hot.length = 0; r.pad.override = { ...r.pad.override!, steer: -1 }; r.frame(2); const from = D.yaw; let most = 0; expect(D.tied).toBe(true);
     D.view = (_o: unknown, y: number) => (Math.abs(wrapPi(y - from - Math.PI)) < 0.6 ? 9 : 4); r.until(() => { D.screen = 1; D.away_ = 1; most = Math.max(most, turned()); return D.age > 6; }, 6); expect(most, 'held').toBeLessThan(1.1);
-    D.view = (_o: unknown, y: number) => (Math.abs(wrapPi(y - from - Math.PI)) < 0.6 ? 5 : 1); D.round(); expect(Math.abs(wrapPi(D.goal - from)), 'hidden from everywhere near').toBeGreaterThan(2.2); D.goal = D.yaw;
+    D.view = (_o: unknown, y: number) => { const behind = Math.abs(wrapPi(y - from - Math.PI)) < 0.6; D.sight = behind ? 1 : 0; return behind ? 5 : 4; }; D.round(); expect(Math.abs(wrapPi(D.goal - from)), 'hidden from everywhere near').toBeGreaterThan(2.2); D.goal = D.yaw;
     D.view = (_o: unknown, y: number) => (Math.abs(wrapPi(y - from - Math.PI)) < 0.6 ? 9 : 4); r.pad.override = { ...r.pad.override!, steer: 0 }; r.until(() => { D.away_ = 1; return turned() > 2; }, 5); expect(turned(), 'let go: free again').toBeGreaterThan(2); delete D.view; delete D.note; r.pad.override = null;
   }, SLOW);
   test('played with the stick held to the left at four sites: no swing while the wreck is seen', async () => {
