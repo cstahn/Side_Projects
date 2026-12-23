@@ -68,6 +68,7 @@ export class Markers {
       if (K?.on && Math.abs(K.x - x) < K.w + t.w && low > K.y - K.h && top < K.y + K.h) t.dy += Math.min(9 * u, K.y + K.h - top + 2 * u);
       else if (Y?.on && Math.abs(Y.x - x) < t.w + 16 * u && low > Y.y0 && top < Y.y1) { const s = x >= Y.x ? 1 : -1, gap = t.w + 18 * u - Math.abs(Y.x - x), to = x + s * gap; if (to > t.w && to < this.w - t.w) t.dx += s * Math.min(14 * u, gap); }
       if (t.dx !== dx || t.dy !== dy) t.e.style.translate = `${t.dx.toFixed(1)}px ${t.dy.toFixed(1)}px`;
+      for (const q of this.tags) if (q !== t && q.v && q.until > now && Math.abs(q.x + q.dx - t.x - t.dx) < q.w + t.w && Math.abs(q.y + q.dy - t.y - t.dy) < q.h + t.h + RISE * u) { this.drop(q.at < t.at ? q : t); break; } // pushed onto each other: the older one goes
     }
   }
   tag(g: Game, text: string, pos?: V3): void {
