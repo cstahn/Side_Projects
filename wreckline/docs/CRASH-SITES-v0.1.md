@@ -44,6 +44,7 @@ const site = rustwater.data!.sites[0];
 it('site is sound', async () => { expect(await checkSite(site, { districts: [rustwater] })).toEqual([]); }, 60000);
 it('medals fit', async () => { const t = await tuneSite(site, { districts: [rustwater] }); console.log(t.table); expect(t.problems).toEqual([]); }, 240000);
 ```
+- A roof over a target (pumps, a market hall) needs nothing special: 3.4 to 8.5 m of air below it, at least 40 m2 and open sides, then the camera looks through it. A lower or closed one is a wall for the camera.
 - `checkSite` lists mistakes: ring off the road, walls on the line, cameras inside walls, too few feeders, wrong ids, labels too long.
 - `tuneSite` plays it with real physics as a **clumsy**, a **decent** and a **great** driver (3 seeds each), prints the bills and suggests medals: bronze far below the clumsy driver (a person's first try earns less than that), silver near the bill of a clumsy run that finished the plan, gold just below the great driver. Bills differ by a factor of three between seeds. A median of 14 runs can still be off by a third, so use 28 seeds on the **whole map** before you believe one. Copy the suggested numbers, rounded to something funny.
 - `playSite(site, 'great', { districts, seed: 2 })` returns one run in detail (bill lines, plan steps done, where the wreck went).
