@@ -1,6 +1,6 @@
 /** Crash Mode: the bill, the list of sites, the whole flow from open city to receipt, retry, drive on, saves, and the four Glasshouse sites with real physics. */
 import { describe, expect, test } from 'vitest';
-import { checkSite, crashRig, playSite, type CrashRig } from './crash-kit';
+import { checkSite, crashRig, playSite, type CrashRig, type Played } from './crash-kit';
 import { glasshouse } from '../src/world/districts/glasshouse';
 import { Bill } from '../src/modes/crash/bill';
 import { crashEvent } from '../src/modes/crash/event';
@@ -124,7 +124,9 @@ describe('the flow', () => {
 
 describe('played by the test driver', () => {
   test('steering pays: great beats clumsy, and it always ends', async () => {
-    const c = await playSite('four-way', 'clumsy', { ...O, seed: 1 }), g = await playSite('four-way', 'great', { ...O, seed: 1 }); expect(g.bill).toBeGreaterThan(c.bill * 1.3); expect(g.direct).toBeGreaterThan(c.direct); expect(g.plan.filter(Boolean).length).toBeGreaterThanOrEqual(2);
-    for (const p of [c, g]) { expect(p.missed).toBe(false); expect(p.seconds).toBeLessThan(50); expect(p.cars).toBeLessThan(40); expect(p.camInWall).toBeLessThan(p.frames * 0.08); expect(Number.isFinite(p.end.x)).toBe(true); }
+    // the show is short, so luck weighs more in a single run: three runs each
+    const c: Played[] = [], g: Played[] = []; for (const seed of [1, 2, 3]) { c.push(await playSite('four-way', 'clumsy', { ...O, seed })); g.push(await playSite('four-way', 'great', { ...O, seed })); } const sum = (a: Played[], f: (p: Played) => number) => a.reduce((n, p) => n + f(p), 0);
+    expect(sum(g, (p) => p.bill)).toBeGreaterThan(sum(c, (p) => p.bill) * 1.3); expect(sum(g, (p) => p.direct)).toBeGreaterThan(sum(c, (p) => p.direct)); expect(sum(g, (p) => p.plan.filter(Boolean).length)).toBeGreaterThanOrEqual(6);
+    for (const p of [...c, ...g]) { expect(p.missed).toBe(false); expect(p.seconds).toBeLessThan(50); expect(p.cars).toBeLessThan(40); expect(p.camInWall).toBeLessThan(p.frames * 0.08); expect(Number.isFinite(p.end.x)).toBe(true); }
   }, SLOW);
 });
