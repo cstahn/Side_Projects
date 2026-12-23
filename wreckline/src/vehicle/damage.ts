@@ -219,20 +219,24 @@ export function recordHit(v: Car, lx: number, ly: number, lz: number, dx: number
   if (F * S > 0.2) v.pull = clamp(v.pull + (L ? -1 : 1) * force * 0.2 * F * S, -1, 1);
 }
 
-/** How far bonnet and boot lid open on the car the player is driving, in radians. */
+/** How far bonnet and boot lid are seen to open on the car the player is driving, in radians. */
 export const LID = 0.35;
+/** The angle a loose lid is drawn at. Who drives has to see the road: at the full swing of stepParts (0.95 and 1.4) the bonnet hid it from 20 to 150 m and the boot lid hid all of it, so on the
+ *  player's own car both flap a hand's breadth over the roof line at most. Only the picture: when they fly off is decided by the swing. Wrecks and other cars show it wide open. */
+export const lidOpen = (v: Pick<Car, 'kind' | 'wrecked' | 'rig'>, part: number): number => { const a = v.rig.hinge[part]; return v.kind === 'player' && !v.wrecked ? Math.min(LID, (a * LID) / (part === PART.hood ? 0.95 : 1.4)) : a; };
+
 /** Loose parts swing, drag and finally let go. Cheap: returns at once when nothing is loose. */
 export function stepParts(v: Car, dt: number, c: DamageCtx): void {
   if (!v.anyLoose) { let any = false; for (let p = 1; p < PART_COUNT; p++) if (v.parts[p] === PartState.Loose) { any = true; break; } if (!any) return; v.anyLoose = true; }
-  let any = false; const hinge = v.rig.hinge, hv = v.hingeVel, sp = v.speed, wind = Math.max(0, v.fwdSpeed), jolt = v.joltY, mine = v.kind === 'player' && !v.wrecked; // who drives has to see the road: on the player's own car neither lid opens further than a hand's breadth over the roof line (at .95 the bonnet hid the road from 20 to 150 m, at 1.4 the boot lid hid all of it)
+  let any = false; const hinge = v.rig.hinge, hv = v.hingeVel, sp = v.speed, wind = Math.max(0, v.fwdSpeed), jolt = v.joltY;
   for (let p = 1; p < PART_COUNT; p++) {
     if (v.parts[p] !== PartState.Loose || (p >= PART.glassF && p <= PART.lights)) continue;
     any = true; const t = (v.partTimer[p] += dt); let a = hinge[p], w = hv[p], acc = 0, lo = 0, hi = 1, damp = 3, bounce = 0.35;
     const n = Math.sin(v.clock * (17 + p * 3.1) + p) * Math.min(1, sp / 25);
     switch (p) {
-      case PART.hood: acc = -14 * Math.cos(a) + wind * wind * 0.045 * (0.35 + a) + jolt * 0.9 + n * 16; hi = mine ? LID : 1.75; bounce = 0.25;           // and it soon flies off
-        if (t > 0.5 && a > (mine ? LID * 0.6 : hi - 0.3) && sp > (mine ? 12 : 24) && (v.partTimer[p] += dt * sp * (mine ? 0.06 : 0.03)) > 2.2) { setPart(v, p, PartState.Gone, c); continue; } break;
-      case PART.trunk: acc = -13 * Math.cos(a) - v.accF * 0.5 + jolt * 0.9 + n * 12; hi = mine ? LID : 1.4; break;
+      case PART.hood: acc = -14 * Math.cos(a) + wind * wind * 0.045 * (0.35 + a) + jolt * 0.9 + n * 16; hi = v.kind === 'player' && !v.wrecked ? 0.95 : 1.75; bounce = 0.25;           // the player has to see the road: it never stands upright and soon flies off
+        if (t > 0.5 && a > hi - 0.3 && sp > (hi < 1 ? 12 : 24) && (v.partTimer[p] += dt * sp * (hi < 1 ? 0.06 : 0.03)) > 2.2) { setPart(v, p, PartState.Gone, c); continue; } break;
+      case PART.trunk: acc = -13 * Math.cos(a) - v.accF * 0.5 + jolt * 0.9 + n * 12; hi = 1.4; break;
       case PART.doorL: acc = -v.accF * 0.55 - wind * 0.28 * a - v.accR * 0.7 + v.yawRate * 3 + n * 7; hi = 1.25; damp = 1.6; break;
       case PART.doorR: acc = -v.accF * 0.55 - wind * 0.28 * a + v.accR * 0.7 - v.yawRate * 3 + n * 7; hi = 1.25; damp = 1.6; break;
       case PART.bumperF: case PART.bumperR: acc = 26 * (0.30 - a) + jolt * 0.6 + n * 22; hi = 0.42; damp = 5; lo = 0.05;
