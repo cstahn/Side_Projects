@@ -2,6 +2,7 @@ import type { EventMap, V3 } from '../core/types';
 import { Tint } from './gear';
 import { Job, type Finish } from './job';
 import { Route } from './road';
+import { lightAt } from '../modes/events';
 
 const LIT = /lamp|light|neon|vending|phonebox|kiosk|shelter|shop_window/i;
 interface Lamp { x: number; y: number; z: number; prop?: number; off?: boolean }
@@ -12,11 +13,12 @@ export class LightsOut extends Job {
   private get lamps(): readonly Lamp[] { return ((this.g.gfx as any)?.lamps ?? []) as Lamp[]; }
 
   plan(force: boolean): boolean {
+    const l0 = lightAt(this.g.sky?.w?.hour ?? 0); if (!force && (l0 === 'day' || l0 === 'morning')) return false; // nobody notices a lamp at noon
     const w = this.k.way(); if (!this.r.build(this.g, this.me.pos, w.x, w.z, 420, 'calm')) return false; const need = this.need(this.k.skill(this.id)); let have = 0;
     for (const l of this.lamps) { if (l.prop === undefined || l.off || this.near(l) > 420) continue; const d = this.r.project(this.g, l, this.near(l)); if (d > 25 && this.r.off(this.g, l, d) < 26) have++; }
     return have >= need + 4 || force;
   }
-  private need(s: number): number { return 5 + Math.round(4 * s); }
+  /** Downtown the shop windows count too, and there are a lot of them. */ private need(s: number): number { const p = this.me?.pos; return 5 + Math.round(4 * s) + (p && this.g.world?.districtAt?.(p.x, p.z) === 'glasshouse' ? 4 : 0); }
   begin(): void { this.n = this.look = this.shown = 0; this.view.goal = this.need(this.skill); this.view.timeLeft = 30; this.view.hint = 'Nobody lives here. Who pays for all this light?'; }
   step(dt: number): Finish | null {
     this.view.progress = Math.min(this.n, this.view.goal); if (this.n >= this.view.goal) return { won: true, text: 'LIGHTS OUT', sub: 'Meter reading: finally zero.', quality: 1 + this.view.timeLeft / 30, at: this.at };
