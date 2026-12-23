@@ -17,6 +17,8 @@ import { Look, Neon, Pics, Screen, Shops, Skin, Tube, type AtlasRect, type TubeI
 
 // ------------------------------------------------------------------ which windows are cut from the same picture
 const KIN: Record<string, readonly string[]> = { car: ['bay', 'garage', 'grip'], pots: ['counter', 'kitchen', 'hatch', 'slurp'], shelf: ['shelves', 'racks', 'twin', 'bars', 'fruit', 'market', 'owl'], games: ['cabinets', 'arcade', 'tilt'], paper: ['notices', 'boards'], grid: ['swatch', 'screens', 'plates', 'balloons', 'lamps'] }, kinOf = (look: string): string => Object.keys(KIN).find((k) => KIN[k].includes(look)) ?? look;
+/** What is at the back of the shop once the glass is gone (shopglass.ts): the counter, the arcade, the garage; everybody else has shelves. */
+const PICTURE: Record<string, number> = { pots: 0, games: 1, car: 2, works: 2, cinema: 1, tank: 0 };
 
 // ------------------------------------------------------------------ colours
 const HUE = { red: 0xff4a30, orange: 0xff7a30, amber: 0xffb020, yellow: 0xffd040, lime: 0xa8e03c, green: 0x3fe08a, teal: 0x2fd0b8, cyan: 0x29c8ff, blue: 0x4a7aff, violet: 0x9a5cff, magenta: 0xff2e9a, pink: 0xff86b8, cream: 0xffd8a0, white: 0xc8d8f0 };
@@ -222,7 +224,7 @@ export class Shopfronts {
       W.forEach((w, i) => {
         const q = l - w, mid = (l + q) / 2, at = b.world(mid, 0, 0); dark = !dark && w < 9.4 && r.chance(0.17); if (i === 0 && W.length < 3) dark = false;
         const f = this.deal(at.x, at.z, block, w, dark, r), hue = HUE[r.pick(f.hues)];
-        this.unit({ f, l: l - JAMB, q: q + JAMB, w: w - JAMB * 2, mid, Y: 3, hue, tone, r }, h); if (dark) { if (i % 2) b.lamp({ x: mid, y: 3, z: -1.4, color: Neon.sodium, intensity: 0.5, radius: 7 }); } else if (full || i % 2 === 0 || w > 9) b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(hue, 0xffc890, 0.5), intensity: full ? 0.6 : 0.75, radius: full ? 8 : 9.5 });
+        const u: Unit = { f, l: l - JAMB, q: q + JAMB, w: w - JAMB * 2, mid, Y: 3, hue, tone, r }; this.unit(u, h); if (!dark && f.look !== 'carwash') b.pane(u.l, u.q, u.Y - 0.05, PICTURE[kinOf(f.look)] ?? 3, hue); if (dark) { if (i % 2) b.lamp({ x: mid, y: 3, z: -1.4, color: Neon.sodium, intensity: 0.5, radius: 7 }); } else if (full || i % 2 === 0 || w > 9) b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(hue, 0xffc890, 0.5), intensity: full ? 0.6 : 0.75, radius: full ? 8 : 9.5 });
         if (full) b.box(l, 0, -0.1, 0.5, h, 0.34, tone, { aoBase: 0.4, skipBack: true, skipTop: true });
         if (o.signs !== false && !dark && r.chance(full ? 0.3 : 0.13)) this.blade(f, l, r); l = q;
       });

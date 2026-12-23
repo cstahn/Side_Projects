@@ -19,6 +19,7 @@ import type { ActorId, PropDef, Q4, V3, Vehicle } from '../core/types';
 import { clamp, quatFromHeading, rotate, v3 } from '../core/math';
 import { PROPS, type PropInfo, type PropShape } from './propdefs';
 import { worth } from './builder';
+import type { ShopGlass } from './shopglass';
 
 export const RIGID = 60, LIGHT = 96;
 const CELL = 8, VCELL = 72, REACH = 2.5, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 110 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
@@ -127,6 +128,7 @@ export class Props implements IProps {
   readonly defs: Record<string, PropDef> = PROPS;
   readonly stats = { rigid: 0, light: 0, sweepMs: 0, drawn: 0 };
   smashed = 0;
+  /** The shop windows (shopglass.ts): blasts, restarts and what was broken before a race go for them too. */ glass: ShopGlass | null = null; private both: number[] = [];
   private kinds: Kind[] = []; private kindOf = new Map<string, number>(); private pieces = new Map<string, Piece>();
   // placed props, one entry per index
   private n = 0; private type = new Uint8Array(256); private state = new Uint8Array(256); private pos = new Float32Array(1024); /* x y z heading */ private size = new Float32Array(256); private tint = new Float32Array(768); private mats = new Float32Array(4096);
@@ -279,7 +281,7 @@ export class Props implements IProps {
         if (k.def.effect === 'explode' || this.fresh > 26) this.queue(Job.Break, .05 + d * .022 + this.g.rng.next() * .05, i, 0, 0, 0, vx, vy, vz, eff, by); else { set3(P, vx, vy, vz); this.fell(i, P, eff, by, false); }
       }
     }
-    return hits;
+    return hits + (this.glass?.blast(pos, r, power, by) ?? 0);
   }
   private queue(job: Job, t: number, i: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, k: number, by: ActorId): void {
     let s: Later | null = null; for (const l of this.later) { if (!l.on) { s = s ?? l; } else if (job === Job.Break && l.job === job && l.i === i) return; } if (!s) return;
@@ -533,13 +535,13 @@ export class Props implements IProps {
 
   // ================================================================== start again
   restore(): void {
-    for (const i of this.gone) { this.state[i] = STAND; this.cols[i].setEnabled(true); this.show(i); } if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0;
+    for (const i of this.gone) { this.state[i] = STAND; this.cols[i].setEnabled(true); this.show(i); } if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0; this.glass?.restore();
     for (const r of this.rigid) this.retire(r); for (const l of this.light) l.on = false; for (const l of this.later) l.on = false; for (const j of this.jets) j.on = false; this.fresh = 0; this.windT = 1;
   }
-  reset(): void { if (this.gone.length || this.smashed) this.restore(); this.clock = 0; }
-  /** What is broken right now. */ get broken(): readonly number[] { return this.gone; }
+  reset(): void { if (this.gone.length || this.smashed || this.glass?.gone.length) this.restore(); this.clock = 0; }
+  /** What is broken right now: props, and shop windows as negative numbers. */ get broken(): readonly number[] { const w = this.glass?.gone; if (!w?.length) return this.gone; if (this.both.length !== this.gone.length + w.length) this.both = [...this.gone, ...w]; return this.both; }
   /** Free roam goes on after a race: these were broken before, and lie nowhere any more. No noise, no points. */
-  clear(list: readonly number[]): void { for (const i of list) { if (i < 0 || i >= this.n || this.state[i] !== STAND) continue; this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.hide(i); (this.g.gfx as any)?.lampsOff?.(i); } this.dirty = true; }
+  clear(list: readonly number[]): void { for (const i of list) { if (i < 0) this.glass?.clear(i); if (i < 0 || i >= this.n || this.state[i] !== STAND) continue; this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.hide(i); (this.g.gfx as any)?.lampsOff?.(i); } this.dirty = true; }
   /** For tests and the debug API. */
   isStanding(i: number): boolean { return this.state[i] === STAND; }
   get loose(): readonly { on: boolean; p: V3; vel: V3; kind: number; age: number; by: ActorId; mass: number }[] { return this.rigid; }
