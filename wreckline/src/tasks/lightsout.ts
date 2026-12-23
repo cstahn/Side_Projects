@@ -3,6 +3,7 @@ import { Tint } from './gear';
 import { Job, type Finish } from './job';
 import { Route } from './road';
 
+/** From here on street lamps are plainly lit (Sky.lamps): from sunset to sunrise, in a storm and in fog. */ const LAMPS_ON = 0.5;
 const LIT = /lamp|light|neon|vending|phonebox|kiosk|shelter|shop_window/i;
 interface Lamp { x: number; y: number; z: number; prop?: number; off?: boolean }
 /** LIGHTS OUT: the city is condemned, the electricity bill is not. Knock out the street, lamp by lamp, until the whole grid gives up. */
@@ -11,6 +12,8 @@ export class LightsOut extends Job {
   private r = new Route(); private n = 0; private look = 0; private marks: V3[] = [0, 1, 2].map(() => ({ x: 0, y: 0, z: 0 })); private shown = 0; private at: V3 = { x: 0, y: 0, z: 0 };
   private get lamps(): readonly Lamp[] { return ((this.g.gfx as any)?.lamps ?? []) as Lamp[]; }
 
+  /** By day the lamps are off and there is nothing to knock out: the job is not on offer then. */
+  override get closed(): boolean { return ((this.g.sky as { lamps?: number } | undefined)?.lamps ?? 1) < LAMPS_ON; }
   plan(force: boolean): boolean {
     const w = this.k.way(); if (!this.r.build(this.g, this.me.pos, w.x, w.z, 420, 'calm')) return false; const need = this.need(this.k.skill(this.id)); let have = 0;
     for (const l of this.lamps) { if (l.prop === undefined || l.off || this.near(l) > 420) continue; const d = this.r.project(this.g, l, this.near(l)); if (d > 25 && this.r.off(this.g, l, d) < 26) have++; }
