@@ -97,7 +97,7 @@ export function candyWays(): RoadGraphDef {
     nodes: [id('cwA', -198, 620), id('cwB', -88, 621), id('cwC', -56, 621), id('cwD', 42, 621), id('cwE', 78, 621), id('cwF', 272, 594), id('cwG', 297, 594), id('cwH', 493, 620), id('cwI', 139, 562), id('cwJ', 139, 654), id('cwK', 268, 596.5), id('cwL', 256, 771), id('cwM', 264, 771), id('cwN', 12, 944, DECK), id('cwO', -236, 746), id('cwP', 146, 768), id('cwV', 127, 768), id('cwW', -14, 768), id('cwX', -24, 768), id('cwY', -229, 746), id('cwZ', 272, 771), id('cw1', 436, 768), id('cw2', 142, 768), id('cw3', -25, 768), id('cwR', 125.5, 676), id('cwS', 131, 744), id('cwT', 634, 716, 4.3), id('cwU', 440, 768)],
     roads: [
       way('cthread1', 'The Thread', ['cwA', P(-150, 619), 'cwB'], 18), way('cthread2', 'The Thread', ['cwC', 'cwD'], 18), way('cthread3', 'The Thread', ['cwE', P(130, 612), P(170, 597), P(200, 594), 'cwF'], 18), way('cthread4', 'The Thread', ['cwG', P(340, 598), P(370, 618), P(430, 624), 'cwH'], 18),
-      way('cneedle', 'Needle Alley', ['cwI', 'cwJ'], 20), way('chall', 'Dodge This', ['cwR', P(126, 694), P(131, 712), 'cwS'], 14),
+      way('cneedle', 'Needle Alley', ['cwI', P(139, 590), P(139, 648), 'cwJ'], 20), way('chall', 'Dodge This', ['cwR', P(126, 694), P(131, 712), 'cwS'], 14),
       way('cdrain', 'Storm Drain', ['cwK', P(236, 594), P(219, 596), P(214, 606, 6.1), P(214, 630, 3.1), P(214, 652, 0.4), P(214, 700, 0.35), P(214, 762, 0.35), P(214, 784, 1), sand(221, 799), sand(238, 806), lido(252, 801), lido(255, 779), 'cwL'], 20),
       way('cplank', 'The Long Plank', ['cwN', ...PLANK.slice(1).map((p) => P(p.x, p.z, p.y)), sand(-218, 818), sand(-229, 809), slip(-233, 803), slip(-234, 779), P(-235, 770), 'cwO'], 24),
       way('crun', 'Beach Run', ['cwM', lido(263, 779), lido(259, 801), sand(250, 810), sand(228, 814), sand(192, 829), sand(150, 827), sand(146, 813), up(146, 796), up(146, 780), 'cwP'], 24),
@@ -105,7 +105,7 @@ export function candyWays(): RoadGraphDef {
       way('ctide', 'Low Tide', ['cw2', up(142, 780), up(141, 797), sand(130, 820), sand(112, 845), sand(60, 845), sand(10, 845), sand(-12, 820), up(-24, 797), up(-25, 780), 'cw3'], 20),
       way('cwest', 'West Sands', ['cwX', up(-24, 780), up(-26, 796), sand(-36, 812), sand(-56, 819), sand(-120, 821), sand(-186, 820), sand(-214, 815), sand(-226, 809), slip(-230, 803), slip(-231, 779), P(-231, 770), 'cwY'], 22),
       way('ctowels', 'Towel Mile', ['cwZ', lido(272, 779), lido(276, 801), sand(286, 811), sand(310, 818), sand(380, 818), sand(420, 815), sand(434, 809), east(437, 803), east(437, 779), 'cw1'], 22),
-      way('ckeeper', 'Keeper Track', ['cwT', P(656, 742, 3.7), P(676, 770, 3.4), P(694, 791, 3.5), P(684, 799, 2.8), sand(664, 801, 0.4), sand(644, 805), sand(622, 808), sand(596, 807), sand(530, 817), sand(476, 811), sand(460, 808.5), sand(447, 808.5), east(441, 803), east(440, 779), 'cwU'], 20),
+      way('ckeeper', 'Keeper Track', ['cwT', P(656, 742, 3.7), P(676, 770, 3.4), P(694, 791, 3.5), P(684, 799, 2.8), P(676, 801, 2.19), P(664, 801, 1.65), P(653, 803, 1.16), P(640, 806, 0.57), P(622, 808, 0.4), P(605, 808, 0.2), sand(596, 807), sand(530, 817), sand(476, 811), sand(460, 808.5), sand(447, 808.5), east(441, 803), east(440, 779), 'cwU'], 20),
     ],
   };
 }

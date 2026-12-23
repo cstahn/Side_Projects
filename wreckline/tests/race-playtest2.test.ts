@@ -84,7 +84,7 @@ test('RA11 the offer to race a rival stands for three seconds after they pull aw
 }, SLOW);
 
 test('RA12 a wreck in free roam: back in the same street, facing the same way', async () => {
-  const r = await rig(3), away: number[] = [], turn: number[] = []; quiet(r); r.g.tasks.enabled = false; r.bot('racer'); r.g.traffic.density = 0; r.secs(6); for (let i = 0; i < 8; i++) { r.until(() => P(r).speed > 18 && P(r).grounded === 4 && !P(r).drifting, 20); r.secs(1.6); if (P(r).wrecked) continue; const at = { ...P(r).pos }, h = headingOf(P(r).vel.x, P(r).vel.z); r.g.vehicles.wreck(P(r), 0, 'wall', 2); expect(r.until(() => !P(r).wrecked, 6)).toBe(true); away.push(far(at, P(r).pos)); turn.push(Math.abs(wrapPi(look(r) - h)) * 57.3); r.secs(4); }
+  const r = await rig(3), away: number[] = [], turn: number[] = []; quiet(r); r.g.tasks.enabled = false; r.bot('racer'); r.g.traffic.density = 0; r.secs(6); for (let i = 0; i < 8; i++) { r.until(() => P(r).speed > 18 && P(r).grounded === 4 && !P(r).drifting, 20); r.secs(0.35); const h = headingOf(P(r).vel.x, P(r).vel.z); /* it goes back a good second, also round a corner */ r.secs(1.25); if (P(r).wrecked) continue; const at = { ...P(r).pos }; r.g.vehicles.wreck(P(r), 0, 'wall', 2); expect(r.until(() => !P(r).wrecked, 6)).toBe(true); away.push(far(at, P(r).pos)); turn.push(Math.abs(wrapPi(look(r) - h)) * 57.3); r.secs(4); }
   console.log(`RA12 metres from the wreck ${away.map((x) => x.toFixed(0)).join(' ')}, degrees turned ${turn.map((x) => x.toFixed(0)).join(' ')}`); expect(away.length).toBeGreaterThan(4); expect(Math.max(...away)).toBeLessThan(75); expect(turn.filter((x) => x < 50).length).toBeGreaterThanOrEqual(turn.length - 1);
 }, SLOW);
 

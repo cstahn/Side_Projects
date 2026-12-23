@@ -48,7 +48,7 @@ export class Garage implements Screen {
     const { sh } = this, g = sh.g, d = g.save.d, def = g.vehicles.defs[id]; if (id === this.see) return; const first = !this.see; this.see = id;
     if (!first || g.vehicles.player.def.id !== id) this.mount(id);
     const own = this.own, c = this.card_; if (own && d.car !== id) selectCar(g.save, id);
-    this.name.set(def?.name ?? c?.name ?? id.toUpperCase()); this.blurb.set(def?.blurb || c?.blurb || ''); this.root.classList.toggle('shut', !own); this.cta.set(own ? 'DRIVE' : 'LOCKED'); this.go.classList.toggle('dim', !own);
+    this.name.set(def?.name ?? c?.name ?? id.toUpperCase()); this.blurb.set(def?.blurb || c?.blurb || ''); this.root.classList.toggle('shut', !own); this.cta.set(own ? 'DRIVE' : 'LOCKED'); this.go.querySelector('.ic')?.replaceWith(icon(own ? 'play' : 'lock')); this.go.classList.toggle('dim', !own);
     this.talent.classList.toggle('off', !c?.talent); if (c?.talent) { this.talN.set(c.talent.name); this.talL.set(c.talent.line); } this.bestE.classList.toggle('off', !c?.best); this.best.set((c?.best ?? '').toUpperCase());
     (this.tabs.querySelector('[data-id=goals]') as HTMLElement).classList.toggle('off', !c?.goals.length); if (this.tab_ === 'goals' && !c?.goals.length) this.setTab('a');
     this.stats(); this.rows(); this.fill(); if (!first) this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'nearest' }); anim(this.card, [{ transform: 'translateY(18px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);

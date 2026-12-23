@@ -37,21 +37,28 @@ const PARTS: Record<string, readonly Piece[]> = {
 };
 const partsOf = (ch: string): readonly Piece[] => PARTS[ch] ?? (CUT[ch] ? [[ch, 0, 1, 0, 1, 0, 1, 0, 1]] : []);
 /** Width of a cut letter per metre of height. */ const wide = (ch: string): number => { const [k, a, b] = CUT[ch]; return (b - a) / BOARD[k].h; };
-const letterW = (ch: string): number => (ch === ' ' ? 0.2 : partsOf(ch).reduce((m, p) => Math.max(m, p[6] * wide(p[0])), 0) + 0.05);
+const widths = new Map<string, number>([[' ', 0.2]]), letterW = (ch: string): number => { let w = widths.get(ch); if (w === undefined) widths.set(ch, (w = partsOf(ch).reduce((m, p) => Math.max(m, p[6] * wide(p[0])), 0) + 0.05)); return w; };
 export const textW = (t: string): number => [...t].reduce((s, c) => s + letterW(c), 0) - 0.05;
 const paint = new Map<number, Mat>(), LEAN = 0.13;
+/** Everything about a part that does not depend on where it goes: board, corners in the picture (lower left, lower right, upper right, upper left), and its place in heights of the letter. */
+interface Cut { k: 0 | 1 | 2; uv: number[]; x0: number; x1: number; y0: number; y1: number }
+const cuts = new Map<string, Cut[]>();
+function cutsOf(ch: string): Cut[] {
+  let c = cuts.get(ch); if (c) return c; const grow = 0.012; c = partsOf(ch).map(([from, a, e, lo, hi, x0, x1, y0, y1]) => {
+    const [k, u0, u1] = CUT[from], B = BOARD[k], W = u1 - u0, g = grow / B.h, q = W / B.h, s = a < e ? grow : -grow, U = (fx: number, fy: number, d: number): number => (u0 + fx * W + d + B.lean * fy * B.h) / Shops.w, V = (fy: number): number => (B.y + fy * B.h) / Shops.h;
+    return { k, uv: [U(a, lo, -s), V(lo), U(e, lo, s), V(lo), U(e, hi, s), V(hi), U(a, hi, -s), V(hi)], x0: x0 * q - g, x1: x1 * q + g, y0, y1 };
+  }); cuts.set(ch, c); return c;
+}
 /** A painted word with the colour of the board around it. x = middle, y = foot. `up`: letters above each other, for signs that stick out. */
 export function word(b: WorldBuilder, text: string, x: number, y: number, z: number, h: number, hue: number, up = false): void {
-  const s = b['sink']('world'), grow = 0.012; let px = -(up ? 0 : textW(text) * h) / 2; // px runs to the viewer's right, which is -X
-  [...text].forEach((ch, i) => {
-    const w = letterW(ch) * h, foot = up ? y - i * h * 1.13 : y, left = up ? -(w - 0.05 * h) / 2 : px; px += w;
-    for (const [from, a, e, c, d, x0, x1, y0, y1] of partsOf(ch)) {
-      const [k, u0, u1] = CUT[from], B = BOARD[k], W = u1 - u0, key = hue * 4 + k; let m = paint.get(key); if (!m) paint.set(key, (m = Shops.mat(B.i, 0x4a4660, lin(hue, B.k))));
-      const uv = (fx: number, fy: number): [number, number] => { const v = fy * B.h; return [(u0 + fx * W + ((fx === a) === (a < e) ? -grow : grow) + B.lean * v) / Shops.w, (B.y + v) / Shops.h]; }, q = wide(from) * h, g = (grow / W) * q, X0 = left + x0 * q - g, X1 = left + x1 * q + g, Y0 = foot + y0 * h, Y1 = foot + y1 * h;
-      const T = [uv(a, c), uv(e, c), uv(e, d), uv(a, d)], P = [[X0, Y0], [X1, Y0], [X1, Y1], [X0, Y1]]; let n = 0;
-      P.forEach(([vx, vy], j) => { const o = b.vert(s, x - vx - LEAN * (vy - foot), vy, z, 0, 0, -1, T[j][0], T[j][1], m!, 1); if (!j) n = o; }); b.tri(s, n, n + 1, n + 2); b.tri(s, n, n + 2, n + 3);
+  const s = b['sink']('world'); let px = -(up ? 0 : textW(text) * h) / 2; // px runs to the viewer's right, which is -X
+  for (let i = 0; i < text.length; i++) {
+    const w = letterW(text[i]) * h, foot = up ? y - i * h * 1.13 : y, left = x - (up ? -(w - 0.05 * h) / 2 : px); px += w;
+    for (const c of cutsOf(text[i])) {
+      const key = hue * 4 + c.k, l = left - c.x0 * h, q = left - c.x1 * h, lo = c.y0 * h, hi = c.y1 * h, t = c.uv; let m = paint.get(key); if (!m) paint.set(key, (m = Shops.mat(BOARD[c.k].i, 0x4a4660, lin(hue, BOARD[c.k].k))));
+      const n = b.vert(s, l - LEAN * lo, foot + lo, z, 0, 0, -1, t[0], t[1], m, 1); b.vert(s, q - LEAN * lo, foot + lo, z, 0, 0, -1, t[2], t[3], m, 1); b.vert(s, q - LEAN * hi, foot + hi, z, 0, 0, -1, t[4], t[5], m, 1); b.vert(s, l - LEAN * hi, foot + hi, z, 0, 0, -1, t[6], t[7], m, 1); b.tri(s, n, n + 1, n + 2); b.tri(s, n, n + 2, n + 3);
     }
-  });
+  }
 }
 const adv = (ch: string): number => (ch === ' ' ? 3 : ch === 'I' || ch === '1' ? 2.2 : 5.4);
 export const strokeW = (t: string, h: number): number => (([...t].reduce((s, c) => s + adv(c), 0) - 1.4) * h) / 6;
@@ -204,10 +211,10 @@ export class Shopfronts {
   private corner(x: number, z: number): boolean { return own().g.junctions.some((j) => j.kind === 'junction' && Math.hypot(j.pos.x - x, j.pos.z - z) < j.radius + 16); }
   /** The front that is furthest from its last twin. Never one this block already has, and never the same window as its neighbours. */
   private deal(x: number, z: number, block: string, w: number, dark: boolean, r: Rng): Front {
-    const near: string[] = [], kin: string[] = []; for (const p of this.placed) { const e = Math.hypot(p.x - x, p.z - z); if (e > 48) continue; if (e < 17) near.push(p.look); if (e < (kinOf(p.look) === 'car' ? 48 : 13)) kin.push(kinOf(p.look)); }
+    const near: string[] = [], kin: string[] = []; for (const p of this.placed) { const u = p.x - x, v = p.z - z, e = u * u + v * v; if (e > 2304) continue; if (e < 289) near.push(p.look); const k = kinOf(p.look); if (e < 169 || k === 'car') kin.push(k); }
     const T = this.taken.get(block) ?? new Set<string>(); this.taken.set(block, T); let best = FRONTS[0], score = -1e9; const big = w > 9.4, corner = big && this.corner(x, z);
     for (const f of FRONTS) {
-      if (!!f.dark !== dark || !!f.wide !== big) continue; let d = 260; for (const p of this.byName.get(f.name) ?? []) d = Math.min(d, Math.hypot(p.x - x, p.z - z));
+      if (!!f.dark !== dark || !!f.wide !== big) continue; let d = 67600; const l = this.byName.get(f.name); if (l) for (const p of l) { const u = p.x - x, v = p.z - z, e = u * u + v * v; if (e < d) d = e; } d = Math.sqrt(d);
       const s = d + r.next() * 45 - (d < 130 ? 300 : 0) - (T.has(f.name) ? 1e6 : 0) - (near.includes(f.look) ? 400 : 0) - (kin.includes(kinOf(f.look)) ? 130 : 0) + (big && (f.look === 'arcade') === corner ? 170 : 0); if (s > score) { score = s; best = f; }
     }
     T.add(best.name); const l = this.byName.get(best.name); if (l) l.push({ x, z }); else this.byName.set(best.name, [{ x, z }]); this.placed.push({ name: best.name, look: best.look, x, z, block }); return best;
