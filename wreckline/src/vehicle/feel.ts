@@ -61,7 +61,7 @@ export const FEEL = {
     ...PLAIN, name: 'rush', car: { accel: 1.15, boostAccel: 1.3, armour: 1.4, airControl: 1.4, brake: 1.05, driftGrip: 1.15, shunt: 2.2 },
     snap: 1.4, scrub: 0.7, kick: 1.6, lean: 1.1, float: 0.75, steady: 3, glide: 9, shock: 0.55, lift: 1.2, spin: 1.15, gravity: 0.92, bounce: 1.2,
   },
-  /** Race: glued down, flat, quick out of corners, drifts that pay. A knock costs a moment, not the race. */
+  /** Race: glued down, quick out of corners, drifts that pay. A knock costs a moment, not the race. */
   race: {
     ...PLAIN, name: 'race', car: { topSpeed: 1.05, boostSpeed: 1.04, accel: 1.18, boostAccel: 1.1, brake: 1.15, grip: 1.22, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.15, armour: 1.3, shunt: 1.4 },
     rival: { topSpeed: 0.985, accel: 0.95, boostAccel: 0.97, grip: 0.94, driftGrip: 0.94 },
