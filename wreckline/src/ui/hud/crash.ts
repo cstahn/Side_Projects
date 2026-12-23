@@ -15,6 +15,10 @@ export const MEDAL = ['NO MEDAL', 'BRONZE', 'SILVER', 'GOLD'] as const;
 const KIND: Record<string, string> = { pods: 'car', heavy: 'bus', setpiece: 'diamond', props: 'hidden', glass: 'glassy', explosive: 'burst' };
 /** Lines that fit on the receipt. */ const PAPER = 8;
 const money = (n: number) => '$' + commas(n);
+/** The place of the call-outs under the bill, in rem: nothing else is written there while one is up. */ const BAND = { top: 112, low: 172 };
+/** Which call-out wins when two bangs come together. */
+const RANK: [RegExp, number][] = [[/^(\$|KABOOM|GOLD|ALL TO PLAN)/, 5], [/^SILVER/, 4], [/^(BILL|\+)/, 1], [/^/, 3]];
+interface Call { a: string; b: string; tone: string; rank: number }
 
 /** A label with a line to the thing it talks about. The box keeps its side; only transforms move. */
 class Label {
@@ -42,7 +46,8 @@ export class CrashHud {
   private plan = el('div', 'cr-plan'); private steps: Step[] = []; private medals: { t: Txt; on: Flag }[][] = [];
   private num = el('div', 'cr-num'); private bill = el('div', 'cr-bill'); private till = new Till('cr-till'); private mult: Txt; private multB = el('b', 'cr-mult'); private track: Bar; private ticks: HTMLElement[] = []; private tickOn: Flag[] = []; private quiet: Bar; private quietOn: Flag; private bestOn = new Flag(this.bill, 'best'); private nextT: Txt; private shown = 0; private lastMult = 1; private lastMedal = 0; private scale = 0;
   private deto = el('div', 'cr-deto'); private detoN: Txt; private detoT: Txt; private detoOn: Flag; private detoBar: Bar; private detoK = el('kbd');
-  /** Points at the player's own wreck: from far up, in smoke and fire. */ private me = el('div', 'cr-me', el('b', '', 'YOU'), el('i')); private meOn: Flag; private meAt = ''; private fin: HTMLButtonElement; private finOn: Flag; private finK = el('kbd'); private jump = 0; private lastOn = new Flag(this.root, 'last');
+  /** The crash has call-outs of its own: they come with their bang or not at all. */ private call = el('div', 'callout cr-call'); private cA: Txt; private cB: Txt; private callT = 9; private callRank = 0; private callFor = 0; private callW = 0; private next_: (Call & { t: number }) | null = null;
+  /** Points at the player's own wreck: from far up, in smoke and fire. */ private me = el('div', 'cr-me', el('b', '', 'YOU'), el('i')); private meOn: Flag; private meAt = ''; private meLow = new Flag(this.me, 'low'); private restOn = false; private fin: HTMLButtonElement; private finOn: Flag; private finK = el('kbd'); private jump = 0; private lastOn = new Flag(this.root, 'last');
   private sheet = el('div', 'sheet'); private paper = el('div', 'paper'); private pLines = el('div', 'paper-l'); private pSite: Txt; private pTotal = new Till('paper-n'); private printed = 0; private stamp = el('div', 'stamp'); private stampT: Txt; private stampOn: Flag; private bestT: Txt; private bestF: Flag; private tipE = el('div', 'cr-tip'); private tipT: Txt; private total = 0; private retry: HTMLButtonElement; private drive: HTMLButtonElement; private retryK = el('kbd'); private lastPhase = ''; private medalSaid = -1;
   /** Safe-area insets left and right. */ left = 0; right = 0;
   /** The phase that is on screen, '' when no crash run is going. */ phase = '';
@@ -62,8 +67,8 @@ export class CrashHud {
     this.end.append(el('div', 'cr-scrim'), el('div', 'cr-side', this.medalRow('tall'), this.tipE), this.sheet, el('div', 'cr-btns', this.newsE, this.next, el('div', 'cr-b2', btn({ cls: 'btn nav', label: 'MENU', icon: icon('home'), act: () => { sound('back'); this.onMenu(); } }), this.drive), this.retry));
     this.tap.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press('confirm'); });
     this.go.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sound('go'); press('confirm'); punch(this.go, 0.92, 160); });
-    this.meOn = new Flag(this.me, 'on'); this.fin = btn({ cls: 'cr-fin', label: 'FINISH', aria: 'Finish and see the bill', act: () => {} }, icon('check'), this.finK); this.finOn = new Flag(this.fin, 'on'); this.fin.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sound('tap'); press('bank'); });
-    this.root.append(this.marks, this.aim.root, this.me, this.tap, this.name, this.go, this.plan, this.bill, this.deto, this.fin, this.skip, this.end); this.marks.append(...this.labels.map((l) => l.root));
+    { const a = el('b'), b = el('span'); this.call.append(a, b); this.cA = new Txt(a); this.cB = new Txt(b); } this.meOn = new Flag(this.me, 'on'); this.fin = btn({ cls: 'cr-fin', label: 'FINISH', aria: 'Finish and see the bill', act: () => {} }, icon('check'), this.finK); this.finOn = new Flag(this.fin, 'on'); this.fin.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); sound('tap'); press('bank'); });
+    this.root.append(this.marks, this.aim.root, this.me, this.tap, this.name, this.go, this.plan, this.bill, this.call, this.deto, this.fin, this.skip, this.end); this.marks.append(...this.labels.map((l) => l.root));
   }
   /** Something was won with this crash: a vehicle (a tap shows it in the garage) or a goal. It waits for the receipt. */
   news(small: string, big: string, line: string, open?: () => void): void {
@@ -79,10 +84,21 @@ export class CrashHud {
   /** Set by the interface. */ onMenu: () => void = () => {}; onNext: (event: string) => void = () => {}; private next: HTMLButtonElement; private nextTo = '';
   /** Menus are off while driving, but the receipt has buttons that arrow keys and the pad must reach. */
   get nav(): HTMLElement | null { return this.phase === 'done' ? this.end : null; }
-  reset(): void { this.phase = this.lastPhase = ''; this.shown = 0; this.printed = 0; this.rest = null; this.pLines.replaceChildren(); this.medalSaid = -1; this.stampOn.set(false); this.aim.hide(); this.tipE.classList.remove('on'); this.newsE.replaceChildren(); }
+  /** A call-out during the crash: at once, in place of the one that is up. Two within a third of a second: the more important one stays, a medal waits for a quarter of a second at most, everything else is dropped. Returns the seconds it stays. */
+  say(a: string, b: string, tone: string): number {
+    const rank = RANK.find(([r]) => r.test(a.toUpperCase()))![1], c: Call = { a, b, tone, rank }; if (this.callT < Math.min(0.35, this.callFor) && rank < this.callRank) { if (rank > 3) this.next_ = { ...c, t: 0.25 }; return 0; } return this.show(c);
+  }
+  private show(c: Call): number {
+    this.next_ = null; this.callT = 0; this.callRank = c.rank; this.callFor = c.rank > 1 ? 1.15 : 0.8; this.call.className = 'callout cr-call on t-' + c.tone + (c.a.length > 16 ? ' long' : ''); this.cA.set(c.a.toUpperCase()); this.cB.set(c.b.toUpperCase()); this.callW = this.call.offsetWidth / 2 || 120; const T = 'translateX(-50%) ';
+    anim(this.call, [{ transform: T + 'scale(1.5)', opacity: 0.3 }, { transform: T + 'scale(.97)', opacity: 1, offset: 0.1 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.16 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.88 }, { transform: T, opacity: 0 }], this.callFor * 1000, 'ease-out', 'both'); return this.callFor;
+  }
+  private calls(dt: number): void { this.callT += dt; const n = this.next_; if (!n) return; if (this.callT >= 0.35) this.show(n); else if ((n.t -= dt) <= 0) this.next_ = null; }
+  /** The last look: nothing to steer any more, so stick and buttons leave the screen. */
+  private rest_(on: boolean): void { if (on === this.restOn) return; this.restOn = on; this.root.closest('#ui')?.classList.toggle('cr-rest', on); }
+  reset(): void { this.next_ = null; this.callT = 9; this.phase = this.lastPhase = ''; this.shown = 0; this.printed = 0; this.rest = null; this.pLines.replaceChildren(); this.medalSaid = -1; this.stampOn.set(false); this.aim.hide(); this.tipE.classList.remove('on'); this.newsE.replaceChildren(); }
 
   update(dt: number, W: number, H: number, u: number): void {
-    const C = this.g.modes.view.crash; if (!C) { this.phase = ''; return; } this.phase = C.phase; const p = C.phase;
+    const C = this.g.modes.view.crash; this.rest_(C?.phase === 'crash' && !!C.last); if (!C) { this.phase = ''; return; } this.phase = C.phase; const p = C.phase; this.calls(dt);
     if (p !== this.lastPhase) this.enter(C, this.lastPhase);
     if (p === 'cruise') return;
     if (p === 'guide') for (let i = 0; i < 4; i++) { const l = C.labels[i]; if (l) this.labels[i].place(this.g, l, W, H, u, i, this.labels, this.left + 236 * u); else this.labels[i].hide(); }
@@ -98,9 +114,10 @@ export class CrashHud {
     if (p === 'launch' || (p === 'crash' && was !== 'launch')) { this.newsE.replaceChildren(); this.shown = 0; this.till.set(0); this.lastMult = 1; this.lastMedal = 0; this.scale = Math.max(1, C.medals[2]) * 1.12; this.ticks.forEach((t, i) => { t.style.left = `${(C.medals[i] / this.scale) * 100}%`; this.tickOn[i].set(false); }); }
     if (p === 'bill' || (p === 'done' && was !== 'bill')) { this.printed = 0; this.total = this.shown2 = 0; this.rest = null; this.pLines.replaceChildren(); this.pSite.set((s?.name ?? '').toUpperCase()); this.pTotal.set((this.shown2 = 0)); this.stampOn.set(false); this.medalSaid = -1; this.tipE.classList.remove('on'); this.bestT.set(''); this.bestF.set(false); anim(this.sheet, [{ transform: 'translateY(-70%) rotate(-2deg)', opacity: 0 }, { transform: 'rotate(-2deg)', opacity: 1 }], 320); }
   }
-  /** The arrow over the wreck. It steps aside when the wreck is large enough to be seen, and while the picture shows something elsewhere. */
+  /** The arrow over the wreck, from the moment the picture has stepped back a little. Where a call-out or the words of the target are in the way it points from below. */
   private find(W: number, H: number, u: number): void {
-    project(this.g, this.g.vehicles.player.pos, W, H, 1.9); const x = Math.min(W - 40 * u, Math.max(40 * u, scr.x)), y = Math.min(H * 0.86, Math.max(140 * u, scr.y)); this.meOn.set(!scr.behind && scr.depth > 13 && scr.x > -20 && scr.x < W + 20 && scr.y > -20 && scr.y < H + 20 && !this.g.modes.view.crash!.last); const k = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (k !== this.meAt) { this.meAt = k; this.me.style.transform = k; }
+    project(this.g, this.g.vehicles.player.pos, W, H, 1.9); const x = Math.min(W - 40 * u, Math.max(40 * u, scr.x)), top = scr.y, over = (y0: number, y1: number): boolean => { const K = this.aim.keep; return (y0 < BAND.top * u && Math.abs(x - W / 2) < 200 * u) || (this.callT < this.callFor && y0 < BAND.low * u && y1 > BAND.top * u && Math.abs(x - W / 2) < this.callW + 24 * u) || (K.on && Math.abs(x - K.x) < K.w + 22 * u && y1 > K.y - K.h - 2 && y0 < K.y + K.h + 2); };
+    const visible = !scr.behind && scr.depth > 9 && scr.x > -20 && scr.x < W + 20 && scr.y > -20 && scr.y < H + 20, k0 = scr.depth; project(this.g, this.g.vehicles.player.pos, W, H, -0.6); const foot = scr.y + 6 * u, low = over(top - 40 * u, top - 2 * u) && !over(foot, foot + 40 * u) && k0 > 9, y = low ? Math.max(BAND.top * u, foot) : Math.min(H * 0.86, Math.max((this.callT < this.callFor ? BAND.low + 40 : BAND.top + 40) * u, top)); this.meLow.set(low); this.meOn.set(visible && !this.g.modes.view.crash!.last); const k = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (k !== this.meAt) { this.meAt = k; this.me.style.transform = k; }
   }
   private planSync(C: CrashView): void { for (let i = 0; i < 4; i++) { const s = this.steps[i], q = C.plan[i]; s.on.set(!!q); if (!q) continue; if (!q.done || s.name !== q.text) s.b.set(`+$${short(q.bonus)} +x${lastOpen(C.plan) === i ? 2 : 1}`); s.name = q.text; s.t.set(q.text); s.now.set(q.now && !q.done); if (s.done.set(q.done) && q.done) punch(s.root, 1.12, 300); } }
   private run(C: CrashView, dt: number): void {
