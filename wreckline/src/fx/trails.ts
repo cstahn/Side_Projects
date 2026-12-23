@@ -26,7 +26,7 @@ export class Trails {
   put(key: number, x: number, y: number, z: number, drop: number, k: number, r: number, g: number, b: number): void {
     let q: Ribbon | null = null, old = this.list[0]; for (const e of this.list) { if (e.key === key) { q = e; break; } if (e.seen < old.seen) old = e; }
     if (!q) { if (k < .03) return; q = old; q.key = key; q.n = 0; } if (this.now - q.seen > .12) q.n = 0; q.seen = this.now; q.r = r; q.g = g; q.b = b;
-    const o = q.head * F, p = q.p; if (q.n > 1) { const l = ((q.head + N - 1) % N) * F, d2 = (x - p[l]) ** 2 + (y - p[l + 1]) ** 2 + (z - p[l + 2]) ** 2; if (d2 > 64) q.n = 0; else if (d2 < STEP2) { p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = k; p[o + 4] = this.now; p[o + 5] = drop; return; } }
+    const o = q.head * F, p = q.p; if (q.n > 1) { const l = ((q.head + N - 1) % N) * F, soon = this.now - p[l + 4] < LIFE / (N - 3) /* at 120 pictures a second the places would not reach as far as the line lives */, d2 = (x - p[l]) ** 2 + (y - p[l + 1]) ** 2 + (z - p[l + 2]) ** 2; if (d2 > 64) q.n = 0; else if (d2 < STEP2 || soon) { p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = k; p[o + 4] = this.now; p[o + 5] = drop; return; } }
     q.head = (q.head + 1) % N; const w = q.head * F; p[w] = x; p[w + 1] = y; p[w + 2] = z; p[w + 3] = k; p[w + 4] = this.now; p[w + 5] = drop; q.n = Math.min(N, q.n + 1);
   }
   /** Before the cars report their lamps. */

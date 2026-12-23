@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import type { V3 } from '../core/types';
+import { smooth } from '../core/math';
 import { GLSL_BASE, LIT } from './shared';
 import { puffTexture } from './atlas';
 
@@ -80,10 +81,17 @@ const FRAG = /* glsl */`
     if(a<.002&&max(c.r,max(c.g,c.b))<.003) discard; gl_FragColor=vec4(max(c,0.),clamp(a,0.,1.));
   }`;
 
-const BUCKETS = 256;
+const BUCKETS = 256, ss = smooth;
+/** Crash Mode, in layers over the whole picture: how much smoke, how much burning gas, and how much of everything soft together with flashes and shock rings, is drawn at most. First goes what nobody
+ *  can see: puffs behind other puffs that already hide them (a coarse picture of GW x GH cells says which). Only what is still over the limit is thinned out: some puffs go, the others get denser
+ *  (`denser`). Smoke gives way first, but keeps half of its share; fire always keeps most of its puffs, also while it cools, so a blast stays as big as it is. */ export const RATION = { soft: 2, hot: 2.1, all: 3.4, least: .16, fire: .65 };
+const GW = 32, GH = 16;
+/** A flash or a ring that is weaker than this only costs. */ const FAINT = .045;
+/** Opacity of a puff that stands for 1/keep of them, two at most: in a thick cloud that is enough, and a lone puff over the street must not turn into a black ball. */ export const denser = (a: number, keep: number): number => (a <= 0 ? 0 : Math.max(a, Math.min(.94, 1 - Math.pow(1 - Math.min(.99, a), 1 / Math.max(.5, keep)))));
 /** Share of the player's clock that flashes keep in slow motion, and the part of a fireball's life in which it is white. */ export const QUICK = .75, WHITE = .22;
 export class Sprites {
   readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0; /** 0..1 how far that is over what a phone can take: then a part of the older smoke steps back. */ private crowd = 0;
+  /** Crash Mode: the camera stands 17 m from a burning wreck for ten seconds. Then smoke is rationed (RATION), and what drifts between the lens and the wreck steps aside. */ ration = false; /** Layers over the picture before anything is thinned out, clipped to the picture: smoke and cooling fire, burning gas. */ readonly want = { soft: 0, hot: 0 }; /** Shares that are drawn now. */ readonly keep = { soft: 1, hot: 1 };
   readonly px: Float32Array; readonly py: Float32Array; readonly pz: Float32Array; readonly vx: Float32Array; readonly vy: Float32Array; readonly vz: Float32Array;
   readonly ax: Float32Array; readonly ay: Float32Array; readonly az: Float32Array;
   private t: Float32Array; private max: Float32Array; private s0: Float32Array; private s1: Float32Array; private rot: Float32Array; private spin: Float32Array; private drag: Float32Array; private grav: Float32Array;
@@ -94,7 +102,7 @@ export class Sprites {
   constructor(readonly cap: number, private ground: (x: number, z: number) => number) {
     const f = (): Float32Array => new Float32Array(cap); this.px = f(); this.py = f(); this.pz = f(); this.vx = f(); this.vy = f(); this.vz = f(); this.ax = f(); this.ay = f(); this.az = f();
     this.t = f(); this.max = f(); this.s0 = f(); this.s1 = f(); this.rot = f(); this.spin = f(); this.drag = f(); this.grav = f(); this.cr = f(); this.cg = f(); this.cb = f(); this.ca = f(); this.heat = f(); this.seed = f(); this.floor = f(); this.len = f();
-    this.kind = new Uint8Array(cap); this.flag = new Uint8Array(cap); this.order = new Uint16Array(cap); this.key = new Uint8Array(cap);
+    this.kind = new Uint8Array(cap); this.front = f(); this.flag = new Uint8Array(cap); this.order = new Uint16Array(cap); this.key = new Uint8Array(cap);
     const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (n: string): THREE.InstancedBufferAttribute => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.iP = at('iP'); this.iC = at('iC'); this.iA = at('iA'); this.iM = at('iM'); this.all = [this.iP, this.iC, this.iA, this.iM]; g.instanceCount = 0;
@@ -137,27 +145,58 @@ export class Sprites {
     }
     this.live = live; this.top = top;
   }
+  /** Crash Mode: opacity of a puff after everything between the lens and the wreck has stepped aside. `shown` is what the vertex shader leaves of it (the same rules); on top of that big puffs that are
+   *  nearer than the wreck go, and what would only be a faint veil over the picture is not drawn at all. */
+  private aside(i: number, kind: number, s: number, u: number, a: number): number {
+    const c = this.view, dx = this.px[i] - c[0], dy = this.py[i] - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) return 0; const r = s / d, car = this.car.value;
+    let shown = kind === T.BALL ? ss(1.4, 4.2 + s * 1.5, d) * (1 - ss(.15, .33, r) * ss(.03, .13, u)) * (1 - ss(.7, 1.2, r)) : ss(1.6, 5 + s * 1.4, d) * (1 - ss(.45, .72, r)), stay = 1;
+    if (car.w > 0) {
+      const tx = car.x - c[0], ty = car.y - c[1], tz = car.z - c[2], cd = Math.max(.1, Math.hypot(tx, ty, tz)), along = (dx * tx + dy * ty + dz * tz) / cd, w = Math.min(1, car.w); stay = 1 - .85 * w * ss(.10, .25, u) * ss(.13, .30, r) * (1 - ss(cd - 4, cd - .5, along));
+      if (along > 0) shown *= 1 - .86 * w * (1 - ss(cd - .4, cd + 1.6, along)) * (1 - ss(1, 2.4 + s * .7, Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along)) * cd / Math.max(along, 1)));
+    }
+    const k = a * stay * ss(.012, .05, a * stay * shown); this.shown = k * shown; return k;
+  }
+  private shown = 0; private open = new Float32Array(GW * GH); private front: Float32Array;
+  /** Opacity by age, without everything the camera has a say in. */
+  private aged(k: number, u: number): number { const inv = 1 - u; return k === T.BALL ? Math.min(1, inv * 2.6) * Math.min(1, u * 30 + .5) : Math.min(1, u * 9) * inv * Math.sqrt(inv); }
+  /** Crash Mode, near to far: which puffs are hidden behind others (`front`, 0 = nobody sees it), how many layers the rest would paint, and what share of them may stay. Quickly down, slowly up again. */
+  private share(cam: THREE.PerspectiveCamera, m: number): void {
+    const e = cam.matrixWorld.elements, c = this.view, lens = 1 / Math.tan(cam.fov * Math.PI / 360), side = lens / cam.aspect, open = this.open; c[0] = e[12]; c[1] = e[13]; c[2] = e[14]; c[3] = -e[8]; c[4] = -e[9]; c[5] = -e[10]; open.fill(1); let soft = 0, hot = 0, rest = 0;
+    for (let j = m - 1; j >= 0; j--) {
+      const i = this.order[j], k = this.kind[i], gas = k === T.SMOKE || k === T.BALL || k === T.MIST; if (this.flag[i] || (!gas && k !== T.FLASH && k !== T.RING)) continue; const u = this.t[i] / this.max[i], inv = 1 - u, s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv); this.front[i] = 1; if (gas ? this.aside(i, k, s, u, this.ca[i] * this.aged(k, u)) < .004 : inv * inv * this.ca[i] < FAINT) continue;
+      const dx = this.px[i] - c[0], dy = this.py[i] - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) continue; const x = (dx * e[0] + dy * e[1] + dz * e[2]) / d * side, y = (dx * e[4] + dy * e[5] + dz * e[6]) / d * lens, w = s / d * side, l = s / d * lens;
+      let q = Math.max(0, Math.min(1, x + w) - Math.max(-1, x - w)) * Math.max(0, Math.min(1, y + l) - Math.max(-1, y - l)) / 4; if (!gas) { rest += q; continue; } if (q <= 0) continue;
+      // the cells it lies on: how open is the view to it, and how much does it close for those behind? Its rim and what age has eaten hide nothing.
+      const a = this.shown * (k === T.BALL ? .9 * (1 - ss(.35, 1, u)) : .75 * (1 - .7 * u * u)), gx = (x * .5 + .5) * GW, gy = (y * .5 + .5) * GH, rx = Math.max(.8, w * .5 * GW), ry = Math.max(.8, l * .5 * GH) /* never between the middles of four cells */, x0 = Math.max(0, Math.floor(gx - rx)), x1 = Math.min(GW - 1, Math.floor(gx + rx)), y0 = Math.max(0, Math.floor(gy - ry)), y1 = Math.min(GH - 1, Math.floor(gy + ry)); let see = 0, all = 0;
+      for (let v = y0; v <= y1; v++) for (let h = x0; h <= x1; h++) { const r = Math.hypot((h + .5 - gx) / rx, (v + .5 - gy) / ry); if (r > 1) continue; const f = 1 - r * .5; see += open[v * GW + h] * f; all += f; }
+      const vis = all > 0 ? ss(.05, .20, see / all) : 1; this.front[i] = vis; if (vis <= .01) continue; if (a * vis > .02 && w * GW > 1.4) for (let v = y0; v <= y1; v++) for (let h = x0; h <= x1; h++) { const r = Math.hypot((h + .5 - gx) / rx, (v + .5 - gy) / ry), f = r < .55 ? 1 : (.9 - r) / .35; if (f > 0) open[v * GW + h] *= 1 - a * vis * f; }
+      const h = k === T.BALL && this.heat[i] >= .7 ? 1 - ss(.3, .55, u) : 0; hot += q * h; soft += q * (1 - h);
+    }
+    this.want.soft = soft; this.want.hot = hot; const K = this.keep, go = (now: number, sum: number, most: number, least: number, down: number): number => { const to = Math.min(1, Math.max(least, most / Math.max(sum, .01))); return now + (to - now) * (to < now ? down : .06); }; K.hot = go(K.hot, hot, RATION.hot, RATION.fire, .9); K.soft = go(K.soft, soft, Math.min(RATION.soft, Math.max(RATION.soft / 2, RATION.all - rest - hot * K.hot)), RATION.least, .5);
+  }
+  private view = new Float32Array(6);
   /** Sort far to near and write the instance buffers. */
   flush(cam: THREE.PerspectiveCamera, pixelH: number): void {
     const e = cam.matrixWorld.elements, fx = -e[8], fy = -e[9], fz = -e[10], cx = e[12], cy = e[13], cz = e[14], cnt = this.count, key = this.key, n = this.top; cnt.fill(0); let m = 0;
     this.px2.value.x = 2 * Math.tan(cam.fov * Math.PI / 360) / Math.max(1, pixelH);
     for (let i = 0; i < n; i++) { if (this.max[i] <= 0) continue; const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz, k = d <= 0 ? 0 : Math.min(BUCKETS - 1, Math.floor(Math.log2(1 + d) * 32)); key[i] = BUCKETS - 1 - k; cnt[key[i] + 1]++; m++; }
     for (let i = 0; i < BUCKETS; i++) cnt[i + 1] += cnt[i];
-    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i; let fill = 0; const lens = 1 / Math.tan(cam.fov * Math.PI / 360), over = Math.min(1, Math.max(0, (this.fill - 9) / 10)); this.crowd += (over - this.crowd) * .06; const crowd = this.crowd;
+    for (let i = 0; i < n; i++) if (this.max[i] > 0) this.order[cnt[key[i]]++] = i; const ration = this.ration; if (ration) this.share(cam, m); else this.keep.soft = this.keep.hot = 1; let w = 0, fill = 0; const lens = 1 / Math.tan(cam.fov * Math.PI / 360), over = ration ? 0 : Math.min(1, Math.max(0, (this.fill - 9) / 10)); this.crowd += (over - this.crowd) * .06; const crowd = this.crowd;
     const P = this.iP.array as Float32Array, C = this.iC.array as Float32Array, A = this.iA.array as Float32Array, M = this.iM.array as Float32Array;
     for (let j = 0; j < m; j++) {
-      const i = this.order[j], o = j * 4, u = this.flag[i] ? this.t[i] : this.t[i] / this.max[i], k = this.kind[i], inv = 1 - u; let s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv), a = this.ca[i], heat = this.heat[i];
+      const i = this.order[j], o = w * 4, u = this.flag[i] ? this.t[i] : this.t[i] / this.max[i], k = this.kind[i], inv = 1 - u; let s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv), a = this.ca[i], heat = this.heat[i];
       let ax = this.ax[i], ay = this.ay[i], az = this.az[i];
       if (!this.flag[i]) {
         if (k === T.STREAK) a *= inv * (2 - inv); else if (k === T.DROP) a *= Math.min(1, inv * 2);
-        else if (k === T.FLASH) a *= inv * inv; else if (k === T.RING) a *= inv * inv; else if (k === T.BALL) { a *= Math.min(1, inv * 2.6) * Math.min(1, u * 30 + .5); heat *= Math.max(0, 1 - u * 1.22) ** 1.45; }
+        else if (k === T.FLASH || k === T.RING) { a *= inv * inv; if (ration && a < FAINT) continue; } else if (k === T.BALL) { a *= Math.min(1, inv * 2.6) * Math.min(1, u * 30 + .5); heat *= Math.max(0, 1 - u * 1.22) ** 1.45; }
         else if (k === T.LICK) a *= Math.min(1, u * 8) * Math.min(1, inv * 2.2); else a *= Math.min(1, u * 9) * inv * Math.sqrt(inv);
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
+      if (ration && !this.flag[i] && (k === T.SMOKE || k === T.BALL || k === T.MIST)) { const fire = k === T.BALL && this.heat[i] >= .7, h = fire ? 1 - ss(.3, .55, u) : 0, q = Math.max(fire ? RATION.fire * (1 - .5 * u) : 0, this.keep.soft + (this.keep.hot - this.keep.soft) * h), turn = (this.seed[i] * 61.7) % 1; a = this.aside(i, k, s, u, a) * this.front[i]; if (q < .99) a = (a + (denser(a, q) - a) * (1 - h)) * Math.min(1, Math.max(0, .5 + (q - turn) * 9)); if (a < .012) continue; }
       if (k === T.SMOKE || k === T.BALL || k === T.MIST) { if (crowd > .02 && u > .25 && (k !== T.BALL || this.heat[i] < .7)) /* smoke, never the fireballs */ a *= Math.min(1, Math.max(0, 1 + (this.seed[i] - crowd * .7) * 5)); const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (k !== T.BALL ? .72 : u > .13 ? .33 : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
-      P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i];
+      P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i]; w++;
     }
-    this.fill = fill; this.g.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
-    for (let q = 0; q < 4; q++) { const b = this.all[q]; b.clearUpdateRanges(); b.addUpdateRange(0, m * 4); b.needsUpdate = true; }
+    this.fill = fill; this.g.instanceCount = w; this.mesh.visible = w > 0; if (!w) return;
+    for (let q = 0; q < 4; q++) { const b = this.all[q]; b.clearUpdateRanges(); b.addUpdateRange(0, w * 4); b.needsUpdate = true; }
   }
 }

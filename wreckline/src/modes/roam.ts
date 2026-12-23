@@ -12,7 +12,7 @@ import { headingOf } from '../core/math';
 import { navOf } from '../rivals/nav';
 import { facing } from '../rivals/open';
 import { CrashMarks } from './crash/marks';
-import { FREE, type EventDef } from './events';
+import { FREE, lightAt, type EventDef } from './events';
 import { Lead, onRoads } from './lead';
 import { Steady } from './steady';
 import { ontoWay, past } from './streets';
@@ -45,7 +45,7 @@ export class Roam implements Rules {
     }
     if (free) { const s = this.m.takeSession(); if (s) { const nav = navOf(g.world as never), G = this.m.goal, o = this.spot_; if (G && nav && ontoWay(g, nav, p, onRoads(nav, G.pos), o, { ...s.pos })) this.m.place(p, o, 14); else { const near = nav?.snap(s.pos, undefined, 90), off = !!near && (near.dist > nav!.edges[near.edge].half + 3 || Math.abs(g.world.groundY(s.pos.x, s.pos.z) - s.pos.y) > 2); this.m.place(p, off ? g.world.resetPoint(s.pos, s.heading) : s, 14); } /* off the road or in a ditch: on the road beside it. Back from a crash or a duel with somewhere to go: facing that way */ this.lead.clear(true); } else this.m.place(p, g.world.resetPoint(ROAM_AT.pos, ROAM_AT.heading), 25); this.m.challenge.begin(); }
     this.roaming = free; this.extra = -1; this.kept = 0; this.noteT = 0; this.fell = false; this.offer = this.last_ = null; this.lastT = 9; this.offT = this.age = 0; this.press = false; this.saveT = 0; this.keep(); this.aimAt();
-    view.objective = free ? '' : 'Smash. Bank. Repeat.'; this.m.open(free ? 'roam' : 'rush', 'cool'); if (!free) this.board();
+    view.objective = free ? '' : 'Smash. Bank. Repeat.'; this.m.open(free ? 'roam' : lightAt(e.hour) === 'night' ? 'rush' : 'sundown', 'cool'); if (!free) this.board();
   }
   private keep(): void { const v = this.m.g.vehicles.player; if (v.wrecked || v.grounded < 3) return; Object.assign(this.last.pos, v.pos); this.last.heading = facing(v, 4); }
   /** Where to come back to. Asked when the car may already stand somewhere else, so it is what was noted last. */ where(): { pos: V3; heading: number } { return { pos: { ...this.last.pos }, heading: this.last.heading }; }

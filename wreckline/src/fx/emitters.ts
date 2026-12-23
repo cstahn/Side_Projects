@@ -14,7 +14,7 @@ import { T, type Sprites } from './sprites';
 import type { Trails } from './trails';
 import { detail, rr, seaAt, sgn } from './shared';
 
-const RANGE = 130, GLOW_RANGE = 170, LAMP_RANGE = 340, /** height of a light trail over the road */ LIE = .09, v = (): V3 => ({ x: 0, y: 0, z: 0 });
+const RANGE = 130, GLOW_RANGE = 170, LAMP_RANGE = 340, /** height of a light trail over the road */ LIE = .12, v = (): V3 => ({ x: 0, y: 0, z: 0 });
 interface Meta { rear: V3[]; exhaust: V3[]; lamps: V3[]; tails: V3[]; hood: V3; hx: number; hz: number }
 interface VState { v: Vehicle; seen: number; smoke: number; spray: number; dmg: number; fire: number; spark: number; ember: number; boost: number; trail: number; seed: number; skid: { x: number; y: number; z: number; sx: number; sz: number; on: boolean; k: number }[]; flame: ReturnType<Game['gfx']['light']> | null; /** Lies in the sea; steam for so many seconds more. */ wet: boolean; steam: number; puff: number }
 interface Source { kind: 'burn' | 'geyser' | 'arc'; p: V3; left: number; total: number; k: number; acc: number; next: number; lit: number }
@@ -46,7 +46,7 @@ export class Emitters {
   rescan(): void { this.vents = null; }
 
   update(dt: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, cx = cam.position.x, cz = cam.position.z, wet = g.sky.w.wet, fog = g.sky.w.fog; this.frame++; this.budget = Math.max(0, 1 - Math.max(0, this.sp.live / this.sp.cap - .55) * 2.6) * (1 - .85 * smooth(8, 16, this.sp.fill)) * detail(g); // thick smoke close by leaves less room for more of it
+    const g = this.g, cam = g.gfx.camera, cx = cam.position.x, cz = cam.position.z, wet = g.sky.w.wet, fog = g.sky.w.fog; this.frame++; this.budget = Math.max(0, 1 - Math.max(0, this.sp.live / this.sp.cap - .55) * 2.6) * (1 - .85 * smooth(8, 16, this.sp.fill)) * (this.sp.ration ? 1 - .6 * smooth(4, 9, this.sp.want.soft) : 1) * detail(g); // thick smoke close by leaves less room for more of it
     for (const c of g.vehicles.list) {
       const dx = c.pos.x - cx, dz = c.pos.z - cz, d2 = dx * dx + dz * dz; if (d2 > LAMP_RANGE * LAMP_RANGE) continue;
       const a = alpha, b = c.prevPos, q = c.prevRot, R = c.rot; this.P.x = lerp(b.x, c.pos.x, a); this.P.y = lerp(b.y, c.pos.y, a); this.P.z = lerp(b.z, c.pos.z, a); const sg = q.x * R.x + q.y * R.y + q.z * R.z + q.w * R.w < 0 ? -1 : 1; this.Q.x = lerp(q.x, R.x * sg, a); this.Q.y = lerp(q.y, R.y * sg, a); this.Q.z = lerp(q.z, R.z * sg, a); this.Q.w = lerp(q.w, R.w * sg, a); const l = Math.hypot(this.Q.x, this.Q.y, this.Q.z, this.Q.w) || 1; this.Q.x /= l; this.Q.y /= l; this.Q.z /= l; this.Q.w /= l;
@@ -74,11 +74,17 @@ export class Emitters {
     const ind = c.wrecked && c.wreckTime < 9 ? 2 : c.rig.indicator; if (ind && dist < 90 && Math.sin(t * 8.4 + s.seed * 6) > 0) for (let i = 0; i < m.lamps.length; i++) { const side = m.lamps[i].x < 0 ? -1 : 1; if (ind !== 2 && ind !== side) continue; const p = face > 0 ? m.lamps[i] : m.tails[i]; if (!p) continue; this.o.x = p.x * 1.28; this.o.y = p.y - .05; this.o.z = p.z * .97; this.at(this.o, this.w); G.halo(this.w.x, this.w.y, this.w.z, 0xff9a1e, .55, 1.3 * far); }
   }
 
-  /** Lamps smear into lines on boost and in drifts. The road is found from the car itself, so it works on bridges and in tunnels too; in the air there is none, and no line. */
+  /** How far the road is below a point of the car (P, in the world now). It is what the back wheels on that side stand on (the rays of vehicle/sim.ts): a body sits up to 20 cm lower at speed than the model says (the monster truck 60 cm),
+   *  and a line that lies 10 cm too low is under the asphalt. Right on bridges and in tunnels too, where the height of the land would be wrong. Without a wheel on the ground: from the model. */
+  private below(c: Vehicle, p: V3, P: V3): number {
+    const m = p.y / Math.max(.5, c.up.y), w = c as Vehicle & { plane?: Float32Array; hit?: Uint8Array }; if (!w.plane || !w.hit) return m;
+    const side = p.x < 0 ? 0 : 1; for (const i of [2 + side, 3 - side, side, 1 - side]) { const n = w.plane, q = i * 4; if (!w.hit[i] || !n[q + 3]) continue; /* 0 = this tyre rolls over another car */ const d = P.y - (n[q + 3] - n[q] * P.x - n[q + 2] * P.z) / Math.max(.2, n[q + 1]); if (Math.abs(d - m) < 1.2) return d; } return m;
+  }
+  /** Lamps smear into lines on boost and in drifts. In the air there is no road, and no line. */
   private trails(c: Vehicle, m: Meta, s: VState, tr: Trails): void {
     const drift = c.drifting && c.grounded > 0 ? smooth(.12, .5, Math.abs(c.driftAngle)) : 0, k = c.wrecked ? 0 : Math.max(s.boost, drift * .9) * smooth(12, 26, c.speed) * (.35 + .65 * this.g.sky.night) * (c.grounded > 0 ? smooth(.5, .85, c.up.y) : 0); s.trail += (k - s.trail) * .18; const q = s.trail;
-    for (let i = 0; i < m.tails.length && i < 4; i++) { const p = m.tails[i]; this.at(p, this.w); tr.put(c.id * 8 + i, this.w.x, this.w.y, this.w.z, p.y / Math.max(.5, c.up.y) - LIE, q, 1.9, .10, .16); }
-    for (let i = 0; i < m.exhaust.length && i < 2; i++) { const p = m.exhaust[i]; this.at(p, this.w); tr.put(c.id * 8 + 4 + i, this.w.x, this.w.y, this.w.z, p.y / Math.max(.5, c.up.y) - LIE, s.boost * q, .16, .95, 1.7); }
+    for (let i = 0; i < m.tails.length && i < 4; i++) { const p = m.tails[i]; this.at(p, this.w); tr.put(c.id * 8 + i, this.w.x, this.w.y, this.w.z, this.below(c, p, this.w) - LIE, q, 1.9, .10, .16); }
+    for (let i = 0; i < m.exhaust.length && i < 2; i++) { const p = m.exhaust[i]; this.at(p, this.w); tr.put(c.id * 8 + 4 + i, this.w.x, this.w.y, this.w.z, this.below(c, p, this.w) - LIE, s.boost * q, .16, .95, 1.7); }
   }
   /** The player's real headlights (one light in the world shader). */
   private beams(m: Meta, on: number): void {

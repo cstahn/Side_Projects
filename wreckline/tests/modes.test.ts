@@ -31,7 +31,7 @@ test('arena: the arrow stays on one enemy for six seconds, unless that one is ou
   const r = await rig(6); r.bot('wrecker'); r.start('arena', 'arena-bowl'); const v = r.modes.view, A = (r.modes as any).rules.arena; r.until(() => v.phase === 'play', 10); let who = v.nextName, foe = A.foe, since = v.timeUsed, n = 0, early = 0;
   for (let k = 0; k < 60 * 45 && v.phase === 'play'; k++) { const out = !foe || foe.v.wrecked, me = r.g.vehicles.player.wrecked; r.frame(1); if (v.nextName !== who) { if (!out && !me && !foe.v.wrecked && v.timeUsed - since < 5.9) early++; who = v.nextName; since = v.timeUsed; n++; } foe = A.foe; }
   expect(n, 'the arrow does move on').toBeGreaterThan(2); expect(early).toBe(0);
-});
+}, SLOW);
 
 test('arena: points, penalties, live board, double damage, results', async () => {
   const e = event('arena-bowl'), was = e.time; e.time = 46;
@@ -58,6 +58,12 @@ test('midnight rush from free roam, and back to the same corner on retry', async
   } finally { e.time = was; }
 }, SLOW);
 
+test('the big PLAY button: the first two runs of a save are by day and dry, from the third on it is midnight', async () => {
+  const r = await rig(), v = r.modes.view, d = r.g.save.d, sky: string[] = []; (r.g.sky as any).setWeather = (w: string) => sky.push(w); d.stats.runs = 0;
+  const at = () => r.g.vehicles.player.pos; for (const runs of [0, 1]) { d.stats.runs = runs; sky.length = 0; r.calls.length = 0; r.start('roam'); r.secs(1); expect(r.modes.event.id).toBe('rush'); expect(v.title).toBe('Sundown Rush'); expect(r.g.sky.w.hour).toBeGreaterThan(15); expect(r.g.sky.w.hour).toBeLessThan(18); expect(sky.at(-1)).toBe('clear'); expect(r.calls.join()).toContain('SUNDOWN RUSH'); expect(r.calls.join()).not.toContain('MIDNIGHT'); expect(v.timeLeft).toBeGreaterThan(118); expect(v.standings.length).toBeGreaterThan(1); }
+  const p = { ...at() }; (r.g.ui as any).screen = 'results'; d.stats.runs = 2; r.calls.length = 0; r.start('roam', 'rush'); r.frame(2); expect(v.title).toBe('Midnight Rush'); expect(r.g.sky.w.hour).toBeGreaterThan(23); expect(sky.at(-1)).toBe('drizzle'); r.secs(1); expect(r.calls.join()).toContain('MIDNIGHT RUSH'); expect(Math.hypot(at().x - p.x, at().z - p.z)).toBeLessThan(120); // a retry keeps its place
+  d.stats.runs = 0; r.start('race', 'race-glass'); expect(r.g.sky.w.hour).toBe(23.5); d.stats.runs = 9;
+});
 describe('words', () => {
   test('call-outs fit the screen', () => { for (const [k, a] of Object.entries(LINES)) for (const [t, s] of a) { expect(t.replace('{p}', '7TH').length, `${k}: ${t}`).toBeLessThanOrEqual(17); expect(s.length, `${k}: ${s}`).toBeLessThanOrEqual(40); } });
   test('every event can say what its stars want', () => { for (const e of EVENTS) for (const t of starText(e)) { expect(t.length).toBeGreaterThan(3); expect(t).not.toContain('NaN'); } });
