@@ -115,8 +115,8 @@ class ScoreSystem implements Score, HeldSink {
     if (now > was) this.g.events.emit('mayhem', { cells: now });
   }
 
-  /** Pressing RESET is no free repair: the open chain is fumbled, half of it is banked. */
-  fumble(): void { if (this.c.active && !this.c.atRisk) this.settle(this.racing ? 1 : CHAIN.fumble, !this.racing); }
+  /** Pressing RESET costs what a wreck costs: the multiplier, never the points. In races too. */
+  fumble(): void { if (this.c.active && !this.c.atRisk) this.salvage(); }
   /** In a race nobody has a hand free for the pot: it banks itself, in full, when its clock runs out and at the finish. A wreck still costs the multiplier. */
   private get racing(): boolean { return this.g.modes?.view?.mode === 'race'; }
   /** One free roam, interrupted by a crash or a race, goes on with the points it had. */

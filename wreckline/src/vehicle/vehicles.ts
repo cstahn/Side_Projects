@@ -72,7 +72,7 @@ export function createVehicles(g: Game): Vehicles {
     if (v.drifting) v.drifting = false; if (v.boosting) { v.boosting = false; ev.emit('boostEnd', { v }); }
     v.speed = v.fwdSpeed = speed; v.latSpeed = 0; v.grounded = 4; v.wasGrounded = 4; v.airTime = 0; v.driftAngle = v.driftTime = 0; v.recover = v.kickT = 0; v.spinTurn = v.driftHeld = false; v.brakeT = 0;
     v.wrecked = false; v.wreckTime = 0; v.loose = false; v.stun = 0; v.sinceHit = 99; v.instigator = 0; v.instigatorUntil = 0; v.hitMark = v.killer = -1; v.hitTime = -9;
-    v.shotT = v.slip = v.slipReady = 0; v.boostHeld = v.input.boost; v.stuckT = v.flipT = v.restT = v.touching = v.wallT = v.wallSide = v.landT = v.scrapeT = v.worldHitT = 0; v.steerS = v.yawRate = v.accF = v.accR = v.joltY = 0; v.asleep = false; v.steps = 0; v.jumped = false;
+    v.shotT = v.slip = v.slipReady = 0; v.boostHeld = v.input.boost; v.freeT = v.blockT = v.pushT = v.stuckT = v.flipT = v.restT = v.touching = v.wallT = v.wallSide = v.landT = v.scrapeT = v.worldHitT = 0; v.steerS = v.yawRate = v.accF = v.accR = v.joltY = 0; v.asleep = false; v.steps = 0; v.jumped = false;
     v.hit.fill(0); copy(v.gn, up); v.aimX = fw.x; v.aimZ = fw.z; v.rig.susp.fill(0); v.rig.steer = 0; v.rig.brakeLight = v.rig.reverse = false; if (v.kind !== 'traffic' || repair) v.rig.indicator = 0;
     if (v.flat) { v.flat = v.rig.flat = 0; solid(v); }
     if (repair) clearDamage(v); else v.health = Math.max(v.health, 0.35);
@@ -370,17 +370,38 @@ export function createVehicles(g: Game): Vehicles {
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
     const off = ((AH.x - RP.pos.x) * RP.dir.z - (AH.z - RP.pos.z) * RP.dir.x) * s; if (Math.abs(off) > 1.5) v.roadH -= clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24); // off the lanes, on the pavement after a wide corner: back onto the road
   }
+  /** Nose against something and the engine pulls: nobody has to find reverse. The car backs off by itself, swings its nose to the open side and drives on. Under a second. */
+  function unstick(v: Car): void {
+    if (v.freeT > 0) return; const I = v.input, pull = (I.throttle > 0.3 || v.boosting) && I.brake < 0.1; if (!v.help || !pull || v.wrecked || v.grounded < 2 || v.speed > 3 || v.up.y < 0.6 || g.input?.override || (g.modes?.view && g.modes.view.phase !== 'play')) { v.blockT = 0; return; }
+    const f = v.fwd, fl = Math.hypot(f.x, f.z) || 1, hx = f.x / fl, hz = f.z / fl, ray = (x: number, z: number, len: number): number => { let d = len; for (const y of [-v.def.half.y * 0.35, v.def.half.y * 0.5]) { AH.x = v.pos.x; AH.y = v.pos.y + y; AH.z = v.pos.z; RP.dir.x = x; RP.dir.y = f.y; RP.dir.z = z; const h = g.physics.ray(AH, RP.dir, len, Layer.WORLD | Layer.SETPIECE); if (h) d = Math.min(d, h.dist); } return d; };
+    const long = v.def.half.z, shut = ray(hx, hz, long + 1.6) < long + 1.5 || v.touching > 0 || v.wallT > 0; v.blockT = shut ? v.blockT + 0.05 : 0; if (v.blockT < 0.35) return;
+    const aim = g.modes?.view?.aim, st = I.steer, nose = Math.atan2(-hx, -hz); let best = -1e9; for (const a of [0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2]) {
+      const h = nose + a, x = -Math.sin(h), z = -Math.cos(h), l = aim ? Math.hypot(aim.x - v.pos.x, aim.z - v.pos.z) || 1 : 1, k = ray(x, z, 16) - Math.abs(a) * 1.5 + (st * a < -0.2 ? 3 : 0) + (aim ? (3 * ((aim.x - v.pos.x) * x + (aim.z - v.pos.z) * z)) / l : 0); if (k > best) { best = k; v.freeH = h; } }
+    v.freeBack = ray(-hx, -hz, long + 2.4) > long + 2.2; v.freeT = 0.85; v.blockT = 0;
+  }
+  /** Leaning on something heavy with the engine pulling: it gives way, and with boost it goes up. A lorry is no parking brake. */
+  function shove(v: Car): void {
+    const I = v.input; if (v.wrecked || v.grounded < 2 || v.speed > 14 || !(I.throttle > 0.3 || v.boosting) || I.brake > 0.1) { v.pushT = 0; return; } let any = false;
+    for (const o of list) {
+      if (o === v || !(o.kind === 'traffic' || o.wrecked)) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, on = dx * v.fwd.x + dz * v.fwd.z; if (on < 0.5 || Math.abs(o.pos.y - v.pos.y) > 2.5) continue;
+      const c = Math.abs(o.fwd.x * v.fwd.x + o.fwd.z * v.fwd.z), s = Math.sqrt(Math.max(0, 1 - c * c)), side = Math.abs(dx * v.fwd.z - dz * v.fwd.x); if (on > v.def.half.z + o.def.half.z * c + o.def.half.x * s + 0.7 || side > v.def.half.x + o.def.half.x * c + o.def.half.z * s) continue;
+      any = true; const to = o.vel.x * v.fwd.x + o.vel.z * v.fwd.z; if (to < v.speed + 3) { const m = o.h.mass * o.mods.mass * (v.boosting ? 26 : 13) * 0.05; credit(o, v.id); self.kick(o, { x: v.fwd.x * m, y: 0, z: v.fwd.z * m }); }
+      if (v.boosting && !o.wrecked && v.pushT > 0.5) { wreck(o, v.id, 'ram', 1.3); v.pushT = 0; }
+    }
+    v.pushT = any ? v.pushT + 0.05 : 0;
+  }
   /** The arrow points backwards and the wheel is right over: brake, spin round where the car stands, go. One and a half seconds, on any street. */
   function about(v: Car, side: number): boolean {
-    const C = v.corner, to = g.modes?.view?.aim, nose = Math.atan2(-v.fwd.x, -v.fwd.z); if (v.aboutH === v.aboutH) { if (Math.abs(wrapPi(v.aboutH - nose)) < 0.4) { C.h = v.aboutH; C.settle = 42; C.spent = true; C.held = 0; v.aboutH = NaN; v.spinTurn = false; v.kickT = 0.4; v.kickA = 12; } return true; }
+    const C = v.corner, to = g.modes?.view?.aim, nose = Math.atan2(-v.fwd.x, -v.fwd.z); if (v.aboutH === v.aboutH) { if (Math.abs(wrapPi(v.aboutH - nose)) < 0.4) { C.h = v.aboutH; C.settle = 42; C.spent = true; C.held = 0; v.aboutH = NaN; v.spinTurn = false; v.kickT = 0.45; v.kickA = 18; } return true; }
     if (!to || C.spent || C.held < 9 || v.boosting || g.modes?.view?.phase !== 'play') return false; const dx = to.x - v.pos.x, dz = to.z - v.pos.z, l = Math.hypot(dx, dz); if (l < 12 || (dx * v.fwd.x + dz * v.fwd.z) / l > -0.55) return false; const T = g.modes?.view?.turn; if (T && T.dist < 45 && T.angle * side > 0.5 && Math.abs(T.angle) < 2.3) return false;
-    const n = g.world.nearestLane(v.pos, 12); let h = Math.atan2(-dx, -dz); if (n) { g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * dx + RP.dir.z * dz < 0 ? -1 : 1, r = Math.atan2(-RP.dir.x * s, -RP.dir.z * s); if (Math.abs(wrapPi(r - nose)) > 1.6) h = r; } v.aboutH = h; return true;
+    const n = g.world.nearestLane(v.pos, 12); let h = Math.atan2(-dx, -dz); if (n) { g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * dx + RP.dir.z * dz < 0 ? -1 : 1, r = Math.atan2(-RP.dir.x * s, -RP.dir.z * s); if (Math.abs(wrapPi(r - nose)) > 1.6) h = r; } v.aboutH = h; v.aboutS = side; return true;
   }
   /** Corner help: the wheel right over near a crossing means that street. Runs every third step. Robots plan their own corners. */
   function cornering(v: Car): void {
     const C = v.corner, st = v.input.steer, side = st > 0 ? -1 : 1, G = (g.world as unknown as { graph?: LaneGraph }).graph; if (C.settle > 0) C.settle -= 3;
     if (!G || g.input?.override) { C.on = C.wait = false; v.aboutH = NaN; return; }
     const against = side !== C.side && Math.abs(st) > 0.2; if (Math.abs(st) < 0.4 || against) {
+      if (v.aboutH === v.aboutH && Math.abs(wrapPi(v.aboutH - Math.atan2(-v.fwd.x, -v.fwd.z))) < 1 && Math.abs(st) < 0.4) { about(v, C.side); return; } // nearly round: it finishes that by itself
       const rest = C.on ? Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) : 9;
       if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, Math.atan2(-v.vel.x, -v.vel.z), v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
       if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.wait = C.spent = false; C.held = C.caught = 0; C.side = side; v.aboutH = NaN; return;
@@ -389,7 +410,7 @@ export function createVehicles(g: Game): Vehicles {
     if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = C.wait = false; C.spent = true; }
     const h = Math.atan2(-v.vel.x, -v.vel.z); if (!C.on && about(v, side)) return;
     if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 85 && (findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle, g.modes?.view?.turn?.dist) || fromBend(g.modes?.view?.turn as Bend | null, v.pos, h, v.speed, side, C))) { C.on = true; C.caught = 0; }
-    if (C.on && C.wait) { if (ready(C, v.pos, h)) C.wait = false; else if ((C.waited += 3) > 170) { C.on = C.wait = false; C.spent = true; } }
+    if (C.on && C.wait) { if (ready(C, v.pos, h)) C.wait = false; else if ((C.waited += 3) > 330) { C.on = C.wait = false; C.spent = true; } }
     else if (C.on && !C.wait && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
   }
   /** "Hit any car to keep your multiplier" has to be possible: a wreck that is steered toward a car close by slides to it, also from a standstill. Not in Crash Mode, which has its own hand. */
@@ -496,7 +517,7 @@ export function createVehicles(g: Game): Vehicles {
     },
     fixedUpdate(dt) {
       const t0 = performance.now(); frame++; env.feel = feelNow(g); if (fuse) bang(); if (flying.length) landing(dt); if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
-      if (frame % 3 === 0 && player) guide(player); if (player?.wrecked) lunge(player, dt);
+      if (frame % 3 === 0 && player) { guide(player); unstick(player); shove(player); } if (player?.wrecked) lunge(player, dt);
       for (let i = 0; i < list.length; i++) { const v = list[i]; if (v.shotMode) nitro(v, dt); stepCar(v, env, dt); }
       stats.ms = performance.now() - t0;
     },

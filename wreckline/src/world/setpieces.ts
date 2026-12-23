@@ -31,6 +31,7 @@ const ME: ActorId = 1;
 
 // ------------------------------------------------------------------ framework
 export abstract class SetPiece {
+  /** When the player last had it in plain sight. */ seen = -9;
   phase: 'idle' | 'warning' | 'action' | 'landed' = 'idle'; t = 0; by: ActorId = 0; readonly ref: ColliderRef & { kind: 'setpiece' };
   constructor(protected g: Game, readonly info: SetPieceInfo) { this.ref = { kind: 'setpiece', id: info.id, instigator: 0 }; }
   /** `toward` = where the chaos is wanted; pieces that can choose a side fall that way. */
@@ -67,6 +68,11 @@ export class SetPieces implements ISetPieces {
   get list(): readonly SetPieceInfo[] { this.link(); return this.infos; }
   get armed(): SetPieceInfo | null { return this.now?.info ?? null; }
   find(id: string): SetPiece | undefined { return this.pieces.find((p) => p.info.id === id); }
+  /** Where most of the cars near it are, the player's own aside: things that can choose a side fall on them. */
+  private crowd(p: SetPiece): V3 | undefined {
+    const L = this.g.vehicles?.list, q = p.info.pos; if (!L) return undefined; let best: V3 | undefined, most = 0;
+    for (const a of L) { if (a.id === ME || Math.hypot(a.pos.x - q.x, a.pos.z - q.z) > 75) continue; let n = 1; for (const b of L) if (b !== a && b.id !== ME && Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 16) n++; if (n > most) { most = n; best = a.pos; } } return best && { ...best };
+  }
   /** Crash Mode: where things should fall when nobody says otherwise (chain reactions). */ aim: V3 | null = null;
   fire(id: string, by: ActorId, toward: V3 | undefined = this.aim ?? undefined): boolean { this.link(); const p = this.find(id); if (!p || !p.fire(by, toward)) return false; if (this.now === p) this.arm(null); if (by === ME) this.glance(p); return true; }
   restore(): void { this.link(); for (const p of this.pieces) p.restore(); this.arm(null); this.look(null); }
@@ -76,18 +82,22 @@ export class SetPieces implements ISetPieces {
     for (const a of w.anchors ?? []) { const m = MAKERS[a.id.split(/[-.]/)[0]]; if (m && !this.find(a.id)) this.register(m(a)); }
   }
   private arm(p: SetPiece | null): void { if (p === this.now) return; if (this.now) this.now.info.armed = false; this.now = p; if (p) p.info.armed = true; this.g.events.emit('setPieceArmed', p ? { id: p.info.id, name: p.info.name } : null); }
-  /** The best one the player can afford, near enough and in front. */
+  /**
+   * The best one the player can afford: in front, in plain sight, and far enough away that it comes down before the car has gone by.
+   * Whoever taps the sign wants to see it fall.
+   */
   private choose(): SetPiece | null {
-    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9;
+    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9; const near = Math.max(28, v.speed * 1.1);
     for (const p of this.pieces) {
       const i = p.info; if (i.fired || cells < i.cost) continue; const dx = i.pos.x - v.pos.x, dz = i.pos.z - v.pos.z, d = Math.hypot(dx, dz), keep = p === this.now ? 1.12 : 1; if (d > i.radius * keep) continue;
-      const ahead = d < 1 ? 1 : (dx * v.fwd.x + dz * v.fwd.z) / d; if (ahead < (p === this.now ? .1 : .35) && d > 30) continue; const s = d * (1.6 - ahead * .6); if (s < score) { score = s; best = p; }
+      const ahead = d < 1 ? 1 : (dx * v.fwd.x + dz * v.fwd.z) / d; if (p === this.now ? ahead < .55 || d < near * .6 : ahead < .72 || d < near) continue; const s = d * (1.6 - ahead * .6); if (s >= score) continue;
+      if (this.sees(v, p, d)) p.seen = g.time.now; else if (p !== this.now || g.time.now - p.seen > .5) continue; score = s; best = p;
     }
     return best;
   }
   fixedUpdate(dt: number): void {
     this.link(); if ((this.watchT -= dt) <= 0) { this.watchT = .1; this.arm(this.choose()); }
-    if (this.now && this.g.input?.pressed('mayhem') && this.g.score.spendMayhem(this.now.info.cost)) this.fire(this.now.info.id, ME);
+    if (this.now && this.g.input?.pressed('mayhem') && this.g.score.spendMayhem(this.now.info.cost)) this.fire(this.now.info.id, ME, this.aim ?? this.crowd(this.now));
     for (const p of this.pieces) p.step(dt);
   }
   postPhysics(): void { for (const p of this.pieces) p.after(); }
@@ -104,7 +114,7 @@ export class SetPieces implements ISetPieces {
   private lookT = 0; private mine: V3 | null = null; /** Still falling. A wrecked driver has nothing to steer, so the camera stays with it until it is down. */ private coming: { id: string; life: number } | null = null;
   private glance(p: SetPiece): void { const v = this.g.vehicles?.player; if (!v) return; const d = Math.hypot(v.pos.x - p.info.pos.x, v.pos.z - p.info.pos.z); if (d < 25 || d > 280 || !this.sees(v, p, d)) return; this.look({ x: p.info.pos.x, y: p.info.pos.y + 14, z: p.info.pos.z }); this.lookT = 2.6; this.coming = { id: p.info.id, life: 5 }; if (d > 45 && !v.wrecked) this.g.fx?.slowmo?.(0.5, 1.3, 0.5); }
   /** Nobody turns their head to look at the wall of a shop. */
-  private sees(v: Vehicle, p: SetPiece, d: number): boolean { const y = p.info.pos.y + 14 - v.pos.y - 2, l = Math.hypot(d, y), a = { x: v.pos.x, y: v.pos.y + 2, z: v.pos.z }, b = { x: (p.info.pos.x - v.pos.x) / l, y: y / l, z: (p.info.pos.z - v.pos.z) / l }, h = this.g.physics?.ray(a, b, l - 12, Layer.WORLD); return !h; }
+  private sees(v: Vehicle, p: SetPiece, d: number): boolean { const a = { x: v.pos.x, y: v.pos.y + 2, z: v.pos.z }; for (const up of [14, 28]) { const y = p.info.pos.y + up - v.pos.y - 2, l = Math.hypot(d, y), b = { x: (p.info.pos.x - v.pos.x) / l, y: y / l, z: (p.info.pos.z - v.pos.z) / l }; if (!this.g.physics?.ray(a, b, l - 12, Layer.WORLD)) return true; } return false; }
   private look(at: V3 | null): void { const c = this.g.camera; if (!c) return; if (at) { this.mine = at; c.focus = at; } else if (this.mine) { if (c.focus === this.mine) c.focus = null; this.mine = null; } }
 }
 export function createSetPieces(g: Game): SetPieces { return new SetPieces(g); }

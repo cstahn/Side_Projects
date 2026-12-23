@@ -46,7 +46,7 @@ export const PAY = {
   drift: 40, driftEnd: 30,                                  // per second at a good angle and 30 m/s
   air: 50, airEnd: 60, airHeight: 8, cleanLanding: 1.5, roughLanding: 0.5, halfTurn: 150,
   draft: 40, oncoming: 40, grind: 25,                       // per second
-  setPieceFire: 200, setPieceLand: 150, routeBreaker: 2.5,
+  setPieceFire: 400, setPieceLand: 250, routeBreaker: 2.5,
   boom: 60, boomPerMetre: 4, boomMax: 160, donut: 120,
   tagMin: 12,                                               // smaller gains do not fly a number across the screen
 } as const;
