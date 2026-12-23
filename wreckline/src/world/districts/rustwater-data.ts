@@ -17,7 +17,7 @@ const tankerTuesday: CrashSite = {
     { label: 'PUMPS 1 TO 6', note: 'self service', at: { x: -676, z: 466, y: 4 }, kind: 'explosive', ref: 'gas_pump' }, { label: 'TANK 5', note: 'loosely attached', at: { x: -650, z: 465, y: 7 }, kind: 'setpiece', ref: 'rwdepot' },
     { label: 'FUEL DEPOT', note: 'no naked flames, please', at: { x: -622, z: 512, y: 14 }, kind: 'setpiece', ref: 'rwdepot' }, { label: 'THE PATIENT ONES x3', note: 'light has been red since 9', at: { x: -662, z: 445, y: 3 }, kind: 'pods', ref: 'sedan' },
   ],
-  plan: [{ text: 'Miss the bus. Then do not', kind: 'hit', ref: 'bus', queue: true, bonus: 400000, name: 'the bus' }, { text: 'Steer the wreck to the pumps', kind: 'steer', at: { x: -676, z: 465.6 }, radius: 11, bonus: 600000, name: 'the pumps' }, { text: 'Blast by the fuel depot', kind: 'setpiece', ref: 'rwdepot', bonus: 1500000, name: 'the fuel depot', mark: { x: -640, z: 498, y: 9 } }],
+  plan: [{ text: 'Miss the bus. Then do not', kind: 'hit', ref: 'bus', queue: true, bonus: 400000, name: 'the bus' }, { text: 'Steer the wreck to the pumps', kind: 'steer', at: { x: -676, z: 465.6 }, radius: 11, bonus: 600000, name: 'the pumps' }, { text: 'Blast by tank 5, the loose one', kind: 'setpiece', ref: 'rwdepot', bonus: 1500000, name: 'tank 5', mark: { x: -650, z: 465, y: 7 } }],
   shots: [
     { from: { x: -742, y: 26, z: 402 }, to: { x: -716, y: 20, z: 410 }, look: { x: -676, y: 2, z: 450 }, seconds: 1.8 }, { from: { x: -652, y: 5, z: 429 }, to: { x: -682, y: 4, z: 431 }, look: { x: -666, y: 2.5, z: 446 }, lookTo: { x: -690, y: 2.5, z: 446 }, seconds: 1.5 },
     { from: { x: -662, y: 9, z: 482 }, to: { x: -655, y: 13, z: 486 }, look: { x: -622, y: 7, z: 522 }, seconds: 1.5 }, { from: { x: -830, y: 5, z: 441 }, to: { x: -868, y: 3.4, z: 443 }, look: { x: -690, y: 2, z: 446 }, seconds: 1.2 },
@@ -45,7 +45,7 @@ const mindTheGap: CrashSite = {
   ],
   parked: [{ def: 'sedan', x: QX + 4, z: 292, heading: N, count: 8 }, { def: 'bus', x: -858.5, z: 312, heading: N, count: 1 }, { def: 'boxtruck', x: QX - 13, z: 296, heading: N, count: 2, gap: 2 }, { def: 'tanker', x: -851, z: 324, heading: 0.5, count: 1 }],
   pickups: [{ kind: 'cash', at: { x: QX + 3, z: 136 } }, { kind: 'x2', at: { x: QX + 1.8, z: 206, y: 16.5, up: 1 } }, { kind: 'cash', at: { x: QX + 3, z: 234, y: 16, up: 1 } }, { kind: 'traffic', at: { x: QX - 3, z: 150 } }, { kind: 'boom', at: { x: -861, z: 326, up: 1.3 } }],
-  feed: 0.9, heavies: 0.12, medals: [20_000_000, 60_000_000, 105_000_000],
+  feed: 0.9, heavies: 0.12, medals: [15_000_000, 45_000_000, 105_000_000],
 };
 const returnToSender: CrashSite = {
   id: 'return-to-sender', name: 'Return to Sender', district: 'rustwater', level: 3,

@@ -105,7 +105,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 95, z: -76 }, { x: 98, z: -56 }, { x: 95, z: -36 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
       [{ x: 14, z: -3 }, { x: 62, z: -4 }, { x: 80, z: -5 }, { x: 90, z: -11 }, { x: 95, z: -24 }, { x: 95, z: -44 }, { x: 95, z: -80 }, { x: 94, z: -100 }],
     ],
-    feed: 0.9, heavies: 0.2, medals: [25_000_000, 50_000_000, 120_000_000], hour: 1.5, weather: 'clear',
+    feed: 0.9, heavies: 0.2, medals: [25_000_000, 45_000_000, 120_000_000], hour: 1.5, weather: 'clear',
   },
   {
     id: 'off-ramp', name: 'Off-Ramp', district: 'glasshouse', level: 2,
@@ -140,7 +140,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: -128, z: 64 }, { x: -100, z: 64 }, { x: -80, z: 62 }, { x: -62, z: 55 }, { x: -40, z: 54 }, { x: -14, z: 54 }, { x: 4, z: 54 }, { x: 24, z: 54 }, { x: 52, z: 54 }],
       [{ x: 132, z: 54 }, { x: 110, z: 54 }, { x: 80, z: 54 }, { x: 58, z: 54 }, { x: 34, z: 53.6 }, { x: 14, z: 54 }, { x: -4, z: 55 }, { x: -24, z: 54 }, { x: -46, z: 54 }],
     ],
-    feed: 1, heavies: 0.12, medals: [25_000_000, 70_000_000, 120_000_000], hour: 2.5, weather: 'cloudy',
+    feed: 1, heavies: 0.12, medals: [25_000_000, 70_000_000, 105_000_000], hour: 2.5, weather: 'cloudy',
   },
 ];
 

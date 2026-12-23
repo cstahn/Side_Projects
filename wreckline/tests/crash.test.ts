@@ -110,7 +110,7 @@ describe('the flow', () => {
   test('round 3, C2: a plan followed to the end is silver, in writing, and the bill names one thing for next time', async () => {
     const r = await crashRig(O), C = r.crash.crash, run = r.crash as any; const play = (steps: number) => { r.start('crash-four-way', 1, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); for (let i = 0; i < steps; i++) if (!C.plan[i].done) run.done(i); if (steps < 3) C.plan[2].done = false; r.frame(90); finish(r); r.pad.override = null; expect(r.until(() => C.phase === 'done', 14)).toBe(true); };
     play(3); expect(C.bill).toBe(C.medals[1]); expect(C.medal).toBe(2); expect(C.lines.reduce((a, l) => a + l.amount, 0)).toBe(C.bill); expect(C.lines.some((l) => /rounded up to silver/i.test(l.text))).toBe(true); expect(r.g.save.d.events['crash-four-way'].stars).toBeGreaterThanOrEqual(2);
-    play(2); expect(C.bill).toBeLessThan(C.medals[1]); expect(C.tip).toMatch(/^The crane (was still standing|came down without you): about \+\$\d+M$/); r.start('crash-four-way', 1, true); expect(C.tip).toBeUndefined();
+    play(2); expect(C.bill).toBeLessThan(C.medals[1]); expect(C.tip).toMatch(/^(The crane was still standing|Too late for the crane): about \+\$\d+M$/); r.start('crash-four-way', 1, true); expect(C.tip).toBeUndefined();
   }, SLOW);
   test('round 3, C3: when nothing moves any more it closes, with a last look round', async () => {
     const r = await crashRig(O), C = r.crash.crash, run = r.crash as any, V = r.g.vehicles, P = V.player; r.start('crash-four-way', 1, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; r.secs(8);

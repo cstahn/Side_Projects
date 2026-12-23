@@ -35,7 +35,7 @@ export function nextTime(g: Game, s: CrashSite, b: Bill, done: readonly boolean[
   if (missed) return 'Stay on the arrows, full gas. The middle is worth millions'; let best = 0, say = ''; const offer = (n: number, text: string) => { if (n > best) { best = n; say = text; } }, left = done.filter((d) => !d).length;
   s.plan.forEach((p, i) => {
     if (done[i]) return; const def = p.ref ? PRICE[p.ref] : undefined, big = p.kind === 'setpiece', heavy = (def ?? 0) > 1_500_000, n = worth(b, big ? BILL.piece : def ?? 400_000, (left === 1 ? 2 : 1) + (big || heavy ? 1 : 0), p.bonus);
-    offer(left === 1 ? Math.max(n, s.medals[1] - b.total) : n, big ? (g.setpieces.list.some((q) => q.id === p.ref && q.fired) ? `${cap(p.name)} came down without you` : `${cap(p.name)} ${were(p.name)} still standing`) : p.land ? `You never landed on ${p.name}` : p.kind === 'hit' ? `You never hit ${p.name}` : `You never got to ${p.name}`);
+    offer(left === 1 ? Math.max(n, s.medals[1] - b.total) : n, big ? (g.setpieces.list.some((q) => q.id === p.ref && q.fired) ? `Too late for ${p.name}` : `${cap(p.name)} ${were(p.name)} still standing`) : p.land ? `You never landed on ${p.name}` : p.kind === 'hit' ? `You never hit ${p.name}` : `You never got to ${p.name}`);
   });
   if (!left) {
     for (const q of g.setpieces.list) if (!q.fired && (s.targets.some((t) => t.ref === q.id) || Math.hypot(q.pos.x - s.focus.x, q.pos.z - s.focus.z) < s.radius + 60)) offer(worth(b, BILL.piece, BILL.pieceMult), `${q.name} was still standing`);

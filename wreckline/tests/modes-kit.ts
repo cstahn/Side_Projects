@@ -56,7 +56,7 @@ async function build(seed: number): Promise<Rig & { renew(seed: number): void }>
   const warp = new TimeWarp({ v: { slowmo: true } } as never), noop = () => {};
   const g = {
     events, rng, time, physics, input, playing: false, paused: false, save: createSave(null), settings: { v: { slowmo: true } }, rivals: null, powerups: { held: () => null, active: () => null }, tasks: null,
-    props: { defs: {}, smashInRadius: () => 0 }, setpieces: null, sky: { w: { hour: 0, rain: 0, wet: 0, storm: 0, fog: 0, cloud: 0, wind: 0 }, setHour(h: number) { this.w.hour = h; }, setWeather: noop }, fx: { burst: noop, shake: noop, impactFrame: noop, slowmo: (s: number, t: number, e?: number) => warp.request(s, t, e) },
+    props: { defs: {}, smashInRadius: () => 0 }, setpieces: null, sky: { w: { hour: 0, rain: 0, wet: 0, storm: 0, fog: 0, cloud: 0, wind: 0 }, setHour(h: number) { this.w.hour = h; }, setWeather: noop }, fx: { burst: noop, shake: noop, impactFrame: noop, slowmo: (s: number, t: number, e?: number) => warp.request(s, t, e), rush: (s: number, t: number) => warp.rush(s, t) },
     audio: { play: (n: string) => sounds.push(n), setMusicEnergy: noop }, haptics: { pulse: noop }, camera: { mode: 'chase', look: { yaw: 0, pitch: 0, dist: 7 }, addShake: noop, cut: noop }, gfx: undefined,
     ui: { screen: 'menu', callout: (a: string, b?: string) => calls.push(b ? `${a} | ${b}` : a), hint: (t: string | null) => hints.push(t), tag: noop }, startRun, endRun, setPaused(p: boolean) { (g as any).paused = p; },
   } as any as Game;

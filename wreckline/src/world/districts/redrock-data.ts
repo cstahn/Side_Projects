@@ -69,7 +69,7 @@ export const offTheRails: CrashSite = {
     { x: -128, z: -631, heading: 1.75, def: 'mixer' }, { x: -112, z: -632.5, heading: 1.55, def: 'sedan', count: 1, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: { x: -278, z: -571 } }, { kind: 'x2', at: { x: -240, z: -581.5 } }, { kind: 'cash', at: { x: -204, z: -595.5 } }, { kind: 'traffic', at: { x: -180, z: -606 } }, { kind: 'boom', at: { x: -152, z: -626, up: 1.2 } }],
-  feed: 0.95, heavies: 0.05, medals: [30_000_000, 115_000_000, 205_000_000],
+  feed: 0.95, heavies: 0.05, medals: [30_000_000, 100_000_000, 170_000_000],
 };
 
 const H = (s: number, o = 0) => { const p = at(HAUL, s); return { x: Math.round((p.x - p.dz * o) * 10) / 10, z: Math.round((p.z + p.dx * o) * 10) / 10 }; };
