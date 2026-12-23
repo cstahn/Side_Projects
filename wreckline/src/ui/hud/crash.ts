@@ -98,7 +98,7 @@ export class CrashHud {
   say(a: string, b: string, tone: string): number { const c = this.gate.offer(a, b, tone); return c ? this.show(c) : 0; }
   private show(c: Call): number {
     this.call.className = 'callout cr-call on t-' + c.tone + (c.a.length > 16 ? ' long' : ''); this.cA.set(c.a.toUpperCase()); this.cB.set(c.b.toUpperCase()); this.callW = this.call.offsetWidth / 2 || 120; const T = 'translateX(-50%) ';
-    anim(this.call, [{ transform: T + 'scale(1.5)', opacity: 0.3 }, { transform: T + 'scale(.97)', opacity: 1, offset: 0.1 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.16 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.88 }, { transform: T, opacity: 0 }], this.gate.stay * 1000, 'ease-out', 'both'); return this.gate.stay;
+    anim(this.call, [{ transform: T + 'scale(1.28)', opacity: 0.3 }, { transform: T + 'scale(.97)', opacity: 1, offset: 0.1 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.16 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.88 }, { transform: T, opacity: 0 }], this.gate.stay * 1000, 'ease-out', 'both'); return this.gate.stay;
   }
   /** The last look: nothing to steer any more, so stick and buttons leave the screen. */
   private rest_(on: boolean): void { if (on === this.restOn) return; this.restOn = on; this.root.closest('#ui')?.classList.toggle('cr-rest', on); }
