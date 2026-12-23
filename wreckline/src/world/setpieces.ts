@@ -60,7 +60,9 @@ const FAR_SEEN: Record<string, number> = { wheel: 3000, crane: 1500, rwgantry: 1
 export class SetPieces implements ISetPieces {
   readonly id = 'setpieces'; readonly pieces: SetPiece[] = []; private infos: SetPieceInfo[] = []; private now: SetPiece | null = null; private linked = false; private watchT = 0;
   constructor(private g: Game) {
-    g.physics.onContact((c) => { const a = c.a, b = c.b; if (a.kind === 'setpiece' && b.kind === 'vehicle') this.find(a.id)?.struck(b.vehicle, c.speed, c.point); else if (b.kind === 'setpiece' && a.kind === 'vehicle') this.find(b.id)?.struck(a.vehicle, c.speed, c.point); });
+    // In a race nothing big comes down because a stranger bumped into it, least of all across the course: that takes the player, the pink sign or a chain reaction. The gantry crane covers a whole street, so there only the sign counts.
+    const knock = (id: string, v: Vehicle, speed: number, at: V3): void => { if (g.modes?.view?.mode === 'race' && (v.kind !== 'player' || id.startsWith('rwgantry'))) return; this.find(id)?.struck(v, speed, at); };
+    g.physics.onContact((c) => { const a = c.a, b = c.b; if (a.kind === 'setpiece' && b.kind === 'vehicle') knock(a.id, b.vehicle, c.speed, c.point); else if (b.kind === 'setpiece' && a.kind === 'vehicle') knock(b.id, a.vehicle, c.speed, c.point); });
     g.events.on('explosion', (e) => { for (const p of this.pieces) if (!p.info.fired) p.boom(e.pos, e.radius, e.power, e.instigator); });
     g.events.on('setPieceLanded', (e) => { if (this.coming?.id === e.id) this.coming.life = Math.min(this.coming.life, .8); });
   }

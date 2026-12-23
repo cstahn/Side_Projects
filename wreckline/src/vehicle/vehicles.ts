@@ -320,12 +320,25 @@ export function createVehicles(g: Game): Vehicles {
     if (!wall.found) { v.vel.x = pv.x; v.vel.z = pv.z; } v.vel.y = clamp(v.vel.y, pv.y - 1, Math.max(pv.y, 0) + 0.6); b.setLinvel(v.vel, true);
     set(v.ang, pa.x * 0.8, wall.found ? v.ang.y : pa.y, pa.z * 0.8); b.setAngvel(v.ang, true);
   }
+  /**
+   * The blunt end of a rail, a pillar, the corner of a house: the car meets it with one shoulder and there is free road right beside it. Then it
+   * glances off and keeps most of its speed, instead of standing still from 200 km/h. Not in the arena and not in the run-up to a crash.
+   */
+  function glance(v: Car, sp: number): boolean {
+    const F = env.feel; if (!v.driven || F === FEEL.crash || F === FEEL.arena || v.grounded < 2) return false; const pv = v.preVel, dx = pv.x / sp, dz = pv.z / sp, rx = -dz, rz = dx, hw = v.def.half.x + 0.12, free = (at: number): boolean => { for (const o of [-hw, 0, hw]) for (const y of [-v.def.half.y * 0.3, v.def.half.y * 0.6]) { set(AH, v.pos.x + rx * (at + o), v.pos.y + y, v.pos.z + rz * (at + o)); set(RP.dir, dx, clamp(pv.y / sp, -0.3, 0.3), dz); if (phys.ray(AH, RP.dir, 16, Layer.WORLD | Layer.SETPIECE)) return false; } return true; };
+    for (const d of [0.35, 0.7, 1.05, 1.4]) for (const s of [1, -1]) {
+      if (!free(d * s)) continue; set(AH, v.pos.x, v.pos.y, v.pos.z); set(RP.dir, rx * s, 0, rz * s); if (phys.ray(AH, RP.dir, hw + d + 0.1, Layer.WORLD | Layer.SETPIECE)) continue;
+      v.body.setTranslation({ x: v.pos.x + rx * s * d, y: v.pos.y + 0.03, z: v.pos.z + rz * s * d }, true); v.body.setLinvel({ x: pv.x * 0.84 + rx * s * 2.5, y: Math.min(pv.y, 1), z: pv.z * 0.84 + rz * s * 2.5 }, true); v.body.setAngvel({ x: 0, y: v.preAng.y * 0.5, z: 0 }, true);
+      v.vel.x = pv.x * 0.84; v.vel.z = pv.z * 0.84; v.stun = Math.max(v.stun, 0.08); return true;
+    } return false;
+  }
   /** A driven car meets something solid. Shallow: slide along it. Steep and fast: wreck. Never stick. */
   function hitWall(v: Car, vn: number, n: V3, p: V3): void {
     const hl = Math.hypot(n.x, n.z) || 1, nx = n.x / hl, nz = n.z / hl, pv = v.preVel, sp = Math.hypot(pv.x, pv.z), inx = -(pv.x * nx + pv.z * nz);
     copy(v.wallN, n); v.wallN.x = nx; v.wallN.y = 0; v.wallN.z = nz; if (v.wallT <= 0) v.wallSide = 0; v.wallT = 0.22;
     const tx = pv.x + nx * inx, tz = pv.z + nz * inx, ts = Math.hypot(tx, tz);                                // speed along the wall
     const steep = sp > 1 ? inx / sp : 1, shoved = v.instigatorUntil > now() && v.sinceHit < 1.6, tough = Math.max(1, v.mods.ram);
+    if (inx > 13 && steep > 0.6 && glance(v, sp)) { if (v.worldHitT <= 0) { v.worldHitT = 0.2; dentAt(v, p, -nx, 0, -nz, 0.9); hurt(v, 0.08, 0.12); impact(v, null, p, nx, 0, nz, Math.min(inx, 14), 0.9, creditOf(v)); } v.wallT = 0; return; }
     if (inx > 2.2) {
       const lim = WALL_WRECK * v.h.armour * v.up_armour * tough * (shoved ? 0.62 : 1) * (v.kind === 'rival' ? 1.15 : v.kind === 'player' ? 1.2 : 1);
       const f = inx / 14 / tough;

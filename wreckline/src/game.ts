@@ -82,7 +82,7 @@ export class WreckGame implements Game {
     // A thumb that stays on BOOST has not seen the corner: the boost lets go where even hard braking would only just do.
     const c = this.modes.view.turn; if (auto && s.steerHelp && !this.input.override && c && i.boost && !p.wrecked && p.fwdSpeed > Math.sqrt(30 * 30 + 2 * 22 * Math.max(0, c.dist - 8))) i.boost = false;
     if (auto && s.steerHelp && !this.input.override && c && !i.boost && !i.drift && i.brake < .1 && !p.wrecked && p.grounded >= 3 && c.dist < 150) {
-      const F = (p as Car).feel.car, corner = lerp(34, 23, clamp((Math.abs(c.angle) - .9) / 1.1, 0, 1)) * Math.sqrt(F.grip ?? 1), ok = Math.sqrt(corner * corner + 2 * 17 * (F.brake ?? 1) * Math.max(0, c.dist - 14)), over = p.fwdSpeed - ok; if (over > 0) { i.throttle = 0; i.brake = clamp(over / 6, .1, Math.abs(i.steer) < .3 ? .85 : .48); } // more than 0.5 with the wheel over would start a drift
+      const F = (p as Car).feel.car, corner = (c as { vc?: number }).vc ?? lerp(34, 23, clamp((Math.abs(c.angle) - .9) / 1.1, 0, 1)) * Math.sqrt(F.grip ?? 1), ok = Math.sqrt(corner * corner + 2 * 17 * (F.brake ?? 1) * Math.max(0, c.dist - 14)), over = p.fwdSpeed - ok; if (over > 0) { i.throttle = 0; i.brake = clamp(over / 6, .1, Math.abs(i.steer) < .3 ? .85 : .48); } // more than 0.5 with the wheel over would start a drift
     }
     if (this.leanT > (auto ? .1 : .2)) { i.throttle = Math.min(i.throttle, auto ? 0 : .35); i.brake = Math.max(i.brake, (auto ? .48 : .3) * clamp((p.fwdSpeed - 25) / 12, 0, 1)); } // under 0.5: more would start a drift
   }
