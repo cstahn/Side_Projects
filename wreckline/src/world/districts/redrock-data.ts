@@ -23,7 +23,7 @@ export const checkoutTime: CrashSite = {
     { label: 'EGGS & REGRETS', note: 'Kitchen closes any moment', at: { x: 150, z: -611, y: 30.5 }, kind: 'glass', ref: 'shop_window' },
   ],
   plan: [
-    { text: 'Skip the taxi queue', kind: 'hit', ref: 'taxi', queue: true, bonus: 250_000, name: 'the taxi queue' },
+    { text: 'Ram the taxi queue', kind: 'hit', ref: 'taxi', queue: true, bonus: 250_000, name: 'the taxi queue' },
     { text: 'Roll into the gas pumps', kind: 'steer', at: G(0, 0), radius: 10, bonus: 500_000, name: 'the gas pumps' },
     { text: 'Bring down the water tower', kind: 'setpiece', ref: 'watertower', bonus: 1_000_000, name: 'the water tower', mark: { x: 126, z: -652, y: 40 } },
   ],
@@ -55,7 +55,7 @@ export const offTheRails: CrashSite = {
     { label: 'ROAD WORKS', note: 'Barrels, by the dozen', at: { x: -133, z: -634, y: 22 }, kind: 'explosive', ref: 'barrel' },
   ],
   plan: [
-    { text: 'Meet the stuck lorry', kind: 'hit', ref: 'boxtruck', queue: true, bonus: 250_000, name: 'the stuck lorry' },
+    { text: 'Hit the stuck lorry', kind: 'hit', ref: 'boxtruck', queue: true, bonus: 250_000, name: 'the stuck lorry' },
     { text: 'Blast by the bridge leg', kind: 'detonate', at: { x: -120, z: -614 }, radius: 24, bonus: 750_000, name: 'the bridge leg' },
     { text: 'Bring the ore train down', kind: 'setpiece', ref: 'trestle', bonus: 1_500_000, name: 'the ore train', mark: { x: -120, z: -626, y: 46 } },
   ],
@@ -88,9 +88,9 @@ export const gravelBusiness: CrashSite = {
     { label: 'GENERATORS', note: 'Do not tap. Or do', at: { x: 552, z: -598, y: 38.5 }, kind: 'explosive', ref: 'generator' },
   ],
   plan: [
-    { text: 'Jump the queue. Literally', kind: 'hit', self: true, queue: true, at: { x: 562, z: -585 }, radius: 18, bonus: 250_000, name: 'the lorry queue' },
-    { text: 'Park in the cement mixers', kind: 'hit', ref: 'mixer', queue: true, self: true, bonus: 500_000, name: 'the cement mixers' },
-    { text: 'Fell the chimney', kind: 'setpiece', ref: 'chimney', bonus: 1_000_000, name: 'the chimney', mark: { x: 528, z: -579, y: 52 } },
+    { text: 'Hit the lorry queue in person', kind: 'hit', self: true, queue: true, at: { x: 562, z: -585 }, radius: 18, bonus: 250_000, name: 'the lorry queue' },
+    { text: 'Steer into the cement mixers', kind: 'hit', ref: 'mixer', queue: true, self: true, bonus: 500_000, name: 'the cement mixers' },
+    { text: 'Blast by the chimney', kind: 'setpiece', ref: 'chimney', bonus: 1_000_000, name: 'the chimney', mark: { x: 528, z: -579, y: 52 } },
   ],
   shots: [
     { from: { x: 604, y: 74, z: -540 }, to: { x: 590, y: 62, z: -548 }, look: { x: 552, y: 42, z: -588 }, lookTo: { x: 562, y: 38, z: -582 }, seconds: 1.7 },

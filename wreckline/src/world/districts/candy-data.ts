@@ -81,7 +81,7 @@ export const candySites: CrashSite[] = [
       { label: 'FORECOURT EAST', note: 'max. load: also a picnic', at: { x: 93, z: 794, y: 6 }, kind: 'setpiece', ref: 'boardwalk-east' },
     ],
     plan: [
-      { text: 'Clear the queue at the pier', kind: 'hit', queue: true, at: { x: 60, z: 787, y: DECK }, radius: 14, bonus: 250_000, name: 'the pier queue', mark: { x: 60, z: 786, y: 7 } },
+      { text: 'Hit the queue at the pier', kind: 'hit', queue: true, at: { x: 60, z: 787, y: DECK }, radius: 14, bonus: 250_000, name: 'the pier queue', mark: { x: 60, z: 786, y: 7 } },
       { text: 'Blast by the balloon gas', kind: 'setpiece', ref: 'boardwalk-west', bonus: 1_000_000, name: 'the balloon gas tank', mark: { x: 48, z: 782, y: 6.4 } },
       { text: 'Blast the big wheel as well', kind: 'setpiece', ref: 'wheel-candy', bonus: 1_500_000, name: 'the big wheel', mark: { x: 60, z: 850, y: 14 } },
     ],
