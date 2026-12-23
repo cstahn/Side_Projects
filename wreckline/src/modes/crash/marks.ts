@@ -34,7 +34,7 @@ const PICK_F = /* glsl */`
   void main(){ vec2 uv = vec2((vKind + vQ.x * .5 + .5) / 5., vQ.y * .5 + .5); vec4 t = texture2D(uTex, uv); float a = t.a * vK * (1. - vPop); if (a < .02) discard; gl_FragColor = vec4(t.rgb * a * 1.05, a); }`;
 export type PickKind = CrashSite['pickups'][number]['kind'];
 export const PICKS: readonly PickKind[] = ['cash', 'x2', 'x3', 'boom', 'traffic'];
-export interface Pick { x: number; y: number; z: number; kind: PickKind; gone: boolean; pop: number }
+export interface Pick { x: number; y: number; z: number; kind: PickKind; gone: boolean; pop: number; /** Fell off an ice cream truck in the middle of the crash. */ dropped?: true }
 
 /** Signs for the pickups, drawn once: a dark disc with a bright rim and a fat symbol. */
 function signs(): THREE.Texture {
@@ -85,7 +85,9 @@ export class LaunchMarks {
     let n = 0, next = 14, run = 0; const P = this.aP.array as Float32Array, D = this.aD.array as Float32Array, N = this.aN.array as Float32Array; for (let i = 0; i + 1 < s.line.length; i++) { const a = s.line[i], b = s.line[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; while (next < run + l && n < 64) { const t = (next - run) / l, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; P.set([x, a.y === undefined && b.y === undefined ? this.g.world.groundY(x, z) : y(a) + (y(b) - y(a)) * t, z, 0], n * 4); D.set([(b.x - a.x) / l, (b.z - a.z) / l], n * 2); N[n] = n; n++; next += 13; } run += l; }
     for (const q of [this.aP, this.aD, this.aN]) q.needsUpdate = true; (this.arrows.geometry as THREE.InstancedBufferGeometry).instanceCount = n; this.pose();
   }
-  show(on: boolean): void { this.want = on ? 1 : 0; }
-  private pose(): void { if (!this.signs) return; const P = this.pP.array as Float32Array, K = this.pK.array as Float32Array; let n = 0; for (const p of this.picks) { if (p.gone && p.pop >= 1) continue; P.set([p.x, p.y, p.z, p.pop], n * 4); K[n] = PICKS.indexOf(p.kind); n++; } this.pP.needsUpdate = this.pK.needsUpdate = true; (this.signs.geometry as THREE.InstancedBufferGeometry).instanceCount = n; }
-  update(realDt: number): void { if (!this.arrows || !this.signs) return; this.u.uTime.value += realDt; const s = this.u.uShow; s.value += (this.want - s.value) * Math.min(1, realDt * 6); this.arrows.visible = s.value > 0.02; let moving = false; for (const p of this.picks) if (p.gone && p.pop < 1) { p.pop = Math.min(1, p.pop + realDt * 3.5); moving = true; } this.signs.visible = this.want > 0 || moving; if (moving) this.pose(); }
+  show(on: boolean): void { this.want = on ? 1 : 0; this.pose(); }
+  /** One more sign on the road, now. Only so many fit: the oldest make room. */
+  drop(at: { x: number; y: number; z: number }, kind: PickKind): void { if (this.picks.length >= 15) { const i = this.picks.findIndex((p) => p.gone || p.dropped); this.picks.splice(Math.max(0, i), 1); } this.picks.push({ x: at.x, y: at.y + 1.1, z: at.z, kind, gone: false, pop: 0, dropped: true }); this.pose(); }
+  private pose(): void { if (!this.signs) return; const P = this.pP.array as Float32Array, K = this.pK.array as Float32Array; let n = 0; for (const p of this.picks) { if ((p.gone && p.pop >= 1) || (this.want <= 0 && !p.dropped && !p.gone)) continue; P.set([p.x, p.y, p.z, p.pop], n * 4); K[n] = PICKS.indexOf(p.kind); n++; } this.pP.needsUpdate = this.pK.needsUpdate = true; (this.signs.geometry as THREE.InstancedBufferGeometry).instanceCount = n; }
+  update(realDt: number): void { if (!this.arrows || !this.signs) return; this.u.uTime.value += realDt; const s = this.u.uShow; s.value += (this.want - s.value) * Math.min(1, realDt * 6); this.arrows.visible = s.value > 0.02; let moving = false; for (const p of this.picks) if (p.gone && p.pop < 1) { p.pop = Math.min(1, p.pop + realDt * 3.5); moving = true; } this.signs.visible = this.want > 0 || moving || this.picks.some((p) => p.dropped && !p.gone); if (moving) this.pose(); }
 }

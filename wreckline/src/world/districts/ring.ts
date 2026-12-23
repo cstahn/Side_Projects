@@ -24,6 +24,7 @@ import { centreBarrier, gantry, guardRail, mast, motorwayPaint, piece, place, re
 import { LEGS, legLines, ringGraph, type Leg } from './ring-road';
 import { RAMP, ringData } from './ring-data';
 import { joinData } from './data';
+import { edgeBuild } from './edge';
 import { wilds } from './wilds';
 import { wildsData } from './wilds-data';
 import { wildsLand, wildsSkyways } from './wilds-road';
@@ -76,7 +77,7 @@ const serviceWays = () => ({ nodes: tracks().flatMap((t) => [{ id: t.id + '-a', 
 function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r);
   for (const s of g.segments) { const leg = LEGS.find((l) => l.id === s.road); if (leg) buildLeg(b, kit, g, s, leg, r); }
-  junctions(b, g, kit); service(b, kit, r); wilds(b, kit, r);
+  junctions(b, g, kit); service(b, kit, r); wilds(b, kit, g, r); edgeBuild(b, kit, r);
   const s0 = g.segments.find((s) => s.road === 'ring-rush'); if (s0) { const q = spot(s0.pts, 40, 8); b.spawn('ring', q.x, q.z, q.h, q.y); }
   const t0 = g.segments.find((s) => s.road === 'ring-hillcut'); if (t0) { const q = spot(t0.pts, 14, 5); b.spawn('tunnel', q.x, q.z, q.h, q.y); }
   return { steam: kit.steam };
@@ -166,7 +167,7 @@ function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts
   // shoulders are never empty: something light to flick away every now and then
   for (let q = 16; q < L - 12; q += r.range(17, 31)) { const side = r.chance(0.5) ? 1 : -1; if (bore && within(q, [bore])) continue; const off = side * (hw - 0.75), t = r.pick(['cone', 'cone', 'barrel', 'tyre_stack', 'crate', 'bin'] as const); place(b, t, pts, q, off, r.range(0, 6)); if (t === 'cone') { place(b, 'cone', pts, q + 1.2, off + side * 0.1); place(b, 'cone', pts, q + 2.5, off); } }
   // scrub on the slopes
-  for (let q = 10; q < L - 10; q += 9) for (const side of [1, -1]) { if (r.chance(0.45)) continue; const c = spot(pts, q, side * (hw + r.range(4, 15))); if (!b.terrain?.solidAt(c.x, c.z) || busyWide(g, seg.road, c.x, c.z, 9) || nearTrack(c.x, c.z, 8)) continue; put(b, 'bush', c.x, c.z, r.range(0, 6), { scale: r.range(0.9, 1.5) }); }
+  for (let q = 10; q < L - 10; q += 9) for (const side of [1, -1]) { if (r.chance(0.45)) continue; const c = spot(pts, q, side * (hw + r.range(4, 15))); if (!b.terrain?.solidAt(c.x, c.z) || busyWide(g, seg.road, c.x, c.z, 9) || nearTrack(c.x, c.z, 8) || (bore && within(q, [bore]))) continue; put(b, 'bush', c.x, c.z, r.range(0, 6), { scale: r.range(0.9, 1.5) }); }
 }
 const busyWide = (g: LaneGraph, own: string, x: number, z: number, d: number): boolean => { N.x = x; N.z = z; N.y = 0; const n = g.nearestLane(N, d + 14, undefined, true); return !!n && n.lane.road !== own && n.dist < d; };
 const nearTrack = (x: number, z: number, d: number): boolean => tracks().some((t) => t.pts.some((p) => Math.hypot(p.x - x, p.z - z) < d + 4));

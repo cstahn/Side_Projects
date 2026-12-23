@@ -9,7 +9,7 @@ type Act = 'jump' | 'billboard' | 'drift' | 'near';
 /** SHOWTIME: a stunt marked by a beam of light. The cameras are on, for once on purpose. */
 export class Showtime extends Job {
   readonly id = 'showtime'; readonly title = 'Showtime'; override readonly race = true;
-  private act: Act = 'near'; private last: Act | '' = ''; private r = new Route(); private T = roadPoint(); private spot: V3 = { x: 0, y: 0, z: 0 }; private item: Collectible | null = null; private done = false; private sum = 0; private seconds = 0; private inside = false; private passed = false; private fly = 0;
+  private act: Act = 'near'; private last: Act | '' = ''; private r = new Route(); private T = roadPoint(); private spot: V3 = { x: 0, y: 0, z: 0 }; private item: Collectible | null = null; private done = false; /** Metres to the light at the start. */ private from = 0; private sum = 0; private seconds = 0; private inside = false; private passed = false; private fly = 0;
 
   plan(force: boolean): boolean {
     const w = this.k.way(), g = this.g, m = this.me.pos, acts: Act[] = []; const ok = this.r.build(g, m, w.x, w.z, 520, 'calm');
@@ -27,7 +27,7 @@ export class Showtime extends Job {
     for (const l of R.lanes) { const e = l.pts[l.pts.length - 1], d = this.near(e); if (l.next.length > 1 && d > 90 && d < 340) return R.project(g, e, d) + 9; } return -1;
   }
   begin(): void {
-    this.last = this.act; this.sum = this.seconds = this.fly = 0; this.done = this.inside = this.passed = false; const V = this.view, s = this.skill; V.target = this.spot; const d = this.near(this.spot);
+    this.last = this.act; this.sum = this.seconds = this.fly = 0; this.done = this.inside = this.passed = false; const V = this.view, s = this.skill; V.target = this.spot; const d = (this.from = this.near(this.spot));
     if (this.act === 'drift') { V.goal = 1.2 + 1.3 * s; V.timeLeft = d / 20 + 13; } else if (this.act === 'near') { V.goal = 4 + Math.round(3 * s); V.timeLeft = 32; } else { V.goal = 1; V.timeLeft = d / 20 + 14; }
     V.hint = this.line();
   }
@@ -43,7 +43,7 @@ export class Showtime extends Job {
     const g = this.g; g.fx?.burst('confetti', this.me.pos, { power: 1.4 }); g.audio?.play('crowd', { vol: 0.8 }); const sub = { jump: 'Air traffic control would like a word.', billboard: 'Critics call it "a breakthrough".', drift: 'The tyres are now a rumour.', near: 'The pods have filed a group complaint.' }[this.act];
     return { won: true, text: { jump: 'NAILED IT', billboard: 'BREAKTHROUGH', drift: 'SIDEWAYS SHOW', near: 'UNTOUCHABLE' }[this.act], sub, quality: q, at: this.spot };
   }
-  override nearMiss(e: EventMap['nearMiss']): void { if (this.act === 'near' && e.v === this.me) this.sum++; }
+  override nearMiss(e: EventMap['nearMiss']): void { if (this.act === 'near' && e.v === this.me && this.near(this.spot) < this.from + 40) this.sum++; } // on the way to the light, not on the way home
   override impact(e: EventMap['impact']): void { if (this.act === 'near' && e.b && (e.a === this.me || e.b === this.me) && e.speed > 5 && this.sum > 0) { this.sum = Math.max(0, this.sum - 1); this.g.ui?.tag('TOUCHED IT', this.me.pos); } }
   override hitThing(e: CollectEvent): void { if (e.item === this.item) { this.done = true; this.fly = e.seconds ?? 0; } }
   late(): Finish { return { won: false, text: { jump: 'GROUNDED', billboard: 'AD CONTINUES', drift: 'STRAIGHT PAST', near: 'TOO POLITE' }[this.act], sub: { jump: 'The ramp waited. The ramp remembers.', billboard: 'Thank you for watching this message.', drift: 'Corners are just sideways opportunities.', near: 'You gave way. On television.' }[this.act] }; }

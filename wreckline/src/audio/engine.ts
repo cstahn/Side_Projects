@@ -16,6 +16,12 @@ const V: Record<string, { idle: number; red: number; vol: number; pops: number; 
   wedge: { idle: 1250, red: 10400, vol: 0.92, pops: 0.95, turbo: 0.7, blow: 0.8 },
   hauler: { idle: 490, red: 2400, vol: 1.1, pops: 0, turbo: 0.9, blow: 0.8 },
   van: { idle: 760, red: 5200, vol: 0.95, pops: 0.35, turbo: 0, blow: 0 },
+  rod: { idle: 620, red: 5200, vol: 1.05, pops: 1, turbo: 0, blow: 0 },
+  cab: { idle: 780, red: 5600, vol: 0.92, pops: 0.25, turbo: 0, blow: 0 },
+  wrecker: { idle: 520, red: 2300, vol: 1.05, pops: 0, turbo: 0.35, blow: 0 },
+  monster: { idle: 780, red: 7000, vol: 1.12, pops: 0.7, turbo: 0, blow: 0 },
+  coach: { idle: 540, red: 2300, vol: 1.0, pops: 0, turbo: 1, blow: 1 },
+  rig: { idle: 480, red: 2000, vol: 1.12, pops: 0, turbo: 0.6, blow: 0.9 },
   electric: { idle: 1500, red: 9000, vol: 0.8, pops: 0, turbo: 0, blow: 0 },
 };
 export const voiceBase = (v: string) => { const b = v.split('@')[0]; return V[b] ? b : 'muscle'; };

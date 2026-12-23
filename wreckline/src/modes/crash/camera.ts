@@ -33,7 +33,7 @@ export class Director {
   /** One move of the guide. */
   play(s: Shot): void { this.mode = 'shot'; this.shot = s; this.shotT = 0; this.cut(); }
   /** Follow the wreck, starting from where the driver was looking. */
-  follow(): void { const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode !== 'wreck') { this.yaw = headingOf(f.x, f.z); this.pitch = 0.2; this.dist = 7.5; this.free = 1; this.fov = 58; this.snap = true; } this.mode = 'wreck'; this.punch = 1; this.cutT = 0; }
+  follow(): void { const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode !== 'wreck') { this.yaw = headingOf(f.x, f.z); this.pitch = 0.2; this.dist = 7.5 + Math.max(0, P.def.half.z - 3); this.free = 1; this.fov = 58; this.snap = true; } this.mode = 'wreck'; this.punch = 1; this.cutT = 0; }
   orbit(centre: V3): void { this.mode = 'orbit'; Object.assign(this.around, centre); this.spin = this.best(centre, 24, 0.42); this.dist = 24; this.cutT = 0; this.cut(); }
   /** Look at something big for a moment, from the best free spot. Only while chasing the wreck. */
   cutTo(at: V3, dist: number, secs: number, lift = 3): void { if (this.mode !== 'wreck') return; this.subject.x = at.x; this.subject.y = at.y + lift; this.subject.z = at.z; this.cutDist = dist; this.cutPitch = 0.3; this.cutYaw = this.best(this.subject, dist, 0.3); this.cutT = secs; this.cutAge = 0; this.cut(); }
@@ -99,7 +99,7 @@ export class Director {
     const dy = wrapPi(want - this.yaw); this.yaw += clamp(dy * 1.6, -rate, rate) * cdt;
     const calm = clamp(1 - hs / 9, 0, 1) * (1 - this.punch); this.wide = Math.max(0, this.wide - realDt * 0.7); // lying still: look down on the crossing and see who is coming
     this.under = at.y < g.world.groundY(at.x, at.z) - 1;
-    const pitch0 = this.under ? 0.1 : 0.36 - this.punch * 0.12 + calm * 0.17 + this.wide * 0.14, dist = (11.5 + calm * 4 + clamp(hs * 0.1, 0, 3.4) - this.punch * 3.4 + this.wide * 6 + clamp(v.pos.y - g.world.groundY(v.pos.x, v.pos.z), 0, 8) * 0.35);
+    const pitch0 = this.under ? 0.1 : 0.36 - this.punch * 0.12 + calm * 0.17 + this.wide * 0.14, dist = (11.5 + calm * 4 + clamp(hs * 0.1, 0, 3.4) - this.punch * 3.4 + this.wide * 6 + clamp(v.pos.y - g.world.groundY(v.pos.x, v.pos.z), 0, 8) * 0.35 + Math.max(0, v.def.half.z - 3) * 1.1);
     // a clear line: over what is in the way, and only if that does not help, round it
     let pitch = pitch0, top = -1e9, turn = 0, was = 0; for (let k = 0; k < 12; k++) { const up = k < 5 ? k * 0.2 : 0.25, dy2 = k < 5 ? 0 : k === 11 ? Math.PI : (k & 1 ? 1 : -1) * (0.6 + 0.65 * ((k - 5) >> 1)); if (k >= 5 && top > 1.1) break; const q = this.view(at, this.yaw + dy2, pitch0 + up, dist, v) - up * 0.7 - Math.abs(dy2) * 0.25; if (k === 5) was = top; if (q > top + 0.02) { top = q; pitch = pitch0 + up; turn = dy2; } }
     // squeezed against a wall for a while: change sides with a clean cut, otherwise swing round

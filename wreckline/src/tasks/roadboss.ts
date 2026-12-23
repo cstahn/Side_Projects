@@ -25,7 +25,7 @@ export class RoadBoss extends Job {
   begin(): void {
     const g = this.g, road = this.road!, rec = g.save.d.roads[road.id], s = this.skill, len = this.b - this.a; this.next = this.kind === 'time' ? 'damage' : 'time'; this.boss = (road.id.length * 7 + road.name.length) % BOSSES.length; this.run = false; this.clock = this.bill = this.off = this.said = 0; this.d = 0;
     // house pace: how fast this stretch can sensibly be driven, minus some mercy
-    let bends = 0; for (let d = this.a; d < this.b; d += 20) bends += this.r.bend(g, d, d + 20); const house = clamp(40 - (bends / (len / 100)) * 13, 22, 40) * (0.84 + 0.24 * s), own = rec?.time ? road.length / rec.time : 0; this.yours = own > house && s > 0.45; this.pace = this.yours ? own : house; // your own best is only thrown at you when things are going well this.par = len / this.pace;
+    let bends = 0; for (let d = this.a; d < this.b; d += 20) bends += this.r.bend(g, d, d + 20); const house = clamp(40 - (bends / (len / 100)) * 13, 22, 40) * (0.84 + 0.24 * s), own = rec?.time ? road.length / rec.time : 0; this.yours = own > house && s > 0.45; this.pace = this.yours ? own : house; /* your own best is only thrown at you when things are going well */ this.par = len / this.pace;
     if (this.kind === 'time') { this.view.goal = 1; this.view.timeLeft = this.par + 9; } else { const base = 3500 + 4500 * s, mine = rec?.damage ?? 0; this.yours = mine > base && mine < base * 1.6 && s > 0.45; this.par = this.yours ? mine : base; this.view.goal = Math.round(this.par); this.view.timeLeft = 32; }
     this.r.at(g, this.b, this.G); Object.assign(this.endP, this.G.pos); this.r.at(g, this.a, this.G); Object.assign(this.startP, this.G.pos); this.view.target = this.kind === 'time' ? this.endP : undefined; this.view.hint = this.kind === 'time' ? `${road.name}: ${this.par.toFixed(1)} s to beat.` : `${road.name}: smash ${num(this.par)} worth.`;
   }
@@ -36,7 +36,8 @@ export class RoadBoss extends Job {
     if (!this.run) { if (this.d >= this.a) { this.run = true; this.clock = 0; this.view.timeLeft = this.par + 1.5; g.audio?.play('go'); g.events.emit('toast', { text: 'GO', sub: `Beat ${this.who}`, tone: 'info' }); } else if (this.t > 11) return this.quiet('The road will wait. It is a road.'); return null; }
     this.clock += dt; this.view.progress = clamp((this.d - this.a) / (this.b - this.a), 0, 1);
     if (this.t - this.said > 0.25) { this.said = this.t; const gap = (this.d - this.a) / this.pace - this.clock; this.view.hint = `${gap >= 0 ? `${gap.toFixed(1)} s ahead of` : `${(-gap).toFixed(1)} s behind`} ${this.who}`; }
-    if (this.d >= this.b - 1) return this.clock <= this.par ? this.wonTime() : this.late(); return null;
+    // over the line, on that road: being about as far away in another street is not being there
+    if (this.d >= this.b - 1 && Math.hypot(me.pos.x - this.endP.x, me.pos.z - this.endP.z) < 24 && Math.abs(me.pos.y - this.endP.y) < 6) return this.clock <= this.par ? this.wonTime() : this.late(); return null;
   }
   private wonTime(): Finish {
     const g = this.g, road = this.road!, whole = (this.clock * road.length) / (this.b - this.a), old = g.save.d.roads[road.id]?.time ?? 0, ahead = this.par - this.clock;

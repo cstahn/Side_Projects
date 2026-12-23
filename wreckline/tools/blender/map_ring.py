@@ -24,7 +24,7 @@ def pine(name, H, R, tiers, seg, seed, cols, low=False):
     for t in range(tiers):
         u = t / tiers; r = R * (1 - u) ** .85 * (1 if t else .92); y = H * (.16 + .74 * u ** .92); h = H * (.42 if t < tiers - 1 else .3) * (1 - u * .35); skirt(m, r, min(h, H - y), y, seg, seed + t, cols[t % len(cols)], cols[(t + 1) % len(cols)])
     done(m, dist=1.2, strength=.8)
-G1 = ['#1d3a34', '#234640', '#1a332f']; G2 = ['#20413a', '#2a4c3e', '#1c3630']
+G1 = ['#2f6258', '#3a7568', '#2a564e']; G2 = ['#357064', '#437a62', '#2f5c52']
 pine('ri_pine_a', 11.5, 2.7, 5, 6, 3, G1); pine('ri_pine_a_lo', 11.5, 2.7, 3, 3, 3, G1, True)
 pine('ri_pine_b', 8.2, 2.5, 4, 6, 11, G2); pine('ri_pine_b_lo', 8.2, 2.5, 2, 3, 11, G2, True)
 pine('ri_pine_c', 15, 3.0, 6, 6, 21, G1); pine('ri_pine_c_lo', 15, 3.0, 3, 3, 21, G1, True)

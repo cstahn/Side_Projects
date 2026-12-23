@@ -217,7 +217,7 @@ export class Rival implements RivalInfo, Racer {
     }
     if (this.slipNow) { this.slipT += dt; const off = Math.abs(this.at.side - S.read(L.side, s)); if (this.slipT > 0.6 && this.slipT < 0.6 + dt * 1.5 && off > 1.2) this.speak('oops'); if (this.slipT > 5) { this.slipNow = null; this.skill(); } }
     if (!c || c === this.corner || inside || go > 34 + sp * 1.15) return; this.corner = c; this.skill();
-    const r = this.f.g.rng, k = this.f.level.slip * (1 + 4 * p.ease), sl = this.d.slip, hurry = this.fight.on ? 1.4 : 1, hard = need > 3 || c.angle > 1;
+    const r = this.f.g.rng, k = this.f.level.slip * (1 + 3 * p.ease), sl = this.d.slip, hurry = this.fight.on ? 1.4 : 1, hard = need > 3 || c.angle > 1;
     if (hard && sl.lateBrake && r.chance(sl.lateBrake * k * hurry)) { p.brakes *= r.range(1.35, 1.75); p.grip *= 1.1; this.slip('lateBrake'); }
     else if (sl.clipKerb && r.chance(sl.clipKerb * k)) { p.over = c.dir * r.range(1.8, 2.8); this.slip('clipKerb'); }
     if (c.angle > 0.62 && c.k > 0.008 && this.d.drift > 0 && r.chance(this.d.drift * (this.fight.on ? 0.3 : 1)) && !this.slipNow) { p.slide = c; if (sl.overRotate && r.chance(sl.overRotate * k)) { p.overdo = 0.85; this.slip('overRotate'); } }

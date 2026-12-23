@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../src/core/contracts';
 import type { V3, Vehicle } from '../src/core/types';
 import { Events } from '../src/core/events';
-import { DEFS } from '../src/vehicle/defs';
+import { DEFS, HERO_IDS } from '../src/vehicle/defs';
 import { createAudio } from '../src/audio/audio';
 import { findShift, rateOf, type Bank } from '../src/audio/bank';
 import { blend } from '../src/audio/engine';
@@ -84,8 +84,8 @@ describe('voices', () => {
 });
 
 describe('engine', () => {
-  test('the loops always add up to a steady level', () => { for (const v of ['muscle', 'tuner', 'diesel', 'buggy', 'gt', 'wedge', 'hauler', 'van']) { const r: number[] = []; for (let i = 0; ENGINES[`${v}_on${i}`]; i++) r.push(ENGINES[`${v}_on${i}`][3]!); expect(r.length).toBeGreaterThanOrEqual(4); for (let x = r[0] * 0.8; x < r.at(-1)! * 1.15; x *= 1.02) { let p = 0; for (let i = 0; i < r.length; i++) p += blend(r, x, i) ** 2; expect(p).toBeCloseTo(1, 5); } } });
-  test('every hero car has an engine of its own', () => { const own = Object.values(CAR_VOICE).map((v) => v.split('@')[0]); expect(new Set(own).size).toBe(own.length); for (const v of own) { expect(ENGINES[`${v}_on3`], v).toBeTruthy(); expect(ENGINES[`${v}_off1`], v).toBeTruthy(); } });
+  test('the loops always add up to a steady level', () => { for (const v of ['muscle', 'tuner', 'diesel', 'buggy', 'gt', 'wedge', 'hauler', 'van', 'rod', 'cab', 'wrecker', 'monster', 'coach', 'rig']) { const r: number[] = []; for (let i = 0; ENGINES[`${v}_on${i}`]; i++) r.push(ENGINES[`${v}_on${i}`][3]!); expect(r.length).toBeGreaterThanOrEqual(4); for (let x = r[0] * 0.8; x < r.at(-1)! * 1.15; x *= 1.02) { let p = 0; for (let i = 0; i < r.length; i++) p += blend(r, x, i) ** 2; expect(p).toBeCloseTo(1, 5); } } });
+  test('every hero car has an engine of its own', () => { const own = Object.values(CAR_VOICE).map((v) => v.split('@')[0]); expect(Object.keys(CAR_VOICE).sort()).toEqual([...HERO_IDS].sort()); expect(new Set(own).size).toBe(own.length); for (const v of own) { expect(ENGINES[`${v}_on3`], v).toBeTruthy(); expect(ENGINES[`${v}_off1`], v).toBeTruthy(); } });
   test('every car runs up through the gears and back down', () => {
     for (const id of Object.keys(CAR_VOICE)) {
       const b = new Gearbox(), d = DEFS[id]; expect(d, id).toBeTruthy(); const v = { def: d, input: { throttle: 1, brake: 0 }, fwdSpeed: 0, latSpeed: 0, speed: 0, grounded: 4, airTime: 0, drifting: false, boosting: false, wrecked: false } as unknown as Vehicle; let top = 0, flips = 0, last = 1;
@@ -144,7 +144,7 @@ describe('music clock', () => {
     const c = new Fake(), loaded = { load: async () => ({ buf: {}, shift: 0 }), drop() {}, cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank, m = new Music(c as unknown as BaseAudioContext, loaded, node() as any); m.set('roam'); await new Promise((r) => setTimeout(r, 5));
     for (let i = 0; i < 60 * 9; i++) { c.tick(1 / 60); m.update(1 / 60, 1, 1, 0); } const wait = m.untilBeat(4); m.set('roam_day'); await new Promise((r) => setTimeout(r, 5)); const news = c.live.slice(-4); expect(m.playing).toBe('roam_day'); expect(news[0].at - 0.19).toBeGreaterThan(8.5); expect(news[0].at - 0.19).toBeLessThan(9.2); for (let i = 0; i < 12; i++) { c.tick(1 / 60); m.update(1 / 60, 1, 1, 0); } expect(Math.abs(m.untilBeat(4) - (wait - 0.2))).toBeLessThan(0.02);
   });
-  test('the big files are decoded at the rate they were made at', () => { expect(rateOf('roam_bass')).toBe(24000); expect(rateOf('booms')).toBe(32000); expect(rateOf('sfx')).toBe(0); });
+  test('the big files are decoded at the rate they were made at', () => { expect(rateOf('roam_bass')).toBe(24000); expect(rateOf('booms')).toBe(32000); expect(rateOf('engines')).toBe(24000); expect(rateOf('sfx')).toBe(0); });
 });
 
 describe('the mood of the music', () => {

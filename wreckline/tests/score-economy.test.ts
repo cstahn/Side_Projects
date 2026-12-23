@@ -33,9 +33,9 @@ describe('levels', () => {
 
 describe('how long it takes', () => {
   test('newcomer: something new within minutes, the first car within ten', () => { const c = career(() => 7000, () => 0); expect(c.any).toBeLessThan(6); expect(c.car.pico).toBeLessThan(10); });
-  test('typical player: all eight cars after 5 to 6 hours, never more than 75 minutes between two', () => {
+  test('typical player: all fourteen after about 6 hours by levels alone, never more than 75 minutes between two', () => {
     const c = career((h) => 15000 + 9000 * Math.min(h, 4), (n) => (n < 8 ? 1 : 2)); const t = Object.values(c.car).sort((a, b) => a - b); if (process.env.SHOW) console.log(c);
-    expect(t.length).toBe(8); expect(t[7] / 60).toBeGreaterThan(4.5); expect(t[7] / 60).toBeLessThan(6.2); for (let i = 1; i < 8; i++) expect(t[i] - t[i - 1]).toBeLessThan(75);
+    expect(t.length).toBe(14); expect(t[13] / 60).toBeGreaterThan(4.5); expect(t[13] / 60).toBeLessThan(6.5); for (let i = 1; i < 14; i++) expect(t[i] - t[i - 1]).toBeLessThan(75);
   });
   test('an expert is faster but does not finish in an hour, a beginner still gets there', () => { const pro = Math.max(...Object.values(career(() => 250000, () => 3).car)), slow = Math.max(...Object.values(career(() => 8000, () => 1).car)); expect(pro).toBeGreaterThan(75); expect(slow / 60).toBeLessThan(12); });
 });

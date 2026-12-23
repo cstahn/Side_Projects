@@ -84,7 +84,7 @@ export function maze(b: WorldBuilder, kit: Kit, r: Rng): void {
 }
 /** Tall light mast with a ring of cold floodlights. */
 export function mast(b: WorldBuilder, x: number, z: number, o: { h?: number; k?: number; color?: number } = {}): void {
-  const h = o.h ?? 23; b.chunkAt(x, z); b.at(x, Y, z, 0, () => { b.box(0, 0, 0, 1.5, 0.6, 1.5, RW.quay, { aoBase: 0.6 }); b.cyl(0, 0.6, 0, 0.34, h - 0.6, Look.metal, { seg: 6, r2: 0.17, cap: false }); b.box(0, 0.6, 0, 0.8, 1, 0.8, Look.hazard, { skipTop: true }); for (const q of [0, Math.PI / 2]) b.at(0, h - 0.2, 0, q, () => { b.box(0, 0.22, 0, 3.6, 0.16, 0.3, Look.metalDark, { bottom: true }); for (const e of [-1.5, 1.5]) b.box(e, -0.05, 0, 0.85, 0.3, 0.6, RW.flood, { bottom: true }); }); }); b.at(x, 0, z, 0, () => b.solid(0, Y + 4, 0, 0.45, 4, 0.45, 'wall')); b.lamp({ x, y: Y + h, z, color: o.color ?? FLOODLIGHT, intensity: 1.75 * (o.k ?? 1), radius: 46, halo: 5 });
+  const h = o.h ?? 23; b.chunkAt(x, z); b.at(x, Y, z, 0, () => { b.box(0, 0, 0, 1.5, 0.6, 1.5, RW.quay, { aoBase: 0.6 }); b.cyl(0, 0.6, 0, 0.34, h - 0.6, Look.metal, { seg: 6, r2: 0.17, cap: false }); b.box(0, 0.6, 0, 0.8, 1, 0.8, Look.hazard, { skipTop: true }); for (const q of [0, Math.PI / 2]) b.at(0, h - 0.2, 0, q, () => { b.box(0, 0.22, 0, 3.6, 0.16, 0.3, Look.metalDark, { bottom: true }); for (const e of [-1.5, 1.5]) b.box(e, -0.05, 0, 0.85, 0.3, 0.6, RW.flood, { bottom: true }); }); }); b.at(x, 0, z, 0, () => b.solid(0, Y + 4, 0, 0.45, 4, 0.45, 'wall')); b.lamp({ x, y: Y + h, z, color: o.color ?? FLOODLIGHT, intensity: 0.95 * (o.k ?? 1), radius: 60, halo: 5 });
 }
 
 // ================================================================== sheds

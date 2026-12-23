@@ -26,7 +26,7 @@ export async function bytes(url: string): Promise<ArrayBuffer> {
 }
 
 /** The sample rate a file was made at (build.py). Decoded sound is big: at the 48 kHz of the phone the soundtrack, engines and explosions would take a third more memory and sound the same. */
-export const rateOf = (f: string): number => (f === 'sfx' || f.endsWith('_drums') ? 0 : f.endsWith('_bass') ? 24000 : 32000);
+export const rateOf = (f: string): number => (f === 'sfx' || f.endsWith('_drums') ? 0 : f.endsWith('_bass') || f === 'engines' ? 24000 : 32000);
 /** A decoder that leaves the sound at that rate; the player takes care of the difference. The context itself when that is not possible. */
 function decoder(ctx: BaseAudioContext, rate: number): BaseAudioContext {
   if (!rate || rate >= ctx.sampleRate || typeof OfflineAudioContext === 'undefined') return ctx;

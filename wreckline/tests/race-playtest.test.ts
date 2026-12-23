@@ -20,12 +20,12 @@ test('R1 wrong way: said when the checkpoint is behind you and gets further, tak
   r.bot('racer'); go(r); let bad = 0, n = 0; r.until(() => { n++; if (v.race!.wrongWay) bad++; return v.phase !== 'play'; }, 45); console.log('R1 a racing driver saw it', ((bad / n) * 100).toFixed(1), '% of the time'); expect(bad / n).toBeLessThan(0.03);
 }, SLOW);
 
-test('R2 a beginner who misses the second corner still has the podium in reach; experts get no presents', async () => {
-  const out: string[] = [], gaps: number[] = []; for (const seed of [3, 8, 14, 21]) {
-    const r = await rig(seed), v = r.modes.view, R = race(r); r.bot('racer', seed); go(r); expect((r.rivals as any).mercy).toBe(1); let lost = 0, worst = 0, crawl = 0, n = 0;
-    r.until(() => { const b = (r.robot.brain as any).r; if (b) b.pilot.ease = 0.34; if (R.me.e.count === 1 && lost < 7) { lost += 1 / 60; r.input.override = { ...off, throttle: 0.8 }; } else r.input.override = (r.robot as any).inp; if (n++ % 30 === 0) { worst = Math.max(worst, v.standings.find((s) => s.you)!.gap ?? 0); for (const q of r.rivals.list) if (!q.vehicle.wrecked && q.pilot.ease > 0.1 && q.vehicle.speed < 9 && q.vehicle.grounded > 3) crawl++; } return v.phase !== 'play'; }, 200);
-    const third = v.standings.find((s) => s.place === 3)!, me = v.standings.find((s) => s.you)!; gaps.push((me.gap ?? 0) - (third.gap ?? 0)); out.push(`seed ${seed}: P${me.place}, ${v.timeUsed.toFixed(0)} s, worst gap ${worst.toFixed(0)} s, at the flag ${(me.gap ?? 0).toFixed(1)} s behind the winner, ${gaps.at(-1)!.toFixed(1)} s behind third, slow samples ${crawl}/${n / 30 | 0}`); expect(v.phase).toBe('outro'); }
-  console.log('R2 ' + out.join('\n   ')); expect(gaps.filter((g) => g < 6).length).toBeGreaterThanOrEqual(3);
+test('R2 one missed corner (seven seconds) does not cost the race in the first cups; experts get no presents', async () => {
+  const out: string[] = [], places: number[] = []; for (const seed of [3, 8, 14, 21]) {
+    const r = await rig(seed), v = r.modes.view, R = race(r); r.bot('racer', seed); go(r); expect((r.rivals as any).mercy).toBe(1); let lost = 0, worst = 0, n = 0;
+    r.until(() => { if (R.me.e.count === 1 && lost < 7) { lost += 1 / 60; r.input.override = { ...off, throttle: 0.8 }; } else r.input.override = (r.robot as any).inp; if (n++ % 30 === 0) worst = Math.max(worst, v.standings.find((s) => s.you)!.gap ?? 0); return v.phase !== 'play'; }, 200);
+    const me = v.standings.find((s) => s.you)!; places.push(me.place); out.push(`seed ${seed}: P${me.place}, ${v.timeUsed.toFixed(0)} s, worst gap ${worst.toFixed(0)} s, at the flag ${(me.gap ?? 0).toFixed(1)} s behind the winner`); expect(v.phase).toBe('outro'); }
+  console.log('R2 ' + out.join('\n   ')); expect(places.filter((p) => p <= 4).length).toBeGreaterThanOrEqual(2); // round 3, R9: help is mild now, so this is a chance and no longer a promise
   const e = (level: number) => ({ level }) as never, old = { events: { a: { place: 3 }, b: { place: 1 }, c: { place: 2 } } }; expect(mercyFor(e(1), old)).toBeGreaterThan(mercyFor(e(10), old)); expect(mercyFor(e(26), old)).toBe(0); expect(mercyFor(e(26), { events: {} })).toBe(0);
 }, SLOW);
 
@@ -72,8 +72,8 @@ test('R13 a wreck in the pack costs a place or two', async () => {
 
 test('R14 the arrow points along the street, 60 to 90 m ahead, or at the checkpoint once it can be seen', async () => {
   expect(alongLine([{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -50 }, { x: 80, y: 0, z: -50 }], { x: 3, y: 0, z: -20 }, 60, off as never)).toBe(true); expect(off).toMatchObject({ x: 30, z: -50 });
-  const r = await rig(4), v = r.modes.view; r.bot('racer'); go(r); const nav = race(r).nav!; let n = 0, onRoad = 0, near = 0, far = 0; r.until(() => { if (r.g.time.frame % 20 === 0 && v.aim && v.next) { n++; const d = Math.hypot(v.aim.x - P(r).pos.x, v.aim.z - P(r).pos.z); if (v.aim.x === v.next.x && v.aim.z === v.next.z) near++; else { if ((nav.snap(v.aim, undefined, 40)?.dist ?? 99) < 9) onRoad++; if (d > 105) far++; } } return v.phase !== 'play'; }, 40);
-  console.log(`R14 ${n} looks: ${near} at the checkpoint, ${onRoad} at a point on the road, ${far} too far`); expect(n).toBeGreaterThan(40); expect(near + onRoad).toBeGreaterThan(n * 0.97); expect(far).toBe(0); expect(onRoad).toBeGreaterThan(5);
+  const r = await rig(4), v = r.modes.view; r.bot('racer'); go(r); const nav = race(r).nav!; let n = 0, onRoad = 0, near = 0, far = 0; r.until(() => { if (r.g.time.frame % 20 === 0 && v.aim && v.next && !v.then) { /* round a corner it looks further, see race-playtest3 */ n++; const d = Math.hypot(v.aim.x - P(r).pos.x, v.aim.z - P(r).pos.z); if (v.aim.x === v.next.x && v.aim.z === v.next.z) near++; else { if ((nav.snap(v.aim, undefined, 40)?.dist ?? 99) < 9) onRoad++; if (d > 105) far++; } } return v.phase !== 'play'; }, 40);
+  console.log(`R14 ${n} looks: ${near} at the checkpoint, ${onRoad} at a point on the road, ${far} too far`); expect(n).toBeGreaterThan(15); expect(near + onRoad).toBeGreaterThan(n * 0.97); expect(far).toBe(0); expect(onRoad).toBeGreaterThan(5);
 }, SLOW);
 
 test('R10 R12 nobody starts the Bowl on top of a crate; the domino count survives a wreck', async () => {

@@ -57,7 +57,19 @@ export const ENGINES: Record<string, Slice> = {
   hauler_on1: ['engines', 45.61732, 1.090907, 880], hauler_on2: ['engines', 46.81825, 1.130431, 1380], hauler_on3: ['engines', 48.05871, 0.87805, 2050],
   hauler_off0: ['engines', 49.04678, 0.9, 800], hauler_off1: ['engines', 50.0568, 0.9, 1600], van_on0: ['engines', 51.06683, 1.170726, 820], van_on1: ['engines', 52.34757, 0.872721, 1650],
   van_on2: ['engines', 53.33032, 0.91034, 2900], van_on3: ['engines', 54.35068, 0.906667, 4500], van_off0: ['engines', 55.36737, 0.857143, 1400],
-  van_off1: ['engines', 56.33454, 0.917642, 3400], electric_on0: ['engines', 57.3622, 1.4, 2100], electric_on1: ['engines', 58.87222, 1.4, 5200],
+  van_off1: ['engines', 56.33454, 0.917642, 3400], rod_on0: ['engines', 57.3622, 1.166667, 720], rod_on1: ['engines', 58.63889, 1.158617, 1450],
+  rod_on2: ['engines', 59.90753, 0.911995, 2500], rod_on3: ['engines', 60.92955, 0.893016, 4300], rod_off0: ['engines', 61.93259, 0.923084, 1300],
+  rod_off1: ['engines', 62.96569, 0.909093, 3300], cab_on0: ['engines', 63.98481, 1.116281, 860], cab_on1: ['engines', 65.21111, 0.891429, 1750], cab_on2: ['engines', 66.21256, 0.88, 3000],
+  cab_on3: ['engines', 67.20259, 0.9, 4800], cab_off0: ['engines', 68.21261, 0.88, 1500], cab_off1: ['engines', 69.20263, 0.891429, 3500], wrecker_on0: ['engines', 70.20408, 1.071429, 560],
+  wrecker_on1: ['engines', 71.38553, 1.136848, 950], wrecker_on2: ['engines', 72.6324, 1.158617, 1450], wrecker_on3: ['engines', 73.90104, 0.914286, 2100],
+  wrecker_off0: ['engines', 74.92535, 0.847052, 850], wrecker_off1: ['engines', 75.88243, 0.917642, 1700], monster_on0: ['engines', 76.91009, 1.116281, 860],
+  monster_on1: ['engines', 78.13639, 0.884218, 1900], monster_on2: ['engines', 79.13063, 0.891429, 3500], monster_on3: ['engines', 80.13209, 0.894921, 5900],
+  monster_off0: ['engines', 81.13703, 0.9, 1600], monster_off1: ['engines', 82.14705, 0.893016, 4300], coach_on0: ['engines', 83.15009, 1.241383, 580],
+  coach_on1: ['engines', 84.5015, 1.102041, 980], coach_on2: ['engines', 85.71356, 0.88, 1500], coach_on3: ['engines', 86.70358, 0.914286, 2100],
+  coach_off0: ['engines', 87.72789, 0.933333, 900], coach_off1: ['engines', 88.77125, 0.917642, 1700], rig_on0: ['engines', 89.79891, 1.153855, 520],
+  rig_on1: ['engines', 91.06279, 1.170726, 820], rig_on2: ['engines', 92.34354, 1.151995, 1250], rig_on3: ['engines', 93.60556, 0.933333, 1800],
+  rig_off0: ['engines', 94.64891, 0.94737, 760], rig_off1: ['engines', 95.7063, 0.91034, 1450], electric_on0: ['engines', 96.72667, 1.4, 2100],
+  electric_on1: ['engines', 98.23669, 1.4, 5200],
 };
 export type StemId = 'drums' | 'bass' | 'chords' | 'lead';
 export interface TrackInfo { bpm: number; bars: number; stems: Record<StemId, Slice> }

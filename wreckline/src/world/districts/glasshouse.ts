@@ -22,7 +22,7 @@ import type { Rng } from '../../core/rng';
 import { inPoly, inset, mat, rect, roundCorners, withMat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph, type RoadGraphDef } from '../lanes';
 import { along, curbside, deck, flatTris, KERB, lengthOf, type Zone } from '../roads';
-import { line, put } from './furniture';
+import { line, noFurniture, put } from './furniture';
 import { Kit } from './kit';
 import { Look, Neon, Pics, Screen, Skin, Tube, type AtlasRect } from './looks';
 import { buildSkyline } from './skyline';
@@ -96,6 +96,7 @@ export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { stea
   plazaBlock(b, kit, r); siteBlock(b, kit, r); alleyBlock(b, kit, r); parkBlock(b, kit, r);
   skyway(b, kit, slip); underDeck(b, kit, r, yard); frontages(b, g, kit, r); streetFurniture(b, g, kit, r); racingLine(b, r);
   north(b, kit); west(b, kit, r); south(b, kit, map, r); furnish(b, g, r); finds(b);
+  noFurniture(b, -14.5, -240, 14.5, -178); /* the Northgate */ for (const [x, z] of [[-116, 22], [-12, 224], [-218, 106]]) noFurniture(b, x - 1, z - 1, x + 1, z + 1, 5, new Set(['lamp'])); // these stuck their heads through a deck
 
   // the run starts under the Skyway, rolling north, lined up with the cones and the noodle stall
   b.spawn('start', 8, 178, 0, 0); b.spawn('grid', 2, 172, 0, 0); b.spawn('plaza', -30, -30, 0.7); b.spawn('alley', -24, 54, Math.PI / 2); b.spawn('roof', 94, 100, 0); b.spawn('ramp', -146, 96, Math.PI, 0); b.spawn('site', 94, -30, 0); b.spawn('garage', 30, 54, -Math.PI / 2); b.spawn('skyway', -75, 211, -Math.PI / 2, DECK_Y);

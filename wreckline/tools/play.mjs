@@ -9,7 +9,7 @@
 
    ACTIONS, separated by ;
      W+SHIFT 1.5        hold keys for 1.5 s of game time (W A S D arrows SPACE=drift SHIFT=boost)
-     E 0.1              press a key briefly (Q bank, E set piece, F power-up, H lights/horn, R reset, X detonate, ESC pause, ENTER)
+     E 0.1              press a key briefly (Q bank, E set piece, F power-up, H lights/horn, R reset, X detonate, ESC pause, TAB race map or course map, M full map, ENTER)
      wait 2             do nothing for 2 s
      click PLAY         click or tap the button with this text (menus)
      clickat 420 300    click or tap a point
@@ -28,7 +28,7 @@ else if (cmd === 'look') console.log(await call({ look: 1 }));
 else if (cmd === 'stop') { try { console.log(await call({ stop: 1 })); } catch { console.log('already gone'); } }
 else if (cmd === 'serve') {
   const { open } = await import('./lib/page.mjs'), touch = A.includes('--touch'), G = await open(opt('page', 'index.html?full'), { size: opt('size', '844x390'), scale: +opt('scale', 1.5), touch, timeout: 300 }), p = G.p, [W, H] = opt('size', '844x390').split('x').map(Number); let n = 0; await G.ev('__wl.manual()'); const idle = () => { clearTimeout(idle.t); idle.t = setTimeout(async () => { await G.close(); process.exit(0); }, 25 * 60e3); }; idle();
-  const K = { W: 'w', A: 'a', S: 's', D: 'd', SPACE: ' ', SHIFT: 'Shift', ESC: 'Escape', ENTER: 'Enter', UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight' }; const key = (k) => K[k.toUpperCase()] ?? (k.length === 1 ? k.toLowerCase() : k);
+  const K = { W: 'w', A: 'a', S: 's', D: 'd', SPACE: ' ', SHIFT: 'Shift', ESC: 'Escape', TAB: 'Tab', ENTER: 'Enter', UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight' }; const key = (k) => K[k.toUpperCase()] ?? (k.length === 1 ? k.toLowerCase() : k);
   const snap = async (f) => { await G.ev(`__wl.step(1,'last')`); await p.screenshot({ path: f }); return f; }; const cdp = touch ? await p.context().newCDPSession(p) : null;
   const parse = (s) => String(s).split(';').map((x) => x.trim()).filter(Boolean).map((x) => { const [a, ...r] = x.split(/\s+/); if (a === 'wait') return { t: +r[0] }; if (a === 'click') return { click: r.join(' '), t: .1 }; if (a === 'clickat') return { at: [+r[0], +r[1]], t: .1 }; if (a === 'bot') return { bot: r[0], t: +r[1] }; if (a === 'thumb') { const [v, ...b] = r[0].split('+'); return { thumb: +v, btn: b, t: +r[1] }; } return { keys: a.split('+').map(key), t: +(r[0] ?? .1) }; });
   const btnAt = async (t) => p.evaluate((t) => { // by what it says; the round touch buttons (BOOST, DRIFT, BRAKE) by their name

@@ -1,7 +1,7 @@
 /** RUSTWATER, the docks. Layout and roads: rustwater-layout.ts. Moving things: ../setpieces/rustwater.ts. Races, crash sites, finds: rustwater-data.ts. */
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
-import { rect, type WorldBuilder } from '../builder';
+import { inPoly, rect, type WorldBuilder } from '../builder';
 import type { LaneGraph } from '../lanes';
 import { curbside } from '../roads';
 import type { Terrain } from '../terrain';
@@ -9,12 +9,13 @@ import '../propdefs-rustwater';
 import '../setpieces/rustwater';
 import { line, put } from './furniture';
 import { Kit } from './kit';
-import { AREA, bays, DOCK, dockPoly, FLOOR, QX, rustwaterGraph, rustwaterSkyways, SHEDS, STS, SX, Y } from './rustwater-layout';
+import { AREA, bays, canalPoly, DOCK, dockPoly, FLOOR, QX, rustwaterGraph, rustwaterSkyways, SHEDS, SHIP, STS, SX, Y } from './rustwater-layout';
 import { BILLBOARDS, FUSES, rustwaterData } from './rustwater-data';
 import { buildGround, RW, type Own } from './rustwater-ground';
 import { Look, Pics, Screen, type AtlasRect } from './looks';
 import { boxShip, freighter, market, maze, quayside, railYard, rowsOfBoxes, stsLamps, warehouses } from './rustwater-port';
 import { breakers, bridgeFrame, depot, dryDockYard, flareStack, harbour, saltWorks } from './rustwater-south';
+import { calm } from './rustwater-light';
 import { streetside } from './rustwater-street';
 import type { DistrictModule } from './index';
 import { guideRow } from './guide';
@@ -34,7 +35,7 @@ export const rustwater: DistrictModule = {
   },
   build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
     const kit = new Kit(b, r); for (const [x, z, w, d] of CLEAR) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2)); for (const p of bays) b.clearZone(p);
-    const own = buildGround(b, g, r);
+    const lamps = b.lamps.length, own = buildGround(b, g, r);
     maze(b, kit, r); warehouses(b, kit, r); railYard(b, r); market(b, kit); freighter(b, kit); boxShip(b, kit); quayside(b, r); rowsOfBoxes(b);
     bridgeFrame(b, kit); dryDockYard(b, kit, r); breakers(b, kit, r); depot(b, kit); saltWorks(b, kit, r); harbour(b, kit, r); flareStack(b); overhead(b, kit, own); { const q = streetside(b, kit, own, g, r); if (q.skipped.length) console.warn(`rustwater: no room for ${q.skipped.join('; ')}`); } kerbside(b, own, r);
     for (const [x, z] of FUSES) for (const k of [-0.45, 0.45]) put(b, 'barrel', x + k * 0.3, z + k);
@@ -43,6 +44,7 @@ export const rustwater: DistrictModule = {
     if (!b.spawns.start) b.spawn('start', QX + 4, 60, 0); // only when we are built alone
     b.spawn('rustwater', QX + 4, 60, 0); b.spawn('rw_bridge', QX + 2, 40, Math.PI); b.spawn('rw_quay', QX, 420, 0); b.spawn('rw_market', -684, 50, -Math.PI / 2); b.spawn('rw_dock', DOCK.x0 - 22, 349, -Math.PI / 2); b.spawn('rw_depot', -800, 444, -Math.PI / 2);
     b.anchor('rwbridge', QX, 200, 0, 68, 12); b.anchor('rwgantry', STS.x, STS.live, -Math.PI / 2, 40, 12); b.anchor('rwdepot', -640, 505, 0, 40, 40); stsLamps(b, STS.live);
+    calm(b, lamps, { minX: -900, maxX: -418, minZ: -330, maxZ: 822 }, (x, z) => (inPoly(canalPoly, x, z) ? x > SHIP.hold0 && x < SHIP.hold1 && z > SHIP.z0 && z < SHIP.z1 : !bays.some((p) => inPoly(p, x, z)))); // last: no place so bright that a red car is not red
     return { steam: kit.steam };
   },
 };

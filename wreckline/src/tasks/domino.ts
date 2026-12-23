@@ -35,7 +35,7 @@ export class Domino extends Job {
     return live && this.leaving(live.pos, 230, dt) ? this.quiet('They parked. Beautifully.') : null;
   }
   override wreck(e: EventMap['wreck']): void {
-    if (e.by !== 1 || e.victim === this.me) return; this.count++; this.best = Math.max(this.best, this.count); Object.assign(this.over, e.pos); if (this.count <= this.view.goal) this.g.audio?.play('domino', { pos: e.pos, rate: 0.9 + this.count * 0.12 });
+    if (e.by !== 1 || e.victim === this.me) return; if (!this.pods.includes(e.victim) && !this.pods.some((v) => this.k.mine(v) && Math.hypot(v.pos.x - e.pos.x, v.pos.z - e.pos.z) < 45)) return; /* a crash three streets away is no domino */ this.count++; this.best = Math.max(this.best, this.count); Object.assign(this.over, e.pos); if (this.count <= this.view.goal) this.g.audio?.play('domino', { pos: e.pos, rate: 0.9 + this.count * 0.12 });
     for (const v of this.pods) if (!v.wrecked && this.k.mine(v)) { const d = Math.hypot(v.pos.x - e.pos.x, v.pos.z - e.pos.z); if (d < 22) v.health = Math.min(v.health, 0.22); } // a falling domino makes the next one wobble
   }
   /** Banking, or letting the clock run out, ends the row. Being wrecked does not: that is punishment enough, and the rest of them still stand there. */

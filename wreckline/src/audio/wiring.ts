@@ -29,7 +29,7 @@ const GIANTS: [RegExp, { fire: Hit[]; land: Hit[] }][] = [
 ];
 const CRANE = { fire: [['crane_groan', 1, 1, 0], ['cable_snap', 0.95, 1, 0.12]] as Hit[], land: [['pole', 1, 0.6, 0.05], ['debris', 1.1, 0.85, 0.7]] as Hit[] };
 const giant = (id: string) => GIANTS.find(([r]) => r.test(id))?.[1] ?? CRANE;
-const TRUCKS = /truck|bus|mixer|tanker|van|tusk|ballast|lastsupper|train/;
+const TRUCKS = /truck|bus|mixer|tanker|van|tusk|ballast|lastsupper|highchair|premium|train/;
 /** Original eight-note tune for the ice-cream truck, in steps above D, in eighth notes. */
 const JINGLE: [number, number][] = [[0, 0], [1, 5], [2, 7], [3, 12], [4.5, 14], [5, 12], [6, 7], [7, 5], [8, 2], [9, 7], [10, 5], [12, 0]];
 
@@ -72,7 +72,7 @@ export class Wiring {
     });
     on('wreck', (e) => {
       const p = e.pos, me = mine(e.victim); this.hits.add(p, clamp(0.68 + e.force * 0.12, 0.68, 1), { me: me || e.by === PLAYER, wreck: true, glass: 0.7, mass: e.victim.def?.handling?.mass ?? 1300 });
-      if (e.victim.kind === 'rival') a.shot('eject', p, 1, 1, 0.42); if (e.by === PLAYER && !me && this.g.modes?.view?.mode === 'arena') a.shot('applause', null, 0.75, 1.06, 0.25); // the stands saw that if (e.by === PLAYER || me) this.heat = Math.min(1, this.heat + 0.22);
+      if (e.victim.kind === 'rival') a.shot('eject', p, 1, 1, 0.42); if (e.by === PLAYER && !me && this.g.modes?.view?.mode === 'arena') a.shot('applause', null, 0.75, 1.06, 0.25); /* the stands saw that */ if (e.by === PLAYER || me) this.heat = Math.min(1, this.heat + 0.22);
     });
     on('partLoose', (e) => this.hits.add(e.v.pos, 0.06, { metal: 1 })); on('partGone', (e) => this.hits.add(e.pos, 0.1, { metal: 1 }));
     on('glass', (e) => this.hits.add(e.pos, 0.08, { glass: clamp(0.25 + e.amount * 0.6, 0.2, 1) }));
@@ -147,7 +147,6 @@ export class Wiring {
     if (t - M.engine > 0.5 && p) {
       const voice = CAR_VOICE[p.def.id] ?? 'muscle';
       if (live) { this.till(p, t); this.overhead(p, real); this.scrape = damp(this.scrape, 0, 9, real); const s = this.box.update(p, voice, dt, clamp01(g.sky?.w?.wet ?? 0), this.scrape < 0.03 ? 0 : this.scrape); a.engine(s, voice); this.hands(p, s); } else a.engine(this.showroom(p, real), voice);
-     
     }
     if (t - M.others > 0.5) { this.gather(live, dt); a.others(this.others); }
     const E = this.eng(), w = g.sky?.w; if (E) { const out = g.paused ? 0.25 : 1, d = p && g.world?.lanes && g.playing ? g.world.districtAt(p.pos.x, p.pos.z) : 'glasshouse'; E.weather((w?.rain ?? 0) * out, clamp01((w?.storm ?? 0) * 0.9 + Math.max(0, (w?.wind ?? 0) - 0.35)) * out, (d === 'glasshouse' ? 1 : d === 'candy' ? 0.7 : d === 'rustwater' ? 0.6 : 0.15) * out); }

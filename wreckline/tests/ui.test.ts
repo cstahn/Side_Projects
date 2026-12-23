@@ -100,6 +100,10 @@ describe('taps after a screen change', () => {
     const t = new Taps(); t.press(4990); t.opened(5000, false); expect(t.counts).toBe(false); t.press(5200); expect(t.counts).toBe(true);
   });
   it('ignore the second half of a double tap between two menus, and nothing later than a quarter of a second', () => {
-    const t = new Taps(); t.opened(5000, true); t.press(5060); expect(t.counts).toBe(false); t.press(5000 + GUARD); expect(t.counts).toBe(true); expect(GUARD).toBe(250);
+    const t = new Taps(); t.press(4950); t.opened(5000, true); t.press(5060); expect(t.counts).toBe(false); t.press(5000 + GUARD); expect(t.counts).toBe(true); expect(GUARD).toBe(250);
+  });
+  it('count at once for a tap somewhere else: it cannot be the second half of the last one', () => {
+    const t = new Taps(); t.press(4900, 100, 100); t.opened(5000, true); t.press(5060, 104, 98); expect(t.counts).toBe(false); t.press(5120, 600, 300); expect(t.counts).toBe(true);
+    const r = new Taps(); r.press(3000, 700, 330); r.opened(5000, true); r.press(5080, 700, 330); expect(r.counts).toBe(true);   // nobody was hammering
   });
 });

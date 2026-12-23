@@ -2,6 +2,7 @@ import type { EventMap, V3, Vehicle } from '../core/types';
 import { clamp, headingOf } from '../core/math';
 import { Tint, type Gear } from './gear';
 import { Job, onCar, roofOf, type Finish, type Kit } from './job';
+import { has } from '../vehicle/talents';
 import { laneFor, LaneDriver, roadPoint, shove, steerTo, Trail } from './road';
 
 const P: V3 = { x: 0, y: 0, z: 0 }, A: V3 = { x: 0, y: 0, z: 0 }, B: V3 = { x: 0, y: 0, z: 0 };
@@ -43,7 +44,7 @@ export class Repo extends Job {
   private trucks: Truck[] = []; private towed = 0; private limit = 6; private spots: { p: V3; h: number }[] = []; private shaken = 0; private broke = 0; private everHooked = false; private flash = 0; private sound = 0; private bye: V3 = { x: 0, y: 0, z: 0 };
 
   plan(force: boolean): boolean {
-    const g = this.g, w = this.k.way(), T = this.k.trail; this.spots.length = 0; if (!force && this.me.speed < 12) return false; if ((g.modes?.view as { race?: { pursuit?: unknown[] } | null } | undefined)?.race?.pursuit?.length) return false; // the race already has its own
+    const g = this.g, w = this.k.way(), T = this.k.trail; this.spots.length = 0; if (!force && (this.me.speed < 12 || has(this.me, 'repossessed'))) return false; /* they do not tow a colleague */ if ((g.modes?.view as { race?: { pursuit?: unknown[] } | null } | undefined)?.race?.pursuit?.length) return false; // the race already has its own
     for (let i = 0, d = 58; i < 7 && this.spots.length < 4; i++, d += 13) {
       const c = T.back(d); let h: number; if (c > 0 && T.back(d + 12) >= 0) { T.get(c, P); const e = T.back(d - 7); if (e < 0) continue; T.get(e, A); h = headingOf(A.x - P.x, A.z - P.z); }
       else { P.x = this.me.pos.x - w.x * d; P.y = this.me.pos.y; P.z = this.me.pos.z - w.z * d; const n = laneFor(g, P, w.x, w.z, 26); if (!n) continue; const r = roadPoint(); g.world.laneAt(n.lane, n.s, r); P.x = r.pos.x; P.y = r.pos.y; P.z = r.pos.z; h = headingOf(r.dir.x, r.dir.z); }

@@ -4,9 +4,9 @@ import { ITEM, PIECE } from './officer';
 
 interface Row { text: string; n: number; amount: number }
 export class Bill {
-  /** Before the multiplier. */ raw = 0; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; bonus = 0; private rows = new Map<string, Row>(); private pay = 0;
-  get total(): number { return Math.round(this.raw * this.mult) + this.bonus; }
-  clear(): void { this.raw = this.wrecks = this.heavies = this.props = this.blasts = this.pieces = this.bonus = this.pay = 0; this.mult = 1; this.rows.clear(); }
+  /** Before the multiplier. */ raw = 0; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; bonus = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
+  get total(): number { return Math.round(this.raw * this.mult) + this.bonus + this.round; }
+  clear(): void { this.raw = this.wrecks = this.heavies = this.props = this.blasts = this.pieces = this.bonus = this.round = this.pay = 0; this.mult = 1; this.rows.clear(); }
   private add(key: string, text: string, amount: number, n = 1): number { let r = this.rows.get(key); if (!r) this.rows.set(key, (r = { text, n: 0, amount: 0 })); r.n += n; r.amount += amount; this.raw += amount; return amount; }
   /** Returns the price on the tag. */
   car(def: string, heavy: boolean, share = 1): number { const p = Math.round(((PRICE[def] ?? 50_000) * share * (1 + BILL.inflation * this.wrecks)) / 1000) * 1000; this.wrecks++; if (heavy) this.heavies++; return this.add(def, ITEM[def] ?? 'Vehicles, assorted', p); }
@@ -20,9 +20,9 @@ export class Bill {
   plan(amount: number): void { this.bonus += amount; this.pay++; }
   raise(by: number): void { this.mult = Math.min(BILL.multMax, this.mult + by); }
   /** Till receipt: dearest things first, the rest in one line, then the multiplier and the plan. Adds up exactly to `total`. */
-  lines(max = 6): { text: string; amount: number }[] {
+  lines(max = this.round ? 5 : 6): { text: string; amount: number }[] {
     const all = [...this.rows.values()].filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount), out: { text: string; amount: number }[] = [], top = all.length > max ? all.slice(0, max - 1) : all; for (const r of top) out.push({ text: r.n > 1 ? `${r.n} x ${r.text}` : r.text, amount: Math.round(r.amount) });
     if (all.length > max) out.push({ text: 'Everything else', amount: Math.round(all.slice(max - 1).reduce((s, r) => s + r.amount, 0)) });
-    const sum = out.reduce((s, r) => s + r.amount, 0), full = this.total - this.bonus; if (this.mult > 1 || full !== sum) out.push({ text: `Multiplier x${this.mult}`, amount: full - sum }); if (this.bonus) out.push({ text: `Went to plan (${this.pay})`, amount: this.bonus }); return out;
+    const sum = out.reduce((s, r) => s + r.amount, 0), full = this.total - this.bonus - this.round; if (this.mult > 1 || full !== sum) out.push({ text: `Multiplier x${this.mult}`, amount: full - sum }); if (this.bonus) out.push({ text: `Went to plan (${this.pay})`, amount: this.bonus }); if (this.round) out.push({ text: 'Rounded up to silver', amount: this.round }); return out;
   }
 }

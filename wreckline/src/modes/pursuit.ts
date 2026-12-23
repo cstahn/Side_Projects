@@ -12,6 +12,7 @@ import { Pilot } from '../rivals/pilot';
 import { drawTruck } from '../tasks/repo';
 import { shove, steerTo } from '../tasks/road';
 import type { Gear } from '../tasks/gear';
+import { has } from '../vehicle/talents';
 import type { Modes } from './modes';
 
 const RULE = new Ruler(), NEAR = 34, AWAY = 130, IDS = 60, at: V3 = { x: 0, y: 0, z: 0 };
@@ -45,7 +46,7 @@ export class Pursuit {
   private begun = false; private guest = false;
   /** They only care about what happens near a truck; far from all of them it counts a third. */
   private blame(id: number, x: number): void {
-    const v = this.m.g.vehicles.byId(id); if (!v) return; const near = this.trucks.some((t) => Math.hypot(t.v.pos.x - v.pos.x, t.v.pos.z - v.pos.z) < 90), k = x * (near ? 1.6 : 0.8); this.trouble.set(id, Math.min(3, (this.trouble.get(id) ?? 0) + k)); this.level = Math.min(this.cap + 0.95, this.level + k * (id === 1 ? 1 : 0.35)); this.calmT = 0;
+    const v = this.m.g.vehicles.byId(id); if (!v || has(v, 'repossessed')) return; /* one of their own */ const near = this.trucks.some((t) => Math.hypot(t.v.pos.x - v.pos.x, t.v.pos.z - v.pos.z) < 90), k = x * (near ? 1.6 : 0.8); this.trouble.set(id, Math.min(3, (this.trouble.get(id) ?? 0) + k)); this.level = Math.min(this.cap + 0.95, this.level + k * (id === 1 ? 1 : 0.35)); this.calmT = 0;
   }
 
   step(dt: number): void {
@@ -55,11 +56,11 @@ export class Pursuit {
     if (!this.heat) return; if ((this.spawnT -= dt) <= 0 && this.trucks.length < this.heat) { this.spawnT = this.enter() ? 4 : 0.6; }
     if ((this.thinkT -= dt) <= 0) { this.thinkT = 1.5; this.choose(); } const nav = race.nav; let near = 1e9, onMe = false; for (const t of this.trucks) { if (t.v.wrecked) continue; if (nav) t.step(g, nav, dt, this.heat); const d = Math.hypot(t.v.pos.x - me.pos.x, t.v.pos.z - me.pos.z); if (t.prey === me) { near = Math.min(near, d); onMe = true; } const pd = t.prey ? Math.hypot(t.v.pos.x - t.prey.pos.x, t.v.pos.z - t.prey.pos.z) : 0; if (pd < 50) t.met = true; t.far = pd > (t.met ? AWAY + 60 : 120) ? t.far + dt : 0; }
     // getting away: nobody who wants YOU within sight for a while
-    if (this.trucks.length && (!onMe || near > AWAY)) this.escape = Math.min(1, this.escape + dt / 9); else this.escape = Math.max(0, this.escape - dt / 3); if (this.escape >= 1) { this.escape = 0; this.heat--; this.level = this.heat + 0.2; this.trouble.set(1, 0); for (let i = this.trucks.length - 1; i >= this.heat; i--) { const v = this.trucks[i].v; g.vehicles.despawn(v); this.trucks.splice(i, 1); } this.spawnT = 6; this.m.say('escaped', 'good', 1); g.score.action('task', 'SHOOK THEM OFF', 900, { pos: me.pos }); }
+    if (has(me, 'repossessed')) this.escape = 0; /* nobody is after a colleague, so there is nothing to shake off */ else if (this.trucks.length && (!onMe || near > AWAY)) this.escape = Math.min(1, this.escape + dt / 9); else this.escape = Math.max(0, this.escape - dt / 3); if (this.escape >= 1) { this.escape = 0; this.heat--; this.level = this.heat + 0.2; this.trouble.set(1, 0); for (let i = this.trucks.length - 1; i >= this.heat; i--) { const v = this.trucks[i].v; g.vehicles.despawn(v); this.trucks.splice(i, 1); } this.spawnT = 6; this.m.say('escaped', 'good', 1); g.score.action('task', 'SHOOK THEM OFF', 900, { pos: me.pos }); }
   }
   /** The worst offender first, then the leader, and nobody gets two while others have none. */
   private choose(): void {
-    const g = this.m.g, R = this.m.raceRules.racers; for (const t of this.trucks) { let best: Vehicle | null = null, bs = -1e9; for (const r of R) { if (r.done || r.v.wrecked) continue; const others = this.trucks.filter((q) => q !== t && q.prey === r.v).length, d = Math.hypot(r.v.pos.x - t.v.pos.x, r.v.pos.z - t.v.pos.z), s = (this.trouble.get(r.id) ?? 0) * 1.6 + (r.you ? 0.5 : 0) + (r.place === 1 && this.heat > 1 ? 0.5 : 0) - others * 0.9 - d / 170 + (t.prey === r.v ? 0.35 : 0); if (s > bs) { bs = s; best = r.v; } } t.prey = best; if (t.far > (t.met ? (t.prey?.id === 1 ? 14 : 5) : 2.5)) { t.far = 0; g.vehicles.despawn(t.v); this.trucks.splice(this.trucks.indexOf(t), 1); this.spawnT = 0; return; } }
+    const g = this.m.g, R = this.m.raceRules.racers; for (const t of this.trucks) { let best: Vehicle | null = null, bs = -1e9; for (const r of R) { if (r.done || r.v.wrecked || has(r.v, 'repossessed')) continue; const others = this.trucks.filter((q) => q !== t && q.prey === r.v).length, d = Math.hypot(r.v.pos.x - t.v.pos.x, r.v.pos.z - t.v.pos.z), s = (this.trouble.get(r.id) ?? 0) * 1.6 + (r.you ? 0.5 : 0) + (r.place === 1 && this.heat > 1 ? 0.5 : 0) - others * 0.9 - d / 170 + (t.prey === r.v ? 0.35 : 0); if (s > bs) { bs = s; best = r.v; } } t.prey = best; if (t.far > (t.met ? (t.prey?.id === 1 ? 14 : 5) : 2.5)) { t.far = 0; g.vehicles.despawn(t.v); this.trucks.splice(this.trucks.indexOf(t), 1); this.spawnT = 0; return; } }
   }
   /** Out of a side street near where the player will be in two seconds: on a road, 75 m away or more, not in plain view. */
   private enter(): boolean {

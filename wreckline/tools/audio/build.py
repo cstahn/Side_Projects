@@ -39,9 +39,9 @@ def build_sfx():
     import sfx, engines
     clips, loops = sfx.clips(); size = {}; man = {}
     low = [k for k in clips if k.rsplit('_', 1)[0] in ('thunder_near', 'thunder_far', 'collapse', 'crane_groan', 'explosion_big', 'explosion') or k in ('giant', 'magnet', 'powerdown', 'finish_lose', 'shockwave', 'chain_lost')]
-    a, wa = sprite([(k, x, False) for k, x in clips.items() if k not in low]); size['sfx'] = encode('sfx', a, 56); b, wb = sprite([(k, clips[k], False) for k in low]); size['booms'] = encode('booms', b, 46, sr=32000)
+    a, wa = sprite([(k, x, False) for k, x in clips.items() if k not in low]); size['sfx'] = encode('sfx', a, 52); b, wb = sprite([(k, clips[k], False) for k in low]); size['booms'] = encode('booms', b, 46, sr=32000)
     c, wc = sprite([(k, x, True) for k, x in loops.items()]); size['loops'] = encode('loops', c, 46, sr=32000)
-    e = engines.render(); d, wd = sprite([(k, x * .2, True) for k, (x, _) in e.items()]); size['engines'] = encode('engines', d, 44, sr=32000)
+    e = engines.render(); d, wd = sprite([(k, x * .2, True) for k, (x, _) in e.items()]); size['engines'] = encode('engines', d, 28, sr=24000)
     man['clips'] = {**{k: ['sfx', *v] for k, v in wa.items()}, **{k: ['booms', *v] for k, v in wb.items()}}; man['loops'] = {k: ['loops', *v] for k, v in wc.items()}; man['engines'] = {k: ['engines', *v, e[k][1]] for k, v in wd.items()}
     save(WORK / 'enc/_check_sfx.wav', a); return man, size
 def build_music():

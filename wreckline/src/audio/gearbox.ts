@@ -5,6 +5,7 @@ import type { Vehicle } from '../core/types';
 /** Which engine each car has: every hero car its own. "@1.2" plays the same engine that much higher. */
 export const CAR_VOICE: Record<string, string> = {
   rivet: 'muscle', pico: 'tuner', tusk: 'diesel@1.12', vesper: 'gt', dunerat: 'buggy', ballast: 'hauler', switchblade: 'wedge', lastsupper: 'van',
+  oldflame: 'rod', meter: 'cab', towtruck: 'wrecker', highchair: 'monster', nightbus: 'coach', premium: 'rig',
 };
 interface Box { gears: number[]; idle: number; shift: number; up: number; down: number }
 /** gears = speed in each gear at full revs, as a share of boost speed. Short first gears give that quick run up through the box. */
@@ -17,6 +18,12 @@ const BOX: Record<string, Box> = {
   wedge: { gears: [0.15, 0.26, 0.39, 0.54, 0.73, 1.04], idle: 0.1, shift: 0.09, up: 0.96, down: 0.5 },
   hauler: { gears: [0.11, 0.21, 0.34, 0.52, 0.76, 1.06], idle: 0.12, shift: 0.38, up: 0.86, down: 0.44 },
   van: { gears: [0.18, 0.35, 0.6, 1.05], idle: 0.11, shift: 0.3, up: 0.92, down: 0.42 },
+  rod: { gears: [0.22, 0.41, 0.67, 1.03], idle: 0.09, shift: 0.26, up: 0.94, down: 0.4 },
+  cab: { gears: [0.16, 0.3, 0.47, 0.7, 1.05], idle: 0.11, shift: 0.22, up: 0.9, down: 0.44 },
+  wrecker: { gears: [0.12, 0.21, 0.33, 0.49, 0.72, 1.05], idle: 0.14, shift: 0.3, up: 0.93, down: 0.5 },
+  monster: { gears: [0.21, 0.39, 0.65, 1.05], idle: 0.1, shift: 0.28, up: 0.96, down: 0.42 },
+  coach: { gears: [0.15, 0.29, 0.5, 0.76, 1.08], idle: 0.12, shift: 0.42, up: 0.84, down: 0.46 },
+  rig: { gears: [0.1, 0.17, 0.27, 0.41, 0.6, 0.82, 1.06], idle: 0.11, shift: 0.36, up: 0.88, down: 0.5 },
   electric: { gears: [1.1], idle: 0, shift: 0, up: 2, down: -1 },
 };
 

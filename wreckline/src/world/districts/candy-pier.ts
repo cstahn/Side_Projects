@@ -18,6 +18,20 @@ const { x0, x1, z1 } = PIER, F = SEA_FRONT + 0.14, Y = DECK;
 /** Height of the pier: it lifts a little off the promenade. */
 export const pierY = (z: number): number => (z < WALL_Z ? F : z > 789 ? Y : F + ((Y - F) * (z - WALL_Z)) / (789 - WALL_Z));
 
+/** Where the posts stand along x. */
+const DENSE = [9, 26, 43, 60, 77, 94, 111], WIDE = [8, 34, 60, 86, 112];
+/** The landward third of the pier has no underside: it is boarded up and solid, all of it. What looks open is open, and what is closed says so and
+ *  points to the nearer way out. Inside, behind the boards, are the two pits that the forecourts fall into. */
+function underside(b: WorldBuilder, kit: Kit, under: number): void {
+  const a = x0 - 1, c = x1 + 1, z = 811.2, low = -6, box = (p0: number, p1: number, q0: number, q1: number, top: number) => b.solid((p0 + p1) / 2, (low + top) / 2, (q0 + q1) / 2, (p1 - p0) / 2, (top - low) / 2, (q1 - q0) / 2, 'wood'), lip = F + 0.005;
+  box(47.4, 72.6, WALL_Z - 1, 806.4, under); box(a, c, 806.3, z, under); box(a, c, WALL_Z - 1.5, 781.2, under); for (const [p, q] of [[a, x0 + 0.5], [x1 - 0.5, c]] as const) box(p, q, WALL_Z - 1.5, z, F - 0.02);
+  const board = withMat(Sweet.planks, { col: 0x7c6862, col2: 0x6c5a58, gloss: 0.1, variant: 'world' }), y = (x: number) => beachY(x, z) - 0.4; for (let x = a; x < c - 1; x += 22) { b.chunkAt(x + 11, z); b.wall(x, z, x + 22, z, y(x + 11), under, board, x / 4, 0.5, 0.9); }
+  for (const [x, s] of [[a, -1], [c, 1]] as const) { b.chunkAt(x, 795); const l = s < 0 ? [x, WALL_Z, x, z] : [x, z, x, WALL_Z]; b.wall(l[0], l[1], l[2], l[3], -0.6, lip, board, 0, 0.6, 1); b.quad(V(Math.min(x, x - s), lip, z), V(Math.max(x, x - s), lip, z), V(Math.max(x, x - s), lip, WALL_Z), V(Math.min(x, x - s), lip, WALL_Z), Sweet.planks, 0, 0, 0.3, 8); b.beam(x + s * 0.06, F + 0.7, WALL_Z + 1, x + s * 0.06, 0.95, z - 1, 0.14, Neo.bulb); }
+  // two arrows, each to the nearer end, and what the seaside has to say about it
+  for (const [cx, k, hue] of [[33, 1, 'mint'], [87, -1, 'mint']] as const) { b.at(cx, 1.55, z + 0.14, Math.PI, () => { const A = (p: number, q: number) => V(k * p, q, 0); for (const o of [-9, 0, 9]) { b.tube([A(o - 2.4, 0), A(o + 2.2, 0)], 0.2, Neo[hue]); b.tube([A(o + 1.2, 0.8), A(o + 2.4, 0), A(o + 1.2, -0.8)], 0.2, Neo[hue]); } b.lamp({ x: 0, y: 1, z: -4, color: Candy.mint, intensity: 1, radius: 17, halo: 0 }); }); }
+  kit.letters('NO WAY UP HERE', 60, 1.5, z + 0.12, Math.PI, 0.86, Neo.bulb, { thick: 0.08 }); b.lamp({ x: 60, y: 2.4, z: z + 4, color: Candy.bulb, intensity: 1.1, radius: 15, halo: 0 });
+}
+
 export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   // ------------------------------------------------------------ the deck
   const holes = [{ x0: 8, x1: 47, z0: 781.5, z1: 805.5 }, { x0: 73, x1: 112, z0: 781.5, z1: 805.5 }], area = rect(x0, WALL_Z, x1, z1);
@@ -25,16 +39,16 @@ export function pier(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   // its edge and what holds it up
   const under = Y - 0.7; for (const [ax, az, cx, cz] of [[x0, WALL_Z, x0, z1], [x0, z1, x1, z1], [x1, z1, x1, WALL_Z]] as const) { const L = Math.hypot(cx - ax, cz - az), n = Math.ceil(L / 24); for (let i = 0; i < n; i++) { const t = i / n, u = (i + 1) / n, p = [ax + (cx - ax) * t, az + (cz - az) * t, ax + (cx - ax) * u, az + (cz - az) * u]; b.chunkAt(p[0], p[1]); b.wall(p[0], p[1], p[2], p[3], under - 0.2, Y + 0.02, Sweet.timber, 0, 0.5, 1); } }
   for (let z = WALL_Z; z < z1 - 1; z += 24) { const c = Math.min(z1, z + 24); b.chunkAt(60, z + 12); if (z > 800) b.quad(V(x0, under, z), V(x1, under, z), V(x1, under, c), V(x0, under, c), Sweet.planksDark, 0, 0, 26, 6, 0.45, 0.45); }
-  for (let z = 790; z <= 978; z += 12) { if (z > 812 && z < 836) continue; const gy = Math.max(-5.5, beachY(60, z)) - 0.5; b.chunkAt(60, z); b.beam(x0, under - 0.2, z, x1, under - 0.2, z, 0.4, Sweet.timber); for (let x = x0 + 3; x < x1; x += 17) { b.cyl(x, gy, z, 0.42, under - gy, Sweet.timber, { seg: 6, cap: false, ao: 0.4 }); b.solid(x, (gy + under) / 2, z, 0.4, (under - gy) / 2, 0.4, 'wall'); } }
+  for (let z = 790; z <= 978; z += 12) { if (z > 812 && z < 836) continue; const gy = Math.max(-5.5, beachY(60, z)) - 0.5; b.chunkAt(60, z); b.beam(x0, under - 0.2, z, x1, under - 0.2, z, 0.4, Sweet.timber); for (const x of z > 836 && z < 880 ? WIDE : DENSE) { b.cyl(x, gy, z, 0.42, under - gy, Sweet.timber, { seg: 6, cap: false, ao: 0.4 }); b.solid(x, (gy + under) / 2, z, 0.4, (under - gy) / 2, 0.4, 'wall'); if (z > 836 && z < 862) b.box(x, gy + 1.9, z, 0.9, 0.5, 0.9, Sweet.white, { bottom: true }); } }
   // cross-bracing round the forecourts: what falls down there stays in view and does not slide under the deck or the approach road
   for (const [ax, az, cx, cz] of [[x0, 806.4, 47.6, 806.4], [72.4, 806.4, x1, 806.4], [47.6, 780.8, 47.6, 806.4], [72.4, 780.8, 72.4, 806.4], [x0, 780.8, 47.6, 780.8], [72.4, 780.8, x1, 780.8], [x0 + 0.2, 780.8, x0 + 0.2, 806.4], [x1 - 0.2, 780.8, x1 - 0.2, 806.4]] as const) {
     const L = Math.hypot(cx - ax, cz - az), n = Math.round(L / 6.9), P = (t: number): [number, number] => [ax + (cx - ax) * t, az + (cz - az) * t], gy = beachY(60, Math.max(az, cz)) - 0.4; b.chunkAt((ax + cx) / 2, (az + cz) / 2);
     for (let i = 0; i < n; i++) { const [x, z] = P(i / n), [u, w] = P((i + 1) / n); b.beam(x, gy, z, u, under, w, 0.22, Sweet.timber); b.beam(x, under, z, u, gy, w, 0.22, Sweet.timber); b.beam(x, gy, z, x, under, z, 0.34, Sweet.timber); }
-    b.beam(ax, (gy + under) / 2, az, cx, (gy + under) / 2, cz, 0.24, Sweet.timber); b.at((ax + cx) / 2, (gy + under) / 2, (az + cz) / 2, Math.atan2(-(cx - ax), -(cz - az)), () => b.solid(0, 0, 0, 0.2, (under - gy) / 2, L / 2, 'wall'));
+    b.beam(ax, (gy + under) / 2, az, cx, (gy + under) / 2, cz, 0.24, Sweet.timber);
   }
-  { const gy = beachY(60, 806) - 0.4; b.solid(60, (gy + under) / 2, 792.6, 12.2, (under - gy) / 2, 13.6, 'wall'); b.solid(60, (gy + under) / 2, 808.7, 54, (under - gy) / 2, 2.4, 'wall'); } // nothing gets under the approach road
+  underside(b, kit, under);
   // the lane under the pier: braces, lamps that somebody forgot, two tubes that show the way
-  for (const z of [812, 836]) { b.beam(x0, under - 0.3, z, x1, under - 0.3, z, 0.5, Sweet.timber); b.beam(x0, under - 0.62, z, x1, under - 0.62, z, 0.09, z < 820 ? Neo.pink : Neo.mint); for (let x = x0 + 3; x < x1; x += 17) { const gy = beachY(x, z) - 0.5; b.cyl(x, gy, z, 0.42, under - gy, Sweet.timber, { seg: 6, cap: false, ao: 0.4 }); b.solid(x, (gy + under) / 2, z, 0.4, (under - gy) / 2, 0.4, 'wall'); } }
+  for (const z of [812, 836]) { b.beam(x0, under - 0.3, z, x1, under - 0.3, z, 0.5, Sweet.timber); b.beam(x0, under - 0.62, z, x1, under - 0.62, z, 0.09, z < 820 ? Neo.pink : Neo.mint); }
   for (let x = x0 + 12; x < x1; x += 21) { b.box(x, under - 0.5, 824, 0.5, 0.2, 0.5, Neo.bulb, { bottom: true }); b.lamp({ x, y: under - 0.8, z: 824, color: Neon.sodium, intensity: 1, radius: 14, halo: 1.3 }); }
 
   // ------------------------------------------------------------ road marks on the boards

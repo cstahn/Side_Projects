@@ -1,8 +1,14 @@
-/** The chain pot: rolling number, multiplier, draining clock, last action, and the BANK tap. Also the banked / fumbled / lost moments. */
+/**
+ * The chain pot, always in the same place: right under the score it flows into. Rolling number, multiplier, draining clock, and the BANK button.
+ * The button says what is at stake: plain below 1,000, green, then gold and larger from 25,000. Red and beating when the chain is about to go (score.chain.risk).
+ * In the last second it turns to NOW +25% (score.chain.late). Also the banked / fumbled / lost moments, and the flight of the points up to the score.
+ */
 import type { Game } from '../../core/contracts';
-import type { EventMap } from '../../core/types';
 import { Bar, Digits, Flag, Txt, anim, commas, el, punch } from '../dom';
 import { icon } from '../icons';
+
+/** From here on a bank is green, and gold. */ export const GREEN = 1000, GOLD = 25000;
+/** What a bank in the last moments pays on top, see src/score/tuning.ts. */ const LATE = 1.25;
 
 export class Pot {
   readonly root = el('div', 'potwrap');
@@ -11,50 +17,32 @@ export class Pot {
   private xBox = el('div', 'pot-x'); private xTxt: Txt;
   private bar: Bar; private barEl = el('i');
   private bank = el('div', 'pot-bank'); private bankTxt: Txt; private bankWord: Txt; private key = el('kbd'); private keyTxt = new Txt(this.key);
-  private risk = el('div', 'pot-risk', 'HIT ANY CAR TO SAVE IT');
-  private tick = el('div', 'ticker'); private line!: { e: HTMLElement; a: Txt; b: Txt }; private lineAt = 9; private wait: { label: string; points: number; fresh: boolean } | null = null;
-  private streak = el('div', 'streak'); private streakTxt: Txt; private streakBar: Bar;
   private fx = el('div', 'bankfx'); private fxA: Txt; private fxB: Txt;
-  private on: Flag; private small = new Flag(this.root, 'mini'); private hot: Flag; private risky: Flag; private rich: Flag; private stOn: Flag; private ready: Flag;
+  private on: Flag; private risky: Flag; private rich: Flag; private green: Flag; private gold: Flag; private d1: Flag; private d2: Flag; private late: Flag;
   private shown = 0; private mult = 0; private worth = -1; private hold = 0; private fxLeft = 0;
   /** Set by the HUD: where banked points fly to, in CSS pixels. */
   target: () => { x: number; y: number } = () => ({ x: 700, y: 30 });
   onBanked: (n: number) => void = () => {};
 
   constructor(press: () => void) {
-    const plate = el('div', 'pot-plate'), x = el('b'), bi = el('div', 'pot-bar', this.barEl), bt = el('b'), bw = el('span');
+    const x = el('b'), bt = el('b'), bw = el('span');
     this.btn.type = 'button'; this.btn.setAttribute('aria-label', 'Bank the chain'); this.btn.tabIndex = -1;
     this.xTxt = new Txt(x); this.bar = new Bar(this.barEl); this.bankTxt = new Txt(bt); this.bankWord = new Txt(bw); this.bankWord.set('BANK');
-    this.xBox.append(el('small', '', 'x'), x);
-    this.bank.append(icon('bank'), bw, bt, this.key);
-    this.btn.append(plate, el('div', 'pot-main', this.num.root, this.xBox), bi, this.bank, this.risk);
-    { const a = el('span'), b = el('b'), e = el('div', 'tick', a, b); this.tick.append(e); this.line = { e, a: new Txt(a), b: new Txt(b) }; }
-    const sb = el('i'), st = el('span');
-    this.streak.append(st, el('div', 'streak-bar', sb)); this.streakTxt = new Txt(st); this.streakBar = new Bar(sb);
+    this.xBox.append(el('small', '', 'x'), x); this.bank.append(icon('bank'), bw, bt, this.key);
+    this.btn.append(el('div', 'pot-plate'), el('div', 'pot-main', this.num.root, this.xBox), el('div', 'pot-bar', this.barEl), this.bank, el('div', 'pot-risk', 'HIT ANY CAR TO SAVE IT'), el('i', 'pot-danger'));
     const fa = el('span', 'bankfx-a'), fb = el('b', 'bankfx-b'); this.fx.append(fa, fb); this.fxA = new Txt(fa); this.fxB = new Txt(fb);
-    this.root.append(this.btn, this.tick, this.streak, this.fx);
-    this.on = new Flag(this.root, 'on'); this.hot = new Flag(this.btn, 'hot'); this.risky = new Flag(this.btn, 'risk'); this.rich = new Flag(this.btn, 'rich'); this.stOn = new Flag(this.streak, 'on'); this.ready = new Flag(this.btn, 'ready');
+    this.root.append(this.btn, this.fx); const f = (c: string) => new Flag(this.btn, c);
+    this.on = new Flag(this.root, 'on'); this.risky = f('risk'); this.rich = f('rich'); this.green = f('v1'); this.gold = f('v2'); this.d1 = f('d1'); this.d2 = f('d2'); this.late = f('late');
     // pointerdown, not click: banking is a reflex
     this.btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); press(); punch(this.btn, 0.93, 160); });
   }
-  /** Races and the drive to a crash site have an arrow at the top: the pot moves to the right side and shrinks. */
-  mini(on: boolean): void { this.small.set(on); }
   setKey(k: string | null): void { this.keyTxt.set(k ?? ''); this.key.classList.toggle('off', !k); }
 
   /** Points on their way to the score. */ private flying: { n: number; t: number }[] = [];
-  private lastBase = '';
-  action(e: EventMap['chainAction']): void {
-    // one line, one message at a time: what comes too quickly is added up and shown a moment later under its newest name
-    const base = e.label.replace(/ x\d+$/, ''); if (base === this.lastBase && !e.fresh && !this.wait) { this.line.a.set(e.label); if (e.points > 0) this.line.b.set('+' + commas(e.points)); return; }   // "CONES x2" growing to "CONES x3"
-    if (this.lineAt < 0.42) { this.wait = { label: e.label, points: (this.wait?.points ?? 0) + e.points, fresh: e.fresh }; return; } this.write(e.label, e.points, e.fresh);
-  }
-  private write(label: string, points: number, fresh: boolean): void {
-    this.lastBase = label.replace(/ x\d+$/, ''); this.lineAt = 0; const t = this.line; t.a.set(label); t.b.set(points > 0 ? '+' + commas(points) : ''); t.e.classList.toggle('fresh', fresh); anim(t.e, [{ transform: 'scale(1.14)' }, { transform: 'none' }], 150);
-  }
   /** kind: banked (safe), fumble (half), lost, saved */
-  moment(kind: 'bank' | 'fumble' | 'lost' | 'saved', amount: number): void {
-    this.fx.className = 'bankfx ' + kind;
-    this.fxA.set({ bank: 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: 'CHAIN LOST', saved: 'SAVED' }[kind]);
+  moment(kind: 'bank' | 'fumble' | 'lost' | 'saved', amount: number, nice = false): void {
+    this.fx.className = 'bankfx ' + kind + (kind === 'bank' && (nice || amount >= GOLD) ? ' gold' : '');
+    this.fxA.set({ bank: nice ? 'NICE TIMING' : 'BANKED', fumble: 'FUMBLED. HALF BANKED', lost: 'CHAIN LOST', saved: 'SAVED' }[kind]);
     this.fxB.set((kind === 'lost' ? '-' : '') + commas(amount));
     this.hold = kind === 'bank' ? 0.56 : kind === 'fumble' ? 1.2 : 0.95; this.fxLeft = 1.35;   // a new chain waits until the old number has left
     if (kind === 'lost') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.5)' }, { opacity: 1, transform: 'scale(1)', offset: 0.12 }, { opacity: 1, transform: 'translate(-4px,0) rotate(-1deg)', offset: 0.6 }, { opacity: 0, transform: 'translate(-14px,46px) rotate(-7deg)' }], 1300, 'ease-in', 'both'); return; }
@@ -68,29 +56,26 @@ export class Pot {
     ], 900, 'ease-out');
   }
   /** Banked, but the number is still on its way to the corner. */ get inFlight(): number { let n = 0; for (const f of this.flying) n += f.n; return n; }
-  /** The arena has no chain. */ off(): void { this.on.set(false); this.stOn.set(false); this.flying.length = 0; }
-  reset(): void { this.shown = 0; this.mult = 0; this.hold = 0; this.lastBase = ''; this.wait = null; this.line.a.set(''); this.line.b.set(''); this.flying.length = 0; }
+  /** The arena has no chain. */ off(): void { this.on.set(false); this.flying.length = 0; }
+  reset(): void { this.shown = 0; this.mult = 0; this.hold = 0; this.flying.length = 0; this.on.set(false); }
 
   update(g: Game, dt: number): void {
-    this.lineAt += dt; if (this.wait && this.lineAt > 0.42) { const w = this.wait; this.wait = null; this.write(w.label, w.points, w.fresh); }
     for (let i = this.flying.length - 1; i >= 0; i--) if ((this.flying[i].t -= dt) <= 0) this.onBanked(this.flying.splice(i, 1)[0].n);
     const c = g.score.chain, on = c.active && this.hold <= 0;
     this.hold = Math.max(0, this.hold - dt); if (this.fxLeft > 0 && (this.fxLeft -= dt) <= 0) for (const a of this.fx.getAnimations?.() ?? []) a.cancel();
-    if (this.on.set(on) && on) { this.shown = 0; this.mult = 0; anim(this.btn, [{ transform: 'translateY(-60%) scale(.8)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
-    if (c.active) {
-      const d = c.pot - this.shown;
-      if (d !== 0) { this.shown = Math.abs(d) < 1 ? c.pot : this.shown + d * Math.min(1, dt * 11) + Math.sign(d) * Math.min(Math.abs(d), 40 * dt); this.num.set(commas(this.shown)); }
-      if (c.mult !== this.mult) {
-        const up = this.mult > 0 && c.mult > this.mult; this.mult = c.mult;
-        this.xTxt.set(c.mult >= 100 ? String(Math.round(c.mult)) : c.mult.toFixed(1)); this.rich.set(c.mult >= 8);
-        if (up) punch(this.xBox, 1.4, 260);
-      }
-      const left = c.timerMax > 0 ? c.timer / c.timerMax : 0;
-      this.bar.set(left); this.hot.set(left < 0.36 && !c.atRisk); this.risky.set(c.atRisk);
-      const w = Math.round(c.pot * c.mult); if (w !== this.worth) { this.worth = w; this.bankTxt.set(commas(w)); this.ready.set(w >= 5000); }
+    if (this.on.set(on) && on) { this.shown = 0; this.mult = 0; anim(this.btn, [{ transform: 'translateX(30%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200); }
+    if (!c.active) return;
+    const d = c.pot - this.shown;
+    if (d !== 0) { this.shown = Math.abs(d) < 1 ? c.pot : this.shown + d * Math.min(1, dt * 11) + Math.sign(d) * Math.min(Math.abs(d), 40 * dt); this.num.set(commas(this.shown)); }
+    if (c.mult !== this.mult) {
+      const up = this.mult > 0 && c.mult > this.mult; this.mult = c.mult;
+      this.xTxt.set(c.mult >= 100 ? String(Math.round(c.mult)) : c.mult.toFixed(1)); this.rich.set(c.mult >= 8);
+      if (up) punch(this.xBox, 1.4, 260);
     }
-    const s = g.score.streak, sOn = s.count > 1 && s.timer > 0;
-    if (this.stOn.set(sOn) && sOn) anim(this.streak, [{ transform: 'scaleX(.4)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200);
-    if (sOn) { this.streakBar.set(s.timer / 10); this.streakTxt.set(s.count + ' WRECKS'); }
+    this.bar.set(c.timerMax > 0 ? c.timer / c.timerMax : 0); this.risky.set(c.atRisk);
+    // value and danger. risk goes up in the last two seconds and when the car is nearly wrecked
+    const late = !!c.late, k = c.risk ?? 0, w = Math.round(c.pot * c.mult * (late ? LATE : 1)); this.d1.set(!c.atRisk && k > 0.3); this.d2.set(!c.atRisk && k > 0.66);
+    if (this.late.set(late)) { this.bankWord.set(late ? 'NOW +25%' : 'BANK'); if (late) punch(this.bank, 1.2, 180); }
+    if (w !== this.worth) { this.worth = w; this.bankTxt.set(commas(w)); this.green.set(w >= GREEN); if (this.gold.set(w >= GOLD) && w >= GOLD) punch(this.btn, 1.14, 260); }
   }
 }
