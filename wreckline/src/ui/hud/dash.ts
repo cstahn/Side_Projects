@@ -10,7 +10,7 @@ import type { Gauge } from './gauge';
 
 const N = 26, RED = 0.86;
 export class Dash {
-  readonly s = new Surface('dash-c'); private lit = new Surface(''); private face = new Surface(''); private glyph = new Surface(''); private gw = 0; private gh = 0; private u = 1; private sig = ''; private pv = -1; private fonts = false; private t = 0; private mph = false;
+  readonly s = new Surface('dash-c'); private lit = new Surface(''); private face = new Surface(''); private glyph = new Surface(''); private gw = 0; private gh = 0; private u = 1; private sig = ''; private pv = -1; private fonts = false; private t = 0; private mph = false; /** No diamonds: nothing to spend them on. */ bare = false;
   static readonly W = 152; static readonly H = 54;
   resize(u: number): void { this.u = u; this.pv = -1; }
   fontsReady(): void { this.fonts = true; this.pv = -1; }
@@ -19,7 +19,7 @@ export class Dash {
   update(g: Game, dt: number, G: Gauge): void {
     const W = Dash.W * this.u, H = Dash.H * this.u, mph = g.settings.v.units === 'mph'; this.t += dt; if (this.s.fit(W, H) || this.pv !== palVersion || mph !== this.mph) { this.pv = palVersion; this.mph = mph; this.bake(W, H); this.sig = ''; }
     const v = g.vehicles.player, R = g.modes.view.race, lamps = Math.round(clamp01(G.revs) * N), whole = Math.floor(G.cells + 0.001), burn = v.boosting || (R?.burning ?? 0) > 0;
-    const sig = `${lamps} ${G.kmh} ${G.gear} ${v.wrecked ? 1 : 0} ${Math.round(G.cells * 24)} ${R ? `${R.shots} ${Math.round(R.shotFill * 24)} ${Math.round(R.burning * 40)}` : Math.round(G.boost * 90)} ${burn ? Math.floor(this.t * 30) : whole ? Math.floor(this.t * 12) : 0}`;
+    const sig = `${this.bare ? 1 : 0} ${lamps} ${G.kmh} ${G.gear} ${v.wrecked ? 1 : 0} ${Math.round(G.cells * 24)} ${R ? `${R.shots} ${Math.round(R.shotFill * 24)} ${Math.round(R.burning * 40)}` : Math.round(G.boost * 90)} ${burn ? Math.floor(this.t * 30) : whole ? Math.floor(this.t * 12) : 0}`;
     if (sig === this.sig) return; this.sig = sig; this.draw(g, G, lamps, whole, burn, v.wrecked);
   }
   private lamp(x: CanvasRenderingContext2D, i: number): void { const k = i / (N - 1), h = 4 + 10 * k * k, px = 5 + i * 5.55, y = 16.5; x.beginPath(); x.moveTo(px + h * 0.22, y - h); x.lineTo(px + h * 0.22 + 3.9, y - h); x.lineTo(px + 3.9, y); x.lineTo(px, y); x.closePath(); x.fill(); }
@@ -46,7 +46,7 @@ export class Dash {
     let q = G.kmh; const n = q > 99 ? 3 : q > 9 ? 2 : 1; if (this.fonts) { for (let i = 0; i < n; i++, q = Math.floor(q / 10)) this.stamp(x, q % 10, 0, 108 - i * 12.2, 41.2); this.stamp(x, dead ? 11 : G.gear < 0 ? 10 : Math.min(9, G.gear), 1, 126, 34.5); }
     // mayhem
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 6);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3 && !this.bare; i++) {
       const cx = 14 + i * 16, cy = 40, on = i < whole, r = 6.6, f = clamp01(G.cells - i), path = (k: number) => { x.beginPath(); x.moveTo(cx, cy - r * k); x.lineTo(cx + r * k, cy); x.lineTo(cx, cy + r * k); x.lineTo(cx - r * k, cy); x.closePath(); };
       if (on) { path(1.35 + 0.15 * pulse); x.fillStyle = rgba(pal.mayhem, 0.35); x.fill(); } path(1); x.fillStyle = 'rgba(3,4,16,.8)'; x.fill();
       if (f > 0) { x.save(); path(1); x.clip(); x.fillStyle = on ? pal.mayhem : rgba(pal.mayhem, 0.5); x.fillRect(cx - r, cy + r - 2 * r * f, r * 2, r * 2 * f); x.restore(); } path(1); x.strokeStyle = on ? '#fff' : rgba(pal.mayhem, 0.75); x.lineWidth = 1.1; x.stroke();

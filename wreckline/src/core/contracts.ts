@@ -293,7 +293,10 @@ export interface ModeView {
   standings: Standing[]; objective: string; next?: V3; route?: V3[];
   /** Metres still to drive to `next`, along the route and not as the crow flies: it only goes up when you leave the way. */ left?: number; /** What `next` is called, when the player did not choose it (a job). */ nextName?: string;
   /** Where the big arrow points: along the next street you can really drive, not through a building. Falls back to `next`. */ aim?: V3;
-  /** The next corner (more than about 35 degrees) on the way there, also when it comes right after the checkpoint: metres until it, and its angle in radians, + = left. null = none within 160 m, or the player is not on that way. */ turn?: { dist: number; angle: number } | null;
+  /** The next corner (more than about 35 degrees) on the way there, also when it comes right after the checkpoint: metres until a normal car turns in (about the stop line of the crossing), counting down every frame and 0 in the corner itself, and its angle in radians, + = left. A corner driven past is replaced by the next one of the new way within half a second. null = none within 250 m. */ turn?: { dist: number; angle: number } | null;
+  /** The corner after that one, metres counted from the car as well. */ turn2?: { dist: number; angle: number } | null;
+  /** A checkpoint was driven past just now: seconds since, and the metres back to it. Null again after 2.5 s. */ missed?: { t: number; left: number } | null;
+  /** What to do on the start line, for beginners: only set during the countdown. */ startHint?: string;
   /** The same corner while the big arrow points round it: from 100 m or 2.5 s before it until the car is through. For THEN LEFT (angle > 0) / THEN RIGHT. */ then?: { dist: number; angle: number } | null;
   /** Open-city races (docs/RACE-AND-CRASH-v0.2.md section 1). */ race?: RaceView | null;
   /** Crash Mode (section 2). */ crash?: CrashView | null;

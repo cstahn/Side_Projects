@@ -6,6 +6,7 @@ import type { CrashView } from '../../core/contracts';
 import { Txt, anim, btn, clock, commas, el, ordinal, short } from '../dom';
 import { loose, scoreNow } from '../points';
 import { icon } from '../icons';
+import { raceLook } from '../look';
 import { lastOpen } from '../hud/crash';
 import { logo, vinyl } from '../logo';
 import { raceEvents, siteCards } from '../places';
@@ -35,7 +36,7 @@ export class Menu implements Screen {
   constructor(private sh: Shell) {
     this.purse = new Purse(sh);
     const events = (m: ModeId) => () => { sh.sound('tap'); sh.eventMode = m; sh.show('events'); }, L: Item[] = [
-      { id: 'race', name: 'RACE', sub: 'CIRCUIT, SPRINT, SCRAMBLE, DUEL', line: 'Up to six rivals, the whole city, and nobody tells you which way to go.', ic: 'flag', mode: 'race', act: events('race') },
+      { id: 'race', name: 'RACE', sub: 'CIRCUIT, SPRINT, SCRAMBLE, DUEL', line: 'Five rivals, the whole city, and a sign at the top that shows the way.', ic: 'flag', mode: 'race', act: events('race') },
       { id: 'crash', name: 'CRASH', sub: 'GUIDED CHAOS', line: 'Fourteen places that were asking for it. We show you where to aim.', ic: 'crash', act: () => { sh.sound('tap'); sh.show('crashsites'); } },
       { id: 'arena', name: 'ARENA', sub: 'MOST POINTS WINS', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
       { id: 'rush', name: 'MIDNIGHT RUSH', sub: 'TWO MINUTES', line: 'Two minutes. As much as you can bank.', ic: 'clock', act: () => sh.play('roam', 'rush') },
@@ -99,7 +100,8 @@ export class Pause implements Screen {
     if (!crash) this.stats.append(line(v.timeLeft !== null ? 'TIME LEFT' : 'TIME', clock(v.timeLeft ?? v.timeUsed)));
     this.root.classList.toggle('billed', !!crash); const dev = g.input.device, rows: [string, string][] = dev === 'keyboard' ? [['A D', 'STEER'], ['W S', 'GAS, BRAKE'], ['SPACE', 'DRIFT'], ['SHIFT', 'BOOST'], ['Q', 'BANK'], ['E', 'SET PIECE'], ['F', 'ITEM'], ['H', 'LIGHTS'], ['X', 'DETONATE'], ['ENTER', 'START, END A CRASH'], ['R', 'RESET (NOT IN A CRASH)'], ['C', 'CAMERA'], ['M', 'MAP'], ['TAB', 'RACE MAP']]
       : dev === 'gamepad' ? [['L', 'STEER'], ['RT LT', 'GAS, BRAKE'], ['A', 'DRIFT'], ['X', 'BOOST'], ['Y', 'BANK, END A CRASH'], ['RB', 'SET PIECE'], ['LB', 'ITEM'], ['L3', 'LIGHTS'], ['R3', 'CAMERA'], ['VIEW', 'RESET (NOT IN A CRASH)'], ['RIGHT', 'RACE MAP']] : [];
-    this.keys.replaceChildren(...rows.map(([k, t]) => el('span', '', el('kbd', '', k), t))); this.keys.classList.toggle('off', !rows.length);
+    const touch = dev === 'touch' ? ([['bank', 'BANK', 'Puts your points in safety'], ['burst', 'PINK SIGN', 'Something big falls down'], ['diamond', 'DIAMONDS', 'Smash to fill them. They pay for the sign'], ['nitro', 'ROUND BUTTON', 'Use your item'], ['lights', 'LIGHTS', v.race ? 'Not needed in a race' : 'Traffic moves aside, rivals race you']] as const).filter((q) => !v.race || (q[0] !== 'bank' && q[0] !== 'lights') || raceLook.full) : [];
+    this.keys.replaceChildren(...rows.map(([k, t]) => el('span', '', el('kbd', '', k), t)), ...touch.map(([i, n, t]) => el('span', i, icon(i), el('b', '', n), el('em', '', t)))); this.keys.classList.toggle('touchy', dev === 'touch'); this.keys.classList.toggle('off', !!crash && dev === 'touch');
     this.root.querySelectorAll('.word').forEach((e, i) => anim(e, [{ transform: 'translateX(-40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, undefined, 'backwards', i * 22));
   }
 }

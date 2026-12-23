@@ -164,7 +164,10 @@ describe('being wrecked', () => {
     const f = start(), t = f.add(car(100, 'traffic')); f.hit(t, 2); f.crash(); f.wreck(t); expect(f.score.chain.atRisk).toBe(true); f.secs(0.3); f.hit(t, 1); expect(f.score.chain.atRisk).toBe(true);
     const k = start(), r = k.add(car(2, 'rival')); k.hit(r, 2, { instigator: 2 }); k.crash(2); k.step(2); k.hit(r); expect(k.score.chain.atRisk).toBe(true); k.secs(0.7); k.hit(r); expect(k.score.chain.atRisk).toBe(false); expect(k.score.chain.last).toBe('SWEET REVENGE');
   });
-  test('too late is too late', () => { const f = start(), r = f.add(car(2, 'rival')); f.crash(); f.secs(6.2); f.hit(r); expect(f.score.chain.atRisk).toBe(true); });
+  test('leaning on a car is touching it, also without a bang, but not in the first moment', () => {
+    const f = start(), t = f.add(car(100, 'traffic')); t.pos.x = f.me.pos.x + 1.9; t.pos.z = f.me.pos.z; f.crash(); f.secs(0.4); expect(f.score.chain.atRisk).toBe(true); expect((f.score as any).saver).toBe(t); f.secs(0.4); expect(f.score.chain.atRisk).toBe(false); expect(f.of('chainSaved').length).toBe(1);
+  });
+  test('too late is too late', () => { const f = start(), r = f.add(car(2, 'rival')); r.pos.x += 60; f.crash(); f.secs(6.2); f.hit(r); expect(f.score.chain.atRisk).toBe(true); });
   test('nothing in the pot means nothing at risk, and mayhem in the wreck still pays', () => { const f = fake(); f.step(); f.crash(); f.secs(0.3); f.smash('stall', 100, { big: true }); expect(f.score.chain.atRisk).toBe(false); f.back(); expect(f.of('chainLost')).toEqual([]); expect(f.score.chain.pot).toBe(100); });
   test('in Pile-Up the wreck is the point: never at risk', () => { const f = fake(); f.mode = 'pileup'; f.step(); f.smash(); f.crash(); f.secs(8); expect(f.score.chain).toMatchObject({ atRisk: false, active: true }); f.score.bank(true); expect(f.score.total).toBe(20); });
   test('the wrecked flag alone is enough, and a late flag does not wreck twice', () => {

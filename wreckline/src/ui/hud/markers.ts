@@ -51,12 +51,14 @@ export class Markers {
   named(word: string, fresh: boolean): void { this.word = word; this.wordAt = performance.now(); this.fresh = fresh || (this.fresh && this.wordAt - this.shownAt < 300); }
   /** Points have a lane of their own under the pot they go into, beside the street. They count together there, always with a name, then go up. */
   private add(g: Game, n: number): void {
-    if (this.hush) return; const now = performance.now(), near = now - this.wordAt < 300;
+    if (this.hush || this.lean) return; const now = performance.now(), near = now - this.wordAt < 300;
     if (!this.sumOn || now > this.sumHold) { this.sumV = 0; this.sumW.set(''); this.sumNew.set(false); this.shownAt = -1e9; this.sumOn = true; }
     if (near && this.fresh) { this.fresh = false; this.sumNew.set(true); this.sumW.set(this.word); this.shownAt = now; }
     else if (now - this.shownAt > 260 && !(this.sumNew.on && now - this.shownAt < 620)) { const w = near && this.word ? this.word : (g.score.chain.last || this.word || 'SMASH').replace(/ x\d+$/, '').toUpperCase(); this.sumW.set(w.length > 18 ? this.word || 'SMASH' : w); this.shownAt = now; }
     this.sumV += n; this.sumHold = now + 620; this.sumT.set('+' + commas(this.sumV)); this.calm(); anim(this.sum, [{ transform: 'scale(1.18)', opacity: 1 }, { transform: 'none', opacity: 1 }], 140, 'ease-out', 'forwards');
   }
+  /** Simple race look: no running count, one short line when a chain is safe. */ lean = false;
+  line(n: number): void { if (n < 1 || this.hush) return; this.sumV = n; this.sumOn = true; this.sumHold = performance.now() + 1300; this.sumNew.set(false); this.sumW.set(''); this.sumT.set('+' + commas(n)); this.calm(); anim(this.sum, [{ transform: 'scale(1.25)', opacity: 1 }, { transform: 'none', opacity: 1 }], 160, 'ease-out', 'forwards'); }
   private calm(): void { for (const a of this.sum.getAnimations?.() ?? []) a.cancel(); }
   reset(): void { this.sumOn = false; for (const e of [this.sum, ...this.tags.map((t) => t.e)]) for (const a of e.getAnimations?.() ?? []) a.cancel(); for (const t of this.tags) t.until = 0; }
 
@@ -68,7 +70,7 @@ export class Markers {
     { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700; if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(G!.name.toUpperCase()); const X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, scr.y)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
     const L = g.rivals.list, me = g.vehicles.player.pos, panel = this.panel, mx = insetX + 26; this.used.length = 0;
     for (let i = 0; i < this.names.length; i++) {
-      const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me); let ok = d < 85; if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !(this.call && scr.y < 172 * this.u && Math.abs(scr.x - w / 2) < 150 * this.u) && !(scr.x < panel.x + 30 * this.u && scr.y < panel.y) && !(scr.x > w - panel.x - 50 * this.u && scr.y < panel.y); }
+      const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me); let ok = d < 85 && (!this.lean || Math.abs(q.place - v.place) < 2); if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !(this.call && scr.y < 172 * this.u && Math.abs(scr.x - w / 2) < 150 * this.u) && !(scr.x < panel.x + 30 * this.u && scr.y < panel.y) && !(scr.x > w - panel.x - 50 * this.u && scr.y < panel.y); }
       if (ok) for (let k = 0; k < this.used.length; k += 2) if (Math.abs(this.used[k] - scr.x) < 74 * this.u && Math.abs(this.used[k + 1] - scr.y) < 18 * this.u) { ok = false; break; }   // two tags never sit on each other
       if (ok) this.used.push(scr.x, scr.y); n.on.set(ok); if (!ok) continue;
       if (n.id !== q.id) { n.id = q.id; n.t.set(q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]); n.root.style.setProperty('--c', hex(q.color)); } n.pl.set(race && q.place > 0 ? String(q.place) : '');

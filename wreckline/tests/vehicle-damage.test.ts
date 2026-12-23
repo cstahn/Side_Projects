@@ -41,7 +41,7 @@ describe('damage on cars', () => {
     const L = await lab(), v = L.car; L.vs.damage(v, { x: 0.95, y: 0.7, z: 0.1 }, { x: -1, y: 0, z: 0 }, 1.4); expect(v.parts[PART.mirrorR]).toBe(PartState.Gone); expect(v.parts[PART.doorR]).toBe(PartState.Loose); expect(v.parts[PART.mirrorL]).toBe(PartState.Solid); expect(v.parts[PART.doorL]).toBe(PartState.Solid);
   });
   test('the hood flies open at speed and then off', async () => {
-    const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 50, true); v.wear[PART.hood] = 0.5; L.vs.damage(v, front, back, 0.5); expect(v.parts[PART.hood]).toBe(PartState.Loose); drive(v, { throttle: 1 }); let open = 0; step(L, 400, () => { open = Math.max(open, v.rig.hinge[PART.hood]); }); expect(open).toBeGreaterThan(1); expect(v.parts[PART.hood]).toBe(PartState.Gone);
+    const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 50, true); v.wear[PART.hood] = 0.5; L.vs.damage(v, front, back, 0.5); expect(v.parts[PART.hood]).toBe(PartState.Loose); drive(v, { throttle: 1 }); let open = 0; step(L, 400, () => { open = Math.max(open, v.rig.hinge[PART.hood]); }); expect(open).toBeGreaterThan(0.7); expect(open).toBeLessThan(1); /* never upright in front of the player's eyes */ expect(v.parts[PART.hood]).toBe(PartState.Gone);
   });
   test('wheels may wobble while driving but only wrecks lose them', async () => {
     const L = await lab(), v = L.car, hit = () => { for (let i = 0; i < 12; i++) L.vs.damage(v, { x: -0.95, y: 0.4, z: -1.5 }, { x: 1, y: 0, z: 0 }, 2); }; hit(); expect(v.parts[PART.wheelFL]).toBe(PartState.Loose); expect(v.wrecked).toBe(false); L.vs.wreck(v, 0, 'wall', 2); hit(); expect(v.parts[PART.wheelFL]).toBe(PartState.Gone); step(L, 60);

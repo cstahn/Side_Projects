@@ -34,7 +34,7 @@ export class Respawn implements GameSystem {
     }
     if (I.pressed('reset')) { (g.score as unknown as { fumble?: () => void }).fumble?.(); this.back(false); return; } if (v.pos.y < -25) { this.back(); return; } if (phase !== 'play') return;
     // on its roof, wedged, or pushing against something that will not move
-    this.flipped = v.up.y < 0.25 && v.speed < 9 ? this.flipped + dt : 0; const back = v.input.brake > 0.3, trying = back || v.input.throttle > 0.3; if (back !== this.backing) { this.backing = back; this.stuck = 0; } /* trying the other way gets its own time */ this.stuck = trying && v.speed < 1.4 ? this.stuck + dt : 0; if (this.flipped > 1 || this.stuck > 2.4) { this.free(); return; }
+    this.flipped = (v.up.y < 0.25 && v.speed < 9) || (v.up.y < 0.7 && v.grounded < 3 && v.speed < 5) ? this.flipped + dt : 0; /* on its roof, or leaning against a rock with wheels in the air */ const back = v.input.brake > 0.3, trying = back || v.input.throttle > 0.3; if (back !== this.backing) { this.backing = back; this.stuck = 0; } /* trying the other way gets its own time */ this.stuck = trying && v.speed < 1.4 ? this.stuck + dt : 0; if (this.flipped > 1.4 || this.stuck > 2.4) { this.free(); return; }
     // wriggling on the spot is being stuck too: no more than a car length won in six seconds of trying
     if (Math.hypot(v.pos.x - this.ax, v.pos.z - this.az) > 6 || !trying) { this.ax = v.pos.x; this.az = v.pos.z; this.pinned = 0; } else if ((this.pinned += dt) > 6) { this.pinned = 0; this.free(); }
   }

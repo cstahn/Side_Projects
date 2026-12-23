@@ -3,6 +3,9 @@
  * ends in the middle of it, slows to what the arc allows, and is caught when it points down the new street, because nobody lets go to the
  * tenth of a second. Away from crossings, or with a light touch on the wheel, nothing here does anything.
  *
+ * Turning the wheel too early is the other half of the problem: the sign says LEFT, the thumb goes left, and the shop on the inside of the corner is in
+ * the way. When the arrow asks for that turn, the car waits on its street, slows down, and turns in when the arc fits.
+ *
  * Headings as everywhere: 0 = -Z, positive = left.
  */
 import type { V3 } from '../core/types';
@@ -17,11 +20,12 @@ export interface Corner {
   /** Steps the wheel has been right over. */ held: number;
   /** Steps since the car first pointed down the new street. */ caught: number;
   /** It has had its corner: the wheel has to come back before the next one. */ spent: boolean;
+  /** Too early for the arc: stay on this street until it fits. */ wait: boolean; /** The widest arc that still clears the kerb on the inside. */ go: number; /** Steps it has been waiting. */ waited: number; /** The way the street runs into the crossing. */ base: number; /** Metres to the point where the arc begins. */ ahead: number;
   /** Steps left in which hands off means: down that street. */ settle: number;
   /** Where the arc should end: a little past the middle of the new street. */ x: number; z: number;
   /** From there to the outer lane, for a car that turns in late. */ ox: number; oz: number;
 }
-export const noCorner = (): Corner => ({ on: false, side: 0, h: 0, r: 0, held: 0, caught: 0, spent: false, settle: 0, x: 0, z: 0, ox: 0, oz: 0 });
+export const noCorner = (): Corner => ({ on: false, side: 0, h: 0, r: 0, held: 0, caught: 0, spent: false, wait: false, go: R_MAX, waited: 0, base: 0, ahead: 0, settle: 0, x: 0, z: 0, ox: 0, oz: 0 });
 
 /** Tightest arc the help drives, and the widest it still calls a corner. */ const R_MIN = 8, R_MAX = 34;
 /** Sideways pull in m/s2: what feels right, and the most the help will use when the wheel came over late. */ const EASY = 28, HARD = 44;
@@ -35,27 +39,30 @@ export function arcTo(p: V3, h: number, x: number, z: number, to: number): numbe
 
 /** The radius to drive now: an easy one where the street has room for it. 0 = too late for this street. */
 export function arcNow(c: Corner, p: V3, h: number, speed: number): number {
-  const near = arcTo(p, h, c.x, c.z, c.h), far = arcTo(p, h, c.x + c.ox, c.z + c.oz, c.h); if (far < 5 || near > 1e6) return 0; return clamp(clamp((speed * speed) / EASY, near, far), R_MIN, R_MAX);
+  const near = arcTo(p, h, c.x, c.z, c.h), far = arcTo(p, h, c.x + c.ox, c.z + c.oz, c.h); if (far < 5 || near > 1e6) return 0; return clamp(clamp((speed * speed) / EASY, near, far), R_MIN, c.go);
 }
 
 /**
  * Which street does the driver mean? Fills c and says true when there is one within reach. `wish` = the turn the race or the arrow asks for
- * (left positive), when it is known: of two streets on the same side that one wins.
+ * (left positive) and `far` the metres to it, when they are known: that crossing and that street win, and the wheel may come over early.
  */
-export function findCorner(g: LaneGraph, p: V3, h: number, speed: number, side: number, c: Corner, wish = NaN): boolean {
+export function findCorner(g: LaneGraph, p: V3, h: number, speed: number, side: number, c: Corner, wish = NaN, far = NaN): boolean {
+  const asked = Number.isFinite(wish) && wish * side > 0.5 && far < 75;
   const dx = -Math.sin(h), dz = -Math.cos(h); let best = Infinity, J: Junction | null = null;
   for (const j of g.junctions) {
-    if (j.kind !== 'junction' || Math.abs(j.pos.y - p.y) > 5) continue; const x = j.pos.x - p.x, z = j.pos.z - p.z, f = x * dx + z * dz; if (f < -j.radius * 0.5 || f > 48 + j.radius || f >= best) continue;
-    if (Math.abs(x * dz - z * dx) > j.radius + 6) continue; best = f; J = j;
+    if (j.kind !== 'junction' || Math.abs(j.pos.y - p.y) > 5) continue; const x = j.pos.x - p.x, z = j.pos.z - p.z, f = x * dx + z * dz; if (f < -j.radius * 0.5 || f > (asked ? 84 : 48) + j.radius) continue; const rank = asked ? Math.abs(f - far - 16) : f; if (rank >= best) continue;
+    if (Math.abs(x * dz - z * dx) > j.radius + 6) continue; best = rank; J = j;
   }
-  if (!J) return false; const free = (speed * speed) / EASY; let cost = Infinity;
+  if (!J) return false; const free = (speed * speed) / EASY; let cost = Infinity, own = 10, face = -2; for (const a of J.arms) { const q = -(a.dir.x * dx + a.dir.z * dz); if (q > face) { face = q; own = a.halfWidth; c.base = Math.atan2(a.dir.x, a.dir.z); } }
   for (const a of J.arms) {
     const to = Math.atan2(-a.dir.x, -a.dir.z), d = wrapPi(to - h) * side; if (d < 0.55 || d > 2.3) continue;
-    const k = Math.abs(d - (Number.isFinite(wish) && wish * side > 0 ? Math.abs(wish) : Math.PI / 2)); if (k >= cost) continue;
+    const k = Math.abs(d - (asked ? Math.abs(wish) : Math.PI / 2)); if (k >= cost) continue;
     // the outer half of the street: a wider arc, and room on the inside where the shop stands
     const off = a.halfWidth * 0.15, more = a.halfWidth * 0.5; T.h = to; T.x = a.pos.x + dx * off; T.z = a.pos.z + dz * off; T.ox = dx * more; T.oz = dz * more;
-    const r = arcNow(T, p, h, speed); if (r <= 0 || arcTo(p, h, T.x, T.z, to) > Math.max(R_MAX, free + 6)) continue; cost = k; c.h = to; c.x = T.x; c.z = T.z; c.ox = T.ox; c.oz = T.oz; c.r = r;
+    T.go = clamp(1.7 * (own + a.halfWidth) - 2.5, 14, R_MAX); const r = arcNow(T, p, h, speed), need = arcTo(p, h, T.x, T.z, to); if (r <= 0 || (!asked && need > Math.max(R_MAX, free + 6))) continue; cost = k; c.go = T.go; c.wait = asked && need > T.go * 1.04; c.h = to; c.x = T.x; c.z = T.z; c.ox = T.ox; c.oz = T.oz; c.r = r;
   }
-  if (cost === Infinity) return false; c.side = side; return true;
+  if (cost === Infinity) return false; c.side = side; c.waited = 0; return true;
 }
+/** While waiting: is it time? Keeps count of the metres left, for the brakes. */
+export function ready(c: Corner, p: V3, h: number): boolean { const need = arcTo(p, h, c.x, c.z, c.h); c.ahead = Math.max(0, (need - c.go) * Math.tan(Math.abs(wrapPi(c.h - h)) / 2)); return need <= c.go * 1.04; }
 const T = noCorner();

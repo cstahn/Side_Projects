@@ -31,10 +31,12 @@ export class Lane {
   }
   private show(m: Msg): void {
     for (const x of this.box.getAnimations?.() ?? []) x.cancel();
-    this.box.className = `say t-${m.cls}${m.officer ? ' officer' : ''}${m.ms ? '' : ' stay'}${m.b ? '' : ' solo'}`; this.a.set(m.a); this.b.set(m.b); const c = m.color ?? ''; if (c !== this.color) { this.color = c; this.box.style.setProperty('--who', c || 'rgb(var(--heat))'); }
+    this.box.className = `say t-${m.cls}${m.officer ? ' officer' : ''}${m.ms ? '' : ' stay'}${m.b ? '' : ' solo'}`; this.a.set(m.a); this.b.set(m.b); this.fit(); const c = m.color ?? ''; if (c !== this.color) { this.color = c; this.box.style.setProperty('--who', c || 'rgb(var(--heat))'); }
     if (!m.ms) { anim(this.box, [{ transform: 'translateY(40%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200); return; }
     const f = Math.min(0.2, 150 / m.ms); anim(this.box, [{ transform: 'translateX(-18px)', opacity: 0 }, { transform: 'none', opacity: 1, offset: f }, { transform: 'none', opacity: 1, offset: 1 - f }, { transform: 'translateX(12px)', opacity: 0 }], m.ms, 'linear', 'both');
   }
+  /** Two lines at most: longer sentences get smaller type, one step at a time. Reads the layout once per message. */
+  private fit(): void { const t = this.box.querySelector<HTMLElement>('.say-t span')!, B = this.box.classList; for (const c of ['s1', 's2']) { const line = parseFloat(getComputedStyle(t).lineHeight) || 16; if (t.offsetHeight < line * 2.5) return; B.add(c); } }
   private stop(): void { this.left = 0; this.box.classList.remove('stay'); for (const x of this.box.getAnimations?.() ?? []) x.cancel(); }
   reset(): void { this.q.length = 0; this.cap = ''; this.capOn = false; this.stop(); this.hint(null); }
   update(dt: number): void {

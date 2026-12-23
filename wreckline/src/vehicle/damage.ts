@@ -228,8 +228,8 @@ export function stepParts(v: Car, dt: number, c: DamageCtx): void {
     any = true; const t = (v.partTimer[p] += dt); let a = hinge[p], w = hv[p], acc = 0, lo = 0, hi = 1, damp = 3, bounce = 0.35;
     const n = Math.sin(v.clock * (17 + p * 3.1) + p) * Math.min(1, sp / 25);
     switch (p) {
-      case PART.hood: acc = -14 * Math.cos(a) + wind * wind * 0.045 * (0.35 + a) + jolt * 0.9 + n * 16; hi = 1.75; bounce = 0.25;
-        if (t > 0.5 && a > 1.45 && sp > 24 && (v.partTimer[p] += dt * sp * 0.03) > 2.2) { setPart(v, p, PartState.Gone, c); continue; } break;
+      case PART.hood: acc = -14 * Math.cos(a) + wind * wind * 0.045 * (0.35 + a) + jolt * 0.9 + n * 16; hi = v.kind === 'player' && !v.wrecked ? 0.95 : 1.75; bounce = 0.25;           // the player has to see the road: it never stands upright and soon flies off
+        if (t > 0.5 && a > hi - 0.3 && sp > (hi < 1 ? 12 : 24) && (v.partTimer[p] += dt * sp * (hi < 1 ? 0.06 : 0.03)) > 2.2) { setPart(v, p, PartState.Gone, c); continue; } break;
       case PART.trunk: acc = -13 * Math.cos(a) - v.accF * 0.5 + jolt * 0.9 + n * 12; hi = 1.4; break;
       case PART.doorL: acc = -v.accF * 0.55 - wind * 0.28 * a - v.accR * 0.7 + v.yawRate * 3 + n * 7; hi = 1.25; damp = 1.6; break;
       case PART.doorR: acc = -v.accF * 0.55 - wind * 0.28 * a + v.accR * 0.7 - v.yawRate * 3 + n * 7; hi = 1.25; damp = 1.6; break;

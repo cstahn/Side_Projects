@@ -25,7 +25,7 @@ export class RaceInfo {
   frame(g: Game, sweet: readonly [number, number]): void {
     const v = g.modes.view, r = v.race, on = !!r && v.phase === 'countdown' && v.countdown > 0; if (this.revOn.set(on) && on) { this.zone.style.left = sweet[0] * 100 + '%'; this.zone.style.width = (sweet[1] - sweet[0]) * 100 + '%'; }
     if (!on || !r) return; const x = Math.round(r.rev * 200) / 2; if (x !== this.revX) { this.revX = x; this.needle.style.transform = `translateX(${x}%)`; } const good = r.rev >= sweet[0] && r.rev <= sweet[1]; this.inZone.set(good); this.over.set(r.rev > sweet[1]);
-    if (r.rev > 0.05) this.revHeld = true; this.revK.set(!this.revHeld ? 'HOLD DRIFT' : r.rev > sweet[1] ? 'TOO MUCH. EASE OFF' : good ? (v.countdown < 1.2 ? 'LET GO ON GO' : 'HOLD IT THERE') : 'MORE REVS');
+    if (r.rev > 0.05) this.revHeld = true; const say = (v as { startHint?: string }).startHint; this.revK.set(say && r.rev <= sweet[1] ? (this.revHeld ? 'KEEP HOLDING, LET GO ON GO' : 'HOLD DRIFT, LET GO ON GO') : !this.revHeld ? 'HOLD DRIFT' : r.rev > sweet[1] ? 'TOO MUCH. EASE OFF' : good ? (v.countdown < 1.2 ? 'LET GO ON GO' : 'HOLD IT THERE') : 'MORE REVS');
   }
   /** A few times a second. */
   slow(g: Game): void {

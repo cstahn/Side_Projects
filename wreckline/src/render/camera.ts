@@ -42,9 +42,9 @@ export class CameraRig implements ICameraRig {
     const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);
     this.measure(v.def.id, v.def.half); const sp = v.speed, boost = v.boosting ? 1 : 0, big = v.mods.scale; let wantFov = 50, dist = 6, high = 2, aimUp = 1.05, wantYaw = this.yaw, rate = 7;
     const sp0 = v.speed; if (this.mode === 'garage' || this.mode === 'menu' || this.mode === 'orbit') {
-      this.spin += realDt * (this.mode === 'orbit' ? (g.playing ? 1.05 : .35) : .09); /* crossing the line: a quick swing to the front of the car */ const y = this.look.yaw + (this.mode === 'garage' ? Math.sin(this.spin) * .5 : this.spin), f = this.focus ?? ip, D = this.look.dist + (this.mode === 'orbit' && !this.focus ? this.long : 0); /* garage and menu bring their own distance */
+      this.spin += realDt * (this.mode === 'orbit' ? (g.playing ? 1.05 : .35) : .09); /* crossing the line: a quick swing to the front of the car */ const y = this.mode === 'orbit' && !this.focus ? this.proud(ip, headingOf(v.fwd.x, v.fwd.z), realDt, snap) : this.look.yaw + (this.mode === 'garage' ? Math.sin(this.spin) * .5 : this.spin), f = this.focus ?? ip, D = this.look.dist + (this.mode === 'orbit' && !this.focus ? this.long : 0); /* garage and menu bring their own distance */
       let e = this.look.pitch, r = 1; if (this.mode !== 'garage') { this.o.x = f.x; this.o.y = f.y + 1.1; this.o.z = f.z; r = this.clear(this.tmpD(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)), D); if (r < .8) for (const q of [.5, .85, 1.2]) { const k = this.clear(this.tmpD(Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)), D); if (k > r + .1) { r = k; e = q; if (k > .85) break; } } }
-      const DD = Math.max(D * r, 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap || sp0 > 4 ? 99 : 6, realDt); return;
+      const DD = Math.max(D * r, this.mode === 'orbit' ? 5.4 : 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap || sp0 > 4 ? 99 : 6, realDt); return;
     }
     const vh = sp > 4 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), fh = headingOf(v.fwd.x, v.fwd.z);
     if (this.mode === 'wreck') { this.wreckYaw += cdt * .55; wantYaw = vh + this.wreckYaw * .6; dist = 8.2 + this.long; high = 2.6 + this.tall * .4; wantFov = 48; rate = 3.2; aimUp = .7; if (this.focus) { wantYaw = headingOf(this.focus.x - ip.x, this.focus.z - ip.z); rate = 4.5; wantFov = 56; dist = 9.5; } } // nobody is steering: put what is coming down behind the car
@@ -86,6 +86,12 @@ export class CameraRig implements ICameraRig {
     }
     this.roll = damp(this.roll, clamp(-v.latSpeed * .0035 - v.input.steer * smooth(15, 60, sp) * .022, -.07, .07), 4, cdt);
     this.place(cam, 0, realDt);
+  }
+  private proudY = 0; private proudTo = 0; private proudT = 0;
+  /** The end of a run: a three-quarter view of the car from whichever side has room, swaying a little. Never against a wall, never a screen full of door. */
+  private proud(ip: V3, h: number, dt: number, snap: boolean): number {
+    if ((this.proudT -= dt) <= 0 || snap) { this.proudT = .5; this.o.x = ip.x; this.o.y = ip.y + 1.1; this.o.z = ip.z; const D = this.look.dist + this.long, c = Math.cos(.16), s = Math.sin(.16); let best = -1; for (const o of [2.45, -2.45, 2.05, -2.05, 2.85, -2.85, 1.5, -1.5, .75, -.75, 0]) { const y = h + o, k = this.clear(this.tmpD(Math.sin(y) * c, s, Math.cos(y) * c), D) - (Math.abs(wrapPi(y - this.proudTo)) < .3 ? 0 : .06); if (k > best + .02) { best = k; this.proudTo = y; if (k > .9) break; } } }
+    if (snap) this.proudY = this.proudTo; this.proudY += clamp(wrapPi(this.proudTo - this.proudY) * 2.2, -1.5, 1.5) * dt; return this.proudY + Math.sin(this.spin * .8) * .22;
   }
   private over = 0; private pin = 0; private pinT = 0; private pinned = false; private swing = 0; private liftTo = 0; private aside = 0; private asideTo = 0; private asideT = 0; private e = { x: 0, y: 0, z: 0 }; private s = { x: 0, y: 0, z: 0 };
   private tmpD(x: number, y: number, z: number): V3 { this.e.x = x; this.e.y = y; this.e.z = z; return this.e; }

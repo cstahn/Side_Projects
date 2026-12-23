@@ -17,7 +17,7 @@ export class Gauge {
   readonly s = new Surface('gauge-c'); private lit = new Surface(''); private glyph = new Surface(''); private gw = 0; private gh = 0; private sig = ''; private mph = false; private col = { heat: '', bad: '', boost2: '', boost4: '', dead: '', may5: '', may75: '', mayOn: '' };
   private face = new Surface('');
   private size = 0; private pv = -1;
-  private rpm = 0.12; gear = 1; private box = new Gearbox(); /** 0..1 of the bar */ boost = 0; private boostMax = 1; /** mayhem 0..3 */ cells = 0; /** speed on the clock, in the chosen unit */ kmh = 0; /** false = somebody else draws, only the readings are kept fresh */ shown = true; private flash = [0, 0, 0];
+  private rpm = 0.12; gear = 1; private box = new Gearbox(); /** 0..1 of the bar */ boost = 0; private boostMax = 1; /** mayhem 0..3 */ cells = 0; /** speed on the clock, in the chosen unit */ kmh = 0; /** No mayhem cells. */ bare = false; /** false = somebody else draws, only the readings are kept fresh */ shown = true; private flash = [0, 0, 0];
   private spent = 0; private t = 0; private speed = 0; private fonts = false; private jit = 0;
   /** Rev reading 0..1, for anything that wants to match the needle. */
   get revs(): number { return this.rpm; }
@@ -150,7 +150,7 @@ export class Gauge {
     // --- mayhem: three diamond-ended cells in the gap
     const pulse = 0.5 + 0.5 * Math.sin(this.t * 6), whole = Math.floor(this.cells + 0.001);
     const w = R * 0.4, h = R * 0.2, gap = R * 0.06, y = c + R * 0.93, sk = R * 0.09;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 3 && !this.bare; i++) {
       const cx = c + (i - 1) * (w + gap), fill = clamp01(this.cells - i), on = i < whole;
       const path = (k: number) => { const hw = (w / 2) * k, hh = (h / 2) * k; x.beginPath(); x.moveTo(cx - hw + sk, y - hh); x.lineTo(cx + hw, y - hh); x.lineTo(cx + hw - sk + sk * 0.6, y); x.lineTo(cx + hw - sk, y + hh); x.lineTo(cx - hw, y + hh); x.lineTo(cx - hw + sk * 0.4, y); x.closePath(); };
       if (on) { path(1.35 + 0.12 * pulse); x.globalAlpha = 0.7 + 0.3 * pulse; x.fillStyle = C.mayOn; x.fill(); x.globalAlpha = 1; }

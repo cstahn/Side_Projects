@@ -19,7 +19,7 @@ import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3, wrapP
 import { DEFS } from './defs';
 import { FEEL, feelNow } from './feel';
 import { clearDamage, recordHit, stepParts, type DamageCtx } from './damage';
-import { arcNow, findCorner } from './corner';
+import { arcNow, findCorner, ready } from './corner';
 import type { LaneGraph } from '../world/lanes';
 import { DOZE, DRAFT, FLAT, has, HOT, OVER, OVER_NOSE, TANK } from './talents';
 import { Car, SHOT, axes, burn, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
@@ -364,7 +364,7 @@ export function createVehicles(g: Game): Vehicles {
   /** Steering help: which way does the street run a moment ahead of the player? */
   const RP = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, AH = { x: 0, y: 0, z: 0 };
   function guide(v: Car): void {
-    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded < 3) { v.corner.on = false; v.corner.held = v.corner.settle = 0; return; }
+    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded < 3) { v.corner.on = v.corner.wait = false; v.corner.held = v.corner.settle = 0; return; }
     cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
     const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
@@ -372,17 +372,25 @@ export function createVehicles(g: Game): Vehicles {
   /** Corner help: the wheel right over near a crossing means that street. Runs every third step. Robots plan their own corners. */
   function cornering(v: Car): void {
     const C = v.corner, st = v.input.steer, side = st > 0 ? -1 : 1, G = (g.world as unknown as { graph?: LaneGraph }).graph; if (C.settle > 0) C.settle -= 3;
-    if (!G || g.input?.override) { C.on = false; return; }
+    if (!G || g.input?.override) { C.on = C.wait = false; return; }
     const against = side !== C.side && Math.abs(st) > 0.2; if (Math.abs(st) < 0.4 || against) {
       const rest = C.on ? Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) : 9;
       if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, Math.atan2(-v.vel.x, -v.vel.z), v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
-      if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.spent = false; C.held = C.caught = 0; C.side = side; return;
+      if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.wait = C.spent = false; C.held = C.caught = 0; C.side = side; return;
     }
     if (Math.abs(st) > 0.7) { C.held += 3; C.side = side; C.settle = 0; }
-    if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = false; C.spent = true; }
+    if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = C.wait = false; C.spent = true; }
     const h = Math.atan2(-v.vel.x, -v.vel.z);
-    if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 62 && findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle)) { C.on = true; C.caught = 0; }
-    else if (C.on && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
+    if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 62 && findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle, g.modes?.view?.turn?.dist)) { C.on = true; C.caught = 0; }
+    if (C.on && C.wait) { if (ready(C, v.pos, h)) C.wait = false; else if ((C.waited += 3) > 170) { C.on = C.wait = false; C.spent = true; } }
+    else if (C.on && !C.wait && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
+  }
+  /** "Hit any car to keep your multiplier" has to be possible: a wreck that is steered toward a car close by slides to it, also from a standstill. Not in Crash Mode, which has its own hand. */
+  function lunge(v: Car, dt: number): void {
+    const st = v.input.steer; if (!v.wrecked || v.wreckTime > 4 || Math.abs(st) < 0.3 || !(g.score as { chain?: { atRisk?: boolean } } | undefined)?.chain?.atRisk) return;
+    const fx = v.aimX, fz = v.aimZ, sx = -fz * Math.sign(st), sz = fx * Math.sign(st); let best: Car | null = null, bd = 17;
+    for (const o of list) { if (o === v || Math.abs(o.pos.y - v.pos.y) > 3) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, d = Math.hypot(dx, dz); if (d < bd && d > 1 && (dx * sx + dz * sz) / d > 0.2) { bd = d; best = o; } }
+    if (!best) return; const dx = (best.pos.x - v.pos.x) / bd, dz = (best.pos.z - v.pos.z) / bd, to = v.vel.x * dx + v.vel.z * dz; if (to > 17) return; const m = v.h.mass * v.mods.mass * 26 * dt; self.kick(v, { x: dx * m, y: v.speed < 5 ? m * 0.35 : 0, z: dz * m });
   }
   function checkStuck(v: Car, dt: number): void {
     if (!v.hero) return;
@@ -479,7 +487,7 @@ export function createVehicles(g: Game): Vehicles {
     },
     fixedUpdate(dt) {
       const t0 = performance.now(); frame++; env.feel = feelNow(g); if (fuse) bang(); if (flying.length) landing(dt); if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
-      if (frame % 3 === 0 && player) guide(player);
+      if (frame % 3 === 0 && player) guide(player); if (player?.wrecked) lunge(player, dt);
       for (let i = 0; i < list.length; i++) { const v = list[i]; if (v.shotMode) nitro(v, dt); stepCar(v, env, dt); }
       stats.ms = performance.now() - t0;
     },

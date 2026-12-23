@@ -149,7 +149,7 @@ class ScoreSystem implements Score, HeldSink {
     if (v.wrecked) { if (this.down) this.sawFlag = true; else if (!this.staleFlag) { this.wrecked(0); this.sawFlag = true; } }
     else { this.staleFlag = false; if (this.down && this.sawFlag) this.back(false); }
     this.settleWrecks();
-    if (!this.down) this.watch.step(v, dt); else this.downT += dt;
+    if (!this.down) this.watch.step(v, dt); else { this.downT += dt; if (this.c.atRisk) this.reach(v); else this.saver = null; }
     this.flush(false);
     if (!this.down && this.c.tick(dt)) { this.flush(true); this.settle(CHAIN.fumble, true); }
     this.c.risk = !this.c.active ? 0 : this.c.atRisk ? 1 : Math.min(1, Math.max(0, 1 - this.c.timer / 2, (0.4 - v.health) * 2.2));
@@ -387,6 +387,15 @@ class ScoreSystem implements Score, HeldSink {
     const small = o.kind !== 'rival' && !o.heavy; if (this.downT > WRECKED.aftertouch || this.paidBack.includes(o) || (small && !this.c.atRisk)) return; // any car saves the chain; ordinary ones pay nothing more after that
     if ((o.id === this.culprit || this.tangle.includes(o)) && this.downT < WRECKED.sameCar) return; // still tangled up with it
     this.payback(o, o.def.value * PAY.paybackTouch * f, pos);
+  }
+  /** While the multiplier is at risk: the nearest car that can save it, for the marker on the screen. */ saver: Vehicle | null = null;
+  /** Lying against a car is touching it, also without a bang. Whoever reads HIT ANY CAR and leans on one has done it. */
+  private reach(v: Vehicle): void {
+    this.saver = null; let bd = 45; if (this.downT > WRECKED.aftertouch) return;
+    for (const o of this.g.vehicles.list) {
+      if (o === v || Math.abs(o.pos.y - v.pos.y) > 3) continue; const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, d = Math.hypot(dx, dz); if (d < bd) { bd = d; this.saver = o; }
+      if (d > 9 || this.downT < WRECKED.sameCar) continue; const h = o.def.half, z = Math.abs(dx * o.fwd.x + dz * o.fwd.z), x = Math.abs(dx * o.fwd.z - dz * o.fwd.x); if (x < h.x + 1.35 && z < h.z + 1.35) { this.tryTouchBack(o, 0.6, o.pos); if (!this.c.atRisk) return; }
+    }
   }
   private payback(o: Vehicle, points: number, pos: V3): void {
     const saved = this.c.atRisk, big = o.kind === 'rival' || o.heavy;

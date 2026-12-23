@@ -11,7 +11,7 @@ import { bestTime, eventOf, keepTime, scoreNow } from '../points';
 import { LevelBadge, stars, type Screen, type Shell } from './common';
 
 export class Results implements Screen {
-  readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private pts = 0; private diff = el('div', 're-diff'); private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private order = el('div', 're-order'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd'); private drive: HTMLElement; private next: HTMLElement;
+  readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private pts = 0; private diff = el('div', 're-diff'); private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private order = el('div', 're-order'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private tip = el('div', 're-tip'); private tipT: Txt; private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd'); private drive: HTMLElement; private next: HTMLElement;
   /** Races end where the finish was: the city is still there. */ private on(): (() => void) | null { const m = this.sh.g.modes as unknown as { driveOn?: () => void }; return m.driveOn ? () => m.driveOn!() : null; }
   private r: RunResult | null = null; private t = 0; private done = true; private lines: { e: HTMLElement; b: Txt; v: number; at: number; f: (n: number) => string; on: boolean }[] = []; private from = 0; private lit = 0; private lv = 0; private tick = 0;
   constructor(private sh: Shell) {
@@ -19,7 +19,8 @@ export class Results implements Screen {
     this.retry = btn({ cls: 'play retry nav first', act: () => sh.retry(), aria: 'Retry' }, el('i', 'play-g'), el('span', 'play-t', 'RETRY'), icon('retry'), this.kb);
     this.drive = btn({ cls: 'btn nav re-drive', icon: icon('roam'), label: 'DRIVE ON', act: () => { sh.sound('go'); this.on()?.(); } });
     this.next = btn({ cls: 'btn nav re-next', icon: icon('next'), label: 'NEXT RACE', act: () => { const id = this.sh.g.modes.nextRace; if (id) sh.play('race', id); } });
-    this.root.append(el('div', 're-l', s, this.headE, el('div', 're-score', this.score.root, this.star), this.recs, this.rows, this.order), el('div', 're-r', el('div', 'pl re-prog', this.lvl.root, this.pay), this.un),
+    { const t = el('span'); this.tip.append(el('b', '', 'WHAT COST YOU'), t); this.tipT = new Txt(t); }
+    this.root.append(el('div', 're-l', s, this.headE, el('div', 're-score', this.score.root, this.star), this.recs, this.rows, this.tip, this.order), el('div', 're-r', el('div', 'pl re-prog', this.lvl.root, this.pay), this.un),
       el('div', 're-b', btn({ cls: 'btn nav', icon: icon('home'), label: 'MENU', act: () => { sh.sound('back'); sh.quit(); } }), btn({ cls: 'btn nav', icon: icon('car'), label: 'GARAGE', act: () => { sh.sound('tap'); sh.show('garage'); } }), btn({ cls: 'btn nav re-ev', icon: icon('flag'), label: 'EVENTS', act: () => { sh.sound('tap'); this.toEvents(); } }), this.drive, this.diff, this.next, this.retry));
     this.root.addEventListener('pointerdown', () => { if (this.t > 0.25) this.skip(); });
   }
@@ -29,11 +30,14 @@ export class Results implements Screen {
     this.t = 0; this.done = false; this.lit = 0; this.sub.set(r.title.toUpperCase()); this.head.set(r.headline.toUpperCase()); this.headE.classList.toggle('long', r.headline.length > 16); this.score.set('0'); this.star.replaceChildren(stars(0)); this.sh.eventMode = r.mode;
     // the arena counts its own points, and everywhere the number is the one that stood in the corner. Then: how far from your best
     this.pts = r.mode === 'arena' ? scoreNow(g) || r.score : r.score; const B = this.sh.before, id = eventOf(g)?.id, same = !!id && B.id === id, old = same && (g.save.d.events[id]?.best ?? 0) >= B.best ? B.best : 0 /* lower than before the run: it was a number from older rules and starts again */, far = this.pts - old, tell = old > 0 && id !== 'roam' && r.mode !== 'pileup';
+    const gone = (g.modes as unknown as { raceRules?: { dnf?: boolean } }).raceRules?.dnf === true;
     this.diff.className = 're-diff' + (tell ? (far > 0 ? ' up' : '') : ' off'); if (tell) this.diff.replaceChildren(el('b', '', far === 0 ? commas(old) : commas(Math.abs(far))), el('span', '', far > 0 ? 'OVER YOUR BEST' : far === 0 ? 'LEVEL WITH YOUR BEST' : 'SHORT OF YOUR BEST'));
+    if (r.mode === 'race') { const t = same && !gone ? B.used : 0, d = t - B.time, won = B.time > 0 && d < 0; this.diff.className = 're-diff' + (t > 0 && B.time > 0 ? (won ? ' up' : '') : ' off'); this.diff.replaceChildren(el('b', '', won ? 'NEW BEST TIME' : `${Math.max(0, d).toFixed(1)} s`), el('span', '', won ? `${(-d).toFixed(1)} s FASTER` : 'OFF YOUR BEST TIME')); }   // a race is about time, the score only counts for scrap
     this.lines = []; this.rows.replaceChildren(); const n = (x: number) => commas(x), add = (l: string, v: number, f = n) => { const b = el('b'), e = el('div', 'ln', el('span', '', l), b); this.rows.append(e); this.lines.push({ e, b: new Txt(b), v, at: 0.75 + this.lines.length * 0.16, f, on: false }); };
     if (r.place > 0) add('PLACE', r.place, (x) => { const p = Math.max(1, Math.round(x)); return p + ordinal(p); }); const home = (g.modes as unknown as { raceRules?: { dnf?: boolean } }).raceRules?.dnf !== true;
     if (r.mode === 'race' && same) { const t = home ? B.used : 0, best = B.time; add('TIME', t, (x) => (home ? clock(x, true) : 'NOT HOME')); if (home && id) keepTime(id, t); const now = id ? bestTime(id) : 0; add(home && best > 0 && t < best ? 'NEW BEST TIME' : 'BEST TIME', now, (x) => (now ? clock(x, true) : 'NONE YET')); }
     if (r.mode !== 'arena') add('BEST CHAIN', r.bestChain); add('WRECKS', r.wrecks); add('SMASHES', r.smashes);
+    { const t = r.mode === 'race' ? (r as { tip?: string }).tip ?? '' : ''; this.tipT.set(t); this.tip.classList.toggle('off', !t); this.root.classList.toggle('tipped', !!t); }
     this.rows.classList.toggle('many', this.lines.length > 4);
     // who came where, in the colours everybody had in the run
     const S = r.mode === 'race' || r.mode === 'arena' ? g.modes.view.standings.slice(0, 8) : []; this.order.replaceChildren(...S.map((q) => { const e = el('div', 'ro' + (q.you ? ' you' : ''), el('b', '', String(q.place)), el('i'), el('span', '', q.you ? 'YOU' : q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]), el('em', '', r.mode === 'arena' ? short(q.score) : q.out ? 'OUT' : q.gap ? '+' + q.gap.toFixed(1) : q.gap === 0 ? 'FIRST' : '')); e.style.setProperty('--c', q.you ? '#fff' : hex(q.color)); return e; }));
@@ -47,7 +51,7 @@ export class Results implements Screen {
     const room = cars.size ? 2 : 3; this.un.replaceChildren(...list.slice(0, room)); if (list.length > room) this.un.append(el('small', 'more', `AND ${list.length - room} MORE IN THE GARAGE`));
     this.from = Math.max(0, g.save.d.notoriety - r.notoriety); this.lv = Math.min(MAX_LEVEL, levelFor(this.from)); this.lvl.set(this.from); this.payT.set('+0');
     anim(this.headE, [{ transform: 'translateX(-30%) skewX(-30deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], 300, undefined, 'backwards');
-    for (const e of [this.recs, this.un, this.pay, this.order]) anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 260, undefined, 'backwards', e === this.recs ? 1500 : e === this.un ? 2300 : e === this.order ? 1700 : 1300);
+    for (const e of [this.recs, this.un, this.pay, this.order, this.tip]) anim(e, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 260, undefined, 'backwards', e === this.recs ? 1500 : e === this.un ? 2300 : e === this.order ? 1700 : e === this.tip ? 1500 : 1300);
     // the row comes up when presses count (see taps.ts), and nothing in it moves: a button that can be seen can be pressed
     anim(this.root.querySelector('.re-b')!, [{ opacity: 0 }, { opacity: 1 }], 110, undefined, 'backwards', GUARD - 20); anim(this.retry.querySelector('.play-t')!, [{ transform: 'skewX(-12deg) scale(1.5)' }, { transform: 'skewX(-12deg)' }], 260, undefined, 'backwards', GUARD - 20);
   }
@@ -61,7 +65,7 @@ export class Results implements Screen {
     const k = name.toUpperCase(), g = this.sh.g, e = raceEvents(g).find((q) => q.name.toUpperCase() === k) ?? EVENTS.find((q) => q.mode === 'arena' && q.name.toUpperCase() === k); return e ? { mode: e.mode === 'arena' ? 'arena' : 'race', id: e.id } : siteCards(g).some((s) => s.name.toUpperCase() === k) ? 'site' : null;
   }
   private fresh(): { mode: 'race' | 'arena'; id: string } | 'site' | null { for (const x of this.r?.unlocked ?? []) { const m = /^NEW (?:EVENT|RACE|CRASH SITE): (.+)$/i.exec(x), q = m && this.known(m[1]); if (q) return q; } return null; }
-  private skip(): void { if (this.done) return; this.t = 99; for (const e of [this.recs, this.un, this.pay, this.order]) for (const a of e.getAnimations?.() ?? []) a.finish(); }
+  private skip(): void { if (this.done) return; this.t = 99; for (const e of [this.recs, this.un, this.pay, this.order, this.tip]) for (const a of e.getAnimations?.() ?? []) a.finish(); }
   update(dt: number): void {
     const r = this.r; if (!r || this.done) return; this.t += dt; const t = this.t, ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return 1 - Math.pow(1 - x, 3); };
     const k = ease((t - 0.25) / 1.1); this.score.set(commas(this.pts * k)); if (k > 0 && k < 1 && (this.tick -= dt) <= 0) { this.tick = 0.055; this.sh.sound('count'); }
