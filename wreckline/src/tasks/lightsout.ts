@@ -2,8 +2,8 @@ import type { EventMap, V3 } from '../core/types';
 import { Tint } from './gear';
 import { Job, type Finish } from './job';
 import { Route } from './road';
-import { lightAt } from '../modes/events';
 
+/** From here on street lamps are plainly lit (Sky.lamps): from sunset to sunrise, in a storm and in fog. */ const LAMPS_ON = 0.5;
 const LIT = /lamp|light|neon|vending|phonebox|kiosk|shelter|shop_window/i;
 interface Lamp { x: number; y: number; z: number; prop?: number; off?: boolean }
 /** LIGHTS OUT: the city is condemned, the electricity bill is not. Knock out the street, lamp by lamp, until the whole grid gives up. */
@@ -13,7 +13,7 @@ export class LightsOut extends Job {
   private get lamps(): readonly Lamp[] { return ((this.g.gfx as any)?.lamps ?? []) as Lamp[]; }
 
   plan(force: boolean): boolean {
-    const l0 = lightAt(this.g.sky?.w?.hour ?? 0); if (!force && (l0 === 'day' || l0 === 'morning')) return false; // nobody notices a lamp at noon
+    if (((this.g.sky as { lamps?: number } | undefined)?.lamps ?? 1) < LAMPS_ON) return false; // by day the lamps are off and there is nothing to knock out, whoever asks
     const w = this.k.way(); if (!this.r.build(this.g, this.me.pos, w.x, w.z, 420, 'calm')) return false; const need = this.need(this.k.skill(this.id)); let have = 0;
     for (const l of this.lamps) { if (l.prop === undefined || l.off || this.near(l) > 420) continue; const d = this.r.project(this.g, l, this.near(l)); if (d > 25 && this.r.off(this.g, l, d) < 26) have++; }
     return have >= need + 4 || force;

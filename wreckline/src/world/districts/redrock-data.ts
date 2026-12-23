@@ -23,8 +23,8 @@ export const checkoutTime: CrashSite = {
     { label: 'EGGS & REGRETS', note: 'Kitchen closes any moment', at: { x: 150, z: -611, y: 30.5 }, kind: 'glass', ref: 'shop_window' },
   ],
   plan: [
-    { text: 'Skip the taxi queue', kind: 'hit', at: G(0, 22), radius: 16, bonus: 250_000, name: 'the taxi queue' },
-    { text: 'Roll into the gas pumps', kind: 'steer', at: G(-3, 2), radius: 11, bonus: 500_000, name: 'the gas pumps' },
+    { text: 'Ram the taxi queue', kind: 'hit', ref: 'taxi', queue: true, bonus: 250_000, name: 'the taxi queue' },
+    { text: 'Roll into the gas pumps', kind: 'steer', at: G(0, 0), radius: 10, bonus: 500_000, name: 'the gas pumps' },
     { text: 'Bring down the water tower', kind: 'setpiece', ref: 'watertower', bonus: 1_000_000, name: 'the water tower', mark: { x: 126, z: -652, y: 40 } },
   ],
   shots: [
@@ -38,7 +38,7 @@ export const checkoutTime: CrashSite = {
     { ...G(17.5, 6), heading: GH + 0.25, def: 'tanker' }, { ...G(-15.5, 9), heading: GH + 1.2, def: 'bus' }, { x: 122, z: -632, heading: 1.2, def: 'van' }, { x: 116, z: -640, heading: 1.05, def: 'sedan' },
   ],
   pickups: [{ kind: 'cash', at: { x: 21, z: -486 } }, { kind: 'x2', at: { x: 38, z: -524 } }, { kind: 'cash', at: { x: 49, z: -561 } }, { kind: 'traffic', at: { x: 55.5, z: -580 } }, { kind: 'boom', at: { ...G(9, 13), up: 1.2 } }],
-  feed: 1.1, heavies: 0.14, medals: [10_000_000, 80_000_000, 145_000_000],
+  feed: 1.1, heavies: 0.14, medals: [10_000_000, 130_000_000, 225_000_000],
 };
 
 export const offTheRails: CrashSite = {
@@ -55,7 +55,7 @@ export const offTheRails: CrashSite = {
     { label: 'ROAD WORKS', note: 'Barrels, by the dozen', at: { x: -133, z: -634, y: 22 }, kind: 'explosive', ref: 'barrel' },
   ],
   plan: [
-    { text: 'Meet the stuck lorry', kind: 'hit', at: { x: -137, z: -621 }, radius: 14, bonus: 250_000, name: 'the stuck lorry' },
+    { text: 'Hit the stuck lorry', kind: 'hit', ref: 'boxtruck', queue: true, bonus: 250_000, name: 'the stuck lorry' },
     { text: 'Blast by the bridge leg', kind: 'detonate', at: { x: -120, z: -614 }, radius: 24, bonus: 750_000, name: 'the bridge leg' },
     { text: 'Bring the ore train down', kind: 'setpiece', ref: 'trestle', bonus: 1_500_000, name: 'the ore train', mark: { x: -120, z: -626, y: 46 } },
   ],
@@ -70,7 +70,7 @@ export const offTheRails: CrashSite = {
     { x: -128, z: -631, heading: 1.75, def: 'mixer' }, { x: -112, z: -632.5, heading: 1.55, def: 'sedan', count: 1, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: { x: -278, z: -571 } }, { kind: 'x2', at: { x: -240, z: -581.5 } }, { kind: 'cash', at: { x: -204, z: -595.5 } }, { kind: 'traffic', at: { x: -180, z: -606 } }, { kind: 'boom', at: { x: -152, z: -626, up: 1.2 } }],
-  feed: 0.95, heavies: 0.05, medals: [20_000_000, 80_000_000, 135_000_000],
+  feed: 0.95, heavies: 0.05, medals: [30_000_000, 100_000_000, 200_000_000],
 };
 
 const H = (s: number, o = 0) => { const p = at(HAUL, s); return { x: Math.round((p.x - p.dz * o) * 10) / 10, z: Math.round((p.z + p.dx * o) * 10) / 10 }; };
@@ -88,9 +88,9 @@ export const gravelBusiness: CrashSite = {
     { label: 'GENERATORS', note: 'Do not tap. Or do', at: { x: 552, z: -598, y: 38.5 }, kind: 'explosive', ref: 'generator' },
   ],
   plan: [
-    { text: 'Jump the queue. Literally', kind: 'hit', at: { x: 562, z: -585 }, radius: 14, bonus: 250_000, name: 'the lorry queue' },
-    { text: 'Park in the cement mixers', kind: 'steer', at: { x: 584, z: -585 }, radius: 11, bonus: 500_000, name: 'the cement mixers' },
-    { text: 'Fell the chimney', kind: 'setpiece', ref: 'chimney', bonus: 1_000_000, name: 'the chimney', mark: { x: 528, z: -579, y: 52 } },
+    { text: 'Hit the lorry queue in person', kind: 'hit', self: true, queue: true, at: { x: 562, z: -585 }, radius: 18, bonus: 250_000, name: 'the lorry queue' },
+    { text: 'Steer into the cement mixers', kind: 'hit', ref: 'mixer', queue: true, self: true, bonus: 500_000, name: 'the cement mixers' },
+    { text: 'Blast by the chimney', kind: 'setpiece', ref: 'chimney', bonus: 1_000_000, name: 'the chimney', mark: { x: 528, z: -579, y: 52 } },
   ],
   shots: [
     { from: { x: 604, y: 74, z: -540 }, to: { x: 590, y: 62, z: -548 }, look: { x: 552, y: 42, z: -588 }, lookTo: { x: 562, y: 38, z: -582 }, seconds: 1.7 },
@@ -103,7 +103,7 @@ export const gravelBusiness: CrashSite = {
     { x: 552, z: -576.5, heading: -0.4, def: 'sedan' }, { x: 598, z: -583, heading: 1.6, def: 'sedan', count: 1, gap: 1.4 },
   ],
   pickups: [{ kind: 'cash', at: H(45) }, { kind: 'x2', at: H(80) }, { kind: 'cash', at: H(115) }, { kind: 'traffic', at: H(150) }, { kind: 'boom', at: { x: 566, z: -574, up: 1.2 } }],
-  feed: 1, heavies: 0.12, medals: [20_000_000, 85_000_000, 160_000_000],
+  feed: 1, heavies: 0.12, medals: [20_000_000, 140_000_000, 245_000_000],
 };
 
 // ------------------------------------------------------------------ races

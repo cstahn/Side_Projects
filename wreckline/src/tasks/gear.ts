@@ -86,7 +86,7 @@ export class Gear {
   }
   /** beam = tall light, ring and arrow; pin = ring and arrow; spot = beam and arrow without the ring (moving things). */
   beacon(p: V3, color: number, size = 1, look: 'beam' | 'pin' | 'spot' = 'beam'): void {
-    if (!this.on || this.nb >= Gear.BEAMS) return; if (!this.beams) this.makeBeams(); const i = this.nb++; C.set(color);
+    if (!this.on || this.nb >= Gear.BEAMS) return; this.makeBeams(); if (!this.beams) return; const i = this.nb++; C.set(color);
     this.bp.setXYZW(i, p.x, p.y, p.z, size); this.bc.setXYZW(i, C.r * 1.5, C.g * 1.5, C.b * 1.5, look === 'pin' ? 0 : look === 'beam' ? 1 : 2);
   }
   put(m: Model, p: V3, q: Q4 | null, sx = 1, sy = sx, sz = sx, color = 0xffffff): void {
@@ -107,8 +107,8 @@ export class Gear {
     const im = new THREE.InstancedMesh(geo, g.gfx.material('prop'), MAX[m]); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.setColorAt(0, C.set(0xffffff)); im.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     im.frustumCulled = false; im.count = 0; im.name = 'task-' + m; g.gfx.scene.add(im); if (m !== 'scrap' && m !== 'bar') g.gfx.castShadow(im); g.gfx.reflect(im); this.meshes.set(m, im); return im;
   }
-  private makeBeams(): void {
-    const src = beamGeometry(), geo = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'uv', 'aPart']) geo.setAttribute(k, src.attributes[k]);
+  makeBeams(): void {
+    if (!this.on || this.beams) return; const src = beamGeometry(), geo = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'uv', 'aPart']) geo.setAttribute(k, src.attributes[k]);
     this.bp = new THREE.InstancedBufferAttribute(new Float32Array(Gear.BEAMS * 4), 4); this.bc = new THREE.InstancedBufferAttribute(new Float32Array(Gear.BEAMS * 4), 4); this.bp.setUsage(THREE.DynamicDrawUsage); this.bc.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iP', this.bp); geo.setAttribute('iC', this.bc); geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({ name: 'task-beam', vertexShader: BEAM_V, fragmentShader: BEAM_F, uniforms: { uTime: this.g.gfx.uniforms.uTime ?? { value: 0 }, uNight: this.g.gfx.uniforms.uNight ?? { value: 1 } }, side: THREE.DoubleSide, ...LIGHT_PAINT });
     this.beams = new THREE.Mesh(geo, mat); this.beams.frustumCulled = false; this.beams.renderOrder = 19; this.beams.name = 'task-beams'; this.g.gfx.scene.add(this.beams); this.g.gfx.reflect(this.beams);

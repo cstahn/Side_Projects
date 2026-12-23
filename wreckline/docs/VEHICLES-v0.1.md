@@ -28,7 +28,7 @@ The number in brackets is the level that also unlocks it, so nobody is ever stuc
 2. **Goals:** three per vehicle, easy, medium, hard, in the thing it is best at. Counted only while driving it, kept in the save, a short word on screen when progress is made. Reward: scrap for the first two, an exclusive paint job for all three.
 3. **The garage** shows for each vehicle: name, one line, four bars, talent, best at. Locked: the task with a progress bar. Owned: the three goals.
 4. **No purchase, no chance, no timer.** Everything is earned by playing.
-5. Damage works on all: dents, loose parts, glass, lost doors and wheels where the model has them.
+5. Damage works on all: dents, loose parts, glass, lost doors and wheels where the model has them. On the car the player is driving, a loose bonnet or boot lid opens 20 degrees at most (`LID` in `damage.ts`), so it never hides the road; wrecks and other cars show it wide open.
 6. The world still counts traffic taxis, buses and tankers as traffic; the player's versions are separate models with their own colours (player paint applies).
 
 ## Sizes (metres: half width, half height, half length)

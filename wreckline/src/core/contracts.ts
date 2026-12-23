@@ -104,7 +104,7 @@ export interface PackMesh {
   /** position float32x3, normal, aCol (rgb + occlusion), aMat (kind, gloss, glow, part), optional uv and aCol2 (rgb + texture layer). */
   geometry: THREE.BufferGeometry;
   meta: any;
-  lo: V3; hi: V3; tris: number;
+  lo: V3; hi: V3; tris: number; /** A coarser list of triangles between the same corners (tools/car-mids.mjs), for cars that are small in the picture and for the crane. */ mid?: Uint16Array;
 }
 export interface IAssets {
   mesh(name: string): PackMesh;          // throws if missing
@@ -130,7 +130,7 @@ export interface IGfx extends GameSystem {
   setLamps(lamps: LampDef[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, groundY: (x: number, z: number) => number): void;
   /** Lamps that belong to a smashed prop go dark, and come back on a restart. */ lampsOff(prop: number): void; lampsRestore(): void;
   /** Height of the mirror plane for wet reflections (road level near the camera). */
-  mirrorY: number;
+  mirrorY: number; /** 0..1, how close the picture is to the triangle limit. */ readonly load?: number; /** Called just before each picture, when the camera is where it will be. */ readonly before?: (() => void)[];
   /** 0..1 dials for the final image. */
   readonly post: { boost: number; wreck: number; hit: number; flash: number; fade: number; desat: number };
   quality: 'low' | 'medium' | 'high';
@@ -323,12 +323,14 @@ export interface CrashView {
   phase: 'cruise' | 'arrive' | 'guide' | 'launch' | 'crash' | 'bill' | 'done'; site?: { id: string; name: string; blurb: string };
   /** All sites for the map and the suggestion arrow. */ sites: { id: string; name: string; pos: V3; medal: 0 | 1 | 2 | 3; open: boolean }[]; suggest?: string;
   /** Fly-through labels to pin on the world right now. */ labels: { text: string; note?: string; pos: V3; kind: string }[]; caption: string;
-  plan: { text: string; done: boolean; bonus: number; now: boolean }[];
-  bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
+  plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. Only once their part is over. */ lucky?: number; /** The fire burns round its target: it goes with the last blast. */ hot?: boolean; /** Open, but nobody can do it any more: a ramp that was missed. */ gone?: boolean }[];
+  bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number; /** The medal won here before, as on the map and in the list. */ won?: 0 | 1 | 2 | 3;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
-  /** Nothing much happens any more: show a DONE button. It sends 'confirm', which always ends a crash with its bill; 'detonate' never does. */ over?: boolean; /** The player may end the show early (the same way). */ finish?: boolean; /** The wide look before the bill: nothing but the picture and the sum. */ last?: boolean;
-  /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3 } | null;
+  /** Nothing much happens any more: FINISH asks to be pressed. */ over?: boolean; /** Show FINISH, the one button that ends a crash. It sends 'confirm'; the rest of the show then runs by fast and is counted in full. 'detonate' never ends anything. */ finish?: boolean; /** ... and now it does. */ fast?: boolean;
+  /** Phases 'launch' and 'crash': this run is lost (stopped short, off the road, nothing left to hit). A big TRY AGAIN, which sends 'reset': back at the start at once. */ again?: boolean; /** The last blast has gone off and the player's part is over: nothing but the picture and the sum. */ last?: boolean;
+  /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3; /** The fire is there: the share of the time that is left, 1 to 0. */ left?: number } | null;
   /** One thing to try next time and what it is worth, in phase 'done'. At most 60 letters. */ tip?: string;
+  /** What this crash has earned, in scrap and on the way to the next level (booked already when phase 'bill' begins). */ paid?: { scrap: number; fame: number };
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
 /** Where the player chose to go (tapped on the map or in a list). Guided there by arrow and route line until arrival or cancel. */

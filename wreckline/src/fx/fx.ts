@@ -50,14 +50,16 @@ export class Fx implements IFxSystem {
   private again(p: V3): boolean { const l = this.lastBoom, t = this.g.time.real; if (t - l.t < .2 && Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z) < 5) return true; l.t = t; l.x = p.x; l.y = p.y; l.z = p.z; return false; }
   shake(amount: number, at?: V3): void { const k = this.g.settings.v.shake; if (k <= 0) return; const f = at ? smooth(75, 6, this.far(at)) : 1; if (amount * f > .01) this.g.camera.addShake(amount * f * k); }
   slowmo(scale: number, seconds: number, ease?: number): void { this.warp.request(scale, seconds, ease); }
+  rush(scale: number, seconds: number): void { this.warp.rush(scale, seconds); }
   /** 2 to 3 frames of contrast pop with radial streaks, then a short zoom blur. */
   impactFrame(strength: number): void { const s = this.g.settings.v, free = !this.g.vehicles.player?.wrecked && this.g.playing, k = clamp01(strength) * (free ? .4 : 1); /* whoever still has the wheel must see the road */ this.hit = Math.max(this.hit, k * (s.motionBlur ? 1 : .25) * (s.flashes ? 1 : .6)); if (s.flashes && k > .3 && flashBudget.ask(this.g.time.real)) { this.flash = k; this.flashT = .055; } }
 
+  /** 0..1.1: smoke between the lens and the player's own car steps back, from any distance. Crash Mode asks for it while the wreck can be steered. */ clear = 0;
   // ---------------------------------------------------------------- the frame
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, P = g.gfx.post, w = g.sky.w; cam.updateMatrixWorld(); this.lightRest -= realDt; if (!g.paused) { this.warp.update(realDt); this.drama.update(realDt); }
-    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, smooth(26, 14, this.far(pl.pos))); }
-    this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
+    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, Math.max(this.clear, smooth(26, 14, this.far(pl.pos)))); }
+    this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined, realDt); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
     if (this.after > 0 && (this.after -= realDt) <= 0) g.camera.addShake(this.afterK * g.settings.v.shake);
     if (this.dip > 0) { this.dip = Math.max(0, this.dip - realDt); U.uLampK.value *= 1 - .45 * smooth(0, .5, this.dip) * (.6 + .4 * Math.sin(this.dip * 47)); } // sky.ts sets it fresh every frame
     this.bursts.update(dt); this.trails.tick(dt); this.emitters.update(dt, alpha); this.trails.flush(cam);
@@ -67,8 +69,8 @@ export class Fx implements IFxSystem {
       this.rain.open += (this.openTo - this.rain.open) * Math.min(1, realDt * 7); if (this.rain.open < .01) this.rain.open = 0;
     }
     U.uRain.value = w.rain * this.rain.open; // the rings on the road stop at the tunnel mouth too
-    const el = g.gfx.renderer?.domElement, H = el?.height || 800; this.rain.update(dt, cam, w.rain, WIND.x, WIND.z, H, detail(g)); this.sprites.flush(cam, H); this.chips.flush(); this.decals.flush();
-    if (this.flashT > 0) { P.flash = this.flash; this.flashT -= realDt; } else P.flash = P.flash > .02 ? P.flash * Math.exp(-realDt * 30) : 0; this.hit = Math.max(0, this.hit - realDt * 3.2); P.hit = this.hit * this.hit;
+    const el = g.gfx.renderer?.domElement, H = el?.height || 800; this.rain.update(dt, cam, w.rain, WIND.x, WIND.z, H, detail(g)); this.sprites.ration = g.modes?.view?.mode === 'pileup'; this.sprites.flush(cam, H); this.chips.flush(); this.decals.flush();
+    if (this.flashT > 0) { P.flash = this.flash; this.flashT -= realDt; } else P.flash = P.flash > .02 ? P.flash * Math.exp(-realDt * 45) : 0; this.hit = Math.max(0, this.hit - realDt * 3.2); P.hit = this.hit * this.hit;
   }
   reset(): void { this.sprites.clear(); this.chips.clear(); this.decals.clear(); this.bursts.clear(); this.emitters.clear(); this.trails.clear(); this.emitters.rescan(); this.warp.cancel(); this.warp.total = 0; this.drama.reset(); this.flash = this.flashT = this.hit = this.after = this.dip = 0; const P = this.g.gfx.post; P.flash = P.hit = 0; }
 

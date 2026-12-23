@@ -50,15 +50,15 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'redrock', level: 2, blurb: 'Three minutes, seven cars, most points wins. The wrecked come back.', place: 'arena', traffic: 0, hour: 0, weather: 'clear', time: 180, rivals: ALL, goals: [800, 4000, 9000] },
   { id: 'race-rust', mode: 'race', name: 'Rust Hour', district: 'rustwater', level: 2, blurb: 'Cranes on the left, water on the right.', traffic: 0.5, hour: 1, weather: 'fog', rivals: ALL, jobs: true },
   { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.', place: 'pileup_rustwater', traffic: 0.8, hour: 3, weather: 'fog', heavies: 0.35, goals: [80000, 230000, 520000] },
-  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.', place: 'arena', traffic: 0, hour: 15.5, weather: 'clear', time: 180, heavies: 1, rivals: ALL, goals: [1200, 5000, 10000] },
+  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.', place: 'arena', traffic: 0, hour: 15.5, weather: 'clear', time: 180, heavies: 1, rivals: ALL, goals: [1200, 4500, 9000] },
   { id: 'race-rust2', mode: 'race', name: 'Dock Block', district: 'rustwater', level: 13, blurb: 'The bridge may or may not be there.', traffic: 0.7, hour: 4, weather: 'rain', later: { at: 50, weather: 'storm' }, rivals: ALL, jobs: true },
-  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Three minutes of storm, lorries and everyone who hates you. Most points wins.', place: 'arena', traffic: 0, hour: 0, weather: 'storm', time: 180, heavies: 1, rivals: ALL, goals: [2000, 6500, 13000] },
+  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Three minutes of storm, lorries and everyone who hates you. Most points wins.', place: 'arena', traffic: 0, hour: 0, weather: 'storm', time: 180, heavies: 1, rivals: ALL, goals: [2000, 6000, 12000] },
   { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.', place: 'pileup_fuel', traffic: 1.1, hour: 5, weather: 'cloudy', heavies: 0.4, goals: [140000, 380000, 850000] },
 
   // ---------------------------------------------------------------- Candy Coast, the boardwalk
   { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 1, blurb: 'Along the beach, round the houses, round again.', traffic: 0.6, hour: 13.5, weather: 'clear', rivals: ALL, jobs: true },
   { id: 'pile-pier', mode: 'pileup', name: 'Boardwalk Tax', district: 'candy', level: 10, blurb: 'Stalls count as damages.', place: 'pileup_candy', traffic: 0.9, hour: 22, weather: 'clear', heavies: 0.15, goals: [80000, 220000, 500000] },
-  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'redrock', level: 15, blurb: 'The Bowl, wet, with lightning. Most points wins.', place: 'arena', traffic: 0, hour: 1, weather: 'storm', time: 180, rivals: ALL, goals: [1500, 5500, 11000] },
+  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'redrock', level: 15, blurb: 'The Bowl, wet, with lightning. Most points wins.', place: 'arena', traffic: 0, hour: 1, weather: 'storm', time: 180, rivals: ALL, goals: [1500, 5000, 10000] },
   { id: 'race-candy2', mode: 'race', name: 'Pier Pressure', district: 'candy', level: 18, blurb: 'Fast, narrow, wooden.', traffic: 0.7, hour: 20.5, weather: 'cloudy', later: { at: 60, weather: 'storm' }, rivals: ALL, jobs: true },
 
   // ---------------------------------------------------------------- Redrock, the canyon
@@ -71,6 +71,12 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.', traffic: 0.8, hour: 0, weather: 'cloudy', later: { at: 75, weather: 'storm' }, rivals: ALL, jobs: true },
 ];
 
+/** The big PLAY button drops a new player into the rush. The first two runs of a save (of any kind, as they count in stats.runs) are driven in the last sun of a clear, dry afternoon,
+ *  so that everybody has seen the city before it gets dark. The same event with the same stars and the same record; only the light and the name on the screen are others: the rest is read through from the row above. */
+const SUNDOWN: EventDef = Object.assign(Object.create(EVENTS.find((e) => e.id === RUSH)!), { name: 'Sundown Rush', hour: 16.3, weather: 'clear' });
+export const sunny = (runs: number): boolean => runs < 2;
+/** The rush as somebody with so many runs gets to see it. Every other event stays as it is. */
+export const rushFor = (e: EventDef, runs: number): EventDef => (e.id === RUSH && sunny(runs) ? SUNDOWN : e);
 
 /** What the clock on the wall means for the eyes. Words for cards and lists; the icons have the same names. */
 export type Light = 'morning' | 'day' | 'sunset' | 'night';

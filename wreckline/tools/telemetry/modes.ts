@@ -5,7 +5,7 @@ import { FEEL } from '../../src/vehicle/feel';
 import type { Car } from '../../src/vehicle/sim';
 
 export type ModeKey = keyof typeof FEEL;
-export const MODES: ModeKey[] = ['plain', 'roam', 'race', 'arena', 'crash'];
+export const MODES: ModeKey[] = ['plain', 'roam', 'rush', 'race', 'duel', 'arena', 'crash'];
 export async function under<T>(mode: ModeKey, f: () => Promise<T>): Promise<T> { const was = track.mode; track.mode = mode; try { return await f(); } finally { track.mode = was; } }
 const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
 

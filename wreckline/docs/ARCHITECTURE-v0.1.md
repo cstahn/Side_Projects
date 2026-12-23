@@ -19,7 +19,7 @@
 2. While enough game time has built up: `fixedUpdate(1/60)` on every system → Rapier step → read poses and contacts → `postPhysics`.
 3. `update(dt)` once per frame, then draw. Poses are blended between the last two physics steps, so 120 Hz screens and slow motion stay smooth.
 
-Slow motion scales game time, never the physics step, so physics stays stable.
+Slow motion scales game time, never the physics step, so physics stays stable. Flashes of light and the white start of a fireball are the exception: they run on the player's clock (`QUICK` in `src/fx/sprites.ts`), so a crash is never hidden behind white for more than about 60 ms.
 
 ## Folders
 | Folder | Owns |
@@ -42,10 +42,20 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 - Shop windows (`world/shopglass.ts`) are not props and have no collider: the house behind them is always solid. What hits the wall there (`impact`, `scrape`, heavy debris, `props.smashInRadius`) breaks them and sends a `smash` of a `shop_window`. All broken ones together are one draw call; whole ones cost nothing.
 - Props are instanced per type. Undamaged traffic is instanced per model.
 - A damaged car is **one draw call**: the vertex shader moves parts using a small list of matrices, so doors can flap and wheels spin without extra meshes. Dents edit that car's own vertices.
-- In the shadow map, in the wet road and beyond 45 m damaged cars join the instanced simple bodies. All lost parts share one mesh. A pile-up costs about one call per wreck.
-- Smoke and fire are paid for in screen area, not in pieces: `sprites.fill` says how often they cover the screen, and `fx/emitters.ts` holds back above 8. Nothing soft is drawn right at the lens.
+- In the shadow map, in the wet road and beyond 45 m (measured along the ground) damaged cars join the instanced simple bodies. All lost parts share one mesh. A pile-up costs about one call per wreck.
+- Smoke and fire are paid for in screen area, not in pieces: `sprites.fill` says how often they cover the screen (before clipping, so too high a number close to the lens), and `fx/emitters.ts` holds back above 8. Nothing soft is drawn right at the lens.
+- **In Crash Mode smoke is rationed** (`RATION` in `fx/sprites.ts`), because the camera stands 17 m from a burning wreck for ten seconds. `Sprites.share` goes from near to far and leaves out the puffs that others already hide, then adds up how many layers the rest would paint. What is still over the ration is thinned out, and the puffs that stay get denser (`denser`): four thick layers hide what ten thin ones hide. Fire keeps most of its puffs. Big puffs nearer than the wreck step aside. A blast must look as big as before: compare the same frozen moment with `ration` on and off. Flashes and the white start of a fireball are not part of it. Measure it in layers per pixel, not in sprites.
+- **Light trails lie on the road** (`Emitters.below`): their height comes from what the back wheels stand on, not from the model. At speed a body sits up to 20 cm lower than the model says, and a line that is 10 cm too low is under the asphalt.
+- The corners of all props (60 MB) are shared by the views of `world/props.ts`. When a view needs a longer list, only its index is replaced; `geometry.dispose()` there would send everything again.
 - A burning or blasted car gets its soot from `uChar` (bonnet, all over, still hot), set in `vehicle/view.ts`.
 - Shadows: one detailed map near the camera, one cheap map for far buildings that refreshes rarely.
+- **Order:** everything solid, then the sky (`renderOrder` 10), then see-through things. Something solid that must lie behind the sky does not exist; something see-through always comes after it.
+- **Only what the hour needs.** `uNight` is exactly 1 at night and exactly 0 by day (`gfx.render`), and the shaders leave out the other half behind `if(uNight>0.)` and `if(day>0.)`. New light terms go inside such a guard. `uHeadK` is the strength of the headlight beam on the world: 0 by day and in the mirror pass, and nothing is worked out outside the beam.
+- A variant holds only the kinds named at the top of `midnight.ts`: a WINDOW in a road mesh or WATER on a car would be drawn as plain paint.
+- **Fineness follows real distance**, also for a camera high above the street. Where the picture is more than 21 m high at the place of a car, that car gets the middle version of its body: fewer triangles between the same corners, so dents, doors and soot stay (`cars_mid.bin`, also for the crane; after a change to `cars.bin` or `props.bin` run `node tools/car-mids.mjs`). It may not be told from the full one there: every triangle of lamps, neon, glass and wheels stays, a corner moves 3 cm at most, and the tool lays both bodies over each other from sixteen sides (`tools/lib/body-view.mjs`). A body that does not look the same, or saves less than a fifth, gets an empty list and is always drawn in full (box truck, mixer, tanker). Never judge such a list by its number of triangles alone. The mirror and the shadow map never get more than the simple or the middle version, and no small debris. When a picture comes near 300k triangles (`gfx.load` 0..1), fine detail ends up to a quarter sooner.
+- Street-lamp halos and far lights: only those the camera could see are handed to the graphics chip (`Pick` in `render/glow.ts`).
+- In slow motion, and when a crash seen by a camera that hardly moves would cost more than 270k triangles, the near shadows, the far shadows and the mirror take turns, one per picture (`gfx.share`). While driving and right after a cut all are made. Only the far shadow map needs two pictures after a jump to another place: all of it at once made that picture the heaviest of the run.
+- **No shader is built during play.** What is created at first use has to be created in `game.prime()` too, hidden, and must not throw its material away when it is done. `gfx.warm()` builds everything in the scene and draws one triangle with each, because a phone completes a shader only when it is first drawn.
 
 ## Physics rules
 - Fixed 60 Hz. Heavy gravity (about 2 g) for weight.

@@ -20,12 +20,15 @@ export interface Fighter { id: number; name: string; color: number; v: Vehicle; 
 export const PAY = { damage: 90, /** Part of it for a hit that was somebody else's idea: they are dented too. */ back: 0.35, pod: 60, wreck: 500, heavy: 900, rowStep: 0.5, rowMax: 2.5, bounty: 1.5, rowTime: 10, downed: 250, whole: 750, double: 30 } as const;
 /** Below a quarter of your weight it is no fight any more, and pays accordingly. Only the bus and the tanker are that big. */ const THUG = 0.24;
 const EYE: V3 = { x: 0, y: 0, z: 0 };
+/** How far behind, and how far off the tail (radians), an enemy may be for the car to find him by itself. */ const TAIL = { far: 34, wide: 0.75 } as const;
 const HEAL = { wait: 4.5, rate: 0.07, power: 0.35 } as const;
 
+/** Seconds the arrow stays on one enemy at the very least, unless that one is wrecked. */
+const HOLD = 6;
 export class Arena implements Rules {
   readonly grid = true; readonly outro = 3; readonly wreckShow = 2.6;
   bowl!: Bowl; readonly fighters: Fighter[] = []; private order: Fighter[] = []; private byId = new Map<number, Fighter>(); private me!: Fighter;
-  double = false; private sweep_ = new Sweep(); private e!: EventDef; private n = 0; private lead = 0; private outT = 0; private told = false; private src: unknown = null; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0 }; private heavyT = 0; private guests: Vehicle[] = []; private alone = 0; private foe: Fighter | null = null; private foeT = 0; private hangT = new Map<number, number>(); private kingT = 0; private scoldT = -99; private tv: V3 = { x: 0, y: 0, z: 0 };
+  double = false; private sweep_ = new Sweep(); private e!: EventDef; private n = 0; private lead = 0; private outT = 0; private told = false; private src: unknown = null; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0 }; private heavyT = 0; private guests: Vehicle[] = []; private alone = 0; private foe: Fighter | null = null; private foeT = 0; private foeAge = 0; private hangT = new Map<number, number>(); private kingT = 0; private scoldT = -99; private tv: V3 = { x: 0, y: 0, z: 0 };
   constructor(private m: Modes) {
     const g = m.g, on = () => m.live && m.event.mode === 'arena' && m.view.phase === 'play';
     g.events.on('impact', (e) => {
@@ -53,7 +56,7 @@ export class Arena implements Rules {
     const F = this.fighters; F.length = 0; this.byId.clear(); this.guests.length = 0; const add = (id: number, name: string, color: number, v: Vehicle, you: boolean) => { const f: Fighter = { id, name, color, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; F.push(f); this.byId.set(id, f); this.m.hold(v, v.pos.x, v.pos.z); return f; };
     this.me = add(P.id, 'You', P.paint, P, true); for (const r of g.rivals.list) add(r.id, r.name, r.color, r.vehicle, false);
     const R = g.rivals as { setArena?: (centre: V3, radius: number, walled?: boolean) => void }; R.setArena?.(B.centre, B.radius, B.walled);
-    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = 20; this.alone = 0; this.foe = null; this.foeT = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Ram tail first'; this.publish();
+    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = 20; this.alone = 0; this.foe = null; this.foeT = this.foeAge = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Full speed, or hold BRAKE and ram tail first'; this.tipT = this.waitT = 0; this.tips = Object.entries(g.save.d.events).reduce((n, [k, x]) => n + (k.startsWith('arena-') ? x.stars : 0), 0) < 4 ? 2 : 0; this.publish();
   }
   /** Nobody starts on top of a crate: a starting place with something on it moves along the ring until it is free. */
   private sweep(B: Bowl): void {
@@ -71,7 +74,7 @@ export class Arena implements Rules {
       if (f.rowT > 0 && (f.rowT -= dt) <= 0) f.row = 0; const v = f.v; if (v.wrecked) { f.calm = 0; f.downT += dt; if (!f.you && f.downT > 2.6) { const s = this.quiet(v); this.m.place(v, s, 16); f.downT = 0; } continue; }
       f.calm = v.sinceHit < 0.3 ? 0 : f.calm + dt; if (f.calm > HEAL.wait && v.health < 1 && (this.n + f.id) % 12 === 0) g.vehicles.repair(v, HEAL.rate * dt * 12);
     }
-    if (this.n % 6 === 0) { this.publish(); this.enemy(0.1); } if (this.bowl.oval) this.bank(dt); this.lean(); this.leash(dt); this.visitors(dt);
+    this.backwards(); if (this.n % 6 === 0) { this.publish(); this.enemy(0.1); this.teach(0.1); } if (this.bowl.oval) this.bank(dt); this.lean(); this.leash(dt); this.visitors(dt);
     this.alone += dt; (g.rivals as unknown as { arena?: { lure: boolean } }).arena!.lure = (view.timeUsed < 25 && this.me.score < 300) || this.alone > 6;
     if (!this.double && view.timeLeft! <= PAY.double) { this.double = true; view.objective = 'DOUBLE DAMAGE'; this.m.say('double', 'hot'); g.audio.play('mayhem_ready'); g.audio.setMusicEnergy(1); }
     if (this.m.clock(dt)) {
@@ -81,33 +84,54 @@ export class Arena implements Rules {
   }
   /** Steering help: with the wheel let go the car leans gently towards the nearest one in front of the bonnet, 25 degrees and 40 m at most. */
   private lean(): void {
-    const g = this.m.g, p = this.me.v, I = p.input; if (!g.settings.v.steerHelp || g.input.override || p.wrecked || p.grounded < 3 || p.speed < 6 || I.drift || Math.abs(I.steer) > 0.08) return; let e = 0, bd = 40;
+    const g = this.m.g, p = this.me.v, I = p.input; if (!g.settings.v.steerHelp || g.input.override || p.wrecked || p.grounded < 3 || p.fwdSpeed < 6 || I.drift || Math.abs(I.steer) > 0.08) return; let e = 0, bd = 40;
     for (const f of this.fighters) { if (f.you || f.v.wrecked) continue; const dx = f.v.pos.x - p.pos.x, dz = f.v.pos.z - p.pos.z, d = Math.hypot(dx, dz); if (d >= bd || Math.abs(f.v.pos.y - p.pos.y) > 5) continue; const t = Math.min(0.5, d / Math.max(12, p.speed)), a = wrapPi(headingOf(dx + f.v.vel.x * t, dz + f.v.vel.z * t) - headingOf(p.fwd.x, p.fwd.z)); if (Math.abs(wrapPi(headingOf(dx, dz) - headingOf(p.fwd.x, p.fwd.z))) > 0.44) continue; bd = d; e = a; }
     if (bd < 40) I.steer = clamp(-e * 1.1, -0.38, 0.38);
   }
+  /**
+   * Going backwards, the thumb keeps its sides: right always turns the car to the right, on the brakes, through standstill and in reverse. By then the
+   * picture looks back (camera.ts), so right is also right on the screen. Nothing turns round while the thumb stays down. Thumb in the middle: the tail
+   * finds whoever is behind by itself. Robots and the other drivers steer like a real car and are left alone.
+   */
+  private backwards(): void {
+    const v = this.me.v, I = v.input; if (this.m.g.input.override || v.wrecked || v.fwdSpeed > -0.3) return; const hand = I.steer, free = 1 - clamp(Math.abs(hand) / 0.3, 0, 1); I.steer = -hand;
+    if (free > 0) { const o = this.behind(TAIL.far, TAIL.wide); if (o) { const t = clamp(this.d / Math.max(10, v.speed), 0, 0.8), x = o.pos.x + o.vel.x * t - v.pos.x, z = o.pos.z + o.vel.z * t - v.pos.z, l = Math.hypot(x, z) || 1; I.steer += clamp(((x * v.right.x + z * v.right.z) / l) * 2.4, -0.8, 0.8) * free; } }
+  }
+  private d = 0;
+  /** The nearest enemy within `far` metres and `wide` radians of straight behind. */
+  private behind(far: number, wide: number): Vehicle | null {
+    const v = this.me.v, c = Math.cos(wide); let best: Vehicle | null = null; this.d = far; for (const f of this.fighters) { if (f.you || f.v.wrecked) continue; const x = f.v.pos.x - v.pos.x, z = f.v.pos.z - v.pos.z, l = Math.hypot(x, z); if (l < this.d && x * v.fwd.x + z * v.fwd.z < -c * l) { this.d = l; best = f.v; } } return best;
+  }
+  /** In the first fights: somebody sits right behind you, and nobody has told you yet what the brake is for. Twice at most, and never again once you did it. */
+  private teach(dt: number): void {
+    const g = this.m.g, v = this.me.v; if (v.fwdSpeed < -4 && v.input.brake > 0.3) this.knows = true; if (this.tipT > 0) { if ((this.tipT -= dt) <= 0 || this.knows || v.wrecked) { this.tipT = 0; if (!this.told) g.ui.hint(null); } return; }
+    if (this.knows || this.tips <= 0 || this.told || v.wrecked || this.m.view.timeUsed < 8 || (this.waitT -= dt) > 0 || !this.behind(30, 0.7)) return; this.tips--; this.tipT = 3.5; this.waitT = 20; g.ui.hint('HOLD BRAKE: RAM THEM TAIL FIRST');
+  }
+  private knows = false; private tips = 0; private tipT = 0; private waitT = 0;
   /** The upper half of the bank pushes back, harder the higher you are. The gates are no way out either. */
   private bank(dt: number): void {
     const O = this.bowl.oval!, g = this.m.g; for (const f of this.fighters) {
-      const v = f.v, dx = v.pos.x - O.x, dz = v.pos.z - O.z, u = Math.hypot(dx / O.rx, dz / O.rz), over = u > 1 ? (1 - 1 / u) * Math.hypot(dx, dz) : 0; if (over < 3) { this.hangT.set(v.id, 0); continue; }
+      const v = f.v, dx = v.pos.x - O.x, dz = v.pos.z - O.z, u = Math.hypot(dx / O.rx, dz / O.rz), over = u > 1 ? (1 - 1 / u) * Math.hypot(dx, dz) : 0; if (over < 1) { this.hangT.set(v.id, 0); continue; }
       let nx = dx / (O.rx * O.rx), nz = dz / (O.rz * O.rz); const l = Math.hypot(nx, nz); nx /= l; nz /= l; const k = clamp((over - 3) / 6, 0, 1.8);
-      if (k > 0) { v.body.linvel(this.tv); const out = Math.max(0, this.tv.x * nx + this.tv.z * nz), push = Math.min(out + 4, (k * 26 + out * k * 5) * dt); this.tv.x -= nx * push; this.tv.z -= nz * push; if (over > 12 && this.tv.y > 0) this.tv.y *= 1 - 4 * dt; v.body.setLinvel(this.tv, true); }
+      v.body.linvel(this.tv); if (this.tv.y > 7 && v.grounded > 0) { const q = 1 - (Math.min(1, 9 * dt) * (this.tv.y - 7)) / this.tv.y, o = (this.tv.x * nx + this.tv.z * nz) * (1 - q); this.tv.y *= q; this.tv.x -= nx * o; this.tv.z -= nz * o; v.body.setLinvel(this.tv, true); } // the bank is a wall for heavy cars, not a ramp
+      if (k > 0) { const out = Math.max(0, this.tv.x * nx + this.tv.z * nz), push = Math.min(out + 4, (k * 26 + out * k * 5) * dt); this.tv.x -= nx * push; this.tv.z -= nz * push; if (over > 12 && this.tv.y > 0) this.tv.y *= 1 - 4 * dt; v.body.setLinvel(this.tv, true); }
       if (v.wrecked) continue; if (k > 0 && v.fwd.x * nx + v.fwd.z * nz > -0.35) { // the wall also turns the nose: along it at first, then back down to the others
         const tx = -nz, tz = nx, s = v.fwd.x * tx + v.fwd.z * tz < 0 ? -1 : 1, e = wrapPi(headingOf(tx * s - nx * 0.75, tz * s - nz * 0.75) - headingOf(v.fwd.x, v.fwd.z)); v.body.angvel(this.tv); this.tv.y += (clamp(e * 4, -3.4, 3.4) - this.tv.y) * Math.min(1, 6 * dt * Math.min(1, k + 0.35)); v.body.setAngvel(this.tv, true);
       }
-      const slow = v.speed < 4 || v.up.y < 0.4 || over > 12, t = slow ? (this.hangT.get(v.id) ?? 0) + dt : 0; this.hangT.set(v.id, t); if (t < (over > 12 ? 0.6 : 1.1)) continue; this.hangT.set(v.id, 0); const s = f.you ? this.spot() : this.quiet(v); this.m.place(v, s, s.speed); if (f.you) g.camera.cut();
+      const slow = over > 3 && (v.speed < 4 || v.up.y < 0.4 || over > 12), t = slow ? (this.hangT.get(v.id) ?? 0) + dt : 0; this.hangT.set(v.id, t); if (t < (over > 12 ? 0.6 : 1.1)) continue; this.hangT.set(v.id, 0); const s = f.you ? this.spot() : this.quiet(v); this.m.place(v, s, s.speed); if (f.you) g.camera.cut();
     }
   }
-  /** The arrow: the nearest enemy, and it stays on them until they are out or somebody else has been clearly nearer for a second. */
+  /** The arrow: the nearest enemy. It stays on them until they are out, for six seconds at least; after that it goes to somebody who has been clearly nearer for a second. */
   private enemy(dt: number): void {
     const v = this.m.view, p = this.me.v, far = (f: Fighter) => Math.hypot(f.v.pos.x - p.pos.x, f.v.pos.z - p.pos.z); let best: Fighter | null = null, bd = 1e9; for (const f of this.fighters) if (!f.you && !f.v.wrecked) { const d = far(f); if (d < bd) { bd = d; best = f; } }
-    if (!this.foe || this.foe.v.wrecked || !this.byId.has(this.foe.id)) { this.foe = best; this.foeT = 0; } else if (best && best !== this.foe && bd < far(this.foe) * 0.6 - 4) { if ((this.foeT += dt) > 1) { this.foe = best; this.foeT = 0; } } else this.foeT = 0;
+    if (!this.foe || this.foe.v.wrecked || !this.byId.has(this.foe.id)) { this.foe = best; this.foeT = this.foeAge = 0; } else if ((this.foeAge += dt) >= HOLD && best && best !== this.foe && bd < far(this.foe) * 0.6 - 4) { if ((this.foeT += dt) > 1) { this.foe = best; this.foeT = this.foeAge = 0; } } else this.foeT = 0;
     v.next = this.foe?.v.pos; v.nextName = this.foe?.name; v.left = this.foe ? far(this.foe) : undefined;
   }
   /** Back in: a free starting place with an enemy in plain sight, facing them. */
   private front(): Spot {
     const B = this.bowl, o = this.spot_, g = this.m.g, me = this.me.v; let best = -1, bc = 1e9, bh = 0, who: Fighter | null = null; for (let i = 0; i < B.spawns.length; i++) { const s = B.spawns[i]; let near = 99, foe: Fighter | null = null, fd = 1e9; for (const f of g.vehicles.list) if (f !== me) near = Math.min(near, Math.hypot(f.pos.x - s.pos.x, f.pos.z - s.pos.z)); for (const f of this.fighters) if (!f.you && !f.v.wrecked) { const d = Math.hypot(f.v.pos.x - s.pos.x, f.v.pos.z - s.pos.z); if (d < fd) { fd = d; foe = f; } }
       if (!foe) continue; const h = headingOf(foe.v.pos.x - s.pos.x, foe.v.pos.z - s.pos.z), c = Math.abs(fd - 30) + (near < 9 ? 60 : 0) + (this.sees(s.pos, foe.v) ? 0 : 35); if (c < bc) { bc = c; best = i; bh = h; who = foe; } }
-    if (best < 0) return this.quiet(me); this.foe = who; this.foeT = 0; if (who) { const V = this.m.view, w = who as Fighter; V.next = w.v.pos; V.nextName = w.name; V.left = Math.hypot(w.v.pos.x - B.spawns[best].pos.x, w.v.pos.z - B.spawns[best].pos.z); } /* the arrow knows at once */ Object.assign(o.pos, B.spawns[best].pos); o.heading = B.walled ? bh : headingOf(B.centre.x - o.pos.x, B.centre.z - o.pos.z); o.speed = 18; return o;
+    if (best < 0) return this.quiet(me); this.foe = who; this.foeT = this.foeAge = 0; if (who) { const V = this.m.view, w = who as Fighter; V.next = w.v.pos; V.nextName = w.name; V.left = Math.hypot(w.v.pos.x - B.spawns[best].pos.x, w.v.pos.z - B.spawns[best].pos.z); } /* the arrow knows at once */ Object.assign(o.pos, B.spawns[best].pos); o.heading = B.walled ? bh : headingOf(B.centre.x - o.pos.x, B.centre.z - o.pos.z); o.speed = 18; return o;
   }
   private sees(p: V3, v: Vehicle): boolean { const d = this.tv, l = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z) || 1; d.x = (v.pos.x - p.x) / l; d.y = (v.pos.y - p.y) / l; d.z = (v.pos.z - p.z) / l; EYE.x = p.x; EYE.y = p.y + 1.3; EYE.z = p.z; return !this.m.g.physics.ray(EYE, d, l - 3, Layer.WORLD | Layer.SETPIECE); }
   /** Without a wall round it, the Bowl is a place you may leave, but nobody will pay you out there. */
@@ -139,5 +163,5 @@ export class Arena implements Rules {
     // the star line may be crossed by points, or by simply being better than everybody else in there
     r.stars = Math.min(3, Math.max(byScore, s > 0 ? (n === 1 ? 2 : n <= 4 ? 1 : 0) : 0) + (n === 1 && this.me.downs === 0 ? 1 : 0)); r.headline = headline({ mode: 'arena', place: n, stars: r.stars, whole: this.me.downs === 0 && s > 0 }); r.title = `${this.e.name}: ${s.toLocaleString('en-US')} arena points`;
   }
-  clear(): void { const V = this.m.g.vehicles; for (const v of this.guests) if (V.byId(v.id) === v) V.despawn(v); this.guests.length = 0; this.fighters.length = 0; this.order.length = 0; this.byId.clear(); this.foe = null; this.hangT.clear(); }
+  clear(): void { const V = this.m.g.vehicles; if (this.tipT > 0) { this.tipT = 0; this.m.g.ui.hint(null); } for (const v of this.guests) if (V.byId(v.id) === v) V.despawn(v); this.guests.length = 0; this.fighters.length = 0; this.order.length = 0; this.byId.clear(); this.foe = null; this.hangT.clear(); }
 }

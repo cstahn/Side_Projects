@@ -34,10 +34,14 @@ import { clamp, damp, lerp } from './core/math';
 import type { LaneGraph } from './world/lanes';
 import { createRivals } from './rivals/rivals';
 import { createPowerups } from './powerups/powerups';
+import { BombClock } from './powerups/bombclock';
+import type { CrashMode } from './modes/crash/run';
 import { createTasks } from './tasks/tasks';
+import type { Gear } from './tasks/gear';
 import { paintNumbers } from './tasks/economy';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
+import midsUrl from '../public/assets/cars_mid.bin?url';
 /** Each district may add breakable things and set pieces. They must be known before a baked map refers to them. */
 import.meta.glob(['./world/propdefs-*.ts', './world/setpieces/*.ts'], { eager: true });
 /** Extra model packs, one per district: public/assets/map_<district>.bin */
@@ -60,12 +64,12 @@ export class WreckGame implements Game {
 
   async init(canvas: HTMLCanvasElement, progress: (p: number, what: string) => void): Promise<void> {
     progress(.02, 'Warming up'); this.gfx = new Gfx(canvas); await initRapier(); progress(.15, 'Cars');
-    const [a, b] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl)]); this.assets.addPack(a); this.assets.addPack(b); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
+    const [a, b, c] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl), grabPack(midsUrl)]); this.assets.addPack(a); this.assets.addPack(b); this.assets.addMids(c); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
     U.uTex.value = await loadTextureArray(this.gfx.renderer); for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); const graph = (this.world as unknown as { graph?: LaneGraph }).graph; if (graph) this.studs = new Studs(graph, this.gfx.scene); progress(.8, 'Traffic');
     this.traffic = createTraffic(g); this.rivals = createRivals(g); this.powerups = createPowerups(g); this.tasks = createTasks(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = createAudio(g); this.view = new VehicleView(g); this.modes = createModes(g); this.respawn = createRespawn(g); this.ui = createUi(g); this.bot = new Bot(g);
-    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) { Object.assign(p.input, this.input.drive); if (this.camera.looksBack && !this.input.override) p.input.steer = -p.input.steer; this.easeCorner(p); } else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
+    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) { Object.assign(p.input, this.input.drive); this.easeCorner(p); } else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
     const s = this.world.spawn('start'); if (!this.vehicles.player) this.vehicles.setPlayerCar(this.save.d.car || 'rivet'); this.vehicles.place(this.vehicles.player, s.pos, s.heading, 0, true); this.paint();
     addEventListener('resize', () => this.gfx.resize()); addEventListener('orientationchange', () => setTimeout(() => this.gfx.resize(), 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); });
     this.settings.onChange(() => this.applySettings()); this.applySettings(); this.hooks(); progress(1, 'Go');
@@ -77,14 +81,14 @@ export class WreckGame implements Game {
   private leanT = 0;
   /** Steering help: full lock at speed also slows the car. Strongest with thumb steering and automatic gas, because nobody has a third hand for the brake. */
   private easeCorner(p: Vehicle): void {
-    const i = p.input, s = this.settings.v, auto = this.input.device === 'touch' && s.autoGas, on = (auto || s.steerHelp) && !this.input.override && i.brake < .1 && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27; this.leanT = on ? this.leanT + STEP : 0;
+    const i = p.input, s = this.settings.v, auto = this.input.device === 'touch' && s.autoGas, on = (auto || s.steerHelp) && !this.input.override && i.brake < .1 && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27 * (p as Car).feel.corner; this.leanT = on ? this.leanT + STEP : 0;
     // Automatic gas also lifts for a sharp corner on the way, so that a thumb can make it. Boosting, braking or steering away overrules it.
     // BOOST wins over every other help: as long as it is held the car does not brake. It only lets go when the thumb asks for the corner as well, or when a sharp one is so near that even hard braking would only just do.
     const c = this.modes.view.turn; const boosts = i.boost; if (auto && s.steerHelp && !this.input.override && c && i.boost && !p.wrecked && ((Math.abs(i.steer) > .7 && -i.steer * c.angle > 0 && c.dist < 85 + p.speed) || (Math.abs(c.angle) > 1 && p.fwdSpeed > Math.sqrt(30 * 30 + 2 * 22 * Math.max(0, c.dist - 8))))) i.boost = false;
     if (auto && s.steerHelp && !this.input.override && c && (!boosts || Math.abs(i.steer) > .7) && !i.boost && !i.drift && i.brake < .1 && !p.wrecked && p.grounded >= 3 && c.dist < 150) {
       const F = (p as Car).feel.car, corner = (c as { vc?: number }).vc ?? lerp(34, 23, clamp((Math.abs(c.angle) - .9) / 1.1, 0, 1)) * Math.sqrt(F.grip ?? 1), ok = Math.sqrt(corner * corner + 2 * 17 * (F.brake ?? 1) * Math.max(0, c.dist - 14)), over = p.fwdSpeed - ok; if (over > 0) { i.throttle = 0; i.brake = clamp(over / 6, .1, Math.abs(i.steer) < .3 ? .85 : .48); } // more than 0.5 with the wheel over would start a drift
     }
-    if (this.leanT > (auto ? .1 : .2)) { i.throttle = Math.min(i.throttle, auto ? 0 : .35); i.brake = Math.max(i.brake, (auto ? .48 : .3) * clamp((p.fwdSpeed - 25) / 12, 0, 1)); } // under 0.5: more would start a drift
+    if (this.leanT > (auto ? .1 : .2)) { i.throttle = Math.min(i.throttle, auto ? 0 : .35); i.brake = Math.max(i.brake, (auto ? .48 : .3) * clamp((p.fwdSpeed - 25 * (p as Car).feel.corner) / 12, 0, 1)); } // under 0.5: more would start a drift
   }
   /** The player's car in the colours of its save, or as it left the factory. The garage uses the same numbers. */
   paint(): void { const p = this.vehicles.player; Object.assign(p, paintNumbers(this.save.d, p.def.id)); }
@@ -99,6 +103,11 @@ export class WreckGame implements Game {
   toMenu(): void {
     this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
     this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: .7, pitch: .12, dist: 7.2 }; this.ui.show('menu'); }
+  /** Things that are otherwise made at their first use are made now and stay hidden, so that gfx.warm() builds their shaders behind the loading bar and not in the first second of a race. */
+  prime(): void {
+    this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime();
+    (this.world as unknown as { horizon?: { under: { build(): void } } }).horizon?.under.build(); // the sea bed, for the first car that dives (private there, because its file is part of the map fingerprint)
+  }
   /** The garage needs a clear place, wherever the run ended: never a rail across the car or the wreck of somebody else in front of it. */
   stage(): void {
     if (this.playing) return; const s = this.world.spawn('start'), p = this.vehicles.player; if (!p || (!p.wrecked && Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < 4)) return;

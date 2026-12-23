@@ -22,7 +22,7 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'GIANT DOUGHNUT', note: 'not to scale. It is.', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Boost into the crossing', kind: 'hit', at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
+      { text: 'Boost into the crossing', kind: 'hit', self: true, at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
       { text: 'Steer into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the tanker' },
       { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
@@ -37,7 +37,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'bus', x: -1.2, z: -21, heading: 1.15 }, { def: 'van', x: -6.4, z: -33, heading: PI, count: 2 }, { def: 'boxtruck', x: 10, z: -34, heading: 0.1 },
     ],
     pickups: [{ kind: 'cash', at: { x: 0.5, z: 146 } }, { kind: 'x2', at: { x: -5.5, z: 104 } }, { kind: 'cash', at: { x: -2.2, z: 82 } }, { kind: 'traffic', at: { x: 3.4, z: 62 } }],
-    feed: 1.1, heavies: 0.12, medals: [20_000_000, 85_000_000, 185_000_000], hour: 0.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [15_000_000, 45_000_000, 140_000_000], hour: 0.4, weather: 'clear',
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
@@ -46,15 +46,15 @@ export const glasshouseSites: CrashSite[] = [
     line: [{ x: 137, z: -113.5 }, { x: 112, z: -113 }, { x: 84, z: -112 }, { x: 56, z: -111.2 }, { x: 34, z: -110.8 }, { x: 16, z: -110.6 }],
     focus: { x: 0, z: -108 }, radius: 32,
     targets: [
-      { label: 'NIGHT BUS x2', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
-      { label: 'GLASS FRONTS', note: '$19,000 a pane', at: { x: -32, z: -124.6, y: 3.2 }, kind: 'glass', ref: 'shop_window' },
+      { label: 'CITY BUS x2', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
+      { label: 'GLASS FRONTS', note: '$28,500 a pane', at: { x: -32, z: -124.6, y: 3.2 }, kind: 'glass', ref: 'shop_window' },
       { label: 'WINDOW DELIVERY', note: 'sign here, please', at: { x: -26, z: -101, y: 3 }, kind: 'glass', ref: 'glass_panel' },
-      { label: 'GENERATOR', note: 'leads to barrels, leads to', at: { x: 14.4, z: -87.6, y: 2.2 }, kind: 'explosive', ref: 'generator' },
+      { label: 'GENERATOR', note: 'sets off the crane', at: { x: 14.4, z: -87.6, y: 2.2 }, kind: 'explosive', ref: 'generator' },
       { label: 'GIANT DOUGHNUT', note: 'rolls. Trust us', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Hit the night buses', kind: 'hit', ref: 'bus', bonus: 300_000, name: 'the night buses' },
-      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
+      { text: 'Hit the two buses', kind: 'hit', ref: 'bus', queue: true, bonus: 300_000, name: 'the two buses' },
+      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', self: true, bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
       { text: 'Blast by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the generator', mark: { x: 14.4, z: -87.6, y: 2.2 } },
     ],
     shots: [
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [15_000_000, 60_000_000, 155_000_000], hour: 13, weather: 'clear',
+    feed: 1, heavies: 0.08, medals: [20_000_000, 60_000_000, 140_000_000], hour: 13, weather: 'clear',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,
@@ -86,7 +86,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     plan: [
       { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000, name: 'the edge of the roof', mark: { x: 94, z: 17, y: 10 } },
-      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', bonus: 600_000, name: 'the cement mixers' },
+      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', queue: true, land: true, bonus: 600_000, name: 'the cement mixers' },
       { text: 'Light the barrels by the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000, name: 'the barrels', mark: { x: 80, z: -46.4, y: 2 } },
     ],
     shots: [
@@ -105,7 +105,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 95, z: -76 }, { x: 98, z: -56 }, { x: 95, z: -36 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
       [{ x: 14, z: -3 }, { x: 62, z: -4 }, { x: 80, z: -5 }, { x: 90, z: -11 }, { x: 95, z: -24 }, { x: 95, z: -44 }, { x: 95, z: -80 }, { x: 94, z: -100 }],
     ],
-    feed: 0.9, heavies: 0.2, medals: [25_000_000, 90_000_000, 185_000_000], hour: 1.5, weather: 'clear',
+    feed: 0.9, heavies: 0.2, medals: [25_000_000, 80_000_000, 150_000_000], hour: 1.5, weather: 'clear',
   },
   {
     id: 'off-ramp', name: 'Off-Ramp', district: 'glasshouse', level: 2,
@@ -123,7 +123,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     plan: [
       { text: 'Drop off the broken Skyway', kind: 'jump', at: { x: 0, z: 100 }, radius: 40, bonus: 300_000, name: 'the end of the road', mark: { x: 0, z: 127, y: 10.6 } },
-      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', bonus: 700_000, name: 'the bus queue' },
+      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', queue: true, land: true, bonus: 700_000, name: 'the bus queue' },
       { text: 'Roll down to the crane, blast', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
@@ -140,7 +140,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: -128, z: 64 }, { x: -100, z: 64 }, { x: -80, z: 62 }, { x: -62, z: 55 }, { x: -40, z: 54 }, { x: -14, z: 54 }, { x: 4, z: 54 }, { x: 24, z: 54 }, { x: 52, z: 54 }],
       [{ x: 132, z: 54 }, { x: 110, z: 54 }, { x: 80, z: 54 }, { x: 58, z: 54 }, { x: 34, z: 53.6 }, { x: 14, z: 54 }, { x: -4, z: 55 }, { x: -24, z: 54 }, { x: -46, z: 54 }],
     ],
-    feed: 1, heavies: 0.12, medals: [15_000_000, 65_000_000, 150_000_000], hour: 2.5, weather: 'cloudy',
+    feed: 1, heavies: 0.12, medals: [25_000_000, 70_000_000, 125_000_000], hour: 2.5, weather: 'cloudy',
   },
 ];
 
@@ -148,7 +148,8 @@ export const glasshouseSites: CrashSite[] = [
 export const DRESSING: readonly (readonly [string, number, number, number, number?, number?, number?])[] = [
   // Window Shopping: glass in front of the shops on both sides of Halogen Street, and a delivery at the kerb
   ['shop_window', -56, -125.2, PI, 10, 3.7, 0.02], ['shop_window', 23, -126, PI, 9, 3.7, 0.02], ['glass_panel', -31, -101.6, 0, 4, 2.9, 0], ['glass_panel', -31, -100.4, 0, 4, 2.9, 0],
-  ['generator', -14.6, -123.4, 1.2], ['barrel', -17.6, -123.6, 0, 3, 0.9, 0],
+  // (no second generator here: there is one yellow box to blow up at this site, and it leads to the crane)
+  ['fruit_stall', -14.6, -123.2, PI], ['newsbox', -17.6, -123.6, PI, 3, 0.9, 0],
   // ... and from the generator a trail of barrels along the kerb, to the foot of the crane
   ['generator', 14.4, -87.6, 1.5], ['barrel', 14.4, -83.4, 0, 2, 0.3, 1], ['barrel', 14.4, -78.4, 0, 2, 0.3, 1], ['barrel', 14.6, -73.4, 0, 2, 0.3, 1], ['barrel', 14.8, -68.6, 0, 2, 0.4, 1], ['barrel', 19.6, -65.6, 0, 2, 0.8, 0.6], ['barrel', 23.8, -63.2, 0, 2, 0.8, 0.6], ['generator', 27.2, -61, 0.6],
   // Four-Way Stop: what the crane crew left at the kerb

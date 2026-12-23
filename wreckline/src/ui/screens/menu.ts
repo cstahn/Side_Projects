@@ -1,7 +1,7 @@
 /** Title, main menu and pause. Big slanted words over the live 3D view. */
 import type { ModeId } from '../../core/types';
 import { CARS } from '../../tasks/economy';
-import { EVENTS } from '../../modes/events';
+import { eventById, EVENTS, rushFor } from '../../modes/events';
 import type { CrashView } from '../../core/contracts';
 import { Txt, anim, btn, clock, commas, el, ordinal, short } from '../dom';
 import { loose, scoreNow } from '../points';
@@ -68,7 +68,7 @@ export class Menu implements Screen {
   }
   enter(): void {
     const d = this.sh.g.save.d; this.purse.sync(); this.lvl.set(d.notoriety); this.car.set(this.sh.g.vehicles.defs[d.car]?.name ?? d.car.toUpperCase()); this.at = '';
-    const f = this.items.find((x) => x.e.classList.contains('foc')) ?? this.items[0]; this.pick(f.it);
+    const R = this.items.find((x) => x.it.id === 'rush')!; R.it.name = rushFor(eventById('rush')!, d.stats.runs).name.toUpperCase(); R.e.querySelector('.word-t')!.textContent = R.it.name; /* the first two are by day */ const f = this.items.find((x) => x.e.classList.contains('foc')) ?? this.items[0]; this.pick(f.it);
     this.items.forEach((x, i) => anim(x.e, [{ transform: 'translateX(-60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260, undefined, 'backwards', 30 + i * 32));
   }
   update(dt: number): void { this.purse.update(dt); }

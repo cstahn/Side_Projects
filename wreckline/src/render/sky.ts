@@ -94,6 +94,10 @@ export const DISTRICT_TINT: Record<DistrictId, Tint> = {
   candy: tint(0x171442, 0xb03c6c, .42, .62, .95, 1.0, 1.05),         // purple-blue, pink glow
 };
 
+/** Fog by daylight. Bright fog is a white wall at 290 km/h: road, sky and oncoming cars became one beige after 100 m. So it is cool and stays in the middle of the scale, where
+ *  white lamps, white lines and dark cars all stand out against it; it is lighter above than at road height, lies low, and everybody has switched the lights on. */
+const MIST = { colour: [.12, .18, .28], /** luminance under a low and a high sun */ low: .165, high: .25, /** haze lost per metre of height: roofs stand out of it */ thin: .02, lamps: .9, sun: .10 };
+
 export interface SkyExtra { /** A strike now, for tests, set pieces and the debug API. dist in metres. */ strike(dist?: number, azimuth?: number): void }
 
 export class Sky implements ISky, SkyExtra {
@@ -110,6 +114,7 @@ export class Sky implements ISky, SkyExtra {
 
   get preset(): string { return this.to; }
   get night(): number { return U.uNight.value; }
+  /** How much the street lamps are lit, 0..1: at night, in a storm and in fog. */ get lamps(): number { return U.uLit.value; }
   setHour(h: number): void { this.w.hour = ((h % 24) + 24) % 24; this.paint(0, true); }
   setWeather(p: Preset, seconds = 14): void {
     const w = this.w, f = this.from; f.cloud = w.cloud; f.rain = w.rain; f.fog = w.fog; f.storm = w.storm; f.wind = w.wind; this.to = p; this.tl = Math.max(0, seconds); this.tt = 0; if (p === 'storm') this.strikeIn = Math.min(this.strikeIn, 2.5 + seconds * .5);
@@ -172,16 +177,20 @@ export class Sky implements ISky, SkyExtra {
     const hz = this.hz.setRGB(0, 0, 0), gl = this.gl.setRGB(0, 0, 0); let mx = 0, st = 0, clr = 0, mo = 0; for (let i = 0; i < 4; i++) { const k = this.mixW[i] / sum, D = DISTRICT_TINT[IDS[i]]; hz.r += D.haze.r * k; hz.g += D.haze.g * k; hz.b += D.haze.b * k; gl.r += D.glow.r * k; gl.g += D.glow.g * k; gl.b += D.glow.b * k; mx += D.mix * k; st += D.stars * k; clr += D.clear * k; mo += D.moon * k; }
     const m = mx * smooth(.8, 1, night);
     const top = rgb(U.uSkyTop.value, r, 0), hor = rgb(U.uSkyHor.value, r, 3).lerp(hz, m), glow = rgb(U.uGlowCol.value, r, 6).lerp(gl, m), sun = rgb(U.uSunCol.value, r, 9), up = rgb(U.uAmbUp.value, r, 12), dn = rgb(U.uAmbDn.value, r, 15), cc = rgb(SKY.uCloudCol.value, r, 18); rgb(SKY.uDusk.value, r, 21);
-    if (w.fog > 0 && day > 0) { const l = (hor.r + hor.g + hor.b) / 3; hor.lerp(this.tmp.setRGB(l * .97, l, l * 1.05), .62 * w.fog * day); } // daylight mist is pale: only a breath of the district's colour, never yellow smog
+    const mist = w.fog * smooth(0, .35, day); if (mist > 0) this.mist(hor, top, mist);
     // clouds close the sky: colours meet in the middle, the sun and moon fade, the city lights the ceiling instead
     const grey = this.tmp; const gl2 = (hor.r + hor.g + hor.b) / 3; grey.setRGB(gl2 * lerp(.80, .72, storm), gl2 * lerp(.94, 1.0, storm), gl2 * lerp(1.12, 1.12, storm)); hor.lerp(grey, closed * (.74 * day + .16)); const tl = (hor.r + hor.g + hor.b) / 3; grey.setRGB(lerp(top.r, tl * .72, .8), lerp(top.g, tl * .84, .8), lerp(top.b, tl, .8)); top.lerp(grey, closed * (.75 * day + .30 * night)); if (storm > 0) { hor.multiplyScalar(1 - .22 * storm - .24 * storm * day); top.multiplyScalar(1 - .3 * storm - .25 * storm * day); }
-    cc.lerp(grey, closed * .7 * day).multiplyScalar(1 - .30 * storm * day - .28 * storm * night + .18 * closed * night); glow.multiplyScalar(1 + .22 * closed * night + .7 * w.fog * night); hor.multiplyScalar(1 + .95 * w.fog * night); top.lerp(hor, .72 * w.fog); // fog glows with the city SKY.uDusk.value.multiplyScalar(1 - .78 * closed);
+    cc.lerp(grey, closed * .7 * day).multiplyScalar(1 - .30 * storm * day - .28 * storm * night + .18 * closed * night); glow.multiplyScalar(1 + .22 * closed * night + .7 * w.fog * night); hor.multiplyScalar(1 + .95 * (w.fog - mist) * smooth(.8, .97, night)); top.lerp(this.tmp.copy(hor).multiplyScalar(lerp(1.8, 1, night)), lerp(.5, .72, night) * w.fog); // fog glows with the city SKY.uDusk.value.multiplyScalar(1 - .78 * closed);
     sun.multiplyScalar(lerp(1, day > .5 ? .22 : .42, closed) * lerp(1, .55, w.fog * .9)); up.multiplyScalar(1 + .12 * closed * day - .18 * storm); if (night > .8) up.lerp(this.tmp.copy(hor).multiplyScalar(1.5), .22 * m);
-    const F0 = .0021; U.uFogDen.value = F0 * r[28] / clr * (1 + .45 * w.rain + .5 * closed * day) + .0195 * Math.pow(w.fog, 1.5) * (1 - .5 * night); /* by night the fog is thinner: at speed the road must stay */ U.uNight.value = Math.max(night, .55 * storm * day, .35 * closed * w.rain * day); U.uWind.value = this.gusts(dt);
+    const F0 = .0021; U.uFogDen.value = F0 * r[28] / clr * (1 + .45 * w.rain + .5 * closed * day) + .00975 * Math.pow(w.fog, 1.5); /* thin enough that at speed the road stays */ U.uFogH.value = lerp(.006, MIST.thin, mist); U.uNight.value = Math.max(night, .55 * storm * day, .35 * closed * w.rain * day); U.uWind.value = this.gusts(dt);
     // the road always has a sheen at night and is plain dry tarmac by day; rain fills both up to a mirror
     U.uWet.value = lerp(lerp(.03, .50, night), 1, smooth(0, 1, w.wet)); U.uRain.value = w.rain;
-    rgb(SKY.uSunDisc.value, r, 9).multiplyScalar(1 / Math.max(.2, r[9], r[10], r[11])); SKY.uDusk.value.multiplyScalar(1 - .8 * closed * day); SKY.uCloud.value = cl; SKY.uStorm.value = storm; SKY.uStars.value = r[25] * st * (1 - .5 * closed) * (1 - w.fog); SKY.uMoonK.value = r[26] * mo * (1 - .65 * closed) * (1 - .55 * w.fog); SKY.uSunK.value = r[27] * (1 - .92 * closed) * (1 - .6 * w.fog); SKY.uHaze.value = clamp01(w.fog * .92 + w.rain * .18 + .10 * (r[28] - 1)); const o = SKY.uCloudOff.value; o.x = (o.x + dt * (.0011 + .006 * w.wind)) % 1; o.y = (o.y + dt * (.0005 + .0021 * w.wind)) % 1;
-    this.aim(w.hour);
+    rgb(SKY.uSunDisc.value, r, 9).multiplyScalar(1 / Math.max(.2, r[9], r[10], r[11])); SKY.uDusk.value.multiplyScalar(1 - .8 * closed * day); SKY.uCloud.value = cl; SKY.uStorm.value = storm; SKY.uStars.value = r[25] * st * (1 - .5 * closed) * (1 - w.fog); SKY.uMoonK.value = r[26] * mo * (1 - .65 * closed) * (1 - .55 * w.fog); SKY.uSunK.value = r[27] * (1 - .92 * closed) * (1 - .6 * w.fog); SKY.uHaze.value = clamp01(w.fog * lerp(.6, .92, night) + w.rain * .18 + .10 * (r[28] - 1)); const o = SKY.uCloudOff.value; o.x = (o.x + dt * (.0011 + .006 * w.wind)) % 1; o.y = (o.y + dt * (.0005 + .0021 * w.wind)) % 1;
+    U.uLit.value = Math.max(U.uNight.value, MIST.lamps * mist); U.uMist.value.setRGB(r[9], r[10], r[11]).multiplyScalar(MIST.sun * mist * (1 - .7 * closed)); this.aim(w.hour);
+  }
+  /** The colour of daytime fog; district and hour only tint it. */
+  private mist(hor: THREE.Color, top: THREE.Color, k: number): void {
+    const t = this.tmp.setRGB(MIST.colour[0], MIST.colour[1], MIST.colour[2]).lerp(hor, .08).lerp(top, .12), high = clamp01(U.uSunDir.value.y); t.multiplyScalar(lerp(MIST.low, MIST.high, high) / (.3 * t.r + .55 * t.g + .15 * t.b)); hor.lerp(t, k);
   }
   private gusts(dt: number): number { const w = this.w; this.gust += dt; const t = this.gust, q = .5 + .5 * Math.sin(t * .61 + Math.sin(t * .23) * 2), k = w.wind * (.75 + .5 * q * q), a = .38 + .25 * Math.sin(t * .031); WIND.x = Math.cos(a) * k * 13; WIND.z = Math.sin(a) * k * 13; return clamp01(k); }
   /** Where the sun and moon are, and which of them is the shadow light. */

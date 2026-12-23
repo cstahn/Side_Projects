@@ -1,6 +1,7 @@
 /**
  * Draws every vehicle.
- *  - Undamaged traffic: instanced per model (near mesh and '_lo' mesh), 1 draw call each.
+ *  - Undamaged traffic: instanced per model (near mesh and '_lo' mesh), 1 draw call each. The blurred road mirror always gets the '_lo' mesh.
+ *  - Between near and far every body has a middle version: fewer triangles between the same corners, so dents and doors stay (PackMesh.mid, tools/car-mids.mjs).
  *  - Player, rivals and anything dented: its own mesh from a pool. One draw call; doors, wheels and lids move in the shader.
  *    Far away, in the shadow map and in the wet road they join the instanced simple bodies, so a pile-up costs one call per car, not three.
  *  - Lost parts: small rigid bodies. Their triangles are copied into one shared mesh, so all of them together are one draw call per pass.
@@ -10,29 +11,36 @@ import type { Game, PackMesh } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import { PartState, type Dent, type GameSystem, type Q4, type V3, type Vehicle } from '../core/types';
 import { clamp, lerp, rotate, slerp } from '../core/math';
-import { applyDent, DENT_RING, PART, restoreMesh } from './damage';
+import { applyDent, DENT_RING, lidOpen, PART, restoreMesh } from './damage';
 import { identityParts, midnight, PARTS, U } from '../render/midnight';
 import { FLAT } from './talents';
 
 /** Who stands in while a model is not in the pack yet. Anything else missing is drawn as the starter. */
 const STAND_IN: Record<string, string> = { oldflame: 'dunerat', meter: 'taxi', towtruck: 'tusk', highchair: 'tusk', nightbus: 'bus', premium: 'tanker' };
 
-/** Layer bits of the shadow map and the road mirror (render/gfx.ts). Both are blurred: other cars use the simple body there. */ const SHADOW = 1 << 1, MIRROR = 1 << 3, MIRROR_LO = 9;
+/** Layer bits of the shadow map and the road mirror (render/gfx.ts). Both are blurred: other cars use the simple body there. */ const SHADOW = 1 << 1, MIRROR = 1 << 3, /** Metres from the camera: from here on another racer is the simple body in the mirror. */ MIRROR_LO = 7;
 /** The player's own car never turns see-through. */ const SOLID = { value: new THREE.Vector4(0, 0, 0, 0) };
-const LO_DIST = 38, POD_MAX = 40, DROPS = PARTS; // lost parts share the list of matrices of one 'car' shader
+const LO_DIST = 38, /** The picture is this many metres high where the car stands: from here on the middle version does. */ MID_VIEW = 21, POD_MAX = 40, DROPS = PARTS; // lost parts share the list of matrices of one 'car' shader
 const M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color(), SPH = new THREE.Sphere(), FR = new THREE.Frustum(), PV = new THREE.Matrix4();
 const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 
+/** All triangles of a model and then the coarser ones, one buffer for every car of that model. */
+const joined = new WeakMap<PackMesh, THREE.BufferAttribute>();
+function both(m: PackMesh): THREE.BufferAttribute {
+  const src = m.geometry.index!, mid = m.mid; if (!mid) return src; let a = joined.get(m); if (!a) { const I = new (src.array.constructor as Uint16ArrayConstructor)(src.count + mid.length); I.set(src.array); I.set(mid, src.count); joined.set(m, (a = new THREE.BufferAttribute(I, 1))); } return a;
+}
+
 class Body {
   readonly mesh: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly pos: Float32Array; readonly rest: Float32Array; readonly nrm: Int8Array; readonly restN: Int8Array; readonly dmg: Uint8Array; readonly partOf: Uint8Array;
-  readonly parts = identityParts(); owner: Vehicle | null = null; /** Burnt all over by a blast 0..1, and how hot that still is. */ burnt = 0; hot = 0; seen = 0; fixed = -1; used = 0; gone = 0; /** How flat it is drawn, 0..1. */ flat = 0;
+  readonly parts = identityParts(); owner: Vehicle | null = null; /** Burnt all over by a blast 0..1, and how hot that still is. */ burnt = 0; hot = 0; seen = 0; fixed = -1; used = 0; gone = 0; /** How flat it is drawn, 0..1. */ flat = 0; /** Small in the picture: draw the middle version. */ far = false;
   constructor(readonly model: PackMesh) {
     const src = model.geometry, g = new THREE.BufferGeometry(), rest = src.attributes.position.array as Float32Array, rn = src.attributes.normal.array as Int8Array;
     this.rest = rest; this.pos = rest.slice(); this.restN = rn; this.nrm = rn.slice(); this.partOf = src.attributes.aMat.array as Uint8Array; this.dmg = new Uint8Array(rest.length / 3);
     const pa = new THREE.BufferAttribute(this.pos, 3), na = new THREE.BufferAttribute(this.nrm, 4, true), da = new THREE.BufferAttribute(this.dmg, 1, true); pa.usage = na.usage = da.usage = THREE.DynamicDrawUsage;
-    g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('aCol', src.attributes.aCol); g.setAttribute('aMat', src.attributes.aMat); g.setAttribute('aDmg', da); g.setIndex(src.index);
+    g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('aCol', src.attributes.aCol); g.setAttribute('aMat', src.attributes.aMat); g.setAttribute('aDmg', da); g.setIndex(both(model));
     g.boundingSphere = new THREE.Sphere(src.boundingSphere!.center.clone(), src.boundingSphere!.radius * 1.25);
     this.mat = midnight('car'); this.mat.uniforms.uPart.value = this.parts; this.mesh = new THREE.Mesh(g, this.mat); this.mesh.matrixAutoUpdate = false; this.mesh.visible = false;
+    const n = src.index!.count, m = model.mid?.length ?? 0; if (m) { g.setDrawRange(0, n); this.mesh.onBeforeRender = (_r, _s, cam, geo) => { if (this.far || !(cam.layers.mask & 1)) geo.setDrawRange(n, m); else geo.setDrawRange(0, n); }; }
   }
   restore(): void { this.burnt = this.hot = 0; restoreMesh(this.pos, this.rest, this.nrm, this.restN); this.dmg.fill(0); const a = this.mesh.geometry.attributes; for (const n of ['position', 'normal', 'aDmg']) { const b = a[n] as THREE.BufferAttribute; b.clearUpdateRanges(); b.needsUpdate = true; } this.gone = 0; }
   dent(d: Dent, v: Vehicle): void {
@@ -44,8 +52,9 @@ class Body {
 }
 class Pods {
   readonly im: THREE.InstancedMesh; readonly pa: THREE.InstancedBufferAttribute; readonly pb: THREE.InstancedBufferAttribute; readonly st: THREE.InstancedBufferAttribute; n = 0;
-  constructor(m: PackMesh) {
-    const g = new THREE.BufferGeometry(), s = m.geometry; for (const k of ['position', 'normal', 'aCol', 'aMat']) g.setAttribute(k, s.attributes[k]); g.setIndex(s.index);
+  /** far = a set for those that are small in the picture: the middle version. */
+  constructor(m: PackMesh, far = false) {
+    const g = new THREE.BufferGeometry(), s = m.geometry; for (const k of ['position', 'normal', 'aCol', 'aMat']) g.setAttribute(k, s.attributes[k]); g.setIndex(both(m)); if (m.mid) { if (far) g.setDrawRange(s.index!.count, m.mid.length); else g.setDrawRange(0, s.index!.count); }
     this.pa = new THREE.InstancedBufferAttribute(new Float32Array(POD_MAX * 3), 3); this.pb = new THREE.InstancedBufferAttribute(new Float32Array(POD_MAX * 3), 3); this.st = new THREE.InstancedBufferAttribute(new Float32Array(POD_MAX * 4), 4);
     for (const a of [this.pa, this.pb, this.st]) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iPaintA', this.pa); g.setAttribute('iPaintB', this.pb); g.setAttribute('iState', this.st);
     const mat = midnight('pod'), piv = m.meta.piv ?? {}; ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR'].forEach((w, i) => { const p = piv[w]; if (p) mat.uniforms.uPiv.value[i].set(p[0], p[1], p[2]); });
@@ -115,9 +124,9 @@ export class VehicleView implements GameSystem {
   }
   private boom: Dent = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, r: 1, depth: 0 };
   /** One draw call per model. `only` = SHADOW or MIRROR: seen by that pass alone, always the simple body. */
-  private pod(name: string, only = 0): Pods {
-    const key = only ? `${name}#${only}` : name; let p = this.pods.get(key); if (p) return p; p = new Pods(this.g.assets.mesh(name)); this.pods.set(key, p); this.root.add(p.im);
-    if (only) { if (only === SHADOW) this.g.gfx.castShadow(p.im); p.im.layers.mask = only; } else { this.g.gfx.reflect(p.im); if (!this.g.assets.has(name + '_lo') && !name.endsWith('_lo')) this.g.gfx.castShadow(p.im); } return p;
+  private pod(name: string, only = 0, far = false): Pods {
+    const key = far ? name + '~' : only ? `${name}#${only}` : name; let p = this.pods.get(key); if (p) return p; p = new Pods(this.g.assets.mesh(name), far); this.pods.set(key, p); this.root.add(p.im);
+    if (only) { if (only === SHADOW) this.g.gfx.castShadow(p.im); p.im.layers.mask = only; } else if (!this.g.assets.has(name + '_lo')) { this.g.gfx.reflect(p.im); if (!name.endsWith('_lo')) this.g.gfx.castShadow(p.im); } return p;
   }
   /** Add this vehicle (its place is in M) to a set of instanced bodies. burnt 0..1 darkens it, dead lights are -1. */
   private put(p: Pods, v: Vehicle, burnt = 0, dead = false): void {
@@ -129,20 +138,20 @@ export class VehicleView implements GameSystem {
   pose(v: Vehicle, alpha: number, pos: THREE.Vector3, quat: THREE.Quaternion): void { pos.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(q, v.prevRot, v.rot, alpha); quat.set(q.x, q.y, q.z, q.w); }
 
   update(dt: number, _real: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, list = g.vehicles.list; this.stamp++; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of this.pods.values()) p.n = 0;
+    const g = this.g, cam = g.gfx.camera, list = g.vehicles.list; this.stamp++; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of this.pods.values()) p.n = 0; const crowd = 1 + .25 * (g.gfx.load ?? 0), wide = 2 * crowd / cam.projectionMatrix.elements[5], cy = cam.position.y; // height of the picture in metres, per metre of distance
     for (let i = 0; i < list.length; i++) {
-      const v = list[i]; this.pose(v, alpha, P, Q); S.setScalar(v.mods.scale); M.compose(P, Q, S); const d = Math.hypot(P.x - cam.position.x, P.z - cam.position.z), own = v.kind !== 'traffic' || v.rig.dentCount > 0 || this.byV.has(v);
+      const v = list[i]; this.pose(v, alpha, P, Q); S.setScalar(v.mods.scale); M.compose(P, Q, S); const d = Math.hypot(P.x - cam.position.x, P.z - cam.position.z), d3 = Math.hypot(d, P.y - cy), own = v.kind !== 'traffic' || v.rig.dentCount > 0 || this.byV.has(v);
       if (!own) {
-        SPH.center.copy(P); SPH.radius = 9; if (d > 30 && !FR.intersectsSphere(SPH)) continue; const lo = d > LO_DIST && g.assets.has(v.def.model + '_lo'), p = this.pod(lo ? v.def.model + '_lo' : v.def.model); if (p.n >= POD_MAX) continue;
-        this.put(p, v); if (d < 70 && g.assets.has(v.def.model + '_lo')) { const q = this.pod(v.def.model + '_lo', SHADOW); if (q.n < POD_MAX) q.im.setMatrixAt(q.n++, M); } continue;
+        SPH.center.copy(P); SPH.radius = 9; if (d > 30 && !FR.intersectsSphere(SPH)) continue; const low = v.def.model + '_lo', has = g.assets.has(low), lo = has && d3 * crowd > LO_DIST, p = lo ? this.pod(low) : this.pod(v.def.model, 0, d3 * wide > MID_VIEW && !!g.assets.mesh(v.def.model).mid); if (p.n >= POD_MAX) continue;
+        this.put(p, v); if (has && !lo) this.put(this.pod(low, MIRROR), v); if (d < 70 && has) { const q = this.pod(v.def.model + '_lo', SHADOW); if (q.n < POD_MAX) q.im.setMatrixAt(q.n++, M); } continue;
       }
       const b = this.take(v); b.used = this.stamp; const flat = v.rig.flat ?? 0; if (flat !== b.flat) b.flat = flat > b.flat ? Math.min(flat, b.flat + dt * 9) : flat;
       if (b.flat) { const s = v.mods.scale, f = b.flat; S.set(s * (1 + 0.12 * f), s * (1 - FLAT.squash * f), s * (1 + 0.05 * f)); M.compose(P, Q, S); } this.sync(b, v);
       // shadow and wet-road mirror are blurred: everybody gets the simple body in the shadow, everybody but the player in the mirror, and all of them share one call per model
-      const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d > LO_DIST * 1.2, mir = other && d > MIRROR_LO; b.mesh.visible = !lo; b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true;
+      const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d * crowd > LO_DIST * 1.2 /* near 300k triangles a quarter sooner, like everything else */, mir = other && d > MIRROR_LO; b.mesh.visible = !lo; b.far = d3 * wide > MID_VIEW; b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true;
       b.mesh.layers.mask = 1 | (simple ? 0 : SHADOW) | (mir ? 0 : MIRROR); if (simple) { SPH.center.copy(P); SPH.radius = 9; const seen = d < 30 || FR.intersectsSphere(SPH), dead = v.wrecked || v.parts[PART.lights] === PartState.Gone, black = Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6); if (d < 70) this.put(this.pod(simple, SHADOW), v); if (seen && (lo || mir)) this.put(this.pod(simple, lo ? 0 : MIRROR), v, black, dead); }
       const u = b.mat.uniforms; u.uPaintA.value.set(v.paint); u.uPaintB.value.set(v.paint2); const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);
-      b.hot = Math.max(0, b.hot - dt * .11); u.uChar.value.set(v.wrecked ? clamp((v.wreckTime - .4) / 4.5, 0, .92) : v.health < .2 ? .25 : 0, b.burnt * (v.kind === 'player' && !v.wrecked ? .3 : 1), b.hot); /* while you drive it, it stays your car: sooty, not a cinder */ // the fire sits under the bonnet and eats its way back
+      b.hot = Math.max(0, b.hot - dt * .11); u.uChar.value.set(v.wrecked ? clamp((v.wreckTime - .4) / 4.5, 0, .92) : v.health < .2 ? .25 : 0, b.burnt * (v.kind === 'player' ? (v.wrecked ? .45 : .3) : 1), b.hot); /* while you drive it, it stays your car: sooty, not a cinder */ // the fire sits under the bonnet and eats its way back
     }
     for (const [v, b] of this.byV) if (b.used !== this.stamp) this.release(v, b);
     for (const p of this.pods.values()) { p.im.count = p.n; p.im.visible = p.n > 0; if (p.n) for (const a of [p.im.instanceMatrix, p.pa, p.pb, p.st]) { a.clearUpdateRanges(); a.addUpdateRange(0, p.n * a.itemSize); a.needsUpdate = true; } }
@@ -155,7 +164,7 @@ export class VehicleView implements GameSystem {
   private partsOf(v: Vehicle, b: Body): void {
     const piv = b.model.meta.piv ?? {}, r = v.rig, a = b.parts, st = v.parts, h = r.hinge;
     const w = ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']; for (let i = 0; i < 4; i++) this.setPart(b, 10 + i, piv[w[i]], -(r.spin[i] % 6.28318), i < 2 ? r.steer : 0, h[10 + i], r.susp[i]);
-    this.setPart(b, PART.hood, piv.hood, h[3], 0, 0); this.setPart(b, PART.trunk, piv.trunk, -h[4], 0, 0); this.setPart(b, PART.doorL, piv.doorL, 0, -h[5], 0); this.setPart(b, PART.doorR, piv.doorR, 0, h[6], 0);
+    this.setPart(b, PART.hood, piv.hood, lidOpen(v, PART.hood), 0, 0); this.setPart(b, PART.trunk, piv.trunk, -lidOpen(v, PART.trunk), 0, 0); this.setPart(b, PART.doorL, piv.doorL, 0, -h[5], 0); this.setPart(b, PART.doorR, piv.doorR, 0, h[6], 0);
     this.setPart(b, PART.bumperF, piv.bumperF, 0, h[1] * .3, -h[1]); this.setPart(b, PART.bumperR, piv.bumperR, 0, -h[2] * .3, -h[2]); this.setPart(b, PART.mirrorL, piv.mirrorL, 0, 0, h[7]); this.setPart(b, PART.mirrorR, piv.mirrorR, 0, 0, -h[8]); this.setPart(b, PART.spoiler, piv.spoiler, 0, 0, h[9]); this.setPart(b, PART.extra, piv.extra, 0, 0, h[19]);
     for (let i = 1; i < PARTS; i++) if (i !== PART.lights && st[i] === PartState.Gone) { const o = i * 16; for (let k = 0; k < 12; k++) a[o + k] = 0; } else if (i >= 14 && i <= 18 || (i === 0)) { const o = i * 16; a[o] = a[o + 5] = a[o + 10] = 1; }
     let glass = 0; for (let i = 14; i <= 17; i++) if (st[i] === PartState.Loose) glass |= 1 << i; if (glass && (b.gone & glass) !== glass) { b.gone |= glass; const mat = b.partOf, n = b.dmg.length; for (let i = 0; i < n; i++) if ((glass >> mat[i * 4 + 3]) & 1) b.dmg[i] = Math.max(b.dmg[i], 150); const da = b.mesh.geometry.attributes.aDmg as THREE.BufferAttribute; da.clearUpdateRanges(); da.needsUpdate = true; }

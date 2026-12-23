@@ -76,7 +76,7 @@ export class Hud {
   /** Microseconds the whole interface needed, for the meter. */ cost = 0;
 
   constructor(private g: Game, private sound: HudSound) {
-    const press = (a: InputAction) => { g.input.press(a); }; this.suggest = new Suggest(g, () => { sound('go'); g.haptics.pulse(0.4, 25); }); this.seen = new Seen(g); this.map = new MiniMap(this.seen); this.pot = new Pot(() => press('bank')); this.crash = new CrashHud(g, press, sound); this.marks.keep = this.crash.aim.keep; try { this.whole = localStorage.getItem('wl.racemap') !== 'street'; } catch { /* private mode */ }
+    const press = (a: InputAction) => { g.input.press(a); }; this.suggest = new Suggest(g, () => { sound('go'); g.haptics.pulse(0.4, 25); }); this.seen = new Seen(g); this.map = new MiniMap(this.seen); this.pot = new Pot(() => press('bank')); this.crash = new CrashHud(g, press, sound); this.marks.keep = this.crash.aim.keep; this.marks.you = this.crash.you; try { this.whole = localStorage.getItem('wl.racemap') !== 'street'; } catch { /* private mode */ }
     // --- maps
     this.mapBtn.append(this.map.s.c, this.course.s.c); this.mapBtn.setAttribute('aria-label', 'Map'); this.courseOn = new Flag(this.mapBtn, 'course');
     // --- objective and standings
@@ -202,15 +202,19 @@ export class Hud {
     if (d === this.device) return; this.device = d; const k = d === 'touch' ? null : KEYS[d]; this.pot.setKey(k?.bank ?? null); this.crash.setDevice(d); this.info.setKey(d === 'touch' ? null : d === 'keyboard' ? 'SPACE' : 'A'); this.suggest.setKey(d === 'touch' ? '' : d === 'keyboard' ? 'G' : 'RIGHT'); this.rkK.textContent = d === 'keyboard' ? 'R' : 'VIEW'; this.offerK.textContent = d === 'touch' ? '' : d === 'keyboard' ? 'ENTER' : 'L3'; this.offerK.classList.toggle('off', d === 'touch'); this.backK.textContent = d === 'keyboard' ? 'R' : 'VIEW'; this.backK.classList.toggle('off', d === 'touch'); for (const q of this.kbds) { q.t.set(k?.[q.a] ?? ''); q.e.classList.toggle('off', !k); }
   }
   callout(a: string, b = '', tone: Tone = 'good'): void {
+    if (this.crashPhase === 'crash') { const s = this.crash.say(this.words(a), this.words(b), tone); if (s) this.callLeft = s; return; } // during a crash they come with their bang (hud/crash.ts)
     const now = performance.now(); if (a === this.lastCall && now - this.lastCallAt < 1100) return;             // two systems announcing the same thing
     this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3 || this.countLeft > 0) { if (this.callQ.length > 1) { const k = this.callQ.findIndex((q) => q.tone !== 'gold'); this.callQ.splice(k < 0 ? 0 : k, 1); } this.callQ.push({ a, b, tone }); return; } this.playCall({ a, b, tone });
   }
+  /** The first hit. The ordinary box leaves the screen now, so what it was saying about this hit goes on in the box of the crash: STEP 1 DONE is called one step of the game before the crash begins. */
+  private handOver(): void { const L = this.callLeft > 0 && this.nowCall && (this.callLeft > 0.6 || /^STEP|^ALL TO/i.test(this.nowCall.a)) ? [this.nowCall, ...this.callQ] : [...this.callQ]; this.callQ.length = 0; if (this.callLeft > 0) this.stop(this.call); this.callLeft = 0; for (const c of L) { const s = this.crash.say(this.words(c.a), this.words(c.b), c.tone); if (s) this.callLeft = s; } }
+  private nowCall: { a: string; b: string; tone: Tone } | null = null;
   /** Say the button by its name on this device. */
   private words(t: string): string {
     const d = this.device; return t.replace(/press boom/i, d === 'touch' ? 'Tap BOOM' : d === 'gamepad' ? 'Press RB' : 'Press X').replace(/(slide|lean on) the stick/i, (m) => (d === 'touch' ? (/^S|^L/.test(m) ? 'Slide' : 'slide') + ' your thumb' : d === 'gamepad' ? m : (/^S|^L/.test(m) ? 'Hold' : 'hold') + ' A or D'));
   }
   private playCall(c: { a: string; b: string; tone: Tone }): void {
-    this.call.className = 'callout t-' + c.tone + (c.a.length > 16 ? ' long' : ''); this.cA.set(this.words(c.a).toUpperCase()); this.cB.set(this.words(c.b).toUpperCase()); const ms = c.tone === 'gold' ? 1700 : 1150; this.callLeft = ms / 1000; this.room(); const T = 'translateX(-50%) ';
+    this.call.className = 'callout t-' + c.tone + (c.a.length > 16 ? ' long' : ''); this.cA.set(this.words(c.a).toUpperCase()); this.cB.set(this.words(c.b).toUpperCase()); const ms = c.tone === 'gold' ? 1700 : 1150; this.callLeft = ms / 1000; this.nowCall = c; this.room(); if (this.crashing) { this.crash.box.half = this.call.offsetWidth / 2; this.crash.box.low = this.call.offsetTop + this.call.offsetHeight; } const T = 'translateX(-50%) ';
     anim(this.call, [{ transform: T + 'scale(1.7)', opacity: 0 }, { transform: T + 'scale(.97)', opacity: 1, offset: 0.12 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.18 }, { transform: T + 'scale(1)', opacity: 1, offset: 0.84 }, { transform: T + 'translateY(6px)', opacity: 0 }], ms, 'ease-out', 'both');
   }
   /** Wrecked, without a touch screen: the key that does what the green button does there. */ private rkK = el('kbd'); private rkey = el('div', 'rkey', this.rkK, el('b', '', 'RESET')); private rkOn = new Flag(this.rkey, 'on');
@@ -225,10 +229,10 @@ export class Hud {
 
   update(dt: number): void {
     this.fin.update(1 / 60);
-    const g = this.g, v = g.modes.view, P = g.vehicles.player, C = v.crash ?? null, L = this.L, phase = C?.phase ?? ''; if (phase !== this.crashPhase) { this.crashPhase = phase; this.root.dataset.crash = phase; this.slow = 0; if (phase === 'launch' || phase === 'guide') this.callQ.length = 0; }
+    const g = this.g, v = g.modes.view, P = g.vehicles.player, C = v.crash ?? null, L = this.L, phase = C?.phase ?? ''; if (phase !== this.crashPhase) { this.crashPhase = phase; this.root.dataset.crash = phase; this.slow = 0; if (phase === 'launch' || phase === 'guide') this.callQ.length = 0; if (phase === 'crash') this.handOver(); }
     const live = v.phase !== 'countdown' && v.phase !== 'intro' && !this.handsOff, ready = v.phase === 'countdown' && v.countdown > 0 && v.countdown <= 3.2, way = (live || ready) && !P.wrecked && this.wayTo(dt, ready); if (!way) this.way.hide(); this.marksOn.set(live);
     if (this.arena || this.lean.on) this.pot.off(); else if (!this.crashing) this.pot.update(g, dt); if (!this.handsOff) { this.gauge.update(g, dt); if (!this.gauge.shown) this.dash.update(g, dt, this.gauge); if (v.race && this.whole) this.course.update(g, dt); else this.map.update(g, dt); }
-    this.now += dt; if (this.callLeft > 0 || this.signed.on !== this.way.visible) this.room(); if (live) this.marks.update(g, L.l, way || !!C); this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? this.words(C.caption) : ''); this.crash.aim.quiet(this.callLeft > 0); this.save.quiet(this.callLeft > 0); this.pot.sunk = P.wrecked && seaAt(g, P.pos) !== null;
+    this.now += dt; if (this.callLeft > 0 || this.signed.on !== this.way.visible) this.room(); if (live) this.marks.update(g, L.l, way || !!C); if (phase === 'launch') this.crash.box.on = this.callLeft > 0; this.marks.crash = phase === 'launch' || phase === 'crash'; this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? this.words(C.caption) : ''); this.crash.aim.quiet(this.callLeft > 0); this.save.quiet(this.callLeft > 0); this.pot.sunk = P.wrecked && seaAt(g, P.pos) !== null;
     { const s = (g.score as unknown as { saver?: Vehicle | null }).saver, m = s && live && !this.pot.sunk && !this.arena && !this.lean.on && g.score.chain.atRisk ? this.hitIt : null; if (m) { m.price = `KEEP x${g.score.chain.mult.toFixed(1)}`; m.pos = s!.pos; } { const pad = (L.touch ? 176 : 20) * L.u, f = L.lefty && L.touch; this.save.update(g, m, L.w, L.h, L.u, L.l + (f ? pad : 0), L.r + (f ? 0 : pad), false); } } if (v.phase !== 'countdown' && v.phase !== 'intro') this.lane.update(dt); this.info.frame(g, [REV.lo, REV.hi]); this.wreckedF.set(P.wrecked); this.rkOn.set(P.wrecked && P.wreckTime > 0.5 && !C && v.mode !== 'pileup' && !L.touch && live);
     if (this.lean.set(!!v.race && !raceLook.full) || this.marks.lean !== this.lean.on) { this.slow = 0; this.marks.lean = this.lean.on; }
     // --- score rolls up, and waits for the points that are still flying

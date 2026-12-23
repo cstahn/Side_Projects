@@ -110,7 +110,7 @@ export class ShopGlass {
     const g = new THREE.InstancedBufferGeometry(), n = this.panes.length; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 1, 0, 0, 1]), 3)); g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
     for (const name of ['iA', 'iB', 'iC', 'iD']) { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; g.setAttribute(name, a); this.A.push(a); }
     g.instanceCount = 0; g.boundingSphere = new THREE.Sphere(); g.boundingSphere.makeEmpty();
-    const pick = 'uTime uNight uFogDen uLampK uSunCol uAmbUp uSkyTop uSkyHor uGlowCol uLamp uLampRect uTex uPLn uPLp uPLc uHeadP uHeadD uHeadC uMirror uMirrorY uFlash'.split(' ') as (keyof typeof U)[];
+    const pick = 'uTime uNight uLit uFogDen uFogH uMist uSunDir uLampK uSunCol uAmbUp uSkyTop uSkyHor uGlowCol uLamp uLampRect uTex uPLn uPLp uPLc uHeadP uHeadD uHeadC uMirror uMirrorY uFlash'.split(' ') as (keyof typeof U)[];
     const m = (this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'shop-glass', vertexShader: VERT, fragmentShader: FRAG, uniforms: Object.fromEntries(pick.map((k) => [k, U[k]])), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })));
     m.name = 'shop-glass'; m.visible = false; m.matrixAutoUpdate = false; gfx.scene.add(m); (gfx as { reflect?(o: THREE.Object3D): void }).reflect?.(m);
   }
@@ -132,11 +132,11 @@ const VERT = /* glsl */`attribute vec4 iA, iB, iC, iD; varying vec3 vW; varying 
     float x=W*.5-vP.x; vW=vec3(iA.x+x*c+z*s,y,iA.z-x*s+z*c); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
   }`;
 const FRAG = /* glsl */`precision highp float; precision mediump sampler2DArray; varying vec3 vW; varying vec2 vP; flat varying vec4 vB, vC; flat varying vec3 vH;
-  uniform float uTime,uNight,uFogDen,uLampK,uMirror,uMirrorY,uFlash; uniform vec3 uSunCol,uAmbUp,uSkyTop,uSkyHor,uGlowCol,uHeadD,uHeadC; uniform vec4 uHeadP,uLampRect; uniform sampler2D uLamp; uniform sampler2DArray uTex; uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
+  uniform float uTime,uNight,uLit,uFogDen,uFogH,uLampK,uMirror,uMirrorY,uFlash; uniform vec3 uSunCol,uAmbUp,uSkyTop,uSkyHor,uGlowCol,uHeadD,uHeadC,uMist,uSunDir; uniform vec4 uHeadP,uLampRect; uniform sampler2D uLamp; uniform sampler2DArray uTex; uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}];
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   vec3 lampAt(vec2 xz){ vec3 l=texture2D(uLamp,(xz-uLampRect.xy)*uLampRect.zw).rgb*uLampK*uNight; return l/(1.+max(l.r,max(l.g,l.b))*.55); }
   vec3 blasts(vec3 w){ vec3 p=vec3(0.); for(int i=0;i<uPLn;i++){ float a=max(0.,1.-length(uPLp[i].xyz-w)/uPLp[i].w); p+=uPLc[i]*a*a*.7; } return p/(1.+max(p.r,max(p.g,p.b))*.42); }
-  vec3 beams(vec3 w){ vec3 d=w-uHeadP.xyz; float r=length(d); return uHeadC*uHeadP.w*uNight*smoothstep(.80,.985,dot(d/max(r,.01),uHeadD))*smoothstep(95.,45.,r)*.55/(1.+r*r*.0028); }
+  vec3 beams(vec3 w){ vec3 d=w-uHeadP.xyz; float r=length(d); return uHeadC*uHeadP.w*uLit*smoothstep(.80,.985,dot(d/max(r,.01),uHeadD))*smoothstep(95.,45.,r)*.55/(1.+r*r*.0028); }
   float bar(vec2 p, vec2 a, vec2 b, float t){ vec2 u=b-a; return length(p-a-u*clamp(dot(p-a,u)/dot(u,u),0.,1.))-t; }
   /* a row of splinters: how far they reach in at x */
   float teeth(float x, float s){ float k=floor(x), u=x-k, tip=.2+.6*hash(vec2(k,s)); return (.10+.90*hash(vec2(k+7.,s))*hash(vec2(k*.31,s+2.)))*(u<tip?u/tip:(1.-u)/(1.-tip)); }
@@ -170,5 +170,5 @@ const FRAG = /* glsl */`precision highp float; precision mediump sampler2DArray;
       if(uMirror>.5||dist>70.) discard; float away=clamp(vP.y/2.8,0.,1.), end=smoothstep(0.,.5,min(vP.x+.4,vB.x+.4-vP.x)), den=mix(.80,.04,sqrt(away))*end, fine=clamp(dist/26.,0.,1.); vec2 p=vP*mix(7.,3.6,step(.5,fine)), k=floor(p), f=fract(p)-.5; float h1=hash(k+vB.z*17.), h2=hash(k*1.7+vB.z*5.+4.); if(h1>den) discard;
       vec2 o=f-(vec2(fract(h1*17.),h2)-.5)*.45; float a=h2*6.283, sz=.10+.30*h2*h2; o=mat2(cos(a),sin(a),-sin(a),cos(a))*o; if(abs(o.x)*(1.+fract(h2*7.))+abs(o.y)*1.4>sz) discard;
       float tw=pow(.5+.5*sin(h2*40.+dot(V,vec3(31.*h2,23.,29.*h1))),10.); vec3 l=air*.55+lampAt(vW.xz)*.8+vec3(.05,.06,.09)*uNight+blasts(vW)*.5+beams(vW)*.4; col=mix(vec3(dot(l,vec3(.3,.55,.15))),l,.55)*vec3(.62,.86,.94)*(.45+2.6*tw); }
-    float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*.006)); vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,.6,V.y))+uGlowCol*exp(-max(0.,V.y)*7.)*.42*uNight+uFlash*.4; gl_FragColor=vec4(max(mix(col,fc,clamp(fog,0.,.97)),0.),1.);
+    float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*uFogH)); vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,.6,V.y))+uGlowCol*exp(-max(0.,V.y)*7.)*.42*uNight+uMist*pow(max(0.,dot(V,uSunDir)),6.)+uFlash*.4; gl_FragColor=vec4(max(mix(col,fc,clamp(fog,0.,.97)),0.),1.);
   }`;

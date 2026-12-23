@@ -241,6 +241,8 @@ export interface IFx {
   shake(amount: number, at?: V3): void;
   /** Slow the game to `scale` for `seconds` of real time. Ignored when the player turned slow motion off. */
   slowmo(scale: number, seconds: number, ease?: number): void;
+  /** Fast forward: the game runs `scale` times as fast for `seconds` of real time. */
+  rush?(scale: number, seconds: number): void;
   impactFrame(strength: number): void;
 }
 export interface PlayOpts { pos?: V3; vol?: number; rate?: number; bus?: 'sfx' | 'ui' | 'music' }

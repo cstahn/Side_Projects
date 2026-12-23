@@ -12,7 +12,7 @@ import type { Game, Goal, IModes, ModeView, RunResult, Standing } from '../core/
 import type { ModeId, V3, Vehicle } from '../core/types';
 import { applyRun, CARS, rewardFor } from '../tasks/economy';
 import { clamp, lerp } from '../core/math';
-import { eventById, FREE, pickEvent, RUSH, type EventDef } from './events';
+import { eventById, FREE, pickEvent, RUSH, rushFor, type EventDef } from './events';
 import { crashEvent } from './crash/event';
 import { Honour } from './honour';
 import { RoadRecords } from './records';
@@ -98,8 +98,8 @@ export class Modes implements IModes {
 
   // ------------------------------------------------------------------ starting and stopping
   start(mode: ModeId, eventId?: string): void {
-    const g = this.g, v = this.view, e = mode === 'pileup' ? crashEvent(eventId) : mode === 'race' ? this.raceEvent(eventId) : pickEvent(mode, eventId), was = g.ui?.screen; this.reset(); this.fromMenu = was !== 'hud' && was !== 'pause' && was !== 'results'; /* every screen where something new is chosen: events, crash sites, map, garage */
-    const again = e === this.event && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.columns.hide(); this.cur = rules; this.event = e;
+    const g = this.g, v = this.view, e = mode === 'pileup' ? crashEvent(eventId) : mode === 'race' ? this.raceEvent(eventId) : rushFor(pickEvent(mode, eventId), g.save?.d?.stats?.runs ?? 9), was = g.ui?.screen; this.reset(); this.fromMenu = was !== 'hud' && was !== 'pause' && was !== 'results'; /* every screen where something new is chosen: events, crash sites, map, garage */
+    const again = (e === this.event || (e.id === RUSH && this.event.id === RUSH)) && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.columns.hide(); this.cur = rules; this.event = e;
     this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.burnout.reset(); this.launched = true; this.boostRaw = true; this.outT = 0; this.shotOn = false;
     v.mode = e.mode; v.title = e.name; v.countdown = 0; v.startHint = undefined; v.missed = null; this.revving = false; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = v.lost = false; v.race = null;
     g.rivals.clear(); (g.vehicles as { autoReset?: boolean }).autoReset = false; // getting unstuck is the mode's business (respawn.ts): on the course, not on the nearest road
