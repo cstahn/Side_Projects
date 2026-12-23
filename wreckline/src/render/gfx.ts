@@ -135,12 +135,15 @@ export class Gfx implements IGfx {
     const r = this.renderer, seen = new Set<string>(), main = new THREE.Scene(), glass = new THREE.Scene(), dark = new THREE.Scene(), made: THREE.Object3D[] = [];
     this.scene.traverse((q) => {
       const o = q as THREE.Mesh & Partial<THREE.InstancedMesh>, m = o.material as THREE.ShaderMaterial, g = o.geometry; if (!m || Array.isArray(m) || !g?.attributes?.position || !(o.isMesh || (q as THREE.Points).isPoints)) return;
-      const kind = `${m.name || m.uuid}|${m.side}|${m.blending}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${Object.keys(g.attributes).map((k) => { const a = g.attributes[k]; return k + a.itemSize + (a.array?.constructor.name ?? '') + a.normalized; })}`; if (seen.has(kind)) return; seen.add(kind);
+      const kind = `${this.casters.has(o)}${o.layers.mask & (1 << L_MIRROR)}|${m.name || m.uuid}|${JSON.stringify(m.defines ?? 0)}|${m.side}|${m.blending}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${Object.keys(g.attributes).map((k) => { const a = g.attributes[k]; return k + a.itemSize + (a.array?.constructor.name ?? '') + a.normalized; })}`; if (seen.has(kind)) return; seen.add(kind);
       const inst = (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry, t = inst ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) t.setAttribute(k, g.attributes[k]); t.setIndex(g.index); t.setDrawRange(0, 3); t.boundingSphere = new THREE.Sphere(); if (inst) (t as THREE.InstancedBufferGeometry).instanceCount = 1;
       const twin = (mat: THREE.Material): THREE.Object3D => { let x: THREE.Object3D; if (o.isInstancedMesh) { const i = new THREE.InstancedMesh(t, mat, 0); i.instanceMatrix = o.instanceMatrix!; i.instanceColor = o.instanceColor!; i.count = 1; i.boundingSphere = t.boundingSphere; x = i; } else x = (q as THREE.Points).isPoints ? new THREE.Points(t, mat) : new THREE.Mesh(t, mat); x.frustumCulled = false; made.push(x); return x; };
       main.add(twin(m)); if (o.layers.mask & (1 << L_MIRROR)) glass.add(twin(m)); const d = m.userData.depth as THREE.Material | undefined; if (d && this.casters.has(o)) dark.add(twin(d));
     });
-    r.setRenderTarget(this.pipe.scene); r.render(main, this.camera); r.setRenderTarget(this.mirror); r.render(glass, this.camera); r.setRenderTarget(this.shA); r.render(dark, this.camera); r.info.reset();
+    // Shadow maps and mirrors must exist before anybody looks at them: a depth picture that was never drawn into is no shadow map yet, and the driver refuses the whole triangle.
+    for (const t of [this.shA, this.shB, this.shC, this.mirror, this.smA, this.smB]) { r.setRenderTarget(t); r.clear(); }
+    r.setRenderTarget(this.shA); r.render(dark, this.camera); r.setRenderTarget(this.pipe.scene); r.render(main, this.camera);
+    r.setRenderTarget(this.mirror); r.render(glass, this.camera); r.info.reset();
     for (const x of made) { const t = (x as THREE.Mesh).geometry; for (const k of Object.keys(t.attributes)) t.deleteAttribute(k); t.setIndex(null); t.dispose(); } // the corners belong to the real things: let go of them first
   }
   /** In slow motion, and when a full picture (a crash seen by a camera that hardly moves) is too much for a phone, the shadows near the camera, a piece of the far ones and the mirror in the wet road take turns, one of them per picture. After a cut and while driving all are made. */
