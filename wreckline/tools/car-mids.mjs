@@ -2,10 +2,13 @@
 /* A coarser list of triangles for every car body, between the same corners, so that dents, doors and paint stay where they are. The game draws it when the car is
    small in the picture and in the blurred mirror (src/vehicle/view.ts). Also for the lattice of the big crane (src/world/setpieces.ts), for its shadow and its mirror
    picture. Writes public/assets/cars_mid.bin. Run it after cars.bin or props.bin has changed; until then the game notices that a list does not fit and draws the full body.
+   What stays untouched: every triangle of lamps, neon, glass and wheels. What goes: triangles that are never more than one dot in the picture, from any side, and corners that
+   can move by less than ERROR without anybody seeing it. Two colours that meet keep their seam. Afterwards every body is laid over the full one in a picture (tools/lib/body-view.mjs);
+   if it does not look the same or saves next to nothing, that car gets no list and is always drawn in full.
    node tools/car-mids.mjs [--check]     --check: only say whether the file is up to date (exit code 1 = stale) */
-import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { MeshoptSimplifier as S } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { MeshoptSimplifier as S } from 'three/examples/jsm/libs/meshopt_simplifier.module.js'; import { Triangle, Vector3 } from 'three'; import { compare, KEPT, seen, wrong } from './lib/body-view.mjs';
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public/assets'), out = path.join(dir, 'cars_mid.bin'), check = process.argv.includes('--check'); await S.ready;
-/** How far a corner may be from the real shape, as a share of the size of the car: about 4 cm. */ const ERROR = 0.01; /** For the crane, in metres. */ const CRANE = 0.1;
+/** How far a corner may be from the real shape, in metres: one dot of the picture where the middle version begins. The next one is tried when a body does not look the same with the first. */ const ERROR = [0.03, 0.02, 0.01]; /** So near to a lamp or a pane nothing moves at all: a frame that slips in front of it takes light away. */ const NEAR = 0.04; /** For the crane. */ const CRANE = 0.1;
 const open = (f) => { const d = fs.readFileSync(path.join(dir, f)), n = d.readUInt32LE(4); return { head: JSON.parse(d.toString('utf8', 8, 8 + n)), base: 8 + n, B: d.buffer.slice(d.byteOffset, d.byteOffset + d.length) }; }, wanted = [];
 for (const f of ['cars.bin', 'props.bin']) { const p = open(f); for (const [k, e] of Object.entries(p.head.meshes)) if (!e.i32 && (f === 'cars.bin' ? !k.endsWith('_lo') : /^sp_crane_(mast|top|jib|counter)$/.test(k))) wanted.push([k, e, p.base, p.B, f === 'cars.bin']); }
 /* the same sum as in src/render/assets.ts */ const sum = (I) => { let h = 2166136261; for (let i = 0; i < I.length; i++) h = Math.imul(h ^ I[i], 16777619); return h >>> 0; };
@@ -13,9 +16,18 @@ if (check) { const b = fs.existsSync(out) ? fs.readFileSync(out) : null, h = b ?
 const table = {}, lists = []; let at = 0, full = 0; for (const [name, e, base, B, car] of wanted) {
   const v = e.vc, q = new Uint16Array(B, base + e.pos, v * 4), N = new Int8Array(B, base + e.nrm, v * 4), C = new Uint8Array(B, base + e.col, v * 4), M = new Uint8Array(B, base + e.mat, v * 4), src = new Uint16Array(B, base + e.idx, e.ic), P = new Float32Array(v * 3), A = new Float32Array(v * 7);
   for (let i = 0; i < v; i++) { for (let k = 0; k < 3; k++) { P[i * 3 + k] = (q[i * 4 + k] / 65535) * e.ext[k] + e.lo[k]; A[i * 7 + k] = N[i * 4 + k] / 127; A[i * 7 + 3 + k] = C[i * 4 + k] / 255; } A[i * 7 + 6] = M[i * 4]; } // colour and material count, so paint does not run into glass
-  // part by part: a door must not lean on a corner of the body
-  const parts = new Map(); for (let i = 0; i < src.length; i += 3) { const p = M[src[i] * 4 + 3]; let l = parts.get(p); if (!l) parts.set(p, (l = [])); l.push(src[i], src[i + 1], src[i + 2]); } const I = []; const size = Math.max(...e.ext);
-  for (const l of parts.values()) { const ix = Uint32Array.from(l), [r] = S.simplifyWithAttributes(ix, P, 3, A, 7, car ? [0.25, 0.25, 0.25, 0.3, 0.3, 0.3, 0.5] : [0.05, 0.05, 0.05, 0, 0, 0, 0.5], new Uint8Array(v), 0, car ? ERROR * size : CRANE, ['Prune', 'Permissive', 'ErrorAbsolute']); for (const x of r) I.push(x); }
-  const a = Uint16Array.from(I); table[name] = { vc: v, sum: sum(src), at, n: a.length }; lists.push(a); at += a.length * 2; full += e.ic; console.log(name.padEnd(12), e.ic / 3, '->', a.length / 3);
+  const parts = new Map(), lock = new Uint8Array(v), kept = []; const add = (g, i) => { let l = parts.get(g); if (!l) parts.set(g, (l = [])); l.push(src[i], src[i + 1], src[i + 2]); };
+  if (car) { // corners at one place: two colours, parts or kinds that meet there keep their seam (2). Nothing moves at or beside a lamp, a pane or a wheel (1)
+    const at = (i) => q[i * 4] + ',' + q[i * 4 + 1] + ',' + q[i * 4 + 2], held = new Set(), meet = new Map(), lamps = [], dots = seen(P, N, C, M, src), p = new Vector3(), c = new Vector3(), corner = (i) => new Vector3().fromArray(P, i * 3);
+    for (let i = 0; i < src.length; i += 3) { const kind = M[src[i] * 4], part = M[src[i] * 4 + 3]; if (KEPT(kind, part)) { kept.push(src[i], src[i + 1], src[i + 2]); for (let k = 0; k < 3; k++) held.add(at(src[i + k])); if (kind !== 8 && !(part >= 10 && part <= 13)) lamps.push(new Triangle(corner(src[i]), corner(src[i + 1]), corner(src[i + 2]))); continue; }
+      if (dots[i / 3] <= 1) continue; add(part, i); for (let k = 0; k < 3; k++) { const o = src[i + k] * 4, s = at(src[i + k]), l = [M[o], M[o + 3], C[o] >> 3, C[o + 1] >> 3, C[o + 2] >> 3].join(), was = meet.get(s); if (was === undefined) meet.set(s, l); else if (was !== l) meet.set(s, ''); } }
+    for (let i = 0; i < v; i++) { p.fromArray(P, i * 3); lock[i] = held.has(at(i)) || lamps.some((t) => t.closestPointToPoint(p, c).distanceTo(p) < NEAR) ? 1 : meet.get(at(i)) === '' ? 2 : 0; }
+  } else for (let i = 0; i < src.length; i += 3) add(M[src[i] * 4 + 3], i);
+  let I = [], note = ''; for (const error of car ? ERROR : [CRANE]) {
+    // part by part: a door must not lean on a corner of the body
+    I = [...kept]; for (const l of parts.values()) for (const x of S.simplifyWithAttributes(Uint32Array.from(l), P, 3, A, 7, car ? [0.05, 0.05, 0.05, 0.3, 0.3, 0.3, 0.5] : [0.05, 0.05, 0.05, 0, 0, 0, 0.5], lock, 0, error, ['Prune', 'Permissive', 'ErrorAbsolute'])[0]) I.push(x); if (!car) break;
+    const d = compare(P, N, C, M, src, I), bad = I.length > src.length * 0.82 ? 'saves next to nothing' : wrong(d); note += `${error * 100} cm: ${I.length / 3}, ` + Object.entries(d).map(([k, x]) => k + ' ' + (x * 100).toFixed(1)).join(' ') + (bad ? ` (${bad})  ` : ''); if (!bad) break; I = [];
+  }
+  const a = Uint16Array.from(I); table[name] = { vc: v, sum: sum(src), at, n: a.length }; lists.push(a); at += a.length * 2; full += e.ic; console.log(name.padEnd(12), e.ic / 3, '->', a.length / 3 || 'left out, always drawn in full', note);
 }
 let h = Buffer.from(JSON.stringify(table)); if (h.length % 4) h = Buffer.concat([h, Buffer.alloc(4 - (h.length % 4), 32)]); const top = Buffer.alloc(8); top.write('WLM1'); top.writeUInt32LE(h.length, 4); fs.writeFileSync(out, Buffer.concat([top, h, ...lists.map((a) => Buffer.from(a.buffer))])); console.log(`cars_mid.bin ${((8 + h.length + at) / 1e3).toFixed(0)} KB, ${(at / 2 / full * 100).toFixed(0)}% of the triangles`);
