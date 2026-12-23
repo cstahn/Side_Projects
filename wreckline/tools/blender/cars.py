@@ -703,15 +703,6 @@ def bus(lo=False):
     for s in c.both('mirror', (1.2, 2.2, z0)): m.box(.10, .44, .20, PLASTIC, x=1.40, y=1.66, z=z0-.16, taper=(.9, .9)); c.rod([(1.18, 2.30, z0+.12), (1.38, 2.28, z0-.10), (1.40, 2.08, z0-.16)], .02, PLASTIC, 4) if c.hi else None
     dome(c, 0, 2.83, -4.35, 1.3); m.part = 0; wheels(c, 'truck', rim=RIMG, size=.62, nut='#29e0ff'); return c.done()
 
-def hazard(c, x0, x1, y0, y1, z, n, f=1, axis='z', st=(GOLD, INK), x=None):
-    """Slanted gold and black stripes on a flat strip. axis z: strip faces +-z; axis x: strip faces +x and runs along z."""
-    d = (x1-x0)/n; sl = (y1-y0)*.55
-    for i in range(n):
-        a, b = x0+i*d, x0+(i+1)*d; q = [(max(x0, min(x1, a-sl/2)), y0), (max(x0, min(x1, b-sl/2)), y0), (max(x0, min(x1, b+sl/2)), y1), (max(x0, min(x1, a+sl/2)), y1)]; s = st[i % 2]
-        c.quad([(p, y, z) if axis == 'z' else (x, y, p) for p, y in q], s, (0, 0, f) if axis == 'z' else (1, 0, 0))
-def beacon(c, x, y, z, s=1.0, col='#ff8a1e'):
-    c.m.push(Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.pi/2, 4, 'Z')); k = 8 if c.hi else 5; g = Style(col, GLOW, .5, .95); c.lathe([(-.02, .13*s), (.04*s, .13*s), (.05*s, .10*s), (.16*s, .10*s), (.21*s, .06*s)] if c.hi else [(0, .11*s), (.2*s, .08*s)], k, [INK, INK, g, g] if c.hi else g); c.disc(.21*s if c.hi else .2*s, .06*s if c.hi else .08*s, k, g); c.m.pop()
-
 def mixer(lo=False):
     c = Car('mixer', lo, r=.54, ww=.34, track=2.02, zF=-2.90, zR=1.90, pod=True, segLo=7, holes=5); m = c.m; hi = c.hi; CREAM = Style('#fff0dc', MATTE, .6)
     cab(c, 1.16, -4.02, 1.86, .74, 2.72, st=GOLD, st2=INK, arch=[(-2.90, .60, .64)]); m.part = 0; m.box(.90, .30, 6.0, INK, y=.70, z=.95)
@@ -765,15 +756,17 @@ CREAM_ = Style('#fff0dc', MATTE, .6)
 
 BUILD = dict(rivet=rivet, pico=pico, tusk=tusk, vesper=vesper, dunerat=dunerat, ballast=ballast, switchblade=switchblade, lastsupper=lastsupper,
              sedan=sedan, hatch=hatch, taxi=taxi, van=van, boxtruck=boxtruck, bus=bus, mixer=mixer, tanker=tanker)
+import cars_more      # the six from docs/VEHICLES-v0.1.md
+BUILD.update(cars_more.BUILD)
 
 def main():
-    a = [x for x in sys.argv[1:] if not x.startswith('--')]; out = a[0]; names = a[1:] or list(BUILD); items = []; hero = {'rivet', 'pico', 'tusk', 'vesper', 'dunerat', 'ballast', 'switchblade', 'lastsupper'}
+    a = [x for x in sys.argv[1:] if not x.startswith('--')]; out = a[0]; names = a[1:] or list(BUILD); items = []; hero = {'rivet', 'pico', 'tusk', 'vesper', 'dunerat', 'ballast', 'switchblade', 'lastsupper', *cars_more.BUILD}; big = {'nightbus', 'premium'}
     hinged = ['bumperF', 'bumperR', 'hood', 'trunk', 'doorL', 'doorR', 'mirrorL', 'mirrorR', 'spoiler', 'wheelFL', 'wheelFR', 'wheelRL', 'wheelRR', 'extra']
     for n in names:
         for lo in (False, True):
             me = BUILD[n](lo); miss = [p for p in hinged if PI[p] in me.meta['has'] and p not in me.meta['piv']]; assert not miss, (n, 'no pivot for', miss); assert me.meta['lo'][1] > -.001, (n, 'below the road', me.meta['lo'][1])
             me.name = n+('_lo' if lo else ''); it = me.finish(rays=20 if lo else 36, dist=1.1); items.append(it)
-            a, b = ((1200, 2000) if lo else (5000, 8500)) if n in hero else ((300, 600) if lo else (1500, 3000)); note = '' if a <= me.tris() <= b else 'OVER BUDGET '
+            a, b = ((1200, 2000) if lo else (5000, 9500 if n in big else 9000 if n in cars_more.BUILD else 8500)) if n in hero else ((300, 600) if lo else (1500, 3000)); note = '' if a <= me.tris() <= b else 'OVER BUDGET '
             if '--check' in sys.argv: note += 'check: flipped=%d holes=%d of %d %s' % check(me)
             print(f"{me.name:16s} {me.tris():5d} tris {len(it['P']):5d} verts  x {me.meta['lo'][0]:.2f}..{me.meta['hi'][0]:.2f} y {me.meta['lo'][1]:.3f}..{me.meta['hi'][1]:.2f} z {me.meta['lo'][2]:.2f}..{me.meta['hi'][2]:.2f} {note}")
     write_pack(out, items)

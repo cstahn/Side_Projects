@@ -15,11 +15,14 @@
 import type { Lane, ActorId, EventMap, V3, Vehicle, VehicleDef } from '../core/types';
 import type { ColliderRef, Contact, Game, IVehicles, SpawnOpts } from '../core/contracts';
 import { Layer } from '../core/contracts';
-import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3 } from '../core/math';
+import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3, wrapPi } from '../core/math';
 import { DEFS } from './defs';
 import { FEEL, feelNow } from './feel';
 import { clearDamage, recordHit, stepParts, type DamageCtx } from './damage';
-import { Car, SHOT, axes, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
+import { arcNow, findCorner } from './corner';
+import type { LaneGraph } from '../world/lanes';
+import { DOZE, DRAFT, FLAT, has, HOT, OVER, OVER_NOSE, TANK } from './talents';
+import { Car, SHOT, axes, burn, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
 
 /** Extra knobs on top of the shared contract. */
 export interface Vehicles extends IVehicles {
@@ -71,6 +74,7 @@ export function createVehicles(g: Game): Vehicles {
     v.wrecked = false; v.wreckTime = 0; v.loose = false; v.stun = 0; v.sinceHit = 99; v.instigator = 0; v.instigatorUntil = 0; v.hitMark = v.killer = -1; v.hitTime = -9;
     v.shotT = v.slip = v.slipReady = 0; v.boostHeld = v.input.boost; v.stuckT = v.flipT = v.restT = v.touching = v.wallT = v.wallSide = v.landT = v.scrapeT = v.worldHitT = 0; v.steerS = v.yawRate = v.accF = v.accR = v.joltY = 0; v.asleep = false; v.steps = 0; v.jumped = false;
     v.hit.fill(0); copy(v.gn, up); v.aimX = fw.x; v.aimZ = fw.z; v.rig.susp.fill(0); v.rig.steer = 0; v.rig.brakeLight = v.rig.reverse = false; if (v.kind !== 'traffic' || repair) v.rig.indicator = 0;
+    if (v.flat) { v.flat = v.rig.flat = 0; solid(v); }
     if (repair) clearDamage(v); else v.health = Math.max(v.health, 0.35);
     v.anyLoose = !repair;
   }
@@ -106,6 +110,7 @@ export function createVehicles(g: Game): Vehicles {
     v.wrecked = true; v.wreckTime = 0; v.loose = v.kind === 'traffic'; v.health = 0; v.restT = 0; v.body.wakeUp(); credit(v, by);
     const l = Math.hypot(v.vel.x, v.vel.z); if (l > 2) { v.aimX = v.vel.x / l; v.aimZ = v.vel.z / l; } else { v.aimX = v.fwd.x; v.aimZ = v.fwd.z; }
     v.rig.indicator = v.hero ? 0 : 2; v.rig.brakeLight = false; v.rig.scratch = Math.max(v.rig.scratch, 0.6);
+    const site = g.modes?.view?.crash?.phase; if (has(v, 'donotsmoke') && site !== 'launch' && site !== 'crash') fuse = { x: v.pos.x, y: v.pos.y + 1, z: v.pos.z };
     // A wreck always shows it: something hangs, some glass is gone, one wheel may leave.
     if (rng.chance(0.3 + 0.12 * force)) v.wear[10 + rng.int(0, 3)] = 2.2;
     const F = v.def.half.z, W = v.def.half.x, side = rng.chance(0.5) ? 1 : -1, top = v.geom.clear + v.def.half.y * 1.8;
@@ -151,10 +156,18 @@ export function createVehicles(g: Game): Vehicles {
     const headOn = vicIn < -4 && along < -0.4, rear = along > 0.55 && vicIn > -2, bulk = m2 > 3000;
     const ramAhead = Math.abs(own);                                              // 1 = hit with the nose
 
+    // ---- talents of the player's car: what becomes of ordinary cars in front of it. Lorries and buses are still lorries and buses
+    const pod = vic.kind === 'traffic', nosed = ramAhead > 0.6, speedy = Math.hypot(ram.preVel.x, ram.preVel.z);
+    const under = !bulk && has(ram, 'upstairs') && speedy > 3 && (pod || vic.wrecked || eff > HERO_WRECK * vic.h.armour * vic.up_armour), leap = !bulk && pod && nosed && closing > 6 && ram.driven && has(ram, 'scoop');
+    const ease = under && ram.driven ? FLAT.loss : !pod ? 1 : has(ram, 'bulldozer') ? (bulk ? DOZE.big : DOZE.car) : nosed && has(ram, 'scoop') ? (bulk ? OVER_NOSE.big : OVER_NOSE.loss) : 1;
+    if (under && vic.flat < 0.9 && ram.driven) ram.did.flat++; if (leap && !again) ram.did.nose++;
+    if (under) { vic.flat = vic.rig.flat = Math.max(vic.flat, ram.driven ? 1 : 0.6); vic.body.wakeUp(); }                          // said before the wreck is, so that everybody who hears of it can see how
+    if ((under && ram.driven) || leap) pass(ram, vic, leap);
+
     // ---- the rammer keeps its speed
     if (ram.hero && ram.driven) {
       const kD = headOn ? 0.62 : rear ? 0.16 : 0.34, heavyK = m2 > m1 ? Math.pow(m2 / m1, 0.7) : 1;
-      const loss = again ? 0 : Math.min(closing * r2 * 0.62, closing * (m2 / (m1 + m2)) * kD * heavyK / (ram.h.shunt * tough)) * (tail ? F.tailTake : 1);
+      const loss = again ? 0 : Math.min(closing * r2 * 0.62, closing * (m2 / (m1 + m2)) * kD * heavyK / (ram.h.shunt * tough)) * (tail ? F.tailTake : 1) * ease;
       LVa.x = ram.preVel.x - hx * loss; LVa.z = ram.preVel.z - hz * loss; LVa.y = Math.min(Math.max(LVa.y, ram.preVel.y), ram.preVel.y + 1.2 + (bulk ? 2 : 0));
       ram.body.setLinvel(LVa, true); ram.body.angvel(AVa); const calm = bulk && headOn ? 0.8 : 0.3; AVa.x *= calm; AVa.z *= calm; AVa.y = clamp(AVa.y * 0.4, -2.2, 2.2); ram.body.setAngvel(AVa, true);
       ram.stun = Math.max(ram.stun, clamp(loss * 0.022, 0.03, 0.5) * F.shock);
@@ -169,8 +182,10 @@ export function createVehicles(g: Game): Vehicles {
       const zone = !vic.hero ? 1 : met > 0.6 ? F.tailTake : met < -0.6 ? F.noseTake : 1; dentAt(vic, c.point, dir.x, dir.y, dir.z, force * zone); vic.stun = Math.max(vic.stun, clamp(eff * 0.022, 0.08, 0.7) * (vic.hero ? F.shock : 1));
       const ramAlong = LVa.x * hx + LVa.z * hz, need = ramAlong * 1.02 + (closing > 6 ? 1.2 + Math.min(1.5, closing * 0.04) : 0.3), have = LVb.x * hx + LVb.z * hz;
       const nose = ram.driven && ramAhead > 0.6 ? 1 : 0.5, scoop = ram.geom.nose < 0.08 && ramAhead > 0.6 ? 1.6 : 1;
-      if (ram.hero && ram.driven && have < need && !(bulk && tough <= 1 && m2 > m1 * 3)) { LVb.x += hx * (need - have); LVb.z += hz * (need - have); }
-      if (vic.kind === 'traffic' && eff > 7) {
+      if (under && ram.driven) { LVb.x = vic.preVel.x * 0.4 + hx * ramAlong * 0.25; LVb.z = vic.preVel.z * 0.4 + hz * ramAlong * 0.25; LVb.y = Math.min(0, vic.preVel.y); vic.body.setAngvel(set(AVa, 0, vic.preAng.y * 0.4, 0), true); }   // pressed to the road, four wheels go over it
+      else if (leap) { LVb.x = vic.preVel.x * 0.35 + hx * ramAlong * 0.4; LVb.z = vic.preVel.z * 0.35 + hz * ramAlong * 0.4; LVb.y = OVER_NOSE.up * rng.range(0.9, 1.15); tumble(vic, hx, hz, 3.5, rng.range(-1.5, 1.5), 2); }                       // up the wedge and away over the roof
+      else if (ram.hero && ram.driven && have < need && !(bulk && tough <= 1 && m2 > m1 * 3)) { LVb.x += hx * (need - have); LVb.z += hz * (need - have); }
+      if ((under && ram.driven) || leap) { /* done */ } else if (vic.kind === 'traffic' && eff > 7) {
         // The fun part: up, over and round. Lighter cars fly higher. Rammers from behind lift the tail.
         const k = (eff - 6) * light * tough, high = F.lift * (ram.hero ? 1 : F.pile), lift = high * Math.min(ram.hero ? 12 : 6, k * (ram.hero ? 0.36 : 0.15) * nose * scoop * rng.range(0.75, 1.2));
         const off = ((c.point.x - vic.pos.x) * hz - (c.point.z - vic.pos.z) * hx) / vic.def.half.x;           // hit left or right of centre
@@ -199,6 +214,19 @@ export function createVehicles(g: Game): Vehicles {
     // Traffic wedging a stopped racer: no lingering tyre lock.
     if (wasDriven && vic.driven && eff < 3) vic.stun = Math.min(vic.stun, 0.12);
   }
+  /** From now on `ram` goes over or under `vic` without touching it again. A car thrown over the nose is solid again as soon as it has landed behind. */
+  function pass(ram: Car, vic: Car, back: boolean): void {
+    vic.collider.setCollisionGroups(phys.groups(OVER, Layer.ALL)); ram.collider.setCollisionGroups(phys.groups(Layer.VEHICLE, Layer.ALL & ~OVER)); if (back) flying.push({ v: vic, id: vic.id, t: OVER_NOSE.seconds }); else ram.ride = 1.5;
+  }
+  function solid(v: Car): void { v.collider.setCollisionGroups(phys.groups(Layer.VEHICLE, Layer.ALL)); }
+  const flying: { v: Car; id: ActorId; t: number }[] = [];
+  function landing(dt: number): void {
+    for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i], v = f.v, here = ids.get(f.id) === v; if (here && ((f.t -= dt) > 0 || Math.hypot(v.pos.x - player.pos.x, v.pos.z - player.pos.z) < player.def.half.z + v.def.half.z + 1)) continue; flying.splice(i, 1); if (here && !v.flat) solid(v); }
+  }
+  /** DO NOT SMOKE: the player's tanker is gone, and so is everything near it. In the middle of a crash the detonator does this (modes/crash/run.ts). */
+  let fuse: V3 | null = null;
+  function bang(): void { const p = fuse!; fuse = null; phys.explode(p, TANK.radius, TANK.power, player.id); g.fx?.burst('shockwave', p, { power: 2 }); g.props?.smashInRadius?.(p, TANK.radius * 0.8, 18, player.id); }
+
   /** Throw a car about: tip = tail up over the nose along (hx, hz), yaw = spin, roll = random twist. rad/s. */
   function tumble(v: Car, hx: number, hz: number, tip: number, yaw: number, roll: number): void {
     const k = env.feel.spin; v.body.angvel(AVa); tip *= k * rng.range(0.6, 1.15); roll *= k * rng.range(-1, 1); yaw *= k;
@@ -302,7 +330,7 @@ export function createVehicles(g: Game): Vehicles {
       const lim = WALL_WRECK * v.h.armour * v.up_armour * tough * (shoved ? 0.62 : 1) * (v.kind === 'rival' ? 1.15 : v.kind === 'player' ? 1.2 : 1);
       const f = inx / 14 / tough;
       if (v.worldHitT <= 0) { v.worldHitT = 0.12; dentAt(v, p, -nx, 0, -nz, clamp(f * (0.35 + steep * 0.75), 0, 3)); hurt(v, inx * steep / (lim * 3.2), 0.12); impact(v, null, p, nx, 0, nz, inx, f, creditOf(v)); v.sinceHit = Math.min(v.sinceHit, inx > 8 ? 0 : 99); }
-      if (inx > lim && steep > (shoved ? 0.3 : v.kind === 'player' ? 0.68 : 0.53)) { wreck(v, shoved ? v.instigator : 0, 'wall', f); crash(v, nx, nz, tx, tz, inx); return; }
+      if (inx > lim && steep > (shoved ? 0.3 : v.kind === 'player' ? 0.68 : 0.53) && !has(v, 'vault')) { wreck(v, shoved ? v.instigator : 0, 'wall', f); crash(v, nx, nz, tx, tz, inx); return; }
       if (v.drifting) endDrift(v, env, sp);
       // Redirect: keep what runs along the wall, give a small push off it.
       const keep = 1 - Math.min(0.35, 0.0045 * inx * (0.4 + steep)) * env.feel.shock, out = Math.min(4.5, 0.6 + inx * 0.1) * Math.max(1, v.mods.bounce * 0.8);
@@ -336,9 +364,25 @@ export function createVehicles(g: Game): Vehicles {
   /** Steering help: which way does the street run a moment ahead of the player? */
   const RP = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, AH = { x: 0, y: 0, z: 0 };
   function guide(v: Car): void {
-    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded < 3) return;
+    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded < 3) { v.corner.on = false; v.corner.held = v.corner.settle = 0; return; }
+    cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
     const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
+  }
+  /** Corner help: the wheel right over near a crossing means that street. Runs every third step. Robots plan their own corners. */
+  function cornering(v: Car): void {
+    const C = v.corner, st = v.input.steer, side = st > 0 ? -1 : 1, G = (g.world as unknown as { graph?: LaneGraph }).graph; if (C.settle > 0) C.settle -= 3;
+    if (!G || g.input?.override) { C.on = false; return; }
+    const against = side !== C.side && Math.abs(st) > 0.2; if (Math.abs(st) < 0.4 || against) {
+      const rest = C.on ? Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) : 9;
+      if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, Math.atan2(-v.vel.x, -v.vel.z), v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
+      if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.spent = false; C.held = C.caught = 0; C.side = side; return;
+    }
+    if (Math.abs(st) > 0.7) { C.held += 3; C.side = side; C.settle = 0; }
+    if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = false; C.spent = true; }
+    const h = Math.atan2(-v.vel.x, -v.vel.z);
+    if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 62 && findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle)) { C.on = true; C.caught = 0; }
+    else if (C.on && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
   }
   function checkStuck(v: Car, dt: number): void {
     if (!v.hero) return;
@@ -371,9 +415,9 @@ export function createVehicles(g: Game): Vehicles {
     let b = burst.get(v); if (!b) burst.set(v, (b = { free: 0, cold: 9 })); const I = v.input, was = v.shotT > 0; b.cold = was ? 0 : b.cold + dt;
     let on = I.boost && v.driven && v.stun < 0.3 && I.brake < 0.1 && !I.drift && !v.drifting;
     if (on && !was && v.slipReady > 0) { v.slipReady = 0; b.free = SHOT.slipSeconds; v.slipsUsed++; } if (!on) b.free = 0;
-    if (on && b.free > 0) b.free -= dt; else if (on) { on = v.boost > (was ? 0 : 0.03); if (on) v.boost = Math.max(0, v.boost - (dt * SHOT.cost) / (SHOT.seconds * v.up_nitro)); }
+    if (on && b.free > 0) b.free -= dt; else if (on && v.freeShot > 0) v.freeShot -= dt * burn(v); else if (on) { on = v.boost > (was ? 0 : 0.03); if (on) v.boost = Math.max(0, v.boost - (dt * SHOT.cost * burn(v)) / (SHOT.seconds * v.up_nitro)); }
     v.boostHeld = true; v.shotLen = 1; v.shotT = on ? dt * 2 : 0; if (!on || was) return; v.shotsFired++;
-    if (b.cold > 1.2 && v.grounded > 1 && v.fwdSpeed > 2 && v.fwdSpeed < v.h.boostSpeed) { v.body.linvel(LVa); LVa.x += v.fwd.x * SHOT.kick; LVa.z += v.fwd.z * SHOT.kick; v.body.setLinvel(LVa, true); } // the kick in the back, but not for hammering the button
+    if (b.cold > 1.2 && v.grounded > 1 && v.fwdSpeed > 2 && v.fwdSpeed < v.h.boostSpeed) { const kick = SHOT.kick * (has(v, 'hotstart') ? HOT.kick : 1); v.body.linvel(LVa); LVa.x += v.fwd.x * kick; LVa.z += v.fwd.z * kick; v.body.setLinvel(LVa, true); } // the kick in the back, but not for hammering the button
   }
 
   /** Slipstream for racers: works for everybody the same. */
@@ -387,7 +431,7 @@ export function createVehicles(g: Game): Vehicles {
       }
       v.draft += (best - v.draft) * 0.3; if (!v.shotMode) continue;
       // in a race two seconds in somebody's wake load a free burst
-      if (best > 0.12 && v.shotT <= 0 && v.slipReady <= 0) { v.slip += (0.1 / SHOT.slipCharge) * (0.75 + 0.6 * best); if (v.slip >= 1) { v.slip = 0; v.slipReady = SHOT.slipKeep; } } else v.slip = Math.max(0, v.slip - 0.06);
+      if (best > 0.12 && v.shotT <= 0 && v.slipReady <= 0) { v.slip += (0.1 / SHOT.slipCharge) * (0.75 + 0.6 * best) * (has(v, 'slipstream') ? DRAFT : 1); if (v.slip >= 1) { v.slip = 0; v.slipReady = SHOT.slipKeep; } } else v.slip = Math.max(0, v.slip - 0.06);
     }
   }
 
@@ -434,7 +478,7 @@ export function createVehicles(g: Game): Vehicles {
       return out;
     },
     fixedUpdate(dt) {
-      const t0 = performance.now(); frame++; env.feel = feelNow(g); if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
+      const t0 = performance.now(); frame++; env.feel = feelNow(g); if (fuse) bang(); if (flying.length) landing(dt); if (frame % 6 === 0) { drafting(); const wet = g.sky?.w?.wet; if (wet !== undefined) for (const v of list) v.wetGrip = 1 - 0.35 * clamp01(wet); }
       if (frame % 3 === 0 && player) guide(player);
       for (let i = 0; i < list.length; i++) { const v = list[i]; if (v.shotMode) nitro(v, dt); stepCar(v, env, dt); }
       stats.ms = performance.now() - t0;
@@ -451,7 +495,7 @@ export function createVehicles(g: Game): Vehicles {
     },
     /** New run. Traffic and rivals are cleared by the modules that own them. */
     reset() {
-      const m = player.mods; m.mass = m.scale = m.ram = m.bounce = m.gravity = 1; player.boost = 0; player.boostMax = 1; self.autoReset = true; tune(player);
+      const m = player.mods; m.mass = m.scale = m.ram = m.bounce = m.gravity = 1; player.boost = 0; player.boostMax = 1; player.freeShot = 0; fuse = null; self.autoReset = true; tune(player);
     },
   };
   return self;

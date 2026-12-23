@@ -29,6 +29,19 @@ describe('Crash Mode from the menu', () => {
   test('RESTART from the pause menu is still the same crash at once', () => {
     crashAt('four-way'); screen('pause'); r.start('pileup', 'crash'); r.frame(2); expect(view().phase).toBe('launch'); expect(view().site!.id).toBe('four-way');
   }, SLOW);
+  test('round 3, R7 and C6: free roam, map, CRASH NOW, then DRIVE ON or BACK TO ROAM: the score, the goal, and next to the site', () => {
+    const far = card('wheel-of-misfortune'), here = card('four-way'), S = r.g.score;
+    for (const way of ['DRIVE ON after the bill', 'BACK TO ROAM on the pause screen'] as const) {
+      r.modes.forget(); quitTo('menu'); r.start('roam', 'roam'); r.secs(2); S.action('smash', 'X', 147_515); S.bank(); const had = S.total; expect(had).toBeGreaterThan(147_000); r.modes.setGoal({ kind: 'site', id: far.id, name: far.name, pos: far.pos! }); r.g.vehicles.place(me(), { x: 60, y: 1, z: 640 }, 0, 10, true); r.secs(0.6);
+      // the map is open over a running free roam
+      screen('map'); r.start('pileup', here.event); r.frame(3); expect(view().phase).toBe('guide'); r.input.press('confirm'); r.frame(3); r.input.override = { ...GO }; expect(r.until(() => view().phase === 'crash', 14)).toBe(true); r.input.override = null; r.secs(1);
+      if (way[0] === 'D') { r.input.press('confirm'); expect(r.until(() => view().phase === 'done', 20)).toBe(true); r.input.press('back'); r.until(() => r.modes.view.mode === 'roam', 1); } else { screen('pause'); r.modes.driveOn(); }
+      r.frame(3); expect(r.modes.view.mode, way).toBe('roam'); expect(S.total, way).toBe(had); expect(Math.hypot(me().pos.x - here.pos!.x, me().pos.z - here.pos!.z), way).toBeLessThan(45); expect(r.modes.goal?.id, way).toBe(far.id);
+    }
+  }, SLOW);
+  test('after QUIT it is no longer a visit from free roam: DRIVE ON stays in the crash city', () => {
+    r.modes.forget(); r.start('roam', 'roam'); r.secs(1); quitTo('crashsites'); r.start('pileup', 'crash-four-way'); r.frame(3); r.input.press('back'); r.frame(4); expect(r.modes.view.mode).toBe('pileup'); expect(view().phase).toBe('cruise');
+  }, SLOW);
   test('CR3: every site is open from the beginning, and DRIVE THERE starts facing the route', () => {
     r.g.save.reset(); expect(r.g.save.d.level).toBe(1); for (const [id] of SITE_LIST) expect(card(id).open && card(id).ready, id).toBe(true);
     for (const [id] of SITE_LIST) {

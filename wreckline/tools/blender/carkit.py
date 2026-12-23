@@ -175,6 +175,7 @@ class Body:
         b.W, b.bot, b.belt, b.deck = (fn1(k[n]) for n in ('W', 'bot', 'belt', 'deck'))
         b.pz = k.get('dx'); up = k.get('archUp', .012); gap = k.get('archGap', .042)
         b.arch = [(c.zF, c.r+up, c.r+gap, *k.get('flareF', (.07, .24))), (c.zR, c.r2+up, c.r2+gap, *k.get('flareR', (.08, .26)))]
+        if 'arch' in k: b.arch = k['arch']      # own wheel cut-outs [(z, y, radius, flare, flare width)...]: none for open wheelers, one for a cab, or not where the wheels are
         b.zfs, b.zrs = k['side']; b.nose, b.tail = k['nose'], k['tail']; b.dF, b.dB = k['door']; b.cowl = k['cowl']; b.back = k['back']
         b.shr = k.get('shut', .84); b.fw = min(b.cowl, b.dF)-.03; b.gn, b.gt = k.get('roundF', 3.2), k.get('roundR', 4.0); b.kb = k.get('bumperRow', 3); b.kbR = k.get('bumperRowR', b.kb)
         b.hs = k.get('hsLo', [0, .5, 1.0]) if lo else k.get('hs', Body.HS); b.hr = k.get('hsLo', [0, .55, 1.0]) if lo else k.get('hr', Body.HR); b.sJ = k.get('apex', .93)
@@ -202,7 +203,9 @@ class Body:
         zc, ze, n = (b.zfs, max(p[0] for p in b.nose[2:6]), b.gn) if z < b.zfs else (b.zrs, min(p[0] for p in b.tail[2:6]), b.gt)
         if b.zfs <= z <= b.zrs: return b.W(z)
         t = min(1, abs(z-zc)/max(1e-3, abs(ze-zc))); return b.W(zc)*max(.05, (1-t**n)**(1/n))
-    def hub(b, z): t = sm((z-b.c.zF)/(b.c.zR-b.c.zF)); return lerp(b.arch[0][1], b.arch[1][1], t)
+    def hub(b, z):
+        if 'hub' in b.k: return b.k['hub']
+        t = sm((z-b.c.zF)/(b.c.zR-b.c.zF)); return lerp(b.arch[0][1], b.arch[1][1], t)
     def flare(b, z, y):
         s = 0
         for z0, yc, ra, F, wf in b.arch:
@@ -248,7 +251,7 @@ class Body:
         R = b.R = [[bm.verts.new(p) if p is not None else None for p in col] for col in cols]; nc = len(R)
         idx = lambda z: nf+min(range(ns), key=lambda i: abs(S[i]-z))
         b.iF, b.iB, b.iC, b.iK = idx(b.dF), idx(b.dB), idx(b.cowl), idx(b.back); b.iS = idx(b.cowl-b.k.get('cowlStrip', .07)) if c.hi else b.iC
-        aF = idx(b.arch[0][0]-b.arch[0][2]); aR = idx(b.arch[1][0]+b.arch[1][2]); b.aF, b.aR = aF, aR
+        aF = idx(b.arch[0][0]-b.arch[0][2]) if b.arch else nf; aR = idx(b.arch[-1][0]+b.arch[-1][2]) if b.arch else nf+ns-1; b.aF, b.aR = aF, aR
         rowi = lambda k: max(i for i, u in enumerate(b.use) if u <= k)
         kb, kbR, k1 = rowi(b.kb), rowi(b.kbR), rowi(b.k.get('doorRow', 1)); shell = 0
         rb = 0 if c.k.get('pod') else .03; b.pBF = b.newpan('bumperF', rim=rb, edge=rb); b.pBR = b.newpan('bumperR', rim=rb, edge=rb); b.pH = b.newpan('hood', back=INSIDE); b.pT = b.newpan('trunk', back=INSIDE); b.pD = b.newpan('doorR', back=INSIDE, rim=.045)
@@ -269,7 +272,7 @@ class Body:
                 elif i >= aR and k < kbR: p = b.pBR
                 elif b.iF <= i < b.iB and k >= k1: p = b.pD
                 face((R[i][k], R[i][k+1], R[i+1][k+1], R[i+1][k]), p, s2 if two is not None and b.use[k] < two else 0)
-        hx = max(b.sidept(b.dF, k).x for k in b.use); hy = (b.hub(b.dF)+b.belt(b.dF))/2      # door hinges: front edge, at the skin
+        hx = max(q.x for q in (b.sidept(b.dF, k) for k in b.use) if q); hy = (b.hub(b.dF)+b.belt(b.dF))/2      # door hinges: front edge, at the skin
         c.piv['doorR'] = [hx, hy, b.dF]; c.piv['doorL'] = [-hx, hy, b.dF]
         # top grids
         J, Jh, rat = b.J, b.Jh, [b.sf[j]/b.sJ for j in range(b.J+1)]; top = nk-1; crown = b.k.get('crownP', 2.4); cb = b.k.get('cowlBow', .10); bb = b.k.get('backBow', .06); zJ = R[J][top].co.z
@@ -363,7 +366,7 @@ class Body:
         G = [f for f in bm.faces if f[L] == 1]
         if not G: return None
         if pan:
-            part = pan.pop('part', 'shell'); pan.setdefault('gap', 0.0); pan.setdefault('rim', 0.0); p = b.newpan(part, **pan)
+            part = pan.pop('part', 'shell'); into = pan.pop('into', None); pan.setdefault('gap', 0.0); pan.setdefault('rim', 0.0); p = b.newpan(part, **pan) if into is None else into
             for f in G: f[b.Lp] = p
         else: p = None
         if st is not None:
@@ -516,11 +519,14 @@ class Body:
                         for f in fs: vs = list(f.verts)[::-1]; poly([pos[v]-vn[v]*r for v in vs], [-vn[v] for v in vs], p['back'], part, -f.normal)
             if p['under'] > 0:       # what is left when a lamp or lid is knocked out
                 for f in F: poly([v.co-vn[v]*p['under'] for v in f.verts], cn[f], BLACK, 0, f.normal)
+        odd = b.k.get('oddDoor')      # ('doorL', style): that door came from another car
         for s in sides:
             for i in range(0, len(P), 3):
                 for j in ((0, 1, 2) if s > 0 else (0, 2, 1)):
                     p, n = P[i+j], N[i+j]; k, gl, gw, pt = M[i+j]; q = m.mat @ V((p.x*s, p.y, p.z)); r = m.mat.to_3x3() @ V((n.x*s, n.y, n.z))
-                    m.P.append(tuple(q)); m.N.append(tuple(r)); m.C.append(C[i+j]); m.M.append((k, gl, gw, pt if s > 0 else LEFT.get(pt, pt))); m.C2.append((*C[i+j], 0)); m.UV.append((0, 0))
+                    m.P.append(tuple(q)); m.N.append(tuple(r)); col = C[i+j]; pt = pt if s > 0 else LEFT.get(pt, pt)
+                    if odd and pt == PI[odd[0]] and k in (PAINT, PAINT2): k, gl, gw, col = odd[1].kind, int(odd[1].gloss*255), 0, odd[1].col
+                    m.C.append(col); m.M.append((k, gl, gw, pt)); m.C2.append((*col, 0)); m.UV.append((0, 0))
         b.tris = len(P)//3*len(sides); bm.free()
     # -- paths that follow the body, for skirts, splitters and trim
     def outline(b, k=0, i0=0, i1=None, dy=0.0):
@@ -538,7 +544,7 @@ def guts(c, b, eng=True, boot=True, col=DARK, bay=None):
     """Floor, wheel wells, and open tubs for engine, cabin and boot, so a lost panel shows something believable."""
     m = c.m; m.part = 0; hi = c.hi; zN = min(p[0] for p in b.nose)+.13; zT = max(p[0] for p in b.tail)-.10; xi = {}
     for z0, yc, ra, F, wf in b.arch: xi[z0] = b.k.get('wellIn') or min(c.tx-(c.ww2 if z0 == c.zR else c.ww)/2-.07, b.W(z0)*.72)
-    xin = min(xi.values()); b.open = not boot
+    xin = min(xi.values()) if xi else b.W(0)*.80; b.open = not boot
     for s in c.both():
         for z0, yc, ra, F, wf in b.arch:
             ang = lambda z: -math.asin(max(-1, min(1, (yc-b.bot(z)-.012)/ra))); a0, a1 = ang(z0+ra), math.pi-ang(z0-ra); k = 8 if hi else 2 if c.k.get('pod') else 4; xo = lambda z, y: b.W(z)*.985+b.flare(z, y)-.028
@@ -548,7 +554,7 @@ def guts(c, b, eng=True, boot=True, col=DARK, bay=None):
     # floor: full width between the wheels, narrow where the wheels are
     yf = lambda z: b.bot(z)+.012; E = [zN] + [e for z0, yc, ra, *_ in b.arch for e in (z0-ra, z0+ra)] + [zT]
     for i, (p, q) in enumerate(zip(E, E[1:])):
-        wd = (lambda z: xin) if i in (1, 3) else (lambda z: b.hw(z)*b.rows[0][2]-.004); k = 2 if hi and i in (0, 4) else 1; Z = [lerp(p, q, j/k) for j in range(k+1)]
+        wd = (lambda z: xin) if i % 2 else (lambda z: b.hw(z)*b.rows[0][2]-.004); k = 2 if hi and i in (0, len(E)-2) else 1; Z = [lerp(p, q, j/k) for j in range(k+1)]
         c.skin(lambda u, v: V((lerp(-1, 1, u)*wd(Z[round(v*k)]), yf(Z[round(v*k)]), Z[round(v*k)])), 1, k, BLACK, (0, -1, 0))
     if c.lo: return
     top = lambda z: b.under(z, .055); zN = max(zN, next((z/50 for z in range(-300, 0) if z/50 > zN and b.under(z/50, .07) > b.bot(c.zF)+.20), zN))
@@ -736,11 +742,15 @@ def coil(c, a, d, r=.055, st=None, seg=6, n=4, core=STEEL):
     c.lathe(pr, seg, st); c.m.pop()
 
 # ------------------------------------------------------------------ wheels
+def turned(c, x, y, z, prof, seg, sts, rx=0.0):
+    """Turned shape standing up: prof is (height, radius)."""
+    c.m.push(Matrix.Translation((x, y, z)) @ Matrix.Rotation(rx, 4, 'X') @ Matrix.Rotation(math.pi/2, 4, 'Z')); c.lathe(prof, seg, sts); c.m.pop()
 def wheels(c, style='five', rim='#e9e6f2', lip='#ffffff', deep=.36, disc='#a9a6b8', caliper='#ff2e2e', wall=None, nut='#ff2e9a', knob=0.0, rimk=MATTE, gl=.75, size=.735, bolts=False, styleR=None):
     """Four wheels at the right physics places. deep = how far the spokes sit inside the lip, as a share of the tyre width."""
     m = c.m
     for pn, z, r, w in (('wheelF', c.zF, c.r, c.ww), ('wheelR', c.zR, c.r2, c.ww2)):
         for s in c.both(pn, (c.tx, r, z)): m.at(c.tx, r, z); wheel(c, r, w, styleR if styleR and pn == 'wheelR' else style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size, bolts); m.pop()
+        if c.k.get('bareHub'): continue
         if c.hi and c.k.get('pod'):
             m.part = 0
             for s in c.both(): m.cyl(.07, .16, IRON, x=c.tx-w*.42, y=r, z=z, axis='x', seg=5)
@@ -773,9 +783,20 @@ def wheel(c, r, w, style, rim, lip, deep, disc, wall, nut, knob, rimk, gl, size,
     # tyre and rim in one turned profile, from the inner bead over the tread to the bottom of the dish
     xs = h*.93-deep*w; T = [(-h*.97, R*1.0), (-h*.84, r), (h*.80, r), (h*.97, lerp(R, r, .80)), (h*1.0, lerp(R, r, .45)), (h*.93, R*1.015)]
     if pod: T = [T[0], T[1], T[2], T[4], T[5]]
-    if knob:      # off-road blocks: every other segment stands proud
+    if knob and c.k.get('tread'):      # monster tyre: one solid carcass, two staggered rows of lugs, nothing floating
+        N = c.k['tread']; q = r-knob; c.lathe([(-h*.90, R), (-h*1.0, lerp(R, q, .55)), (-h*.96, q)], n, TYRE, ph); c.lathe([(h*.96, q), (h*1.0, lerp(R, q, .55)), (h*.93, R*1.015)], n, TYRE, ph)
+        at = lambda x, rr, a: V((x, rr*math.sin(a), rr*math.cos(a))); pit = 2*math.pi/N; lug = pit*.60; T2 = tint(TYRE, smooth=25)
+        for sx in (1, -1):
+            bm = bmesh.new(); fl = []; xo, xi = sx*h*.96, sx*h*.03; sk = .13
+            for i in range(N):
+                a = -math.pi/2+pit*(i+(0 if sx > 0 else .5))-lug/2; b, d = a+lug, a+pit; F = lambda *v: fl.append((bm.faces.new([bm.verts.new(p) for p in v[0]]), v[1]))
+                mid = V((0, math.sin((a+b)/2), math.cos((a+b)/2))); tan = V((0, math.cos((a+b)/2), -math.sin((a+b)/2)))
+                F([at(xo, r, a), at(xi, r, a+sk), at(xi, r, b+sk), at(xo, r, b)], mid); F([at(xo, q, b), at(xi, q, b+sk), at(xi, q, d+sk), at(xo, q, d)], V((0, math.sin((b+d)/2), math.cos((b+d)/2))))
+                F([at(xo, q, a), at(xi, q, a+sk), at(xi, r, a+sk), at(xo, r, a)], -tan); F([at(xo, q, b), at(xi, q, b+sk), at(xi, r, b+sk), at(xo, r, b)], tan); F([at(xo, q, a), at(xo, r, a), at(xo, r, b), at(xo, q, b)], V((sx, 0, 0))); F([at(xi, q, a+sk), at(xi, r, a+sk), at(xi, r, b+sk), at(xi, q, b+sk)], V((-sx, 0, 0)))
+            bm.normal_update(); [f.normal_flip() for f, o in fl if f.normal.dot(o) < 0]; m.add(bm, T2)
+    elif knob:      # off-road blocks: every other segment stands proud
         c.lathe([(-h*.90, R), (-h*.98, lerp(R, r, .6)), (-h*.86, r-knob)], n, TYRE, ph); c.lathe([(-h*.86, r-knob), (h*.86, r-knob)], n, INK, ph); c.lathe([(h*.86, r-knob), (h*1.0, lerp(R, r, .55)), (h*.93, R*1.015)], n, TYRE, ph)
-        N = 8
+        N = c.k.get('blocks', 8)
         for i in range(N*2):
             a = 2*math.pi*i/(N*2)+(0 if i % 2 else 0); da = math.pi/N*.56; sx = 1 if i % 2 else -1; x0, x1 = (h*.02, h*1.0) if sx > 0 else (-h*1.0, -h*.02); q = []
             for x, t in ((x0, -da/2), (x1, -da/2), (x1, da/2), (x0, da/2)):
@@ -863,6 +884,16 @@ def pod_guts(c, b, z=None, bay=True):
     m.box(w*1.3, .50, .26, PLASTIC, y=yf, z=b.cowl+.22, skip=('-y',)); c.block(0, yf+.40, b.cowl+.35, w*.9, .06, .02, Style('#29e0ff', GLOW, .3, .4), (0, 0, 1)); c.block(0, yf+.28, b.cowl+.35, w*.6, .05, .02, Style('#ff2e9a', GLOW, .3, .3), (0, 0, 1))
     if bay:
         zb = (b.zfs+b.fw)/2; y = b.bot(c.zF)+.10; h = b.under(zb, .10)-y; m.box(.86, h, .62, Style('#3a62c8', MATTE, .4), y=y, z=zb, taper=(.94, .94), skip=('-y',)); m.box(.70, .03, .10, GOLD, y=y+h, z=zb-.12, skip=('-y',))
+# ------------------------------------------------------------------ warning paint and lamps
+def hazard(c, x0, x1, y0, y1, z, n, f=1, axis='z', st=(GOLD, INK), x=None):
+    """Slanted gold and black stripes on a flat strip. axis z: strip faces +-z; axis x: strip faces +x and runs along z."""
+    d = (x1-x0)/n; sl = (y1-y0)*.55
+    for i in range(n):
+        a, b = x0+i*d, x0+(i+1)*d; q = [(max(x0, min(x1, a-sl/2)), y0), (max(x0, min(x1, b-sl/2)), y0), (max(x0, min(x1, b+sl/2)), y1), (max(x0, min(x1, a+sl/2)), y1)]; s = st[i % 2]
+        c.quad([(p, y, z) if axis == 'z' else (x, y, p) for p, y in q], s, (0, 0, f) if axis == 'z' else (1, 0, 0))
+def beacon(c, x, y, z, s=1.0, col='#ff8a1e'):
+    c.m.push(Matrix.Translation((x, y, z)) @ Matrix.Rotation(math.pi/2, 4, 'Z')); k = 8 if c.hi else 5; g = Style(col, GLOW, .5, .95); c.lathe([(-.02, .13*s), (.04*s, .13*s), (.05*s, .10*s), (.16*s, .10*s), (.21*s, .06*s)] if c.hi else [(0, .11*s), (.2*s, .08*s)], k, [INK, INK, g, g] if c.hi else g); c.disc(.21*s if c.hi else .2*s, .06*s if c.hi else .08*s, k, g); c.m.pop()
+
 # ------------------------------------------------------------------ bolt-ons
 def mirrors(c, b, z, y=None, st=PAINTS, w=.17, h=.105, arm=.10, glow=None):
     y = b.belt(z)+.06 if y is None else y; p, n = b.at_side(z, b.belt(z)-.03); x = p.x-.05

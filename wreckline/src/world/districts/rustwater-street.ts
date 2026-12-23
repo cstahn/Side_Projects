@@ -236,7 +236,7 @@ function gates(b: WorldBuilder, kit: Kit, own: Own): void {
 }
 /** The yards are lit from the masts, weakly but everywhere: black asphalt next to grey concrete is what makes the road readable. */
 function pools(b: WorldBuilder): void {
-  for (let x = -880, i = 0; x < -430; x += 38, i++) for (let z = -205, k = 0; z < 700; z += 38, k++) { if (!inPoly(FLOOR, x, z) || inPoly(canalPoly, x, z)) continue; const warm = hash(i, k) < 0.55; b.lamp({ x: x + (k % 2) * 19, y: 12, z, color: warm ? Neon.sodium : FLOODLIGHT, intensity: warm ? 0.62 : 0.5, radius: 33, halo: 0 }); }
+  for (let x = -880, i = 0; x < -430; x += 38, i++) for (let z = -205, k = 0; z < 700; z += 38, k++) { if (!inPoly(FLOOR, x, z) || inPoly(canalPoly, x, z)) continue; const warm = hash(i, k) < 0.55; b.lamp({ x: x + (k % 2) * 19, y: 12, z, color: warm ? Neon.sodium : FLOODLIGHT, intensity: warm ? 0.85 : 0.68, radius: 34, halo: 0 }); }
 }
 
 /** Everything in this file. Call it when the rest of the district stands. Returns what found no room, for the tests. */

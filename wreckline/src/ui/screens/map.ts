@@ -5,7 +5,7 @@ import { Txt, btn, clock, commas, el, svg } from '../dom';
 import { icon } from '../icons';
 import { DISTRICT } from '../palette';
 import { AREAS } from '../../world/districts/plan';
-import { hidden, landmarks, raceEvents, siteCards, starts, type Seen } from '../places';
+import { dirtNear, hidden, landmarks, raceEvents, siteCards, starts, type Seen } from '../places';
 import { BigMap, filters, headingOf, keepFilters, type Pick } from '../hud/mapview';
 import { header, type Screen, type Shell } from './common';
 
@@ -81,7 +81,12 @@ export class MapScreen implements Screen {
   /** A tapped road, or the one you are on. */
   private road(p: V3, picked: boolean): void {
     this.shut = '';
-    const g = this.sh.g, n = g.world.nearestLane(p, 160), id = n?.lane.road ?? '', r = g.world.roads.find((x) => x.id === id), rec = g.save.d.roads[id], at = n && picked ? onto(n.lane, p) : null, name = r?.name || 'This road';
+    const g = this.sh.g, n = g.world.nearestLane(p, 160), t = dirtNear(g, p, Math.max(20, 26 / this.map.scaleNow()));
+    if (t && (!n || t.dist < n.dist)) {   // a dirt track is nearer than any street
+      if (picked) { const G = g.modes.goal; this.want = { kind: 'point', id: G?.kind === 'point' && Math.hypot(G.pos.x - t.pos.x, G.pos.z - t.pos.z) < 3 ? G.id : `${t.id}@${Math.round(t.pos.x)},${Math.round(t.pos.z)}`, name: t.name, pos: t.pos }; this.map.picked = { kind: 'point', id: this.want.id, pos: t.pos }; } else this.want = null;
+      this.show(t.name, picked ? 'Dirt track' : 'You are here', ['GROUND', 'DIRT, JUMPS, FINDS'], null); return;
+    }
+    const id = n?.lane.road ?? '', r = g.world.roads.find((x) => x.id === id), rec = g.save.d.roads[id], at = n && picked ? onto(n.lane, p) : null, name = r?.name || 'This road';
     if (at) { const G = g.modes.goal; this.want = { kind: 'point', id: G?.kind === 'point' && Math.hypot(G.pos.x - at.x, G.pos.z - at.z) < 3 ? G.id : `${id || 'road'}@${Math.round(at.x)},${Math.round(at.z)}`, name, pos: at }; this.map.picked = { kind: 'point', id: this.want.id, pos: at }; } else { this.want = null; if (picked) this.map.picked = null; }
     this.show(r ? name : 'Off road', !picked ? 'You are here' : r ? DISTRICT[r.district]?.name ?? '' : 'No road here', ['BEST TIME', rec?.time ? clock(rec.time, true) : 'NONE YET'], ['BEST DAMAGE', rec?.damage ? commas(rec.damage) : 'NONE YET']);
   }

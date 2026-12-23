@@ -63,6 +63,27 @@ def deck_chair():
         for j in range(3): (y0, z0), (y1, z1) = P[j], P[j+1]; b.raw([(x0, y0, z0), (x0, y1, z1), (x1, y1, z1), (x1, y0, z0)], q, st); b.raw([(x1, y0, z0), (x1, y1, z1), (x0, y1, z1), (x0, y0, z0)], q, st)
     return p
 
+def bonfire():
+    """Driftwood, lit by somebody who has left since."""
+    p = Prop('bonfire', .04); K = [p.k() for _ in range(2)]; n = 5 if low() else 6
+    for i in range(n): a = 2*PI*i/n; r = .72 if i % 2 else .6; K[i % 2].bar((r*cos(a), 0, r*sin(a)), (-.12*cos(a), 1.25+.12*(i % 3), -.12*sin(a)), .1, WOOD2 if i % 2 else WOOD)
+    K[0].cyl(.46, 1.05, glow('#ff6a1c', .62), y=.12, r2=.05, seg=5); K[1].cyl(.26, 1.5, glow('#ffc04a', .75), y=.1, r2=.03, seg=4)
+    for i in range(0 if low() else 5): a = 2*PI*(i+.4)/5; K[i % 2].box(.3, .2, .24, CSTONE, x=.92*cos(a), z=.92*sin(a), ry=a)
+    return p
+
+def sandcastle():
+    p = Prop('sandcastle', .06); A = paint('#b49878', .05); a, b = [p.k() for _ in range(2)]; n = 5 if low() else 6
+    a.cyl(.86, .36, A, r2=.72, seg=n)
+    for m, x, z, r, h in ((a, -.38, -.3, .27, .62), (b, .3, .22, .36, 1.0), (b, .36, -.4, .22, .5), (a, -.34, .38, .24, .56)): m.cyl(r, h, A, x=x, y=.32, z=z, r2=r*.74, seg=n); (None if low() else m.cyl(r*.9, .12, A, x=x, y=.32+h, z=z, seg=n))
+    b.bar((.3, 1.4, .22), (.3, 1.95, .22), .018, WHITE); q = [(0, 0)]*3; b.raw([(.3, 1.95, .22), (.3, 1.7, .22), (.68, 1.82, .22)], q, CPINK); b.raw([(.68, 1.82, .22), (.3, 1.7, .22), (.3, 1.95, .22)], q, CPINK)
+    return p
+
+def windbreak():
+    p = Prop('windbreak', .02); a = b = p.k(); TT = S('#ffffff', PAINT, .2); n = 6; q = [(0, 0)]*4
+    for i in range(4): (a if i < 2 else b).bar((-1.5+i, 0, .04*(-1)**i), (-1.5+i, 1.3, .04*(-1)**i), .025, WOOD)
+    for i in range(n): m = a if i < 3 else b; x0 = -1.5+.5*i; x1 = x0+.5; st = TT if i % 2 == 0 else WHITE; m.raw([(x0, .12, 0), (x0, 1.16, 0), (x1, 1.16, 0), (x1, .12, 0)], q, st); m.raw([(x1, .12, 0), (x1, 1.16, 0), (x0, 1.16, 0), (x0, .12, 0)], q, st)
+    return p
+
 def swan():
     p = Prop('swan', .03); W_ = S('#f4f0fa', MATTE, .6, smooth=60); a, b, c = [p.k() for _ in range(3)]
     a.ball(1.0, W_, 0, .52, .1, seg=12, rings=7, sx=.92, sy=.52, sz=1.45); a.box(1.0, .1, 1.1, INK, y=.92, z=.1)
@@ -247,7 +268,7 @@ def gate(m):
     if not low(): [m.box(.16, .16, .1, BULB, x=x, y=7.87+j*1.9, z=z, skip=('-z' if z > 0 else '+z',)) for z in (-.3, .3) for j in (0, 1) for x in [lerp(-7.6, 7.6, i/13) for i in range(14)]]
 
 SCENE = dict(wheel=wheel, gondola=gondola, legs=legs, cone=cone, waffle=waffle, scoop_a=scoop_a, scoop_b=scoop_b, scoop_c=scoop_c, splat=splat, wheel_g=wheel_g, cone_g=cone_g, deck_g=deck_g, deck=deck, helter=helter, carousel=carousel, swing=swing, lighthouse=lighthouse, windmill=windmill, flamingo=flamingo, golfball=golfball, castle=castle, boat=boat, trawler=trawler, gate=gate)
-CANDY = dict(beach_hut=beach_hut, guard_tower=guard_tower, dodgem=dodgem, deck_chair=deck_chair, swan=swan)
+CANDY = dict(beach_hut=beach_hut, guard_tower=guard_tower, dodgem=dodgem, deck_chair=deck_chair, swan=swan, bonfire=bonfire, sandcastle=sandcastle, windbreak=windbreak)
 NOLOW = ('splat', 'waffle', 'scoop_a', 'scoop_b', 'scoop_c', 'wheel_g', 'cone_g', 'deck_g')
 NOBAKE = ('wheel', 'splat', 'wheel_g', 'cone_g', 'deck_g', 'scoop_a', 'scoop_b', 'scoop_c')   # thin or floating things: baked shade would only cost time
 if __name__ == '__main__':

@@ -12,6 +12,10 @@ import { PartState, type Dent, type GameSystem, type Q4, type V3, type Vehicle }
 import { clamp, lerp, rotate, slerp } from '../core/math';
 import { applyDent, DENT_RING, PART, restoreMesh } from './damage';
 import { identityParts, midnight, PARTS, U } from '../render/midnight';
+import { FLAT } from './talents';
+
+/** Who stands in while a model is not in the pack yet. Anything else missing is drawn as the starter. */
+const STAND_IN: Record<string, string> = { oldflame: 'dunerat', meter: 'taxi', towtruck: 'tusk', highchair: 'tusk', nightbus: 'bus', premium: 'tanker' };
 
 /** Layer bits of the shadow map and the road mirror (render/gfx.ts). Both are blurred: other cars use the simple body there. */ const SHADOW = 1 << 1, MIRROR = 1 << 3, MIRROR_LO = 9;
 /** The player's own car never turns see-through. */ const SOLID = { value: new THREE.Vector4(0, 0, 0, 0) };
@@ -21,7 +25,7 @@ const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 
 class Body {
   readonly mesh: THREE.Mesh; readonly mat: THREE.ShaderMaterial; readonly pos: Float32Array; readonly rest: Float32Array; readonly nrm: Int8Array; readonly restN: Int8Array; readonly dmg: Uint8Array; readonly partOf: Uint8Array;
-  readonly parts = identityParts(); owner: Vehicle | null = null; /** Burnt all over by a blast 0..1, and how hot that still is. */ burnt = 0; hot = 0; seen = 0; fixed = -1; used = 0; gone = 0;
+  readonly parts = identityParts(); owner: Vehicle | null = null; /** Burnt all over by a blast 0..1, and how hot that still is. */ burnt = 0; hot = 0; seen = 0; fixed = -1; used = 0; gone = 0; /** How flat it is drawn, 0..1. */ flat = 0;
   constructor(readonly model: PackMesh) {
     const src = model.geometry, g = new THREE.BufferGeometry(), rest = src.attributes.position.array as Float32Array, rn = src.attributes.normal.array as Int8Array;
     this.rest = rest; this.pos = rest.slice(); this.restN = rn; this.nrm = rn.slice(); this.partOf = src.attributes.aMat.array as Uint8Array; this.dmg = new Uint8Array(rest.length / 3);
@@ -89,12 +93,13 @@ export class VehicleView implements GameSystem {
   /** Build meshes ahead of time so nothing hitches in the first crash. */
   warm(model: string, count: number): void { const l = this.pool(model); while (l.length < count) l.push(this.make(model)); }
   private pool(m: string): Body[] { let l = this.bodies.get(m); if (!l) this.bodies.set(m, (l = [])); return l; }
+  private real(model: string): string { const A = this.g.assets; if (A.has(model)) return model; const s = STAND_IN[model]; return s && A.has(s) ? s : 'rivet'; }
   private make(model: string): Body {
     const A = this.g.assets, b = new Body(A.mesh(model)); this.root.add(b.mesh); this.g.gfx.castShadow(b.mesh); this.g.gfx.reflect(b.mesh); return b;
   }
   private take(v: Vehicle): Body {
-    let b = this.byV.get(v); if (b) return b; const l = this.pool(v.def.model); b = l.find((x) => !x.owner); if (!b) l.push((b = this.make(v.def.model)));
-    b.owner = v; b.mat.uniforms.uSee = v.kind === 'player' ? SOLID : U.uSee; b.restore(); b.seen = Math.max(0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); return b;
+    let b = this.byV.get(v); if (b) return b; const m = this.real(v.def.model), l = this.pool(m); b = l.find((x) => !x.owner); if (!b) l.push((b = this.make(m)));
+    b.owner = v; b.flat = 0; b.mat.uniforms.uSee = v.kind === 'player' ? SOLID : U.uSee; b.restore(); b.seen = Math.max(0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); return b;
   }
   private release(v: Vehicle, b: Body): void { b.owner = null; b.mesh.visible = false; this.byV.delete(v); for (const d of this.drops) if (d.from === b) this.hide(d); }
   /** Bring the mesh up to date with the damage: every new dent, or whole again after a repair. */
@@ -131,7 +136,8 @@ export class VehicleView implements GameSystem {
         SPH.center.copy(P); SPH.radius = 9; if (d > 30 && !FR.intersectsSphere(SPH)) continue; const lo = d > LO_DIST && g.assets.has(v.def.model + '_lo'), p = this.pod(lo ? v.def.model + '_lo' : v.def.model); if (p.n >= POD_MAX) continue;
         this.put(p, v); if (d < 70 && g.assets.has(v.def.model + '_lo')) { const q = this.pod(v.def.model + '_lo', SHADOW); if (q.n < POD_MAX) q.im.setMatrixAt(q.n++, M); } continue;
       }
-      const b = this.take(v); b.used = this.stamp; this.sync(b, v);
+      const b = this.take(v); b.used = this.stamp; const flat = v.rig.flat ?? 0; if (flat !== b.flat) b.flat = flat > b.flat ? Math.min(flat, b.flat + dt * 9) : flat;
+      if (b.flat) { const s = v.mods.scale, f = b.flat; S.set(s * (1 + 0.12 * f), s * (1 - FLAT.squash * f), s * (1 + 0.05 * f)); M.compose(P, Q, S); } this.sync(b, v);
       // shadow and wet-road mirror are blurred: everybody gets the simple body in the shadow, everybody but the player in the mirror, and all of them share one call per model
       const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d > LO_DIST * 1.2, mir = other && d > MIRROR_LO; b.mesh.visible = !lo; b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true;
       b.mesh.layers.mask = 1 | (simple ? 0 : SHADOW) | (mir ? 0 : MIRROR); if (simple) { SPH.center.copy(P); SPH.radius = 9; const seen = d < 30 || FR.intersectsSphere(SPH), dead = v.wrecked || v.parts[PART.lights] === PartState.Gone, black = Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6); if (d < 70) this.put(this.pod(simple, SHADOW), v); if (seen && (lo || mir)) this.put(this.pod(simple, lo ? 0 : MIRROR), v, black, dead); }

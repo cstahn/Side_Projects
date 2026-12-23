@@ -9,9 +9,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, DriveInput, HandlingDef, Q4, V3, Vehicle, VehicleDef, VehicleRig } from '../core/types';
 import { Layer, type IEvents, type IPhysics, type IRng, type ITime, type SurfaceKind } from '../core/contracts';
-import { approach, clamp, clamp01, copy, lerp, rotate, smooth } from '../core/math';
+import { approach, clamp, clamp01, copy, lerp, rotate, smooth, wrapPi } from '../core/math';
+import { cornerSpeed, noCorner, type Corner } from './corner';
 import { GEOM, type Geom } from './defs';
 import { FEEL, sheetOf, type Feel } from './feel';
+import { FLAT, has, HOT, OVER } from './talents';
 import { PART, PART_COUNT, makeRig, partsOf } from './damage';
 
 export interface SimEnv { physics: IPhysics; events: IEvents; rng: IRng; time: ITime; /** The profile of the mode being played (feel.ts). */ feel: Feel }
@@ -53,11 +55,13 @@ export class Car implements Vehicle {
   /** Seconds left of the burning shot, and how long it was. */ shotT = 0; shotLen = 1; boostHeld = false;
   /** Slipstream turbo (only with shots): 0..1 charging, then seconds the free burst stays ready. */ slip = 0; slipReady = 0; /** Shots fired and free bursts used in this run. */ shotsFired = 0; slipsUsed = 0;
   invI = v3();                       // inverse inertia per kg about right, up, fwd
+  /** 0 = whole, 1 = flattened by a monster truck. */ flat = 0; flatNow = 0; /** Seconds of nitro that cost nothing (HOT START). */ freeShot = 0;
+  /** What this car's talent has done, for its goals: cars flattened, sent over the nose, items taken off rivals, dropped items picked up. */ readonly did = { flat: 0, nose: 0, loot: 0, treat: 0 }; /** Seconds in which the inner edges of its tyres look for a car to stand on (UPSTAIRS). */ ride = 0;
   scaleNow = 0; scaleSeen = 1; massNow = 0; bounceNow = 1; gravNow = 1; fricNow = -1; ccdNow = false;
   mountY = 1; droop = 0.127; travel = 0.34;
   plane = new Float32Array(16); surf = new Array<SurfaceKind>(4).fill('asphalt'); hit = new Uint8Array(4); comp = new Float32Array(4);
   gn: V3 = { x: 0, y: 1, z: 0 }; surfGrip = 1; surfDrag = 0;
-  clock = 0; steerS = 0; pivotT = 0; /** Steering help 0 or 1, and the heading of the road here (NaN = none). Set by vehicles.ts for the player. */ help = 0; roadH = NaN; easeT = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
+  clock = 0; steerS = 0; pivotT = 0; /** Steering help 0 or 1, and the heading of the road here (NaN = none). Set by vehicles.ts for the player. */ help = 0; roadH = NaN; easeT = 0; /** See corner.ts. */ readonly corner: Corner = noCorner(); yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
   driftDir = 0; driftMax = 0; driftSum = 0; driftHold = 0; recover = 0; kickT = 0; kickA = 0; spinTurn = false; driftHeld = false; brakeT = 0;
   airY = 0; airMinV = 0; airSpin = 0; jumped = false; landT = 0; wasGrounded = 4;
   wallT = 0; wallN = v3(); wallSide = 0; touching = 0; scrapeT = 0; worldHitT = 0;
@@ -72,9 +76,9 @@ export class Car implements Vehicle {
 
 // ------------------------------------------------------------------ body, collider, mods
 const pts: number[] = [];
-function hull(d: VehicleDef, g: Geom, s: number): Float32Array {
+function hull(d: VehicleDef, g: Geom, s: number, low = 1): Float32Array {
   const { x: hx, y: hy, z: hz } = d.half, y0 = g.clear, H = 2 * hy, yb = y0 + H * g.belt, yt = y0 + H, nw = hx * g.noseW, B = yb - y0; pts.length = 0;
-  const p = (x: number, y: number, z: number) => pts.push(x * s, y * s, z * s, -x * s, y * s, z * s);
+  const p = (x: number, y: number, z: number) => pts.push(x * s, y * s * low, z * s, -x * s, y * s * low, z * s);
   p(0.88 * hx, y0, -0.70 * hz); p(0.88 * hx, y0, 0.72 * hz);                                                 // floor, short of the ends so ramps do not catch
   p(0.94 * nw, y0 + B * g.nose, -hz); p(0.94 * nw, y0 + B * (g.nose < 0.08 ? 0.38 : 0.86), -0.985 * hz);         // nose
   p(0.94 * nw, y0 + B * 0.35, hz); p(0.94 * nw, y0 + B * 0.95, 0.99 * hz);                                      // tail
@@ -87,14 +91,14 @@ const ID: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 
 function applyBody(v: Car): void {
   const s = v.mods.scale, { x: hx, y: hy, z: hz } = v.def.half, m = v.h.mass * v.mods.mass, b = v.body;
-  if (s !== v.scaleNow) {
-    const pts = hull(v.def, v.geom, s), desc = RAPIER.ColliderDesc.convexHull(pts);
+  if (s !== v.scaleNow || v.flat !== v.flatNow) {
+    const pts = hull(v.def, v.geom, s, 1 - FLAT.squash * v.flat), desc = RAPIER.ColliderDesc.convexHull(pts);
     v.collider.setShape(desc ? desc.shape : new RAPIER.Cuboid(hx * s, hy * s, hz * s));
   }
   const k = 1 / 3 * s * s, Ix = (hz * hz + hy * hy) * k * 0.9, Iy = (hz * hz + hx * hx) * k * 0.9, Iz = (hx * hx + hy * hy) * k * 1.25;
   v.invI.x = 1 / Ix; v.invI.y = 1 / Iy; v.invI.z = 1 / Iz;
   b.setAdditionalMassProperties(m, { x: 0, y: v.h.comY * s, z: 0 }, { x: Ix * m, y: Iy * m, z: Iz * m }, ID, true); b.recomputeMassPropertiesFromColliders();   // now, not at the next step: a fresh car can be kicked at once
-  v.scaleNow = s; v.massNow = v.mods.mass;
+  v.scaleNow = s; v.massNow = v.mods.mass; v.flatNow = v.flat;
   v.droop = Math.min(GRAVITY / v.h.suspStiff, v.h.suspRest * 0.7) * s;
   v.travel = Math.min(v.h.suspRest * s, v.droop + v.geom.clear * 0.85 * s);
   v.mountY = (v.def.wheelRadius + 0.55) * s;
@@ -115,6 +119,7 @@ export function setupCar(v: Car, def: VehicleDef, e: SimEnv): void {
     v.collider = w.createCollider(shape, v.body);
     e.physics.tag(v.collider, { kind: 'vehicle', vehicle: v });
   }
+  v.collider.setCollisionGroups(e.physics.groups(Layer.VEHICLE, Layer.ALL)); v.flat = v.rig.flat = 0;   // cars are pooled: whoever had this body may have been flat, or a ghost
   v.scaleNow = 0; applyBody(v); v.scaleSeen = v.mods.scale;
 }
 
@@ -122,7 +127,7 @@ export function setupCar(v: Car, def: VehicleDef, e: SimEnv): void {
 function syncBody(v: Car): void {
   const m = v.mods;
   if (m.scale !== v.scaleNow && (Math.abs(m.scale - v.scaleNow) > 0.03 || m.scale === v.scaleSeen)) applyBody(v);
-  else if (m.mass !== v.massNow) applyBody(v);
+  else if (m.mass !== v.massNow || v.flat !== v.flatNow) applyBody(v);
   v.scaleSeen = m.scale;
   const F = v.feel, live = v.driven, bo = live ? m.bounce : m.bounce * F.bounce, gr = m.gravity * (!live ? F.gravity : v.hero && v.grounded === 0 ? F.float : 1);
   if (bo !== v.bounceNow) { v.bounceNow = bo; v.collider.setRestitution(clamp(0.12 * bo + (bo > 1 ? 0.25 * (bo - 1) : 0), 0, 1.4)); }
@@ -136,6 +141,7 @@ function syncBody(v: Car): void {
 // ------------------------------------------------------------------ before the physics step
 const LV = v3(), AV = v3(), O = v3(), D = v3();
 const GF = [0, 0.4, 0.85, 1, 1];
+/** Where a monster tyre is felt for: inner edge and middle, as a share of the way out. */ const TYRE = [0.62, 1] as const;
 
 /** Add an angular velocity change given as a torque impulse per kg (world vector), through the car's inertia. */
 function spinBy(v: Car, tx: number, ty: number, tz: number): void {
@@ -156,6 +162,7 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
   if (v.stun > 0) v.stun = Math.max(0, v.stun - dt);
   if (v.wallT > 0) v.wallT -= dt;
   if (v.landT > 0) v.landT -= dt;
+  if (v.ride > 0) v.ride -= dt;
   syncBody(v);
   b.linvel(LV); b.angvel(AV);
 
@@ -165,6 +172,7 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
   // ---- springs: four rays
   const K = h.suspStiff / s, C = h.suspDamp / Math.sqrt(s), droop = v.droop, travel = v.travel, my = v.mountY, hx = v.def.track / 2 * s, reach = 0.45 * s;
   const cheap = v.kind === 'traffic' && v.steps > 8 && ((v.steps + v.id) & 3) !== 0 && (v.driven ? v.stun <= 0 : v.speed < 6);
+  const goat = has(v, 'goat');
   const lean = v.driven ? 0.35 : 0.72;                                          // tipped-over wrecks lie on their bodywork, not on their springs
   let n4 = 0, nx = 0, ny = 0, nz = 0, slam = 0, grip = 0, drag = 0;
   D.x = -u.x; D.y = -u.y; D.z = -u.z;
@@ -184,6 +192,11 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
           t = hit.dist; v.hit[i] = 1; pl[q] = n.x; pl[q + 1] = n.y; pl[q + 2] = n.z; pl[q + 3] = hit.point.x * n.x + hit.point.y * n.y + hit.point.z * n.z;
           const ref = hit.ref; v.surf[i] = ref && ref.kind === 'world' ? ref.surface : ref ? 'metal' : 'asphalt';
         }
+      }
+      if (v.ride > 0) for (const k of TYRE) {                                  // a monster tyre is half a metre wide: its inner edge finds the roof that its middle drives past
+        const w = lx * (k - 1); O.x += r.x * w; O.y += r.y * w; O.z += r.z * w; const h2 = e.physics.ray(O, D, my + droop + reach, OVER, b); O.x -= r.x * w; O.y -= r.y * w; O.z -= r.z * w;
+        if (!h2 || (t >= 0 && h2.dist >= t)) continue; t = Math.min(t < 0 ? 99 : t, Math.max(h2.dist, my + droop - travel * 0.72)); v.hit[i] = 1; v.surf[i] = 'metal'; v.ride = Math.max(v.ride, 0.3);
+        pl[q] = u.x; pl[q + 1] = u.y; pl[q + 2] = u.z; pl[q + 3] = 0;           // straight up, and never on the bump stop: it rolls over them, it is not thrown over them
       }
     }
     const yc = t < 0 ? -9 : my - t;
@@ -206,7 +219,7 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
       if (-vn > slam) slam = -vn;
       LV.x += ax * j; LV.y += ay * j; LV.z += az * j; spinBy(v, cx * j, cy * j, cz * j);
       n4++; nx += ax; ny += ay; nz += az; show = Math.min(yc, travel - droop);
-      const sf = SURF[v.surf[i]]; grip += sf[0]; drag += sf[1];
+      const sf = SURF[v.surf[i]], home = goat && (v.surf[i] === 'dirt' || v.surf[i] === 'sand'); grip += home ? 1 : sf[0]; drag += home ? 0 : sf[1];
     } else if (x > -reach && v.wasGrounded > 0 && v.driven && v.speed > 8 && !v.jumped) {
       // Just off the ground over a small crest: a gentle pull keeps the wheels down. Real jumps leave this range at once.
       const j = 8 * v.feel.downforce * dt * 0.25; LV.x -= pl[q] * j; LV.y -= pl[q + 1] * j; LV.z -= pl[q + 2] * j;
@@ -265,6 +278,9 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   let st = clamp(inp.steer, -1, 1); st = clamp(st + v.pull * hurt * 0.1, -1, 1);
   v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 13 : 8.5) * dt); st = v.steerS;
 
+  // ---- corner help: how much of the corner is left, seen from the way the car is moving
+  const C = v.corner, taken = C.on && vF > 6 && v.stun <= 0.1, path = taken || C.settle > 0 ? Math.atan2(-LV.x, -LV.z) : 0, left = taken ? wrapPi(C.h - path) * C.side : 0, round = taken && left > 0.07 && C.caught === 0, lim = cornerSpeed(C.r) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)) /* a bus goes round as well, only slower */; if (taken && !round) C.caught++;
+
   // ---- engine and brakes
   const pow = v.up_engine * engine(v), top = (h.topSpeed + v.draft * 5) * pow * (1 - 0.12 * F.limp * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * pow * (1 - 0.06 * F.limp * hurt), cap = boosting ? topB : top;
   if (!inp.drift) v.driftHeld = false; else if (v.drifting || v.spinTurn) v.driftHeld = true;
@@ -296,12 +312,13 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     // With help the path keeps up with the nose, and letting go sends the car where it points.
     const caught = town > 0 && s < 0.12 && s > -0.4 && beta > 0; if (town > 0) want = Math.min(want, 0.98 + F.tail - 0.34 * town);
     const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / (0.42 - 0.12 * town) * F.snap, -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf * (1 + 0.55 * town);
-    const turnV = ac / Math.max(9, sp) + (caught ? 3.4 * town : 0);              // how fast the path bends
-    const rate = caught ? 0.25 : clamp(turnV + (want - beta) * 5 * F.snap, -2.6 * F.snap, 3.3 * F.snap);
+    const down = caught && C.settle > 0;                                         // let go after a corner: straighten out along the new street
+    const turnV = round ? clamp(sp / C.r, 0.4, 2.7) * Math.min(1, 0.3 + left * 3) : taken ? clamp(left * 7, -2, 2) : down ? clamp(wrapPi(C.h - path) * dir * -7, -3, 3) : ac / Math.max(9, sp) + (caught ? 3.4 * town : 0); // how fast the path bends
+    const rate = down ? clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * dir * -7, -3.6, 3.6) : caught ? 0.25 : clamp(turnV + (want - beta) * 5 * F.snap, -2.6 * F.snap, 3.3 * F.snap);
     w += (-dir * rate - w) * Math.min(1, 9 * dt * wf);
     // Speed: tyres scrub, the engine makes most of it back.
     const eng = boosting ? h.boostAccel * 0.6 : inp.throttle * h.accel * 0.42, scrub = (1.4 + sp * 0.08) * F.scrub * clamp(beta / 0.6, 0.25, 1.3) + brakeIn * (v.driftTime > 0.3 ? 11 : 2) + v.surfDrag;
-    let as = eng * (sp < cap ? 1 : 0.2) - scrub + Math.max(0, sp - cap) * -0.3 + (inp.throttle < 0.05 && !boosting ? -3 : 0); if (v.kickT > 0) as += v.kickA;
+    let as = eng * (sp < cap ? 1 : 0.2) - scrub + Math.max(0, sp - cap) * -0.3 + (inp.throttle < 0.05 && !boosting ? -3 : 0); if (v.kickT > 0) as += v.kickA; if (round && sp > lim * 1.1) as = Math.min(as, -Math.min(22, (sp - lim * 1.1) * 5));
     const sp1 = Math.max(0, sp + as * dt * wf), b1 = beta - turnV * dt;
     vF = sp1 * Math.cos(b1); vL = -dir * sp1 * Math.sin(b1); aL = dir * ac * 0.8; a = as; extra = -gf * 0.8;
     v.driftAngle = dir * beta; v.driftMax = Math.max(v.driftMax, beta); v.driftSum += beta * dt;
@@ -316,12 +333,13 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     if (inp.brake > 0.1 && av > 12) want *= 0.8;
     // Hands off the wheel: the car lines up with the street it is on. Any steering switches this off at once.
     v.easeT = Math.abs(inp.steer) < 0.1 ? v.easeT + dt : 0;
-    if (v.help > 0 && v.easeT > 0.06 && vF > 9 && n4 >= 3 && v.stun <= 0 && v.roadH === v.roadH) { let d = v.roadH - Math.atan2(-fx, -fz); d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); if (Math.abs(d) < 0.62) want += clamp(d * 2.6, -0.75, 0.75) * Math.min(1, v.easeT * 5) * v.help; }
+    if (v.help > 0 && v.easeT > 0.06 && vF > 9 && n4 >= 3 && v.stun <= 0 && v.roadH === v.roadH) { let d = v.roadH - Math.atan2(-fx, -fz); d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); if (Math.abs(d) < (C.settle > 0 ? 0.95 : 0.62)) want += clamp(d * 2.6, -0.75, 0.75) * Math.min(1, v.easeT * 5) * v.help; }
+    if (round) { want = C.side * clamp(av / C.r, 0.3, 2.6) * Math.min(1, 0.3 + left * 3); if (vF > lim) a = Math.min(a, -Math.min(32, (vF - lim) * 7)); } else if (taken) want = clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6);
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
-    w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
+    w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : taken ? 14 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
     // Sideways slip is eaten by the tyres up to the grip limit. Most of the speed it costs is given back: forgiving.
     const rec = v.recover > 0 ? 1.9 : 1; if (v.recover > 0) v.recover -= dt;
-    const cut = Math.min(Math.abs(vL), (handbrake ? 9 : grip * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
+    const cut = Math.min(Math.abs(vL), (handbrake ? 9 : Math.max(grip, round ? Math.min(50, (av * av) / C.r * 1.2) * v.surfGrip : taken ? 34 * v.surfGrip : 0) * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
     if (vF > 4) { const keep = Math.sqrt(vF * vF + vL * vL), lost = sp - keep; if (lost > 0) vF += lost * (v.recover > 0 || v.landT > 0 ? 0.92 : 0.6); }
     if (handbrake) a = v.pivotT > 0 ? -vF * 3 : -5.5; else if (a > 0 && !boosting) a -= Math.abs(st) * 1.6 * Math.min(1, sp / top);
     const vF1 = vF + a * dt * wf; vF = brakeIn > 0.1 && !reverse && vF * vF1 <= 0 ? 0 : vF1;
@@ -458,10 +476,11 @@ function shots(v: Car, dt: number): boolean {
 }
 /** Seconds of boost in a full bar (boost = 1). */
 export const BOOST_SECONDS = 3.4;
+/** How fast the bar empties. */ export const burn = (v: Car): number => (has(v, 'hotstart') ? HOT.burn : 1);
 function boostMeter(v: Car, e: SimEnv, dt: number): void {
   if (!v.hero) return;
   const want = v.shotMode ? shots(v, dt) : v.input.boost && v.driven && v.boost > (v.boosting ? 0 : 0.05) && v.stun < 0.3;
-  if (want && !v.shotMode) v.boost = Math.max(0, v.boost - dt / (BOOST_SECONDS * v.up_nitro));
+  if (want && !v.shotMode) v.boost = Math.max(0, v.boost - (dt * burn(v)) / (BOOST_SECONDS * v.up_nitro));
   if (want !== v.boosting) { v.boosting = want; e.events.emit(want ? 'boostStart' : 'boostEnd', { v }); }
 }
 

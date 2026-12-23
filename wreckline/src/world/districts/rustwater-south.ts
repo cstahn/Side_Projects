@@ -10,7 +10,7 @@ import { line, put } from './furniture';
 import type { Kit } from './kit';
 import { Look, Neon, Pics, Screen, Tube } from './looks';
 import { BRIDGE, DOCK, rampY, SEA, Y } from './rustwater-layout';
-import { FLOODLIGHT, quayEdge, RW } from './rustwater-ground';
+import { bank, BUND, FLOODLIGHT, quayEdge, RW } from './rustwater-ground';
 import { container, mast, shed, shipLine } from './rustwater-port';
 import { words } from './rustwater-text';
 
@@ -96,8 +96,8 @@ export function depot(b: WorldBuilder, kit: Kit): void {
   b.chunkAt(-676, 468); for (const x of [-685.5, -667]) for (const z of [455.6, 475.6]) b.box(x, Y, z, 0.7, 5.6, 0.7, white, { solid: 'wall', bevel: 0.08 }); b.box(-676.2, Y + 5.6, 465.8, 25, 1.2, 22, red, { bottom: true, bevel: 0.15 }); b.quad({ x: -687, y: Y + 5.58, z: 456 }, { x: -665.5, y: Y + 5.58, z: 456 }, { x: -665.5, y: Y + 5.58, z: 475.6 }, { x: -687, y: Y + 5.58, z: 475.6 }, mat(0xe8f4ff, { kind: 7, glow: 0.07 })); for (const x of [-684, -676, -668]) for (const z of [460, 471]) { b.box(x, Y + 5.46, z, 3, 0.14, 1.2, RW.flood, { bottom: true }); b.lamp({ x, y: Y + 5, z, color: 0xe8f4ff, intensity: 0.85, radius: 11, halo: 0 }); }
   b.beam(-688.9, Y + 6.2, 454.6, -663.5, Y + 6.2, 454.6, 0.2, Tube.green); b.beam(-688.9, Y + 6.2, 454.6, -688.9, Y + 6.2, 477, 0.2, Tube.green); words(b, 'FLASHPOINT FUELS', -676.2, Y + 7.5, 455, 0, 1.6, Tube.red, { frame: true });
   for (const x of [-682, -676, -670]) for (const z of [458.8, 472.4]) T('gas_pump', x, z, Math.PI / 2); for (const [t, x, z, h] of [['vending_machine', -665, 477, Math.PI], ['bin', -688, 478, 0], ['tyre_stack', -688, 456, 0], ['cone', -690, 452, 0], ['cone', -688, 452, 0]] as const) T(t, x, z, h);
-  // tank farm: a low wall, pipes on racks, valves, stairs, barrels exactly where barrels should not be
-  b.at(-622.5, 0, 524, 0, () => { for (const [x, z, w, d] of [[0, -23.5, 47, 0.5], [0, 23.5, 47, 0.5], [23.5, 0, 0.5, 47]] as const) { b.box(x, Y, z, w, 0.9, d, RW.quay, { aoBase: 0.6, solid: 'wall' }); b.det(() => b.box(x, Y + 0.9, z, w, 0.1, d + 0.1, Look.hazard)); } });
+  // tank farm: a low bank all round, pipes on racks, valves, stairs, barrels exactly where barrels should not be
+  b.at(-622.5, 0, 524, 0, () => { for (const [x, z, w, d] of [[0, -23.5, 47, 0.5], [0, 23.5, 47, 0.5], [23.5, 0, 0.5, 47]] as const) b.at(x, Y, z, w > d ? Math.PI / 2 : 0, () => bank(b, 0, Math.max(w, d), BUND, RW.quay, 0)); });
   for (const [z, y] of [[492, 5.6], [493.4, 5.6], [494.8, 5.6]] as const) b.beam(-662, y, z, -566, y, z, 0.5, z === 493.4 ? red : white); for (let x = -660; x <= -566; x += 15.6) { b.chunkAt(x, 493); for (const z of [490.6, 496.2]) b.beam(x, Y, z, x, 6.4, z, 0.3, Look.metal); b.beam(x, 5.2, 490.6, x, 5.2, 496.2, 0.3, Look.metal); b.at(x, 0, 493.4, 0, () => { b.solid(0, 3.5, -2.8, 0.25, 2.8, 0.25, 'wall'); b.solid(0, 3.5, 2.8, 0.25, 2.8, 0.25, 'wall'); }); }
   for (const t of TANKS) { b.beam(t.x, 5.6, 494.8, t.x, 5.6, t.z - t.r + 0.4, 0.4, white); b.beam(t.x, 5.6, t.z - t.r + 0.4, t.x, Y + 1, t.z - t.r + 0.4, 0.4, white); b.det(() => { b.cyl(t.x, 5.2, 499, 0.5, 0.14, red, { seg: 8 }); }); b.lamp({ x: t.x, y: 5, z: t.z - t.r - 3, color: 0xffd8a0, intensity: 1.3, radius: 17, halo: 1.4 }); b.lamp({ x: t.x - t.r - 4, y: 6, z: t.z + 3, color: FLOODLIGHT, intensity: 1.1, radius: 15, halo: 0 }); }
   for (const [x, z] of [[-657, 500], [-655.8, 500.5], [-650, 508], [-648.8, 508.4], [-650, 530], [-648.7, 530.3], [-622.5, 524], [-621.2, 524.2], [-622, 525.4], [-598, 524], [-597, 525], [-658, 487], [-645, 492]]) T('barrel', x, z); T('generator', -644, 522, 1.57); T('generator', -600, 502, 0); T('generator', -662, 512, 0.4); T('pipe_stack', -648, 548, 0); T('pipe_stack', -645, 548, 0); T('pipe_stack', -590, 556, 1.57);

@@ -29,7 +29,7 @@ export const ringData: DistrictData = {
       { label: 'SECOND TANKER', note: 'they come in pairs', at: { ...at(R, 268, -7.2), y: 6 }, kind: 'explosive', ref: 'tanker' },
       { label: 'ONCOMING: 4 LANES', note: 'the gap is on purpose', at: { ...at(R, 240, -8), y: 4 }, kind: 'pods' },
     ],
-    plan: [{ text: 'Take the hard shoulder ramp', kind: 'jump', at: at(R, 212, 17), radius: 45, bonus: 400000 }, { text: 'Land on the tanker', kind: 'hit', ref: 'tanker', bonus: 750000 }, { text: 'Steer through the gap', kind: 'steer', at: at(R, F, -8), radius: 11, bonus: 1000000 }],
+    plan: [{ text: 'Take the hard shoulder ramp', kind: 'jump', at: at(R, 212, 17), radius: 45, bonus: 400000, name: 'the ramp', mark: { ...at(R, 188, 19.1), y: 4 } }, { text: 'Land on the tanker', kind: 'hit', ref: 'tanker', bonus: 750000, name: 'the tanker' }, { text: 'Roll into the oncoming lanes', kind: 'steer', at: at(R, F, -8), radius: 11, bonus: 1000000, name: 'the oncoming lanes', mark: { ...at(R, F, -8), y: 4 } }],
     shots: [
       { from: cam(R, 330, 26, 34), to: cam(R, 300, 18, 24), look: cam(R, F, 0, 1), seconds: 1.7 },
       { from: cam(R, 306, 14, 5.5), to: cam(R, 284, 16, 3.2), look: cam(R, 268, 9, 2.5), seconds: 1.5 },
@@ -42,7 +42,7 @@ export const ringData: DistrictData = {
       { ...dir(R, 268, -7.2, B), def: 'tanker' }, { ...dir(R, 262, -11.4, B), def: 'boxtruck' }, { ...dir(R, 254, -3, B), def: 'hatch', count: 1 },
     ],
     pickups: [{ kind: 'cash', at: at(R, 110, 12.6) }, { kind: 'x2', at: { ...at(R, 208, 17.8), up: 5.2 } }, { kind: 'traffic', at: at(R, 140, 7.2) }, { kind: 'boom', at: at(R, 244, -5) }, { kind: 'cash', at: at(R, 160, 18.6) }],
-    feed: 1.5, heavies: 0.22, medals: [30_000_000, 70_000_000, 145_000_000], hour: 17.1, weather: 'clear', level: 1,
+    feed: 1.5, heavies: 0.22, medals: [10_000_000, 55_000_000, 135_000_000], hour: 17.1, weather: 'clear', level: 1,
   }],
   races: [
     { id: 'wreckline-lap', name: 'Once Round the Clock', blurb: 'The whole Wreckline, flat out. The tunnel echoes. So do mistakes.', type: 'circuit', district: 'city', laps: 2, start: dir(R, 128, 7),

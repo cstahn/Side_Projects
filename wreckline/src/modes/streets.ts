@@ -4,7 +4,7 @@
  */
 import { Layer, type Game } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
-import { headingOf } from '../core/math';
+import { headingOf, wrapPi } from '../core/math';
 import type { Goal, Nav, Spot as OnRoad, Taste } from '../rivals/nav';
 import type { Spot } from './modes';
 
@@ -13,17 +13,40 @@ const TASTE: Taste = { cut: () => 1.4 }, P: V3 = { x: 0, y: 0, z: 0 };
  * Puts `out` on a road near the car from where the goal is reached soonest without turning round first. A road that begins by leading away from
  * the goal has to be a good deal quicker to win: after a reset nobody wants to look at the wrong end of the street. False when there is no road.
  */
-export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /** Look for a road here instead of where the car is now. */ at: V3 = v.pos, /** At least so many metres must still be left: a reset is no lift. */ least = 0): boolean {
-  let near = nav.around(at, 45); if (!near.length) near = nav.around(at, 110); if (!near.length) { const s = nav.snap(at, undefined, 300, true); if (!s) return false; near = [s]; const b = nav.edges[s.edge]; if (b.back >= 0) near.push({ edge: b.back, s: b.len - s.s, side: 0, dist: s.dist }); }
+export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /** Look for a road here instead of where the car is now. */ at: V3 = v.pos, /** At least so many metres must still be left: a reset is no lift. */ least = 0, /** And where it goes from there: nobody should reach the goal from the side that leads the long way round afterwards. */ after?: Goal): boolean {
+  let near = nav.around(at, 45); /* real roads only, not the track along the water */ if (!near.some((q) => q.dist < 20)) { const l = nav.around(at, 75); if (l.length) near = l; } /* well beside the road: the other half of a divided one is as good */ if (!near.length) near = nav.around(at, 110); if (!near.length) { const s = nav.snap(at, undefined, 300, true); if (!s) return false; near = [s]; const b = nav.edges[s.edge]; if (b.back >= 0) near.push({ edge: b.back, s: b.len - s.s, side: 0, dist: s.dist }); }
   const gx = goal.x - at.x, gz = goal.z - at.z, gl = Math.hypot(gx, gz) || 1; let best: OnRoad | null = null, bc = Infinity;
   for (let s of near) {
     const r = nav.find(s, goal, TASTE, Infinity); if (!r) continue; let back = 0; if (r.len < least) { const to = Math.max(4, s.s - (least - r.len)); back = Math.max(0, least - r.len - (s.s - to)); s = { ...s, s: to }; } /* back along the road until nothing is won */
-    const h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + s.dist * 0.12 + back * 0.4 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
+    const on = after && nav.find({ edge: r.edges[r.edges.length - 1], s: r.s1, side: 0, dist: 0 }, after, TASTE, Infinity), h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + (on ? on.time : 0) + s.dist * 0.12 + back * 0.4 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
   }
-  if (!best) return false; const e = nav.edges[best.edge], where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5)), h = nav.headingAt(e, where); nav.pointAt(e, where, P);
-  // the emptiest part of the road
-  let side = 0, room = -1; const half = Math.min(6, Math.max(0, e.half - 2.4)); for (const k of [Math.min(3, half), 0, -half * 0.6, half]) { const x = P.x + Math.cos(h) * k, z = P.z - Math.sin(h) * k; let d = 40; for (const q of g.vehicles.list) if (q !== v) d = Math.min(d, Math.hypot(q.pos.x - x, q.pos.z - z)); if (d > room + 1) { room = d; side = k; } if (d > 9) break; }
-  out.pos.x = P.x + Math.cos(h) * side; out.pos.z = P.z - Math.sin(h) * side; const y = g.world.groundY(out.pos.x, out.pos.z); out.pos.y = (Number.isFinite(y) && Math.abs(y - P.y) < 3 ? y : P.y) + 0.05; out.heading = h; return true;
+  if (!best) return false; let e = nav.edges[best.edge]; let where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5));
+  // the way turns off at the end of this road: then well before that corner, nobody is carried round it
+  const r = nav.find(best, goal, TASTE, Infinity), n = r && r.edges.length > 1 ? nav.edges[r.edges[1]] : null; if (n && Math.abs(wrapPi(n.h0 - e.h1)) > 0.6) {
+    let end = e.len - nav.nodes[e.b].trim - BEFORE; for (let k = 0; k < 3 && end < 4; k++) { const a: number = e.a, h0 = e.h0, id = e.back, p = nav.edges.find((q) => q.b === a && !q.cut && q.id !== id && nav.open(q.id) && Math.abs(wrapPi(q.h1 - h0)) < 0.4); if (!p) break; e = p; end += p.len; where = Math.min(end, p.len - 5); } // a short piece between two junctions: further back on the road that leads into it
+    where = Math.max(4, Math.min(where, end)); }
+  const h = nav.headingAt(e, where); nav.pointAt(e, where, P); settle(g, v, P, h, e.half, out); return true;
+}
+const Q: V3 = { x: 0, y: 0, z: 0 };
+/**
+ * The road a car can drive to from where it stands: the nearest one, unless that one lies above or below it behind a wall (the promenade seen from the
+ * beach, a street under a bridge). Then the nearest one with nothing in between and no cliff, or at least the one closest in height.
+ */
+export function footing(g: Game, nav: Nav, v: Vehicle, h: number, reach = 160): OnRoad | null {
+  const s = nav.snap(v.pos, h, reach); if (!s) return null; const e = nav.edges[s.edge]; if (Math.abs(nav.pointAt(e, s.s, Q).y - v.pos.y) < 1.8 || v.airTime > 0.1) return s; let best: OnRoad | null = null, bc = Infinity, low: OnRoad | null = null, lc = Infinity;
+  for (const q of nav.around(v.pos, reach, true)) {
+    const f = nav.edges[q.edge], p = nav.pointAt(f, q.s, Q), dy = p.y - v.pos.y, d = Math.hypot(p.x - v.pos.x, p.z - v.pos.z), turn = Math.abs(wrapPi(nav.headingAt(f, q.s) - h)) > 1.7 ? 12 : 0; if (Math.abs(dy) * 25 + d < lc) { lc = Math.abs(dy) * 25 + d; low = q; } const c = d + Math.abs(dy) * 5 + turn; if (c >= bc || Math.abs(dy) > 1.5 + d * 0.28) continue;
+    // along the ground from the lower of the two: a ramp is no wall, but a quay is, even when one can see over it
+    if (d > 3) { const up = dy > 0, a = up ? v.pos : p; E.x = a.x; E.y = a.y + 0.7; E.z = a.z; D.x = ((p.x - v.pos.x) / d) * (up ? 1 : -1); D.y = 0; D.z = ((p.z - v.pos.z) / d) * (up ? 1 : -1); const hit = g.physics.ray(E, D, d - 1.5, Layer.WORLD, v.body); if (hit && hit.normal.y < 0.7) continue; } bc = c; best = q;
+  }
+  return best ?? low ?? s;
+}
+/** Metres before a corner at which a car is put back. */
+export const BEFORE = 30;
+/** Puts `out` on the emptiest part of the road at that place, facing along it. */
+export function settle(g: Game, v: Vehicle, P: V3, h: number, wide: number, out: Spot): void {
+  let side = 0, room = -1; const half = Math.min(6, Math.max(0, wide - 2.4)); for (const k of [Math.min(3, half), 0, -half * 0.6, half]) { const x = P.x + Math.cos(h) * k, z = P.z - Math.sin(h) * k; let d = 40; for (const q of g.vehicles.list) if (q !== v) d = Math.min(d, Math.hypot(q.pos.x - x, q.pos.z - z)); if (d > room + 1) { room = d; side = k; } if (d > 9) break; }
+  out.pos.x = P.x + Math.cos(h) * side; out.pos.z = P.z - Math.sin(h) * side; const y = g.world.groundY(out.pos.x, out.pos.z); out.pos.y = (Number.isFinite(y) && Math.abs(y - P.y) < 3 ? y : P.y) + 0.05; out.heading = h;
 }
 /** Points about every 14 m along the best way from the car to the goal, for the maps. Undefined when there is none. */
 export function lineTo(nav: Nav, v: Vehicle, goal: Goal): V3[] | undefined {

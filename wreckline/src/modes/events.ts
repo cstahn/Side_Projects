@@ -47,18 +47,18 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'pile-mall', mode: 'pileup', name: 'Everything Must Go', district: 'glasshouse', level: 17, blurb: 'Closing-down sale. Very closing. Very down.', place: 'pileup_mall', traffic: 1, hour: 21, weather: 'clear', heavies: 0.2, goals: [90000, 260000, 600000] },
 
   // ---------------------------------------------------------------- Rustwater, the docks
-  { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'rustwater', level: 2, blurb: 'Three minutes. Seven cars. No road.', place: 'arena', traffic: 0, hour: 0, weather: 'clear', time: 180, rivals: ALL, goals: [800, 4000, 9000] },
+  { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'redrock', level: 2, blurb: 'Three minutes, seven cars, most points wins. The wrecked come back.', place: 'arena', traffic: 0, hour: 0, weather: 'clear', time: 180, rivals: ALL, goals: [800, 4000, 9000] },
   { id: 'race-rust', mode: 'race', name: 'Rust Hour', district: 'rustwater', level: 2, blurb: 'Cranes on the left, water on the right.', traffic: 0.5, hour: 1, weather: 'fog', rivals: ALL, jobs: true },
   { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.', place: 'pileup_rustwater', traffic: 0.8, hour: 3, weather: 'fog', heavies: 0.35, goals: [80000, 230000, 520000] },
-  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'rustwater', level: 8, blurb: 'Gold stripes join in.', place: 'arena', traffic: 0, hour: 15.5, weather: 'clear', time: 180, heavies: 1, rivals: ALL, goals: [1200, 5000, 10000] },
+  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.', place: 'arena', traffic: 0, hour: 15.5, weather: 'clear', time: 180, heavies: 1, rivals: ALL, goals: [1200, 5000, 10000] },
   { id: 'race-rust2', mode: 'race', name: 'Dock Block', district: 'rustwater', level: 13, blurb: 'The bridge may or may not be there.', traffic: 0.7, hour: 4, weather: 'rain', later: { at: 50, weather: 'storm' }, rivals: ALL, jobs: true },
-  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'rustwater', level: 24, blurb: 'Everyone who hates you, in one place.', place: 'arena', traffic: 0, hour: 0, weather: 'storm', time: 180, heavies: 1, rivals: ALL, goals: [2000, 6500, 13000] },
+  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Three minutes of storm, lorries and everyone who hates you. Most points wins.', place: 'arena', traffic: 0, hour: 0, weather: 'storm', time: 180, heavies: 1, rivals: ALL, goals: [2000, 6500, 13000] },
   { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.', place: 'pileup_fuel', traffic: 1.1, hour: 5, weather: 'cloudy', heavies: 0.4, goals: [140000, 380000, 850000] },
 
   // ---------------------------------------------------------------- Candy Coast, the boardwalk
   { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 4, blurb: 'Boardwalk sprint. Mind the ferris wheel.', traffic: 0.6, hour: 21.5, weather: 'clear', rivals: ALL, jobs: true },
   { id: 'pile-pier', mode: 'pileup', name: 'Boardwalk Tax', district: 'candy', level: 10, blurb: 'Stalls count as damages.', place: 'pileup_candy', traffic: 0.9, hour: 22, weather: 'clear', heavies: 0.15, goals: [80000, 220000, 500000] },
-  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'candy', level: 15, blurb: 'The Bowl, wet, with lightning.', place: 'arena', traffic: 0, hour: 1, weather: 'storm', time: 180, rivals: ALL, goals: [1500, 5500, 11000] },
+  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'redrock', level: 15, blurb: 'The Bowl, wet, with lightning. Most points wins.', place: 'arena', traffic: 0, hour: 1, weather: 'storm', time: 180, rivals: ALL, goals: [1500, 5500, 11000] },
   { id: 'race-candy2', mode: 'race', name: 'Pier Pressure', district: 'candy', level: 18, blurb: 'Fast, narrow, wooden.', traffic: 0.7, hour: 20.5, weather: 'cloudy', later: { at: 60, weather: 'storm' }, rivals: ALL, jobs: true },
 
   // ---------------------------------------------------------------- Redrock, the canyon
@@ -97,5 +97,6 @@ export function starText(e: EventDef): [string, string, string] {
   const n = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1000 ? `${Math.round(x / 100) / 10}K` : String(x)), g = e.goals ?? [0, 0, 0];
   if (e.mode === 'race') return ['FINISH', 'PODIUM', 'WIN IT'];
   if (e.mode === 'pileup') return [`$${n(g[0])} BILL`, `$${n(g[1])} BILL`, `$${n(g[2])} BILL`];
+  if (e.mode === 'arena') return [`${n(g[0])} POINTS OR TOP 4`, `${n(g[1])} POINTS OR WIN`, `${n(g[2])} POINTS OR WIN UNWRECKED`]; // the same rules as Arena.result()
   return [`${n(g[0])} POINTS`, `${n(g[1])} POINTS`, `${n(g[2])} POINTS`];
 }

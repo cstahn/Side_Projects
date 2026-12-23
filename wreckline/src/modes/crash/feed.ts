@@ -61,13 +61,13 @@ function onRunUp(w: Way, s: CrashSite): boolean {
 function dist(w: Way, x: number, z: number): number { let d = 1e9; for (let s = Math.max(0, w.mid - 60); s < Math.min(w.len, w.mid + 30); s += 2) { at(w, s, P); d = Math.min(d, Math.hypot(P.x - x, P.z - z)); } return d; }
 
 export class Feed {
-  ways: Way[] = []; readonly pods: Pod[] = []; /** Sent since the launch. */ sent = 0; /** Everything runs. */ open = false; /** Nothing broke for a moment: drivers get careless and find something to hit. */ hungry = false; on = false; density = 1; heavies = 0.1;
+  ways: Way[] = []; readonly pods: Pod[] = []; /** Sent since the launch. */ sent = 0; /** Everything runs. */ open = false; /** Nothing broke for a moment: drivers get careless and find something to hit. */ hungry = false; on = false; /** The player has not set off: everybody waits where they are, nobody new comes. */ hold = false; density = 1; heavies = 0.1;
   private t = 0; private turn = 0; private site: CrashSite | null = null; private src: unknown = null; private o = { ...P };
   constructor(private g: Game) {}
   load(site: CrashSite): void { if (this.site === site && this.src === this.g.world.lanes) return; this.site = site; this.src = this.g.world.lanes; this.ways = findWays(this.g.world, site); }
   /** Streets are already busy when the car starts rolling. */
   begin(site: CrashSite): void {
-    this.load(site); this.clear(); this.on = true; this.open = this.hungry = false; this.sent = 0; this.t = 0.4; this.turn = 0; this.density = site.feed; this.heavies = site.heavies;
+    this.load(site); this.clear(); this.on = true; this.open = this.hungry = this.hold = false; this.sent = 0; this.t = 0.4; this.turn = 0; this.density = site.feed; this.heavies = site.heavies;
     const gap = clamp(30 / Math.max(0.4, site.feed), 20, 44); for (const w of this.ways) if (w.early) for (let s = w.mid - 118 + this.g.rng.range(0, 14); s < w.mid + 30; s += gap * this.g.rng.range(0.8, 1.3)) this.spawn(w, s, 17);
   }
   /** The crash has happened: every lane, at once. */
@@ -102,12 +102,12 @@ export class Feed {
       // where on the way am I
       for (let k = 0; k < 3; k++) { at(p.w, p.s, this.o); const a = (v.pos.x - this.o.x) * this.o.dx + (v.pos.z - this.o.z) * this.o.dz; p.s += a; if (Math.abs(a) < 0.5) break; }
       if (p.s > p.w.len - 7) { if (this.far(v)) { V.despawn(v); this.pods.splice(i, 1); } else { v.input.throttle = 0; v.input.brake = 0.4; } continue; }
-      const left = p.w.mid - p.s; if (p.honk && left < 38 && left > 0) { p.honk = false; g.events.emit('honk', { v }); if (this.open && g.rng.chance(0.4)) p.to = g.rng.range(-3.4, 3.4); }
+      const left = p.w.mid - p.s; if (this.hold && left > 4) { v.input.throttle = v.input.steer = 0; v.input.brake = v.speed > 0.5 ? 1 : 0; continue; } if (p.honk && left < 38 && left > 0) { p.honk = false; g.events.emit('honk', { v }); if (this.open && g.rng.chance(0.4)) p.to = g.rng.range(-3.4, 3.4); }
       let quick = 3; if (this.open && (this.hungry || p.special)) { quick = 9; if ((p.aim -= dt) <= 0) { p.aim = 0.3; const to = this.prey(v); if (to !== null) p.to = to; } }
       p.off += clamp(p.to - p.off, -quick * dt, quick * dt); at(p.w, Math.min(p.w.len, p.s + 6 + v.speed * 0.5), this.o); const tx = this.o.x - this.o.dz * p.off, tz = this.o.z + this.o.dx * p.off, e = wrapPi(headingOf(tx - v.pos.x, tz - v.pos.z) - headingOf(v.fwd.x, v.fwd.z));
       const I = v.input, slow = Math.abs(e) > 0.35 ? 11 : p.want; I.steer = clamp(-e * 2.2, -1, 1); I.throttle = v.speed < slow ? 1 : 0; I.brake = v.speed > slow + 6 ? 0.5 : 0;
     }
-    if (!this.on || (this.t -= dt) > 0) return;
+    if (!this.on || this.hold || (this.t -= dt) > 0) return;
     const base = (this.open ? 0.6 : 0.85) / Math.max(0.3, this.density); this.t = base * g.rng.range(0.6, 1.25); if (V.list.length >= RUN.cars) this.trim(); const n = this.ways.length; if (!n) return;
     for (let k = 0; k < n; k++) { const w = this.ways[(this.turn = (this.turn + 1 + (g.rng.chance(0.4) ? 1 : 0)) % n)]; if (!this.open && !w.early) continue; let back = Math.min(w.mid - 6, this.open ? 80 : 118); if (back < 26) continue; if (this.open && this.shown(w, back)) back = Math.min(w.mid - 6, 108); if (this.spawn(w, w.mid - back, this.open ? 25 : 17)) break; }
   }

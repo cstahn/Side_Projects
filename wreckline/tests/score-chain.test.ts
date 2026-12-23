@@ -88,6 +88,17 @@ describe('bank, fumble', () => {
     f.score.bank(); expect(f.score.total).toBe(800); expect(f.score.chain).toMatchObject({ active: false, pot: 0, mult: 1, actions: 0 }); expect(f.me.boost - b).toBeCloseTo(BOOST.bank + BOOST.bankPerMult * 2, 5);
     f.score.bank(); expect(f.score.total).toBe(800); expect(f.of('chainBank').length).toBe(1);
   });
+  test('a bank in the last moment pays a quarter more, one too early does not, one too late loses half', () => {
+    const go = (wait: (t: number) => number) => { const f = fake(); f.step(); f.score.action('task', 'X', 1000, { mult: 3 }); const c = f.score.chain, m = c.mult; f.secs(wait(c.timer)); f.score.bank(); return { share: f.score.total / (1000 * m), nice: f.of('chainBank')[0]?.nice }; };
+    expect(go(() => 0.5)).toEqual({ share: 1, nice: undefined }); expect(go((t) => t - 0.6)).toEqual({ share: 1.25, nice: true }); expect(go((t) => t + 0.2).share).toBe(0.5);
+  });
+  test('after a good bank the next chain starts warm, for a few seconds', () => {
+    const go = (mult: number, pause: number) => { const f = fake(); f.step(); f.score.action('task', 'X', 100, { mult }); f.score.bank(); f.secs(pause); f.score.action('task', 'Y', 100); return f.score.chain.mult; };
+    const cold = go(0, 1); expect(go(6, 1)).toBeGreaterThan(cold + 0.8); expect(go(6, 6)).toBe(cold); expect(go(60, 1)).toBeLessThanOrEqual(cold + CHAIN.warmMax);
+  });
+  test('the pot says how much danger it is in', () => {
+    const f = fake(); f.step(); expect(f.score.chain.risk).toBe(0); f.score.action('task', 'X', 1000, { mult: 3 }); f.step(); expect(f.score.chain.risk).toBe(0); f.secs(f.score.chain.timer - 0.3); expect(f.score.chain.risk).toBeGreaterThan(0.7);
+  });
   test('the BANK button works', () => { const f = fake(); f.step(); f.smash(); f.pressed.add('bank'); f.step(); expect(f.score.total).toBe(20); });
   test('running out of time banks half and says so', () => {
     const f = fake(); f.step(); f.score.action('task', 'X', 1000); f.secs(4.9); expect(f.score.chain.active).toBe(true); f.secs(0.2);
@@ -142,7 +153,7 @@ describe('being wrecked', () => {
     const f = start(), r = f.add(car(2, 'rival', 'rivet')); f.crash(); f.secs(0.5); f.hit(r, 1);
     expect(f.score.chain).toMatchObject({ atRisk: false, active: true, last: 'PAYBACK' }); expect(f.score.chain.mult).toBe(2 + 1 + PAY.paybackMultBig); const pot = 2000 + 2000 * PAY.paybackTouch; expect(f.of('chainSaved')).toEqual([{ pot, mult: 5 }]);
     f.hit(r, 1); expect(f.score.run.paybacks).toBe(1); // one car, one payback
-    f.back(); expect(f.of('chainLost')).toEqual([]); expect(f.score.chain.active).toBe(true); f.secs(5); expect(f.score.chain.active).toBe(true); f.score.bank(); expect(f.score.total).toBe(pot * 5);
+    f.back(); expect(f.of('chainLost')).toEqual([]); expect(f.score.chain.active).toBe(true); f.secs(5); expect(f.score.chain.active).toBe(true); expect(f.score.chain.late).toBe(true); f.score.bank(); expect(f.score.total).toBe(pot * 5 * (1 + CHAIN.lateBonus)); // five seconds later it is the last moment of the clock
   });
   test('any car saves the chain, ordinary traffic too, but it pays only once', () => {
     const f = start(), h = f.add(car(100, 'traffic', 'tanker')); f.crash(); f.secs(0.5); f.hit(h, 1); expect(f.score.chain.atRisk).toBe(false);

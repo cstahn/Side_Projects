@@ -32,6 +32,7 @@ import { bendSigns } from './bends';
 import { decodeSteps, mapHashOf, roundColliders } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
 import { joinData, type DistrictData } from './districts/data';
+import { beyond, edgeLand, edgeOut } from './districts/edge';
 
 /** What each 160 m chunk draws depends on how far away its edge is: everything, then ever bigger shapes only (builder.ts, SIZE_AT).
  *  The shadow map and the blurred mirror picture in wet roads make do with less. */
@@ -54,7 +55,7 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   let t0 = performance.now(), ms = 0; const lap = () => { ms += performance.now() - t0; }, go = () => { t0 = performance.now(); };
   const b = new WorldBuilder(), graph = buildLaneGraph(joinGraphs(districts.map((d) => d.graph()))), skyway = buildLaneGraph(joinGraphs(districts.flatMap((d) => (d.skyways ? [d.skyways()] : [])))), terrain = new Terrain([graph]), steam: V3[] = [];
   for (const { area: a } of districts) { b.bounds.minX = Math.min(b.bounds.minX, a.minX); b.bounds.maxX = Math.max(b.bounds.maxX, a.maxX); b.bounds.minZ = Math.min(b.bounds.minZ, a.minZ); b.bounds.maxZ = Math.max(b.bounds.maxZ, a.maxZ); }
-  for (const d of districts) d.land?.(terrain); lap(); yield 0.05; go();
+  for (const d of districts) d.land?.(terrain); if (districts.some((d) => d.id === 'ring')) edgeLand(terrain); lap(); yield 0.05; go();
   for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain; b.graph = graph;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
   if (districts.length > 1) bendSigns(b, graph, skyway); /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
@@ -115,7 +116,16 @@ export class World implements IWorld {
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
   private tile(tx: number, tz: number): Tile { const k = (tx + 64) * 128 + tz + 64; let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = { minX: tx * FAR_TILE, minZ: tz * FAR_TILE, sil: null, near: true })); return t; }
-  fixedUpdate(dt: number): void { this.graph.tick(dt); this.horizon.fixedUpdate(dt); }
+  fixedUpdate(dt: number): void { this.graph.tick(dt); this.horizon.fixedUpdate(dt); this.fence(dt); }
+  /** Seconds until somebody who left the map is put back, 0 = nobody did. */ private lost = 0;
+  /** The cliffs at the end of the map keep cars in. Who gets over them all the same is told so, and stands on the nearest road a moment later, looking inward. */
+  private fence(dt: number): void {
+    const g = this.g, v = g.vehicles?.player; if (!v || !g.playing || v.wrecked) { this.lost = 0; return; } const p = v.pos;
+    if (!this.lost) { if (!beyond(p.x, p.z)) return; g.ui?.callout?.('END OF THE MAP', 'Even we stopped here.', 'cool'); this.lost = Math.max(Math.abs(p.x), Math.abs(p.z)) > 1105 ? 0.3 : 1.3; return; }
+    if ((this.lost -= dt) > 0) return; this.lost = 0; if (edgeOut(p.x, p.z) < 0) return;
+    if (g.modes?.view.mode !== 'roam') { const r = (g as unknown as { respawn?: { back(repair?: boolean): void } }).respawn; if (r) { r.back(false); return; } }
+    const r = this.graph.resetPoint(p, Math.atan2(p.x, p.z)); g.vehicles!.place(v, r.pos, r.heading, 12, false); g.camera?.cut?.(); if (g.gfx?.post) g.gfx.post.fade = 0.55;
+  }
   update(dt = 0): void {
     const view = this.g.gfx?.camera, cam = view?.position, fr = this.frustum; if (!view || !cam) return; view.updateMatrixWorld(); fr.setFromProjectionMatrix(this.pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
     if (this.rest.length) { const t = performance.now(); while (this.rest.length && performance.now() - t < STREAM) if (this.rest[0].next().done) this.rest.shift(); }

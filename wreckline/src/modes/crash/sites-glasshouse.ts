@@ -22,9 +22,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'GIANT DOUGHNUT', note: 'not to scale. It is.', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Boost into the crossing', kind: 'hit', at: { x: 0, z: 0 }, radius: 24, bonus: 250_000 },
-      { text: 'Steer right, into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000 },
-      { text: 'Blast near the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
+      { text: 'Boost into the crossing', kind: 'hit', at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
+      { text: 'Steer into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the tanker' },
+      { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
       { from: up(13, 16, 29), to: up(-11, 13, 25), look: up(1, 1, -4), seconds: 1.9 },
@@ -37,7 +37,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'bus', x: -1.2, z: -21, heading: 1.15 }, { def: 'van', x: -6.4, z: -33, heading: PI, count: 2 }, { def: 'boxtruck', x: 10, z: -34, heading: 0.1 },
     ],
     pickups: [{ kind: 'cash', at: { x: 0.5, z: 146 } }, { kind: 'x2', at: { x: -5.5, z: 104 } }, { kind: 'cash', at: { x: -2.2, z: 82 } }, { kind: 'traffic', at: { x: 3.4, z: 62 } }],
-    feed: 1.1, heavies: 0.12, medals: [50_000_000, 110_000_000, 185_000_000], hour: 0.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [20_000_000, 85_000_000, 185_000_000], hour: 0.4, weather: 'clear',
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
@@ -53,9 +53,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'GIANT DOUGHNUT', note: 'rolls. Trust us', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Hit the buses', kind: 'hit', ref: 'bus', bonus: 300_000 },
-      { text: 'Steer right, into the windows', kind: 'hit', ref: 'shop_window', bonus: 500_000 },
-      { text: 'Blast left, by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
+      { text: 'Hit the night buses', kind: 'hit', ref: 'bus', bonus: 300_000, name: 'the night buses' },
+      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
+      { text: 'Blast by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the generator', mark: { x: 14.4, z: -87.6, y: 2.2 } },
     ],
     shots: [
       { from: up(34, 16, -101), to: up(27, 12, -110), look: up(-6, 1, -110), seconds: 1.8 },
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [30_000_000, 70_000_000, 155_000_000], hour: 13, weather: 'clear',
+    feed: 1, heavies: 0.08, medals: [15_000_000, 60_000_000, 155_000_000], hour: 13, weather: 'clear',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,
@@ -85,9 +85,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'THE EDGE', note: 'mind it', at: { x: 94, z: 17, y: 10 }, kind: 'props' },
     ],
     plan: [
-      { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000 },
-      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', bonus: 600_000 },
-      { text: 'Steer left, light the barrels', kind: 'setpiece', ref: 'crane', bonus: 2_000_000 },
+      { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000, name: 'the edge of the roof', mark: { x: 94, z: 17, y: 10 } },
+      { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', bonus: 600_000, name: 'the cement mixers' },
+      { text: 'Light the barrels by the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000, name: 'the barrels', mark: { x: 80, z: -46.4, y: 2 } },
     ],
     shots: [
       { from: up(113, 17, -8), to: up(106, 14, -18), look: up(94, 1, -52), seconds: 1.7 },
@@ -105,7 +105,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 95, z: -76 }, { x: 98, z: -56 }, { x: 95, z: -36 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
       [{ x: 14, z: -3 }, { x: 62, z: -4 }, { x: 80, z: -5 }, { x: 90, z: -11 }, { x: 95, z: -24 }, { x: 95, z: -44 }, { x: 95, z: -80 }, { x: 94, z: -100 }],
     ],
-    feed: 0.9, heavies: 0.2, medals: [50_000_000, 115_000_000, 185_000_000], hour: 1.5, weather: 'clear',
+    feed: 0.9, heavies: 0.2, medals: [25_000_000, 90_000_000, 185_000_000], hour: 1.5, weather: 'clear',
   },
   {
     id: 'off-ramp', name: 'Off-Ramp', district: 'glasshouse', level: 2,
@@ -122,9 +122,9 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'END OF ROAD', note: 'budget ran out here', at: { x: 0, z: 127, y: 10.6 }, kind: 'props' },
     ],
     plan: [
-      { text: 'Drop off the broken Skyway', kind: 'jump', at: { x: 0, z: 100 }, radius: 40, bonus: 300_000 },
-      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', bonus: 700_000 },
-      { text: 'Roll on down to the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000 },
+      { text: 'Drop off the broken Skyway', kind: 'jump', at: { x: 0, z: 100 }, radius: 40, bonus: 300_000, name: 'the end of the road', mark: { x: 0, z: 127, y: 10.6 } },
+      { text: 'Land on the bus queue', kind: 'hit', ref: 'bus', bonus: 700_000, name: 'the bus queue' },
+      { text: 'Roll down to the crane, blast', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
       { from: up(-10, 13, 104), to: up(9, 11, 96), look: up(1, 1, 50), seconds: 1.8 },
@@ -140,7 +140,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: -128, z: 64 }, { x: -100, z: 64 }, { x: -80, z: 62 }, { x: -62, z: 55 }, { x: -40, z: 54 }, { x: -14, z: 54 }, { x: 4, z: 54 }, { x: 24, z: 54 }, { x: 52, z: 54 }],
       [{ x: 132, z: 54 }, { x: 110, z: 54 }, { x: 80, z: 54 }, { x: 58, z: 54 }, { x: 34, z: 53.6 }, { x: 14, z: 54 }, { x: -4, z: 55 }, { x: -24, z: 54 }, { x: -46, z: 54 }],
     ],
-    feed: 1, heavies: 0.12, medals: [35_000_000, 80_000_000, 140_000_000], hour: 2.5, weather: 'cloudy',
+    feed: 1, heavies: 0.12, medals: [15_000_000, 65_000_000, 150_000_000], hour: 2.5, weather: 'cloudy',
   },
 ];
 

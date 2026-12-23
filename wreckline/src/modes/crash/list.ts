@@ -8,7 +8,6 @@ import type { V3 } from '../../core/types';
 import type { CrashSite } from '../../world/districts/data';
 import { DISTRICTS } from '../../world/districts/index';
 import { glasshouseSites } from './sites-glasshouse';
-import { MEDALS } from './prices';
 
 export interface SiteCard {
   /** four-way */ id: string; /** crash-four-way: for startRun('pileup', event) and save.d.events */ event: string;
@@ -31,7 +30,7 @@ export function tryoutSites(s: CrashSite[]): void { extra = s; seen = -1; }
 /** Sites in the city, later ones replace earlier ones with the same id. */
 export function allSites(): CrashSite[] {
   let n = extra.length; for (const d of DISTRICTS) n += 100 + (d.data?.sites.length ?? 0); if (n === seen) return joined; seen = n; const m = new Map<string, CrashSite>();
-  const home = DISTRICTS.some((d) => d.id === 'glasshouse') ? glasshouseSites : []; for (const s of [...home, ...DISTRICTS.flatMap((d) => d.data?.sites ?? [])]) { const q = MEDALS[s.id]; m.set(s.id, q ? { ...s, medals: [Math.round(q[0] * 1e6), Math.round(q[1] * 1e6), Math.round(q[2] * 1e6)] } : s); } for (const s of extra) m.set(s.id, s);
+  const home = DISTRICTS.some((d) => d.id === 'glasshouse') ? glasshouseSites : []; for (const s of [...home, ...DISTRICTS.flatMap((d) => d.data?.sites ?? []), ...extra]) m.set(s.id, s);
   const at = (id: string) => { const i = SITE_LIST.findIndex((r) => r[0] === id); return i < 0 ? 99 : i; }; return (joined = [...m.values()].sort((a, b) => at(a.id) - at(b.id)));
 }
 export const siteById = (id: string | undefined): CrashSite | undefined => { if (!id) return undefined; const k = id.startsWith(EVENT) ? id.slice(EVENT.length) : id; return allSites().find((s) => s.id === k); };

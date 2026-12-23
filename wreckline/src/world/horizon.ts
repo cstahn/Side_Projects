@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import type { Game, LampDef } from '../core/contracts';
 import type { V3 } from '../core/types';
 import { U } from '../render/midnight';
+import { Under } from './under';
 import { Kind } from '../render/kinds';
 import { inPoly, type P2 } from './builder';
 import { SEA_Y } from './districts/plan';
@@ -69,8 +70,9 @@ export function openSea(T: Terrain): Uint8Array {
 export class Horizon {
   readonly root = new THREE.Group(); /** Light water along the beach; not drawn from downtown. */ private shore: THREE.Mesh | null = null; private boats: Boat[] = []; private rows: Row[] = []; private iA: THREE.InstancedBufferAttribute | null = null; private bandU = { uPx: { value: 0.0016 } }; private t = 0;
   /** Vehicles in the water: seconds in deep water, and when the next spray is due. */ private wet = new Map<number, number>(); private spray = new Map<number, number>(); private clock = 0; private pools: { p: P2[]; y: number; box: number[] }[] = [];
+  /** What the camera sees below the surface. */ readonly under: Under;
   constructor(private g: Partial<Game>, private terrain: Terrain, waters: readonly { p: readonly P2[]; y: number }[] = []) {
-    this.root.name = 'horizon'; for (const w of waters) { const xs = w.p.map((q) => q[0]), zs = w.p.map((q) => q[1]); this.pools.push({ p: [...w.p], y: w.y, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); }
+    this.under = new Under(g, terrain.groundY); this.root.name = 'horizon'; for (const w of waters) { const xs = w.p.map((q) => q[0]), zs = w.p.map((q) => q[1]); this.pools.push({ p: [...w.p], y: w.y, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); }
   }
   build(lamps: readonly LampDef[]): void { const g = this.g; if (!g.gfx) return; this.sea(); this.rim(); this.band(); this.bridge(); this.fleet(); this.lights(lamps); g.gfx.scene.add(this.root); }
 
@@ -105,11 +107,13 @@ export class Horizon {
     const g = this.g, list = g.vehicles?.list; if (!list) return; this.clock += dt;
     for (const v of list) {
       const was = this.wet.get(v.id), y = v.pos.y < 60 ? this.waterAt(v.pos.x, v.pos.z) : null, deep = y === null ? -1 : y - v.pos.y; if (deep < 0.1) { if (was !== undefined && deep < -0.8) this.wet.delete(v.id); continue; }
-      if (was === undefined) { this.wet.set(v.id, 0); if (deep > 6) continue; const p = { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, k = Math.min(2.4, 0.8 + Math.hypot(v.vel.x, v.vel.y, v.vel.z) / 22); g.fx?.burst('splash', p, { power: k * 1.4, vel: { x: v.vel.x * 0.3, y: 9, z: v.vel.z * 0.3 } }); g.fx?.burst('splash', p, { power: k, count: 60, vel: { x: v.vel.x * 0.25, y: 13, z: v.vel.z * 0.25 } }); g.fx?.burst('dust', p, { power: k * 1.3, size: 1.5, color: 0xdde8f8, vel: { x: v.vel.x * 0.2, y: 6, z: v.vel.z * 0.2 } }); g.audio?.play('splash', { pos: p, vol: 1 }); if (v.kind === 'player') g.fx?.shake(0.35); }
-      // thick from the first metre: wading at the beach is slow, further out the car stops, floats for a moment and is written off
-      const kg = v.def.handling.mass * v.mods.mass, rate = (1.7 + 2.8 * Math.min(1, deep / 0.6)) * dt, up = Math.min(1, deep / 1.2) * dt, t = (this.wet.get(v.id) ?? 0) + (deep > 0.55 ? dt : 0); this.wet.set(v.id, t); F.x = -v.vel.x * kg * rate; F.y = (15 - v.vel.y * 3.5) * kg * up; F.z = -v.vel.z * kg * rate; g.vehicles!.kick(v, F);
+      if (was === undefined) { this.wet.set(v.id, 0); if (deep > 6) continue; const p = { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, k = Math.min(2.4, 0.8 + Math.hypot(v.vel.x, v.vel.y, v.vel.z) / 22); g.fx?.burst('splash', p, { power: k * 1.4, vel: { x: v.vel.x * 0.3, y: 9, z: v.vel.z * 0.3 } }); g.fx?.burst('splash', p, { power: k, count: 60, vel: { x: v.vel.x * 0.25, y: 13, z: v.vel.z * 0.25 } }); g.fx?.burst('dust', p, { power: k * 1.3, size: 1.5, color: 0xdde8f8, vel: { x: v.vel.x * 0.2, y: 6, z: v.vel.z * 0.2 } }); g.audio?.play('splash', { pos: p, vol: 1 }); if (v.kind === 'player') { g.fx?.shake(0.45); for (const e of [-1, 1]) g.fx?.burst('splash', { x: p.x + v.right.x * e, y: p.y, z: p.z + v.right.z * e }, { power: k * 1.5, count: 60, vel: { x: v.vel.x * 0.35 + v.right.x * e * 9, y: 8, z: v.vel.z * 0.35 + v.right.z * e * 9 } }); } }
+      // wading at the beach is slow. In deep water the car skims on for a good second, nose up, then the sea takes it down slowly and it is written off
+      const kg = v.def.handling.mass * v.mods.mass, t0 = this.wet.get(v.id) ?? 0, t = t0 + (deep > 0.5 ? dt : 0), hero = v.kind === 'player', afloat = !v.wrecked && t < 0.95, rate = Math.min(1, (deep < 0.5 ? 1.4 : 0.6 + 0.9 * Math.min(1, t)) * dt), want = afloat ? Math.min(3, (deep - 0.55) * 4) : -3, k5 = Math.min(1, (afloat ? 9 : 5) * dt) * Math.min(1, deep / 0.5); this.wet.set(v.id, t);
+      F.x = -v.vel.x * kg * rate; F.y = deep > 0.3 ? ((want - v.vel.y) * k5 + 18 * dt * Math.min(1, deep / 0.6)) * kg : 0; F.z = -v.vel.z * kg * rate; g.vehicles!.kick(v, F);
+      if (hero && t > 0.25) { if (t0 <= 0.25) { this.under.dive(v, y!); g.fx?.burst('splash', { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, { power: 2.4, count: 70, vel: { x: v.vel.x * 0.4, y: 11, z: v.vel.z * 0.4 } }); } this.under.breathe(v, y!, dt); }
       const speed = Math.hypot(v.vel.x, v.vel.z), next = this.spray.get(v.id) ?? 0; if (speed > 3 && this.clock >= next && deep < 3) { this.spray.set(v.id, this.clock + (v.kind === 'player' ? 0.09 : 0.2)); const side = this.clock * 40 % 2 < 1 ? 1 : -1, w = v.def.half.x * v.mods.scale * side; g.fx?.burst('splash', { x: v.pos.x + v.right.x * w + v.fwd.x * 1.5, y: y! + 0.15, z: v.pos.z + v.right.z * w + v.fwd.z * 1.5 }, { power: Math.min(2.4, 0.7 + speed / 16), vel: { x: v.right.x * side * speed * 0.22 + v.vel.x * 0.3, y: 3 + speed * 0.16, z: v.right.z * side * speed * 0.22 + v.vel.z * 0.3 } }); }
-      if (t > 0.7 && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
+      if (t > (hero ? 1.9 : 1) && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
     }
     if (this.wet.size > 80) { this.wet.clear(); this.spray.clear(); }
   }
@@ -151,7 +155,7 @@ export class Horizon {
   }
   /** Once per frame: ships sail, buoys bob. */
   update(dt: number): void {
-    const cam = this.g.gfx?.camera; if (!cam) return; if (this.shore) this.shore.visible = cam.position.z > 470 || cam.position.y > 40; if (!this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.iA.array as Float32Array, e = cam.matrixWorld.elements; let lo = Infinity, hi = -1; for (const b of this.boats) b.m.count = 0;
+    const cam = this.g.gfx?.camera; if (!cam) return; { const c = cam.position; this.under.update(dt, c, this.waterAt(c.x, c.z)); } if (this.shore) this.shore.visible = cam.position.z > 470 || cam.position.y > 40; if (!this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.iA.array as Float32Array, e = cam.matrixWorld.elements; let lo = Infinity, hi = -1; for (const b of this.boats) b.m.count = 0;
     this.boats.forEach((b, i) => {
       const dx = -Math.sin(b.h) * b.v * dt, dz = -Math.cos(b.h) * b.v * dt; b.x += dx; b.z += dz; let jx = dx, jz = dz; if (b.x > 1500) { b.x -= 3000; jx -= 3000; } else if (b.x < -1500) { b.x += 3000; jx += 3000; } if (b.z > 1650 || b.z < 900) if (Math.abs(b.x) < 1000) { b.h = Math.PI - b.h; }
       const y = Math.sin(this.t * (b.v > 2 ? 0.5 : 1.3) + i * 1.7) * b.bob * 0.5; if ((b.x - e[12]) * -e[8] + (b.z - e[14]) * -e[10] > -60) { ROT.set(Math.sin(this.t * 0.9 + i) * 0.06 * b.bob, b.h, Math.sin(this.t * 1.1 + i * 2) * 0.09 * b.bob); b.m.setMatrixAt(b.m.count++, MAT.makeRotationFromEuler(ROT).setPosition(b.x, SEA_Y + y, b.z)); } /* only those ahead of the camera, one draw call per kind */ for (const k of b.lamps) { A[k * 4] += jx; A[k * 4 + 2] += jz; lo = Math.min(lo, k); hi = Math.max(hi, k); }

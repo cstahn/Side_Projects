@@ -9,7 +9,7 @@ import type { ISave, SaveData } from './contracts';
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 export const SAVE_KEY = 'wreckline.save';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const STARTER = 'rivet';
 
 /** localStorage when it really works (private windows and blocked cookies throw), otherwise null. */
@@ -50,7 +50,7 @@ export class LazyWriter {
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, notoriety: 0, level: 1, scrap: 100, car: STARTER, owned: [STARTER],
   paint: {}, upgrades: {}, roads: {}, found: [], events: {},
-  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, tutorial: 0,
+  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, tutorial: 0, tally: {}, goals: {},
 });
 
 // ------------------------------------------------------------------ old saves
@@ -59,6 +59,12 @@ export type Migration = (old: any) => any;
 export const MIGRATIONS: Record<number, Migration> = {
   // Version 0: early builds wrote no version number and called the garage "cars".
   0: (o) => ({ ...o, owned: o.owned ?? o.cars }),
+  // Version 1: eight cars, no counters for the unlock tasks. What the save can prove is credited, so nobody starts from nothing.
+  1: (o) => {
+    const e = isObj(o.events) ? Object.entries(o.events).filter((x): x is [string, Record<string, unknown>] => isObj(x[1])) : [], stars = (x: Record<string, unknown>) => int(x.stars, 0, 0, 3);
+    const duels = e.reduce((n, [k, x]) => n + (k.startsWith('duel-') ? stars(x) : 0), 0), wins = e.filter(([k, x]) => x.place === 1 && !/^(duel|roam|rush|pile|crash|arena)/.test(k)).length;
+    return { ...o, tally: { traffic: isObj(o.stats) ? int(o.stats.wrecks, 0) : 0, duels, wins } };
+  },
 };
 /** Steps an old save up to `to`. Saves from a newer build are kept as they are; sanitize() then takes what it understands. */
 export function migrate(raw: any, to = SAVE_VERSION, table: Record<number, Migration> = MIGRATIONS): any {
@@ -95,6 +101,8 @@ export function sanitize(raw: unknown): SaveData {
   d.events = record(raw.events, (v) => { const place = opt(v.place); return { stars: int(v.stars, 0, 0, 3), best: num(v.best, 0), ...(place ? { place: Math.floor(place) } : {}) }; });
   if (isObj(raw.stats)) for (const k of Object.keys(d.stats) as (keyof SaveData['stats'])[]) d.stats[k] = num(raw.stats[k], 0);
   d.tutorial = int(raw.tutorial, 0, 0, 0x7fffffff);
+  if (isObj(raw.tally)) for (const k of Object.keys(raw.tally)) if (!BAD_KEYS.has(k) && k.length < 24) d.tally[k] = int(raw.tally[k], 0);
+  if (isObj(raw.goals)) for (const k of Object.keys(raw.goals)) { const v = raw.goals[k]; if (!BAD_KEYS.has(k) && Array.isArray(v)) d.goals[k] = [0, 1, 2].map((i) => num(v[i], 0)); }
   return d;
 }
 /** Text from storage to a save, or null when it is not a save at all. */

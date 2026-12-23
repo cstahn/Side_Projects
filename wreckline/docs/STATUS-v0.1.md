@@ -20,7 +20,18 @@
 | Sound, music | Plays and mixes; nobody has listened to it by ear yet | `check-systems` measures it |
 | iOS project, icon, privacy, store kit | Made; Swift build never run (needs a Mac) | `ios/`, `docs/IOS-GUIDE-v0.1.md` |
 
-**Playtest round 1** (four fresh testers, `docs/PLAYTEST-ROUND-1-v0.1.md`): crash 8.1, variety 7.6, looks 7.0, one more run 6.8, controls 5.0, clarity 5.0. Fixes for all findings are being made now.
+**Playtests** (four fresh testers each time; reports in `docs/PLAYTEST-ROUND-*-v0.1.md`)
+
+| Average of 10 | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Crash satisfaction | 8.1 | 8.0 | 8.4 |
+| Variety | 7.6 | 7.8 | 8.0 |
+| Looks | 7.0 | 7.5 | 7.8 |
+| One more run | 6.8 | 6.8 | 7.4 |
+| Controls | 5.0 | 5.8 | 5.9 |
+| Clarity | 5.0 | 5.3 | 5.8 |
+
+Being fixed now: round 3 findings (corners, early arrow, messages, map edges), and fourteen vehicles with talents, tasks and goals (`docs/VEHICLES-v0.1.md`).
 
 ## How to run
 ```

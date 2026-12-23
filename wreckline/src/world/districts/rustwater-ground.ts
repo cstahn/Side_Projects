@@ -90,7 +90,20 @@ function edges(b: WorldBuilder, v: Own): void {
 }
 
 // ------------------------------------------------------------------ quay walls
-/** Wall down into the water along a line. The water lies on the LEFT of the walking direction. rail = steel bump rail, left out in the gaps (metres along the line). */
+/** Profile of a low edge across its length, metres along local X: foot of the slope, crest, back of the crest, foot behind (the same as back = a vertical face), height. */
+export interface Bank { foot: number; crest: number; back: number; out: number; h: number }
+/** The edge of every quay, X = metres from the water. No wall: a car at speed hops over it and into the harbour in one piece, as the sea is the better joke. */
+export const KERB: Bank = { foot: 1.35, crest: 0.62, back: 0.2, out: 0.2, h: 0.36 };
+/** Beside the dry-dock ramps, X = metres into the lane, and round the tank farm. */
+const RAIL: Bank = { foot: 0.95, crest: 0.3, back: 0, out: 0, h: 0.32 }; export const BUND: Bank = { foot: 1.25, crest: 0.3, back: -0.3, out: -1.25, h: 0.5 };
+/** l metres of low edge in the current frame, along local Z. Nothing on wheels is ever stopped dead by it. gap = metres left open at each end of the drawing. */
+export function bank(b: WorldBuilder, y: number, l: number, K: Bank, m: Mat, gap = 0.12): void {
+  const a = -l / 2 + gap, c = l / 2 - gap, P = (x: number, h: number, z: number): V3 => ({ x, y: y + h, z }), v = l / 4;
+  b.quad(P(K.foot, 0.01, c), P(K.foot, 0.01, a), P(K.crest, K.h, a), P(K.crest, K.h, c), m, 0, 0, v, 0.3, 0.7, 1); b.quad(P(K.crest, K.h, c), P(K.crest, K.h, a), P(K.back, K.h, a), P(K.back, K.h, c), m, 0, 0, v, 0.2); b.quad(P(K.out, 0, a), P(K.out, 0, c), P(K.back, K.h, c), P(K.back, K.h, a), m, 0, 0, v, 0.2, 0.6, 1);
+  b.quad(P(K.out, 0, c), P(K.foot, 0.01, c), P(K.crest, K.h, c), P(K.back, K.h, c), m, 0, 0, 0.3, 0.2); b.quad(P(K.foot, 0.01, a), P(K.out, 0, a), P(K.back, K.h, a), P(K.crest, K.h, a), m, 0, 0, 0.3, 0.2);
+  b.hull([-l / 2, l / 2].flatMap((z) => [P(K.foot + 0.05, -0.03, z), P(K.crest, K.h, z), P(K.back, K.h, z), P(K.out, -0.03, z)]), 'concrete');
+}
+/** Wall down into the water along a line. The water lies on the LEFT of the walking direction. rail = low sloped edge, left out in the gaps (metres along the line). */
 export function quayEdge(b: WorldBuilder, pts: readonly P2[], o: { rail?: boolean; gaps?: [number, number][]; lamps?: number; fender?: boolean; lamp?: 'green' | 'red'; top?: number; phase?: number } = {}): void {
   const top = o.top ?? Y, hz = withMat(Look.hazard, { variant: 'road', gloss: 0.4 }); let s = 0;
   const inGap = (q: number) => !!o.gaps?.some(([a, c]) => q >= a && q <= c);
@@ -103,7 +116,7 @@ export function quayEdge(b: WorldBuilder, pts: readonly P2[], o: { rail?: boolea
       b.quad(p(t1, 0.02, top + 0.02), p(t0, 0.02, top + 0.02), p(t0, -0.7, top + 0.02), p(t1, -0.7, top + 0.02), hz, t1 / 4, 0, t0 / 4, 0.17);
     }
     const h = Math.atan2(-dx, -dz), at = (t: number, f: () => void) => { const q = p(t, 0, 0); b.chunkAt(q.x, q.z); b.at(q.x, 0, q.z, h, f); }; // local -Z along the edge, +X away from the water
-    if (o.rail !== false) for (let q = 0; q < L; q += 8) { const l = Math.min(8, L - q); if (l < 1 || inGap(s + q + l / 2)) continue; at(q + l / 2, () => { b.box(0.45, top, 0, 0.5, 0.5, l - 0.5, RW.crane, { bevel: 0.1, aoBase: 0.7 }); b.solid(0.45, top + 0.3, 0, 0.25, 0.42, l / 2, 'wall'); }); }
+    if (o.rail !== false) for (let q = 0; q < L; q += 8) { const l = Math.min(8, L - q); if (l < 1 || inGap(s + q + l / 2)) continue; at(q + l / 2, () => bank(b, top, l, KERB, RW.crane)); }
     if (o.fender !== false) for (let q = 5; q < L - 2; q += 13) at(q, () => b.det(() => b.box(-0.35, SEA + 0.4, 0, 0.6, 2.1, 1.1, Look.black, { bevel: 0.1 })));
     const every = o.lamps ?? 26; if (every) for (let q = every / 2 + (o.phase ?? 0); q < L - 1; q += every) { if (inGap(s + q)) continue; const red = o.lamp === 'red', t = red ? Tube.red : RW.green; at(q, () => { b.cyl(1.15, top, 0, 0.2, 0.85, Look.metalDark, { seg: 6 }); b.cyl(1.15, top + 0.85, 0, 0.17, 0.3, t, { seg: 6 }); b.cyl(1.15, top + 1.15, 0, 0.26, 0.1, Look.metalDark, { seg: 6 }); b.lamp({ x: 1.0, y: top + 1, z: 0, color: red ? Neon.red : Neon.green, intensity: 0.5, radius: 8.5, halo: 1.5 }); }); }
     s += L;
@@ -132,11 +145,11 @@ function dryDock(b: WorldBuilder): void {
   for (let i = 0; i + 1 < xs.length; i++) { b.chunkAt((xs[i] + xs[i + 1]) / 2, D.z0); b.strip(S(D.z0).slice(i, i + 2), S(D.lane).slice(i, i + 2), lane, { aoL: 0.7, aoR: 1 }); }
   for (let i = 0; i + 1 < xs.length; i++) b.hull([xs[i], xs[i + 1]].flatMap((x) => [D.z0 - 0.3, D.lane].flatMap((z) => [{ x, y: dockY(x), z }, { x, y: dockY(x) - 1.6, z }])), 'concrete'); // solid wedges: a thin sheet would let noses dip through
   b.solid(mx, F - 1, (D.lane + D.z1) / 2, W / 2 + 1, 1, (D.z1 - D.lane) / 2 + 0.5, 'concrete'); b.solid(mx, F - 4, (D.z0 + D.z1) / 2, W / 2 + 1, 1, 19, 'concrete');
-  // sides of both ramps, seen from the ship, with a bump rail on top
+  // sides of both ramps, seen from the ship, with a low edge on top
   for (let i = 0; i + 1 < xs.length; i++) {
     const a = xs[i], c = xs[i + 1], ya = dockY(a), yc = dockY(c); if (a >= D.in && c <= D.out) continue; b.chunkAt((a + c) / 2, D.lane);
-    b.quad({ x: a, y: F, z: D.lane }, { x: c, y: F, z: D.lane }, { x: c, y: yc, z: D.lane }, { x: a, y: ya, z: D.lane }, w, a / 5, 0, c / 5, 1, 0.5, 1); b.beam(a, ya + 0.42, D.lane - 0.25, c, yc + 0.42, D.lane - 0.25, 0.32, Look.hazard);
-    b.at((a + c) / 2, (ya + yc) / 2, D.lane - 0.25, -Math.PI / 2, () => b.solid(0, 0.35, 0, 0.18, 0.45, Math.hypot(c - a, yc - ya) / 2, 'wall'), Math.atan2(yc - ya, c - a));
+    b.quad({ x: a, y: F, z: D.lane }, { x: c, y: F, z: D.lane }, { x: c, y: yc, z: D.lane }, { x: a, y: ya, z: D.lane }, w, a / 5, 0, c / 5, 1, 0.5, 1);
+    b.at((a + c) / 2, (ya + yc) / 2, D.lane, Math.PI / 2, () => bank(b, 0, Math.hypot(c - a, yc - ya), RAIL, withMat(Look.hazard, { variant: 'road' }), 0), -Math.atan2(yc - ya, c - a));
   }
   // the lip sticks out a metre over the edge
   const e = D.x1 - 5, ye = dockY(e); b.quad({ x: D.x1, y: Y, z: D.lane }, { x: D.x1, y: Y, z: D.z0 }, { x: D.x1, y: D.lip, z: D.z0 }, { x: D.x1, y: D.lip, z: D.lane }, Look.hazard, 0, 0, 4, 0.25);

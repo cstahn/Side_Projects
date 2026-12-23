@@ -4,7 +4,8 @@ import { SETTING_RANGE } from '../../core/settings';
 import { btn, el } from '../dom';
 import { icon } from '../icons';
 import { licenceRows } from './licences';
-import { choice, header, roamLight, slider, toggle, type Control, type Screen, type Shell } from './common';
+import { paintNumbers } from '../../tasks/economy';
+import { choice, header, holdRow, roamLight, slider, toggle, type Control, type Screen, type Shell } from './common';
 
 const pct = (v: number) => (v <= 0.001 ? 'OFF' : Math.round(v * 100) + '%');
 const PAGES = [['controls', 'CONTROLS', 'wheel'], ['comfort', 'COMFORT', 'eye'], ['sound', 'SOUND', 'sound'], ['screen', 'SCREEN', 'mph'], ['data', 'YOUR DATA', 'lock'], ['licences', 'LICENCES', 'check']] as const;
@@ -19,10 +20,10 @@ export class SettingsScreen implements Screen {
     const cal = btn({ cls: 'row nav row-bt', act: () => { sh.calibrateTilt(); sh.sound('tap'); sh.note('STRAIGHT AHEAD SET', 'THE WAY YOU HOLD IT NOW', 'good'); } }, el('div', 'row-l', el('span', '', 'Set straight ahead'), this.tiltNote), icon('tilt')), ts = num('tiltSense', 'Tilt sensitivity', 'How far you have to tip the phone.'), ss = num('steerSense', 'Thumb sensitivity', 'How far your thumb has to travel.');
     this.onlyTilt = [ts, cal]; this.onlyThumb = [ss];
     const page = (...k: HTMLElement[]) => el('div', 'page', ...k);
-    let armed = 0; const wipeT = el('span', '', 'Erase progress'), wipeS = el('small', '', 'Cars, stars, scrap and records. Settings stay.'), wipe = btn({ cls: 'row nav row-bt danger', act: () => {
-      if (performance.now() - armed > 4000) { armed = performance.now(); wipeT.textContent = 'Erase everything? Tap again.'; sh.sound('no'); setTimeout(() => { wipeT.textContent = 'Erase progress'; }, 4000); return; }
-      armed = 0; g.save.reset(); wipeT.textContent = 'Erase progress'; g.vehicles.setPlayerCar(g.save.d.car); sh.sound('buy'); sh.note('PROGRESS ERASED', 'CLEAN SLATE, SAME CITY', 'info');
-    } }, el('div', 'row-l', wipeT, wipeS), icon('trash'));
+    // erasing takes a press of a second and a half, far away from the harmless button: nothing can happen by tapping twice
+    const wipe = holdRow('Erase progress', 'Cars, stars, scrap and records. Settings stay.', 'HOLD TO ERASE', 1500, () => sh.sound('no'), () => {
+      g.save.reset(); g.save.d.paint = {}; sh.forget(); g.vehicles.setPlayerCar(g.save.d.car, paintNumbers(g.save.d, g.save.d.car)); (g as unknown as { paint?: () => void }).paint?.(); g.save.touch(); sh.sound('buy'); sh.note('PROGRESS ERASED', 'CLEAN SLATE, SAME CITY', 'info');
+    });
     this.pages = {
       controls: page(keep(choice(sh, 'Steering', 'On a touch screen.', [['thumb', 'THUMB'], ['tilt', 'TILT'], ['buttons', 'ARROWS']], () => s().steering, (v) => { if (v === 'tilt') void sh.askTilt().then((ok) => { set({ steering: ok ? 'tilt' : 'thumb' }); this.sync(); if (!ok) sh.note('NO TILT SENSOR', 'STEERING STAYS ON THUMB', 'bad'); }); else set({ steering: v }); })),
         ss, ts, cal, flag('steerHelp', 'Steering help', 'Grips harder in corners and straightens the car along the road.'), flag('autoGas', 'Automatic gas', 'Off adds a GAS button.'), flag('leftHanded', 'Left-handed', 'Swaps the two sides of the screen.'), flag('haptics', 'Vibration', 'Feel hits in your hands.')),
@@ -30,8 +31,8 @@ export class SettingsScreen implements Screen {
         keep(choice(sh, 'Colours', 'Every cue also has its own shape.', [['normal', 'NORMAL'], ['redgreen', 'RED-GREEN'], ['blueyellow', 'BLUE-YELLOW'], ['highcontrast', 'CONTRAST']], () => s().colour, (v) => set({ colour: v }))), this.legend()),
       sound: page(num('music', 'Music', ''), num('sfx', 'Engines and crashes', '', () => g.audio.play('smash_glass'))),
       screen: page(num('night', 'Night brightness', 'Headlights, road and land after dark.'), num('glow', 'Glow', 'Lamps and neon. Less glow, clearer road.'), keep(roamLight(sh, 'Free roam light', 'Cycle: day and night take turns. Events bring their own.')), keep(choice(sh, 'Route help', 'Arrows on the road that suggest a way.', [['auto', 'FIRST RACES'], ['on', 'ALWAYS'], ['off', 'NEVER']], () => s().routeHelp, (v) => set({ routeHelp: v }))), keep(choice(sh, 'Picture quality', 'Auto follows your phone.', [['auto', 'AUTO'], ['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], () => s().quality, (v) => set({ quality: v }))), keep(choice(sh, 'Speed in', '', [['kmh', 'KM/H'], ['mph', 'MPH']], () => s().units, (v) => set({ units: v }))), flag('fps', 'Performance meter', 'Frames per second and draw counts.')),
-      data: page(btn({ cls: 'row nav row-bt', act: () => { g.save.d.tutorial = 0; g.save.touch(); sh.sound('tap'); sh.note('HINTS ARE BACK', 'FROM THE NEXT RUN', 'good'); } }, el('div', 'row-l', el('span', '', 'Show the hints again'), el('small', '', 'The short tips from your first run.')), icon('hand')), wipe,
-        el('p', 'fine', 'Everything stays on this device. No account, no ads, no tracking.')),
+      data: page(btn({ cls: 'row nav row-bt', act: () => { g.save.d.tutorial = 0; g.save.touch(); sh.sound('tap'); sh.note('HINTS ARE BACK', 'FROM THE NEXT RUN', 'good'); } }, el('div', 'row-l', el('span', '', 'Show the hints again'), el('small', '', 'The short tips from your first run.')), icon('hand')),
+        el('p', 'fine', 'Everything stays on this device. No account, no ads, no tracking.'), wipe),
       licences: page(...licenceRows(sh)),
     };
     for (const [id, t, ic] of PAGES) { const b = btn({ cls: 'side-b nav' + (id === 'controls' ? ' first' : ''), icon: icon(ic), label: t, act: () => { sh.sound('tap'); this.go(id); } }); b.dataset.id = id; this.side.append(b); }

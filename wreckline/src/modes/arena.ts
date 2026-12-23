@@ -13,17 +13,19 @@ import { buildBowl, type Bowl } from './courses';
 import { tierFor, type EventDef } from './events';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
+import { has, Sweep } from '../vehicle/talents';
 
 export interface Fighter { id: number; name: string; color: number; v: Vehicle; score: number; wrecks: number; downs: number; row: number; rowT: number; you: boolean; downT: number; calm: number; place_: number }
 /** Arena points. Damage is paid per unit of scoring force (0..3 per hit). */
 export const PAY = { damage: 90, /** Part of it for a hit that was somebody else's idea: they are dented too. */ back: 0.35, pod: 60, wreck: 500, heavy: 900, rowStep: 0.5, rowMax: 2.5, bounty: 1.5, rowTime: 10, downed: 250, whole: 750, double: 30 } as const;
+/** Below a quarter of your weight it is no fight any more, and pays accordingly. Only the bus and the tanker are that big. */ const THUG = 0.24;
 const EYE: V3 = { x: 0, y: 0, z: 0 };
 const HEAL = { wait: 4.5, rate: 0.07, power: 0.35 } as const;
 
 export class Arena implements Rules {
   readonly grid = true; readonly outro = 3; readonly wreckShow = 2.6;
   bowl!: Bowl; readonly fighters: Fighter[] = []; private order: Fighter[] = []; private byId = new Map<number, Fighter>(); private me!: Fighter;
-  double = false; private e!: EventDef; private n = 0; private lead = 0; private outT = 0; private told = false; private src: unknown = null; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0 }; private heavyT = 0; private guests: Vehicle[] = []; private alone = 0; private foe: Fighter | null = null; private foeT = 0; private hangT = new Map<number, number>(); private kingT = 0; private scoldT = -99; private tv: V3 = { x: 0, y: 0, z: 0 };
+  double = false; private sweep_ = new Sweep(); private e!: EventDef; private n = 0; private lead = 0; private outT = 0; private told = false; private src: unknown = null; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0 }; private heavyT = 0; private guests: Vehicle[] = []; private alone = 0; private foe: Fighter | null = null; private foeT = 0; private hangT = new Map<number, number>(); private kingT = 0; private scoldT = -99; private tv: V3 = { x: 0, y: 0, z: 0 };
   constructor(private m: Modes) {
     const g = m.g, on = () => m.live && m.event.mode === 'arena' && m.view.phase === 'play';
     g.events.on('impact', (e) => {
@@ -33,7 +35,7 @@ export class Arena implements Rules {
     g.events.on('wreck', (e) => {
       if (!on()) return; const f = this.byId.get(e.victim.id), by = this.byId.get(e.by);
       if (by && by !== f) {
-        by.wrecks++; by.row = by.rowT > 0 ? by.row + 1 : 1; by.rowT = PAY.rowTime; const k = Math.min(PAY.rowMax, 1 + (by.row - 1) * PAY.rowStep), top = !!f && this.order[0] === f && f.score > 1000; this.pay(by, (f ? PAY.wreck * this.pluck(by.v, f.v) * (top ? PAY.bounty : 1) : e.victim.heavy ? PAY.heavy : PAY.pod) * k); if (by.you && top) this.m.say('bounty', 'hot', 1);
+        by.wrecks++; by.row = by.rowT > 0 ? by.row + 1 : 1; by.rowT = PAY.rowTime; const k = Math.min(PAY.rowMax, 1 + (by.row - 1) * PAY.rowStep), top = !!f && this.order[0] === f && f.score > 1000, worth = (f ? PAY.wreck * this.pluck(by.v, f.v) * (top ? PAY.bounty : 1) : e.victim.heavy ? PAY.heavy : PAY.pod) * k; this.pay(by, has(by.v, 'longvehicle') ? this.sweep_.pay(g.time.now, worth) : worth); if (by.you && top) this.m.say('bounty', 'hot', 1);
         if (by.you && f && by.row >= 2) this.m.say('hatTrick', 'hot', 2, String(by.row));
       }
       if (f) { f.downs++; f.row = 0; f.rowT = 0; f.downT = 0; f.score = Math.max(0, f.score - PAY.downed); if (f.you) g.ui.tag(`-${PAY.downed}`, f.v.pos); }
@@ -41,7 +43,7 @@ export class Arena implements Rules {
     g.events.on('powerupGet', (e) => { if (!on()) return; const f = this.byId.get(e.v.id); if (!f || e.v.wrecked) return; g.vehicles.repair(e.v, HEAL.power); if (f.you && e.v.health < 0.9) this.m.say('patched', 'good', 4); });
   }
   /** Picking on somebody your own size: an armoured van gets less for squashing a hatchback than the other way round. */
-  private pluck(a: Vehicle, b: Vehicle): number { return clamp(Math.pow(b.def.handling.mass / a.def.handling.mass, 0.4), 0.55, 1.6); }
+  private pluck(a: Vehicle, b: Vehicle): number { const k = b.def.handling.mass / a.def.handling.mass; return clamp(Math.pow(k, 0.4) * (k < THUG ? Math.pow(k / THUG, 2) : 1), 0.12, 1.6); }
   private pay(f: Fighter, p: number): void { const n = Math.round(p * (this.double ? 2 : 1)); f.score += n; if (f.you && n >= 40) this.m.g.ui.tag(`+${n}`, f.v.pos); }
 
   begin(e: EventDef): void {
@@ -51,7 +53,7 @@ export class Arena implements Rules {
     const F = this.fighters; F.length = 0; this.byId.clear(); this.guests.length = 0; const add = (id: number, name: string, color: number, v: Vehicle, you: boolean) => { const f: Fighter = { id, name, color, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; F.push(f); this.byId.set(id, f); this.m.hold(v, v.pos.x, v.pos.z); return f; };
     this.me = add(P.id, 'You', P.paint, P, true); for (const r of g.rivals.list) add(r.id, r.name, r.color, r.vehicle, false);
     const R = g.rivals as { setArena?: (centre: V3, radius: number, walled?: boolean) => void }; R.setArena?.(B.centre, B.radius, B.walled);
-    this.order = [...F]; this.n = 0; this.double = this.told = false; this.lead = 0; this.outT = 0; this.heavyT = 20; this.alone = 0; this.foe = null; this.foeT = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Ram tail first'; this.publish();
+    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = 20; this.alone = 0; this.foe = null; this.foeT = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Ram tail first'; this.publish();
   }
   /** Nobody starts on top of a crate: a starting place with something on it moves along the ring until it is free. */
   private sweep(B: Bowl): void {

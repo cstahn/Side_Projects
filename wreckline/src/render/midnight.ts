@@ -163,7 +163,15 @@ const FRAG = /* glsl */`
     #endif
     #if !defined(ROAD)&&!defined(TERRAIN)
       /* see through whatever stands between the camera and the player's car: a fine screen of holes, widest in the middle */
-      if(uSee.w>.5&&uMirror<.5){ vec3 sa=vW-cameraPosition, sb=uSee.xyz-cameraPosition; float st=dot(sa,sb)/dot(sb,sb); if(st>.01&&st<.82){ float sr=.45+1.25*st, sd=length(sa-sb*st);
+      if(uSee.w>.5&&uMirror<.5&&vKind!=${Kind.WATER}){ vec3 sa=vW-cameraPosition, sb=uSee.xyz-cameraPosition; float st=dot(sa,sb)/dot(sb,sb); 
+        #ifdef PROP
+          /* a tree is wider than the car: a bigger window, and nothing at all right in front of the lens */
+          if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(5.,2.2,length(sa))*.96) discard;
+          st=st>.9?st:st*.92; float wide=1.9;
+        #else
+          float wide=1.;
+        #endif
+        if(st>.01&&st<.82){ float sr=(.45+1.25*st)*wide, sd=length(sa-sb*st);
         if(sd<sr&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(sr,sr*.6,sd)*.88) discard; } }
     #endif
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;

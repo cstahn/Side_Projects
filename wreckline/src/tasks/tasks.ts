@@ -15,6 +15,8 @@ import { clamp } from '../core/math';
 import { reward } from './economy';
 import { allSites } from '../modes/crash/list';
 import { Collect } from './collect';
+import { Garage } from './garage';
+import { FARE, has } from '../vehicle/talents';
 import { Gear } from './gear';
 import { Job, Scrap, type Finish, type Kit } from './job';
 import { LaneDriver, roadPoint, Trail, type Route } from './road';
@@ -34,7 +36,7 @@ export const PACE = { first: [14, 22], roam: [45, 75], firstRace: [38, 52], race
 export const PAY = { points: 1800, perSkill: 1800, scrap: 35, scrapSkill: 35, fame: 160, boost: 0.6, mayhem: 0.5 } as const;
 
 export interface Tasks extends ITasks {
-  readonly collect: Collect; readonly scrap: Scrap;
+  readonly collect: Collect; readonly scrap: Scrap; /** Unlock tasks, goals and what the garage shows. Also `g.garage`. */ readonly garage: Garage;
   /** For tests and the debug page. */
   readonly debug: { readonly job: Job | null; readonly wait: number; readonly cars: number; readonly skill: Record<string, number>; readonly history: readonly string[]; finish(won: boolean): void };
 }
@@ -43,13 +45,13 @@ interface Leaving { v: Vehicle; id: number; driver: LaneDriver | null; t: number
 class TaskSystem implements Tasks, Kit {
   readonly id = 'tasks'; enabled = true;
   /** Others who want to draw with the same toolbox (pursuit trucks in races). */ readonly guests: ((G: Gear, alpha: number) => void)[] = [];
-  readonly gear: Gear; readonly trail = new Trail(); readonly collect: Collect; readonly scrap: Scrap;
+  readonly gear: Gear; readonly trail = new Trail(); readonly collect: Collect; readonly scrap: Scrap; readonly garage: Garage;
   private jobs: Job[]; private job: Job | null = null; private owned = new Map<Vehicle, number>(); private leaving: Leaving[] = [];
   private wait = 18; private overdue = 0; private skills: Record<string, number> = {}; private log: string[] = []; private plays = new Map<string, number>(); private serial = 0; private bored = 0;
   private sinceReset = 9; private sinceBoom = 9; private dirV: V3 = { x: 0, y: 0, z: -1 }; private blackout = new Blackout(); private first = true;
 
   constructor(readonly g: Game) {
-    this.gear = new Gear(g); this.collect = new Collect(g); this.scrap = new Scrap(g);
+    this.gear = new Gear(g); this.collect = new Collect(g); this.scrap = new Scrap(g); this.garage = new Garage(g);
     this.jobs = [new Runaway(this), new Cargo(this), new Repo(this), new RoadBoss(this), new Domino(this), new Showtime(this), new Bowling(this), new LightsOut(this)]; for (const id of TASK_IDS) this.skills[id] = 0.35;
     const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K], j: Job) => void) => g.events.on(k, (e) => { if (this.job && g.playing) f(e, this.job); });
     on('wreck', (e, j) => j.wreck?.(e)); on('smash', (e, j) => j.smash?.(e)); on('impact', (e, j) => j.impact?.(e)); on('nearMiss', (e, j) => j.nearMiss?.(e)); on('land', (e, j) => j.land?.(e));
@@ -88,13 +90,13 @@ class TaskSystem implements Tasks, Kit {
   readonly debug = ((s: TaskSystem) => ({ get job() { return s.job; }, get wait() { return s.wait; }, get cars() { return s.owned.size; }, get skill() { return s.skills; }, get history() { return s.log; }, finish(won: boolean) { if (s.job) s.close({ won, text: won ? 'DONE' : 'NOPE', sub: '' }); } }))(this);
   offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.launch(j); return; } this.choose(true); }
   cancel(): void { if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
-  reset(): void { this.cancel(); this.fresh(); }
+  reset(): void { this.cancel(); this.fresh(); this.garage.reset(); }
   private fresh(): void { this.trail.clear(); this.first = true; this.overdue = 0; this.bored = 0; this.sinceReset = this.sinceBoom = 9; this.log.length = 0; this.wait = this.gap(); }
 
   // ---------------------------------------------------------------- every step
   fixedUpdate(dt: number): void {
     const g = this.g; if (!g.playing) return; const me = g.vehicles.player; this.sinceReset += dt; this.sinceBoom += dt; if (me.grounded >= 2 && !me.wrecked) this.trail.drop(me.pos);
-    this.collect.step(); this.scrap.step(dt); this.tidy(dt);
+    this.collect.step(); this.scrap.step(dt); this.garage.step(); this.tidy(dt);
     if (this.job) { const f = this.job.tick(dt); if (f) this.close(f); return; }
     if (!this.enabled || !this.allowed()) return;
     this.wait -= dt; if (this.wait > 0) return;
@@ -110,7 +112,8 @@ class TaskSystem implements Tasks, Kit {
   private busy(): boolean {
     const g = this.g, v = g.vehicles.player, s = g.score; return v.wrecked || this.sinceReset < 3 || this.sinceBoom < 6 || g.time.scale < 0.85 || v.airTime > 0.3 || v.drifting || v.speed < 5 || !!g.setpieces?.armed || (s?.streak.count ?? 0) >= 2 && s.streak.timer > 5 || (s?.chain.active && s.chain.mult >= 9) || false;
   }
-  private gap(): number { const r = this.race, [a, b] = this.first ? (r ? PACE.firstRace : PACE.first) : r ? PACE.race : PACE.roam; return this.g.rng.range(a, b) * (this.bored >= 2 ? 1.4 : 1); }
+  private gap(): number { const r = this.race, [a, b] = this.first ? (r ? PACE.firstRace : PACE.first) : r ? PACE.race : PACE.roam; return this.g.rng.range(a, b) * (this.bored >= 2 ? 1.4 : 1) * (this.cab ? FARE.wait : 1); }
+  /** RIGHT OF WAY: the taxi gets its fares sooner, and twice the money. */ private get cab(): boolean { return has(this.g.vehicles?.player, 'rightofway'); }
 
   private choose(force: boolean): boolean {
     const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => !this.race || j.race);
@@ -128,13 +131,13 @@ class TaskSystem implements Tasks, Kit {
   private close(f: Finish): void {
     const j = this.job; if (!j) return; const g = this.g, s = this.skill(j.id), q = clamp(f.quality ?? 1, 0.4, 2.2); this.job = null; let points = 0;
     if (f.won) {
-      points = Math.round(((PAY.points + PAY.perSkill * s) * q) / 50) * 50; const v = g.vehicles.player; g.score?.action('task', f.text, points, { pos: f.at ?? v.pos, mult: q >= 1.2 ? 1 : 0.5 }); g.score?.addMayhem(PAY.mayhem * q); if (!v.wrecked) v.boost = Math.min(v.boostMax, v.boost + PAY.boost * q);
-      const got = reward(g.save, Math.round(((PAY.scrap + PAY.scrapSkill * s) * q) / 5) * 5, PAY.fame * q); this.learn(j.id, 0.13); this.bored = 0;
+      const fare = this.cab ? FARE.pay : 1; points = Math.round(((PAY.points + PAY.perSkill * s) * q * fare) / 50) * 50; const v = g.vehicles.player; g.score?.action('task', f.text, points, { pos: f.at ?? v.pos, mult: q >= 1.2 ? 1 : 0.5 }); g.score?.addMayhem(PAY.mayhem * q); if (!v.wrecked) v.boost = Math.min(v.boostMax, v.boost + PAY.boost * q);
+      const got = reward(g.save, Math.round(((PAY.scrap + PAY.scrapSkill * s) * q * fare) / 5) * 5, PAY.fame * q * fare); this.learn(j.id, 0.13); this.bored = 0;
       g.ui?.callout(f.text, f.sub, 'good'); g.audio?.play('task_win'); g.haptics?.pulse(0.6, 60); if (j.id === 'lightsout') { this.blackout.start(); g.audio?.play('powerdown'); }
-      for (const u of got) if (u.kind === 'car' || u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' });
+      for (const u of got) if (u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' });
     } else if (f.quiet) this.bored++;
     else { this.learn(j.id, -0.17); this.bored = 0; g.ui?.callout(f.text, f.sub, 'bad'); g.audio?.play('task_fail'); }
-    j.end(f.won); this.wait = this.gap(); g.events.emit('taskEnd', { id: j.id, title: j.view.title, won: f.won, reward: points });
+    j.end(f.won); this.wait = this.gap(); g.events.emit('taskEnd', { id: j.id, title: j.view.title, won: f.won, reward: points, quiet: f.quiet });
     if (f.quiet) g.events.emit('toast', { text: f.text.toUpperCase(), sub: f.sub, tone: 'info' }); // after taskEnd, so the joke is what stays on screen
   }
   /** Wins make the next ones a little harder, losses a good deal easier. */

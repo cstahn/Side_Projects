@@ -43,6 +43,7 @@ export class Runaway extends Job {
   private jackpot(v: Vehicle): Finish {
     const g = this.g; Object.assign(this.at, v.pos); for (let i = 0; i < 12; i++) this.k.scrap.drop(v.pos, v.vel.x * 0.5 + g.rng.range(-7, 7), v.vel.z * 0.5 + g.rng.range(-7, 7), 9);
     g.fx?.burst('confetti', v.pos, { power: 1.6, color: Tint.scrap }); g.fx?.burst('metal', v.pos, { power: 1.4 }); g.fx?.slowmo(0.35, 0.7); g.fx?.shake(0.6, v.pos);
+    if (!this.byYou && this.near(v.pos) > 90 && this.view.progress < 0.05) return this.quiet('It found a wall without you.'); // nobody is paid for being somewhere else
     return this.byYou ? { won: true, text: 'JACKPOD', sub: 'It was only insured for walking pace.', quality: 0.9 + this.view.timeLeft / 60, at: this.at } : { won: true, text: 'IT PANICKED', sub: 'It hit something else. You get the credit.', quality: 0.6, at: this.at };
   }
   late(): Finish { return { won: false, text: 'IT GOT AWAY', sub: 'It is already telling its friends.' }; }

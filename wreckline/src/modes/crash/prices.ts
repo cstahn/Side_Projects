@@ -26,15 +26,6 @@ export const BOOM = {
 export const need = (n: number): number => BOOM.first + BOOM.step * n + (n * (n - 1)) / 2;
 /** Steering the wreck. m/s and m/s^2. */
 export const HAND = { push: 36, crawl: 13, help: 16, range: 34, /** Wedged and leaning on the stick: after this long the wreck hops. */ wait: 0.45, hop: 6.5, leap: 9, /** Walls up to this high (containers, not houses) are hopped over in one go. */ over: 9, rest: 1.3, /** Lying still for this long: it backfires and jumps by itself, not as far. */ nap: 1.5, nudge: 6.5, jolt: 5.8, /** After letting go of the stick, hits still count as your own for this long. */ led: 1.2 } as const;
-/**
- * What bronze, silver and gold cost at each site, in millions. They depend on the prices above and on how long the show lasts, so they are
- * tuned together, here, and win over the numbers in the site data (which also saves baking the map again). Measured with the three test
- * drivers, five seeds each: silver is a good run of the middling one, gold a good run of the great one.
- */
-export const MEDALS: Record<string, [number, number, number]> = {
-  'four-way': [28, 60, 105], 'window-shopping': [45, 75, 125], 'level-five': [24, 48, 95], 'off-ramp': [35, 75, 105], 'tanker-tuesday': [32, 58, 90], 'mind-the-gap': [32, 56, 90], 'return-to-sender': [32, 58, 110],
-  'checkout-time': [27.777777, 60, 95], 'off-the-rails': [38, 68, 88], 'gravel-business': [40, 62, 80], 'wheel-of-misfortune': [28, 72, 112], 'brain-freeze': [32, 80, 112], 'pier-pressure': [42, 60, 88], 'rush-hour': [32, 68, 92],
-};
 export const RING = 7;
 export const money = (n: number): string => '$' + Math.round(n).toLocaleString('en-US');
 /** Short form for call-outs: $1.2 MILLION. */

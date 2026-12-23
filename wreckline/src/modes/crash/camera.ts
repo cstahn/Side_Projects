@@ -57,7 +57,7 @@ export class Director {
   /** The first hit: from here on the show, starting from where the driver was looking. */
   follow(heart: V3): void {
     Object.assign(this.heart, heart);
-    const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode === 'wreck') return; this.yaw = this.goal = headingOf(f.x, f.z); this.pitch = 0.2; this.free = 1; this.fov = 58; this.rig.d = NEAR; this.rig.r = 0; this.rig.u = 1; this.lift = 0; this.i = 0;
+    const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode === 'wreck') return; this.yaw = this.goal = headingOf(f.x, f.z); this.pitch = 0.2; this.free = 1; this.fov = 58; this.extra = Math.max(0, P.def.half.z - 3) * 1.1; this.rig.d = NEAR + this.extra; this.rig.r = 0; this.rig.u = 1; this.lift = 0; this.i = 0;
     this.mode = 'wreck'; this.punch = 1; this.all = false; this.far = null; this.hot.length = this.pieces.length = 0; this.age = this.grown = this.back = this.blind = this.away_ = this.gain = this.grip = 0; this.held = 0; this.g.camera.cut(); this.cutAge = 0; this.snap = false;
   }
   /** The show is over: one wide look at all of it. */
@@ -118,7 +118,7 @@ export class Director {
   }
   private get tan(): number { return Math.tan((this.fov * this.squash * Math.PI) / 360); } private get aspect(): number { return (this.g.gfx.camera as PerspectiveCamera).aspect || 2; } private get squash(): number { return this.aspect > 1.9 ? 0.94 : 1; }
   /** The shortest distance that is allowed now: it grows with the seconds and with the wrecks. */
-  private get least(): number { return this.all ? 36 : this.far ? 26 : Math.max(this.back > 0 ? 34 : 0, NEAR + 7.5 * smooth(0.1, 1.6, this.age) + Math.min(15, this.grown * 0.6)); }
+  private get least(): number { return this.all ? 36 : this.far ? 26 : Math.max(this.back > 0 ? 34 : 0, NEAR + this.extra + 7.5 * smooth(0.1, 1.6, this.age) + Math.min(15, this.grown * 0.6)); }
   private get most(): number { return this.all ? WIDE : this.far || this.falling ? FALL : FAR; }
   /** Looking down a little more from farther away. */
   private tilt(d: number, lift: number): number { return lift < 0 || this.under ? LOW : Math.min(1.25, 0.24 + 0.32 * smooth(7, 38, d) + (this.all ? 0.05 : 0) + lift); }
@@ -190,6 +190,6 @@ export class Director {
     if ((this.probe -= realDt) <= 0) { this.probe = 0.25; const free = (s: number): boolean => { const y = this.yaw + s * 0.3, c = place(o, y, this.pitch, this.rig, this.c); return !this.veil.inside(c) && !this.line(o, c.x, c.y, c.z, -1.5, Layer.WORLD) && this.cover(c, y, this.pitch, 10) < 0.3; }; if (!this.spin || !free(this.spin)) { const other = this.spin ? -this.spin : 1; this.spin = free(other) ? other : this.spin ? 0 : free(-other) ? -other : 0; } }
     this.goal = wrapPi(this.goal + this.spin * realDt * 0.1);
   }
-  private probe = 0; private spin = 1; /** The wreck is below a pier or a deck: stay down there with it. */ private under = false;
+  /** Metres farther back for a bus or a tanker. */ private extra = 0; private probe = 0; private spin = 1; /** The wreck is below a pier or a deck: stay down there with it. */ private under = false;
   private was = v3(); private held = 0; private get kind(): number { return this.far ? 2 : this.all ? 1 : 0; }
 }

@@ -129,7 +129,7 @@ export class Collect {
       const won = reward(g.save, scrap, fame);
       g.events.emit('toast', { text: `${NAME[c.kind][0]} ${n.found}/${n.total}`, sub: LINES[c.kind][this.line++ % 5], tone: 'good' });
       if (extra) { g.ui?.callout(extra, `Set bonus: +${scrap} scrap`, 'good'); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else g.audio?.play('collect');
-      for (const u of won) if (u.kind === 'car' || u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' });
+      for (const u of won) if (u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' }); // a new vehicle is announced by the interface, which watches the garage
     }
     this.onHit?.({ item: c, fresh, seconds });
   }

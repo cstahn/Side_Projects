@@ -11,6 +11,7 @@
  * For the HUD
  *  - chainAction.points is what was just ADDED. fresh = this kind is new to the chain (+1.0). A growing action ("CONES x6",
  *    a long drift) sends more chainAction events with the same start of the label and fresh = false.
+ *  - chainBank.nice = true: banked by hand in the last moments, 25% extra. chain.late says when that is on offer, chain.risk how close the pot is to being lost.
  *  - chainBank.auto = true means FUMBLED: the time ran out (or the run ended at risk) and only half was banked.
  *  - chain.atRisk: the player is wrecked and has not paid anyone back yet. The clock stands still meanwhile.
  * For modes: call bank(true) when the run ends. That pays in full, or half while the chain is at risk.
@@ -24,6 +25,7 @@ import { Chain } from './chain';
 import { airName, chainName, counted, driftName, mixedSmash, nearName, propName, spinName, streakLabel, wreckName } from './labels';
 import { BOOST, CHAIN, MAYHEM, MERGE, PAY, STREAK, WATCH, WRECKED } from './tuning';
 import { PlayerWatch, type HeldSink } from './watch';
+import { CHAIN_EXTRA, DRAFT, DRIFT_BOOST, has, JUMP_PAY, LOOT, SPRINKLE, Sweep } from '../vehicle/talents';
 
 /** What happened in this run, for results and lifetime counters. */
 export interface RunStats {
@@ -60,6 +62,7 @@ class ScoreSystem implements Score, HeldSink {
   private falling = '';                                    // set piece the clock is waiting for
   private waiting: EventMap['wreck'][] = [];               // wrecks of this step, handled in postPhysics
   private lastTag = -9; private booked = false;
+  private sweep = new Sweep(); /** Wrecks since the last dropped item. */ private cones = 0;
 
   constructor(private g: Game) {
     this.bar = new BoostBank(g);
@@ -88,6 +91,7 @@ class ScoreSystem implements Score, HeldSink {
 
   action(kind: ActionKind, label: string, points: number, opts?: { pos?: V3; mult?: number }): void {
     if (!this.g.playing) return;
+    if (kind === 'jump' && has(this.car, 'goat')) points *= JUMP_PAY;
     const p = this.c.fair(kind, Math.max(0, Math.round(points) || 0)), fresh = this.c.add(kind, label, p, opts?.mult ?? 0);
     this.tell(kind, label, p, fresh);
     if (opts?.pos) this.tag(p, opts.pos);
@@ -95,7 +99,7 @@ class ScoreSystem implements Score, HeldSink {
   bank(auto = false): void {
     if (!this.c.active) return;
     if (this.c.atRisk) { if (auto) this.settle(CHAIN.fumble, true); return; } // tapping the pot does not save a wreck
-    this.settle(1, false);
+    const nice = !auto && this.c.late, mult = this.c.mult; this.settle(nice ? 1 + CHAIN.lateBonus : 1, false, nice); if (!auto) this.c.warmUp(mult);
   }
   spendMayhem(n: number): boolean {
     if (n <= 0 || this.cells + 1e-6 < n) return false;
@@ -120,6 +124,7 @@ class ScoreSystem implements Score, HeldSink {
   reset(): void {
     this.book();
     this.c.clear(); this.total = 0; this.streak.count = this.streak.timer = 0;
+    this.sweep.reset(); this.cones = 0;
     this.cells = MAYHEM.start; this.clock = 0; this.watch.reset(); this.open = {};
     this.touch = new WeakMap(); this.paidHit = new WeakMap(); this.paidBack.length = this.tangle.length = 0; this.bigAt = -99; for (const r of this.recent) { r.v = null; r.t = -99; }
     this.down = this.sawFlag = this.staleFlag = false; this.downT = 0; this.booked = false; this.falling = ''; this.lastTag = -9;
@@ -135,7 +140,7 @@ class ScoreSystem implements Score, HeldSink {
   postPhysics(dt: number): void {
     if (!this.g.playing) return;
     const v = this.g.vehicles.player; if (!v) return;
-    this.clock += dt;
+    this.clock += dt; this.c.extra = has(v, 'secondwind') ? CHAIN_EXTRA : 0;
     if (v !== this.car || this.fresh) {
       if (this.fresh) this.bar.begin(v); else if (this.car) this.bar.begin(v, this.car.boost / (this.car.boostMax || 1));
       this.car = v; this.fresh = false; this.watch.drop(); this.open = {};
@@ -147,6 +152,7 @@ class ScoreSystem implements Score, HeldSink {
     if (!this.down) this.watch.step(v, dt); else this.downT += dt;
     this.flush(false);
     if (!this.down && this.c.tick(dt)) { this.flush(true); this.settle(CHAIN.fumble, true); }
+    this.c.risk = !this.c.active ? 0 : this.c.atRisk ? 1 : Math.min(1, Math.max(0, 1 - this.c.timer / 2, (0.4 - v.health) * 2.2));
     if (this.streak.count && (this.streak.timer -= dt) <= 0) { this.streak.count = 0; this.streak.timer = 0; }
     this.bar.rivals(dt);
   }
@@ -159,13 +165,13 @@ class ScoreSystem implements Score, HeldSink {
     if (points < PAY.tagMin || this.clock - this.lastTag < 0.09) return;
     this.lastTag = this.clock; this.g.ui?.tag(`+${points}`, pos);
   }
-  private settle(share: number, fumbled: boolean): void {
+  private settle(share: number, fumbled: boolean, nice = false): void {
     this.flush(true);
     const total = this.c.worth(share), pot = Math.round(this.c.pot), mult = this.c.mult, v = this.g.vehicles.player;
     this.total += total; this.run.bestChain = Math.max(this.run.bestChain, total);
     if (fumbled) this.run.fumbles++; else { this.run.banks++; if (v) this.bar.give(v, Math.min(BOOST.bankMax, BOOST.bank + BOOST.bankPerMult * mult)); }
     this.c.clear();
-    this.g.events.emit('chainBank', { total, pot, mult, auto: fumbled });
+    this.g.events.emit('chainBank', { total, pot, mult, auto: fumbled, nice: nice || undefined });
   }
 
   /** Adds a small event to the group it belongs to, or starts a new group (= a new action). */
@@ -204,14 +210,14 @@ class ScoreSystem implements Score, HeldSink {
   // ---------------------------------------------------------------- held actions, from the watcher
   held(kind: ActionKind, label: string, amount: number, live: boolean): void {
     const v = this.car; if (!v || this.down) return;
-    const rate = (PAY as unknown as Record<string, number>)[kind] ?? 0, p = Math.round(rate * amount);
+    const rate = ((PAY as unknown as Record<string, number>)[kind] ?? 0) * (kind === 'air' && has(v, 'goat') ? JUMP_PAY : 1), more = kind === 'drift' && has(v, 'sideways') ? DRIFT_BOOST : kind === 'draft' && has(v, 'slipstream') ? DRAFT : 1, p = Math.round(rate * amount);
     if (this.open[kind] !== this.c.serial || !this.c.active) { this.action(kind, label, p); this.open[kind] = this.c.serial; }
     else {
       this.c.grow(label, p, live);
       const h = this.heldOwed; if (h.kind !== kind) this.tellHeld();
       h.kind = kind; h.label = label; h.points += p; if (this.clock - h.told >= MERGE.heldEvery) this.tellHeld();
     }
-    this.bar.give(v, ((BOOST as unknown as Record<string, number>)[kind] ?? 0) * amount);
+    this.bar.give(v, ((BOOST as unknown as Record<string, number>)[kind] ?? 0) * amount * more);
     this.addMayhem(((MAYHEM as unknown as Record<string, number>)[kind] ?? 0) * amount);
   }
   private heldOwed = { kind: 'drift' as ActionKind, label: '', points: 0, told: -99 };
@@ -231,11 +237,11 @@ class ScoreSystem implements Score, HeldSink {
     if (!this.watch.mine) this.watch.foreign.drift = true;
     if (e.time < WATCH.driftMin) return;
     this.topUp('drift', `${driftName(e.time)} ${e.time.toFixed(1)}s`, PAY.driftEnd * Math.min(e.time, 10) * clamp(e.angle / WATCH.driftAngle, 0.5, 1.6));
-    this.bar.give(e.v, BOOST.driftKick * Math.min(e.time, 4));
+    this.bar.give(e.v, BOOST.driftKick * Math.min(e.time, 4) * (has(e.v, 'sideways') ? DRIFT_BOOST : 1));
   }
   private onLand(e: EventMap['land']): void {
     if (e.v !== this.car || this.down || e.airTime < WATCH.airPay) return;
-    const k = e.clean ? PAY.cleanLanding : PAY.roughLanding;
+    const k = (e.clean ? PAY.cleanLanding : PAY.roughLanding) * (has(e.v, 'goat') ? JUMP_PAY : 1);
     this.topUp('air', e.clean ? `${airName(e.airTime)} ${e.airTime.toFixed(1)}s` : 'LANDED, MOSTLY', (PAY.airEnd * Math.min(e.airTime, 6) + PAY.airHeight * Math.min(e.height, 60)) * k);
     if (!e.clean) return;
     this.bar.give(e.v, BOOST.cleanLanding); this.addMayhem(MAYHEM.cleanLanding);
@@ -324,7 +330,9 @@ class ScoreSystem implements Score, HeldSink {
     const mine = touched || e.cause === 'payback' || (e.cause === 'ram' && this.near(v.pos));
     run.wrecks++; if (rival) run.rivalWrecks++; if (v.heavy) run.heavies++;
     s.count++; s.timer = STREAK.window; run.bestStreak = Math.max(run.bestStreak, s.count);
-    const points = v.def.value * PAY.wreck * f * STREAK.pay[Math.min(s.count, STREAK.pay.length) - 1] * (mine ? 1 : PAY.wreckKnockOn);
+    let points = v.def.value * PAY.wreck * f * STREAK.pay[Math.min(s.count, STREAK.pay.length) - 1] * (mine ? 1 : PAY.wreckKnockOn);
+    const long = mine && has(me, 'longvehicle'); if (long) points = this.sweep.pay(this.clock, points);
+    if (me && rival && has(me, 'repossessed')) this.loot(me, v); if (me && has(me, 'sprinkles') && ++this.cones % SPRINKLE === 0) (this.g.powerups as { drop?(v: Vehicle): void } | undefined)?.drop?.(me);
 
     // taking a rival or a heavy down with you always counts; for plain traffic it has to be somebody new
     const even = this.down && mine && this.downT <= WRECKED.aftertouch && (rival || v.heavy || (this.downT >= WRECKED.crash && !this.tangle.includes(v)));
@@ -333,7 +341,7 @@ class ScoreSystem implements Score, HeldSink {
     else {
       const who = rival ? this.g.rivals?.list.find((r) => r.vehicle === v)?.name : undefined;
       const kind: ActionKind = v.heavy ? 'heavy' : mine ? 'wreck' : e.cause === 'powerup' ? 'powerup' : 'chainreaction';
-      const label = v.heavy ? 'HEAVY DUTY' : who ? `${who.toUpperCase()} WRECKED` : !mine && e.cause === 'ram' ? 'DOMINO WRECK' : wreckName(e.cause);
+      const label = v.heavy ? 'HEAVY DUTY' : who ? `${who.toUpperCase()} WRECKED` : !mine && e.cause === 'ram' ? 'DOMINO WRECK' : long && this.sweep.n > 1 ? `SWEEP x${this.sweep.n}` : wreckName(e.cause);
       this.action(kind, label, points, { pos: e.pos, mult: v.heavy ? CHAIN.heavyMult : 0 });
     }
     if (me) {
@@ -341,6 +349,12 @@ class ScoreSystem implements Score, HeldSink {
       this.bar.give(me, mine ? (v.heavy ? BOOST.wreckHeavy : rival ? BOOST.wreckRival : BOOST.wreck) : BOOST.wreckKnockOn);
     }
     this.g.events.emit('streak', { count: s.count, label: streakLabel(s.count) });
+  }
+  /** REPOSSESSED: the wrecked rival's boost and item change hands. Whoever has no item gives whatever is in the glove box. */
+  private loot(me: Vehicle, from: Vehicle): void {
+    const g = this.g, P = g.powerups as (Game['powerups'] & { cancel?(v: Vehicle): void }) | undefined, item = P?.held(from); me.boost = Math.min(me.boostMax, me.boost + Math.max(LOOT, from.boost)); from.boost = 0; let got = '';
+    if (P?.give && !P.held(me)) { P.give(me, item?.id); if (item) P.cancel?.(from); got = P.held(me)?.name ?? ''; const did = (me as { did?: { loot: number } }).did; if (did && got) did.loot++; }
+    g.events.emit('toast', { text: 'REPOSSESSED', sub: got ? `Boost and ${got}` : 'Boost. The rest was worthless', tone: 'good' });
   }
   private onExplosion(e: EventMap['explosion']): void {
     if (e.instigator !== PLAYER) return;
