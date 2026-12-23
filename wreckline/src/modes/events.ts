@@ -71,6 +71,12 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.', traffic: 0.8, hour: 0, weather: 'cloudy', later: { at: 75, weather: 'storm' }, rivals: ALL, jobs: true },
 ];
 
+/** The big PLAY button drops a new player into the rush. The first two runs of a save (of any kind, as they count in stats.runs) are driven in the last sun of a clear, dry afternoon,
+ *  so that everybody has seen the city before it gets dark. The same event with the same stars and the same record; only the light and the name on the screen are others: the rest is read through from the row above. */
+const SUNDOWN: EventDef = Object.assign(Object.create(EVENTS.find((e) => e.id === RUSH)!), { name: 'Sundown Rush', hour: 16.8, weather: 'clear' });
+export const sunny = (runs: number): boolean => runs < 2;
+/** The rush as somebody with so many runs gets to see it. Every other event stays as it is. */
+export const rushFor = (e: EventDef, runs: number): EventDef => (e.id === RUSH && sunny(runs) ? SUNDOWN : e);
 
 /** What the clock on the wall means for the eyes. Words for cards and lists; the icons have the same names. */
 export type Light = 'morning' | 'day' | 'sunset' | 'night';
