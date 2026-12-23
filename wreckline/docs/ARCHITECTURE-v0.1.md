@@ -49,6 +49,7 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 - Traffic follows lanes cheaply and only becomes fully physical when something hits it.
 - Props are solid at low speed. If a car is about to hit one faster than its break speed, it breaks *before* contact, so the car ploughs through.
 - Debris bodies come from a fixed pool.
+- Shop windows (`world/shopglass.ts`) are not props and have no collider: the house behind them is always solid. What hits the wall there (`impact`, `scrape`, heavy debris, `props.smashInRadius`) breaks them and sends a `smash` of a `shop_window`. All broken ones together are one draw call; whole ones cost nothing.
 
 ## Credit for chain reactions
 Every vehicle and debris body carries `instigator` and `instigatorUntil`. Impacts copy it to whatever they hit.

@@ -22,6 +22,7 @@ Read after AGENT-GUIDE: `docs/ART-BIBLE-v0.2.md`, `docs/RACE-AND-CRASH-v0.2.md`,
   - The light map has one layer: a lamp under a bridge also lights the road on top of it.
 - `node tools/bake-map.mjs` packs the map into `public/assets/map.bin` for the release build (npm run build does it). In development the map is built live; add `?baked` to the address to try the packed one.
 - After changes run `tests/city.test.ts`: it builds the whole island and looks for walls in lanes, missing floors, blocked slip roads and props in the way.
+- A shop front of your own gets a window that breaks with one line inside its frame: `b.pane(left, right, top, picture 0..3, colour)`. `kit.shops()` and `kit.lobby()` do it by themselves. Run `node tools/bake-map.mjs` afterwards.
 - Names on signs: original and funny, clean for 9+. No alcohol, gambling, drugs, real brands or places.
 
 ## Tracks across open land (`wilds*.ts`)
