@@ -41,6 +41,8 @@ const DOWN = 3, THINK = 5, ROLL = 21, START_BOOST = 0.5, MARK = 10;
 /** The most anybody ever lifts for the player: 14 % of their speed. */
 const EASE = 0.14;
 const SHARE = [130, 85, 45, 5, -30, -55, -75, -90];
+/** The same in the races of levels 1 to 3: a quarter at most, and two in front of the player, the others behind. */
+const LINGER = 0.24, COMPANY = [85, 40, -30, -60, -85, -100, -110, -120];
 
 export const createRivals = (g: Game): Rivals => new RivalSystem(g);
 
@@ -97,14 +99,16 @@ class RivalSystem implements Rivals, Field {
    * ever moved or pushed, and nobody waits for a wreck.
    */
   private wait(O: OpenRace): void {
-    const me = O.entries.get(this.you.v.id), Y = this.you.v; if (Y.wrecked && !this.wasDown) this.downs++; this.wasDown = Y.wrecked; const K = this.mercy * Math.max(0, 1 - this.downs * 0.2); if (!me || me.finished || Y.wrecked || K <= 0) { for (const r of this.list) r.pilot.ease = 0; return; }
-    const L = this.waitL; L.length = 0; for (const r of this.list) if (r.way && !r.way.entry.finished) L.push(r); L.sort((a, b) => b.way!.entry.total - a.way!.entry.total); const done = clamp(me.total / O.length, 0, 1); let last: Rival | null = null;
+    const E = this.early, me = O.entries.get(this.you.v.id), Y = this.you.v; if (Y.wrecked && !this.wasDown) this.downs++; this.wasDown = Y.wrecked; const K = this.mercy * Math.max(0, 1 - this.downs * (E ? 0.12 : 0.2)); if (!me || me.finished || Y.wrecked || K <= 0) { for (const r of this.list) r.pilot.ease = 0; return; }
+    const L = this.waitL; L.length = 0; for (const r of this.list) if (r.way && !r.way.entry.finished) L.push(r); L.sort((a, b) => b.way!.entry.total - a.way!.entry.total); const done = clamp(me.total / O.length, 0, 1), home = this.list.length - L.length; let last: Rival | null = null;
     for (let i = 0; i < L.length; i++) {
-      const r = L[i], gap = r.way!.entry.total - me.total, share = (SHARE[i] ?? 0) * (1 - 0.6 * done), over = clamp((gap - share) / 260, 0, 1);
-      r.pilot.ease += clamp(EASE * over * K - r.pilot.ease, -0.01, 0.006); /* a change of pace, not a brake */ if (gap > 0) last = r;
+      const r = L[i], gap = r.way!.entry.total - me.total, share = ((E ? COMPANY : SHARE)[i + (E ? home : 0)] ?? 0) * (1 - 0.6 * done), over = clamp((gap - share) / (E ? 140 : 260), 0, 1);
+      r.pilot.ease += clamp((E ? LINGER : EASE) * over * K - r.pilot.ease, -0.01, 0.006); /* a change of pace, not a brake */ if (gap > 0) last = r;
+      if (E) r.zeal += clamp(clamp((share - gap) / 60, 0, 1) * (i + home < 3 ? 1 : 0) - r.zeal, -0.01, 0.01); // the first three do not let a newcomer drive away
     }
     if (last && last.pilot.ease > 0.1 && this.clock > this.lookT) { this.lookT = this.clock + 24; last.speak('wait'); } // the one just in front looks back
   }
+  /** One of the races of levels 1 to 3: the field stays together. Who is far ahead waits more, and the first three try harder when the player leads. */ early = false;
   private waitL: Rival[] = []; private lookT = 12; /** Wrecks of the player in this race: each takes a fifth of the kindness away. */ private downs = 0; private wasDown = false;
   /** The driver's own car, or the starter while its model does not exist yet. */
   private carFor(id: string): string { const A = this.g.assets, D = this.g.vehicles.defs; return D[id] && (!A?.has || A.has(id)) ? id : D.rivet ? 'rivet' : Object.keys(D)[0]; }

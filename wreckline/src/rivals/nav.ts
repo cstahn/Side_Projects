@@ -28,7 +28,7 @@ export interface Goal { x: number; y: number; z: number; spots: Spot[]; /** Not 
 /** What a driver likes. Costs are seconds. */
 export interface Taste {
   /** Multiplies the time of a shortcut. Infinity = never. */ cut?: (c: Cut) => number;
-  /** > 0: minds narrow roads. */ width?: number; /** Multiplies the time lost in turns. */ turn?: number;
+  /** > 0: minds narrow roads. */ width?: number; /** Multiplies the time lost in turns. */ turn?: number; /** Extra seconds for a U-turn on the way, at a crossing or through the gap of a divided road. */ flip?: number;
   /** 0..1: how badly it misjudges roads, and which way (seed). */ noise?: number; seed?: number;
   /** Extra seconds for a road, e.g. traffic. */ extra?: (e: Edge) => number;
 }
@@ -169,7 +169,7 @@ export class Nav {
     while (H.length) {
       const u = pop(); if (done[u]) continue; done[u] = 1; if (cost[u] >= best) break; const e = E[u], out = this.nodes[e.b].out;
       for (const v of out) {
-        if (this.shut.has(v) || (v === e.back && out.length > 1)) continue; const f = E[v], p = this.price(f, T); if (!Number.isFinite(p)) continue; const t = cost[u] + this.turn(e, f) * turnK;
+        if (this.shut.has(v) || (v === e.back && out.length > 1)) continue; const f = E[v], p = this.price(f, T); if (!Number.isFinite(p)) continue; const w = this.turn(e, f), t = cost[u] + w * turnK + (w === UTURN ? T.flip ?? 0 : 0);
         for (const q of to.spots) if (q.edge === v) { const c = t + (p * q.s) / (f.len || 1) + q.dist * 0.03; if (c < best) { best = c; bestE = v; bestS = q.s; last = u; } }
         if (!done[v] && t + p < cost[v]) { cost[v] = t + p; came[v] = u; push(v); }
       }

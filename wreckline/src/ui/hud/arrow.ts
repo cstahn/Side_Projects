@@ -18,7 +18,7 @@ export type ArrowLook = 'next' | 'finish' | 'site';
 export interface Bend { dist: number; angle: number; /** What it can be driven at, m/s. */ vc?: number }
 /** What the sign needs to know. `turn` and `turn2` are the next two bends, dist from the car, + = left; undefined = nobody knows the streets here. */
 export interface Way { to: V3; look: ArrowLook; name?: string; /** The place has just changed. */ fresh?: boolean; id?: number; wrong?: boolean; aim?: V3; left?: number; turn?: Bend | null; turn2?: Bend | null; missed?: { left: number } | null; /** The way really begins by turning round: the rules know, nothing is guessed. undefined = they do not say. */ around?: boolean; /** The car brakes for corners by itself. */ self?: boolean; /** How to turn round, in the words of this device. */ how?: string }
-/** The bend is on the sign from here on;  a second bend counts within this distance of the first. */ const NEAR = 300, NEXT = 60, /** Further away than this a bend is news, not an order: small, dark, only outlined. */ FAR = 60;
+/** The bend is on the sign from here on;  a second bend counts within this distance of the first. */ const NEAR = 300, NEXT = 110, /** Further away than this a bend is news, not an order: small, dark, only outlined. */ FAR = 60;
 /** 0 = news, 1 = BRAKE, 2 = NOW. The faster the car, the earlier. BRAKE stays until the moment comes or the car is slow enough; it does not come up when there is not enough time left to read it. */
 export function step(dist: number, v: number, vc = 24, braking = false): 0 | 1 | 2 {
   const at = 20 + v * 0.7, from = v * 1.2 + (v * v - vc * vc) / 36; return dist < at ? 2 : v > Math.max(26, vc + 2) && (braking || (dist < from && dist - at > v * 0.65)) ? 1 : 0;

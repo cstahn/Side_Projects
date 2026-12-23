@@ -12,7 +12,7 @@ const pedals = (r: Rig, o: Partial<{ steer: number; throttle: number; brake: num
 test('burnout start: in the green, too much, too little, too long, asleep', async () => {
   const r = await rig(), v = r.modes.view, o = pedals(r, { throttle: 1 }); // hold DRIFT for the last `hold` seconds, let go `late` seconds after GO
   const go = (hold: number, late = 0) => { o.drift = false; r.start('race', 'race-glass'); if (v.phase === 'intro') { r.frame(2); r.input.press('confirm'); r.frame(2); } expect(v.phase).toBe('countdown'); const rate = (r.modes as any).rate; if (hold > 0) { r.until(() => v.countdown / rate <= hold, 6); o.drift = true; } r.until(() => v.phase === 'play', 6); if (late > 0) r.secs(late); o.drift = false; r.frame(4); const got = { how: r.modes.start_, speed: P(r).speed, free: (P(r) as any).slipReady as number }; r.secs(0.6); return got; };
-  const none = go(0), perfect = go(1.22), late = go(1.22, 0.2), hot = go(1.9), weak = go(0.75), stuck = go(1.22, 0.6); expect([none.how, perfect.how, late.how, hot.how, weak.how, stuck.how]).toEqual(['none', 'perfect', 'perfect', 'good', 'good', 'early']);
+  const none = go(0), perfect = go(9), late = go(9, 0.2), hot = go(0.8), weak = go(0.75), stuck = go(9, 0.6); /* round 5: whoever holds from the first light is green at GO */ expect([none.how, perfect.how, late.how, hot.how, weak.how, stuck.how]).toEqual(['none', 'perfect', 'perfect', 'good', 'good', 'early']);
   expect(perfect.speed).toBeGreaterThan(hot.speed); expect(hot.speed).toBeGreaterThan(none.speed); expect(perfect.free).toBeGreaterThan(3); expect(none.free).toBe(0);
 }, SLOW);
 
@@ -44,7 +44,7 @@ test('no nagging: any direction is fine; reset puts you on a road, facing the ne
 
 test('scramble: any order counts, taken ones are ticked off, the last one opens at the end', async () => {
   const r = await rig(), v = r.modes.view; pedals(r, {}); r.start('race', 'race-post'); r.until(() => v.phase === 'play', 9); const O = race(r).open!, V = v.race!; expect(V.type).toBe('scramble'); expect(V.checkpoints.at(-1)!.state).toBe('finish'); expect(V.checkpoints.filter((c) => c.state === 'next').length).toBe(1);
-  const hop = (i: number) => { r.g.vehicles.place(P(r), { x: O.cps[i].x, y: O.cps[i].y, z: O.cps[i].z }, 0, 0, true); r.frame(3); }; const F = O.cps.length - 1; hop(F); expect(V.left).toBe(F + 1); for (const [k, i] of [4, 0, 3, 5, 1, 7, 2, 6].entries()) { hop(i); expect(V.left).toBe(F - k); expect(V.checkpoints[i].state).toBe('done'); } expect(V.checkpoints[F].state).toBe('next'); expect(v.phase).toBe('play'); hop(F); expect(v.phase).toBe('outro');
+  const hop = (i: number) => { r.g.vehicles.place(P(r), { x: O.cps[i].x, y: O.cps[i].y, z: O.cps[i].z }, 0, 0, true); r.frame(3); }; const F = O.cps.length - 1; hop(F); expect(V.left).toBe(F + 1); for (const [k, i] of [4, 0, 3, 1, 2].entries()) { hop(i); expect(V.left).toBe(F - k); expect(V.checkpoints[i].state).toBe('done'); } expect(V.checkpoints[F].state).toBe('next'); expect(v.phase).toBe('play'); hop(F); expect(v.phase).toBe('outro');
 }, SLOW);
 
 test('the route breaker closes a street for this race only', async () => {

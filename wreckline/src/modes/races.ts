@@ -113,15 +113,15 @@ const GRID: Record<string, { x: number; y?: number; z: number; heading: number }
  * whoever drives with one thumb cannot turn into an alley at full speed. The alleys themselves stay open to everybody who knows them.
  */
 const STREET: Record<string, Record<string, { name?: string; x: number; y?: number; z: number } | null>> = {
-  'candy-lost-property': { Lighthouse: { name: 'Lighthouse Bend', x: 643, z: 707 }, 'Lido Steps': { name: 'Brain Freeze', x: 288, z: 756 }, 'Market Square': { x: -10, z: 664 }, 'Clock Tower': { x: 398, z: 582 } },
+  'candy-lost-property': { Lighthouse: { name: 'Taffy Hill', x: 510, z: 656 }, 'Lido Steps': { name: 'Brain Freeze', x: 288, z: 756 }, 'Market Square': { x: -10, z: 664 }, 'Clock Tower': { x: 398, z: 582 } },
   'rw-inventory': { 'The maze': { name: 'Cold storage', x: -700, z: -208 }, 'Midnight Market': { x: -700, z: 50 }, 'Dry dock': { x: -872, z: 348 }, 'Half a ship': { x: -548, z: 396 } },
   'lost-property': { 'The Bowl': null, "Nobody's Business": { name: 'The Croquet Hoop', x: -388, z: -580 } },
 };
-/** Harder than their district thinks: a race that is nothing but alleys. */
-const LEVEL: Record<string, number> = { 'candy-needlework': 5 };
+/** Harder than their district thinks: a race that is nothing but alleys, and one along the edge of the canyon. */
+const LEVEL: Record<string, number> = { 'candy-needlework': 5, /* cliffs, a quarry and a kilometre back after one missed corner */ 'lost-property': 4 };
 function streets(d: RaceDef): RaceDef {
   const M = STREET[d.id], level = LEVEL[d.id] ?? d.level; if (!M) return level === d.level ? d : { ...d, level };
-  return { ...d, checkpoints: d.checkpoints.flatMap((c) => { const to = M[c.name ?? '']; return to === undefined ? [c] : to ? [{ name: c.name, ...to }] : []; }) };
+  return { ...d, level, checkpoints: d.checkpoints.flatMap((c) => { const to = M[c.name ?? '']; return to === undefined ? [c] : to ? [{ name: c.name, ...to }] : []; }) };
 }
 function grid(d: RaceDef): RaceDef { // a lap ends where its grid is
   const L = GRID[d.id], last = d.checkpoints[d.checkpoints.length - 1]; if (!L) return d; const own = d.type === 'circuit' && Math.hypot(last.x - d.start.x, last.z - d.start.z) < 60;

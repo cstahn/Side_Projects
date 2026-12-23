@@ -18,7 +18,7 @@ describe.runIf(!!process.env.WL_BROWSER)('nothing lies on anything else', () => 
   }, 120000);
   afterAll(async () => { await browser?.close(); await server?.close(); });
 
-  for (const [w, h] of SIZES) for (const dev of ['', ';keys']) for (const s of ['hud-goal', 'hud-rush', 'hud-race']) it(`${w}x${h} ${s}${dev}`, async () => {
+  for (const [w, h] of SIZES) for (const dev of ['', ';keys']) for (const s of ['hud-goal', 'hud-rush', 'hud-race', 'hud-then']) it(`${w}x${h} ${s}${dev}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true }), p = await ctx.newPage(); await p.goto(`${url}ui-dev.html#${s}${dev}`); await p.waitForFunction('window.__ready === true', null, { polling: 50, timeout: 60000 }); await p.waitForTimeout(300);
     const bad: string[] = await p.evaluate(async (BOXES: string[]) => {
       const W = window as any, D = W.__dev, g = D.g, out = new Set<string>(), prop = (o: any, k: string, v: any) => Object.defineProperty(o, k, { value: v, configurable: true, writable: true });

@@ -90,7 +90,7 @@ export class Race implements Rules {
     let c = this.cache.get(e.id); if (!c || c.src !== g.world.lanes || c.def !== def) this.cache.set(e.id, (c = { race: new OpenRace(nav, def, (x, z) => g.world.groundY(x, z)), src: g.world.lanes, def })); const O = (this.open = c.race); O.entries.clear();
     const keys = (e.duel ? [e.duel] : e.rivals ?? []).slice(0, 7), slots = this.slots(def, keys.length + 1, !!e.duel), P = g.vehicles.player as Car, R = g.rivals as unknown as { tier: string; setRace(o: OpenRace | null): void };
     // you start at the back: everybody you are about to pass is in the picture
-    const mine = slots[slots.length - 1]; this.m.place(P, mine, 0); O.enter(P.id, mine.pos); R.tier = e.duel ? tierOfDuel(g.save.d, e.duel) : tierFor(e, g.save.d.level); (R as unknown as { mercy: number }).mercy = mercyFor(e, g.save.d); (R as unknown as { push: number }).push = e.duel || e.level < 3 ? 0 : clamp(0.35 + (e.level - 3) * 0.08, 0, 1); R.setRace(O); g.rivals.spawnGrid(keys, slots);
+    const mine = slots[slots.length - 1]; this.m.place(P, mine, 0); O.enter(P.id, mine.pos); R.tier = e.duel ? tierOfDuel(g.save.d, e.duel) : tierFor(e, g.save.d.level); (R as unknown as { mercy: number }).mercy = mercyFor(e, g.save.d); (R as unknown as { push: number }).push = e.duel || e.level < 3 || (e.level === 3 && R.tier === 'easy') ? 0 : clamp(0.35 + (e.level - 3) * 0.08, 0, 1); (R as unknown as { early: boolean }).early = e.level <= 3 && !e.duel && R.tier === 'easy'; R.setRace(O); g.rivals.spawnGrid(keys, slots);
     this.racers.length = 0; for (const r of g.rivals.list) this.racers.push({ id: r.id, name: r.name, color: r.color, v: r.vehicle, e: O.entries.get(r.id) ?? O.enter(r.id, r.vehicle.pos), done: false, place: r.place, you: false, gap: 0, shown: 0, lap: 1 });
     this.me = { id: P.id, name: 'You', color: P.paint, v: P, e: O.entries.get(P.id)!, done: false, place: this.racers.length + 1, you: true, gap: 0, shown: 0, lap: 1 }; this.racers.push(this.me);
     for (const r of this.racers) { const v = r.v as Car; v.boostMax = 1; v.boost = 1; v.shotMode = true; v.boostHeld = true; v.shotsFired = v.slipsUsed = 0; this.m.hold(v, v.pos.x, v.pos.z); }
@@ -122,7 +122,7 @@ export class Race implements Rules {
       if (r.done) continue; const hit = O.follow(r.e, r.v.pos); if (hit < 0) continue; if (r.e.finished) { this.home(r); continue; }
       if (r.e.lap > r.lap) { r.lap = r.e.lap; g.events.emit('raceLap', { v: r.v, lap: r.lap }); if (r.you) { view.lap = r.lap; g.score.addMayhem(0.35); } } if (r.you) this.took(hit);
     }
-    if (this.n % 6 === 0) { this.sort(); this.publish(); } if (this.way && this.way.update(this.me.v, dt)) this.aim(); if (play) this.pursuit.step(dt); if (!play) return;
+    if (this.way && this.way.update(this.me.v, dt)) this.aim(); if (this.n % 6 === 0) { this.sort(); this.publish(); } if (play) this.pursuit.step(dt); if (!play) return;
     if (this.rubble && (this.rubble.t -= dt) <= 0) { const p = this.rubble; this.rubble = null; this.survey(p); }
     const N = this.m.view.newTarget; if (N && (N.t += dt) > 1.5) this.m.view.newTarget = null; this.report(dt); this.places(dt); if (this.n % 6 === 0) this.watch(); this.corner(dt); if (this.n % 12 === 0) this.note(); if (this.n % 30 === 0) this.sense();
     // the winner is in: the others get a while to come home. The race clock itself always counts up
@@ -143,7 +143,7 @@ export class Race implements Rules {
   // ---------------------------------------------------------------- who is where
   /** The one and only order: the big number, the list, the map and the call-outs all read it. Two cars side by side do not swap places all the time. */
   private sort(): void { // insertion sort: the order hardly ever changes
-    const a = this.order, O = this.open!; for (let i = 1; i < a.length; i++) { const r = a[i]; let k = i - 1; while (k >= 0 && O.ahead(r.e, a[k].e) && (r.e.finished || r.e.count !== a[k].e.count || (O.scramble ? a[k].e.dist - r.e.dist > 45 : a[k].e.left - r.e.left > 2.5))) { a[k + 1] = a[k]; k--; } a[k + 1] = r; } for (let i = 0; i < a.length; i++) a[i].place = i + 1;
+    const a = this.order, O = this.open!; if (O.scramble) for (const r of a) O.again(r.e, r.v.pos); /* ranked by the place they head for now */ for (let i = 1; i < a.length; i++) { const r = a[i]; let k = i - 1; while (k >= 0 && O.ahead(r.e, a[k].e) && (r.e.finished || r.e.count !== a[k].e.count || (O.scramble ? a[k].e.dist - r.e.dist > 45 : a[k].e.left - r.e.left > 2.5))) { a[k + 1] = a[k]; k--; } a[k + 1] = r; } for (let i = 0; i < a.length; i++) a[i].place = i + 1;
   }
   /** The player is home: the list stands as it is. */ private fixed = false;
   private publish(): void {
@@ -198,7 +198,7 @@ export class Race implements Rules {
    * since. It is done when the car is through it, or through any later one, or has the checkpoint behind it.
    */
   private missed(S: NonNullable<Way['strip']>, s: number, lost: boolean): void {
-    const G = this.gate, M = this.owed, B = this.bends, v = this.me.v, e = this.me.e; if (v.wrecked) return; const h = facing(v, 7), through = (g: Gate): boolean => e.count >= g.need && Math.hypot(v.pos.x - g.end.x, v.pos.z - g.end.z) < 18 && Math.abs(wrapPi(h - g.out)) < 0.6; // round the corner, but past the checkpoint in it, is not through
+    const G = this.gate, M = this.owed, B = this.bends, v = this.me.v, e = this.me.e; if (v.wrecked) return; const h = facing(v, 7), through = (g: Gate): boolean => { const x = v.pos.x - g.end.x, z = v.pos.z - g.end.z, on = -x * Math.sin(g.out) - z * Math.cos(g.out), d = Math.hypot(x, z); return e.count >= g.need && (d < 18 || (on > 0 && on < 70 && Math.abs(-x * Math.cos(g.out) + z * Math.sin(g.out)) < 14)) && Math.abs(wrapPi(h - g.out)) < 0.6; }; // round the corner, but past the checkpoint in it, is not through
     if (M.on && (through(M) || e.count > M.need || Math.hypot(v.pos.x - M.end.x, v.pos.z - M.end.z) > 700)) M.on = false; if (G.on && through(G)) { G.on = false; M.on = false; }
     if (G.on && G.plan !== this.way!.plans) { const y = this.way!.why; if (y === 'past' || y === 'off' || y === 'missed' || y === 'turned') copy(M, G); G.on = false; } // there is a new way: this one was not driven
     if (lost || B.from < 0 || s > B.from || B.from - s > 90) return; S.place(B.to, 0, this.tmp); if (G.on && Math.hypot(this.tmp.x - G.end.x, this.tmp.z - G.end.z) < 16) return; const at = Math.max(0, B.from - 3), p = S.place(at, 0, this.spot2), q = Math.max(3, B.from - 60); // a new one

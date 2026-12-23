@@ -8,6 +8,7 @@ import { Layer } from '../core/contracts';
 import { clamp, headingOf, lerp, smooth, wrapPi } from '../core/math';
 import { Line, Ruler, type Corner, type Strip, type Where } from './course';
 import type { Driver, Mistake, Say } from './drivers';
+import { TIERS } from './drivers';
 import { Fight } from './fight';
 import { GrudgeBook } from './grudge';
 import { Gear, Pilot } from './pilot';
@@ -51,7 +52,8 @@ export class Rival implements RivalInfo, Racer {
   }
   /** Forget the moment (after a respawn), keep the grudges. */
   calm(): void { this.chosen = -1; this.corner = null; this.slipNow = null; this.slipT = 0; this.panic = 0; this.sling = this.tow = 0; this.boosting = 0; this.noBoost = 0; this.wantBoost = false; this.out = 9; this.n = 0; this.wallT = 0; this.lift = 0; this.spinT = 0; this.skill(); }
-  private skill(): void { const p = this.pilot, k = this.d.skill, t = this.f.level, cross = this.fight?.on && this.fight.why !== 'sport' ? 1.08 : 1; /* nothing sharpens the mind like a grudge */ p.grip = Math.min(1.02, k.corner * t.corner * this.form * cross); p.brakes = Math.min(1.06, k.brake * t.brake * cross); p.pace = Math.min(1, k.pace * t.pace); p.over = 0; p.shiftRate = 5.5; }
+  /** 0..1: drives like the next better tier, see Rivals.early. */ zeal = 0;
+  private skill(): void { const p = this.pilot, k = this.d.skill, l = this.f.level, z = this.zeal, n = TIERS.normal, t = z > 0.02 && l.corner < n.corner ? { corner: l.corner + (n.corner * 1.06 - l.corner) * z, brake: l.brake + (n.brake - l.brake) * z, pace: l.pace + (1 - l.pace) * z } : l, cross = this.fight?.on && this.fight.why !== 'sport' ? 1.08 : 1; /* nothing sharpens the mind like a grudge */ p.grip = Math.min(1.02, k.corner * t.corner * this.form * cross); p.brakes = Math.min(1.06, k.brake * t.brake * cross); p.pace = Math.min(1, k.pace * t.pace); p.over = 0; p.shiftRate = 5.5; }
   /** Its own version of the racing line on this strip. Worked out once per strip. */
   lineOn(S: Strip): Line { let l = this.lines.get(S); if (!l) this.lines.set(S, (l = new Line(S, this.d.skill.line, this.d.skill.hug))); return l; }
   take(S: Strip): void { if (this.at.strip !== S) { this.at.strip = S; this.at.s = S.fromMain(this.at.d); } this.pilot.line = this.lineOn(S); this.pilot.at = this.at; }
