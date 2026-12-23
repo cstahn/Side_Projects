@@ -16,7 +16,7 @@ export interface TrackOpts { car?: string; floor?: boolean; seed?: number; log?:
 /** Which mode's profile (src/vehicle/feel.ts) every new lab runs under. 'plain' = no mode at all. Set it, measure, set it back. */
 export const track: { mode: keyof typeof FEEL } = { mode: 'plain' };
 /** Pretend that a mode is being played. */
-export const play = (L: Lab, mode: keyof typeof FEEL): void => { Object.assign(L.g, mode === 'plain' ? { modes: undefined, playing: false } : { playing: true, modes: { view: { mode: mode === 'crash' ? 'pileup' : mode, phase: 'play', crash: { phase: mode === 'crash' ? 'crash' : 'cruise' } } } }); };
+export const play = (L: Lab, mode: keyof typeof FEEL): void => { Object.assign(L.g, mode === 'plain' ? { modes: undefined, playing: false } : { playing: true, modes: { view: { mode: mode === 'crash' ? 'pileup' : mode === 'duel' ? 'race' : mode === 'rush' ? 'roam' : mode, phase: 'play', timeLeft: mode === 'rush' ? 60 : null, race: mode === 'duel' ? { type: 'duel' } : null, crash: { phase: mode === 'crash' ? 'crash' : 'cruise' } } } }); };
 
 export async function lab(o: TrackOpts = {}): Promise<Lab> {
   await initRapier();

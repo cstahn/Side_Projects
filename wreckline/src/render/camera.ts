@@ -17,7 +17,7 @@ export class CameraRig implements ICameraRig {
   focus: V3 | null = null;
   private trauma = 0; private kickV = new THREE.Vector3(); private yaw = 0; private dist = 6; private high = 2; private fov = 52; private snap = true; private t = 0; private spin = 0; private focusK = 0; private wreckYaw = 0;
   private p = new THREE.Vector3(); private at = new THREE.Vector3(); private q = { x: 0, y: 0, z: 0, w: 1 }; private o = { x: 0, y: 0, z: 0 }; private d = { x: 0, y: 0, z: 0 }; private roll = 0; private back = 1; private dipY = 0;
-  /** Arena: ramming in reverse, the picture has swung round to show what is about to be hit. Left and right are those of the picture (game.ts). */ looksBack = false; private backT = 0;
+  /** Arena: seconds of ramming in reverse. The picture swings round to show what is about to be hit; the steering already fits it (modes/arena.ts). */ private backT = 0;
   /** Interpolated pose of the player this frame, for others that draw. */
   readonly target = new THREE.Vector3();
 
@@ -35,7 +35,7 @@ export class CameraRig implements ICameraRig {
   reset(): void { this.trauma = 0; this.kickV.set(0, 0, 0); this.focus = null; this.mode = 'chase'; this.cut(); }
 
   update(dt: number, realDt: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; this.looksBack = false; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), this.mode !== 'hood' && this.mode !== 'garage' && d > 2.5 && d < 32 ? 1 : 0); }
+    const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), this.mode !== 'hood' && this.mode !== 'garage' && d > 2.5 && d < 32 ? 1 : 0); }
     if (this.mode === 'free' || !v) return;
     // in slow motion the camera keeps some of its own speed so it feels alive
     const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
@@ -54,7 +54,6 @@ export class CameraRig implements ICameraRig {
       const dv = wrapPi(vh - fh); wantYaw = fh + (rev ? 0 : clamp(dv, -.9, .9) * smooth(6, 22, sp) * .62); rate = lerp(4.5, 9, smooth(5, 45, sp)); if (v.grounded === 0) { wantYaw = vh; rate = 2.5; }
       // a tail that is a hammer wants to see the nail
       this.backT = !v.wrecked && (this.backT > 0 ? v.fwdSpeed < -3 : v.input.brake > 0.3 && v.fwdSpeed < -5) && (v as Car).feel.tailGive > 1 ? this.backT + cdt : 0; if (this.backT > .15 && this.mode !== 'hood') { wantYaw = fh + Math.PI; rate = 10; }
-      this.looksBack = this.backT > 0 && Math.cos(this.yaw - fh) < 0;
       const s = clamp(sp / 80, 0, 1); dist = (this.mode === 'far' ? 8.4 : 5.7) + this.long + s * .9 + boost * .75; high = (this.mode === 'far' ? 3 : 1.95) + this.tall - s * .25; aimUp += this.tall * .15; wantFov = 48 + s * 14 + boost * 9;
       // Nose against a wall at walking pace: from above, to see the way out.
       if ((this.pinT += cdt) > .12) { this.pinT = 0; let shut = false; if (sp < 7 && v.grounded > 1 && this.mode !== 'hood') { const f = v.fwd; this.s.x = v.pos.x; this.s.y = v.pos.y + .9; this.s.z = v.pos.z; shut = !!g.physics.ray(this.s, f, v.def.half.z + 5.5, Layer.WORLD | Layer.SETPIECE); } this.pinned = shut; }
