@@ -7,6 +7,7 @@ import type { Rng } from '../../core/rng';
 import { ccw, glow, inset, mat, rect, roundCorners, type Mat, type P2, type WorldBuilder } from '../builder';
 import { darken, lighten, type Kit } from './kit';
 import { Look, Neon, Skin, Tube } from './looks';
+import { Board, boat, fish, lemon, PAINT, rays, stripes, zigzag, type Art, type Paint } from './murals';
 
 export const Candy = { pink: 0xff5fa8, mint: 0x4de8c2, bulb: 0xffd27a, cream: 0xffe6c4 } as const;
 /** Thin tubes: a bright line, never a lamp. */
@@ -60,10 +61,13 @@ export function hotel(b: WorldBuilder, kit: Kit, w: number, d: number, o: Hotel)
 
 // ------------------------------------------------------------------ the old town
 export interface House { col?: number; shutter?: number; h?: number; dome?: boolean; tiles?: boolean; lampOn?: number[]; down?: number; seed: number; stairs?: boolean; balcony?: boolean; /** Stands in a row: nothing on the side walls. */ blind?: boolean }
+/** What the owners painted, from house to house: band round the foot and under the roof, and a picture on some side walls. */
+const BANDS: Paint[] = ['teal', 'coral', 'navy', 'sun', 'plum', 'leaf', 'sky', 'pink'];
+const PICTURES: Art[] = [fish('sky', 'coral', 'sun'), rays('coral', 'cream', 'sun'), boat('sky', 'coral', 'cream'), lemon('teal'), stripes('cream', 'coral', 'sun', 'teal'), fish('sun', 'teal', 'navy'), zigzag('cream', 'teal', 'coral'), lemon('pink', 'leaf'), boat('pink', 'navy', 'sun'), rays('teal', 'cream', 'sun')];
 const SHUT = [0x3f7fa8, 0x3f9a86, 0xb8506a, 0x8a6ab0, 0xc07a3c];
 /** White house, front along -Z. `down` = how far its foot goes below the frame (for slopes). lampOn = faces with a door and a lamp: 0 front, 1 left (-X), 2 back, 3 right. */
 export function house(b: WorldBuilder, w: number, d: number, r: Rng, o: House): void {
-  const h = o.h ?? 6.4, X = w / 2, Z = d / 2, m = Sweet.plaster(o.col), sh = mat(o.shutter ?? SHUT[o.seed % SHUT.length], { gloss: 0.15 }), down = o.down ?? 1, foot = rect(-X, -Z, X, Z);
+  const h = o.h ?? 6.4, X = w / 2, Z = d / 2, m = Sweet.plaster(o.col), sh = mat(o.shutter ?? SHUT[o.seed % SHUT.length], { gloss: 0.15 }), down = o.down ?? 1, foot = rect(-X, -Z, X, Z), nr = Math.round(o.seed / 7), band = PAINT[BANDS[nr % 8]];
   b.extrude(foot, -down, h, m, { top: Sweet.plaster(0x9a93a8), aoBase: 0.45, aoRise: down + 1.6 }); b.solid(0, (h - down) / 2, 0, X, (h + down) / 2, Z, 'wall');
   if (o.tiles) { const q = inset(foot, -0.5), c = inset(foot, Math.min(X, Z) * 0.96); for (let i = 0; i < 4; i++) { const k = (i + 1) % 4; b.quad(V(q[i][0], h, q[i][1]), V(q[k][0], h, q[k][1]), V(c[k][0], h + Math.min(X, Z) * 0.42, c[k][1]), V(c[i][0], h + Math.min(X, Z) * 0.42, c[i][1]), Sweet.terracotta, 0, 0, Math.hypot(q[k][0] - q[i][0], q[k][1] - q[i][1]) / 3, 1.2); } }
   else { const a = inset(foot, -0.12), c = inset(foot, 0.22); b.extrude(a, h, h + 0.7, m, { top: null }); b.extrude([...c].reverse(), h, h + 0.7, m, { top: null }); for (let i = 0; i < 4; i++) { const k = (i + 1) % 4; b.quad(V(a[i][0], h + 0.7, a[i][1]), V(a[k][0], h + 0.7, a[k][1]), V(c[k][0], h + 0.7, c[k][1]), V(c[i][0], h + 0.7, c[i][1]), Sweet.terracotta); } }
@@ -71,25 +75,31 @@ export function house(b: WorldBuilder, w: number, d: number, r: Rng, o: House): 
   // windows: warm ones with open shutters, dark ones closed
   const faces: [number, number, number][] = [[0, Z, w], [Math.PI / 2, X, d], [Math.PI, Z, w], [-Math.PI / 2, X, d]], lit = new Set(o.lampOn ?? [0]);
   faces.forEach(([a, off, len], fi) => (o.blind && fi % 2) || b.at(0, 0, 0, a, () => {
-    const n = Math.max(1, Math.floor((len - 1.6) / 2.7)), z = -off - 0.02; for (let fl = 0; fl * 3 + 2.6 < h; fl++) for (let i = 0; i < n; i++) {
-      const x = ((i + 0.5) / n - 0.5) * (len - 1.2), y = fl * 3 + 1.1; if (fl === 0 && lit.has(fi) && i === (n >> 1)) { door(b, x, z, sh); continue; } if (r.chance(0.22)) continue; const on = r.chance(0.3);
-      b.wall(x + 0.42, z - 0.01, x - 0.42, z - 0.01, y, y + 1.35, on ? mat(0xffbf78, { kind: 7, glow: 0.13 }) : mat(0x1c1a30, { gloss: 0.7 }));
-      b.det(() => { for (const s of [-1, 1]) b.wall(x + s * 0.7 + 0.25, z - 0.05, x + s * 0.7 - 0.25, z - 0.05, y - 0.06, y + 1.42, sh); if (on && r.chance(0.6)) b.box(x, y - 0.2, z - 0.16, 1.1, 0.26, 0.3, mat(r.pick([0xb84a6a, 0x3f8a52, 0xb87a3c])), { skipBack: true }); });
+    const n = Math.max(1, Math.floor((len - 1.6) / 2.7)), z = -off - 0.02, picture = fi % 2 === 1 && !lit.has(fi) && (nr + fi) % 5 < 3; b.wall(len / 2, z, -len / 2, z, -down, 0.95, band, 0, 0.6); b.wall(len / 2, z, -len / 2, z, h - 0.62, h - 0.36, band);
+    if (picture) { const pw = Math.min(len - 0.9, 8), ph = Math.min(h - 1.9, 4.6); b.at(0, 1.15, z - 0.02, 0, () => PICTURES[(nr * 3 + fi) % PICTURES.length](new Board(b, pw, ph))); b.lamp({ x: 0, y: 3, z: z - 2.6, color: 0xffc890, intensity: 0.6, radius: 8, halo: 0 }); }
+    for (let fl = 0; fl * 3 + 2.6 < h; fl++) for (let i = 0; i < n; i++) {
+      const x = ((i + 0.5) / n - 0.5) * (len - 1.2), y = fl * 3 + 1.1; if (fl === 0 && lit.has(fi) && i === (n >> 1)) { door(b, x, z, sh); if (nr % 3 !== 1) awning(b, x, z, band.col); continue; } if (r.chance(0.22)) continue; const on = r.chance(0.3); if (picture) { if (on && r.chance(0.6)) r.pick([0, 1, 2]); continue; } // same dice as with windows, or every house after this one would change
+      b.wall(x + 0.95, z - 0.01, x - 0.95, z - 0.01, y - 0.06, y + 1.42, sh); // open shutters: one board behind the glass, seen from far
+      b.wall(x + 0.42, z - 0.04, x - 0.42, z - 0.04, y, y + 1.35, on ? mat(0xffbf78, { kind: 7, glow: 0.13 }) : mat(0x1c1a30, { gloss: 0.7 }));
+      b.det(() => { if (on && r.chance(0.6)) b.box(x, y - 0.2, z - 0.16, 1.1, 0.26, 0.3, mat(r.pick([0xb84a6a, 0x3f8a52, 0xb87a3c])), { skipBack: true }); });
     }
     if (lit.has(fi)) { const x = Math.min(len / 2 - 0.7, 1.7); b.box(x, 2.75, z - 0.2, 0.24, 0.36, 0.24, Neo.bulb, { bottom: true }); b.lamp({ x, y: 2.9, z: z - 1.1, color: 0xffa95e, intensity: 1.05, radius: 10.5, halo: 1.5 }); }
   }));
   if (o.balcony) { const k = Math.min(4, w * 0.6) / 2; b.box(0, 3.5, -Z - 0.6, k * 2, 0.2, 1.2, m, { bottom: true }); b.det(() => { b.beam(k, 4.6, -Z - 1.14, -k, 4.6, -Z - 1.14, 0.08, sh); for (let i = 0; i <= 5; i++) b.beam(k - (i * k * 2) / 5, 3.7, -Z - 1.14, k - (i * k * 2) / 5, 4.6, -Z - 1.14, 0.06, sh); }); }
   if (o.stairs) { const n = 8, L = Math.min(d - 1, 6.4); for (let i = 0; i < n; i++) b.box(X + 0.7, -down, Z - 0.8 - (i * L) / n, 1.4, down + ((i + 1) * 3) / n, L / n + 0.02, m, { skipBack: i > 0 }); b.solid(X + 0.7, 1.5 - down / 2, Z - 0.8 - L / 2, 0.7, 1.5 + down / 2, L / 2 + 0.3, 'wall'); }
 }
+/** Four stripes of cloth over a door. */
+function awning(b: WorldBuilder, x: number, z: number, c: number): void { for (let i = 0; i < 4; i++) { const l = x + 1.3 - i * 0.65, r = l - 0.65, m = mat(i % 2 ? 0xf0e8dc : c, { kind: 14, gloss: 0.1 }); b.quad(V(l, 2.95, z - 1.25), V(r, 2.95, z - 1.25), V(r, 3.5, z), V(l, 3.5, z), m); b.quad(V(l, 2.68, z - 1.25), V(r, 2.68, z - 1.25), V(r, 2.95, z - 1.25), V(l, 2.95, z - 1.25), m); } }
 function door(b: WorldBuilder, x: number, z: number, m: Mat): void { b.wall(x + 0.62, z - 0.02, x - 0.62, z - 0.02, 0, 2.1, m); const n = 5; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI, c = ((i + 1) / n) * Math.PI; b.quad(V(x, 2.1, z - 0.02), V(x, 2.1, z - 0.02), V(x + Math.cos(c) * 0.62, 2.1 + Math.sin(c) * 0.62, z - 0.02), V(x + Math.cos(a) * 0.62, 2.1 + Math.sin(a) * 0.62, z - 0.02), m); } }
 
 /** Archway across a lane: opening `span` wide, crown at `h`, walls `t` thick (z), `side` metres of wall on both sides. Drive through along Z. */
-export function arch(b: WorldBuilder, span: number, h: number, t: number, o: { side?: number; over?: number; m?: Mat; room?: boolean; down?: number; neon?: Hue } = {}): void {
+export function arch(b: WorldBuilder, span: number, h: number, t: number, o: { side?: number; over?: number; m?: Mat; room?: boolean; down?: number; neon?: Hue; /** Painted ring round the opening and band at the foot. */ paint?: Paint } = {}): void {
   const S = span / 2, side = o.side ?? 1.6, over = o.over ?? 1.6, m = o.m ?? Sweet.plaster(), W = S + side, T = h + over, Z = t / 2, spring = h - Math.min(S * 0.75, h - 2.6), n = 10, dn = o.down ?? 1, A: P2[] = Array.from({ length: n + 1 }, (_, i) => { const a = (i / n) * Math.PI; return [Math.cos(a) * S, spring + Math.sin(a) * (h - spring)]; });
   for (const [z, f] of [[-Z, 1], [Z, -1]] as const) { // f = 1: seen from -Z, where +X is on the viewer's left
     const Q = (x0: number, x1: number, a0: number, a1: number, c0: number, c1: number) => { const p = [V(x0 * f, a0, z), V(x1 * f, a1, z), V(x1 * f, c1, z), V(x0 * f, c0, z)]; b.quad(p[0], p[1], p[2], p[3], m, (x0 + W) / m.us, a0 / m.vs, (x1 + W) / m.us, c0 / m.vs, a0 < 1 ? 0.6 : 0.9, 1); };
     Q(W, S, -dn, -dn, T, T); Q(-S, -W, -dn, -dn, T, T); for (let i = 0; i < n; i++) Q(A[i][0], A[i + 1][0], A[i][1], A[i + 1][1], T, T);
   }
+  if (o.paint) { const m2 = PAINT[o.paint], O = A.map(([x, y]): P2 => [x * (1 + 0.55 / S), spring + (y - spring) * (1 + 0.55 / (h - spring))]); for (const f of [1, -1]) { const zz = f * (-Z - 0.03); for (let i = 0; i < n; i++) { const p = [V(A[i][0] * f, A[i][1], zz), V(A[i + 1][0] * f, A[i + 1][1], zz), V(O[i + 1][0] * f, O[i + 1][1], zz), V(O[i][0] * f, O[i][1], zz)]; b.quad(p[0], p[1], p[2], p[3], m2, 0, 0, 0.3, 0.1); } for (const s of [-1, 1]) { const a = Math.max(s * S, s * W), c = Math.min(s * S, s * W); f > 0 ? b.wall(a, zz, c, zz, -dn, 1.1, m2) : b.wall(c, zz, a, zz, -dn, 1.1, m2); } } }
   const inner: P2[] = [[S, -dn], ...A, [-S, -dn]]; for (let i = 0; i + 1 < inner.length; i++) { const p = inner[i], q = inner[i + 1]; b.quad(V(p[0], p[1], Z), V(p[0], p[1], -Z), V(q[0], q[1], -Z), V(q[0], q[1], Z), m, 0, 0, t / m.us, 0.4, 0.6, 0.6); }
   for (const s of [-1, 1]) { s > 0 ? b.wall(W, Z, W, -Z, -dn, T, m) : b.wall(-W, -Z, -W, Z, -dn, T, m); b.solid(s * (S + side / 2), (T - dn) / 2, 0, side / 2, (T + dn) / 2, Z, 'wall'); }
   b.quad(V(-W, T, Z), V(W, T, Z), V(W, T, -Z), V(-W, T, -Z), Sweet.terracotta, 0, 0, W / 1.5, t / 3); b.solid(0, (T + h - 0.6) / 2, 0, S, (T - h + 0.6) / 2, Z, 'wall');

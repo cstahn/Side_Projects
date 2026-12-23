@@ -10,10 +10,11 @@ def low(): return PR.LOW
 RAILW = paint('#d6d2e0', .25); BULB = glow('#ffd27a', .7); PINKN = glow('#ff5fa8', .82); MAST = paint('#4a4c60', .45); BOARD = S('#2c1a3c', MATTE, .4)
 
 def pier_rail():
-    """2.7 m of the white railing with one bulb on top: same heights as the fixed one along the sides (candy-pier.ts)."""
-    p = Prop('pier_rail', .03); a, b, c, d = [p.k() for _ in range(4)]; W = 1.35
+    """4.5 m of the white railing with two bulbs on top: same heights as the fixed one along the sides (candy-pier.ts)."""
+    p = Prop('pier_rail', .03); a, b, c, d, e = [p.k() for _ in range(5)]; W = 2.25
     a.box(W, .14, .14, RAILW, x=-W/2, y=1.03); b.box(W, .14, .14, RAILW, x=W/2, y=1.03); c.box(2*W, .09, .09, RAILW, y=.505)
-    d.box(.13, 1.05, .13, RAILW); d.box(.16, .16, .16, BULB, y=1.26); d.box(.05, .12, .05, RAILW, y=1.15)
+    
+    for m, x in ((d, -W/2), (e, W/2)): m.box(.13, 1.05, .13, RAILW, x=x); m.box(.16, .16, .16, BULB, x=x, y=1.26); m.box(.05, .12, .05, RAILW, x=x, y=1.15)
     return p
 
 GL = dict(T='06 46|26 20', H='00 06|40 46|03 43', E='46 06 00 40|03 33', N='00 06 40 46', D='00 06 26 44 42 20 00')

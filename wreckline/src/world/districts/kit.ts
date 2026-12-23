@@ -107,7 +107,7 @@ export class Kit {
   }
   tank(x: number, y: number, z: number, r: number): void {
     const b = this.b, l = r * 0.72; for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.beam(x + sx * l, y, z + sz * l, x + sx * l * 0.9, y + 2.6, z + sz * l * 0.9, 0.22, Look.metalDark);
-    b.cyl(x, y + 2.5, z, r, r * 1.7, Look.wood, { seg: 10, r2: r * 0.95, cap: false }); b.cyl(x, y + 2.5 + r * 1.7, z, r * 1.08, r * 0.7, Look.metal, { seg: 10, r2: 0.05, cap: false }); b.det(() => { for (const k of [0.25, 0.85, 1.4]) b.cyl(x, y + 2.5 + r * k, z, r * 1.03, 0.12, Look.metalDark, { seg: 10, cap: false }); });
+    b.cyl(x, y + 2.5, z, r, r * 1.7, Look.wood, { seg: 8, r2: r * 0.95, cap: false }); b.cyl(x, y + 2.5 + r * 1.7, z, r * 1.08, r * 0.7, Look.metal, { seg: 8, r2: 0.05, cap: false }); b.det(() => { for (const k of [0.3, 1.3]) b.cyl(x, y + 2.5 + r * k, z, r * 1.03, 0.12, Look.metalDark, { seg: 8, cap: false }); });
   }
   /** Soft dark edge where a building meets the pavement. */
   contact(p: P2[], y = 0.155): void {
@@ -185,7 +185,7 @@ export class Kit {
     const b = this.b; b.at(x, y, z, heading, () => {
       b.box(0, -0.25, 0.25, w + 0.6, h + 0.5, 0.4, Look.metalDark, { bottom: true }); b.sign(w / 2, 0.03, -w / 2, 0.03, 0, h, withMat(Screen.board, { glow: o.power ?? 0.34 }), pic);
       if (o.back !== false) { const all = Pics.billboards, i = all.indexOf(pic); b.sign(-w / 2, 0.47, w / 2, 0.47, 0, h, withMat(Screen.board, { glow: (o.power ?? 0.34) * 0.8 }), all[(i + 3) % all.length]); }
-      const e = 0.12; b.tube([{ x: -w / 2 - 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: -0.15, z: -0.05 }, { x: w / 2 + 0.15, y: h + 0.15, z: -0.05 }, { x: -w / 2 - 0.15, y: h + 0.15, z: -0.05 }], e, this.r.chance(0.5) ? Tube.cyan : Tube.magenta, true);
+      { const t = this.r.chance(0.5) ? Tube.cyan : Tube.magenta, X = w / 2 + 0.22, z = -0.06; for (const y of [-0.22, h + 0.08]) b.wall(X, z, -X, z, y, y + 0.14, t); for (const x of [X, -X + 0.14]) b.wall(x, z, x - 0.14, z, -0.08, h + 0.08, t); } // a tube, seen from the front: nobody sees its sides
       if (o.legs) for (const k of [-0.35, 0, 0.35]) { b.beam(k * w, -o.legs, 0.5, k * w, 0, 0.3, 0.3, Look.metal); b.beam(k * w, -o.legs, 2.6, k * w, h * 0.6, 0.45, 0.2, Look.metal); }
       b.lamp({ x: 0, y: h * 0.4, z: -4, color: 0xc8b0ff, intensity: 0.45, radius: Math.max(12, w * 1.2) });
     });

@@ -1,6 +1,6 @@
 /**
  * Breakable things that several districts share. Models: tools/blender/map_more.py ('p_<id>' in map_more.bin).
- *   pier_rail    2.7 m of white railing with a bulb: goes to pieces, the car does not even slow down
+ *   pier_rail    4.5 m of white railing with two bulbs: goes to pieces, the car does not even slow down
  *   end_t .. d   the letters of THE END, each on its own mast, 10 m high: they go over like street lamps       end_board   MIND THE SEA
  *   stringpole   the pole that carries strings of lights: tint brown on the dirt tracks, white on the beach     tarpcar     a car under a cover
  */
@@ -8,7 +8,7 @@ import { v3 } from '../core/math';
 import { PROPS, type PropInfo } from './propdefs';
 
 const add = (id: string, o: Pick<PropInfo, 'half' | 'mass' | 'breakSpeed' | 'value' | 'boost' | 'material'> & Partial<PropInfo>): void => { PROPS[id] ??= { id, type: id, mesh: 'p_' + id, pieces: [], topple: false, whole: 1, push: o.breakSpeed, bits: [], tints: [], shape: 'box', reflect: false, cullDist: 240, ...o }; };
-add('pier_rail', { half: v3(1.35, 0.65, 0.09), mass: 24, breakSpeed: 2.2, value: 60, boost: 0.025, material: 'wood', effect: 'sparks', bits: [['d_plank', 1]], cullDist: 260 });
+add('pier_rail', { half: v3(2.25, 0.65, 0.09), mass: 36, breakSpeed: 2.2, value: 60, boost: 0.025, material: 'wood', effect: 'sparks', bits: [['d_plank', 1]], cullDist: 260 });
 for (const c of 'thend') add('end_' + c, { half: v3(0.16, 4.9, 0.2), mass: 90, breakSpeed: 4, value: 250, boost: 0.06, material: 'metal', effect: 'sparks', topple: true, cullDist: 620, reflect: true });
 add('end_board', { half: v3(2.3, 1.75, 0.12), mass: 45, breakSpeed: 3, value: 300, boost: 0.08, material: 'wood', effect: 'sparks', bits: [['d_plank', 3]], cullDist: 420 });
 add('stringpole', { half: v3(0.11, 3.2, 0.11), mass: 40, breakSpeed: 2.6, value: 90, boost: 0.03, material: 'wood', effect: 'sparks', topple: true, bits: [['d_plank', 1]], tints: [0x86603e], cullDist: 340 });

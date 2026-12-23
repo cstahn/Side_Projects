@@ -29,7 +29,7 @@ export const noCorner = (): Corner => ({ on: false, side: 0, h: 0, r: 0, held: 0
 
 /** Tightest arc the help drives, and the widest it still calls a corner. */ const R_MIN = 8, R_MAX = 34;
 /** Sideways pull in m/s2: what feels right, and the most the help will use when the wheel came over late. */ const EASY = 28, HARD = 44;
-/** The speed that goes with a radius. */ export const cornerSpeed = (r: number): number => Math.sqrt(HARD * 0.8 * r);
+/** The speed that goes with a radius. `grip` is what the mode adds to the tyres (feel.ts): 1.22 in a race. */ export const cornerSpeed = (r: number, grip = 1): number => Math.sqrt(HARD * 0.8 * r * grip);
 
 /** The arc from the car (at p, moving along heading h) to the line through (x, z) with heading to. Infinity when the line is not ahead. */
 export function arcTo(p: V3, h: number, x: number, z: number, to: number): number {
