@@ -63,14 +63,15 @@ export const FEEL = {
   },
   /** Race: glued down, flat, quick out of corners, drifts that pay. A knock costs a moment, not the race. */
   race: {
-    ...PLAIN, name: 'race', car: { topSpeed: 1.05, boostSpeed: 1.04, accel: 1.18, boostAccel: 1.1, brake: 1.15, grip: 1.22, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.3, armour: 1.3, shunt: 1.4 },
+    ...PLAIN, name: 'race', car: { topSpeed: 1.05, boostSpeed: 1.04, accel: 1.18, boostAccel: 1.1, brake: 1.15, grip: 1.22, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.15, armour: 1.3, shunt: 1.4 },
     rival: { topSpeed: 0.985, accel: 0.95, boostAccel: 0.97, grip: 0.94, driftGrip: 0.94 },
-    downforce: 2, turnIn: 1.4, corner: 1.16, snap: 1.35, scrub: 0.75, kick: 1.35, lean: 0.6, steady: 2, shock: 0.55,
+    downforce: 2, turnIn: 1.3, corner: 1.16, snap: 1.35, scrub: 0.75, kick: 1.35, lean: 0.8, steady: 2, shock: 0.55,
   },
-  /** Duel: a race with a hot rod. Leaps off the line with its nose in the air, long tail, a mighty push out of a drift, and door to door hardly hurts. */
+  /** Duel: a race with a hot rod. Leaps off the line with its nose up, longer tail, a mighty push out of a drift, and door to door hardly hurts. */
   duel: {
-    ...PLAIN, name: 'duel', car: { topSpeed: 1.08, boostSpeed: 1.08, accel: 1.45, boostAccel: 1.4, brake: 1.15, grip: 1.2, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.1, armour: 1.6, shunt: 1.6 },
-    downforce: 2, turnIn: 1.3, corner: 1.05, tail: 0.08, snap: 1.6, scrub: 0.65, kick: 2, lean: 1.2, steady: 2, shock: 0.4,
+    ...PLAIN, name: 'duel', car: { topSpeed: 1.05, boostSpeed: 1.06, accel: 1.4, boostAccel: 1.1, brake: 1.15, grip: 1.22, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.15, armour: 1.6, shunt: 1.6 },
+    rival: { topSpeed: 0.985, accel: 0.95, boostAccel: 0.97, grip: 0.94, driftGrip: 0.94 },
+    downforce: 2, turnIn: 1.3, corner: 1.16, tail: 0.05, snap: 1.6, scrub: 0.65, kick: 2, lean: 1, steady: 2, shock: 0.4,
   },
   /** Arena: a ton and a half of temper. Slow, strong, sideways. The nose holds the engine, so hit them with the tail. */
   arena: {
