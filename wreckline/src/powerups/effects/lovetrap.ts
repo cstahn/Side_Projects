@@ -69,6 +69,7 @@ export class LoveTrap extends Base {
     if (this.spitting) this.spitStep(dt);
   }
 
+  shaken(v: Vehicle): void { this.let_ = true; const i = this.caught.findIndex((k) => k.v === v); if (i >= 0) this.drop(i); }
   private drop(i: number): void { const k = this.caught[i]; if (k.ghost) ghost(this.c.g, k.v, false); this.caught.splice(i, 1); }
   again(): boolean { if (this.spitting || this.t < 0.5) return false; this.spit(); return true; }
   private spit(): void { this.spitting = true; this.spitT = 0; for (let i = this.caught.length - 1; i >= 0; i--) if (this.caught[i].grab < 1) this.drop(i); this.c.g.fx.shake(0.35, this.owner.pos); }

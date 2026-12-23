@@ -53,7 +53,7 @@ export class CityKit extends Kit {
   override letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v' } = {}): number {
     const b = this.b, t = (o.thick ?? Math.max(0.1, h * 0.075)) * 1.35, W = strokeW(text, h), v = o.align === 'v';
     b.at(x, y, z, heading, () => {
-      strokes(b, text, 0, 0, -t / 2, h, t, tube, v); const w = v ? (2.6 * h) / 6 : W / 2 + 0.2 * h, y0 = v ? -(text.length - 1) * h * 1.22 - 0.15 * h : -0.15 * h, y1 = 1.15 * h, k = t / 2 + 0.03; b.quad({ x: -w, y: y0, z: k }, { x: w, y: y0, z: k }, { x: w, y: y1, z: k }, { x: -w, y: y1, z: k }, Look.metalDark, 0, 0, w, h); // for people behind it
+      strokes(b, text, 0, 0, -t / 2, h, t, tube, v); const w = v ? (2.6 * h) / 6 : W / 2 + 0.2 * h, y0 = v ? -(text.length - 1) * h * 1.22 - 0.15 * h : -0.15 * h, y1 = 1.15 * h, k = t / 2 + 0.03; b.quad({ x: -w, y: y0, z: k }, { x: w, y: y0, z: k }, { x: w, y: y1, z: k }, { x: -w, y: y1, z: k }, Look.boardBack, 0, 0, w, h / 2); // for people behind it
       if (o.frame) { b.beam(W / 2 + 0.3, -0.25, 0.25, -W / 2 - 0.3, -0.25, 0.25, 0.18, Look.metalDark); b.beam(W / 2 + 0.3, h * 0.55, 0.3, -W / 2 - 0.3, h * 0.55, 0.3, 0.14, Look.metalDark); const n = Math.max(2, Math.round(W / 4)); for (let i = 0; i <= n; i++) { const q = W / 2 - (W * i) / n; b.beam(q, -2.4, 0.4, q, h, 0.4, 0.14, Look.metalDark); b.beam(q, -2.4, 2.4, q, h * 0.6, 0.4, 0.1, Look.metalDark); } }
     });
     return W;

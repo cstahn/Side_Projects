@@ -17,23 +17,23 @@
 | One city: 4 districts, ring road, hill, 53 roads, 26 km | Works, no loading screens | same, plus map tests |
 | 8 side tasks | Work | same |
 | Race (31 events), Arena, Crash Mode (14 sites), Free Roam, Midnight Rush | Playable start to finish | `tools/check.mjs modes` |
-| Garage, paint, upgrades, levels, finds (129) | Works | `check-systems` |
+| Garage, paint, upgrades, levels, finds (135) | Works | `check-systems` |
 | Menus, map, touch, tilt, keyboard, gamepad, colour-blind, left-handed | Works; tilt and gamepad never tried on real hardware | `check-systems` |
 | Sound, music | Plays and mixes; nobody has listened to it by ear yet | `check-systems` measures it |
 | iOS project, icon, privacy, store kit | Made; Swift build never run (needs a Mac) | `ios/`, `docs/IOS-GUIDE-v0.1.md` |
 
 **Playtests** (four fresh testers each time; reports in `docs/PLAYTEST-ROUND-*-v0.1.md`)
 
-| Average of 10 | Round 1 | Round 2 | Round 3 | Round 4 |
-|---|---|---|---|---|
-| Crash satisfaction | 8.1 | 8.0 | 8.4 | 8.1 |
-| Variety | 7.6 | 7.8 | 8.0 | 7.8 |
-| Looks | 7.0 | 7.5 | 7.8 | 8.1 |
-| One more run | 6.8 | 6.8 | 7.4 | 7.4 |
-| Controls | 5.0 | 5.8 | 5.9 | 6.3 |
-| Clarity | 5.0 | 5.3 | 5.8 | 5.9 |
+| Average of 10 | Round 1 | Round 2 | Round 3 | Round 4 | Round 5 (without Crash Mode) |
+|---|---|---|---|---|---|
+| Crash satisfaction | 8.1 | 8.0 | 8.4 | 8.1 | 7.7 |
+| Variety | 7.6 | 7.8 | 8.0 | 7.8 | 8.0 |
+| Looks | 7.0 | 7.5 | 7.8 | 8.1 | 7.8 |
+| One more run | 6.8 | 6.8 | 7.4 | 7.4 | 7.7 |
+| Controls | 5.0 | 5.8 | 5.9 | 6.3 | 6.7 |
+| Clarity | 5.0 | 5.3 | 5.8 | 5.9 | 6.3 |
 
-Being fixed now: round 4 findings (one plan for sign, map and pin; turning round; jobs by offer; crash guidance).
+Being fixed now: round 5 findings (`docs/PLAYTEST-ROUND-5-v0.1.md`). The crash show is being polished in the owner's other chat and comes as a pull request. Then the final round.
 
 ## How to run
 ```

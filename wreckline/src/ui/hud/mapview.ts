@@ -234,7 +234,7 @@ export class BigMap {
   }
   /** A name next to a mark, unless another name is already there. */
   private label(x: CanvasRenderingContext2D, text: string, px: number, py: number, col: string, force = false): void {
-    const w = x.measureText(text).width + 8, B = this.boxes, K = this.keep, W = this.lw; if (px < 0 || px > W) return; if (px + w > W) px -= w + 16; if (K && !force && px + w > K[0] && px < K[0] + K[2] && py + 7 > K[1] && py - 7 < K[1] + K[3]) return; for (let i = 0; !force && i < B.length; i += 3) if (Math.abs(B[i + 1] - py) < 13 && px < B[i] + B[i + 2] && px + w > B[i]) return;
+    const w = x.measureText(text).width + 8, B = this.boxes, K = this.keep, W = this.lw; if (px < 0 || px > W) return; if (px + w > W) px -= w + 16; if (!force) { /* right of the mark, else left, above or below: never on another mark or name */ const hit = (a: number, b: number) => { if (a < 2 || a + w > W) return true; for (let i = 0; i < B.length; i += 3) if (Math.abs(B[i + 1] - b) < 13 && a < B[i] + B[i + 2] && a + w > B[i]) return true; return false; }; const at = ([[px, py], [px - w - 22, py], [px - w / 2 - 8, py - 15], [px - w / 2 - 8, py + 15]] as const).find((q) => !hit(q[0], q[1])); if (!at) return; px = at[0]; py = at[1]; } if (K && !force && px + w > K[0] && px < K[0] + K[2] && py + 7 > K[1] && py - 7 < K[1] + K[3]) return; for (let i = 0; !force && i < B.length; i += 3) if (Math.abs(B[i + 1] - py) < 13 && px < B[i] + B[i + 2] && px + w > B[i]) return;
     B.push(px, py, w); x.lineWidth = 3.4; x.strokeStyle = 'rgba(7,8,26,.95)'; x.strokeText(text, px, py); x.fillStyle = col; x.fillText(text, px, py);
   }
   update(g: Game, w: number, h: number, dt: number): void {
@@ -249,10 +249,10 @@ export class BigMap {
       const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = rgba(pal.boost, 0.4); x.lineWidth = 8 / k; x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.6 / k; x.stroke(); }
       this.reserve(g, k, tx, tz); this.dirt = dirtLanes(g); this.names(g.world, k, tx, tz, w, h);
     } else if (this.t - this.last < 0.05) return;
-    this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.5, 0.95 + this.zoom * 0.1), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
+    this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.6, 1.3 + (this.zoom - 1) * 0.08), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
     x.font = '700 12px "Barlow Condensed"'; x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; this.boxes.length = 0; const wide = this.zoom >= 1.45 && !g.modes.view.race, own = !this.plain && g.playing ? g.vehicles.player.pos : null; this.keep = own ? [X(own) - 24, Y(own) - 24, 48, 62] : null;
     // names keep clear of marks, and the name of what you picked comes first
-    const spot = (p: V3) => this.boxes.push(X(p) - 6, Y(p), 12); if (wide && !this.plain) { if (Z.start) for (const s of starts(g)) spot(s.pos); if (Z.site) for (const s of this.sites) if (s.pos) spot(s.pos); }
+    const spot = (p: V3) => this.boxes.push(X(p) - 5, Y(p), 10); if (wide && !this.plain) { if (Z.start) for (const s of starts(g)) spot(s.pos); if (Z.site) for (const s of this.sites) if (s.pos) spot(s.pos); if (Z.landmark) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) spot(l.pos); for (const s of g.setpieces.list) spot(s.pos); }
     if (sel) { const n = sel.kind === 'start' ? starts(g).find((s) => s.id === sel.id)?.name : sel.kind === 'site' ? this.sites.find((s) => s.id === sel.id)?.name : ''; if (n) this.boxes.push(X(sel.pos) - 6, Y(sel.pos), x.measureText(n.toUpperCase()).width + 24 * u); }
     if (!this.plain) {
       if (Z.hidden) for (const c of hidden(g)) { const got = this.seen?.got(c.id); if (got || this.seen?.has(c.id)) mark(x, got ? 'got' : 'hidden', X(c.pos), Y(c.pos), (got ? 2.4 : 2.8) * u, got ? pal.bank : '#ffffff'); }

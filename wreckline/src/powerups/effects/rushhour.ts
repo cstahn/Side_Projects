@@ -27,7 +27,7 @@ export class RushHour extends Base {
   constructor(c: Ctx, v: Vehicle, t: Vehicle) { super(c, v); this.victim = t; this.victimId = t.id; this.left = POWER.rushhour.seconds; this.eyes = c.art.take('eyes') as THREE.InstancedMesh; this.mark = c.art.take('mark'); dials(this.mark).uCol.value.set(0xff2810); if (isPlayer(t.id)) c.say(t, 'RUSH HOUR', `from ${nameOf(c.g, v.id)}. ${POWER.rushhour.warn}`, 'bad'); }
   fixed(dt: number): void {
     this.clock(dt); const { g } = this.c, t = this.victim; this.tick++; if (this.left <= 0) { this.over = 'time'; return; } if (!same(g, t, this.victimId) || t.wrecked) { this.over = 'done'; return; }
-    if (this.tick % 12 === 1) { const n = g.world.nearestLane(t.pos, 30); this.onRoad = !!n && n.dist < T.road; this.hire(); }
+    if (this.tick % 12 === 1) { const n = g.world.nearestLane(t.pos, 30); const was = this.onRoad; this.onRoad = !!n && n.dist < (isPlayer(t.id) ? T.road - 3.2 : T.road); if (was && !this.onRoad && isPlayer(t.id) && this.pods.length) { this.c.say(t, 'SHAKEN OFF', 'They do not do pavements', 'good'); this.over = 'done'; return; } this.hire(); }
     for (let i = this.pods.length - 1; i >= 0; i--) { const p = this.pods[i], v = p.v; if (!same(g, v, p.id) || v.loose || v.wrecked) { this.fire(i); continue; } this.steer(p, dt); if (p.lost > 1) this.fire(i); }
     if ((this.honk -= dt) <= 0 && this.pods.length) { this.honk = g.rng.range(0.12, 0.4); g.events.emit('honk', { v: g.rng.pick(this.pods).v }); }
   }

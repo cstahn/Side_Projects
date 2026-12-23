@@ -18,6 +18,7 @@ import { AREA, beachY, candyGraph, candyWays, TOWN, townY, WALL_Z } from './cand
 import { groundwork } from './candy-ground';
 import { town, TOWN_DRIVES, TOWN_HOLES } from './candy-town';
 import { candyData, candyFinds } from './candy-data';
+import { barge } from './secrets';
 import { put } from './furniture';
 import { Sweet } from './candy-build';
 import { pier } from './candy-pier';
@@ -36,7 +37,7 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r);
   groundwork(b, g, { rnd: () => r.next(), drives: TOWN_DRIVES, holes: [...TOWN_HOLES, { x0: TOWN[0][0], x1: TOWN[1][0], z0: WALL_Z, z1: 789 }], pave: () => Sweet.promenade });
   for (const [x, z, w, d] of CLEAR) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2));
-  town(b, g, kit, r); pier(b, g, kit); beach(b, g, kit, r);
+  town(b, g, kit, r); pier(b, g, kit); beach(b, g, kit, r); barge(b, kit);
   for (const c of candyFinds) { const h = c.heading ?? 0; if (c.kind === 'billboard') put(b, 'billboard_small', c.pos.x, c.pos.z, h, { y: c.pos.y }); else if (c.kind === 'gate') { const n = Math.floor((c.width ?? 8) / 2.5); for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 2.55; put(b, 'fence_wood', c.pos.x + Math.cos(h) * o, c.pos.z - Math.sin(h) * o, h, { y: c.pos.y }); } } }
   b.spawn('candy', -96, 759, -Math.PI / 2, 4); b.spawn('candy-pier', 62, 836 - 24, Math.PI, 4.4); b.spawn('candy-town', -120, 620.5, -Math.PI / 2); b.spawn('candy-beach', -150, 824, -Math.PI / 2);
   return { steam: kit.steam };

@@ -11,7 +11,7 @@ import type { V3, Vehicle } from '../core/types';
 import type { RaceDef } from '../world/districts/data';
 import { clamp, headingOf, wrapPi } from '../core/math';
 import { Ruler, Strip, type CoursePoint, type Where } from './course';
-import type { Cut, Goal, Nav, Spot, Taste } from './nav';
+import type { Cut, Goal, Nav, Route, Spot, Taste } from './nav';
 
 export const RADIUS = 13;
 /** Counted this much further out than the ring on the ground shows: whoever hugs the inside of the corner has been there too. */
@@ -99,8 +99,8 @@ export class OpenRace {
     if (this.scramble) { e.total = this.length - e.left; } else { for (let k = e.count + 1; k < this.need; k++) left += this.M[(k - 1) % n][k % n]; e.total = this.length - left; }
     if (e.total > e.best) e.best = e.total;
   }
-  /** Who is in front? Checkpoints first, then metres by road: to the next one, or in a scramble the whole way that is left. */
-  ahead(a: Entry, b: Entry): boolean { return a.finished !== b.finished ? a.finished : a.finished ? a.time < b.time : a.count !== b.count ? a.count > b.count : a.left < b.left; }
+  /** Who is in front? Checkpoints first, then metres by road to the next one, in a scramble everybody's own. */
+  ahead(a: Entry, b: Entry): boolean { return a.finished !== b.finished ? a.finished : a.finished ? a.time < b.time : a.count !== b.count ? a.count > b.count : this.scramble ? a.dist < b.dist : a.left < b.left; }
 
   /** A round trip through everything that is still open (exact, up to 11 of them), the closing one last. `noise` 0..1 = how badly the distances are guessed. */
   tour(p: V3, e: Entry | null, noise: number, seed: number): number[] {
@@ -118,15 +118,17 @@ export class OpenRace {
 // ------------------------------------------------------------------ one driver's own way through it
 /** Some checkpoints lie on a shortcut: then even the most careful driver has to take it. */
 const ANY: Taste = { cut: () => 1.5 };
-const RULE = new Ruler();
+const RULE = new Ruler(), /** Reasons for a new way that mean: a corner was not driven. */ MISSED = new Set(['past', 'off', 'missed', 'turned']);
 export const newWhere = (strip: Strip): Where => ({ strip, s: 0, side: 0, d: 0, lap: 0, total: 0, best: 0, off: false, offT: 0, ver: 0, look: 0 });
 /** The strip a driver is on: from a little behind the car, through the next checkpoint, to the one after. Grows as checkpoints fall; planned anew when thrown off it. */
 export class Way {
   strip: Strip | null = null; at: Where | null = null; /** Checkpoints still to take, in this driver's order. */ order: number[] = []; /** Where the planned ones lie on the strip. */ marks: { cp: number; s: number }[] = []; /** Shortcuts on the strip. */ cuts: { cut: Cut; s0: number; s1: number }[] = [];
   /** How often it had to think again, and why the last time. */ plans = 0; why = ''; /** ms the last plan took. */ ms = 0; /** Seconds beside the road, over several plans: past about six it is not coming back by itself. */ lost = 0;
+  /** The player's arrow: metres to the middle of the nearest road of all. */ near = 0;
   /** The player's arrow: the car is off the roads (yard, beach). The way then stays as it is until it is back on one. */ wild = false;
   /** Metres the last growth cut off at the back, so that a driver can carry over what it knew. -1 = everything is new. */ shifted = -1;
-  private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; /** Standing off the road (beach, roof, yard): begin here. */ private head: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0; private backT = 0;
+  /** Alleys the player drove past although the arrow pointed into them. */ private sour = new Set<Cut>();
+  private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; /** Standing off the road (beach, roof, yard): begin here. */ private head: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0; private backT = 0; private strayed = false; /** This way begins by turning round, so the car is allowed to point the wrong way. */ private flip = false;
   constructor(readonly race: OpenRace, readonly entry: Entry, public taste: Taste, /** This is the player's arrow, not a driver: no racing line, one leg more, the nearest place first. */ private plain = false, /** How badly it plans a scramble. */ private sloppy = 0) {}
 
   /** For the player's arrow: which road can be reached from here (src/modes/streets.ts). Rivals never leave the roads for long. */ foot: ((v: Vehicle, h: number) => Spot | null) | null = null;
@@ -142,28 +144,31 @@ export class Way {
     const e = this.entry, N = this.race.nav; if (this.cool > 0) this.cool -= dt; if (!this.strip || !this.at) return may && this.cool <= 0 && this.plan(v, 'none'); this.project(v, dt); if (!may) return false; const a = this.at;
     if (e.count !== this.count) { // took one. As planned? Then only the far end grows
       const planned = !e.finished && e.count === this.count + 1 && (!this.race.scramble || !!e.taken[this.order[0]]); this.count = e.count; if (e.finished) { this.order.length = 0; this.marks.length = 0; return false; }
-      if (planned) this.order.shift(); else this.sort(v); if (planned && !a.off && this.marks.length > 1) { this.marks.shift(); this.grow(); return true; } return this.plan(v, planned ? 'next' : 'other');
+      if (planned) this.order.shift(); else this.sort(v); if (this.race.scramble && this.order.length) e.next = this.order[0]; if (planned && !a.off && this.marks.length > 1) { this.marks.shift(); this.grow(); return true; } return this.plan(v, planned ? 'next' : 'other');
     }
     if (this.ver !== N.version) return this.plan(v, 'map'); if (this.cool > 0 || e.finished || v.wrecked) return false; const m = this.marks[0];
-    if (this.wild) { this.backT = a.offT = 0; return false; }
-    if (this.plain) { const S = this.strip, turned = v.speed > 7 && Math.abs(wrapPi(S.heading(a.s) - points(v))) > 1.9; this.backT = turned ? this.backT + dt : 0; if (this.backT > 0.3 && this.why !== 'wrong') return this.plan(v, 'turned'); } // the sign must not talk about a way the car has left
+    if (this.wild) { this.backT = a.offT = 0; this.strayed = true; return false; } if (this.strayed) { this.strayed = false; const S = this.strip, q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, a.s - 60), Math.min(S.len, m ? m.s + 20 : S.len, a.s + 380)); a.s = a.d = q.s; a.side = q.side; } // back on the way, somewhere further along
+    if (this.plain) { const S = this.strip, turned = v.speed > 7 && Math.abs(wrapPi(S.heading(a.s) - points(v))) > 1.9; this.backT = turned ? this.backT + dt : 0; if (!turned && v.speed > 7) this.flip = false; if (this.backT > 0.3 && !this.flip) return this.plan(v, 'turned'); } // the sign must not talk about a way the car has left
     if (a.off && a.offT > (this.plain ? 0.25 : 0.8) && v.grounded > 0) return this.plan(v, 'off'); if (m && a.s > m.s + 24) return this.plan(v, 'missed'); if (a.s > this.strip.len - 12) return this.plan(v, 'end'); return false;
   }
   private project(v: Vehicle, dt: number): void {
     const S = this.strip!, a = this.at!; let q = RULE.project(S, v.pos.x, v.pos.z, a.s); if (q.err > 2.5) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, a.s - 50), Math.min(S.len, a.s + 70)); a.s = a.d = q.s; a.side = q.side; a.total = this.entry.total; a.best = this.entry.best; a.lap = this.entry.lap - 1;
-    const wide = Math.abs(q.side) - S.read(S.half, q.s); a.off = wide > 2.5 || q.err > 4; if (a.off && this.plain && wide < 14 && q.err <= 4 && Math.abs(wrapPi(S.heading(q.s) - points(v))) < 0.4) a.off = false; /* beside the road, but going the same way: still the same way */ a.offT = a.off ? a.offT + dt : 0; this.lost = a.off || Math.abs(q.side) > S.read(S.half, q.s) + 1 ? this.lost + dt : Math.max(0, this.lost - dt * 3);
+    const wide = Math.abs(q.side) - S.read(S.half, q.s); a.off = wide > 2.5 || q.err > 4; if (a.off && this.plain && q.err <= 4 && (this.near > Math.abs(q.side) - 4 || this.across(v, q.side, S.heading(q.s)))) a.off = false; /* beside the way, and no other road is nearer, or only the other half of the same divided road: still on the way */ a.offT = a.off ? a.offT + dt : 0; this.lost = a.off || Math.abs(q.side) > S.read(S.half, q.s) + 1 ? this.lost + dt : Math.max(0, this.lost - dt * 3);
   }
+  /** On the other half of a divided road, going the same way as before. That is no reason for a U-turn at the next gap: just back over to the own half. */
+  private across(v: Vehicle, side: number, h: number): boolean { if (Math.abs(side) > 28 || Math.abs(wrapPi(points(v) - h)) > 1.2) return false; const N = this.race.nav, t = N.snap(v.pos, undefined, 14, true); return !!t && !!N.edges[t.edge].split && Math.cos(N.headingAt(N.edges[t.edge], t.s) - h) < -0.8; }
   /** The corner is behind the car and it did not turn: another way, at once. */
   past(v: Vehicle): boolean { return this.cool <= 0 && !v.wrecked && !this.entry.finished && this.plan(v, 'past'); }
   /** From scratch, from where the car is. `straight`: it was just put on the road facing the right way, so the way must not begin with turning round. */
   plan(v: Vehicle, why: string, straight = false, /** No sensible way round: the way begins the other way, and the car has to turn. */ flip = false): boolean {
-    const t0 = performance.now(), N = this.race.nav, h = facing(v, 7) + (flip ? Math.PI : 0), s = (straight ? N.snap(v.pos, h, 40, true) : null) ?? this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230); this.cool = this.plain ? 0.45 : 1.1; this.backT = 0; this.why = why; this.plans++; if (!s || !this.order.length) return false;
-    const goal = this.race.cps[this.order[0]].goal, sp = straight || flip ? Infinity : v.speed, r = this.plain ? guided(N, s, goal, this.taste, sp) : N.find(s, goal, this.taste, sp) ?? N.find(s, goal, ANY, sp); if (!r) return false; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
+    if (this.plain && this.at && MISSED.has(why)) for (const c of this.cuts) if (Math.abs(c.s0 - this.at.s) < 70) this.sour.add(c.cut); // it did not get into that alley: next time another way, when there is one
+    const t0 = performance.now(), N = this.race.nav, h = facing(v, 7) + (flip ? Math.PI : 0), t = (straight ? N.snap(v.pos, h, 40, true) : null) ?? this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230), s = t && this.plain && !straight ? half(N, t, v.pos, h) : t; this.cool = this.plain ? 0.45 : 1.1; this.backT = 0; this.why = why; this.plans++; if (this.race.scramble && this.order.length && !this.entry.finished) this.entry.next = this.order[0]; if (!s || !this.order.length) return false;
+    const goal = this.race.cps[this.order[0]].goal, sp = straight || flip ? Infinity : v.speed, r = this.plain ? timely(N, s, goal, this.taste, sp, this.sour) : N.find(s, goal, this.taste, sp) ?? N.find(s, goal, ANY, sp); if (!r) return false; this.flip = r.edges[0] !== s.edge; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
     this.further(); if (this.plain) this.further(); this.build(); this.at ??= newWhere(this.strip!); this.at.strip = this.strip!; this.at.s = RULE.scan(this.strip!, v.pos.x, v.pos.z, 0, Math.min(90, this.strip!.len)).s; this.at.offT = 0; this.at.off = false; this.ms = performance.now() - t0; return true;
   }
   /** The leg after the ones on the strip, or a run-out behind the flag. */
   private further(): void {
-    if (!this.open) return; const N = this.race.nav, k = this.marks.length, from = { edge: this.roads[this.roads.length - 1], s: this.s1, side: 0, dist: 0 }; const last = k >= this.order.length, r = last ? N.onward(from.edge, from.s, 170) : this.plain ? guided(N, from, this.race.cps[this.order[k]].goal, this.taste, Infinity) : N.find(from, this.race.cps[this.order[k]].goal, this.taste, Infinity) ?? N.find(from, this.race.cps[this.order[k]].goal, ANY, Infinity); if (last) this.open = false; if (!r) { this.open = false; return; }
+    if (!this.open) return; const N = this.race.nav, k = this.marks.length, from = { edge: this.roads[this.roads.length - 1], s: this.s1, side: 0, dist: 0 }; const last = k >= this.order.length, r = last ? N.onward(from.edge, from.s, 170) : this.plain ? guided(N, from, this.race.cps[this.order[k]].goal, this.taste, Infinity, this.sour) : N.find(from, this.race.cps[this.order[k]].goal, this.taste, Infinity) ?? N.find(from, this.race.cps[this.order[k]].goal, ANY, Infinity); if (last) this.open = false; if (!r) { this.open = false; return; }
     for (let i = 1; i < r.edges.length; i++) this.roads.push(r.edges[i]); this.s1 = r.s1; if (!last) { this.marks.push({ cp: this.order[k], s: 0 }); this.tail = r.tail; if (r.tail) this.open = false; }
   }
   private grow(): void {
@@ -181,8 +186,31 @@ export class Way {
 /** Where a car is going. In reverse that is where its nose points, not where it rolls: nobody wants to be sent on backwards. */
 export function facing(v: Vehicle, from = 7): number { return v.speed > from && v.vel.x * v.fwd.x + v.vel.z * v.fwd.z > 0 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z); }
 const points = (v: Vehicle): number => facing(v);
+/** On a divided road the half that runs the way the car is pointing, also when it has drifted over to the other one. */
+function half(N: Nav, s: Spot, p: V3, h: number): Spot {
+  const e = N.edges[s.edge], against = (q: Spot): boolean => Math.cos(N.headingAt(N.edges[q.edge], q.s) - h) < 0.3; if (!e.split || !against(s)) return s;
+  let best = s, d = 28; for (const q of N.around(p, d)) if (N.edges[q.edge].split && q.dist < d && !against(q)) { d = q.dist; best = q; } return best;
+}
+/** Where an alley begins at a checkpoint on a street, the arrow stays on the street: the way from there on must not begin in the alley. */
+const doors = new WeakMap<Goal, Goal>();
+function outside(N: Nav, g: Goal): Goal { let o = doors.get(g); if (!o) { const S = g.spots.filter((q) => !N.edges[q.edge].cut); doors.set(g, (o = S.length && S.length < g.spots.length ? { ...g, spots: S } : g)); } return o; }
 /** Streets for the player's arrow, but not at any price: where a track, a river bed or the beach saves a good deal of the way, it is the way. */
-export function guided(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number): ReturnType<Nav['find']> { const r = N.find(s, goal, taste, speed), q = N.find(s, goal, ANY, speed); return r && q && r.len <= q.len * 1.35 + 90 ? r : q ?? r; }
+export function guided(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number, /** Tracks and alleys whose mouth was missed before. */ sour?: ReadonlySet<Cut>): Route | null {
+  goal = outside(N, goal); const r = N.find(s, goal, taste, speed), q = N.find(s, goal, sour?.size ? { cut: (c) => (sour.has(c) ? 9 : 1.5) } : ANY, speed); return r && q && r.len <= Math.max(q.len * 1.35 + 90, q.len + 400) ? r : q ?? r;
+}
+/** Metres on a route to the first corner of more than 35 degrees at a crossing. */
+function firstTurn(N: Nav, r: Route): number { const E = N.edges; let d = E[r.edges[0]].len - r.s0; for (let i = 1; i < r.edges.length; i++) { const a = E[r.edges[i - 1]], b = E[r.edges[i]]; if (Math.abs(wrapPi(b.h0 - a.h1)) > 0.61) return d - 16; d += b.len; } return Infinity; }
+/** Metres a way ahead may be longer before the arrow says TURN ROUND instead. */
+const DETOUR = 500;
+/**
+ * A new way for a car that is moving. An order has to come 3.5 seconds before the corner, or 150 m: whatever comes sooner is not asked for any more, the way
+ * goes straight on and takes the next one. And nobody is sent back while the way ahead is not much longer.
+ */
+export function timely(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number, sour?: ReadonlySet<Cut>): Route | null {
+  const r = guided(N, s, goal, taste, speed, sour); if (!r || speed === Infinity) return r; const back = r.edges[0] !== s.edge, notice = speed < 9 ? 0 : clamp(speed * 3.5, 60, 300); if (!back && (r.len < 60 || firstTurn(N, r) >= Math.min(notice, 150 + speed))) return r;
+  const on = N.onward(s.edge, s.s, Math.max(notice, 20)), q = on && guided(N, { edge: on.edges[on.edges.length - 1], s: on.s1, side: 0, dist: 0 }, goal, taste, Infinity, sour); if (!q || q.edges[0] !== on.edges[on.edges.length - 1]) return r; const len = on.len + q.len;
+  return len > r.len + (back && speed < 4 ? DETOUR / 2 : DETOUR) ? r : { edges: [...on.edges, ...q.edges.slice(1)], s0: on.s0, s1: q.s1, time: on.time + q.time, len, tail: q.tail };
+}
 const T: V3 = { x: 0, y: 0, z: 0 }, Q: V3 = { x: 0, y: 0, z: 0 };
 /** First place at or after s where the strip comes closest to p (a way may pass the same corner twice). */
 function nearest(S: Strip, p: V3, from: number): number { let b = 1e18, bs = from; for (let i = Math.floor(from / S.step); i < S.n; i++) { const d = (S.x[i] - p.x) ** 2 + (S.z[i] - p.z) ** 2; if (d < b) { b = d; bs = i * S.step; } else if (b < 81 && d > b + 900) break; } return bs; }

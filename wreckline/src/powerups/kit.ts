@@ -23,6 +23,7 @@ export interface Effect {
   /** Once per frame. */ draw?(dt: number, alpha: number): void;
   /** Pressing the button again. True = it did something. */ again?(): boolean;
   /** Is this vehicle its victim right now? (for warnings and AI) */ threatens?(v: Vehicle): boolean;
+  /** The victim did what the warning said: let go of it, and leave it alone from now on. */ shaken?(v: Vehicle): void;
   /** Give everything back: bodies, meshes, lights, modified cars. Called exactly once. */ end(why: EndReason): void;
 }
 

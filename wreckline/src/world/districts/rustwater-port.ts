@@ -10,6 +10,7 @@ import { Kit, lighten } from './kit';
 import { Look, Neon, Skin, Tube, type TubeId } from './looks';
 import { MAZE, SEA, SHEDS, SHIP, STS, SX, Y } from './rustwater-layout';
 import { FLOODLIGHT, RW } from './rustwater-ground';
+import { CABIN, captainsGarage } from './secrets';
 import { words } from './rustwater-text';
 
 // ================================================================== containers
@@ -212,13 +213,13 @@ export function freighter(b: WorldBuilder, kit: Kit): void {
   // hold: tread-plate floor, bulkheads, deck beams, the hatch open to the sky
   const hx = (S.hold0 + S.hold1) / 2, hw = (S.hold1 - S.hold0) / 2, tread = mat(0x5c6062, { layer: 27, m: 4, col2: 0x5a3626, gloss: 0.45, variant: 'road' });
   for (let z = S.z0; z < S.z1; z += 2) b.quad({ x: S.hold0, y: dk, z: z + 2 }, { x: S.hold1, y: dk, z: z + 2 }, { x: S.hold1, y: dk, z }, { x: S.hold0, y: dk, z }, tread, 0, 0.02, hw / 2, 0.48); b.solid(hx, dk - 1, zc, hw + 2, 1, 13, 'metal');
-  b.wall(S.hold0, S.z1, S.hold0, S.z0, dk, top, RW.rust, 0, 0.5, 0.9); b.wall(S.hold1, S.z0, S.hold1, S.z1, dk, top, RW.rust, 0, 0.5, 0.9); for (const x of [S.hold0 - 0.4, S.hold1 + 0.4]) b.solid(x, 7, zc, 0.4, 5, 13, 'wall'); b.wall(S.hold0 + 0.1, S.z1 - 5, S.hold0 + 0.1, S.z0 + 5, dk + 2, dk + 3.6, Look.hazard); b.wall(S.hold1 - 0.1, S.z0 + 5, S.hold1 - 0.1, S.z1 - 5, dk + 2, dk + 3.6, Look.hazard);
+  for (const [z1, z0, y0] of [[S.z1, CABIN.door1, dk], [CABIN.door0, S.z0, dk], [CABIN.door1, CABIN.door0, dk + 4.4]]) b.wall(S.hold0, z1, S.hold0, z0, y0, top, RW.rust, 0, 0.5, 0.9); b.wall(S.hold1, S.z0, S.hold1, S.z1, dk, top, RW.rust, 0, 0.5, 0.9); b.solid(S.hold1 + 0.4, 7, zc, 0.4, 5, 13, 'wall'); for (const [z1, z0, y0] of [[S.z1, CABIN.door1, 2], [CABIN.door0, S.z0, 2], [CABIN.door1, CABIN.door0, dk + 4.4]]) b.solid(S.hold0 - 0.4, (y0 + 12) / 2, (z0 + z1) / 2, 0.4, (12 - y0) / 2, (z1 - z0) / 2, 'wall'); /* the captain keeps something behind it: secrets.ts */ b.wall(S.hold1 - 0.1, S.z0 + 5, S.hold1 - 0.1, S.z1 - 5, dk + 2, dk + 3.6, Look.hazard);
   for (let x = S.hold0 + 6.5, i = 0; x < S.hold1; x += 13, i++) { b.box(x, top - 1.2, zc, 0.6, 1, S.z1 - S.z0 - 1, Look.metalDark, { bottom: true }); for (const s of [-1, 1]) { if (x < d0 - 1 || x > d1 + 1) b.box(x, dk, zc + s * 12, 0.5, top - dk, 0.7, RW.craneDark); b.box(x, top - 1.5, zc + s * 7, 3.6, 0.2, 0.4, s > 0 ? RW.flood : Tube.sodium, { bottom: true }); } b.lamp({ x, y: 7, z: zc, color: i % 2 ? FLOODLIGHT : Neon.sodium, intensity: 1.25, radius: 15, halo: 0 }); }
   // deck, hatch coaming, derricks, house, a few boxes on the bow
   const hatch = rect(S.hold0 + 6, zc - 8.5, S.hold1 - 6, zc + 8.5), dl = inset(hull, 0.3); b.flat(dl, top - 0.02, DECKM, { holes: [hatch] }); b.flat(dl, top - 0.35, DECKM, { holes: [hatch], down: true, ao: 0.4 }); b.extrude(hatch, top - 0.1, top + 1.1, RW.craneDark, { top: null }); b.extrude([...hatch].reverse(), top - 0.1, top + 1.1, RW.craneDark, { top: null });
   for (const x of [S.hold0 + 2, S.hold1 - 1]) { const t = x < hx ? 20 : -20; b.cyl(x, top, zc, 0.9, 17, RW.crane, { seg: 8, r2: 0.5 }); for (const s of [-1, 1]) { b.beam(x, top + 3, zc + s, x + t, top + 13, zc + s * 4, 0.5, RW.crane); b.det(() => b.beam(x, top + 16.6, zc, x + t, top + 13, zc + s * 4, 0.09, Look.black)); } b.lamp({ x, y: top + 17.6, z: zc, color: Neon.red, intensity: 0.05, radius: 1, halo: 5, mode: 'blink', phase: x < hx ? 0.1 : 0.6 }); }
   for (const x of [-762, -738, -720, -680, -662]) for (const sg of [-1, 1]) b.lamp({ x, y: 4, z: zc + sg * 15.5, color: x % 4 ? FLOODLIGHT : Neon.sodium, intensity: 1.5, radius: 13, halo: 0 }); // wash on the plating
-  bridgeHouse(b, S.x0 + 12, top, zc, 15, 20, 4); b.solidPoly(hull, SEA, dk - 2.1, 'metal'); b.solidPoly(rect(S.x0, S.z0, S.hold0 - 0.8, S.z1), 0, 26, 'metal'); b.solidPoly(rect(S.hold1 + 0.8, S.z0, xb, S.z1), 0, top, 'metal'); b.solidPoly([[xb, S.z1], [S.x1, zc + 0.5], [S.x1, zc - 0.5], [xb, S.z0]], 0, top + 1.6, 'metal');
+  bridgeHouse(b, S.x0 + 12, top, zc, 15, 20, 4); b.solidPoly(hull, SEA, dk - 2.1, 'metal'); for (const [x0, z0, x1, z1, y0, y1] of [[S.x0, S.z0, S.hold0 - 0.8, S.z1, 0, dk], [S.x0, S.z0, S.hold0 - 0.8, S.z1, CABIN.top, 26], [S.x0, S.z0, CABIN.x0, S.z1, dk, CABIN.top], [CABIN.x0, S.z0, S.hold0 - 0.8, CABIN.z0, dk, CABIN.top], [CABIN.x0, CABIN.z1, S.hold0 - 0.8, S.z1, dk, CABIN.top]]) b.solidPoly(rect(x0, z0, x1, z1), y0, y1, 'metal'); captainsGarage(b, kit); b.solidPoly(rect(S.hold1 + 0.8, S.z0, xb, S.z1), 0, top, 'metal'); b.solidPoly([[xb, S.z1], [S.x1, zc + 0.5], [S.x1, zc - 0.5], [xb, S.z0]], 0, top + 1.6, 'metal');
   for (let i = 0; i < 5; i++) container(b, xb - 11 + (i % 2) * 0.3, top + Math.floor(i / 3) * 2.6, zc - 5 + (i % 3) * 4.6, 0, i + 2, { solid: false });
   // gangways: broad steel ramps from both quays
   for (const s of [-1, 1]) { // -1 = north side
@@ -228,7 +229,7 @@ export function freighter(b: WorldBuilder, kit: Kit): void {
     b.ground(rect(x0, Math.min(zq, zs), x1, Math.max(zq, zs)), (_x, z) => Y + (up * Math.abs(z - zq)) / L, true); b.det(() => { for (let k = 2; k < L; k += 3.2) { const y = Y + 0.05 + (up * k) / L, z = zq - s * k; b.quad({ x: x0 + 1, y, z: z + 0.1 }, { x: x1 - 1, y, z: z + 0.1 }, { x: x1 - 1, y, z: z - 0.1 }, { x: x0 + 1, y, z: z - 0.1 }, withMat(Look.metalDark, { variant: 'road' })); } });
     for (const x of [-760, -735, -660]) { b.beam(x, 0, zc + s * 13, x + 4, Y + 0.6, zc + s * 32.6, 0.16, mat(0x9a8a6a)); bollard(b, x + 4, zc + s * 33); }
   }
-  b.ground(rect(S.hold0, S.z0, S.hold1, S.z1), dk, true);
+  b.ground(rect(S.hold0, S.z0, S.hold1, S.z1), dk, true); b.ground(rect(CABIN.x0, CABIN.z0, S.hold0, CABIN.z1), dk, true);
   for (const [t, x, z, h] of [['crate', -706, 196, 0.2], ['crate', -704.6, 196.2, 0.5], ['crate', -705.4, 197.6, 0.1], ['pallet', -694, 204, 0.3], ['pallet', -696, 206, 0.1], ['barrel', -714, 192, 0], ['barrel', -715.3, 192.4, 0], ['forklift', -686, 194, 2], ['container_small', -722, 206, 0.2], ['container_small', -680, 208, -0.3], ['crate', -730, 196, 0.4], ['crate', -731.4, 196.4, 0], ['generator', -738, 204, 0.6], ['tyre_stack', -676, 193, 0], ['tyre_stack', -675, 194, 0], ['pipe_stack', -724, 193, 1.57]] as const) put(b, t, x, z, h, { y: dk });
 }
 /** The big one at Long Quay. Nobody has unloaded her since Tuesday. */

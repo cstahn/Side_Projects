@@ -452,7 +452,7 @@ def sign_stop():
 def sign_arrow():
     p = Prop('sign_arrow', .04); a = p.k(); b = p.k(); c = p.k(warp=.02); d = p.k(warp=.02); w, h, y = 2.3, .95, .95
     for m, sx in ((a, -1), (b, 1)):
-        m.box(w/2, h, .07, S('#17141f', MATTE, .5), x=sx*w/4, y=y); m.box(w/2, .05, .09, YELLOW, x=sx*w/4, y=y+h-.02); m.box(w/2, .05, .09, YELLOW, x=sx*w/4, y=y-.03)
+        m.box(w/2, h, .07, S('#17141f', MATTE, .5), x=sx*w/4, y=y); m.panel(w/2, h, S('#8d93a8', MATTE, .35), x=sx*w/4, y=y, z=.037, ry=PI); [m.box(w/2, .09, .05, S('#666c82', MATTE, .35), x=sx*w/4, y=y+q, z=.06) for q in (.16, .70) if not LOW]; m.box(w/2, .05, .09, YELLOW, x=sx*w/4, y=y+h-.02); m.box(w/2, .05, .09, YELLOW, x=sx*w/4, y=y-.03)
     for i in range(4):   # chevrons pointing to the driver's right (-x)
         x0 = .86-i*.56; m = b if x0 > .1 else a; t = .27
         for s in (1, -1): q = [(x0+t, y+h/2+s*.40, -.04), (x0, y+h/2+s*.40, -.04), (x0-.36, y+h/2, -.04), (x0-.36+t, y+h/2, -.04)]; m.raw(q[::-1] if s > 0 else q, [(0, 0)]*4, glow('#ffb21f', .27))

@@ -1,4 +1,5 @@
 /** CANDY COAST, everything the rules need to know: crash sites, races, things to find, places with names. */
+import { secretPlaces, SECRETS } from './secrets-data';
 import type { Collectible, CrashSite, DistrictData, Landmark, RaceDef } from './data';
 import { BOAT_JUMP } from './candy-beach';
 import { beachY, DECK, DODGEMS, SLOPES, slopeY, townY } from './candy-plan';
@@ -125,4 +126,4 @@ export const candyPlaces: Landmark[] = [
   { id: 'candy-flamingone', name: 'Flamingone', at: { x: -150, z: 752 } }, { id: 'candy-market', name: 'Market Square', at: { x: -10, z: 622 } }, { id: 'candy-clock', name: 'Five to Midnight', at: { x: 400, z: 620 } }, { id: 'candy-lido', name: 'The Lido', at: { x: 262, z: 764 } }, { id: 'candy-lighthouse', name: 'Keeper Gone', at: { x: 696, z: 793 } },
   { id: 'candy-last-gas', name: 'Last Gas', at: { x: -262, z: 708 } }, { id: 'candy-bend', name: 'Lighthouse Bend', at: { x: 640, z: 702 } }, { id: 'candy-drain', name: 'Storm Drain', at: { x: 214, z: 700, y: 0.35 }, secret: true }, { id: 'candy-under-pier', name: 'Under the Pier', at: { x: 60, z: 824, y: -0.3 }, secret: true }, { id: 'candy-pool', name: 'No Diving', at: { x: 334, z: 696 }, secret: true },
 ];
-export const candyData: DistrictData = { sites: candySites, races: candyRaces, collectibles: candyFinds, landmarks: candyPlaces };
+export const candyData: DistrictData = { sites: candySites, races: candyRaces, collectibles: [...candyFinds, ...SECRETS.candy], landmarks: [...candyPlaces, ...secretPlaces('candy')] };

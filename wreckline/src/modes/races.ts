@@ -22,8 +22,8 @@ export const DOWNTOWN: readonly RaceDef[] = [
     checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: 0, z: 52, name: 'Meridian Avenue' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
   { ...base, id: 'race-glass2', name: 'Corner Office', blurb: 'Tight, tall and full of glass.', type: 'circuit', laps: 3, level: 9, traffic: 0.7, hour: 2, weather: 'cloudy', later: { at: 35, weather: 'rain' }, pursuit: 1, start: { x: -62, z: 111, heading: E },
     checkpoints: [{ x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -116, name: 'North Beacon' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: -62, z: 111, name: 'Canal Row' }], breaker: { setPiece: 'crane', name: 'Tower Crane' } },
-  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Eight corners in any order. The finish is in the middle.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 8.3, start: { x: 0.7, z: 225, heading: 0.02 },
-    checkpoints: [{ x: 144, z: -116, name: 'North Beacon' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 0, z: 0, name: 'Four Ways' }] },
+  { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Five corners in any order. The finish is in the middle.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 8.3, start: { x: 0.7, z: 225, heading: 0.02 },
+    checkpoints: [{ x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -148, z: -106, name: 'Halcyon Corner' }, { x: 144, z: -116, name: 'North Beacon' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 0, name: 'Four Ways' }] },
   { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'One end of town to the other. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -248.5, z: 24.8, heading: E + 0.12 },
     checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 60, z: -2, name: 'Lumen Street' }] },
   { ...base, id: 'race-tow', name: 'Overdue Payment', blurb: 'The recovery trucks are racing too. For you.', type: 'circuit', laps: 4, level: 6, rivals: 5, traffic: 0.7, hour: 3, pursuit: 2, start: { x: 108, z: -114.7, heading: W + 0.03 },
@@ -79,6 +79,7 @@ const NUMBER = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Ei
 const CARD: Record<string, string> = {
   'glass-errands': 'Six errands in any order, then the finish. No parking. Leave a crumb trail.',
   'wreckline-lap': 'Twice round the whole Write-Off, flat out. The tunnel echoes. So do mistakes.',
+  'lost-property': 'Five things were left lying around the canyon. Bring the car, forget the order.',
 };
 /** Across the whole bay. They grow with the map: on the small one they are short. */
 export const CITY: readonly CityPlan[] = [
@@ -107,13 +108,28 @@ const GRID: Record<string, { x: number; y?: number; z: number; heading: number }
   'city-2': { x: -106, z: -270, heading: -1.55 }, 'flash-flood': { x: 240, z: -581, heading: 1.78 }, 'candy-lost-property': { x: 389, z: 749, heading: 1.6 }, /* it stood on the wrong half of the boulevard */ 'candy-sugar-rush': { x: 60, y: 4, z: 708, heading: Math.PI }, 'candy-needlework': { x: 60, y: 4, z: 728, heading: 0 }, 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
   'lost-property': { x: 24.5, y: 18.7, z: -495.6, heading: -0.365 }, 'glass-errands': { x: 253.6, y: 0, z: 105.3, heading: -0.51 },
 };
+/**
+ * The races of the first three levels stay on streets. A checkpoint of theirs in an alley eight metres wide moves to the street outside it (null = left out):
+ * whoever drives with one thumb cannot turn into an alley at full speed. The alleys themselves stay open to everybody who knows them.
+ */
+const STREET: Record<string, Record<string, { name?: string; x: number; y?: number; z: number } | null>> = {
+  'candy-lost-property': { Lighthouse: { name: 'Lighthouse Bend', x: 643, z: 707 }, 'Lido Steps': { name: 'Brain Freeze', x: 288, z: 756 }, 'Market Square': { x: -10, z: 664 }, 'Clock Tower': { x: 398, z: 582 } },
+  'rw-inventory': { 'The maze': { name: 'Cold storage', x: -700, z: -208 }, 'Midnight Market': { x: -700, z: 50 }, 'Dry dock': { x: -872, z: 348 }, 'Half a ship': { x: -548, z: 396 } },
+  'lost-property': { 'The Bowl': null, "Nobody's Business": { name: 'The Croquet Hoop', x: -388, z: -580 } },
+};
+/** Harder than their district thinks: a race that is nothing but alleys. */
+const LEVEL: Record<string, number> = { 'candy-needlework': 5 };
+function streets(d: RaceDef): RaceDef {
+  const M = STREET[d.id], level = LEVEL[d.id] ?? d.level; if (!M) return level === d.level ? d : { ...d, level };
+  return { ...d, checkpoints: d.checkpoints.flatMap((c) => { const to = M[c.name ?? '']; return to === undefined ? [c] : to ? [{ name: c.name, ...to }] : []; }) };
+}
 function grid(d: RaceDef): RaceDef { // a lap ends where its grid is
   const L = GRID[d.id], last = d.checkpoints[d.checkpoints.length - 1]; if (!L) return d; const own = d.type === 'circuit' && Math.hypot(last.x - d.start.x, last.z - d.start.z) < 60;
   return { ...d, start: { ...d.start, ...L }, checkpoints: own ? [...d.checkpoints.slice(0, -1), { ...last, x: L.x, y: L.y ?? last.y, z: L.z }] : d.checkpoints };
 }
 /** Checkpoints of a district's own race that stand in a yard or inside a building move to the road outside: everybody has to find a way through them, at speed. */
 function onRoads(nav: Nav, d: RaceDef): RaceDef {
-  d = grid(d);
+  d = streets(grid(d));
   let moved = false; const checkpoints = d.checkpoints.map((c) => { const g = nav.goal(c, 13); if (!g.off || g.spots[0].dist < 14) return c; const q = g.spots[0], e = nav.edges[q.edge]; if (e.cut) return c; moved = true; return { ...c, ...nav.pointAt(e, Math.min(e.len - 6, Math.max(6, q.s)), { x: 0, y: 0, z: 0 }) }; }); let laps = d.laps;
   if (d.type === 'circuit' && laps > 1) { const goals = checkpoints.map((c) => nav.goal(c, 13)); let lap = 0; goals.forEach((g, i) => { lap += nav.distance(nav.field(g), g, goals[(i + goals.length - 1) % goals.length]); }); if (lap > 4050 && lap < 1e5) laps = 1; } // a lap of more than four kilometres is a whole race
   return moved || laps !== d.laps ? { ...d, checkpoints, laps } : d;

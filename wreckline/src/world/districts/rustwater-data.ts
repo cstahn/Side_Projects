@@ -1,4 +1,5 @@
 /** RUSTWATER as data: three crash sites, four races, ten billboards, ten gates, three big jumps, the places with names. */
+import { secretPlaces, SECRETS } from './secrets-data';
 import type { Collectible, CrashSite, DistrictData, Landmark, RaceDef } from './data';
 import { BRIDGE, DOCK, LEAF_TIP, QX, rampY, SHEDS, SX, Y } from './rustwater-layout';
 import { SALT } from './rustwater-south';
@@ -106,4 +107,4 @@ const landmarks: Landmark[] = [
   { id: 'lm-rust-dock', name: 'The Dry Dock', at: { x: QX, z: 348 } }, { id: 'lm-rust-depot', name: 'Flashpoint Fuels', at: { x: SX, z: 462 } }, { id: 'lm-rust-salt', name: 'The Salt Works', at: { x: QX, z: 560 } }, { id: 'lm-rust-harbour', name: 'Haddock Harbour', at: { x: -520, z: 652 } }, { id: 'lm-rust-lock', name: 'The Lock', at: { x: CXL, z: 200 } }, { id: 'lm-rust-customs', name: 'Customs House', at: { x: -590, z: -214 } },
   { id: 'lm-rust-maze', name: 'Lost in Transit', at: { x: -803, z: -105 }, secret: true }, { id: 'lm-rust-half', name: 'Half a Ship', at: { x: -626, z: 396 }, secret: true },
 ];
-export const rustwaterData: DistrictData = { sites: [tankerTuesday, mindTheGap, returnToSender], races, collectibles: [...BILLBOARDS, ...gates, ...jumps], landmarks };
+export const rustwaterData: DistrictData = { sites: [tankerTuesday, mindTheGap, returnToSender], races, collectibles: [...BILLBOARDS, ...gates, ...jumps, ...SECRETS.rustwater], landmarks: [...landmarks, ...secretPlaces('rustwater')] };

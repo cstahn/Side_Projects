@@ -42,6 +42,7 @@ export const PITCH: Record<TaskId, string> = {
   runaway: 'A golden pod is getting away. Wreck it.', cargo: 'One fragile parcel on your roof. Gently.', repo: 'Tow trucks want your car. Shake them off.', roadboss: 'Beat the record of this road.',
   domino: 'A convoy of tailgaters. Topple them in one chain.', showtime: 'One stunt for the cameras, right ahead.', bowling: 'One wrecking ball. Ten toilets.', lightsout: 'Knock out the street lamps, one by one.',
 };
+const RUSH = new Set<string>(['showtime', 'domino', 'lightsout', 'bowling', 'runaway']);
 export interface Proposal { id: TaskId; title: string; line: string; reward: string; /** Seconds it still stands. */ left: number }
 export const PAY = { points: 1800, perSkill: 1800, scrap: 35, scrapSkill: 35, fame: 160, boost: 0.6, mayhem: 0.5 } as const;
 
@@ -100,13 +101,20 @@ class TaskSystem implements Tasks, Kit {
   get current(): TaskView | null { return this.job ? this.job.view : null; }
   readonly debug = ((s: TaskSystem) => ({ get job() { return s.job; }, get wait() { return s.wait; }, get cars() { return s.owned.size; }, get skill() { return s.skills; }, get history() { return s.log; }, finish(won: boolean) { if (s.job) s.close({ won, text: won ? 'DONE' : 'NOPE', sub: '' }); } }))(this);
   proposal: Proposal | null = null;
-  accept(): boolean { const p = this.proposal, j = p && this.jobs.find((x) => x.id === p.id); this.proposal = null; if (!j || this.job || !this.g.playing) return false; if (!j.plan(false) && !j.plan(true)) { this.wait = PACE.retry * 4; return false; } this.launch(j); return true; }
+  /** A button that can be seen can be pressed, and a press gets the job. By then the car is somewhere else, so the place is looked for again; if there is none right here, the next hundred metres will do. */
+  accept(): boolean { const p = this.proposal ?? (this.gone && this.clock - this.gone.at < 0.7 ? this.gone.p : null); this.proposal = this.gone = null; if (!p || this.job || !this.g.playing) return false; this.taken = { id: p.id, t: 0 }; this.board(0); return true; }
+  private taken: { id: string; t: number } | null = null; private gone: { p: Proposal; at: number } | null = null; private clock = 0;
+  private board(dt: number): void {
+    const T = this.taken!; T.t += dt; const j = this.jobs.find((x) => x.id === T.id)!; if (j.plan(false) || j.plan(true)) { this.taken = null; this.launch(j); return; }
+    if (T.t > 4) { this.taken = null; for (const id of ['domino', 'lightsout', 'runaway', 'showtime', 'cargo', 'bowling'] as const) { const o = this.jobs.find((x) => x.id === id)!; if (o.plan(true)) { this.launch(o); return; } } this.choose(true); } // nothing of the kind for a while: another one, but never nothing
+  }
+  /** Midnight Rush: two minutes, so only what adds points on the way. Nothing that wants the car to be careful, or holds it. */ private get rush(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'roam' && m.timeLeft !== null; }
   /** Nobody asks for a job in free roam: it is offered, and it goes away again without a word. */
   private get asks(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'roam' && m.timeLeft === null; }
   private propose(j: Job): void { const s = this.skill(j.id), f = this.cab ? FARE.pay : 1, id = j.id as TaskId; this.first = false; this.overdue = 0; this.plays.set(j.id, ++this.serial); this.log.push(j.id); this.proposal = { id, title: j.title, line: PITCH[id], reward: `${(Math.round(((PAY.points + PAY.perSkill * s) * f) / 50) * 50).toLocaleString('en-US')} points, ${Math.round(((PAY.scrap + PAY.scrapSkill * s) * f) / 5) * 5} scrap`, left: ASK }; }
   private get cornering(): boolean { const m = this.g.modes, t = m?.view?.turn; return !!m?.goal && !!t && t.dist < CORNER; }
   offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.launch(j); return; } this.choose(true); }
-  cancel(): void { this.proposal = null; if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
+  cancel(): void { this.proposal = this.taken = this.gone = null; if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
   reset(): void { this.cancel(); this.fresh(); this.garage.reset(); }
   private fresh(): void { this.trail.clear(); this.first = true; this.overdue = 0; this.bored = 0; this.sinceReset = this.sinceBoom = 9; this.log.length = 0; this.wait = this.gap(); }
 
@@ -115,7 +123,8 @@ class TaskSystem implements Tasks, Kit {
     const g = this.g; if (!g.playing) return; const me = g.vehicles.player; this.sinceReset += dt; this.sinceBoom += dt; if (me.grounded >= 2 && !me.wrecked) this.trail.drop(me.pos);
     this.collect.step(); this.scrap.step(dt); this.garage.step(); this.tidy(dt);
     if (this.job) { const f = this.job.tick(dt); if (f) this.close(f); return; }
-    const P = this.proposal; if (P) { P.left -= dt; const gone = P.left <= 0; if (gone || !this.enabled || !this.allowed() || !this.asks || me.wrecked || this.cornering) { this.proposal = null; if (gone) this.bored++; this.wait = gone ? this.gap() : PACE.retry * 4; } return; }
+    this.clock += dt; if (this.taken) { this.board(dt); return; }
+    const P = this.proposal; if (P) { P.left -= dt; const gone = P.left <= 0; if (gone || !this.enabled || !this.allowed() || !this.asks || me.wrecked || this.cornering) { this.gone = { p: P, at: this.clock }; this.proposal = null; if (gone) this.bored++; this.wait = gone ? this.gap() : PACE.retry * 4; } return; }
     if (!this.enabled || !this.allowed()) return;
     this.wait -= dt; if (this.wait > 0) return;
     if (this.asks && (this.cornering || (this.g.modes as { offer?: unknown } | undefined)?.offer)) return;
@@ -135,7 +144,7 @@ class TaskSystem implements Tasks, Kit {
   /** RIGHT OF WAY: the taxi gets its fares sooner, and twice the money. */ private get cab(): boolean { return has(this.g.vehicles?.player, 'rightofway'); }
 
   private choose(force: boolean): boolean {
-    const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => !this.race || j.race);
+    const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => (this.race ? j.race : !this.rush || RUSH.has(j.id)));
     // not the last few again, and the longer something has not been seen the likelier it gets
     const order = pool.map((j) => { const age = this.serial - (this.plays.get(j.id) ?? -6); return { j, w: (late.includes(j.id) ? 0.001 : 1 + Math.min(8, age)) * (0.35 + this.g.rng.next()) }; }).sort((a, b) => b.w - a.w);
     for (const { j, w } of order) { if (w < 0.01 && !force && this.overdue < PACE.patience) break; if (j.plan(false)) { if (this.asks && !force) this.propose(j); else this.launch(j); return true; } }

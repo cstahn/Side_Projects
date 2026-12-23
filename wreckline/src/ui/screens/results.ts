@@ -27,7 +27,7 @@ export class Results implements Screen {
   enter(): void {
     const g = this.sh.g, r = (this.r = g.modes.result); const d = g.input.device; this.kb.textContent = d === 'keyboard' ? 'ENTER' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch'); if (!r) { this.done = true; return; }
     if (this.t > 0 && this.lines.length && (this.root as { _r?: unknown })._r === r) return; (this.root as { _r?: unknown })._r = r;   // back from the garage: do not count again
-    this.t = 0; this.done = false; this.lit = 0; this.sub.set(r.title.toUpperCase()); this.head.set(r.headline.toUpperCase()); this.headE.classList.toggle('long', r.headline.length > 16); this.score.set('0'); this.star.replaceChildren(stars(0)); this.sh.eventMode = r.mode;
+    this.t = 0; this.done = false; this.lit = 0; this.sub.set(r.title.toUpperCase()); this.head.set(this.title(r).toUpperCase()); this.headE.classList.toggle('long', r.headline.length > 16); this.score.set('0'); this.star.replaceChildren(stars(0)); this.sh.eventMode = r.mode;
     // the arena counts its own points, and everywhere the number is the one that stood in the corner. Then: how far from your best
     this.pts = r.mode === 'arena' ? scoreNow(g) || r.score : r.score; const B = this.sh.before, id = eventOf(g)?.id, same = !!id && B.id === id, old = same && (g.save.d.events[id]?.best ?? 0) >= B.best ? B.best : 0 /* lower than before the run: it was a number from older rules and starts again */, far = this.pts - old, tell = old > 0 && id !== 'roam' && r.mode !== 'pileup';
     const gone = (g.modes as unknown as { raceRules?: { dnf?: boolean } }).raceRules?.dnf === true;
@@ -41,7 +41,7 @@ export class Results implements Screen {
     this.rows.classList.toggle('many', this.lines.length > 4);
     // who came where, in the colours everybody had in the run
     const S = r.mode === 'race' || r.mode === 'arena' ? g.modes.view.standings.slice(0, 8) : []; this.order.replaceChildren(...S.map((q) => { const e = el('div', 'ro' + (q.you ? ' you' : ''), el('b', '', String(q.place)), el('i'), el('span', '', q.you ? 'YOU' : q.name.toUpperCase().replace(/^THE /, '').split(' ')[0]), el('em', '', r.mode === 'arena' ? short(q.score) : q.out ? 'OUT' : q.gap ? '+' + q.gap.toFixed(1) : q.gap === 0 ? 'FIRST' : '')); e.style.setProperty('--c', q.you ? '#fff' : hex(q.color)); return e; }));
-    const go = r.mode === 'race' && !!g.modes.nextRace; this.next.classList.toggle('off', !go); this.root.classList.toggle('more-races', go);
+    const go = r.mode === 'race' && !!g.modes.nextRace; this.next.classList.toggle('off', !go); this.root.classList.toggle('more-races', go); { const pod = go && r.place > 0 && r.place <= 3; this.root.classList.toggle('on-podium', pod); this.retry.classList.toggle('first', !pod); this.next.classList.toggle('first', pod); }
     { const back = !!(g.modes as unknown as { roamWaiting?: boolean }).roamWaiting, t = this.drive.querySelector('span'); if (t) t.textContent = back ? 'BACK TO ROAM' : 'DRIVE ON'; this.drive.classList.toggle('off', (r.mode !== 'race' && !back) || !this.on()); } const won = r.records.filter((x) => !(tell && far > 0 && /best score/i.test(x))), fit = 2; this.recs.replaceChildren(...won.slice(0, fit).map((x) => el('span', 'tagb rec', icon('trophy'), 'NEW: ' + x.toUpperCase())), won.length > fit ? el('span', 'tagb rec', `+${won.length - fit} MORE`) : '');
     // vehicles first and proud (a tap shows them in the garage), then finished goals, then everything else
     const got = this.sh.harvest(), all = fleet(g), cars = new Map<string, HTMLElement>(), rest: HTMLElement[] = [], card = (ic: string, small: string, big: string, cls = '') => el('div', 'un pl ' + cls, icon(ic), el('div', '', el('small', '', small), el('b', '', big)));
@@ -65,6 +65,11 @@ export class Results implements Screen {
     const k = name.toUpperCase(), g = this.sh.g, e = raceEvents(g).find((q) => q.name.toUpperCase() === k) ?? EVENTS.find((q) => q.mode === 'arena' && q.name.toUpperCase() === k); return e ? { mode: e.mode === 'arena' ? 'arena' : 'race', id: e.id } : siteCards(g).some((s) => s.name.toUpperCase() === k) ? 'site' : null;
   }
   private fresh(): { mode: 'race' | 'arena'; id: string } | 'site' | null { for (const x of this.r?.unlocked ?? []) { const m = /^NEW (?:EVENT|RACE|CRASH SITE): (.+)$/i.exec(x), q = m && this.known(m[1]); if (q) return q; } return null; }
+  /** Midnight Rush and the arena: the title knows how good it was. Best run ever, a star, or nearly one; otherwise what the voice says. */
+  private title(r: RunResult): string {
+    const g = this.sh.g, B = this.sh.before, id = eventOf(g)?.id ?? '', pts = r.mode === 'arena' ? scoreNow(g) || r.score : r.score, goals = EVENTS.find((e) => e.id === id)?.goals; if (r.mode !== 'roam' || !goals || B.id !== id) return r.headline;
+    const next = goals[r.stars] ?? 0, had = goals.filter((q) => B.best >= q).length, say = (L: string[]) => L[Math.floor(pts) % L.length]; if (r.stars > had) return say(['A STAR IN YOUR POCKET', 'THAT EARNED A STAR']); if (B.best > 0 && pts > B.best) return say(['BEST RUN EVER', 'NEVER BEEN BETTER']); return next && pts > next * 0.8 ? say(['SO CLOSE TO A STAR', 'ONE MORE BUS FOR A STAR']) : r.headline;
+  }
   private skip(): void { if (this.done) return; this.t = 99; for (const e of [this.recs, this.un, this.pay, this.order, this.tip]) for (const a of e.getAnimations?.() ?? []) a.finish(); }
   update(dt: number): void {
     const r = this.r; if (!r || this.done) return; this.t += dt; const t = this.t, ease = (x: number) => { x = Math.min(1, Math.max(0, x)); return 1 - Math.pow(1 - x, 3); };

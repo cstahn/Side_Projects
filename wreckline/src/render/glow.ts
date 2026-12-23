@@ -36,7 +36,8 @@ const POOL_F = /* glsl */`
 class Batch {
   readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private arrs: THREE.InstancedBufferAttribute[] = []; n = 0;
   constructor(readonly max: number, names: string[], v: string, f: string, uniforms: Record<string, THREE.IUniform>, order: number) {
-    this.g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); this.g.setIndex([0, 1, 2, 0, 2, 3]);
+    const one = v === HALO_V; // 3600 lamps, twice a frame: one triangle round each disc is enough, outside of it the light is nil
+    this.g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(one ? [-.5, -.5, 0, 1.5, -.5, 0, -.5, 1.5, 0] : [-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); this.g.setIndex(one ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]);
     for (const n of names) { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); this.g.setAttribute(n, a); this.arrs.push(a); }
     const m = new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(this.g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.g.instanceCount = 0;

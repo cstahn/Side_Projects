@@ -45,6 +45,7 @@ export class MoonBoots extends Base {
     const o = this.owner, R = Math.max(0.1, this.r); pose(o, alpha, P, Q); const gy = Math.min(P.y, floorAt(this.c.g, P.x, P.z, P.y)), u = dials(this.bubble), wob = 1 + 0.012 * Math.sin(this.t * 5); this.bubble.position.copy(P); this.bubble.scale.set(R * wob, R / wob, R * wob); u.uSeed.value = gy + 0.05; u.uK.value = 0.9;
     this.motes.position.set(P.x, gy, P.z); dials(this.motes).uCol2.value.set(R * 0.95, R * 0.55, 1); this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 5; this.lamp.pos.z = P.z;
   }
+  shaken(v: Vehicle): void { for (const f of this.inside) if (f.v === v) f.t = 99; }
   threatens(v: Vehicle): boolean { return isHero(v) && v !== this.owner && this.inside.some((f) => f.v === v && f.id === v.id); }
   end(_why: EndReason): void { this.inside.length = 0; this.chunks.length = 0; this.c.art.put(this.bubble); this.c.art.put(this.motes); this.lamp.kill(); }
 }

@@ -48,6 +48,10 @@ const VERT = /* glsl */`
   #ifdef DETAIL
     attribute vec4 aCol2; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2; flat varying float vSeed;
   #endif
+  #if defined(TERRAIN)&&defined(IFX) /* the land itself (terrain.ts): every corner knows a second look to blend into. uv = its two colours packed, aMat = kind, nearness of a road, its picture, its share */
+    #define LAND
+    varying vec3 vColB, vCol2B; varying vec2 vBlend; flat varying float vLayerB; vec3 unpack(float c){ return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,256.))/255.; }
+  #endif
   varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; varying vec3 vPaint;
   ${COMMON}
   #ifdef CAR
@@ -99,6 +103,9 @@ const VERT = /* glsl */`
     #ifdef DETAIL
       vUv=uv; vSeed=floor(aMat.w+.5)*7.31+floor(aCol2.r*.38+.5); vLayer=aCol2.a; vCol2=toLin(aCol2.rgb/255.);
     #endif
+    #ifdef LAND
+      vColB=toLin(unpack(uv.x)); vCol2B=toLin(unpack(uv.y)); vBlend=vec2(aMat.w,aMat.y)/255.; vLayerB=aMat.z; vSurf=vec3(.05,0.,0.);
+    #endif
     vW=w.xyz; vN=n;
     gl_Position=projectionMatrix*viewMatrix*w;
   }
@@ -110,6 +117,18 @@ const FRAG = /* glsl */`
   ${COMMON}
   #ifdef DETAIL
     uniform sampler2DArray uTex; uniform vec2 uCells[32]; varying vec2 vUv; flat varying float vLayer; varying vec3 vCol2; flat varying float vSeed;
+  #endif
+  #if defined(TERRAIN)&&defined(IFX)
+    #define LAND
+    varying vec3 vColB, vCol2B; varying vec2 vBlend; flat varying float vLayerB;
+    /* one picture of the ground. Rock hangs on the side that looks at you, with its layers level; everything else lies flat */
+    vec4 ground(float l, vec3 n, vec3 gx, vec3 gy){
+      if(l<.5) return vec4(.5,0.,0.,0.);
+      if(abs(l-13.)<.5){ vec2 a=abs(n.xz); float k=smoothstep(.36,.64,a.x/(a.x+a.y+.001)); vec4 o=vec4(0.);
+        if(k<1.) o+=(1.-k)*textureGrad(uTex,vec3(vec2(vW.x,vW.y+vW.z*.12)/9.,13.),vec2(gx.x,gx.y+gx.z*.12)/9.,vec2(gy.x,gy.y+gy.z*.12)/9.);
+        if(k>0.) o+=k*textureGrad(uTex,vec3(vec2(vW.z,vW.y+vW.x*.12)/9.,13.),vec2(gx.z,gx.y+gx.x*.12)/9.,vec2(gy.z,gy.y+gy.x*.12)/9.); return o; }
+      float s=l<2.?8.:l<4.?5.:7.; return textureGrad(uTex,vec3(vW.xz/s,l),gx.xz/s,gy.xz/s); }
+    vec3 tinted(vec4 t, vec3 c, vec3 c2, float l, float day){ c=mix(c*t.r*2.,c2*(t.r*1.4+.3),t.g); return mix(c,pow(c,vec3(abs(l-1.)<.5?.68:.95)),day); }
   #endif
   #if defined(CAR)||defined(POD)||defined(PROP)
     flat varying vec4 vState;
@@ -167,11 +186,11 @@ const FRAG = /* glsl */`
         #ifdef PROP
           /* a tree is wider than the car: a bigger window, and nothing at all right in front of the lens */
           if(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(5.,2.2,length(sa))*.96) discard;
-          st=st>.9?st:st*.92; float wide=1.9;
+          float tall=step(uSee.y+.15,vW.y), wide=mix(1.9,2.3,tall), far=mix(.89,1.45,tall); /* tall things also right beside the car, and the tree that is just falling on it */
         #else
-          float wide=1.;
+          float wide=mix(1.,1.5,step(uSee.y+.6,vW.y)), far=.82;
         #endif
-        if(st>.01&&st<.82){ float sr=(.45+1.25*st)*wide, sd=length(sa-sb*st);
+        if(st>.01&&st<far){ float sr=(.45+1.25*min(st,1.))*wide, sd=length(cross(sa,sb))/(length(sb)*max(st,1.));
         if(sd<sr&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))<smoothstep(sr,sr*.6,sd)*.88) discard; } }
     #endif
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
@@ -181,7 +200,17 @@ const FRAG = /* glsl */`
       vec2 sO=vec2(0.); if(vDmg>.02||uChar.x+uChar.y>.01){ vec3 on=abs(cross(dFdx(vO),dFdy(vO))); sO=on.x>max(on.y,on.z)?vO.zy:on.y>on.z?vO.zx+7.3:vO.xy+3.1; }
       if(vDmg>.02){ vec3 fN=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fN,V)<0.) fN=-fN; N=normalize(mix(N,fN,clamp(vDmg*1.4,0.,.85))); }
     #endif
-    #ifdef DETAIL
+    #ifdef LAND
+      { vec3 gx=dFdx(vW), gy=dFdy(vW); vec4 ta=ground(vLayer,N,gx,gy); alb=tinted(ta,vCol,vCol2,vLayer,day); gloss=max(gloss,ta.a); float rock=step(abs(vLayer-13.),.5), m=vBlend.x;
+        float q=m>.003||rock>.5?sin(vW.x*.83+1.3*sin(vW.z*.61))*cos(vW.z*.77+1.2*sin(vW.x*.52)):0.;
+        if(m>.003){ /* a torn line where two looks meet: sharp round rock, soft between grass, sand and earth */
+          vec4 tb=ground(vLayerB,N,gx,gy); float rb=step(abs(vLayerB-13.),.5), any=max(rock,rb), e=mix(.2,.06,any), x=m+(q*.16+(tb.r+ta.r-1.)*.45)*min(1.,6.*m*(1.-m)), w=smoothstep(.5-e,.5+e,x);
+          alb=mix(alb,tinted(tb,vColB,vCol2B,vLayerB,day),w); gloss=mix(gloss,max(.05,tb.a),w); rock=mix(rock,rb,w);
+          alb*=1.-.55*any*exp(-(x-.5)*(x-.5)*160.); /* rock stands in a dark line, like everything solid */ }
+        /* what is too steep to drive on is a wall: level bands of light and dark that no meadow has */
+        if(rock>.01){ float s=rock*smoothstep(.90,.66,N.y), b=abs(fract(vW.y*.24+q*.10)-.5)*2.; alb*=mix(1.,mix(.60,1.22,smoothstep(.22,.55,b)),s); }
+      }
+    #elif defined(DETAIL)
       if(vLayer>.5||kind==${Kind.WINDOW}){
         vec4 t=texture(uTex,vec3(vUv,floor(vLayer+.5)));
         if(kind==${Kind.SCREEN}||kind==${Kind.CUTOUT}){
@@ -238,6 +267,8 @@ const FRAG = /* glsl */`
     /* daylight: colours painted for lamp light open up, darkest first. Tarmac turns warm grey, its paint stays white */
     #ifdef ROAD
       alb=mix(alb,pow(alb,vec3(.68))*vec3(1.03,1.,.93),day);
+    #elif defined(LAND)
+      /* done in tinted(), look by look */
     #elif defined(TERRAIN)
       alb=mix(alb,pow(alb,vec3(abs(vLayer-1.)<.5?.68:.95)),day);
     #elif defined(DETAIL)
@@ -272,9 +303,15 @@ const FRAG = /* glsl */`
     #endif
     #ifdef TERRAIN
       light+=(uSunCol*.6+vec3(.40,.45,.66)*uNightK)*(.4+.6*N.y)*uNight+vec3(.26,.27,.30)*day*(1.-.7*sun); /* moonlight: slopes and walls can be read off the road */ emit+=vec3(.010,.013,.023)*uNight*uNightK*(.45+.55*N.y); /* dark grass is never black */
+      #ifdef LAND
+        light+=vec3(.36,.42,.60)*uNight*uNightK*vBlend.y*N.y*smoothstep(.26,.06,max(alb.r,alb.g)); /* and beside a road you see where the land goes */
+      #endif
     #endif
     #if defined(DETAIL)&&!defined(ROAD)&&!defined(TERRAIN)
       light+=vec3(.11,.12,.18)*uNight*uNightK*(.35+.65*smoothstep(.4,.9,N.y))+vec3(.18,.17,.17)*day*(1.-.7*sun);
+    #endif
+    #ifdef PROP
+      light+=vec3(.15,.18,.27)*uNight*uNightK*(.4+.6*smoothstep(.3,-.6,N.y)); /* light from the ground: the underside of a tree is dark, never a black hole */
     #endif
     light*=1.+(uNightK-1.)*.5*uNight;
     light+=vec3(.75,.8,1.)*uFlash*(.25+.75*max(0.,dot(N,normalize(vec3(.3,.9,.2)))));
@@ -337,9 +374,10 @@ const DEF: Record<Variant, Record<string, unknown>> = {
 const cache = new Map<string, THREE.ShaderMaterial>();
 
 /** Shared material for a variant. 'car' (and 'pod', which needs wheel pivots) return a fresh one each call because they own uniforms.
- *  opts: { ifx: true } for props with an `iFx` instanced attribute; { side: THREE.DoubleSide }. The matching shadow material is material.userData.depth. */
-export function midnight(variant: Variant, opts: { ifx?: boolean; side?: THREE.Side } = {}): THREE.ShaderMaterial {
-  const key = `${variant}|${!!opts.ifx}|${opts.side ?? 0}`, own = variant === 'car' || variant === 'pod';
+ *  opts: { ifx: true } for props with an `iFx` instanced attribute; { side: THREE.DoubleSide }; { see: true } = the city's own copy, which always turns see-through in front of the player's
+ *  car (powerups/art.ts switches that off on the shared one, and with it every fallen tree and far prop stayed solid). The matching shadow material is material.userData.depth. */
+export function midnight(variant: Variant, opts: { ifx?: boolean; side?: THREE.Side; see?: boolean } = {}): THREE.ShaderMaterial {
+  const key = `${variant}|${!!opts.ifx}|${opts.side ?? 0}${opts.see ? '|see' : ''}`, own = variant === 'car' || variant === 'pod';
   if (!own && cache.has(key)) return cache.get(key)!;
   const extra: Record<string, THREE.IUniform> = variant === 'car' ? {
     uPart: { value: identityParts() }, uPaintA: { value: new THREE.Color(0xff3b2f) }, uPaintB: { value: new THREE.Color(0xf4f7ff) }, uState: { value: new THREE.Vector4(1, 0, 0, 0) }, uChar: { value: new THREE.Vector3() },

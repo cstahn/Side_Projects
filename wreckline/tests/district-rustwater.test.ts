@@ -42,11 +42,11 @@ describe('carve', () => {
 });
 describe('data', () => {
   test('ids are unique and nothing is missing', () => {
-    const ids = [...data.sites, ...data.races, ...data.collectibles, ...data.landmarks].map((d) => d.id); expect(new Set(ids).size).toBe(ids.length); const n = (k: string) => data.collectibles.filter((c) => c.kind === k).length; expect([n('billboard'), n('gate'), n('jump')]).toEqual([10, 10, 3]);
+    const ids = [...data.sites, ...data.races, ...data.collectibles, ...data.landmarks].map((d) => d.id); expect(new Set(ids).size).toBe(ids.length); const n = (k: string) => data.collectibles.filter((c) => c.kind === k && !c.secret).length; expect([n('billboard'), n('gate'), n('jump')]).toEqual([10, 10, 3]);
     expect(data.sites.map((s) => s.id).sort()).toEqual(['mind-the-gap', 'return-to-sender', 'tanker-tuesday']); expect(data.races.length).toBe(4); expect(new Set(data.races.map((r) => r.type)).size).toBe(3); expect(data.landmarks.filter((l) => !l.secret).length).toBeGreaterThanOrEqual(8);
   });
   test('every billboard has a board, every gate something to break', () => {
-    const near = (x: number, z: number, d: number, re: RegExp) => b.props.some((p) => re.test(p.type) && Math.hypot(p.x - x, p.z - z) < d); for (const c of data.collectibles) { if (c.kind === 'billboard') expect(near(c.pos.x, c.pos.z, 0.5, /billboard/), c.id).toBe(true); if (c.kind === 'gate') expect(near(c.pos.x, c.pos.z, 9, /gate|fence|barrier|door/), c.id).toBe(true); if (c.kind !== 'jump') expect(Math.abs(b.groundY(c.pos.x, c.pos.z) - c.pos.y), c.id).toBeLessThan(0.2); }
+    const near = (x: number, z: number, d: number, re: RegExp) => b.props.some((p) => re.test(p.type) && Math.hypot(p.x - x, p.z - z) < d); for (const c of data.collectibles) { if (c.kind === 'billboard') expect(near(c.pos.x, c.pos.z, 0.5, /billboard/), c.id).toBe(true); if (c.kind === 'gate') expect(near(c.pos.x, c.pos.z, 9, c.secret ? /crate/ : /gate|fence|barrier|door/), c.id).toBe(true); if (c.kind !== 'jump') expect(Math.abs(b.groundY(c.pos.x, c.pos.z) - c.pos.y), c.id).toBeLessThan(0.2); }
   });
   test('races start on straight road with room for the grid, checkpoints are reachable', () => {
     for (const r of data.races) { const y = b.groundY(r.start.x, r.start.z), n = graph.nearestLane({ x: r.start.x, y, z: r.start.z }, 12); expect(n && n.dist < 9, `${r.id} start`).toBeTruthy(); for (const c of r.checkpoints) { const p = { x: c.x, y: c.y ?? b.groundY(c.x, c.z), z: c.z }, a = graph.nearestLane(p, 40), s = map.skyway.nearestLane(p, 40); expect(Math.min(a?.dist ?? 99, s?.dist ?? 99), `${r.id} ${c.name ?? c.x}`).toBeLessThan(r.type === 'scramble' && c.radius ? 60 : 12); } }

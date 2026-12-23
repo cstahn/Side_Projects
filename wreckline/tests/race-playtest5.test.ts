@@ -78,7 +78,7 @@ test('E13 E14 free roam goes on where the race from the menu was; from a ring wh
 }, SLOW);
 
 test('the sign by itself: a second of patience, nothing in corners, 0.8 s for what has been said', () => {
-  const S = new Sign(), car = (h: number, v = 20) => ({ speed: v, vel: { x: -Math.sin(h) * v, y: 0, z: -Math.cos(h) * v }, fwd: { x: -Math.sin(h), y: 0, z: -Math.cos(h) }, pos: { x: 0, y: 0, z: 0 }, wrecked: false }) as never, road = (h: number) => ({ len: 500, heading: () => h }) as never, bend = (x: number, a: number) => ({ dist: 60, angle: a, x, z: 0, to: a, half: 8 }); let t = 0;
+  const S = new Sign(), car = (h: number, v = 20) => ({ speed: v, vel: { x: -Math.sin(h) * v, y: 0, z: -Math.cos(h) * v }, fwd: { x: -Math.sin(h), y: 0, z: -Math.cos(h) }, pos: { x: 0, y: 0, z: 0 }, wrecked: false }) as never, road = (h: number) => ({ len: 500, heading: () => h }) as never, bend = (x: number, a: number) => ({ dist: 60, angle: a, x, z: 0, to: a, half: 8, vc: 25 }); let t = 0;
   while (!S.around && t < 5) { S.step(road(Math.PI), 0, car(0), null, null, 1 / 60); t += 1 / 60; } expect(t).toBeGreaterThan(0.95); expect(t).toBeLessThan(1.6); S.step(road(0), 0, car(0), null, null, 1 / 60); expect(S.around).toBe(false);
   S.clear(); S.step(road(0), 0, car(0), bend(80, 1.5), null, 1 / 60); expect(S.turn!.angle).toBe(1.5); for (let i = 0; i < 30; i++) S.step(road(0), 0, car(0), bend(-90, -1.5), null, 1 / 60); expect(S.turn!.angle).toBe(1.5); for (let i = 0; i < 25; i++) S.step(road(0), 0, car(0), bend(-90, -1.5), null, 1 / 60); expect(S.turn!.angle).toBe(-1.5); expect(new Net().step(null, { airTime: 0, pos: { x: 0, y: 0, z: 0 } } as never, 0.2)).toBe(false);
 });

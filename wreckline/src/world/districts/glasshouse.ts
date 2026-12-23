@@ -27,6 +27,7 @@ import { Kit } from './kit';
 import { Look, Neon, Pics, Screen, Skin, Tube, type AtlasRect } from './looks';
 import { buildSkyline } from './skyline';
 import { FINDS, glasshouseData } from './glasshouse-data';
+import { arch13 } from './secrets';
 import { groundwork, land, own, type Drive } from './glasshouse-ground';
 import { CityKit } from './glasshouse-kit';
 import { north } from './glasshouse-north';
@@ -96,7 +97,7 @@ export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { stea
 
   plazaBlock(b, kit, r); siteBlock(b, kit, r); alleyBlock(b, kit, r); parkBlock(b, kit, r);
   skyway(b, kit, slip); underDeck(b, kit, r, yard); frontages(b, g, kit, r); streetFurniture(b, g, kit, r); racingLine(b, r);
-  north(b, kit); west(b, kit, r); south(b, kit, map, r); furnish(b, g, r); lots(b, kit); finds(b);
+  north(b, kit); west(b, kit, r); south(b, kit, map, r); furnish(b, g, r); lots(b, kit); finds(b); arch13(b, kit);
   noFurniture(b, -14.5, -240, 14.5, -178); /* the Northgate */ for (const [x, z] of [[-116, 22], [-12, 224], [-218, 106]]) noFurniture(b, x - 1, z - 1, x + 1, z + 1, 5, new Set(['lamp'])); // these stuck their heads through a deck
 
   // the run starts under the Skyway, rolling north, lined up with the cones and the noodle stall

@@ -1,4 +1,5 @@
 /** REDROCK, everything that stands on the land: rails, motel, petrol, quarry, the Bowl, the mine, giants, rocks, things to hit. */
+import { gorge } from './secrets';
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { inset, mat, rect, rectAt, roundCorners, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
@@ -19,7 +20,7 @@ const CREAM = mat(0xd8c8a8, { layer: 3, m: 5, col2: 0x9a8468, gloss: 0.1 }), TEA
 
 export function furnish(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   for (const q of GAPS) if (q.id !== 'quarry') scree(b, q.x0, q.x1, g); // slopes of rubble under the gaps catch a car and roll it onto the canyon floor
-  roadsides(b, g, kit, r); motel(b, kit, r); petrol(b, kit); railway(b, kit); quarry(b, kit, r); bowl(b, kit, r); mine(b, kit); giants(b, kit); rocks(b, g, r); arroyo(b, kit); lookout(b, kit); racing(b, g, r);
+  roadsides(b, g, kit, r); motel(b, kit, r); petrol(b, kit); railway(b, kit); quarry(b, kit, r); bowl(b, kit, r); gorge(b, kit); mine(b, kit); giants(b, kit); rocks(b, g, r); arroyo(b, kit); lookout(b, kit); racing(b, g, r);
 }
 
 // ================================================================== beside the roads

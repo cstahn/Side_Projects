@@ -51,6 +51,9 @@ export class SpinCycle extends Base {
     if (this.caught && !this.loads.length && isHero(this.target ?? this.owner) && this.done < 0) this.done = 0; // got what it came for
     if ((this.hum -= dt) <= 0) { this.hum = 0.9; g.audio.play('magnet', { pos: p, vol: 0.5, rate: 0.42 }); }
   }
+  shaken(v: Vehicle): void { // it overshoots: off to the other side, looking for somebody else
+    this.free.set(v.id, 1e9); const i = this.loads.findIndex((l) => l.v === v); if (i >= 0) { ghost(this.c.g, v, false); this.loads.splice(i, 1); } if (this.target === v) this.target = null; const h = headingOf(v.vel.x || v.fwd.x, v.vel.z || v.fwd.z), s = wrapPi(this.heading - h) >= 0 ? 1 : -1; this.heading = h + s * 1.3; this.speed = Math.max(this.speed, T.min + 12); this.tick = 1;
+  }
   private toss(l: Load): void {
     const { g } = this.c, v = l.v, hero = isHero(v), a = this.t * 7 + v.id * 1.9, r = g.rng; ghost(g, v, false); this.free.set(v.id, this.t + T.again); const k = hero ? 0.55 : 1, sx = -Math.sin(a), sz = Math.cos(a);
     v.body.setLinvel({ x: -Math.sin(this.heading) * this.speed * 0.55 + sx * 17 * k, y: 6.5 * k, z: -Math.cos(this.heading) * this.speed * 0.55 + sz * 17 * k }, true); spin(v, r.range(-3, 3) * k, 0, r.range(-3, 3) * k); g.vehicles.credit(v, this.ownerId); g.vehicles.damage(v, { x: v.pos.x + sx, y: v.pos.y + 0.8, z: v.pos.z + sz }, { x: -sx, y: 0, z: -sz }, hero ? 0.8 : 1.6); v.stun = Math.max(v.stun, 0.6); this.tossed++;

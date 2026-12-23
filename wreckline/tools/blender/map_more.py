@@ -1,5 +1,5 @@
 """Small things that several districts share, all of them breakable: the rail and the letters at the end of the pier, the pole that carries strings of
-lights, a car under a cover. A pack of its own, because map_candy.bin is full.
+lights, a car under a cover, a brick wall that is not what it seems. A pack of its own, because map_candy.bin is full.
 Usage: tools/lock.sh /opt/bvenv/bin/python tools/blender/map_more.py public/assets/map_more.bin
 Names: 'p_*' breakable (src/world/propdefs-more.ts), '<name>_k*' the pieces, '<name>_lo' = far version. Front faces -z, foot at y = 0."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -73,7 +73,20 @@ def tarpcar():
     for x, z in ((-.78, 1.3), (.78, -1.3)): k = p.k(whole=False); k.cyl(.31, .2, TYRE, x=x, y=.31, z=z, axis='x', seg=8); k.cyl(.16, .21, STEEL, x=x, y=.31, z=z, axis='x', seg=6)
     return p
 
-MORE = dict(pier_rail=pier_rail, **{'end_'+c.lower(): (lambda c=c: end_letter(c)) for c in 'THEND'}, end_board=end_board, stringpole=stringpole, tarpcar=tarpcar)
+def brickwall():
+    """2.6 m of a wall that was put up in one night: bricks, a crack from top to bottom, and an arrow in chalk for those who look twice."""
+    p = Prop('brickwall', .04); B = S('#9a5644', MATTE, .05, col2='#5c3a38', layer=LI('brick')); K = S('#241a20', MATTE, .05); CH = S('#e8e2d2', MATTE, .1); W, H, D = 2.6, 3.4, .34
+    for r in range(3):
+        y, h = r*H/3, H/3; cut = (.55, -.35, .3)[r]
+        for x0, x1 in ((-W/2, cut), (cut, W/2)): m = p.k(warp=.03); m.box(x1-x0, h, D, B, x=(x0+x1)/2, y=y)
+        if not low():
+            for z in (-D/2-.006, D/2+.006): m.box(.05, h, .012, K, x=cut, y=y, z=z)
+    if not low():
+        c = p.k()
+        for (x0, y0), (x1, y1) in (((.0, .75), (.0, 2.05)), ((.0, 2.05), (-.38, 1.62)), ((.0, 2.05), (.38, 1.62))): c.bar((x0, y0, -D/2-.012), (x1, y1, -D/2-.012), .04, CH, seg=4)
+    return p
+
+MORE = dict(pier_rail=pier_rail, **{'end_'+c.lower(): (lambda c=c: end_letter(c)) for c in 'THEND'}, end_board=end_board, stringpole=stringpole, tarpcar=tarpcar, brickwall=brickwall)
 if __name__ == '__main__':
     items = []
     for n, f in MORE.items():

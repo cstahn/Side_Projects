@@ -31,6 +31,9 @@ Read after AGENT-GUIDE: `docs/ART-BIBLE-v0.2.md`, `docs/RACE-AND-CRASH-v0.2.md`,
 - `wilds-road.ts` has the lines, `wilds.ts` what stands on them (metres along the track, metres to its right), `wilds-data.ts` the gate, billboard and jump of each. `tests/district-wilds.test.ts` drives every track four times with the real car.
 - Something to do every 50 m at most and a lamp every 45 m at most (both tested). Mounds and ramps go right across the way and work from both ends: a one-way kicker is a wall for everybody who comes back.
 - Keep ramps on stretches that turn less than about 25 degrees in 44 m, with nothing breakable within 14 m of the middle. Explosive barrels stand alone, 1.6 m beside the way and 12 m from anything that throws bits; on the driving line they turn the car over.
+- The land is blended where two materials meet (LAND in `src/render/midnight.ts`): the border runs softly along the cells you painted, about 2 m wide. Where open ground starts right at asphalt, lay a kerb stone or a strip of slabs over it (`edging()` in `glasshouse-ground.ts`). `tests/road-edge.test.ts` finds land that stands above a road.
+- Backs of boards and signs: `Look.boardBack` or planks, never black. Meshes of your own that stand beside roads: `gfx.material('prop', { see: true })`, or they stay solid in front of the player's car.
+- `src/world/meadows.ts` fills open country by itself after all districts are built: nothing to do, but use `b.clearZone()` for a run-up that has to stay empty.
 - `b.at(0, y, 0, 0, ...)` files everything inside it under the chunk at 0,0, which is then drawn downtown. Call `b.chunkAt(x, z)` first.
 
 ## How to look at it

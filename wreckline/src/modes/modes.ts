@@ -110,10 +110,11 @@ export class Modes implements IModes {
   private blank(): RunResult { const T = this.tally; return { mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }
   /** Every race on this map, easiest first: ours, those of the districts, and city races from the course maker. EventDef.race holds the checkpoints. */
   get races(): readonly EventDef[] { return racesOf(this.g.world).all; }
-  /** For NEXT RACE on the results: the next in ladder order (the way the cards stand) that is open and not won yet, from this one on and then from the beginning. All won: simply the one after this. */
+  /** For NEXT RACE on the results: among the open ones not won yet and hardly harder than the easiest of them, something different from the race just driven: another part of the city first, then another kind, then another light. A newcomer's second race is by day and not downtown. */
   get nextRace(): string | undefined {
-    if (this.event.mode !== 'race') return undefined; const L = this.races, d = this.g.save.d, n = L.length, at = L.findIndex((e) => e.id === this.event.id); let after: string | undefined;
-    for (let k = 1; k <= n; k++) { const e = L[(at + k + n) % n]; if (e.id === this.event.id || d.level < e.level) continue; after ??= e.id; if ((d.events[e.id]?.stars ?? 0) < 3) return e.id; } return after;
+    if (this.event.mode !== 'race') return undefined; const L = this.races, d = this.g.save.d, W = this.g.world, open = L.filter((e) => e.id !== this.event.id && d.level >= e.level), fresh = open.filter((e) => (d.events[e.id]?.stars ?? 0) < 3); if (!open.length) return undefined;
+    const pool = fresh.length ? fresh.filter((e) => e.level <= fresh[0].level + 2) : open, now = this.event.race, part = (e: EventDef): string => (e.race ? W.districtAt(e.race.start.x, e.race.start.z) : e.district), day = (e: EventDef): boolean => e.hour > 6.5 && e.hour < 19, driven = L.filter((e) => d.events[e.id]).length; let best = pool[0], bs = -1;
+    for (const e of pool) { const second = driven <= 1 ? (day(e) ? 3 : 0) + (part(e) !== 'glasshouse' ? 6 : 0) : 0, s = second + (part(e) !== part(this.event) ? 4 : 0) + (e.race?.type !== now?.type ? 2 : 0) + (day(e) !== day(this.event) ? 1 : 0); if (s > bs) { bs = s; best = e; } } return best.id; // the list is in ladder order, so the easiest one wins a tie
   }
   /** Start lines for the map in free roam. */ get starts(): readonly StartLine[] { return this.challenge.starts; }
   private raceEvent(id?: string): EventDef { const R = racesOf(this.g.world), d = this.challenge.event(id) ?? (id?.startsWith('duel-') ? this.challenge.event(this.challenge.arrange(id.slice(5) as never) ?? undefined) : undefined); return d ?? R.byId.get(id ?? '') ?? R.all[0]; }
@@ -171,10 +172,10 @@ export class Modes implements IModes {
   }
   private lights(): void { const g = this.g; this.view.phase = 'countdown'; this.t = 0; this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
   private count(dt: number): void {
-    const v = this.view, g = this.g, was = v.countdown, held = g.input.drive.drift; this.burnout.spin(dt, held);
+    const v = this.view, g = this.g, was = v.countdown, held = g.input.drive.drift; this.burnout.spin(dt, held, v.countdown / this.rate, COUNT / this.rate); v.tooEarly = this.burnout.early;
     if (was === COUNT) g.audio.play('countdown'); v.countdown = Math.max(0, was - dt * this.rate); if (v.countdown > 0 && Math.ceil(was) !== Math.ceil(v.countdown)) g.audio.play('countdown');
     this.pin(dt, 0); if (v.countdown > 0) return;
-    v.phase = 'play'; v.startHint = undefined; g.audio.play('go'); // whatever fell over on the grid does not count
+    v.phase = 'play'; v.startHint = undefined; v.tooEarly = false; g.audio.play('go'); // whatever fell over on the grid does not count
     const p = g.vehicles.player, bar = p.boost; g.score.reset?.(); p.boost = bar; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; const how = this.burnout.go(held); this.launch(how ?? 'none'); this.launched = how !== null; this.revving = held;
   }
   /** The button that revs is also the handbrake. Whoever still holds it at GO does not brake with it: it does nothing until it has been let go once. Up to a moment after GO that still counts as a start. */

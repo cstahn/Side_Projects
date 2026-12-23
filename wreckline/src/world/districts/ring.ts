@@ -26,6 +26,7 @@ import { RAMP, ringData } from './ring-data';
 import { joinData } from './data';
 import { edgeBuild } from './edge';
 import { wilds } from './wilds';
+import { penthouse, underReview } from './secrets';
 import { wildsData } from './wilds-data';
 import { wildsLand, wildsSkyways } from './wilds-road';
 
@@ -77,7 +78,7 @@ const serviceWays = () => ({ nodes: tracks().flatMap((t) => [{ id: t.id + '-a', 
 function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r);
   for (const s of g.segments) { const leg = LEGS.find((l) => l.id === s.road); if (leg) buildLeg(b, kit, g, s, leg, r); }
-  junctions(b, g, kit); service(b, kit, r); wilds(b, kit, g, r); edgeBuild(b, kit, r);
+  junctions(b, g, kit); service(b, kit, r); underReview(b, kit); penthouse(b, kit); wilds(b, kit, g, r); edgeBuild(b, kit, r);
   const s0 = g.segments.find((s) => s.road === 'ring-rush'); if (s0) { const q = spot(s0.pts, 40, 8); b.spawn('ring', q.x, q.z, q.h, q.y); }
   const t0 = g.segments.find((s) => s.road === 'ring-hillcut'); if (t0) { const q = spot(t0.pts, 14, 5); b.spawn('tunnel', q.x, q.z, q.h, q.y); }
   return { steam: kit.steam };
