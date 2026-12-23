@@ -53,6 +53,9 @@ def shards(dur, r, cnt=40, lo=2200, hi=9500, spread=.35, dec=.05, first=0.0):
         s = sum(np.sin(TAU * f * k * t + r.uniform(0, 6)) * np.exp(-t / (dec * r.uniform(.4, 1.4) / k ** .7)) / k for k in (1, 1.47, 2.09, 2.83) if f * k < 17000)
         add(out, s, n(at), r.uniform(.15, 1) ** 1.5 * np.exp(-at / (spread * 2.2)))
     return level(out, -14)
+def overtones(x, lo=170, hi=760):
+    """what a small speaker needs to make you believe in a low note: its harmonics, without the note itself"""
+    y = np.tanh(x / (np.abs(x).max() + 1e-9) * 3.2 + .45); return level(bp(y - y.mean(), lo, hi, 2))
 def rumble(dur, r, lo=30, hi=160, tau=.5, a=.004):
     ln = n(dur); return level(bp(noise(ln, r), lo, hi, 2) * ad(ln, a, tau))
 def blast(dur, r, tau=.25, f0=5200, f1=180, a=.002, q=.6):
@@ -93,6 +96,20 @@ def crashes():
     for i, (a, b) in enumerate([(M + 'metal_falling_01.ogg', H + 'metal_falling_02.ogg'), (H + 'metal_falling_01.ogg', M + 'metal_falling_02.ogg'), ('workshop68/workshop - loud clatter.wav', H + 'metal_falling_05.ogg')]):
         v.append(finish(mix(n(1.3), (S(a, .85), 0, .8), (S(b, .8), .3, .45), (S(M + 'metal_sheet_05.ogg', .8), .02, .3)), b=.3, target=-13, low=120))
     var('debris', v)
+    # Layers the game puts together itself, by how hard the hit was (src/audio/hits.ts). Phone speakers give back nothing under 200 Hz, so every low sound carries its own overtones.
+    v = []
+    for i, (a, f0, f1) in enumerate([(F + 'slam_02.ogg', 165, 47), (F + 'slam_06.ogg', 150, 52), (F + 'slam_03.ogg', 185, 43)]):
+        r = rng(330 + i); L = n(.46); t_ = thump(f0, f1, .45, .12, .5, r); v.append(finish(mix(L, (t_, 0, .85), (overtones(t_, 200, 950), 0, 1.5), (S(a, .62, .4, hi=1800), 0, .9), (blast(.3, r, .05, 2400, 160), 0, .45)), b=.2, drive=1.7, low=38))
+    var('thud', v)
+    v = []
+    for i, (a, b, p) in enumerate([('crunch5/impactcrunch03.mp3.flac', M + 'metal_sheet_06.ogg', .9), ('crunch5/impactcrunch01.mp3.flac', D + 'dull_metal_collision_11_44k_32bit_stereo.wav', .78), ('crunch5/impactcrunch05.mp3.flac', M + 'metal_sheet_01.ogg', .86), ('crunch5/impactcrunch02.mp3.flac', G + 'metal_05.ogg', .72)]):
+        r = rng(340 + i); L = n(.72); v.append(finish(mix(L, (crumple(.7, r, 260, 1.1, .13, .8), 0, 1.0), (S(a, p, .6, lo=300), .006, .6), (S(b, p, .6, lo=250), .02, .55), (blast(.2, r, .04, 9000, 900), 0, .3)), b=.3, drive=1.5, low=170))
+    var('crunch', v)
+    # THE hit: the one that ends the run-up in Crash Mode. A crack, the floor dropping out, glass, a second slam, and a long street-wide tail
+    r = rng(350); L = n(3.0); t = np.arange(L) / SR; crack = np.r_[noise(n(.012), r) * exp_env(n(.012), .003), np.zeros(L - n(.012))]; drop = sat(osc(expseg(L, [(0, 190), (.05, 88), (.5, 44), (1.4, 29)])) * ad(L, .001, .42), 2.4)
+    x = mix(L, (level(crack), 0, .9), (level(drop), 0, 1.15), (level(overtones(drop)), 0, .8), (S(F + 'slam_02.ogg', .7), 0, .9), (S('mechexp/mechanical_explosion.wav', .85), .004, .8), (S('crash/qubodup-crash.ogg', .72), .015, .8), (crumple(2.2, r, 330, 1.1, .34, 1.3), 0, 1.0), (S('glassbreak/glass_breaking.wav', .8), .02, .55), (shards(2.6, r, 90, 1900, 9500, .5), .05, .4),
+            (S(M + 'metal_slam_01.ogg', .62), .21, .75), (thump(110, 38, .6, .2, .3, r), .21, .8), (S(F + 'metal_08.ogg', .6), .43, .45), (S(H + 'metal_falling_01.ogg', .8), 1.05, .28), (S(M + 'metal_falling_01.ogg', .72), 1.5, .24), (S(M + 'misc_15.ogg', .7), 2.0, .14))
+    out('first_hit', fade(finish(room(x * seg(L, [(0, 1.5), (.1, 1.05), (.6, .8), (3.0, .5)]), .24, 1.9, 4200), b=1.4, drive=1.9, target=-8.5)[:n(3.3)], .0004, 1.3))
 
 # ------------------------------------------------------------------ glass and props
 def props():
@@ -156,19 +173,28 @@ def props():
 
 # ------------------------------------------------------------------ explosions and the big stuff
 def booms():
+    # v0.2: a crack that cuts through, two thumps instead of one, a roar that flickers like fire, the street answering, and bits raining down
+    def fire(L, r, tau, f0, f1):
+        x = blast(L, r, tau, f0, f1); k = n(L); fl = lp(noise(k, r), 34, 1); fl2 = lp(noise(k, r), 9, 1); return level(x * (1 + .55 * np.clip(fl / rms(fl), -1.4, 1.8) * seg(k, [(0, 0), (.15, 1), (L, 1)]) * .8) * (1 + .3 * np.clip(fl2 / rms(fl2), -1.5, 1.5)))
+    def rain(L, r, at, cnt, spread):
+        k = n(L); out_ = np.zeros(k)
+        for _ in range(cnt): j = n(r.uniform(.02, .09)); f = np.exp(r.uniform(np.log(700), np.log(5200))); add(out_, modal(np.array([f, f * 1.83, f * 2.77]), np.array([.02, .014, .008]) * r.uniform(.5, 1.6), np.array([1, .7, .5]), np.r_[noise(20, r), np.zeros(j - 20)]), n(min(L * .93, at + r.exponential(spread))), r.uniform(.1, 1) ** 2)
+        return level(out_, -14)
+    def crack(L, r): return level(np.r_[noise(n(.02), r) * exp_env(n(.02), .004), np.zeros(n(L) - n(.02))])
     v = []
     for i, (a, b) in enumerate([('chunky/Chunky_Explosion.mp3', 'bang25/cannon_01.ogg'), ('expl4/explosion3.ogg', 'bang25/cannon_04.ogg'), ('expl4/explosion1_0.ogg', 'bang25/bang_03.ogg')]):
-        r = rng(700 + i); L = n(2.1)
-        x = mix(L, (S(a, 1.0, 2.0), 0, .9), (S(b, .8), 0, .7), (thump(120, 34, .7, .22, .6, r), 0, 1.0), (blast(1.6, r, .32, 6500, 140), .002, .8), (rumble(2.0, r, 30, 130, .55), .02, .6), (crumple(1.2, r, 60, .8, .3), .1, .3), (S(H + 'rock_falling_01.ogg', .8), .5, .16))
-        x *= seg(L, [(0, 1.5), (.09, 1.0), (.5, .62), (2.1, .3)]); v.append(finish(room(x, .2, 1.2, 3500), b=.8, drive=1.7)[:n(2.2)])
-    var('explosion', [fade(x, .0008, .8) for x in v])
+        r = rng(700 + i); L = n(2.8); low = mix(L, (thump(125, 33, 1.0, .26, .6, r), 0, 1.0), (thump(96, 30, .9, .22, 0, r), .075 + .012 * i, .8))
+        x = mix(L, (crack(2.8, r), 0, .55), (S(a, 1.0, 2.2), 0, .85), (S(b, .8), 0, .7), (level(low), 0, 1.1), (overtones(low), 0, .9), (fire(2.6, r, .5, 8500, 210), .004, .95), (rumble(2.7, r, 36, 150, .8), .03, .7), (crumple(1.6, r, 70, .9, .4), .08, .4), (rain(2.8, r, .35, 60, .55), 0, .5), (S(H + 'rock_falling_01.ogg', .8), .7, .22), (S(M + 'metal_falling_01.ogg', .85), 1.0, .16))
+        for d, g in ((.16, .26), (.31, .2), (.52, .13)): x = x + np.r_[np.zeros(n(d)), lp(x, 2600 - 1800 * d, 1)][:len(x)] * g                 # the fronts across the street
+        x *= seg(L, [(0, 1.45), (.10, 1.0), (.6, .72), (2.8, .4)]); v.append(finish(room(x, .2, 1.5, 4200), b=1.1, drive=1.9, target=-9)[:n(2.8)])
+    var('explosion', [fade(x, .0005, 1.1) for x in v])
     v = []
     for i in range(2):
-        r = rng(720 + i); L = n(3.4)
-        x = mix(L, (S('chunky/Chunky_Explosion.mp3', .74 + .06 * i, 3.2), 0, 1.0), (S('mechexp/mechanical_explosion.wav', .7), 0, .6), (S('bang25/cannon_01.ogg', .6), .0, .8), (thump(105, 27, 1.2, .42, .6, r), 0, 1.15), (blast(3.0, r, .6, 7500, 110), 0, .95), (S('expl4/explosion1_0.ogg', .8, 2.4), .16, .6), (thump(80, 30, .8, .3, 0, r), .17, .7),
-                (rumble(3.2, r, 28, 110, .95), .05, .8), (crumple(2.4, r, 80, .7, .6), .25, .35), (S(H + 'rock_falling_03.ogg', .7), .9, .2), (S(M + 'metal_falling_01.ogg', .7), 1.2, .2))
-        x *= seg(L, [(0, 1.5), (.12, 1.0), (.7, .7), (3.4, .3)]); v.append(finish(room(x, .26, 1.8, 3000), b=1.4, drive=1.9)[:n(3.4)])
-    var('explosion_big', [fade(x, .0008, 1.4) for x in v])
+        r = rng(720 + i); L = n(4.1); low = mix(L, (thump(110, 26, 1.8, .5, .6, r), 0, 1.1), (thump(82, 29, 1.0, .32, 0, r), .11, .85), (thump(70, 27, .9, .3, 0, r), .32, .5))
+        x = mix(L, (crack(4.1, r), 0, .6), (S('chunky/Chunky_Explosion.mp3', .74 + .06 * i, 3.4), 0, .95), (S('mechexp/mechanical_explosion.wav', .7), 0, .6), (S('bang25/cannon_01.ogg', .6), 0, .8), (level(low), 0, 1.2), (overtones(low), 0, .95), (fire(4.0, r, .85, 9500, 190), 0, 1.05), (S('expl4/explosion1_0.ogg', .8, 2.4), .16, .6), (rumble(4.0, r, 32, 135, 1.25), .05, .85), (crumple(2.8, r, 90, .8, .7), .2, .4), (rain(4.1, r, .5, 110, .9), 0, .55), (S(H + 'rock_falling_03.ogg', .7), 1.0, .26), (S(M + 'metal_falling_01.ogg', .7), 1.5, .24), (S(H + 'metal_falling_02.ogg', .75), 2.1, .16))
+        for d, g in ((.19, .28), (.38, .22), (.67, .15), (1.05, .09)): x = x + np.r_[np.zeros(n(d)), lp(x, 2400 - 1300 * d, 1)][:len(x)] * g
+        x *= seg(L, [(0, 1.45), (.14, 1.0), (.9, .78), (4.1, .4)]); v.append(finish(room(x, .26, 2.2, 3600), b=1.8, drive=2.0, target=-8.5)[:n(4.1)])
+    var('explosion_big', [fade(x, .0005, 1.8) for x in v])
     r = rng(740); L = n(1.7); t = np.arange(L) / SR                                  # slammer: inhale, thud, ring rushing outward
     suck = svf(noise(n(.16), r), expseg(n(.16), [(0, 300), (.16, 5000)]), 2, 'band') * seg(n(.16), [(0, 0), (.14, 1), (.16, 0)])
     ring = svf(noise(L, r), expseg(L, [(0, 6000), (.25, 1500), (1.6, 160)]), 2.2, 'band') * ad(L, .01, .35); wob = osc(expseg(L, [(0, 190), (.2, 70), (1.4, 32)])) * ad(L, .003, .45)
@@ -215,15 +241,17 @@ def booms():
 # ------------------------------------------------------------------ driving
 def driving():
     v = []
-    for i in range(3):                                           # near miss: a body of air passing the window
-        r = rng(800 + i); L = n(.55); c = .20 + .02 * i; t = np.arange(L) / SR; e = np.exp(-((t - c) / .075) ** 2) + .25 * np.exp(-np.maximum(0, t - c) / .1) * (t > c); f = 500 + 2600 * np.exp(-((t - c) / .09) ** 2)
-        v.append(finish(mix(L, (level(svf(noise(L, r), f, 1.6, 'band') * e), 0, 1), (level(svf(noise(L, r), f * .28, 1.2, 'band') * e), 0, .6)), a=.02, b=.15, target=-10, low=80))
+    for i in range(3):                                           # near miss: a wall of air, a tone that falls as it goes by, and the slap of its wake
+        r = rng(800 + i); L = n(.6); c = .085 + .01 * i; t = np.arange(L) / SR; e = np.exp(-((t - c) / np.where(t < c, .034, .062)) ** 2) + .42 * np.exp(-np.maximum(0, t - c) / .13) * (t > c); f = 600 + 3400 * np.exp(-((t - c) / .07) ** 2)
+        dop = 1 / (1 + .34 * np.tanh((t - c) / .045)); hum = sum(np.sin(TAU * np.cumsum((205, 176, 232)[i] * k * dop) / SR) / k ** .8 for k in (1, 2, 3, 4, 6)); buf = mix(L, (thump(150, 62, .3, .07, 0), c - .01, 1))
+        v.append(finish(mix(L, (level(svf(noise(L, r), f, 1.5, 'band') * e), 0, 1), (level(svf(noise(L, r), f * .25, 1.1, 'band') * e), 0, .7), (level(sat(hum, 1.5) * e), 0, .5), (level(buf), 0, .55), (overtones(buf), 0, .45)), a=.012, b=.2, target=-9.5, low=70))
     var('whoosh_near', v)
     r = rng(810); L = n(1.3); f = expseg(L, [(0, 5000), (.7, 260), (1.3, 120)])                # time stretches: everything slides down
     dn = sum(np.sin(TAU * np.cumsum(expseg(L, [(0, 440 * k), (.8, 73 * k), (1.3, 55 * k)])) / SR) / k for k in (1, 1.5, 2, 3)); heart = mix(L, (thump(75, 42, .3, .08, 0), .62, 1), (thump(68, 40, .3, .07, 0), .84, .7))
     out('whoosh_slow', finish(room(mix(L, (level(svf(noise(L, r), f, 1.4, 'band') * seg(L, [(0, 0), (.05, 1), (.8, .4), (1.3, 0)])), 0, .8), (level(sat(dn, 1.6) * seg(L, [(0, 0), (.04, 1), (.9, .5), (1.3, 0)])), 0, .6), (heart, 0, .6)), .25, 1.4), a=.01, b=.4, drive=1.1)[:n(1.5)])
-    L = n(.7); f = expseg(L, [(0, 180), (.55, 6500), (.7, 7000)]); up = sum(np.sin(TAU * np.cumsum(expseg(L, [(0, 60 * k), (.55, 440 * k), (.7, 440 * k)])) / SR) / k for k in (1, 1.5, 2, 3))
-    out('slowmo_out', finish(mix(L, (level(svf(noise(L, r), f, 1.4, 'band') * seg(L, [(0, 0), (.5, 1), (.58, .9), (.7, 0)])), 0, .8), (level(sat(up, 1.5) * seg(L, [(0, 0), (.5, 1), (.6, .5), (.7, 0)])), 0, .5)), a=.02, b=.1))
+    # time snaps back: a short pull of air, then the punch that says "go"
+    r = rng(812); L = n(1.05); c = .27; k = n(c); f = expseg(k, [(0, 260), (c, 8000)]); up = sum(np.sin(TAU * np.cumsum(expseg(k, [(0, 73.4 * q), (c, 293.7 * q)])) / SR) / q for q in (1, 1.5, 2, 3)); hit = mix(L, (thump(150, 44, .5, .15, .6, r), c, 1.0))
+    out('slowmo_out', finish(room(mix(L, (level(svf(noise(k, r), f, 1.3, 'band') * np.linspace(0, 1, k) ** 1.8), 0, .7), (level(sat(up, 1.5) * np.linspace(0, 1, k) ** 1.5), 0, .45), (level(hit), 0, 1.0), (overtones(hit), 0, .7), (S('bang25/cannon_04.ogg', 1.0), c, .5), (level(hp(noise(n(.6), r), 3800) * ad(n(.6), .001, .13)), c, .3)), .16, .9, 6000), a=.01, b=.4, drive=1.4)[:n(1.05)])
     r = rng(820); L = n(1.1); t = np.arange(L) / SR                                        # nitro valve, ignition thud, then flame
     jet = svf(noise(L, r), expseg(L, [(0, 900), (.08, 7000), (1.1, 2200)]), .9, 'band') * seg(L, [(0, 0), (.03, 1), (.35, .7), (1.1, 0)]); low = svf(noise(L, r), expseg(L, [(0, 90), (.1, 420), (1.1, 160)]), 1.5) * seg(L, [(0, 0), (.05, 1), (.5, .6), (1.1, 0)]); hiss = hp(noise(n(.09), r), 4000) * seg(n(.09), [(0, 0), (.01, 1), (.09, .1)])
     out('boost_start', finish(mix(L, (level(hiss), 0, .5), (level(jet), .05, .8), (level(low), .05, .9), (thump(140, 45, .35, .1, .4, r), .055, .9), (S('bang25/bang_08.ogg', .8), .05, .5), (level(osc(expseg(L, [(0, 500), (.4, 2600), (1.1, 3000)])) * seg(L, [(0, 0), (.3, .6), (1.1, 0)])), 0, .10)), b=.5, drive=1.5))
@@ -285,6 +313,7 @@ def ui():
     out('mayhem_ready', finish(room(mix(L, (thump(120, 38, .7, .2, .6), 0, 1), (S('bang25/cannon_02.ogg', .8), 0, .45), (saws((73.4, 110, 146.83, 220, 293.66), 1.6, expseg(n(1.6), [(0, 400), (.25, 5200), (1.6, 500)]), .6), 0, .9), (level(bp(sir, 500, 4500, 1)), .02, .32), (S(I + '32.wav', .75, 1.2), 0, .15)), .2, 1.3), b=.7, drive=1.4)[:n(1.8)])
     beep = lambda f, d, k: mix(n(d), (level(sat(tone(f, d, k, .002, (1, .55, .35, .25, .15), .003), 2)), 0, .8), (thump(150, 60, .12, .04, .3), 0, .45))
     out('countdown', finish(room(beep(440, .3, .10), .1, .5), b=.1, target=-11)[:n(.4)])
+    L = n(.6); out('stamp', finish(room(mix(L, (S(F + 'slam_04.ogg', .8), 0, .9), (S(M + 'wood_slam_01.ogg', .7), 0, .8), (thump(170, 55, .3, .09, .5, r), 0, 1), (overtones(thump(170, 55, .3, .09, .5, r)), 0, .7), (S(I + '32.wav', 1.1, .5), .004, .28)), .14, .6, 6000), b=.2, drive=1.4)[:n(.62)])           # the medal comes down on the bill
     out('go', finish(room(mix(n(1.2), (beep(880, 1.0, .32), 0, .7), (saws((146.83, 220, 293.66, 440, 587.3), 1.1, expseg(n(1.1), [(0, 7000), (1.1, 500)]), .35), 0, .75), (S('bang25/cannon_02.ogg', .9), 0, .5), (thump(140, 40, .5, .15, .5), 0, .9)), .2, 1.1), b=.5, drive=1.3)[:n(1.3)])
     out('lap', finish(room(mix(n(.95), *[(level(tone(f, .8, .22, .001, (1, .3, .5, .15), .003, 1.8)), k * .09, .6) for k, f in enumerate((880, 1174.7, 1760))], (level(svf(noise(n(.4), r), expseg(n(.4), [(0, 700), (.4, 7000)]), 1.5, 'band') * np.hanning(n(.4))), 0, .3)), .2, .9, 8000), b=.35, target=-12)[:n(1.0)])
     # win: three rising stabs with a roll into a held chord. lose: the same idea running out of battery
@@ -361,6 +390,11 @@ def loops():
     LOOP['turbo'] = np.sin(TAU * q(6200) * t + .8 * np.sin(TAU * q(43) * t)) + .35 * np.sin(TAU * q(6420) * t + .5 * np.sin(TAU * q(31) * t)) + air / rms(air) * .5
     N = n(4.4); w = noise(N, r); LOOP['wind'] = mkloop(bp(w, 250, 2200, 1) / .3 * (1 + .18 * np.clip(lp(noise(N, r), 3, 1) / .008, -1, 1)) + lp(w, 200, 1) * 2.2, 3.4, .9)
     N = n(6.6); g = np.interp(np.arange(N) / SR, np.linspace(0, 6.6, 12), r.uniform(-1, 1, 12)); g = lp(g, 1.5, 1); w = noise(N, r); LOOP['gale'] = mkloop(svf(w, 480 * 2 ** (g * .8), 3.2, 'band') * (1 + .45 * g) + svf(w, 230 * 2 ** (g * .6), 2, 'band') * .9 + svf(w, 1500 * 2 ** (g * .5), 1.2, 'band') * .35, 5.2, 1.3)
+    N = n(3.4); w = noise(N, r); hum_ = bp(w, 150, 1100, 1); LOOP['road'] = mkloop(flat(hum_ / rms(hum_) + reson(w, 235, 5) / rms(reson(w, 235, 5)) * .5 + reson(w, 620, 4) / rms(reson(w, 620, 4)) * .45 + bp(w, 1500, 5000, 1) / rms(bp(w, 1500, 5000, 1)) * .22, .2, .6), 2.4, .8)                 # tyres on tarmac at speed
+    # what is left when time nearly stops: a heartbeat with overtones, breathing air, a far-off hum. Two beats to the loop
+    L = n(3.2); N = n(4.4); w = noise(N, r); air = svf(w, 900 * 2 ** (.8 * np.sin(TAU * np.arange(N) / SR / 1.6)), 2.4, 'band') * (1 + .6 * np.sin(TAU * np.arange(N) / SR / 1.6 + 1)); hum_ = sum(reson(w, f, 30) / rms(reson(w, f, 30)) * g for f, g in ((73.4, 1), (110, .8), (220.2, .75), (330, .4))); bed = mkloop(air / rms(air) * .6 + hum_ * .7, 3.2, 1.0); beat = np.zeros(L)
+    for at, g in ((.02, 1), (.30, .7), (1.62, 1), (1.90, .7)): h = thump(92, 48, .34, .085, .05, r); add(beat, h, n(at), g * 1.6); add(beat, overtones(h, 150, 420), n(at), g * 1.0)
+    LOOP['stillness'] = bed / rms(bed) * .16 + beat * .42
     LOOP['rain'] = mkloop(hp(_raw('rainloop/3.ogg')[n(4):n(11)], 160, 1), 5.4, 1.2)
     LOOP['city'] = mkloop(flat(bp(_raw('sfx100v2/sfx100v2_loop_highway.ogg')[n(1):n(9)], 70, 1500, 1), .35, 1.0), 6.0, 1.5)
     L = n(2.4); t = np.arange(L) / SR; f = np.where(t < 1.2, 520 * 2 ** (t / 1.2 * 1.15), 520 * 2 ** ((2.4 - t) / 1.2 * 1.15)); f *= np.round(np.sum(f) / SR) / (np.sum(f) / SR)          # tow-truck wail; whole number of cycles
