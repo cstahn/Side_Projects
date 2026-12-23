@@ -9,14 +9,14 @@ import { U } from '../render/midnight';
 
 export const D = { SKID: 0, RING: 1, SCORCH: 2, RIPPLE: 3, DUSTRING: 4 } as const;
 const VERT = /* glsl */`
-  attribute vec4 iA; /* end 0, birth */ attribute vec4 iB; /* end 1, life */ attribute vec4 iS; /* half widths x z at both ends, or corner heights */ attribute vec4 iC; /* colour, kind */ attribute vec2 iK; /* strength, seed */
+  attribute vec4 iA; /* end 0, birth */ attribute vec4 iB; /* end 1, life */ attribute vec4 iS; /* half widths x z at both ends, or corner heights */ attribute vec4 iC; /* colour, kind */ attribute vec2 iK; /* strength, seed */ /* a ring is widest when nobody sees it any more: its last sixth is left out */
   varying vec2 vQ; varying vec3 vC; varying float vT; varying vec4 vHz; varying vec3 vL; flat varying int vK; flat varying float vS; varying float vA;
   ${GLSL_BASE}
   void main(){
     vec2 q=position.xy*2.; vQ=q; vK=int(iC.w+.5); vC=iC.rgb; vS=iK.y; float age=(uTime-iA.w)/max(iB.w,.001); vT=age; vec3 w; vA=iK.x;
     if(vK==${D.SKID}){ float e=q.y*.5+.5; w=mix(iA.xyz,iB.xyz,e); w.xz+=mix(iS.xy,iS.zw,e)*q.x; w.y+=.018; }
     else { float r=iB.x; if(vK==${D.RING}||vK==${D.DUSTRING}) r*=1.-pow(1.-clamp(age,0.,1.),2.4); else if(vK==${D.RIPPLE}) r*=.25+.75*sqrt(clamp(age,0.,1.)); w=iA.xyz+vec3(q.x*r,0.,q.y*r); float u=r/max(iB.x,.01); vec4 h=iS; w.y=iA.y+mix(mix(h.x,h.y,q.x*.5+.5),mix(h.z,h.w,q.x*.5+.5),q.y*.5+.5)*u+.03; }
-    vHz=hazeAt(w); vec3 d; vL=lightAt(w+vec3(0.,.3,0.),d)+uAmbUp; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(age>=1.||age<0.||iK.x<=0.) gl_Position=vec4(2.,2.,2.,1.);
+    vHz=hazeAt(w); vec3 d; vL=lightAt(w+vec3(0.,.3,0.),d)+uAmbUp; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(age>=((vK==${D.RING}||vK==${D.DUSTRING})?.84:1.)||age<0.||iK.x<=0.) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const FRAG = /* glsl */`
   precision highp float; uniform sampler2D tPuff; varying vec2 vQ; varying vec3 vC; varying float vT; varying vec4 vHz; varying vec3 vL; flat varying int vK; flat varying float vS; varying float vA;

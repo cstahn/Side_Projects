@@ -82,9 +82,10 @@ const FRAG = /* glsl */`
   }`;
 
 const BUCKETS = 256, ss = smooth;
-/** Crash Mode, in layers over the whole picture: how much smoke, and how much burning gas, is drawn at most. What is over that is thinned out: some puffs go, the others get as much denser as
- *  is needed to look the same (`denser`). Ten thin layers and four thick ones hide the same wall, but the four cost a phone less than half. */ export const RATION = { soft: 2, hot: 1.7, least: .2 };
-/** Opacity of a puff that stands for 1/keep of them. */ export const denser = (a: number, keep: number): number => (a <= 0 ? 0 : Math.max(a, Math.min(.94, 1 - Math.pow(1 - Math.min(.99, a), 1 / keep))));
+/** Crash Mode, in layers over the whole picture: how much smoke, how much burning gas, and how much of everything soft together with flashes and shock rings, is drawn at most (smoke gives way first, but keeps half of its share). What is over that is thinned out: some puffs go, the others get as much denser as
+ *  is needed to look the same (`denser`). Ten thin layers and four thick ones hide the same wall, but the four cost a phone less than half. */ export const RATION = { soft: 2, hot: 1.6, all: 3.2, least: .16 };
+/** A flash or a ring that is weaker than this only costs. */ const FAINT = .045;
+/** Opacity of a puff that stands for 1/keep of them, two at most: in a thick cloud that is enough, and a lone puff over the street must not turn into a black ball. */ export const denser = (a: number, keep: number): number => (a <= 0 ? 0 : Math.max(a, Math.min(.94, 1 - Math.pow(1 - Math.min(.99, a), 1 / Math.max(.5, keep)))));
 /** Share of the player's clock that flashes keep in slow motion, and the part of a fireball's life in which it is white. */ export const QUICK = .75, WHITE = .22;
 export class Sprites {
   readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0; /** 0..1 how far that is over what a phone can take: then a part of the older smoke steps back. */ private crowd = 0;
@@ -155,13 +156,13 @@ export class Sprites {
   }
   /** Crash Mode: how many layers the soft sprites would paint, and what share of them may stay. Quickly down, slowly up again. */
   private share(cam: THREE.PerspectiveCamera, m: number): void {
-    const e = cam.matrixWorld.elements, c = this.view, lens = 1 / Math.tan(cam.fov * Math.PI / 360), side = lens / cam.aspect; c[0] = e[12]; c[1] = e[13]; c[2] = e[14]; c[3] = -e[8]; c[4] = -e[9]; c[5] = -e[10]; let soft = 0, hot = 0;
+    const e = cam.matrixWorld.elements, c = this.view, lens = 1 / Math.tan(cam.fov * Math.PI / 360), side = lens / cam.aspect; c[0] = e[12]; c[1] = e[13]; c[2] = e[14]; c[3] = -e[8]; c[4] = -e[9]; c[5] = -e[10]; let soft = 0, hot = 0, rest = 0;
     for (let j = 0; j < m; j++) {
-      const i = this.order[j], k = this.kind[i]; if (this.flag[i] || (k !== T.SMOKE && k !== T.BALL && k !== T.MIST)) continue; const u = this.t[i] / this.max[i], inv = 1 - u, s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv); if (this.aside(i, k, s, u, this.ca[i] * Math.min(1, u * 9) * inv * Math.sqrt(inv)) < .004) continue;
-      const dx = this.px[i] - c[0], dy = this.py[i] - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5], x = (dx * e[0] + dy * e[1] + dz * e[2]) / d * side, y = (dx * e[4] + dy * e[5] + dz * e[6]) / d * lens, w = s / d * side, l = s / d * lens;
-      const q = Math.max(0, Math.min(1, x + w) - Math.max(-1, x - w)) * Math.max(0, Math.min(1, y + l) - Math.max(-1, y - l)) / 4, h = k === T.BALL && this.heat[i] >= .7 ? 1 - ss(.3, .55, u) : 0; hot += q * h; soft += q * (1 - h);
+      const i = this.order[j], k = this.kind[i]; const gas = k === T.SMOKE || k === T.BALL || k === T.MIST; if (this.flag[i] || (!gas && k !== T.FLASH && k !== T.RING)) continue; const u = this.t[i] / this.max[i], inv = 1 - u, s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv); if (gas ? this.aside(i, k, s, u, this.ca[i] * Math.min(1, u * 9) * inv * Math.sqrt(inv)) < .004 : inv * inv * this.ca[i] < FAINT) continue;
+      const dx = this.px[i] - c[0], dy = this.py[i] - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) continue; const x = (dx * e[0] + dy * e[1] + dz * e[2]) / d * side, y = (dx * e[4] + dy * e[5] + dz * e[6]) / d * lens, w = s / d * side, l = s / d * lens;
+      const q = Math.max(0, Math.min(1, x + w) - Math.max(-1, x - w)) * Math.max(0, Math.min(1, y + l) - Math.max(-1, y - l)) / 4, h = k === T.BALL && this.heat[i] >= .7 ? 1 - ss(.3, .55, u) : 0; if (!gas) rest += q; else { hot += q * h; soft += q * (1 - h); }
     }
-    this.want.soft = soft; this.want.hot = hot; const K = this.keep, go = (now: number, sum: number, most: number): number => { const to = Math.min(1, Math.max(RATION.least, most / Math.max(sum, .01))); return now + (to - now) * (to < now ? .5 : .06); }; K.soft = go(K.soft, soft, RATION.soft); K.hot = go(K.hot, hot, RATION.hot);
+    this.want.soft = soft; this.want.hot = hot; const K = this.keep, go = (now: number, sum: number, most: number, down: number): number => { const to = Math.min(1, Math.max(RATION.least, most / Math.max(sum, .01))); return now + (to - now) * (to < now ? down : .06); }; K.hot = go(K.hot, hot, RATION.hot, .9); K.soft = go(K.soft, soft, Math.min(RATION.soft, Math.max(RATION.soft / 2, RATION.all - rest - hot * K.hot)), .5);
   }
   private view = new Float32Array(6);
   /** Sort far to near and write the instance buffers. */
@@ -177,7 +178,7 @@ export class Sprites {
       let ax = this.ax[i], ay = this.ay[i], az = this.az[i];
       if (!this.flag[i]) {
         if (k === T.STREAK) a *= inv * (2 - inv); else if (k === T.DROP) a *= Math.min(1, inv * 2);
-        else if (k === T.FLASH) a *= inv * inv; else if (k === T.RING) a *= inv * inv; else if (k === T.BALL) { a *= Math.min(1, inv * 2.6) * Math.min(1, u * 30 + .5); heat *= Math.max(0, 1 - u * 1.22) ** 1.45; }
+        else if (k === T.FLASH || k === T.RING) { a *= inv * inv; if (ration && a < FAINT) continue; } else if (k === T.BALL) { a *= Math.min(1, inv * 2.6) * Math.min(1, u * 30 + .5); heat *= Math.max(0, 1 - u * 1.22) ** 1.45; }
         else if (k === T.LICK) a *= Math.min(1, u * 8) * Math.min(1, inv * 2.2); else a *= Math.min(1, u * 9) * inv * Math.sqrt(inv);
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
