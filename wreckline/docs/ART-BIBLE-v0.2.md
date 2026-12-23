@@ -68,7 +68,7 @@ Dusk (violet and orange), night and the blue hour before dawn stay as they were.
 Textures are **masks**, not photos: R = tone, G = second colour, B = glows, A = glossy/wet. CC0 photo textures are simplified and tinted before use. Slightly crunchy detail is welcome, blur is not.
 
 ## Effects
-- **Light trails** behind lamps on boost and drift. **Lens streaks** on the brightest lamps.
+- **Light trails** behind lamps on boost and drift. They sink to the road within a car's length and lie on it: never across the sky, never beyond the lamp they come from, none in the air. **Lens streaks** on the brightest lamps.
 - **Sparks**: many, orange, bouncing, lighting the road.
 - **Smoke, steam, tyre smoke**: soft-edged, lit by the nearest neon colour.
 - **Explosions**: white core, orange body, black smoke lit from inside, ring on the wet road.

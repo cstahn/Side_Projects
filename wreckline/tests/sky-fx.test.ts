@@ -6,6 +6,7 @@ import type { Game } from '../src/core/contracts';
 import type { FxKind } from '../src/core/types';
 import { createFx, LIMITS } from '../src/fx/fx';
 import { bakePuffs } from '../src/fx/atlas';
+import { Trails } from '../src/fx/trails';
 import { FlashBudget } from '../src/fx/shared';
 import { TimeWarp } from '../src/fx/timewarp';
 import { DEFS } from '../src/vehicle/defs';
@@ -34,6 +35,25 @@ describe('particles', () => {
   test('the smoke detail repeats without a seam', () => { const p = bakePuffs(), at = (x: number, y: number) => p[(y * 512 + x) * 4 + 2]; let edge = 0, inside = 0; for (let i = 0; i < 512; i++) { edge = Math.max(edge, Math.abs(at(511, i) - at(0, i)), Math.abs(at(i, 511) - at(i, 0))); inside = Math.max(inside, Math.abs(at(200, i) - at(201, i))); } expect(edge).toBeLessThan(inside * 1.6 + 8); });
   test('a blast that is reported twice is shown once', () => { const n = (twice: boolean) => { const { fx, run, g, cars } = make(); cars.length = 0; run(1); const p = { x: 0, y: .5, z: -9 }; g.events.emit('explosion', { pos: p, radius: 9, power: 9, instigator: 1 }); if (twice) fx.burst('explosion', { x: 0, y: 1.5, z: -9 }, { power: 1.6 }); return fx.live; }; expect(n(true)).toBe(n(false)); });
   test('pausing freezes, it does not pile up', () => { const { fx, run, cars, g } = make(); cars[0].boosting = true; run(.3); fx.update(0, 1 / 60, 1); const n = (fx.sprites.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount; for (let i = 0; i < 120; i++) fx.update(0, 1 / 60, 1); expect((fx.sprites.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount).toBeLessThanOrEqual(n + 1); void g; });
+});
+
+describe('light trails', () => {
+  /** A car that boosts down a road with this slope, the camera low behind it as in play: at the end every corner of every ribbon, and the lamp it hangs on. */
+  function run(slope: number) {
+    const t = new Trails(), cam = new THREE.PerspectiveCamera(), y = (z: number) => z * slope; let z = 0; // drives to -z, so a slope > 0 is downhill
+    for (let i = 0; i < 60; i++) { z -= 80 / 60; t.tick(1 / 60); for (const [k, x] of [[0, -.6], [1, .6]]) t.put(8 + k, x, y(z + 2.2) + .8, z + 2.2, .71, 1, 1, .1, .1); }
+    cam.position.set(0, Math.max(y(z) + 1.7, y(z + 6.2) + .55), z + 6.2); cam.lookAt(0, y(z) + 1, z - 6); cam.updateMatrixWorld(); t.flush(cam);
+    const P = t.mesh.geometry.attributes.position.array as Float32Array, C = t.mesh.geometry.attributes.aC.array as Float32Array, n = t.mesh.geometry.drawRange.count, I = t.mesh.geometry.index!.array, out: { y: number; road: number; z: number; k: number; ndc: number }[] = [], v = new THREE.Vector3();
+    for (let i = 0; i < n; i++) { const q = I[i]; v.set(P[q * 3], P[q * 3 + 1], P[q * 3 + 2]); const behind = v.clone().applyMatrix4(cam.matrixWorldInverse).z > -.1; out.push({ y: v.y, road: y(v.z), z: v.z, k: C[q * 3], ndc: behind ? -9 : v.project(cam).y }); } return { out, cam, lamp: z + 2.2, tail: y(z + 2.2) + .8 };
+  }
+  test('on the flat, uphill and on the steepest downhill they lie on the road and stay below the lens: never a line across the sky', () => {
+    for (const slope of [0, -.2, .1, .2, .35]) { const { out, cam, lamp, tail } = run(slope); expect(out.length).toBeGreaterThan(60); const seen = out.filter((q) => q.k > .01 && q.ndc > -9);
+      expect(seen.length, `slope ${slope}`).toBeGreaterThan(20); const horizon = new THREE.Vector3(0, tail + .15, lamp).project(cam).y; for (const q of seen) { expect(q.y, `slope ${slope} at ${q.z}`).toBeLessThan(cam.position.y); expect(q.ndc, `slope ${slope} at ${q.z}`).toBeLessThan(horizon); if (q.z > lamp + 3.5) expect(q.y - q.road).toBeLessThan(.25); } }
+  });
+  test('nothing is drawn beyond the lamp it comes from', () => {
+    const t = new Trails(), cam = new THREE.PerspectiveCamera(); for (let i = 0; i < 60; i++) { t.tick(1 / 60); t.put(8, 0, .8, -40 + i * .5, .7, 1, 1, .1, .1); } cam.position.set(0, 2, 10); cam.lookAt(0, 1, -40); cam.updateMatrixWorld(); t.flush(cam); // a car that comes towards you: its trail would lie on your road ahead
+    const P = t.mesh.geometry.attributes.position.array as Float32Array, C = t.mesh.geometry.attributes.aC.array as Float32Array, I = t.mesh.geometry.index!.array; for (let i = 0; i < t.mesh.geometry.drawRange.count; i++) if (P[I[i] * 3 + 2] < -10.5 - 1.6) expect(C[I[i] * 3]).toBe(0);
+  });
 });
 
 describe('comfort', () => {
