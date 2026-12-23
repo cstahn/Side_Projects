@@ -14,7 +14,6 @@ import type { Game } from '../../core/contracts';
 import { Layer } from '../../core/contracts';
 import type { V3, Vehicle } from '../../core/types';
 import { clamp, damp, headingOf, lerp, rotate, smooth, wrapPi } from '../../core/math';
-import { U } from '../../render/midnight';
 import type { At, CrashSite } from '../../world/districts/data';
 import { Dots, fit, hold, inside, place, type Rig } from './frame';
 import { Veil } from './veil';
@@ -49,7 +48,7 @@ export class Director {
   }
   off(): void { if (this.mode === 'off') return; this.mode = 'off'; this.shot = this.far = null; this.trauma = 0; this.all = false; this.mirrors(0); this.pieces.length = this.hot.length = 0; if (this.g.playing) { this.g.camera.mode = 'chase'; this.g.camera.cut(); } }
   /** From high up the wet road mirrors next to nothing, but the mirror costs a quarter of the draw calls: off above 18 m, on again below 15 m. */
-  private mirrors(up: number): void { const G = this.g.gfx as unknown as { quality?: string } | undefined, off = up > (this.dull ? 15 : 18); if (off || off !== this.dull) U.uReflOn.value = off || G?.quality === 'low' ? 0 : 1; this.dull = off; }
+  private mirrors(up: number): void { const G = this.g.gfx as unknown as { highUp?: boolean } | undefined; this.dull = up > (this.dull ? 15 : 18); if (G) G.highUp = this.dull; }
   private dull = false;
   private cut(): void { this.snap = true; this.cutAge = 0; this.g.camera.cut(); }
   /** One move of the guide. */

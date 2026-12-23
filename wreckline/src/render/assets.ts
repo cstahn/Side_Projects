@@ -36,7 +36,7 @@ export class Assets implements IAssets {
       if (name.startsWith('p_sign_arrow')) this.mirror(name, name.replace('arrow', 'arrow_l'));
     }
   }
-  /** Coarser triangles for the car bodies (tools/car-mids.mjs). A list that was made for another body is ignored: that car keeps its full body. */
+  /** Coarser triangles for the car bodies and the crane (tools/car-mids.mjs); call it after their packs. A list that was made for another body is ignored: that one keeps its full body. */
   addMids(buf: ArrayBuffer): void {
     const dv = new DataView(buf), n = dv.getUint32(4, true), t = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))) as Record<string, { vc: number; sum: number; at: number; n: number }>;
     for (const [name, e] of Object.entries(t)) { const m = this.meshes.get(name), I = m?.geometry.index?.array; if (!m || !I || m.geometry.attributes.position.count !== e.vc) continue; let h = 2166136261; for (let i = 0; i < I.length; i++) h = Math.imul(h ^ I[i], 16777619); if (h >>> 0 === e.sum) m.mid = new Uint16Array(buf, 8 + n + e.at, e.n); else console.warn('cars_mid.bin does not fit ' + name + ': run node tools/car-mids.mjs'); }

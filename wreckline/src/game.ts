@@ -64,7 +64,7 @@ export class WreckGame implements Game {
 
   async init(canvas: HTMLCanvasElement, progress: (p: number, what: string) => void): Promise<void> {
     progress(.02, 'Warming up'); this.gfx = new Gfx(canvas); await initRapier(); progress(.15, 'Cars');
-    const [a, b, c] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl), grabPack(midsUrl)]); this.assets.addPack(a); this.assets.addMids(c); this.assets.addPack(b); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
+    const [a, b, c] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl), grabPack(midsUrl)]); this.assets.addPack(a); this.assets.addPack(b); this.assets.addMids(c); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
     U.uTex.value = await loadTextureArray(this.gfx.renderer); for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); const graph = (this.world as unknown as { graph?: LaneGraph }).graph; if (graph) this.studs = new Studs(graph, this.gfx.scene); progress(.8, 'Traffic');

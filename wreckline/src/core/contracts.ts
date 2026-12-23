@@ -104,7 +104,7 @@ export interface PackMesh {
   /** position float32x3, normal, aCol (rgb + occlusion), aMat (kind, gloss, glow, part), optional uv and aCol2 (rgb + texture layer). */
   geometry: THREE.BufferGeometry;
   meta: any;
-  lo: V3; hi: V3; tris: number; /** A coarser list of triangles between the same corners (tools/car-mids.mjs), for cars that are small in the picture. */ mid?: Uint16Array;
+  lo: V3; hi: V3; tris: number; /** A coarser list of triangles between the same corners (tools/car-mids.mjs), for cars that are small in the picture and for the crane. */ mid?: Uint16Array;
 }
 export interface IAssets {
   mesh(name: string): PackMesh;          // throws if missing
