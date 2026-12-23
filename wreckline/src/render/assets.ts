@@ -10,6 +10,11 @@ export async function grabPack(url: string): Promise<ArrayBuffer> {
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
+/** The back of a bend sign is bare grey metal. In the pack it is as black as the front, and by day a row of them looked like holes in the picture. */
+export function bareBack(g: THREE.BufferGeometry): void {
+  const N = g.attributes.normal.array, C = g.attributes.aCol.array as Uint8Array; for (let i = 0; i < C.length; i += 4) if (N[i + 2] > 90 && Math.max(C[i], C[i + 1], C[i + 2]) < 60) { C[i] = 104; C[i + 1] = 108; C[i + 2] = 118; } // the front looks along -z
+}
+
 /** Reads the .bin packs written by tools/blender/wl.py. */
 export class Assets implements IAssets {
   private meshes = new Map<string, PackMesh>();
@@ -33,7 +38,7 @@ export class Assets implements IAssets {
       g.computeBoundingSphere(); g.computeBoundingBox();
       const b = g.boundingBox!;
       this.meshes.set(name, { name, geometry: g, meta: e.meta ?? {}, lo: { ...b.min }, hi: { ...b.max }, tris: e.ic / 3 });
-      if (name.startsWith('p_sign_arrow')) this.mirror(name, name.replace('arrow', 'arrow_l'));
+      if (name.startsWith('p_sign_arrow')) { bareBack(g); this.mirror(name, name.replace('arrow', 'arrow_l')); }
     }
   }
   /** The same mesh seen in a mirror (left and right swapped). */
