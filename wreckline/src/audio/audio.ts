@@ -30,8 +30,8 @@ import { Wiring, type Desk } from './wiring';
 
 const EFFECTS: FileId[] = ['sfx', 'booms', 'loops', 'engines'];
 /**
- * Mixing desk, set by measuring scenes from tools/audio/render.mjs. Race with engine and music sits near -17 dB, a big
- * crash jumps about 6 dB above that, and the limiter only works during pile-ups.
+ * Mixing desk, set by measuring scenes with tools/audio/record.mjs and listen.py. Driving sits near -16 LUFS, a pile-up near -14, and the first hit of a crash
+ * run stands 7 dB above the run-up. Peaks stay under 0.9, and the limiter only works in pile-ups (4 dB at most).
  */
 export const LEVEL = { world: 1.9, own: 0.62, traffic: 0.75, air: 0.42, ui: 0.6, music: 0.48, echo: 0.42, pipe: 0.5, fat: 0.5 };
 
@@ -70,8 +70,8 @@ class Audio implements AudioDebug, Desk {
     const ctx = (this.ctx = (this.opt.offline as unknown as AudioContext) ?? (new C({ latencyHint: 'interactive' }) as AudioContext)), G = (v: number) => { const n = ctx.createGain(); n.gain.value = v; return n; };
     const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -12; glue.knee.value = 8; glue.ratio.value = 1.8; glue.attack.value = 0.012; glue.release.value = 0.16;
     const lim = (this.limiter = ctx.createDynamicsCompressor()); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
-    // browsers add make-up gain to compressors; take it back out so levels mean what they say: up to -14 dB the desk leaves everything alone, a crash comes out at -4, the worst at -1
-    const trim = G(0.70), post = G(1), clip = ctx.createWaveShaper(), n = 2049, c = new Float32Array(n), k = 0.72; for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < k ? a : k + (0.97 - k) * Math.tanh((a - k) / (0.97 - k))); } clip.curve = c;
+    // browsers add make-up gain to compressors; take it back out so levels mean what they say: the scene "desk" of tools/audio/record.mjs draws the curve
+    const trim = G(0.64), post = G(1), clip = ctx.createWaveShaper(), n = 2049, c = new Float32Array(n), k = 0.72; for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < k ? a : k + (0.97 - k) * Math.tanh((a - k) / (0.97 - k))); } clip.curve = c;
     this.master = G(1); const rum = ctx.createBiquadFilter(); rum.type = 'highpass'; rum.frequency.value = 42; rum.Q.value = 0.7; this.master.connect(rum); rum.connect(glue); /* nobody hears below that, but the limiter does */ glue.connect(trim); trim.connect(lim); lim.connect(post); post.connect(clip); clip.connect(ctx.destination); this.meter = ctx.createAnalyser(); this.meter.fftSize = 2048; clip.connect(this.meter);
     const F = (type: BiquadFilterType, hz: number, q: number) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; return f; };
     // In slow motion the crash stays readable while everything that only accompanies it sinks deep down.
