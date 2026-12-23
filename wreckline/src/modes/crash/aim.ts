@@ -21,8 +21,8 @@ const were = (name: string): string => (/s$/i.test(name) && !/bus$/i.test(name) 
 export function stepPlace(g: Game, s: CrashSite, p: Step, me: V3, out: V3, waits: (id: number) => boolean = () => true): V3 {
   const put = (a: At): V3 => { out.x = a.x; out.z = a.z; out.y = a.y ?? g.world.groundY(a.x, a.z) + 2.5; return out; }; if (p.kind === 'hit' && p.ref && !g.vehicles.defs[p.ref]) { const w = whole(g, s, p, me, out); if (w) return put(w); } if (p.mark) return put(p.mark);
   if (p.ref && g.vehicles.defs[p.ref]) {
-    // whole ones first; a wreck will do as well: it can still be hit
-    let best = 1e9, F = s.focus, to: V3 | null = null, up = 0; for (const v of g.vehicles.list) { if (v.def.id !== p.ref || (p.queue && !waits(v.id)) || v === g.vehicles.player || Math.hypot(v.pos.x - F.x, v.pos.z - F.z) > s.radius + 45) continue; const d = Math.hypot(v.pos.x - me.x, v.pos.z - me.z) + (v.wrecked ? 1000 : 0); if (d < best) { best = d; to = v.pos; up = v.def.half.y * 2 + 0.8; } }
+    // whole ones first; a wreck will do as well, it can still be hit: one close by is better than a whole one at the other end of the street. And the marker does not hop to a car that is only a step nearer
+    let best = 1e9, F = s.focus, to: V3 | null = null, up = 0; for (const v of g.vehicles.list) { if (v.def.id !== p.ref || (p.queue && !waits(v.id)) || v === g.vehicles.player || Math.hypot(v.pos.x - F.x, v.pos.z - F.z) > s.radius + 45) continue; const d = Math.hypot(v.pos.x - me.x, v.pos.z - me.z) + (v.wrecked ? LEAD.wreck : 0) - (Math.hypot(v.pos.x - out.x, v.pos.z - out.z) < 3 ? LEAD.stay : 0); if (d < best) { best = d; to = v.pos; up = v.def.half.y * 2 + 0.8; } }
     if (to) { out.x = to.x; out.y = to.y + up; out.z = to.z; return out; }
   }
   const t = p.ref ? s.targets.find((q) => q.ref === p.ref) : undefined; return put(t?.at ?? p.at ?? s.focus);

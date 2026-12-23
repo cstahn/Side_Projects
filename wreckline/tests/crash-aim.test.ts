@@ -58,6 +58,11 @@ describe('left and right alone', () => {
   }, SLOW);
 });
 
+test('the marker stays on the tanker next to the wreck when that burns already: it can still be hit, and the next whole one is at the other end of the street', async () => {
+  const r = await crash('four-way', { x: 16, z: -4 }), s = r.crash.site!, V = r.g.vehicles, t = V.list.find((q) => q.def.id === 'tanker')!, out = { x: 0, y: 0, z: 0 }, at = (q: { pos: { x: number; z: number } }) => Math.hypot(out.x - q.pos.x, out.z - q.pos.z) < 0.1, far = V.spawn('tanker', 'traffic', { x: -45, y: 0.3, z: -4 }, 0, { speed: 0 }), me = { x: 16, y: 0, z: -4 };
+  stepPlace(r.g, s, s.plan[1], me, out); expect(at(t)).toBe(true); V.wreck(t, 0, 'pileup', 1); stepPlace(r.g, s, s.plan[1], me, out); expect(at(t), 'burning, but close by').toBe(true); stepPlace(r.g, s, s.plan[1], { x: -30, y: 0, z: -4 }, out); expect(at(far), 'over there the whole one is nearer').toBe(true); V.despawn(far); r.pad.override = null;
+}, SLOW);
+
 describe('HURRY', () => {
   test('the marker, the ring that burns down and the plan belong to the target with the deadline, unless the player is right at the other one', async () => {
     const r = await crash('mind-the-gap', { x: -870, z: 262 }), C = r.crash.crash, run = r.crash as any, P = r.g.vehicles.player; r.frame(2); expect(C.plan[1].done).toBe(false); expect(C.mark!.name).toBe('QUEUE'); expect(C.plan[1].now).toBe(true); const q = { ...C.mark!.pos }, ref = stepOf('mind-the-gap', 2).ref!;
