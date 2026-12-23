@@ -36,6 +36,19 @@ const GLIDE = 0.045;
 /** Music that passes in dt seconds while the speed glides from `rate` to `to`, and the speed at the end. Exact, so the beat is still known after a hundred slow-motions. */
 export function glide(rate: number, to: number, dt: number, tc = GLIDE): { played: number; rate: number } { const k = Math.exp(-dt / tc); return { played: to * dt + (rate - to) * tc * (1 - k), rate: to + (rate - to) * k }; }
 
+/**
+ * Slow motion pulls the music down like a hand on a record, but only at its beginning: after a second and a half it climbs back to its own speed and stays
+ * there until the slow motion is over. A crash show drifts between a third and two thirds of full speed for ten seconds and more, and a tune that sags with it seven times is a broken tape.
+ */
+export class Sag {
+  private t = 0;
+  /** scale = the game's time scale, slow = 0 nearly standing still .. 1 full speed, dt in real seconds. */
+  speed(scale: number, slow: number, dt: number): number {
+    const want = lerp(0.5, 1, clamp01((slow - 0.08) / 0.4)); if (scale > 0.8) this.t = 0; else if (this.t > 0 || want < 0.98) this.t += dt;
+    return lerp(want, 1, smooth(1.5, 2.8, this.t));
+  }
+}
+
 /** Four stems per track, started on the same sample and looped at the same points, so they stay locked for hours. */
 export class Music {
   readonly out: GainNode; private filt: BiquadFilterNode; private low: BiquadFilterNode; private duckG: GainNode;
@@ -85,10 +98,10 @@ export class Music {
   get level(): number { return this.energy; }
   /** Step back for something important. */
   duck(amount: number, seconds: number): void { const now = this.ctx.currentTime, g = 1 - clamp01(amount); if (now < this.back && g > this.quietTo) return; this.quietTo = g; this.back = now + seconds; const p = this.duckG.gain; p.cancelScheduledValues(now); p.setTargetAtTime(g, now, 0.025); p.setTargetAtTime(1, now + Math.max(0.05, seconds), 0.28); }
-  /** speed 1 = normal, lower in slow motion. hush 0..1 = heard through a wall (pause menu). */
-  update(dt: number, volume: number, speed: number, hush: number): void {
+  /** speed 1 = normal, lower when slow motion begins; dull = how far slow motion closes the lid, by default the same. hush 0..1 = heard through a wall (pause menu). */
+  update(dt: number, volume: number, speed: number, hush: number, dull = speed): void {
     const now = this.ctx.currentTime; this.energy = damp(this.energy, this.goal, this.goal > this.energy ? 1.6 : 0.55, dt); this.hush = damp(this.hush, hush, 7, dt); this.warp = speed;
-    this.vol.to(volume * lerp(1, 0.55, this.hush), now, 0.05); const slow = clamp01((1 - speed) / 0.42); this.cut.to(Math.min(20000, openness(this.energy) * this.tint[4] * lerp(1, 0.16, slow) * lerp(1, 0.07, this.hush) + 60), now, 0.05);
+    this.vol.to(volume * lerp(1, 0.55, this.hush), now, 0.05); const slow = clamp01((1 - dull) / 0.42); this.cut.to(Math.min(20000, openness(this.energy) * this.tint[4] * lerp(1, 0.16, slow) * lerp(1, 0.07, this.hush) + 60), now, 0.05);
     const d = this.deck, past = this.at; this.at = now; if (!d) return; stemMix(this.energy, this.mix);
     if (now > d.t0) { const q = glide(d.rate, speed, now - Math.max(past, d.t0)); d.pos += q.played; d.rate = q.rate; } else d.rate = speed;
     arrange((d.pos * this.bpm) / 240, this.energy, this.mix);

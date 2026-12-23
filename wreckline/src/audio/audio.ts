@@ -23,7 +23,7 @@ import { Bank } from './bank';
 import { Engines, type OtherCar } from './engine';
 import type { FileId } from './files';
 import { LOOPS } from './manifest';
-import { Music, type Tint, type Track } from './music';
+import { Music, Sag, type Tint, type Track } from './music';
 import { Dial } from './param';
 import { Voices, type Ear } from './voices';
 import { Wiring, type Desk } from './wiring';
@@ -49,7 +49,7 @@ class Audio implements AudioDebug, Desk {
   private ctx: AudioContext | null = null; private bank = new Bank(() => this.ctx); private voices: Voices | null = null; private eng: Engines | null = null; private tune: Music | null = null; private wire: Wiring | null = null;
   private master!: GainNode; private sfx!: Dial; private bus: Record<string, GainNode> = {}; private bed!: GainNode; private slow!: Dial; private deep!: Dial; private pipe!: Dial; private roofed = 0; private sink!: Dial; private still: { vol: Dial; src: AudioBufferSourceNode | null; g: GainNode } | null = null; private meter: AnalyserNode | null = null; private limiter: DynamicsCompressorNode | null = null;
   private ear: Ear = { pos: { x: 0, y: 2, z: 0 }, fwd: { x: 0, y: 0, z: -1 }, vel: { x: 0, y: 0, z: 0 } };
-  private track: Track = 'none'; private level = 0.3; private warp = 1; private car: EngineState | null = null; private carVoice = 'muscle'; private near: OtherCar[] = []; private lastT = 0; private broken = false; private loaded = false; private hush = 0; private missing = new Set<string>(); private stall = 0; private bedAt = 1; private wasSlow = 1; /** Has run at least once, so it may start again without a tap. */ private woken = false; private muted = false;
+  private track: Track = 'none'; private level = 0.3; private warp = 1; private car: EngineState | null = null; private carVoice = 'muscle'; private near: OtherCar[] = []; private lastT = 0; private broken = false; private loaded = false; private hush = 0; private missing = new Set<string>(); private stall = 0; private bedAt = 1; private wasSlow = 1; private sag = new Sag(); /** Has run at least once, so it may start again without a tap. */ private woken = false; private muted = false;
 
   constructor(private g: Game, private opt: AudioOptions) {
     try { this.open(); } catch (e) { this.fail(e); }
@@ -153,7 +153,7 @@ class Audio implements AudioDebug, Desk {
       this.slow.to(paused ? 350 : lerp(4200, 20000, slow * slow), now, 0.04); this.deep.to(paused ? 350 : 260 + 19740 * slow ** 3, now, slow < this.wasSlow ? 0.03 : 0.07); this.sink.to(CRASH * lerp(0.45, 1, slow), now, slow < this.wasSlow ? 0.16 : 0.06); this.stillness(paused ? 0 : (1 - slow) ** 0.8 * 0.62, now);
       const bed = Math.pow(10, -roof.bed / 20) * lerp(0.4, 1, slow); if (Math.abs(bed - this.bedAt) > 0.01) { this.bed.gain.setTargetAtTime(bed, now, bed < this.bedAt ? 0.01 : 0.14); this.bedAt = bed; } this.wasSlow = slow; this.pipe.to(paused ? 0 : this.roofed, now, 0.09);
       if (this.track !== 'none' && this.tune!.want === 'none') this.tune!.set(this.track);
-      v.setWarp(lerp(0.5, 1, slow)); e.warp = slow; e.roofed = this.roofed; e.own_(paused ? null : this.car, this.carVoice, real); e.crowd(paused ? NONE : this.near, real); v.update(); this.tune!.setEnergy(this.level); this.tune!.update(real, LEVEL.music * (S?.music ?? 0.7) ** 1.5 * 1.6 * (this.loud ? Math.pow(10, -roof.music / 20) : 1), lerp(0.5, 1, clamp01((slow - 0.08) / 0.4)), this.hush);
+      v.setWarp(lerp(0.5, 1, slow)); e.warp = slow; e.roofed = this.roofed; e.own_(paused ? null : this.car, this.carVoice, real); e.crowd(paused ? NONE : this.near, real); v.update(); this.tune!.setEnergy(this.level); this.tune!.update(real, LEVEL.music * (S?.music ?? 0.7) ** 1.5 * 1.6 * (this.loud ? Math.pow(10, -roof.music / 20) : 1), this.sag.speed(this.warp, slow, real), this.hush, lerp(0.5, 1, clamp01((slow - 0.08) / 0.4)));
     } catch (e) { this.fail(e); }
   }
   /** A new run: nothing from the last one keeps ringing. */
