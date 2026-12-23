@@ -535,10 +535,10 @@ export class Props implements IProps {
 
   // ================================================================== start again
   restore(): void {
-    for (const i of this.gone) { this.state[i] = STAND; this.cols[i].setEnabled(true); this.show(i); } if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0; this.glass?.restore();
+    for (const i of this.gone) { this.state[i] = STAND; this.cols[i].setEnabled(true); this.show(i); } if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0; this.glass?.restore(); this.both = [];
     for (const r of this.rigid) this.retire(r); for (const l of this.light) l.on = false; for (const l of this.later) l.on = false; for (const j of this.jets) j.on = false; this.fresh = 0; this.windT = 1;
   }
-  reset(): void { if (this.gone.length || this.smashed || this.glass?.gone.length) this.restore(); this.clock = 0; }
+  reset(): void { if (this.gone.length || this.smashed || this.glass?.busy) this.restore(); this.clock = 0; }
   /** What is broken right now: props, and shop windows as negative numbers. */ get broken(): readonly number[] { const w = this.glass?.gone; if (!w?.length) return this.gone; if (this.both.length !== this.gone.length + w.length) this.both = [...this.gone, ...w]; return this.both; }
   /** Free roam goes on after a race: these were broken before, and lie nowhere any more. No noise, no points. */
   clear(list: readonly number[]): void { for (const i of list) { if (i < 0) this.glass?.clear(i); if (i < 0 || i >= this.n || this.state[i] !== STAND) continue; this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.hide(i); (this.g.gfx as any)?.lampsOff?.(i); } this.dirty = true; }

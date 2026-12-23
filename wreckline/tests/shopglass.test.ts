@@ -70,5 +70,12 @@ describe('shop windows', () => {
     ram(panes[good[3]], 90, 16, 1); g.physics.explode({ x: v.pos.x, y: 1, z: v.pos.z }, 10, 12, 1); g.vehicles.place(v, { x: 0, y: 60, z: 0 }, 0, 0, true); P.restore(); step(60); expect(G.gone.length).toBe(0); expect(panes.some((_, i) => G.isBroken(i))).toBe(false); // also the ones that were about to go
     ram(panes[good[3]], 90, 16, 1); const list = P.broken.slice(), n = G.gone.length; expect(n).toBeGreaterThan(0); expect(list.length).toBeGreaterThanOrEqual(n); expect(P.broken).toBe(P.broken); fresh(); P.clear(list); expect(G.gone.length).toBe(n); expect(G.isBroken(good[3])).toBe(true); expect(smashed.length).toBe(0); P.reset(); expect(P.broken.length).toBe(0); expect(G.isBroken(good[3])).toBe(false);
   });
+  test('a restart in the middle of a blast: nothing breaks by itself afterwards', () => {
+    g.vehicles.place(v, { x: 0, y: 400, z: 0 }, 0, 0, true); fresh(); const p = panes[good[0]], o = out(p); expect(G.blast({ x: p.x + o.x * 9, y: p.y + 0.6, z: p.z + o.z * 9 }, 11, 14, 1)).toBeGreaterThan(0); expect(P.broken.length).toBe(0); P.reset(); step(60); expect(smashed.length).toBe(0); expect(G.isBroken(good[0])).toBe(false);
+  });
+  test('the street that free roam notes is the one of this round, also when the round before broke as many things', () => {
+    const at = { x: 0, y: 0, z: 0 }, round = (things: number[], window: number): number[] => { fresh(); for (const i of things) P.smash(i, at, 2, 1); void P.broken; G.smash(window, at, 10, 1); return P.broken.slice().sort((a, b) => a - b); };
+    round([10, 11], good[1]); expect(round([200, 201], good[2])).toEqual([-1 - good[2], 200, 201]); fresh();
+  });
 });
 const pickSome = (n: number): number[] => { const k = Math.max(1, Math.floor(good.length / n)); return good.filter((_, i) => i % k === 0).slice(0, n); };

@@ -57,6 +57,7 @@ export class ShopGlass {
     const out = this.found; out.length = 0; const R = r + 6.4; for (let i = Math.floor((x - R) / CELL); i <= Math.floor((x + R) / CELL); i++) for (let j = Math.floor((z - R) / CELL); j <= Math.floor((z + R) / CELL); j++) { const l = this.grid.get(this.key(i, j)); if (l) for (const k of l) if (!this.broke[k]) out.push(k); } return out;
   }
   isBroken(i: number): boolean { return this.broke[i] === 1; }
+  /** Something is broken, or about to be: a restart has work to do. */ get busy(): boolean { return this.gone.length > 0 || this.due.length > 0; }
 
   // ---------------------------------------------------------------- what breaks them
   /** Something met the wall at p, `r` metres wide to either side. n = the way the wall pushed back. */
