@@ -188,12 +188,12 @@ const FRAG = /* glsl */`
           if(t.a<.42) discard; vec3 pic=toLin(t.rgb); alb=pic*vCol;
           if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(.12+1.78*uNight); alb*=mix(.85,.35,uNight); }
         } else {
-          alb*=t.r*2.; alb=mix(alb,vCol2*(t.r*1.4+.3),t.g); gloss=max(gloss,t.a);
+          alb*=t.r*2.; alb=mix(alb,vCol2*(t.r*1.4+.3),t.g); gloss=max(gloss,t.a); if(vLayer>18.5&&vLayer<22.5) alb=mix(alb,vec3(.9,.87,.8),smoothstep(.72,.92,t.b)*(1.-uNight)); /* painted shop names by day */
           if(kind==${Kind.WINDOW}){
             vec2 cell=floor(vUv*uCells[int(vLayer+.5)]); float h=hash(cell+vSeed), h2=hash(cell.yx*1.7+3.1);
             float on=step(1.-(.16+.44*vSurf.y),h)*uNight; vec3 tint=h2<.62?vec3(1.,.66,.34):(h2<.86?vec3(.62,.86,1.):mix(vec3(1.,.36,.62),vec3(.35,1.,.86),step(.93,h2)));
             emit+=tint*t.b*on*(.45+.9*h2*h2)*1.05; metal=t.a*.4; pane=t.b;
-          } else emit+=mix(vCol2,vec3(1.,.8,.5),.35)*t.b*(vSurf.y*1.5+.45)*(.12+.88*uNight);
+          } else emit+=mix(vCol2,vec3(1.,.8,.5),.35)*t.b*(vSurf.y*1.5+.45)*max(.12+.88*uNight,vLayer>18.5&&vLayer<22.5?.5*smoothstep(.72,.92,t.b):0.);
           #ifdef ROAD
             wetMask=t.a;
           #endif
