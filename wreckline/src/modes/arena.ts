@@ -96,8 +96,8 @@ export class Arena implements Rules {
   }
   /** In the first fights: somebody sits right behind you, and nobody has told you yet what the brake is for. Twice at most, and never again once you did it. */
   private teach(dt: number): void {
-    const g = this.m.g, v = this.me.v; if (v.fwdSpeed < -4) this.knows = true; if (this.tipT > 0) { if ((this.tipT -= dt) <= 0 || this.knows || v.wrecked) { this.tipT = 0; if (!this.told) g.ui.hint(null); } return; }
-    if (this.knows || this.tips <= 0 || this.told || v.wrecked || this.m.view.timeUsed < 8 || (this.waitT -= dt) > 0 || !this.behind(24, 0.6)) return; this.tips--; this.tipT = 3.5; this.waitT = 20; g.ui.hint('HOLD BRAKE: RAM THEM TAIL FIRST');
+    const g = this.m.g, v = this.me.v; if (v.fwdSpeed < -4 && v.input.brake > 0.3) this.knows = true; if (this.tipT > 0) { if ((this.tipT -= dt) <= 0 || this.knows || v.wrecked) { this.tipT = 0; if (!this.told) g.ui.hint(null); } return; }
+    if (this.knows || this.tips <= 0 || this.told || v.wrecked || this.m.view.timeUsed < 8 || (this.waitT -= dt) > 0 || !this.behind(30, 0.7)) return; this.tips--; this.tipT = 3.5; this.waitT = 20; g.ui.hint('HOLD BRAKE: RAM THEM TAIL FIRST');
   }
   private knows = false; private tips = 0; private tipT = 0; private waitT = 0;
   /** The upper half of the bank pushes back, harder the higher you are. The gates are no way out either. */
