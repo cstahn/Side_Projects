@@ -8,7 +8,8 @@ import { Rng } from '../src/core/rng';
 import { createSave } from '../src/core/save';
 import { initRapier, Physics } from '../src/physics/physics';
 import { createProps, type Props } from '../src/world/props';
-import { World } from '../src/world/world';
+import { buildMap, World } from '../src/world/world';
+import { decodeMap, encodeMap } from '../src/world/bake';
 import { glasshouse } from '../src/world/districts/glasshouse';
 import { ring } from '../src/world/districts/ring';
 import { PANE, type Pane, type ShopGlass } from '../src/world/shopglass';
@@ -53,6 +54,9 @@ describe('shop windows', () => {
   });
   test('and it always gets away again: back a little, then forward to one side or the other', () => {
     const slow: string[] = []; for (const i of pickSome(20)) for (const deg of [90, 60]) { const p = panes[i]; let best = 0; for (const side of [1, -1]) { if (best > 6) break; ram(p, deg, 13, 0.9); expect(smashed.length, `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBeGreaterThan(0); v.wrecked = false; const x = v.pos.x, z = v.pos.z; for (let k = 0; k < 190; k++) { const back = k < 60; v.input.throttle = back ? 0 : 1; v.input.brake = back ? 1 : 0; v.input.steer = back ? -side * 0.6 : side; step(); best = Math.max(best, Math.hypot(v.pos.x - x, v.pos.z - z)); } } if (best < 6) slow.push(`${p.x.toFixed(0)},${p.z.toFixed(0)} at ${deg}: ${best.toFixed(1)} m`); } console.log('did not get away:', slow.join(' | ') || 'none'); expect(slow).toEqual([]);
+  });
+  test('the packed map of a release build knows all of them', () => {
+    const live = buildMap(1203, [glasshouse]), want = live.b.panes, got = decodeMap(encodeMap(live, 'x')).b.panes; expect(want.length).toBeGreaterThan(600); expect(got.length).toBe(want.length); got.forEach((q, i) => { const p = want[i]; expect(Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z), `${i}`).toBeLessThan(0.003); expect(Math.abs(q.heading - p.heading)).toBeLessThan(0.002); expect(Math.abs(q.w - p.w) + Math.abs(q.h - p.h)).toBeLessThan(0.003); expect([q.shop, q.hue]).toEqual([p.shop, p.hue]); });
   });
   test('leaning on it does nothing', () => { for (const i of pickSome(4)) { ram(panes[i], 90, 2, 1.4, 3.4, 0); expect(smashed.length).toBe(0); } });
   test('a wreck thrown at it breaks it, for whoever threw it', () => {
