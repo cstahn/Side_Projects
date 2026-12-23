@@ -142,7 +142,7 @@ export class Gfx implements IGfx {
     for (const x of made) { const t = (x as THREE.Mesh).geometry; for (const k of Object.keys(t.attributes)) t.deleteAttribute(k); t.setIndex(null); t.dispose(); } // the corners belong to the real things: let go of them first
   }
   /** In slow motion, and when a full picture (a crash seen by a camera that hardly moves) is too much for a phone, the shadows near the camera, a piece of the far ones and the mirror in the wet road take turns, one of them per picture. After a cut and while driving all are made. */
-  private slow = false; /** Triangles of a picture with everything in it. */ private whole = 0; private parts = { near: 0, mirror: 0 }; private turn = 0; private wasAt = new THREE.Vector3(1e9, 0, 0); private wasTo = new THREE.Quaternion();
+  private slow = false; /** Triangles of a picture with everything in it. */ private whole = 0; private held = 0; private parts = { near: 0, mirror: 0 }; private turn = 0; private wasAt = new THREE.Vector3(1e9, 0, 0); private wasTo = new THREE.Quaternion();
   private share(cam: THREE.Camera): boolean { const step = this.wasAt.distanceToSquared(cam.position), same = !this.pipe.cut && step < 4 && Math.abs(this.wasTo.dot(cam.quaternion)) > .9995, still = this.whole > 270e3 && step < .3 * .3; this.wasAt.copy(cam.position); this.wasTo.copy(cam.quaternion); return (this.slow || still) && same; }
   /** Called at the start of a frame, before other systems push sprites. */
   begin(): void { this.glow.begin(); }
@@ -163,7 +163,8 @@ export class Gfx implements IGfx {
     const f = T2.set(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.quality === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
     const wet = this.quality !== 'low' && !this.highUp && U.uWet.value > .11 + .1 * U.uNight.value, had = U.uReflOn.value > 0, share = this.share(cam), jobs = 1 + (wet ? 1 : 0) + (this.farStep >= 0 ? 1 : 0), job = share ? this.turn++ % jobs : -1, mirror = wet && (job < 0 || job === 1 || !had);
     if (job <= 0) { this.fit(this.camA, cx, this.mirrorY, cz, half, 90, 2048, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.parts.near = r.info.render.triangles; } this.stats.shadowCalls = r.info.render.calls;
-    if (job < 0 || this.farStep < 0 || job === jobs - 1) this.farShadow(cam.position, share);
+    this.held = job < 0 && this.farStep >= 0 && this.whole > 285e3 && !this.pipe.cut && this.held < 40 ? this.held + 1 : 0; // a full picture: the far ones can wait half a second
+    if (!this.held && (job < 0 || this.farStep < 0 || job === jobs - 1)) this.farShadow(cam.position, share);
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // wet road mirror
     U.uReflOn.value = wet ? 1 : 0; // a dry road by day has no mirror: that pass is free
@@ -172,7 +173,7 @@ export class Gfx implements IGfx {
       m.position.set(p.x, 2 * h - p.y, p.z); m.up.set(-up.x, up.y, -up.z); m.lookAt(tgt.x, 2 * h - tgt.y, tgt.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld(true);
       U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; U.uHeadK.value = 0; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; U.uHeadK.value = beam; this.stats.mirrorCalls = r.info.render.calls - c0; this.parts.mirror = this.stats.mirrorTris = r.info.render.triangles - t1; this.pipe.runSmear(this.mirror, this.smA, this.smB);
     } else this.stats.mirrorCalls = this.stats.mirrorTris = 0;
-    const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); this.load += (clamp((this.whole - 262e3) / 40e3, 0, 1) - this.load) * .04;
+    const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); this.load += (clamp((this.whole - 255e3) / 40e3, 0, 1) - this.load) * .1;
     const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = .26 * this.glowK; q.uDay.value = this.pipe.bright.uniforms.uDay.value = 1 - U.uNight.value; U.uGlowK.value = this.glowK;
     this.pipe.run(.10 + P.boost * .30 + P.wreck * .2, 1 - P.boost * .016);
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
