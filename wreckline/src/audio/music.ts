@@ -15,6 +15,17 @@ export function stemMix(e: number, out: Record<StemId, number>): Record<StemId, 
 }
 export const openness = (e: number) => 900 * Math.pow(20, smooth(-0.1, 0.62, e));
 
+/**
+ * The recordings are 16 bars long, about half a minute. So that nobody hears a loop, the band takes turns: eight phrases of eight bars, two minutes,
+ * in which somebody always sits out. How much depends on the energy: on a calm drive the drums may leave for four bars, in a race or a pile-up they never do.
+ */
+const TURNS: readonly (readonly [drums: number, bass: number, chords: number, lead: number])[] = [[1, 1, 1, 1], [1, 1, 1, 0.1], [1, 1, 0.25, 1], [1, 1, 1, 1], [0.3, 0.12, 1.1, 0.7], [1, 1, 1, 1], [1, 0.9, 1, 0.1], [1, 1, 0.45, 1]];
+export function arrange(bar: number, e: number, out: Record<StemId, number>): Record<StemId, number> {
+  const phrase = Math.floor(bar / 8) % TURNS.length, at = bar % 8, T = TURNS[phrase], calm = 1 - smooth(0.45, 0.8, e), k = lerp(0.3, 1, calm), rest = phrase === 4 && at >= 4; // the second half of the quiet phrase builds back up
+  out.drums *= lerp(1, rest ? 0.75 : T[0], calm); out.bass *= lerp(1, rest ? 1 : T[1], calm); out.chords *= lerp(1, T[2], k); out.lead *= lerp(1, T[3], Math.max(k, 0.6)); if (at >= 7.5 && phrase % 2) out.bass *= 0.15; // half a bar of air before the next round
+  return out;
+}
+
 /** How a place colours the music: weight of each stem and how open it sounds. */
 export type Tint = readonly [drums: number, bass: number, chords: number, lead: number, open: number];
 export const PLAIN: Tint = [1, 1, 1, 1, 1];
@@ -47,8 +58,8 @@ export class Music {
   }
   /** Decode ahead of time so the switch is instant. */
   prime(track: Track): void { if (MUSIC[track]) for (const s of STEMS) void this.bank.prefetch(MUSIC[track].stems[s][0] as FileId); }
-  private begin(track: Track, from: Deck | null = null): void {
-    const ctx = this.ctx, t = ctx.currentTime + 0.12, bus = ctx.createGain(), info = MUSIC[track]; bus.gain.value = 0; bus.gain.setTargetAtTime(1, t, from ? 0.6 : 0.25); bus.connect(this.filt); stemMix(this.energy, this.mix); const len = info.stems.drums[2], pos = from ? from.pos + (t - this.at) * from.rate : 0;
+  private begin(track: Track, from: Deck | null = null, hit = false): void {
+    const ctx = this.ctx, t = ctx.currentTime + (hit ? 0.03 : 0.12), bus = ctx.createGain(), info = MUSIC[track]; bus.gain.value = 0; bus.gain.setTargetAtTime(1, t, from ? 0.6 : hit ? 0.004 : 0.25); bus.connect(this.filt); stemMix(this.energy, this.mix); const len = info.stems.drums[2], pos = from ? from.pos + (t - this.at) * from.rate : 0;
     const stems = STEMS.map((id) => {
       const c = this.bank.cut(info.stems[id])!, src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = c.buf; src.loop = true; src.loopStart = c.at; src.loopEnd = c.at + c.len; src.playbackRate.value = this.warp; g.gain.value = this.mix[id]; src.connect(g); g.connect(bus); src.start(t, c.at + (pos % c.len));
       return { src, id, g: new Dial(g.gain), r: new Dial(src.playbackRate, undefined, 0.0005) };
@@ -61,8 +72,8 @@ export class Music {
   }
   /** Where the music plays: a different balance in each part of town. */
   tint: Tint = PLAIN;
-  /** Go to this energy at once: the drop when the lights turn green. */
-  snap(e: number): void { this.energy = this.goal = clamp01(e); }
+  /** Go to this energy at once, from the first beat of bar one: the drop when the lights turn green. */
+  snap(e: number): void { this.energy = this.goal = clamp01(e); const t = this.deck?.track; if (t && t === this.want) { this.end(0.1); this.begin(t, null, true); } }
   setEnergy(e: number): void { this.goal = clamp01(Number.isFinite(e) ? e : 0.3); }
   get level(): number { return this.energy; }
   /** Step back for something important. */
@@ -73,6 +84,7 @@ export class Music {
     this.vol.to(volume * lerp(1, 0.55, this.hush), now, 0.05); const slow = clamp01((1 - speed) / 0.42); this.cut.to(Math.min(20000, openness(this.energy) * this.tint[4] * lerp(1, 0.16, slow) * lerp(1, 0.07, this.hush) + 60), now, 0.05);
     const d = this.deck, past = this.at; this.at = now; if (!d) return; stemMix(this.energy, this.mix);
     if (now > d.t0) { const q = glide(d.rate, speed, now - Math.max(past, d.t0)); d.pos += q.played; d.rate = q.rate; } else d.rate = speed;
+    arrange((d.pos * this.bpm) / 240, this.energy, this.mix);
     for (let i = 0; i < d.stems.length; i++) { const s = d.stems[i]; s.g.to(this.mix[s.id] * this.tint[i], now, 0.12); s.r.to(speed, now, GLIDE); }
   }
   /** The audio clock at the last update. */ private at = 0;

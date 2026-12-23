@@ -30,7 +30,7 @@ export class Roof {
   update(dt: number): void {
     if (this.hold > 0) this.hold -= dt; else this.level *= Math.pow(10, (-24 * dt) / 20);
     const over = this.level > 0.2 ? 20 * Math.log10(this.level / 0.3) : 0, k = 1 - 0.5 * this.worn; // a long pile-up may not switch the car and the music off for good
-    this.bed = clamp(over * 0.95, 0, 12) * k; this.music = clamp(over * 0.72, 0, 9) * k; this.worn = clamp01(this.worn + (this.bed > 3 ? dt / 2.5 : -dt / 1.2));
+    this.bed = clamp(over * 1.15, 0, 14) * k; this.music = clamp(over * 0.8, 0, 10) * k; this.worn = clamp01(this.worn + (this.bed > 3 ? dt / 2.5 : -dt / 1.2));
   }
   /** Factor for another sound of this loudness: 1 when it is near the roof, less the further it lies below. */
   under(loud: number): number { if (this.level < 0.25 || loud <= 0) return 1; const gap = 20 * Math.log10(this.level / loud) - 9; return gap <= 0 ? 1 : Math.pow(10, -Math.min(14, gap * 0.7) / 20); }

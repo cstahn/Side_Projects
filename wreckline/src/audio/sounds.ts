@@ -27,8 +27,8 @@ const D = (clip: string, vol: number, prio: number, o: Partial<SoundDef> = {}): 
 export const SOUNDS: Record<string, SoundDef> = {
   // ---------------------------------------------------------------- crashes
   crash_small: D('crash_small', 1.0, 4, { jit: 0.05, max: 4, gap: 0.05, near: 9, far: 150, echo: 0.14 }),
-  crash_med: D('crash_med', 1.0, 6, { jit: 0.05, max: 3, gap: 0.06, near: 12, far: 220, echo: 0.22, hold: 0.08 }),
-  crash_big: D('crash_big', 1.1, 9, { jit: 0.05, max: 2, gap: 0.12, near: 16, far: 340, echo: 0.34, hold: 0.18 }),
+  crash_med: D('crash_med', 1.0, 6, { jit: 0.05, max: 3, gap: 0.06, near: 12, far: 220, echo: 0.22, hold: 0.16 }),
+  crash_big: D('crash_big', 1.1, 9, { jit: 0.05, max: 2, gap: 0.12, near: 16, far: 340, echo: 0.34, hold: 0.3 }),
   /** Layers for hits.ts. */
   thud: D('thud', 1.05, 5, { jit: 0.04, max: 3, gap: 0.05, near: 12, far: 200, echo: 0.1 }),
   crunch: D('crunch', 0.8, 5, { jit: 0.05, max: 3, gap: 0.05, near: 10, far: 140, echo: 0.2 }),
