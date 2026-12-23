@@ -17,7 +17,7 @@ import { Art } from './art';
 import { counter, goodMoment, type Nerves } from './brain';
 import { isPower, POWER, type PowerDef, type PowerId } from './defs';
 import { isHero, leaderBut, nameOf, rivalOf, same, type Ctx, type Effect, type EndReason } from './kit';
-import { Pickups, roll, type Pad } from './pickups';
+import { fits, Pickups, roll, type Pad } from './pickups';
 import { BallAndPain } from './effects/ballpain';
 import { BigDeal } from './effects/bigdeal';
 import { HotPotato } from './effects/hotpotato';
@@ -40,7 +40,7 @@ export interface Powerups extends IPowerups {
   /** Stop everything `v` has running (or everything at all). */ cancel(v?: Vehicle): void;
   /** Put an item on the road ahead of this car (the ice cream truck's talent). */ drop(v: Vehicle): void;
 }
-interface Pocket { id: ActorId; power: PowerDef; t: number; eager: number }
+interface Pocket { id: ActorId; power: PowerDef; t: number; eager: number; /** When it was refused for want of a victim. */ no?: number }
 
 /** Same helper without the module at hand, for driver code that only has the game. */
 export const wantsToUse = (g: Game, v: Vehicle): boolean => (g.powerups as Partial<Powerups>).wantsToUse?.(v) ?? false;
@@ -91,7 +91,7 @@ class PowerupSystem implements Powerups {
   active(v: Vehicle): { info: PowerupInfo; left: number } | null { let best: Effect | null = null; for (const e of this.effects) if (e.owner === v && e.ownerId === v.id && !e.over && e.left > 0 && (!best || e.t < best.t)) best = e; if (!best) return null; A.info = POWER[best.id]; A.left = best.left; return A; }
   /** Without an id: a random gift, only if the pocket is empty. With an id: replaces what is there. */
   give(v: Vehicle, id?: string): void {
-    if (id !== undefined && !isPower(id)) return; if (id === undefined && this.slot(v)) return; const p = POWER[(id as PowerId) ?? roll(this.g.rng)];
+    if (id !== undefined && !isPower(id)) return; if (id === undefined && this.slot(v)) return; const p = POWER[(id as PowerId) ?? roll(this.g.rng, undefined, (q) => fits(this.g, q))];
     this.pocket.set(v, { id: v.id, power: p, t: this.c.now, eager: 0 }); this.g.events.emit('powerupGet', { v, id: p.id });
   }
   private collect(v: Vehicle, p: Pad): boolean {
@@ -109,10 +109,16 @@ class PowerupSystem implements Powerups {
   use(v: Vehicle): boolean {
     if (v.wrecked || (v.kind === 'rival' && (this.spared || this.early))) return false;
     for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; if (e.owner === v && e.ownerId === v.id && !e.over && e.again?.()) return true; }
-    const p = this.slot(v); if (!p) return false; const id = p.power.id, e = this.make(id, v); if (!e) { this.c.say(v, 'NOBODY AROUND', `${p.power.name} needs a victim`, 'bad'); return false; }
+    const p = this.slot(v); if (!p) return false; let id = p.power.id, e = this.make(id, v);
+    if (!e && this.company(v)) for (const other of ['hotpotato', 'slammer'] as const) if (!e) { id = other; e = this.make(other, v); } // somebody is right there: then the button does something, whatever is in the pocket
+    if (!e) { if (!p.no) p.no = this.c.now; this.c.say(v, 'NOBODY AROUND', `${p.power.name} needs a victim. Swapped in a moment`, 'bad'); return false; } const what = POWER[id];
     for (const x of this.effects) if (x.id === id && x.tied && x.owner === v && !x.over) x.over = 'done';           // a second plow replaces the first
-    this.pocket.delete(v); if (id === 'bigdeal') this.effects.unshift(e); else this.effects.push(e); /* size first: the others read it */ this.g.events.emit('powerupUse', { v, id }); if (v.kind === 'player') { this.g.haptics.pulse(0.7, 60); this.g.ui.callout(p.power.name, p.power.line, 'hot'); } return true;
+    this.pocket.delete(v); if (id === 'bigdeal') this.effects.unshift(e); else this.effects.push(e); /* size first: the others read it */ this.g.events.emit('powerupUse', { v, id }); if (v.kind === 'player') { this.g.haptics.pulse(0.7, 60); this.g.ui.callout(what.name, id === p.power.id ? what.line : `No traffic for ${p.power.name}. This will do`, 'hot'); } return true;
   }
+  /** Is there any other car within sixty metres? */
+  private company(v: Vehicle): boolean { for (const o of this.g.vehicles.list) if (o !== v && !o.wrecked && Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) < 60) return true; return false; }
+  /** What could not be used five seconds ago is changed for something else: nobody is stuck with a thing that needs a victim. */
+  private swap(): void { const v = this.g.vehicles.player, p = this.slot(v); if (!p?.no || this.c.now - p.no < 5) return; const was = p.power, id = roll(this.g.rng, was.id, (q) => q !== 'hotpotato' && q !== 'rushhour' && fits(this.g, q)); this.give(v, id); this.g.events.emit('toast', { text: POWER[id].name, sub: `Swapped for ${was.name}`, tone: 'good' }); }
   private make(id: PowerId, v: Vehicle): Effect | null {
     const c = this.c;
     switch (id) {
@@ -161,7 +167,7 @@ class PowerupSystem implements Powerups {
   fixedUpdate(dt: number): void {
     const { g } = this, c = this.c; c.now += dt; this.tick++; this.giftT -= dt; if (!this.warmed) { this.warmed = true; this.art.warm(); }
     for (const v of this.touched) clean(v); this.touched.clear();
-    if (g.playing && g.input.pressed('powerup')) this.use(g.vehicles.player);
+    if (g.playing && !this.spared && g.input.pressed('powerup')) this.use(g.vehicles.player); if (this.tick % 15 === 0 && g.playing) this.swap();
     if (this.autoRivals && g.playing) { if (this.tick % 15 === 0) this.rivals(); this.dodge(dt); }
     if (this.spared && this.effects.length) { const p = g.vehicles.player; for (const e of this.effects) if (!e.over && e.ownerId !== PLAYER && e.threatens?.(p)) e.over = 'gone'; } // whatever is after the player gives up at the flag
     for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; this.busy = e; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); } this.busy = null;

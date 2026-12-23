@@ -103,9 +103,12 @@ const ALL: RivalKey[] = ['nana', 'dex', 'moose', 'prudence', 'kid', 'accountant'
 /** A race definition as an event the menu and the modes understand. */
 export function asEvent(d: RaceDef, over: Partial<EventDef> = {}): EventDef { const l = d.level; return { id: d.id, mode: 'race', name: d.name, blurb: CARD[d.id] ?? d.blurb, district: d.district === 'city' ? 'glasshouse' : d.district, level: l, rivals: ALL.slice(0, Math.max(1, Math.min(7, d.rivals))), traffic: d.traffic, hour: d.hour, weather: d.weather, later: d.later, jobs: false, race: d.rivals > ALL.length ? { ...d, rivals: ALL.length } : d, ...over }; }
 
+/** Does this race end on the pier or on the open square in front of it? There is no road to follow there. */
+export const onPier = (d: RaceDef): boolean => { const e = d.checkpoints[d.checkpoints.length - 1]; return e.z > 745 && Math.abs(e.x - 60) < 130; };
+
 /** Grids of the districts that stood too close to the first corner. The player starts in the last row and has at least 120 m from there: whoever is on the gas at GO needs a moment to find out where they are. */
 const GRID: Record<string, { x: number; y?: number; z: number; heading: number }> = {
-  'city-2': { x: -106, z: -270, heading: -1.55 }, 'flash-flood': { x: 240, z: -581, heading: 1.78 }, 'candy-lost-property': { x: 389, z: 749, heading: 1.6 }, /* it stood on the wrong half of the boulevard */ 'candy-sugar-rush': { x: 60, y: 4, z: 708, heading: Math.PI }, 'candy-needlework': { x: 60, y: 4, z: 728, heading: 0 }, 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
+  'city-2': { x: -106, z: -270, heading: -1.55 }, 'flash-flood': { x: 240, z: -581, heading: 1.78 }, 'candy-lost-property': { x: 389, z: 749, heading: 1.6 }, /* it stood on the wrong half of the boulevard */ 'candy-needlework': { x: 60, y: 4, z: 728, heading: 0 }, 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
   'lost-property': { x: 24.5, y: 18.7, z: -495.6, heading: -0.365 }, 'glass-errands': { x: 253.6, y: 0, z: 105.3, heading: -0.51 },
 };
 /**
@@ -117,10 +120,17 @@ const STREET: Record<string, Record<string, { name?: string; x: number; y?: numb
   'rw-inventory': { 'The maze': { name: 'Cold storage', x: -700, z: -208 }, 'Midnight Market': { x: -700, z: 50 }, 'Dry dock': { x: -872, z: 348 }, 'Half a ship': { x: -548, z: 396 } },
   'lost-property': { 'The Bowl': null, "Nobody's Business": { name: 'The Croquet Hoop', x: -388, z: -580 } },
 };
+/** Sugar Rush is the second race of most players: along the beach and round the houses, on marked streets all the way. The square in front of the pier and the deck behind it have none. */
+const COURSE: Record<string, Pick<RaceDef, 'start' | 'checkpoints' | 'blurb'>> = {
+  'candy-sugar-rush': {
+    blurb: 'Along the beach, round the houses, round again.', start: { x: -90, y: 4, z: 760.5, heading: E },
+    checkpoints: [{ x: 174, z: 759, name: 'Dodge This' }, { x: 288, z: 664, name: 'Laundry Corner' }, { x: 170, z: 548, name: 'Marzipan Lane' }, { x: -72, z: 562, name: 'Nougat Row' }, { x: -90, z: 759, name: 'Flamingone' }],
+  },
+};
 /** Harder than their district thinks: a race that is nothing but alleys, and one along the edge of the canyon. */
 const LEVEL: Record<string, number> = { 'candy-needlework': 5, /* cliffs, a quarry and a kilometre back after one missed corner */ 'lost-property': 4 };
 function streets(d: RaceDef): RaceDef {
-  const M = STREET[d.id], level = LEVEL[d.id] ?? d.level; if (!M) return level === d.level ? d : { ...d, level };
+  if (COURSE[d.id]) d = { ...d, ...COURSE[d.id] }; const M = STREET[d.id], level = LEVEL[d.id] ?? d.level; if (!M) return level === d.level ? d : { ...d, level };
   return { ...d, level, checkpoints: d.checkpoints.flatMap((c) => { const to = M[c.name ?? '']; return to === undefined ? [c] : to ? [{ name: c.name, ...to }] : []; }) };
 }
 function grid(d: RaceDef): RaceDef { // a lap ends where its grid is

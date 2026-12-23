@@ -8,7 +8,7 @@ import { Route, roadPoint } from './road';
 type Act = 'jump' | 'billboard' | 'drift' | 'near';
 /** SHOWTIME: a stunt marked by a beam of light. The cameras are on, for once on purpose. */
 export class Showtime extends Job {
-  readonly id = 'showtime'; readonly title = 'Showtime'; override readonly race = true;
+  readonly id = 'showtime'; readonly title = 'Showtime'; protected override readonly farewell = 'The cameras cut to the weather.'; override readonly race = true;
   private act: Act = 'near'; private last: Act | '' = ''; private r = new Route(); private T = roadPoint(); private spot: V3 = { x: 0, y: 0, z: 0 }; private item: Collectible | null = null; private done = false; /** Metres to the light at the start. */ private from = 0; private sum = 0; private seconds = 0; private inside = false; private passed = false; private fly = 0;
 
   plan(force: boolean): boolean {
@@ -37,7 +37,7 @@ export class Showtime extends Job {
     if (this.act === 'drift') { this.inside = d < 48; if (this.inside && me.drifting && !me.wrecked) this.sum += dt; V.progress = Math.min(V.goal, this.sum); if (this.sum >= V.goal) this.done = true; if (this.done && (!me.drifting || !this.inside)) return this.applause(clamp(0.8 + this.sum / V.goal / 3, 1, 2)); }
     else if (this.act === 'near') { V.progress = Math.min(V.goal, this.sum); if (this.sum >= V.goal) return this.applause(1 + V.timeLeft / 40); if (d < 13) this.passed = true; if (this.passed && this.t > 4) return this.late(); }
     else if (this.done) return this.applause(1 + this.fly * 0.25);
-    V.hint = this.line(); return this.leaving(this.spot, Math.max(300, this.act === 'near' ? 480 : 0), dt) ? this.quiet('The cameras cut to the weather.') : null;
+    V.hint = this.line(); return null;
   }
   private applause(q: number): Finish {
     const g = this.g; g.fx?.burst('confetti', this.me.pos, { power: 1.4 }); g.audio?.play('crowd', { vol: 0.8 }); const sub = { jump: 'Air traffic control would like a word.', billboard: 'Critics call it "a breakthrough".', drift: 'The tyres are now a rumour.', near: 'The pods have filed a group complaint.' }[this.act];

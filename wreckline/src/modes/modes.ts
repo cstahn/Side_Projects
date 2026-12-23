@@ -10,7 +10,7 @@
  */
 import type { Game, Goal, IModes, ModeView, RunResult, Standing } from '../core/contracts';
 import type { ModeId, V3, Vehicle } from '../core/types';
-import { applyRun, rewardFor } from '../tasks/economy';
+import { applyRun, CARS, rewardFor } from '../tasks/economy';
 import { clamp, lerp } from '../core/math';
 import { eventById, FREE, pickEvent, RUSH, type EventDef } from './events';
 import { crashEvent } from './crash/event';
@@ -24,7 +24,7 @@ import { Roam, type Offer } from './roam';
 import { Columns } from './columns';
 import { Challenge, type StartLine } from './challenge';
 import { Burnout, LAUNCH, type Start } from './nitro';
-import { racesOf } from './races';
+import { onPier, racesOf } from './races';
 import { Light } from './light';
 import { has, HOT } from '../vehicle/talents';
 
@@ -63,6 +63,20 @@ export class Modes implements IModes {
   // ------------------------------------------------------------------ one free roam, however often it is interrupted
   /** The free roam that was left for a crash, a race or the menu: its points, and where the player was. */ private session: { score: number; pos: V3; heading: number; broken: number[] } | null = null; private carried = 0; private returning = false; private broken: number[] = [];
   /** A free roam is waiting and driveOn() gives it back. */ get roamWaiting(): boolean { return !!this.session && !(this.live && this.event.id === FREE); }
+  /** What the free roam that is going on has brought so far, over all its parts. `scrap` and `fame` are marks: what the save held when this part began. */
+  private drive = { best: 0, wrecks: 0, smashes: 0, scrap: 0, fame: 0, found: 0, scrap0: 0, fame0: 0, found0: 0, level0: 1, owned: [] as string[], news: [] as string[] };
+  private part(fresh: boolean): void { const D = this.drive, d = this.g.save.d; if (fresh) { D.best = D.wrecks = D.smashes = D.scrap = D.fame = D.found = 0; D.news.length = 0; D.level0 = d.level; } D.owned = d.owned.slice(); D.scrap0 = d.scrap; D.fame0 = d.notoriety; D.found0 = d.found.length; }
+  /** One part of the drive is over: book what it brought. */
+  private count_(r: RunResult): void {
+    const D = this.drive, d = this.g.save.d, T = this.tally, G = this.g.tasks as unknown as { garage?: { take(): string[] } }, tell = (t: string): void => { if (!D.news.includes(t)) D.news.push(t); };
+    D.best = Math.max(D.best, T.bestChain); D.wrecks += T.wrecks; D.smashes += T.smashes; D.scrap += d.scrap - D.scrap0; D.fame += d.notoriety - D.fame0; D.found += d.found.length - D.found0; for (const t of r.unlocked) tell(t); for (const t of G.garage?.take() ?? []) tell(t); for (const id of d.owned) if (!D.owned.includes(id)) tell(`NEW CAR: ${CARS.find((c) => c.id === id)?.name ?? id.toUpperCase()}`); this.part(false);
+  }
+  /** QUIT in free roam. Closes it like leave(), and hands over what the whole drive has brought. Null = nothing worth showing. The session stays: driveOn() goes on with it. */
+  leaveRoam(): RunResult | null {
+    if (!this.live || this.event.id !== FREE) return null; const d = this.g.save.d; this.leave(); const D = this.drive, r = this.blank(); this.view.phase = 'results';
+    Object.assign(r, { title: 'Splinter Bay', score: this.session?.score ?? 0, bestChain: D.best, wrecks: D.wrecks, smashes: D.smashes, scrap: Math.max(0, D.scrap), notoriety: Math.max(0, D.fame), unlocked: [...(d.level > D.level0 && !D.news.some((t) => /^LEVEL /.test(t)) ? [`LEVEL ${d.level}`] : []), ...D.news], found: D.found, level: d.level, left: true, records: [], headline: D.wrecks ? `${D.wrecks} ${D.wrecks > 1 ? 'CARS' : 'CAR'} FEWER IN TOWN` : 'A QUIET DRIVE' });
+    if (r.score < 1 && !r.wrecks && !r.smashes && !r.scrap && !r.found && !r.unlocked.length) return null; return (this.result = r);
+  }
   /** The next free roam is a new one. For tools and tests. */ forget(): void { this.session = null; this.carried = 0; this.goal_ = null; if (this.live && this.event.id === FREE) this.live = false; }
   private goal_: Goal | null = null;
   /** Where the player chose to go. Nothing clears it but arriving, choosing again, or setGoal(null). */ get goal(): Goal | null { return this.goal_; }
@@ -70,7 +84,7 @@ export class Modes implements IModes {
   /** Something can be started right here with 'flash' or 'confirm'. */ get offer(): Offer | null { return this.live && this.event.id === FREE ? this.roam.offer : null; }
   /** Called when a free roam begins. Coming back from an event it goes on where it stopped, and what was broken stays broken; from the menu it is a new one. */
   takeSession(): { pos: V3; heading: number } | null {
-    const s = this.returning ? this.session : null; this.returning = false; this.session = null; if (s) (this.g.props as unknown as { clear?: (l: readonly number[]) => void }).clear?.(s.broken); else this.goal_ = null; this.carried = s?.score ?? 0; (this.g.score as unknown as { carry?: (n: number) => void }).carry?.(this.carried); this.broken = s?.broken ?? []; return s;
+    const s = this.returning ? this.session : null; this.returning = false; this.session = null; if (s) (this.g.props as unknown as { clear?: (l: readonly number[]) => void }).clear?.(s.broken); else this.goal_ = null; this.carried = s?.score ?? 0; this.part(!s); (this.g.score as unknown as { carry?: (n: number) => void }).carry?.(this.carried); this.broken = s?.broken ?? []; return s;
   }
   readonly roam: Roam;
   readonly raceRules: Race;
@@ -95,26 +109,33 @@ export class Modes implements IModes {
     if (!again || this.fromRoam) this.born = this.fromRoam; this.fromRoam = false; if (rules.grid) { this.launched = false; this.rate = again ? QUICK : 1; const quick = again || !!e.here; this.t = quick ? 0 : INTRO; v.phase = quick ? 'countdown' : 'intro'; v.countdown = COUNT; if (this.g.save.d.stats.runs < 12) v.startHint = 'HOLD DRIFT, LET GO ON GO'; /* on the bar of the rev counter */ } else v.phase = 'play';
   }
   /** startRun() resets every system just before start(). A run that was still going is closed here, while its score can still be read. */
-  reset(): void { if (!this.live) return; this.fromRoam = this.event.id === FREE && this.g.playing; /* a running free roam, whatever screen the button was on; not one that was quit to the menu */ this.leave(); }
+  reset(): void { if (!this.live) return; this.fromRoam = this.event.id === FREE && this.g.playing; /* a running free roam, whatever screen the button was on; not one that was quit to the menu */ this.leave(true); }
   /** Leaves the run without results (menu, or a restart half way). What was earned by breaking things is still paid. */
   stop(): void { if (this.live) this.leave(); this.view.phase = 'results'; }
-  private leave(): void {
+  /** `later`: another run begins at once, so what is unlocked now is told with its results, not in the middle of it. */
+  private leave(later = false): void {
     if (!this.returning) this.here();
     const g = this.g, T = this.tally, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { this.light.leave(); g.score.bank(true); this.session = { score: g.score.total, ...this.roam.where(), broken: this.broken }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
     if (this.shotOn) { this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
-    const duel = !!this.event.duel; if (sec > (duel ? 10 : 25) && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes + T.wrecks > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
-      const r = this.blank(); r.score = Math.max(0, r.score - had); r.scrap = Math.max(duel ? 25 : 1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
-      applyRun(g.save, r, { eventId: this.event.mode === 'roam' ? this.event.id : undefined, seconds: sec });
+    const r = this.blank(), duel = !!this.event.duel; if (sec > (duel ? 10 : 25) && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes + T.wrecks > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
+      r.score = Math.max(0, r.score - had); r.scrap = Math.max(duel ? 25 : 1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
+      applyRun(g.save, r, { eventId: this.event.mode === 'roam' ? this.event.id : undefined, seconds: sec, later });
     }
+    if (roam) this.count_(r);
   }
   private blank(): RunResult { const T = this.tally; return { mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }
   /** Every race on this map, easiest first: ours, those of the districts, and city races from the course maker. EventDef.race holds the checkpoints. */
   get races(): readonly EventDef[] { return racesOf(this.g.world).all; }
-  /** For NEXT RACE on the results: among the open ones not won yet and hardly harder than the easiest of them, something different from the race just driven: another part of the city first, then another kind, then another light. A newcomer's second race is by day and not downtown. */
+  /**
+   * For NEXT RACE on the results: among the open ones not won yet and hardly harder than the easiest of them, something different from the race just driven:
+   * another part of the city first, then another kind, then another light. A newcomer's second race is a circuit or a sprint, by day, on wide roads and not
+   * downtown. Races in any order come after three finished ones, and nobody has to find the end of the pier in their first five.
+   */
   get nextRace(): string | undefined {
-    if (this.event.mode !== 'race') return undefined; const L = this.races, d = this.g.save.d, W = this.g.world, open = L.filter((e) => e.id !== this.event.id && d.level >= e.level), fresh = open.filter((e) => (d.events[e.id]?.stars ?? 0) < 3); if (!open.length) return undefined;
-    const pool = fresh.length ? fresh.filter((e) => e.level <= fresh[0].level + 2) : open, now = this.event.race, part = (e: EventDef): string => (e.race ? W.districtAt(e.race.start.x, e.race.start.z) : e.district), day = (e: EventDef): boolean => e.hour > 6.5 && e.hour < 19, driven = L.filter((e) => d.events[e.id]).length; let best = pool[0], bs = -1;
-    for (const e of pool) { const second = driven <= 1 ? (day(e) ? 3 : 0) + (part(e) !== 'glasshouse' ? 6 : 0) : 0, s = second + (part(e) !== part(this.event) ? 4 : 0) + (e.race?.type !== now?.type ? 2 : 0) + (day(e) !== day(this.event) ? 1 : 0); if (s > bs) { bs = s; best = e; } } return best.id; // the list is in ladder order, so the easiest one wins a tie
+    if (this.event.mode !== 'race') return undefined; const L = this.races, d = this.g.save.d, W = this.g.world, done = L.filter((e) => d.events[e.id]?.place).length;
+    const suits = (e: EventDef): boolean => !(done < 3 && e.race?.type === 'scramble') && !(done < 5 && e.race && onPier(e.race)), all = L.filter((e) => e.id !== this.event.id && d.level >= e.level), open = all.some(suits) ? all.filter(suits) : all, fresh = open.filter((e) => (d.events[e.id]?.stars ?? 0) < 3); if (!open.length) return undefined;
+    const pool = fresh.length ? fresh.filter((e) => e.level <= fresh[0].level + 2) : open, now = this.event.race, part = (e: EventDef): string => (e.race ? W.districtAt(e.race.start.x, e.race.start.z) : e.district), day = (e: EventDef): boolean => e.hour > 6.5 && e.hour < 19; let best = pool[0], bs = -1;
+    for (const e of pool) { const second = done <= 1 ? (day(e) ? 3 : 0) + (part(e) !== 'glasshouse' ? 6 : 0) : 0, s = second + (part(e) !== part(this.event) ? 4 : 0) + (e.race?.type !== now?.type ? 2 : 0) + (day(e) !== day(this.event) ? 1 : 0); if (s > bs) { bs = s; best = e; } } return best.id; // the list is in ladder order, so the easiest one wins a tie
   }
   /** Start lines for the map in free roam. */ get starts(): readonly StartLine[] { return this.challenge.starts; }
   private raceEvent(id?: string): EventDef { const R = racesOf(this.g.world), d = this.challenge.event(id) ?? (id?.startsWith('duel-') ? this.challenge.event(this.challenge.arrange(id.slice(5) as never) ?? undefined) : undefined); return d ?? R.byId.get(id ?? '') ?? R.all[0]; }
@@ -138,6 +159,7 @@ export class Modes implements IModes {
   place(v: Vehicle, s: { pos: V3; heading: number }, speed: number): void { this.g.vehicles.place(v, s.pos, s.heading, speed, true); }
   get spot(): Spot { return this.cur.spot(); }
   get wreckShow(): number { return this.cur.wreckShow === Infinity ? Infinity : this.live && this.view.phase === 'play' ? this.cur.wreckShow : this.view.phase === 'outro' ? 1.4 : Infinity; }
+  private skip = false;
   /** The run is decided. Slow motion, camera, honours; results follow by themselves. */
   flag(): void {
     const g = this.g, v = this.view; if (v.phase !== 'play') return; v.phase = 'outro'; this.outT = 0; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = v.lost = false; this.columns.hide(); g.tasks.cancel(); g.tasks.enabled = false; g.ui.hint(null);
@@ -151,7 +173,7 @@ export class Modes implements IModes {
     if (g.input.pressed('flash') || g.input.pressed('horn')) this.honk(); if (this.opening) { const o = this.opening; this.opening = null; this.say(o.cue, o.tone); }
     if (v.phase === 'intro') { this.pin(dt, 0); if ((this.t -= dt) <= 0 || g.input.pressed('confirm') || g.input.pressed('bank') || this.pressed()) this.lights(); return; }
     if (v.phase === 'countdown') { this.count(dt); return; }
-    if (v.phase === 'outro') { if (this.honour.mode !== 'off') this.honour.step(dt); this.cur.step(dt); return; }
+    if (v.phase === 'outro') { if (v.mode === 'roam') { this.skip ||= g.input.pressed('confirm') || g.input.pressed('bank'); (g.input as unknown as { flush?(): void }).flush?.(); } /* time is up: no button does anything any more, but one press still closes the picture */ if (this.honour.mode !== 'off') this.honour.step(dt); this.cur.step(dt); return; }
     if (v.phase !== 'play') return;
     v.timeUsed += dt; if (this.heldN) this.pin(dt, v.timeUsed); if (this.revving) this.rev(dt);
     const L = this.event.later; if (L && !this.turned && v.timeUsed > L.at) { this.turned = true; g.sky.setWeather(L.weather, 14); this.say('weather', 'cool', 2); }
@@ -161,7 +183,7 @@ export class Modes implements IModes {
   clock(dt: number): boolean {
     const v = this.view, g = this.g; if (v.timeLeft === null) return false; const was = v.timeLeft; v.timeLeft = Math.max(0, was - dt);
     if (was > 10 && v.timeLeft <= 10) this.say('tenSeconds', 'hot'); if (v.timeLeft <= 5 && v.timeLeft > 0 && Math.ceil(was) !== Math.ceil(v.timeLeft)) g.audio.play('countdown');
-    return was > 0 && v.timeLeft <= 0;
+    const up = was > 0 && v.timeLeft <= 0; if (up && v.mode === 'roam') g.score.bank(true); /* Midnight Rush: what is open is banked at 0:00, and that is the score */ return up;
   }
 
   // ------------------------------------------------------------------ the start
@@ -219,7 +241,7 @@ export class Modes implements IModes {
     if (v.phase === 'intro') this.shot(1 - this.t / INTRO); this.cur.frame?.(realDt, alpha, dt); this.columns.update(realDt);
     if (v.phase !== 'outro') return; const was = this.outT; this.outT += realDt;
     if (was < 0.12 && this.outT >= 0.12 && !g.vehicles.player.wrecked) { g.camera.mode = 'orbit'; g.camera.look = { yaw: Math.atan2(g.gfx.camera.position.x - g.vehicles.player.pos.x, g.gfx.camera.position.z - g.vehicles.player.pos.z), pitch: 0.14, dist: 6.6 }; }
-    const skip = this.outT > 0.9 && (g.input.pressed('confirm') || g.input.pressed('bank')); if (this.outT > this.cur.outro || skip) this.finish();
+    const skip = this.outT > 0.9 && (this.skip || g.input.pressed('confirm') || g.input.pressed('bank')); if (this.outT <= 0.9) this.skip = false; if (this.outT > this.cur.outro || skip) this.finish();
   }
   /** Results are up, or the player went back to the menu. */
   private afterwards(realDt: number): void {

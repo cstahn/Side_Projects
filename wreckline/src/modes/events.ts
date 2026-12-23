@@ -56,7 +56,7 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.', place: 'pileup_fuel', traffic: 1.1, hour: 5, weather: 'cloudy', heavies: 0.4, goals: [140000, 380000, 850000] },
 
   // ---------------------------------------------------------------- Candy Coast, the boardwalk
-  { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 4, blurb: 'Boardwalk sprint. Mind the ferris wheel.', traffic: 0.6, hour: 21.5, weather: 'clear', rivals: ALL, jobs: true },
+  { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 1, blurb: 'Along the beach, round the houses, round again.', traffic: 0.6, hour: 13.5, weather: 'clear', rivals: ALL, jobs: true },
   { id: 'pile-pier', mode: 'pileup', name: 'Boardwalk Tax', district: 'candy', level: 10, blurb: 'Stalls count as damages.', place: 'pileup_candy', traffic: 0.9, hour: 22, weather: 'clear', heavies: 0.15, goals: [80000, 220000, 500000] },
   { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'redrock', level: 15, blurb: 'The Bowl, wet, with lightning. Most points wins.', place: 'arena', traffic: 0, hour: 1, weather: 'storm', time: 180, rivals: ALL, goals: [1500, 5000, 10000] },
   { id: 'race-candy2', mode: 'race', name: 'Pier Pressure', district: 'candy', level: 18, blurb: 'Fast, narrow, wooden.', traffic: 0.7, hour: 20.5, weather: 'cloudy', later: { at: 60, weather: 'storm' }, rivals: ALL, jobs: true },

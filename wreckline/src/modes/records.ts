@@ -69,6 +69,7 @@ export class RoadRecords {
     d[r.info.id] = { ...d[r.info.id], damage: value }; this.g.save.touch(); if (value > house && value > old * 1.02) this.tell(r, 'damage', value, old || Math.round(house));
   }
   private tell(r: Road, kind: 'time' | 'damage', value: number, old: number): void {
+    if ((this.g.tasks as unknown as { bossRoad?: string } | undefined)?.bossRoad === r.info.id) return; // a Road Boss job on this road tells its own number
     const line = `${r.info.name} ${kind}`; if (!this.won.includes(line)) this.won.push(line); this.g.events.emit('record', { road: r.info.name, kind, value, old });
   }
 }

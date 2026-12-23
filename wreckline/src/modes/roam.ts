@@ -14,7 +14,8 @@ import { facing } from '../rivals/open';
 import { CrashMarks } from './crash/marks';
 import { FREE, type EventDef } from './events';
 import { Lead, onRoads } from './lead';
-import { ontoWay } from './streets';
+import { Steady } from './steady';
+import { ontoWay, past } from './streets';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
 
@@ -34,7 +35,7 @@ export class Roam implements Rules {
   /** Orange columns of the crash sites. */ readonly marks: CrashMarks;
   /** What a press of the lights starts right now. */ offer: Offer | null = null; private offT = 0; private press = false; private age = 0; private last_: Offer | null = null; private lastT = 9;
   private turn = 0; private lead = new Lead(); private shown = ''; /** Where the car stood on its wheels, four times a second, newest last. */ private trail: Mark[] = Array.from({ length: NOTES }, () => ({ x: 0, y: 0, z: 0, h: 0 })); private kept = 0; private noteT = 0; private fell = false; private extra = -1;
-  constructor(private m: Modes) { this.marks = new CrashMarks(m.g); m.g.events.on('playerReset', () => { if (!m.live || m.view.mode !== 'roam' || m.view.phase !== 'play' || !this.shown) return; this.lead.clear(true); this.guide(0); }); m.g.events.on('wreck', (e) => { if (e.victim.kind === 'player') this.fell = e.cause === 'fall'; }); }
+  constructor(private m: Modes) { this.marks = new CrashMarks(m.g); m.g.events.on('playerReset', () => { if (!m.live || m.view.mode !== 'roam' || m.view.phase !== 'play' || !this.shown) return; this.lead.clear(true); this.steady.clear(); this.guide(0); }); m.g.events.on('wreck', (e) => { if (e.victim.kind === 'player') this.fell = e.cause === 'fall'; }); }
 
   begin(e: EventDef, again: boolean): void {
     const g = this.m.g, p = g.vehicles.player, view = this.m.view; this.e = e; this.star = 0; this.minute = false; const free = e.id === FREE;
@@ -66,16 +67,17 @@ export class Roam implements Rules {
   // ---------------------------------------------------------------- the way: a rival, a job, or the player's own goal
   /** The goal is new or gone: look for the way in the next step. */
   aimAt(): void { this.blank(); }
-  private blank(): void { const v = this.m.view; if (!this.shown) return; this.shown = ''; this.lead.clear(); v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = false; }
+  private steady = new Steady();
+  private blank(): void { const v = this.m.view; if (!this.shown) return; this.shown = ''; this.lead.clear(); this.steady.clear(); v.compass = false; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = false; }
   private guide(dt: number): void {
     const m = this.m, g = m.g, view = m.view, C = m.challenge, me = g.vehicles.player, job = g.tasks.current; let to: V3 | undefined, key: string, name: string | undefined;
     if (this.roaming && C.state !== 'none') { this.blank(); if (C.state === 'follow' && C.who) { this.shown = 'lead'; view.next = C.who.vehicle.pos; view.nextName = C.who.name; view.left = Math.hypot(view.next.x - me.pos.x, view.next.z - me.pos.z); } return; }
-    const G = this.roaming ? m.goal : null; if (G) { // a place the player chose keeps the arrow: a job then has its own marker and its own text
+    const G = this.roaming && !job?.target ? m.goal : null; if (G) { // a job that was taken comes first: it has a clock. The place the player chose is back on the sign when the job is over
       to = G.pos; key = G.kind + G.id; if (G.kind === 'rival') { const r = g.rivals.list.find((q) => String(q.id) === G.id || (q as { key?: string }).key === G.id); if (r) Object.assign(G.pos, r.vehicle.pos); }
       if (Math.hypot(G.pos.x - me.pos.x, G.pos.z - me.pos.z) < THERE && !me.wrecked && this.age > 1) { this.blank(); m.setGoal(null); m.say('arrived', 'good', 0, G.name); g.audio.play('collect', { vol: 0.8 }); g.haptics.pulse(0.5, 40); return; }
     } else if (job) { to = job.target; key = 'job' + job.id; name = job.title; } else { this.blank(); return; }
     if (key !== this.shown) { this.blank(); this.shown = key; } view.nextName = name; if (!to) { this.lead.clear(); view.next = view.route = view.aim = view.left = undefined; view.turn = view.turn2 = view.then = null; view.around = false; return; }
-    const L = this.lead; L.step(g, navOf(g.world as never), me, to, dt); view.next = to; view.aim = L.aim; view.left = L.left; view.route = L.route; view.turn = L.sign.turn; view.turn2 = L.sign.turn2; view.around = L.sign.around; view.then = me.wrecked ? null : L.then;
+    const L = this.lead; L.step(g, navOf(g.world as never), me, to, dt); view.next = to; view.aim = L.aim; view.left = L.left; view.route = L.route; view.turn = L.sign.turn; view.turn2 = L.sign.turn2; view.around = L.sign.around; view.then = me.wrecked ? null : L.then; this.steady.step(me, view, to, L.left, L.wild, dt);
   }
 
   /** Starting a run inside a physics step would pull the floor away under the others: do it between frames. */
@@ -106,7 +108,7 @@ export class Roam implements Rules {
   spot(): Spot {
     const g = this.m.g, v = g.vehicles.player, o = this.spot_, k = this.kept, a = k ? this.trail[Math.max(NOTES - k, NOTES - (v.wrecked ? (this.fell ? 11 : BACK) : 1))] : null; o.speed = v.wrecked ? 20 : 18; const p = a ?? v.pos, h = a ? a.h : this.last.heading, nav = navOf(g.world as never), wet = v.wrecked && this.fell; this.fell = false;
     const to = !this.roaming ? null : v.wrecked ? this.m.goal?.pos : this.m.goal?.pos ?? g.tasks.current?.target; if (to && nav && ontoWay(g, nav, v, onRoads(nav, to), o, { x: p.x, y: p.y, z: p.z })) { this.kept = 0; return o; } // with somewhere to go, after a wreck, the sea or a RESET by hand: on the road that leads there, facing the way the arrow shows
-    const s = nav?.snap(p, h, wet || !v.wrecked ? 120 : 14, wet || !v.wrecked); if (nav && s) { const e = nav.edges[s.edge], q = nav.pointAt(e, s.s, o.pos); if (Math.abs(q.y - p.y) < 3.5) { const r = nav.headingAt(e, s.s), at = Math.min(Math.max(0, e.half - 2.6), 3.2); q.x += Math.cos(r) * at; q.z -= Math.sin(r) * at; const y = g.world.groundY(q.x, q.z); if (Number.isFinite(y) && Math.abs(y - q.y) < 3) q.y = y + 0.05; o.heading = r; this.kept = 0; return o; } }
+    const s = nav?.snap(p, h, wet || !v.wrecked ? 120 : 14, wet || !v.wrecked); if (nav && s) { const T = past(nav, s.edge, s.s); if (T) Object.assign(s, T); const e = nav.edges[s.edge], q = nav.pointAt(e, s.s, o.pos); if (Math.abs(q.y - p.y) < 3.5) { const r = nav.headingAt(e, s.s), at = Math.min(Math.max(0, e.half - 2.6), 3.2); q.x += Math.cos(r) * at; q.z -= Math.sin(r) * at; const y = g.world.groundY(q.x, q.z); if (Number.isFinite(y) && Math.abs(y - q.y) < 3) q.y = y + 0.05; o.heading = r; this.kept = 0; return o; } }
     if (a && v.wrecked && !wet) { o.pos.x = a.x; o.pos.y = a.y; o.pos.z = a.z; o.heading = a.h; this.kept = 0; return o; } const r = g.world.resetPoint(p, h); Object.assign(o.pos, r.pos); o.heading = r.heading; return o;
   }
   flag(): void { this.m.honour.donut(); }

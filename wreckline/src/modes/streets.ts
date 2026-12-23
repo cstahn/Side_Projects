@@ -22,8 +22,10 @@ export function ontoWay(g: Game, nav: Nav, v: Vehicle, goal: Goal, out: Spot, /*
     const on = after && nav.find({ edge: r.edges[r.edges.length - 1], s: r.s1, side: 0, dist: 0 }, after, TASTE, Infinity), h = nav.headingAt(nav.edges[s.edge], s.s), face = (-Math.sin(h) * gx - Math.cos(h) * gz) / gl, c = r.time + (on ? on.time : 0) + s.dist * 0.12 + back * 0.4 + (face < 0.15 ? 2.5 + 5 * Math.max(0, -face) : 0); if (c < bc) { bc = c; best = s; }
   }
   if (!best) return false; let e = nav.edges[best.edge]; let where = Math.min(Math.max(best.s, 4), Math.max(4, e.len - 5));
-  // the way turns off at the end of this road: then well before that corner, nobody is carried round it
+  // The way turns off at the end of this road, and the car is close to that corner: then just behind it, in the new street. Whoever has lost a wreck or a
+  // reset there is not sent at the same wall again. Only when the goal itself is in the corner it is well before it.
   const r = nav.find(best, goal, TASTE, Infinity), n = r && r.edges.length > 1 ? nav.edges[r.edges[1]] : null; if (n && Math.abs(wrapPi(n.h0 - e.h1)) > 0.6) {
+    const m = nav.nodes[n.a].trim + 9, last = r!.edges.length === 2 ? r!.s1 - 12 : n.len - 5; if (!least && !n.cut && e.len - where < nav.nodes[e.b].trim + 48 && m < last) { const h = nav.headingAt(n, m); nav.pointAt(n, m, P); settle(g, v, P, h, n.half, out); return true; }
     let end = e.len - nav.nodes[e.b].trim - BEFORE; for (let k = 0; k < 3 && end < 4; k++) { const a: number = e.a, h0 = e.h0, id = e.back, p = nav.edges.find((q) => q.b === a && !q.cut && q.id !== id && nav.open(q.id) && Math.abs(wrapPi(q.h1 - h0)) < 0.4); if (!p) break; e = p; end += p.len; where = Math.min(end, p.len - 5); } // a short piece between two junctions: further back on the road that leads into it
     where = Math.max(4, Math.min(where, end)); }
   const h = nav.headingAt(e, where); nav.pointAt(e, where, P); settle(g, v, P, h, e.half, out); return true;
@@ -47,6 +49,11 @@ export function backUp(nav: Nav, p: V3, h: number, metres: number, out: { pos: V
   const s = nav.snap(p, h, 14, true); if (!s) return false; let e = nav.edges[s.edge], at = s.s - metres; if (e.cut) return false;
   for (let k = 0; k < 5 && at < 3; k++) { const a: number = e.a, h0 = e.h0, id = e.back, q = nav.edges.find((x) => x.b === a && !x.cut && x.id !== id && nav.open(x.id) && Math.abs(wrapPi(x.h1 - h0)) < 0.45); if (!q) break; e = q; at += q.len; }
   at = Math.min(e.len - 2, Math.max(3, at)); nav.pointAt(e, at, out.pos); out.h = nav.headingAt(e, at); out.half = e.half; return true;
+}
+/** A road that ends in a T a few metres on is no place to start again: round the corner then, into the longer arm. Null = straight on is fine. */
+export function past(nav: Nav, edge: number, s: number): { edge: number; s: number } | null {
+  const e = nav.edges[edge]; if (e.len - s > nav.nodes[e.b].trim + 50) return null; const L = nav.edges.filter((q) => q.a === e.b && q.id !== e.back && !q.cut && nav.open(q.id)); if (!L.length || L.some((q) => Math.abs(wrapPi(q.h0 - e.h1)) < 0.5)) return null;
+  const n = L.reduce((a, b) => (b.len > a.len ? b : a)), m = nav.nodes[n.a].trim + 9; return m < n.len - 6 ? { edge: n.id, s: m } : null;
 }
 /** Metres before a corner at which a car is put back. */
 export const BEFORE = 30;

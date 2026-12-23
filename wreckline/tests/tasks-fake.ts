@@ -6,6 +6,8 @@ import { Rng } from '../src/core/rng';
 import { createSave } from '../src/core/save';
 import { buildLaneGraph } from '../src/world/lanes';
 import { car, drive } from './score-fake';
+/** A player who has driven before: the first two runs have rules of their own. */
+const seasoned = (s: ReturnType<typeof createSave>): ReturnType<typeof createSave> => { s.d.stats.runs = 9; return s; };
 
 export const DT = 1 / 60;
 export function fakeGame(seed = 3) {
@@ -15,7 +17,7 @@ export function fakeGame(seed = 3) {
   const graph = buildLaneGraph({ nodes, roads }), me = car(1, 'player', 'rivet', 4, GAP * 2), list = [me], said: { text: string; sub?: string }[] = [], toasts: EventMap['toast'][] = [], actions: { kind: string; label: string; points: number }[] = [], view: any = { mode: 'roam', phase: 'play', timeLeft: null };
   me.pos.x = 4 + 220; me.pos.z = 440; drive(me, 25); let id = 100;
   const g: any = {
-    events, rng: new Rng(seed), time: { now: 0, real: 0, scale: 1, frame: 0 }, settings: { v: { flashes: true } }, save: createSave(null), playing: true, modes: { view }, setpieces: { list: [], armed: null }, rivals: { list: [] }, assets: { has: () => false },
+    events, rng: new Rng(seed), time: { now: 0, real: 0, scale: 1, frame: 0 }, settings: { v: { flashes: true } }, save: seasoned(createSave(null)), playing: true, modes: { view }, setpieces: { list: [], armed: null }, rivals: { list: [] }, assets: { has: () => false },
     fx: { burst() {}, shake() {}, slowmo() {}, impactFrame() {} }, audio: { play() {} }, haptics: { pulse() {} }, props: { debris() {}, smashInRadius: () => 0 }, traffic: { count: 20 },
     ui: { callout: (text: string, sub?: string) => said.push({ text, sub }), tag() {} }, physics: { ray: () => null, explode() {}, world: {} },
     world: { lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, groundY: () => 0, districtAt: (x: number) => (x < 400 ? 'glasshouse' : 'candy'), nearestLane: (p: V3, m?: number) => graph.nearestLane(p, m), laneAt: (l: any, s: number, o: any) => graph.laneAt(l, s, o) },

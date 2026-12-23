@@ -8,7 +8,7 @@ const LIT = /lamp|light|neon|vending|phonebox|kiosk|shelter|shop_window/i;
 interface Lamp { x: number; y: number; z: number; prop?: number; off?: boolean }
 /** LIGHTS OUT: the city is condemned, the electricity bill is not. Knock out the street, lamp by lamp, until the whole grid gives up. */
 export class LightsOut extends Job {
-  readonly id = 'lightsout'; readonly title = 'Lights Out'; override readonly race = true;
+  readonly id = 'lightsout'; readonly title = 'Lights Out'; protected override readonly farewell = 'The grid breathes again.'; override readonly race = true;
   private r = new Route(); private n = 0; private look = 0; private marks: V3[] = [0, 1, 2].map(() => ({ x: 0, y: 0, z: 0 })); private shown = 0; private at: V3 = { x: 0, y: 0, z: 0 };
   private get lamps(): readonly Lamp[] { return ((this.g.gfx as any)?.lamps ?? []) as Lamp[]; }
 
@@ -19,18 +19,23 @@ export class LightsOut extends Job {
     return have >= need + 4 || force;
   }
   /** Downtown the shop windows count too, and there are a lot of them. */ private need(s: number): number { const p = this.me?.pos; return 5 + Math.round(4 * s) + (p && this.g.world?.districtAt?.(p.x, p.z) === 'glasshouse' ? 4 : 0); }
-  begin(): void { this.n = this.look = this.shown = 0; this.view.goal = this.need(this.skill); this.view.timeLeft = 30; this.view.hint = 'Nobody lives here. Who pays for all this light?'; }
+  begin(): void { this.n = this.look = this.shown = 0; this.aimed = null; this.view.goal = this.need(this.skill); this.view.timeLeft = 30; this.view.hint = this.want(); this.mark(); }
+  private want(): string { const left = Math.max(1, this.view.goal - this.n); return this.n ? `${left} to go. The grid is sweating.` : `Knock out ${left} street lamps.`; }
   step(dt: number): Finish | null {
     this.view.progress = Math.min(this.n, this.view.goal); if (this.n >= this.view.goal) return { won: true, text: 'LIGHTS OUT', sub: 'Meter reading: finally zero.', quality: 1 + this.view.timeLeft / 30, at: this.at };
-    this.look -= dt; if (this.look <= 0) { this.look = 0.2; this.mark(); } this.view.hint = this.n ? `${this.view.goal - this.n} to go. The grid is sweating.` : 'Nobody lives here. Who pays for all this light?'; return null;
+    this.look -= dt; if (this.look <= 0) { this.look = 0.2; this.mark(); } this.view.hint = this.want(); return null;
   }
+  /** The lamp the arrow points at: it stays the one until it is out or the car has passed it. */ private aimed: Lamp | null = null; private goal: V3 = { x: 0, y: 0, z: 0 };
+  private aim(near: Lamp | null): void { const A = this.aimed, m = this.me.pos, w = this.k.way(); if (A && !A.off && (A.x - m.x) * w.x + (A.z - m.z) * w.z > -2 && this.near(A) < 150) return; const L = near ?? this.closest(); this.aimed = L; if (L) { this.goal = { x: L.x, y: this.g.world.groundY(L.x, L.z), z: L.z }; this.view.target = this.goal; } }
+  /** None in front: then the nearest one, wherever it is. */
+  private closest(): Lamp | null { let b: Lamp | null = null, bd = 1e9; for (const l of this.lamps) { if (l.prop === undefined || l.off) continue; const d = this.near(l); if (d < bd) { bd = d; b = l; } } return b; }
   /** The next few lamps in front of the car. */
   private mark(): void {
-    const m = this.me, w = this.k.way(), D = [1e9, 1e9, 1e9], M = this.marks; for (const l of this.lamps) {
-      if (l.prop === undefined || l.off) continue; const dx = l.x - m.pos.x, dz = l.z - m.pos.z, al = dx * w.x + dz * w.z; if (al < 6 || al > 130) continue; const d = al + Math.abs(dx * w.z - dz * w.x) * 2.5; let i = 0; while (i < 3 && d >= D[i]) i++; if (i > 2) continue;
+    const m = this.me, w = this.k.way(), D = [1e9, 1e9, 1e9], M = this.marks; let first: Lamp | null = null; for (const l of this.lamps) {
+      if (l.prop === undefined || l.off) continue; const dx = l.x - m.pos.x, dz = l.z - m.pos.z, al = dx * w.x + dz * w.z; if (al < 6 || al > 130) continue; const d = al + Math.abs(dx * w.z - dz * w.x) * 2.5; let i = 0; while (i < 3 && d >= D[i]) i++; if (i > 2) continue; if (!i) first = l;
       const last = M[2]; for (let k = 2; k > i; k--) { D[k] = D[k - 1]; M[k] = M[k - 1]; } M[i] = last; D[i] = d; last.x = l.x; last.z = l.z; last.y = this.g.world.groundY(l.x, l.z);
     }
-    this.shown = D.filter((d) => d < 1e9).length; this.view.target = this.shown ? M[0] : undefined;
+    this.shown = D.filter((d) => d < 1e9).length; this.aim(first);
   }
   override smash(e: EventMap['smash']): void { if (e.instigator !== 1 || !LIT.test(e.type)) return; this.n++; Object.assign(this.at, e.pos); this.g.fx?.burst('sparks', e.pos, { power: 1.4 }); this.look = 0; if (this.n < this.view.goal) this.g.audio?.play('zap', { pos: e.pos, rate: 0.9 + this.n * 0.05 }); }
   late(): Finish { return { won: false, text: 'STILL GLOWING', sub: this.n ? 'The bill will be itemised.' : 'The street thanks you for your service.' }; }
