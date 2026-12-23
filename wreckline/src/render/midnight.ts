@@ -21,7 +21,8 @@ export const U = {
   uSunDir: { value: new THREE.Vector3(0.35, 0.8, 0.45).normalize() }, uSunCol: { value: c(0x7f93d8).multiplyScalar(0.55) },
   uAmbUp: { value: c(0x3a3f86).multiplyScalar(0.55) }, uAmbDn: { value: c(0x4a2f4a).multiplyScalar(0.35) },
   uSkyTop: { value: c(0x05081c) }, uSkyHor: { value: c(0x1c1a3e) }, uGlowCol: { value: c(0x9a5230).multiplyScalar(.6) },
-  uFogDen: { value: 0.0021 }, uNight: { value: 1 }, uWet: { value: 0.55 }, uRain: { value: 0 }, uFlash: { value: 0 },
+  uFogDen: { value: 0.0021 }, /** How fast the haze thins out with height: morning mist lies in the street, the roofs stand out of it. */ uFogH: { value: .006 }, /** Low sun shining through daytime mist; black in clear weather. */ uMist: { value: c(0x000000) }, uNight: { value: 1 },
+  /** How much lamps count: car lights, reflectors, studs, street lamps. 1 at night, 0 on a clear day, in between when mist makes everybody switch them on. */ uLit: { value: 1 }, uWet: { value: 0.55 }, uRain: { value: 0 }, uFlash: { value: 0 },
   uLamp: { value: null as THREE.Texture | null }, uLampRect: { value: new THREE.Vector4(-1000, -1000, 1 / 2000, 1 / 2000) }, uLampK: { value: 1 },
   uTex: { value: null as THREE.Texture | null }, uCells: { value: Array.from({ length: 32 }, () => new THREE.Vector2(4, 4)) },
   uShA: { value: null as THREE.Texture | null }, uShB: { value: null as THREE.Texture | null },
@@ -34,8 +35,8 @@ export const U = {
 } satisfies Record<string, THREE.IUniform>;
 
 const COMMON = /* glsl */`
-  uniform float uTime, uWind, uFogDen, uNight, uWet, uRain, uFlash, uLampK, uShOn, uReflOn, uMirror, uMirrorY;
-  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uCam; uniform vec4 uSee;
+  uniform float uTime, uWind, uFogDen, uFogH, uNight, uLit, uWet, uRain, uFlash, uLampK, uShOn, uReflOn, uMirror, uMirrorY;
+  uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uMist, uCam; uniform vec4 uSee;
   uniform sampler2D uLamp; uniform vec4 uLampRect;
   vec3 toLin(vec3 s){ return s*(s*(s*.305306011+.682171111)+.012522878); }
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -154,7 +155,7 @@ const FRAG = /* glsl */`
      The road is hit at a grazing angle and is nearly black, so the ground gets a share of its own: a wide soft pool near the car, two lobes that reach far. */
   vec3 beam(vec3 w){
     vec3 d=w-uHeadP.xyz; float r=length(d); if(uHeadP.w<=0.||uMirror>.5||r>330.) return vec3(0.); d/=max(r,.01);
-    float ahead=dot(d,uHeadD), side=abs(dot(d,normalize(vec3(-uHeadD.z,0.,uHeadD.x))))-.075, k=uHeadP.w*uNight*uNightK*smoothstep(.24,.05,d.y-uHeadD.y);
+    float ahead=dot(d,uHeadD), side=abs(dot(d,normalize(vec3(-uHeadD.z,0.,uHeadD.x))))-.075, k=uHeadP.w*uLit*uNightK*smoothstep(.24,.05,d.y-uHeadD.y);
     float wide=smoothstep(.62,.97,ahead), lobe=smoothstep(.86,.95,ahead)*exp(-side*side*85.);
     return k*vec3((.45*wide+.75*lobe)/(1.+r*r*.00011)*smoothstep(330.,230.,r), (wide*1.05/(1.+r*r*.0010)+lobe*1.55/(1.+r*r*.00055))*smoothstep(.5,11.,r)*smoothstep(230.,70.,r), smoothstep(.45,.88,ahead)*smoothstep(3.,16.,r)*smoothstep(330.,230.,r)); }
   void main(){
@@ -217,7 +218,7 @@ const FRAG = /* glsl */`
       #ifdef PROP
         fl=vState.x;
       #endif
-      emit=vCol*vSurf.y*1.9*mix(.16,1.,uNight)*fl; if(vSurf.y<.58) emit*=1.+1.3*beam(vW).z; /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
+      emit=vCol*vSurf.y*1.9*mix(.16,1.,uLit)*fl; if(vSurf.y<.58) emit*=1.+1.3*beam(vW).z; /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
     else if(kind==${Kind.HEAD}||kind==${Kind.TAIL}){
       #if defined(CAR)||defined(POD)
         #ifdef CAR
@@ -225,7 +226,7 @@ const FRAG = /* glsl */`
         #else
           float on=step(-.5,vState.z), br=max(0.,vState.z); /* -1 = a wreck, lights out */
         #endif
-        float broken=step(.35,vDmg); emit=vCol*(kind==${Kind.HEAD}?5.*on*mix(.35,1.,uNight):(.9+5.*br)*on)*(1.-broken);
+        float broken=step(.35,vDmg); emit=vCol*(kind==${Kind.HEAD}?5.*on*mix(.35,1.,uLit):(.9+5.*br)*on)*(1.-broken);
       #else
         emit=vCol*vSurf.y*3.;
       #endif
@@ -314,8 +315,8 @@ const FRAG = /* glsl */`
     #endif
     col+=emit;
     /* haze, tinted by the city and by the lamps you look through */
-    float dist=distance(vW,cameraPosition); vec3 vd=-V; float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*.006));
-    vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,mix(.27,.6,uNight),vd.y))+uGlowCol*exp(-max(0.,vd.y)*7.)*.42*uNight+uFlash*.4;
+    float dist=distance(vW,cameraPosition); vec3 vd=-V; float fog=1.-exp(-pow(dist*uFogDen,1.25)*exp(-max(0.,vW.y-uMirrorY)*uFogH));
+    vec3 fc=mix(uSkyHor,uSkyTop,smoothstep(.0,mix(.27,.6,uNight),vd.y))+uGlowCol*exp(-max(0.,vd.y)*7.)*.42*uNight+uMist*pow(max(0.,dot(vd,uSunDir)),6.)+uFlash*.4;
     col=mix(col,fc,clamp(fog,0.,.97));
     gl_FragColor=vec4(max(col,0.),1.);
   }

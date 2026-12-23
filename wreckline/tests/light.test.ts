@@ -33,6 +33,22 @@ describe('daylight', () => {
 
 describe('what time it is', () => {
   const races = [...DOWNTOWN, ...DISTRICTS.flatMap((d) => d.data?.races ?? []), ...CITY.map((c) => ({ ...c, district: 'city', hour: c.hour ?? 0 }))], sites = allSites(), arenas = EVENTS.filter((e) => e.mode === 'arena'), sunny = (e: { hour?: number }) => lightAt(e.hour ?? 0) !== 'night';
+describe('fog by day', () => {
+  const lum = (c: THREE.Color) => 0.3 * c.r + 0.55 * c.g + 0.15 * c.b, D = ['glasshouse', 'rustwater', 'redrock', 'candy'] as const;
+  /** Share of the picture that is haze at this distance, as in the world shader. */
+  const haze = (m: number) => 1 - Math.exp(-Math.pow(m * U.uFogDen.value, 1.25));
+  test('is no white wall: cool, in the middle of the scale, and thin enough to see 160 m ahead in every district from morning to evening', () => {
+    for (const d of D) for (const h of [6.5, 7.4, 10, 13, 16, 18]) {
+      const { sky, st } = make(); st.district = d; sky.setHour(h); sky.setWeather('fog', 0); const c = U.uSkyHor.value, at = `${d} ${h}`;
+      expect(lum(c), at).toBeGreaterThan(0.12); expect(lum(c), at).toBeLessThan(0.27); expect(c.b, at).toBeGreaterThan(c.g * 0.95); /* a lamp or a white line is 1 */ expect(haze(80), at).toBeLessThan(0.62); expect(haze(160), at).toBeLessThan(0.9); expect(haze(160), `${at}: still fog`).toBeGreaterThan(0.7);
+    }
+  });
+  test('everybody has the lights on, on a clear day nobody does, and at night nothing changes', () => {
+    const { sky } = make(); sky.setHour(13); sky.setWeather('fog', 0); expect(sky.night).toBe(0); expect(sky.lamps).toBeGreaterThan(0.8); expect(U.uMist.value.r).toBeGreaterThan(0.05);
+    sky.setWeather('clear', 0); expect(sky.lamps).toBe(0); expect(U.uMist.value.r).toBe(0); expect(U.uFogH.value).toBeCloseTo(0.006, 6); sky.setHour(0); sky.setWeather('fog', 0); expect(sky.lamps).toBe(1); expect(U.uMist.value.r).toBe(0); expect(U.uFogH.value).toBeCloseTo(0.006, 6);
+  });
+});
+
   test('about a third of all events have daylight, in every district', () => {
     expect(races.length).toBeGreaterThan(25); const all = [...races, ...sites, ...arenas], n = all.filter(sunny).length / all.length; expect(n).toBeGreaterThan(0.28); expect(n).toBeLessThan(0.42);
     for (const d of ['glasshouse', 'rustwater', 'redrock', 'candy']) { expect(races.some((r) => r.district === d && sunny(r)), d + ' race').toBe(true); expect(sites.some((s) => s.district === d && sunny(s)), d + ' site').toBe(true); expect(races.some((r) => r.district === d && !sunny(r)), d + ' night race').toBe(true); }

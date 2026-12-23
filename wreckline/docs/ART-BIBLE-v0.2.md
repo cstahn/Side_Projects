@@ -52,7 +52,10 @@ Home is **midnight**. Daylight is the second look, asked for by the owner so tha
 | **Redrock** | apricot dust, rose rock | cobalt sky, the hardest sun, rock glowing into the shade | rose sky, violet shade, burning cliffs |
 | **Candy Coast** | strawberry haze | postcard turquoise sky and sea, whipped clouds with a breath of pink | pink and lilac, peach walls |
 
-Rain, fog and storm by day: slate sky, wet mirror, lamps on, the road still brighter than at midnight. Fog takes the colour of the district's haze.
+Rain, fog and storm by day: slate sky, wet mirror, lamps on, the road still brighter than at midnight.
+
+**Fog by day is never a white wall.** It is cool, no brighter than the middle of the scale (luminance .165 under a low sun, .25 at noon), a little lighter above than at road height, and it lies low: roofs, hills and the blue sky stand out of it. So white lamps, white lines and dark cars all show up against it. Everybody has the lights on: headlamps, tail lights, reflectors, studs in the road and street lamps count almost as at night (`uLit`), and a low sun glows through (`uMist`). Rule for changes: an oncoming car 60 to 200 m ahead differs from the picture without it by at least 100 of 255, as in our clear daylight. Night fog glows with the city as before.
+
 Dusk (violet and orange), night and the blue hour before dawn stay as they were.
 
 ## Shapes

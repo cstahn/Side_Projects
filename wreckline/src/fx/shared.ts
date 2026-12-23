@@ -5,19 +5,19 @@ import { MAX_LIGHTS, U } from '../render/midnight';
 
 /** Uniforms the effect shaders read. They are the same objects as the world shader's, so effects sit in the same light. */
 export const LIT = {
-  uGlowK: U.uGlowK, uTime: U.uTime, uFogDen: U.uFogDen, uNight: U.uNight, uFlash: U.uFlash, uLampK: U.uLampK, uMirrorY: U.uMirrorY, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbUp: U.uAmbUp, uAmbDn: U.uAmbDn,
+  uGlowK: U.uGlowK, uTime: U.uTime, uFogDen: U.uFogDen, uFogH: U.uFogH, uMist: U.uMist, uNight: U.uNight, uFlash: U.uFlash, uLampK: U.uLampK, uMirrorY: U.uMirrorY, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbUp: U.uAmbUp, uAmbDn: U.uAmbDn,
   uSkyTop: U.uSkyTop, uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uLamp: U.uLamp, uLampRect: U.uLampRect, uPLn: U.uPLn, uPLp: U.uPLp, uPLc: U.uPLc, uHeadP: U.uHeadP, uHeadD: U.uHeadD, uHeadC: U.uHeadC,
 };
 
 export const GLSL_BASE = /* glsl */`
-  uniform float uGlowK, uTime, uFogDen, uNight, uFlash, uLampK, uMirrorY; uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol;
+  uniform float uGlowK, uTime, uFogDen, uFogH, uNight, uFlash, uLampK, uMirrorY; uniform vec3 uSunDir, uSunCol, uAmbUp, uAmbDn, uSkyTop, uSkyHor, uGlowCol, uMist;
   uniform sampler2D uLamp; uniform vec4 uLampRect; uniform int uPLn; uniform vec4 uPLp[${MAX_LIGHTS}]; uniform vec3 uPLc[${MAX_LIGHTS}]; uniform vec4 uHeadP; uniform vec3 uHeadD, uHeadC;
   float lum(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
   vec4 lampAt(vec2 xz){ return texture2D(uLamp,(xz-uLampRect.xy)*uLampRect.zw); }
   /* same haze as the world shader: rgb = haze colour, a = how much of it */
   vec4 hazeAt(vec3 w){ vec3 d=w-cameraPosition; float r=length(d); vec3 v=d/max(r,.01);
-    float f=1.-exp(-pow(r*uFogDen,1.25)*exp(-max(0.,w.y-uMirrorY)*.006));
-    return vec4(mix(uSkyHor,uSkyTop,smoothstep(0.,mix(.27,.6,uNight),v.y))+uGlowCol*exp(-max(0.,v.y)*7.)*.42*uNight+uFlash*.4,clamp(f,0.,.97)); }
+    float f=1.-exp(-pow(r*uFogDen,1.25)*exp(-max(0.,w.y-uMirrorY)*uFogH));
+    return vec4(mix(uSkyHor,uSkyTop,smoothstep(0.,mix(.27,.6,uNight),v.y))+uGlowCol*exp(-max(0.,v.y)*7.)*.42*uNight+uMist*pow(max(0.,dot(v,uSunDir)),6.)+uFlash*.4,clamp(f,0.,.97)); }
   /* light arriving at a small thing in the air. dir = where most of it comes from (length = how one-sided it is) */
   vec3 lightAt(vec3 w, out vec3 dir){
     vec4 lm=lampAt(w.xz); float h=max(0.,w.y-lm.a); vec3 L=lm.rgb*uLampK*uNight*(h<7.?1.:exp(-(h-7.)*.16));

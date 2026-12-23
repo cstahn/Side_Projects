@@ -51,7 +51,7 @@ export function cloudHeaps(): THREE.DataTexture {
 }
 
 const V = `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position=p.xyww; }`;
-const F = /* glsl */`precision highp float; varying vec3 vD; uniform sampler2D tNoise, tHeap; uniform vec3 uSkyTop,uSkyHor,uGlowCol,uCloudCol,uMoonDir,uSunDisc,uSunPos,uDusk,uBoltDir; uniform vec2 uCloudOff; uniform vec4 uFar, uBolt[${BOLT_POINTS}];
+const F = /* glsl */`precision highp float; varying vec3 vD; uniform sampler2D tNoise, tHeap; uniform vec3 uSkyTop,uSkyHor,uGlowCol,uCloudCol,uMoonDir,uSunDisc,uSunPos,uDusk,uBoltDir,uMist,uSunDir; uniform vec2 uCloudOff; uniform vec4 uFar, uBolt[${BOLT_POINTS}];
   uniform float uCloud,uMoonK,uStars,uSunK,uTime,uNight,uFlash,uHaze,uStorm,uBoltK;
   float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   /* a layer of stars: few bright ones, many faint ones, each with its own tint and twinkle */
@@ -91,10 +91,10 @@ const F = /* glsl */`precision highp float; varying vec3 vD; uniform sampler2D t
     if(uBoltK>.01){ vec3 br=normalize(cross(uBoltDir,vec3(0.,1.,0.))); vec2 bp=vec2(dot(d,br),d.y); if(dot(d,uBoltDir)>0.&&abs(bp.x)<.5){ float core=0., glow=0.; for(int i=0;i<${BOLT_POINTS - 1};i++){ vec4 a=uBolt[i], b=uBolt[i+1]; if(b.w<=0.) continue; float r=seg(bp,a.xy,b.xy); core=max(core,smoothstep(.0056*b.w,.0014*b.w,r)*min(1.,b.w)); glow=max(glow,exp(-r*30.)*b.w); }
       float under=smoothstep(.42,.24,d.y+(n-.5)*.35); c+=(vec3(9.,9.5,13.)*core+vec3(.75,.85,2.3)*glow*glow*1.1)*uBoltK*under; } }
     /* fog swallows the sky from the bottom up; below the horizon is always haze */
-    float hz=clamp(uHaze*(exp(-y*2.6)*1.25+uHaze*.55),0.,1.); vec3 fogc=base+band*.45+vec3(.62,.74,1.)*pow(max(m,0.),24.)*uMoonK*.10*uHaze+uFlash*.4; c=mix(c,fogc,hz);
-    if(d.y<0.02) c=mix(c,uSkyHor+uGlowCol*.42*uNight+uFlash*.4+band*.35*smoothstep(-.2,.02,d.y),smoothstep(.02,-.015,d.y));
+    float hz=clamp(uHaze*(exp(-y*2.6)*1.25+uHaze*.55),0.,1.); vec3 fogc=base+band*.45+vec3(.62,.74,1.)*pow(max(m,0.),24.)*uMoonK*.10*uHaze+uFlash*.4; vec3 mist=uMist*pow(max(0.,dot(d,uSunDir)),6.); /* as in the world shader */ c=mix(c,fogc+mist,hz);
+    if(d.y<0.02) c=mix(c,uSkyHor+uGlowCol*.42*uNight+uFlash*.4+mist+band*.35*smoothstep(-.2,.02,d.y),smoothstep(.02,-.015,d.y));
     gl_FragColor=vec4(max(c,0.),1.); }`;
 export function createDome(): THREE.Mesh {
-  const m = new THREE.ShaderMaterial({ name: 'sky-dome', vertexShader: V, fragmentShader: F, side: THREE.BackSide, depthWrite: false, uniforms: { ...SKY, tNoise: { value: cloudNoise() }, tHeap: { value: cloudHeaps() }, uSkyTop: U.uSkyTop, uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uTime: U.uTime, uNight: U.uNight, uFlash: U.uFlash } });
+  const m = new THREE.ShaderMaterial({ name: 'sky-dome', vertexShader: V, fragmentShader: F, side: THREE.BackSide, depthWrite: false, uniforms: { ...SKY, tNoise: { value: cloudNoise() }, tHeap: { value: cloudHeaps() }, uSkyTop: U.uSkyTop, uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uMist: U.uMist, uSunDir: U.uSunDir, uTime: U.uTime, uNight: U.uNight, uFlash: U.uFlash } });
   const o = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 4), m); o.frustumCulled = false; o.renderOrder = -10; return o;
 }

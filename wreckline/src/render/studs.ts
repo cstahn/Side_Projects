@@ -34,12 +34,12 @@ export class Studs {
       let x = 0, z = 0; const k = out.length / 4; for (let i = 0; i < k; i++) { x += out[i * 4] / k; z += out[i * 4 + 2] / k; } let r = 0; for (let i = 0; i < k; i++) r = Math.max(r, Math.hypot(out[i * 4] - x, out[i * 4 + 2] - z)); this.rows.push({ x, z, r, pts: new Float32Array(out) }); n += k;
     }
     this.total = n; const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iS', this.a); g.instanceCount = 0;
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'studs', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uHeadP: U.uHeadP, uHeadD: U.uHeadD, uNight: U.uNight, uNightK: U.uNightK, uFogDen: U.uFogDen }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'studs', vertexShader: VERT, fragmentShader: FRAG, uniforms: { uHeadP: U.uHeadP, uHeadD: U.uHeadD, uNight: U.uLit, uNightK: U.uNightK, uFogDen: U.uFogDen }, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation }));
     this.mesh.name = 'studs'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 6; scene.add(this.mesh);
   }
   /** Picks the ones around the camera again after every 12 m. */
   update(cam: THREE.Camera): void {
-    this.mesh.visible = U.uNight.value > .15 && this.g.instanceCount > 0; const c = cam.position; if (this.at.distanceToSquared(c) < 144) return; this.at.copy(c); const A = this.a.array as Float32Array; let n = 0;
+    this.mesh.visible = U.uLit.value > .15 && this.g.instanceCount > 0; const c = cam.position; if (this.at.distanceToSquared(c) < 144) return; this.at.copy(c); const A = this.a.array as Float32Array; let n = 0;
     for (const w of this.rows) { if (Math.hypot(w.x - c.x, w.z - c.z) > w.r + RANGE) continue; const p = w.pts; for (let i = 0; i < p.length && n < MAX; i += 4) { const dx = p[i] - c.x, dz = p[i + 2] - c.z; if (dx * dx + dz * dz > RANGE * RANGE) continue; A[n * 4] = p[i]; A[n * 4 + 1] = p[i + 1]; A[n * 4 + 2] = p[i + 2]; A[n * 4 + 3] = p[i + 3]; n++; } }
     this.g.instanceCount = n; this.a.clearUpdateRanges(); this.a.addUpdateRange(0, n * 4); this.a.needsUpdate = true;
   }
