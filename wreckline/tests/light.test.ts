@@ -6,7 +6,7 @@ import type { Game } from '../src/core/contracts';
 import type { DistrictId, Settings } from '../src/core/types';
 import { createSky } from '../src/render/sky';
 import { U } from '../src/render/midnight';
-import { EVENTS, eventById, lightAt } from '../src/modes/events';
+import { EVENTS, eventById, lightAt, rushFor } from '../src/modes/events';
 import { CITY, DOWNTOWN } from '../src/modes/races';
 import { allSites } from '../src/modes/crash/list';
 import { Light, ROAM_LIGHT } from '../src/modes/light';
@@ -31,6 +31,11 @@ describe('daylight', () => {
     expect(new Set(seen).size).toBe(4);
   });
   test('rain by day still makes a mirror, a storm turns the lamps on', () => { const { sky } = make(); sky.setHour(13); sky.setWeather('rain', 0); expect(U.uWet.value).toBeGreaterThan(0.9); sky.setWeather('storm', 0); expect(sky.night).toBeGreaterThan(0.4); });
+});
+
+test('the first two rushes of a new player: full daylight, long shadows, dry road, and everything else of the event as always', () => {
+  const rush = eventById('rush')!, e = rushFor(rush, 0), { sky, light } = make(); light.event(e); expect(sky.night).toBe(0); expect(U.uWet.value).toBeLessThan(0.1); expect(U.uFogDen.value).toBeLessThan(0.0016); expect(lightAt(e.hour)).toBe('sunset'); const s = U.uSunDir.value; expect(s.y).toBeGreaterThan(0.2); expect(s.y).toBeLessThan(0.65); expect(U.uSunCol.value.r).toBeGreaterThan(U.uSunCol.value.b * 1.2); expect(U.uSunCol.value.r).toBeGreaterThan(1);
+  for (const k of ['id', 'mode', 'time', 'goals', 'traffic', 'district', 'jobs'] as const) expect(e[k], k).toBe(rush[k]); expect(rushFor(rush, 1)).toBe(e); expect(rushFor(rush, 2)).toBe(rush); expect(rushFor(eventById('race-glass')!, 0)).toBe(eventById('race-glass'));
 });
 
 describe('fog by day', () => {

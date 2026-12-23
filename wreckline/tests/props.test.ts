@@ -147,6 +147,10 @@ describe('drawing', () => {
     w.props.smash(i, v3(0, 0, -20), 1, 1); w.props.update(.016, .016, 1); expect(one('near:').visible).toBe(false); expect(live(one('props-shade'))).toBe(0); expect(one('props-loose').visible).toBe(true); expect(live(one('props-loose'))).toBeGreaterThan(100); look(70); expect(live(one('props-cell'))).toBe(0);
     w.props.restore(); w.props.update(.016, .016, 1); expect(live(one('props-cell'))).toBeGreaterThan(lo * .95); expect(live(one('props-shade'))).toBeGreaterThan(lo * .95); expect(one('props-loose').visible).toBe(false);
   });
+  test('a list that outgrows its room gets a new list, and all props keep the corners the graphics chip already has', () => {
+    const w = city(), P = w.props as unknown as { views: { mesh: THREE.Mesh; I: Uint32Array; n: number; flush(): void }[] }, v = P.views[0], g = v.mesh.geometry, was = { ...g.attributes }; let thrown = 0; for (const q of P.views) q.mesh.geometry.addEventListener('dispose', () => { thrown++; }); expect(v.n).toBeGreaterThan(300);
+    const n = v.n, first = Array.from(v.I.subarray(0, 60)); v.I = v.I.slice(0, 60); w.camera.position.x += 3; for (let i = 0; i < 90; i++) w.props.update(.016, .016, 1); expect(v.n).toBeGreaterThan(n * .5); expect(v.I.length).toBeGreaterThanOrEqual(v.n); expect(v.mesh.geometry).toBe(g); expect(g.index!.array).toBe(v.I); expect(thrown).toBe(0); for (const k of Object.keys(was)) expect(g.attributes[k], k).toBe(was[k]); expect(first.length).toBe(60);
+  });
   test('the shared debris mesh is cheap to refill', () => {
     const w = world(true); for (let j = 0; j < 40; j++) w.props.add(PROP_TYPES[j % PROP_TYPES.length], v3(0, 0, -8 - j * 6), 0); const v = w.car(0, 0, 0, 60), T: number[] = []; w.run(3, () => { w.camera.position.set(v.pos.x, 3, v.pos.z + 6); w.camera.lookAt(v.pos.x, 1, v.pos.z - 20); const t = performance.now(); w.props.update(.016, .016, .5); T.push(performance.now() - t); });
     T.sort((a, b) => a - b); console.log(`draw upkeep with debris: median ${T[T.length >> 1].toFixed(2)} ms`); expect(T[T.length >> 1]).toBeLessThan(5);
