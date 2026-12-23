@@ -97,15 +97,15 @@ export class Director {
   private seek(o: V3): void {
     const Q = this.quest!; if (!this.tries(PER_FRAME * 4)) return; this.quest = null; const y = wrapPi(this.topYaw), l = this.topLift;
     if (Q.q) { // does it show both?
-      const c = this.trial, M = this.g.vehicles.player.pos; fit(o, this.dots, y, this.tilt(this.rig.d, l), this.tan, this.aspect, this.least, this.most, c); this.sit(c); const pit = this.tilt(c.d, l), p = { ...place(o, y, pit, c, this.c) };
-      if (this.sees(p, M.x, M.y + 1, M.z) && this.spots(Q.q).every((t) => inside(o, y, pit, c, this.tan, this.aspect, t.x, t.y, t.z) && this.sees(p, t.x, t.y, t.z))) { this.rush = 1.2; this.goal = y; this.lift = l; } else this.duo = Q.duo; return;
+      const c = this.trial, M = this.g.vehicles.player.pos; fit(o, this.dots, y, this.tilt(this.rig.d, l), this.tan, this.aspect, this.least, this.most, c); this.sit(c); const pit = this.tilt(c.d, l), p = { ...place(o, y, pit, c, this.c) }, t = this.spot(Q.q);
+      if (this.sees(p, M.x, M.y + 1, M.z) && inside(o, y, pit, c, this.tan, this.aspect, t.x, t.y, t.z) && this.sees(p, t.x, t.y, t.z)) { this.rush = 1.2; this.goal = y; this.lift = l; } else this.duo = Q.duo; return;
     }
     if (this.top < Q.now + 1.1) return; if (this.steering) this.grip = wrapPi(this.hand - y); this.goal = y; this.lift = l; this.yaw = y; this.duo = null; this.rush = 0; this.cut();
   }
   /** Where to look for a set piece: the place where it comes down, or the hub of a wheel. */
-  private spots(q: Piece): V3[] { const r = q.roll?.pos; return [r ? { x: r.x, y: r.y, z: r.z } : { x: q.at.x, y: q.at.y + 3, z: q.at.z }]; }
+  private spot(q: Piece): V3 { return q.roll?.pos ?? { x: q.at.x, y: q.at.y + 3, z: q.at.z }; }
   /** Is it in the picture now, and nothing in front of it? */
-  private shows(q: Piece): boolean { return this.spots(q).every((t) => inside(this.was, this.yaw, this.pitch, this.rig, this.tan, this.aspect, t.x, t.y, t.z) && this.sees(this.p, t.x, t.y, t.z) > 0); }
+  private shows(q: Piece): boolean { const t = this.spot(q); return inside(this.was, this.yaw, this.pitch, this.rig, this.tan, this.aspect, t.x, t.y, t.z) && this.sees(this.p, t.x, t.y, t.z) > 0; }
   /** Cut to a set piece, or (null) back to the wreck. */
   private leave(q: Piece | null): void { const was = this.hand; this.farT = 0; this.duo = null; this.rested = 0; if (q) q.had = true; if (this.far) this.yaw = this.goal = was; this.far = q; this.kept = was; this.fresh(); if (!q) this.grip = this.steering ? wrapPi(was - this.yaw) : 0; }
   /** Cut to the best place there is for what the picture belongs to now. */
@@ -226,7 +226,7 @@ export class Director {
     // dear things break behind the camera: turn round with a cut, not with a long swing
     let miss = 0, have = 0; for (const x of this.hot) if (x.t < 1.8) { if (inside(o, this.yaw, this.pitch, R, tan, this.aspect, x.x, x.y + 1, x.z)) have += x.w; else miss += x.w; } this.away_ = !this.far && !this.all && miss > have * 1.4 + (steering ? 3 : 1.5) ? this.away_ + realDt : 0;
     if (this.away_ > 0.3 && this.cutAge > 2.4) { this.away_ = 0; const goal = this.goal, lift = this.lift, now = this.view(o, this.yaw, lift); this.i = 0; this.sweep(true); if (this.top < now + 1 || Math.abs(wrapPi(this.goal - this.yaw)) < 0.6) { this.goal = goal; this.lift = lift; } else { if (steering) this.grip = wrapPi(this.hand - this.goal); this.yaw = this.goal; this.cut(); return; } }
-    if (this.blind > 0.3 && this.cutAge > (over ? 0.5 : lost > 1 ? 1.2 : 2.4)) { this.blind = 0; const goal = this.goal, lift = this.lift; this.i = 0; this.sweep(true); if (this.top < this.view(o, this.yaw, lift) + 0.3 && lost < 2) { this.goal = goal; this.lift = lift; } else if (Math.abs(wrapPi(this.goal - this.yaw)) > 0.4 || k < 0.7) { if (steering) this.grip = wrapPi(this.hand - this.goal); this.yaw = this.goal; this.cut(); } }
+    if (this.blind > 0.3 && this.cutAge > (over ? 0.5 : lost > 1 ? 1.2 : 2.4)) { this.blind = 0; const goal = this.goal, lift = this.lift; this.i = 0; this.sweep(true); if (this.top < this.view(o, this.yaw, lift) + 0.3 && lost < 2) { this.goal = goal; this.lift = lift; } else if (over || Math.abs(wrapPi(this.goal - this.yaw)) > 0.4 || k < 0.7) { if (steering) this.grip = wrapPi(this.hand - this.goal); this.yaw = this.goal; this.cut(); } }
   }
   /** Metres from the wreck towards the camera until the first thing that hides it. */
   private open(o: V3, p: V3, L: number): number { const d = this.d; d.x = (p.x - o.x) / L; d.y = (p.y - o.y) / L; d.z = (p.z - o.z) / L; const h = this.g.physics.ray(o, d, L + 0.8, Layer.WORLD); let v = -1; if (this.veil.ready) { const q = this.q; q.x = o.x + d.x * 2; q.y = o.y + d.y * 2; q.z = o.z + d.z * 2; v = this.veil.ray(q, d.x, d.y, d.z, L - 1.4); if (v >= 0) v += 2; } return Math.min(h ? h.dist : 1e9, v >= 0 ? v : 1e9); }
