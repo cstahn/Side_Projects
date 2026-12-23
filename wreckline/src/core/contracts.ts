@@ -130,7 +130,7 @@ export interface IGfx extends GameSystem {
   setLamps(lamps: LampDef[], bounds: { minX: number; maxX: number; minZ: number; maxZ: number }, groundY: (x: number, z: number) => number): void;
   /** Lamps that belong to a smashed prop go dark, and come back on a restart. */ lampsOff(prop: number): void; lampsRestore(): void;
   /** Height of the mirror plane for wet reflections (road level near the camera). */
-  mirrorY: number; /** Called just before each picture, when the camera is where it will be. */ readonly before?: (() => void)[];
+  mirrorY: number; /** 0..1, how close the picture is to the triangle limit. */ readonly load?: number; /** Called just before each picture, when the camera is where it will be. */ readonly before?: (() => void)[];
   /** 0..1 dials for the final image. */
   readonly post: { boost: number; wreck: number; hit: number; flash: number; fade: number; desat: number };
   quality: 'low' | 'medium' | 'high';

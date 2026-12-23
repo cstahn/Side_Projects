@@ -472,15 +472,15 @@ export class Props implements IProps {
   /** Which props are drawn in which pass, and who is close enough for full detail. */
   private refresh(): void {
     if (this.raw.length && !this.work) for (const _ of this.merge()) void _; const [V, S, R] = this.views; if (!V) return; V.n = S.n = R.n = 0; const full = this.all!.I as Uint32Array;
-    const c = this.camAt, d = this.camDir, l = Math.hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l, wide = l < .7, side = this.camTan / l * 1.1 + .06, old = this.closeList, now = this.spare, H = VCELL * .71, sx = c.x + fx * 37, sz = c.z + fz * 37; now.length = 0; let drawn = 0; for (const k of this.kinds) if (k.near) k.near.n = 0;
+    const c = this.camAt, d = this.camDir, l = Math.hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l, wide = l < .7, side = this.camTan / l * 1.1 + .06, old = this.closeList, now = this.spare, H = VCELL * .71, sx = c.x + fx * 37, sz = c.z + fz * 37; const crowd = (1 + .25 * (this.g.gfx.load ?? 0)) ** 2; now.length = 0; let drawn = 0; for (const k of this.kinds) if (k.near) k.near.n = 0;
     for (const v of this.cells) {
       const X = v.x - c.x, Z = v.z - c.z, far = Math.hypot(X, Z) - H, sees = wide || (X * fx + Z * fz > -H && Math.abs(X * fz - Z * fx) - H * (1 + side) < (X * fx + Z * fz) * side), shade = Math.hypot(v.x - sx, v.z - sz) - H < 74; if (!sees && !shade) continue; const f2 = far > 0 ? far * far : 0;
       for (const i of v.list) {
-        const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, h = c.y - this.pos[o + 1], r2 = x * x + z * z, /** how far it really is, also for a camera high above it: decides how fine it is drawn */ r3 = r2 + (h > k.height ? (h - k.height) ** 2 : 0), r = k.radius * this.size[i], ahead = x * fx + z * fz;
+        const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, h = c.y - this.pos[o + 1], r2 = x * x + z * z, /** how far it really is, also for a camera high above it: decides how fine it is drawn */ r3 = (r2 + (h > k.height ? (h - k.height) ** 2 : 0)) * crowd, r = k.radius * this.size[i], ahead = x * fx + z * fz;
         if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[k.height <= 1.5 || r3 < 900 ? 1 : r3 < 3000 ? 2 : 3]); /* thin bits of tall things throw no shadow you could see from 30 m, nor their arms from 55 m */ }
         if (r2 > k.cull2 || !(wide || (ahead > -3 - r && Math.abs(x * fz - z * fx) < ahead * side + r * 1.5 + 4))) continue; drawn++;
         if (r3 < k.lod2 * (this.close[i] ? 1.12 : 1) && k.near) { now.push(i); k.near.add(this.mats, this.tint, i); } else V.take(full, this.from[i], k.cut[r3 < T0 ? 0 : r3 < T1 ? 1 : r3 < T2 ? 2 : 3]);
-        if (r3 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[2]);
+        if (r3 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[r3 < 2500 ? 2 : 3]);
       }
     }
     for (const i of old) this.close[i] = 0; for (const i of now) this.close[i] = 1; this.closeList = now; this.spare = old; for (const k of this.kinds) k.near?.flush(); for (const v of this.views) v.flush(); this.stats.drawn = drawn; this.pickLenses(side, fx, fz, wide);

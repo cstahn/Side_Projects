@@ -138,11 +138,11 @@ export class VehicleView implements GameSystem {
   pose(v: Vehicle, alpha: number, pos: THREE.Vector3, quat: THREE.Quaternion): void { pos.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(q, v.prevRot, v.rot, alpha); quat.set(q.x, q.y, q.z, q.w); }
 
   update(dt: number, _real: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, list = g.vehicles.list; this.stamp++; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of this.pods.values()) p.n = 0; const wide = 2 / cam.projectionMatrix.elements[5], cy = cam.position.y; // height of the picture in metres, per metre of distance
+    const g = this.g, cam = g.gfx.camera, list = g.vehicles.list; this.stamp++; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of this.pods.values()) p.n = 0; const crowd = 1 + .25 * (g.gfx.load ?? 0), wide = 2 * crowd / cam.projectionMatrix.elements[5], cy = cam.position.y; // height of the picture in metres, per metre of distance
     for (let i = 0; i < list.length; i++) {
       const v = list[i]; this.pose(v, alpha, P, Q); S.setScalar(v.mods.scale); M.compose(P, Q, S); const d = Math.hypot(P.x - cam.position.x, P.z - cam.position.z), d3 = Math.hypot(d, P.y - cy), own = v.kind !== 'traffic' || v.rig.dentCount > 0 || this.byV.has(v);
       if (!own) {
-        SPH.center.copy(P); SPH.radius = 9; if (d > 30 && !FR.intersectsSphere(SPH)) continue; const low = v.def.model + '_lo', has = g.assets.has(low), lo = has && d3 > LO_DIST, p = lo ? this.pod(low) : this.pod(v.def.model, 0, d3 * wide > MID_VIEW && !!g.assets.mesh(v.def.model).mid); if (p.n >= POD_MAX) continue;
+        SPH.center.copy(P); SPH.radius = 9; if (d > 30 && !FR.intersectsSphere(SPH)) continue; const low = v.def.model + '_lo', has = g.assets.has(low), lo = has && d3 * crowd > LO_DIST, p = lo ? this.pod(low) : this.pod(v.def.model, 0, d3 * wide > MID_VIEW && !!g.assets.mesh(v.def.model).mid); if (p.n >= POD_MAX) continue;
         this.put(p, v); if (has && !lo) this.put(this.pod(low, MIRROR), v); if (d < 70 && has) { const q = this.pod(v.def.model + '_lo', SHADOW); if (q.n < POD_MAX) q.im.setMatrixAt(q.n++, M); } continue;
       }
       const b = this.take(v); b.used = this.stamp; const flat = v.rig.flat ?? 0; if (flat !== b.flat) b.flat = flat > b.flat ? Math.min(flat, b.flat + dt * 9) : flat;
