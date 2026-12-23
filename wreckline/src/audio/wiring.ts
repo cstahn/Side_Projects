@@ -64,16 +64,16 @@ export class Wiring {
     const mine = (v: Vehicle | null | undefined) => v?.kind === 'player';
     // Everything that belongs to one collision is collected in hits.ts and played as one crash at the end of the frame.
     on('impact', (e) => {
-      const me = mine(e.a) || mine(e.b); if (e.speed < 1.6) return; const f = forceOf(e.speed * (e.b ? 1 : 0.92)); this.hits.add(e.point, f, { me, wall: !e.b && Math.abs(e.normal.y) < 0.5, mass: Math.max(e.a.def.handling.mass, e.b?.def.handling.mass ?? 0) });
+      const me = mine(e.a) || mine(e.b); if (e.speed < 1.6) return; const f = forceOf(e.speed * (e.b ? 1 : 0.92)); this.hits.add(e.point, f, { me, his: e.instigator === PLAYER || this.g.modes?.view?.mode === 'pileup', wall: !e.b && Math.abs(e.normal.y) < 0.5, mass: Math.max(e.a.def.handling.mass, e.b?.def.handling.mass ?? 0) });
       if (me) this.heat = Math.min(1, this.heat + e.speed / 90);
     });
     on('scrape', (e) => { if (mine(e.v)) this.scrape = Math.max(this.scrape, clamp01(0.25 + e.speed / 45)); });
     on('smash', (e) => {
       const n = propSound(e.type, e.material, e.big), q = this.hits.spread(), f = clamp(0.62 + e.force * 0.2, 0.6, 1.15) * q.vol; a.shot(n, e.pos, f, e.big ? 0.86 : 1, q.delay);
-      if (n === 'water_hydrant') a.shot('pole', e.pos, 0.6, 1.15); if (/tree|palm|scaffold/.test(e.type)) a.shot('wood', e.pos, 0.8 * q.vol, 0.85, q.delay); if (this.g.props?.defs?.[e.type]?.effect === 'sparks') a.shot('zap', e.pos, 0.55, 0.9 + Math.random() * 0.3, 0.05); if (e.big) this.hits.add(e.pos, clamp(0.28 + e.force * 0.12, 0.3, 0.6), { glass: e.material === 'glass' ? 0.8 : 0, mass: 2500 }); if (e.instigator === PLAYER) this.heat = Math.min(1, this.heat + 0.03);
+      if (n === 'water_hydrant') a.shot('pole', e.pos, 0.6, 1.15); if (/tree|palm|scaffold/.test(e.type)) a.shot('wood', e.pos, 0.8 * q.vol, 0.85, q.delay); if (this.g.props?.defs?.[e.type]?.effect === 'sparks') a.shot('zap', e.pos, 0.55, 0.9 + Math.random() * 0.3, 0.05); if (e.big) this.hits.add(e.pos, clamp(0.28 + e.force * 0.12, 0.3, 0.6), { his: e.instigator === PLAYER, glass: e.material === 'glass' ? 0.8 : 0, mass: 2500 }); if (e.instigator === PLAYER) this.heat = Math.min(1, this.heat + 0.03);
     });
     on('wreck', (e) => {
-      const p = e.pos, me = mine(e.victim); this.hits.add(p, clamp(0.68 + e.force * 0.12, 0.68, 1), { me: me || e.by === PLAYER, wreck: true, glass: 0.7, mass: e.victim.def?.handling?.mass ?? 1300 });
+      const p = e.pos, me = mine(e.victim); this.hits.add(p, clamp(0.68 + e.force * 0.12, 0.68, 1), { me: me || e.by === PLAYER, his: this.g.modes?.view?.mode === 'pileup', wreck: true, glass: 0.7, mass: e.victim.def?.handling?.mass ?? 1300 });
       if (e.victim.kind === 'rival') a.shot('eject', p, 1, 1, 0.42); if (e.by === PLAYER && !me && this.g.modes?.view?.mode === 'arena') a.shot('applause', null, 0.75, 1.06, 0.25); /* the stands saw that */ if (e.by === PLAYER || me) this.heat = Math.min(1, this.heat + 0.22);
     });
     on('partLoose', (e) => this.hits.add(e.v.pos, 0.06, { metal: 1 })); on('partGone', (e) => this.hits.add(e.pos, 0.1, { metal: 1 }));
