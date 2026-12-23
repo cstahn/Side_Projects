@@ -323,7 +323,7 @@ export interface CrashView {
   phase: 'cruise' | 'arrive' | 'guide' | 'launch' | 'crash' | 'bill' | 'done'; site?: { id: string; name: string; blurb: string };
   /** All sites for the map and the suggestion arrow. */ sites: { id: string; name: string; pos: V3; medal: 0 | 1 | 2 | 3; open: boolean }[]; suggest?: string;
   /** Fly-through labels to pin on the world right now. */ labels: { text: string; note?: string; pos: V3; kind: string }[]; caption: string;
-  plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. Only once their part is over. */ lucky?: number; /** The fire burns round its target: it goes with the last blast. */ hot?: boolean }[];
+  plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. Only once their part is over. */ lucky?: number; /** The fire burns round its target: it goes with the last blast. */ hot?: boolean; /** Open, but nobody can do it any more: a ramp that was missed. */ gone?: boolean }[];
   bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
   /** Nothing much happens any more: FINISH asks to be pressed. */ over?: boolean; /** Show FINISH, the one button that ends a crash. It sends 'confirm'; the rest of the show then runs by fast and is counted in full. 'detonate' never ends anything. */ finish?: boolean; /** ... and now it does. */ fast?: boolean;

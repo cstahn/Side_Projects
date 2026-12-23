@@ -270,6 +270,7 @@ export class Props implements IProps {
 
   // ================================================================== breaking
   /** Crash Mode: things that may not break yet, by index and by who does it (the fuse of a step that the player can still do). */ hold: ((i: number, by: ActorId) => boolean) | null = null;
+  where(i: number): V3 { return v3(this.pos[i * 4], this.pos[i * 4 + 1], this.pos[i * 4 + 2]); }
   /** Whole things that explode, within r metres of a place. */
   explosives(x: number, z: number, r: number): number[] { const out: number[] = []; for (let i = 0; i < this.n; i++) if (this.state[i] === STAND && this.kinds[this.type[i]].def.effect === 'explode' && Math.hypot(this.pos[i * 4] - x, this.pos[i * 4 + 2] - z) <= r) out.push(i); return out; }
   smash(i: number, vel: V3, force: number, by: ActorId): void { if (i >= 0 && i < this.n && this.state[i] === STAND) { copy3(P, vel); this.fell(i, P, Math.max(this.kinds[this.type[i]].def.breakSpeed, force * 16), by, false); } }

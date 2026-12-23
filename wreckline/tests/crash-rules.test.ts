@@ -69,7 +69,7 @@ describe('who did it', () => {
 
 describe('nobody takes an open step away', () => {
   test('played: as long as the stick works or a BOOM is at work, only the player brings down what the plan is about', async () => {
-    const r = await town(), C = r.crash.crash, secs: number[] = []; let own = 0, fire = 0; for (const [id, seed, who] of [['four-way', 1, 'decent'], ['window-shopping', 2, 'decent'], ['level-five', 3, 'clumsy'], ['off-ramp', 1, 'great'], ['window-shopping', 5, 'clumsy'], ['four-way', 4, 'great']] as const) {
+    const r = await town(), C = r.crash.crash, secs: number[] = []; let own = 0, fire = 0; for (const [id, seed, who] of [['four-way', 1, 'decent'], ['window-shopping', 2, 'decent'], ['level-five', 3, 'great'], ['off-ramp', 1, 'great'], ['window-shopping', 5, 'clumsy'], ['four-way', 4, 'great']] as const) {
       r.pad.override = null; r.start('crash-' + id, seed, true); r.bot.start(who, seed * 31 + 5); expect(r.until(() => C.phase === 'crash', 20)).toBe(true); let n = 0, open = 0; const q = r.g.setpieces.list.find((x) => x.id === r.crash.site!.plan[2].ref)!;
       expect(r.until(() => { n++; if (C.phase !== 'crash') return true; if (q.fired && !C.plan[2].done) { open++; if (open > 6) expect(C.last, `${id} #${seed}: down without the player at ${(n / 60).toFixed(1)} s`).toBe(true); } if (C.last) expect(C.mark).toBeNull(); return false; }, 30)).toBe(true); secs.push(n / 60); if (C.plan[2].done) own++; else if (q.fired) fire++;
     } r.bot.stop(); expect(own + fire).toBeGreaterThanOrEqual(5); expect(own, 'and they do').toBeGreaterThan(0); expect(Math.max(...secs), secs.map((s) => s.toFixed(1)).join()).toBeLessThan(17.8); expect(Math.min(...secs)).toBeGreaterThan(14); expect(secs.reduce((a, b) => a + b) / secs.length).toBeLessThan(16.9);
@@ -95,6 +95,35 @@ describe('nobody takes an open step away', () => {
   test('a tanker is called out with what it earned, or not at all', async () => {
     const r = await town(); await crash(r, 'four-way', { x: 0, z: 20 }); idle(r); r.g.vehicles.wreck(parked(r, 'tanker')[0], 0, 'pileup', 2); steps(r, 40); expect(r.calls.join()).not.toMatch(/TANKER/);
     await crash(r, 'four-way', { x: 0, z: 20 }); const m = r.crash.bill.mult; (r.crash as any).work.threw(parked(r, 'tanker')[0]); r.g.vehicles.wreck(parked(r, 'tanker')[0], 1, 'pileup', 2); steps(r, 40); expect(r.calls.find((q) => /^TANKER/.test(q))).toBe(`TANKER | +$3,000,000, Bill x${m + 1}`); r.pad.override = null;
+  }, SLOW);
+});
+
+describe('what the second round of testers found', () => {
+  test('nobody is lost on the way to an open step, with a step done or with money on the bill', async () => {
+    const r = await town(), C = r.crash.crash, P = r.g.vehicles.player, wait = (n: number) => { let seen = false; for (let i = 0; i < n * 60; i++) { r.frame(); seen ||= !!C.again; } return seen; };
+    const out = async (x: number, z: number) => { await crash(r, 'off-ramp', { x: 0, z: 60 }); r.crash.feed.clear(); r.crash.feed.on = false; for (const v of [...r.g.vehicles.list]) if (v !== P) r.g.vehicles.despawn(v); r.g.vehicles.place(P, { x, y: r.g.world.groundY(x, z) + 0.5, z }, 0, 0, false); C.plan.forEach((p) => (p.done = false)); r.frame(3); };
+    await out(0, 160); expect(wait(2.5), 'far out, nothing to hit, nothing done').toBe(true); await out(0, 160); (r.crash as any).done(1); expect(wait(2.5), 'a step is done').toBe(false); await out(0, 160); r.crash.bill.raw = 4e6; expect(wait(2.5), 'money on the bill').toBe(false);
+    await out(20, -45); C.plan[0].done = C.plan[1].done = true; r.frame(2); expect(C.mark!.name).toBe('CRANE'); C.plan[0].done = C.plan[1].done = false; (r.crash as any).open = (i: number) => i === 2; r.frame(2); expect(C.mark!.name).toBe('CRANE'); expect(wait(2.5), 'at the crane, where step 3 sends them').toBe(false); delete (r.crash as any).open; r.pad.override = null;
+  }, SLOW);
+  test('Rush Hour: a ramp that was missed is crossed off, and the marker goes on to what a wreck can still do', async () => {
+    const r = await city(), C = r.crash.crash, s = allSites().find((q) => q.id === 'rush-hour')!; await crash(r, 'rush-hour', { x: s.focus.x, y: s.focus.y, z: s.focus.z }); expect(C.plan[0].done).toBe(false); expect(C.plan[0].gone).toBe(true); expect(C.plan[0].now).toBe(false); expect(C.plan[1].now).toBe(true); expect(C.mark!.name).toBe('TANKER'); (r.crash as any).done(1); r.frame(2); expect(C.mark!.name).toMatch(/ONCOMING/); r.pad.override = null;
+  }, SLOW);
+  test('Window Shopping: "Steer into the shop windows" is done by the wreck in the glass, not by a BOOM across the street', async () => {
+    const r = await town(), C = r.crash.crash, P = r.g.vehicles.player, pane = (far: number) => { r.g.events.emit('smash', { type: 'shop_window', value: 190, force: 1, pos: { x: P.pos.x + far, y: 1, z: P.pos.z }, vel: { x: 0, y: 0, z: 0 }, material: 'glass', big: true, instigator: 1 } as never); steps(r); };
+    await crash(r, 'window-shopping', { x: 0, z: -108 }); steps(r, 30); (r.crash as any).blast(P); steps(r, 6); pane(3); pane(15); expect(C.plan[1].done, 'the BOOM broke it').toBe(false); (r.crash as any).boomAt = -9; (r.crash as any).work.lead(1); pane(15); expect(C.plan[1].done, 'something it threw').toBe(false); (r.crash as any).work.lead(1); pane(3); expect(C.plan[1].done).toBe(true); r.pad.override = null;
+  }, SLOW);
+  test('Pier Pressure: what the first hit has set burning does no step for somebody who only watches', async () => {
+    const r = await city(), C = r.crash.crash, P = r.g.vehicles.player; await crash(r, 'pier-pressure', { x: 60, y: 4.8, z: 790 }); steps(r, 40); (r.crash as any).work.lead(1); expect(Math.hypot(P.pos.x - 60, P.pos.z - 850)).toBeGreaterThan(30); expect(r.g.setpieces.fire('wheel-candy', 1), 'a chain that runs on by itself').toBe(false); expect(C.plan[2].done).toBe(false);
+    (r.crash as any).boomAt = r.crash.since; expect(r.g.setpieces.fire('wheel-candy', 1), 'a chain from their BOOM').toBe(true); steps(r); expect(C.plan[2].done).toBe(true); r.pad.override = null;
+  }, SLOW);
+  test('a BOOM raises the bill only when the wreck was steered into something before it, and says so', async () => {
+    const r = await town(), c = r.crash as any, P = r.g.vehicles.player; await crash(r, 'four-way', { x: 0, z: 60 }); c.sure = false; const m = c.bill.mult; c.blast(P); expect(c.bill.mult).toBe(m); expect(r.calls.at(-1)).toMatch(/^KABOOM \| It pays more when you steer into something first/);
+    const cab = parked(r, 'taxi')[0]; c.leanAt = c.since; c.work.lead(1); r.g.events.emit('impact', { a: P, b: cab, point: { ...cab.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 1 }); steps(r); const n = c.bill.mult; c.blast(P); expect(c.bill.mult).toBe(n + 1); expect(r.calls.some((q) => q.startsWith(`KABOOM | Bill x${n + 1}`))).toBe(true); r.pad.override = null;
+  }, SLOW);
+  test('a BOOM throws the wreck far only where the stick points; it jumps high once and then comes down to where the cars are', async () => {
+    const r = await town(), c = r.crash as any, P = r.g.vehicles.player, go = async (steer: number) => { await crash(r, 'four-way', { x: 0, z: 10 }); steps(r, 60); r.g.vehicles.place(P, { x: 0, y: 0.6, z: 10 }, 0, 0, false); c.stick.steer = steer; c.blast(P); const v = P.body.linvel(); return { along: Math.hypot(v.x, v.z), up: v.y }; };
+    const lazy = await go(0), led = await go(1); expect(led.along).toBeGreaterThan(14); expect(lazy.along).toBeLessThan(6); expect(led.up).toBeGreaterThan(10); let top = 0, from = r.steps; r.until(() => { top = Math.max(top, P.pos.y); return r.steps - from > 90; }, 8); expect(top, 'the big jump').toBeGreaterThan(2.5);
+    r.g.vehicles.place(P, { x: 0, y: 16, z: 10 }, 0, 0, false); c.boomAt = -9; from = r.steps; expect(r.until(() => c.height < 5, 8)).toBe(true); expect((r.steps - from) / 60, 'down from 16 m').toBeLessThan(1); r.pad.override = null;
   }, SLOW);
 });
 

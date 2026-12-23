@@ -54,7 +54,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     plan: [
       { text: 'Hit the two buses', kind: 'hit', ref: 'bus', queue: true, bonus: 300_000, name: 'the two buses' },
-      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
+      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', self: true, bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
       { text: 'Blast by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the generator', mark: { x: 14.4, z: -87.6, y: 2.2 } },
     ],
     shots: [
