@@ -4,7 +4,8 @@
  * of everything that is really drawn around one site, filled from the finished geometry, a little per frame while the guide talks.
  *   veil.load(focus, id)   start on another site (nothing to do when it is the same one)
  *   veil.work(ms)          fill for at most so many milliseconds; ready when done
- *   veil.ray(from, dir, len)   metres to the first solid cell, or -1
+ *   veil.ray(from, dir, len)   metres to the first solid cell, or -1; a last argument says which cells to look through
+ *   veil.eaves(x, z)       height of the thin roof over this place (petrol stations, open halls), or -1e9
  * Set pieces are drawn apart from the city, so they have a second map: everything of them that stands, and once one has been set off only
  * what is still standing of it (a railway bridge keeps its outer spans).   veil.fallen(id) when a set piece lets go.
  */
@@ -12,7 +13,7 @@ import * as THREE from 'three';
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
 
-const R = 84, W = R * 2, H = 44, /** Surface in a cell, in units of 0.05 m2, from which on it hides things: a neon tube does not, a board does. */ SOLID = 13, STEP = 0.62;
+const R = 84, W = R * 2, H = 44, /** A roof one can drive under: that many metres above the ground, that many cells at least, and most of its edge without a wall. */ EAVES = { low: 3.4, high: 8.5, least: 40, wall: 0.25 } as const, NONE = -1e9, /** Surface in a cell, in units of 0.05 m2, from which on it hides things: a neon tube does not, a board does. */ SOLID = 13, STEP = 0.62;
 interface Meshish { name: string; geometry: THREE.BufferGeometry }
 interface KindLike { hi: { geometry: THREE.BufferGeometry }; M: Float32Array; flat: boolean }
 
@@ -32,9 +33,11 @@ export class Veil {
   work(ms: number): void { const t = performance.now(); while ((this.job || this.job2) && performance.now() - t < ms) { if (this.job) { if (this.job.next().done) { this.job = null; this.ready = true; } } else if (this.job2!.next().done) this.job2 = null; } this.stats.ms += performance.now() - t; }
   /** Is this point inside something that is drawn? */
   inside(p: V3): boolean { const G = this.grid, N = this.near, x = Math.floor(p.x - this.x0), y = Math.floor(p.y - this.y0), z = Math.floor(p.z - this.z0); return !!G && this.ready && x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < W && (G[(y * W + z) * W + x] >= SOLID || N![(y * W + z) * W + x] >= SOLID); }
+  /** Underside of the roof over this place. */
+  private over: Float32Array | null = null; eaves(x: number, z: number): number { const X = Math.floor(x - this.x0), Z = Math.floor(z - this.z0); return this.over && this.ready && X >= 0 && Z >= 0 && X < W && Z < W ? this.over[Z * W + X] : NONE; }
   /** Straight walk through the cells. */
-  ray(o: V3, dx: number, dy: number, dz: number, len: number): number {
-    const G = this.grid, N = this.near!; if (!G || !this.ready) return -1; for (let s = 0.6; s < len; s += 0.75) { const x = Math.floor(o.x + dx * s - this.x0), y = Math.floor(o.y + dy * s - this.y0), z = Math.floor(o.z + dz * s - this.z0); if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= W) continue; const c = (y * W + z) * W + x; if (G[c] >= SOLID || N[c] >= SOLID) return s; } return -1;
+  ray(o: V3, dx: number, dy: number, dz: number, len: number, through?: (x: number, y: number, z: number) => boolean): number {
+    const G = this.grid, N = this.near!; if (!G || !this.ready) return -1; for (let s = 0.6; s < len; s += 0.75) { const x = Math.floor(o.x + dx * s - this.x0), y = Math.floor(o.y + dy * s - this.y0), z = Math.floor(o.z + dz * s - this.z0); if (x < 0 || y < 0 || z < 0 || x >= W || y >= H || z >= W) continue; const c = (y * W + z) * W + x; if ((G[c] >= SOLID || N[c] >= SOLID) && !through?.(o.x + dx * s, o.y + dy * s, o.z + dz * s)) return s; } return -1;
   }
   private *fill(): Generator<void> {
     this.out = this.grid!;
@@ -44,6 +47,16 @@ export class Veil {
     }
     for (const k of w.models?.kinds ?? []) {
       if (k.flat) continue; for (let i = 0; i < k.M.length; i += 16) { const x = k.M[i + 12], z = k.M[i + 14]; if (x < this.x0 - 6 || x > x1 + 6 || z < this.z0 - 6 || z > z1 + 6) continue; yield* this.mesh(k.hi.geometry, k.M, i); }
+    }
+    yield* this.roofs();
+  }
+  /** Where one can stand under something thin: air from the ground up to EAVES.low, then something solid, in patches with open sides. A house has walls round it. */
+  private *roofs(): Generator<void> {
+    const G = this.grid!, U = (this.over ??= new Float32Array(W * W)).fill(NONE), F = new Float32Array(W * W), y0 = this.y0, full = (y: number, k: number): boolean => y >= 0 && y < H && G[y * W * W + k] >= SOLID;
+    for (let z = 0; z < W; z++) { if (z % 12 === 0) yield; for (let x = 0; x < W; x++) { const k = z * W + x, g = (F[k] = this.g.world.groundY(x + this.x0 + 0.5, z + this.z0 + 0.5)) - y0, a = Math.floor(g + EAVES.low); let y = Math.ceil(g + 0.6); while (y < a && !full(y, k)) y++; if (y < a) continue; for (const b = Math.floor(g + EAVES.high); y <= b; y++) if (full(y, k)) { U[k] = y + y0; break; } } }
+    const seen = new Uint8Array(W * W), step = [1, -1, W, -W], q: number[] = []; for (let s = 0; s < W * W; s++) {
+      if (s % 4096 === 0) yield; if (seen[s] || U[s] === NONE) continue; q.length = 0; q.push(s); seen[s] = 1; let edge = 0, wall = 0; for (let i = 0; i < q.length; i++) for (const d of step) { const k = q[i], n = k + d; if (n < 0 || n >= W * W || (Math.abs(d) === 1 && Math.floor(n / W) !== Math.floor(k / W))) continue; if (U[n] !== NONE && Math.abs(U[n] - U[k]) <= 1.1) { if (!seen[n]) { seen[n] = 1; q.push(n); } continue; } edge++; if (full(Math.floor(F[n] + 2 - y0), n)) wall++; }
+      if (q.length < EAVES.least || wall > edge * EAVES.wall) for (const k of q) U[k] = NONE;
     }
   }
   private *pieces(): Generator<void> {
