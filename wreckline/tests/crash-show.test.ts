@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import * as THREE from 'three';
 import { crashRig, type CrashRig } from './crash-kit';
 import { glasshouse } from '../src/world/districts/glasshouse';
-import { RUN, SHOW } from '../src/modes/crash/prices';
+import { BILL, RUN, SHOW } from '../src/modes/crash/prices';
 
 const O = { districts: [glasshouse] }, SLOW = 300_000, v = new THREE.Vector3();
 const press = (r: CrashRig, a: Parameters<CrashRig['pad']['press']>[0]) => { r.pad.press(a); const n = r.steps; for (let i = 0; i < 12 && r.steps < n + 1; i++) r.frame(); r.frame(); };
@@ -38,6 +38,6 @@ describe('the show', () => {
   }, SLOW);
   test('a set piece is waited for, paid once, and cheaper when it came down by itself', async () => {
     const r = await crashRig(O), C = r.crash.crash, c = r.crash; r.bot.stop(); const go = (own: boolean) => { r.start('crash-four-way', 3, true); r.pad.override = { steer: 0, throttle: 1, brake: 0, drift: false, boost: true, pitch: 0 }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...r.pad.override!, throttle: 0, boost: false }; (c as any).led = own ? 2 : 0; r.g.setpieces.fire('crane', 1, { x: 0, y: 0, z: 0 }); let down = false; const off = r.g.events.on('setPieceLanded', () => { down = true; }); expect(r.until(() => { expect(C.phase).toBe('crash'); return down; }, 20)).toBe(true); (off as unknown as (() => void) | undefined)?.(); r.frame(2); return c.bill.lines(99).find((l) => /Crane/.test(l.text))!.amount; };
-    const own = go(true), luck = go(false); expect(own).toBe(2_500_000); expect(luck).toBeLessThan(own * 0.5); r.g.events.emit('setPieceLanded', { id: 'crane', pos: { x: 0, y: 0, z: -50 }, power: 1, by: 1 }); expect(c.bill.pieces, 'once').toBe(1); r.pad.override = null;
+    const own = go(true), luck = go(false); expect(own).toBe(BILL.piece * BILL.all); expect(luck).toBeLessThan(own * 0.5); r.g.events.emit('setPieceLanded', { id: 'crane', pos: { x: 0, y: 0, z: -50 }, power: 1, by: 1 }); expect(c.bill.pieces, 'once').toBe(1); r.pad.override = null;
   }, SLOW);
 });

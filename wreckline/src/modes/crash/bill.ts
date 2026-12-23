@@ -7,7 +7,7 @@ export class Bill {
   /** Before the multiplier. */ raw = 0; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; bonus = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
   get total(): number { return Math.round(this.raw * this.mult) + this.bonus + this.round; }
   clear(): void { this.raw = this.wrecks = this.heavies = this.props = this.blasts = this.pieces = this.bonus = this.round = this.pay = 0; this.mult = 1; this.rows.clear(); }
-  private add(key: string, text: string, amount: number, n = 1): number { let r = this.rows.get(key); if (!r) this.rows.set(key, (r = { text, n: 0, amount: 0 })); r.n += n; r.amount += amount; this.raw += amount; return amount; }
+  private add(key: string, text: string, price: number, n = 1): number { const amount = Math.round(price * BILL.all); let r = this.rows.get(key); if (!r) this.rows.set(key, (r = { text, n: 0, amount: 0 })); r.n += n; r.amount += amount; this.raw += amount; return amount; }
   /** Returns the price on the tag. */
   car(def: string, heavy: boolean, share = 1): number { const p = Math.round(((PRICE[def] ?? 50_000) * share * (1 + BILL.inflation * this.wrecks)) / 1000) * 1000; this.wrecks++; if (heavy) this.heavies++; return this.add(def, ITEM[def] ?? 'Vehicles, assorted', p); }
   /** Hit once more, by hand. */

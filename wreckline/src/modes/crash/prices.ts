@@ -1,6 +1,7 @@
 /** What everything costs, and how Crash Mode is tuned. Dollars, metres, seconds. The how-to for sites (docs/CRASH-SITES) quotes these. */
 export const PRICE: Record<string, number> = { hatch: 42_000, sedan: 55_000, taxi: 64_000, van: 88_000, boxtruck: 160_000, bus: 290_000, mixer: 450_000, tanker: 600_000 };
 export const BILL = {
+  /** Everything on the bill costs this much more than its own price says. The show lasts 10 to 18 seconds instead of up to 36: this keeps the medals of the sites where they are, gold just within reach of a great driver (tests/crash-table.test.ts). */ all: 1.5,
   /** Every further wreck costs this much more: the fifth hatchback of the night is somehow dearer. */ inflation: 0.04,
   prop: 100, /** per m/s of any bump */ paint: 900, blast: 60_000, piece: 2_500_000, cash: 100_000, /** Share for a set piece that came down by itself, in the fire at the end. */ luck: 0.4, /** Every blast you set off yourself raises the multiplier by this (the last one, that goes off by itself, does not). */ boomMult: 1, /** ... and for the first bang of a burning wreck; every further one in the run pays `chain` more, so the last ones are the dearest. */ ember: 0.4, chain: 0.4,
   heavyMult: 1, pieceMult: 1, multMax: 20,
