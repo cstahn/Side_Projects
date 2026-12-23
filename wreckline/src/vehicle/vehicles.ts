@@ -15,7 +15,7 @@
 import type { Lane, ActorId, EventMap, V3, Vehicle, VehicleDef } from '../core/types';
 import type { ColliderRef, Contact, Game, IVehicles, SpawnOpts } from '../core/contracts';
 import { Layer } from '../core/contracts';
-import { clamp, clamp01, copy, quatFromHeading, rotate, set, unrotate, v3, wrapPi } from '../core/math';
+import { clamp, clamp01, copy, lerp, quatFromHeading, rotate, set, smooth, unrotate, v3, wrapPi } from '../core/math';
 import { DEFS } from './defs';
 import { FEEL, feelNow } from './feel';
 import { clearDamage, recordHit, stepParts, type DamageCtx } from './damage';
@@ -133,6 +133,9 @@ export function createVehicles(g: Game): Vehicles {
     ev.emit('impact', { a, b, point: { x: p.x, y: p.y, z: p.z }, normal: { x: nx, y: ny, z: nz }, speed, force: clamp(force, 0, 3), instigator: by });
   }
 
+  /** Weight and armour of a racer as other racers feel them: in the arena a bank van is a big car, not a lorry (feel.even). */
+  const milder = (x: number, plain: number): number => { const k = env.feel.even; return k === 1 ? x : plain * Math.pow(x / plain, k); };
+  const kilos = (v: Car): number => milder(v.h.mass, 1400 * (env.feel.car.mass ?? 1)), plate = (v: Car): number => milder(v.h.armour, env.feel.car.armour ?? 1);
   function hitCars(A: Car, B: Car, c: Contact): void {
     const n = c.normal; let closing = c.speed;
     const aIn = -(A.preVel.x * n.x + A.preVel.y * n.y + A.preVel.z * n.z), bIn = B.preVel.x * n.x + B.preVel.y * n.y + B.preVel.z * n.z;
@@ -145,7 +148,7 @@ export function createVehicles(g: Game): Vehicles {
     if (closing < 1.4) return;
     // Which end meets which: a car's nose holds its engine, its tail is a hammer. How much that matters is up to the mode (feel.ts).
     const F = env.feel, own = ram.fwd.x * hx + ram.fwd.z * hz, met = vic.fwd.x * hx + vic.fwd.z * hz, tail = ram.hero && ram.driven && own < -0.6;
-    const m1 = ram.h.mass * ram.mods.mass, m2 = vic.h.mass * vic.mods.mass, tough = Math.max(1, ram.mods.ram), r1 = 2 * m1 / (m1 + m2), r2 = 2 * m2 / (m1 + m2);
+    const peers = ram.hero && vic.hero, m1 = (peers ? kilos(ram) : ram.h.mass) * ram.mods.mass, m2 = (peers ? kilos(vic) : vic.h.mass) * vic.mods.mass, tough = Math.max(1, ram.mods.ram), r1 = 2 * m1 / (m1 + m2), r2 = 2 * m2 / (m1 + m2);
     const eff = closing * r1 * tough * (ram.hero && !ram.driven ? 1.35 : tail ? F.tailGive : 1), by = creditOf(ram), t = now();
     const again = vic.hitMark === ram.id && t - vic.hitTime < 0.25; ram.hitMark = vic.id; vic.hitMark = ram.id; ram.hitTime = vic.hitTime = t;
     const force = clamp(eff / 13, 0, 3), light = clamp(1500 / m2, 0.12, 1.4), wasDriven = vic.driven;
@@ -153,7 +156,7 @@ export function createVehicles(g: Game): Vehicles {
 
     // How the victim was lying across the rammer's path: from behind, from the side, or head-on.
     const rs = Math.hypot(ram.preVel.x, ram.preVel.z) || 1, along = (vic.fwd.x * ram.preVel.x + vic.fwd.z * ram.preVel.z) / rs, vicIn = vic.preVel.x * hx + vic.preVel.z * hz;
-    const headOn = vicIn < -4 && along < -0.4, rear = along > 0.55 && vicIn > -2, bulk = m2 > 3000;
+    const headOn = vicIn < -4 && along < -0.4, rear = along > 0.55 && vicIn > -2, bulk = m2 > 3000 * (vic.hero ? F.car.mass ?? 1 : 1);
     const ramAhead = Math.abs(own);                                              // 1 = hit with the nose
 
     // ---- talents of the player's car: what becomes of ordinary cars in front of it. Lorries and buses are still lorries and buses
@@ -171,7 +174,7 @@ export function createVehicles(g: Game): Vehicles {
       LVa.x = ram.preVel.x - hx * loss; LVa.z = ram.preVel.z - hz * loss; LVa.y = Math.min(Math.max(LVa.y, ram.preVel.y), ram.preVel.y + 1.2 + (bulk ? 2 : 0));
       ram.body.setLinvel(LVa, true); ram.body.angvel(AVa); const calm = bulk && headOn ? 0.8 : 0.3; AVa.x *= calm; AVa.z *= calm; AVa.y = clamp(AVa.y * 0.4, -2.2, 2.2); ram.body.setAngvel(AVa, true);
       ram.stun = Math.max(ram.stun, clamp(loss * 0.022, 0.03, 0.5) * F.shock);
-      const dF = bulk ? (headOn ? 1 : rear ? 0.55 : 0.8) : headOn ? 0.45 : rear ? 0.12 : 0.28, selfHit = closing * r2 * dF / tough * (tail ? F.tailTake : own > 0.6 ? F.noseTake : 1), lim = 34 * ram.h.armour * ram.up_armour, last = lim * (1 - F.frail * (1 - ram.health));
+      const dF = bulk ? (headOn ? 1 : rear ? 0.55 : 0.8) : headOn ? 0.45 : rear ? 0.12 : 0.28, selfHit = closing * r2 * dF / tough * (tail ? F.tailTake : own > 0.6 ? lerp(F.noseTake, F.runUp, smooth(10, 20, ram.preVel.x * hx + ram.preVel.z * hz)) : 1), lim = 34 * (peers ? plate(ram) : ram.h.armour) * ram.up_armour, last = lim * (1 - F.frail * (1 - ram.health));
       if (!again) { dentAt(ram, c.point, -dir.x, -dir.y, -dir.z, clamp(selfHit / 13, 0, 3)); hurt(ram, selfHit / lim * 0.3, 0.12); }
       if (selfHit > last && tough <= 1) { ram.killer = vic.id; wreck(ram, vic.hero ? vic.id : 0, vic.hero ? 'ram' : 'pileup', selfHit / 14); const q = ram.preVel.x * hx + ram.preVel.z * hz, keep = vicIn * (bulk ? 0.6 : 0.3) + q * (bulk ? 0.05 : 0.35); crash(ram, -hx, -hz, ram.preVel.x - hx * (q - keep), ram.preVel.z - hz * (q - keep), closing * 0.7); }
     } else if (!again) { dentAt(ram, c.point, -dir.x, -dir.y, -dir.z, clamp(closing * r2 / 18, 0, 3)); if (!ram.wrecked && ram.kind === 'traffic' && closing > 4) loosen(ram, closing); }
@@ -202,7 +205,7 @@ export function createVehicles(g: Game): Vehicles {
     // ---- wrecked, loose, or just bruised
     // (the car that wrecked you does not count as payback in the same crash)
     const payback = ram.kind === 'player' && ram.wrecked && (ram.wreckTime > 0.8 || vic.id !== ram.killer);
-    let lim = vic.hero ? HERO_WRECK * vic.h.armour * vic.up_armour * (vic.kind === 'player' ? 1.4 : 1) : POD_WRECK * vic.h.armour;
+    let lim = vic.hero ? HERO_WRECK * (peers ? plate(vic) : vic.h.armour) * vic.up_armour * (vic.kind === 'player' ? F.thick : 1) : POD_WRECK * vic.h.armour;
     if (vic.hero) lim /= met > 0.6 ? F.tailTake : met < -0.6 ? F.noseTake : 1; const last = vic.hero ? 1 - F.frail * (1 - vic.health) : 1;
     if (payback) lim *= vic.hero ? 0.22 : 0.45;
     if (vic.mods.ram > 1 && ramAhead < 0.5) lim *= 3;
