@@ -1,4 +1,4 @@
-# WRECKLINE on your iPhone: guide v0.1
+# TOTAL LOSS CLUB on your iPhone: guide v0.1
 
 For someone who has never used Xcode. Do the parts in order. After each step you will find **You should see**, so you know it worked.
 
@@ -7,7 +7,7 @@ For someone who has never used Xcode. Do the parts in order. After each step you
 | 1 | A Mac that can build iPhone apps |
 | 2 | The game project on your Mac |
 | 3 | Your own name for the app |
-| 4 | WRECKLINE running on your iPhone (free) |
+| 4 | TOTAL LOSS CLUB running on your iPhone (free) |
 | 5 | How to put a newer version on the phone |
 | 6 | TestFlight, so friends can try it (paid Apple membership) |
 | 7 | Common errors and fixes |
@@ -77,7 +77,7 @@ You need: a Mac that can run **macOS Tahoe 26.6 or newer**, an iPhone with **iOS
 
 ## Part 3: Choose your bundle id (once, before anything is uploaded)
 
-The bundle id is the app's unique name inside Apple's system. Ours is a placeholder: **`com.overkillandsons.wreckline`**. Two apps in the world can never share one, and **you cannot change it after your first upload** [4]. So pick your own now, for example `com.yourname.wreckline`: small letters, dots, no spaces.
+The bundle id is the app's unique name inside Apple's system. Ours is a placeholder: **`com.overkillandsons.totallossclub`**. Two apps in the world can never share one, and **you cannot change it after your first upload** [4]. So pick your own now, for example `com.yourname.wreckline`: small letters, dots, no spaces.
 
 Change it in **two places**, exactly the same in both:
 
@@ -112,7 +112,7 @@ If Xcode offers "Update to recommended settings", you can ignore it.
    *You should see:* "Build Succeeded", then the app installing.
    If the Mac asks for a password for "codesign", type your Mac password and choose **Always Allow**.
 8. **First time only:** the phone may say **Untrusted Developer**. On the iPhone: Settings > General > **VPN & Device Management** > your name > **Trust**. Then press Run again.
-   *You should see:* a dark launch screen with a glowing WRECKLINE, then the game. From now on the icon is on your Home Screen and works without the cable.
+   *You should see:* a dark launch screen with a glowing TOTAL LOSS CLUB, then the game. From now on the icon is on your Home Screen and works without the cable.
 
 ### Try these by hand, the computer could not
 Write down anything that is wrong.
@@ -177,7 +177,7 @@ Start free. Pay when you want friends to test, or when you want to publish. Afte
 
 ### 6b. Make the app record (once)
 1. In App Store Connect: **Apps > + > New App** [12].
-2. Platform **iOS**. Name: the one from `docs/STORE-LISTING-v0.1.md`. Language: English. Bundle ID: pick yours from the list. SKU: any private code, for example `wreckline-1`. Full Access.
+2. Platform **iOS**. Name: the one from `docs/STORE-LISTING-v0.1.md`. Language: English. Bundle ID: pick yours from the list. SKU: any private code, for example `total-loss-club-1`. Full Access.
    *You should see:* the app page with "Prepare for Submission". This does **not** publish anything.
    Is your bundle id missing from the list? Do 6c up to step 4 first; Xcode can offer to create the record for you.
 
@@ -224,7 +224,7 @@ For the real release, use `docs/SUBMISSION-CHECKLIST-v0.1.md`.
 | "The maximum number of apps for free development profiles has been reached" | Delete another test app from the phone. Free accounts allow 3 |
 | The app opened last week, now it says it is no longer available | Free account: 7 days are over. Connect and press Run |
 | App closes at once, log says **Unable to load ... public/index.html** | The game was never copied in: `npm run build`, `npx cap sync ios` |
-| Black screen, title appears, then nothing | In Safari on the Mac: Settings > Advanced > show features for web developers. Then Develop > your iPhone > WRECKLINE > Console. Copy the red lines |
+| Black screen, title appears, then nothing | In Safari on the Mac: Settings > Advanced > show features for web developers. Then Develop > your iPhone > TOTAL LOSS CLUB > Console. Copy the red lines |
 | No sound | Silent switch or Action Button. The game respects it on purpose |
 | About 30 FPS | Low Power Mode is on, or the phone is hot |
 | Upload: **Redundant Binary Upload** / build number already used | Raise **Build** by 1, archive again |

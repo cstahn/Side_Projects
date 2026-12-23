@@ -1,5 +1,5 @@
 /**
- * WRECKLINE shared contracts.
+ * TOTAL LOSS CLUB shared contracts.
  * Systems talk to each other only through these types, the event bus and the Game context.
  * Units: metres, seconds, kilograms, radians. +Y up. A vehicle's local forward is -Z, right is +X.
  */
@@ -176,7 +176,7 @@ export interface EventMap {
   setPieceLanded: { id: string; pos: V3; power: number; by: ActorId };
   chainAction: { kind: ActionKind; label: string; points: number; mult: number; pot: number; fresh: boolean };
   chainBank: { total: number; pot: number; mult: number; auto: boolean; /** Banked by hand in the last moments of the clock: 25% on top, already in `total`. */ nice?: boolean };
-  chainLost: { pot: number; mult: number };
+  chainLost: { pot: number; mult: number; /** Points that were banked all the same: a wreck costs the multiplier, not the points. */ kept: number };
   chainSaved: { pot: number; mult: number };
   streak: { count: number; label: string };
   mayhem: { cells: number };

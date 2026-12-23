@@ -13,13 +13,13 @@ import { allSites, isOpen, medalOf } from './list';
 import { RING } from './prices';
 
 const COL_V = /* glsl */`
-  attribute vec2 aQ; attribute float aPart; attribute vec4 iPos; /* place, state 0 open 1 gold 2 closed, +4 = another one is chosen */ varying vec2 vQ; varying float vPart, vK, vS;
+  attribute vec2 aQ; attribute float aPart; attribute vec4 iPos; /* place, state 0 open 1 gold 2 closed, +4 = another one is chosen */ varying vec2 vQ; varying float vPart, vK, vS, vD;
   void main(){ vQ = aQ; vPart = aPart; float other = step(3.5, iPos.w); vS = iPos.w - 4. * other; vec3 p = position; float d = distance(cameraPosition.xz, iPos.xz); if (aPart < .5) p.xz *= 1. + d * .006; else p.xz *= ${RING.toFixed(1)}; p.y += aPart > .5 ? .09 + d * .002 : 0.;
-    vK = aPart < .5 ? smoothstep(16., 60., d) * smoothstep(1500., 500., d) : smoothstep(130., 60., d); if (aPart < .5) vK *= 1. - .78 * other; gl_Position = projectionMatrix * viewMatrix * vec4(p + iPos.xyz, 1.); }`;
+    vD = d; vK = aPart < .5 ? smoothstep(16., 60., d) * smoothstep(1300., 260., d) : smoothstep(130., 60., d); if (aPart < .5) vK *= 1. - .78 * other; gl_Position = projectionMatrix * viewMatrix * vec4(p + iPos.xyz, 1.); }`;
 const COL_F = /* glsl */`
-  uniform float uTime; varying vec2 vQ; varying float vPart, vK, vS; ${LIGHT_PAINT_GLSL}
-  void main(){ float a; vec3 c = vS > 1.5 ? vec3(.32,.34,.42) : vS > .5 ? vec3(1.,.74,.16) : vec3(1.,.36,.05);
-    if (vPart < .5) { float s = fract(vQ.x * 4. + vQ.y * 9. - uTime * .22), st = smoothstep(.0,.06,s) * smoothstep(.56,.5,s); a = (st * .62 + .05) * pow(1. - vQ.y, 1.5); }
+  uniform float uTime; varying vec2 vQ; varying float vPart, vK, vS, vD; ${LIGHT_PAINT_GLSL}
+  void main(){ if (vPart < .5 && !gl_FrontFacing) discard; /* the far side would turn the stripes into a lattice */ float a; vec3 c = vS > 1.5 ? vec3(.32,.34,.42) : vS > .5 ? vec3(1.,.74,.16) : vec3(1.,.36,.05);
+    if (vPart < .5) { float s = fract(vQ.x * 4. + vQ.y * 9. - uTime * .22), st = smoothstep(.0,.06,s) * smoothstep(.56,.5,s); a = (st * .62 + .05) * pow(1. - vQ.y, 1.5) * smoothstep(0., .02 + vD * .0004, vQ.y); /* far ones melt into the haze instead of being cut off by a roof */ }
     else { float r = vQ.y, s = fract(vQ.x * 16. + r * .9 + uTime * .12), st = smoothstep(.0,.05,s) * smoothstep(.55,.5,s); a = smoothstep(.0,.12,r) * smoothstep(1.,.88,r) * (st * .85 + .10); }
     gl_FragColor = lightPaint(c, a * vK); }`;
 const ARR_V = /* glsl */`

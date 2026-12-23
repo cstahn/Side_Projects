@@ -1,5 +1,5 @@
 /**
- * THE WRECKLINE: the closed ring motorway, 3.3 km, flat out. Line and heights: ring-road.ts. Parts: ring-kit.ts. Places, races and
+ * THE WRITE-OFF: the closed ring motorway, 3.3 km, flat out. Line and heights: ring-road.ts. Parts: ring-kit.ts. Places, races and
  * the crash site: ring-data.ts.
  *
  *   rW  -- Dockview Stretch -- rNW -- North Viaduct -- rN -- Skyline Viaduct -- rNE -- Eastbank Descent -- rE
@@ -257,4 +257,4 @@ function junctions(b: WorldBuilder, g: LaneGraph, kit: Kit): void {
   void kit; void along;
 }
 
-export const ring: DistrictModule = { id: 'ring', home: 'glasshouse', name: 'The Wreckline', area: { minX: -520, maxX: 600, minZ: -480, maxZ: 500 }, graph: ringGraph, skyways, land, build, data: joinData([ringData, wildsData]) };
+export const ring: DistrictModule = { id: 'ring', home: 'glasshouse', name: 'The Write-Off', area: { minX: -520, maxX: 600, minZ: -480, maxZ: 500 }, graph: ringGraph, skyways, land, build, data: joinData([ringData, wildsData]) };

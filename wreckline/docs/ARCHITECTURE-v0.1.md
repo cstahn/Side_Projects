@@ -1,4 +1,4 @@
-# WRECKLINE: Architecture v0.1
+# TOTAL LOSS CLUB: Architecture v0.1
 
 ## Big picture
 ```

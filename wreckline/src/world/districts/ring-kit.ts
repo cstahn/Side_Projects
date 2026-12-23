@@ -1,5 +1,5 @@
 /**
- * MOTORWAY KIT: guard rails, central barrier, lamp masts, gantries, breaks, tunnels. Used by the Wreckline and the hill road.
+ * MOTORWAY KIT: guard rails, central barrier, lamp masts, gantries, breaks, tunnels. Used by the Write-Off and the hill road.
  * Everything follows a centre line with height and lean. Distances `s` are metres along that line, `off` metres to its right.
  */
 import type { V3 } from '../../core/types';

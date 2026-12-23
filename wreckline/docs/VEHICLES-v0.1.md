@@ -1,4 +1,4 @@
-# WRECKLINE: Vehicles v0.1
+# TOTAL LOSS CLUB: Vehicles v0.1
 
 *Asked for by the owner: "Lots of vehicles with different attributes, I hope for different tasks and unlocks?"*
 

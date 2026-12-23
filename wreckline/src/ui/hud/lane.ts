@@ -21,7 +21,7 @@ export class Lane {
   }
   say(a: string, b: string, cls: string, ms: number, color?: string): void {
     const last = this.q[this.q.length - 1]; if (last && last.a === a && last.b === b) return;
-    if (this.q.length > 2) this.q.shift(); this.q.push({ a, b, cls, ms, color, born: performance.now() });
+    if (this.q.length > 2) this.q.splice(Math.max(0, this.q.findIndex((m) => m.cls !== 'good')), 1); this.q.push({ a, b, cls, ms, color, born: performance.now() });
   }
   /** What the safety officer is saying right now; stays until it changes. Empty = quiet. */
   caption(t: string): void {
@@ -40,6 +40,6 @@ export class Lane {
   update(dt: number): void {
     if (this.left > 0 && !this.capOn && (this.left -= dt) <= 0) this.stop();
     if (this.left > 0 || this.capOn || this.hintOn.on || !this.q.length) return;
-    const now = performance.now(); let m = this.q.shift(); while (m && now - m.born > 5000) m = this.q.shift(); if (!m) return; this.left = m.ms / 1000; this.show(m);
+    const now = performance.now(); const old = (m: Msg) => now - m.born > (m.cls === 'good' ? 25000 : 5000); /* a finished goal or job is still news after a long hint */ let m = this.q.shift(); while (m && old(m)) m = this.q.shift(); if (!m) return; this.left = m.ms / 1000; this.show(m);
   }
 }

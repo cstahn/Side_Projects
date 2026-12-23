@@ -66,8 +66,8 @@ export class CrashHud {
     this.root.append(this.marks, this.aim.root, this.me, this.tap, this.name, this.go, this.plan, this.bill, this.deto, this.fin, this.skip, this.end); this.marks.append(...this.labels.map((l) => l.root));
   }
   /** Something was won with this crash: a vehicle (a tap shows it in the garage) or a goal. It waits for the receipt. */
-  news(big: string, line: string, open?: () => void): void {
-    const t = el('div', '', el('small', '', open ? 'YOURS NOW' : 'GOAL DONE'), el('b', '', big), el('span', '', line)), e = open ? btn({ cls: 'cr-news car nav', act: open }, icon('car'), t, icon('next')) : el('div', 'cr-news', icon('check'), t); if (open) this.newsE.prepend(e); else this.newsE.append(e); while (this.newsE.children.length > 2) this.newsE.lastElementChild!.remove(); if (this.phase === 'done') anim(e, [{ transform: 'scale(1.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
+  news(small: string, big: string, line: string, open?: () => void): void {
+    const t = el('div', '', el('small', '', small), el('b', '', big), el('span', '', line)), e = open ? btn({ cls: 'cr-news car nav', act: open }, icon('car'), t, icon('next')) : el('div', 'cr-news', icon('check'), t); if (open) this.newsE.prepend(e); else this.newsE.append(e); while (this.newsE.children.length > 1) /* one card: a vehicle goes before a goal, the rest is in the garage */ this.newsE.lastElementChild!.remove(); if (this.phase === 'done') anim(e, [{ transform: 'scale(1.3)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
   }
   private medalRow(cls = ''): HTMLElement { const r = el('div', 'cr-meds ' + cls), row: { t: Txt; on: Flag }[] = []; for (let i = 1; i < 4; i++) { const t = el('span'), m = el('div', 'cr-med m' + i, icon('trophy'), t); r.append(m); row.push({ t: new Txt(t), on: new Flag(m, 'on') }); } this.medals.push(row); return r; }
   setDevice(d: 'touch' | 'keyboard' | 'gamepad'): void {

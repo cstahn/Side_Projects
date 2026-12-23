@@ -21,7 +21,7 @@ export class Under {
 
   /** A car went in here. Lays the scene out on the bed ahead of it, so that it is there when the car comes down. */
   dive(v: Vehicle, surface: number): void {
-    const s = Math.hypot(v.vel.x, v.vel.z) || 1, d = Math.min(20, s * 0.6), x = v.pos.x + (v.vel.x / s) * d, z = v.pos.z + (v.vel.z / s) * d; if (surface - this.ground(x, z) < 2.6) return; // wading depth: nothing to see
+    const s = Math.hypot(v.vel.x, v.vel.z) || 1, d = Math.min(20, s * 0.6), x = v.pos.x + (v.vel.x / s) * d, z = v.pos.z + (v.vel.z / s) * d; 
     this.build(); if (!this.made) return; this.top = surface; this.at.x = x; this.at.z = z; this.at.y = this.ground(x, z); this.root.position.set(x, 0, z); const h = Math.atan2(-v.vel.x, -v.vel.z), c = Math.cos(h), q = Math.sin(h);
     for (const m of this.root.children) { const p = m.userData.spot as [number, number, number] | undefined; if (!p) continue; const lx = p[0] * c + p[1] * q, lz = -p[0] * q + p[1] * c; m.position.set(lx, this.ground(x + lx, z + lz) + p[2], lz); m.rotation.y = h + (m.userData.turn as number); }
     const weed = this.root.getObjectByName('uw-weed') as THREE.InstancedMesh | undefined, o = this.o; if (!weed) return;
@@ -62,10 +62,10 @@ export class Under {
 
   /** surface = height of the water over the camera, null on land. */
   update(dt: number, cam: V3, surface: number | null): void {
-    if (!this.made) return; this.live = Math.max(0, this.live - dt); this.on = surface !== null && cam.y < surface - 0.05 && Math.hypot(cam.x - this.at.x, cam.z - this.at.z) < 90; this.root.visible = this.on; if (!this.on) return;
+    if (!this.made) return; this.live = Math.max(0, this.live - dt); this.on = surface !== null && cam.y < surface - 0.05; this.root.visible = this.on; if (!this.on) return;
     this.t += dt; const o = this.o, X = this.root.position, t = this.t; this.shell!.position.set(cam.x - X.x, cam.y, cam.z - X.z);
     if (this.fish) {
-      for (let i = 0; i < FISH; i++) { const sg = i % 2 ? 1 : -1, a = t * (0.34 + (i % 4) * 0.05) * sg + i * 1.9, r = 4.5 + (i % 5) * 1.7, y = Math.min(this.top - 0.8, this.at.y + 1.2 + (i % 6) * 0.55 + Math.sin(t * 0.9 + i) * 0.3); o.position.set(Math.cos(a) * r + (i % 3) * 2 - 2, y, Math.sin(a) * r - 5); /* nose = -z, along the circle */ o.rotation.set(0, Math.atan2(Math.sin(a) * sg, -Math.cos(a) * sg) + Math.sin(t * 7 + i * 2) * 0.16, 0); o.scale.setScalar(0.9 + (i % 4) * 0.28); o.updateMatrix(); this.fish.setMatrixAt(i, o.matrix); }
+      for (let i = 0; i < FISH; i++) { const sg = i % 2 ? 1 : -1, a = t * (0.34 + (i % 4) * 0.05) * sg + i * 1.9, r = 4.5 + (i % 5) * 1.7, y = Math.min(this.top - 0.8, this.at.y + 1.2 + (i % 6) * 0.55 + Math.sin(t * 0.9 + i) * 0.3); o.position.set(Math.cos(a) * r + (i % 3) * 2 - 2, y, Math.sin(a) * r - 5); /* nose = -z, along the circle */ o.rotation.set(0, Math.atan2(Math.sin(a) * sg, -Math.cos(a) * sg) + Math.sin(t * 7 + i * 2) * 0.16, 0); o.scale.setScalar(0.55 + (i % 4) * 0.17); o.updateMatrix(); this.fish.setMatrixAt(i, o.matrix); }
       this.fish.instanceMatrix.needsUpdate = true;
     }
     if (this.air) {

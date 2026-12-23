@@ -136,7 +136,7 @@ export class World implements IWorld {
     const near = this.g.gfx!.quality === 'low' ? 1.6 : this.g.gfx!.quality === 'medium' ? 1.25 : 1; // slower phones: fine detail ends sooner
     for (const c of this.chunks) {
       c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z));
-      let l = 0; while (l < LODS.length && d * near > LODS[l]) l++; if (l < c.lod && d * near > LODS[l] - 10) l = c.lod; c.lod = l;
+      let l = 0; while (l < LODS.length && d * near > LODS[l]) l++; if (l < c.lod && d * near > LODS[l] - 10) l++; c.lod = l;
       c.mirror = c.n[4]; c.shadow = c.n[d < 30 ? 3 : 4]; if (c.wall) { if (d < MIRROR && c.mirror) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
     }
     this.terrain.update(cam, this.fresh, fr); this.fresh = false; this.models?.update(cam, fr); this.horizon.update(dt);

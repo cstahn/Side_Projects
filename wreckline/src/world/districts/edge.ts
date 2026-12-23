@@ -36,7 +36,7 @@ const SAY: [string, string][] = [['END OF THE MAP', 'EVEN WE STOPPED'], ['ROCK',
 const DULL = withMat(Look.wood, { col: 0x4a3a34, col2: 0x2c2426 }), TIN = mat(0x35304a, { gloss: 0.25 });
 export function edgeBuild(b: WorldBuilder, kit: Kit, r: Rng): void {
   let n = 0; const at = (s: number, inn: number): { x: number; y: number; z: number; h: number } => { const { p, d } = along(LINE, s), l = Math.hypot(d.x, d.z) || 1, x = p.x - (d.z / l) * inn, z = p.z + (d.x / l) * inn; return { x, z, y: b.groundY(x, z), h: headingOf(-d.z, d.x) }; }; // h looks inward
-  for (let s = 70; s < L - 60; s += 128) {
+  for (let s = 70; s < L - 60; s += 196) {
     const q = at(s, 17), dry = q.y > SEA_Y + 1.5; if (!dry || !b.isClear(q.x, q.z, 4)) continue; const say = SAY[n++ % SAY.length], w = Math.max(say[0].length * 0.86, say[1].length * 0.62) + 1.4;
     b.at(q.x, q.y, q.z, q.h, () => { for (const x of [-w * 0.36, w * 0.36]) b.box(x, -0.8, 0.12, 0.26, 5.6, 0.26, DULL, { solid: 'wood' }); b.box(0, 1.9, 0, w, 2.7, 0.18, TIN, { bottom: true, bevel: 0.08 }); kit.letters(say[0], 0, 3.35, -0.2, 0, 0.95, n % 2 ? Tube.amber : Tube.cyan, { thick: 0.11 }); kit.letters(say[1], 0, 2.3, -0.2, 0, 0.68, Tube.warm, { thick: 0.085 }); b.lamp({ x: 0, y: 4, z: -4, color: 0xffc890, intensity: 1.1, radius: 18, halo: 0 }); });
     // a fence to both sides, and lamps that wash the rock behind it

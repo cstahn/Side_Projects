@@ -72,24 +72,24 @@ export const EVENTS: readonly EventUnlock[] = [
   { id: 'roam', mode: 'roam', name: 'Splinter Bay', district: 'glasshouse', level: 1, blurb: 'The whole city. No plan.' },
   { id: 'race-glass', mode: 'race', name: 'Glass Half Empty', district: 'glasshouse', level: 1, blurb: 'Three laps of expensive windows.' },
   { id: 'pile-cross', mode: 'pileup', name: 'Four-Way Stop', district: 'glasshouse', level: 1, blurb: 'Nobody stops.' },
-  { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'rustwater', level: 2, blurb: 'Three minutes. Seven cars. No road.' },
+  { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'redrock', level: 2, blurb: 'Three minutes, seven cars, most points wins. The wrecked come back.' },
   { id: 'race-rust', mode: 'race', name: 'Rust Hour', district: 'rustwater', level: 2, blurb: 'Cranes on the left, water on the right.' },
   { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 4, blurb: 'Boardwalk sprint. Mind the ferris wheel.' },
   { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.' },
   { id: 'race-red', mode: 'race', name: 'Red Eye', district: 'redrock', level: 6, blurb: 'Canyon run with a great deal of cliff.' },
-  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'rustwater', level: 8, blurb: 'Gold stripes join in.' },
+  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.' },
   { id: 'race-glass2', mode: 'race', name: 'Corner Office', district: 'glasshouse', level: 9, blurb: 'Tight, tall and full of glass.' },
   { id: 'pile-pier', mode: 'pileup', name: 'Boardwalk Tax', district: 'candy', level: 10, blurb: 'Stalls count as damages.' },
   { id: 'pile-canyon', mode: 'pileup', name: 'Rock Bottom', district: 'redrock', level: 12, blurb: 'A long way down to the junction.' },
   { id: 'race-rust2', mode: 'race', name: 'Dock Block', district: 'rustwater', level: 13, blurb: 'The bridge may or may not be there.' },
-  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'candy', level: 15, blurb: 'The Bowl, wet, with lightning.' },
+  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'redrock', level: 15, blurb: 'The Bowl, wet, with lightning. Most points wins.' },
   { id: 'pile-mall', mode: 'pileup', name: 'Everything Must Go', district: 'glasshouse', level: 17, blurb: 'Closing-down sale. Very closing. Very down.' },
   { id: 'race-candy2', mode: 'race', name: 'Pier Pressure', district: 'candy', level: 18, blurb: 'Fast, narrow, wooden.' },
   { id: 'pile-tunnel', mode: 'pileup', name: 'Tunnel Vision', district: 'redrock', level: 20, blurb: 'One way in. Many ways to pay.' },
   { id: 'race-red2', mode: 'race', name: 'Loose Gravel', district: 'redrock', level: 23, blurb: 'The quarry road, at night, in rain.' },
-  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'rustwater', level: 24, blurb: 'Everyone who hates you, in one place.' },
+  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Three minutes of storm, lorries and everyone who hates you. Most points wins.' },
   { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.' },
-  { id: 'race-ring', mode: 'race', name: 'The Wreckline', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.' },
+  { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.' },
 ];
 export const eventOpen = (d: SaveData, id: string) => { const e = EVENTS.find((x) => x.id === id); return !e || d.level >= e.level; };
 
@@ -199,7 +199,7 @@ export function checkUnlocks(save: ISave): Unlock[] {
   for (const c of CARS) if (!d.owned.includes(c.id) && carEarned(d, c)) {
     d.owned.push(c.id); out.push({ kind: 'car', id: c.id, name: c.name, text: `NEW CAR: ${c.name}` });
   }
-  for (const e of EVENTS) if (e.level > from && e.level <= to) out.push({ kind: 'event', id: e.id, name: e.name, text: `NEW EVENT: ${e.name.toUpperCase()}` });
+  for (const e of EVENTS) if (e.mode !== 'pileup' && e.level > from && e.level <= to) out.push({ kind: 'event', id: e.id, name: e.name, text: `NEW EVENT: ${e.name.toUpperCase()}` });
   for (const p of [...PAINTS, ...GLOWS]) if (p.level > from && p.level <= to) out.push({ kind: 'paint', id: p.id, name: p.name, text: `NEW PAINT: ${p.name.toUpperCase()}` });
   if (out.length) save.touch();
   return out;

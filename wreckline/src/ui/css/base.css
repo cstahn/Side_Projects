@@ -1,4 +1,4 @@
-/* WRECKLINE interface. 1rem = 10 units, 1 unit = 1px on an 844x390 iPhone (set in layout.ts).
+/* TOTAL LOSS CLUB interface. 1rem = 10 units, 1 unit = 1px on an 844x390 iPhone (set in layout.ts).
    Colours are "r,g,b" so any alpha works on old iOS: rgba(var(--boost),.3). */
 #ui {
   --boost: 41,224,255; --mayhem: 255,46,154; --bank: 125,255,106; --heat: 255,154,60; --bad: 255,68,56; --ink: 244,247,255; --night: 10,10,28;

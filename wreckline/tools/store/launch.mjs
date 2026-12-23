@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8'), b64 = (f) => fs.readFileSync(path.join(root, 'node_modules/@fontsource', f)).toString('base64');
 const font = `@font-face{font-family:Anton;src:url(data:font/woff2;base64,${b64('anton/files/anton-latin-400-normal.woff2')})}`;
 const boot = fs.readFileSync(path.join(root, 'index.html'), 'utf8').match(/<div id="boot">.*?<\/div>\s*<\/div>|<div id="boot">.*<\/div>/s)[0];
-const page0 = (extra) => `<!doctype html><style>${font}${css}${extra}</style>${boot}`;
+const page0 = (extra) => `<!doctype html><style>${font}${css}#boot b{opacity:1}${extra}</style>${boot}`;
 const LOGO = { w: 360, h: 140 };   // points; the text block sits in the middle, the glow needs the margin
 const b = await chromium.launch(); const shoot = async (html, w, h, scale, file, clear) => { const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale }), p = await c.newPage(); await p.setContent(html); await p.evaluate(() => document.fonts.ready.then(() => document.fonts.load('44px Anton'))); await p.screenshot({ path: file, omitBackground: clear }); await c.close(); };
 const set = (name, images) => { const d = path.join(cat, name + '.imageset'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'Contents.json'), JSON.stringify({ images, info: { author: 'xcode', version: 1 } }, null, 2) + '\n'); return d; };

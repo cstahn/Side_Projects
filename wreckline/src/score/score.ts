@@ -98,7 +98,7 @@ class ScoreSystem implements Score, HeldSink {
   }
   bank(auto = false): void {
     if (!this.c.active) return;
-    if (this.c.atRisk) { if (auto) this.settle(CHAIN.fumble, true); return; } // tapping the pot does not save a wreck
+    if (this.c.atRisk) { if (auto) this.salvage(); return; } // tapping the pot does not save a wreck
     const nice = !auto && this.c.late, mult = this.c.mult; this.settle(nice ? 1 + CHAIN.lateBonus : 1, false, nice); if (!auto) this.c.warmUp(mult);
   }
   spendMayhem(n: number): boolean {
@@ -397,21 +397,24 @@ class ScoreSystem implements Score, HeldSink {
     if (saved) this.g.events.emit('chainSaved', { pot: Math.round(this.c.pot), mult: this.c.mult });
     const v = this.car; if (v) v.boost = Math.min(v.boostMax, v.boost + BOOST.payback); // waiting for you after the reset
   }
+  /** A wreck nobody paid for: the multiplier is gone, every point in the pot is kept (the owner's rule). */
+  private salvage(): void {
+    this.flush(true); const pot = Math.round(this.c.pot), mult = this.c.mult; this.total += pot; this.run.lost++; this.run.bestChain = Math.max(this.run.bestChain, pot); this.c.clear();
+    this.g.events.emit('chainLost', { pot, mult, kept: pot });
+  }
   private back(moved: boolean): void {
     if (moved) { this.watch.drop(); this.open = {}; }
     if (!this.down) return;
     this.down = false; this.staleFlag = moved;
     if (this.c.atRisk) {
-      this.flush(true);
-      const pot = Math.round(this.c.pot), mult = this.c.mult, restarting = this.g.time?.now === 0 && this.clock > 0.5;
-      this.run.lost++; this.c.clear();
-      if (!restarting) this.g.events.emit('chainLost', { pot, mult }); // "restart" puts the car back before anything is reset: no sad message over a new run
+      if (this.g.time?.now === 0 && this.clock > 0.5) this.c.clear(); // "restart" puts the car back before anything is reset: no sad message over a new run
+      else this.salvage();
     } else if (this.c.active) { this.c.refill(); this.c.hold = Math.max(this.c.hold, CHAIN.resetGrace); }
   }
 
   private runEnd(): void {
     this.settleWrecks();
-    if (this.c.active) this.settle(this.c.atRisk ? CHAIN.fumble : 1, this.c.atRisk);
+    if (this.c.active) { if (this.c.atRisk) this.salvage(); else this.settle(1, false); }
     this.book();
   }
   /** Lifetime distance, air time and play time go into the save, once per run, also for runs that were abandoned. */

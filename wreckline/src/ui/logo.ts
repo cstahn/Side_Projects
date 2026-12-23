@@ -1,24 +1,26 @@
 /**
- * The WRECKLINE wordmark. Drawn from scratch as polygons on a 100 unit grid, then slanted.
+ * The TOTAL LOSS CLUB wordmark. Drawn from scratch as polygons on a 100 unit grid, then slanted.
  * Idea: heavy tuner lettering that has been sheared along one line. Upper half slid forward, a tail-light streak burns through the cut.
+ * CLUB is a number plate that is about to fall off.
  */
 import { svg } from './dom';
 
 const L: Record<string, [string, number]> = {
-  W: ['M0 0H25L35 58 45 14H65L75 58 85 0H110L91 100H66L55 55 44 100H19Z', 110],
-  R: ['M0 0H60L76 15V46L64 59 80 100H53L41 63H25V100H0ZM25 21V43H51V21Z', 78],
-  E: ['M0 0H67L61 21H25V39H57L51 60H25V79H65L59 100H0Z', 64],
+  T: ['M0 0H76L70 22H50V100H25V22H0Z', 72],
+  O: ['M15 0H61L76 15V85L61 100H15L0 85V15ZM25 26V74L29 78H47L51 74V26L47 22H29Z', 76],
+  A: ['M25 0H57L82 100H55L50 80H31L26 100H0ZM36 60H46L41 32Z', 80],
+  L: ['M0 0H25V79H65L59 100H0Z', 60],
+  S: ['M14 0H70L64 21H29L25 25V36L29 40H56L70 54V86L56 100H0L6 79H41L45 75V64L41 60H14L0 46V14Z', 70],
   C: ['M15 0H71L65 21H34L25 30V70L34 79H67L61 100H15L0 85V15Z', 68],
-  K: ['M0 0H25V37L49 0H79L49 47 84 100H53L32 65 25 75V100H0Z', 80],
-  L: ['M0 0H25V79H65L59 100H0Z', 62],
-  I: ['M0 0H25V100H0Z', 25],
-  N: ['M0 0H23L52 51V0H77V100H54L25 49V100H0Z', 77],
+  U: ['M0 0H25V74L30 79H46L51 74V0H76V85L61 100H15L0 85Z', 76],
+  B: ['M0 0H58L72 14V40L63 49 74 60V86L60 100H0ZM25 20V40H43L47 36V24L43 20ZM25 60V80H45L49 76V64L45 60Z', 74],
+  ' ': ['', 26],
 };
 let uid = 0;
 function word(w: string, gap = 8): { d: string; width: number } {
   let x = 0, d = '';
   for (const ch of w) {
-    const [p, wd] = L[ch];
+    const [p, wd] = L[ch]; if (!p) { x += wd; continue; }
     // absolute path commands only (M H V L Z and bare pairs), so shifting x is a plain rewrite
     d += p.replace(/([MLHV])([^MLHVZ]*)/g, (_, c: string, a: string) => {
       const n = a.trim().split(/[ ,]+/).map(Number);
@@ -61,13 +63,16 @@ export function logoSvg(kind: 'wide' | 'stack' = 'wide', animated = false): stri
       <linearGradient id="${id}lo" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stop-color="#d63a12"/><stop offset=".72" stop-color="#ff8a2a"/><stop offset="1" stop-color="#ffd9a0"/></linearGradient>
       <linearGradient id="${id}st" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff9a3c" stop-opacity="0"/><stop offset=".18" stop-color="#ffd9a0"/><stop offset=".5" stop-color="#ffffff"/><stop offset=".8" stop-color="#ff7ac0"/><stop offset="1" stop-color="#ff2e9a" stop-opacity="0"/></linearGradient>
     </defs>`;
-  const cls = `logo logo-${kind}${animated ? ' logo-live' : ''}`;
+  /** CLUB, a plate held by one screw. */
+  const plate = (x: number, y: number, k: number) => { const c = word('CLUB', 9); return `
+    <g class="wl-plate" transform="translate(${x} ${y}) rotate(7) scale(${k})"><rect x="-22" y="-20" width="${c.width + 44}" height="140" rx="16" fill="#0a0a1c"/><rect x="-14" y="-12" width="${c.width + 28}" height="124" rx="10" fill="#ff2e9a"/><path d="M-14 58H${c.width + 14}V102a10 10 0 0 1 -10 10H-4a10 10 0 0 1 -10 -10Z" fill="#c4126c" opacity=".55"/><path d="${c.d}" fill="#fff" fill-rule="evenodd"/><circle cx="-3" cy="-2" r="5" fill="#0a0a1c"/></g>`; };
+  const cls = `logo logo-${kind}${animated ? ' logo-live' : ''}`, say = 'role="img" aria-label="TOTAL LOSS CLUB"';
   if (kind === 'wide') {
-    const t = word('WRECKLINE');
-    return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="-60 -22 ${t.width + 170} 146" role="img" aria-label="WRECKLINE">${defs}${body(t.d, t.width, 24, 0, 130, 9)}</svg>`;
+    const t = word('TOTAL LOSS');
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="-60 -22 ${t.width + 262} 172" ${say}>${defs}${body(t.d, t.width, 24, 0, 60, 9)}${plate(t.width - 26, 66, 0.52)}</svg>`;
   }
-  const a = word('WRECK'), b = word('LINE'), W = a.width;
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="-40 -20 ${W + 110} 254" role="img" aria-label="WRECKLINE">${defs}${body(a.d, a.width, 50, 0, 50, 9)}${body(b.d, b.width, 96, 116, 170, 9)}</svg>`;
+  const a = word('TOTAL'), b = word('LOSS'), W = a.width;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="${cls}" viewBox="-40 -20 ${W + 150} 276" ${say}>${defs}${body(a.d, a.width, 50, 0, 70, 9)}${body(b.d, b.width, 26, 116, 60, 9)}${plate(b.width + 22, 172, 0.5)}</svg>`;
 }
 export const logo = (kind: 'wide' | 'stack' = 'wide', animated = false): SVGSVGElement => {
   const s = svg(logoSvg(kind, animated));

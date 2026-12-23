@@ -91,7 +91,7 @@ export class Pause implements Screen {
     const g = this.sh.g, v = g.modes.view, C = v.crash, crash = C && C.phase !== 'cruise' && C.phase !== 'arrive' ? C : null, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
     this.back.classList.toggle('off', !(g.modes as unknown as { roamWaiting?: boolean }).roamWaiting);
     this.stats.replaceChildren(el('h2', '', (crash?.site?.name ?? v.title).toUpperCase() || 'FREE ROAM'), ...(crash ? this.bill(crash, line) : [line('SCORE', commas(scoreNow(g)))]));
-    if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'AT RISK, HIT ANY CAR' : 'NOT BANKED YET', '+' + commas(loose(g)), 'hot'));
+    if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'POINTS ARE SAFE' : 'NOT BANKED YET', '+' + commas(loose(g)), 'hot'));
     this.light.classList.toggle('off', v.mode !== 'roam' || v.timeLeft !== null); this.sync();
     if (v.racers > 1 && v.place > 0) this.stats.append(line('PLACE', v.place + ordinal(v.place) + ' OF ' + v.racers));
     if (v.laps > 1) this.stats.append(line('LAP', `${Math.max(1, v.lap)} OF ${v.laps}`));

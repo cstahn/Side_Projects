@@ -1,4 +1,4 @@
-# WRECKLINE: App Store listing v0.1
+# TOTAL LOSS CLUB: App Store listing v0.1
 
 Ready to paste into App Store Connect, once the tags are gone.
 
@@ -10,9 +10,9 @@ Limits are from Apple: [app information](https://developer.apple.com/help/app-st
 ## Name (30 characters)
 <!-- field: name, max 30 -->
 ```text
-WRECKLINE: Crash Racing
+Total Loss Club: Crash Racing
 ```
-The name under the icon on the phone is just **WRECKLINE**. A web search found no game with this name, but the App Store itself and trademark registers still need a check by hand. Spare names if it is taken: `WRECKLINE: Midnight Demolition` (exactly 30) or `Wreckline Splinter Bay`.
+The name under the icon on the phone is **Total Loss** (longer names are cut off there). Web searches found no game with this name, but the App Store itself and trademark registers still need a check by hand. Spare names if it is taken: `Midnight Write-Off`, `Bent Chrome` (a web search found no game with either).
 
 ## Subtitle (30 characters)
 <!-- field: subtitle, max 30 -->
@@ -31,11 +31,11 @@ One long night, one doomed city. Drift, smash and chain your way through Splinte
 ```text
 The city comes down at dawn. You have one long night, a fast car, and permission.
 
-WRECKLINE is street racing where crashing is the reward. Press Play and you are already moving. Smash the noodle stall, launch the van in front, watch the number climb.
+TOTAL LOSS CLUB is street racing where crashing is the reward. Press Play and you are already moving. Smash the noodle stall, launch the van in front, watch the number climb.
 
 BANK IT OR RISK IT
-Near misses, drifts, jumps, smashes and wrecks all feed one chain. Mix your moves and the multiplier grows. Bank it and the points are yours. Keep going and you could lose the lot.
-Wrecked? Time slows and you steer what is left of your car. Clip a rival on the way down and your chain is saved.
+Near misses, drifts, jumps, smashes and wrecks all feed one chain. Mix your moves and the multiplier grows. Bank it and the points are yours. Get wrecked and the multiplier is gone.
+Wrecked? Time slows and you steer what is left of your car. Clip any car on the way down and you keep your multiplier.
 
 BRING THE CITY DOWN
 Drive with style to fill the Mayhem meter, then spend it on something enormous. Drop a tower crane. Topple a water tower. Send a ferris wheel rolling down the pier.
@@ -125,8 +125,8 @@ Apple's scale is now 4+, 9+, 13+, 16+, 18+ ("12+" from the brief no longer exist
 ## URLs and legal lines (the owner must fill these in)
 | Field | Value |
 |---|---|
-| Support URL (required) | **TO DO by owner:** a public web page with a real way to contact you, for example `https://YOUR-SITE/wreckline/support` |
-| Privacy Policy URL (required) | **TO DO by owner:** a public page with the text of `docs/PRIVACY-v0.1.md`, for example `https://YOUR-SITE/wreckline/privacy` |
+| Support URL (required) | **TO DO by owner:** a public web page with a real way to contact you, for example `https://YOUR-SITE/total-loss-club/support` |
+| Privacy Policy URL (required) | **TO DO by owner:** a public page with the text of `docs/PRIVACY-v0.1.md`, for example `https://YOUR-SITE/total-loss-club/privacy` |
 | Marketing URL (optional) | leave empty |
 | Copyright | **TO DO by owner:** `2026 YOUR LEGAL NAME` (Apple adds the © sign itself). "Overkill & Sons" is a made-up company in the game, not a legal owner |
 | Price | Free, no in-app purchases |
@@ -135,7 +135,7 @@ Apple's scale is now 4+, 9+, 13+, 16+, 18+ ("12+" from the brief no longer exist
 ## Notes for Apple's reviewer (4000 bytes)
 <!-- field: reviewnotes, max 4000 bytes -->
 ```text
-Hello, and thank you for reviewing WRECKLINE.
+Hello, and thank you for reviewing TOTAL LOSS CLUB.
 
 No account, no sign-in, no purchases, no ads and no internet connection are needed. The app makes no network requests and works in Airplane Mode.
 

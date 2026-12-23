@@ -68,7 +68,7 @@ export const EVENTS: readonly EventDef[] = [
   { id: 'race-red2', mode: 'race', name: 'Loose Gravel', district: 'redrock', level: 23, blurb: 'The quarry road, at night, in rain.', traffic: 0.5, hour: 2.5, weather: 'rain', rivals: ALL, jobs: true },
 
   // ---------------------------------------------------------------- the whole bay
-  { id: 'race-ring', mode: 'race', name: 'The Wreckline', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.', traffic: 0.8, hour: 0, weather: 'cloudy', later: { at: 75, weather: 'storm' }, rivals: ALL, jobs: true },
+  { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.', traffic: 0.8, hour: 0, weather: 'cloudy', later: { at: 75, weather: 'storm' }, rivals: ALL, jobs: true },
 ];
 
 

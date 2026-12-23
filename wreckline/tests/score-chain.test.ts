@@ -145,10 +145,11 @@ describe('wrecks', () => {
 
 describe('being wrecked', () => {
   const start = () => { const f = fake(); f.step(); f.score.action('drift', 'DRIFT', 1000); f.score.action('air', 'AIR', 1000); return f; };
-  test('the pot is at risk, the clock stands still, banking is refused, the reset loses it', () => {
+  test('the pot is at risk, the clock stands still, banking is refused, the reset costs the multiplier and no point', () => {
     const f = start(); f.crash(); f.step(); expect(f.score.chain.atRisk).toBe(true); f.secs(6); expect(f.score.chain.active).toBe(true);
-    f.score.bank(); expect(f.score.total).toBe(0); f.back(); expect(f.of('chainLost')).toEqual([{ pot: 2000, mult: 2 }]); expect(f.score.chain).toMatchObject({ active: false, atRisk: false }); expect(f.score.total).toBe(0); expect(f.score.run.lost).toBe(1);
+    f.score.bank(); expect(f.score.total).toBe(0); f.back(); expect(f.of('chainLost')).toEqual([{ pot: 2000, mult: 2, kept: 2000 }]); expect(f.score.chain).toMatchObject({ active: false, atRisk: false, mult: 1 }); expect(f.score.total).toBe(2000); expect(f.score.run.lost).toBe(1);
   });
+  test('what was banked before is never touched by a wreck', () => { const f = start(); f.score.bank(); const had = f.score.total; expect(had).toBe(4000); f.score.action('task', 'X', 300, { mult: 4 }); f.crash(); f.secs(3); f.back(); expect(f.score.total).toBe(had + 300); expect(f.score.chain.mult).toBe(1); });
   test('payback: steering the wreck into a rival saves the chain and makes it bigger', () => {
     const f = start(), r = f.add(car(2, 'rival', 'rivet')); f.crash(); f.secs(0.5); f.hit(r, 1);
     expect(f.score.chain).toMatchObject({ atRisk: false, active: true, last: 'PAYBACK' }); expect(f.score.chain.mult).toBe(2 + 1 + PAY.paybackMultBig); const pot = 2000 + 2000 * PAY.paybackTouch; expect(f.of('chainSaved')).toEqual([{ pot, mult: 5 }]);
@@ -170,7 +171,7 @@ describe('being wrecked', () => {
     const f = start(); f.me.wrecked = true; f.step(); expect(f.score.chain.atRisk).toBe(true); f.me.wrecked = false; f.step(); expect(f.of('chainLost').length).toBe(1);
     const k = start(); k.crash(); k.step(2); k.g.events.emit('playerReset', { instant: false }); k.score.action('task', 'T', 10); k.step(3); expect(k.score.chain.atRisk).toBe(false); k.me.wrecked = false; k.step(2); expect(k.of('chainLost').length).toBe(1); expect(k.score.chain.active).toBe(true);
   });
-  test('the run ending while at risk pays half', () => { const f = start(); f.crash(); f.step(); f.g.events.emit('runEnd', { mode: 'race' }); expect(f.score.total).toBe(2000); });
+  test('the run ending while at risk pays the points without the multiplier', () => { const f = start(); f.crash(); f.step(); f.g.events.emit('runEnd', { mode: 'race' }); expect(f.score.total).toBe(2000); });
 });
 
 describe('set pieces, mayhem, run', () => {
@@ -201,7 +202,7 @@ describe('three wild minutes', () => {
     const f = fake(), r = new Rng(seed); let told = 0, banked = 0, id = 100; const wrong: string[] = [];
     f.g.events.on('chainAction', (e) => { told += e.points; if (!(e.points >= 0) || !(e.mult >= 1) || e.pot < told) wrong.push(`${e.label} ${e.points} ${e.pot} ${told}`); });
     f.g.events.on('chainBank', (e) => { if (told !== e.pot || e.total !== Math.round(e.pot * e.mult * (e.auto ? 0.5 : 1))) wrong.push(`bank ${told} ${JSON.stringify(e)}`); told = 0; banked += e.total; });
-    f.g.events.on('chainLost', (e) => { if (told !== e.pot) wrong.push(`lost ${told} ${e.pot}`); told = 0; });
+    f.g.events.on('chainLost', (e) => { if (told !== e.pot || e.kept !== e.pot) wrong.push(`lost ${told} ${e.pot}`); told = 0; banked += e.kept; });
     for (let i = 0; i < 180 * 60; i++) {
       if (r.chance(0.01)) { drive(f.me, r.range(0, 80), r.range(-3, 3)); f.me.drifting = r.chance(0.4); f.me.driftAngle = r.range(-1, 1); f.me.grounded = r.chance(0.3) ? 0 : 4; f.me.fwdSpeed *= r.range(0.4, 1); f.lane = r.chance(0.5) ? { dir: { x: 0, y: 0, z: 1 }, dist: r.range(0, 4) } : null; f.me.boosting = r.chance(0.5); }
       if (f.list.length > 14) f.list.splice(1, 5); if (r.chance(0.02)) f.add(drive(car(id++, r.chance(0.2) ? 'rival' : 'traffic', r.pick(['sedan', 'bus', 'mixer', 'pico', 'van']), f.me.pos.x + r.range(-9, 9), f.me.pos.z + r.range(-40, 40)), r.range(0, 40), r.range(-3, 3)));

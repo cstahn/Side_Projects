@@ -44,7 +44,7 @@ export class Garage {
     });
     const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing) f(e); });
     on('wreck', (e) => this.wreck(e)); on('smash', (e) => { if (e.instigator === PLAYER && this.roaming) this.count('roamsmash'); });
-    on('chainBank', (e) => { this.count('bank', e.total); if (this.roaming) this.count('roamchain', e.total); if (this.m?.event?.id === 'rush') this.count('rush', g.score.total); });
+    g.events.on('chainBank', (e) => this.banked(e.total)); g.events.on('chainLost', (e) => this.banked(e.kept)); /* also the pot that is settled on the way to the menu */ // a wreck costs the multiplier, never the points: what is kept counts like a bank
     on('driftEnd', (e) => { if (e.v === g.vehicles.player) this.count('drift', e.time); });
     on('land', (e) => { if (e.v !== g.vehicles.player || e.v.wrecked || e.airTime < JUMP) return; this.count('land'); this.count('air', e.airTime); if (e.clean) this.count('jump', e.airTime); });
     on('explosion', (e) => { if (e.instigator === PLAYER) this.boomT = g.time.now; });
@@ -61,6 +61,7 @@ export class Garage {
   private get crashing(): boolean { const m = this.m; return m?.view.mode === 'pileup' && !/cruise|arrive/.test(m.view.crash?.phase ?? ''); }
 
   // ---------------------------------------------------------------- what happens
+  private banked(points: number): void { this.count('bank', points); if (this.roaming) this.count('roamchain', points); if (this.m?.event?.id === 'rush') this.count('rush', this.g.score.total); }
   private wreck(e: EventMap['wreck']): void {
     const g = this.g, v = e.victim, now = g.time.now; if (v.id === PLAYER) { this.downs++; return; } if (e.by !== PLAYER) return; const mode = this.m?.view.mode;
     if (v.kind === 'traffic') { if (!this.crashing) { this.tally('traffic'); this.count('traffic'); } } else { this.count('rival'); if (mode === 'race') this.count('racerivals', ++this.foes); if (mode === 'arena') this.count('arenawreck'); }

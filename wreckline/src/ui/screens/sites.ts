@@ -8,7 +8,7 @@ import { BigMap } from '../hud/mapview';
 import { SHAKE } from './events';
 import { Adviser, header, lightMark, type Screen, type Shell } from './common';
 
-const PLACE: Record<string, string> = { ring: 'The Wreckline' }, place = (d: string) => (DISTRICT[d]?.name ?? PLACE[d] ?? d).toUpperCase();
+const PLACE: Record<string, string> = { ring: 'The Write-Off' }, place = (d: string) => (DISTRICT[d]?.name ?? PLACE[d] ?? d).toUpperCase();
 export class Sites implements Screen {
   readonly root = el('section', 'scr s-sites'); private list = el('div', 'si-list'); private rows = new Map<string, HTMLElement>(); private map = new BigMap(null, true); private box = el('div', 'si-map'); private cards: SiteCard[] = []; private at: SiteCard | null = null; private w = 0; private h = 0;
   private nm: Txt; private di: Txt; private bl: Txt; private st: Txt; private be: Txt; private meds: { e: HTMLElement; t: Txt }[] = []; private go: HTMLButtonElement; private far!: HTMLElement; private goT: Txt; private goI = el('span', 'si-gi'); private tally: Txt; private lit = el('span');

@@ -16,7 +16,7 @@ interface Mip { layer: number; level: number; size: number; data: Uint8Array }
 
 export async function loadTextureArray(renderer: THREE.WebGLRenderer, onProgress?: (p: number) => void): Promise<THREE.DataArrayTexture> {
   const buf = await grab(packUrl, (p) => onProgress?.(p * 0.5)), dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  if (dv.getUint32(0) !== 0x574c5431) throw new Error('layers.bin is not a WRECKLINE texture file');
+  if (dv.getUint32(0) !== 0x574c5431) throw new Error('layers.bin is not a texture file of this game');
   const n = dv.getUint32(4, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(8, 8 + n))) as Head, base = 8 + n, S = head.size, len = S * S;
   if (head.layers.length !== LAYER_COUNT || head.layers.some((l, i) => l.n !== LAYER_NAMES[i])) throw new Error('layers.bin and layers.ts do not match: run tools/textures/build.py');
   const out = new Uint8Array(len * 4 * LAYER_COUNT), read = reader(S), mips: Mip[] = []; let done = 0, next = 0;

@@ -1,4 +1,4 @@
-# WRECKLINE: Privacy v0.1
+# TOTAL LOSS CLUB: Privacy v0.1
 
 Two parts: the policy text for your website, and the answers for App Store Connect.
 
@@ -8,11 +8,11 @@ Two parts: the policy text for your website, and the answers for App Store Conne
 
 ---
 
-**Privacy policy for WRECKLINE**
+**Privacy policy for TOTAL LOSS CLUB**
 
 *Last updated: DATE*
 
-**The short version:** WRECKLINE collects nothing about you.
+**The short version:** TOTAL LOSS CLUB collects nothing about you.
 
 **What we collect.** Nothing. The game has no accounts, no ads, no analytics, no tracking and no in-app purchases. It does not connect to the internet.
 

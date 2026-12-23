@@ -5,6 +5,7 @@
     tools/lock.sh /opt/bvenv/bin/python tools/textures/build.py            everything
     tools/lock.sh /opt/bvenv/bin/python tools/textures/build.py neon rock  only these layers, the rest from the cache
     ... --sheet                                                            also contact sheets into the cache folder
+    ... --patch billboards                                                 redraws only these layers inside the existing layers.bin (no cache of the others needed; atlas places must not move)
 
 Photos and half-finished layers live in $WLTEX_CACHE (default: the temp folder).
 
@@ -121,11 +122,15 @@ def sheets():
 
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('--')]; todo = [t[0] for t in T if (t[0] in args if args else True) or not os.path.exists(f'{CACHE}/layer_{t[0]}.npy')]
+    if '--patch' in sys.argv: todo = args
     bad = [a for a in args if a not in [t[0] for t in T]]; assert not bad, bad
     if '--encode' in sys.argv and not args: todo = []
     with ProcessPoolExecutor(3) as ex:
         for n, s in ex.map(make, todo): print(f'{n:12s} {s:5.1f}s', flush=True)
-        enc = dict(ex.map(encode, [t[0] for t in T]))
+        enc = dict(ex.map(encode, args if '--patch' in sys.argv else [t[0] for t in T]))
+    if '--patch' in sys.argv:
+        old = open(ROOT + '/public/assets/tex/layers.bin', 'rb').read(); hl = int.from_bytes(old[4:8], 'little'); oh = json.loads(old[8:8 + hl]); base = 8 + hl
+        for l in oh['layers']: enc.setdefault(l['n'], [old[base + p[0]:base + p[0] + p[1]] if isinstance(p, list) else p for p in l['p']])
     head, blob = {'size': N, 'layers': []}, b''
     for t in T:
         pl = []
@@ -135,5 +140,6 @@ if __name__ == '__main__':
         head['layers'].append({'n': t[0], 'c': 1 if t[2] == P else 0, 'p': pl})
     h = json.dumps(head, separators=(',', ':')).encode(); h += b' ' * (-(8 + len(h)) % 4); os.makedirs(ROOT + '/public/assets/tex', exist_ok=True)
     with open(ROOT + '/public/assets/tex/layers.bin', 'wb') as f: f.write(b'WLT1' + len(h).to_bytes(4, 'little') + h + blob)
-    tables(); print(' '.join(f"{t[0]}:{sum(len(p) for p in enc[t[0]] if isinstance(p, bytes)) // 1024}" for t in T)); print('total KB', (len(blob) + len(h) + 8) // 1024)
+    if '--patch' not in sys.argv: tables()
+    print(' '.join(f"{t[0]}:{sum(len(p) for p in enc[t[0]] if isinstance(p, bytes)) // 1024}" for t in T)); print('total KB', (len(blob) + len(h) + 8) // 1024)
     if '--sheet' in sys.argv: sheets()

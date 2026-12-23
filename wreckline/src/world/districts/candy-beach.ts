@@ -109,12 +109,12 @@ function sands(b: WorldBuilder, kit: Kit, r: Rng): void {
   { const x = 452, z = 818, y = beachY(x, z); b.model('cc_castle', x, y - 0.3, z, 0.3); b.solid(x, y + 1.6, z, 3.6, 1.8, 3.6, 'sand'); b.lamp({ x, y: y + 5, z: z - 7, color: Candy.bulb, intensity: 1, radius: 14, halo: 0 }); put(b, 'floodlight', x + 8, z - 7, 2.2); b.at(x - 9, y, z - 6, Math.PI + 0.3, () => { b.beam(1.6, 0, 0.1, 1.6, 2, 0.1, 0.12, Sweet.white); b.beam(-1.6, 0, 0.1, -1.6, 2, 0.1, 0.12, Sweet.white); b.box(0, 1.1, 0, 4, 1.3, 0.14, Sweet.dark, { bottom: true }); kit.letters('1ST OF 1', 0, 1.4, -0.12, 0, 0.62, Neo.bulb, { thick: 0.06 }); }); }
   const J = BOAT_JUMP, y = beachY(J.x, J.z); b.at(J.x, y - 0.05, J.z, J.heading, () => wedge(b, J.w, J.l, J.h, withMat(Sweet.planks, { col: 0x94765c }), Sweet.timber, 'wood', { back: 0.5, edge: Neo.pink })); b.ground(rect(J.x - J.l / 2, J.z - J.w / 2, J.x + J.l / 2, J.z + J.w / 2), (x) => y + (J.h * (x - J.x + J.l / 2)) / J.l, true); for (const s of [-1, 1]) pierLamp(b, J.x - J.l / 2, y, J.z + s * (J.w / 2 + 1.4));
   for (const [x, z, h, c] of [[563, 806, 1.5, 0xd86a8c], [567.5, 807, 1.6, 0x58b09c], [572, 805.6, 1.5, 0xd8a858], [576.5, 806.6, 1.7, 0x6a8ac8], [581, 806, 1.5, 0xd8d0e0], [-254, 783, 0.4, 0x58b09c], [-250, 782, 0.6, 0xd86a8c], [-258, 784, 0.3, 0xd8a858], [176, 798, 1.2, 0x6a8ac8], [-92, 833, 2, 0xd8d0e0], [430, 806, 0.8, 0xd86a8c]] as const) { const q = b.groundY(x, z); b.model('cc_boat', x, q, z, h, { tint: c }); b.at(x, q, z, h, () => b.solid(0, 0.35, 0, 0.8, 0.4, 2.1, 'wood')); }
-  mile(b, r);
+  mile(b, kit, r);
   // the run along the water: posts with a glow stripe every so often, so that the dark sand has edges
   for (let x = -240; x < 690; x += 36) { if (x > PIER.x0 - 8 && x < PIER.x1 + 8) continue; const z = shoreZ(x) - 21, q = b.groundY(x, z); if (Math.abs(x - LIGHTHOUSE.x) < 40) continue; b.beam(x, q - 0.3, z, x, q + 1.5, z, 0.2, Sweet.timber); b.box(x, q + 1.15, z, 0.26, 0.22, 0.26, x % 72 ? Neo.pink : Neo.mint); b.lamp({ x, y: q + 1.6, z, color: x % 72 ? Candy.pink : Candy.mint, intensity: 0.7, radius: 13, halo: 1 }); }
 }
 /** The eastern beach, 350 metres of it: something to hit or to jump over every couple of seconds, on the line that people really drive. */
-function mile(b: WorldBuilder, r: Rng): void {
+function mile(b: WorldBuilder, kit: Kit, r: Rng): void {
   const T = (t: string, x: number, z: number, h = 0) => put(b, t, x, z, h);
   // dunes that work from both sides
   for (const D of DUNES) dune(b, D);
@@ -125,6 +125,9 @@ function mile(b: WorldBuilder, r: Rng): void {
   // the sandcastle contest, in two rows across the way
   for (let i = 0; i < 10; i++) T('sandcastle', 404 + (i % 5) * 6.4 + (i > 4 ? 3 : 0), (i > 4 ? 840 : 830) + Math.sin(i * 2.3) * 1.6, i * 1.3); for (const [x, z] of [[398, 822.6], [406, 822.2], [434, 847], [426, 847.6]] as const) T('windbreak', x, z, r.range(-0.15, 0.15));
   for (const [x, z] of [[478, 826], [484, 819], [602, 812], [610, 809], [640, 806]] as const) T('sandcastle', x, z, x); for (const [x, z, h] of [[516, 830, 1.3], [519, 823, 1.5], [588, 818, 1.7], [594, 814, 1.2]] as const) T('windbreak', x, z, h); for (const [x, z] of [[523, 827], [591, 820]] as const) T('table_umbrella', x, z);
+  // the moon stands behind them, so they need light of their own: lanterns over the contest, a warm glow by the others
+  for (const x of [409, 425]) { const P = [823.5, 850].map((z) => V(x, beachY(x, z), z)); for (const p of P) { b.chunkAt(p.x, p.z); b.beam(p.x, p.y - 0.4, p.z, p.x, p.y + 5.4, p.z, 0.16, Sweet.white); b.solid(p.x, p.y + 1.5, p.z, 0.12, 1.9, 0.12, 'wood'); } kit.cable(V(x, P[0].y + 5.3, P[0].z), V(x, P[1].y + 5.3, P[1].z), 0.7, { lanterns: 7, hues: ['warm', 'pink', 'warm', 'amber'] }); for (const z of [832, 842]) b.lamp({ x: x - 5, y: beachY(x, z) + 3.4, z, color: Candy.bulb, intensity: 1.15, radius: 14, halo: 0 }); }
+  for (const [x, z] of [[475, 822], [600, 814], [634, 809], [135, 849]] as const) b.lamp({ x, y: beachY(x, z) + 3.2, z, color: Candy.bulb, intensity: 1.05, radius: 14, halo: 0 });
   // huts at the far end, and boards where the beach bends away from the sea
   for (let i = 0; i < 6; i++) T('beach_hut', 598 + i * 6.6, 786.5 + Math.sin(i) * 0.5, Math.PI + r.range(-0.08, 0.08)); for (const [x, z, h] of [[652, 812, 1.35], [660, 809.4, 1.1], [668, 806, 0.85]] as const) T('sign_arrow', x, z, h);
 }

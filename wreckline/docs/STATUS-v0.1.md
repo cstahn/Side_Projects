@@ -1,4 +1,4 @@
-# WRECKLINE: Status v0.1
+# TOTAL LOSS CLUB: Status v0.1
 
 *Read this first if you are picking the project up. Updated at every milestone and big merge.*
 
@@ -50,7 +50,7 @@ cd wreckline && npm install && npm run dev
 Models are rebuilt with Python 3.13 and `bpy`, scripts in `tools/blender/`.
 
 ## Decisions
-- **Name:** WRECKLINE. No game with that name turned up in web searches. The App Store itself could not be searched from here, so check it by hand.
+- **Name:** TOTAL LOSS CLUB since 23 December 2026. The working name WRECKLINE turned out to be taken by two other games (an arcade racer by ShiftOrbit Games on playgama.com and a driving game on cinevva.com; seen in a web search, the pages themselves could not be opened from here). Searched for the new name: "Total Loss Club" (normal and thorough search) and "Total Loss Club game": no game, app or club with that name. Nearest: "Beyond a Total Loss", a 2D adventure. **Not checked, please do by hand:** the App Store itself and the trademark registers. The project folder, the code's internal ids and the branch keep the old working name on purpose, so that nobody loses a save or a link.
 - **Look:** nostalgic early-2000s midnight street racing (art bible v0.2), at the owner's request.
 - **Readability beats glow:** the road, its edges and oncoming cars win against every other light.
 - **Pile-Up became Crash Mode:** an open city with 14 marked crash sites, a guided fly-over, a bill and medals.

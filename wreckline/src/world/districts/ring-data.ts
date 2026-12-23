@@ -1,4 +1,4 @@
-/** What the Wreckline offers the rules: crash site, races, finds and named places. Positions are measured along the legs, so they follow the road if it moves. */
+/** What the Write-Off offers the rules: crash site, races, finds and named places. Positions are measured along the legs, so they follow the road if it moves. */
 import type { At, AtDir, DistrictData } from './data';
 import { LEGS, legLines } from './ring-road';
 import { spot, type Spot } from './ring-kit';
@@ -45,7 +45,7 @@ export const ringData: DistrictData = {
     feed: 1.5, heavies: 0.22, medals: [10_000_000, 55_000_000, 135_000_000], hour: 17.1, weather: 'clear', level: 1,
   }],
   races: [
-    { id: 'wreckline-lap', name: 'Once Round the Clock', blurb: 'The whole Wreckline, flat out. The tunnel echoes. So do mistakes.', type: 'circuit', district: 'city', laps: 2, start: dir(R, 128, 7),
+    { id: 'wreckline-lap', name: 'Once Round the Clock', blurb: 'The whole Write-Off, flat out. The tunnel echoes. So do mistakes.', type: 'circuit', district: 'city', laps: 2, start: dir(R, 128, 7),
       checkpoints: [{ ...at('ring-toll', 0.5), name: 'Tollgate', radius: 16 }, { ...at('ring-dockview', 0.6), name: 'Dockview', radius: 16 }, { ...at('ring-north', 0.55), name: 'North Viaduct', radius: 16 }, { ...at('ring-skyline', 0.55), name: 'Skyline Viaduct', radius: 16 }, { ...at('ring-eastbank', 0.4), name: 'Eastbank', radius: 16 }, { ...at('ring-hillcut', 0.4), name: 'Hillcut Tunnel', radius: 16 }, { ...at('ring-south', 0.48), name: 'Southbank Flyover', radius: 16 }, { ...at(R, 150), name: 'Rush Hour Mile', radius: 20 }],
       rivals: 5, traffic: 0.8, pursuit: 1, hour: 12, weather: 'clear', level: 1 },
     { id: 'wreckline-widdershins', name: 'Wrong Way Round', blurb: 'The same road, the other way, in the rain. All of it is news.', type: 'circuit', district: 'city', laps: 2, start: dir(R, 330, -7, B),
