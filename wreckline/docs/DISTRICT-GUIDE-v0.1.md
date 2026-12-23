@@ -24,6 +24,7 @@ Read after AGENT-GUIDE: `docs/ART-BIBLE-v0.2.md`, `docs/RACE-AND-CRASH-v0.2.md`,
 - After changes run `tests/city.test.ts`: it builds the whole island and looks for walls in lanes, missing floors, blocked slip roads and props in the way.
 - Nothing thin and solid beside a track, on a beach or in a court: poles are props (`oldlamp`, `stringpole`) and snap. Tested in district-wilds.
 - No bare backs: whoever leaves the road sees them. `murals.ts` paints a wall for 10 to 60 triangles, `glasshouse-lots.ts` shows how (paint, arrow, lane, ramp, bays), and every court needs a way out that a car can take at speed.
+- A shop front of your own gets a window that breaks with one line inside its frame: `b.pane(left, right, top, picture 0..3, colour)`. `kit.shops()` and `kit.lobby()` do it by themselves. Run `node tools/bake-map.mjs` afterwards.
 - Names on signs: original and funny, clean for 9+. No alcohol, gambling, drugs, real brands or places.
 
 ## Tracks across open land (`wilds*.ts`)

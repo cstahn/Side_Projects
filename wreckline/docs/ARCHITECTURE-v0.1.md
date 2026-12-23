@@ -39,6 +39,7 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 - **One shader** (`render/midnight.ts`) with small variants: world, instanced props, car.
 - Colour lives in vertices. Detail comes from one shared texture array of masks (tone, second colour, glow, gloss).
 - Buildings and roads are merged per 160 m chunk: about one draw call per chunk.
+- Shop windows (`world/shopglass.ts`) are not props and have no collider: the house behind them is always solid. What hits the wall there (`impact`, `scrape`, heavy debris, `props.smashInRadius`) breaks them and sends a `smash` of a `shop_window`. All broken ones together are one draw call; whole ones cost nothing.
 - Props are instanced per type. Undamaged traffic is instanced per model.
 - A damaged car is **one draw call**: the vertex shader moves parts using a small list of matrices, so doors can flap and wheels spin without extra meshes. Dents edit that car's own vertices.
 - In the shadow map, in the wet road and beyond 45 m damaged cars join the instanced simple bodies. All lost parts share one mesh. A pile-up costs about one call per wreck.
@@ -53,6 +54,19 @@ Slow motion scales game time, never the physics step, so physics stays stable.
 - Props are solid at low speed. If a car is about to hit one faster than its break speed, it breaks *before* contact, so the car ploughs through.
 - Debris bodies come from a fixed pool.
 - Each mode has a profile in `vehicle/feel.ts` (grip, speed, weight, gravity in the air, how things fly when hit). `v.def.handling` is the car's data sheet **under the profile of the moment**; `g.vehicles.defs` keeps the original. Code that needs to know how a car drives reads `v.def.handling` and is right in every mode.
+
+## Sound rules
+- Recordings are all equally loud. What a sound means decides its level (`audio/sounds.ts`), and how hard the blow was decides the rest: a tap is up to 20 dB under the worst crash.
+- Nobody plays a crash. Game events report blows to `audio/hits.ts`; at the end of the frame it builds one crash per place out of thud, body, crumple, glass, second slam and debris, never twice the same.
+- The loudest thing sets the roof (`Roof` in `audio/voices.ts`): engine, wind, music and small sounds step aside for as long as it lasts. Do not turn a big sound up, let it push the rest down. A new bang also pushes the tails of older ones aside, and a busy scene builds its crashes from fewer parts: the valley between two bangs is what makes them big.
+- What the player himself steers into something is always heard as a crash, however busy it is. Noise further than 140 m from the camera does not count as busy. Rivals' engines together are as loud as one car, so the player hears his own gears.
+- A phone plays nothing under about 250 Hz. Every low sound needs overtones.
+- `audio/wiring.ts` plays one sound when time slows down and one when it runs again, however much a crash show changes its mind in between. The music goes down once with the first blow and climbs back within three seconds (`Sag` in `audio/music.ts`); the rest of the show it keeps its speed.
+- In slow motion only the crash stays readable. The bed sinks to a hum and a heartbeat; the way back ends in a punch.
+- Music energy: races follow speed and place, free roam the chain, crash runs the money. By day free roam swaps its chords and keeps drums and bass, everything else opens up. The loops are half a minute long: `arrange()` in `audio/music.ts` lets the band take turns so that they last two, and GO starts them at bar one.
+- A new vehicle needs a voice in `CAR_VOICE` and `BOX` (`audio/gearbox.ts`), `V` (`audio/engine.ts`) and `tools/audio/engines.py`; a test says so.
+- Vibration is a rhythm from `BUZZ` in `core/haptics.ts`, never a rattle.
+- Nobody can hear in a test: `node tools/audio/record.mjs OUT crash:four-way race ...` records the real game, `python tools/audio/listen.py OUT` measures and draws it. Sound files come from `tools/audio/build.py` and stay under 5 MB together.
 
 ## Credit for chain reactions
 Every vehicle and debris body carries `instigator` and `instigatorUntil`. Impacts copy it to whatever they hit.

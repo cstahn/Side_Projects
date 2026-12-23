@@ -24,7 +24,7 @@ Proof: **S** = `node tools/check-systems.mjs` (tests it in the running game), **
 - [x] 11 Free Roam, plus Midnight Rush (two minutes against the score). C T P
 - [x] 12 Vehicles with a talent, an unlock task and three goals each, exclusive paints, upgrades, levels, 129 things to find. S T
 - [x] 13 Tutorial learned by playing, menus, garage, pause, settings, saves. S T P
-- [x] 13 Engine and crash audio, adaptive music, haptics. S T (measured, **not yet judged by a human ear**)
+- [x] 13 Engine and crash audio (an engine for each of the fourteen vehicles, crashes built from layers), adaptive music with a daytime set, haptic rhythms. S T (measured, **not yet judged by a human ear**)
 - [x] 13 Left-handed, colour-blind sets, switches for shake, slow motion, flashes, blur, steering help. S T
 
 ## Quality

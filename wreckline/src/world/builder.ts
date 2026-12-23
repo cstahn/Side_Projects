@@ -13,6 +13,7 @@ import { Kind } from '../render/kinds';
 import type { GuideSign } from './districts/guide';
 import type { LaneGraph } from './lanes';
 import type { Terrain } from './terrain';
+import type { Pane } from './shopglass';
 
 export type P2 = readonly [number, number];
 export type VariantId = 'world' | 'road' | 'terrain';
@@ -434,6 +435,9 @@ export class WorldBuilder {
 
   // ---------------------------------------------------------------- things
   lamp(l: LampDef): void { const w = this.world(l.x, l.y, l.z); this.lamps.push({ ...l, x: w.x, y: w.y, z: w.z }); }
+  /** Shop windows that can break (shopglass.ts): from x0 (viewer's left) to x1, up to y1, front along -Z like b.wall(). shop = picture behind it (Shops), hue = colour of its light. */
+  readonly panes: Pane[] = [];
+  pane(x0: number, x1: number, y1: number, shop: number, hue: number): void { const w = this.world((x0 + x1) / 2, 0, 0); this.panes.push({ ...w, heading: this.headingWorld(0), w: x0 - x1, h: y1, shop, hue }); }
   /** Local coordinates; y is taken from the ground when left out. Returns the placement so callers can attach a lamp. */
   prop(type: string, x: number, z: number, heading = 0, o: { y?: number; scale?: number; tint?: number } = {}): PropPlacement {
     const w = this.world(x, o.y ?? 0, z), p: PropPlacement = { type, x: w.x, y: o.y === undefined ? this.groundY(w.x, w.z) : w.y, z: w.z, heading: this.headingWorld(heading), scale: o.scale, tint: o.tint };

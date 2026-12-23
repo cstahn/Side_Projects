@@ -127,7 +127,7 @@ export class Kit {
         const col2 = r.chance(0.55) ? Shops.hues[s][0] : this.pick(Shops.hues[s]), hue = o.neon && r.chance(0.3) ? o.neon : this.pick(HOT), tube = Tube[hue];
         b.wall(l, z, q, z, 0, 0.16, Look.metalDark);
         if (closed) { b.sign(l - 0.3, z, q + 0.3, z, 0.16, 3.1, withMat(Look.shutter, { col2: tube.col }), [0, 0, Math.max(1, Math.round((w - 0.6) / 3)), 1]); b.wall(l, z, q, z, 3.1, h, withMat(tone, { col: darken(tone.col, 0.3) })); b.det(() => { if (r.chance(0.6)) b.sign(mid + 0.6, z - 0.03, mid - 0.6, z - 0.03, 1, 2.55, Screen.poster, this.pick(Pics.posters)); }); b.beam(l - 0.3, 3.3, -0.05, q + 0.3, 3.3, -0.05, 0.08, Tube[this.pick(WARM)]); b.lamp({ x: mid, y: 3, z: -1.5, color: Neon.sodium, intensity: 0.5, radius: 7 }); continue; }
-        b.sign(l, z, q, z, 0.16, h - 0.1, Shops.mat(s, tone.col, col2)); b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(col2, 0xffc890, 0.5), intensity: 0.55, radius: 7.5 });
+        b.sign(l, z, q, z, 0.16, h - 0.1, Shops.mat(s, tone.col, col2)); b.pane(l - 0.33, q + 0.33, 2.95, s, col2); b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(col2, 0xffc890, 0.5), intensity: 0.55, radius: 7.5 });
         // half of them hide the painted name behind a neon board, so no two streets read the same
         const k = r.next(); if (k < 0.5) { const wide = r.chance(0.5), pic = this.pick(wide ? Pics.wide : Pics.half), sh = 1.12, sw = sh * (wide ? 4 : 2); b.box(mid, 3.0, -0.02, w - 0.75, 1.14, 0.3, Look.metalDark, { bottom: true, skipBack: true }); b.sign(mid + sw / 2, -0.19, mid - sw / 2, -0.19, 3.01, 3.01 + sh, Screen.sign, pic); if (!wide) for (const e of [-1, 1]) b.beam(mid + e * (sw / 2 + 0.12), 3.55, -0.2, mid + e * (w / 2 - 0.6), 3.55, -0.2, 0.08, tube); }
         b.det(() => {
@@ -145,6 +145,7 @@ export class Kit {
     b.at((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2, head, () => {
       b.wall(L / 2, 0.5, -L / 2, 0.5, 0, h, Skin.ribbon(0x6a5a70, 0xc89a60, 1, 9), 0, 0.9, 1, -1.55);
       for (let i = 0; i <= n; i++) b.box(L / 2 - i * w, 0, 0.1, 0.42, h, 0.9, tone, { aoBase: 0.4 });
+      for (let i = 0; i < n; i++) b.pane(L / 2 - i * w - 0.21, L / 2 - (i + 1) * w + 0.21, 3.6, 3, 0xffc890);
       b.box(0, 3.7, -1.3, Math.min(9, L * 0.5), 0.35, 3, Look.metalDark, { bottom: true, bevel: 0.05 }); const k = Math.min(4.5, L * 0.25); b.tube([{ x: k, y: 3.9, z: -2.86 }, { x: -k, y: 3.9, z: -2.86 }], 0.14, Tube[neon]);
       for (const x of [-k * 0.6, 0, k * 0.6]) b.box(x, 3.62, -1.4, 0.5, 0.08, 0.5, Tube.warm, { bottom: true });
       b.lamp({ x: 0, y: 3.4, z: -1.6, color: 0xffc27a, intensity: 1.2, radius: 10 }); b.lamp({ x: L * 0.32, y: 3, z: -1.2, color: Tube[neon].col, intensity: 0.7, radius: 8 }); b.lamp({ x: -L * 0.32, y: 3, z: -1.2, color: Tube[neon].col, intensity: 0.7, radius: 8 });
