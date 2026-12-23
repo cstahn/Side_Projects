@@ -39,4 +39,8 @@ describe('call-outs', () => {
     expect(g.offer('KABOOM', '', 'hot')?.a).toBe('KABOOM'); run(0.1); expect(g.offer('BILL x4', '', 'hot')).toBeNull(); expect(g.offer('SILVER', '', 'good')).toBeNull(); expect(run(0.3)?.a, 'the medal').toBe('SILVER');
     run(0.5); expect(g.offer('BILL x5', '', 'hot')?.a, 'the old one goes').toBe('BILL x5'); run(0.05); expect(g.offer('$2.5 MILLION', '', 'hot')?.a, 'more important: at once').toBe('$2.5 MILLION'); expect(g.offer('TANKER', '', 'hot')).toBeNull(); expect(run(3), 'dropped for good').toBeNull(); expect(g.on).toBe(false);
   });
+  test('STEP n DONE wins over the BOOM that did it and stays long enough to be read; a medal comes right after it', () => {
+    const g = new CallGate(), run = (s: number) => { let c = null; for (let t = 0; t < s - 1e-6; t += 1 / 60) c = g.tick(1 / 60) ?? c; return c; };
+    expect(g.offer('KABOOM', '', 'hot')).toBeTruthy(); expect(g.offer('STEP 2 DONE', '', 'good')?.a).toBe('STEP 2 DONE'); expect(g.offer('KABOOM', '', 'hot')).toBeNull(); run(0.6); expect(g.offer('BILL x4', '', 'hot')).toBeNull(); expect(g.offer('SILVER', '', 'good')).toBeNull(); expect(run(0.2)).toBeNull(); expect(run(0.3)?.a).toBe('SILVER'); expect(g.offer('ALL TO PLAN', '', 'good')?.a).toBe('ALL TO PLAN'); run(1); expect(g.offer('DETONATOR', '', 'hot')?.a, 'then the next one').toBe('DETONATOR');
+  });
 });
