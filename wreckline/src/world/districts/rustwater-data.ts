@@ -24,7 +24,7 @@ const tankerTuesday: CrashSite = {
   ],
   parked: [{ def: 'bus', x: -688.6, z: 444, heading: N, count: 1 }, { def: 'tanker', x: -652, z: 437, heading: W, count: 3, gap: 2 }, { def: 'sedan', x: -654, z: 445, heading: E, count: 3 }, { def: 'van', x: -686, z: 459, heading: N, count: 1 }, { def: 'hatch', x: -673, z: 465.5, heading: W, count: 1 }],
   pickups: [{ kind: 'cash', at: { x: -800, z: 444 } }, { kind: 'cash', at: { x: -770, z: 441.5 } }, { kind: 'x2', at: { x: -738, z: 446 } }, { kind: 'traffic', at: { x: -752, z: 440.5 } }, { kind: 'boom', at: { x: -676, z: 466, up: 1.4 } }],
-  feed: 1.1, heavies: 0.1, medals: [10_000_000, 45_000_000, 140_000_000], hour: 9, weather: 'clear',
+  feed: 1.1, heavies: 0.1, medals: [20_000_000, 65_000_000, 120_000_000], hour: 9, weather: 'clear',
 };
 const b = BRIDGE, ramp = (z: number): number => rampY(z - b.foot0);
 const mindTheGap: CrashSite = {
@@ -45,7 +45,7 @@ const mindTheGap: CrashSite = {
   ],
   parked: [{ def: 'sedan', x: QX + 4, z: 292, heading: N, count: 8 }, { def: 'bus', x: -858.5, z: 312, heading: N, count: 1 }, { def: 'boxtruck', x: QX - 13, z: 296, heading: N, count: 2, gap: 2 }, { def: 'tanker', x: -851, z: 324, heading: 0.5, count: 1 }],
   pickups: [{ kind: 'cash', at: { x: QX + 3, z: 136 } }, { kind: 'x2', at: { x: QX + 1.8, z: 206, y: 16.5, up: 1 } }, { kind: 'cash', at: { x: QX + 3, z: 234, y: 16, up: 1 } }, { kind: 'traffic', at: { x: QX - 3, z: 150 } }, { kind: 'boom', at: { x: -861, z: 326, up: 1.3 } }],
-  feed: 0.9, heavies: 0.12, medals: [15_000_000, 65_000_000, 140_000_000],
+  feed: 0.9, heavies: 0.12, medals: [20_000_000, 60_000_000, 105_000_000],
 };
 const returnToSender: CrashSite = {
   id: 'return-to-sender', name: 'Return to Sender', district: 'rustwater', level: 3,
@@ -65,7 +65,7 @@ const returnToSender: CrashSite = {
   ],
   parked: [{ def: 'boxtruck', x: QX + 5, z: 12, heading: N, count: 3, gap: 2 }, { def: 'mixer', x: QX - 6.2, z: -6, heading: S, count: 2, gap: 2 }, { def: 'van', x: QX - 13, z: 8, heading: N, count: 1 }, { def: 'tanker', x: -846.5, z: -20, heading: 0.35, count: 1 }],
   pickups: [{ kind: 'cash', at: { x: QX + 3, z: 136 } }, { kind: 'x2', at: { x: QX + 6, z: 76 } }, { kind: 'cash', at: { x: QX + 2, z: 46 } }, { kind: 'traffic', at: { x: QX - 1, z: 66 } }, { kind: 'boom', at: { x: -859, z: -4, up: 1.3 } }],
-  feed: 1.2, heavies: 0.13, medals: [20_000_000, 85_000_000, 180_000_000],
+  feed: 1.2, heavies: 0.13, medals: [20_000_000, 90_000_000, 185_000_000],
 };
 /** Drums that somebody left standing in a row: a fuse from each crash site to its star attraction. x, z of a pair. */
 export const FUSES: [number, number][] = [

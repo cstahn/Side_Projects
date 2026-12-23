@@ -26,10 +26,11 @@ export class Deeds {
   /** Thrown by the car, the wreck or a blast. */
   threw(v: Vehicle): void { this.thrown.set(v.id, this.t + THROWN); }
   /** In the air (or rolling) because of the player, or run into by something that is. */
-  owns(v: Vehicle): boolean { return (this.thrown.get(v.id) ?? -1) > this.t || this.struck.has(v.id); }
+  owns(v: Vehicle): boolean { return this.flung(v) || this.struck.has(v.id); }
+  /** The first of the two only. */ flung(v: Vehicle): boolean { return (this.thrown.get(v.id) ?? -1) > this.t; }
   /** Two others have met. If one of them was thrown by the player the other one is their doing too, but it hands nothing on. Returns the one that was struck. */
   met(a: Vehicle, b: Vehicle): Vehicle | null {
-    const A = (this.thrown.get(a.id) ?? -1) > this.t, B = (this.thrown.get(b.id) ?? -1) > this.t; if (A && B) return null; if (!A && !B) { Deeds.clear(a); Deeds.clear(b); return null; }
+    const A = this.flung(a), B = this.flung(b); if (A && B) return null; if (!A && !B) { Deeds.clear(a); Deeds.clear(b); return null; }
     const v = A ? b : a; this.struck.add(v.id); Deeds.clear(v); return v;
   }
   /** Nobody's work from here on. */ static clear(v: Vehicle): void { if (v.kind !== 'player') { v.instigator = 0; v.instigatorUntil = 0; } }

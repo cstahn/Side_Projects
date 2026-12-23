@@ -120,7 +120,7 @@ export class CrashMode implements Rules {
     this.stir(); this.show.money(pos, own ? worth : worth * 0.055); if (own) this.tag(price, pos, 1.8); if (has(P, 'sprinkles') && ++this.cones % SPRINKLE === 0) this.road.drop({ x: pos.x * 0.65 + P.pos.x * 0.35, y: g.world.groundY(pos.x, pos.z), z: pos.z * 0.65 + P.pos.z * 0.35 }, CONES[(this.cones / SPRINKLE - 1) % CONES.length]);
     if (!D.ready) { D.have = Math.min(D.need, D.have + 1); if (this.phase === 'crash' && D.have >= D.need) this.ready(); }
     if (v.heavy) { if (own) this.raise(BILL.heavyMult); this.say(v.def.id === 'tanker' ? 'tanker' : 'heavyHit', 2); g.fx.shake(0.5, pos); } else if (v.def.id === 'bus') this.say('bus', 1);
-    if (v.def.id === 'tanker') this.fuses.push({ t: 0.45, v, id: v.id, own });
+    if (v.def.id === 'tanker') this.fuses.push({ t: 0.45, v, id: v.id, own: own && this.work.flung(v) }); /* the fireball is the player's when they hit the tanker themselves or blasted it, not when something they threw did */
   }
   /** Set pieces that the player brought down: with a blast or while steering. The fire at the end may bring down others, cheaper. */ private ownPiece = new Set<string>();
   /** Touched by the player in this run. */ private handled = new Set<number>(); private fresh = new Set<number>(); private byHand: Vehicle[] = []; private boomAt = -9; private hopT = 0; private wedged = 0;
