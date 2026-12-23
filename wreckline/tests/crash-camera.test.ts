@@ -49,9 +49,18 @@ describe('the picture', () => {
     cut(); put(0.6); expect(off(), 'a little less of the same').toBeCloseTo(1.3, 1); put(-1); expect(off(), 'full right to full left between two pictures').toBeLessThan(0.05);
     cut(); put(0.3, 1); expect(off(), 'from right to down').toBeLessThan(0.05); cut(); put(0); expect(off(), 'let go').toBeLessThan(0.05); delete D.sweep; r.pad.override = null;
   }, SLOW);
+  test('what is right at the lens has dissolved and is no wall; a surface over half of the picture is a reason to swing round, also while somebody steers and although the wreck shows in a gap', async () => {
+    const r = await hit('four-way', 5), D = r.crash.director as any, P = r.g.vehicles.player, R = r.g.physics.R, W = r.g.physics.world; r.secs(2.6); D.note = () => {}; D.hot.length = 0; const at = () => { const l = Math.hypot(P.pos.x - D.p.x, P.pos.z - D.p.z); return { x: (P.pos.x - D.p.x) / l, z: (P.pos.z - D.p.z) / l, l }; };
+    const board = (m: number, f: () => void) => { const { x, z } = at(), h = Math.atan2(x, z) / 2, b = W.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(D.p.x + x * m, D.p.y, D.p.z + z * m).setRotation({ x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) })); W.createCollider(R.ColliderDesc.cuboid(12, 12, 0.2).setCollisionGroups(r.g.physics.groups(1, 0xffff)), b); r.g.physics.step(1 / 60); f(); W.removeRigidBody(b); r.g.physics.step(1 / 60); }, sees = (near: number) => D.sees(D.p, P.pos.x, P.pos.y + 1, P.pos.z, near);
+    board(3, () => { expect(sees(0), 'for a place to go to it is a wall').toBe(0); expect(sees(5.2), 'in the picture as it is it has dissolved').toBeGreaterThan(0); }); board(at().l * 0.6, () => expect(sees(5.2), 'farther away it is a wall').toBe(0));
+    // a long sign: it hides half of every picture that looks this way, but the wreck shows in a gap (a hidden wreck has a rule of its own)
+    const yaw = D.yaw; D.sees = () => 1; D.cover = (_c: unknown, y: number) => (Math.abs(wrapPi(y - yaw)) < 0.7 ? 0.6 : 0); (r.crash as any).steer = () => {}; /* the thumb is on the stick, but the wreck stays where it is */ r.pad.override = { ...r.pad.override!, steer: 1 }; let secs = 0; r.until(() => { secs += 1 / 60; return D.cover(null, D.yaw) === 0; }, 5);
+    delete D.sees; delete D.cover; delete D.note; delete (r.crash as any).steer; r.pad.override = null; expect(secs, 'seconds until the sign is out of the picture (0.9 without the rule)').toBeLessThan(0.7);
+  }, SLOW);
   test('a picture of its own shows a big wheel from its broad side', async () => {
     const r = await hit('four-way', 7), D = r.crash.director as any, P = r.g.vehicles.player.pos; r.secs(0.5); const q = { at: { x: P.x, y: 0, z: P.z }, roll: { pos: { x: P.x, y: 40, z: P.z }, s: 0, path: Array.from({ length: 80 }, (_v, i) => ({ x: P.x + i, z: P.z })) } }, c = { x: P.x, y: 60, z: P.z + 50 };
     const along = D.missing(c, q, Math.PI / 2), across = D.missing(c, q, 0), three = D.missing(c, q, 0.7); expect(along - across, 'edge on').toBeGreaterThan(4); expect(three - across, 'three quarters is fine').toBeLessThan(1.5);
+    const w = { ...q, id: 'wheel-x', t: 2.4, down: -1 }; D.pieces.push(w); D.far = w; expect(D.overdue(), 'it still rolls through the picture').toBeNull(); w.t = 2.6; expect(D.overdue()?.id, 'then it is paid').toBe('wheel-x'); D.far = null; D.pieces.length = 0;
   }, SLOW);
 });
 
