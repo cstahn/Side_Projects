@@ -5,7 +5,7 @@
  *   turned too soon the thumb already holds the lock, the car waits for the right moment by itself: LEFT IN 40 M, and the arrow fills up with yellow
  *   the moment      LEFT NOW, dark on bright yellow, beating, until the car is through
  *   wrong way       a red U-turn. MISSED: the same in orange, with the way back
- * Only where there are no streets (the arena, a field) it is a compass needle.
+ * Only where there are no streets (the arena, a field, off the road) it is a compass needle.
  */
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
@@ -16,7 +16,7 @@ import { Surface, TAU } from './canvas';
 export type ArrowLook = 'next' | 'finish' | 'site';
 export interface Bend { dist: number; angle: number }
 /** What the sign needs to know. `turn` and `turn2` are the next two bends, dist from the car, + = left; undefined = nobody knows the streets here. */
-export interface Way { to: V3; look: ArrowLook; name?: string; id?: number; wrong?: boolean; aim?: V3; left?: number; turn?: Bend | null; turn2?: Bend | null; missed?: { left: number } | null }
+export interface Way { to: V3; look: ArrowLook; name?: string; id?: number; wrong?: boolean; aim?: V3; left?: number; turn?: Bend | null; turn2?: Bend | null; missed?: { left: number } | null; /** The way really begins by turning round: the rules know, nothing is guessed. undefined = they do not say. */ around?: boolean }
 /** The bend is on the sign from here on; it says NOW this many seconds before the wheel has to turn; a second bend counts within this distance of the first. */ const NEAR = 150, NOW = 1.2, NEXT = 60;
 const INK = '#05050f';
 /** Outline, tip up, in parts of the disc's radius. */ const TIP = -0.86, WING = 0.6, NECK = -0.1, SHAFT = 0.25, TAIL = 0.72;
@@ -49,11 +49,12 @@ export class Arrow {
     if (id !== this.key || W.look !== this.look) { this.key = id; this.look = W.look; if (!first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.2)' }, { transform: 'translateX(-50%) scale(1)' }], 260); }
     // --- which sign
     let glyph: Glyph = 'up', side = 0, metres = -1, now = false; const b = bearing(g, aim), wide = Math.abs(b);
-    if (W.wrong || W.missed) glyph = 'uturn';
+    if (W.wrong || W.missed || W.around) glyph = 'uturn';
     else if (T && T.dist < NEAR) {
       glyph = 'bend'; side = T.angle > 0 ? -1 : 1; metres = T.dist; const fresh = this.g !== 'bend' || side !== this.side || T.dist > this.last + 25; this.sharp = fresh ? Math.abs(T.angle) : Math.max(this.sharp, Math.abs(T.angle));
       now = (this.now && !fresh) || T.dist <= Math.max(7, P.speed * NOW); this.last = T.dist;
     } else if (T === undefined) glyph = 'needle';
+    else if (W.around === false) { if (wide > (this.g === 'needle' ? 0.7 : 0.87)) glyph = 'needle'; }                      // off the roads: a compass needle towards the way
     else if (wide > (this.g === 'uturn' ? 1.9 : 2.3)) glyph = 'uturn';                                                      // facing the other way
     else if (wide > (this.g === 'bend' && this.last > 1e8 ? 0.6 : 0.95)) { glyph = 'bend'; side = b < 0 ? -1 : 1; this.sharp = wide; }   // standing at a crossing: the way is there, but no metres to count
     if (metres < 0) this.last = 1e9;

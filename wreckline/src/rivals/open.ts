@@ -124,6 +124,7 @@ export const newWhere = (strip: Strip): Where => ({ strip, s: 0, side: 0, d: 0, 
 export class Way {
   strip: Strip | null = null; at: Where | null = null; /** Checkpoints still to take, in this driver's order. */ order: number[] = []; /** Where the planned ones lie on the strip. */ marks: { cp: number; s: number }[] = []; /** Shortcuts on the strip. */ cuts: { cut: Cut; s0: number; s1: number }[] = [];
   /** How often it had to think again, and why the last time. */ plans = 0; why = ''; /** ms the last plan took. */ ms = 0; /** Seconds beside the road, over several plans: past about six it is not coming back by itself. */ lost = 0;
+  /** The player's arrow: the car is off the roads (yard, beach). The way then stays as it is until it is back on one. */ wild = false;
   /** Metres the last growth cut off at the back, so that a driver can carry over what it knew. -1 = everything is new. */ shifted = -1;
   private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; /** Standing off the road (beach, roof, yard): begin here. */ private head: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0; private backT = 0;
   constructor(readonly race: OpenRace, readonly entry: Entry, public taste: Taste, /** This is the player's arrow, not a driver: no racing line, one leg more, the nearest place first. */ private plain = false, /** How badly it plans a scramble. */ private sloppy = 0) {}
@@ -144,6 +145,7 @@ export class Way {
       if (planned) this.order.shift(); else this.sort(v); if (planned && !a.off && this.marks.length > 1) { this.marks.shift(); this.grow(); return true; } return this.plan(v, planned ? 'next' : 'other');
     }
     if (this.ver !== N.version) return this.plan(v, 'map'); if (this.cool > 0 || e.finished || v.wrecked) return false; const m = this.marks[0];
+    if (this.wild) { this.backT = a.offT = 0; return false; }
     if (this.plain) { const S = this.strip, turned = v.speed > 7 && Math.abs(wrapPi(S.heading(a.s) - points(v))) > 1.9; this.backT = turned ? this.backT + dt : 0; if (this.backT > 0.3) return this.plan(v, 'turned'); } // the sign must not talk about a way the car has left
     if (a.off && a.offT > (this.plain ? 0.25 : 0.8) && v.grounded > 0) return this.plan(v, 'off'); if (m && a.s > m.s + 24) return this.plan(v, 'missed'); if (a.s > this.strip.len - 12) return this.plan(v, 'end'); return false;
   }

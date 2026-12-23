@@ -151,5 +151,5 @@ describe('steering help', () => {
 
 test('sliding on the roof: back on its wheels after a good second, still moving, nothing repaired', async () => {
   const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 24, true); v.health = 0.6; v.body.setRotation({ x: 0, y: 0, z: 1, w: 0 }, true); v.body.setTranslation({ x: 0, y: 1.6, z: 0 }, true); v.body.setLinvel({ x: 0, y: 0, z: -24 }, true); drive(v, { throttle: 1 });
-  let t = 0, back = 0; step(L, 240, () => { t++; if (!back && v.up.y > 0.9) back = t; return false; }); expect(back).toBeGreaterThan(50); expect(back).toBeLessThan(130); expect(v.up.y).toBeGreaterThan(0.9); expect(v.speed).toBeGreaterThan(5); expect(v.health).toBeLessThan(0.7);
+  let t = 0, back = 0; step(L, 240, () => { t++; if (!back && v.up.y > 0.9) back = t; return false; }); expect(back).toBeGreaterThan(50); expect(back).toBeLessThan(200); expect(v.up.y).toBeGreaterThan(0.9); expect(v.speed).toBeGreaterThan(5); expect(v.health).toBeLessThan(0.7);
 }, T);

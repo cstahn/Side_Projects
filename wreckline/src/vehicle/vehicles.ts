@@ -388,7 +388,7 @@ export function createVehicles(g: Game): Vehicles {
     if (Math.abs(st) > 0.7) { C.held += 3; C.side = side; C.settle = 0; }
     if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = C.wait = false; C.spent = true; }
     const h = Math.atan2(-v.vel.x, -v.vel.z); if (!C.on && about(v, side)) return;
-    if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 62 && (findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle, g.modes?.view?.turn?.dist) || fromBend(g.modes?.view?.turn as Bend | null, v.pos, h, v.speed, side, C))) { C.on = true; C.caught = 0; }
+    if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 85 && (findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle, g.modes?.view?.turn?.dist) || fromBend(g.modes?.view?.turn as Bend | null, v.pos, h, v.speed, side, C))) { C.on = true; C.caught = 0; }
     if (C.on && C.wait) { if (ready(C, v.pos, h)) C.wait = false; else if ((C.waited += 3) > 170) { C.on = C.wait = false; C.spent = true; } }
     else if (C.on && !C.wait && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
   }

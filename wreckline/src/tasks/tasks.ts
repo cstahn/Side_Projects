@@ -4,6 +4,8 @@
  *   const tasks = createTasks(g);        // in the system list after powerups, before vehicles (jobs write v.input)
  *   tasks.offer('cargo')                 // start one now (tests, debug); offer() lets the director choose. Does nothing while one is running.
  *   tasks.cancel()                       // stop quietly and remove everything
+ *   tasks.proposal, accept()             // free roam: a job never starts by itself. It is on offer for eight seconds (roam.ts shows it) and starts when accepted.
+ *                                        // Races and Midnight Rush have no time for questions: there it simply starts
  *   tasks.collect.register([...])        // billboards, gates and big jumps, see collect.ts. `world.data.collectibles` is picked up by itself.
  *
  * Ids: runaway, cargo, repo, roadboss, domino, showtime, bowling, lightsout.
@@ -33,9 +35,18 @@ export const TASK_IDS = ['runaway', 'cargo', 'repo', 'roadboss', 'domino', 'show
 export type TaskId = (typeof TASK_IDS)[number];
 /** Seconds between the end of one task and the offer of the next. */
 export const PACE = { first: [14, 22], roam: [45, 75], firstRace: [38, 52], race: [85, 130], retry: 2.5, patience: 11, memory: 3 } as const;
+/** Seconds an offer stands in free roam, and metres to the next corner of a drive with a goal within which nobody asks anything. */
+const ASK = 8, CORNER = 120;
+/** One line for the offer card. */
+export const PITCH: Record<TaskId, string> = {
+  runaway: 'A golden pod is getting away. Wreck it.', cargo: 'One fragile parcel on your roof. Gently.', repo: 'Tow trucks want your car. Shake them off.', roadboss: 'Beat the record of this road.',
+  domino: 'A convoy of tailgaters. Topple them in one chain.', showtime: 'One stunt for the cameras, right ahead.', bowling: 'One wrecking ball. Ten toilets.', lightsout: 'Knock out the street lamps, one by one.',
+};
+export interface Proposal { id: TaskId; title: string; line: string; reward: string; /** Seconds it still stands. */ left: number }
 export const PAY = { points: 1800, perSkill: 1800, scrap: 35, scrapSkill: 35, fame: 160, boost: 0.6, mayhem: 0.5 } as const;
 
 export interface Tasks extends ITasks {
+  /** Free roam: the job on offer right now, or null. */ readonly proposal: Proposal | null; /** Take it. False when there is no good place for it any more. */ accept(): boolean;
   readonly collect: Collect; readonly scrap: Scrap; /** Unlock tasks, goals and what the garage shows. Also `g.garage`. */ readonly garage: Garage;
   /** For tests and the debug page. */
   readonly debug: { readonly job: Job | null; readonly wait: number; readonly cars: number; readonly skill: Record<string, number>; readonly history: readonly string[]; finish(won: boolean): void };
@@ -88,8 +99,14 @@ class TaskSystem implements Tasks, Kit {
   // ---------------------------------------------------------------- what others see
   get current(): TaskView | null { return this.job ? this.job.view : null; }
   readonly debug = ((s: TaskSystem) => ({ get job() { return s.job; }, get wait() { return s.wait; }, get cars() { return s.owned.size; }, get skill() { return s.skills; }, get history() { return s.log; }, finish(won: boolean) { if (s.job) s.close({ won, text: won ? 'DONE' : 'NOPE', sub: '' }); } }))(this);
+  proposal: Proposal | null = null;
+  accept(): boolean { const p = this.proposal, j = p && this.jobs.find((x) => x.id === p.id); this.proposal = null; if (!j || this.job || !this.g.playing) return false; if (!j.plan(false) && !j.plan(true)) { this.wait = PACE.retry * 4; return false; } this.launch(j); return true; }
+  /** Nobody asks for a job in free roam: it is offered, and it goes away again without a word. */
+  private get asks(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'roam' && m.timeLeft === null; }
+  private propose(j: Job): void { const s = this.skill(j.id), f = this.cab ? FARE.pay : 1, id = j.id as TaskId; this.first = false; this.overdue = 0; this.plays.set(j.id, ++this.serial); this.log.push(j.id); this.proposal = { id, title: j.title, line: PITCH[id], reward: `${(Math.round(((PAY.points + PAY.perSkill * s) * f) / 50) * 50).toLocaleString('en-US')} points, ${Math.round(((PAY.scrap + PAY.scrapSkill * s) * f) / 5) * 5} scrap`, left: ASK }; }
+  private get cornering(): boolean { const m = this.g.modes, t = m?.view?.turn; return !!m?.goal && !!t && t.dist < CORNER; }
   offer(id?: string): void { if (this.job || !this.g.playing) return; if (id) { const j = this.jobs.find((x) => x.id === id); if (j && j.plan(true)) this.launch(j); return; } this.choose(true); }
-  cancel(): void { if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
+  cancel(): void { this.proposal = null; if (this.job) { const j = this.job; this.job = null; j.end(false); } while (this.leaving.length) this.remove(0); for (const v of [...this.owned.keys()]) this.drop(v); this.scrap.clear(); this.blackout.stop(); }
   reset(): void { this.cancel(); this.fresh(); this.garage.reset(); }
   private fresh(): void { this.trail.clear(); this.first = true; this.overdue = 0; this.bored = 0; this.sinceReset = this.sinceBoom = 9; this.log.length = 0; this.wait = this.gap(); }
 
@@ -98,8 +115,10 @@ class TaskSystem implements Tasks, Kit {
     const g = this.g; if (!g.playing) return; const me = g.vehicles.player; this.sinceReset += dt; this.sinceBoom += dt; if (me.grounded >= 2 && !me.wrecked) this.trail.drop(me.pos);
     this.collect.step(); this.scrap.step(dt); this.garage.step(); this.tidy(dt);
     if (this.job) { const f = this.job.tick(dt); if (f) this.close(f); return; }
+    const P = this.proposal; if (P) { P.left -= dt; const gone = P.left <= 0; if (gone || !this.enabled || !this.allowed() || !this.asks || me.wrecked || this.cornering) { this.proposal = null; if (gone) this.bored++; this.wait = gone ? this.gap() : PACE.retry * 4; } return; }
     if (!this.enabled || !this.allowed()) return;
     this.wait -= dt; if (this.wait > 0) return;
+    if (this.asks && (this.cornering || (this.g.modes as { offer?: unknown } | undefined)?.offer)) return;
     this.overdue += dt; if (this.busy() && (this.overdue < PACE.patience || me.wrecked || me.airTime > 0.3)) return;
     if (!this.choose(false)) this.wait = PACE.retry;
   }
@@ -119,7 +138,7 @@ class TaskSystem implements Tasks, Kit {
     const late = this.log.slice(-PACE.memory), pool = this.jobs.filter((j) => !this.race || j.race);
     // not the last few again, and the longer something has not been seen the likelier it gets
     const order = pool.map((j) => { const age = this.serial - (this.plays.get(j.id) ?? -6); return { j, w: (late.includes(j.id) ? 0.001 : 1 + Math.min(8, age)) * (0.35 + this.g.rng.next()) }; }).sort((a, b) => b.w - a.w);
-    for (const { j, w } of order) { if (w < 0.01 && !force && this.overdue < PACE.patience) break; if (j.plan(false)) { this.launch(j); return true; } }
+    for (const { j, w } of order) { if (w < 0.01 && !force && this.overdue < PACE.patience) break; if (j.plan(false)) { if (this.asks && !force) this.propose(j); else this.launch(j); return true; } }
     if (force) for (const { j } of order) if (j.plan(true)) { this.launch(j); return true; }
     return false;
   }
@@ -135,10 +154,10 @@ class TaskSystem implements Tasks, Kit {
       const got = reward(g.save, Math.round(((PAY.scrap + PAY.scrapSkill * s) * q * fare) / 5) * 5, PAY.fame * q * fare); this.learn(j.id, 0.13); this.bored = 0;
       g.ui?.callout(f.text, f.sub, 'good'); g.audio?.play('task_win'); g.haptics?.pulse(0.6, 60); if (j.id === 'lightsout') { this.blackout.start(); g.audio?.play('powerdown'); }
       for (const u of got) if (u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' });
-    } else if (f.quiet) this.bored++;
+    } else if (f.quiet) this.bored++; else if (this.asks) { this.learn(j.id, -0.17); this.bored = 0; } /* free roam: nobody is told off for trying */ 
     else { this.learn(j.id, -0.17); this.bored = 0; g.ui?.callout(f.text, f.sub, 'bad'); g.audio?.play('task_fail'); }
-    j.end(f.won); this.wait = this.gap(); g.events.emit('taskEnd', { id: j.id, title: j.view.title, won: f.won, reward: points, quiet: f.quiet });
-    if (f.quiet) g.events.emit('toast', { text: f.text.toUpperCase(), sub: f.sub, tone: 'info' }); // after taskEnd, so the joke is what stays on screen
+    j.end(f.won); this.wait = this.gap(); g.events.emit('taskEnd', { id: j.id, title: j.view.title, won: f.won, reward: points, quiet: f.quiet || (!f.won && this.asks) });
+    if (f.quiet && !this.asks) g.events.emit('toast', { text: f.text.toUpperCase(), sub: f.sub, tone: 'info' }); // after taskEnd, so the joke is what stays on screen
   }
   /** Wins make the next ones a little harder, losses a good deal easier. */
   private learn(id: string, by: number): void { for (const k of TASK_IDS) this.skills[k] = clamp(this.skills[k] + (k === id ? by : by * 0.3), 0, 1); }
