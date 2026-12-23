@@ -7,9 +7,10 @@
  * The arrow (view.next, nextName, aim, left, turn) shows ONE thing: a rival you follow, else the goal you chose, else the running job.
  */
 import type { RunResult } from '../core/contracts';
-import type { V3, Vehicle } from '../core/types';
+import type { V3 } from '../core/types';
 import { headingOf } from '../core/math';
 import { navOf } from '../rivals/nav';
+import { facing } from '../rivals/open';
 import { CrashMarks } from './crash/marks';
 import { FREE, type EventDef } from './events';
 import { Lead, onRoads } from './lead';
@@ -17,14 +18,14 @@ import { ontoWay } from './streets';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
 
+/** Free roam and the rush do not begin on the street where every crash and race downtown begins: the canal side for the one, three corners of downtown in turn for the other. */
+const ROAM_AT = { pos: { x: -60, y: 0, z: 111 }, heading: -Math.PI / 2 }, RUSH_AT = [{ pos: { x: 143, y: 0, z: 62 }, heading: 0 }, { pos: { x: -62, y: 0, z: -112 }, heading: Math.PI / 2 }, { pos: { x: -143, y: 0, z: -50 }, heading: Math.PI }];
 /** Metres from the goal at which one has arrived; seconds an offer stays after driving out of the ring. */
 const THERE = 35, STAY = 4;
 /** Seconds a chain may outlive the clock of the rush. Seconds between two notes of where the car was, how many are kept, and how many a wreck goes back. */
 const EXTRA = 6, NOTE = 0.25, NOTES = 16, BACK = 5;
 /** What a press starts. A job also says what to do and what it pays, and how many seconds the offer still stands. */
 export interface Offer { name: string; kind: 'race' | 'crash' | 'duel' | 'job'; id: string; line?: string; reward?: string; left?: number }
-/** Where the car is going, and in reverse where its nose points: nobody wants to be put back facing backwards. */
-const way = (v: Vehicle): number => (v.speed > 4 && v.vel.x * v.fwd.x + v.vel.z * v.fwd.z > 0 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z));
 interface Mark { x: number; y: number; z: number; h: number }
 export class Roam implements Rules {
   readonly grid = false; readonly outro = 2.4; readonly wreckShow = 3;
@@ -32,20 +33,20 @@ export class Roam implements Rules {
   private e!: EventDef; private star = 0; private minute = false; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private last: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private saveT = 0; private roaming = false;
   /** Orange columns of the crash sites. */ readonly marks: CrashMarks;
   /** What a press of the lights starts right now. */ offer: Offer | null = null; private offT = 0; private press = false; private age = 0;
-  private lead = new Lead(); private shown = ''; /** Where the car stood on its wheels, four times a second, newest last. */ private trail: Mark[] = Array.from({ length: NOTES }, () => ({ x: 0, y: 0, z: 0, h: 0 })); private kept = 0; private noteT = 0; private fell = false; private extra = -1;
+  private turn = 0; private lead = new Lead(); private shown = ''; /** Where the car stood on its wheels, four times a second, newest last. */ private trail: Mark[] = Array.from({ length: NOTES }, () => ({ x: 0, y: 0, z: 0, h: 0 })); private kept = 0; private noteT = 0; private fell = false; private extra = -1;
   constructor(private m: Modes) { this.marks = new CrashMarks(m.g); m.g.events.on('playerReset', () => { if (!m.live || m.view.mode !== 'roam' || m.view.phase !== 'play' || !this.shown) return; this.lead.clear(true); this.guide(0); }); m.g.events.on('wreck', (e) => { if (e.victim.kind === 'player') this.fell = e.cause === 'fall'; }); }
 
   begin(e: EventDef, again: boolean): void {
     const g = this.m.g, p = g.vehicles.player, view = this.m.view; this.e = e; this.star = 0; this.minute = false; const free = e.id === FREE;
     if (!free) {
-      if (this.m.fromRoam) this.from = { pos: { ...this.last.pos }, heading: this.last.heading, speed: 25 }; else if (!again || this.m.fromMenu) this.from = null; // a retry keeps its place, a fresh start from the menu does not
+      if (this.m.fromRoam) this.from = { pos: { ...this.last.pos }, heading: this.last.heading, speed: 25 }; else if (!again || this.m.fromMenu) { const S = RUSH_AT[this.turn++ % RUSH_AT.length], s = g.world.resetPoint(S.pos, S.heading); this.from = { pos: { ...s.pos }, heading: s.heading, speed: 25 }; } // a retry keeps its place, a fresh start from the menu does not
       if (this.from) { const s = g.world.resetPoint(this.from.pos, this.from.heading); this.m.place(p, s, 28); }
     }
-    if (free) { const s = this.m.takeSession(); if (s) { const nav = navOf(g.world as never), G = this.m.goal, o = this.spot_; if (G && nav && ontoWay(g, nav, p, onRoads(nav, G.pos), o, { ...s.pos })) this.m.place(p, o, 14); else this.m.place(p, s, 14); /* back from a crash or a duel with somewhere to go: facing that way */ this.lead.clear(true); } this.m.challenge.begin(); }
+    if (free) { const s = this.m.takeSession(); if (s) { const nav = navOf(g.world as never), G = this.m.goal, o = this.spot_; if (G && nav && ontoWay(g, nav, p, onRoads(nav, G.pos), o, { ...s.pos })) this.m.place(p, o, 14); else this.m.place(p, s, 14); /* back from a crash or a duel with somewhere to go: facing that way */ this.lead.clear(true); } else this.m.place(p, g.world.resetPoint(ROAM_AT.pos, ROAM_AT.heading), 25); this.m.challenge.begin(); }
     this.roaming = free; this.extra = -1; this.kept = 0; this.noteT = 0; this.fell = false; this.offer = null; this.offT = this.age = 0; this.press = false; this.saveT = 0; this.keep(); this.aimAt();
     view.objective = free ? '' : 'Smash. Bank. Repeat.'; this.m.open(free ? 'roam' : 'rush', 'cool'); if (!free) this.board();
   }
-  private keep(): void { const v = this.m.g.vehicles.player; if (v.wrecked || v.grounded < 3) return; Object.assign(this.last.pos, v.pos); this.last.heading = way(v); }
+  private keep(): void { const v = this.m.g.vehicles.player; if (v.wrecked || v.grounded < 3) return; Object.assign(this.last.pos, v.pos); this.last.heading = facing(v, 4); }
   /** Where to come back to. Asked when the car may already stand somewhere else, so it is what was noted last. */ where(): { pos: V3; heading: number } { return { pos: { ...this.last.pos }, heading: this.last.heading }; }
 
   step(dt: number): void {
@@ -97,7 +98,7 @@ export class Roam implements Rules {
     for (let k = 2; k >= -1; k--) { const at = k >= 0 ? goals[k] : -1; if (!mine && s >= at) { mine = true; const r = this.m.row(i); r.id = 1; r.name = 'You'; r.color = 0xf4f7ff; r.place = this.star; i++; r.score = s; r.you = true; r.out = false; r.gap = undefined; } if (k < 0) break; const r = this.m.row(i); r.id = -1 - k; r.name = k ? 'stars' : 'star'; r.color = 0xffb719; r.place = k + 1; i++; r.score = at; r.you = false; r.out = false; r.gap = undefined; }
     this.m.view.standings.length = i;
   }
-  private note(): void { const v = this.m.g.vehicles.player; if (v.wrecked || v.grounded < 3 || v.up.y < 0.7) return; const t = this.trail, a = t.shift()!; a.x = v.pos.x; a.y = v.pos.y; a.z = v.pos.z; a.h = way(v); t.push(a); this.kept = Math.min(NOTES, this.kept + 1); }
+  private note(): void { const v = this.m.g.vehicles.player; if (v.wrecked || v.grounded < 3 || v.up.y < 0.7) return; const t = this.trail, a = t.shift()!; a.x = v.pos.x; a.y = v.pos.y; a.z = v.pos.z; a.h = facing(v, 4); t.push(a); this.kept = Math.min(NOTES, this.kept + 1); }
   /**
    * The same street, the same direction. A wreck goes back to where the car was a good second before, the sea to where it was before the water, on the
    * road there if one is near and at the same height. Only somebody who is stuck or presses RESET is put on the nearest road.

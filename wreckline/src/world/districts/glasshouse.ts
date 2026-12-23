@@ -33,6 +33,7 @@ import { north } from './glasshouse-north';
 import { ATRIUM, CORE_NODES, DECK_Y, DOWNHILL, glasshouseGraph, LONGDECK, onHill, OVERKILL, ROOFS, subwayLine } from './glasshouse-plan';
 import { furnish, south, southLand } from './glasshouse-south';
 import { west, westZones } from './glasshouse-west';
+import { lots } from './glasshouse-lots';
 import { gateRow } from '../propdefs-glasshouse';
 import { AREAS } from './plan';
 import '../setpieces/glasshouse';
@@ -95,7 +96,7 @@ export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { stea
 
   plazaBlock(b, kit, r); siteBlock(b, kit, r); alleyBlock(b, kit, r); parkBlock(b, kit, r);
   skyway(b, kit, slip); underDeck(b, kit, r, yard); frontages(b, g, kit, r); streetFurniture(b, g, kit, r); racingLine(b, r);
-  north(b, kit); west(b, kit, r); south(b, kit, map, r); furnish(b, g, r); finds(b);
+  north(b, kit); west(b, kit, r); south(b, kit, map, r); furnish(b, g, r); lots(b, kit); finds(b);
   noFurniture(b, -14.5, -240, 14.5, -178); /* the Northgate */ for (const [x, z] of [[-116, 22], [-12, 224], [-218, 106]]) noFurniture(b, x - 1, z - 1, x + 1, z + 1, 5, new Set(['lamp'])); // these stuck their heads through a deck
 
   // the run starts under the Skyway, rolling north, lined up with the cones and the noodle stall
@@ -367,7 +368,7 @@ function underDeck(b: WorldBuilder, kit: Kit, r: Rng, yard: P2[]): void {
   // yard walls and low sheds that close the back
   const wall = (ax: number, az: number, bx: number, bz: number, h = 3.4) => { const l = Math.hypot(bx - ax, bz - az); b.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(ax - bx, az - bz), () => { b.box(0, 0, 0, 0.5, h, l, Look.brickDark, { aoBase: 0.4, solid: 'wall' }); b.box(0, h, 0, 0.7, 0.2, l, c); }); };
   wall(-127, 150, -127, 196); wall(-127, 201, -60, 203); wall(-18, 203, -18, 171);
-  for (const [x, z, w, d, h, k] of [[60, 178, 60, 26, 7, 2], [103, 176, 22, 30, 8, 2]] as const) kit.tower(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2), { skin: 'warehouse', h: h + 5, fronts: [k], ground: 'plain', roof: 'plant', col: r.pick([0x6a4a48, 0x4c566e, 0x7a5a4c]), col2: 0x3f7a78, lit: 0.6 });
+  /* 7 to 8 m of room on both sides: what happens to be behind them gets out again (glasshouse-lots.ts) */ for (const [x, z, w, d, h, k] of [[65, 178, 38, 26, 7, 2], [102, 176, 22, 30, 8, 2]] as const) kit.tower(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2), { skin: 'warehouse', h: h + 5, fronts: [k], ground: 'plain', roof: 'plant', col: r.pick([0x6a4a48, 0x4c566e, 0x7a5a4c]), col2: 0x3f7a78, lit: 0.6 });
   // light under the motorway
   for (let x = -152; x < 100; x += 26) { if (Math.abs(x) < 6) continue; b.box(x, DECK_Y - 1.75, 221, 0.4, 0.16, 5, x % 52 ? Tube.sodium : Tube.cyan, { bottom: true }); b.lamp({ x, y: 6, z: 221, color: x % 52 ? Neon.sodium : Neon.cyan, intensity: 0.9, radius: 17, halo: 0 }); }
 }
@@ -390,7 +391,7 @@ function frontages(_b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   kit.tower([[-188, -122], [-165.4, -121.6], [-165.4, -146], [-188, -146]], { skin: 'glass', h: 92, fronts: [0, 1], neon: 'violet', edges: true, crown: 'lantern', podium: 3, setbacks: 1 });
   kit.tower([[163, -132.6], [188, -132.6], [188, -156], [166, -156]], { skin: 'deco', h: 78, fronts: [0, 3], neon: 'magenta', edges: true, crown: 'steps', podium: 3, setbacks: 1 });
   // north side of Halogen, open at the arcade and the atrium
-  kit.row(piece('halogen', -15.4, 0, -114, -106), 14, { hMin: 18, hMax: 60, kinds: K, startSide: true }); kit.row(piece('halogen', -15.4, 0, -51, -17.6), 22, { hMin: 18, hMax: 84, kinds: K, endSide: true }); kit.row(piece('halogen', -15.4, 0, 17.6, 50), 22, { hMin: 18, hMax: 76, kinds: K, startSide: true });
+  /* up against the arcade, so that the alley behind it (glasshouse-lots.ts) keeps a proper mouth */ kit.row(piece('halogen', -15.4, 0, -111.8, -103.8), 14, { hMin: 18, hMax: 60, kinds: K, startSide: true }); kit.row(piece('halogen', -15.4, 0, -51, -17.6), 22, { hMin: 18, hMax: 84, kinds: K, endSide: true }); kit.row(piece('halogen', -15.4, 0, 17.6, 50), 22, { hMin: 18, hMax: 76, kinds: K, startSide: true });
   city.lite = true;
   // east side of Beacon
   kit.row(piece('beacon', -15.4, 1, -100, -28), 22, { hMin: 16, hMax: 70, kinds: K, endSide: true, startSide: true }); kit.row(piece('beacon', -15.4, 1, 8, 87), 22, { hMin: 16, hMax: 64, kinds: K, startSide: true, endSide: true });

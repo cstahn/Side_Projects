@@ -10,6 +10,7 @@ import type { V3, Vehicle } from '../core/types';
 import { clamp, headingOf, wrapPi } from '../core/math';
 import { Ruler, Strip, type CoursePoint } from '../rivals/course';
 import type { Goal, Nav, Taste } from '../rivals/nav';
+import { facing, guided } from '../rivals/open';
 import { footing, inSight, straightOn } from './streets';
 
 /** A bend counts from this curve on (1/m), and is told from this angle on (35 degrees). TURN = how far ahead view.turn tells it; REACH = how far we look. */
@@ -47,7 +48,7 @@ export class Bends {
   }
   /** Every step: metres to where the wheel goes over (0 in the bend itself) and what is left of the angle. Null = none, or the car is not on that way. */
   read(S: Strip, s: number, v: Vehicle, until = Infinity, reach = TURN): Bend | null {
-    if (S !== this.S) this.look(S, s, until); const o = this.out, a = this.a; if (a.s0 < 0 || s > a.s1 + 2 || a.at - s > reach) return null; const h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), off = (at: number) => Math.abs(wrapPi(S.heading(at) - h)), in_ = Math.max(0, Math.min(a.s0, a.at) - 4);
+    if (S !== this.S) this.look(S, s, until); const o = this.out, a = this.a; if (a.s0 < 0 || s > a.s1 + 2 || a.at - s > reach) return null; const h = facing(v, 7), off = (at: number) => Math.abs(wrapPi(S.heading(at) - h)), in_ = Math.max(0, Math.min(a.s0, a.at) - 4);
     if (off(s) > 1.05 && (s < a.at || off(in_) > 1.05) && off(Math.min(S.len, a.s1 + 3)) > 1.05) return null; // running wide in the bend itself still counts as being on the way
     o.x = a.x; o.z = a.z; o.to = a.to; o.half = a.half; if (s <= a.at) { o.dist = a.at - s; o.angle = a.angle; return o; } const rest = wrapPi(S.heading(Math.min(S.len, a.s1 + 3)) - h);
     if (Math.abs(rest) < 0.4 || rest * a.angle < 0) { if (this.passed >= a.s1) return null; this.passed = a.s1; this.look(S, s, until); return this.read(S, s, v, until, reach); } /* round: on to the next one */ o.dist = 0; o.angle = rest; return o;
@@ -104,10 +105,11 @@ export class Sign {
   /** TURN ROUND. Nothing else may show it. */ around = false; turn: Bend | null = null; turn2: Bend | null = null;
   private backT = 0; private calm = 9; private h = 0; private shown = bend(); private on = false; private age = 0; private aroundT = 0;
   clear(): void { this.around = this.on = false; this.turn = this.turn2 = null; this.backT = this.age = this.aroundT = 0; this.calm = 9; }
+  /** The way begins behind the car, whether it has been said yet or not. */ get back(): boolean { return this.backT > 0.3; }
   /** In a corner, or just out of one. */ get busy(): boolean { return this.calm < 0.5; }
   /** `S` null = no way, or the car is off the roads: then there is only the arrow. */
   step(S: Strip | null, s: number, v: Vehicle, raw: Bend | null, second: Bend | null, dt: number): void {
-    const h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), w = dt > 0 ? Math.abs(wrapPi(h - this.h)) / dt : 0; this.h = h; const C = (v as { corner?: { on: boolean; wait?: boolean } }).corner; if ((w > 0.45 && w < 9 && v.speed > 4) || (raw && raw.dist <= 0) || (C?.on && !C.wait)) this.calm = 0; else this.calm += dt;
+    const h = facing(v, 7), w = dt > 0 ? Math.abs(wrapPi(h - this.h)) / dt : 0; this.h = h; const C = (v as { corner?: { on: boolean; wait?: boolean } }).corner; if ((w > 0.45 && w < 9 && v.speed > 4) || (raw && raw.dist <= 0) || (C?.on && !C.wait)) this.calm = 0; else this.calm += dt;
     const apart = S && !v.wrecked ? Math.abs(wrapPi(S.heading(Math.min(S.len, s + 6)) - headingOf(v.fwd.x, v.fwd.z))) : 0; this.backT = apart > 2.1 ? this.backT + dt : 0;
     if (this.around) { this.aroundT += dt; if (!S || v.wrecked || apart < 1.3 || (apart < 1.9 && this.aroundT > 0.8)) this.around = false; } else if (this.backT >= 1 && this.calm >= 1.5) { this.around = true; this.aroundT = 0; this.on = false; }
     if (this.around || v.wrecked || !S) { this.turn = this.turn2 = null; this.on = false; return; }
@@ -144,7 +146,7 @@ export class Lead {
     if (this.lineT <= 0) { this.lineT = 0.5; this.line(v, to); }
   }
   private plan(g: Game, nav: Nav, v: Vehicle, to: V3): void {
-    this.age = 0; if (this.offT > 0 || !this.S || this.bends.past(this.S, this.s, v)) this.plans++; /* another way: the number may jump. The same one, looked at again: it may not */ if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = v.speed > 5 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = (this.straight ? nav.snap(v.pos, h, 40, true) : null) ?? footing(g, nav, v, h), r = s && nav.find(s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; return; }
+    this.age = 0; if (this.offT > 0 || !this.S || this.bends.past(this.S, this.s, v)) this.plans++; /* another way: the number may jump. The same one, looked at again: it may not */ if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = facing(v, 5), s = (this.straight ? nav.snap(v.pos, h, 40, true) : null) ?? footing(g, nav, v, h), r = s && guided(nav, s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; return; }
     this.pts.length = 0; nav.trace({ ...r, s0: Math.max(0, r.s0 - 16) }, this.pts); if (this.pts.length < 2) { this.S = null; return; } this.S = new Strip(this.pts, false, null, 0, -30, true); this.s = RULE.scan(this.S, v.pos.x, v.pos.z, 0, Math.min(90, this.S.len)).s; this.lineT = 0; this.tick = 0;
   }
   private line(v: Vehicle, to: V3): void { const S = this.S; if (!S) { this.route = undefined; return; } const out: V3[] = [{ x: v.pos.x, y: v.pos.y, z: v.pos.z }]; for (let s = this.s + 14; s < S.len - 6; s += 14) out.push(S.place(s, 0, { x: 0, y: 0, z: 0 })); out.push({ x: to.x, y: to.y, z: to.z }); this.route = out; }

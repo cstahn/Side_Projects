@@ -3,7 +3,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { V3, Vehicle } from '../../core/types';
 import { clamp } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { airborne, alive, brand, chunksNear, heft, height, isHero, isPlayer, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { finishOff, airborne, alive, brand, chunksNear, heft, height, isHero, isPlayer, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { Base } from './base';
 
 const T = TUNE.slammer, LV: V3 = { x: 0, y: 0, z: 0 };
@@ -42,7 +42,7 @@ export class Slammer extends Base {
       const k = clamp(1.05 - 0.6 * d / this.max, 0.4, 1), h = heft(v), hero = isHero(v), q = hero ? T.hero : 1, l = d || 1, x = dx / l, z = dz / l, out = T.dv * k * h * q, up = T.up * k * (0.4 + 0.6 * h) * q;
       unhitch(g, v, by); shove(g, v, x * out, up, z * out, by); const r = g.rng, w = (hero ? 1.1 : 2.8) * h; spin(v, z * w * k + r.range(-1, 1) * w * 0.4, r.range(-1, 1) * w, -x * w * k + r.range(-1, 1) * w * 0.4);
       g.vehicles.damage(v, { x: v.pos.x - x * v.def.half.x, y: v.pos.y + 0.6, z: v.pos.z - z * v.def.half.x }, { x, y: 0.3, z }, (hero ? 0.9 : 1.4) * k); v.stun = Math.max(v.stun, hero ? 0.6 * k : 0.5); this.flung++;
-      if (!v.wrecked && !hero && !v.heavy && k > T.wreck + 0.2) g.vehicles.wreck(v, by, 'powerup', 1 + k); else if (!v.wrecked && hero && v.health < 0.2 && k > 0.7) g.vehicles.wreck(v, by, 'powerup', 1.5);
+      if (!v.wrecked && !hero && !v.heavy && k > T.wreck + 0.2) finishOff(g, v, by, 1 + k); else if (!v.wrecked && hero && v.health < 0.2 && k > 0.7) finishOff(g, v, by, 1.5);
     }
     for (let i = this.chunks.length - 1; i >= 0; i--) {
       const c = this.chunks[i]; if (!alive(c)) { this.chunks.splice(i, 1); continue; } const p = c.translation(), dx = p.x - this.at.x, dz = p.z - this.at.z, d = Math.hypot(dx, dz); if (d > b) continue;

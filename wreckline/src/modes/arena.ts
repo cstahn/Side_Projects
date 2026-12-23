@@ -8,7 +8,7 @@
  */
 import { Layer, type RunResult } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
-import { clamp, headingOf } from '../core/math';
+import { clamp, headingOf, wrapPi } from '../core/math';
 import { buildBowl, type Bowl } from './courses';
 import { tierFor, type EventDef } from './events';
 import type { Modes, Rules, Spot } from './modes';
@@ -71,7 +71,7 @@ export class Arena implements Rules {
       if (f.rowT > 0 && (f.rowT -= dt) <= 0) f.row = 0; const v = f.v; if (v.wrecked) { f.calm = 0; f.downT += dt; if (!f.you && f.downT > 2.6) { const s = this.quiet(v); this.m.place(v, s, 16); f.downT = 0; } continue; }
       f.calm = v.sinceHit < 0.3 ? 0 : f.calm + dt; if (f.calm > HEAL.wait && v.health < 1 && (this.n + f.id) % 12 === 0) g.vehicles.repair(v, HEAL.rate * dt * 12);
     }
-    if (this.n % 6 === 0) { this.publish(); this.enemy(0.1); } if (this.bowl.oval) this.bank(dt); this.leash(dt); this.visitors(dt);
+    if (this.n % 6 === 0) { this.publish(); this.enemy(0.1); } if (this.bowl.oval) this.bank(dt); this.lean(); this.leash(dt); this.visitors(dt);
     this.alone += dt; (g.rivals as unknown as { arena?: { lure: boolean } }).arena!.lure = (view.timeUsed < 25 && this.me.score < 300) || this.alone > 6;
     if (!this.double && view.timeLeft! <= PAY.double) { this.double = true; view.objective = 'DOUBLE DAMAGE'; this.m.say('double', 'hot'); g.audio.play('mayhem_ready'); g.audio.setMusicEnergy(1); }
     if (this.m.clock(dt)) {
@@ -79,13 +79,22 @@ export class Arena implements Rules {
       if (this.me.downs === 0) this.m.say('whole', 'good'); else if (n === 1) this.m.say('king', 'good'); else this.m.say('time', 'cool'); this.m.flag();
     }
   }
+  /** Steering help: with the wheel let go the car leans gently towards the nearest one in front of the bonnet, 25 degrees and 40 m at most. */
+  private lean(): void {
+    const g = this.m.g, p = this.me.v, I = p.input; if (!g.settings.v.steerHelp || g.input.override || p.wrecked || p.grounded < 3 || p.speed < 6 || I.drift || Math.abs(I.steer) > 0.08) return; let e = 0, bd = 40;
+    for (const f of this.fighters) { if (f.you || f.v.wrecked) continue; const dx = f.v.pos.x - p.pos.x, dz = f.v.pos.z - p.pos.z, d = Math.hypot(dx, dz); if (d >= bd || Math.abs(f.v.pos.y - p.pos.y) > 5) continue; const t = Math.min(0.5, d / Math.max(12, p.speed)), a = wrapPi(headingOf(dx + f.v.vel.x * t, dz + f.v.vel.z * t) - headingOf(p.fwd.x, p.fwd.z)); if (Math.abs(wrapPi(headingOf(dx, dz) - headingOf(p.fwd.x, p.fwd.z))) > 0.44) continue; bd = d; e = a; }
+    if (bd < 40) I.steer = clamp(-e * 1.1, -0.38, 0.38);
+  }
   /** The upper half of the bank pushes back, harder the higher you are. The gates are no way out either. */
   private bank(dt: number): void {
     const O = this.bowl.oval!, g = this.m.g; for (const f of this.fighters) {
       const v = f.v, dx = v.pos.x - O.x, dz = v.pos.z - O.z, u = Math.hypot(dx / O.rx, dz / O.rz), over = u > 1 ? (1 - 1 / u) * Math.hypot(dx, dz) : 0; if (over < 3) { this.hangT.set(v.id, 0); continue; }
-      let nx = dx / (O.rx * O.rx), nz = dz / (O.rz * O.rz); const l = Math.hypot(nx, nz); nx /= l; nz /= l; const k = clamp((over - 5) / 6, 0, 1.5);
+      let nx = dx / (O.rx * O.rx), nz = dz / (O.rz * O.rz); const l = Math.hypot(nx, nz); nx /= l; nz /= l; const k = clamp((over - 3) / 6, 0, 1.8);
       if (k > 0) { v.body.linvel(this.tv); const out = Math.max(0, this.tv.x * nx + this.tv.z * nz), push = Math.min(out + 4, (k * 26 + out * k * 5) * dt); this.tv.x -= nx * push; this.tv.z -= nz * push; if (over > 12 && this.tv.y > 0) this.tv.y *= 1 - 4 * dt; v.body.setLinvel(this.tv, true); }
-      if (v.wrecked) continue; const slow = v.speed < 4 || v.up.y < 0.4 || over > 14, t = slow ? (this.hangT.get(v.id) ?? 0) + dt : 0; this.hangT.set(v.id, t); if (t < (over > 14 ? 1 : 1.6)) continue; this.hangT.set(v.id, 0); const s = f.you ? this.spot() : this.quiet(v); this.m.place(v, s, s.speed); if (f.you) g.camera.cut();
+      if (v.wrecked) continue; if (k > 0 && v.fwd.x * nx + v.fwd.z * nz > -0.35) { // the wall also turns the nose: along it at first, then back down to the others
+        const tx = -nz, tz = nx, s = v.fwd.x * tx + v.fwd.z * tz < 0 ? -1 : 1, e = wrapPi(headingOf(tx * s - nx * 0.75, tz * s - nz * 0.75) - headingOf(v.fwd.x, v.fwd.z)); v.body.angvel(this.tv); this.tv.y += (clamp(e * 4, -3.4, 3.4) - this.tv.y) * Math.min(1, 6 * dt * Math.min(1, k + 0.35)); v.body.setAngvel(this.tv, true);
+      }
+      const slow = v.speed < 4 || v.up.y < 0.4 || over > 12, t = slow ? (this.hangT.get(v.id) ?? 0) + dt : 0; this.hangT.set(v.id, t); if (t < (over > 12 ? 0.6 : 1.1)) continue; this.hangT.set(v.id, 0); const s = f.you ? this.spot() : this.quiet(v); this.m.place(v, s, s.speed); if (f.you) g.camera.cut();
     }
   }
   /** The arrow: the nearest enemy, and it stays on them until they are out or somebody else has been clearly nearer for a second. */

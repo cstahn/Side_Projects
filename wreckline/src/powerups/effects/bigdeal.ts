@@ -3,7 +3,7 @@ import type { EventMap, V3, Vehicle } from '../../core/types';
 import { Layer } from '../../core/contracts';
 import { clamp, lerp, smooth } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { heft, isHero, isPlayer, same, shove, spin, type Ctx, type EndReason } from '../kit';
+import { finishOff, heft, isHero, isPlayer, same, shove, spin, type Ctx, type EndReason } from '../kit';
 import { Base } from './base';
 
 const T = TUNE.bigdeal, UP: V3 = { x: 0, y: 1, z: 0 }, O: V3 = { x: 0, y: 0, z: 0 }, AV: V3 = { x: 0, y: 0, z: 0 };
@@ -39,7 +39,7 @@ export class BigDeal extends Base {
   hit(e: EventMap['impact']): void {
     const v = this.owner, o = e.a === v ? e.b : e.b === v ? e.a : null; if (!o || this.size < 1.7 || this.t - (this.last.get(o.id) ?? -9) < 0.5) return; const { g } = this.c; this.last.set(o.id, this.t);
     const top = { x: o.pos.x, y: o.pos.y + o.def.half.y * 2.1, z: o.pos.z }; for (const f of [-0.55, 0.05, 0.6]) g.vehicles.damage(o, { x: top.x + o.fwd.x * f * o.def.half.z, y: top.y, z: top.z + o.fwd.z * f * o.def.half.z }, { x: 0, y: -1, z: 0 }, 2.6);
-    if (!o.wrecked && v.speed > 5) g.vehicles.wreck(o, this.ownerId, 'powerup', 2); const h = heft(o); shove(g, o, v.fwd.x * 7 * h, 3 * h, v.fwd.z * 7 * h, this.ownerId); this.stomped++;
+    if (!o.wrecked && v.speed > 5) finishOff(g, o, this.ownerId, 2); const h = heft(o); shove(g, o, v.fwd.x * 7 * h, 3 * h, v.fwd.z * 7 * h, this.ownerId); this.stomped++;
     this.c.pay(this.ownerId, this.stomped > 1 ? `STOMPED x${this.stomped}` : 'STOMPED', 120, o.pos); g.fx.shake(0.3, o.pos);
   }
   threatens(v: Vehicle): boolean { const o = this.owner, dx = v.pos.x - o.pos.x, dz = v.pos.z - o.pos.z, d = Math.hypot(dx, dz); return v !== o && d < 38 && (dx * o.fwd.x + dz * o.fwd.z) / (d || 1) > 0.75; }

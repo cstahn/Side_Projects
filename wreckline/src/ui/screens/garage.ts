@@ -17,7 +17,7 @@ export class Garage implements Screen {
     this.purse = new Purse(sh); const n = el('b', 'g-name'), b = el('span', 'g-blurb'), cap = el('div', 'pane-cap'), tn = el('b'), tl = el('span'), be = el('b'), ct = el('span'), go = el('span', 'lbl'); this.name = new Txt(n); this.blurb = new Txt(b); this.cap = new Txt(cap); this.talN = new Txt(tn); this.talL = new Txt(tl); this.best = new Txt(be); this.count = new Txt(ct); this.cta = new Txt(go); this.talent.append(el('div', '', el('small', '', 'TALENT'), tn), tl); this.bestE = el('div', 'g-best', icon('trophy'), el('small', '', 'BEST AT'), be);
     const st = el('div', 'g-stats'); for (const s of ['SPEED', 'LAUNCH', 'GRIP', 'WEIGHT']) { const f = el('i'), g = el('i', 'gh'); st.append(el('div', 'gs', el('span', '', s), el('div', 'bar', g, f))); this.bars.push({ f, g }); }
     for (const [id, t] of TABS) { const q = btn({ cls: 'tab nav', label: t, act: () => { sh.sound('tap'); this.setTab(id); } }); q.dataset.id = id; this.tabs.append(q); }
-    this.go = btn({ cls: 'btn cta nav g-go', icon: icon('play'), act: () => { if (this.own) sh.play('roam', 'roam'); else this.nope(); } }, go);
+    this.go = btn({ cls: 'btn cta nav g-go', icon: icon('play'), act: () => { if (this.own) { selectCar(sh.g.save, this.see); sh.play('roam', 'roam'); } /* only here: looking around never changes your car */ else this.nope(); } }, go);
     this.card = el('div', 'g-card', n, b, this.talent, this.bestE, st);
     this.root.append(this.stage, header(sh, 'GARAGE', el('span', 'tagb', icon('car'), ct), this.lvl.root, this.purse.root), this.list, this.card, el('div', 'g-right', this.tabs, el('div', 'pane-w pl', cap, this.pane), this.go));
     // turn the car with a finger or the mouse
@@ -47,12 +47,14 @@ export class Garage implements Screen {
   private view(id: string): void {
     const { sh } = this, g = sh.g, d = g.save.d, def = g.vehicles.defs[id]; if (id === this.see) return; const first = !this.see; this.see = id;
     if (!first || g.vehicles.player.def.id !== id) this.mount(id);
-    const own = this.own, c = this.card_; if (own && d.car !== id) selectCar(g.save, id);
+    const own = this.own, c = this.card_;
     this.name.set(def?.name ?? c?.name ?? id.toUpperCase()); this.blurb.set(def?.blurb || c?.blurb || ''); this.root.classList.toggle('shut', !own); this.cta.set(own ? 'DRIVE' : 'LOCKED'); this.go.querySelector('.ic')?.replaceWith(icon(own ? 'play' : 'lock')); this.go.classList.toggle('dim', !own);
     this.talent.classList.toggle('off', !c?.talent); if (c?.talent) { this.talN.set(c.talent.name); this.talL.set(c.talent.line); } this.bestE.classList.toggle('off', !c?.best); this.best.set((c?.best ?? '').toUpperCase());
     (this.tabs.querySelector('[data-id=goals]') as HTMLElement).classList.toggle('off', !c?.goals.length); if (this.tab_ === 'goals' && !c?.goals.length) this.setTab('a');
     this.stats(); this.rows(); this.fill(); if (!first) this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'nearest' }); anim(this.card, [{ transform: 'translateY(18px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
   }
+  /** Money is spent by a finger that rests on it for 0.4 s, never by a tap. Keys and pad buy at once. */
+  private hold(e: HTMLElement, act: () => void): void { let t = 0; const stop = () => { clearTimeout(t); t = 0; e.classList.remove('held'); }; e.append(el('i', 'upg-h')); e.addEventListener('pointerdown', () => { stop(); e.classList.add('held'); t = window.setTimeout(() => { stop(); act(); }, 400); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) e.addEventListener(n, stop); }
   /** What the next step brings, in numbers. */
   private gain(id: string, lv: number): (HTMLElement | string)[] {
     const g = this.sh.g, mph = g.settings.v.units === 'mph', H = (g.vehicles.defs[this.see] as unknown as { handling?: { topSpeed?: number } })?.handling, at = (n: number): string => { const k = upgradeEffect({ [id]: n })[id as 'engine']; return id === 'engine' && H?.topSpeed ? String(Math.round(H.topSpeed * k * (mph ? 2.23694 : 3.6))) : Math.round(k * 100) + ''; };
@@ -80,14 +82,15 @@ export class Garage implements Screen {
     const c = this.card_; if (!own) { this.pane.className = 'pane p-key'; this.cap.set(''); this.pane.replaceChildren(...this.key(c)); return; }
     if (t === 'goals') { this.pane.className = 'pane p-goals'; this.cap.set(''); this.pane.replaceChildren(...this.goals(c)); return; }
     if (t === 'tune') {
-      const u = d.upgrades[this.see] ?? { engine: 0, armour: 0, nitro: 0 }; this.cap.set(own ? 'Each step stays on this car.' : 'Earn the car first.');
+      const u = d.upgrades[this.see] ?? { engine: 0, armour: 0, nitro: 0 }; this.cap.set(own ? 'Hold to buy. It stays on this car.' : 'Earn the car first.');
       this.pane.replaceChildren(...UPGRADE_LINES.map((l) => {
-        const lv = u[l.id], price = upgradePrice(lv), pips = el('span', 'pipsu'); for (let i = 0; i < MAX_UPGRADE; i++) pips.append(el('i', i < lv ? 'on' : ''));
-        const e = btn({ cls: `upg nav${price === null ? ' max' : own && d.scrap >= price ? '' : ' poor'}`, aria: `${l.name}, step ${lv} of ${MAX_UPGRADE}`, act: () => {
+        const buy = (): void => {
           if (price === null) return; if (!own) return this.nope(undefined, undefined, e);
           if (!buyUpgrade(sh.g.save, this.see, l.id)) return this.nope('NOT ENOUGH SCRAP', `${commas(price - d.scrap)} MORE NEEDED`, e);
           sh.sound('buy'); sh.g.haptics.pulse(0.6, 40); this.stats(); this.fill(); this.keep(l.id);
-        } }, icon(l.id), el('div', 'up-t', el('b', '', l.name.toUpperCase()), el('span', 'up-v', ...this.gain(l.id, lv)), pips), el('span', 'price', price === null ? 'MAX' : commas(price), price === null ? null : icon('scrap'))); e.dataset.id = l.id; e.addEventListener('foc', () => this.cap.set(l.blurb)); return e;
+        };
+        const lv = u[l.id], price = upgradePrice(lv), pips = el('span', 'pipsu'); for (let i = 0; i < MAX_UPGRADE; i++) pips.append(el('i', i < lv ? 'on' : ''));
+        const e = btn({ cls: `upg nav${price === null ? ' max' : own && d.scrap >= price ? '' : ' poor'}`, aria: `${l.name}, step ${lv} of ${MAX_UPGRADE}. Hold to buy`, act: (ev) => { if ((ev as MouseEvent).detail === 0) buy(); } }, icon(l.id), el('div', 'up-t', el('b', '', l.name.toUpperCase()), el('span', 'up-v', ...this.gain(l.id, lv)), pips), el('span', 'price', price === null ? 'MAX' : commas(price), price === null ? null : icon('scrap'))); e.dataset.id = l.id; e.addEventListener('foc', () => this.cap.set(l.blurb)); this.hold(e, buy); return e;
       })); return;
     }
     const slot = t as PaintSlot, L: readonly Paint[] = slot === 'glow' ? GLOWS : PAINTS, now = paintOf(d, this.see)[slot]; const say = (p: Paint) => { const c = paintPrice(d, this.see, slot, p.id); this.cap.set(p.level > d.level && c > 0 ? `${p.name}. Level ${p.level}.` : p.hex === now ? `${p.name}. On the car.` : c ? `${p.name}. ${c} scrap.` : `${p.name}. Free.`); };

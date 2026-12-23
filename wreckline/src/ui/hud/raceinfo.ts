@@ -36,9 +36,9 @@ export class RaceInfo {
       if (this.last) { const up = v.place < this.last; this.plBox.className = 'race-p ' + (up ? 'up' : 'dn'); punch(this.plBox, up ? 1.3 : 0.85, 320); setTimeout(() => (this.plBox.className = 'race-p'), 700); } this.last = v.place;
     }
     if (timed && !race) { this.big.set(clock(v.timeLeft!, v.timeLeft! < 10)); this.hot.set(v.timeLeft! < 10.5); }
-    if (race) { this.lap.set(`LAP ${Math.max(1, v.lap)}/${v.laps}`); this.tm.set(clock(v.timeUsed)); }
+    if (race) { { const S = R as { done?: number; total?: number } | null; if (R?.type === 'scramble' && S?.total) { this.lapOn.set(true); this.lap.set(`${S.done ?? 0} OF ${S.total}`); } else this.lap.set(`LAP ${Math.max(1, v.lap)}/${v.laps}`); } this.tm.set(clock(v.timeUsed)); }
     const fin = R?.finishIn; this.finOn.set(typeof fin === 'number'); if (typeof fin === 'number') { this.fin.set(clock(Math.ceil(fin))); this.finHot.set(fin < 10); }
-    if (R) { const S = R as { done?: number; total?: number }, any = R.type === 'scramble' && !!S.total; this.scram.set(any); this.cp.set(any ? `${S.done ?? 0} OF ${S.total}` : R.left === 1 ? 'LAST ONE' : `${R.left} LEFT`); if (R.left !== this.left) { if (this.left >= 0 && R.left < this.left) punch(this.cpBox, 1.35, 300); this.left = R.left; } }
+    if (R) { const S = R as { done?: number; total?: number }, any = R.type === 'scramble' && !!S.total; this.scram.set(any); this.cp.set(R.left === 1 ? 'LAST ONE' : `${R.left} LEFT`); if (R.left !== this.left) { if (this.left >= 0 && R.left < this.left) punch(this.cpBox, 1.35, 300); this.left = R.left; } }
     const heat = R?.heat ?? 0; this.heatOn.set(heat > 0); if (heat > 0) { for (let i = 0; i < 3; i++) this.stars[i].set(i < heat); if (heat > this.level) punch(this.heat, 1.25, 320); this.esc.set(R!.escape); this.escOn.set(R!.escape > 0.01); this.losing.set(R!.escape > 0.6); } this.level = heat;
   }
 }

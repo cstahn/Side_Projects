@@ -11,7 +11,7 @@ import type { RaceDef } from '../world/districts/data';
 import { Layer } from '../core/contracts';
 import { clamp, headingOf, wrapPi } from '../core/math';
 import { navOf, type Nav } from '../rivals/nav';
-import { OpenRace, Way, type Entry } from '../rivals/open';
+import { facing, OpenRace, Way, type Entry } from '../rivals/open';
 import { tasteOf } from '../rivals/taste';
 import type { Car } from '../vehicle/sim';
 import { SHOT } from '../vehicle/sim';
@@ -51,7 +51,13 @@ export class Race implements Rules {
     m.g.events.on('wreck', (e) => { if (e.victim.kind === 'player') { this.fell = e.cause === 'fall'; if (this.mine) this.cost.blame('wreck'); } });
     m.g.events.on('impact', (e) => { if (!this.mine || (e.a.kind !== 'player' && e.b?.kind !== 'player')) return; if (!e.b) { if (e.speed > 6 && Math.abs(e.normal.y) < 0.6) this.cost.blame('wall'); } else if (e.speed > 8 && (e.a.kind === 'traffic' || e.b.kind === 'traffic')) this.cost.blame('car'); });
     m.g.events.on('playerReset', () => { if (!this.mine || this.m.view.phase !== 'play' || !this.way || this.me.e.finished) return; this.cost.blame('reset'); this.net.clear(); this.sign.clear(); this.wild = false; if (this.way) this.way.wild = false; this.bends.clear(); this.metres.clear(); this.gate.on = false; if (this.way.plan(this.me.v, 'back', true)) this.aim(); this.watch(); this.corner(0); }); // the arrow knows at once, and it points where the car does
-    m.g.events.on('setPieceLanded', (x) => { if (!this.mine || !this.nav) return; if (this.e.race?.breaker?.setPiece === x.id) { this.nav.fire(x.id); m.say('route', 'hot', 1); } this.rubble = { x: x.pos.x, y: x.pos.y, z: x.pos.z, t: 1.4 }; });
+    m.g.events.on('setPieceFired', (x) => { if (this.mine && x.by === 1 && this.m.view.phase === 'play') this.shot = { name: x.name, pos: { ...x.pos }, t: 9, hits: [] }; }); m.g.events.on('wreck', (x) => { const S = this.shot; if (!this.mine || !S || x.victim.kind !== 'rival' || (x.cause !== 'setpiece' && !(x.by === 1 && Math.hypot(x.pos.x - S.pos.x, x.pos.z - S.pos.z) < 60))) return; const r = this.racers.find((q) => q.v === x.victim); if (r && !S.hits.includes(r.name)) S.hits.push(r.name); });
+    m.g.events.on('setPieceLanded', (x) => { if (this.mine && this.shot) { this.shot.t = Math.min(this.shot.t, 1.4); Object.assign(this.shot.pos, x.pos); } if (!this.mine || !this.nav) return; if (this.e.race?.breaker?.setPiece === x.id) { this.nav.fire(x.id); m.say('route', 'hot', 1); } this.rubble = { x: x.pos.x, y: x.pos.y, z: x.pos.z, t: 1.4 }; });
+  }
+  /** Something big the player has set off: whom it hit. Told a moment after it came down, when nobody could see it. */ private shot: { name: string; pos: V3; t: number; hits: string[] } | null = null;
+  private report(dt: number): void {
+    const S = this.shot, v = this.me.v; if (!S || (S.t -= dt) > 0) return; this.shot = null; const dx = S.pos.x - v.pos.x, dz = S.pos.z - v.pos.z, d = Math.hypot(dx, dz) || 1; if (d < 70 && (dx * v.fwd.x + dz * v.fwd.z) / d > 0.2) return; // that was in plain sight
+    const H = S.hits, who = H.length > 1 ? `${H.slice(0, -1).join(', ')} and ${H[H.length - 1]}` : H[0]; this.m.g.ui.callout(`${S.name.toUpperCase()} DOWN`, who ? `Hit ${who}` : 'Missed everybody', who ? 'good' : 'cool');
   }
   private piece: { info: SetPieceInfo; cost: 1 | 3; flag: boolean } | null = null;
   /** In a race the piece that changes the streets is a Route Breaker: three cells, and the HUD says so. Elsewhere it is an ordinary set piece. */
@@ -87,8 +93,8 @@ export class Race implements Rules {
     this.order = [...this.racers]; this.t = this.n = 0; this.wreckedHome = this.dnf = false; this.lastPlace = 0; this.placeT = 0; this.bestPlace = this.racers.length; this.left = -1; this.awayT = 0; this.awayD = 1e9; this.hold = 0;
     const help = g.settings.v.routeHelp ?? 'auto'; this.helped = help === 'on' || (help === 'auto' && Object.keys(g.save.d.events).filter((k) => !/^(roam|rush|pile|crash|arena)/.test(k)).length < 3); this.way = new Way(O, this.me.e, tasteOf('guide', 1), true); this.way.foot = (v, h) => footing(g, nav, v, h, 110); this.way.begin(P);
     view.laps = O.laps; view.lap = 1; view.racers = this.racers.length; view.objective = e.duel ? `You against ${this.racers[0]?.name ?? 'nobody'}` : def.type === 'scramble' ? `${O.need - 1} places, any order, then the finish` : def.type === 'circuit' ? `${O.laps} laps. Any way you like` : 'Any way you like. First one there wins';
-    const V = this.view, B = V.bounds; V.type = e.duel ? 'duel' : def.type; B.minX = B.minZ = 1e9; B.maxX = B.maxZ = -1e9; for (const p of [...O.cps, def.start]) { B.minX = Math.min(B.minX, p.x); B.maxX = Math.max(B.maxX, p.x); B.minZ = Math.min(B.minZ, p.z); B.maxZ = Math.max(B.maxZ, p.z); } B.minX -= 70; B.maxX += 70; B.minZ -= 70; B.maxZ += 70; V.lost = V.wrongWay = this.wrong = this.wild = false; this.net.clear(); this.sign.clear(); this.backT = 0; this.m.view.lost = false; V.finishIn = null; V.corner = null; this.cost.clear(); this.plans = 0; this.at = -1; this.miss.cp = -1; this.wrongT = 0; this.wrongD = 1e9; this.newPlace = this.newT = 0; this.fixed = false; this.mark.count = this.mark.plan = -1; this.gate.on = false; this.metres.clear(); this.bends.clear(); this.fell = false; this.nearT = 0; view.race = V;
-    this.cv.length = 0; for (const p of O.cps) this.cv.push({ n: p.i + 1, name: p.name, pos: { x: p.x, y: p.y, z: p.z }, state: 'todo' }); this.pursuit.begin(def.pursuit ?? (e.level >= 5 ? 1 : 0)); this.sort(); this.publish(); this.aim(); this.gauges();
+    const V = this.view, B = V.bounds; V.done = 0; V.total = O.need; V.type = e.duel ? 'duel' : def.type; B.minX = B.minZ = 1e9; B.maxX = B.maxZ = -1e9; for (const p of [...O.cps, def.start]) { B.minX = Math.min(B.minX, p.x); B.maxX = Math.max(B.maxX, p.x); B.minZ = Math.min(B.minZ, p.z); B.maxZ = Math.max(B.maxZ, p.z); } B.minX -= 70; B.maxX += 70; B.minZ -= 70; B.maxZ += 70; V.lost = V.wrongWay = this.wrong = this.wild = false; this.net.clear(); this.sign.clear(); this.backT = 0; this.m.view.lost = false; V.finishIn = null; V.corner = null; this.cost.clear(); this.shot = null; this.lastT = -99; this.plans = 0; this.at = -1; this.miss.cp = -1; this.wrongT = 0; this.wrongD = 1e9; this.newPlace = this.newT = 0; this.fixed = false; this.mark.count = this.mark.plan = -1; this.gate.on = false; this.metres.clear(); this.bends.clear(); this.fell = false; this.nearT = 0; view.race = V;
+    this.cv.length = 0; for (const p of O.cps) this.cv.push({ n: p.i + 1, name: p.name, pos: { x: p.x, y: p.y, z: p.z }, state: 'todo' }); this.pursuit.begin(def.pursuit ?? (e.level >= 5 ? 1 : 0)); this.sort(); this.publish(); this.aim(); this.gauges(); this.watch(); this.corner(0); // the first corner can be read while the lights count
   }
   /** Two columns behind the line, following the road; you stand behind them in the middle, with a free lane through. A duel stands side by side. */
   private slots(d: RaceDef, n: number, duel: boolean): SpawnPoint[] {
@@ -114,7 +120,7 @@ export class Race implements Rules {
     }
     if (this.n % 6 === 0) { this.sort(); this.publish(); } if (this.way && this.way.update(this.me.v, dt)) this.aim(); if (play) this.pursuit.step(dt); if (!play) return;
     if (this.rubble && (this.rubble.t -= dt) <= 0) { const p = this.rubble; this.rubble = null; this.survey(p); }
-    this.places(dt); if (this.n % 6 === 0) this.watch(); this.corner(dt); if (this.n % 12 === 0) this.note(); if (this.n % 30 === 0) this.sense();
+    this.report(dt); this.places(dt); if (this.n % 6 === 0) this.watch(); this.corner(dt); if (this.n % 12 === 0) this.note(); if (this.n % 30 === 0) this.sense();
     // the winner is in: the others get a while to come home. The race clock itself always counts up
     if (this.left < 0) { const w = this.racers.length > 1 && !this.me.done ? this.racers.find((r) => r.done) : undefined; if (w) { this.left = Math.max(LAST_ORDERS, w.e.time * 0.45); this.m.say('lastOrders', 'bad', 1); } } if (this.left >= 0) { this.view.finishIn = this.left; if ((this.left -= dt) <= 0) { this.dnf = true; this.m.flag(); } }
   }
@@ -167,11 +173,12 @@ export class Race implements Rules {
   private corner(dt: number): void {
     const V = this.view, mv = this.m.view, e = this.me.e, v = this.me.v, w = this.way, B = this.bends, G = this.sign, c = this.open!.cps[e.next], wild = this.net.step(this.nav, v, dt) && !v.wrecked; if (w) w.wild = wild; if (!wild && w?.strip && w.at && B.past(w.strip, w.at.s, v) && w.past(v)) { this.aim(); this.watch(); }
     const was = mv.left, seen = this.plans, key = this.at, a = w?.at, S = w?.strip; if (!a || !S || e.finished || !c) { mv.turn = mv.turn2 = mv.then = mv.missed = null; mv.around = mv.lost = V.wrongWay = false; V.corner = null; mv.left = undefined; G.clear(); return; }
-    const t = v.wrecked || wild ? null : B.read(S, a.s, v, this.until); G.step(wild ? null : S, a.s, v, t, t ? B.second(a.s) : null, dt); mv.turn = G.turn; mv.turn2 = G.turn2; mv.around = G.around; V.wrongWay = this.wrong && G.around; if (t && t.dist < 160 && Math.abs(t.angle) > 0.87) { this.bend.dist = t.dist; this.bend.angle = -t.angle; V.corner = this.bend; } else V.corner = null;
+    const t = v.wrecked || wild ? null : B.read(S, a.s, v, this.until); G.step(wild ? null : S, a.s, v, t, t ? B.second(a.s) : null, dt); mv.turn = G.turn; mv.turn2 = G.turn2; mv.around = G.around; if (this.wrong && !this.told_ && !wild && !G.back && w!.plan(v, 'wrong', false, true)) { this.aim(); this.watch(); } this.told_ = this.wrong; V.wrongWay = this.wrong && G.around; if (t && t.dist < 160 && Math.abs(t.angle) > 0.87) { this.bend.dist = t.dist; this.bend.angle = -t.angle; V.corner = this.bend; } else V.corner = null;
     this.backT = G.around ? this.backT + dt : 0; mv.lost = !v.wrecked && (this.net.t > 2.5 || this.backT > 2); // TURN ROUND comes a second late: three in all
     mv.then = v.wrecked || wild || G.around ? null : B.then(S, a.s, v, this.until); if (mv.then) { B.round(mv.then.dist, this.aimP); mv.aim = this.aimP; } const end = w!.marks[0]?.s ?? S.len; if (wild) { if (this.n % 6 === 0 || !this.wild) this.near_ = nearestOn(S, v, a.s, end, this.aimP); mv.aim = this.aimP; } this.wild = wild;
     const air = Math.hypot(c.x - v.pos.x, c.z - v.pos.z), road = wild ? Math.hypot(this.aimP.x - v.pos.x, this.aimP.z - v.pos.z) + end - this.near_ : (!a.off || a.offT < 0.6) && w!.marks[0] ? w!.marks[0].s - a.s : e.dist; mv.left = this.metres.tell(w!.plans * 1e4 + (wild ? 5e3 : 0) + e.count * 100 + e.next, Math.max(air, road), v.speed, dt); this.plans = w!.plans; this.at = e.count * 100 + e.next; if (was !== undefined && this.plans !== seen && key === this.at && (w!.why === 'past' || w!.why === 'off' || w!.why === 'missed' || w!.why === 'turned')) this.cost.longer(mv.left - was); this.gone(dt, air); this.cost.step(v.speed, v.wrecked, dt); this.missed(dt, S, a.s, a.off || !t);
   }
+  private told_ = false; private lastT = -99; private lastAt: V3 = { x: 0, y: 0, z: 0 };
   private sign = new Sign(); private net = new Net(); private wild = false; private near_ = 0; private backT = 0; /** The next place is behind and gets further away. */ private wrong = false;
   /** What the player lost time with, for the results. */ private cost = new Cost(); private plans = 0; private at = -1;
   /** The checkpoint was right there and the car is past it: say so at once. The way back is on the sign by then. */ private miss = { cp: -1, plans: 0, view: { t: 0, left: 0 } };
@@ -184,13 +191,13 @@ export class Race implements Rules {
   private missed(dt: number, S: NonNullable<Way['strip']>, s: number, lost: boolean): void {
     const G = this.gate, B = this.bends, v = this.me.v; if (v.wrecked) return; const kept = G.on && G.plan !== this.way!.plans && Math.hypot(v.pos.x - G.end.x, v.pos.z - G.end.z) < 90; // driven past, and there is a new way already: RESET still means the corner that was missed
     if (!lost && !kept && B.from >= 0 && s <= B.from && B.from - s < BEFORE + 15) { const q = Math.max(3, B.from - BEFORE); S.place(B.to, 0, this.tmp); if (B.from - q < 20) { if (G.on && Math.hypot(this.tmp.x - G.end.x, this.tmp.z - G.end.z) < 16) G.t = 0; else G.on = false; return; } /* the way was only just planned and begins right here: keep the better place, or let the road decide */ G.on = true; G.t = 0; G.plan = this.way!.plans; S.place(q, 0, G.pos); G.h = S.heading(q); G.half = S.read(S.half, q); S.place(B.to, 0, G.end); G.out = S.heading(Math.min(S.len, B.to + 3)); const m = this.way!.marks[0]; G.need = this.me.e.count + (m && m.s < B.to + 6 ? 1 : 0); return; }
-    if (!G.on) return; G.t += dt; const h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z); if (G.t > 8 || (this.me.e.count >= G.need && Math.hypot(v.pos.x - G.end.x, v.pos.z - G.end.z) < 16 && Math.abs(wrapPi(h - G.out)) < 0.6)) G.on = false; // round the corner, but past the checkpoint in it, is not through
+    if (!G.on) return; G.t += dt; const h = facing(v, 7); if (G.t > 8 || (this.me.e.count >= G.need && Math.hypot(v.pos.x - G.end.x, v.pos.z - G.end.z) < 16 && Math.abs(wrapPi(h - G.out)) < 0.6)) G.on = false; // round the corner, but past the checkpoint in it, is not through
   }
 
   // ---------------------------------------------------------------- the way
   /** Columns, arrow and map after anything changed. */
   private aim(): void {
-    const O = this.open!, e = this.me.e, C = this.m.columns, n = O.cps.length, V = this.view, w = this.way, next = O.scramble && w?.order.length ? w.order[0] : e.next, after = O.scramble ? -1 : e.count + 1 < O.need ? (e.count + 1) % n : -1, lastLap = e.lap >= O.laps; if (O.scramble) e.next = next; V.left = O.need - e.count; C.begin();
+    const O = this.open!, e = this.me.e, C = this.m.columns, n = O.cps.length, V = this.view, w = this.way, next = O.scramble && w?.order.length ? w.order[0] : e.next, after = O.scramble ? -1 : e.count + 1 < O.need ? (e.count + 1) % n : -1, lastLap = e.lap >= O.laps; if (O.scramble) e.next = next; V.left = O.need - e.count; V.done = e.count; V.total = O.need; C.begin();
     for (const c of O.cps) {
       const i = c.i, fin = i === n - 1 && (O.scramble || lastLap), v = this.cv[i]; v.state = i === next ? 'next' : e.taken[i] ? 'done' : i === after && !fin ? 'after' : fin ? 'finish' : 'todo'; if (e.finished) continue;
       if (i === next) C.put(c.x, c.y, c.z, fin ? Mark.Finish : Mark.Next, c.r); else if (e.taken[i]) continue; else if (fin) { if (i === after || O.scramble) C.put(c.x, c.y, c.z, Mark.FinishLater, c.r); } else if (i === after) C.put(c.x, c.y, c.z, Mark.After, c.r); else if (O.scramble) C.put(c.x, c.y, c.z, Mark.Todo, c.r);
@@ -203,8 +210,12 @@ export class Race implements Rules {
   private sense(): void {
     const e = this.me.e, O = this.open!, d = Math.hypot(this.near.x - this.me.v.pos.x, this.near.z - this.me.v.pos.z); if (d < this.awayD) { this.awayD = d; this.awayT = 0; } else if (d > this.awayD + 12) this.awayT += 0.5; this.view.lost = this.awayT >= 6;
     if (!O.scramble || !this.way || e.finished || this.me.v.wrecked) return; // the place on the arrow stays the place on the arrow, until another one has been clearly nearer for three seconds
-    const nav = this.nav!, at = nav.snap(this.me.v.pos, undefined, 90) ?? undefined, far = (i: number) => nav.distance(O.cps[i].field, O.cps[i].goal, this.me.v.pos, at), mine = far(e.next); let best = -1, bd = Math.min(mine * 0.6, mine - 70); for (const c of O.cps) if (c.i !== e.next && O.open(e, c.i)) { const q = far(c.i); if (q < bd) { bd = q; best = c.i; } }
-    if (best >= 0) { const v = this.me.v, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z); if (O.drive(v.pos, h, v.speed, best) > O.drive(v.pos, h, v.speed, e.next) * 0.75) best = -1; } // nearer, but behind the car: no
+    const nav = this.nav!, at = nav.snap(this.me.v.pos, undefined, 90) ?? undefined, far = (i: number) => nav.distance(O.cps[i].field, O.cps[i].goal, this.me.v.pos, at), mine = far(e.next); if (this.sign.back) { // the place on the sign is behind the car: any other one ahead will do, unless that is a great deal further
+      const v = this.me.v, h = facing(v, 7), m = O.drive(v.pos, h, v.speed, e.next); let b = -1, bd = m * 0.9; for (const c of O.cps) if (c.i !== e.next && O.open(e, c.i)) { const q = O.drive(v.pos, h, v.speed, c.i); if (q < bd) { bd = q; b = c.i; } }
+      if (b >= 0) { this.nearT = 0; this.nearer = -1; e.next = b; if (this.way.choose(b, v)) { this.awayD = 1e9; this.awayT = 0; this.aim(); this.watch(); this.corner(0); } return; }
+    }
+    let best = -1, bd = Math.min(mine * 0.6, mine - 70); for (const c of O.cps) if (c.i !== e.next && O.open(e, c.i)) { const q = far(c.i); if (q < bd) { bd = q; best = c.i; } }
+    if (best >= 0) { const v = this.me.v, h = facing(v, 7); if (O.drive(v.pos, h, v.speed, best) > O.drive(v.pos, h, v.speed, e.next) * 0.75) best = -1; } // nearer, but behind the car: no
     if (best < 0 || best !== this.nearer) { this.nearer = best; this.nearT = 0; return; } if ((this.nearT += 0.5) < 3) return; this.nearT = 0; this.nearer = -1; e.next = best; if (this.way.choose(best, this.me.v)) { this.awayD = 1e9; this.awayT = 0; this.aim(); this.watch(); this.corner(0); /* place, arrow and metres change in one frame */ }
   }
   /** Nitro, slipstream, revs, pursuit. Every frame. */
@@ -222,7 +233,7 @@ export class Race implements Rules {
   /** Five times a second: on a road, on four wheels? Then this is where the player comes back to. */
   private note(): void {
     const v = this.me.v, nav = this.nav!, K = this.mark, w = this.way, a = w?.at, S = w?.strip; if (v.wrecked || v.grounded < 3) return; const s = nav.snap(v.pos, undefined, 24); if (!s) return; const e = nav.edges[s.edge]; if (s.dist > e.half + 1.5 || Math.abs(nav.pointAt(e, s.s, this.tmp).y - v.pos.y) > 2.5) return; Object.assign(K.pos, v.pos); K.count = this.me.e.count;
-    K.plan = -1; const f = this.bends.from; if (f >= 0 && a && a.s > f - BEFORE + 5) return; /* in a corner or right before it: then the road decides, and that one stops well before it */ if (S && a && !a.off && Math.abs(a.side) < S.read(S.half, a.s) + 1) { S.place(a.s, 0, K.mid); if (Math.abs(K.mid.y - v.pos.y) < 2.5) { K.plan = w!.plans; K.half = S.read(S.half, a.s); K.h = S.heading(a.s); } }
+    K.plan = -1; if (e.cut) return; /* never back into an alley */ const f = this.bends.from; if (f >= 0 && a && a.s > f - BEFORE + 5) return; /* in a corner or right before it: then the road decides, and that one stops well before it */ if (S && a && !a.off && Math.abs(a.side) < S.read(S.half, a.s) + 1) { S.place(a.s, 0, K.mid); if (Math.abs(K.mid.y - v.pos.y) < 2.5) { K.plan = w!.plans; K.half = S.read(S.half, a.s); K.h = S.heading(a.s); } }
   }
   /** As fast as the others around are going, so that nobody has to start again from walking pace. */
   private rolling(): number { let sum = 0, n = 0; for (const r of this.racers) if (!r.you && !r.done && !r.v.wrecked && Math.abs(r.e.total - this.me.e.total) < 260) { sum += r.v.speed; n++; } return clamp(n ? sum / n : 26, 20, 32); }
@@ -232,9 +243,10 @@ export class Race implements Rules {
    */
   spot(): Spot {
     const g = this.m.g, O = this.open!, v = this.me.v, o = this.spot_, c = O.cps[this.me.e.next] ?? O.cps[0], K = this.mark, G = this.gate, from = K.count === this.me.e.count ? K.pos : v.pos, crash = v.wrecked && !this.fell; this.wrongT = 0; this.view.wrongWay = false; this.fell = false;
-    o.speed = crash ? this.rolling() : 18; if (G.on && G.t < (crash ? 2.5 : 8) && Math.hypot(v.pos.x - G.pos.x, v.pos.z - G.pos.z) < 320) { settle(g, v, G.pos, G.h, G.half, o); o.speed = Math.min(o.speed, 22); return o; }
-    if (K.plan >= 0 && K.plan === this.way?.plans) { settle(g, v, K.mid, K.h, K.half, o); return o; }
-    const E = this.me.e, i2 = O.scramble ? (this.way?.order[0] === E.next ? this.way.order[1] : undefined) : E.count + 1 < O.need ? (E.next + 1) % O.cps.length : undefined, after = i2 === undefined ? undefined : O.cps[i2].goal; if (ontoWay(g, this.nav!, v, c.goal, o, from, this.nav!.distance(c.field, c.goal, from), after)) return o; // a wreck has cost enough; a reset and the sea are no lift
+    o.speed = crash ? this.rolling() : 18; const again = this.t - this.lastT < 12 && Math.hypot(v.pos.x - this.lastAt.x, v.pos.z - this.lastAt.z) < 18 ? this.lastAt : null, done = (): Spot => { this.lastT = this.t; Object.assign(this.lastAt, o.pos); return o; }, street = (p: V3): boolean => { const s = this.nav!.snap(p, undefined, 9); return !!s && !this.nav!.edges[s.edge].cut && !(again && Math.hypot(p.x - again.x, p.z - again.z) < 14); }; // on a street, along the way, and the second time in a row not at the same place
+    if (G.on && street(G.pos) && G.t < (crash ? 2.5 : 8) && Math.hypot(v.pos.x - G.pos.x, v.pos.z - G.pos.z) < 320) { settle(g, v, G.pos, G.h, G.half, o); o.speed = Math.min(o.speed, 22); return done(); }
+    if (K.plan >= 0 && K.plan === this.way?.plans && street(K.mid)) { settle(g, v, K.mid, K.h, K.half, o); return done(); }
+    const E = this.me.e, i2 = O.scramble ? (this.way?.order[0] === E.next ? this.way.order[1] : undefined) : E.count + 1 < O.need ? (E.next + 1) % O.cps.length : undefined, after = i2 === undefined ? undefined : O.cps[i2].goal; if (ontoWay(g, this.nav!, v, c.goal, o, from, this.nav!.distance(c.field, c.goal, from) + (again ? 45 : 0), after)) return done(); // a wreck has cost enough; a reset and the sea are no lift
     const r = g.world.resetPoint(v.pos, headingOf(c.x - v.pos.x, c.z - v.pos.z)); Object.assign(o.pos, r.pos); o.heading = r.heading; return o;
   }
 

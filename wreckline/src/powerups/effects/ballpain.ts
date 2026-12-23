@@ -8,7 +8,7 @@ import type { ActorId, V3, Vehicle } from '../../core/types';
 import { Layer, type ColliderRef, type Contact } from '../../core/contracts';
 import { clamp } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { floorAt, heft, isHero, isPlayer, shove, spin, unhitch, wallNear, type Ctx, type EndReason } from '../kit';
+import { finishOff, floorAt, heft, isHero, isPlayer, shove, spin, unhitch, wallNear, type Ctx, type EndReason } from '../kit';
 import { LINKS, pose } from '../art';
 import { Base } from './base';
 
@@ -67,7 +67,7 @@ export class BallAndPain extends Base {
     g.fx.burst('sparks', at, { power: 2, count: 36 }); g.audio.play('ball_hit', { pos: at, vol: clamp(s / 18, 0.5, 1) }); this.c.art.flash.star(at, 3, 0xffc21a, 0.8); g.fx.shake(0.4, at);
     unhitch(g, v, own ? 0 : this.ownerId); shove(g, v, x * dv, (own ? 3 : hero ? 4 : 7) * h, z * dv, own ? 0 : this.ownerId); g.vehicles.damage(v, at, { x, y: 0.1, z }, f); const r = g.rng.range(-1, 1); spin(v, z * 2.5 * h, r * 3.5 * h, -x * 2.5 * h); v.stun = Math.max(v.stun, hero ? 0.6 : 0.5);
     if (own) { this.c.say(v, 'OWN GOAL', 'Never brake-check a wrecking ball', 'bad'); if (s > 27 * v.def.handling.armour) g.vehicles.wreck(v, 0, 'powerup', f); return; }
-    if (!v.wrecked && (hero ? s > 21 * v.def.handling.armour || v.health < 0.18 : s > T.strike * Math.max(0.8, v.def.handling.armour))) g.vehicles.wreck(v, this.ownerId, 'powerup', f);
+    if (!v.wrecked && (hero ? s > 21 * v.def.handling.armour || v.health < 0.18 : s > T.strike * Math.max(0.8, v.def.handling.armour))) finishOff(g, v, this.ownerId, f);
     this.hits++; if (isPlayer(this.ownerId)) g.fx.slowmo(0.45, 0.12); this.c.pay(this.ownerId, this.hits > 1 ? `WRECKING BALL x${this.hits}` : 'WRECKING BALL', 160 + 25 * Math.min(10, this.hits), at);
   }
   post(): void { this.was.copy(this.now); this.rw.copy(this.rn); const p = this.body.translation(), r = this.body.rotation(); this.now.set(p.x, p.y, p.z); this.rn.set(r.x, r.y, r.z, r.w); }

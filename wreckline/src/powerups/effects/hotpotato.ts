@@ -4,7 +4,7 @@ import type { ActorId, V3, Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { clamp } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { nameOf, gap, heft, isHero, isPlayer, rivalOf, same, spin, type Ctx, type EndReason } from '../kit';
+import { gentle, finishOff, nameOf, gap, heft, isHero, isPlayer, rivalOf, same, spin, type Ctx, type EndReason } from '../kit';
 import { pose } from '../art';
 import { Base } from './base';
 import { BombClock, type Whose } from '../bombclock';
@@ -58,8 +58,8 @@ export class HotPotato extends Base {
   }
   private boom(): void {
     const { g } = this.c, h = this.holder, by = this.from === h.id ? this.ownerId === h.id ? 0 : this.ownerId : this.from, p: V3 = { x: h.pos.x, y: h.pos.y + 0.4, z: h.pos.z }; this.boomed = true; this.over = 'done';
-    if (by) g.vehicles.credit(h, by); g.vehicles.wreck(h, by, 'powerup', 2.6); const k = 0.45 + 0.55 * heft(h); g.physics.explode(p, T.r, T.power, by); h.body.linvel(LV); LV.y = 15 * k; h.body.setLinvel(LV, true); // straight up, whatever the blast says
-    spin(h, g.rng.range(-5, 5) * k, g.rng.range(-4, 4) * k, g.rng.range(-5, 5) * k);
+    if (by) g.vehicles.credit(h, by); finishOff(g, h, by, 2.6); const k = 0.45 + 0.55 * heft(h); g.physics.explode(p, T.r, T.power, by); h.body.linvel(LV); LV.y = (gentle(g, h, by) ? 8 : 15) * k; h.body.setLinvel(LV, true); // straight up, whatever the blast says
+    if (!gentle(g, h, by)) spin(h, g.rng.range(-5, 5) * k, g.rng.range(-4, 4) * k, g.rng.range(-5, 5) * k);
     const up = { x: p.x, y: p.y + 1.5, z: p.z }; g.fx.burst('confetti', up, { power: 2.4, count: 60 }); g.fx.burst('papers', up, { power: 2, count: 26 }); this.c.art.flash.ring(h.pos, T.r * 1.4, 0.45, 0xff5a3c, 0.6); this.c.art.flash.star(up, 8, 0xffd23c, 0.5);                 // the fire itself comes from the explosion event
    
     g.audio.play('parcel_boom', { pos: p }); const pl = g.vehicles.player, near = Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z); g.fx.shake(clamp(1.2 - near / 60, 0.1, 1), p); if (near < 45) { g.fx.slowmo(0.3, 0.4); g.fx.impactFrame(0.5); }

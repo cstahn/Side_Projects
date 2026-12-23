@@ -8,17 +8,17 @@ import type { Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { clamp, smooth } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { nameOf, alive, brand, chunksNear, floorAt, ghost, isHero, isPlayer, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { gentle, nameOf, TAKEN, alive, brand, chunksNear, floorAt, ghost, isHero, isPlayer, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials, pose } from '../art';
 import { Base } from './base';
 
 const T = TUNE.lovetrap, P = new THREE.Vector3(), Q = new THREE.Quaternion(), O = new THREE.Vector3(), TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0, 0));
-interface Catch { v: Vehicle; id: number; grab: number; slot: number; ghost: boolean }
+interface Catch { v: Vehicle; id: number; grab: number; slot: number; ghost: boolean; /** Seconds in orbit. */ held?: number }
 
 export class LoveTrap extends Base {
   readonly id = 'lovetrap' as const;
   /** Everyone in range. grab 1 = in orbit. */ readonly caught: Catch[] = [];
-  private chunks: RAPIER.RigidBody[] = []; private tick = 0; private phase = 0; private slots = 0; private spitting = false; private spitT = 0; private thrown = 0; private heroThrown = 0;
+  private chunks: RAPIER.RigidBody[] = []; private tick = 0; private phase = 0; private slots = 0; private spitting = false; private spitT = 0; private thrown = 0; private heroThrown = 0; /** The player has had their two seconds: not again. */ private let_ = false;
   private magnet: THREE.Mesh; private field: THREE.Mesh; private motes: THREE.Mesh; private lamp: LightHandle;
   constructor(c: Ctx, v: Vehicle) {
     super(c, v); this.left = POWER.lovetrap.seconds; this.magnet = c.art.take('magnet'); this.field = c.art.take('hearts'); this.motes = c.art.take('heartmotes');
@@ -32,7 +32,7 @@ export class LoveTrap extends Base {
     // ---- who is in range
     if (!this.spitting) {
       if (this.tick % 6 === 1) chunksNear(g, o.pos, 22, T.chunks, this.c.art.balls, this.chunks);
-      for (const v of g.vehicles.list) if (v !== o && !this.caught.some((k) => k.v === v) && Math.hypot(v.pos.x - o.pos.x, v.pos.z - o.pos.z) < T.r && Math.abs(v.pos.y - o.pos.y) < 9) { this.caught.push({ v, id: v.id, grab: 0, slot: -1, ghost: false }); if (isPlayer(v.id)) this.c.say(v, 'LOVE TRAP', `from ${nameOf(g, by)}`, 'bad'); }
+      for (const v of g.vehicles.list) if (v !== o && !(this.let_ && isPlayer(v.id)) && !this.caught.some((k) => k.v === v) && Math.hypot(v.pos.x - o.pos.x, v.pos.z - o.pos.z) < T.r && Math.abs(v.pos.y - o.pos.y) < 9) { this.caught.push({ v, id: v.id, grab: 0, slot: -1, ghost: false }); if (isPlayer(v.id)) this.c.say(v, 'LOVE TRAP', `from ${nameOf(g, by)}`, 'bad'); }
     }
     for (let i = this.caught.length - 1; i >= 0; i--) {
       const k = this.caught[i], v = k.v; if (!same(g, v, k.id)) { this.drop(i); continue; }
@@ -55,6 +55,7 @@ export class LoveTrap extends Base {
       }
       // ---- in orbit
       if (hero && v.boosting && !this.spitting) { k.grab = 0; if (k.ghost) { k.ghost = false; ghost(g, v, false); } shove(g, v, v.fwd.x * 10, 2, v.fwd.z * 10, 0); continue; }
+      if (gentle(g, v, by) && (k.held = (k.held ?? 0) + dt) > TAKEN - 1) { this.let_ = true; this.drop(i); shove(g, v, o.fwd.x * 4, 0, o.fwd.z * 4, by); continue; } // and out, the way everybody is going
       const a = this.phase + k.slot * 2.39996, R = (T.orbit + v.def.half.z * 0.35) * (0.6 + 0.4 * s), ox = Math.cos(a) * R, oz = Math.sin(a) * R, ahead = (ox * o.fwd.x + oz * o.fwd.z) / R, hgt = (5.4 - 1.2 * ahead) * (0.55 + 0.45 * s);
       const wx = o.vel.x - Math.sin(a) * R * T.w + (ox + dx) * 5, wz = o.vel.z + Math.cos(a) * R * T.w + (oz + dz) * 5, wy = o.vel.y * 0.5 + (hgt + dy) * 5; servo(v.body, wx, wy, wz, 150, dt); v.stun = Math.max(v.stun, 0.3); if (this.tick % 30 === 0) g.vehicles.credit(v, by);
       if (this.tick % 20 === i % 20) spin(v, Math.sin(a * 2) * 0.8, 0.5, Math.cos(a * 3) * 0.8);

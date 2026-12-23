@@ -308,6 +308,7 @@ export interface CheckpointView { n: number; name?: string; pos: V3; state: 'nex
 export interface RaceView {
   type: 'circuit' | 'sprint' | 'scramble' | 'duel'; checkpoints: CheckpointView[]; left: number;
   /** Nitro shots: whole ones ready, how full the next one is, and how much of the burning one is left (0 = none burning). */ shots: number; shotsMax: number; shotFill: number; burning: number;
+  /** Checkpoints taken and in all, for "3 OF 8". */ done?: number; total?: number;
   /** Slipstream: 0..1 charging, then seconds the free turbo stays ready. */ slip: number; slipReady: number;
   /** Burnout start, 0..1, only during the countdown. */ rev: number;
   /** Pursuit heat 0..3 and how close you are to losing them 0..1. */ heat: number; escape: number;

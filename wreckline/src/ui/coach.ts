@@ -48,7 +48,7 @@ const LESSONS: Lesson[] = [
   { bit: 8, touch: 'TAP THE MAP TO CHANGE IT', key: 'CHANGE THE MAP', pad: 'CHANGE THE MAP', cap: ['TAB', 'RIGHT'], max: 5, when: (c) => !!race(c) && c.t > 32, done: (c) => c.mapped, at: (c) => c.hud.mapBtn },
   { bit: 1, ...same('NEW TRICKS RAISE THE MULTIPLIER MOST'), max: 4, when: (c) => c.t > 40 && c.g.score.chain.active && c.g.score.chain.actions >= 3 && !arena(c) && !race(c), done: () => false },
   { bit: 16, touch: 'STAY BEHIND A CAR TO FILL THE GREEN RING', key: 'STAY BEHIND A CAR FOR A FREE BURST', pad: 'STAY BEHIND A CAR FOR A FREE BURST', max: 5, min: 2.5, when: (c) => (race(c)?.slip ?? 0) > 0.25 && c.t > 10, done: (c) => (race(c)?.slipReady ?? 0) > 0, at: (c) => c.touch.root.querySelector('.p-boost') },
-  { bit: 15, ...same('PINK CELL FULL. DRIVE TO A PINK DIAMOND: A CRANE, A SIGN OR A TOWER FALLS'), max: 5, min: 3, when: (c) => c.g.score.mayhem >= 1 && !crash(c) && !lean(c) && c.knows(5), done: () => false },
+  { bit: 15, ...same('PINK CELL FULL. DRIVE TO A PINK DIAMOND: A CRANE, A SIGN OR A TOWER FALLS'), max: 5, min: 3, when: (c) => c.g.score.mayhem >= 1 && !crash(c) && !lean(c) && c.knows(5) && c.drops < 2, done: () => false },
   { bit: 19, touch: 'TAP THE MAP TO CHOOSE WHERE TO GO', key: 'CHOOSE WHERE TO GO', pad: 'PAUSE, THEN MAP: CHOOSE WHERE TO GO', cap: ['M', 'MENU'], max: 5, min: 2, when: (c) => c.g.modes.view.mode === 'roam' && c.g.modes.view.timeLeft === null && c.t > 14 && !c.g.modes.goal, done: (c) => c.mapped, at: (c) => c.hud.mapBtn },
 ];
 export const LESSON_COUNT = LESSONS.length;
@@ -61,7 +61,7 @@ export class Coach {
   private cur: Lesson | null = null; private shown = 0; private rest = 0; private lit: HTMLElement | null = null;
   constructor(readonly g: Game, readonly hud: Hud, readonly touch: Touch) {
     // whoever does a thing without being told never hears about it
-    g.events.on('chainBank', (e) => { if (!e.auto && g.playing) { this.banked = true; this.learn(3); } }); g.events.on('setPieceFired', (e) => { if (e.by === 1) { this.fired = true; this.learn(5); } }); g.events.on('powerupUse', (e) => { if (e.v === g.vehicles.player) { this.used = true; this.learn(6); } });
+    g.events.on('chainBank', (e) => { if (!e.auto && g.playing) { this.banked = true; this.learn(3); } }); g.events.on('setPieceFired', (e) => { if (e.by === 1) { this.fired = true; this.learn(5); if (++this.drops >= 2) this.learn(15); } }); g.events.on('powerupUse', (e) => { if (e.v === g.vehicles.player) { this.used = true; this.learn(6); } });
     g.events.on('smash', (e) => { if (e.instigator === 1) this.smashed = true; });
     hud.flashBtn.addEventListener('pointerdown', () => { this.flashed = true; this.learn(12); }); hud.mapBtn.addEventListener('pointerdown', () => { this.mapped = true; if (race(this)) this.learn(8); });
   }
@@ -73,7 +73,7 @@ export class Coach {
   oncoming(): boolean {
     if (this.t - this.lookT < 0.25) return false; this.lookT = this.t; const P = this.g.vehicles.player; for (const v of this.g.vehicles.list) { if (v.kind !== 'traffic' || v.wrecked) continue; const dx = v.pos.x - P.pos.x, dz = v.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (d > 12 && d < 75 && dx * P.fwd.x + dz * P.fwd.z > d * 0.88 && v.fwd.x * P.fwd.x + v.fwd.z * P.fwd.z < -0.6) return true; } return false;
   }
-  private lookT = 0;
+  private lookT = 0; /** Things dropped. After two nobody needs to hear how it works. */ drops = 0;
   /** Smash first, then BANK, then the rest: other lessons wait for those two, but not for ever. */ later(s: number): boolean { return this.t > s || (this.knows(20) && this.knows(3)); }
   /** Is a rival a little way in front, going the same way? */
   behind(): boolean { const P = this.g.vehicles.player; for (const r of this.g.rivals.list) { const v = r.vehicle, dx = v.pos.x - P.pos.x, dz = v.pos.z - P.pos.z, d = Math.hypot(dx, dz); if (!v.wrecked && d > 6 && d < 38 && (dx * P.fwd.x + dz * P.fwd.z) > d * 0.8) return true; } return false; }

@@ -3,7 +3,8 @@
  *   no bend near    a straight arrow, the way to the place, its name small
  *   a bend coming   a bent arrow, LEFT or RIGHT, and the metres to the bend counting down; THEN RIGHT below when a second bend follows at once
  *   turned too soon the thumb already holds the lock, the car waits for the right moment by itself: LEFT IN 40 M, and the arrow fills up with yellow
- *   the moment      LEFT NOW, dark on bright yellow, beating, until the car is through
+ *   too fast        BRAKE, red, only for those whose car does not brake by itself
+ *   the moment      LEFT NOW, dark on bright yellow, beating, until the car points down the new street
  *   wrong way       a red U-turn. MISSED: the same in orange, with the way back
  * Only where there are no streets (the arena, a field, off the road) it is a compass needle.
  */
@@ -16,8 +17,8 @@ import { Surface, TAU } from './canvas';
 export type ArrowLook = 'next' | 'finish' | 'site';
 export interface Bend { dist: number; angle: number }
 /** What the sign needs to know. `turn` and `turn2` are the next two bends, dist from the car, + = left; undefined = nobody knows the streets here. */
-export interface Way { to: V3; look: ArrowLook; name?: string; id?: number; wrong?: boolean; aim?: V3; left?: number; turn?: Bend | null; turn2?: Bend | null; missed?: { left: number } | null; /** The way really begins by turning round: the rules know, nothing is guessed. undefined = they do not say. */ around?: boolean }
-/** The bend is on the sign from here on; it says NOW this many seconds before the wheel has to turn; a second bend counts within this distance of the first. */ const NEAR = 150, NOW = 1.2, NEXT = 60;
+export interface Way { to: V3; look: ArrowLook; name?: string; id?: number; wrong?: boolean; aim?: V3; left?: number; turn?: Bend | null; turn2?: Bend | null; missed?: { left: number } | null; /** The way really begins by turning round: the rules know, nothing is guessed. undefined = they do not say. */ around?: boolean; /** The car brakes for corners by itself. */ self?: boolean; /** How to turn round, in the words of this device. */ how?: string }
+/** The bend is on the sign from here on; it says NOW from 14 metres or this many seconds before the wheel has to turn, not earlier; a second bend counts within this distance of the first. */ const NEAR = 300, NOW = 0.55, NEXT = 60;
 const INK = '#05050f';
 /** Outline, tip up, in parts of the disc's radius. */ const TIP = -0.86, WING = 0.6, NECK = -0.1, SHAFT = 0.25, TAIL = 0.72;
 
@@ -34,42 +35,44 @@ export function distanceText(m: number, mph: boolean): string {
 type Glyph = 'needle' | 'up' | 'bend' | 'uturn';
 export class Arrow {
   readonly root = el('div', 'way'); private s = new Surface('way-c'); private dist: Txt; private word: Txt; private name: Txt; private on: Flag; private nameOn: Flag; private turn: Flag; private bendOn: Flag; private nowOn: Flag; private lostOn: Flag; private numOn: Flag;
-  private a = 0; private t = 0; private w = 0; private drawn = ''; private look: ArrowLook = 'next'; private key = 0; private g: Glyph = 'up'; private side = 0; private sharp = 0; private last = 1e9; private now = false; /** Metres at which the thumb went over too early, 0 = it did not. */ private asked = 0; private askOn: Flag;
+  private a = 0; private t = 0; private w = 0; private drawn = ''; private look: ArrowLook = 'next'; private key = 0; private g: Glyph = 'up'; private side = 0; private sharp = 0; private last = 1e9; /** Metres at which the thumb went over too early, 0 = it did not. */ private asked = 0; private inside = false; private over = false; private h0 = 0; private slowOn: Flag; private askOn: Flag;
   private then = el('div', 'way-b', svg('<svg viewBox="0 0 24 24"><path d="M17 22V14a4 4 0 0 0-4-4H6"/><path d="M10.500 4.500 5 10l5.500 5.500"/></svg>')); private thenT: Txt; private thenOn: Flag; private thenR: Flag; private thenSide = 0;
   constructor() {
-    const w = el('b', 'way-w'), d = el('b', 'way-d'), n = el('span', 'way-n'), b = el('b'); this.then.append(b); this.root.append(this.s.c, el('b', 'way-u', 'TURN AROUND'), el('div', 'way-t', el('div', 'way-r', w, d), n, this.then));
-    this.word = new Txt(w); this.dist = new Txt(d); this.name = new Txt(n); this.thenT = new Txt(b); const f = (c: string) => new Flag(this.root, c); this.on = f('on'); this.turn = f('back'); this.bendOn = f('turns'); this.nowOn = f('now'); this.lostOn = f('missed'); this.askOn = f('asked'); this.thenOn = f('bends'); this.numOn = new Flag(d, 'off'); this.nameOn = new Flag(n, 'show'); this.thenR = new Flag(this.then, 'right');
+    const w = el('b', 'way-w'), d = el('b', 'way-d'), n = el('span', 'way-n'), b = el('b'); this.then.append(b); this.root.append(this.s.c, el('div', 'way-t', el('div', 'way-r', w, d), n, this.then));
+    this.word = new Txt(w); this.dist = new Txt(d); this.name = new Txt(n); this.thenT = new Txt(b); const f = (c: string) => new Flag(this.root, c); this.on = f('on'); this.turn = f('back'); this.bendOn = f('turns'); this.nowOn = f('now'); this.lostOn = f('missed'); this.askOn = f('asked'); this.slowOn = f('slow'); this.thenOn = f('bends'); this.numOn = new Flag(d, 'off'); this.nameOn = new Flag(n, 'show'); this.thenR = new Flag(this.then, 'right');
   }
   resize(w: number): void { this.w = w; this.drawn = ''; }
   get visible(): boolean { return this.on.on; }
-  hide(): void { this.on.set(false); this.now = false; this.last = 1e9; this.side = 0; this.g = 'up'; }
+  hide(): void { this.on.set(false); this.inside = this.over = false; this.last = 1e9; this.side = 0; this.g = 'up'; }
 
   update(g: Game, dt: number, W: Way): void {
-    const P = g.vehicles.player, me = P.pos, aim = W.aim ?? W.to, mph = g.settings.v.units === 'mph', T = W.turn, id = W.id ?? 0; this.t += dt; const first = this.on.set(true); if (first) this.a = bearing(g, aim);
+    const P = g.vehicles.player, me = P.pos, aim = W.aim ?? W.to, mph = g.settings.v.units === 'mph', T0 = W.turn, id = W.id ?? 0; this.t += dt; const first = this.on.set(true); if (first) this.a = bearing(g, aim);
     if (id !== this.key || W.look !== this.look) { this.key = id; this.look = W.look; if (!first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.2)' }, { transform: 'translateX(-50%) scale(1)' }], 260); }
-    // --- which sign
-    let glyph: Glyph = 'up', side = 0, metres = -1, now = false; const b = bearing(g, aim), wide = Math.abs(b);
+    // --- which sign. A bend is over the moment the car points down the new street, whatever the rules still say: then the next one counts
+    let glyph: Glyph = 'up', side = 0, metres = -1, now = false, brake = false; const b = bearing(g, aim), wide = Math.abs(b), head = Math.atan2(P.fwd.x, P.fwd.z);
+    let T = T0; if (T && T.dist < 3) { if (!this.inside) { this.inside = true; this.h0 = head; this.over = false; } const r = Math.abs(Math.atan2(Math.sin(head - this.h0), Math.cos(head - this.h0))); if (r > Math.max(0.35, this.sharp - 0.4)) this.over = true; } else this.inside = this.over = false;
+    let N = W.turn2; if (T && this.over) { T = N && N.dist > 3 ? N : null; N = null; }
     if (W.wrong || W.missed || W.around) glyph = 'uturn';
     else if (T && T.dist < NEAR) {
-      glyph = 'bend'; side = T.angle > 0 ? -1 : 1; metres = T.dist; const fresh = this.g !== 'bend' || side !== this.side || T.dist > this.last + 25; this.sharp = fresh ? Math.abs(T.angle) : Math.max(this.sharp, Math.abs(T.angle));
-      now = (this.now && !fresh) || T.dist <= Math.max(7, P.speed * NOW); this.last = T.dist;
-    } else if (T === undefined) glyph = 'needle';
+      glyph = 'bend'; side = T.angle > 0 ? -1 : 1; metres = T.dist; const fresh = this.g !== 'bend' || side !== this.side || T.dist > this.last + 12; this.sharp = fresh ? Math.abs(T.angle) : Math.max(this.sharp, Math.abs(T.angle)); this.last = T.dist;
+      now = T.dist < Math.max(14, P.speed * NOW); brake = !now && !W.self && P.input.brake < 0.3 && P.speed > Math.sqrt(900 + 40 * T.dist);
+    } else if (T0 === undefined) glyph = 'needle';
     else if (W.around === false) { if (wide > (this.g === 'needle' ? 0.7 : 0.87)) glyph = 'needle'; }                      // off the roads: a compass needle towards the way
     else if (wide > (this.g === 'uturn' ? 1.9 : 2.3)) glyph = 'uturn';                                                      // facing the other way
     else if (wide > (this.g === 'bend' && this.last > 1e8 ? 0.6 : 0.95)) { glyph = 'bend'; side = b < 0 ? -1 : 1; this.sharp = wide; }   // standing at a crossing: the way is there, but no metres to count
     if (metres < 0) this.last = 1e9;
     // the car takes the corner over: it waits for the moment, then it turns
-    const K = (P as unknown as { corner?: { on: boolean; wait?: boolean } }).corner; if (glyph === 'bend' && K?.on && !K.wait) now = true; const ask = glyph === 'bend' && !now && !!K?.wait; if (!ask) this.asked = 0; else if (!this.asked) this.asked = Math.max(12, metres); const full = ask ? Math.round(12 * Math.min(1, Math.max(0.12, 1 - (metres < 0 ? 0 : metres) / this.asked))) / 12 : 0; this.askOn.set(ask);
-    if ((glyph !== this.g || side !== this.side) && !first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.22)' }, { transform: 'translateX(-50%) scale(1)' }], 220); this.g = glyph; this.side = side; this.now = now;
+    const K = (P as unknown as { corner?: { on: boolean; wait?: boolean } }).corner; if (glyph === 'bend' && K?.on && !K.wait && metres < 25) { now = true; brake = false; } const ask = glyph === 'bend' && !now && !brake && !!K?.wait; if (!ask) this.asked = 0; else if (!this.asked) this.asked = Math.max(12, metres); const full = ask ? Math.round(12 * Math.min(1, Math.max(0.12, 1 - (metres < 0 ? 0 : metres) / this.asked))) / 12 : 0; this.askOn.set(ask);
+    if ((glyph !== this.g || side !== this.side) && !first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.22)' }, { transform: 'translateX(-50%) scale(1)' }], 220); this.g = glyph; this.side = side;
     // --- the words
     const d = W.left ?? Math.hypot(W.to.x - me.x, W.to.z - me.z), lost = !W.wrong && !!W.missed, bend = glyph === 'bend';
-    this.turn.set(!!W.wrong); this.lostOn.set(lost); this.bendOn.set(bend); this.nowOn.set(now);
-    this.word.set(lost ? 'MISSED' : bend ? (side < 0 ? 'LEFT' : 'RIGHT') + (now ? ' NOW' : ask && metres >= 0 ? ' IN' : '') : glyph === 'uturn' ? 'TURN ROUND' : ''); this.numOn.set(now || (bend && metres < 0) || (glyph === 'uturn' && !lost)); this.dist.set(distanceText(lost ? W.missed!.left : bend ? Math.max(0, metres) : d, mph)); this.name.set(W.name ?? ''); this.nameOn.set(!!W.name && !bend && glyph !== 'uturn');
-    const N = W.turn2, two = bend && metres >= 0 && N && N.dist - metres < NEXT ? (N.angle > 0 ? -1 : 1) : 0; if (two !== this.thenSide) { this.thenSide = two; this.thenOn.set(two !== 0); this.thenR.set(two > 0); if (two) this.thenT.set(two < 0 ? 'THEN LEFT' : 'THEN RIGHT'); }
+    this.turn.set(!!W.wrong); this.lostOn.set(lost); this.bendOn.set(bend); this.nowOn.set(now); this.slowOn.set(brake);
+    this.word.set(lost ? 'MISSED' : brake ? 'BRAKE' : bend ? (side < 0 ? 'LEFT' : 'RIGHT') + (now ? ' NOW' : ask && metres >= 0 ? ' IN' : '') : glyph === 'uturn' ? 'TURN ROUND' : ''); this.numOn.set(now || brake || (bend && metres < 0) || (glyph === 'uturn' && !lost)); this.dist.set(distanceText(lost ? W.missed!.left : bend ? Math.max(0, metres) : d, mph)); { const how = glyph === 'uturn' && !lost ? W.how ?? '' : ''; this.name.set(how || (W.name ?? '')); this.nameOn.set(!!how || (!!W.name && !bend && glyph !== 'uturn')); }
+    const two = bend && metres >= 0 && N && N.dist - metres < NEXT ? (N.angle > 0 ? -1 : 1) : 0; if (two !== this.thenSide) { this.thenSide = two; this.thenOn.set(two !== 0); this.thenR.set(two > 0); if (two) this.thenT.set(two < 0 ? 'THEN LEFT' : 'THEN RIGHT'); }
     // --- the picture
-    let e = b - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11); const beat = now || W.wrong ? Math.round((0.5 + 0.5 * Math.sin(this.t * 14)) * 8) : 0, angle = this.sharp < 0.95 ? 45 : this.sharp < 1.95 ? 90 : 135;
-    const sig = `${glyph} ${glyph === 'needle' ? Math.round(this.a * 60) : bend ? side * angle : 0} ${beat} ${now ? 1 : 0} ${W.wrong ? 1 : 0} ${lost ? 1 : 0} ${this.look} ${full} ${palVersion}`;
-    if (sig !== this.drawn && this.w) { this.drawn = sig; this.s.fit(this.w, this.w); this.draw(glyph, side, angle, beat / 8, now, !!W.wrong, lost, full); }
+    let e = b - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11); const beat = now || W.wrong || brake ? Math.round((0.5 + 0.5 * Math.sin(this.t * 14)) * 8) : 0, angle = this.sharp < 0.95 ? 45 : this.sharp < 1.95 ? 90 : 135;
+    const sig = `${glyph} ${glyph === 'needle' ? Math.round(this.a * 60) : bend ? side * angle : 0} ${beat} ${now ? 1 : 0} ${W.wrong || brake ? 1 : 0} ${lost ? 1 : 0} ${this.look} ${full} ${palVersion}`;
+    if (sig !== this.drawn && this.w) { this.drawn = sig; this.s.fit(this.w, this.w); this.draw(glyph, side, angle, beat / 8, now, !!W.wrong || brake, lost, full); }
   }
   /** The straight one, also the needle. */
   private path(x: CanvasRenderingContext2D, r: number): void {

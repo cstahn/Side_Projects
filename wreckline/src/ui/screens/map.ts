@@ -25,7 +25,7 @@ export class MapScreen implements Screen {
   constructor(private sh: Shell, seen: Seen) {
     this.map = new BigMap(seen); const a = el('b'), b = el('small'), k1 = el('span'), v1 = el('b'), k2 = el('span'), v2 = el('b'), f = el('span'), t = el('p'), g1 = el('b'); this.nm = new Txt(a); this.di = new Txt(b); this.k1 = new Txt(k1); this.v1 = new Txt(v1); this.k2 = new Txt(k2); this.v2 = new Txt(v2); this.found = new Txt(f); this.tip = new Txt(t); this.to = new Txt(g1);
     const dl = el('span', 'lbl'), gl = el('span', 'lbl'); this.driveT = new Txt(dl); this.goT = new Txt(gl); this.drive = btn({ cls: 'btn cta nav map-go', act: () => this.toggle() }, dl); this.go = btn({ cls: 'btn nav map-now', act: () => this.act?.() }, gl); this.ln2 = el('div', 'ln', k2, v2);
-    this.off = btn({ cls: 'btn nav map-x', label: 'CANCEL', act: () => { sh.g.modes.setGoal?.(null); sh.sound('back'); this.sync(); } });
+    this.off = btn({ cls: 'btn nav map-x', label: 'CANCEL', act: () => this.stop() });
     this.box.append(this.map.s.c, this.me); this.me.append(this.arrow, el('b', '', 'YOU')); this.box.classList.add('nav', 'first'); this.box.dataset.adj = ''; this.box.dataset.up = '.chipb'; this.box.dataset.down = '.map-go:not(.off), .map-now:not(.off), .map-x, .sysbtn'; this.box.addEventListener('adj', (e) => this.hop((e as CustomEvent<number>).detail)); for (const e of [this.drive, this.go, this.off]) e.dataset.right = '.map-b';
     // zoom keeps to what you picked, otherwise to your car. Whoever has dragged the map keeps the place they were looking at
     const z = (q: number) => () => { const at = this.map.picked?.pos ?? (sh.g.playing && !this.looked ? sh.g.vehicles.player.pos : null); if (at && q > 1) this.map.go(at); this.map.zoomBy(q); sh.sound('move'); };
@@ -57,7 +57,7 @@ export class MapScreen implements Screen {
     if (g.playing) this.map.go(g.vehicles.player.pos, 1.7);
   }
   private tap(cx: number, cy: number): void {
-    const r = this.box.getBoundingClientRect(), k = this.map.scaleNow(), x = (this.p.x = (cx - r.left - r.width / 2 - this.map.ox) / k + this.map.cx), z = (this.p.z = (cy - r.top - r.height / 2 - this.map.oy) / k + this.map.cz); let best: Pick | null = null, bd = 24 / k; for (const q of this.map.picks(this.sh.g, true)) { const d = Math.hypot(q.pos.x - x, q.pos.z - z) * (q.kind === 'hidden' ? 1.6 : 1); if (d < bd) { bd = d; best = q; } }
+    const r = this.box.getBoundingClientRect(), k = this.map.scaleNow(), x = (this.p.x = (cx - r.left - r.width / 2 - this.map.ox) / k + this.map.cx), z = (this.p.z = (cy - r.top - r.height / 2 - this.map.oy) / k + this.map.cz); const open = (q: Pick) => (q.kind !== 'site' ? q.kind === 'start' ? 9 : 5 : this.map.sites.find((s) => s.id === q.id)?.open ? 0 : 12), near = this.map.picks(this.sh.g, true).map((q) => ({ q, d: Math.hypot(q.pos.x - x, q.pos.z - z) * k * (q.kind === 'hidden' ? 1.6 : 1) })).filter((e) => e.d < 24).sort((a, b) => a.d + open(a.q) - b.d - open(b.q)), now = this.map.picked, i = now ? near.findIndex((e) => e.q.kind === now.kind && e.q.id === now.id) : -1, best = near.length ? near[(i + 1) % near.length].q : null;   // open crash sites win over what lies on them; another tap takes the next one
     this.sh.sound('move'); this.map.picked = best; if (best) this.info(best); else this.road(this.p, true);
   }
   private hop(d: number): void { const L = this.map.picks(this.sh.g); if (!L.length) return; const now = this.map.picked, i = now ? L.findIndex((q) => q.kind === now.kind && q.id === now.id) : -1, n = L[(i + d + L.length + (i < 0 && d < 0 ? 1 : 0)) % L.length]; this.map.picked = n; this.map.go(n.pos, 1.9); this.info(n); this.sh.sound('move'); }
@@ -68,7 +68,8 @@ export class MapScreen implements Screen {
     const g = this.sh.g, G = g.modes.goal ?? null, W = this.want, can = this.sh.canDrive, same = !!G && !!W && G.kind === W.kind && G.id === W.id && (W.kind !== 'point' || Math.hypot(G.pos.x - W.pos.x, G.pos.z - W.pos.z) < 3);
     this.drive.classList.toggle('off', !W || !can); this.drive.classList.toggle('stop', same); this.driveT.set(same ? 'CANCEL THE DRIVE' : 'DRIVE THERE'); this.tip.set(!can ? (W ? 'YOU CAN DRIVE THERE AFTER THIS RUN' : '') : W ? '' : this.shut || 'TAP A MARK OR A ROAD TO DRIVE THERE'); this.panel.classList.toggle('going', !!G && !same); if (G) this.to.set(G.name.toUpperCase());
   }
-  private toggle(): void { const g = this.sh.g, W = this.want; if (!W || !this.sh.canDrive) return; if (this.drive.classList.contains('stop')) { g.modes.setGoal?.(null); this.sh.sound('back'); this.sync(); } else this.sh.drive(W); }
+  private toggle(): void { const g = this.sh.g, W = this.want; if (!W || !this.sh.canDrive) return; if (this.drive.classList.contains('stop')) this.stop(); else this.sh.drive(W); }
+  /** No drive any more: back to the road, like DRIVE THERE. */ private stop(): void { const g = this.sh.g; g.modes.setGoal?.(null); this.sh.sound('back'); this.sync(); if (g.playing && g.paused) g.setPaused(false); }
   private info(q: Pick): void {
     this.shut = '';
     const g = this.sh.g, d = g.save.d, want = (name: string) => { this.want = { kind: GOAL[q.kind], id: q.id, name, pos: q.pos }; }, area = DISTRICT[g.world.districtAt(q.pos.x, q.pos.z)]?.name.toUpperCase() ?? '';

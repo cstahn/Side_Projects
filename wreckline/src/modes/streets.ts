@@ -6,6 +6,7 @@ import { Layer, type Game } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
 import { headingOf, wrapPi } from '../core/math';
 import type { Goal, Nav, Spot as OnRoad, Taste } from '../rivals/nav';
+import { facing } from '../rivals/open';
 import type { Spot } from './modes';
 
 const TASTE: Taste = { cut: () => 4, turn: 1.4 }, P: V3 = { x: 0, y: 0, z: 0 };
@@ -50,7 +51,7 @@ export function settle(g: Game, v: Vehicle, P: V3, h: number, wide: number, out:
 }
 /** Points about every 14 m along the best way from the car to the goal, for the maps. Undefined when there is none. */
 export function lineTo(nav: Nav, v: Vehicle, goal: Goal): V3[] | undefined {
-  const h = v.speed > 5 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = nav.snap(v.pos, h, 160), r = s && nav.find(s, goal, TASTE, v.speed); if (!r) return undefined;
+  const h = facing(v, 5), s = nav.snap(v.pos, h, 160), r = s && nav.find(s, goal, TASTE, v.speed); if (!r) return undefined;
   const pts = nav.trace(r, []), out: V3[] = [{ x: v.pos.x, y: v.pos.y, z: v.pos.z }]; for (const p of pts) { const l = out[out.length - 1]; if (Math.hypot(p.x - l.x, p.z - l.z) >= 14) out.push({ x: p.x, y: p.y ?? 0, z: p.z }); } out.push({ x: goal.x, y: goal.y, z: goal.z }); return out;
 }
 /** The arrow's target: `metres` ahead on a line of points, seen from p. The end of the line when that is nearer. False without a line. */

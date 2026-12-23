@@ -11,7 +11,7 @@ class Dummy extends Job { readonly title = 'Dummy'; n = 0; constructor(k: any, r
 function director(mode = 'roam') {
   const f = fakeGame(), t = createTasks(f.g), log: { id: string; at: number; end: number }[] = []; f.view.mode = mode; f.g.events.emit('runStart', { mode: mode as any });
   (t as any).jobs = TASK_IDS.map((id, i) => new Dummy(t, id, i % 2 === 0)); let now = 0; f.g.events.on('taskStart', (e) => log.push({ id: e.id, at: now, end: -1 })); f.g.events.on('taskEnd', () => { log.at(-1)!.end = now; });
-  const secs = (s: number) => { for (let i = 0; i < s / DT; i++) { now += DT; (f.g.time as any).now = now; t.fixedUpdate!(DT); } }; return { ...f, t, log, secs, get now() { return now; } };
+  const secs = (s: number) => { for (let i = 0; i < s / DT; i++) { now += DT; (f.g.time as any).now = now; t.fixedUpdate!(DT); if (t.proposal) t.accept(); /* free roam asks, and this player always says yes */ } }; return { ...f, t, log, secs, get now() { return now; } };
 }
 
 describe('the director', () => {

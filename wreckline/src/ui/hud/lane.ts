@@ -30,7 +30,7 @@ export class Lane {
     this.capOn = true; this.left = 1e6; this.show({ a: 'SAFETY OFFICER', b: t, cls: 'talk', ms: 0, officer: true, born: 0 });
   }
   /** A side job on offer: stays while the offer stands. '' = none. */
-  offer(a: string, b: string): void { const k = a + b; if (k === this.offered) return; this.offered = k; if (this.capOn) return; if (!k) { if (this.job) { this.job = false; this.stop(); } return; } this.job = true; this.left = 1e6; this.show({ a, b, cls: 'goal', ms: 0, born: 0 }); }
+  offer(a: string, b: string): void { const k = a + b; if (k === this.offered) return; this.offered = k; if (this.capOn) return; if (!k) { if (this.job) { this.job = false; this.stop(); } return; } this.job = true; this.hint(null); /* the offer is the news now */ this.left = 1e6; this.show({ a, b, cls: 'goal', ms: 0, born: 0 }); }
   private offered = ''; private job = false;
   private show(m: Msg): void {
     for (const x of this.box.getAnimations?.() ?? []) x.cancel();

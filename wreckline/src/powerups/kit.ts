@@ -129,5 +129,10 @@ export function wallNear(g: Game, from: V3, up: number, dx: number, dz: number, 
   O.x = from.x; O.y = from.y + up; O.z = from.z; D.x = dx; D.y = 0; D.z = dz; const h = g.physics.ray(O, D, max, Layer.WORLD | Layer.SETPIECE); return !!h && Math.abs(h.normal.y) < 0.5;
 }
 export const isPlayer = (id: ActorId): boolean => id === PLAYER;
+/** A rival's power-up and the player's car, outside the arena: that may cost places, but never the car, and nobody is carried about for longer than TAKEN seconds. */
+export const gentle = (g: Game, v: Vehicle, by: ActorId): boolean => v.kind === 'player' && by !== 0 && by !== v.id && g.modes?.view?.mode !== 'arena';
+export const TAKEN = 2;
+/** Wrecked by a power-up, for whom that is allowed. */
+export function finishOff(g: Game, v: Vehicle, by: ActorId, force: number): void { if (gentle(g, v, by)) { v.health = Math.max(v.health, 0.3); (g.powerups as { blow?(by: ActorId, dv: number): boolean } | null)?.blow?.(by, 9); return; } g.vehicles.wreck(v, by, 'powerup', force); }
 /** Whose fault is it, for the player to read. */
 export function nameOf(g: Game, id: ActorId): string { if (isPlayer(id)) return 'you'; const r = g.rivals?.list.find((q) => q.id === id); return r ? r.name : g.vehicles.byId(id)?.kind === 'traffic' ? 'a stranger' : 'somebody'; }

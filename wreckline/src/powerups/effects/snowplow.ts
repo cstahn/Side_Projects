@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { EventMap, V3, Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { POWER, TUNE } from '../defs';
-import { isHero, isPlayer, shove, spin, unhitch, heft, type Ctx, type EndReason } from '../kit';
+import { finishOff, isHero, isPlayer, shove, spin, unhitch, heft, type Ctx, type EndReason } from '../kit';
 import { pose } from '../art';
 import { Base } from './base';
 
@@ -38,7 +38,7 @@ export class Snowplow extends Base {
   private shovel(o: Vehicle, at: V3, alone: number): void {
     const { g } = this.c, v = this.owner; this.last.set(o.id, this.t);
     const dx = o.pos.x - v.pos.x, dz = o.pos.z - v.pos.z, side = dx * v.right.x + dz * v.right.z, sg = Math.abs(side) < 0.15 ? (g.rng.chance(0.5) ? 1 : -1) : Math.sign(side), h = heft(o), k = Math.min(1, 0.4 + v.speed / 45) * (isHero(o) ? 0.75 : 1);
-    if (alone > 0) { g.vehicles.damage(o, at, v.fwd, Math.min(3, alone / 9)); if (!o.wrecked && (isHero(o) ? alone > 30 : alone > 10)) g.vehicles.wreck(o, this.ownerId, 'powerup', Math.min(3, alone / 12)); }
+    if (alone > 0) { g.vehicles.damage(o, at, v.fwd, Math.min(3, alone / 9)); if (!o.wrecked && (isHero(o) ? alone > 30 : alone > 10)) finishOff(g, o, this.ownerId, Math.min(3, alone / 12)); }
     unhitch(g, o, this.ownerId); shove(g, o, (v.right.x * sg * T.aside + v.fwd.x * 6) * h * k, T.up * h * k, (v.right.z * sg * T.aside + v.fwd.z * 6) * h * k, this.ownerId); spin(o, v.fwd.x * -sg * 3 * h, sg * 2 * h, v.fwd.z * -sg * 3 * h); v.body.angvel(AV); AV.y *= 0.15; v.body.setAngvel(AV, true); // the blade does not even twitch
     this.n++; g.fx.burst('sparks', at, { power: 1.2, count: 16, dir: { x: v.right.x * sg, y: 0.7, z: v.right.z * sg } }); this.c.art.flash.star(at, 2.4, POWER.snowplow.color, 0.6); g.fx.shake(0.3, at);
     this.c.pay(this.ownerId, this.n > 1 ? `ROAD CLEARED x${this.n}` : 'ROAD CLEARED', 90 + 30 * Math.min(this.n, 8), o.pos);

@@ -71,7 +71,13 @@ class PowerupSystem implements Powerups {
   /** The effect whose code is running right now. */ private busy: Effect | null = null; private told = { what: '', by: 0, t: -9 };
   /** The player's run is over (flag, outro): nobody picks on them any more. */ private get spared(): boolean { const p = this.g.modes?.view?.phase; return p === 'outro' || p === 'results'; }
   /** Something of somebody else's throws the player about. False = it must not. Small tugs that come every step are no news. */
-  blow(by: ActorId, dv: number): boolean { if (this.spared) return false; if (dv > 2 && this.busy && this.busy.id !== 'hotpotato') this.name(POWER[this.busy.id].name, by); return true; }
+  blow(by: ActorId, dv: number): boolean { if (this.spared) return false; if (dv > 2 && this.busy && this.busy.id !== 'hotpotato') this.name(POWER[this.busy.id].name, by); if (dv > 2 && this.g.modes?.view?.mode !== 'arena') this.careT = CARE; return true; }
+  /** Seconds in which the player's car, thrown about by a rival, is looked after: it stands up in the air, comes down softly, steers, and hardly takes damage. Places may be lost, the car may not. */ private careT = 0; private thick = 0; private stock = 1;
+  private care(dt: number): void {
+    const p = this.g.vehicles.player as Vehicle & { up_armour?: number }; if (dt > 0 && this.g.modes?.view?.mode !== 'arena') for (const e of this.effects) if (!e.over && e.ownerId !== PLAYER && (e.id === 'bigdeal' || e.id === 'pinball' || e.id === 'snowplow' || e.id === 'ballpain') && Math.hypot(e.owner.pos.x - p.pos.x, e.owner.pos.z - p.pos.z) < 16) { this.careT = Math.max(this.careT, 0.5); break; } /* those hit with the car itself */ if (this.careT > 0) this.careT -= p.grounded >= 3 ? dt : dt * 0.5; const on = this.careT > 0 && !p.wrecked && this.g.playing;
+    if (on && !this.thick) { this.stock = p.up_armour ?? 1; p.up_armour = this.thick = this.stock * 7; } else if (!on && this.thick) { if (p.up_armour === this.thick) p.up_armour = this.stock; this.thick = 0; } if (!on) { this.careT = 0; return; }
+    p.stun = Math.min(p.stun, 0.3); if (p.grounded >= 2) return; const k = Math.min(1, 7 * dt), U = p.up; p.body.angvel(CV); CV.x += (-U.z * 6 - CV.x) * k; CV.z += (U.x * 6 - CV.z) * k; CV.y *= 1 - Math.min(1, 1.5 * dt); p.body.setAngvel(CV, true); p.body.linvel(CV); if (CV.y < -7 || CV.y > 8) { CV.y = CV.y < 0 ? -7 : 8; p.body.setLinvel(CV, true); }
+  }
   private name(what: string, by: ActorId): void { const T = this.told, now = this.c.now; if (now - T.t < (T.what === what && T.by === by ? 6 : 0.6)) return; T.what = what; T.by = by; T.t = now; this.c.say(this.g.vehicles.player, what, `from ${nameOf(this.g, by)}`, 'bad'); }
   /** A car somebody else threw or shoved runs into the player. */
   private pushed(a: Vehicle, b: Vehicle | null, speed: number): void {
@@ -101,7 +107,7 @@ class PowerupSystem implements Powerups {
 
   // ---------------------------------------------------------------- using
   use(v: Vehicle): boolean {
-    if (v.wrecked || (v.kind === 'rival' && this.spared)) return false;
+    if (v.wrecked || (v.kind === 'rival' && (this.spared || this.early))) return false;
     for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; if (e.owner === v && e.ownerId === v.id && !e.over && e.again?.()) return true; }
     const p = this.slot(v); if (!p) return false; const id = p.power.id, e = this.make(id, v); if (!e) { this.c.say(v, 'NOBODY AROUND', `${p.power.name} needs a victim`, 'bad'); return false; }
     for (const x of this.effects) if (x.id === id && x.tied && x.owner === v && !x.over) x.over = 'done';           // a second plow replaces the first
@@ -123,8 +129,9 @@ class PowerupSystem implements Powerups {
   threat(v: Vehicle): Threat | null { for (const e of this.effects) if (!e.over && e.threatens?.(v)) { TH.id = e.id; TH.counter = POWER[e.id].counter; TH.from = e.ownerId; TH.left = e.left; return TH; } return null; }
   /** Would this one land on the player? */
   private atPlayer(v: Vehicle, id: PowerId): boolean { const { g } = this, p = g.vehicles.player, d = Math.hypot(p.pos.x - v.pos.x, p.pos.z - v.pos.z); return id === 'hotpotato' ? rivalOf(g, v, 75) === p : id === 'rushhour' ? rivalOf(g, v, 135) === p : id === 'spincycle' ? leaderBut(g, v) === p : (id === 'lovetrap' || id === 'slammer' || id === 'moonboots') && d < 30; }
+  /** The first ten seconds of a race belong to the driving. */ private get early(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'race' && m.timeUsed < 10; }
   private rivals(): void {
-    if (this.spared) return; const { g } = this, now = this.c.now;
+    if (this.spared || this.early) return; const { g } = this, now = this.c.now;
     for (const v of g.vehicles.list) {
       if (v.kind !== 'rival' || v.wrecked) continue; const p = this.slot(v);
       if (p) { if (!this.wantsToUse(v)) { p.eager = 0; continue; } if (!p.eager) p.eager = now + g.rng.range(0.25, 1); else if (now > p.eager) { const aimed = this.atPlayer(v, p.power.id); if ((!aimed || now > this.mercy) && this.use(v) && aimed) this.mercy = now + MERCY; } }
@@ -150,15 +157,16 @@ class PowerupSystem implements Powerups {
     if (this.autoRivals && g.playing) { if (this.tick % 15 === 0) this.rivals(); this.dodge(dt); }
     if (this.spared && this.effects.length) { const p = g.vehicles.player; for (const e of this.effects) if (!e.over && e.ownerId !== PLAYER && e.threatens?.(p)) e.over = 'gone'; } // whatever is after the player gives up at the flag
     for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; this.busy = e; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); } this.busy = null;
-    this.sweep(); this.pickups.fixed(dt); if (this.tick % 10 === 0) this.warn(); if (this.tick % 120 === 0) for (const v of this.pocket.keys()) this.slot(v);
+    this.care(dt); this.sweep(); this.pickups.fixed(dt); if (this.tick % 10 === 0) this.warn(); if (this.tick % 120 === 0) for (const v of this.pocket.keys()) this.slot(v);
   }
   postPhysics(dt: number): void { for (const e of this.effects) if (!e.over) { this.busy = e; e.post?.(dt); } this.busy = null; this.sweep(); }
   update(dt: number, _real: number, alpha: number): void { for (const e of this.effects) e.draw?.(dt, alpha); this.art.flash.update(dt); if (this.g.playing) this.pickups.draw(dt); else this.pickups.mesh.visible = false; }
   private sweep(): void { for (let i = this.effects.length - 1; i >= 0; i--) if (this.effects[i].over) this.finish(i, this.effects[i].over!); }
   private finish(i: number, why: EndReason): void { const e = this.effects[i]; this.effects.splice(i, 1); e.end(why); if (why !== 'reset') this.g.events.emit('powerupEnd', { v: e.owner, id: e.id }); }
   cancel(v?: Vehicle): void { for (let i = this.effects.length - 1; i >= 0; i--) if (!v || this.effects[i].owner === v) this.finish(i, 'reset'); if (!v) this.pocket.clear(); else this.pocket.delete(v); }
-  reset(): void { for (let i = this.effects.length - 1; i >= 0; i--) this.finish(i, 'reset'); for (const v of this.touched) clean(v); this.touched.clear(); this.pocket.clear(); this.nerves.clear(); this.art.flash.clear(); this.pickups.reset(); this.giftT = 0; this.mercy = 0; if (this.hinted) { this.hinted = ''; this.g.ui.hint(null); } }
+  reset(): void { this.careT = 0; this.care(0); for (let i = this.effects.length - 1; i >= 0; i--) this.finish(i, 'reset'); for (const v of this.touched) clean(v); this.touched.clear(); this.pocket.clear(); this.nerves.clear(); this.art.flash.clear(); this.pickups.reset(); this.giftT = 0; this.mercy = 0; if (this.hinted) { this.hinted = ''; this.g.ui.hint(null); } }
 }
+/** See care(). */ const CARE = 2.4, CV: V3 = { x: 0, y: 0, z: 0 };
 /** Seconds of peace after somebody had a go at the player. Being picked on by six drivers in a row is not a game. */
 const MERCY = 11;
 const A: { info: PowerupInfo; left: number } = { info: POWER.slammer, left: 0 }, TH: Threat = { id: 'slammer', counter: '', from: 0, left: 0 };
