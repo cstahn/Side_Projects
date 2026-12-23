@@ -7,8 +7,8 @@ export type Shot = (name: string, pos: V3 | null, vol: number, rate: number, del
 /** One collision, however many reports the game sent about it. */
 export interface Blow { x: number; y: number; z: number; /** 0 a tap .. 1 the end of a car */ force: number; /** The player is in it. */ me: boolean; /** Wall or ground instead of a car. */ wall: boolean; /** Heaviest mass in kg. */ mass: number; wreck: boolean; glass: number; metal: number }
 
-/** Loudness of a blow: a tap is up to 20 dB under the worst crash. Without that distance nothing is ever big. */
-export const loudness = (force: number): number => Math.pow(10, (-20 + 20 * clamp01(force)) / 20);
+/** Loudness of a blow: a tap is up to 20 dB under the worst crash. Without that distance nothing is ever big. The middle is lifted a little, because that is where most honest crashes are. */
+export const loudness = (force: number): number => { const f = clamp01(force); return Math.pow(10, -1 + f + 0.9 * f * f * (1 - f)); };
 /** Closing speed in m/s to force. Traffic taps at 5, a head-on at motorway speed is 60 and more. */
 export const forceOf = (speed: number): number => clamp01(Math.pow(clamp01((speed - 1.2) / 46), 0.62));
 
@@ -49,13 +49,14 @@ export class Hits {
     // the body: which recording depends on the force, with a soft edge, so that two similar hits may be different sounds
     const e = f + (rnd() - 0.5) * 0.08; shot(e < 0.28 ? 'crash_small' : e < 0.62 ? 'crash_med' : 'crash_big', p, v(loud), tune(0.07), 0, tone);
     if (f > 0.1) shot('thud', p, v(loud * lerp(0.75, 1.1, f) * (b.me ? 1 : 0.7)), lerp(1.3, 0.86, f) * tune(0.08), 0, 1);
-    if (f > 0.22) shot('crunch', p, v(loud * 0.7), tune(0.14), 0.006 + rnd() * 0.03, tone);
+    const room = (k: number): boolean => rnd() >= din * k; // and it is built from fewer parts
+    if (f > 0.22 && room(0.6)) shot('crunch', p, v(loud * 0.7), tune(0.14), 0.006 + rnd() * 0.03, tone);
     if (b.wall && f > 0.15) shot('concrete', p, v(loud * 0.55), tune(0.1), rnd() * 0.02, tone);
-    const g = Math.max(b.glass, f > 0.5 ? (f - 0.35) * 0.9 : 0); if (g > 0.12) shot(g > 0.55 ? 'glass_big' : 'glass', p, v(Math.max(loud, 0.25) * lerp(0.5, 0.95, g)), tune(0.08), 0.015 + rnd() * 0.05);
-    if (f > 0.6) shot('crash_med', p, v(loud * 0.42), tune(0.14) * 0.9, 0.14 + rnd() * 0.12, 0.8);                                     // it does not stop at the first touch
-    if (b.metal > 0 || f > 0.35) shot('sign_clang', p, v(Math.max(loud, 0.2) * 0.4), tune(0.2) * 0.95, 0.07 + rnd() * 0.12);
-    if (f > 0.4) shot('debris', p, v(loud * 0.62), tune(0.12), 0.3 + rnd() * 0.35);
-    if (b.wreck) { if (rnd() < 0.35) shot('tyre_pop', p, v(0.7), tune(0.05), 0.1 + rnd() * 0.15); if (f > 0.7) shot('debris', p, v(loud * 0.45), tune(0.18) * 0.85, 0.85 + rnd() * 0.5); if (heavy > 0.3) shot('collapse', p, v(0.55 * loud), 1.25, 0.05); }
+    const g = Math.max(b.glass, f > 0.5 ? (f - 0.35) * 0.9 : 0); if (g > 0.12 && room(0.4)) shot(g > 0.55 ? 'glass_big' : 'glass', p, v(Math.max(loud, 0.25) * lerp(0.5, 0.95, g)), tune(0.08), 0.015 + rnd() * 0.05);
+    if (f > 0.6 && room(0.9)) shot('crash_med', p, v(loud * 0.42), tune(0.14) * 0.9, 0.14 + rnd() * 0.12, 0.8);                                     // it does not stop at the first touch
+    if ((b.metal > 0 || f > 0.35) && room(0.8)) shot('sign_clang', p, v(Math.max(loud, 0.2) * 0.4), tune(0.2) * 0.95, 0.07 + rnd() * 0.12);
+    if (f > 0.4 && room(0.7)) shot('debris', p, v(loud * 0.62), tune(0.12), 0.3 + rnd() * 0.35);
+    if (b.wreck) { if (rnd() < 0.35) shot('tyre_pop', p, v(0.7), tune(0.05), 0.1 + rnd() * 0.15); if (f > 0.7 && room(0.9)) shot('debris', p, v(loud * 0.45), tune(0.18) * 0.85, 0.85 + rnd() * 0.5); if (heavy > 0.3) shot('collapse', p, v(0.55 * loud), 1.25, 0.05); }
     if (f > 0.12 && rnd() < 0.7) shot('spark', p, clamp01(f + 0.2), 0.85 + rnd() * 0.3, rnd() * 0.05);
   }
   reset(): void { this.n = 0; this.din = 0; for (const q of this.past) q.t = -9; }

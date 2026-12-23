@@ -55,7 +55,7 @@ window.__record = async (name, ...args) => {
   const up = a.update.bind(a); a.update = (d, r) => { const c = real(); up(d, r); cpu.push(real() - c); };
   for (let i = 1; i < N; i++) ctx.suspend(i / 60).then(async () => {
     t = i / 60; try { if (!ended) { if (S.step(t)) ended = t; } W.step(1, 'none'); } catch (e) { if (!window.__said) { window.__said = 1; console.error('scene ' + name + ': ' + (e?.stack ?? e)); } }
-    top = Math.max(top, v.active); log.squash = Math.min(log.squash, a.parts.squash());
+    top = Math.max(top, v.active); if (t > 1) log.squash = Math.min(log.squash, a.parts.squash()); // it wakes up closed
     if (i % 6 === 0) { const p = P(), M = g.modes.view, c = M.crash; log.trace.push([+t.toFixed(2), +p.speed.toFixed(1), +g.time.scale.toFixed(2), v.active, +a.parts.squash().toFixed(1), +a.parts.music.level.toFixed(2), +(a.parts.engines.info.rpm ?? 0).toFixed(2), a.parts.music.playing, c && M.mode === 'pileup' ? c.phase : M.phase, c?.bill ?? g.score.total, p.wrecked ? 1 : 0, +p.pos.x.toFixed(0), +p.pos.z.toFixed(0), +g.score.chain.mult.toFixed(1)]); if (i % 60 === 0) await tick(); }
     ctx.resume();
   });

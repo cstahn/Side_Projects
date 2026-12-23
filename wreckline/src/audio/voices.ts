@@ -40,7 +40,7 @@ export class Roof {
 interface Strip {
   /** 0..1: how open the sound is. A gentle knock is duller than a hard one. */ tone: number;
   ui: boolean; front: boolean; gain: GainNode; filt: BiquadFilterNode | null; pan: StereoPannerNode | null; send: GainNode | null;
-  src: AudioBufferSourceNode | null; def: SoundDef | null; name: string; born: number; ends: number; vol: number; rate: number;
+  src: AudioBufferSourceNode | null; def: SoundDef | null; name: string; born: number; ends: number; vol: number; rate: number; /** 1, and less after something louder began: tails make room. */ fade: number;
   pos: V3 | null; keep: V3; hold: number; loud: number; /** What the audio thread was told last: it only hears about real changes. */ g: number; p: number; c: number;
 }
 
@@ -69,7 +69,7 @@ export class Voices {
         last.connect(first ? front : world);
         if (echo) { send = ctx.createGain(); send.gain.value = 0; last.connect(send); send.connect(echo); }
       }
-      this.strips.push({ tone: 1, ui: flat, front: first, gain, filt, pan, send, src: null, def: null, name: '', born: 0, ends: 0, vol: 0, rate: 1, pos: null, keep: { x: 0, y: 0, z: 0 }, hold: 0, loud: 0, g: 0, p: 0, c: 0 });
+      this.strips.push({ tone: 1, ui: flat, front: first, gain, filt, pan, send, src: null, def: null, name: '', born: 0, ends: 0, vol: 0, rate: 1, fade: 1, pos: null, keep: { x: 0, y: 0, z: 0 }, hold: 0, loud: 0, g: 0, p: 0, c: 0 });
     }
   }
 
@@ -116,6 +116,7 @@ export class Voices {
     if (def.climb) { const c = this.climbs.get(r.key) ?? { n: 0, t: -9 }; c.n = now - c.t < 0.42 ? Math.min(def.climb, c.n + 1) : Math.max(0, c.n - Math.floor((now - c.t) * 5)); c.t = now; this.climbs.set(r.key, c); rate *= scale(c.n); }
     if (def.jit) rate *= 1 + (Math.random() * 2 - 1) * def.jit;
     this.start(strip, r.key, def, cut, pos, vol, rate * (def.rate ?? 1), loud, now + delay + (def.late && P.dist > 60 ? (P.dist - 60) / 620 : 0), P, clamp(tone, 0.05, 1));
+    if (!def.ui && loud > 0.7) for (const s of this.strips) if (s !== strip && s.src && !s.ui && !s.def!.loop && now - s.born > 0.35) s.fade = Math.max(0.12, s.fade * (loud > 1.1 ? 0.45 : 0.7)); // a new bang stands on the ashes of the last one, not on top of its tail
     if (!def.ui && delay < 0.1) this.roof.push(loud, (def.hold ?? 0.06) / Math.max(0.4, this.warp));
     if (def.duck) this.onDuck(def.duck[0] * clamp01(loud * 1.3), def.duck[1]);
     return true;
@@ -135,7 +136,7 @@ export class Voices {
   private start(s: Strip, name: string, def: SoundDef, cut: Cut, pos: V3 | null, vol: number, rate: number, loud: number, when: number, P: Placed, tone: number): void {
     const ctx = this.ctx, now = ctx.currentTime; this.stop(s, 0.006);
     const src = ctx.createBufferSource(); src.buffer = cut.buf; rate = clamp(rate, 0.2, 4); src.playbackRate.value = rate * (def.ui ? 1 : this.warp);
-    s.src = src; s.def = def; s.name = name; s.tone = tone; s.born = when; s.vol = vol; s.rate = rate; s.loud = loud; s.hold = now + 5; s.pos = null; if (pos && !def.ui) { s.pos = s.keep; this.moveTo(s, pos); }
+    s.src = src; s.def = def; s.name = name; s.tone = tone; s.born = when; s.vol = vol; s.rate = rate; s.fade = 1; s.loud = loud; s.hold = now + 5; s.pos = null; if (pos && !def.ui) { s.pos = s.keep; this.moveTo(s, pos); }
     const g = s.gain.gain; g.cancelScheduledValues(now); g.setTargetAtTime(0, now, 0.0015); g.setValueAtTime(def.loop ? 0 : loud * (def.ui ? 1 : this.roof.under(loud)), Math.max(when, now + 0.0065)); // a stolen voice fades out in 6 ms first
     s.g = def.loop ? 0 : loud * (def.ui ? 1 : this.roof.under(loud)); s.p = P.pan; s.c = muffle(P.cut, tone);
     if (s.pan) { s.pan.pan.cancelScheduledValues(now); s.pan.pan.setValueAtTime(P.pan, now + 0.006); }
@@ -164,7 +165,7 @@ export class Voices {
       this.level(s, now); if (s.pan && Math.abs(P.pan - s.p) > 0.015) { s.p = P.pan; s.pan.pan.setTargetAtTime(P.pan, now, 0.05); } const c = muffle(P.cut, s.tone); if (s.filt && Math.abs(c - s.c) > s.c * 0.03) { s.c = c; s.filt.frequency.setTargetAtTime(c, now, 0.06); }
     }
   }
-  private level(s: Strip, now: number): void { const g = s.loud * this.roof.under(s.loud); if (Math.abs(g - s.g) > 0.004 + s.g * 0.02) { s.g = g; s.gain.gain.setTargetAtTime(g, now, 0.05); } }
+  private level(s: Strip, now: number): void { const g = s.loud * s.fade * this.roof.under(s.loud); if (Math.abs(g - s.g) > 0.004 + s.g * 0.02) { s.g = g; s.gain.gain.setTargetAtTime(g, now, 0.05); } }
   setWarp(w: number): void {
     if (Math.abs(w - this.warp) < 0.01) return; this.warp = w; const now = this.ctx.currentTime;
     for (const s of this.strips) if (s.src && !s.ui) s.src.playbackRate.setTargetAtTime(s.rate * w, now, 0.04);

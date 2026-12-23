@@ -33,7 +33,7 @@ const EFFECTS: FileId[] = ['sfx', 'booms', 'loops', 'engines'];
  * Mixing desk, set by measuring scenes from tools/audio/render.mjs. Race with engine and music sits near -17 dB, a big
  * crash jumps about 6 dB above that, and the limiter only works during pile-ups.
  */
-export const LEVEL = { world: 1.9, own: 0.8, traffic: 1.0, air: 0.42, ui: 0.6, music: 0.46, echo: 0.42, pipe: 0.5, fat: 0.5 };
+export const LEVEL = { world: 1.9, own: 0.62, traffic: 0.75, air: 0.42, ui: 0.6, music: 0.48, echo: 0.42, pipe: 0.5, fat: 0.5 };
 
 export interface AudioOptions { /** false = do not listen to the game, only do as told (the sound page). */ auto?: boolean; /** Draw the sound into this instead of the speaker (tools/audio/render.mjs). */ offline?: OfflineAudioContext }
 /** The extra handles the sound page and tests use. */
@@ -70,13 +70,14 @@ class Audio implements AudioDebug, Desk {
     const lim = (this.limiter = ctx.createDynamicsCompressor()); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
     // browsers add make-up gain to compressors; take it back out so levels mean what they say: up to -14 dB the desk leaves everything alone, a crash comes out at -4, the worst at -1
     const trim = G(0.70), post = G(1), clip = ctx.createWaveShaper(), n = 2049, c = new Float32Array(n), k = 0.72; for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < k ? a : k + (0.97 - k) * Math.tanh((a - k) / (0.97 - k))); } clip.curve = c;
-    this.master = G(1); const rum = ctx.createBiquadFilter(); rum.type = 'highpass'; rum.frequency.value = 34; rum.Q.value = 0.6; this.master.connect(rum); rum.connect(glue); /* nobody hears below that, but the limiter does */ glue.connect(trim); trim.connect(lim); lim.connect(post); post.connect(clip); clip.connect(ctx.destination); this.meter = ctx.createAnalyser(); this.meter.fftSize = 2048; clip.connect(this.meter);
+    this.master = G(1); const rum = ctx.createBiquadFilter(); rum.type = 'highpass'; rum.frequency.value = 42; rum.Q.value = 0.7; this.master.connect(rum); rum.connect(glue); /* nobody hears below that, but the limiter does */ glue.connect(trim); trim.connect(lim); lim.connect(post); post.connect(clip); clip.connect(ctx.destination); this.meter = ctx.createAnalyser(); this.meter.fftSize = 2048; clip.connect(this.meter);
     const F = (type: BiquadFilterType, hz: number, q: number) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; return f; };
     // In slow motion the crash stays readable while everything that only accompanies it sinks deep down.
     const all = G(1), fil = F('lowpass', 20000, 0.6), deep = F('lowpass', 20000, 0.7); fil.connect(all); deep.connect(all); all.connect(this.master); this.sfx = new Dial(all.gain, 0.9); this.slow = new Dial(fil.frequency, undefined, 0.02); this.deep = new Dial(deep.frequency, undefined, 0.02);
     this.bed = G(1); this.bed.connect(deep); for (const b of ['world', 'own', 'traffic', 'air'] as const) { this.bus[b] = G(LEVEL[b]); if (b !== 'world') this.bus[b].connect(this.bed); } this.bus.ui = G(LEVEL.ui); this.bus.ui.connect(all);
     // Twenty crashes at once are not twenty times as loud: they share a compressor of their own, so that a pile-up does not push the car and the music through the limiter. The first blow passes before it closes.
-    const press = ctx.createDynamicsCompressor(), hits = (this.bus.crash = G(0.68)); press.threshold.value = -14; press.knee.value = 10; press.ratio.value = 2.5; press.attack.value = 0.018; press.release.value = 0.25; this.bus.world.connect(press); press.connect(hits); hits.connect(fil); this.sink = new Dial(hits.gain, 0.68); this.bus.front = G(LEVEL.world); this.bus.front.connect(fil);
+    const shelf = F('lowshelf', 90, 0.7); shelf.gain.value = -4; shelf.connect(fil); // slow motion pushes crashes down to where only the limiter hears them
+    const press = ctx.createDynamicsCompressor(), hits = (this.bus.crash = G(0.68)); press.threshold.value = -14; press.knee.value = 10; press.ratio.value = 2.5; press.attack.value = 0.018; press.release.value = 0.25; this.bus.world.connect(press); press.connect(hits); hits.connect(shelf); this.sink = new Dial(hits.gain, 0.68); this.bus.front = G(LEVEL.world); this.bus.front.connect(shelf);
     // A phone plays nothing under 200 Hz. The ear fills in a low note when it hears the harmonics, so make them from the lows of engines and crashes.
     const lows = F('lowpass', 150, 0.6), bend = ctx.createWaveShaper(), mids = F('bandpass', 470, 0.6), cutLow = F('highpass', 250, 0.8), fat = G(LEVEL.fat), w = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 3 + 0.35; w[i] = Math.tanh(x) - Math.tanh(0.35); } bend.curve = w; hits.connect(lows); this.bus.front.connect(lows); this.bus.own.connect(lows); lows.connect(bend); bend.connect(cutLow); cutLow.connect(mids); mids.connect(fat); fat.connect(all);
     let echo: AudioNode | null = null;
@@ -143,10 +144,10 @@ class Audio implements AudioDebug, Desk {
       this.wire?.update(dt, realDt); const c = this.ctx; if (!c || !this.live) return;
       const now = c.currentTime, real = clamp(now - this.lastT, 0, 0.1); if (now === this.lastT && !this.opt.offline) this.stuck(realDt); else this.stall = 0; this.lastT = now; const S = this.g?.settings?.v, slow = clamp01((Math.pow(this.warp, 0.5) - 0.42) / 0.58), paused = !!this.g?.paused; // 0 at a sixth of normal speed .. 1
       this.hush = paused ? 1 : 0; this.sfx.to((S?.sfx ?? 0.9) ** 1.5, now, 0.05); const v = this.voices!, e = this.eng!, roof = v.roof; roof.update(real);
-      this.slow.to(paused ? 350 : lerp(4200, 20000, slow * slow), now, 0.04); this.deep.to(paused ? 350 : 260 + 19740 * slow ** 3, now, slow < this.wasSlow ? 0.03 : 0.07); this.sink.to(0.68 * lerp(0.62, 1, slow), now, slow < this.wasSlow ? 0.16 : 0.06); this.stillness(paused ? 0 : (1 - slow) ** 0.8 * 0.62, now);
+      this.slow.to(paused ? 350 : lerp(4200, 20000, slow * slow), now, 0.04); this.deep.to(paused ? 350 : 260 + 19740 * slow ** 3, now, slow < this.wasSlow ? 0.03 : 0.07); this.sink.to(0.68 * lerp(0.5, 1, slow), now, slow < this.wasSlow ? 0.16 : 0.06); this.stillness(paused ? 0 : (1 - slow) ** 0.8 * 0.62, now);
       const bed = Math.pow(10, -roof.bed / 20) * lerp(0.4, 1, slow); if (Math.abs(bed - this.bedAt) > 0.01) { this.bed.gain.setTargetAtTime(bed, now, bed < this.bedAt ? 0.01 : 0.14); this.bedAt = bed; } this.wasSlow = slow; this.pipe.to(paused ? 0 : this.roofed, now, 0.09);
       if (this.track !== 'none' && this.tune!.want === 'none') this.tune!.set(this.track);
-      v.setWarp(lerp(0.5, 1, slow)); e.warp = slow; e.roofed = this.roofed; e.own_(paused ? null : this.car, this.carVoice, real); e.crowd(paused ? NONE : this.near, real); v.update(); this.tune!.setEnergy(this.level); this.tune!.update(real, LEVEL.music * (S?.music ?? 0.7) ** 1.5 * 1.6 * Math.pow(10, -roof.music / 20), lerp(0.5, 1, slow), this.hush);
+      v.setWarp(lerp(0.5, 1, slow)); e.warp = slow; e.roofed = this.roofed; e.own_(paused ? null : this.car, this.carVoice, real); e.crowd(paused ? NONE : this.near, real); v.update(); this.tune!.setEnergy(this.level); this.tune!.update(real, LEVEL.music * (S?.music ?? 0.7) ** 1.5 * 1.6 * Math.pow(10, -roof.music / 20), lerp(0.5, 1, clamp01((slow - 0.08) / 0.4)), this.hush);
     } catch (e) { this.fail(e); }
   }
   /** A new run: nothing from the last one keeps ringing. */

@@ -242,7 +242,7 @@ def booms():
 def driving():
     v = []
     for i in range(3):                                           # near miss: a wall of air, a tone that falls as it goes by, and the slap of its wake
-        r = rng(800 + i); L = n(.72); c = .19 + .015 * i; t = np.arange(L) / SR; e = np.exp(-((t - c) / .062) ** 2) + .42 * np.exp(-np.maximum(0, t - c) / .13) * (t > c); f = 600 + 3400 * np.exp(-((t - c) / .07) ** 2)
+        r = rng(800 + i); L = n(.6); c = .085 + .01 * i; t = np.arange(L) / SR; e = np.exp(-((t - c) / np.where(t < c, .034, .062)) ** 2) + .42 * np.exp(-np.maximum(0, t - c) / .13) * (t > c); f = 600 + 3400 * np.exp(-((t - c) / .07) ** 2)
         dop = 1 / (1 + .34 * np.tanh((t - c) / .045)); hum = sum(np.sin(TAU * np.cumsum((205, 176, 232)[i] * k * dop) / SR) / k ** .8 for k in (1, 2, 3, 4, 6)); buf = mix(L, (thump(150, 62, .3, .07, 0), c - .01, 1))
         v.append(finish(mix(L, (level(svf(noise(L, r), f, 1.5, 'band') * e), 0, 1), (level(svf(noise(L, r), f * .25, 1.1, 'band') * e), 0, .7), (level(sat(hum, 1.5) * e), 0, .5), (level(buf), 0, .55), (overtones(buf), 0, .45)), a=.012, b=.2, target=-9.5, low=70))
     var('whoosh_near', v)

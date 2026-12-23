@@ -23,9 +23,9 @@ def truepeak(x): return float(max(np.abs(signal.resample_poly(x[:, c], 4, 1)).ma
 def holes(x):
     """silent gaps of 3 to 400 ms inside sound"""
     q = np.abs(x).max(1) < 1.5e-4; d = np.flatnonzero(np.diff(np.r_[0, q.astype(int), 0])); g = [(a / R, (b - a) / R) for a, b in zip(d[::2], d[1::2]) if a > R * .5 and b < len(x) - R * .5]; return [(round(a, 2), round(l * 1000)) for a, l in g if .003 < l < .4]
-def clicks(x, starts):
+def clicks(x, starts, floor=2e-4):
     """single samples that jump far out of what the sound around them does, away from the start of any effect"""
-    d = np.abs(np.diff(x.mean(1), 3)); m = signal.medfilt(d[::1], 1) if False else d; w = 480; n = len(m) // w; q = m[:n * w].reshape(n, w); top = q.max(1); base = np.quantile(q, .9, axis=1); lo = np.maximum(signal.medfilt(base, 9), 2e-4); out = []
+    d = np.abs(np.diff(x.mean(1), 3)); w = 480; n = len(d) // w; q = d[:n * w].reshape(n, w); top = q.max(1); base = np.quantile(q, .9, axis=1); lo = np.maximum(signal.medfilt(base, 9), floor); out = []
     for i in np.flatnonzero(top > lo * 14):
         t = (i * w + int(np.argmax(q[i]))) / R
         if not any(-.012 < t - s < .06 for s in starts): out.append((round(t, 3), round(float(top[i] / lo[i]))))
@@ -44,8 +44,10 @@ def spectro(ax, x, vmax=-20):
     k = [50, 100, 200, 500, 1000, 2000, 5000, 10000]; ax.set_yticks([np.searchsorted(fr, v) for v in k]); ax.set_yticklabels([str(v) if v < 1000 else f'{v // 1000}k' for v in k], fontsize=7)
 def report(f):
     x = wavfile.read(f)[1].astype(float) / 32768; j = json.loads(f.with_suffix('.json').read_text()) if f.with_suffix('.json').exists() else {}; S = j.get('sounds', []); sf = f.with_name(f.stem + '.stems.wav'); st = wavfile.read(sf)[1].astype(float) / 32768 * 4 if sf.exists() else None
-    y = kw(x); M = lufs(power(y, .4, .1)); sh = lufs(power(y, 3, .1)); I = integrated(power(y, .4, .1)); ph = integrated(power(kw(phone(x)), .4, .1)); tp = truepeak(x); r = dict(name=f.stem, lufs=round(I, 1), loudest=round(float(M.max()), 1), quiet10=round(float(np.quantile(M, .1)), 1), phone=round(ph, 1), truepeak=round(tp, 3), over=int((np.abs(x) > .985).sum()), holes=holes(x)[:8], clicks=clicks(x, [s[0] for s in S])[:12], voices=j.get('voices'), limiter=j.get('squash'), stats=j.get('stats'), bands=bands(x), rises=rises(x, S), rises_phone=rises(phone(x), S))
+    y = kw(x); M = lufs(power(y, .4, .1)); sh = lufs(power(y, 3, .1)); I = integrated(power(y, .4, .1)); ph = integrated(power(kw(phone(x)), .4, .1)); tp = truepeak(x); r = dict(name=f.stem, lufs=round(I, 1), loudest=round(float(M.max()), 1), quiet10=round(float(np.quantile(M, .1)), 1), phone=round(ph, 1), truepeak=round(tp, 3), over=int((np.abs(x) > .985).sum()), phone_max=round(float(lufs(power(kw(phone(x)), .4, .1)).max()), 1), steps=[round(float(v), 1) for v in np.quantile(M, [.1, .5, .95])], holes=holes(x)[:8], clicks=clicks(x, [s[0] for s in S])[:12] if st is None else {n: c for n, c in ((n, clicks(st[:, i:i + 1], [s[0] for s in S], 1e-3)[:9]) for i, n in enumerate(NAMES) if n != 'music') if c}, voices=j.get('voices'), limiter=j.get('squash'), stats=j.get('stats'), bands=bands(x), rises=rises(x, S), rises_phone=rises(phone(x), S))
+    j['squash'] = j.get('squash') and round(j['squash'], 1)
     if st is not None: r['parts'] = {n: round(integrated(power(kw(st[:, i:i + 1]), .4, .1)), 1) for i, n in enumerate(NAMES)}
+    if '--fast' in sys.argv: return r
     fig, a = plt.subplots(4, 1, figsize=(15, 9), gridspec_kw=dict(height_ratios=[1, 1.7, 3, .9]), sharex=True); T = len(x) / R
     q = x[:len(x) // 240 * 240].reshape(-1, 240, 2); a[0].fill_between(np.arange(len(q)) * 240 / R, q.min((1, 2)), q.max((1, 2)), color='#334'); a[0].set_ylim(-1, 1); a[0].set_title(f"{f.stem}   {r['lufs']} LUFS, loudest 0.4 s {r['loudest']}, on a phone {r['phone']}, true peak {r['truepeak']}, limiter {r['limiter']} dB, voices {r['voices']}", fontsize=10)
     if st is not None:
@@ -63,8 +65,8 @@ def report(f):
     if tr: a[3].legend(fontsize=6, ncol=6, loc='upper right')
     a[3].set_ylim(0, 1.25); a[3].set_xlim(0, T); fig.tight_layout(); fig.savefig(f.with_suffix('.png'), dpi=80); plt.close(fig); return r
 if __name__ == '__main__':
-    D = pathlib.Path(sys.argv[1]); out = []
+    D = pathlib.Path(sys.argv[1]); out = []; want = [a for a in sys.argv[2:] if a[0] != '-']
     for f in sorted(D.glob('*.wav')):
-        if f.stem.endswith('.stems') or len(sys.argv) > 2 and f.stem not in sys.argv[2:]: continue
-        r = report(f); out.append(r); print(f"{r['name']:24s} {r['lufs']:6.1f} LUFS  loudest {r['loudest']:6.1f}  quiet {r['quiet10']:6.1f}  phone {r['phone']:6.1f}  true peak {r['truepeak']:.3f}  over {r['over']}  limiter {r['limiter']} voices {r['voices']} {r['stats']}\n    parts {r.get('parts')}\n    bands {r['bands']}  holes {r['holes']} clicks {r['clicks']}"); print('    rises above the mix, dB (count, median, best): ' + ', '.join(f'{k} {v[0]}x {v[1]}/{v[2]} phone {r["rises_phone"][k][1]}' for k, v in r['rises'].items()))
+        if f.stem.endswith('.stems') or want and f.stem not in want: continue
+        r = report(f); out.append(r); print(f"{r['name']:24s} {r['lufs']:6.1f} LUFS  loudest {r['loudest']:6.1f}  quiet / middle / loud {r['steps']}  phone {r['phone']:6.1f} loudest {r['phone_max']}  true peak {r['truepeak']:.3f}  over {r['over']}  limiter {r['limiter']} voices {r['voices']} {r['stats']}\n    parts {r.get('parts')}\n    bands {r['bands']}  holes {r['holes']} clicks { {k: [(float(a), b) for a, b in v] for k, v in r['clicks'].items()} if isinstance(r['clicks'], dict) else r['clicks']}"); '--fast' in sys.argv or print('    rises above the mix, dB (count, median, best): ' + ', '.join(f'{k} {v[0]}x {v[1]}/{v[2]} phone {r["rises_phone"][k][1]}' for k, v in r['rises'].items()))
     (D / 'listen.json').write_text(json.dumps(out, indent=1, default=str))
