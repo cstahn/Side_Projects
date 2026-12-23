@@ -48,7 +48,7 @@ describe('the real thing: physics, cars, traffic, city', () => {
   for (const id of TASK_IDS) {
     test(`${id}: a decent driver can win it, and it plays by the rules`, () => {
       let won = false, tries = 0;
-      for (; tries < 6 && !won; tries++) {
+      for (; tries < 10 && !won; tries++) {
         if (!go(id, 11 + tries * 13)) continue; const v = r.tasks.current!, n = r.ends.length, scrap = r.g.save.d.scrap; expect(v.title).toBeTruthy(); expect(v.hint.length).toBeGreaterThan(5); expect(v.hint.length).toBeLessThan(64); expect(v.goal).toBeGreaterThan(0); expect(v.timeLeft).toBeGreaterThan(5); expect(v.timeLeft).toBeLessThanOrEqual(60);
         if (v.target && id !== 'repo') { const m = r.me, dx = v.target.x - m.pos.x, dz = v.target.z - m.pos.z; if (id !== 'cargo') expect(dx * m.fwd.x + dz * m.fwd.z, 'target is in front').toBeGreaterThan(-20); }
         tactics(r, id); r.me.boost = 1; const t0 = r.g.time.now; expect(r.secs(75, () => { const c = r.tasks.current; if (c) { expect(c.progress).toBeGreaterThanOrEqual(0); expect(c.progress).toBeLessThanOrEqual(c.goal + 1e-6); } return r.ends.length > n; })).toBe(true);

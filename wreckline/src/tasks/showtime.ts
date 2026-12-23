@@ -28,7 +28,7 @@ export class Showtime extends Job {
   }
   begin(): void {
     this.last = this.act; this.sum = this.seconds = this.fly = 0; this.done = this.inside = this.passed = false; const V = this.view, s = this.skill; V.target = this.spot; const d = (this.from = this.near(this.spot));
-    if (this.act === 'drift') { V.goal = 1.2 + 1.3 * s; V.timeLeft = d / 20 + 13; } else if (this.act === 'near') { V.goal = 4 + Math.round(3 * s); V.timeLeft = 32; } else { V.goal = 1; V.timeLeft = d / 20 + 14; }
+    if (this.act === 'drift') { V.goal = 1 + 1.2 * s; V.timeLeft = d / 18 + 16; } else if (this.act === 'near') { V.goal = 3 + Math.round(2 * s); V.timeLeft = 34; } else { V.goal = 1; V.timeLeft = d / 17 + 18; }
     V.hint = this.line();
   }
   private line(): string { return this.act === 'jump' ? `Take ${this.item?.name ?? 'the jump'}. Land on something.` : this.act === 'billboard' ? 'Go through the billboard. The art, not the legs.' : this.act === 'drift' ? (this.inside ? 'Sideways! Hold it!' : 'Drift the lit corner. Style counts.') : 'Near misses before the light. No touching.'; }
