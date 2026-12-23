@@ -1,6 +1,6 @@
 /** What a broken shop window is worth, in the real rules: points and boost on the road, progress in LIGHTS OUT, a price on the crash bill, all back after a restart. */
 import { expect, test, vi } from 'vitest';
-import type { ShopGlass } from '../src/world/shopglass';
+import { PANE, type ShopGlass } from '../src/world/shopglass';
 import { crashRig } from './crash-kit';
 import { rig } from './modes-kit';
 
@@ -20,6 +20,8 @@ test('on the road: points under their own name, boost, and the window is one lam
 test('at a crash site: a price per pane on the bill, and a restart starts with whole windows', async () => {
   const r = await crashRig(), G = glassOf(r.g); r.start('window-shopping', 2, true); expect(r.until(() => r.crash.phase === 'launch', 20)).toBe(true);
   const line = (): { n: number; amount: number } => { const L = (r.crash as any).bill.rows.get('glass'); return L ? { n: L.n, amount: L.amount } : { n: 0, amount: 0 }; }, a = line();
-  for (const i of near(G, -40, -95).slice(0, 4)) G.smash(i, { x: 5, y: 0, z: 5 }, 15, 1); const b = line(); expect(b.n - a.n).toBe(4); expect((b.amount - a.amount) / 4).toBeCloseTo(19_000, -3); console.log(`four windows: $${b.amount - a.amount}`);
+  for (const i of near(G, -40, -95).slice(0, 4)) G.smash(i, { x: 5, y: 0, z: 5 }, 15, 1); const b = line(); expect(b.n - a.n).toBe(4); console.log(`four windows: $${b.amount - a.amount}`);
+  // the same price as the loose shop windows of this site, whatever the site charges
+  const p = r.g.vehicles.player.pos; r.g.events.emit('smash', { type: PANE.type, value: r.g.props.defs[PANE.type].value, force: 0.4 + 15 / 25, pos: { x: p.x, y: 1, z: p.z + 30 }, vel: { x: 5, y: 0, z: 5 }, material: 'glass', big: true, instigator: 1 }); const c = line(); expect(c.amount - b.amount).toBeGreaterThan(15_000); expect((b.amount - a.amount) / 4).toBeCloseTo(c.amount - b.amount, -1);
   r.start('window-shopping', 3, true); r.until(() => r.crash.phase === 'launch', 20); expect(G.gone.length).toBe(0); expect(line().n).toBe(0);
 });
