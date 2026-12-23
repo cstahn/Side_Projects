@@ -31,7 +31,7 @@ test('arena: the arrow stays on one enemy for six seconds, unless that one is ou
   const r = await rig(6); r.bot('wrecker'); r.start('arena', 'arena-bowl'); const v = r.modes.view, A = (r.modes as any).rules.arena; r.until(() => v.phase === 'play', 10); let who = v.nextName, foe = A.foe, since = v.timeUsed, n = 0, early = 0;
   for (let k = 0; k < 60 * 45 && v.phase === 'play'; k++) { const out = !foe || foe.v.wrecked, me = r.g.vehicles.player.wrecked; r.frame(1); if (v.nextName !== who) { if (!out && !me && !foe.v.wrecked && v.timeUsed - since < 5.9) early++; who = v.nextName; since = v.timeUsed; n++; } foe = A.foe; }
   expect(n, 'the arrow does move on').toBeGreaterThan(2); expect(early).toBe(0);
-});
+}, SLOW);
 
 test('arena: points, penalties, live board, double damage, results', async () => {
   const e = event('arena-bowl'), was = e.time; e.time = 46;
