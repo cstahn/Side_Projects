@@ -2,7 +2,7 @@
 
 Ready to paste into App Store Connect, once the tags are gone.
 
-**Checked.** Every claim below was tested in the joined-up game on 22 December 2026 (`node tools/check-systems.mjs`, `node tools/check.mjs all`). Tilt and game controllers work in code and in the browser, but nobody has tried them on a real iPhone yet, so try both before release.
+**Checked.** Every claim below was tested in the joined-up game on 23 December 2026 (`node tools/check-systems.mjs`, `node tools/check.mjs all`). Tilt and game controllers work in code and in the browser, but nobody has tried them on a real iPhone yet, so try both before release.
 `node tools/store/check.mjs` counts every field (without the tags) against Apple's limits and lists the tags that are left. `node tools/store/check.mjs --release` fails while any tag or TO DO remains.
 
 Limits are from Apple: [app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) and [platform version information](https://developer.apple.com/help/app-store-connect/reference/platform-version-information/).
@@ -49,14 +49,14 @@ TEN POWER-UPS, NONE OF THEM SENSIBLE
 Turn into a giant. Swing a wrecking ball. Stick a ticking parcel on somebody else. Every one has a counter if you can find it.
 
 ONE CITY, FOUR DISTRICTS, NO LOADING SCREENS
-Neon towers, oily docks, moonlit canyon and a boardwalk full of lights, all joined by one ring road. Rain slicks the streets, storms roll in mid-race, and the clock runs from midnight to blazing noon and back.
+Neon towers, oily docks, a red canyon and a boardwalk full of lights, all joined by one ring road. Race under midnight neon, in bright sunshine or into the sunset. Rain slicks the streets and storms roll in mid-race.
 
-CARS WITH CHARACTER
-A muscle coupe, an angry hatchback, a lifted pickup, a long sleek GT, a buggy and an armoured bank van. They dent, shed parts and drive differently for it. Two more cars are hidden.
-Earn cars, paint and upgrades by driving.
+FOURTEEN VEHICLES WITH CHARACTER
+A muscle coupe, an angry hatchback, a hot rod, a taxi, a buggy, an armoured bank van, even a night bus. Each has a talent of its own, a job it does best and a task that unlocks it. They dent, shed parts and drive differently for it.
+Earn vehicles, paint and upgrades by driving.
 
 FOUR WAYS TO PLAY
-Race through the open city, any way you like, against six rivals who know the shortcuts. Outlast everyone in the Demolition Arena. Drive to one of fourteen crash sites, get the plan, then cause the most expensive accident in town. Or roam free, find a rival, flash your lights and see who is faster.
+Race through the open city, any way you like, against rivals who know the shortcuts. Outlast everyone in the Demolition Arena. Drive to one of fourteen crash sites, get the plan, then cause the most expensive accident in town. Or roam free, find a rival, flash your lights and see who is faster.
 
 PLAYS YOUR WAY
 Touch, tilt or game controller.
