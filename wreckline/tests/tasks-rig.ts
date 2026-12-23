@@ -13,6 +13,8 @@ import { createTraffic } from '../src/traffic/traffic';
 import { createScore } from '../src/score/score';
 import { graphLanes, type LaneGraph } from '../src/world/lanes';
 import { createTasks, type Tasks } from '../src/tasks/tasks';
+/** A player who has driven before: the first two runs have rules of their own. */
+const seasoned = (s: ReturnType<typeof createSave>): ReturnType<typeof createSave> => { s.d.stats.runs = 9; return s; };
 
 export const DT = 1 / 60;
 /** How a decent player would go about each job. */
@@ -41,7 +43,7 @@ export interface Rig {
 export async function rig(o: { traffic?: number; seed?: number; car?: string } = {}): Promise<Rig> {
   await initRapier(); const events = new Events(), rng = new Rng(o.seed ?? 5), said: Rig['said'] = [], heard: string[] = [], view: Rig['view'] = { mode: 'roam', phase: 'play', timeLeft: null };
   const g: any = {
-    events, rng, time: { now: 0, real: 0, scale: 1, frame: 0 }, settings: { v: { flashes: true } }, save: createSave(null), playing: true, paused: false, modes: { view }, setpieces: { list: [], armed: null },
+    events, rng, time: { now: 0, real: 0, scale: 1, frame: 0 }, settings: { v: { flashes: true } }, save: seasoned(createSave(null)), playing: true, paused: false, modes: { view }, setpieces: { list: [], armed: null },
     assets: { has: () => false }, rivals: { list: [] }, powerups: { held: () => null, active: () => null }, fx: { burst() {}, shake() {}, slowmo() {}, impactFrame() {} }, audio: { play: (n: string) => heard.push(n) }, haptics: { pulse() {} },
     ui: { callout: (text: string, sub?: string, tone?: string) => said.push({ text, sub, tone }), tag() {}, hint() {} }, camera: {}, input: { pressed: () => false },
   };

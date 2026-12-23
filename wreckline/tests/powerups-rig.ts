@@ -12,6 +12,8 @@ import { buildLaneGraph } from '../src/world/lanes';
 import { World } from '../src/world/world';
 import { createTraffic, type Traffic } from '../src/traffic/traffic';
 import { createPowerups, type Powerups } from '../src/powerups/powerups';
+/** A player who has driven before: the first two runs have rules of their own. */
+const seasoned = (s: ReturnType<typeof createSave>): ReturnType<typeof createSave> => { s.d.stats.runs = 9; return s; };
 
 export const DT = 1 / 60;
 export interface Rig {
@@ -29,7 +31,7 @@ export async function rig(opts: { traffic?: boolean; city?: boolean } = {}): Pro
   const world = city ?? { id: 'world', lanes: graph.lanes, roads: graph.roads, bounds: graph.bounds, groundY: () => 0, nearestLane: (p: V3, m?: number) => graph.nearestLane(p, m), laneAt: (l: any, s: number, o: any) => graph.laneAt(l, s, o), resetPoint: (p: V3, h = 0) => ({ pos: { ...p, y: 0 }, heading: h }), signal: () => 'go' };
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
   const g = {
-    events, rng, time, physics: phys, world, playing: true, paused: false, save: createSave(null as never), settings: { v: { slowmo: false, shake: 0, haptics: false, quality: 'high' } }, sky: { w: { wet: 0, rain: 0, storm: 0 } },
+    events, rng, time, physics: phys, world, playing: true, paused: false, save: seasoned(createSave(null as never)), settings: { v: { slowmo: false, shake: 0, haptics: false, quality: 'high' } }, sky: { w: { wet: 0, rain: 0, storm: 0 } },
     gfx: { scene, camera, renderer: {}, quality: 'high', material: () => new THREE.MeshBasicMaterial(), castShadow() {}, reflect() {}, light: (_p: V3, _c: number, _i: number, _r: number, seconds?: number) => { const l = { pos: { x: 0, y: 0, z: 0 }, intensity: 1, radius: 1, alive: true, kill() { l.alive = false; } }; if (seconds === undefined) lights.push(l); return l; } },
     props: { defs: {}, smash: (i: number) => { calls.push('smash ' + i); if (poles[i]) poles[i].up = false; }, smashInRadius: (pos: V3, r: number, _p: number, by: number) => { smashed.push({ pos: { ...pos }, r, by }); return 0; } }, setpieces: { list: [], armed: null }, traffic: { panic: () => calls.push('panic'), density: 1, count: 0 }, rivals: { list: rivals }, modes: { view }, input: { pressed: (a: string) => pressed.delete(a), press: (a: string) => pressed.add(a) },
     fx: { burst: (k: string) => calls.push('fx ' + k), shake() {}, slowmo() {}, impactFrame() {} }, audio: { play: (n: string) => sounds.push(n) }, haptics: { pulse() {} }, camera: {}, ui: { tag() {}, callout: (t: string) => calls.push('say ' + t), hint: (t: string | null) => hints.push(t) },
