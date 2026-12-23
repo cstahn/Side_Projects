@@ -330,7 +330,7 @@ export function createVehicles(g: Game): Vehicles {
     const tx = pv.x + nx * inx, tz = pv.z + nz * inx, ts = Math.hypot(tx, tz);                                // speed along the wall
     const steep = sp > 1 ? inx / sp : 1, shoved = v.instigatorUntil > now() && v.sinceHit < 1.6, tough = Math.max(1, v.mods.ram);
     if (inx > 2.2) {
-      const lim = WALL_WRECK * v.h.armour * v.up_armour * tough * (shoved ? 0.62 : 1) * (v.kind === 'rival' ? 1.15 : v.kind === 'player' ? 1.2 : 1);
+      const lim = WALL_WRECK * env.feel.wall * v.h.armour * v.up_armour * tough * (shoved ? 0.62 : 1) * (v.kind === 'rival' ? 1.15 : v.kind === 'player' ? 1.2 : 1);
       const f = inx / 14 / tough;
       if (v.worldHitT <= 0) { v.worldHitT = 0.12; dentAt(v, p, -nx, 0, -nz, clamp(f * (0.35 + steep * 0.75), 0, 3)); hurt(v, inx * steep / (lim * 3.2), 0.12); impact(v, null, p, nx, 0, nz, inx, f, creditOf(v)); v.sinceHit = Math.min(v.sinceHit, inx > 8 ? 0 : 99); }
       if (inx > lim && steep > (shoved ? 0.3 : v.kind === 'player' ? 0.68 : 0.53) && !has(v, 'vault')) { wreck(v, shoved ? v.instigator : 0, 'wall', f); crash(v, nx, nz, tx, tz, inx); return; }

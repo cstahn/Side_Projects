@@ -36,6 +36,7 @@ export interface Feel {
   /** Damage to whoever is hit on, or rams with, the nose; the same for the tail; and how hard a tail hits. */ readonly noseTake: number; readonly tailTake: number; readonly tailGive: number;
   /** Speed is armour: damage to the nose of a racer who rams with a real run-up (from 36 km/h of his own, in full from 72). */ readonly runUp: number;
   /** How much more it takes to wreck YOU than another racer when somebody runs into you. */ readonly thick: number;
+  /** How much harder a wall has to be hit to wreck a racer. */ readonly wall: number;
   /** Racers against racers: how much a heavier, better armoured car counts for (1 = all of it, 0 = they are all RIVETs). */ readonly even: number;
 
   // ---- cars that were hit: everybody's, traffic too
@@ -46,7 +47,7 @@ export interface Feel {
 
 const PLAIN: Feel = {
   name: 'plain', car: {}, rival: {}, downforce: 1, turnIn: 1, oversteer: 1, corner: 1, tail: 0, snap: 1, scrub: 1, kick: 1, reverse: 1, lean: 1, float: 1, steady: 1, glide: 0,
-  shock: 1, limp: 1, parts: 0, frail: 0, noseTake: 1, tailTake: 1, tailGive: 1, runUp: 1, thick: 1.4, even: 1,
+  shock: 1, limp: 1, parts: 0, frail: 0, noseTake: 1, tailTake: 1, tailGive: 1, runUp: 1, thick: 1.4, wall: 1, even: 1,
   lift: 1, pile: 1, spin: 1, settle: 1, gravity: 1, drag: 1, bounce: 1,
 };
 
@@ -74,7 +75,7 @@ export const FEEL = {
   /** Arena: a ton and a half of temper. Slow, strong, sideways. The nose holds the engine, so hit them with the tail. */
   arena: {
     ...PLAIN, name: 'arena', car: { mass: 1.35, topSpeed: 0.74, boostSpeed: 0.7, accel: 1.25, boostAccel: 1.2, armour: 1.35, grip: 0.82, driftGrip: 0.9, steerRate: 1.2, steerHigh: 1.2, airControl: 0.5 },
-    oversteer: 1.2, tail: 0.1, reverse: 1.6, lean: 1.25, float: 1.7, steady: 2, limp: 2, parts: 1, frail: 0.7, noseTake: 1.25, tailTake: 0.5, tailGive: 1.35, runUp: 0.6, thick: 1.7, even: 0.5, lift: 0.8,
+    oversteer: 1.2, tail: 0.1, reverse: 1.6, lean: 1.25, float: 1.7, steady: 2, limp: 2, parts: 1, frail: 0.7, noseTake: 1.25, tailTake: 0.5, tailGive: 1.35, runUp: 0.6, thick: 1.7, wall: 1.5, even: 0.5, lift: 0.8,
   },
   /** Crash site, from the run-up on. The run-up is the plain car; what gets hit flies higher, tumbles longer and slides further. */
   crash: { ...PLAIN, name: 'crash', lift: 1.2, pile: 1.6, spin: 1.25, settle: 0.55, gravity: 0.75, drag: 0.75, bounce: 1.6 },
