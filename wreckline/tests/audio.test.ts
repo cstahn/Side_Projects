@@ -8,7 +8,7 @@ import { Events } from '../src/core/events';
 import { DEFS, HERO_IDS } from '../src/vehicle/defs';
 import { createAudio } from '../src/audio/audio';
 import { findShift, rateOf, type Bank } from '../src/audio/bank';
-import { blend } from '../src/audio/engine';
+import { blend, Engines } from '../src/audio/engine';
 import { CAR_VOICE, Gearbox } from '../src/audio/gearbox';
 import { CLIPS, ENGINES, LOOPS, MUSIC, PULSE } from '../src/audio/manifest';
 import { arrange, glide, Music, Sag, stemMix } from '../src/audio/music';
@@ -85,6 +85,10 @@ describe('voices', () => {
 
 describe('engine', () => {
   test('the loops always add up to a steady level', () => { for (const v of ['muscle', 'tuner', 'diesel', 'buggy', 'gt', 'wedge', 'hauler', 'van', 'rod', 'cab', 'wrecker', 'monster', 'coach', 'rig']) { const r: number[] = []; for (let i = 0; ENGINES[`${v}_on${i}`]; i++) r.push(ENGINES[`${v}_on${i}`][3]!); expect(r.length).toBeGreaterThanOrEqual(4); for (let x = r[0] * 0.8; x < r.at(-1)! * 1.15; x *= 1.02) { let p = 0; for (let i = 0; i < r.length; i++) p += blend(r, x, i) ** 2; expect(p).toBeCloseTo(1, 5); } } });
+  test('four rivals around the car are together as loud as one', () => {
+    const power = (n: number) => { const c = new Fake(), bank = { get: () => ({}), cut: (s: [string, number, number, number]) => ({ buf: {}, at: s[1], len: s[2], rpm: s[3] ?? 1000 }) } as unknown as Bank, e = new Engines(c as unknown as BaseAudioContext, bank, ear(), node() as any, node() as any, node() as any), cars = Array.from({ length: n }, (_, i) => ({ id: 200 + i, pos: { x: i % 2 ? 4 : -4, y: 0, z: i * 3 - 6 }, vel: { x: 0, y: 0, z: 0 }, rpm: 0.7, load: 1, big: false, voice: 'muscle' })); for (let i = 0; i < 30; i++) { c.tick(1 / 60); e.crowd(cars, 1 / 60); } return (e as any).others.reduce((s: number, o: any) => s + o.vol.target ** 2, 0); };
+    expect(power(1)).toBeGreaterThan(0.9); expect(power(4)).toBeLessThan(1.1); expect(power(4)).toBeGreaterThan(0.9);
+  });
   test('every hero car has an engine of its own', () => { const own = Object.values(CAR_VOICE).map((v) => v.split('@')[0]); expect(Object.keys(CAR_VOICE).sort()).toEqual([...HERO_IDS].sort()); expect(new Set(own).size).toBe(own.length); for (const v of own) { expect(ENGINES[`${v}_on3`], v).toBeTruthy(); expect(ENGINES[`${v}_off1`], v).toBeTruthy(); } });
   test('every car runs up through the gears and back down', () => {
     for (const id of Object.keys(CAR_VOICE)) {
