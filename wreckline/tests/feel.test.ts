@@ -70,7 +70,7 @@ describe('the arena by thumb', () => {
   test('aim once: with the thumb held over, brakes, standstill and reverse all turn the car the same way', async () => {
     const { r, g, O, y, v } = await fight(4); for (const side of [1, -1]) {
       g.vehicles.place(v, { x: O.x, y, z: O.z - 26 }, 0, 15, true); const I = r.input.drive; r.drive(() => Object.assign(I, { steer: side * 0.9, throttle: 0, brake: 1, drift: false, boost: false, pitch: 0 })); let back = 0, last = Math.atan2(-v.fwd.x, -v.fwd.z), sum = 0, against = 0; const w: number[] = [];
-      r.until(() => { const h = Math.atan2(-v.fwd.x, -v.fwd.z), d = Math.atan2(Math.sin(h - last), Math.cos(h - last)); last = h; sum += d; if (d * side > 0) against += Math.abs(d); if (v.fwdSpeed < -5) back++; w.push(d); return w.length > 200; }, 4);
+      r.until(() => { const h = Math.atan2(-v.fwd.x, -v.fwd.z), d = Math.atan2(Math.sin(h - last), Math.cos(h - last)); last = h; sum += d; if (d * side > 0 && v.grounded) /* in the air behind the bank, which it backs into at the end, nobody steers */ against += Math.abs(d); if (v.fwdSpeed < -5) back++; w.push(d); return w.length > 200; }, 4);
       expect(back, 'it does reverse').toBeGreaterThan(40); expect(-sum * side, 'right is clockwise, left is the other way').toBeGreaterThan(0.5); expect(against, 'and never the other way in between').toBeLessThan(0.02);
     } r.drive(null);
   }, SLOW);

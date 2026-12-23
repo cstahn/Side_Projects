@@ -34,7 +34,7 @@ export class Show {
   /** The last look begins: what still glows may bang, nothing new catches fire, and everything that was wrecked burns once more for the picture. */
   close(secs: number, at: V3): void { this.curtain = secs; this.trail.length = 0; this.goal = null; this.wait = -1; Object.assign(this.mid, at); }
   /** Dear things still break while everybody looks: a moment longer, twice at most. */
-  encore(): boolean { if (this.heat < 0.8 || this.extra >= 2) return false; this.extra++; this.curtain = 0.3; return true; }
+  encore(): boolean { if (this.heat < 0.8 || this.extra >= 2 || this.real > RUN.latest + SHOW.curtain) return false; this.extra++; this.curtain = 0.3; return true; }
   private extra = 0; private mid: V3 = { x: 0, y: 0, z: 0 }; private flame = 0; private turn = 0;
   /** One wreck after the other flares up, several a second. */
   private flames(realDt: number): void { if ((this.flame -= realDt) > 0) return; this.flame = 0.04; const L = this.g.vehicles.list; for (let i = 0; i < L.length; i++) { const v = L[(this.turn = (this.turn + 1) % L.length)]; if (!v.wrecked || Math.hypot(v.pos.x - this.mid.x, v.pos.z - this.mid.z) > 42) continue; this.g.fx.burst('fire', { x: v.pos.x, y: v.pos.y + 0.5, z: v.pos.z }, { power: 1.4, count: 7, size: 1.8 }); return; } }
@@ -60,7 +60,7 @@ export class Show {
   // ---------------------------------------------------------------- the star attraction
   /** The set piece the fire runs to, and the places on the way that still bang. */ private goal: { id: string; pos: V3 } | null = null; private trail: V3[] = []; private wait = -1; /** True while the show itself brings something down: nobody's own work. */ staging = false;
   private run(dt: number): void {
-    if (this.wait < 0) return; if ((this.wait -= dt) > 0) return; const g = this.g;
+    if (this.wait < 0) return; if ((this.wait -= dt) > 0 && (this.goal || this.real < FIRE.late)) return; const g = this.g;
     if (!this.goal) { // from the nearest wreck straight to its feet
       const q = (this.goal = this.s.star()); if (!q) { this.wait = -1; return; } let a = g.vehicles.player.pos, best = 1e9; for (const v of g.vehicles.list) if (v.wrecked) { const d = Math.hypot(v.pos.x - q.pos.x, v.pos.z - q.pos.z); if (d < best) { best = d; a = v.pos; } } const x = q.pos.x - a.x, z = q.pos.z - a.z, l = Math.hypot(x, z) || 1, n = Math.max(0, Math.min(8, Math.floor((l - 12) / FIRE.stride))); for (let i = 0; i < n; i++) { const k = (6 + ((i + 0.5) * (l - 12)) / n) / l, X = a.x + x * k, Z = a.z + z * k; this.trail.push({ x: X, y: g.world.groundY(X, Z) + 0.8, z: Z }); }
     }
