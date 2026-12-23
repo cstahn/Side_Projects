@@ -23,7 +23,7 @@ describe('the picture', () => {
     size.sort((a, b) => a - b); expect(size[size.length >> 1], 'half of the time wider than a tenth of the picture').toBeGreaterThan(0.1); expect(size.filter((x) => x > 0.06).length / size.length).toBeGreaterThan(0.85); expect(seat / size.length).toBeGreaterThan(0.93); expect(wide, 'but it steps back for the big moments').toBeGreaterThan(28);
   }, SLOW);
   test('the stick moves the wreck also while the picture shows something that falls elsewhere, and a BOOM brings the picture back', async () => {
-    const r = await hit('four-way', 3), c = r.crash, D = c.director; r.secs(1.5); (D as any).swing = () => {}; (D as any).shows = () => false; r.g.setpieces.fire('crane', 1, { x: 0, y: 0, z: 0 });
+    const r = await hit('four-way', 3), c = r.crash, D = c.director; r.secs(1.5); (D as any).swing = () => {}; (D as any).shows = () => false; (r.g.setpieces as any).hold = null; /* this is about the picture, not about who may do it */ r.g.setpieces.fire('crane', 1, { x: 0, y: 0, z: 0 });
     expect(r.until(() => D.away, 8), 'a picture of its own').toBe(true); expect(D.falling, 'before it lands').toBe(true); const b = r.g.vehicles.player.body, A = b.linvel(), a = { x: A.x, z: A.z }, hand = D.hand; r.pad.override = { ...r.pad.override!, steer: 1 }; r.secs(0.4); const B = b.linvel(); expect(D.away).toBe(true); expect(D.hand).toBe(hand); expect(Math.hypot(B.x - a.x, B.z - a.z)).toBeGreaterThan(1.5);
     c.crash.detonator.ready = true; r.pad.press('detonate'); r.until(() => c.crash.detonator.blasts > 0, 1); r.frame(2); expect(D.away).toBe(false); delete (D as any).swing; delete (D as any).shows; r.pad.override = null;
   }, SLOW);
