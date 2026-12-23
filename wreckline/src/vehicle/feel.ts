@@ -55,20 +55,21 @@ export const FEEL = {
   plain: PLAIN,
   /** Open world: the car as it is, soft on mistakes, and every hill is a jump you can steer. */
   roam: { ...PLAIN, name: 'roam', car: { armour: 1.15, airControl: 1.25, brake: 1.05, suspStiff: 0.9 }, lean: 1.15, float: 0.82, steady: 3, glide: 7, shock: 0.8 },
-  /** Midnight Rush: a pinball. Hardly slowed by what it hits, everything it hits takes off, the tail comes at a touch and the boost kicks. */
+  /** Midnight Rush: a pinball. Hardly slowed by what it hits, what it hits goes up (half way to a crash site), the tail comes at a touch and the boost kicks. */
   rush: {
     ...PLAIN, name: 'rush', car: { accel: 1.15, boostAccel: 1.3, armour: 1.4, airControl: 1.4, brake: 1.05, driftGrip: 1.15, shunt: 2.2 },
-    snap: 1.4, scrub: 0.7, kick: 1.6, lean: 1.1, float: 0.75, steady: 3, glide: 9, shock: 0.55, lift: 1.4, spin: 1.3, gravity: 0.85, bounce: 1.4,
+    snap: 1.4, scrub: 0.7, kick: 1.6, lean: 1.1, float: 0.75, steady: 3, glide: 9, shock: 0.55, lift: 1.2, spin: 1.15, gravity: 0.92, bounce: 1.2,
   },
   /** Race: glued down, flat, quick out of corners, drifts that pay. A knock costs a moment, not the race. */
   race: {
     ...PLAIN, name: 'race', car: { topSpeed: 1.05, boostSpeed: 1.04, accel: 1.18, boostAccel: 1.1, brake: 1.15, grip: 1.22, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.3, armour: 1.3, shunt: 1.4 },
+    rival: { topSpeed: 0.985, accel: 0.95, boostAccel: 0.97, grip: 0.94, driftGrip: 0.94 },
     downforce: 2, turnIn: 1.4, corner: 1.16, snap: 1.35, scrub: 0.75, kick: 1.35, lean: 0.6, steady: 2, shock: 0.55,
   },
   /** Duel: a race with a hot rod. Leaps off the line with its nose in the air, long tail, a mighty push out of a drift, and door to door hardly hurts. */
   duel: {
-    ...PLAIN, name: 'duel', car: { topSpeed: 1.08, boostSpeed: 1.08, accel: 1.45, boostAccel: 1.4, brake: 1.15, grip: 1.15, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.1, armour: 1.6, shunt: 1.6 },
-    downforce: 1.6, turnIn: 1.15, corner: 1.1, tail: 0.08, snap: 1.6, scrub: 0.65, kick: 2, lean: 1.2, steady: 2, shock: 0.4,
+    ...PLAIN, name: 'duel', car: { topSpeed: 1.08, boostSpeed: 1.08, accel: 1.45, boostAccel: 1.4, brake: 1.15, grip: 1.2, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.1, armour: 1.6, shunt: 1.6 },
+    downforce: 2, turnIn: 1.3, corner: 1.05, tail: 0.08, snap: 1.6, scrub: 0.65, kick: 2, lean: 1.2, steady: 2, shock: 0.4,
   },
   /** Arena: a ton and a half of temper. Slow, strong, sideways. The nose holds the engine, so hit them with the tail. */
   arena: {

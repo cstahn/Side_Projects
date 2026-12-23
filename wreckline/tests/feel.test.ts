@@ -17,6 +17,7 @@ describe('crash: what gets hit flies', () => {
       expect(c.high).toBeLessThan(16); expect(c.time).toBeLessThan(11);                                       // still a car crash, not a space programme
     }
   }, SLOW);
+  test('Midnight Rush lies in between: more fun to hit things than in the open city, but the show is at the crash sites', async () => { const [o, r, c] = [await under('roam', () => T.launch('rivet', 40)), await under('rush', () => T.launch('rivet', 40)), await under('crash', () => T.launch('rivet', 40))]; expect(r.high).toBeGreaterThan(o.high * 1.2); expect(c.high).toBeGreaterThan(r.high * 1.15); expect(c.time).toBeGreaterThan(r.time * 1.1); }, SLOW);
   test('the run-up is the plain car, so the sites drive as they were built', async () => { expect(FEEL.crash.car).toEqual({}); const a = await under('plain', () => M.straight()), b = await under('crash', () => M.straight()); expect(b.t100).toBe(a.t100); expect(b.top).toBe(a.top); const j = await under('plain', () => T.leap()), k = await under('crash', () => T.leap()); expect(k.far).toBeCloseTo(j.far, 3); }, SLOW);
 });
 
@@ -33,6 +34,12 @@ describe('race: grip, speed, and knocks that cost a moment', () => {
   }, SLOW);
   test('it lands straight', async () => { const r = await under('race', () => T.leap()), p = await under('plain', () => T.leap()); expect(r.yaw).toBeLessThan(p.yaw * 0.75); expect(r.wrecked).toBe(false); }, SLOW);
 });
+
+test('duel: a hot rod. Off the line and out of a drift like nothing else, and still a car for a thumb', async () => {
+  const f = async () => ({ s: await M.straight(), t: await M.turning('rivet', 150), d: await M.drift('rivet', 40, 0.75, 2.5), g: await T.street('rivet') }), d = await under('duel', f), r = await under('race', f), o = await under('roam', f);
+  expect(d.s.t100).toBeLessThan(r.s.t100 * 0.88); expect(d.s.boost).toBeGreaterThan(r.s.boost * 1.02); expect(d.d.s2).toBeGreaterThan(r.d.s2 * 1.05); expect(d.t.radius).toBeLessThan(o.t.radius * 0.9); expect(d.g.entry).toBeGreaterThan(o.g.entry * 1.05); expect(d.g.entry).toBeLessThan(r.g.entry); expect(d.s.dive).toBeGreaterThan(-10);
+}, SLOW);
+test('Midnight Rush: hardly slowed by what it hits, and the tail comes sooner', async () => { const f = async () => ({ s: await M.shunt('rivet', 55, 15), d: await M.drift('rivet', 32, 0.75, 1.2) }), r = await under('rush', f), o = await under('roam', f); expect(r.s.loss).toBeLessThan(o.s.loss * 0.75); expect(r.d.t30).toBeLessThan(o.d.t30 * 0.9); expect(r.d.s2).toBeGreaterThan(o.d.s2 * 1.05); }, SLOW);
 
 describe('arena: a demolition derby', () => {
   test('heavier, slower, stronger, more sideways, and quick in reverse', async () => {

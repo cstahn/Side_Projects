@@ -56,24 +56,28 @@ Every moving thing remembers **who set it moving** (`instigator`) for 8 seconds,
 - **Reset**: 0.6 s, anywhere, any time.
 
 ### Every mode drives differently
-One table in `src/vehicle/feel.ts` holds a profile per mode. It works on the player and the rivals alike; the rules for cars that were hit also hold for traffic. Power-ups and garage upgrades multiply on top. The vehicles ask which profile holds before every physics step, so nothing can be left behind by a restart, a quit, or a crash site entered from the open city.
+One table in `src/vehicle/feel.ts` holds a profile per mode. It works on the player and the rivals alike (`rival` takes a little back from the others in races, because they plan every corner with the data sheet and a thumb does not); the rules for cars that were hit also hold for traffic. Power-ups and garage upgrades multiply on top. The vehicles ask which profile holds before every physics step, so nothing can be left behind by a restart, a quit, or a crash site entered from the open city.
 
 - **Open world**: the car as it is, a little softer on its springs and soft on mistakes. Every hill is a big, floaty jump: the stick moves the landing by several metres, and the nose comes back to the flight path when you let go.
-- **Race**: most grip and speed, planted at top speed. A drift bites at once, turns tighter than grip ever will, and shoots you out. A knock costs a moment, not the race.
-- **Arena**: a third heavier, slow but strong, sideways all the time. Damage adds up, a broken nose costs engine power, loose wheels cost grip. **Ram tail first**: it hits harder and costs you far less. In reverse the picture swings round so you can aim.
+- **Midnight Rush**: a pinball. The boost kicks, the tail comes at a touch, traffic hardly slows you down and flies half as high again as in the open world.
+- **Race**: most grip, planted and flat at top speed. The helped street corner is taken about a tenth faster than in the open world. A drift bites at once, turns tighter than grip ever will, and shoots you out. A knock costs a moment, not the race.
+- **Duel**: a hot rod. Off the line and out of a drift like nothing else, longest tail, highest speed, corners a little wider than in a race. Door to door hardly hurts.
+- **Arena**: a third heavier, slow but strong, sideways all the time. Damage adds up, a broken nose costs engine power, loose wheels cost grip. **Speed is armour**: nose first with a run-up (72 km/h of your own and more) costs you half of what a slow shove costs, and never wrecks a whole car. **Tail first** hits hardest and costs least. Among racers weight and armour count only by half (a bank van is a big car, not a wall), and you take a little more than a rival when you are hit.
+- **Reversing in the arena**: hold BRAKE. Right turns the car to the right, on the brakes, through standstill and in reverse, and since the picture swings round to look back, right is also right on the screen. Nothing turns round while the thumb stays down. Thumb in the middle: the tail finds whoever is right behind by itself. In the first fights a line says so when somebody sits behind you.
+- **The bank of the Bowl** is a wall for heavy cars, not a ramp: flat out into it takes you 7 m up and back down on your wheels.
 - **Crash site**: the run-up is the plain car. Whatever gets hit flies nearly twice as high, tumbles half as long again and is thrown much further. Between sites it is the open world.
 
-| Rivet, same test in each mode | Open world | Race | Arena | Crash site |
-|---|---|---|---|---|
-| 0 to 100 km/h | 2.3 s | 1.9 s | 1.9 s | 2.3 s |
-| Top speed, with boost | 229, 314 km/h | 241, 327 | 170, 222 | 229, 314 |
-| Corner radius at 150 km/h | 67 m | 55 m | 79 m | 67 m |
-| Changing lanes at 216 km/h (4 m) | 1.3 s | 0.8 s | 2.0 s | 1.4 s |
-| Street corner, fastest entry by grip, in a drift | 124, 151 km/h | 140, 173 | 113, 140 | 124, 151 |
-| Drift angle, speed after 2.5 s and straightening (from 144 km/h) | 40 deg, 196 km/h | 40 deg, 220 | 45 deg, 172 | 40 deg, 196 |
-| Ramp at 162 km/h: air time, distance | 2.1 s, 103 m | 1.8 s, 95 m | 1.6 s, 72 m | 1.8 s, 89 m |
-| Sedan hit from behind at 144 km/h: height, tumbling | 6 m, 4.5 s | 6 m, 4.5 s | 5 m, 4.2 s | 11 m, 6.9 s |
-| Side rams at 58 km/h to wreck the same car | never | never | 5 (tail first: 3) | never |
+| Rivet, same test in each mode | Open world | Midnight Rush | Race | Duel | Arena | Crash site |
+|---|---|---|---|---|---|---|
+| 0 to 100 km/h | 2.3 s | 2.0 s | 1.9 s | 1.6 s | 1.9 s | 2.3 s |
+| Top speed, with boost | 229, 314 km/h | 230, 316 | 241, 327 | 248, 341 | 170, 222 | 229, 314 |
+| Corner radius at 150 km/h | 67 m | 67 m | 55 m | 56 m | 79 m | 67 m |
+| Changing lanes at 216 km/h (4 m) | 1.3 s | 1.3 s | 0.8 s | 0.8 s | 2.0 s | 1.4 s |
+| Street corner, fastest entry by grip, in a drift | 124, 151 km/h | 124, 162 | 146, 173 | 135, 173 | 113, 140 | 124, 151 |
+| Drift angle, speed after 2.5 s and straightening (from 144 km/h) | 40 deg, 196 km/h | 39 deg, 217 | 40 deg, 220 | 44 deg, 239 | 45 deg, 172 | 40 deg, 196 |
+| Ramp at 162 km/h: air time, distance | 2.1 s, 103 m | 2.3 s, 114 m | 1.8 s, 95 m | 1.9 s, 101 m | 1.1 s, 50 m | 1.8 s, 89 m |
+| Sedan hit from behind at 144 km/h: height, tumbling | 6 m, 4.4 s | 8 m, 5.3 s | 6 m, 4.6 s | 6 m, 4.7 s | 5 m, 4.2 s | 11 m, 6.9 s |
+| Side rams at 58 km/h to wreck the same car | never | never | never | never | 5 (tail first: 3) | never |
 
 New numbers: `node tools/telemetry/run.mjs modes [car]`. `tests/feel.test.ts` fails when two modes become the same.
 
