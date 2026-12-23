@@ -26,7 +26,7 @@ export interface Entry {
   /** The one to go for: the only one, or in a scramble the best guess. */ next: number; /** Metres to it by road. */ dist: number; /** What places are decided by: the same, but in a scramble the metres through everything still open. */ left: number;
   /** Metres of race done, comparable between racers. Negative on the grid is fine. */ total: number; best: number;
   finished: boolean; time: number; x: number; y: number; z: number; wait: number;
-  /** Where it was measured last, at which checkpoint, and how often in a row the car stood on a road since. */ mx: number; mz: number; mc: number; firm: number;
+  /** Where it was measured last, at which checkpoint, and how often in a row the car stood on a road since. */ mx: number; mz: number; mc: number; firm: number; /** The checkpoint `dist` was measured to. */ mn: number;
   /** For every checkpoint how near the car has come on this visit, when that was (steps), and the road it came from. */ near: number[]; seen: number[]; from: number[]; step: number;
 }
 
@@ -42,7 +42,7 @@ export class OpenRace {
     if (this.scramble) { const t = this.tour(S, null, 0, 0); let l = nav.distance(this.cps[t[0]].field, this.cps[t[0]].goal, S); for (let i = 1; i < t.length; i++) l += this.M[t[i - 1]][t[i]]; this.length = l; } else { let lap = 0; for (let i = 1; i < n; i++) lap += this.leg[i]; this.length = this.leg[0] + lap + (this.laps - 1) * (lap + this.M[n - 1][0]); }
     this.avg = this.length / this.need; if (this.scramble) this.table();
   }
-  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, left: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0, mx: p.x, mz: p.z, mc: -1, firm: 9, near: this.cps.map(() => 1e9), seen: this.cps.map(() => 0), from: this.cps.map(() => -1), step: 0 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
+  enter(id: number, p: V3): Entry { const e: Entry = { id, taken: this.cps.map(() => false), count: 0, lap: 1, next: 0, dist: 0, left: 0, total: 0, best: -1e9, finished: false, time: 0, x: p.x, y: p.y, z: p.z, wait: 0, mx: p.x, mz: p.z, mc: -1, firm: 9, mn: -1, near: this.cps.map(() => 1e9), seen: this.cps.map(() => 0), from: this.cps.map(() => -1), step: 0 }; if (this.scramble) e.next = this.tour(p, e, 0, 0)[0]; this.measure(e, p); e.best = e.total; this.entries.set(id, e); return e; }
   /** May this checkpoint be taken now? */
   open(e: Entry, i: number): boolean { return !e.finished && !e.taken[i] && (this.scramble ? i < this.cps.length - 1 || e.count === this.need - 1 : i === e.count % this.cps.length); }
   /** The crossing at this place, if there is one: three roads or more. */
@@ -91,7 +91,9 @@ export class OpenRace {
     const n = this.cps.length - 1, T = this.togo; if (!T) return (this.need - e.count - 1) * this.avg + e.dist; let m = 0; for (let i = 0; i < n; i++) if (!e.taken[i]) m |= 1 << i; if (!m) return e.dist;
     let b = 1e9; for (let i = 0; i < n; i++) if (m & (1 << i)) { const c = this.cps[i], d = this.nav.distance(c.field, c.goal, p, at) + T[m * n + i]; if (d < b) b = d; } return b;
   }
+  /** After somebody has chosen another place: how far is that one? */ again(e: Entry, p: V3): void { if (!e.finished && e.mn !== e.next) this.measure(e, p); }
   private measure(e: Entry, p: V3): void {
+    e.mn = e.next;
     const c = this.cps[e.next]; if (!c) return; const at = this.nav.snap(p, undefined, 90) ?? undefined, moved = Math.hypot(p.x - e.mx, p.z - e.mz), was = e.left; e.mx = p.x; e.mz = p.z; e.firm = at && at.dist < this.nav.edges[at.edge].half + 3 && Math.abs(this.nav.pointAt(this.nav.edges[at.edge], at.s, Q).y - p.y) < 4 ? e.firm + 1 : 0;
     e.dist = this.nav.distance(c.field, c.goal, p, at); let now = this.scramble ? this.rest(e, p, at) : e.dist;
     // in the sea or in the air another road may be the nearest one, half a lap further on: nobody gets ahead faster than they drive, until they really are on that road
@@ -117,7 +119,7 @@ export class OpenRace {
 
 // ------------------------------------------------------------------ one driver's own way through it
 /** Some checkpoints lie on a shortcut: then even the most careful driver has to take it. */
-const ANY: Taste = { cut: () => 1.5 };
+const ANY: Taste = { cut: () => 1.5 }, /** The same for the player's arrow: no U-turns on the way when half a kilometre more avoids them. */ OPEN: Taste = { ...ANY, flip: 16 };
 const RULE = new Ruler(), /** Reasons for a new way that mean: a corner was not driven. */ MISSED = new Set(['past', 'off', 'missed', 'turned']);
 export const newWhere = (strip: Strip): Where => ({ strip, s: 0, side: 0, d: 0, lap: 0, total: 0, best: 0, off: false, offT: 0, ver: 0, look: 0 });
 /** The strip a driver is on: from a little behind the car, through the next checkpoint, to the one after. Grows as checkpoints fall; planned anew when thrown off it. */
@@ -162,7 +164,7 @@ export class Way {
   /** From scratch, from where the car is. `straight`: it was just put on the road facing the right way, so the way must not begin with turning round. */
   plan(v: Vehicle, why: string, straight = false, /** No sensible way round: the way begins the other way, and the car has to turn. */ flip = false): boolean {
     if (this.plain && this.at && MISSED.has(why)) for (const c of this.cuts) if (Math.abs(c.s0 - this.at.s) < 70) this.sour.add(c.cut); // it did not get into that alley: next time another way, when there is one
-    const t0 = performance.now(), N = this.race.nav, h = facing(v, 7) + (flip ? Math.PI : 0), t = (straight ? N.snap(v.pos, h, 40, true) : null) ?? this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230), s = t && this.plain && !straight ? half(N, t, v.pos, h) : t; this.cool = this.plain ? 0.45 : 1.1; this.backT = 0; this.why = why; this.plans++; if (this.race.scramble && this.order.length && !this.entry.finished) this.entry.next = this.order[0]; if (!s || !this.order.length) return false;
+    const t0 = performance.now(), N = this.race.nav, h = facing(v, 7) + (flip ? Math.PI : 0), t = (straight ? N.snap(v.pos, h, 40, true) : null) ?? this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230), s = t && this.plain ? half(N, t, v.pos, h) : t; this.cool = this.plain ? 0.45 : 1.1; this.backT = 0; this.why = why; this.plans++; if (this.race.scramble && this.order.length && !this.entry.finished) this.entry.next = this.order[0]; if (!s || !this.order.length) return false;
     const goal = this.race.cps[this.order[0]].goal, sp = straight || flip ? Infinity : v.speed, r = this.plain ? timely(N, s, goal, this.taste, sp, this.sour) : N.find(s, goal, this.taste, sp) ?? N.find(s, goal, ANY, sp); if (!r) return false; this.flip = r.edges[0] !== s.edge; this.roads = r.edges; const away = s.dist > N.edges[s.edge].half + 6; this.head = away ? { ...v.pos } : null; this.s0 = away ? Math.min(N.edges[r.edges[0]].len - 4, r.s0 + s.dist * 0.7) : Math.max(0, r.s0 - 16); this.s1 = r.s1; this.tail = r.tail; this.open = !r.tail; this.marks = [{ cp: this.order[0], s: 0 }];
     this.further(); if (this.plain) this.further(); this.build(); this.at ??= newWhere(this.strip!); this.at.strip = this.strip!; this.at.s = RULE.scan(this.strip!, v.pos.x, v.pos.z, 0, Math.min(90, this.strip!.len)).s; this.at.offT = 0; this.at.off = false; this.ms = performance.now() - t0; return true;
   }
@@ -196,10 +198,11 @@ const doors = new WeakMap<Goal, Goal>();
 function outside(N: Nav, g: Goal): Goal { let o = doors.get(g); if (!o) { const S = g.spots.filter((q) => !N.edges[q.edge].cut); doors.set(g, (o = S.length && S.length < g.spots.length ? { ...g, spots: S } : g)); } return o; }
 /** Streets for the player's arrow, but not at any price: where a track, a river bed or the beach saves a good deal of the way, it is the way. */
 export function guided(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number, /** Tracks and alleys whose mouth was missed before. */ sour?: ReadonlySet<Cut>): Route | null {
-  goal = outside(N, goal); const r = N.find(s, goal, taste, speed), q = N.find(s, goal, sour?.size ? { cut: (c) => (sour.has(c) ? 9 : 1.5) } : ANY, speed); return r && q && r.len <= Math.max(q.len * 1.35 + 90, q.len + 400) ? r : q ?? r;
+  goal = outside(N, goal); const r = N.find(s, goal, taste, speed), q = N.find(s, goal, sour?.size ? { cut: (c) => (sour.has(c) ? 9 : 1.5), flip: 16 } : OPEN, speed); return r && q && r.len <= Math.max(q.len * 1.35 + 90, q.len + 400) ? r : q ?? r;
 }
 /** Metres on a route to the first corner of more than 35 degrees at a crossing. */
 function firstTurn(N: Nav, r: Route): number { const E = N.edges; let d = E[r.edges[0]].len - r.s0; for (let i = 1; i < r.edges.length; i++) { const a = E[r.edges[i - 1]], b = E[r.edges[i]]; if (Math.abs(wrapPi(b.h0 - a.h1)) > 0.61) return d - 16; d += b.len; } return Infinity; }
+const alleys = (N: Nav, r: Route): boolean => r.edges.some((e) => !!N.edges[e].cut);
 /** Metres a way ahead may be longer before the arrow says TURN ROUND instead. */
 const DETOUR = 500;
 /**
@@ -208,7 +211,7 @@ const DETOUR = 500;
  */
 export function timely(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number, sour?: ReadonlySet<Cut>): Route | null {
   const r = guided(N, s, goal, taste, speed, sour); if (!r || speed === Infinity) return r; const back = r.edges[0] !== s.edge, notice = speed < 9 ? 0 : clamp(speed * 3.5, 60, 300); if (!back && (r.len < 60 || firstTurn(N, r) >= Math.min(notice, 150 + speed))) return r;
-  const on = N.onward(s.edge, s.s, Math.max(notice, 20)), q = on && guided(N, { edge: on.edges[on.edges.length - 1], s: on.s1, side: 0, dist: 0 }, goal, taste, Infinity, sour); if (!q || q.edges[0] !== on.edges[on.edges.length - 1]) return r; const len = on.len + q.len;
+  const on = N.onward(s.edge, s.s, Math.max(notice, 20)), q = on && guided(N, { edge: on.edges[on.edges.length - 1], s: on.s1, side: 0, dist: 0 }, goal, taste, Infinity, sour); if (!q || q.edges[0] !== on.edges[on.edges.length - 1] || (alleys(N, q) && !alleys(N, r))) return r; /* and nobody is sent into an alley for it */ const len = on.len + q.len;
   return len > r.len + (back && speed < 4 ? DETOUR / 2 : DETOUR) ? r : { edges: [...on.edges, ...q.edges.slice(1)], s0: on.s0, s1: q.s1, time: on.time + q.time, len, tail: q.tail };
 }
 const T: V3 = { x: 0, y: 0, z: 0 }, Q: V3 = { x: 0, y: 0, z: 0 };

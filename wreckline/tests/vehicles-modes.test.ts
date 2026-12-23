@@ -16,7 +16,7 @@ function last(r: Rig, metres = 40, speed = 46): void { const R = race(r), O = R.
 afterEach(() => { DEFS.oldflame.talent = TALENTS.hotstart; DEFS.towtruck.talent = TALENTS.repossessed; });
 
 test('HOT START in a real race: a fourth shot, burnt first, and the goal counts the start', async () => {
-  const r = await rig(), v = r.modes.view, go = () => { sit(r, 'oldflame'); const o = pedals(r, { throttle: 1 }); r.start('race', 'race-glass'); if (v.phase === 'intro') { r.frame(2); r.input.press('confirm'); r.frame(2); } const rate = (r.modes as unknown as { rate: number }).rate; r.until(() => v.countdown / rate <= 1.22, 6); o.drift = true; r.until(() => v.phase === 'play', 6); o.drift = false; r.frame(3); return o; };
+  const r = await rig(), v = r.modes.view, go = () => { sit(r, 'oldflame'); const o = pedals(r, { throttle: 1, drift: true }); r.start('race', 'race-glass'); if (v.phase === 'intro') { r.frame(2); r.input.press('confirm'); r.frame(2); } /* whoever holds from the start and lets go at GO is perfect */ r.until(() => v.phase === 'play', 9); o.drift = false; r.frame(3); return o; };
   const o = go(); expect(r.modes.start_).toBe('perfect'); expect(v.race!.shotsMax).toBe(4); expect(v.race!.shots).toBe(4); expect(r.g.save.d.goals.oldflame[0]).toBe(1);
   P(r).slipReady = 0; o.boost = true; r.secs(1); expect(P(r).boosting).toBe(true); expect(P(r).boost, 'the bar is untouched').toBe(1); expect(P(r).freeShot).toBeLessThan(1.4); r.secs(2.5); expect(P(r).freeShot).toBeLessThanOrEqual(0); expect(P(r).boost).toBeLessThan(1); expect(v.race!.shotsMax).toBe(3);
   DEFS.oldflame.talent = undefined; go(); expect(r.modes.start_).toBe('perfect'); expect(v.race!.shotsMax).toBe(3); expect(P(r).freeShot).toBe(0); r.menu(); r.secs(0.2);

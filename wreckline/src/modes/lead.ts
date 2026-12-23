@@ -105,7 +105,7 @@ export class Net {
         }
       }
     }
-    this.t = this.out ? this.t + dt : 0; return this.t > (corner < 38 ? 1.1 : 0.3);
+    this.t = this.out ? this.t + dt : 0; return this.t > (corner < 38 && v.speed > 8 ? 1.1 : 0.3);
   }
 }
 /** The one point a car that has left the roads is sent to: the nearest of the way that lies ahead along it and can be driven to. It stays until it is reached or clearly passed. */

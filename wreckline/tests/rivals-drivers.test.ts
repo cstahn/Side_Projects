@@ -27,6 +27,6 @@ describe('the cast', () => {
   test('voices take turns, never repeat straight away, and do not shout from the other side of town', () => {
     const events = new Events(), said: string[] = []; events.on('toast', (t) => said.push(t.sub!)); const v = new Voices({ events, rng: new Rng(3) } as unknown as Game), tick = (s: number) => { for (let i = 0; i < s * 60; i++) v.tick(1 / 60); };
     expect(v.say(DRIVERS.moose, 'gotHit', 10)).toBe(true); expect(v.say(DRIVERS.dex, 'gotHit', 10)).toBe(false); tick(4); expect(v.say(DRIVERS.dex, 'gotHit', 400)).toBe(false); expect(v.say(DRIVERS.dex, 'gotHit', 10)).toBe(true);
-    said.length = 0; for (let i = 0; i < 30; i++) { tick(12); v.say(DRIVERS.kid, 'trick', 5); } expect(said.length).toBe(30); for (let i = 1; i < 30; i++) expect(said[i]).not.toBe(said[i - 1]); expect(v.feed.length).toBeLessThanOrEqual(12);
+    said.length = 0; for (let i = 0; i < 30; i++) { tick(12); v.say(DRIVERS.kid, 'trick', 5); } /* round 5: no line twice in one event, so somebody who has said everything is quiet */ expect(said.length).toBeGreaterThan(3); expect(new Set(said).size).toBe(said.length); expect(v.feed.length).toBeLessThanOrEqual(12);
   });
 });

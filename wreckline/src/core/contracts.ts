@@ -297,7 +297,7 @@ export interface ModeView {
   /** The next corner (more than about 35 degrees) on the way there, also when it comes right after the checkpoint: metres until a normal car turns in (about the stop line of the crossing), counting down every frame and 0 in the corner itself, and its angle in radians, + = left. A corner driven past is replaced by the next one of the new way within half a second. null = none within 250 m. x, z = where the two streets cross, `to` = heading of the new one, `half` = half its width. */ turn?: { dist: number; angle: number; x?: number; z?: number; to?: number; half?: number; /** The speed it can be driven at, m/s. Bends in the road count as soon as they need less than 60 % of the speed now. */ vc?: number } | null;
   /** The corner after that one, metres counted from the car as well. */ turn2?: { dist: number; angle: number } | null;
   /** TURN ROUND: the way has begun by turning round for a second, and the car is not in a corner. The only reason to show it. `aim` is behind the car then. */ around?: boolean;
-  /** Races: off the roads for 2.5 seconds, or driving the wrong way for 3. Offer the way back (RESET). */ lost?: boolean;
+  /** Races: off the roads (at once), or driving the wrong way for 2 seconds. Offer the way back (RESET). */ lost?: boolean;
   /** A checkpoint was driven past just now: seconds since, and the metres back to it. Null again after 2.5 s. */ missed?: { t: number; left: number } | null;
   /** Any-order races: the sign has just changed to another place, because the old one was passed or lies behind. For 1.5 seconds. */ newTarget?: { name: string; t: number } | null;
   /** The start: revved and let go before GO. Until GO, then false. */ tooEarly?: boolean;
