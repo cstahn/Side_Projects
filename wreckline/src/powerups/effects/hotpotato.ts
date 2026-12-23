@@ -4,7 +4,7 @@ import type { ActorId, V3, Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { clamp } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { gap, heft, isHero, isPlayer, rivalOf, same, spin, type Ctx, type EndReason } from '../kit';
+import { nameOf, gap, heft, isHero, isPlayer, rivalOf, same, spin, type Ctx, type EndReason } from '../kit';
 import { pose } from '../art';
 import { Base } from './base';
 import { BombClock, type Whose } from '../bombclock';
@@ -22,7 +22,7 @@ export class HotPotato extends Base {
     this.start.set(v.pos.x, v.pos.y + v.def.half.y * 2.4, v.pos.z); this.fly = T.flight; this.last.id = v.id; this.last.t = 0; this.clock_ = new BombClock((c.g.gfx as unknown as { scene?: THREE.Scene }).scene); if (isPlayer(to.id)) this.tell(); else this.untold = isPlayer(v.id); c.g.audio.play('powerup_use', { pos: v.pos, rate: 1.2 });
   }
   /** A driver by name, a pod by what it is. */
-  private name(id: ActorId): string { if (isPlayer(id)) return 'you'; const { g } = this.c, r = g.rivals?.list.find((q) => q.id === id); return r ? r.name : g.vehicles.byId(id)?.kind === 'traffic' ? 'a stranger' : 'somebody'; }
+  private name(id: ActorId): string { return nameOf(this.c.g, id); }
   /** Whose business is it, seen from the driver's seat? */ get whose(): Whose { return isPlayer(this.holder.id) ? 'me' : isPlayer(this.from) ? 'mine' : 'other'; }
   /** Says it when it lands on the player (and from whom), or leaves them (and where to). */
   private tell(): void {

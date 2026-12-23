@@ -149,8 +149,10 @@ export class Way {
   }
   private project(v: Vehicle, dt: number): void {
     const S = this.strip!, a = this.at!; let q = RULE.project(S, v.pos.x, v.pos.z, a.s); if (q.err > 2.5) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, a.s - 50), Math.min(S.len, a.s + 70)); a.s = a.d = q.s; a.side = q.side; a.total = this.entry.total; a.best = this.entry.best; a.lap = this.entry.lap - 1;
-    a.off = Math.abs(q.side) > S.read(S.half, q.s) + 2.5 || q.err > 4; a.offT = a.off ? a.offT + dt : 0; this.lost = a.off || Math.abs(q.side) > S.read(S.half, q.s) + 1 ? this.lost + dt : Math.max(0, this.lost - dt * 3);
+    const wide = Math.abs(q.side) - S.read(S.half, q.s); a.off = wide > 2.5 || q.err > 4; if (a.off && this.plain && wide < 14 && q.err <= 4 && Math.abs(wrapPi(S.heading(q.s) - points(v))) < 0.4) a.off = false; /* beside the road, but going the same way: still the same way */ a.offT = a.off ? a.offT + dt : 0; this.lost = a.off || Math.abs(q.side) > S.read(S.half, q.s) + 1 ? this.lost + dt : Math.max(0, this.lost - dt * 3);
   }
+  /** The corner is behind the car and it did not turn: another way, at once. */
+  past(v: Vehicle): boolean { return this.cool <= 0 && !v.wrecked && !this.entry.finished && this.plan(v, 'past'); }
   /** From scratch, from where the car is. `straight`: it was just put on the road facing the right way, so the way must not begin with turning round. */
   plan(v: Vehicle, why: string, straight = false): boolean {
     const t0 = performance.now(), N = this.race.nav, h = v.speed > 7 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = (straight ? N.snap(v.pos, h, 40, true) : null) ?? this.foot?.(v, h) ?? N.snap(v.pos, h, 70) ?? N.snap(v.pos, h, 230); this.cool = this.plain ? 0.45 : 1.1; this.backT = 0; this.why = why; this.plans++; if (!s || !this.order.length) return false;

@@ -6,7 +6,7 @@ import type { LightHandle } from '../../core/contracts';
 import { Layer } from '../../core/contracts';
 import { clamp, damp, headingOf, smooth, wrapPi } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { alive, brand, chunksNear, floorAt, ghost, heft, isHero, isPlayer, leaderBut, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { nameOf, alive, brand, chunksNear, floorAt, ghost, heft, isHero, isPlayer, leaderBut, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials } from '../art';
 import { Base } from './base';
 
@@ -40,7 +40,7 @@ export class SpinCycle extends Base {
     if (open) for (const v of g.vehicles.list) {
       if (v === this.owner || this.free.has(v.id) || this.loads.some((l) => l.v === v)) continue; const dx = p.x - v.pos.x, dz = p.z - v.pos.z, d = Math.hypot(dx, dz); if (d > T.r + v.def.half.z * 0.4 || Math.abs(v.pos.y - p.y) > 7) continue;
       const q = heft(v); if (v.body.mass() > 6500) { shove(g, v, dx / d * 20 * dt, 0, dz / d * 20 * dt, 0); if (d < T.core && this.tick % 20 === 0) { g.vehicles.damage(v, v.pos, { x: 0, y: 1, z: 0 }, 0.6); shove(g, v, 0, 2.4 * q, 0, by); } continue; }
-      if (d < T.core + v.def.half.x) { this.loads.push({ v, id: v.id, t: 0 }); ghost(g, v, true); unhitch(g, v, by); g.vehicles.credit(v, by); if (isPlayer(v.id)) this.c.say(v, 'SPIN CYCLE', 'Extra foam', 'bad'); if (v === this.target) this.caught = true; } else { shove(g, v, dx / d * 26 * dt * q, 0, dz / d * 26 * dt * q, 0); }
+      if (d < T.core + v.def.half.x) { this.loads.push({ v, id: v.id, t: 0 }); ghost(g, v, true); unhitch(g, v, by); g.vehicles.credit(v, by); if (isPlayer(v.id)) this.c.say(v, 'SPIN CYCLE', `from ${nameOf(g, by)}`, 'bad'); if (v === this.target) this.caught = true; } else { shove(g, v, dx / d * 26 * dt * q, 0, dz / d * 26 * dt * q, 0); }
     }
     for (let i = this.loads.length - 1; i >= 0; i--) {
       const l = this.loads[i], v = l.v; if (!same(g, v, l.id)) { ghost(g, v, false); this.loads.splice(i, 1); continue; } l.t += dt; const hero = isHero(v), max = hero ? T.catchHero : T.catchPod;

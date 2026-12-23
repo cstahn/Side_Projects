@@ -16,7 +16,7 @@ import { PLAYER } from '../core/types';
 import { Art } from './art';
 import { counter, goodMoment, type Nerves } from './brain';
 import { isPower, POWER, type PowerDef, type PowerId } from './defs';
-import { isHero, leaderBut, rivalOf, same, type Ctx, type Effect, type EndReason } from './kit';
+import { isHero, leaderBut, nameOf, rivalOf, same, type Ctx, type Effect, type EndReason } from './kit';
 import { Pickups, roll, type Pad } from './pickups';
 import { BallAndPain } from './effects/ballpain';
 import { BigDeal } from './effects/bigdeal';
@@ -60,11 +60,23 @@ class PowerupSystem implements Powerups {
     };
     this.pickups = new Pickups(g, (v, p) => this.collect(v, p)); this.art.root.add(this.pickups.mesh);
     const ev = g.events;
-    ev.on('impact', (e) => { for (const x of this.effects) { if (x.over) continue; if (x instanceof Snowplow || x instanceof BigDeal || x instanceof Pinball) x.hit(e); else if (x instanceof RushHour) x.bang(e.a, e.b); } });
+    ev.on('impact', (e) => { this.pushed(e.a, e.b, e.speed); for (const x of this.effects) { if (x.over) continue; this.busy = x; if (x instanceof Snowplow || x instanceof BigDeal || x instanceof Pinball) x.hit(e); else if (x instanceof RushHour) x.bang(e.a, e.b); } this.busy = null; });
     ev.on('wreck', (e) => { for (const x of this.effects) if (x.tied && x.owner === e.victim && !x.over) x.over = 'wreck'; });
     ev.on('smash', (e) => { if (e.big && e.instigator) this.gift(e.instigator, 0.12); });
     ev.on('streak', (e) => { if (e.count >= 3) this.gift(PLAYER, e.count >= 5 ? 1 : 0.4); });
-    g.physics.onContact((k) => { for (const x of this.effects) { if (x.over) continue; if (x instanceof BallAndPain) x.contact(k); else if (x instanceof HotPotato && k.a.kind === 'vehicle' && k.b.kind === 'vehicle') x.touched(k.a.vehicle, k.b.vehicle); } });
+    g.physics.onContact((k) => { for (const x of this.effects) { if (x.over) continue; this.busy = x; if (x instanceof BallAndPain) x.contact(k); else if (x instanceof HotPotato && k.a.kind === 'vehicle' && k.b.kind === 'vehicle') x.touched(k.a.vehicle, k.b.vehicle); } this.busy = null; });
+  }
+
+  // ---------------------------------------------------------------- who was that?
+  /** The effect whose code is running right now. */ private busy: Effect | null = null; private told = { what: '', by: 0, t: -9 };
+  /** The player's run is over (flag, outro): nobody picks on them any more. */ private get spared(): boolean { const p = this.g.modes?.view?.phase; return p === 'outro' || p === 'results'; }
+  /** Something of somebody else's throws the player about. False = it must not. Small tugs that come every step are no news. */
+  blow(by: ActorId, dv: number): boolean { if (this.spared) return false; if (dv > 2 && this.busy && this.busy.id !== 'hotpotato') this.name(POWER[this.busy.id].name, by); return true; }
+  private name(what: string, by: ActorId): void { const T = this.told, now = this.c.now; if (now - T.t < (T.what === what && T.by === by ? 6 : 0.6)) return; T.what = what; T.by = by; T.t = now; this.c.say(this.g.vehicles.player, what, `from ${nameOf(this.g, by)}`, 'bad'); }
+  /** A car somebody else threw or shoved runs into the player. */
+  private pushed(a: Vehicle, b: Vehicle | null, speed: number): void {
+    if (!b || speed < 5 || !this.g.playing || this.spared) return; const o = a.kind === 'player' ? b : b.kind === 'player' ? a : null; if (!o || o.kind !== 'traffic') return; const by = o.instigator; if (!by || by === PLAYER || by === o.id || o.instigatorUntil <= this.g.time.now || this.g.vehicles.byId(by)?.kind !== 'rival') return;
+    this.name(this.effects.some((x) => x instanceof RushHour && x.ownerId === by && x.pods.some((q) => q.v === o)) ? POWER.rushhour.name : o.def.name.toUpperCase(), by);
   }
 
   // ---------------------------------------------------------------- holding
@@ -89,7 +101,7 @@ class PowerupSystem implements Powerups {
 
   // ---------------------------------------------------------------- using
   use(v: Vehicle): boolean {
-    if (v.wrecked) return false;
+    if (v.wrecked || (v.kind === 'rival' && this.spared)) return false;
     for (let i = this.effects.length - 1; i >= 0; i--) { const e = this.effects[i]; if (e.owner === v && e.ownerId === v.id && !e.over && e.again?.()) return true; }
     const p = this.slot(v); if (!p) return false; const id = p.power.id, e = this.make(id, v); if (!e) { this.c.say(v, 'NOBODY AROUND', `${p.power.name} needs a victim`, 'bad'); return false; }
     for (const x of this.effects) if (x.id === id && x.tied && x.owner === v && !x.over) x.over = 'done';           // a second plow replaces the first
@@ -112,7 +124,7 @@ class PowerupSystem implements Powerups {
   /** Would this one land on the player? */
   private atPlayer(v: Vehicle, id: PowerId): boolean { const { g } = this, p = g.vehicles.player, d = Math.hypot(p.pos.x - v.pos.x, p.pos.z - v.pos.z); return id === 'hotpotato' ? rivalOf(g, v, 75) === p : id === 'rushhour' ? rivalOf(g, v, 135) === p : id === 'spincycle' ? leaderBut(g, v) === p : (id === 'lovetrap' || id === 'slammer' || id === 'moonboots') && d < 30; }
   private rivals(): void {
-    const { g } = this, now = this.c.now;
+    if (this.spared) return; const { g } = this, now = this.c.now;
     for (const v of g.vehicles.list) {
       if (v.kind !== 'rival' || v.wrecked) continue; const p = this.slot(v);
       if (p) { if (!this.wantsToUse(v)) { p.eager = 0; continue; } if (!p.eager) p.eager = now + g.rng.range(0.25, 1); else if (now > p.eager) { const aimed = this.atPlayer(v, p.power.id); if ((!aimed || now > this.mercy) && this.use(v) && aimed) this.mercy = now + MERCY; } }
@@ -128,7 +140,7 @@ class PowerupSystem implements Powerups {
       if (!e) { this.nerves.delete(v.id); continue; } let n = this.nerves.get(v.id); if (!n) this.nerves.set(v.id, (n = { id: '', clever: false, wait: 0 })); counter(this.g, v, e.id, e instanceof SpinCycle ? e.pos : e.owner.pos, n, dt);
     }
   }
-  private warn(): void { const { g } = this, p = g.vehicles.player, t = p && g.playing && !p.wrecked ? this.threat(p) : null; if (t) this.mercy = this.c.now + MERCY; const text = t ? POWER[t.id].warn : ''; if (text !== this.hinted) { if (text || this.hinted) g.ui.hint(text || null); this.hinted = text; } }
+  private warn(): void { const { g } = this, p = g.vehicles.player, t = p && g.playing && !p.wrecked && !this.spared ? this.threat(p) : null; if (t) this.mercy = this.c.now + MERCY; const text = t ? POWER[t.id].warn : ''; if (text !== this.hinted) { if (text || this.hinted) g.ui.hint(text || null); this.hinted = text; } }
 
   // ---------------------------------------------------------------- hooks
   fixedUpdate(dt: number): void {
@@ -136,7 +148,8 @@ class PowerupSystem implements Powerups {
     for (const v of this.touched) clean(v); this.touched.clear();
     if (g.playing && g.input.pressed('powerup')) this.use(g.vehicles.player);
     if (this.autoRivals && g.playing) { if (this.tick % 15 === 0) this.rivals(); this.dodge(dt); }
-    for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); }
+    if (this.spared && this.effects.length) { const p = g.vehicles.player; for (const e of this.effects) if (!e.over && e.ownerId !== PLAYER && e.threatens?.(p)) e.over = 'gone'; } // whatever is after the player gives up at the flag
+    for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; this.busy = e; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); } this.busy = null;
     this.sweep(); this.pickups.fixed(dt); if (this.tick % 10 === 0) this.warn(); if (this.tick % 120 === 0) for (const v of this.pocket.keys()) this.slot(v);
   }
   postPhysics(dt: number): void { for (const e of this.effects) if (!e.over) e.post?.(dt); this.sweep(); }

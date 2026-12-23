@@ -166,6 +166,8 @@ export function selectCar(save: ISave, car: string): boolean {
 }
 
 // ------------------------------------------------------------------ rewards
+/** What a race pays for places 1 to 6 (and everybody behind). Who does not come home gets the bus fare. */
+const RACE_SCRAP = [360, 240, 175, 105, 85, 70], /** Per minute. */ RACE_FAME = [1300, 1080, 880, 460, 390, 330];
 type Earned = Pick<RunResult, 'mode' | 'score' | 'bestChain' | 'wrecks' | 'smashes' | 'place' | 'stars'>;
 /** RunResult.score is banked chain points, except in Pile-Up, where it is the bill in dollars, and in the Bowl, where it is arena points. This turns them into chain points, so a two-star result is worth about the same everywhere. */
 export const SCORE_SCALE: Record<ModeId, number> = { race: 1, roam: 1, arena: 25, pileup: 0.12 };
@@ -182,6 +184,10 @@ export function rewardFor(run: Earned, seconds?: number): { scrap: number; notor
   const score = r.score, racing = r.mode === 'race' || r.mode === 'arena';
   const place = racing && r.place > 0 ? r.place : 99;
   const pace = Math.sqrt(score / min);
+  if (r.mode === 'race') { // the place is what counts, a win about three times a fourth place. Wrecks and tricks are pocket money on top
+    const home = r.stars > 0 && place < 99, i = Math.min(place, 6) - 1, tricks = Math.min(1, score / min / 60000), bits = Math.min(20, r.smashes * 0.4) + Math.min(20, r.wrecks * 4);
+    return { scrap: Math.round(((home ? RACE_SCRAP[i] * Math.min(2, Math.max(0.8, min / 1.5)) : 40) + bits) / 5) * 5, notoriety: Math.round((home ? RACE_FAME[i] * Math.min(6, Math.max(0.8, min)) : 250) + 150 * Math.min(6, min) * tricks + Math.min(150, Math.sqrt(r.bestChain) * 0.5)) };
+  }
   const notoriety = 5 * pace * min + Math.sqrt(r.bestChain) + 150 * r.stars + (place === 1 ? 500 : place === 2 ? 300 : place === 3 ? 200 : 0) + (score > 0 ? 100 : 0);
   const scrap = (score > 0 ? 50 : 0) + 20 * Math.min(8, min) + Math.min(60 * Math.max(1, min), r.smashes) + Math.min(80 * Math.max(1, min), 8 * r.wrecks) + 40 * r.stars + (place === 1 ? 150 : place === 2 ? 90 : place === 3 ? 60 : 0);
   return { scrap: Math.round(scrap / 5) * 5, notoriety: Math.round(notoriety) };
@@ -222,9 +228,12 @@ export function applyRun(save: ISave, result: RunResult, opts: { eventId?: strin
     const old = d.events[opts.eventId], stars = Math.max(0, Math.min(3, Math.floor(result.stars || 0)));
     const newStars = Math.max(0, stars - (old?.stars ?? 0));
     result.scrap += 60 * newStars; result.notoriety += 250 * newStars;
-    if (old && old.best > 0 && result.score > old.best && !result.records.some((r) => /best score/i.test(r))) result.records.push('BEST SCORE');
+    if (result.mode !== 'race' && old && old.best > 0 && result.score > old.best && !result.records.some((r) => /best score/i.test(r))) result.records.push('BEST SCORE');
     const place = result.place > 0 ? Math.min(result.place, old?.place ?? 99) : old?.place;
     d.events[opts.eventId] = { stars: Math.max(stars, old?.stars ?? 0), best: Math.max(Math.round(result.score) || 0, old?.best ?? 0), ...(place ? { place } : {}) };
+    if (result.mode === 'race') { // a race has a best time, not a best score
+      const was = old?.time ?? 0, t = stars > 0 && opts.seconds ? opts.seconds : 0; if (was) result.bestTime = was; if (t) { result.time = t; result.newBest = was > 0 && t < was; } const best = t && (!was || t < was) ? t : was; if (best) d.events[opts.eventId].time = best;
+    }
   }
   const s = d.stats;
   if (s.bestChain > 0 && result.bestChain > s.bestChain && !result.records.some((r) => /chain/i.test(r))) result.records.push('BEST CHAIN');

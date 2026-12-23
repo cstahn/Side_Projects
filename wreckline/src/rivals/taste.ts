@@ -22,6 +22,6 @@ export function tasteOf(who: Router, seed: number, g?: Game, near?: (x: number, 
     case 'kid': return { cut: (c) => (c.kind === 'jump' ? 0.12 : c.kind === 'yard' ? 0.55 : 0.85), noise: 0.28, seed }; // anything with a ramp
     case 'accountant': return { cut: upTo(0.5, 1.05), noise: 0.01, seed };
     case 'bot': return { cut: upTo(0.45, 1.1), noise: 0.04, seed };
-    case 'guide': return { cut: upTo(0.45, 1.15), seed };
+    case 'guide': return { cut: () => 4, turn: 1.4, seed };                                                   // streets, and few corners: what a stranger finds. Shortcuts are for those who know them
   }
 }

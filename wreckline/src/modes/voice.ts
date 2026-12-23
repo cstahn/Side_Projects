@@ -83,7 +83,12 @@ export class Voice {
 // ------------------------------------------------------------------ headlines for the results screen
 const pick = (a: readonly string[]) => a[Math.floor(Math.random() * a.length)];
 const ONE = ['WARM-UP LAP', 'A SOLID DENT', 'IT IS A START'], TWO = ['PROPERLY WRECKED', 'THAT LEFT A MARK', 'CITY OF BITS'], THREE = ['THE CITY NOTICED', 'ACT OF YOU', 'NOTHING LEFT TO HIT'];
-export function headline(o: { mode: string; place: number; stars: number; wreckedHome?: boolean; whole?: boolean; missed?: boolean; dnf?: boolean; /** Raced in daylight. */ day?: boolean }): string {
+/** Midnight Rush: nearly three times the points must not read the same. */
+const SHARE: { to: number; say: readonly string[] }[] = [
+  { to: 0.1, say: ['WARM-UP LAP', 'IT IS A START', 'STILL IN FIRST GEAR'] }, { to: 0.2, say: ['A SOLID DENT', 'GETTING LOUDER', 'NEARLY A NUISANCE'] }, { to: 0.35, say: ['PUBLIC NUISANCE', 'PROPERLY WRECKED', 'SOMEBODY CALLED IT IN'] },
+  { to: 0.515, say: ['THAT LEFT A MARK', 'CITY OF BITS', 'THE SWEEPERS HATE YOU'] }, { to: 0.75, say: ['THE CITY NOTICED', 'ROADS CLOSED', 'TOMORROW\'S FRONT PAGE'] }, { to: 1, say: ['NOTHING LEFT TO HIT', 'ONE BUS SHORT OF PERFECT', 'SO CLOSE, SO LOUD'] }, { to: 9, say: ['ACT OF YOU', 'THE CITY SURRENDERS', 'MIDNIGHT BELONGS TO YOU'] },
+];
+export function headline(o: { mode: string; place: number; stars: number; wreckedHome?: boolean; whole?: boolean; missed?: boolean; dnf?: boolean; /** Raced in daylight. */ day?: boolean; /** Score attack: the score as a share of the three-star goal. */ share?: number }): string {
   if (o.mode === 'race') {
     if (o.dnf) return pick(['THEY WENT HOME', o.day ? 'ROAD REOPENED' : 'LIGHTS OUT']); if (o.wreckedHome) return pick(['HOME IN PIECES', 'ARRIVED. SEPARATELY']);
     if (o.place === 1) return pick(o.day ? ['KING OF THE ROAD', 'FIRST AND LOUDEST', 'HOME BEFORE DARK'] : ['KING OF THE NIGHT', 'FIRST AND LOUDEST', 'CATCH ME AT DAWN']); if (o.place <= 3) return pick(['ON THE PODIUM', 'SHINY ENOUGH', 'NEARLY FAMOUS']);
@@ -91,5 +96,6 @@ export function headline(o: { mode: string; place: number; stars: number; wrecke
   }
   if (o.mode === 'arena') { if (o.whole) return pick(['UNTOUCHED', 'NOT EVEN A SCRATCH']); if (o.place === 1) return pick(['LORD OF THE BOWL', 'LAST LAUGH']); if (o.place <= 3) return pick(['A GOOD SHOVE', 'BRUISED. PLEASED']); return pick(['PUNCHBAG', 'SPARE PARTS']); }
   if (o.mode === 'pileup') { if (o.missed) return pick(['MISSED THE LOT', 'EXCELLENT PARKING']); return o.stars === 3 ? pick(['TOTAL WRITE-OFF', 'CLOSED UNTIL FURTHER NOTICE']) : o.stars === 2 ? pick(['EXPENSIVE MORNING', 'NICE BIG INVOICE']) : o.stars === 1 ? pick(['BIT OF A BUMP', 'CASH OR CARD?']) : pick(['MINOR SCUFF', 'IT WILL BUFF OUT']); }
+  if (o.share !== undefined) { let i = 0; while (i < SHARE.length - 1 && o.share >= SHARE[i].to) i++; return pick(SHARE[i].say); }
   return o.stars === 3 ? pick(THREE) : o.stars === 2 ? pick(TWO) : pick(ONE);
 }

@@ -14,7 +14,7 @@ function career(ppm: (hours: number) => number, stars: (n: number) => number, me
   const save = createSave(null), car: Record<string, number> = { rivet: 0 }; let min = 0, any = 0, runs = 0, spent = 0;
   while (save.d.owned.length < CARS.length && min < 60 * 40) {
     const open = EVENTS.filter((e) => e.id !== 'roam' && eventOpen(save.d, e.id)), e = open[runs % open.length], len = ({ race: 2.5, arena: 3, pileup: 0.8, roam: 5 } as Record<ModeId, number>)[e.mode], score = Math.round((ppm(min / 60) * len) / SCORE_SCALE[e.mode]);
-    const got = applyRun(save, result({ mode: e.mode, score, bestChain: score * SCORE_SCALE[e.mode] * 0.4, wrecks: 3 * len, smashes: 22 * len, stars: stars(runs), place: e.mode === 'race' ? 4 - stars(runs) : 0 }), { eventId: e.id, seconds: len * 60 });
+    const got = applyRun(save, result({ mode: e.mode, score, bestChain: score * SCORE_SCALE[e.mode] * 0.4, wrecks: 3 * len, smashes: 22 * len, stars: e.mode === 'race' ? Math.max(1, stars(runs)) : stars(runs), place: e.mode === 'race' ? 4 - stars(runs) : 0 }), { eventId: e.id, seconds: len * 60 });
     min += len + menu; runs++;
     for (const u of got) { if (u.kind === 'car') car[u.id] = min; if (!any && u.kind !== 'level') any = min; }
     for (const line of ['engine', 'armour', 'nitro'] as const) { const was = save.d.scrap; if (buyUpgrade(save, save.d.car, line)) spent += was - save.d.scrap; }
@@ -45,15 +45,20 @@ describe('a finished run', () => {
     const s = createSave(null), r = result({ score: 90000, bestChain: 40000, wrecks: 9, smashes: 50, stars: 2, place: 1 }), before = s.d.scrap, got = applyRun(s, r, { eventId: 'race-glass', seconds: 150 });
     expect(r.scrap).toBeGreaterThan(200); expect(r.notoriety).toBeGreaterThan(2000); expect(s.d.notoriety).toBe(r.notoriety); expect(s.d.level).toBe(levelFor(r.notoriety)); expect(s.d.level).toBeGreaterThan(1);
     expect(got[0]).toMatchObject({ kind: 'level' }); expect(r.unlocked).toContain('NEW EVENT: RUST HOUR'); expect(s.d.scrap).toBeGreaterThan(before + r.scrap); // plus the level gift
-    expect(s.d.events['race-glass']).toEqual({ stars: 2, best: 90000, place: 1 }); expect(s.d.stats).toMatchObject({ wrecks: 9, smashes: 50, bestChain: 40000, runs: 1 }); expect(s.d.scrap).toBeGreaterThanOrEqual(UPGRADE_PRICES[0] * 2);
-    const r2 = result({ score: 95000, bestChain: 50000, stars: 1, place: 3 }); applyRun(s, r2, { eventId: 'race-glass', seconds: 150 }); expect(s.d.events['race-glass']).toEqual({ stars: 2, best: 95000, place: 1 }); expect(r2.records).toEqual(['BEST SCORE', 'BEST CHAIN']);
+    expect(s.d.events['race-glass']).toEqual({ stars: 2, best: 90000, place: 1, time: 150 }); expect(r).toMatchObject({ time: 150, newBest: false }); expect(s.d.stats).toMatchObject({ wrecks: 9, smashes: 50, bestChain: 40000, runs: 1 }); expect(s.d.scrap).toBeGreaterThanOrEqual(UPGRADE_PRICES[0] * 2);
+    const r2 = result({ score: 95000, bestChain: 50000, stars: 1, place: 3 }); applyRun(s, r2, { eventId: 'race-glass', seconds: 148.4 }); expect(s.d.events['race-glass']).toEqual({ stars: 2, best: 95000, place: 1, time: 148.4 }); expect(r2).toMatchObject({ time: 148.4, bestTime: 150, newBest: true }); expect(r2.records).toEqual(['BEST CHAIN']); // a race has a best time, not a best score
+    const r3 = result({ mode: 'roam', score: 5000 }), r4 = result({ mode: 'roam', score: 6000 }); applyRun(s, r3, { eventId: 'rush' }); applyRun(s, r4, { eventId: 'rush' }); expect(r4.records).toEqual(['BEST SCORE']);
   });
   test('numbers the mode already filled in are kept', () => { const s = createSave(null), r = result({ score: 100, scrap: 7, notoriety: 11 }); applyRun(s, r); expect(r).toMatchObject({ scrap: 7, notoriety: 11 }); expect(s.d.notoriety).toBe(11); });
   test('four times the score pays about twice the notoriety; a long run pays like several short ones', () => {
-    const n = (score: number, sec: number) => rewardFor(result({ score }), sec).notoriety - 100; expect(n(160000, 150) / n(40000, 150)).toBeCloseTo(2, 2); expect(n(400000, 1500) / n(40000, 150)).toBeCloseTo(10, 1); expect(rewardFor(result(), 100).notoriety).toBe(0);
+    const n = (score: number, sec: number) => rewardFor(result({ mode: 'roam', score }), sec).notoriety - 100; expect(n(160000, 150) / n(40000, 150)).toBeCloseTo(2, 2); expect(n(400000, 1500) / n(40000, 150)).toBeCloseTo(10, 1); expect(rewardFor(result({ mode: 'roam' }), 100).notoriety).toBe(0);
+  });
+  test('in a race the place pays: a clean win beats a wild fourth place by about three to one', () => {
+    const pay = (place: number, wrecks: number, score: number) => rewardFor(result({ place, wrecks, score, smashes: wrecks * 5, stars: place === 1 ? 3 : place < 4 ? 2 : 1 }), 90), win = pay(1, 1, 8000), wild = pay(4, 9, 60000), fourth = pay(4, 1, 8000);
+    expect(win.scrap / fourth.scrap).toBeGreaterThan(2.7); expect(win.scrap / fourth.scrap).toBeLessThan(3.6); expect(win.scrap).toBeGreaterThan(wild.scrap * 2); expect(win.notoriety).toBeGreaterThan(wild.notoriety * 2); for (let p = 2; p < 7; p++) expect(pay(p, 3, 20000).scrap).toBeLessThan(pay(p - 1, 3, 20000).scrap);
   });
   test('a two-star result pays about the same per minute in every mode', () => {
-    const per = (mode: ModeId, score: number, sec: number) => (rewardFor(result({ mode, score }), sec).notoriety - 100) / (sec / 60), race = per('race', 60000, 150); // goals from src/modes/events.ts
+    const per = (mode: ModeId, score: number, sec: number) => (rewardFor(result({ mode, score, ...(mode === 'race' ? { place: 2, stars: 2 } : {}) }), sec).notoriety - 100) / (sec / 60), race = per('race', 60000, 150); // goals from src/modes/events.ts
     for (const x of [per('arena', 2800, 180), per('pileup', 180000, 48), per('roam', 60000, 120)]) { expect(x / race).toBeGreaterThan(0.7); expect(x / race).toBeLessThan(1.5); }
   });
   test('odd numbers do no harm', () => { const s = createSave(null); applyRun(s, result({ score: NaN, bestChain: NaN, stars: 9 }), { eventId: 'x' }); expect(Number.isFinite(s.d.notoriety)).toBe(true); expect(Number.isFinite(s.d.scrap)).toBe(true); expect(s.d.events.x).toMatchObject({ stars: 3, best: 0 }); });

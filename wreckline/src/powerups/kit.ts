@@ -58,6 +58,7 @@ export const airborne = (g: Game, v: Vehicle, over: number): boolean => v.ground
 
 /** Change a car's speed by dv, with credit, going through the vehicles module so stun and "loose" are right. */
 export function shove(g: Game, v: Vehicle, x: number, y: number, z: number, by: ActorId): void {
+  if (v.kind === 'player' && by && by !== v.id && (g.powerups as { blow?(by: ActorId, dv: number): boolean } | null)?.blow?.(by, Math.hypot(x, y, z)) === false) return; // it wants to know who that was
   const m = v.body.mass(); J.x = x * m; J.y = y * m; J.z = z * m; if (by) g.vehicles.credit(v, by); g.vehicles.kick(v, J);
 }
 export function spin(v: Vehicle, x: number, y: number, z: number): void { v.body.angvel(AV); AV.x += x; AV.y += y; AV.z += z; v.body.setAngvel(AV, true); }
@@ -128,3 +129,5 @@ export function wallNear(g: Game, from: V3, up: number, dx: number, dz: number, 
   O.x = from.x; O.y = from.y + up; O.z = from.z; D.x = dx; D.y = 0; D.z = dz; const h = g.physics.ray(O, D, max, Layer.WORLD | Layer.SETPIECE); return !!h && Math.abs(h.normal.y) < 0.5;
 }
 export const isPlayer = (id: ActorId): boolean => id === PLAYER;
+/** Whose fault is it, for the player to read. */
+export function nameOf(g: Game, id: ActorId): string { if (isPlayer(id)) return 'you'; const r = g.rivals?.list.find((q) => q.id === id); return r ? r.name : g.vehicles.byId(id)?.kind === 'traffic' ? 'a stranger' : 'somebody'; }

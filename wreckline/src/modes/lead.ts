@@ -34,12 +34,12 @@ function find(S: Strip, s: number, end: number, until: number, o: Found): boolea
  * round it (`round`), and from then on until the car is through: braking makes the 2.5 seconds shorter, but the arrow does not flip back for that.
  */
 export class Bends {
-  private a = none(); private b = none(); private S: Strip | null = null; private out: Bend = { dist: 0, angle: 0 }; private out2: Bend = { dist: 0, angle: 0 }; private out3: Bend = { dist: 0, angle: 0 }; private end: V3 = { x: 0, y: 0, z: 0 }; private told: V3 = { x: 1e9, y: 0, z: 0 }; private on = false; private passed = -1;
+  private a = none(); private b = none(); private S: Strip | null = null; private out: Bend = { dist: 0, angle: 0 }; private out2: Bend = { dist: 0, angle: 0 }; private out3: Bend = { dist: 0, angle: 0 }; private end: V3 = { x: 0, y: 0, z: 0 }; private told: V3 = { x: 1e9, y: 0, z: 0 }; private on = false; private passed = -1; /** There was time to see it coming. */ private fair = false;
   clear(): void { this.S = null; this.a.s0 = this.a.s1 = this.b.s0 = -1; this.on = false; this.told.x = 1e9; this.passed = -1; }
   /** Metres on the strip where the bend begins and ends. -1 = there is none. */ get from(): number { return this.a.s0; } get to(): number { return this.a.s1; }
   /** Looks for the next ones, from s metres on. Ten times a second is plenty. Nothing behind `until` counts: that is the run-out behind the flag. */
   look(S: Strip, s: number, until = Infinity): void {
-    const a = this.a; if (S !== this.S) this.passed = -1; else if (a.s0 >= 0 && s > Math.min(a.at, a.s0) && s < a.s1 && this.passed < a.s1) return; /* in the middle of it: it stays the one it is */ this.S = S; if (!find(S, Math.max(s, this.passed), s + REACH + 10, until, a)) { this.b.s0 = -1; return; }
+    const a = this.a; if (S !== this.S) this.passed = -1; else if (a.s0 >= 0 && s > Math.min(a.at, a.s0) && s < a.s1 && this.passed < a.s1) return; /* in the middle of it: it stays the one it is */ this.S = S; const was = a.at, old = this.fair; if (!find(S, Math.max(s, this.passed), s + REACH + 10, until, a)) { this.b.s0 = -1; return; } this.fair = s < a.at - 8 || (old && Math.abs(was - a.at) < 6);
     find(S, a.s1 + 1, s + REACH + 90, until, this.b); S.place(a.s1, 0, this.end); if (Math.hypot(this.end.x - this.told.x, this.end.z - this.told.z) > 16) this.on = false;
   }
   /** Every step: metres to where the wheel goes over (0 in the bend itself) and what is left of the angle. Null = none, or the car is not on that way. */
@@ -53,7 +53,7 @@ export class Bends {
   second(s: number): Bend | null { if (this.a.s0 < 0 || this.b.s0 < 0) return null; const o = this.out3; o.dist = Math.max(0, this.b.at - s); o.angle = this.b.angle; return o; }
   /** Straight on over the crossing, and not turning: this corner is history. `half` = half the width of the street it should have taken. */
   past(S: Strip, s: number, v: Vehicle): boolean {
-    const a = this.a; if (S !== this.S || a.s0 < 0 || s < a.at - 6 || v.speed < 5) return false; const h0 = S.heading(Math.max(0, a.s0 - 3)), h = headingOf(v.vel.x, v.vel.z), b = -(v.pos.x - a.x) * Math.sin(h0) - (v.pos.z - a.z) * Math.cos(h0), turned = wrapPi(h - h0) * Math.sign(a.angle);
+    const a = this.a; if (S !== this.S || a.s0 < 0 || !this.fair || s < a.at - 6 || v.speed < 5) return false; const h0 = S.heading(Math.max(0, a.s0 - 3)), h = headingOf(v.vel.x, v.vel.z), b = -(v.pos.x - a.x) * Math.sin(h0) - (v.pos.z - a.z) * Math.cos(h0), turned = wrapPi(h - h0) * Math.sign(a.angle);
     return b > S.read(S.half, a.s1) + 3 && b < 90 && turned < 0.6 && turned < Math.abs(a.angle) * 0.6;
   }
   /** The same bend as long as the arrow points round it. */
@@ -87,25 +87,25 @@ export function ahead(S: Strip, s: number, v: Vehicle, out: V3): number {
   const far = clamp(48 + v.speed * 0.9, 60, 90); let d = far; for (; d > 26; d -= 8) { S.place(s + d, 0, out); const dx = out.x - v.pos.x, dz = out.z - v.pos.z, l = Math.hypot(dx, dz) || 1; let ok = true; for (let k = 1; ok && k < 4; k++) { const q = s + (d * k) / 4; ok = Math.abs((S.read(S.x, q) - v.pos.x) * dz - (S.read(S.z, q) - v.pos.z) * dx) / l < S.read(S.half, q) * 0.45; } if (ok) break; }
   S.place(s + d, 0, out); return s + d;
 }
-const TASTE: Taste = { cut: () => 1.4 }, RULE = new Ruler();
+const TASTE: Taste = { cut: () => 4, turn: 1.4 }, RULE = new Ruler();
 export class Lead {
-  /** For the maps, from the car to the place. */ route: V3[] | undefined; /** Where the arrow points. */ readonly aim: V3 = { x: 0, y: 0, z: 0 }; /** Metres left by road. */ left = 0; turn: Bend | null = null; then: Bend | null = null;
-  private S: Strip | null = null; private s = 0; private goal: Goal | null = null; private at: V3 = { x: 0, y: 0, z: 0 }; private bends = new Bends(); private metres = new Metres(); private straight = false; private planT = 0; private age = 0; private lineT = 0; private tick = 0; private offT = 0; private seen = false; private pts: CoursePoint[] = [];
+  /** For the maps, from the car to the place. */ route: V3[] | undefined; /** Where the arrow points. */ readonly aim: V3 = { x: 0, y: 0, z: 0 }; /** Metres left by road. */ left = 0; turn: Bend | null = null; turn2: Bend | null = null; then: Bend | null = null;
+  private S: Strip | null = null; private s = 0; private goal: Goal | null = null; private at: V3 = { x: 0, y: 0, z: 0 }; private bends = new Bends(); private metres = new Metres(); private straight = false; private planT = 0; private age = 0; private lineT = 0; private tick = 0; private offT = 0; private seen = false; private pts: CoursePoint[] = []; private plans = 0;
   /** Forget the way: the place is another one. `straight` = the car was just put on the road facing the right way, so do not begin with turning round. */
-  clear(straight = false): void { this.straight = straight; this.S = null; this.goal = null; this.route = undefined; this.turn = this.then = null; this.bends.clear(); this.metres.clear(); this.planT = this.lineT = this.offT = 0; this.tick = 0; this.seen = false; }
+  clear(straight = false): void { this.straight = straight; this.S = null; this.goal = null; this.route = undefined; this.turn = this.turn2 = this.then = null; this.bends.clear(); this.metres.clear(); this.planT = this.lineT = this.offT = 0; this.tick = 0; this.seen = false; }
   /** Every step while there is somewhere to go. The place may move. */
   step(g: Game, nav: Nav | null, v: Vehicle, to: V3, dt: number): void {
     const air = Math.hypot(to.x - v.pos.x, to.z - v.pos.z), moved = !this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12; this.planT -= dt; this.lineT -= dt; this.age += dt; const S = this.S;
     if (S) { let q = RULE.project(S, v.pos.x, v.pos.z, this.s); if (q.err > 2.5) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, this.s - 50), Math.min(S.len, this.s + 70)); this.s = q.s; const lost = Math.abs(q.side) > S.read(S.half, q.s) + 3 || q.err > 4 || (v.speed > 7 && Math.abs(wrapPi(S.heading(q.s) - headingOf(v.vel.x, v.vel.z))) > 1.9); this.offT = lost ? this.offT + dt : 0; }
     const busy = !!this.turn && this.turn.dist < 15; // nobody changes the plan in the middle of a corner
-    if (nav && this.planT <= 0 && (!S || moved || this.offT > 0.8 || (this.age > 6 && !busy))) { this.planT = 1; this.plan(g, nav, v, to); }
+    const past = !!S && !v.wrecked && this.bends.past(S, this.s, v); if (nav && this.planT <= 0 && (!S || moved || past || this.offT > 0.25 || (this.age > 6 && !busy))) { this.planT = S && !moved && !past && this.offT <= 0.25 ? 1 : 0.45; this.plan(g, nav, v, to); }
     const R = this.S, ok = !!R && this.offT <= 0, look = (this.tick -= dt) <= 0; if (look) { this.tick = 0.1; this.seen = (!R || straightOn(air, R.len - this.s)) && air < 220 && inSight(g, v, to); if (R) this.bends.look(R, this.s); }
-    this.turn = ok ? this.bends.read(R!, this.s, v) : null; this.then = ok ? this.bends.then(R!, this.s, v) : null; this.left = this.metres.tell(1, R ? Math.max(air, R.len - this.s) : air, v.speed, dt);
+    this.turn = ok ? this.bends.read(R!, this.s, v) : null; this.turn2 = this.turn ? this.bends.second(this.s) : null; this.then = ok ? this.bends.then(R!, this.s, v) : null; this.left = this.metres.tell(this.plans, R ? Math.max(air, R.len - this.s) : air, v.speed, dt);
     if (this.then) this.bends.round(this.then.dist, this.aim); else if (look && (this.seen || !R || ahead(R, this.s, v, this.aim) >= R.len)) Object.assign(this.aim, to);
     if (this.lineT <= 0) { this.lineT = 1; this.line(v, to); }
   }
   private plan(g: Game, nav: Nav, v: Vehicle, to: V3): void {
-    this.age = 0; if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = v.speed > 5 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = (this.straight ? nav.snap(v.pos, h, 40, true) : null) ?? footing(g, nav, v, h), r = s && nav.find(s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; return; }
+    this.age = 0; if (this.offT > 0 || !this.S || this.bends.past(this.S, this.s, v)) this.plans++; /* another way: the number may jump. The same one, looked at again: it may not */ if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = v.speed > 5 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), s = (this.straight ? nav.snap(v.pos, h, 40, true) : null) ?? footing(g, nav, v, h), r = s && nav.find(s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; return; }
     this.pts.length = 0; nav.trace({ ...r, s0: Math.max(0, r.s0 - 16) }, this.pts); if (this.pts.length < 2) { this.S = null; return; } this.S = new Strip(this.pts, false, null, 0, -30, true); this.s = RULE.scan(this.S, v.pos.x, v.pos.z, 0, Math.min(90, this.S.len)).s; this.lineT = 0; this.tick = 0;
   }
   private line(v: Vehicle, to: V3): void { const S = this.S; if (!S) { this.route = undefined; return; } const out: V3[] = [{ x: v.pos.x, y: v.pos.y, z: v.pos.z }]; for (let s = this.s + 14; s < S.len - 6; s += 14) out.push(S.place(s, 0, { x: 0, y: 0, z: 0 })); out.push({ x: to.x, y: to.y, z: to.z }); this.route = out; }

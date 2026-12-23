@@ -8,7 +8,7 @@ import { headingOf, wrapPi } from '../core/math';
 import type { Goal, Nav, Spot as OnRoad, Taste } from '../rivals/nav';
 import type { Spot } from './modes';
 
-const TASTE: Taste = { cut: () => 1.4 }, P: V3 = { x: 0, y: 0, z: 0 };
+const TASTE: Taste = { cut: () => 4, turn: 1.4 }, P: V3 = { x: 0, y: 0, z: 0 };
 /**
  * Puts `out` on a road near the car from where the goal is reached soonest without turning round first. A road that begins by leading away from
  * the goal has to be a good deal quicker to win: after a reset nobody wants to look at the wrong end of the street. False when there is no road.

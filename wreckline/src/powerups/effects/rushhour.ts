@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { ActorId, V3, Vehicle } from '../../core/types';
 import { approach, clamp, headingOf, wrapPi } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { isHero, isPlayer, rivalOf, same, type Ctx, type EndReason } from '../kit';
+import { nameOf, isHero, isPlayer, rivalOf, same, type Ctx, type EndReason } from '../kit';
 import { dials, EYES, pose } from '../art';
 import { Base } from './base';
 
@@ -24,7 +24,7 @@ export class RushHour extends Base {
   }
   static crowd(c: Ctx, owner: Vehicle, t: Vehicle): number { let n = 0; for (const o of c.g.vehicles.list) if (o !== t && o !== owner && RushHour.fit(o) && Math.hypot(o.pos.x - t.pos.x, o.pos.z - t.pos.z) < T.range) n++; return n; }
   private static fit(o: Vehicle): boolean { return o.kind === 'traffic' && !o.loose && !o.wrecked; }
-  constructor(c: Ctx, v: Vehicle, t: Vehicle) { super(c, v); this.victim = t; this.victimId = t.id; this.left = POWER.rushhour.seconds; this.eyes = c.art.take('eyes') as THREE.InstancedMesh; this.mark = c.art.take('mark'); dials(this.mark).uCol.value.set(0xff2810); if (isPlayer(t.id)) c.say(t, 'RUSH HOUR', POWER.rushhour.warn, 'bad'); }
+  constructor(c: Ctx, v: Vehicle, t: Vehicle) { super(c, v); this.victim = t; this.victimId = t.id; this.left = POWER.rushhour.seconds; this.eyes = c.art.take('eyes') as THREE.InstancedMesh; this.mark = c.art.take('mark'); dials(this.mark).uCol.value.set(0xff2810); if (isPlayer(t.id)) c.say(t, 'RUSH HOUR', `from ${nameOf(c.g, v.id)}. ${POWER.rushhour.warn}`, 'bad'); }
   fixed(dt: number): void {
     this.clock(dt); const { g } = this.c, t = this.victim; this.tick++; if (this.left <= 0) { this.over = 'time'; return; } if (!same(g, t, this.victimId) || t.wrecked) { this.over = 'done'; return; }
     if (this.tick % 12 === 1) { const n = g.world.nearestLane(t.pos, 30); this.onRoad = !!n && n.dist < T.road; this.hire(); }

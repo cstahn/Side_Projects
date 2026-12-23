@@ -8,7 +8,7 @@ import type { Vehicle } from '../../core/types';
 import type { LightHandle } from '../../core/contracts';
 import { clamp, smooth } from '../../core/math';
 import { POWER, TUNE } from '../defs';
-import { alive, brand, chunksNear, floorAt, ghost, isHero, isPlayer, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
+import { nameOf, alive, brand, chunksNear, floorAt, ghost, isHero, isPlayer, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials, pose } from '../art';
 import { Base } from './base';
 
@@ -32,7 +32,7 @@ export class LoveTrap extends Base {
     // ---- who is in range
     if (!this.spitting) {
       if (this.tick % 6 === 1) chunksNear(g, o.pos, 22, T.chunks, this.c.art.balls, this.chunks);
-      for (const v of g.vehicles.list) if (v !== o && !this.caught.some((k) => k.v === v) && Math.hypot(v.pos.x - o.pos.x, v.pos.z - o.pos.z) < T.r && Math.abs(v.pos.y - o.pos.y) < 9) this.caught.push({ v, id: v.id, grab: 0, slot: -1, ghost: false });
+      for (const v of g.vehicles.list) if (v !== o && !this.caught.some((k) => k.v === v) && Math.hypot(v.pos.x - o.pos.x, v.pos.z - o.pos.z) < T.r && Math.abs(v.pos.y - o.pos.y) < 9) { this.caught.push({ v, id: v.id, grab: 0, slot: -1, ghost: false }); if (isPlayer(v.id)) this.c.say(v, 'LOVE TRAP', `from ${nameOf(g, by)}`, 'bad'); }
     }
     for (let i = this.caught.length - 1; i >= 0; i--) {
       const k = this.caught[i], v = k.v; if (!same(g, v, k.id)) { this.drop(i); continue; }

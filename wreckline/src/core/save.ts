@@ -98,7 +98,7 @@ export function sanitize(raw: unknown): SaveData {
   d.upgrades = record(raw.upgrades, (v) => ({ engine: int(v.engine, 0, 0, 9), armour: int(v.armour, 0, 0, 9), nitro: int(v.nitro, 0, 0, 9) }));
   d.roads = record(raw.roads, (v) => { const time = opt(v.time), damage = opt(v.damage); return time === undefined && damage === undefined ? null : { ...(time !== undefined ? { time } : {}), ...(damage !== undefined ? { damage } : {}) }; });
   d.found = strings(raw.found);
-  d.events = record(raw.events, (v) => { const place = opt(v.place); return { stars: int(v.stars, 0, 0, 3), best: num(v.best, 0), ...(place ? { place: Math.floor(place) } : {}) }; });
+  d.events = record(raw.events, (v) => { const place = opt(v.place), time = opt(v.time); return { stars: int(v.stars, 0, 0, 3), best: num(v.best, 0), ...(place ? { place: Math.floor(place) } : {}), ...(time ? { time } : {}) }; });
   if (isObj(raw.stats)) for (const k of Object.keys(d.stats) as (keyof SaveData['stats'])[]) d.stats[k] = num(raw.stats[k], 0);
   d.tutorial = int(raw.tutorial, 0, 0, 0x7fffffff);
   if (isObj(raw.tally)) for (const k of Object.keys(raw.tally)) if (!BAD_KEYS.has(k) && k.length < 24) d.tally[k] = int(raw.tally[k], 0);

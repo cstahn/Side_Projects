@@ -61,7 +61,7 @@ export class Roam implements Rules {
   // ---------------------------------------------------------------- the way: a rival, a job, or the player's own goal
   /** The goal is new or gone: look for the way in the next step. */
   aimAt(): void { this.blank(); }
-  private blank(): void { const v = this.m.view; if (!this.shown) return; this.shown = ''; this.lead.clear(); v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.then = null; }
+  private blank(): void { const v = this.m.view; if (!this.shown) return; this.shown = ''; this.lead.clear(); v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; }
   private guide(dt: number): void {
     const m = this.m, g = m.g, view = m.view, C = m.challenge, me = g.vehicles.player, job = g.tasks.current; let to: V3 | undefined, key: string, name: string | undefined;
     if (this.roaming && C.state !== 'none') { this.blank(); if (C.state === 'follow' && C.who) { this.shown = 'lead'; view.next = C.who.vehicle.pos; view.nextName = C.who.name; view.left = Math.hypot(view.next.x - me.pos.x, view.next.z - me.pos.z); } return; }
@@ -69,8 +69,8 @@ export class Roam implements Rules {
       to = G.pos; key = G.kind + G.id; if (G.kind === 'rival') { const r = g.rivals.list.find((q) => String(q.id) === G.id || (q as { key?: string }).key === G.id); if (r) Object.assign(G.pos, r.vehicle.pos); }
       if (Math.hypot(G.pos.x - me.pos.x, G.pos.z - me.pos.z) < THERE && !me.wrecked && this.age > 1) { this.blank(); m.setGoal(null); m.say('arrived', 'good', 0, G.name); g.audio.play('collect', { vol: 0.8 }); g.haptics.pulse(0.5, 40); return; }
     } else if (job) { to = job.target; key = 'job' + job.id; name = job.title; } else { this.blank(); return; }
-    if (key !== this.shown) { this.blank(); this.shown = key; } view.nextName = name; if (!to) { this.lead.clear(); view.next = view.route = view.aim = view.left = undefined; view.turn = view.then = null; return; }
-    const L = this.lead; L.step(g, navOf(g.world as never), me, to, dt); view.next = to; view.aim = L.aim; view.left = L.left; view.route = L.route; view.turn = me.wrecked ? null : L.turn; view.then = me.wrecked ? null : L.then;
+    if (key !== this.shown) { this.blank(); this.shown = key; } view.nextName = name; if (!to) { this.lead.clear(); view.next = view.route = view.aim = view.left = undefined; view.turn = view.turn2 = view.then = null; return; }
+    const L = this.lead; L.step(g, navOf(g.world as never), me, to, dt); view.next = to; view.aim = L.aim; view.left = L.left; view.route = L.route; view.turn = me.wrecked ? null : L.turn; view.turn2 = me.wrecked ? null : L.turn2; view.then = me.wrecked ? null : L.then;
   }
 
   /** Starting a run inside a physics step would pull the floor away under the others: do it between frames. */

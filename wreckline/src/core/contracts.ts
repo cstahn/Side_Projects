@@ -75,7 +75,7 @@ export interface SaveData {
   upgrades: Record<string, { engine: number; armour: number; nitro: number }>;
   roads: Record<string, { time?: number; damage?: number }>;
   found: string[];                       // collectible ids
-  events: Record<string, { stars: number; best: number; place?: number }>;
+  events: Record<string, { stars: number; best: number; place?: number; /** Races: the best time in seconds. */ time?: number }>;
   stats: { wrecks: number; smashes: number; bestChain: number; distance: number; airTime: number; runs: number; seconds: number };
   tutorial: number;                      // bit flags of lessons already shown
   /** Lifetime counters behind the unlock tasks (src/tasks/economy.ts): traffic, duels, tasks, wins, repo. */ tally: Record<string, number>;
@@ -336,7 +336,9 @@ export interface IModes extends GameSystem {
   stop(): void;
   readonly result: RunResult | null;
 }
-export interface RunResult { mode: ModeId; title: string; place: number; score: number; bestChain: number; wrecks: number; smashes: number; scrap: number; notoriety: number; stars: number; records: string[]; unlocked: string[]; headline: string }
+export interface RunResult { mode: ModeId; title: string; place: number; score: number; bestChain: number; wrecks: number; smashes: number; scrap: number; notoriety: number; stars: number; records: string[]; unlocked: string[]; headline: string;
+  /** Races: what cost the most, with a number, at most 60 letters. Shown under "What cost you". */ tip?: string;
+  /** Races: seconds this time (missing when not home), the best before this run, and whether it was beaten. */ time?: number; bestTime?: number; newBest?: boolean }
 
 // ------------------------------------------------------------------ mood
 export interface ISky extends GameSystem {

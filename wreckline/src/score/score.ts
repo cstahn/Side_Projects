@@ -116,7 +116,9 @@ class ScoreSystem implements Score, HeldSink {
   }
 
   /** Pressing RESET is no free repair: the open chain is fumbled, half of it is banked. */
-  fumble(): void { if (this.c.active && !this.c.atRisk) this.settle(CHAIN.fumble, true); }
+  fumble(): void { if (this.c.active && !this.c.atRisk) this.settle(this.racing ? 1 : CHAIN.fumble, !this.racing); }
+  /** In a race nobody has a hand free for the pot: it banks itself, in full, when its clock runs out and at the finish. A wreck still costs the multiplier. */
+  private get racing(): boolean { return this.g.modes?.view?.mode === 'race'; }
   /** One free roam, interrupted by a crash or a race, goes on with the points it had. */
   carry(total: number): void { this.total = Math.max(0, Math.round(total) || 0); }
 
@@ -151,7 +153,7 @@ class ScoreSystem implements Score, HeldSink {
     this.settleWrecks();
     if (!this.down) this.watch.step(v, dt); else { this.downT += dt; if (this.c.atRisk) this.reach(v); else this.saver = null; }
     this.flush(false);
-    if (!this.down && this.c.tick(dt)) { this.flush(true); this.settle(CHAIN.fumble, true); }
+    if (!this.down && this.c.tick(dt)) { this.flush(true); if (this.racing) this.settle(1, false); else this.settle(CHAIN.fumble, true); }
     this.c.risk = !this.c.active ? 0 : this.c.atRisk ? 1 : Math.min(1, Math.max(0, 1 - this.c.timer / 2, (0.4 - v.health) * 2.2));
     if (this.streak.count && (this.streak.timer -= dt) <= 0) { this.streak.count = 0; this.streak.timer = 0; }
     this.bar.rivals(dt);

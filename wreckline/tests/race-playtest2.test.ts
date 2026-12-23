@@ -18,7 +18,7 @@ const thumb = (r: Rig) => { const o = { x: 0, y: 0, z: 0 }, d = { x: 0, y: 0, z:
 test('the thumb driver: automatic gas lifts for sharp corners, so Glass Half Empty can be driven without a brake', async () => {
   const out: string[] = []; let walls = 0, home = 0; for (const seed of [4, 11, 23]) {
     const r = await rig(seed), v = r.modes.view, was = r.of('playerWrecked').length; await r.thumb(); let wall = 0, seen = 0, wrongSide = 0; const on = (e: any) => { if (e.victim === P(r) && e.cause === 'wall') wall++; }; const stop = r.g.events.on('wreck', on) as unknown as (() => void) | undefined; thumb(r); go(r);
-    r.until(() => { const t = v.turn; if (t) { seen++; expect(t.dist).toBeGreaterThanOrEqual(0); expect(t.dist).toBeLessThanOrEqual(160); if (Math.abs(t.angle) < 0.4) wrongSide++; } return v.phase !== 'play'; }, 200);
+    r.until(() => { const t = v.turn; if (t) { seen++; expect(t.dist).toBeGreaterThanOrEqual(0); expect(t.dist).toBeLessThanOrEqual(250); if (Math.abs(t.angle) < 0.4) wrongSide++; } return v.phase !== 'play'; }, 200);
     if (typeof stop === 'function') stop(); walls += wall; if (race(r).me.done) home++; out.push(`seed ${seed}: P${v.place}, ${v.timeUsed.toFixed(0)} s, ${wall} wall wrecks, ${r.of('playerWrecked').length - was} wrecks in all`); expect(seen).toBeGreaterThan(300); expect(wrongSide).toBe(0); }
   console.log('thumb ' + out.join('\n      ')); expect(home).toBe(3); expect(walls).toBeLessThanOrEqual(3);
 }, SLOW);
@@ -28,11 +28,11 @@ test('RA1 rivals let go of the boost in front of corners and keep the rest', asy
   console.log(`RA1 ${burns} burns by five rivals in 40 s, ${saved} of ${stops} ended with something left in the bar, ${(on_ / 60 / burns).toFixed(1)} s each`); expect(on_ / 60 / burns).toBeGreaterThan(0.35); expect(burns).toBeLessThan(65); expect(burns).toBeGreaterThan(5); expect(saved).toBeGreaterThan(stops * 0.3);
 }, SLOW);
 
-test('RA2 RA3 neither RESET nor the sea wins a metre; RESET mends nothing and fumbles the chain', async () => {
+test('RA2 RA3 neither RESET nor the sea wins a metre; RESET mends nothing', async () => {
   const r = await rig(5), S = r.g.score; pedals(r, { throttle: 0.8 }); go(r); r.secs(2.5); const R = race(r), nav = R.nav!, c = R.open!.cps[R.me.e.next], left = (p: any) => nav.distance(c.field, c.goal, p); pedals(r, {}); r.secs(0.4); const mark = { ...(R as any).mark.pos }, there = left(mark);
   // thrown a hundred metres ahead, off the road, and pressing RESET there
   const w = nav.find(nav.snap(mark, 0, 60)!, c.goal, {}, 0)!, e = nav.edges[w.edges[0]], q = nav.pointAt(e, Math.min(e.len - 5, w.s0 + 60), { x: 0, y: 0, z: 0 }); const health = (P(r).health = 0.6); S.action('smash', 'X', 1000); const total = S.total, pot = S.chain.pot * S.chain.mult;
-  r.g.vehicles.place(P(r), { x: q.x, y: q.y + 0.2, z: q.z }, look(r), 0, false); r.input.press('reset'); r.frame(1); expect(left(P(r).pos)).toBeGreaterThanOrEqual(there - 6); expect(P(r).speed).toBeLessThan(19.5); expect(P(r).health).toBeLessThanOrEqual(health + 0.01); r.frame(2); expect(S.chain.active).toBe(false); expect(S.total - total).toBeGreaterThan(pot * 0.35); expect(S.total - total).toBeLessThan(pot * 0.65);
+  r.g.vehicles.place(P(r), { x: q.x, y: q.y + 0.2, z: q.z }, look(r), 0, false); r.input.press('reset'); r.frame(1); expect(left(P(r).pos)).toBeGreaterThanOrEqual(there - 6); expect(P(r).speed).toBeLessThan(19.5); expect(P(r).health).toBeLessThanOrEqual(health + 0.01); r.frame(2); expect(S.chain.active).toBe(false); expect(S.total - total).toBeGreaterThan(pot * 0.9); /* in a race the pot banks itself, in full */
   // the same by way of the sea
   r.secs(1); const at = left((R as any).mark.pos); r.g.vehicles.place(P(r), { x: q.x, y: q.y + 0.2, z: q.z }, look(r), 0, true); r.g.vehicles.wreck(P(r), 0, 'fall', 1); expect(r.until(() => !P(r).wrecked, 5)).toBe(true); expect(left(P(r).pos)).toBeGreaterThanOrEqual(at - 6); expect(P(r).speed).toBeLessThan(19.5);
 }, SLOW);

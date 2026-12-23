@@ -38,7 +38,7 @@ const KINDS: (keyof EventMap)[] = ['chainAction', 'chainBank', 'chainLost', 'cha
 /** `talent` = with the talent of that vehicle. Left out: the rules everybody plays by. */
 export function fake(def = 'rivet', talent = false): Fake {
   const events = new Events(), me = car(1, 'player', talent ? def : { ...DEFS[def], talent: undefined }), list = [me], rivals: Fake['rivals'] = [], log: Fake['log'] = [], tags: string[] = [], pressed = new Set<string>();
-  const f = { me, list, rivals, log, tags, pressed, lane: null, mode: 'race' } as unknown as Fake;
+  const f = { me, list, rivals, log, tags, pressed, lane: null, mode: 'roam' } as unknown as Fake;
   const g = {
     events, playing: true, save: createSave(null), vehicles: { list, player: me, nearby: (p: any, r: number, out: Vehicle[]) => { out.length = 0; for (const v of list) if (Math.hypot(v.pos.x - p.x, v.pos.z - p.z) <= r) out.push(v); return out; } },
     world: { nearestLane: () => (f.lane ? { lane: {}, s: 0, dist: f.lane.dist } : null), laneAt: (_l: unknown, _s: number, out: any) => { Object.assign(out.dir, f.lane!.dir); } },

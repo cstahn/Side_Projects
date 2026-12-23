@@ -42,6 +42,9 @@ export function arcNow(c: Corner, p: V3, h: number, speed: number): number {
   const near = arcTo(p, h, c.x, c.z, c.h), far = arcTo(p, h, c.x + c.ox, c.z + c.oz, c.h); if (far < 5 || near > 1e6) return 0; return clamp(clamp((speed * speed) / EASY, near, far), R_MIN, c.go);
 }
 
+/** No crossing, but the road itself turns sharply: a corner all the same. */
+const elbow = (j: Junction): boolean => j.kind === 'joint' && j.arms.length === 2 && j.arms[0].dir.x * j.arms[1].dir.x + j.arms[0].dir.z * j.arms[1].dir.z > -0.82;
+
 /**
  * Which street does the driver mean? Fills c and says true when there is one within reach. `wish` = the turn the race or the arrow asks for
  * (left positive) and `far` the metres to it, when they are known: that crossing and that street win, and the wheel may come over early.
@@ -50,7 +53,7 @@ export function findCorner(g: LaneGraph, p: V3, h: number, speed: number, side: 
   const asked = Number.isFinite(wish) && wish * side > 0.5 && far < 75;
   const dx = -Math.sin(h), dz = -Math.cos(h); let best = Infinity, J: Junction | null = null;
   for (const j of g.junctions) {
-    if (j.kind !== 'junction' || Math.abs(j.pos.y - p.y) > 5) continue; const x = j.pos.x - p.x, z = j.pos.z - p.z, f = x * dx + z * dz; if (f < -j.radius * 0.5 || f > (asked ? 84 : 48) + j.radius) continue; const rank = asked ? Math.abs(f - far - 16) : f; if (rank >= best) continue;
+    if (!(j.kind === 'junction' || elbow(j)) || Math.abs(j.pos.y - p.y) > 5) continue; const x = j.pos.x - p.x, z = j.pos.z - p.z, f = x * dx + z * dz; if (f < -j.radius * 0.5 || f > (asked ? 84 : 48) + j.radius) continue; const rank = asked ? Math.abs(f - far - 16) : f; if (rank >= best) continue;
     if (Math.abs(x * dz - z * dx) > j.radius + 6) continue; best = rank; J = j;
   }
   if (!J) return false; const free = (speed * speed) / EASY; let cost = Infinity, own = 10, face = -2; for (const a of J.arms) { const q = -(a.dir.x * dx + a.dir.z * dz); if (q > face) { face = q; own = a.halfWidth; c.base = Math.atan2(a.dir.x, a.dir.z); } }

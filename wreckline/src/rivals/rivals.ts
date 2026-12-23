@@ -64,7 +64,8 @@ class RivalSystem implements Rivals, Field {
   }
   get tier(): Tier { return this.tier_; } set tier(t: Tier) { this.tier_ = t; }
   get feed(): readonly FeedItem[] { return this.voices.feed; }
-  get level(): (typeof TIERS)['normal'] { return TIERS[this.tier_]; }
+  get level(): (typeof TIERS)['normal'] { const p = this.push; if (p <= 0) return TIERS[this.tier_]; if (this.pushed.p !== p || this.pushed.t !== this.tier_) { const T = TIERS[this.tier_]; this.pushed = { p, t: this.tier_, l: { ...T, corner: T.corner * (1 + 0.08 * p), brake: T.brake * (1 + 0.08 * p), pace: T.pace * (1 + 0.04 * p), boost: Math.min(1, T.boost + 0.2 * p) } }; } return this.pushed.l; }
+  /** 0..1: how much better than their tier they drive, because the race is one of the later ones. Their own pace, not a rubber band. */ push = 0; private pushed: { p: number; t: Tier; l: (typeof TIERS)['normal'] } = { p: 0, t: 'normal', l: TIERS.normal };
 
   // ------------------------------------------------------------------ setting up
   setRace(o: OpenRace | null): void { this.open = o; if (o) this.track = null; }
