@@ -24,7 +24,7 @@ const tankerTuesday: CrashSite = {
   ],
   parked: [{ def: 'bus', x: -688.6, z: 444, heading: N, count: 1 }, { def: 'tanker', x: -652, z: 437, heading: W, count: 3, gap: 2 }, { def: 'sedan', x: -654, z: 445, heading: E, count: 3 }, { def: 'van', x: -686, z: 459, heading: N, count: 1 }, { def: 'hatch', x: -673, z: 465.5, heading: W, count: 1 }],
   pickups: [{ kind: 'cash', at: { x: -800, z: 444 } }, { kind: 'cash', at: { x: -770, z: 441.5 } }, { kind: 'x2', at: { x: -738, z: 446 } }, { kind: 'traffic', at: { x: -752, z: 440.5 } }, { kind: 'boom', at: { x: -676, z: 466, up: 1.4 } }],
-  feed: 1.1, heavies: 0.1, medals: [20_000_000, 65_000_000, 120_000_000], hour: 9, weather: 'clear',
+  feed: 1.1, heavies: 0.1, medals: [20_000_000, 55_000_000, 95_000_000], hour: 9, weather: 'clear',
 };
 const b = BRIDGE, ramp = (z: number): number => rampY(z - b.foot0);
 const mindTheGap: CrashSite = {
