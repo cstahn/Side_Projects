@@ -9,6 +9,7 @@ let ready: Promise<void> | null = null;
 export const initRapier = () => (ready ??= RAPIER.init());
 
 /** Thin layer over Rapier: tags, rays, and contacts measured with the speeds from BEFORE the step. */
+const LIVE = (c: RAPIER.Collider): boolean => c.isEnabled() && c.parent()?.isEnabled() !== false;
 export class Physics implements IPhysics {
   readonly R = RAPIER;
   readonly world: RAPIER.World;
@@ -40,7 +41,9 @@ export class Physics implements IPhysics {
 
   ray(o: V3, d: V3, max: number, filter: number, ignore?: RAPIER.RigidBody): RayHit | null {
     const r = this.rayObj; r.origin.x = o.x; r.origin.y = o.y; r.origin.z = o.z; r.dir.x = d.x; r.dir.y = d.y; r.dir.z = d.z;
-    const h = this.world.castRayAndGetNormal(r, max, true, undefined, this.groups(0xffff, filter), undefined, ignore);
+    let h = this.world.castRayAndGetNormal(r, max, true, undefined, this.groups(0xffff, filter), undefined, ignore);
+    // what was switched off a moment ago (a set piece that stands again) stays in the search tree until the next step
+    if (h && !LIVE(h.collider)) h = this.world.castRayAndGetNormal(r, max, true, undefined, this.groups(0xffff, filter), undefined, ignore, LIVE);
     if (!h) return null;
     const t = h.timeOfImpact, out = this.hit;
     out.dist = t; out.point.x = o.x + d.x * t; out.point.y = o.y + d.y * t; out.point.z = o.z + d.z * t;

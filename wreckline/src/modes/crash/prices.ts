@@ -17,7 +17,7 @@ export const RUN = {
 /** How a crash builds up (show.ts). Seconds of game time unless it says real. */
 export const SHOW = { /** The lorry sets off, and at the latest. */ big: 2.7, bigMax: 4.3, /** ... or after so many real seconds, plus what good driving earned. */ wait: 3.9, /** Time runs this much slower while money is flowing. */ slow: 0.36, /** Real seconds in which the flow is forgotten. */ cool: 0.9, /** Real seconds of the last look. */ curtain: 1.6 } as const;
 /** Wrecks that catch fire and bang. early and most = how many in a run before and with the big one. jump = metres beyond the fireball; gap = seconds between two bangs. */
-export const FIRE = { radius: 6.5, power: 12, jump: 4.5, early: 4, most: 16, gap: 0.1, /** The fire runs to the star attraction: seconds until it sets off, metres and seconds between two bangs. */ fuse: 0.4, stride: 11, beat: 0.12, /** Farther from the middle of the site than this it does not get. */ reach: 70 } as const;
+export const FIRE = { radius: 6.5, power: 12, jump: 4.5, early: 4, most: 16, gap: 0.1, /** The fire runs to the star attraction: seconds until it sets off, metres and seconds between two bangs. */ fuse: 0.4, stride: 11, beat: 0.12, /** Farther from the middle of the site than this it does not get: the lifting bridge of Mind the Gap is 104 m away. */ reach: 110 } as const;
 /** The wreck belongs in the pile-up: how fast it may still be after the first hit, and how far from the middle of the site it gets without being held back (the brake grows with every metre more). */
 export const HOLD = { least: 10, most: 15, perMetre: 0.42, /** Share of the site's radius: everything in the plan stands inside it. */ leash: 0.9, brake: 9, perOver: 1.9 } as const;
 export const BOOM = {

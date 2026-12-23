@@ -59,7 +59,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     shots: [
       { from: up(34, 16, -101), to: up(27, 12, -110), look: up(-6, 1, -110), seconds: 1.8 },
-      { from: up(-8, 2, -114), to: up(-42, 2.2, -114), look: up(-28, 2, -125), lookTo: up(-58, 2, -125), seconds: 1.6 },
+      { from: up(-19, 2.2, -113), to: up(-42, 2.2, -114), look: up(-32, 2, -125), lookTo: up(-58, 2, -125), seconds: 1.6 },
       { from: up(1, 3.2, -103), to: up(3.5, 2.6, -94), look: up(14.6, 1.2, -88), lookTo: up(17, 4.5, -66), seconds: 1.5 },
       { from: up(116, 3.4, -108), to: up(131, 1.7, -109), look: up(137, 1, -113.5), seconds: 1.2 },
     ],
