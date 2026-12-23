@@ -243,7 +243,7 @@ export class Props implements IProps {
   private ram(v: Vehicle, i: number, speed: number): void {
     const k = this.kinds[this.type[i]], d = k.def, vn = v.vel.x * this.hitX + v.vel.z * this.hitZ; if (vn <= .3) return;
     const kg = v.def.handling.mass * v.mods.mass, ram = Math.max(1, v.mods.ram), eff = Math.max(vn, speed * SMASH.glance) * this.massK(kg) * ram * (v.boosting ? 1.2 : 1), need = d.breakSpeed * Math.sqrt(this.size[i]);
-    if (eff < d.push) return; const nx = this.hitX, nz = this.hitZ, by = this.owner(v);
+    if (eff < d.push) return; const nx = this.hitX, nz = this.hitZ, by = this.owner(v); if (this.hold?.(i, by)) return;
     if (eff < need) { set3(P, v.vel.x * .75 + nx, 1.2, v.vel.z * .75 + nz); this.fell(i, P, eff, by, true); return; }
     // the price: a tuned share of a real collision, along the line of the hit
     const M = d.mass * this.size[i], share = Math.min(SMASH.lossMax, (M / (M + kg)) * (v.boosting ? SMASH.lossBoost : SMASH.loss) / ram), dv = Math.max(vn, 0) * share;
@@ -252,7 +252,7 @@ export class Props implements IProps {
   }
   /** The solver reported a real contact with a standing prop. */
   private touched(i: number, o: ColliderRef, speed: number): void {
-    if (this.state[i] !== STAND || speed < 2) return; const d = this.kinds[this.type[i]].def;
+    if (this.state[i] !== STAND || speed < 2 || this.hold?.(i, o.kind === 'vehicle' ? this.owner(o.vehicle) : o.kind === 'debris' && o.until > this.g.time.now ? o.instigator : 0)) return; const d = this.kinds[this.type[i]].def;
     if (o.kind === 'debris') {
       const r = this.rigid[o.index]; if (!r?.on || r.shrink > 0) return; const eff = speed * clamp(Math.sqrt(r.mass / 230), .16, 1.7);
       if (eff > d.breakSpeed * .85) this.queue(Job.Break, 0, i, 0, 0, 0, r.vel.x * .8, 1.5, r.vel.z * .8, eff, o.until > this.g.time.now ? o.instigator : 0);
@@ -269,6 +269,10 @@ export class Props implements IProps {
   }
 
   // ================================================================== breaking
+  /** Crash Mode: things that may not break yet, by index and by who does it (the fuse of a step that the player can still do). */ hold: ((i: number, by: ActorId) => boolean) | null = null;
+  where(i: number): V3 { return v3(this.pos[i * 4], this.pos[i * 4 + 1], this.pos[i * 4 + 2]); }
+  /** Whole things that explode, within r metres of a place. */
+  explosives(x: number, z: number, r: number): number[] { const out: number[] = []; for (let i = 0; i < this.n; i++) if (this.state[i] === STAND && this.kinds[this.type[i]].def.effect === 'explode' && Math.hypot(this.pos[i * 4] - x, this.pos[i * 4 + 2] - z) <= r) out.push(i); return out; }
   smash(i: number, vel: V3, force: number, by: ActorId): void { if (i >= 0 && i < this.n && this.state[i] === STAND) { copy3(P, vel); this.fell(i, P, Math.max(this.kinds[this.type[i]].def.breakSpeed, force * 16), by, false); } }
   smashInRadius(pos: V3, r: number, power: number, by: ActorId): number {
     let hits = 0; const R = r + 1.5, x0 = Math.floor((pos.x - R) / CELL), x1 = Math.floor((pos.x + R) / CELL), z0 = Math.floor((pos.z - R) / CELL), z1 = Math.floor((pos.z + R) / CELL);
@@ -276,7 +280,7 @@ export class Props implements IProps {
       const l = this.grid.get(key(ix, iz)); if (!l) continue;
       for (let q = 0; q < l.length; q++) {
         const i = l[q]; if (this.state[i] !== STAND) continue; const o = i * 4, k = this.kinds[this.type[i]], s = this.size[i], dx = this.pos[o] - pos.x, dz = this.pos[o + 2] - pos.z, y0 = this.pos[o + 1], dy = pos.y < y0 ? y0 - pos.y : Math.max(0, pos.y - y0 - k.height * s), flat = Math.max(0, Math.hypot(dx, dz) - k.radius * s * .8), d = Math.hypot(flat, dy);
-        if (d > r) continue; const near = 1 - d / r, eff = power * (.55 + .9 * near); if (eff < k.def.breakSpeed * .62) continue;
+        if (d > r) continue; const near = 1 - d / r, eff = power * (.55 + .9 * near); if (eff < k.def.breakSpeed * .62 || this.hold?.(i, by)) continue;
         const h = Math.hypot(dx, dz) || 1, push = power * (.35 + near); hits++; const vx = (dx / h) * push, vz = (dz / h) * push, vy = 1 + power * .28 * near;
         if (k.def.effect === 'explode' || this.fresh > 26) this.queue(Job.Break, .05 + d * .022 + this.g.rng.next() * .05, i, 0, 0, 0, vx, vy, vz, eff, by); else { set3(P, vx, vy, vz); this.fell(i, P, eff, by, false); }
       }

@@ -4,7 +4,7 @@ import { ITEM, PIECE } from './officer';
 
 interface Row { text: string; n: number; amount: number }
 export class Bill {
-  /** Before the multiplier. */ raw = 0; /** Broken with a hand on the stick or by a blast. The first hit alone feeds no fire. */ fuel = 0; lit = false; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; bonus = 0; /** Steps of the plan that went up without the player: a tip, not multiplied. */ luck = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
+  /** Before the multiplier. */ raw = 0; /** Broken with a hand on the stick, or by a blast of somebody who steers. The first hit alone feeds no fire, and neither does tapping BOOM. */ fuel = 0; lit = false; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; bonus = 0; /** Steps of the plan that went up without the player: a tip, not multiplied. */ luck = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
   get total(): number { return Math.round(this.raw * this.mult) + this.bonus + this.luck + this.round; }
   clear(): void { this.raw = this.fuel = this.wrecks = this.heavies = this.props = this.blasts = this.pieces = this.bonus = this.luck = this.round = this.pay = 0; this.mult = 1; this.lit = false; this.rows.clear(); }
   private add(key: string, text: string, price: number, own: boolean, n = 1): number { const amount = Math.round(price); let r = this.rows.get(key); if (!r) this.rows.set(key, (r = { text, n: 0, amount: 0 })); r.n += n; r.amount += amount; this.raw += amount; if (own && this.lit) this.fuel += amount; return amount; }

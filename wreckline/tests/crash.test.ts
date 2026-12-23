@@ -113,7 +113,7 @@ describe('the flow', () => {
     play(2); expect(C.bill).toBeLessThan(C.medals[1]); expect(C.tip).toMatch(/^(The crane was still standing|Too late for the crane): about \+\$\d+M$/); r.start('crash-four-way', 1, true); expect(C.tip).toBeUndefined();
   }, SLOW);
   test('round 3, C3: when nothing moves any more it closes, with a last look round', async () => {
-    const r = await crashRig(O), C = r.crash.crash, run = r.crash as any, V = r.g.vehicles, P = V.player; r.start('crash-four-way', 1, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; r.secs(8);
+    const r = await crashRig(O), C = r.crash.crash, run = r.crash as any, V = r.g.vehicles, P = V.player; r.start('crash-four-way', 1, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; run.work.lead(1); r.g.setpieces.fire('crane', 1); /* else it would come down in the last look, and that is waited for */ r.secs(8);
     // the street is empty, no surprise is left, the counter still asks for cars: the show ends by itself, with its wide look (show.ts)
     run.feed.on = false; for (const v of [...V.list]) if (v !== P) V.despawn(v); C.detonator.ready = false; C.detonator.have = 0; C.detonator.need = 15; P.body.setLinvel({ x: 0, y: 0, z: 0 }, true); const t0 = run.since; expect(r.until(() => run.show.curtain > 0, 12)).toBe(true); expect(run.since - t0).toBeLessThan(4.5); expect(C.phase).toBe('crash'); r.frame(2); expect(C.last).toBe(true); expect(C.mark).toBeNull(); expect(r.crash.director.away).toBeDefined(); let n = 0; r.until(() => { n++; return C.phase === 'bill'; }, 6); expect(C.phase).toBe('bill'); expect(n / 60, 'a short beat').toBeLessThan(2.6); r.pad.override = null;
   }, SLOW);
@@ -124,9 +124,9 @@ describe('the flow', () => {
   test('a crash that has run dry asks for FINISH', async () => {
     const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 6, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(C.over).toBeFalsy(); expect(r.until(() => !!C.over || C.phase === 'bill', 80)).toBe(true); expect(C.phase).toBe('crash'); finish(r); expect(C.over).toBe(false); r.pad.override = null;
   }, SLOW);
-  test('a step whose target goes up without the player is not done: a small lucky bonus, and it can still be done', async () => {
+  test('a step whose target goes up without the player is not done: nobody calls it lucky as long as it can still be done', async () => {
     const r = await crashRig(O), C = r.crash.crash; r.start('crash-four-way', 4, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(C.plan[1].done).toBe(false); const t = r.g.vehicles.list.find((v) => v.def.id === 'tanker')!; expect(t).toBeTruthy();
-    const run = r.crash as any; r.secs(0.2); run.work.led = -9; run.work.thrown.clear(); r.g.vehicles.wreck(t, 0, 'setpiece', 2); r.frame(3); expect(C.plan[1].done).toBe(false); expect(C.plan[1].lucky).toBe(75_000); expect(C.mark!.name, 'the wreck of it is still there to be hit').toMatch(/CROSSING|TANKER/);
+    const run = r.crash as any; r.secs(0.2); run.work.led = -9; run.work.thrown.clear(); r.g.vehicles.wreck(t, 0, 'setpiece', 2); r.frame(3); expect(C.plan[1].done).toBe(false); expect(C.plan[1].lucky).toBe(0); expect(r.calls.join()).not.toMatch(/lucky/i); expect(C.mark!.name, 'the wreck of it is still there to be hit').toMatch(/CROSSING|TANKER/);
     const P = r.g.vehicles.player; run.work.lead(1); r.g.events.emit('impact', { a: P, b: t, point: { ...t.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 1 }); r.frame(3); expect(C.plan[1].done).toBe(true);
   }, SLOW);
   test('a wreck that lies still gets going again while there is still something to hit', async () => {

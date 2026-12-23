@@ -23,7 +23,7 @@ describe('the picture', () => {
     size.sort((a, b) => a - b); expect(size[size.length >> 1], 'half of the time wider than a tenth of the picture').toBeGreaterThan(0.1); expect(size.filter((x) => x > 0.06).length / size.length).toBeGreaterThan(0.85); expect(seat / size.length).toBeGreaterThan(0.93); expect(wide, 'but it steps back for the big moments').toBeGreaterThan(28);
   }, SLOW);
   test('the stick moves the wreck also while the picture shows something that falls elsewhere, and a BOOM brings the picture back', async () => {
-    const r = await hit('four-way', 3), c = r.crash, D = c.director; r.secs(1.5); (D as any).swing = () => {}; (D as any).shows = () => false; r.g.setpieces.fire('crane', 1, { x: 0, y: 0, z: 0 });
+    const r = await hit('four-way', 3), c = r.crash, D = c.director; r.secs(1.5); (D as any).swing = () => {}; (D as any).shows = () => false; (r.g.setpieces as any).hold = null; /* this is about the picture, not about who may do it */ r.g.setpieces.fire('crane', 1, { x: 0, y: 0, z: 0 });
     expect(r.until(() => D.away, 8), 'a picture of its own').toBe(true); expect(D.falling, 'before it lands').toBe(true); const b = r.g.vehicles.player.body, A = b.linvel(), a = { x: A.x, z: A.z }, hand = D.hand; r.pad.override = { ...r.pad.override!, steer: 1 }; r.secs(0.4); const B = b.linvel(); expect(D.away).toBe(true); expect(D.hand).toBe(hand); expect(Math.hypot(B.x - a.x, B.z - a.z)).toBeGreaterThan(1.5);
     c.crash.detonator.ready = true; r.pad.press('detonate'); r.until(() => c.crash.detonator.blasts > 0, 1); r.frame(2); expect(D.away).toBe(false); delete (D as any).swing; delete (D as any).shows; r.pad.override = null;
   }, SLOW);
@@ -38,5 +38,9 @@ describe('call-outs', () => {
     const g = new CallGate(), run = (s: number) => { let c = null; for (let t = 0; t < s - 1e-6; t += 1 / 60) c = g.tick(1 / 60) ?? c; return c; };
     expect(g.offer('KABOOM', '', 'hot')?.a).toBe('KABOOM'); run(0.1); expect(g.offer('BILL x4', '', 'hot')).toBeNull(); expect(g.offer('SILVER', '', 'good')).toBeNull(); expect(run(0.3)?.a, 'the medal').toBe('SILVER');
     run(0.5); expect(g.offer('BILL x5', '', 'hot')?.a, 'the old one goes').toBe('BILL x5'); run(0.05); expect(g.offer('$2.5 MILLION', '', 'hot')?.a, 'more important: at once').toBe('$2.5 MILLION'); expect(g.offer('TANKER', '', 'hot')).toBeNull(); expect(run(3), 'dropped for good').toBeNull(); expect(g.on).toBe(false);
+  });
+  test('STEP n DONE wins over the BOOM that did it and stays long enough to be read; a medal comes right after it', () => {
+    const g = new CallGate(), run = (s: number) => { let c = null; for (let t = 0; t < s - 1e-6; t += 1 / 60) c = g.tick(1 / 60) ?? c; return c; };
+    expect(g.offer('KABOOM', '', 'hot')).toBeTruthy(); expect(g.offer('STEP 2 DONE', '', 'good')?.a).toBe('STEP 2 DONE'); expect(g.offer('KABOOM', '', 'hot')).toBeNull(); run(0.6); expect(g.offer('BILL x4', '', 'hot')).toBeNull(); expect(g.offer('SILVER', '', 'good')).toBeNull(); expect(run(0.2)).toBeNull(); expect(run(0.3)?.a).toBe('SILVER'); expect(g.offer('ALL TO PLAN', '', 'good')?.a).toBe('ALL TO PLAN'); run(1); expect(g.offer('DETONATOR', '', 'hot')?.a, 'then the next one').toBe('DETONATOR');
   });
 });
