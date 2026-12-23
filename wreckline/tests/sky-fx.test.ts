@@ -65,7 +65,7 @@ describe('light trails of a real car', () => {
     const put = (): void => { c.pos.x = c.prevPos.x = 0; c.pos.z = c.prevPos.z = z; c.pos.y = c.prevPos.y = y(z) - sunk; }; for (let i = 0; i < 60; i++) { z -= 1; put(); g.gfx.camera.position.set(0, y(z + 7) + 2, z + 7); g.gfx.camera.lookAt(0, y(z) + 1, z); run(1 / 60); }
     const G = fx.trails.mesh.geometry, P = G.attributes.position.array as Float32Array, I = G.index!.array, out: number[] = []; for (let i = 0; i < G.drawRange.count; i += 6) { const q = I[i] >> 1, Y = (P[q * 6 + 1] + P[q * 6 + 4]) / 2, Z = (P[q * 6 + 2] + P[q * 6 + 5]) / 2; if (Z > z + 2.4 + 3.2) out.push(Y - y(Z)); } return out;
   }
-  test('lie on the asphalt, not under it, however low the body sits: on the flat, uphill, downhill and on a bridge', () => { for (const sunk of [0, .12, .2]) for (const slope of [0, .2, -.2]) { const h = over(sunk, slope, true); expect(h.length, `${sunk} ${slope}`).toBeGreaterThan(40); expect(Math.min(...h), `${sunk} ${slope}`).toBeGreaterThan(.08); expect(Math.max(...h), `${sunk} ${slope}`).toBeLessThan(.2); } });
+  test('lie on the asphalt, not under it, however low the body sits: on the flat, uphill, downhill and on a bridge', () => { for (const sunk of [0, .12, .2, .6]) for (const slope of [0, .2, -.2]) { const h = over(sunk, slope, true); expect(h.length, `${sunk} ${slope}`).toBeGreaterThan(40); expect(Math.min(...h), `${sunk} ${slope}`).toBeGreaterThan(.08); expect(Math.max(...h), `${sunk} ${slope}`).toBeLessThan(.2); } });
   test('without a wheel on the ground the height comes from the model', () => { const h = over(0, 0, false); expect(Math.min(...h)).toBeGreaterThan(.08); expect(Math.max(...h)).toBeLessThan(.2); });
 });
 
@@ -82,6 +82,11 @@ describe('smoke in Crash Mode', () => {
   test('never more than its ration, and the cloud behind the wreck stays as thick', () => { const a = scene(false, 230, 0), b = scene(true, 230, 0); expect(a.layers).toBeGreaterThan(6); expect(b.layers).toBeLessThan(RATION.soft * 1.6); expect(a.through).toBeLessThan(.02); expect(b.through).toBeLessThan(.06); });
   test('a small cloud is drawn puff for puff', () => { const a = scene(false, 20, 0), b = scene(true, 20, 0); expect(a.layers).toBeLessThan(RATION.soft); expect(b.n).toBe(a.n); expect(b.s.keep.soft).toBe(1); });
   test('what drifts between the lens and the wreck steps aside', () => { const a = scene(false, 0, 30), b = scene(true, 0, 30); expect(a.layers).toBeGreaterThan(1); expect(b.layers).toBeLessThan(a.layers); expect(b.through).toBeGreaterThan(a.through); });
+  test('first go the puffs nobody can see: those behind a thick cloud; the same ones beside it all stay', () => {
+    const count = (x: number): number => { const s = new Sprites(300, () => 0), cam = new THREE.PerspectiveCamera(64, 2.16); cam.position.set(0, 2, 0); cam.lookAt(0, 2, -20); cam.updateMatrixWorld(); s.car.value.set(0, -40, -17, 1.1); s.ration = true; for (let i = 0; i < 24; i++) s.add(T.SMOKE, -7 + (i % 3) * .3, 2 + (i % 2) * .3, -25, 0, 0, 0, 40, 4, 4, .1, .1, .1, .9); for (let i = 0; i < 12; i++) s.add(T.SMOKE, x + (i % 4) * .2, 2, -34, 0, 0, 0, 40, 1.2, 1.2, .1, .1, .1, .5);
+      for (let i = 0; i < 300; i++) { s.sim(1 / 60, 0, 0); s.flush(cam, 780); } const G = s.mesh.geometry as THREE.InstancedBufferGeometry, P = G.attributes.iP.array as Float32Array; let n = 0; for (let i = 0; i < G.instanceCount; i++) if (P[i * 4 + 2] < -33) n++; return n; };
+    expect(count(-9)).toBe(0); expect(count(9)).toBe(12);
+  });
   test('puffs that stand for others are denser, never thinner', () => { expect(denser(.3, 1)).toBeCloseTo(.3, 5); expect(denser(.3, .5)).toBeCloseTo(.51, 2); expect(denser(.5, .2)).toBeLessThanOrEqual(.94); expect(denser(.96, .5)).toBe(.96); expect(denser(0, .2)).toBe(0); });
   test('only Crash Mode asks for it', () => { const { g, fx, run } = make(); run(1 / 60); expect(fx.sprites.ration).toBe(false); (g as any).modes = { view: { mode: 'pileup' } }; run(1 / 60); expect(fx.sprites.ration).toBe(true); (g as any).modes.view.mode = 'race'; run(1 / 60); expect(fx.sprites.ration).toBe(false); });
 });

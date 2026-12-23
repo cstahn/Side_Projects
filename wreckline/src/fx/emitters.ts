@@ -74,11 +74,11 @@ export class Emitters {
     const ind = c.wrecked && c.wreckTime < 9 ? 2 : c.rig.indicator; if (ind && dist < 90 && Math.sin(t * 8.4 + s.seed * 6) > 0) for (let i = 0; i < m.lamps.length; i++) { const side = m.lamps[i].x < 0 ? -1 : 1; if (ind !== 2 && ind !== side) continue; const p = face > 0 ? m.lamps[i] : m.tails[i]; if (!p) continue; this.o.x = p.x * 1.28; this.o.y = p.y - .05; this.o.z = p.z * .97; this.at(this.o, this.w); G.halo(this.w.x, this.w.y, this.w.z, 0xff9a1e, .55, 1.3 * far); }
   }
 
-  /** How far the road is below a point of the car (P, in the world now). It is what the back wheels on that side stand on (the rays of vehicle/sim.ts): a body sits up to 20 cm lower at speed than the model says,
+  /** How far the road is below a point of the car (P, in the world now). It is what the back wheels on that side stand on (the rays of vehicle/sim.ts): a body sits up to 20 cm lower at speed than the model says (the monster truck 60 cm),
    *  and a line that lies 10 cm too low is under the asphalt. Right on bridges and in tunnels too, where the height of the land would be wrong. Without a wheel on the ground: from the model. */
   private below(c: Vehicle, p: V3, P: V3): number {
     const m = p.y / Math.max(.5, c.up.y), w = c as Vehicle & { plane?: Float32Array; hit?: Uint8Array }; if (!w.plane || !w.hit) return m;
-    const side = p.x < 0 ? 0 : 1; for (const i of [2 + side, 3 - side, side, 1 - side]) { if (!w.hit[i]) continue; const n = w.plane, q = i * 4, d = P.y - (n[q + 3] - n[q] * P.x - n[q + 2] * P.z) / Math.max(.2, n[q + 1]); if (Math.abs(d - m) < .5) return d; } return m;
+    const side = p.x < 0 ? 0 : 1; for (const i of [2 + side, 3 - side, side, 1 - side]) { const n = w.plane, q = i * 4; if (!w.hit[i] || !n[q + 3]) continue; /* 0 = this tyre rolls over another car */ const d = P.y - (n[q + 3] - n[q] * P.x - n[q + 2] * P.z) / Math.max(.2, n[q + 1]); if (Math.abs(d - m) < 1.2) return d; } return m;
   }
   /** Lamps smear into lines on boost and in drifts. In the air there is no road, and no line. */
   private trails(c: Vehicle, m: Meta, s: VState, tr: Trails): void {
