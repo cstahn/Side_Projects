@@ -20,7 +20,7 @@ import { headline, Voice, type Cue, type Tone } from './voice';
 import { Race } from './race';
 import { Arena } from './arena';
 import { PileUp } from './pileup';
-import { Roam } from './roam';
+import { Roam, type Offer } from './roam';
 import { Columns } from './columns';
 import { Challenge, type StartLine } from './challenge';
 import { Burnout, LAUNCH, type Start } from './nitro';
@@ -67,7 +67,7 @@ export class Modes implements IModes {
   private goal_: Goal | null = null;
   /** Where the player chose to go. Nothing clears it but arriving, choosing again, or setGoal(null). */ get goal(): Goal | null { return this.goal_; }
   setGoal(g: Goal | null): void { this.goal_ = g ? { ...g, pos: { ...g.pos } } : null; this.roam.aimAt(); }
-  /** Something can be started right here with 'flash' or 'confirm'. */ get offer(): { name: string; kind: 'race' | 'crash' | 'duel'; id: string } | null { return this.live && this.event.id === FREE ? this.roam.offer : null; }
+  /** Something can be started right here with 'flash' or 'confirm'. */ get offer(): Offer | null { return this.live && this.event.id === FREE ? this.roam.offer : null; }
   /** Called when a free roam begins. Coming back from an event it goes on where it stopped, and what was broken stays broken; from the menu it is a new one. */
   takeSession(): { pos: V3; heading: number } | null {
     const s = this.returning ? this.session : null; this.returning = false; this.session = null; if (s) (this.g.props as unknown as { clear?: (l: readonly number[]) => void }).clear?.(s.broken); else this.goal_ = null; this.carried = s?.score ?? 0; (this.g.score as unknown as { carry?: (n: number) => void }).carry?.(this.carried); this.broken = s?.broken ?? []; return s;
@@ -87,7 +87,7 @@ export class Modes implements IModes {
     const g = this.g, v = this.view, e = mode === 'pileup' ? crashEvent(eventId) : mode === 'race' ? this.raceEvent(eventId) : pickEvent(mode, eventId), was = g.ui?.screen; this.reset(); this.fromMenu = was !== 'hud' && was !== 'pause' && was !== 'results'; /* every screen where something new is chosen: events, crash sites, map, garage */
     const again = e === this.event && this.seen.has(e.id), rules = this.rules[e.mode]; this.cur.clear(); this.honour.stop(); this.columns.hide(); this.cur = rules; this.event = e;
     this.result = null; this.tally.wrecks = this.tally.smashes = this.tally.bestChain = 0; this.records.reset(); this.voice.reset(); this.heldN = 0; this.opening = null; this.turned = false; this.start_ = 'none'; this.burnout.reset(); this.launched = true; this.boostRaw = true; this.outT = 0; this.shotOn = false;
-    v.mode = e.mode; v.title = e.name; v.countdown = 0; v.startHint = undefined; v.missed = null; this.revving = false; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.race = null;
+    v.mode = e.mode; v.title = e.name; v.countdown = 0; v.startHint = undefined; v.missed = null; this.revving = false; v.timeLeft = e.time ?? null; v.timeUsed = 0; v.lap = v.laps = v.place = 0; v.racers = 1; v.standings.length = 0; v.objective = ''; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = v.lost = false; v.race = null;
     g.rivals.clear(); (g.vehicles as { autoReset?: boolean }).autoReset = false; // getting unstuck is the mode's business (respawn.ts): on the course, not on the nearest road
     g.tasks.enabled = !!e.jobs; g.traffic.setEnabled(true); g.traffic.density = e.traffic;
     if (e.id === FREE) this.light.roam(); else this.light.event(e); // what time it is and what the weather does: light.ts
@@ -134,7 +134,7 @@ export class Modes implements IModes {
   get wreckShow(): number { return this.cur.wreckShow === Infinity ? Infinity : this.live && this.view.phase === 'play' ? this.cur.wreckShow : this.view.phase === 'outro' ? 1.4 : Infinity; }
   /** The run is decided. Slow motion, camera, honours; results follow by themselves. */
   flag(): void {
-    const g = this.g, v = this.view; if (v.phase !== 'play') return; v.phase = 'outro'; this.outT = 0; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; this.columns.hide(); g.tasks.cancel(); g.tasks.enabled = false; g.ui.hint(null);
+    const g = this.g, v = this.view; if (v.phase !== 'play') return; v.phase = 'outro'; this.outT = 0; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = v.lost = false; this.columns.hide(); g.tasks.cancel(); g.tasks.enabled = false; g.ui.hint(null);
     g.score.bank(true); this.records.leave(); this.cur.flag?.();
   }
 

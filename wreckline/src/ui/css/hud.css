@@ -181,7 +181,7 @@
 #ui .score.best .score-num { color: #ffc21a; } #ui .score.best small { color: #ffc21a; }
 
 /* a race in the simple look: map, place and lap, the sign, three rows, speed and boost, the pedals, and what you hold */
-#ui .hud.lean :is(.score,.potwrap,.flashbtn,.race-cp,.race-t,.objective) { display: none !important; } #ui .hud.lean .ptlane { top: calc(var(--st) + 5.6rem); } #ui .hud.lean .ptlane .psum b { font-size: 2.2rem; color: rgb(var(--bank)); } #ui .hud.lean .ptlane .psum span { display: none; }
+#ui .hud.lean :is(.score,.potwrap,.flashbtn,.race:not(.scram) .race-cp,.race-t,.objective) { display: none !important; } #ui .hud.lean .ptlane { top: calc(var(--st) + 5.6rem); } #ui .hud.lean .ptlane .psum b { font-size: 2.2rem; color: rgb(var(--bank)); } #ui .hud.lean .ptlane .psum span { display: none; }
 #ui .hud.lean .sys-reset { visibility: hidden; } #ui .hud.lean.helpme .sys-reset { visibility: visible; } #ui .hud.lean .potwrap ~ .h-rc { --rc: 5.6rem; } #ui .hud.lean .h-rc .task { display: none; }
 #ui .say.s1 span { font-size: 1.3rem !important; line-height: 1.06; } #ui .say.s2 span { font-size: 1.25rem !important; letter-spacing: -.01em; } #ui.dev-touch [data-crash=crash] .lane { right: calc(var(--sr) + 22rem); }
 #ui .aim-t { transition: opacity .15s; } #ui .aim.quiet .aim-t { opacity: 0; } #ui .aim.saver { display: block; position: absolute; inset: 0; } #ui .saver .aim-r::before { border-color: rgb(var(--bank)); border-width: max(3px,.4rem); } #ui .saver.edge .aim-r::before { background: rgb(var(--bank)); } #ui .saver .aim-a::before { border-left-color: rgb(var(--bank)); } #ui .saver .aim-t::before { border-bottom-color: rgb(var(--bank)); } #ui .saver .aim-t span { color: rgb(var(--bank)); }
