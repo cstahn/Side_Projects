@@ -23,6 +23,7 @@ const L = {
   crane: ['Doughnut on the loose. I repeat: doughnut.', 'Somebody call a baker. And a crane.'],
   ready: ['Detonator is warm. Press the big one.', 'You may press it now. I am not looking.', 'The red button is lonely.'],
   blast: ['Was that necessary? Do it again.', 'There goes my eyebrows. Well done.', 'I will put "gust of wind".', 'That was on the good insurance.'],
+  fire: ['The fire wants that one too. I would hurry.', 'It is getting warm over there. Quick, please.', 'If you want it, now would be good.'],
   bus: ['The bus is rolling. Buses should not roll.', 'Next stop: upside down.'],
   sea: ['The sea did not want it either.', 'Returned to sender. Slightly damp.', 'Item refused by the harbour.'],
   deck: ['It was under the floor. Now it is not.', 'Found it. It was in the basement.', 'Mind the boards. Those were the boards.'],
