@@ -8,6 +8,7 @@
  * Local space of a piece: x to the right of its heading, y up, s along the heading; the origin is the foot of the anchor.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ColliderRef, Game } from '../../core/contracts';
 import { Layer } from '../../core/contracts';
@@ -21,10 +22,11 @@ const rot = (ax: 'x' | 'y' | 'z', a: number): Q4 => { const s = Math.sin(a / 2);
 const TV = new THREE.Vector3(), TQ = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), Qa = quat(), A = v3(), B = v3(), C = v3(), ME: ActorId = 1, PI = Math.PI;
 const M4 = (x: number, y: number, z: number, q: Q4 = quat(), sx = 1, sy = 1, sz = 1): THREE.Matrix4 => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(q.x, q.y, q.z, q.w), new THREE.Vector3(sx, sy, sz));
 
-/** Pack mesh at fixed places inside its parent. Returns null without a renderer. */
+/** Pack mesh at fixed places inside its parent. Returns null without a renderer. With a simple version in the pack, that one is drawn from 110 m on, in the shadow map and in the wet road. */
 function bits(g: Game, name: string, at: THREE.Matrix4[], cast = true): THREE.InstancedMesh | null {
-  if (!g.gfx?.scene || !g.assets.has(name) || !at.length) return null; const src = g.assets.mesh(name).geometry, geo = new THREE.BufferGeometry(); for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]); geo.setIndex(src.index);
-  const m = new THREE.InstancedMesh(geo, g.gfx.material('prop'), at.length); at.forEach((q, i) => m.setMatrixAt(i, q)); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(at.length * 3).fill(1), 3); m.computeBoundingSphere(); m.name = name; if (cast) { g.gfx.castShadow(m); g.gfx.reflect(m); } return m;
+  if (!g.gfx?.scene || !g.assets.has(name) || !at.length) return null; const src = g.assets.mesh(name).geometry, low = g.assets.has(name + '_lo') ? g.assets.mesh(name + '_lo').geometry : null; let geo = new THREE.BufferGeometry(); if (low) geo = mergeGeometries([src, low])!; else { for (const k of Object.keys(src.attributes)) geo.setAttribute(k, src.attributes[k]); geo.setIndex(src.index); }
+  const m = new THREE.InstancedMesh(geo, g.gfx.material('prop'), at.length); at.forEach((q, i) => m.setMatrixAt(i, q)); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(at.length * 3).fill(1), 3); m.computeBoundingSphere(); m.name = name; if (cast) { g.gfx.castShadow(m); g.gfx.reflect(m); }
+  if (low) { const n = src.index!.count, c = new THREE.Vector3(), eye = g.gfx.camera; m.onBeforeRender = (_r, _s, cam, q) => { const s = m.boundingSphere!, near = cam === eye && c.copy(s.center).applyMatrix4(m.matrixWorld).distanceTo(eye.position) - s.radius < 110; q.setDrawRange(near ? 0 : n, near ? n : low.index!.count); }; } return m;
 }
 /** Pink tubes that say "you can set this off". One draw call, brightness through iFx.x. */
 function outline(g: Game, lines: [V3, V3][], w: number, rgb: readonly [number, number, number] = [255, 46, 154], glow = 235): THREE.InstancedMesh | null {

@@ -42,13 +42,29 @@ class Batch {
     this.mesh = new THREE.Mesh(this.g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = order; this.g.instanceCount = 0;
   }
   arr(i: number): Float32Array { return this.arrs[i].array as Float32Array; }
-  flush(): void { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; for (const a of this.arrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } }
+  /** show = false: leave it to others whether it is visible (a power cut hides the street lamps). */
+  flush(show = true): void { this.g.instanceCount = this.n; if (show) this.mesh.visible = this.n > 0; if (this.n) for (const a of this.arrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * 4); a.needsUpdate = true; } }
+}
+
+/** Lights of the whole island in two lists of four numbers each; only those the camera could see now are handed to the graphics chip. The choice is made again when the camera has moved or turned a little. */
+export class Pick {
+  private x = 1e9; private y = 0; private z = 0; private fx = 0; private fy = 0; private fz = 1; /** Something in the lists has changed. */ stale = true;
+  /** From A, B (n lights, place first) into a, b. reach = how far away they glow, h = height of the wet road, whose mirror picture is drawn with the same lights. Returns how many, or -1 = still the same. */
+  run(cam: THREE.Camera, h: number, A: Float32Array, B: Float32Array, n: number, a: Float32Array, b: Float32Array, reach: number): number {
+    const e = cam.matrixWorld.elements, x = e[12], y = e[13], z = e[14], fx = -e[8], fy = -e[9], fz = -e[10], far = Math.min(reach, 1400);
+    if (!this.stale && Math.abs(x - this.x) + Math.abs(y - this.y) + Math.abs(z - this.z) < 8 && fx * this.fx + fy * this.fy + fz * this.fz > .9992) return -1;
+    this.stale = false; this.x = x; this.y = y; this.z = z; this.fx = fx; this.fy = fy; this.fz = fz; const slack = 10 + far * .045, y2 = 2 * h - y; let m = 0;
+    for (let i = 0; i < n * 4; i += 4) {
+      const l = (A[i] - x) * fx + (A[i + 2] - z) * fz, d = Math.max(l + (A[i + 1] - y) * fy, l - (A[i + 1] - y2) * fy); if (d < -slack || l > reach + slack) continue;
+      for (let k = 0; k < 4; k++) { a[m + k] = A[i + k]; b[m + k] = B[i + k]; } m += 4;
+    } return m / 4;
+  }
 }
 
 const MODES = { steady: 0, flicker: 1, blink: 2, chase: 3 } as const;
 const col = new THREE.Color();
 export class Glow {
-  readonly fixed: Batch; readonly halos: Batch; readonly pools: Batch;
+  /** Street lamps in sight, chosen from `all` every few metres. */ readonly fixed: Batch; readonly halos: Batch; readonly pools: Batch; private allA = new Float32Array(4096 * 4); private allB = new Float32Array(4096 * 4); private all = 0; private pick = new Pick();
   constructor(scene: THREE.Scene) {
     this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uGlowK: U.uGlowK, uStatic: { value: 1 } }, 20);
     this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uNight, uGlowK: U.uGlowK, uStatic: { value: 0 } }, 21);
@@ -56,9 +72,12 @@ export class Glow {
     scene.add(this.fixed.mesh, this.halos.mesh, this.pools.mesh);
   }
   addFixed(x: number, y: number, z: number, color: number, size: number, k: number, mode: keyof typeof MODES = 'steady', phase = 0): number {
-    const b = this.fixed; if (b.n >= b.max) return -1; const i = b.n++; col.set(color); b.arr(0).set([x, y, z, size], i * 4); b.arr(1).set([col.r * k, col.g * k, col.b * k, MODES[mode] + (phase % 1) * .99], i * 4); return i;
+    if (this.all >= this.fixed.max) return -1; const i = this.all++; this.pick.stale = true; col.set(color); this.allA.set([x, y, z, size], i * 4); this.allB.set([col.r * k, col.g * k, col.b * k, MODES[mode] + (phase % 1) * .99], i * 4); return i;
   }
-  fixedSize(i: number, size: number): void { if (i >= 0) this.fixed.arr(0)[i * 4 + 3] = size; }
+  fixedSize(i: number, size: number): void { if (i >= 0) { this.allA[i * 4 + 3] = size; this.pick.stale = true; } }
+  clearFixed(): void { this.all = 0; this.pick.stale = true; }
+  /** Before drawing. The halo of a lamp is gone 520 m away (HALO_V). */
+  choose(cam: THREE.Camera, roadY: number): void { const b = this.fixed, n = this.pick.run(cam, roadY, this.allA, this.allB, this.all, b.arr(0), b.arr(1), 520); if (n >= 0) { b.n = n; b.flush(false); } }
   /** This frame only. */
   halo(x: number, y: number, z: number, color: number, size: number, k = 1): void {
     const b = this.halos; if (b.n >= b.max) return; const i = b.n++ * 4, A = b.arr(0), B = b.arr(1); col.set(color); A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = col.r * k; B[i + 1] = col.g * k; B[i + 2] = col.b * k; B[i + 3] = 0;

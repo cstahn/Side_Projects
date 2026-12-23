@@ -136,7 +136,7 @@ export class Props implements IProps {
   private rigid: Rigid[] = []; private light: Light[] = []; private later: Later[] = []; private jets: Jet[] = []; private lightAt = 0; private fresh = 0;
   private draw: Draw | null; private col = new THREE.Color(); private dirty = true; private camAt = v3(1e9); private camDir = v3(); private clock = 0; private windT = 0; private fast: Vehicle[] = [];
   private signals: { i: number; group: number; phase: number; from: number; per: number; lit: number }[] | null = null; private lens: THREE.Mesh | null = null; private lensT = 0;
-  private soup = new Store(); private soupMesh: THREE.Mesh | null = null; private soupSig: number[] = []; private soupN = 0; private poseT = new Float32Array(12); private soupStill = false;
+  private soup = new Store(); private soupMesh: THREE.Mesh | null = null; private soupSig: number[] = []; private soupN = 0; /** Triangle corners of the real bodies, in front of the little bits. */ private soupBig = 0; private poseT = new Float32Array(12); private soupStill = false;
   // result of the last sweep test
   private hitT = 0; private hitX = 0; private hitZ = 0;
 
@@ -476,11 +476,11 @@ export class Props implements IProps {
     for (const v of this.cells) {
       const X = v.x - c.x, Z = v.z - c.z, far = Math.hypot(X, Z) - H, sees = wide || (X * fx + Z * fz > -H && Math.abs(X * fz - Z * fx) - H * (1 + side) < (X * fx + Z * fz) * side), shade = Math.hypot(v.x - sx, v.z - sz) - H < 74; if (!sees && !shade) continue; const f2 = far > 0 ? far * far : 0;
       for (const i of v.list) {
-        const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, r2 = x * x + z * z, r = k.radius * this.size[i], ahead = x * fx + z * fz;
-        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[r2 < 900 || k.height <= 1.5 ? 1 : 2]); /* thin bits of tall things throw no shadow you could see from 30 m */ }
+        const k = this.kinds[this.type[i]]; if (k.cull2 < f2) break; if (this.state[i] !== STAND || this.from[i] < 0) continue; const o = i * 4, x = this.pos[o] - c.x, z = this.pos[o + 2] - c.z, h = c.y - this.pos[o + 1], r2 = x * x + z * z, /** how far it really is, also for a camera high above it: decides how fine it is drawn */ r3 = r2 + (h > k.height ? (h - k.height) ** 2 : 0), r = k.radius * this.size[i], ahead = x * fx + z * fz;
+        if (shade) { const a = this.pos[o] - sx, b = this.pos[o + 2] - sz, q = a * a + b * b; if (q < (k.height > 1.5 ? 5000 : 1400)) S.take(full, this.from[i], k.cut[r3 < 900 || k.height <= 1.5 ? 1 : 2]); /* thin bits of tall things throw no shadow you could see from 30 m */ }
         if (r2 > k.cull2 || !(wide || (ahead > -3 - r && Math.abs(x * fz - z * fx) < ahead * side + r * 1.5 + 4))) continue; drawn++;
-        if (r2 < k.lod2 * (this.close[i] ? 1.12 : 1) && k.near) { now.push(i); k.near.add(this.mats, this.tint, i); } else V.take(full, this.from[i], k.cut[r2 < T0 ? 0 : r2 < T1 ? 1 : r2 < T2 ? 2 : 3]);
-        if (r2 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[2]);
+        if (r3 < k.lod2 * (this.close[i] ? 1.12 : 1) && k.near) { now.push(i); k.near.add(this.mats, this.tint, i); } else V.take(full, this.from[i], k.cut[r3 < T0 ? 0 : r3 < T1 ? 1 : r3 < T2 ? 2 : 3]);
+        if (r3 < MIRROR2 && k.height > 1.5) R.take(full, this.from[i], k.cut[2]);
       }
     }
     for (const i of old) this.close[i] = 0; for (const i of now) this.close[i] = 1; this.closeList = now; this.spare = old; for (const k of this.kinds) k.near?.flush(); for (const v of this.views) v.flush(); this.stats.drawn = drawn; this.pickLenses(side, fx, fz, wide);
@@ -493,8 +493,8 @@ export class Props implements IProps {
     for (const r of this.rigid) if (r.on && r.mesh.mesh) { const g = r.mesh.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; r.glow = this.kinds[r.kind]?.def.effect === 'sparks' ? (r.age > .8 ? 0 : Math.floor(r.age * 14) % 3 ? 1 : .1) : r.kind < 0 && r.age > .5 ? .12 : 1; sign(r.i + r.uid * 100 + r.glow * .5); if (!r.sleep || r.shrink > 0) awake = true; }
     for (let i = 0; i < this.light.length; i++) { const l = this.light[i]; if (!l.on || !l.piece.mesh) continue; const g = l.piece.mesh.geometry; v += g.attributes.position.count; ni += g.index!.count; sign(-(i + 1) - l.uid * 100); if (!l.rest || l.age > l.life) awake = true; }
     if (n !== this.soupN) { this.soupN = n; changed = true; } if (!n) { if (this.soupMesh) this.soupMesh.visible = false; return; } if (!changed && !awake && this.soupStill) return; this.soupStill = !awake;
-    const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(true); if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; } }
-    if (changed) { S.nv = S.ni = 0; for (const r of this.rigid) if (r.on && r.mesh.mesh) S.skin(r.mesh.mesh, r.r, r.g, r.b, r.glow, r.kind < 0); for (const l of this.light) if (l.on && l.piece.mesh) S.skin(l.piece.mesh, l.r, l.g, l.b, 1); }
+    const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(true); if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; this.soupMesh.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, cam.layers.mask & 1 ? this.soup.ni : this.soupBig); }; } } // cans and splinters throw no shadow anyone could see, and do not show in the blurred road mirror
+    if (changed) { S.nv = S.ni = 0; for (const r of this.rigid) if (r.on && r.mesh.mesh) S.skin(r.mesh.mesh, r.r, r.g, r.b, r.glow, r.kind < 0); this.soupBig = S.ni; for (const l of this.light) if (l.on && l.piece.mesh) S.skin(l.piece.mesh, l.r, l.g, l.b, 1); }
     let at = 0; for (const r of this.rigid) {
       if (!r.on || !r.mesh.mesh) continue; const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.hypot(TQ.x, TQ.y, TQ.z, TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * this.lensGap(ax, ay, az, r.mesh.size), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
       rotate(A, TQ, set3(A, r.dx, r.dy * z, r.dz)); mat3(T, TQ, s, ax + A.x, ay + A.y, az + A.z); S.pose(r.mesh.mesh, at, T, s); at += r.mesh.mesh.geometry.attributes.position.count;

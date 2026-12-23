@@ -37,7 +37,7 @@ export class Models {
   }
   /** Before drawing. p = position of the main camera, view = what it sees. */
   update(p: { x: number; y: number; z: number }, view: THREE.Frustum): void {
-    for (const c of this.cells) { c.d = Math.hypot(c.x - p.x, c.z - p.z) - c.r; this.sph.center.set(c.x, c.y, c.z); this.sph.radius = c.r * 1.05 + 4; c.see = view.intersectsSphere(this.sph); }
+    for (const c of this.cells) { c.d = Math.hypot(c.x - p.x, c.y - p.y, c.z - p.z) - c.r; this.sph.center.set(c.x, c.y, c.z); this.sph.radius = c.r * 1.05 + 4; c.see = view.intersectsSphere(this.sph); }
     for (const k of this.kinds) {
       let dirty = false; for (const s of k.spans) { const c = this.cells[s.cell], w = s.now, d = c.d; let f = 0; if (c.see) { if (!k.lo || d < k.full + (w & 1 ? 8 : 0)) { if (d < k.far) f |= 1; } else if (d < k.far + (w & 2 ? 8 : 0)) f |= 2; if (!k.flat && d < MIRROR) f |= 8; } if (d < SHADOW) f |= 4; if (f !== w) { s.now = f; dirty = true; } }
       if (dirty) this.fill(k);
