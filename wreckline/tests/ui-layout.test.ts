@@ -35,4 +35,34 @@ describe.runIf(!!process.env.WL_BROWSER)('nothing lies on anything else', () => 
     }, BOXES);
     await ctx.close(); expect(bad).toEqual([]);
   }, 240000);
+
+  // Crash Mode: words, prices, the ring of the plan and the arrow over the wreck are all in the middle of the picture, and all of them move
+  for (const [w, h] of SIZES) it(`${w}x${h} crash: call-outs, prices, ring and bill keep out of each other`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true }), p = await ctx.newPage(); await p.goto(`${url}ui-dev.html#hud-boom`); await p.waitForFunction('window.__ready === true', null, { polling: 50, timeout: 60000 }); await p.waitForTimeout(300);
+    const [bad, n]: [string[], number] = await p.evaluate(async () => {
+      const W = window as any, D = W.__dev, g = D.g, C = g.modes.view.crash, P = g.vehicles.player, f = P.fwd, near = (a: number, s: number, y = 1) => ({ x: P.pos.x + f.x * a - f.z * s, y, z: P.pos.z + f.z * a + f.x * s }), out = new Map<string, number>(); let n = 0;
+      const calls = [['STEP 2 DONE', 'Bill x5, +$750,000', 'good'], ['KABOOM', 'It pays more when you steer into something first', 'hot'], ['LUCKY BONUS', 'The fire got the balloon gas tank, +$100,000', 'cool'], ['$4.5 MILLION', 'Bill x10', 'hot'], ['HURRY', 'The fire is at the cement mixers', 'hot']], prices = ['$1,400,000', '$300,000', '$24,000', '$750,000', '$3,000,000'];
+      const seen = (e: HTMLElement) => { for (let x: HTMLElement | null = e; x && x.id !== 'ui'; x = x.parentElement) { const c = getComputedStyle(x); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.25) return false; } return true; };
+      for (let i = 0; i < 60; i++) {
+        const a = [10, 16, 26, 45][i % 4], s = ((i * 7) % 23) - 11; C.mark = { name: ['GENERATOR', 'CRANE', 'BALLOON GAS TANK'][i % 3], price: '+$1.5M +x2', pos: near(a, s, (i * 3) % 9), left: i % 2 ? 0.6 : undefined }; if (i % 3) D.ui.callout(...calls[i % 5]); for (let k = 0; k < 3; k++) D.ui.tag(prices[(i + k) % 5], near(a + k * 2, s + k * 3 - 3)); W.__step(0.1);
+        for (const m of document.getAnimations()) { const d = +(m.effect?.getComputedTiming().endTime ?? 0), t = (m.effect as KeyframeEffect).target as HTMLElement; if (Number.isFinite(d) && t?.matches('.callout, .ptag')) m.currentTime = Math.max(+(m.currentTime ?? 0), d * 0.3); } W.__step(1 / 60); W.__step(1 / 60);
+        const q = (sel: string) => [...document.querySelectorAll<HTMLElement>('#ui ' + sel)].filter(seen).map((e) => { let r: { left: number; right: number; top: number; bottom: number } = e.getBoundingClientRect(); if (e.matches('.aim-r')) { const u = parseFloat(getComputedStyle(e, '::before').width) / 2; r = { left: r.left - u, right: r.left + u, top: r.top - u, bottom: r.top + u }; } return r; }).filter((r) => r.right - r.left > 2);
+        const L: Record<string, ReturnType<typeof q>> = { words: [...q('.cr-call b'), ...q('.cr-call span')], price: q('.ptag.price'), ring: q('.crash .aim.on .aim-r'), label: q('.crash .aim.on .aim-t'), bill: [...q('.cr-till'), ...q('.cr-next')], finish: q('.cr-fin'), plan: q('.cr-step') };
+        for (const [A, B] of [['words', 'price'], ['price', 'price'], ['words', 'ring'], ['words', 'label'], ['price', 'label'], ['bill', 'price'], ['bill', 'ring'], ['bill', 'words'], ['finish', 'ring'], ['plan', 'price']]) L[A].forEach((x, k) => L[B].forEach((y, j) => { if (A === B && j <= k) return; n++; const dx = Math.min(x.right, y.right) - Math.max(x.left, y.left), dy = Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top); if (dx > 3 && dy > 3) out.set(`${A} x ${B}`, (out.get(`${A} x ${B}`) ?? 0) + 1); }));
+      }
+      return [[...out].map(([k, v]) => `${k}: ${v}`), n] as [string[], number];
+    });
+    await ctx.close(); expect(n).toBeGreaterThan(300); expect(bad).toEqual([]);
+  }, 120000);
+  it('crash: STEP 1 DONE, called in the step before the first hit, is on the screen after it', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true }), p = await ctx.newPage(); await p.goto(`${url}ui-dev.html#hud-launch`); await p.waitForFunction('window.__ready === true', null, { polling: 50, timeout: 60000 }); await p.waitForTimeout(300);
+    const got: string[] = await p.evaluate(() => { const W = window as any, D = W.__dev, out: string[] = [], read = () => { for (const m of document.getAnimations()) if ((m.effect as KeyframeEffect).target instanceof HTMLElement && ((m.effect as KeyframeEffect).target as HTMLElement).matches('.callout')) m.currentTime = 400; out.push([...document.querySelectorAll<HTMLElement>('#ui .callout')].filter((e) => e.getClientRects().length && +getComputedStyle(e).opacity > 0.5).map((e) => e.innerText.replace(/\s+/g, ' ').trim()).join(' | ')); };
+      D.ui.hud.callLeft = 0; D.ui.callout('BILL x2', 'Everything costs more now', 'good'); D.ui.callout('STEP 1 DONE', 'Bill x3, +$250,000', 'good'); D.g.modes.view.crash.phase = 'crash'; W.__step(1 / 60); read(); W.__step(0.2); D.ui.callout('BILL x4', '2 hit by hand', 'hot'); W.__step(1 / 60); read(); return out; });
+    await ctx.close(); expect(got).toEqual(['STEP 1 DONE BILL X3, +$250,000', 'STEP 1 DONE BILL X3, +$250,000']);
+  }, 60000);
+  for (const [w, h] of SIZES) it(`${w}x${h} the bill of a crash says scrap and level, on nothing else`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true }), p = await ctx.newPage(); await p.goto(`${url}ui-dev.html#hud-done`); await p.waitForFunction('window.__ready === true', null, { polling: 50, timeout: 60000 }); await p.evaluate(() => { (window as any).__dev.g.save.d.notoriety = 1e5; }); await p.waitForFunction(() => /\+463/.test(document.querySelector<HTMLElement>('.cr-earn')?.innerText ?? ''), null, { timeout: 20000 });
+    const q = await p.evaluate(() => { const e = document.querySelector<HTMLElement>('.cr-earn')!, r = e.getBoundingClientRect(), hit = [...document.querySelectorAll<HTMLElement>('.paper, .stamp, .cr-btns button, .cr-tip.on, .cr-meds.tall, .cr-news')].filter((x) => x.getClientRects().length).filter((x) => { const s = x.getBoundingClientRect(); return Math.min(r.right, s.right) - Math.max(r.left, s.left) > 2 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 2; }).map((x) => x.className); const paper = document.querySelector('.paper')!.getBoundingClientRect(), wide = [...document.querySelectorAll<HTMLElement>('.pl-l b')].filter((x) => x.getBoundingClientRect().right > paper.right - 4).length; return { text: e.innerText.replace(/\s+/g, ' '), hit, wide, inside: r.top >= 0 && r.right <= innerWidth, seen: getComputedStyle(e).visibility }; });
+    await ctx.close(); expect(q.text).toMatch(/LEVEL \d+.*\+463 SCRAP/); expect(q.seen).toBe('visible'); expect(q.inside).toBe(true); expect(q.hit).toEqual([]); expect(q.wide, 'no dollars cut off').toBe(0);
+  }, 60000);
 });

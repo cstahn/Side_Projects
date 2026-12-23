@@ -35,9 +35,12 @@ export function allSites(): CrashSite[] {
 }
 export const siteById = (id: string | undefined): CrashSite | undefined => { if (!id) return undefined; const k = id.startsWith(EVENT) ? id.slice(EVENT.length) : id; return allSites().find((s) => s.id === k); };
 export const saved = (d: SaveData, id: string) => d.events[EVENT + id];
-export const medalOf = (d: SaveData, id: string): 0 | 1 | 2 | 3 => (saved(d, id)?.stars ?? 0) as 0 | 1 | 2 | 3;
+/** The medal that was won here. Medal lines have moved between versions: nothing that was won is ever taken away, and a best bill over a line of today counts as that medal. */
+export const medalOf = (d: SaveData, id: string): 0 | 1 | 2 | 3 => { const e = saved(d, id), M = e && siteById(id)?.medals; let n = e?.stars ?? 0; if (M) for (let i = 0; i < 3; i++) if (e.best >= M[i]) n = Math.max(n, i + 1); return n as 0 | 1 | 2 | 3; };
+/** Writes such medals into the save, so that everything that counts stars sees the same. True when there was something to write. */
+export const keepMedals = (d: SaveData): boolean => { let any = false; for (const [id] of SITE_LIST) { const e = saved(d, id), n = medalOf(d, id); if (e && n > e.stars) { e.stars = n; any = true; } } return any; };
 /** 1 for bronze, 2 silver, 3 gold, all sites together. */
-export const medalPoints = (d: SaveData): number => { let n = 0; for (const r of SITE_LIST) n += d.events[EVENT + r[0]]?.stars ?? 0; return n; };
+export const medalPoints = (d: SaveData): number => { let n = 0; for (const r of SITE_LIST) n += medalOf(d, r[0]); return n; };
 /** Every site is open from the beginning (playtest round 2). To close some again: d.level >= level || medalPoints(d) >= 2 * (level - 1). */
 export const isOpen = (_d: SaveData, _level: number): boolean => true;
 export function siteCards(g: Pick<Game, 'save' | 'world'>): SiteCard[] {
