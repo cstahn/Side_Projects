@@ -88,15 +88,16 @@ class Store {
 const tone = (c: number, k: number): number => { const l = (c / 255) ** 2.2 * k; return Math.min(255, 255 * l ** (1 / 2.2)); };
 /** One 72 m square of standing props, those that are visible from furthest away first. */
 class Cell { readonly list: number[] = []; dirty = true; constructor(readonly x: number, readonly z: number) {} }
-/** One index list over the big vertex buffer. */
+/** Triangle corners a view has room for from the start: more than the densest street needs (Four-Way in a pile-up: about ROOMK). */ const ROOM = 420000;
+/** One index list over the big vertex buffer. The corners themselves (60 MB for the whole city) are shared by all views and may only be thrown away when they are really new. */
 class View {
-  mesh: THREE.Mesh | null = null; I = new Uint32Array(0); n = 0; private geo: THREE.BufferGeometry | null = null;
+  mesh: THREE.Mesh | null = null; I = new Uint32Array(ROOM); n = 0; private geo: THREE.BufferGeometry | null = null;
   constructor(private draw: Draw, private name: string, private pass: [boolean, boolean, boolean]) {}
   /** New vertex buffer (or the first one). */
   over(src: THREE.BufferGeometry): void { const old = this.mesh; if (old) { this.draw.drop(old); this.geo!.dispose(); } const g = (this.geo = new THREE.BufferGeometry()); for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]); this.index(); this.mesh = this.draw.put(g, this.name, ...this.pass); this.mesh.frustumCulled = false; this.mesh.visible = false; }
   private index(): void { this.geo!.setIndex(new THREE.BufferAttribute(this.I, 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute); }
-  take(full: Uint32Array, a: number, n: number): void { if (this.n + n > this.I.length) { const b = new Uint32Array(Math.max(30000, this.I.length * 2, this.n + n)); b.set(this.I.subarray(0, this.n)); this.I = b; } const I = this.I; let w = this.n; for (const e = a + n; a < e; a++) I[w++] = full[a]; this.n = w; }
-  flush(): void { const g = this.geo; if (!g) return; let ix = g.index!; if (ix.array !== this.I) { g.dispose(); this.index(); ix = g.index!; } g.setDrawRange(0, this.n); this.mesh!.visible = this.n > 0; if (this.n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, this.n); ix.needsUpdate = true; } }
+  take(full: Uint32Array, a: number, n: number): void { if (this.n + n > this.I.length) { const b = new Uint32Array(Math.max(this.I.length * 2, this.n + n)); b.set(this.I.subarray(0, this.n)); this.I = b; } const I = this.I; let w = this.n; for (const e = a + n; a < e; a++) I[w++] = full[a]; this.n = w; }
+  flush(): void { const g = this.geo; if (!g) return; let ix = g.index!; if (ix.array !== this.I) { this.index(); ix = g.index!; } /* only the list is new. g.dispose() here would send all corners of all props to the graphics chip again, in one picture */ g.setDrawRange(0, this.n); this.mesh!.visible = this.n > 0; if (this.n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, this.n); ix.needsUpdate = true; } }
 }
 
 interface Kind {
