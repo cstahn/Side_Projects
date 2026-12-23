@@ -142,7 +142,7 @@ Pop up while driving, 15 to 60 s, ignore them freely: **Runaway** (chase and wre
 - **Race**: 6 rivals, laps or point to point, one Route Breaker per track.
 - **Demolition Arena**: 3 minutes in the Bowl. Points for damage. Last one running gets a bonus.
 - **Pile-Up**: one launch into a busy junction, then steer the wreck and detonate it. Maximum damage bill. Star targets.
-- **Free Roam**: everything, everywhere, with weather.
+- **Free Roam**: everything, everywhere, with weather. It opens in the late afternoon: two minutes of sun, a sunset, then the night. Who then banks a chain in the dark is told once that the pause menu has a TIME OF DAY switch (day, sunset, night, cycle). A choice made there stays.
 
 ## 11. Progression
 - Banked points earn **Notoriety** (levels). Levels unlock cars and events.
