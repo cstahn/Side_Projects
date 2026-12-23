@@ -96,5 +96,5 @@ const F = /* glsl */`precision highp float; varying vec3 vD; uniform sampler2D t
     gl_FragColor=vec4(max(c,0.),1.); }`;
 export function createDome(): THREE.Mesh {
   const m = new THREE.ShaderMaterial({ name: 'sky-dome', vertexShader: V, fragmentShader: F, side: THREE.BackSide, depthWrite: false, uniforms: { ...SKY, tNoise: { value: cloudNoise() }, tHeap: { value: cloudHeaps() }, uSkyTop: U.uSkyTop, uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uTime: U.uTime, uNight: U.uNight, uFlash: U.uFlash } });
-  const o = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 4), m); o.frustumCulled = false; o.renderOrder = -10; return o;
+  const o = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 4), m); o.frustumCulled = false; o.renderOrder = 10; /* after everything solid: only the pixels that really show sky are worked out. See-through things come later still */ return o;
 }
