@@ -44,7 +44,7 @@ describe('who did it', () => {
     await crash(r, 'four-way', { x: 22, z: 2 }); (r.crash as any).blast(r.g.vehicles.player); steps(r); expect(C.plan[1].done).toBe(true); r.pad.override = null;
   }, SLOW);
   test('a set piece ticks only when the player brings it down', async () => {
-    const r = await town(), C = r.crash.crash; await crash(r, 'four-way', { x: 0, z: 0 }); idle(r); r.g.setpieces.fire('crane', 0); steps(r); expect(C.plan[2].done).toBe(false); expect(C.plan[2].lucky).toBe(150_000);
+    const r = await town(), C = r.crash.crash; await crash(r, 'four-way', { x: 0, z: 0 }); idle(r); expect(r.g.setpieces.fire('crane', 0), 'traffic does not take it away from the player').toBe(false); expect(r.until(() => !!C.plan[2].lucky || C.phase === 'bill', 30)).toBe(true); expect(C.plan[2].lucky, 'the fire of the show does, later').toBe(150_000); expect(C.plan[2].done).toBe(false); expect(r.crash.show.act).toBeGreaterThan(0);
     await crash(r, 'four-way', { x: 20, z: -45 }); (r.crash as any).blast(r.g.vehicles.player); steps(r); expect(C.plan[2].done).toBe(true); r.pad.override = null;
   }, SLOW);
   test('"Land on the queue" means landing on the queue', async () => {

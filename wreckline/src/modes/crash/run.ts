@@ -47,6 +47,7 @@ const blank = (): CrashView => ({ phase: 'cruise', sites: [], labels: [], captio
 const dressed = new WeakSet<object>(), BEEN = [9000, 1200, 600];
 
 type Step = CrashSite['plan'][number];
+/** What the set pieces let Crash Mode decide. */ type Fall = { aim?: V3 | null; hold?: ((id: string, by: number) => boolean) | null };
 /** Within reach of the place a step names (anywhere, if it names none). */
 const round = (p: Step, at: V3, r: number): boolean => !p.at || Math.hypot(p.at.x - at.x, p.at.z - at.z) <= (p.radius ?? r);
 
@@ -170,10 +171,10 @@ export class CrashMode implements Rules {
       const def = drawable(g, q.def), d = g.vehicles.defs[def]; if (!d) continue; const step = d.half.z * 2 + (q.gap ?? 1.6);
       for (let i = 0; i < (q.count ?? 1) && n < RUN.parked; i++, n++) { const x = q.x + Math.sin(q.heading) * step * i, z = q.z + Math.cos(q.heading) * step * i, v = g.vehicles.spawn(def, 'traffic', { x, y: (q.y ?? g.world.groundY(x, z)) + 0.03, z }, q.heading, { speed: 0, ...paintFor(def, (a) => g.rng.pick(a)) }); this.parkedV.push({ v, id: v.id }); }
     }
-    this.road.load(s); (g.setpieces as { aim?: V3 | null }).aim = { x: s.focus.x, y, z: s.focus.z };
+    this.road.load(s); const F = g.setpieces as Fall; F.aim = { x: s.focus.x, y, z: s.focus.z }; F.hold = (id, by) => !(by === 1 && this.work.warm) && !this.show.free && s.plan.some((p) => p.ref === id); // traffic that runs into a tanker does not bring down the star attraction before the player had a chance at it
   }
   /** Take our cars off the road. */
-  private tow(): void { const V = this.m.g.vehicles; this.feed.clear(); for (const { v, id } of this.parkedV) if (V.byId(id) === v) V.despawn(v); this.parkedV.length = 0; (this.m.g.setpieces as { aim?: V3 | null }).aim = null; }
+  private tow(): void { const V = this.m.g.vehicles; this.feed.clear(); for (const { v, id } of this.parkedV) if (V.byId(id) === v) V.despawn(v); this.parkedV.length = 0; const F = this.m.g.setpieces as Fall; F.aim = F.hold = null; }
 
   /** What the player had earned in the open city when they turned in here. A crash is paid by its bill: the points and the chain that the score keeps counting meanwhile are not city points. */ private city = { score: 0, wrecks: 0, smashes: 0, bestChain: 0, mayhem: 0 };
   private arriveClean(): void { const S = this.m.g.score, T = this.m.tally; if (this.phase !== 'cruise' && this.phase !== 'arrive') return; S?.bank?.(true); this.city = { score: S?.total ?? 0, wrecks: T.wrecks, smashes: T.smashes, bestChain: T.bestChain, mayhem: S?.mayhem ?? 0 }; }

@@ -24,7 +24,7 @@ export class Show {
   /** True while one of them goes off. */ banging = false;
   private embers: { v: Vehicle; id: number; t: number }[] = []; private burnt = new Set<number>(); private rest = 0;
   constructor(private g: Game, private s: Stage) {}
-  reset(): void { this.act = this.real = this.heat = this.curtain = this.bangs = this.rest = this.extra = 0; this.guest = this.goal = null; this.trail.length = 0; this.wait = -1; this.embers.length = 0; this.burnt.clear(); this.due = SHOW.big; }
+  reset(): void { this.act = this.real = this.heat = this.curtain = this.bangs = this.rest = this.extra = this.tries = 0; this.guest = this.goal = null; this.trail.length = 0; this.wait = -1; this.embers.length = 0; this.burnt.clear(); this.due = SHOW.big; }
   /** Something broke here and cost this much, before the multiplier. */
   money(at: V3, dollars: number): void { this.s.director.note(at, dollars); this.heat = Math.min(3, this.heat + clamp(dollars / 90_000, 0, 1.5)); }
   /** The player has seen enough: the lorry sets off now. */
@@ -38,6 +38,8 @@ export class Show {
   private extra = 0; private mid: V3 = { x: 0, y: 0, z: 0 }; private flame = 0; private turn = 0;
   /** One wreck after the other flares up, several a second. */
   private flames(realDt: number): void { if ((this.flame -= realDt) > 0) return; this.flame = 0.04; const L = this.g.vehicles.list; for (let i = 0; i < L.length; i++) { const v = L[(this.turn = (this.turn + 1) % L.length)]; if (!v.wrecked || Math.hypot(v.pos.x - this.mid.x, v.pos.z - this.mid.z) > 42) continue; this.g.fx.burst('fire', { x: v.pos.x, y: v.pos.y + 0.5, z: v.pos.z }, { power: 1.4, count: 7, size: 1.8 }); return; } }
+  /** From here on the star attraction may come down without the player: the fire is on its way to it. */
+  get free(): boolean { return this.act > 0 && (this.wait <= 0 || !!this.goal); }
   /** Nothing is burning towards a bang any more. */
   get spent(): boolean { return this.act === 2 && !this.embers.length && !this.goal && this.wait < 0; }
 
@@ -67,13 +69,15 @@ export class Show {
 
   // ---------------------------------------------------------------- the big one
   private call(): void {
-    this.act = 1; this.wait = FIRE.fuse; const f = this.s.feed; f.on = true; f.density *= 1.5; f.rush(); const v = f.encore('tanker') ?? f.encore('bus'); if (!v) { this.second(); return; } this.guest = { v, id: v.id, t: 5 }; this.g.events.emit('honk', { v }); this.s.say('encore', 7, 2.4);
+    this.act = 1; this.wait = FIRE.fuse; const f = this.s.feed; f.on = true; f.density *= 1.5; f.rush(); this.tries = 12; this.fetch();
   }
+  /** Every road may be full of cars at this very moment: asked again ten times a second before the fire has to do without. */ private tries = 0; private pause = 0;
+  private fetch(): void { const f = this.s.feed, v = f.encore('tanker') ?? f.encore('bus'); this.pause = 0.1; if (!v) { if (--this.tries <= 0) this.second(); return; } this.tries = 0; this.guest = { v, id: v.id, t: 5 }; this.g.events.emit('honk', { v }); this.s.say('encore', 7, 2.4); }
   /** Act two. With nobody left to bring it, the fire finds something by itself. */
   private second(): void { this.act = 2; const P = this.g.vehicles.player.pos; if (!this.guest || this.guest.v.def.id !== 'tanker') this.spread(P, 15); this.guest = null; }
   /** Every step of game time while the crash is on. */
   step(dt: number, since: number): void {
-    this.burn(dt); this.run(dt); if (this.act === 0 && (since > this.due || this.real > SHOW.wait + (this.due - SHOW.big) * 1.4)) this.call(); const G = this.guest; if (!G) return; const v = G.v; if (this.g.vehicles.byId(G.id) !== v) { this.second(); return; } if (v.wrecked) { this.second(); return; }
+    this.burn(dt); this.run(dt); if (this.act === 0 && (since > this.due || this.real > SHOW.wait + (this.due - SHOW.big) * 1.4)) this.call(); else if (this.act === 1 && this.tries > 0 && (this.pause -= dt) <= 0) this.fetch(); const G = this.guest; if (!G) return; const v = G.v; if (this.g.vehicles.byId(G.id) !== v) { this.second(); return; } if (v.wrecked) { this.second(); return; }
     // it may miss every wreck there is: then its brakes let go where most of them lie
     let near = 0; for (const o of this.g.vehicles.list) if (o !== v && o.wrecked && Math.hypot(o.pos.x - v.pos.x, o.pos.z - v.pos.z) < 7 + v.def.half.z * 0.5) near++; const left = this.s.feed.left(v); if ((G.t -= dt) <= 0 || near >= 2 || (left < 6 && near) || left < -8) this.s.doom(v);
   }
