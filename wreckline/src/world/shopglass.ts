@@ -140,14 +140,15 @@ const FRAG = /* glsl */`precision highp float; precision mediump sampler2DArray;
   /* a row of splinters: how far they reach in at x */
   float teeth(float x, float s){ float k=floor(x), u=x-k, tip=.2+.6*hash(vec2(k,s)); return (.10+.90*hash(vec2(k+7.,s))*hash(vec2(k*.31,s+2.)))*(u<tip?u/tip:(1.-u)/(1.-tip)); }
   void main(){
+    float foot=fwidth(vP.x)+fwidth(vP.y); /* metres per pixel, before any branch */
     vec3 to=vW-cameraPosition; float dist=length(to); vec3 V=to/dist, col, air=uAmbUp+uSunCol*.30*(1.-uNight)+vec3(.75,.8,1.)*uFlash*.4; vec3 N=vec3(-vH.x,0.,-vH.y);
     if(vH.z<.5){
-      float W=vB.x, H=vB.y, sd=vB.z, px=max(fwidth(vP.x)+fwidth(vP.y),.004)*.6, age=uTime-vB.w; vec2 q=vP;
+      float W=vB.x, H=vB.y, sd=vB.z, px=max(foot,.004)*.6, age=uTime-vB.w; vec2 q=vP;
       /* the room: across, up, into the shop */
       vec3 d=vec3(-V.x*vH.y+V.z*vH.x, V.y, max(.03,V.x*vH.x+V.z*vH.y)); d.x=abs(d.x)<1e-4?1e-4:d.x; d.y=abs(d.y)<1e-4?1e-4:d.y; float D=2.5+sd;
-      float tb=D/d.z, tx=((d.x>0.?W+.2:-.2)-q.x)/d.x, ty=((d.y>0.?H+.3:-.03)-q.y)/d.y, t=min(tb,min(tx,ty)); vec3 h=vec3(q,0.)+d*t, alb, emit=vec3(0.); float n1=hash(floor(h.xy*vec2(1.7,2.3))+sd*31.), open=1.;
+      float tb=D/d.z, tx=((d.x>0.?W+.2:-.2)-q.x)/d.x, ty=((d.y>0.?H+.3:-.03)-q.y)/d.y, t=min(tb,min(tx,ty)); vec3 h=vec3(q,0.)+d*t, alb, emit=vec3(0.); float n1=hash(floor(h.xy*vec2(1.7,2.3))+sd*31.);
       if(t==tb){ /* the picture that hung in the window, now at the back of a dark room, half of it torn down */
-        float u=abs(mod(h.x/6.4+floor(sd*9.),2.)-1.); vec4 T=texture(uTex,vec3(mix(.07,.93,u),mix(.04,.73,clamp(h.y/(H+.3),0.,1.)),vC.w)); alb=mix(vec3(.55,.53,.60)*T.r*2.,vC.rgb*(T.r*1.4+.3),T.g*.8)*(.5+.5*n1);
+        float u=abs(mod(h.x/6.4+floor(sd*9.),2.)-1.); vec4 T=textureLod(uTex,vec3(mix(.07,.93,u),mix(.04,.73,clamp(h.y/(H+.3),0.,1.)),vC.w),max(0.,log2(foot*(1.+D/3.)*50.))); alb=mix(vec3(.55,.53,.60)*T.r*2.,vC.rgb*(T.r*1.4+.3),T.g*.8)*(.5+.5*n1);
         emit=mix(vC.rgb,vec3(1.,.8,.5),.4)*T.b*step(.72,n1)*.26*uNight; }
       else if(t==ty) alb=d.y>0.?vec3(.10,.10,.13):mix(vec3(.20,.19,.22),vec3(.42,.46,.50),step(.62,hash(floor(h.xz*9.)+sd))*step(h.z,1.7));
       else alb=mix(vec3(.36,.33,.37),vec3(.20,.18,.22),step(h.y,1.05))*(.82+.18*hash(floor(h.zy*vec2(3.,1.6))+sd))*(1.-.35*smoothstep(.03,.0,abs(h.y-1.05)));
