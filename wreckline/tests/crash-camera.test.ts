@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { crashRig, type CrashRig } from './crash-kit';
 import { glasshouse } from '../src/world/districts/glasshouse';
 import { CallGate } from '../src/ui/hud/crash';
+import { Veil } from '../src/modes/crash/veil';
+import { U } from '../src/render/midnight';
+import { wrapPi } from '../src/core/math';
 
 const O = { districts: [glasshouse] }, SLOW = 300_000, v = new THREE.Vector3(), q = new THREE.Quaternion(), GAS = { steer: 0, throttle: 1, brake: 0, drift: false, boost: true, pitch: 0 };
 /** Width of the player's car on the screen, as a share of it, and where its middle is (-1..1). */
@@ -31,6 +34,44 @@ describe('the picture', () => {
     const r = await hit('four-way', 5), D = r.crash.director as any; r.secs(1); const P = r.g.vehicles.player, R = r.g.physics.R, body = r.g.physics.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(P.pos.x, P.pos.y + 5, P.pos.z)), W = 1; r.g.physics.world.createCollider(R.ColliderDesc.cuboid(30, 0.3, 30).setCollisionGroups(r.g.physics.groups(W, 0xffff)), body); let above = 0, n = 0; const y = P.pos.y + 5;
     r.until(() => { n++; if (n > 40 && D.tight && r.camera.position.y > y) above++; return n > 150; }, 4); r.g.physics.world.removeRigidBody(body); expect(above).toBe(0); r.frame(5); r.pad.override = null;
   }, SLOW);
+  test('a thin roof (petrol station): it dissolves when the camera is above it, the picture does not jump, the camera comes down to the eaves, and the wreck never fills the picture', async () => {
+    const r = await hit('four-way', 5), D = r.crash.director as any, V = D.veil, P = r.g.vehicles.player; r.secs(2.6); const own = { eaves: V.eaves, ray: V.ray, ready: V.ready }, y = P.pos.y + 5, x0 = P.pos.x, z0 = P.pos.z, over = (x: number, z: number) => Math.abs(x - x0) < 13 && Math.abs(z - z0) < 9;
+    // a sheet without a collider, as they stand in the city: only the map of drawn things knows it
+    V.ready = true; V.eaves = (x: number, z: number) => (over(x, z) ? y : -1e9); V.ray = (o: any, dx: number, dy: number, dz: number, len: number, through?: any) => { const t = (y + 0.4 - o.y) / dy, X = o.x + dx * t, Z = o.z + dz * t; return t > 0 && t < len && over(X, Z) && !through?.(X, y + 0.4, Z) ? t : -1; };
+    let was = r.camera.position.y, py = P.pos.y, jump = 0, n = 0, jumps = 0, shut = 0, big = 0, above = 0, solid = 0, low = 0; const cut = D.cut.bind(D); D.cut = () => { jumps++; cut(); }; D.hot.length = 0; D.note = () => {}; /* only the roof counts here: something dear that breaks behind the camera is a reason of its own to turn round */
+    r.until(() => { n++; if (D.tight) { const c = r.camera.position; jump = Math.max(jump, Math.abs(c.y - was - (P.pos.y - py))); if (c.y > y + 1) { above++; if (n > 10 && U.uLid.value.w <= 8) solid++; } else if (n > 50) low++; if (!D.sees(D.p, P.pos.x, P.pos.y + 1, P.pos.z)) shut++; if (n > 8 && wreck(r).w > 0.36) big++; } was = r.camera.position.y; py = P.pos.y; return n > 150; }, 4);
+    expect(jumps, 'cuts').toBe(0); expect(jump, 'metres between two pictures').toBeLessThan(0.6); expect(above, 'it begins above the roof').toBeGreaterThan(12); expect(solid, 'pictures with a solid roof under the lens, a sixth of a second after the beginning').toBe(0); expect(low, 'and ends below it').toBeGreaterThan(60); expect(shut, 'wreck behind the roof').toBeLessThan(4); expect(big, 'close-ups').toBeLessThan(4);
+    Object.assign(V, { ready: own.ready }); delete V.eaves; delete V.ray; delete D.cut; delete D.note; r.frame(5); r.crash.clear(); expect(U.uLid.value.w + U.uLens.value.y, 'nothing dissolves outside a crash').toBe(0); r.pad.override = null;
+  }, SLOW);
+  test('after a cut a held stick keeps its meaning; on the other side or clearly elsewhere it is read fresh, however fast the thumb was', async () => {
+    const r = await hit('four-way', 6), D = r.crash.director as any; r.secs(1.2); D.sweep = () => {}; const put = (steer: number, brake = 0) => { r.pad.override = { ...r.pad.override!, steer, brake, throttle: 0 }; r.frame(2); }, off = () => Math.abs(wrapPi(D.hand - D.yaw));
+    const cut = () => { put(0); put(1); D.grip = 1.3; r.frame(3); expect(off(), 'held').toBeCloseTo(1.3, 1); }; const D2 = D.age; expect(D2).toBeGreaterThan(1);
+    cut(); put(0.6); expect(off(), 'a little less of the same').toBeCloseTo(1.3, 1); put(-1); expect(off(), 'full right to full left between two pictures').toBeLessThan(0.05);
+    cut(); put(0.3, 1); expect(off(), 'from right to down').toBeLessThan(0.05); cut(); put(0); expect(off(), 'let go').toBeLessThan(0.05); delete D.sweep; r.pad.override = null;
+  }, SLOW);
+  test('what is right at the lens has dissolved and is no wall; a surface over half of the picture is a reason to swing round, also while somebody steers and although the wreck shows in a gap', async () => {
+    const r = await hit('four-way', 5), D = r.crash.director as any, P = r.g.vehicles.player, R = r.g.physics.R, W = r.g.physics.world; r.secs(2.6); D.note = () => {}; D.hot.length = 0; const at = () => { const l = Math.hypot(P.pos.x - D.p.x, P.pos.z - D.p.z); return { x: (P.pos.x - D.p.x) / l, z: (P.pos.z - D.p.z) / l, l }; };
+    const board = (m: number, f: () => void) => { const { x, z } = at(), h = Math.atan2(x, z) / 2, b = W.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(D.p.x + x * m, D.p.y, D.p.z + z * m).setRotation({ x: 0, y: Math.sin(h), z: 0, w: Math.cos(h) })); W.createCollider(R.ColliderDesc.cuboid(12, 12, 0.2).setCollisionGroups(r.g.physics.groups(1, 0xffff)), b); r.g.physics.step(1 / 60); f(); W.removeRigidBody(b); r.g.physics.step(1 / 60); }, sees = (near: number) => D.sees(D.p, P.pos.x, P.pos.y + 1, P.pos.z, near);
+    board(3, () => { expect(sees(0), 'for a place to go to it is a wall').toBe(0); expect(sees(5.2), 'in the picture as it is it has dissolved').toBeGreaterThan(0); }); board(at().l * 0.6, () => expect(sees(5.2), 'farther away it is a wall').toBe(0));
+    // a long sign: it hides half of every picture that looks this way, but the wreck shows in a gap (a hidden wreck has a rule of its own)
+    const yaw = D.yaw; D.sees = () => 1; D.cover = (_c: unknown, y: number) => (Math.abs(wrapPi(y - yaw)) < 0.7 ? 0.6 : 0); (r.crash as any).steer = () => {}; /* the thumb is on the stick, but the wreck stays where it is */ r.pad.override = { ...r.pad.override!, steer: 1 }; let secs = 0; r.until(() => { secs += 1 / 60; return D.cover(null, D.yaw) === 0; }, 5);
+    delete D.sees; delete D.cover; delete D.note; delete (r.crash as any).steer; r.pad.override = null; expect(secs, 'seconds until the sign is out of the picture (0.9 without the rule)').toBeLessThan(0.7);
+  }, SLOW);
+  test('a picture of its own shows a big wheel from its broad side', async () => {
+    const r = await hit('four-way', 7), D = r.crash.director as any, P = r.g.vehicles.player.pos; r.secs(0.5); const q = { at: { x: P.x, y: 0, z: P.z }, roll: { pos: { x: P.x, y: 40, z: P.z }, s: 0, path: Array.from({ length: 80 }, (_v, i) => ({ x: P.x + i, z: P.z })) } }, c = { x: P.x, y: 60, z: P.z + 50 };
+    const along = D.missing(c, q, Math.PI / 2), across = D.missing(c, q, 0), three = D.missing(c, q, 0.7); expect(along - across, 'edge on').toBeGreaterThan(4); expect(three - across, 'three quarters is fine').toBeLessThan(1.5);
+    const w = { ...q, id: 'wheel-x', t: 2.4, down: -1 }; D.pieces.push(w); D.far = w; expect(D.overdue(), 'it still rolls through the picture').toBeNull(); w.t = 2.6; expect(D.overdue()?.id, 'then it is paid').toBe('wheel-x'); D.far = null; D.pieces.length = 0;
+  }, SLOW);
+});
+
+describe('roofs one can drive under', () => {
+  test('a petrol station is one, a house and a sign are not', () => {
+    const box = (x: number, y: number, z: number, w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z).toNonIndexed(), geo = (parts: THREE.BufferGeometry[]) => { const n = parts.reduce((a, p) => a + p.getAttribute('position').count, 0), pos = new Float32Array(n * 3); let k = 0; for (const p of parts) { pos.set(p.getAttribute('position').array as Float32Array, k); k += p.getAttribute('position').count * 3; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(Array.from({ length: n }, (_v, i) => i)); g.computeBoundingBox(); return g; };
+    const mesh = { name: 'world', geometry: geo([box(0, 5.3, 0, 25, 1.1, 14), ...[-8, 8].flatMap((x) => [-4, 4].map((z) => box(x, 0, z, 0.5, 5.3, 0.5))), box(40, 0, 0, 16, 6, 16), box(-40, 5, 0, 5, 2, 0.3)]) };
+    const V = new Veil({ world: { root: { children: [mesh] }, groundY: () => 0 }, gfx: { scene: {} }, setpieces: {} } as never); V.load({ x: 0, z: 0 }, 'x'); for (let i = 0; i < 400 && !V.ready; i++) V.work(50);
+    expect(V.ready).toBe(true); expect(V.eaves(0, 0)).toBeGreaterThan(4); expect(V.eaves(0, 0)).toBeLessThan(6); expect(V.eaves(10, 5)).toBeGreaterThan(4); expect(V.eaves(0, 14)).toBeLessThan(-1e8); expect(V.eaves(40, 0), 'a house').toBeLessThan(-1e8); expect(V.eaves(-40, 0), 'a sign').toBeLessThan(-1e8);
+    expect(V.ray({ x: 0, y: 12, z: 0 }, 0, -1, 0, 11)).toBeGreaterThan(4); expect(V.ray({ x: 0, y: 12, z: 0 }, 0, -1, 0, 11, (_x, y) => y > 4)).toBe(-1);
+  });
 });
 
 describe('call-outs', () => {
