@@ -145,6 +145,7 @@ export class Kit {
     b.at((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2, head, () => {
       b.wall(L / 2, 0.5, -L / 2, 0.5, 0, h, Skin.ribbon(0x6a5a70, 0xc89a60, 1, 9), 0, 0.9, 1, -1.55);
       for (let i = 0; i <= n; i++) b.box(L / 2 - i * w, 0, 0.1, 0.42, h, 0.9, tone, { aoBase: 0.4 });
+      for (let i = 0; i < n; i++) b.pane(L / 2 - i * w - 0.21, L / 2 - (i + 1) * w + 0.21, 3.6, 3, 0xffc890);
       b.box(0, 3.7, -1.3, Math.min(9, L * 0.5), 0.35, 3, Look.metalDark, { bottom: true, bevel: 0.05 }); const k = Math.min(4.5, L * 0.25); b.tube([{ x: k, y: 3.9, z: -2.86 }, { x: -k, y: 3.9, z: -2.86 }], 0.14, Tube[neon]);
       for (const x of [-k * 0.6, 0, k * 0.6]) b.box(x, 3.62, -1.4, 0.5, 0.08, 0.5, Tube.warm, { bottom: true });
       b.lamp({ x: 0, y: 3.4, z: -1.6, color: 0xffc27a, intensity: 1.2, radius: 10 }); b.lamp({ x: L * 0.32, y: 3, z: -1.2, color: Tube[neon].col, intensity: 0.7, radius: 8 }); b.lamp({ x: -L * 0.32, y: 3, z: -1.2, color: Tube[neon].col, intensity: 0.7, radius: 8 });
