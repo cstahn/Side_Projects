@@ -8,7 +8,7 @@ export const BILL = {
   /** A pane or a piece of street furniture costs this many dollars per point it is worth on the road; panes always the same, furniture more when it is hit hard. */ prop: 150,
   /** Per m/s of any bump. */ paint: 1_350, blast: 90_000, piece: 4_500_000, cash: 150_000, /** Share for a set piece that came down by itself, in the fire at the end. */ fluke: 0.11,
   /** Every blast you set off yourself raises the multiplier by this (the last one, that goes off by itself, does not). */ boomMult: 1,
-  /** Every bang of a burning wreck adds this share of what the player has broken with their own hands so far; every further one in the run `chain` more, so the last ones are the dearest. Nothing broken, nothing to burn. */ ember: 0.008, chain: 0.4,
+  /** Every bang of a burning wreck adds this share of what the player has broken with their own hands so far; every further one in the run `chain` more, so the last ones are the dearest. Nothing broken, nothing to burn. */ ember: 0.006, chain: 0.4,
   /** A step of the plan whose target went up without the player: this share of its bonus, and no tick. */ lucky: 0.1,
   heavyMult: 1, pieceMult: 1, multMax: 20,
   /** Rolling into something that was a wreck already, or throwing it up once more with a blast. */ again: 0.2, /** This many direct hits raise the multiplier by one. */ perMult: 2,

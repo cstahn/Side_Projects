@@ -49,7 +49,7 @@ export function findWays(world: Game['world'], site: CrashSite): Way[] {
   }
   // which of them may run together before the crash: the ones that cross the player's way, else all that run along it
   const hs = site.launch, lx = site.line[site.line.length - 1], h0 = headingOf(fx - hs.x, fz - hs.z); void lx; const across = out.filter((w) => !w.made && Math.abs(Math.sin(wrapPi(w.h - h0))) > 0.6), along = out.filter((w) => !w.made), group = across.length ? across : along.length ? along : out;
-  for (const w of group) { w.early = !group.some((q) => q !== w && Math.abs(Math.sin(wrapPi(q.h - w.h))) > 0.5 && group.indexOf(q) < group.indexOf(w)); if (w.early) for (const p of site.parked) if (dist(w, p.x, p.z) < 3.4) { w.early = false; break; } }
+  for (const w of group) { w.early = !group.some((q) => q !== w && Math.abs(Math.sin(wrapPi(q.h - w.h))) > 0.5 && group.indexOf(q) < group.indexOf(w)); if (w.early) for (const p of site.parked) { const n = p.count ?? 1, L = (n - 1) * (/bus|tanker|mixer|boxtruck/.test(p.def) ? 10 : 6); /* the whole queue, not only its first car */ for (let q = 0; n > 0 && q <= L; q += 3) if (dist(w, p.x + Math.sin(p.heading) * q, p.z + Math.cos(p.heading) * q) < 3.2) w.early = false; } }
   // nobody dawdles on the run-up in the player's own lane: the first thing to hit is at the end of the arrows
   const free = group.filter((w) => w.early && !onRunUp(w, site)); if (free.length) for (const w of group) if (w.early && !free.includes(w)) w.early = false;
   if (!out.some((w) => w.early)) { const w = out.find((q) => q.made); if (w) w.early = true; } // every lane is parked full: then the first feeder keeps the place moving

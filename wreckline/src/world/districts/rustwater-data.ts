@@ -55,10 +55,10 @@ const returnToSender: CrashSite = {
   line: [{ x: QX + 3, z: 162, y: ramp(162) }, { x: QX + 3, z: 140, y: ramp(140) }, { x: QX + 4, z: 114 }, { x: QX + 4, z: 85 }, { x: QX + 4, z: 60 }, { x: QX + 4.6, z: 34 }],
   focus: { x: QX + 3, z: 0 }, radius: 38,
   targets: [
-    { label: 'LORRY QUEUE x3', note: 'paperwork pending', at: { x: QX + 4, z: 20, y: 4.4 }, kind: 'heavy', ref: 'boxtruck' }, { label: 'CONCRETE, STILL WET', note: '$2,200,000', at: { x: QX - 6, z: -10, y: 4.4 }, kind: 'heavy', ref: 'mixer' }, { label: 'DRUMS IN A NICE ROW', note: 'who does that', at: { x: -857, z: -14, y: 3 }, kind: 'explosive', ref: 'barrel' },
+    { label: 'LORRY QUEUE x3', note: 'paperwork pending', at: { x: QX + 4, z: 20, y: 4.4 }, kind: 'heavy', ref: 'boxtruck' }, { label: 'CONCRETE, STILL WET', note: '$2,200,000', at: { x: QX - 6, z: -10, y: 4.4 }, kind: 'heavy', ref: 'mixer' }, { label: 'DRUMS IN A NICE ROW', note: 'who does that', at: { x: -856.5, z: -19, y: 3 }, kind: 'explosive', ref: 'barrel' },
     { label: 'THREE BOXES', note: 'held up by optimism', at: { x: QX + 1, z: -40, y: 20 }, kind: 'setpiece', ref: 'rwgantry' }, { label: 'GANTRY CRANE', note: 'one good knock', at: { x: QX - 10, z: -40, y: 32 }, kind: 'setpiece', ref: 'rwgantry' }, { label: 'FRAGILE', note: 'says so on the box', at: { x: -845, z: -40, y: 9 }, kind: 'props' },
   ],
-  plan: [{ text: 'Sign for the lorries', kind: 'hit', ref: 'boxtruck', queue: true, bonus: 400000, name: 'the lorry queue' }, { text: 'Steer into the drums', kind: 'hit', ref: 'barrel', at: { x: -856, z: -19 }, radius: 12, bonus: 600000, name: 'the drums' }, { text: 'Return the crane', kind: 'setpiece', ref: 'rwgantry', bonus: 1500000, name: 'the gantry crane', mark: { x: QX - 10, z: -40, y: 22 } }],
+  plan: [{ text: 'Sign for the lorries', kind: 'hit', ref: 'boxtruck', queue: true, bonus: 400000, name: 'the lorry queue' }, { text: 'Steer into the drums', kind: 'hit', ref: 'barrel', at: { x: -856, z: -21 }, radius: 12, bonus: 600000, name: 'the drums' }, { text: 'Return the crane', kind: 'setpiece', ref: 'rwgantry', bonus: 1500000, name: 'the gantry crane', mark: { x: QX - 10, z: -40, y: 22 } }],
   shots: [
     { from: { x: -806, y: 40, z: 44 }, to: { x: -820, y: 32, z: 28 }, look: { x: QX, y: 12, z: -20 }, seconds: 1.8 }, { from: { x: -860, y: 4.4, z: 40 }, to: { x: -861, y: 5, z: 14 }, look: { x: QX + 4, y: 2.4, z: 14 }, lookTo: { x: QX, y: 16, z: -40 }, seconds: 1.6 },
     { from: { x: -846, y: 5.4, z: 5 }, to: { x: -850, y: 6.6, z: -1 }, look: { x: -857, y: 1.5, z: -14 }, lookTo: { x: -853, y: 9, z: -34 }, seconds: 1.4 }, { from: { x: QX, y: 6, z: 104 }, to: { x: QX + 3, y: ramp(172) + 2.4, z: 172 }, look: { x: QX + 3, y: 6, z: 0 }, seconds: 1.2 },
@@ -71,7 +71,7 @@ const returnToSender: CrashSite = {
 export const FUSES: [number, number][] = [
   [-675, 452.6], [-665, 460], // the pumps; tank 5 is one drum too far, somebody has to help
   ...[284, 278.5, 273, 267.4, 261.5, 256, 250.5, 245, 239.8].map((z): [number, number] => [QX - 5.7, z]), // from the junction up the south ramp to the bridge
-  [-856.8, -14.5], [-856.4, -18.2], [-855.8, -21.5], [-855, -26.6], // the junction to the crane leg
+  [-857.4, -18.6], [-855.6, -18.2], /* clear of the lane at z -14.5: the traffic drove through them before anybody arrived */ [-855.8, -21.5], [-855, -26.6], // the junction to the crane leg
 ];
 
 // ------------------------------------------------------------------ races

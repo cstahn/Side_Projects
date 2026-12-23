@@ -20,6 +20,8 @@ const press = (r: CrashRig, a: Parameters<CrashRig['pad']['press']>[0]) => { r.p
 async function crash(r: CrashRig, id: string, at?: { x: number; y?: number; z: number }): Promise<void> {
   r.bot.stop(); r.start('crash-' + id, 1, true); r.pad.override = { ...REST }; r.frame(20); r.crash.feed.clear(); const P = r.g.vehicles.player; if (at) r.g.vehicles.place(P, { x: at.x, y: at.y ?? r.g.world.groundY(at.x, at.z) + 0.3, z: at.z }, 0, 1, true); r.frame(2); (r.crash as any).hit = true; r.frame(2); expect(r.crash.phase).toBe('crash');
 }
+/** So many steps of the game, however slowly time runs. */
+const steps = (r: CrashRig, n = 3) => { const to = r.steps + n; for (let i = 0; i < 400 && r.steps < to; i++) r.frame(); };
 /** Nobody has touched anything for a while. */
 const idle = (r: CrashRig) => { const w = (r.crash as any).work as Deeds; w.led = -9; (w as any).last = -99; (w as any).thrown.clear(); };
 const parked = (r: CrashRig, def: string) => r.g.vehicles.list.filter((v) => v.def.id === def && r.crash.waits(v.id));
@@ -31,24 +33,24 @@ describe('who did it', () => {
     for (let i = 0; i < 100; i++) W.step(1 / 60); expect(W.hand).toBe(false); expect(W.owns(a), 'it lies still by now').toBe(false); for (let i = 0; i < 180; i++) W.step(1 / 60); expect(W.warm).toBe(false);
   });
   test('Four-Way Stop: a tanker that goes up by itself is a lucky bonus and no tick; hit by the wreck, by the BOOM or by a thrown car it is step 2', async () => {
-    const r = await town(), C = r.crash.crash, tanker = () => parked(r, 'tanker')[0]; await crash(r, 'four-way', { x: 0, z: 20 }); idle(r); const b0 = C.bill, m0 = C.mult; r.g.vehicles.wreck(tanker(), 0, 'pileup', 2); r.frame(60);
+    const r = await town(), C = r.crash.crash, tanker = () => parked(r, 'tanker')[0]; await crash(r, 'four-way', { x: 0, z: 20 }); idle(r); const b0 = C.bill, m0 = C.mult; r.g.vehicles.wreck(tanker(), 0, 'pileup', 2); steps(r, 20);
     expect(C.plan[1].done).toBe(false); expect(C.plan[1].lucky).toBe(75_000); expect(C.mult).toBe(m0); expect(C.bill - b0).toBeLessThan(PRICE.tanker * BILL.luck * m0 + 75_000 + 900_000); expect(C.lines).toEqual([]);
     // the wreck itself, steered
-    await crash(r, 'four-way', { x: 0, z: 20 }); const t = tanker(), P = r.g.vehicles.player; idle(r); r.g.events.emit('impact', { a: t, b: P, point: { ...t.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 0 }); r.frame(3); expect(C.plan[1].done, 'it drove into a wreck that nobody steers').toBe(false);
-    (r.crash as any).work.lead(1); r.g.events.emit('impact', { a: P, b: t, point: { ...t.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 1 }); r.frame(3); expect(C.plan[1].done).toBe(true);
+    await crash(r, 'four-way', { x: 0, z: 20 }); const t = tanker(), P = r.g.vehicles.player; idle(r); r.g.events.emit('impact', { a: t, b: P, point: { ...t.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 0 }); steps(r); expect(C.plan[1].done, 'it drove into a wreck that nobody steers').toBe(false);
+    (r.crash as any).work.lead(1); r.g.events.emit('impact', { a: P, b: t, point: { ...t.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 1 }); steps(r); expect(C.plan[1].done).toBe(true);
     // a car the wreck threw
-    await crash(r, 'four-way', { x: 0, z: 20 }); const cab = parked(r, 'taxi')[0]; (r.crash as any).work.threw(cab); r.g.events.emit('impact', { a: cab, b: tanker(), point: { ...tanker().pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 1 }); r.frame(3); expect(C.plan[1].done).toBe(true);
+    await crash(r, 'four-way', { x: 0, z: 20 }); const cab = parked(r, 'taxi')[0]; (r.crash as any).work.threw(cab); r.g.events.emit('impact', { a: cab, b: tanker(), point: { ...tanker().pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 1 }); steps(r); expect(C.plan[1].done).toBe(true);
     // the BOOM
-    await crash(r, 'four-way', { x: 22, z: 2 }); (r.crash as any).blast(r.g.vehicles.player); r.frame(30); expect(C.plan[1].done).toBe(true); r.pad.override = null;
+    await crash(r, 'four-way', { x: 22, z: 2 }); (r.crash as any).blast(r.g.vehicles.player); steps(r); expect(C.plan[1].done).toBe(true); r.pad.override = null;
   }, SLOW);
   test('a set piece ticks only when the player brings it down', async () => {
-    const r = await town(), C = r.crash.crash; await crash(r, 'four-way', { x: 0, z: 0 }); idle(r); r.g.setpieces.fire('crane', 0); r.frame(4); expect(C.plan[2].done).toBe(false); expect(C.plan[2].lucky).toBe(150_000);
-    await crash(r, 'four-way', { x: 20, z: -45 }); (r.crash as any).blast(r.g.vehicles.player); r.frame(30); expect(C.plan[2].done).toBe(true); r.pad.override = null;
+    const r = await town(), C = r.crash.crash; await crash(r, 'four-way', { x: 0, z: 0 }); idle(r); r.g.setpieces.fire('crane', 0); steps(r); expect(C.plan[2].done).toBe(false); expect(C.plan[2].lucky).toBe(150_000);
+    await crash(r, 'four-way', { x: 20, z: -45 }); (r.crash as any).blast(r.g.vehicles.player); steps(r); expect(C.plan[2].done).toBe(true); r.pad.override = null;
   }, SLOW);
   test('"Land on the queue" means landing on the queue', async () => {
     const r = await city(), C = r.crash.crash, P = r.g.vehicles.player; const q = () => parked(r, 'sedan'); await crash(r, 'mind-the-gap', { x: -870, z: 262 }); expect(C.plan[1].text).toBe('Land on the queue'); expect(q().length).toBe(8);
-    idle(r); r.g.vehicles.wreck(q()[2], 0, 'pileup', 2); r.g.physics.explode({ ...q()[4].pos }, 9, 10, 0); r.frame(30); expect(C.plan[1].done, 'the queue went up by itself').toBe(false); expect(C.plan[1].lucky).toBeGreaterThan(0);
-    const a = q()[5], roll = () => { (r.crash as any).work.lead(1); r.g.events.emit('impact', { a: P, b: a, point: { ...a.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 8, force: 1, instigator: 1 }); r.frame(3); }; r.g.vehicles.place(P, { x: a.pos.x + 9, y: r.g.world.groundY(a.pos.x + 9, a.pos.z) + 0.1, z: a.pos.z }, 0, 0, false); r.secs(3); roll(); expect(C.plan[1].done, 'rolled into it along the road').toBe(false);
+    idle(r); r.g.vehicles.wreck(q()[2], 0, 'pileup', 2); r.g.physics.explode({ ...q()[4].pos }, 9, 10, 0); steps(r); expect(C.plan[1].done, 'the queue went up by itself').toBe(false); expect(C.plan[1].lucky).toBeGreaterThan(0);
+    const a = q()[5], roll = () => { (r.crash as any).work.lead(1); r.g.events.emit('impact', { a: P, b: a, point: { ...a.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 8, force: 1, instigator: 1 }); steps(r); }; r.g.vehicles.place(P, { x: a.pos.x + 9, y: r.g.world.groundY(a.pos.x + 9, a.pos.z) + 0.1, z: a.pos.z }, 0, 0, false); r.secs(3); roll(); expect(C.plan[1].done, 'rolled into it along the road').toBe(false);
     P.body.setTranslation({ x: a.pos.x, y: a.pos.y + 6, z: a.pos.z }, true); P.body.setLinvel({ x: 0, y: -4, z: 0 }, true); (r.crash as any).work.lead(9); expect(r.until(() => C.plan[1].done, 4), 'fell on it').toBe(true); r.pad.override = null;
   }, SLOW);
   test('a jump is made with the car, not by a wreck that a blast throws about', async () => {
