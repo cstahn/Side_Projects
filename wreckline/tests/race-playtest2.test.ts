@@ -79,7 +79,7 @@ test('RA10 RA14 a running job comes before the place that was chosen; the number
 test('RA11 the offer to race a rival stands for three seconds after they pull away, and a press always gets an answer', async () => {
   const r = await rig(9); r.start('roam', 'free'); pedals(r, {}); r.g.traffic.density = 0; expect(r.until(() => r.rivals.list.length > 0, 15)).toBe(true); const q = r.rivals.list[0].vehicle, put = (d: number) => r.g.vehicles.place(P(r), { x: q.pos.x - q.fwd.x * d, y: q.pos.y + 0.2, z: q.pos.z - q.fwd.z * d }, headingOf(q.fwd.x, q.fwd.z), 10, true);
   for (const o of r.rivals.list) if (o.vehicle !== q) o.vehicle.wrecked = true; expect(r.until(() => { put(20); return r.modes.offer?.kind === 'duel'; }, 4)).toBe(true); put(95); let t = 0; r.until(() => { t += 1 / 60; return !r.modes.offer; }, 8); expect(t).toBeGreaterThan(3); expect(t).toBeLessThan(6);
-  (r.modes.challenge as any).quiet.clear(); expect(r.until(() => { put(20); return r.modes.offer?.kind === 'duel'; }, 4)).toBe(true); put(95); r.secs(1); expect(r.modes.offer?.kind).toBe('duel'); r.input.press('flash'); r.frame(4); expect(r.calls.at(-1)).toMatch(/CHALLENGE!|YOU ARE ON/); expect(r.modes.challenge.state !== 'none' || r.modes.view.mode === 'race').toBe(true);
+  (r.modes.challenge as any).quiet.clear(); (r.modes.challenge as any).rest = 0; expect(r.until(() => { put(20); return r.modes.offer?.kind === 'duel'; }, 4)).toBe(true); put(95); r.secs(1); expect(r.modes.offer?.kind).toBe('duel'); r.input.press('flash'); r.frame(4); expect(r.calls.at(-1)).toMatch(/CHALLENGE!|YOU ARE ON/); expect(r.modes.challenge.state !== 'none' || r.modes.view.mode === 'race').toBe(true);
 }, SLOW);
 
 test('RA12 a wreck in free roam: back in the same street, facing the same way', async () => {

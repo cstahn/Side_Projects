@@ -346,6 +346,7 @@ export interface IModes extends GameSystem {
   readonly result: RunResult | null;
 }
 export interface RunResult { mode: ModeId; title: string; place: number; score: number; bestChain: number; wrecks: number; smashes: number; scrap: number; notoriety: number; stars: number; records: string[]; unlocked: string[]; headline: string;
+  /** Races: they switched the lights off before the player was home. Then `place` is no place. */ dnf?: true;
   /** Races: what cost the most, with a number, at most 60 letters. Shown under "What cost you". */ tip?: string;
   /** Free roam, left with QUIT: this is the summary of the whole drive. `found` = places and hidden things found in it, `level` = the level at its end. */ left?: true; found?: number; level?: number;
   /** Races: seconds this time (missing when not home), the best before this run, and whether it was beaten. */ time?: number; bestTime?: number; newBest?: boolean }

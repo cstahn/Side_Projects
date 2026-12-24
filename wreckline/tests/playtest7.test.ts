@@ -38,3 +38,15 @@ test('L4 every car: the line of sight over its own roof meets an oncoming car fo
   const { DEFS, GEOM } = await import('../src/vehicle/defs'), { CameraRig } = await import('../src/render/camera'), rigged = new CameraRig({ events: { on: () => {} } } as never) as any;
   for (const v of Object.values(DEFS)) { if (v.role === 'traffic') continue; rigged.measure(v.id, v.half); const roof = (GEOM[v.id]?.clear ?? 0.3) + v.half.y * 2, high = 1.95 - 0.2 + rigged.tall, dist = 6.4 + rigged.long, front = Math.min(1.2, v.half.z * 0.4), y = high - ((high - roof) * (dist + 40)) / (dist + front); expect(y, `${v.id}: sees down to ${y.toFixed(2)} m at 40 m`).toBeLessThan(1.2); }
 });
+
+test('L5 wrecked or RESET right beside the place of a job: one more try from the way in, no tour of the town', async () => {
+  const r = await rig(6), T = r.g.tasks as any, P = r.g.vehicles.player; r.start('roam', 'free'); r.g.traffic.density = 0; (r.rivals as any).visitors = 0; r.g.rivals.clear(); T.wait = 999; r.bot('casual', 6); expect(r.until(() => { if (!T.current) T.offer('showtime'); return !!T.current; }, 40)).toBe(true); const j = T.debug.job, step = j.step.bind(j); j.step = (dt: number) => (step(dt), null); r.secs(4);
+  for (const how of ['wreck', 'reset'] as const) { r.secs(5); const at = { x: P.pos.x + P.fwd.x * 25, y: P.pos.y, z: P.pos.z + P.fwd.z * 25 }; j.view.target = at; Object.defineProperty(j.view, 'target', { configurable: true, get: () => at, set: () => {} }); const h = headingOf(P.fwd.x, P.fwd.z); if (how === 'wreck') r.g.vehicles.wreck(P, 0, 'wall', 2); else (r.g.input as any).press('reset'); r.until(() => !P.wrecked, 6); r.frame(3);
+    const d = Math.hypot(at.x - P.pos.x, at.z - P.pos.z); console.log('L5', how, d.toFixed(0), 'm away, turned', wrapPi(headingOf(P.fwd.x, P.fwd.z) - h).toFixed(2)); expect(d, how).toBeLessThan(190); expect(d, how).toBeGreaterThan(15); } r.menu();
+}, SLOW);
+
+test('L6 one way to say it: yellow counts as an order for half a thumb, green stays when the thumb goes, and no place is saved for a race that was not finished', async () => {
+  const { reachOf, ENOUGH } = await import('../src/vehicle/corner'), { steerCurve } = await import('../src/ui/hud/touch'); expect(steerCurve(0.5)).toBeGreaterThan(ENOUGH); expect(reachOf(63)).toBeGreaterThan(183); /* 200 yards at 141 mph */ expect(reachOf(37)).toBeGreaterThan(119); /* 130 yards at 83 mph */
+  const { applyRun } = await import('../src/tasks/economy'), r = await rig(5), run = (place: number, dnf?: true): any => ({ mode: 'race', title: '', place, score: 1000, bestChain: 0, wrecks: 0, smashes: 0, scrap: 0, notoriety: 0, stars: 0, records: [], unlocked: [], headline: '', dnf });
+  applyRun(r.g.save, run(6, true), { eventId: 'race-post' }); expect(r.g.save.d.events['race-post'].place).toBeUndefined(); applyRun(r.g.save, run(4), { eventId: 'race-post' }); expect(r.g.save.d.events['race-post'].place).toBe(4);
+}, SLOW);

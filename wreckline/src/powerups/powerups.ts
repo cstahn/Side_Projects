@@ -15,7 +15,7 @@ import type { ActorId, V3, Vehicle } from '../core/types';
 import { PLAYER } from '../core/types';
 import { Art } from './art';
 import { counter, goodMoment, type Nerves } from './brain';
-import { isPower, POWER, type PowerDef, type PowerId } from './defs';
+import { DOES, isPower, POWER, type PowerDef, type PowerId } from './defs';
 import { isHero, leaderBut, nameOf, rivalOf, same, type Ctx, type Effect, type EndReason } from './kit';
 import { fits, Pickups, roll, type Pad } from './pickups';
 import { BallAndPain } from './effects/ballpain';
@@ -100,7 +100,7 @@ class PowerupSystem implements Powerups {
   }
   /** The sponsor likes what it sees. */
   private gift(to: ActorId, chance: number): void {
-    const v = this.g.vehicles.byId(to); if (!v || !isHero(v) || v.wrecked || this.giftT > 0 || this.slot(v) || !this.g.playing || !this.g.rng.chance(chance)) return; this.giftT = 9; this.give(v); if (v.kind === 'player') this.g.events.emit('toast', { text: this.slot(v)!.power.name, sub: 'With compliments of Overkill & Sons', tone: 'good' });
+    const v = this.g.vehicles.byId(to); if (!v || !isHero(v) || v.wrecked || this.giftT > 0 || this.slot(v) || !this.g.playing || !this.g.rng.chance(chance)) return; this.giftT = 9; this.give(v); if (v.kind === 'player') this.g.events.emit('toast', { text: this.slot(v)!.power.name, sub: DOES[this.slot(v)!.power.id], tone: 'good' });
   }
 
   drop(v: Vehicle): void { const p = this.pickups.drop(v); if (p) this.g.events.emit('toast', { text: 'SPRINKLES', sub: `${POWER[p.id].name} on the road ahead`, tone: 'info' }); }

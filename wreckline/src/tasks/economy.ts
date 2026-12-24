@@ -229,7 +229,7 @@ export function applyRun(save: ISave, result: RunResult, opts: { eventId?: strin
     const newStars = Math.max(0, stars - (old?.stars ?? 0));
     result.scrap += 60 * newStars; result.notoriety += 250 * newStars;
     if (result.mode !== 'race' && old && old.best > 0 && result.score > old.best && !result.records.some((r) => /best score/i.test(r))) result.records.push('BEST SCORE');
-    const place = result.place > 0 ? Math.min(result.place, old?.place ?? 99) : old?.place;
+    const place = result.place > 0 && !(result as { dnf?: boolean }).dnf ? Math.min(result.place, old?.place ?? 99) : old?.place;
     d.events[opts.eventId] = { stars: Math.max(stars, old?.stars ?? 0), best: Math.max(Math.round(result.score) || 0, old?.best ?? 0), ...(place ? { place } : {}) };
     if (result.mode === 'race') { // a race has a best time, not a best score
       const was = old?.time ?? 0, t = stars > 0 && opts.seconds ? opts.seconds : 0; if (was) result.bestTime = was; if (t) { result.time = t; result.newBest = was > 0 && t < was; } const best = t && (!was || t < was) ? t : was; if (best) d.events[opts.eventId].time = best;

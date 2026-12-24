@@ -44,13 +44,13 @@ export class Challenge {
   private over(): void { if (this.who) this.who.cruise.lead(null); this.state = 'none'; this.who = null; this.cool = 4; this.m.view.objective = ''; }
 
   // ---- the offer: somebody worth racing is right in front (roam.ts shows it, and it stays up for four seconds after they pull away)
-  private seenT = 0; private seenId = 0; private quiet = new Map<string, number>(); private now = 0;
+  private seenT = 0; private seenId = 0; private quiet = new Map<string, number>(); private now = 0; /** Nobody at all before then. */ private rest = 0;
   /** The rival to offer, or null. `held` = the one on offer already: a little more slack for that one. */
   ahead(dt: number, held: string): Rival | null {
-    const g = this.m.g, me = g.vehicles.player, R = g.rivals as unknown as Rivals; this.now += dt; let best: Rival | null = null, bd = 99; if (this.cool <= 0) for (const r of R.list) { const v = r.vehicle, dx = v.pos.x - me.pos.x, dz = v.pos.z - me.pos.z, d = Math.hypot(dx, dz), h = r.key === held; if (v.wrecked || d > (h ? REACH : 38) || d >= bd || dx * me.fwd.x + dz * me.fwd.z < d * (h ? 0.3 : 0.75) || Math.abs(v.pos.y - me.pos.y) > 6 || (!h && (this.quiet.get(r.key) ?? 0) > this.now)) continue; bd = d; best = r; }
+    const g = this.m.g, me = g.vehicles.player, R = g.rivals as unknown as Rivals; this.now += dt; let best: Rival | null = null, bd = 99; if (this.cool <= 0 && (held || this.now > this.rest)) for (const r of R.list) { const v = r.vehicle, dx = v.pos.x - me.pos.x, dz = v.pos.z - me.pos.z, d = Math.hypot(dx, dz), h = r.key === held; if (v.wrecked || d > (h ? REACH : 38) || d >= bd || dx * me.fwd.x + dz * me.fwd.z < d * (h ? 0.3 : 0.75) || Math.abs(v.pos.y - me.pos.y) > 6 || (!h && (this.quiet.get(r.key) ?? 0) > this.now)) continue; bd = d; best = r; }
     if (!best) { this.seenId = 0; return null; } if (best.id !== this.seenId) { this.seenId = best.id; this.seenT = 0; } this.seenT += dt; return best.key === held || this.seenT > 0.5 ? best : null;
   }
-  /** Nobody pressed: not again for a while. */ declined(key: string): void { this.quiet.set(key, this.now + 25); }
+  /** Nobody pressed: not again for a while. */ declined(key: string): void { this.quiet.set(key, this.now + 25); this.rest = this.now + 12; }
   /** Pressed while the offer stood. That always counts, even when they are a little further on by now. */
   accept(key: string): void { const r = this.front() ?? (this.m.g.rivals as unknown as Rivals).list.find((q) => q.key === key); if (!r || r.vehicle.wrecked) { this.m.say('notNow', 'cool', 0, r?.name ?? 'Nobody'); return; } this.take(r); }
   /** The nearest one in front of the bonnet, near enough to see the lights. */
