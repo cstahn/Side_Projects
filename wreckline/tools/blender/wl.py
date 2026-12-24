@@ -7,6 +7,7 @@ from mathutils.bvhtree import BVHTree
 
 # surface kinds, must match render/midnight.ts
 MATTE, PAINT, PAINT2, GLASS, METAL, HEAD, TAIL, GLOW, RUBBER, WINDOW, SCREEN = range(11)
+CARBON_K, GRILLE_K, LENS_K, DISC_K, CABIN_K = range(15, 20)      # cars only, see docs/GRAPHICS-PLAN-v0.2.md
 
 def rgb(h):
     if isinstance(h, str):
@@ -221,14 +222,15 @@ class Mesh:
     # -- finishing
     def tris(m): return len(m.P)//3
 
-    def finish(m, ao=True, rays=40, dist=1.2, ground=True, strength=1.0, seed=1):
+    def finish(m, ao=True, rays=40, dist=1.2, ground=True, strength=1.0, seed=1, n16=False):
+        """n16 = keep fine normals (16 bit): for cars, whose paint mirrors the street."""
         P = np.array(m.P, np.float32); N = np.array(m.N, np.float32)
-        key = np.concatenate([np.round(P*2000), np.round(N*50), np.array(m.C), np.array(m.M), np.array(m.C2), np.round(np.array(m.UV)*4096)], 1).astype(np.int64)
+        key = np.concatenate([np.round(P*(10000 if n16 else 2000)), np.round(N*(400 if n16 else 50)), np.array(m.C), np.array(m.M), np.array(m.C2), np.round(np.array(m.UV)*4096)], 1).astype(np.int64)
         _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1)
         order = np.argsort(first); rank = np.empty_like(order); rank[order] = np.arange(len(order))
         idx = rank[inv]; sel = first[order]
         out = dict(P=P[sel], N=N[sel], C=np.array(m.C, np.uint8)[sel], M=np.array(m.M, np.uint8)[sel], C2=np.array(m.C2, np.uint8)[sel],
-                   UV=np.array(m.UV, np.float32)[sel], I=idx.astype(np.uint32), name=m.name, meta=m.meta)
+                   UV=np.array(m.UV, np.float32)[sel], I=idx.astype(np.uint32), name=m.name, meta=m.meta, n16=n16)
         A = np.full(len(sel), 255, np.uint8)
         if ao:
             verts = [Vector(p) for p in out['P'].tolist()]; faces = out['I'].reshape(-1, 3).tolist()
@@ -262,11 +264,11 @@ def write_pack(path, items, half_uv=False):
     for it in items:
         P = it['P'].astype('<f4'); vc = len(P); lo = P.min(0); hi = P.max(0); ext = np.maximum(hi-lo, 1e-6)
         Pq = np.round((P-lo)/ext*65535).astype('<u2'); Pq = np.concatenate([Pq, np.zeros((vc, 1), '<u2')], 1)
-        Nq = np.concatenate([np.round(np.clip(it['N'], -1, 1)*127).astype(np.int8), np.zeros((vc, 1), np.int8)], 1)
+        n16 = it.get('n16'); Nt = '<i2' if n16 else np.int8; Nq = np.concatenate([np.round(np.clip(it['N'], -1, 1)*(32767 if n16 else 127)).astype(Nt), np.zeros((vc, 1), Nt)], 1)
         C = np.concatenate([it['C'], it['A'][:, None]], 1).astype(np.uint8)
         I = it['I'].astype('<u2') if vc < 65536 else it['I'].astype('<u4')
         e = dict(vc=vc, ic=len(it['I']), i32=vc >= 65536, lo=[round(float(v), 5) for v in lo], ext=[round(float(v), 5) for v in ext],
-                 pos=put(Pq), nrm=put(Nq), col=put(C), mat=put(it['M']), idx=put(I), **({'meta': it['meta']} if it['meta'] else {}))
+                 pos=put(Pq), nrm=put(Nq), col=put(C), mat=put(it['M']), idx=put(I), **({'n16': True} if n16 else {}), **({'meta': it['meta']} if it['meta'] else {}))
         if np.any(it['UV']) or np.any(it['C2'][:, 3]):
             e['uv'] = put(it['UV'].astype('<f4')); e['col2'] = put(it['C2'])
         head['meshes'][it['name']] = e; tot += e['ic']//3
