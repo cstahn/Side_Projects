@@ -1,4 +1,4 @@
-# TOTAL LOSS CLUB: Architecture v0.1
+# TOTAL LOSS CLUB: Architecture v0.2
 
 ## Big picture
 ```
@@ -56,6 +56,18 @@ Slow motion scales game time, never the physics step, so physics stays stable. F
 - Street-lamp halos and far lights: only those the camera could see are handed to the graphics chip (`Pick` in `render/glow.ts`).
 - In slow motion, and when a crash seen by a camera that hardly moves would cost more than 270k triangles, the near shadows, the far shadows and the mirror take turns, one per picture (`gfx.share`). While driving and right after a cut all are made. Only the far shadow map needs two pictures after a jump to another place: all of it at once made that picture the heaviest of the run.
 - **No shader is built during play.** What is created at first use has to be created in `game.prime()` too, hidden, and must not throw its material away when it is done. `gfx.warm()` builds everything in the scene and draws one triangle with each, because a phone completes a shader only when it is first drawn.
+
+## What v0.2 added to the picture
+- **Real light.** The picture is worked out in high dynamic range, then an automatic exposure and a film curve bring it to the screen (`render/post.ts`). `render/sky.ts` and `skydome.ts` hold a sky whose colours come from the physics of air (`tools/sky/`), with photographed cloud shapes.
+- **What shines mirrors its surroundings.** `render/probe.ts` takes a small all-round picture of the street round the car, one side per picture; lacquer, glass and wet roads read from it. After a cut three pictures share the work. The panes of towers mirror the sky itself.
+- **Openness** (`world/openness.ts`, part of `map.bin`): for every place on the map, how much sky it sees. Under bridges and in tunnels it is dark, and lamps burn there by day.
+- **Surfaces are photographs** (CC0) in three texture arrays: colour, relief and shade (`tools/textures/`, `render/layers.ts` is made by the tool). At most one extra look per dot on phones.
+- **Cars** are built by one Blender script each (`tools/blender/car_*.py`, kits `kit_b.py`, `kit_c.py`, `carkit.py`), checked in a path tracer (`studio.py`) and joined by `join_cars.py`. Every body has three lists of triangles in one buffer: full (40,000), middle, far (`tools/car-mids.mjs`). Only you and the nearest rival are drawn in full. After every change to `cars.bin`: `node tools/car-mids.mjs`.
+- **Bent metal** has sharp folds with flat faces between them (`folds` in `vehicle/damage.ts`).
+- **The hall** (`render/hall.ts`): the garage's own room, on a layer of its own (HALL, HALL_MIRROR), so the city is not drawn there. Its exposure is fixed.
+- **Smoke and fire** are films of simulated gas (`public/assets/fx/books.bin`, made by `tools/fx/`).
+- **The pace** (`render/pace.ts`) measures real frames, lowers the sharpness first and the quality second, notices a phone that caps itself at 30 pictures a second, and remembers what ran well (`wreckline-picture` in local storage).
+- **Things that must fit each other:** `cars.bin` and `cars_mid.bin`; `map.bin` and everything in `src/world` (`node tools/bake-map.mjs`); `map_street.bin` is cut out of the car packs (`tools/blender/map_street.py`); `map_canyon.bin` is carved from `redrock-walls.ts` (`tools/canyon-walls.mjs`, then `map_canyon.py`). Tests fail when they do not.
 
 ## Physics rules
 - Fixed 60 Hz. Heavy gravity (about 2 g) for weight.

@@ -3,7 +3,7 @@
 Project root: `/home/user/Side_Projects/wreckline`. Read these first, in this order:
 1. `docs/BRIEF-v0.1.md` (what the owner wants) and `docs/ART-BIBLE-v0.2.md` (**nostalgic early-2000s midnight street racing**: wet neon streets, sodium lamps, glossy tuner cars, underglow, bloom)
 2. `docs/GAME-DESIGN-v0.1.md`
-3. `docs/ARCHITECTURE-v0.1.md`, `src/core/types.ts`, `src/core/contracts.ts` (**the contract; do not edit these two files**, ask for changes in your report)
+3. `docs/ARCHITECTURE-v0.2.md`, `src/core/types.ts`, `src/core/contracts.ts` (**the contract; do not edit these two files**, ask for changes in your report)
 
 ## Rules
 - **Only create or edit files you own** (listed in your task). Others are working at the same time. If you need something from another module, code against its interface and stub it inside your own test page or test file.

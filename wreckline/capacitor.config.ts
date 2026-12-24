@@ -4,7 +4,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * iOS wrapper settings. After changing anything here run: npx cap sync ios
  *
  * appId is a PLACEHOLDER chosen by us. It must be unique in the whole App Store, and it can never change after the
- * first upload. docs/IOS-GUIDE-v0.1.md, part "Choose your bundle id", says exactly where to change it (two places).
+ * first upload. docs/IOS-GUIDE-v0.2.md, part "Choose your bundle id", says exactly where to change it (two places).
  */
 const config: CapacitorConfig = {
   appId: 'com.overkillandsons.totallossclub',

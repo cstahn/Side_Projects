@@ -1,6 +1,6 @@
 # TOTAL LOSS CLUB: Graphics plan v0.2 (the contract for everybody who works on it)
 
-Read `docs/ART-BIBLE-v0.3.md` first, then this, then `docs/ARCHITECTURE-v0.1.md` for how the game is built.
+Read `docs/ART-BIBLE-v0.3.md` first, then this, then `docs/ARCHITECTURE-v0.2.md` for how the game is built.
 
 ## Budgets
 | | Phone (`low`, `medium`, `high`) | Computer (`ultra`) |
