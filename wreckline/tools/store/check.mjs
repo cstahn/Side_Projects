@@ -8,8 +8,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 let bad = 0, warn = 0; const ok = (m) => console.log('  ok    ' + m), fail = (m) => { bad++; console.log('  FAIL  ' + m); }, note = (m) => { warn++; console.log('  todo  ' + m); }, want = (c, m, why = '') => (c ? ok(m) : fail(m + (why ? ': ' + why : '')));
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8'), exists = (f) => fs.existsSync(path.join(root, f));
 
-console.log('Store text (docs/STORE-LISTING-v0.1.md)');
-const listing = read('docs/STORE-LISTING-v0.1.md'), fields = [...listing.matchAll(/<!-- field: (\w+), max (\d+)( bytes)? -->\s*```text\n([\s\S]*?)\n```/g)];
+console.log('Store text (docs/STORE-LISTING-v0.2.md)');
+const listing = read('docs/STORE-LISTING-v0.2.md'), fields = [...listing.matchAll(/<!-- field: (\w+), max (\d+)( bytes)? -->\s*```text\n([\s\S]*?)\n```/g)];
 const TAG = / ?\[M\d\]/g; want(fields.length === 8, 'all 8 fields found', `found ${fields.length}`);
 const text = {}; for (const [, name, max, bytes, raw] of fields) {
   const t = raw.replace(TAG, ''), n = bytes ? Buffer.byteLength(t) : [...t].length; text[name] = t; want(n <= +max, `${name.padEnd(12)} ${String(n).padStart(4)} of ${max}${bytes ?? ' characters'}`);
@@ -19,7 +19,7 @@ const text = {}; for (const [, name, max, bytes, raw] of fields) {
 const NAMES = /burnout|need for speed|\bnfs\b|midnight club|forza|gran turismo|asphalt|wreckfest|flatout|carmageddon|split.?second|criterion|rockstar|\bea\b|ferrari|lamborghini|porsche|nissan|toyota|honda|mustang|dodge|chevrolet|\bbmw\b|playstation|xbox|nintendo|android/i;
 for (const [n, t] of Object.entries(text)) { const m = t.match(NAMES); if (m) fail(`${n}: mentions another product: "${m[0]}"`); } ok('no other games, car makers or platforms named');
 const tags = fields.flatMap(([, n, , , raw]) => raw.split('\n').filter((l) => /\[M\d\]/.test(l)).map((l) => `${n}: ${l.slice(0, 88)}${l.length > 88 ? '... ' + (l.match(TAG) ?? []).join('') : ''}`)); tags.forEach((t) => note('claim to verify  ' + t));
-for (const f of ['docs/STORE-LISTING-v0.1.md', 'docs/PRIVACY-v0.1.md']) { const n = (read(f).match(/TO DO(?: by owner)?(?: before publishing)?[:)]/g) ?? []).length; if (n) note(`${n} blanks marked TO DO in ${f}`); }
+for (const f of ['docs/STORE-LISTING-v0.2.md', 'docs/PRIVACY-v0.1.md']) { const n = (read(f).match(/TO DO(?: by owner)?(?: before publishing)?[:)]/g) ?? []).length; if (n) note(`${n} blanks marked TO DO in ${f}`); }
 if (exists('store/scenes.json')) { const s = JSON.parse(read('store/scenes.json')); for (const c of s.scenes) { if (c.verify) note(`screenshot claim  ${c.id}: "${c.title}" [${c.verify}]`); const m = (c.title + ' ' + (c.sub ?? '')).match(NAMES); if (m) fail(`scene ${c.id} mentions ${m[0]}`); } }
 
 console.log('Info.plist'); const info = plist.parse(fs.readFileSync(path.join(app, 'Info.plist'), 'utf8')), land = (a) => a?.length === 2 && a.every((o) => /Landscape(Left|Right)$/.test(o));

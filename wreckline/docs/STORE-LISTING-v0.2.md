@@ -1,0 +1,188 @@
+# TOTAL LOSS CLUB: App Store listing v0.2
+
+*Changed in v0.2: the words follow the new look (real light, real materials, 22 newly built vehicles). No more neon. Rules of the game, age rating and privacy answers are the same as in v0.1.*
+
+Ready to paste into App Store Connect, once the blanks marked TO DO are filled. **Nothing here is ever submitted without the owner.** The last button is always the owner's.
+
+**Checked.** The rules behind every claim (modes, rivals, crash sites, vehicles, weather, no internet) were tested in the joined-up game on 23 December 2026 (`node tools/check-systems.mjs`, `node tools/check.mjs all`). Version 0.2 changes how the game looks, so run both again with the finished v0.2 build before release. Tilt and game controllers work in code and in the browser, but nobody has tried them on a real iPhone yet, so try both before release.
+`node tools/store/check.mjs` counts every field (without the tags) against Apple's limits and lists the tags that are left. `node tools/store/check.mjs --release` fails while any tag or TO DO remains.
+
+Limits are from Apple: [app information](https://developer.apple.com/help/app-store-connect/reference/app-information/app-information/) and [platform version information](https://developer.apple.com/help/app-store-connect/reference/platform-version-information/).
+
+## Name (30 characters)
+<!-- field: name, max 30 -->
+```text
+Total Loss Club: Crash Racing
+```
+The name under the icon on the phone is **Total Loss** (longer names are cut off there). Web searches found no game with this name, but the App Store itself and trademark registers still need a check by hand. Spare names if it is taken: `Midnight Write-Off`, `Bent Chrome` (a web search found no game with either).
+
+## Subtitle (30 characters)
+<!-- field: subtitle, max 30 -->
+```text
+Street demolition, day & night
+```
+
+## Promotional text (170 characters, can be changed any time without review)
+<!-- field: promo, max 170 -->
+```text
+All-new look: real light, wet streets, cars that dent where you hit them. Fourteen vehicles, one doomed city. No ads, nothing to buy, no internet needed.
+```
+
+## Description (4000 characters)
+<!-- field: description, max 4000 -->
+```text
+The city comes down at dawn. You have one long night, a fast car, and permission.
+
+TOTAL LOSS CLUB is street racing where crashing is the reward. Press Play and you are already moving. Smash the noodle stall, launch the van in front, watch the number climb.
+
+LOOKS LIKE A PHOTO. FOR ABOUT A SECOND
+Paint that mirrors the street you are on. Wet streets at midnight, low sun in the canyon, a clear day by the sea. Then you hit something, and the metal bends where it was hit, glass cracks, bumpers hang and doors go their own way.
+
+BANK IT OR RISK IT
+Near misses, drifts, jumps, smashes and wrecks all feed one chain. Mix your moves and the multiplier grows. Bank it and the points are yours. Get wrecked and the multiplier is gone.
+Wrecked? Time slows and you steer what is left of your car. Clip any car on the way down and you keep your multiplier.
+
+BRING THE CITY DOWN
+Drive with style to fill the Mayhem meter, then spend it on something enormous. Drop a tower crane. Topple a water tower. Send a ferris wheel rolling down the pier.
+Chain reactions keep paying whoever started them.
+Fill the whole meter and you can change the route of the race itself.
+
+SIX RIVALS WHO REMEMBER
+Nana Torque is patient, precise and merciless in corners. Moose just shoves. The Accountant hunts whoever is holding the biggest unbanked chain. They race, they make mistakes and they hold grudges.
+
+TEN POWER-UPS, NONE OF THEM SENSIBLE
+Turn into a giant. Swing a wrecking ball. Stick a ticking parcel on somebody else. Every one has a counter if you can find it.
+
+ONE CITY, FOUR DISTRICTS, NO LOADING SCREENS
+Glass towers downtown, docks stacked with containers, a red sandstone canyon and a sun-bleached beach town with a ferris wheel on the pier, all joined by one ring road. Race at midnight, in bright sunshine or into the sunset. Rain slicks the streets and storms roll in mid-race.
+
+FOURTEEN VEHICLES WITH CHARACTER
+RIVET, a red muscle coupe with a bar of small round lamps. PICO, a yellow hatchback with a wing and a temper. VESPER, a long, low GT in dark plum. SWITCHBLADE, a black wedge that traffic drives over. OLD FLAME, an open hot rod with its engine on show. TUSK, a lifted pickup. DUNE RAT, a buggy that is mostly roll cage.
+Then it gets silly: a taxi that has had enough, a tow truck with a hook, an armoured bank van, a monster truck, an ice cream van with a giant cone on the roof, a full-length night bus and a fuel tanker with a mirror-bright tank.
+Each has a talent of its own, a job it does best and a task that unlocks it. They dent, shed parts and drive differently for it.
+Earn vehicles, paint and upgrades by driving.
+
+FOUR WAYS TO PLAY
+Race through the open city, any way you like, against rivals who know the shortcuts. Outlast everyone in the Demolition Arena. Drive to one of fourteen crash sites, get the plan, then cause the most expensive accident in town. Or roam free, find a rival, flash your lights and see who is faster.
+
+PLAYS YOUR WAY
+Touch, tilt or game controller.
+Left-handed layout, colour-blind palettes, and off switches for screen shake, flashes, slow motion and motion blur.
+
+NO CATCH
+No ads. No purchases. No account. No tracking. No internet needed.
+
+Every other vehicle in traffic is driverless, and every wrecked rival walks away complaining. The cars get hurt. The people do not.
+```
+
+## Keywords (100 bytes, commas, no spaces after commas)
+<!-- field: keywords, max 100 bytes -->
+```text
+car,race,drift,smash,wreck,destruction,arcade,offline,realistic,stunt,traffic,derby,nitro,driving
+```
+Words already in the name and subtitle are left out on purpose, because Apple searches those anyway. Never add names of other games or companies: Apple rejects that.
+
+## What's New
+Apple does not show this field for the very first version. It is needed from the second version on.
+<!-- field: whatsnew, max 4000 -->
+```text
+Thanks for wrecking Splinter Bay with us. This update:
+- (TO DO: list the real changes, newest first, in plain words)
+```
+For **TestFlight**, paste this into "What to Test":
+<!-- field: whattotest, max 4000 -->
+```text
+Please try four things and tell us how they felt:
+1. Your first ten seconds after pressing Play. Did you smash something and see a number climb?
+2. Steering with your thumb right at the edge of the screen. Did the phone ever leave the game by accident?
+3. Banking a chain, and losing one. Was it clear what happened?
+4. The new look. Could you always see the road, by day and by night? Did the phone get hot?
+If it stutters, open Settings, turn on the Performance meter and send a screenshot. Low Power Mode slows every game down, so switch it off first.
+```
+
+## Category
+| Field | Answer |
+|---|---|
+| Primary category | **Games** |
+| Subcategories (up to two) | **Racing**, **Action** |
+| Secondary category | leave empty |
+
+## Age rating: target 9+
+Apple's scale is now 4+, 9+, 13+, 16+, 18+ ("12+" from the brief no longer exists on current systems). Source for every line: [Apple's definitions](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/).
+
+| Question | Answer | Why |
+|---|---|---|
+| Parental controls, age assurance | No | None in the game |
+| Unrestricted web access | No | The game never opens the web |
+| User-generated content, social media, messaging and chat, shared location, advertising | No | Offline, single player |
+| Profanity or crude humor | None | |
+| Horror or fear themes | None | |
+| Alcohol, tobacco, or drug use or references | None | |
+| Dating and relationships | No | |
+| Medical or treatment information, health or wellness topics | None / No | |
+| Mature or suggestive themes, sexual content or nudity, graphic sexual content | None | |
+| **Cartoon or fantasy violence** | **Infrequent** | Cars and buildings are wrecked. They look realistic since v0.2, but what happens is still a comic exaggeration, and harm to a character is rare: a wrecked rival pops out in a padded ball. Gives **9+** |
+| Realistic violence, prolonged graphic or sadistic violence | None | Apple means violence against people or animals that looks real. Here: no people in traffic, no blood, nobody hurt. The realistic look is only paint, light and metal |
+| **Guns or other weapons** | **Infrequent** | No guns. Wrecking ball and ticking parcel used against vehicles. Also 9+, so the honest answer costs nothing |
+| Gambling, simulated gambling, loot boxes | No / None | "Bank" means saving your score. Nothing is bet and nothing is bought |
+| Contests | None | Apple means users competing with each other. Rivals are computer drivers |
+| Made for Kids | **No** | The Kids category has strict extra rules and cannot be undone |
+
+**Be aware:** crashing is constant in this game. If App Review decides that vehicle wrecking counts as *frequent* cartoon violence, the rating becomes **13+**. The review notes below explain why we answered "infrequent". Do not argue twice; 13+ is fine too.
+
+## URLs and legal lines (the owner must fill these in)
+| Field | Value |
+|---|---|
+| Support URL (required) | **TO DO by owner:** a public web page with a real way to contact you, for example `https://YOUR-SITE/total-loss-club/support` |
+| Privacy Policy URL (required) | **TO DO by owner:** a public page with the text of `docs/PRIVACY-v0.1.md`, for example `https://YOUR-SITE/total-loss-club/privacy` |
+| Marketing URL (optional) | leave empty |
+| Copyright | **TO DO by owner:** `2026 YOUR LEGAL NAME` (Apple adds the © sign itself). "Overkill & Sons" is a made-up company in the game, not a legal owner |
+| Price | Free, no in-app purchases |
+| Content rights | "Yes, it contains third-party content, and I have the rights": CC0 art and sound plus open-source code, all listed in `docs/CREDITS-v0.2.md` |
+
+## Notes for Apple's reviewer (4000 bytes)
+<!-- field: reviewnotes, max 4000 bytes -->
+```text
+Hello, and thank you for reviewing TOTAL LOSS CLUB.
+
+No account, no sign-in, no purchases, no ads and no internet connection are needed. The app makes no network requests and works in Airplane Mode.
+
+HOW TO PLAY
+1. Hold the device in landscape. The game is landscape only.
+2. Tap PLAY. The car is already moving and accelerates by itself.
+3. Slide your left thumb to steer. DRIFT and BOOST are on the right.
+4. Hit scenery and traffic to build a chain of points. Tap the points counter to bank them.
+Other modes are in the main menu: Race, Crash, Arena, Midnight Rush and Free Roam.
+
+MOTION
+Motion data is used only if the player chooses tilt steering in Settings. It is used live to steer the car and is never stored or sent.
+
+VIOLENCE
+The game is about wrecking vehicles and scenery in an exaggerated, comic way. Cars and streets look realistic, what happens to them does not. The city in the story has been evacuated. All traffic is driverless. There are no pedestrians, no blood and no injuries. A wrecked rival driver pops out inside a padded ball, unhurt. We answered "infrequent" for cartoon or fantasy violence because harm to characters is rare and comic, even though vehicle damage is common.
+
+COMFORT
+Screen shake, slow motion, flashes and motion blur can each be turned off in Settings. No flash repeats faster than three times a second.
+
+TECHNOLOGY
+The game is written in TypeScript and drawn with WebGL inside the app. All code and content is inside the app; nothing is downloaded after installation.
+```
+
+## Screenshots
+Made by `tools/store/screenshots.mjs` from the list in `store/scenes.json`; a draft of all eight is `store/preview-v0.2-draft.jpg`. The first three do most of the work, because they show in search results.
+
+| # | Caption | Second line | Picture |
+|---|---|---|---|
+| 1 | Crash for points | Every smash feeds the chain | Evening downtown: a saloon goes over the bonnet, fire behind |
+| 2 | Own the night | Wet streets, real reflections, no speed limit | Wet street at midnight, boost flames, a rival alongside |
+| 3 | Bring the city down | Fill the meter, then drop a crane on the problem | The tower crane comes down across the avenue, with the interface |
+| 4 | Or own the day | Evening on the pier, low sun in the canyon | The pier with the ferris wheel in low sun, two rivals |
+| 5 | Six rivals. Long memories. | They race, they shove, they hold grudges | A slide through the red canyon, four rivals behind |
+| 6 | Fourteen places to crash | One launch, one very large bill | Crash Mode at the railway bridge, the bill counter running |
+| 7 | Storms roll in mid-race | One city, four districts, no loading screens | Race through the docks in a storm, with the interface |
+| 8 | Fourteen ways to wreck | Earn them all. No ads, no purchases, no internet needed | All fourteen vehicles on the ring road |
+
+Every picture is drawn by the running game: real cars, real physics, real light. For most of them the cars and the camera are put in place by hand (like a photo mode), and the interface is hidden where the words stand. The captions are the only thing added. They may only claim what is in the game.
+
+## Icon and launch screen
+- Icon: `tools/store/icon.py` (Blender). The three looks iOS wants (normal, dark, tinted) are in `ios/App/App/Assets.xcassets/AppIcon.appiconset`, the other compositions that were tried in `store/icon-concepts-v0.2.jpg`.
+- Launch screen: `tools/store/launch.mjs` photographs the game's own boot screen. Run it again whenever that changes.

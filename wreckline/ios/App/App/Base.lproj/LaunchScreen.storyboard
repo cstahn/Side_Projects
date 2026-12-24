@@ -19,14 +19,14 @@
                                 <rect key="frame" x="0.0" y="0.0" width="844" height="390"/>
                             </imageView>
                             <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchLogo" translatesAutoresizingMaskIntoConstraints="NO" id="WLl-og-o02">
-                                <rect key="frame" x="242" y="125" width="360" height="140"/>
+                                <rect key="frame" x="185.5" y="133" width="473" height="124"/>
                                 <constraints>
-                                    <constraint firstAttribute="width" constant="360" id="WLc-wi-d10"/>
-                                    <constraint firstAttribute="height" constant="140" id="WLc-he-i11"/>
+                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="520" id="WLc-wi-d10"/>
+                                    <constraint firstAttribute="width" secondItem="WLl-og-o02" secondAttribute="height" multiplier="520:136" id="WLc-he-i11"/>
                                 </constraints>
                             </imageView>
                         </subviews>
-                        <color key="backgroundColor" red="0.019607843137254902" green="0.023529411764705882" blue="0.058823529411764705" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <color key="backgroundColor" red="0.047058823529411764" green="0.054901960784313725" blue="0.070588235294117646" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="WLb-ac-k01" firstAttribute="leading" secondItem="WLv-ie-w00" secondAttribute="leading" id="WLc-bl-d20"/>
                             <constraint firstAttribute="trailing" secondItem="WLb-ac-k01" secondAttribute="trailing" id="WLc-bt-r21"/>
@@ -34,6 +34,7 @@
                             <constraint firstAttribute="bottom" secondItem="WLb-ac-k01" secondAttribute="bottom" id="WLc-bb-m23"/>
                             <constraint firstItem="WLl-og-o02" firstAttribute="centerX" secondItem="WLv-ie-w00" secondAttribute="centerX" id="WLc-lc-x24"/>
                             <constraint firstItem="WLl-og-o02" firstAttribute="centerY" secondItem="WLv-ie-w00" secondAttribute="centerY" id="WLc-lc-y25"/>
+                            <constraint firstItem="WLl-og-o02" firstAttribute="width" secondItem="WLv-ie-w00" secondAttribute="width" multiplier="0.56" priority="999" id="WLc-ws-c26"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -44,6 +45,6 @@
     </scenes>
     <resources>
         <image name="LaunchBackground" width="1366" height="1024"/>
-        <image name="LaunchLogo" width="360" height="140"/>
+        <image name="LaunchLogo" width="520" height="136"/>
     </resources>
 </document>
