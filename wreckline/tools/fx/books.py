@@ -1,7 +1,7 @@
 """Makes the flip-books of the effects (public/assets/fx/books.bin): real gas, solved in 3D by gas.py, looked at sixteen times and lit from three sides.
 
    python tools/fx/books.py sim <name> [--n 176] [--out DIR]     one simulation -> DIR/<name>.npz and a preview (minutes; through tools/lock.sh)
-   python tools/fx/books.py pack [--out DIR]                     all of them -> public/assets/fx/books.bin and src/fx/books.ts (a table: which cell is what)
+   python tools/fx/books.py pack [--out DIR]                     all of them -> public/assets/fx/books.bin (which page is what: PAGE in src/fx/atlas.ts)
 
    Every page is 1024 x 1024. A cell of a page:
      smoke   R lit from the right, G lit from above, B lit from the left, A how much it covers

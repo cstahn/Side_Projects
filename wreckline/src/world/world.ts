@@ -32,6 +32,7 @@ import { Studs } from '../render/studs';
 import { countryEyes } from './eyes';
 import { meadows } from './meadows';
 import { Terrain } from './terrain';
+import type { Openness } from './openness';
 import { bendSigns } from './bends';
 import { decodeSteps, mapHashOf, roundColliders } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
@@ -49,7 +50,7 @@ const NOW = 420, STREAM = 3;
 interface Chunk { mesh: THREE.Mesh; /** Indices to draw at level 0 (all) .. 4 (only big shapes). */ n: number[]; /** Counts for the mirror and the shadow map. */ mirror: number; shadow: number; box: THREE.Box3; far: boolean; /** Buildings: may show in wet roads. */ wall: boolean; lod: number; tile: Tile | null }
 interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean }
 
-export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number }
+export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number; /** Only in a baked map. */ sky?: Openness }
 /** Fingerprint of the map sources, put in by vite.config.ts. A baked map with another fingerprint is ignored. */
 declare const __MAP_HASH__: string | undefined;
 const BAKED = import.meta.glob<string>('../../public/assets/map.bin', { query: '?url', import: 'default', eager: true });
@@ -102,7 +103,7 @@ export class World implements IWorld {
       const props = (g.props as { stream?(at: V3): Generator<number> } | undefined)?.stream?.(home), jobs: Generator<number>[] = [this.geometry(b, home), terrain.meshSteps(gfx, home)]; if (props) jobs.push(props); let k = 0;
       for (const job of jobs) { k++; for (;;) { const r = job.next(); mark(); if (r.done) break; if (this.stats.baked && r.value > NOW) { if (job !== props) this.rest.push(job); break; } yield 0.7 + k * 0.07; go(); } go(); }
       if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
-      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); mark(); yield 0.96; go(); this.horizon.build(b.lamps); if (gfx.scene && skyway.lanes.some((l) => l.road.startsWith('wild-'))) this.eyes = new Studs(null, gfx.scene as THREE.Scene, countryEyes(graph, this.groundY)); mark(); yield 0.98; go();
+      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); (gfx as unknown as { setSky?(o?: Openness): void }).setSky?.(built.sky); mark(); yield 0.96; go(); this.horizon.build(b.lamps); if (gfx.scene && skyway.lanes.some((l) => l.road.startsWith('wild-'))) this.eyes = new Studs(null, gfx.scene as THREE.Scene, countryEyes(graph, this.groundY)); mark(); yield 0.98; go();
     }
     if (!this.rest.length) b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
   }

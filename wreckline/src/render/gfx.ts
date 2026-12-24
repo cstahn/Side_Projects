@@ -7,6 +7,7 @@ import { Glow } from './glow';
 import { Post } from './post';
 import { Pace, type Quality } from './pace';
 import { Probe } from './probe';
+import type { Openness } from '../world/openness';
 import { createDome } from './skydome';
 import { LAYER_COUNT } from './layers';
 
@@ -60,7 +61,7 @@ export class Gfx implements IGfx {
   }
   private mk: (n: number) => THREE.WebGLRenderTarget;
   private defaultLamp(): void {
-    const t = new THREE.DataTexture(new Uint16Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; U.uLamp.value = t;
+    const t = new THREE.DataTexture(new Uint16Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType); t.needsUpdate = true; U.uLamp.value = t; const all = new THREE.DataTexture(new Uint8Array([255, 0, 0, 0]), 1, 1); all.needsUpdate = true; U.uOpen.value = all;
     const flat = (px: number[]): THREE.DataArrayTexture => { const a = new THREE.DataArrayTexture(new Uint8Array(LAYER_COUNT * 4).map((_, i) => px[i % 4]), 1, 1, LAYER_COUNT); a.needsUpdate = true; return a; };
     if (!U.uTex.value) U.uTex.value = flat([128, 0, 0, 0]); this.plain.alb = flat([128, 128, 128, 128]); this.plain.nrm = flat([128, 128, 200, 255]); U.uAlb.value ??= this.plain.alb; U.uNrm.value ??= this.plain.nrm;
     if (!U.uEnv.value) { const dot = (): THREE.DataTexture => { const t = new THREE.DataTexture(new Uint8Array([20, 20, 24, 255]), 1, 1); t.needsUpdate = true; return t; }, e = new THREE.CubeTexture([0, 1, 2, 3, 4, 5].map(dot) as never); e.needsUpdate = true; U.uEnv.value = e; }
@@ -89,6 +90,8 @@ export class Gfx implements IGfx {
     this.lampTex?.dispose(); const t = (this.lampTex = new THREE.DataTexture(D, W, H, THREE.RGBAFormat, THREE.HalfFloatType)); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLamp.value = t; U.uLampRect.value.set(b.minX, b.minZ, 1 / w, 1 / d);
     this.glow.clearFixed(); for (const l of this.lamps) if (l.halo) l.h = this.glow.addFixed(l.x, l.y, l.z, l.color, l.halo, .55 + l.intensity * .5, l.mode, l.phase ?? Math.abs(Math.sin(l.x * 12.9 + l.z * 78.2)));
   }
+  /** How much sky every place sees (world/openness.ts). */
+  setSky(o?: Openness): void { if (!o) return; const t = new THREE.DataTexture(o.data, o.w, o.h, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uOpen.value = t; U.uOpenRect.value.set(o.minX, o.minZ, 1 / o.sizeX, 1 / o.sizeZ); }
   private lampF: Float32Array | null = null; private cc = new THREE.Color();
   private splat(F: Float32Array, l: LampDef, sign: number): [number, number, number, number] {
     const { minX, minZ, tx, tz } = this.lampB, W = this.lampW, H = this.lampH, r = l.radius, i0 = Math.max(0, Math.floor((l.x - r - minX) / tx)), i1 = Math.min(W - 1, Math.ceil((l.x + r - minX) / tx)), j0 = Math.max(0, Math.floor((l.z - r - minZ) / tz)), j1 = Math.min(H - 1, Math.ceil((l.z + r - minZ) / tz));

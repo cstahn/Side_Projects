@@ -207,7 +207,9 @@ function storey(b: WorldBuilder, w: Wall, C: Col[], rows: V3[][], calm: number[]
         const key = `${si}|${r}|${look.col}|${slip}|${level ? 1 : 0}${part === "bed" ? "b" : part === "lip" ? "l" : "c"}|${Math.round(nn.x * 9)},${Math.round(nn.y * 9)},${Math.round(nn.z * 9)}`, old = had.get(key); if (old !== undefined) return old;
         const dark = S[si].joint ? 0.66 : 1, j = b.vert(sk, p.x, p.y, p.z, nn.x, nn.y, nn.z, u, vv, { ...look, col: mixed(look.col, DUSTY, part === 'cap' || part === 'ledge' ? 0 : p.d, varnish * dark), col2: mixed(look.col2, DUSTY, p.d * 0.6, dark) }, part === 'lip' && N[i][k].y < 0 ? Math.min(p.a, 0.4) : p.a); had.set(key, j); return j;
       });
-      b.tri(sk, v[0], v[1], v[2]); b.tri(sk, v[0], v[2], v[3]);
+      // a crooked quad is cut the way that keeps both halves facing out; a half that still folds away from its corners gets corners of its own
+      const turn = (e: readonly number[]): V3 => { const [a, c, d] = e.map((g) => q[g]), ux = c.x - a.x, uy = c.y - a.y, uz = c.z - a.z, vx = d.x - a.x, vy = d.y - a.y, vz = d.z - a.z, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; }, o = N[i][k], fit = (e: readonly (readonly number[])[]): number => Math.min(...e.map((h) => { const t = turn(h); return t.x * o.x + t.y * o.y + t.z * o.z; }));
+      const one = [[0, 1, 2], [0, 2, 3]], two = [[0, 1, 3], [1, 2, 3]]; for (const h of fit(two) > fit(one) + 0.05 ? two : one) { const t = turn(h), M = sk.nrm; if (h.every((e) => (M[v[e] * 4] * t.x + M[v[e] * 4 + 1] * t.y + M[v[e] * 4 + 2] * t.z) / 127 > 0.12)) b.tri(sk, v[h[0]], v[h[1]], v[h[2]]); else { const w = h.map((e) => b.vert(sk, q[e].x, q[e].y, q[e].z, t.x, t.y, t.z, level ? q[e].x / look.us : q[e].x / 8, level ? q[e].z / look.us : q[e].y / 8, { ...look, col: mixed(look.col, DUSTY, part === 'cap' || part === 'ledge' ? 0 : q[e].d) }, q[e].a)); b.tri(sk, w[0], w[1], w[2]); } }
     }
   }
 }

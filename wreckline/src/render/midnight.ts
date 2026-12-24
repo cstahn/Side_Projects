@@ -34,6 +34,7 @@ export const U = {
   uSkyTop: { value: c(0x05081c) }, uSkyHor: { value: c(0x1c1a3e) }, uGlowCol: { value: c(0x9a5230).multiplyScalar(.6) },
   uFogDen: { value: 0.0021 }, /** How fast the haze thins out with height: morning mist lies in the street, the roofs stand out of it. */ uFogH: { value: .006 }, /** Low sun shining through daytime mist; black in clear weather. */ uMist: { value: c(0x000000) }, uNight: { value: 1 },
   /** How much lamps count: car lights, reflectors, studs, street lamps. 1 at night, 0 on a clear day, in between when mist makes everybody switch them on. */ uLit: { value: 1 }, uWet: { value: 0.55 }, uRain: { value: 0 }, uFlash: { value: 0 },
+  /** How much sky every place sees (world/openness.ts). */ uOpen: { value: null as THREE.Texture | null }, uOpenRect: { value: new THREE.Vector4(0, 0, 0, 0) },
   uLamp: { value: null as THREE.Texture | null }, uLampRect: { value: new THREE.Vector4(-1000, -1000, 1 / 2000, 1 / 2000) }, uLampK: { value: 1 },
   uTex: { value: null as THREE.Texture | null }, uCells: { value: Array.from({ length: LAYER_COUNT }, () => new THREE.Vector2(4, 4)) }, /** Fine grain laid over a surface near the camera (layers.ts): its layer, repeats along u and v, strength. */ uDet: { value: DETAIL.map((d) => new THREE.Vector4(...d)) },
   /** Photo colour, same layers as uTex: rgb * 2 multiplies the colour, a = height. Neutral grey until a real one is put here. */ uAlb: { value: null as THREE.Texture | null },
@@ -59,6 +60,9 @@ const COMMON = /* glsl */`
   vec3 toLin(vec3 s){ return s*(s*(s*.305306011+.682171111)+.012522878); }
   float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   float lumi(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
+  uniform sampler2D uOpen; uniform vec4 uOpenRect;
+  /** Share of the sky that a point sees: 1 in the open, next to nothing in a tunnel. ground = height of the ground there */
+  float skyAt(vec3 p, float ground){ vec4 o=texture2D(uOpen,(p.xz-uOpenRect.xy)*uOpenRect.zw); float s=mix(o.r,1.,smoothstep(0.,o.g*63.75+.5,p.y-ground-1.)); return o.a>.02?mix(s,1.,o.a*smoothstep(-.3,.3,p.y+40.-o.b*255./o.a)):s; }
   vec4 lampAt(vec2 xz){ return texture2D(uLamp,(xz-uLampRect.xy)*uLampRect.zw); }
   /* The city was painted for coloured lamps. Real walls, ground and concrete are never darker than soot, never brighter than fresh plaster, and grey rather than violet. Colours that are believable already pass unchanged. */
   vec3 believable(vec3 a, float dark, float keep){ float m=max(a.r,max(a.g,a.b)), s=(m-min(a.r,min(a.g,a.b)))/max(m,1e-4), l=lumi(a);
@@ -357,6 +361,7 @@ const FRAG = /* glsl */`
     #endif
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 Ng=N;
     vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; int kind=vKind; float day=1.-uNight; vec3 hd; vec4 hb=inBeam(vW,hd);
+    vec4 lm=lampAt(vW.xz); float sky=skyAt(vW,lm.a), cave=day*smoothstep(.20,.06,sky), lit=max(uNight,cave); /* in tunnels the lamps burn all day */
     /* what the surface is made of */
     vec3 alb=vCol, emit=vec3(0.); float gloss=vSurf.x, rough=-1., metal=0., f0=.04, coat=0., ao=vAo, wetMask=0., pane=0., leaf=0.; bool real=false; /* real = colour of a lamp, a sign or a car: leave it alone */
     #if defined(CAR)||defined(POD)
@@ -481,7 +486,7 @@ const FRAG = /* glsl */`
       #ifdef PROP
         fl=vState.x;
       #endif
-      emit=vCol*vSurf.y*(1.9+2.6*vSurf.y*vSurf.y)*mix(.16,1.,uLit)*fl; if(vSurf.y<.58&&hb.x>0.) emit*=1.+1.3*beamBack(hb); /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
+      emit=vCol*vSurf.y*(1.9+2.6*vSurf.y*vSurf.y)*mix(.16,1.,max(uLit,cave))*fl; if(vSurf.y<.58&&hb.x>0.) emit*=1.+1.3*beamBack(hb); /* whatever glows only faintly is a reflector: studs, posts, chevron boards */ }
     #endif
     #if !defined(ROAD)&&!defined(TERRAIN)
     else if(kind==${Kind.HEAD}||kind==${Kind.TAIL}){ real=true;
@@ -541,15 +546,14 @@ const FRAG = /* glsl */`
       if(kind!=${Kind.PAINT}&&kind!=${Kind.PAINT2}&&kind!=${Kind.GLASS}&&vWh.x>=8.){ vec3 q=vec3(uCab2.x-.03-abs(vO.x),min(vO.y-uCab.x+.75,uCab.y-.02-vO.y),min(vO.z-uCab.z-.10,uCab.w-.10-vO.z)); ao*=mix(1.,mix(kind==${Kind.CABIN}?.55:.22,1.6,uCab2.y),smoothstep(0.,.05,min(q.x,min(q.y,q.z)))); } /* uCab2.y: how much day comes in where a door or a pane is gone */
     #endif
     /* ---- light on matt surfaces */
-    vec4 lm=lampAt(vW.xz);
-    float sh=shadow(vW,Ng), sun=(leaf>.5?max(0.,dot(N,uSunDir)*.74+.26)*(.25+.75*ao):max(dot(N,uSunDir),0.))*sh, shade=day*(1.-.8*sun); vec3 light=mix(uAmbDn,uAmbUp,N.y*.5+.5)*(ao*.88+.12), lamp=vec3(0.), key=uSunCol*sun; float under=1.;
+    float sh=shadow(vW,Ng), sun=(leaf>.5?max(0.,dot(N,uSunDir)*.74+.26)*(.25+.75*ao):max(dot(N,uSunDir),0.))*sh, shade=day*(1.-.8*sun)*mix(.25,1.,sky); vec3 light=mix(uAmbDn,uAmbUp,N.y*.5+.5)*((ao*.88+.12)*mix(.20,1.,sky)), lamp=vec3(0.), key=uSunCol*sun; float under=1.;
     #if !defined(CAR)&&!defined(POD)
       if(uBlobN>0&&dist<90.&&uMirror<.5){ under=open_(vW); light*=under; }
     #endif
     #if defined(CAR)||defined(POD)
       if(uEnvK.x>.5&&uMirror<.5){ float k=smoothstep(uEnvK.z,uEnvK.z*.7,distance(vW.xz,uEnvP.xz)); if(k>0.) light=mix(light,textureLod(uEnv,N,uEnvK.y).rgb*uEnvK.w*((ao*.9+.1)*mix(1.,.78,uNight)*(1.-.62*smoothstep(.35,-.5,N.y)*exp(-1.3*max(0.,vW.y-uMirrorY)))),k); /* low down the ground lies in the car's own shade */ }
     #endif
-    if(uNight>0.){ lamp=lm.rgb*uLampK*uNight; lamp/=1.+max(lamp.r,max(lamp.g,lamp.b))*.34; /* pools stay pools */ float hg=max(0.,vW.y-lm.a), up=hg<7.?1.:exp(-(hg-7.)*.16);
+    if(lit>0.){ lamp=lm.rgb*uLampK*lit; lamp/=1.+max(lamp.r,max(lamp.g,lamp.b))*.34; /* pools stay pools */ float hg=max(0.,vW.y-lm.a), up=hg<7.?1.:exp(-(hg-7.)*.16);
       #if defined(CAR)||defined(POD)
         float lw=(.08+.14*max(N.y,0.)+.84*max(0.,dot(N,normalize(vLd+vec3(0.,.35,0.)))))*(.60+.40*smoothstep(-.25,.75,N.y));
       #else
@@ -633,7 +637,7 @@ const FRAG = /* glsl */`
           /* every stone leans a little and throws its piece of the picture aside; where water stands it lies still */
           vec3 lean=N-Ng, right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); uvR+=vec2(dot(lean,right)*.10+jag*.016*(1.+uRain),abs(dot(lean,cross(right,vec3(0.,1.,0.))))*-.10)*mix(1.,.14,pud)*clamp(9./dist,.12,1.);
           vec3 soft=texture2D(uReflB,uvR+vec2(0.,-up)).rgb, sharp=texture2D(uRefl,uvR).rgb; rf=mix(soft,sharp,.05+.50*pud*pud);
-        } else rf=around(vW,normalize(R+vec3((hash(floor(vW.xz*9.))-.5)*.10,0.,0.)),.30,lm.a);
+        } else rf=around(vW,normalize(R+vec3((hash(floor(vW.xz*9.))-.5)*.10,0.,0.)),.30,lm.a)*mix(.25,1.,sky);
         F*=1.-.55*uNight*smoothstep(45.,170.,dist); /* far ahead the road would only be a mirror of the lights behind it: there it stays darker than its edges */ rf=rf/(1.+max(rf.r,max(rf.g,rf.b))*.16); col=col*(1.-F*w)+rf*(F*w);
         if(uRain>.05&&dist<38.){ vec2 rc=floor(vW.xz*2.6); float ph=fract(uTime*1.7+hash(rc)*7.); vec2 o=fract(vW.xz*2.6)-.5-(vec2(hash(rc+3.),hash(rc+9.))-.5)*.5; float ring=smoothstep(.05,.0,abs(length(o)-ph*.38))*(1.-ph); col+=(uSkyHor+lamp*.5)*ring*uRain*.28*smoothstep(38.,8.,dist); }
       }
@@ -663,9 +667,9 @@ const FRAG = /* glsl */`
       }
     #else
       if(uMirror<.5&&(rough<.92||metal>.5||pane>.0)){
-        vec3 F=envF(F0,rs,nv)*occl(nv,ao,rs);
+        vec3 F=envF(F0,rs,nv)*(occl(nv,ao,rs)*mix(.25,1.,sky));
         if(max(F.r,max(F.g,F.b))>.004) col+=around(vW,R,rs,lm.a)*F; /* rough walls seen from the front would add less than the eye can tell from nothing: most of the city */
-        col+=spec*F0; if(coat>0.){ float fc=(.04+.96*pow(1.-nv,5.))*coat; col=col*(1.-fc)+(around(vW,R,.06,lm.a)+top)*fc; }
+        col+=spec*F0; if(coat>0.){ float fc=(.04+.96*pow(1.-nv,5.))*coat; col=col*(1.-fc)+(around(vW,R,.06,lm.a)*mix(.25,1.,sky)+top)*fc; }
       } else if(uMirror<.5) col+=spec*F0; else if(metal>.5||pane>.0) col+=envAt(vW,R,.5,lm.a)*envF(F0,.5,nv);
     #endif
     #ifndef GLASSY

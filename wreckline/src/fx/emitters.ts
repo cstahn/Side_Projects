@@ -83,7 +83,7 @@ export class Emitters {
   }
   /** Lamps smear into lines on boost and in drifts. In the air there is no road, and no line. */
   private trails(c: Vehicle, m: Meta, s: VState, tr: Trails): void {
-    const drift = c.drifting && c.grounded > 0 ? smooth(.12, .5, Math.abs(c.driftAngle)) : 0, k = c.wrecked ? 0 : Math.max(s.boost, drift * .9) * smooth(12, 26, c.speed) * (.12 + .88 * this.g.sky.night) /* nobody sees a lamp smear in the sun */ * (c.grounded > 0 ? smooth(.5, .85, c.up.y) : 0); s.trail += (k - s.trail) * .18; const q = s.trail;
+    const drift = c.drifting && c.grounded > 0 ? smooth(.12, .5, Math.abs(c.driftAngle)) : 0, k = c.wrecked ? 0 : Math.max(s.boost, drift * .38) * smooth(12, 26, c.speed) * (.12 + .88 * this.g.sky.night) /* nobody sees a lamp smear in the sun */ * (c.grounded > 0 ? smooth(.5, .85, c.up.y) : 0); s.trail += (k - s.trail) * .18; const q = s.trail;
     for (let i = 0; i < m.tails.length && i < 4; i++) { const p = m.tails[i]; this.at(p, this.w); tr.put(c.id * 8 + i, this.w.x, this.w.y, this.w.z, this.below(c, p, this.w) - LIE, q, .85, .045, .05); }
     for (let i = 0; i < m.exhaust.length && i < 2; i++) { const p = m.exhaust[i]; this.at(p, this.w); tr.put(c.id * 8 + 4 + i, this.w.x, this.w.y, this.w.z, this.below(c, p, this.w) - LIE, s.boost * q, .10, .22, .42); }
   }
