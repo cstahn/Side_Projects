@@ -1,4 +1,4 @@
-# Owner feedback log v0.1
+# Owner feedback log v0.2
 
 | When | What the owner said | What we do | State |
 |---|---|---|---|
@@ -14,3 +14,5 @@
 | same | "Can we have different in-game missions like crash mode, race mode and open world?" | Race events, crash sites, arenas and free roam jobs, from the menu or from the map | Done |
 | same | "Proceed until the game is a masterpiece for gameplay and graphics's." | Playtest, fix, playtest again, also after the checklist is done | Seven rounds with 28 fresh players done. The next judge has to be a person with a thumb on an iPhone |
 | 23 December, name check | The name WRECKLINE is used by two other games | Confirmed by a web search. New name: **TOTAL LOSS CLUB** | Done: title, logo, city signs, app name, store texts, papers. Folder and internal ids keep the working name |
+| 24 December | "Proceed / Can you make the graphics look less 90's and more modern like the car needs lots of work especially. GPT astra made a game like forza with hyper realistic cars and environments in a web browser." | **Version 0.2, the modern look:** all 22 vehicles, light, sky, reflections, surfaces, city, land, effects, menus and icon rebuilt. Two rounds of critics compare it with v0.1 | In its last fixes |
+| 24 December, from the owner's other chat | "Continue building Total Loss Club. When the current v0.2 polish round is finished, keep going with the next round of work rather than stopping there." | Version 0.3 follows straight after v0.2, see `docs/PLAN-v0.3.md` | Planned |
