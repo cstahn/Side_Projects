@@ -32,6 +32,11 @@ const L = {
   close: ['Right. That is everything. Pens down.', 'Nothing left moving. I shall fetch the bill.', 'And that is that. Mind the glass.'],
   encore: ['...no. No, it is not over.', '...oh. Oh dear. Here comes another.', '...spoke too soon.', '...is that a lorry?'],
   last: ['One left in the tin. On the house.', 'We do not take live ones home.'],
+  /** Time is up and the star attraction still stands ({it}): the fire has won the race to it. */
+  beaten: ['The fire got to {it} first. So close.', 'Too late for {it}. The fire was quicker.', 'The fire takes {it}. Off the record.'],
+  /** Time is up and something else in the plan is open. */
+  time: ['Time! The rest stays on the drawing.', 'That is time. We nearly had a full page.'],
+  shut: ['Time is up. The bill will not wait.', 'I need that for the bill. Hands off, please.'],
   burst: ['You found the only gap. The tyre did not.', 'Threaded the needle. Then the needle broke.', 'Missed them all. Luckily, so did your tyre.'],
   missed: ['You missed. The entire crossing. How?', 'Not a scratch. I am very disappointed.', 'The tow truck thanks you for your restraint.'],
   late: ['You never set off. The tow truck did.', 'We waited. The traffic went home.', 'Full marks for safety. No marks for anything else.'],

@@ -25,7 +25,7 @@ export class Gfx implements IGfx {
   readonly stats = { drawCalls: 0, triangles: 0, frameMs: 16, fps: 60, shadowCalls: 0, mirrorCalls: 0, shadowTris: 0, mirrorTris: 0 };
   readonly glow: Glow; readonly pipe: Post; readonly dome: THREE.Mesh;
   /** Settings > Glow. 1 = as designed, 0 = almost none, 2 = the full 2003. */ glowK = 1;
-  mirrorY = 0; /** 0..1: how close the picture is to the limit of 300k triangles. World, props and cars then end their fine detail up to a quarter sooner. */ load = 0; /** The camera is so high above the street that a wet road mirrors next to nothing (crash mode): no mirror pass. */ highUp = false; quality: 'low' | 'medium' | 'high' = 'high'; autoScale = true; scale = 1;
+  mirrorY = 0; /** How close the picture is to the limit of 300k triangles: 0 at 240k, 1 at 280k, 1.8 at most. World, props and cars end their fine detail a quarter sooner at 1. */ load = 0; /** The camera is so high above the street that a wet road mirrors next to nothing (crash mode): no mirror pass. */ highUp = false; quality: 'low' | 'medium' | 'high' = 'high'; autoScale = true; scale = 1;
   /** Called when the camera stands where this picture is taken from, before anything is drawn. */ readonly before: (() => void)[] = [];
   /** Player headlights. k = 0 turns them off. */
   readonly head = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, k: 0 };
@@ -135,12 +135,15 @@ export class Gfx implements IGfx {
     const r = this.renderer, seen = new Set<string>(), main = new THREE.Scene(), glass = new THREE.Scene(), dark = new THREE.Scene(), made: THREE.Object3D[] = [];
     this.scene.traverse((q) => {
       const o = q as THREE.Mesh & Partial<THREE.InstancedMesh>, m = o.material as THREE.ShaderMaterial, g = o.geometry; if (!m || Array.isArray(m) || !g?.attributes?.position || !(o.isMesh || (q as THREE.Points).isPoints)) return;
-      const kind = `${m.name || m.uuid}|${m.side}|${m.blending}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${Object.keys(g.attributes).map((k) => { const a = g.attributes[k]; return k + a.itemSize + (a.array?.constructor.name ?? '') + a.normalized; })}`; if (seen.has(kind)) return; seen.add(kind);
+      const kind = `${this.casters.has(o)}${o.layers.mask & (1 << L_MIRROR)}|${m.name || m.uuid}|${JSON.stringify(m.defines ?? 0)}|${m.side}|${m.blending}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${Object.keys(g.attributes).map((k) => { const a = g.attributes[k]; return k + a.itemSize + (a.array?.constructor.name ?? '') + a.normalized; })}`; if (seen.has(kind)) return; seen.add(kind);
       const inst = (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry, t = inst ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) t.setAttribute(k, g.attributes[k]); t.setIndex(g.index); t.setDrawRange(0, 3); t.boundingSphere = new THREE.Sphere(); if (inst) (t as THREE.InstancedBufferGeometry).instanceCount = 1;
       const twin = (mat: THREE.Material): THREE.Object3D => { let x: THREE.Object3D; if (o.isInstancedMesh) { const i = new THREE.InstancedMesh(t, mat, 0); i.instanceMatrix = o.instanceMatrix!; i.instanceColor = o.instanceColor!; i.count = 1; i.boundingSphere = t.boundingSphere; x = i; } else x = (q as THREE.Points).isPoints ? new THREE.Points(t, mat) : new THREE.Mesh(t, mat); x.frustumCulled = false; made.push(x); return x; };
       main.add(twin(m)); if (o.layers.mask & (1 << L_MIRROR)) glass.add(twin(m)); const d = m.userData.depth as THREE.Material | undefined; if (d && this.casters.has(o)) dark.add(twin(d));
     });
-    r.setRenderTarget(this.pipe.scene); r.render(main, this.camera); r.setRenderTarget(this.mirror); r.render(glass, this.camera); r.setRenderTarget(this.shA); r.render(dark, this.camera); r.info.reset();
+    // Shadow maps and mirrors must exist before anybody looks at them: a depth picture that was never drawn into is no shadow map yet, and the driver refuses the whole triangle.
+    for (const t of [this.shA, this.shB, this.shC, this.mirror, this.smA, this.smB]) { r.setRenderTarget(t); r.clear(); }
+    r.setRenderTarget(this.shA); r.render(dark, this.camera); r.setRenderTarget(this.pipe.scene); r.render(main, this.camera);
+    r.setRenderTarget(this.mirror); r.render(glass, this.camera); r.info.reset();
     for (const x of made) { const t = (x as THREE.Mesh).geometry; for (const k of Object.keys(t.attributes)) t.deleteAttribute(k); t.setIndex(null); t.dispose(); } // the corners belong to the real things: let go of them first
   }
   /** In slow motion, and when a full picture (a crash seen by a camera that hardly moves) is too much for a phone, the shadows near the camera, a piece of the far ones and the mirror in the wet road take turns, one of them per picture. After a cut and while driving all are made. */
@@ -176,7 +179,7 @@ export class Gfx implements IGfx {
       m.position.set(p.x, 2 * h - p.y, p.z); m.up.set(-up.x, up.y, -up.z); m.lookAt(tgt.x, 2 * h - tgt.y, tgt.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld(true);
       U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; U.uHeadK.value = 0; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; U.uHeadK.value = beam; this.stats.mirrorCalls = r.info.render.calls - c0; this.parts.mirror = this.stats.mirrorTris = r.info.render.triangles - t1; this.pipe.runSmear(this.mirror, this.smA, this.smB);
     } else this.stats.mirrorCalls = this.stats.mirrorTris = 0;
-    const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); this.load += (clamp((this.whole - 240e3) / 40e3, 0, 1) - this.load) * .1;
+    const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); const want = clamp((this.whole - 240e3) / 40e3, 0, 1.8); /* over 1: beyond 280k, only ever for a moment */ this.load += (want - this.load) * (want > this.load ? .2 : .1);
     const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = .26 * this.glowK; q.uDay.value = this.pipe.bright.uniforms.uDay.value = 1 - U.uNight.value; U.uGlowK.value = this.glowK;
     this.pipe.run(.10 + P.boost * .30 + P.wreck * .2, 1 - P.boost * .016);
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
