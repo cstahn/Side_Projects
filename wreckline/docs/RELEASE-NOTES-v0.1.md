@@ -1,6 +1,6 @@
 # TOTAL LOSS CLUB v0.1: release notes
 
-The first complete version, 23 December 2026. Play it: open `releases/total-loss-club-v0.1.html` in a browser (Chrome, Safari or Edge). One file, no internet needed.
+The first complete version, 24 December 2026. Play it: open `releases/total-loss-club-v0.1.html` in a browser (Chrome, Safari or Edge). One file, no internet needed.
 
 ## In five plain lines
 1. Press PLAY and you are driving: a two-minute run through an open city where crashing pays.
@@ -10,7 +10,7 @@ The first complete version, 23 December 2026. Play it: open `releases/total-loss
 5. A wreck costs your multiplier, never your points. No ads, nothing to buy, no account, no internet.
 
 ## Three things to try by hand
-1. **Hold your thumb** towards the corner on the yellow sign. The car brakes and takes the corner by itself. Then let go too early, or miss it, and press BACK TO THE RACE.
+1. **Sign yellow: hold your thumb that way. Sign green: let go,** the car takes the corner. Then the same with DRIFT held, and BOOST in the middle of the slide.
 2. **Crash Mode > Tanker Tuesday.** Hit the crossing at full boost, steer the wreck into the tanker, then press BOOM next to the crane.
 3. **Settings:** tilt steering, a gamepad, night brightness and the sound. Nobody has judged these on a real phone yet.
 

@@ -5,7 +5,7 @@ Proof: **S** = `node tools/check-systems.mjs` (tests it in the running game), **
 
 ## Core systems
 - [x] 1 Driving: suspension, grip, drift, air, boost, steering help for thumbs. S T P
-- [x] 1 Corner help: full lock at a crossing takes the car into that street (10 of 12 in the real game, 0 of 12 without it). S T
+- [x] 1 Corner help: the sign turns yellow when holding counts and green when the car has understood; half a thumb is enough, DRIFT may be held as well (98 % of the corners of four races; 0 of 12 without help). S T P
 - [x] 1 Fourteen vehicles that feel different, from a hot rod to an 11 m night bus. S T
 - [x] 2 Dents at the hit, glass, loose and lost parts, sparks, smoke, fire. S T P
 - [x] 2 Damage changes handling, fast reset. S T
@@ -29,8 +29,8 @@ Proof: **S** = `node tools/check-systems.mjs` (tests it in the running game), **
 
 ## Quality
 - [x] Debug API and a bot that plays through the player's own controls
-- [ ] Automated checks: stability, stuck cars, scoring, saves, memory, 10-minute soak, every mode
-- [ ] Playtester agents: all scores 8+ or an honest reason
+- [x] Automated checks: stability, stuck cars, scoring, saves, memory, 10-minute soak, every mode. All pass, see `docs/PROOF-v0.1.md`
+- [x] Playtester agents: seven rounds, 28 players. Last scores: crash 8.7, variety 8.3, looks 8.0, one more run 7.7, controls 6.3, clarity 6.0. The honest reasons for the last three are in `docs/STATUS-v0.1.md`
 - [x] FPS meter and automatic quality
 - [x] iOS project, icon, launch screen, privacy, store text, submission checklist
 

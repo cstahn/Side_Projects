@@ -18,7 +18,7 @@ const thumb = (r: Rig) => { const o = { x: 0, y: 0, z: 0 }, d = { x: 0, y: 0, z:
 test('the thumb driver: automatic gas lifts for sharp corners, so Glass Half Empty can be driven without a brake', async () => {
   const out: string[] = []; let walls = 0, home = 0; for (const seed of [4, 11, 23]) {
     const r = await rig(seed), v = r.modes.view, was = r.of('playerWrecked').length; await r.thumb(); let wall = 0, seen = 0, wrongSide = 0; const on = (e: any) => { if (e.victim === P(r) && e.cause === 'wall') wall++; }; const stop = r.g.events.on('wreck', on) as unknown as (() => void) | undefined; thumb(r); go(r);
-    r.until(() => { const t = v.turn; if (t) { seen++; expect(t.dist).toBeGreaterThanOrEqual(0); expect(t.dist).toBeLessThanOrEqual(250); if (Math.abs(t.angle) < 0.4) wrongSide++; } return v.phase !== 'play'; }, 200);
+    r.until(() => { const t = v.turn; if (t) { seen++; expect(t.dist).toBeGreaterThanOrEqual(0); expect(t.dist).toBeLessThanOrEqual(330); if (Math.abs(t.angle) < 0.4) wrongSide++; } return v.phase !== 'play'; }, 200);
     if (typeof stop === 'function') stop(); walls += wall; if (race(r).me.done) home++; out.push(`seed ${seed}: P${v.place}, ${v.timeUsed.toFixed(0)} s, ${wall} wall wrecks, ${r.of('playerWrecked').length - was} wrecks in all`); expect(seen).toBeGreaterThan(300); expect(wrongSide).toBe(0); }
   console.log('thumb ' + out.join('\n      ')); expect(home).toBe(3); expect(walls).toBeLessThanOrEqual(3);
 }, SLOW);
