@@ -52,17 +52,17 @@ export interface DentOptions {
 export interface DentResult { touched: number; n: number; ranges: number[] }
 const result: DentResult = { touched: 0, n: 0, ranges: [] };
 
-/** Folds in the metal: depends only on the rest position, so split vertices stay together. -1..1 */
-function crumple(x: number, y: number, z: number): number {
-  const a = Math.sin(x * 9.1 + z * 5.3 + 1.3) * Math.sin(y * 11.7 - z * 7.9 + 0.4);
-  const b = Math.sin(x * 23.0 - y * 17.0 + z * 3.1) * Math.sin(z * 21.0 + y * 13.0 + 2.1);
-  return a * 0.65 + b * 0.35;
-}
-/** The folds of every corner of a body, and the two random tilts of its normal, worked out once per body (they hang on the resting place only): three bytes per corner. A body of 40,000 corners then takes a dent in under a millisecond. */
+/** Three sets of folds that cross at odd angles: direction, folds per metre, share. Sheet metal keeps flat faces and gets sharp lines between them. */
+const FOLD = [[.80, .33, .50, 2.1, .44], [-.55, .62, .56, 3.3, .32], [.28, -.74, .61, 5.6, .24]] as const, SLOPE = 4 * (2.1 * .44 + 3.3 * .32 + 5.6 * .24);
+/** The folds of every corner of a body and which way they slope, worked out once per body (they hang on the resting place only, so split corners stay together): four bytes per corner. A body of 40,000 corners then takes a dent in about a millisecond. */
 const known = new WeakMap<Float32Array, Int8Array>();
 export function folds(rest: Float32Array): Int8Array {
-  let F = known.get(rest); if (F) return F; const n = rest.length / 3; F = new Int8Array(n * 3);
-  for (let i = 0; i < n * 3; i += 3) { const x = rest[i], y = rest[i + 1], z = rest[i + 2]; F[i] = Math.round(crumple(x, y, z) * 127); F[i + 1] = Math.round(Math.sin(x * 17 - z * 13 + 1) * 127); F[i + 2] = Math.round(Math.sin(y * 19 + x * 11 + 2) * 127); }
+  let F = known.get(rest); if (F) return F; const n = rest.length / 3; F = new Int8Array(n * 4);
+  for (let i = 0, k = 0; k < n * 3; i += 4, k += 3) {
+    const x = rest[k], y = rest[k + 1], z = rest[k + 2], bend = Math.sin(x * 1.9 + y * 2.3 + .7) * .16 + Math.sin(z * 1.7 - y * 1.3) * .19; let c = 0, gx = 0, gy = 0, gz = 0; // the lines run a little crooked
+    for (const [dx, dy, dz, f, a] of FOLD) { let t = (x * dx + y * dy + z * dz) * f + bend * f; t -= Math.floor(t); const up = t < .38; c += a * (up ? t / .38 * 2 - 1 : 1 - (t - .38) / .62 * 2); const s = a * f * (up ? 2 / .38 : -2 / .62); gx += s * dx; gy += s * dy; gz += s * dz; }
+    F[i] = Math.round(clamp(c, -1, 1) * 127); F[i + 1] = Math.round(clamp(gx / SLOPE, -1, 1) * 127); F[i + 2] = Math.round(clamp(gy / SLOPE, -1, 1) * 127); F[i + 3] = Math.round(clamp(gz / SLOPE, -1, 1) * 127);
+  }
   known.set(rest, F); return F;
 }
 
@@ -83,7 +83,7 @@ export function applyDent(positions: Float32Array, rest: Float32Array, dent: Den
     const z = rest[k + 2], ez = z - cz; if (ez > r || ez < -r) continue;
     const y = rest[k + 1], ey = y - cy, d2 = ex * ex + ey * ey + ez * ez; if (d2 >= r2) continue;
     if (partOf && (skip >> partOf[i * ps + po]) & 1) continue;
-    const q = 1 - d2 / r2, f = q * q, c = F[k] / 127;
+    const q = 1 - d2 / r2, f = q * q, h = i * 4, c = F[h] / 127;
     // The bowl, uneven, plus folds that are strongest halfway out where sheet metal buckles.
     const push = depth * f * (1 + noise * 0.6 * c), fold = depth * noise * 0.55 * q * (1 - q) * 4 * c;
     let px = positions[k] + dx * push - ex / r * fold * 0.5, py = positions[k + 1] + dy * push + fold * 0.35, pz = positions[k + 2] + dz * push - ez / r * fold * 0.5;
@@ -94,10 +94,10 @@ export function applyDent(positions: Float32Array, rest: Float32Array, dent: Den
     if (px * x < 0) px = 0; if (pz * z < 0) pz = 0; if (py < 0.05 && y >= 0.05) py = 0.05;
     positions[k] = px; positions[k + 1] = py; positions[k + 2] = pz;
     if (nrm && rn) {
-      // n' = n - grad(f) * depth * (d . n), then a random tilt for the folds.
+      // n' = n - (d . n) grad(push) - (e . n) grad(fold): the bowl tilts it softly, every face between two folds gets a tilt of its own.
       const j = i * ns, s8 = unit; let nx = nrm[j] * s8, ny = nrm[j + 1] * s8, nz = nrm[j + 2] * s8;
-      const dn = dx * nx + dy * ny + dz * nz, g = 4 * q / r2 * depth * dn, w = noise * f * 0.9;
-      nx += ex * g + w * c; ny += ey * g + w * 0.8 / 127 * F[k + 1]; nz += ez * g + w * 0.8 / 127 * F[k + 2];
+      const dn = dx * nx + dy * ny + dz * nz, g = 4 * q / r2 * depth * dn, en = (ex * nx + ez * nz) / r * -0.5 + ny * 0.35, w = clamp(depth * noise * (dn * f * 0.6 + en * 2.2 * q * (1 - q)), -0.16, 0.16) * SLOPE / 127;
+      nx += ex * g - w * F[h + 1]; ny += ey * g - w * F[h + 2]; nz += ez * g - w * F[h + 3];
       const l = 1 / (s8 * (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1));
       nrm[j] = s8 === 1 ? nx * l : Math.round(nx * l); nrm[j + 1] = s8 === 1 ? ny * l : Math.round(ny * l); nrm[j + 2] = s8 === 1 ? nz * l : Math.round(nz * l);
     }

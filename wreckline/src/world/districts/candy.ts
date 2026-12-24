@@ -2,6 +2,8 @@
  * CANDY COAST: an out-of-season seaside resort at midnight, one week before it is pulled down. South of the ring, down to the sea.
  *   candy-plan.ts    roads, heights, coordinates of everything big      candy-ground.ts  streets, kerbs, floors
  *   candy-town.ts    hotels, old town, storm drain, dodgem hall         candy-pier.ts    the pier and its fairground, the Long Plank
+ *   candy-house.ts   the houses of the old town                     candy-shops.ts   their shop fronts, cafes, doors, awnings
+ *   candy-life.ts    cinema, terraces, palm beds, parked things     ../propdefs-candy.ts   what of it breaks
  *   candy-beach.ts   promenade, beach, minigolf, lido, lighthouse       candy-data.ts    crash sites, races, collectibles, landmarks
  *   ../setpieces/candy.ts   the wheel, the cone, the decks
  */

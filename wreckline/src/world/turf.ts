@@ -3,7 +3,7 @@
  *
  * The land round the camera is cut into squares of 16 m. Every square that comes near gets a place in one fixed vertex buffer (nothing grows, nothing is thrown away), and an index list says which
  * squares lie ahead. A plant is one card seen from both sides (4 triangles). Far ones sink into the ground one after the other (vertex shader, U.uTurf), so nothing pops.
- * Thick along the verges where the mower does not reach, thinner over the meadows, a few tussocks on sand and earth. Never on asphalt, tracks, anything a district has laid over the land (groundY),
+ * Thick along the verges where the mower does not reach, thinner over the meadows, a few tussocks on sand and earth, single weeds in the cracks of downtown's back lots. Never on roads, tracks, anything a district has laid over the land (groundY),
  * steep rock or wet sand. Always the same plants in the same place.
  */
 import * as THREE from 'three';
@@ -54,8 +54,8 @@ export class Turf {
     const i0 = Math.round((x0 - T0) / CELL), j0 = Math.round((z0 - T0) / CELL), first = s * MANY * 4;
     for (let j = j0; j < j0 + K; j++) for (let i = i0; i < i0 + K; i++) {
       if (i < 0 || j < 0 || i >= M || j >= M) continue; const c = j * M + i; if (T.gone[c]) continue; const kind = T.kind[c], v = j * side + i, gap = Math.min(T.roadGap[v], T.roadGap[v + 1], T.roadGap[v + side], T.roadGap[v + side + 1]), y0 = T.H[v], steep = Math.max(Math.abs(y0 - T.H[v + side + 1]), Math.abs(T.H[v + 1] - T.H[v + side])) / 5.66;
-      if (kind < 1 || kind > 3 || steep > 0.85 || y0 < -0.6) continue; const x = x0 + (i - i0) * CELL, z = z0 + (j - j0) * CELL, sand = kind === 1, shore = sand && y0 < 5 && z > 430, trodden = T.paintOf[c] > 0, green = 1 - meadow(x, z);
-      let want = kind === 3 ? (gap < 10 ? 7.2 : 4.2) : shore ? (y0 > 1.1 ? 0.35 : 0) : gap < 10 ? 2.2 : 1.1; if (trodden) want *= 0.12; want *= share * (0.45 + 1.1 * rnd());
+      const lot = kind === 5 && T.paintOf[c] > 0; if (((kind < 1 || kind > 3) && !lot) || steep > 0.85 || y0 < -0.6) continue; const x = x0 + (i - i0) * CELL, z = z0 + (j - j0) * CELL, sand = kind === 1, shore = sand && y0 < 5 && z > 430, trodden = T.paintOf[c] > 0, green = 1 - meadow(x, z);
+      let want = lot ? (gap < 9 ? 0 : green > 0.45 ? 0.5 : 0.22) : kind === 3 ? (gap < 10 ? 7.2 : 4.2) : shore ? (y0 > 1.1 ? 0.35 : 0) : gap < 10 ? 2.2 : 1.1; if (trodden && !lot) want *= 0.12; /* on an old lot weeds come up through the cracks */ want *= share * (0.45 + 1.1 * rnd());
       for (let q = Math.floor(want + rnd()); q > 0 && n < MANY; q--) {
         const px = x + rnd() * CELL, pz = z + rnd() * CELL, py = T.groundY(px, pz); const u = (px - x) / CELL, e = (pz - z) / CELL, corner = T.roadGap[(e > 0.5 ? v + side : v) + (u > 0.5 ? 1 : 0)], clear = corner === 254 ? 0 : gap > 30 ? 99 : (T.roadGap[v] * (1 - u) + T.roadGap[v + 1] * u) * (1 - e) + (T.roadGap[v + side] * (1 - u) + T.roadGap[v + side + 1] * u) * e; if (clear < 2.4 || (clear < 4 && rnd() < 0.5)) continue; /* nothing hangs over the asphalt, nothing grows out of a square (254, meadows.ts) */ const top = this.groundY(px, pz); if (top > py + 0.05 || top < py - 0.3) continue;
         const r = rnd(), bush = kind === 3 ? 0.10 : sand ? 0.42 : 0.34, L = r < bush * 0.55 && gap > 4 ? SCRUB : r < bush && gap > 3 ? TWIG : !shore && gap > 7 && r > 0.992 ? AGAVE : r > 0.5 ? LOW : TUFT, size = rnd(), w = L.w[0] + (L.w[1] - L.w[0]) * size, hh = (L.h[0] + (L.h[1] - L.h[0]) * (size * 0.6 + rnd() * 0.4)) * (gap < 5 ? 0.8 : 1), a = rnd() * Math.PI, dx = (Math.cos(a) * w) / 2, dz = (Math.sin(a) * w) / 2, lx = (rnd() - 0.5) * 0.3 * hh, lz = (rnd() - 0.5) * 0.3 * hh;

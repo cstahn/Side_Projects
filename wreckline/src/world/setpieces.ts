@@ -342,7 +342,7 @@ class Crane extends SetPiece {
   /** Pulse the outline while the player could fire it. About twice a second, never a hard flash. */
   private pulse(): void {
     const on = this.info.armed || this.phase === 'warning', to = on ? 1 : 0; this.lit += (to - this.lit) * .12; if (this.lit < .02) { if (this.outline[0]?.visible) for (const m of this.outline) m.visible = false; return; }
-    const k = this.lit * (.55 + .45 * Math.sin((this.g.time?.real ?? this.clock) * 9)); for (const m of this.outline) { m.visible = this.phase === 'idle' || this.phase === 'warning'; const f = m.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; for (let i = 0; i < f.count; i++) f.setX(i, m.name === 'sp_crane_gmark' ? this.lit * Math.max(.12, Math.sin((this.g.time?.real ?? 0) * 7 - i * 1.1)) : k); f.needsUpdate = true; }
+    const dusk = .22 + .78 * (this.g.sky?.night ?? 1) /* by day the tubes are off, only their painted band shows */, k = dusk * this.lit * (.55 + .45 * Math.sin((this.g.time?.real ?? this.clock) * 9)); for (const m of this.outline) { m.visible = this.phase === 'idle' || this.phase === 'warning'; const f = m.geometry.getAttribute('iFx') as THREE.InstancedBufferAttribute; for (let i = 0; i < f.count; i++) f.setX(i, m.name === 'sp_crane_gmark' ? this.lit * Math.max(.12, Math.sin((this.g.time?.real ?? 0) * 7 - i * 1.1)) : k); f.needsUpdate = true; }
   }
   draw(alpha: number): void {
     this.pulse();

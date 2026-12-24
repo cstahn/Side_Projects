@@ -7,7 +7,7 @@ from stage import *; from stage import _m
 from PIL import Image
 from scipy import ndimage as ndi
 TMP = CACHE + '/stage/'; os.makedirs(TMP, exist_ok=True)
-SETS = {'maple': 'LeafSet010', 'broad': 'LeafSet024', 'oval': 'LeafSet022', 'ivy': 'LeafSet017', 'oak': 'LeafSet016', 'dark': 'LeafSet004', 'small': 'LeafSet005', 'blade': 'Foliage001', 'fir': 'LeafSet019', 'twig': 'LeafSet002'}
+SETS = {'broad': 'LeafSet024', 'oval': 'LeafSet022', 'ivy': 'LeafSet017', 'oak': 'LeafSet016', 'dark': 'LeafSet004', 'small': 'LeafSet005', 'blade': 'Foliage001'}
 def leaves(k):
     """single leaves cut out of a scan: list of (picture file, width / height), stalk down"""
     import scans
@@ -118,21 +118,57 @@ def flatlay(k, w, h, n, l, seed, gap=0):
     r = np.random.default_rng(seed); P = leaves(k); F = Foliage(); mats = {i: leafmat(P[i][0], (1, 1, 1), .0) for i in range(len(P))}
     for i in range(n): j = i % len(P); F.add(j, quad(np.array([-w / 2 + (i + .5) * w / n, .01 * h, 0]), np.array([0, 1., 0]), np.array([0, 0, 1.]), l * P[j][1], l, 0))
     F.build(mats)
+# ------------------------------------------------------------------ pines: long needles in brushes at the ends of the twigs. One bough lying flat, and a whole tree built from the same boughs
+PINE = [(.086, .128, .034), (.124, .174, .048), (.180, .228, .066), (.056, .084, .026)]
+def bough_mesh(seed, L=2.3, W=1.12, fat=.010, many=1.0, puff=.14):
+    """[needle mesh per green ..., wood mesh]: a bough from the origin along +x, flat in x and y, a hand's breadth of needles above and below. puff = how far the twigs leave the plane"""
+    r = np.random.default_rng(seed); V, F, M = [], [], []; tw = []
+    def twig(p, d, l, k):
+        """a bent twig: its last part carries the brush, its first part more twigs"""
+        n = max(3, int(l / .07)); P = [np.array(p, float)]; d = unit(d)
+        for i in range(n): d = unit(d + r.normal(0, .055, 3) * [1, 1, .6] + np.array([.035, 0, .012])); P.append(P[-1] + d * l / n)
+        tw.append((P, .004 + .009 * l)); start = 0 if k == 0 else max(.0, 1 - .42 / l) if l > .42 else 0
+        for i in range(n):
+            if (i + 1) / n < start: continue
+            a, b = P[i], P[i + 1]; e = unit(b - a)
+            for _ in range(max(2, int(l / n * 235 * many))):
+                t = unit(np.cross(e, r.normal(0, 1, 3))); o = r.uniform(.38, .95); q = unit(e * math.cos(o) + t * math.sin(o) + [0, 0, .10]); c = a + (b - a) * r.random(); m = r.uniform(.085, .145); s = unit(np.cross(q, r.normal(0, 1, 3))) * fat * .5; h = c + q * m * .55 + [0, 0, .004]; z = c + q * m; j = len(V)
+                V.extend([c - s, c + s, h + s * .9, z, h - s * .9]); F.append((j, j + 1, j + 2, j + 3, j + 4)); M.append(3 if r.random() < .22 else int(min(2, (i + 1) / n * 1.7 * r.uniform(.5, 1.5))))
+        if k > 0:
+            m = max(2, int(l / .16)); side = r.choice((-1, 1))
+            for i in range(m): f = (i + .6) / m * .86 + .06; c = P[min(n, int(f * n))]; g = side * (1 if i % 2 else -1) * r.uniform(.55, .95); x = unit(P[min(n, int(f * n) + 1)] - P[max(0, int(f * n) - 1)]); twig(c, [x[0] * math.cos(g) - x[1] * math.sin(g), x[0] * math.sin(g) + x[1] * math.cos(g), x[2] + r.normal(0, .22)], l * r.uniform(.34, .52) * (1.05 - .4 * f), k - 1)
+    n = 26; ax = [np.array([L * .93 * i / n, .05 * math.sin(i / n * 4 + seed), .02 * math.sin(i / n * 5)]) for i in range(n + 1)]; tw.append((ax, .019)); side = 1; s = .13
+    while s < .96:
+        w = W * .5 * min(1, .30 + 1.9 * s) * (1 - max(0, s - .38) / .62) ** .62 * r.uniform(.78, 1.12); g = side * lerp_(1.02, .52, s) * r.uniform(.86, 1.12); i = int(s * n); twig(ax[i], [math.cos(g), math.sin(g), r.normal(puff * .5, puff)], max(.18, w * 1.16), 1); side = -side; s += .041 * r.uniform(.8, 1.2)
+    twig(ax[-1], [1, 0, 0], .17, 0); G = [green(40 + i, c) for i, c in enumerate(PINE)]; q = mesh('nd', V, F, G[0]); [q.materials.append(g) for g in G[1:]]; [setattr(p, 'material_index', m) for p, m in zip(q.polygons, M)]
+    V, F = [], []
+    for P, rad in tw:
+        for i in range(len(P) - 1): a, b = P[i], P[i + 1]; e = unit(b - a); u = unit(np.cross(e, [.1, .2, 1])); v = np.cross(e, u); j = len(V); ra, rb = rad * (1 - .75 * i / len(P)), rad * (1 - .75 * (i + 1) / len(P)); V.extend([a + (u * math.cos(t) + v * math.sin(t)) * ra for t in (0, 1.57, 3.14, 4.71)] + [b + (u * math.cos(t) + v * math.sin(t)) * rb for t in (0, 1.57, 3.14, 4.71)]); F.extend([(j + k, j + (k + 1) % 4, j + 4 + (k + 1) % 4, j + 4 + k) for k in range(4)])
+    return q, mesh('tw', V, F, mat('pinewood', (.115, .082, .058), .85))
+def lerp_(a, b, t): return a + (b - a) * t
+def frame(q, p, d, up, k):
+    """an instance of a mesh with its x axis along d, its z axis towards up"""
+    d = unit(d); y = unit(np.cross(up, d)); z = np.cross(d, y); o = bpy.data.objects.new(q.name, q); G2 = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))); R = np.stack([d, y, z], 1) * k; o.matrix_world = (G2 @ Matrix(R.tolist()) @ G2.transposed()).to_4x4(); o.matrix_world.translation = B(*p); bpy.context.scene.collection.objects.link(o)
+def pine_bough(seed, many=1.0): [frame(q, (-1.18, .6, 0), (1, 0, 0), (0, 0, 1), 1.0) for q in bough_mesh(seed, many=many)]
+def pine_tree(H=11.2, R=2.72, seed=3, y0=0.0):
+    from pinespec import boughs
+    r = np.random.default_rng(seed); K = [bough_mesh(s, fat=.020, many=.62, puff=.42) for s in (1, 2, 5)]; cyl(0, y0 - .1, 0, y0 + H * .98, .035 * R + .09, mat('pinebark', (.150, .108, .078), .9), 10, r2=.02)
+    for y, a, l, e, roll in boughs(H, R, seed, .50, 7): d = np.array([math.cos(a) * math.cos(e), math.sin(e), math.sin(a) * math.cos(e)]); s = unit(np.cross([0, 1, 0], d)); up = np.cross(d, s); up = up * math.cos(roll) + s * math.sin(roll); [frame(q, (0, y0 + y, 0), d, up, l / 2.3) for q in K[r.integers(0, 3)]]
+    [frame(q, (0, y0 + H * .90, 0), (.03, 1, 0), (0, 0, 1), H * .10 / 2.3) for q in K[0]]
 FLOWER = (.62, .08, .22)
 # name: (metres wide, metres high, pixels wide, how)
 ART = {
  'palm_frond_a': (4, 2, 254, lambda: palm(1)), 'palm_frond_b': (4, 2, 254, lambda: palm(2)), 'tree': (5, 5, 254, lambda: crown(np.random.default_rng(1), 4.1, 4.1, 15000, ('broad', 'oval'), (.17, .10), 190, .42)), 'bush': (2.6, 1.3, 254, lambda: crown(np.random.default_rng(2), 2.1, .96, 9000, ('small', 'oval'), (.085, .06), 130, .02, flowers=FLOWER)),
- 'cypress': (2.4, 4.8, 126, lambda: crown(np.random.default_rng(3), 1.75, 4.6, 26000, ('twig',), (.15, .05), 1000, .04, 2.6, 'cone', tints=[(.42, .52, .36), (.32, .42, .29), (.52, .60, .42)])), 'agave': (1.6, 1.6, 126, agave), 'grass_tuft': (1, 1, 126, tuft), 'ivy': (2, 2, 126, ivy), 'scrub': (1.6, 1.6, 126, scrub),
- 'branch_broad': (1.4, 1.4, 252, lambda: branch(('broad', 'oval'), 11, 1.4, 1.4, .20)), 'branch_maple': (1.4, 1.4, 252, lambda: branch(('maple',), 12, 1.4, 1.4, .21)), 'branch_flower': (1.0, 1.0, 124, lambda: branch(('small',), 13, .84, .84, .105, flowers=FLOWER, x=.10)), 'branch_oak': (1.0, 1.0, 124, lambda: branch(('oak',), 14, .84, .84, .14, x=.07)), 'needles': (1.0, .5, 252, None), 'fern': (1.0, 1.0, 124, None), 'blades': (1.0, 1.0, 252, lambda: flatlay('blade', 1.0, 1.0, 9, .98, 2)), 'leaf_ivy': (.25, .25, 124, lambda: flatlay('ivy', .25, .25, 1, .205, 1)), 'twig_dry': (1.25, 1.25, 124, lambda: scrub(16, 6)),
+ 'agave': (1.6, 1.6, 126, agave), 'grass_tuft': (1, 1, 126, tuft), 'ivy': (2, 2, 126, ivy), 'scrub': (1.6, 1.6, 126, scrub),
+ 'branch_broad': (1.4, 1.4, 252, lambda: branch(('broad', 'oval'), 11, 1.4, 1.4, .20)), 'branch_flower': (1.0, 1.0, 124, lambda: branch(('small',), 13, .84, .84, .105, flowers=FLOWER, x=.10)), 'branch_oak': (1.0, 1.0, 124, lambda: branch(('oak',), 14, .84, .84, .14, x=.07)), 'pine_bough': (2.4, 1.2, 254, lambda: pine_bough(1)), 'pine_bough_b': (2.4, 1.2, 254, lambda: pine_bough(2)), 'pine_bough_c': (2.4, 1.2, 254, lambda: pine_bough(4, .72)), 'pine': (5.9, 11.8, 126, lambda: pine_tree()), 'fern': (1.0, 1.0, 124, None), 'blades': (1.0, 1.0, 252, lambda: flatlay('blade', 1.0, 1.0, 9, .98, 2)), 'leaf_ivy': (.25, .25, 124, lambda: flatlay('ivy', .25, .25, 1, .205, 1)), 'twig_dry': (1.25, 1.25, 124, lambda: scrub(16, 6)),
 }
 def fern():
     r = np.random.default_rng(7); G = [green(30 + i, c) for i, c in enumerate(((.10, .19, .045), (.075, .155, .035), (.13, .21, .06)))]; rm = mat('rib2', (.16, .15, .05), .7)
     for f in range(9):
         a = -.95 + f * .2375 + r.normal(0, .05); p = np.array([0., 0, 0]); d = unit([math.sin(a), math.cos(a) + .25, r.uniform(-.3, .5)]); L = r.uniform(.92, 1.0) * (.52 + .40 * math.cos(a) ** 3)
         for k in range(34): q = p + d * L / 34; stick(p, q, .005 * (1 - k / 40), .005 * (1 - k / 40), rm, 4); d = unit(d + [0, -.030, 0]); p = q; l = .19 * L * math.sin(math.pi * min(1, (k + 3) / 36)) + .006; s = unit(np.cross(d, [0, 0, 1])); [blade(p, unit(s * e + d * .45), l, .034 * L, G[r.integers(0, 3)], droop=.15, seg=3, side=d) for e in (-1, 1)]
-def needles(): flatlay('fir', 1.0, .5, 3, .49, 3)
 if __name__ == '__main__':
     a = [x for x in sys.argv[1:] if not x.startswith('--') and not x.isdigit()] or list(ART); spp = int(sys.argv[sys.argv.index('--spp') + 1]) if '--spp' in sys.argv else 40
     for n in a:
         t = time.time(); w, h, px, f = ART[n]; reset(spp); s = bpy.context.scene; s.cycles.transparent_max_bounces = 40; s.cycles.max_bounces = 6; s.world.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1); s.world.node_tree.nodes['Background'].inputs[1].default_value = .8; l = bpy.data.lights.new('s', 'SUN'); l.energy = 1.0; l.angle = 1.6; o = bpy.data.objects.new('s', l); o.rotation_euler = (math.radians(38), math.radians(0), 0); s.collection.objects.link(o)
-        (f or dict(needles=needles, fern=fern)[n])(); flat(w, h, px * 2); p = shoot(); np.save(f'{CACHE}/plant_{n}.npy', p); print(n, p.shape, f'{time.time() - t:.0f}s', flush=True)
+        (f or fern)(); flat(w, h, px * 2); p = shoot(); np.save(f'{CACHE}/plant_{n}.npy', p); print(n, p.shape, f'{time.time() - t:.0f}s', flush=True)

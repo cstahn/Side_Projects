@@ -16,13 +16,14 @@ declare const __VERSION__: string;
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 
 export class Title implements Screen {
-  readonly root = el('section', 'scr s-title'); private logo = logo('wide', true); private cta: HTMLElement; private kb = el('kbd');
+  readonly root = el('section', 'scr s-title'); private logo = logo('wide', true); private cta: HTMLElement; private kb = el('kbd'); private when = el('span', '', 'Splinter Bay. ');
   constructor(private sh: Shell) {
     this.cta = btn({ cls: 'play nav first', act: () => sh.play('roam'), aria: 'Play' }, el('i', 'play-g'), el('span', 'play-t', 'PLAY'), icon('play'), this.kb);
-    this.root.append(el('div', 'ti-in', this.logo, el('p', 'tagline', 'Splinter Bay, midnight. ', el('b', '', 'Everything must go.'))),
+    this.root.append(el('div', 'ti-in', this.logo, el('p', 'tagline', this.when, el('b', '', 'Everything must go.'))),
       el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version));
   }
   enter(): void {
+    { const h = this.sh.g.sky?.w.hour ?? 18.5; this.when.textContent = `Splinter Bay, ${h < 5 || h >= 21.5 ? 'midnight' : h < 11 ? 'morning' : h < 17 ? 'broad daylight' : 'last light'}. `; }
     const d = this.sh.g.input.device; this.kb.textContent = d === 'keyboard' ? 'Enter' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch');
     anim(this.logo, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 420, undefined, 'backwards');
     this.logo.querySelectorAll('.wl-streak').forEach((s) => anim(s, [{ opacity: 0 }, { opacity: 1 }], 500, 'linear', 'backwards', 420));   // the cut heats up last

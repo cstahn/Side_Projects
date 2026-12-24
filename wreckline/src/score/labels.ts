@@ -15,6 +15,7 @@ const NAMES: Record<string, readonly [string, string]> = {
   tyrestack: both('TYRE KICKER'), scaffold: both('SCAFFOLD OFF'), billboardsmall: both('AD BLOCKER'), vendingmachine: both('EXACT CHANGE'), cafechair: both('MUSICAL CHAIRS'),
   busshelter: ['BUS CANCELLED', 'BUSES CANCELLED'], portabletoilet: both('OCCUPIED'), generator: ['POWER CUT', 'POWER CUTS'], floodlight: both('LIGHTS OUT'),
   neonsignpost: both('CLOSED FOR GOOD'), kiosk: both('CLOSING TIME'), statue: both('MODERN ART'), containersmall: both('SHIPPED'), gaspump: both('PREMIUM UNLEADED'),
+  bikes: both('SPOKE TOO SOON'), bike: both('SPOKE TOO SOON'), scooter: ['SCOOTED OFF', 'SCOOTED OFF'], parkedsedan: both('PARKING FINE'), parkedhatch: both('PARKING FINE'), parkedvan: both('PARKING FINE'), parkedtaxi: both('PARKING FINE'), parkedcar: both('PARKING FINE'),
   // words that future types may contain
   billboard: both('AD BLOCKER'), gate: both('OPEN SESAME'), sign: ['SIGN OFF', 'SIGNS OFF'], fence: ['FENCE', 'FENCES'], glass: both('OPEN CONCEPT'), window: both('WINDOW SHOPPING'),
   stall: both('STREET FOOD'), light: both('LIGHTS OUT'), pole: both('POLE POSITION'), wall: ['NEW DOORWAY', 'NEW DOORWAYS'], cactus: both('PRICKLY'), container: both('SHIPPED'),

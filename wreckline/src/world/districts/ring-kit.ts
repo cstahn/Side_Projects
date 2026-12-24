@@ -78,9 +78,14 @@ function stripes(b: WorldBuilder, w: number, y0: number, y1: number, z0: number)
 export function motorwayPaint(b: WorldBuilder, pts: readonly RoadPt[], o: { lanes: number; laneWidth: number; median: number; studs?: boolean }): void {
   const L = lengthOf(pts), e = o.median / 2 + o.lanes * o.laneWidth; if (L < 4) return;
   for (const k of [-1, 1]) { stripe(b, pts, k * (e + 0.2), 0, L, 0.3, Look.paintWhite); stripe(b, pts, k * (o.median / 2 - 0.12), 0, L, 0.18, Look.paintYellow); for (let i = 1; i < o.lanes; i++) for (let q = 2; q + 5 < L; q += 13) stripe(b, pts, k * (o.median / 2 + i * o.laneWidth), q, q + 5, 0.18, Look.paintWhite, 6); }
-  if (o.studs !== false) for (let q = 9.5; q < L; q += 13) for (const k of [-1, 1]) { for (let i = 1; i <= o.lanes; i++) { const c = spot(pts, q, k * (o.median / 2 + i * o.laneWidth + (i === o.lanes ? 0.5 : 0))); stud(b, c, i === o.lanes ? EYE_R : EYE_W); } }
+  if (o.studs !== false) for (let q = 9.5; q < L; q += 13) for (const k of [-1, 1]) { for (let i = 1; i <= o.lanes; i++) { const c = spot(pts, q, k * (o.median / 2 + i * o.laneWidth + (i === o.lanes ? 0.5 : 0))); stud(b, c, i === o.lanes ? LENS_R : LENS_W); } }
 }
-function stud(b: WorldBuilder, c: Spot, m: Mat): void { b.at(c.x, c.y + 0.02, c.z, c.h, () => { b.quad({ x: -0.09, y: 0.05, z: 0.08 }, { x: 0.09, y: 0.05, z: 0.08 }, { x: 0.09, y: 0.05, z: -0.08 }, { x: -0.09, y: 0.05, z: -0.08 }, m); b.quad({ x: -0.09, y: 0, z: 0.1 }, { x: 0.09, y: 0, z: 0.1 }, { x: 0.09, y: 0.06, z: 0.08 }, { x: -0.09, y: 0.06, z: 0.08 }, m); b.quad({ x: 0.09, y: 0, z: -0.1 }, { x: -0.09, y: 0, z: -0.1 }, { x: -0.09, y: 0.06, z: -0.08 }, { x: 0.09, y: 0.06, z: -0.08 }, m); }); }
+/** A road stud like the real ones: a flat body of cast iron, 14 cm wide and 2 cm high, with a small lens in each sloping face. By day a dark speck; at night the lens answers the headlights. */
+const STUD = mat(0x3f4142, { gloss: 0.3 }), LENS_W = glow(0x949ca4, 0.57), LENS_R = glow(0xa8362e, 0.57);
+function stud(b: WorldBuilder, c: Spot, m: Mat): void {
+  b.at(c.x, c.y + 0.004, c.z, c.h, () => { const w = 0.07, h = 0.026, f = 0.065, t = 0.028, q = 0.045; b.quad({ x: -w, y: h, z: t }, { x: w, y: h, z: t }, { x: w, y: h, z: -t }, { x: -w, y: h, z: -t }, STUD);
+    for (const s of [1, -1]) { b.quad({ x: -s * w, y: 0, z: s * f }, { x: s * w, y: 0, z: s * f }, { x: s * w, y: h, z: s * t }, { x: -s * w, y: h, z: s * t }, STUD); b.quad({ x: -s * q, y: h * 0.26 + 0.003, z: s * (f - (f - t) * 0.2 + 0.003) }, { x: s * q, y: h * 0.26 + 0.003, z: s * (f - (f - t) * 0.2 + 0.003) }, { x: s * q, y: h * 0.88 + 0.003, z: s * (f - (f - t) * 0.84 + 0.003) }, { x: -s * q, y: h * 0.88 + 0.003, z: s * (f - (f - t) * 0.84 + 0.003) }, m); } });
+}
 
 /** Tall twin lamp on the central barrier. */
 export function mast(b: WorldBuilder, pts: readonly RoadPt[], s: number, o: { h?: number; col?: number; reach?: number; power?: number } = {}): void {

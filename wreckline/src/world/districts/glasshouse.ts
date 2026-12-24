@@ -20,13 +20,14 @@
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { inPoly, inset, mat, rect, roundCorners, withMat, type P2, type WorldBuilder } from '../builder';
-import { offsetLine, type LaneGraph, type RoadGraphDef } from '../lanes';
+import { buildLaneGraph, offsetLine, type LaneGraph, type RoadGraphDef } from '../lanes';
 import { along, curbside, deck, flatTris, KERB, lengthOf, type Zone } from '../roads';
 import { line, noFurniture, put } from './furniture';
 import { Kit } from './kit';
 import { Led, Look, Neon, Pics, Screen, Skin, Tube, type AtlasRect } from './looks';
 import { buildSkyline } from './skyline';
 import { FINDS, glasshouseData } from './glasshouse-data';
+import { streetLife } from './glasshouse-life';
 import { arch13 } from './secrets';
 import { groundwork, land, own, type Drive } from './glasshouse-ground';
 import { CityKit } from './glasshouse-kit';
@@ -109,6 +110,7 @@ export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { stea
   // lit towers between our last houses and the ring; open: streets, blocks, and everything cars land on
   const blocks = own().blocks, KEEP: [number, number, number][] = [[-205, -385, 62], [240, -385, 62], [470, -262, 60], [315, 385, 55], [-420, -70, 58], [440, -215, 60], [500, 205, 40]];
   for (let q = 0; q < 4; q++) b.group(80 + q, () => buildSkyline(b, kit, r, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, (x, z) => (x < 20 ? 0 : 1) + (z < 0 ? 0 : 2) !== q || blocks.some((q) => inPoly(q.pts, x, z)) || !!g.nearestLane({ x, y: 0, z }, 47, undefined, true) || (x > 300 && Math.abs(z) < 64) || KEEP.some((k) => Math.hypot(k[0] - x, k[1] - z) < k[2])));
+  streetLife(b, map, g, buildLaneGraph(skywayGraph()), drives); // last: it goes round everything that is there
   kit.steam.push({ x: 6, y: 0.1, z: 74 }, { x: -7, y: 0.1, z: -46 }, { x: -70, y: 0.2, z: 54 }, { x: -96, y: 0.1, z: 14 }, { x: 60, y: 0.1, z: -4 }, { x: 3, y: 0.1, z: 138 }, { x: -148, y: 0.1, z: -70 }, { x: 150, y: 0.1, z: 30 }, { x: -120, y: 0.2, z: -264 }, { x: 60, y: 4.2, z: -274 }, { x: -318, y: 0.1, z: 90 }, { x: -120, y: 0.1, z: 342 });
   return { steam: kit.steam };
 }
@@ -203,7 +205,7 @@ function siteBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
     if (f > 0 && f < floors) { b.det(() => { for (const [ax, az, cx, cz] of [[fx0, fz1, fx1, fz1], [fx1, fz1, fx1, fz0], [fx0, fz0, fx0, fz1]]) { b.beam(ax, y + 1, az, cx, y + 1, cz, 0.08, Look.hazard); } }); const k = f % 3; const w = [[fx0 + 8, fz1 - 6], [fx1 - 7, fz1 - 7], [fx1 - 8, fz0 + 9]][k]; b.box(w[0], y + 2.6, w[1], 1.6, 0.14, 0.3, STRIP, { bottom: true }); b.lamp({ x: w[0], y: y + 2.6, z: w[1], color: f % 2 ? Led.warm : Led.cool, intensity: 0.25, radius: 12, halo: 3.4 }); }
   }
   b.solidPoly(rect(fx0, fz0, fx1, fz1), 0, floors * fh, 'wall'); b.box(58, floors * fh, -84, 6, 6, 7, Look.concrete, {}); b.det(() => { for (let i = 0; i < 12; i++) b.beam(fx0 + 2 + i * 1.7, floors * fh - 3.7, fz1 - 1 - (i % 3), fx0 + 2 + i * 1.7, floors * fh - 1.6, fz1 - 1 - (i % 3), 0.08, mat(0x9a4a2c)); });
-  for (const s of [0, 1]) { b.sign(s ? fx1 + 0.1 : fx0 + 4, s ? fz1 - 4 : fz1 + 0.1, s ? fx1 + 0.1 : fx0 + 22, s ? fz1 - 22 : fz1 + 0.1, 11.5, 21.6, Screen.board, Pics.billboards[2 + s]); }
+  for (const s of [0, 1]) kit.poster(s ? fx1 + 0.1 : fx0 + 13, 11.5, s ? fz1 - 13 : fz1 + 0.1, s ? -Math.PI / 2 : Math.PI, 18, 10.1, Pics.billboards[2 + s], 0.32);
   kit.letters('OVERKILL & SONS', 58, floors * fh + 1.2, fz1 - 0.4, Math.PI, 2.6, Tube.amber, { frame: true });
   // old brick block that refuses to leave, with an advert on its side
   kit.brick([[104.5, -66], [129.5, -66], [129.5, -99], [104.5, -98]], 30, [1, 2], { escape: 1, neon: 'violet' }); kit.billboard(104.1, 9, -82, Math.PI / 2, 20, 11.2, Pics.billboards[1], { power: 0.34 });

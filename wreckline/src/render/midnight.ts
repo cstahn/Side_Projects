@@ -232,9 +232,9 @@ const FRAG = /* glsl */`
     float vn2(vec2 p){ vec2 i=floor(p), f=p-i; f*=f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y); }
     /* a star of cracks round every hit: long rays, broken rings between them, white dust in the middle. Fixed to the glass, so it does not crawl when the car moves */
     float cracks(vec2 q, float dmg){
-      vec2 g=floor(q/.62), h=vec2(hash(g+3.7),hash(g+9.1)); vec2 d=q-(g+.32+.36*h)*.62; float r=length(d), px=max(fwidth(q.x)+fwidth(q.y),.0015), k=9.+floor(h.x*5.), s=atan(d.y,d.x)*k/6.2832+h.y; float id=floor(s), side=(.5-abs(fract(s)-.5))*r*6.2832/k, rnd=hash(vec2(id,h.x*31.));
-      float ray=smoothstep(px*1.5,px*.3,side)*step(r,(.10+.24*rnd)*(.5+dmg)); float ring=smoothstep(px*1.4,px*.3,abs(fract(r*15.+rnd*.7)-.5)/15.)*step(.45,hash(vec2(floor(r*15.+rnd*.7),id)))*step(r,.19*(.5+dmg));
-      return min(1.,(ray+ring*.8)*min(1.,.009/px)+smoothstep(.055*dmg,.0,r))*smoothstep(.31,.24,r); } /* from far away the lines melt into the glass instead of growing into white blobs */
+      vec2 g=floor(q/.62), h=vec2(hash(g+3.7),hash(g+9.1)); vec2 d=q-(g+.32+.36*h)*.62; float r=length(d), px=max(fwidth(q.x)+fwidth(q.y),.0015), k=9.+floor(h.x*5.), s=atan(d.y,d.x)*k/6.2832+h.y+sin(r*31.+h.y*9.)*.13+sin(r*73.+h.x*20.)*.06; /* the rays are crooked */ float id=floor(s), side=(.5-abs(fract(s)-.5))*r*6.2832/k, rnd=hash(vec2(id,h.x*31.));
+      float ray=smoothstep(px*.75,px*.12,side)*step(r,(.10+.24*rnd)*(.5+dmg))*(.55+.45*hash(vec2(id,2.))); float R=(r*(1.+(fract(s)-.5)*(rnd-.5)*1.1))*19.+rnd*.9; float ring=smoothstep(px*.75,px*.12,abs(fract(R)-.5)/19.)*step(.70,hash(vec2(floor(R),id)))*step(r,.15*(.5+dmg));
+      return min(1.,(ray+ring*.8)*min(1.,.006/px)+smoothstep(.030*dmg,.0,r)*.55+smoothstep(.13*dmg,.0,r)*.10)*smoothstep(.31,.24,r); } /* from far away the lines melt into the glass instead of growing into white blobs */
   #endif
 
   /* nine looks that add up to an even tent five dots wide: soft edges, and nothing crawls when the camera moves */
@@ -414,19 +414,23 @@ const FRAG = /* glsl */`
             vec4 dt=uDet[int(L)]; float n2=dt.w*smoothstep(uBump*.19,3.,dist); if(n2>0.){ vec3 du=vec3(vUv*dt.yz,dt.x); alb*=mix(vec3(1.),texture(uAlb,du).rgb*texture(uTex,du).r*4.,n2*.8); vec4 dn=texture(uNrm,du); q+=(dn.xy*2.-1.)*n2; nm.a*=mix(1.,dn.a,n2); }
             N=normalize(T/max(length(T),1e-5)*q.x+B/max(length(B),1e-5)*q.y+N*sqrt(max(.05,1.-dot(q,q)))); rough=mix(1.-gloss*.85,nm.b,k); ao*=mix(1.,nm.a,k); }
           if(kind==${Kind.WINDOW}){
-            vec2 cells=uCells[int(L)], cu=vUv*cells, cell=floor(cu); float h=hash(cell+vSeed), h2=hash(cell.yx*1.7+3.1+vSeed), on=step(1.-(.14+.42*vSurf.y),h);
+            vec2 cells=uCells[int(L)], cu=vUv*cells, cell=floor(cu); float h=hash(cell+vSeed), h2=hash(cell.yx*1.7+3.1+vSeed), s0=.14+.42*vSurf.y, on=step(1.-s0,h), size=max(fwidth(cu.x),fwidth(cu.y));
             /* office white, warm living rooms, now and then the cold light of a screen */
             vec3 tint=h2<.50?vec3(1.,.74,.47):h2<.80?vec3(1.,.90,.76):h2<.95?vec3(.80,.90,1.):vec3(.55,.72,1.); float amt=.35+.75*h2*h2;
+            if(L<7.5&&L>4.5||L>35.5){ /* offices: lights go on by the floor or by the wing, mostly dimmed, now and then somebody works late */
+              float f1=hash(vec2(cell.y*1.31+3.,vSeed+7.)), b1=hash(vec2(floor(cell.x/(L>35.5?8.:5.))+.7,cell.y)+vSeed*1.9+11.), all_=step(1.-s0*.34,f1), wing=step(1.-s0*.62,b1); on=max(max(all_,wing),step(1.-s0*.12,h)); float w=all_>.5?fract(f1*37.):wing>.5?fract(b1*37.):h2;
+              tint=w<.45?vec3(1.,.91,.77):w<.8?vec3(.93,.96,1.):vec3(1.,.80,.56); amt=(max(all_,wing)>.5?(w>.86?.80:.20+.24*w):.55)*(.85+.3*h); }
+            on=mix(on,s0*.5,smoothstep(.45,1.1,size)); /* from far away a tower is one even glimmer, not a mosaic */
             pane=t.b;
             #if !defined(ROAD)&&!defined(TERRAIN)
-              if(rooms&&pane>.02){ float size=max(fwidth(cu.x),fwidth(cu.y)), flat_=smoothstep(.12,.34,size); vec3 r=vec3(.42)*(.7+.6*h)*ph;
+              if(rooms&&pane>.02){ float flat_=smoothstep(.12,.34,size); vec3 r=vec3(.42)*(.7+.6*h)*ph;
                 if(flat_<1.){ vec3 D=-V; float inw=max(dot(D,-Ng),.02); vec3 d=vec3(dot(D,T)/dot(T,T)*cells.x,dot(D,B)/dot(B,B)*cells.y,inw); r=mix(room(fract(cu),d,cell,vSeed,vec3(1.)),r,flat_); }
                 emit+=r*tint*pane*(on*uNight*amt*2.1+day*(.055+.10*on)); /* by day a glimpse of the room */
               } else emit+=ph*tint*pane*on*uNight*amt*.62;
             #else
               emit+=ph*tint*pane*on*uNight*amt*.62;
             #endif
-            alb=mix(alb,vec3(.02,.022,.025),pane*.92); rough=mix(rough<0.?1.-gloss*.8:rough,.05,pane); f0=mix(f0,.085,pane);
+            alb=mix(alb,vec3(.02,.022,.025),pane*.92); rough=mix(rough<0.?1.-gloss*.8:rough,.05,pane); f0=mix(f0,L>35.5||L>6.5&&L<7.5?.20:.085,pane); /* the panes of towers carry a thin mirror coat */
           } else emit+=ph*mix(vCol2,vec3(1.,.82,.58),.55)*t.b*(vSurf.y*1.5+.45)*max(.10+.95*uNight,vLayer>18.5&&vLayer<22.5?.5*smoothstep(.72,.92,t.b):0.);
           #ifdef ROAD
             wetMask=t.a;
@@ -556,6 +560,9 @@ const FRAG = /* glsl */`
     #endif
 
     #if (defined(CAR)||defined(POD))&&!defined(GLASSY)
+      /* nothing on a car is blacker than a tyre: behind a lost bumper or an open door there are panels, not a hole */
+      if(kind!=${Kind.GLASS}&&kind!=${Kind.PAINT}&&kind!=${Kind.PAINT2}&&max(alb.r,max(alb.g,alb.b))<.034) alb+=vec3(.030,.030,.032)*(1.-max(alb.r,max(alb.g,alb.b))/.034);
+      if(kind!=${Kind.GLASS}) ao=max(ao,kind==${Kind.PAINT}||kind==${Kind.PAINT2}?.16:.30);
       /* what lies inside the car sees the sky only through dark panes */
       if(kind!=${Kind.PAINT}&&kind!=${Kind.PAINT2}&&kind!=${Kind.GLASS}&&vWh.x>=8.){ vec3 q=vec3(uCab2.x-.03-abs(vO.x),min(vO.y-uCab.x+.75,uCab.y-.02-vO.y),min(vO.z-uCab.z-.10,uCab.w-.10-vO.z)); ao*=mix(1.,mix(kind==${Kind.CABIN}?.62:.36,1.6,uCab2.y),smoothstep(0.,.05,min(q.x,min(q.y,q.z)))); } /* uCab2.y: how much day comes in where a door or a pane is gone */
     #endif

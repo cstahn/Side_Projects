@@ -32,6 +32,9 @@
  *    The drawn land lies a little lower than the road, so ribbons at road height never flicker.
  *  - Tunnels: let the road cut the land, then put a lid on it (see the tunnel in districts/ring.ts).
  *
+ * WHEEL TRACKS: the two dark lines on every dirt track are pressed into the fine mesh itself (tracks, press()): triangles that lie exactly on the land, with the land's own look, only darker and barer
+ * towards their middle. So they have no edge, and cost no draw call. Which lines: tracks.ts.
+ *
  * WHAT IT IS: 4 m grid over 2240 x 2240 m, 160 m chunks, 3 levels of detail (4, 8, 16 m) with skirts, one draw call per chunk,
  * one Rapier heightfield per chunk (a triangle mesh where there are holes). groundY() is a few array reads.
  */
@@ -55,7 +58,7 @@ export const CELL = 4; const CH = 40, NC = 14, N = CH * NC + 1, M = N - 1; expor
 const FLAT = 6, RAISE = 5.2;
 export const TERRAIN_BOUNDS: Rect = { minX: T0, maxX: -T0, minZ: T0, maxZ: -T0 };
 /** Distance to the chunk's box where the 4 m and the 8 m mesh end, and where chunks stop being drawn. */
-const LOD: readonly number[] = [115, 270, 600, 1350];
+const LOD: readonly number[] = [115, 270, 600, 1350]; /** But not those that reach higher than this: they are the skyline, and without them one looks into the hollow mountains behind (horizon.ts, rim). */ const PEAK = 32;
 
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const inside = (p: readonly P2[], x: number, z: number): boolean => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
@@ -98,9 +101,15 @@ function regions(x: number, z: number): number[] {
 /** `mesh` = the fine level, only made near the camera. The three coarse levels are index ranges in one mesh for the whole island. `state`: 0 not in view, 1 to 3 = level drawn from that mesh. */
 export interface TerrainChunk { mesh: THREE.Mesh | null; box: THREE.Box3; at: number[]; n: number[]; used: number; lod: number; state: number; cx: number; cz: number }
 /** A look = material << 8 | hand-picked colour (paintOf). NONE: there is no land. ROCK: the bare rock that lies over everything steep. */
-const NONE = 0xffff, ROCK = 0x7ff; /** Flag in a hand-picked colour: draw bare earth, whatever the surface is for the wheels. */ const EARTHY = 0x1000000; /** The eight cells round a cell in the working memory, sides first. */ const AROUND = [1, -1, CH + 2, -CH - 2, CH + 3, CH + 1, -CH - 1, -CH - 3];
+const NONE = 0xffff, ROCK = 0x7ff; /** Flag in a hand-picked colour: draw bare earth, whatever the surface is for the wheels. */ const EARTHY = 0x1000000; /** Earth that cars have worn bare [farm land, red country]: colour, second colour. */ const WORN: readonly (readonly [number, number])[] = [[0x7d6549, 0x54432f], [0x8e6044, 0x603e2c]]; /** The eight cells round a cell in the working memory, sides first. */ const AROUND = [1, -1, CH + 2, -CH - 2, CH + 3, CH + 1, -CH - 1, -CH - 3];
 /** Working memory for one chunk, shared by all. */
-const VMAX = 24000, SCRATCH = { base: new Uint16Array((CH + 2) * (CH + 2)), rock: new Float32Array((CH + 2) * (CH + 2)), pos: new Float32Array(VMAX * 3), nrm: new Int8Array(VMAX * 4), col: new Uint8Array(VMAX * 4), mat: new Uint8Array(VMAX * 4), uv: new Float32Array(VMAX * 2), col2: new Uint8Array(VMAX * 4), idx: new Uint16Array(VMAX * 3), seen: new Int32Array(1681 * 64), look: new Int32Array(1681 * 64), at: new Int32Array(1681 * 64), stamp: 0 };
+const VMAX = 24000, SCRATCH = { base: new Uint16Array((CH + 2) * (CH + 2)), rock: new Float32Array((CH + 2) * (CH + 2)), /** 1 = the edge of a worn track runs here. */ edge: new Uint8Array((CH + 2) * (CH + 2)), pos: new Float32Array(VMAX * 3), nrm: new Int8Array(VMAX * 4), col: new Uint8Array(VMAX * 4), mat: new Uint8Array(VMAX * 4), uv: new Float32Array(VMAX * 2), col2: new Uint8Array(VMAX * 4), idx: new Uint16Array(VMAX * 3), seen: new Int32Array(1681 * 64), look: new Int32Array(1681 * 64), at: new Int32Array(1681 * 64), /** Fine level: where the six indices of a cell begin, -1 = no land here. */ cell: new Int32Array(CH * CH), stamp: 0 };
+/** One rut: a line with a point at least every two metres and wherever it crosses the triangles of the land. `k` = how deep, 0..1; `w` = half its width; `red` = red country. */
+export interface Rut { x: Float32Array; z: Float32Array; /** To the right of the way. */ nx: Float32Array; nz: Float32Array; k: Float32Array; w: Float32Array; red: boolean }
+/** Pressed earth, dark because it is damp: what the colours of the land turn into in the middle of a rut [farm land, red country] x [colour, second colour]. */
+const PRESSED: readonly (readonly [readonly number[], readonly number[]])[] = [[[0x57, 0x45, 0x33], [0x3c, 0x30, 0x22]], [[0x68, 0x43, 0x2f], [0x48, 0x2d, 0x20]]];
+/** Across a rut: place (in half widths) and how much of the pressed earth is there. */
+const ACROSS: readonly (readonly [number, number])[] = [[-1, 0], [-0.42, 1], [0.42, 1], [1, 0]];
 
 export class Terrain {
   /** Heights of the grid, road surfaces included. Valid after compute(). */
@@ -125,7 +134,7 @@ export class Terrain {
   // ---------------------------------------------------------------- what districts may ask for
   shape(f: (x: number, z: number, y: number) => number, r: Rect = TERRAIN_BOUNDS): void { this.shapes.push({ f, r }); }
   pad(p: readonly P2[], y: number | ((x: number, z: number) => number), o: { blend?: number; surf?: Surf } = {}): void { this.pads.push({ p: [...p], y: typeof y === 'number' ? () => y : y, blend: o.blend ?? 12, floor: false }); if (o.surf) this.surf(p, o.surf); }
-  path(pts: readonly V3[], halfWidth: number, o: RoadOpts & { surf?: Surf } = {}): void { this.lines.push({ pts: [...pts], hw: halfWidth, o: { flat: 1.5, raised: false, ...o }, road: false }); if (!o.surf || o.surf === 'dirt') this.worn.push({ pts: [...pts], hw: halfWidth }); if (o.surf) this.paints.push({ hit: (x, z) => lineDist(pts, x, z) < halfWidth + 0.8, box: boxOf(pts.map((p) => [p.x, p.z] as const), halfWidth + 1), surf: SURFS.indexOf(o.surf) }); }
+  path(pts: readonly V3[], halfWidth: number, o: RoadOpts & { surf?: Surf } = {}): void { this.lines.push({ pts: [...pts], hw: halfWidth, o: { flat: 1.5, raised: false, ...o }, road: false }); if (!o.surf || o.surf === 'dirt') this.worn.push({ pts: [...pts], hw: halfWidth + (o.surf ? 1.2 : 0) }); /* as wide as the dirt under the wheels where that was asked for: else three looks would meet at its edge, and a square can only blend two */ if (o.surf) this.paints.push({ hit: (x, z) => lineDist(pts, x, z) < halfWidth + 0.8, box: boxOf(pts.map((p) => [p.x, p.z] as const), halfWidth + 1), surf: SURFS.indexOf(o.surf) }); }
   floor(p: readonly P2[], y?: number | ((x: number, z: number) => number)): void { this.holes.push({ p: [...p], all: true }); if (y !== undefined) this.pads.push({ p: [...p], y: typeof y === 'number' ? () => y : y, blend: 16, floor: true }); }
   hole(p: readonly P2[]): void { this.holes.push({ p: [...p], all: false }); }
   private dries: { p: readonly P2[]; r: Rect }[] = [];
@@ -208,7 +217,7 @@ export class Terrain {
     const dye = this.paints.map((p) => { if (p.col === undefined || this.dyes.length > 250) return 0; return this.dyes.push([p.col, p.col2 ?? p.col]); });
     this.paints.forEach((p, q) => this.cells(p.box, (c, x, z) => { if (p.hit(x + CELL / 2, z + CELL / 2)) { kind[c] = p.surf; paintOf[c] = dye[q]; } }));
     // what cars have worn bare: only the look, the surface under the wheels stays what it was. Two colours, farm land and red country, both darker than the grass and sand beside them, so that a track can be read at any hour
-    const at = this.dyes.length; if (this.worn.length && at < 250) this.dyes.push([0x7d6549 | EARTHY, 0x54432f], [0x8e6044 | EARTHY, 0x603e2c]);
+    const at = this.dyes.length; if (this.worn.length && at < 250) this.dyes.push(...WORN.map(([a, b]): [number, number] => [a | EARTHY, b]));
     for (const w of this.worn) this.cells(boxOf(w.pts.map((p) => [p.x, p.z] as const), w.hw), (c, x, z) => { if (at < 250 && !paintOf[c] && kind[c] > 0 && kind[c] < 4 && lineDist(w.pts, x + CELL / 2, z + CELL / 2) < w.hw - 0.4) paintOf[c] = at + (z < -430 ? 2 : 1); });
   }
 
@@ -290,13 +299,48 @@ export class Terrain {
   coarseSize: [number, number] = [0, 0];
   /** Which 20 m cells need a piece of sea (horizon.ts). Comes with a baked map. */
   seaCells: Uint8Array | null = null;
+  private ruts = new Map<number, [Rut, number][]>();
+  /** Wheel tracks to press into the land from now on. Call before the first fine mesh is made (horizon.ts). */
+  press(list: readonly Rut[]): void { for (const r of list) for (let i = 0; i + 1 < r.x.length; i++) { const k = cellOf((r.x[i] + r.x[i + 1]) / 2) / CH | 0, q = cellOf((r.z[i] + r.z[i + 1]) / 2) / CH | 0, id = q * NC + k, l = this.ruts.get(id); if (l) l.push([r, i]); else this.ruts.set(id, [[r, i]]); } }
+  /** The fine mesh of a chunk with its wheel tracks. They come first in the index list, so the land under them is not drawn twice. */
+  private withRuts(g: THREE.BufferGeometry, cx: number, cz: number): THREE.BufferGeometry {
+    const list = this.ruts.get(cz * NC + cx); if (!list) return g; const A = g.attributes as Record<string, THREE.BufferAttribute>, I = g.index!.array, cell = SCRATCH.cell, n0 = A.position.count, room = n0 + list.length * 8, names = ['position', 'normal', 'aCol', 'aMat', 'uv', 'aCol2'], D = names.map((n) => { const a = A[n], T = a.array.constructor as new (n: number) => Float32Array, d = new T(room * a.itemSize); d.set(a.array); return d; }), [P, N, C, M, UV, C2] = D, ix: number[] = []; let nv = n0;
+    const v = [0, 0, 0], w = [0, 0, 0], mixed = (B: ArrayLike<number>, size: number, c: number): number => B[v[0] * size + c] * w[0] + B[v[1] * size + c] * w[1] + B[v[2] * size + c] * w[2], tone = (x: number, to: number, k: number): number => Math.max(0, Math.min(255, x + (to - x) * k));
+    const packed = (B: Float32Array, c: number, to: readonly number[], k: number): number => { let o = 0; for (let q = 16; q >= 0; q -= 8) o = o * 256 + Math.round(tone(((B[v[0] * 2 + c] >> q) & 255) * w[0] + ((B[v[1] * 2 + c] >> q) & 255) * w[1] + ((B[v[2] * 2 + c] >> q) & 255) * w[2], to[2 - q / 8], k)); return o; };
+    for (const [r, i] of list) {
+      if (r.k[i] + r.k[i + 1] < 0.02 || nv + 8 > 65535) continue; const mx = (r.x[i] + r.x[i + 1]) / 2, mz = (r.z[i] + r.z[i + 1]) / 2, a = cellOf(mx), b = cellOf(mz), at = cell[(b - cz * CH) * CH + a - cx * CH]; if (at < 0) continue;
+      const low = (mx - T0) / CELL - a + (mz - T0) / CELL - b < 1, first = nv; [v[0], v[1], v[2]] = low ? [I[at], I[at + 2], I[at + 1]] : [I[at + 5], I[at + 4], I[at + 2]]; const [e, d] = PRESSED[r.red ? 1 : 0];
+      for (const q of [i, i + 1]) for (const [o, deep] of ACROSS) {
+        const x = r.x[q] + r.nx[q] * r.w[q] * o, z = r.z[q] + r.nz[q] * r.w[q] * o, s = (x - T0) / CELL - a, t = (z - T0) / CELL - b; if (low) { w[0] = 1 - s - t; w[1] = s; w[2] = t; } else { w[0] = s + t - 1; w[1] = 1 - s; w[2] = 1 - t; }
+        const near = mixed(M, 4, 1), k = r.k[q] * deep * sm(1, 5, 32 - near / 7.97); /* they fade out in the gravel beside the asphalt */
+        P[nv * 3] = x; P[nv * 3 + 1] = Math.max(mixed(P, 3, 1), this.groundY(x, z) - (near > 228 ? 0.14 : 0)) + 0.022; /* beside a road the drawn land lies lower */ P[nv * 3 + 2] = z; for (let c = 0; c < 3; c++) { N[nv * 4 + c] = mixed(N, 4, c); C[nv * 4 + c] = tone(mixed(C, 4, c), e[c], k); C2[nv * 4 + c] = tone(mixed(C2, 4, c), d[c], k); }
+        C[nv * 4 + 3] = tone(mixed(C, 4, 3), 0, k * 0.16); C2[nv * 4 + 3] = C2[v[0] * 4 + 3]; M[nv * 4] = M[v[0] * 4]; M[nv * 4 + 1] = tone(near, 0, 0); M[nv * 4 + 2] = M[v[0] * 4 + 2]; M[nv * 4 + 3] = tone(mixed(M, 4, 3), 0, 0); UV[nv * 2] = packed(UV, 0, e, k); UV[nv * 2 + 1] = packed(UV, 1, d, k); nv++;
+      }
+      for (let c = 0; c < 3; c++) ix.push(first + c, first + 1 + c, first + 4 + c, first + 1 + c, first + 5 + c, first + 4 + c);
+    }
+    names.forEach((n, q) => { const a = A[n]; g.setAttribute(n, new THREE.BufferAttribute(D[q].subarray(0, nv * a.itemSize), a.itemSize, a.normalized)); }); const all = new Uint16Array(ix.length + I.length); all.set(ix); all.set(I, ix.length); g.setIndex(new THREE.BufferAttribute(all, 1)); return g;
+  }
+  /**
+   * A sheet of land that a district lays over a cut (rows of points, left to right): the same grass and rock as round about, so it looks grown. null = the land is there already.
+   * Only the picture: colliders are the district's business. `skip` = leave this square out. `bare` = 0..1, how much of the grass cars have worn off here.
+   */
+  cover(rows: readonly (readonly V3[])[], skip: (...p: V3[]) => boolean, bare: (x: number, z: number) => number = () => 0): THREE.BufferGeometry | null {
+    const w = rows[0]?.length ?? 0, n = rows.length * w, I: number[] = []; if (!n) return null; for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < w; k++) { const o = i * w + k; if (!skip(rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k])) I.push(o, o + 1, o + w + 1, o, o + w + 1, o + w); } if (!I.length) return null;
+    const g = new THREE.BufferGeometry(), C = new Uint8Array(n * 4), C2 = new Uint8Array(n * 4), M = new Uint8Array(n * 4), UV = new Float32Array(n * 2), pos = rows.flatMap((r) => r.flatMap((p) => [p.x, p.y, p.z])), col = [0, 0, 0, 0, 0, 0], sec = [0, 0, 0, 0, 0, 0], pack = (a: number[], q: number): number => (Math.round(a[q]) << 16) | (Math.round(a[q + 1]) << 8) | Math.round(a[q + 2]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); { const all: number[] = []; for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < w; k++) { const o = i * w + k; all.push(o, o + 1, o + w + 1, o, o + w + 1, o + w); } g.setIndex(all); g.computeVertexNormals(); g.setIndex(I); } const N = g.attributes.normal;
+    rows.forEach((r, i) => r.forEach((p, k) => { const v = i * w + k, slope = Math.sqrt(Math.max(0, 1 - N.getY(v) ** 2)) / Math.max(0.05, N.getY(v)), at = (a: number, b: number): number => rows[Math.max(0, Math.min(rows.length - 1, i + a))][Math.max(0, Math.min(w - 1, k + b))].y, hollow = (at(-3, 0) + at(3, 0) + at(0, -3) + at(0, 3)) / 4 - p.y;
+      this.tone('grass', p.x, p.z, p.y, slope, col); this.tone('rock', p.x, p.z, p.y, slope, sec); { const e = bare(p.x, p.z), [f, d] = WORN[p.z < -430 ? 1 : 0]; if (e > 0) for (let q = 0; q < 3; q++) { const s = 16 - q * 8; col[q] += (((f >> s) & 255) - col[q]) * e; col[q + 3] += (((d >> s) & 255) - col[q + 3]) * e; } } for (let q = 0; q < 3; q++) { C[v * 4 + q] = col[q]; C2[v * 4 + q] = col[q + 3]; } C[v * 4 + 3] = Math.min(1, Math.max(0.45, 1 - hollow * 0.09)) * 255; C2[v * 4 + 3] = TEX.grass[0]; M[v * 4] = Kind.MATTE; M[v * 4 + 2] = TEX.rock[0]; M[v * 4 + 3] = Math.round(sm(0.6, 0.96, slope) * 255); UV[v * 2] = pack(sec, 0); UV[v * 2 + 1] = pack(sec, 3); }));
+    g.setAttribute('aCol', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(M, 4)); g.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(C2, 4)); g.computeBoundingSphere(); return g;
+  }
   private look!: THREE.Material; private coarse: THREE.Mesh | null = null; private index = new Uint32Array(0); private bigger = new THREE.Box3();
+  /** Slope of the drawn land at a grid point, 1 = 45 degrees. */
+  private slope(k: number): number { const H = this.H, m = N * N - 1; return Math.max(Math.abs(H[lim(k + 1, m)] - H[lim(k - 1, m)]), Math.abs(H[lim(k + N, m)] - H[lim(k - N, m)])) / (2 * CELL); }
   /** Colour and second colour (six numbers 0..255) of the land at a grid point. */
-  private tone(s: Surf, x: number, z: number, y: number, k: number, out: number[]): void {
+  private tone(s: Surf, x: number, z: number, y: number, slope: number, out: number[]): void {
     const w = regions(x, z); for (let i = 0; i < 6; i++) out[i] = 0;
     for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r][s]; out[0] += (a >> 16) * w[r]; out[1] += ((a >> 8) & 255) * w[r]; out[2] += (a & 255) * w[r]; out[3] += (b >> 16) * w[r]; out[4] += ((b >> 8) & 255) * w[r]; out[5] += (b & 255) * w[r]; }
     // bare earth on steep banks: grass fades out without an edge
-    if (s === 'grass') { const steep = Math.max(Math.abs(this.H[lim(k + 1, N * N - 1)] - this.H[lim(k - 1, N * N - 1)]), Math.abs(this.H[lim(k + N, N * N - 1)] - this.H[lim(k - N, N * N - 1)])) / (2 * CELL), e = 0.7 * sm(0.5, 0.85, steep); if (e > 0.01) for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r].dirt, q = e * w[r]; out[0] += ((a >> 16) - out[0]) * q; out[1] += (((a >> 8) & 255) - out[1]) * q; out[2] += ((a & 255) - out[2]) * q; out[3] += ((b >> 16) - out[3]) * q; out[4] += (((b >> 8) & 255) - out[4]) * q; out[5] += ((b & 255) - out[5]) * q; } }
+    if (s === 'grass') { const e = 0.7 * sm(0.5, 0.85, slope); if (e > 0.01) for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r].dirt, q = e * w[r]; out[0] += ((a >> 16) - out[0]) * q; out[1] += (((a >> 8) & 255) - out[1]) * q; out[2] += ((a & 255) - out[2]) * q; out[3] += ((b >> 16) - out[3]) * q; out[4] += (((b >> 8) & 255) - out[4]) * q; out[5] += ((b & 255) - out[5]) * q; } }
     // darker below the water line, deeper means darker
     const q = 0.5 + 0.5 * sm(SEA_Y - 3.5, SEA_Y + 0.4, y); if (q < 1) for (let i = 0; i < 6; i++) out[i] *= q;
   }
@@ -309,19 +353,19 @@ export class Terrain {
   chunkGeometry(cx: number, cz: number, lod0: number, lod1: number): { geometry: THREE.BufferGeometry; at: number[]; n: number[] } | null {
     const { H, gone, kind, paintOf, roadGap: gap } = this, I0 = cx * CH, J0 = cz * CH, sea = SEA_Y - 0.4, Q = CH + 1; let any = false;
     for (let j = J0; j < J0 + CH && !any; j++) for (let i = I0; i < I0 + CH; i++) { const k = j * N + i; if (!gone[j * M + i] && Math.max(H[k], H[k + 1], H[k + N], H[k + N + 1]) > sea) { any = true; break; } } if (!any) return null;
-    const S = SCRATCH, B = S.base, R = S.rock, W = CH + 2; let nv = 0, ni = 0; const at: number[] = [], cn: number[] = [], col = [0, 0, 0, 0, 0, 0], sec = [0, 0, 0, 0, 0, 0];
+    const S = SCRATCH, B = S.base, R = S.rock, E = S.edge, W = CH + 2, trod = (i: number, j: number): boolean => { const p = paintOf[lim(j, M - 1) * M + lim(i, M - 1)]; return p > 0 && (this.dyes[p - 1][0] & EARTHY) > 0; }; let nv = 0, ni = 0; const at: number[] = [], cn: number[] = [], col = [0, 0, 0, 0, 0, 0], sec = [0, 0, 0, 0, 0, 0];
     for (let lod = lod0; lod <= lod1; lod++) {
       const st = 1 << lod, half = st >> 1, from = ni, drop = [0.14, 0.35, 0.9, 1.8][lod], looks: number[] = [], sk = 1.5 + st * 1.2, m = CH / st; S.stamp++;
       // every cell of this level and one more all round: what covers it, and how much bare rock shows
       for (let b = -1; b <= m; b++) for (let a = -1; a <= m; a++) {
-        const i = lim(I0 + a * st + half, M - 1), j = lim(J0 + b * st + half, M - 1), c = j * M + i, k = j * N + i, o = (b + 1) * W + a + 1, s = kind[c], p = paintOf[c]; if (gone[c]) { B[o] = NONE; R[o] = -1; continue; }
+        const i = lim(I0 + a * st + half, M - 1), j = lim(J0 + b * st + half, M - 1), c = j * M + i, k = j * N + i, o = (b + 1) * W + a + 1, s = kind[c], p = paintOf[c]; { const me = trod(i, j); let e = 0; for (let y = -1; y <= 1 && !e; y++) for (let x = -1; x <= 1; x++) if (trod(i + x * st, j + y * st) !== me) { e = 1; break; } E[o] = e; } if (gone[c]) { B[o] = NONE; R[o] = -1; continue; }
         const rise = this.rise(k); B[o] = p && this.dyes[p - 1][0] & EARTHY ? (2 << 8) | p : s || p ? (s << 8) | p : SURFS.indexOf(this.auto(T0 + (i + 0.5) * CELL, T0 + (j + 0.5) * CELL, (H[k] + H[k + N + 1]) / 2)) << 8; R[o] = p || (s && rise > 0.78) ? 0 : !s && rise <= 0.78 ? 1 : sm(0.6, 0.96, rise);
       }
-      /** Share of bare rock at a corner of the grid: a narrow bank counts as much as a wide one. */
-      const bare = (a: number, b: number): number => { let S1 = 0, n = 0, hi = 0; for (let q = 0; q < 4; q++) { const r = R[(b + (q >> 1)) * W + a + (q & 1)]; if (r >= 0) { S1 += r; n++; if (r > hi) hi = r; } } return n ? (S1 / n + hi) / 2 : 0; };
+      /** Share of bare rock at a corner of the grid: a narrow bank counts as much as a wide one. None where a track ends: a square can blend only two looks, and there they are earth and grass. */
+      const bare = (a: number, b: number): number => { let S1 = 0, n = 0, hi = 0; for (let q = 0; q < 4; q++) { if (E[(b + (q >> 1)) * W + a + (q & 1)]) return 0; const r = R[(b + (q >> 1)) * W + a + (q & 1)]; if (r >= 0) { S1 += r; n++; if (r > hi) hi = r; } } return n ? (S1 / n + hi) / 2 : 0; };
       /** Share of the second look at a corner. Looks with the same picture count as one, and between two of the same picture all worn tracks count as one, so that the border runs on where three of them meet. */
       const share = (a: number, b: number, one: number, two: number): number => { let n = 0, t = 0; const worn = (l: number): number => (l & 255 && l !== ROCK && this.dyes[(l & 255) - 1][0] & EARTHY ? 1 : 0), apart = pic(one) !== pic(two), of = apart ? pic : worn, p1 = of(one), p2 = of(two), same = p1 === p2; for (let q = 0; q < 4; q++) { const l = B[(b + (q >> 1)) * W + a + (q & 1)]; if (l === NONE) continue; const p = same ? -1 : of(l); if (l === two || p === p2) { t++; n++; } else if (l === one || p === p1) n++; } return n ? t / n : 0.5; };
-      const paint = (look: number, x: number, z: number, k: number, out: number[]): void => { const p = look & 255; if (!p || look === ROCK) { this.tone(look === ROCK ? 'rock' : SURFS[look >> 8], x, z, H[k], k, out); return; } const [a, b] = this.dyes[p - 1]; out[0] = (a >> 16) & 255; out[1] = (a >> 8) & 255; out[2] = a & 255; out[3] = b >> 16; out[4] = (b >> 8) & 255; out[5] = b & 255; };
+      const paint = (look: number, x: number, z: number, k: number, out: number[]): void => { const p = look & 255; if (!p || look === ROCK) { this.tone(look === ROCK ? 'rock' : SURFS[look >> 8], x, z, H[k], this.slope(k), out); return; } const [a, b] = this.dyes[p - 1]; out[0] = (a >> 16) & 255; out[1] = (a >> 8) & 255; out[2] = a & 255; out[3] = b >> 16; out[4] = (b >> 8) & 255; out[5] = b & 255; };
       const pic = (look: number): number => (look !== ROCK && look & 255 && this.dyes[(look & 255) - 1][0] & EARTHY ? TEX.dirt[0] : TEX[look === ROCK ? 'rock' : SURFS[look >> 8]][0]), pack = (r: number, g: number, b: number): number => (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
       /** look = first | second << 11, second = 0x7fe: none. */
       const vert = (i: number, j: number, look: number, down: number): number => {
@@ -337,11 +381,11 @@ export class Terrain {
         if (two !== 0x7fe) { const a = (i - I0) / st, b = (j - J0) / st; paint(two, x, z, k, sec); S.uv[nv * 2] = pack(sec[0], sec[1], sec[2]); S.uv[nv * 2 + 1] = pack(sec[3], sec[4], sec[5]); S.mat[p4 + 2] = pic(two); S.mat[p4 + 3] = Math.round((two === ROCK ? bare(a, b) : share(a, b, one, two)) * 255); } return nv++;
       };
       for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
-        const i = I0 + a * st, j = J0 + b * st; let lost = 0; if (st === 1) lost = gone[j * M + i]; else for (let q = 0; q < st; q++) for (let p = 0; p < st; p++) if (gone[(j + q) * M + i + p]) lost++; if (lost > (st * st) / 2) continue;
+        const i = I0 + a * st, j = J0 + b * st; let lost = 0; if (!lod) S.cell[b * CH + a] = -1; if (st === 1) lost = gone[j * M + i]; else for (let q = 0; q < st; q++) for (let p = 0; p < st; p++) if (gone[(j + q) * M + i + p]) lost++; if (lost > (st * st) / 2) continue;
         const k = j * N + i, o = (b + 1) * W + a + 1; if (Math.max(H[k], H[k + st], H[k + st * N], H[k + st * N + st]) < sea) continue;
         let one = B[o], two = 0x7fe; if (one === NONE) one = SURFS.indexOf('dirt') << 8;
-        const rk = Math.max(bare(a, b), bare(a + 1, b), bare(a, b + 1), bare(a + 1, b + 1)); if (rk > 0.3) two = ROCK; else { for (const d of AROUND) { const q = B[o + d]; if (q !== one && q !== NONE) { two = Math.max(one, q); one = Math.min(one, q); break; } } if (two === 0x7fe && rk > 0.04) two = ROCK; } /* a little rock counts less than the border of a track */
-        const look = one | (two << 11), I = S.idx, v0 = vert(i, j, look, 0), v1 = vert(i + st, j, look, 0), v2 = vert(i, j + st, look, 0), v3 = vert(i + st, j + st, look, 0); I[ni++] = v0; I[ni++] = v2; I[ni++] = v1; I[ni++] = v1; I[ni++] = v2; I[ni++] = v3;
+        const rk = Math.max(bare(a, b), bare(a + 1, b), bare(a, b + 1), bare(a + 1, b + 1)); if (rk < 0.45) for (const d of AROUND) { const q = B[o + d]; if (q !== one && q !== NONE) { two = Math.max(one, q); one = Math.min(one, q); break; } } if (two === 0x7fe && rk > 0.04) two = ROCK; /* a little rock counts less than the border between two looks */
+        if (!lod) S.cell[b * CH + a] = ni; const look = one | (two << 11), I = S.idx, v0 = vert(i, j, look, 0), v1 = vert(i + st, j, look, 0), v2 = vert(i, j + st, look, 0), v3 = vert(i + st, j + st, look, 0); I[ni++] = v0; I[ni++] = v2; I[ni++] = v1; I[ni++] = v1; I[ni++] = v2; I[ni++] = v3;
         // skirts hide the seam between two levels of detail
         const skirt = (p: number, q: number, x0: number, z0: number, x1: number, z1: number) => { const e = vert(x0, z0, look, sk), f = vert(x1, z1, look, sk); I[ni++] = p; I[ni++] = e; I[ni++] = q; I[ni++] = q; I[ni++] = e; I[ni++] = f; };
         if (a === 0) skirt(v0, v2, i, j, i, j + st); if (a === m - 1) skirt(v3, v1, i + st, j + st, i + st, j); if (b === 0) skirt(v1, v0, i + st, j, i, j); if (b === m - 1) skirt(v2, v3, i, j + st, i + st, j + st);
@@ -358,9 +402,9 @@ export class Terrain {
     this.tick++; let make = all ? 99 : 1, fine = 0, changed = false;
     for (const c of this.chunks) {
       const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), Math.max(0, cam.y - b.max.y)); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; c.lod = l;
-      if (l === 0) { c.used = this.tick; if (!c.mesh && make > 0) { make--; const g = this.chunkGeometry(c.cx, c.cz, 0, 0); if (g) { const m = (c.mesh = new THREE.Mesh(g.geometry, this.look)); m.name = 'land-near'; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); } } }
+      if (l === 0) { c.used = this.tick; if (!c.mesh && make > 0) { make--; const g = this.chunkGeometry(c.cx, c.cz, 0, 0); if (g) { const m = (c.mesh = new THREE.Mesh(this.withRuts(g.geometry, c.cx, c.cz), this.look)); m.name = 'land-near'; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); } } }
       if (c.mesh) { c.mesh.visible = l === 0; fine++; }
-      const state = (l === 0 && c.mesh) || d > LOD[3] || (view && !view.intersectsBox(this.bigger.copy(b).expandByScalar(10))) ? 0 : Math.max(1, l); if (state !== c.state) { c.state = state; changed = true; }
+      const state = (l === 0 && c.mesh) || (d > LOD[3] && b.max.y < PEAK) || (view && !view.intersectsBox(this.bigger.copy(b).expandByScalar(10))) ? 0 : Math.max(1, l); if (state !== c.state) { c.state = state; changed = true; }
     }
     if (changed && this.coarse) {
       const g = this.coarse.geometry, ix = g.index!, I = ix.array as Uint32Array; let n = 0; for (const c of this.chunks) if (c.state) { const a = c.at[c.state - 1], k = c.n[c.state - 1]; I.set(this.index.subarray(a, a + k), n); n += k; }

@@ -28,7 +28,7 @@ const GOAT = wild('wild-goat').pts, OWL = wild('wild-owl').pts;
 const W90 = Math.PI / 2; // heading that looks west
 /** Reflectors and road paint with glass beads: they answer the headlights and hardly shine by themselves (GLOW below .58). */
 const EYE = glow(0xffa028, 0.5), EYE2 = glow(0xf2f2ee, 0.46), PAINT = glow(0xf2efe4, 0.36), PAINT_Y = glow(0xf0b53a, 0.38);
-const POST = mat(0x7f7262, { layer: 38, m: 1.5, col2: 0x6d6a58, gloss: 0.04 }), BUOY = mat(0xd2601c, { layer: 32, m: 3, col2: 0x8a4a22, gloss: 0.35 }), BOARD = mat(0x5b4634, { layer: 16, m: 4, col2: 0x4c3a2b, gloss: 0.1 }), EARTH = mat(0x5e4c36, { layer: 14, m: 5, col2: 0x3f3222, gloss: 0.05, variant: 'road' });
+const POST = mat(0x7f7262, { layer: 38, m: 1.5, col2: 0x6d6a58, gloss: 0.04 }), BUOY = mat(0xd2601c, { layer: 32, m: 3, col2: 0x8a4a22, gloss: 0.35 }), BOARD = mat(0x5b4634, { layer: 16, m: 4, col2: 0x4c3a2b, gloss: 0.1 });
 /** Places where the rail gives way: [road, s, width, side]. */
 const WEAK: [string, number, number, 1 | -1][] = [['hill-switch', 158, 12, 1], ['hill-switch', 292, 14, -1], ['hill-down', 150, 14, 1], ['hill-hairpin', 70, 12, -1]];
 
@@ -145,8 +145,7 @@ function pointers(b: WorldBuilder, kit: Kit, g: LaneGraph): void {
 /** The way from the view to the jump: a lit track along the rim, with things in it that nobody will miss. */
 function trail(b: WorldBuilder, kit: Kit, r: Rng): void {
   const L = lengthOf(TRAIL), road = (q: number): boolean => { const c = spot(TRAIL, q); return c.x > 792 && c.x < 820; };
-  // the bare earth is painted into the land (terrain.ts, path); here only two ruts
-  for (const [a, z] of [[0, 36], [68, L]] as const) { const l = piece(TRAIL, a, z, 4).map((p) => ({ x: p.x, y: b.groundY(p.x, p.z) + 0.03, z: p.z })); for (const o of [-0.95, 0.95]) stripe(b, l, o, 1, lengthOf(l) - 1, 0.42, EARTH, 5); }
+  // the bare earth and its ruts are part of the land (terrain.ts, tracks.ts)
   for (let q = 5, i = 0; q < L - 4; q += 12, i++) { if (road(q)) continue; const s = i % 2 ? 1 : -1, c = spot(TRAIL, q, s * 4.9), y = b.groundY(c.x, c.z), warm = i % 4 < 2; b.box(c.x, y - 0.3, c.z, 0.14, 1.36, 0.14, POST); b.box(c.x, y + 1.06, c.z, 0.17, 0.2, 0.17, warm ? Tube.warm : Tube.amber); b.box(c.x, y + 1.26, c.z, 0.24, 0.05, 0.24, Look.metalDark); b.lamp({ x: c.x, y: y + 1.5, z: c.z, color: warm ? 0xffc27a : Neon.amber, intensity: 0.8, radius: 12, halo: 1.3 }); }
   for (const [q, n] of [[92, 8], [122, 8], [152, 8], [184, 8]] as const) { const p = spot(TRAIL, q, -6.2), c = spot(TRAIL, q + 9, 6.2), py = b.groundY(p.x, p.z), cy = b.groundY(c.x, c.z); for (const [e, y] of [[p, py], [c, cy]] as const) b.beam(e.x, y - 0.5, e.z, e.x, y + 6.3, e.z, 0.16, POST); kit.cable({ x: p.x, y: py + 6.2, z: p.z }, { x: c.x, y: cy + 6.2, z: c.z }, 1.1, { lanterns: n, hues: ['warm', 'white', 'warm', 'sodium'] }); }
   // in the way, on purpose
@@ -181,18 +180,19 @@ function behind(b: WorldBuilder, kit: Kit, w: number, h: number, i: number, word
   if (i % 3 !== 2) { const y = y1 + step + 0.1; b.beam(0, y - 0.3, z + 0.1, 0, y + 0.5, z + 1.3, 0.1, Look.metalDark); b.box(0, y + 0.3, z + 1.4, 1.5, 0.2, 0.5, Look.metalDark); b.box(0, y + 0.2, z + 1.4, 1.2, 0.1, 0.36, Tube.warm, { bottom: true, skipTop: true }); b.lamp({ x: 0, y: y - 2, z: z + 2.6, color: 0xffc890, intensity: 1, radius: 11, halo: 1.5 }); }
 }
 function fire(b: WorldBuilder, r: Rng): void {
-  const L = lengthOf(FIRE); for (const o of [-0.95, 0.95]) stripe(b, piece(FIRE, 0, L, 5).map((p) => ({ ...p, y: b.groundY(p.x, p.z) + 0.03 })), o, 2, L - 2, 0.42, EARTH, 5);
+  const L = lengthOf(FIRE); // its ruts: tracks.ts
   for (const o of [-2.6, 0, 2.6]) place(b, 'fence_wood', FIRE, 5, o); for (const q of [42, 78, 112]) { const c = spot(FIRE, q, q % 4 ? 6.5 : -6.5); put(b, 'pipe_stack', c.x, c.z, c.h + 0.3); } for (const o of [-1.6, 0, 1.6]) { place(b, 'crate', FIRE, 60, o); place(b, 'barrel', FIRE, 96, o * 1.4); } for (let q = 18; q < L; q += 34) { const c = spot(FIRE, q, r.chance(0.5) ? 7 : -7); b.lamp({ x: c.x, y: c.y + 3, z: c.z, color: 0xffa040, intensity: 0.7, radius: 13, halo: 1 }); b.at(c.x, b.groundY(c.x, c.z), c.z, 0, () => { b.box(0, 0, 0, 0.13, 3, 0.13, POST); b.box(0, 3, 0, 0.17, 0.22, 0.17, Tube.amber); b.box(0, 3.22, 0, 0.24, 0.05, 0.24, Look.metalDark); }); }
 }
 
 // ------------------------------------------------------------------ trees and roadside
 function forest(b: WorldBuilder, g: LaneGraph, r: Rng): void {
   const T = b.terrain, N = { x: 0, y: 0, z: 0 }, kinds = ['pine_a', 'pine_a', 'pine_b', 'pine_c'], far = (p: readonly V3[], x: number, z: number, d: number) => p.every((q, i) => { if (!i) return true; const a = p[i - 1], dx = q.x - a.x, dz = q.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) > d; }); let n = 0;
+  /** Steeper than 33 degrees, or a drop within arm's reach of the roots: only rock there, nothing has soil enough to stand. */ const cliff = (x: number, z: number): boolean => { if (!T) return false; const y = T.groundY(x, z); for (let k = 0; k < 8; k++) { const a = k * 0.785, d = k % 2 ? 2.2 : 4.4; if (Math.abs(T.groundY(x + Math.cos(a) * d, z + Math.sin(a) * d) - y) > d * 0.65) return true; } return false; };
   for (let z = -412; z < 372; z += 13) for (let x = 590; x < 1000; x += 13) {
     const px = x + r.range(-6, 6), pz = z + r.range(-6, 6), wood = 0.5 + 0.5 * Math.sin(px * 0.019 + 1.7) * Math.cos(pz * 0.023) + 0.25 * Math.sin(px * 0.051 + pz * 0.037); if (r.next() > 0.22 + wood * 0.62) continue;
     if (pz > 300 && px > 700 && r.chance(0.6)) continue; if (Math.hypot((px - LAKE.x) / LAKE.rx, (pz - LAKE.z) / LAKE.rz) < 1.16 || inPoly(PLATEAU, px, pz) || Math.hypot(px - OBSERVATORY.x, pz - OBSERVATORY.z) < 24) continue; if (px < 660 && pz > 104 && pz < 218) continue; // the big sign
     if (px < 636 && pz > -20 && pz < 262) continue; if (!far(SPILL, px, pz, SPILL_W + 6) || !far(FIRE, px, pz, 9) || !far(TRAIL, px, pz, 8.5) || !far(RUNWAY, px, pz, 12) || (pz < -120 && pz > -274 && px > 762 && px < 814)) continue; N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if (l && l.dist < 13.5) continue; if (T && !T.solidAt(px, pz)) continue;
-    const s = r.range(0.8, 1.35), k = r.pick(kinds), turn = r.range(0, 6.28); if (!far(GOAT, px, pz, 8.5) || !far(OWL, px, pz, 8.5) || CLEARINGS.some((c) => Math.hypot(c.x - px, c.z - pz) < c.r)) continue; put(b, k, px, pz, turn, { y: N.y - 0.35, scale: s }); n++;
+    const s = r.range(0.8, 1.35), k = r.pick(kinds), turn = r.range(0, 6.28); if (!far(GOAT, px, pz, 8.5) || !far(OWL, px, pz, 8.5) || CLEARINGS.some((c) => Math.hypot(c.x - px, c.z - pz) < c.r) || cliff(px, pz)) continue; put(b, k, px, pz, turn, { y: N.y - 0.35, scale: s }); n++;
   }
   for (let i = 0; i < 70; i++) { const px = r.range(600, 960), pz = r.range(-400, 330); N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if ((l && l.dist < 12.5) || !far(RUNWAY, px, pz, 13) || !far(TRAIL, px, pz, 9) || !far(FIRE, px, pz, 9) || !far(SPILL, px, pz, 16) || inPoly(PLATEAU, px, pz) || (px < 636 && pz > -20 && pz < 262)) continue; const s = r.range(0.9, 2.6), rock = r.chance(0.5) ? 'na_rock_a' : 'na_rock_b', turn = r.range(0, 6); if (!far(GOAT, px, pz, 9.5) || !far(OWL, px, pz, 9.5) || CLEARINGS.some((c) => Math.hypot(c.x - px, c.z - pz) < c.r)) continue; b.model(rock, px, N.y - 0.3 * s, pz, turn, { scale: s }); b.solid(px, N.y + 0.3 * s, pz, 1.1 * s, 0.9 * s, 0.9 * s, 'wall'); } void n;
 }

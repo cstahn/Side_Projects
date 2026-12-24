@@ -3,12 +3,14 @@ Usage: /opt/bvenv/bin/python tools/blender/map_nature.py public/assets/map_natur
 Names: 'na_pine_a..c', 'na_palm', 'na_tree', 'na_bush' stand in for the props pine_*, palm, tree, bush (src/world/propdefs-nature.ts), '<name>_lo' = far version, '<name>_k*' = pieces,
 'na_rock_a..c' rocks. Trunks are as thick as before, so the colliders stay as they are.
 
-How a crown is made: cards with a picture of one real branch each, stem at the middle of the crown, leaves outside, and behind them two or three dark cards with a whole crown on them, so that one never sees through.
+How a leafy crown is made (pines: see there): cards with a picture of one real branch each, stem at the middle of the crown, leaves outside, and behind them two or three dark cards with a whole crown on them, so that one never sees through.
  - Kind CUTOUT, aMat.z (glow byte) = how much it sways; above 5 the shader treats it as a leaf: light shines through, no hard shadow side (midnight.ts).
  - Normals are bent: they point away from the middle of the crown, not away from the card. So a crown is lit like one round thing. Both sides of a card share their corners and normals.
  - Shade is baked into aCol.a: dark inside and below."""
 import json, math, os, random, struct, sys
 import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures'))
+from pinespec import boughs
 LAY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures', 'layers.json')))
 PI = math.pi; TAU = 2*PI; cos = math.cos; sin = math.sin
 MATTE, METAL, GLOW, CUTOUT = 0, 4, 7, 11
@@ -22,9 +24,9 @@ def part(r, x0, y0, x1, y1): return (lerp(r[0], r[2], x0), lerp(r[1], r[3], y0),
 FO, LA, BARK, ROCK = (LAY[n]['index'] for n in ('foliage', 'leafAtlas', 'bark', 'rock'))
 CONCRETE, SOIL = LAY['concrete']['index'], LAY['gravel']['index']
 # pictures: (layer, u0, v0, u1, v1). Sprays hang from their stem, everything else stands on it
-_n = rc('leafAtlas', 'needles'); SPRAY = [(LA, *part(_n, a, 0, b, 1)) for a, b in ((.040, .295), (.405, .600), (.735, .935))]
-BROAD = (LA, *part(rc('leafAtlas', 'branch_broad'), .06, 0, .94, .92)); MAPLE = (LA, *part(rc('leafAtlas', 'branch_maple'), .15, 0, .97, .90)); OAK = (LA, *part(rc('leafAtlas', 'branch_oak'), .03, 0, .87, .76)); FLOWER = (LA, *part(rc('leafAtlas', 'branch_flower'), .13, 0, .80, .77))
-CROWN = (FO, *rc('foliage', 'tree')); SHRUB = (FO, *rc('foliage', 'bush')); CONE = (FO, *rc('foliage', 'cypress')); FROND = [(FO, *rc('foliage', n)) for n in ('palm_frond_a', 'palm_frond_b')]; TUFT = (FO, *rc('foliage', 'grass_tuft')); SCRUB = (FO, *rc('foliage', 'scrub'))
+BOUGH = [(LA, *rc('leafAtlas', n)) for n in ('pine_bough', 'pine_bough_b', 'pine_bough_c')]
+BROAD = (LA, *part(rc('leafAtlas', 'branch_broad'), .06, 0, .94, .92)); OAK = (LA, *part(rc('leafAtlas', 'branch_oak'), .03, 0, .87, .76)); FLOWER = (LA, *part(rc('leafAtlas', 'branch_flower'), .13, 0, .80, .77))
+CROWN = (FO, *rc('foliage', 'tree')); SHRUB = (FO, *rc('foliage', 'bush')); PINE = (FO, *rc('foliage', 'pine')); FROND = [(FO, *rc('foliage', n)) for n in ('palm_frond_a', 'palm_frond_b')]; TUFT = (FO, *rc('foliage', 'grass_tuft')); SCRUB = (FO, *rc('foliage', 'scrub'))
 
 class M:
     def __init__(s, name): s.name = name; s.P = []; s.N = []; s.C = []; s.A = []; s.K = []; s.D = []; s.U = []; s.I = []; s.meta = {}
@@ -38,6 +40,12 @@ class M:
         l, u0, v0, u1, v1 = pic; q = [base-side*.5*taper, base+side*.5*taper, base+up+side*.5, base+up-side*.5]; uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
         i = [s.v(p, nrm(p), tint, shade(p), CUTOUT, gloss, sway[k > 1], (255, 255, 255), l, uv[k]) for k, p in enumerate(q)]; s.tri(i[0], i[1], i[2], i[0], i[2], i[3])
         if both: s.tri(i[2], i[1], i[0], i[3], i[2], i[0])
+        return s
+    def halves(s, base, up, side, pic, tint, mid, nrm, shade, sway=(.1, .3), gloss=.42):
+        """The same standing card, but dark along its middle line (tint `mid`): where two of them cross, the one seen edge-on would else be a bright stripe down the middle of the crown."""
+        l, u0, v0, u1, v1 = pic; um = (u0+u1)/2
+        for h, ue in ((-1, u0), (1, u1)):
+            q = [(base, mid, um, v0, 0), (base+side*.5*h, tint, ue, v0, 0), (base+side*.5*h+up, tint, ue, v1, 1), (base+up, mid, um, v1, 1)]; i = [s.v(p, nrm(p), c, shade(p), CUTOUT, gloss, sway[t], (255, 255, 255), l, (u, v)) for p, c, u, v, t in q]; s.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0])
         return s
     def limb(s, pts, r, seg, col=(118, 100, 84), col2=(92, 88, 70), layer=BARK, a0=.55, a1=1., tile=1.5, turn=0., gloss=.05, kind=MATTE):
         """Round tapering thing along points: trunks and branches. r = radius at every point."""
@@ -80,22 +88,26 @@ def side_of(d, rr, w):
 items = []
 def done(m, off=False): items.append(m.out(off)); P = items[-1]['P']; e = P.max(0)-P.min(0); print(f'{m.name:16s} {m.tris():4d} tris  {e[0]:.2f} x {e[1]:.2f} x {e[2]:.2f}  y0 {P[:, 1].min():.2f}')
 
-# ------------------------------------------------------------------ pines
-FIR = [srgb(.92, .46, .90), srgb(.74, .37, .76), srgb(1, .56, .84)]; FIRDARK = srgb(1, .84, 1); FIRLOW = srgb(.90, .75, .95)
-def pine(name, H, R, tiers, per, seed, low=False, bare=.13):
-    m = M(name); rr = random.Random(seed); r0 = .115*R+.02; lean = V(rr.uniform(-.25, .25), 0, rr.uniform(-.25, .25)); ax = lambda u: V(lean[0]*u*u, H*u, lean[2]*u*u); at = lambda u: R*(1-u)**.80+.16
-    nr = lambda p: unit(V(p[0], .42*R*(.3+.7*p[1]/H), p[2])+V(0, .12*R, 0)); sh = lambda p: lerp(.30, 1, ss(.15, .95, math.hypot(p[0], p[2])/(at(min(1, p[1]/H))+.1)))*lerp(.70, 1, ss(.05, .6, p[1]/H))
-    m.limb([ax(u) for u in ((0, .24) if low else (0, .05, .16, .30))], (r0, r0*.7) if low else (r0*1.35, r0, r0*.78, r0*.5), 3 if low else 7, (104, 92, 80), (84, 82, 68), a0=.55, a1=.35)
-    for k in range(2): # the dark heart. Far away it is all there is
-        a = seed+k*PI/2; w = R*(1.42 if low else 1.12); m.card(ax(bare), V(lean[0], H*(1-bare)*(1.0 if low else .95), lean[2]), V(cos(a), 0, sin(a))*w, CONE, FIRLOW if low else FIRDARK, nr, (lambda p: sh(p)) if low else (lambda p: sh(p)*.5), sway=(.03, .10))
-    for t in range(tiers):
-        u = (t+.2)/tiers; y = lerp(bare+(.055 if low else .03), .97, u**.92); r = at(y); tilt = lerp(-.42, .70, u**1.6); n_ = per if t < tiers*.7 else max(3, per-2)
-        for k in range(n_):
-            a = t*2.39996+TAU*k/n_+rr.uniform(-.25, .25); L = r*rr.uniform(.86, 1.14)*(1.04 if low else 1); e = lerp(-.62, -.45, u) if low else tilt+rr.uniform(-.14, .14)-(.34 if k % 2 else 0); L *= 1/max(.6, cos(e))*(1.02 if low else .97); L = min(L, (y*H-.12*R)/max(.05, -sin(e)) if e < 0 else 99, .92*R if low else 99); d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); q = rr.choice((-1, 1))*(rr.uniform(.25, .95) if not low else .2)
-            pic = SPRAY[rr.randrange(3)]; w = max(.8, L*(.70 if not low else 1.15)); b = ax(y)+V(0, rr.uniform(-.12, .12), 0)+V(cos(a), 0, sin(a))*(r*.34 if low else 0); m.card(b+d*(L+.02), -d*L, (x*cos(q)+z*sin(q))*w, pic, FIR[(t+k) % 3], nr, sh, sway=(.20, .04), both=not low) # the stem is at the top of the picture: so the card hangs outward
+# ------------------------------------------------------------------ pines: every bough is a photograph of a whole bough at its true size, 1 to 3 m long, folded along its stem like a roof so that it
+# has a face from every side. The far version is a photograph of a whole tree that was put together from the same list of boughs (tools/textures/pinespec.py), on three crossed cards
+FIR = [srgb(1, .96, .90), srgb(.86, .88, .86), srgb(.95, .88, .72)]
+def pine(name, H, R, seed, low=False, step=.72, per=6, bare=.17):
+    m = M(name); rr = random.Random(seed); r0 = .10*R+.01; lean = V(rr.uniform(-.25, .25), 0, rr.uniform(-.25, .25)); ax = lambda u: V(lean[0]*u*u, H*u, lean[2]*u*u); at = lambda u: R*max(0, 1-u)**.80+.16
+    nr = lambda p: unit(V(p[0], .30*R*(.35+.65*p[1]/H), p[2])+V(0, .16*R, 0)); far = lambda p: lerp(.74, 1, ss(.1, .75, p[1]/H)); near = lambda p: lerp(.42, 1, ss(.10, .80, math.hypot(p[0], p[2])/(at(min(1, p[1]/H))+.1)))*lerp(.74, 1, ss(.05, .6, p[1]/H))
+    m.limb([ax(u) for u in ((0, .24) if low else (0, .035, .15, .34))], (r0, r0*.40) if low else (r0*1.28, r0, r0*.72, r0*.30), 3 if low else 7, (112, 92, 76), (84, 78, 66), a0=.6, a1=.40)
+    k_ = 1 if low else .84; W = R*2.17*k_; T = H*1.053*(1 if low else .97) # the photograph is 5.9 x 11.8 m, the tree in it 11.2 m high and 2.72 m to every side
+    for k in range(3 if low else 2):
+        a = seed+k*PI/(3 if low else 2); q = (V(0, 0, 0), V(lean[0], T, lean[2]), V(cos(a), 0, sin(a))*W, PINE)
+        if low: m.card(*q, srgb(1, .97, .92), nr, far, sway=(.0, .09))
+        else: m.halves(*q, srgb(.56, .58, .55), srgb(.20, .21, .20), nr, lambda p: far(p)*.5, sway=(.0, .09))
+    if low: return m
+    for n, (y, a, l, e, roll) in enumerate(boughs(H, R, seed, step, per, bare)):
+        l_, u0, v0, u1, v1 = BOUGH[(n*7+seed) % 3]; vm = (v0+v1)/2; d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); x, z = x*cos(roll)+z*sin(roll), z*cos(roll)-x*sin(roll); b = ax(y/H); tip = b+d*l*1.04-V(0, .05*l, 0); w = l*.27*rr.uniform(.92, 1.12); f = rr.uniform(.42, .72); tint = FIR[(n*5+seed) % 3]; flip = n % 2; young = lerp(.92, 1, y/H)
+        tint = tuple(int(c*young) for c in tint)
+        for sg in (-1, 1): # one half of the roof, seen from both sides
+            o = (x*sg*cos(f)-z*sin(f))*w; ve = v1 if (sg > 0) != flip else v0; q = ((b, u0, vm, .05), (tip, u1, vm, .24), (tip+o, u1, ve, .28), (b+o, u0, ve, .08)); i = [m.v(p, nr(p), tint, near(p), CUTOUT, .30, s_, (255, 255, 255), l_, (u, v)) for p, u, v, s_ in q]; m.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0])
     return m
-for k, H, R, T, n, sd in (('a', 11.2, 2.6, 11, 7, 3), ('b', 7.7, 2.3, 8, 7, 11), ('c', 14.9, 2.8, 14, 6, 21)):
-    done(pine('na_pine_'+k, H, R, T, n, sd)); done(pine(f'na_pine_{k}_lo', H, R, 4, 4, sd, True))
+for k, H, R, sd in (('a', 11.2, 2.72, 3), ('b', 7.7, 2.3, 11), ('c', 14.9, 3.0, 21)): done(pine('na_pine_'+k, H, R, sd)); done(pine(f'na_pine_{k}_lo', H, R, sd, True))
 
 # ------------------------------------------------------------------ palm: a date palm, trunk of old leaf bases, thirty arching fronds
 def palm(low):
@@ -105,9 +117,9 @@ def palm(low):
     else:
         rad = lambda y: lerp(.30, .20, ss(0, 4, y))+.05*ss(1, 0, y)+(.10*ss(6.6, 7.5, y)); K[0].limb([(0, -.05, 0), (0, .10, 0), (0, .10, 0), (0, .13, 0)], [.56, .56, .54, .3], 10, (168, 163, 152), (120, 116, 108), CONCRETE, .8, .9, 2.); K[0].limb([P(0), P(.45), P(1.1)], [rad(0), rad(.45), rad(1.1)], 8, TC, TC2, a0=.5, a1=.95, tile=1.1)
         K[1].limb([P(y) for y in (1.1, 2.4, 3.8, 5.0)], [rad(y) for y in (1.1, 2.4, 3.8, 5.0)], 8, TC, TC2, a0=.95, a1=.95, tile=1.1); K[2].limb([P(y) for y in (5.0, 6.2, 6.9, 7.4, H+.05)], [rad(5), rad(6.2), rad(6.9), .33, .10], 8, TC, TC2, a0=.95, a1=.6, tile=.8)
-    c = top+V(0, -.35, 0); nr, sh0 = round_(c, 3.6, .75); N = 16 if low else 42
+    c = top+V(0, -.35, 0); nr, sh0 = round_(c, 3.6, .75); N = 20 if low else 42
     for k in range(N):
-        u = (k+.5)/N; a = k*2.39996; e = lerp(1.18, -.78, u**.86)+rr.uniform(-.08, .08); L = lerp(2.9, 3.9, ss(0, .5, u))*rr.uniform(.92, 1.06)*(1.06 if low else 1); d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); q = rr.choice((-1, 1))*rr.uniform(.12, .95); upv = z*cos(q)+x*sin(q); h = L*.5*(1.15 if low else 1)
+        u = (k+.5)/N; a = k*2.39996; e = lerp(1.18, -.78, u**.86)+rr.uniform(-.08, .08); L = lerp(2.9, 3.9, ss(0, .5, u))*rr.uniform(.92, 1.06)*(1.06 if low else 1); d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); q = rr.choice((-1, 1))*rr.uniform(.12, .95); upv = z*cos(q)+x*sin(q); h = L*.5
         dead = u > .90 and not low; tint = srgb(1.0, .62, .55) if dead else [srgb(.82, .86, .72), srgb(.68, .74, .62), srgb(1, .92, .70)][k % 3]; l, u0, v0, u1, v1 = FROND[k % 2]; w = .46 # the stem sits at .54 of the height of the picture
         base = top+V(0, -.12, 0)+d*(L*.5+.05)-upv*h*.54; m = g(2+k % 2); sh = lambda p: (lerp(.42, 1, ss(.3, 2.2, np.linalg.norm(p-top)))*lerp(.62, 1, ss(-2.5, .6, p[1]-top[1])))
         # corners: stem side sways little, tip side much. Written out because card() sways by height
@@ -117,7 +129,7 @@ def palm(low):
 palm(False); palm(True)
 
 # ------------------------------------------------------------------ street tree
-LEAF = [srgb(.86, .68, 1), srgb(.72, .60, .95), srgb(1, .72, .85)]; OAKT = [srgb(.52, .44, .85), srgb(.60, .47, .85), srgb(.45, .40, .75)]
+LEAF = [srgb(.72, .56, .92), srgb(.60, .49, .86), srgb(.82, .59, .78)]; OAKT = [srgb(.43, .36, .74), srgb(.50, .39, .74), srgb(.38, .33, .66)]
 LOBES = [((1.0, 4.15, .30), 1.62), ((-1.0, 4.35, -.30), 1.72), ((.05, 5.45, .05), 1.85)]
 def tree(low):
     rr = random.Random(9); K = [M(f'na_tree_k{k}') for k in range(5)]; whole = M('na_tree_lo'); g = lambda k: whole if low else K[k]; BC, BC2 = (112, 98, 84), (86, 84, 68)
@@ -132,7 +144,7 @@ def tree(low):
     mid = V(0, 4.75, 0)
     for j, (c, r) in enumerate(LOBES):
         m = g(2+j); C = V(*c); nr, s0 = round_(c, r, .30); nw, s1 = round_(mid, 2.75, .25); nn = lambda p: unit(nr(p)*.55+nw(p)*.45); sh = lambda p: .25*s0(p)+.75*s1(p)
-        for k in range(2): a = j*1.1+k*PI/2; w = r*(2.35 if low else 1.5); m.card(C-V(0, w*.5, 0), V(0, w, 0), V(cos(a), 0, sin(a))*w, CROWN, srgb(1, .84, 1) if low else srgb(.8, .66, .9), nn, sh if low else (lambda p: sh(p)*.6), sway=(.05, .14))
+        for k in range(2): a = j*1.1+k*PI/2; w = r*(2.35 if low else 1.5); q = (C-V(0, w*.5, 0), V(0, w, 0), V(cos(a), 0, sin(a))*w, CROWN); m.halves(*q, srgb(.80, .67, .88), srgb(.56, .47, .62), nn, sh, sway=(.05, .14)) if low else m.card(*q, srgb(.68, .56, .82), nn, lambda p: sh(p)*.6, sway=(.05, .14))
         if low: continue
         for k, d in enumerate(sphere(15, rr)):
             L = r*rr.uniform(.92, 1.15); pic, t = (BROAD, LEAF) if (k+j) % 3 else (OAK, OAKT); m.card(C+d*r*.10, d*L, side_of(d, rr, L*rr.uniform(.92, 1.1)), pic, t[(k+j) % 3], nn, sh, sway=(.06, .26))

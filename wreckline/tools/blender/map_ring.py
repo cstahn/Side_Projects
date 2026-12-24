@@ -1,15 +1,18 @@
 """Models for the Wreckline, Reservoir Hill and the horizon: pines, rocks, observatory, ships, buoy, dam gate house.
-Usage: tools/lock.sh /opt/bvenv/bin/python tools/blender/map_ring.py public/assets/map_ring.bin
+Usage: tools/lock.sh /opt/bvenv/bin/python tools/blender/map_ring.py public/assets/map_ring.bin [names...]      (names: only these, to look at or for packs.py)
 Names start with 'ri_'. Front faces -z, foot at y = 0 (ships: water line at y = 0)."""
 import sys, os, math, random; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from wl import *
 LAY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures', 'layers.json')))
 LI = lambda n: LAY[n]['index']
+ONLY = set(sys.argv[2:])
 PI = math.pi; cos = math.cos; sin = math.sin; S = Style; out = []
 def glow(c, k=.7): return S(c, GLOW, .5, k)
 CONC = S('#9a978e', MATTE, .12); DARK = S('#2e3133', MATTE, .35); STEEL = S('#83878a', METAL, .5); WHITE = S('#cfccc4', MATTE, .35); BARK = S('#5c4b3c', MATTE, .04, smooth=60)
 RED = glow('#ff3b30', .95); WARM = glow('#ffcf8a', .6); COOL = glow('#cfe4ff', .7); CYAN = glow('#ffe2bd', .45); SOD = glow('#ffd9a8', .6)
-def done(m, **k): r = m.finish(**{**dict(rays=20, dist=1.6), **k}); out.append(r); print(f'{m.name:16s} {m.tris():4d} tris')
+def done(m, **k):
+    if ONLY and m.name not in ONLY: return
+    r = m.finish(**{**dict(rays=20, dist=1.6), **k}); out.append(r); print(f'{m.name:16s} {m.tris():4d} tris')
 
 # ------------------------------------------------ pines: stacked ragged skirts, solid, so they cost no transparency
 def skirt(m, r, h, y, seg, seed, col, tipcol, x=0, z=0):
@@ -34,7 +37,7 @@ sys.argv, keep_ = [sys.argv[0]], sys.argv
 import map_redrock as RR
 sys.argv = keep_
 RR.STRATA[:] = [(3.1, '#8c8171', '#aa9d87'), (2.2, '#7a6f60', '#9a8d78'), (3.6, '#968a78', '#b5a891')]; RR.ROUND = sum(l[0] for l in RR.STRATA)
-for k, (sx, sy, sz, asset) in dict(a=(3.4, 2.1, 2.6, 'namaqualand_boulder_04'), b=(2.3, 2.9, 2.4, 'namaqualand_boulder_06')).items():
+for k, (sx, sy, sz, asset) in ({} if ONLY else dict(a=(3.4, 2.1, 2.6, 'namaqualand_boulder_04'), b=(2.3, 2.9, 2.4, 'namaqualand_boulder_06'))).items():
     for low in (False, True): RR.K.LOW = low; m = RR.PM(f'ri_rock_{k}' + ('_lo' if low else '')); m.kept = []; RR.boulder(asset, (sx, sy, sz), 120, 4)(m); done(m, dist=.8)
 RR.K.LOW = False
 
@@ -82,12 +85,29 @@ def ship():
     for z in (-L / 2 + 8, L / 2 - 20): m.tube([(0, H, z), (0, H + (24 if z < 0 else 34), z)], .4, STEEL, seg=4); m.box(1.6, 1.6, 1.6, COOL if z < 0 else RED, y=H + (24 if z < 0 else 34), z=z)
     done(m, rays=12, dist=8)
 def liner():
-    m = Mesh('ri_liner'); L, B = 120, 20; m.extrude([(z, y) for z, y in [(-L / 2 - 6, 12), (L / 2, 11), (L / 2 - 2, -1), (-L / 2 + 6, -1)]], B, S('#d6d4cd', MATTE, .4), axis='x')
-    for k in range(5):
-        l = 96 - k * 11; y = 11 + k * 4; m.box(B - 2 - k * 1.2, 4, l, S('#d2cfc7', MATTE, .3), y=y, z=k * 2, skip=('-y',))
-        for s in (-1, 1): m.box(.2, 1.5, l - 4, WARM if k % 2 else glow('#ffe2b0', .5), x=s * (B / 2 - .95 - k * .6), y=y + 1.2, z=k * 2)
-    for s in (-1, 1): m.box(.2, 1.1, L - 6, S('#2f4a63', MATTE, .4), x=s * (B / 2 + .02), y=8.6)
-    m.cyl(3, 10, S('#2f4a63', MATTE, .4), y=31, z=14, seg=10, r2=2.4); m.box(1.5, 1.5, 1.5, RED, y=41, z=14); m.tube([(0, 11, -L / 2), (0, 36, -10), (0, 38, 30), (0, 13, L / 2 - 4)], .35, WARM, seg=3); done(m, rays=12, dist=8)
+    """Cruise ship, 126 m: a hull with flare and sheer, six decks of cabins with balconies (their windows light up like those of a house), bridge, lifeboats, sun deck, funnel. Bow = -z."""
+    m = RR.PM('ri_liner'); m.kept = []; PS, W2 = RR.K.S, '#e2e0d9'; WHT = S(W2, MATTE, .4, smooth=50); BLUE = S('#22405c', MATTE, .45, smooth=50); BOOT = S('#7c3328', MATTE, .35, smooth=50); GLS = S('#1b252c', GLASS, 1); ORNG = S('#c4602a', PAINT, .4); TEAK = S('#9a7b5a', MATTE, .1)
+    def half(u, y): k = max(0, min(1, (y+1)/13)); a = min(1, (max(u, 0)/lerp(.36, .25, k))**lerp(.95, .62, k)); return 10*a*(1-.22*max(0, (u-.86)/.14)**2)*lerp(.93, 1, k)
+    def deck(u): return 11.4+3.0*max(0, 1-u/.34)**2
+    rows = [0, .5, 1, 3, 4, 5]                                              # water line, boot top, white, blue band, rail
+    lerp = RR.K.lerp; NU = 18
+    def P(u, v, s):
+        y = [-1, 1.0, 5.5, 8.2, 9.3, deck(u)][int(round(v*5))]; y = min(y, deck(u)); k = (y+1)/13; z = lerp(-55-11*max(0, k)**1.25, 57+3*k, u); return (s*max(.05, half(u, y)), y, z)
+    for s in (-1, 1): m.grid(lambda u, v: P(u**1.25, v, s), NU, 5, WHT, colfn=lambda f: BOOT if f.calc_center_median().y < 1 else BLUE if 8.2 < f.calc_center_median().y < 9.3 else WHT, flip=s > 0)
+    top = [P((i/NU)**1.25, 1, 1) for i in range(NU+1)]; m.poly([(-x, y-.02, z) for x, y, z in top]+[(x, y-.02, z) for x, y, z in top[::-1]], TEAK); st = [P(1, v/5, 1) for v in range(6)]; m.poly([(x, y, z) for x, y, z in st]+[(-x, y, z) for x, y, z in st[::-1]], WHT)
+    def plan(b, z0, z1, r): return [(b, z1), (b, z0+r), (b*.86, z0+r*.42), (b*.5, z0+r*.1), (0, z0), (-b*.5, z0+r*.1), (-b*.86, z0+r*.42), (-b, z0+r), (-b, z1)]
+    def cab(seed): return PS('#d9d6cd', WINDOW, .15, .55, col2='#4a5257', layer=LI('apartment'), uv=lambda p, n, lo, hi, r: ((p[2] if abs(n[0]) > abs(n[2]) else p[0])/14+seed*.25, (p[1]-lo[1])/12+(seed % 4)*.25))
+    y = 11.4
+    for k, (b, z0, z1) in enumerate([(9.6, -37, 52), (9.6, -35.4, 52), (9.6, -33.8, 50.5), (9.6, -32.2, 50.5), (9.6, -30.6, 49), (9.2, -23, 41)]):
+        m.extrude(plan(b-.55, z0+.7, z1-.7, 9), 3, cab(k), axis='y', y=y+1.5, caps=False); m.extrude(plan(b, z0, z1, 9), .34, WHT, axis='y', y=y+3.0); y += 3
+    m.extrude(plan(9.0, -29.5, -21, 8), 2.6, GLS, axis='y', y=y-1.7, caps=False)                             # glass front under the sun deck
+    m.box(21.5, 2.0, 3.0, WHT, y=23.6, z=-31.2, bevel=.3); m.box(21.7, .95, 3.1, GLS, y=24.3, z=-31.3)            # bridge, its wings reach past both sides
+    for s in (-1, 1):
+        for i in range(7): z = -20+i*8.6; m.at(s*10.1, 15.0, z); m.extrude([(-3.1, .5), (-2.3, -.6), (2.3, -.6), (3.1, .5), (2.4, 1.1), (-2.4, 1.1)], 1.9, ORNG, axis='x', bevel=.25); m.box(2.1, .2, 6.3, WHT, y=.3); [m.box(.5, 2.6, .25, WHT, x=-s*.5, y=.9, z=q) for q in (-2.6, 2.6)]; m.pop()
+    m.box(5.5, .25, 13, S('#3f8a98', MATTE, .7), y=y+.1, z=2); m.box(7, .2, 15, TEAK, y=y+.02, z=2); m.extrude(plan(6, 11, 21, 4), 2.6, WHT, axis='y', y=y+1.3)
+    m.extrude([(12.5, y+2.6), (20.5, y+2.6), (22.8, y+10.2), (16.2, y+10.8)], 4.6, BLUE, axis='x', bevel=.7); m.extrude([(14.6, y+6.2), (21.7, y+6.2), (22.1, y+7.6), (15.1, y+7.6)], 4.7, WHT, axis='x', bevel=.6); m.box(3.6, .9, 5, S('#24282b', MATTE, .3), y=y+10.0, z=19.4, bevel=.3)
+    m.tube([(0, y, -9), (0, y+9, -7.5)], .45, WHT, seg=6, r2=.2); m.box(5.5, .3, .3, WHT, y=y+6, z=-8); m.cyl(1.1, .5, WHT, y=y+3.4, z=-10.4, seg=10); m.box(.8, .8, .8, RED, y=y+9, z=-7.5); m.ball(1.5, WHT, x=3.6, y=y+3.8, z=15, seg=8, rings=5); m.ball(1.5, WHT, x=-3.6, y=y+3.8, z=15, seg=8, rings=5)
+    done(m, rays=14, dist=8)
 ship(); liner()
 m = Mesh('ri_buoy'); m.cyl(1.5, 1.2, S('#a83a2c', MATTE, .4), y=-.4, seg=10); m.cyl(.9, 3.2, S('#a83a2c', MATTE, .4), y=.8, r2=.35, seg=6); m.box(.7, .8, .7, RED, y=4); done(m)
 m = Mesh('ri_sail'); m.extrude([(-4.4, 1.5), (3.6, 1.2), (3.2, -.4), (-3, -.4)], 2.4, S('#dcdad2', MATTE, .4), axis='x', bevel=.2); m.tube([(0, 1, -.4), (0, 12, -.4)], .1, STEEL, seg=4); m.poly([(0, 1.8, -.6), (0, 11.6, -.5), (0, 1.8, -4)], S('#d8d5ca', MATTE, .1)); m.poly([(0, 1.8, -4), (0, 11.6, -.5), (0, 1.8, -.6)], S('#d8d5ca', MATTE, .1)); m.poly([(0, 1.8, 0), (0, 11.2, -.2), (0, 1.8, 3.6)], S('#b04a3c', MATTE, .1)); m.poly([(0, 1.8, 3.6), (0, 11.2, -.2), (0, 1.8, 0)], S('#b04a3c', MATTE, .1)); m.box(.4, .4, .4, WARM, y=12); done(m)

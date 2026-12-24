@@ -2,7 +2,8 @@
  * HORIZON: everything that is alive far away, and the sea. Built once by World when there is a renderer; splash() also works without.
  *
  *   sea       one water sheet at SEA_Y under the south, the west harbour and every canal dug below it (not where a district says t.dry())
- *   rim       mountains outside the map in the north and east, so no road ever ends in nothing
+ *   rim       mountains outside the map in the north and east, so no road ever ends in nothing. They end 2.2 km out: what is further away than the band would stand in front of it in pieces
+ *   lid       the hill over the Hillcut tunnel (districts/hillcut.ts), one piece with the land round it. And the land gets its wheel tracks here (tracks.ts)
  *   band      a ring 2.3 km out, one draw call: far mountains in the north and east, the skyline of the other shore in the south and west (picture made by tools/sky/far.py, lit by the hour, melts into the sky)
  *   bridge    five towers and a string of lamps across the bay
  *   far lamps every lamp of the world as a small steady point beyond 200 m, so the whole city glitters from the look-out
@@ -18,8 +19,10 @@ import { AIR_GLSL, AIR_USES, FAR } from '../render/skydome';
 import { DEEP, Under } from './under';
 import { Kind } from '../render/kinds';
 import { inPoly, type P2 } from './builder';
+import { covered, lidRows, tunnelOf, wornOff } from './districts/hillcut';
 import { SEA_Y } from './districts/plan';
 import { T0, type Terrain } from './terrain';
+import { wheelTracks } from './tracks';
 import { Turf } from './turf';
 
 const hash = (n: number): number => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
@@ -86,7 +89,7 @@ export class Horizon {
   constructor(private g: Partial<Game>, private terrain: Terrain, waters: readonly { p: readonly P2[]; y: number }[] = []) {
     this.under = new Under(g, this.bed, this.shut, (x, z) => !terrain.solidAt(x, z) || terrain.groundY(x, z) < SEA_Y - 0.4); this.root.name = 'horizon'; for (const w of waters) { const xs = w.p.map((q) => q[0]), zs = w.p.map((q) => q[1]); this.pools.push({ p: [...w.p], y: w.y, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); }
   }
-  build(lamps: readonly LampDef[]): void { const g = this.g; if (!g.gfx) return; this.sea(); this.rim(); this.band(); this.bridge(); this.fleet(); this.lights(lamps); this.turf = new Turf({ gfx: g.gfx }, this.terrain, (x, z) => this.g.world?.groundY(x, z) ?? this.terrain.groundY(x, z)); this.root.add(this.turf.mesh); g.gfx.scene.add(this.root); g.gfx.before?.push(() => this.choose()); }
+  build(lamps: readonly LampDef[]): void { const g = this.g; if (!g.gfx) return; this.sea(); this.rim(); this.lid(); this.terrain.press(wheelTracks(this.terrain, lamps)); this.band(); this.bridge(); this.fleet(); this.lights(lamps); this.turf = new Turf({ gfx: g.gfx }, this.terrain, (x, z) => this.g.world?.groundY(x, z) ?? this.terrain.groundY(x, z)); this.root.add(this.turf.mesh); g.gfx.scene.add(this.root); g.gfx.before?.push(() => this.choose()); }
 
   // ---------------------------------------------------------------- water
   private sea(): void {
@@ -136,15 +139,20 @@ export class Horizon {
 
   // ---------------------------------------------------------------- land beyond the map
   private rim(): void {
-    const T = this.terrain, S = 57, R = 1840, E = -T0, P: number[] = [], C: number[] = [], C2: number[] = [], Mt: number[] = [], UV: number[] = [], I: number[] = [], n = Math.ceil((2 * R) / S), id = new Map<number, number>();
-    const H = (x: number, z: number): number => { const cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), out = Math.hypot(x - cx, z - cz), edge = T.groundY(cx, cz), k = Math.min(1, out / 480), s = k * k * (3 - 2 * k), side = Math.min(1, Math.max(0, (560 - z) / 260)) * Math.min(1, Math.max(0, x > 0 ? 1 : (-520 - z) / 160)); return edge * (1 - s) + s * side * (54 + 265 * Math.max(0, 0.42 + 0.8 * worn(x * 0.00165 + 3.7, z * 0.00165 + 9.1, 7)) ** 1.25) - s * (1 - side) * 12 - (out < 1 ? 0.6 : 0); };
+    const T = this.terrain, S = 57, R = 1840, /** Here they have sunk to the plain: well inside the band. */ RIM = 2180, E = -T0, P: number[] = [], C: number[] = [], C2: number[] = [], Mt: number[] = [], UV: number[] = [], I: number[] = [], n = Math.ceil((2 * R) / S), id = new Map<number, number>();
+    const H = (x: number, z: number): number => { const cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), out = Math.hypot(x - cx, z - cz), edge = T.groundY(cx, cz), k = Math.min(1, out / 480), s = k * k * (3 - 2 * k), far = Math.min(1, Math.max(0, (RIM - Math.hypot(x, z)) / 420)), side = Math.min(1, Math.max(0, (560 - z) / 260)) * Math.min(1, Math.max(0, x > 0 ? 1 : (-520 - z) / 160)) * far * far * (3 - 2 * far); return edge * (1 - s) + s * side * (54 + 265 * Math.max(0, 0.42 + 0.8 * worn(x * 0.00165 + 3.7, z * 0.00165 + 9.1, 7)) ** 1.25) - s * (1 - side) * 12 - (out < 1 ? 0.6 : 0); };
     const vert = (i: number, j: number): number => { const k = j * 200 + i, o = id.get(k); if (o !== undefined) return o; let x = -R + i * S, z = -R + j * S; const near = (v: number) => (Math.abs(Math.abs(v) - E) < S / 2 ? Math.sign(v) * E : v); x = near(x); z = near(z); const y = H(x, z), red = Math.min(1, Math.max(0, (-420 - z) / 200)) * (x < 900 ? 1 : 0.4), v = P.length / 3; P.push(x, y, z);
       /* the same two looks as the land in front of it (LAND in midnight.ts): dry grass or red earth, and bare rock where it is steep */ const e = 18, steep = Math.min(1, Math.max(0, (Math.hypot(H(x + e, z) - y, H(x, z + e) - y) / e - 0.42) * 2.2)), mix = (a: number, b: number): number => Math.round(a + (b - a) * red), pack = (a: number, b: number): number => (mix(a >> 16, b >> 16) << 16) | (mix((a >> 8) & 255, (b >> 8) & 255) << 8) | mix(a & 255, b & 255);
       const c1 = pack(0x84705a, 0xb37a54), c2 = pack(0x5e6a3c, 0x8a5a3e); C.push(c1 >> 16, (c1 >> 8) & 255, c1 & 255, 255); C2.push(c2 >> 16, (c2 >> 8) & 255, c2 & 255, red > 0.5 ? 14 : 15); Mt.push(Kind.MATTE, 0, 13, Math.round(steep * 255)); UV.push(pack(0x84755f, 0xa8623f), pack(0xa08c70, 0xcb9870)); id.set(k, v); return v; };
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -R + (i + 0.5) * S, z = -R + (j + 0.5) * S; if ((Math.abs(x) < E - 2 && Math.abs(z) < E - 2) || (z > 700 && z > 560) || (x < 0 && z > -430)) continue; const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); if (Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1], P[d * 3 + 1]) < SEA_Y) continue; I.push(a, c, b, b, c, d); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -R + (i + 0.5) * S, z = -R + (j + 0.5) * S; if ((Math.abs(x) < E - 2 && Math.abs(z) < E - 2) || (z > 700 && z > 560) || (x < 0 && z > -430) || Math.hypot(x, z) > RIM + S) continue; const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); if (Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1], P[d * 3 + 1]) < SEA_Y) continue; I.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(C), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(Mt), 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(new Uint8Array(C2), 4)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.g.gfx!.material('terrain', { ifx: true })); m.name = 'rim'; this.root.add(m);
     for (let k = 0; k < 11; k++) { const a = -Math.PI * 0.98 + k * 0.33, x = Math.cos(a) * 1560, z = Math.sin(a) * 1560; if (z > 380) continue; const y = H(x, z); if (y > 60) this.rows.push([x, y + 26, z, 7, 0xff3020, 2, hash(k)], [x, y + 14, z, 3.5, 0xff5030, 2, hash(k)]); }
+  }
+  /** The hill that was put back over the road tunnel. */
+  private lid(): void {
+    const T = this.terrain, t = T.graph ? tunnelOf(T.graph) : null; if (!t) return; const g = T.cover(lidRows(t.pts, t.a, t.z, t.hw), (...p) => covered(T.groundY, ...p), wornOff); if (!g) return;
+    const m = new THREE.Mesh(g, this.g.gfx!.material('terrain', { ifx: true })); m.name = 'lid'; m.matrixAutoUpdate = false; this.root.add(m); this.g.gfx!.castShadow(m);
   }
   private band(): void {
     const N = 72, R = 2300, P: number[] = [], I: number[] = []; for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; P.push(x, -30, z, x, 330, z); if (i < N) { const k = i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }

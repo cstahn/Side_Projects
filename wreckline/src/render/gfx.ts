@@ -23,7 +23,7 @@ export const flare = (k: number, spent: number, d: number): number => Math.min(k
 export class Gfx implements IGfx {
   readonly id = 'gfx';
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(64, 2, .15, 1800);
+  readonly camera = new THREE.PerspectiveCamera(64, 2, .15, 2700);
   readonly renderer: THREE.WebGLRenderer; /** Neutral stand-ins for the colour and bump pictures. */ private plain: { alb: THREE.Texture | null; nrm: THREE.Texture | null } = { alb: null, nrm: null };
   readonly uniforms = U as Record<string, THREE.IUniform>;
   readonly post = { boost: 0, wreck: 0, hit: 0, flash: 0, fade: 0, desat: 0 };

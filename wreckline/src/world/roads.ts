@@ -10,7 +10,7 @@ import type { V3 } from '../core/types';
 import { clamp, headingOf } from '../core/math';
 import { area2, inPoly, inset, mat, triangulate, type Mat, type P2, type WorldBuilder, withMat, segDist } from './builder';
 import { offsetLine, reversed, type Junction, type LaneGraph, type RoadPt, type RoadSegment } from './lanes';
-import { Look, Marks, type AtlasRect } from './districts/looks';
+import { Look, Marks, roadLook, type AtlasRect } from './districts/looks';
 
 export const KERB = 0.14;
 
@@ -163,7 +163,7 @@ export function verge(b: WorldBuilder, pts: readonly V3[], hw: number, side: 1 |
 /** `only`: draw just these segments and junctions (a district draws its own part of the joined map). */
 export function paveRoads(b: WorldBuilder, g: LaneGraph, o: { noPaint?: Set<string>; rnd: () => number; only?: (road: string) => boolean; node?: (id: string) => boolean; /** Open country: no drains, no kerbs, gravel over the edges. Colour of the dust. */ rural?: Mat }): void {
   for (const s of g.segments) {
-    if (o.only && !o.only(s.road)) continue; const L: Lanes = { ...s, dust: o.rural?.col }; ribbon(b, s.pts, s.halfWidth, o.rural ? RURAL : Look.asphalt, 0, !o.rural, L); wear(b, s.pts, s.halfWidth, L, s.index, o.rural ? { cracks: 1.5, patches: 0.8 } : {}); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd, !!o.rural);
+    if (o.only && !o.only(s.road)) continue; const L: Lanes = { ...s, dust: o.rural?.col }; ribbon(b, s.pts, s.halfWidth, o.rural ? RURAL : roadLook(s.road), 0, !o.rural, L); wear(b, s.pts, s.halfWidth, L, s.index, o.rural ? { cracks: 1.5, patches: 0.8 } : {}); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd, !!o.rural);
     if (o.rural) for (const side of [1, -1] as const) verge(b, s.pts, s.halfWidth, side, s.index, o.rural);
   }
   for (const j of g.junctions) {

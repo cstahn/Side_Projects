@@ -5,7 +5,7 @@
 import type { Rng } from '../../core/rng';
 import { ccw, inPoly, inset, mat, rectAt, roundCorners, type P2, type WorldBuilder } from '../builder';
 import { RING } from './plan';
-import { lighten, WALL, type Kit } from './kit';
+import { darken, lighten, LOUVRE, WALL, type Kit } from './kit';
 import { Led, Look, Neon, Skin, type SkinId } from './looks';
 
 /** White light under the crown of a few of the tall ones. */
@@ -25,8 +25,11 @@ export function buildSkyline(b: WorldBuilder, kit: Kit, r: Rng, inner = { minX: 
       b.solidPoly(f, gy, 40, 'wall');
       // a step half way up, a parapet or a taller crown, plant on the roof: the outline is all one sees of them. The numbers from r are those of the first version
       const roof = (p: P2[], y: number, o: number): void => b.extrude(inset(p, -o), y - 0.2, y + 1.3, rim, { top: Look.roof });
-      if (h > 90 && r.chance(0.6)) { const k = r.range(0.45, 0.7) * h; b.extrude(f, gy, k, skin, { top: null, bay }); if (r.chance(0.5)) r.next(); roof(f, k, 0.3); f = inset(f, 4); b.extrude(f, k, h, skin, { top: null, bay }); }
+      const wide = f; let step = 0; if (h > 90 && r.chance(0.6)) { const k = r.range(0.45, 0.7) * h; step = k; b.extrude(f, gy, k, skin, { top: null, bay }); if (r.chance(0.5)) r.next(); roof(f, k, 0.3); f = inset(f, 4); b.extrude(f, k, h, skin, { top: null, bay }); }
       else b.extrude(f, gy, h, skin, { top: null, bay });
+      // floors of machines behind louvres, a metal band under and over them: at this distance they give a tower its storeys and its scale. Every fourth ends in a dark top floor under a thin roof
+      { const metal = sk !== 'office' && sk !== 'deco', edge = mat(metal ? lighten(c2, 0.25) : darken(c, 0.12), { layer: metal ? 35 : 34, m: 4, col2: 0x2a2c2e, gloss: 0.4 }), ring = (y: number): void => { const g = y < step ? wide : f; b.extrude(inset(g, -0.18), y, y + 3, LOUVRE, { top: null }); for (const e of [y - 0.5, y + 3]) b.extrude(inset(g, -0.4), e, e + 0.5, edge, { top: null }); };
+        if (h > 62) for (let y = Math.round((h * (0.4 + 0.2 * ((k0 * 3.1) % 1))) / 3.5) * 3.5, i = 0; y < h - 14 && i < 2; y += 45.5, i++) if (y > gy + 24 && (!step || Math.abs(y + 1.5 - step) > 6)) ring(y); if ((k0 * 23.7) % 1 < 0.45) ring(h - 4.2); }
       roof(f, h, 0.35); { const s = 0.24 + 0.2 * ((k0 * 13.7) % 1), g = inset(f, Math.min(w, d) * s); b.extrude(g, h + 1.3, h + 4.6 + 3 * ((k0 * 5.3) % 1), rim, { top: Look.roof }); }
       if (peak || r.chance(0.22)) { const lit = r.next() < 0.45; if (lit) b.neonBand(f, h - 0.9, CROWN, 0.5, 0.4); if (!r.chance(0.35)) void 0; r.chance(0.3); }
       if (peak) { const k = r.range(12, 40); b.beam(t.x, h, t.z, t.x, h + k, t.z, 1, Look.metalDark); b.lamp({ x: t.x, y: h + k + 1, z: t.z, color: Neon.red, intensity: 0.2, radius: 1, halo: 9, mode: 'blink', phase: r.next() }); }

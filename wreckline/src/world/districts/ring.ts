@@ -9,7 +9,7 @@
  * them from the ground. This file draws the ring nodes' junctions; everybody else starts at the stop lines.
  */
 import type { V3 } from '../../core/types';
-import type { Rng } from '../../core/rng';
+import { Rng } from '../../core/rng';
 import { headingOf } from '../../core/math';
 import { mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph, type RoadPt, type RoadSegment } from '../lanes';
@@ -21,6 +21,7 @@ import { Kit } from './kit';
 import { Look, Marks, Neon, Pics, Screen, Tube } from './looks';
 import { RING } from './plan';
 import { centreBarrier, GALV, gantry, guardRail, mast, motorwayPaint, piece, place, rest, spot, STONES, weakSpot, within, type Range } from './ring-kit';
+import { circle, covered, hillBefore, lidRows, NODE_BLEND, NODE_R, onWayOut, spur, SPUR_BOX, TUNNEL } from './hillcut';
 import { LEGS, legLines, ringGraph, type Leg } from './ring-road';
 import { RAMP, ringData } from './ring-data';
 import { joinData } from './data';
@@ -39,7 +40,7 @@ export const PLAN: Record<string, Plan> = {
   'ring-north': { weak: [{ s: 292, w: 20, side: 1, ramp: true }], open: [[120, 145], [230, 258]], works: [{ s: 300, side: -1 }], signs: [{ s: 90, ahead: ['GLASSHOUSE'], back: ['RUSTWATER'] }, { s: 210, ahead: ['GLASSHOUSE', 'REDROCK'], back: ['KEEP UP'] }], neon: 'cyan' },
   'ring-skyline': { weak: [{ s: 112, w: 20, side: 1, ramp: true }], open: [[318, 346]], works: [{ s: 236, side: 1 }], signs: [{ s: 372, ahead: ['HILL ROAD', 'GLASSHOUSE'], back: ['REDROCK'] }], neon: 'magenta' },
   'ring-eastbank': { weak: [{ s: 196, w: 20, side: 1, ramp: true }], open: [[96, 124]], works: [{ s: 250, side: -1 }], signs: [{ s: 40, ahead: ['DOWN WE GO'], back: ['REDROCK'] }, { s: 318, ahead: ['HILL ROAD', 'CANDY'], back: ['GLASSHOUSE'] }], neon: 'cyan' },
-  'ring-hillcut': { tunnel: [44, 224], weak: [], open: [[232, 256]], works: [{ s: 285, side: 1 }], signs: [{ s: 300, ahead: ['CANDY'], back: ['LIGHTS ON'] }], neon: 'sodium' },
+  'ring-hillcut': { tunnel: [...TUNNEL], weak: [], open: [[232, 256]], works: [{ s: 285, side: 1 }], signs: [{ s: 300, ahead: ['CANDY'], back: ['LIGHTS ON'] }], neon: 'sodium' },
   'ring-south': { weak: [{ s: 244, w: 20, side: 1, ramp: true }, { s: 170, w: 16, side: -1 }], open: [[110, 138], [300, 328]], works: [{ s: 330, side: -1 }], signs: [{ s: 98, ahead: ['CANDY', 'GLASSHOUSE'], back: ['HILL ROAD'] }, { s: 366, ahead: ['GLASSHOUSE'], back: ['MIND THE GAP'] }], neon: 'magenta' },
   'ring-rush': { weak: [{ s: 330, w: 16, side: -1 }], open: [[196, 262]], works: [{ s: 120, side: -1 }], signs: [{ s: 66, ahead: ['RUSTWATER', 'NO STOPPING'], back: ['CANDY', 'GLASSHOUSE'] }, { s: 318, ahead: ['RUSTWATER'], back: ['CANDY'] }], neon: 'violet' },
   'ring-toll': { weak: [{ s: 80, w: 16, side: -1 }, { s: 300, w: 16, side: 1 }], open: [[60, 84], [246, 270]], works: [], signs: [{ s: 70, ahead: ['HAVE CHANGE'], back: ['GLASSHOUSE', 'CANDY'] }, { s: 318, ahead: ['RUSTWATER', 'GLASSHOUSE'], back: ['HAVE CHANGE'] }], neon: 'green' },
@@ -47,11 +48,10 @@ export const PLAN: Record<string, Plan> = {
 const TOLL_S = 168;
 
 // ------------------------------------------------------------------ land
-const circle = (x: number, z: number, r: number, n = 20): P2[] => Array.from({ length: n }, (_, i) => [x + Math.cos((-i / n) * Math.PI * 2) * r, z + Math.sin((-i / n) * Math.PI * 2) * r] as P2);
 function land(t: Terrain): void {
   // a spur of the hill for the tunnel to go through
-  t.shape((x, z, y) => { const a = (x - 566) / (x < 566 ? 82 : 170), c = (z - 128) / 128, d = a * a + c * c * c * c; return d >= 1 ? y : Math.max(y, y + (1 - d) ** 1.5 * Math.max(0, 31 - y * 0.75)); }, { minX: 480, maxX: 740, minZ: -10, maxZ: 262 });
-  for (const n of RING) { const r = n.id === 'rS' || n.id === 'rSW' ? 58 : 46; t.pad(circle(n.x, n.z, r), n.y, { blend: 14 + n.y * 1.5 }); }
+  t.shape(spur, SPUR_BOX);
+  for (const n of RING) t.pad(circle(n.x, n.z, NODE_R(n.id)), n.y, { blend: NODE_BLEND(n.y) });
   t.road('ring-hillcut', { blend: 15 }); t.road('lumen', { raised: false }); // downtown's road up to rE comes on an embankment
   { const g = t.graph.segments.find((s) => s.road === 'ring-hillcut'), leg = LEGS.find((l) => l.id === 'ring-hillcut'), r = PLAN['ring-hillcut'].tunnel; if (g && leg && r) { const t0 = trimOf(g, leg), l = piece(g.pts, r[0] - t0 + 3, r[1] - t0 - 3, 8), w = g.halfWidth + 1.4; t.surf([...offsetLine(l, -w), ...offsetLine(l, w).reverse()].map((p) => [p.x, p.z] as P2), 'grass', { col: 0x625f58, col2: 0x4a4742 }); } } // same ground as before, but nothing grows in a tunnel or in a room
   t.surf([[DEN.x - DEN.w / 2 - 1, DEN.z - DEN.l / 2 - 1], [DEN.x + DEN.w / 2 + 1, DEN.z - DEN.l / 2 - 1], [DEN.x + DEN.w / 2 + 1, DEN.z + DEN.l / 2 + 1], [DEN.x - DEN.w / 2 - 1, DEN.z + DEN.l / 2 + 1]], 'grass', { col: 0x625f58, col2: 0x4a4742 });
@@ -166,8 +166,9 @@ function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts
   let n = 0; for (const side of [1, -1] as const) for (let q = 34 + (side > 0 ? 0 : 40); q < L - 30; q += 86) {
     if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5), c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17) || nearTrack(c.x, c.z, 9)) continue;
     const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = side > 0 ? c.h + Math.PI + 0.42 : c.h + 0.42; if (bore && within(q, [bore])) continue;
-    kit.billboard(c.x, y + 5.2, c.z, facing, 13, 6.5, Pics.billboards[(n * 3 + LEGS.findIndex((l) => l.id === seg.road)) % 8], { power: 0.3 }); b.chunkAt(c.x, c.z);
-    const gy = b.groundY(c.x, c.z); for (const k of [-4, 4]) { const x = c.x + Math.cos(facing) * k, z = c.z - Math.sin(facing) * k; b.beam(x, Math.min(gy, b.groundY(x, z)) - 1, z, x, y + 5.2, z, 0.34, GALV); if (!up) b.solid(x, gy + 3, z, 0.25, 3, 0.25, 'wall'); } n++;
+    if (n++ % 2) { kit.r.next(); continue; } // every second place stays empty: a wall of adverts is a stage set. adverts.ts sees to it that none comes back within 400 m
+    kit.billboard(c.x, y + 5.2, c.z, facing, 13, 6.5, Pics.billboards[(n * 3 + 5 + LEGS.findIndex((l) => l.id === seg.road)) % 8], { power: 0.3 }); b.chunkAt(c.x, c.z);
+    const gy = b.groundY(c.x, c.z); for (const k of [-4, 4]) { const x = c.x + Math.cos(facing) * k, z = c.z - Math.sin(facing) * k; b.beam(x, Math.min(gy, b.groundY(x, z)) - 1, z, x, y + 5.2, z, 0.34, GALV); if (!up) b.solid(x, gy + 3, z, 0.25, 3, 0.25, 'wall'); }
   }
   // shoulders are never empty: something light to flick away every now and then
   for (let q = 16; q < L - 12; q += r.range(17, 31)) { const side = r.chance(0.5) ? 1 : -1; if (bore && within(q, [bore])) continue; const off = side * (hw - 0.75), t = r.pick(['cone', 'cone', 'barrel', 'tyre_stack', 'crate', 'bin'] as const); place(b, t, pts, q, off, r.range(0, 6)); if (t === 'cone') { place(b, 'cone', pts, q + 1.2, off + side * 0.1); place(b, 'cone', pts, q + 2.5, off); } }
@@ -235,14 +236,14 @@ function tunnel(b: WorldBuilder, kit: Kit, pts: readonly RoadPt[], [a, z]: Range
       b.solid(0, 8.7, 0, W, 0.55, l / 2 + 0.1, 'wall'); if (i % 5 === 2) for (const sg of [-1, 1]) { b.at(sg * W * 0.2, 7.0, 1.5, 0, () => { b.cyl(0, 0, 0, 0.62, 3, GALV, { seg: 12, cap: FAN }); }, -Math.PI / 2); b.at(sg * W * 0.2, 7.0, -1.5, 0, () => { b.cyl(0, 2.96, 0, 0.6, 0.04, GALV, { seg: 12, cap: FAN }); }, Math.PI / 2); b.det(() => { for (const z of [-1, 1]) b.box(sg * W * 0.2, 7.5, z, 0.5, 0.6, 0.12, GALV, { skipTop: true }); }); }
     }, Math.atan2(q.y - p.y, l)); s += l;
   }
-  // the hill on top
-  const top = (x: number, zz: number): number => Math.max(T ? T.landY(x, zz) : 12, 0), reach = 46, step = 5.5, mat0 = mat(0x84705a, { layer: 15, m: 7, col2: 0x5e6a3c, variant: 'terrain' }), rock = mat(0x8a7f70, { layer: 13, m: 9, col2: 0xaa9d87, variant: 'terrain' }), rows = piece(pts, a, z, step), S = rows.map((p, i) => { const q = spot(rows, (lengthOf(rows) * i) / (rows.length - 1)); return Array.from({ length: 2 * Math.round(reach / step) + 1 }, (_, k) => { const off = (k - Math.round(reach / step)) * step, x = p.x + q.rx * off, zz = p.z + q.rz * off, y = Math.max(top(x, zz), Math.abs(off) < W + 3 ? p.y + 9.6 : -99); return { x, y, z: zz }; }); });
-  const V: V3[] = S.flat(), I: number[] = [], w = S[0].length; for (let i = 0; i + 1 < S.length; i++) for (let k = 0; k + 1 < w; k++) { const A = S[i][k], B = S[i][k + 1], C = S[i + 1][k + 1], D = S[i + 1][k]; if ([A, B, C, D].every((p) => b.groundY(p.x, p.z) > p.y - 0.3)) continue; b.chunkAt(A.x, A.z); const steep = Math.max(Math.abs(A.y - C.y), Math.abs(B.y - D.y)) > step * 1.1; b.quad(A, B, C, D, steep ? rock : mat0, A.x / 7, A.z / 7, C.x / 7, C.z / 7); const o = i * w + k; I.push(o, o + 1, o + w + 1, o, o + w + 1, o + w); } b.mesh(V, I, 'grass');
+  // the hill on top: only its collider and what grows on it. The picture is a piece of land like all the rest (hillcut.ts, drawn by horizon.ts)
+  const rows = lidRows(pts, a, z, hw), top = (x: number, zz: number): number => Math.max(hillBefore(x, zz), 0), V: V3[] = rows.flat(), I: number[] = [], w = rows[0].length;
+  for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < w; k++) { if (covered(b.groundY, rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k])) continue; const o = i * w + k; I.push(o, o + 1, o + w + 1, o, o + w + 1, o + w); } b.mesh(V, I, 'grass'); lidPlants(b, rows, new Rng(5021));
   // portals
   for (const e of [0, 1]) {
     const p = e ? line[n - 1] : line[0], q = spot(line, e ? lengthOf(line) : 0), sg = e ? 1 : -1; // outside looks along sg * line
     b.at(p.x, p.y, p.z, q.h + (e ? 0 : Math.PI), () => { // -z = out of the tunnel
-      const face = withMat(Look.concrete, { col: 0x8d8a83 }), Z = -0.6, arch = (x: number): number => { const u = Math.abs(x); if (u >= W) return -1.5; for (let k = 0; k + 1 < prof.length; k++) if (u <= prof[k][0] && u >= prof[k + 1][0]) { const t = (prof[k][0] - u) / (prof[k][0] - prof[k + 1][0] || 1); return prof[k][1] + (prof[k + 1][1] - prof[k][1]) * t; } return 8.1; }, H = (x: number): number => { const c = b.world(x, 0, 0); return Math.max(top(c.x, c.z) - p.y + 1.1, Math.abs(x) < W + 4 ? 11 : -3); };
+      const face = withMat(Look.concrete, { col: 0x8d8a83 }), Z = -0.6, arch = (x: number): number => { const u = Math.abs(x); if (u >= W) return -1.5; for (let k = 0; k + 1 < prof.length; k++) if (u <= prof[k][0] && u >= prof[k + 1][0]) { const t = (prof[k][0] - u) / (prof[k][0] - prof[k + 1][0] || 1); return prof[k][1] + (prof[k + 1][1] - prof[k][1]) * t; } return 8.1; }, H = (x: number): number => { const c = b.world(x, 0, 0); const u = Math.abs(x), low = top(c.x, c.z) - p.y, k = Math.min(1, Math.max(0, (W + 11 - u) / 9)); return Math.max(low + Math.max(0, 9.6 - low) * k * k * (3 - 2 * k) + 1.1, u < W + 4 ? 11 : -3); };
       const xs = [-44, -38, -32, -26, -21, -W - 0.01, -W, -W * 0.93, -W * 0.74, -W * 0.4, 0, W * 0.4, W * 0.74, W * 0.93, W, W + 0.01, 21, 26, 32, 38, 44]; for (let i = 0; i + 1 < xs.length; i++) { const x0 = xs[i], x1 = xs[i + 1], b0 = x0 <= -W - 0.005 || x1 >= W + 0.005 ? -2 : arch(x0), b1 = x0 <= -W - 0.005 || x1 >= W + 0.005 ? -2 : arch(x1), h0 = H(x0), h1 = H(x1); if (h0 <= b0 + 0.2 && h1 <= b1 + 0.2) continue; if (x1 - x0 < 0.02) continue;
         b.quad({ x: x1, y: b1, z: Z }, { x: x0, y: b0, z: Z }, { x: x0, y: h0, z: Z }, { x: x1, y: h1, z: Z }, face, -x1 / 5, b1 / 5, -x0 / 5, h0 / 5, 0.75, 1); b.quad({ x: x1, y: h1, z: Z }, { x: x0, y: h0, z: Z }, { x: x0, y: h0, z: 0.5 }, { x: x1, y: h1, z: 0.5 }, Look.barrier, 0, 0, 1, 0.2); }
       for (let i = 0; i + 1 < prof.length; i++) for (const k of [-1, 1]) { const [xa, ya] = prof[i], [xc, yc] = prof[i + 1], A = { x: k * xa, y: ya, z: 0.3 }, C = { x: k * xc, y: yc, z: 0.3 }, D = { ...C, z: Z }, E = { ...A, z: Z }; k > 0 ? b.quad(E, A, C, D, face, 0, 0, 0.2, 0.4, 0.5, 0.5) : b.quad(A, E, D, C, face, 0, 0, 0.2, 0.4, 0.5, 0.5); } // the thickness of the arch
@@ -251,6 +252,13 @@ function tunnel(b: WorldBuilder, kit: Kit, pts: readonly RoadPt[], [a, z]: Range
       kit.letters('HILLCUT', 0, 11.75, -1.75, 0, 1.7, LETTER, { frame: true }); b.lamp({ x: 0, y: 7, z: -5, color: 0xfff0d8, intensity: 1.4, radius: 22, halo: 0 });
     });
     void sg;
+  }
+}
+/** Bushes, a few young pines and loose rock on the hill over the tunnel. Nothing within reach of the road below. */
+function lidPlants(b: WorldBuilder, rows: readonly (readonly V3[])[], r: Rng): void {
+  const n = rows.length, w = rows[0].length, mid = (w - 1) / 2; for (let q = 0; q < 46; q++) {
+    const u = r.range(1.2, n - 2.2), v = r.range(1, w - 2), i = Math.floor(u), k = Math.floor(v), s = u - i, t = v - k, A = rows[i][k], B = rows[i][k + 1], C = rows[i + 1][k + 1], D = rows[i + 1][k], e = (f: 'x' | 'y' | 'z'): number => (t > s ? A[f] + (B[f] - A[f]) * t + (C[f] - B[f]) * s : A[f] + (C[f] - D[f]) * t + (D[f] - A[f]) * s), x = e('x'), y = e('y'), z = e('z'), steep = Math.max(Math.abs(A.y - C.y), Math.abs(B.y - D.y)) / 5.66, what = r.next(), size = r.range(0.7, 1.25), turn = r.range(0, 6.28);
+    if (covered(b.groundY, A, B, C, D) || b.groundY(x, z) > y - 0.5 || onWayOut(x, z)) continue; if (what < 0.14 && steep < 0.45 && Math.abs(v - mid) > 1) put(b, r.chance(0.5) ? 'pine_a' : 'pine_b', x, z, turn, { y: y - 0.3, scale: size * 0.8 }); else if (what < 0.72 && steep < 0.8) put(b, 'bush', x, z, turn, { y: y - 0.1, scale: size }); else b.model(what < 0.86 ? 'na_rock_a' : 'na_rock_b', x, y - 0.25 * size, z, turn, { scale: size * (steep > 0.6 ? 1.3 : 0.8) });
   }
 }
 /** Lamps of the 2020s: neutral white, flat, and only as bright as they need to be. */

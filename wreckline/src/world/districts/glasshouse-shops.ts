@@ -299,9 +299,9 @@ export class Shopfronts {
     const b = this.b, at = b.world(x, 0, 0), free = (id: string): boolean => this.blades.every((q) => q.id !== id || Math.hypot(q.x - at.x, q.z - at.z) > 95), hue = HUE[r.pick(f.hues)], short = f.does && f.does.length <= 7 && !f.does.includes(' ') && free(f.does), ic = f.icon && free(f.icon) ? f.icon : undefined, pics = [0, 1, 2, 3, 4].filter((i) => free('p' + i));
     const kind = ic && (!short || r.chance(0.45)) ? 'icon' : short ? 'word' : pics.length ? 'pic' : ''; if (!kind) return; const pic = pics.length ? r.pick(pics) : 0; this.blades.push({ x: at.x, z: at.z, id: kind === 'icon' ? ic! : kind === 'word' ? f.does : 'p' + pic });
     const lh = 0.5, n = f.does.length, H = kind === 'icon' ? 1.2 : kind === 'word' ? n * lh * 1.13 + 0.3 : r.range(2.6, 3.4), w = kind === 'icon' ? 1.2 : kind === 'word' ? 0.74 : H * 0.5, y = 4.95, zc = -0.55 - w / 2, col = r.chance(0.5) ? r.pick(DARK) : hue, frame = mat(col, { gloss: 0.35 });
-    b.box(x, y, zc, 0.14, H, w, frame, { bottom: true });
-    for (const s of [1, -1]) b.at(x + s * 0.075, 0, zc, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
-      if (kind === 'pic') b.sign(w / 2 - 0.03, 0, -w / 2 + 0.03, 0, y + 0.04, y + H - 0.04, withMat(Screen.sign, { glow: 0.6 }), Pics.blades[pic]); else if (kind === 'icon') this.icon(ic!, 0, y + H / 2, -0.02, 0.86, hue); else { b.sign(w / 2, 0, -w / 2, 0, y, y + H, Shops.mat(0, 0x8a8a88, col), PLAIN); word(b, f.does, 0, y + H - lh - 0.13, -0.02, lh, col, true); }
+    b.at(x, 0, zc, -Math.PI / 2, () => { const W = w / 2, d = 0.07; b.wall(W, d, W, -d, y, y + H, frame); b.wall(-W, -d, -W, d, y, y + H, frame); for (const [Y, k] of [[y + H, 1], [y, -1]] as const) b.quad({ x: k * W, y: Y, z: -d }, { x: -k * W, y: Y, z: -d }, { x: -k * W, y: Y, z: d }, { x: k * W, y: Y, z: d }, frame); }); // only the edges: the pictures ARE the two sides, or they would flicker far down the street
+    for (const s of [1, -1]) b.at(x + s * 0.07, 0, zc, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
+      if (kind === 'icon') b.wall(w / 2, 0, -w / 2, 0, y, y + H, frame); if (kind === 'pic') b.sign(w / 2, 0, -w / 2, 0, y, y + H, withMat(Screen.sign, { glow: 0.6 }), Pics.blades[pic]); else if (kind === 'icon') this.icon(ic!, 0, y + H / 2, -0.035, 0.86, hue); else { b.sign(w / 2, 0, -w / 2, 0, y, y + H, Shops.mat(0, 0x8a8a88, col), PLAIN); word(b, f.does, 0, y + H - lh - 0.13, -0.035, lh, col, true); }
     });
     b.det(() => { for (const k of [0.15, 0.85]) b.beam(x, y + H * k, 0, x, y + H * k, zc + w / 2, 0.05, Look.metal); }); b.lamp({ x, y: y + H / 2, z: zc, color: Led.warm, intensity: 0.35, radius: 8, halo: 0 });
   }
@@ -313,7 +313,7 @@ export class Shopfronts {
     if (f.look === 'cinema') { this.cinema(u, h); return; }
     // short names get a tall board and a big name, long ones a plain board; every fourth board stands out as a box
     const len = textW(f.name), tall = !f.pic && len < 3.4 && r.chance(0.6), box = !tall && r.chance(0.28), y0 = tall ? 2.72 : 3; u.Y = y0; recess(() => this.window(u));
-    const y1 = h - 0.3, z = box ? -0.3 : -0.12, face = z - 0.012, hasIcon = !!f.icon && w > 5.4 && r.chance(0.6), ih = Math.min(0.78, y1 - y0 - 0.2), room = w - 0.7 - (hasIcon ? ih + 0.2 : 0);
+    const y1 = h - 0.3, z = box ? -0.3 : -0.12, face = z - 0.03, hasIcon = !!f.icon && w > 5.4 && r.chance(0.6), ih = Math.min(0.78, y1 - y0 - 0.2), room = w - 0.7 - (hasIcon ? ih + 0.2 : 0);
     if (f.pic) { u.board = DARK[0]; this.board(u, y0, y1, z); const s = Math.min(y1 - y0 - 0.06, (w - 0.4) / f.aspect!), W = s * f.aspect!; b.sign(mid + W / 2, face, mid - W / 2, face, y0 + 0.03, y0 + 0.03 + s, Screen.sign, f.pic); }
     else {
       const left = !hasIcon && r.chance(0.22), x0 = hasIcon ? mid - (ih + 0.2) / 2 : mid; this.board(u, y0, y1, z);

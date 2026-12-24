@@ -14,13 +14,14 @@ HAY = tiled('#c4a565', 'bark', .8, '#a08548', .04); HAY2 = tiled('#a5884c', 'bar
 SACK = cloth('#a3875e', '#7c6444'); COAT = cloth('#46536a', '#343d4e'); COAT2 = cloth('#a5473c', '#7a342c'); PUMP = S('#c9702a', MATTE, .35, smooth=60); EYES = glow('#ffd24a', .8); HATC = cloth('#3a332c', '#26211c')
 WARML = glow('#ffcf8a', .45); CREAMP = old('#d3ccbb', '#8a7a62'); MINTP = old('#7f9c91', '#6d6a5a'); ROST = tiled('#7c5442', 'sand', 1.2, '#5e3a28', .1); ROST2 = tiled('#5d4335', 'sand', 1.0, '#3f2e26', .08); DARKW = S('#1a1d20', GLASS, .9)
 CANVAS = old('#b58a5c', '#8f6a45', .06); CANVAS2 = old('#c4a67a', '#9c8058', .06); GROUNDSHEET = S('#4b5358', MATTE, .1); LITTER = cloth('#5c5a3a', '#6f6242')
+YELD = old('#a58836', '#6d5a34', .2); TUFTS = S('#b8bf9c', CUTOUT, .25, .08, layer=LI('foliage')); HOLE = S('#17130f', MATTE, .05); CHROME = old('#8f8a80', '#6b4a34', .4)
 RED_ = old('#a1382e', '#6b4a34', .34); YELL = old('#c7a53e', '#7a6236', .3)
 
 def haybale():
     """Round bale lying on its side, 1.5 m across."""
     p = Prop('haybale', .02); R, W = .75, 1.3
     if low():
-        a = p.k(); a.cyl(R, W, HAY, y=R, axis='x', seg=11); a.cyl(R*.62, W+.03, HAY2, y=R, axis='x', seg=7); return p
+        a = p.k(); a.cyl(R, W, HAY, y=R, axis='x', seg=20); a.cyl(R*.62, W+.03, HAY2, y=R, axis='x', seg=14); return p
     p.w.cyl(R, W, HAY, y=R, axis='x', seg=14)
     for s_ in (-1, 1):
         pts = [(s_*(W/2+.012), R+(.08+.055*k)*sin(k*.9), (.08+.055*k)*cos(k*.9)) for k in range(11)]; p.w.tube(pts, .018, HAY2, seg=3, caps=False)
@@ -30,17 +31,28 @@ def haybale():
     return p
 
 def scarecrow():
-    """Coat on a cross, pumpkin on top, lantern eyes. He was here before the road."""
-    p = Prop('scarecrow', .02); post, arms, coat, head, hat = [p.k() for _ in range(5)]
-    post.bar((0, 0, .05), (0, 2.1, .05), .055, WOOD2); post.box(.5, .1, .5, SACK, y=0)
-    arms.bar((-1.0, 1.55, 0), (1.0, 1.62, 0), .045, WOOD2)
-    for s_ in (-1, 1): arms.box(.62, .24, .26, COAT, x=s_*.52, y=1.46, taper=None); arms.box(.2, .2, .2, SACK, x=s_*.94, y=1.5); arms.bar((s_*1.0, 1.55, 0), (s_*1.18, 1.38, -.05), .02, HAY2, seg=3); arms.bar((s_*1.0, 1.55, 0), (s_*1.2, 1.6, .05), .02, HAY2, seg=3)
-    coat.box(.66, .78, .36, COAT, y=.98); coat.box(.72, .3, .42, COAT, y=.74); coat.box(.68, .1, .38, COAT2, y=1.62); coat.box(.24, .26, .02, COAT2, x=.14, y=1.1, z=-.2)
-    for x, h in ((-.24, .3), (-.08, .22), (.08, .32), (.24, .24)): coat.box(.09, h, .06, HAY2, x=x, y=.74-h, z=-.05)
-    head.ball(.3, PUMP, 0, 1.98, 0, seg=7 if low() else 12, rings=5 if low() else 7, sy=.86); 
-    for x in (-.11, .11): head.box(.1, .09, .03, EYES, x=x, y=1.99, z=-.285)
-    head.box(.26, .05, .03, EYES, y=1.84, z=-.27)
-    hat.cyl(.44, .04, HATC, y=2.2, seg=7 if low() else 12); hat.cyl(.24, .34, HATC, y=2.23, r2=.15, seg=7 if low() else 12); hat.cyl(.25, .06, COAT2, y=2.25, seg=7 if low() else 12, caps=False)
+    """An old coat on a cross, a pumpkin with a face, straw at every end. He was here before the road."""
+    p = Prop('scarecrow', .02); post, arms, coat, head, hat = [p.k() for _ in range(5)]; L_ = low(); STRAW = S('#ffc684', CUTOUT, .2, .07, layer=LI('foliage')); tuft = lambda m, w, h, x, y, z, **k: m.card(w, h, STRAW, x, y, z, uv=RC('foliage', 'grass_tuft'), up=.9, **k)
+    post.bar((0, 0, .05), (0, 2.1, .05), .05, WOOD2, seg=4 if L_ else 6); post.cyl(.26, .10, SACK, y=-.02, r2=.17, seg=9); tuft(post, .7, .42, 0, 0, .02, ry=.5); tuft(post, .7, .38, .02, 0, .06, ry=2.1) if not L_ else None
+    arms.bar((-1.05, 1.56, .02), (1.05, 1.60, .02), .035, WOOD2, seg=4)
+    for s_ in (-1, 1):
+        arms.tube([(s_*.20, 1.50, 0), (s_*.52, 1.53, 0), (s_*.80, 1.46, -.01), (s_*.93, 1.42, -.01)] if not L_ else [(s_*.20, 1.50, 0), (s_*.93, 1.44, 0)], .145, COAT, seg=8, r2=.115); arms.bar((s_*.88, 1.435, -.01), (s_*.955, 1.415, -.01), .128, COAT2, seg=8) # sleeves hang a little, turned-up cuffs
+        for k in range(1 if L_ else 3): arms.at(s_*.93, 1.41, -.01, rz=-s_*PI/2+s_*(.35 if L_ else (.1+.45*k)), ry=k*1.1); arms.card(.34, .42, STRAW, uv=RC('foliage', 'grass_tuft'), up=.5); arms.pop()
+    def cloth_(u, v): # hem, waist, chest, shoulders, collar; folds run down it, the hem is torn
+        a = 2*PI*u; r = lerp(.415, .335, min(1, v*2.2)) if v < .75 else lerp(.335, .13, ((v-.75)/.25)**1.5); f = 1+(.075*sin(5*a+1.3)+.035*sin(11*a+v*3))*(1-.7*v); return (cos(a)*r*f, .70+.98*v+(.055*sin(7*a)+.03*sin(13*a+.5))*(v < .01), sin(a)*r*f*.66)
+    coat.grid(cloth_, 16, 5 if not L_ else 3, COAT, flip=True, close=True); coat.cyl(.33, .01, HOLE, y=.80, seg=10) if not L_ else None
+    if not L_:
+        coat.box(.05, .72, .02, COAT2, y=.80, z=-.262, rx=.05); [coat.cyl(.02, .012, WOOD, x=.045, y=.92+.17*k, z=-.268+.012*k, axis='z', seg=6) for k in range(4)]; coat.box(.19, .20, .015, COAT2, x=.20, y=.98, z=-.236, ry=-.38, rz=.12); coat.box(.15, .16, .015, SACK, x=-.21, y=1.24, z=-.205, ry=.42, rz=-.1)
+        coat.tube([(cos(2*PI*k/10)*.17, 1.66, sin(2*PI*k/10)*.13) for k in range(11)], .045, COAT2, seg=6, caps=False)
+    for k in range(2 if L_ else 5): tuft(coat, .42, .34, .16*cos(k*2.5), .44, .12*sin(k*2.5), ry=k*1.3) # straw comes out below
+    def pumpkin(u, v): a = 2*PI*u; b = PI*v; r = .305*(1-.075*abs(sin(4*a))**.5*sin(b)); return (cos(a)*sin(b)*r, 1.98-cos(b)*.262+.03*(sin(b) < .05 and v > .5), sin(a)*sin(b)*r)
+    head.grid(pumpkin, 24 if not L_ else 14, 7 if not L_ else 4, PUMP, flip=True, close=True)
+    Zf = -.292
+    for s_ in (-1, 1): head.sign([(s_*.045, 1.99), (s_*.155, 2.01), (s_*.095, 2.10)], Zf, EYES)
+    head.sign([(-.03, 1.94), (.03, 1.94), (0, 1.985)], Zf-.012, EYES); head.sign([(-.16, 1.90), (.16, 1.90), (.08, 1.805), (-.08, 1.805)], Zf+.012, EYES); [head.box(.05, .035, .012, PUMP, x=x, y=y, z=Zf+.006) for x, y in ((-.07, 1.87), (.06, 1.872), (0, 1.80))] if not L_ else None
+    def brim(u, v): a = 2*PI*u; r = lerp(.20, .47, v); return (cos(a)*r, 2.215-.05*v*v+.045*v*sin(2*a+.8)+.02*v*sin(5*a), sin(a)*r)
+    hat.grid(brim, 16, 1 if L_ else 2, HATC, flip=False, close=True); hat.grid(lambda u, v: (lambda q: (q[0], q[1]-.012, q[2]))(brim(u, v)), 16, 1 if L_ else 2, HATC, flip=True, close=True)
+    hat.cyl(.225, .30, HATC, y=2.20, r2=.155, seg=8 if L_ else 12, bevel=.03); hat.cyl(.232, .055, COAT2, y=2.225, r2=.222, seg=8 if L_ else 12, caps=False); tuft(hat, .30, .26, .17, 2.24, -.12, ry=.7, rz=-.4) if not L_ else None
     return p
 
 def caravan(m):
@@ -59,28 +71,67 @@ def caravan(m):
     for i in range(k):
         z0 = -1.7+2.7*i/k; z1 = z0+2.7/k; st = COAT2 if i % 2 else CREAMP; m.raw([(-W/2, 2.4, z0), (-W/2, 2.4, z1), (-2.75, 2.2, z1), (-2.75, 2.2, z0)], q, st); m.raw([(-2.75, 2.18, z0), (-2.75, 2.18, z1), (-W/2, 2.38, z1), (-W/2, 2.38, z0)], q, st)
 
+def arch(z0, y0, r, n): return [(z0+r*cos(PI-PI*k/n), y0+r*sin(PI-PI*k/n)) for k in range(n+1)]
 def wreck(m):
-    """A saloon that stopped for a picnic in another decade."""
-    side = [(-2.1, .25), (2.1, .25), (2.15, .72), (1.2, .85), (.75, 1.32), (-.7, 1.34), (-1.25, .88), (-2.15, .78)]
-    m.extrude(side, 1.7, ROST, axis='x', bevel=0 if low() else .06)
-    for s_ in (-1, 1): m.box(.02, .34, .8, DARKW, x=s_*.862, y=.92, z=.32); m.box(.02, .34, .62, DARKW, x=s_*.862, y=.92, z=-.5); m.box(.03, .12, 3.6, ROST2, x=s_*.87, y=.42)
-    m.box(1.4, .06, .9, ROST2, y=.86, z=-1.55, rx=-.5); m.box(1.5, .14, .12, STEEL, y=.42, z=-2.18); m.box(1.5, .14, .12, STEEL, y=.42, z=2.18)
-    for x, z in ((-.7, -1.3), (.7, -1.3), (-.7, 1.3), (.7, 1.3)): m.cyl(.3, .22, ROST2, x=x, y=.24, z=z, axis='x', seg=8)
-    if not low(): m.box(.7, .02, .9, LITTER, y=1.36, x=.2, z=.1); m.box(.3, .1, .3, HAY, y=1.36, x=-.4, z=.3); [m.box(.22, .16, .04, glow('#ffd08a', .25), x=x, y=.62, z=-2.17) for x in (-.6,)]
+    """A saloon that stopped for a picnic in another decade: no glass left, bonnet up, one wheel on bricks, grass growing through it. Four pillars and a roof, so one looks right through."""
+    L_ = low(); n = 3 if L_ else 6; W = 1.66
+    side = [(-2.02, .30), *arch(-1.32, .27, .39, n), *arch(1.30, .27, .39, n), (2.04, .34), (2.13, .56), (2.10, .84), (1.16, .92), (-.74, .92), (-1.80, .82), (-2.06, .74), (-2.12, .52)]
+    m.extrude(side, W, ROST, axis='x', bevel=.07); m.raw([(-.70, .925, 1.02), (.70, .925, 1.02), (.70, .925, -.70), (-.70, .925, -.70)], None, HOLE) # the cabin: dark down to the floor
+    m.extrude([(-.30, 1.30), (-.05, 1.355), (.52, 1.365), (.80, 1.32), (.80, 1.29), (-.30, 1.27)], 1.24, ROST, axis='x', bevel=.025)
+    for s_ in (-1, 1):
+        for a, b, t in (((s_*.74, .90, -.76), (s_*.60, 1.30, -.27), .034), ((s_*.775, .90, .14), (s_*.61, 1.31, .16), .036), ((s_*.75, .90, 1.08), (s_*.60, 1.31, .74), .06)): m.bar(a, b, t, ROST, seg=3 if L_ else 5)
+        if L_: continue
+        for z, h in ((-.72, .58), (.15, .6), (.93, .58)): m.box(.012, h, .014, HOLE, x=s_*(W/2+.001), y=.30, z=z) # door gaps
+        m.box(.03, .035, .13, CHROME, x=s_*(W/2+.012), y=.74, z=.03); m.box(.03, .035, .13, CHROME, x=s_*(W/2+.012), y=.74, z=.80); m.box(.014, .10, 3.0, ROST2, x=s_*(W/2+.004), y=.24, z=0)
+        m.box(.50, .36, .13, SACK, x=s_*.34, y=.86, z=.24, rx=.18, bevel=.05)
+    m.raw([(-.62, 1.30, .80), (.62, 1.30, .80), (.72, .93, 1.12), (-.72, .93, 1.12)][::-1], None, DARKW)
+    m.raw([(-.68, .905, -.86), (.68, .905, -.86), (.62, .85, -1.86), (-.62, .85, -1.86)][::-1], None, HOLE); m.box(.44, .13, .52, ROST2, y=.84, z=-1.34, bevel=.03) # engine, or what they left of it
+    m.box(1.46, .035, 1.06, ROST, y=1.27, z=-1.10, rx=.86, bevel=.012) # bonnet, propped open
+    for s_ in (-1, 1): m.cyl(.12, .05, CHROME, x=s_*.60, y=.63, z=-2.09, axis='z', seg=12); m.cyl(.095, .06, HOLE if s_ > 0 else S('#c9c4b0', GLASS, .8), x=s_*.60, y=.63, z=-2.095, axis='z', seg=10); m.box(.22, .12, .04, S('#6e1f18', MATTE, .5), x=s_*.62, y=.66, z=2.10)
+    m.box(.72, .15, .03, HOLE, y=.56, z=-2.10)
+    if L_: m.box(1.62, .11, .08, CHROME, y=.40, z=-2.17); m.box(1.62, .11, .08, CHROME, y=.42, z=2.17)
+    else:
+        for i in range(4): m.box(.70, .012, .02, CHROME, y=.575+.034*i, z=-2.115)
+        m.tube([(-.86, .44, -1.98), (-.81, .43, -2.15), (0, .39, -2.19), (.80, .33, -2.14), (.86, .32, -1.98)], .055, CHROME, seg=6); m.tube([(-.86, .46, 2.02), (-.80, .46, 2.17), (.80, .46, 2.17), (.86, .46, 2.02)], .055, CHROME, seg=6)
+    for x, z in ((-.72, -1.32), (-.72, 1.30), (.72, 1.30)): m.cyl(.30, .19, TYRE, x=x, y=.25, z=z, axis='x', seg=14, bevel=.03); m.cyl(.17, .20, ROST2, x=x, y=.25, z=z, axis='x', seg=8)
+    m.cyl(.15, .06, ROST2, x=.76, y=.27, z=-1.32, axis='x', seg=8); m.box(.24, .12, .30, tiled('#8a5a48', 'brick', .5, '#8a847b', .05), x=.62, y=0, z=-1.05)
+    if not L_: m.cyl(.30, .18, TYRE, x=1.24, y=0, z=-1.0, seg=14, bevel=.03); m.cyl(.16, .02, HOLE, x=1.24, y=.175, z=-1.0, seg=10)
+    for x, z, w, h, r in ((-.95, -.5, .9, .62, .2), (.9, .3, 1.0, .7, 1.9), (-.2, -2.2, .8, .5, .5), (.1, -1.25, .55, .5, 2.4), (-.8, 1.9, .9, .6, 2.9))[:2 if L_ else 5]: m.card(w, h, TUFTS, x, .72 if abs(x) < .15 else -.03, z, ry=r, uv=RC('foliage', 'grass_tuft'), up=.95)
 
 def tractor(m):
-    red = RED_
-    m.box(.7, .62, 1.7, red, y=.85, z=-.75, bevel=0 if low() else .06); m.box(.5, .5, .1, DARKW, y=.88, z=-1.62); m.box(1.1, .16, 1.2, red, y=1.0, z=.7); m.box(.5, .12, .45, INK, y=1.2, z=.75); m.box(.5, .5, .1, INK, y=1.25, z=1.0)
-    for s_ in (-1, 1): m.cyl(.82, .42, TYRE, x=s_*.9, y=.82, z=.75, axis='x', seg=8 if low() else 14); m.cyl(.42, .44, YELL, x=s_*.9, y=.82, z=.75, axis='x', seg=6 if low() else 10); m.cyl(.42, .26, TYRE, x=s_*.62, y=.42, z=-1.25, axis='x', seg=8 if low() else 12); m.box(.36, .08, 1.0, red, x=s_*.9, y=1.68, z=.75)
-    m.bar((.22, 1.45, -1.0), (.22, 2.3, -1.0), .05, INK); m.bar((0, 1.4, .1), (0, 1.75, .35), .03, INK); m.cyl(.2, .04, INK, y=1.72, z=.36, seg=8, rx=.5)
-    for s_ in (-1, 1): m.box(.16, .16, .06, glow('#fff0c8', .3), x=s_*.26, y=1.3, z=-1.64)
+    """The kind with two big wheels behind and a narrow nose: older than the farm."""
+    L_ = low(); red = RED_; dark = old('#3c3d3c', '#5a4334', .25); nose = [(-.27, .86), (.27, .86), (.31, 1.20), (.27, 1.38), (.13, 1.47), (-.13, 1.47), (-.27, 1.38), (-.31, 1.20)]
+    m.extrude(nose, 1.45, red, axis='z', bevel=.03, z=-.93); m.box(.30, .46, 1.75, dark, y=.52, z=-.62, bevel=.03); m.box(.46, .52, .74, dark, y=.58, z=.56, bevel=.05) # bonnet, engine and gearbox under it
+    m.sign([(-.22, .92), (.22, .92), (.24, 1.20), (.20, 1.35), (-.20, 1.35), (-.24, 1.20)], -1.665, HOLE)
+    if not L_:
+        for i in range(5): m.box(.40, .014, .02, dark, y=.98+.07*i, z=-1.668)
+        for s_ in (-1, 1): m.box(.012, .16, .62, HOLE, x=s_*.312, y=1.03, z=-.75); m.tube([(s_*.16, .78, -.95), (s_*.24, .74, -.95), (s_*.24, .70, -.3)], .03, ROST2, seg=5)
+    for s_ in (-1, 1):
+        m.cyl(.82, .40, TYRE, x=s_*.86, y=.82, z=.72, axis='x', seg=18, bevel=.07); m.cyl(.47, .41, YELL, x=s_*.86, y=.82, z=.72, axis='x', seg=14); m.cyl(.40, .418, YELD, x=s_*.86, y=.82, z=.72, axis='x', seg=12); m.cyl(.15, .50, dark, x=s_*.86, y=.82, z=.72, axis='x', seg=8)
+        m.cyl(.40, .22, TYRE, x=s_*.60, y=.40, z=-1.30, axis='x', seg=14, bevel=.05); m.cyl(.22, .24, YELL, x=s_*.60, y=.40, z=-1.30, axis='x', seg=10)
+        a = [(.72+.93*cos(q), .82+.93*sin(q)) for q in [PI*(.10+.68*k/(3 if L_ else 6)) for k in range((3 if L_ else 6)+1)]]; b = [(.72+.89*cos(q), .82+.89*sin(q)) for q in [PI*(.10+.68*k/(3 if L_ else 6)) for k in range((3 if L_ else 6)+1)]]; m.extrude(a+b[::-1], .36, red, axis='x', x=s_*.80) # mudguards
+        m.cyl(.085, .10, red, x=s_*.36, y=1.22, z=-1.42, axis='z', seg=10); m.disc(.07, S('#d8d2bd', GLASS, .8), s_*.36, 1.22, -1.475, seg=10)
+        if not L_:
+            for k in range(10): q = 2*PI*k/10; m.at(s_*.86, .82, .72, rx=q); [m.box(.17, .035, .05, TYRE, x=o*.095, y=.80, z=o*.05, ry=o*.5) for o in (-1, 1)]; m.pop()
+    m.bar((-.52, .42, -1.30), (.52, .42, -1.30), .045, dark, seg=5); m.bar((0, .42, -1.30), (0, .75, -1.25), .06, dark, seg=5); m.bar((-.7, .82, .72), (.7, .82, .72), .09, dark, seg=6)
+    m.box(.46, .07, .40, HOLE, y=1.20, z=.78, bevel=.03); m.box(.44, .30, .06, HOLE, y=1.25, z=1.0, rx=-.14, bevel=.02); m.bar((0, 1.05, .85), (0, 1.2, .8), .04, dark, seg=4)
+    m.bar((0, 1.35, -.15), (0, 1.60, .22), .022, dark, seg=5); R = [(cos(2*PI*k/12)*.20, 1.60+.09*sin(2*PI*k/12), .22+.17*sin(2*PI*k/12)*-1) for k in range(13)]; m.tube(R, .016, HOLE, seg=4, caps=False) if not L_ else None
+    m.bar((.17, 1.40, -1.05), (.17, 2.12, -1.05), .035, ROST2, seg=7); m.bar((.17, 1.62, -1.05), (.17, 1.88, -1.05), .058, ROST, seg=7)
+    if not L_: m.card(.9, .55, TUFTS, .5, -.03, -.4, ry=.4, uv=RC('foliage', 'grass_tuft'), up=.95); m.card(.9, .6, TUFTS, -.7, -.03, .1, ry=2.2, uv=RC('foliage', 'grass_tuft'), up=.95)
 
 def tent(m):
-    a, b_ = CANVAS, CANVAS2; q = None
-    for s_ in (-1, 1): P = [(s_*1.3, 0, -1.6), (s_*1.3, 0, 1.6), (0, 1.55, 1.6), (0, 1.55, -1.6)]; m.raw(P[::-s_], q, a if s_ > 0 else b_); m.raw([(x*.98, y-.02, z) for x, y, z in P[::s_]], q, glow('#ff9a4a', .2))
-    m.raw([(-1.28, 0, 1.58), (0, 1.53, 1.58), (1.28, 0, 1.58)], None, a); m.raw([(1.28, 0, 1.58), (0, 1.53, 1.58), (-1.28, 0, 1.58)], None, a)
-    for z in (-1.6, 1.6): m.bar((0, 0, z), (0, 1.7, z), .03, WOOD2)
-    m.box(1.9, .04, 2.9, GROUNDSHEET, y=.01)
+    """A canvas ridge tent that has stood there for a week: the cloth hangs between the poles, the door is tied back, ropes to the pegs."""
+    L_ = low(); a, b_ = CANVAS, CANVAS2; nz = 2 if L_ else 6; nx = 2 if L_ else 4; Z = 1.6
+    for s_ in (-1, 1):
+        def cloth_(u, v, k=0.0): z = -Z+2*Z*u; sag = sin(PI*u)*.10*(1-.4*v); y = 1.55*v-sag*v-.05*sin(PI*v)*(1+.5*cos(u*9)); return (s_*(1.34*(1-v)**1.06+.012-k), max(0, y)-k, z)
+        m.grid(cloth_, nz, nx, a if s_ > 0 else b_, flip=s_ > 0); m.grid(lambda u, v: cloth_(u, v, .02), nz, nx, S('#7d6344', MATTE, .05), flip=s_ < 0)
+        m.raw([(s_*.55, 0, -Z+.02), (s_*1.32, 0, -Z), (s_*.02, 1.53, -Z+.01)][::s_], None, b_); m.raw([(s_*.55, 0, -Z+.03), (s_*1.32, 0, -Z+.02), (s_*.02, 1.53, -Z+.02)][::-s_], None, b_) # door, open below
+        m.raw([(0, 0, Z-.01), (s_*1.32, 0, Z), (0, 1.53, Z-.01)][::-s_], None, a); m.raw([(0, 0, Z-.02), (s_*1.32, 0, Z-.02), (0, 1.53, Z-.02)][::s_], None, a)
+        if not L_:
+            for z in (-Z, 0, Z): m.bar((s_*1.30, .06, z), (s_*1.72, .0, z*1.05), .009, TWINE, seg=3); m.bar((s_*1.72, .10, z*1.05), (s_*1.76, -.05, z*1.05), .018, WOOD2, seg=4)
+    m.box(1.7, .16, 2.2, SACK, y=.03, z=.35, bevel=.05) if not L_ else None; m.box(.42, .12, .30, COAT2, y=.18, z=1.1, bevel=.04) if not L_ else None
+    for z in (-Z, Z): m.bar((0, 0, z*1.01), (0, 1.68, z*1.01), .028, WOOD2, seg=6); m.bar((0, 1.56, z*1.01), (0, .0, z*1.62), .009, TWINE, seg=3)
+    m.box(2.2, .03, 3.1, GROUNDSHEET, y=.0)
 
 def panel(p, *boxes):
     k = p.k(whole=False)
@@ -134,17 +185,27 @@ def p_logpile():
         for s_ in (-1, 1): k.cyl(r*.99, .03, CUT, x=s_*L*(.48 if i % 2 else .52), y=y, z=z, axis='x', seg=7)
     return p
 def oldbus(m):
-    """Out of service since the last century. Somebody left the reading lights on."""
-    L, W = 9.4, 2.4; side = [(-L/2, .42), (L/2, .42), (L/2, 2.5), (L/2-.3, 2.85), (-L/2+.5, 2.85), (-L/2+.05, 2.3)]
-    m.extrude(side, W, BUSY, axis='x', bevel=0 if low() else .07); m.box(W+.02, .5, L-.5, BUST, y=.62); m.box(1.9, .9, .04, DARKW, y=1.55, z=-L/2-.02, rx=-.06); m.box(1.5, .3, .05, glow('#ffb52e', .5), y=2.5, z=-L/2+.12); m.box(1.8, .6, .04, DARKW, y=1.7, z=L/2+.01)
-    n = 3 if low() else 6
+    """Out of service since the last century. Somebody left the reading lights on. Round shoulders, a split windscreen, one tyre flat."""
+    L_ = low(); L, W = 9.3, 2.36; h = W/2; q = [(h, .44), (h, 2.30), (h-.05, 2.52), (h-.20, 2.70), (h-.46, 2.81), (h-.80, 2.86)]; q = [q[k] for k in (0, 1, 3, 5)] if L_ else q
+    m.extrude(q+[(-x, y) for x, y in q[::-1]], L, BUSY, axis='z', bevel=.12)
     for s_ in (-1, 1):
-        for i in range(n): m.box(.03, .72, (L-2.2)/n-.22, WARML if (i*3+(s_ > 0)) % 4 == 0 else DARKW, x=s_*(W/2+.01), y=1.5, z=-L/2+1.5+(i+.5)*(L-2.2)/n)
-        for z in (-2.9, 2.6): m.cyl(.44, .26, TYRE, x=s_*(W/2-.1), y=.36, z=z, axis='x', seg=7 if low() else 11)
-    m.box(.05, 1.9, .9, DARKW, x=W/2+.02, y=.55, z=-L/2+.75); m.box(1.7, .14, 3.2, ROST2, y=2.86, z=1.2)
-    if not low():
-        for s_, y, z in ((-1, .9, 1.4), (1, 1.05, -1.2), (1, .7, 3.4), (-1, 2.5, -2.2)): m.box(.03, .4, 1.1, ROST, x=s_*(W/2+.02), y=y, z=z)
-        m.box(.9, .02, 1.6, LITTER, y=2.88, z=-1.4); m.box(.5, .3, .5, LITTER, y=2.86, z=-2.8)
+        x = s_*(h+.012); n = 3 if L_ else 6; w = (L-2.3)/n
+        m.box(.02, .50, L-.36, BUST, x=x, y=.62, z=0); m.box(.03, .05, L-.30, CHROME, x=s_*(h+.018), y=1.14, z=0) if not L_ else None # the lower half in the second colour, a strip of trim above it
+        for i in range(n): z = -L/2+1.5+(i+.5)*w; m.box(.03, .74, w-.16, WARML if (i*3+(s_ > 0)) % 4 == 0 else DARKW, x=x, y=1.44, z=z, bevel=.012)
+        for z, dy in ((-2.95, 0), (2.65, -.05 if s_ > 0 else 0)):
+            if not L_: m.extrude([(z+.58*cos(PI*k/8), .44+.52*sin(PI*k/8)) for k in range(9)], .02, HOLE, axis='x', x=s_*(h+.022)) # wheel arch
+            m.cyl(.44, .24, TYRE, x=s_*(h-.07), y=.40+dy, z=z, axis='x', seg=14, bevel=.05); m.cyl(.23, .26, CHROME, x=s_*(h-.07), y=.40+dy, z=z, axis='x', seg=8)
+        m.box(.80, .72, .05, DARKW, x=s_*.46, y=1.42, z=-L/2-.02, rx=-.03, bevel=.01); m.cyl(.13, .05, S('#d8d2bd', GLASS, .8) if s_ < 0 else HOLE, x=s_*.82, y=.92, z=-L/2-.02, axis='z', seg=10) # split windscreen, one lamp left
+        if not L_: m.cyl(.16, .03, CHROME, x=s_*.82, y=.92, z=-L/2-.01, axis='z', seg=12); m.box(.14, .30, .03, S('#6e1f18', MATTE, .5), x=s_*.95, y=.80, z=L/2+.02); m.tube([(s_*1.02, 2.35, -L/2+.1), (s_*1.36, 2.32, -L/2-.12), (s_*1.36, 2.10, -L/2-.12)], .014, HOLE, seg=4); m.box(.05, .30, .16, HOLE, x=s_*1.36, y=1.86, z=-L/2-.12, bevel=.01)
+    m.box(1.2, .26, .06, glow('#ffb52e', .5), y=2.32, z=-L/2-.01); m.box(1.5, .62, .04, DARKW, y=1.55, z=L/2+.02)
+    m.box(.04, 1.86, .86, DARKW, x=h+.02, y=.50, z=-L/2+.72); m.box(2.30, .16, .14, CHROME, y=.42, z=-L/2-.06, bevel=.03); m.box(2.30, .16, .14, CHROME, y=.46, z=L/2+.06, bevel=.03)
+    if L_: m.box(1.5, .12, 3.0, ROST2, y=2.86, z=1.2); return
+    for i in range(6): m.box(.62, .02, .03, HOLE, y=.66+.06*i, z=-L/2-.012) # radiator
+    for z in (-.3, 1.2, 2.7): m.bar((-.72, 2.98, z), (.72, 2.98, z), .018, ROST2, seg=4)
+    for s_ in (-1, 1): m.bar((s_*.72, 2.98, -.4), (s_*.72, 2.98, 2.8), .018, ROST2, seg=4); [m.bar((s_*.72, 2.80, z), (s_*.72, 2.98, z), .018, ROST2, seg=4) for z in (-.3, 1.2, 2.7)] # roof rack
+    m.box(.9, .30, .62, SACK, x=-.1, y=2.88, z=.4, bevel=.06); m.box(.5, .24, .7, COAT2, x=.25, y=2.88, z=1.7, bevel=.05); m.box(.6, .34, .42, WOOD2, x=-.35, y=2.88, z=2.2, bevel=.02)
+    for s_, y, z in ((-1, .95, 1.4), (1, 1.0, -1.2), (1, .75, 3.4), (-1, 2.28, -2.2)): m.box(.03, .16, .9, ROST, x=s_*(h+.026), y=y, z=z)
+    for x, z, r in ((-1.25, -1.0, .3), (1.3, 1.2, 2.0), (-1.2, 3.6, 1.2), (.4, 4.75, .1)): m.card(1.1, .75, TUFTS, x, -.04, z, ry=r, uv=RC('foliage', 'grass_tuft'), up=.95)
 def p_oldbus():
     p = Prop('oldbus', .09); oldbus(p.w)
     if low(): return p

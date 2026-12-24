@@ -11,10 +11,11 @@ import type { V3 } from '../../core/types';
 import { headingOf } from '../../core/math';
 import { Rng } from '../../core/rng';
 import { ccw, inset, mat, shrink, rectAt, roundCorners, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
+import { advertFor, advertsOf, showAdvert } from './adverts';
 import { GAP, LETTER, PAINTED } from './glasshouse-letters';
 import { Led, Look, Neon, Pics, Screen, Shops, Skin, Storey, Tube, type AtlasRect, type SkinId, type TubeId } from './looks';
 
-const BAY: Record<SkinId, number> = { office: 3, ribbon: 6, glass: 1.5, fins: 3, flats: 3.5, deco: 3, warehouse: 3 };
+const BAY: Record<SkinId, number> = { office: 3, ribbon: 6, glass: 1.5, fins: 1.5, flats: 3.5, deco: 3, warehouse: 3 };
 export const HOT: TubeId[] = ['cyan', 'magenta', 'cyan', 'amber', 'violet', 'red', 'cyan', 'green'];
 export const WARM: TubeId[] = ['sodium', 'amber', 'warm'];
 /** What houses are made of: wall and frames, by skin. Limestone, precast, granite, aluminium, bronze, render. sRGB of the real thing. */
@@ -90,14 +91,15 @@ export class Kit {
     this.rim(f, gh, 0.5, trim, metal ? 0.2 : 0.3, fronts, o.ground === 'plain' ? wall ?? trim : null, false);
     // tiers
     let y = gh + 0.5, cur = f; const total = Math.max(1, Math.round((o.h - y) / st)), tiers = (o.setbacks ?? 0) + 1; let left = total;
-    const body = (p: P2[], y0: number, n: number): void => { const y1 = y0 + n * st; if (wall) this.brickBody(p, y0, n, st, wall, skin, trim, fronts, q); else { b.extrude(p, y0, y1, skin, { top: Look.roof, bay: BAY[sk], aoBase: 0.8, vZero: y0 }); b.until(sk === 'office' || sk === 'deco' ? 120 : 60, () => this.relief(p, y0, y1, sk, col, col2, trim, fronts)); } };
+    const body = (p: P2[], y0: number, n: number): void => { const y1 = y0 + n * st; if (wall) this.brickBody(p, y0, n, st, wall, skin, trim, fronts, q); else { b.extrude(p, y0, y1, skin, { top: Look.roof, bay: BAY[sk], aoBase: 0.8, vZero: y0 }); b.until(sk === 'office' || sk === 'deco' ? 120 : 60, () => this.relief(p, y0, y1, sk, col, col2, trim, fronts)); if (glassy) this.floors(p, y0, n, st, col2, fronts, q); } };
     if (o.podium) { const n = Math.min(left - 1, o.podium); body(cur, y, n); y += n * st; left -= n; this.rim(cur, y, 0.6, trim, 0.3, fronts, wall ?? trim, false); const w = this.minSide(cur); cur = shrink(cur, Math.min(w * 0.16, 4.5)); y += 0.02; }
     for (let t = 0; t < tiers; t++) {
       const n = t === tiers - 1 ? left : Math.max(1, Math.round(left * (t === 0 ? 0.55 : 0.5))), y1 = y + n * st; left -= n; body(cur, y, n);
       y = y1; if (t < tiers - 1) { this.rim(cur, y, 0.6, trim, 0.25, fronts, wall ?? trim, false); cur = shrink(cur, Math.min(3, this.minSide(cur) * 0.13)); if (left <= 0) break; }
     }
     this.rim(cur, y - 0.1, 1, trim, wall ? 0.4 : 0.26, fronts, wall ?? trim); this.crown(cur, y, o.crown ?? 'flat', trim, trim, skin, true);
-    if (o.roof !== 'none') this.roofKit(cur, y + (o.crown === 'steps' ? 6 : 0.9), o.roof ?? this.pick(['tank', 'plant', 'plant', 'mast'] as const), o.crown !== undefined && o.crown !== 'flat');
+    const crest = metal && (o.crown ?? 'flat') === 'flat' && o.h > 28 && this.minSide(cur) > 9 && q.chance(0.75) ? q.range(2.4, 4.2) : 0; if (crest) this.crest(cur, y + 0.9, crest, trim); // the machines on the roof stand behind a screen
+    if (o.roof !== 'none') this.roofKit(cur, y + crest + (o.crown === 'steps' ? 6 : 0.9), o.roof ?? this.pick(['tank', 'plant', 'plant', 'mast'] as const), o.crown !== undefined && o.crown !== 'flat');
   }
   /** Five to eight storeys of brick with a fire escape on the street side and a tank on the roof. */
   brick(foot: P2[], h: number, fronts: number[], o: { col?: number; col2?: number; lit?: number; escape?: number; neon?: TubeId; mural?: AtlasRect; ground?: 'shops' | 'plain'; signs?: boolean; back?: Mat } = {}): void {
@@ -118,7 +120,7 @@ export class Kit {
       const c = p[(i + 1) % p.length], l = edgeLen(p, i); if (!fronts.has(i) || l < 8) return; const bay = BAY[sk], n = Math.max(1, Math.round(l / bay)), w = l / n, q = this.local((a[0] + c[0]) / 2, (a[1] + c[1]) / 2 + i);
       this.face(a, c, 0, (X) => {
         if (stone) { const every = n % 2 === 0 ? 2 : n % 3 === 0 ? 3 : n, m = withMat(trim, { col: lighten(col, 0.03) }); b.whole(() => { for (let k = 0; k <= n; k += every) this.rib(X - k * w + (k === 0 ? -0.28 : k === n ? 0.28 : 0), sk === 'deco' ? 0.62 : 0.5, 0.24, y0, y1, m); }); }
-        else if (sk === 'glass' || sk === 'fins') { const every = sk === 'glass' ? 2 : 1, m = mat(col2, { gloss: 0.55 }); b.whole(() => { for (let k = every; k < n; k += every) { const x = X - k * w; b.wall(x + 0.03, 0, x, -0.28, y0, top, m); b.wall(x, -0.28, x - 0.03, 0, y0, top, m); } }); }
+        else if (sk === 'glass' || sk === 'fins') { const deep = sk === 'glass' ? 0.15 : 0.3, m = mat(col2, { gloss: 0.55 }); b.whole(() => { for (let k = 1; k < n; k++) { const x = X - k * w; b.wall(x + 0.035, 0, x, -deep, y0, top, m); b.wall(x, -deep, x - 0.035, 0, y0, top, m); } }); }
         else if (sk === 'flats' && y0 < 9) { // balconies on the first floors: a slab and a rail
           const m = mat(0x8f8b84, { layer: 3, m: 4, col2: 0x5d5a55 }), glass = seedOf(this.b.world(p[0][0], 0, p[0][1])) % 2 === 0, rail = glass ? mat(0x4a5452, { kind: 3, gloss: 1 }) : withMat(Look.chain, { col: 0x5c6062 }), e = 1.3, d = 0.95; for (let k = 0; k < n; k++) if ((k + i) % 2 === 0) for (let j = 0; j < 2 && y0 + j * 3 + 1 < y1; j++) {
             const x = X - (k + 0.5) * w, y = y0 + j * 3 + 0.05; b.wall(x + e, -d, x - e, -d, y - 0.14, y, m); b.quad({ x: x - e, y: y - 0.14, z: -d }, { x: x + e, y: y - 0.14, z: -d }, { x: x + e, y: y - 0.14, z: 0 }, { x: x - e, y: y - 0.14, z: 0 }, m, 0, 0, 1, 0.3, 0.6, 0.4); b.sign(x + e, -d, x - e, -d, y - 0.02, y + 1, rail, [0, RAIL[1], (e * 2) / 8, RAIL[3]]); if (glass) b.wall(x + e, -d - 0.02, x - e, -d - 0.02, y + 0.98, y + 1.05, RAILTOP);
@@ -127,6 +129,20 @@ export class Kit {
         }
       });
     });
+  }
+  /**
+   * What makes a glass tower read as storeys and panes from any distance: a metal band at the edge of every floor (one leaning face, so it catches another light than
+   * the glass), frames between the panes on the sides and heights that relief() leaves out, and in tall ones a floor of machines behind dark louvres.
+   */
+  private floors(p: P2[], y0: number, n: number, st: number, col2: number, fronts: Set<number>, q: Rng): void {
+    const b = this.b, y1 = y0 + n * st, band = mat(lighten(col2, 0.22), { layer: 35, m: 4, col2: darken(col2, 0.3), gloss: 0.5 }), bar = mat(lighten(col2, 0.08), { gloss: 0.5 }), plant = n > 13 ? Math.round(n * q.range(0.45, 0.6)) : -1;
+    p.forEach((a, i) => {
+      const c = p[(i + 1) % p.length], l = edgeLen(p, i); if (l < 5) return; this.face(a, c, 0, (X) => {
+        b.until(220, () => b.whole(() => { for (let k = 1; k <= n; k++) { const y = y0 + k * st, z = -0.13; b.quad({ x: X, y: y - 0.34, z: -0.015 }, { x: -X, y: y - 0.34, z: -0.015 }, { x: -X, y: y + 0.2, z }, { x: X, y: y + 0.2, z }, band, 0, 0.02, l / 4, 0.16, 0.7, 1); } }));
+        const from = fronts.has(i) && l >= 8 ? 46 : y0, k = Math.max(1, Math.round(l / 3)), w = l / k; if (l >= 8 && y1 > from + 1) b.until(120, () => b.whole(() => { for (let j = 1; j < k; j++) { const x = X - j * w; b.wall(x + 0.06, -0.1, x - 0.06, -0.1, Math.max(y0, from), y1, bar); } }));
+      });
+    });
+    if (plant > 0) { const y = y0 + plant * st; b.extrude(inset(p, -0.16), y + 0.2, y + st - 0.3, LOUVRE, { top: null, aoBase: 0.8 }); }
   }
   /** Brick walls with windows in them. The first storeys over the shops (`openings`) have real openings, higher up the windows lie on the wall. Walls that face no street are mostly blank, as they are between neighbours. */
   private brickBody(p: P2[], y: number, n: number, fh: number, m: Mat, far: Mat, stone: Mat, fronts: Set<number>, q: Rng): void {
@@ -192,6 +208,11 @@ export class Kit {
       b.flat(q, (_x, z) => H(z), Look.roof); this.beacon(c[0], H(z1) + 1, z1 - 1);
     }
   }
+  /** Screen of louvres round the roof of a glass or metal tower, set back a little, with posts and a coping: a tower should not simply stop. */
+  private crest(p: P2[], y: number, h: number, trim: Mat): void {
+    const b = this.b, f = shrink(p, 0.8); b.extrude(f, y - 0.1, y + h - 0.25, LOUVRE, { top: null, aoBase: 0.75 }); b.extrude(inset(f, -0.14), y + h - 0.25, y + h, trim, { top: Look.roof });
+    b.until(220, () => f.forEach((a, i) => { const c = f[(i + 1) % f.length], l = edgeLen(f, i); if (l < 5) return; const n = Math.max(1, Math.round(l / 3)); this.face(a, c, 0, (X) => b.whole(() => { for (let k = 0; k <= n; k++) { const x = X - (k * l) / n; b.wall(x + 0.09, -0.12, x - 0.09, -0.12, y, y + h - 0.2, trim); } })); }));
+  }
   /** Red aircraft light: only a halo and a small bulb, no light on the ground. */
   beacon(x: number, y: number, z: number, col: number = Neon.red): void { this.b.box(x, y - 0.25, z, 0.35, 0.5, 0.35, Tube.red); this.b.lamp({ x, y, z, color: col, intensity: 0.02, radius: 1, halo: 4, mode: 'blink', phase: this.r.next() }); }
 
@@ -229,7 +250,7 @@ export class Kit {
         if (closed) { b.sign(l - 0.3, z, q + 0.3, z, 0.16, 3.1, withMat(Look.shutter, { col2: SPRAY[i % SPRAY.length] }), [0, 0, Math.max(1, Math.round((w - 0.6) / 3)), 1]); b.wall(l, z, q, z, 3.1, h, withMat(tone, { col: darken(tone.col, 0.3) })); b.det(() => { if (r.chance(0.6)) b.sign(mid + 0.6, z - 0.03, mid - 0.6, z - 0.03, 1, 2.55, Screen.poster, this.pick(Pics.posters)); }); this.pick(WARM); b.lamp({ x: mid, y: 3, z: -1.5, color: Led.warm, intensity: 0.5, radius: 7 }); continue; }
         b.sign(l, z, q, z, 0.16, h - 0.1, Shops.mat(s, tone.col, col2)); b.pane(l - 0.33, q + 0.33, 2.95, s, col2); b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(col2, Led.warm, 0.85), intensity: 0.55, radius: 7.5 });
         // half of them hide the painted name behind a lit sign, so no two streets read the same
-        const k = r.next(); if (k < 0.5) { const wide = r.chance(0.5), pic = this.pick(wide ? Pics.wide : Pics.half), sh = 1.0, sw = sh * (wide ? 4 : 2); b.box(mid, 2.98, -0.02, w - 0.7, 1.14, 0.3, Look.frame, { bottom: true, skipBack: true }); b.sign(mid + sw / 2, -0.19, mid - sw / 2, -0.19, 3.05, 3.05 + sh, Screen.sign, pic); }
+        const k = r.next(); if (k < 0.5) { const wide = r.chance(0.5), pic = this.pick(wide ? Pics.wide : Pics.half), sh = 1.0, sw = sh * (wide ? 4 : 2); const e = (w - 0.7 - sw) / 2; b.box(mid + sw / 2 + e / 2, 2.98, -0.02, e, 1.14, 0.3, Look.frame, { bottom: true, skipBack: true }); b.box(mid - sw / 2 - e / 2, 2.98, -0.02, e, 1.14, 0.3, Look.frame, { bottom: true, skipBack: true }); this.lightbox(mid + sw / 2, mid - sw / 2, 3.05, 3.05 + sh, -0.17, 0.13, 0.07, Look.frame); b.sign(mid + sw / 2, -0.17, mid - sw / 2, -0.17, 3.05, 3.05 + sh, Screen.sign, pic); }
         b.det(() => { if (r.chance(0.42)) this.awning(l - 0.4, q + 0.4, 2.98, 1.35, col2); else r.chance(0.4); });
         if (o.signs !== false && r.chance(0.36)) this.blade(l, 4.9, -0.2, r.range(2.8, 4.2), hue);
       }
@@ -257,8 +278,7 @@ export class Kit {
   /** Sign that sticks out from the wall on two thin arms, readable from both ways along the street. Local frame, front = -Z. */
   blade(x: number, y: number, z: number, h: number, hue: TubeId): void {
     const b = this.b, s = this.pick(Pics.blades), w = h * 0.5, zc = z - w / 2 - 0.35; void hue;
-    b.box(x, y, zc, 0.16, h, w, Look.frame, { bottom: true });
-    b.sign(x + 0.09, zc + w / 2, x + 0.09, zc - w / 2, y + 0.05, y + h - 0.05, withMat(Screen.sign, { glow: 0.6 }), s); b.sign(x - 0.09, zc - w / 2, x - 0.09, zc + w / 2, y + 0.05, y + h - 0.05, withMat(Screen.sign, { glow: 0.6 }), s);
+    b.at(x, y, zc, -Math.PI / 2, () => { this.lightbox(w / 2, -w / 2, 0, h, -0.08, 0.08, 0.05, Look.frame, { back: true }); for (const t of [0, Math.PI]) b.at(0, 0, 0, t, () => b.sign(w / 2, -0.08, -w / 2, -0.08, 0, h, withMat(Screen.sign, { glow: 0.6 }), s)); });
     b.det(() => { b.beam(x, y + h * 0.85, z, x, y + h * 0.85, zc + w / 2, 0.06, Look.metal); b.beam(x, y + h * 0.15, z, x, y + h * 0.15, zc + w / 2, 0.06, Look.metal); });
     b.lamp({ x, y: y + h / 2, z: zc, color: Led.warm, intensity: 0.4, radius: 9, halo: 0 });
   }
@@ -279,16 +299,28 @@ export class Kit {
   }
 
   // ---------------------------------------------------------------- signs
-  /** Big advert on legs. Faces `heading`. y is the bottom edge of the picture. The other side carries another advert (back: false = it stands against a wall). */
-  billboard(x: number, y: number, z: number, heading: number, w: number, h: number, pic: AtlasRect, o: { legs?: number; back?: boolean; lampY?: number; power?: number } = {}): void {
+  /**
+   * Flat box whose front IS the picture (or the drawing `f` makes): a frame of `e` metres round it, four edges, and nothing behind it. A picture that
+   * lies on top of a box flickers from 150 m on, because the depth picture cannot tell two surfaces apart that are only centimetres from each other.
+   * x0 > x1 (viewer's left and right), front = -Z at z0, back at z1.
+   */
+  protected lightbox(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, e: number, m: Mat, o: { back?: boolean } = {}): void {
+    const b = this.b, L = x0 + e, R = x1 - e, B = y0 - e, T = y1 + e; for (const s of o.back ? [1, -1] : [1]) { const z = s > 0 ? z0 : z1, w = (a: number, c: number, p: number, q: number): void => (s > 0 ? b.wall(a, z, c, z, p, q, m) : b.wall(c, z, a, z, p, q, m)); b.whole(() => { w(L, R, B, y0); w(L, R, y1, T); w(L, x0, y0, y1); w(x1, R, y0, y1); }); }
+    b.whole(() => { b.wall(L, z1, L, z0, B, T, m); b.wall(R, z0, R, z1, B, T, m); b.quad({ x: L, y: T, z: z0 }, { x: R, y: T, z: z0 }, { x: R, y: T, z: z1 }, { x: L, y: T, z: z1 }, m); b.quad({ x: R, y: B, z: z0 }, { x: L, y: B, z: z0 }, { x: L, y: B, z: z1 }, { x: R, y: B, z: z1 }, m, 0, 0, 1, 1, 0.6, 0.6); });
+  }
+  /** Big advert on legs. Faces `heading`. y is the bottom edge of the picture. The other side carries another advert (back: false = it stands against a wall). `pic` is a wish: whoever has the same one within 400 m gets another (adverts.ts). */
+  billboard(x: number, y: number, z: number, heading: number, w: number, h: number, pic: AtlasRect, o: { legs?: number; back?: boolean; lampY?: number; power?: number; /** Ribbed sheet on the other side instead of an advert: boards on roofs. */ bare?: boolean } = {}): void {
     const b = this.b; b.at(x, y, z, heading, () => {
-      b.box(0, -0.12, 0.25, w + 0.24, h + 0.24, 0.4, Look.frame, { bottom: true }); b.sign(w / 2, 0.03, -w / 2, 0.03, 0, h, withMat(Screen.board, { glow: o.power ?? 0.34 }), pic);
-      if (o.back !== false) { const all = Pics.billboards, i = all.indexOf(pic); b.sign(-w / 2, 0.47, w / 2, 0.47, 0, h, withMat(Screen.board, { glow: (o.power ?? 0.34) * 0.8 }), all[(i + 3) % all.length]); }
+      const at = b.world(0, 0, 0), power = o.power ?? 0.34, two = o.back !== false; this.lightbox(w / 2, -w / 2, 0, h, 0.05, 0.45, 0.12, Look.frame, { back: two }); showAdvert(b, advertFor(b, at.x, at.z, pic), w, h, 0.05, power);
+      if (o.bare) b.sign(-w / 2, 0.45, w / 2, 0.45, 0, h, Look.boardBack, [0, 0, w / 2, h / 2]);
+      else if (two) { const all = Pics.billboards, i = all.indexOf(pic); b.at(0, 0, 0.5, Math.PI, () => showAdvert(b, advertFor(b, at.x, at.z, all[(i + 3) % all.length]), w, h, 0.05, power * 0.8)); }
       this.r.next(); // the frame used to be a light tube of one of two colours
       if (o.legs) { b.det(() => { b.box(0, -0.42, -0.35, w, 0.06, 0.8, Look.metal, { bottom: true }); }); for (const k of [-0.3, 0.3]) { b.beam(k * w, -o.legs, 0.5, k * w, 0, 0.3, 0.26, Look.metal); if (k > 0) b.beam(k * w, -o.legs, 2.6, k * w, h * 0.6, 0.45, 0.16, Look.metal); } }
       b.lamp({ x: 0, y: h * 0.4, z: -4, color: Led.neutral, intensity: 0.45, radius: Math.max(12, w * 1.2) });
     });
   }
+  /** An advert on cloth, without a box: for scaffolding and bare walls. Faces `heading`, y = its foot. */
+  poster(x: number, y: number, z: number, heading: number, w: number, h: number, pic: AtlasRect, power = 0.3): void { this.b.at(x, y, z, heading, () => { const at = this.b.world(0, 0, 0); showAdvert(this.b, advertFor(this.b, at.x, at.z, pic), w, h, 0, power); }); }
   /** Name in lit letters. Each is h high. Faces `heading`. Returns the width. `thick` is no longer needed: the letters bring their own weight. */
   letters(text: string, x: number, y: number, z: number, heading: number, h: number, tube: Mat, o: { thick?: number; frame?: boolean; flicker?: boolean; align?: 'c' | 'v'; /** No dark plate behind: the caller builds the back. */ bare?: boolean } = {}): number {
     const b = this.b, W = typeW(text, h), v = o.align === 'v';
@@ -347,7 +379,9 @@ export class Kit {
       if (k === 'brick') this.brick(f, Math.min(h, 30), fronts, { signs: o.signs });
       else this.tower(f, { skin: k, h, fronts, ground: h > 45 && w > 18 && r.chance(0.5) ? 'lobby' : 'shops', podium: h > 40 ? r.int(2, 4) : 0, setbacks: h > 60 ? r.int(0, 2) : 0, edges: r.chance(k === 'glass' ? 0.7 : 0.25), crown: h > 50 ? this.pick(['flat', 'steps', 'lantern', 'slant'] as const) : 'flat', bands: k === 'ribbon' && r.chance(0.3) ? 6 : 0, signs: o.signs });
       // something big on the roof or the wall
-      if (h < 34 && r.chance(0.4)) { const hd = headingOf(nx, nz); this.billboard(mx - nx * 2.4, h + 4.2, mz - nz * 2.4, hd, Math.min(12, w * 0.7), Math.min(6, w * 0.35), this.pick(Pics.billboards), { legs: 3.4 }); }
+      if (h < 34 && r.chance(0.4)) { // not on every second roof any more: within 90 m of another board the place stays empty (and the dice are thrown all the same)
+        const hd = headingOf(nx, nz), pic = this.pick(Pics.billboards), X = mx - nx * 2.4, Z = mz - nz * 2.4, at = this.b.world(X, 0, Z); if (advertsOf(this.b).some((q) => Math.hypot(q.x - at.x, q.z - at.z) < 90)) r.next(); else this.billboard(X, h + 4.2, Z, hd, Math.min(12, w * 0.7), Math.min(6, w * 0.35), pic, { legs: 3.4, bare: true });
+      }
     }
   }
 }
@@ -367,6 +401,8 @@ export const canvas = (col: number): Mat => mat(col, { kind: 14, gloss: 0.06, la
 /** Colours of spray cans that fade. */
 const SPRAY = [0x3b4a56, 0x6a3a34, 0x46503c, 0x5a5650, 0x2f3338], PAPER = mat(0xd8402a, { kind: 7, glow: 0.28 }), BULB = mat(Led.warm, { kind: 7, glow: 0.62 });
 const RAIL = [0, 0.001953, 1, 0.123047] as const, LEDLINE = mat(Led.neutral, { kind: 7, glow: 0.35 }), TANK = mat(0x7a6048, { us: 2, vs: 2, layer: 16, col2: 0x5a4636, gloss: 0.08 }), TANKTOP = mat(0x5c5e5e, { gloss: 0.25 });
+/** Dark ribbed sheet in front of machines. */
+export const LOUVRE = mat(0x34383a, { us: 1.6, vs: 1.6, layer: 11, col2: 0x1f2223, gloss: 0.3 });
 const RAILTOP = mat(0x8e9294, { gloss: 0.5 }), seedOf = (p: V3): number => Math.abs(Math.round(p.x * 13) + Math.round(p.z * 7));
 const x0 = (X: number, w: number, t: number): number => X - (t + 0.5) * w;
 const edgeLen = (p: P2[], i: number) => Math.hypot(p[(i + 1) % p.length][0] - p[i][0], p[(i + 1) % p.length][1] - p[i][1]);

@@ -1,6 +1,6 @@
 /**
- * Pick-ups: neon capsules that hang over the lanes. All of them are one draw call: every instance holds all three shells (pill, gem, star)
- * and the shader folds away the two it does not need. The picture inside is what you get.
+ * Pick-ups: coins of dark glass that stand over the lanes, with a thin lit rim. All of them are one draw call.
+ * The picture inside is what you get, the colour of the rim and the dots under the picture (one to three) say how rare it is.
  */
 import * as THREE from 'three';
 import type { Game } from '../core/contracts';
@@ -41,39 +41,41 @@ export function layout(world: Game['world'], limit = 170): V3[] {
 }
 
 const VERT = /* glsl */`
-  attribute vec3 aInfo; /* part: 0 ring 1 beam 2 shell 3 picture; shape 0..2; spare */ attribute vec4 iPos; /* place, size */ attribute vec4 iInfo; /* rarity, picture cell, phase, pop */
-  uniform float uTime; uniform vec3 uTint[3]; varying vec2 vQ; varying vec3 vC, vN, vW; flat varying float vPart; varying float vPop; flat varying float vCell;
+  attribute vec3 aInfo; /* part: 0 ring on the road, 1 stalk, 2 back of the coin, 3 its front, 4 the picture */ attribute vec4 iPos; /* place, size */ attribute vec4 iInfo; /* rarity, picture cell, phase, pop */
+  uniform float uTime; uniform vec3 uTint[3]; varying vec2 vQ; varying vec3 vC, vW; varying float vLean; flat varying float vPart; varying float vPop; flat varying float vCell, vRare;
   void main(){
-    int part=int(aInfo.x+.5); vPart=aInfo.x; vCell=iInfo.y; vPop=iInfo.w; int r=int(iInfo.x+.5); vC=uTint[r]; vec3 c=iPos.xyz; float t=uTime+iInfo.z*7.; float d=distance(c,cameraPosition), s=iPos.w*(1.+d*.0065)*smoothstep(3.,13.,d) /* never a wall of glass in front of the lens */; vec3 p=position; vN=normal; vQ=uv*2.-1.; bool hide=iPos.w<.01||(part==2&&abs(aInfo.y-iInfo.x)>.5);
-    float bob=1.55+.16*sin(t*2.2); vec3 w;
-    if(part==0) w=c+vec3(p.x,0.,p.z)*s*1.25+vec3(0.,.06,0.);
-    else if(part==1){ vec3 v=cameraPosition-c; vec3 sd=normalize(vec3(v.z,0.,-v.x)); w=c+sd*p.x*(.5+d*.004)*s+vec3(0.,p.y*1.5*min(1.15,s),0.); }
-    else if(part==2){ float a=t*1.7, k=cos(a), n=sin(a); mat3 R=mat3(k,0.,-n,0.,1.,0.,n,0.,k); w=c+R*p*s+vec3(0.,bob*min(1.15,s),0.); vN=R*normal; }
-    else { vec3 v=normalize(cameraPosition-c-vec3(0.,bob,0.)); vec3 sd=normalize(vec3(v.z,0.,-v.x)), up=cross(v,sd); w=c+vec3(0.,bob*min(1.15,s),0.)+(sd*p.x+up*p.y)*s*(1.+.05*sin(t*4.))+v*.55*s; }
+    int part=int(aInfo.x+.5); vPart=aInfo.x; vCell=iInfo.y; vPop=iInfo.w; vRare=iInfo.x; vC=uTint[int(iInfo.x+.5)]; vec3 c=iPos.xyz; float t=uTime+iInfo.z*7.; float d=distance(c,cameraPosition), s=iPos.w*(1.+d*.0065)*smoothstep(3.,13.,d) /* never a wall of glass in front of the lens */; vec3 p=position; vQ=uv*2.-1.; bool hide=iPos.w<.01;
+    float bob=1.35+.10*sin(t*1.8); vec3 w; vLean=.42*sin(t*1.1);
+    if(part==0) w=c+vec3(p.x,0.,p.z)*s*1.05+vec3(0.,.06,0.);
+    else if(part==1){ vec3 v=cameraPosition-c; vec3 sd=normalize(vec3(v.z,0.,-v.x)); w=c+sd*p.x*(.22+d*.0035)*s+vec3(0.,p.y*.5*min(1.15,s),0.); }
+    else { vec3 v=normalize(cameraPosition-c-vec3(0.,bob,0.)), sd=normalize(vec3(v.z,0.,-v.x)), up=cross(v,sd); float a=vLean; vec3 x=sd*cos(a)+v*sin(a), n=v*cos(a)-sd*sin(a); /* it turns a little to and fro: a thing, not a sign */
+      w=c+vec3(0.,bob*min(1.15,s),0.)+(x*p.x+up*p.y)*s*(part==4?.62:.86)+n*s*(part==2?-.15:part==4?.03:0.); }
     vW=w; gl_Position=hide?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(w,1.);
   }`;
 const FRAG = /* glsl */`
-  precision highp float; uniform sampler2D uIcons; uniform float uTime, uFogDen; varying vec2 vQ; varying vec3 vC, vN, vW; flat varying float vPart; varying float vPop; flat varying float vCell;
+  precision highp float; uniform sampler2D uIcons; uniform float uTime, uFogDen; varying vec2 vQ; varying vec3 vC, vW; varying float vLean; flat varying float vPart; varying float vPop; flat varying float vCell, vRare;
   void main(){
-    float air=exp(-pow(distance(vW,cameraPosition)*uFogDen,1.25)); vec3 c=vec3(0.); float a=0.; int part=int(vPart+.5);
-    if(part==0){ float r=length(vQ), an=atan(vQ.y,vQ.x); c=vC*(smoothstep(.07,.0,abs(r-.78))*step(.3,fract(an*.9549+uTime*.5))*.95+pow(max(0.,1.-r),1.5)*.28); }
-    else if(part==1){ float y=vQ.y*.5+.5; c=vC*(exp(-abs(vQ.x)*7.)*.7+exp(-abs(vQ.x)*2.6)*.06)*(1.-y*.6)*.8*smoothstep(1.,.86,abs(vQ.x)); }                                  /* only a stalk of light: tall columns are checkpoints */
-    else if(part==2){ vec3 V=normalize(cameraPosition-vW); float nv=abs(dot(normalize(vN),V)), rim=pow(1.-nv,2.); float scan=smoothstep(.86,1.,sin(vW.y*7.-uTime*5.)); c=vC*(rim*1.2+.045+scan*.10)+vec3(1.)*pow(rim,4.)*.5; a=.74; c+=vC*vPop*1.5;                  /* dark glass, so the picture inside stands out */ }
-    else { vec2 uv=(vec2(mod(vCell,${CELLS}.),floor(vCell/${CELLS}.))+vec2(vQ.x*.5+.5,.5-vQ.y*.5))/vec2(${CELLS}.,3.); vec4 t=texture2D(uIcons,uv); float on=max(t.r,t.g); c=(vec3(1.)*t.r+mix(vC,vec3(1.),.12)*t.g*1.3)*1.1; a=on; if(on<.02) discard; }
+    float air=exp(-pow(distance(vW,cameraPosition)*uFogDen,1.25)), r=length(vQ), px=max(fwidth(r),.002); vec3 c=vec3(0.); float a=0.; int part=int(vPart+.5);
+    if(part==0){ c=vC*(smoothstep(.030+px,.0,abs(r-.80))*.55+pow(max(0.,1.-r),2.)*.07); }
+    else if(part==1){ float y=vQ.y*.5+.5; c=vC*exp(-abs(vQ.x)*5.)*(1.-y)*.45*smoothstep(1.,.86,abs(vQ.x)); }
+    else if(part==2){ a=smoothstep(.97,.97-px,r); c=mix(vec3(.10,.11,.12),vC*.35,.5)*a; }                                       /* the edge of the coin, seen past its front */
+    else if(part==3){ a=smoothstep(.97,.97-px,r); float rim=smoothstep(.022+px,.014,abs(r-.90)), low=vQ.y*.5+.5; vec3 g=mix(vec3(.010,.011,.013),vec3(.040,.046,.055),low*low);    /* dark glass, a little sky in its upper half */
+      float sh=smoothstep(.16,.0,abs(vQ.x*.8+vQ.y*.5-vLean*3.2))*.05; g+=sh*(1.-r*.6); g+=vec3(.20,.21,.22)*smoothstep(.020+px,.0,abs(r-.955))*(.35+.65*low);
+      float dots=0.; for(float i=0.;i<=vRare+.5;i+=1.) dots=max(dots,smoothstep(.045+px,.045-px,length(vQ-vec2((i-vRare*.5)*.16,-.70)))); 
+      c=(g+vC*(rim*1.25+exp(-abs(r-.90)*16.)*.10+dots*1.1+vPop*.8))*a; a*=.90; }
+    else { vec2 uv=(vec2(mod(vCell,${CELLS}.),floor(vCell/${CELLS}.))+vec2(vQ.x*.5+.5,.5-vQ.y*.5))/vec2(${CELLS}.,3.); vec4 t=texture2D(uIcons,uv); float on=max(t.r,t.g); c=(vec3(.92)*t.r+mix(vC,vec3(1.),.10)*t.g*1.15); a=on; if(on<.02) discard; }
     gl_FragColor=vec4(c*air,a*air);
   }`;
 
-function starGeo(): THREE.BufferGeometry { const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.56 : 1.12; if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r); else s.moveTo(Math.cos(a) * r, Math.sin(a) * r); } s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: 0.42, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.1, bevelSegments: 1 }); g.translate(0, 0, -0.21); return g; }
-function gemGeo(): THREE.BufferGeometry { const g = new THREE.CylinderGeometry(0.82, 0.82, 0.62, 6, 1, true).toNonIndexed(), a = new THREE.ConeGeometry(0.82, 0.72, 6, 1, true).toNonIndexed(); a.translate(0, 0.67, 0); const b = a.clone(); b.rotateX(Math.PI); return merge([g, a, b], true); }
 /** Glue plain geometries together, non-indexed. */
 function merge(l: THREE.BufferGeometry[], flat = false): THREE.BufferGeometry {
   const p: number[] = [], n: number[] = [], u: number[] = []; for (const g0 of l) { const g = g0.index ? g0.toNonIndexed() : g0; p.push(...(g.attributes.position.array as Float32Array)); n.push(...(g.attributes.normal.array as Float32Array)); u.push(...((g.attributes.uv?.array as Float32Array) ?? new Float32Array(g.attributes.position.count * 2))); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(u), 2)); if (flat) g.computeVertexNormals(); return g;
 }
-/** Every part of every shell, back to front, in one geometry. */
+/** Every part, back to front, in one geometry. */
 function allShapes(): THREE.InstancedBufferGeometry {
-  const ring = new THREE.PlaneGeometry(2, 2); ring.rotateX(-Math.PI / 2); const beam = new THREE.PlaneGeometry(1, 1); beam.translate(0, 0.5, 0); const pic = new THREE.PlaneGeometry(1.5, 1.5), pill = new THREE.CapsuleGeometry(0.66, 0.75, 4, 12); pill.rotateZ(Math.PI / 2);
-  const parts: [THREE.BufferGeometry, number, number][] = [[ring, 0, 0], [beam, 1, 0], [pill, 2, 0], [gemGeo(), 2, 1], [starGeo(), 2, 2], [pic, 3, 0]], m = merge(parts.map((p) => p[0])), info: number[] = []; for (const [g, a, b] of parts) { const n = g.index ? g.index.count : g.attributes.position.count; for (let i = 0; i < n; i++) info.push(a, b, 0); }
+  const ring = new THREE.PlaneGeometry(2, 2); ring.rotateX(-Math.PI / 2); const beam = new THREE.PlaneGeometry(1, 1); beam.translate(0, 0.5, 0); const face = new THREE.PlaneGeometry(2, 2);
+  const parts: THREE.BufferGeometry[] = [ring, beam, face, face, face], m = merge(parts), info: number[] = []; parts.forEach((g, i) => { for (let k = g.index!.count; k > 0; k--) info.push(i, 0, 0); });
   const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, m.attributes[k]); g.setAttribute('aInfo', new THREE.BufferAttribute(new Float32Array(info), 3)); return g;
 }
 /** The interface's own power-up drawings, so the road and the HUD show the same thing. R = white part, G = coloured part. */

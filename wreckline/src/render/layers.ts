@@ -161,7 +161,7 @@ export const LAYERS = {
     palm_frond_b: { u0: 0.001953, v0: 0.501953, u1: 0.498047, v1: 0.748047, aspect: 2.0, metres: [4, 2] },
     tree: { u0: 0.501953, v0: 0.501953, u1: 0.998047, v1: 0.998047, aspect: 1.0, metres: [5, 5] },
     bush: { u0: 0.001953, v0: 0.251953, u1: 0.498047, v1: 0.498047, aspect: 2.0, metres: [2.6, 1.3] },
-    cypress: { u0: 0.501953, v0: 0.001953, u1: 0.748047, v1: 0.498047, aspect: 0.5, metres: [2.4, 4.8] },
+    pine: { u0: 0.501953, v0: 0.001953, u1: 0.748047, v1: 0.498047, aspect: 0.5, metres: [5.9, 11.8] },
     agave: { u0: 0.751953, v0: 0.251953, u1: 0.998047, v1: 0.498047, aspect: 1.0, metres: [1.6, 1.6] },
     grass_tuft: { u0: 0.001953, v0: 0.001953, u1: 0.248047, v1: 0.248047, aspect: 1.0, metres: [1, 1] },
     ivy: { u0: 0.251953, v0: 0.001953, u1: 0.498047, v1: 0.248047, aspect: 1.0, metres: [2, 2] },
@@ -208,10 +208,11 @@ export const LAYERS = {
   /** Kind.CUTOUT. Real leaves and twigs, see rects. */
   leafAtlas: { index: 39, use: 'picture', tile: [1, 1], col: 0xffffff, col2: 0xffffff, rects: {
     branch_broad: { u0: 0.001953, v0: 0.501953, u1: 0.498047, v1: 0.998047, aspect: 1.0, metres: [1.4, 1.4] },
-    branch_maple: { u0: 0.501953, v0: 0.501953, u1: 0.998047, v1: 0.998047, aspect: 1.0, metres: [1.4, 1.4] },
+    pine_bough: { u0: 0.501953, v0: 0.251953, u1: 0.998047, v1: 0.498047, aspect: 2.0, metres: [2.4, 1.2] },
+    pine_bough_b: { u0: 0.501953, v0: 0.751953, u1: 0.998047, v1: 0.998047, aspect: 2.0, metres: [2.4, 1.2] },
+    pine_bough_c: { u0: 0.501953, v0: 0.501953, u1: 0.998047, v1: 0.748047, aspect: 2.0, metres: [2.4, 1.2] },
     branch_flower: { u0: 0.001953, v0: 0.251953, u1: 0.248047, v1: 0.498047, aspect: 1.0, metres: [1, 1] },
     branch_oak: { u0: 0.251953, v0: 0.251953, u1: 0.498047, v1: 0.498047, aspect: 1.0, metres: [1, 1] },
-    needles: { u0: 0.501953, v0: 0.251953, u1: 0.998047, v1: 0.498047, aspect: 2.0, metres: [1, 0.5] },
     fern: { u0: 0.001953, v0: 0.001953, u1: 0.248047, v1: 0.248047, aspect: 1.0, metres: [1, 1] },
     leaf_ivy: { u0: 0.251953, v0: 0.001953, u1: 0.498047, v1: 0.248047, aspect: 1.0, metres: [0.25, 0.25] },
     blades: { u0: 0.501953, v0: 0.001953, u1: 0.748047, v1: 0.248047, aspect: 1.0, metres: [1, 1] },

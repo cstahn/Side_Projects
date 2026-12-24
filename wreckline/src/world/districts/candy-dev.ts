@@ -41,7 +41,7 @@ function fakeProps(): any {
 async function boot(): Promise<void> {
   const mods = import.meta.glob('../../render/textures.ts'); U.uTex.value = await ((await Object.values(mods)[0]()) as any).loadTextureArray(gfx.renderer);
   for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]);
-  for (const f of ['props', 'map_candy', 'map_more']) try { const q = await fetch(`./assets/${f}.bin`); if (q.ok) assets.addPack(await q.arrayBuffer()); } catch (e) { console.warn(f, (e as Error).message); }
+  for (const f of ['props', 'map_candy', 'map_candytown', 'map_more']) try { const q = await fetch(`./assets/${f}.bin`); if (q.ok) assets.addPack(await q.arrayBuffer()); } catch (e) { console.warn(f, (e as Error).message); }
   const props = Q.get('props') === '0' ? undefined : fakeProps(); world = new World({ gfx, props, assets } as unknown as Partial<Game>); props?.build(); w.world = world; setView(location.hash.slice(1) || 'boulevard'); frame(); frame(); w.__ready = true; info.textContent = navigator.webdriver ? '' : JSON.stringify(world.stats);
   if (!navigator.webdriver) loop();
 }

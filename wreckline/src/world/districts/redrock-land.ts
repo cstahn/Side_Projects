@@ -10,6 +10,7 @@ import { gorgeLand } from './secrets';
 import type { V3 } from '../../core/types';
 import { mat, type Mat, type P2, type WorldBuilder } from '../builder';
 import type { Terrain } from '../terrain';
+import { CANYON } from './redrock-walls';
 import { BOWL, HAUL, MINE, MINE_IN, roadLine, TRACKS } from './redrock-roads';
 
 export type WallPt = readonly [x: number, z: number, rim: number, depth: number];
@@ -44,7 +45,7 @@ export interface Col { x: number; z: number; rim: number; depth: number; nx: num
 export function columns(w: Wall): Col[] {
   const out: Col[] = []; let s = 0; const P = w.pts, step = w.step ?? 6.5;
   for (let i = 0; i + 1 < P.length; i++) { const a = P[i], b = P[i + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(l / step)); for (let k = 0; k < n + (i === P.length - 2 ? 1 : 0); k++) { const t = k / n, g = (q: 0 | 1 | 2 | 3) => { const p0 = P[Math.max(0, i - 1)][q], p3 = P[Math.min(P.length - 1, i + 2)][q], t2 = t * t, t3 = t2 * t; return q > 1 ? mix(a[q], b[q], t) : 0.5 * (2 * a[q] + (b[q] - p0) * t + (2 * p0 - 5 * a[q] + 4 * b[q] - p3) * t2 + (3 * a[q] - p0 - 3 * b[q] + p3) * t3); }; out.push({ x: g(0), z: g(1), rim: g(2), depth: g(3), nx: 0, nz: 0, s: s + l * t }); } s += l; }
-  out.forEach((c, i) => { const a = out[Math.max(0, i - 2)], b = out[Math.min(out.length - 1, i + 2)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; c.nx = (b.z - a.z) / l; c.nz = -(b.x - a.x) / l; }); return out;
+  out.forEach((c, i) => { const q = Math.max(2, Math.round(13 / step)), a = out[Math.max(0, i - q)], b = out[Math.min(out.length - 1, i + q)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; c.nx = (b.z - a.z) / l; c.nz = -(b.x - a.x) / l; }); return out;
 }
 const topLine = (w: Wall): V3[] => columns(w).map((c) => ({ x: c.x + c.nx * c.depth, y: c.rim, z: c.z + c.nz * c.depth }));
 
@@ -122,34 +123,56 @@ export function at(l: readonly V3[], s: number): V3 & { dx: number; dz: number; 
 // ------------------------------------------------------------------ cliffs
 const rock = (c: number, c2: number): Mat => mat(c, { layer: 13, m: 8, col2: c2, gloss: 0.05 });
 /** Beds of the canyon by absolute height, so the stripes run level round the whole valley: rust, ochre, buff, thin and dark shale between them. [thickness in metres, colour, pale veins] */
-const STRATA: readonly (readonly [number, number, number])[] = [[4.4, 0xa0613f, 0xc99a70], [2.2, 0x87513a, 0xb07c58], [5.2, 0xb57f55, 0xd6b083], [1.5, 0xcfb488, 0xe2cda6], [5.8, 0xa86a45, 0xcf9f74], [2.4, 0x8f5a40, 0xb88660], [4.6, 0xbd9062, 0xdcbd92], [1.4, 0x93604a, 0xb98a68]];
+export const STRATA: readonly (readonly [number, number, number])[] = [[4.4, 0xa0613f, 0xc99a70], [2.2, 0x87513a, 0xb07c58], [5.2, 0xb57f55, 0xd6b083], [1.5, 0xcfb488, 0xe2cda6], [5.8, 0xa86a45, 0xcf9f74], [2.4, 0x8f5a40, 0xb88660], [4.6, 0xbd9062, 0xdcbd92], [1.4, 0x93604a, 0xb98a68]];
 const ROUND = STRATA.reduce((q, l) => q + l[0], 0), stratum = (y: number): number => { let q = (((y + 3.1) % ROUND) + ROUND) % ROUND, i = 0; while (q >= STRATA[i][0]) { q -= STRATA[i][0]; i++; } return i; };
 export const BEDS: Mat[] = STRATA.map(([, c, d]) => rock(c, d));
 export const bed = (y: number): Mat => BEDS[stratum(y)];
 const mixed = (a: number, c: number, t: number, k = 1): number => { let o = 0; for (const q of [16, 8, 0]) { const x = (a >> q) & 255, y = (c >> q) & 255; o |= Math.max(0, Math.min(255, Math.round((x + (y - x) * t) * k))) << q; } return o; };
 /** The dust that lies on everything flat, the colour of the land around. */
 const DUSTY = 0xb48a62;
-/** Foot, faces and ledges as fractions of depth and height. */
-const TALL: [number, number][] = [[0, 0], [0.05, 0.13], [0.09, 0.3], [0.3, 0.34], [0.34, 0.5], [0.38, 0.64], [0.62, 0.68], [0.67, 0.84], [0.72, 0.985], [1, 1]], SHORT: [number, number][] = [[0, 0], [0.12, 0.3], [0.2, 0.62], [0.55, 0.68], [0.68, 0.985], [1, 1]], FACE: [number, number][] = [[0, 0], [0.35, 0.5], [0.6, 0.97], [1, 1]];
+/** Rows of a wall from foot to rim as shares of depth and height. Plain steps: for the quarry faces, and wherever something is built into the cliff (PLAIN). */
+const TALL: [number, number][] = [[0, 0], [0.05, 0.13], [0.09, 0.3], [0.3, 0.34], [0.34, 0.5], [0.38, 0.64], [0.62, 0.68], [0.67, 0.84], [0.72, 0.985], [1, 1]], FACE: [number, number][] = [[0, 0], [0.35, 0.5], [0.6, 0.97], [1, 1]];
+/** Railway portals, mine gate and the slopes under the gaps of the cliff road: middle x and z, reach in metres. The rock stays there as it was built round them. */
+const PLAIN: readonly (readonly [number, number, number])[] = [[-120, -566, 17], [-120, -662, 17], [-307, -612, 20], [-350, -606, 27], [-6, -657, 27]];
+/** Side gullies: where water comes down after a storm. Wall, x of the middle, half width, how far it has eaten into the rock. A cone of rubble lies under each of them (cones()). */
+export const GULLIES: readonly { wall: string; x: number; hw: number; deep: number }[] = [{ wall: 'north', x: -556, hw: 10, deep: 8 }, { wall: 'north', x: -486, hw: 8, deep: 6 }, { wall: 'north', x: -246, hw: 11, deep: 9 }, { wall: 'north', x: 356, hw: 11, deep: 9 }, { wall: 'southw', x: -292, hw: 10, deep: 7 }, { wall: 'southw', x: -52, hw: 8, deep: 5 }, { wall: 'southe', x: 322, hw: 9, deep: 7 }, { wall: 'southe', x: 196, hw: 8, deep: 5 }];
+export interface Shape { C: Col[]; /** For every column the points from the foot to the rim and one behind it, on the land. */ rows: V3[][]; /** 1 = open rock, 0 = something is built in here. */ calm: number[]; cut: boolean }
+/**
+ * The big shape of a wall: what is solid, and what tools/blender/map_canyon.py carves the picture from. Three cliffs with rubble slopes between them. No two places are alike:
+ * every cliff and every slope has a noise of its own, so terraces grow out of the wall, run for a while and end, two cliffs join into one, buttresses stand out and gullies cut in.
+ * The two lowest rows (up to about 3 m above the ground, all a car can reach) do not take part in this.
+ */
+export function wallShape(b: WorldBuilder, w: Wall, step?: number): Shape {
+  const G = b.terrain ? (x: number, z: number): number => b.terrain!.groundY(x, z) : b.groundY; /* the bare land: slopes of rubble that lie against a wall come later */ const door = at(MINE, MINE_IN.from), C = columns(step ? { ...w, step } : w), cut = w.id.startsWith('bench'), prof = cut ? FACE : TALL, n = prof.length, rows: V3[][] = [], calm: number[] = [], dc = 6.5 / (step ?? w.step ?? 6.5), L = w.id.length, seed = L * 17 + w.id.charCodeAt(L - 1), gul = GULLIES.filter((g) => g.wall === w.id).map((g) => { let s = 0, d = 1e9; for (const c of C) if (Math.abs(c.x - g.x) < d) { d = Math.abs(c.x - g.x); s = c.s; } return { ...g, s }; });
+  C.forEach((c, i) => {
+    const e = Math.min(i, C.length - 1 - i) / dc, y0 = Math.min(G(c.x - c.nx * 1.5, c.z - c.nz * 1.5), G(c.x, c.z)) - 1.2, taper = cut ? Math.min(1, (e + 0.15) / 3) : 1, H = Math.max(1.6, c.rim - y0) * taper, end = Math.min(1, (e + 0.4) / 2.5), but = cut ? 0.5 : 1, D = c.depth, S = c.s; const row: V3[] = [], gate = w.id === 'north' && Math.abs((c.x - door.x) * -door.dz + (c.z - door.z) * door.dx) < 9.4 ? door.y + 8.3 : -99, N = (m: number, k: number): number => noise(S / m + k * 7.3, seed + k * 1.7);
+    // plain steps
+    const P = prof.map(([h, v], k): [number, number] => { const last = k === n - 1, j = last || k === 0 ? 0 : 1, wob = j * but * (noise(S * 0.085 + k * 0.4, k * 0.37 + L) * 2.4 + noise(S * 0.31, k * 1.3) * 0.9); return [Math.max(0, D * h + (cut ? wob * 0.35 : wob + 1.4 * j) * end), H * v + (last ? 0.25 : j * (cut ? 0.25 : 1.1) * noise(S * 0.13 + 9, k * 2.1) * Math.min(1, H / 14))]; });
+    if (!cut) { // cliffs and slopes that go their own ways
+      let plain = 0; for (const [x, z, r] of PLAIN) plain = Math.max(plain, 1 - sm(r, r + 16, Math.hypot(c.x - x, c.z - z))); const wild = (1 - plain) * sm(0, 4, e), lean = 0.10 * D, [d1, h1] = P[1];
+      const q = [0.62 + 1.5 * N(52, 1) + 0.4 * N(17, 2), 0.72 + 1.5 * N(66, 3) + 0.4 * N(19, 4), 0.62 + 1.1 * N(58, 5) + 0.3 * N(15, 6)].map((x) => Math.max(0.02, x)), sq = q[0] + q[1] + q[2], W = q.map((x) => (x / sq) * (D - d1 - lean)), up = W.map((x) => Math.min(0.17 * H, x * (0.34 + 0.16 * N(31, 7)))), f = [0.42 + 0.34 * N(47, 8), 0.36 + 0.34 * N(39, 9), 0.3 + 0.24 * N(43, 10)].map((x) => Math.max(0.07, x)), sf = f[0] + f[1] + f[2], F = f.map((x) => (x / sf) * (H - h1 - up[0] - up[1] - up[2]));
+      const out = 2.4 * N(38, 11) + 1.0 * N(14, 12), jag = (k: number): number => 0.8 * N(9, k) + 0.5 * N(23, k + 1), Q: [number, number][] = [P[0], P[1]]; let d = d1 + lean * 0.3, h = h1 + F[0]; const add = (o: number, y: number): void => { Q.push([o, y]); };
+      add(d - out * 0.6 + jag(13), h); d += W[0]; h += up[0]; add(d - out * 0.7 + jag(14), h); d += lean * 0.18; add(d - out + jag(15), h + F[1] * 0.5); d += lean * 0.17; h += F[1]; add(d - out + jag(16), h); d += W[1]; h += up[1]; add(d - out * 0.8 + jag(17), h); d += lean * 0.18; add(d - out * 0.7 + jag(18), h + F[2] * 0.5); d += lean * 0.17; h += F[2]; add(Math.min(D - 0.5, d - out * 0.4 + jag(19)), Math.min(H - 0.2, h)); Q.push(P[n - 1]);
+      for (const g of gul) { const t = Math.max(0, 1 - Math.abs(S - g.s) / g.hw); if (t > 0) Q.forEach((p, k) => { if (k < 2 || k === n - 1) return; const v = p[1] / H, o = t ** 1.15 * sm(0.12, 0.34, v) * (1 - sm(0.82, 1.02, v)); p[0] = Math.min(D - 0.6, p[0] + o * g.deep); p[1] -= o * 1.6 * (k < n - 2 ? 1 : 0.3); }); }
+      Q.forEach((p, k) => { if (k < 2) return; P[k] = [Math.max(0, mix(P[k][0], p[0], wild)), mix(P[k][1], p[1], wild)]; if (k > 2 && P[k][1] < P[k - 1][1]) P[k][1] = P[k - 1][1]; });
+    }
+    for (const [d, y] of P) row.push({ x: c.x + c.nx * d, y: Math.max(gate, y0 + y), z: c.z + c.nz * d });
+    // the cap: back over the jump of the land and into the ground behind it
+    const bx = c.x + c.nx * (D + (cut ? 5 : 8.5)), bz = c.z + c.nz * (D + (cut ? 5 : 8.5)); row.push({ x: bx, y: Math.min(c.rim + 0.5, G(bx, bz) - 0.12, taper < 1 ? y0 + H + 0.4 : 999), z: bz }); rows.push(row); calm.push(gate > -90 ? 0 : end * taper);
+  }); return { C, rows, calm, cut };
+}
 export function buildRock(b: WorldBuilder): void {
   for (const w of WALLS) {
-    const door = at(MINE, MINE_IN.from), C = columns(w), prof = w.id.startsWith('bench') ? FACE : C.some((c) => c.depth > 15) ? TALL : SHORT, rows: V3[][] = [], n = prof.length, cut = w.id.startsWith('bench'), calm: number[] = [];
-    C.forEach((c, i) => {
-      const y0 = Math.min(b.groundY(c.x - c.nx * 1.5, c.z - c.nz * 1.5), b.groundY(c.x, c.z)) - 1.2, taper = cut ? Math.min(1, (Math.min(i, C.length - 1 - i) + 0.15) / 3) : 1, H = Math.max(1.6, c.rim - y0) * taper, end = Math.min(1, (Math.min(i, C.length - 1 - i) + 0.4) / 2.5), but = cut ? 0.5 : 1; const row: V3[] = [], gate = w.id === 'north' && Math.abs((c.x - door.x) * -door.dz + (c.z - door.z) * door.dx) < 9.4 ? door.y + 8.3 : -99;
-      prof.forEach(([h, v], k) => {
-        const last = k === n - 1, j = last || k === 0 ? 0 : 1, wob = j * but * (noise(c.s * 0.085 + k * 0.4, k * 0.37 + w.id.length) * 2.4 + noise(c.s * 0.31, k * 1.3) * 0.9), d = Math.max(0, c.depth * h + (cut ? wob * 0.35 : wob + 1.4 * j) * end), vy = last ? 0.25 : j * (cut ? 0.25 : 1.1) * noise(c.s * 0.13 + 9, k * 2.1) * Math.min(1, H / 14); row.push({ x: c.x + c.nx * d, y: Math.max(gate, y0 + H * v + vy), z: c.z + c.nz * d });
-      });
-      // the cap: back over the jump of the land and into the ground behind it
-      const bx = c.x + c.nx * (c.depth + (cut ? 5 : 8.5)), bz = c.z + c.nz * (c.depth + (cut ? 5 : 8.5)); row.push({ x: bx, y: Math.min(c.rim + 0.5, b.groundY(bx, bz) - 0.12, taper < 1 ? y0 + H + 0.4 : 999), z: bz }); rows.push(row); calm.push(gate > -90 ? 0 : end * taper);
-    });
-    const vi: V3[] = [], idx: number[] = [], m = n + 1; for (const r of rows) vi.push(...r);
+    const { C, rows, calm, cut } = wallShape(b, w), vi: V3[] = [], idx: number[] = [], m = rows[0].length; for (const r of rows) vi.push(...r);
     for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k + 1 < m; k++) { const p = i * m + k; idx.push(p, p + m, p + m + 1, p, p + m + 1, p + 1); }
-    face(b, w, C, rows, calm, cut); stones(b, C, rows, calm);
+    stones(b, C, rows, calm);
     // cold light along the foot and the rim: the moon stands behind the north side, so its faces need the glow of the ground opposite
     if (!cut) for (let i = 3; i < C.length - 2; i += 5) { const c = C[i], k = (i / 5) | 0, warm = k % 4 === 2; b.lamp({ x: c.x - c.nx * 5, y: rows[i][0].y + 6, z: c.z - c.nz * 5, color: warm ? 0xffb27c : 0xa9b8e4, intensity: warm ? 0.7 : w.id === 'north' ? 0.72 : 0.4, radius: warm ? 20 : 25, halo: 0 }); if (w.id === 'north' && i % 2) b.lamp({ x: c.x + c.nx * c.depth * 0.6, y: c.rim, z: c.z + c.nz * c.depth * 0.6, color: 0xa9b8e4, intensity: 0.5, radius: 22, halo: 0 }); }
     // colliders in runs, so no single mesh is huge
     const run = 24; for (let i = 0; i + 1 < rows.length; i += run) { const e = Math.min(rows.length - 1, i + run), v = vi.slice(i * m, (e + 1) * m); b.mesh(v, idx.slice(i * (m - 1) * 6, e * (m - 1) * 6).map((k) => k - i * m), 'wall'); }
   }
+  // what you see of them is carved in Blender from the same shape, much finer: tools/blender/map_canyon.py
+  for (const [name, x, y, z] of CANYON) b.model(name, x, y, z);
 }
 /** Stones that have come down: at most knee high, never where a wheel could tell the difference. Gone from 60 m on. */
 function stones(b: WorldBuilder, C: Col[], rows: V3[][], calm: number[]): void {
@@ -157,59 +180,5 @@ function stones(b: WorldBuilder, C: Col[], rows: V3[][], calm: number[]): void {
     while (i < C.length - 2 && C[i + 1].s < s) i++; if (calm[i] < 0.9) continue; const a = C[i], c = C[i + 1], t = (s - a.s) / (c.s - a.s || 1), out = 0.1 + 1.5 * hash(k, 62) ** 2, R = 0.13 + 0.3 * hash(k, 63) ** 3 + (out < 0.5 ? 0.08 : 0), x = mix(rows[i][0].x, rows[i + 1][0].x, t) - a.nx * out, z = mix(rows[i][0].z, rows[i + 1][0].z, t) - a.nz * out, y = b.groundY(x, z) - 0.17, h = R * (0.9 + 0.5 * hash(k, 64)) + 0.12, m = BEDS[(k * 5) % BEDS.length], n = 5, w0 = hash(k, 65) * 6.28; b.chunkAt(x, z); const sk = b['sink']('world'), n0 = sk.n;
     const ring = Array.from({ length: n }, (_, j) => { const w = w0 - (j / n) * Math.PI * 2, r = R * (0.75 + 0.5 * hash(k * 7 + j, 66)), cx = Math.cos(w), cz = Math.sin(w); return b.vert(sk, x + cx * r * 1.25, y, z + cz * r, cx * 0.9, 0.42, cz * 0.9, (x + cx * r) / 3, y / 3 + j * 0.1, m, 0.5); }), top = [0, 1].map((e) => { const w = w0 + 1.3 + e * 3.1, r = R * 0.4; return b.vert(sk, x + Math.cos(w) * r, y + h * (e ? 1 : 0.85), z + Math.sin(w) * r, Math.cos(w) * 0.5, 0.86, Math.sin(w) * 0.5, x / 3 + e * 0.2, z / 3, m, 1); });
     const near = (j: number): number => { const w = w0 - (j / n) * Math.PI * 2; return Math.cos(w - w0 - 1.3) > Math.cos(w - w0 - 4.4) ? 0 : 1; }; for (let j = 0; j < n; j++) { const q = (j + 1) % n, p = near(j), o = near(q); b.tri(sk, ring[j], ring[q], top[p]); if (p !== o) b.tri(sk, ring[q], top[o], top[p]); } sk.near.push(n0, sk.n - 1, 3);
-  }
-}
-const LEDGE = mat(0xa9825c, { layer: 37, m: 3.4, col2: 0x7a5a42, gloss: 0.04 }), CAP = mat(0xb37a54, { layer: 14, m: 7, col2: 0x8a5a3e, gloss: 0.04 });
-
-/** One corner of the drawn rock: place, shade and dust (0..1). */
-interface Corner { x: number; y: number; z: number; a: number; d: number }
-type Part = 'bed' | 'lip' | 'ledge' | 'cap';
-/**
- * What you see of a wall. The colliders above are its big shape; here the rock breaks the way sandstone does: into blocks between upright joints, 6 to 12 m wide, and into level
- * beds that stand out or have been eaten back, with shade under every lip. Up to 2.6 m above the ground it stays within 15 cm of the collider (a joint may be deeper).
- * The foot of the wall, which you drive along, is cut fine; every storey above it stands on the ledge below, has corners of its own and half as many of them.
- */
-function face(b: WorldBuilder, w: Wall, C: Col[], rows: V3[][], calm: number[], cut: boolean): void {
-  const n = rows[0].length - 1, flat = Array.from({ length: n }, (_, k) => { let up = 0, away = 0; for (const r of rows) { up += Math.abs(r[k + 1].y - r[k].y); away += Math.hypot(r[k + 1].x - r[k].x, r[k + 1].z - r[k].z); } return up < 0.62 * away; });
-  let k0 = 0; for (let k = 0; k < n; k++) if (k === n - 1 || (flat[k] && !flat[k + 1])) { storey(b, w, C, rows, calm, cut, flat, k0, k + 1); k0 = k + 1; }
-}
-function storey(b: WorldBuilder, w: Wall, C: Col[], rows: V3[][], calm: number[], cut: boolean, flat: readonly boolean[], k0: number, k1: number): void {
-  const n = rows[0].length - 1, last = C[C.length - 1].s, low = k0 === 0, id = w.id.length * 31 + w.id.charCodeAt(w.id.length - 1) + k0 * 97, rnd = (i: number, k: number): number => hash(i * 7 + id, k * 13 + 5);
-  // stations along the foot: a joint, the edges of the block beside it, the next joint ... Higher up a joint and the middle of the block are enough
-  const S: { s: number; block: number; joint: number }[] = [{ s: 0, block: 0, joint: 0 }]; for (let s = 0, k = 1; s < last; k++) { const l = cut ? 9 + rnd(k, 1) * 8 : (low ? 9 : 12.5) + rnd(k, 1) * rnd(k, 2) * 14, g = 0.35 + 0.6 * rnd(k, 3), e = s + l; if (e > last - 3) break; if (low) S.push({ s: s + g, block: k, joint: 0 }, { s: e - g, block: k, joint: 0 }); else S.push({ s: s + l * (0.3 + 0.4 * rnd(k, 6)), block: k, joint: 0 }); S.push({ s: e, block: k, joint: (low ? 0.4 : 0.8) + (low ? 0.9 : 1.6) * rnd(k, 4) }); s = e; } S.push({ s: last, block: 9999, joint: 0 });
-  let ci = 0; const base = S.map(({ s }) => { while (ci < C.length - 2 && C[ci + 1].s < s) ci++; const a = C[ci], c = C[ci + 1], t = Math.min(1, Math.max(0, (s - a.s) / (c.s - a.s || 1))); return { i: ci, t, nx: mix(a.nx, c.nx, t), nz: mix(a.nz, c.nz, t), calm: Math.min(calm[ci], calm[ci + 1]) }; });
-  /** Rows of a station from foot to cap, and what lies between each row and the next. */ const parts: Part[] = [], G: Corner[][] = [];
-  S.forEach((q, si) => {
-    const e = base[si], A = rows[e.i], B = rows[e.i + 1], P = (k: number): V3 => ({ x: mix(A[k].x, B[k].x, e.t), y: mix(A[k].y, B[k].y, e.t), z: mix(A[k].z, B[k].z, e.t) }), y0 = P(0).y, out: Corner[] = []; let no = 0;
-    const put = (p: V3, off: number, a: number, d: number, k: Part): void => { out.push({ x: p.x - e.nx * off, y: p.y, z: p.z - e.nz * off, a, d }); if (!si) parts.push(k); };
-    for (let k = k0; k < k1; k++) {
-      const p = P(k), r = P(k + 1), foot = k === k0; if (k === n - 1) { put(p, 0, 1, 0.6, 'cap'); put(r, 0, 1, 1, 'cap'); break; } if (flat[k]) { put(p, 0, 1, 0.8, 'ledge'); if (k === k1 - 1) put({ ...r, y: r.y - 0.1 }, -2.2, 0.6, 1, 'ledge'); continue; }
-      const beds = low && !cut && k === k0 ? 2 : 1; if (foot && !low) p.y -= 0.5;
-      for (let j = 0; j < beds; j++, no++) for (const f of [j / beds, (j + 1) / beds]) {
-        const h = p.y + (r.y - p.y) * f - y0, high = sm(1.6, 6, h), bottom = f === 0 && !j && foot, lip = f > 0, wide = q.block === 9999 || !q.block ? 0 : 1, stand = wide * ((rnd(q.block, no) - 0.5) * 1.2 + (rnd(3, no * 5) - 0.5) * 1.0) * (cut ? 0.4 : low ? 1 : 1.5); // how far this bed of this block stands out
-        const off = e.calm * (mix(0.12 * Math.sign(stand), stand, high) + (lip ? 0.12 : -0.14) * high - q.joint * mix(0.55, 1, high) * (cut ? 0.5 : 1)), y = p.y + (r.y - p.y) * f + (bottom ? 0 : (lip ? -0.12 : 0.12) * Math.min(1, h)) + (bottom ? 0 : wide * high * e.calm * (cut ? 0.3 : 1) * (lip && flat[k + 1] ? -1.1 * rnd(q.block, 77 + no) ** 2 : 0.55 * (rnd(q.block, 31 + no - (lip ? 0 : 1)) - 0.5))); // no bed runs on for ever, and the rim is broken
-        put({ x: mix(p.x, r.x, f), y, z: mix(p.z, r.z, f) }, low && bottom ? Math.min(0.1, off) : bottom ? Math.max(-0.7, off) : off, (q.joint ? 0.42 : 1) * (bottom ? 0.45 : lip ? 1 : 0.62), low && bottom ? 0.75 : low && k === 0 && !j ? 0.12 : lip && flat[k + 1] ? 0.3 : 0, lip ? 'lip' : 'bed');
-      }
-    }
-    G.push(out);
-  });
-  // normals: corners of neighbouring faces are rounded together unless they meet at a sharp angle
-  const R = G[0].length, N: V3[][] = []; for (let i = 0; i + 1 < G.length; i++) { const l: V3[] = []; for (let k = 0; k + 1 < R; k++) { const a = G[i][k], c = G[i + 1][k], d = G[i + 1][k + 1], e = G[i][k + 1], ux = d.x - a.x, uy = d.y - a.y, uz = d.z - a.z, vx = e.x - c.x, vy = e.y - c.y, vz = e.z - c.z, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, q = Math.hypot(x, y, z) || 1; l.push({ x: x / q, y: y / q, z: z / q }); } N.push(l); }
-  const round = (i: number, k: number, di: number, dk: number): V3 => { const o = N[i][k]; let x = o.x, y = o.y, z = o.z; for (const [a, c] of [[di, 0], [0, dk], [di, dk]]) { const q = N[i + a]?.[k + c]; if (!q) continue; const t = q.x * o.x + q.y * o.y + q.z * o.z, v = t > 0.55 ? 1 : t > -0.2 ? 0.22 : 0; x += q.x * v; y += q.y * v; z += q.z * v; } const l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; };
-  const had = new Map<string, number>(); let chunk = '', sk = b['sink']('world');
-  for (let i = 0; i + 1 < G.length; i++) {
-    const cx = (G[i][0].x + G[i + 1][0].x) / 2, cz = (G[i][0].z + G[i + 1][0].z) / 2, c = `${Math.floor(cx / 160)}|${Math.floor(cz / 160)}`; if (c !== chunk) { chunk = c; had.clear(); b.chunkAt(cx, cz); sk = b['sink']('world'); }
-    for (let k = 0; k + 1 < R; k++) {
-      const part = parts[k], q = [G[i][k], G[i + 1][k], G[i + 1][k + 1], G[i][k + 1]]; if (Math.abs(q[0].y - q[3].y) < 0.02 && Math.abs(q[1].y - q[2].y) < 0.02 && Math.hypot(q[0].x - q[3].x, q[0].z - q[3].z) < 0.03) continue;
-      const y = (q[0].y + q[2].y) / 2, L = stratum(y), look = part === 'cap' ? CAP : part === 'ledge' ? LEDGE : BEDS[L], level = part === 'cap' || part === 'ledge' || (part === 'lip' && Math.abs(N[i][k].y) > 0.6), slip = part === 'bed' ? hash(L + id, Math.floor(y / 4)) : 0;
-      const v = q.map((p, e) => {
-        const si = e === 1 || e === 2 ? i + 1 : i, r = e > 1 ? k + 1 : k, nn = round(i, k, e === 1 || e === 2 ? 1 : -1, e > 1 ? 1 : -1), varnish = part === 'bed' ? 1 - 0.22 * sm(0.1, 0.7, noise(S[si].s * 0.21 + id, y * 0.03)) : part === 'lip' ? 0.8 : 1, u = level ? p.x / look.us : S[si].s / 8 + slip, vv = level ? p.z / look.us : p.y / 8 + slip * 3;
-        const key = `${si}|${r}|${look.col}|${slip}|${level ? 1 : 0}${part === "bed" ? "b" : part === "lip" ? "l" : "c"}|${Math.round(nn.x * 9)},${Math.round(nn.y * 9)},${Math.round(nn.z * 9)}`, old = had.get(key); if (old !== undefined) return old;
-        const dark = S[si].joint ? 0.66 : 1, j = b.vert(sk, p.x, p.y, p.z, nn.x, nn.y, nn.z, u, vv, { ...look, col: mixed(look.col, DUSTY, part === 'cap' || part === 'ledge' ? 0 : p.d, varnish * dark), col2: mixed(look.col2, DUSTY, p.d * 0.6, dark) }, part === 'lip' && N[i][k].y < 0 ? Math.min(p.a, 0.4) : p.a); had.set(key, j); return j;
-      });
-      // a crooked quad is cut the way that keeps both halves facing out; a half that still folds away from its corners gets corners of its own
-      const turn = (e: readonly number[]): V3 => { const [a, c, d] = e.map((g) => q[g]), ux = c.x - a.x, uy = c.y - a.y, uz = c.z - a.z, vx = d.x - a.x, vy = d.y - a.y, vz = d.z - a.z, x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1; return { x: x / l, y: y / l, z: z / l }; }, o = N[i][k], fit = (e: readonly (readonly number[])[]): number => Math.min(...e.map((h) => { const t = turn(h); return t.x * o.x + t.y * o.y + t.z * o.z; }));
-      const one = [[0, 1, 2], [0, 2, 3]], two = [[0, 1, 3], [1, 2, 3]]; for (const h of fit(two) > fit(one) + 0.05 ? two : one) { const t = turn(h), M = sk.nrm; if (h.every((e) => (M[v[e] * 4] * t.x + M[v[e] * 4 + 1] * t.y + M[v[e] * 4 + 2] * t.z) / 127 > 0.12)) b.tri(sk, v[h[0]], v[h[1]], v[h[2]]); else { const w = h.map((e) => b.vert(sk, q[e].x, q[e].y, q[e].z, t.x, t.y, t.z, level ? q[e].x / look.us : q[e].x / 8, level ? q[e].z / look.us : q[e].y / 8, { ...look, col: mixed(look.col, DUSTY, part === 'cap' || part === 'ledge' ? 0 : q[e].d) }, q[e].a)); b.tri(sk, w[0], w[1], w[2]); } }
-    }
   }
 }

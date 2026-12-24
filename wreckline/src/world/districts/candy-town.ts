@@ -6,22 +6,25 @@
  * THE STORM DRAIN: from the Thread down under Linen Lane, the hotels and the boulevard to the beach.
  */
 import type { V3 } from '../../core/types';
-import type { Rng } from '../../core/rng';
+import { Rng } from '../../core/rng';
 import { mat, rect, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type LaneGraph } from '../lanes';
 import { KERB } from '../roads';
 import { line, put } from './furniture';
 import type { Kit } from './kit';
-import { arch, board, bulbs, Candy, chevron, faded, festoon, hotel, house, INK, Look, marks, Neo, Neon, say, Sign, Sweet, Tube, type Hotel, type House } from './candy-build';
+import { arch, board, bulbs, Candy, chevron, faded, festoon, hotel, INK, Look, marks, Neo, Neon, say, Sign, Sweet, Tube, type Hotel } from './candy-build';
 import { lighten } from './kit';
 import { Shops } from './looks';
+import { Board, rays } from './murals';
 import { CONE, DODGEMS, DRAIN, SEA_FRONT, townY } from './candy-plan';
 import type { Drive, Hole } from './candy-ground';
+import { creeper, drawPlots, hook, plot, washing, type Block, type House, type Plot } from './candy-house';
+import { cinema, parked, squareLife } from './candy-life';
 
 /** Arrows on concrete: reflecting road paint. */
 const ROADPAINT = mat(0xe2a93c, { layer: 33, m: 2, col2: 0xb98a3c, kind: 7, glow: 0.26, variant: 'road' });
 export const F = SEA_FRONT + KERB, H = (z: number): number => townY(z) + KERB;
-const V = (x: number, y: number, z: number): V3 => ({ x, y, z });
+const V = (x: number, y: number, z: number): V3 => ({ x, y, z }), PI = Math.PI;
 export const TOWN_HOLES: Hole[] = [{ x0: DRAIN.x - DRAIN.hw, x1: DRAIN.x + DRAIN.hw, z0: DRAIN.z0, z1: DRAIN.z1 }, { x0: 326, x1: 342, z0: 684, z1: 706 }];
 /** Lowered kerbs, wherever a way leads off the road. */
 export const TOWN_DRIVES: Drive[] = [
@@ -43,7 +46,7 @@ export function beside(g: LaneGraph, road: string, side: 1 | -1, off: number): (
 }
 
 export function town(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
-  drain(b); dodgems(b, kit); hotels(b, g, kit); parlour(b, kit); oldTown(b, g, kit, r); market(b, kit, r); yards(b, kit, r);
+  drain(b); dodgems(b, kit); hotels(b, g, kit); parlour(b, kit); const plots = oldTown(b, g, kit, r); market(b, kit, r, plots); yards(b, kit, r); cinema(b); squareLife(b, g); parked(b, g, (road, side, off) => beside(g, road, side, off));
 }
 
 // ------------------------------------------------------------------ the seafront
@@ -84,6 +87,8 @@ function parlour(b: WorldBuilder, kit: Kit): void {
     b.box(0, 5.5, 1.6, 15, 2.4, 0.24, Sweet.steelDark, { bottom: true }); say(b, 'COLD COMFORT', 0, 6.05, 1.46, 0, 1.3, Sign.white, { max: 13.6 }); bulbs(b, [V(7.6, 5.4, 1.4), V(-7.6, 5.4, 1.4)], 1.1, 0.12, Neo.bulb, 7); b.lamp({ x: 0, y: 3.4, z: -4, color: 0xffd8b4, intensity: 1.1, radius: 13, halo: 0 });
   });
   b.at(0, F, 0, 0, () => { b.chunkAt(306, 728); kit.serviceWall([321, 724.5], [297, 724.5], 5, 1); kit.serviceWall([297, 724.5], [297, 736], 5, 0.8); });
+  // on Sherbet Street the wall belongs to whoever drives past
+  b.at(296.98, F, 733, PI / 2, () => { b.at(-1.2, 1.35, 0, 0, () => rays('cream', 'coral', 'sky')(new Board(b, 11.2, 3.0))); say(b, 'ONE MORE SCOOP', -1.2, 4.5, -0.02, 0, 0.34, INK, { narrow: true }); });
   b.anchor('cone-brainfreeze', CONE.x, CONE.z, Math.PI, 40, 6); b.anchors[b.anchors.length - 1].pos.y = CONE.y;
 }
 
@@ -140,10 +145,9 @@ function drain(b: WorldBuilder): void {
 }
 
 // ------------------------------------------------------------------ the old town
-/** Whitewash and cream, and three neighbours in eight with ochre, faded blue or terracotta. */
-const WHITES = [0xcfc8b9, 0xb98467, 0xd3cdc0, 0xc8bda7, 0xa3b1b2, 0xd1c9bb, 0xc19e66, 0xbfbbab];
-function oldTown(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
-  let n = 0; const put1 = (x: number, z: number, h: number, w: number, d: number, o: Partial<House> = {}) => { n++; const y = H(z); b.at(x, y, z, h, () => house(b, w, d, r, { col: WHITES[n % WHITES.length], h: r.pick([6.2, 6.4, 9.2, 6.6]), down: 2.4, seed: n * 7, tiles: r.chance(0.32), dome: false, balcony: r.chance(0.35), stairs: false, ...o })); };
+function oldTown(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): Plot[] {
+  const plots: Plot[] = [], blocks: Block[] = []; /** Two feet of an archway, for the houses that lean on them. */ const feet = (x: number, z: number, h: number, span: number, side: number, t: number, top: number): void => { for (const s of [-1, 1]) { const o = s * (span + side) / 2; blocks.push({ x: x + Math.cos(h) * o, z: z - Math.sin(h) * o, h, hx: side / 2, hz: t / 2, top }); } };
+  let n = 0; const put1 = (x: number, z: number, h: number, w: number, d: number, o: Partial<House> = {}) => { n++; plots.push(plot(b, x, H(z), z, h, w, d, r, { h: r.pick([6.2, 6.4, 9.2, 6.6]), down: 2.4, seed: n * 7, tiles: r.chance(0.32), dome: false, balcony: r.chance(0.35), ...o })); };
   /** Houses side by side along one side of a road, fronts to the street. gaps = stretches left open. */
   const along = (road: string, side: 1 | -1, from: number, to: number, gaps: [number, number][], o: { d?: number; back?: number; dome?: number } = {}) => {
     const L = beside(g, road, side, (o.back ?? 3.4) + (o.d ?? 9) / 2), s = Math.sign(to - from), list: { m: number; w: number; a: number; c: number }[] = []; let v = from;
@@ -159,8 +163,9 @@ function oldTown(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   for (const [road, a] of [['cnougat', 1], ['cnougat', -1], ['csherbet', 1], ['csherbet', -1]] as const) along(road, a, 604, 646, [road === 'csherbet' ? [586, 606] : [612, 630]], { d: 8 });
   along('ctaffy', 1, 580, 644, [[611, 629]], { d: 8 }); along('csalt', -1, 586, 646, [[611, 630]], { d: 8 });
   // arches: the Thread, Needle Alley, one over each end of Marzipan Lane
-  for (const [x, z, h, text, col] of [[-196, 620, Math.PI / 2, 'THE THREAD', 0xccc0ab], [-86, 621, Math.PI / 2, '', 0xc49f74], [-57, 621, Math.PI / 2, 'MARKET', 0xcfc6b5], [40.5, 621, Math.PI / 2, 'MARKET', 0xcfc6b5], [80, 621, Math.PI / 2, '', 0xc49f74], [271, 594, Math.PI / 2, '', 0xc99c80], [299, 594, Math.PI / 2, '', 0xb7c1bd], [491, 620, Math.PI / 2, 'THE THREAD', 0xccc0ab], [-10, 588, 0, 'MARKET', 0xcfc6b5], [12, 649, 0, 'MARKET', 0xcfc6b5], [139, 568, 0, 'MIND THE EARS', 0xd6c7a6], [139, 650, 0, 'TOLD YOU', 0xd6c7a6]] as const) b.at(x, H(z), z, h, () => arch(b, 9.6, 5.6, 5, { room: true, side: 1.7, down: 1.6, col, text }));
-  for (const [x, w] of [[-112, 16.6], [226, 16.6], [452, 16.6]] as const) { const L = beside(g, 'cmarz', 1, -6.2), p = L(x); b.at(p.x, H(p.z), p.z, p.h + Math.PI / 2, () => arch(b, w, 7.2, 4.4, { side: 1.4, over: 1.2, down: 1, col: 0xcfc6b5 })); }
+  for (const [x, z, h, text, col] of [[-196, 620, Math.PI / 2, 'THE THREAD', 0xccc0ab], [-86, 621, Math.PI / 2, '', 0xc49f74], [-57, 621, Math.PI / 2, 'MARKET', 0xcfc6b5], [40.5, 621, Math.PI / 2, 'MARKET', 0xcfc6b5], [80, 621, Math.PI / 2, '', 0xc49f74], [271, 594, Math.PI / 2, '', 0xc99c80], [299, 594, Math.PI / 2, '', 0xb7c1bd], [491, 620, Math.PI / 2, 'THE THREAD', 0xccc0ab], [-10, 588, 0, 'MARKET', 0xcfc6b5], [12, 649, 0, 'MARKET', 0xcfc6b5], [139, 568, 0, 'MIND THE EARS', 0xd6c7a6], [139, 650, 0, 'TOLD YOU', 0xd6c7a6]] as const) { b.at(x, H(z), z, h, () => arch(b, 9.6, 5.6, 5, { room: true, side: 1.7, down: 1.6, col, text, back: text === 'MARKET' })); feet(x, z, h, 9.6, 1.7, 5, H(z) + 7.2); }
+  for (const [x, w] of [[-112, 16.6], [226, 16.6], [452, 16.6]] as const) { const L = beside(g, 'cmarz', 1, -6.2), p = L(x); b.at(p.x, H(p.z), p.z, p.h + Math.PI / 2, () => arch(b, w, 7.2, 4.4, { side: 1.4, over: 1.2, down: 1, col: 0xcfc6b5 })); feet(p.x, p.z, p.h + Math.PI / 2, w, 1.4, 4.4, H(p.z) + 8.4); }
+  for (const [x, z, h, u] of [[-57, 621, PI / 2, 5.6], [40.5, 621, PI / 2, -5.6], [80, 621, -PI / 2, 5.6], [-10, 588, PI, 5.6], [12, 649, 0, -5.6], [-196, 620, -PI / 2, -5.6], [491, 620, PI / 2, 5.6]] as const) b.at(x, H(z), z, h, () => b.at(0, 0, -2.5, 0, () => creeper(b, u, -0.1, 6.8, 1.5, new Rng(Math.round(x * 3 + z)), true)));
   // the Thread itself: cobbles, lanterns, things to clip
   const T: [number, number][] = [[-196, 620], [-150, 619], [-86, 621], [-57, 621], [40, 621], [80, 621], [130, 612], [170, 597], [200, 594], [271, 594], [299, 594], [340, 598], [370, 618], [430, 624], [491, 620]];
   for (let i = 0; i + 1 < T.length; i++) { const [ax, az] = T[i], [cx, cz] = T[i + 1]; if ((ax === -86 && cx === -57) || (ax === 40 && cx === 80) || (ax === 271 && cx === 299)) continue; cobbles(b, ax, az, cx, cz, 5); }
@@ -171,18 +176,25 @@ function oldTown(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   const row = (x0: number, z0: number, x1: number, z1: number, h: number, step = 9.4, d = 7.4) => { const L = Math.hypot(x1 - x0, z1 - z0), k = Math.max(1, Math.round(L / step)), a = Math.atan2(-(z1 - z0), x1 - x0); for (let i = 0; i < k; i++) { const t = (i + 0.5) / k; put1(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, h + a, L / k - 0.4, d, { blind: i > 0 && i < k - 1, h: r.pick([5.8, 6.2, 6.4, 8.8]), lampOn: i % 2 ? [] : [0] }); } };
   row(129.4, 566, 129.4, 602, 0, 9); row(148.8, 602, 148.8, 566, 0, 9); row(129.4, 622, 129.4, 654, 0, 8.4); row(148.8, 654, 148.8, 613, 0, 8.4);
   row(-186, 609.4, -158, 609.2, Math.PI); row(-116, 610.4, -92, 611, Math.PI); row(-186, 630, -132, 630, 0); row(-112, 631, -92, 631.4, 0); row(86, 611, 122, 602.6, Math.PI); row(88, 631, 122, 624, 0); row(172, 606.4, 200, 605, 0); row(160, 588, 206, 583.6, Math.PI); row(224, 584, 264, 584, Math.PI); row(222, 604.4, 266, 604.4, 0); row(306, 584, 336, 587, Math.PI); row(304, 605, 340, 608.6, 0); row(352, 594, 372, 607, Math.PI, 9, 7); row(414, 612.4, 484, 610, Math.PI); row(366, 630, 424, 635, 0); row(436, 634.6, 484, 630.6, 0);
-  clockTower(b, 398, 604);
-  for (const [a, c] of [[[-150, 612], [-140, 628]], [[-110, 612], [-100, 630]], [[118, 606], [112, 622]], [[196, 588], [200, 601]], [[236, 588], [240, 601]], [[320, 590], [324, 604]], [[384, 612], [388, 630]], [[440, 614], [444, 632]], [[134, 584], [144, 590]], [[134, 610], [144, 616]], [[134, 636], [144, 640]]] as const) festoon(b, V(a[0], H(a[1]) + 6, a[1]), V(c[0], H(c[1]) + 6.2, c[1]), 0.9, 4);
+  // the four corners of Market Square and Coach Yard on Grand Parade: shops below, balconies above, the archways between them
+  for (const [x, z, h, w, d, o] of [[43, 605.6, -Math.PI / 2, 15.6, 8.4, { trade: 'gelato', h: 9.2 }], [43, 636.4, -Math.PI / 2, 15.6, 8.4, { trade: 'cafe', h: 6.6 }], [77.5, 606.6, Math.PI / 2, 13.6, 8, { trade: 'surf', h: 6.6 }], [77.5, 636.2, Math.PI / 2, 15.2, 8, { trade: 'bakery', h: 9.2 }]] as const) { n++; plots.push(plot(b, x, H(z), z, h, w, d, r, { down: 2.4, seed: n * 7, balcony: true, quiet: true, ...o })); }
+  clockTower(b, 398, 604); blocks.push({ x: 398, z: 604, h: 0, hx: 3.2, hz: 3.2, top: H(604) + 15 });
+  drawPlots(b, g, plots, blocks, [T, [[139, 556], [139, 658]]], { x0: -52, x1: 38, z0: 598, z1: 646 });
+  for (const [a, c] of [[[-150, 612], [-140, 628]], [[-110, 612], [-100, 630]], [[118, 606], [112, 622]], [[196, 588], [200, 601]], [[236, 588], [240, 601]], [[320, 590], [324, 604]], [[384, 612], [388, 630]], [[440, 614], [444, 632]], [[134, 584], [144, 590]], [[134, 610], [144, 616]], [[134, 636], [144, 640]]] as const) { const p = hook(plots, a[0], a[1], 5.9), q = hook(plots, c[0], c[1], 5.9); if (p && q) festoon(b, p, q, 0.9, 4); }
+  // washing between the houses, where the Thread and Needle Alley are narrow
+  const own = new Rng(77); for (const [x, z, dx, dz] of [[-172, 619.6, 0, 1], [-162, 619.4, 0, 1], [-120, 621, 0, 1], [139, 575, 1, 0], [139, 598, 1, 0], [139, 628, 1, 0], [139, 644, 1, 0], [186, 595.6, 0, 1], [250, 594, 0, 1], [312, 595.4, 0, 1], [330, 597, 0, 1], [456, 622.4, 0, 1], [470, 621.6, 0, 1]] as const) { const p = hook(plots, x - dx * 3, z - dz * 3, 4.9), q = hook(plots, x + dx * 3, z + dz * 3, 4.9); if (p && q && Math.hypot(p.x - q.x, p.z - q.z) < 14) { b.chunkAt(x, z); washing(b, p, q, own, 0.4); } }
   for (const [t, x, z, h] of [['fruit_stall', -140, 627, 0], ['crate', -160, 625.5, 0.2], ['crate', -158.6, 626, 0.4], ['planter', -120, 614.5, 0], ['bench', -104, 627, 0], ['bin', -98, 615, 0], ['fruit_stall', 96, 627.5, 0], ['crate', 108, 610, 0.3], ['planter', 126, 620, 0.4], ['pallet', 160, 606.5, 0.2], ['crate', 184, 600.6, 0], ['barrel', 186, 588.5, 0], ['noodle_stall', 232, 601.5, 0], ['crate', 256, 588.6, 0.2], ['bench', 262, 600, 0], ['planter', 318, 604, 0.2], ['fruit_stall', 352, 598, -0.6], ['bench', 388, 629.5, 0], ['planter', 416, 629.6, 0], ['noodle_stall', 440, 616, Math.PI], ['crate', 470, 627, 0.1], ['crate', 471.4, 626.6, 0.5], ['bin', 480, 615, 0], ['crate', 135.4, 578, 0], ['bin', 142.8, 600, 0], ['planter', 134.9, 624, 1.57], ['crate', 142.6, 634, 0.3], ['bin', 135.2, 645, 0]] as const) put(b, t, x, z, h);
   for (const [x, z] of [[-154, 611], [-134, 629], [-106, 612.5], [92, 612], [122, 604], [158, 612], [260, 606], [312, 612], [356, 632], [378, 610], [424, 612], [446, 632], [474, 612]] as const) put(b, 'palm', x, z, r.range(0, 6));
   // palms and lamps on the ridge, so that the edge of the town is not a line of backs
   for (let x = -236; x < 540; x += 77) if (Math.abs(x - 60) > 26 && Math.abs(x - 508) > 16) put(b, 'palm', x, 539 + (x % 3), x);
+  return plots;
 }
 /** Setts out of the photograph, in courses of two metres along the way, every other one turned round so that their edges meet. */
 function cobbles(b: WorldBuilder, ax: number, az: number, cx: number, cz: number, hw: number): void {
   const L = Math.hypot(cx - ax, cz - az), k = Math.ceil(L / 14), nx = -(cz - az) / L, nz = (cx - ax) / L, n = Math.round(hw), P = (t: number, o: number): V3 => { const x = ax + (cx - ax) * t + nx * o, z = az + (cz - az) * t + nz * o; return V(x, H(z) + 0.014, z); };
   for (let j = 0; j < k; j++) { const t = j / k, u = (j + 1) / k; b.chunkAt(ax + ((cx - ax) * (t + u)) / 2, az + ((cz - az) * (t + u)) / 2); for (let i = 0; i < n; i++) { const o = -hw + (i * hw * 2) / n, q = o + (hw * 2) / n, v = i % 2 ? [0.49, 0.01] : [0.01, 0.49], e = (s: number) => (s === 0 || s === n ? 0.7 : 1); b.quad(P(t, q), P(u, q), P(u, o), P(t, o), SETTS, (t * L) / 4, v[0], (u * L) / 4, v[1], e(i + 1), e(i)); } }
 }
+const BAND = mat(0x6d655b, { layer: 30, m: 1, col2: 0x57503f, gloss: 0.28, variant: 'road' });
 const SETTS = mat(0x9d9283, { layer: 30, m: 1, col2: 0x7d725c, gloss: 0.22, variant: 'road' });
 /** It has said five to midnight for as long as anyone can remember. */
 function clockTower(b: WorldBuilder, x: number, z: number): void {
@@ -193,8 +205,11 @@ function clockTower(b: WorldBuilder, x: number, z: number): void {
   });
 }
 /** The square in the middle of the old town: stalls, lanterns, a fountain with a stone flamingo. */
-function market(b: WorldBuilder, kit: Kit, r: Rng): void {
-  b.flat([[-52, 646], [38, 646], [38, 598], [-52, 598]], (_x, z) => H(z) + 0.01, withMat(Look.plaza, { col: 0xb5a78e, col2: 0x7a6e5a, us: 4, vs: 4 }), { tris: undefined });
+function market(b: WorldBuilder, kit: Kit, r: Rng, plots: Plot[]): void {
+  b.chunkAt(-7, 622); b.flat([[-52, 646], [38, 646], [38, 598], [-52, 598]], (_x, z) => H(z) + 0.01, withMat(Look.plaza, { col: 0xb5a78e, col2: 0x7a6e5a, us: 4, vs: 4 }), { tris: undefined });
+  // the floor: bands of dark setts in a grid, a gutter along both sides of the middle walk, a rose under the lights where the ways cross
+  const lay = (p: [number, number, number, number], along: boolean): void => { const [q0, w0, q1, w1] = p, n = Math.max(1, Math.round((along ? q1 - q0 : w1 - w0) / 16)); for (let i = 0; i < n; i++) { const a = i / n, c = (i + 1) / n, l = along ? [q0 + (q1 - q0) * a, w0, q0 + (q1 - q0) * c, w1] : [q0, w0 + (w1 - w0) * a, q1, w0 + (w1 - w0) * c], Y = (z: number): number => H(z) + 0.013; b.chunkAt((l[0] + l[2]) / 2, (l[1] + l[3]) / 2); const u = (along ? l[2] - l[0] : l[3] - l[1]) / 4, P = [V(l[0], Y(l[3]), l[3]), V(l[2], Y(l[3]), l[3]), V(l[2], Y(l[1]), l[1]), V(l[0], Y(l[1]), l[1])] as const; along ? b.quad(P[0], P[1], P[2], P[3], BAND, 0, 0.02, u, 0.14) : b.quad(P[1], P[2], P[3], P[0], BAND, 0, 0.02, u, 0.14); } };
+  for (const z of [598.4, 606.2, 613.6, 628, 635.6, 645]) lay([-52, z, 38, z + 0.62], true); for (let x = -52; x <= 38; x += 11.2) for (const [z0, z1] of [[598, 613.6], [628.6, 645.6]] as const) lay([x, z0, x + 0.62, z1], false);
   const fx = -30, fz = 634, y = H(fz); b.at(fx, y, fz, 0, () => { const ring = (q: number) => Array.from({ length: 10 }, (_, i) => [Math.cos((-i / 10) * Math.PI * 2) * q, Math.sin((-i / 10) * Math.PI * 2) * q] as P2), o = ring(4.6), n = ring(4), m = mat(0xc2b69f, { layer: 34, m: 2, col2: 0x7f7462, gloss: 0.15 }); b.extrude(o, -1, 0.75, m, { top: null, aoBase: 0.4 }); for (let i = 0; i < 10; i++) { const k = (i + 1) % 10; b.quad(V(o[i][0], 0.75, o[i][1]), V(o[k][0], 0.75, o[k][1]), V(n[k][0], 0.75, n[k][1]), V(n[i][0], 0.75, n[i][1]), m); } b.flat(n, 0.55, Look.water); b.solidPoly(o, -1, 0.75, 'wall'); b.cyl(0, 0.3, 0, 0.9, 1.6, m, { seg: 8, r2: 0.5, solid: 'wall' }); b.lamp({ x: 0, y: 2.4, z: 0, color: Candy.mint, intensity: 1, radius: 14, halo: 1.6 });
     // one leg, one neck, no explanation
     b.at(0, 0, 0, 0.6, () => {
@@ -202,10 +217,12 @@ function market(b: WorldBuilder, kit: Kit, r: Rng): void {
       loft([[0.02, 1.85, 0.1], [0, 2.7, 0.07], [-0.06, 2.78, 0.1], [0.02, 3.5, 0.09]], 1); // one leg, and the other tucked up
       loft([[1.15, 3.75, 0.03], [0.85, 3.86, 0.2], [0.4, 3.98, 0.44], [-0.05, 4.06, 0.52], [-0.45, 4.2, 0.38], [-0.72, 4.45, 0.2], [-0.84, 4.8, 0.13], [-0.7, 5.2, 0.12], [-0.42, 5.5, 0.12], [-0.4, 5.85, 0.13], [-0.62, 6.08, 0.16], [-0.86, 6.02, 0.17], [-1.05, 5.8, 0.09], [-1.08, 5.55, 0.03]]); }); });
   const S: [string, number, number, number][] = [['fruit_stall', -42, 606, 0.1], ['noodle_stall', -34, 604, -0.05], ['fruit_stall', -24, 606, 0], ['fruit_stall', 6, 606, 0.1], ['noodle_stall', 16, 604.5, 0], ['fruit_stall', 26, 606.5, -0.1], ['fruit_stall', -8, 637, 3.1], ['noodle_stall', 28, 637, 3.2], ['fruit_stall', 34, 632, 1.5], ['kiosk', -46, 634, -1.4], ['fruit_stall', -14, 630, 2.9]];
-  for (const [t, x, z, h] of S) put(b, t, x, z, h); for (const [x, z] of [[-38, 610], [-20, 610.5], [10, 610.5], [22, 610], [-2, 633], [30, 628]] as const) { put(b, 'crate', x, z, r.range(0, 1)); if (x > 0) put(b, 'crate', x + 1.4, z + 0.3, r.range(0, 1)); }
-  for (const [x, z] of [[-18, 641], [-24, 643], [32, 611], [-46, 612]] as const) { put(b, 'table_umbrella', x, z, r.range(0, 6)); put(b, 'cafe_chair', x + 1.7, z, 1.6); put(b, 'cafe_chair', x - 1.6, z + 0.6, 4.4); }
+  for (const [t, x, z, h] of S) put(b, t, x, z, h); for (const [x, z] of [[-38, 610], [-20, 610.5], [10, 610.5], [22, 610], [-2, 633], [30, 628]] as const) { const h = r.range(0, 1), k = x > 0 ? r.range(0, 1) : 0; if (x === 10 || x === -2) continue; put(b, 'crate', x, z, h); if (x === 22) put(b, 'crate', x + 1.4, z + 0.3, k); }
+  for (const [x, z] of [[-18, 641], [-24, 643], [32, 611], [-46, 612]] as const) put(b, 'cafe_set', x === 32 ? 30 : x, z, r.range(0, 6), { tint: x < 0 ? 0x7f98a3 : 0xb5654a });
   for (const [x, z] of [[-48, 602], [34, 602], [-48, 643], [34, 643]] as const) put(b, 'palm', x, z, x);
-  for (const [a, c] of [[[-52, 604], [36, 612]], [[-52, 616], [38, 606]], [[-52, 636], [38, 630]], [[-30, 600], [-6, 644]], [[24, 600], [14, 644]]] as const) festoon(b, V(a[0], H(a[1]) + 7.4, a[1]), V(c[0], H(c[1]) + 7.8, c[1]), 2.2, 9);
+  // lights: a zigzag over the middle walk from pole to pole, and from the poles to the eaves of the cafes
+  const P: [number, number][] = [[-44, 613.2], [-36, 628.8], [-20, 613.4], [-7, 629.2], [6, 613.2], [18, 629.2], [30, 613.2]], up = ([x, z]: readonly [number, number]): V3 => V(x, H(z) + 6.55, z); for (const p of P) put(b, 'stringpole', p[0], p[1], 0, { tint: 0xd9d4c8 });
+  for (let i = 0; i + 1 < P.length; i++) festoon(b, up(P[i]), up(P[i + 1]), 1.3, 5); festoon(b, V(-54.4, H(621) + 6.9, 621), up(P[0]), 1, 3); festoon(b, up(P[6]), V(37.9, H(621) + 6.9, 621), 0.8, 3); for (const [i, x, z] of [[0, -40, 596], [2, -26, 596], [4, 12, 596], [6, 24, 596], [1, -42, 640], [3, -14, 640], [5, 24, 640]] as const) { const q = hook(plots, x, z, 5.7, 14); if (q) festoon(b, up(P[i]), q, 1.1, 4); }
 }
 
 // ------------------------------------------------------------------ behind the hotels
@@ -219,7 +236,7 @@ function yards(b: WorldBuilder, kit: Kit, r: Rng): void {
   const tar = withMat(Look.asphaltOld, { col: 0x5e5c58 }); for (const cx of [-118, -20, 214, 411]) for (const [a, c] of [[673.5, 706], [706, 741]]) { b.chunkAt(cx, (a + c) / 2); b.flat(rect(cx - 6, a, cx + 6, c), F + 0.012, tar); }
   for (const [a, c] of [[-192, -128], [30, 88], [232, 256], [270, 316], [356, 400], [424, 484]]) { const m = (a + c) / 2; b.chunkAt(m, 678); b.flat(rect(a, 673.5, c, 682.5), F + 0.013, tar); for (let x = a + 1; x <= c - 1; x += 2.9) b.flat(rect(x - 0.06, 677.6, x + 0.06, 682.3), F + 0.022, Look.paintWhite); }
   // washing, bins, crates, palms: every yard has a way through to the boulevard
-  for (const [x, z] of [[-118, 700], [-20, 700], [411, 700]] as const) { for (const s of [-1, 1]) festoon(b, V(x - 14 * s, F + 5, z - 14), V(x + 16 * s, F + 5.4, z - 6), 0.7, 4); b.lamp({ x, y: F + 4, z, color: Neon.sodium, intensity: 1.1, radius: 15, halo: 0 }); }
+  for (const [x, z] of [[-118, 700], [-20, 700], [411, 700]] as const) { for (const s of [-1, 1]) { const p = V(x - 14 * s, F + 6.5, z - 13), q = V(x + 15 * s, F + 6.5, z - 8); for (const e of [p, q]) put(b, 'stringpole', e.x, e.z, 0, { y: F, tint: 0x86603e }); festoon(b, p, q, 0.9, 4); } b.lamp({ x, y: F + 4, z, color: Neon.sodium, intensity: 1.1, radius: 15, halo: 0 }); }
   const T: [string, number, number, number][] = [];
   for (const cx of [-118, -20, 214, 411]) T.push(['dumpster', cx - 8.5, 692, 1.57], ['crate', cx + 8, 684, 0.2], ['pallet', cx + 7.6, 688, 0], ['bin', cx - 8, 702, 0], ['barrel', cx + 8, 698, 0], ...(cx < 300 ? [['barrel', cx + 8.8, 699.2, 0] as [string, number, number, number]] : []));
   T.push(['portable_toilet', -140, 680, 0.1], ['portable_toilet', -142, 680, 0.1], ['container_small', -150, 688, 0.1], ['container_small', -60, 690, 1.5], ['container_small', 60 + 30, 690, 0.2], ['generator', 100, 684, 0.4], ['generator', 196, 690, 0], ['vending_machine', 240, 718, 0], ['container_small', 250, 690, 0.1], ['pipe_stack', 262, 684, 1.2], ['scaffold', 352, 712, 0], ['scaffold', 355.4, 712, 0], ['scaffold', 358.8, 712, 0], ['pipe_stack', 366, 690, 0.3], ['container_small', 380, 688, 0], ['generator', 392, 684, 0.5], ['container_small', 440, 686, 0.12], ['crate', 453, 684, 0.2], ['tyre_stack', 470, 688, 0], ['tyre_stack', 471, 689, 0], ['cafe_chair', 323.5, 690, 1], ['cafe_chair', 323.5, 694, 1.4], ['table_umbrella', 322, 698, 0], ['cafe_chair', 344.6, 690, 4.6], ['cafe_chair', 344.8, 697, 4.8], ['table_umbrella', 346, 692, 0], ['bin', -10, 712, 2.6]);

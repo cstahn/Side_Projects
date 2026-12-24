@@ -53,7 +53,7 @@ const FINAL = /* glsl */`precision highp float; varying vec2 vUv; flat varying f
     /* blur of speed: along the way every dot has really moved since the last picture. The car you drive goes with you and stays sharp (alpha 0) */
     vec2 way=vec2(0.); if(uSpeed>.001){ float z=texture2D(tDepth,vUv).r; vec4 p=uBack*vec4(vUv*2.-1.,z*2.-1.,1.); way=(vUv-(p.xy/p.w*.5+.5))*uSpeed*clamp(own.a,0.,1.); float l=length(way*vec2(uAspect,1.)); way*=min(1.,.045/max(l,1e-5)); }
     way+=d*((uBoost*.024+uHit*.034)*smoothstep(.36,1.05,r)*(.25+.75*clamp(own.a,0.,1.)));
-    float len=length(way/uPx); if(len>1.2){ float n=ign(gl_FragCoord.xy), s=1.; int N=len>24.?9:6; for(int i=0;i<N;i++){ float t=(float(i)+n)/float(N)-.5; vec4 q=texture2D(tA,vUv+way*t); float w=clamp(q.a*1.4,0.,1.); col+=min(q.rgb,vec3(60.))*w; s+=w; } col/=s; }
+    float len=length(way/uPx); if(len>1.2){ float n=ign(gl_FragCoord.xy), s=1.; int N=len>24.?9:6; for(int i=0;i<N;i++){ float t=(float(i)+n)/float(N)-.5; vec4 q=texture2D(tA,vUv+way*t); float w=smoothstep(.72,1.,q.a); /* the rim of your own car is half road: it must not run into the blur */ col+=min(q.rgb,vec3(60.))*w; s+=w; } col/=s; }
     float peak=max(col.r,max(col.g,col.b));
     if(uShadeK>0.){ float a=(texture2D(tShade,vUv+uPxS*vec2(-1.,-1.)).r+texture2D(tShade,vUv+uPxS*vec2(1.,-1.)).r+texture2D(tShade,vUv+uPxS*vec2(-1.,1.)).r+texture2D(tShade,vUv+uPxS*vec2(1.,1.)).r)*.25; col*=1.-(1.-a)*uShadeK*(1.-smoothstep(1.5,5.,peak)); }
     col+=texture2D(tBloom,vUv).rgb*uBloom; float e=vE*uExp;

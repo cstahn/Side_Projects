@@ -54,6 +54,8 @@ TRAPS
   * The caliper belongs to 'shell' (it must not turn), the disc to the wheel.
   * Ring rows that go inwards at the bottom must be offset square to the outline of the car, or the skin folds over itself at the corners: `plan` in car_small_common.py does it.
   * Far versions of small budgets (traffic, under 900 triangles): `thin(k, n)` in car_small_common.py takes the least visible corners out after k.exact(). Worked examples: car_pico.py, car_hatch.py.
+  * The back: cut everything below y = .43 to .46 away behind the wheels (a 'hole' pan, HEM in car_pico.py), or the tyres cannot be seen from the chase camera; end liner and floor there too.
+    Diffuser blades, underside, door inside, lifted shade, lamp points for the meta block: blades, plank, doorcard, lift, spots in car_small_common.py.
   * Things on one side only (fuel flap): build_skin(sides=(1,)), hand the faces back with assign, build_skin(sides=(-1,)).
 """
 import sys, os, math, time
@@ -967,9 +969,12 @@ def loft_cage(secs):
         elif n == 6: q = [(o, o+1, o+2, o+3), (o, o+3, o+4, o+5)]; F.extend([x[::-1] if rev else x for x in q])
         elif n == 8: q = [(o, o+1, o+2, o+3), (o, o+3, o+4, o+7), (o+4, o+5, o+6, o+7)]; F.extend([x[::-1] if rev else x for x in q])
     cap(0, False); cap((len(secs)-1)*n, True); return P, F
-def label(c, M, text, size, st, depth=0.0, font=None, res=1, spacing=1.0):
-    """Flat letters (x right, y up, z out of M). depth > 0 = raised letters."""
-    cu = bpy.data.curves.new('t', 'FONT'); cu.body = text; cu.size = size; cu.extrude = depth/2; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.resolution_u = res; cu.space_character = spacing; cu.fill_mode = 'FRONT' if not depth else 'BOTH'
+INTER = '/usr/share/fonts/opentype/inter/'      # SIL Open Font License
+def label(c, M, text, size, st, depth=0.0, font='InterDisplay-SemiBold.otf', res=2, spacing=1.0):
+    """Flat letters cut from Inter (x right, y up, z out of M). depth > 0 = raised letters."""
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = text; q = INTER+font if font else ''
+    if os.path.exists(q): cu.font = bpy.data.fonts.load(q, check_existing=True)
+    cu.size = size; cu.extrude = depth/2; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.resolution_u = res; cu.space_character = spacing; cu.fill_mode = 'FRONT' if not depth else 'BOTH'
     ob = bpy.data.objects.new('t', cu); me = ob.to_mesh(); P = [M @ V((v.co.x, v.co.y, v.co.z+depth/2)) for v in me.vertices]; F = [list(p.vertices) for p in me.polygons]; w = M.to_3x3() @ V((0, 0, 1)); out = []
     for f in F:
         n = V((0, 0, 0))

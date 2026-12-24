@@ -7,7 +7,7 @@ import type { Rng } from '../../core/rng';
 import { Kind } from '../../render/kinds';
 import { glow, mat, withMat, type WorldBuilder } from '../builder';
 import type { LaneGraph } from '../lanes';
-import { lengthOf, stripe } from '../roads';
+import { lengthOf } from '../roads';
 import '../propdefs-more';
 import '../propdefs-wilds';
 import '../propdefs-nature';
@@ -19,7 +19,7 @@ import { wild, type Wild } from './wilds-road';
 
 const TAU = Math.PI * 2, W90 = Math.PI / 2;
 /** Same earth as the land wears along a track (terrain.ts), so that mounds grow out of the ground instead of lying on it. */
-const EARTH = withMat(Look.dirt, { col: 0x8f775a, col2: 0x62503c, us: 5, vs: 5 }), DIRT = withMat(EARTH, { col: 0x99815f, col2: 0x6a5842 }), RUT = withMat(EARTH, { col: 0x554430, col2: 0x3a2e20, variant: 'road' }), CONC = mat(0x98958d, { layer: 3, m: 4, col2: 0x5f5b54, gloss: 0.1 });
+const EARTH = withMat(Look.dirt, { col: 0x8f775a, col2: 0x62503c, us: 5, vs: 5 }), DIRT = withMat(EARTH, { col: 0x99815f, col2: 0x6a5842 }), CONC = mat(0x98958d, { layer: 3, m: 4, col2: 0x5f5b54, gloss: 0.1 });
 const RED = mat(0x7d4032, { layer: 16, m: 4, col2: 0x8a7460, gloss: 0.06 }), CREAM = mat(0xc9c2b2, { layer: 32, m: 3, col2: 0x8f8778, gloss: 0.12 }), STONE = mat(0x8d867b, { layer: 13, m: 3, col2: 0xa39a8a, gloss: 0.06 }), PLANK = mat(0x9b8468, { layer: 16, m: 4, col2: 0x8a765e, gloss: 0.08 }), POST = mat(0x7f7262, { layer: 38, m: 1.5, col2: 0x6d6a58, gloss: 0.04 }), BARK = mat(0x7a6a58, { layer: 38, m: 1.5, col2: 0x666650, gloss: 0.04 }), BARK2 = withMat(BARK, { col: 0x63564a });
 /** Reflectors: they glow only faintly by themselves and shine in the headlights. Painted letters and arrows with glass beads in the paint. */
 const EYE = glow(0xffa028, 0.5), EYE2 = glow(0xf2f2ee, 0.46), SIGNPAINT = glow(0xf0ebdc, 0.34), LAMP = glow(0xffd9a4, 0.72), EMBER = glow(0xff5a18, 0.62), BOARD = mat(0x5b4634, { layer: 16, m: 4, col2: 0x4c3a2b, gloss: 0.1 }), CLOTH = mat(0xc4452e, { kind: Kind.FLAG, glow: 0.3, gloss: 0.1 });
@@ -35,11 +35,7 @@ class Way {
   across(type: string, s: number, half: number, step: number, turn = 0, jit = 0, scale?: () => number): void { const n = Math.max(1, Math.round((half * 2) / step)); for (let i = 0; i <= n; i++) this.put(type, s + this.r.range(-jit, jit), -half + (2 * half * i) / n, turn + (jit ? this.r.range(-0.4, 0.4) : 0), { scale: scale?.() }); }
   local(s: number, off: number, f: () => void, turn = 0): void { const c = this.at(s, off), a = this.at(s - 3, off), d = this.at(s + 3, off); this.b.at(c.x, c.y, c.z, c.h + turn, f, turn ? 0 : Math.atan2(d.y - a.y, 6)); }
 
-  // ------------------------------------------------------------------ surface and light
-  surface(): void {
-    const { b, L, w } = this, g = (l: V3[]): V3[] => l.map((p) => ({ x: p.x, y: b.groundY(p.x, p.z), z: p.z })), a = w.id === 'wild-goat' ? 2 : 5, z = L - (w.id === 'wild-goat' ? 7 : 5);
-    const line = g(piece(this.pts, a, z, 4)); /* the bare earth itself is painted into the land (terrain.ts, path) and frays out into the grass; here only the two ruts */ for (const o of [-0.95, 0.95]) stripe(b, line.map((p) => ({ ...p, y: p.y + 0.03 })), o, 3, lengthOf(line) - 3, 0.36, RUT, 6);
-  }
+  // ------------------------------------------------------------------ light (the earth and its two ruts are part of the land: terrain.ts, tracks.ts)
   /** Stakes with reflectors on both sides, lamps every 24 m on changing sides: on old posts, or as a string across the way. */
   light(strings: readonly number[], hues: TubeId[]): void {
     const { b, L, w, kit } = this, hw = w.hw + 0.7, no = (s: number) => this.keep.some(([a, z]) => s > a && s < z);
@@ -148,7 +144,7 @@ function pump(w: Way, s: number, off: number): void { const { b } = w, c = w.at(
 // ------------------------------------------------------------------ the tracks
 const HUES: TubeId[] = ['warm', 'white', 'warm', 'sodium'];
 export function wilds(b: WorldBuilder, kit: Kit, g: LaneGraph, r: Rng): void {
-  const go = (id: string, strings: readonly number[], f: (w: Way) => void, hues = HUES): void => { const w = new Way(b, kit, r, wild(id)), o = w.w.hw + 3.6; w.surface(); w.board(13, o, 1); w.board(w.L - 13, -o, -1); f(w); w.light(strings, hues); };
+  const go = (id: string, strings: readonly number[], f: (w: Way) => void, hues = HUES): void => { const w = new Way(b, kit, r, wild(id)), o = w.w.hw + 3.6; w.board(13, o, 1); w.board(w.L - 13, -o, -1); f(w); w.light(strings, hues); };
 
   go('wild-scarecrow', [38, 96, 158, 214], (w) => {
     w.fence(24); w.crop(40, 98, 8.4, 19); w.crop(44, 92, -8.4, -16.5); for (const [s, o] of [[48, 13.5], [60, -11], [72, 11], [84, -14], [92, 16], [50, -15.5]] as const) w.put('scarecrow', s, o, r.range(-0.6, 0.6)); w.put('scarecrow', 44, 0); w.mound(66); w.bales(86);

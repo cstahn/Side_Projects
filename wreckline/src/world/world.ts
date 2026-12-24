@@ -16,7 +16,7 @@
  *   world.stats      build time, triangles, colliders
  *
  * What is drawn: land chunks (terrain.ts, 3 levels), 160 m chunks of buildings and roads (small things only up close), and for
- * anything past FAR metres one silhouette mesh per 480 m tile: big walls with lit windows and neon, nothing else.
+ * anything past FAR metres one silhouette mesh per 480 m tile: big walls with lit windows and neon, nothing else. The change is a fade.
  */
 import * as THREE from 'three';
 import type { Game, IWorld, SpawnPoint } from '../core/contracts';
@@ -43,12 +43,17 @@ import { allSites } from '../modes/crash/list';
 /** What each 160 m chunk draws depends on how far away its edge is: everything, then ever bigger shapes only (builder.ts, SIZE_AT).
  *  The shadow map and the blurred mirror picture in wet roads make do with less. */
 const LODS = [25, ...SIZE_AT], MIRROR = 180;
-/** Beyond this a whole 480 m tile is drawn as one silhouette. */
-const FAR = 340, CULL = 1400;
+/**
+ * Beyond FAR + FADE metres a whole 480 m tile is drawn as one silhouette, nearer than FAR in full. In between one turns into the other through the fine screen of holes with which the shader
+ * lets one see through things (midnight.ts, uLens): first the houses grow out of nothing in front of their silhouette, the furthest ones first, then the silhouette goes.
+ * Big cliffs are models with a coarse version (districts/redrock-walls.ts): those are always there.
+ */
+const FAR = 330, FADE = 55, CULL = 1400;
 /** A baked map is ready when everything within this distance is there. The rest follows at STREAM ms per frame, about two seconds. */
 const NOW = 420, STREAM = 3;
 interface Chunk { mesh: THREE.Mesh; /** Indices to draw at level 0 (all) .. 4 (only big shapes). */ n: number[]; /** Counts for the mirror and the shadow map. */ mirror: number; shadow: number; box: THREE.Box3; far: boolean; /** Buildings: may show in wet roads. */ wall: boolean; lod: number; tile: Tile | null }
-interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean }
+interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean; /** Reach of the holes in metres while the tile changes, for its houses and for its silhouette. 0 = no holes. */ grow: number; go: number }
+const REACH = [Math.log(290), Math.log(2100)] as const, clamp1 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 export interface BuiltMap { b: WorldBuilder; graph: LaneGraph; skyway: LaneGraph; terrain: Terrain; steam: V3[]; ms: number; /** Only in a baked map. */ sky?: Openness }
 /** Fingerprint of the map sources, put in by vite.config.ts. A baked map with another fingerprint is ignored. */
@@ -83,7 +88,7 @@ export class World implements IWorld {
   readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon; /** Shop windows that break. */ glass!: ShopGlass;
   readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** 1 = came from map.bin */ baked: 0, /** Longest slice in ms. */ longest: 0 };
   /** Reflectors of country roads and dirt tracks. */ private eyes: Studs | null = null;
-  private rest: Generator<number>[] = []; private fresh = false; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private chunks: Chunk[] = []; private tiles = new Map<number, Tile>();
+  private rest: Generator<number>[] = []; private fresh = false; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private chunks: Chunk[] = []; private tiles = new Map<number, Tile>(); private veil: THREE.ShaderMaterial | null = null;
 
   /** `now` = false: nothing happens until you run steps() to the end (createWorldAsync does). */
   constructor(private g: Partial<Game>, now = true, readonly districts: readonly DistrictModule[] = DISTRICTS, private packed: Uint8Array | null = null) { this.data = joinData(districts.map((d) => d.data)); if (now) for (const _ of this.steps()) void _; }
@@ -115,8 +120,8 @@ export class World implements IWorld {
   }
   private add(c: FinishedChunk): void {
     const gfx = this.g.gfx!, m = new THREE.Mesh(c.geometry, gfx.material(c.variant)); m.name = `${c.variant}${c.far ? '-far' : ''}`; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m);
-    const sil = c.tile !== null, tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) tile.sil = m;
-    else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
+    const sil = c.tile !== null, base = m.material as THREE.ShaderMaterial; if (c.variant === 'world' && !this.veil && base.uniforms?.uLens) { this.veil = new THREE.ShaderMaterial({ name: base.name, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader, defines: base.defines, side: base.side, uniforms: { ...base.uniforms, uSee: { value: new THREE.Vector4(1, 1, 1, 0) }, uLens: { value: new THREE.Vector2(0, 0) }, uLid: { value: new THREE.Vector4(0, 0, 0, 0) } } }); this.veil.userData = base.userData; } /* the same program with holes of its own */ const tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) { tile.sil = m; m.onBeforeRender = () => this.holes(tile.go); }
+    else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { if (tile?.grow) this.holes(tile.grow); geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
     if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
     // nothing reads the corners again: once the graphics chip has them, our copy goes (about 45 MB for the city). After a lost context the page starts over anyway
     // Only round the crash sites the shapes stay: the camera there looks past signs and canopies that have no collider (modes/crash/veil.ts)
@@ -125,7 +130,9 @@ export class World implements IWorld {
   }
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
-  private tile(tx: number, tz: number): Tile { const k = (tx + 64) * 128 + tz + 64; let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = { minX: tx * FAR_TILE, minZ: tz * FAR_TILE, sil: null, near: true })); return t; }
+  /** Sets how far the holes of the thing drawn next reach. */
+  private holes(reach: number): void { const v = this.veil; if (!v || !reach) return; (v.uniforms.uLens.value as THREE.Vector2).y = reach; v.uniformsNeedUpdate = true; }
+  private tile(tx: number, tz: number): Tile { const k = (tx + 64) * 128 + tz + 64; let t = this.tiles.get(k); if (!t) this.tiles.set(k, (t = { minX: tx * FAR_TILE, minZ: tz * FAR_TILE, sil: null, near: true, grow: 0, go: 0 })); return t; }
   fixedUpdate(dt: number): void { this.graph.tick(dt); this.horizon.fixedUpdate(dt); this.glass.fixedUpdate(dt); this.fence(dt); }
   /** Seconds until somebody who left the map is put back, 0 = nobody did. */ private lost = 0;
   /** The cliffs at the end of the map keep cars in. Who gets over them all the same is told so, and stands on the nearest road a moment later, looking inward. */
@@ -139,10 +146,11 @@ export class World implements IWorld {
   update(dt = 0): void {
     const view = this.g.gfx?.camera, cam = view?.position, fr = this.frustum; if (!view || !cam) return; view.updateMatrixWorld(); fr.setFromProjectionMatrix(this.pv.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
     if (this.rest.length) { const t = performance.now(); while (this.rest.length && performance.now() - t < STREAM) if (this.rest[0].next().done) this.rest.shift(); }
-    for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)); t.near = d < (t.near ? FAR + 30 : FAR); if (t.sil) t.sil.visible = !t.near && d < CULL; }
+    for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)), u = this.veil ? (FAR + FADE - d) / FADE : d < FAR + (t.near ? 30 : 0) ? 1 : 0, a = clamp1(u / 0.6), z = clamp1((u - 0.45) / 0.55); t.near = u > 0; t.grow = u > 0 && a < 1 ? Math.exp(REACH[1] + (REACH[0] - REACH[1]) * a) : 0; t.go = z > 0 && z < 1 ? Math.exp(REACH[0] + (REACH[1] - REACH[0]) * z) : 0;
+      if (t.sil) { t.sil.visible = z < 1 && d < CULL; if (this.veil) t.sil.material = t.go ? this.veil : this.g.gfx!.material('world'); } }
     const near = this.g.gfx!.quality === 'low' ? 1.6 : this.g.gfx!.quality === 'medium' ? 1.25 : 1 + .25 * (this.g.gfx!.load ?? 0); // slower phones: fine detail ends sooner
     for (const c of this.chunks) {
-      c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z)), e = Math.hypot(d, Math.max(0, cam.y - b.max.y)) * near; // a road seen from a crane is as far away as one down the street
+      c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; if (this.veil && c.wall) c.mesh.material = c.tile?.grow ? this.veil : this.g.gfx!.material('world'); const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z)), e = Math.hypot(d, Math.max(0, cam.y - b.max.y)) * near; // a road seen from a crane is as far away as one down the street
       let l = 0; while (l < LODS.length && e > LODS[l]) l++; if (l < c.lod && e > LODS[l] - 10) l++; c.lod = l;
       c.mirror = c.n[4]; c.shadow = c.n[d < 30 ? 3 : 4]; if (c.wall) { if (d < MIRROR && c.mirror) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
     }

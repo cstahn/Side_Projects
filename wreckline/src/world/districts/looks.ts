@@ -19,6 +19,12 @@ export const Look = {
   // ground
   asphalt: mat(0x4a4a4b, { layer: 1, m: 8, col2: 0x232324, gloss: 0.35, variant: 'road' }),
   asphaltOld: mat(0x5a5956, { layer: 1, m: 8, col2: 0x2b2b2a, gloss: 0.3, variant: 'road' }),
+  /** Laid last summer: nearly black, joints that do not show yet. */
+  asphaltFresh: mat(0x3c3d3f, { layer: 1, m: 8, col2: 0x2c2d2e, gloss: 0.4, variant: 'road' }),
+  /** Forty years of repairs: pale, dusty, with dark joints. */
+  asphaltWorn: mat(0x615f5b, { layer: 1, m: 6.5, col2: 0x2d2c2a, gloss: 0.26, variant: 'road' }),
+  /** Cast slabs for heavy lorries: docks, goods yards. */
+  concreteRoad: mat(0x75736d, { layer: 32, m: 5, col2: 0x4f4d48, gloss: 0.2, variant: 'road' }),
   deckRoad: mat(0x505152, { layer: 1, m: 8, col2: 0x262728, gloss: 0.3, variant: 'road' }),
   paintWhite: mat(0xd6d6d2, { layer: 1, m: 8, col2: 0x77776f, gloss: 0.4, variant: 'road' }),
   paintYellow: mat(0xdc9f2a, { layer: 1, m: 8, col2: 0x7c5a24, gloss: 0.4, variant: 'road' }),
@@ -66,15 +72,22 @@ export const Look = {
   gloom: mat(0x1c1b1a, { gloss: 0.1 }),
 } satisfies Record<string, Mat>;
 
+/** What a street is made of, by road id. Streets that are not in here have the ordinary asphalt. `worn` streets also get more tar and patches, `slabs` joints right across. */
+export const ROAD_LOOK: Record<string, 'fresh' | 'worn' | 'slabs'> = {
+  meridian: 'fresh', halogen: 'fresh', gh_fountain: 'fresh', gh_paperclip: 'fresh', tanner: 'worn', beacon: 'worn', canal: 'worn', gh_chimney: 'worn', gh_buffer: 'slabs',
+  cblvd: 'fresh', cparade: 'fresh', cmarz: 'worn', csalt: 'worn', cnougat: 'worn', clinen: 'worn', haddock: 'slabs', slipway: 'slabs', coldstorage: 'slabs', demurrage: 'worn', flashpoint: 'worn', 'hill-hairpin': 'fresh', 'hill-dam': 'worn', 'hill-switch': 'worn',
+};
+export const roadLook = (road: string): Mat => { const k = ROAD_LOOK[road]; return k === 'fresh' ? Look.asphaltFresh : k === 'worn' ? Look.asphaltWorn : k === 'slabs' ? Look.concreteRoad : Look.asphalt; };
+
 /** The shader picks lit windows with floor(red of colour 2 x 97). Nudge red away from whole numbers, or rounding makes the windows flicker with noise. */
 const calm = (c: number): number => { for (let k = 0; k < 24; k++) for (const s of [k, -k]) { const r = ((c >> 16) & 255) + s; if (r < 0 || r > 255) continue; const v = r / 255, f = (v * (v * (v * 0.305306011 + 0.682171111) + 0.012522878) * 97) % 1; if (f > 0.25 && f < 0.75) return (r << 16) | (c & 0xffff); } return c; };
-/** Window skins, each with a real scan of its material. office = pale stone or concrete, ribbon = metal bands, glass = curtain wall, fins = storey-high panes with a fin between, flats = render with
+/** Window skins, each with a real scan of its material. office = pale stone or concrete, ribbon = metal bands, glass = curtain wall, fins = storey-high panes of 1.5 m with a fin between (the picture was drawn for 3 m: panes that wide made a tower look like a toy brick), flats = render with
  * balconies, deco = limestone with bronze, warehouse = brick. col is the wall (or the glass itself), col2 the frames. Colours: the REAL ones, see WALL in kit.ts. lit 0..1 = how many windows are on, seed changes which ones. */
 export const Skin = {
   office: (col: number, col2: number, lit = 0.45, seed = 0) => mat(col, { layer: 5, us: 12, vs: 14, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.12 }),
   ribbon: (col: number, col2: number, lit = 0.45, seed = 0) => mat(col, { layer: 6, us: 12, vs: 14, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.3 }),
   glass: (col: number, col2: number, lit = 0.45, seed = 0) => mat(col, { layer: 7, us: 12, vs: 28, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.8 }),
-  fins: (col: number, col2: number, lit = 0.45, seed = 0) => mat(col, { layer: 36, us: 12, vs: 14, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.8 }),
+  fins: (col: number, col2: number, lit = 0.45, seed = 0) => mat(col, { layer: 36, us: 6, vs: 14, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.8 }),
   flats: (col: number, col2: number, lit = 0.45, seed = 0) => mat(col, { layer: 8, us: 14, vs: 12, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.1 }),
   deco: (col: number, col2: number, lit = 0.45, seed = 0) => mat(col, { layer: 9, us: 12, vs: 14, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.15 }),
   warehouse: (col: number, col2: number, lit = 0.4, seed = 0) => mat(col, { layer: 10, us: 12, vs: 8, col2: calm(col2), kind: Kind.WINDOW, glow: lit, seed, gloss: 0.1 }),

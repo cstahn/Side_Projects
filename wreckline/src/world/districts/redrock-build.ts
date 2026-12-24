@@ -1,7 +1,7 @@
 /** REDROCK, everything that stands on the land: rails, motel, petrol, quarry, the Bowl, the mine, giants, rocks, things to hit. */
 import { gorge } from './secrets';
 import type { V3 } from '../../core/types';
-import type { Rng } from '../../core/rng';
+import { Rng } from '../../core/rng';
 import { inset, mat, rect, rectAt, roundCorners, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import type { LaneGraph, RoadSegment } from '../lanes';
 import { curbside, EDGE_LED, verge } from '../roads';
@@ -9,8 +9,8 @@ import { line, put } from './furniture';
 import { Kit } from './kit';
 import { Look, Neon, Pics, Screen, Shops, Skin, Tube } from './looks';
 import { BILLBOARDS, GATES } from './redrock-data';
-import { arc, at, bed, columns, ellipse, GAPS, MOTEL, noise, padY, WALLS } from './redrock-land';
-import { ARROYO, BOWL, HAUL, MINE, MINE_IN, RIVER, RK, roadLine, TRESTLE } from './redrock-roads';
+import { arc, at, bed, columns, ellipse, GAPS, GULLIES, MOTEL, noise, padY, WALLS, wallShape } from './redrock-land';
+import { ARROYO, BOWL, HAUL, MINE, MINE_IN, RIVER, RK, roadLine, TRACKS, TRESTLE } from './redrock-roads';
 import { guideRow } from './guide';
 import { GALV, wbeam } from './ring-kit';
 
@@ -32,8 +32,8 @@ function log(b: WorldBuilder, x: number, y: number, z: number, w: number, h: num
 function planks(b: WorldBuilder, x: number, y: number, z: number, w: number, h: number, d: number): void { b.box(x, y, z, w, h, d, TIMBERD, { bottom: true }); for (const k of [-1, 1]) log(b, x + k * (w / 2), y - 0.12, z, 0.16, h + 0.24, d + 0.1); }
 
 export function furnish(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
-  for (const q of GAPS) if (q.id !== 'quarry') scree(b, q.x0, q.x1, g); // slopes of rubble under the gaps catch a car and roll it onto the canyon floor
-  roadsides(b, g, kit, r); motel(b, kit, r); petrol(b, kit); railway(b, kit); quarry(b, kit, r); bowl(b, kit, r); gorge(b, kit); mine(b, kit); giants(b, kit); rocks(b, g, r); arroyo(b, kit); lookout(b, kit); racing(b, g, r);
+  const slopes = GAPS.filter((q) => q.id !== 'quarry').map((q) => ({ x: q.x0, wide: q.id === 'west' ? [15, 5] as const : [15, 15] as const, rows: scree(b, q.x0, q.x1, g) })); // slopes of rubble under the gaps catch a car and roll it onto the canyon floor
+  roadsides(b, g, kit, r); motel(b, kit, r); petrol(b, kit); railway(b, kit); quarry(b, kit, r); bowl(b, kit, r); gorge(b, kit); mine(b, kit); giants(b, kit); rocks(b, g, r); arroyo(b, kit); lookout(b, kit); racing(b, g, r); for (const q of slopes) flanks(b, q.rows, q.x, q.wide); fallen(b, g);
 }
 
 // ================================================================== beside the roads
@@ -246,15 +246,56 @@ function rocks(b: WorldBuilder, g: LaneGraph, r: Rng): void {
   for (const [n, x, z, h, s] of [['a', -632, -470, 0.3, 1.1], ['b', -528, -556, 1.2, 1.1], ['a', -500, -574, 2.2, 0.8], ['b', -662, -442, 0.4, 1.3], ['c', -600, -384, 0.6, 0.8], ['a', -484, -372, 1.7, 1], ['b', 20, -640, 0.8, 0.9], ['a', 296, -628, 2.8, 0.7], ['b', 348, -556, 1.9, 0.75], ['b', -230, -556, 0.4, 0.75], ['a', -466, -642, 0.9, 0.9], ['a', 730, -690, 0.5, 1.2], ['b', 40, -708, 0.2, 0.9], ['a', -560, -700, 0.2, 1.2], ['b', 660, -470, 1, 0.9]] as const) spire(n, x, z, h, s, n === 'c' ? 9 : 3.4, n === 'c' ? 40 : n === 'a' ? 22 : 13);
   for (const [n, x, z, s] of [['c', -640, -520, 1], ['a', -628, -512, 1.2], ['c', -540, -430, 1.1], ['a', -470, -460, 1], ['c', -36, -646, 0.9], ['a', -24, -642, 1], ['a', -206, -632, 0.9], ['c', -218, -636, 0.8], ['c', 36, -654, 1], ['a', 30, -644, 1], ['a', 270, -640, 1.2], ['c', 314, -622, 0.8], ['b', 306, -618, 1], ['a', 392, -624, 1], ['c', 412, -606, 0.9], ['c', -430, -626, 0.8], ['a', 700, -470, 1.1], ['c', 690, -520, 0.7], ['a', 640, -545, 0.9], ['b', -6, -462, 1.2], ['a', 740, -600, 1.4], ['c', 748, -560, 1], ['a', -780, -600, 1.4], ['c', -788, -660, 1.2], ['a', -734, -786, 1.2], ['a', -468, -748, 0.8], ['a', 60, -752, 0.9], ['c', 460, -752, 0.8], ['a', 340, -762, 0.8], ['a', -240, -712, 0.8], ['b', -180, -720, 1.2]] as const) ball(n, x, z, s, r.range(0, 6));
 }
-function scree(b: WorldBuilder, x0: number, x1: number, g: LaneGraph): void {
+/**
+ * A heap of rubble: drawn, solid, and part of the ground. rows[i][k]: i runs to the right for somebody who looks up at it, k from the top down. Drawn twice as fine as it is solid, with streaks
+ * of darker stuff that has come down lately; `edge` = share of the outer columns that fade into the colour of the land.
+ */
+function heap(b: WorldBuilder, rows: readonly (readonly V3[])[], seed: number, o: { solid?: boolean; ground?: boolean } = {}): void {
+  const nx = rows.length - 1, nz = rows[0].length - 1, f = 2, mixc = (a: number, c: number, t: number): number => [16, 8, 0].reduce((q, h) => q | (Math.round(((a >> h) & 255) + (((c >> h) & 255) - ((a >> h) & 255)) * Math.max(0, Math.min(1, t))) << h), 0);
+  const P = (i: number, k: number): V3 => { const a = Math.min(nx - 1, Math.floor(i)), c = Math.min(nz - 1, Math.floor(k)), u = i - a, v = k - c, A = rows[a][c], B = rows[a + 1][c], C = rows[a][c + 1], D = rows[a + 1][c + 1], m = (q: 'x' | 'y' | 'z') => (A[q] * (1 - u) + B[q] * u) * (1 - v) + (C[q] * (1 - u) + D[q] * u) * v; return { x: m('x'), y: m('y'), z: m('z') }; };
+  const mid = rows[nx >> 1][nz >> 1]; b.chunkAt(mid.x, mid.z); const s = b['sink']('world'), W = nz * f + 1, at0 = s.n; for (let i = 0; i <= nx * f; i++) for (let k = 0; k <= nz * f; k++) {
+    const p = P(i / f, k / f), l = P(Math.max(0, i / f - 0.6), k / f), r = P(Math.min(nx, i / f + 0.6), k / f), u = P(i / f, Math.max(0, k / f - 0.6)), d = P(i / f, Math.min(nz, k / f + 0.6)), ax = r.x - l.x, ay = r.y - l.y, az = r.z - l.z, cx = u.x - d.x, cy = u.y - d.y, cz = u.z - d.z; let x = ay * cz - az * cy, y = az * cx - ax * cz, z = ax * cy - ay * cx; const q = Math.hypot(x, y, z) || 1; x /= q; y /= q; z /= q;
+    const t = 0.45 + 0.75 * noise(i * 0.7 + seed, k * 0.13) + 0.45 * noise(i * 1.9 + seed, k * 0.4), out = Math.min(1, Math.max(0, k / (nz * f) - 0.62) * 2.4), col = mixc(mixc(0xa9744f, 0x86583d, t), 0xb8845f, out); b.vert(s, p.x, p.y, p.z, x, y, z, p.x / 3.4, p.z / 3.4, { ...RUBBLE, col, col2: mixc(0x7a5239, 0x9a6d4c, t) }, 0.82 + 0.18 * out);
+  }
+  for (let i = 0; i < nx * f; i++) for (let k = 0; k < nz * f; k++) { const a = at0 + i * W + k; b.tri(s, a, a + 1, a + W + 1); b.tri(s, a, a + W + 1, a + W); }
+  const V = rows.flat(), I: number[] = [], m = nz + 1; for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const p = i * m + k; I.push(p, p + 1, p + m + 1, p, p + m + 1, p + m); } if (o.solid !== false) b.mesh(V, I, 'dirt');
+  if (o.ground) for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) for (const [A, B, C] of [[rows[i][k], rows[i][k + 1], rows[i + 1][k + 1]], [rows[i][k], rows[i + 1][k + 1], rows[i + 1][k]]] as const) { const det = (B.x - A.x) * (C.z - A.z) - (C.x - A.x) * (B.z - A.z); if (Math.abs(det) < 0.02) continue; const gx = ((B.y - A.y) * (C.z - A.z) - (C.y - A.y) * (B.z - A.z)) / det, gz = ((C.y - A.y) * (B.x - A.x) - (B.y - A.y) * (C.x - A.x)) / det; b.ground([[A.x, A.z], [B.x, B.z], [C.x, C.z]], (x, z) => A.y + gx * (x - A.x) + gz * (z - A.z)); }
+}
+/** Returns its rows, for the flanks. */
+function scree(b: WorldBuilder, x0: number, x1: number, g: LaneGraph): V3[][] {
   // from the rim of the north wall straight down to the verge of Canyon Road, a little hollow so that landings are soft
   const wall = columns(WALLS[0]).map((c) => ({ x: c.x + c.nx * c.depth, z: c.z + c.nz * c.depth })), road = roadLine(g, 'rk_canyon'), cross = (l: readonly { x: number; z: number }[], x: number): number => { for (let i = 1; i < l.length; i++) if ((l[i - 1].x - x) * (l[i].x - x) <= 0) return l[i - 1].z + (l[i].z - l[i - 1].z) * ((x - l[i - 1].x) / (l[i].x - l[i - 1].x || 1)); return l[0].z; };
   const nx = 6, nz = 10, rows: V3[][] = []; for (let i = 0; i <= nx; i++) { const t = i / nx, xt = x0 + (x1 - x0) * t, flare = (t - 0.5) * 14, z0 = cross(wall, xt) - 5, z1 = cross(road, xt + flare) - 16.5, yt = b.groundY(xt, z0) - 0.12, yb = b.groundY(xt + flare, z1) - 0.3, side = i === 0 || i === nx ? 1 : 0, row: V3[] = [];
     for (let k = 0; k <= nz; k++) { const s = k / nz, u = Math.max(0, (s - 0.05) / 0.95), f = u < 0.72 ? u * 1.13 : 0.8136 + (1 - 0.8136) * (1 - (1 - (u - 0.72) / 0.28) ** 1.65), x = xt + flare * s; row.push({ x, y: yt + (yb - yt) * Math.min(1, f) + (k > 1 && k < nz && !side ? noise(x * 0.16, s * 11) * 0.35 : 0) - side * 2.6 * Math.sin(s * PI), z: z0 + (z1 - z0) * s }); } rows.push(row); }
-  const V = rows.flat(), I: number[] = [], M1 = RUBBLE, m = nz + 1; for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) { const a = rows[i][k], d = rows[i + 1][k], e = rows[i + 1][k + 1], f = rows[i][k + 1]; b.chunkAt(a.x, a.z); b.quad(f, e, d, a, M1, f.x / 3.4, f.z / 3.4, d.x / 3.4, d.z / 3.4, 0.95, 0.95); const p = i * m + k; I.push(p, p + 1, p + m + 1, p, p + m + 1, p + m); }
-  b.mesh(V, I, 'dirt'); const mid = rows[nx >> 1]; b.ground([[rows[0][0].x, rows[0][0].z], [rows[0][nz].x, rows[0][nz].z], [rows[nx][nz].x, rows[nx][nz].z], [rows[nx][0].x, rows[nx][0].z]], (_x, z) => { for (let k = 0; k < nz; k++) if (z <= mid[k + 1].z) { const t = Math.max(0, (z - mid[k].z) / (mid[k + 1].z - mid[k].z)); return mid[k].y + (mid[k + 1].y - mid[k].y) * t; } return mid[nz].y; }, true);
+  heap(b, rows, x0); const mid = rows[nx >> 1]; b.ground([[rows[0][0].x, rows[0][0].z], [rows[0][nz].x, rows[0][nz].z], [rows[nx][nz].x, rows[nx][nz].z], [rows[nx][0].x, rows[nx][0].z]], (_x, z) => { for (let k = 0; k < nz; k++) if (z <= mid[k + 1].z) { const t = Math.max(0, (z - mid[k].z) / (mid[k + 1].z - mid[k].z)); return mid[k].y + (mid[k + 1].y - mid[k].y) * t; } return mid[nz].y; }, true);
   // rocks half buried along both edges, big ones above, small ones where the slope runs out
   for (const i of [0, nx]) for (let j = 0; j < 6; j++) { const k = 2 + j * 1.2, a = rows[i][Math.floor(k)], c = rows[i][Math.floor(k) + 1], t = k % 1, sg = i ? 1 : -1, low = j > 3, s = low ? 1.1 : 0.5 + 0.12 * ((j * 7 + i) % 3); b.model(low ? 'rr_boulder_b' : j % 2 ? 'rr_boulder_a' : 'rr_boulder_c', a.x + (c.x - a.x) * t + sg * (low ? 0 : 1.1), a.y + (c.y - a.y) * t - (low ? 0.2 : 0.9), a.z + (c.z - a.z) * t, j * 1.7 + i, { scale: low ? s : j % 2 ? s * 1.5 : s }); }
+  return rows;
+}
+/** The flanks of such a slope run out into the rock on both sides and under the sand below, at the angle at which rubble comes to rest. wide = metres to the left and to the right. */
+function flanks(b: WorldBuilder, rows: readonly (readonly V3[])[], seed: number, wide: readonly [number, number]): void {
+  const nx = rows.length - 1; for (const e of [0, nx]) { const sg = e ? 1 : -1, w = wide[e ? 1 : 0], L = [0, 0.3, 0.62, 1].map((q) => rows[e].map((p, k): V3 => { const r = 1 + 0.35 * noise(k * 0.55 + e, seed * 0.1 + q * 0.7), o = q * w * r; return { x: p.x + sg * o, y: p.y - o * 0.66 - (q ? 0.5 * Math.max(0, noise(k * 0.8, q * 5 + e)) : 0), z: p.z + q * 1.5 * noise(k * 0.4, e + 9) }; })); heap(b, sg > 0 ? L : [...L].reverse(), seed + e, { ground: true }); }
+  const d = new Rng(977 + Math.round(seed)), nz = rows[0].length - 1; for (let k = 0; k < 26; k++) { const i = d.int(0, nx - 1), j = Math.min(nz - 1, Math.floor(d.range(0.12, 0.98) ** 0.7 * nz)), a = rows[i][j], c = rows[i + 1][j + 1], t = d.next(), s = d.range(0.12, 0.34); b.model('rr_boulder_b', a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t - 0.12, a.z + (c.z - a.z) * t, d.range(0, 6), { scale: s }); } // small stuff all over it, nothing a wheel would notice
+}
+/** What has come down from the walls: a cone of rubble under every gully, blocks along the foot, more of them on the terraces. Built last and without the random numbers of the others, so nothing else moves. One kind of stone for all of it: every kind costs draw calls. */
+function fallen(b: WorldBuilder, g: LaneGraph): void {
+  const d = new Rng(4711), near = (x: number, z: number, r: number): boolean => b.props.some((p) => Math.abs(p.x - x) < r && Math.abs(p.z - z) < r && Math.hypot(p.x - x, p.z - z) < r) || !b.isClear(x, z, r), ways = [...TRACKS.map((t) => [t.pts, t.hw] as const), ...g.segments.map((s) => [s.pts, s.halfWidth] as const)], off = (x: number, z: number, m: number): boolean => ways.every(([l, hw]) => { for (const p of l) if (Math.hypot(p.x - x, p.z - z) < hw + m + 2) return false; return true; }), big = b.models.filter((m) => /^rr_(boulder|spire|portal|arch|water|leg|bent)/.test(m.name)).map((m) => [m.x, m.z] as const);
+  // stone where the cliff bends up to the mine gate: the slanting sheets beside it are no sight
+  { const m = at(MINE, MINE_IN.from); for (const [o, f, y, k, h] of [[12.6, 0.2, 1.4, 1.15, 0.7], [-12.8, 0.4, 1.2, 1.1, 2.9], [11.2, 2.6, 6.6, 0.9, 4.1], [-11.4, 2.8, 6.4, 0.95, 5.2], [15.4, -0.8, 0.2, 0.6, 1.9]] as const) { const x = m.x - m.dz * o + m.dx * f, z = m.z + m.dx * o + m.dz * f; b.model('rr_boulder_c', x, m.y + y - 1.2, z, h, { scale: k }); } }
+  for (const w of WALLS) if (w.cut) {
+    const { C, rows } = wallShape(b, w);
+    for (const u of GULLIES) if (u.wall === w.id) { // half a cone, its top in the gully
+      let i = 0; C.forEach((c, k) => { if (Math.abs(c.x - u.x) < Math.abs(C[i].x - u.x)) i = k; }); const c = C[i], R = 8 + u.hw * 0.4, H = 3.4 + u.deep * 0.36, ax = c.x + c.nx * 3.4, az = c.z + c.nz * 3.4, L: V3[][] = [], n = 10; for (let k = 0; k <= n; k++) { const a = (k / n - 0.5) * 2.9, r1 = R * (0.84 + 0.34 * noise(k * 0.62 + u.x, 3)), dx = -c.nx * Math.cos(a) - c.nz * Math.sin(a), dz = -c.nz * Math.cos(a) + c.nx * Math.sin(a); L.push([0, 0.16, 0.34, 0.54, 0.77, 1].map((q) => { const x = ax + dx * r1 * q, z = az + dz * r1 * q, y = b.groundY(x, z), t = Math.max(0, 1 - q * 1.02); return { x, y: y + H * (t * t * 0.72 + t * 0.28) * (1 + 0.3 * noise(k * 0.8 + u.x, 11) * Math.min(1, q * 4)) - 0.45 * q ** 3 + (q > 0.1 && q < 0.9 ? 0.4 * noise(k * 1.1 + u.x, q * 4) : 0), z }; })); }
+      heap(b, L, u.x, { ground: true }); for (let k = 0; k < 9; k++) { const p = L[d.int(1, n - 1)][d.int(2, 5)], s = d.range(0.2, 0.62); b.model('rr_boulder_b', p.x + d.range(-0.7, 0.7), p.y - 0.25 * s, p.z + d.range(-0.7, 0.7), d.range(0, 6), { scale: s }); }
+    }
+    // blocks at the foot, close to the wall; whatever is knee high is only drawn
+    const last = C[C.length - 1].s; let i = 0; for (let s = 9; s < last - 9; s += d.range(7, 26)) {
+      while (i < C.length - 2 && C[i + 1].s < s) i++; const c = C[i], k = d.range(0.2, 0.8) ** 2 * 1.9 + 0.18, R = [1.5, 1.1, 1.2], o = 0.4 + R[0] * k * 0.8 + d.range(0, 1.1), t = d.next(), h = d.range(0, 6), x = rows[i][0].x + (rows[i + 1][0].x - rows[i][0].x) * t - c.nx * o, z = rows[i][0].z + (rows[i + 1][0].z - rows[i][0].z) * t - c.nz * o; if (near(x, z, R[0] * k + 1.6) || !off(x, z, R[0] * k + 1) || big.some((p) => Math.hypot(p[0] - x, p[1] - z) < 9)) continue;
+      const y = b.groundY(x, z); if (Math.abs(b.groundY(x - c.nx, z - c.nz) - y) > 0.7) continue; b.model('rr_boulder_b', x, y - 0.22 * k, z, h, { scale: k }); if (R[1] * k > 0.55) b.at(x, y, z, h, () => b.hull([[-1, 0], [1, 0], [0, -1], [0, 1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]].flatMap(([a, e]) => [{ x: a * R[0] * k * 0.95, y: -0.4, z: e * R[2] * k * 0.95 }, { x: a * R[0] * k * 0.6, y: R[1] * k, z: e * R[2] * k * 0.6 }]), 'wall'));
+    }
+    // and on the terraces
+    for (let q = 4; q < rows.length - 4; q += 1 + d.int(0, 4)) for (const f of [2, 5, 8]) { const a = rows[q][f], e = rows[q][f + 1], l = Math.hypot(e.x - a.x, e.z - a.z); if (l < 5 || d.chance(0.45)) continue; const t = d.range(0.3, 0.85), k = d.range(0.3, 1.15), x = a.x + (e.x - a.x) * t, z = a.z + (e.z - a.z) * t; if (big.some((p) => Math.hypot(p[0] - x, p[1] - z) < 12)) continue; b.model('rr_boulder_b', x, a.y + (e.y - a.y) * t - 0.2 * k, z, d.range(0, 6), { scale: k }); }
+  }
 }
 
 // ================================================================== the arroyo jump

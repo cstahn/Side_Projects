@@ -282,13 +282,19 @@ def cradle(m):
     m.box(3.6, .12, 6.6, IRON, y=.02)
 
 # ------------------------------------------------------------------ magenta outlines, only drawn while the player can fire the piece
-MAG = glow('#ff2e9a', .55)
+# magenta = "this can come down". The game shows these while the player can set it off (setpieces/rustwater.ts, class Outline): a painted band and one lamp that blinks. The tubes are dark glass
+# by day and only burn at night: a deep colour with full power instead of a bright one with half of it.
+MAG = glow('#7d1348', 1.0); BAND = S('#c21f78', PAINT, .35, layer=LI('metalPanel'), uv=uv_plate); EDGE = S('#d8d6d0', PAINT, .3, layer=LI('metalPanel'), uv=uv_plate)
 def g_sts(m):
     for s in (-1, 1):
-        for q in (-1, 1): m.box(.16, GY, .16, MAG, x=s*LEGX+s*.9, z=q*(LEGZ+.8))
-        m.box(112, .16, .16, MAG, x=-22, y=GY+2.2, z=s*3.8)
+        for q in (-1, 1):
+            m.box(1.60, 1.5, 1.40, BAND, x=s*LEGX, y=4.0, z=q*LEGZ, skip=('-y', '+y')); [m.box(1.62, .14, 1.42, EDGE, x=s*LEGX, y=y, z=q*LEGZ, skip=('-y', '+y')) for y in (3.84, 5.52)]
+            m.box(.09, GY-7, .09, MAG, x=s*LEGX+s*.8, y=6.2, z=q*(LEGZ+.72))
+        m.box(112, .09, .09, MAG, x=-22, y=GY+2.2, z=s*3.8)
+    m.box(.5, .12, .5, IRON, x=LEGX+.5, y=5.8, z=LEGZ+.95); m.cyl(.2, .42, glow('#ff2e9a', .95), x=LEGX+.5, y=5.92, z=LEGZ+.95, seg=10)
 def g_tank(m):
-    for y in (.3, 10.9): m.tube([(8.7*cos(2*PI*k/24), y, 8.7*sin(2*PI*k/24)) for k in range(25)][::2]+[(8.7, y, 0)], .09, MAG, seg=3)
+    m.cyl(8.66, .9, BAND, y=7.4, seg=28, caps=False); m.cyl(8.68, .12, EDGE, y=7.3, seg=28, caps=False); m.cyl(8.68, .12, EDGE, y=8.28, seg=28, caps=False); m.cyl(.22, .45, glow('#ff2e9a', .95), y=11.0, z=-8.5, seg=10)
+    for y in (.3, 10.9): m.tube([(8.7*cos(2*PI*k/24), y, 8.7*sin(2*PI*k/24)) for k in range(25)][::2]+[(8.7, y, 0)], .06, MAG, seg=3)
 
 # ------------------------------------------------------------------ breakable props
 SKIN = S('#ffffff', PAINT, .45, layer=LI('metalPanel'), uv=uv_plate); NAMBER = glow('#ffb52e', .7)

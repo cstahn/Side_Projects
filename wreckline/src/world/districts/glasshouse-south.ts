@@ -79,7 +79,10 @@ function yard(b: WorldBuilder, kit: CityKit): void {
 /** Concrete sides of the cutting: land below the sea is not drawn by the terrain. */
 function trough(b: WorldBuilder, kit: CityKit): void {
   const l = kit.middle('gh_buffer').filter((p) => p.x > 415 && p.z > 116 && p.z < 300), m = withMat(Look.concrete, { col: 0x807d77 });
-  for (const s of [-1, 1]) for (let i = 0; i + 1 < l.length; i++) { const row = (k: number): V3[] => { const a = l[Math.max(0, k - 1)], c = l[Math.min(l.length - 1, k + 1)], d = Math.hypot(c.x - a.x, c.z - a.z), nx = -(c.z - a.z) / d, nz = (c.x - a.x) / d; return [9.4, 12.2, 15.2, 18.4, 21.8].map((o, j) => { const x = l[k].x + nx * o * s, z = l[k].z + nz * o * s; return { x, y: j ? b.groundY(x, z) + (j < 4 ? 0.06 : 0) : l[k].y - 0.03, z }; }); }; const P = row(i), R = row(i + 1); b.chunkAt(l[i].x, l[i].z); for (let j = 0; j + 1 < P.length; j++) s > 0 ? b.strip([P[j], R[j]], [P[j + 1], R[j + 1]], m) : b.strip([P[j + 1], R[j + 1]], [P[j], R[j]], m); }
+  for (const s of [-1, 1]) for (let i = 0; i + 1 < l.length; i++) { const row = (k: number): V3[] => { const a = l[Math.max(0, k - 1)], c = l[Math.min(l.length - 1, k + 1)], d = Math.hypot(c.x - a.x, c.z - a.z), nx = -(c.z - a.z) / d, nz = (c.x - a.x) / d; return [9.4, 12.2, 15.2, 18.4, 21.8].map((o, j) => { const x = l[k].x + nx * o * s, z = l[k].z + nz * o * s; return { x, y: j ? b.groundY(x, z) + (j < 4 ? 0.06 : 0) : l[k].y - 0.03, z }; }); }; const P = row(i), R = row(i + 1); b.chunkAt(l[i].x, l[i].z); for (let j = 0; j + 1 < P.length; j++) {
+      if (j && Math.min(P[j].y, P[j + 1].y, R[j].y, R[j + 1].y) > -1.9) continue; // the land is drawn here, in the same concrete (back-lots.ts); it is only missing below the sea
+      s > 0 ? b.strip([P[j], R[j]], [P[j + 1], R[j + 1]], m) : b.strip([P[j + 1], R[j + 1]], [P[j], R[j]], m);
+    } }
 }
 
 // ------------------------------------------------------------------ the landing strip

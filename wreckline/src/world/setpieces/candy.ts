@@ -54,7 +54,7 @@ abstract class Seaside extends SetPiece {
     }
   }
   /** The pink outline: shown while the player could fire it. */
-  protected pulse(place: (m: THREE.InstancedMesh) => void): void { const o = this.outline; if (!o) return; const on = this.info.armed || this.phase === 'warning'; this.lit += ((on ? 1 : 0) - this.lit) * .12; o.visible = this.lit > .02 && this.phase !== 'landed' && this.phase !== 'action'; if (o.visible) { place(o); o.instanceMatrix.needsUpdate = true; dim(o, this.lit * (.55 + .45 * Math.sin((this.g.time?.real ?? this.clock) * 9))); } }
+  protected pulse(place: (m: THREE.InstancedMesh) => void): void { const o = this.outline; if (!o) return; const on = this.info.armed || this.phase === 'warning'; this.lit += ((on ? 1 : 0) - this.lit) * .12; o.visible = this.lit > .02 && this.phase !== 'landed' && this.phase !== 'action'; if (o.visible) { place(o); o.instanceMatrix.needsUpdate = true; dim(o, (.22 + .78 * (this.g.sky?.night ?? 1)) * this.lit * (.55 + .45 * Math.sin((this.g.time?.real ?? this.clock) * 9))); } }
 }
 
 // ================================================================== the ferris wheel

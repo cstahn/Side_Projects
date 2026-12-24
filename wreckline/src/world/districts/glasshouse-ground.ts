@@ -3,12 +3,13 @@
  * The core (AREA) is one flat floor that we carry ourselves; outside of it the land carries the roads and we lay pavements on top.
  */
 import type { V3 } from '../../core/types';
-import { area2, inPoly, inset, rect, segDist, triangulate, type Mat, type P2, type WorldBuilder } from '../builder';
+import { area2, inPoly, inset, mat, rect, segDist, triangulate, type Mat, type P2, type WorldBuilder } from '../builder';
 import { buildLaneGraph, type LaneGraph } from '../lanes';
-import { KERB, paveBlock, paveRoads, traceBlocks, type Block, type Zone } from '../roads';
+import { along, KERB, lengthOf, paveBlock, paveRoads, traceBlocks, wear, type Block, type Zone } from '../roads';
 import type { Terrain } from '../terrain';
+import { lotsLand } from './back-lots';
 import { AREA, FLAT, glasshouseGraph, HILL_BOX, hillY, MINE, STEPS, stepsY } from './glasshouse-plan';
-import { Look } from './looks';
+import { Look, ROAD_LOOK } from './looks';
 import { RING } from './plan';
 
 let cache: { g: LaneGraph; blocks: Block[]; outer: Block } | null = null;
@@ -28,8 +29,8 @@ export function land(t: Terrain): void {
   t.pad(rect(STEPS.x - STEPS.hw - 2, -232, STEPS.x + STEPS.hw + 2, -132), (_x, z) => stepsY(z), { blend: 7 });
   for (const id of MINE) t.road(id, { raised: false }); t.road('gh_buffer', { raised: false, flat: 2.5, blend: 9 });
   for (const b of own().blocks) if (!isYard(b) && !inCore(b)) t.floor(inset(b.pts, 3.5), isHilly(b) ? undefined : 0);
-  // the yard is gravel, the back lots are old asphalt, the rest of the strip under the ring is left to the weeds
-  const g = own().g; t.surf((x, z) => { const n = g.nearestLane({ x, y: 0, z }, 62, undefined, true); return !!n && !inPoly(core, x, z); }, 'asphalt', { rect: { minX: -420, maxX: 470, minZ: -352, maxZ: 420 }, col: 0x3a3a3a, col2: 0x202021 });
+  // the back lots between our streets and the ring: tarmac where it is level, weeds where it is not. The yard is gravel
+  lotsLand(t);
   const yard = own().blocks.find(isYard)!; t.surf(yard.pts, 'dirt', { col: 0x67645e, col2: 0x403e3a });
 }
 
@@ -41,13 +42,21 @@ const turn = (p: P2[]): P2[] => (area2(p) > 0 ? [...p].reverse() : [...p]);
 export function groundwork(b: WorldBuilder, map: LaneGraph, rnd: () => number, o: PaveSpec): void {
   for (const [x0, x1, z0, z1] of [[AREA.minX, 130, AREA.minZ, 212], [130, 158, -136, 212]]) b.solid((x0 + x1) / 2, -2, (z0 + z1) / 2, (x1 - x0) / 2, 2, (z1 - z0) / 2, 'asphalt');
   const ring = new Set(RING.map((n) => n.id)), mine = new Set(own().g.junctions.map((j) => j.node));
-  paveRoads(b, map, { rnd, only: (r) => MINE.has(r), node: (n) => mine.has(n) && !ring.has(n) });
+  paveRoads(b, map, { rnd, only: (r) => MINE.has(r), node: (n) => mine.has(n) && !ring.has(n) }); repairs(b, map);
   for (const blk of own().blocks) {
     if (isYard(blk)) { edging(b, blk.pts); continue; } const zones = o.zones.filter((z) => inPoly(blk.pts, z.at[0], z.at[1])).map((z) => ({ ...z.zone, pts: turn(z.zone.pts) })), pave = o.pave?.(blk.cx, blk.cz);
     if (isHilly(blk)) slopeBlock(b, blk.pts, o.drives, pave ?? Look.pavement); else paveBlock(b, blk, { zones, drives: o.drives, pave });
   }
   outerPavement(b, o.drives);
 }
+/** More tar and more patches on the old streets, joints every 5 m on those of concrete. */
+function repairs(b: WorldBuilder, map: LaneGraph): void {
+  for (const s of map.segments) {
+    const k = MINE.has(s.road) ? ROAD_LOOK[s.road] : undefined, up = s.pts.map((p) => ({ ...p, y: p.y + 0.0035 })); if (k === 'worn') wear(b, up, s.halfWidth, s, s.index + 9000, { cracks: 1.7, patches: 2.6 }); if (k !== 'slabs') continue;
+    for (let q = 3, L = lengthOf(s.pts); q < L - 2; q += 5) { const { p, d, b: lean } = along(s.pts, q), A = (o: number, e: number): V3 => ({ x: p.x - d.z * o + d.x * e, y: p.y + lean * o + 0.0125, z: p.z + d.x * o + d.z * e }), w = s.halfWidth - 0.1; b.chunkAt(p.x, p.z); b.strip([A(-w, 0.03), A(w, 0.03)], [A(-w, -0.03), A(w, -0.03)], SEAM); }
+  }
+}
+const SEAM = mat(0x2a2a2a, { layer: 33, m: 2, gloss: 0.4, variant: 'road' });
 /** Open ground that starts right at the asphalt: a flat kerb stone and a strip of slabs draw the line between the two. You can drive over it. */
 function edging(b: WorldBuilder, outline: readonly P2[]): void {
   const src = finer(outline, [], true), rows = [src, inset(src, () => 0.38), inset(src, () => 1.9)], at = (r: number, i: number, y: number): V3 => { const p = rows[r][i % src.length], q = src[i % src.length]; return { x: p[0], y: b.groundY(q[0], q[1]) + y, z: p[1] }; };

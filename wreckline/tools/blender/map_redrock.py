@@ -1,6 +1,6 @@
 """REDROCK models: rocks, railway, water tower, chimney, roadside giants, quarry plant, cactus.
 Usage: tools/lock.sh /opt/bvenv/bin/python tools/blender/map_redrock.py public/assets/map_redrock.bin [names...]
-Writes two packs, each under 900 KB: map_redrock.bin (everything built by people) and map_rocks.bin beside it (rock and cactus).
+Writes two packs, each under 900 KB: map_redrock.bin (everything built by people) and map_rocks.bin beside it (rock, cactus, and the digger, for which the first had no room).
 Names: rr_*  scenery and set-piece parts (with rr_*_lo above 300 triangles), p_cactus*  the one new prop type.
 Origins are at ground centre unless noted. Front = -z.
 Boulders are photo-scanned rocks from Poly Haven (CC0): fetched once into $WL_SCANS (default: a folder in the temp directory), thinned out here, dressed in the game's own sandstone.
@@ -319,14 +319,61 @@ def windpump(m):
         a = 2*PI*i/n; m.at(0, 10.4, -.6, rz=a); m.box(.5, 1.7, .04, S('#a9acac' if i % 4 else '#8a5a42', MATTE, .5), y=.55, ry=.5); m.pop()
     m.cyl(.3, .4, g, y=10.4, z=-.6, axis='z', seg=8); m.box(.1, .12, 3, g, y=10.4, z=1); m.box(.05, 1.4, 1.6, S('#94402f', MATTE, .5, col2='#6e4a3a', layer=LI('plaster')), y=9.75, z=2.6)
 def digger(m):
-    """Quarry shovel, 13 m to the top of the boom. Faces -z."""
-    y_ = S('#c8952c', MATTE, .45, col2='#7a5228', layer=LI('plaster')); k = S('#2a2b2c', MATTE, .35)
-    for s in (-1, 1): m.extrude([(-4.2, .3), (4.2, .3), (4.9, 1.1), (4.2, 2.1), (-4.2, 2.1), (-4.9, 1.1)], 1.5, k, axis='x', bevel=.1, x=s*2.6)
-    m.cyl(1.8, .7, k, y=1.9, seg=12); m.box(5.8, 3.4, 6.8, y_, y=2.6, z=1.6, bevel=.25); m.box(2.2, 2.6, 2.6, y_, x=-1.7, y=2.9, z=-2.6, bevel=.12); m.box(1.7, 1.5, .06, glow('#ffd9a0', .4), x=-1.7, y=3.7, z=-3.93); m.box(5.9, .6, 6.9, k, y=3.6, z=1.6)
-    beam(m, (.9, 4.6, -1.8), (.9, 12.6, -8.6), 1.1, y_, 1.4); beam(m, (.9, 12.6, -8.6), (.9, 5.4, -12.8), .8, y_, 1.0); beam(m, (.9, 7.2, -1.2), (.9, 10.6, -7.6), .4, STEEL_)
-    m.at(.9, 3.0, -13.0, rx=.5); m.box(2.6, 2.4, 2.4, k, bevel=.2)
-    for x in (-1, -.35, .35, 1): m.cyl(.18, .9, STEEL_, x=x, y=-.2, z=-1.3, r2=.03, seg=4, rx=-1.4)
-    m.pop(); m.cyl(.16, .1, glow('#ff8a20', 1), x=2.2, y=6.05, z=3, seg=8)
+    """Hydraulic quarry digger, 13 m to the top of the boom. Faces -z: tracks, turning deck, engine house with grilles, glazed cabin, bent boom, stick and an open bucket with teeth."""
+    Y = K.worn('#c98d1e', .4, kind=PAINT); YD = K.worn('#a8761c', .35, kind=PAINT); k = S('#2c2d2e', MATTE, .3); mud = S('#5a4a3c', MATTE, .12, col2='#3a322a', layer=LI('plaster')); MUD2 = S('#4e4035', MATTE, .16, col2='#3a322a', layer=LI('plaster')); G = S('#1d262b', GLASS, 1.0); ROD = S('#c4c8ca', METAL, .8); PIN = S('#4a4b4c', METAL, .45); GR = S('#3b3d3e', MATTE, .3, col2='#1f2021', layer=LI('corrugated')); L = K.LOW
+    # tracks: a chain of shoes round a frame, sprocket and idler at the ends, rollers below
+    for s in (-1, 1):
+        x = s*2.6; r, z1 = .92, 3.75
+        if L: m.extrude([(-z1, .06), (z1, .06), (z1+.8, .5), (z1+.8, 1.4), (z1, 1.94), (-z1, 1.94), (-z1-.8, 1.4), (-z1-.8, .5)], 1.3, mud, axis='x', x=x)
+        else:
+            per = 4*z1+2*PI*r; n = 34
+            for i in range(n):
+                q = per*i/n
+                if q < 2*z1: z, y, a = -z1+q, .08, 0
+                elif q < 2*z1+PI*r: a = (q-2*z1)/r; z, y = z1+math.sin(a)*r, .08+r-math.cos(a)*r
+                elif q < 4*z1+PI*r: z, y, a = z1-(q-2*z1-PI*r), .08+2*r, PI
+                else: a = PI+(q-4*z1-PI*r)/r; z, y = -z1+math.sin(a)*r, .08+r-math.cos(a)*r
+                m.at(x, y, z, rx=-a); m.box(1.3, .15, per/n*.84, mud if i % 2 else MUD2, y=-.08, skip=('+y',) if abs(a) < .01 else ()); m.pop()
+            for z in (-z1, z1): m.cyl(.72, 1.0, PIN, x=x-.5, y=.08+r, z=z, axis='x', seg=12); m.cyl(.3, 1.24, k, x=x-.62, y=.08+r, z=z, axis='x', seg=6)
+            for z in (-2.5, -1.25, 0, 1.25, 2.5): m.cyl(.3, .9, PIN, x=x-.45, y=.5, z=z, axis='x', seg=6)
+        m.extrude([(-2.9, .75), (2.9, .75), (3.2, 1.15), (2.7, 1.55), (-2.7, 1.55), (-3.2, 1.15)], .8, YD, axis='x', x=x, bevel=0 if L else .05)
+    m.box(4.4, .7, 2.4, k, y=1.0, bevel=0 if L else .1); m.cyl(1.7, .45, PIN, y=1.7, seg=8 if L else 20); m.box(5.5, .34, 7.6, k, y=2.15, z=1.5, bevel=0 if L else .06)
+    # engine house, counterweight, tank and the walkway beside it
+    m.extrude([(1.0, 2.5), (4.9, 2.5), (4.9, 5.0), (4.5, 5.35), (1.5, 5.35), (1.0, 4.9)], 5.3, Y, axis='x', bevel=0 if L else .09)
+    m.extrude([(4.92, 2.2), (5.75, 2.5), (6.0, 3.1), (6.0, 4.4), (5.7, 4.95), (4.92, 5.0)], 5.5, YD, axis='x', bevel=0 if L else .14); m.box(4.2, .55, .06, k, y=3.4, z=6.02)
+    m.box(1.75, 1.75, 2.5, Y, x=1.8, y=2.5, z=-.35, bevel=0 if L else .08)
+    for s in (-1, 1): m.box(.05, 1.35, 2.1, GR, x=s*2.68, y=3.2, z=3.1); m.box(.05, 1.6, .9, k, x=s*2.67, y=3.05, z=1.6) if not L else None
+    m.cyl(.13, 1.0, k, x=1.5, y=5.3, z=3.7, seg=8); m.box(1.6, .22, 1.3, k, x=-.9, y=5.33, z=3.1, bevel=0 if L else .05)
+    if not L:
+        m.tube([(1.5, 6.28, 3.7), (1.5, 6.5, 3.78), (1.5, 6.58, 4.0)], .13, k, seg=8, caps=False)
+        for s in (-1, 1): m.tube([(s*2.5, 5.3, 1.5), (s*2.5, 6.1, 1.5), (s*2.5, 6.1, 4.6), (s*2.5, 5.3, 4.6)], .03, k, seg=4); m.tube([(s*2.5, 5.7, 1.5), (s*2.5, 5.7, 4.6)], .025, k, seg=4)
+        m.tube([(-2.5, 6.1, 4.6), (2.5, 6.1, 4.6)], .03, k, seg=4); [m.box(.5, .05, .3, k, x=2.6, y=2.75+i*.45, z=-1.75+i*.1) for i in range(4)]; m.tube([(2.5, 2.6, -1.7), (2.5, 5.1, -1.5), (2.5, 5.1, .7), (2.5, 4.3, .8)], .03, k, seg=4)
+    # cabin: glass with posts and a roof
+    m.box(1.8, .95, 2.5, Y, x=-1.78, y=2.5, z=-1.05, bevel=0 if L else .07); m.extrude([(-2.2, 3.45), (.1, 3.45), (.1, 5.35), (-1.75, 5.35)], 1.66, G, axis='x', x=-1.78); m.extrude([(-1.95, 5.33), (.28, 5.33), (.22, 5.52), (-1.8, 5.52)], 1.86, Y, axis='x', x=-1.78, bevel=0 if L else .05)
+    for s in (-1, 1):
+        x = -1.78+s*.84; beam(m, (x, 3.42, -2.26), (x, 5.4, -1.8), .1, k); beam(m, (x, 3.42, .1), (x, 5.4, .1), .14, Y); beam(m, (x, 3.42, -.95), (x, 5.4, -.95), .08, k) if not L else None
+    if not L: m.box(.7, .5, .8, k, x=-1.78, y=3.45, z=-.75); m.box(.6, .75, .14, k, x=-1.78, y=3.9, z=-.35); [m.box(.26, .16, .12, glow('#fff0d0', .5), x=-1.78+s*.6, y=5.55, z=-1.72) for s in (-1, 1)]; m.tube([(-2.72, 3.2, -2.3), (-3.05, 3.9, -2.4), (-3.05, 4.4, -2.4)], .03, k, seg=4); m.box(.05, .45, .3, k, x=-3.05, y=4.3, z=-2.4)
+    m.cyl(.14, .26, glow('#ff9a28', .8), x=-1.78, y=5.52, z=-.1, seg=8)
+    # boom, stick and their rams, all in the middle of the machine
+    def arm(P, w, st, x=.25):
+        """Welded box beam along (z, y, height) points."""
+        up, dn = [], []
+        for i, (z, y, h) in enumerate(P): a, b = P[max(0, i-1)], P[min(len(P)-1, i+1)]; d = Vector((b[0]-a[0], b[1]-a[1])).normalized(); q = Vector((-d.y, d.x))*h/2; up.append((z+q.x, y+q.y)); dn.append((z-q.x, y-q.y))
+        m.extrude(up+dn[::-1], w, st, axis='x', x=x, bevel=0 if L else .05)
+    def ram(a, b, x, r=.17, share=.58):
+        a, b = Vector((x, a[1], a[0])), Vector((x, b[1], b[0])); c = a+(b-a)*share; m.tube([a, c], r, YD if L else Y, seg=5 if L else 8); m.tube([c, b], r*.55, ROD, seg=4 if L else 6)
+        if not L: m.tube([c-(b-a).normalized()*.12, c+(b-a).normalized()*.05], r*1.2, k, seg=8)
+    arm([(-.7, 3.5, .8), (-1.9, 6.0, 1.2), (-3.4, 9.2, 1.45), (-5.2, 11.4, 1.35), (-7.0, 12.3, 1.05), (-8.9, 12.7, .7)], .95, Y); arm([(-7.75, 13.75, .5), (-8.9, 12.55, 1.05), (-10.4, 9.4, .85), (-12.2, 5.5, .5)], .7, Y); pins = [(-.7, 3.5, 1.5), (-8.9, 12.65, 1.2), (-12.2, 5.5, 1.7), (-3.9, 9.5, 1.9)]
+    for z, y, w in pins: m.cyl(.2, w, PIN, x=.25-w/2, y=y, z=z, axis='x', seg=6 if L else 10)
+    for s in (-1, 1): ram((-2.2, 2.9), (-3.9, 9.5), .25+s*.72, .2)
+    ram((-4.6, 12.2), (-7.75, 13.85), .25, .19); ram((-9.0, 13.3), (-12.35, 7.3), .25, .15); beam(m, (.25, 7.3, -12.35), (.25, 5.9, -13.0), .16, PIN)
+    if not L:
+        for s in (-1, 1): m.tube([(.25+s*.2, 4.6, -.6), (.25+s*.22, 6.4, -1.35), (.25+s*.22, 9.6, -2.75), (.25+s*.22, 12.0, -4.7), (.25+s*.22, 13.05, -6.8), (.25+s*.24, 13.6, -8.4), (.25+s*.2, 12.7, -9.6), (.25+s*.2, 9.6, -10.95)], .055, k, seg=4, caps=False); m.tube([(.25+s*.45, 3.3, .7), (.25+s*.45, 4.6, .5), (.25+s*.35, 5.0, -.4), (.25+s*.2, 4.6, -.75)], .06, k, seg=4, caps=False)
+        for s in (-1, 1): m.box(.3, .24, .2, glow('#fff0d0', .5), x=.25+s*.62, y=9.9, z=-3.0)
+    # bucket: a curved shell between two cheeks, open towards the machine, teeth along the lip
+    out_ = [(-12.55, 6.05), (-13.3, 5.35), (-13.62, 4.4), (-13.45, 3.45), (-12.8, 2.75), (-11.9, 2.55), (-10.75, 2.95)]; inn = [(-10.8, 3.08), (-11.9, 2.72), (-12.7, 2.92), (-13.28, 3.54), (-13.44, 4.4), (-13.15, 5.25), (-12.5, 5.85)]; ST = S('#5b5853', MATTE, .35, col2='#80553a', layer=LI('plaster')); m.extrude(out_+inn, 2.3, ST, axis='x', x=.25)
+    for s in (-1, 1): m.extrude([(-12.0, 6.0), (-12.55, 6.05), (-13.3, 5.35), (-13.62, 4.4), (-13.45, 3.45), (-12.8, 2.75), (-11.9, 2.55), (-10.75, 2.95), (-11.3, 4.6)], .1, ST, axis='x', x=.25+s*1.15); m.box(.14, 1.1, .8, Y if L else ST, x=.25+s*.42, y=5.1, z=-12.35)
+    for x in (-1.0, -.5, 0, .5, 1.0): m.extrude([(-11.0, 2.78), (-10.85, 3.12), (-10.15, 3.34)], .2, PIN, axis='x', x=.25+x)
 def portal(m):
     """Mine portal: heavy timber frame round a 13 m wide, 6.6 m high mouth. Front = -z."""
     for s in (-1, 1): lay(m, 1.0, 7.0, 1.0, TIMBER, x=s*7.1); beam(m, (s*7.1, 4.6, -.2), (s*4.2, 7.0, -.2), .7, TIMBER2); lay(m, .9, 6.6, .9, TIMBER2, x=s*7.0, z=2.4); m.cyl(.12, .3, AMBER, x=s*5.4, y=6.4, z=-.75, seg=8); Mesh.box(m, 1.1, .9, .06, PLATE, x=s*7.1, y=6.3, z=-.53); Mesh.box(m, 1.1, .5, .06, PLATE, x=s*7.1, y=.4, z=-.53)
@@ -364,6 +411,6 @@ if __name__ == '__main__':
     items = [i for i, _ in out]
     if not names or 'cactus' in names: it, t = cactus().out(); K.LOW = True; q, l = cactus().low(); K.LOW = False; items += it+[q]; print('cactus', t, 'lo', l, 'pieces', len(it)-1)
     for it, t in out: lo, hi = it['P'].min(0), it['P'].max(0); print(f"{it['name']:20s} {t:5d} tris  {hi[0]-lo[0]:.1f} x {hi[1]-lo[1]:.1f} x {hi[2]-lo[2]:.1f}  y0 {lo[1]:.1f}")
-    stone = lambda it: it['name'].startswith(('rr_spire', 'rr_butte', 'rr_mesa', 'rr_boulder', 'rr_arch', 'p_cactus')); a, b = [i for i in items if not stone(i)], [i for i in items if stone(i)]
+    stone = lambda it: it['name'].startswith(('rr_digger', 'rr_spire', 'rr_butte', 'rr_mesa', 'rr_boulder', 'rr_arch', 'p_cactus')); a, b = [i for i in items if not stone(i)], [i for i in items if stone(i)]
     if a: write_pack(path, a)
     if b: write_pack(path.replace('map_redrock', 'map_rocks'), b)

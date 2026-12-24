@@ -42,6 +42,13 @@ TWO MORE EXAMPLES   car_vesper.py (long GT: front wing crests, black windscreen 
   - top.wing with inn / out slopes = folded front wings. Their inner face is not seen from the side: give it a panel and a view of its own (INV there), sharing the crest line (edge gap 0).
   - Car.round = .7 puts more corners round the wheel arches. wheel(sweep=17) = turbine spokes. frame(back=True) = black print also seen from inside. preview(arches=[(z, y, r)]) = holes for wheels.
 
+THE BACK AND WHAT BREAKS OPEN (v0.2.1)   The player looks at the back nearly all the time, from 1.75 to 1.95 m up and 5.7 to 6.2 m behind.
+  - The lower edge of the rear bumper is ONE line: about y .43 in the middle, .45 at the corners, up to the wheel arch. Below it nothing but the diffuser stands between the tyres (|x| < .65).
+    A thin sheet from that line inwards closes the bumper from below; liner(a0=12) ends the wheel tub there.
+  - diffuser: its blades may not hang lower in the picture than the tyres stand, or the car seems to float on them: rise = .36 to .40.
+  - belly (underside in three greys), doorcard, aperture (posts and sill of an open door), bay: their colours are in LIFT, so that pack() leaves light in them.
+  - spots(line, n) -> meta tailLine / lampLine, where the game puts its small glows. Letters and plates are cut from Inter (OFL).
+
 TRAPS
   - A wheel tub (liner) is higher than the bonnet beside it on a low car: x0 must stay outside the crest of the wing, or it comes out through the bonnet. The same goes for the dashboard.
   - An outline must keep about 3 cm away from a sharp crease of the master shape, or run exactly along it with a gap: normals flip there and the edge looks ragged.
@@ -573,6 +580,10 @@ def form(side, top, nose, tail, house=None, arches=(), floor=.08, blend=None, ex
     S = Shape(f); S.width = width; S.height = height; S.low = Shape(lambda x, y, z: low(x, y, z)); return S
 
 # =================================================================== 6. ready-made pieces
+# Greys for what only shows when parts are gone or the car lies on its roof. pack() keeps light in them (LIFT), because the rays of the shade are cast on a whole car.
+UND0 = Style('#26282c', MATTE, .22); UND1 = Style('#40434a', MATTE, .38); UND2 = Style('#5b5f67', MATTE, .42); SOOT = Style('#1c1917', MATTE, .1); GEAR = Style('#777a80', METAL, .5); PIPE = Style('#8f8880', METAL, .62)
+BAY0 = Style('#3a3c42', MATTE, .2); BAY1 = Style('#4a4d54', MATTE, .4); CARD = Style('#696b72', CABIN_K, .25); CARD2 = Style('#8f887f', CABIN_K, .2); SILL = Style('#6f7278', METAL, .5); BRIGHT = Style('#c4c7cc', MATTE, .92); RIMS = Style('#92959b', MATTE, .94)      # letters, and the rims of tail pipes: enamel, not metal, so that they stay light when nothing bright is there to mirror
+LIFT = {UND0.col: 105, UND1.col: 125, UND2.col: 130, GEAR.col: 120, PIPE.col: 120, BAY0.col: 95, BAY1.col: 110, CARD.col: 210, CARD2.col: 210, SILL.col: 110, (29, 30, 33): 60, (43, 45, 49): 90, (164, 168, 174): 130, (169, 174, 182): 130, (217, 218, 222): 130, (168, 98, 56): 210, (178, 58, 52): 210, (196, 199, 204): 160, (146, 149, 155): 160}      # the last ones: floor, blades and bright edges of diffusers, chrome, door cloth, letters
 GLOSSB = Style('#0a0a0c', MATTE, .88); BLACK = Style('#121214', MATTE, .35); RUB = Style('#0c0c0d', MATTE, .22); DARK = Style('#08080a', MATTE, .08); LINER = Style('#0b0b0c', MATTE, .05)
 PAINTS = Style('#ffffff', PAINT, .9); PAINT2S = Style('#ffffff', PAINT2, .9); PANE = Style('#1a2026', GLASS, 1.0); LENSS = Style('#ffffff', LENS_K, 1.0); GRILL = Style('#101012', GRILLE_K, .5, 14/255); CARB = Style('#1a1a1c', CARBON_K, .9)
 CHROME = Style('#d9dade', METAL, .95); STEEL = Style('#8d9096', METAL, .6); IRON = Style('#3a3b3f', METAL, .4); TREAD = Style('#141415', RUBBER, .2, 0.); WALL = Style('#121213', RUBBER, .3, 1.); DISCS = Style('#a4a6aa', DISC_K, .75)
@@ -650,9 +661,10 @@ def steering(c, at, r=.185, tilt=22, st=Style('#141416', CABIN_K, .4), trim=Styl
     for u, v in ((-1, .10), (1, .10), (0, -.8)): e = o+U*u*r*.97+W*v*r*.97; s = o+U*u*.045+W*v*.03-F*.01; c.tube([s, .5*(s+e)-F*.006, e], .013, trim, 6, mid=True, flat=.55)
     c.tube([o-F*.03, o-F*.26-W*.03], .03, st, 8, mid=True)
 
-def text(c, s, size, at, st, ry=0.0, rx=0.0, res=2):
-    """Flat letters, centred on `at`, facing +z (ry = pi turns them to the front)."""
-    m = c.one; m.part = c.p; m.text(s, size, 0.0, st, at[0], at[1], at[2], ry, rx, res=res)
+INTER = '/usr/share/fonts/opentype/inter/'      # SIL Open Font License
+def text(c, s, size, at, st, ry=0.0, rx=0.0, res=2, font='InterDisplay-SemiBold.otf'):
+    """Flat letters cut from Inter, centred on `at`, facing +z (ry = pi turns them to the front)."""
+    m = c.one; m.part = c.p; m.text(s, size, 0.0, st, at[0], at[1], at[2], ry, rx, font=INTER+font if os.path.exists(INTER+font) else None, res=res)
 
 # ------------------------------------------------ lamps
 def projector(c, at, r=.026, face=(0, 0, -1), st=Style('#8e9cab', HEAD, .97, .8), bezel=CHROME, seg=16):
@@ -686,12 +698,12 @@ def plate(c, at, s, w=.50, h=.108, facing=1, rx=0.0, col='#e9e9e4', ink='#1c2a44
     x, y, z = at; ca, sa = math.cos(rx), math.sin(rx); o = np.array(at, float); F = np.array((0, -sa, ca))*facing; U = np.array((0, ca, sa)); X = np.array((1., 0, 0))
     def quad(w, h, d, st): c.grid([[o+X*a*w/2+U*b*h/2+F*d for b in (-1, 1)] for a in (-1, 1)], st, out=F, mid=True)
     c.rbox(at, (w+.018, h+.018, .012), st2, .004, 1, rot=(rx, 0, 0), mid=True); quad(w, h, .0068, Style(col, MATTE, .45))
-    q = o+F*.0075-U*h*.30; text(c, s, h*.86, q, Style(ink, MATTE, .3), ry=0 if facing > 0 else math.pi, rx=-math.asin(F[1]))
-def exhaust(c, at, r=.045, L=.26, st=CHROME):
-    """Tail pipe: thick rolled tip, dark inside. at = middle of its mouth."""
+    q = o+F*.0075-U*h*.30; text(c, s, h*.88, q, Style(ink, MATTE, .3), ry=0 if facing > 0 else math.pi, rx=-math.asin(F[1]), res=2)
+def exhaust(c, at, r=.045, L=.26, st=CHROME, wall=None):
+    """Tail pipe: thick rolled tip (wall = how wide the bright rim is), brown and dark inside. at = middle of its mouth."""
     x, y, z = at
     if c.lo: c.fan([(x+r*math.cos(a), y+r*math.sin(a), z) for a in np.arange(6)*1.0472], st, out=(0, 0, 1)); return
-    c.lathe([(-L, r*.92), (-.045, r*.98), (-.002, r), (.002, r*.94), (-.004, r*.88), (-L*.9, r*.84)], 24, st, at, (0, 0, 1), stv=[IRON, st, st, st, IRON]); c.lathe([(-L*.8, r*.86), (-L*.8, 0)], 12, DARK, at, (0, 0, 1))
+    w = wall or r*.16; c.lathe([(-L, r*.92), (-.050, r*.98), (-.004, r), (.004, r-w*.25), (.003, r-w*.8), (-.008, r-w), (-L*.7, r-w*1.3)], 24, st, at, (0, 0, 1), stv=[IRON, st, RIMS, RIMS, RIMS, SOOT]); c.lathe([(-L*.6, r*.86), (-L*.6, 0)], 12, SOOT, at, (0, 0, 1))
 def beam(c, z, y, half, back=0.10, h=.11, d=.06, st=STEEL, arms=.34):
     """Crash beam behind a bumper: what is left when the skin is gone. back = length of the two arms (sign = where the car is)."""
     c.part('shell')
@@ -741,26 +753,83 @@ def bay(c, z0, z1, y0, half, top, rim=None, col=Style('#8a1512', MATTE, .7), eng
     """Engine bay under the bonnet: tub, block with a cover, tower brace. top(z) = height the walls may reach; rim(z) = x of the
     panel edge outside, a shelf closes the way to it. engine=False makes a boot tub."""
     c.part('shell'); n = 5; Z = lambda v: z0+(z1-z0)*v
-    if rim: c.sheet(lambda u, v: (half+.06+(rim(Z(u))-half-.06)*v, top(Z(u)), Z(u)), n, 1, BLACK, (0, 1, 0))
-    c.sheet(lambda u, v: (u*half, y0, Z(v)), 1, 2, DARK, (0, 1, 0)); c.sheet(lambda u, v: (half+.06*v*v, y0+(top(Z(u))-y0)*v, Z(u)), n, 2, BLACK, (-1, 0, 0)); c.sheet(lambda u, v: (u*half, y0+(top(z1)-y0)*v, z1), 1, 1, BLACK, (0, 0, -1)); c.sheet(lambda u, v: (u*half, y0+(top(z0)-y0)*v, z0), 1, 1, BLACK, (0, 0, 1))
+    if rim: c.sheet(lambda u, v: (half+.06+(rim(Z(u))-half-.06)*v, top(Z(u)), Z(u)), n, 1, BAY1, (0, 1, 0))
+    c.sheet(lambda u, v: (u*half, y0, Z(v)), 1, 2, BAY0, (0, 1, 0)); c.sheet(lambda u, v: (half+.06*v*v, y0+(top(Z(u))-y0)*v, Z(u)), n, 2, BAY1, (-1, 0, 0)); c.sheet(lambda u, v: (u*half, y0+(top(z1)-y0)*v, z1), 1, 1, BAY1, (0, 0, -1)); c.sheet(lambda u, v: (u*half, y0+(top(z0)-y0)*v, z0), 1, 1, BAY1, (0, 0, 1))
     if c.lo or not engine: return
     M = dict(mid=True); zc = (z0+z1)/2+.12; t = top(zc)
-    c.rbox((0, t-.21, zc), (.52, .26, .66), IRON, .04, 1, **M); c.rbox((0, t-.075, zc), (.30, .07, .60), col, .025, 2, taper=(.8, .94), **M)
+    c.rbox((0, t-.21, zc), (.52, .26, .66), GEAR, .04, 1, **M); c.rbox((0, t-.075, zc), (.30, .07, .60), col, .025, 2, taper=(.8, .94), **M)
     for s in (-1, 1): c.rbox((s*.245, t-.10, zc), (.13, .06, .56), BLACK, .02, 1, rot=(0, 0, -s*.35), **M); [c.tube([(s*.10, t-.075, zc+k*.14), (s*.19, t-.055, zc+k*.14), (s*.27, t-.10, zc+k*.14)], .012, STEEL, 5, **M) for k in (-1.5, -.5, .5, 1.5)]
-    c.tube([(-half+.02, t-.05, zc+.32), (-half*.5, t-.02, zc+.36), (half*.5, t-.02, zc+.36), (half-.02, t-.05, zc+.32)], .016, STEEL, 6, **M); c.rbox((half-.14, t-.17, z0+.24), (.20, .19, .28), BLACK, .02, 1); c.lathe([(-.06, .05), (0, .05), (.004, .044), (.004, 0)], 14, STEEL, (half-.10, t-.045, zc+.20), (0, 1, 0)); c.rbox((0, y0+.18, z0+.05), (half*1.5, .32, .05), IRON, .01, 0, **M)
+    c.tube([(-half+.02, t-.05, zc+.32), (-half*.5, t-.02, zc+.36), (half*.5, t-.02, zc+.36), (half-.02, t-.05, zc+.32)], .016, STEEL, 6, **M); c.rbox((half-.14, t-.17, z0+.24), (.20, .19, .28), CARD, .02, 1); c.lathe([(-.06, .05), (0, .05), (.004, .044), (.004, 0)], 14, STEEL, (half-.10, t-.045, zc+.20), (0, 1, 0)); c.rbox((0, y0+.18, z0+.05), (half*1.5, .32, .05), GEAR, .01, 0, **M)
 def under(c, z, half, y=.155, tuck=()):
     """Flat underbody from z[0] to z[1]; tuck = [(z from, z to, half width there)] beside the wheels."""
     Z = sorted({z[0], z[1], *[q for t in tuck for q in t[:2]]}); c.part('shell')
     for a, b in zip(Z[:-1], Z[1:]): h = next((t[2] for t in tuck if t[0] <= a and b <= t[1]), half); c.sheet(lambda u, v: (u*h, y, a+(b-a)*v), 1, 1, DARK, (0, -1, 0))
+
+def plank(c, x0, x1, z0, z1, y, st, d=.010, e=.014, mid=False, taper=0.0):
+    """A pressed panel under the floor: its face d below y, a slanted rim e wide. taper = how much narrower (outer edge) it gets towards z1."""
+    r = lambda q, h: [(x0+q, h, z0+q), (x1-q, h, z0+q), (x1-taper-q, h, z1-q), (x0+q, h, z1-q)]; c.grid([r(0, y), r(e, y-d)], st, wv=True, out=(0, -1, 0), smooth=12, mid=mid, caps=(None, st))
+def belly(c, z, half, y, zF, zR, tuck=(), box=(-.9, -.35), pipes=(.055,), ends=(-.4, 1.2), diff=True, r=.030):
+    """Underside in three greys: floor, pressed panels, a cross member, gearbox, exhaust pipes, axle housing and wishbones. z = (front, back), tuck as in under(); box = gearbox from z to z, pipes = x of
+    the pipes, ends = from where to where they run."""
+    Z = sorted({z[0], z[1], *[q for t in tuck for q in t[:2]]}); c.part('shell'); M = dict(mid=True)
+    for a, b in zip(Z[:-1], Z[1:]): h = next((t[2] for t in tuck if t[0] <= a and b <= t[1]), half); c.sheet(lambda u, v: (u*h, y, a+(b-a)*v), 1, 1, UND0, (0, -1, 0))
+    if c.lo: return
+    a, b = tuck[0][1]+.03, tuck[1][0]-.03; m = .5*(a+b); w = max([abs(p) for p in pipes]+[0])+r+.035
+    plank(c, w, half-.05, a, m-.05, y, UND1); plank(c, w, half-.05, m+.05, b, y, UND1); plank(c, w, half-.02, m-.035, m+.035, y, UND2, .020, .008)
+    for q in (.36, .68): x = w+(half-.05-w)*q; [plank(c, x-.012, x+.012, s+.08, t-.08, y-.010, UND2, .010, .004) for s, t in ((a, m-.05), (m+.05, b))]      # ribs
+    for t in tuck: plank(c, .05, t[2]-.03, max(t[0], z[0])+.04, min(t[1], z[1])-.04, y, UND1)
+    c.rbox((0, y-.012, .5*(box[0]+box[1])), (.24, .07, box[1]-box[0]), GEAR, .02, 1, taper=(1.15, 1), **M)
+    for x in pipes: c.tube([(x, y-.004, ends[0]), (x, y-.012, ends[0]+.2), (x, y-.012, ends[1])], r, PIPE, 7, mid=x == 0, caps=False)
+    if diff: c.rbox((0, y-.010, zR), (.30, .08, .26), GEAR, .03, 1, **M)
+    for zz in (zF, zR):
+        for d in (-.15, .13): c.tube([(.30, y+.012, zz+d), (.64, y+.055, zz+d*.15)], .019, UND2, 5, caps=False, flat=.7)
+def diffuser(c, top, low, half, fins=(.12, .30), bow=.06, k=.72, t=.010, rise=.40, floor=Style('#1d1e21', MATTE, .45), blade=Style('#2b2d31', MATTE, .88), light=Style('#a4a8ae', METAL, .6), sides=True):
+    """Rising floor behind the axle with upright blades. top, low = (y, z) of its two ends in the middle, half = (half width at the top, at the low end). The rear edges of the blades are bright and catch lamps.
+    rise = slope of their lower edge: from the chase camera nothing may hang lower in the picture than the tyres stand (sight line over the tyre's foot: about .42)."""
+    c.p = PI['bumperR']; c.two.part = c.one.part = c.p; (y1, z1), (y0, z0) = top, low; L = z1-z0; Y = lambda v: y1*(1-v)**k+y0*(1-(1-v)**k); W = lambda v: half[0]+(half[1]-half[0])*v
+    c.sheet(lambda u, v: (W(v)*u, Y(v), z1-bow*u*u-L*v), 4 if c.hi else 3, 5, floor, (0, -.5, 1), smooth=60)
+    if c.lo:
+        for x in fins[-1:]: c.grid([[(x, y0, z0), (x, y0+rise*(L-.05), z1-.05)], [(x, y1-.02, z0), (x, y1-.02, z1-.02)]], blade, out=(1, 0, 0)); c.grid([[(x-.012, y0+rise*(L-.05), z1-.05), (x+.012, y0+rise*(L-.05), z1-.05)], [(x-.012, y1-.02, z1-.015), (x+.012, y1-.02, z1-.015)]], light, out=(0, 0, 1))
+        return
+    for x in (*fins, *([half[0]-t] if sides else [])):
+        zb = z1-bow*(x/half[0])**2; yy = lambda z: Y(np.clip((zb-z)/L, 0, 1)); yl = lambda z: y0-.012+rise*(z-z0); P = [(z0, y0+.004), (z0+.05, yl(z0+.05)), (z0+.5*L, yl(z0+.5*L)), (zb-.055, yl(zb-.055)), (zb-.012, yl(zb-.012)+.03), (zb-.010, yy(zb-.010)+.004), (z0+L*.6, yy(z0+L*.6)+.004)]
+        fin(c, x, P, t, blade); q = np.array([P[3], P[4], P[5]]); c.grid([[(x+s*t*.62, y, z+.0025) for z, y in q] for s in (-1, 1)], light, out=(0, 0, 1), smooth=80)
+def doorcard(c, door, z, y, arm=(-.1, .3, .50), spk=(-.25, .33), grip=(-.32, -.12, .62), depth=.055, soft=CARD2, hard=CARD, r=.075):
+    """The inside of a door: panel, padded insert between z[0]..z[1] and y[0]..y[1], arm rest (z from, z to, y), speaker, pull handle. Built on the right door; the part must be set."""
+    c.panel(door, hard, off=-depth, flip=True, h=.2, turn=40)
+    if c.lo: return
+    p = c.pen; (z0, z1), (y0, y1) = z, y; I = Loop(FLANK, [p.side([(z0-.1, y0+.02), (z1+.1, y0)]), p.side([(z1+.03, y0-.1), (z1, y1+.1)]), p.side([(z1+.1, y1), (z0-.1, y1-.01)]), p.side([(z0-.05, y1+.1), (z0+.03, y0-.1)])]); c.panel(I, soft, off=-depth-.007, flip=True, h=.25, turn=40)
+    at = lambda zz, yy, d=0.0: c.on(SIDE, zz, yy, -depth-d)[0]; R = []
+    for t in (0, .12, .55, 1): zz = arm[0]+(arm[1]-arm[0])*t; q = at(zz, arm[2]); w = .060*(1 if .05 < t < .9 else .55); R.append([q+np.array(o) for o in ((.012, .022, 0), (-w, .020, 0), (-w-.008, .004, 0), (-w*.7, -.030, 0), (.012, -.048, 0))])
+    c.loft(R, TRIM, smooth=45); a, b = at(grip[0], grip[2], .004), at(grip[1], grip[2]+.01, .004); m = .5*(a+b)+np.array((-.034, .004, 0)); c.tube([a, a+(-.022, 0, .02), m, b+(-.022, 0, -.02), b], .009, SILL, 6)
+    q, n = c.on(SIDE, spk[0], spk[1], -depth); c.lathe([(-.006, r), (.010, r*.98), (.012, r*.90), (.005, r*.84)], 16, SILL, q, -n, smooth=30); c.lathe([(.005, r*.84), (.013, 0)], 16, UND0, q, -n, smooth=60)
+def aperture(c, dF, dR, x0, y, st=PAINTS, jamb=.046):
+    """What frames an open door: front and rear post in body colour, going on inwards where the bent-in edge (jamb deep) of wing and side ends, and a sill with a tread plate. dF, dR = the door's front and rear line; x0 = where the cabin wall stands; y = (sill, belt)."""
+    c.part('shell')
+    if c.lo: return
+    S = c.s; Zl = lambda l, yy: float(np.interp(yy, l.P[np.argsort(l.P[:, 1]), 1], l.P[np.argsort(l.P[:, 1]), 2])); X = lambda yy, zz, e=.012: float(S.at(SIDE, [zz], [yy])[0, 0])-e
+    for l, d in ((dF, 1), (dR, -1)): c.sheet(lambda u, v: (lambda yy, zz: (x0+(X(yy, zz, jamb)-x0)*u, yy, zz+d*.001))(y[0]+(y[1]-y[0])*v, Zl(l, y[0]+(y[1]-y[0])*v)), 1, 8, st, (0, 0, d), smooth=60)
+    a, b = Zl(dF, y[0]), Zl(dR, y[0]); n = 4; c.sheet(lambda u, v: (lambda zz: (x0+(X(y[0]+.02, zz)-x0)*u, y[0]+.030-.012*u, zz))(a+(b-a)*v), 1, n, SILL, (0, 1, 0)); c.sheet(lambda u, v: (lambda zz: (X(y[0]+.02, zz), y[0]+.018-.06*u, zz))(a+(b-a)*v), 1, n, st, (1, 0, 0)); c.sheet(lambda u, v: (x0, y[0]+.030-.06*u, a+(b-a)*v), 1, 1, CARD, (-1, 0, 0))
+def spots(line, n, inner=None):
+    """n points spread evenly along a lamp graphic and its mirror picture, from left to right (meta tailLine / lampLine). line = the right half from the middle outwards; with a gap in the middle n is even."""
+    P = line.P if isinstance(line, Line) else A3(line); l = Line(P if abs(P[0, 0]) <= abs(P[-1, 0]) else P[::-1]); Q = []
+    if abs(l.P[0, 0]) < .03: Q = [l.at(abs(t))[0]*(np.sign(t) if t else 1, 1, 1) for t in np.linspace(-.97, .97, n)]
+    else: h = n//2; T = np.linspace(.08, .94, h) if h > 1 else [.5]; Q = [l.at(t)[0]*(-1, 1, 1) for t in T[::-1]]+[l.at(t)[0] for t in T]
+    return [[round(float(v), 3) for v in q] for q in Q]
 
 def badge(c, view, a, b, r=.020, st=CHROME):
     """Round metal button on the skin (every car needs a nose emblem; ours is a rivet head)."""
     if c.lo: return
     P, N = c.on(view, a, b); c.lathe([(-.004, r), (.0015, r), (.0025, r*.86), (.0015, r*.80), (r*.22, r*.55), (r*.30, 0)], 18, st, P, N, mid=True, smooth=35)
 
-def pack(m, name, rays=24, dist=1.1, cabin=(70, .72)):
-    """finish() with the shade of the cabin lifted: the rays count the glass as solid, light does not. cabin = (floor, share)."""
-    m.name = name; o = m.finish(rays=rays, dist=dist, n16=True); k = o['M'][:, 0] == CABIN_K; o['A'] = np.where(k, np.clip(cabin[0]+cabin[1]*o['A'].astype(float), 0, 255), o['A']).astype(np.uint8); return o
+def pack(m, name, rays=24, dist=1.1, cabin=(70, .72), tyre=110):
+    """finish() with the shade lifted where a baked ray lies: the cabin (the rays count the glass as solid, light does not; cabin = (floor, share)), the greys of LIFT (only seen when the car is open or upside
+    down) and the tread of the tyres (dark grey under the bumper, not a black hole)."""
+    m.name = name; o = m.finish(rays=rays, dist=dist, n16=True); return lift(o, cabin, tyre)
+def lift(o, cabin=(70, .72), tyre=110):
+    k = o['M'][:, 0] == CABIN_K; A = np.where(k, np.clip(cabin[0]+cabin[1]*o['A'].astype(float), 0, 255), o['A']); k = o['M'][:, 0] == RUBBER; A = np.where(k, tyre+(255-tyre)/255*A, A)
+    for col, f in LIFT.items(): k = (o['C'] == np.array(col)).all(1); A = np.where(k, np.maximum(A, f+(255-f)/255*o['A']), A)
+    o['A'] = A.astype(np.uint8); return o
 def check(m, tris=(25000, 40000), corners=40000):
     """Prints what usually goes wrong: normals against the winding, slivers, missing pivots, budget."""
     P = np.array(m.P).reshape(-1, 3, 3); N = np.array(m.N).reshape(-1, 3, 3); fn = np.cross(P[:, 1]-P[:, 0], P[:, 2]-P[:, 0]); ar = np.linalg.norm(fn, axis=1)/2; bad = ((fn*N.sum(1)).sum(1) < 0) & (ar > 1e-6); hinged = [p for p in m.meta['has'] if p not in (0, 14, 15, 16, 17)]

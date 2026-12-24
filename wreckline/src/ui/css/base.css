@@ -47,7 +47,9 @@
 #ui[data-screen=garage] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.84) 0%, rgba(8,9,12,.62) 20%, rgba(8,9,12,0) 38%, rgba(8,9,12,0) 62%, rgba(8,9,12,.50) 100%), linear-gradient(180deg, rgba(8,9,12,.82), rgba(8,9,12,.58) 12%, rgba(8,9,12,0) 28%), linear-gradient(0deg, rgba(8,9,12,.88), rgba(8,9,12,.70) 24%, rgba(8,9,12,.36) 42%, rgba(8,9,12,0) 58%); }
 #ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=crashsites] .scrim { background: linear-gradient(90deg, rgba(9,10,13,.94), rgba(10,12,15,.84)); }
 #ui[data-screen=map] .scrim { background: rgba(9,10,13,.95); }
-#ui[data-screen=results] .scrim, #ui[data-screen=pause] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.90), rgba(8,9,12,.62) 60%, rgba(8,9,12,.70)); }
+/* the end of a run shows the car as it is now: dark only behind the words and the buttons */
+#ui[data-screen=results] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.88) 0%, rgba(8,9,12,.78) 24%, rgba(8,9,12,.42) 37%, rgba(8,9,12,0) 50%), linear-gradient(0deg, rgba(8,9,12,.78), rgba(8,9,12,.40) 16%, rgba(8,9,12,0) 32%); }
+#ui[data-screen=pause] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.90), rgba(8,9,12,.62) 60%, rgba(8,9,12,.70)); }
 
 /* short messages in menus: they stand low in the middle, never on tabs or the way back */
 #ui .note { position: absolute; z-index: 8; left: 50%; bottom: calc(max(var(--sb) * .6,.8rem) + 7.2rem); transform: translate(-50%,20%); display: flex; gap: 1rem; align-items: center; padding: 1.1rem 1.8rem; white-space: nowrap; }

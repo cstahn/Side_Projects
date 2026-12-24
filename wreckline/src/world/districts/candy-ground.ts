@@ -80,11 +80,13 @@ function pave(b: WorldBuilder, pts: V3[], road: boolean[] | null, h: (x: number,
   const src: { p: P2; y: number; road: boolean }[] = []; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length], r = road ? road[i] : true, near = r && drives.some((d) => segDist([p.x, p.z], [q.x, q.z], d.x, d.z) < d.r + 2), l = Math.hypot(q.x - p.x, q.z - p.z), n = near ? Math.ceil(l / 1.6) : 1; for (let k = 0; k < n; k++) src.push({ p: [p.x + ((q.x - p.x) * k) / n, p.z + ((q.z - p.z) * k) / n], y: p.y + ((q.y - p.y) * k) / n, road: r }); });
   const n = src.length, foot = src.map((s) => s.p), on = (i: number) => src[i].road || src[(i + n - 1) % n].road, low = src.map((s) => drives.some((d) => Math.hypot(d.x - s.p[0], d.z - s.p[1]) < d.r)), top = inset(foot, (i) => (!on(i) ? 0.001 : low[i] ? 1.8 : 0.1)), back = inset(foot, (i) => (!on(i) ? 0.002 : low[i] ? 1.9 : 0.45)), P: V3[] = [], I: number[] = [];
   const yb = back.map(([x, z]) => h(x, z)), yt = src.map((s, i) => (on(i) ? s.y + KERB : yb[i]));
+  // What one sees: a kerb stone that runs on through a dropped stretch, sunk to a lip of 3 cm, and behind it the paving that slopes up to the pavement, with a flare at each end.
+  const kt = inset(foot, (i) => (!on(i) ? 0.001 : low[i] ? 0.06 : 0.1)), kb = inset(foot, (i) => (!on(i) ? 0.002 : low[i] ? 0.4 : 0.45)), yk = src.map((s, i) => (on(i) ? s.y + (low[i] ? 0.03 : KERB) : yb[i])); let run = 0;
   for (let i = 0; i < n; i++) {
-    const k = (i + 1) % n; if (!src[i].road) continue; const V = (p: P2, y: number): V3 => ({ x: p[0], y, z: p[1] }), a = V(foot[i], src[i].y - 0.02), c = V(foot[k], src[k].y - 0.02), ta = V(top[i], yt[i]), tc = V(top[k], yt[k]), ba = V(back[i], yb[i]), bc = V(back[k], yb[k]), j = P.length;
+    const k = (i + 1) % n, len = Math.hypot(foot[k][0] - foot[i][0], foot[k][1] - foot[i][1]), u0 = run / 4, u1 = (run += len) / 4; if (!src[i].road) continue; const V = (p: P2, y: number): V3 => ({ x: p[0], y, z: p[1] }), a = V(foot[i], src[i].y - 0.02), c = V(foot[k], src[k].y - 0.02), ta = V(top[i], yt[i]), tc = V(top[k], yt[k]), ba = V(back[i], yb[i]), bc = V(back[k], yb[k]), j = P.length;
     b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); P.push(a, c, tc, ta, bc, ba); I.push(j, j + 1, j + 2, j, j + 2, j + 3, j + 3, j + 2, j + 4, j + 3, j + 4, j + 5);
-    if (low[i] || low[k]) { b.strip([ta, tc], [a, c], m, { aoR: 0.75 }); b.strip([ba, bc], [ta, tc], m); continue; }
-    const u0 = (a.x + a.z) / 2, u1 = (c.x + c.z) / 2; b.quad(a, c, tc, ta, Look.kerb, u0, 0, u1, 0.1, 0.5, 0.95); b.quad(ta, tc, bc, ba, Look.kerb, u0, 0.1, u1, 0.3);
+    const A = V(kt[i], yk[i]), C = V(kt[k], yk[k]), D = low[i] ? V(kb[i], yk[i]) : ba, E = low[k] ? V(kb[k], yk[k]) : bc; b.quad(a, c, C, A, Look.kerb, u0, 0, u1, 0.05, 0.5, 0.95); b.quad(A, C, E, D, Look.kerb, u0, 0.05, u1, 0.14);
+    if (low[i] || low[k]) { const G = (p: V3): [number, number] => [p.x / m.us, p.z / m.vs], S = b['sink'](m.variant), q = [D, E, bc, ba], f = q.map((p) => { const [u, v] = G(p); return b.vert(S, p.x, p.y, p.z, 0, 1, 0, u, v, m, 1); }); b.tri(S, f[0], f[1], f[2]); b.tri(S, f[0], f[2], f[3]); }
   }
   floor(b, back, h, m, { holes, skirt: { pts: P, idx: I } }); b.ground(back, h);
 }
