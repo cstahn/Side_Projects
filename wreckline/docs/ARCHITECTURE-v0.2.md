@@ -67,6 +67,9 @@ Slow motion scales game time, never the physics step, so physics stays stable. F
 - **The hall** (`render/hall.ts`): the garage's own room, on a layer of its own (HALL, HALL_MIRROR), so the city is not drawn there. Its exposure is fixed.
 - **Smoke and fire** are films of simulated gas (`public/assets/fx/books.bin`, made by `tools/fx/`).
 - **The pace** (`render/pace.ts`) measures real frames, lowers the sharpness first and the quality second, notices a phone that caps itself at 30 pictures a second, and remembers what ran well (`wreckline-picture` in local storage).
+- **Detail follows the load.** `gfx.detail` (1, 1.25 or 1.6, times a guard when a picture gets close to 300,000 triangles) is asked by city, props and cars alike: detail ends sooner on slower phones.
+- **Packs are written small.** At build time `tools/lib/shrink.mjs` reorders each pack so that it zips far better; `render/unpack.ts` puts it back at start. In the one-file version the packs sit at the end of the page as text (`render/inlined.ts`). On disk in `public/assets` they stay as they are.
+- **Night signs** (`world/districts/neon.ts`) and advert boards (`world/propdefs-boards.ts`) are the city's own light at night. Traffic lights colour the road (`props.ts`, `signalGlow`).
 - **Things that must fit each other:** `cars.bin` and `cars_mid.bin`; `map.bin` and everything in `src/world` (`node tools/bake-map.mjs`); `map_street.bin` is cut out of the car packs (`tools/blender/map_street.py`); `map_canyon.bin` is carved from `redrock-walls.ts` (`tools/canyon-walls.mjs`, then `map_canyon.py`). The mountains on the horizon and the two carved banks sit on the land (`tools/land-heights.mjs`, then `map_range.py` and `map_carved.py`). After `map_redrock.py` always `map_rocks.py`. Tests fail when they do not.
 
 ## Physics rules

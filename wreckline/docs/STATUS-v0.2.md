@@ -6,7 +6,17 @@
 
 **What v0.2 changed:** only what you see. All 22 vehicles, light, sky, reflections, surfaces, the whole city and land, trees, effects, menus, icon and store pictures. Rules, handling, races and crash sites are those of v0.1.
 
-@@CRITICS@@
+**What strict critics said** (fresh computer critics each time, pictures of the running game only, v0.1 and v0.2 side by side; out of 10, where 10 is the best racing game with a big studio behind it)
+
+| | v0.1 | v0.2 at the second look |
+|---|---|---|
+| Cars | 2.5 | **7.8** |
+| City, land, light | 3.0 | **7.4** |
+| Movement, crashes, screens | 3.5 | **7.5** |
+| Speed on a phone (estimated, never measured) | 7.0 | **7.0** |
+| "Would the owner be happy?" | 4.0 | **7.0** |
+
+After these marks nine more helpers repaired what the critics had listed: garage light, beige nights, explosions that looked like clay, toy-like power-ups, crumpled metal, cars in the traffic, trees and mountains, signs and windows at night, speed. **That last round was checked with pictures and tests but not marked again.** Fresh marks are the first step of v0.3.
 
 | Milestone | What | State |
 |---|---|---|
@@ -79,7 +89,7 @@ Models are rebuilt with Python 3.13 and `bpy`, scripts in `tools/blender/`.
 - **Map** is one 26 km network, baked into a file so the game starts fast.
 
 ## Known limits
-- The first race goes over the budget of 300,000 triangles for about half a second (305,000 at most, reflections and shadows included). Everywhere else that was measured it stays below.
+- **Budget of 300,000 triangles:** most places stay below it with shadows and reflections counted. Big crashes (369,000), full speed downtown (315,000) and races downtown in the rain go over it. The game then ends fine detail sooner. Numbers: `docs/PROOF-v0.2.md`.
 - The arena bank can catch a car that boosts straight into it. RESET helps.
 - Speed was only measured on a slow computer without a graphics card, never on a real iPhone.
 - `npm audit` reports 5 issues in a tool used only while building (Capacitor CLI). Nothing of it is shipped.

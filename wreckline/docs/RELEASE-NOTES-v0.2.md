@@ -20,7 +20,7 @@ What did not change: how the cars drive, the races, the crash sites, the jobs, t
 ## Honest notes
 - It looks like a current racing game on a phone or console a few years old. It is **not** at the level of a photo-real game with a big studio and a big graphics card behind it.
 - It was made and checked on a computer **without a graphics card**. Nobody has run v0.2 on a real iPhone yet. The game lowers its sharpness by itself when a phone gets slow: Settings > Performance meter shows the speed.
-- The file grew from 29 to 55 MB, because of the photographs and the new cars.
+- The file grew from 29 to 47 MB, because of the photographs and the new cars.
 - The first start takes a little longer than v0.1.
 
 ## Buttons

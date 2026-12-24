@@ -124,7 +124,7 @@
       "accent": "gilt",
       "caption": "bottom-left",
       "setup": [
-        "S.start('roam','roam',17.6,'clear'); S.go('cpierw',.42,1,36); S.alone(); __wl.input({throttle:1})",
+        "S.start('roam','roam',17.6,'clear'); S.go('cpierw',.50,1,36); S.alone(); __wl.input({throttle:1})",
         "const R={kind:'rival',speed:36}; S.car('vesper',-4.6,3.2,0,{...R,paint:0xd9b012,paint2:0x16171a}); S.car('pico',-11,2.9,0,{...R,paint:0x1d6f60,paint2:0xdcdedf}); __wl.step(12)",
         "S.bare(); S.view(4.7,2.45,.8,-1.8,-.3,.66,55); S.rest(6,1)"
       ]

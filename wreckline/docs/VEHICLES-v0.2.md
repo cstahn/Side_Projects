@@ -22,7 +22,7 @@ Paint is what each one leaves the factory with (`STOCK` in `src/tasks/economy.ts
 | nightbus | NIGHT SERVICE | City bus with lit saloon, red seats and "N13 Total Loss" on the blind | dark blue, bone | 10.34 x 2.75 x 3.13 |
 | premium | PREMIUM | Fuel lorry with a mirror-bright tank and a flat cab | red, bone | 9.12 x 2.66 x 3.14 |
 
-## The eight in traffic (nobody inside)
+## The eight in traffic (a crash-test dummy at the wheel)
 All carry a small sensor pod or a warning bar on the roof: they drive themselves.
 
 | id | What you see | L x W x H (m) |
