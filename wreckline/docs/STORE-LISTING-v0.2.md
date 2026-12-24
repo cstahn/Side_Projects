@@ -168,7 +168,7 @@ The game is written in TypeScript and drawn with WebGL inside the app. All code 
 ```
 
 ## Screenshots
-Made by `tools/store/screenshots.mjs` from the list in `store/scenes.json`; a draft of all eight is `store/preview-v0.2-draft.jpg`. The first three do most of the work, because they show in search results.
+Made by `tools/store/screenshots.mjs` from the list in `store/scenes.json`; all eight together are in `store/preview-v0.2.jpg`, next to v0.1 in `store/before-after-v0.1-v0.2.jpg`. The first three do most of the work, because they show in search results.
 
 | # | Caption | Second line | Picture |
 |---|---|---|---|
