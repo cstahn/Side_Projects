@@ -9,7 +9,7 @@
  */
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
-import type { WorldBuilder } from '../builder';
+import { mat, type WorldBuilder } from '../builder';
 import type { LaneGraph } from '../lanes';
 import { paveRoads } from '../roads';
 import '../propdefs-redrock';
@@ -22,8 +22,10 @@ import { redrockData, settleData } from './redrock-data';
 import { at, buildRock, redrockLand } from './redrock-land';
 import { redrockGraph, redrockSkyways, roadLine, TRESTLE } from './redrock-roads';
 
+/** The gravel along the roads has the colour the land itself takes on beside asphalt (LAND in midnight.ts). */
+const DUST = mat(0xa08367, { layer: 37, m: 3, col2: 0x7a5c44, gloss: 0.04 });
 export function buildRedrock(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
-  const kit = new Kit(b, r); paveRoads(b, g, { rnd: () => r.next(), only: (id) => id.startsWith('rk_'), node: (id) => /^rk[A-Z]$/.test(id) });
+  const kit = new Kit(b, r); paveRoads(b, g, { rnd: () => r.next(), only: (id) => id.startsWith('rk_'), node: (id) => /^rk[A-Z]$/.test(id), rural: DUST });
   buildRock(b); furnish(b, g, kit, r);
   // set pieces. Heading = the way they fall; the trestle's heading runs along the road below it
   b.anchor('watertower', 126, -652, Math.atan2(30, -20), 44, 14); b.anchor('chimney', 528, -579, Math.atan2(-42, -7), 46, 9);

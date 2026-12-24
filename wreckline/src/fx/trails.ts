@@ -10,7 +10,7 @@ import * as THREE from 'three';
 const N = 40, RIBBONS = 24, LIFE = .55, STEP2 = .30 * .30, F = 6, /** metres of driving until the light lies on the road */ SINK = 2.6;
 interface Ribbon { key: number; p: Float32Array; head: number; n: number; seen: number; r: number; g: number; b: number }
 const VERT = /* glsl */`attribute vec3 aC; attribute float aS; varying vec3 vC; varying float vS; void main(){ vC=aC; vS=aS; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
-const FRAG = /* glsl */`varying vec3 vC; varying float vS; void main(){ float x=1.-abs(vS); float a=x*x*.55+smoothstep(.62,1.,x)*.9; gl_FragColor=vec4(vC*a,1.); }`;
+const FRAG = /* glsl */`varying vec3 vC; varying float vS; void main(){ float x=1.-abs(vS); float a=x*x*x*.80+smoothstep(.45,1.,x)*.36; /* a lamp smeared by a slow shutter: a fine bright line in a faint veil */ gl_FragColor=vec4(vC*a,1.); }`;
 
 export class Trails {
   readonly mesh: THREE.Mesh; private list: Ribbon[] = []; private g = new THREE.BufferGeometry(); private P: THREE.BufferAttribute; private C: THREE.BufferAttribute; private S: THREE.BufferAttribute; private I: THREE.BufferAttribute; private now = 0;
@@ -38,7 +38,7 @@ export class Trails {
       for (let i = 0; i < q.n; i++) {
         const a = ((q.head - i + N) % N) * F, b = ((q.head - Math.min(i + 1, q.n - 1) + N) % N) * F, c = ((q.head - Math.max(i - 1, 0) + N) % N) * F, age = (this.now - p[a + 4]) / LIFE; if (age >= 1) break;
         gone += Math.hypot(p[b] - p[a], p[b + 2] - p[a + 2]); const s1 = Math.min(1, gone / SINK); y0 = y1; y1 = y2; y2 = p[b + 1] - p[b + 5] * s1 * (2 - s1);
-        const dx = p[c] - p[b], dy = y0 - y2, dz = p[c + 2] - p[b + 2], vx = cx - p[a], vy = cy - y1, vz = cz - p[a + 2], d = Math.hypot(vx, vy, vz) || 1; let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const l = Math.hypot(sx, sy, sz) || 1, w = (.05 + d * .0016) * (1 - age * .6); sx *= w / l; sy *= w / l; sz *= w / l;
+        const dx = p[c] - p[b], dy = y0 - y2, dz = p[c + 2] - p[b + 2], vx = cx - p[a], vy = cy - y1, vz = cz - p[a + 2], d = Math.hypot(vx, vy, vz) || 1; let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const l = Math.hypot(sx, sy, sz) || 1, w = (.034 + d * .0015) * (1 - age * .55); sx *= w / l; sy *= w / l; sz *= w / l;
         const over = vx * e[8] + vy * e[9] + vz * e[10] - deep; // metres beyond the lamp, seen from the camera
         const k = p[a + 3] * (1 - age) * (1 - age) * Math.min(1, Math.max(0, (d - 1.2) / 2.6)) * Math.min(1, Math.max(0, 1 - over / 1.5)); // gone before it reaches the lens
         for (let s = -1; s < 2; s += 2) { P[v * 3] = p[a] + sx * s; P[v * 3 + 1] = y1 + sy * s; P[v * 3 + 2] = p[a + 2] + sz * s; C[v * 3] = q.r * k; C[v * 3 + 1] = q.g * k; C[v * 3 + 2] = q.b * k; S[v] = s; v++; }

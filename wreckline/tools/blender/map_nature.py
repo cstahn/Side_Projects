@@ -1,0 +1,182 @@
+"""Plants and rocks of the whole island, from photographed leaves (layers foliage and leafAtlas) and bark. No Blender needed, only numpy.
+Usage: /opt/bvenv/bin/python tools/blender/map_nature.py public/assets/map_nature.bin
+Names: 'na_pine_a..c', 'na_palm', 'na_tree', 'na_bush' stand in for the props pine_*, palm, tree, bush (src/world/propdefs-nature.ts), '<name>_lo' = far version, '<name>_k*' = pieces,
+'na_rock_a..c' rocks. Trunks are as thick as before, so the colliders stay as they are.
+
+How a crown is made: cards with a picture of one real branch each, stem at the middle of the crown, leaves outside, and behind them two or three dark cards with a whole crown on them, so that one never sees through.
+ - Kind CUTOUT, aMat.z (glow byte) = how much it sways; above 5 the shader treats it as a leaf: light shines through, no hard shadow side (midnight.ts).
+ - Normals are bent: they point away from the middle of the crown, not away from the card. So a crown is lit like one round thing. Both sides of a card share their corners and normals.
+ - Shade is baked into aCol.a: dark inside and below."""
+import json, math, os, random, struct, sys
+import numpy as np
+LAY = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'textures', 'layers.json')))
+PI = math.pi; TAU = 2*PI; cos = math.cos; sin = math.sin
+MATTE, METAL, GLOW, CUTOUT = 0, 4, 7, 11
+V = lambda *a: np.array(a, float)
+def unit(v): return v/(np.linalg.norm(v) or 1)
+def lerp(a, b, t): return a+(b-a)*t
+def ss(a, b, x): t = min(1, max(0, (x-a)/(b-a))); return t*t*(3-2*t)
+def srgb(*c): return tuple(int(round(255*min(1, max(0, 12.92*x if x < .0031308 else 1.055*x**(1/2.4)-.055)))) for x in c)
+def rc(layer, name): r = LAY[layer]['rects'][name]; r = r if isinstance(r, dict) else dict(zip(('u0', 'v0', 'u1', 'v1'), r)); return (r['u0'], r['v0'], r['u1'], r['v1'])
+def part(r, x0, y0, x1, y1): return (lerp(r[0], r[2], x0), lerp(r[1], r[3], y0), lerp(r[0], r[2], x1), lerp(r[1], r[3], y1))
+FO, LA, BARK, ROCK = (LAY[n]['index'] for n in ('foliage', 'leafAtlas', 'bark', 'rock'))
+CONCRETE, SOIL = LAY['concrete']['index'], LAY['gravel']['index']
+# pictures: (layer, u0, v0, u1, v1). Sprays hang from their stem, everything else stands on it
+_n = rc('leafAtlas', 'needles'); SPRAY = [(LA, *part(_n, a, 0, b, 1)) for a, b in ((.040, .295), (.405, .600), (.735, .935))]
+BROAD = (LA, *part(rc('leafAtlas', 'branch_broad'), .06, 0, .94, .92)); MAPLE = (LA, *part(rc('leafAtlas', 'branch_maple'), .15, 0, .97, .90)); OAK = (LA, *part(rc('leafAtlas', 'branch_oak'), .03, 0, .87, .76)); FLOWER = (LA, *part(rc('leafAtlas', 'branch_flower'), .13, 0, .80, .77))
+CROWN = (FO, *rc('foliage', 'tree')); SHRUB = (FO, *rc('foliage', 'bush')); CONE = (FO, *rc('foliage', 'cypress')); FROND = [(FO, *rc('foliage', n)) for n in ('palm_frond_a', 'palm_frond_b')]; TUFT = (FO, *rc('foliage', 'grass_tuft')); SCRUB = (FO, *rc('foliage', 'scrub'))
+
+class M:
+    def __init__(s, name): s.name = name; s.P = []; s.N = []; s.C = []; s.A = []; s.K = []; s.D = []; s.U = []; s.I = []; s.meta = {}
+    def v(s, p, n, col, a, kind, gloss, sway, col2, layer, uv):
+        s.P.append(p); s.N.append(unit(np.array(n, float))); s.C.append(col); s.A.append(int(255*min(1, max(.1, a)))); s.K.append((kind, int(gloss*255), int(sway*255), 0)); s.D.append((*col2, layer)); s.U.append(uv); return len(s.P)-1
+    def tri(s, *i): s.I += i
+    def add(s, o): b = len(s.P); s.P += o.P; s.N += o.N; s.C += o.C; s.A += o.A; s.K += o.K; s.D += o.D; s.U += o.U; s.I += [i+b for i in o.I]; return s
+    def tris(s): return len(s.I)//3
+    def card(s, base, up, side, pic, tint, nrm, shade, sway=(.1, .3), gloss=.42, both=True, taper=1.0):
+        """Picture standing on `base` (middle of its lower edge): `up` = its height, `side` = its whole width. nrm(p), shade(p). taper = width of the lower edge."""
+        l, u0, v0, u1, v1 = pic; q = [base-side*.5*taper, base+side*.5*taper, base+up+side*.5, base+up-side*.5]; uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        i = [s.v(p, nrm(p), tint, shade(p), CUTOUT, gloss, sway[k > 1], (255, 255, 255), l, uv[k]) for k, p in enumerate(q)]; s.tri(i[0], i[1], i[2], i[0], i[2], i[3])
+        if both: s.tri(i[2], i[1], i[0], i[3], i[2], i[0])
+        return s
+    def limb(s, pts, r, seg, col=(118, 100, 84), col2=(92, 88, 70), layer=BARK, a0=.55, a1=1., tile=1.5, turn=0., gloss=.05, kind=MATTE):
+        """Round tapering thing along points: trunks and branches. r = radius at every point."""
+        L = 0; rings = []; reps = max(1, round(TAU*max(r)/tile*1.4))
+        for k, p in enumerate(pts):
+            p = V(*p); d = unit(V(*pts[min(k+1, len(pts)-1)])-V(*pts[max(k-1, 0)])); L += np.linalg.norm(p-V(*pts[k-1])) if k else 0; x = unit(np.cross(d, V(0, 0, 1) if abs(d[2]) < .9 else V(1, 0, 0))); y = np.cross(d, x)
+            rings.append([s.v(p+(x*cos(a)+y*sin(a))*r[k], x*cos(a)+y*sin(a), col, lerp(a0, a1, k/(len(pts)-1)), kind, gloss, 0, col2, layer, (reps*q/seg, L/tile)) for q in range(seg+1) for a in [turn+TAU*q/seg]])
+        for a, b in zip(rings, rings[1:]):
+            for q in range(seg): s.tri(a[q], a[q+1], b[q+1], a[q], b[q+1], b[q])
+        return s
+    def out(s, off=None):
+        P = np.array(s.P, np.float32); meta = dict(s.meta)
+        if off: c = (P.min(0)+P.max(0))/2; P = P-c; meta['off'] = [round(float(x), 3) for x in c]
+        I = np.array(s.I, np.int64).reshape(-1, 3); return dict(name=s.name, P=P, N=np.array(s.N, np.float32), C=np.array(s.C, np.uint8), A=np.array(s.A, np.uint8), M=np.array(s.K, np.uint8), C2=np.array(s.D, np.uint8), UV=np.array(s.U, np.float32), I=I.reshape(-1), meta=meta)
+
+def write_pack(path, items):
+    head = {'meshes': {}}; blobs = []; off = 0; tot = 0
+    def put(a):
+        nonlocal off; b = a.tobytes(); b += b'\0'*((-len(b)) % 4); o = off; blobs.append(b); off += len(b); return o
+    for it in items:
+        P = it['P'].astype('<f4'); vc = len(P); lo = P.min(0); ext = np.maximum(P.max(0)-lo, 1e-6); q = np.concatenate([np.round((P-lo)/ext*65535).astype('<u2'), np.zeros((vc, 1), '<u2')], 1); n = np.concatenate([np.round(np.clip(it['N'], -1, 1)*127).astype(np.int8), np.zeros((vc, 1), np.int8)], 1)
+        head['meshes'][it['name']] = dict(vc=vc, ic=len(it['I']), i32=False, lo=[round(float(v), 5) for v in lo], ext=[round(float(v), 5) for v in ext], pos=put(q), nrm=put(n), col=put(np.concatenate([it['C'], it['A'][:, None]], 1)), mat=put(it['M']), idx=put(it['I'].astype('<u2')), **({'meta': it['meta']} if it['meta'] else {}), uv=put(it['UV'].astype('<f4')), col2=put(it['C2'])); tot += len(it['I'])//3
+    js = json.dumps(head, separators=(',', ':')).encode(); js += b' '*((-len(js)) % 4)
+    with open(path, 'wb') as f: f.write(b'WLP1'); f.write(struct.pack('<I', len(js))); f.write(js); [f.write(b) for b in blobs]
+    print(f'{path}: {len(items)} meshes, {tot} tris, {(off+len(js))/1024:.0f} KB')
+
+# ------------------------------------------------------------------ light of a crown
+def round_(c, r, lift=.35, flat=1.):
+    """Normals away from the middle c, a little up; shade: dark inside, darker below. r = radius."""
+    c = V(*c); return (lambda p: unit((p-c)*V(1, flat, 1)/r+V(0, lift, 0)), lambda p: lerp(.34, 1, ss(.15, 1.05, np.linalg.norm(p-c)/r))*lerp(.62, 1, ss(-1, .6, (p[1]-c[1])/r)))
+def sphere(n, rr, low=-.55):
+    """n directions, evenly spread, none straight down."""
+    out = []; a = rr.uniform(0, 6)
+    for k in range(n): y = lerp(1, low, (k+.5)/n); q = math.sqrt(1-y*y); out.append(V(cos(a+k*2.39996)*q, y, sin(a+k*2.39996)*q))
+    return out
+def side_of(d, rr, w):
+    """A random direction across d, w long."""
+    x = unit(np.cross(d, V(0, 1, 0) if abs(d[1]) < .95 else V(1, 0, 0))); y = np.cross(d, x); a = rr.uniform(0, PI); return (x*cos(a)+y*sin(a))*w
+
+items = []
+def done(m, off=False): items.append(m.out(off)); P = items[-1]['P']; e = P.max(0)-P.min(0); print(f'{m.name:16s} {m.tris():4d} tris  {e[0]:.2f} x {e[1]:.2f} x {e[2]:.2f}  y0 {P[:, 1].min():.2f}')
+
+# ------------------------------------------------------------------ pines
+FIR = [srgb(.92, .46, .90), srgb(.74, .37, .76), srgb(1, .56, .84)]; FIRDARK = srgb(1, .84, 1); FIRLOW = srgb(.90, .75, .95)
+def pine(name, H, R, tiers, per, seed, low=False, bare=.13):
+    m = M(name); rr = random.Random(seed); r0 = .115*R+.02; lean = V(rr.uniform(-.25, .25), 0, rr.uniform(-.25, .25)); ax = lambda u: V(lean[0]*u*u, H*u, lean[2]*u*u); at = lambda u: R*(1-u)**.80+.16
+    nr = lambda p: unit(V(p[0], .42*R*(.3+.7*p[1]/H), p[2])+V(0, .12*R, 0)); sh = lambda p: lerp(.30, 1, ss(.15, .95, math.hypot(p[0], p[2])/(at(min(1, p[1]/H))+.1)))*lerp(.70, 1, ss(.05, .6, p[1]/H))
+    m.limb([ax(u) for u in ((0, .24) if low else (0, .05, .16, .30))], (r0, r0*.7) if low else (r0*1.35, r0, r0*.78, r0*.5), 3 if low else 7, (104, 92, 80), (84, 82, 68), a0=.55, a1=.35)
+    for k in range(2): # the dark heart. Far away it is all there is
+        a = seed+k*PI/2; w = R*(1.42 if low else 1.12); m.card(ax(bare), V(lean[0], H*(1-bare)*(1.0 if low else .95), lean[2]), V(cos(a), 0, sin(a))*w, CONE, FIRLOW if low else FIRDARK, nr, (lambda p: sh(p)) if low else (lambda p: sh(p)*.5), sway=(.03, .10))
+    for t in range(tiers):
+        u = (t+.2)/tiers; y = lerp(bare+(.055 if low else .03), .97, u**.92); r = at(y); tilt = lerp(-.42, .70, u**1.6); n_ = per if t < tiers*.7 else max(3, per-2)
+        for k in range(n_):
+            a = t*2.39996+TAU*k/n_+rr.uniform(-.25, .25); L = r*rr.uniform(.86, 1.14)*(1.04 if low else 1); e = lerp(-.62, -.45, u) if low else tilt+rr.uniform(-.14, .14)-(.34 if k % 2 else 0); L *= 1/max(.6, cos(e))*(1.02 if low else .97); L = min(L, (y*H-.12*R)/max(.05, -sin(e)) if e < 0 else 99, .92*R if low else 99); d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); q = rr.choice((-1, 1))*(rr.uniform(.25, .95) if not low else .2)
+            pic = SPRAY[rr.randrange(3)]; w = max(.8, L*(.70 if not low else 1.15)); b = ax(y)+V(0, rr.uniform(-.12, .12), 0)+V(cos(a), 0, sin(a))*(r*.34 if low else 0); m.card(b+d*(L+.02), -d*L, (x*cos(q)+z*sin(q))*w, pic, FIR[(t+k) % 3], nr, sh, sway=(.20, .04), both=not low) # the stem is at the top of the picture: so the card hangs outward
+    return m
+for k, H, R, T, n, sd in (('a', 11.2, 2.6, 11, 7, 3), ('b', 7.7, 2.3, 8, 7, 11), ('c', 14.9, 2.8, 14, 6, 21)):
+    done(pine('na_pine_'+k, H, R, T, n, sd)); done(pine(f'na_pine_{k}_lo', H, R, 4, 4, sd, True))
+
+# ------------------------------------------------------------------ palm: a date palm, trunk of old leaf bases, thirty arching fronds
+def palm(low):
+    H = 7.75; P = lambda y: V(.75*(y/H)**2, y, .12*sin(y*.5)); rr = random.Random(5); top = P(H); K = [M(f'na_palm_k{k}') for k in range(4)]; whole = M('na_palm_lo'); g = lambda k: whole if low else K[k]
+    TC, TC2 = (116, 103, 88), (84, 74, 60); n = 3 if low else 9; ys = [H*i/n for i in range(n+1)]
+    if low: whole.limb([P(y) for y in ys], [.29, .235, .215, .24], 5, TC, TC2, a0=.7)
+    else:
+        rad = lambda y: lerp(.30, .20, ss(0, 4, y))+.05*ss(1, 0, y)+(.10*ss(6.6, 7.5, y)); K[0].limb([(0, -.05, 0), (0, .10, 0), (0, .10, 0), (0, .13, 0)], [.56, .56, .54, .3], 10, (168, 163, 152), (120, 116, 108), CONCRETE, .8, .9, 2.); K[0].limb([P(0), P(.45), P(1.1)], [rad(0), rad(.45), rad(1.1)], 8, TC, TC2, a0=.5, a1=.95, tile=1.1)
+        K[1].limb([P(y) for y in (1.1, 2.4, 3.8, 5.0)], [rad(y) for y in (1.1, 2.4, 3.8, 5.0)], 8, TC, TC2, a0=.95, a1=.95, tile=1.1); K[2].limb([P(y) for y in (5.0, 6.2, 6.9, 7.4, H+.05)], [rad(5), rad(6.2), rad(6.9), .33, .10], 8, TC, TC2, a0=.95, a1=.6, tile=.8)
+    c = top+V(0, -.35, 0); nr, sh0 = round_(c, 3.6, .75); N = 16 if low else 42
+    for k in range(N):
+        u = (k+.5)/N; a = k*2.39996; e = lerp(1.18, -.78, u**.86)+rr.uniform(-.08, .08); L = lerp(2.9, 3.9, ss(0, .5, u))*rr.uniform(.92, 1.06)*(1.06 if low else 1); d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); q = rr.choice((-1, 1))*rr.uniform(.12, .95); upv = z*cos(q)+x*sin(q); h = L*.5*(1.15 if low else 1)
+        dead = u > .90 and not low; tint = srgb(1.0, .62, .55) if dead else [srgb(.82, .86, .72), srgb(.68, .74, .62), srgb(1, .92, .70)][k % 3]; l, u0, v0, u1, v1 = FROND[k % 2]; w = .46 # the stem sits at .54 of the height of the picture
+        base = top+V(0, -.12, 0)+d*(L*.5+.05)-upv*h*.54; m = g(2+k % 2); sh = lambda p: (lerp(.42, 1, ss(.3, 2.2, np.linalg.norm(p-top)))*lerp(.62, 1, ss(-2.5, .6, p[1]-top[1])))
+        # corners: stem side sways little, tip side much. Written out because card() sways by height
+        i = [m.v(p, nr(p), tint, sh(p), CUTOUT, .5, s_, (255, 255, 255), l, uv) for p, s_, uv in ((base-d*L*.5, .04, (u0, v0)), (base+d*L*.5, .42, (u1, v0)), (base+d*L*.5+upv*h, .42, (u1, v1)), (base-d*L*.5+upv*h, .04, (u0, v1)))]; m.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0]); void = w
+    if low: done(whole); return
+    m = M('na_palm'); m.meta = {'k': 4}; [m.add(k) for k in K]; done(m); [done(k, True) for k in K]
+palm(False); palm(True)
+
+# ------------------------------------------------------------------ street tree
+LEAF = [srgb(.86, .68, 1), srgb(.72, .60, .95), srgb(1, .72, .85)]; OAKT = [srgb(.52, .44, .85), srgb(.60, .47, .85), srgb(.45, .40, .75)]
+LOBES = [((1.0, 4.15, .30), 1.62), ((-1.0, 4.35, -.30), 1.72), ((.05, 5.45, .05), 1.85)]
+def tree(low):
+    rr = random.Random(9); K = [M(f'na_tree_k{k}') for k in range(5)]; whole = M('na_tree_lo'); g = lambda k: whole if low else K[k]; BC, BC2 = (112, 98, 84), (86, 84, 68)
+    if low: whole.limb([(0, 0, 0), (0, 2.6, 0), (0, 4.4, 0)], [.21, .15, .06], 4, BC, BC2, a0=.6, a1=.5)
+    else: # square of gravel in the pavement with a steel edge, trunk, three limbs
+        for p, q, h, col, lay in ((.66, .66, .10, (92, 92, 90), CONCRETE), (.58, .58, .115, (120, 108, 92), SOIL)):
+            i = [K[0].v(V(x*p, h, z*q), (0, 1, 0), col, .8, MATTE, .2, 0, (70, 66, 60), lay, (x*p/2, z*q/2)) for x, z in ((-1, 1), (1, 1), (1, -1), (-1, -1))]; K[0].tri(i[0], i[1], i[2], i[0], i[2], i[3])
+            if h < .11:
+                for (x0, z0), (x1, z1) in zip(((-1, 1), (1, 1), (1, -1), (-1, -1)), ((1, 1), (1, -1), (-1, -1), (-1, 1))): n = (z0+z1, 0, -(x0+x1)); n = ((x0+x1)/2, 0, (z0+z1)/2); i = [K[0].v(V(x*p, y, z*q), n, col, .7, MATTE, .2, 0, (70, 66, 60), CONCRETE, (t, y)) for x, y, z, t in ((x0, 0, z0, 0), (x1, 0, z1, .6), (x1, h, z1, .6), (x0, h, z0, 0))]; K[0].tri(i[0], i[1], i[2], i[0], i[2], i[3])
+        K[0].limb([(0, .08, 0), (0, .3, 0), (0, .8, 0)], [.27, .22, .20], 8, BC, BC2, a0=.5, a1=.9, tile=1.); K[1].limb([(0, .8, 0), (.02, 1.8, 0), (0, 2.65, .02)], [.20, .175, .15], 8, BC, BC2, a0=.9, a1=.75, tile=1.)
+        for e, r in (((.95, 4.05, .28), .10), ((-.95, 4.2, -.28), .10), ((.05, 5.2, .06), .11)): K[1].limb([(0, 2.55, 0), (e[0]*.42, lerp(2.55, e[1], .5), e[2]*.42), e], [r*1.1, r*.8, r*.4], 5, BC, BC2, a0=.7, a1=.4)
+    mid = V(0, 4.75, 0)
+    for j, (c, r) in enumerate(LOBES):
+        m = g(2+j); C = V(*c); nr, s0 = round_(c, r, .30); nw, s1 = round_(mid, 2.75, .25); nn = lambda p: unit(nr(p)*.55+nw(p)*.45); sh = lambda p: .25*s0(p)+.75*s1(p)
+        for k in range(2): a = j*1.1+k*PI/2; w = r*(2.35 if low else 1.5); m.card(C-V(0, w*.5, 0), V(0, w, 0), V(cos(a), 0, sin(a))*w, CROWN, srgb(1, .84, 1) if low else srgb(.8, .66, .9), nn, sh if low else (lambda p: sh(p)*.6), sway=(.05, .14))
+        if low: continue
+        for k, d in enumerate(sphere(15, rr)):
+            L = r*rr.uniform(.92, 1.15); pic, t = (BROAD, LEAF) if (k+j) % 3 else (OAK, OAKT); m.card(C+d*r*.10, d*L, side_of(d, rr, L*rr.uniform(.92, 1.1)), pic, t[(k+j) % 3], nn, sh, sway=(.06, .26))
+    if low: done(whole); return
+    m = M('na_tree'); m.meta = {'k': 5}; [m.add(k) for k in K]; done(m); [done(k, True) for k in K]
+tree(False); tree(True)
+
+# ------------------------------------------------------------------ bush: an oleander, as along every road in the south
+def bush(low):
+    rr = random.Random(4); K = [M(f'na_bush_k{k}') for k in range(3)]; whole = M('na_bush_lo'); g = lambda k: whole if low else K[k]; c = V(0, .35, 0); nr, sh = round_(c, 1.25, .5, 1.2); tone = srgb(.66, .64, .74)
+    for k in range(3 if low else 5):
+        a = .3+k*PI/(3 if low else 5)*1.03; w = (2.5, 2.1, 2.25, 1.9, 2.3)[k]*(1.02 if low else .97); lx, lz = (0, 0) if low else (rr.uniform(-.25, .25), rr.uniform(-.25, .25)); g(k % 3).card(V((-.14, .18, 0, .1, -.2)[k], -.05, (0, 0, 0, .12, -.1)[k]), V(lx, 1.32*(1, .92, 1, .84, .9)[k], lz), V(cos(a), 0, sin(a)*.86)*w, SHRUB, tone, nr, sh, sway=(.0, .16))
+    if low: done(whole); return
+    for k, d in enumerate(sphere(7, rr, .25)):
+        e = V(d[0]*.95, d[1]*.72+.10, d[2]*.72); L = np.linalg.norm(e)*.8; b = e*.36; b[1] = max(b[1], .12); K[k % 3].card(b, unit(e)*L, side_of(unit(e), rr, L*1.05), FLOWER if k % 3 else OAK, srgb(.7, .82, .8) if k % 3 else OAKT[k % 3], nr, sh, sway=(.03, .22))
+    m = M('na_bush'); m.meta = {'k': 3}; [m.add(k) for k in K]; done(m); [done(k, True) for k in K]
+bush(False); bush(True)
+
+# ------------------------------------------------------------------ rocks: broken along their beds, textured from the side one looks at
+def ico(n):
+    t = (1+5**.5)/2; P = [unit(V(*p)) for p in ((-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t), (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1))]; F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    for _ in range(n):
+        mid = {}; G = []
+        def h(a, b):
+            k = (min(a, b), max(a, b))
+            if k not in mid: P.append(unit(P[a]+P[b])); mid[k] = len(P)-1
+            return mid[k]
+        for a, b, c in F: x, y, z = h(a, b), h(b, c), h(c, a); G += [(a, x, z), (x, b, y), (z, y, c), (x, y, z)]
+        F = G
+    return P, F
+def rock(name, S, seed, n, col=(134, 125, 112), col2=(166, 155, 137)):
+    rr = random.Random(seed); m = M(name); P, F = ico(n); Q = []; cuts = [(unit(V(cos(a), rr.uniform(-.25, .55), sin(a))), rr.uniform(.66, .88)) for a in [k*2.39996+rr.uniform(-.5, .5) for k in range(9)]]+[(unit(V(rr.uniform(-.35, .35), 1, rr.uniform(-.35, .35))), .72), (unit(V(rr.uniform(-1, 1), .8, rr.uniform(-1, 1))), .8)]
+    for p in P:
+        r = 1.0
+        for d, k in cuts: q = float(np.dot(p, d)); r = min(r, k/q) if q > .05 else r
+        r *= 1+.07*sin(p[1]*7+seed)*cos(p[0]*4)+.06*sin(p[0]*6.3+p[2]*5.1+seed*2)+.03*sin(p[2]*13+p[1]*11); Q.append(p*r*V(*S))
+    lo = -.42*S[1]; Q = [V(q[0], max(q[1], lo), q[2])+V(0, S[1]*.35, 0) for q in Q]
+    for f in F:
+        a, b, c = (Q[i] for i in f); nf = np.cross(b-a, c-a); 
+        if np.linalg.norm(nf) < 1e-5: continue
+        nf = unit(nf); ax = 0 if abs(nf[0]) > max(abs(nf[1])*.9, abs(nf[2])) else 1 if abs(nf[1]) > abs(nf[2]) else 2; i = []
+        for k in f: p = Q[k]; uv = (p[2], p[1]) if ax == 0 else (p[0], p[2]) if ax == 1 else (p[0], p[1]); i.append(m.v(p, nf*.7+unit(p-V(0, S[1]*.2, 0))*.3, col, lerp(.42, 1, ss(-.1, .75, p[1]/S[1])), MATTE, .08, 0, col2, ROCK, (uv[0]/3.1+seed*.37, uv[1]/3.1)))
+        m.tri(*i)
+    return m
+for k, S, sd in (('a', (1.62, 1.25, 1.30), 4), ('b', (1.42, 1.42, 1.18), 17)): done(rock('na_rock_'+k, S, sd, 2)); done(rock(f'na_rock_{k}_lo', S, sd, 1))
+
+if __name__ == '__main__': write_pack(sys.argv[1], items)

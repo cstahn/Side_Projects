@@ -20,6 +20,7 @@ import { Kind } from '../render/kinds';
 import { inPoly, type P2 } from './builder';
 import { SEA_Y } from './districts/plan';
 import { T0, type Terrain } from './terrain';
+import { Turf } from './turf';
 
 const hash = (n: number): number => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x: number): number => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) * (1 - u) + hash(i + 1) * u; };
@@ -81,11 +82,11 @@ export function openSea(T: Terrain): Uint8Array {
 export class Horizon {
   readonly root = new THREE.Group(); /** Light water along the beach; not drawn from downtown. */ private shore: THREE.Mesh | null = null; private boats: Boat[] = []; private rows: Row[] = []; private iA: THREE.InstancedBufferAttribute | null = null; private iB!: THREE.InstancedBufferAttribute; private allB = new Float32Array(0); private allA = new Float32Array(0); private pick = new Pick(); private far!: THREE.InstancedBufferGeometry; private bandU = { uPx: { value: 0.0016 } }; private t = 0; private sail = 0;
   /** Vehicles in the water: seconds in deep water, and when the next spray is due. */ private wet = new Map<number, number>(); private spray = new Map<number, number>(); private clock = 0; private pools: { p: P2[]; y: number; box: number[] }[] = [];
-  /** What the camera sees below the surface. */ readonly under: Under;
+  /** What the camera sees below the surface. */ readonly under: Under; /** Grass round the camera. */ turf: Turf | null = null;
   constructor(private g: Partial<Game>, private terrain: Terrain, waters: readonly { p: readonly P2[]; y: number }[] = []) {
     this.under = new Under(g, this.bed, this.shut, (x, z) => !terrain.solidAt(x, z) || terrain.groundY(x, z) < SEA_Y - 0.4); this.root.name = 'horizon'; for (const w of waters) { const xs = w.p.map((q) => q[0]), zs = w.p.map((q) => q[1]); this.pools.push({ p: [...w.p], y: w.y, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] }); }
   }
-  build(lamps: readonly LampDef[]): void { const g = this.g; if (!g.gfx) return; this.sea(); this.rim(); this.band(); this.bridge(); this.fleet(); this.lights(lamps); g.gfx.scene.add(this.root); g.gfx.before?.push(() => this.choose()); }
+  build(lamps: readonly LampDef[]): void { const g = this.g; if (!g.gfx) return; this.sea(); this.rim(); this.band(); this.bridge(); this.fleet(); this.lights(lamps); this.turf = new Turf({ gfx: g.gfx }, this.terrain, (x, z) => this.g.world?.groundY(x, z) ?? this.terrain.groundY(x, z)); this.root.add(this.turf.mesh); g.gfx.scene.add(this.root); g.gfx.before?.push(() => this.choose()); }
 
   // ---------------------------------------------------------------- water
   private sea(): void {
@@ -135,13 +136,14 @@ export class Horizon {
 
   // ---------------------------------------------------------------- land beyond the map
   private rim(): void {
-    const T = this.terrain, S = 46, R = 1840, E = -T0, P: number[] = [], C: number[] = [], C2: number[] = [], Mt: number[] = [], UV: number[] = [], I: number[] = [], n = Math.ceil((2 * R) / S), id = new Map<number, number>();
+    const T = this.terrain, S = 57, R = 1840, E = -T0, P: number[] = [], C: number[] = [], C2: number[] = [], Mt: number[] = [], UV: number[] = [], I: number[] = [], n = Math.ceil((2 * R) / S), id = new Map<number, number>();
     const H = (x: number, z: number): number => { const cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), out = Math.hypot(x - cx, z - cz), edge = T.groundY(cx, cz), k = Math.min(1, out / 480), s = k * k * (3 - 2 * k), side = Math.min(1, Math.max(0, (560 - z) / 260)) * Math.min(1, Math.max(0, x > 0 ? 1 : (-520 - z) / 160)); return edge * (1 - s) + s * side * (54 + 265 * Math.max(0, 0.42 + 0.8 * worn(x * 0.00165 + 3.7, z * 0.00165 + 9.1, 7)) ** 1.25) - s * (1 - side) * 12 - (out < 1 ? 0.6 : 0); };
     const vert = (i: number, j: number): number => { const k = j * 200 + i, o = id.get(k); if (o !== undefined) return o; let x = -R + i * S, z = -R + j * S; const near = (v: number) => (Math.abs(Math.abs(v) - E) < S / 2 ? Math.sign(v) * E : v); x = near(x); z = near(z); const y = H(x, z), red = Math.min(1, Math.max(0, (-420 - z) / 200)) * (x < 900 ? 1 : 0.4), v = P.length / 3; P.push(x, y, z);
-      /* bare rock where it is steep, scrub where it is not */ const e = 18, steep = Math.min(1, Math.max(0, (Math.hypot(H(x + e, z) - y, H(x, z + e) - y) / e - 0.34) * 2.6)), q = 0.84 + 0.32 * noise(x * 0.02 + z * 0.013), mixc = (a: number, b: number) => (a + (b - a) * steep) * q; C.push(mixc(88 + 74 * red, 124 + 38 * red), mixc(90 + 34 * red, 116 - 14 * red), mixc(66 + 28 * red, 104 - 32 * red), 255); C2.push(108 + 60 * red, 104 + 14 * red, 84, 13); Mt.push(Kind.MATTE, 12, 0, 0); UV.push((x + z) / 26, y / 26 + (x - z) / 90); id.set(k, v); return v; };
+      /* the same two looks as the land in front of it (LAND in midnight.ts): dry grass or red earth, and bare rock where it is steep */ const e = 18, steep = Math.min(1, Math.max(0, (Math.hypot(H(x + e, z) - y, H(x, z + e) - y) / e - 0.42) * 2.2)), mix = (a: number, b: number): number => Math.round(a + (b - a) * red), pack = (a: number, b: number): number => (mix(a >> 16, b >> 16) << 16) | (mix((a >> 8) & 255, (b >> 8) & 255) << 8) | mix(a & 255, b & 255);
+      const c1 = pack(0x84705a, 0xb37a54), c2 = pack(0x5e6a3c, 0x8a5a3e); C.push(c1 >> 16, (c1 >> 8) & 255, c1 & 255, 255); C2.push(c2 >> 16, (c2 >> 8) & 255, c2 & 255, red > 0.5 ? 14 : 15); Mt.push(Kind.MATTE, 0, 13, Math.round(steep * 255)); UV.push(pack(0x84755f, 0xa8623f), pack(0xa08c70, 0xcb9870)); id.set(k, v); return v; };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -R + (i + 0.5) * S, z = -R + (j + 0.5) * S; if ((Math.abs(x) < E - 2 && Math.abs(z) < E - 2) || (z > 700 && z > 560) || (x < 0 && z > -430)) continue; const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); if (Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1], P[d * 3 + 1]) < SEA_Y) continue; I.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(C), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(Mt), 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(new Uint8Array(C2), 4)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, this.g.gfx!.material('terrain')); m.name = 'rim'; this.root.add(m);
+    const m = new THREE.Mesh(g, this.g.gfx!.material('terrain', { ifx: true })); m.name = 'rim'; this.root.add(m);
     for (let k = 0; k < 11; k++) { const a = -Math.PI * 0.98 + k * 0.33, x = Math.cos(a) * 1560, z = Math.sin(a) * 1560; if (z > 380) continue; const y = H(x, z); if (y > 60) this.rows.push([x, y + 26, z, 7, 0xff3020, 2, hash(k)], [x, y + 14, z, 3.5, 0xff5030, 2, hash(k)]); }
   }
   private band(): void {
@@ -171,7 +173,7 @@ export class Horizon {
   }
   /** Once per frame: ships sail, buoys bob. */
   update(dt: number): void {
-    const cam = this.g.gfx?.camera; if (!cam) return; { const c = cam.position; this.under.update(dt, c, this.waterAt(c.x, c.z)); } if (this.shore) this.shore.visible = cam.position.z > 470 || cam.position.y > 40; if (!this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.allA, e = cam.matrixWorld.elements; for (const b of this.boats) b.m.count = 0;
+    const cam = this.g.gfx?.camera; if (!cam) return; { const c = cam.position, m = cam.matrixWorld.elements; this.under.update(dt, c, this.waterAt(c.x, c.z)); if (this.g.world) this.turf?.update(c, -m[8], -m[10], c.y - this.terrain.groundY(c.x, c.z)); } if (this.shore) this.shore.visible = cam.position.z > 470 || cam.position.y > 40; if (!this.iA) return; this.t += dt; this.bandU.uPx.value = (2 * Math.tan((cam.fov * Math.PI) / 360)) / Math.max(200, innerHeight) * 1.15; const A = this.allA, e = cam.matrixWorld.elements; for (const b of this.boats) b.m.count = 0;
     this.boats.forEach((b, i) => {
       const dx = -Math.sin(b.h) * b.v * dt, dz = -Math.cos(b.h) * b.v * dt; b.x += dx; b.z += dz; let jx = dx, jz = dz; if (b.x > 1500) { b.x -= 3000; jx -= 3000; } else if (b.x < -1500) { b.x += 3000; jx += 3000; } if (b.z > 1650 || b.z < 900) if (Math.abs(b.x) < 1000) { b.h = Math.PI - b.h; }
       const y = Math.sin(this.t * (b.v > 2 ? 0.5 : 1.3) + i * 1.7) * b.bob * 0.5; if ((b.x - e[12]) * -e[8] + (b.z - e[14]) * -e[10] > -60) { ROT.set(Math.sin(this.t * 0.9 + i) * 0.06 * b.bob, b.h, Math.sin(this.t * 1.1 + i * 2) * 0.09 * b.bob); b.m.setMatrixAt(b.m.count++, MAT.makeRotationFromEuler(ROT).setPosition(b.x, SEA_Y + y, b.z)); } /* only those ahead of the camera, one draw call per kind */ for (const k of b.lamps) { A[k * 4] += jx; A[k * 4 + 2] += jz; } this.sail += Math.abs(dx) + Math.abs(dz);

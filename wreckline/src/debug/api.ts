@@ -1,6 +1,7 @@
 import type { WreckGame } from '../game';
 import type { ActorId, ModeId } from '../core/types';
 import type { BotStyle } from './bot';
+import { paintNumbers } from '../tasks/economy';
 
 /** window.__wl: drive, inspect and test the running game. Used by tools/ and by playtesters. */
 export function installDebug(g: WreckGame): void {
@@ -18,7 +19,7 @@ export function installDebug(g: WreckGame): void {
     teleport(x: number, z: number, heading = 0, speed = 0) { g.vehicles.place(g.vehicles.player, { x, y: g.world.groundY(x, z) + .1, z }, heading, speed, true); g.camera.cut(); },
     weather(w: string, secs = 0) { g.sky.setWeather(w as any, secs); }, hour(h: number) { g.sky.setHour(h); },
     spawn(def: string, dist = 25, side = 0, opts: any = {}) { const p = g.vehicles.player, x = p.pos.x + p.fwd.x * dist + p.right.x * side, z = p.pos.z + p.fwd.z * dist + p.right.z * side; return g.vehicles.spawn(def, opts.kind ?? 'traffic', { x, y: g.world.groundY(x, z) + .1, z }, opts.heading ?? 0, opts).id; },
-    car(id: string) { g.vehicles.setPlayerCar(id); },
+    car(id: string) { g.vehicles.setPlayerCar(id, paintNumbers(g.save.d, id)); },
     fire: (id: string, by: ActorId = 1) => g.setpieces.fire(id, by),
     input(o: any) { g.input.override = o ? { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0, ...o } : null; }, press(a: any) { g.input.press(a); },
     bot(on = true, style: BotStyle = 'wrecker', seed = 7) { g.bot.enable(on, style, seed); },

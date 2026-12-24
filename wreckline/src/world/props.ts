@@ -72,7 +72,7 @@ class Store {
   skin(m: PackedMesh, r: number, g: number, b: number, glow: number, burst = false): void {
     const n = m.geometry.attributes.position.count, v = this.nv, c = arr(m, 'aCol') as Uint8Array, a = arr(m, 'aMat') as Uint8Array, dyed = r < .999 || g < .999 || b < .999; this.C.set(c, v * 4); this.A.set(a, v * 4); this.U.set(arr(m, 'uv') as Float32Array, v * 2); this.D.set(arr(m, 'aCol2') as Uint8Array, v * 4);
     if (dyed || glow < 1) for (let i = 0; i < n; i++) { const o = (v + i) * 4, k = a[i * 4]; if (dyed && k === 1) { this.C[o] = tone(c[i * 4], r); this.C[o + 1] = tone(c[i * 4 + 1], g); this.C[o + 2] = tone(c[i * 4 + 2], b); } if (glow < 1 && (k === 7 || k === 10)) this.A[o + 2] = a[i * 4 + 2] * glow; }
-    const ix = m.geometry.index!.array; let at = this.ni; for (let i = 0; i < ix.length; i += 3) { const o = ix[i] * 4; if (burst && a[o] === 7 && c[o] > 90 && c[o] < 200 && c[o + 2] > 225) continue; /* the pale lit panes of a phone box fly as shards, the frame tumbles empty */ this.I[at++] = ix[i] + v; this.I[at++] = ix[i + 1] + v; this.I[at++] = ix[i + 2] + v; } this.nv += n; this.ni = at;
+    const ix = m.geometry.index!.array; let at = this.ni; for (let i = 0; i < ix.length; i += 3) { const o = ix[i] * 4; if (burst && a[o + 3] === 1) continue; /* panes (part 1 in tools/blender/props.py): the glass of a phone box flies as shards, the frame tumbles empty */ this.I[at++] = ix[i] + v; this.I[at++] = ix[i + 1] + v; this.I[at++] = ix[i + 2] + v; } this.nv += n; this.ni = at;
   }
   /** Transform a mesh into the store at vertex v. m = column-major 3x3 (with scale) and position. */
   pose(m: PackedMesh, v: number, T: Float32Array, s: number): void {
@@ -120,7 +120,7 @@ interface Later { job: Job; t: number; i: number; x: number; y: number; z: numbe
 interface Jet { on: boolean; x: number; y: number; z: number; t: number }
 
 const UPV = v3(0, 1, 0), A = v3(), B = v3(), P = v3(), W = v3(), TQ: Q4 = { x: 0, y: 0, z: 0, w: 1 }, IDQ: Q4 = { x: 0, y: 0, z: 0, w: 1 };
-const FRUIT = [0xff7a12, 0xff2f3a, 0x8fe03a, 0xffd21f, 0xc23bff], CANS = [0xff3b30, 0xffb21f, 0x29c0ff, 0x46e06a, 0xff5fa8], WHITE = 0xffffff;
+const FRUIT = [0xd9731a, 0xa81f1c, 0x7c9a2c, 0xd8b41f, 0x5a2340], CANS = [0xb8301c, 0xd98a14, 0x1f6a96, 0x8fb60f, 0xd8d4ca], WHITE = 0xffffff;
 const lin = (h: number, o: THREE.Color) => o.setHex(h);
 const qmul = (o: Q4, a: Q4, b: Q4): Q4 => { const x = a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y = a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z = a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w = a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z; o.x = x; o.y = y; o.z = z; o.w = w; return o; };
 
@@ -184,7 +184,7 @@ export class Props implements IProps {
     const at = this.kindOf.get(type); if (at !== undefined) return this.kinds[at];
     const def = PROPS[type]; if (!def) throw new Error(`Unknown prop "${type}"`);
     const mesh = this.mesh(def.mesh), pieces: Piece[] = []; for (let k = 0; this.mesh(`${def.mesh}_k${k}`); k++) { const q = this.piece(`${def.mesh}_k${k}`, def.shape); pieces.push(q); if (!def.pieces.includes(q.name)) def.pieces.push(q.name); }
-    const D = this.draw, k: Kind = { i: this.kinds.length, def, mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(15 + def.half.y * 5 + Math.max(def.half.x, def.half.z) * 9, 20, 42) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
+    const D = this.draw, k: Kind = { i: this.kinds.length, def, mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
     this.kinds.push(k); this.kindOf.set(type, k.i); return k;
   }
   private room(): void {
@@ -511,14 +511,14 @@ export class Props implements IProps {
   /** Traffic lights show what the drivers see. All lenses are one mesh; a change rewrites their glow. */
   private drawSignals(): void {
     if ((this.lensT -= 1) > 0) return; this.lensT = 8; const at = this.kindOf.get('trafficlight'), k = at === undefined ? null : this.kinds[at]; if (!k?.mesh || !this.mesh('d_lens_r')) return; if (!this.signals) this.link(k);
-    const L = this.lens; if (!L) return; const a = L.geometry.attributes.aMat as Attr, b = a.array as Uint8Array; let touched = false;
+    const L = this.lens; if (!L) return; const a = L.geometry.attributes.aMat as Attr, b = a.array as Uint8Array, tint = L.geometry.attributes.aCol as Attr, C = tint.array as Uint8Array, full = this.lensHue; let touched = false;
     for (const s of this.signals!) {
       const c = (this.clock + s.phase * 7) % 14, w = s.group >= 0 && this.g.world?.signal ? this.g.world.signal(s.group, s.phase) : c < 6 ? 'go' : c < 7.5 ? 'slow' : 'stop', lit = this.state[s.i] !== STAND ? 9 : w === 'go' ? 0 : w === 'slow' ? 1 : 2; if (lit === s.lit) continue; s.lit = lit; touched = true;
-      const heads = s.per; for (let h = 0; h < heads; h++) for (let n = 0; n < 3; n++) { const o = (s.from + (h * 3 + n) * this.lensN) * 4; for (let e = 0; e < this.lensN; e++) b[o + e * 4 + 2] = n === lit ? 245 : 0; } a.addUpdateRange(s.from * 4, heads * 3 * this.lensN * 4);
+      const heads = s.per; for (let h = 0; h < heads; h++) for (let n = 0; n < 3; n++) { const o = (s.from + (h * 3 + n) * this.lensN) * 4; for (let e = o; e < o + this.lensN * 4; e += 4) { b[e + 2] = n === lit ? 245 : 0; for (let k = 0; k < 3; k++) C[e + k] = n === lit ? full[e + k] : full[e + k] * .2; } /* a lamp that is off is a dark lens, by day too */ } for (const q of [a, tint]) q.addUpdateRange(s.from * 4, heads * 3 * this.lensN * 4);
     }
-    if (touched) a.needsUpdate = true;
+    if (touched) a.needsUpdate = tint.needsUpdate = true;
   }
-  private lensN = 0;
+  private lensN = 0; /** Colours of the lenses when lit. */ private lensHue = new Uint8Array(0);
   private link(k: Kind): void {
     this.signals = []; const lanes = this.g.world?.lanes ?? [];
     for (let i = 0; i < this.n; i++) {
@@ -529,7 +529,7 @@ export class Props implements IProps {
     // one little glowing disc per lamp, placed over the dark lenses of the model
     const S = new Store(), heads: number[][] = k.mesh!.meta.heads ?? [], disc = ['g', 'a', 'r'].map((c) => this.mesh('d_lens_' + c)!), T = this.poseT; this.lensN = disc[0].geometry.attributes.position.count; S.need(this.signals.length * heads.length * 3 * this.lensN, this.signals.length * heads.length * 3 * disc[0].geometry.index!.count);
     for (const s of this.signals) { const o = s.i * 4, a = this.pos[o + 3], sa = Math.sin(a), ca = Math.cos(a), z = this.size[s.i]; s.from = S.nv; s.per = heads.length; quatFromHeading(TQ, a); for (const h of heads) for (let n = 0; n < 3; n++) { const hx = h[0] * z, hy = (h[1] + (n - 1) * .41 * h[3]) * z, hz = (h[2] - .18 * h[3]) * z, v = S.nv; S.skin(disc[n], 1, 1, 1, 0); mat3(T, TQ, h[3] * z, this.pos[o] + hx * ca + hz * sa, this.pos[o + 1] + hy, this.pos[o + 2] - hx * sa + hz * ca); S.pose(disc[n], v, T, h[3] * z); } }
-    if (this.lens) { this.draw!.root.remove(this.lens); this.lens.geometry.dispose(); } const g = S.geometry(true); g.computeBoundingSphere(); this.lens = S.ni ? this.draw!.put(g, 'props-lenses', true, false, true) : null; if (this.lens) { this.lens.frustumCulled = false; this.lensAll = S.I.slice(0, S.ni); } this.dirty = true;
+    if (this.lens) { this.draw!.root.remove(this.lens); this.lens.geometry.dispose(); } const g = S.geometry(true); g.computeBoundingSphere(); this.lens = S.ni ? this.draw!.put(g, 'props-lenses', true, false, true) : null; if (this.lens) { this.lens.frustumCulled = false; this.lensAll = S.I.slice(0, S.ni); this.lensHue = S.C.slice(); } this.dirty = true;
   }
   private lensAll: Uint32Array | Uint16Array = new Uint32Array(0);
   /** Only the lights that are near enough to matter. */

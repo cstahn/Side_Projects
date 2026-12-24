@@ -4,11 +4,17 @@ Names: 'p_*' breakable (src/world/propdefs-wilds.ts), '<name>_k*' the pieces, '<
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props as PR
 from props import *
-def glow(c, k=.7): return S(c, GLOW, .5, k, smooth=180)
 def low(): return PR.LOW
-HAY = S('#b98f45', MATTE, .06, smooth=40); HAY2 = S('#94702f', MATTE, .05); HAYIN = S('#e6bd62', MATTE, .04, smooth=5); TWINE = S('#e8dcc0', MATTE, .2)
-SACK = S('#a07a4a', MATTE, .06); COAT = S('#3f5a86', MATTE, .1); COAT2 = S('#c23f3a', MATTE, .12); PUMP = S('#e0701e', MATTE, .35, smooth=60); EYES = glow('#ffd24a', .8); HATC = S('#2c2436', MATTE, .15)
-WARML = glow('#ffcf8a', .55); CREAMP = S('#e6dcc6', MATTE, .35); MINTP = S('#6fb8a4', MATTE, .4); ROST = S('#8a4a2c', MATTE, .1); ROST2 = S('#5e3222', MATTE, .08); DARKW = S('#1c2030', GLASS, .9)
+# real surfaces (props.py): straw is the bark scan in the colour of straw, old enamel the plaster scan with rust in its streaks, cloth the fine sand
+def old(col, rust='#6b4a34', g=.28, **k): return tiled(col, 'plaster', 1.4, rust, g)
+WOOD2 = wood('#8a7862', '#6d5c48'); WOOD = wood('#9a876e', '#7c6a54')
+def leaf(c, k=.35): return S(c, FOLIAGE, .1, k)
+def cloth(col, c2): return tiled(col, 'sand', 1.6, c2, .05)
+HAY = tiled('#c4a565', 'bark', .8, '#a08548', .04); HAY2 = tiled('#a5884c', 'bark', .7, '#86703e', .04); HAYIN = tiled('#d6ba7c', 'bark', .6, '#a78c50', .04); HAYIN.smooth = 5; TWINE = S('#ddd3bd', MATTE, .2)
+SACK = cloth('#a3875e', '#7c6444'); COAT = cloth('#46536a', '#343d4e'); COAT2 = cloth('#a5473c', '#7a342c'); PUMP = S('#c9702a', MATTE, .35, smooth=60); EYES = glow('#ffd24a', .8); HATC = cloth('#3a332c', '#26211c')
+WARML = glow('#ffcf8a', .45); CREAMP = old('#d3ccbb', '#8a7a62'); MINTP = old('#7f9c91', '#6d6a5a'); ROST = tiled('#7c5442', 'sand', 1.2, '#5e3a28', .1); ROST2 = tiled('#5d4335', 'sand', 1.0, '#3f2e26', .08); DARKW = S('#1a1d20', GLASS, .9)
+CANVAS = old('#b58a5c', '#8f6a45', .06); CANVAS2 = old('#c4a67a', '#9c8058', .06); GROUNDSHEET = S('#4b5358', MATTE, .1); LITTER = cloth('#5c5a3a', '#6f6242')
+RED_ = old('#a1382e', '#6b4a34', .34); YELL = old('#c7a53e', '#7a6236', .3)
 
 def haybale():
     """Round bale lying on its side, 1.5 m across."""
@@ -49,7 +55,7 @@ def caravan(m):
     if not low():
         for x, y, z in ((-1.066, .75, -2.0), (1.066, .7, 2.1), (1.066, 2.0, -.2)): m.box(.02, .34, .5, ROST, x=x, y=y, z=z)
         m.box(1.0, .3, .5, WOOD2, x=-1.6, z=.35); m.tube([(-W/2, 2.35, -1.7), (-2.7, 2.2, -1.7), (-2.75, 0, -1.7)], .03, STEEL, seg=4); m.tube([(-W/2, 2.35, 1.0), (-2.7, 2.15, 1.0), (-2.75, 0, 1.0)], .03, STEEL, seg=4)
-    q = [(0, 0)]*4; k = 3 if low() else 6
+    q = None; k = 3 if low() else 6
     for i in range(k):
         z0 = -1.7+2.7*i/k; z1 = z0+2.7/k; st = COAT2 if i % 2 else CREAMP; m.raw([(-W/2, 2.4, z0), (-W/2, 2.4, z1), (-2.75, 2.2, z1), (-2.75, 2.2, z0)], q, st); m.raw([(-2.75, 2.18, z0), (-2.75, 2.18, z1), (-W/2, 2.38, z1), (-W/2, 2.38, z0)], q, st)
 
@@ -60,21 +66,21 @@ def wreck(m):
     for s_ in (-1, 1): m.box(.02, .34, .8, DARKW, x=s_*.862, y=.92, z=.32); m.box(.02, .34, .62, DARKW, x=s_*.862, y=.92, z=-.5); m.box(.03, .12, 3.6, ROST2, x=s_*.87, y=.42)
     m.box(1.4, .06, .9, ROST2, y=.86, z=-1.55, rx=-.5); m.box(1.5, .14, .12, STEEL, y=.42, z=-2.18); m.box(1.5, .14, .12, STEEL, y=.42, z=2.18)
     for x, z in ((-.7, -1.3), (.7, -1.3), (-.7, 1.3), (.7, 1.3)): m.cyl(.3, .22, ROST2, x=x, y=.24, z=z, axis='x', seg=8)
-    if not low(): m.box(.7, .02, .9, leaf('#3a6a3a'), y=1.36, x=.2, z=.1); m.box(.3, .1, .3, HAY, y=1.36, x=-.4, z=.3); [m.box(.22, .16, .04, glow('#ffd08a', .25), x=x, y=.62, z=-2.17) for x in (-.6,)]
+    if not low(): m.box(.7, .02, .9, LITTER, y=1.36, x=.2, z=.1); m.box(.3, .1, .3, HAY, y=1.36, x=-.4, z=.3); [m.box(.22, .16, .04, glow('#ffd08a', .25), x=x, y=.62, z=-2.17) for x in (-.6,)]
 
 def tractor(m):
-    red = S('#b8332c', MATTE, .4)
+    red = RED_
     m.box(.7, .62, 1.7, red, y=.85, z=-.75, bevel=0 if low() else .06); m.box(.5, .5, .1, DARKW, y=.88, z=-1.62); m.box(1.1, .16, 1.2, red, y=1.0, z=.7); m.box(.5, .12, .45, INK, y=1.2, z=.75); m.box(.5, .5, .1, INK, y=1.25, z=1.0)
-    for s_ in (-1, 1): m.cyl(.82, .42, TYRE, x=s_*.9, y=.82, z=.75, axis='x', seg=8 if low() else 14); m.cyl(.42, .44, S('#d8b23a', MATTE, .4), x=s_*.9, y=.82, z=.75, axis='x', seg=6 if low() else 10); m.cyl(.42, .26, TYRE, x=s_*.62, y=.42, z=-1.25, axis='x', seg=8 if low() else 12); m.box(.36, .08, 1.0, red, x=s_*.9, y=1.68, z=.75)
+    for s_ in (-1, 1): m.cyl(.82, .42, TYRE, x=s_*.9, y=.82, z=.75, axis='x', seg=8 if low() else 14); m.cyl(.42, .44, YELL, x=s_*.9, y=.82, z=.75, axis='x', seg=6 if low() else 10); m.cyl(.42, .26, TYRE, x=s_*.62, y=.42, z=-1.25, axis='x', seg=8 if low() else 12); m.box(.36, .08, 1.0, red, x=s_*.9, y=1.68, z=.75)
     m.bar((.22, 1.45, -1.0), (.22, 2.3, -1.0), .05, INK); m.bar((0, 1.4, .1), (0, 1.75, .35), .03, INK); m.cyl(.2, .04, INK, y=1.72, z=.36, seg=8, rx=.5)
     for s_ in (-1, 1): m.box(.16, .16, .06, glow('#fff0c8', .3), x=s_*.26, y=1.3, z=-1.64)
 
 def tent(m):
-    a = S('#d86a2e', MATTE, .1); b_ = S('#e8a040', MATTE, .1); q = [(0, 0)]*4
+    a, b_ = CANVAS, CANVAS2; q = None
     for s_ in (-1, 1): P = [(s_*1.3, 0, -1.6), (s_*1.3, 0, 1.6), (0, 1.55, 1.6), (0, 1.55, -1.6)]; m.raw(P[::-s_], q, a if s_ > 0 else b_); m.raw([(x*.98, y-.02, z) for x, y, z in P[::s_]], q, glow('#ff9a4a', .2))
-    m.raw([(-1.28, 0, 1.58), (0, 1.53, 1.58), (1.28, 0, 1.58)], [(0, 0)]*3, a); m.raw([(1.28, 0, 1.58), (0, 1.53, 1.58), (-1.28, 0, 1.58)], [(0, 0)]*3, a)
+    m.raw([(-1.28, 0, 1.58), (0, 1.53, 1.58), (1.28, 0, 1.58)], None, a); m.raw([(1.28, 0, 1.58), (0, 1.53, 1.58), (-1.28, 0, 1.58)], None, a)
     for z in (-1.6, 1.6): m.bar((0, 0, z), (0, 1.7, z), .03, WOOD2)
-    m.box(1.9, .04, 2.9, S('#3a4a6a', MATTE, .1), y=.01)
+    m.box(1.9, .04, 2.9, GROUNDSHEET, y=.01)
 
 def panel(p, *boxes):
     k = p.k(whole=False)
@@ -92,20 +98,20 @@ def p_caravan():
 def p_wreck():
     p = Prop('wreck', .07); wreck(p.w)
     if low(): return p
-    panel(p, (1.6, .06, 1.1, ROST, dict(y=.84, z=-1.5))); panel(p, (1.5, .06, 1.5, ROST, dict(y=1.33, z=0)), (.7, .03, .9, leaf('#3a6a3a'), dict(y=1.37, x=.2)))
+    panel(p, (1.6, .06, 1.1, ROST, dict(y=.84, z=-1.5))); panel(p, (1.5, .06, 1.5, ROST, dict(y=1.33, z=0)), (.7, .03, .9, LITTER, dict(y=1.37, x=.2)))
     for s_ in (-1, 1): panel(p, (.08, .6, 1.3, ROST, dict(x=s_*.84, y=.28, z=-.1)), (.04, .34, .8, DARKW, dict(x=s_*.85, y=.92, z=.2)))
     f = panel(p, (1.6, .3, 4.0, ROST2, dict(y=.25)), (1.5, .14, .12, STEEL, dict(y=.42, z=-2.1)), (1.2, .4, .8, INK, dict(y=.5, z=-1.3))); [f.cyl(.3, .22, TYRE, x=x, y=.24, z=z, axis='x', seg=8) for x, z in ((-.7, 1.3), (.7, 1.3))]
     return p
 def p_tractor():
     p = Prop('tractor', .05); tractor(p.w)
     if low(): return p
-    red = S('#b8332c', MATTE, .4); panel(p, (.7, .62, 1.7, red, dict(y=.85, z=-.75)), (.5, .5, .1, DARKW, dict(y=.88, z=-1.62))); panel(p, (1.1, .16, 1.2, red, dict(y=1.0, z=.7)), (.5, .12, .45, INK, dict(y=1.2, z=.75)))
-    for s_ in (-1, 1): k = p.k(whole=False); k.cyl(.82, .42, TYRE, x=s_*.9, y=.82, z=.75, axis='x', seg=10); k.cyl(.42, .44, S('#d8b23a', MATTE, .4), x=s_*.9, y=.82, z=.75, axis='x', seg=8)
+    red = RED_; panel(p, (.7, .62, 1.7, red, dict(y=.85, z=-.75)), (.5, .5, .1, DARKW, dict(y=.88, z=-1.62))); panel(p, (1.1, .16, 1.2, red, dict(y=1.0, z=.7)), (.5, .12, .45, INK, dict(y=1.2, z=.75)))
+    for s_ in (-1, 1): k = p.k(whole=False); k.cyl(.82, .42, TYRE, x=s_*.9, y=.82, z=.75, axis='x', seg=10); k.cyl(.42, .44, YELL, x=s_*.9, y=.82, z=.75, axis='x', seg=8)
     return p
 def p_tent():
     p = Prop('tent', .03); tent(p.w)
     if low(): return p
-    a = S('#d86a2e', MATTE, .1); b_ = S('#e8a040', MATTE, .1); panel(p, (1.6, .03, 1.7, a, dict(y=.6, z=-.8))); panel(p, (1.6, .03, 1.7, b_, dict(y=.7, z=.8))); panel(p, (1.9, .04, 2.9, S('#3a4a6a', MATTE, .1), dict(y=.05)))
+    a, b_ = CANVAS, CANVAS2; panel(p, (1.6, .03, 1.7, a, dict(y=.6, z=-.8))); panel(p, (1.6, .03, 1.7, b_, dict(y=.7, z=.8))); panel(p, (1.9, .04, 2.9, GROUNDSHEET, dict(y=.05)))
     return p
 
 def p_oldlamp():
@@ -117,7 +123,7 @@ def p_oldlamp():
     lan.cyl(.15, .4, WL, y=3.96, z=-1.6, seg=4 if low() else 6, r2=.21); lan.cyl(.33, .2, INK, y=4.36, z=-1.6, seg=4 if low() else 6, r2=.05); lan.cyl(.18, .06, INK, y=3.9, z=-1.6, seg=4 if low() else 6)
     return p
 
-BARKC = S('#6a4632', MATTE, .06, smooth=60); CUT = S('#d8b080', MATTE, .1); BUSY = S('#c8902e', MATTE, .3); BUST = S('#2f7a78', MATTE, .3)
+BARKC = tiled('#7a6a5a', 'bark', .8, '#5e5a48', .04); CUT = tiled('#c4a57c', 'sand', 1.2, '#9c7f5c', .08); BUSY = old('#b98f3c', '#7a5636'); BUST = old('#3f5f5e', '#4c4a40')
 def p_logpile():
     """Six trunks, stacked crossways to the road: x is their length."""
     p = Prop('logpile', .0); L = 2.7; r = .27
@@ -138,7 +144,7 @@ def oldbus(m):
     m.box(.05, 1.9, .9, DARKW, x=W/2+.02, y=.55, z=-L/2+.75); m.box(1.7, .14, 3.2, ROST2, y=2.86, z=1.2)
     if not low():
         for s_, y, z in ((-1, .9, 1.4), (1, 1.05, -1.2), (1, .7, 3.4), (-1, 2.5, -2.2)): m.box(.03, .4, 1.1, ROST, x=s_*(W/2+.02), y=y, z=z)
-        m.box(.9, .02, 1.6, leaf('#3f7a44'), y=2.88, z=-1.4); m.box(.5, .3, .5, leaf('#4a8a4a'), y=2.86, z=-2.8)
+        m.box(.9, .02, 1.6, LITTER, y=2.88, z=-1.4); m.box(.5, .3, .5, LITTER, y=2.86, z=-2.8)
 def p_oldbus():
     p = Prop('oldbus', .09); oldbus(p.w)
     if low(): return p
@@ -150,13 +156,13 @@ def p_oldbus():
 # ------------------------------------------------ under water: 'uw_*', see src/world/under.ts
 def fish(m):
     """0.7 m, nose to -z. The body takes the tint."""
-    q = [(0, 0)]*4; T = TINT; B = S('#f2e6c8', MATTE, .4); ring = lambda z, w, h: [(0, h, z), (w, 0, z), (0, -h*.9, z), (-w, 0, z)]; R = [ring(-.34, .02, .03), ring(-.16, .1, .17), ring(.06, .1, .2), ring(.3, .025, .06)]
+    q = None; T = TINT; B = S('#f2e6c8', MATTE, .4); ring = lambda z, w, h: [(0, h, z), (w, 0, z), (0, -h*.9, z), (-w, 0, z)]; R = [ring(-.34, .02, .03), ring(-.16, .1, .17), ring(.06, .1, .2), ring(.3, .025, .06)]
     for a, b in zip(R, R[1:]):
         for i in range(4): j = (i+1) % 4; m.raw([a[i], a[j], b[j], b[i]], q, T if i in (0, 3) else B)
     for s_ in (-1, 1): m.raw([(s_*.012, .02, .28), (s_*.012, .2, .52), (s_*.012, -.18, .52), (s_*.012, -.02, .28)][::s_], q, T); m.raw([(s_*.012, .17, -.08), (s_*.012, .32, .1), (s_*.012, .18, .16), (s_*.012, .18, .1)][::s_], q, T); m.box(.02, .05, .05, INK, x=s_*.085, y=.03, z=-.2)
 def weed(m):
     """A clump of seven ribbons, up to 3 m, swaying."""
-    q = [(0, 0)]*4; r = random.Random(4)
+    q = None; r = random.Random(4)
     for i in range(7):
         a = i*2.4; x, z = cos(a)*(.15+.09*i), sin(a)*(.15+.09*i); h = r.uniform(1.4, 3.1); w = r.uniform(.12, .2); c = leaf(['#3f8a5a', '#5aa85e', '#2f7a6a'][i % 3], .5); lean = r.uniform(-.3, .3)
         for k in range(3):
@@ -173,4 +179,6 @@ if __name__ == '__main__':
     for n, f in PROPS_.items():
         PR.LOW = False; it, t = f().out(); PR.LOW = True; q, lo_ = f().low(); PR.LOW = False; items += it + [q]; lo, hi = it[0]['P'].min(0), it[0]['P'].max(0); print(f'p_{n:12s} {t:5d} tris  far {lo_:4d}  size {hi[0]-lo[0]:.2f} x {hi[1]-lo[1]:.2f} x {hi[2]-lo[2]:.2f}  y0 {lo[1]:.2f}')
     for n, f in dict(fish=fish, weed=weed, bubble=bubble, chest=chest).items(): m = PM('uw_'+n); f(m); items.append(m.finish(rays=16, dist=1.0)); print(f'{m.name:16s} {m.tris():5d}')
+    # the grey boulders other places ask for by their old names (ri_rock_*, first made in map_ring.py): this pack loads later, so these win
+    import map_nature as NA; items += [{**r, 'name': r['name'].replace('na_rock', 'ri_rock')} for r in NA.items if r['name'].startswith('na_rock')]
     PR.LOW = False; write_pack(sys.argv[1], items)

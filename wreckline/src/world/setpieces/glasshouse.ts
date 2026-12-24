@@ -17,7 +17,7 @@ import type { ActorId, Q4, V3, Vehicle } from '../../core/types';
 import { clamp01, headingFwd, quatFromHeading, rotate, slerp, v3 } from '../../core/math';
 import { mat, WorldBuilder } from '../builder';
 import { ATRIUM, LONGDECK, OVERKILL } from '../districts/glasshouse-plan';
-import { Look, Tube } from '../districts/looks';
+import { Led, Look, Tube } from '../districts/looks';
 import { MAKERS, SetPiece, type Anchor } from '../setpieces';
 
 // ------------------------------------------------------------------ tools
@@ -94,7 +94,7 @@ export class OverkillSign extends Downtown {
     super(g, a, 'Overkill & Sons', { cost: 3, radius: 200, breaker: true }); headingFwd(this.D, a.heading); this.X.x = -this.D.z; this.X.z = this.D.x; quatFromHeading(this.F, a.heading); this.ramp = rampPose(g); const R = g.physics.R;
     for (const l of LETTERS) {
       const k = l.row ? ROW2 : 1, ramp = l.m === 'l', half = v3(2.25 * k, 3.5 * k, 0.48 * k), t = new Part(g, !ramp, half, v3(0, 3.5 * k, 0), ramp ? 0 : 1100 * k * k, this.ref, R.ColliderDesc.cuboid(half.x, half.y, half.z)); t.mesh('gh_let_' + l.m, k);
-      if (ramp) { const plate = drawn(g, (b) => { b.box(0, 0, -0.26, 4.6, 7, 0.24, mat(0x6a5a50, { layer: 27, us: 4, vs: 4, col2: 0x3a2a26, gloss: 0.4 }), { bottom: true }); }); if (plate) t.node.add(plate); }
+      if (ramp) { const plate = drawn(g, (b) => { b.box(0, 0, -0.26, 4.6, 7, 0.24, mat(0x6f6a64, { layer: 27, us: 4, vs: 4, col2: 0x4a3a30, gloss: 0.4 }), { bottom: true }); }); if (plate) t.node.add(plate); }
       const back = l.row ? OVERKILL.half - 1.3 : OVERKILL.half - 3.2, y = l.row ? OVERKILL.floor + 1.9 : OVERKILL.roof + 0.9; this.at(l.x, y, back, t.home); Object.assign(t.homeQ, this.F); this.parts.push(t);
     }
     this.info.pos.x = a.pos.x + this.D.x * 34; this.info.pos.z = a.pos.z + this.D.z * 34; this.info.pos.y = g.world?.groundY?.(this.info.pos.x, this.info.pos.z) ?? a.pos.y;
@@ -136,7 +136,7 @@ export class Atrium extends Downtown {
     for (const h of HANG) { const x = cx + h.x, z = cz + h.z, t = new Part(g, true, h.half, v3(), h.kg, this.ref, h.ball === 'cyl' ? R.ColliderDesc.cylinder(h.half.y, h.half.x) : h.ball === 'cylx' ? R.ColliderDesc.cylinder(h.half.x, h.half.y).setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }) : undefined); t.mesh('gh_' + h.m); t.home.x = x; t.home.y = G(x, z) + h.y; t.home.z = z; quatFromHeading(Qb, h.h); mul(t.homeQ, Qb, turnX(Qa, h.tilt)); this.parts.push(t); }
     // panes: rows from the bottom up in one mesh, so taking the top row away only shortens the list of triangles
     for (const [z, d] of [[ATRIUM.s + 3.6, 1], [ATRIUM.n, -1]] as const) {
-      const y = G(cx, z), W = ATRIUM.hw, y0 = 6.1, y1 = 25, m = g.gfx?.scene ? drawn(g, (b) => { const w = (2 * W) / COLS, hh = (y1 - y0) / ROWS, L = [mat(0x2a5a86, { kind: 3, gloss: 1 }), mat(0x9fd8ff, { kind: 7, glow: 0.05, gloss: 0.9 }), mat(0x3f7a9a, { kind: 3, gloss: 1 }), mat(0xffd9a8, { kind: 7, glow: 0.06, gloss: 0.9 })]; b.at(cx, y, z, d > 0 ? Math.PI : 0, () => { for (let r = 0; r < ROWS; r++) { const a0 = y0 + r * hh, a1 = a0 + hh; for (let c = 0; c < COLS; c++) { const l = W - c * w, q = l - w, k = (c * 7 + r * 5) % 9; if (k < 5) for (const s of [1, -1]) { const e = 0.12, zz = s > 0 ? -0.05 : 0.05; s > 0 ? b.wall(l - e, zz, q + e, zz, a0 + e, a1 - e, L[k % 4]) : b.wall(q + e, zz, l - e, zz, a0 + e, a1 - e, L[k % 4]); } b.beam(l, a0, 0, l, a1, 0, 0.18, Look.chrome); } b.beam(W, a1, 0, -W, a1, 0, 0.2, r === ROWS - 1 ? Tube.cyan : Look.chrome); } }); }) : null;
+      const y = G(cx, z), W = ATRIUM.hw, y0 = 6.1, y1 = 25, m = g.gfx?.scene ? drawn(g, (b) => { const w = (2 * W) / COLS, hh = (y1 - y0) / ROWS, L = [mat(0x3c4a50, { kind: 3, gloss: 1 }), mat(0x4a5658, { kind: 3, gloss: 1 }), mat(0x36444a, { kind: 3, gloss: 1 }), mat(Led.warm, { kind: 7, glow: 0.05, gloss: 0.9 })]; b.at(cx, y, z, d > 0 ? Math.PI : 0, () => { for (let r = 0; r < ROWS; r++) { const a0 = y0 + r * hh, a1 = a0 + hh; for (let c = 0; c < COLS; c++) { const l = W - c * w, q = l - w, k = (c * 7 + r * 5) % 9; if (k < 5) for (const s of [1, -1]) { const e = 0.12, zz = s > 0 ? -0.05 : 0.05; s > 0 ? b.wall(l - e, zz, q + e, zz, a0 + e, a1 - e, L[k % 4]) : b.wall(q + e, zz, l - e, zz, a0 + e, a1 - e, L[k % 4]); } b.beam(l, a0, 0, l, a1, 0, 0.18, Look.chrome); } b.beam(W, a1, 0, -W, a1, 0, 0.2, Look.chrome); } }); }) : null;
       if (m) { this.root.add(m); g.gfx.reflect(m); } this.fronts.push({ mesh: m, z, y, n: m ? m.geometry.index!.count : 0 });
     }
     const ropes = drawn(g, (b) => { for (const t of this.parts) b.beam(t.home.x, t.home.y + 1, t.home.z, cx + (t.home.x - cx) * 0.3, 27 + a.pos.y * 0, t.home.z, 0.08, Look.chrome); }); if (ropes) { this.idle.push(ropes); this.root.add(ropes); }

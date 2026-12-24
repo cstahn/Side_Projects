@@ -24,7 +24,7 @@ import { offsetLine, type LaneGraph, type RoadGraphDef } from '../lanes';
 import { along, curbside, deck, flatTris, KERB, lengthOf, type Zone } from '../roads';
 import { line, noFurniture, put } from './furniture';
 import { Kit } from './kit';
-import { Look, Neon, Pics, Screen, Skin, Tube, type AtlasRect } from './looks';
+import { Led, Look, Neon, Pics, Screen, Skin, Tube, type AtlasRect } from './looks';
 import { buildSkyline } from './skyline';
 import { FINDS, glasshouseData } from './glasshouse-data';
 import { arch13 } from './secrets';
@@ -41,6 +41,8 @@ import '../setpieces/glasshouse';
 import type { DistrictModule } from './index';
 import { guideRow } from './guide';
 
+/** Lit letters and light strips of the houses: warm white, neutral white. Signs with a blue ground like those for parking and motorways. */
+const WHITE = mat(Led.warm, { kind: 7, glow: 0.5 }), STRIP = mat(Led.neutral, { kind: 7, glow: 0.45 }), BLUE = withMat(Look.frame, { col: 0x1c4a86 });
 export { AREA, DECK_Y, glasshouseGraph } from './glasshouse-plan';
 /** Raised roads, kept apart from the traffic network: nobody but you is silly enough to drive up there. */
 export function skywayGraph(): RoadGraphDef {
@@ -124,8 +126,8 @@ function finds(b: WorldBuilder): void {
 function plazaBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // the Halcyon picture palace, facing the plaza
   const H: P2[] = [[-138, -20], [-97, -20], [-97, -78], [-141, -78]]; b.chunkAt(-116, -50);
-  kit.tower(H, { skin: 'deco', h: 24, col: 0x8a5a5e, col2: 0xe0a24a, fronts: [0, 2, 3], ground: 'shops', neon: 'magenta', roof: 'none', lit: 0.55 });
-  kit.tower([[-134, -30], [-108, -30], [-108, -68], [-136, -68]], { skin: 'deco', h: 66, col: 0x7a5564, col2: 0xe8a04a, ground: 'plain', fronts: [], neon: 'magenta', edges: true, setbacks: 1, crown: 'steps', roof: 'none', solid: false, lit: 0.45 });
+  kit.tower(H, { skin: 'deco', h: 24, col: 0xb7a78c, col2: 0x5e4630, fronts: [0, 2, 3], ground: 'shops', neon: 'magenta', roof: 'none', lit: 0.55 });
+  kit.tower([[-134, -30], [-108, -30], [-108, -68], [-136, -68]], { skin: 'deco', h: 66, col: 0xb7a78c, col2: 0x5e4630, ground: 'plain', fronts: [], neon: 'magenta', edges: true, setbacks: 1, crown: 'steps', roof: 'none', solid: false, lit: 0.45 });
   marquee(b, kit);
   // north row: a brick hotel by the avenue, offices behind the picture palace
   kit.brick([[-46, -76], [-17.5, -76], [-17.5, -95.5], [-46, -95]], 33, [0, 1, 2], { escape: 1, neon: 'red', col: 0x7a3e3a, col2: 0x3a6a70 });
@@ -137,7 +139,7 @@ function plazaBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   terrace(b, -91, -73, -70, -30);
   // light lines in the paving lead along the shortcut
   b.chunkAt(-45, -55);
-  for (const off of [-7.5, 7.5]) { const a: P2 = [-19 + off * 0.84, -17.5 + off * -0.0], pts: V3[] = []; for (let i = 0; i <= 12; i++) { const t = i / 12, x = -19 - 50 * t, z = -20 - 74 * t; pts.push({ x: x + off * 0.83, y: KERB + 0.012, z: z - off * 0.56 }); } void a; for (let i = 0; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], u = 0.62, x1 = p.x + (q.x - p.x) * u, z1 = p.z + (q.z - p.z) * u; b.strip([{ x: p.x - 0.09, y: p.y, z: p.z + 0.06 }, { x: x1 - 0.09, y: p.y, z: z1 + 0.06 }], [{ x: p.x + 0.09, y: p.y, z: p.z - 0.06 }, { x: x1 + 0.09, y: p.y, z: z1 - 0.06 }], withMat(off < 0 ? Tube.cyan : Tube.magenta, { variant: 'road', glow: 0.6 })); if (i % 2 === 0) b.lamp({ x: p.x, y: 0.4, z: p.z, color: off < 0 ? Neon.cyan : Neon.magenta, intensity: 0.55, radius: 7, halo: 0 }); } }
+  for (const off of [-7.5, 7.5]) { const a: P2 = [-19 + off * 0.84, -17.5 + off * -0.0], pts: V3[] = []; for (let i = 0; i <= 12; i++) { const t = i / 12, x = -19 - 50 * t, z = -20 - 74 * t; pts.push({ x: x + off * 0.83, y: KERB + 0.012, z: z - off * 0.56 }); } void a; for (let i = 0; i + 1 < pts.length; i++) { const p = pts[i], q = pts[i + 1], u = 0.62, x1 = p.x + (q.x - p.x) * u, z1 = p.z + (q.z - p.z) * u; b.strip([{ x: p.x - 0.05, y: p.y, z: p.z + 0.03 }, { x: x1 - 0.05, y: p.y, z: z1 + 0.03 }], [{ x: p.x + 0.05, y: p.y, z: p.z - 0.03 }, { x: x1 + 0.05, y: p.y, z: z1 - 0.03 }], withMat(STRIP, { variant: 'road' })); if (i % 2 === 0) b.lamp({ x: p.x, y: 0.4, z: p.z, color: Led.neutral, intensity: 0.5, radius: 7, halo: 0 }); } }
   // stalls, tables, trees
   for (const [x, z, h] of [[-26, -52, -2.2], [-33, -66, -2.0], [-47, -26, 0.4], [-62, -28, 0.1]] as const) put(b, r.chance(0.5) ? 'noodle_stall' : 'fruit_stall', x, z, h);
   put(b, 'fruit_stall', -24, -40, -1.9); put(b, 'planter', -39, -47.5, 0.9); put(b, 'bench', -55, -76.5, 0.9); line(b, 'cafe_chair', -47, -62, -50, -60, 1.3, 1); put(b, 'kiosk', -78, -22, 0.3); put(b, 'statue', -84, -84, 0.6);
@@ -154,26 +156,26 @@ function marquee(b: WorldBuilder, kit: Kit): void {
   b.at(-97, 0, -49, -Math.PI / 2, () => { // front (-Z) looks east over the plaza
     // canopy with chasing bulbs
     b.box(0, 4.7, -2.3, 22, 1.7, 4.6, Look.metalDark, { bottom: true, bevel: 0.12 });
-    b.quad({ x: 10.6, y: 4.69, z: -0.2 }, { x: -10.6, y: 4.69, z: -0.2 }, { x: -10.6, y: 4.69, z: -4.3 }, { x: 10.6, y: 4.69, z: -4.3 }, mat(0xffc27a, { kind: 7, glow: 0.2 }));
-    b.det(() => { for (let i = 0; i <= 26; i++) for (const y of [4.95, 6.15]) b.box(10.7 - i * 0.823, y, -4.68, 0.2, 0.2, 0.12, i % 2 ? Tube.warm : Tube.amber); });
-    b.wall(9.8, -4.63, -9.8, -4.63, 5.25, 6.1, mat(0xfff0d0, { kind: 7, glow: 0.16 })); kit.letters('NOW FALLING DOWN', 0, 5.36, -4.72, 0, 0.62, mat(0x14101c), { thick: 0.09 });
-    for (const x of [-7.5, 0, 7.5]) b.lamp({ x, y: 4.4, z: -4, color: 0xffb060, intensity: 1.25, radius: 13, halo: 0 });
+    b.quad({ x: 10.6, y: 4.69, z: -0.2 }, { x: -10.6, y: 4.69, z: -0.2 }, { x: -10.6, y: 4.69, z: -4.3 }, { x: 10.6, y: 4.69, z: -4.3 }, mat(Led.warm, { kind: 7, glow: 0.14 }));
+    b.det(() => { for (let i = 0; i <= 17; i++) for (const y of [4.95, 6.15]) b.box(10.7 - i * 1.259, y, -4.65, 0.13, 0.13, 0.1, Tube.warm, { skipBack: true, skipTop: true }); });
+    b.wall(9.8, -4.63, -9.8, -4.63, 5.25, 6.1, mat(0xfff0d0, { kind: 7, glow: 0.16 })); kit.letters('NOW FALLING DOWN', 0, 5.36, -4.72, 0, 0.62, Look.black, { thick: 0.09 });
+    for (const x of [-7.5, 0, 7.5]) b.lamp({ x, y: 4.4, z: -4, color: Led.warm, intensity: 1.25, radius: 13, halo: 0 });
     // the great vertical sign
-    b.box(0, 8.4, -0.9, 3.8, 27, 1.5, withMat(Look.metalDark, { col: 0x3a1430 }), { bottom: true, bevel: 0.2 }); kit.letters('HALCYON', 0, 30.2, -1.78, 0, 3, Tube.magenta, { align: 'v', thick: 0.2 });
-    for (const x of [-1.95, 1.95]) b.beam(x, 8.4, -1.72, x, 35.4, -1.72, 0.16, Tube.amber); b.tube([{ x: 1.95, y: 35.4, z: -1.72 }, { x: 0, y: 37.6, z: -1.72 }, { x: -1.95, y: 35.4, z: -1.72 }], 0.16, Tube.amber);
-    b.lamp({ x: 0, y: 14, z: -4, color: Neon.magenta, intensity: 1.3, radius: 26, halo: 0 }); b.lamp({ x: 0, y: 37.8, z: -1.8, color: Neon.amber, intensity: 0.1, radius: 1, halo: 4, mode: 'blink' });
+    b.box(0, 8.4, -0.9, 3.4, 27, 1.5, withMat(Look.metalDark, { col: 0x5a1f24 }), { bottom: true, bevel: 0.12 }); kit.letters('HALCYON', 0, 30.6, -1.68, 0, 2.7, WHITE, { align: 'v' });
+    for (const x of [-1.62, 1.62]) b.box(x, 8.5, -1.66, 0.08, 26.8, 0.06, STRIP, { skipBack: true, skipTop: true });
+    b.lamp({ x: 0, y: 14, z: -4, color: Led.warm, intensity: 1.1, radius: 24, halo: 0 }); b.lamp({ x: 0, y: 36.4, z: -1.8, color: Neon.red, intensity: 0.1, radius: 1, halo: 3, mode: 'blink' });
     // two giant screens beside it
     for (const s of [-1, 1]) { kit.billboard(s * 14.5, 9.5, -0.7, 0, 18, 10.1, Pics.billboards[s < 0 ? 0 : 1], { power: 0.34 }); }
   });
 }
 function fountain(b: WorldBuilder, x: number, z: number, R: number): void {
   b.at(x, KERB, z, 0, () => {
-    const ring = (rr: number) => Array.from({ length: 12 }, (_, i) => [Math.cos(-i / 12 * Math.PI * 2) * rr, Math.sin(-i / 12 * Math.PI * 2) * rr] as P2), o = ring(R), n = ring(R - 0.9), m = Look.concrete;
-    b.extrude(o, 0, 0.75, m, { top: null, aoBase: 0.5 }); for (let i = 0; i < 12; i++) { const k = (i + 1) % 12; b.quad({ x: o[i][0], y: 0.75, z: o[i][1] }, { x: o[k][0], y: 0.75, z: o[k][1] }, { x: n[k][0], y: 0.75, z: n[k][1] }, { x: n[i][0], y: 0.75, z: n[i][1] }, m); }
-    b.flat(n, 0.55, Look.water); b.neonRing(o, 0.5, Tube.cyan, 0.1, 0.06); b.solidPoly(o, 0, 0.75, 'wall');
-    b.cyl(0, 0.4, 0, 1.5, 1.7, m, { seg: 10, r2: 0.8 }); b.cyl(0, 2, 0, 0.9, 0.5, m, { seg: 10, r2: 2.3 }); b.cyl(0, 2.46, 0, 2.2, 0.06, Look.water, { seg: 10 }); b.cyl(0, 2.4, 0, 0.4, 1.4, m, { seg: 8, r2: 0.3 }); b.solid(0, 1.4, 0, 1.4, 1.4, 1.4, 'wall');
-    const P: V3[] = []; for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI * 4; P.push({ x: Math.cos(a) * (1.2 - i * 0.045), y: 3.8 + i * 0.2, z: Math.sin(a) * (1.2 - i * 0.045) }); } b.tube(P, 0.14, Tube.cyan);
-    b.lamp({ x: 0, y: 2.2, z: 0, color: Neon.cyan, intensity: 1.5, radius: 17, halo: 2.4 }); b.lamp({ x: 0, y: 7.4, z: 0, color: Neon.cyan, intensity: 0.05, radius: 2, halo: 3 });
+    const N = 20, ring = (rr: number) => Array.from({ length: N }, (_, i) => [Math.cos(-i / N * Math.PI * 2) * rr, Math.sin(-i / N * Math.PI * 2) * rr] as P2), o = ring(R), n = ring(R - 0.7), m = Look.stone;
+    b.extrude(o, 0, 0.75, m, { top: null, aoBase: 0.5 }); for (let i = 0; i < N; i++) { const k = (i + 1) % N; b.quad({ x: o[i][0], y: 0.75, z: o[i][1] }, { x: o[k][0], y: 0.75, z: o[k][1] }, { x: n[k][0], y: 0.75, z: n[k][1] }, { x: n[i][0], y: 0.75, z: n[i][1] }, m); }
+    b.flat(n, 0.55, Look.water); b.solidPoly(Array.from({ length: 12 }, (_, i) => [Math.cos(-i / 12 * Math.PI * 2) * R, Math.sin(-i / 12 * Math.PI * 2) * R] as P2), 0, 0.75, 'wall');
+    b.cyl(0, 0.4, 0, 1.3, 1.7, m, { seg: 16, r2: 0.7 }); b.cyl(0, 2, 0, 0.8, 0.5, m, { seg: 18, r2: 2.3 }); b.cyl(0, 2.46, 0, 2.2, 0.06, Look.water, { seg: 18 }); b.cyl(0, 2.4, 0, 0.35, 1.4, Look.chrome, { seg: 10, r2: 0.2 }); b.solid(0, 1.4, 0, 1.4, 1.4, 1.4, 'wall');
+    const P: V3[] = []; for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI * 4; P.push({ x: Math.cos(a) * (1.2 - i * 0.045), y: 3.8 + i * 0.2, z: Math.sin(a) * (1.2 - i * 0.045) }); } b.tube(P, 0.12, Look.chrome);
+    b.lamp({ x: 0, y: 2.2, z: 0, color: Led.cool, intensity: 1.3, radius: 17, halo: 0 });
   });
   b.ground(rect(x - R * 0.7, z - R * 0.7, x + R * 0.7, z + R * 0.7), KERB + 0.75, true);
 }
@@ -184,7 +186,7 @@ function terrace(b: WorldBuilder, x0: number, x1: number, z0: number, z1: number
     const X = (x1 - x0) / 2, Z = (z1 - z0) / 2, m = Look.plazaDark, s = Look.concrete;
     const A = (z: number, yy: number): [V3, V3] => [{ x: -X, y: yy, z }, { x: X, y: yy, z }];
     const rows: [number, number][] = [[Z + l, y + 0.01], [Z, y + h], [-Z, y + h], [-Z - l, y + 0.01]]; for (let i = 0; i < 3; i++) { const [a, c] = A(rows[i][0], rows[i][1]), [d, e] = A(rows[i + 1][0], rows[i + 1][1]); b.strip([a, d], [c, e], m); }
-    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) { const [za, ya] = rows[i], [zb, yb] = rows[i + 1], p = { x: sx * X, y, z: za }, q = { x: sx * X, y, z: zb }, u = { x: sx * X, y: yb, z: zb }, v = { x: sx * X, y: ya, z: za }; sx > 0 ? b.quad(p, q, u, v, s, 0, 0, 3, 0.2, 0.5, 1) : b.quad(q, p, v, u, s, 0, 0, 3, 0.2, 0.5, 1); b.beam(sx * (X + 0.03), ya - 0.12, za, sx * (X + 0.03), yb - 0.12, zb, 0.09, Tube.magenta); }
+    for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) { const [za, ya] = rows[i], [zb, yb] = rows[i + 1], p = { x: sx * X, y, z: za }, q = { x: sx * X, y, z: zb }, u = { x: sx * X, y: yb, z: zb }, v = { x: sx * X, y: ya, z: za }; sx > 0 ? b.quad(p, q, u, v, s, 0, 0, 3, 0.2, 0.5, 1) : b.quad(q, p, v, u, s, 0, 0, 3, 0.2, 0.5, 1); b.beam(sx * (X + 0.03), ya - 0.12, za, sx * (X + 0.03), yb - 0.12, zb, 0.05, STRIP); }
     b.hull([[Z + l, y], [Z, y + h], [-Z, y + h], [-Z - l, y]].flatMap(([z, t]) => [-X, X].map((x) => ({ x, y: t, z }))).concat([[Z + l, -0.4], [-Z - l, -0.4]].flatMap(([z, t]) => [-X, X].map((x) => ({ x, y: t, z })))), 'concrete');
   });
   b.ground(rect(x0, z0, x1, z1), y + h, true); b.ground(rect(x0, z1, x1, z1 + l), (_x, z) => y + h * (1 - (z - z1) / l), true); b.ground(rect(x0, z0 - l, x1, z0), (_x, z) => y + h * (1 - (z0 - z) / l), true);
@@ -195,10 +197,10 @@ function siteBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // concrete frame going up
   const fx0 = 40, fx1 = 76, fz0 = -97, fz1 = -65, fh = 3.7, floors = 9; b.chunkAt(58, -81);
   for (let f = 0; f <= floors; f++) {
-    const cut = f >= floors - 1 ? 12 : 0, y = f * fh; if (f > 0) { b.box((fx0 + fx1 - cut) / 2, y - 0.3, (fz0 + fz1) / 2, fx1 - fx0 - cut, 0.42, fz1 - fz0, withMat(Look.concrete, { col: 0x9a94a4 }), { bottom: true }); const lit = [0xff9a48, 0xff9a48, 0x9fc4ff][f % 3]; if (f !== 4 && f !== 7) b.quad({ x: fx0 + 2, y: y - 0.33, z: fz0 + 2 }, { x: fx1 - cut - 2, y: y - 0.33, z: fz0 + 2 }, { x: fx1 - cut - 2, y: y - 0.33, z: fz1 - 2 }, { x: fx0 + 2, y: y - 0.33, z: fz1 - 2 }, mat(lit, { kind: 7, glow: 0.045 })); }
-    if (f < floors) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { if (f === floors - 1 && i === 3) continue; const x = fx0 + 0.7 + i * (fx1 - fx0 - 1.4) / 3, z = fz0 + 0.7 + j * (fz1 - fz0 - 1.4) / 3; if ((i === 1 || i === 2) && (j === 1 || j === 2) && f % 2) continue; b.box(x, y, z, 0.8, fh - 0.3, 0.8, withMat(Look.concrete, { col: 0xa49cae }), { skipTop: true }); }
+    const cut = f >= floors - 1 ? 12 : 0, y = f * fh; if (f > 0) { b.box((fx0 + fx1 - cut) / 2, y - 0.3, (fz0 + fz1) / 2, fx1 - fx0 - cut, 0.42, fz1 - fz0, withMat(Look.concrete, { col: 0x9b978f }), { bottom: true }); const lit = [Led.warm, Led.warm, Led.cool][f % 3]; if (f !== 4 && f !== 7) b.quad({ x: fx0 + 2, y: y - 0.33, z: fz0 + 2 }, { x: fx1 - cut - 2, y: y - 0.33, z: fz0 + 2 }, { x: fx1 - cut - 2, y: y - 0.33, z: fz1 - 2 }, { x: fx0 + 2, y: y - 0.33, z: fz1 - 2 }, mat(lit, { kind: 7, glow: 0.045 })); }
+    if (f < floors) for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { if (f === floors - 1 && i === 3) continue; const x = fx0 + 0.7 + i * (fx1 - fx0 - 1.4) / 3, z = fz0 + 0.7 + j * (fz1 - fz0 - 1.4) / 3; if ((i === 1 || i === 2) && (j === 1 || j === 2) && f % 2) continue; b.box(x, y, z, 0.8, fh - 0.3, 0.8, withMat(Look.concrete, { col: 0xa29e96 }), { skipTop: true }); }
     // work lights and safety net edge
-    if (f > 0 && f < floors) { b.det(() => { for (const [ax, az, cx, cz] of [[fx0, fz1, fx1, fz1], [fx1, fz1, fx1, fz0], [fx0, fz0, fx0, fz1]]) { b.beam(ax, y + 1, az, cx, y + 1, cz, 0.08, Look.hazard); } }); const k = f % 3; const w = [[fx0 + 8, fz1 - 6], [fx1 - 7, fz1 - 7], [fx1 - 8, fz0 + 9]][k]; b.box(w[0], y + 2.6, w[1], 1.6, 0.14, 0.3, f % 2 ? Tube.sodium : Tube.white, { bottom: true }); b.lamp({ x: w[0], y: y + 2.6, z: w[1], color: f % 2 ? Neon.sodium : 0xdfeaff, intensity: 0.25, radius: 12, halo: 3.4 }); }
+    if (f > 0 && f < floors) { b.det(() => { for (const [ax, az, cx, cz] of [[fx0, fz1, fx1, fz1], [fx1, fz1, fx1, fz0], [fx0, fz0, fx0, fz1]]) { b.beam(ax, y + 1, az, cx, y + 1, cz, 0.08, Look.hazard); } }); const k = f % 3; const w = [[fx0 + 8, fz1 - 6], [fx1 - 7, fz1 - 7], [fx1 - 8, fz0 + 9]][k]; b.box(w[0], y + 2.6, w[1], 1.6, 0.14, 0.3, STRIP, { bottom: true }); b.lamp({ x: w[0], y: y + 2.6, z: w[1], color: f % 2 ? Led.warm : Led.cool, intensity: 0.25, radius: 12, halo: 3.4 }); }
   }
   b.solidPoly(rect(fx0, fz0, fx1, fz1), 0, floors * fh, 'wall'); b.box(58, floors * fh, -84, 6, 6, 7, Look.concrete, {}); b.det(() => { for (let i = 0; i < 12; i++) b.beam(fx0 + 2 + i * 1.7, floors * fh - 3.7, fz1 - 1 - (i % 3), fx0 + 2 + i * 1.7, floors * fh - 1.6, fz1 - 1 - (i % 3), 0.08, mat(0x9a4a2c)); });
   for (const s of [0, 1]) { b.sign(s ? fx1 + 0.1 : fx0 + 4, s ? fz1 - 4 : fz1 + 0.1, s ? fx1 + 0.1 : fx0 + 22, s ? fz1 - 22 : fz1 + 0.1, 11.5, 21.6, Screen.board, Pics.billboards[2 + s]); }
@@ -206,8 +208,8 @@ function siteBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // old brick block that refuses to leave, with an advert on its side
   kit.brick([[104.5, -66], [129.5, -66], [129.5, -99], [104.5, -98]], 30, [1, 2], { escape: 1, neon: 'violet' }); kit.billboard(104.1, 9, -82, Math.PI / 2, 20, 11.2, Pics.billboards[1], { power: 0.34 });
   // site cabins, two high
-  for (const [x, z, c] of [[113, -58, 0x3a7aa0], [122.5, -58, 0xc8862a]] as const) for (const y of [0, 1]) { b.box(x, KERB + y * 2.9, z, 9, 2.8, 4.4, mat(c, { layer: 11, m: 3, col2: 0x2c3048, gloss: 0.3 }), { bevel: 0.08, solid: 'metal' }); b.det(() => { for (const k of [-2.6, 0.4]) b.wall(x + k, z + 2.24, x + k + 1.8, z + 2.24, KERB + y * 2.9 + 1, KERB + y * 2.9 + 2.1, mat(0xffc98a, { kind: 7, glow: 0.22 })); b.wall(x + 2.9, z + 2.24, x + 3.8, z + 2.24, KERB + y * 2.9, KERB + y * 2.9 + 2.1, Look.metalDark); }); }
-  b.lamp({ x: 117, y: 2, z: -53.5, color: 0xffb870, intensity: 0.9, radius: 11 });
+  for (const [x, z, c] of [[113, -58, 0x47667a], [122.5, -58, 0xa9a59a]] as const) for (const y of [0, 1]) { b.box(x, KERB + y * 2.9, z, 9, 2.8, 4.4, mat(c, { layer: 11, m: 4, col2: 0x5a4a3c, gloss: 0.3 }), { bevel: 0.08, solid: 'metal' }); b.det(() => { for (const k of [-2.6, 0.4]) b.wall(x + k, z + 2.24, x + k + 1.8, z + 2.24, KERB + y * 2.9 + 1, KERB + y * 2.9 + 2.1, mat(Led.warm, { kind: 7, glow: 0.2 })); b.wall(x + 2.9, z + 2.24, x + 3.8, z + 2.24, KERB + y * 2.9, KERB + y * 2.9 + 2.1, Look.metalDark); }); }
+  b.lamp({ x: 117, y: 2, z: -53.5, color: Led.warm, intensity: 0.9, radius: 11 });
   // earth ramp by the east gate, and spoil heaps
   mound(b, 112, -40, 7, 10, 1.9, Math.PI / 2);
   for (const [x, z, s] of [[24, -88, 5], [84.5, -92, 0], [120, -29, 4]] as const) if (s) heap(b, x, z, s);
@@ -243,9 +245,8 @@ function heap(b: WorldBuilder, x: number, z: number, s: number): void {
 function alleyBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // The Meridian, round-cornered, on the centre crossing
   const M = roundCorners([[-50, 49], [-17.5, 49], [-17.5, 17], [-50, 18.8]], [0, 0, 13, 0], 7);
-  kit.tower(M, { skin: 'deco', h: 58, col: 0x8a6a78, col2: 0xe8a450, fronts: [1, M.length - 2], ground: 'shops', neon: 'cyan', podium: 3, bands: 4, setbacks: 1, crown: 'steps', roof: 'none', edges: false, lit: 0.6, back: Look.brickDark });
-  for (const y of [4.45, 5.1]) { const q = inset(M, -0.42); b.tube(q.slice(1).map(([x, z]) => ({ x, y, z })), 0.15, Tube.cyan); } // street sides only
-  b.at(-21.6, 0, 20.9, -Math.PI / 4, () => { b.box(0, 5.9, -0.9, 2.9, 25, 1.2, withMat(Look.metalDark, { col: 0x10243c }), { bottom: true, bevel: 0.15 }); kit.letters('MERIDIAN', 0, 28, -1.6, 0, 2.4, Tube.cyan, { align: 'v', thick: 0.17 }); for (const x of [-1.5, 1.5]) b.beam(x, 5.9, -1.56, x, 30.9, -1.56, 0.12, Tube.sodium); b.lamp({ x: 0, y: 8, z: -3, color: Neon.cyan, intensity: 1.3, radius: 22, halo: 0 }); });
+  kit.tower(M, { skin: 'deco', h: 58, col: 0xb8a98e, col2: 0x3a352e, fronts: [1, M.length - 2], ground: 'shops', neon: 'cyan', podium: 3, bands: 4, setbacks: 1, crown: 'steps', roof: 'none', edges: false, lit: 0.6, back: Look.brickDark });
+  b.at(-21.6, 0, 20.9, -Math.PI / 4, () => { b.box(0, 5.9, -0.9, 2.5, 25, 0.9, Look.frame, { bottom: true, bevel: 0.08 }); kit.letters('MERIDIAN', 0, 28.2, -1.38, 0, 2.05, WHITE, { align: 'v' }); b.lamp({ x: 0, y: 8, z: -3, color: Led.warm, intensity: 1.1, radius: 20, halo: 0 }); });
   kit.tower([[-82, 49], [-50.2, 49], [-50.2, 18.8], [-82, 22]], { skin: 'ribbon', h: 40, fronts: [2], neon: 'violet', bands: 5, lit: 0.5, back: Look.brick });
   kit.brick([[-126.5, 59], [-82.2, 59], [-82.2, 22.6], [-126.5, 27]], 27, [2, 3], { escape: 0, neon: 'green' });
   kit.tower([[-56, 95.5], [-17.5, 95.5], [-17.5, 59.5], [-56, 59.5]], { skin: 'glass', h: 96, col: 0x2a4a80, col2: 0x4c80d0, fronts: [0, 1], ground: 'shops', neon: 'magenta', podium: 3, setbacks: 2, edges: true, crown: 'lantern', roof: 'none', lit: 0.45, back: Look.brick });
@@ -257,9 +258,9 @@ function alleyBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (const [a, c] of [...N, ...S]) kit.serviceWall(a, c, 16, 1.25);
   kit.door([-82, 49], [-50.2, 49], 8); kit.door([-126.5, 59], [-82.2, 59], 30); kit.door([-17.5, 59.5], [-56, 59.5], 18); kit.door([-90.2, 69.5], [-126.5, 69.5], 9);
   // signs that hang over the alley, and gates of light at both ends
-  const over = (x: number, z: number, y: number, heading: number, i: number, hue: 'cyan' | 'magenta' | 'red' | 'green' | 'amber' | 'violet') => b.at(x, 0, z, heading, () => { const s = Pics.wide[i % Pics.wide.length], h = 1.6, w = h * 4; b.box(0, y - 0.12, 0, w + 0.3, h + 0.24, 0.3, Look.metalDark, { bottom: true }); b.sign(w / 2, -0.17, -w / 2, -0.17, y, y + h, Screen.sign, s); b.sign(-w / 2, 0.17, w / 2, 0.17, y, y + h, Screen.sign, s); b.beam(-5, y + h + 0.25, 0, 5, y + h + 0.25, 0, 0.16, Look.metal); b.lamp({ x: 0, y, z: 0, color: Neon[hue], intensity: 1, radius: 11, halo: 0 }); });
+  const over = (x: number, z: number, y: number, heading: number, i: number, hue: 'cyan' | 'magenta' | 'red' | 'green' | 'amber' | 'violet') => b.at(x, 0, z, heading, () => { const s = Pics.wide[i % Pics.wide.length], h = 1.6, w = h * 4; b.box(0, y - 0.12, 0, w + 0.3, h + 0.24, 0.3, Look.metalDark, { bottom: true }); b.sign(w / 2, -0.17, -w / 2, -0.17, y, y + h, Screen.sign, s); b.sign(-w / 2, 0.17, w / 2, 0.17, y, y + h, Screen.sign, s); b.beam(-5, y + h + 0.25, 0, 5, y + h + 0.25, 0, 0.16, Look.metal); b.lamp({ x: 0, y, z: 0, color: hue === 'cyan' ? Led.neutral : Led.warm, intensity: 1, radius: 11, halo: 0 }); });
   over(-28, 54, 6, Math.PI / 2, 1, 'cyan'); over(-46, 54, 7.2, Math.PI / 2, 0, 'red'); over(-92, 64, 6.2, Math.PI / 2, 3, 'amber'); over(-112, 64, 7, Math.PI / 2, 2, 'cyan');
-  for (const [x, w0, w1] of [[-17.2, 49.1, 58.9], [-126.8, 59.1, 68.9]] as const) { const hue = x > -50 ? Tube.magenta : Tube.cyan; b.chunkAt(x, (w0 + w1) / 2); b.tube([{ x, y: 0.2, z: w0 }, { x, y: 5.4, z: w0 }, { x, y: 6.4, z: w0 + 1 }, { x, y: 6.4, z: w1 - 1 }, { x, y: 5.4, z: w1 }, { x, y: 0.2, z: w1 }], 0.17, hue); b.lamp({ x, y: 5, z: (w0 + w1) / 2, color: hue.col, intensity: 0.75, radius: 12, halo: 0 }); }
+  for (const [x, w0, w1] of [[-17.2, 49.1, 58.9], [-126.8, 59.1, 68.9]] as const) { b.chunkAt(x, (w0 + w1) / 2); b.tube([{ x, y: 0.1, z: w0 }, { x, y: 6.4, z: w0 }, { x, y: 6.4, z: w1 }, { x, y: 0.1, z: w1 }], 0.22, Look.metalDark); b.beam(x, 6.2, w0 + 0.3, x, 6.2, w1 - 0.3, 0.07, STRIP); b.lamp({ x, y: 5, z: (w0 + w1) / 2, color: Led.warm, intensity: 0.85, radius: 12, halo: 0 }); }
   for (const [x, z0, z1, y] of [[-34, 49, 59.5, 10], [-52, 49, 59.5, 11], [-66, 49, 69.5, 9.5], [-88, 59, 69.5, 9], [-102, 59, 69.5, 10], [-120, 59, 69.5, 9]] as const) kit.cable({ x, y, z: z0 }, { x: x - 3, y: y + 0.6, z: z1 }, 1, { lanterns: 4, hues: ['red', 'warm', 'sodium'] });
   // rubbish worth hitting, kept to the sides
   for (const [t, x, z, h] of [['dumpster', -23, 57.8, 0], ['bin', -28, 50, 0], ['bin', -29, 50.1, 0], ['crate', -38, 58.4, 0.2], ['crate', -39.3, 58.3, 0.5], ['dumpster', -47, 50.2, Math.PI], ['tyre_stack', -56, 50.2, 0], ['barrel', -57.4, 50.1, 0], ['vending_machine', -60, 49.8, Math.PI], ['dumpster', -72, 51, Math.PI], ['dumpster', -76, 51.2, Math.PI], ['crate', -80, 52, 0.3], ['crate', -80, 53.6, 0.1], ['pallet', -80, 56, 0.4], ['pallet', -76, 56.5, 0], ['crate', -72, 65.6, 0.3], ['barrel', -84, 68, 0], ['barrel', -85.2, 68.2, 0], ['dumpster', -96, 60.4, Math.PI], ['bin', -102, 68.4, 0], ['bin', -103.1, 68.3, 0], ['crate', -108, 60.2, 0], ['tyre_stack', -114, 68.2, 0], ['dumpster', -119, 60.3, Math.PI], ['bin', -124, 68.2, 0], ['noodle_stall', -73.5, 55, Math.PI * 0.95], ['crate', -66.4, 60.6, 0.4], ['crate', -67.8, 61.3, 0.1], ['pallet', -70, 60.4, 0.5], ['bin', -61, 53.2, 0], ['bin', -99, 62.6, 0], ['crate', -107, 66, 0.3], ['crate', -34, 52.4, 0.2], ['bin', -41, 55.6, 0], ['container_small', -66, 51.2, 0.06], ['crate', -84.5, 60.4, 0.2]] as const) put(b, t, x, z, h);
@@ -270,7 +271,7 @@ function alleyBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
 function parkBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // the tallest tower stands on the centre crossing
   const T = roundCorners([[17.5, 45], [49, 45], [49, 14.8], [17.5, 16.5]], [4, 4, 4, 4], 1);
-  kit.tower(T, { skin: 'glass', h: 132, col: 0x24547c, col2: 0x3aa8c8, fronts: [5, 7, 3], ground: 'lobby', neon: 'cyan', edges: true, podium: 4, setbacks: 2, crown: 'slant', roof: 'none', lit: 0.5, seed: 31, back: withMat(Look.concrete, { col: 0x8c88a0 }) });
+  kit.tower(T, { skin: 'glass', h: 132, col: 0x24547c, col2: 0x3aa8c8, fronts: [5, 7, 3], ground: 'lobby', neon: 'cyan', edges: true, podium: 4, setbacks: 2, crown: 'slant', roof: 'none', lit: 0.5, seed: 31, back: Look.granite });
   kit.billboard(17.1, 9.4, 31, Math.PI / 2, 19, 10.7, Pics.billboards[0], { power: 0.34 });
   kit.tower([[17.5, 95.5], [56, 95.5], [56, 62.8], [17.5, 62.8]], { skin: 'ribbon', h: 47, fronts: [0, 3], neon: 'magenta', bands: 4, roof: 'mast', back: Look.brick });
   kit.brick([[49.4, 45], [61.6, 45], [61.6, 14.2], [49.4, 14.6]], 13, [2], { escape: -1, neon: 'pink', back: Look.brickDark });
@@ -282,7 +283,7 @@ function parkBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
 function carPark(b: WorldBuilder, kit: Kit, r: Rng): void {
   const x0 = 62, x1 = 126, z0 = 18, z1 = 92, c0 = 87, c1 = 101, L1 = 3.75, L2 = 7.5, th = 0.32, m = Look.concrete, fl = Look.concreteFloor; b.chunkAt(94, 55);
   const slab = (ax: number, az: number, cx: number, cz: number, y: number) => {
-    b.box((ax + cx) / 2, y - th, (az + cz) / 2, cx - ax, th, cz - az, withMat(Look.concreteDark, { col: 0x8a8698 }), { bottom: true, skipTop: true }); flatTris(b, rect(ax, az, cx, cz), [[0, 1, 2], [0, 2, 3]], y + 0.005, fl); b.solid((ax + cx) / 2, y - th / 2, (az + cz) / 2, (cx - ax) / 2, th / 2, (cz - az) / 2, 'concrete');
+    b.box((ax + cx) / 2, y - th, (az + cz) / 2, cx - ax, th, cz - az, withMat(Look.concreteDark, { col: 0x8b8882 }), { bottom: true, skipTop: true }); flatTris(b, rect(ax, az, cx, cz), [[0, 1, 2], [0, 2, 3]], y + 0.005, fl); b.solid((ax + cx) / 2, y - th / 2, (az + cz) / 2, (cx - ax) / 2, th / 2, (cz - az) / 2, 'concrete');
   };
   for (const y of [L1, L2]) { slab(x0, z0, c0, z1, y); slab(c1, z0, x1, z1, y); }
   // straight ramp from the street to the edge of the roof: 6.6 degrees all the way
@@ -295,24 +296,21 @@ function carPark(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (let z = 84; z > 22; z -= 9) for (const sx of [-1, 1]) { const y = (q: number) => Y(q) + 0.02; b.quad({ x: cx + sx * 0.0, y: y(z - 2.2), z: z - 2.2 }, { x: cx + sx * 2.6, y: y(z), z }, { x: cx + sx * 2.6, y: y(z - 1), z: z - 1 }, { x: cx, y: y(z - 3.2), z: z - 3.2 }, withMat(Tube.amber, { variant: 'road', glow: 0.35 })); if (sx < 0) b.quad({ x: cx - 2.6, y: y(z), z }, { x: cx, y: y(z - 2.2), z: z - 2.2 }, { x: cx, y: y(z - 3.2), z: z - 3.2 }, { x: cx - 2.6, y: y(z - 1), z: z - 1 }, withMat(Tube.amber, { variant: 'road', glow: 0.35 })); }
   // low walls: around every deck, open at the roof edge above the ramp and at the level crossings
   const rail = (ax: number, az: number, bx: number, bz: number, y: number) => { const l = Math.hypot(bx - ax, bz - az), h = Math.atan2(ax - bx, az - bz); b.at((ax + bx) / 2, y, (az + bz) / 2, h, () => { b.box(0, 0, 0, 0.3, 1, l, m, { bottom: false }); b.solid(0, 0.6, 0, 0.16, 0.8, l / 2, 'wall'); }); };
-  const neonEdge = (ax: number, az: number, bx: number, bz: number, y: number, t = Tube.cyan) => b.beam(ax, y, az, bx, y, bz, 0.13, t);
   for (const y of [L1, L2]) {
     rail(x0 + 0.15, z0, x0 + 0.15, z1, y); rail(x1 - 0.15, z0, x1 - 0.15, z1, y); rail(x0, z1 - 0.15, c0, z1 - 0.15, y); rail(c1, z1 - 0.15, x1, z1 - 0.15, y); rail(x0, z0 + 0.15, c0, z0 + 0.15, y); rail(c1, z0 + 0.15, x1, z0 + 0.15, y);
     // inside edge beside the ramp, open where ramp and deck are level
     const open = rz0 - ((y - KERB) / (top - KERB)) * (rz0 - rz1); for (const x of [c0 - 0.15, c1 + 0.15]) { rail(x, z1, x, open + 5, y); if (open - 5 > z0 + 1) rail(x, open - 5, x, z0, y); }
-    const t = y === L1 ? Tube.magenta : Tube.cyan; neonEdge(x0 - 0.06, z0 - 0.06, x0 - 0.06, z1 + 0.06, y + 0.75, t); neonEdge(x0 - 0.06, z0 - 0.06, c0, z0 - 0.06, y + 0.75, t); neonEdge(c1, z0 - 0.06, x1 + 0.06, z0 - 0.06, y + 0.75, t); neonEdge(x1 + 0.06, z0 - 0.06, x1 + 0.06, z1 + 0.06, y + 0.75, t); neonEdge(x0 - 0.06, z1 + 0.06, c0, z1 + 0.06, y + 0.75, t); neonEdge(c1, z1 + 0.06, x1 + 0.06, z1 + 0.06, y + 0.75, t);
   }
   // columns and ceiling tubes
   for (const x of [x0 + 0.5, 74.6, c0 - 0.5, c1 + 0.5, 113.4, x1 - 0.5]) for (const z of [18.6, 30.5, 42.6, 65, 78, 91.4]) { b.box(x, KERB, z, 0.62, L2 - KERB - th, 0.62, m, { solid: 'wall', skipTop: true, aoBase: 0.6 }); b.det(() => b.box(x, KERB, z, 0.68, 1.1, 0.68, Look.hazard, { skipTop: true })); }
-  for (const x of [68.5, 81, 107, 119.6]) for (const z of [24, 36, 48, 60, 72, 85]) for (const y of [L1, L2]) { b.box(x, y - th - 0.12, z, 0.28, 0.12, 3.4, Tube.white, { bottom: true, skipTop: true }); if (y === L1) b.lamp({ x, y: 3.2, z, color: z % 24 ? 0xbfe8d8 : 0xdfe8ff, intensity: 0.8, radius: 10 }); }
+  for (const x of [68.5, 81, 107, 119.6]) for (const z of [24, 36, 48, 60, 72, 85]) for (const y of [L1, L2]) { b.box(x, y - th - 0.1, z, 0.12, 0.1, 3.4, STRIP, { bottom: true, skipTop: true }); if (y === L1) b.lamp({ x, y: 3.2, z, color: z % 24 ? Led.neutral : Led.cool, intensity: 0.8, radius: 10 }); }
   // bay lines
   for (const y of [KERB, L1, L2]) for (const [ax, sx] of [[x0 + 1.2, 1], [x1 - 1.2, -1]] as const) for (let z = 21; z < 90; z += 3.1) { if (y === KERB && z > 42 && z < 66) continue; b.quad({ x: ax + (sx > 0 ? 0 : -5), y: y + 0.02, z: z + 0.07 }, { x: ax + (sx > 0 ? 5 : 0), y: y + 0.02, z: z + 0.07 }, { x: ax + (sx > 0 ? 5 : 0), y: y + 0.02, z: z - 0.07 }, { x: ax + (sx > 0 ? 0 : -5), y: y + 0.02, z: z - 0.07 }, Look.paintWhite, 0, 0, 0.6, 0.02); }
   // stair tower with the big P
-  b.box(65.5, 0, 15.2, 6.4, 17, 5, withMat(m, { col: 0x5c5a78 }), { bevel: 0.12, solid: 'wall' }); kit.letters('P', 65.5, 9.4, 12.5, 0, 5.4, Tube.blue, { thick: 0.42 }); b.lamp({ x: 65.5, y: 8, z: 9, color: Neon.blue, intensity: 1.2, radius: 16, halo: 0 }); kit.beacon(65.5, 17.6, 15.2);
-  for (const z of [12.68, 17.72]) b.beam(62.4, 16.6, z, 68.6, 16.6, z, 0.14, Tube.blue);
+  b.box(65.5, 0, 15.2, 6.4, 17, 5, withMat(m, { col: 0x77746e }), { bevel: 0.06, solid: 'wall' }); b.box(65.5, 9.3, 12.66, 4.6, 5.4, 0.12, BLUE, { bottom: true, skipBack: true }); kit.letters('P', 65.5, 10.1, 12.64, 0, 3.8, STRIP); b.lamp({ x: 65.5, y: 8, z: 9, color: Led.neutral, intensity: 1, radius: 16, halo: 0 }); kit.beacon(65.5, 17.6, 15.2);
   // entrances
   b.at(94, 0, 92.6, Math.PI, () => { b.box(0, 4.6, 0, 15.6, 1.5, 0.7, Look.metalDark, { bottom: true }); for (const x of [-7.6, 7.6]) b.box(x, 0, 0, 0.7, 4.7, 0.7, Look.hazard, { solid: 'wall' }); kit.letters('ROOF - NO EXIT', 0, 4.85, -0.42, 0, 0.95, Tube.amber); b.lamp({ x: 0, y: 4.2, z: -2, color: Neon.amber, intensity: 1.3, radius: 13, halo: 0 }); });
-  for (const [x, h] of [[61.6, Math.PI / 2], [126.4, -Math.PI / 2]] as const) b.at(x, 0, 54, h, () => { b.box(0, 3.2, 0, 17, 0.7, 0.4, Look.metalDark, { bottom: true }); kit.letters('DRIVE THRU', 0, 3.3, -0.26, 0, 0.5, Tube.green, { thick: 0.07 }); b.lamp({ x: 0, y: 3, z: -1.5, color: Neon.green, intensity: 0.9, radius: 11, halo: 0 }); });
+  for (const [x, h] of [[61.6, Math.PI / 2], [126.4, -Math.PI / 2]] as const) b.at(x, 0, 54, h, () => { b.box(0, 3.2, 0, 17, 0.7, 0.4, Look.metalDark, { bottom: true }); kit.letters('DRIVE THRU', 0, 3.35, -0.12, 0, 0.42, WHITE); b.lamp({ x: 0, y: 3, z: -1.5, color: Led.neutral, intensity: 0.9, radius: 11, halo: 0 }); });
   // things parked, stored and forgotten inside
   for (const [t, x, z, h, y] of [['crate', 72, 30, 0.2, 0], ['crate', 73.2, 30.4, 0.5, 0], ['barrel', 84, 84, 0, 0], ['tyre_stack', 66, 70, 0, 0], ['tyre_stack', 67.2, 70.4, 0, 0], ['cone', 78, 46, 0, 0], ['cone', 78, 48, 0, 0], ['cone', 78, 60, 0, 0], ['cone', 78, 62, 0, 0], ['vending_machine', 85.6, 31, 1.57, 0], ['pallet', 108, 34, 0.3, 0], ['crate', 109.6, 74, 0, 0], ['crate', 111, 74.2, 0.2, 0], ['barrel', 104, 86, 0, 0], ['cone', 110, 46, 0, 0], ['cone', 110, 61, 0, 0], ['crate', 70, 34, 0, L1], ['tyre_stack', 82, 50, 0, L1], ['tyre_stack', 82, 47, 0, L1], ['barrel', 108, 58, 0, L1], ['pallet', 114, 62, 0, L1], ['container_small', 116, 30, 0.1, L1]] as const) put(b, t, x, z, h, { y: y || KERB });
   for (const [x, z, h] of [[84, 24, -0.9], [104, 24, 0.9], [64.5, 60, -1.57], [123.5, 60, 1.57]]) put(b, 'floodlight', x, z, h, { y: L2 }); line(b, 'cone', 85.5, 70, 85.5, 36, 5.5, 0, { y: L2 }); line(b, 'cone', 102.5, 70, 102.5, 36, 5.5, 0, { y: L2 }); for (const [x, z] of [[72, 40], [73, 41.4], [112, 52], [118, 30]]) put(b, 'tyre_stack', x, z, 0, { y: L2 }); put(b, 'billboard_small', 113, 21, 0, { y: L2 }); put(b, 'billboard_small', 75, 21, 0, { y: L2 }); put(b, 'crate', 78, 58, 0.3, { y: L2 }); put(b, 'crate', 78, 59.6, 0.1, { y: L2 });
@@ -323,16 +321,16 @@ function carPark(b: WorldBuilder, kit: Kit, r: Rng): void {
 function skyway(b: WorldBuilder, kit: Kit, slip: V3[]): void {
   const L = lengthOf(slip), sOf = (x: number, z: number) => { let best = 0, d = 1e9; for (let q = 0; q <= L; q += 1) { const p = along(slip, q).p, k = Math.hypot(p.x - x, p.z - z); if (k < d) { d = k; best = q; } } return best; };
   const g0 = sOf(-88, 211), g1 = sOf(-60, 211);
-  deck(b, { pts: slip, halfWidth: 5, gapsR: [[g0, g1]], neon: Tube.cyan, columns: 27, keep: (x, z) => Math.abs(x) < 14 && z < 190, lanes: 1, endCap: true });
+  deck(b, { pts: slip, halfWidth: 5, gapsR: [[g0, g1]], columns: 27, keep: (x, z) => Math.abs(x) < 14 && z < 190, lanes: 1, endCap: true });
   { const n = slip.findIndex((p) => p.y > 1.6); for (let i = 0; i < n; i++) { const a = slip[i], c = slip[i + 1]; b.ground(rect(a.x - 5, a.z, a.x + 5, c.z), (_x, z) => Math.max(KERB, a.y + ((c.y - a.y) * (z - a.z)) / (c.z - a.z)), true); } } // the foot of the ramp counts as street level
   // the closed motorway behind it
   const X0 = -168, X1 = 104, main: V3[] = []; for (let i = 0; i <= 34; i++) { const x = X0 + (i / 34) * (X1 - X0), k = Math.max(0, X0 + 11 - x, x - X1 + 11); main.push({ x, y: DECK_Y + k * k * 0.0085, z: 225 + 0.00012 * (x + 74) * (x + 74) }); }
   const ML = lengthOf(main), mAt = (x: number) => { let q = 0; for (; q < ML; q += 1) if (along(main, q).p.x >= x) break; return q; };
-  deck(b, { pts: main, halfWidth: 9, gapsL: [[mAt(-89), mAt(-59)]], neon: Tube.magenta, columns: 34, keep: (x) => Math.abs(x) < 15, lanes: 4, startCap: true, endCap: true });
+  deck(b, { pts: main, halfWidth: 9, gapsL: [[mAt(-89), mAt(-59)]], columns: 34, keep: (x) => Math.abs(x) < 15, lanes: 4, startCap: true, endCap: true });
   // apron that joins slip road and motorway where they touch
   { const A: V3[] = [], C: V3[] = []; for (let i = 0; i <= 5; i++) { const x = -90 + i * 6.2; A.push({ x, y: DECK_Y + 0.004, z: 215.4 }); C.push({ x, y: DECK_Y + 0.004, z: along(main, mAt(x)).p.z - 8.6 }); } b.chunkAt(-74, 215); b.strip(A, C, Look.deckRoad); b.solid(-74.5, DECK_Y - 0.5, 215.9, 16, 0.5, 1.4, 'asphalt'); b.box(-74.5, DECK_Y - 1.1, 215.9, 32, 1.08, 3, Look.deckSide, { bottom: true, skipTop: true }); }
   // supports that straddle the avenue under the slip road
-  for (const z of [134, 158]) { b.at(0, 0, z, 0, () => { for (const x of [-15.2, 15.2]) b.box(x, 0, 0, 1.8, 7.1, 1.6, Look.deckSide, { bevel: 0.2, solid: 'wall', aoBase: 0.4 }); b.box(0, 6.25, 0, 32.4, 1.15, 1.9, Look.deckSide, { bottom: true, bevel: 0.15 }); b.beam(-13.5, 6.15, -1.0, 13.5, 6.15, -1.0, 0.12, Tube.cyan); b.det(() => { for (const x of [-15.2, 15.2]) b.box(x, 0.9, 0, 1.9, 0.8, 1.7, Look.hazard, { skipTop: true }); }); }); }
+  for (const z of [134, 158]) { b.at(0, 0, z, 0, () => { for (const x of [-15.2, 15.2]) b.box(x, 0, 0, 1.8, 7.1, 1.6, Look.deckSide, { bevel: 0.2, solid: 'wall', aoBase: 0.4 }); b.box(0, 6.25, 0, 32.4, 1.15, 1.9, Look.deckSide, { bottom: true, bevel: 0.15 }); b.det(() => { for (const x of [-15.2, 15.2]) b.box(x, 0.9, 0, 1.9, 0.8, 1.7, Look.hazard, { skipTop: true }); }); }); }
   // broken end: bent bars, warning boards, chevrons
   const e = slip[slip.length - 1]; b.at(0, e.y, e.z, 0, () => { b.det(() => { for (let i = 0; i < 13; i++) { const x = -4.6 + i * 0.77; b.beam(x, -0.3 - (i % 3) * 0.25, 0.1, x + Math.sin(i * 4) * 0.4, -0.5 - (i % 4) * 0.25, -0.9 - (i % 5) * 0.3, 0.07, mat(0x8a4a30)); } }); b.wall(-4.9, -0.02, 4.9, -0.02, -0.95, -0.15, Look.hazard); b.wall(4.9, -0.03, -4.9, -0.03, -0.95, -0.15, Look.hazard); b.beam(-5, -0.05, -0.06, 5, -0.05, -0.06, 0.16, Tube.amber); });
   for (let q = L - 34; q < L - 4; q += 7) { const { p } = along(slip, q), y = (z: number) => { const t = along(slip, L - Math.max(0, z - e.z)).p; return t.y + 0.025; }; for (const sx of [-1, 1]) { const A = { x: 0, y: y(p.z - 2.2), z: p.z - 2.2 }, B2 = { x: sx * 2.4, y: y(p.z), z: p.z }, C = { x: sx * 2.4, y: y(p.z - 1), z: p.z - 1 }, D = { x: 0, y: y(p.z - 3.2), z: p.z - 3.2 }; const m = withMat(Tube.magenta, { variant: 'road', glow: 0.4 }); sx > 0 ? b.quad(A, B2, C, D, m) : b.quad(B2, A, D, C, m); } }
@@ -344,7 +342,7 @@ function skyway(b: WorldBuilder, kit: Kit, slip: V3[]): void {
   for (const [x, h] of [[-160, 1], [96, -1]] as const) { const z = along(main, mAt(x)).p.z; for (let i = 0; i < 6; i++) put(b, i % 2 ? 'barrier' : 'sign_arrow', x + h * 5, z - 7 + i * 2.8, h * -Math.PI / 2, { y: DECK_Y }); b.lamp({ x: x - h * 5, y: DECK_Y + 2, z, color: Neon.amber, intensity: 0.8, radius: 16, halo: 0 }); for (const k of [-8.5, 8.5]) b.box(x - h * 7.4, DECK_Y + 0.9, z + k, 0.5, 1.6, 0.5, Look.hazard); }
   for (const [t, x, z] of [['barrier', -30, 222], ['barrier', -33, 222.6], ['cone', -44, 220], ['cone', -46, 221], ['cone', -48, 222], ['cone', -50, 223], ['generator', 30, 231], ['crate', 60, 220], ['crate', 61.6, 220.4], ['pipe_stack', 74, 233.5], ['cone', -105, 228], ['cone', -110, 227], ['tyre_stack', -130, 219], ['barrel', 84, 221], ['barrel', 85.4, 221.6]] as const) put(b, t, x, z, 0.2, { y: DECK_Y });
   // foot of the ramp
-  put(b, 'sign_arrow', -148.6, 128, Math.PI * 0.02); put(b, 'neon_sign_post', -134.2, 122.5, 0); b.at(-142, 0, 130, 0, () => { for (const x of [-6.2, 6.2]) b.box(x, 0, 0, 0.6, 7.4, 0.6, Look.metal, { solid: 'wall' }); b.box(0, 6, 0, 13, 1.7, 0.4, Look.metalDark, { bottom: true }); kit.letters('SKYWAY 9', 0, 6.3, -0.28, 0, 1.05, Tube.cyan); b.lamp({ x: 0, y: 5.6, z: -2, color: Neon.cyan, intensity: 1.3, radius: 14, halo: 0 }); });
+  put(b, 'sign_arrow', -148.6, 128, Math.PI * 0.02); put(b, 'neon_sign_post', -134.2, 122.5, 0); b.at(-142, 0, 130, 0, () => { for (const x of [-6.2, 6.2]) b.box(x, 0, 0, 0.6, 7.4, 0.6, Look.metal, { solid: 'wall' }); b.box(0, 6, 0, 13, 1.7, 0.3, BLUE, { bottom: true }); kit.letters('SKYWAY 9', 0, 6.4, -0.06, 0, 0.9, STRIP); b.lamp({ x: 0, y: 5.6, z: -2, color: Led.neutral, intensity: 1.2, radius: 14, halo: 0 }); });
 }
 /** Overhead sign bridge across a road of width w. Faces `heading`. */
 function gantry(b: WorldBuilder, kit: Kit, x: number, z: number, w: number, y: number, heading: number, names: readonly string[]): void {
@@ -369,9 +367,9 @@ function underDeck(b: WorldBuilder, kit: Kit, r: Rng, yard: P2[]): void {
   // yard walls and low sheds that close the back
   const wall = (ax: number, az: number, bx: number, bz: number, h = 3.4) => { const l = Math.hypot(bx - ax, bz - az); b.at((ax + bx) / 2, 0, (az + bz) / 2, Math.atan2(ax - bx, az - bz), () => { b.box(0, 0, 0, 0.5, h, l, Look.brickDark, { aoBase: 0.4, solid: 'wall' }); b.box(0, h, 0, 0.7, 0.2, l, c); }); };
   wall(-127, 150, -127, 196); wall(-127, 201, -60, 203); wall(-18, 203, -18, 171);
-  /* 7 to 8 m of room on both sides: what happens to be behind them gets out again (glasshouse-lots.ts) */ for (const [x, z, w, d, h, k] of [[65, 178, 38, 26, 7, 2], [102, 176, 22, 30, 8, 2]] as const) kit.tower(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2), { skin: 'warehouse', h: h + 5, fronts: [k], ground: 'plain', roof: 'plant', col: r.pick([0x6a4a48, 0x4c566e, 0x7a5a4c]), col2: 0x3f7a78, lit: 0.6 });
+  /* 7 to 8 m of room on both sides: what happens to be behind them gets out again (glasshouse-lots.ts) */ for (const [x, z, w, d, h, k] of [[65, 178, 38, 26, 7, 2], [102, 176, 22, 30, 8, 2]] as const) kit.tower(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2), { skin: 'warehouse', h: h + 5, fronts: [k], ground: 'plain', roof: 'plant', col: r.pick([0x7d4a3a, 0x5f5148, 0x8a6a4e]), col2: 0x2f3a38, lit: 0.6 });
   // light under the motorway
-  for (let x = -152; x < 100; x += 26) { if (Math.abs(x) < 6) continue; b.box(x, DECK_Y - 1.75, 221, 0.4, 0.16, 5, x % 52 ? Tube.sodium : Tube.cyan, { bottom: true }); b.lamp({ x, y: 6, z: 221, color: x % 52 ? Neon.sodium : Neon.cyan, intensity: 0.9, radius: 17, halo: 0 }); }
+  for (let x = -152; x < 100; x += 26) { if (Math.abs(x) < 6) continue; b.box(x, DECK_Y - 1.75, 221, 0.18, 0.12, 5, STRIP, { bottom: true }); b.lamp({ x, y: 6, z: 221, color: x % 52 ? Led.warm : Led.neutral, intensity: 0.9, radius: 17, halo: 0 }); }
 }
 
 // ================================================================== the far side of the outer streets
@@ -439,8 +437,8 @@ function streetFurniture(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void 
 }
 function footbridge(b: WorldBuilder, kit: Kit, x: number): void {
   b.at(x, 0, 9, 0, () => { const z0 = -30, z1 = 18, m = Look.metalDark, l = z1 - z0, c = (z0 + z1) / 2; b.box(0, 7.6, c, 4.2, 0.5, l, m, { bottom: true }); b.box(0, 11, c, 4.4, 0.35, l, m, { bottom: true }); b.solid(0, 9.4, c, 2.1, 1.9, l / 2, 'wall');
-    for (const s of [-1, 1]) { const u = Skin.ribbon(0x3a5a8c, 0x8cb4e8, 1, 77), A = { x: s * 2, y: 8.1, z: s > 0 ? z1 : z0 }, B2 = { x: s * 2, y: 8.1, z: s > 0 ? z0 : z1 }; b.quad(A, B2, { ...B2, y: 11 }, { ...A, y: 11 }, u, 0, 0.11, l / 12, 0.25); b.beam(s * 2.25, 7.7, z0, s * 2.25, 7.7, z1, 0.16, Tube.magenta); b.beam(s * 2.3, 11.2, z0, s * 2.3, 11.2, z1, 0.14, Tube.cyan); }
-    b.lamp({ x: 0, y: 7.4, z: c, color: Neon.magenta, intensity: 0.9, radius: 14, halo: 0 }); }); void kit;
+    for (const s of [-1, 1]) { const u = Skin.ribbon(0x6d7274, 0x26292b, 1, 77), A = { x: s * 2, y: 8.1, z: s > 0 ? z1 : z0 }, B2 = { x: s * 2, y: 8.1, z: s > 0 ? z0 : z1 }; b.quad(A, B2, { ...B2, y: 11 }, { ...A, y: 11 }, u, 0, 0.11, l / 12, 0.25); }
+    b.box(0, 7.54, c, 0.14, 0.06, l * 0.8, STRIP, { bottom: true, skipTop: true }); b.lamp({ x: 0, y: 7.4, z: c, color: Led.neutral, intensity: 0.9, radius: 14, halo: 0 }); }); void kit;
 }
 
 /** The line a good driver takes, dressed with things that break. Nothing solid, never in the middle of the road. */

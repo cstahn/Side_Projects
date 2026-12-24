@@ -38,7 +38,14 @@ PANEL   rails must run left to right in the view (across the view's u axis): z i
 SOLIDS  grid (any sheet of corners, smooths itself), lathe, loft, rbox, tube, bead (outline carried along a surface line), slab (blade along a line in plan), sheet(fn(u, v)), ribbon, fan.
   lathe profiles: walk towards +axis over the outside; a face that looks along +axis is walked from large to small radius. Wrong way = invisible in the game.
 
+TWO MORE EXAMPLES   car_vesper.py (long GT: front wing crests, black windscreen mask in one panel, a tail flap that stands up) and car_switchblade.py (folded wedge).
+  - top.wing with inn / out slopes = folded front wings. Their inner face is not seen from the side: give it a panel and a view of its own (INV there), sharing the crest line (edge gap 0).
+  - Car.round = .7 puts more corners round the wheel arches. wheel(sweep=17) = turbine spokes. frame(back=True) = black print also seen from inside. preview(arches=[(z, y, r)]) = holes for wheels.
+
 TRAPS
+  - A wheel tub (liner) is higher than the bonnet beside it on a low car: x0 must stay outside the crest of the wing, or it comes out through the bonnet. The same goes for the dashboard.
+  - An outline must keep about 3 cm away from a sharp crease of the master shape, or run exactly along it with a gap: normals flip there and the edge looks ragged.
+  - Two outlines that run nearly parallel have no clear crossing: use ONE line for both neighbours.
   - The game draws front faces only, studio.py draws both. Look at a panel from outside AND inside; check() counts corners whose normal fights the winding.
   - c.part(...) stays in force until the next one. liner, cabin, bay, beam, under switch to 'shell' themselves; wheel leaves 'shell' behind.
   - Wheel parts spin: caliper and shield therefore go to 'shell'. Doors swing without their glass: window frames belong to 'shell'.
@@ -223,6 +230,7 @@ EDGES = dict(shut=dict(gap=.002, roll=.016, lip=.0014), jamb=dict(gap=.002, roll
 # =================================================================== 4. collecting triangles
 class Car:
     """Everything is built once for the right side (x >= 0) and mirrored at the end; what stands across the middle goes into c.one."""
+    round = 1.0          # share of the usual step along wheel arches: .7 = rounder
     def __init__(c, name, shape, lo=False, **k):
         c.name = name; c.s = shape; c.lo = lo; c.hi = not lo; c.pen = Pen(shape); c.two = Mesh(name); c.one = Mesh(name); c.piv = {}; c.meta = {}; c.p = 0; c.count = {}
         for a, b in k.items(): setattr(c, a, b)
@@ -358,6 +366,7 @@ class Car:
         return c._inside(q, np.concatenate(P), np.array(E))
     def _walk(c, leg, h, turn, v, to, want, S):
         """Points along a leg: closer together where it bends, and one wherever a crease row meets it."""
+        if leg.e == 'arch' and c.hi: turn = turn*c.round; h = h*c.round      # a wheel arch is round at two metres
         P = leg.P; d = np.linalg.norm(np.diff(P, axis=0), axis=1); L = np.concatenate([[0], np.cumsum(d)]); n = max(12, int(L[-1]/.008)); q = np.linspace(0, L[-1], n); X = np.stack([np.interp(q, L, P[:, i]) for i in range(3)], 1); s = np.diff(q)
         w = max(1, int(.02/max(q[1], 1e-6))); t = unit(X[np.minimum(np.arange(n)+w, n-1)]-X[np.maximum(np.arange(n)-w, 0)]); an = np.degrees(np.arccos(np.clip((t[1:]*t[:-1]).sum(1), -1, 1))); N = S.normal(X); an2 = np.degrees(np.arccos(np.clip((N[1:]*N[:-1]).sum(1), -1, 1)))
         cu = np.concatenate([[0], np.cumsum(np.maximum(s/h, np.maximum(an/(turn*.9), an2/(turn*1.2))))]); m = max(1, int(round(cu[-1]+.2))); a = np.interp(np.arange(m+1)/m*cu[-1], cu, q)
@@ -457,7 +466,7 @@ class Car:
         return c.grid([[fn(i/nu, j/nv) for j in range(nv+1)] for i in range(nu+1)], st, out=out, mid=mid, smooth=smooth)
     def bed(c, loop, st, depth, rim=None, h=.09, **k):
         """The floor of a recess: the same outline, `depth` below the surface (below 0: a patch laid on it)."""
-        if c.lo: loop = c.inset(loop, -.012) if depth > 0 else loop; depth = min(depth, .006)      # far version: a dark patch just under the skin (or on it, if depth < 0)
+        if c.lo: loop = c.inset(loop, -.012) if depth > 0 and len(loop.legs) > 2 else loop; depth = min(depth, .006)      # far version: a dark patch just under the skin (or on it, if depth < 0)
         L = Loop.__new__(Loop); L.view = loop.view; L.legs = [Line(l.P, 'sym' if l.e == 'sym' else 'none') for l in loop.legs]; return c.panel(L, st, off=-depth, h=h, turn=22, **k)
 
     def ribbon(c, A, B, st, off=0.0, nv=1, step=.08, turn=11, snap=True, flip=False, mid=False, off2=None):
@@ -483,12 +492,15 @@ class Car:
             else: Q = np.concatenate([[Q[0]-T[0]*abs(w)*4], Q, [Q[-1]+T[-1]*abs(w)*4]])
             out.append(Line(c.s.snap(Q, it=3), l.e))
         return Loop(v, out)
-    def frame(c, loop, w, st, off=0.0, **k):
-        """A border w wide just inside an outline (the black print round a pane, a trim ring). Returns the outline that is left inside."""
+    def frame(c, loop, w, st, off=0.0, back=False, **k):
+        """A border w wide just inside an outline (the black print round a pane, a trim ring). Returns the outline that is left inside.
+        back=True draws it from inside too: the game shows front faces only, and one looks through the car."""
         if c.lo: return c.inset(loop, -.03)
         I = c.inset(loop, w)
         for a, b in zip(loop.legs, I.legs):
-            if a.e != 'sym': c.ribbon(a, b, st, off, **k)
+            if a.e != 'sym':
+                c.ribbon(a, b, st, off, **k)
+                if back: c.ribbon(a, b, st, off-.002, flip=True, step=.14, turn=16)
         return I
 
     # ------------------------------------------------ closing
@@ -521,7 +533,7 @@ def form(side, top, nose, tail, house=None, arches=(), floor=.08, blend=None, ex
     """Master shape from the numbers a designer thinks in. Every value may be a number, a list of (z, value) or a Curve.
     side   wide = half width at the character line; line = its height; crisp = its sharpness (.006 knife .. .15 gone); up/upB = lean (tan) and bow above it;
            dn/dnB = lean and bow below it; rock = [half width at y .20, lean (tan), k] a sill plane that comes out again below a crisp valley; it wins where it is wider
-    top    mid = height in the middle; edge = height at x = xe; pw = shape of the crown between them; dome = dict(h, x, slope, k) raised middle; wing = dict(x, y, r, k) ridge over the wheels
+    top    mid = height in the middle; edge = height at x = xe; pw = shape of the crown between them; dome = dict(h, x, slope, k) raised middle; wing = dict(x, y, r, k) ridge over the wheels; with inn and out (slopes) it is a folded crest and r how round its edge is
     nose   prof = [(y, z)] seen from the side in the middle; bow = how far the corners stand back; pw; w = half width bow refers to; k = corner radius (y -> m); ktop
     tail   the same
     house  base = half width of the glass at its foot; yb = height of the foot; lean (tan), barrel; roof = [(z, y)] top line; crown; front = dict(z, y, deg, bow, arc, len); back = the same or None; end = z where the house stops, inside the body (let k fade to .01 before it);
@@ -541,7 +553,8 @@ def form(side, top, nose, tail, house=None, arches=(), floor=.08, blend=None, ex
     def height(x, z):
         m, e = t['mid'](z), t['edge'](z); H = m+(e-m)*np.power(x/xe+1e-9, tp(z))
         if dome: H = smax(H, m+dome['h'](z)-dome['slope'](z)*pos(x-dome['x'](z), .012)-dome['fall'](z)*x*x, dome['k'](z)) if 'fall' in dome else smax(H, m+dome['h'](z)-dome['slope'](z)*pos(x-dome['x'](z), .012), dome['k'](z))
-        if wing: H = smax(H, wing['y'](z)-(x-wing['x'](z))**2/(2*wing['r'](z)), wing['k'](z))
+        if wing and 'inn' in wing: u = x-wing['x'](z); a, b = wing['inn'](z), wing['out'](z); H = smax(H, wing['y'](z)-.5*((a+b)*(np.sqrt(u*u+wing['r'](z)**2)-wing['r'](z))+(b-a)*u), wing['k'](z))      # folded crest
+        elif wing: H = smax(H, wing['y'](z)-(x-wing['x'](z))**2/(2*wing['r'](z)), wing['k'](z))
         return H
     def low(x, y, z):
         k = ks(z); F = smax(x-width(z, y), y-height(x, z), k); b = np.power(x/nf['w']+1e-9, nf['pw']); zn = nf['p'](y)+nf['bow'](y)*b; F = smax(F, (zn-z)/np.sqrt(1+(nf['bow'](y)*nf['pw']*b/(x+.05))**2), nf['k'](y))
@@ -565,9 +578,9 @@ PAINTS = Style('#ffffff', PAINT, .9); PAINT2S = Style('#ffffff', PAINT2, .9); PA
 CHROME = Style('#d9dade', METAL, .95); STEEL = Style('#8d9096', METAL, .6); IRON = Style('#3a3b3f', METAL, .4); TREAD = Style('#141415', RUBBER, .2, 0.); WALL = Style('#121213', RUBBER, .3, 1.); DISCS = Style('#a4a6aa', DISC_K, .75)
 HEADS = Style('#f2f6ff', HEAD, .9, .8); TAILS = Style('#ff1420', TAIL, .8, .5); AMBERS = Style('#ff9a20', TAIL, .6, .25); MIRR = Style('#c9d2d8', METAL, 1.0); TRIM = Style('#29292d', CABIN_K, .25); LEATHER = Style('#7d4422', CABIN_K, .35); CLOTH = Style('#37383d', CABIN_K, .1); LINING = Style('#6a696b', CABIN_K, .05)
 
-def wheel(c, part, x, r, z, w, rim=.77, spokes=5, twin=(6.5, 14.5), dish=.07, face=Style('#a9adb3', METAL, .82), side=Style('#0d0d0f', MATTE, .8), lip=None, wide=(.030, .019, .026), seg=64, disc=.62, lugs=5, cap=GLOSSB, caliper=Style('#b01513', MATTE, .85), angle=0.0, cal_at=200, grooves=0):
+def wheel(c, part, x, r, z, w, rim=.77, spokes=5, twin=(6.5, 14.5), dish=.07, face=Style('#a9adb3', METAL, .82), side=Style('#0d0d0f', MATTE, .8), lip=None, wide=(.030, .019, .026), seg=64, disc=.62, lugs=5, cap=GLOSSB, caliper=Style('#b01513', MATTE, .85), angle=0.0, cal_at=200, grooves=0, sweep=0.0, n=5, barrel=None, curve=(.30, 2.4)):
     """One wheel (the left one is mirrored). x, r, z = its centre, w = tyre width. rim = rim size as a share of the tyre. spokes pairs; twin = half angle between the two spokes of a pair
-    at the hub and at the rim (0, 0 = single). dish = how deep the hub sits. wide = spoke width at hub, waist, rim. cal_at = angle of the caliper (0 back, 90 up, 180 front)."""
+    at the hub and at the rim (0, 0 = single). sweep = degrees the spokes lean on their way out (turbine). dish = how deep the hub sits, curve = (share, power) of its bowl. wide = spoke width at hub, waist, rim. cal_at = angle of the caliper (0 back, 90 up, 180 front)."""
     c.part(part, (x, r, z)); at = (x, r, z); R = r*rim; h = w/2; lo = c.lo; seg = (14 if lo else seg); lip = lip or face
     # tyre: bead, wall with a bulge, rounded shoulder, tread (the game's shader draws the blocks; grooves=2 models rings)
     if lo:
@@ -584,14 +597,14 @@ def wheel(c, part, x, r, z, w, rim=.77, spokes=5, twin=(6.5, 14.5), dish=.07, fa
     c.lathe([(-h+.045, 0), (-h+.016, R+s*.35)], 24, DARK, at)      # closed towards the car
     # rim: flange, step, barrel (seen from inside)
     c.lathe([(h-.016, R+.004), (h-.004, R+.003), (h-.004, R-.008), (h-.034, R-.016)], seg, lip, at, smooth=62)
-    c.lathe([(h-.034, R-.016), (h-.07, R-.034), (-h+.03, R-.044)], far, side, at, smooth=50)
+    c.lathe([(h-.034, R-.016), (h-.07, R-.034), (-h+.03, R-.044)], far, barrel or side, at, smooth=50)
     # spokes: machined face, black flanks
-    xr = h-.011; xh = h-.022-dish; n = 5; ro = R-.0105; r0 = .040; T = np.linspace(0, 1, n+1); f = lambda t: xh+(xr-xh)*(.30*t+.70*t**2.4)
+    xr = h-.011; xh = h-.022-dish; ro = R-.0105; r0 = .040; T = np.linspace(0, 1, n+1); f = lambda t: xh+(xr-xh)*(curve[0]*t+(1-curve[0])*t**curve[1])
     for i in range(spokes):
         for sg in ((-1, 1) if twin[1] else (0,)):
             rows = []
             for t in T:
-                q = r0+(ro-r0)*t; ang = math.radians(angle+90+360*i/spokes+sg*(twin[0]+(twin[1]-twin[0])*min(1, t*1.35)**1.2)); d = np.array((0, math.sin(ang), math.cos(ang))); e = np.array((0, math.cos(ang), -math.sin(ang))); b = np.interp(t, (0, .5, 1), wide)/2; xx = f(t); dep = .040-.012*t; o = np.array(at)+d*q
+                q = r0+(ro-r0)*t; ang = math.radians(angle+90+360*i/spokes+sweep*t**1.25+sg*(twin[0]+(twin[1]-twin[0])*min(1, t*1.35)**1.2)); d = np.array((0, math.sin(ang), math.cos(ang))); e = np.array((0, math.cos(ang), -math.sin(ang))); b = np.interp(t, (0, .5, 1), wide)/2; xx = f(t); dep = .040-.012*t; o = np.array(at)+d*q
                 rows.append([o+e*u+(v, 0, 0) for u, v in ((-b*1.12, xx-dep), (-b, xx-.005), (-b+.004, xx), (b-.004, xx), (b, xx-.005), (b*1.12, xx-dep))])
             m = np.array(at)+(xh-.03, 0, 0); c.grid(rows, side, smooth=28, stv=[side, face, face, face, side], out=lambda q, rows=np.array(rows): q-(.25*(rows[:-1, :1]+rows[1:, :1]+rows[:-1, -1:]+rows[1:, -1:])))
     # hub, cap, lugs
@@ -648,6 +661,7 @@ def projector(c, at, r=.026, face=(0, 0, -1), st=Style('#8e9cab', HEAD, .97, .8)
     f = unit(np.array(face, float)); c.lathe([(-.03, r*1.28), (.0, r*1.30), (.006, r*1.22), (.002, r*1.04)], seg, bezel, at, f, smooth=30); c.lathe([(.001, r*1.05), (r*.28, r*.80), (r*.46, r*.42), (r*.52, 0)], seg, st, at, f, smooth=80)
 def guide(c, line, w=.009, d=.012, off=-.02, st=HEADS, back=None, **k):
     """LED light guide: a slim bar with a rounded front that follows a line, `off` from the surface."""
+    if c.lo: off = max(off, .003)       # far version: the skin is coarse, stay on top of it
     c.bead(line, [(-w/2, -d/2), (w/2, -d/2), (w/2, d*.35), (0, d/2), (-w/2, d*.35)] if c.hi else [(-w, 0), (w, 0), (0, d)], st, off=off, smooth=50, **k)
     if back is not None and c.hi: c.bead(line, [(-w, -d), (w, -d), (w*.9, -d*.2), (-w*.9, -d*.2)], back, off=off, smooth=20, **k)
 
@@ -701,12 +715,12 @@ def slab(c, line, prof, st, off=0.0, **k):
     G = P[:, None]+N[:, None]*(off+pr[None, :, 0, None]*q[:, None, None])+np.array((0, 1., 0))*pr[None, :, 1, None]; ce = G.mean(1); cp = k.pop('caps', (True, True)); return c.grid(G, st, wv=True, smooth=k.pop('smooth', 28), out=lambda z: z-.5*(ce[:-1]+ce[1:])[:, None], caps=tuple(st if x else None for x in cp), **k)
 
 # ------------------------------------------------ inside
-def cabin(c, floor=.23, half=.70, dash=(-.50, -.17), top=.905, seat_z=.24, seat_x=.36, seat_y=.40, back=1.18, bench=True, shelf=(1.12, 1.52, .955), driver=-1, main=CLOTH, wing=LEATHER, wall=TRIM, screen=True, roofy=None):
+def cabin(c, floor=.23, half=.70, dash=(-.50, -.17), top=.905, seat_z=.24, seat_x=.36, seat_y=.40, back=1.18, bench=True, shelf=(1.12, 1.52, .955), driver=-1, main=CLOTH, wing=LEATHER, wall=TRIM, screen=True, roofy=None, lean=.33, tilt=22, wheel_y=-.035, wheel_z=.135, dash_w=None):
     """Everything seen through the glass: floor, dashboard, wheel, console, two seats, rear bench and shelf."""
     c.part('shell'); lo = c.lo; z0, z1 = dash; M = dict(mid=True); xs = lambda u: (u*2-1)*half
     c.sheet(lambda u, v: (u*half, floor, z0+(back-z0)*v), 1, 3, CLOTH, (0, 1, 0)); c.sheet(lambda u, v: (half, floor+(.42-floor)*v, z0+(back-z0)*u), 4, 1, wall, (-1, 0, 0))
-    c.sheet(lambda u, v: (u*(half+.08), floor+(top-.03-floor)*v, z0), 2, 2, wall, (0, 0, 1))
-    pr = [(z0, top-.02), (z0+.12, top+.002), (z1-.05, top+.004), (z1-.012, top-.006), (z1, top-.030), (z1-.03, top-.09), (z1-.035, top-.105), (z1-.055, top-.15), (z1-.06, top-.24), (z1-.14, top-.32)]; pr = pr if not lo else [pr[0], pr[3], pr[6], pr[9]]; X = np.linspace(-1, 1, 11 if not lo else 3); W = half+.06
+    W = dash_w or half+.06; c.sheet(lambda u, v: (u*(W+.02), floor+(top-.03-floor)*v, z0), 2, 2, wall, (0, 0, 1))
+    pr = [(z0, top-.02), (z0+.12, top+.002), (z1-.05, top+.004), (z1-.012, top-.006), (z1, top-.030), (z1-.03, top-.09), (z1-.035, top-.105), (z1-.055, top-.15), (z1-.06, top-.24), (z1-.14, top-.32)]; pr = pr if not lo else [pr[0], pr[3], pr[6], pr[9]]; X = np.linspace(-1, 1, 11 if not lo else 3)
     c.grid([[(x*W, y-.012*abs(x)**3, z-.05*abs(x)**2.4) for z, y in pr] for x in X], wall, out=lambda q: q-np.array((0, .72, -.40)), smooth=35, stv=None if lo else [TRIM, TRIM, TRIM, TRIM, TRIM, wing, TRIM, TRIM, TRIM], **M)
     dx = seat_x*driver
     if not lo:
@@ -716,7 +730,7 @@ def cabin(c, floor=.23, half=.70, dash=(-.50, -.17), top=.905, seat_z=.24, seat_
         for s in (-1, 1): c.rbox((s*(half-.10), top-.055, z1-.035), (.13, .045, .02), GLOSSB, .008, 1, **M)
     c.rbox((0, floor+.15, (z1+seat_z+.32)/2), (.21, .30, seat_z+.42-z1), TRIM, .03, 1 if not lo else 0, taper=(.86, 1), **M)
     if not lo: c.rbox((0, floor+.335, seat_z+.18), (.17, .075, .32), wing, .025, 2, **M); c.rbox((0, floor+.305, seat_z-.13), (.13, .012, .24), GLOSSB, .004, 1, **M); c.tube([(0, floor+.30, seat_z-.13), (0, floor+.375, seat_z-.12)], .010, STEEL, 6, **M); c.rbox((0, floor+.395, seat_z-.118), (.045, .05, .05), TRIM, .018, 2, **M)
-    steering(c, (dx, top-.035, z1+.135)); seat(c, seat_x, seat_z, seat_y, main=main, wing=wing)
+    steering(c, (dx, top+wheel_y, z1+wheel_z), tilt=tilt); seat(c, seat_x, seat_z, seat_y, main=main, wing=wing, lean=lean)
     if bench:
         zb = back-.02; W = half-.06
         if lo: c.rbox((0, .55, zb-.1), (W*2, .55, .2), wing, .04, 0, **M)

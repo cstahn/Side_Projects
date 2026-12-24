@@ -3,24 +3,25 @@
  * A dark driving lane with yellow edges and arrows, crane rails along the water, numbered bays with single boxes and forklifts, a yard gantry you drive
  * under, and puddles. The strips are paint and lie flat; only boxes and gantry legs are solid, and those stand outside the lane.
  */
-import { Kind } from '../../render/kinds';
 import { mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { decal } from '../roads';
 import { put } from './furniture';
-import { Look, Marks, Neon, Tube } from './looks';
+import { Look, Marks, Tube } from './looks';
 import { Y } from './rustwater-layout';
 import { FLOODLIGHT, RW } from './rustwater-ground';
+import { skid, stain, TONE } from './rustwater-kit';
 import { container } from './rustwater-port';
 import { onFloor } from './secrets';
 
-const LANE = withMat(RW.oily, { col: 0x474b46 }), RAILS = mat(0x3a3430, { gloss: 0.55, variant: 'road' }), BED = withMat(RW.yard, { col: 0x5a5d54 }), YEL = Look.paintYellow, WHT = Look.paintWhite, WET = mat(0x24404a, { kind: Kind.WATER, gloss: 1 }), SHINE = withMat(RW.oily, { col: 0x2e3334, col2: 0x14181a, gloss: 0.8 });
+const LANE = withMat(RW.oily, { col: 0x4b4a48 }), RAILS = mat(0x7f7a74, { gloss: 0.6, variant: 'road' }), BED = withMat(RW.yard, { col: 0x575450 }), YEL = Look.paintYellow, WHT = Look.paintWhite, WET = mat(0x23231f, { gloss: 0.95 });
 const W90 = Math.PI / 2;
 /** Flat rectangle on the ground, cut to pieces of 36 m so that each lands in its own chunk. */
 function flat(b: WorldBuilder, x0: number, x1: number, z0: number, z1: number, m: Mat, up: number): void { const n = Math.max(1, Math.ceil((x1 - x0) / 36)); for (let i = 0; i < n; i++) { const a = x0 + ((x1 - x0) * i) / n, c = x0 + ((x1 - x0) * (i + 1)) / n; b.chunkAt((a + c) / 2, (z0 + z1) / 2); b.flat([[a, z1], [c, z1], [c, z0], [a, z0]], Y + up, m, { tris: [[0, 1, 2], [0, 2, 3]] }); } }
 function frame(b: WorldBuilder, x: number, z: number, w: number, d: number, m: Mat): void { const t = 0.16; for (const s of [-1, 1]) { flat(b, x - w / 2, x + w / 2, z + (s * d) / 2 - t, z + (s * d) / 2 + t, m, 0.02); flat(b, x + (s * w) / 2 - t, x + (s * w) / 2 + t, z - d / 2, z + d / 2, m, 0.02); } }
-/** Rain that never left: an uneven dark patch with water in the middle. */
-export function puddle(b: WorldBuilder, x: number, z: number, r: number, seed: number, y = Y): void {
-  const ring = (k: number): P2[] => Array.from({ length: 10 }, (_, i): P2 => { const a = (-i / 10) * Math.PI * 2, q = r * k * (0.78 + 0.22 * Math.sin(a * 2 + seed) + 0.12 * Math.sin(a * 3 + seed * 2.3)); return [x + Math.cos(a) * q * 1.5, z + Math.sin(a) * q * 0.8]; }); b.chunkAt(x, z); b.flat(ring(1.25), y + 0.014, SHINE); b.flat(ring(0.9), y + 0.024, WET);
+/** Rain that never left: still water in a dip, damp ground round it that dries off towards its edge. m = the floor it lies on. */
+export function puddle(b: WorldBuilder, x: number, z: number, r: number, seed: number, y = Y, m: Mat = RW.apron): void {
+  stain(b, x, z, r * 2.2, r * 1.35, 0, m, 0x24221f, 0.6, { y: y + 0.014, core: 0.62, seed, n: 10, gloss: 0.6 }); const n = 12;
+  b.det(() => b.flat(Array.from({ length: n }, (_, i): P2 => { const a = (-i / n) * Math.PI * 2, q = r * (0.74 + 0.2 * Math.sin(a * 2 + seed) + 0.13 * Math.sin(a * 3 + seed * 2.1) + 0.07 * Math.sin(a * 5 + seed * 3)); return [x + Math.cos(a) * q * 1.6, z + Math.sin(a) * q * 0.86]; }), y + 0.026, WET));
 }
 
 export function quayLife(b: WorldBuilder): void {
@@ -41,8 +42,9 @@ export function quayLife(b: WorldBuilder): void {
     };
     for (const [x, w] of (sea > 0 ? [[-812, 0], [-796, 2], [-772, 1], [-756, 5], [-740, 3], [-668, 2], [-652, 0], [-624, 4], [-608, 1], [-592, 5]] : [[-806, 2], [-790, 0], [-764, 3], [-748, 1], [-732, 5], [-664, 0], [-648, 2], [-620, 1], [-604, 5], [-588, 3]]) as [number, number][]) stock(x, w);
     // a yard gantry astride the lane, rolled along its rails and forgotten
-    const gx = sea > 0 ? -640 : -776; b.model('rw_rtg', gx, Y, lane + sea * 0.2, W90); for (const s of [-1, 1]) b.solid(gx, Y + 1.8, lane + sea * 0.2 + s * 14.6, 5.4, 1.8, 0.6, 'metal'); b.lamp({ x: gx, y: 18, z: lane, color: FLOODLIGHT, intensity: 1, radius: 22, halo: 2.4 }); b.box(gx, Y + 21.2, lane, 0.5, 0.5, 0.5, Tube.red); b.lamp({ x: gx + 0.1, y: 6, z: lane, color: Neon.sodium, intensity: 0.7, radius: 14, halo: 0 });
-    for (const [i, x] of [-838, -786, -761, -728, -676, -631, -612, -574].entries()) if (sea > 0 || x > -820) puddle(b, x, lane + [6.6, -2.2, 3, -6.4, 2, -3.2, 6.8, 0.6][i] * sea, 1.6 + (i % 3) * 0.6, i * 1.7 + no);
+    const gx = sea > 0 ? -640 : -776; b.model('rw_rtg', gx, Y, lane + sea * 0.2, W90); for (const s of [-1, 1]) b.solid(gx, Y + 1.8, lane + sea * 0.2 + s * 14.6, 5.4, 1.8, 0.6, 'metal'); b.lamp({ x: gx, y: 18, z: lane, color: FLOODLIGHT, intensity: 1, radius: 22, halo: 2.4 }); b.cyl(gx, Y + 21.2, lane, 0.16, 0.34, Tube.red, { seg: 6 }); b.lamp({ x: gx + 0.1, y: 6, z: lane, color: TONE.sodium, intensity: 0.7, radius: 14, halo: 0 });
+    for (const [i, x] of [-838, -786, -761, -728, -676, -631, -612, -574].entries()) if (sea > 0 || x > -820) { const o = [6.6, -2.2, 3, -6.4, 2, -3.2, 6.8, 0.6][i]; puddle(b, x, lane + o * sea, Math.abs(o) < 4 ? 1.2 : 1.6 + (i % 3) * 0.5, i * 1.7 + no, Y, Math.abs(o) < 4 ? LANE : RW.apron); }
+    for (const [i, x] of [-826, -748, -646, -598].entries()) skid(b, Array.from({ length: 5 }, (_, k): P2 => { const t = (k / 4 - 0.5) * 17; return [x + t, lane - 1.6 + Math.sin(k * 0.8 + i) * 1.4 * (i % 2 ? 1 : -1)]; }), LANE, Y + 0.0145);
     onFloor(b, sea > 0 ? 'NO SWIMMING' : 'MIND THE WATER', sea > 0 ? -830 : -640, Y + 0.022, lane, sea > 0 ? -W90 : W90, 1.4, WHT);
   }
 }

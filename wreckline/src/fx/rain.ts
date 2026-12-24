@@ -14,18 +14,18 @@ const VERT = /* glsl */`
   void main(){
     vec2 q=position.xy*2.; vQ=q; vK=iK.y; vec4 off=vec4(2.,2.,2.,1.); gl_Position=off; vC=vec4(0.); if(iK.x>uAmt) return; vec3 w, dir;
     if(iK.y<1.5){
-      bool far=iK.y>.5; vec3 box=far?vec3(44.,16.,44.):vec3(16.,8.,16.); vec3 c=cameraPosition+uFwd*box.x*.36; vec3 p=mod(iR.xyz*box+uOff-c,box)-box*.5; w=c+p;
-      float sp=length(uRel); vec3 ax=uRel/max(sp,.01); float len=clamp(sp*(far?.026:.020),.15,2.1)*(.7+.6*iR.w); vec3 tv=cameraPosition-w; float d=length(tv); tv/=d; vec3 sd=cross(ax,tv); float sl=length(sd); sd/=max(sl,.02);
-      float wd=max(far?.010:.0065,d*uPx*.75); vec3 dd; vec3 L=lightAt(w,dd); float fade=smoothstep(.5,far?9.:2.2,d)*smoothstep(box.x*.52,box.x*.36,d)*mix(.35,1.,smoothstep(.02,.3,sl));
-      vec4 hz=hazeAt(w); vec3 col=(uAmbUp*.5+uSkyHor*.35)+L*1.15; float k=(far?.50:.46)*fade*min(1.,(far?.012:.008)/wd+.45); vC=vec4(mix(col,hz.rgb,hz.a*.5)*k,k*.22); vec3 e=w+ax*len*.5*q.y+sd*wd*q.x; gl_Position=projectionMatrix*viewMatrix*vec4(e,1.);
+      bool far=iK.y>.5; vec3 box=far?vec3(32.,13.,32.):vec3(14.,8.,14.); vec3 c=cameraPosition+uFwd*box.x*.36; vec3 p=mod(iR.xyz*box+uOff-c,box)-box*.5; w=c+p;
+      float sp=length(uRel); vec3 ax=uRel/max(sp,.01); float len=clamp(sp*(far?.020:.0135),.12,1.5)*(.6+.8*iR.w); /* what the drop travels while the shutter is open */ vec3 tv=cameraPosition-w; float d=length(tv); tv/=d; vec3 sd=cross(ax,tv); float sl=length(sd); sd/=max(sl,.02);
+      float real=.0024+.0024*iR.x, wd=max(real,d*uPx*.70); vec3 dd; vec3 L=lightAt(w,dd); float fade=smoothstep(.5,far?9.:2.2,d)*smoothstep(box.x*.52,box.x*.36,d)*mix(.35,1.,smoothstep(.02,.3,sl));
+      vec4 hz=hazeAt(w); vec3 col=(uAmbUp*.55+uSkyHor*.6)+L*1.25; /* a drop is a small lens: against the light it shines, otherwise it is a faint grey thread */ vec3 to=normalize(w-cameraPosition), toward=normalize(dd+vec3(0.,1e-3,0.)); float back=pow(max(dot(to,toward),0.),3.); float k=(far?.80:.74)*fade*clamp(real/wd*1.8+.26,0.,1.); vC=vec4(mix(col*(.55+1.9*back),hz.rgb,hz.a*.5)*k,k*.30); vec3 e=w+ax*len*.5*q.y+sd*wd*q.x; gl_Position=projectionMatrix*viewMatrix*vec4(e,1.);
     } else {
-      float t=uTime*(2.1+iR.w)+iR.z*7., cy=floor(t), ph=fract(t); vec2 a=vec2(h1(iR.x*37.+cy*1.7),h1(iR.y*53.+cy*2.3))*44.; vec2 c=cameraPosition.xz+uFwd.xz*15.; vec2 xz=mod(a-c,44.)-22.+c; float g=lampAt(xz).a; float s=.022+.055*ph*(.5+iR.w); w=vec3(xz.x,g+.01,xz.y);
-      vec3 L=lightAt(w+vec3(0.,.2,0.),dir); float d=distance(cameraPosition,w); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); float hh=(.03+.05*iR.w)*4.*ph*(1.-ph)+.006; s=max(s,d*uPx*1.2); hh=max(hh,d*uPx*.9);
-      float k=(1.-ph)*.85*smoothstep(1.,3.,d)*smoothstep(24.,12.,d); vC=vec4((uAmbUp*.5+uSkyHor*.4+L*1.1)*k,0.); vec3 e=w+rt*q.x*s+vec3(0.,(q.y*.5+.5)*hh*2.,0.); gl_Position=projectionMatrix*viewMatrix*vec4(e,1.);
+      float t=uTime*(2.1+iR.w)+iR.z*7., cy=floor(t), ph=fract(t); vec2 a=vec2(h1(iR.x*37.+cy*1.7),h1(iR.y*53.+cy*2.3))*44.; vec2 c=cameraPosition.xz+uFwd.xz*15.; vec2 xz=mod(a-c,44.)-22.+c; float g=lampAt(xz).a; float s=.016+.040*ph*(.5+iR.w); w=vec3(xz.x,g+.01,xz.y);
+      vec3 L=lightAt(w+vec3(0.,.2,0.),dir); float d=distance(cameraPosition,w); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]); float hh=(.022+.040*iR.w)*4.*ph*(1.-ph)+.004; s=max(s,d*uPx*1.2); hh=max(hh,d*uPx*.9);
+      float k=(1.-ph)*.70*smoothstep(1.,3.,d)*smoothstep(24.,12.,d); vC=vec4((uAmbUp*.5+uSkyHor*.4+L*1.1)*k,0.); vec3 e=w+rt*q.x*s+vec3(0.,(q.y*.5+.5)*hh*2.,0.); gl_Position=projectionMatrix*viewMatrix*vec4(e,1.);
     }
   }`;
 const FRAG = /* glsl */`precision highp float; varying vec2 vQ; varying vec4 vC; flat varying float vK;
-  void main(){ float a; if(vK<1.5){ float x=1.-abs(vQ.x); a=x*smoothstep(1.,.6,abs(vQ.y)); } else { float y=vQ.y*.5+.5, x=vQ.x; a=smoothstep(.55,.0,abs(x)*(1.6-y))*(1.-y)*.9+smoothstep(.20,0.,length(vec2(x-.55,(y-.72)*.8)))+smoothstep(.16,0.,length(vec2(x+.62,(y-.5)*.8)))+smoothstep(.14,0.,length(vec2(x+.12,(y-.88)*.8))); } if(a<.01) discard; gl_FragColor=vC*a; }`;
+  void main(){ float a; if(vK<1.5){ float x=1.-abs(vQ.x); a=x*smoothstep(1.,.6,abs(vQ.y)); } else { float y=vQ.y*.5+.5, x=vQ.x; /* a tiny burst of spray that opens upwards, three beads torn off its edge */ a=smoothstep(1.,.1,abs(x)/(.30+.60*y))*pow(1.-y,1.7)*.95+.7*smoothstep(.13,0.,length(vec2(x-.56,(y-.70)*.8)))+.6*smoothstep(.10,0.,length(vec2(x+.62,(y-.52)*.8)))+.6*smoothstep(.09,0.,length(vec2(x+.12,(y-.84)*.8))); } if(a<.01) discard; gl_FragColor=vC*a; }`;
 
 export class Rain {
   readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private off = new THREE.Vector3(); private rel = new THREE.Vector3(0, -12, 0); private fwd = new THREE.Vector3(); private amt = { value: 0 }; private px = { value: .002 }; private last = new THREE.Vector3(); private cv = new THREE.Vector3(); private first = true;

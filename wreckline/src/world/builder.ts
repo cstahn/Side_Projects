@@ -46,12 +46,12 @@ const give = (a: Buf): void => { const k = a.constructor.name + a.length, l = sh
 class Sink {
   cap = 2048; n = 0;
   pos = take(Float32Array, 6144); nrm = take(Int8Array, 8192); col = take(Uint8Array, 8192); mat = take(Uint8Array, 8192); uv = take(Float32Array, 4096); col2 = take(Uint8Array, 8192);
-  mass: Uint32Array = take(Uint32Array, 4096); nm = 0; det: Uint32Array = take(Uint32Array, 4096); nd = 0;
+  mass: Uint32Array = take(Uint32Array, 4096); nm = 0; det: Uint32Array = take(Uint32Array, 4096); nd = 0; /** First and last vertex of things that count as one shape, see WorldBuilder.whole(). */ one: number[] = []; /** First vertex, last vertex, level: see WorldBuilder.until(). */ near: number[] = [];
   constructor(readonly variant: VariantId, readonly cx: number, readonly cz: number) {}
   append(o: Sink): void {
     while (this.n + o.n > this.cap) this.grow(); const b = this.n; this.pos.set(o.pos.subarray(0, o.n * 3), b * 3); this.nrm.set(o.nrm.subarray(0, o.n * 4), b * 4); this.col.set(o.col.subarray(0, o.n * 4), b * 4); this.mat.set(o.mat.subarray(0, o.n * 4), b * 4); this.uv.set(o.uv.subarray(0, o.n * 2), b * 2); this.col2.set(o.col2.subarray(0, o.n * 4), b * 4); this.n += o.n;
     const add = (dst: Uint32Array, n: number, src: Uint32Array, m: number): Uint32Array => { if (n + m > dst.length) { const q = new Uint32Array((n + m) * 2); q.set(dst.subarray(0, n)); dst = q; } for (let i = 0; i < m; i++) dst[n + i] = src[i] + b; return dst; };
-    this.mass = add(this.mass, this.nm, o.mass, o.nm); this.nm += o.nm; this.det = add(this.det, this.nd, o.det, o.nd); this.nd += o.nd;
+    this.mass = add(this.mass, this.nm, o.mass, o.nm); this.nm += o.nm; this.det = add(this.det, this.nd, o.det, o.nd); this.nd += o.nd; for (const i of o.one) this.one.push(i + b); for (let i = 0; i < o.near.length; i += 3) this.near.push(o.near[i] + b, o.near[i + 1] + b, o.near[i + 2]);
   }
   /**
    * Order for drawing: shapes that matter from far away first, small ones later, `detail` last, so one draw range is one level of detail.
@@ -62,10 +62,12 @@ class Sink {
     const n = this.n, up = new Uint32Array(n), P = this.pos, M = this.mat, { mass, det, nm, nd } = this; for (let i = 0; i < n; i++) up[i] = i;
     const root = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, join = (a: number, b: number): void => { a = root(a); b = root(b); if (a < b) up[b] = a; else if (b < a) up[a] = b; };
     for (const [I, c] of [[mass, nm], [det, nd]] as const) for (let k = 0; k < c; k += 3) { join(I[k], I[k + 1]); join(I[k], I[k + 2]); }
+    for (let k = 0; k < this.one.length; k += 2) for (let i = this.one[k] + 1; i <= this.one[k + 1]; i++) join(this.one[k], i);
     const size = new Float32Array(n), lo = new Float32Array(n * 3).fill(1e9), hi = new Float32Array(n * 3).fill(-1e9), last = new Uint8Array(n); for (let i = 0; i < n; i++) { const r = root(i) * 3; for (let e = 0; e < 3; e++) { const x = P[i * 3 + e]; if (x < lo[r + e]) lo[r + e] = x; if (x > hi[r + e]) hi[r + e] = x; } } for (let k = 0; k < nd; k += 3) last[root(det[k])] = 1;
     for (let k = 0; k < nm; k += 3) { const a = mass[k] * 3, b = mass[k + 1] * 3, c = mass[k + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; size[root(mass[k])] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) / 2; }
     // level 0 = seen from anywhere ... 3 = only up close, 4 = detail
-    const level = new Uint8Array(n), count = [0, 0, 0, 0, 0]; for (let i = 0; i < n; i++) { const r = root(i); if (r === i) { const g = M[i * 4] === Kind.GLOW, a = size[i] * (M[i * 4] === Kind.WINDOW ? 2 : 1), l = Math.hypot(hi[i * 3] - lo[i * 3], hi[i * 3 + 1] - lo[i * 3 + 1], hi[i * 3 + 2] - lo[i * 3 + 2]); level[i] = last[i] ? 4 : worth(a, l, SIZE_AT[2], g) ? 0 : worth(a, l, SIZE_AT[1], g) ? 1 : worth(a, l, SIZE_AT[0], g) ? 2 : 3; } else level[i] = level[r]; count[level[i]]++; }
+    const least = new Uint8Array(n); for (let k = 0; k < this.near.length; k += 3) for (let i = this.near[k]; i <= this.near[k + 1]; i++) { const r = root(i); if (least[r] < this.near[k + 2]) least[r] = this.near[k + 2]; }
+    const level = new Uint8Array(n), count = [0, 0, 0, 0, 0]; for (let i = 0; i < n; i++) { const r = root(i); if (r === i) { const g = M[i * 4] === Kind.GLOW, a = size[i] * (M[i * 4] === Kind.WINDOW ? 2 : 1), l = Math.hypot(hi[i * 3] - lo[i * 3], hi[i * 3 + 1] - lo[i * 3 + 1], hi[i * 3 + 2] - lo[i * 3 + 2]); level[i] = last[i] ? 4 : worth(a, l, SIZE_AT[2], g) ? 0 : worth(a, l, SIZE_AT[1], g) ? 1 : worth(a, l, SIZE_AT[0], g) ? 2 : 3; if (level[i] < least[i]) level[i] = least[i]; } else level[i] = level[r]; count[level[i]]++; }
     const at = [0, 0, 0, 0, 0], to = new Uint32Array(n), from = new Uint32Array(n); for (let l = 1; l < 5; l++) at[l] = at[l - 1] + count[l - 1]; for (let i = 0; i < n; i++) { const j = at[level[i]]++; to[i] = j; from[j] = i; }
     let w = 0, big = 0; const lods: [number, number, number] = [0, 0, 0]; for (let l = 0; l < 5; l++) { for (const [I, c] of [[mass, nm], [det, nd]] as const) for (let k = 0; k < c; k += 3) if (level[I[k]] === l) { idx[w++] = to[I[k]]; idx[w++] = to[I[k + 1]]; idx[w++] = to[I[k + 2]]; } if (l < 3) lods[2 - l] = w; else if (l === 3) big = w; }
     return { from, lods, big };
@@ -149,7 +151,7 @@ export function roundCorners(p: readonly P2[], r: number | number[], seg = 5): P
 const DEPTH = 12;
 
 export interface BoxOpts { bevel?: number; top?: Mat; bottom?: boolean; aoBase?: number; solid?: SurfaceKind; rx?: number; rz?: number; skipTop?: boolean; skipBack?: boolean }
-export interface ExtrudeOpts { top?: Mat | null; aoBase?: number; aoTop?: number; smooth?: number; uOff?: number; solid?: SurfaceKind; vZero?: number; skip?: (i: number) => boolean; aoRise?: number; /** Window bay width in metres: every long wall gets a whole number of bays. */ bay?: number }
+export interface ExtrudeOpts { top?: Mat | null; aoBase?: number; aoTop?: number; smooth?: number; uOff?: number; solid?: SurfaceKind; vZero?: number; skip?: (i: number) => boolean; aoRise?: number; /** Window bay width in metres: every long wall gets a whole number of bays. */ bay?: number; /** Surface of the silhouette that stands for this wall beyond a few hundred metres (brick with window quads on it: a window skin). */ far?: Mat }
 
 export interface FinishedChunk { variant: VariantId; geometry: THREE.BufferGeometry; massCount: number; fullCount: number; /** Number of indices that still matter from SIZE_AT[0], [1], [2] metres away. */ lods: [number, number, number]; center: THREE.Vector3; far: boolean; /** Silhouette of this 480 m tile, shown instead of its chunks when far away. */ tile: [number, number] | null }
 /** Chunks of a baked map, unpacked one by one in any order. `whole` = silhouettes and skylines: needed from everywhere. */
@@ -208,6 +210,10 @@ export class WorldBuilder {
   }
   private col(o: Float64Array, c: number, p: Float64Array, a: number, b: number, d: number): void { o[c] = p[0] * a + p[3] * b + p[6] * d; o[c + 1] = p[1] * a + p[4] * b + p[7] * d; o[c + 2] = p[2] * a + p[5] * b + p[8] * d; }
   det(f: () => void): void { const d = this.detail; this.detail = true; f(); this.detail = d; }
+  /** Everything `f` adds to the 'world' variant is left out from about `metres` on (60, 120 or 220), however large it is: fins, piers, undersides. */
+  until(metres: 60 | 120 | 220, f: () => void): void { const s = this.sink('world'), a = s.n; f(); if (this.sink('world') === s && s.n > a) s.near.push(a, s.n - 1, metres === 60 ? 3 : metres === 120 ? 2 : 1); }
+  /** Everything `f` adds to the 'world' variant counts as one shape when the builder decides what is worth drawing from far away: the windows of one storey stay or go together. */
+  whole(f: () => void): void { const s = this.sink('world'), a = s.n; f(); if (this.sink('world') === s && s.n > a + 1) s.one.push(a, s.n - 1); }
   /** Local point to world. */
   world(x: number, y: number, z: number): V3 {
     const m = this.M;
@@ -309,7 +315,7 @@ export class WorldBuilder {
     }
     if (o.top !== null) this.flat(p, y1, o.top ?? m);
     if (o.solid) this.solidPoly(p, y0, y1, o.solid);
-    if (!this.locked && !this.detail && m.variant === 'world' && (m.kind === Kind.WINDOW ? y1 - y0 > 5 : m.kind === Kind.GLOW ? y0 > 14 : y1 - y0 > 14)) this.silhouette(p, y0, y1, m, vz);
+    if (!this.locked && !this.detail && m.variant === 'world' && ((o.far ?? m).kind === Kind.WINDOW ? y1 - y0 > 5 : m.kind === Kind.GLOW ? y0 > 14 : y1 - y0 > 14)) this.silhouette(p, y0, y1, o.far ?? m, vz);
   }
   /** Walls only, once more, for the view from far away. */
   private silhouette(p: readonly P2[], y0: number, y1: number, m: Mat, vz: number): void {

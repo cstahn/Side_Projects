@@ -29,8 +29,8 @@ export function land(t: Terrain): void {
   for (const id of MINE) t.road(id, { raised: false }); t.road('gh_buffer', { raised: false, flat: 2.5, blend: 9 });
   for (const b of own().blocks) if (!isYard(b) && !inCore(b)) t.floor(inset(b.pts, 3.5), isHilly(b) ? undefined : 0);
   // the yard is gravel, the back lots are old asphalt, the rest of the strip under the ring is left to the weeds
-  const g = own().g; t.surf((x, z) => { const n = g.nearestLane({ x, y: 0, z }, 62, undefined, true); return !!n && !inPoly(core, x, z); }, 'asphalt', { rect: { minX: -420, maxX: 470, minZ: -352, maxZ: 420 }, col: 0x34333f, col2: 0x1c1b26 });
-  const yard = own().blocks.find(isYard)!; t.surf(yard.pts, 'dirt', { col: 0x5f5766, col2: 0x3c3644 });
+  const g = own().g; t.surf((x, z) => { const n = g.nearestLane({ x, y: 0, z }, 62, undefined, true); return !!n && !inPoly(core, x, z); }, 'asphalt', { rect: { minX: -420, maxX: 470, minZ: -352, maxZ: 420 }, col: 0x3a3a3a, col2: 0x202021 });
+  const yard = own().blocks.find(isYard)!; t.surf(yard.pts, 'dirt', { col: 0x67645e, col2: 0x403e3a });
 }
 
 /** Lowered kerbs: x, z, radius. */

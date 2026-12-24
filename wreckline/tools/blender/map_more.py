@@ -7,7 +7,7 @@ import props as PR
 from props import *
 def glow(c, k=.7): return S(c, GLOW, .5, k, smooth=180)
 def low(): return PR.LOW
-RAILW = paint('#d6d2e0', .25); BULB = glow('#ffd27a', .7); PINKN = glow('#ff5fa8', .82); MAST = paint('#4a4c60', .45); BOARD = S('#2c1a3c', MATTE, .4)
+RAILW = tiled('#c9c6bc', 'plaster', 1.5, '#8f887a', .25); BULB = glow('#ffd8a0', .6); PINKN = glow('#ff7a8c', .7); MAST = tiled('#5f6466', 'plaster', 1.5, '#4c4640', .42); BOARD = S('#23282b', MATTE, .4)
 
 def pier_rail():
     """4.5 m of the white railing with two bulbs on top: same heights as the fixed one along the sides (candy-pier.ts)."""
@@ -52,7 +52,7 @@ def stringpole():
 
 def tarpcar():
     """Somebody's pride and joy under a cover, not driven since the warranty ran out. The cover takes the tint."""
-    p = Prop('tarpcar', .06); C = S('#ffffff', PAINT, .16, smooth=30); L = 2.05; W = .92
+    p = Prop('tarpcar', .06); C = S('#ffffff', PAINT, .12, smooth=62); L = 2.05; W = .92
     # cross sections along z: (z, half width at the hem, half width on top, height)
     R = [(-L, .78, .55, .62), (-L+.12, .88, .66, .82), (-.95, W, .74, .98), (-.42, W, .62, 1.46), (.75, W, .62, 1.48), (1.45, W, .7, 1.12), (L-.1, .88, .66, .98), (L, .8, .56, .7)]
     if low(): R = [R[1], R[2], R[3], R[4], R[6]]
@@ -63,19 +63,19 @@ def tarpcar():
             for i in range(5): m.poly([a[i], a[i+1], b[i+1], b[i]], C)
     tarp(p.w, R); e = R[0]; f = R[-1]
     for q, s in ((e, 1), (f, -1)): P = [(-q[1], .2, q[0]), (-q[1], .55, q[0]), (-q[2], q[3], q[0]), (q[2], q[3], q[0]), (q[1], .55, q[0]), (q[1], .2, q[0])]; p.w.poly(P[::s], C)
-    ROPE = S('#e8dcc0', MATTE, .2)
+    ROPE = S('#b8ab90', MATTE, .1)
     for x, z in ((-.78, -1.3), (.78, -1.3), (-.78, 1.3), (.78, 1.3)): p.w.cyl(.31, .2, TYRE, x=x, y=.31, z=z, axis='x', seg=8 if low() else 10)
     if low(): return p
     for z in (-1.0, .2, 1.3): h = 1.0 if z < -.5 else 1.49 if z < 1 else 1.2; p.w.tube([(-.94, .5, z), (-.7 if h > 1.3 else -.76, h+.0, z), (.7 if h > 1.3 else .76, h+.0, z), (.94, .5, z)], .022, ROPE, seg=3, caps=False)
     a = p.k(whole=False, warp=.12); a.box(1.7, .05, 1.9, C, y=1.3, z=.2); a.box(1.6, .05, 1.2, C, y=.9, z=-1.4, rx=.15)                   # the cover, flying
-    b = p.k(whole=False); b.box(1.55, .5, 3.9, S('#a83a4a', MATTE, .7), y=.3, taper=(.92, .96)); b.box(1.3, .42, 1.7, GLASS_, y=.8, z=.2, taper=(.8, .7))      # what was under it
-    c = p.k(whole=False); c.box(1.5, .06, 1.0, S('#a83a4a', MATTE, .7), y=.82, z=-1.3); c.box(1.5, .16, .12, CHROME, y=.4, z=-2.0)
+    b = p.k(whole=False); b.box(1.55, .5, 3.9, S('#7a2a2c', PAINT, .7), y=.3, taper=(.92, .96)); b.box(1.3, .42, 1.7, GLASS_, y=.8, z=.2, taper=(.8, .7))      # what was under it
+    c = p.k(whole=False); c.box(1.5, .06, 1.0, S('#7a2a2c', PAINT, .7), y=.82, z=-1.3); c.box(1.5, .16, .12, CHROME, y=.4, z=-2.0)
     for x, z in ((-.78, 1.3), (.78, -1.3)): k = p.k(whole=False); k.cyl(.31, .2, TYRE, x=x, y=.31, z=z, axis='x', seg=8); k.cyl(.16, .21, STEEL, x=x, y=.31, z=z, axis='x', seg=6)
     return p
 
 def brickwall():
     """2.6 m of a wall that was put up in one night: bricks, a crack from top to bottom, and an arrow in chalk for those who look twice."""
-    p = Prop('brickwall', .04); B = S('#9a5644', MATTE, .05, col2='#5c3a38', layer=LI('brick')); K = S('#241a20', MATTE, .05); CH = S('#e8e2d2', MATTE, .1); W, H, D = 2.6, 3.4, .34
+    p = Prop('brickwall', .04); B = tiled('#8c5442', 'brick', 2.0, '#857b6e', .05); K = S('#241f1c', MATTE, .05); CH = S('#d6d0c2', MATTE, .1); W, H, D = 2.6, 3.4, .34
     for r in range(3):
         y, h = r*H/3, H/3; cut = (.55, -.35, .3)[r]
         for x0, x1 in ((-W/2, cut), (cut, W/2)): m = p.k(warp=.03); m.box(x1-x0, h, D, B, x=(x0+x1)/2, y=y)

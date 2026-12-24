@@ -10,23 +10,24 @@ import { U } from '../render/midnight';
 export const D = { SKID: 0, RING: 1, SCORCH: 2, RIPPLE: 3, DUSTRING: 4 } as const;
 const VERT = /* glsl */`
   attribute vec4 iA; /* end 0, birth */ attribute vec4 iB; /* end 1, life */ attribute vec4 iS; /* half widths x z at both ends, or corner heights */ attribute vec4 iC; /* colour, kind */ attribute vec2 iK; /* strength, seed */ /* a ring is widest when nobody sees it any more: the end of its life is left out */
-  varying vec2 vQ; varying vec3 vC; varying float vT; varying vec4 vHz; varying vec3 vL; flat varying int vK; flat varying float vS; varying float vA;
+  varying vec2 vQ, vW; varying vec3 vC; varying float vT; varying vec4 vHz; varying vec3 vL; flat varying int vK; flat varying float vS; varying float vA;
   ${GLSL_BASE}
   void main(){
     vec2 q=position.xy*2.; vQ=q; vK=int(iC.w+.5); vC=iC.rgb; vS=iK.y; float age=(uTime-iA.w)/max(iB.w,.001); vT=age; vec3 w; vA=iK.x;
     if(vK==${D.SKID}){ float e=q.y*.5+.5; w=mix(iA.xyz,iB.xyz,e); w.xz+=mix(iS.xy,iS.zw,e)*q.x; w.y+=.018; }
     else { float r=iB.x; if(vK==${D.RING}||vK==${D.DUSTRING}) r*=1.-pow(1.-clamp(age,0.,1.),2.4); else if(vK==${D.RIPPLE}) r*=.25+.75*sqrt(clamp(age,0.,1.)); w=iA.xyz+vec3(q.x*r,0.,q.y*r); float u=r/max(iB.x,.01); vec4 h=iS; w.y=iA.y+mix(mix(h.x,h.y,q.x*.5+.5),mix(h.z,h.w,q.x*.5+.5),q.y*.5+.5)*u+.03; }
-    vHz=hazeAt(w); vec3 d; vL=lightAt(w+vec3(0.,.3,0.),d)+uAmbUp; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(age>=(vK==${D.RING}?.84:vK==${D.DUSTRING}?.68:1.)||age<0.||iK.x<=0.) gl_Position=vec4(2.,2.,2.,1.);
+    vHz=hazeAt(w); vW=w.xz; vec3 d; vL=lightAt(w+vec3(0.,.3,0.),d)+uAmbUp; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(age>=(vK==${D.RING}?.84:vK==${D.DUSTRING}?.68:1.)||age<0.||iK.x<=0.) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const FRAG = /* glsl */`
-  precision highp float; uniform sampler2D tPuff; varying vec2 vQ; varying vec3 vC; varying float vT; varying vec4 vHz; varying vec3 vL; flat varying int vK; flat varying float vS; varying float vA;
+  precision highp float; uniform sampler2D tPuff; varying vec2 vQ, vW; varying vec3 vC; varying float vT; varying vec4 vHz; varying vec3 vL; flat varying int vK; flat varying float vS; varying float vA;
   void main(){
     float r=length(vQ), a=0.; vec3 c=vec3(0.); float left=1.-vT;
-    if(vK==${D.SKID}){ float n=texture2D(tPuff,vec2(vQ.x*.12+vS,vQ.y*.07+vS*3.)).b; float x=abs(vQ.x); float tread=.72+.28*smoothstep(.25,.5,abs(fract(x*2.5)-.5)); a=smoothstep(1.,.72,x)*(.45+.75*n)*tread*vA*min(1.,left*2.2)*(1.-vHz.a); a=min(a,.86); c=vec3(.004,.004,.007)*a; }
-    else if(vK==${D.RING}){ if(r>1.) discard; float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.32+vS,.2+vT*.15)).b; float e=smoothstep(.80,.972,r)*smoothstep(1.,.975,r); c=vC*(e*e*e*(.35+1.7*n)+.10*smoothstep(.55,.95,r)*smoothstep(1.,.95,r)*n)*left*left*vA*(1.-vHz.a); }
-    else if(vK==${D.DUSTRING}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.23+vS).b; a=smoothstep(.45,.88,r)*smoothstep(1.,.80,r)*smoothstep(.25,.85,n)*left*left*vA*.5; c=vC*min(vL,vec3(2.2))*a*.5; }
-    else if(vK==${D.SCORCH}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.21+vS).b, m=texture2D(tPuff,vQ*.47-vS).b; float e=smoothstep(1.,.25,r+(n-.5)*.9); a=e*.88*vA*min(1.,left*3.)*(1.-vHz.a); c=vec3(.006,.005,.008)*a; float hot=max(0.,1.-vT*17.); c+=vec3(1.5,.27,.03)*pow(m,7.)*e*e*e*2.6*hot*vA; /* embers in the middle, not a lake of lava */ }
-    else { if(r>1.) discard; float e=smoothstep(.55,.9,r)*smoothstep(1.,.9,r)+.5*smoothstep(.2,.45,r)*smoothstep(.6,.45,r); c=(vL*.35+vec3(.02,.025,.05))*e*left*vA; }
+    if(vK==${D.SKID}){ /* rubber rubbed into the stones: soft at its sides, a little denser under the shoulders of the tyre, with the lines of the tread and bare spots. The spots belong to the road, so the pieces of a mark join without a seam */
+      float x=abs(vQ.x), rib=texture2D(tPuff,vec2(vQ.x*.13+.31,.62)).b, spot=texture2D(tPuff,vW*.31).b, grit=texture2D(tPuff,vW*1.9).b; a=smoothstep(1.,.62,x)*(.74+.34*smoothstep(.15,.7,x))*(.62+.55*rib)*smoothstep(-.25,.75,spot*.55+grit*.45+vA*.35)*vA*min(1.,left*2.2); a=min(a*.80,.74)*(1.-vHz.a); c=vec3(.0065,.0062,.006)*a; }
+    else if(vK==${D.RING}){ if(r>1.) discard; float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.32+vS,.2+vT*.15)).b; float e=smoothstep(.55,.93,r)*smoothstep(1.,.93,r); c=vC*(e*e*(.30+.9*n)*.75)*left*left*vA*(1.-vHz.a); /* a soft sweep of light, no drawn line */ }
+    else if(vK==${D.DUSTRING}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.23+vS).b; float n2=texture2D(tPuff,vQ*.61-vS*3.).b; a=smoothstep(.30,.86,r)*smoothstep(1.,.78,r)*smoothstep(.20,.95,n*.65+n2*.45)*left*left*vA*.62; c=vC*min(vL,vec3(2.2))*a*.62; }
+    else if(vK==${D.SCORCH}){ if(r>1.) discard; float n=texture2D(tPuff,vQ*.21+vS).b, m=texture2D(tPuff,vQ*.47-vS).b; float ang=atan(vQ.y,vQ.x), ray=texture2D(tPuff,vec2(ang*.318+vS,r*.13)).b; /* soot thrown outwards */ float e=smoothstep(1.,.22,r+(n-.5)*.8+(ray-.5)*.45*r); a=e*(.62+.3*m)*vA*min(1.,left*3.)*(1.-vHz.a); c=vec3(.0075,.0068,.0062)*a; float hot=max(0.,1.-vT*17.); c+=vec3(1.7,.36,.04)*pow(m,7.)*e*e*e*2.2*hot*vA; /* embers in the middle, not a lake of lava */ }
+    else { if(r>1.) discard; float w=.5+.5*cos((r-vT*.35)*30.), e=pow(w,5.)*smoothstep(1.,.82,r)*smoothstep(.0,.35,r); c=(vL*.26+vec3(.012,.013,.016))*e*left*left*vA; /* three fine waves that run out */ }
     if(a<.002&&max(c.r,max(c.g,c.b))<.002) discard; gl_FragColor=vec4(c,a);
   }`;
 

@@ -25,6 +25,7 @@ const LO_DIST = 38, /** The picture is this many metres high where the car stand
 const M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color(), SPH = new THREE.Sphere(), FR = new THREE.Frustum(), PV = new THREE.Matrix4();
 const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 
+/** What is not sprayed in metallic paint. */ const COAT: Record<string, keyof typeof FINISH> = { ballast: 'satin', lastsupper: 'solid', dunerat: 'solid', towtruck: 'solid', premium: 'solid', taxi: 'solid', van: 'solid', boxtruck: 'solid', bus: 'solid', mixer: 'solid', tanker: 'solid' };
 /** Which list of triangles does where the picture is so many metres high. */
 const stepAt = (high: number): number => (high < MID_VIEW ? 0 : high < FAR_VIEW ? 1 : 2);
 
@@ -57,7 +58,7 @@ class Pods {
     const g = new THREE.BufferGeometry(), s = m.geometry, L = lists(m), q = L.step[step]; for (const k of ['position', 'normal', 'aCol', 'aMat']) g.setAttribute(k, s.attributes[k]); g.setIndex(L.index); g.setDrawRange(q[0], q[1] + q[2]);
     this.pa = new THREE.InstancedBufferAttribute(new Float32Array(POD_MAX * 3), 3); this.pb = new THREE.InstancedBufferAttribute(new Float32Array(POD_MAX * 3), 3); this.st = new THREE.InstancedBufferAttribute(new Float32Array(POD_MAX * 4), 4);
     for (const a of [this.pa, this.pb, this.st]) a.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iPaintA', this.pa); g.setAttribute('iPaintB', this.pb); g.setAttribute('iState', this.st);
-    const mat = midnight('pod'); fitCar(mat, s, m.meta.piv);
+    const mat = midnight('pod'); fitCar(mat, s, m.meta.piv); (mat.uniforms.uFinish.value as THREE.Vector4).fromArray(FINISH[COAT[m.name.replace('_lo', '')] ?? 'metallic']);
     this.im = new THREE.InstancedMesh(g, mat, POD_MAX); this.im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.im.frustumCulled = false; this.im.count = 0;
   }
 }
@@ -152,7 +153,8 @@ export class VehicleView implements GameSystem {
       // shadow and wet-road mirror are blurred: everybody gets the simple body in the shadow, everybody but the player in the mirror, and all of them share one call per model
       const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d * crowd > LO_DIST * 1.2 /* near 300k triangles a quarter sooner, like everything else */, mir = (other && d > MIRROR_LO) || (!!simple && !b.model.mid && b.model.tris > 15000); /* no coarse lists yet for a fine body: the simple one stands in */ b.mesh.visible = !lo; b.step = stepAt(d3 * wide); b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true; b.clear = !lo && !!b.panes && d3 < GLASS_DIST && this.g.gfx.quality !== 'low'; if (b.panes) { b.panes.visible = b.clear; b.panes.matrix.copy(M); b.panes.matrixWorldNeedsUpdate = true; } b.mat.uniforms.uOwn.value = v.kind === 'player' ? 0 : .5; // the car you drive stays sharp when the picture blurs with speed
       b.mesh.layers.mask = 1 | (simple ? 0 : SHADOW) | (mir ? 0 : MIRROR); if (simple) { SPH.center.copy(P); SPH.radius = 9; const seen = d < 30 || FR.intersectsSphere(SPH), dead = v.wrecked || v.parts[PART.lights] === PartState.Gone, black = Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6); if (d < 70) this.put(this.pod(simple, SHADOW), v); if (seen && (lo || mir)) this.put(this.pod(simple, lo ? 0 : MIRROR), v, black, dead); }
-      const u = b.mat.uniforms; lacquer(u.uPaintA.value.set(v.paint)); lacquer(u.uPaintB.value.set(v.paint2)); u.uFinish.value.fromArray(FINISH[(v as { finish?: keyof typeof FINISH }).finish ?? 'metallic'] ?? FINISH.metallic); // the garage may put 'satin' or 'chrome' on a car const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);
+      const u = b.mat.uniforms; lacquer(u.uPaintA.value.set(v.paint)); lacquer(u.uPaintB.value.set(v.paint2)); u.uFinish.value.fromArray(FINISH[(v as { finish?: keyof typeof FINISH }).finish ?? COAT[v.def.id] ?? 'metallic']);
+      const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);
       b.hot = Math.max(0, b.hot - dt * .11); u.uChar.value.set(v.wrecked ? clamp((v.wreckTime - .4) / 4.5, 0, .92) : v.health < .2 ? .25 : 0, b.burnt * (v.kind === 'player' ? (v.wrecked ? .45 : .3) : 1), b.hot); /* while you drive it, it stays your car: sooty, not a cinder */ // the fire sits under the bonnet and eats its way back
     }
     for (const [v, b] of this.byV) if (b.used !== this.stamp) this.release(v, b);
@@ -177,6 +179,7 @@ export class VehicleView implements GameSystem {
     this.setPart(b, PART.hood, piv.hood, lidOpen(v, PART.hood), 0, 0); this.setPart(b, PART.trunk, piv.trunk, -lidOpen(v, PART.trunk), 0, 0); this.setPart(b, PART.doorL, piv.doorL, 0, -h[5], 0); this.setPart(b, PART.doorR, piv.doorR, 0, h[6], 0);
     this.setPart(b, PART.bumperF, piv.bumperF, 0, h[1] * .3, -h[1]); this.setPart(b, PART.bumperR, piv.bumperR, 0, -h[2] * .3, -h[2]); this.setPart(b, PART.mirrorL, piv.mirrorL, 0, 0, h[7]); this.setPart(b, PART.mirrorR, piv.mirrorR, 0, 0, -h[8]); this.setPart(b, PART.spoiler, piv.spoiler, 0, 0, h[9]); this.setPart(b, PART.extra, piv.extra, 0, 0, h[19]);
     for (let i = 1; i < PARTS; i++) if (i !== PART.lights && st[i] === PartState.Gone) { const o = i * 16; for (let k = 0; k < 12; k++) a[o + k] = 0; } else if (i >= 14 && i <= 18 || (i === 0)) { const o = i * 16; a[o] = a[o + 5] = a[o + 10] = 1; }
+    let day = 0; for (const i of [PART.doorL, PART.doorR]) day = Math.max(day, st[i] === PartState.Gone ? 1 : clamp(Math.abs(h[i]) * 1.2, 0, .8)); for (let i = 14; i <= 17; i++) if (st[i] === PartState.Gone) day = Math.min(1, day + .3); b.mat.uniforms.uCab2.value.y = day; // light falls in where something is missing
     let glass = 0; for (let i = 14; i <= 17; i++) if (st[i] === PartState.Loose) glass |= 1 << i; if (glass && (b.gone & glass) !== glass) { b.gone |= glass; const mat = b.partOf, n = b.dmg.length; for (let i = 0; i < n; i++) if ((glass >> mat[i * 4 + 3]) & 1) b.dmg[i] = Math.max(b.dmg[i], 150); const da = b.mesh.geometry.attributes.aDmg as THREE.BufferAttribute; da.clearUpdateRanges(); da.needsUpdate = true; }
   }
 

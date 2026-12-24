@@ -49,7 +49,7 @@ export const U = {
   uCam: { value: new THREE.Vector3() }, /** The player's car, and 1 when whatever stands between it and the camera should turn see-through. */ uSee: { value: new THREE.Vector4(0, 0, 0, 0) },
   /** Crash Mode (modes/crash/camera.ts), all 0 elsewhere. A roof dissolves where one looks through it at the ground round the wreck: middle x and z of that place, y = height from which on things dissolve, w = its radius. */ uLid: { value: new THREE.Vector4(0, 0, 0, 0) }, /** x = height of the ground there, y = metres in front of the lens in which things dissolve. */ uLens: { value: new THREE.Vector2(0, 0) },
   /** Settings > Night brightness: own headlights, reflectors and the fill light on road and land. 1 = as designed. */ uNightK: { value: 1 },
-  /** How much fine work: 0 = low (flat windows), 1 = as designed, 2 = ultra. */ uFine: { value: 1 }, /** Metres from the camera up to which surfaces have bumps. */ uBump: { value: 75 },
+  /** How much fine work: 0 = low (flat windows), 1 = as designed, 2 = ultra. */ uFine: { value: 1 }, /** Metres from the camera up to which surfaces have bumps. */ uBump: { value: 75 }, /** How far away the last blade of grass stands (world/turf.ts). */ uTurf: { value: 56 },
 } satisfies Record<string, THREE.IUniform>;
 
 const COMMON = /* glsl */`
@@ -76,7 +76,7 @@ const VERT = /* glsl */`
     #define LAND
     varying vec3 vColB, vCol2B; varying vec2 vBlend; flat varying float vLayerB; vec3 unpack(float c){ return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,256.))/255.; }
   #endif
-  varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf;
+  varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; uniform float uTurf;
   ${COMMON}
   #ifndef DOUBLE_SIDED
     uniform mat4 uShMA, uShMB; varying vec3 vShA, vShB; /* place in the two shadow maps, a little off the surface. The light has no perspective, so this may be done per corner */
@@ -142,6 +142,9 @@ const VERT = /* glsl */`
       float k=vKind==${Kind.FLAG}?vSurf.y:vSurf.y; float t=uTime*(1.4+uWind*3.)+w.x*.35+w.z*.27;
       w.xyz+=vec3(sin(t),.25*sin(t*1.7),cos(t*.8))*k*(.10+uWind*.55);
     }
+    #if defined(TERRAIN)&&!defined(IFX)
+      if(vKind==${Kind.CUTOUT}){ /* turf.ts: far plants sink into the ground, each at its own distance. The bare ground under them has their colour */ float far=uTurf*(.42+.58*aCol2.r/255.); w.y-=aCol2.g*.0121*smoothstep(far*.74,far,distance(w.xz,cameraPosition.xz)); }
+    #endif
     #ifdef DETAIL
       vUv=uv; vSeed=floor(aMat.w+.5)*7.31+floor(aCol2.r*.38+.5); vLayer=aCol2.a; vCol2=toLin(aCol2.rgb/255.);
       #ifdef ROAD
@@ -177,17 +180,20 @@ const FRAG = /* glsl */`
   #if defined(TERRAIN)&&defined(IFX)
     #define LAND
     varying vec3 vColB, vCol2B; varying vec2 vBlend; flat varying float vLayerB;
-    /* one picture of the ground. Rock hangs on the side that looks at you, with its layers level; everything else lies flat */
-    vec4 groundOf(sampler2DArray T, float l, vec3 n, vec3 gx, vec3 gy){
-      if(abs(l-13.)<.5){ vec2 a=abs(n.xz); float k=smoothstep(.36,.64,a.x/(a.x+a.y+.001)); vec4 o=vec4(0.);
-        if(k<1.) o+=(1.-k)*textureGrad(T,vec3(vec2(vW.x,vW.y+vW.z*.12)/9.,13.),vec2(gx.x,gx.y+gx.z*.12)/9.,vec2(gy.x,gy.y+gy.z*.12)/9.);
-        if(k>0.) o+=k*textureGrad(T,vec3(vec2(vW.z,vW.y+vW.x*.12)/9.,13.),vec2(gx.z,gx.y+gx.x*.12)/9.,vec2(gy.z,gy.y+gy.x*.12)/9.); return o; }
-      float s=l<2.?8.:l<4.?5.:abs(l-37.)<.5?3.:7.; return textureGrad(T,vec3(vW.xz/s,l),gx.xz/s,gy.xz/s); }
-    vec4 ground(float l, vec3 n, vec3 gx, vec3 gy){ return l<.5?vec4(.5,0.,0.,0.):groundOf(uTex,l,n,gx,gy); }
-    vec3 photo(float l, vec3 n, vec3 gx, vec3 gy){ return l<.5||uMaps.x<.5?vec3(1.):groundOf(uAlb,l,n,gx,gy).rgb*2.; }
-    /* bumps of the ground: the picture's sideways lean, laid on the land. xy = lean along its u and v, z = roughness, w = shade */
+    /* one picture of the ground, z times as big as life. Rock hangs on the side that looks at you, its beds level but for a gentle fold; everything else lies flat */
+    vec4 groundOf(sampler2DArray T, float l, float z, vec3 n, vec3 gx, vec3 gy){
+      if(abs(l-13.)<.5){ vec2 a=abs(n.xz); float k=smoothstep(.43,.57,a.x/(a.x+a.y+.001)), r=1./(9.*z), y=vW.y+2.1*sin(vW.x*.031+1.4*sin(vW.z*.023)); vec4 o=vec4(0.);
+        if(k<1.) o+=(1.-k)*textureGrad(T,vec3(vec2(vW.x,y+vW.z*.12)*r,13.),vec2(gx.x,gx.y+gx.z*.12)*r,vec2(gy.x,gy.y+gy.z*.12)*r);
+        if(k>0.) o+=k*textureGrad(T,vec3(vec2(vW.z,y+vW.x*.12)*r,13.),vec2(gx.z,gx.y+gx.x*.12)*r,vec2(gy.z,gy.y+gy.x*.12)*r);
+        float top=smoothstep(.66,.77,n.y); if(top>0.) o=mix(o,textureGrad(T,vec3(vec2(vW.x+vW.z*.3,vW.z-vW.x*.3)*r,13.),(gx.xz+vec2(gx.z,-gx.x)*.3)*r,(gy.xz+vec2(gy.z,-gy.x)*.3)*r),top); return o; }
+      float s=z*(l<2.?8.:l<4.?5.:abs(l-37.)<.5?3.:7.); return textureGrad(T,vec3(vW.xz/s,l),gx.xz/s,gy.xz/s); }
+    /* bumps of the ground: the picture's sideways lean, laid on the land */
     vec3 lean(float l, vec3 n, vec4 t){ vec2 q=t.xy*2.-1.; if(abs(l-13.)<.5){ vec2 a=abs(n.xz); float k=smoothstep(.36,.64,a.x/(a.x+a.y+.001)); return n+vec3(q.x*(1.-k),q.y,q.x*k); } return n+vec3(q.x,0.,q.y); }
-    vec3 tinted(vec4 t, vec3 c, vec3 c2, float l){ return mix(c*t.r*2.,c2*(t.r*1.4+.3),t.g); }
+    /* One look of the land: its colours, the fine grain of the photo close by, and and further away the same photo nearly five times as big, so that nothing repeats and a hillside is no flat sheet.
+       dry = how much of the grass is straw */
+    vec3 soil(float l, vec3 c, vec3 c2, float dry, vec3 n, vec3 gx, vec3 gy, float dist, out vec4 t){
+      if(l<.5){ t=vec4(.5,0.,0.,0.); return c; } t=groundOf(uTex,l,1.,n,gx,gy); if(abs(l-15.)<.5) c2=mix(c2,vec3(.275,.212,.105),dry); vec3 a=mix(c*t.r*2.,c2*(t.r*1.4+.3),t.g);
+      if(uMaps.x>.5&&uMirror<.5){ float near=smoothstep(58.,26.,dist); vec3 p=vec3(0.); if(near<1.) p+=(1.-near)*groundOf(uAlb,l,4.7,n,gx,gy).rgb*2.; if(near>0.){ /* close by: every blade and pebble, dark between them */ vec4 h=groundOf(uAlb,l,1.,n,gx,gy); p+=near*h.rgb*(1.16+(1.6*h.a-.70)*step(14.5,l))*1.72; } a*=p; } return a; }
   #endif
   #if defined(CAR)||defined(POD)||defined(PROP)
     flat varying vec4 vState;
@@ -352,7 +358,7 @@ const FRAG = /* glsl */`
     vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; vec3 Ng=N;
     vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; int kind=vKind; float day=1.-uNight; vec3 hd; vec4 hb=inBeam(vW,hd);
     /* what the surface is made of */
-    vec3 alb=vCol, emit=vec3(0.); float gloss=vSurf.x, rough=-1., metal=0., f0=.04, coat=0., ao=vAo, wetMask=0., pane=0.; bool real=false; /* real = colour of a lamp, a sign or a car: leave it alone */
+    vec3 alb=vCol, emit=vec3(0.); float gloss=vSurf.x, rough=-1., metal=0., f0=.04, coat=0., ao=vAo, wetMask=0., pane=0., leaf=0.; bool real=false; /* real = colour of a lamp, a sign or a car: leave it alone */
     #if defined(CAR)||defined(POD)
       vec3 eO=normalize(vEye-vO); float px=dist*.0016+1e-5; vec3 nBase=N; float flakes=0.; vec3 inner=vec3(0.); float fk=0.; real=true;
       /* flat coordinates on whichever side of the body this is, so scratches, cracks, soot and weave stay put and never smear */
@@ -363,15 +369,23 @@ const FRAG = /* glsl */`
     #endif
 
     #ifdef LAND
-      { vec3 gx=dFdx(vW), gy=dFdy(vW); vec4 ta=ground(vLayer,N,gx,gy); bool near=uMirror<.5&&dist<180.; alb=tinted(ta,vCol,vCol2,vLayer)*(near?photo(vLayer,N,gx,gy):vec3(1.)); gloss=max(gloss,ta.a); float rock=step(abs(vLayer-13.),.5), m=vBlend.x, w=0.;
-        float q=m>.003||rock>.5?sin(vW.x*.83+1.3*sin(vW.z*.61))*cos(vW.z*.77+1.2*sin(vW.x*.52)):0.;
+      { vec3 gx=dFdx(vW), gy=dFdy(vW); vec2 q=vW.xz; bool live=uMirror<.5; float gap=(1.-vBlend.y)*32., m=vBlend.x, w=0., wide=smoothstep(35.,120.,dist);
+        /* the noise of nature: a photo of stones laid out over whole hillsides. n1 = clumps of a few metres, n2 = patches of twenty, n3 = whole meadows */
+        vec4 s1=textureGrad(uAlb,vec3(q/53.,37.),gx.xz/53.,gy.xz/53.); float n1=s1.a, n2=textureGrad(uAlb,vec3(q.yx/293.+.37,37.),gx.zx/293.,gy.zx/293.).a, n3=.5+.5*sin(q.x*.0117+1.9*sin(q.y*.0093+.4))*cos(q.y*.0131+1.1*sin(q.x*.0079));
+        float dry=smoothstep(.28,.70,n3*.42+n2*.50+(n1-.5)*.22+.5*smoothstep(.95,.72,N.y)); vec4 ta, tb; alb=soil(vLayer,vCol,vCol2,dry,N,gx,gy,dist,ta); gloss=max(gloss,ta.a); float rock=step(abs(vLayer-13.),.5), loose=step(13.5,vLayer);
         if(m>.003){ /* a torn line where two looks meet: sharp round rock, soft between grass, sand and earth */
-          vec4 tb=ground(vLayerB,N,gx,gy); float rb=step(abs(vLayerB-13.),.5), any=max(rock,rb), e=mix(.2,.06,any), x=m+(q*.16+(tb.r+ta.r-1.)*.45)*min(1.,6.*m*(1.-m)); w=smoothstep(.5-e,.5+e,x);
-          if(w>0.) alb=mix(alb,tinted(tb,vColB,vCol2B,vLayerB)*(near?photo(vLayerB,N,gx,gy):vec3(1.)),w); gloss=mix(gloss,max(.05,tb.a),w); rock=mix(rock,rb,w);
-          ao*=1.-.35*any*exp(-(x-.5)*(x-.5)*160.); }
-        /* what is too steep to drive on is a wall: level bands of light and dark that no meadow has */
-        if(rock>.01){ float s=rock*smoothstep(.90,.66,N.y), b=abs(fract(vW.y*.24+q*.10)-.5)*2.; alb*=mix(1.,mix(.72,1.14,smoothstep(.22,.55,b)),s); }
-        if(uMaps.y>.5&&uMirror<.5&&dist<uBump){ float l=w>.5?vLayerB:vLayer; if(l>.5){ vec4 nm=groundOf(uNrm,l,N,gx,gy); float k=smoothstep(uBump,uBump*.5,dist); N=normalize(mix(N,lean(l,N,nm),k)); rough=mix(.9,nm.b,k); ao*=mix(1.,nm.a,k); } }
+          vec3 b=soil(vLayerB,vColB,vCol2B,dry,N,gx,gy,dist,tb); float rb=step(abs(vLayerB-13.),.5), any=max(rock,rb), e=mix(.2,.07,any), x=m+((n1-.5)*.50+(tb.r+ta.r-1.)*.55)*min(1.,6.*m*(1.-m)); w=smoothstep(.5-e,.5+e,x);
+          alb=mix(alb,b,w); gloss=mix(gloss,max(.05,tb.a),w); rock=mix(rock,rb,w); loose=mix(loose,step(13.5,vLayerB),w); ao*=1.-.30*any*exp(-(x-.5)*(x-.5)*160.); }
+        /* light and dark that is wider than any picture */ alb*=(.80+.40*n2)*mix(1.,.86+.28*n1,wide);
+        if(live){
+          if(gap<10.&&loose>.02&&dist<220.&&uFine>.5){ /* crushed stone along the tarmac, thrown out by the wheels and thinning into the land */
+            float v=loose*smoothstep(1.,.15,(gap-1.)/4.2+(n1-.5)*1.1); if(v>.01){ alb=mix(alb,mix(vec3(.205,.188,.162),vCol,.5)*groundOf(uTex,37.,1.,N,gx,gy).r*groundOf(uAlb,37.,1.,N,gx,gy).rgb*4.,v*.92); ao*=1.-.2*v; } }
+          /* scrub: dark round bushes over open country, dense in the hollows of the noise, none beside a road. Close by they are only darker growth, the real ones stand there */
+          float grow=(abs(mix(vLayer,vLayerB,step(.5,w))-15.)<.5?1.:.5*loose*smoothstep(4.,10.,vW.y))*smoothstep(5.,15.,gap)*smoothstep(.55,.78,N.y);
+          if(grow>.02){ float cover=grow*(.34+.62*smoothstep(.34,.62,n2)), s=smoothstep(-.02,.17,n1-(1.-cover*.78)); s*=mix(.45,.92,wide); if(s>.01){ alb=mix(alb,mix(mix(vec3(.034,.043,.018),vec3(.095,.102,.046),s1.g*1.3),alb*vec3(.62,.68,.60),.55-.55*step(14.5,mix(vLayer,vLayerB,step(.5,w)))),s); if(dist<700.&&wide>.02){ vec2 u=textureGrad(uNrm,vec3(q/53.,37.),gx.xz/53.,gy.xz/53.).xy*2.-1.; N=normalize(N+vec3(u.x,0.,u.y)*(1.7*s*wide)); } } }
+          if(uMaps.y>.5){ float l=w>.5?vLayerB:vLayer, k=smoothstep(uBump,uBump*.5,dist); if(l>.5){ rough=.92; if(k>0.){ vec4 nm=groundOf(uNrm,l,1.,N,gx,gy); N=normalize(mix(N,lean(l,N,nm),k)); rough=mix(.92,nm.b,k); ao*=mix(1.,nm.a,k); }
+            if(rock>.3&&dist<900.&&uFine>.5){ vec4 nm=groundOf(uNrm,13.,4.7,N,gx,gy); N=normalize(mix(N,lean(13.,N,nm),.8*rock)); ao*=mix(1.,nm.a,.8*rock); } } } }
+        /* where the waves were a moment ago the sand is dark and shines */ float tide=smoothstep(-.75,-1.55,vW.y+(n1-.5)*.5)*loose; alb*=1.-.52*tide; if(tide>.01) rough=mix(rough<0.?.9:rough,.24,tide);
       }
     #elif defined(DETAIL)
       if(vLayer>.5||kind==${Kind.WINDOW}){
@@ -379,6 +393,12 @@ const FRAG = /* glsl */`
         if(kind==${Kind.SCREEN}||kind==${Kind.CUTOUT}){
           if(t.a<.42) discard; vec3 pic=toLin(t.rgb); alb=pic*vCol; real=true;
           if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(.12+2.1*uNight); alb*=mix(.85,.35,uNight); }
+          else if(vSurf.y>.02){ /* leaves (they sway): no two twigs have the same green, and close by each leaf has its own bend */ leaf=1.; { float k=smoothstep(34.,8.,dist); f0=.016*k; gloss*=k; } /* the shine of single leaves: only close by, or a whole crown would gleam like wax */ float v=sin(vW.x*.71+1.7*sin(vW.z*.53+vW.y*.4))*cos(vW.z*.67-vW.x*.21+vW.y*.5); alb*=1.+vec3(.22,.12,.05)*v;
+            #ifdef TERRAIN
+              alb*=2.; leaf=.55; /* turf: straw is brighter than its picture, and lets less light through than a leaf */
+            #endif
+
+            if(uMaps.y>.5&&uMirror<.5&&dist<30.){ vec3 T, B; axes(T,B); vec2 b=texture(uNrm,vec3(vUv,L)).xy*2.-1.; N=normalize(N+(T/max(length(T),1e-5)*b.x+B/max(length(B),1e-5)*b.y)*smoothstep(30.,12.,dist)*1.6); } }
         } else {
           vec3 ph=uMaps.x>.5&&uMirror<.5?texture(uAlb,vec3(vUv,L)).rgb*2.:vec3(1.); /* what the photo adds: grain, stains, and the colours of the rooms behind windows */
           alb*=t.r*2.; alb=mix(alb,vCol2*(t.r*1.4+.3),t.g)*ph; gloss=max(gloss,t.a); if(vLayer>18.5&&vLayer<22.5) alb=mix(alb,vec3(.9,.87,.8),smoothstep(.72,.92,t.b)*(1.-uNight)); /* painted shop names by day */
@@ -443,14 +463,14 @@ const FRAG = /* glsl */`
       metal=1.; alb=mix(alb,vec3(.60,.59,.58),.6); rough=.30; float R=length(vWh.yz); if(vWh.x<8.&&R>.01){ vec3 out_=normalize(toWorld(vec3(0.,vWh.yz/R),fx,fy)), along=cross(N,out_); float k=smoothstep(.0014,.0004,px), ring=(hash(vec2(floor(R*800.),3.))-.5)*k;
         N=normalize(N+out_*ring*.18); N=normalize(mix(N,normalize(V-along*dot(V,along)),.45)); alb*=.9+.3*ring; } }
     else if(kind==${Kind.CABIN}){ rough=.92; f0=.03; ao*=.42; float k=smoothstep(.004,.001,px); alb=min(alb,vec3(.35)); alb*=1.-.25*k*hash(floor(sO*700.)); }
-    else if(kind==${Kind.RUBBER}){ rough=.86; f0=.032; alb=mix(min(alb,vec3(.045)),vec3(.020,.020,.021),.7);
+    else if(kind==${Kind.RUBBER}){ rough=.86; f0=.036; alb=mix(min(alb,vec3(.055)),vec3(.041,.040,.039),.7); /* worn and dusty: black tyres would vanish in the shadow under the car */
       if(vWh.x<8.){ float R=length(vWh.yz), th=atan(vWh.y,vWh.z), k=smoothstep(.010,.0025,px); if(vSurf.y<.5){ /* tread: long grooves round the tyre, slanted cuts at the shoulders */
           float x=vWh.x, a=th*R; float g=smoothstep(.0045,.0028,abs(abs(x)-.022))+smoothstep(.0045,.0028,abs(abs(x)-.062)); float cut=fract((a+abs(x)*.55*sign(x))/.032), side=smoothstep(.026,.034,abs(x)); g=max(g,smoothstep(.10,.06,abs(cut-.5))*side*.9); g=max(g,smoothstep(.05,.03,abs(fract(a/.064)-.5))*(1.-side)*.8); g=min(g,1.)*k; alb*=1.-.75*g; ao*=1.-.7*g; f0*=1.-g; rough=.80; }
         else { /* side wall: fine ribs near the rim and the shoulder, a smooth band with raised blocks between them */ float rib=sin(R*2400.)*k; vec2 r=vWh.yz/max(R,.01); float band=step(.5,fract(th*7.))*step(.35,fract(th*42.))*step(abs(fract(R*22.)-.5),.24); alb*=1.+.22*rib+.35*band*k; rough=.74-.12*band*k; } } }
     else if(kind==${Kind.MATTE}){ rough=1.-gloss*.92; f0=.045; coat=gloss>.8?1.:0.; if(coat>0.) rough=.5; }
     else
     #else
-    if(kind==${Kind.PAINT}||kind==${Kind.PAINT2}){ real=true; coat=.8; rough=.45; }
+    if(kind==${Kind.PAINT}||kind==${Kind.PAINT2}){ real=true; float k=smoothstep(.25,.62,gloss); coat=.8*k; rough=mix(.85,.45,k); /* painted wood and cloth are matt, enamel shines */ }
     else if(kind==${Kind.METAL}){ metal=1.; rough=max(.12,1.-gloss*.85); alb=min(alb*1.25+.03,vec3(.9)); }
     else if(kind==${Kind.GLASS}){ f0=.07; rough=.05; alb*=.25; real=true; }
     else
@@ -477,11 +497,19 @@ const FRAG = /* glsl */`
       #endif
     }
     #endif
+    if(kind==${Kind.FOLIAGE}) leaf=1.;
     #if defined(DETAIL)&&!defined(ROAD)
-    if(kind==${Kind.WATER}){ real=true; f0=.02; rough=.08; vec2 q=vW.xz; float t=uTime, calm=smoothstep(220.,20.,dist); vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7)+.6*cos(q.x*.9+q.y*.5+t*2.1), cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6)+.6*cos(q.y*.8-q.x*.6+t*1.9)); g+=calm*.7*vec2(cos(q.x*2.3+q.y*1.1+t*2.6)+cos(q.x*3.7-q.y*2.1-t*3.1),cos(q.y*2.6-q.x*1.4+t*2.4)+cos(q.y*4.1+q.x*1.9-t*3.4)); N=normalize(vec3(g.x*.035,1.,g.y*.035)); alb=mix(alb*.6,uSkyTop*.20+vec3(.0,.055,.062),day*.8);
-      float sh=vSurf.y; if(sh>.004){ /* shallow water: 1 at the water's edge, 0 where it is deep. Two soft lines of foam roll in, torn by slow noise */
-        float n=cos(q.x*.31+1.7*sin(q.y*.23+t*.11))*.55+cos(q.x*.117-q.y*.19-t*.07)*.45, ph=fract((1.-sh)*2.4+t*.07+n*.16), line=smoothstep(.0,.05,ph)*smoothstep(.24,.05,ph)*smoothstep(-.45,.6,n+.35*cos(q.x*.9+q.y*1.3))*smoothstep(.12,.7,sh), edge=smoothstep(.86,.97,sh+.035*n+.02*sin(t*.55+q.x*.13));
-        float foam=clamp(line*.55+edge*.6,0.,1.); alb=mix(alb,vec3(.44,.47,.48),foam); rough=mix(.08,.8,foam); emit+=foam*vec3(.030,.036,.042)+sh*sh*vec3(.004,.011,.013)*uNight; } }
+    if(kind==${Kind.WATER}){ real=true; f0=.02; vec2 q=vW.xz; float t=uTime, sh=vSurf.y; vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7),cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6))*.018;
+      /* ripples: the bumps of a photo of stones, soft and slow, three sizes drifting across each other. Far out they melt into a rougher shine */
+      if(uMirror<.5&&uMaps.y>.5){ float lod=log2(max(dist,1.)*.6); g+=(textureLod(uNrm,vec3(q/43.+vec2(t*.006,t*.011),37.),max(2.6,lod-2.4)).xy*2.-1.)*.30+(textureLod(uNrm,vec3(q.yx/17.-vec2(t*.021,t*.013),37.),max(2.6,lod-1.)).xy*2.-1.)*.24+(textureLod(uNrm,vec3(q/5.3+vec2(t*.05,-t*.036),37.),max(2.2,lod+.6)).xy*2.-1.)*.20; }
+      g*=(1.+uRain*.5)*mix(1.,.45,smoothstep(40.,500.,dist)); N=normalize(vec3(g.x,1.,g.y)); rough=mix(.07,.24,smoothstep(20.,420.,dist)); vec3 back=reflect(-V,N); /* from far off one sees the fronts of the waves, and they mirror the sky higher up, not the haze */ back.y=max(back.y,.02)+.20*smoothstep(15.,220.,dist); N=normalize(normalize(back)+V);
+      /* cat's paws: where a gust runs over it, the water is darker */ if(uMirror<.5&&uMaps.x>.5){ float gust=uFine<.5?.5:textureLod(uAlb,vec3(q/vec2(420.,170.)+t*.0016,37.),2.5).a; rough=mix(rough*.75,rough*1.5,smoothstep(.3,.7,gust)); ao*=.72+.5*gust; }
+      /* what comes back out of the water: nearly black green far out, over the sand at the edge the sand itself */
+      alb=mix(vec3(.007,.036,.054),vec3(.078,.108,.086),sh*sh)*(1.-.62*uNight); emit+=alb*sh*.05*uNight;
+      if(sh>.004){ /* two lines of foam roll in, torn into lace, and a rim of it where the water ends */
+        float n=.5, lace=.5; if(uMaps.x>.5){ n=textureLod(uAlb,vec3(q/29.+t*.004,37.),2.).a; lace=texture(uAlb,vec3(q/4.7+vec2(.0,t*.018),37.)).a*.62+texture(uAlb,vec3(q.yx/1.9-t*.013,37.)).a*.38; }
+        float ph=fract((1.-sh)*2.1+t*.06+(n-.5)*.7), line=smoothstep(.0,.03,ph)*smoothstep(.34,.03,ph)*smoothstep(.10,.55,sh), edge=smoothstep(.80,.97,sh+(n-.5)*.18+.02*sin(t*.55+q.x*.13));
+        float foam=smoothstep(.60,.86,lace+line*.42+edge*.42-.14)*max(step(.001,line),edge); alb=mix(alb,vec3(.52,.54,.53),foam*.92); rough=mix(rough,.85,foam); N=normalize(mix(N,vec3(0.,1.,0.),foam*.7)); emit+=foam*vec3(.014,.017,.020)*uNight; } }
     #endif
 
     alb=min(alb,vec3(.78));
@@ -510,11 +538,11 @@ const FRAG = /* glsl */`
 
     #if (defined(CAR)||defined(POD))&&!defined(GLASSY)
       /* what lies inside the car sees the sky only through dark panes */
-      if(kind!=${Kind.PAINT}&&kind!=${Kind.PAINT2}&&kind!=${Kind.GLASS}){ vec3 q=vec3(uCab2.x-.03-abs(vO.x),min(vO.y-uCab.x+.75,uCab.y-.02-vO.y),min(vO.z-uCab.z-.10,uCab.w-.10-vO.z)); ao*=mix(1.,kind==${Kind.CABIN}?.55:.22,smoothstep(0.,.05,min(q.x,min(q.y,q.z)))); }
+      if(kind!=${Kind.PAINT}&&kind!=${Kind.PAINT2}&&kind!=${Kind.GLASS}&&vWh.x>=8.){ vec3 q=vec3(uCab2.x-.03-abs(vO.x),min(vO.y-uCab.x+.75,uCab.y-.02-vO.y),min(vO.z-uCab.z-.10,uCab.w-.10-vO.z)); ao*=mix(1.,mix(kind==${Kind.CABIN}?.55:.22,1.6,uCab2.y),smoothstep(0.,.05,min(q.x,min(q.y,q.z)))); } /* uCab2.y: how much day comes in where a door or a pane is gone */
     #endif
     /* ---- light on matt surfaces */
     vec4 lm=lampAt(vW.xz);
-    float sh=shadow(vW,Ng), sun=max(dot(N,uSunDir),0.)*sh, shade=day*(1.-.8*sun); vec3 light=mix(uAmbDn,uAmbUp,N.y*.5+.5)*(ao*.88+.12), lamp=vec3(0.), key=uSunCol*sun; float under=1.;
+    float sh=shadow(vW,Ng), sun=(leaf>.5?max(0.,dot(N,uSunDir)*.74+.26)*(.25+.75*ao):max(dot(N,uSunDir),0.))*sh, shade=day*(1.-.8*sun); vec3 light=mix(uAmbDn,uAmbUp,N.y*.5+.5)*(ao*.88+.12), lamp=vec3(0.), key=uSunCol*sun; float under=1.;
     #if !defined(CAR)&&!defined(POD)
       if(uBlobN>0&&dist<90.&&uMirror<.5){ under=open_(vW); light*=under; }
     #endif
@@ -528,7 +556,7 @@ const FRAG = /* glsl */`
         float lw=.38+.62*max(N.y,0.);
       #endif
       light+=lamp*(up*lw*(ao*.75+.25)*mix(.42,1.,sh)*1.35*under); }
-    light+=key;
+    light+=key; if(leaf>.5) light+=uSunCol*vec3(1.25,1.1,.40)*(sh*ao*leaf*(.10+.75*pow(max(0.,-dot(V,uSunDir)),4.))); /* the sun shines through leaves */
     #if defined(CAR)||defined(POD)
       /* a little light from behind the camera: the shape of a car can be read in the darkest street */
       light+=(vec3(.115,.118,.125)+lamp*.10)*(.35+.65*max(0.,dot(N,normalize(V+vec3(0.,.8,0.)))))*(.30+.70*uNight)*ao;
@@ -541,9 +569,9 @@ const FRAG = /* glsl */`
       light+=vec3(.135,.137,.142)*(paint*uNight*uNightK*smoothstep(190.,30.,dist)*under); /* glass beads: lines and arrows stand out at any speed */
     #endif
     #ifdef TERRAIN
-      light+=(uSunCol*.35+vec3(.26,.28,.34)*uNightK)*((.4+.6*N.y)*uNight*mix(.22,1.,smoothstep(300.,45.,dist)))+vec3(.09,.09,.10)*shade; /* moonlight: slopes and walls can be read off the road */ emit+=vec3(.0055,.0062,.0082)*(uNight*uNightK*(.45+.55*N.y)); /* dark grass is never black */
+      light+=(uSunCol*.30+vec3(.20,.215,.26)*uNightK)*((.4+.6*N.y)*uNight*mix(.22,1.,smoothstep(300.,45.,dist))*mix(1.,.26,smoothstep(.04,.26,lumi(alb)))) /* pale sand needs less of it, or a beach at midnight looks like noon */+vec3(.09,.09,.10)*shade; /* moonlight: slopes and walls can be read off the road */ emit+=vec3(.0055,.0062,.0082)*(uNight*uNightK*(.45+.55*N.y)); /* dark grass is never black */
       #ifdef LAND
-        light+=vec3(.24,.26,.30)*(uNight*uNightK*vBlend.y*N.y*smoothstep(.26,.06,max(alb.r,alb.g))); /* and beside a road you see where the land goes */
+        light+=vec3(.24,.26,.30)*(uNight*uNightK*smoothstep(30.,3.,(1.-vBlend.y)*32.)*N.y*smoothstep(.26,.06,max(alb.r,alb.g))); /* and beside a road you see where the land goes */
       #endif
     #endif
     #if defined(DETAIL)&&!defined(ROAD)&&!defined(TERRAIN)
@@ -562,7 +590,7 @@ const FRAG = /* glsl */`
     #else
       const float cr=0.;
     #endif
-    float nv=clamp(dot(N,V),0.,1.), rs=clamp(rough,.045,1.); vec3 F0=mix(vec3(f0),alb,metal), spec=vec3(0.), top=vec3(0.); float near=uMirror<.5?1.:0.;
+    float nv=leaf>.5?.8:clamp(dot(N,V),0.,1.), rs=clamp(rough,.045,1.); vec3 F0=mix(vec3(f0),alb,metal), spec=vec3(0.), top=vec3(0.); float near=uMirror<.5?1.:0.;
     if(near>.5){
       if(sun>0.) { vec3 L=uSunDir, k=key*(PI*mix(1.,.16,uNight)); /* next to street lamps the moon leaves no highlight */ spec+=k*ggx(N,V,L,max(rs,.10)); if(coat>0.) top+=k*ggx(Ng,V,L,max(.075,cr)); }
       vec3 pl=vec3(0.); if(uPLn>0){ for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=1.-r/uPLp[i].w; if(a<=0.) continue; a*=a; vec3 L=d/max(r,.01); float nl=max(0.,dot(N,L)); pl+=uPLc[i]*a*(nl*.82+.18); vec3 e=uPLc[i]*(a*nl*PI); spec+=min(e*ggx(N,V,L,max(rs,.24)),vec3(2.6)); if(coat>0.) top+=min(e*ggx(N,V,L,max(.14,cr)),vec3(6.)); }

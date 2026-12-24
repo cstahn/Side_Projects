@@ -3,84 +3,115 @@
  *
  * Blending is "premultiplied": a sprite may cover what is behind it (smoke), add light (sparks), or do both (a fireball that
  * cools into black smoke). That is why one draw call is enough, and why they can be sorted together.
- * Smoke is lit in the vertex shader by the lamp map, the short-lived lights and the headlights, so it picks up neon by itself.
+ * Smoke, fire and water are flip-books of real gas (atlas.ts). Each corner of a sprite adds up the light that arrives there (sun with its shadows, sky, lamps, headlights, fires, blasts),
+ * sorted by where it comes from as seen in the picture: right, left, above, below, the camera's side, behind. The book knows how the cloud looks in light from each of them.
+ * Sprites melt into what is solid: into the ground by its height, into cars and walls by the depth of the last picture.
  */
 import * as THREE from 'three';
 import type { V3 } from '../core/types';
 import { smooth } from '../core/math';
-import { GLSL_BASE, LIT } from './shared';
-import { puffTexture } from './atlas';
+import { U } from '../render/midnight';
+import { GLSL_BASE, GLSL_SUNNY, LIT, SHADE } from './shared';
+import { BOOKS, PAGE, puffTexture } from './atlas';
 
 export const T = {
   SMOKE: 0,   // lit, covers. rgb = its own colour
-  BALL: 1,    // fireball: `heat` 1.5 = white, 1 = orange, 0 = only smoke
+  BALL: 1,    // burning gas in the air: `heat` 1.5 = white, 1 = orange, under .7 = black smoke with some fire left in it. rgb = colour of the soot
   STREAK: 2,  // spark or drop, stretched along its speed, adds light. rgb = light
-  FLASH: 3,   // soft star of light. rgb = light
-  RING: 4,    // shock ring in the air. rgb = light
+  FLASH: 3,   // soft ball of light. rgb = light
+  RING: 4,    // pressure wave in the air: a thin shell of dust and damp, lit. rgb = light it brings along
   JET: 5,     // boost flame along the axis. rgb = outer colour
   BEAM: 6,    // light cone in fog along the axis. rgb = light
   MIST: 7,    // fine spray and rain dust: lit, grainy
   DROP: 8,    // stretched water: lit, a little see-through
-  LICK: 9,    // tongue of flame that rises. rgb unused
+  LICK: 9,    // a fire that burns on something: the picture goes round for as long as it lives. Place = middle, axis = half its height. rgb unused
+  BLAST: 10,  // fireball that stands on the road (its place is its foot): always upright. Like BALL
+  SPLASH: 11, // water thrown up, side view: always upright, standing on its place. rgb = colour of the water
 } as const;
 
 const VERT = /* glsl */`
   attribute vec4 iP; /* place, half size */ attribute vec4 iC; /* colour, opacity */ attribute vec4 iA; /* axis (half length), kind */ attribute vec4 iM; /* age 0..1, turn, heat, seed */
-  uniform vec2 uPx; uniform vec4 uCar; varying vec2 vQ, vUv; varying vec4 vC; varying vec3 vL, vAmb; varying vec3 vDir; varying vec4 vHz; flat varying int vT; varying vec4 vM; varying float vSoft; flat varying vec2 vRot; flat varying float vGk;
-  ${GLSL_BASE}
+  uniform mat4 uWas; uniform float uMirror;
+  uniform vec2 uPx; uniform vec4 uCar; varying vec2 vQ, vUv; varying vec4 vC, vHz, vM, vWas; varying vec3 vR, vT, vS, vF, vK; varying float vSoft; flat varying int vKind; flat varying vec4 vBook; /* page, cell now, next cell, how far between them */ flat varying vec3 vGrid; /* cells across and down, glow setting */
+  ${GLSL_BASE}${GLSL_SUNNY}
+  vec3 aR, aU, aV; /* the picture's own axes in the world: right, up, towards the eye */ vec3 gR=vec3(0.), gL=vec3(0.), gT=vec3(0.), gD=vec3(0.), gF=vec3(0.), gB=vec3(0.);
+  void shine(vec3 c, vec3 d){ vec3 k=vec3(dot(d,aR),dot(d,aU),dot(d,aV)), q=k*k; if(k.x>0.) gR+=c*q.x; else gL+=c*q.x; if(k.y>0.) gT+=c*q.y; else gD+=c*q.y; if(k.z>0.) gF+=c*q.z; else gB+=c*q.z; }
+  void gather(vec3 w, vec3 c, float foot){
+    vec3 m=(uAmbUp+uAmbDn)*.125+uGlowCol*.10*uNight; gR+=m; gL+=m; gF+=m; gB+=m; shine(uAmbUp*.42,vec3(0.,1.,0.)); shine(uAmbDn*.42,vec3(0.,-1.,0.));
+    if(uNight<1.||uSunCol.b>.02) shine(uSunCol*sunny(c),uSunDir);
+    if(uNight>0.){ vec4 lm=lampAt(w.xz); float h=max(0.,w.y-lm.a); vec3 L=lm.rgb*uLampK*uNight*(h<7.?1.:exp(-(h-7.)*.16))*(vKind==${T.MIST}?.55:1.); L=mix(vec3(lum(L)),L,vKind==${T.MIST}?.5:.85); /* light that wanders about in a cloud loses its colour */ shine(L*.62,vec3(0.,1.,0.)); L*=.16; gR+=L; gL+=L; gF+=L; gB+=L; }
+    for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-w; float r=length(d), a=max(0.,1.-r/uPLp[i].w); vec3 L=uPLc[i]*a*a; shine(mix(vec3(lum(L)),L,.72)*.85,d/max(r,.05)); }
+    vec3 hd=w-uHeadP.xyz; float hr=length(hd); if(uHeadP.w>0.&&uNight>0.&&hr<60.){ vec3 l=hd/max(hr,.1); float cone=smoothstep(.86,.99,dot(l,uHeadD)); shine(uHeadC*uHeadP.w*cone*uNight*.55/(1.+hr*hr*.006),-l); }
+    shine(vec3(.75,.8,1.)*uFlash,vec3(0.,1.,0.)); }
   void main(){
-    vec2 q=position.xy*2.; vQ=q; vGk=uGlowK; vT=int(iA.w+.5); vM=iM; vC=iC; float s=iP.w, k=1.; vec3 c=iP.xyz, w; vec4 vc=viewMatrix*vec4(c,1.); float depth=-vc.z;
-    float al=length(iA.xyz); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
+    vec2 q=position.xy*2.; vQ=q; vKind=int(iA.w+.5); vM=iM; vC=iC; float s=iP.w, k=1., age=iM.x; vec3 c=iP.xyz, w; vec4 vc=viewMatrix*vec4(c,1.); float depth=-vc.z;
+    float al=length(iA.xyz); vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); aV=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+    bool gas=vKind==${T.SMOKE}||vKind==${T.BALL}||vKind==${T.MIST}||vKind==${T.BLAST}, book=gas||vKind==${T.LICK}||vKind==${T.SPLASH};
+    float flip=book&&fract(iM.w*7.31)<.5?-1.:1.;
     if(al>.001){
-      vec3 ax=iA.xyz/al, tv=normalize(cameraPosition-c); vec3 sd=cross(ax,tv); float sl=length(sd); sd=sl>.02?sd/sl:rt;
-      float mn=depth*uPx.x*(vT==${T.STREAK}||vT==${T.DROP}?1.05:.0); if(mn>s){ k=s/mn; s=mn; }
-      float wide=vT==${T.BEAM}?mix(.10,1.,q.y*.5+.5):1.; float endOn=smoothstep(.0,.35,sl);
-      w=c+iA.xyz*q.y+sd*q.x*s*wide; if(vT==${T.JET}||vT==${T.LICK}) w+=up*q.y*s*(1.-endOn)*.6; if(vT==${T.BEAM}) k*=mix(.25,1.,endOn);
-    } else w=c+(rt*q.x+up*q.y)*s;
-    float a=iM.y, cs=cos(a), sn=sin(a); vRot=vec2(cs,sn); vec2 r=mat2(cs,sn,-sn,cs)*q; float cell=floor(iM.w*4.); if(vT==${T.BALL}) cell=floor(iM.w*2.); if(vT==${T.MIST}) cell=2.+floor(iM.w*2.);
-    vUv=(r*.49+.5+vec2(mod(cell,2.),floor(cell*.5)))*.5;
+      vec3 ax=iA.xyz/al, tv=normalize(cameraPosition-c); vec3 sd=cross(ax,tv); float sl=length(sd); sd=sl>.02?sd/sl:rt; aR=sd; aU=ax;
+      float mn=depth*uPx.x*(vKind==${T.STREAK}||vKind==${T.DROP}?.80:.0); if(mn>s){ k=s/mn; s=mn; }
+      float wide=vKind==${T.BEAM}?mix(.10,1.,q.y*.5+.5):1.; float endOn=smoothstep(.0,.35,sl);
+      w=c+iA.xyz*q.y+sd*q.x*s*wide; if(vKind==${T.JET}||vKind==${T.LICK}) w+=up*q.y*s*(1.-endOn)*.6; if(vKind==${T.BEAM}) k*=mix(.25,1.,endOn);
+    } else { float a=vKind==${T.SMOKE}||vKind==${T.MIST}?iM.y:vKind==${T.BALL}?(fract(iM.y*.159)-.5)*1.1:0., cs=cos(a), sn=sin(a); aR=rt*cs+up*sn; aU=up*cs-rt*sn; w=c+(aR*q.x+aU*q.y)*s; }
+    /* which two pictures of the book, and how far between them */
+    vUv=vec2(.5+.5*q.x*flip,.5-.5*q.y); aR*=flip; vGrid=vec3(4.,4.,uGlowK); vBook=vec4(0.);
+    if(book){ float f=0., first=0., last=15., pg=${PAGE.smoke}.;
+      if(vKind==${T.SMOKE}||vKind==${T.MIST}) f=15.*pow(min(age*1.02,1.),.77); else if(vKind==${T.LICK}){ f=fract(uTime*1.25+iM.w*3.7)*16.; pg=${PAGE.mixed}.; vGrid.x=8.; } else if(vKind==${T.SPLASH}){ pg=${PAGE.mixed}.; first=8.; last=7.; f=7.*pow(age,.74); }
+      else { pg=vKind==${T.BLAST}?${PAGE.road}.:${PAGE.air}.; f=15.*pow(iM.z<.7?mix(.44,1.,age):age,.69); }
+      float i=floor(f); vBook=vec4(pg,first+i,first+(vKind==${T.LICK}?mod(i+1.,16.):min(i+1.,last)),f-i); }
     vec4 lm=lampAt(w.xz); vSoft=w.y-lm.a;
     /* readability comes first: nothing soft may sit on the lens, or between the lens and the player's car */
-    if(vT==${T.BALL}||vT==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,iM.x))*smoothstep(1.2,.7,s/max(depth,.1)); /* a blast in your face is gone after 0.3 s */
-    else if(vT==${T.SMOKE}||vT==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vT==${T.STREAK}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
-    if(uCar.w>0.&&(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST})){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*.86*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
-    vec3 dir=vec3(0.); vL=vec3(0.); vAmb=vec3(0.);
-    if(vT==${T.SMOKE}||vT==${T.BALL}||vT==${T.MIST}||vT==${T.DROP}){ vL=lightAt(mix(c,w,.8),dir); vAmb=mix(uAmbDn,uAmbUp,.65)*1.25+uSkyHor*.35+uGlowCol*.22*uNight; if(vT==${T.SMOKE}||vT==${T.MIST}){ vL*=.85/(1.+lum(vL)*.6); vAmb*=.95; } }
-    vDir=(viewMatrix*vec4(dir,0.)).xyz; vHz=hazeAt(w); vC.a*=k; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+    if(vKind==${T.BALL}||vKind==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,age)*(vKind==${T.LICK}?.5:1.))*smoothstep(1.2,.7,s/max(depth,.1)); /* a blast in your face is gone after 0.3 s */
+    else if(vKind==${T.BLAST}) k*=smoothstep(1.4,4.2+s*.9,depth)*(1.-smoothstep(.46,.75,s/max(depth,.1))*smoothstep(.03,.13,age))*smoothstep(1.3,.8,s/max(depth,.1));
+    else if(vKind==${T.SMOKE}||vKind==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vKind==${T.STREAK}||vKind==${T.SPLASH}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
+    if(uCar.w>0.&&gas){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*.86*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
+    vR=vT=vS=vF=vK=vec3(0.);
+    if(gas||vKind==${T.DROP}||vKind==${T.SPLASH}||vKind==${T.RING}){ gather(mix(c,w,.8),c,lm.a);
+      /* what the book has no picture of is made from what it has: light from below, from the camera's side, and from behind (which shines through where the cloud is thin) */
+      vec3 side=gD*.30+gF*.08+gB*.20; vR=gR+side; vS=gL+side; vT=gT-gD*.5+gB*.03; vF=gD*.50+gF*.60+gB*.20; vK=gD*.20+gF*.25+gB*(vKind==${T.MIST}||vKind==${T.SPLASH}||vKind==${T.DROP}?1.5:.70); /* numbers: a fit over all pictures of the books, tools/fx/books.py */ }
+    vHz=hazeAt(w); vC.a*=k; vWas=uWas*vec4(w,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
     if(vC.a<.006||depth<.12) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const FRAG = /* glsl */`
-  precision highp float; uniform sampler2D tPuff; uniform float uTime; varying vec2 vQ, vUv; varying vec4 vC; varying vec3 vL, vAmb, vDir; varying vec4 vHz; flat varying int vT; varying vec4 vM; varying float vSoft; flat varying vec2 vRot; flat varying float vGk;
+  precision highp float; precision highp sampler2DArray; uniform sampler2D tPuff; uniform highp sampler2D tDepth; uniform sampler2DArray tBook, tMove; uniform vec2 uBook; uniform vec4 uSolid; /* 1 = there is a depth picture, near, far, 1 = fine work */ uniform float uTime, uMirror;
+  varying vec2 vQ, vUv; varying vec4 vC, vHz, vM, vWas; varying vec3 vR, vT, vS, vF, vK; varying float vSoft; flat varying int vKind; flat varying vec4 vBook; flat varying vec3 vGrid;
   float lum3(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
-  /* glowing gas: red edge, orange body, white core */
-  vec3 fire(float h){ h=max(h,0.); return vec3(3.9,.66,.055)*smoothstep(.04,.60,h)*(.25+h*.75)+vec3(3.2,2.5,1.4)*smoothstep(.80,1.38,h); }
-  vec3 puffLight(vec4 t){ vec2 n=t.rg*2.-1.; n=mat2(vRot.x,-vRot.y,vRot.y,vRot.x)*n; vec3 N=vec3(n,sqrt(max(.05,1.-dot(n,n)))); float d=dot(N,vDir); return vAmb*(.75+.25*N.y)+vL*max(.12,.46+.62*d); }
+  /* burning petrol: deep red where it is nearly out, orange, yellow, almost white in its heart */
+  vec3 fire(float h){ h=clamp(h-.035,0.,1.25)*1.05; return vec3(9.,4.6,1.5)*vec3(pow(h,1.35),pow(h,1.80),pow(h,2.8)); }
+  vec4 read(vec2 uv){
+    if(uBook.x<.5){ vec4 t=texture2D(tPuff,vec2(.25)+(uv-.5)*.48); return vec4(.55,.75-uv.y*.35,.5,t.a*(1.-.6*vM.x)); }
+    vec2 g=vGrid.xy, a=vec2(mod(vBook.y,g.x),floor(vBook.y/g.x)), b=vec2(mod(vBook.z,g.x),floor(vBook.z/g.x)), m=(texture(tMove,vec3((a+uv)/g,vBook.x)).rg-.50196)*2.*uBook.y;
+    return mix(texture(tBook,vec3((a+clamp(uv-m*vBook.w,.008,.992))/g,vBook.x)),texture(tBook,vec3((b+clamp(uv+m*(1.-vBook.w),.008,.992))/g,vBook.x)),vBook.w); }
+  vec3 lit(float r, float t, float l, float a){ float n=1.-a; return max(vR*r+vS*l+vT*t+vF+vK*n*(.35+.65*n),0.); } /* n: thin places */
+  /* 0 where something solid begins, 1 a little in front of it. The depth is one picture old: a car has moved on since, so whatever lay well behind it then is drawn in full, and the depth test of this picture decides */
+  float clear(float deep){ if(uSolid.x<.5||uMirror>.5) return 1.; vec2 u=vWas.xy/vWas.w*.5+.5; if(vWas.w<.2||u.x<0.||u.x>1.||u.y<0.||u.y>1.) return 1.; float d=texture2D(tDepth,u).r, z=uSolid.y*uSolid.z/(uSolid.z-d*(uSolid.z-uSolid.y)); z-=vWas.w; return z>0.?smoothstep(0.,deep,z):smoothstep(0.,.35,-z); }
   void main(){
     vec3 c=vec3(0.); float a=0., add=1.-vHz.a, age=vM.x;
-    if(vT==${T.STREAK}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*sqrt(x)*(.12+.88*t*t)*smoothstep(1.,.9,t); c=1.7*vec3(1.,1.-.5*age,1.-.75*age)*(vC.rgb+vec3(1.,.9,.6)*lum3(vC.rgb)*.45*smoothstep(.75,1.,t)*x)*e*vC.a*add; }
-    else if(vT==${T.DROP}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*smoothstep(0.,.5,t)*smoothstep(1.,.85,t)*vC.a; c=(vL*2.6+vAmb*2.4)*vC.rgb*e; a=e*.35; c=mix(c,vHz.rgb*a,vHz.a); }
-    else if(vT==${T.FLASH}){ float r=length(vQ); float g=pow(max(0.,1.-r),3.)*1.1+exp(-r*r*60.)*2.4; float st=(exp(-abs(vQ.y)*34.)*pow(max(0.,1.-abs(vQ.x)),2.)+exp(-abs(vQ.x)*46.)*pow(max(0.,1.-abs(vQ.y)),3.)*.5)*vM.z; c=vC.rgb*(g+st)*vC.a*add; }
-    else if(vT==${T.RING}){ float r=length(vQ); float e=smoothstep(.70,.955,r)*smoothstep(1.,.965,r); float n=texture2D(tPuff,vec2(atan(vQ.y,vQ.x)*.16+vM.w,.25+age*.2)).b; c=vC.rgb*(e*e*(.4+1.1*n)+.10*smoothstep(1.,.2,r))*vC.a*add*smoothstep(0.,3.5,vSoft); /* melts into the road instead of being cut by it */ }
-    else if(vT==${T.JET}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.11+vM.w,t*.32-uTime*2.9)).b-.45; float x=vQ.x+n*t*.55; float w=(1.-t)*(.42+.58*smoothstep(0.,.22,t))*(1.+n*.5); float e=smoothstep(w,w*.25,abs(x))*smoothstep(1.,.45,t);
-      float core=smoothstep(w*.55,0.,abs(x))*smoothstep(.75,0.,t); float dia=.62+.75*pow(.5+.5*cos(t*30.-1.2),3.)*smoothstep(.62,.05,t); vec3 tip=mix(vC.rgb,vec3(1.1,.12,1.35),smoothstep(.25,.9,t)*.75); c=(tip*e*2.4*(1.15-t)+vec3(2.6,3.4,4.2)*core*dia)*vC.a*add; }
-    else if(vT==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
-    else if(vT==${T.LICK}){ vec4 t=texture2D(tPuff,vUv); float y=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.16+vM.w,y*.20-uTime*.62)).b, n2=texture2D(tPuff,vec2(vQ.x*.31-vM.w,y*.36-uTime*1.05)).b;
-      float body=(1.-abs(vQ.x*(1.-.25*y)+(n-.5)*1.7*y))*1.30-y*.92; float h=body+(n*.7+n2*.5)-.62; h*=smoothstep(0.,.10,y)*smoothstep(1.,.72,abs(vQ.x)); c=fire(h*vM.z)*vC.a*add; a=clamp(h*.5,0.,.45)*vC.a; }
+    if(vKind==${T.STREAK}){ /* a hot grain drawn out by the shutter: brightest at its head, white at first, then yellow, then a dull orange */ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*sqrt(x)*(.05+.95*t*t)*smoothstep(1.,.93,t); vec3 cool=mix(vec3(1.),vec3(.85,.34,.10),smoothstep(.05,.95,age)); c=3.2*cool*(vC.rgb+lum3(vC.rgb)*vec3(1.,.92,.78)*(1.-age)*(1.-age)*.8)*e*vC.a*add; }
+    else if(vKind==${T.DROP}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*smoothstep(0.,.45,t)*smoothstep(1.,.8,t)*vC.a; c=vC.rgb*(vR+vS+vT+vF+vK)*e*.55; a=e*.30; c=mix(c,vHz.rgb*a,vHz.a); }
+    else if(vKind==${T.FLASH}){ float r=length(vQ); /* gas and vapour that glow for an instant: no star, a ragged ball */ float n=texture2D(tPuff,vQ*.11+vM.w*vec2(3.1,7.7)).b; float g=pow(max(0.,1.-r),3.2)*(.55+.9*n)+exp(-r*r*70.*(1.6-n))*1.9*step(.01,vM.z)+exp(-r*r*70.)*1.1; c=vC.rgb*g*vC.a*add*smoothstep(-.2,.6,vSoft); }
+    else if(vKind==${T.RING}){ float r=length(vQ); float e=smoothstep(.62,.93,r)*smoothstep(1.,.95,r); float n=texture2D(tPuff,vec2(vQ*.22+vM.w)).b; e*=.25+1.2*n*n; a=e*.085*vC.a*smoothstep(0.,2.5,vSoft); c=(vR+vS+vT+vF+vK)*.42*a+vC.rgb*e*.022*vC.a*add*smoothstep(0.,2.5,vSoft); c=mix(c,vHz.rgb*a,vHz.a); }
+    else if(vKind==${T.JET}){ /* burning gas shot out of a pipe: a thin clear blue mantle, a white-hot core with a few knots, torn at its end */ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.09+vM.w,t*.22-uTime*3.4)).b-.45, n2=texture2D(tPuff,vec2(vQ.x*.21-vM.w,t*.5-uTime*5.3)).b-.45; float x=vQ.x+(n*.5+n2*.3)*t*t; float w=(1.-t*.82)*(.40+.55*smoothstep(0.,.18,t))*(1.+n*.6); float e=pow(clamp(1.-abs(x)/max(w,.02),0.,1.),1.35)*smoothstep(1.,.30,t+n*.35);
+      float core=pow(clamp(1.-abs(x)/max(w*.42,.02),0.,1.),1.2)*smoothstep(.62,0.,t); float dia=.55+.9*pow(.5+.5*cos(t*27.-1.2),4.)*smoothstep(.55,.04,t); vec3 tip=mix(vC.rgb,vC.rgb*vec3(1.6,.55,.75)+vec3(.35,.10,.02),smoothstep(.2,.85,t)); c=(tip*e*1.7*(1.1-t)+vec3(2.8,3.1,3.6)*core*dia)*vC.a*add; }
+    else if(vKind==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
     else {
-      /* a turned puff samples past its own cell at the corners, and a young one is not empty where the picture is: close both off, or the square shows */
-      vec4 t=texture2D(tPuff,vUv); t.a*=smoothstep(1.,.60,length(vQ)); float ground=smoothstep(-.05,.55,vSoft)*smoothstep(0.,.10,t.a);
-      if(vT==${T.BALL}){
-        float heat=vM.z; float eat=mix(-.05,.80,smoothstep(.25,1.,age)); a=smoothstep(eat,eat+mix(.52,.34,smoothstep(.0,.3,age)),t.a*(.55+.7*t.b))*vC.a*ground;
-        /* patches cool at different moments; what has cooled is soot, lit by what still burns */
-        /* and every billow is deepest in its middle: its rim and its creases are the first to go from white to orange to red */ vec2 nn=t.rg*2.-1.; float rim=1.-sqrt(max(0.,1.-dot(nn,nn))); float hc=clamp(heat,0.,1.), h=heat*1.36-t.b*mix(.80,.46,hc)-.17*(1.-hc)+(t.a-.6)*.36*heat-rim*.62*min(heat,1.15); vec3 e=fire(h)*smoothstep(.0,.16,heat); float soot=1.-smoothstep(.0,.5,h);
-        c=vC.rgb*puffLight(t)*a*soot+vec3(.75,.12,.012)*smoothstep(.05,.55,heat)*(1.-t.b)*a*soot; c+=e*a*(1.-vHz.a*.6); c=mix(c,vHz.rgb*a,vHz.a*.8);
-      } else if(vT==${T.MIST}){ vec4 f=texture2D(tPuff,vUv*3.7+vM.w); float g=t.a*(.35+.65*t.b)*(.45+1.1*f.b*f.b); a=smoothstep(age*.30,age*.30+.95,g*2.3)*vC.a*ground; c=vC.rgb*(vAmb+vL*(.75+.55*max(0.,.3-vDir.z)))*a; c=mix(c,vHz.rgb*a,vHz.a); }
-      else { float eat=mix(-.15,.62,age*age); a=smoothstep(eat,eat+.75,t.a*(.62+.5*t.b))*vC.a*ground; c=vC.rgb*puffLight(t)*a; c=mix(c,vHz.rgb*a,vHz.a); }
+      vec4 t=read(vUv); if(t.a<.004) discard; float soft=vKind==${T.LICK}?smoothstep(-.10,.10,vSoft):vKind==${T.SPLASH}?1.:vKind==${T.BLAST}?smoothstep(-.12,.45,vSoft):smoothstep(-.10,.60,vSoft);
+      if(uSolid.w>.5&&vKind!=${T.LICK}&&vKind!=${T.SPLASH}){ /* close up: wisps finer than the pictures, only where the cloud is neither thick nor gone */ float n=texture2D(tPuff,vUv*.55+vM.w*vec2(5.3,9.1)).b-.5; t.a=clamp(t.a+n*.62*t.a*(1.-t.a)*1.6,0.,1.); }
+      soft*=clear(vKind==${T.LICK}?.35:vKind==${T.SPLASH}?.5:.9); a=t.a*vC.a*soft;
+      if(vKind==${T.BALL}||vKind==${T.BLAST}||vKind==${T.LICK}){
+        float x=t.r-.50196, m=.42+.05*t.g, h=t.b*t.b*1.6*(vKind==${T.LICK}?1.:.72+.42*t.g); /* the creases between two billows are the first to go dark */ vec3 e=fire(h*(vKind==${T.LICK}?vM.z*1.15:vM.z<.7?vM.z*1.5:(.55+.55*vM.z)*mix(1.,.70,smoothstep(.02,.12,vM.x)))) /* white only for a blink */;
+        if(vKind==${T.LICK}){ c=e*a*add; a*=.75*smoothstep(.02,.4,h); }
+        else { c=(vC.rgb*lit(max(m+x,0.),t.g,max(m-x,0.),t.a)+e*(1.-vHz.a*.6))*a; c=mix(c,vHz.rgb*a,vHz.a*.8); }
+      } else if(vKind==${T.MIST}){ float f=texture2D(tPuff,vUv*2.3+vM.w).b; a*=.35+1.1*f*f; c=vC.rgb*lit(t.r,t.g,t.b,t.a)*a; c=mix(c,vHz.rgb*a,vHz.a); }
+      else { c=vC.rgb*lit(t.r,t.g,t.b,t.a)*a; c=mix(c,vHz.rgb*a,vHz.a); }
     }
-    if(vT!=${T.SMOKE}&&vT!=${T.MIST}&&vT!=${T.DROP}) c*=.55+.45*min(vGk,1.);
+    if(vKind!=${T.SMOKE}&&vKind!=${T.MIST}&&vKind!=${T.DROP}&&vKind!=${T.SPLASH}) c*=.55+.45*min(vGrid.z,1.);
     if(a<.002&&max(c.r,max(c.g,c.b))<.003) discard; gl_FragColor=vec4(max(c,0.),clamp(a,0.,1.));
   }`;
 
+/** Kinds that cover the picture (what fill and ration count), and the burning ones among them. */ const GAS = new Uint8Array(16), HOT = new Uint8Array(16); for (const k of [T.SMOKE, T.BALL, T.MIST, T.BLAST]) GAS[k] = 1; for (const k of [T.BALL, T.BLAST]) HOT[k] = 1;
+/** These stand on their place instead of floating round it: their foot is 3 % above the lower edge of the picture. */ const FOOT = new Uint8Array(16); FOOT[T.BLAST] = FOOT[T.SPLASH] = 1; const STAND = .94;
 const BUCKETS = 256, ss = smooth;
 /** Crash Mode, in layers over the whole picture: how much smoke, how much burning gas, and how much of everything soft together with flashes and shock rings, is drawn at most. First goes what nobody
  *  can see: puffs behind other puffs that already hide them (a coarse picture of GW x GH cells says which). Only what is still over the limit is thinned out: some puffs go, the others get denser
@@ -89,6 +120,7 @@ const GW = 32, GH = 16;
 /** A flash or a ring that is weaker than this only costs. */ const FAINT = .045;
 /** Opacity of a puff that stands for 1/keep of them, two at most: in a thick cloud that is enough, and a lone puff over the street must not turn into a black ball. */ export const denser = (a: number, keep: number): number => (a <= 0 ? 0 : Math.max(a, Math.min(.94, 1 - Math.pow(1 - Math.min(.99, a), 1 / Math.max(.5, keep)))));
 /** Share of the player's clock that flashes keep in slow motion, and the part of a fireball's life in which it is white. */ export const QUICK = .75, WHITE = .22;
+const P0 = new THREE.Vector3();
 export class Sprites {
   readonly mesh: THREE.Mesh; live = 0; /** How many times the soft sprites cover the whole screen (what the graphics chip pays for). */ fill = 0; /** 0..1 how far that is over what a phone can take: then a part of the older smoke steps back. */ private crowd = 0;
   /** Crash Mode: the camera stands 17 m from a burning wreck for ten seconds. Then smoke is rationed (RATION), and what drifts between the lens and the wreck steps aside. */ ration = false; /** Layers over the picture before anything is thinned out, clipped to the picture: smoke and cooling fire, burning gas. */ readonly want = { soft: 0, hot: 0 }; /** Shares that are drawn now. */ readonly keep = { soft: 1, hot: 1 };
@@ -98,6 +130,12 @@ export class Sprites {
   private cr: Float32Array; private cg: Float32Array; private cb: Float32Array; private ca: Float32Array; private heat: Float32Array; private seed: Float32Array; private floor: Float32Array; private len: Float32Array; private kind: Uint8Array; private flag: Uint8Array;
   private order: Uint16Array; private key: Uint8Array; private count = new Uint16Array(BUCKETS + 1); private cur = 0; private top = 0;
   private iP: THREE.InstancedBufferAttribute; private iC: THREE.InstancedBufferAttribute; private iA: THREE.InstancedBufferAttribute; private iM: THREE.InstancedBufferAttribute; private all: THREE.InstancedBufferAttribute[]; private g = new THREE.InstancedBufferGeometry(); /** Player's car, w = how much to keep it clear of smoke. */ readonly car = { value: new THREE.Vector4(0, 0, 0, 0) }; private px2 = { value: new THREE.Vector2(.002, 0) };
+  /** Depth of the last picture, x = 1 when it may be used, near, far, w = 1 for wisps finer than the books. */ private solid = { value: new THREE.Texture() as THREE.Texture }; private solidK = { value: new THREE.Vector4(0, .15, 1800, 0) }; private was = { value: new THREE.Matrix4() }; private lastVP = new THREE.Matrix4(); private lastAt = new THREE.Vector3(1e9, 0, 0); private lastTo = new THREE.Vector3();
+  /** Once per picture, before it is drawn. depth = the depth picture of the last one, or null (none is kept at quality low, or it is being drawn into right now). fine = wisps finer than the books. After a jump of the camera there is nothing to compare with. */
+  behind(cam: THREE.PerspectiveCamera, depth: THREE.Texture | null, fine: boolean): void {
+    const e = cam.matrixWorld.elements, d = this.lastAt.distanceToSquared(P0.set(e[12], e[13], e[14])), turn = -(e[8] * this.lastTo.x + e[9] * this.lastTo.y + e[10] * this.lastTo.z), K = this.solidK.value; this.lastAt.copy(P0); this.lastTo.set(-e[8], -e[9], -e[10]); if (depth) this.solid.value = depth;
+    K.set(depth && d < 25 && turn > .9 ? 1 : 0, cam.near, cam.far, fine ? 1 : 0); this.was.value.copy(this.lastVP); this.lastVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+  }
 
   constructor(readonly cap: number, private ground: (x: number, z: number) => number) {
     const f = (): Float32Array => new Float32Array(cap); this.px = f(); this.py = f(); this.pz = f(); this.vx = f(); this.vy = f(); this.vz = f(); this.ax = f(); this.ay = f(); this.az = f();
@@ -106,7 +144,7 @@ export class Sprites {
     const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (n: string): THREE.InstancedBufferAttribute => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.iP = at('iP'); this.iC = at('iC'); this.iA = at('iA'); this.iM = at('iM'); this.all = [this.iP, this.iC, this.iA, this.iM]; g.instanceCount = 0;
-    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, tPuff: { value: puffTexture() }, uPx: this.px2, uCar: this.car }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, ...BOOKS, tPuff: { value: puffTexture() }, uPx: this.px2, uCar: this.car, uMirror: U.uMirror, ...SHADE, tDepth: this.solid, uSolid: this.solidK, uWas: this.was }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20.5; /* smoke hides street-lamp halos (20) but not the lamps of cars (21) */ this.mesh.visible = false; this.mesh.name = 'fx-sprites';
   }
   /** Add one. Returns its slot so the caller can set axis, floor and so on with the helpers below. Never fails: the oldest one goes when full. */
@@ -130,12 +168,12 @@ export class Sprites {
     const quick = game > 0 ? Math.max(game, real * QUICK) : 0; let live = 0, top = 0; const n = this.top, px = push ? push.p.x : 0, py = push ? push.p.y + .7 : 0, pz = push ? push.p.z : 0, sp = push ? Math.hypot(push.v.x, push.v.z) : 0;
     for (let i = 0; i < n; i++) {
       if (this.max[i] <= 0) continue; if (this.flag[i]) { this.max[i] = 0; continue; }
-      const k = this.kind[i], dt = k === T.FLASH || (k === T.BALL && this.heat[i] > 1 && this.t[i] < this.max[i] * WHITE) ? quick : game;
+      const k = this.kind[i], dt = k === T.FLASH || (HOT[k] && this.heat[i] > 1 && this.t[i] < this.max[i] * WHITE) ? quick : game;
       const t = (this.t[i] += dt); if (t >= this.max[i]) { this.max[i] = 0; continue; } live++; top = i + 1;
       const d = Math.exp(-this.drag[i] * dt); let vx = this.vx[i], vy = this.vy[i], vz = this.vz[i];
-      if (k === T.SMOKE || k === T.BALL || k === T.MIST) {
+      if (GAS[k] || k === T.LICK) {
         vx = wx + (vx - wx) * d; vz = wz + (vz - wz) * d; vy = vy * d - this.grav[i] * dt;
-        if (sp > 6) { const dx = this.px[i] - px, dy = this.py[i] - py, dz = this.pz[i] - pz, q = dx * dx + dy * dy + dz * dz; if (q < 7) { const f = (1 - q / 7) * Math.min(1, dt * 7); vx += (push!.v.x * .45 - vx) * f + dx * f * 3; vz += (push!.v.z * .45 - vz) * f + dz * f * 3; vy += f * 1.6; } }
+        if (sp > 6 && GAS[k]) { const dx = this.px[i] - px, dy = this.py[i] - py, dz = this.pz[i] - pz, q = dx * dx + dy * dy + dz * dz; if (q < 7) { const f = (1 - q / 7) * Math.min(1, dt * 7); vx += (push!.v.x * .45 - vx) * f + dx * f * 3; vz += (push!.v.z * .45 - vz) * f + dz * f * 3; vy += f * 1.6; } }
       } else { vx *= d; vz *= d; vy = vy * d - this.grav[i] * dt; }
       let y = this.py[i] + vy * dt; const fl = this.floor[i];
       if (y < fl + .015 && vy < 0) {                                  // bounce: check the real ground once, then lose speed
@@ -148,8 +186,8 @@ export class Sprites {
   /** Crash Mode: opacity of a puff after everything between the lens and the wreck has stepped aside. `shown` is what the vertex shader leaves of it (the same rules); on top of that big puffs that are
    *  nearer than the wreck go, and what would only be a faint veil over the picture is not drawn at all. */
   private aside(i: number, kind: number, s: number, u: number, a: number): number {
-    const c = this.view, dx = this.px[i] - c[0], dy = this.py[i] - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) return 0; const r = s / d, car = this.car.value;
-    let shown = kind === T.BALL ? ss(1.4, 4.2 + s * 1.5, d) * (1 - ss(.15, .33, r) * ss(.03, .13, u)) * (1 - ss(.7, 1.2, r)) : ss(1.6, 5 + s * 1.4, d) * (1 - ss(.45, .72, r)), stay = 1;
+    const c = this.view, dx = this.px[i] - c[0], dy = this.py[i] + FOOT[kind] * s * STAND - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) return 0; const r = s / d, car = this.car.value;
+    let shown = kind === T.BLAST ? ss(1.4, 4.2 + s * .9, d) * (1 - ss(.46, .75, r) * ss(.03, .13, u)) * (1 - ss(.8, 1.3, r)) : kind === T.BALL ? ss(1.4, 4.2 + s * 1.5, d) * (1 - ss(.15, .33, r) * ss(.03, .13, u)) * (1 - ss(.7, 1.2, r)) : ss(1.6, 5 + s * 1.4, d) * (1 - ss(.45, .72, r)), stay = 1;
     if (car.w > 0) {
       const tx = car.x - c[0], ty = car.y - c[1], tz = car.z - c[2], cd = Math.max(.1, Math.hypot(tx, ty, tz)), along = (dx * tx + dy * ty + dz * tz) / cd, w = Math.min(1, car.w); stay = 1 - .85 * w * ss(.10, .25, u) * ss(.13, .30, r) * (1 - ss(cd - 4, cd - .5, along));
       if (along > 0) shown *= 1 - .86 * w * (1 - ss(cd - .4, cd + 1.6, along)) * (1 - ss(1, 2.4 + s * .7, Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along)) * cd / Math.max(along, 1)));
@@ -158,19 +196,19 @@ export class Sprites {
   }
   private shown = 0; private open = new Float32Array(GW * GH); private front: Float32Array;
   /** Opacity by age, without everything the camera has a say in. */
-  private aged(k: number, u: number): number { const inv = 1 - u; return k === T.BALL ? Math.min(1, inv * 2.6) * Math.min(1, u * 30 + .5) : Math.min(1, u * 9) * inv * Math.sqrt(inv); }
+  private aged(k: number, u: number, heat: number): number { const inv = 1 - u; return HOT[k] ? Math.min(1, inv * 2.2) * (heat < .7 ? Math.min(1, u * 7) : Math.min(1, u * 30 + .5)) : Math.min(1, u * 9) * (k === T.MIST ? inv * Math.sqrt(inv) : inv); /* the pictures thin out by themselves */ }
   /** Crash Mode, near to far: which puffs are hidden behind others (`front`, 0 = nobody sees it), how many layers the rest would paint, and what share of them may stay. Quickly down, slowly up again. */
   private share(cam: THREE.PerspectiveCamera, m: number): void {
     const e = cam.matrixWorld.elements, c = this.view, lens = 1 / Math.tan(cam.fov * Math.PI / 360), side = lens / cam.aspect, open = this.open; c[0] = e[12]; c[1] = e[13]; c[2] = e[14]; c[3] = -e[8]; c[4] = -e[9]; c[5] = -e[10]; open.fill(1); let soft = 0, hot = 0, rest = 0;
     for (let j = m - 1; j >= 0; j--) {
-      const i = this.order[j], k = this.kind[i], gas = k === T.SMOKE || k === T.BALL || k === T.MIST; if (this.flag[i] || (!gas && k !== T.FLASH && k !== T.RING)) continue; const u = this.t[i] / this.max[i], inv = 1 - u, s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv); this.front[i] = 1; if (gas ? this.aside(i, k, s, u, this.ca[i] * this.aged(k, u)) < .004 : inv * inv * this.ca[i] < FAINT) continue;
-      const dx = this.px[i] - c[0], dy = this.py[i] - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) continue; const x = (dx * e[0] + dy * e[1] + dz * e[2]) / d * side, y = (dx * e[4] + dy * e[5] + dz * e[6]) / d * lens, w = s / d * side, l = s / d * lens;
+      const i = this.order[j], k = this.kind[i], gas = GAS[k]; if (this.flag[i] || (!gas && k !== T.FLASH && k !== T.RING)) continue; const u = this.t[i] / this.max[i], inv = 1 - u, s = this.s0[i] + (this.s1[i] - this.s0[i]) * (1 - inv * inv * inv); this.front[i] = 1; if (gas ? this.aside(i, k, s, u, this.ca[i] * this.aged(k, u, this.heat[i])) < .004 : inv * inv * this.ca[i] < FAINT) continue;
+      const dx = this.px[i] - c[0], dy = this.py[i] + FOOT[k] * s * STAND - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) continue; const x = (dx * e[0] + dy * e[1] + dz * e[2]) / d * side, y = (dx * e[4] + dy * e[5] + dz * e[6]) / d * lens, w = s / d * side, l = s / d * lens;
       let q = Math.max(0, Math.min(1, x + w) - Math.max(-1, x - w)) * Math.max(0, Math.min(1, y + l) - Math.max(-1, y - l)) / 4; if (!gas) { rest += q; continue; } if (q <= 0) continue;
       // the cells it lies on: how open is the view to it, and how much does it close for those behind? Its rim and what age has eaten hide nothing.
-      const a = this.shown * (k === T.BALL ? .9 * (1 - ss(.35, 1, u)) : .75 * (1 - .7 * u * u)), gx = (x * .5 + .5) * GW, gy = (y * .5 + .5) * GH, rx = Math.max(.8, w * .5 * GW), ry = Math.max(.8, l * .5 * GH) /* never between the middles of four cells */, x0 = Math.max(0, Math.floor(gx - rx)), x1 = Math.min(GW - 1, Math.floor(gx + rx)), y0 = Math.max(0, Math.floor(gy - ry)), y1 = Math.min(GH - 1, Math.floor(gy + ry)); let see = 0, all = 0;
+      const a = this.shown * (HOT[k] ? .9 * (1 - ss(.35, 1, u)) : .75 * (1 - .7 * u * u)), gx = (x * .5 + .5) * GW, gy = (y * .5 + .5) * GH, rx = Math.max(.8, w * .5 * GW), ry = Math.max(.8, l * .5 * GH) /* never between the middles of four cells */, x0 = Math.max(0, Math.floor(gx - rx)), x1 = Math.min(GW - 1, Math.floor(gx + rx)), y0 = Math.max(0, Math.floor(gy - ry)), y1 = Math.min(GH - 1, Math.floor(gy + ry)); let see = 0, all = 0;
       for (let v = y0; v <= y1; v++) for (let h = x0; h <= x1; h++) { const r = Math.hypot((h + .5 - gx) / rx, (v + .5 - gy) / ry); if (r > 1) continue; const f = 1 - r * .5; see += open[v * GW + h] * f; all += f; }
       const vis = all > 0 ? ss(.05, .20, see / all) : 1; this.front[i] = vis; if (vis <= .01) continue; if (a * vis > .02 && w * GW > 1.4) for (let v = y0; v <= y1; v++) for (let h = x0; h <= x1; h++) { const r = Math.hypot((h + .5 - gx) / rx, (v + .5 - gy) / ry), f = r < .55 ? 1 : (.9 - r) / .35; if (f > 0) open[v * GW + h] *= 1 - a * vis * f; }
-      const h = k === T.BALL && this.heat[i] >= .7 ? 1 - ss(.3, .55, u) : 0; hot += q * h; soft += q * (1 - h);
+      const h = HOT[k] && this.heat[i] >= .7 ? 1 - ss(.3, .55, u) : 0; hot += q * h; soft += q * (1 - h);
     }
     this.want.soft = soft; this.want.hot = hot; const K = this.keep, go = (now: number, sum: number, most: number, least: number, down: number): number => { const to = Math.min(1, Math.max(least, most / Math.max(sum, .01))); return now + (to - now) * (to < now ? down : .06); }; K.hot = go(K.hot, hot, RATION.hot, RATION.fire, .9); K.soft = go(K.soft, soft, Math.min(RATION.soft, Math.max(RATION.soft / 2, RATION.all - rest - hot * K.hot)), RATION.least, .5);
   }
@@ -188,13 +226,13 @@ export class Sprites {
       let ax = this.ax[i], ay = this.ay[i], az = this.az[i];
       if (!this.flag[i]) {
         if (k === T.STREAK) a *= inv * (2 - inv); else if (k === T.DROP) a *= Math.min(1, inv * 2);
-        else if (k === T.FLASH || k === T.RING) { a *= inv * inv; if (ration && a < FAINT) continue; } else if (k === T.BALL) { a *= Math.min(1, inv * 2.6) * Math.min(1, u * 30 + .5); heat *= Math.max(0, 1 - u * 1.22) ** 1.45; }
-        else if (k === T.LICK) a *= Math.min(1, u * 8) * Math.min(1, inv * 2.2); else a *= Math.min(1, u * 9) * inv * Math.sqrt(inv);
+        else if (k === T.FLASH || k === T.RING) { a *= inv * inv; if (ration && a < FAINT) continue; } else if (HOT[k]) a *= this.aged(k, u, this.heat[i]);
+        else if (k === T.LICK) a *= Math.min(1, u * 5) * Math.min(1, inv * 2.6); else if (k === T.SPLASH) a *= Math.min(1, inv * 2.4); else a *= this.aged(k, u, this.heat[i]);
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
-      if (ration && !this.flag[i] && (k === T.SMOKE || k === T.BALL || k === T.MIST)) { const fire = k === T.BALL && this.heat[i] >= .7, h = fire ? 1 - ss(.3, .55, u) : 0, q = Math.max(fire ? RATION.fire * (1 - .5 * u) : 0, this.keep.soft + (this.keep.hot - this.keep.soft) * h), turn = (this.seed[i] * 61.7) % 1; a = this.aside(i, k, s, u, a) * this.front[i]; if (q < .99) a = (a + (denser(a, q) - a) * (1 - h)) * Math.min(1, Math.max(0, .5 + (q - turn) * 9)); if (a < .012) continue; }
-      if (k === T.SMOKE || k === T.BALL || k === T.MIST) { if (crowd > .02 && u > .25 && (k !== T.BALL || this.heat[i] < .7)) /* smoke, never the fireballs */ a *= Math.min(1, Math.max(0, 1 + (this.seed[i] - crowd * .7) * 5)); const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (k !== T.BALL ? .72 : u > .13 ? .33 : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
-      P[o] = this.px[i]; P[o + 1] = this.py[i]; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i]; w++;
+      if (ration && !this.flag[i] && GAS[k]) { const fire = HOT[k] && this.heat[i] >= .7, h = fire ? 1 - ss(.3, .55, u) : 0, q = Math.max(fire ? RATION.fire * (1 - .5 * u) : 0, this.keep.soft + (this.keep.hot - this.keep.soft) * h), turn = (this.seed[i] * 61.7) % 1; a = this.aside(i, k, s, u, a) * this.front[i]; if (q < .99) a = (a + (denser(a, q) - a) * (1 - h)) * Math.min(1, Math.max(0, .5 + (q - turn) * 9)); if (a < .012) continue; }
+      if (GAS[k]) { if (crowd > .02 && u > .25 && (!HOT[k] || this.heat[i] < .7)) /* smoke, never the fireballs */ a *= Math.min(1, Math.max(0, 1 + (this.seed[i] - crowd * .7) * 5)); const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (!HOT[k] ? .72 : u > .13 ? (k === T.BLAST ? .75 : .33) : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
+      P[o] = this.px[i]; P[o + 1] = this.py[i] + FOOT[k] * s * STAND; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i]; w++;
     }
     this.fill = fill; this.g.instanceCount = w; this.mesh.visible = w > 0; if (!w) return;
     for (let q = 0; q < 4; q++) { const b = this.all[q]; b.clearUpdateRanges(); b.addUpdateRange(0, w * 4); b.needsUpdate = true; }

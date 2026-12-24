@@ -12,15 +12,26 @@ import { beyond } from './districts/edge';
 import { put } from './districts/furniture';
 import { Look } from './districts/looks';
 import { stripe } from './roads';
+import { CELL, T0, type Terrain } from './terrain';
 
-const STEP = 46, /** Further from every road and track than this nobody goes. */ REACH = 105, EARTH = withMat(Look.dirt, { col: 0x8a6a4c, col2: 0x4a3a30 }), LIGHT = withMat(Look.dirt, { col: 0xa58459, col2: 0x5c4634 }), RUT = withMat(Look.dirt, { col: 0x5e4a3c, col2: 0x3a2e2a, variant: 'road' }), RUT_DRY = withMat(RUT, { col: 0x6a4238, col2: 0x47302e });
+const STEP = 46, /** Further from every road and track than this nobody goes. */ REACH = 105, EARTH = withMat(Look.dirt, { col: 0x8a7456, col2: 0x62503c }), LIGHT = withMat(Look.dirt, { col: 0x9d8562, col2: 0x6e5b44 }), RUT = withMat(Look.dirt, { col: 0x85704f, col2: 0x62503a, variant: 'road' }), RUT_DRY = withMat(RUT, { col: 0x9a6846, col2: 0x70492f });
 /** Places that need something even if the net of the search misses them. */
 const FIRST: readonly (readonly [number, number])[] = [[-368, 696], [-352, 736], [-304, 748], [-312, 690]];
 /** Which things lie about: dry country in the north and west, farm land everywhere else. */
 const FARM = ['bales', 'crates', 'crop', 'bales', 'wreck', 'crates'] as const, DRY = ['crates', 'tyres', 'wreck', 'barrels', 'crates', 'tyres'] as const;
 
+/** Finds out where somebody has laid something flat over the land (squares, yards, floors): nothing grows there (turf.ts). Kept in roadGap, where 33 to 254 all mean "no road near": 254 = covered. */
+function paved(b: WorldBuilder, T: Terrain): void {
+  const { H, roadGap: gap, side } = T, last = side - 1, at = (v: number): number => (v - T0) / CELL; for (const s of b.sinks.values()) {
+    if (s.cx >= 100000) continue; const P = s.pos; for (const [I, n] of [[s.mass, s.nm], [s.det, s.nd]] as const) for (let q = 0; q < n; q += 3) {
+      const p = I[q] * 3, o = I[q + 1] * 3, e = I[q + 2] * 3, x0 = P[p], z0 = P[p + 2], x1 = P[o] - x0, z1 = P[o + 2] - z0, x2 = P[e] - x0, z2 = P[e + 2] - z0, up = z1 * x2 - x1 * z2; if (up < 1) continue; // small, steep or upside down
+      const i0 = Math.max(0, Math.ceil(at(x0 + Math.min(0, x1, x2)))), i1 = Math.min(last, Math.floor(at(x0 + Math.max(0, x1, x2)))), j0 = Math.max(0, Math.ceil(at(z0 + Math.min(0, z1, z2)))), j1 = Math.min(last, Math.floor(at(z0 + Math.max(0, z1, z2))));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * side + i; if (gap[k] <= 32) continue; const x = T0 + i * CELL - x0, z = T0 + j * CELL - z0, u = (z * x2 - x * z2) / up, v = (z1 * x - x1 * z) / up; if (u < 0 || v < 0 || u + v > 1) continue; const d = P[p + 1] + (P[o + 1] - P[p + 1]) * u + (P[e + 1] - P[p + 1]) * v - H[k]; if (d > -0.3 && d < 0.6) gap[k] = 254; }
+    }
+  }
+}
 export function meadows(b: WorldBuilder, g: LaneGraph, ways: LaneGraph): number {
-  const T = b.terrain; if (!T) return 0; const r = new Rng(4711), C = 24, near = new Map<number, [number, number, number][]>(), key = (x: number, z: number): number => Math.floor(x / C) * 4096 + Math.floor(z / C);
+  const T = b.terrain; if (!T) return 0; paved(b, T); const r = new Rng(4711), C = 24, near = new Map<number, [number, number, number][]>(), key = (x: number, z: number): number => Math.floor(x / C) * 4096 + Math.floor(z / C);
   const note = (x: number, z: number, rad: number): void => { const k = key(x, z), l = near.get(k); if (l) l.push([x, z, rad]); else near.set(k, [[x, z, rad]]); };
   for (const p of b.props) note(p.x, p.z, 0); for (const m of b.models) note(m.x, m.z, 5);
   for (const c of b.colliderDefs) { if (c.t === 'box') { note(c.x, c.z, Math.min(18, Math.hypot(c.hx, c.hz))); continue; } for (let i = 0; i < c.pts.length; i += 9) note(c.pts[i], c.pts[i + 2], 2); }
@@ -41,7 +52,7 @@ export function meadows(b: WorldBuilder, g: LaneGraph, ways: LaneGraph): number 
   const O = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, ruts = (p: V3, q: V3, open: number): void => {
     const L = Math.hypot(q.x - p.x, q.z - p.z), m = Math.max(3, Math.ceil(L / 3)), bow = Math.min(5, L * 0.08) * (Math.round(p.x) % 2 ? 1 : -1), line: V3[] = []; if (L < 14) return;
     for (let i = 0; i <= m; i++) { const t = i / m, c = Math.sin(t * Math.PI) * bow, x = p.x + (q.x - p.x) * t - ((q.z - p.z) / L) * c, z = p.z + (q.z - p.z) * t + ((q.x - p.x) / L) * c, y = T.groundY(x, z); if (!T.solidAt(x, z) || y < -0.4 || Math.abs(b.groundY(x, z) - y) > 1.7) return; E.x = x; E.y = y; E.z = z; if (t < open && g.nearestLane(E, 11, undefined, true)) return; if (i && Math.abs(y - line[i - 1].y) > 1.5) return; line.push({ x, y: Math.max(y, b.groundY(x, z)) + 0.04, z }); }
-    const m2 = p.z < -430 ? RUT_DRY : RUT; for (const o of [-0.85, 0.85]) stripe(b, line, o, 1.5, L - (open < 1 ? 5 : 1.5), 0.55, m2, 3);
+    const m2 = p.z < -430 ? RUT_DRY : RUT; for (const o of [-0.85, 0.85]) stripe(b, line, o, 1.5, L - (open < 1 ? 5 : 1.5), 0.4, m2, 3);
   };
   spots.forEach((p, i) => {
     let best: V3 | null = null, d = 95; for (let k = 0; k < i; k++) { const l = Math.hypot(spots[k].x - p.x, spots[k].z - p.z); if (l < d) { d = l; best = spots[k]; } } if (best) ruts(p, best, 1);

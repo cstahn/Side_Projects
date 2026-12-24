@@ -52,6 +52,8 @@ TRAPS
   * Never put two sheets in the same place (front and back of a blade): move one by a millimetre.
   * A crease with fine=True adds a mesh row round the whole car. Expensive; `beside` is cheaper.
   * The caliper belongs to 'shell' (it must not turn), the disc to the wheel.
+  * Ring rows that go inwards at the bottom must be offset square to the outline of the car, or the skin folds over itself at the corners: `plan` in car_small_common.py does it.
+  * Far versions of small budgets (traffic, under 900 triangles): `thin(k, n)` in car_small_common.py takes the least visible corners out after k.exact(). Worked examples: car_pico.py, car_hatch.py.
   * Things on one side only (fuel flap): build_skin(sides=(1,)), hand the faces back with assign, build_skin(sides=(-1,)).
 """
 import sys, os, math, time

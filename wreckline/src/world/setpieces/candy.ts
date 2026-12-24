@@ -71,7 +71,7 @@ export class FerrisWheel extends Seaside {
     this.lying = this.bump(C0.cylinder(2.1, R0 - .4)); this.lying.setEnabled(false);
     this.rim = inst(g, 'cc_wheel', 1, false); this.rimLo = inst(g, 'cc_wheel_lo', 1); this.pods = inst(g, 'cc_gondola', PODS, false); this.podsLo = inst(g, 'cc_gondola_lo', PODS); for (const m of [this.rimLo && this.rim, this.podsLo && this.pods]) if (m) g.gfx.reflect(m, false); // the eye gets full detail, shadow and wet road always the simple model
     this.outline = inst(g, 'cc_wheel_g', 1, false); this.beam = g.gfx?.scene ? new Beam(g) : null;
-    const T = [0xff8fb4, 0x7fd8c0, 0xffd98a, 0x9fb8ff, 0xffa98a], c = new THREE.Color(); for (const m of [this.pods, this.podsLo]) if (m) for (let i = 0; i < PODS; i++) m.setColorAt(i, c.setHex(T[i % 5])); this.onRestore();
+    const T = [0xa5382c, 0xe0d5be, 0x2f4b63, 0xc2913f, 0x4d7d7b], c = new THREE.Color(); for (const m of [this.pods, this.podsLo]) if (m) for (let i = 0; i < PODS; i++) m.setColorAt(i, c.setHex(T[i % 5])); this.onRestore();
   }
   /** The way it will take, in steps of a metre: middle of the track, height of the ground, height the hub needs to clear it. */
   private route(): void {
@@ -84,7 +84,7 @@ export class FerrisWheel extends Seaside {
     const p = this.p, a = this.a; p.x = a.pos.x; p.y = a.pos.y + WHEEL.hub; p.z = a.pos.z; p.yaw = a.heading; p.lean = 0; Object.assign(this.q, p); this.s = this.v = this.vy = this.lean = this.leanV = this.swing = this.swingV = 0; this.spin = .1; this.grounded = false; this.left = PODS; this.popped.fill(0); this.hits.clear(); this.lying.setEnabled(false); for (const l of this.lights) l.kill(); this.lights.length = 0; dim(this.rim, 1); dim(this.rimLo, 1); this.said = 0;
   }
   protected onWarn(): void { if (!this.S.length) this.route(); const g = this.g, h = v3(this.a.pos.x, this.a.pos.y + WHEEL.hub, this.a.pos.z); g.fx?.shake(.3, this.info.pos); for (const s of [-2.6, 2.6]) { h.z = this.a.pos.z + s; g.fx?.burst('sparks', h, { power: 2, count: 50 }); } this.say('crane_groan', h, 1, .8); }
-  protected onAction(): void { this.vy = 0; this.spin = .5; this.say('cable_snap', this.p, 1, .8); for (const c of [0xff5fa8, 0xffd27a]) { const l = this.g.gfx?.light?.(this.p, c, 2.2, 34); if (l) this.lights.push(l); } }
+  protected onAction(): void { this.vy = 0; this.spin = .5; this.say('cable_snap', this.p, 1, .8); for (const c of [0xffb488, 0xffd6a4]) { const l = this.g.gfx?.light?.(this.p, c, 2.2, 34); if (l) this.lights.push(l); } }
   private on(s: number): { x: number; z: number; dx: number; dz: number; g: number; env: number } { return this.S[clamp(Math.round(s), 0, this.S.length - 1)]; }
   protected move(dt: number): void {
     this.clock += dt; Object.assign(this.q, this.p); const p = this.p, g = this.g;
@@ -161,7 +161,7 @@ export class GiantCone extends Seaside {
   protected onRestore(): void { this.ang = this.rate = this.vy = this.rolled = 0; this.drop = false; this.splats.length = 0; this.hits.clear(); this.body.setEnabled(false); this.tip.x = this.a.pos.x; this.tip.y = this.a.pos.y; this.tip.z = this.a.pos.z; for (const s of this.scoops) { s.on = s.done = false; s.t = 0; } const p = this.pq; p.x = this.tip.x; p.y = this.tip.y; p.z = this.tip.z; p.ang = 0; p.head = this.heading; p.roll = 0; Object.assign(this.pp, p); if (this.mess) { for (let i = 0; i < 6; i++) this.mess.setMatrixAt(i, M0); this.mess.instanceMatrix.needsUpdate = true; } }
   protected onWarn(): void { this.gy = this.g.world?.groundY?.(288, 756) ?? SEA_FRONT; this.say('crane_groan', this.a.pos, .9, 1.3); this.g.fx?.shake(.2, this.info.pos); this.g.fx?.burst('sparks', this.a.pos, { power: 1.4 }); }
   protected onAction(): void { this.rate = .45; this.say('cable_snap', this.a.pos, .8, 1.2); }
-  private splat(x: number, z: number, r: number): void { if (this.splats.length >= 6) return; this.splats.push({ x, y: (this.g.world?.groundY?.(x, z) ?? this.gy) + .03, z, r, t: 0, a: x + z }); A.x = x; A.y = this.gy + .4; A.z = z; const f = this.g.fx; for (const c of [0xf08ab4, 0x8fdcc0, 0xf6e6cc]) { f?.burst('splash', A, { power: 1.5, color: c }); f?.burst('chunks', A, { power: 1.1, color: c }); } f?.shake(Math.min(.8, r * .08), A); this.say('splash', A, 1, .7); this.g.props?.smashInRadius(A, r * .55, 20, this.by); }
+  private splat(x: number, z: number, r: number): void { if (this.splats.length >= 6) return; this.splats.push({ x, y: (this.g.world?.groundY?.(x, z) ?? this.gy) + .03, z, r, t: 0, a: x + z }); A.x = x; A.y = this.gy + .4; A.z = z; const f = this.g.fx; for (const c of [0xd49a93, 0xa9c2a6, 0xe6d9bd]) { f?.burst('splash', A, { power: 1.5, color: c }); f?.burst('chunks', A, { power: 1.1, color: c }); } f?.shake(Math.min(.8, r * .08), A); this.say('splash', A, 1, .7); this.g.props?.smashInRadius(A, r * .55, 20, this.by); }
   /** Where the road is slippery. */ get puddles(): readonly Splat[] { return this.splats; }
   protected move(dt: number): void {
     this.clock += dt; const p = this.pq; Object.assign(this.pp, p); this.slip(dt); for (const s of this.scoops) if (s.on) this.run(s, dt);
@@ -183,11 +183,11 @@ export class GiantCone extends Seaside {
   }
   /** One scoop, off down the road. */
   private run(s: Scoop, dt: number): void {
-    if (s.done) return; s.t += dt; s.v.y -= GRAV * dt; s.p.x += s.v.x * dt; s.p.y += s.v.y * dt; s.p.z += s.v.z * dt; const k = Math.exp(-dt * .42); s.v.x *= k; s.v.z *= k; const gy = this.g.world?.groundY?.(s.p.x, s.p.z) ?? this.gy, sp = Math.hypot(s.v.x, s.v.z); s.roll += (sp / s.r) * dt; if (s.p.y < gy + s.r * .8) { s.p.y = gy + s.r * .8; if (s.v.y < -3) { this.g.fx?.burst('splash', s.p, { power: .8, color: 0xf6b0cc }); s.v.y *= -.35; } else s.v.y = 0; }
+    if (s.done) return; s.t += dt; s.v.y -= GRAV * dt; s.p.x += s.v.x * dt; s.p.y += s.v.y * dt; s.p.z += s.v.z * dt; const k = Math.exp(-dt * .42); s.v.x *= k; s.v.z *= k; const gy = this.g.world?.groundY?.(s.p.x, s.p.z) ?? this.gy, sp = Math.hypot(s.v.x, s.v.z); s.roll += (sp / s.r) * dt; if (s.p.y < gy + s.r * .8) { s.p.y = gy + s.r * .8; if (s.v.y < -3) { this.g.fx?.burst('splash', s.p, { power: .8, color: 0xe0b8ae }); s.v.y *= -.35; } else s.v.y = 0; }
     if (sp > 1) this.crush(s.p.x, gy, s.p.z, s.v.x / sp, s.v.z / sp, s.r * .6, s.r * .6, s.r * 1.4, sp * .7, s.r * .9); if (s.t > 3.1 || sp < 3) { s.done = true; s.on = false; this.splat(s.p.x, s.p.z, s.r * 2.3); }
   }
   /** Ice cream on the road: hardly any grip for five seconds after the last lick. */
-  private slip(dt: number): void { for (const s of this.splats) s.t += dt; if (!this.splats.length) return; const list = this.g.vehicles?.list; if (!list) return; for (const v of list) { if (!v.grounded) continue; for (const s of this.splats) if ((v.pos.x - s.x) ** 2 + (v.pos.z - s.z) ** 2 < (s.r * Math.min(1, s.t * 3)) ** 2 && Math.abs(v.pos.y - s.y) < 2) { v.wetGrip = .16; if (v.speed > 6 && this.g.time.frame % 5 === 0) { A.x = v.pos.x; A.y = s.y + .1; A.z = v.pos.z; this.g.fx?.burst('splash', A, { power: .35, count: 4, color: 0xf6b0cc }); } break; } } }
+  private slip(dt: number): void { for (const s of this.splats) s.t += dt; if (!this.splats.length) return; const list = this.g.vehicles?.list; if (!list) return; for (const v of list) { if (!v.grounded) continue; for (const s of this.splats) if ((v.pos.x - s.x) ** 2 + (v.pos.z - s.z) ** 2 < (s.r * Math.min(1, s.t * 3)) ** 2 && Math.abs(v.pos.y - s.y) < 2) { v.wetGrip = .16; if (v.speed > 6 && this.g.time.frame % 5 === 0) { A.x = v.pos.x; A.y = s.y + .1; A.z = v.pos.z; this.g.fx?.burst('splash', A, { power: .35, count: 4, color: 0xe0b8ae }); } break; } } }
   draw(alpha: number): void {
     const a = this.pp, b = this.pq, L = (x: number, y: number) => x + (y - x) * alpha; if (!this.whole && !this.waffle) return; const fired = this.phase === 'landed', cam = this.g.gfx.camera.position, near = Math.hypot(cam.x - b.x, cam.z - b.z) < 130;
     TV.set(L(a.x, b.x), L(a.y, b.y), L(a.z, b.z)); Q1.setFromAxisAngle(Y_AXIS, a.head + wrap(b.head - a.head) * alpha).multiply(Q2.setFromAxisAngle(X_AXIS, -L(a.ang, b.ang))).multiply(Q2.setFromAxisAngle(Y_AXIS, L(a.roll, b.roll))); M1.compose(TV, Q1, ONE);

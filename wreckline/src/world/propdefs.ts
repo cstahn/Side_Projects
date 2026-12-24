@@ -6,6 +6,7 @@
 import type { LampDef } from '../core/contracts';
 import type { PropDef, PropMaterial, V3 } from '../core/types';
 import { v3 } from '../core/math';
+import { AREAS } from './districts/plan';
 
 export type PropType = keyof typeof T;
 export type PropShape = 'box' | 'cyl' | 'cylx' | 'cylz' | 'ball';
@@ -37,10 +38,10 @@ interface Row {
 /* h half size of the collider, m mass in kg (how much speed it steals), brk closing speed in m/s that breaks it, v points, b boost gift. */
 const T = {
   cone:            { h: [.22, .47, .22], m: 6, brk: 1.6, v: 25, b: .010, mat: 'plastic', wind: .55, whole: 14, cull: 105 },
-  barrier:         { h: [1.05, .5, .3], m: 120, brk: 6, v: 90, b: .025, mat: 'plastic', push: 3, cull: 170, glow: 1 },
+  barrier:         { h: [1.05, .5, .3], m: 120, brk: 6, v: 90, b: .025, mat: 'plastic', push: 3, tints: [0xd8430f, 0xd8430f, 0xe6e2d8], cull: 170, glow: 1 },
   barrel:          { h: [.37, .54, .37], m: 60, brk: 5, v: 220, b: .05, mat: 'metal', fx: 'explode', push: 2.5, bits: [['d_metal', 2]], cull: 160, blast: [9, 10], shape: 'cyl' },
   bin:             { h: [.34, .55, .34], m: 25, brk: 3, v: 50, b: .015, mat: 'metal', fx: 'papers', wind: .8, whole: 3.5, bits: [['d_paper', 4]], cull: 130, shape: 'cyl' },
-  dumpster:        { h: [1.18, .78, .68], m: 420, brk: 12, v: 160, b: .035, mat: 'metal', fx: 'papers', push: 4.5, bits: [['d_paper', 4], ['d_metal', 1]], tints: [0x2fae6a, 0x2f7fd0, 0x9a5cff, 0xd9772a], cull: 190 },
+  dumpster:        { h: [1.18, .78, .68], m: 420, brk: 12, v: 160, b: .035, mat: 'metal', fx: 'papers', push: 4.5, bits: [['d_paper', 4], ['d_metal', 1]], tints: [0x2f5d3a, 0x27456a, 0x5a5f60, 0x6a4026], cull: 190 },
   hydrant:         { h: [.22, .5, .22], m: 90, brk: 7, v: 150, b: .04, mat: 'metal', fx: 'hydrant', whole: 1.6, cull: 130, shape: 'cyl' },
   bench:           { h: [1, .48, .32], m: 60, brk: 4, v: 70, b: .02, mat: 'wood', bits: [['d_plank', 2]], cull: 150 },
   lamp:            { h: [.17, 4.1, .17], m: 210, brk: 8.5, v: 180, b: .05, mat: 'metal', fx: 'sparks', topple: 1, cull: 420, glow: 1 },
@@ -50,7 +51,7 @@ const T = {
   sign_arrow:      { h: [1.1, .95, .12], m: 45, brk: 4, v: 80, b: .025, mat: 'metal', wind: .7, whole: 3, cull: 240, glow: 1 },
   parking_meter:   { h: [.14, .8, .12], m: 28, brk: 4, v: 60, b: .015, mat: 'metal', fx: 'sparks', topple: 1, cull: 95 },
   mailbox:         { h: [.34, .7, .32], m: 70, brk: 5, v: 90, b: .025, mat: 'metal', fx: 'papers', push: 3, whole: 1.7, bits: [['d_paper', 7]], cull: 150, glow: 1 },
-  newsbox:         { h: [.31, .63, .27], m: 32, brk: 3, v: 60, b: .02, mat: 'metal', fx: 'papers', wind: .85, whole: 2.6, bits: [['d_paper', 6]], tints: [0xff3b3b, 0xffc01f, 0x2f8fff, 0x30c48a, 0xff5fa8], cull: 140, glow: 1 },
+  newsbox:         { h: [.31, .63, .27], m: 32, brk: 3, v: 60, b: .02, mat: 'metal', fx: 'papers', wind: .85, whole: 2.6, bits: [['d_paper', 6]], tints: [0xa3281e, 0xc79420, 0x22558a, 0x2f6b4e, 0x33373a], cull: 140, glow: 1 },
   phonebox:        { h: [.6, 1.38, .6], m: 180, brk: 8, v: 200, b: .05, mat: 'glass', fx: 'sparks', bits: [['d_glass', 5]], cull: 230, glow: 1 },
   noodle_stall:    { h: [1.42, 1.3, .95], m: 190, brk: 4.5, v: 320, b: .09, mat: 'wood', fx: 'sparks', bits: [['d_plank', 3], ['d_paper', 3]], cull: 230, glow: 1 },
   fruit_stall:     { h: [1.35, 1.2, .8], m: 170, brk: 4.5, v: 300, b: .09, mat: 'wood', fx: 'fruit', bits: [['d_fruit', 14], ['d_plank', 2]], cull: 220, glow: 1 },
@@ -74,13 +75,13 @@ const T = {
   vending_machine: { h: [.56, 1.07, .43], m: 230, brk: 8, v: 220, b: .05, mat: 'metal', fx: 'sparks', push: 5, bits: [['d_can', 9], ['d_glass', 3]], cull: 220, glow: 1 },
   cafe_chair:      { h: [.27, .5, .29], m: 7, brk: 1.8, v: 25, b: .010, mat: 'metal', wind: .5, whole: 12, cull: 85 },
   bus_shelter:     { h: [1.95, 1.38, .72], m: 230, brk: 6, v: 280, b: .06, mat: 'glass', fx: 'sparks', bits: [['d_glass', 8]], cull: 270, glow: 1 },
-  portable_toilet: { h: [.66, 1.3, .66], m: 90, brk: 5, v: 200, b: .05, mat: 'plastic', wind: .62, push: 2.5, whole: 1.8, bits: [['d_paper', 6]], tints: [0x2a7fff, 0x21b26b, 0xff6a2a], cull: 200 },
+  portable_toilet: { h: [.66, 1.3, .66], m: 90, brk: 5, v: 200, b: .05, mat: 'plastic', wind: .62, push: 2.5, whole: 1.8, bits: [['d_paper', 6]], tints: [0x1f5390, 0x2d6b4a, 0x7a7f82], cull: 200 },
   generator:       { h: [1.05, .7, .55], m: 320, brk: 9, v: 320, b: .07, mat: 'metal', fx: 'explode', push: 5, bits: [['d_metal', 3], ['d_wheel', 2]], cull: 200, blast: [11, 12], glow: 1 },
   floodlight:      { h: [.55, 2.3, .42], m: 160, brk: 6, v: 170, b: .045, mat: 'metal', fx: 'sparks', topple: 1, wind: .7, cull: 360, glow: 1 },
   neon_sign_post:  { h: [.5, 3.1, .3], m: 290, brk: 8.5, v: 380, b: .08, mat: 'metal', fx: 'sparks', topple: 1, wind: .96, cull: 420, glow: 1 },
   kiosk:           { h: [1.3, 1.6, 1.3], m: 380, brk: 8, v: 300, b: .07, mat: 'wood', fx: 'papers', bits: [['d_paper', 12], ['d_plank', 3], ['d_glass', 2]], cull: 260, glow: 1 },
   statue:          { h: [1, 1.7, 1], m: 900, brk: 15, v: 500, b: .10, mat: 'concrete', bits: [['d_chunk_b', 3], ['d_chunk_a', 3]], cull: 260, glow: 1 },
-  container_small: { h: [1.7, 1.24, 1.2], m: 1400, brk: 19, v: 380, b: .08, mat: 'metal', push: 9, bits: [['d_metal', 3]], tints: [0xff5a36, 0x1fa8a0, 0xffb01f, 0x3f74ff, 0xff4f8a, 0x8ad04a], cull: 300 },
+  container_small: { h: [1.7, 1.24, 1.2], m: 1400, brk: 19, v: 380, b: .08, mat: 'metal', push: 9, bits: [['d_metal', 3]], tints: [0x7d3222, 0x1f4f66, 0x9a7422, 0x2f5440, 0x74797b, 0x93502a], cull: 300 },
   gas_pump:        { h: [.55, 1.2, .38], m: 170, brk: 7, v: 420, b: .09, mat: 'metal', fx: 'explode', bits: [['d_metal', 4]], cull: 240, blast: [14, 14], glow: 1 },
 } satisfies Record<string, Row>;
 
@@ -101,28 +102,31 @@ interface Head { x: number; y: number; z: number; color: number; intensity: numb
 const H = (x: number, y: number, z: number, color: number, intensity: number, radius: number, halo: number, mode?: LampDef['mode']): Head => ({ x, y, z, color, intensity, radius, halo, mode });
 /** Where each glowing prop throws light, in its own space. */
 export const PROP_LIGHTS: Partial<Record<PropType, Head[]>> = {
-  lamp: [H(0, 8.25, -2.5, 0xff9a3c, 1.6, 17, 2.4)],
-  lamp_double: [H(0, 8.25, -2.5, 0xff9a3c, 1.5, 16, 2.4), H(0, 8.25, 2.5, 0xff9a3c, 1.5, 16, 2.4)],
-  floodlight: [H(0, 4.9, -.4, 0xdcecff, 1.7, 15, 3)],
-  neon_sign_post: [H(.2, 3.9, 0, 0xff2e9a, 1.1, 11, 2.6), H(0, 3.1, 0, 0x29e0ff, .6, 8, 0)],
-  billboard_small: [H(0, 4.9, -.7, 0xffd08a, .9, 9, 1)],
-  noodle_stall: [H(0, 2.2, -.9, 0xff5a3a, .9, 7.5, 1.4)],
-  fruit_stall: [H(0, 2.1, -.7, 0xffd08a, .8, 7, 1)],
-  kiosk: [H(0, 2.7, -1.6, 0xffb52e, .8, 7.5, 1.2)],
-  phonebox: [H(0, 2.4, -.8, 0x29c8ff, .6, 5.5, .9)],
-  vending_machine: [H(0, 1.5, -.9, 0xbfe6ff, .6, 5, .8)],
-  bus_shelter: [H(0, 2.6, -.8, 0x29e0ff, .7, 7.5, 1.2)],
-  shop_window: [H(0, 2, -1.3, 0xffa860, .8, 6.5, 1.2)],
-  gas_pump: [H(0, 2.6, 0, 0xfff0d8, .7, 7, 1.3)],
-  table_umbrella: [H(0, 1.9, 0, 0xffd08a, .45, 4.5, 0)],
-  statue: [H(0, 1.4, 0, 0xffc87a, .6, 6, 0)],
-  tree: [H(0, 3.6, 0, 0xffd08a, .35, 6, 0)],
+  lamp: [H(0, 8.36, -2.5, 0xffd9b0, 1.0, 17, 1.7)],
+  lamp_double: [H(0, 8.36, -2.5, 0xffd9b0, .95, 16, 1.7), H(0, 8.36, 2.5, 0xffd9b0, .95, 16, 1.7)],
+  floodlight: [H(0, 4.9, -.4, 0xeef3ff, 1.6, 15, 2.4)],
+  neon_sign_post: [H(.2, 3.9, 0, 0xff8066, .95, 11, 1.8), H(0, 3.1, 0, 0xffd9b0, .5, 8, 0)],
+  billboard_small: [H(0, 4.9, -.7, 0xffe9cf, .85, 9, .8)],
+  noodle_stall: [H(0, 2.2, -.9, 0xffb071, .55, 7, .9)],
+  fruit_stall: [H(0, 2.1, -.7, 0xffd9a8, .5, 6.5, .8)],
+  kiosk: [H(0, 2.7, -1.6, 0xffcf94, .55, 7.5, .9)],
+  phonebox: [H(0, 2.4, -.8, 0xe4eeff, .5, 5.5, .7)],
+  vending_machine: [H(0, 1.5, -.9, 0xe4eeff, .5, 5, .5)],
+  bus_shelter: [H(0, 2.6, -.8, 0xeef2ff, .65, 7.5, .8)],
+  shop_window: [H(0, 2, -1.3, 0xffd9b0, .65, 6.5, .8)],
+  gas_pump: [H(0, 2.6, 0, 0xffefd8, .7, 7, 1)],
+  table_umbrella: [H(0, 1.9, 0, 0xffd9a8, .4, 4.5, 0)],
+  statue: [H(0, 1.4, 0, 0xffe2ba, .55, 6, 0)],
+  tree: [H(0, 3.6, 0, 0xffcf96, .3, 6, 0)],
 };
+/** Street lamps are LEDs: mostly warm white (3000 K), one in four neutral (4000 K). Every other one on the docks is still an old sodium lamp. */
+const lampColor = (x: number, z: number, c: number): number => { const n = Math.abs(Math.round(x * 3.7 + z * 5.3)), d = AREAS.rustwater; return x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ && n % 2 ? 0xffa552 : n % 4 === 2 ? 0xffe8d0 : c; };
 /** Lamp entries for a placed prop. Set `prop` to the index that add() returned so the light dies with it. */
 export function propLamps(type: string, pos: V3, heading: number, scale = 1, prop?: number): LampDef[] {
   const s = Math.sin(heading), c = Math.cos(heading);
+  const led = type === 'lamp' || type === 'lamp_double';
   return (PROP_LIGHTS[type as PropType] ?? []).map((h) => ({
     x: pos.x + (h.x * c + h.z * s) * scale, y: pos.y + h.y * scale, z: pos.z + (-h.x * s + h.z * c) * scale,
-    color: h.color, intensity: h.intensity, radius: h.radius * scale, halo: h.halo * scale, ...(h.mode ? { mode: h.mode } : {}), ...(prop === undefined ? {} : { prop }),
+    color: led ? lampColor(pos.x, pos.z, h.color) : h.color, intensity: h.intensity, radius: h.radius * scale, halo: h.halo * scale, ...(h.mode ? { mode: h.mode } : {}), ...(prop === undefined ? {} : { prop }),
   }));
 }

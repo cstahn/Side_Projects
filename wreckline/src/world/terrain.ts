@@ -6,7 +6,7 @@
  *
  *   t.shape((x, z, y) => newY, rect?)          free reshaping. In order, before pads and roads. rect limits where it is asked.
  *   t.pad(poly, y | (x, z) => y, { blend: 12, surf })   flat place that blends out over `blend` metres. Roads win over pads.
- *   t.path(points, halfWidth, { blend, surf }) land for a track that is not in the lane graph (dirt cuts, arroyos). Point y = its height, always lifted or cut to it.
+ *   t.path(points, halfWidth, { blend, surf }) land for a track (drawn as bare earth that frays out into the grass) that is not in the lane graph (dirt cuts, arroyos). Point y = its height, always lifted or cut to it.
  *   t.floor(poly, y?)                          "I draw AND collide this myself". Land is neither drawn nor collided inside.
  *                                              y (number or function) = the land around it meets that height. Left out = normal land height.
  *   t.hole(poly)                               the same, without touching heights (tunnel mouths). Cells are 4 m: hide the rim.
@@ -55,7 +55,7 @@ export const CELL = 4; const CH = 40, NC = 14, N = CH * NC + 1, M = N - 1; expor
 const FLAT = 6, RAISE = 5.2;
 export const TERRAIN_BOUNDS: Rect = { minX: T0, maxX: -T0, minZ: T0, maxZ: -T0 };
 /** Distance to the chunk's box where the 4 m and the 8 m mesh end, and where chunks stop being drawn. */
-const LOD: readonly number[] = [120, 340, 760, 1350];
+const LOD: readonly number[] = [115, 270, 600, 1350];
 
 const sm = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const inside = (p: readonly P2[], x: number, z: number): boolean => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const a = p[i], b = p[j]; if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
@@ -78,14 +78,14 @@ const TEX: Record<Surf, [number, number, number]> = { rock: [13, 9, 0.1], sand: 
 const PHYS: Record<Surf, SurfaceKind> = { rock: 'dirt', sand: 'sand', dirt: 'dirt', grass: 'grass', concrete: 'concrete', asphalt: 'asphalt' };
 type Pair = [number, number];
 interface Tone { rock: Pair; sand: Pair; dirt: Pair; grass: Pair; concrete: Pair; asphalt: Pair; auto: Surf }
-const hard = { concrete: [0x787486, 0x444052] as Pair, asphalt: [0x444456, 0x20202c] as Pair };
-/** Colours by region: [colour, second colour]. Dark enough for midnight, never plain grey. */
+const hard = { concrete: [0x8e8c86, 0x5c5a56] as Pair, asphalt: [0x4c4c4d, 0x262627] as Pair };
+/** Real colours of dry southern land, by region: [colour, second colour]. grass = [the earth between, the green]; how much of the green has turned to straw is decided in the shader (LAND in midnight.ts). */
 const TONES: Tone[] = [
-  /* city  */ { rock: [0x5c5266, 0x7a6a78], sand: [0x7a6450, 0x483a3c], dirt: [0x5e5148, 0x3a3236], grass: [0x4e4840, 0x3e5a40], auto: 'grass', ...hard },
-  /* west  */ { rock: [0x4c5058, 0x66686c], sand: [0x6a6456, 0x3a3c40], dirt: [0x585650, 0x30383a], grass: [0x4c4a42, 0x3a5648], auto: 'dirt', ...hard },
-  /* north */ { rock: [0xa04c38, 0xc87c54], sand: [0xa05c42, 0x64343a], dirt: [0x8c5440, 0x54303a], grass: [0x8a5040, 0x6a6038], auto: 'sand', ...hard },
-  /* south */ { rock: [0x70605c, 0x92806c], sand: [0xb0906c, 0x6e5a58], dirt: [0x7c6450, 0x4a3c40], grass: [0x5c5444, 0x4a6e48], auto: 'grass', ...hard },
-  /* east  */ { rock: [0x5e5c6c, 0x827e8e], sand: [0x7a7060, 0x504a50], dirt: [0x685a50, 0x443c42], grass: [0x5a5248, 0x42704f], auto: 'grass', ...hard },
+  /* city  */ { rock: [0x827562, 0x9e8e74], sand: [0xb39d7c, 0x84705a], dirt: [0x8a745a, 0x5e4e3e], grass: [0x86705a, 0x606a3c], auto: 'grass', ...hard },
+  /* west  */ { rock: [0x7e7a72, 0x9c978c], sand: [0xa8977c, 0x786a58], dirt: [0x877863, 0x5a5044], grass: [0x82705a, 0x64693e], auto: 'dirt', ...hard },
+  /* north */ { rock: [0xa8623f, 0xcb9870], sand: [0xb37a54, 0x8a5a3e], dirt: [0x9c6a4a, 0x6e4632], grass: [0xa0704e, 0x7e7a48], auto: 'sand', ...hard },
+  /* south */ { rock: [0x93836a, 0xb3a080], sand: [0xbaa27c, 0x8c785a], dirt: [0x937a5a, 0x64523e], grass: [0x8c765a, 0x667040], auto: 'grass', ...hard },
+  /* east  */ { rock: [0x84755f, 0xa08c70], sand: [0xb09a78, 0x82705a], dirt: [0x88705a, 0x5c4c3c], grass: [0x84705a, 0x5e6a3c], auto: 'grass', ...hard },
 ];
 const regW = [0, 0, 0, 0, 0];
 /** How much of each region is here, sums to 1. The returned array is reused. */
@@ -98,7 +98,7 @@ function regions(x: number, z: number): number[] {
 /** `mesh` = the fine level, only made near the camera. The three coarse levels are index ranges in one mesh for the whole island. `state`: 0 not in view, 1 to 3 = level drawn from that mesh. */
 export interface TerrainChunk { mesh: THREE.Mesh | null; box: THREE.Box3; at: number[]; n: number[]; used: number; lod: number; state: number; cx: number; cz: number }
 /** A look = material << 8 | hand-picked colour (paintOf). NONE: there is no land. ROCK: the bare rock that lies over everything steep. */
-const NONE = 0xffff, ROCK = 0x7ff; /** The eight cells round a cell in the working memory, sides first. */ const AROUND = [1, -1, CH + 2, -CH - 2, CH + 3, CH + 1, -CH - 1, -CH - 3];
+const NONE = 0xffff, ROCK = 0x7ff; /** Flag in a hand-picked colour: draw bare earth, whatever the surface is for the wheels. */ const EARTHY = 0x1000000; /** The eight cells round a cell in the working memory, sides first. */ const AROUND = [1, -1, CH + 2, -CH - 2, CH + 3, CH + 1, -CH - 1, -CH - 3];
 /** Working memory for one chunk, shared by all. */
 const VMAX = 24000, SCRATCH = { base: new Uint16Array((CH + 2) * (CH + 2)), rock: new Float32Array((CH + 2) * (CH + 2)), pos: new Float32Array(VMAX * 3), nrm: new Int8Array(VMAX * 4), col: new Uint8Array(VMAX * 4), mat: new Uint8Array(VMAX * 4), uv: new Float32Array(VMAX * 2), col2: new Uint8Array(VMAX * 4), idx: new Uint16Array(VMAX * 3), seen: new Int32Array(1681 * 64), look: new Int32Array(1681 * 64), at: new Int32Array(1681 * 64), stamp: 0 };
 
@@ -114,7 +114,7 @@ export class Terrain {
   readonly gone = new Uint8Array(M * M);
   readonly kind = new Uint8Array(M * M); readonly paintOf = new Uint8Array(M * M);
   /** Hand-picked colours, see paintOf (index + 1). */ dyes: [number, number][] = [];
-  private shapes: { f: (x: number, z: number, y: number) => number; r: Rect }[] = []; private pads: Pad[] = []; private lines: Line[] = []; private holes: { p: readonly P2[]; all: boolean }[] = []; private paints: Paint[] = []; private opts = new Map<string, RoadOpts>();
+  private shapes: { f: (x: number, z: number, y: number) => number; r: Rect }[] = []; private pads: Pad[] = []; private lines: Line[] = []; private holes: { p: readonly P2[]; all: boolean }[] = []; private paints: Paint[] = []; private worn: { pts: readonly V3[]; hw: number }[] = []; private opts = new Map<string, RoadOpts>();
   /** Grid points per side. */ readonly side = N;
   readonly chunks: TerrainChunk[] = []; readonly root = new THREE.Group(); ready = false;
   readonly stats = { ms: 0, meshMs: 0, triangles: 0, chunks: 0, colliders: 0 };
@@ -125,7 +125,7 @@ export class Terrain {
   // ---------------------------------------------------------------- what districts may ask for
   shape(f: (x: number, z: number, y: number) => number, r: Rect = TERRAIN_BOUNDS): void { this.shapes.push({ f, r }); }
   pad(p: readonly P2[], y: number | ((x: number, z: number) => number), o: { blend?: number; surf?: Surf } = {}): void { this.pads.push({ p: [...p], y: typeof y === 'number' ? () => y : y, blend: o.blend ?? 12, floor: false }); if (o.surf) this.surf(p, o.surf); }
-  path(pts: readonly V3[], halfWidth: number, o: RoadOpts & { surf?: Surf } = {}): void { this.lines.push({ pts: [...pts], hw: halfWidth, o: { flat: 1.5, raised: false, ...o }, road: false }); if (o.surf) this.paints.push({ hit: (x, z) => lineDist(pts, x, z) < halfWidth + 0.8, box: boxOf(pts.map((p) => [p.x, p.z] as const), halfWidth + 1), surf: SURFS.indexOf(o.surf) }); }
+  path(pts: readonly V3[], halfWidth: number, o: RoadOpts & { surf?: Surf } = {}): void { this.lines.push({ pts: [...pts], hw: halfWidth, o: { flat: 1.5, raised: false, ...o }, road: false }); if (!o.surf || o.surf === 'dirt') this.worn.push({ pts: [...pts], hw: halfWidth }); if (o.surf) this.paints.push({ hit: (x, z) => lineDist(pts, x, z) < halfWidth + 0.8, box: boxOf(pts.map((p) => [p.x, p.z] as const), halfWidth + 1), surf: SURFS.indexOf(o.surf) }); }
   floor(p: readonly P2[], y?: number | ((x: number, z: number) => number)): void { this.holes.push({ p: [...p], all: true }); if (y !== undefined) this.pads.push({ p: [...p], y: typeof y === 'number' ? () => y : y, blend: 16, floor: true }); }
   hole(p: readonly P2[]): void { this.holes.push({ p: [...p], all: false }); }
   private dries: { p: readonly P2[]; r: Rect }[] = [];
@@ -207,6 +207,9 @@ export class Terrain {
     }
     const dye = this.paints.map((p) => { if (p.col === undefined || this.dyes.length > 250) return 0; return this.dyes.push([p.col, p.col2 ?? p.col]); });
     this.paints.forEach((p, q) => this.cells(p.box, (c, x, z) => { if (p.hit(x + CELL / 2, z + CELL / 2)) { kind[c] = p.surf; paintOf[c] = dye[q]; } }));
+    // what cars have worn bare: only the look, the surface under the wheels stays what it was. Two colours, farm land and red country, both darker than the grass and sand beside them, so that a track can be read at any hour
+    const at = this.dyes.length; if (this.worn.length && at < 250) this.dyes.push([0x7d6549 | EARTHY, 0x54432f], [0x8e6044 | EARTHY, 0x603e2c]);
+    for (const w of this.worn) this.cells(boxOf(w.pts.map((p) => [p.x, p.z] as const), w.hw), (c, x, z) => { if (at < 250 && !paintOf[c] && kind[c] > 0 && kind[c] < 4 && lineDist(w.pts, x + CELL / 2, z + CELL / 2) < w.hw - 0.4) paintOf[c] = at + (z < -430 ? 2 : 1); });
   }
 
   /** What lies here where nobody asked for anything. */
@@ -292,33 +295,34 @@ export class Terrain {
   private tone(s: Surf, x: number, z: number, y: number, k: number, out: number[]): void {
     const w = regions(x, z); for (let i = 0; i < 6; i++) out[i] = 0;
     for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r][s]; out[0] += (a >> 16) * w[r]; out[1] += ((a >> 8) & 255) * w[r]; out[2] += (a & 255) * w[r]; out[3] += (b >> 16) * w[r]; out[4] += ((b >> 8) & 255) * w[r]; out[5] += (b & 255) * w[r]; }
-    // bare earth beside roads and on steep banks: grass fades out without an edge
-    if (s === 'grass' || s === 'sand') { const steep = Math.max(Math.abs(this.H[lim(k + 1, N * N - 1)] - this.H[lim(k - 1, N * N - 1)]), Math.abs(this.H[lim(k + N, N * N - 1)] - this.H[lim(k - N, N * N - 1)])) / (2 * CELL), e = Math.max(1 - sm(1, 11, this.roadGap[k]), 0.85 * sm(0.42, 0.8, steep)); if (e > 0.01) for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r].dirt, q = e * w[r]; out[0] += ((a >> 16) - out[0]) * q; out[1] += (((a >> 8) & 255) - out[1]) * q; out[2] += ((a & 255) - out[2]) * q; out[3] += ((b >> 16) - out[3]) * q; out[4] += (((b >> 8) & 255) - out[4]) * q; out[5] += ((b & 255) - out[5]) * q; } }
-    // broad patches so big slopes do not look like one sheet; darker and damp at the water line and beside roads
-    const n = 1 + 0.13 * Math.sin(x * 0.037 + Math.sin(z * 0.021) * 2) * Math.cos(z * 0.043 + 1.3) + 0.08 * Math.sin(x * 0.11 + z * 0.09), q = n * (0.62 + 0.38 * sm(SEA_Y - 0.5, SEA_Y + 2.2, y)) * (0.8 + 0.2 * sm(0, 9, this.roadGap[k])); for (let i = 0; i < 6; i++) out[i] = Math.min(255, out[i] * q);
+    // bare earth on steep banks: grass fades out without an edge
+    if (s === 'grass') { const steep = Math.max(Math.abs(this.H[lim(k + 1, N * N - 1)] - this.H[lim(k - 1, N * N - 1)]), Math.abs(this.H[lim(k + N, N * N - 1)] - this.H[lim(k - N, N * N - 1)])) / (2 * CELL), e = 0.7 * sm(0.5, 0.85, steep); if (e > 0.01) for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r].dirt, q = e * w[r]; out[0] += ((a >> 16) - out[0]) * q; out[1] += (((a >> 8) & 255) - out[1]) * q; out[2] += ((a & 255) - out[2]) * q; out[3] += ((b >> 16) - out[3]) * q; out[4] += (((b >> 8) & 255) - out[4]) * q; out[5] += ((b & 255) - out[5]) * q; } }
+    // darker below the water line, deeper means darker
+    const q = 0.5 + 0.5 * sm(SEA_Y - 3.5, SEA_Y + 0.4, y); if (q < 1) for (let i = 0; i < 6; i++) out[i] *= q;
   }
   /**
    * Geometry of a chunk with the levels lod0..lod1 one after the other in its index. null = nothing above water.
    * Two materials never meet at the edge of a triangle: a cell at a border carries both looks and, in its corners, how much there is of the second one. The shader (LAND in midnight.ts)
    * blends them along a torn line. Steep cells carry bare rock over whatever would grow there. Always the same one of two looks comes first, so neighbours agree.
-   * Attributes: aCol, aCol2 = first look and its picture; uv = the two colours of the second, packed; aMat = kind, nearness of a road, picture of the second look, share of the second look.
+   * Attributes: aCol, aCol2 = first look and its picture; uv = the two colours of the second, packed; aMat = kind, 255 - 8 x metres to the nearest asphalt, picture of the second look, share of the second look.
    */
   chunkGeometry(cx: number, cz: number, lod0: number, lod1: number): { geometry: THREE.BufferGeometry; at: number[]; n: number[] } | null {
     const { H, gone, kind, paintOf, roadGap: gap } = this, I0 = cx * CH, J0 = cz * CH, sea = SEA_Y - 0.4, Q = CH + 1; let any = false;
     for (let j = J0; j < J0 + CH && !any; j++) for (let i = I0; i < I0 + CH; i++) { const k = j * N + i; if (!gone[j * M + i] && Math.max(H[k], H[k + 1], H[k + N], H[k + N + 1]) > sea) { any = true; break; } } if (!any) return null;
     const S = SCRATCH, B = S.base, R = S.rock, W = CH + 2; let nv = 0, ni = 0; const at: number[] = [], cn: number[] = [], col = [0, 0, 0, 0, 0, 0], sec = [0, 0, 0, 0, 0, 0];
     for (let lod = lod0; lod <= lod1; lod++) {
-      const st = 1 << lod, half = st >> 1, from = ni, drop = [0.14, 0.35, 0.9, 1.8][lod], looks: number[] = [], sk = 1.5 + st * 1.2, plain = lod >= 2, m = CH / st; S.stamp++;
+      const st = 1 << lod, half = st >> 1, from = ni, drop = [0.14, 0.35, 0.9, 1.8][lod], looks: number[] = [], sk = 1.5 + st * 1.2, m = CH / st; S.stamp++;
       // every cell of this level and one more all round: what covers it, and how much bare rock shows
       for (let b = -1; b <= m; b++) for (let a = -1; a <= m; a++) {
         const i = lim(I0 + a * st + half, M - 1), j = lim(J0 + b * st + half, M - 1), c = j * M + i, k = j * N + i, o = (b + 1) * W + a + 1, s = kind[c], p = paintOf[c]; if (gone[c]) { B[o] = NONE; R[o] = -1; continue; }
-        const rise = this.rise(k); B[o] = s || p ? (s << 8) | p : SURFS.indexOf(this.auto(T0 + (i + 0.5) * CELL, T0 + (j + 0.5) * CELL, (H[k] + H[k + N + 1]) / 2)) << 8; R[o] = p || (s && rise > 0.78) ? 0 : !s && rise <= 0.78 ? 1 : sm(0.6, 0.96, rise);
+        const rise = this.rise(k); B[o] = p && this.dyes[p - 1][0] & EARTHY ? (2 << 8) | p : s || p ? (s << 8) | p : SURFS.indexOf(this.auto(T0 + (i + 0.5) * CELL, T0 + (j + 0.5) * CELL, (H[k] + H[k + N + 1]) / 2)) << 8; R[o] = p || (s && rise > 0.78) ? 0 : !s && rise <= 0.78 ? 1 : sm(0.6, 0.96, rise);
       }
       /** Share of bare rock at a corner of the grid: a narrow bank counts as much as a wide one. */
       const bare = (a: number, b: number): number => { let S1 = 0, n = 0, hi = 0; for (let q = 0; q < 4; q++) { const r = R[(b + (q >> 1)) * W + a + (q & 1)]; if (r >= 0) { S1 += r; n++; if (r > hi) hi = r; } } return n ? (S1 / n + hi) / 2 : 0; };
-      const share = (a: number, b: number, one: number, two: number): number => { let n = 0, t = 0; for (let q = 0; q < 4; q++) { const l = B[(b + (q >> 1)) * W + a + (q & 1)]; if (l === two) { t++; n++; } else if (l === one) n++; } return n ? t / n : 0.5; };
-      const paint = (look: number, x: number, z: number, k: number, out: number[]): void => { const p = look & 255; if (!p || look === ROCK) { this.tone(look === ROCK ? 'rock' : SURFS[look >> 8], x, z, H[k], k, out); return; } const [a, b] = this.dyes[p - 1]; out[0] = a >> 16; out[1] = (a >> 8) & 255; out[2] = a & 255; out[3] = b >> 16; out[4] = (b >> 8) & 255; out[5] = b & 255; };
-      const pic = (look: number): number => (plain ? 0 : TEX[look === ROCK ? 'rock' : SURFS[look >> 8]][0]), pack = (r: number, g: number, b: number): number => (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
+      /** Share of the second look at a corner. Looks with the same picture count as one, and between two of the same picture all worn tracks count as one, so that the border runs on where three of them meet. */
+      const share = (a: number, b: number, one: number, two: number): number => { let n = 0, t = 0; const worn = (l: number): number => (l & 255 && l !== ROCK && this.dyes[(l & 255) - 1][0] & EARTHY ? 1 : 0), apart = pic(one) !== pic(two), of = apart ? pic : worn, p1 = of(one), p2 = of(two), same = p1 === p2; for (let q = 0; q < 4; q++) { const l = B[(b + (q >> 1)) * W + a + (q & 1)]; if (l === NONE) continue; const p = same ? -1 : of(l); if (l === two || p === p2) { t++; n++; } else if (l === one || p === p1) n++; } return n ? t / n : 0.5; };
+      const paint = (look: number, x: number, z: number, k: number, out: number[]): void => { const p = look & 255; if (!p || look === ROCK) { this.tone(look === ROCK ? 'rock' : SURFS[look >> 8], x, z, H[k], k, out); return; } const [a, b] = this.dyes[p - 1]; out[0] = (a >> 16) & 255; out[1] = (a >> 8) & 255; out[2] = a & 255; out[3] = b >> 16; out[4] = (b >> 8) & 255; out[5] = b & 255; };
+      const pic = (look: number): number => (look !== ROCK && look & 255 && this.dyes[(look & 255) - 1][0] & EARTHY ? TEX.dirt[0] : TEX[look === ROCK ? 'rock' : SURFS[look >> 8]][0]), pack = (r: number, g: number, b: number): number => (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
       /** look = first | second << 11, second = 0x7fe: none. */
       const vert = (i: number, j: number, look: number, down: number): number => {
         const one = look & 0x7ff, two = look >> 11; let li = looks.indexOf(look); if (li < 0) { li = looks.length; looks.push(look); } const slot = (((j - J0) * Q + i - I0) * 2 + (down ? 1 : 0)) * 32 + Math.min(31, li); if (S.seen[slot] === S.stamp && S.look[slot] === look) return S.at[slot]; S.seen[slot] = S.stamp; S.look[slot] = look; S.at[slot] = nv;
@@ -326,17 +330,17 @@ export class Terrain {
         const k = j * N + i; let y = H[k], near = gap[k] < 3; if (lod) for (let b = 1 - st; b < st; b++) for (let a = 1 - st; a < st; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue; const q = jj * N + ii; if (gap[q] < 3) { near = true; if (H[q] < y) y = H[q]; } } if (near) y -= drop; y -= down;
         const x = T0 + i * CELL, z = T0 + j * CELL, e = Math.max(1, half), xl = H[j * N + lim(i - e)], xr = H[j * N + lim(i + e)], zu = H[lim(j - e) * N + i], zd = H[lim(j + e) * N + i], ny = 2 * e * CELL, l = Math.sqrt((xl - xr) * (xl - xr) + ny * ny + (zu - zd) * (zu - zd));
         paint(one, x, z, k, col);
-        // hollows are darker; far away the pictures would only shimmer, so the coarsest level is plain
+        // hollows are darker
         const hollow = (H[j * N + lim(i - 3)] + H[j * N + lim(i + 3)] + H[lim(j - 3) * N + i] + H[lim(j + 3) * N + i]) / 4 - H[k], ao = Math.min(1, Math.max(0.45, 1 - hollow * 0.09)), p3 = nv * 3, p4 = nv * 4;
-        S.pos[p3] = x; S.pos[p3 + 1] = y; S.pos[p3 + 2] = z; S.nrm[p4] = ((xl - xr) / l) * 127; S.nrm[p4 + 1] = (ny / l) * 127; S.nrm[p4 + 2] = ((zu - zd) / l) * 127; S.nrm[p4 + 3] = 0; for (let q = 0; q < 3; q++) { S.col[p4 + q] = plain ? col[q] * 0.68 + col[q + 3] * 0.32 : col[q]; S.col2[p4 + q] = col[q + 3]; } S.col[p4 + 3] = ao * 255; S.col2[p4 + 3] = pic(one);
-        S.mat[p4] = Kind.MATTE; S.mat[p4 + 1] = (1 - sm(3, 30, gap[k])) * 255; S.uv[nv * 2] = S.uv[nv * 2 + 1] = S.mat[p4 + 2] = S.mat[p4 + 3] = 0;
-        if (two !== 0x7fe) { const a = (i - I0) / st, b = (j - J0) / st; paint(two, x, z, k, sec); if (plain) for (let q = 0; q < 3; q++) sec[q] = sec[q] * 0.68 + sec[q + 3] * 0.32; S.uv[nv * 2] = pack(sec[0], sec[1], sec[2]); S.uv[nv * 2 + 1] = pack(sec[3], sec[4], sec[5]); S.mat[p4 + 2] = pic(two); S.mat[p4 + 3] = Math.round((two === ROCK ? bare(a, b) : share(a, b, one, two)) * 255); } return nv++;
+        S.pos[p3] = x; S.pos[p3 + 1] = y; S.pos[p3 + 2] = z; S.nrm[p4] = ((xl - xr) / l) * 127; S.nrm[p4 + 1] = (ny / l) * 127; S.nrm[p4 + 2] = ((zu - zd) / l) * 127; S.nrm[p4 + 3] = 0; for (let q = 0; q < 3; q++) { S.col[p4 + q] = col[q]; S.col2[p4 + q] = col[q + 3]; } S.col[p4 + 3] = ao * 255; S.col2[p4 + 3] = pic(one);
+        S.mat[p4] = Kind.MATTE; S.mat[p4 + 1] = (1 - Math.min(32, gap[k]) / 32) * 255; S.uv[nv * 2] = S.uv[nv * 2 + 1] = S.mat[p4 + 2] = S.mat[p4 + 3] = 0;
+        if (two !== 0x7fe) { const a = (i - I0) / st, b = (j - J0) / st; paint(two, x, z, k, sec); S.uv[nv * 2] = pack(sec[0], sec[1], sec[2]); S.uv[nv * 2 + 1] = pack(sec[3], sec[4], sec[5]); S.mat[p4 + 2] = pic(two); S.mat[p4 + 3] = Math.round((two === ROCK ? bare(a, b) : share(a, b, one, two)) * 255); } return nv++;
       };
       for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
         const i = I0 + a * st, j = J0 + b * st; let lost = 0; if (st === 1) lost = gone[j * M + i]; else for (let q = 0; q < st; q++) for (let p = 0; p < st; p++) if (gone[(j + q) * M + i + p]) lost++; if (lost > (st * st) / 2) continue;
         const k = j * N + i, o = (b + 1) * W + a + 1; if (Math.max(H[k], H[k + st], H[k + st * N], H[k + st * N + st]) < sea) continue;
         let one = B[o], two = 0x7fe; if (one === NONE) one = SURFS.indexOf('dirt') << 8;
-        if (Math.max(bare(a, b), bare(a + 1, b), bare(a, b + 1), bare(a + 1, b + 1)) > 0.04) two = ROCK; else for (const d of AROUND) { const q = B[o + d]; if (q !== one && q !== NONE) { two = Math.max(one, q); one = Math.min(one, q); break; } }
+        const rk = Math.max(bare(a, b), bare(a + 1, b), bare(a, b + 1), bare(a + 1, b + 1)); if (rk > 0.3) two = ROCK; else { for (const d of AROUND) { const q = B[o + d]; if (q !== one && q !== NONE) { two = Math.max(one, q); one = Math.min(one, q); break; } } if (two === 0x7fe && rk > 0.04) two = ROCK; } /* a little rock counts less than the border of a track */
         const look = one | (two << 11), I = S.idx, v0 = vert(i, j, look, 0), v1 = vert(i + st, j, look, 0), v2 = vert(i, j + st, look, 0), v3 = vert(i + st, j + st, look, 0); I[ni++] = v0; I[ni++] = v2; I[ni++] = v1; I[ni++] = v1; I[ni++] = v2; I[ni++] = v3;
         // skirts hide the seam between two levels of detail
         const skirt = (p: number, q: number, x0: number, z0: number, x1: number, z1: number) => { const e = vert(x0, z0, look, sk), f = vert(x1, z1, look, sk); I[ni++] = p; I[ni++] = e; I[ni++] = q; I[ni++] = q; I[ni++] = e; I[ni++] = f; };
@@ -365,5 +369,5 @@ export class Terrain {
     if (fine > 26) { let old: TerrainChunk | null = null; for (const c of this.chunks) if (c.mesh && c.lod > 0 && (!old || c.used < old.used)) old = c; if (old) { this.root.remove(old.mesh!); old.mesh!.geometry.dispose(); old.mesh = null; } }
   }
   /** Forget the working copies that only the build needs. */
-  release(): void { this.L = this.H; this.shapes.length = this.pads.length = this.lines.length = this.paints.length = 0; }
+  release(): void { this.L = this.H; this.shapes.length = this.pads.length = this.lines.length = this.paints.length = this.worn.length = 0; }
 }
