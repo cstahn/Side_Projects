@@ -41,6 +41,10 @@ describe('the last fall', () => {
     await go(true); expect(r.calls.join()).not.toMatch(/Time is up \| The fire/); expect(OFFICER.last).toContain(C.caption); r.pad.override = null;
   }, SLOW);
 
+  test('FINISH: nobody hears that time is up, and what the fire brings down has its picture all the same', async () => {
+    const r = await city(), C = r.crash.crash, D = r.crash.director; r.bot.stop(); for (const id of ['four-way', 'checkout-time']) { r.start('crash-' + id, 1, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 20)).toBe(true); r.pad.override = { ...REST }; r.secs(3); r.calls.length = r.captions.length = 0; r.pad.press('confirm'); r.frame(8); expect(C.fast).toBe(true); let seen = false, t = 0; expect(r.until(() => { t += 1 / 60; if (D.mode === 'stand' && D.falling) seen = true; return C.phase === 'bill'; }, 9)).toBe(true); expect(seen, id).toBe(true); expect(t, id).toBeLessThan(7); expect(r.calls.join()).not.toMatch(/Time is up/); expect(r.captions.join()).not.toMatch(/time/i); } r.pad.override = null;
+  }, SLOW);
+
   test('a loaded BOOM goes off as the player\'s when time is up, and says so', async () => {
     const r = await city(), C = r.crash.crash; r.bot.stop(); r.start('crash-four-way', 1, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 20)).toBe(true); r.pad.override = { ...REST }; (r.crash.show as any).real = RUN.longest - 0.4; C.detonator.ready = true; (r.crash as any).work.lead(3); r.calls.length = 0; expect(r.until(() => !!C.last, 3)).toBe(true); r.frame(2);
     expect(r.calls.some((q) => /^KABOOM \| .*Time is up, your BOOM goes off/.test(q)), r.calls.join()).toBe(true); r.pad.override = null;

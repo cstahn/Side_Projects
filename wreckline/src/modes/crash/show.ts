@@ -36,7 +36,7 @@ export class Show {
   /** The last look begins: what still glows may bang, nothing new catches fire, and everything that was wrecked burns once more for the picture. */
   close(secs: number, at: V3): void { this.curtain = secs; this.trail.length = this.hearth.length = 0; if (!this.taking) { this.goal = null; this.wait = -1; } Object.assign(this.mid, at); }
   /** Something big has come down in the last look: it is looked at for a moment, a longer one when the picture is all about it. */
-  landed(own = false): void { if (this.curtain) this.curtain = Math.max(this.curtain, this.s.over() ? 0.5 : own ? SHOW.look : SHOW.after); }
+  landed(own = false): void { if (this.curtain) this.curtain = Math.max(this.curtain, this.s.over() ? 0.5 : own ? Math.min(SHOW.look, Math.max(0.5, RUN.end - this.real)) : SHOW.after); }
   /** Dear things still break while everybody looks: a moment longer, twice at most. */
   encore(): boolean { if (this.heat < 0.8 || this.extra >= 2 || this.real > RUN.latest + SHOW.curtain) return false; this.extra++; this.curtain = 0.3; return true; }
   private extra = 0; private mid: V3 = { x: 0, y: 0, z: 0 }; private flame = 0; private turn = 0;
