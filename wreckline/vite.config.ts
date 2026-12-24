@@ -25,6 +25,6 @@ export default defineConfig(({ command }) => ({
     assetsInlineLimit: single ? 100_000_000 : web ? (f: string) => !f.endsWith('.mp3') : 4096,
     chunkSizeWarningLimit: 20_000,
     // hosting keeps files between versions, so names stay the same
-    ...(web ? { rollupOptions: { output: { entryFileNames: 'assets/game.js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' } } } : {}),
+    ...(web ? { rollupOptions: { output: { entryFileNames: 'assets/game.js', chunkFileNames: 'assets/[name].js', manualChunks: (id: string) => (/\.bin\?url$/.test(id) ? (/\/map/.test(id) ? 'packs-map' : /\/(tex|sky|fx)\//.test(id) ? 'packs-art' : 'packs-models') : undefined), assetFileNames: 'assets/[name][extname]' } } } : {}),
   },
 }));

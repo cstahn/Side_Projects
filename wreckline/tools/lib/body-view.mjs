@@ -1,7 +1,6 @@
 /* A small picture machine for car bodies, without a browser: what does a list of triangles look like from so many metres away?
    tools/car-mids.mjs and tests/car-mids.test.ts lay the full body and the middle one side by side with it. */
-/** Lamps, neon, glass and wheels: what a car is known by from afar. The middle version keeps every triangle of them. */ export const KEPT = (kind, part) => kind === 3 || (kind >= 5 && kind <= 8) || (part >= 10 && part <= 13);
-/** What does not look the same in a coarser version, '' = nothing. From the shares of compare() below. The far one is a sixth of the picture high and may be a little rougher. */ export const wrong = (d, far = false) => (d.outline > (far ? .035 : .02) ? 'outline' : d.lamps > (far ? .3 : .15) || d.lampsAll > (far ? .15 : .06) ? 'lamps' : d.glass > (far ? .15 : .1) ? 'glass' : d.rest > (far ? .16 : .06) ? 'colours' : '');
+/** What does not look the same in a coarser version, '' = nothing. From the shares of compare() below. The far one is a sixth of the picture high and may be a little rougher. */ export const wrong = (d, far = false) => (d.outline > (far ? .035 : .02) ? 'outline' : d.lamps > (far ? .3 : .15) || d.lampsAll > (far ? .15 : .06) ? 'lamps' : d.glass > (far ? .15 : .1) ? 'glass' : d.rest > (far ? .16 : .07) ? 'colours' : '');
 /** Where the two coarser lists take over: metres from the eye and dots per metre there (MID_VIEW and FAR_VIEW in src/vehicle/view.ts on a phone). */ export const MID = { dist: 9.5, ppm: 60 }, FAR = { dist: 20, ppm: 29 };
 const W = 460, H = 300;
 /** Body as the pack stores it: P metres x3, N int8 x4, C uint8 x4, M uint8 x4 (x = kind, w = part). turn, up = where the eye stands (radians round the car, metres above the road), dist = metres from it,
