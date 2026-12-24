@@ -396,7 +396,11 @@ const FRAG = /* glsl */`
       if(vLayer>.5||kind==${Kind.WINDOW}){
         float L=floor(vLayer+.5); vec4 t=texture(uTex,vec3(vUv,L));
         if(kind==${Kind.SCREEN}||kind==${Kind.CUTOUT}){
-          if(t.a<.42) discard; vec3 pic=toLin(t.rgb); alb=pic*vCol; real=true;
+          if(t.a<.42) discard;
+          #ifndef TERRAIN
+            if(kind==${Kind.CUTOUT}&&vSurf.y>.02&&dist>3.){ vec3 flat3=cross(dFdx(vW),dFdy(vW)); if(abs(dot(flat3,V))<(.10+.20*holes())*length(flat3)) discard; } /* a twig seen from its thin side is a green sword: gone */
+          #endif
+          vec3 pic=toLin(t.rgb); alb=pic*vCol; real=true;
           if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(.12+2.1*uNight); alb*=mix(.85,.35,uNight); }
           else if(vSurf.y>.02){ /* leaves (they sway): no two twigs have the same green, and close by each leaf has its own bend */ leaf=1.; { float k=smoothstep(34.,8.,dist); f0=.016*k; gloss*=k; } /* the shine of single leaves: only close by, or a whole crown would gleam like wax */ float v=sin(vW.x*.71+1.7*sin(vW.z*.53+vW.y*.4))*cos(vW.z*.67-vW.x*.21+vW.y*.5); alb*=1.+vec3(.22,.12,.05)*v;
             #ifdef TERRAIN
