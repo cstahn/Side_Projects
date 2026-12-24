@@ -119,14 +119,15 @@ export const PROP_LIGHTS: Partial<Record<PropType, Head[]>> = {
   statue: [H(0, 1.4, 0, 0xffe2ba, .55, 6, 0)],
   tree: [H(0, 3.6, 0, 0xffcf96, .3, 6, 0)],
 };
-/** Street lamps are LEDs: mostly warm white (3000 K), one in four neutral (4000 K). Every other one on the docks is still an old sodium lamp. */
-const lampColor = (x: number, z: number, c: number): number => { const n = Math.abs(Math.round(x * 3.7 + z * 5.3)), d = AREAS.rustwater; return x > d.minX && x < d.maxX && z > d.minZ && z < d.maxZ && n % 2 ? 0xffa552 : n % 4 === 2 ? 0xffe8d0 : c; };
+/** Street lamps come in two families (districts/neon.ts): old orange sodium in the port and out in the desert, white LEDs everywhere else. Glasshouse and Candy Coast sort theirs by street. */
+const within = (r: { minX: number; maxX: number; minZ: number; maxZ: number }, x: number, z: number): boolean => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ;
+const lampColor = (x: number, z: number): number => (within(AREAS.rustwater, x, z) ? 0xff983a : within(AREAS.redrock, x, z) ? 0xffaa54 : 0x94c6ff);
 /** Lamp entries for a placed prop. Set `prop` to the index that add() returned so the light dies with it. */
 export function propLamps(type: string, pos: V3, heading: number, scale = 1, prop?: number): LampDef[] {
   const s = Math.sin(heading), c = Math.cos(heading);
   const led = type === 'lamp' || type === 'lamp_double';
   return (PROP_LIGHTS[type as PropType] ?? []).map((h) => ({
     x: pos.x + (h.x * c + h.z * s) * scale, y: pos.y + h.y * scale, z: pos.z + (-h.x * s + h.z * c) * scale,
-    color: led ? lampColor(pos.x, pos.z, h.color) : h.color, intensity: h.intensity, radius: h.radius * scale, halo: h.halo * scale, ...(h.mode ? { mode: h.mode } : {}), ...(prop === undefined ? {} : { prop }),
+    color: led ? lampColor(pos.x, pos.z) : h.color, intensity: h.intensity * (led ? 1.3 : 1), radius: h.radius * scale, halo: h.halo * scale, ...(h.mode ? { mode: h.mode } : {}), ...(prop === undefined ? {} : { prop }),
   }));
 }

@@ -8,7 +8,9 @@
  * A drawing measures 200 x 100: u runs from the viewer's left to right, v up. What is drawn later lies on top. Where shapes of different colours
  * overlap, the later one is moved 5 cm forward by itself: on one plane, or with less between them, they would flicker in the distance.
  */
-import { mat, triangulate, type Mat, type P2, type WorldBuilder } from '../builder';
+import { mat, triangulate, type Mat, type P2, type PropPlacement, type WorldBuilder } from '../builder';
+import type { LaneGraph } from '../lanes';
+import { BOARDS, TRAILS } from '../propdefs-boards';
 import { GAP, LETTER, PAINTED } from './glasshouse-letters';
 import { Pics, type AtlasRect } from './looks';
 
@@ -125,4 +127,30 @@ export function advertFor(b: WorldBuilder, x: number, z: number, wish: AtlasRect
 export function showAdvert(b: WorldBuilder, ad: number, w: number, h: number, z: number, power: number): void {
   if (ad < Pics.billboards.length) { b.sign(w / 2, z, -w / 2, z, 0, h, mat(0xffffff, { layer: 24, m: 1, kind: 10, glow: power }), Pics.billboards[ad]); return; }
   const p = new Print(b, w, h, z, power); b.whole(() => DRAWN[ad - Pics.billboards.length](p));
+}
+
+// ------------------------------------------------------------------ the small ones that break
+/** Beside a paved road and in the port stands steel with a photograph, out on the tracks and on the beach planks with paint. */
+const outside = (b: WorldBuilder, g: LaneGraph, p: PropPlacement): boolean => { const T = b.terrain, s = T?.surfaceAt(p.x, p.z); return !!T && (s === 'dirt' || s === 'sand' || s === 'grass') && Math.abs(p.y - T.groundY(p.x, p.z)) < 0.3 && !g.nearestLane({ x: p.x, y: p.y, z: p.z }, 24, undefined, true); };
+/** Three adverts in a row along the beach promenade are two too many (candy-beach.ts puts them up; there is nothing to find behind them). */
+const SPARE: readonly (readonly [number, number])[] = [[300, 770], [420, 769]];
+/**
+ * Gives every breakable board of the finished map its own picture: no two of the same within APART metres, and none like the photograph of a big board nearby. Each in turn takes the picture whose next
+ * copy is furthest away, until nobody wants to change any more; that from several beginnings, and the best of them counts. Only the type changes: place, size, weight and points stay.
+ * Returns the smallest distance between two of a kind.
+ */
+export function hangBoards(b: WorldBuilder, g: LaneGraph): number {
+  for (let i = b.props.length - 1; i >= 0; i--) { const p = b.props[i]; if (p.type !== 'billboard_small' || !SPARE.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < 1)) continue; for (const l of p.lights ?? []) { const k = b.lamps.indexOf(l); if (k >= 0) b.lamps.splice(k, 1); } b.props.splice(i, 1); }
+  const all = b.props.filter((p) => p.type === 'billboard_small'), big = advertsOf(b).filter((q) => q.ad < Pics.billboards.length); let least = Infinity;
+  for (const wood of [false, true]) {
+    const list = all.filter((p) => outside(b, g, p) === wood), kinds: readonly (readonly [string, number])[] = wood ? TRAILS.map((t) => [t, -1] as const) : BOARDS, n = list.length, K = kinds.length; if (!n) continue;
+    // how far every two are apart, and how far each is from the next big board with each of the pictures
+    const D = list.map((p) => list.map((q) => Math.hypot(q.x - p.x, q.z - p.z))), F = list.map((p) => kinds.map(([, ad]) => big.reduce((d, q) => (q.ad === ad ? Math.min(d, Math.hypot(q.x - p.x, q.z - p.z) * 1.5 /* high on a wall and three times as big: less of a twin */) : d), 1e6)));
+    let best: number[] = [], score = -Infinity; for (let go = 0; go < 240; go++) {
+      const pick = list.map((_, i) => (i * (3 + go * 2) + go + ((i * i * go) >> 2)) % K), room = (i: number, k: number): number => { let d = F[i][k]; for (let j = 0; j < n; j++) if (j !== i && pick[j] === k && D[i][j] < d) d = D[i][j]; return d; };
+      for (let turn = 0, moved = true; turn < 30 && moved; turn++) { moved = false; for (let i = 0; i < n; i++) { let at = pick[i], d = room(i, at); for (let k = 0; k < K; k++) { const e = room(i, k); if (e > d + 1) { d = e; at = k; } } if (at !== pick[i]) { pick[i] = at; moved = true; } } }
+      let min = 1e6, sum = 0; for (let i = 0; i < n; i++) { const d = room(i, pick[i]); min = Math.min(min, d); sum += Math.min(d, APART); } let twins = 0; for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) if (pick[i] === pick[j] && D[i][j] < APART) twins++; const v = sum / n + Math.min(min, APART) - twins * 1000; if (v > score) { score = v; best = pick; if (min >= APART) break; }
+    }
+    list.forEach((p, i) => { let d = F[i][best[i]]; list.forEach((_, j) => { if (j !== i && best[j] === best[i]) d = Math.min(d, D[i][j]); }); least = Math.min(least, d); p.type = kinds[best[i]][0]; if (wood) for (const l of p.lights ?? []) { l.color = 0xffcb92; l.intensity *= 0.7; } });
+  } return least;
 }

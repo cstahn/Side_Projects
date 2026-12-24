@@ -14,6 +14,7 @@ import { glow, mat, withMat, type Mat, type P2, type WorldBuilder } from '../bui
 import { blockAt, own } from './glasshouse-ground';
 import { canvas, darken, lighten, mixCol, type, typeW, type GroundOpts } from './kit';
 import { Led, Look, Pics, Screen, Shops, Skin, type AtlasRect } from './looks';
+import { boxW, boxWord, canBend, GAS, gasOf, mastSign, pipe, placeRng, shine, tallWord, tubes, tubeW, type Gas } from './neon';
 
 // ------------------------------------------------------------------ which windows are cut from the same picture
 const KIN: Record<string, readonly string[]> = { car: ['bay', 'garage', 'grip'], pots: ['counter', 'kitchen', 'hatch', 'slurp'], shelf: ['shelves', 'racks', 'twin', 'bars', 'fruit', 'market', 'owl'], games: ['cabinets', 'arcade', 'tilt'], paper: ['notices', 'boards'], grid: ['screens', 'lamps'] }, FAMILY = new Map(Object.entries(KIN).flatMap(([k, l]) => l.map((q) => [q, k] as const))), kinOf = (look: string): string => FAMILY.get(look) ?? look;
@@ -191,8 +192,12 @@ NEON.forEach(([n, look, hue, cover], i) => FRONTS.push({ name: `*${n}`, does: ''
 for (const [name, look, hue] of [['NOT TODAY', 'shut', 'cyan'], ['GONE', 'shut', 'magenta'], ['OOPS', 'shut', 'amber'], ['LATER', 'shut', 'green'], ['SOLD OUT', 'shut', 'red'], ['MOVED', 'shut', 'violet'], ['WHY', 'shut', 'lime'], ['BACK SOON', 'shut', 'orange'], ['TAG A', 'shut', 'magenta'], ['TAG B', 'shut', 'cyan'], ['POSTERS A', 'boards', 'amber'], ['POSTERS B', 'boards', 'blue'], ['TO LET', 'boards', 'red'], ['WET PAINT', 'boards', 'teal'], ['HALF A', 'half', 'amber'], ['HALF B', 'half', 'pink']] as const) FRONTS.push({ name, does: '', look, hues: [hue], cover: 'none', dark: true });
 
 /** One unit while it is being built: from l (viewer's left) to q, window from 0.16 to Y. hue = its paint, board = colour of the board with the name. */
-interface Unit { f: Front; l: number; q: number; w: number; mid: number; Y: number; hue: number; board: number; tone: Mat; r: Rng }
+/** How a shop gives its name at night: tubes of glass, letters lit from inside, or paint with a lamp on it. */
+type Way = 'tube' | 'box' | 'paint';
+interface Unit { f: Front; l: number; q: number; w: number; mid: number; Y: number; hue: number; board: number; tone: Mat; r: Rng; /** Colour of its light, and what carries it. */ gas: Gas; way: Way; /** Dice for the night only: r keeps its row. */ n: Rng }
 /** The glass stands this far behind the building line. */
+/** Letters of milk glass with a lamp inside. */
+const LIT = Object.fromEntries((Object.keys(GAS) as Gas[]).map((g) => [g, mat(lighten(GAS[g].tube, 0.06), { kind: 7, glow: 0.5, gloss: 0.5 })])) as Record<Gas, Mat>;
 const BACK = 0.2, INK = glow(0xefe9dc, 0.42), SPRAY = [0x3b4a56, 0x6a3a34, 0x46503c, 0xb8b2a4, 0x2f3338], TRIM = Look.frame;
 /** Without the poster and the advert that carry the working title of the game. */
 const POSTERS = Pics.posters.slice(1), ADS = Pics.billboards.filter((_, i) => i !== 1);
@@ -203,7 +208,7 @@ const PICTURE: Record<string, number> = { pots: 0, games: 1, car: 2, works: 2, c
 
 export class Shopfronts {
   /** Everything handed out so far, for checks. */
-  readonly placed: { name: string; look: LookId; x: number; z: number; block: string }[] = []; private byName = new Map<string, { x: number; z: number }[]>(); private taken = new Map<string, Set<string>>(); private blades: { x: number; z: number; id: string }[] = [];
+  readonly placed: { name: string; look: LookId; x: number; z: number; block: string }[] = []; private byName = new Map<string, { x: number; z: number }[]>(); private taken = new Map<string, Set<string>>(); private blades: { x: number; z: number; id: string }[] = []; /** Tall signs over the street, and the street this row looks at. */ private masts: { x: number; z: number; word: string }[] = []; private road: string | undefined;
   /** The row that is being built is one people stop at: everything on it. */ private full = true;
   constructor(private b: WorldBuilder) {}
 
@@ -229,6 +234,7 @@ export class Shopfronts {
     if (big) { if (ends[0]) W.unshift(big); else W.push(big); }
     b.at((a[0] + c[0]) / 2, 0, (a[1] + c[1]) / 2, head, () => {
       const inn = b.world(0, 0, 4), B = blockAt(inn.x, inn.z), block = B ? `b${own().blocks.indexOf(B)}` : `o${Math.floor(inn.x / 150)},${Math.floor(inn.z / 150)}`; let l = L / 2, dark = true;
+      { const e = b.world(0, 0, -9); this.road = own().g.nearestLane({ x: e.x, y: e.y, z: e.z }, 34, undefined, true)?.lane.road; } let gas: Gas | undefined;
       const wide = r.range(0.42, 0.66), out = r.range(0.1, 0.24) , pier = (x: number): void => { this.rib(x, wide, 0.32 + out, 0, h, tone, 0.32); if (full) this.rib(x, wide + 0.06, 0.36 + out, 0, 0.6, Look.granite, 0.32); };
       b.until(120, () => b.wall(L / 2, 0.32, -L / 2, 0.32, 0, h, Look.gloom, 0, 0.45)); pier(L / 2 - wide / 2); pier(-L / 2 + wide / 2);
       // one step along the whole front, from the pavement to the glass
@@ -236,12 +242,17 @@ export class Shopfronts {
       W.forEach((w, i) => {
         const q = l - w, mid = (l + q) / 2, at = b.world(mid, 0, 0); dark = !dark && w < 9.4 && r.chance(0.17); if (i === 0 && W.length < 3) dark = false;
         const f = this.deal(at.x, at.z, block, w, dark, r), hue = HUE[r.pick(f.hues)];
-        const u: Unit = { f, l: l - JAMB, q: q + JAMB, w: w - JAMB * 2, mid, Y: 3, hue, board: r.chance(0.4) ? r.pick(DARK) : hue, tone, r }; this.unit(u, h); if (!dark && f.look !== 'carwash') b.pane(u.l, u.q, u.Y - 0.05, PICTURE[kinOf(f.look)] ?? 3, hue); if (dark) { if (i % 2) b.lamp({ x: mid, y: 3, z: -1.4, color: Led.warm, intensity: 0.5, radius: 7 }); } else if (full || i % 2 === 0 || w > 9) b.lamp({ x: mid, y: 2.4, z: -1.8, color: mixCol(hue, i % 3 ? Led.warm : Led.neutral, 0.88), intensity: full ? 0.6 : 0.75, radius: full ? 8 : 9.5 });
+        const u: Unit = { f, l: l - JAMB, q: q + JAMB, w: w - JAMB * 2, mid, Y: 3, hue, board: r.chance(0.4) ? r.pick(DARK) : hue, tone, r, n: placeRng(at.x, at.z), gas: 'amber', way: 'paint' }; { const n = u.n, k = n.next(); gas = u.gas = gasOf(this.road, n, gas); u.way = k < (full ? 0.4 : 0.12) ? 'tube' : k < (full ? 0.8 : 0.62) ? 'box' : 'paint'; } this.unit(u, h); if (!dark && f.look !== 'carwash') b.pane(u.l, u.q, u.Y - 0.05, PICTURE[kinOf(f.look)] ?? 3, hue); if (dark) { /* closed: no light, which makes its neighbours shine */ } else if (full || i % 2 === 0 || w > 9) { const own_ = u.way !== 'paint' || !!f.pic; b.lamp({ x: mid, y: 2.4, z: own_ ? -3.4 : -1.8, color: own_ ? GAS[u.gas].lamp : mixCol(hue, Led.warm, 0.8), intensity: own_ ? (u.gas === 'red' || u.gas === 'magenta' ? 1.1 : 1.4) : full ? 0.6 : 0.75, radius: own_ ? 11.5 : full ? 8 : 9.5 }); }
         if (i) pier(l);
         if (o.signs !== false && !dark && r.chance(full ? 0.22 : 0.085)) this.blade(f, l, r); l = q;
       });
-      b.wall(L / 2, -0.06, -L / 2, -0.06, h - 0.31, h, tone, 0, 0.75);
+      b.wall(L / 2, -0.06, -L / 2, -0.06, h - 0.31, h, tone, 0, 0.75); if (o.signs !== false && (o.top ?? 0) > 15 && L > 11) this.mast(L, o.top!);
     });
+  }
+  /** Now and then a tall upright sign at the end of a house, so that every street has a few colours over the heads of the cars. */
+  private mast(L: number, top: number): void {
+    const b = this.b, c = b.world(0, 0, 0), n = placeRng(c.x, c.z, 3), side = n.chance(0.5) ? 1 : -1; if (!n.chance(this.full ? 0.7 : 0.34)) return;
+    for (const s of [side, -side]) { const x = s * (L / 2 - 0.25), p = b.world(x, 0, -1), far = (l: readonly { x: number; z: number }[], d: number): boolean => l.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > d); if (!far(this.masts, 36) || !far(this.blades, 3)) continue; const gas = gasOf(this.road, n), word = tallWord(n, this.masts.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 260).map((q) => q.word)), h = Math.min(0.92, (top - 9) / (word.length * 1.32 + 1)); if (h < 0.5) return; mastSign(b, x, 5.9, 0, word, h, gas, gasOf(this.road, n, gas)); this.masts.push({ x: p.x, z: p.z, word }); return; }
   }
 
   // ---------------------------------------------------------------- small parts
@@ -268,12 +279,12 @@ export class Shopfronts {
     if (kind === 'slope') { roll(l, q, A, slope); ends(slope); }
     else if (kind === 'stripes') { const n = Math.max(7, Math.round(u.w / 1.3) * 2 + 1), w = (l - q) / n; b.det(() => { for (let i = 1; i < n; i += 2) b.quad({ x: l - i * w, y: slope[1][0] + 0.01, z: slope[1][1] - 0.01 }, { x: l - (i + 1) * w, y: slope[1][0] + 0.01, z: slope[1][1] - 0.01 }, { x: l - (i + 1) * w, y: slope[2][0] + 0.01, z: slope[2][1] - 0.01 }, { x: l - i * w, y: slope[2][0] + 0.01, z: slope[2][1] - 0.01 }, B); }); roll(l, q, A, slope); ends(slope); }
     else if (kind === 'shell') { const p = [[y - 0.9, -1.15], [y - 0.68, -1.14], [y - 0.2, -0.8], [y, z0]] as const; roll(l, q, A, p); ends(p); }
-    else if (kind === 'canopy') { b.box((l + q) / 2, y - 0.16, -0.72, l - q, 0.16, 1.3, TRIM, { bottom: true, skipBack: true }); b.wall(l, -1.38, q, -1.38, y - 0.13, y - 0.1, INK); b.det(() => { for (const x of [l - 0.3, q + 0.3]) b.beam(x, y, -1.2, x, y + 0.95, -0.1, 0.04, Look.metal); }); }
+    else if (kind === 'canopy') { b.box((l + q) / 2, y - 0.16, -0.72, l - q, 0.16, 1.3, TRIM, { bottom: true, skipBack: true }); b.wall(l, -1.38, q, -1.38, y - 0.13, y - 0.09, u.way === 'paint' ? INK : LIT[u.gas]); b.det(() => { for (const x of [l - 0.3, q + 0.3]) b.beam(x, y, -1.2, x, y + 0.95, -0.1, 0.04, Look.metal); }); }
   }
   /** Outline of a trade in glass tube, about 1 m across, middle at x, y. */
   private icon(id: Icon, x: number, y: number, z: number, s: number, hue: number): void {
-    const b = this.b, m = INK, w = INK, P = (p: readonly (readonly [number, number])[], k = m): void => this.shape(x, y, z, p.map(([a, c]) => [a * s, c * s] as const), k), bar = (ax: number, ay: number, cx: number, cy: number, t = 0.09, k = m): void => { const l = Math.hypot(cx - ax, cy - ay), nx = (-(cy - ay) / l) * t * 0.5, ny = ((cx - ax) / l) * t * 0.5; P([[ax - nx, ay - ny], [cx - nx, cy - ny], [cx + nx, cy + ny], [ax + nx, ay + ny]], k); }, R = (cx: number, cy: number, r: number, k = m, t = 0.1, n = 12): void => this.ring(x - cx * s, y + cy * s, z, r * s, t * s, k, n);
-    const pic = (r: AtlasRect, k = 0.5, c = 0xffffff): void => b.sign(x + s * k, z, x - s * k, z, y - s * 0.5, y + s * 0.5, withMat(Screen.sign, { col: c, glow: 0.6 }), r); void hue;
+    const b = this.b, m = glow(hue, 0.5), w = glow(lighten(hue, 0.3), 0.55), P = (p: readonly (readonly [number, number])[], k = m): void => this.shape(x, y, z, p.map(([a, c]) => [a * s, c * s] as const), k), bar = (ax: number, ay: number, cx: number, cy: number, t = 0.09, k = m): void => { const l = Math.hypot(cx - ax, cy - ay), nx = (-(cy - ay) / l) * t * 0.5, ny = ((cx - ax) / l) * t * 0.5; P([[ax - nx, ay - ny], [cx - nx, cy - ny], [cx + nx, cy + ny], [ax + nx, ay + ny]], k); }, R = (cx: number, cy: number, r: number, k = m, t = 0.1, n = 12): void => this.ring(x - cx * s, y + cy * s, z, r * s, t * s, k, n);
+    const pic = (r: AtlasRect, k = 0.5, c = 0xffffff): void => b.sign(x + s * k, z, x - s * k, z, y - s * 0.5, y + s * 0.5, withMat(Screen.sign, { col: c, glow: 0.6 }), r);
     switch (id) {
       case 'wheel': pic(Pics.icons[1]); break; case 'palm': pic(Pics.icons[0]); break; case 'bowl': pic(Pics.icons[2]); break; case 'cat': pic(Pics.icons[3]); break;
       case 'arrow': pic(Pics.tinted[0], 0.25, 0xf4ead8); break; case 'bolt': pic(Pics.tinted[1], 0.25, 0xf4ead8); break; case 'star': pic(Pics.tinted[2], 0.25, 0xf4ead8); break;
@@ -296,14 +307,15 @@ export class Shopfronts {
   }
   /** Sign that sticks out over the pavement, 4.7 m up and higher: what the shop sells, from both ways. The nearest twin is at least a street away. */
   private blade(f: Front, x: number, r: Rng): void {
+    const gas = gasOf(this.road, placeRng(this.b.world(x, 0, 0).x, this.b.world(x, 0, 0).z, 1)), c = GAS[gas].tube;
     const b = this.b, at = b.world(x, 0, 0), free = (id: string): boolean => this.blades.every((q) => q.id !== id || Math.hypot(q.x - at.x, q.z - at.z) > 95), hue = HUE[r.pick(f.hues)], short = f.does && f.does.length <= 7 && !f.does.includes(' ') && free(f.does), ic = f.icon && free(f.icon) ? f.icon : undefined, pics = [0, 1, 2, 3, 4].filter((i) => free('p' + i));
     const kind = ic && (!short || r.chance(0.45)) ? 'icon' : short ? 'word' : pics.length ? 'pic' : ''; if (!kind) return; const pic = pics.length ? r.pick(pics) : 0; this.blades.push({ x: at.x, z: at.z, id: kind === 'icon' ? ic! : kind === 'word' ? f.does : 'p' + pic });
-    const lh = 0.5, n = f.does.length, H = kind === 'icon' ? 1.2 : kind === 'word' ? n * lh * 1.13 + 0.3 : r.range(2.6, 3.4), w = kind === 'icon' ? 1.2 : kind === 'word' ? 0.74 : H * 0.5, y = 4.95, zc = -0.55 - w / 2, col = r.chance(0.5) ? r.pick(DARK) : hue, frame = mat(col, { gloss: 0.35 });
+    const lh = 0.5, n = f.does.length, H = kind === 'icon' ? 1.2 : kind === 'word' ? n * lh * 1.13 + 0.3 : r.range(2.6, 3.4), w = kind === 'icon' ? 1.2 : kind === 'word' ? 0.74 : H * 0.5, y = 4.95, zc = -0.55 - w / 2, col = kind === 'pic' ? (r.chance(0.5) ? r.pick(DARK) : hue) : (r.chance(0.5), darken(DARK[1], 0.2)), frame = mat(col, { gloss: 0.35 });
     b.at(x, 0, zc, -Math.PI / 2, () => { const W = w / 2, d = 0.07; b.wall(W, d, W, -d, y, y + H, frame); b.wall(-W, -d, -W, d, y, y + H, frame); for (const [Y, k] of [[y + H, 1], [y, -1]] as const) b.quad({ x: k * W, y: Y, z: -d }, { x: -k * W, y: Y, z: -d }, { x: -k * W, y: Y, z: d }, { x: k * W, y: Y, z: d }, frame); }); // only the edges: the pictures ARE the two sides, or they would flicker far down the street
     for (const s of [1, -1]) b.at(x + s * 0.07, 0, zc, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
-      if (kind === 'icon') b.wall(w / 2, 0, -w / 2, 0, y, y + H, frame); if (kind === 'pic') b.sign(w / 2, 0, -w / 2, 0, y, y + H, withMat(Screen.sign, { glow: 0.6 }), Pics.blades[pic]); else if (kind === 'icon') this.icon(ic!, 0, y + H / 2, -0.035, 0.86, hue); else { b.sign(w / 2, 0, -w / 2, 0, y, y + H, Shops.mat(0, 0x8a8a88, col), PLAIN); word(b, f.does, 0, y + H - lh - 0.13, -0.035, lh, col, true); }
+      if (kind === 'icon') b.wall(w / 2, 0, -w / 2, 0, y, y + H, frame); if (kind === 'pic') b.sign(w / 2, 0, -w / 2, 0, y, y + H, withMat(Screen.sign, { glow: 0.6 }), Pics.blades[pic]); else if (kind === 'icon') { shine(b, w / 2, -w / 2, y, y + H, -0.012, c, col, 0.7, 0.4); this.icon(ic!, 0, y + H / 2, -0.04, 0.86, c); } else { shine(b, w / 2, -w / 2, y, y + H, 0, c, col, 0.75, 0.3); if (canBend(f.does)) b.until(120, () => tubes(b, f.does, 0, y + H - lh - 0.13, -0.01, lh * 0.86, c, { up: true })); }
     });
-    b.det(() => { for (const k of [0.15, 0.85]) b.beam(x, y + H * k, 0, x, y + H * k, zc + w / 2, 0.05, Look.metal); }); b.lamp({ x, y: y + H / 2, z: zc, color: Led.warm, intensity: 0.35, radius: 8, halo: 0 });
+    b.det(() => { for (const k of [0.15, 0.85]) b.beam(x, y + H * k, 0, x, y + H * k, zc + w / 2, 0.05, Look.metal); }); b.lamp({ x, y: y + H / 2, z: zc, color: GAS[gas].lamp, intensity: 1.2, radius: 10.5, halo: 0 });
   }
 
   // ---------------------------------------------------------------- a whole unit
@@ -312,16 +324,22 @@ export class Shopfronts {
     if (f.look === 'slurp' || f.look === 'tilt' || f.look === 'grip' || f.look === 'owl') { this.b.sign(l + JAMB, 0.02, q - JAMB, 0.02, 0.16, h - 0.1, Shops.mat(['slurp', 'tilt', 'grip', 'owl'].indexOf(f.look), u.tone.col, u.hue)); if (r.chance(0.5)) this.cover(u, r.pick(['slope', 'stripes'] as const), 2.96); return; }
     if (f.look === 'cinema') { this.cinema(u, h); return; }
     // short names get a tall board and a big name, long ones a plain board; every fourth board stands out as a box
-    const len = textW(f.name), tall = !f.pic && len < 3.4 && r.chance(0.6), box = !tall && r.chance(0.28), y0 = tall ? 2.72 : 3; u.Y = y0; recess(() => this.window(u));
+    const len = textW(f.name), tall = !f.pic && len < 3.4 && r.chance(0.6), box = !tall && r.chance(0.28), y0 = tall ? 2.72 : 3; u.Y = y0; if (u.way === 'tube' && !f.pic) u.board = darken(u.board, 0.6); recess(() => this.window(u));
     const y1 = h - 0.3, z = box ? -0.3 : -0.12, face = z - 0.03, hasIcon = !!f.icon && w > 5.4 && r.chance(0.6), ih = Math.min(0.78, y1 - y0 - 0.2), room = w - 0.7 - (hasIcon ? ih + 0.2 : 0);
     if (f.pic) { u.board = DARK[0]; this.board(u, y0, y1, z); const s = Math.min(y1 - y0 - 0.06, (w - 0.4) / f.aspect!), W = s * f.aspect!; b.sign(mid + W / 2, face, mid - W / 2, face, y0 + 0.03, y0 + 0.03 + s, Screen.sign, f.pic); }
     else {
       const left = !hasIcon && r.chance(0.22), x0 = hasIcon ? mid - (ih + 0.2) / 2 : mid; this.board(u, y0, y1, z);
       const nh = Math.min(tall ? 0.68 : 0.46, room / len), does = hasIcon || !this.full ? '' : f.does, dw = textW(does), one = does && nh * len + 0.6 + dw * 0.22 < room && r.chance(0.6), two = does && !one, dh = Math.min(0.17, room / Math.max(1, dw)), top = y1 - y0, gap = Math.max(0.05, (top - nh - (two ? dh + 0.11 : 0)) / 2), foot = y0 + gap + (two ? dh + 0.11 : 0), x = left && !one ? l - 0.4 - (nh * len) / 2 : x0, nx = one ? x + (dw * 0.22 + 0.6) / 2 : x;
-      word(b, f.name, nx, foot, face, nh, u.board); if (does) b.det(() => word(b, does, one ? nx - (nh * len) / 2 - 0.6 - (dw * 0.22) / 2 : left ? l - 0.4 - (dw * dh) / 2 : x, one ? foot : y0 + gap * 0.92, face, one ? 0.22 : dh, u.board));
-      if (hasIcon) b.until(60, () => this.icon(f.icon!, l - 0.35 - ih / 2, (y0 + y1) / 2, face - 0.01, ih, u.hue));
+      this.name(u, nx, foot, y0, y1, face, nh, room - (one ? dw * 0.22 + 0.6 : 0)); if (does) b.det(() => word(b, does, one ? nx - (nh * len) / 2 - 0.6 - (dw * 0.22) / 2 : left ? l - 0.4 - (dw * dh) / 2 : x, one ? foot : y0 + gap * 0.92, face, one ? 0.22 : dh, u.board));
+      if (hasIcon) b.until(60, () => this.icon(f.icon!, l - 0.35 - ih / 2, (y0 + y1) / 2, face - 0.01, ih, u.way === 'paint' ? 0xefe9dc : GAS[u.gas].tube));
     }
     b.until(120, () => this.cover(u, f.cover, y0 - 0.04));
+  }
+  /** The name over the window. `room` = how wide it may be. */
+  private name(u: Unit, x: number, foot: number, y0: number, y1: number, z: number, h: number, room: number): void {
+    const b = this.b, t = u.f.name, way = u.way === 'tube' && !canBend(t) ? 'box' : u.way; if (way === 'paint') { word(b, t, x, foot, z, h, u.board); return; }
+    const c = GAS[u.gas].tube, each = way === 'tube' ? tubeW(t) : boxW(t), k = Math.min(h * (way === 'tube' ? 0.92 : 1.06), room / each), y = foot + (h - k) / 2, W = each * k, l = u.l + JAMB - 0.02, q = u.q - JAMB + 0.02; shine(b, l, q, y0, y1, z + 0.012, c, u.board, way === 'tube' ? 0.95 : 0.75, Math.max(0.1, l - x - W / 2 + 0.12), Math.max(0.1, x - W / 2 - q + 0.12));
+    b.until(120, () => { /* further away the lit board alone gives the colour */ if (way === 'tube') tubes(b, t, x, y, z, k, c); else boxWord(b, t, x, y, z - 0.03, k, LIT[u.gas]); });
   }
   private window(u: Unit): void {
     const { f, l, q, w, mid, Y, hue, r } = u, b = this.b, flip = r.chance(0.5), M = (a: number, c: number): [number, number] => (flip ? [c, a] : [a, c]), big = w > 9;
@@ -351,9 +369,9 @@ export class Shopfronts {
       case 'dummies': { this.cells(u, Skin.fins(0x55605f, 0x1f2224), 0.17, Y, 4, 4, 2, 0.03, 1); this.flat(l, q, 0.17, 0.42, mat(0xb8b2a6, { gloss: 0.3 }), 0.02); const n = Math.round(w / 1.7), C = [0x2c2f33, 0x7a6a58, 0x4a2f30, 0x8f8c84, 0x33402f]; // coats on stands: shoulders, waist, hem
         for (let i = 0; i < n; i++) { const x = l - (w * (i + 0.5)) / n, k = 1 + ((i * 3) % 4) * 0.03, m = mat(C[(i * 2 + (flip ? 1 : 0)) % 5], { layer: 32, m: 1, gloss: 0.1 }); this.shape(x, 0.42, 0.0, [[-0.02, 0], [0.02, 0], [0.02, 0.5], [-0.02, 0.5]], Look.metal); this.shape(x, 0.42, -0.01, [[0, 0.42], [0.3, 0.42], [0.18, 1.02], [0.27, 1.42 * k], [0.1, 1.56 * k], [-0.1, 1.56 * k], [-0.27, 1.42 * k], [-0.18, 1.02], [-0.3, 0.42]], m); this.disc(x, 0.42 + 1.72 * k, 0.0, 0.095, mat(0xc9c2b4, { gloss: 0.4 }), 8); } break; }
       case 'market': this.pane(l, mid, 0, Y, 3, 0.37, 5.63, 0.14, 2.98, u); this.pane(mid, q, 0, Y, 3, ...M(1.8, 4.24), 0.4, 2.88, u); break;
-      case 'arcade': { const k = w / 3; this.pane(l, l - k, 0, Y, 1, 0.4, 2.2, 0.14, 2.98, u); this.pane(l - k, q + k, 0, Y, 1, 0.36, 5.64, 0.14, 2.98, u); this.pane(q + k, q, 0, Y, 1, 3.76, 5.6, 0.14, 2.98, u); for (const x of [l - k, q + k]) this.flat(x + 0.12, x - 0.12, 0, Y, TRIM, -0.06); this.flat(l, q, Y - 0.1, Y, glow(Led.neutral, 0.4), -0.02); break; }
+      case 'arcade': { const k = w / 3; this.pane(l, l - k, 0, Y, 1, 0.4, 2.2, 0.14, 2.98, u); this.pane(l - k, q + k, 0, Y, 1, 0.36, 5.64, 0.14, 2.98, u); this.pane(q + k, q, 0, Y, 1, 3.76, 5.6, 0.14, 2.98, u); for (const x of [l - k, q + k]) this.flat(x + 0.12, x - 0.12, 0, Y, TRIM, -0.06); this.flat(l, q, Y - 0.1, Y, glow(GAS[u.gas].tube, 0.5), -0.02); break; }
       case 'carwash': {
-        this.flat(l, q, 0, Y, mat(0x23292c, { layer: 23, m: 3, col2: 0x1a1e20, gloss: 0.6 })); this.flat(l - 0.6, q + 0.6, Y - 0.3, Y - 0.22, glow(Led.cool, 0.5), 0.01); const C = [darken(hue, 0.1), 0x8e9294, 0x2c3032]; // brushes, strips of cloth, steel posts
+        this.flat(l, q, 0, Y, mat(0x23292c, { layer: 23, m: 3, col2: 0x1a1e20, gloss: 0.6 })); this.flat(l - 0.6, q + 0.6, Y - 0.3, Y - 0.22, glow(GAS[u.gas].tube, 0.55), 0.01); const C = [darken(hue, 0.1), 0x8e9294, 0x2c3032]; // brushes, strips of cloth, steel posts
         for (const [x, i] of [[l - w * 0.2, 0], [l - w * 0.36, 2], [q + w * 0.2, 0]] as const) b.cyl(x, 0.1, -0.12, 0.55, 2.45, mat(C[i], { layer: 11, m: 0.5, col2: darken(C[i], 0.4), kind: 14 }), { seg: 10, cap: false });
         for (let i = 0; i < 8; i++) { const x = mid - w * 0.02 - i * 0.36; b.wall(x, -0.1, x - 0.3, -0.1, 0.5 + (i % 3) * 0.05, Y - 0.2, mat(C[i % 3], { kind: 14 })); } for (const x of [l, q + 0.24]) b.wall(x, -0.14, x - 0.24, -0.14, 0, Y, Look.cassette); break;
       }
@@ -365,7 +383,7 @@ export class Shopfronts {
     b.at(0, 0, BACK, 0, () => { this.cells(u, Skin.deco(0x5a4a3c, 0x7a5a30), 0.17, y0, 4, 4, 4, 0.27, 0.96); }); for (const k of [0, 1]) { b.box(k ? q + 0.75 : l - 0.75, 0.75, -0.02, 1.16, 1.5, 0.1, Look.frame, { skipBack: true }); b.sign(k ? q + 1.26 : l - 0.24, -0.08, k ? q + 0.24 : l - 1.26, -0.08, 0.82, 2.18, withMat(Screen.poster, { glow: 0.36 }), POSTERS[(k * 3) % 4]); }
     b.box(mid, y0, -out / 2, w, y1 - y0, out, Look.frame, { bottom: true, skipBack: true }); this.flat(l - 0.12, q + 0.12, y0 + 0.14, y1 - 0.14, glow(0xfff0d8, 0.3), -out - 0.02); b.sign(l, -out - 0.03, q, -out - 0.03, y0, y0 + 0.12, bulbs, BULBS); b.sign(l, -out - 0.03, q, -out - 0.03, y1 - 0.12, y1, bulbs, BULBS);
     b.quad({ x: q + 0.2, y: y0 - 0.01, z: -out + 0.2 }, { x: l - 0.2, y: y0 - 0.01, z: -out + 0.2 }, { x: l - 0.2, y: y0 - 0.01, z: 0 }, { x: q + 0.2, y: y0 - 0.01, z: 0 }, glow(Led.warm, 0.16)); const th = Math.min(0.42, (w - 0.9) / strokeW(f.does, 1)); strokes(b, f.does, mid, (y0 + y1) / 2 - th / 2, -out - 0.04, th, 0, Look.black);
-    const nh = Math.min(1.0, (w - 1.2) / textW(f.name)), y = Math.max(h + 0.5, y1) + 0.12; b.box(mid, y, -0.55, w - 0.4, nh + 0.4, 0.3, Look.frame, { skipBack: true, bottom: true }); b.sign(l - 0.2, -0.71, q + 0.2, -0.71, y, y + nh + 0.4, Shops.mat(0, 0x8a8a88, hue), PLAIN); word(b, f.name, mid, y + 0.2, -0.722, nh, hue);
+    const nh = Math.min(1.0, (w - 1.2) / textW(f.name)), y = Math.max(h + 0.5, y1) + 0.12; b.box(mid, y, -0.55, w - 0.4, nh + 0.4, 0.3, Look.frame, { skipBack: true, bottom: true }); { const dark = darken(hue, 0.55), c = GAS[u.gas].tube, k = Math.min(nh * 0.96, (w - 1.3) / tubeW(f.name)), W = tubeW(f.name) * k; b.sign(l - 0.2, -0.71, q + 0.2, -0.71, y, y + nh + 0.4, Shops.mat(0, 0x8a8a88, dark), PLAIN); shine(b, Math.min(l - 0.22, mid + W / 2 + 0.6), Math.max(q + 0.22, mid - W / 2 - 0.6), y + 0.02, y + nh + 0.38, -0.715, c, dark, 0.8); b.until(220, () => tubes(b, f.name, mid, y + 0.2 + (nh - k) / 2, -0.72, k, c)); }
   }
   private closed(u: Unit, h: number): void {
     const { f, l, q, w, mid, r } = u, b = this.b, top = h - 0.3, spray = mat(r.pick(SPRAY), { gloss: 0.05 }), z = 0.1; this.board(u, 3.1, top, -0.06);

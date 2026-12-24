@@ -23,8 +23,8 @@ export const Look = {
   asphaltFresh: mat(0x3c3d3f, { layer: 1, m: 8, col2: 0x2c2d2e, gloss: 0.4, variant: 'road' }),
   /** Forty years of repairs: pale, dusty, with dark joints. */
   asphaltWorn: mat(0x615f5b, { layer: 1, m: 6.5, col2: 0x2d2c2a, gloss: 0.26, variant: 'road' }),
-  /** Cast slabs for heavy lorries: docks, goods yards. */
-  concreteRoad: mat(0x75736d, { layer: 32, m: 5, col2: 0x4f4d48, gloss: 0.2, variant: 'road' }),
+  /** Cast slabs for heavy lorries: docks, goods yards. The stones of the asphalt picture in the colour of cement, drawn out across the lane like the strokes of the broom (us across, vs along the road: slabs() in roads.ts). */
+  concreteRoad: mat(0x7d7a73, { layer: 1, us: 8, vs: 3, col2: 0x5c5953, gloss: 0.22, variant: 'road' }),
   deckRoad: mat(0x505152, { layer: 1, m: 8, col2: 0x262728, gloss: 0.3, variant: 'road' }),
   paintWhite: mat(0xd6d6d2, { layer: 1, m: 8, col2: 0x77776f, gloss: 0.4, variant: 'road' }),
   paintYellow: mat(0xdc9f2a, { layer: 1, m: 8, col2: 0x7c5a24, gloss: 0.4, variant: 'road' }),

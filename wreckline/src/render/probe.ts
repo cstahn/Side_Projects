@@ -89,10 +89,13 @@ export class Probe {
   }
   /** The lamps round this place, brightest and nearest first. */
   private lamps(c: THREE.Vector3, all: readonly Lamp[], off: number): void {
-    if (this.lampFrom === all && this.lampOff === off && this.lampAt.distanceToSquared(c) < 36) return; this.lampFrom = all; this.lampOff = off; this.lampAt.copy(c); const near: [number, Lamp][] = [];
-    for (const l of all) { if (l.off || !(l.halo ?? 0)) continue; const d = Math.hypot(l.x - c.x, l.y - c.y, l.z - c.z); if (d < 170) near.push([d / (.3 + l.intensity), l]); } near.sort((a, b) => a[0] - b[0]); const n = Math.min(LAMPS, near.length), A = this.lampGeo.attributes.iA as THREE.InstancedBufferAttribute, B = this.lampGeo.attributes.iB as THREE.InstancedBufferAttribute, k = new THREE.Color();
-    for (let i = 0; i < n; i++) { const l = near[i][1]; k.set(l.color).multiplyScalar(7.5 * Math.min(2, .35 + l.intensity)) /* a dot of the cube is much bigger than a lamp, so it is dimmer; the nearest ones draw their own sharp dot in midnight.ts */; (A.array as Float32Array).set([l.x, l.y, l.z, .26 + .05 * (l.halo ?? 0)], i * 4); (B.array as Float32Array).set([k.r, k.g, k.b, 0], i * 4); } A.needsUpdate = B.needsUpdate = true; this.lampGeo.instanceCount = n;
+    if (this.lampFrom === all && this.lampOff === off && this.lampAt.distanceToSquared(c) < 36) return; this.lampFrom = all; this.lampOff = off; this.lampAt.copy(c); const D = this.nearD, L = this.nearL; let n = 0; // the best so far, in order; no new arrays every few metres
+    const some = this.around ? this.around(c, 170) : all; for (let q = 0; q < some.length; q++) { const l = some[q]; if (l.off || !(l.halo ?? 0)) continue; const x = l.x - c.x, y = l.y - c.y, z = l.z - c.z, d = Math.sqrt(x * x + y * y + z * z); if (d >= 170) continue; const w = d / (.3 + l.intensity); if (n === LAMPS && w >= D[LAMPS - 1]) continue; let i = n < LAMPS ? n++ : LAMPS - 1; for (; i > 0 && D[i - 1] > w; i--) { D[i] = D[i - 1]; L[i] = L[i - 1]; } D[i] = w; L[i] = l; }
+    const A = this.lampGeo.attributes.iA as THREE.InstancedBufferAttribute, B = this.lampGeo.attributes.iB as THREE.InstancedBufferAttribute, a = A.array as Float32Array, b = B.array as Float32Array, k = this.hue;
+    for (let i = 0, o = 0; i < n; i++, o += 4) { const l = L[i]; k.set(l.color).multiplyScalar(7.5 * Math.min(2, .35 + l.intensity)) /* a dot of the cube is much bigger than a lamp, so it is dimmer; the nearest ones draw their own sharp dot in midnight.ts */; a[o] = l.x; a[o + 1] = l.y; a[o + 2] = l.z; a[o + 3] = .26 + .05 * (l.halo ?? 0); b[o] = k.r; b[o + 1] = k.g; b[o + 2] = k.b; b[o + 3] = 0; } A.needsUpdate = B.needsUpdate = true; this.lampGeo.instanceCount = n;
   }
+  /** Lamps near a place without going through all of them (gfx.ts). */ around: ((c: THREE.Vector3, r: number) => readonly Lamp[]) | null = null;
+  private nearD = new Float64Array(LAMPS); private nearL: Lamp[] = []; private hue = new THREE.Color(); private ball = new THREE.Sphere(); private sides: number[] = []; private seen: THREE.Object3D[] = []; private none: THREE.Object3D[] = []; private one: THREE.Object3D[] = [];
 
   /**
    * Call once per picture, before the picture itself. at = the middle, y = height of the road there, all = make the whole cube now (after a cut). Returns the draw calls it took.
@@ -103,16 +106,16 @@ export class Probe {
     const now = all && !this.due ? 6 : this.due ? 2 : 1;
     if (all || ++this.age > 45) { this.age = 0; this.gather(); } this.lamps(at, lamps, off); this.plate.position.set(at.x, y - .05, at.z); this.plate.updateMatrix(); this.plate.matrixWorld.copy(this.plate.matrix);
     (this.plate.material as THREE.ShaderMaterial).uniforms.uHeadBeam.value = beam; const keepH = U.uHeadK.value, keepS = U.uSee.value.w, keepL = U.uLens.value.y; U.uMirror.value = 2; U.uHeadK.value = 0; U.uSee.value.w = 0; U.uLens.value.y = 0;
-    const S: number[] = []; for (let i = 0; i < now; i++) { S.push(this.step); this.step = (this.step + 1) % 6; } for (const s of S) this.side(s, at); for (const s of S) this.blur(s); this.due = Math.max(0, this.due - now);
+    const S = this.sides; S.length = 0; for (let i = 0; i < now; i++) { S.push(this.step); this.step = (this.step + 1) % 6; } for (const s of S) this.side(s, at); for (const s of S) this.blur(s); this.due = Math.max(0, this.due - now);
     U.uMirror.value = 0; U.uHeadK.value = keepH; U.uSee.value.w = keepS; U.uLens.value.y = keepL; U.uEnvK.value.x = 1; return (this.calls = r.info.render.calls - c0);
   }
   private side(s: number, at: THREE.Vector3): void {
     const c = this.cam, [f, u] = SIDES[s], r = this.r; c.position.copy(at); c.up.copy(u); c.lookAt(this.tmp.copy(at).add(f)); c.updateMatrixWorld(true); this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); U.uEnvC.value[s].copy(at);
     // what fills most of this side: near and big first
-    if (this.only) { this.scene.children = [this.only]; r.setRenderTarget(this.raw, s); r.clear(); r.render(this.scene, c); this.scene.children = []; return; }
-    const P = this.pick; P.length = 0; if (s !== 3) { const S = new THREE.Sphere(); for (const w of this.walls) { S.center.copy(w.at); S.radius = w.r; const d = w.at.distanceTo(at); if (d - w.r > 420 || !w.m.visible || !w.m.parent?.visible || !this.fr.intersectsSphere(S)) continue; P.push(w); } P.sort((a, b) => a.at.distanceTo(at) / a.r - b.at.distanceTo(at) / b.r); P.length = Math.min(P.length, OBJECTS); }
-    const ch: THREE.Object3D[] = [this.plate]; for (const w of P) ch.push(w.m); if (s !== 3) { ch.push(this.sky); if (U.uLit.value > .02) { ch.push(this.lampMesh); if (this.sparks.visible) ch.push(this.sparks); } }
-    this.scene.children = ch; r.setRenderTarget(this.raw, s); r.clear(); r.render(this.scene, c); this.scene.children = [];
+    if (this.only) { this.one[0] = this.only; this.scene.children = this.one; r.setRenderTarget(this.raw, s); r.clear(); r.render(this.scene, c); this.scene.children = this.none; return; }
+    const P = this.pick; P.length = 0; if (s !== 3) { const S = this.ball; for (const w of this.walls) { S.center.copy(w.at); S.radius = w.r; const d = w.at.distanceTo(at); if (d - w.r > 420 || !w.m.visible || !w.m.parent?.visible || !this.fr.intersectsSphere(S)) continue; P.push(w); } P.sort((a, b) => a.at.distanceTo(at) / a.r - b.at.distanceTo(at) / b.r); P.length = Math.min(P.length, OBJECTS); }
+    const ch = this.seen; ch.length = 0; ch.push(this.plate); for (const w of P) ch.push(w.m); if (s !== 3) { ch.push(this.sky); if (U.uLit.value > .02) { ch.push(this.lampMesh); if (this.sparks.visible) ch.push(this.sparks); } }
+    this.scene.children = ch; r.setRenderTarget(this.raw, s); r.clear(); r.render(this.scene, c); this.scene.children = this.none;
   }
   private blur(s: number): void {
     const q = this.filter.uniforms, r = this.r; q.tRaw.value = this.raw.texture; q.uSide.value = s; r.autoClear = false; r.setRenderTarget(this.raw, s); this.copy(s);

@@ -7,9 +7,10 @@ import { ccw, inPoly, inset, mat, rectAt, roundCorners, type P2, type WorldBuild
 import { RING } from './plan';
 import { darken, lighten, LOUVRE, WALL, type Kit } from './kit';
 import { Led, Look, Neon, Skin, type SkinId } from './looks';
+import { GAS } from './neon';
 
-/** White light under the crown of a few of the tall ones. */
-const CROWN = mat(Led.neutral, { kind: 7, glow: 0.3 });
+/** Light under the crown of a few of the tall ones, each house in its own colour. */
+const CROWNS = [GAS.teal.tube, Led.neutral, GAS.violet.tube, 0xffb060, GAS.magenta.tube, 0x5c98ff].map((c) => mat(c, { kind: 7, glow: 0.34 }));
 /** Stays this far inside the ring nodes, so nothing stands on the ring road. */
 const CLEAR = 62;
 const DISC = inset(ccw(RING.map((n) => [n.x, n.z] as P2)), CLEAR);
@@ -31,7 +32,7 @@ export function buildSkyline(b: WorldBuilder, kit: Kit, r: Rng, inner = { minX: 
       { const metal = sk !== 'office' && sk !== 'deco', edge = mat(metal ? lighten(c2, 0.25) : darken(c, 0.12), { layer: metal ? 35 : 34, m: 4, col2: 0x2a2c2e, gloss: 0.4 }), ring = (y: number): void => { const g = y < step ? wide : f; b.extrude(inset(g, -0.18), y, y + 3, LOUVRE, { top: null }); for (const e of [y - 0.5, y + 3]) b.extrude(inset(g, -0.4), e, e + 0.5, edge, { top: null }); };
         if (h > 62) for (let y = Math.round((h * (0.4 + 0.2 * ((k0 * 3.1) % 1))) / 3.5) * 3.5, i = 0; y < h - 14 && i < 2; y += 45.5, i++) if (y > gy + 24 && (!step || Math.abs(y + 1.5 - step) > 6)) ring(y); if ((k0 * 23.7) % 1 < 0.45) ring(h - 4.2); }
       roof(f, h, 0.35); { const s = 0.24 + 0.2 * ((k0 * 13.7) % 1), g = inset(f, Math.min(w, d) * s); b.extrude(g, h + 1.3, h + 4.6 + 3 * ((k0 * 5.3) % 1), rim, { top: Look.roof }); }
-      if (peak || r.chance(0.22)) { const lit = r.next() < 0.45; if (lit) b.neonBand(f, h - 0.9, CROWN, 0.5, 0.4); if (!r.chance(0.35)) void 0; r.chance(0.3); }
+      if (peak || r.chance(0.22)) { const lit = r.next() < 0.45; if (lit) b.neonBand(f, h - 0.9, CROWNS[Math.floor(k0 * 997) % CROWNS.length], 0.5, 0.4); if (!r.chance(0.35)) void 0; r.chance(0.3); }
       if (peak) { const k = r.range(12, 40); b.beam(t.x, h, t.z, t.x, h + k, t.z, 1, Look.metalDark); b.lamp({ x: t.x, y: h + k + 1, z: t.z, color: Neon.red, intensity: 0.2, radius: 1, halo: 9, mode: 'blink', phase: r.next() }); }
     }
 }

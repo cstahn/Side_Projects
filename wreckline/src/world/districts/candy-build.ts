@@ -12,8 +12,8 @@ import { C as NARROW, W as WIDE, type Face } from './candy-type';
 import { darken, lighten, type Kit } from './kit';
 import { Look, Neon, Shops, Skin, Tube } from './looks';
 
-/** Colours of lamps (the pools they throw). Warm bulbs everywhere, a hint of colour only beside a real neon sign. */
-export const Candy = { pink: 0xffa9a0, mint: 0xe6f0d8, bulb: 0xffcf96, cream: 0xffe6c4 } as const;
+/** Colours of lamps (the pools they throw). Warm bulbs everywhere, colour beside a real neon sign. */
+export const Candy = { pink: 0xff5c94, mint: 0x46e8bc, bulb: 0xffcf96, cream: 0xffe6c4 } as const;
 /** Things that shine: real neon (pink, mint, coral, sky), bulbs, and white LED strips (cream). */
 export const Neo = { pink: glow(0xff4a78, 0.78), mint: glow(0x4fe0b0, 0.6), bulb: glow(0xffcb8c, 0.72), cream: glow(0xffe2bd, 0.46), coral: glow(0xff5f38, 0.76), sky: glow(0x59b4ff, 0.7) };
 export type Hue = keyof typeof Neo;
@@ -100,7 +100,7 @@ export interface Hotel { name: string; floors: number; col: number; trim?: numbe
 /** Local frame: the front looks along -Z, w wide (x), d deep, the front wall at z = -d / 2. */
 export function hotel(b: WorldBuilder, kit: Kit, w: number, d: number, o: Hotel): void {
   const X = w / 2, Z = d / 2, fh = 3.5, g = 4.6, H = g + o.floors * fh, seed = o.seed ?? 7, trim = PLASTER(lighten(o.trim ?? o.col, 0.45)), wall = PLASTER(o.col), n1 = Neo[o.neon], R = o.round ?? 5, deco = (o.style ?? (R > 5 ? 'deco' : 'flats')) === 'deco';
-  const foot = roundCorners(ccw(rect(-X, -Z, X, Z)), [0, 0, R, R], 5), skin = deco ? Skin.deco(o.col, 0x6a6d68, o.lit ?? 0.34, seed) : { ...Skin.flats(o.col, 0x5a6163, o.lit ?? 0.34, seed), us: 16.333, vs: 14 }, back = (p: readonly P2[]) => (i: number) => { const a = p[i], c = p[(i + 1) % p.length]; return a[1] > Z - 0.5 && c[1] > Z - 0.5; };
+  const foot = roundCorners(ccw(rect(-X, -Z, X, Z)), [0, 0, R, R], 5), skin = deco ? Skin.deco(o.col, 0x6a6d68, o.lit ?? 0.68, seed) : { ...Skin.flats(o.col, 0x5a6163, o.lit ?? 0.68, seed), us: 16.333, vs: 14 }, back = (p: readonly P2[]) => (i: number) => { const a = p[i], c = p[(i + 1) % p.length]; return a[1] > Z - 0.5 && c[1] > Z - 0.5; };
   if (o.solid !== false) b.solidPoly(foot, -1, H, 'wall');
   // ground floor: shops and a dining room behind columns, a flat canopy with downlights
   const nf = Math.max(2, Math.round((w - R * 2) / 6)), fw0 = (w - R * 2) / nf; b.extrude(inset(foot, 1.1), 0, g, wall, { top: null, aoBase: 0.42, aoRise: 1.6 });
@@ -179,7 +179,7 @@ export function arch(b: WorldBuilder, span: number, h: number, t: number, o: { s
   if (o.room) { b.box(0, T, 0, W * 1.5, 2.6, t * 0.9, m, { skipTop: true }); if (W * 0.75 < W) for (const f of [1, -1]) b.quad(V(W * f, T, Z * f), V(W * f, T, -Z * f), V(W * 0.75 * f, T, -Z * f), V(W * 0.75 * f, T, Z * f), Sweet.terracotta, 0, 0, t / 4, 0.4); for (const x of [-S * 0.6, 0, S * 0.6]) for (const f of [-1, 1]) { const zz = f * (t * 0.45 + 0.02); b.sign(x - f * 0.5, zz, x + f * 0.5, zz, T + 0.8, T + 2.1, pane(0xc9c4b8, x ? 5 : 13), sash(Math.round(Math.abs(x * 3) + f * 2 + 5) & 15)); b.until(120, () => b.at(x, 0, f * t * 0.45, f > 0 ? Math.PI : 0, () => { for (const [l, q, z0, z1] of [[1.02, 0.52, -0.1, -0.04], [-0.52, -1.02, -0.04, -0.1]]) b.sign(l, z0, q, z1, T + 0.76, T + 2.14, LOUVRE(0x7d95a3), [0.1, 0.1, 0.36, 0.76]); b.wall(0.62, -0.09, -0.62, -0.09, T + 0.7, T + 0.8, PLASTER(lighten(m.col, 0.4))); })); } }
   // a band of plaster over the crown, dressed corners, and a lantern on each foot, on both sides
   for (const f of [0, Math.PI]) b.at(0, 0, 0, f, () => b.at(0, 0, -Z, 0, () => { const p = PLASTER(lighten(m.col, 0.35)); b.until(60, () => { b.wall(W + 0.08, -0.1, -W - 0.08, -0.1, T - 0.24, T - 0.02, p); ceiling(b, -W - 0.08, W + 0.08, -0.1, 0, T - 0.24, p, 0.45); b.quad(V(-W - 0.08, T - 0.02, 0), V(W + 0.08, T - 0.02, 0), V(W + 0.08, T - 0.02, -0.1), V(-W - 0.08, T - 0.02, -0.1), p); for (const e of [1, -1]) b.wall(e > 0 ? W + 0.01 : -W + 0.42, -0.03, e > 0 ? W - 0.42 : -W - 0.01, -0.03, 0.9, T - 0.24, stone); if (side > 1.2) for (const e of [1, -1]) lantern(b, e * (S + side / 2), 2.5, -0.2); }); }));
-  if (o.text) for (const f of o.back ? [0, Math.PI] : [0]) say(b, o.text, 0, h + 0.55, f ? Z + 0.05 : -Z - 0.05, f, 0.7, mat(0x5b4a3c), { max: span * 0.7 });
+  if (o.text) for (const f of o.back ? [0, Math.PI] : [0]) say(b, o.text, 0, h + 0.55, f ? Z + 0.05 : -Z - 0.05, f, 0.7, glow(0xd8601c, 0.55), { max: span * 0.7 });
   b.lamp({ x: 0, y: h - 0.8, z: 0, color: 0xffa95e, intensity: 1.2, radius: 13, halo: 1.1 }); lantern(b, 0, h - 0.85, 0); b.beam(0, h - 0.5, 0, 0, h, 0, 0.04, Look.metalDark);
 }
 /** Broad steps going down along +Z, with a smooth collider so that a car can take them. */

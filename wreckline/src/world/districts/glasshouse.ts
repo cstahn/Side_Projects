@@ -36,6 +36,7 @@ import { ATRIUM, CORE_NODES, DECK_Y, DOWNHILL, glasshouseGraph, LONGDECK, onHill
 import { furnish, south, southLand } from './glasshouse-south';
 import { west, westZones } from './glasshouse-west';
 import { lots } from './glasshouse-lots';
+import { GAS, lampFamilies, mastSign, type Gas } from './neon';
 import { gateRow } from '../propdefs-glasshouse';
 import { AREAS } from './plan';
 import '../setpieces/glasshouse';
@@ -81,6 +82,8 @@ const OPEN: [number, number, number, number][] = [
   [262, -232, 20, 20], [262, -128, 20, 16],
   [-81, -121, 22, 18], [-88, -258, 22, 18], [94, -122, 24, 20], [94, -257, 24, 22], [-274, -234, 22, 44], [-205, -286, 18, 26], [-338, -70, 26, 18], [-162, 66, 22, 18], [-262, 106, 34, 14], [-214, -94, 18, 18], [-214, 8, 18, 18], [-214, 40, 20, 26], [-214, 312, 20, 40], [-13, 270, 22, 40], [349, -193, 24, 22], [-274, 74, 18, 60], [-152, -285, 12, 12], [-162, -231, 10, 9],
 ];
+/** Where nobody has changed the lamps yet: the old streets, yards and lanes. The avenues and the Skyway over them have white LEDs, so the two meet at every crossing. (The map of lamps is seen from above: orange lamps on a deck would turn the blue-white street below grey.) */
+const SODIUM_STREETS = new Set(['tanner', 'beacon', 'canal', 'gh_chimney', 'gh_buffer']), ALLEY: Record<string, Gas> = { cyan: 'teal', magenta: 'magenta', red: 'red', green: 'green', amber: 'amber', violet: 'violet' };
 export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { steam: V3[] } {
   const g = own().g, kit = new CityKit(b, r, g), slip = slipLine(); // `g` holds only our own streets, `map` those of the whole island
   // ------------------------------------------------------------ ground
@@ -111,6 +114,7 @@ export function buildGlasshouse(b: WorldBuilder, map: LaneGraph, r: Rng): { stea
   const blocks = own().blocks, KEEP: [number, number, number][] = [[-205, -385, 62], [240, -385, 62], [470, -262, 60], [315, 385, 55], [-420, -70, 58], [440, -215, 60], [500, 205, 40]];
   for (let q = 0; q < 4; q++) b.group(80 + q, () => buildSkyline(b, kit, r, { minX: 0, maxX: 0, minZ: 0, maxZ: 0 }, (x, z) => (x < 20 ? 0 : 1) + (z < 0 ? 0 : 2) !== q || blocks.some((q) => inPoly(q.pts, x, z)) || !!g.nearestLane({ x, y: 0, z }, 47, undefined, true) || (x > 300 && Math.abs(z) < 64) || KEEP.some((k) => Math.hypot(k[0] - x, k[1] - z) < k[2])));
   streetLife(b, map, g, buildLaneGraph(skywayGraph()), drives); // last: it goes round everything that is there
+  lampFamilies(b, 0, 0, (x, z, y) => { const n = g.nearestLane({ x, y, z }, 26, undefined, true); return { old: y > 4 ? false : !n || SODIUM_STREETS.has(n.lane.road), road: n?.lane.road }; });
   kit.steam.push({ x: 6, y: 0.1, z: 74 }, { x: -7, y: 0.1, z: -46 }, { x: -70, y: 0.2, z: 54 }, { x: -96, y: 0.1, z: 14 }, { x: 60, y: 0.1, z: -4 }, { x: 3, y: 0.1, z: 138 }, { x: -148, y: 0.1, z: -70 }, { x: 150, y: 0.1, z: 30 }, { x: -120, y: 0.2, z: -264 }, { x: 60, y: 4.2, z: -274 }, { x: -318, y: 0.1, z: 90 }, { x: -120, y: 0.1, z: 342 });
   return { steam: kit.steam };
 }
@@ -163,9 +167,9 @@ function marquee(b: WorldBuilder, kit: Kit): void {
     b.wall(9.8, -4.63, -9.8, -4.63, 5.25, 6.1, mat(0xfff0d0, { kind: 7, glow: 0.16 })); kit.letters('NOW FALLING DOWN', 0, 5.36, -4.72, 0, 0.62, Look.black, { thick: 0.09 });
     for (const x of [-7.5, 0, 7.5]) b.lamp({ x, y: 4.4, z: -4, color: Led.warm, intensity: 1.25, radius: 13, halo: 0 });
     // the great vertical sign
-    b.box(0, 8.4, -0.9, 3.4, 27, 1.5, withMat(Look.metalDark, { col: 0x5a1f24 }), { bottom: true, bevel: 0.12 }); kit.letters('HALCYON', 0, 30.6, -1.68, 0, 2.7, WHITE, { align: 'v' });
+    b.box(0, 8.4, -0.9, 3.4, 27, 1.5, withMat(Look.metalDark, { col: 0x5a1f24 }), { bottom: true, bevel: 0.12 }); kit.letters('HALCYON', 0, 30.6, -1.68, 0, 2.7, mat(0xffa426, { kind: 7, glow: 0.5 }), { align: 'v' });
     for (const x of [-1.62, 1.62]) b.box(x, 8.5, -1.66, 0.08, 26.8, 0.06, STRIP, { skipBack: true, skipTop: true });
-    b.lamp({ x: 0, y: 14, z: -4, color: Led.warm, intensity: 1.1, radius: 24, halo: 0 }); b.lamp({ x: 0, y: 36.4, z: -1.8, color: Neon.red, intensity: 0.1, radius: 1, halo: 3, mode: 'blink' });
+    b.lamp({ x: 0, y: 14, z: -4, color: GAS.amber.lamp, intensity: 1.35, radius: 24, halo: 0 }); b.lamp({ x: 0, y: 36.4, z: -1.8, color: Neon.red, intensity: 0.1, radius: 1, halo: 3, mode: 'blink' });
     // two giant screens beside it
     for (const s of [-1, 1]) { kit.billboard(s * 14.5, 9.5, -0.7, 0, 18, 10.1, Pics.billboards[s < 0 ? 0 : 1], { power: 0.34 }); }
   });
@@ -177,7 +181,7 @@ function fountain(b: WorldBuilder, x: number, z: number, R: number): void {
     b.flat(n, 0.55, Look.water); b.solidPoly(Array.from({ length: 12 }, (_, i) => [Math.cos(-i / 12 * Math.PI * 2) * R, Math.sin(-i / 12 * Math.PI * 2) * R] as P2), 0, 0.75, 'wall');
     b.cyl(0, 0.4, 0, 1.3, 1.7, m, { seg: 16, r2: 0.7 }); b.cyl(0, 2, 0, 0.8, 0.5, m, { seg: 18, r2: 2.3 }); b.cyl(0, 2.46, 0, 2.2, 0.06, Look.water, { seg: 18 }); b.cyl(0, 2.4, 0, 0.35, 1.4, Look.chrome, { seg: 10, r2: 0.2 }); b.solid(0, 1.4, 0, 1.4, 1.4, 1.4, 'wall');
     const P: V3[] = []; for (let i = 0; i <= 20; i++) { const a = i / 20 * Math.PI * 4; P.push({ x: Math.cos(a) * (1.2 - i * 0.045), y: 3.8 + i * 0.2, z: Math.sin(a) * (1.2 - i * 0.045) }); } b.tube(P, 0.12, Look.chrome);
-    b.lamp({ x: 0, y: 2.2, z: 0, color: Led.cool, intensity: 1.3, radius: 17, halo: 0 });
+    b.lamp({ x: 0, y: 2.2, z: 0, color: GAS.blue.lamp, intensity: 1.2, radius: 15, halo: 0 });
   });
   b.ground(rect(x - R * 0.7, z - R * 0.7, x + R * 0.7, z + R * 0.7), KERB + 0.75, true);
 }
@@ -248,7 +252,7 @@ function alleyBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // The Meridian, round-cornered, on the centre crossing
   const M = roundCorners([[-50, 49], [-17.5, 49], [-17.5, 17], [-50, 18.8]], [0, 0, 13, 0], 7);
   kit.tower(M, { skin: 'deco', h: 58, col: 0xb8a98e, col2: 0x3a352e, fronts: [1, M.length - 2], ground: 'shops', neon: 'cyan', podium: 3, bands: 4, setbacks: 1, crown: 'steps', roof: 'none', edges: false, lit: 0.6, back: Look.brickDark });
-  b.at(-21.6, 0, 20.9, -Math.PI / 4, () => { b.box(0, 5.9, -0.9, 2.5, 25, 0.9, Look.frame, { bottom: true, bevel: 0.08 }); kit.letters('MERIDIAN', 0, 28.2, -1.38, 0, 2.05, WHITE, { align: 'v' }); b.lamp({ x: 0, y: 8, z: -3, color: Led.warm, intensity: 1.1, radius: 20, halo: 0 }); });
+  b.at(-21.6, 0, 20.9, -Math.PI / 4, () => { b.box(0, 5.9, -0.9, 2.5, 25, 0.9, Look.frame, { bottom: true, bevel: 0.08 }); kit.letters('MERIDIAN', 0, 28.2, -1.38, 0, 2.05, mat(GAS.teal.tube, { kind: 7, glow: 0.5 }), { align: 'v' }); b.lamp({ x: 0, y: 8, z: -5, color: GAS.teal.lamp, intensity: 1.6, radius: 22, halo: 0 }); });
   kit.tower([[-82, 49], [-50.2, 49], [-50.2, 18.8], [-82, 22]], { skin: 'ribbon', h: 40, fronts: [2], neon: 'violet', bands: 5, lit: 0.5, back: Look.brick });
   kit.brick([[-126.5, 59], [-82.2, 59], [-82.2, 22.6], [-126.5, 27]], 27, [2, 3], { escape: 0, neon: 'green' });
   kit.tower([[-56, 95.5], [-17.5, 95.5], [-17.5, 59.5], [-56, 59.5]], { skin: 'glass', h: 96, col: 0x2a4a80, col2: 0x4c80d0, fronts: [0, 1], ground: 'shops', neon: 'magenta', podium: 3, setbacks: 2, edges: true, crown: 'lantern', roof: 'none', lit: 0.45, back: Look.brick });
@@ -260,7 +264,7 @@ function alleyBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   for (const [a, c] of [...N, ...S]) kit.serviceWall(a, c, 16, 1.25);
   kit.door([-82, 49], [-50.2, 49], 8); kit.door([-126.5, 59], [-82.2, 59], 30); kit.door([-17.5, 59.5], [-56, 59.5], 18); kit.door([-90.2, 69.5], [-126.5, 69.5], 9);
   // signs that hang over the alley, and gates of light at both ends
-  const over = (x: number, z: number, y: number, heading: number, i: number, hue: 'cyan' | 'magenta' | 'red' | 'green' | 'amber' | 'violet') => b.at(x, 0, z, heading, () => { const s = Pics.wide[i % Pics.wide.length], h = 1.6, w = h * 4; b.box(0, y - 0.12, 0, w + 0.3, h + 0.24, 0.3, Look.metalDark, { bottom: true }); b.sign(w / 2, -0.17, -w / 2, -0.17, y, y + h, Screen.sign, s); b.sign(-w / 2, 0.17, w / 2, 0.17, y, y + h, Screen.sign, s); b.beam(-5, y + h + 0.25, 0, 5, y + h + 0.25, 0, 0.16, Look.metal); b.lamp({ x: 0, y, z: 0, color: hue === 'cyan' ? Led.neutral : Led.warm, intensity: 1, radius: 11, halo: 0 }); });
+  const over = (x: number, z: number, y: number, heading: number, i: number, hue: 'cyan' | 'magenta' | 'red' | 'green' | 'amber' | 'violet') => b.at(x, 0, z, heading, () => { const s = Pics.wide[i % Pics.wide.length], h = 1.6, w = h * 4; b.box(0, y - 0.12, 0, w + 0.3, h + 0.24, 0.3, Look.metalDark, { bottom: true }); b.sign(w / 2, -0.17, -w / 2, -0.17, y, y + h, Screen.sign, s); b.sign(-w / 2, 0.17, w / 2, 0.17, y, y + h, Screen.sign, s); b.beam(-5, y + h + 0.25, 0, 5, y + h + 0.25, 0, 0.16, Look.metal); b.lamp({ x: 0, y, z: 0, color: GAS[ALLEY[hue] ?? 'amber'].lamp, intensity: 1.15, radius: 12, halo: 0 }); });
   over(-28, 54, 6, Math.PI / 2, 1, 'cyan'); over(-46, 54, 7.2, Math.PI / 2, 0, 'red'); over(-92, 64, 6.2, Math.PI / 2, 3, 'amber'); over(-112, 64, 7, Math.PI / 2, 2, 'cyan');
   for (const [x, w0, w1] of [[-17.2, 49.1, 58.9], [-126.8, 59.1, 68.9]] as const) { b.chunkAt(x, (w0 + w1) / 2); b.tube([{ x, y: 0.1, z: w0 }, { x, y: 6.4, z: w0 }, { x, y: 6.4, z: w1 }, { x, y: 0.1, z: w1 }], 0.22, Look.metalDark); b.beam(x, 6.2, w0 + 0.3, x, 6.2, w1 - 0.3, 0.07, STRIP); b.lamp({ x, y: 5, z: (w0 + w1) / 2, color: Led.warm, intensity: 0.85, radius: 12, halo: 0 }); }
   for (const [x, z0, z1, y] of [[-34, 49, 59.5, 10], [-52, 49, 59.5, 11], [-66, 49, 69.5, 9.5], [-88, 59, 69.5, 9], [-102, 59, 69.5, 10], [-120, 59, 69.5, 9]] as const) kit.cable({ x, y, z: z0 }, { x: x - 3, y: y + 0.6, z: z1 }, 1, { lanterns: 4, hues: ['red', 'warm', 'sodium'] });
@@ -274,7 +278,7 @@ function parkBlock(b: WorldBuilder, kit: Kit, r: Rng): void {
   // the tallest tower stands on the centre crossing
   const T = roundCorners([[17.5, 45], [49, 45], [49, 14.8], [17.5, 16.5]], [4, 4, 4, 4], 1);
   kit.tower(T, { skin: 'glass', h: 132, col: 0x24547c, col2: 0x3aa8c8, fronts: [5, 7, 3], ground: 'lobby', neon: 'cyan', edges: true, podium: 4, setbacks: 2, crown: 'slant', roof: 'none', lit: 0.5, seed: 31, back: Look.granite });
-  kit.billboard(17.1, 9.4, 31, Math.PI / 2, 19, 10.7, Pics.billboards[0], { power: 0.34 });
+  kit.billboard(17.1, 9.4, 31, Math.PI / 2, 19, 10.7, Pics.billboards[0], { power: 0.34 }); b.at(17.4, 0, 43.2, Math.PI / 2, () => mastSign(b, 0, 7.4, 0, 'STATIC', 1.5, 'violet', 'magenta')); b.lamp({ x: 12.5, y: 12, z: 43.2, color: 0x7a5cff, intensity: 1.5, radius: 21, halo: 0 }); // the radio station on the ground floor, seen from both ends of the avenue
   kit.tower([[17.5, 95.5], [56, 95.5], [56, 62.8], [17.5, 62.8]], { skin: 'ribbon', h: 47, fronts: [0, 3], neon: 'magenta', bands: 4, roof: 'mast', back: Look.brick });
   kit.brick([[49.4, 45], [61.6, 45], [61.6, 14.2], [49.4, 14.6]], 13, [2], { escape: -1, neon: 'pink', back: Look.brickDark });
   kit.serviceWall([56, 62.8], [17.5, 62.8], 18); kit.serviceWall([17.5, 45], [61.6, 45], 12); kit.door([56, 62.8], [17.5, 62.8], 12, 4); kit.door([17.5, 45], [61.6, 45], 30, 4);
@@ -371,7 +375,7 @@ function underDeck(b: WorldBuilder, kit: Kit, r: Rng, yard: P2[]): void {
   wall(-127, 150, -127, 196); wall(-127, 201, -60, 203); wall(-18, 203, -18, 171);
   /* 7 to 8 m of room on both sides: what happens to be behind them gets out again (glasshouse-lots.ts) */ for (const [x, z, w, d, h, k] of [[65, 178, 38, 26, 7, 2], [102, 176, 22, 30, 8, 2]] as const) kit.tower(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2), { skin: 'warehouse', h: h + 5, fronts: [k], ground: 'plain', roof: 'plant', col: r.pick([0x7d4a3a, 0x5f5148, 0x8a6a4e]), col2: 0x2f3a38, lit: 0.6 });
   // light under the motorway
-  for (let x = -152; x < 100; x += 26) { if (Math.abs(x) < 6) continue; b.box(x, DECK_Y - 1.75, 221, 0.18, 0.12, 5, STRIP, { bottom: true }); b.lamp({ x, y: 6, z: 221, color: x % 52 ? Led.warm : Led.neutral, intensity: 0.9, radius: 17, halo: 0 }); }
+  for (let x = -152; x < 100; x += 26) { if (Math.abs(x) < 6) continue; b.box(x, DECK_Y - 1.75, 221, 0.18, 0.12, 5, STRIP, { bottom: true }); b.lamp({ x, y: 6, z: 221, color: x % 52 ? GAS.blue.lamp : Led.warm, intensity: 1.15, radius: 17, halo: 0 }); }
 }
 
 // ================================================================== the far side of the outer streets

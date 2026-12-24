@@ -1,6 +1,8 @@
 /**
  * LIGHT: who decides what time it is.
  *  - An event brings its own hour and weather and holds them: the clock only creeps, so a golden hour stays golden to the finish.
+ *  - Sunset is the moment itself, wherever it is chosen: a low orange sun, a sky from gold to deep blue, long shadows, lamps already on. An event that is said to be at sunset, whatever its clock says between half
+ *    past four and seven, is put into that half hour and stays in it.
  *  - A duel that starts where the cars are keeps the light they are in.
  *  - A crash site has its own light too, also when it is reached through the open city: it changes with the cut to the guide.
  *  - Free roam has its own clock, stopped while something else is played. The player chooses it (Settings.roamLight): always day, sunset
@@ -9,13 +11,15 @@
  */
 import type { Game, ISky } from '../core/contracts';
 import type { Settings } from '../core/types';
-import type { EventDef, Weather } from './events';
+import { lightAt, type EventDef, type Weather } from './events';
 
 type Choice = Settings['roamLight'];
 /** Hour to start at, game hours per real minute. The first cycle begins about two minutes before the sky turns red. */
-export const ROAM_LIGHT: Record<Choice, { hour: number; pace: number }> = { cycle: { hour: 16, pace: 1.5 }, day: { hour: 10.5, pace: 0.05 }, sunset: { hour: 18, pace: 0 }, night: { hour: 0.2, pace: 0.05 } };
+export const ROAM_LIGHT: Record<Choice, { hour: number; pace: number }> = { cycle: { hour: 16, pace: 1.5 }, day: { hour: 10.5, pace: 0.05 }, sunset: { hour: 18.62, pace: 0 }, night: { hour: 0.2, pace: 0.05 } };
 /** Events: a tenth of an hour per minute. */
-const HOLD = 0.1;
+const HOLD = 0.1, /** The golden half hour, and how slowly it passes while somebody races in it. */ GOLD = [18.34, 18.68] as const, GLOW = 0.03;
+/** What time an event really starts at: its own, unless that is a sunset. */
+export const eventHour = (h: number): number => (lightAt(h) === 'sunset' ? GOLD[0] + ((GOLD[1] - GOLD[0]) * (h - 16.5)) / 2.5 : h);
 /** Where the save remembers that the switch has been pointed out. */
 const TOLD = 'lighthint';
 
@@ -26,8 +30,9 @@ export class Light {
     g.events.on('chainBank', () => this.tell());
   }
   private pace(k: number): void { const s = this.g.sky as ISky & { dayRate?: number }; s.clockSpeed = k; s.dayRate = 1; }
-  set(hour: number, weather: Weather): void { this.g.sky.setHour(hour); this.g.sky.setWeather(weather, 0); this.pace(HOLD); }
-  event(e: EventDef): void { if (e.here) this.pace(HOLD); else this.set(e.hour, e.weather); }
+  set(hour: number, weather: Weather): void { this.g.sky.setHour(hour); this.g.sky.setWeather(weather, 0); this.hold(); }
+  /** The clock nearly stands still, most of all while the sun touches the roofs. */ private hold(): void { const h = this.g.sky.w.hour; this.pace(h > 18.2 && h < 19 ? GLOW : HOLD); }
+  event(e: EventDef): void { if (e.here) this.hold(); else this.set(eventHour(e.hour), e.weather); }
   /** Free roam goes on. A new cycle carries on from the hour it is given. */
   roam(from?: number): void {
     const c = this.g.settings.v.roamLight ?? 'cycle', L = ROAM_LIGHT[c]; this.choice = c; this.out = true;

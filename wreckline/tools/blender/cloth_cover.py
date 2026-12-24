@@ -1,4 +1,4 @@
-"""The cover of the covered car (map_more.py, tarpcar): a real sheet of cloth, 6.4 x 4.5 m, dropped over the hatchback of the traffic by Blender's cloth simulation. It lies on roof and bonnet,
+"""The cover of the covered car (map_more.py, tarpcar): a real sheet of cloth, 6.4 x 4.5 m, dropped over the saloon of the traffic by Blender's cloth simulation. It lies on roof and bonnet,
 hangs down the sides in folds, breaks into cones at the four corners and ends a hand's breadth above the ground, drawn in by the rubber in its hem.
 Gives three meshes in game coordinates (x right, y up, -z forward): near (about 1700 triangles), far (about 300) and the normals of the fine cloth on both, so that folds stay soft.
   /opt/bvenv/bin/python tools/blender/cloth_cover.py out.npz        about a minute; map_more.py calls it when tools/blender/__pycache__/cover.npz is missing or older than this file"""
@@ -8,7 +8,7 @@ from mathutils.bvhtree import BVHTree
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 
 def body():
-    """The hatchback without mirrors and underbody, as the thing under the cloth: x right, y back, z up (Blender), 4.05 m long."""
+    """The parked saloon, as the thing under the cloth: x right, y back, z up (Blender), 4.05 m long."""
     d = open(ROOT+'/public/assets/map_street.bin', 'rb').read(); n = struct.unpack('<I', d[4:8])[0]; e = json.loads(d[8:8+n])['meshes']['p_parked_sedan']; b = 8+n; v = e['vc']
     P = np.frombuffer(d, '<u2', v*4, b+e['pos']).reshape(-1, 4)[:, :3]/65535*np.array(e['ext'])+np.array(e['lo']); I = np.frombuffer(d, '<u4' if e['i32'] else '<u2', e['ic'], b+e['idx']).reshape(-1, 3).astype(int)
     P = P*np.array([.98, .97, .93]); return [(float(x), float(z), float(y)) for x, y, z in P], I.tolist()

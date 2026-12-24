@@ -1,12 +1,16 @@
 import * as THREE from 'three';
-import type { Game, ICameraRig } from '../core/contracts';
+import type { Game, ICameraRig, PackMesh } from '../core/contracts';
 import { Layer } from '../core/contracts';
-import type { V3 } from '../core/types';
+import type { V3, Vehicle } from '../core/types';
 import { U } from './midnight';
 import type { Car } from '../vehicle/sim';
 import { clamp, damp, headingOf, lerp, slerp, smooth, wrapPi } from '../core/math';
 import { GEOM } from '../vehicle/defs';
 
+/** The camera's own near edge (gfx.ts). */ const NEAR = .15; /** Where a car stands when nobody says more: the middle of the screen. */ const MIDDLE = [.2, .18, .8, .84] as const;
+/** From where the end of a run may be looked at: heights above the ground, then sides of the car (0 = from behind), the best ones first. */ const UPS = [.16, .42, .75, 1.1, 1.42], ROUND = [2.45, -2.45, 2.05, -2.05, 2.85, -2.85, 1.5, -1.5, .75, -.75, 0];
+/** How high a vehicle is for a picture: the cone of the ice-cream van counts, the whip of an aerial does not (fewer than one corner in 250 is up there). */
+function top(m: PackMesh): number { const p = m.geometry.attributes.position?.array as ArrayLike<number> | undefined, n = (p?.length ?? 0) / 3; if (!p || n < 100) return m.hi.y; const y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = p[i * 3 + 1]; y.sort(); return Math.min(m.hi.y, y[Math.floor(n * .996)] + .06); }
 const noise = (t: number, s: number) => Math.sin(t * 1.0 + s) * .5 + Math.sin(t * 2.3 + s * 1.7) * .3 + Math.sin(t * 4.1 + s * 2.9) * .2;
 
 /** Chase camera: low, close, swings wide in drifts, stretches on boost, and stays out of walls. */
@@ -35,16 +39,17 @@ export class CameraRig implements ICameraRig {
   reset(): void { this.trauma = 0; this.kickV.set(0, 0, 0); this.focus = null; this.mode = 'chase'; this.cut(); }
 
   update(dt: number, realDt: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), this.mode !== 'hood' && this.mode !== 'garage' && d > 2.5 && d < 32 ? 1 : 0); }
-    if (!v) return; if (this.mode === 'free') return;
+    const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), this.mode !== 'hood' && !this.posed && d > 2.5 && d < 32 ? 1 : 0); if (this.mode === 'orbit') { U.uLens.value.y = 0; U.uLid.value.w = 0; } /* a picture to look at has no holes in it: it finds a view without anything in front */ }
+    if (!v) { this.center(cam); return; } if (this.mode !== 'garage' && this.mode !== 'orbit') { this.center(cam); this.fitted = false; } if (this.mode === 'free') return;
     // in slow motion the camera keeps some of its own speed so it feels alive
     const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
     const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);
     this.measure(v.def.id, v.def.half); const sp = v.speed, boost = v.boosting ? 1 : 0, big = v.mods.scale; let wantFov = 50, dist = 6, high = 2, aimUp = 1.05, wantYaw = this.yaw, rate = 7;
-    const sp0 = v.speed; if (this.mode === 'garage' || this.mode === 'menu' || this.mode === 'orbit') {
-      this.spin += realDt * (this.mode === 'orbit' ? (g.playing ? 1.05 : .35) : .09); /* crossing the line: a quick swing to the front of the car */ const y = this.mode === 'orbit' && !this.focus ? this.proud(ip, headingOf(v.fwd.x, v.fwd.z), realDt, snap) : this.look.yaw + (this.mode === 'orbit' ? this.spin : Math.sin(this.spin * 1.6) * (this.mode === 'garage' ? .5 : .42)) /* a slow swing, so the face of the car stays in the picture */, f = this.focus ?? ip, D = this.look.dist + (this.mode === 'orbit' && !this.focus ? this.long + (g.playing ? 0 : 1.1) : 0); /* garage and menu bring their own distance */
-      let e = this.look.pitch, r = 1; if (this.mode !== 'garage') { this.o.x = f.x; this.o.y = f.y + 1.1; this.o.z = f.z; r = this.clear(this.tmpD(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)), D); if (r < .8) for (const q of [.5, .85, 1.2]) { const k = this.clear(this.tmpD(Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)), D); if (k > r + .1) { r = k; e = q; if (k > .85) break; } } }
-      const DD = Math.max(D * r, this.mode === 'orbit' ? 5.4 : 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap || sp0 > 4 ? 99 : 6, realDt); return;
+    const sp0 = v.speed; if (this.mode === 'garage' || this.mode === 'orbit') { this.show(cam, v, ip, realDt, snap || !this.fitted, snap || sp0 > 4); return; }
+    if (this.mode === 'menu') { // the main menu and the title bring their own distance and look past the car (ui/ui.ts)
+      this.spin += realDt * .09; const y = this.look.yaw + Math.sin(this.spin * 1.6) * .42 /* a slow swing, so the face of the car stays in the picture */, f = this.focus ?? ip, D = this.look.dist;
+      let e = this.look.pitch, r = 1; { this.o.x = f.x; this.o.y = f.y + 1.1; this.o.z = f.z; r = this.clear(this.tmpD(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)), D); if (r < .8) for (const q of [.5, .85, 1.2]) { const k = this.clear(this.tmpD(Math.sin(y) * Math.cos(q), Math.sin(q), Math.cos(y) * Math.cos(q)), D); if (k > r + .1) { r = k; e = q; if (k > .85) break; } } }
+      const DD = Math.max(D * r, 4.2); this.p.set(f.x + Math.sin(y) * Math.cos(e) * DD, f.y + .5 + Math.sin(e) * DD, f.z + Math.cos(y) * Math.cos(e) * DD); this.at.set(f.x, f.y + .62, f.z); this.fov = damp(this.fov, 38, 4, realDt); this.place(cam, snap || sp0 > 4 ? 99 : 6, realDt); return;
     }
     const vh = sp > 4 ? headingOf(v.vel.x, v.vel.z) : headingOf(v.fwd.x, v.fwd.z), fh = headingOf(v.fwd.x, v.fwd.z);
     if (this.mode === 'wreck') { this.wreckYaw += cdt * .55; wantYaw = vh + this.wreckYaw * .6; dist = 8.2 + this.long; high = 2.6 + this.tall * .4; wantFov = 48; rate = 3.2; aimUp = .7; if (this.focus) { wantYaw = headingOf(this.focus.x - ip.x, this.focus.z - ip.z); rate = 4.5; wantFov = 56; dist = 9.5; } } // nobody is steering: put what is coming down behind the car
@@ -88,16 +93,52 @@ export class CameraRig implements ICameraRig {
     this.roll = damp(this.roll, clamp(-v.latSpeed * .0035 - v.input.steer * smooth(15, 60, sp) * .022, -.07, .07), 4, cdt);
     this.place(cam, 0, realDt);
   }
-  private proudY = 0; private proudTo = 0; private proudT = 0;
-  /** The end of a run: a three-quarter view of the car from whichever side has room, swaying a little. Never against a wall, never a screen full of door. */
-  private proud(ip: V3, h: number, dt: number, snap: boolean): number {
-    if ((this.proudT -= dt) <= 0 || snap) { this.proudT = .5; this.o.x = ip.x; this.o.y = ip.y + 1.1; this.o.z = ip.z; const D = this.look.dist + this.long, c = Math.cos(.16), s = Math.sin(.16); let best = -1; for (const o of [2.45, -2.45, 2.05, -2.05, 2.85, -2.85, 1.5, -1.5, .75, -.75, 0]) { const y = h + o, k = this.clear(this.tmpD(Math.sin(y) * c, s, Math.cos(y) * c), D, Layer.WORLD | Layer.SETPIECE | Layer.PROP) - (Math.abs(wrapPi(y - this.proudTo)) < .3 ? 0 : .06) - (this.crowded(ip, Math.sin(y), Math.cos(y), D) ? .5 : 0) - this.covered(ip, y, D) * .3; if (k > best + .02) { best = k; this.proudTo = y; if (k > .9) break; } } }
-    if (snap) this.proudY = this.proudTo; this.proudY += clamp(wrapPi(this.proudTo - this.proudY) * 2.2, -1.5, 1.5) * dt; return this.proudY + Math.sin(this.spin * .8) * .22;
+  // ---------------------------------------------------------------- a picture of the car: garage and results
+  /** Where on the screen the car may stand, as parts of its width and height: left, top, right, bottom. The screens say it (ui/ui.ts); without it the car stands in the middle. */ room: readonly [number, number, number, number] | null = null;
+  /** Garage: how far the car has turned by itself, and seconds it waits because a finger holds it. */ turn = 0; rest = 0;
+  private get posed(): boolean { return this.mode === 'garage' || this.mode === 'orbit'; }
+  private fitted = false; private pose = { dist: 8, x: 0, y: 0 }; private box = { x: 1, y0: 0, y1: 1.4, z0: -2.3, z1: 2.3 }; private boxed = ''; private view = { mid: 0, low: 0, high: 0 }; private c = new THREE.Vector3(); private ends = Array.from({ length: 8 }, () => new THREE.Vector3());
+  /** The corners of the car as it lies there now, round its own middle (this.c): with cone, light bar and mirrors, because that is what the model says. */
+  private corners(v: Car, ip: V3): void {
+    const id = v.def.id, B = this.box; if (id !== this.boxed) { this.boxed = id; const h = v.def.half, A = this.g.assets, m = A?.has?.(id) ? A.mesh(id) : null, lo = m?.lo, hi = m?.hi; B.x = lo && hi ? Math.max(-lo.x, hi.x) : h.x; B.y0 = lo ? Math.min(0, lo.y) : 0; B.y1 = Math.max(m ? top(m) : 0, h.y * 2); B.z0 = lo?.z ?? -h.z; B.z1 = hi?.z ?? h.z; }
+    const s = v.mods.scale, R = v.right, U_ = v.up, F = v.fwd, my = (B.y0 + B.y1) / 2 * s, mz = (B.z0 + B.z1) / 2 * s; this.c.set(ip.x + U_.x * my - F.x * mz, ip.y + U_.y * my - F.y * mz, ip.z + U_.z * my - F.z * mz);
+    for (let i = 0; i < 8; i++) { const x = B.x * s * (i & 1 ? 1 : -1), y = (B.y1 - B.y0) / 2 * s * (i & 2 ? 1 : -1), z = (B.z1 - B.z0) / 2 * s * (i & 4 ? 1 : -1); this.ends[i].set(R.x * x + U_.x * y - F.x * z, R.y * x + U_.y * y - F.y * z, R.z * x + U_.z * y - F.z * z); }
+  }
+  /** Where the car lies in a picture taken from yaw y, height e and D metres (in tangents): middle, lowest, highest, and how much it needs of a room of w x h. */
+  private extent(y: number, e: number, D: number, w: number, h: number): number {
+    const c = Math.cos(e), s = Math.sin(e), sy = Math.sin(y), cy = Math.cos(y), V = this.view; let l = 1e9, r = -1e9, b = 1e9, t = -1e9; for (const q of this.ends) { const d = Math.max(.5, D - (q.x * sy * c + q.y * s + q.z * cy * c)), px = (q.x * cy - q.z * sy) / d, py = (q.y * c - s * (q.x * sy + q.z * cy)) / d; if (px < l) l = px; if (px > r) r = px; if (py < b) b = py; if (py > t) t = py; }
+    V.mid = (l + r) / 2; V.low = b; V.high = t; return Math.max((r - l) / w, (t - b) / h);
+  }
+  /** How far away the lens must be to get the whole car into that room. */
+  private fit(y: number, e: number, w: number, h: number): number { let D = 7; for (let k = 0; k < 5; k++) D = clamp(D * this.extent(y, e, D, w, h), 3.4, 60); return D; }
+  /** Shows the whole car in the free part of the screen, as big as it gets there. Garage: on its stand, turning slowly. Results: from a side where nothing is in the way. */
+  private show(cam: THREE.PerspectiveCamera, v: Vehicle, ip: V3, dt: number, fresh: boolean, hard: boolean): void {
+    const hall = this.mode === 'garage', R = this.room ?? MIDDLE, P = this.pose; if (fresh) this.fov = hall ? 30 : 36; else this.fov = damp(this.fov, hall ? 30 : 36, 4, dt); this.fitted = true;
+    const th = Math.tan(this.lens(cam) * Math.PI / 360), tw = th * cam.aspect, w = (R[2] - R[0]) * 2 * tw, h = (R[3] - R[1]) * 2 * th; this.corners(v as Car, ip); let y: number, e: number;
+    if (hall) { if (this.rest > 0) this.rest -= dt; else this.turn += dt * .1; y = this.look.yaw + this.turn; e = this.look.pitch; } else { this.proud(cam, v, ip, dt, fresh, w, h); y = this.proudY + Math.sin((this.spin += dt * .35) * .8) * .12; e = this.proudE; }
+    let D = Math.max(this.fit(y, e, w, h), hall ? 4 : 5); if (!hall) { this.o.x = ip.x; this.o.y = ip.y + (e > .7 ? 2.2 : 1.1); this.o.z = ip.z; D = Math.max(D * this.clear(this.tmpD(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)), D), 4.2); }
+    const k = fresh ? 1 : 1 - Math.exp(-(hall ? 9 : 4) * dt), c = Math.cos(e), V = this.view; P.dist += (D - P.dist) * k; this.extent(y, e, P.dist, w, h);
+    /* its middle stands in the middle of the room, its tyres a little above the lower edge */ const free = Math.max(0, (R[3] - R[1]) - (V.high - V.low) / (2 * th)), dx = (R[0] + R[2]) / 2 - (.5 + V.mid / (2 * tw)), dy = R[3] - free * (hall ? .36 : .45) - (.5 - V.low / (2 * th)); P.x += (dx - P.x) * k; P.y += (dy - P.y) * k;
+    this.p.set(this.c.x + Math.sin(y) * c * P.dist, this.c.y + Math.sin(e) * P.dist, this.c.z + Math.cos(y) * c * P.dist); this.at.copy(this.c); this.roll = 0; this.place(cam, fresh || hard || hall ? 99 : 6, dt); cam.near = hall ? Math.max(NEAR, P.dist - 13) : NEAR; /* a bus needs more room than the hall has: its wall behind the camera is left out */ cam.setViewOffset(cam.aspect, 1, -P.x * cam.aspect, -P.y, cam.aspect, 1);
+  }
+  private center(cam: THREE.PerspectiveCamera): void { if (cam.view?.enabled) { cam.near = NEAR; cam.clearViewOffset(); } }
+  private proudY = 0; private proudE = .16; private proudTo = 0; private proudUp = .16; private proudT = 0;
+  /** The end of a run: a three-quarter view of the car from whichever side has room for all of it. If there is none at eye level it goes higher, in the end straight up: never against a wall, never a screen full of door. */
+  private proud(cam: THREE.PerspectiveCamera, v: Vehicle, ip: V3, dt: number, fresh: boolean, w: number, h: number): void {
+    if (fresh) { this.proudT = 0; this.proudTo = this.proudY = Math.atan2(cam.position.x - ip.x, cam.position.z - ip.z); this.proudUp = this.proudE = .16; }
+    if ((this.proudT -= dt) <= 0) {
+      this.proudT = .5; const H = headingOf(v.fwd.x, v.fwd.z), wasY = this.proudTo, wasE = this.proudUp; let best = -9, open = 0;
+      for (const e of UPS) { const c = Math.cos(e), s = Math.sin(e); for (const o of ROUND) {
+        const y = H + o, D = this.fit(y, e, w, h); this.o.x = ip.x; this.o.y = ip.y + (e > .7 ? 2.2 : 1.1); this.o.z = ip.z; const free = this.clear(this.tmpD(Math.sin(y) * c, s, Math.cos(y) * c), D, Layer.WORLD | Layer.SETPIECE | Layer.PROP), k = Math.min(free, .97) - (Math.abs(wrapPi(y - wasY)) < .3 && Math.abs(e - wasE) < .05 ? 0 : .06) - (e < .7 && this.crowded(ip, Math.sin(y), Math.cos(y), D) ? .5 : 0) - this.covered(ip, y, D, s) * .3 - e * .02;
+        if (k > best + .02) { best = k; open = free; this.proudTo = y; this.proudUp = e; } if (best > .85) break; } if (best > .8) break; }
+      const y = this.proudY, e = this.proudE; this.o.x = ip.x; this.o.y = ip.y + 1.1; this.o.z = ip.z; if (!fresh && open > .7 && this.clear(this.tmpD(Math.sin(y) * Math.cos(e), Math.sin(e), Math.cos(y) * Math.cos(e)), this.pose.dist) < .55) { this.proudY = this.proudTo; this.proudE = this.proudUp; this.cut(); } // the way round leads through a wall: cut
+    }
+    if (fresh && !this.g.playing) { this.proudY = this.proudTo; this.proudE = this.proudUp; } this.proudY += clamp(wrapPi(this.proudTo - this.proudY) * 2.2, -1.5, 1.5) * dt; this.proudE += clamp((this.proudUp - this.proudE) * 2.2, -1, 1) * dt;
   }
   /** How many ends of the car (0..2) stand behind something: a lamp post is fine in front of the door, a phone box in front of the boot is not. */
-  private covered(ip: V3, y: number, D: number): number {
+  private covered(ip: V3, y: number, D: number, up = .16): number {
     const v = this.g.vehicles.player, w = v.def.half.z * .85, P = this.g.physics; let n = 0;
-    for (const e of [-1, 1]) { this.s.x = ip.x + v.fwd.x * w * e; this.s.y = ip.y + .9; this.s.z = ip.z + v.fwd.z * w * e; const x = ip.x + Math.sin(y) * D - this.s.x, z = ip.z + Math.cos(y) * D - this.s.z, h = .16 * D - .4, l = Math.hypot(x, h, z) || 1; const hit = P.ray(this.s, this.tmpD(x / l, h / l, z / l), l - .3, Layer.WORLD | Layer.SETPIECE | Layer.PROP); if (hit) n++; }
+    for (const e of [-1, 1]) { this.s.x = ip.x + v.fwd.x * w * e; this.s.y = ip.y + .9; this.s.z = ip.z + v.fwd.z * w * e; const x = ip.x + Math.sin(y) * D - this.s.x, z = ip.z + Math.cos(y) * D - this.s.z, h = up * D - .4, l = Math.hypot(x, h, z) || 1; const hit = P.ray(this.s, this.tmpD(x / l, h / l, z / l), l - .3, Layer.WORLD | Layer.SETPIECE | Layer.PROP); if (hit) n++; }
     return n;
   }
   /** Another car, or what is left of it, between the lens and the hero of the picture. */
@@ -110,6 +151,7 @@ export class CameraRig implements ICameraRig {
     for (const o of [0, -.42, .42]) { this.s.x = this.o.x + rx * o; this.s.y = this.o.y; this.s.z = this.o.z + rz * o; const hit = P.ray(this.s, d, L + .4, what); if (hit) k = Math.min(k, clamp((hit.dist - .4) / L, .1, 1)); }
     return k;
   }
+  private lens(cam: THREE.PerspectiveCamera): number { return this.fov * (cam.aspect > 1.9 ? .94 : cam.aspect < 1.5 ? 1.12 : 1); }
   private place(cam: THREE.PerspectiveCamera, ease: number, dt: number): void {
     if (ease && ease < 90) cam.position.lerp(this.p, 1 - Math.exp(-ease * dt)); else cam.position.copy(this.p);
     this.kickV.multiplyScalar(Math.exp(-7 * dt)); cam.position.add(this.kickV);
@@ -117,6 +159,6 @@ export class CameraRig implements ICameraRig {
     if (s > .0005) { cam.position.x += noise(T, 1) * s * .30; cam.position.y += noise(T, 5) * s * .26; cam.position.z += noise(T, 9) * s * .30; cam.rotateX(noise(T, 13) * s * .035); cam.rotateY(noise(T, 17) * s * .035); cam.rotateZ(noise(T, 21) * s * .055); }
     cam.rotateZ(this.roll); this.trauma = Math.max(0, this.trauma - dt * 1.5);
     // keep the horizontal view sensible on very wide phones
-    const f = this.fov * (cam.aspect > 1.9 ? .94 : cam.aspect < 1.5 ? 1.12 : 1); if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); }
+    const f = this.lens(cam); if (Math.abs(cam.fov - f) > .01) { cam.fov = f; cam.updateProjectionMatrix(); }
   }
 }

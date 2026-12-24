@@ -245,14 +245,14 @@ export class Modes implements IModes {
   }
   /** Results are up, or the player went back to the menu. */
   private afterwards(realDt: number): void {
-    if (this.honour.mode === 'off') return; const s = this.g.ui.screen; if (s === 'results') { this.parkT = 0; return; } if (this.honour.mode !== 'park') { this.honour.park(); this.g.rivals.clear(); }
+    if (this.honour.mode === 'off') return; const s = this.g.ui.screen; if (s === 'results') { this.parkT = 0; return; } if (this.parkT === 0 || this.honour.mode !== 'park') { this.honour.park(); this.g.rivals.clear(); }
     if ((this.parkT += realDt) > 4) this.honour.stop();
   }
   private finish(): void {
     this.here();
     const g = this.g; g.score.bank(true); const r = this.blank(); this.cur.result(r); r.stars = clamp(Math.floor(r.stars), 0, 3); if (!r.headline) r.headline = headline({ mode: r.mode, place: r.place, stars: r.stars, share: r.mode === 'roam' && this.event.goals ? r.score / this.event.goals[2] : undefined });
     const pay = rewardFor(r, this.view.timeUsed), rec = this.records.won.length; r.scrap = pay.scrap + 15 * Math.min(6, rec); r.notoriety = pay.notoriety + 60 * Math.min(6, rec);
-    applyRun(g.save, r, { eventId: this.event.id, seconds: this.view.timeUsed }); this.result = r; this.live = false; this.view.phase = 'results'; this.columns.hide(); if (this.honour.mode === 'off' && r.mode !== 'pileup') this.honour.donut(); g.endRun();
+    applyRun(g.save, r, { eventId: this.event.id, seconds: this.view.timeUsed }); this.result = r; this.live = false; this.view.phase = 'results'; this.columns.hide(); if (r.mode !== 'pileup') { /* the picture behind the numbers stands still: the car rolls out, and nothing it was carrying goes on */ this.honour.park(); this.parkT = 0; (g.powerups as unknown as { cancel?(): void }).cancel?.(); } g.endRun();
   }
   /** The opening: low past the front of the grid, back to your own car. */
   private shot(k: number): void {

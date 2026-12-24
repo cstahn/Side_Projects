@@ -62,7 +62,10 @@ describe('what time it is', () => {
   });
   test('a new player soon meets the sun', () => { expect(races.some((r) => r.level === 1 && sunny(r))).toBe(true); expect(sites.some((s) => s.level === 1 && sunny(s))).toBe(true); });
   test('names keep their promise', () => { for (const e of [...races, ...sites, ...EVENTS]) if (/night|late late|last train|curtain/i.test(e.name)) expect(sunny(e), e.name).toBe(false); expect(sunny(races.find((r) => r.name === 'Lunch Break')!)).toBe(true); });
-  test('an event holds its light to the finish', () => { const { sky, light, run } = make(); light.event({ ...eventById('race-red')!, hour: 17.4, weather: 'clear' }); run(360); expect(sky.w.hour).toBeGreaterThan(17.4); expect(sky.w.hour).toBeLessThan(18.1); });
+  test('an event holds its light to the finish', () => { const { sky, light, run } = make(); light.event({ ...eventById('race-red')!, hour: 17.4, weather: 'clear' }); run(360); expect(sky.w.hour).toBeGreaterThan(17.4); expect(sky.w.hour).toBeLessThan(18.85); light.event({ ...eventById('race-red')!, hour: 13, weather: 'clear' }); run(360); expect(sky.w.hour).toBeGreaterThan(13); expect(sky.w.hour).toBeLessThan(13.7); });
+  test('sunset is a sunset: the sun low and orange, the horizon gold, the sky above deep blue, lamps on, in free roam and in every event of that hour', () => {
+    for (const h of [0, 16.5, 16.6, 16.9, 17.1, 18.9]) { const { sky, light, run } = make('sunset'); if (h) light.event({ ...eventById('race-red')!, hour: h, weather: 'clear' }); else light.roam(); for (let i = 0; i < 3; i++) { const s = U.uSunCol.value, o = U.uSkyHor.value, t = U.uSkyTop.value; expect(s.r, `sun at ${h}`).toBeGreaterThan(s.b * 2.5); expect(s.r).toBeGreaterThan(0.9); expect(o.r, `horizon at ${h}`).toBeGreaterThan(o.b * 1.6); expect(t.b, `overhead at ${h}`).toBeGreaterThan(t.r * 2); expect(sky.lamps).toBeGreaterThan(0.35); expect(U.uSunDir.value.y).toBeLessThan(0.31); run(80); } }
+  });
   test('a duel on the spot keeps the light it starts in', () => { const { sky, light } = make('day'); light.roam(); const h = sky.w.hour; light.leave(); light.event({ ...eventById('race-red')!, hour: 0, here: true }); expect(sky.w.hour).toBe(h); });
 });
 

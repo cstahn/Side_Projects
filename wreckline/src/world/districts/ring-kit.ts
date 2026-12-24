@@ -11,6 +11,7 @@ import { put } from './furniture';
 import { guideBoard, guidePosts, isTown } from './guide';
 import type { Kit } from './kit';
 import { Look, Neon, Screen, Tube, type AtlasRect } from './looks';
+import { LED } from './neon';
 
 export type Range = [number, number];
 export const within = (s: number, r?: readonly Range[]): boolean => !!r?.some(([a, z]) => s >= a && s <= z);
@@ -25,7 +26,7 @@ export function place(b: WorldBuilder, type: string, pts: readonly RoadPt[], s: 
 
 /** Galvanised steel, weathered and dull. Not Kind.METAL: that mirrors the sky, and a rail as black as the night sky does not show the bend. */
 export const GALV = mat(0x969a9c, { layer: 32, m: 2.2, col2: 0x756c61, gloss: 0.55 }); const GALV_BACK = mat(0x7c8082, { layer: 32, m: 2.2, col2: 0x645c53, gloss: 0.45 }), POST = mat(0x74787a, { layer: 32, m: 1.5, col2: 0x57504a, gloss: 0.4 });
-const EYE_A = glow(0xffa030, 0.5), EYE_W = glow(0xe8f0ff, 0.45), EYE_R = glow(0xff3b30, 0.5), LEDW = 0xffe6c6;
+const EYE_A = glow(0xffa030, 0.5), EYE_W = glow(0xe8f0ff, 0.45), EYE_R = glow(0xff3b30, 0.5), /** The motorway has the cool white of new lamps, the old streets beside it the orange of the old ones. */ LEDW = LED;
 const CONC = mat(0xa19e96, { layer: 3, m: 4, col2: 0x615e58, gloss: 0.14 }), CONC_FOOT = mat(0x757269, { layer: 3, m: 4, col2: 0x45433f, gloss: 0.14 }), CONC_TOP = mat(0xb0ada5, { layer: 3, m: 4, col2: 0x7a766f, gloss: 0.14 });
 /** The rail itself, 31 cm high: two round folds with a groove between them. [metres towards the road, height, lean of the surface up or down]. */
 const FOLD: readonly (readonly [number, number, number])[] = [[0, 0.55, -0.9], [0.085, 0.635, -0.12], [0.02, 0.715, 0], [0.085, 0.795, 0.12], [0, 0.88, 0.9]];
@@ -92,7 +93,7 @@ export function mast(b: WorldBuilder, pts: readonly RoadPt[], s: number, o: { h?
   const q = spot(pts, s), h = o.h ?? 11.5, r = o.reach ?? 3.6, col = o.col ?? LEDW;
   b.at(q.x, q.y, q.z, q.h, () => {
     b.cyl(0, 0.4, 0, 0.17, h - 0.4, GALV, { seg: 8, r2: 0.08, cap: false });
-    for (const k of [-1, 1]) { b.beam(0, h - 0.45, 0, k * r * 0.8, h + 0.2, 0, 0.1, GALV); b.box(k * r, h + 0.13, 0, 1.15, 0.1, 0.36, HEAD); b.box(k * r, h + 0.09, 0, 0.95, 0.045, 0.28, glow(col, 1), { bottom: true, skipTop: true }); b.lamp({ x: k * r, y: h, z: 0, color: col, intensity: o.power ?? 1.05, radius: 27, halo: 2.7 }); }
+    for (const k of [-1, 1]) { b.beam(0, h - 0.45, 0, k * r * 0.8, h + 0.2, 0, 0.1, GALV); b.box(k * r, h + 0.13, 0, 1.15, 0.1, 0.36, HEAD); b.box(k * r, h + 0.09, 0, 0.95, 0.045, 0.28, glow(col, 1), { bottom: true, skipTop: true }); b.lamp({ x: k * r, y: h, z: 0, color: col, intensity: (o.power ?? 1.05) * 1.32, radius: 27, halo: 2.7 }); }
   });
 }
 

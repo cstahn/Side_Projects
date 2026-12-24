@@ -4,7 +4,7 @@
  */
 import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
-import { inPoly, mat, rect, withMat, type P2, type WorldBuilder } from '../builder';
+import { inPoly, mat, rect, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import type { LaneGraph } from '../lanes';
 import { along, curbside, deck, KERB, lengthOf } from '../roads';
 import type { Terrain } from '../terrain';
@@ -86,9 +86,14 @@ function trough(b: WorldBuilder, kit: CityKit): void {
 }
 
 // ------------------------------------------------------------------ the landing strip
+/** Edge lamp of a runway: a cast foot bolted to the ground, a short neck, a small glass dome. By day a dark thing with dull glass, at night a point of colour. */
+const RUN = { white: mat(0xdfe6ee, { kind: 7, glow: 0.56, gloss: 0.6 }), green: mat(0x3fae7c, { kind: 7, glow: 0.56, gloss: 0.6 }), red: mat(0xb8362c, { kind: 7, glow: 0.56, gloss: 0.6 }) };
+function runwayLamp(b: WorldBuilder, m: Mat): void {
+  b.cyl(0, -0.02, 0, 0.135, 0.055, Look.metalDark, { seg: 10, r2: 0.11 }); b.cyl(0, 0.035, 0, 0.062, 0.04, Look.metal, { seg: 8, cap: false }); b.cyl(0, 0.075, 0, 0.058, 0.045, m, { seg: 8, r2: 0.05, cap: false }); b.cyl(0, 0.12, 0, 0.05, 0.022, m, { seg: 8, r2: 0.022 });
+}
 function landing(b: WorldBuilder, kit: CityKit): void {
   const l = kit.middle('lumen').filter((p) => p.x > 320 && p.x < 536); const L = lengthOf(l), m = withMat(Tube.green, { variant: 'road', glow: 0.55 });
-  for (let q = 4; q < L; q += 12) for (const s of [-1, 1]) { const c = spot(l, q, s * 12.4); b.at(c.x, b.groundY(c.x, c.z), c.z, c.h, () => b.box(0, 0.02, 0, 0.34, 0.16, 0.34, q > L - 60 ? Tube.red : q % 24 < 12 ? Tube.white : Tube.green)); }
+  for (let q = 4; q < L; q += 12) for (const s of [-1, 1]) { const c = spot(l, q, s * 12.4); b.at(c.x, b.groundY(c.x, c.z), c.z, c.h, () => runwayLamp(b, q > L - 60 ? RUN.red : q % 24 < 12 ? RUN.white : RUN.green)); }
   for (let q = 30; q < L - 40; q += 46) { const at = (u: number, o: number): V3 => { const c = spot(l, u, o); return { x: c.x, y: c.y + 0.03, z: c.z }; }; for (const s of [-1, 1]) { b.chunkAt(at(q, 0).x, at(q, 0).z); const A = at(q, 0), B = at(q + 4, s * 5), C = at(q + 5.2, s * 5), D = at(q + 1.2, 0); s > 0 ? b.quad(B, A, D, C, m) : b.quad(A, B, C, D, m); } }
   const c = spot(l, 16, 0); b.at(c.x, b.groundY(c.x, c.z), c.z, -PI / 2, () => { for (const s of [-1, 1]) b.box(s * 15, -0.4, 0, 0.6, 9, 0.6, Look.metal, { solid: 'wall' }); b.box(0, 7, 0, 31, 1.9, 0.5, Look.metalDark, { bottom: true }); kit.letters('THANK YOU FOR LANDING', 0, 7.45, -0.27, 0, 1.0, Tube.green); kit.letters('ARRIVALS UP THERE', 0, 7.45, 0.27, PI, 1.0, WHITE); });
   for (const [t, x, z, h] of [['bus_shelter', 336, -34, 0], ['crate', 356, 14, 0.2], ['crate', 357.5, 14.3, 0], ['fruit_stall', 372, 22, 0.6], ['fence_wood', 420, 26, 0.3], ['fence_wood', 422.6, 26.8, 0.3], ['noodle_stall', 398, -44, 2], ['floodlight', 350, 40, 2.4], ['floodlight', 350, -58, 0.6]] as const) put(b, t, x, z, h);

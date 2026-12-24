@@ -7,19 +7,20 @@ import { U } from './midnight';
 export const LIGHT_PAINT = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation } as const;
 export const LIGHT_PAINT_GLSL = 'uniform float uNight; vec4 lightPaint(vec3 c, float a){ float day = 1. - uNight; a = min(1., a * (1. + day * 1.6)); return vec4(c * a, a * day); }';
 
-const HALO_V = /* glsl */`
-  attribute vec4 iA; attribute vec4 iB; varying vec2 vQ; varying vec3 vC; varying float vK; uniform float uTime, uNight, uStatic, uAspect, uGlowK, uMirror;
+/** line = also lamps that are drawn out: iC is half the way from one end to the other. Along it the light is the exact sum of a row of soft dots, so pieces laid end to end are one even line without a bead. */
+const haloV = (line: boolean): string => /* glsl */`
+  attribute vec4 iA; attribute vec4 iB; ${line ? 'attribute vec4 iC; flat varying float vL;' : ''} varying vec2 vQ; varying vec3 vC; varying float vK; uniform float uTime, uNight, uStatic, uAspect, uGlowK, uMirror;
   void main(){
     float mode=floor(iB.w), ph=fract(iB.w), k=1.;
     if(mode==1.) k=.55+.45*step(.18,fract(sin(floor(uTime*13.+ph*97.))*43758.5))*step(.3,fract(uTime*.37+ph)+.45);
     else if(mode==2.) k=step(.5,fract(uTime*.55+ph)); else if(mode==3.) k=.35+.65*step(.66,fract(uTime*1.1+ph));
     vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5){ k*=mix(.0,.7,uNight); /* warning lamps at road height must not become a ball of light in front of the bend they warn of */ k*=1.-.7*(1.-smoothstep(1.5,4.,iA.y-cameraPosition.y))*(1.-smoothstep(12.,55.,d)); } else k*=mix(.4,1.,uNight); k*=mix(.35,1.,min(uGlowK,1.))*max(1.,uGlowK*.8);
     float far=smoothstep(520.,160.,d); k*=far; s*=1.+d*.0045; vK=k; vC=iB.rgb*k; vQ=position.xy*2.;
-    c.xyz*=(d-min(.6,d*.25))/d; c.xy+=position.xy*2.*s; gl_Position=projectionMatrix*c; if(k<.01||d<.4||(uMirror>1.5&&distance(iA.xyz,cameraPosition)<5.2)) gl_Position=vec4(2.,2.,2.,1.); /* a car does not mirror its own lamps (probe.ts) */
+    float to=(d-min(.6,d*.25))/d; ${line ? `vL=-1.; float hl=length(iC.xyz); if(hl>.001){ vec3 ax=mat3(viewMatrix)*iC.xyz, eye=normalize(c.xyz), u=ax-eye*dot(ax,eye); float seen=length(u); u=seen>.02*hl?u/seen:vec3(1.,0.,0.); vec3 n=cross(eye,u); /* as long as it looks from here */ vL=seen/s; vQ.x*=1.+vL; c.xyz+=(u*vQ.x+n*vQ.y)*s; c.xyz*=to; } else { c.xyz*=to; c.xy+=vQ*s; }` : 'c.xyz*=to; c.xy+=vQ*s;'} gl_Position=projectionMatrix*c; if(k<.01||d<.4||(uMirror>1.5&&distance(iA.xyz,cameraPosition)<5.2)) gl_Position=vec4(2.,2.,2.,1.); /* a car does not mirror its own lamps (probe.ts) */
   }`;
-const HALO_F = /* glsl */`
-  varying vec2 vQ; varying vec3 vC; varying float vK;
-  void main(){ float r=length(vQ), core=exp(-r*r*58.)*2.6, soft=pow(max(0.,1.-r),3.4)*.12; /* a lamp in slightly damp air: a small hot heart, a faint glow round it, no star */
+const haloF = (line: boolean): string => /* glsl */`
+  varying vec2 vQ; varying vec3 vC; varying float vK; ${line ? 'flat varying float vL;' : ''}
+  void main(){ ${line ? `if(vL>=0.){ /* sum of soft dots from -vL to vL */ float y=vQ.y*vQ.y; vec2 e=vec2(vQ.x+vL,vQ.x-vL); vec2 w=tanh(e*3.0), n=tanh(e*8.4); float a=exp(-y*6.)*.16*.5*(w.x-w.y)*smoothstep(1.,.7,abs(vQ.y))+exp(-y*50.)*.62*.5*(n.x-n.y); if(a<.001) discard; gl_FragColor=vec4(vC*a,1.); return; }` : ''} float r=length(vQ), core=exp(-r*r*58.)*2.6, soft=pow(max(0.,1.-r),3.4)*.12; /* a lamp in slightly damp air: a small hot heart, a faint glow round it, no star */
     float a=core+soft; if(a<.004) discard; gl_FragColor=vec4(vC*a,1.); }`;
 const POOL_V = /* glsl */`
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; flat varying float vT; varying float vD;
@@ -33,10 +34,11 @@ const POOL_F = /* glsl */`
     else { vec2 q=abs(vQ); float e=pow(pow(q.x,4.)+pow(q.y,4.),.25); a=.13*exp(-pow(max(0.,e-.64)*8.5,1.25))*smoothstep(1.,.8,e)*smoothstep(.30,.72,e); }               /* light under the sill: brightest along the edge of the car, soft outwards */
     if(a<.003) discard; gl_FragColor=vec4(vC*a*mix(.4,1.,uNight),1.); }`; // light on the ground is weak in daylight
 
+const HALO_V = haloV(false), HALO_F = haloF(false), LINE_V = haloV(true), LINE_F = haloF(true);
 class Batch {
   readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private arrs: THREE.InstancedBufferAttribute[] = []; n = 0;
   constructor(readonly max: number, names: string[], v: string, f: string, uniforms: Record<string, THREE.IUniform>, order: number) {
-    const one = v === HALO_V; // 3600 lamps, twice a frame: one triangle round each disc is enough, outside of it the light is nil
+    const one = v === HALO_V || v === LINE_V; // 3600 lamps, twice a frame: one triangle round each disc is enough, outside of it the light is nil
     this.g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(one ? [-.5, -.5, 0, 1.5, -.5, 0, -.5, 1.5, 0] : [-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); this.g.setIndex(one ? [0, 1, 2] : [0, 1, 2, 0, 2, 3]);
     for (const n of names) { const a = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); a.setUsage(THREE.DynamicDrawUsage); this.g.setAttribute(n, a); this.arrs.push(a); }
     const m = new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation });
@@ -68,7 +70,7 @@ export class Glow {
   /** Street lamps in sight, chosen from `all` every few metres. */ readonly fixed: Batch; readonly halos: Batch; readonly pools: Batch; private allA = new Float32Array(4096 * 4); private allB = new Float32Array(4096 * 4); private all = 0; private pick = new Pick();
   constructor(scene: THREE.Scene) {
     this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uMirror: U.uMirror, uStatic: { value: 1 } }, 20);
-    this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uMirror: U.uMirror, uStatic: { value: 0 } }, 21);
+    this.halos = new Batch(640, ['iA', 'iB', 'iC'], LINE_V, LINE_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uMirror: U.uMirror, uStatic: { value: 0 } }, 21);
     this.pools = new Batch(192, ['iA', 'iB', 'iC'], POOL_V, POOL_F, { uNight: U.uLit }, 5);
     scene.add(this.fixed.mesh, this.halos.mesh, this.pools.mesh);
   }
@@ -81,7 +83,11 @@ export class Glow {
   choose(cam: THREE.Camera, roadY: number): void { const b = this.fixed, n = this.pick.run(cam, roadY, this.allA, this.allB, this.all, b.arr(0), b.arr(1), 520); if (n >= 0) { b.n = n; b.flush(false); } }
   /** This frame only. */
   halo(x: number, y: number, z: number, color: number, size: number, k = 1): void {
-    const b = this.halos; if (b.n >= b.max) return; const i = b.n++ * 4, A = b.arr(0), B = b.arr(1); col.set(color); A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = col.r * k; B[i + 1] = col.g * k; B[i + 2] = col.b * k; B[i + 3] = 0;
+    const b = this.halos; if (b.n >= b.max) return; const i = b.n++ * 4, A = b.arr(0), B = b.arr(1), C = b.arr(2); C[i] = C[i + 1] = C[i + 2] = C[i + 3] = 0; col.set(color); A[i] = x; A[i + 1] = y; A[i + 2] = z; A[i + 3] = size; B[i] = col.r * k; B[i + 1] = col.g * k; B[i + 2] = col.b * k; B[i + 3] = 0;
+  }
+  /** This frame only: the glow along a drawn-out lamp, from one place to another. Pieces that share an end melt into one line. */
+  line(ax: number, ay: number, az: number, bx: number, by: number, bz: number, color: number, size: number, k = 1): void {
+    const b = this.halos, i = b.n * 4; if (b.n >= b.max) return; this.halo((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, color, size, k); const C = b.arr(2); C[i] = (bx - ax) / 2; C[i + 1] = (by - ay) / 2; C[i + 2] = (bz - az) / 2;
   }
   /** This frame only. type 0 round, 1 headlight fan (centre is half way along the beam), 2 underglow. slope = height gain along the forward half length. */
   pool(x: number, y: number, z: number, heading: number, hx: number, hz: number, color: number, k: number, type: 0 | 1 | 2, slope = 0): void {

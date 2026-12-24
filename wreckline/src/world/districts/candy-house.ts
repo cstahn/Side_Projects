@@ -48,7 +48,10 @@ const SHUTTERS = [0x7d95a3, 0x6d8792, 0x5f7f78, 0x8fa3a8, 0x4f6f80, 0x7a5b44, 0x
 const JOINERY = [0xd8d2c4, 0x5b6f78, 0xcfc7b6, 0x4a5a56] as const, CLOTH = [0xe3ddd0, 0x8ea6b2, 0xc98f74, 0xd8c288, 0xa9b89c, 0xb5655a, 0x6f8797] as const;
 const DOORS = [0x3f6a78, 0x6a3a30, 0x4a6b58, 0x7d5a3a, 0x2f4d5e, 0x8a7a5c] as const;
 const louvre = (c: number): Mat => mat(c, { layer: 18, m: 1, col2: darken(c, 0.1), gloss: 0.16 });
-const glassOf = (frame: number, seed: number, layer = 9): Mat => mat(0xd8d2c6, { layer, m: 1, col2: frame, kind: 9, glow: 0.85, seed, gloss: 0.12 });
+/** Four windows in ten have a warm lamp behind the curtains (the picture alone, lit from inside, kind 0). The others are WINDOWs, where the shader builds a room and lights one in seven. */
+const awake = (seed: number, id: number, x: number): boolean => { const v = Math.sin(seed * 12.9898 + id * 78.233 + x * 37.719) * 43758.5453; return v - Math.floor(v) < 0.4; };
+/** The colour of a frame also colours the light of its window. */ const warmed = (c: number): number => { const f = (s: number, t: number): number => Math.round(((c >> s) & 255) * 0.6 + t * 0.4) << s; return f(16, 0xd4) | f(8, 0x84) | f(0, 0x3a); };
+const glassOf = (frame: number, seed: number, lit: boolean, layer = 9): Mat => (lit ? mat(0xd8d2c6, { layer, m: 1, col2: warmed(frame), glow: 0.62 + 0.3 * ((seed * 0.37) % 1), gloss: 0.12 }) : mat(0xd8d2c6, { layer, m: 1, col2: frame, kind: 9, glow: 0.02, seed, gloss: 0.12 }));
 /** A window out of the scanned facades: an ordinary one, and a tall one that opens to the floor. */
 const sash = (n: number): readonly number[] => { const c = n & 3, r = (n >> 2) & 3; return [(c + 37 / 256) / 4, 1 - (r + 183 / 256) / 4, (c + 219 / 256) / 4, 1 - (r + 15 / 256) / 4]; };
 const TALL = [[82, 272, 594, 784], [16, 338, 528, 850], [82, 272, 594, 784], [16, 338, 528, 850]], french = (n: number): readonly number[] => { const c = n & 3, r = (n >> 2) & 3, u = TALL[r][c]; return [u / 1024, 1 - (r * 256 + 240) / 1024, (u + 158) / 1024, 1 - (r * 256 + 34) / 1024]; };
@@ -141,8 +144,8 @@ function face(b: WorldBuilder, s: Side, S: Style, trades: Trades, before: number
   function window_(x: number, y0: number, hw: number, hh: number, id: number, seed: number, closed: boolean, small: boolean): void {
     const l = x + hw, q = x - hw, y1 = y0 + hh, D = 0.17, up = y0 > 2.4; // seen from below: no need to draw the sill of the reveal, but the underside of what stands out
     if (closed) { later.push(() => { const m = louvre(darken(S.shut, 0.12)), e = Look.metalDark; b.until(120, () => { if (!gap) b.wall(l + 0.1, -0.02, q - 0.1, -0.02, y0 - 0.08, y1 + 0.1, S.pale); b.wall(x + 0.012, -0.03, x - 0.012, -0.03, y0, y1, e); for (const s of [1, -1]) b.sign(s > 0 ? l : x - 0.012, -0.05, s > 0 ? x + 0.012 : q, -0.05, y0, y1, m, [0.1, 0.1, 0.36, 0.1 + hh * 0.5]); }); if (!gap) sill(x, y0, hw + 0.12, up); }); return; }
-    if (gap) { later.push(() => b.until(120, () => b.sign(l, -0.01, q, -0.01, y0, y1, glassOf(S.frame, seed), sash(id)))); return; }
-    holes.push({ l, q, y0, y1 }); panes.push(() => b.sign(l + 0.02, D, q - 0.02, D, y0, y1, glassOf(S.frame, seed), sash(id)));
+    if (gap) { later.push(() => b.until(120, () => b.sign(l, -0.01, q, -0.01, y0, y1, glassOf(S.frame, seed, !closed && awake(seed, id, x)), sash(id)))); return; }
+    holes.push({ l, q, y0, y1 }); panes.push(() => b.sign(l + 0.02, D, q - 0.02, D, y0, y1, glassOf(S.frame, seed, !closed && awake(seed, id, x)), sash(id)));
     later.push(() => {
       b.until(60, () => reveal(b, l, q, y0, y1, D, S.pale, !up, up)); if (!small && (S.k + id) % 5 < 3) shutters(l, q, y0, y1); if (main || fl0(y0)) sill(x, y0, hw + 0.12, up);
       if (S.k % 3 === 0 && main) b.det(() => { b.wall(l + 0.12, -0.035, q - 0.12, -0.035, y1, y1 + 0.2, S.pale); b.quad(V(q - 0.12, y1, -0.035), V(l + 0.12, y1, -0.035), V(l + 0.12, y1, 0), V(q - 0.12, y1, 0), S.pale, 0, 0, 0.4, 0.02, 0.5, 0.4); });
@@ -159,7 +162,7 @@ function face(b: WorldBuilder, s: Side, S: Style, trades: Trades, before: number
   function box(x: number, y: number, h: number, bloom: boolean): void { b.det(() => { b.wall(x + h, -0.3, x - h, -0.3, y, y + 0.17, CLAY); b.wall(x + h, 0, x + h, -0.3, y, y + 0.17, CLAY, 0, 0.8); b.wall(x - h, -0.3, x - h, 0, y, y + 0.17, CLAY, 0, 0.8); b.sign(x + h * 1.2, -0.33, x - h * 1.2, -0.31, y - 0.14, y + 0.52, bloom ? LEAF : TWIG, bloom ? BLOOM : FERN); }); }
   /** Glass door to a balcony; the first one of a row brings slab, iron rail and plants. */
   function tall(x: number, y0: number, id: number, seed: number, first: boolean, hb: number, xb: number): void {
-    const hw = 0.62, hh = Math.min(2.02, top - y0 - 0.25), l = x + hw, q = x - hw, y1 = y0 + hh; holes.push({ l, q, y0, y1 }); panes.push(() => b.sign(l + 0.02, 0.17, q - 0.02, 0.17, y0, y1, glassOf(0x5d6462, seed, 8), french(id)));
+    const hw = 0.62, hh = Math.min(2.02, top - y0 - 0.25), l = x + hw, q = x - hw, y1 = y0 + hh; holes.push({ l, q, y0, y1 }); panes.push(() => b.sign(l + 0.02, 0.17, q - 0.02, 0.17, y0, y1, glassOf(0x5d6462, seed, awake(seed, id, x + 3), 8), french(id)));
     later.push(() => {
       b.until(60, () => reveal(b, l, q, y0, y1, 0.17, S.pale, false)); if (S.k % 2) shutters(l, q, y0, y1); if (!first) return; const d = 0.92, z = -d, y = y0 - 0.02, a = xb + hb, c = xb - hb;
       b.until(60, () => { b.wall(a, z, c, z, y - 0.15, y, S.pale); b.quad(V(c, y - 0.15, z), V(a, y - 0.15, z), V(a, y - 0.15, 0), V(c, y - 0.15, 0), S.pale, 0, 0, hb, 0.3, 0.45, 0.35); b.wall(a, 0, a, z, y - 0.15, y, S.pale, 0, 0.8); b.wall(c, z, c, 0, y - 0.15, y, S.pale, 0, 0.8); b.quad(V(c, y, 0), V(a, y, 0), V(a, y, z), V(c, y, z), S.base, 0, 0, hb, 0.4);

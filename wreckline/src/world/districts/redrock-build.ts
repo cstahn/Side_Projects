@@ -18,7 +18,7 @@ const PI = Math.PI;
 /** Heading that looks along (dx, dz). */
 const look = (dx: number, dz: number): number => Math.atan2(-dx, -dz);
 const CREAM = mat(0xc9bfa8, { layer: 32, m: 3, col2: 0x8a7a64, gloss: 0.08 }), TEAL = mat(0x6d827c, { layer: 32, m: 3, col2: 0x4e5a54, gloss: 0.15 }), CORAL = mat(0x9c5140, { layer: 32, m: 3, col2: 0x6a3a2c, gloss: 0.2 }), DOORS = [0x7a3b30, 0x40605e, 0x8f7440, 0x4e4a4c].map((c) => mat(c, { layer: 32, m: 2, col2: 0x3a3430, gloss: 0.35 })), LIT = mat(0xffc27a, { kind: 7, glow: 0.2 });
-const SWEPT = mat(0xb48a60, { layer: 37, m: 3, col2: 0x86603f, gloss: 0.04 }), FORE = withMat(Look.asphaltOld, { col: 0x64605a, col2: 0x34312d }), REFLECT = mat(0xffb052, { kind: 7, glow: 0.3 }), REFLECT_R = mat(0xff5040, { kind: 7, glow: 0.3 }), DELIN = mat(0xc9c8c2, { gloss: 0.3 }), STEEL = mat(0xb4b6b6, { layer: 35, m: 4, col2: 0x54585a, kind: 4, gloss: 0.66 });
+const SWEPT = mat(0xb48a60, { layer: 37, m: 3, col2: 0x86603f, gloss: 0.04 }), FORE = withMat(Look.asphaltOld, { col: 0x64605a, col2: 0x34312d }), REFLECT = mat(0xffb052, { kind: 7, glow: 0.3 }), REFLECT_R = mat(0xff5040, { kind: 7, glow: 0.3 }), /** The lens on a post: amber on the right, white on the left. It answers the headlights; far away the eye that sits on it does (world/eyes.ts). */ LENS_A = mat(0xffa838, { kind: 7, glow: 0.52 }), LENS_W = mat(0xe6edf6, { kind: 7, glow: 0.5 }), DELIN = mat(0xc9c8c2, { gloss: 0.3 }), STEEL = mat(0xb4b6b6, { layer: 35, m: 4, col2: 0x54585a, kind: 4, gloss: 0.66 });
 /** Weathered timber, the grain runs along u. */
 const TIMBER = mat(0x8a7763, { layer: 16, m: 4, col2: 0x6f5f50, gloss: 0.08 }), TIMBERD = mat(0x6b5a4a, { layer: 16, m: 4, col2: 0x54463a, gloss: 0.08 }), PLATE = mat(0x5f564e, { kind: 4, gloss: 0.38 });
 /** Fallen stone, two sizes of it in the picture. */
@@ -49,7 +49,7 @@ function rail(b: WorldBuilder, l: readonly V3[], off: number, s0: number, s1: nu
 }
 function roadsides(b: WorldBuilder, g: LaneGraph, kit: Kit, r: Rng): void {
   // reflectors on both edges of every road: at speed they draw the bends before the headlights do
-  for (const s of g.segments) if (s.road.startsWith('rk_')) for (const side of [1, -1] as const) curbside(s, side, 14, 0.7, (x, z, h) => { const y = b.groundY(x, z); b.at(x, y, z, h + PI / 2, () => { const m = side > 0 ? REFLECT : REFLECT_R; b.box(0, -0.2, 0, 0.1, 1.05, 0.06, DELIN, { skipTop: true }); b.wall(0.045, -0.035, -0.045, -0.035, 0.6, 0.78, m); b.wall(-0.045, 0.035, 0.045, 0.035, 0.6, 0.78, m); }); }, 5, 3);
+  for (const s of g.segments) if (s.road.startsWith('rk_')) for (const side of [1, -1] as const) curbside(s, side, 14, 0.7, (x, z, h) => { const y = b.groundY(x, z); b.at(x, y, z, h + PI / 2, () => { const m = side > 0 ? LENS_A : LENS_W; b.box(0, -0.2, 0, 0.1, 1.05, 0.06, DELIN, { skipTop: true }); b.wall(0.045, -0.035, -0.045, -0.035, 0.6, 0.78, m); b.wall(-0.045, 0.035, 0.045, 0.035, 0.6, 0.78, m); }); }, 5, 3);
   const seg = (id: string): RoadSegment[] => g.segments.filter((s) => s.road === id), clear = (x: number, z: number) => b.isClear(x, z, 2);
   for (const [x, z, w, d] of [[84, -640, 70, 70], [62, -600, 40, 30], [-120, -626, 40, 40], [-388, -580, 30, 60], [560, -575, 40, 30], [-306, -596, 24, 30], [494, -553, 30, 20]] as const) b.clearZone(rect(x - w / 2, z - d / 2, x + w / 2, z + d / 2));
   // lonely lamps: close together at junctions, far apart in between

@@ -16,7 +16,7 @@ import { BOOKS, PAGE, puffTexture } from './atlas';
 
 export const T = {
   SMOKE: 0,   // lit, covers. rgb = its own colour
-  BALL: 1,    // burning gas in the air: `heat` 1.5 = white, 1 = orange, under .7 = black smoke with some fire left in it. rgb = colour of the soot
+  BALL: 1,    // burning gas in the air: `heat` 1.5 = white, 1 = orange, under .7 = black smoke with some fire left in it, 1 more than that (2 to 2.5) = a tongue of flame that is gone before it turns to soot. rgb = colour of the soot
   STREAK: 2,  // spark or drop, stretched along its speed, adds light. rgb = light
   FLASH: 3,   // soft ball of light. rgb = light
   RING: 4,    // pressure wave in the air: a thin shell of dust and damp, lit. rgb = light it brings along
@@ -40,7 +40,7 @@ const VERT = /* glsl */`
     vec3 m=(uAmbUp+uAmbDn)*.125+uGlowCol*.10*uNight; gR+=m; gL+=m; gF+=m; gB+=m; shine(uAmbUp*.42,vec3(0.,1.,0.)); shine(uAmbDn*.42,vec3(0.,-1.,0.));
     if(uNight<1.||uSunCol.b>.02) shine(uSunCol*sunny(c),uSunDir);
     if(uNight>0.){ vec4 lm=lampAt(w.xz); float h=max(0.,w.y-lm.a); vec3 L=lm.rgb*uLampK*uNight*(h<7.?1.:exp(-(h-7.)*.16))*(vKind==${T.MIST}?.55:1.); L=mix(vec3(lum(L)),L,vKind==${T.MIST}?.5:.85); /* light that wanders about in a cloud loses its colour */ shine(L*.62,vec3(0.,1.,0.)); L*=.16; gR+=L; gL+=L; gF+=L; gB+=L; }
-    for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-w; float r=length(d), a=max(0.,1.-r/uPLp[i].w); vec3 L=uPLc[i]*a*a; shine(mix(vec3(lum(L)),L,.72)*.85,d/max(r,.05)); }
+    for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-w; float r=length(d), a=max(0.,1.-r/uPLp[i].w); vec3 L=uPLc[i]*a*a*(vKind==${T.BALL}||vKind==${T.BLAST}?.16:.85); /* a fireball is lit by its own fire, and that is in the book */ shine(mix(vec3(lum(L)),L,.60),d/max(r,.05)); }
     vec3 hd=w-uHeadP.xyz; float hr=length(hd); if(uHeadP.w>0.&&uNight>0.&&hr<60.){ vec3 l=hd/max(hr,.1); float cone=smoothstep(.86,.99,dot(l,uHeadD)); shine(uHeadC*uHeadP.w*cone*uNight*.55/(1.+hr*hr*.006),-l); }
     shine(vec3(.75,.8,1.)*uFlash,vec3(0.,1.,0.)); }
   void main(){
@@ -52,20 +52,20 @@ const VERT = /* glsl */`
       vec3 ax=iA.xyz/al, tv=normalize(cameraPosition-c); vec3 sd=cross(ax,tv); float sl=length(sd); sd=sl>.02?sd/sl:rt; aR=sd; aU=ax;
       float mn=depth*uPx.x*(vKind==${T.STREAK}||vKind==${T.DROP}?.80:.0); if(mn>s){ k=s/mn; s=mn; }
       float wide=vKind==${T.BEAM}?mix(.10,1.,q.y*.5+.5):1.; float endOn=smoothstep(.0,.35,sl);
-      w=c+iA.xyz*q.y+sd*q.x*s*wide; if(vKind==${T.JET}||vKind==${T.LICK}) w+=up*q.y*s*(1.-endOn)*.6; if(vKind==${T.BEAM}) k*=mix(.25,1.,endOn);
+      w=c+iA.xyz*q.y+sd*q.x*s*wide; if(vKind==${T.JET}||vKind==${T.LICK}) w+=up*q.y*s*(1.-endOn)*.6; if(vKind==${T.JET}) k*=mix(.4,1.,endOn); if(vKind==${T.BEAM}) k*=mix(.25,1.,endOn);
     } else { float a=vKind==${T.SMOKE}||vKind==${T.MIST}?iM.y:vKind==${T.BALL}?(fract(iM.y*.159)-.5)*1.1:0., cs=cos(a), sn=sin(a); aR=rt*cs+up*sn; aU=up*cs-rt*sn; w=c+(aR*q.x+aU*q.y)*s; }
     /* which two pictures of the book, and how far between them */
     vUv=vec2(.5+.5*q.x*flip,.5-.5*q.y); aR*=flip; vGrid=vec3(4.,4.,uGlowK); vBook=vec4(0.);
     if(book){ float f=0., first=0., last=15., pg=${PAGE.smoke}.;
-      if(vKind==${T.SMOKE}||vKind==${T.MIST}) f=15.*pow(min(age*1.02,1.),.77); else if(vKind==${T.LICK}){ f=fract(uTime*1.25+iM.w*3.7)*16.; pg=${PAGE.mixed}.; vGrid.x=8.; } else if(vKind==${T.SPLASH}){ pg=${PAGE.mixed}.; first=8.; last=7.; f=7.*pow(age,.74); }
-      else { pg=vKind==${T.BLAST}?${PAGE.road}.:${PAGE.air}.; f=15.*pow(iM.z<.7?mix(.44,1.,age):age,.69); }
+      if(vKind==${T.SMOKE}||vKind==${T.MIST}) f=15.*pow(min((vKind==${T.MIST}?.30+.7*age:age)*1.02,1.),.77); else if(vKind==${T.LICK}){ f=fract(uTime*1.25+iM.w*3.7)*16.; pg=${PAGE.mixed}.; vGrid.x=8.; } else if(vKind==${T.SPLASH}){ pg=${PAGE.mixed}.; first=8.; last=7.; f=7.*pow(age,.74); }
+      else { pg=vKind==${T.BLAST}?${PAGE.road}.:${PAGE.air}.; f=iM.z>1.9?1.+8.5*age:15.*pow(iM.z<.7?mix(.44,1.,age):age,.69); }
       float i=floor(f); vBook=vec4(pg,first+i,first+(vKind==${T.LICK}?mod(i+1.,16.):min(i+1.,last)),f-i); }
     vec4 lm=lampAt(w.xz); vSoft=w.y-lm.a;
     /* readability comes first: nothing soft may sit on the lens, or between the lens and the player's car */
     if(vKind==${T.BALL}||vKind==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,age)*(vKind==${T.LICK}?.5:1.))*smoothstep(1.2,.7,s/max(depth,.1)); /* a blast in your face is gone after 0.3 s */
     else if(vKind==${T.BLAST}) k*=smoothstep(1.4,4.2+s*.9,depth)*(1.-smoothstep(.46,.75,s/max(depth,.1))*smoothstep(.03,.13,age))*smoothstep(1.3,.8,s/max(depth,.1));
-    else if(vKind==${T.SMOKE}||vKind==${T.MIST}) k*=smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vKind==${T.STREAK}||vKind==${T.SPLASH}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
-    if(uCar.w>0.&&gas){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*.86*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
+    else if(vKind==${T.SMOKE}||vKind==${T.MIST}) k*=vKind==${T.MIST}?smoothstep(1.2,3.4+s,depth)*smoothstep(.46,.26,s/max(depth,.1)):smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vKind==${T.STREAK}||vKind==${T.SPLASH}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
+    if(uCar.w>0.&&gas){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*(vKind==${T.MIST}?.25:.86)*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
     vR=vT=vS=vF=vK=vec3(0.);
     if(gas||vKind==${T.DROP}||vKind==${T.SPLASH}||vKind==${T.RING}){ gather(mix(c,w,.8),c,lm.a);
       /* what the book has no picture of is made from what it has: light from below, from the camera's side, and from behind (which shines through where the cloud is thin) */
@@ -80,8 +80,8 @@ const FRAG = /* glsl */`
   /* nothing soft lies like a veil over the car you drive: where the eye looks at its body, a cloud in front of it thins out */
   float veil(){ if(uCar.w<=0.) return 1.; vec3 o=cameraPosition-uCar.xyz, d=vW-cameraPosition; float l=length(d); d/=max(l,.01); vec3 F=uCarF.xyz, R=vec3(-F.z,0.,F.x), k=1./vec3(uCarS.x,uCarS.y,uCarF.w); vec3 a=vec3(dot(o,R),o.y,dot(o,F))*k, b=vec3(dot(d,R),d.y,dot(d,F))*k; float t=-dot(a,b)/dot(b,b); if(t<=0.||l>t+.6) return 1.; return 1.-.82*uCar.w*smoothstep(1.30,.78,length(a+b*t)); }
   float lum3(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
-  /* burning petrol: deep red where it is nearly out, orange, yellow, almost white in its heart */
-  vec3 fire(float h){ h=clamp(h-.035,0.,1.25)*1.05; return vec3(9.,4.6,1.5)*vec3(pow(h,1.35),pow(h,1.80),pow(h,2.8)); }
+  /* burning petrol: soot that hardly glows, deep red, orange, gold, white. A steep curve, as glowing things have it: twice as hot is eight times as bright, and the film of render/post.ts turns the lower half to gold instead of salmon */
+  vec3 fire(float h){ h=clamp(h,0.,1.2); float q=h*h*h, r=min(h*h,1.), r4=r*r*r*r; /* past white only brighter, never bluer */ return vec3(8.,5.4*r,1.5*r4)*q; }
   vec4 read(vec2 uv){
     if(uBook.x<.5){ vec4 t=texture2D(tPuff,vec2(.25)+(uv-.5)*.48); return vec4(.55,.75-uv.y*.35,.5,t.a*(1.-.6*vM.x)); }
     vec2 g=vGrid.xy, a=vec2(mod(vBook.y,g.x),floor(vBook.y/g.x)), b=vec2(mod(vBook.z,g.x),floor(vBook.z/g.x)), m=(texture(tMove,vec3((a+uv)/g,vBook.x)).rg-.50196)*2.*uBook.y;
@@ -94,19 +94,19 @@ const FRAG = /* glsl */`
     if(vKind==${T.STREAK}){ /* a hot grain drawn out by the shutter: brightest at its head, white at first, then yellow, then a dull orange */ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*sqrt(x)*(.05+.95*t*t)*smoothstep(1.,.93,t); vec3 cool=mix(vec3(1.),vec3(.85,.34,.10),smoothstep(.05,.95,age)); c=3.2*cool*(vC.rgb+lum3(vC.rgb)*vec3(1.,.92,.78)*(1.-age)*(1.-age)*.8)*e*vC.a*add; }
     else if(vKind==${T.DROP}){ float x=1.-abs(vQ.x), t=vQ.y*.5+.5; float e=x*smoothstep(0.,.45,t)*smoothstep(1.,.8,t)*vC.a; c=vC.rgb*(vR+vS+vT+vF+vK)*e*.55; a=e*.30; c=mix(c,vHz.rgb*a,vHz.a); }
     else if(vKind==${T.FLASH}){ float r=length(vQ); /* gas and vapour that glow for an instant: no star, a ragged ball */ float n=texture2D(tPuff,vQ*.11+vM.w*vec2(3.1,7.7)).b; float g=pow(max(0.,1.-r),3.2)*(.55+.9*n)+exp(-r*r*70.*(1.6-n))*1.9*step(.01,vM.z)+exp(-r*r*70.)*1.1; c=vC.rgb*g*vC.a*add*smoothstep(-.2,.6,vSoft); }
-    else if(vKind==${T.RING}){ float r=length(vQ); float e=smoothstep(.62,.93,r)*smoothstep(1.,.95,r); float n=texture2D(tPuff,vec2(vQ*.22+vM.w)).b; e*=.25+1.2*n*n; a=e*.085*vC.a*smoothstep(0.,2.5,vSoft); c=(vR+vS+vT+vF+vK)*.42*a+vC.rgb*e*.022*vC.a*add*smoothstep(0.,2.5,vSoft); c=mix(c,vHz.rgb*a,vHz.a); }
+    else if(vKind==${T.RING}){ float r=length(vQ); float e=smoothstep(.62,.93,r)*smoothstep(1.,.95,r); float n=texture2D(tPuff,vec2(vQ*.22+vM.w)).b; e*=.25+1.2*n*n; a=e*.022*vC.a*smoothstep(0.,2.5,vSoft); c=(vR+vS+vT+vF+vK)*.42*a+vC.rgb*e*.012*vC.a*add*smoothstep(0.,2.5,vSoft); c=mix(c,vHz.rgb*a,vHz.a); }
     else if(vKind==${T.JET}){ /* burning gas shot out of a pipe: a thin clear blue mantle, a white-hot core with a few knots, torn at its end */ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.09+vM.w,t*.22-uTime*3.4)).b-.45, n2=texture2D(tPuff,vec2(vQ.x*.21-vM.w,t*.5-uTime*5.3)).b-.45; float x=vQ.x+(n*.5+n2*.3)*t*t; float w=(1.-t*.82)*(.40+.55*smoothstep(0.,.18,t))*(1.+n*.6); float e=pow(clamp(1.-abs(x)/max(w,.02),0.,1.),1.35)*smoothstep(1.,.30,t+n*.35);
-      float core=pow(clamp(1.-abs(x)/max(w*.42,.02),0.,1.),1.2)*smoothstep(.62,0.,t); float dia=.55+.9*pow(.5+.5*cos(t*27.-1.2),4.)*smoothstep(.55,.04,t); vec3 tip=mix(vC.rgb,vC.rgb*vec3(1.6,.55,.75)+vec3(.35,.10,.02),smoothstep(.2,.85,t)); c=(tip*e*1.7*(1.1-t)+vec3(2.8,3.1,3.6)*core*dia)*vC.a*add; }
+      float core=pow(clamp(1.-abs(x)/max(w*.42,.02),0.,1.),1.2)*smoothstep(.62,0.,t); float dia=.55+.9*pow(.5+.5*cos(t*27.-1.2),4.)*smoothstep(.55,.04,t); vec3 tip=mix(vC.rgb,vC.rgb*vec3(1.05,.74,.46)+vec3(.12,.05,.0),smoothstep(.2,.85,t)); c=(tip*e*1.7*(1.1-t)+(vC.b<vC.r*.5?vec3(3.6,2.3,.8):vec3(2.9,3.0,3.3))*core*dia)*vC.a*add; }
     else if(vKind==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
     else {
       vec4 t=read(vUv); if(t.a<.004) discard; float soft=vKind==${T.LICK}?smoothstep(-.10,.10,vSoft):vKind==${T.SPLASH}?1.:vKind==${T.BLAST}?smoothstep(-.12,.45,vSoft):smoothstep(-.10,.60,vSoft);
       if(uSolid.w>.5&&vKind!=${T.LICK}&&vKind!=${T.SPLASH}){ /* close up: wisps finer than the pictures, only where the cloud is neither thick nor gone */ float n=texture2D(tPuff,vUv*.55+vM.w*vec2(5.3,9.1)).b-.5; t.a=clamp(t.a+n*.62*t.a*(1.-t.a)*1.6,0.,1.); }
       soft*=clear(vKind==${T.LICK}?.35:vKind==${T.SPLASH}?.5:.9); if(vKind==${T.SMOKE}||vKind==${T.MIST}) soft*=veil(); a=t.a*vC.a*soft;
       if(vKind==${T.BALL}||vKind==${T.BLAST}||vKind==${T.LICK}){
-        float x=t.r-.50196, m=.42+.05*t.g, h=t.b*t.b*1.6*(vKind==${T.LICK}?1.:.72+.42*t.g); /* the creases between two billows are the first to go dark */ vec3 e=fire(h*(vKind==${T.LICK}?vM.z*1.15:vM.z<.7?vM.z*1.5:(.55+.55*vM.z)*mix(1.,.70,smoothstep(.02,.12,vM.x)))) /* white only for a blink */;
+        float x=t.r-.50196, m=.42+.05*t.g, h=vKind==${T.LICK}?t.b*1.265*(.55+.45*vM.z):t.b*t.b*1.6*(vM.z<.7?vM.z*1.7:(.34+.42*(vM.z>1.9?vM.z-1.:vM.z))*mix(1.16,1.,smoothstep(.03,.13,vM.x))); vec3 e=fire(h); /* where it glows is in the book: in the folds, not on the skin */
         if(vKind==${T.LICK}){ c=e*a*add; a*=.75*smoothstep(.02,.4,h); }
         else { c=(vC.rgb*lit(max(m+x,0.),t.g,max(m-x,0.),t.a)+e*(1.-vHz.a*.6))*a; c=mix(c,vHz.rgb*a,vHz.a*.8); }
-      } else if(vKind==${T.MIST}){ float f=texture2D(tPuff,vUv*2.3+vM.w).b; a*=.35+1.1*f*f; c=vC.rgb*lit(t.r,t.g,t.b,t.a)*a; c=mix(c,vHz.rgb*a,vHz.a); }
+      } else if(vKind==${T.MIST}){ float f=texture2D(tPuff,vUv*2.3+vM.w).b; a*=.52+.80*f*f; c=vC.rgb*lit(t.r,t.g,t.b,t.a)*a; c=mix(c,vHz.rgb*a,vHz.a); }
       else { c=vC.rgb*lit(t.r,t.g,t.b,t.a)*a; c=mix(c,vHz.rgb*a,vHz.a); }
     }
     if(vKind!=${T.SMOKE}&&vKind!=${T.MIST}&&vKind!=${T.DROP}&&vKind!=${T.SPLASH}) c*=.55+.45*min(vGrid.z,1.);
@@ -190,7 +190,7 @@ export class Sprites {
    *  nearer than the wreck go, and what would only be a faint veil over the picture is not drawn at all. */
   private aside(i: number, kind: number, s: number, u: number, a: number): number {
     const c = this.view, dx = this.px[i] - c[0], dy = this.py[i] + FOOT[kind] * s * STAND - c[1], dz = this.pz[i] - c[2], d = dx * c[3] + dy * c[4] + dz * c[5]; if (d < .3) return 0; const r = s / d, car = this.car.value;
-    let shown = kind === T.BLAST ? ss(1.4, 4.2 + s * .9, d) * (1 - ss(.46, .75, r) * ss(.03, .13, u)) * (1 - ss(.8, 1.3, r)) : kind === T.BALL ? ss(1.4, 4.2 + s * 1.5, d) * (1 - ss(.15, .33, r) * ss(.03, .13, u)) * (1 - ss(.7, 1.2, r)) : ss(1.6, 5 + s * 1.4, d) * (1 - ss(.45, .72, r)), stay = 1;
+    let shown = kind === T.BLAST ? ss(1.4, 4.2 + s * .9, d) * (1 - ss(.46, .75, r) * ss(.03, .13, u)) * (1 - ss(.8, 1.3, r)) : kind === T.BALL ? ss(1.4, 4.2 + s * 1.5, d) * (1 - ss(.15, .33, r) * ss(.03, .13, u)) * (1 - ss(.7, 1.2, r)) : kind === T.MIST ? ss(1.2, 3.4 + s, d) * (1 - ss(.26, .46, r)) : ss(1.6, 5 + s * 1.4, d) * (1 - ss(.45, .72, r)), stay = 1;
     if (car.w > 0) {
       const tx = car.x - c[0], ty = car.y - c[1], tz = car.z - c[2], cd = Math.max(.1, Math.hypot(tx, ty, tz)), along = (dx * tx + dy * ty + dz * tz) / cd, w = Math.min(1, car.w); stay = 1 - .85 * w * ss(.10, .25, u) * ss(.13, .30, r) * (1 - ss(cd - 4, cd - .5, along));
       if (along > 0) shown *= 1 - .86 * w * (1 - ss(cd - .4, cd + 1.6, along)) * (1 - ss(1, 2.4 + s * .7, Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along)) * cd / Math.max(along, 1)));
@@ -199,7 +199,7 @@ export class Sprites {
   }
   private shown = 0; private open = new Float32Array(GW * GH); private front: Float32Array;
   /** Opacity by age, without everything the camera has a say in. */
-  private aged(k: number, u: number, heat: number): number { const inv = 1 - u; return HOT[k] ? Math.min(1, inv * 2.2) * (heat < .7 ? Math.min(1, u * 7) : Math.min(1, u * 30 + .5)) : Math.min(1, u * 9) * (k === T.MIST ? inv * Math.sqrt(inv) : inv); /* the pictures thin out by themselves */ }
+  private aged(k: number, u: number, heat: number): number { const inv = 1 - u; return HOT[k] ? Math.min(1, inv * (k === T.BLAST ? 3.6 : 2.4)) * (heat < .25 ? Math.min(1, u * 7) : heat < .7 ? Math.min(1, Math.max(0, (u - .15) * 6)) /* the black column shows when the fire goes out, not in front of it */ : Math.min(1, u * 30 + .5)) : Math.min(1, u * 9) * (k === T.MIST ? inv * Math.sqrt(inv) : inv); /* the pictures thin out by themselves */ }
   /** Crash Mode, near to far: which puffs are hidden behind others (`front`, 0 = nobody sees it), how many layers the rest would paint, and what share of them may stay. Quickly down, slowly up again. */
   private share(cam: THREE.PerspectiveCamera, m: number): void {
     const e = cam.matrixWorld.elements, c = this.view, lens = 1 / Math.tan(cam.fov * Math.PI / 360), side = lens / cam.aspect, open = this.open; c[0] = e[12]; c[1] = e[13]; c[2] = e[14]; c[3] = -e[8]; c[4] = -e[9]; c[5] = -e[10]; open.fill(1); let soft = 0, hot = 0, rest = 0;
@@ -234,7 +234,7 @@ export class Sprites {
       }
       if (this.len[i] > 0) { const l = this.len[i] * .5, v = Math.hypot(this.vx[i], this.vy[i], this.vz[i]), q = v * l < .03 ? .03 / Math.max(v, .01) : v * l > 1.1 ? 1.1 / v : l; ax = this.vx[i] * q; ay = this.vy[i] * q; az = this.vz[i] * q; }
       if (ration && !this.flag[i] && GAS[k]) { const fire = HOT[k] && this.heat[i] >= .7, h = fire ? 1 - ss(.3, .55, u) : 0, q = Math.max(fire ? RATION.fire * (1 - .5 * u) : 0, this.keep.soft + (this.keep.hot - this.keep.soft) * h), turn = (this.seed[i] * 61.7) % 1; a = this.aside(i, k, s, u, a) * this.front[i]; if (q < .99) a = (a + (denser(a, q) - a) * (1 - h)) * Math.min(1, Math.max(0, .5 + (q - turn) * 9)); if (a < .012) continue; }
-      if (GAS[k]) { if (crowd > .02 && u > .25 && (!HOT[k] || this.heat[i] < .7)) /* smoke, never the fireballs */ a *= Math.min(1, Math.max(0, 1 + (this.seed[i] - crowd * .7) * 5)); const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (!HOT[k] ? .72 : u > .13 ? (k === T.BLAST ? .75 : .33) : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
+      if (GAS[k]) { if (crowd > .02 && u > .25 && (!HOT[k] || this.heat[i] < .7)) /* smoke, never the fireballs */ a *= Math.min(1, Math.max(0, 1 + (this.seed[i] - crowd * .7) * 5)); const d = (this.px[i] - cx) * fx + (this.py[i] - cy) * fy + (this.pz[i] - cz) * fz; if (d > 1.8 + s * .5 && s < d * (!HOT[k] ? (k === T.MIST ? .46 : .72) : u > .13 ? (k === T.BLAST ? .75 : .33) : 1.2)) /* the rest is not drawn: too close to the lens */ { const c = s * lens / d; fill += Math.min(2, c * c / cam.aspect) * (a > .02 ? 1 : 0); } }
       P[o] = this.px[i]; P[o + 1] = this.py[i] + FOOT[k] * s * STAND; P[o + 2] = this.pz[i]; P[o + 3] = s; C[o] = this.cr[i]; C[o + 1] = this.cg[i]; C[o + 2] = this.cb[i]; C[o + 3] = a; A[o] = ax; A[o + 1] = ay; A[o + 2] = az; A[o + 3] = k; M[o] = u; M[o + 1] = this.rot[i]; M[o + 2] = heat; M[o + 3] = this.seed[i]; w++;
     }
     this.fill = fill; this.g.instanceCount = w; this.mesh.visible = w > 0; if (!w) return;

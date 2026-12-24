@@ -39,7 +39,7 @@ export function dirtyWall(b: WorldBuilder, ax: number, az: number, cx: number, c
 // ------------------------------------------------------------------ lamps that look like lamps
 const HOUSE = mat(0x2a2d2f, { gloss: 0.35 }), BRIGHT = { warm: glow(0xffc27a, 0.72), cold: glow(0xeef3ff, 0.72), sodium: glow(0xffa24e, 0.78) } as const;
 export type Tone = keyof typeof BRIGHT;
-export const TONE = { warm: 0xffd2a0, cold: 0xdceaff, sodium: 0xffa85a } as const;
+export const TONE = { warm: 0xffb866, cold: 0xa8ceff, sodium: 0xff983a } as const;
 /** A flat lamp housing with its light in the underside, w along local X. Middle at x, y (top), z. face = also a bright front towards -Z (a tube lamp seen from the side). */
 export function luminaire(b: WorldBuilder, x: number, y: number, z: number, w: number, d: number, tone: Tone, o: { face?: boolean } = {}): void {
   const t = Math.min(0.16, d * 0.5), m = BRIGHT[tone], X = w / 2 - 0.04, Z = d / 2 - 0.04; b.box(x, y - t, z, w, t, d, HOUSE, o.face ? { skipBack: true } : { skipTop: true }); b.quad({ x: x - X, y: y - t - 0.005, z: z - Z }, { x: x + X, y: y - t - 0.005, z: z - Z }, { x: x + X, y: y - t - 0.005, z: z + Z }, { x: x - X, y: y - t - 0.005, z: z + Z }, m); if (o.face) b.wall(x + X, z - d / 2 - 0.005, x - X, z - d / 2 - 0.005, y - t, y - t * 0.3, m);

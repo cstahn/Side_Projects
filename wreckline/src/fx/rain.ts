@@ -8,15 +8,15 @@ import * as THREE from 'three';
 import { GLSL_BASE, LIT } from './shared';
 
 const VERT = /* glsl */`
-  attribute vec4 iR; attribute vec2 iK; /* order 0..1, kind: 0 near drop, 1 far drop, 2 splash */ uniform vec3 uOff, uRel, uFwd; uniform float uAmt, uPx; varying vec2 vQ; varying vec4 vC; flat varying float vK;
+  attribute vec4 iR; attribute vec2 iK; /* order 0..1, kind: 0 near drop, 1 far drop, 2 splash */ uniform vec3 uOff, uRel, uFwd; uniform vec4 uCar; uniform float uAmt, uPx; varying vec2 vQ; varying vec4 vC; flat varying float vK;
   ${GLSL_BASE}
   float h1(float x){ return fract(sin(x*91.345)*47453.5453); }
   void main(){
     vec2 q=position.xy*2.; vQ=q; vK=iK.y; vec4 off=vec4(2.,2.,2.,1.); gl_Position=off; vC=vec4(0.); if(iK.x>uAmt) return; vec3 w, dir;
     if(iK.y<1.5){
       bool far=iK.y>.5; vec3 box=far?vec3(32.,13.,32.):vec3(14.,8.,14.); vec3 c=cameraPosition+uFwd*box.x*.36; vec3 p=mod(iR.xyz*box+uOff-c,box)-box*.5; w=c+p;
-      float sp=length(uRel); vec3 ax=uRel/max(sp,.01); float len=clamp(sp*(far?.020:.0135),.12,1.5)*(.6+.8*iR.w); /* what the drop travels while the shutter is open */ vec3 tv=cameraPosition-w; float d=length(tv); tv/=d; vec3 sd=cross(ax,tv); float sl=length(sd); sd/=max(sl,.02);
-      float real=.0024+.0024*iR.x, wd=max(real,d*uPx*.70); vec3 dd; vec3 L=lightAt(w,dd); float fade=smoothstep(.5,far?9.:2.2,d)*smoothstep(box.x*.52,box.x*.36,d)*mix(.35,1.,smoothstep(.02,.3,sl));
+      float sp=length(uRel); vec3 ax=uRel/max(sp,.01); float len=clamp(sp*(far?.020:.0135),.12,far?.85:.42)*(.6+.8*iR.w); /* what the drop travels while the shutter is open */ vec3 tv=cameraPosition-w; float d=length(tv); tv/=d; vec3 sd=cross(ax,tv); float sl=length(sd); sd/=max(sl,.02);
+      float real=.0024+.0024*iR.x, wd=max(real,d*uPx*.70); vec3 dd; vec3 L=lightAt(w,dd); float fade=smoothstep(.5,far?9.:2.2,d)*smoothstep(box.x*.52,box.x*.36,d)*mix(.35,1.,smoothstep(.02,.3,sl))*mix(1.,far?.75:.5,smoothstep(22.,48.,sp)); /* at speed rain is a grey haze, not needles; and no thread is drawn across the car you drive */ if(uCar.w>0.){ vec3 tc=uCar.xyz-cameraPosition; float cd=max(length(tc),.1), al=dot(-tv*d,tc/cd); fade*=1.-.85*min(uCar.w,1.)*step(0.,al)*smoothstep(cd+1.5,cd,al)*smoothstep(2.1,1.2,length(-tv*d-tc/cd*al)*cd/max(al,.6)); }
       vec4 hz=hazeAt(w); vec3 col=(uAmbUp*.55+uSkyHor*.6)+L*1.25; /* a drop is a small lens: against the light it shines, otherwise it is a faint grey thread */ vec3 to=normalize(w-cameraPosition), toward=normalize(dd+vec3(0.,1e-3,0.)); float back=pow(max(dot(to,toward),0.),3.); float k=(far?.80:.74)*fade*clamp(real/wd*1.8+.26,0.,1.); vC=vec4(mix(col*(.55+1.9*back),hz.rgb,hz.a*.5)*k,k*.30); vec3 e=w+ax*len*.5*q.y+sd*wd*q.x; gl_Position=projectionMatrix*viewMatrix*vec4(e,1.);
     } else {
       float t=uTime*(2.1+iR.w)+iR.z*7., cy=floor(t), ph=fract(t); vec2 a=vec2(h1(iR.x*37.+cy*1.7),h1(iR.y*53.+cy*2.3))*44.; vec2 c=cameraPosition.xz+uFwd.xz*15.; vec2 xz=mod(a-c,44.)-22.+c; float g=lampAt(xz).a; float s=.016+.040*ph*(.5+iR.w); w=vec3(xz.x,g+.01,xz.y);
@@ -31,11 +31,11 @@ export class Rain {
   readonly mesh: THREE.Mesh; private g = new THREE.InstancedBufferGeometry(); private off = new THREE.Vector3(); private rel = new THREE.Vector3(0, -12, 0); private fwd = new THREE.Vector3(); private amt = { value: 0 }; private px = { value: .002 }; private last = new THREE.Vector3(); private cv = new THREE.Vector3(); private first = true;
   /** 0..1 how open the sky is above the camera (0 = under a roof). */
   open = 1;
-  constructor(readonly cap: number) {
+  constructor(readonly cap: number, /** The player's car, see sprites.ts. */ car = { value: new THREE.Vector4(0, 0, 0, 0) }) {
     const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const R = new Float32Array(cap * 4), K = new Float32Array(cap * 2); for (let i = 0; i < cap; i++) { for (let k = 0; k < 4; k++) R[i * 4 + k] = Math.random(); K[i * 2] = (i + .5) / cap; K[i * 2 + 1] = i % 5 === 4 ? 2 : i % 5 === 1 ? 0 : 1; }
     g.setAttribute('iR', new THREE.InstancedBufferAttribute(R, 4)); g.setAttribute('iK', new THREE.InstancedBufferAttribute(K, 2)); g.instanceCount = cap;
-    const m = new THREE.ShaderMaterial({ name: 'fx-rain', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, uOff: { value: this.off }, uRel: { value: this.rel }, uFwd: { value: this.fwd }, uAmt: this.amt, uPx: this.px }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+    const m = new THREE.ShaderMaterial({ name: 'fx-rain', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, uCar: car, uOff: { value: this.off }, uRel: { value: this.rel }, uFwd: { value: this.fwd }, uAmt: this.amt, uPx: this.px }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 14; this.mesh.visible = false; this.mesh.name = 'fx-rain';
   }
   /** amount 0..1; wx, wz wind m/s. dt is game time so slow motion hangs the drops in the air. */

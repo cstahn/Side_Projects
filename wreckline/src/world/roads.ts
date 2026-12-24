@@ -36,12 +36,12 @@ const toned = (m: Mat, k: number, to = 0, t = 0): Mat => { const id = `${m.col}|
 const dice = (seed: number) => { let a = (seed * 2654435761) >>> 0; return (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 /** What `f` adds to one variant is left out from about 60 (level 3), 120 (2) or 220 m (1) on, however large it is: WorldBuilder.until() for every variant. */
 export function until(b: WorldBuilder, v: Mat['variant'], level: 1 | 2 | 3, f: () => void): void { const s = b['sink'](v), a = s.n; f(); if (b['sink'](v) === s && s.n > a) s.near.push(a, s.n - 1, level); }
-/** Sheet of corners that share their normals, facing up: cols[k][i] = column k (left to right), row i. Every column has its own colour and shade, so the road changes softly from one to the next. `level`: see until(). `ends` = colour of the first and the last row. */
-export function sheet(b: WorldBuilder, cols: readonly (readonly V3[])[], mats: readonly Mat[], ao: readonly number[], level: 0 | 1 | 2 | 3 = 0, ends?: Mat): void {
+/** Sheet of corners that share their normals, facing up: cols[k][i] = column k (left to right), row i. Every column has its own colour and shade, so the road changes softly from one to the next. `level`: see until(). `ends` = colour of the first and the last row. `uv` = place in the picture of column k, row i, where the world grid will not do. */
+export function sheet(b: WorldBuilder, cols: readonly (readonly V3[])[], mats: readonly Mat[], ao: readonly number[], level: 0 | 1 | 2 | 3 = 0, ends?: Mat, uv?: (k: number, i: number) => readonly [number, number]): void {
   const n = cols[0].length, w = cols.length; let was = '', at = -1, s = b['sink'](mats[0].variant), a0 = s.n; const done = (): void => { if (level && s.n > a0) s.near.push(a0, s.n - 1, level); };
   for (let i = 0; i + 1 < n; i++) {
     const l = cols[0], r = cols[w - 1], mx = (l[i].x + r[i].x + l[i + 1].x + r[i + 1].x) / 4, mz = (l[i].z + r[i].z + l[i + 1].z + r[i + 1].z) / 4, c = `${Math.floor(mx / 160)}|${Math.floor(mz / 160)}`;
-    const row = (j: number): number => { let first = -1; for (let k = 0; k < w; k++) { const m = ends && (j === 0 || j === n - 1) ? ends : mats[k], p = cols[k][j], a = cols[Math.max(0, k - 1)][j], d = cols[Math.min(w - 1, k + 1)][j], e = cols[k][Math.max(0, j - 1)], f = cols[k][Math.min(n - 1, j + 1)], ux = d.x - a.x, uy = d.y - a.y, uz = d.z - a.z, vx = f.x - e.x, vy = f.y - e.y, vz = f.z - e.z; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const q = Math.hypot(nx, ny, nz) || 1, g = ny < 0 ? -1 / q : 1 / q; nx *= g; ny *= g; nz *= g; const v = b.vert(s, p.x, p.y, p.z, nx, ny, nz, p.x / m.us, p.z / m.vs, m, ao[k]); if (!k) first = v; } return first; };
+    const row = (j: number): number => { let first = -1; for (let k = 0; k < w; k++) { const m = ends && (j === 0 || j === n - 1) ? ends : mats[k], p = cols[k][j], a = cols[Math.max(0, k - 1)][j], d = cols[Math.min(w - 1, k + 1)][j], e = cols[k][Math.max(0, j - 1)], f = cols[k][Math.min(n - 1, j + 1)], ux = d.x - a.x, uy = d.y - a.y, uz = d.z - a.z, vx = f.x - e.x, vy = f.y - e.y, vz = f.z - e.z; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const q = Math.hypot(nx, ny, nz) || 1, g = ny < 0 ? -1 / q : 1 / q; nx *= g; ny *= g; nz *= g; const [U, V] = uv ? uv(k, j) : [p.x / m.us, p.z / m.vs], v = b.vert(s, p.x, p.y, p.z, nx, ny, nz, U, V, m, ao[k]); if (!k) first = v; } return first; };
     if (c !== was) { was = c; done(); b.chunkAt(mx, mz); s = b['sink'](mats[0].variant); a0 = s.n; at = row(i); }
     const next = row(i + 1); for (let k = 0; k + 1 < w; k++) if (cols[k][i].y + cols[k + 1][i + 1].y <= cols[k + 1][i].y + cols[k][i + 1].y) { b.tri(s, at + k, at + k + 1, next + k + 1); b.tri(s, at + k, next + k + 1, next + k); } else { b.tri(s, at + k, at + k + 1, next + k); b.tri(s, at + k + 1, next + k + 1, next + k); } at = next; // where the road twists, fold it the way that lies lower: paint must never sink in
   } done();
@@ -114,8 +114,10 @@ export function decal(b: WorldBuilder, x: number, z: number, y: number, w: numbe
 export function ribbon(b: WorldBuilder, pts: readonly V3[], hw: number, m: Mat, y = 0, gutter = true, lanes?: Lanes): void {
   let C: [off: number, m: Mat, ao: number][] = [[-hw, m, 0.55], [-hw + 1.6, m, 1], [0, m, 1], [hw - 1.6, m, 1], [hw, m, 0.55]]; if (!gutter) C = [C[0], C[2], C[4]].map(([c, q]) => [c, q, 1]);
   if (lanes) { const dv = lanes.divider ?? 0, l1 = dv - lanes.median / 2 - lanes.lanesBack * lanes.laneWidth + hw, r1 = hw - dv - lanes.median / 2 - lanes.lanesFwd * lanes.laneWidth, dust = lanes.dust ?? 0x5e574d, k = lanes.dust === undefined ? 0.45 : 0.6, edge = toned(m, 0.9, dust, k), body = toned(m, 1.1), w = (q: number): number => Math.max(0.5, Math.min(2.2, q * 0.8)); C = [[-hw, edge, gutter ? 0.6 : 0.85], [-hw + w(l1), body, 1], [hw - w(r1), body, 1], [hw, edge, gutter ? 0.6 : 0.85]]; }
-  const whole = [-hw, hw].map((c) => offsetLine(pts as V3[], c)), keep = twist(whole, both(whole, lanes ? 0.05 : 0.012, 0.0045)), cols = C.map(([c]) => { const l = offsetLine(pts as V3[], c); return keep.map((i) => lift(l[i], y)); }); sheet(b, cols, C.map((c) => c[1]), C.map((c) => c[2])); if (lanes) oil(b, pts, hw, m, y, lanes);
+  const whole = [-hw, hw].map((c) => offsetLine(pts as V3[], c)), keep = twist(whole, both(whole, lanes ? 0.05 : 0.012, 0.0045)), cols = C.map(([c]) => { const l = offsetLine(pts as V3[], c); return keep.map((i) => lift(l[i], y)); }), far = m === Look.concreteRoad ? run(pts) : null; sheet(b, cols, C.map((c) => c[1]), C.map((c) => c[2]), 0, undefined, far ? (k, i) => [C[k][0] / m.us, far[keep[i]] / m.vs] : undefined); if (lanes && !far) oil(b, pts, hw, m, y, lanes); /* concrete: slabs() */
 }
+/** Metres along a line at each of its points. */
+const run = (p: readonly V3[]): number[] => { let l = 0; return p.map((q, i) => (i ? (l += Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z)) : 0)); };
 /** One soft dark band down the middle of every lane, with as few corners as the bends allow. On hilly lines, which need many, it comes and goes. */
 function oil(b: WorldBuilder, pts: readonly RoadPt[], hw: number, m: Mat, y: number, L: Lanes): void {
   const T = lengthOf(pts), dv = L.divider ?? 0, side = toned(m, 1.1), dark = toned(m, 0.6), mids: number[] = []; for (let i = 0; i < L.lanesBack; i++) mids.push(dv - L.median / 2 - (i + 0.5) * L.laneWidth); for (let i = 0; i < L.lanesFwd; i++) mids.push(dv + L.median / 2 + (i + 0.5) * L.laneWidth);
@@ -125,6 +127,36 @@ function oil(b: WorldBuilder, pts: readonly RoadPt[], hw: number, m: Mat, y: num
   for (const o of mids) {
     if (Math.abs(o) > hw - 0.5) continue; if (!hilly) { band(pts, o, false); continue; }
     for (let s = r() * 20; s < T - 24; ) { const e = Math.min(T, s + 26 + r() * 34); band([along2(pts, s), ...inner(pts, s + 7, e - 7), along2(pts, e)], o, true); s = e + 22 + r() * 44; }
+  }
+}
+/**
+ * A road cast in concrete, slab by slab: 5 m long and one lane wide, brushed across the lane while it was wet (the picture runs along the road for that). Between them joints full of tar;
+ * some slabs were cast on another day; oil under the engines that stood here, rubber from the wheels that did not stand. Everything small is gone from 60 or 120 m on.
+ */
+function slabs(b: WorldBuilder, pts: readonly RoadPt[], hw: number, L: Lanes, seed: number, m: Mat): void {
+  const T = lengthOf(pts), r = dice(seed * 3 + 41), dv = L.divider ?? 0, edges = [-hw], lanes = Array.from({ length: L.lanesFwd + L.lanesBack }, (_, i) => (i < L.lanesBack ? dv - L.median / 2 - (L.lanesBack - i - 0.5) * L.laneWidth : dv + L.median / 2 + (i - L.lanesBack + 0.5) * L.laneWidth)); if (T < 8) return;
+  for (let i = L.lanesBack; i >= 0; i--) edges.push(dv - L.median / 2 - i * L.laneWidth - 0.15); for (let i = L.median > 0.5 ? 0 : 1; i <= L.lanesFwd; i++) edges.push(dv + L.median / 2 + i * L.laneWidth + 0.15); edges.push(hw);
+  const at = (s: number, off: number, y: number): V3 => { const { p, d, b: k } = along(pts, s); return { x: p.x - d.z * off, y: p.y + y + k * off, z: p.z + d.x * off }; };
+  /** Rows at `S` metres, columns at `O` metres to the right; the same picture as the road under it, moved by `shift`. */
+  const lay = (S: readonly number[], O: (s: number) => readonly number[], mats: readonly Mat[], y: number, level: 1 | 2 | 3, ends?: Mat, shift = 0): void => { const q = S.map(O); sheet(b, mats.map((_, k) => S.map((s, i) => at(s, q[i][k], y))), mats, mats.map(() => 1), level, ends, (k, i) => [q[i][k] / m.us + shift, S[i] / m.vs + shift * 0.37]); };
+  /* heights in steps of 1/512 m, as map.bin stores them: slab, rubber and oil, joint; patches, cracks and paint lie higher. On hills the road is folded to within 4 mm, so one step more */ const q = 1 / 512, e = pts.some((p) => Math.abs(p.y - pts[0].y) > 0.02) ? 1 : 0, SLAB = (3 + e) * q, RUB = (4 + e) * q, SEAM = (5 + e) * q, tar = withMat(TAR, { col: 0x242322 }), first = Math.max(1.2, (T % 5) / 2);
+  for (let s = first - 5, j = 0; s < T; s += 5, j++) {
+    const a = Math.max(0, s), z = Math.min(T, s + 5); if (z - a > 0.3) for (let i = 0; i + 1 < edges.length; i++) { // every slab has its own grey, and in the lanes the oil that drips between the wheels: one picture, so that nothing has to lie on top of it
+      const u = r(), k = r(), o0 = edges[i], o1 = edges[i + 1], tone = u < 0.13 ? 0.9 + Math.floor(k * 5) * 0.02 : u < 0.34 ? 1.17 + Math.floor(k * 6) * 0.02 : 1.1, mid = lanes.find((q) => q > o0 + 0.7 && q < o1 - 0.7), q = toned(m, tone), dark = toned(m, tone * 0.68); if (o1 - o0 < 1) continue;
+      if (tone === 1.1) { if (mid !== undefined) lay([a, z], () => [mid - 0.52, mid, mid + 0.52], [q, dark, q], SLAB, 2); } else if (mid === undefined) lay([a, z], () => [o0, o1], [q, q], SLAB, 2, undefined, k); else lay([a, z], () => [o0, mid - 0.52, mid, mid + 0.52, o1], [q, q, dark, q, q], SLAB, 2, undefined, k);
+    }
+    if (s > 0.6 && s < T - 0.6) { const w = 0.022 + 0.012 * r(), n = Math.max(1, Math.round(hw / 6)); lay([s - w, s + w], () => Array.from({ length: n + 1 }, (_, i) => -hw + 0.1 + ((2 * hw - 0.2) * i) / n), Array.from({ length: n + 1 }, () => tar), SEAM, 2); }
+  }
+  for (const o of edges.slice(1, -1)) until(b, 'road', 1, () => stripe(b, pts, o + (o < dv ? -0.13 : 0.13), 0, T, 0.036, tar));
+  // what dripped: thick where engines stood, one or two of them together
+  for (let s = 6 + r() * 14; s < T - 5; s += 9 + r() * 20) {
+    const mid = lanes[Math.floor(r() * lanes.length)], off = mid + (r() - 0.5) * 0.7, R = 0.22 + r() * r() * 0.75, long = R * (1.1 + r() * 0.9), N = 9, dark = withMat(toned(m, 0.34 + Math.floor(r() * 5) * 0.03), { gloss: 0.55 }), rim = toned(m, 0.86), w = r() * 6, c = at(s, off, 0); if (Math.abs(off) > hw - 1.2) continue; b.chunkAt(c.x, c.z);
+    until(b, 'road', 3, () => { const S = b['sink']('road'), put = (e: number, q: number, mt: Mat): number => { const a = (e / N) * Math.PI * 2, v = q * (0.78 + 0.2 * Math.sin(a * 2 + w) + 0.15 * Math.sin(a * 3 + w * 2.3)), ds = Math.sin(a) * long * v, dx = Math.cos(a) * R * v, p = at(s + ds, off + dx, RUB); return b.vert(S, p.x, p.y, p.z, 0, 1, 0, (off + dx) / m.us, (s + ds) / m.vs, mt, 1); }, o = put(0, 0, dark), A = S.n; for (let e = 0; e < N; e++) put(e, 0.55, dark); for (let e = 0; e < N; e++) put(e, 1.25, rim); for (let e = 0; e < N; e++) { const f = (e + 1) % N; b.tri(S, o, A + e, A + f); b.tri(S, A + e, A + N + e, A + N + f); b.tri(S, A + e, A + N + f, A + f); } });
+  }
+  // rubber: two bands that begin and end softly
+  for (let s = 12 + r() * 30; s < T - 26; s += 34 + r() * 60) {
+    const mid = lanes[Math.floor(r() * lanes.length)], long = 7 + r() * 13, slip = (r() - 0.5) * 1.6, k = 0.4 + Math.floor(r() * 5) * 0.05; if (Math.abs(mid) + 1.8 > hw) continue;
+    for (const g of [-0.76, 0.76]) { const S = [0, 0.18, 0.5, 0.85, 1].map((q) => s + q * long), O = (q: number): number[] => { const t = (q - s) / long, o = mid + g + slip * t * t; return [o - 0.17, o - 0.07, o + 0.07, o + 0.17]; }, dark = toned(m, k), rim = toned(m, 0.92); lay(S, O, [rim, dark, dark, rim], RUB, 2, rim); }
   }
 }
 const along2 = (pts: readonly RoadPt[], s: number): RoadPt => { const { p, b } = along(pts, s); return { ...p, b }; };
@@ -163,7 +195,7 @@ export function verge(b: WorldBuilder, pts: readonly V3[], hw: number, side: 1 |
 /** `only`: draw just these segments and junctions (a district draws its own part of the joined map). */
 export function paveRoads(b: WorldBuilder, g: LaneGraph, o: { noPaint?: Set<string>; rnd: () => number; only?: (road: string) => boolean; node?: (id: string) => boolean; /** Open country: no drains, no kerbs, gravel over the edges. Colour of the dust. */ rural?: Mat }): void {
   for (const s of g.segments) {
-    if (o.only && !o.only(s.road)) continue; const L: Lanes = { ...s, dust: o.rural?.col }; ribbon(b, s.pts, s.halfWidth, o.rural ? RURAL : roadLook(s.road), 0, !o.rural, L); wear(b, s.pts, s.halfWidth, L, s.index, o.rural ? { cracks: 1.5, patches: 0.8 } : {}); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd, !!o.rural);
+    if (o.only && !o.only(s.road)) continue; const L: Lanes = { ...s, dust: o.rural?.col }; const look = o.rural ? RURAL : roadLook(s.road); ribbon(b, s.pts, s.halfWidth + (o.rural ? 0 : 0.06) /* a hand's breadth under the kerb: between two lines that were thinned out differently one saw the water */, look, 0, !o.rural, L); if (look === Look.concreteRoad) slabs(b, s.pts, s.halfWidth, L, s.index, look); wear(b, s.pts, s.halfWidth, L, s.index, o.rural ? { cracks: 1.5, patches: 0.8 } : look === Look.concreteRoad ? { cracks: 1.3, patches: 0.9 } : {}); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd, !!o.rural);
     if (o.rural) for (const side of [1, -1] as const) verge(b, s.pts, s.halfWidth, side, s.index, o.rural);
   }
   for (const j of g.junctions) {

@@ -9,6 +9,8 @@ import { along, deck, KERB, lengthOf } from '../roads';
 import { line, put } from './furniture';
 import { onLand, sheet } from './glasshouse-ground';
 import type { CityKit } from './glasshouse-kit';
+import { gasFor } from './kit';
+import { GAS } from './neon';
 import { ARCADE, ATRIUM, DOWNHILL, LONGDECK, onHill, OVERKILL, smooth, STEPS } from './glasshouse-plan';
 import { Led, Look, Neon, Pics, Skin, Tube, type AtlasRect, type TubeId } from './looks';
 import { Board, leaves, rays, zigzag } from './murals';
@@ -33,10 +35,10 @@ export function theatre(b: WorldBuilder, kit: CityKit, x: number, z: number, hea
     b.wall(C - 1, -4.43, -C + 1, -4.43, 5.32, 6.2, mat(0xfff0d0, { kind: 7, glow: 0.16 })); kit.letters(o.film, 0, 5.44, -4.5, 0, Math.min(0.58, (C * 1.8) / (o.film.length * 0.86)), Look.black);
     for (const q of [-C * 0.62, 0, C * 0.62]) b.lamp({ x: q, y: 4.4, z: -4, color: Led.warm, intensity: 1.3, radius: 13, halo: 0 });
     // name across the front, its frame of bulbs, and the tall blade
-    const size = Math.min(3.2, (o.w - 5) / (o.name.length * 0.84)), ny = Math.min(o.h - size - 1.4, 10.6), y0 = ny - 0.9, y1 = ny + size + 0.9; b.box(0, y0, -0.16, o.w - 2, y1 - y0, 0.5, withMat(Look.frame, { col: BOARDS[o.hue] ?? 0x2a2420 }), { bottom: true, skipBack: true }); kit.letters(o.name, 0, ny, -0.42, 0, size * 0.92, WHITE); for (const yy of [y0 + 0.16, y1 - 0.24]) b.wall(W - 1.3, -0.42, -W + 1.3, -0.42, yy, yy + 0.08, Tube.warm);
-    if (o.tall) { const h = 2.3, L = o.tall.length * h * 1.22; for (const s of [-1, 1]) b.at(W - 1.6, 0, -0.2, 0, () => { if (s > 0) b.box(0, 7.6, -1.6, 0.5, L + 1.2, 2.5, withMat(Look.frame, { col: BOARDS[o.hue] ?? 0x2a2420 }), { bottom: true }); b.at(s * 0.36, 0, -1.6, s > 0 ? -PI / 2 : PI / 2, () => kit.letters(o.tall!, 0, 7.4 + L - h * 0.95, 0, 0, h * 0.86, WHITE, { align: 'v' })); }); b.box(W - 1.6, 7.7, -2.88, 0.1, L + 1, 0.06, STRIP, { skipTop: true }); b.lamp({ x: W - 1.6, y: 12, z: -4.5, color: Led.warm, intensity: 1, radius: 20, halo: 0 }); }
+    const size = Math.min(3.2, (o.w - 5) / (o.name.length * 0.84)), ny = Math.min(o.h - size - 1.4, 10.6), y0 = ny - 0.9, y1 = ny + size + 0.9; b.box(0, y0, -0.16, o.w - 2, y1 - y0, 0.5, withMat(Look.frame, { col: BOARDS[o.hue] ?? 0x2a2420 }), { bottom: true, skipBack: true }); kit.letters(o.name, 0, ny, -0.42, 0, size * 0.92, mat(GAS[gasFor(o.hue)].tube, { kind: 7, glow: 0.5 })); for (const yy of [y0 + 0.16, y1 - 0.24]) b.wall(W - 1.3, -0.42, -W + 1.3, -0.42, yy, yy + 0.08, Tube.warm);
+    if (o.tall) { const h = 2.3, L = o.tall.length * h * 1.22; for (const s of [-1, 1]) b.at(W - 1.6, 0, -0.2, 0, () => { if (s > 0) b.box(0, 7.6, -1.6, 0.5, L + 1.2, 2.5, withMat(Look.frame, { col: BOARDS[o.hue] ?? 0x2a2420 }), { bottom: true }); b.at(s * 0.36, 0, -1.6, s > 0 ? -PI / 2 : PI / 2, () => kit.letters(o.tall!, 0, 7.4 + L - h * 0.95, 0, 0, h * 0.86, mat(GAS[gasFor(o.hue)].tube, { kind: 7, glow: 0.5 }), { align: 'v' })); }); b.box(W - 1.6, 7.7, -2.88, 0.1, L + 1, 0.06, STRIP, { skipTop: true }); b.lamp({ x: W - 1.6, y: 12, z: -4.5, color: Led.warm, intensity: 1, radius: 20, halo: 0 }); }
     if (o.pics) for (const s of [-1, 1]) kit.billboard(s * (W - 6.2), y1 + 1, -0.5, 0, 9, 4.6, o.pics[s < 0 ? 0 : 1], { power: 0.32 });
-    b.lamp({ x: 0, y: 9, z: -5, color: Led.warm, intensity: 1, radius: 24, halo: 0 });
+    b.lamp({ x: 0, y: 9, z: -6, color: GAS[gasFor(o.hue)].lamp, intensity: 1.4, radius: 25, halo: 0 });
   });
 }
 function strip(b: WorldBuilder, kit: CityKit): void {
@@ -90,7 +92,7 @@ function northgate(b: WorldBuilder, kit: CityKit): void {
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const a = z0 - 0.2 - i * 14.4, c = a - 14.4, x = s * (W - 0.05), p = { x, y: 0, z: s > 0 ? c : a }, q = { x, y: 0, z: s > 0 ? a : c }; b.quad(p, q, { ...q, y: H }, { ...p, y: H }, t, 0, 0, 3.6, H / 4, 0.8, 1); b.box(s * (W - 0.12), 5.5, (a + c) / 2, 0.14, 0.1, a - c, STRIP, { bottom: true }); }
   for (let i = 0; i < 5; i++) { const z = z0 - 6 - i * 11.6; for (const x of [-6.5, 6.5]) b.box(x, H - 0.2, z, 0.3, 0.14, 7, STRIP, { bottom: true, skipTop: true }); b.lamp({ x: 0, y: H - 1, z, color: Led.neutral, intensity: 1.7, radius: 19, halo: 0 }); }
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const z = z0 - 5 - i * 9.6; b.box(s * (W - 0.16), 3.3, z, 0.3, 0.34, 1.1, Look.metalDark, { bottom: true }); b.box(s * (W - 0.3), 3.38, z, 0.1, 0.16, 0.9, Tube.warm, { bottom: true }); b.lamp({ x: s * (W - 2.2), y: 3.2, z, color: 0xffc890, intensity: 0.55, radius: 8, halo: 0.7 }); if (i % 2) b.box(s * (W - 0.1), 1, z + 4.8, 0.14, 1.5, 1.1, i === 3 ? Look.hazard : Look.metal); } // wall lights and service doors: nothing stands on the pavement in here
-  for (const [z, d] of [[z0 + 0.35, 1], [z1 - 0.35, -1]] as const) { b.tube([{ x: -W, y: 0.2, z }, { x: -W, y: H, z }, { x: W, y: H, z }, { x: W, y: 0.2, z }], 0.5, Look.cassette); kit.letters('NORTHGATE', 0, H + 1.5, z + d * 0.25, d > 0 ? PI : 0, 2.2, WHITE); }
+  for (const [z, d] of [[z0 + 0.35, 1], [z1 - 0.35, -1]] as const) { b.tube([{ x: -W, y: 0.2, z }, { x: -W, y: H, z }, { x: W, y: H, z }, { x: W, y: 0.2, z }], 0.5, Look.cassette); kit.letters('NORTHGATE', 0, H + 1.5, z + d * 0.25, d > 0 ? PI : 0, 2.2, mat(0x4aa8ff, { kind: 7, glow: 0.5 })); }
   for (const s of [-1, 1]) kit.billboard(s * 23, 15, z0 + 0.5, PI, 15, 8.4, Pics.billboards[s > 0 ? 2 : 3], { power: 0.32 });
   b.at(0, 33, 0, 0, () => kit.tower(roundCorners(rect(-21, -230, 21, -188), 5, 2), { skin: 'glass', h: 125, fronts: [], ground: 'plain', neon: 'cyan', edges: true, setbacks: 3, crown: 'spire', roof: 'none', solid: false, lit: 0.55 }));
 }

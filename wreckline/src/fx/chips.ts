@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { ENV, GLSL_BASE, GLSL_SUNNY, LIT, SHADE } from './shared';
 
-export const C = { GLASS: 0, SPLINTER: 1, METAL: 2, PAPER: 3, LEAF: 4, CONFETTI: 5, FRUIT: 6, RUBBLE: 7, /** Broken cones, barriers, bins, trim: thin curved shards that keep their colour. */ PLASTIC: 8, /** Torn carbon fibre: thin stiff plates, glossy. */ CARBON: 9 } as const;
+export const C = { GLASS: 0, SPLINTER: 1, METAL: 2, PAPER: 3, LEAF: 4, CONFETTI: 5, FRUIT: 6, RUBBLE: 7, /** Broken cones, barriers, bins, trim: thin curved shards that keep their colour. */ PLASTIC: 8, /** Torn carbon fibre: thin stiff plates, glossy. */ CARBON: 9, /** Torn cloth: narrow strips that bend. */ CLOTH: 10 } as const;
 /** How each kind moves: gravity, air drag, bounce, flutter, spin. */
-const MOVE: [number, number, number, number, number][] = [[15, .45, .42, 0, 16], [17, .7, .3, 0, 14], [17, .4, .4, 0, 13], [5, 2.6, .02, 2.4, 5], [3.4, 2.4, .02, 2.8, 5], [4.2, 2.8, .02, 3, 11], [18, .2, .5, 0, 8], [19, .25, .32, 0, 11], [16, .6, .48, 0, 14], [13, 1.1, .36, 0, 12]];
+const MOVE: [number, number, number, number, number][] = [[15, .45, .42, 0, 16], [17, .7, .3, 0, 14], [17, .4, .4, 0, 13], [5, 2.6, .02, 2.4, 5], [3.4, 2.4, .02, 2.8, 5], [4.2, 2.8, .02, 3, 11], [18, .2, .5, 0, 8], [19, .25, .32, 0, 11], [16, .6, .48, 0, 14], [13, 1.1, .36, 0, 12], [5.2, 2.5, .02, 2.2, 5]];
 
 const VERT = /* glsl */`
   attribute vec4 iP; /* place, size */ attribute vec4 iC; /* colour, kind */ attribute vec4 iR; /* spin axis, angle */ attribute float iS; /* seed */
@@ -18,7 +18,7 @@ const VERT = /* glsl */`
   vec3 rot(vec3 p, vec3 a, float t){ float c=cos(t), s=sin(t); return p*c+cross(a,p)*s+a*dot(a,p)*(1.-c); }
   void main(){
     int k=int(iC.w+.5); vT=k; vec2 d=position.xy; float id=position.z; int n0=int(id-.5); vec3 p, n=vec3(0.,0.,1.); vec2 sq=d/max(max(abs(d.x),abs(d.y)),.001); vFN=vec4(0.,1.,0.,iS); vP=vec3(0.);
-    vQ=d; vec4 c0=viewMatrix*vec4(iP.xyz,1.); float mn=-c0.z*.0015; float s=max(iP.w,mn)*smoothstep(.9,2.8,-c0.z); /* nothing may cover the lens */ vec3 w;
+    vQ=d; vec4 c0=viewMatrix*vec4(iP.xyz,1.); float mn=-c0.z*.0015; float s=max(min(iP.w,-c0.z*.046),mn)*smoothstep(.9,2.8,-c0.z); /* nothing may cover the lens, and no loose piece is ever larger than a twelfth of the picture */ vec3 w;
     if(k==${C.FRUIT}){ vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); w=iP.xyz+(rt*d.x+up*d.y)*s; vN=vec3(0.); }
     else if(k==${C.GLASS}||k==${C.SPLINTER}||k==${C.RUBBLE}||k==${C.PLASTIC}||k==${C.CARBON}){
       vec3 h=vec3(1.,.8+.3*h1(2.),.55+.4*h1(3.)); float bad=.10; if(k==${C.SPLINTER}){ h=vec3(.09+.05*h1(2.),1.,.05+.04*h1(3.)); bad=.35; } else if(k==${C.RUBBLE}){ h=vec3(.75,.55+.35*h1(2.),.35+.35*h1(3.)); bad=.62; } else if(k==${C.PLASTIC}){ h=vec3(.45+.3*h1(2.),.95,.045); bad=.55; } else if(k==${C.CARBON}){ h=vec3(.55+.35*h1(2.),.95,.022); bad=.5; }
@@ -28,8 +28,8 @@ const VERT = /* glsl */`
       vP=p*iP.w; w=iP.xyz+(X*p.x+Y*p.y+Z*p.z)*s; vN=n0<=1?X*S.x:n0<4?X*S.x:n0<6?Y*S.y:Z*S.z; vFN.xyz=vN; /* the last corner of a triangle gives it its side */ }
     else {
       if(k==${C.METAL}){ p=vec3(sq*vec2(.55,.85)*(.55+.45*h1(id)),0.); p.z=n0==0?0.:(h1(id*3.)-.5)*.75; }
-      else if(k==${C.PAPER}) p=vec3(sq*vec2(.72,1.),0.); else if(k==${C.LEAF}) p=vec3(d.x*.48*(1.-.35*d.y),d.y,0.); else p=vec3(sq*vec2(.4,.75),0.);
-      if(k!=${C.METAL}){ float b=.34*(iS*2.-1.); p.z=p.y*p.y*b+p.x*p.y*b*.5; n=normalize(vec3(-p.y*b*.5,-2.*p.y*b,1.)); }
+      else if(k==${C.PAPER}) p=vec3(sq*vec2(.72,1.),0.); else if(k==${C.LEAF}) p=vec3(d.x*.48*(1.-.35*d.y),d.y,0.); else if(k==${C.CLOTH}) p=vec3(sq.x*.24*(1.-.5*h1(id))+sin(sq.y*2.2+iS*9.)*.16,sq.y*(1.-.18*h1(id+3.)),0.); else p=vec3(sq*vec2(.4,.75),0.);
+      if(k!=${C.METAL}){ float b=(k==${C.CLOTH}?.75:.34)*(iS*2.-1.); p.z=p.y*p.y*b+p.x*p.y*b*.5; n=normalize(vec3(-p.y*b*.5,-2.*p.y*b,1.)); }
       vP=p*iP.w; w=iP.xyz+rot(p,iR.xyz,iR.w)*s; vN=rot(n,iR.xyz,iR.w); }
     vW=w; vC=iC.rgb; vec3 dir; vSun=uNight<1.||uSunCol.b>.02?sunny(iP.xyz+vec3(0.,.05,0.)):0.; gSun=0.; vL=lightAt(iP.xyz,dir); vDir=dir; vAmb=mix(uAmbDn,uAmbUp,.6); vHz=hazeAt(w); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
   }`;

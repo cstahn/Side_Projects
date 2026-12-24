@@ -109,6 +109,7 @@ export class WreckGame implements Game {
   prime(): void {
     this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime(); (this.powerups as unknown as { art: { warm(): void } }).art.warm();
     (this.world as unknown as { horizon?: { under: { build(): void } } }).horizon?.under.build(); // the sea bed, for the first car that dives (private there, because its file is part of the map fingerprint)
+    (this.ui as unknown as { hud: { map: { prime(w: Game['world']): void } } }).hud.map.prime(this.world); // the round map with its sea: 0.05 s here instead of a hitch in the first drive
   }
   /** The garage needs a clear place, wherever the run ended: never a rail across the car or the wreck of somebody else in front of it. */
   stage(): void {

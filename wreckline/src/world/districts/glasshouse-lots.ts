@@ -2,7 +2,7 @@
  * GLASSHOUSE, the ground between the blocks: courts, back lots and the space under the closed motorway. Racers who miss a corner end up here, so every
  * place has something to smash, something to jump, painted walls instead of blank ones, and arrows on ground and walls that show the way back to a street.
  *
- *   Long Stay      south-west, under the motorway: a car park for covered cars, a flea market between the columns, a two-way ramp
+ *   Long Stay      south-west, under the motorway: a car park, a flea market between the columns, a two-way ramp
  *   Loading Bay    south-east, behind the warehouses: three gaps lead out of it, each with arrows
  *   Brick Court    west, north of Lumen Street       Stage Lot   behind the theatres       Gate Courts   left and right of the Northgate
  *
@@ -13,6 +13,7 @@ import type { V3 } from '../../core/types';
 import { headingOf } from '../../core/math';
 import { mat, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import '../propdefs-more';
+import '../propdefs-street';
 import '../propdefs-wilds';
 import { KERB } from '../roads';
 import { line, put } from './furniture';
@@ -65,8 +66,12 @@ function ramp(b: WorldBuilder, x: number, z: number, h: number, w: number, o: { 
 }
 /** Dashed edges of a lane from a to c, w wide: open ground that reads as a way. */
 function lane(b: WorldBuilder, ax: number, az: number, cx: number, cz: number, w: number): void { const L = Math.hypot(cx - ax, cz - az), h = headingOf(cx - ax, cz - az); for (let q = 0; q + 3 <= L; q += 7.5) for (const s of [-1, 1]) { const P = (f: number, r: number): V3 => { const [x, z] = step(ax, az, h, f, (s * w) / 2 + r); return V(x, b.groundY(x, z) + 0.02, z); }; b.chunkAt(P(q, 0).x, P(q, 0).z); b.quad(P(q, -0.1), P(q, 0.1), P(q + 3.4, 0.1), P(q + 3.4, -0.1), LINE, 0, 0, 0.03, 0.4); } }
-/** Parking bays side by side along `along`, noses towards h. cars = which of them hold a covered car. */
-function bays(b: WorldBuilder, x: number, z: number, h: number, n: number, cars: string): void { for (let i = 0; i <= n; i++) { const [px, pz] = step(x, z, h, 0, (i - n / 2) * 3.4), P = (f: number, r: number): V3 => { const [ax, az] = step(px, pz, h, f, r); return V(ax, b.groundY(ax, az) + 0.02, az); }; b.chunkAt(px, pz); b.quad(P(-2.7, -0.07), P(-2.7, 0.07), P(2.7, 0.07), P(2.7, -0.07), LINE, 0, 0, 0.02, 0.7); if (i < n && cars[i] === '#') { const [cx, cz] = step(x, z, h, ((i * 7) % 3) * 0.25 - 0.2, (i + 0.5 - n / 2) * 3.4); put(b, 'tarpcar', cx, cz, h + (i % 4 === 1 ? PI : 0) + ((i * 5) % 3 - 1) * 0.05); } } }
+/** Who parks here: ordinary cars, and about one in nine that somebody loves enough to cover. By place alone, no dice. */
+const PARKED = ['parked_hatch', 'parked_sedan', 'parked_sedan', 'parked_hatch', 'parked_van', 'parked_hatch', 'tarpcar', 'parked_sedan', 'parked_hatch', 'parked_sedan', 'parked_taxi', 'parked_hatch', 'parked_sedan', 'parked_van', 'parked_hatch', 'tarpcar', 'parked_sedan', 'parked_hatch', 'parked_sedan'] as const;
+const PAINTS = [0x22355c, 0xc4c7ca, 0x741420, 0x33483a, 0xe4e4e0, 0xb7a27c, 0x2c4a4d, 0x15171a, 0x8a4328, 0x5d6f80] as const, COVERS = [0x8d9296, 0x4f6478, 0x9a9284] as const;
+const parkedAt = (x: number, z: number): { type: string; tint?: number } => { const n = Math.abs(Math.round(x * 0.73 + z * 1.31)), type = PARKED[n % PARKED.length]; return { type, tint: type === 'tarpcar' ? COVERS[n % 3] : type === 'parked_sedan' || type === 'parked_hatch' ? PAINTS[Math.abs(Math.round(x * 2.13 - z * 2.71)) % PAINTS.length] : undefined }; };
+/** Parking bays side by side along `along`, noses towards h. cars = which of them are taken. */
+function bays(b: WorldBuilder, x: number, z: number, h: number, n: number, cars: string): void { for (let i = 0; i <= n; i++) { const [px, pz] = step(x, z, h, 0, (i - n / 2) * 3.4), P = (f: number, r: number): V3 => { const [ax, az] = step(px, pz, h, f, r); return V(ax, b.groundY(ax, az) + 0.02, az); }; b.chunkAt(px, pz); b.quad(P(-2.7, -0.07), P(-2.7, 0.07), P(2.7, 0.07), P(2.7, -0.07), LINE, 0, 0, 0.02, 0.7); if (i < n && cars[i] === '#') { const [cx, cz] = step(x, z, h, ((i * 7) % 3) * 0.25 - 0.2, (i + 0.5 - n / 2) * 3.4); const p = parkedAt(cx, cz); put(b, p.type, cx, cz, h + (i % 4 === 1 ? PI : 0) + ((i * 5) % 3 - 1) * 0.05, { tint: p.tint }); } } }
 type Thing = readonly [type: string, x: number, z: number, heading: number];
 const things = (b: WorldBuilder, l: readonly Thing[]): void => { for (const [t, x, z, h] of l) put(b, t, x, z, h); };
 /** String of lights between two breakable poles. */
@@ -96,7 +101,7 @@ function loadingBay(b: WorldBuilder, kit: CityKit): void {
   for (const [x0, x1] of [[20, 52], [54, 86]]) kit.cable(V(x0, 5.4, 226.5), V(x1, 5.4, 226.8), 0.8, { lanterns: 5, hues: ['warm', 'cyan', 'warm', 'amber'] });
   things(b, [['noodle_stall', 28, 226.4, N], ['fruit_stall', 33.6, 226, S], ['table_umbrella', 39, 227.4, 0], ['cafe_chair', 40.6, 227, 1], ['cafe_chair', 37.6, 228, 3], ['fruit_stall', 61, 227, N], ['kiosk', 67, 226.6, N], ['noodle_stall', 73, 227.2, S], ['crate', 79, 228, 0.2], ['crate', 80.4, 228.3, 0], ['pallet', 78, 230.2, 0.6], ['tyre_stack', 24, 242, 0], ['tyre_stack', 25.2, 242.5, 0], ['caravan', 104, 233, 1.1], ['fence_wood', 112, 196, Q], ['fence_wood', 112, 193.4, Q]]);
   // behind the warehouses
-  things(b, [['container_small', 58, 162.4, 0.05], ['crate', 63, 162.8, 0.2], ['crate', 64.4, 163, 0], ['pallet', 71, 163, 0.4], ['fruit_stall', 76, 150, S], ['noodle_stall', 53, 150.2, S], ['tarpcar', 100, 148.6, Q], ['tarpcar', 107, 149, Q], ['dumpster', 80, 163.4, 0], ['tyre_stack', 45, 149.6, 0], ['crate', 90, 149, 0.4], ['crate', 91.4, 149.4, 0.1], ['generator', 112, 157, 1.4]]); for (const x of [50, 74, 98]) string(b, kit, x, 149.2, x + 3, 164, 4, WARM);
+  things(b, [['container_small', 58, 162.4, 0.05], ['crate', 63, 162.8, 0.2], ['crate', 64.4, 163, 0], ['pallet', 71, 163, 0.4], ['fruit_stall', 76, 150, S], ['noodle_stall', 53, 150.2, S], ['parked_van', 100, 148.6, Q], ['tarpcar', 107, 149, Q], ['dumpster', 80, 163.4, 0], ['tyre_stack', 45, 149.6, 0], ['crate', 90, 149, 0.4], ['crate', 91.4, 149.4, 0.1], ['generator', 112, 157, 1.4]]); for (const x of [50, 74, 98]) string(b, kit, x, 149.2, x + 3, 164, 4, WARM);
   paint(b, 60, 156, 0, -1, 24, wayOut('MERIDIAN AVENUE', -1)); paint(b, 80, 156, 0, -1, 14, eyes('sun', 1), { tall: true }); paint(b, 101, 156, 0, -1, 20, wayOut('BEACON STREET', 1)); paint(b, 65, 157, 0, 1, 34, stripes('cream', 'teal', 'sun', 'coral'), { tall: true }); paint(b, 102, 155, 0, 1, 20, words('coral', 'cream', 'DELIVERIES', 'NOT TODAY')); paint(b, 46, 157, -1, 0, 14, wayOut('OUT', -1)); paint(b, 116, 171, 1, 0, 12, wayOut('OUT', 1, 'teal'));
   paint(b, 65, 200, 0, -1, 34, words('teal', 'cream', 'THIS WALL IS NOT FOR SALE', 'NEITHER ARE THE CARS')); paint(b, 102, 200, 0, -1, 20, rays('plum', 'pink', 'sun'), { tall: true }); paint(b, 120, 178, -1, 0, 20, stripes('navy', 'pink', 'sun', 'teal'), { tall: true }); paint(b, 50, 197, -1, 0, 22, leaves('pink', 'teal', 'plum'), { tall: true }); paint(b, 57, 240, 0.6, 1, 18, stripes('sky', 'navy', 'cream', 'coral'), { tall: true }); paint(b, 40, 240, 0.5, 1, 14, eyes('leaf', -1), { tall: true }); paint(b, 27, 240, 0.1, 1, 13, zigzag('cream', 'teal', 'coral'), { tall: true });
 }
@@ -104,7 +109,7 @@ function loadingBay(b: WorldBuilder, kit: CityKit): void {
 function brickCourt(b: WorldBuilder, kit: CityKit): void {
   lane(b, -214, -10, -214, -80, 12);
   ramp(b, -229, -47, E, 7, { rise: 0.9, up: 5, neon: 'amber' }); /* beside the line to the market hall: nothing may stand in that run-up */ arrow(b, -214, -60, N, 3); arrow(b, -214, -26, S, 3); arrow(b, -252, -47, E, 2); bays(b, -196.6, -45, W, 7, '#.##.##'); string(b, kit, -226, -72, -202, -68, 5, WARM); string(b, kit, -228, -18, -203, -20, 5, WARM);
-  things(b, [['fruit_stall', -236, -70, S], ['noodle_stall', -243, -70, S], ['crate', -230, -72, 0.2], ['crate', -231.4, -72.2, 0], ['tarpcar', -246, -14, 1.5], ['tyre_stack', -236, -12.4, 0]]);
+  things(b, [['fruit_stall', -236, -70, S], ['noodle_stall', -243, -70, S], ['crate', -230, -72, 0.2], ['crate', -231.4, -72.2, 0], ['parked_hatch', -246, -14, 1.5], ['tyre_stack', -236, -12.4, 0]]);
   paint(b, -235, -60, 0, -1, 18, wayOut('HALOGEN STREET', 1)); paint(b, -254, -60, 0, -1, 18, rays('coral', 'sun', 'cream'), { tall: true }); paint(b, -198, -65, 0, -1, 13, wayOut('HALOGEN', -1)); paint(b, -200, -53, 1, 0, 18, stripes('cream', 'plum', 'coral', 'sun'), { tall: true }); paint(b, -200, -72, 1, 0, 14, zigzag('sky', 'navy', 'cream'), { tall: true }); paint(b, -200, -30, 1, -0.2, 18, words('navy', 'sun', 'BALL GAMES', 'WITH CARS ONLY'));
   paint(b, -237, -20, 0, 1, 18, wayOut('LUMEN STREET', -1, 'teal')); paint(b, -258, -20, 0, 1, 14, eyes('coral', -1), { tall: true }); paint(b, -198, -20, 0, 1, 13, wayOut('LUMEN', 1, 'teal')); paint(b, -262, -66, -1, 0, 16, leaves('navy', 'leaf', 'pink'), { tall: true }); paint(b, -262, -36, -1, 0, 14, stripes('navy', 'pink', 'sun', 'teal'), { tall: true });
 }
@@ -119,14 +124,14 @@ function stageLot(b: WorldBuilder, kit: CityKit): void {
 /** Left and right of the Northgate, z -180..-148. On the left the way goes on round the tunnel to Encore Street, on the right it is a bay. */
 function gateCourts(b: WorldBuilder, kit: CityKit): void {
   arrow(b, 32, -166, W, 3); arrow(b, -30, -166, E, 2); arrow(b, -46, -178, N, 3); arrow(b, -54, -222, N + 0.12, 3);
-  things(b, [['tarpcar', 47.6, -154, 0], ['tarpcar', 24, -176.4, Q], ['fruit_stall', 22, -150.6, 0], ['noodle_stall', 29, -150.4, 0], ['crate', 47.6, -166, 0.2], ['crate', 48, -167.6, 0], ['crate', 47.4, -169, 0.4], ['tarpcar', -52, -164, 0.05], ['tarpcar', -52.4, -158, -0.05], ['fruit_stall', -26, -146.6, 0], ['crate', -35, -146.8, 0.3], ['crate', -36.4, -147, 0], ['noodle_stall', -24, -177.4, S], ['tyre_stack', -30, -178, 0], ['tyre_stack', -31.2, -178, 0]]); string(b, kit, 21, -152.4, 49, -156, 6, WARM); string(b, kit, -22, -149, -54, -153, 6, WARM);
+  things(b, [['parked_hatch', 47.6, -154, 0], ['parked_sedan', 24, -176.4, Q], ['fruit_stall', 22, -150.6, 0], ['noodle_stall', 29, -150.4, 0], ['crate', 47.6, -166, 0.2], ['crate', 48, -167.6, 0], ['crate', 47.4, -169, 0.4], ['tarpcar', -52, -164, 0.05], ['parked_sedan', -52.4, -158, -0.05], ['fruit_stall', -26, -146.6, 0], ['crate', -35, -146.8, 0.3], ['crate', -36.4, -147, 0], ['noodle_stall', -24, -177.4, S], ['tyre_stack', -30, -178, 0], ['tyre_stack', -31.2, -178, 0]]); string(b, kit, 21, -152.4, 49, -156, 6, WARM); string(b, kit, -22, -149, -54, -153, 6, WARM);
   paint(b, 40, -164, 1, 0, 26, words('coral', 'cream', 'THE TUNNEL IS PRETTIER', 'SO THEY SAY')); paint(b, 32, -160, 0, 1, 28, stripes('navy', 'sun', 'coral', 'cream'), { tall: true });
   paint(b, -46, -166, -1, 0, 22, wayOut('ENCORE STREET', 1)); paint(b, -36, -160, 0, 1, 28, words('teal', 'cream', 'YOU ARE NOT LOST', 'THE STREET IS')); paint(b, -46, -208, 1, 0, 28, rays('pink', 'cream', 'coral'), { tall: true }); paint(b, -46, -200, -1, 0, 22, stripes('cream', 'navy', 'teal', 'sun'), { tall: true });
 }
 /** East, x 181..262, z -84..-46, inside the block between Beacon Street and Fountain Avenue. Ways out: both corners on the west side and the south-east one. */
 function eastCourt(b: WorldBuilder, kit: CityKit): void {
   lane(b, 190, -64, 256, -64, 13); ramp(b, 222, -64, E, 8, { rise: 0.9, up: 5, neon: 'green' }); arrow(b, 184, -80, N, 3); arrow(b, 183.4, -52, S, 3); arrow(b, 254, -57, -2.45, 3); bays(b, 236, -51.6, S, 5, '#.##.'); string(b, kit, 196, -78, 206, -50, 5, WARM); string(b, kit, 238, -79, 250, -52, 5, WARM);
-  things(b, [['fruit_stall', 200, -78, S], ['noodle_stall', 207, -79, S], ['tarpcar', 184.6, -68, 0], ['crate', 216, -78, 0.2], ['crate', 217.4, -78.2, 0], ['crate', 216.8, -76.8, 0.4], ['tyre_stack', 252, -80, 0], ['tyre_stack', 253.2, -80, 0], ['dumpster', 214, -46.6, S], ['portable_toilet', 260, -78, -0.6], ['bench', 194, -46.8, 0]]);
+  things(b, [['fruit_stall', 200, -78, S], ['noodle_stall', 207, -79, S], ['parked_hatch', 184.6, -68, 0], ['crate', 216, -78, 0.2], ['crate', 217.4, -78.2, 0], ['crate', 216.8, -76.8, 0.4], ['tyre_stack', 252, -80, 0], ['tyre_stack', 253.2, -80, 0], ['dumpster', 214, -46.6, S], ['portable_toilet', 260, -78, -0.6], ['bench', 194, -46.8, 0]]);
   paint(b, 190, -90, -1, 0, 14, wayOut('OUT', 1)); paint(b, 190, -68, -1, 0, 16, rays('teal', 'cream', 'coral'), { tall: true }); paint(b, 190, -52, -1, 0, 12, wayOut('OUT', -1)); paint(b, 197, -72, 0, -1, 16, wayOut('HALOGEN', -1)); paint(b, 215, -72, 0, -1, 18, stripes('cream', 'coral', 'plum', 'sun'), { tall: true }); paint(b, 235, -72, 0, -1, 16, words('sun', 'navy', 'COURTYARD', 'NO COURTS')); paint(b, 251, -72, 0, -1, 14, zigzag('sky', 'coral', 'navy'), { tall: true });
   paint(b, 195, -56, 0, 1, 18, wayOut('LUMEN STREET', 1, 'teal')); paint(b, 217, -56, 0, 1, 18, eyes('pink', -1), { tall: true }); paint(b, 236, -58, 0, 1, 16, leaves('pink', 'teal', 'plum'), { tall: true }); paint(b, 253, -56, 0, 1, 14, wayOut('LUMEN', -1, 'teal')); paint(b, 258, -68, 1, 0.38, 22, words('coral', 'cream', 'FOUNTAIN AVENUE', 'IS BEHIND THIS'));
 }

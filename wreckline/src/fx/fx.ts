@@ -26,7 +26,7 @@ import { detail, flashBudget, seaAt } from './shared';
 import { loadBooks } from './atlas';
 
 const MATERIAL: Record<PropMaterial, FxKind> = { wood: 'splinters', metal: 'metal', glass: 'glass', plastic: 'chunks' /* only for bursts by name, see smash below */, concrete: 'chunks', fabric: 'papers', plant: 'leaves', water: 'water', cardboard: 'papers' };
-const MAT_COL: Partial<Record<PropMaterial, number>> = { fabric: 0xff5fa8, cardboard: 0xc79a62 };
+const MAT_COL: Partial<Record<PropMaterial, number>> = { fabric: 0xd6c9ae, cardboard: 0xb8905e };
 export const LIMITS = { sprites: 1180, chips: 320, rain: 1500, skids: 700, marks: 60 };
 
 export class Fx implements IFxSystem {
@@ -38,7 +38,7 @@ export class Fx implements IFxSystem {
 
   constructor(private g: Game) {
     const ground = (x: number, z: number): number => g.world.groundY(x, z); this.warp = new TimeWarp(g.settings);
-    this.sprites = new Sprites(LIMITS.sprites, ground); this.chips = new Chips(LIMITS.chips, ground); this.decals = new Decals(LIMITS.skids, LIMITS.marks, ground); this.rain = new Rain(LIMITS.rain); this.trails = new Trails();
+    this.sprites = new Sprites(LIMITS.sprites, ground); this.chips = new Chips(LIMITS.chips, ground); this.decals = new Decals(LIMITS.skids, LIMITS.marks, ground); this.rain = new Rain(LIMITS.rain, this.sprites.car); this.trails = new Trails();
     this.bursts = new Bursts(g, this.sprites, this.chips, this.decals, () => g.sky.w.wet); this.emitters = new Emitters(g, this.sprites, this.decals, this.bursts, this.trails);
     g.gfx.scene.add(this.sprites.mesh, this.chips.mesh, this.decals.mesh, this.rain.mesh, this.trails.mesh); g.gfx.reflect(this.sprites.mesh); g.gfx.reflect(this.trails.mesh); this.drama = new Drama(g, this, this.warp); this.listen(); const R = g.gfx.renderer; this.ready = R ? loadBooks(R, (g.gfx as { level?: string }).level === 'low') : Promise.resolve();
   }
@@ -93,7 +93,7 @@ export class Fx implements IFxSystem {
     });
     e.on('scrape', (s) => { const d = this.far(s.point); if (d > 90 || s.speed < 3) return; const k = clamp01(s.speed / 40), l = Math.max(s.v.speed, 1); N.x = -s.v.vel.x / l * .5; N.y = .38; N.z = -s.v.vel.z / l * .5; V.x = s.v.vel.x * .62; V.y = 0; V.z = s.v.vel.z * .62; b.sparks(s.point, N, V, 2 + 7 * k, 5 + 7 * k, .5, .55, 1); this.lit(s.point, .3, 0xffa24a, 1.2 + 1.3 * k, 5.5, .12); if (s.v.id === PLAYER) this.shake(.03 + .05 * k); });
     e.on('smash', (s) => {
-      if (this.far(s.pos) > 150) return; const f = clamp(s.force, .15, 3), o: BurstOpts = { vel: { x: s.vel.x * .5, y: Math.min(3, Math.abs(s.vel.y)), z: s.vel.z * .5 }, power: (s.big ? 1.2 : .45) + f * .45, color: MAT_COL[s.material], size: s.big ? 1.35 : 1 }; if (s.material === 'plastic') b.plastic(s.type, s.pos, this.up, o.vel!, o.power!, o.size!); else b.burst(MATERIAL[s.material], s.pos, o); if (s.material === 'metal' || s.big) b.smoke(s.pos, s.big ? 4 : 1.5, s.big ? 1.7 : .9, 1.3, .46, .43, .39, .24, o.vel!, 1.6, .9);
+      if (this.far(s.pos) > 150) return; const f = clamp(s.force, .15, 3), o: BurstOpts = { vel: { x: s.vel.x * .5, y: Math.min(3, Math.abs(s.vel.y)), z: s.vel.z * .5 }, power: (s.big ? 1.2 : .45) + f * .45, color: MAT_COL[s.material], size: s.big ? 1.35 : 1 }; if (s.material === 'plastic') b.plastic(s.type, s.pos, this.up, o.vel!, o.power!, o.size!); else if (s.material === 'fabric') { const T = (g.props?.defs?.[s.type] as { tints?: readonly number[] } | undefined)?.tints ?? []; b.cloth(s.pos, o.vel!, o.power!, o.size!, T.length ? T[Math.abs(Math.round(s.pos.x * 7.3 + s.pos.z * 13.7)) % T.length] : o.color!); /* the same choice props.ts makes: rags in the colour of the thing that stood there */ } else b.burst(MATERIAL[s.material], s.pos, o); if (s.material === 'metal' || s.big) b.smoke(s.pos, s.big ? 4 : 1.5, s.big ? 1.7 : .9, 1.3, .46, .43, .39, .24, o.vel!, 1.6, .9);
       const x = g.props?.defs?.[s.type]?.effect; if (x === 'hydrant') { this.emitters.start('geyser', s.pos, 8); b.spray(s.pos, 30, 7); } else if (x === 'explode') { /* props sets it off itself: see the explosion event */ } else if (x === 'sparks') { this.emitters.start('arc', { x: s.pos.x, y: s.pos.y + 1.2, z: s.pos.z }, 1.9); b.sparks(s.pos, this.up, o.vel!, 16, 7, .8, .7, 1, 0xbfe0ff); this.lit(s.pos, 1, 0xa8d4ff, 3.2, 10, .16); } else if (x) b.burst(x, s.pos, { vel: o.vel, power: o.power });
       if (s.instigator === PLAYER) this.shake((s.big ? .22 : .06) + f * .06, s.pos);
     });
@@ -110,7 +110,7 @@ export class Fx implements IFxSystem {
     });
     e.on('setPieceFired', (s) => { if (this.far(s.pos) < 260) { b.burst('shockwave', s.pos, { color: 0xffe2c0, power: 1.3 }); } });
     e.on('thunder', (t) => { if (t.dist < 700) this.shake(.22 * smooth(700, 150, t.dist)); });
-    e.on('chainBank', (c) => { const v = g.vehicles.player; if (v && c.pot > 0 && !c.auto) { const p: V3 = { x: v.pos.x, y: v.pos.y + .5, z: v.pos.z }; b.ring(p, 5, .45, 0x7dff6a, .7, 0); this.lit(p, .6, 0x7dff6a, 3, 9, .3); } });
+    e.on('chainBank', (c) => { const v = g.vehicles.player; if (v && c.pot > 0 && !c.auto) { const p: V3 = { x: v.pos.x, y: v.pos.y + .5, z: v.pos.z }; b.ring(p, 5, .45, 0xa6dc92, .35, 0); this.lit(p, .6, 0xa6dc92, 1, 6, .25); } });
   }
 }
 const V0: V3 = { x: 0, y: 0, z: 0 };

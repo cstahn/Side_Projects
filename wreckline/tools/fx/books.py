@@ -1,7 +1,7 @@
 """Makes the flip-books of the effects (public/assets/fx/books.bin): real gas, solved in 3D by gas.py, looked at sixteen times and lit from three sides.
 
    python tools/fx/books.py sim <name> [--n 176] [--out DIR]     one simulation -> DIR/<name>.npz and a preview (minutes; through tools/lock.sh)
-   python tools/fx/books.py pack [--out DIR]                     all of them -> public/assets/fx/books.bin (which page is what: PAGE in src/fx/atlas.ts)
+   python tools/fx/books.py pack [--out DIR]                     all of them -> public/assets/fx/books.bin (which page is what: PAGE in src/fx/atlas.ts). A page whose simulations are not in DIR stays as it is in the file
 
    Every page is 1024 x 1024. A cell of a page:
      smoke   R lit from the right, G lit from above, B lit from the left, A how much it covers
@@ -21,26 +21,32 @@ def radial(g, x, y, z, r, blob, v, seed, rough=.9, up=0.):
     S = g.n[0] / 160; q = v * S * blob * (1 + rough * noise(g.shape, 5, seed, 3)); j = lambda k: .9 * S * blob * noise(g.shape, 9, seed + k, 2); g.U[:] = q * x / r + j(7); g.V[:] = q * y / r + j(8); g.W[:] = q * z / r + up * S * blob + j(9)
 
 # ---- the simulations. Each yields (gas, how to look at it) at the moments it wants to be photographed
-def ball(seed, first=8, last=84):
-    """Petrol in the air: a ball that blows up, rolls and goes black."""
-    from gas import Gas, noise
-    g = Gas(N, N, N + N // 4); S = N / 160; x, y, z = g.pos(N / 2, N / 2, N * .52); r = np.sqrt(x * x + y * y + z * z) + 1e-3; r0 = 16.5 * S; blob = np.clip((r0 * (1 + .26 * noise(g.shape, 8, seed, 4)) - r) / (3 * S) + .5, 0, 1).astype(np.float32)
-    g.F[:] = blob * (1 + .35 * noise(g.shape, 9, seed + 1, 3)); g.T[:] = blob * .9; g.D[:] = blob * .3; radial(g, x, y, z, r / r0, blob, 1.0, seed + 2, rough=.55, up=.35)
-    want = [first + t for t in times(16, last - first, 1.45)]
-    for i in range(last + 1):
-        while want and want[0] == i: want.pop(0); yield g, dict(thick=.17 / S, fire=.045 / S, glow=glow), i
-        g.step(1, lift=.04 * S, curl=.32 - .26 * i / last, rate=.12, heat=1., soot=2.6, grow=.50, cool=.016, black=.06, fade=.010)
-        if i % 3 == 0: g.T = nd.gaussian_filter(g.T, .35); g.D = nd.gaussian_filter(g.D, .35)
-def mushroom(seed, first=8, last=104):
+FIRE = dict(rate=.080, soot=2.6, grow=.38, cool=.003, black=.006, fade=.010, skin=.17, stir=.17, curl=.40, see=.14, sheath=.085, within=.85, bright=1.1)
+def spill(g, S, seed, at, r0, n, flat=0., v=1.5, up=.4, far=(.60, 1.08), big=(.30, .72)):
+    """Burst petrol: n lumps of very different size round one place, each on its own way outwards. flat = 1: only the upper half, on a road."""
+    from gas import noise
+    q = np.random.default_rng(seed); near = np.full(g.shape, 9., np.float32); x, y, z = g.pos(*at); r = np.sqrt(x * x + y * y + z * z) + 1e-3; way = [np.zeros(g.shape, np.float32) for _ in range(3)]
+    for i in range(n):
+        t = i * 2.4 + q.uniform(-.5, .5); e = q.uniform(.02, .75) if flat else np.arcsin(q.uniform(-.9, .9)); d = np.array([np.cos(t) * np.cos(e), np.sin(t) * np.cos(e), np.sin(e)]); rad = r0 * (.95 if i == 0 else q.uniform(*big)); c = d * r0 * (0 if i == 0 else q.uniform(*far)); X, Y, Z = x - c[0], y - c[1], z - c[2]; f = np.sqrt(X * X + Y * Y + Z * Z) / rad; m = f < near; near = np.where(m, f, near); k = q.uniform(.6, 1.7) if i else .8
+        for j in range(3): way[j] = np.where(m, d[j] * k * .8, way[j])
+    blob = np.clip((1 - near + .34 * noise(g.shape, 11, seed + 3, 4, .65)) * 5, 0, 1).astype(np.float32); blob[:g.ground] = 0; rough = 1 + .8 * noise(g.shape, 9, seed + 2, 4, .65)
+    g.F[:] = blob * np.clip(1 + .8 * noise(g.shape, 12, seed + 1, 4, .7), .1, 2); g.T[:] = blob * 1.05; g.D[:] = blob * .2; w = v * S * nd.gaussian_filter(blob, 1.2)
+    for f, u, k, e in ((g.U, x / r, 0, 0), (g.V, y / r, 1, 0), (g.W, z / r, 2, up)): f[:] = w * ((u * np.clip(r / r0, 0, 1.4) + way[k]) * rough + e)
+def ball(seed, first=5, last=92):
+    """Petrol in the air: a ragged ball that blows up, cools on the outside first and is torn to black rags."""
+    from gas import Gas
+    g = Gas(N, N, N + N // 4); S = N / 160; spill(g, S, seed, (N / 2, N / 2, N * .50), 11.5 * S, 12, v=.95, far=(.45, .85), big=(.40, .72)); yield from burn_down(g, S, first, last, .055)
+def mushroom(seed, first=5, last=104):
     """The same on the road: it runs out over the ground, then climbs and turns itself inside out."""
-    from gas import Gas, noise
-    g = Gas(N, N, N + N // 4, ground=5); S = N / 160; x, y, z = g.pos(N / 2, N / 2, 5 + 13 * S); r = np.sqrt(x * x + y * y + z * z * 1.7) + 1e-3; r0 = 14.5 * S; blob = np.clip((r0 * (1 + .5 * noise(g.shape, 6, seed, 4)) - r) / (3 * S) + .5, 0, 1).astype(np.float32); blob[:5] = 0
-    g.F[:] = blob * 1.15 * (1 + .35 * noise(g.shape, 9, seed + 1, 3)); g.T[:] = blob * .9; g.D[:] = blob * .3; radial(g, x, y, z, r / r0, blob, 1.7, seed + 2, up=2.3)
-    want = [first + t for t in times(16, last - first, 1.45)]
+    from gas import Gas
+    g = Gas(N, N, N + N // 4, ground=5); S = N / 160; spill(g, S, seed, (N / 2, N / 2, 5 + 8 * S), 10.8 * S, 11, flat=1, v=1.15, up=.4); yield from burn_down(g, S, first, last, .15)
+def burn_down(g, S, first, last, lift):
+    """White-hot for a blink, then the skin cools and turns to soot while the folds go on glowing, then black smoke."""
+    q = FIRE; want = [first + t for t in times(16, last - first, 1.5)]; light = lambda T: np.clip(T - .05, 0, 1.6) ** 3.2 * q['bright']
     for i in range(last + 1):
-        while want and want[0] == i: want.pop(0); yield g, dict(thick=.17 / S, fire=.045 / S, glow=glow), i
-        g.step(1, lift=.15 * S, curl=.32 - .26 * i / last, rate=.11, heat=1., soot=2.6, grow=.55, cool=.014, black=.055, fade=.008)
-        if i % 3 == 0: g.T = nd.gaussian_filter(g.T, .35); g.D = nd.gaussian_filter(g.D, .35)
+        while want and want[0] == i: want.pop(0); yield g, dict(thick=q['see'] / S, fire=.050 / S, glow=light, within=q['within']), i
+        k = i / last; g.step(1, lift=lift * S, curl=q['curl'] * (1 - .6 * k), rate=q['rate'], heat=1.05, soot=q['soot'], grow=q['grow'], cool=q['cool'], black=q['black'], fade=q['fade'], skin=q['skin'] * min(1, .12 + k * 2.4), thick=q['sheath'] / S, stir=q['stir'] * S * (1 - k) ** 1.5)
+        if i % 4 == 0: g.T = nd.gaussian_filter(g.T, .33); g.D = nd.gaussian_filter(g.D, .33)
 def puff(seed, first=6, last=96):
     """Tyre smoke, steam, dust: thrown out in a lump, it rolls up, frays and thins out."""
     from gas import Gas, noise
@@ -60,7 +66,7 @@ def flames(seed, warm=70, frames=22, gap=2):
         a = i * .22; k = int(a) % 12; u = a % 1; q = foot * np.clip(.35 + 1.5 * (n3[k] * (1 - u) + n3[(k + 1) % 12] * u), 0, 1.6); g.F[4:4 + d] = np.maximum(g.F[4:4 + d], q); g.T[4:4 + d] = np.maximum(g.T[4:4 + d], q * .75); g.W[4:4 + d] = np.maximum(g.W[4:4 + d], q * 1.3 * S)
         if i >= warm and (i - warm) % gap == 0: yield g, dict(thick=0., fire=.075 / S, glow=glow, thin=True), i
         g.step(1, lift=.20 * S, curl=.24, rate=.12, heat=1., soot=0., grow=.25, cool=.022, black=.05)
-SIMS = dict(ballA=lambda: ball(int(opt('seed', 13))), ballB=lambda: mushroom(31), puffA=lambda: puff(int(opt('seed', 23))), flame=lambda: flames(7))
+SIMS = dict(ballA=lambda: ball(int(opt('seed', 13))), ballB=lambda: mushroom(int(opt('seed', 31))), puffA=lambda: puff(int(opt('seed', 23))), flame=lambda: flames(7))
 
 # ---- cutting out and laying side by side
 def fill(img, a, s=6):
@@ -81,7 +87,7 @@ def sim(name):
     cw, ch = (128, 256) if tall else (256, 256); cells, moves = [], []
     for k, L in enumerate(raw):
         cx, cz, hx, hz = boxes[k]; a = np.clip(cut(L['a'], cx, cz, hx, hz, cw, ch), 0, 1); q = {c: np.clip(cut(fill(L[c], L['a']), cx, cz, hx, hz, cw, ch), 0, None) for c in ('r', 'l', 't', 'd', 'f', 'b', 'heat')}
-        yy, xx = np.mgrid[0:ch, 0:cw]; round_ = 1 - np.clip((np.hypot(xx / cw * 2 - 1, yy / ch * 2 - 1) - .74) / .28, 0, 1) if name == 'puffA' else 1; e = np.minimum(np.minimum(xx, cw - 1 - xx), np.minimum(yy, ch - 1 - yy)) if not tall else np.minimum(np.minimum(xx, cw - 1 - xx) * .5, yy * .22); a = a * np.clip(e / 6, 0, 1) * round_; cells.append(dict(a=a, **q))
+        yy, xx = np.mgrid[0:ch, 0:cw]; round_ = 1 - np.clip((np.hypot(xx / cw * 2 - 1, yy / ch * 2 - 1) - .74) / .28, 0, 1) if name in ('puffA', 'ballA') else 1; e = np.minimum(np.minimum(xx, cw - 1 - xx), np.minimum(yy, ch - 1 - yy)) if not tall else np.minimum(np.minimum(xx, cw - 1 - xx) * .5, yy * .22); a = a * np.clip(e / 6, 0, 1) * round_; cells.append(dict(a=a, **q))
         n = min(k + 1, len(raw) - 1); dt = raw[n]['i'] - L['i']; X = np.arange(W)[None]; Z = np.arange(H)[:, None]; bx = boxes[n]; u = (X + L['u'] * dt - bx[0]) / (2 * bx[2]) - (X - cx) / (2 * hx); w = -((Z + L['w'] * dt - bx[1]) / (2 * bx[3]) - (Z - cz) / (2 * hz)); w_ = L['a'] + 1e-5
         u, w = [nd.gaussian_filter(m * w_, 2.5) / nd.gaussian_filter(w_, 2.5) for m in (u, w)]; moves.append(np.stack([cut(fill(m, L['a'], 5) + 1, cx, cz, hx, hz, cw // 4, ch // 4) - 1 for m in (u, w)], -1).clip(-MV, MV))
     if tall: # close the ring
@@ -130,30 +136,47 @@ def moves(d, ring=False):
 # ---- everything into one file
 def pack():
     """Pages: 0 puffA, 1 ballA, 2 ballB, 3 flame (top half, 8 x 2 cells of 128 x 256) and splash (bottom half, 4 x 2 cells of 256)."""
-    page = np.zeros((4, 1024, 1024, 4), np.float32); mv = np.zeros((4, 256, 256, 2), np.float32); g = lambda n: np.load(f'{OUT}/{n}.npz'); smoke = lambda d: np.stack([d['r'], d['t'], d['l'], d['a']], -1); burn = lambda d: np.stack([.5 + (d['r'] - d['l']) * .5, d['t'], np.sqrt(np.clip(d['heat'], 0, 1.6) / 1.6), d['a']], -1)
+    page = np.zeros((4, 1024, 1024, 4), np.float32); mv = np.zeros((4, 256, 256, 2), np.float32); g = lambda n: np.load(f'{OUT}/{n}.npz'); smoke = lambda d: np.stack([d['r'], d['t'], d['l'], d['a']], -1); burn = lambda d, red=True: np.stack([.5 + (d['r'] - d['l']) * .5, d['t'], np.sqrt(np.clip(folds(warm(d['heat']), d['a']) if red else d['heat'], 0, 1.6) / 1.6), d['a']], -1)
+    have = lambda *n: all(os.path.exists(f'{OUT}/{k}.npz') for k in n); new = [have('puffA'), have('ballA'), have('ballB'), have('flame', 'splash')]; file = ROOT + '/public/assets/fx/books.bin'; old = open(file, 'rb').read() if not all(new) else b''; oh = struct.unpack('<I', old[4:8])[0] if old else 0; was = json.loads(old[8:8 + oh])['pages'] if old else None; print('new pages', new)
     for p, (n, f) in enumerate((('puffA', smoke), ('ballA', burn), ('ballB', burn))):
+        if not new[p]: continue
         d = g(n); q = f(d); m = moves(d)
         for i in range(16): y, x = divmod(i, 4); page[p, y * 256:y * 256 + 256, x * 256:x * 256 + 256] = q[i]; mv[p, y * 64:y * 64 + 64, x * 64:x * 64 + 64] = m[i]
-    d = g('flame'); q = burn(d); fm = moves(d)
-    for i in range(16): y, x = divmod(i, 8); page[3, y * 256:y * 256 + 256, x * 128:x * 128 + 128] = q[i]; mv[3, y * 64:y * 64 + 64, x * 32:x * 32 + 32] = fm[i]
-    d = g('splash'); q = smoke(d); wm = moves(dict(d))
-    for i in range(8): y, x = divmod(i, 4); page[3, 512 + y * 256:768 + y * 256, x * 256:x * 256 + 256] = q[i]; mv[3, 128 + y * 64:192 + y * 64, x * 64:x * 64 + 64] = wm[i]
+    if new[3]:
+        d = g('flame'); q = burn(d, False); fm = moves(d)
+        for i in range(16): y, x = divmod(i, 8); page[3, y * 256:y * 256 + 256, x * 128:x * 128 + 128] = q[i]; mv[3, y * 64:y * 64 + 64, x * 32:x * 32 + 32] = fm[i]
+        d = g('splash'); q = smoke(d); wm = moves(dict(d))
+        for i in range(8): y, x = divmod(i, 4); page[3, 512 + y * 256:768 + y * 256, x * 256:x * 256 + 256] = q[i]; mv[3, 128 + y * 64:192 + y * 64, x * 64:x * 64 + 64] = wm[i]
     body = b''; planes = []
     def put(im, quality):
         nonlocal body; b = io.BytesIO(); Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)).save(b, 'WEBP', quality=quality, method=6); at = len(body); body += b.getvalue() + b'\0' * (-b.tell() % 4); return [at, b.tell()]
-    for p in range(4): planes.append([put(page[p, ..., c], (82, 82, 86, 90)[c]) for c in range(4)] + [put(mv[p, ..., c] / MV * .5 + .5, 92) for c in range(2)])
-    head = json.dumps(dict(size=1024, move=256, reach=MV, pages=planes)).encode(); head += b' ' * (-len(head) % 4); os.makedirs(ROOT + '/public/assets/fx', exist_ok=True); open(ROOT + '/public/assets/fx/books.bin', 'wb').write(b'WLFX' + struct.pack('<I', len(head)) + head + body); print('books.bin', round((8 + len(head) + len(body)) / 1024), 'KB')
+    def keep(at, n): nonlocal body; to = len(body); q = old[8 + oh + at:8 + oh + at + n]; body += q + b'\0' * (-n % 4); return [to, n]
+    for p in range(4): planes.append([keep(*q) for q in was[p]] if not new[p] else [put(page[p, ..., c], (82, 82, 86, 90)[c]) for c in range(4)] + [put(mv[p, ..., c] / MV * .5 + .5, 92) for c in range(2)])
+    head = json.dumps(dict(size=1024, move=256, reach=MV, pages=planes)).encode(); head += b' ' * (-len(head) % 4); os.makedirs(ROOT + '/public/assets/fx', exist_ok=True); open(file, 'wb').write(b'WLFX' + struct.pack('<I', len(head)) + head + body); print('books.bin', round((8 + len(head) + len(body)) / 1024), 'KB')
     os.makedirs(OUT, exist_ok=True); Image.fromarray((np.clip(np.hstack(list(page[..., :3] * page[..., 3:])), 0, 1) * 255).astype(np.uint8)).resize((2048, 512)).save(OUT + '/pages.png')
 
 # ---- a quick look, with the colours of the game's shader
-def fire(h): h = np.maximum(h, 0)[..., None]; return np.concatenate([5.2 * h ** 1.15, 1.75 * h ** 1.95, .55 * h ** 3.1], -1)
-def tone(c): c = c / (1 + c * .55) * 1.5; return (np.clip(c, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)
+def warm(E):
+    """Light -> heat, the number in the book: light goes with its third power (fire() in src/fx/sprites.ts), so dull red and white both find room in eight bits."""
+    return np.cbrt(np.maximum(E, 0))
+def folds(h, a, k=1.5, s=14):
+    """Once the first flash is over: what is hotter than its surroundings (the folds, where one looks into the fire) glows more, what is cooler (the skin of soot) goes darker. This is what a camera makes of it, and what keeps a fireball from looking like clay."""
+    out = h.copy()
+    for i in range(len(h)): w = a[i] + 1e-3; m = nd.gaussian_filter(h[i] * w, s) / nd.gaussian_filter(w, s); out[i] = h[i] * np.clip(h[i] / np.maximum(m, 1e-3), .3, 1.8) ** (k * min(1, max(0, (i - 1) / 5)))
+    return out
+def fire(h): h = np.clip(h, 0, 1.2)[..., None]; q = h ** 3; r = np.minimum(h * h, 1); return np.concatenate([8 * q, 5.4 * r * q, 1.5 * r ** 4 * q], -1) # the same in src/fx/sprites.ts
+def tone(c):
+    """The film curve of src/render/post.ts, by day."""
+    A1, A2, B1, B2 = [np.array(m).reshape(3, 3) for m in ([.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956], [.856627, .137319, .111898, .095121, .761242, .076799, .048252, .101439, .811302], [1.127101, -.141330, -.141330, -.110607, 1.157824, -.110607, -.016494, -.016494, 1.251936], [1.6605, -.1246, -.0182, -.5876, 1.1329, -.1006, -.0728, -.0083, 1.1187])]
+    c = np.maximum(c, 0); m = c.max(-1, keepdims=True); lg = lambda g: np.clip((np.clip((np.log2(np.maximum(g, 1e-10)) + 12.47393) / 16.5, 0, 1) - .70) * 1.37 + .70, 0, 1); po = lambda c: np.maximum(15.5 * c ** 6 - 40.14 * c ** 5 + 31.96 * c ** 4 - 6.868 * c ** 3 + .4298 * c ** 2 + .1191 * c - .00232, 0)
+    pure = c / np.maximum(m, 1e-5) * po(lg(m)) ** 2.2; q = po(lg(c @ A1 @ A2)); l = (q * [.2126, .7152, .0722]).sum(-1, keepdims=True); q = np.maximum(np.maximum(l + 1.12 * (q - l), 0) @ B1, 0) ** 2.2; t = np.clip((m - 12) / -10.5, 0, 1); t = t * t * (3 - 2 * t) * .5
+    q = np.clip(q @ B2, 0, 1) * (1 - t) + pure * t; return (np.clip(np.where(q <= .0031308, q * 12.92, 1.055 * np.maximum(q, 1e-5) ** (1 / 2.4) - .055), 0, 1) * 255).astype(np.uint8)
 def preview(name):
-    d = np.load(f'{OUT}/{name}.npz'); rows = []
+    d = np.load(f'{OUT}/{name}.npz'); rows = []; hot = folds(warm(d['heat']), d['a']) if name[0] == 'b' else d['heat']
     for sun, amb, bg in ((np.array([1.9, 1.8, 1.6]), .5, (.30, .33, .36)), (np.array([.10, .07, .05]), .02, (.02, .02, .025))):
         im = []
         for i in range(len(d['a'])):
-            a = d['a'][i][..., None]; L = (d['r'][i] * .45 + d['t'][i] * .5 + d['f'][i] * .1)[..., None] * sun + (d['t'][i] * .6 + d['f'][i] * .4)[..., None] * amb; alb = .75 if name[0] in 'ps' else .07; im.append(tone((alb * L + fire(d['heat'][i])) * a + np.array(bg) * (1 - a)))
+            a = d['a'][i][..., None]; L = (d['r'][i] * .45 + d['t'][i] * .5 + d['f'][i] * .1)[..., None] * sun + (d['t'][i] * .6 + d['f'][i] * .4)[..., None] * amb; alb = .75 if name[0] in 'ps' else .045; im.append(tone((alb * L + fire(hot[i])) * a + np.array(bg) * (1 - a)))
         rows.append(np.vstack([np.hstack(im[:8]), np.hstack(im[8:])]) if len(im) > 8 else np.hstack(im))
     Image.fromarray(np.vstack(rows)).save(f'{OUT}/{name}.png')
 if __name__ == '__main__' and A[1] == 'sim': water(A[2]) if A[2] == 'splash' else sim(A[2])

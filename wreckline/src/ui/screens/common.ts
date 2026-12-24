@@ -34,8 +34,10 @@ export interface Shell {
   note(a: string, b?: string, tone?: 'good' | 'bad' | 'info'): void;
   refocus(): void;
 }
+/** Left, top, right, bottom. */ export type Room = [number, number, number, number];
 export interface Screen {
   readonly root: HTMLElement;
+  /** Which part of the screen is free for the car, in CSS pixels. The camera fits the whole car into it (render/camera.ts). */ free?(): Room;
   enter(): void;
   leave?(): void;
   update?(dt: number): void;

@@ -24,7 +24,7 @@ import { Coach } from './coach';
 import { GUARD, Taps } from './taps';
 import { Hud } from './hud/hud';
 import { Touch } from './hud/touch';
-import type { RunGoal, Screen, Shell, UiSound } from './screens/common';
+import type { Room, RunGoal, Screen, Shell, UiSound } from './screens/common';
 import { Menu, Pause, Title } from './screens/menu';
 import { Events } from './screens/events';
 import { Garage } from './screens/garage';
@@ -40,8 +40,8 @@ const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'me
 /** What a power-up looks like to the one it is aimed at. */
 const THREAT: Record<string, string> = { slammer: 'SHOCKWAVE', lovetrap: 'MAGNET', snowplow: 'SNOWPLOW', bigdeal: 'GIANT CAR', ballpain: 'WRECKING BALL', hotpotato: 'BOMB', moonboots: 'NO GRAVITY', pinball: 'PINBALL', spincycle: 'TORNADO', rushhour: 'RUSH HOUR' };
 /** Where the car stands on each screen: metres to the right for the starter coupe, and how high its middle is above the middle of the picture, as a part of the distance. */
-const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.003], menu: [0.95, 0.079], garage: [-0.5, 0.105] };
-/** Camera distance on those screens for the starter coupe. */ const BACK: Partial<Record<ScreenId, number>> = { title: 7.4, menu: 6.4, garage: 6.3 };
+const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.003], menu: [0.95, 0.079] }; // garage and results say which part of the screen is free instead (Screen.free), and the camera does the rest
+/** Camera distance on those screens for the starter coupe. */ const BACK: Partial<Record<ScreenId, number>> = { title: 7.4, menu: 6.4 };
 
 class Ui implements IUi, Shell {
   readonly id = 'ui';
@@ -111,21 +111,21 @@ class Ui implements IUi, Shell {
       // see taps.ts: out of the driving view the first tap counts at once; at the end of a run thumbs are still hammering BOOST where RETRY appears
       if (was !== s) { const t = performance.now(); this.taps.opened(t, was !== 'none' && !(was === 'hud' && s !== 'results')); if (s === 'results') this.nav.blockUntil = t + GUARD; }
     }
-    if (playing) { this.nav.cur?.classList.remove('foc'); }
+    this.clearing(); if (playing) { this.nav.cur?.classList.remove('foc'); }
     if (was !== s && s !== 'none' && was !== 'none' && s !== 'pause' && !(was === 'pause' && s === 'hud')) this.curtain(playing);
   }
   callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void { this.hud.callout(text, sub, tone); }
   tag(text: string, pos?: V3): void { if (this.cur === 'hud') this.hud.tag(text, pos); }
   /** Other systems (wrong way, power-up warnings) outrank the lessons; a lesson that was cut off comes back later. */
-  hint(text: string | null, key?: string): void { if (text && this.hud.suggesting && /PRESS LIGHTS TO/.test(text)) return; if (text && this.isTouch && /PRESS LIGHTS TO CRASH/.test(text) && this.hud.muted((this.g.modes as { offer?: { id: string } | null }).offer?.id)) return; if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
+  hint(text: string | null, key?: string): void { if (text && this.isTouch && /PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.test(text)) return; /* on a phone the plate itself says what it starts */ if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
   /** "TURN SHARPLY!" alone says neither what is coming nor from whom: "NANA: TORNADO. TURN SHARPLY". */
   private threat(text: string): string | null {
     const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
     const who = g.rivals.list.find((r) => r.id === t.from)?.name; return `${who ? nick(who) + ': ' : ''}${sentence(THREAT[t.id] ?? P.defs[t.id].name)}. ${sentence(text.replace(/[!.]+$/, ''))}`;
   }
-  /** "X: PRESS LIGHTS TO CRASH HERE": say the word that stands on the button, or show the key that does it. */
+  /** "X: PRESS LIGHTS TO CRASH HERE": show the key that does it. */
   private plain(text: string, key?: string): [string, string | undefined] {
-    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device, w = m[2] === 'CHALLENGE' ? 'DUEL' : m[2]; return d === 'touch' ? [`${title(m[1])}: tap ${title(w)}`, undefined] : [`${title(w)}: ${title(m[1])}`, d === 'gamepad' ? 'L3' : 'ENTER'];
+    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device, w = m[2] === 'CHALLENGE' ? 'DUEL' : m[2]; return [`${title(w)}: ${title(m[1])}`, d === 'gamepad' ? 'L3' : 'ENTER'];
   }
   private curtain(big: boolean): void {
     anim(this.wipe, [{ opacity: big ? 1 : 0.55 }, { opacity: 0 }], big ? 320 : 180, 'ease-out');   // into the drive from black, between menus only a dip
@@ -187,18 +187,21 @@ class Ui implements IUi, Shell {
   /** Receipt buttons that arrow keys may use while the game goes on. */ private over: HTMLElement | null = null; private coachPhase: string | undefined; private pad15 = false;
   /** Right on the pad's cross switches the race map. */
   private padMap(): void { if (this.g.input.device !== 'gamepad') return; const p = navigator.getGamepads?.().find((q) => q && q.connected && q.mapping === 'standard'), b = !!p?.buttons[15]?.pressed; if (b && !this.pad15) { if (this.g.modes.view.race) this.hud.toggleMap(); else this.hud.confirm(); } this.pad15 = b; }
-  /** Menus frame the car: x metres right, y metres down on the screen, by moving the point the camera looks at. */
-  private frame(): void {
-    const S = STAGE[this.cur], c = this.g.camera; if (!S) return; const p = this.g.vehicles.player.pos, m = this.g.gfx.camera.matrixWorld.elements, { back: B, mid } = stand(this.g), k = Math.min(1, this.g.gfx.camera.aspect / 2.1) * B, D = (c.look.dist = BACK[this.cur]! * B);   // a bus needs more room than a hatchback
+  /** Menus frame the car: x metres right, y metres down on the screen, by moving the point the camera looks at. Garage and results tell the camera where there is room for it. */
+  private frame(dt: number): void {
+    const S = STAGE[this.cur], c = this.g.camera; if ((this.roomT -= dt) <= 0) this.clearing(); if (!S) return; const p = this.g.vehicles.player.pos, m = this.g.gfx.camera.matrixWorld.elements, { back: B, mid } = stand(this.g), k = Math.min(1, this.g.gfx.camera.aspect / 2.1) * B, D = (c.look.dist = BACK[this.cur]! * B);   // a bus needs more room than a hatchback
     this.spot.x = p.x - m[0] * S[0] * k; this.spot.y = p.y + mid - 0.62 - S[1] * D; this.spot.z = p.z - m[2] * S[0] * k; c.focus = this.spot;
   }
+  private roomT = 0;
+  /** Looks where the page leaves room for the car: when a screen opens, and four times a second, because lines come and go and phones are turned. */
+  private clearing(): void { this.roomT = 0.25; const f = this.scr[this.cur]?.free?.(), W = window.innerWidth || 844, H = window.innerHeight || 390; (this.g.camera as Game['camera'] & { room: Room | null }).room = f && f[2] - f[0] > W * 0.15 && f[3] - f[1] > H * 0.15 ? [f[0] / W, f[1] / H, f[2] / W, f[3] / H] : null; }
   update(_dt: number, realDt: number): void { { const fly = this.cur === 'hud' && this.g.modes?.view?.phase === 'intro'; if (fly !== this.flying) { this.flying = fly; this.touch.root.classList.toggle('fly', fly); } }
     const t0 = performance.now(); this.relayout();
     if (this.cur === 'hud') {
       this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(); this.hud.update(realDt); if (this.g.playing) this.watch.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
       const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + GUARD; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();
     }
-    else { this.frame(); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
+    else { this.frame(realDt); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
     this.cost += (performance.now() - t0 - this.cost) * 0.05; this.hud.cost = this.cost * 1000;
   }
   reset(): void { this.hud.reset(); this.coach.reset(); this.goalsDone = this.told ? [] : this.goalsDone.filter((q) => q.last); if (this.told) this.won = []; this.told = false; }

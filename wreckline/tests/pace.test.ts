@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { Pace } from '../src/render/pace';
+import { Pace, TRIAL_SECS } from '../src/render/pace';
 
 /** Plays a phone: time of one frame from how many pixels it has to fill. cost = ms at full quality and scale. */
 const COST = { low: .45, medium: .7, high: 1 } as const;
@@ -18,4 +18,10 @@ describe('picture sharpness', () => {
   test('pictures that lock to the screen: it finds a step that keeps up and stays there', () => { for (const cost of [20, 24, 28, 30, 36, 45, 50]) { const f = locked(cost); f.run(60); f.run(300); expect(f.changes, `${cost} ms`).toBeLessThan(12); expect(f.late, `${cost} ms`).toBeLessThan(.12); } });
   test('a phone that hangs is helped as well', () => { const p = new Pace(); let c = 0; for (let i = 0; i < 400; i++) if (p.step(130)) c++; expect(c).toBeGreaterThan(3); expect(p.quality).toBe('low'); });
   test('a hitch or a pause changes nothing', () => { const p = new Pace(); for (let i = 0; i < 600; i++) expect(p.step(i % 60 ? 16.67 : 900)).toBe(false); });
+  /** What a picture costs by the count of the last speed round: a fixed part and one that grows with the dots. */
+  const PART = { low: [.10, .19], medium: [.15, .51], high: [.15, .85] } as const;
+  test('the trial makes the picture softer and nothing else: same quality step, about a second, then back', () => { const p = new Pace(); p.scale = .8; const seen: string[] = []; for (let t = 0; t < 10; t += 1 / 30) { if (p.step(33.33)) seen.push(`${p.quality} ${p.scale.toFixed(2)} ${p.trying}`); expect(p.quality).toBe('high'); } expect(seen).toEqual(['high 0.40 true', 'high 0.80 false']); expect(TRIAL_SECS).toBeLessThan(1.5); });
+  test('wherever a slow phone starts, its trial is clear: 30 is never taken for a limit of the phone', () => {
+    for (const [q, s] of [['high', 1], ['high', .8], ['medium', .95], ['medium', .75], ['low', .9], ['low', .7]] as const) for (let cost = 16; cost < 180; cost += 3) { const p = new Pace(); p.quality = q; p.scale = s; for (let t = 0; t < 90;) { const [a, b] = PART[p.quality], ms = 16.67 * Math.ceil(cost * (a + b * p.scale ** 2) / 16.67 - .001); p.step(ms); t += ms / 1000; if (p.target > 17) { expect(p.quality, `${cost} ms from ${q} ${s}`).toBe('low'); expect(cost * (PART.low[0] + PART.low[1] * .36), 'not even the smallest picture would keep up').toBeGreaterThan(16.67); break; } } }
+  });
 });

@@ -149,7 +149,7 @@ export class World implements IWorld {
     if (this.rest.length) { const t = performance.now(); while (this.rest.length && performance.now() - t < STREAM) if (this.rest[0].next().done) this.rest.shift(); }
     for (const t of this.tiles.values()) { const d = Math.hypot(Math.max(t.minX - cam.x, 0, cam.x - t.minX - FAR_TILE), Math.max(t.minZ - cam.z, 0, cam.z - t.minZ - FAR_TILE)), u = this.veil ? (FAR + FADE - d) / FADE : d < FAR + (t.near ? 30 : 0) ? 1 : 0, a = clamp1(u / 0.6), z = clamp1((u - 0.45) / 0.55); t.near = u > 0; t.grow = u > 0 && a < 1 ? Math.exp(REACH[1] + (REACH[0] - REACH[1]) * a) : 0; t.go = z > 0 && z < 1 ? Math.exp(REACH[0] + (REACH[1] - REACH[0]) * z) : 0;
       if (t.sil) { t.sil.visible = z < 1 && d < CULL; if (this.veil) t.sil.material = t.go ? this.veil : this.g.gfx!.material('world'); } }
-    const near = this.g.gfx!.quality === 'low' ? 1.6 : this.g.gfx!.quality === 'medium' ? 1.25 : 1 + .25 * (this.g.gfx!.load ?? 0); // slower phones: fine detail ends sooner
+    const near = this.g.gfx!.detail ?? 1; // slower phones: fine detail ends sooner
     for (const c of this.chunks) {
       c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; if (this.veil && c.wall) c.mesh.material = c.tile?.grow ? this.veil : this.g.gfx!.material('world'); const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z)), e = Math.hypot(d, Math.max(0, cam.y - b.max.y)) * near; // a road seen from a crane is as far away as one down the street
       let l = 0; while (l < LODS.length && e > LODS[l]) l++; if (l < c.lod && e > LODS[l] - 10) l++; c.lod = l;

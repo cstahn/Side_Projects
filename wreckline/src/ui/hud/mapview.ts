@@ -133,13 +133,18 @@ let seaT: unknown = null, seaCells: Uint8Array | null = null, seaOf: unknown = n
 function sea(x: CanvasRenderingContext2D, w: IWorld): void {
   const T = (w as unknown as { terrain?: Terrain & { seaCells?: Uint8Array | null } }).terrain; if (!T) return; if (seaT !== T) { seaT = T; try { seaCells = T.seaCells ?? openSea(T); } catch { seaCells = null; } } const c = seaCells; if (!c) return; const n = Math.round(Math.sqrt(c.length)), M = 40, half = n * 10 + M * 20;   // M cells of open sea or land all round, so that the map has no edge
   if (seaOf !== c) {
-    seaOf = c; const p = 6, C = (seaPic = document.createElement('canvas')); C.width = C.height = (n + M * 2) * p; const q = C.getContext('2d')!, at = (i: number, j: number) => c[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] > 0; q.fillStyle = '#17242f'; const E = new Path2D(), F = new Path2D();
-    for (let j = -M; j < n + M; j++) for (let i = -M; i < n + M; i++) {   // marching squares between the middles of the cells
-      const v = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; if (!v[0] && !v[1] && !v[2] && !v[3]) continue; const X = (i + M + 0.5) * p, Y = (j + M + 0.5) * p, K: [number, number][] = [[X, Y], [X + p, Y], [X + p, Y + p], [X, Y + p]], out: [number, number][] = [], cut: [number, number][] = [];
-      for (let k = 0; k < 4; k++) { const a = K[k], b = K[(k + 1) % 4]; if (v[k]) out.push(a); if (v[k] !== v[(k + 1) % 4]) { const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; out.push(m); cut.push(m); } }
-      out.forEach((o, k) => (k ? F.lineTo(o[0], o[1]) : F.moveTo(o[0], o[1]))); F.closePath(); for (let k = 0; k + 1 < cut.length; k += 2) { E.moveTo(cut[k][0], cut[k][1]); E.lineTo(cut[k + 1][0], cut[k + 1][1]); }
+    seaOf = c; const p = 6, C = (seaPic = document.createElement('canvas')); C.width = C.height = (n + M * 2) * p; const q = C.getContext('2d')!, at = (i: number, j: number) => c[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] > 0; q.fillStyle = '#17242f'; const shores: Path2D[] = [];
+    // open water in long strips, only the shore cell by cell, and a path of its own for every row: one path for all of it took the browser 4.5 seconds in the first picture of the first drive
+    for (let j = -M; j < n + M; j++) {
+      const F = new Path2D(), E = new Path2D(), Y = (j + M + 0.5) * p; let from: number | null = null, coast = false; const strip = (i: number) => { if (from !== null) q.fillRect((from + M + 0.5) * p, Y, (i - from) * p, p); from = null; };
+      for (let i = -M; i < n + M; i++) {   // marching squares between the middles of the cells
+        const v = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; if (v[0] && v[1] && v[2] && v[3]) { from ??= i; continue; } strip(i); if (!v[0] && !v[1] && !v[2] && !v[3]) continue; coast = true; const X = (i + M + 0.5) * p, K: [number, number][] = [[X, Y], [X + p, Y], [X + p, Y + p], [X, Y + p]], out: [number, number][] = [], cut: [number, number][] = [];
+        for (let k = 0; k < 4; k++) { const a = K[k], b = K[(k + 1) % 4]; if (v[k]) out.push(a); if (v[k] !== v[(k + 1) % 4]) { const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; out.push(m); cut.push(m); } }
+        out.forEach((o, k) => (k ? F.lineTo(o[0], o[1]) : F.moveTo(o[0], o[1]))); F.closePath(); for (let k = 0; k + 1 < cut.length; k += 2) { E.moveTo(cut[k][0], cut[k][1]); E.lineTo(cut[k + 1][0], cut[k + 1][1]); }
+      }
+      strip(n + M); if (coast) { q.fill(F); shores.push(E); }
     }
-    q.fill(F); q.strokeStyle = '#17242f'; q.lineWidth = 1; q.stroke(F); q.lineCap = 'round'; q.strokeStyle = '#33505f'; q.lineWidth = 1.6; q.stroke(E);
+    q.lineCap = 'round'; q.strokeStyle = '#33505f'; q.lineWidth = 1.6; for (const E of shores) q.stroke(E);
   }
   x.drawImage(seaPic!, -half, -half, half * 2, half * 2);
 }
@@ -150,6 +155,8 @@ export class MiniMap {
   constructor(private seen: Seen) {}
   resize(px: number): void { this.size = px; this.pv = -1; }
 
+  /** Behind the loading bar: the picture of the city is ready before the first drive. */
+  prime(w: IWorld): void { if (this.lanes !== w.lanes && w.lanes.length) { this.prepare(w); this.lanes = w.lanes; } }
   private prepare(w: IWorld): void {
     const b = w.bounds, W = Math.max(1, b.maxX - b.minX), H = Math.max(1, b.maxZ - b.minZ), pad = 60, k = Math.min(0.62, 1500 / Math.max(W + pad * 2, H + pad * 2));
     const c = (this.bake ??= document.createElement('canvas')); c.width = Math.ceil((W + pad * 2) * k); c.height = Math.ceil((H + pad * 2) * k); this.ox = b.minX - pad; this.oz = b.minZ - pad; this.bakeK = k;

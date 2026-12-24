@@ -184,7 +184,7 @@ export function market(b: WorldBuilder, kit: Kit): void {
   for (const [t, x, z, h] of [['vending_machine', -659, 41.2, Math.PI], ['kiosk', -570, 55, -1.6], ['neon_sign_post', -684, 41, 1.2], ['neon_sign_post', -564, 59, -1.4], ['bin', -646, 42, 0], ['bin', -606, 58, 0], ['crate', -632, 41.4, 0.3], ['crate', -633.5, 41.6, 0.7]] as const) T(t, x, z, h);
   // behind the stalls: delivery lanes with crates
   for (let i = 0; i < 7; i++) { T('crate', -676 + i * 17, 26 + (i % 3) * 2, i); T('pallet', -668 + i * 17, 74 + (i % 3) * 2, i * 0.4); T(i % 2 ? 'barrel' : 'tyre_stack', -672 + i * 17, 76, 0); }
-  mast(b, -622, 22, { k: 0.8, color: 0xffd0a0 }); mast(b, -590, 78, { k: 0.8, color: 0xffd0a0 }); kit.steam.push({ x: -664, y: Y + 2, z: 40 }, { x: -611, y: Y + 2, z: 60 });
+  mast(b, -622, 22, { k: 0.8, color: 0xffac58 }); mast(b, -590, 78, { k: 0.8, color: 0xffac58 }); kit.steam.push({ x: -664, y: Y + 2, z: 40 }, { x: -611, y: Y + 2, z: 60 });
 }
 const COUNTER = [mat(0x5a5f60, { layer: 11, m: 2, col2: 0x5a4636, gloss: 0.25 }), mat(0x6f6252, { layer: 32, m: 2, col2: 0x4b4136, gloss: 0.12 }), mat(0x4a5a5c, { layer: 32, m: 2, col2: 0x39403f, gloss: 0.2 })];
 const CANVAS = [0x8f4438, 0x46685f, 0x3b5068, 0xa9a294, 0xa57a3c] as const, PLY = mat(0x8c745a, { layer: 16, m: 3, col2: 0x7f6950, gloss: 0.12 }), INSIDE: Mat = { ...glow(0x9c7a55, 0.2), layer: 16, us: 3, vs: 3, col2: 0x8a6c4b }, SHELF = glow(0xffcf9a, 0.16), WOOD2 = withMat(Look.wood, { col: 0x6d5846, col2: 0x64503f });

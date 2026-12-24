@@ -6,7 +6,7 @@ import type { V3 } from '../../core/types';
 import type { Rng } from '../../core/rng';
 import { CHUNK, glow, inPoly, mat, rectAt, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type Junction, type LaneGraph, type RoadSegment } from '../lanes';
-import { curbside, decal, lengthOf, paveRoads } from '../roads';
+import { curbside, decal, lengthOf, paveRoads, until } from '../roads';
 import { put } from './furniture';
 import { Look, Marks, Neon } from './looks';
 import { skid, stain, TONE, toward } from './rustwater-kit';
@@ -15,7 +15,7 @@ import { BAY, bays, BRIDGE, CANAL, canalPoly, DOCK, DOCK_X, dockPoly, dockY, EDG
 // ------------------------------------------------------------------ looks of this district
 export const RW = {
   // floors: worn concrete plates, patched asphalt, block paving, ballast
-  apron: mat(0x827e76, { layer: 3, m: 12, col2: 0x5d584f, gloss: 0.2, variant: 'road' }),
+  apron: mat(0x827e76, { layer: 1, m: 8, col2: 0x625d54, gloss: 0.2, variant: 'road' }), // the stones show; its joints are drawn (seams)
   yard: mat(0x63625f, { layer: 1, m: 9, col2: 0x3a3936, gloss: 0.25, variant: 'road' }),
   bay: mat(0x85807a, { layer: 2, m: 3, col2: 0x4b4742, gloss: 0.22, variant: 'road' }),
   oily: mat(0x4d4c4a, { layer: 1, m: 7, col2: 0x262524, gloss: 0.35, variant: 'road' }),
@@ -33,7 +33,7 @@ export const RW = {
   flood: glow(0xeef3ff, 0.72), dim: glow(0xffc890, 0.12),
   green: glow(Neon.green, 0.55),
 } as const;
-export const FLOODLIGHT = 0xdceaff;
+export const FLOODLIGHT = 0xb0d2ff;
 
 // ------------------------------------------------------------------ polygon tool
 interface Edge { x0: number; z0: number; x1: number; z1: number; p: number }
@@ -68,6 +68,20 @@ export function carpet(b: WorldBuilder, m: Mat, y: number, add: readonly (readon
     for (const t of T) { const n = s.n; for (const [x, z] of t) b.vert(s, x, y, z, 0, 1, 0, x / m.us, z / m.vs, worn(m, x, z), 1); b.tri(s, n, n + 1, n + 2); b.tri(s, n, n + 2, n + 3); }
   }
 }
+const SEAM = mat(0x35332f, { layer: 33, m: 2, gloss: 0.3, variant: 'road' });
+/** Joints of a floor cast in plates of 6 x 6 m, along both directions of the map, wherever the carved floor lies. Gone from 120 m on. */
+function seams(b: WorldBuilder, y: number, add: readonly (readonly P2[])[], cut: readonly (readonly P2[])[]): void {
+  let a = Infinity, c = -Infinity, d = Infinity, e = -Infinity; for (const p of add) for (const [x, z] of p) { a = Math.min(a, x); c = Math.max(c, x); d = Math.min(d, z); e = Math.max(e, z); } const G = 6, W = 0.024, GAP = 0.5; /* a hand's breadth away from kerbs and walls */
+  for (let i = Math.floor(a / CELL); i * CELL < c; i++) for (let j = Math.floor(d / CELL); j * CELL < e; j++) {
+    const B = { minX: i * CELL, maxX: (i + 1) * CELL, minZ: j * CELL, maxZ: (j + 1) * CELL }, T = carve(add, cut, B); if (!T.length) continue; b.chunkAt((i + 0.5) * CELL, (j + 0.5) * CELL);
+    /** Joins pieces that touch and draws what is longer than a metre. */
+    const lay = (S: [number, number][], q: (t: number, o: number) => V3): void => { S.sort((p, r) => p[0] - r[0]); const J: [number, number][] = []; for (const p of S) { const l = J[J.length - 1]; if (l && p[0] < l[1] + 0.05) l[1] = Math.max(l[1], p[1]); else J.push([...p]); } for (const [p, r] of J) if (r - p > 1 + GAP) { const f = p < 0.01 ? p : p + GAP, g = r > CELL - 0.01 ? r : r - GAP; b.strip([q(f, W), q(g, W)], [q(f, -W), q(g, -W)], SEAM); } };
+    until(b, 'road', 2, () => {
+      for (let z = Math.ceil(B.minZ / G) * G; z < B.maxZ; z += G) { const S: [number, number][] = []; for (const t of T) { const z1 = t[0][1], z0 = t[2][1]; if (z < z0 || z > z1) continue; const k = (z - z0) / (z1 - z0 || 1); S.push([t[3][0] + (t[0][0] - t[3][0]) * k - B.minX, t[2][0] + (t[1][0] - t[2][0]) * k - B.minX]); } lay(S, (t, o) => ({ x: B.minX + t, y: y + 0.01, z: z - o })); }
+      for (let x = Math.ceil(B.minX / G) * G; x < B.maxX; x += G) { const S: [number, number][] = []; for (const t of T) { const z1 = t[0][1], z0 = t[2][1]; let k0 = 0, k1 = 1; for (const [p, r, s] of [[t[3][0], t[0][0], 1], [t[2][0], t[1][0], -1]] as const) { const u = (p - x) * s, v = (r - x) * s; if (u > 0 && v > 0) { k0 = 1; k1 = 0; } else if (u > 0) k0 = Math.max(k0, u / (u - v)); else if (v > 0) k1 = Math.min(k1, u / (u - v)); } if (k1 > k0) S.push([z0 + (z1 - z0) * k0 - B.minZ, z0 + (z1 - z0) * k1 - B.minZ]); } lay(S, (t, o) => ({ x: x + o, y: y + 0.01, z: B.minZ + t })); }
+    });
+  }
+}
 const box = (x0: number, z0: number, x1: number, z1: number): P2[] => [[x0, z1], [x1, z1], [x1, z0], [x0, z0]];
 
 export interface Own { segments: RoadSegment[]; junctions: Junction[] }
@@ -88,6 +102,7 @@ export function buildGround(b: WorldBuilder, g: LaneGraph, r: Rng): Own {
     [RW.oily, box(-690, 452, -562, 640)], [RW.yard, box(-688, 312, -560, 430)], [RW.apron, box(-858, 452, -712, 638)],
   ];
   zones.forEach(([m, p], i) => carpet(b, m, Y, [p], [...roads, ...wet, ...zones.slice(0, i).map((q) => q[1])])); carpet(b, RW.apron, Y, [FLOOR], [...roads, ...wet, ...zones.map((q) => q[1])]);
+  seams(b, Y, [FLOOR], [...roads, ...wet, ...zones.slice(0, 6).map((q) => q[1])]);
   // one thick slab per trapezoid
   for (const t of carve([FLOOR], [canalPoly, dockPoly, ...bays], { minX: -1000, maxX: -300, minZ: -400, maxZ: 900 })) b.solidPoly(t, -4, Y, 'concrete');
   edges(b, v); quays(b); lamps(b, v);
@@ -95,10 +110,10 @@ export function buildGround(b: WorldBuilder, g: LaneGraph, r: Rng): Own {
 }
 /** Do the points between i and j lie on the straight line from one to the other, to within 2 cm? */
 const straight = (p: readonly V3[], i: number, j: number): boolean => { const A = p[i], B = p[j], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, L = dx * dx + dy * dy + dz * dz || 1; for (let k = i + 1; k < j; k++) { const t = ((p[k].x - A.x) * dx + (p[k].y - A.y) * dy + (p[k].z - A.z) * dz) / L; if (Math.hypot(A.x + dx * t - p[k].x, A.y + dy * t - p[k].y, A.z + dz * t - p[k].z) > 0.02) return false; } return true; };
-/** Pale concrete strips along the asphalt, so the road reads even where the yard next to it is just as flat. */
+/** Pale concrete strips along the asphalt, so the road reads even where the yard next to it is just as flat. They begin 10 cm inside the road: its edge and the edge of the yard follow the same bend with different corners, and between them one saw the water. */
 function edges(b: WorldBuilder, v: Own): void {
   const m = withMat(Look.kerb, { variant: 'road', col: 0xa9a59b }), u = (p: V3): V3 => ({ x: p.x, y: p.y + 0.022, z: p.z });
-  for (const s of v.segments) for (const k of [-1, 1]) { const a = offsetLine(s.pts, k * s.halfWidth - (k < 0 ? 0.42 : 0)), c = offsetLine(s.pts, k * s.halfWidth + (k > 0 ? 0.42 : 0)); for (let i = 0, j = 1; i + 1 < a.length; i = j, j = i + 1) { while (j + 1 < a.length && Math.hypot(a[j + 1].x - a[i].x, a[j + 1].z - a[i].z) < 70 && straight(a, i, j + 1) && straight(c, i, j + 1)) j++; b.chunkAt((a[i].x + a[j].x) / 2, (a[i].z + a[j].z) / 2); b.strip([u(a[i]), u(a[j])], [u(c[i]), u(c[j])], m); } }
+  for (const s of v.segments) for (const k of [-1, 1]) { const a = offsetLine(s.pts, k * s.halfWidth - (k < 0 ? 0.42 : 0.1)), c = offsetLine(s.pts, k * s.halfWidth + (k > 0 ? 0.42 : 0.1)); for (let i = 0, j = 1; i + 1 < a.length; i = j, j = i + 1) { while (j + 1 < a.length && Math.hypot(a[j + 1].x - a[i].x, a[j + 1].z - a[i].z) < 70 && straight(a, i, j + 1) && straight(c, i, j + 1)) j++; b.chunkAt((a[i].x + a[j].x) / 2, (a[i].z + a[j].z) / 2); b.strip([u(a[i]), u(a[j])], [u(c[i]), u(c[j])], m); } }
   // hatched run-up to the bridge, and SLOW where nobody ever slows down
   for (const z of [111, 289]) for (const x of [-877.4, -872, -866.6]) decal(b, x, z, Y, 5.2, 3.6, 0, Look.marks, Marks.hatch);
   for (const [x, z, h] of [[-866, 62, Math.PI], [-878, 340, 0]] as const) decal(b, x, z, Y, 3.4, 2.8, h, Look.marks, Marks.slow);
@@ -113,7 +128,7 @@ function traces(b: WorldBuilder, v: Own, floorAt: (x: number, z: number) => Mat 
   v.segments.forEach((s, si) => { let L = 0; for (let i = 0; i + 1 < s.pts.length; i++) L += Math.hypot(s.pts[i + 1].x - s.pts[i].x, s.pts[i + 1].z - s.pts[i].z);
     for (const side of [1, -1]) for (let q = 5, k = 0; q < L - 4; q += 25, k++) {
       let i = 0, r = q; for (; i < s.pts.length - 2; i++) { const l = Math.hypot(s.pts[i + 1].x - s.pts[i].x, s.pts[i + 1].z - s.pts[i].z); if (r <= l) break; r -= l; } const A = s.pts[i], B = s.pts[i + 1], l = Math.hypot(B.x - A.x, B.z - A.z) || 1, dx = (B.x - A.x) / l, dz = (B.z - A.z) / l, u = hash(si * 3.1 + side, k), w = hash(k * 1.7, si + side * 5), off = side * (s.halfWidth + 3 + w * 11), x = A.x + dx * r - dz * off, z = A.z + dz * r + dx * off, h = Math.atan2(-dx, -dz) + u * 6.28;
-      if (u < 0.42) { const R = 1 + w * 2.2, m = clean(x, z, R * 1.5); if (m) stain(b, x, z, R, R * 0.6, h, m, 0x1d1b19, 0.78, { y: Y + 0.009, seed: k * 2.3, gloss: 0.6 }); } // oil under a parked lorry
+      if (u < 0.42) { const R = 1 + w * 2.2, m = clean(x, z, R * 1.5); if (m) stain(b, x, z, R, R * 0.6, h, m, 0x1d1b19, 0.78, { y: Y + 0.008, seed: k * 2.3, gloss: 0.6 }); } // oil under a parked lorry
       else if (u < 0.55) { const R = 2 + w * 2.4, m = clean(x, z, R * 1.3); if (m) stain(b, x, z, R, R * 0.6, h, m, 0x7a4e33, 0.45, { y: Y + 0.008, seed: k }); } // rust ran out of something
       else if (u < 0.7) { const m = clean(x, z, 7); if (m) { const a = Math.atan2(dz, dx) + (w - 0.5) * 1.1, bend = (u - 0.62) * 0.7, p = Array.from({ length: 3 }, (_, n): P2 => { const t = (n / 2 - 0.5) * 12, e = a + bend * t * 0.35; return [x + Math.cos(e) * t, z + Math.sin(e) * t]; }); skid(b, p, m, Y + 0.011); } } // somebody turned here in a hurry
       else { const W = 2.2 + w * 4, D = 1.4 + ((w * 7) % 1) * 2.4, m = clean(x, z, Math.hypot(W, D) / 2 + 0.3); if (m) { b.chunkAt(x, z); b.det(() => b.flat(rectAt(x, z, W, D, Math.atan2(-dx, -dz) + (u > 0.9 ? Math.PI / 2 : 0)), Y + 0.0125, PATCH, { tris: [[0, 1, 2], [0, 2, 3]] })); } } // a hole that was filled

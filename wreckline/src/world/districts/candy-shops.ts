@@ -10,6 +10,7 @@ import { bulbs, lantern, Neo, say } from './candy-build';
 import { canvas, darken, lighten } from './kit';
 import { textW, word } from './glasshouse-shops';
 import { Look, Pics, Screen, Shops } from './looks';
+import { boxW, boxWord, canBend, GAS, gasOf, placeRng, shine, tubes, tubeW } from './neon';
 
 const V = (x: number, y: number, z: number): V3 => ({ x, y, z });
 /** The plain part of a painted board in the shop pictures. */
@@ -144,17 +145,22 @@ export function shopFront(b: WorldBuilder, t: Trade, r: Rng, o: FrontOpts): void
   // step: covers the slope of the street
   const [fl, fq] = o.foot; if (Math.max(fl, fq) > 0.03) { const y = -Math.max(fl, fq) - 0.05; b.until(120, () => { b.wall(l + 0.12, -0.32, q - 0.12, -0.32, y, 0, o.stone, 0, 0.55); b.quad(V(q - 0.12, 0, 0), V(l + 0.12, 0, 0), V(l + 0.12, 0, -0.32), V(q - 0.12, 0, -0.32), o.stone, 0, 0, w / 4, 0.08); b.wall(l + 0.12, 0, l + 0.12, -0.32, y, 0, o.stone, 0, 0.55); b.wall(q - 0.12, -0.32, q - 0.12, 0, y, 0, o.stone, 0, 0.55); }); }
   // the name: on a painted board, with letters out of the painted boards downtown (two triangles each), or straight on the plaster
+  const spot = b.world(mid, 0, 0), night = placeRng(spot.x, spot.z, 5), gas = gasOf(undefined, night), glows = night.next(), lit = !dark && glows < 0.72; // seven in ten have a sign that shines: tubes, or letters with a lamp inside
   const painted = r.chance(0.16), y0 = Y + 0.02, y1 = Math.min(o.top - 0.12, y0 + 0.62), room = w - 0.6, ink = r.chance(0.5) ? hue : 0x2c3336;
   if (painted) { const h = Math.min(0.42, (y1 - y0) * 0.7); b.until(60, () => say(b, t.name, mid, y0 + (y1 - y0 - h) / 2, -0.015, 0, h, mat(darken(hue, 0.25), { gloss: 0.1 }), { narrow: true, max: room })); }
   else {
     const board = ink, h = Math.min((y1 - y0) * 0.66, room / textW(t.name)), W = textW(t.name) * h, dh = h * 0.42, dw = t.does ? textW(t.does) * dh : 0, one = t.does && W + dw + 0.6 < room, x = one ? mid + (dw + 0.45) / 2 : mid, m = mat(darken(board, 0.2), { gloss: 0.3 }), z = -0.12, a0 = l - 0.1, e0 = q + 0.1;
-    b.sign(a0, z, e0, z, y0, y1, P(0, 0x8a8a88, board), PLAIN); b.until(60, () => { b.quad(V(e0, y0, z), V(a0, y0, z), V(a0, y0, 0), V(e0, y0, 0), m, 0, 0, 1, 1, 0.5, 0.3); b.quad(V(e0, y1, 0), V(a0, y1, 0), V(a0, y1, z), V(e0, y1, z), m); b.wall(a0, 0, a0, z, y0, y1, m); b.wall(e0, z, e0, 0, y0, y1, m); word(b, t.name, x, y0 + (y1 - y0 - h) / 2, z - 0.012, h, board); if (one) word(b, t.does, x - W / 2 - 0.45 - dw / 2, y0 + (y1 - y0 - h) / 2, z - 0.012, dh, board); });
+    b.sign(a0, z, e0, z, y0, y1, P(0, 0x8a8a88, board), PLAIN); b.until(60, () => { b.quad(V(e0, y0, z), V(a0, y0, z), V(a0, y0, 0), V(e0, y0, 0), m, 0, 0, 1, 1, 0.5, 0.3); b.quad(V(e0, y1, 0), V(a0, y1, 0), V(a0, y1, z), V(e0, y1, z), m); b.wall(a0, 0, a0, z, y0, y1, m); b.wall(e0, z, e0, 0, y0, y1, m); if (!lit) word(b, t.name, x, y0 + (y1 - y0 - h) / 2, z - 0.012, h, board); if (one) word(b, t.does, x - W / 2 - 0.45 - dw / 2, y0 + (y1 - y0 - h) / 2, z - 0.012, dh, board); });
+    if (lit) {
+      const tube = glows < 0.3 && canBend(t.name), each = tube ? tubeW(t.name) : boxW(t.name), k = Math.min(h * (tube ? 0.95 : 1.08), (room - (one ? dw + 0.6 : 0)) / each), W1 = each * k, c = GAS[gas].tube; shine(b, a0, e0, y0, y1, z - 0.004, c, darken(board, 0.35), 0.85, Math.max(0.1, a0 - x - W1 / 2 + 0.12), Math.max(0.1, x - W1 / 2 - e0 + 0.12));
+      b.until(120, () => { if (tube) tubes(b, t.name, x, (y0 + y1 - k) / 2, z - 0.01, k, c); else boxWord(b, t.name, x, (y0 + y1 - k) / 2, z - 0.03, k, mat(c, { kind: 7, glow: 0.5, gloss: 0.5 })); });
+    }
   }
   // shade, bulbs, light on the pavement
   const kind = dark ? 0 : r.next(), out = o.terrace ? 1.9 : 1.25, cloth = CLOTHS[r.int(0, CLOTHS.length - 1)]; if (kind > 0.24) b.until(120, () => awning(b, l + 0.05, q - 0.05, y0 - 0.02 + (painted ? 0 : -0.02), out, cloth, kind > 0.62 ? 0.5 : 0, o.terrace ? 0.26 : 0.42));
   if (o.terrace && !dark) bulbs(b, [V(l + 0.1, y1 + 0.08, -0.16), V(q - 0.1, y1 + 0.08, -0.16)], 1.2, 0.11, Neo.bulb);
   if (!dark && kind <= 0.24) b.det(() => { for (const x of [mid + w * 0.28, mid - w * 0.28]) { b.beam(x, y1 + 0.04, 0, x, y1 + 0.24, -0.34, 0.03, Look.black); b.cyl(x, y1 + 0.08, -0.36, 0.1, 0.12, Look.black, { seg: 6, r2: 0.04, cap: false }); } });
-  if (!dark) b.lamp({ x: mid, y: 2.2, z: -1.9, color: t.look === 'arcade' ? 0xffc6b0 : 0xffcf98, intensity: 0.62, radius: 8.5, halo: 0 });
+  if (!dark) b.lamp({ x: mid, y: 2.2, z: -1.9, color: t.look === 'arcade' ? GAS.magenta.lamp : lit ? GAS[gas].lamp : 0xffcf98, intensity: lit ? (gas === 'red' || gas === 'magenta' ? 1.05 : 1.3) : 0.8, radius: lit ? 10.5 : 9.5, halo: 0 });
   // a sign that hangs over the pavement
   if (!dark && t.does && r.chance(0.34)) { const x = side > 0 ? q - 0.3 : l + 0.3, h = 0.22, n = Math.min(1.7, textW(t.does) * h + 0.3), y = o.top + 0.25; b.det(() => { b.beam(x, y + 0.46, 0, x, y + 0.46, -n - 0.25, 0.035, Look.black); for (const s of [1, -1]) b.at(x + s * 0.03, y, -0.18 - n / 2, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => { b.sign(n / 2, 0, -n / 2, 0, 0, 0.4, P(0, 0x8a8a88, ink), PLAIN); word(b, t.does, 0, 0.09, -0.012, Math.min(h, (n - 0.2) / textW(t.does)), ink); }); }); }
 }

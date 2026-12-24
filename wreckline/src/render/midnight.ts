@@ -354,9 +354,6 @@ const FRAG = /* glsl */`
   #endif
 
   void main(){
-    #ifdef CLIPY
-      if(uMirror>.5&&uMirror<1.5&&vW.y<uMirrorY-.02) discard;
-    #endif
     #if !defined(ROAD)&&!defined(TERRAIN)
       #if defined(CAR)||defined(POD)
         /* another car between the lens and yours is taken out as a whole, softly (vHide, worked out per car). In a crash cars stay whole: only what would cut through the lens goes. The player's own car (uSee 0,0,0) is never touched */
@@ -443,10 +440,10 @@ const FRAG = /* glsl */`
           if(kind==${Kind.WINDOW}){
             vec2 cells=uCells[int(L)], cu=vUv*cells, cell=floor(cu); float h=hash(cell+vSeed), h2=hash(cell.yx*1.7+3.1+vSeed), s0=.14+.42*vSurf.y, on=step(1.-s0,h), size=max(fwidth(cu.x),fwidth(cu.y));
             /* office white, warm living rooms, now and then the cold light of a screen */
-            vec3 tint=h2<.50?vec3(1.,.74,.47):h2<.80?vec3(1.,.90,.76):h2<.95?vec3(.80,.90,1.):vec3(.55,.72,1.); float amt=.35+.75*h2*h2;
+            vec3 tint=h2<.52?vec3(1.,.62,.30):h2<.74?vec3(1.,.82,.56):h2<.90?vec3(.60,.80,1.):h2<.95?vec3(1.,.42,.55):vec3(.36,.60,1.); float amt=.35+.75*h2*h2;
             if(L<7.5&&L>4.5||L>35.5){ /* offices: lights go on by the floor or by the wing, mostly dimmed, now and then somebody works late */
               float f1=hash(vec2(cell.y*1.31+3.,vSeed+7.)), b1=hash(vec2(floor(cell.x/(L>35.5?8.:5.))+.7,cell.y)+vSeed*1.9+11.), all_=step(1.-s0*.34,f1), wing=step(1.-s0*.62,b1); on=max(max(all_,wing),step(1.-s0*.12,h)); float w=all_>.5?fract(f1*37.):wing>.5?fract(b1*37.):h2;
-              tint=w<.45?vec3(1.,.91,.77):w<.8?vec3(.93,.96,1.):vec3(1.,.80,.56); amt=(max(all_,wing)>.5?(w>.86?.80:.20+.24*w):.55)*(.85+.3*h); }
+              tint=w<.45?vec3(1.,.84,.62):w<.8?vec3(.70,.86,1.):vec3(1.,.68,.38); amt=(max(all_,wing)>.5?(w>.86?.80:.20+.24*w):.55)*(.85+.3*h); }
             on=mix(on,s0*.5,smoothstep(.45,1.1,size)); /* from far away a tower is one even glimmer, not a mosaic */
             pane=t.b;
             #if !defined(ROAD)&&!defined(TERRAIN)
@@ -762,7 +759,7 @@ const DEPTH_FRAG = /* glsl */`precision mediump sampler2DArray; flat varying int
 
 export type Variant = 'world' | 'road' | 'terrain' | 'prop' | 'pod' | 'car';
 const DEF: Record<Variant, Record<string, unknown>> = {
-  world: { DETAIL: 1, CLIPY: 1 }, road: { DETAIL: 1, ROAD: 1 }, terrain: { DETAIL: 1, CLIPY: 1, TERRAIN: 1 }, prop: { DETAIL: 1, PROP: 1, CLIPY: 1 }, pod: { POD: 1 }, car: { CAR: 1 },
+  world: { DETAIL: 1 }, road: { DETAIL: 1, ROAD: 1 }, terrain: { DETAIL: 1, TERRAIN: 1 }, prop: { DETAIL: 1, PROP: 1 }, pod: { POD: 1 }, car: { CAR: 1 },
 };
 const cache = new Map<string, THREE.ShaderMaterial>();
 

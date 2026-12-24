@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import maskUrl from '../../public/assets/tex/layers.bin?url';
 import photoUrl from '../../public/assets/tex/surface.bin?url';
+import { inlined } from './inlined';
 import { LAYERS, LAYER_COUNT, LAYER_NAMES, type LayerDef } from './layers';
 
 /** Pixels below this coverage are thrown away by the shader (midnight.ts). Mipmaps keep the same share of pixels above it. */
@@ -36,9 +37,10 @@ export async function loadSurface(renderer: THREE.WebGLRenderer, opts: SurfaceOp
   const step = (): void => say(.4 + .6 * (++done / (n * 3)));
   try {
     const tex = await loom.array(mask, 'tex', big, true, step), alb = await loom.array(photo, 'alb', size, false, step), nrm = await loom.array(photo, 'nrm', size, false, step);
-    loadStats.total = performance.now() - t0; return { tex, alb, nrm, mb: (big * big + 2 * size * size) * 4 * n * 4 / 3 / 1048576, dispose() { tex.dispose(); alb.dispose(); nrm.dispose(); } };
+    loadStats.total = performance.now() - t0; return { tex, alb, nrm, mb: (big * big + 2 * size * size) * 4 * n * 4 / 3 / 1048576, dispose: letGo(tex, alb, nrm) };
   } finally { loom.dispose(); }
 }
+const letGo = (...t: THREE.Texture[]) => (): void => { for (const x of t) x.dispose(); };
 /** The masks alone: small test pages, and everything written before v0.2. */
 export async function loadTextureArray(renderer: THREE.WebGLRenderer, onProgress?: (p: number) => void): Promise<THREE.DataArrayTexture> {
   const pack = open(await grab(maskUrl, (p) => onProgress?.(p * .4))), loom = new Loom(renderer); let done = 0;
@@ -113,10 +115,13 @@ class Loom {
       for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
       this.r.resetState();
     });
-    // three.js gets a texture that is already on the chip: it only binds it. No copy stays in the memory of the page; if the graphics context is ever lost, main.ts starts the page again.
-    const t = new THREE.DataArrayTexture(null, size, size, n), q = this.r.properties.get(t) as Record<string, unknown>; q.__webglTexture = tex; q.__webglInit = true;
+    return this.wrap(tex, set, size, n);
+  }
+  /** three.js gets a texture that is already on the chip: it only binds it. No copy stays in the memory of the page; if the graphics context is ever lost, main.ts starts the page again. A function of its own, so that the one that throws the texture away does not hold on to the file it came from. */
+  private wrap(tex: WebGLTexture, set: string, size: number, n: number): THREE.DataArrayTexture {
+    const gl = this.gl, r = this.r, t = new THREE.DataArrayTexture(null, size, size, n), q = r.properties.get(t) as Record<string, unknown>; q.__webglTexture = tex; q.__webglInit = true;
     t.name = set; t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = false;
-    t.dispose = () => { if (q.__webglTexture) { gl.deleteTexture(tex); this.r.properties.remove(t); } }; return t;
+    t.dispose = () => { if (q.__webglTexture) { gl.deleteTexture(tex); r.properties.remove(t); } }; return t;
   }
   dispose(): void { const gl = this.gl; for (const t of this.src) gl.deleteTexture(t); gl.deleteTexture(this.mid); gl.deleteProgram(this.prog); gl.deleteFramebuffer(this.fb); gl.deleteVertexArray(this.vao); this.r.resetState(); }
 }
@@ -129,9 +134,9 @@ function open(bytes: Uint8Array): Pack {
   if (h.names.join() !== LAYER_NAMES.join()) throw new Error('The texture files and layers.ts do not match: run tools/textures/build.py'); return { size: h.size, sets: h.sets, bytes, base: 8 + n };
 }
 async function grab(url: string, progress: (p: number) => void): Promise<Uint8Array> {
-  if (url.startsWith('data:')) { // inlined build: decode here, so a strict content policy on fetch() cannot stop us. In slices, so the page keeps moving
-    const at = url.indexOf(',') + 1, len = url.length - at, pad = url.endsWith('==') ? 2 : url.endsWith('=') ? 1 : 0, b = new Uint8Array((len / 4) * 3 - pad), N = 1 << 20; let o = 0;
-    for (let i = 0; i < len; i += N) { clocked(() => { const s = atob(url.slice(at + i, at + Math.min(len, i + N))); for (let k = 0; k < s.length; k++) b[o + k] = s.charCodeAt(k); o += s.length; }); progress(Math.min(1, (i + N) / len)); await new Promise((r) => setTimeout(r)); } return b;
+  const text = inlined(url); if (text !== null) { // inlined build: decode here, so a strict content policy on fetch() cannot stop us. In slices, so the page keeps moving
+    const len = text.length, pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0, b = new Uint8Array((len / 4) * 3 - pad), N = 1 << 20; let o = 0;
+    for (let i = 0; i < len; i += N) { clocked(() => { const s = atob(text.slice(i, Math.min(len, i + N))); for (let k = 0; k < s.length; k++) b[o + k] = s.charCodeAt(k); o += s.length; }); progress(Math.min(1, (i + N) / len)); await new Promise((r) => setTimeout(r)); } return b;
   }
   const r = await fetch(url); if (!r.ok && r.status !== 0) throw new Error(`Textures: ${r.status} ${url}`);
   const total = Number(r.headers.get('content-length')) || 0; if (!r.body || !total) { const b = new Uint8Array(await r.arrayBuffer()); progress(1); return b; }

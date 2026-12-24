@@ -63,7 +63,7 @@ export class Hud {
   private obj = el('div', 'objective'); private objT: Txt; private objOn: Flag; private objText = ''; private objLeft = 0;
   private stand = el('div', 'stand'); private rows: Row[] = []; private standOn: Flag; private lines: Line[] = []; /** Your row, when it shows points. */ private mine: Row | null = null; /** The star ladder: solid = banked, light = still in the chain. */ private climb = el('div', 'st-climb'); private safe: Bar; private risky: Bar; private climbAt = -1; readonly before = new Before();
   private offer = el('button', 'offer'); private offerN: Txt; private offerT: Txt; private offerOn: Flag; private offerK = el('kbd'); private offerBar = el('i', 'of-bar'); private jobLeft = -1; /** Off the way in a race: a big way back. */ private backBtn = el('button', 'offer backbtn'); private backK = el('kbd'); private backOn: Flag; private lostCls = new Flag(this.root, 'lost');
-  private scoreBox = el('div', 'score'); private scoreLbl: Txt; private scoreNum = new Digits('score-num', 11); private shownScore = 0; private wantScore = 0; private flashOn: Flag; private flashT: Txt; private flashGo: Flag; private resetT: Txt; private ends = false;
+  private scoreBox = el('div', 'score'); private scoreLbl: Txt; private scoreNum = new Digits('score-num', 11); private shownScore = 0; private wantScore = 0; private flashOn: Flag; private resetT: Txt; private ends = false;
   private task = el('div', 'task'); private tT: Txt; private tH: Txt; private tC: Txt; private tN: Txt; private tBar: Bar; private tOn: Flag; private tHot: Flag; private tNumOn: Flag; private tId = '';
   private pwIcon = el('div', 'pwr-i'); private pwName: Txt; private pwRing: SVGCircleElement; private pwId = ''; private pwOn: Flag; private pwLive: Flag; private pwDash = -1; private pwNew = 0; private pwNameOn: Flag;
   private trName: Txt; private trOn: Flag; private trCls = new Flag(this.root, 'trigged'); private trBig: Flag; private trCells: Flag[] = []; private trId = '';
@@ -86,7 +86,7 @@ export class Hud {
     this.standOn = new Flag(this.stand, 'on');
     // --- score and system buttons
     const sl = el('small'); this.scoreLbl = new Txt(sl); this.scoreLbl.set('SCORE'); this.scoreBox.append(sl, this.scoreNum.root); this.scoreNum.set('0');
-    this.pauseBtn.append(icon('pause')); this.pauseBtn.setAttribute('aria-label', 'Pause'); { const w = el('b', 'sys-w'); this.resetBtn.append(icon('reset'), w); this.resetT = new Txt(w); this.resetT.set('RESET'); } this.resetBtn.setAttribute('aria-label', 'Reset the car'); { const w = el('b', 'sys-w'); this.flashBtn.append(icon('lights'), w); this.flashT = new Txt(w); this.flashT.set('LIGHTS'); this.flashGo = new Flag(this.flashBtn, 'go'); } this.flashBtn.setAttribute('aria-label', 'Flash the lights'); this.flashOn = new Flag(this.flashBtn, 'on');
+    this.pauseBtn.append(icon('pause')); this.pauseBtn.setAttribute('aria-label', 'Pause'); { const w = el('b', 'sys-w'); this.resetBtn.append(icon('reset'), w); this.resetT = new Txt(w); this.resetT.set('RESET'); } this.resetBtn.setAttribute('aria-label', 'Reset the car'); this.flashBtn.append(icon('lights'), el('b', 'sys-w', 'LIGHTS')); this.flashBtn.setAttribute('aria-label', 'Flash the lights'); this.flashOn = new Flag(this.flashBtn, 'on');
     // --- task
     const a = el('b'), h = el('span'), c = el('em'), num = el('span', 'task-n'), tb = el('i'); const tx = el('button', 'task-x', icon('close')); tx.type = 'button'; tx.tabIndex = -1; tx.setAttribute('aria-label', 'Leave the job'); this.release(tx, () => this.leaveJob()); this.task.append(el('div', 'task-h', a, el('span', 'task-c', c), tx), h, el('div', 'task-b', el('div', 'bar', tb), num));
     this.tT = new Txt(a); this.tH = new Txt(h); this.tC = new Txt(c); this.tN = new Txt(num); this.tBar = new Bar(tb); this.tOn = new Flag(this.task, 'on'); this.tHot = new Flag(this.task, 'hot'); this.tNumOn = new Flag(num, 'off');
@@ -101,7 +101,7 @@ export class Hud {
     // --- centre
     const c1 = el('b'), c2 = el('span'); this.call.append(c1, c2); this.cA = new Txt(c1); this.cB = new Txt(c2); const ct = el('b'); this.count.append(ct); this.cntT = new Txt(ct);
     const i1 = el('small'), i2 = el('b'), i3 = el('span'); this.intro.append(i1, i2, i3); this.inA = new Txt(i1); this.inB = new Txt(i2); this.inC = new Txt(i3); this.introOn = new Flag(this.intro, 'on');
-    const o1 = el('small'), o2 = el('span', 'lbl'); this.offerN = new Txt(o1); this.offerT = new Txt(o2); this.offer.append(el('span', 'of-t', o1, o2), this.offerK); this.offerOn = new Flag(this.offer, 'on'); this.offer.append(this.offerBar); this.backBtn.append(el('span', 'lbl', 'BACK TO THE RACE'), this.backK); this.backOn = new Flag(this.backBtn, 'on');
+    const o1 = el('small'), o2 = el('span', 'lbl'); this.offerN = new Txt(o1); this.offerT = new Txt(o2); this.offer.append(el('span', 'of-t', o1, o2), icon('next', 'of-go'), this.offerK); this.offerOn = new Flag(this.offer, 'on'); this.offer.append(this.offerBar); this.backBtn.append(el('span', 'lbl', 'BACK TO THE RACE'), this.backK); this.backOn = new Flag(this.backBtn, 'on');
     const p1 = el('span'), p2 = el('span'); this.pfc.width = 90; this.pfc.height = 22; this.perf.append(this.pfc, p1, p2); this.pfA = new Txt(p1); this.pfB = new Txt(p2); this.perfOn = new Flag(this.perf, 'on');
 
     this.fin = new Finish(g, this.root);
@@ -186,11 +186,12 @@ export class Hud {
   }
   /** The card is up, or something is suggested: hints wait. */ get opening(): boolean { return this.cardLeft > 0 || this.suggest.up; }
   /** Midnight Rush, the first two times: what it is about, for four seconds, not in the way of driving. */
-  private card = el('div', 'rushcard', el('b', '', 'Two minutes'), el('span', '', icon('bank'), 'Bank before the bar runs out'), el('span', '', icon('burst'), 'The pink sign drops something big')); private cardOn = new Flag(this.card, 'on'); private cardLeft = -1; private carded = new Flag(this.root, 'carded');
+  private cardE = el('small'); private cardName = new Txt(this.cardE); private card = el('div', 'rushcard', this.cardE, el('b', '', 'Two minutes'), el('span', '', icon('bank'), 'Bank before the bar runs out'), el('span', '', icon('burst'), 'The pink sign drops something big')); private cardOn = new Flag(this.card, 'on'); private cardLeft = -1; private carded = new Flag(this.root, 'carded');
   private rush(dt: number): void {
-    if (this.cardLeft < 0) { this.cardLeft = 0; if (eventOf(this.g)?.id !== 'rush') return; let n = 0; try { n = +(localStorage.getItem('wl.rushcard') ?? 0) || 0; if (n < 2) localStorage.setItem('wl.rushcard', String(n + 1)); } catch { /* private mode */ } if (n < 2) this.cardLeft = 4; }
+    if (this.cardLeft < 0) { this.cardLeft = 0; if (eventOf(this.g)?.id !== 'rush') return; let n = 0; try { n = +(localStorage.getItem('wl.rushcard') ?? 0) || 0; if (n < 2) localStorage.setItem('wl.rushcard', String(n + 1)); } catch { /* private mode */ } if (n < 2) { this.cardLeft = 4; this.cardName.set(title(this.g.modes.view.title)); } else if (this.opener) this.callout(this.opener.a, this.opener.b, this.opener.tone); this.opener = null; }
     if (this.cardLeft > 0) this.cardLeft = Math.max(0, this.cardLeft - dt); this.cardOn.set(this.cardLeft > 0); this.carded.set(this.cardLeft > 0);
   }
+  /** The name of the event, called out at the start: it waits until it is known whether the card is shown, because the card says the same. */ private opener: { a: string; b: string; tone: Tone } | null = null;
   private bested = false; private topBank = 0; private goldCls = new Flag(this.scoreBox, 'best');
   /** Once per run, at the moment it happens. */
   private cheer(live: boolean): void {
@@ -204,6 +205,7 @@ export class Hud {
   }
   callout(a: string, b = '', tone: Tone = 'good'): void {
     if (this.crashPhase === 'crash') { const s = this.crash.say(this.words(a), this.words(b), tone); if (s) this.callLeft = s; return; } // during a crash they come with their bang (hud/crash.ts)
+    if (this.cardLeft !== 0 && eventOf(this.g)?.id === 'rush' && a.toUpperCase() === this.g.modes.view.title.toUpperCase()) { if (this.cardLeft < 0) this.opener = { a, b, tone }; return; }
     const now = performance.now(); if (a === this.lastCall && now - this.lastCallAt < 1100) return;             // two systems announcing the same thing
     this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3 || this.countLeft > 0) { if (this.callQ.length > 1) { const k = this.callQ.findIndex((q) => q.tone !== 'gold'); this.callQ.splice(k < 0 ? 0 : k, 1); } this.callQ.push({ a, b, tone, age: 0 }); return; } this.playCall({ a, b, tone });
   }
@@ -224,7 +226,7 @@ export class Hud {
   hint(text: string | null, key?: string, warn = false): void { this.lane.hint(text, key, warn); }
   /** A new run: forget numbers and messages from the last one. */
   reset(): void {
-    this.suggest.reset(); this.lossT = 0; this.lossOn.set(false); this.idleT = 0; this.idleAt = -1; this.bested = false; this.cardLeft = -1; this.cardOn.set(false); this.carded.set(false); this.goldCls.set(false); this.pot.reset(); this.marks.reset(); this.lane.reset(); this.crash.reset(); this.info.reset(); this.way.hide(); this.shownScore = this.wantScore = 0; this.before.reset(); this.scoreNum.set('0'); this.callQ.length = 0; this.cnt = -1; this.wasCount = false; this.countLeft = 0; this.cntOn.set(false); this.objText = ''; this.objLeft = 0; this.slow = 0; this.crashPhase = 'x';
+    this.suggest.reset(); this.lossT = 0; this.lossOn.set(false); this.idleT = 0; this.idleAt = -1; this.bested = false; this.cardLeft = -1; this.opener = null; this.cardOn.set(false); this.carded.set(false); this.goldCls.set(false); this.pot.reset(); this.marks.reset(); this.lane.reset(); this.crash.reset(); this.info.reset(); this.way.hide(); this.shownScore = this.wantScore = 0; this.before.reset(); this.scoreNum.set('0'); this.callQ.length = 0; this.cnt = -1; this.wasCount = false; this.countLeft = 0; this.cntOn.set(false); this.objText = ''; this.objLeft = 0; this.slow = 0; this.crashPhase = 'x';
     this.callLeft = 0; for (const e of [this.call, this.count]) for (const a of e.getAnimations?.() ?? []) a.cancel();
   }
 
@@ -233,7 +235,7 @@ export class Hud {
     const g = this.g, v = g.modes.view, P = g.vehicles.player, C = v.crash ?? null, L = this.L, phase = C?.phase ?? ''; if (phase !== this.crashPhase) { this.crashPhase = phase; this.root.dataset.crash = phase; this.slow = 0; if (phase === 'launch' || phase === 'guide') this.callQ.length = 0; if (phase === 'crash') this.handOver(); }
     const live = v.phase !== 'countdown' && v.phase !== 'intro' && !this.handsOff, ready = v.phase === 'countdown' && v.countdown > 0 && v.countdown <= 3.2, way = (live || ready) && !P.wrecked && this.wayTo(dt, ready); if (!way) this.way.hide(); this.marksOn.set(live);
     if (this.arena || this.lean.on) this.pot.off(); else if (!this.crashing) this.pot.update(g, dt); if (!this.handsOff) { this.gauge.update(g, dt); if (!this.gauge.shown) this.dash.update(g, dt, this.gauge); if (v.race && this.whole) this.course.update(g, dt); else this.map.update(g, dt); }
-    this.now += dt; if (this.callLeft > 0 || this.signed.on !== this.way.visible) this.room(); if (live) this.marks.update(g, L.l, way || !!C); if (phase === 'launch') this.crash.box.on = this.callLeft > 0; this.marks.crash = phase === 'launch' || phase === 'crash'; this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? this.words(C.caption) : ''); this.crash.aim.quiet(this.callLeft > 0); this.save.quiet(this.callLeft > 0); this.pot.sunk = P.wrecked && seaAt(g, P.pos) !== null;
+    if (this.callLeft > 0 || this.signed.on !== this.way.visible) this.room(); if (live) this.marks.update(g, L.l, way || !!C); if (phase === 'launch') this.crash.box.on = this.callLeft > 0; this.marks.crash = phase === 'launch' || phase === 'crash'; this.crash.update(dt, L.w, L.h, L.u); this.lane.caption(C && phase !== 'cruise' ? this.words(C.caption) : ''); this.crash.aim.quiet(this.callLeft > 0); this.save.quiet(this.callLeft > 0); this.pot.sunk = P.wrecked && seaAt(g, P.pos) !== null;
     { const s = (g.score as unknown as { saver?: Vehicle | null }).saver, m = s && live && !this.pot.sunk && !this.arena && !this.lean.on && g.score.chain.atRisk ? this.hitIt : null; if (m) { m.price = `KEEP x${g.score.chain.mult.toFixed(1)}`; m.pos = s!.pos; } { const pad = (L.touch ? 176 : 20) * L.u, f = L.lefty && L.touch; this.save.update(g, m, L.w, L.h, L.u, L.l + (f ? pad : 0), L.r + (f ? 0 : pad), false); } } if (v.phase !== 'countdown' && v.phase !== 'intro') this.lane.update(dt); this.info.frame(g, [REV.lo, REV.hi]); this.wreckedF.set(P.wrecked); this.rkOn.set(P.wrecked && P.wreckTime > 0.5 && !C && v.mode !== 'pileup' && !L.touch && live);
     if (this.lean.set(!!v.race && !raceLook.full) || this.marks.lean !== this.lean.on) { this.slow = 0; this.marks.lean = this.lean.on; }
     // --- score rolls up, and waits for the points that are still flying
@@ -275,10 +277,7 @@ export class Hud {
     const on = this.way.visible, w = this.way.root, y = on ? w.offsetTop + w.offsetHeight : 0; this.signed.set(on); if (y !== this.signY) { this.signY = y; this.call.style.top = y ? `${Math.round(y + 7 * this.L.u)}px` : ''; }
     this.marks.top = this.callLeft > 0 ? this.call.offsetTop + this.call.offsetHeight : y;
   }
-  /** A crash site that was driven past is quiet for a minute: no big button. The small one keeps saying what it does. */
-  private shownSite = ''; private quietSite = new Map<string, number>(); private now = 0;
-  muted(id: string | undefined): boolean { return !!id && (this.quietSite.get(id) ?? -1) > this.now; }
-  private suggest: Suggest; /** G, or right on the pad's cross. ENTER belongs to what can be started right here. */ confirm(): void { this.suggest.take(); } get suggesting(): boolean { return this.suggest.up; }
+  private suggest: Suggest; /** G, or right on the pad's cross. ENTER belongs to what can be started right here. */ confirm(): void { this.suggest.take(); } 
   /** Out of a side job: the X on its card, LEAVE JOB in the pause menu, or BACKSPACE held down. */
   leaveJob(): void { const T = this.g.tasks, t = T.current; if (!t) return; const name = t.title; T.cancel(); this.lane.say('JOB LEFT', name, 'info', 1800); this.sound('back'); this.slow = 0; }
   private W: Way = { to: { x: 0, y: 0, z: 0 }, look: 'next' };
@@ -308,19 +307,19 @@ export class Hud {
   private slowUpdate(): void {
     const g = this.g, v = g.modes.view, P = g.vehicles.player, race = v.mode === 'race', C = v.crash, open = !!v.race && this.whole; this.info.slow(g); this.seen.update(); this.raceCls.set(!!v.race); this.courseCls.set(open); this.courseOn.set(open);
     const intro = v.phase === 'intro' || v.phase === 'countdown', pile = v.mode === 'pileup' && !C, times = pile ? /\(x(\d+)\)/.exec(v.objective) : null, onBill = pile && v.objective.startsWith('$'); this.scoreLbl.set(pile ? 'DAMAGE BILL' + (times ? ' x' + times[1] : '') : 'SCORE'); this.scoreBig.set(pile); this.preCls.set(intro); this.flyCls.set(v.phase === 'intro');
-    const O = (g.modes as unknown as { offer?: { id: string; name: string; kind: string; line?: string; reward?: string; left?: number } | null }).offer ?? null, site = O?.kind === 'crash' ? O.id : ''; if (site !== this.shownSite) { if (this.shownSite && !this.muted(this.shownSite)) this.quietSite.set(this.shownSite, this.now + 60); this.shownSite = site; } const mute = this.muted(site);
-    this.suggest.update(0.12, !!g.tasks.current, !!O, this.trOn.on || P.wrecked); const sugg = this.suggest.up; this.room();
-    this.flashOn.set((v.mode === 'roam' || race || C?.phase === 'cruise') && !intro && (O ? this.trOn.on || mute || sugg : !g.tasks.current && !sugg));   // LIGHTS steps aside for a job or an offer. With a pink sign up it is the button of the offer
+    const O = (g.modes as unknown as { offer?: { id: string; name: string; kind: string; line?: string; reward?: string; left?: number } | null }).offer ?? null;
+    this.suggest.update(0.12, !!g.tasks.current, !!O, this.trOn.on || P.wrecked); this.room();
+    this.flashOn.set((v.mode === 'roam' || race || C?.phase === 'cruise') && !intro && !O && !g.tasks.current);   // LIGHTS is only ever LIGHTS. It steps aside for a job and for an offer, which has a plate of its own that says what it starts
     // the objective is read once in a race and then gets out of the way; elsewhere it stays while it is true
     const G = g.modes.goal, way = G && !v.race && ((v.mode === 'roam' && v.timeLeft === null) || C?.phase === 'cruise') ? `Drive to ${G.name}` : plainly(v.objective); this.marks.goal = way !== plainly(v.objective) ? G! : null;
     if (way !== this.objText) { this.objText = way; this.objLeft = race || v.mode === 'arena' ? 6 : 1e9; if (way) this.objT.set(way); } if (v.phase === 'play') this.objLeft -= 0.12; this.objOn.set(!!way && !g.tasks.current && !intro && !onBill && !this.crashing && v.phase === 'play' && this.objLeft > 0);
     this.introOn.set(intro && !!v.title && !(v.race && v.phase === 'countdown' && v.countdown <= 3.2));   // the sign takes over before the lights
     if (intro) { this.inA.set({ race: v.race ? { circuit: 'CIRCUIT', sprint: 'SPRINT', scramble: 'SCRAMBLE', duel: 'DUEL' }[v.race.type] : 'RACE', arena: 'DEMOLITION ARENA', pileup: 'CRASH', roam: 'FREE ROAM' }[v.mode]); this.inB.set(title(v.title)); this.inC.set(v.mode === 'arena' ? `${plainly(v.objective)}. Getting wrecked costs 250` : v.objective); }
-    if (this.offerOn.set(!!O && !P.wrecked && !C && !mute && !sugg)) anim(this.offer, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240); { const both = !!O && !P.wrecked && !C && (this.trOn.on || mute || sugg); this.flashGo.set(both); this.flashT.set(both ? (O!.kind === 'crash' ? 'CRASH' : O!.kind === 'duel' ? 'DUEL' : O!.kind === 'job' ? 'JOB' : 'RACE') : 'LIGHTS'); this.offered.set(this.offerOn.on); }   // a set piece has the place of the orange button: then the lights button is the orange one, it does the same
+    if (this.offerOn.set(!!O && !P.wrecked && !C)) anim(this.offer, [{ transform: 'translateX(12%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); this.offered.set(this.offerOn.on);   // while a pink sign has its place it is only the word, beside BRAKE (crash.css)
     { const e = C?.phase === 'crash'; if (e !== this.ends) { this.ends = e; this.resetT.set(e ? 'END' : 'RESET'); this.resetBtn.querySelector('.ic')!.replaceWith(icon(e ? 'flag' : 'reset')); this.resetBtn.setAttribute('aria-label', e ? 'End the crash' : 'Reset the car'); } }
     if (O) { this.offerN.set(title(O.name)); this.offerT.set(O.kind === 'crash' ? 'CRASH' : O.kind === 'duel' ? 'DUEL' : O.kind === 'job' ? 'TAKE JOB' : 'RACE'); }
     // a side job says what it is and what it pays in the low line; the button drains for as long as the offer stands
-    { const J = O?.kind === 'job' && this.offerOn.on ? O : null, k = J ? Math.max(0, Math.min(1, (J.left ?? 8) / 8)) : -1; this.lane.offer(J ? J.name : this.suggest.title, J ? [J.line, J.reward].filter(Boolean).join('  ') : this.suggest.line); if (k !== this.jobLeft) { this.jobLeft = k; this.offer.classList.toggle('job', !!J); this.offerBar.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; } }
+    { const J = O?.kind === 'job' && this.offerOn.on ? O : null, k = J ? Math.max(0, Math.min(1, (J.left ?? 8) / 8)) : -1; this.lane.offer(J ? J.name : '', J ? [J.line, J.reward].filter(Boolean).join('  ') : ''); if (k !== this.jobLeft) { this.jobLeft = k; this.offer.classList.toggle('job', !!J); this.offerBar.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; } }
     { const L = !!v.race && !!v.lost && v.phase === 'play' && !P.wrecked; this.lostCls.set(L); if (this.backOn.set(L) && L) anim(this.backBtn, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240); }
     // the list: everybody, always. With points it is the same number as in the corner
     const S = v.standings, show = S.length > 1 && !intro && !C && !(v.mode === 'roam' && v.timeLeft !== null && (v.timeUsed < 15 || this.novice)); this.standOn.set(show); if (!show) this.mine = null;

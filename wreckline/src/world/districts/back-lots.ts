@@ -8,6 +8,7 @@ import { inPoly, type WorldBuilder } from '../builder';
 import type { LaneGraph } from '../lanes';
 import { lengthOf, stripe, wear } from '../roads';
 import type { Terrain } from '../terrain';
+import { hangBoards } from './adverts';
 import { put } from './furniture';
 import { own } from './glasshouse-ground';
 import { FLAT } from './glasshouse-plan';
@@ -31,7 +32,7 @@ const backLotBox = (x: number, z: number): boolean => x > BACK.minX - 40 && x < 
 export const LOTS: { x: number; z: number; h: number }[] = [];
 /** Two rows of worn bays, cracks, a mended patch, a wire fence along the far side. Everything lies on the land, and whatever stands there breaks. */
 export function lots(b: WorldBuilder, map: LaneGraph): void {
-  const T = b.terrain; LOTS.length = 0; if (!T) return; const houses: { x: number; z: number; hx: number; hz: number; c: number; s: number }[] = [];
+  const T = b.terrain; LOTS.length = 0; if (!T) return; hangBoards(b, map); /* every district stands by now */ const houses: { x: number; z: number; hx: number; hz: number; c: number; s: number }[] = [];
   for (const c of b.colliderDefs) {
     if (c.t === 'box') { if (c.y + c.hy < 0.6 || Math.hypot(c.hx, c.hz) > 90 || !backLotBox(c.x, c.z)) continue; const a = 2 * Math.atan2(c.q[1], c.q[3]); houses.push({ x: c.x, z: c.z, hx: c.hx, hz: c.hz, c: Math.cos(a), s: Math.sin(a) }); }
     else if (c.t === 'hull') { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < c.pts.length; i += 3) { x0 = Math.min(x0, c.pts[i]); x1 = Math.max(x1, c.pts[i]); z0 = Math.min(z0, c.pts[i + 2]); z1 = Math.max(z1, c.pts[i + 2]); } if (backLotBox((x0 + x1) / 2, (z0 + z1) / 2)) houses.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, c: 1, s: 0 }); }
