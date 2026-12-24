@@ -104,7 +104,7 @@ export class WreckGame implements Game {
   /** Back to the menu with the car parked under the lights: whole, on the start street, nothing burning. */
   toMenu(): void {
     this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
-    this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: 3.55, pitch: .10, dist: 7.2 }; /* its face, and behind it the shops of Meridian Avenue */ this.ui.show('menu'); }
+    this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: 3.55, pitch: .085, dist: 8.3 }; /* its face, and behind it the shops of Meridian Avenue */ this.ui.show('menu'); }
   /** Things that are otherwise made at their first use are made now and stay hidden, so that gfx.warm() builds their shaders behind the loading bar and not in the first second of a race. */
   prime(): void {
     this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime(); (this.powerups as unknown as { art: { warm(): void } }).art.warm();

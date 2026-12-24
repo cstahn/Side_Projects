@@ -42,7 +42,7 @@
 
 #ui .scrim { position: absolute; inset: 0; opacity: 0; transition: opacity .25s; }
 #ui[data-screen=menu] .scrim, #ui[data-screen=pause] .scrim, #ui[data-screen=garage] .scrim, #ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=results] .scrim, #ui[data-screen=title] .scrim, #ui[data-screen=map] .scrim, #ui[data-screen=crashsites] .scrim { opacity: 1; }
-#ui[data-screen=title] .scrim { background: linear-gradient(180deg, rgba(8,9,12,.78), rgba(8,9,12,.58) 30%, rgba(8,9,12,.18) 46%, rgba(8,9,12,0) 60%), linear-gradient(0deg, rgba(8,9,12,.82), rgba(8,9,12,.30) 26%, rgba(8,9,12,0) 46%); }
+#ui[data-screen=title] .scrim { background: linear-gradient(180deg, rgba(8,9,12,.70), rgba(8,9,12,.50) 27%, rgba(8,9,12,.10) 42%, rgba(8,9,12,0) 52%), linear-gradient(0deg, rgba(8,9,12,.74), rgba(8,9,12,.22) 24%, rgba(8,9,12,0) 38%); }
 #ui[data-screen=menu] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.88) 0%, rgba(8,9,12,.72) 26%, rgba(8,9,12,.18) 48%, rgba(8,9,12,0) 70%), linear-gradient(180deg, rgba(8,9,12,.84), rgba(8,9,12,.62) 12%, rgba(8,9,12,0) 30%), linear-gradient(0deg, rgba(8,9,12,.55), rgba(8,9,12,0) 34%); }
 #ui[data-screen=garage] .scrim { background: linear-gradient(90deg, rgba(8,9,12,.84) 0%, rgba(8,9,12,.62) 20%, rgba(8,9,12,0) 38%, rgba(8,9,12,0) 62%, rgba(8,9,12,.50) 100%), linear-gradient(180deg, rgba(8,9,12,.82), rgba(8,9,12,.58) 12%, rgba(8,9,12,0) 28%), linear-gradient(0deg, rgba(8,9,12,.88), rgba(8,9,12,.70) 24%, rgba(8,9,12,.36) 42%, rgba(8,9,12,0) 58%); }
 #ui[data-screen=settings] .scrim, #ui[data-screen=events] .scrim, #ui[data-screen=crashsites] .scrim { background: linear-gradient(90deg, rgba(9,10,13,.94), rgba(10,12,15,.84)); }

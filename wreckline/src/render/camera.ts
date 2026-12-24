@@ -91,17 +91,23 @@ export class CameraRig implements ICameraRig {
   private proudY = 0; private proudTo = 0; private proudT = 0;
   /** The end of a run: a three-quarter view of the car from whichever side has room, swaying a little. Never against a wall, never a screen full of door. */
   private proud(ip: V3, h: number, dt: number, snap: boolean): number {
-    if ((this.proudT -= dt) <= 0 || snap) { this.proudT = .5; this.o.x = ip.x; this.o.y = ip.y + 1.1; this.o.z = ip.z; const D = this.look.dist + this.long, c = Math.cos(.16), s = Math.sin(.16); let best = -1; for (const o of [2.45, -2.45, 2.05, -2.05, 2.85, -2.85, 1.5, -1.5, .75, -.75, 0]) { const y = h + o, k = this.clear(this.tmpD(Math.sin(y) * c, s, Math.cos(y) * c), D) - (Math.abs(wrapPi(y - this.proudTo)) < .3 ? 0 : .06) - (this.crowded(ip, Math.sin(y), Math.cos(y), D) ? .5 : 0); if (k > best + .02) { best = k; this.proudTo = y; if (k > .9) break; } } }
+    if ((this.proudT -= dt) <= 0 || snap) { this.proudT = .5; this.o.x = ip.x; this.o.y = ip.y + 1.1; this.o.z = ip.z; const D = this.look.dist + this.long, c = Math.cos(.16), s = Math.sin(.16); let best = -1; for (const o of [2.45, -2.45, 2.05, -2.05, 2.85, -2.85, 1.5, -1.5, .75, -.75, 0]) { const y = h + o, k = this.clear(this.tmpD(Math.sin(y) * c, s, Math.cos(y) * c), D, Layer.WORLD | Layer.SETPIECE | Layer.PROP) - (Math.abs(wrapPi(y - this.proudTo)) < .3 ? 0 : .06) - (this.crowded(ip, Math.sin(y), Math.cos(y), D) ? .5 : 0) - this.covered(ip, y, D) * .3; if (k > best + .02) { best = k; this.proudTo = y; if (k > .9) break; } } }
     if (snap) this.proudY = this.proudTo; this.proudY += clamp(wrapPi(this.proudTo - this.proudY) * 2.2, -1.5, 1.5) * dt; return this.proudY + Math.sin(this.spin * .8) * .22;
+  }
+  /** How many ends of the car (0..2) stand behind something: a lamp post is fine in front of the door, a phone box in front of the boot is not. */
+  private covered(ip: V3, y: number, D: number): number {
+    const v = this.g.vehicles.player, w = v.def.half.z * .85, P = this.g.physics; let n = 0;
+    for (const e of [-1, 1]) { this.s.x = ip.x + v.fwd.x * w * e; this.s.y = ip.y + .9; this.s.z = ip.z + v.fwd.z * w * e; const x = ip.x + Math.sin(y) * D - this.s.x, z = ip.z + Math.cos(y) * D - this.s.z, h = .16 * D - .4, l = Math.hypot(x, h, z) || 1; const hit = P.ray(this.s, this.tmpD(x / l, h / l, z / l), l - .3, Layer.WORLD | Layer.SETPIECE | Layer.PROP); if (hit) n++; }
+    return n;
   }
   /** Another car, or what is left of it, between the lens and the hero of the picture. */
   private crowded(ip: V3, x: number, z: number, D: number): boolean { for (const o of this.g.vehicles.list) { if (o === this.g.vehicles.player) continue; const dx = o.pos.x - ip.x, dz = o.pos.z - ip.z, a = dx * x + dz * z; if (a > 0 && a < D + 3 && Math.abs(dx * z - dz * x) < 2.6 + a * .1 && Math.abs(o.pos.y - ip.y) < 3) return true; } return false; }
   private hill = 0; private over = 0; private pin = 0; private pinT = 0; private pinned = false; private swing = 0; private liftTo = 0; private aside = 0; private asideTo = 0; private asideT = 0; private e = { x: 0, y: 0, z: 0 }; private s = { x: 0, y: 0, z: 0 };
   private tmpD(x: number, y: number, z: number): V3 { this.e.x = x; this.e.y = y; this.e.z = z; return this.e; }
   /** How much of the way from the roof of the car (this.o) along d is open, 0.1..1. Three rays as wide as the picture near the lens, so posts and corners count too. */
-  private clear(d: V3, L: number): number {
+  private clear(d: V3, L: number, what: number = Layer.WORLD | Layer.SETPIECE): number {
     const P = this.g.physics, h = Math.hypot(d.x, d.z) || 1, rx = -d.z / h, rz = d.x / h; let k = 1;
-    for (const o of [0, -.42, .42]) { this.s.x = this.o.x + rx * o; this.s.y = this.o.y; this.s.z = this.o.z + rz * o; const hit = P.ray(this.s, d, L + .4, Layer.WORLD | Layer.SETPIECE); if (hit) k = Math.min(k, clamp((hit.dist - .4) / L, .1, 1)); }
+    for (const o of [0, -.42, .42]) { this.s.x = this.o.x + rx * o; this.s.y = this.o.y; this.s.z = this.o.z + rz * o; const hit = P.ray(this.s, d, L + .4, what); if (hit) k = Math.min(k, clamp((hit.dist - .4) / L, .1, 1)); }
     return k;
   }
   private place(cam: THREE.PerspectiveCamera, ease: number, dt: number): void {

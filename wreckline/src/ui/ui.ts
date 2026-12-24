@@ -47,7 +47,7 @@ class Ui implements IUi, Shell {
   readonly id = 'ui';
   private cur: ScreenId = 'none'; private from: Partial<Record<ScreenId, ScreenId>> = {};
   private root = el('div'); private probe = el('div', 'probe'); private wipe = el('div', 'wipe'); private scrim = el('div', 'scrim'); private box = el('div', 'screens');
-  private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
+  private flying = false; private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
   private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false; private taps = new Taps(); private watch: FleetWatch; private won: CarCard[] = []; private goalsDone: RunGoal[] = [];
   private spot: V3 = { x: 0, y: 0, z: 0 };
   eventMode: ModeId = 'race'; eventPick = '';
@@ -192,7 +192,7 @@ class Ui implements IUi, Shell {
     const S = STAGE[this.cur], c = this.g.camera; if (!S) return; const p = this.g.vehicles.player.pos, m = this.g.gfx.camera.matrixWorld.elements, { back: B, mid } = stand(this.g), k = Math.min(1, this.g.gfx.camera.aspect / 2.1) * B, D = (c.look.dist = BACK[this.cur]! * B);   // a bus needs more room than a hatchback
     this.spot.x = p.x - m[0] * S[0] * k; this.spot.y = p.y + mid - 0.62 - S[1] * D; this.spot.z = p.z - m[2] * S[0] * k; c.focus = this.spot;
   }
-  update(_dt: number, realDt: number): void {
+  update(_dt: number, realDt: number): void { { const fly = this.cur === 'hud' && this.g.modes?.view?.phase === 'intro'; if (fly !== this.flying) { this.flying = fly; this.touch.root.classList.toggle('fly', fly); } }
     const t0 = performance.now(); this.relayout();
     if (this.cur === 'hud') {
       this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(); this.hud.update(realDt); if (this.g.playing) this.watch.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
