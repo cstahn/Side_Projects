@@ -5,7 +5,7 @@
  */
 import type { Game, Goal } from '../../core/contracts';
 import { hidden, siteCards, starts } from '../places';
-import { Flag, anim, el } from '../dom';
+import { Flag, anim, el, key, title } from '../dom';
 import { distanceText } from './arrow';
 
 const BIT = 1 << 28, STAY = 8, EVERY = 25, RARE = 200, WHAT = { race: 'A race starts', site: 'A crash site,', billboard: 'A billboard to break,', gate: 'A gate to break,', jump: 'A big jump,' } as const;
@@ -17,7 +17,7 @@ export class Suggest {
     this.root.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.take(); });
   }
   get up(): boolean { return this.on.on; }
-  setKey(k: string): void { this.key.textContent = k; this.key.classList.toggle('off', !k); }
+  setKey(k: string): void { this.key.textContent = key(k); this.key.classList.toggle('off', !k); }
   take(): void { const q = this.goal; if (!this.up || !q) return; this.end(); this.every = EVERY; this.g.modes.setGoal?.(q); this.taken(); }
   private end(): void { this.on.set(false); this.goal = null; this.title = this.line = ''; this.idle = 0; }
   reset(): void { this.end(); this.worked = false; }
@@ -39,6 +39,6 @@ export class Suggest {
   }
   private tell(): void {
     const q = this.goal!, me = this.g.vehicles.player, x = q.pos.x - me.pos.x, z = q.pos.z - me.pos.z, d = Math.hypot(x, z), ahead = x * me.fwd.x + z * me.fwd.z > d * 0.7;
-    this.title = q.name; this.line = `${this.what} ${distanceText(d, this.g.settings.v.units === 'mph')} ${ahead ? 'ahead' : 'away'}`;
+    this.title = title(q.name); this.line = `${this.what} ${distanceText(d, this.g.settings.v.units === 'mph').toLowerCase()} ${ahead ? 'ahead' : 'away'}`;
   }
 }

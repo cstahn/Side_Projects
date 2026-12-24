@@ -4,7 +4,7 @@
  * so changing direction is instant. The right-hand buttons are one surface: a thumb can roll from DRIFT to BOOST, or rest between them and hold both.
  */
 import type { Game } from '../../core/contracts';
-import { Flag, el, punch, svg } from '../dom';
+import { Flag, el, punch, sentence, svg } from '../dom';
 import { icon } from '../icons';
 import type { Layout } from '../layout';
 import { Tilt } from './tilt';
@@ -83,12 +83,12 @@ export class Touch {
     const V = this.g.modes.view, C = V.crash, R = V.race, w: typeof this.swap = C?.phase === 'crash' ? 'detonate' : !P.wrecked ? 'none' : V.mode === 'pileup' && !C ? 'detonate' : C ? 'none' : P.wreckTime > 0.5 ? 'reset' : 'none', b = this.pads[1];
     if (w !== this.swap) {
       this.swap = w; this.count = ''; b.root.classList.remove('is-detonate', 'is-reset', 'wait'); this.more.textContent = ''; if (w !== 'none') b.root.classList.add('is-' + w);
-      b.lbl.textContent = w === 'none' ? 'BOOST' : w.toUpperCase(); b.root.querySelector('.ic')!.replaceWith(icon(w === 'none' ? 'boost' : w === 'detonate' ? 'burst' : 'reset'));
-      const d = this.pads[0], slow = !!C && w === 'detonate'; this.pads[2].root.classList.toggle('gone', w === 'detonate'); d.lbl.textContent = slow ? 'SLOW' : 'DRIFT'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies
+      b.lbl.textContent = w === 'none' ? 'Boost' : w === 'reset' ? 'Reset' : 'Detonate'; b.root.querySelector('.ic')!.replaceWith(icon(w === 'none' ? 'boost' : w === 'detonate' ? 'burst' : 'reset'));
+      const d = this.pads[0], slow = !!C && w === 'detonate'; this.pads[2].root.classList.toggle('gone', w === 'detonate'); d.lbl.textContent = slow ? 'Slow' : 'Drift'; d.root.querySelector('.ic')!.replaceWith(icon(slow ? 'clock' : 'drift'));   // time bends while the wreck flies
     }
     if (w === 'detonate') {                                         // counts the wrecks that are still needed, then lights up
       const D = C?.detonator, have = D ? D.have / Math.max(1, D.need) : (this.g.modes as { rules?: { pileup?: { charge?: number } } }).rules?.pileup?.charge ?? 1, ready = D ? D.ready : have >= 1, t = ready ? 'BOOM' : D ? `${Math.max(1, D.need - D.have)} MORE` : 'WAIT';
-      if (t !== this.count) { this.count = t; b.lbl.textContent = t; this.more.textContent = !D || ready ? '' : D.need - D.have === 1 ? 'CAR' : 'CARS'; b.root.classList.toggle('wait', !ready); if (ready) { punch(b.root.querySelector('.pad-g')!, 1.5, 300); this.g.haptics.pulse(0.7, 50); } } this.arc(0, ready ? 1 : have, 100); this.rings('one');
+      if (t !== this.count) { this.count = t; b.lbl.textContent = sentence(t); this.more.textContent = !D || ready ? '' : D.need - D.have === 1 ? 'car' : 'cars'; b.root.classList.toggle('wait', !ready); if (ready) { punch(b.root.querySelector('.pad-g')!, 1.5, 300); this.g.haptics.pulse(0.7, 50); } } this.arc(0, ready ? 1 : have, 100); this.rings('one');
     } else if (R) { for (let i = 0; i < 3; i++) this.arc(1 + i, i < R.shots ? 1 : i === R.shots ? (R.burning > 0 ? R.burning : R.shotFill * 0.999) : 0, 29); this.arc(4, R.slipReady > 0 ? R.slipReady / 4 : R.slip, 100); this.rings('shots' + (R.slipReady > 0 ? ' free' : '') + (R.shotsMax < 3 ? ' few' : ''));
     } else { this.arc(0, P.boost / Math.max(1, P.boostMax), 100); this.rings('one'); }
     const burn = P.boosting || (R?.burning ?? 0) > 0, empty = R ? R.shots < 1 && !burn && R.slipReady <= 0 : P.boost < 0.03, k = empty ? 'e' : burn ? 'b' : 'n';

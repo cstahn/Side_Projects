@@ -1,8 +1,6 @@
-"""Shared toolbox for the WRECKLINE texture layers.
+"""Shared toolbox for drawing: numbers, noise that repeats, letters, a drawing surface in metres. Materials from scans: synth.py.
 
-Every layer is a float array [512, 512, 4] in 0..1, image rows top to bottom (the game loader flips it so v goes up).
-Mask layers: R tone (0.5 neutral), G mix to second colour, B glow, A gloss or wetness. Picture layers: sRGB colour + coverage.
-Everything that says "tile" is drawn with wrap-around, so left/right and top/bottom edges always meet.
+Pictures are float arrays in 0..1, rows top to bottom (build.py turns them so that v goes up). Everything that says "tile" wraps round, so the edges always meet.
 """
 import os, tempfile
 import numpy as np
@@ -29,10 +27,6 @@ def equalise(x):
     r = np.empty(x.size); r[np.argsort(x, axis=None)] = np.linspace(0, 1, x.size); return r.reshape(x.shape)
 def blur(x, s): return ndi.gaussian_filter(x, s, mode='wrap')
 def sharpen(x, amount=0.5, s=0.8): return x + (x - blur(x, s)) * amount
-def dilate(x, r): return ndi.grey_dilation(x, footprint=disk(r), mode='wrap')
-def erode(x, r): return ndi.grey_erosion(x, footprint=disk(r), mode='wrap')
-def disk(r):
-    k = int(np.ceil(r)); y, x = np.mgrid[-k:k + 1, -k:k + 1]; return x * x + y * y <= r * r + 0.5
 def down(x, f=SS):
     h, w = x.shape[0] // f, x.shape[1] // f
     return x.reshape(h, f, w, f, *x.shape[2:]).mean((1, 3))
@@ -52,7 +46,6 @@ def fbm(seed, lo=2, hi=64, beta=1.0, h=N, w=None, stretch=(1, 1)):
     f = np.hypot(fx, fy); f[0, 0] = 1
     a = f ** (-beta - 0.5) * (f >= lo) * (f <= hi) * np.exp(-(f / hi) ** 2); a[0, 0] = 0
     return norm(np.fft.irfft2(a * np.exp(2j * np.pi * r.random(a.shape)) * r.rayleigh(size=a.shape), s=(h, w)))
-def white(seed, h=N, w=None): return np.random.default_rng(seed).random((h, w or h))
 def voronoi(pts, h=N, w=None, k=2, metric=(1, 1)):
     """periodic Voronoi. pts in 0..1 (u, y). Returns distances [k] in tile units (scaled by metric) and the nearest id"""
     w = w or h; m = np.array(metric, float); P = np.concatenate([pts + (i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)]) * m
@@ -64,22 +57,10 @@ def cracks(seed, n, width, h=N, wob=6):
     e = d[..., 1] - d[..., 0]; e = warp(e, fbm(seed + 1, 3, 60, 1, h) * wob, fbm(seed + 2, 3, 60, 1, h) * wob)
     return ss(width / h, 0, e) * ss(-0.1, 0.5, fbm(seed + 3, 1, 8, 1, h))
 
-# ------------------------------------------------------------------ photos
-_ph = {}
-def photo(name, kind='diff', size=N, rgb=False):
-    """a CC0 source photo as float 0..1, luminance unless rgb. Sources tile already."""
-    key = (name, kind, size, rgb)
-    if key not in _ph:
-        im = Image.open(f'{CACHE}/dl/{name}_{kind}.jpg').convert('RGB')
-        if size != im.width: im = im.resize((size, size), Image.BOX if im.width % size == 0 else Image.LANCZOS)
-        a = np.asarray(im, float) / 255; _ph[key] = a if rgb else a @ (0.3, 0.59, 0.11)
-    return _ph[key]
-def grain(name, kind='diff', hp=12, size=N, scale=1):
-    """high-passed photo detail with unit deviation. scale=2 repeats it twice per tile"""
-    p = photo(name, kind, size // scale); p = np.tile(p, (scale, scale)); return norm(p - blur(p, hp))
-
 # ------------------------------------------------------------------ fonts
 def font(size, face='anton'):
+    if face[:2] == 'ar':                                # Archivo, the letter of the game: 'ar800' weight, 'ar800w' wide, 'ar800n' narrow
+        f = ImageFont.truetype(ROOT + '/node_modules/@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2', int(size)); f.set_variation_by_axes([int(face[2:5]), {'w': 122, 'n': 70}.get(face[5:], 100)]); return f
     p = {'anton': 'anton/files/anton-latin-400-normal.woff', 'bc': 'barlow-condensed/files/barlow-condensed-latin-700-normal.woff', 'bci': 'barlow-condensed/files/barlow-condensed-latin-700-italic.woff',
          'bc9': 'barlow-condensed/files/barlow-condensed-latin-900-normal.woff', 'bc9i': 'barlow-condensed/files/barlow-condensed-latin-900-italic.woff', 'bc6': 'barlow-condensed/files/barlow-condensed-latin-600-normal.woff'}[face]
     return ImageFont.truetype(FONTS + p, int(size))
@@ -101,7 +82,7 @@ def resize(a, w, h, how=Image.LANCZOS):
 
 # ------------------------------------------------------------------ drawing in metres
 class Sheet:
-    """Four channel drawing surface in metres, origin bottom left, y UP. Used by facades, shops, shutters.
+    """Four channel drawing surface in metres, origin bottom left, y UP. Used for the lettering on containers.
     rect/poly/line/ellipse take r=, g=, b=, a= (None leaves that channel alone)."""
     def __init__(self, w, h, px=N * SS, py=None, base=(0.5, 0, 0, 0.1)):
         self.w, self.h, self.px, self.py = w, h, px, py or px
@@ -145,13 +126,6 @@ class Sheet:
             if c.get(k) is not None:
                 box = (s[1].start, s[0].start, s[1].stop, s[0].stop); a = np.asarray(self.im[i].crop(box), float); h2, w2 = a.shape
                 self.im[i].paste(Image.fromarray((a + (c[k] - a) * np.broadcast_to(m, (h, w))[:h2, :w2]).astype(np.float32), 'F'), box[:2])
-    def mul(self, x0, y0, x1, y1, f, ch='r'):
-        s = self.sub(x0, y0, x1, y1); h, w = s[0].stop - s[0].start, s[1].stop - s[1].start
-        if h <= 0 or w <= 0: return
-        v, u = np.mgrid[0:h, 0:w]; m = np.broadcast_to(f((u + .5) / w, 1 - (v + .5) / h) if callable(f) else f, (h, w))
-        for k in ch:
-            i = 'rgba'.index(k); box = (s[1].start, s[0].start, s[1].stop, s[0].stop)
-            self.im[i].paste(Image.fromarray((np.asarray(self.im[i].crop(box), float) * m).astype(np.float32), 'F'), box[:2])
     def text(self, txt, x0, y0, x1, y1, face='anton', slant=0.0, track=0, fit='box', grow=0, **c):
         """text stretched into the box (fit='box') or kept in proportion and centred (fit='keep')"""
         m = text_mask(txt, face, slant, track)
@@ -161,8 +135,6 @@ class Sheet:
             else: d = (h - w / asp) / 2; y0 += d; y1 -= d
         s = self.sub(x0, y0, x1, y1); m = resize(m, s[1].stop - s[1].start, s[0].stop - s[0].start)
         self.blend(x0, y0, x1, y1, m, **c); return x0, y0, x1, y1
-    def stamp(self, mask, x0, y0, x1, y1, **c):
-        s = self.sub(x0, y0, x1, y1); self.blend(x0, y0, x1, y1, resize(mask, s[1].stop - s[1].start, s[0].stop - s[0].start), **c)
     def arr(self): return np.stack([np.asarray(i, float) for i in self.im], -1)
     def out(self, size=N, sharp=0.45):
         a = down(self.arr(), self.px // size) if self.px == self.py else None
@@ -171,18 +143,3 @@ class Sheet:
 def pack(r, g=0.0, b=0.0, a=0.0, shape=(N, N)):
     return sat(np.stack([np.broadcast_to(np.asarray(x, float), shape) for x in (r, g, b, a)], -1))
 def tone(x, lo=0.04, hi=0.96): return np.clip(x, lo, hi)
-
-# ------------------------------------------------------------------ polylines with wrap (cracks, tar, blades)
-def strokes(h, w, lines, ssaa=2):
-    """lines: list of (points[(px, py)], width_px, value). Drawn with wrap-around, later lines on top. Returns value, mask"""
-    H, W = h * ssaa, w * ssaa; im = Image.new('F', (W, H), -1.0); d = ImageDraw.Draw(im)
-    for pts, wd, val in lines:
-        p = np.asarray(pts, float) * ssaa; lo, hi = p.min(0) - wd * ssaa, p.max(0) + wd * ssaa
-        for ox in range(-int(hi[0] // W), -int(lo[0] // W) + 1):
-            for oy in range(-int(hi[1] // H), -int(lo[1] // H) + 1):
-                q = [tuple(t) for t in p + (ox * W, oy * H)]; d.line(q, fill=float(val), width=max(1, int(round(wd * ssaa))), joint='curve')
-    a = np.asarray(im, float); m = (a >= 0).astype(float); return down(np.where(a >= 0, a, 0), ssaa) / np.maximum(down(m, ssaa), 1e-6), down(m, ssaa)
-def wander(r, start, ang, n, step, turn):
-    p = [np.array(start, float)]; a = ang; w = 0
-    for _ in range(n): w = w * .8 + r.normal(0, turn); a += w; p.append(p[-1] + step * np.array([np.cos(a), np.sin(a)]))
-    return p

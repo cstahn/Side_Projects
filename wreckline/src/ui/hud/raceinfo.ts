@@ -1,6 +1,6 @@
 /** What a racer wants to know: place, checkpoints to go, lap and time next to the map; pursuit heat and the way out on the right; the burnout meter on the line. */
 import type { Game } from '../../core/contracts';
-import { Bar, Flag, Txt, clock, el, ordinal, punch } from '../dom';
+import { Bar, Flag, Txt, clock, el, key, ordinal, punch } from '../dom';
 import { icon } from '../icons';
 
 /** Any-order races: the places are counted, and the finish comes after them. `total` counts it as well. */
@@ -21,7 +21,7 @@ export class RaceInfo {
     const rk = el('span'); this.rev.append(el('div', 'rev-b', this.zone, this.needle), el('div', 'rev-t', this.revKey, rk)); this.revK = new Txt(rk); this.revOn = new Flag(this.rev, 'on'); this.inZone = new Flag(this.rev, 'good'); this.over = new Flag(this.rev, 'hot');
   }
   reset(): void { this.last = 0; this.left = -1; this.level = 0; this.revHeld = false; }
-  setKey(k: string | null): void { this.revKey.textContent = k ?? ''; this.revKey.classList.toggle('off', !k); }
+  setKey(k: string | null): void { this.revKey.textContent = key(k ?? ''); this.revKey.classList.toggle('off', !k); }
 
   /** Every frame, only while the lights count down. */
   frame(g: Game, sweet: readonly [number, number]): void {

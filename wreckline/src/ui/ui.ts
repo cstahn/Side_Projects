@@ -14,7 +14,7 @@ import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
 import { forgetTimes, type Before } from './points';
 import { FleetWatch, qty, stand, type CarCard } from './fleet';
 import type { ModeId, V3 } from '../core/types';
-import { anim, commas, el } from './dom';
+import { anim, commas, el, nick, sentence, title } from './dom';
 import { icon } from './icons';
 import { loadFonts } from './fonts';
 import { applyPalette } from './palette';
@@ -46,7 +46,7 @@ const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.003
 class Ui implements IUi, Shell {
   readonly id = 'ui';
   private cur: ScreenId = 'none'; private from: Partial<Record<ScreenId, ScreenId>> = {};
-  private root = el('div'); private probe = el('div', 'probe'); private wipe = el('div', 'wipe', el('i'), el('i')); private scrim = el('div', 'scrim'); private box = el('div', 'screens');
+  private root = el('div'); private probe = el('div', 'probe'); private wipe = el('div', 'wipe'); private scrim = el('div', 'scrim'); private box = el('div', 'screens');
   private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
   private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false; private taps = new Taps(); private watch: FleetWatch; private won: CarCard[] = []; private goalsDone: RunGoal[] = [];
   private spot: V3 = { x: 0, y: 0, z: 0 };
@@ -57,10 +57,10 @@ class Ui implements IUi, Shell {
   constructor(readonly g: Game) {
     this.watch = new FleetWatch(g, {
       // quiet: one short line down where people talk
-      moved: (c, text, have, need) => { if (this.cur === 'hud' && !this.hud.crashing) this.hud.lane.say(c.name, `${text}: ${qty(have, need)} OF ${qty(need, need)}`, 'goal', 1900); },
-      goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(last ? 'ALL THREE GOALS' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, c.name, q.text); else if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS DONE' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${c.name}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
+      moved: (c, text, have, need) => { if (this.cur === 'hud' && !this.hud.crashing) this.hud.lane.say(title(c.name), `${text}: ${qty(have, need)} of ${qty(need, need)}`, 'goal', 1900); },
+      goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(last ? 'ALL THREE GOALS' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, title(c.name), q.text); else if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS DONE' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${title(c.name)}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
       // never while driving: the card is on the receipt of a crash, otherwise on the next results screen, whichever run that belongs to
-      won: (c) => { if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news('YOURS NOW', c.name, c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.showCar(c.id); }); else this.won.push(c); },
+      won: (c) => { if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news('YOURS NOW', title(c.name), c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.showCar(c.id); }); else this.won.push(c); },
     });
     this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
     this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this) };
@@ -121,14 +121,14 @@ class Ui implements IUi, Shell {
   /** "TURN SHARPLY!" alone says neither what is coming nor from whom: "NANA: TORNADO. TURN SHARPLY". */
   private threat(text: string): string | null {
     const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
-    const who = g.rivals.list.find((r) => r.id === t.from)?.name.toUpperCase().replace(/^THE /, '').split(' ')[0]; return `${who ? who + ': ' : ''}${THREAT[t.id] ?? P.defs[t.id].name}. ${text.replace(/[!.]+$/, '')}`;
+    const who = g.rivals.list.find((r) => r.id === t.from)?.name; return `${who ? nick(who) + ': ' : ''}${sentence(THREAT[t.id] ?? P.defs[t.id].name)}. ${sentence(text.replace(/[!.]+$/, ''))}`;
   }
   /** "X: PRESS LIGHTS TO CRASH HERE": say the word that stands on the button, or show the key that does it. */
   private plain(text: string, key?: string): [string, string | undefined] {
-    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device, w = m[2] === 'CHALLENGE' ? 'DUEL' : m[2]; return d === 'touch' ? [`${m[1]}: TAP ${w}`, undefined] : [`${w}: ${m[1]}`, d === 'gamepad' ? 'L3' : 'ENTER'];
+    const m = /^(.*?):? *PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.exec(text); if (!m) return [text, key]; const d = this.g.input.device, w = m[2] === 'CHALLENGE' ? 'DUEL' : m[2]; return d === 'touch' ? [`${title(m[1])}: tap ${title(w)}`, undefined] : [`${title(w)}: ${title(m[1])}`, d === 'gamepad' ? 'L3' : 'ENTER'];
   }
   private curtain(big: boolean): void {
-    const [a, b] = this.wipe.children, ms = big ? 420 : 300; anim(a, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.5,0,.2,1)', 'backwards'); anim(b, [{ transform: 'translateX(0) skewX(-16deg)' }, { transform: 'translateX(125%) skewX(-16deg)' }], ms, 'cubic-bezier(.4,0,.2,1)', 'backwards', 50);
+    anim(this.wipe, [{ opacity: big ? 1 : 0.55 }, { opacity: 0 }], big ? 320 : 180, 'ease-out');   // into the drive from black, between menus only a dip
   }
 
   // ---------------------------------------------------------------- Shell
@@ -165,7 +165,7 @@ class Ui implements IUi, Shell {
   sound(n: UiSound): void { const t = performance.now(); if (n === 'move' && t < this.quietUntil) return; this.quietUntil = t + 40; try { this.g.audio.play(SOUNDS[n], { vol: n === 'move' || n === 'count' ? 0.5 : 0.8 }); } catch { /* sound is optional */ } }
   note(a: string, b = '', tone: 'good' | 'bad' | 'info' = 'info'): void {
     const n = el('div', 'note t-' + tone, el('b', '', a), b ? el('span', '', b) : null); this.root.querySelectorAll('.note').forEach((x) => x.remove()); this.root.append(n);
-    const m = anim(n, [{ transform: 'translate(-50%,80%)', opacity: 0 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.08 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.9 }, { transform: 'translate(-50%,40%)', opacity: 0 }], 2100, 'ease-out', 'both'); if (m) m.onfinish = () => n.remove(); else setTimeout(() => n.remove(), 2000);
+    const m = anim(n, [{ transform: 'translate(-50%,30%)', opacity: 0 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.08 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.92 }, { transform: 'translate(-50%,0)', opacity: 0 }], 2100, 'ease-out', 'both'); if (m) m.onfinish = () => n.remove(); else setTimeout(() => n.remove(), 2000);
   }
   refocus(): void { const r = this.scr[this.cur]?.root; if (r) { this.nav.forget(r); this.nav.enter(r); } }
   async askTilt(): Promise<boolean> { const ok = await this.touch.tilt.ask(); if (!ok && this.g.settings.v.steering === 'tilt') this.g.settings.set({ steering: 'thumb' }); this.tilting = ok; return ok; }

@@ -33,7 +33,7 @@ export class BombClock {
     const x = this.x!, L = LOOK[whose], C = 64, R = 50; x.clearRect(0, 0, 128, 128); x.beginPath();
     if (whose === 'me') for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, r = i & 1 ? R - 5 : R + 12; x[i ? 'lineTo' : 'moveTo'](C + Math.cos(a) * r, C + Math.sin(a) * r); } else x.arc(C, C, R, 0, 7);
     x.closePath(); x.fillStyle = L.ring; x.fill(); x.lineWidth = 5; x.strokeStyle = '#05050f'; x.stroke(); x.beginPath(); x.arc(C, C, R - 11, 0, 7); x.fillStyle = L.face; x.fill();
-    x.fillStyle = L.ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${L.word ? 58 : 66}px "Barlow Condensed", Impact, sans-serif`; x.fillText(String(clamp(n, 0, 99)), C, L.word ? C - 6 : C + 4); if (L.word) { x.font = '800 17px "Barlow Condensed", Impact, sans-serif'; x.fillText(L.word, C, C + 27); } this.map!.needsUpdate = true;
+    x.fillStyle = L.ink; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = `900 ${L.word ? 58 : 66}px "TLC Narrow", Impact, sans-serif`; x.fillText(String(clamp(n, 0, 99)), C, L.word ? C - 6 : C + 4); if (L.word) { x.font = '800 17px "Barlow Condensed", Impact, sans-serif'; x.fillText(L.word, C, C + 27); } this.map!.needsUpdate = true;
   }
   free(): void { if (!this.s) return; this.s.visible = false; spare.push({ s: this.s, x: this.x!, map: this.map! }); this.s = null; }
   /** Behind the loading bar: one clock in stock. */

@@ -17,3 +17,5 @@ export class Surface {
 }
 export const TAU = Math.PI * 2;
 export const deg = (d: number) => (d * Math.PI) / 180;
+/** A bar with round ends, for lines that are a value. Nothing when there is nothing to show. */
+export function pill(x: CanvasRenderingContext2D, px: number, py: number, w: number, h: number, c: string): void { if (w < 0.4) return; x.fillStyle = c; x.beginPath(); x.roundRect(px, py, w, h, Math.min(h, w) / 2); x.fill(); }

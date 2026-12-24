@@ -6,7 +6,7 @@
  */
 import type { CrashView, Game, InputAction } from '../../core/contracts';
 import type { Clock } from '../../modes/crash/run';
-import { Bar, Flag, Till, Txt, anim, btn, commas, el, punch, short } from '../dom';
+import { Bar, Flag, Till, Txt, anim, btn, commas, el, key, punch, sentence, short, title } from '../dom';
 import { MAX_LEVEL, levelFor } from '../../tasks/economy';
 import { icon } from '../icons';
 import { siteCards } from '../places';
@@ -40,7 +40,7 @@ class Label {
   hide(): void { if (this.on.on) this.on.set(false); this.key = ''; }
   place(g: Game, l: CrashView['labels'][number], W: number, H: number, u: number, i: number, others: readonly Label[], from: number): void {
     project(g, l.pos, W, H, 0.6); if (scr.behind || scr.x < from - 30 * u /* behind the plan */ || scr.x > W + 40) { if (this.on.on) this.on.set(false); return; } const px = scr.x, py = Math.max(30 * u, Math.min(H * 0.8, scr.y)), key = l.text + (l.note ?? '');
-    if (key !== this.key) { this.key = key; this.t.set(l.text.toUpperCase()); this.n.set((l.note ?? '').toUpperCase()); this.box.dataset.k = l.kind; this.ic.replaceChildren(icon(KIND[l.kind] ?? 'diamond')); this.side = px > W * 0.66 ? -1 : px < W * 0.5 ? 1 : i & 1 ? -1 : 1; this.w = this.box.offsetWidth || 120; this.h = this.box.offsetHeight || 30; this.on.set(false); }
+    if (key !== this.key) { this.key = key; this.t.set(l.text); this.n.set(l.note ?? ''); this.box.dataset.k = l.kind; this.ic.replaceChildren(icon(KIND[l.kind] ?? 'diamond')); this.side = px > W * 0.66 ? -1 : px < W * 0.5 ? 1 : i & 1 ? -1 : 1; this.w = this.box.offsetWidth || 120; this.h = this.box.offsetHeight || 30; this.on.set(false); }
     let bx = px + this.side * (this.w / 2 + 34 * u), by = py - 58 * u; bx = Math.min(W - this.w / 2 - 14 * u, Math.max(this.w / 2 + from, bx)); by = Math.max(74 * u, by); let pass = 0;   // moved down: look at all the others again
     for (let j = 0; j < i; j++) { const o = others[j]; if (o.on.on && Math.abs(o.x - bx) < (o.w + this.w) / 2 + 8 && Math.abs(o.y - by) < (o.h + this.h) / 2 + 6) { by = o.y + (o.h + this.h) / 2 + 8; j = -1; if (++pass > 9) break; } } this.x = bx; this.y = by;
     const ex = bx - this.side * (this.w / 2 - 6), dx = ex - px, dy = by - py, len = Math.hypot(dx, dy), k = `${Math.round(px)} ${Math.round(py)} ${Math.round(bx)} ${Math.round(by)}`;
@@ -75,7 +75,7 @@ export class CrashHud {
     const d1 = el('b'), d2 = el('span'), db = el('i'); this.detoN = new Txt(d1); this.detoT = new Txt(d2); this.detoBar = new Bar(db); this.deto.append(this.detoK, icon('burst'), el('div', 'cr-dt', d1, d2), el('div', 'bar', db)); this.detoOn = new Flag(this.deto, 'ready');
     // --- receipt
     const ps = el('span'), be = el('span', 'paper-b'), st = el('b'); this.pSite = new Txt(ps); this.bestT = new Txt(be); this.bestF = new Flag(be, 'new'); this.stampT = new Txt(st); this.stamp.append(icon('trophy'), st); this.stampOn = new Flag(this.stamp, 'on');
-    this.paper.append(el('b', 'paper-h', 'OVERKILL & SONS'), ps, el('div', 'paper-w', this.pLines), el('div', 'paper-t', el('span', '', 'TOTAL'), this.pTotal.root), be); this.sheet.append(this.paper, this.stamp); { const t = el('span'); this.tipE.append(el('b', '', 'NEXT TIME'), t); this.tipT = new Txt(t); }
+    this.paper.append(el('b', 'paper-h', 'Overkill & Sons'), ps, el('div', 'paper-w', this.pLines), el('div', 'paper-t', el('span', '', 'TOTAL'), this.pTotal.root), be); this.sheet.append(this.paper, this.stamp); { const t = el('span'); this.tipE.append(el('b', '', 'NEXT TIME'), t); this.tipT = new Txt(t); }
     this.retry = btn({ cls: 'play retry nav first', aria: 'Retry', act: () => { sound('go'); press('reset'); } }, el('i', 'play-g'), el('span', 'play-t', 'RETRY'), icon('retry'), this.retryK); this.drive = btn({ cls: 'btn nav', label: 'DRIVE ON', icon: icon('roam'), act: () => { sound('back'); press('back'); } });
     this.next = btn({ cls: 'btn nav cr-nx', label: 'NEXT CRASH', icon: icon('next'), act: () => { sound('go'); this.onNext(this.nextTo); } });
     { const p = el('b'); this.payT = new Txt(p); this.earn.append(this.lvl.root, el('div', 'cr-pay', icon('scrap'), p, el('span', '', 'SCRAP'))); }
@@ -93,7 +93,7 @@ export class CrashHud {
   }
   private medalRow(cls = ''): HTMLElement { const r = el('div', 'cr-meds ' + cls), row: { t: Txt; on: Flag }[] = []; for (let i = 1; i < 4; i++) { const t = el('span'), m = el('div', 'cr-med m' + i, icon('trophy'), t); r.append(m); row.push({ t: new Txt(t), on: new Flag(m, 'on') }); } this.medals.push(row); return r; }
   setDevice(d: 'touch' | 'keyboard' | 'gamepad'): void {
-    const set = (e: HTMLElement, k: string) => { e.textContent = k; e.classList.toggle('off', !k); }, t = d === 'touch'; set(this.goK, t ? '' : d === 'keyboard' ? 'ENTER' : 'L3'); set(this.detoK, t ? '' : d === 'keyboard' ? 'X' : 'RB'); for (const k of [this.finK, this.moreK]) set(k, t ? '' : d === 'keyboard' ? 'ENTER' : 'Y'); set(this.retryK, t ? '' : d === 'keyboard' ? 'ENTER' : 'A'); this.skipT.set(t ? 'TAP TO SKIP' : d === 'keyboard' ? 'ENTER TO SKIP' : 'Y TO SKIP');
+    const set = (e: HTMLElement, k: string) => { e.textContent = key(k); e.classList.toggle('off', !k); }, t = d === 'touch'; set(this.goK, t ? '' : d === 'keyboard' ? 'ENTER' : 'L3'); set(this.detoK, t ? '' : d === 'keyboard' ? 'X' : 'RB'); for (const k of [this.finK, this.moreK]) set(k, t ? '' : d === 'keyboard' ? 'ENTER' : 'Y'); set(this.retryK, t ? '' : d === 'keyboard' ? 'ENTER' : 'A'); this.skipT.set(t ? 'TAP TO SKIP' : d === 'keyboard' ? 'ENTER TO SKIP' : 'Y TO SKIP');
   }
   /** Set by the interface. */ onMenu: () => void = () => {}; onNext: (event: string) => void = () => {}; private next: HTMLButtonElement; private nextTo = '';
   /** Menus are off while driving, but the receipt has buttons that arrow keys and the pad must reach. */
@@ -120,12 +120,12 @@ export class CrashHud {
     if (p === 'bill' || p === 'done') this.receipt(C, dt);
   }
   private enter(C: CrashView, was: string): void {
-    const p = (this.lastPhase = C.phase), s = C.site; this.nA.set((s?.name ?? '').toUpperCase()); this.nB.set(s?.blurb ?? ''); if (p !== 'guide') for (const l of this.labels) l.hide();
+    const p = (this.lastPhase = C.phase), s = C.site; this.nA.set(title(s?.name ?? '')); this.nB.set(s?.blurb ?? ''); if (p !== 'guide') for (const l of this.labels) l.hide();
     for (const row of this.medals) for (let i = 0; i < 3; i++) { row[i].t.set('$' + short(C.medals[i])); row[i].on.set(p === 'bill' || p === 'done' ? false : Math.max(C.medal, C.won ?? 0) > i); }
     if (p === 'bill' || p === 'done') { const L0 = siteCards(this.g).filter((q) => q.open && q.ready), i = L0.findIndex((q) => q.id === s?.id), L = L0.slice(i + 1).concat(L0.slice(0, Math.max(0, i))), n = L.find((q) => q.medal < 3) ?? L[0]; this.nextTo = n?.event ?? ''; this.next.classList.toggle('off', !n); }
     if (p === 'arrive') { this.goT.set('START'); anim(this.name, [{ transform: 'translateX(-50%) translateY(-60%)', opacity: 0 }, { transform: 'translateX(-50%)', opacity: 1 }], 260); anim(this.go, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260); }
     if (p === 'launch' || (p === 'crash' && was !== 'launch')) { this.newsE.replaceChildren(); this.shown = 0; this.till.set(0); this.lastMult = 1; this.lastMedal = 0; this.scale = Math.max(1, C.medals[2]) * 1.12; this.ticks.forEach((t, i) => { t.style.left = `${(C.medals[i] / this.scale) * 100}%`; this.tickOn[i].set(false); }); }
-    if (p === 'bill' || (p === 'done' && was !== 'bill')) { this.earnT = -1; this.earn.classList.remove('on'); this.printed = 0; this.total = this.shown2 = 0; this.rest = null; this.pLines.replaceChildren(); this.pSite.set((s?.name ?? '').toUpperCase()); this.pTotal.set((this.shown2 = 0)); this.stampOn.set(false); this.medalSaid = -1; this.tipE.classList.remove('on'); this.bestT.set(''); this.bestF.set(false); anim(this.sheet, [{ transform: 'translateY(-70%) rotate(-2deg)', opacity: 0 }, { transform: 'rotate(-2deg)', opacity: 1 }], 320); }
+    if (p === 'bill' || (p === 'done' && was !== 'bill')) { this.earnT = -1; this.earn.classList.remove('on'); this.printed = 0; this.total = this.shown2 = 0; this.rest = null; this.pLines.replaceChildren(); this.pSite.set(title(s?.name ?? '')); this.pTotal.set((this.shown2 = 0)); this.stampOn.set(false); this.medalSaid = -1; this.tipE.classList.remove('on'); this.bestT.set(''); this.bestF.set(false); anim(this.sheet, [{ transform: 'translateY(-12%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260); }
   }
   /** The arrow over the wreck, from the moment the picture has stepped back a little. Where a call-out or the words of the target are in the way it points from below. */
   private find(W: number, H: number, u: number): void {
@@ -137,11 +137,11 @@ export class CrashHud {
     if (this.countOn.set(n > 0) || n !== this.secs) { this.secs = n; if (n > 0) { this.countT.set(String(n)); this.countEnd.set(n <= 3); punch(this.count.firstElementChild!, n <= 3 ? 1.7 : 1.3, 260); if (n <= 3) { this.sound('count'); this.g.haptics.pulse(0.3, 20); } } } if (n <= 0) return;
     const A = this.aim, Y = this.you, own = A.keep.on && !A.root.classList.contains('there'), s = Y.x > W - 90 * u ? -1 : 1, x = own ? A.x : Y.x + s * 46 * u, y = own ? A.y : (Y.y0 + Y.y1) / 2, k = `translate(${Math.round(x)}px,${Math.round(y)}px)`; if (k !== this.countAt) { this.countAt = k; this.count.style.transform = k; }
   }
-  private planSync(C: CrashView): void { for (let i = 0; i < 4; i++) { const s = this.steps[i], q = C.plan[i]; s.on.set(!!q); if (!q) continue; if (!q.done || s.name !== q.text) s.b.set(q.lucky ? `LUCKY +$${short(q.lucky)}` : q.gone ? 'MISSED' : `+$${short(q.bonus)} +x${lastOpen(C.plan) === i ? 2 : 1}`); s.root.classList.toggle('luck', (!!q.lucky || !!q.gone) && !q.done); s.root.classList.toggle('hot', !!q.hot && !q.done && !q.lucky); s.root.classList.toggle('stay', !!q.lucky || (!!q.hot && !q.done)); s.name = q.text; s.t.set(q.text); s.now.set(q.now && !q.done); if (s.done.set(q.done) && q.done) punch(s.root, 1.12, 300); } }
+  private planSync(C: CrashView): void { for (let i = 0; i < 4; i++) { const s = this.steps[i], q = C.plan[i]; s.on.set(!!q); if (!q) continue; if (!q.done || s.name !== q.text) s.b.set(q.lucky ? `Lucky +$${short(q.lucky)}` : q.gone ? 'MISSED' : `+$${short(q.bonus)} +x${lastOpen(C.plan) === i ? 2 : 1}`); s.root.classList.toggle('luck', (!!q.lucky || !!q.gone) && !q.done); s.root.classList.toggle('hot', !!q.hot && !q.done && !q.lucky); s.root.classList.toggle('stay', !!q.lucky || (!!q.hot && !q.done)); s.name = q.text; s.t.set(q.text); s.now.set(q.now && !q.done); if (s.done.set(q.done) && q.done) punch(s.root, 1.12, 300); } }
   private run(C: CrashView, dt: number): void {
     const d = C.bill - this.shown; this.jump -= dt; if (C.phase === 'crash' && this.jump <= 0 && d > 40_000 && d > this.shown * 0.05) { this.jump = 0.4; punch(this.num, 1 + Math.min(0.3, 0.1 + d / (this.shown + 1) * 0.2), 260); } if (d !== 0) { this.shown = Math.abs(d) < 1 ? C.bill : this.shown + d * Math.min(1, dt * 6) + Math.sign(d) * Math.min(Math.abs(d), 900 * dt); this.till.set(this.shown); }
     if (C.mult !== this.lastMult) { if (C.mult > this.lastMult) punch(this.multB, 1.6, 320); this.lastMult = C.mult; } this.mult.set(C.mult > 1 ? 'x' + (Number.isInteger(C.mult) ? C.mult : C.mult.toFixed(1)) : '');
-    this.track.set(this.shown / this.scale); let m = 0; for (let i = 0; i < 3; i++) if (this.shown >= C.medals[i]) m = i + 1; if (m !== this.lastMedal) { for (let i = 0; i < 3; i++) this.tickOn[i].set(i < m); if (m > this.lastMedal) { punch(this.ticks[m - 1], 2, 400); this.sound('star'); } this.lastMedal = m; } const rec = C.best > 0 && this.shown > C.best; if (this.bestOn.set(rec) && rec) { punch(this.till.root, 1.3, 380); this.sound('star'); } this.nextT.set(rec ? 'NEW BEST BILL' : m < 3 ? `${MEDAL[m + 1]} $${short(C.medals[m])}` : 'GOLD');
+    this.track.set(this.shown / this.scale); let m = 0; for (let i = 0; i < 3; i++) if (this.shown >= C.medals[i]) m = i + 1; if (m !== this.lastMedal) { for (let i = 0; i < 3; i++) this.tickOn[i].set(i < m); if (m > this.lastMedal) { punch(this.ticks[m - 1], 2, 400); this.sound('star'); } this.lastMedal = m; } const rec = C.best > 0 && this.shown > C.best; if (this.bestOn.set(rec) && rec) { punch(this.till.root, 1.3, 380); this.sound('star'); } this.nextT.set(rec ? 'NEW BEST BILL' : m < 3 ? `${sentence(MEDAL[m + 1])} $${short(C.medals[m])}` : 'GOLD');
     this.quietOn.set(C.phase === 'crash' && C.quiet > 0.4); if (C.quiet > 0.4) this.quiet.set(1 - C.quiet / 4);
     const D = C.detonator; if (this.detoOn.set(D.ready) && D.ready) punch(this.deto, 1.2, 300);
     this.detoN.set(D.ready ? 'DETONATE' : String(Math.max(0, D.need - D.have))); this.detoT.set(D.ready ? '' : D.need - D.have === 1 ? 'WRECK TO GO' : 'WRECKS TO GO'); this.detoBar.set(D.ready ? 1 : D.have / Math.max(1, D.need));
@@ -154,15 +154,15 @@ export class CrashHud {
   }
   private receipt(C: CrashView, dt: number): void {
     while (this.printed < C.lines.length) {
-      const l = C.lines[this.printed++]; if (this.pLines.children.length >= PAPER) this.fold(); const e = el('div', 'pl-l', el('span', '', l.text.toUpperCase()), el('b', '', (l.amount < 0 ? '-' : '') + money(Math.abs(l.amount)))); e.dataset.n = String(l.amount); if (this.rest) this.rest.before(e); else this.pLines.append(e); this.total = Math.max(this.total, C.bill && this.printed === C.lines.length && C.phase === 'done' ? C.bill : this.total + l.amount);
+      const l = C.lines[this.printed++]; if (this.pLines.children.length >= PAPER) this.fold(); const e = el('div', 'pl-l', el('span', '', l.text), el('b', '', (l.amount < 0 ? '-' : '') + money(Math.abs(l.amount)))); e.dataset.n = String(l.amount); if (this.rest) this.rest.before(e); else this.pLines.append(e); this.total = Math.max(this.total, C.bill && this.printed === C.lines.length && C.phase === 'done' ? C.bill : this.total + l.amount);
       anim(e, [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 140); this.sound('count');
     }
     const want = C.phase === 'done' ? C.bill : Math.min(C.bill || 1e12, this.total), d = want - this.shown2; if (d !== 0) { this.shown2 = Math.abs(d) < 1 ? want : this.shown2 + d * Math.min(1, dt * 12); this.pTotal.set(this.shown2); }
     if (C.phase === 'done' && C.paid) this.paid(C.paid, dt);
     if (C.phase !== 'done' || this.medalSaid === C.medal) return; this.medalSaid = C.medal; this.tipT.set(C.tip ?? ''); this.tipE.classList.toggle('on', !!C.tip); if (C.tip) anim(this.tipE, [{ opacity: 0, transform: 'translateX(-20px)' }, { opacity: 1, transform: 'none' }], 260, undefined, 'backwards', 500);
-    for (const row of this.medals) for (let i = 0; i < 3; i++) row[i].on.set(C.medal > i); const fresh = C.bill > 0 && C.bill >= C.best; this.bestT.set(fresh ? 'NEW BEST BILL' : 'BEST ' + money(C.best)); this.bestF.set(fresh);
-    this.stamp.className = 'stamp on m' + C.medal; this.stampT.set(MEDAL[C.medal]); this.stampOn.set(true); anim(this.stamp, [{ transform: 'rotate(-30deg) scale(3)', opacity: 0 }, { transform: 'rotate(-13deg) scale(.94)', opacity: 1, offset: 0.6 }, { transform: 'rotate(-13deg) scale(1)', opacity: 1 }], 340, 'cubic-bezier(.5,0,.9,.4)', 'backwards', 260); this.sound(C.medal ? 'star' : 'tap'); this.g.haptics.pulse(0.8, 60);
-    anim(this.retry.querySelector('.play-t')!, [{ transform: 'skewX(-12deg) scale(1.5)' }, { transform: 'skewX(-12deg)' }], 220);   // the button itself never moves: it can be pressed from the first moment
+    for (const row of this.medals) for (let i = 0; i < 3; i++) row[i].on.set(C.medal > i); const fresh = C.bill > 0 && C.bill >= C.best; this.bestT.set(fresh ? 'NEW BEST BILL' : 'Best ' + money(C.best)); this.bestF.set(fresh);
+    this.stamp.className = 'stamp on m' + C.medal; this.stampT.set(MEDAL[C.medal]); this.stampOn.set(true); anim(this.stamp, [{ transform: 'rotate(-6deg) scale(1.9)', opacity: 0 }, { transform: 'rotate(-6deg) scale(.96)', opacity: 1, offset: 0.65 }, { transform: 'rotate(-6deg) scale(1)', opacity: 1 }], 280, 'cubic-bezier(.4,0,.6,1)', 'backwards', 260); this.sound(C.medal ? 'star' : 'tap'); this.g.haptics.pulse(0.8, 60);
+    anim(this.retry.querySelector('.play-t')!, [{ transform: 'scale(1.18)' }, { transform: 'none' }], 200);   // the button itself never moves: it can be pressed from the first moment
   }
   /** After the medal: the scrap counts up and the level fills, in a second. */
   private paid(q: { scrap: number; fame: number }, dt: number): void {

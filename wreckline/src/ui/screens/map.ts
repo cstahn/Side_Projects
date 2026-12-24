@@ -1,7 +1,7 @@
 /** The whole bay. Left: what is picked and what you can do with it. Right: the map, nothing on top of its roads. Drag, pinch or wheel to look around, tap a mark or a road, DRIVE THERE. Arrow keys jump from mark to mark. */
 import type { Goal } from '../../core/contracts';
 import type { Lane, V3 } from '../../core/types';
-import { Txt, btn, clock, commas, el, svg } from '../dom';
+import { Txt, btn, clock, commas, el, svg, title } from '../dom';
 import { icon } from '../icons';
 import { DISTRICT } from '../palette';
 import { AREAS } from '../../world/districts/plan';
@@ -57,7 +57,7 @@ export class MapScreen implements Screen {
     const had = !!this.choice.children.length; this.choice.replaceChildren(); const r = this.box.getBoundingClientRect(), k = this.map.scaleNow(), x = (this.p.x = (cx - r.left - r.width / 2 - this.map.ox) / k + this.map.cx), z = (this.p.z = (cy - r.top - r.height / 2 - this.map.oy) / k + this.map.cz);
     const near = this.map.picks(this.sh.g, true).map((q) => ({ q, d: Math.hypot(q.pos.x - x, q.pos.z - z) * k + (q.kind === 'hidden' ? 8 : 0) })).filter((e) => e.d < 26).sort((a, b) => a.d - b.d); this.sh.sound('move'); if (!near.length) { if (had) return; this.map.picked = null; this.road(this.p, true); return; }
     /* the whole city on one screen: the little squares give way to races, crashes and finds */ const big = this.map.zoom < 1.45 && near.some((e) => e.q.kind !== 'landmark') ? near.filter((e) => e.q.kind !== 'landmark') : near, first = big[0].q, group = big.filter((e) => Math.hypot(e.q.pos.x - first.pos.x, e.q.pos.z - first.pos.z) * k < 24).slice(0, 5); if (group.length < 2) { this.take(first); return; }
-    for (const { q } of group) this.choice.append(btn({ cls: 'btn map-ch', icon: icon(ICON[q.kind]), label: this.called(q).toUpperCase(), act: (e) => { e.stopPropagation(); this.choice.replaceChildren(); this.take(q); this.sh.sound('tap'); } }));
+    for (const { q } of group) this.choice.append(btn({ cls: 'btn map-ch', icon: icon(ICON[q.kind]), label: title(this.called(q)), act: (e) => { e.stopPropagation(); this.choice.replaceChildren(); this.take(q); this.sh.sound('tap'); } }));
     const X = Math.min(r.width - this.choice.offsetWidth - 6, Math.max(6, cx - r.left + 14)), Y = Math.min(r.height - this.choice.offsetHeight - 6, Math.max(6, cy - r.top - 22)); this.choice.style.transform = `translate(${X.toFixed(0)}px,${Y.toFixed(0)}px)`;
   }
   private choice = el('div', 'map-choice');
@@ -65,21 +65,21 @@ export class MapScreen implements Screen {
   private called(q: Pick): string { const g = this.sh.g; return (q.kind === 'site' ? this.map.sites.find((s) => s.id === q.id)?.name : q.kind === 'start' ? starts(g).find((s) => s.id === q.id)?.name : q.kind === 'landmark' ? landmarks(g).find((s) => s.id === q.id)?.name : q.kind === 'rival' ? g.rivals.list.find((s) => String(s.id) === q.id)?.name : hidden(g).find((s) => s.id === q.id)?.name) ?? FIND[(hidden(g).find((s) => s.id === q.id)?.kind ?? 'jump') as keyof typeof FIND]; }
   private hop(d: number): void { const L = this.map.picks(this.sh.g); if (!L.length) return; const now = this.map.picked, i = now ? L.findIndex((q) => q.kind === now.kind && q.id === now.id) : -1, n = L[(i + d + L.length + (i < 0 && d < 0 ? 1 : 0)) % L.length]; this.map.picked = n; this.map.go(n.pos, 1.9); this.info(n); this.sh.sound('move'); }
 
-  private show(name: string, sub: string, a: [string, string], b: [string, string] | null, go?: [string, () => void]): void { this.name = name; this.nm.set(name.toUpperCase()); this.di.set(sub.toUpperCase()); this.k1.set(a[0]); this.v1.set(a[1]); this.ln2.classList.toggle('off', !b); if (b) { this.k2.set(b[0]); this.v2.set(b[1]); } this.act = go?.[1] ?? null; this.go.classList.toggle('off', !go); if (go) this.goT.set(go[0]); this.sync(); }
+  private show(name: string, sub: string, a: [string, string], b: [string, string] | null, go?: [string, () => void]): void { this.name = name; this.nm.set(title(name)); this.di.set(sub); this.k1.set(a[0]); this.v1.set(a[1]); this.ln2.classList.toggle('off', !b); if (b) { this.k2.set(b[0]); this.v2.set(b[1]); } this.act = go?.[1] ?? null; this.go.classList.toggle('off', !go); if (go) this.goT.set(go[0]); this.sync(); }
   /** Buttons and the line about where you are going. */
   private sync(): void {
     const g = this.sh.g, G = g.modes.goal ?? null, W = this.want, can = this.sh.canDrive, same = !!G && !!W && G.kind === W.kind && G.id === W.id && (W.kind !== 'point' || Math.hypot(G.pos.x - W.pos.x, G.pos.z - W.pos.z) < 3);
-    this.drive.classList.toggle('off', !W || !can); this.drive.classList.toggle('stop', same); this.driveT.set(same ? 'CANCEL THE DRIVE' : 'DRIVE THERE'); this.tip.set(!can ? (W ? 'YOU CAN DRIVE THERE AFTER THIS RUN' : '') : W ? '' : this.shut || 'TAP A MARK OR A ROAD TO DRIVE THERE'); this.panel.classList.toggle('going', !!G && !same); if (G) this.to.set(G.name.toUpperCase());
+    this.drive.classList.toggle('off', !W || !can); this.drive.classList.toggle('stop', same); this.driveT.set(same ? 'CANCEL THE DRIVE' : 'DRIVE THERE'); this.tip.set(!can ? (W ? 'YOU CAN DRIVE THERE AFTER THIS RUN' : '') : W ? '' : this.shut || 'TAP A MARK OR A ROAD TO DRIVE THERE'); this.panel.classList.toggle('going', !!G && !same); if (G) this.to.set(title(G.name));
   }
   private toggle(): void { const g = this.sh.g, W = this.want; if (!W || !this.sh.canDrive) return; if (this.drive.classList.contains('stop')) this.stop(); else this.sh.drive(W); }
   /** No drive any more: back to the road, like DRIVE THERE. */ private stop(): void { const g = this.sh.g; g.modes.setGoal?.(null); this.sh.sound('back'); this.sync(); if (g.playing && g.paused) g.setPaused(false); }
   private info(q: Pick): void {
     this.shut = '';
-    const g = this.sh.g, d = g.save.d, want = (name: string) => { this.want = { kind: GOAL[q.kind], id: q.id, name, pos: q.pos }; }, area = DISTRICT[g.world.districtAt(q.pos.x, q.pos.z)]?.name.toUpperCase() ?? '';
+    const g = this.sh.g, d = g.save.d, want = (name: string) => { this.want = { kind: GOAL[q.kind], id: q.id, name, pos: q.pos }; }, area = DISTRICT[g.world.districtAt(q.pos.x, q.pos.z)]?.name ?? '';
     if (q.kind === 'site') { const s = this.map.sites.find((x) => x.id === q.id)!; if (s.open && s.ready) want(s.name); else { this.want = null; this.shut = s.ready ? `LOCKED. OPENS AT LEVEL ${s.level}` : 'STILL BEING BUILT'; } this.show(s.name, 'Crash site', ['BEST BILL', s.best ? '$' + commas(s.best) : 'NONE YET'], ['GOLD', '$' + commas(s.medals[2])], s.open && s.ready ? ['CRASH NOW', () => this.sh.play('pileup', s.event)] : undefined); }
     else if (q.kind === 'start') { const s = starts(g).find((x) => x.id === q.id)!, e = d.events[s.id]; if (s.open) want(s.name); else { this.want = null; this.shut = `LOCKED. OPENS AT LEVEL ${raceEvents(g).find((x) => x.id === s.id)?.level ?? '?'}`; } this.show(s.name, { circuit: 'Circuit', sprint: 'Sprint', scramble: 'Scramble, any order', duel: 'Duel' }[s.type], ['STARS', `${e?.stars ?? 0} OF 3`], ['BEST PLACE', e?.place ? `${e.place}` : 'NONE YET'], s.open ? ['RACE NOW', () => this.sh.play('race', s.id)] : undefined); }
     else if (q.kind === 'hidden') { const h = hidden(g).find((x) => x.id === q.id), t = h ? FIND[h.kind] ?? 'Find' : 'Find', got = d.found.includes(q.id); want(h?.name ?? t); this.show(h?.name ?? t, h?.name ? t : 'Find', ['DISTRICT', area], ['FOUND', got ? 'YES' : 'NOT YET']); }
-    else if (q.kind === 'rival') { const r = g.rivals.list.find((x) => String(x.id) === q.id); want(r?.name ?? 'Rival'); this.show(r?.name ?? 'Rival', 'Rival', ['DISTRICT', area], ['DRIVES A', (r?.vehicle.def.name ?? '').toUpperCase()]); }
+    else if (q.kind === 'rival') { const r = g.rivals.list.find((x) => String(x.id) === q.id); want(r?.name ?? 'Rival'); this.show(r?.name ?? 'Rival', 'Rival', ['DISTRICT', area], ['DRIVES A', title(r?.vehicle.def.name ?? '')]); }
     else { const l = landmarks(g).find((x) => x.id === q.id); want(l?.name ?? 'Place'); this.show(l?.name ?? '', l?.secret ? 'Hidden place' : 'Landmark', ['DISTRICT', area], null); }
   }
   /** A tapped road, or the one you are on. */

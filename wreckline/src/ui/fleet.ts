@@ -3,7 +3,7 @@
  * The rules offer it as `g.garage`; without them the plain list of cars is shown, with no talents and no goals.
  */
 import type { Game } from '../core/contracts';
-import { commas } from './dom';
+import { commas, title } from './dom';
 import { CARS, STARTER, carEarned, carHint, paintNumbers, selectCar } from '../tasks/economy';
 
 export interface CarGoal { id: string; text: string; have: number; need: number; done: boolean; /** 0 = the paint is the reward. */ scrap: number }
@@ -70,6 +70,6 @@ const MORE: Record<string, [string, string]> = {
 /** "6 MORE WRECKS: TUSK IS YOURS": the vehicle that is nearest, by its task or by the level, whichever is closer. '' = all of them are yours. */
 export function nextCar(g: Game): string {
   const lv = g.save.d.level; let b: CarCard | null = null, bs = -1; for (const c of fleet(g)) if (!c.owned && built(g, c.id)) { const s = share(c, lv); if (s > bs) { bs = s; b = c; } } if (!b) return '';
-  const u = b.unlock, task = u && !/^reach level/i.test(u.text) && u.have / u.need >= lv / b.level, n = Math.max(1, Math.ceil(task ? u!.need - u!.have : b.level - lv)), w = task ? MORE[b.id] : (['MORE LEVEL', 'MORE LEVELS'] as [string, string]);
-  return w ? `${commas(n)} ${w[n === 1 ? 0 : 1]}: ${b.name} IS YOURS` : `${u!.text.toUpperCase()}: ${b.name} IS YOURS`;
+  const u = b.unlock, task = u && !/^reach level/i.test(u.text) && u.have / u.need >= lv / b.level, n = Math.max(1, Math.ceil(task ? u!.need - u!.have : b.level - lv)), w = task ? MORE[b.id] : (['more level', 'more levels'] as [string, string]);
+  return w ? `${commas(n)} ${w[n === 1 ? 0 : 1]}: ${title(b.name)} is yours` : `${u!.text}: ${title(b.name)} is yours`;
 }

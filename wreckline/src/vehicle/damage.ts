@@ -45,8 +45,8 @@ export interface DentOptions {
   maxDepth?: number;
   /** 0 = smooth bowl, 1 = very crumpled. */
   noise?: number;
-  /** Optional normals to tilt so gloss breaks up over the dent. Same component type for both; int8 or float. */
-  normals?: Int8Array | Float32Array; restNormals?: Int8Array | Float32Array; normalStride?: number;
+  /** Optional normals to tilt so gloss breaks up over the dent. Same component type for both; int8, int16 or float. */
+  normals?: Int8Array | Int16Array | Float32Array; restNormals?: Int8Array | Int16Array | Float32Array; normalStride?: number;
 }
 /** Reused between calls. `ranges` holds `n` pairs [first vertex, vertex count]. */
 export interface DentResult { touched: number; n: number; ranges: number[] }
@@ -58,10 +58,17 @@ function crumple(x: number, y: number, z: number): number {
   const b = Math.sin(x * 23.0 - y * 17.0 + z * 3.1) * Math.sin(z * 21.0 + y * 13.0 + 2.1);
   return a * 0.65 + b * 0.35;
 }
+/** The folds of every corner of a body, and the two random tilts of its normal, worked out once per body (they hang on the resting place only): three bytes per corner. A body of 40,000 corners then takes a dent in under a millisecond. */
+const known = new WeakMap<Float32Array, Int8Array>();
+export function folds(rest: Float32Array): Int8Array {
+  let F = known.get(rest); if (F) return F; const n = rest.length / 3; F = new Int8Array(n * 3);
+  for (let i = 0; i < n * 3; i += 3) { const x = rest[i], y = rest[i + 1], z = rest[i + 2]; F[i] = Math.round(crumple(x, y, z) * 127); F[i + 1] = Math.round(Math.sin(x * 17 - z * 13 + 1) * 127); F[i + 2] = Math.round(Math.sin(y * 19 + x * 11 + 2) * 127); }
+  known.set(rest, F); return F;
+}
 
 /**
  * Bend `positions` (xyz per vertex) with one dent. `rest` is the undamaged copy. Returns which vertices moved.
- * Deterministic, allocation-free, well under 1 ms for a 9000-vertex car.
+ * Deterministic. Nothing is allocated after the first dent of a body (`folds`); about 1 ms for a car of 40,000 corners.
  */
 export function applyDent(positions: Float32Array, rest: Float32Array, dent: Dent, partOf: ArrayLike<number> | null, o: DentOptions = {}): DentResult {
   const ps = o.partStride ?? 1, po = o.partOffset ?? 0, skip = (o.skipMask ?? 0) | WHEEL_BITS;
@@ -70,13 +77,13 @@ export function applyDent(positions: Float32Array, rest: Float32Array, dent: Den
   const dl = Math.hypot(dent.dx, dent.dy, dent.dz) || 1, dx = dent.dx / dl, dy = dent.dy / dl, dz = dent.dz / dl;
   result.touched = 0; result.n = 0;
   if (!(r > 0) || !(depth > 0)) return result;
-  const ranges = result.ranges; let start = -1, last = -100;
+  const F = folds(rest), ranges = result.ranges, unit = nrm instanceof Int8Array ? 1 / 127 : nrm instanceof Int16Array ? 1 / 32767 : 1; let start = -1, last = -100;
   for (let i = 0, k = 0; i < count; i++, k += 3) {
     const x = rest[k], ex = x - cx; if (ex > r || ex < -r) continue;
     const z = rest[k + 2], ez = z - cz; if (ez > r || ez < -r) continue;
     const y = rest[k + 1], ey = y - cy, d2 = ex * ex + ey * ey + ez * ez; if (d2 >= r2) continue;
     if (partOf && (skip >> partOf[i * ps + po]) & 1) continue;
-    const q = 1 - d2 / r2, f = q * q, c = crumple(x, y, z);
+    const q = 1 - d2 / r2, f = q * q, c = F[k] / 127;
     // The bowl, uneven, plus folds that are strongest halfway out where sheet metal buckles.
     const push = depth * f * (1 + noise * 0.6 * c), fold = depth * noise * 0.55 * q * (1 - q) * 4 * c;
     let px = positions[k] + dx * push - ex / r * fold * 0.5, py = positions[k + 1] + dy * push + fold * 0.35, pz = positions[k + 2] + dz * push - ez / r * fold * 0.5;
@@ -88,9 +95,9 @@ export function applyDent(positions: Float32Array, rest: Float32Array, dent: Den
     positions[k] = px; positions[k + 1] = py; positions[k + 2] = pz;
     if (nrm && rn) {
       // n' = n - grad(f) * depth * (d . n), then a random tilt for the folds.
-      const j = i * ns, s8 = nrm instanceof Int8Array ? 1 / 127 : 1; let nx = nrm[j] * s8, ny = nrm[j + 1] * s8, nz = nrm[j + 2] * s8;
+      const j = i * ns, s8 = unit; let nx = nrm[j] * s8, ny = nrm[j + 1] * s8, nz = nrm[j + 2] * s8;
       const dn = dx * nx + dy * ny + dz * nz, g = 4 * q / r2 * depth * dn, w = noise * f * 0.9;
-      nx += ex * g + w * c; ny += ey * g + w * 0.8 * Math.sin(x * 17 - z * 13 + 1); nz += ez * g + w * 0.8 * Math.sin(y * 19 + x * 11 + 2);
+      nx += ex * g + w * c; ny += ey * g + w * 0.8 / 127 * F[k + 1]; nz += ez * g + w * 0.8 / 127 * F[k + 2];
       const l = 1 / (s8 * (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1));
       nrm[j] = s8 === 1 ? nx * l : Math.round(nx * l); nrm[j + 1] = s8 === 1 ? ny * l : Math.round(ny * l); nrm[j + 2] = s8 === 1 ? nz * l : Math.round(nz * l);
     }
@@ -103,7 +110,7 @@ export function applyDent(positions: Float32Array, rest: Float32Array, dent: Den
 }
 
 /** Undo everything. */
-export function restoreMesh(positions: Float32Array, rest: Float32Array, normals?: Int8Array | Float32Array, restNormals?: Int8Array | Float32Array): void {
+export function restoreMesh(positions: Float32Array, rest: Float32Array, normals?: Int8Array | Int16Array | Float32Array, restNormals?: Int8Array | Int16Array | Float32Array): void {
   positions.set(rest); if (normals && restNormals) (normals as Float32Array).set(restNormals as Float32Array);
 }
 

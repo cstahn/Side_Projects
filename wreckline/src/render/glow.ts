@@ -8,19 +8,19 @@ export const LIGHT_PAINT = { transparent: true, depthWrite: false, blending: THR
 export const LIGHT_PAINT_GLSL = 'uniform float uNight; vec4 lightPaint(vec3 c, float a){ float day = 1. - uNight; a = min(1., a * (1. + day * 1.6)); return vec4(c * a, a * day); }';
 
 const HALO_V = /* glsl */`
-  attribute vec4 iA; attribute vec4 iB; varying vec2 vQ; varying vec3 vC; varying float vK; uniform float uTime, uNight, uStatic, uAspect, uGlowK;
+  attribute vec4 iA; attribute vec4 iB; varying vec2 vQ; varying vec3 vC; varying float vK; uniform float uTime, uNight, uStatic, uAspect, uGlowK, uMirror;
   void main(){
     float mode=floor(iB.w), ph=fract(iB.w), k=1.;
     if(mode==1.) k=.55+.45*step(.18,fract(sin(floor(uTime*13.+ph*97.))*43758.5))*step(.3,fract(uTime*.37+ph)+.45);
     else if(mode==2.) k=step(.5,fract(uTime*.55+ph)); else if(mode==3.) k=.35+.65*step(.66,fract(uTime*1.1+ph));
     vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=-c.z; float s=iA.w; if(uStatic>.5){ k*=mix(.0,.7,uNight); /* warning lamps at road height must not become a ball of light in front of the bend they warn of */ k*=1.-.7*(1.-smoothstep(1.5,4.,iA.y-cameraPosition.y))*(1.-smoothstep(12.,55.,d)); } else k*=mix(.4,1.,uNight); k*=mix(.35,1.,min(uGlowK,1.))*max(1.,uGlowK*.8);
     float far=smoothstep(520.,160.,d); k*=far; s*=1.+d*.0045; vK=k; vC=iB.rgb*k; vQ=position.xy*2.;
-    c.xyz*=(d-min(.6,d*.25))/d; c.xy+=position.xy*2.*s*vec2(1.7,1.); gl_Position=projectionMatrix*c; if(k<.01||d<.4) gl_Position=vec4(2.,2.,2.,1.);
+    c.xyz*=(d-min(.6,d*.25))/d; c.xy+=position.xy*2.*s; gl_Position=projectionMatrix*c; if(k<.01||d<.4||(uMirror>1.5&&distance(iA.xyz,cameraPosition)<5.2)) gl_Position=vec4(2.,2.,2.,1.); /* a car does not mirror its own lamps (probe.ts) */
   }`;
 const HALO_F = /* glsl */`
   varying vec2 vQ; varying vec3 vC; varying float vK;
-  void main(){ vec2 q=vQ*vec2(1.7,1.); float r=length(q); float core=exp(-r*r*46.)*2.0, soft=pow(max(0.,1.-r),3.2)*.16; float streak=exp(-abs(vQ.y)*34.)*pow(max(0.,1.-abs(vQ.x)),2.6)*.16;
-    float a=core+soft+streak; if(a<.004) discard; gl_FragColor=vec4(vC*a,1.); }`;
+  void main(){ float r=length(vQ), core=exp(-r*r*58.)*2.6, soft=pow(max(0.,1.-r),3.4)*.12; /* a lamp in slightly damp air: a small hot heart, a faint glow round it, no star */
+    float a=core+soft; if(a<.004) discard; gl_FragColor=vec4(vC*a,1.); }`;
 const POOL_V = /* glsl */`
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; flat varying float vT; varying float vD;
   void main(){ vQ=position.xy*2.; vT=iC.w; vC=iB.rgb; float s=sin(iB.w), k=cos(iB.w); vec2 p=vQ*iC.xy; vec3 w=iA.xyz+vec3(p.x*k-p.y*s,0.,-p.x*s-p.y*k); w.y+=iC.z*vQ.y; vec4 c=viewMatrix*vec4(w,1.); vD=-c.z;
@@ -30,7 +30,7 @@ const POOL_F = /* glsl */`
   void main(){ float r=length(vQ), a;
     if(vT<.5) a=pow(max(0.,1.-r),1.6);                                                   /* round pool */
     else if(vT<1.5){ float t=vQ.y*.5+.5; float w=mix(.16,.95,t); a=smoothstep(w,w*.25,abs(vQ.x))*pow(1.-t,1.25)*smoothstep(0.,.07,t)*(.12+.88*smoothstep(5.,24.,vD)); } /* headlight fan, forward = +y */
-    else { vec2 q=abs(vQ); float e=pow(pow(q.x,4.)+pow(q.y,4.),.25); a=smoothstep(1.,.62,e)*(.35+.65*smoothstep(.35,.72,e)); }               /* underglow */
+    else { vec2 q=abs(vQ); float e=pow(pow(q.x,4.)+pow(q.y,4.),.25); a=.13*exp(-pow(max(0.,e-.64)*8.5,1.25))*smoothstep(1.,.8,e)*smoothstep(.30,.72,e); }               /* light under the sill: brightest along the edge of the car, soft outwards */
     if(a<.003) discard; gl_FragColor=vec4(vC*a*mix(.4,1.,uNight),1.); }`; // light on the ground is weak in daylight
 
 class Batch {
@@ -67,8 +67,8 @@ const col = new THREE.Color();
 export class Glow {
   /** Street lamps in sight, chosen from `all` every few metres. */ readonly fixed: Batch; readonly halos: Batch; readonly pools: Batch; private allA = new Float32Array(4096 * 4); private allB = new Float32Array(4096 * 4); private all = 0; private pick = new Pick();
   constructor(scene: THREE.Scene) {
-    this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uStatic: { value: 1 } }, 20);
-    this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uStatic: { value: 0 } }, 21);
+    this.fixed = new Batch(4096, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uMirror: U.uMirror, uStatic: { value: 1 } }, 20);
+    this.halos = new Batch(512, ['iA', 'iB'], HALO_V, HALO_F, { uTime: U.uTime, uNight: U.uLit, uGlowK: U.uGlowK, uMirror: U.uMirror, uStatic: { value: 0 } }, 21);
     this.pools = new Batch(192, ['iA', 'iB', 'iC'], POOL_V, POOL_F, { uNight: U.uLit }, 5);
     scene.add(this.fixed.mesh, this.halos.mesh, this.pools.mesh);
   }

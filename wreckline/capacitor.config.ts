@@ -11,7 +11,7 @@ const config: CapacitorConfig = {
   appName: 'Total Loss Club',
   webDir: 'dist',
   // Same colour as the boot screen, so there is never a white flash between the launch screen and the game.
-  backgroundColor: '#05060f',
+  backgroundColor: '#0c0e12',
   // No `server` block on purpose: everything is served from inside the app. Never commit a server.url here.
   ios: {
     contentInset: 'never',

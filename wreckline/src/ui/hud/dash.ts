@@ -1,16 +1,17 @@
 /**
  * The instrument for thumbs: a low strip under the car instead of a round clock, so nothing stands on the road.
- * Rising lamps = revs, thin bar = boost (cut into shots in a race), big number = speed, three diamonds = mayhem.
+ * Top edge: a hair-thin line for the revs. Middle: the speed, large, and beside it three diamonds (mayhem), the unit and the gear. Bottom edge: the boost, cut into shots in a race.
  */
 import type { Game } from '../../core/contracts';
 import { clamp01 } from '../../core/math';
+import { font } from '../fonts';
 import { pal, palVersion, rgba } from '../palette';
-import { Surface } from './canvas';
+import { Surface, pill } from './canvas';
 import type { Gauge } from './gauge';
 
-const N = 26, RED = 0.86;
+const RED = 0.86, X0 = 11, XW = 130, STEPS = 65, /** Baseline and size of the speed. */ BASE = 40, SIZE = 29, CELL = 18.6;
 export class Dash {
-  readonly s = new Surface('dash-c'); private lit = new Surface(''); private face = new Surface(''); private glyph = new Surface(''); private gw = 0; private gh = 0; private u = 1; private sig = ''; private pv = -1; private fonts = false; private t = 0; private mph = false; /** No diamonds: nothing to spend them on. */ bare = false;
+  readonly s = new Surface('dash-c'); private face = new Surface(''); private glyph = new Surface(''); private gw = 0; private gh = 0; private u = 1; private sig = ''; private pv = -1; private fonts = false; private t = 0; private mph = false; /** No diamonds: nothing to spend them on. */ bare = false;
   static readonly W = 152; static readonly H = 54;
   resize(u: number): void { this.u = u; this.pv = -1; }
   fontsReady(): void { this.fonts = true; this.pv = -1; }
@@ -18,39 +19,42 @@ export class Dash {
   /** Works from the numbers the round clock has already smoothed. */
   update(g: Game, dt: number, G: Gauge): void {
     const W = Dash.W * this.u, H = Dash.H * this.u, mph = g.settings.v.units === 'mph'; this.t += dt; if (this.s.fit(W, H) || this.pv !== palVersion || mph !== this.mph) { this.pv = palVersion; this.mph = mph; this.bake(W, H); this.sig = ''; }
-    const v = g.vehicles.player, R = g.modes.view.race, lamps = Math.round(clamp01(G.revs) * N), whole = Math.floor(G.cells + 0.001), burn = v.boosting || (R?.burning ?? 0) > 0;
-    const sig = `${this.bare ? 1 : 0} ${lamps} ${G.kmh} ${G.gear} ${v.wrecked ? 1 : 0} ${Math.round(G.cells * 24)} ${R ? `${R.shots} ${Math.round(R.shotFill * 24)} ${Math.round(R.burning * 40)}` : Math.round(G.boost * 90)} ${burn ? Math.floor(this.t * 30) : whole ? Math.floor(this.t * 12) : 0}`;
-    if (sig === this.sig) return; this.sig = sig; this.draw(g, G, lamps, whole, burn, v.wrecked);
+    const v = g.vehicles.player, R = g.modes.view.race, revs = Math.round(clamp01(G.revs) * STEPS), burn = v.boosting || (R?.burning ?? 0) > 0;
+    const sig = `${this.bare ? 1 : 0} ${revs} ${G.kmh} ${G.gear} ${v.wrecked ? 1 : 0} ${Math.round(G.cells * 24)} ${R ? `${R.shots} ${Math.round(R.shotFill * 24)} ${Math.round(R.burning * 40)}` : Math.round(G.boost * 120)} ${burn ? 1 : 0}`;
+    if (sig === this.sig) return; this.sig = sig; this.draw(g, G, revs / STEPS, burn, v.wrecked);
   }
-  private lamp(x: CanvasRenderingContext2D, i: number): void { const k = i / (N - 1), h = 4 + 10 * k * k, px = 5 + i * 5.55, y = 16.5; x.beginPath(); x.moveTo(px + h * 0.22, y - h); x.lineTo(px + h * 0.22 + 3.9, y - h); x.lineTo(px + 3.9, y); x.lineTo(px, y); x.closePath(); x.fill(); }
   private bake(W: number, H: number): void {
-    const u = this.u; for (const f of [this.face, this.lit]) f.fit(W, H); let x = this.face.begin(); x.scale(u, u);
-    x.fillStyle = 'rgba(8,9,28,.58)'; x.beginPath(); x.moveTo(8, 1); x.lineTo(152, 1); x.lineTo(144, 53.5); x.lineTo(0, 53.5); x.closePath(); x.fill(); x.strokeStyle = 'rgba(160,182,255,.22)'; x.lineWidth = 1; x.stroke();
-    for (let i = 0; i < N; i++) { x.fillStyle = i / N >= RED ? rgba(pal.bad, 0.3) : 'rgba(160,182,255,.17)'; this.lamp(x, i); }
-    if (this.fonts) { x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = 'italic 700 11px "Barlow Condensed"'; x.fillStyle = 'rgba(200,212,255,.9)'; x.fillText(this.mph ? 'MPH' : 'KM/H', 119, 49); }
-    x = this.lit.begin(); x.scale(u, u); for (let i = 0; i < N; i++) { x.fillStyle = i / N >= RED ? pal.bad : i < N * 0.42 ? '#dfe6ff' : pal.heat; this.lamp(x, i); }
-    const fs = 24 * u, w = (this.gw = Math.ceil(fs * 0.86)), h = (this.gh = Math.ceil(fs * 1.35)), q = (this.glyph.fit(w * 12, h * 2), this.glyph.begin()); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#f4f7ff'; if (!this.fonts) return;
-    const put = (t: string, i: number, row: number) => { q.save(); q.translate(w * (i + 0.5), h * (row + 0.5)); q.transform(1, 0, -0.18, 1, 0, 0); q.fillText(t, 0, 0); q.restore(); };
-    q.font = `400 ${fs}px Anton`; for (let i = 0; i < 10; i++) put(String(i), i, 0); q.font = `400 ${13 * u}px Anton`; q.fillStyle = pal.heat; for (let i = 1; i < 10; i++) put(String(i), i, 1); put('R', 10, 1); put('-', 11, 1);
+    const u = this.u; this.face.fit(W, H); const x = this.face.begin(); x.scale(u, u);
+    x.fillStyle = 'rgba(12,14,18,.74)'; x.beginPath(); x.roundRect(0.5, 0.5, 151, 53, 10); x.fill(); x.strokeStyle = 'rgba(255,255,255,.10)'; x.lineWidth = 1; x.stroke();
+    pill(x, X0, 8, XW * RED - 1.5, 2.6, 'rgba(255,255,255,.18)'); pill(x, X0 + XW * RED + 1.5, 8, XW * (1 - RED) - 1.5, 2.6, rgba(pal.bad, 0.5));
+    if (this.fonts) { x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.font = font('n', 550, 11); x.fillStyle = 'rgba(245,246,248,.72)'; x.fillText(this.mph ? 'mph' : 'km/h', X0 + CELL * 3 + 6, BASE); }
+    // digits: one row bright, one row faint for the noughts in front
+    const w = (this.gw = Math.ceil(CELL * u * 1.1)), h = (this.gh = Math.ceil(SIZE * u * 1.1)), q = (this.glyph.fit(w * 10, h * 2), this.glyph.begin()); q.textAlign = 'center'; q.textBaseline = 'alphabetic'; if (!this.fonts) return;
+    q.font = font('w', 750, SIZE * u); for (const [row, c] of [[0, '#f5f6f8'], [1, 'rgba(245,246,248,.20)']] as const) { q.fillStyle = c; for (let i = 0; i < 10; i++) q.fillText(String(i), w * (i + 0.5), h * (row + 0.82)); }
   }
-  private stamp(x: CanvasRenderingContext2D, i: number, row: number, px: number, py: number): void { const k = this.glyph.k, w = this.gw, h = this.gh, u = this.u; x.drawImage(this.glyph.c, i * w * k, row * h * k, w * k, h * k, px - w / u / 2, py - h / u / 2, w / u, h / u); }
-  private draw(g: Game, G: Gauge, lamps: number, whole: number, burn: boolean, dead: boolean): void {
+  private stamp(x: CanvasRenderingContext2D, d: number, row: number, cx: number): void { const k = this.glyph.k, w = this.gw, h = this.gh, u = this.u; x.drawImage(this.glyph.c, d * w * k, row * h * k, w * k, h * k, cx - w / u / 2, BASE - (h / u) * 0.82, w / u, h / u); }
+  private draw(g: Game, G: Gauge, revs: number, burn: boolean, dead: boolean): void {
     const u = this.u, x = this.s.begin(), R = g.modes.view.race; x.drawImage(this.face.c, 0, 0, this.s.w, this.s.h); x.scale(u, u); if (dead) x.globalAlpha = 0.45;
-    if (lamps > 0) { x.save(); x.beginPath(); x.rect(0, 0, 5 + lamps * 5.55 + 1.5, 18); x.clip(); x.drawImage(this.lit.c, 0, 0, Dash.W, Dash.H); x.restore(); }
-    // boost: one bar, or shots
-    const bx = 7, bw = 138, y = 20.5, h = 4.6, bar = (a: number, b: number, col: string) => { if (b <= a) return; x.fillStyle = col; x.beginPath(); x.moveTo(bx + bw * a, y); x.lineTo(bx + bw * b, y); x.lineTo(bx + bw * b - 1.2, y + h); x.lineTo(bx + bw * a - 1.2, y + h); x.fill(); };
+    pill(x, X0, 8, XW * Math.min(RED, revs) - 1.5, 2.6, '#f5f6f8'); if (revs > RED) pill(x, X0 + XW * RED + 1.5, 8, XW * (revs - RED) - 1.5, 2.6, pal.bad);
+    // boost: one line, or shots
+    const y = 45.4, h = 2.8, bar = (a: number, b: number, c: string) => pill(x, X0 + XW * a, y, XW * (b - a), h, c), col = burn ? '#ffffff' : pal.boost;
     if (R) {
-      const m = Math.max(1, R.shotsMax), gap = 0.012; for (let i = 0; i < m; i++) { const a = i / m + gap, b = (i + 1) / m - gap, L = b - a; bar(a, b, 'rgba(3,4,16,.8)'); if (i < R.shots) bar(a, b, pal.boost); else if (i === R.shots) { if (R.burning > 0) bar(a, a + L * R.burning, Math.floor(this.t * 30) & 1 ? '#fff' : pal.boost); else bar(a, a + L * clamp01(R.shotFill), rgba(pal.boost, 0.45)); } }
-    } else { bar(0, 1, 'rgba(3,4,16,.8)'); bar(0, G.boost, burn && Math.floor(this.t * 30) & 1 ? '#fff' : pal.boost); }
-    // speed and gear
-    let q = G.kmh; const n = q > 99 ? 3 : q > 9 ? 2 : 1; if (this.fonts) { for (let i = 0; i < n; i++, q = Math.floor(q / 10)) this.stamp(x, q % 10, 0, 108 - i * 12.2, 41.2); this.stamp(x, dead ? 11 : G.gear < 0 ? 10 : Math.min(9, G.gear), 1, 126, 34.5); }
-    // mayhem
-    const pulse = 0.5 + 0.5 * Math.sin(this.t * 6);
-    for (let i = 0; i < 3 && !this.bare; i++) {
-      const cx = 14 + i * 16, cy = 40, on = i < whole, r = 6.6, f = clamp01(G.cells - i), path = (k: number) => { x.beginPath(); x.moveTo(cx, cy - r * k); x.lineTo(cx + r * k, cy); x.lineTo(cx, cy + r * k); x.lineTo(cx - r * k, cy); x.closePath(); };
-      if (on) { path(1.35 + 0.15 * pulse); x.fillStyle = rgba(pal.mayhem, 0.35); x.fill(); } path(1); x.fillStyle = 'rgba(3,4,16,.8)'; x.fill();
-      if (f > 0) { x.save(); path(1); x.clip(); x.fillStyle = on ? pal.mayhem : rgba(pal.mayhem, 0.5); x.fillRect(cx - r, cy + r - 2 * r * f, r * 2, r * 2 * f); x.restore(); } path(1); x.strokeStyle = on ? '#fff' : rgba(pal.mayhem, 0.75); x.lineWidth = 1.1; x.stroke();
+      const m = Math.max(1, R.shotsMax), gap = 0.014; for (let i = 0; i < m; i++) { const a = i / m + (i ? gap : 0), b = (i + 1) / m - (i < m - 1 ? gap : 0), L = b - a; bar(a, b, 'rgba(255,255,255,.18)'); if (i < R.shots) bar(a, b, pal.boost); else if (i === R.shots) { if (R.burning > 0) bar(a, a + L * R.burning, col); else bar(a, a + L * clamp01(R.shotFill), rgba(pal.boost, 0.5)); } }
+    } else { bar(0, 1, 'rgba(255,255,255,.18)'); bar(0, G.boost, col); }
+    if (this.fonts) {
+      let q = G.kmh; for (let i = 0; i < 3; i++, q = Math.floor(q / 10)) this.stamp(x, q % 10, q > 0 || i === 0 ? 0 : 1, X0 + CELL * (2.5 - i));
+      const hot = revs > RED; x.beginPath(); x.roundRect(120, 19, 21, 21, 6); x.fillStyle = hot ? pal.bad : 'rgba(255,255,255,.12)'; x.fill(); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = font('w', 700, 14); x.fillStyle = '#f5f6f8'; x.fillText(dead ? '-' : G.gear < 0 ? 'R' : String(Math.min(9, G.gear)), 130.5, 34.6);
     }
+    if (!this.bare) diamonds(x, X0 + CELL * 3 + 11, 23.4, 13, 4.4, G.cells);
     x.globalAlpha = 1;
+  }
+}
+/** Three mayhem cells. A full one is solid, one that is filling rises inside its outline. */
+export function diamonds(x: CanvasRenderingContext2D, x0: number, y: number, step: number, r: number, cells: number): void {
+  for (let i = 0; i < 3; i++) {
+    const cx = x0 + i * step, f = clamp01(cells - i), path = () => { x.beginPath(); x.moveTo(cx, y - r); x.lineTo(cx + r, y); x.lineTo(cx, y + r); x.lineTo(cx - r, y); x.closePath(); };
+    x.lineJoin = 'round'; x.lineWidth = r * 0.3; path(); x.fillStyle = 'rgba(255,255,255,.10)'; x.fill();
+    if (f > 0) { x.save(); path(); x.clip(); x.fillStyle = f >= 0.999 ? pal.mayhem : rgba(pal.mayhem, 0.6); x.fillRect(cx - r, y + r - 2 * r * f, r * 2, r * 2 * f); x.restore(); }
+    path(); x.strokeStyle = f >= 0.999 ? pal.mayhem : 'rgba(255,255,255,.42)'; x.stroke();
   }
 }

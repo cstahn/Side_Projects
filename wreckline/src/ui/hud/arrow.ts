@@ -1,10 +1,11 @@
 /**
- * The sign at the top: a satnav. It says one thing at a time, and never points at a wall.
+ * The sign at the top: a satnav. Arrow, distance, and beside it what comes straight after. It says one thing at a time, and never points at a wall.
+ * The whole plate has the colour of the message (css/hud.css): dark = news, yellow = hold now, green with a tick = understood, red = wrong. This file draws the arrow.
  *   no bend near    a straight arrow, the way to the place, its name small
  *   a bend coming   a bent arrow, LEFT or RIGHT, and the metres to the bend counting down; THEN RIGHT below when a second bend follows at once
  *   turned too soon the thumb already holds the lock, the car waits for the right moment by itself: LEFT IN 40 M, and the arrow fills up with yellow
  *   too fast        BRAKE, red, only for those whose car does not brake by itself
- *   the moment      LEFT NOW, dark on bright yellow, beating, until the car points down the new street
+ *   the moment      Left now, dark on bright yellow, beating, until the car points down the new street
  *   off course      a compass needle straight to the place, its name and how far it is. Nothing else (src/modes/steady.ts)
  *   it lies behind  a U-turn
  * Where there are no streets (the arena, a field) it is a compass needle as well. The straight arrow leans the way the road bends.
@@ -13,7 +14,7 @@ import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
 import { reachOf } from '../../vehicle/corner';
 import { Flag, Txt, anim, el, svg } from '../dom';
-import { pal, palVersion, rgba } from '../palette';
+import { NIGHT, SIGN, pal, palVersion, rgba } from '../palette';
 import { Surface, TAU } from './canvas';
 
 export type ArrowLook = 'next' | 'finish' | 'site';
@@ -25,8 +26,6 @@ export interface Way { to: V3; look: ArrowLook; name?: string; /** The place has
 export function step(dist: number, v: number, vc = 24, braking = false, /** The car waits for the corner by itself. */ helps = true): 0 | 1 | 2 {
   const at = helps ? 20 + v * 0.7 : 9 + v * 0.45 /* whoever steers alone turns when it says NOW: then it has to be the moment */, from = v * 1.2 + (v * v - vc * vc) / 36; return dist < at ? 2 : v > Math.max(26, vc + 2) && (braking || (dist < from && dist - at > v * 0.65)) ? 1 : 0;
 }
-const INK = '#05050f';
-/** Outline, tip up, in parts of the disc's radius. */ const TIP = -0.86, WING = 0.6, NECK = -0.1, SHAFT = 0.25, TAIL = 0.72;
 
 /** Angle of a target seen from the camera: 0 = straight ahead, + = to the right. */
 export function bearing(g: Game, p: V3): number {
@@ -44,7 +43,7 @@ export class Arrow {
   private a = 0; private t = 0; private w = 0; private drawn = ''; private look: ArrowLook = 'next'; private key = 0; private g: Glyph = 'up'; private side = 0; private sharp = 0; private last = 1e9; /** Metres at which the thumb went over too early, 0 = it did not. */ private asked = 0; private inside = false; private over = false; private h0 = 0; private slowOn: Flag; private armedOn: Flag; private gotOn: Flag; private longOn: Flag; private farOn: Flag; private askOn: Flag; private freshOn: Flag;
   private then = el('div', 'way-b', svg('<svg viewBox="0 0 24 24"><path d="M17 22V14a4 4 0 0 0-4-4H6"/><path d="M10.500 4.500 5 10l5.500 5.500"/></svg>')); private thenT: Txt; private thenOn: Flag; private thenR: Flag; private thenSide = 0;
   constructor() {
-    const w = el('b', 'way-w'), d = el('b', 'way-d'), n = el('span', 'way-n'), b = el('b'); this.then.append(b); this.root.append(this.s.c, el('div', 'way-t', el('div', 'way-r', w, d), n, this.then));
+    const w = el('b', 'way-w'), d = el('b', 'way-d'), n = el('span', 'way-n'), b = el('b'); this.then.append(b); this.root.append(this.s.c, el('div', 'way-t', el('div', 'way-m', el('div', 'way-r', w, d), n), this.then));
     this.word = new Txt(w); this.dist = new Txt(d); this.name = new Txt(n); this.thenT = new Txt(b); const f = (c: string) => new Flag(this.root, c); this.on = f('on'); this.turn = f('back'); this.bendOn = f('turns'); this.nowOn = f('now'); this.lostOn = f('missed'); this.askOn = f('asked'); this.armedOn = f('armed'); this.gotOn = f('got'); this.longOn = f('long'); this.slowOn = f('slow'); this.farOn = f('far'); this.freshOn = f('fresh'); this.thenOn = f('bends'); this.numOn = new Flag(d, 'off'); this.nameOn = new Flag(n, 'show'); this.thenR = new Flag(this.then, 'right');
   }
   resize(w: number): void { this.w = w; this.drawn = ''; }
@@ -53,7 +52,7 @@ export class Arrow {
 
   update(g: Game, dt: number, W: Way): void {
     const P = g.vehicles.player, me = P.pos, aim = W.aim ?? W.to, mph = g.settings.v.units === 'mph', T0 = W.turn, id = W.id ?? 0; this.t += dt; const first = this.on.set(true); if (first) this.a = bearing(g, aim);
-    if (id !== this.key || W.look !== this.look) { this.key = id; this.look = W.look; if (!first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.2)' }, { transform: 'translateX(-50%) scale(1)' }], 260); }
+    if (id !== this.key || W.look !== this.look) { this.key = id; this.look = W.look; if (!first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.08)' }, { transform: 'translateX(-50%) scale(1)' }], 220); }
     // --- which sign. A bend is over the moment the car points down the new street, whatever the rules still say: then the next one counts
     let glyph: Glyph = 'up', side = 0, metres = -1, now = false, brake = false; let b = bearing(g, aim); const wide = Math.abs(b), head = Math.atan2(P.fwd.x, P.fwd.z);
     let T = T0; if (T && T.dist < 3) { if (!this.inside) { this.inside = true; this.h0 = head; this.over = false; } const r = Math.abs(Math.atan2(Math.sin(head - this.h0), Math.cos(head - this.h0))); if (r > Math.max(0.35, this.sharp - 0.4)) this.over = true; } else this.inside = this.over = false;
@@ -69,47 +68,38 @@ export class Arrow {
     if (metres < 0) this.last = 1e9;
     // the car takes the corner over: it waits for the moment, then it turns
     const K = (P as unknown as { corner?: { on: boolean; wait?: boolean; held?: number; order?: number; side?: number } }).corner, helps = !!(P as unknown as { help?: number }).help; if (glyph === 'bend' && K?.on && !K.wait && metres < 25) { now = true; brake = false; } const ask = glyph === 'bend' && !now && !brake && !!K?.wait; if (!ask) this.asked = 0; else if (!this.asked) this.asked = Math.max(12, metres); const full = ask ? Math.round(12 * Math.min(1, Math.max(0.12, 1 - (metres < 0 ? 0 : metres) / this.asked))) / 12 : 0; this.askOn.set(ask); /* yellow = holding counts from here on; green = the order is taken, the thumb may go */ const mine = !!K && K.side === -side /* it is that corner, not some other one */, bides = glyph === 'bend' && mine && ((K!.on && !!K!.wait) || (!K!.on && (K!.order ?? 0) > 0)), got = glyph === 'bend' && mine && (K!.on || (K!.order ?? 0) > 0) && (K!.held ?? 0) >= 30; if (bides && metres > 9) now = false; /* NOW is when it turns, not before */ const armed = glyph === 'bend' && helps && !now && !brake && !got && metres >= 0 && metres < reachOf(P.speed); this.armedOn.set(armed); this.gotOn.set(got);
-    if ((glyph !== this.g || side !== this.side) && !first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.22)' }, { transform: 'translateX(-50%) scale(1)' }], 220); this.g = glyph; this.side = side;
+    if ((glyph !== this.g || side !== this.side) && !first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.1)' }, { transform: 'translateX(-50%) scale(1)' }], 200); this.g = glyph; this.side = side;
     // --- the words
     const d = W.left ?? Math.hypot(W.to.x - me.x, W.to.z - me.z), lost = false, bend = glyph === 'bend';
     this.turn.set(!!W.wrong); this.lostOn.set(lost); this.bendOn.set(bend); this.nowOn.set(now); this.slowOn.set(brake); const news = bend && !now && !brake && !ask && !armed && metres > FAR; this.farOn.set(news);
-    this.word.set(lost ? 'MISSED' : brake ? 'BRAKE' : bend ? (this.sharp > 1.95 ? 'SHARP ' : '') + (side < 0 ? 'LEFT' : 'RIGHT') + (now ? ' NOW' : (ask || bides) && metres >= 0 ? ' IN' : '') : glyph === 'uturn' ? 'TURN ROUND' : ''); this.numOn.set(now || brake || (bend && metres < 0) || (glyph === 'uturn' && !lost)); this.dist.set(distanceText(lost ? W.missed!.left : bend ? Math.max(0, metres) : d, mph)); this.longOn.set(this.word.value.length > 10); { const how = glyph === 'uturn' && !lost ? W.how ?? '' : ''; const f = !how && !!W.fresh && !!W.name; this.freshOn.set(f); this.name.set(how || (f ? 'NEXT: ' : '') + (W.name ?? '')); this.nameOn.set(!!how || f || (!!W.name && !bend && glyph !== 'uturn')); }
+    this.word.set(lost ? 'MISSED' : brake ? 'BRAKE' : bend ? (this.sharp > 1.95 ? 'SHARP\u00a0' : '') + (side < 0 ? 'LEFT' : 'RIGHT') + (now ? ' NOW' : (ask || bides) && metres >= 0 ? ' IN' : '') : glyph === 'uturn' ? 'TURN ROUND' : ''); this.numOn.set(now || brake || (bend && metres < 0) || (glyph === 'uturn' && !lost)); this.dist.set(distanceText(lost ? W.missed!.left : bend ? Math.max(0, metres) : d, mph)); this.longOn.set(this.word.value.length > 10); { const how = glyph === 'uturn' && !lost ? W.how ?? '' : ''; const f = !how && !!W.fresh && !!W.name; this.freshOn.set(f); this.name.set(how || (f ? 'NEXT: ' : '') + (W.name ?? '')); this.nameOn.set(!!how || f || (!!W.name && !bend && glyph !== 'uturn')); }
     const two = bend && metres >= 0 && N && N.dist - metres < NEXT ? (N.angle > 0 ? -1 : 1) : 0; if (two !== this.thenSide) { this.thenSide = two; this.thenOn.set(two !== 0); this.thenR.set(two > 0); if (two) this.thenT.set(two < 0 ? 'THEN LEFT' : 'THEN RIGHT'); }
     // --- the picture
-    let e = b - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11); const beat = now || W.wrong || brake ? Math.round((0.5 + 0.5 * Math.sin(this.t * 14)) * 8) : 0, angle = this.sharp < 0.95 ? 45 : this.sharp < 1.95 ? 90 : 135;
-    const lean = glyph === 'up' && Math.abs(this.a) > 0.09 ? Math.max(-0.9, Math.min(0.9, this.a)) : 0, sig = `${glyph} ${glyph === 'needle' ? Math.round(this.a * 60) : bend ? side * angle : Math.round(lean * 30)} ${beat} ${now ? 1 : 0} ${W.wrong || brake ? 1 : 0} ${lost ? 1 : 0} ${this.look} ${full} ${news ? 1 : 0} ${armed ? 1 : 0} ${got ? 1 : 0} ${palVersion}`;
-    if (sig !== this.drawn && this.w) { this.drawn = sig; this.s.fit(this.w, this.w); this.draw(glyph, side, angle, beat / 8, now || armed || got, !!W.wrong || brake, lost, got ? 0 : full, news, lean, got); }
+    let e = b - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11); const angle = this.sharp < 0.95 ? 45 : this.sharp < 1.95 ? 90 : 135, dark = now || armed || got, red = !!W.wrong || brake;
+    const lean = glyph === 'up' && Math.abs(this.a) > 0.09 ? Math.max(-0.9, Math.min(0.9, this.a)) : 0, sig = `${glyph} ${glyph === 'needle' ? Math.round(this.a * 60) : bend ? side * angle : Math.round(lean * 30)} ${dark ? 1 : 0} ${red ? 1 : 0} ${this.look} ${got ? 0 : full} ${news ? 1 : 0} ${got ? 1 : 0} ${palVersion}`;
+    if (sig !== this.drawn && this.w) { this.drawn = sig; this.s.fit(this.w, this.w); this.draw(glyph, side, angle, dark, red, got ? 0 : full, news, lean, got); }
   }
-  /** The straight one, also the needle. */
-  private path(x: CanvasRenderingContext2D, r: number): void {
-    x.beginPath(); x.moveTo(0, TIP * r); x.lineTo(WING * r, NECK * r); x.lineTo(SHAFT * r, NECK * r); x.lineTo(SHAFT * r, TAIL * r); x.lineTo(-SHAFT * r, TAIL * r); x.lineTo(-SHAFT * r, NECK * r); x.lineTo(-WING * r, NECK * r); x.closePath();
+  /** An arrow head: the tip at x, y, pointing along dx, dy. Solid, with soft corners. */
+  private head(x: CanvasRenderingContext2D, r: number, px: number, py: number, dx: number, dy: number, len = 0.56, half = 0.44): void {
+    const bx = px - dx * len, by = py - dy * len; x.beginPath(); x.moveTo(px * r, py * r); x.lineTo((bx - dy * half) * r, (by + dx * half) * r); x.lineTo((bx + dy * half) * r, (by - dx * half) * r); x.closePath(); x.lineJoin = 'round'; x.lineWidth = r * 0.12; x.fill(); x.stroke();
   }
-  /** A stem and a head at the end of it: drawn for the right side, turned over for the left. */
-  private bent(x: CanvasRenderingContext2D, r: number, deg: number, grow: number): void {
-    if (deg === 135) { // up, over, and back down: with the short stem of the others it was a blob
-      const u = Math.SQRT1_2, ex = 0.2, ey = -0.02, h = 0.44, tip = 0.5, g2 = grow * 0.55; x.lineWidth = 0.3 * r + grow; x.lineJoin = 'round'; x.lineCap = 'butt'; x.beginPath(); x.moveTo(-0.46 * r, 0.7 * r + grow * 0.4); x.lineTo(-0.46 * r, -0.34 * r); x.lineTo(-0.12 * r, -0.34 * r); x.lineTo((ex + 0.02) * r, (ey + 0.02) * r); x.stroke();
-      x.beginPath(); x.moveTo((ex + u * tip) * r + u * g2 * 1.5, (ey + u * tip) * r + u * g2 * 1.5); x.lineTo((ex - u * h) * r - 2 * u * g2, (ey + u * h) * r); x.lineTo((ex + u * h) * r, (ey - u * h) * r - 2 * u * g2); x.closePath(); x.fill(); return;
-    }
-    const w = 0.4 * r + grow, q = (deg * Math.PI) / 180, ux = Math.sin(q), uy = -Math.cos(q), sx = deg === 45 ? -0.16 : -0.36, ky = deg === 45 ? 0.12 : -0.24, len = deg === 45 ? 0.34 : 0.36, ex = sx + ux * len, ey = ky + uy * len, h = 0.5, tip = 0.56, g2 = grow * 0.55;
-    x.lineWidth = w; x.lineJoin = 'round'; x.lineCap = 'butt'; x.beginPath(); x.moveTo(sx * r, 0.74 * r + grow * 0.4); x.lineTo(sx * r, ky * r); x.lineTo(ex * r, ey * r); x.stroke();
-    x.beginPath(); x.moveTo((ex + ux * tip) * r + ux * g2 * 1.5, (ey + uy * tip) * r + uy * g2 * 1.5); x.lineTo((ex - uy * h) * r - uy * g2 - ux * g2, (ey + ux * h) * r + ux * g2 - uy * g2); x.lineTo((ex + uy * h) * r + uy * g2 - ux * g2, (ey - ux * h) * r - ux * g2 - uy * g2); x.closePath(); x.fill();
+  private stem(x: CanvasRenderingContext2D, r: number, trace: () => void): void { x.lineWidth = r * 0.25; x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); trace(); x.stroke(); }
+  /** Everything in one colour. Bends are drawn for the right side and turned over for the left. */
+  private shape(x: CanvasRenderingContext2D, k: Glyph, r: number, deg: number, c: string): void {
+    x.strokeStyle = x.fillStyle = c; const S = Math.SQRT1_2, m = (a: number, b: number) => x.moveTo(a * r, b * r), l = (a: number, b: number) => x.lineTo(a * r, b * r), arc = (a: number, b: number, d: number, e: number, q: number) => x.arcTo(a * r, b * r, d * r, e * r, q * r);
+    if (k === 'needle') { x.beginPath(); m(0, -0.74); l(0.5, 0.58); l(0, 0.3); l(-0.5, 0.58); x.closePath(); x.lineJoin = 'round'; x.lineWidth = r * 0.12; x.fill(); x.stroke(); return; }
+    if (k === 'up') { this.stem(x, r, () => { m(0, 0.68); l(0, -0.3); }); this.head(x, r, 0, -0.78, 0, -1); return; }
+    if (k === 'uturn') { this.stem(x, r, () => { m(0.4, 0.68); l(0.4, -0.22); x.arc(0.04 * r, -0.22 * r, 0.36 * r, 0, Math.PI, true); l(-0.32, 0.06); }); this.head(x, r, -0.32, 0.62, 0, 1); return; }
+    if (deg === 45) { this.stem(x, r, () => { m(-0.24, 0.7); l(-0.24, 0.24); l(0.14, -0.14); }); this.head(x, r, 0.54, -0.54, S, -S); return; }
+    if (deg === 90) { this.stem(x, r, () => { m(-0.42, 0.68); arc(-0.42, -0.22, 0.2, -0.22, 0.26); l(0.2, -0.22); }); this.head(x, r, 0.76, -0.22, 1, 0); return; }
+    this.stem(x, r, () => { m(-0.48, 0.68); arc(-0.48, -0.52, -0.1, -0.52, 0.24); arc(-0.04, -0.52, 0.16, -0.3, 0.2); l(0.2, -0.22); }); this.head(x, r, 0.62, 0.2, S, S);
   }
-  private back(x: CanvasRenderingContext2D, r: number, grow: number): void {
-    const w = 0.34 * r + grow, g2 = grow * 0.6; x.lineWidth = w; x.lineCap = 'butt'; x.beginPath(); x.moveTo(0.4 * r, 0.72 * r + grow * 0.4); x.lineTo(0.4 * r, -0.12 * r); x.arc(0.03 * r, -0.12 * r, 0.37 * r, 0, Math.PI, true); x.lineTo(-0.34 * r, 0.1 * r); x.stroke();
-    x.beginPath(); x.moveTo(-0.34 * r, 0.66 * r + g2 * 1.4); x.lineTo(0.1 * r + g2, 0.08 * r - g2); x.lineTo(-0.78 * r - g2, 0.08 * r - g2); x.closePath(); x.fill();
-  }
-  private draw(k: Glyph, side: number, deg: number, beat: number, now: boolean, wrong: boolean, lost: boolean, full: number, news: boolean, lean = 0, got = false): void {
-    const x = this.s.begin(), W = this.w, r = W * 0.47, main = wrong ? '#ffffff' : lost ? pal.heat : now ? '#14122e' : this.look === 'site' ? pal.heat : this.look === 'finish' && k !== 'bend' ? '#ffffff' : pal.boost, rim = now ? '#fff6c9' : INK; x.translate(W / 2, W / 2);
-    x.beginPath(); x.arc(0, 0, r, 0, TAU); x.fillStyle = wrong ? '#b3121c' : now ? (got ? pal.bank : beat > 0.5 ? '#fff27a' : '#ffd21f') : 'rgba(8,9,28,.84)'; x.fill(); x.lineWidth = r * (now || wrong || full ? 0.09 : 0.05); x.strokeStyle = now || wrong ? '#fff' : full ? '#ffd21f' : 'rgba(200,214,255,.55)'; x.stroke();
-    if (k === 'bend' || k === 'uturn') {
-      if (k === 'bend' && side < 0) x.scale(-1, 1); const put = (c: string, grow: number) => { x.strokeStyle = x.fillStyle = c; if (k === 'bend') this.bent(x, r * 0.94, deg, grow); else this.back(x, r * 0.94, grow); }; if (!now) { put('#fff', r * 0.2); put(rim, r * 0.12); } put(full ? '#5d6690' : news ? '#0b0c26' : main, 0); if (full) { x.save(); x.beginPath(); x.rect(-r, r * (0.8 - 1.7 * full), r * 2, r * 2); x.clip(); put('#ffd21f', 0); x.restore(); } return;
-    }
-    if (k === 'needle') { x.fillStyle = '#fff'; x.fillRect(-r * 0.045, -r * 1.02, r * 0.09, r * 0.13); x.rotate(this.a); } else if (lean) x.rotate(lean); x.lineJoin = 'round'; this.path(x, r); x.lineWidth = r * 0.24; x.strokeStyle = INK; x.stroke(); x.fillStyle = main; x.fill();
-    if (this.look !== 'next') {
-      x.save(); this.path(x, r); x.clip(); const q = SHAFT * r;
-      if (this.look === 'finish') { x.fillStyle = pal.mayhem; for (let i = 0; i < 4; i++) x.fillRect(i & 1 ? 0 : -q, NECK * r + i * q * 0.82, q, q * 0.82); } else { x.fillStyle = '#1b0f12'; for (let i = 0; i < 2; i++) { const y = (0.12 + i * 0.32) * r; x.beginPath(); x.moveTo(-q, y + q * 0.5); x.lineTo(q, y - q * 0.5); x.lineTo(q, y + q * 0.2); x.lineTo(-q, y + q * 1.2); x.fill(); } }
-      x.restore();
-    }
-    this.path(x, r); x.lineWidth = r * 0.07; x.strokeStyle = this.look === 'finish' ? rgba(pal.mayhem, 0.9) : '#fff'; x.stroke();
+  private draw(k: Glyph, side: number, deg: number, dark: boolean, red: boolean, full: number, news: boolean, lean: number, got: boolean): void {
+    const x = this.s.begin(), W = this.w, r = W * 0.5, main = dark ? NIGHT : red ? '#ffffff' : this.look === 'site' ? pal.heat : '#ffffff'; x.translate(r, r); x.save();
+    if (k === 'needle') { x.strokeStyle = 'rgba(255,255,255,.26)'; x.lineWidth = Math.max(1, r * 0.05); x.beginPath(); x.arc(0, 0, r * 0.94, 0, TAU); x.stroke(); x.fillStyle = '#fff'; x.beginPath(); x.arc(0, -r * 0.94, r * 0.07, 0, TAU); x.fill(); x.rotate(this.a); } else if (lean) x.rotate(lean); else if (side < 0 && k === 'bend') x.scale(-1, 1);
+    const q = k === 'needle' ? r * 0.8 : r * 0.92; this.shape(x, k, q, deg, full ? '#6b717c' : news ? '#cfd2d8' : main);
+    if (full) { x.beginPath(); x.rect(-r, r * (0.8 - 1.7 * full), r * 2, r * 2); x.clip(); this.shape(x, k, q, deg, SIGN); } x.restore();
+    if (got) { const c = r * 0.64, s = r * 0.32; x.fillStyle = NIGHT; x.strokeStyle = pal.bank; x.lineWidth = r * 0.16; x.beginPath(); x.arc(c, c, s, 0, TAU); x.stroke(); x.fill(); x.strokeStyle = pal.bank; x.lineWidth = r * 0.1; x.lineCap = x.lineJoin = 'round'; x.beginPath(); x.moveTo(c - s * 0.42, c + s * 0.02); x.lineTo(c - s * 0.08, c + s * 0.36); x.lineTo(c + s * 0.46, c - s * 0.32); x.stroke(); }   // a tick as well: green is not the only signal
+    else if (this.look === 'finish' && k !== 'bend' && k !== 'uturn') { const s = r * 0.17, a = r * 0.34, b = r * 0.5; x.fillStyle = NIGHT; x.fillRect(a - s * 0.4, b - s * 0.4, s * 3.8, s * 2.8); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) & 1 ? rgba('#ffffff', 0.22) : '#fff'; x.fillRect(a + i * s, b + j * s, s, s); } }   // a little chequered flag: the finish
   }
 }

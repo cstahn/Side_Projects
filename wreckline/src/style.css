@@ -1,9 +1,2 @@
-html, body { margin: 0; height: 100%; overflow: hidden; background: #05060f; color: #f4f7ff; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0c0e12; color: #f4f7ff; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-#boot { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; gap: 18px; justify-items: center; background: radial-gradient(120% 90% at 50% 110%, #5a2a3a 0, #1a1840 45%, #05060f 100%); transition: opacity .45s; }
-#boot.gone { opacity: 0; pointer-events: none; }
-#boot b { font: italic 900 44px/1 Anton, Impact, sans-serif; letter-spacing: .02em; text-shadow: 0 0 22px #ff2e9a; opacity: 0; transition: opacity .2s; }
-#boot.type b { opacity: 1; }
-#boot i { display: block; width: 220px; height: 5px; background: #ffffff22; transform: skewX(-20deg); overflow: hidden; }
-#bar { display: block; height: 100%; background: linear-gradient(90deg, #ff9a3c, #ff2e9a); transform: scaleX(0); transform-origin: left; transition: transform .25s; }
-#msg { font: 600 14px/1.4 "Barlow Condensed", sans-serif; opacity: .8; max-width: 60ch; text-align: center; }

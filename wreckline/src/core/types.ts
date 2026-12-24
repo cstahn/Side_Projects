@@ -270,6 +270,6 @@ export interface Settings {
   /** Night brightness: own headlights, reflectors, light on road and land. 0..1, 0.5 = as designed (nightLight in settings.ts). */ night: number;
   music: number; sfx: number; haptics: boolean;
   colour: 'normal' | 'redgreen' | 'blueyellow' | 'highcontrast';
-  quality: 'auto' | 'low' | 'medium' | 'high';
+  quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
   fps: boolean; units: 'kmh' | 'mph';
 }

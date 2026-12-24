@@ -1,11 +1,12 @@
 /**
- * SKY: time of day, weather and lightning. Home is midnight; daylight is bright, clear and has its own colours in every district.
+ * SKY: time of day, weather and lightning. Home is midnight; by day the sky has the colours physics gives it, in the air of each district.
  *
  *  - `w` is the weather everybody reads (grip uses w.wet, props use w.wind and w.storm, audio uses w.rain).
  *  - The clock and the weather move in fixed steps, so a seeded run is the same on every phone. Colours are set once per frame.
  *  - Night hours pass at `clockSpeed`, daylight passes `dayRate` times faster. Modes sets both: events hold their light, free roam follows the player's choice.
  *  - The light that casts shadows is never lower than 25 degrees at night (moon) and 17 degrees by day (sun). It changes
  *    from sun to moon at two moments when its brightness is zero, so shadows never jump.
+ *  - Units: a white card in the sun has the brightness uSunCol, the haze uSkyHor, the picture of the sky (skydome.ts) carries the same numbers. Sun about 2 by day, sky .1 to .8, moonlight .3, city haze .05.
  */
 import * as THREE from 'three';
 import type { Game, ISky } from '../core/contracts';
@@ -14,7 +15,8 @@ import { clamp01, damp, lerp, smooth } from '../core/math';
 import { Rng } from '../core/rng';
 import { flashBudget } from '../fx/shared';
 import { U } from './midnight';
-import { BOLT_POINTS, SKY } from './skydome';
+import { AIR, BOLT_POINTS, GLARE, SKY, SKY_H, SKY_W } from './skydome';
+import { HEIGHTS, SKY_M, SKY_R, SKY_S, SUNS, TURNS } from './skytable';
 
 export type Preset = 'clear' | 'cloudy' | 'drizzle' | 'rain' | 'fog' | 'storm';
 /** Wind in m/s over the map, for smoke, rain, papers. Shared object, read only. */
@@ -35,68 +37,64 @@ const NEXT: Record<Preset, [Preset, number][]> = {
   rain: [['storm', 3], ['drizzle', 3], ['cloudy', 3], ['clear', 2]], fog: [['clear', 4], ['drizzle', 2], ['cloudy', 2]], storm: [['rain', 4], ['drizzle', 3], ['clear', 3]],
 };
 
-// ------------------------------------------------------------------ colours through the day
-interface Key { h: number; top: number; hor: number; glow: [number, number]; sun: [number, number]; up: [number, number]; dn: [number, number]; night: number; stars: number; moon: number; disc: number; cloud: number; dusk: [number, number]; fog: number }
-/** [colour, strength]. Horizon colours are the haze you look through, so they set the mood of the whole street. */
-const NIGHT: Key[] = [
-  { h: 0, top: 0x050820, hor: 0x141232, glow: [0x9a5230, .42], sun: [0x8098e0, .56], up: [0x3a3f86, .56], dn: [0x4a2f4a, .36], night: 1, stars: 1, moon: 1, disc: 0, cloud: 0x3c2c50, dusk: [0, 0], fog: .5 },
-  { h: 3.6, top: 0x050d2a, hor: 0x121838, glow: [0x8a5038, .38], sun: [0x86a0e8, .54], up: [0x384690, .58], dn: [0x40304e, .36], night: 1, stars: 1, moon: 1, disc: 0, cloud: 0x34304f, dusk: [0, 0], fog: .52 },
-  { h: 4.7, top: 0x0d2154, hor: 0x33509a, glow: [0xa06048, .5], sun: [0x8aa8f0, .30], up: [0x4a68c0, .72], dn: [0x33386c, .5], night: .96, stars: .5, moon: .85, disc: 0, cloud: 0x3d4f88, dusk: [0xc06a72, .35], fog: .8 },
-  { h: 5.35, top: 0x1b3a78, hor: 0x7a86b8, glow: [0xc07a50, .4], sun: [0xffa878, 0], up: [0x5a78c4, .8], dn: [0x46426e, .55], night: .82, stars: .12, moon: .5, disc: 0, cloud: 0x7a78a8, dusk: [0xf08a62, .85], fog: .9 },
-  { h: 19.4, top: 0x171a50, hor: 0x6a3468, glow: [0xd86a3c, .7], sun: [0x9080d8, 0], up: [0x4a4596, .68], dn: [0x5e3658, .46], night: .9, stars: .3, moon: .35, disc: .3, cloud: 0x5e3560, dusk: [0xf0483c, 1.1], fog: .85 },
-  { h: 20.6, top: 0x0a0e34, hor: 0x30204f, glow: [0xb25c34, .7], sun: [0x8494dc, .46], up: [0x3e3f8a, .6], dn: [0x4e3050, .4], night: 1, stars: .8, moon: .9, disc: 0, cloud: 0x432c54, dusk: [0xa02c48, .35], fog: .62 },
-];
-/** Daylight belongs to the place: every district has its own six skies. Bright and saturated, coloured shade, hard sun, long view. */
-const day = (h: number, top: number, hor: number, sun: [number, number], up: [number, number], dn: [number, number], cloud: number, dusk: [number, number], fog: number): Key => { const late = h > 16; return { h, top, hor, glow: [late ? 0xe07040 : 0xd08a50, late ? .4 : .15], sun, up, dn, night: h < 7 ? .30 : h < 17.2 ? 0 : .42, stars: 0, moon: 0, disc: 1, cloud, dusk, fog }; };
-const DAYS: Record<DistrictId, Key[]> = {
-  glasshouse: [ // clean city blue, white-gold sun, violet shade between the towers
-    day(6.2, 0x2f66b0, 0xf0a47c, [0xffa058, 1.5], [0x8094cc, .80], [0x94707c, .58], 0xffc8b0, [0xff9a50, .8], .62),
-    day(7.6, 0x3c88dc, 0xf0c494, [0xffcf90, 2.0], [0x9cb0dc, 1.0], [0xb8948a, .74], 0xfff0dc, [0xffb468, .45], .55),
-    day(10, 0x2c80e2, 0x8cc6ee, [0xfff0d4, 1.95], [0x9cb6e4, .98], [0xb89c92, .72], 0xffffff, [0xfff0d0, .10], .42),
-    day(14.5, 0x2c7adc, 0x98c4e8, [0xffecca, 1.95], [0x9cb2e0, .98], [0xbc9a8e, .72], 0xffffff, [0xffe8c0, .14], .42),
-    day(17, 0x3868cc, 0xeeb08c, [0xffba6c, 2.1], [0x9298d8, .86], [0xb0786c, .62], 0xffe0c0, [0xff9c60, .4], .36),
-    day(18.5, 0x34349a, 0xe67a70, [0xff945c, 1.75], [0x7a72c8, .84], [0x90506c, .60], 0xf48c88, [0xff7a38, 1.2], .5) ],
-  rustwater: [ // sea air: teal sky, cream haze, copper sun
-    day(6.2, 0x28788e, 0xf0ac68, [0xff9c50, 1.5], [0x74a4b0, .78], [0x90705c, .58], 0xffc8a0, [0xffa050, .8], .8),
-    day(7.6, 0x2288a4, 0xeccc90, [0xffc884, 1.9], [0x8cbcc6, .80], [0xac8a68, .62], 0xffeed0, [0xffb85c, .5], .75),
-    day(10, 0x1c86b8, 0xa4d4c4, [0xffecc4, 1.9], [0x90c0cc, .84], [0xac9474, .60], 0xfafff4, [0xfff0c0, .12], .56),
-    day(14.5, 0x1c80ac, 0xb8d4b8, [0xffe6b4, 1.9], [0x90bcc6, .84], [0xb0906c, .60], 0xfafcec, [0xffe4a8, .18], .58),
-    day(17, 0x1c6c90, 0xeab070, [0xffb45c, 2.1], [0x82acbc, .84], [0xb07850, .62], 0xffdcac, [0xffa040, .55], .5),
-    day(18.5, 0x1c507c, 0xe4804c, [0xff8c4c, 1.75], [0x648cac, .80], [0x90543c, .60], 0xf09470, [0xff8438, 1.2], .6) ],
-  redrock: [ // desert: cobalt over apricot dust, the hardest sun, rock glowing into the shade
-    day(6.2, 0x2c50b0, 0xf09478, [0xff9450, 1.6], [0x7c88cc, .74], [0xb0605c, .62], 0xffb8a4, [0xff8c58, .9], .42),
-    day(7.6, 0x2f72d8, 0xf0b888, [0xffc480, 2.0], [0x8ca0dc, .74], [0xc87c5c, .66], 0xffe8d0, [0xffa85c, .5], .36),
-    day(10, 0x1c62d4, 0xe2dcc8, [0xffeccc, 1.9], [0x8ca8e4, .80], [0xcc8460, .68], 0xffffff, [0xffe0b0, .14], .28),
-    day(14.5, 0x1e5ecc, 0xe8d8bc, [0xffe8c8, 1.9], [0x8ca4e0, .80], [0xd0805c, .68], 0xfffaf0, [0xffd8a0, .2], .28),
-    day(17, 0x345cc4, 0xe8ae88, [0xffbc80, 2.0], [0x908cd8, .80], [0xc06450, .64], 0xffd4b4, [0xff9450, .6], .3),
-    day(18.5, 0x3a34a4, 0xe08074, [0xffae88, 1.55], [0x8478d8, .92], [0x984868, .62], 0xf47c80, [0xff6c40, 1.1], .38) ],
-  candy: [ // seaside postcard: turquoise into strawberry, whipped clouds
-    day(6.2, 0x4684d0, 0xf29c9c, [0xffa468, 1.5], [0x8ca4d8, .82], [0xb8848c, .62], 0xffc8c8, [0xffa078, .8], .55),
-    day(7.6, 0x2c9adc, 0xf4c0ac, [0xffd098, 1.9], [0x98c0e4, .84], [0xd09c90, .66], 0xfff0ea, [0xffb890, .4], .48),
-    day(10, 0x0a8ede, 0x9cdaec, [0xfff0d8, 1.95], [0x98c8ea, .86], [0xe0b0a0, .64], 0xfff6f8, [0xffd0d0, .10], .34),
-    day(14.5, 0x0a88da, 0xb6dee4, [0xffeed0, 1.95], [0x98c4e8, .86], [0xe0aca0, .64], 0xfff0f2, [0xffc8c0, .16], .34),
-    day(17, 0x3480d8, 0xf0aca4, [0xffbe78, 2.1], [0x9ca8e2, .86], [0xd88c8c, .66], 0xffd8d0, [0xff9c78, .5], .38),
-    day(18.5, 0x5050b8, 0xee7c90, [0xff9870, 1.75], [0x8a7cd4, .86], [0xb8608c, .64], 0xff94ac, [0xff7068, 1.1], .48) ],
+// ------------------------------------------------------------------ light through the day
+/**
+ * Colours are not painted, they are worked out: skytable.ts holds the light of a cloudless sky for every height of the sun (tools/sky/atmosphere.py: air, haze, ozone). Here it is mixed for the hour and
+ * the air of the district, exposed as a camera would (the lower the sun, the longer), and shared out: to the picture of the sky (skydome.ts), to the haze you look through, to sun, shade and bounced light.
+ * One number is one number everywhere: a white card in the sun is as bright as uSunCol, the sky above it as bright as in tSky.
+ */
+interface Air { /** 0 = clear mountain air .. 1 = haze over a harbour */ haze: number; /** Filter on sky and sun: dust, sea air. */ sky: V; sun: V; /** What the ground throws back. */ ground: V; /** Thickness of the haze: night, dawn, day, evening. */ fog: [number, number, number, number];
+  /** At night: cool part of the haze, light of the city in it (warm grey), stars, clear air, moon, milky way. */ dark: V; city: V; stars: number; clear: number; moon: number; milky: number }
+type V = [number, number, number];
+export const AIRS: Record<DistrictId, Air> = {
+  glasshouse: { haze: .38, sky: [1, 1, 1], sun: [1, 1, 1], ground: [.21, .205, .20], fog: [.5, .50, .27, .40], dark: [.0100, .0128, .0205], city: [.104, .095, .084], stars: .32, clear: 1, moon: 1, milky: 0 },
+  rustwater: { haze: .75, sky: [.97, 1.01, .98], sun: [1, .985, .95], ground: [.23, .22, .20], fog: [.5, .62, .37, .48], dark: [.0066, .0110, .0168], city: [.098, .081, .070], stars: .36, clear: .85, moon: .95, milky: .03 },
+  redrock: { haze: .06, sky: [1.03, 1, .97], sun: [1.01, 1, .97], ground: [.34, .215, .14], fog: [.5, .34, .20, .30], dark: [.0064, .0086, .0150], city: [.040, .035, .031], stars: 1.4, clear: 1.25, moon: 1.25, milky: .055 },
+  candy: { haze: .20, sky: [.95, 1.02, 1.03], sun: [1, 1, .99], ground: [.31, .285, .24], fog: [.5, .45, .23, .38], dark: [.0088, .0120, .0190], city: [.092, .081, .070], stars: .55, clear: 1, moon: 1.05, milky: .015 },
 };
 const IDS: DistrictId[] = ['glasshouse', 'rustwater', 'redrock', 'candy'];
-const KEYS = IDS.map((d) => [...NIGHT, ...DAYS[d]].sort((a, b) => a.h - b.h));
 export const SUNSET = 19.4, SUNRISE = 5.35;          // light brightness is zero here, so its direction may change
-const F = 29, HRS = KEYS[0].map((k) => k.h), ROWS = HRS.length, TAB = new Float32Array(KEYS.length * ROWS * F);
-{ const c = new THREE.Color(); KEYS.flat().forEach((k, i) => { let o = i * F; const put = (h: number, m = 1): void => { c.set(h); TAB[o++] = c.r * m; TAB[o++] = c.g * m; TAB[o++] = c.b * m; }; put(k.top); put(k.hor); put(...k.glow); put(...k.sun); put(...k.up); put(...k.dn); put(k.cloud); put(...k.dusk); TAB[o++] = k.night; TAB[o++] = k.stars; TAB[o++] = k.moon; TAB[o++] = k.disc; TAB[o++] = k.fog; }); }
-
-/** Haze and city glow per district. mix = how strongly it pulls the shared colours at night. */
-interface Tint { haze: THREE.Color; glow: THREE.Color; mix: number; stars: number; clear: number; moon: number }
-const tint = (haze: number, glow: number, gk: number, mix: number, stars: number, clear: number, moon: number): Tint => ({ haze: new THREE.Color(haze), glow: new THREE.Color(glow).multiplyScalar(gk), mix, stars, clear, moon });
-export const DISTRICT_TINT: Record<DistrictId, Tint> = {
-  glasshouse: tint(0x16143c, 0x9c5236, .38, .55, .55, 1.0, 1.0),     // indigo haze, sodium and a breath of magenta
-  rustwater: tint(0x082a34, 0xa06a2a, .30, .80, .6, .85, .9),        // teal haze, dirty orange
-  redrock: tint(0x260e2a, 0x7a2430, .32, .78, 1.7, 1.25, 1.25),      // maroon-violet, little city light, huge stars
-  candy: tint(0x171442, 0xb03c6c, .42, .62, .95, 1.0, 1.05),         // purple-blue, pink glow
-};
+/** hour: how much night it is (lamps, headlights), stars, moon, moonlight on the ground, and which of the four fogs. */
+const CLOCK: [h: number, night: number, stars: number, moon: number, ground: number, fog: number][] = [
+  [0, 1, 1, 1, 1, 0], [3.6, 1, 1, 1, .96, 0], [4.7, .96, .5, .85, .5, .5], [SUNRISE, .82, .03, .5, 0, 1], [6.2, .30, 0, 0, 0, 1], [7.6, 0, 0, 0, 0, 1.4], [10, 0, 0, 0, 0, 2], [14.5, 0, 0, 0, 0, 2], [17, 0, 0, 0, 0, 2.5], [18.5, .42, 0, 0, 0, 3], [SUNSET, .9, .06, .35, 0, 3], [20.6, 1, .8, .9, .84, 3.5], [24, 1, 1, 1, 1, 4]];
+/** Longer exposure for a lower sun: height in degrees, factor. */
+const EXPOSE: [number, number][] = [[-14, 700], [-11, 1500], [-9, 1700], [-7.5, 980], [-6, 520], [-4.5, 235], [-3, 98], [-1.5, 44], [0, 24], [1.5, 15.5], [3, 11.4], [5, 9.0], [8, 7.6], [12, 6.7], [18, 5.8], [26, 5.1], [38, 4.45], [54, 4.2]];
+/** Moonlight on a white card: neutral, a little cool. */ const MOON = [.235, .270, .335], MOON_UP = [.050, .057, .072], MOON_DN = [.044, .041, .038], /** Straight up at midnight: blue-black. */ NIGHT = [.0050, .0090, .0215];
+const at = (T: readonly (readonly number[])[], x: number, k: number, log = false): number => { let i = 0; while (i < T.length - 2 && T[i + 1][0] < x) i++; const a = T[i], b = T[i + 1], u = clamp01((x - a[0]) / (b[0] - a[0])); return log ? a[k] * (b[k] / a[k]) ** u : a[k] + (b[k] - a[k]) * u; };
+const NS = SUNS.length, NE = HEIGHTS.length, NA = TURNS.length, CELL = NE * NA;
+/** Smooth curve through the rows of the table: four of them and their shares, for each row (or column) of tSky. */
+function spread(n: number, xs: readonly number[], to: (t: number) => number): { i: Uint8Array; w: Float32Array } {
+  const o = { i: new Uint8Array(n * 4), w: new Float32Array(n * 4) }, N = xs.length;
+  for (let r = 0; r < n; r++) { const x = to(r / (n - 1)); let k = 0; while (k < N - 2 && xs[k + 1] < x) k++; const u = clamp01((x - xs[k]) / (xs[k + 1] - xs[k])), h = xs[k + 1] - xs[k], a = Math.max(0, k - 1), b = Math.min(N - 1, k + 2), h00 = (1 + 2 * u) * (1 - u) * (1 - u), h10 = u * (1 - u) * (1 - u), h01 = u * u * (3 - 2 * u), h11 = u * u * (u - 1), ma = h / Math.max(1e-6, xs[k + 1] - xs[a]), mb = h / Math.max(1e-6, xs[b] - xs[k]);
+    const flatA = k === 0 && xs === TURNS ? 0 : 1, flatB = k + 1 === N - 1 && xs === TURNS ? 0 : 1; o.i.set([a, k, k + 1, b], r * 4); o.w.set([-h10 * ma * flatA, h00 - h11 * mb * flatB, h01 + h10 * ma * flatA, h11 * mb * flatB], r * 4); }
+  return o;
+}
+const UPW = spread(SKY_H, HEIGHTS.map((h) => Math.sqrt(h / 90)), (t) => t), ROUND = spread(SKY_W, TURNS, (t) => t * 180);
+/** How much each row of the table counts for a level white card: the slices between them, times the sine of their height. */
+const SHARE = HEIGHTS.map((h, i) => { const r = Math.PI / 180, f = (a: number) => Math.sin(a * r) ** 2; return f(i < NE - 1 ? (h + HEIGHTS[i + 1]) / 2 : 90) - f(i ? (h + HEIGHTS[i - 1]) / 2 : 0); });
+/** Works out one sky: light from each direction, for a height of the sun in degrees. */
+class Heaven {
+  /** r g b and haze, [height][turn]. */ readonly cell = new Float32Array(CELL * 4); readonly sun = new Float32Array(3); /** Colour of the haze that glares. */ readonly glare = new Float32Array(3); private rows = new Float32Array(SKY_H * NA * 4);
+  /** pale: how much of the colour is lost, as on film when it gets extreme. */ mix(el: number, haze: number, sky: readonly number[], sunK: readonly number[], expo: number, pale: number): void {
+    let i = 0; while (i < NS - 2 && SUNS[i + 1] < el) i++; const u = clamp01((el - SUNS[i]) / (SUNS[i + 1] - SUNS[i])), C = this.cell; let gr = 0, gg = 0, gb = 0, ga = 0;
+    for (let c = 0; c < CELL; c++) { let m0 = 0, m1 = 0, m2 = 0; for (let k = 0; k < 3; k++) { let r = 0, m = 0; for (let q = 0; q < 4; q++) { const w = (q & 1 ? u : 1 - u) * (q & 2 ? haze : 1 - haze); if (w < 1e-4) continue; const o = (((q >> 1) * NS + i + (q & 1)) * CELL + c) * 3 + k; r += SKY_R[o] * w; m += SKY_M[o] * w; } C[c * 4 + k] = r * expo * sky[k]; if (k === 0) m0 = m; else if (k === 1) m1 = m; else m2 = m; }
+      if (pale > 0) { const o = c * 4, q = (.30 * C[o] + .52 * C[o + 1] + .18 * C[o + 2]) * pale, p = 1 - pale; C[o] = C[o] * p + q; C[o + 1] = C[o + 1] * p + q; C[o + 2] = C[o + 2] * p + q; } const l = .2126 * m0 + .7152 * m1 + .0722 * m2; C[c * 4 + 3] = l * expo; if (c >= NA && c < NA * 5) { gr += m0; gg += m1; gb += m2; ga += l; } }
+    this.glare[0] = (gr / ga) * sky[0]; this.glare[1] = (gg / ga) * sky[1]; this.glare[2] = (gb / ga) * sky[2];
+    for (let k = 0; k < 3; k++) { let s = 0; for (let q = 0; q < 4; q++) s += SKY_S[((q >> 1) * NS + i + (q & 1)) * 3 + k] * (q & 1 ? u : 1 - u) * (q & 2 ? haze : 1 - haze); this.sun[k] = s * expo * sunK[k]; }
+  }
+  /** The sun alone, at another height (clouds see it longer than the street does). */ at(el: number, haze: number, out: Float32Array, expo: number): void { let i = 0; while (i < NS - 2 && SUNS[i + 1] < el) i++; const u = clamp01((el - SUNS[i]) / (SUNS[i + 1] - SUNS[i])); for (let k = 0; k < 3; k++) { let s = 0; for (let q = 0; q < 4; q++) s += SKY_S[((q >> 1) * NS + i + (q & 1)) * 3 + k] * (q & 1 ? u : 1 - u) * (q & 2 ? haze : 1 - haze); out[k] = s * expo; } }
+  /** Mean over the directions at one row of the table; from = the first of TURNS that counts (5: only the side away from the sun). */ ring(row: number, out: Float32Array, from = 0): void { out.fill(0); let sum = 0; for (let a = from; a < NA; a++) { const w = (a ? TURNS[a] - TURNS[a - 1] : 0) + (a < NA - 1 ? TURNS[a + 1] - TURNS[a] : 0), o = (row * NA + a) * 4, th = this.wide(HEIGHTS[row], TURNS[a]); sum += w; for (let k = 0; k < 3; k++) out[k] += (this.cell[o + k] + this.cell[o + 3] * this.glare[k] * th) * w; } for (let k = 0; k < 3; k++) out[k] /= sum; }
+  el = 0; /** The wide lobe of the glare only: the narrow one is for the eye. */ private wide(h: number, a: number): number { const r = Math.PI / 180, c = Math.sin(h * r) * Math.sin(this.el * r) + Math.cos(h * r) * Math.cos(this.el * r) * Math.cos(a * r), g = GLARE[1], k = 1 + g * g - 2 * g * c; return ((1 - g * g) / (4 * Math.PI * k * Math.sqrt(k))) * GLARE[2] + (1 - GLARE[2]) * .05; }
+  /** Into the half floats of tSky, with something of ours on top: add(row) gives what every dot of that row gets, and by how much the day is dimmed. */
+  paint(to: Uint16Array, add: Float32Array): void {
+    const R = this.rows, C = this.cell; for (let y = 0; y < SKY_H; y++) for (let a = 0; a < NA; a++) for (let k = 0; k < 4; k++) { let v = 0; for (let q = 0; q < 4; q++) v += C[(UPW.i[y * 4 + q] * NA + a) * 4 + k] * UPW.w[y * 4 + q]; R[(y * NA + a) * 4 + k] = v; }
+    for (let y = 0; y < SKY_H; y++) { const dim = add[y * 5 + 3], less = add[y * 5 + 4]; for (let x = 0; x < SKY_W; x++) for (let k = 0; k < 4; k++) { let v = 0; for (let q = 0; q < 4; q++) v += R[(y * NA + ROUND.i[x * 4 + q]) * 4 + k] * ROUND.w[x * 4 + q]; to[(y * SKY_W + x) * 4 + k] = THREE.DataUtils.toHalfFloat(Math.max(0, k < 3 ? v * dim + add[y * 5 + k] : v * less)); } }
+  }
+}
 
 /** Fog by daylight. Bright fog is a white wall at 290 km/h: road, sky and oncoming cars became one beige after 100 m. So it is cool and stays in the middle of the scale, where
  *  white lamps, white lines and dark cars all stand out against it; it is lighter above than at road height, lies low, and everybody has switched the lights on. */
-const MIST = { colour: [.12, .18, .28], /** luminance under a low and a high sun */ low: .165, high: .25, /** haze lost per metre of height: roofs stand out of it */ thin: .02, lamps: .9, sun: .10 };
+const MIST = { colour: [.168, .184, .200], /** luminance under a low and a high sun */ low: .165, high: .25, /** haze lost per metre of height: roofs stand out of it */ thin: .02, lamps: .9, sun: .10 };
 
 export interface SkyExtra { /** A strike now, for tests, set pieces and the debug API. dist in metres. */ strike(dist?: number, azimuth?: number): void }
 
@@ -107,9 +105,9 @@ export class Sky implements ISky, SkyExtra {
   /** Points toward the light that casts shadows. The same object as U.uSunDir. */
   readonly sunDir: V3 = U.uSunDir.value;
   private to: Preset = 'clear'; private from: Want = { ...WEATHER.clear }; private tt = 1; private tl = 1; private nextIn = 95; private auto = 0; private simT = 0; private frameT = 0;
-  private row = new Float32Array(F); private mixW = [1, 0, 0, 0]; private at: DistrictId = 'glasshouse'; private atAge = 9; private rng = new Rng(4711); private jump = false; private gust = 0;
+  private heaven = new Heaven(); private air: Air = { haze: 0, sky: [1, 1, 1], sun: [1, 1, 1], ground: [0, 0, 0], fog: [0, 0, 0, 0], dark: [0, 0, 0], city: [0, 0, 0], stars: 0, clear: 1, moon: 1, milky: 0 }; private amb = new Float32Array(3); private one = new Float32Array(3); private ring = new Float32Array(NE * 3); private add = new Float32Array(SKY_H * 5); private airAt = 1e9; private airAge = 0; private drift = 0; private grey = new THREE.Color(); private tone = [1, 1, 1]; private sunNow = new Float32Array(3); private mixW = [1, 0, 0, 0]; private at: DistrictId = 'glasshouse'; private atAge = 9; private rng = new Rng(4711); private jump = false; private gust = 0;
   private strikeIn = 3; private lastStrike = -9; private env = { t: 9, k: 0, soft: false, near: false, two: false }; private far = { t: 9, k: 0, d: .6 }; private claps: { t: number; dist: number; pos: V3; on: boolean }[] = Array.from({ length: 6 }, () => ({ t: 0, dist: 0, pos: { x: 0, y: 0, z: 0 }, on: false }));
-  private hz = new THREE.Color(); private gl = new THREE.Color(); private tmp = new THREE.Color();
+  private tmp = new THREE.Color();
   constructor(private g: Game) { this.paint(0, true); }
 
   get preset(): string { return this.to; }
@@ -144,11 +142,12 @@ export class Sky implements ISky, SkyExtra {
     this.env.t = 0; this.env.k = lerp(.62, .26, clamp01((dist - 250) / 1200)); this.env.soft = soft; this.env.two = !soft && flashBudget.ask(this.g.time.real + 1e-4); this.env.near = dist < 600; this.lastStrike = this.g.time.real; SKY.uBoltDir.value.set(sx, 0, sz); this.fork(dist);
     const c = this.claps.find((q) => !q.on) ?? this.claps[0]; c.on = true; c.dist = dist; c.t = dist / 343; c.pos.x = x; c.pos.y = 90; c.pos.z = z;
   }
-  /** A jagged main stroke with two forks, in view units. */
+  /** The stroke, in view units: broken again and again at smaller and smaller scale, as real ones are, with three thin side arms that die out. */
   private fork(dist: number): void {
-    const B = SKY.uBolt.value, R = this.rng, MAIN = 14, top = R.range(.34, .44), wide = lerp(1.5, .7, clamp01(dist / 1200)); let x = R.range(-.05, .05), i = 0; const lean = R.range(-.12, .12);
-    for (; i < MAIN; i++) { const t = i / (MAIN - 1); B[i].set(x, top * (1 - t) - .012, 0, wide * (1 - t * .35)); x += lean / MAIN + R.range(-.026, .026) * (1.3 - t); }
-    for (let f = 0; f < 2; f++) { const from = B[f ? R.int(6, 8) : R.int(2, 4)], n = (BOLT_POINTS - MAIN) / 2, s = R.chance(.5) ? 1 : -1; let bx = from.x, by = from.y; for (let k = 0; k < n; k++, i++) { B[i].set(bx, by, 0, k === 0 ? 0 : wide * .55 * (1 - k / n)); bx += s * R.range(.010, .036); by -= R.range(.012, .034); } }
+    const B = SKY.uBolt.value, R = this.rng, MAIN = 22, top = R.range(.36, .47), wide = lerp(1.7, .7, clamp01(dist / 1200)), X = new Float32Array(MAIN), lean = R.range(-.16, .16); let i = 0;
+    X[0] = R.range(-.04, .04); X[MAIN - 1] = X[0] + lean; const split = (a: number, b: number, k: number): void => { if (b - a < 2) return; const m = (a + b) >> 1; X[m] = (X[a] + X[b]) / 2 + R.range(-k, k); split(a, m, k * .62); split(m, b, k * .62); }; split(0, MAIN - 1, .055);
+    for (; i < MAIN; i++) { const t = i / (MAIN - 1); B[i].set(X[i], top * (1 - t) - .012 + (i && i < MAIN - 1 ? R.range(-.006, .006) : 0), 0, wide * (1 - t * .3)); }
+    const n = (BOLT_POINTS - MAIN) / 3; for (let f = 0; f < 3; f++) { const from = B[R.int(3 + f * 5, 6 + f * 5)], s = R.chance(.5) ? 1 : -1; let bx = from.x, by = from.y; for (let k = 0; k < n; k++, i++) { B[i].set(bx, by, 0, k === 0 ? 0 : wide * .5 * (1 - k / n)); bx += s * R.range(.004, .026); by -= R.range(.008, .030); } }
   }
   private lightning(dt: number, realDt: number): void {
     const w = this.w, e = this.env, now = this.g.time.real;
@@ -166,42 +165,72 @@ export class Sky implements ISky, SkyExtra {
   }
 
   // ---------------------------------------------------------------- colours
-  /** Colours of this hour, mixed over the districts we are between. */
-  private sample(h: number, sum: number): void { let i = ROWS - 1; while (i > 0 && HRS[i] > h) i--; const j = (i + 1) % ROWS, h0 = HRS[i], h1 = j ? HRS[j] : 24, k = (h - h0) / (h1 - h0), r = this.row; r.fill(0); for (let d = 0; d < 4; d++) { const w = this.mixW[d] / sum; if (w < 1e-4) continue; const a = (d * ROWS + i) * F, b = (d * ROWS + j) * F; for (let n = 0; n < F; n++) r[n] += (TAB[a + n] + (TAB[b + n] - TAB[a + n]) * k) * w; } }
+  /** What this place looks like: the airs of the districts we are between, mixed. */
+  private blend(sum: number): void {
+    const o = this.air; for (const k of ['sky', 'sun', 'ground', 'dark', 'city'] as const) o[k].fill(0); o.fog.fill(0); o.haze = o.stars = o.clear = o.moon = o.milky = 0;
+    for (let i = 0; i < 4; i++) { const w = this.mixW[i] / sum; if (w < 1e-4) continue; const A = AIRS[IDS[i]]; for (const k of ['sky', 'sun', 'ground', 'dark', 'city'] as const) for (let c = 0; c < 3; c++) o[k][c] += A[k][c] * w; for (let c = 0; c < 4; c++) o.fog[c] += A.fog[c] * w; o.haze += A.haze * w; o.stars += A.stars * w; o.clear += A.clear * w; o.moon += A.moon * w; o.milky += A.milky * w; }
+  }
+  /** Every frame: where we are, wind, drifting clouds. The light itself changes so slowly that every fourth picture is enough. */
   private paint(dt: number, snap = false): void {
-    const g = this.g, w = this.w, r = this.row, cam = g.gfx.camera.position;
+    const g = this.g, w = this.w, cam = g.gfx.camera.position;
     // which district we are in, blended over a few seconds
     this.atAge += dt; if (this.atAge > .25 || snap) { this.atAge = 0; this.at = g.world?.districtAt?.(cam.x, cam.z) ?? this.at; }
     let sum = 0; for (let i = 0; i < 4; i++) { const t = IDS[i] === this.at ? 1 : 0; this.mixW[i] = snap ? t : damp(this.mixW[i], t, .7, dt); sum += this.mixW[i]; }
-    this.sample(w.hour, sum); const night = r[24], day = 1 - night, cl = w.cloud, closed = smooth(.45, 1, cl), storm = w.storm;
-    const hz = this.hz.setRGB(0, 0, 0), gl = this.gl.setRGB(0, 0, 0); let mx = 0, st = 0, clr = 0, mo = 0; for (let i = 0; i < 4; i++) { const k = this.mixW[i] / sum, D = DISTRICT_TINT[IDS[i]]; hz.r += D.haze.r * k; hz.g += D.haze.g * k; hz.b += D.haze.b * k; gl.r += D.glow.r * k; gl.g += D.glow.g * k; gl.b += D.glow.b * k; mx += D.mix * k; st += D.stars * k; clr += D.clear * k; mo += D.moon * k; }
-    const m = mx * smooth(.8, 1, night);
-    const top = rgb(U.uSkyTop.value, r, 0), hor = rgb(U.uSkyHor.value, r, 3).lerp(hz, m), glow = rgb(U.uGlowCol.value, r, 6).lerp(gl, m), sun = rgb(U.uSunCol.value, r, 9), up = rgb(U.uAmbUp.value, r, 12), dn = rgb(U.uAmbDn.value, r, 15), cc = rgb(SKY.uCloudCol.value, r, 18); rgb(SKY.uDusk.value, r, 21);
-    const mist = w.fog * smooth(0, .35, day); if (mist > 0) this.mist(hor, top, mist);
-    // clouds close the sky: colours meet in the middle, the sun and moon fade, the city lights the ceiling instead
-    const grey = this.tmp; const gl2 = (hor.r + hor.g + hor.b) / 3; grey.setRGB(gl2 * lerp(.80, .72, storm), gl2 * lerp(.94, 1.0, storm), gl2 * lerp(1.12, 1.12, storm)); hor.lerp(grey, closed * (.74 * day + .16)); const tl = (hor.r + hor.g + hor.b) / 3; grey.setRGB(lerp(top.r, tl * .72, .8), lerp(top.g, tl * .84, .8), lerp(top.b, tl, .8)); top.lerp(grey, closed * (.75 * day + .30 * night)); if (storm > 0) { hor.multiplyScalar(1 - .22 * storm - .24 * storm * day); top.multiplyScalar(1 - .3 * storm - .25 * storm * day); }
-    cc.lerp(grey, closed * .7 * day).multiplyScalar(1 - .30 * storm * day - .28 * storm * night + .18 * closed * night); glow.multiplyScalar(1 + .22 * closed * night + .7 * w.fog * night); hor.multiplyScalar(1 + .95 * (w.fog - mist) * smooth(.8, .97, night)); top.lerp(this.tmp.copy(hor).multiplyScalar(lerp(1.8, 1, night)), lerp(.5, .72, night) * w.fog); // fog glows with the city SKY.uDusk.value.multiplyScalar(1 - .78 * closed);
-    sun.multiplyScalar(lerp(1, day > .5 ? .22 : .42, closed) * lerp(1, .55, w.fog * .9)); up.multiplyScalar(1 + .12 * closed * day - .18 * storm); if (night > .8) up.lerp(this.tmp.copy(hor).multiplyScalar(1.5), .22 * m);
-    const F0 = .0021; U.uFogDen.value = F0 * r[28] / clr * (1 + .45 * w.rain + .5 * closed * day) + .00975 * Math.pow(w.fog, 1.5); /* thin enough that at speed the road stays */ U.uFogH.value = lerp(.006, MIST.thin, mist); U.uNight.value = Math.max(night, .55 * storm * day, .35 * closed * w.rain * day); U.uWind.value = this.gusts(dt);
+    U.uWind.value = this.gusts(dt); U.uRain.value = w.rain; if (snap || ++this.lightAge > 3) { this.lightAge = 0; this.light(sum, snap); }
+    const T = SKY.uTurn.value; this.drift += dt * (.35 + 1.4 * w.wind); T.x = this.cloudTurn + .055 * Math.sin(this.drift * .0021 + 1); T.y = (this.drift * .012) % 20;
+  }
+  private lightAge = 0; /** The clouds follow the sun by day (their bright sides belong to it) and turn back during the night; this is how far they are away from it. */ private cloudTurn = 0;
+  private light(sum: number, snap: boolean): void {
+    const w = this.w, D = this.air, H = this.heaven; this.blend(sum); const h = w.hour, el = this.aim(h), night = at(CLOCK, h, 1), day = 1 - night, cl = w.cloud, closed = smooth(.55, .95, cl), storm = w.storm, fi = at(CLOCK, h, 5), fog0 = D.fog[Math.floor(fi) % 4], fogK = fog0 + (D.fog[(Math.floor(fi) + 1) % 4] - fog0) * (fi % 1);
+    const expo = at(EXPOSE, el, 1, true), dark = smooth(.35, 1, night), up1 = smooth(-3, 3, el); const rose = smooth(-5, 1, el) * (1 - smooth(4, 14, el)), tone = this.tone; tone[0] = D.sky[0] * (1 + .02 * rose); tone[1] = D.sky[1] * (1 - .07 * rose); tone[2] = D.sky[2] * (1 + .16 * rose); /* film sees a low sun rosier than the sum of its wavelengths */ H.el = el; H.mix(el, clamp01(D.haze + .35 * w.rain + .25 * closed), tone, D.sun, expo, .30 * rose + .12 * (1 - up1));
+    // ------ mean light of the open sky at each height, and what a level white card gets from all of it
+    const amb = this.amb.fill(0), R = this.ring; for (let r = 0; r < NE; r++) { H.ring(r, this.one); R.set(this.one, r * 3); for (let k = 0; k < 3; k++) amb[k] += this.one[k] * SHARE[r]; }
+    const D2 = D.dark, C2 = D.city, hor = U.uSkyHor.value, top = U.uSkyTop.value, glow = U.uGlowCol.value, sun = U.uSunCol.value, up = U.uAmbUp.value, dn = U.uAmbDn.value;
+    // the closed ceiling: grey, a little cool, by day as bright as the light that comes through it, by night lit by the city
+    const lid = lerp(.25, .52, smooth(0, 26, el)) * smooth(-9, 3, el) * (1 - .52 * storm), grey = this.grey.setRGB(lid * .955, lid * .992, lid * 1.045);
+    H.ring(1, this.one, 5); hor.setRGB(this.one[0], this.one[1], this.one[2]); H.ring(2, this.one, 5); hor.lerp(this.tmp.setRGB(this.one[0], this.one[1], this.one[2]), .5).lerp(this.tmp.copy(grey).multiplyScalar(.92), closed); top.setRGB(R[27], R[28], R[29]).lerp(this.tmp.copy(grey).multiplyScalar(.96), closed);
+    hor.r += D2[0] * dark; hor.g += D2[1] * dark; hor.b += D2[2] * dark; const deep = dark * (1 + .9 * closed); top.r += NIGHT[0] * deep; top.g += NIGHT[1] * deep; top.b += NIGHT[2] * deep; glow.setRGB(C2[0], C2[1], C2[2]).multiplyScalar(dark * (1 + .22 * closed + .7 * w.fog));
+    const mist = w.fog * smooth(0, .35, day); if (mist > 0) this.mist(hor, top, mist); hor.multiplyScalar(1 + .55 * (w.fog - mist) * smooth(.8, .97, night)); top.lerp(this.tmp.copy(hor).multiplyScalar(lerp(1.8, 1, night)), lerp(.5, .72, night) * w.fog); // fog glows with the city
+    // ------ sun, shade, bounced light
+    H.at(el, D.haze, this.sunNow, expo); const S = this.sunNow, after = smooth(-5.4, 1, el) * (1 - smooth(1, 9, el)), clear = lerp(1, .07, closed) * lerp(1, .5, w.fog * .9), mk = at(CLOCK, h, 4) * D.moon * lerp(1, .45, closed) * lerp(1, .55, w.fog * .9);
+    const sm = Math.max(S[0], S[1], S[2], 1e-5), power = lerp(2.5, 2.05, smooth(18, 45, el)) * smooth(-1.6, 9.6, el) / sm, sR = S[0] * D.sun[0] * power, sr = (sR + .22 * after) * clear, sg = (Math.max(S[1] * D.sun[1] * power, sR * .42) + .13 * after) * clear, sb = (Math.max(S[2] * D.sun[2] * power, sR * .13) + .09 * after) * clear; /* it comes up slowly: no jump in the shadows */ sun.setRGB(sr + MOON[0] * mk, sg + MOON[1] * mk, sb + MOON[2] * mk);
+    const lit = .62 * (1 - .99 * closed) * (1 - .4 * w.fog), CS = SKY.uCloudSun.value, share = (.19 * clamp01(cl / .25) + .16 * smooth(.30, .62, cl)) * (1 - closed) * up1; H.at(el + 2.2, D.haze, this.one, expo); CS.setRGB(this.one[0] * lit, Math.max(this.one[1], this.one[0] * .36) * lit * (1 - .09 * rose), Math.max(this.one[2], this.one[0] * .16) * lit * (1 + .18 * rose));
+    up.setRGB(amb[0] + (CS.r * .85 + amb[0] * .6) * share, amb[1] + (CS.g * .85 + amb[1] * .6) * share, amb[2] + (CS.b * .85 + amb[2] * .6) * share); /* white clouds light the shade too */ up.lerp(this.tmp.copy(grey).multiplyScalar(1.45 + .65 * storm), closed * .95); const low = Math.max(.10, Math.sin(el * Math.PI / 180)) * clear, dr = up.r, dg = up.g, db = up.b, G = D.ground;
+    dn.setRGB(G[0] * (sr * low + dr) + dr * .10, G[1] * (sg * low + dg) + dg * .10, G[2] * (sb * low + db) + db * .10); const mu = smooth(0, .6, night) * (1 - .15 * storm); /* lamps and moon fill the shade already while the day goes */
+    up.r += (MOON_UP[0] + C2[0] * .16) * mu; up.g += (MOON_UP[1] + C2[1] * .16) * mu; up.b += (MOON_UP[2] + C2[2] * .16) * mu; dn.r += (MOON_DN[0] + C2[0] * .1) * mu; dn.g += (MOON_DN[1] + C2[1] * .1) * mu; dn.b += (MOON_DN[2] + C2[2] * .1) * mu;
+    const F0 = .0021; U.uFogDen.value = F0 * fogK / D.clear * (1 + .45 * w.rain + .5 * closed * day) + .00975 * Math.pow(w.fog, 1.5); /* thin enough that at speed the road stays */ U.uFogH.value = lerp(.006, MIST.thin, mist); U.uNight.value = Math.max(night, .55 * storm * day, .35 * closed * w.rain * day);
     // the road always has a sheen at night and is plain dry tarmac by day; rain fills both up to a mirror
-    U.uWet.value = lerp(lerp(.03, .50, night), 1, smooth(0, 1, w.wet)); U.uRain.value = w.rain;
-    rgb(SKY.uSunDisc.value, r, 9).multiplyScalar(1 / Math.max(.2, r[9], r[10], r[11])); SKY.uDusk.value.multiplyScalar(1 - .8 * closed * day); SKY.uCloud.value = cl; SKY.uStorm.value = storm; SKY.uStars.value = r[25] * st * (1 - .5 * closed) * (1 - w.fog); SKY.uMoonK.value = r[26] * mo * (1 - .65 * closed) * (1 - .55 * w.fog); SKY.uSunK.value = r[27] * (1 - .92 * closed) * (1 - .6 * w.fog); SKY.uHaze.value = clamp01(w.fog * lerp(.6, .92, night) + w.rain * .18 + .10 * (r[28] - 1)); const o = SKY.uCloudOff.value; o.x = (o.x + dt * (.0011 + .006 * w.wind)) % 1; o.y = (o.y + dt * (.0005 + .0021 * w.wind)) % 1;
-    U.uLit.value = Math.max(U.uNight.value, MIST.lamps * mist); U.uMist.value.setRGB(r[9], r[10], r[11]).multiplyScalar(MIST.sun * mist * (1 - .7 * closed)); this.aim(w.hour);
+    U.uWet.value = lerp(lerp(.03, .50, night), 1, smooth(0, 1, w.wet));
+    U.uLit.value = Math.max(U.uNight.value, MIST.lamps * mist); const M = U.uMist.value.setRGB(sr, sg, sb).multiplyScalar(MIST.sun / .14 * mist * lerp(.13, .10, closed));
+    { const k = .55 * smooth(-5.6, -2.5, el) * (1 - smooth(9, 18, el)) * (1 - closed) * (1 - w.fog); if (k > 0) { const o = NA * 2 * 4, C = H.cell; /* a low sun shines through the haze along the ground; gone before the shadow light changes over to the moon */ M.r += Math.max(0, C[o] + C[o + 3] * H.glare[0] * .5 - hor.r) * k; M.g += Math.max(0, C[o + 1] + C[o + 3] * H.glare[1] * .5 - hor.g) * k; M.b += Math.max(0, C[o + 2] + C[o + 3] * H.glare[2] * .5 - hor.b) * k; } }
+    // ------ what only the picture of the sky needs
+    const m1 = Math.max(S[0], S[1], S[2], .02), y01 = smooth(-1.6, .4, el); SKY.uSunDisc.value.setRGB(Math.max(.25, S[0] / m1), Math.max(.12, S[1] / m1, S[0] / m1 * .40), Math.max(.03, S[2] / m1)); SKY.uSunK.value = y01 * (1 - .985 * closed) * (1 - .7 * w.fog); SKY.uGlare.value.setRGB(H.glare[0], H.glare[1], H.glare[2]).multiplyScalar((1 - .93 * closed) * (1 - .5 * w.fog));
+    SKY.uStorm.value = storm; SKY.uStars.value = at(CLOCK, h, 2) * D.stars * (1 - .5 * closed) * (1 - w.fog); SKY.uMilky.value = at(CLOCK, h, 2) * D.milky * (1 - closed) * (1 - w.fog); SKY.uMoonK.value = at(CLOCK, h, 3) * D.moon * (1 - .65 * closed) * (1 - .55 * w.fog); SKY.uHaze.value = clamp01(w.fog * lerp(.6, .92, night) + w.rain * .18 + .10 * (fogK - 1));
+    { const lowSun = 1 - smooth(7, 17, el), some = clamp01(cl / .30) * (1 - smooth(.50, .80, cl)); SKY.uCov.value.set(some * (1 - lowSun), some * lowSun, smooth(.30, .62, cl) * (1 - .4 * closed), smooth(.62, .92, cl)); SKY.uCirrus.value = (.35 + .25 * Math.sin(h * Math.PI * 5 / 12)) * (1 - closed) * smooth(0, .15, cl); }
+    SKY.uCloudAmb.value.setRGB(amb[0] * .72 + dn.r * .30 * day, amb[1] * .72 + dn.g * .30 * day, amb[2] * .72 + dn.b * .30 * day); { const c = SKY.uCloudAmb.value, l = .3 * c.r + .5 * c.g + .2 * c.b; c.lerp(this.tmp.setRGB(l * .97, l, l * 1.05), .5); c.lerp(grey, closed); } { const c = SKY.uCloudAmb.value, k = dark * .0045; c.r += k * .8; c.g += k; c.b += k * 1.5; }
+    SKY.uCloudLow.value.copy(glow).multiplyScalar(lerp(.72, .56, closed) * (1 - .2 * storm));
+    this.airAge++; const now = el * 7 + w.cloud * 97 + w.fog * 61 + w.rain * 31 + storm * 13 + D.haze * 41 + D.city[0] * 900 + night * 23; if (snap || Math.abs(now - this.airAt) > (this.airAge > 2 ? 2e-3 : .5)) { this.airAt = now; this.airAge = 0; this.lay(closed, dark, night, grey, hor, w.fog - mist, mist); }
+  }
+  /** The picture of the cloudless sky: our own night, city glow and haze on top of the day. At the horizon it meets the haze of the world shader. */
+  private lay(closed: number, dark: number, night: number, grey: THREE.Color, hor: THREE.Color, thick: number, mist: number): void {
+    const A = this.add, D = this.air, day = (1 - .93 * closed); for (let y = 0; y < SKY_H; y++) { const v = y / (SKY_H - 1), s = Math.sin(v * v * Math.PI / 2), t = smooth(0, .6, s), gl = Math.exp(-7 * s) * .42 * night, o = y * 5, G = U.uGlowCol.value; const m = mist * Math.exp(-s * 6);
+      A[o] = ((D.dark[0] * (1 - t) + NIGHT[0] * t) * dark * (1 + .55 * thick) + G.r * gl + grey.r * closed) * (1 - m) + hor.r * m; A[o + 1] = ((D.dark[1] * (1 - t) + NIGHT[1] * t) * dark * (1 + .55 * thick) + G.g * gl + grey.g * closed) * (1 - m) + hor.g * m; A[o + 2] = ((D.dark[2] * (1 - t) + NIGHT[2] * t) * dark * (1 + .55 * thick) + G.b * gl + grey.b * closed) * (1 - m) + hor.b * m; A[o + 3] = day * (1 - m); A[o + 4] = 1 - m; }
+    this.heaven.paint(AIR, A); SKY.tSky.value.needsUpdate = true;
   }
   /** The colour of daytime fog; district and hour only tint it. */
   private mist(hor: THREE.Color, top: THREE.Color, k: number): void {
     const t = this.tmp.setRGB(MIST.colour[0], MIST.colour[1], MIST.colour[2]).lerp(hor, .08).lerp(top, .12), high = clamp01(U.uSunDir.value.y); t.multiplyScalar(lerp(MIST.low, MIST.high, high) / (.3 * t.r + .55 * t.g + .15 * t.b)); hor.lerp(t, k);
   }
   private gusts(dt: number): number { const w = this.w; this.gust += dt; const t = this.gust, q = .5 + .5 * Math.sin(t * .61 + Math.sin(t * .23) * 2), k = w.wind * (.75 + .5 * q * q), a = .38 + .25 * Math.sin(t * .031); WIND.x = Math.cos(a) * k * 13; WIND.z = Math.sin(a) * k * 13; return clamp01(k); }
-  /** Where the sun and moon are, and which of them is the shadow light. */
-  private aim(h: number): void {
-    const L = U.uSunDir.value, S = SKY.uSunPos.value, M = SKY.uMoonDir.value; 
-    const sun = (h - SUNRISE) / (SUNSET - SUNRISE), saz = lerp(1.95, 4.45, clamp01(sun)), sel = -.10 + Math.sin(Math.PI * clamp01(sun)) * 1.02 + (sun < 0 || sun > 1 ? -.35 : 0); polar(S, saz, sel);
-    const nh = h >= SUNSET ? h - SUNSET : h < SUNRISE ? h + 24 - SUNSET : -1, len = 24 - SUNSET + SUNRISE, mt = clamp01(nh < 0 ? (h < 12 ? 1 : 0) : nh / len), maz = lerp(-.95, .75, mt), mel = .20 + .25 * Math.sin(Math.PI * mt); polar(M, maz, mel);
+  /** Where the sun and moon are, and which of them is the shadow light. Returns the height of the sun in degrees; it goes on sinking below the horizon. */
+  private aim(h: number): number {
+    const L = U.uSunDir.value, S = SKY.uSunPos.value, M = SKY.uMoonDir.value, LONG = SUNSET - SUNRISE, SINK = 1.02 * Math.PI / LONG;
+    const sun = (h - SUNRISE) / LONG, saz = lerp(1.95, 4.45, clamp01(sun)), past = h > SUNSET ? h - SUNSET : h < SUNRISE ? Math.min(SUNRISE - h, h + 24 - SUNSET) : 0, sel = past > 0 ? Math.max(-.45, -.10 - past * SINK) : -.10 + Math.sin(Math.PI * clamp01(sun)) * 1.02; polar(S, saz, sel);
+    const nh = h >= SUNSET ? h - SUNSET : h < SUNRISE ? h + 24 - SUNSET : -1, len = 24 - SUNSET + SUNRISE, mt = clamp01(nh < 0 ? (h < 12 ? 1 : 0) : nh / len), maz = lerp(-.95, .75, mt), mel = .20 + .25 * Math.sin(Math.PI * mt); polar(M, maz, mel); this.cloudTurn = nh < 0 ? 0 : (saz - lerp(4.45, 1.95, mt)) / (2 * Math.PI);
     if (nh >= 0) polar(L, maz + .3, Math.max(mel + .32, .52)); else polar(L, saz, Math.max(sel, .30)); // moonlight comes in a little higher and from the side, so cars get a rim and short shadows
+    return sel * 180 / Math.PI;
   }
 }
-const rgb = (c: THREE.Color, r: Float32Array, o: number): THREE.Color => c.setRGB(r[o], r[o + 1], r[o + 2]);
 /** Azimuth from north (-Z) clockwise, and height above the horizon, in radians. */
 const polar = (v: THREE.Vector3, az: number, el: number): void => { v.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)); };
 export const createSky = (g: Game): Sky => new Sky(g);

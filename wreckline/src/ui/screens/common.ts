@@ -5,7 +5,7 @@ import { getIn, goodChoice, type CarCard } from '../fleet';
 import type { ModeId } from '../../core/types';
 import { levelProgress } from '../../tasks/economy';
 import { lightAt } from '../../modes/events';
-import { Txt, btn, commas, el, type Kid } from '../dom';
+import { Txt, btn, commas, el, title, type Kid } from '../dom';
 import { icon } from '../icons';
 
 export type UiSound = 'move' | 'tap' | 'back' | 'buy' | 'no' | 'star' | 'count' | 'go' | 'open';
@@ -42,8 +42,8 @@ export interface Screen {
   tab?(d: -1 | 1): void;
 }
 
-export function header(sh: Shell, title: string, ...right: Kid[]): HTMLElement {
-  return el('header', 'hd', btn({ cls: 'hd-b nav', icon: icon('back'), aria: 'Back', act: () => { sh.sound('back'); sh.back(); } }), el('h1', '', title), el('div', 'hd-r', ...right));
+export function header(sh: Shell, name: string, ...right: Kid[]): HTMLElement {
+  return el('header', 'hd', btn({ cls: 'hd-b nav', icon: icon('back'), aria: 'Back', act: () => { sh.sound('back'); sh.back(); } }), el('h1', '', name), el('div', 'hd-r', ...right));
 }
 /** Scrap purse. Counts up or down when it changes. */
 export class Purse {
@@ -65,13 +65,13 @@ export class LevelBadge {
 export class Adviser {
   readonly root: HTMLButtonElement; private t: Txt; private car = '';
   constructor(private sh: Shell) { const l = el('span', 'lbl'); this.t = new Txt(l); this.root = btn({ cls: 'btn nav advice off', icon: icon('car'), act: () => this.take() }, l); }
-  set(event: string | null): void { const c = event ? goodChoice(this.sh.g, event) : null; this.car = c?.id ?? ''; this.root.classList.remove('taken'); this.root.classList.toggle('off', !c); if (c) this.t.set(`GOOD CHOICE: ${c.name}`); }
-  private take(): void { const name = this.t.value.replace('GOOD CHOICE: ', ''); if (!this.car || !getIn(this.sh.g, this.car)) return; this.car = ''; this.sh.sound('buy'); this.sh.g.haptics.pulse(0.4, 30); this.t.set(`YOU ARE IN ${name}`); this.root.classList.add('taken'); }
+  set(event: string | null): void { const c = event ? goodChoice(this.sh.g, event) : null; this.car = c?.id ?? ''; this.root.classList.remove('taken'); this.root.classList.toggle('off', !c); if (c) this.t.set(`Good choice: ${title(c.name)}`); }
+  private take(): void { const name = this.t.value.replace('Good choice: ', ''); if (!this.car || !getIn(this.sh.g, this.car)) return; this.car = ''; this.sh.sound('buy'); this.sh.g.haptics.pulse(0.4, 30); this.t.set(`You are in ${name}`); this.root.classList.add('taken'); }
 }
 export function stars(n: number, of = 3): HTMLElement { const r = el('span', 'stars'); for (let i = 0; i < of; i++) r.append(icon('star', i < n ? 'on' : '')); r.setAttribute('aria-label', `${n} of ${of} stars`); return r; }
 
 /** What the light is like: the sun, the low sun or the moon, for cards (no word) and lists. */
-export const lightMark = (hour: number, word = true): HTMLElement => { const l = lightAt(hour), s = el('span', 'lit l-' + l, icon(l === 'morning' ? 'day' : l), word ? l.toUpperCase() : null); s.setAttribute('aria-label', l); return s; };
+export const lightMark = (hour: number, word = true): HTMLElement => { const l = lightAt(hour), s = el('span', 'lit l-' + l, icon(l === 'morning' ? 'day' : l), word ? l[0].toUpperCase() + l.slice(1) : null); s.setAttribute('aria-label', l); return s; };
 /** Free roam: which time of day. The same control in the pause menu and in the settings. */
 export const roamLight = (sh: Shell, label = 'Free roam light', sub = 'Cycle: day and night take turns.'): Control => choice(sh, label, sub, [['day', 'DAY'], ['sunset', 'SUNSET'], ['night', 'NIGHT'], ['cycle', 'CYCLE']], () => sh.g.settings.v.roamLight, (v) => sh.g.settings.set({ roamLight: v }));
 

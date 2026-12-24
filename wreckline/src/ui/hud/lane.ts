@@ -16,7 +16,7 @@ export class Lane {
   /** `warn`: somebody is after you. Red and larger, so it is never taken for advice. */
   hint(text: string | null, key?: string, warn = false): void {
     this.hinting.set(!!text); if (!text) { this.hintOn.set(false); return; }
-    this.warnOn.set(warn); this.hT.set(text.toUpperCase()); this.hKT.set(key ?? ''); this.hK.classList.toggle('off', !key);
+    this.warnOn.set(warn); this.hT.set(text); this.hKT.set(key ?? ''); this.hK.classList.toggle('off', !key);
     if (this.hintOn.set(true)) { if (!this.capOn) this.stop(); anim(this.hintBox, [{ transform: 'translateY(50%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); }
   }
   say(a: string, b: string, cls: string, ms: number, color?: string): void {

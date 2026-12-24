@@ -2,8 +2,8 @@
  * HORIZON: everything that is alive far away, and the sea. Built once by World when there is a renderer; splash() also works without.
  *
  *   sea       one water sheet at SEA_Y under the south, the west harbour and every canal dug below it (not where a district says t.dry())
- *   rim       coarse mountains outside the map in the north and east, so no road ever ends in nothing
- *   band      a ring 2.3 km out, one draw call: far mountains in the north and east, the lit skyline of the other shore in the south and west
+ *   rim       mountains outside the map in the north and east, so no road ever ends in nothing
+ *   band      a ring 2.3 km out, one draw call: far mountains in the north and east, the skyline of the other shore in the south and west (picture made by tools/sky/far.py, lit by the hour, melts into the sky)
  *   bridge    five towers and a string of lamps across the bay
  *   far lamps every lamp of the world as a small steady point beyond 200 m, so the whole city glitters from the look-out
  *   traffic at sea   container ships, a liner, sails, buoys, all moving
@@ -14,6 +14,7 @@ import type { Game, LampDef } from '../core/contracts';
 import type { V3 } from '../core/types';
 import { Pick } from '../render/glow';
 import { U } from '../render/midnight';
+import { AIR_GLSL, AIR_USES, FAR } from '../render/skydome';
 import { DEEP, Under } from './under';
 import { Kind } from '../render/kinds';
 import { inPoly, type P2 } from './builder';
@@ -22,27 +23,36 @@ import { T0, type Terrain } from './terrain';
 
 const hash = (n: number): number => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 const noise = (x: number): number => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) * (1 - u) + hash(i + 1) * u; };
+/** Hills with ridges and gullies, about -.6 .. .9: every finer layer counts less where it is steep already. */
+function worn(x: number, y: number, octaves: number): number {
+  let f = 0, a = 1, dx = 0, dy = 0; const h = (i: number, j: number): number => hash(i * 1.37 + j * 57.31);
+  for (let o = 0; o < octaves; o++) { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v), A = h(i, j), k1 = h(i + 1, j) - A, k2 = h(i, j + 1) - A, k4 = h(i + 1, j + 1) - A - k1 - k2; dx += 12 * u * (1 - u) * (k1 + k4 * sv) * .8; dy += 12 * v * (1 - v) * (k2 + k4 * su) * .8; f += (a * (2 * (A + k1 * su + k2 * sv + k4 * su * sv) - 1)) / (1 + dx * dx + dy * dy); a *= .5; const nx = 2 * (.8 * x - .6 * y); y = 2 * (.6 * x + .8 * y); x = nx; }
+  return f;
+}
 const lin = (h: number): THREE.Color => new THREE.Color(h);
 
 // ------------------------------------------------------------------ shaders of the far things
 const FAR_Z = 'gl_Position.z=min(gl_Position.z,gl_Position.w*.99999);';
-const HAZE = 'vec3 haze(){ return uSkyHor+uGlowCol*.42*uNight; } float clearAir(){ return clamp(1.45-uFogDen*190.,0.,1.); }';
+/** How much of a far thing is left after so many metres of air. Clearer than the haze on the street: from far away one mostly looks over it. */
+const THROUGH = 'float through(float m){ return exp(-m*uFogDen*.22-pow(uFogDen*260.,3.)); }';
 const BAND_V = `varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); ${FAR_Z} }`;
-const BAND_F = /* glsl */`precision highp float; varying vec3 vP; uniform vec3 uSkyHor,uGlowCol,uSunCol; uniform float uNight,uFogDen,uTime; ${HAZE}
-  float h1(float n){ return fract(sin(n*127.1+11.7)*43758.5453); } float n1(float x){ float i=floor(x), f=x-i; f=f*f*(3.-2.*f); return mix(h1(i),h1(i+1.),f); }
+/** The far shore: mountains in the north and east, towns across the bay in the south and west. Two strips made by tools/sky/far.py, lit here. */
+const BAND_F = /* glsl */`precision highp float; varying vec3 vP; uniform sampler2D tFar; uniform vec3 uSunCol,uAmbUp,uAmbDn; uniform float uFogDen; ${AIR_GLSL} ${THROUGH}
+  float h1(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
   void main(){
-    vec2 d=normalize(vP.xz); float a=atan(d.y,d.x), u=a*2300., y=vP.y, air=clearAir(); if(air<.02) discard;
-    float land=smoothstep(-.20,.22,max(-d.y,d.x*.95-max(0.,d.y)*1.1)); vec3 hz=haze(); vec3 col=vec3(0.); float al=0.;
-    if(land>.01){ float r1=land*(135.+120.*n1(u/520.)+46.*n1(u/170.+9.)+15.*n1(u/52.)), r2=land*(70.+80.*n1(u/390.+40.)+30.*n1(u/120.+3.)+9.*n1(u/33.));
-      float e1=smoothstep(r1+3.,r1-3.,y), e2=smoothstep(r2+2.,r2-2.,y); float dk=1.-uNight; vec3 far=hz*mix(vec3(.62),vec3(.70,.78,.90),dk)+uSunCol*.05*smoothstep(r1-60.,r1,y), near=hz*mix(vec3(.40),vec3(.50,.60,.74),dk)+uSunCol*.05*smoothstep(r2-40.,r2,y); col=mix(far,near,e2); al=e1*mix(.55,.82,smoothstep(0.,140.,y)); al=max(al,e2*.8); al*=smoothstep(-6.,30.,y)*.75+.25; }
-    float sea=1.-land; if(sea>.01){ float dens=n1(u/760.+5.)*.8+.35*n1(u/210.); float b=floor(u/26.), w=fract(u/26.), hb=h1(b), tall=(14.+120.*pow(hb,3.2)+26.*n1(u/90.))*clamp(dens*1.5-.25,0.,1.); float body=step(y,tall)*step(.06,w)*step(w,.94)*sea;
-      vec2 g=vec2(u/13.,y/11.); vec2 c=floor(g), f=fract(g)-.5; float on=step(.60,h1(c.x*1.7+c.y*37.3)); float dot_=on*smoothstep(.42,.10,length(f*vec2(1.,1.2))); float hue=h1(c.x*3.1+c.y*11.); vec3 lampc=hue<.62?vec3(1.,.62,.28):(hue<.88?vec3(.55,.80,1.):vec3(1.,.30,.62));
-      vec3 dark=hz*mix(vec3(.60,.68,.82),vec3(.42),uNight); /* by day the far shore is pale and blue */ col=mix(col,dark,body); col+=body*dot_*lampc*.75*uNight; al=max(al,body*.92); float shore=exp(-abs(y-3.)*.35)*step(.35,h1(floor(u/17.)))*sea*clamp(dens*1.4,0.,1.); col+=shore*vec3(1.,.62,.30)*.55*uNight; al=max(al,shore*.8);
-      float tip=step(.90,hb)*step(tall,y)*smoothstep(tall+13.,tall,y)*smoothstep(.12,.0,abs(w-.5)); col+=tip*vec3(1.,.12,.08)*step(.5,fract(uTime*.5+hb*7.))*1.6*uNight; al=max(al,tip*.6);
-      float glow=exp(-max(0.,y)/95.)*sea*clamp(dens*1.3,0.,1.); col+=uGlowCol*glow*.55*uNight*(1.-body); al=max(al,glow*.22); }
-    gl_FragColor=vec4(col,al*air); }`;
-const DARK_V = `varying float vD, vY; void main(){ vec4 w=modelMatrix*vec4(position,1.); vY=w.y; vec4 c=viewMatrix*w; vD=-c.z; gl_Position=projectionMatrix*c; ${FAR_Z} }`;
-const DARK_F = `precision highp float; varying float vD, vY; uniform vec3 uSkyHor,uGlowCol; uniform float uNight,uFogDen; ${HAZE} void main(){ float k=clamp(.30+vD*.00028,0.,.72); vec3 c=haze(); gl_FragColor=vec4(mix(c*mix(vec3(.42,.48,.60),vec3(.16),uNight),c,k),clearAir()); }`;
+    vec2 o=normalize(vP.xz); float a=degrees(atan(o.y,o.x)), v=clamp((vP.y+12.)/312.,0.,1.), ul=((a>110.?a-360.:a)+190.)/240., uc=((a<-30.?a+360.:a)-30.)/160.; vec3 fw=fwidth(vP); float lod=clamp(log2(length(fw)*.638)-.45,0.,3.), e=.5*exp2(lod)/256.; v=clamp(v,e,1.-e);
+    vec4 L=ul>0.&&ul<1.?textureLod(tFar,vec2(ul,.5+v*.5),lod):vec4(0.), C=uc>0.&&uc<1.?textureLod(tFar,vec2(uc,v*.5),lod):vec4(0.); float in_=step(-12.,vP.y)*step(vP.y,300.); L.a*=in_*smoothstep(0.,.02,ul)*smoothstep(1.,.98,ul); C.a*=in_*smoothstep(0.,.02,uc)*smoothstep(1.,.98,uc); float tl=through(L.r*L.r*16000.), tc=through(C.r*C.r*16000.); L.a*=smoothstep(0.,.05,tl); C.a*=smoothstep(0.,.05,tc); float al=1.-(1.-L.a)*(1.-C.a); if(al<.004) discard;
+    vec3 d=normalize(vP-cameraPosition), sky=airAt(d), T=vec3(-o.y,0.,o.x), col=vec3(0.);
+    if(L.a>.003){ vec2 n=vec2(L.g*2.-1.,L.b); vec3 N=normalize(T*n.x+vec3(0.,n.y,0.)-vec3(o.x,0.,o.y)*sqrt(max(0.,1.-dot(n,n)))); float red=smoothstep(-188.,-150.,ul*240.-190.)*smoothstep(-40.,-95.,ul*240.-190.), flat_=smoothstep(.62,.92,n.y);
+      vec3 alb=mix(mix(vec3(.23,.21,.185),vec3(.36,.205,.13),red),mix(vec3(.095,.110,.062),vec3(.27,.185,.115),red),flat_); vec3 c=alb*(uSunCol*max(dot(N,uSunDir),0.)+mix(uAmbDn,uAmbUp,N.y*.5+.5)); col=mix(sky,c,tl)*L.a; }
+    if(C.a>.003){ float m=C.r*C.r*16000., side=(C.g-.5)*2.5, t=tc, wall=step(m,4300.); vec3 N=normalize(T*side+vec3(0.,.06+.7*(1.-wall),0.)-vec3(o.x,0.,o.y)*(1.02-abs(side))); float tone=.75+.5*h1(floor(vec2(uc*700.,C.r*90.))); vec3 alb=mix(vec3(.12,.13,.08),vec3(.30,.30,.30)*tone,wall), c=alb*(uSunCol*max(dot(N,uSunDir),0.)+mix(uAmbDn,uAmbUp,.6)); 
+      float up=max(0.,vP.y); c=c*(1.-.5*uNight)+uGlowCol*uNight*(.20*exp(-up/20.)+.03); /* streets light the foot of the towers */
+      if(uNight>.02){ float w=max(0.,C.b-.035)*1.036, k=h1(floor(vec2(uc*1365.,v*86.))); vec3 lamp=k<.55?vec3(1.,.74,.45):k<.86?vec3(1.,.90,.74):vec3(.78,.90,1.); c=mix(sky,c,t)+lamp*(w*2.2+w*w*8.)*uNight*(.35+.65*t); } else c=mix(sky,c,t);
+      col=col*(1.-C.a)+c*C.a; }
+    col/=al; gl_FragColor=vec4(max(col,0.),al); }`;
+/** Steel far away (the bridge): lit like everything else, each side by the way it looks. */
+const DARK_V = `varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; ${FAR_Z} }`;
+const DARK_F = `precision highp float; varying vec3 vW; uniform vec3 uSunCol,uAmbUp,uAmbDn; uniform float uFogDen; ${AIR_GLSL} ${THROUGH} void main(){ vec3 v=vW-cameraPosition, N=normalize(cross(dFdx(vW),dFdy(vW))); float r=length(v); if(dot(N,v)>0.) N=-N; vec3 d=v/r, c=vec3(.26,.265,.27)*(1.-.45*uNight)*(uSunCol*max(dot(N,uSunDir),0.)+mix(uAmbDn,uAmbUp,N.y*.5+.5)+uGlowCol*uNight*.15); float t=through(r); gl_FragColor=vec4(mix(airAt(d),c,t),smoothstep(0.,.06,t)); }`;
 /** iA: place, size. iB: colour, kind + phase. Kinds: 0 lamp (only beyond 200 m), 1 steady, 2 blinking, 3 streak on the water. */
 const LIGHT_V = /* glsl */`attribute vec4 iA, iB; varying vec2 vQ; varying vec3 vC; uniform float uTime,uNight,uFogDen,uPx;
   void main(){ float kind=floor(iB.w), ph=fract(iB.w), k=uNight*exp(-max(0.,uFogDen-.0021)*420.); vQ=position.xy*2.; vec4 c=viewMatrix*vec4(iA.xyz,1.); float d=max(1.,-c.z);
@@ -125,9 +135,10 @@ export class Horizon {
 
   // ---------------------------------------------------------------- land beyond the map
   private rim(): void {
-    const T = this.terrain, S = 64, R = 1840, E = -T0, P: number[] = [], C: number[] = [], C2: number[] = [], Mt: number[] = [], UV: number[] = [], I: number[] = [], n = Math.ceil((2 * R) / S), id = new Map<number, number>();
-    const H = (x: number, z: number): number => { const cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), out = Math.hypot(x - cx, z - cz), edge = T.groundY(cx, cz), k = Math.min(1, out / 420), s = k * k * (3 - 2 * k), side = Math.min(1, Math.max(0, (560 - z) / 260)) * Math.min(1, Math.max(0, x > 0 ? 1 : (-520 - z) / 160)); return edge * (1 - s) + s * side * (120 + 130 * noise(x * 0.0041 + z * 0.0033 + 7) + 60 * noise(x * 0.013 - z * 0.011)) - s * (1 - side) * 12 - (out < 1 ? 0.6 : 0); };
-    const vert = (i: number, j: number): number => { const k = j * 200 + i, o = id.get(k); if (o !== undefined) return o; let x = -R + i * S, z = -R + j * S; const near = (v: number) => (Math.abs(Math.abs(v) - E) < S / 2 ? Math.sign(v) * E : v); x = near(x); z = near(z); const y = H(x, z), red = Math.min(1, Math.max(0, (-420 - z) / 200)) * (x < 900 ? 1 : 0.4), v = P.length / 3; P.push(x, y, z); { const q = 0.86 + 0.28 * noise(x * 0.02 + z * 0.013); C.push((78 + 62 * red) * q, (74 + 4 * red) * q, (88 - 22 * red) * q, 255); } C2.push(96 + 90 * red, 100 + 10 * red, 116 - 34 * red, 0); Mt.push(Kind.MATTE, 20, 0, 0); UV.push((x + z) / 40, y / 26 + (x - z) / 160); id.set(k, v); return v; };
+    const T = this.terrain, S = 46, R = 1840, E = -T0, P: number[] = [], C: number[] = [], C2: number[] = [], Mt: number[] = [], UV: number[] = [], I: number[] = [], n = Math.ceil((2 * R) / S), id = new Map<number, number>();
+    const H = (x: number, z: number): number => { const cx = Math.max(-E, Math.min(E, x)), cz = Math.max(-E, Math.min(E, z)), out = Math.hypot(x - cx, z - cz), edge = T.groundY(cx, cz), k = Math.min(1, out / 480), s = k * k * (3 - 2 * k), side = Math.min(1, Math.max(0, (560 - z) / 260)) * Math.min(1, Math.max(0, x > 0 ? 1 : (-520 - z) / 160)); return edge * (1 - s) + s * side * (54 + 265 * Math.max(0, 0.42 + 0.8 * worn(x * 0.00165 + 3.7, z * 0.00165 + 9.1, 7)) ** 1.25) - s * (1 - side) * 12 - (out < 1 ? 0.6 : 0); };
+    const vert = (i: number, j: number): number => { const k = j * 200 + i, o = id.get(k); if (o !== undefined) return o; let x = -R + i * S, z = -R + j * S; const near = (v: number) => (Math.abs(Math.abs(v) - E) < S / 2 ? Math.sign(v) * E : v); x = near(x); z = near(z); const y = H(x, z), red = Math.min(1, Math.max(0, (-420 - z) / 200)) * (x < 900 ? 1 : 0.4), v = P.length / 3; P.push(x, y, z);
+      /* bare rock where it is steep, scrub where it is not */ const e = 18, steep = Math.min(1, Math.max(0, (Math.hypot(H(x + e, z) - y, H(x, z + e) - y) / e - 0.34) * 2.6)), q = 0.84 + 0.32 * noise(x * 0.02 + z * 0.013), mixc = (a: number, b: number) => (a + (b - a) * steep) * q; C.push(mixc(88 + 74 * red, 124 + 38 * red), mixc(90 + 34 * red, 116 - 14 * red), mixc(66 + 28 * red, 104 - 32 * red), 255); C2.push(108 + 60 * red, 104 + 14 * red, 84, 13); Mt.push(Kind.MATTE, 12, 0, 0); UV.push((x + z) / 26, y / 26 + (x - z) / 90); id.set(k, v); return v; };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = -R + (i + 0.5) * S, z = -R + (j + 0.5) * S; if ((Math.abs(x) < E - 2 && Math.abs(z) < E - 2) || (z > 700 && z > 560) || (x < 0 && z > -430)) continue; const a = vert(i, j), b = vert(i + 1, j), c = vert(i, j + 1), d = vert(i + 1, j + 1); if (Math.max(P[a * 3 + 1], P[b * 3 + 1], P[c * 3 + 1], P[d * 3 + 1]) < SEA_Y) continue; I.push(a, c, b, b, c, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); g.setAttribute('aCol', new THREE.BufferAttribute(new Uint8Array(C), 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(new Uint8Array(Mt), 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(new Uint8Array(C2), 4)); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.g.gfx!.material('terrain')); m.name = 'rim'; this.root.add(m);
@@ -135,17 +146,17 @@ export class Horizon {
   }
   private band(): void {
     const N = 72, R = 2300, P: number[] = [], I: number[] = []; for (let i = 0; i <= N; i++) { const a = (i / N) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; P.push(x, -30, z, x, 330, z); if (i < N) { const k = i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-band', vertexShader: BAND_V, fragmentShader: BAND_F, uniforms: { uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uSunCol: U.uSunCol, uNight: U.uNight, uFogDen: U.uFogDen, uTime: U.uTime }, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.name = 'far-shore'; m.frustumCulled = false; m.renderOrder = -9; this.root.add(m); this.g.gfx!.reflect(m);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-band', vertexShader: BAND_V, fragmentShader: BAND_F, uniforms: { ...AIR_USES, tFar: FAR, uSunCol: U.uSunCol, uAmbUp: U.uAmbUp, uAmbDn: U.uAmbDn, uFogDen: U.uFogDen }, transparent: true, depthWrite: false, side: THREE.DoubleSide })); m.name = 'far-shore'; m.frustumCulled = false; m.renderOrder = -9; this.root.add(m); this.g.gfx!.reflect(m);
     // transparent things draw after solid ones, so the depth test keeps the band behind the city
   }
   private bridge(): void {
     const A: V3 = { x: -1500, y: 0, z: 1330 }, B: V3 = { x: 1420, y: 0, z: 1560 }, L = Math.hypot(B.x - A.x, B.z - A.z), P = (t: number) => [A.x + (B.x - A.x) * t, A.z + (B.z - A.z) * t], deck = 34, top = 150, T = [0.14, 0.32, 0.5, 0.68, 0.86], geo: number[] = [], ix: number[] = [], nx = -(B.z - A.z) / L, nz = (B.x - A.x) / L;
     const bar = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, w: number) => { const d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0).normalize(), s = Math.abs(d.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(-d.z, 0, d.x).normalize(), u = new THREE.Vector3().crossVectors(s, d), k = geo.length / 3; for (const [px, py, pz] of [[x0, y0, z0], [x1, y1, z1]]) for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) geo.push(px + (s.x * a + u.x * c) * w, py + (s.y * a + u.y * c) * w, pz + (s.z * a + u.z * c) * w); for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; ix.push(k + i, k + j, k + 4 + j, k + i, k + 4 + j, k + 4 + i); } };
     const cable = (t: number): number => { let i = 0; while (i < T.length && t > T[i]) i++; const a = i ? T[i - 1] : 0, c = i < T.length ? T[i] : 1, ya = i ? top : deck, yc = i < T.length ? top : deck, u = (t - a) / (c - a); return ya + (yc - ya) * u - 4 * u * (1 - u) * (i && i < T.length ? top - deck - 10 : 16); };
-    { const [x0, z0] = P(0), [x1, z1] = P(1); bar(x0, deck, z0, x1, deck, z1, 3.4); } const N = 110; for (let i = 0; i < N; i++) { const [x0, z0] = P(i / N), [x1, z1] = P((i + 1) / N), y0 = cable(i / N), y1 = cable((i + 1) / N); bar(x0, y0, z0, x1, y1, z1, 1.1); if (i % 2) bar(x0, deck, z0, x0, y0, z0, 0.4); this.rows.push([x0, y0 + 2, z0, 2.6, i % 6 === 0 ? 0x29e0ff : 0xffd9a0, 1, 0]); }
-    for (const t of T) { const [x, z] = P(t); for (const s of [-11, 11]) { bar(x + nx * s, -4, z + nz * s, x + nx * s, top + 5, z + nz * s, 3.6); this.rows.push([x + nx * s, top + 9, z + nz * s, 7, 0xff2a1c, 2, t]); } bar(x - nx * 11, top - 4, z - nz * 11, x + nx * 11, top - 4, z + nz * 11, 2.6); bar(x - nx * 11, deck + 44, z - nz * 11, x + nx * 11, deck + 44, z + nz * 11, 2.2); for (const y of [deck + 12, 70, 100, 128]) this.rows.push([x, y, z - 13, 5, 0xffa040, 1, 0]); this.rows.push([x, SEA_Y + 0.4, z - 10, 9, 0xffa040, 3, t]); }
-    for (let i = 0; i < 64; i++) { const [x, z] = P((i + 0.5) / 64); this.rows.push([x, deck + 7, z, 3.2, 0xff9a3c, 1, 0]); if (i % 2) this.rows.push([x, SEA_Y + 0.4, z - 6, 4, 0xff9a3c, 3, hash(i)]); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(geo, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-dark', vertexShader: DARK_V, fragmentShader: DARK_F, uniforms: { uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uNight: U.uNight, uFogDen: U.uFogDen }, transparent: true, side: THREE.DoubleSide })); m.name = 'far-bridge'; m.frustumCulled = false; m.renderOrder = 1; this.root.add(m);
+    { const [x0, z0] = P(0), [x1, z1] = P(1); bar(x0, deck, z0, x1, deck, z1, 3.4); } const N = 110; for (let i = 0; i < N; i++) { const [x0, z0] = P(i / N), [x1, z1] = P((i + 1) / N), y0 = cable(i / N), y1 = cable((i + 1) / N); bar(x0, y0, z0, x1, y1, z1, 1.1); if (i % 2) bar(x0, deck, z0, x0, y0, z0, 0.4); this.rows.push([x0, y0 + 2, z0, 2.6, i % 6 === 0 ? 0xffffff : 0xffe2b8, 1, 0]); }
+    for (const t of T) { const [x, z] = P(t); for (const s of [-11, 11]) { bar(x + nx * s, -4, z + nz * s, x + nx * s, top + 5, z + nz * s, 3.6); this.rows.push([x + nx * s, top + 9, z + nz * s, 7, 0xff2a1c, 2, t]); } bar(x - nx * 11, top - 4, z - nz * 11, x + nx * 11, top - 4, z + nz * 11, 2.6); bar(x - nx * 11, deck + 44, z - nz * 11, x + nx * 11, deck + 44, z + nz * 11, 2.2); for (const y of [deck + 12, 70, 100, 128]) this.rows.push([x, y, z - 13, 5, 0xffd09a, 1, 0]); this.rows.push([x, SEA_Y + 0.4, z - 10, 9, 0xffc890, 3, t]); }
+    for (let i = 0; i < 64; i++) { const [x, z] = P((i + 0.5) / 64); this.rows.push([x, deck + 7, z, 3.0, 0xffd8a8, 1, 0]); if (i % 2) this.rows.push([x, SEA_Y + 0.4, z - 6, 4, 0xffd8a8, 3, hash(i)]); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(geo, 3)); g.setIndex(ix); const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ name: 'horizon-dark', vertexShader: DARK_V, fragmentShader: DARK_F, uniforms: { ...AIR_USES, uSunCol: U.uSunCol, uAmbUp: U.uAmbUp, uAmbDn: U.uAmbDn, uFogDen: U.uFogDen }, transparent: true, side: THREE.DoubleSide })); m.name = 'far-bridge'; m.frustumCulled = false; m.renderOrder = 1; this.root.add(m);
   }
   private fleet(): void {
     const g = this.g, A = g.assets, fleet = new Map<string, THREE.InstancedMesh>(), all = [...BOATS.map((b) => b[0]), ...BUOYS.map(() => 'ri_buoy')]; const add = (name: string, x: number, z: number, h: number, v: number, bob: number, lamps: Row[]) => { if (!A?.has(name)) return; let m = fleet.get(name); if (!m) { m = new THREE.InstancedMesh(A.mesh(name).geometry, g.gfx!.material('prop'), all.filter((q) => q === name).length); m.name = name; m.frustumCulled = false; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(m.instanceMatrix.count * 3).fill(1), 3); this.root.add(m); fleet.set(name, m); } const ids = lamps.map((r) => { this.rows.push([x + r[0], SEA_Y + r[1], z + r[2], r[3], r[4], r[5], r[6]]); return this.rows.length - 1; }); this.boats.push({ m, x, z, h, v, bob, lamps: ids }); };

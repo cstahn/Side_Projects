@@ -2,8 +2,8 @@
 import three from '../../../node_modules/three/LICENSE?raw';
 import rapier from '../../../node_modules/@dimforge/rapier3d-compat/LICENSE?raw';
 import capacitor from '../../../node_modules/@capacitor/core/LICENSE?raw';
+import archivo from '../../../node_modules/@fontsource-variable/archivo/LICENSE?raw';
 import anton from '../../../node_modules/@fontsource/anton/LICENSE?raw';
-import barlow from '../../../node_modules/@fontsource/barlow-condensed/LICENSE?raw';
 import { btn, el } from '../dom';
 import { icon } from '../icons';
 import type { Shell } from './common';
@@ -23,7 +23,7 @@ Lennart Demes: Asphalt031, Concrete034, Ground080, Ground037, Gravel022
 Everything else, from the cars to the wordmark, was made for this game.`;
 const LIST: readonly (readonly [string, string, string])[] = [
   ['three.js', 'Draws the city. MIT licence.', three], ['Rapier', 'Physics by Dimforge. Apache License 2.0.', rapier], ['Capacitor', 'Puts the game on the phone. MIT licence.', capacitor],
-  ['Anton', 'The big slanted letters. SIL Open Font License 1.1.', anton], ['Barlow Condensed', 'The small letters. SIL Open Font License 1.1.', barlow], ['Pictures and sounds', 'Free for everyone. CC0 1.0.', CC0],
+  ['Archivo', 'All letters and numbers. SIL Open Font License 1.1.', archivo], ['Anton', 'The letters on some signs in the city. SIL Open Font License 1.1.', anton], ['Pictures and sounds', 'Free for everyone. CC0 1.0.', CC0],
 ];
 /** One row each; a tap unfolds the full text. The text is only put on the page when it is asked for. */
 export function licenceRows(sh: Shell): HTMLElement[] {

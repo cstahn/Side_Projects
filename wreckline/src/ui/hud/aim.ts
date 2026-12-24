@@ -3,7 +3,7 @@
  * Out of view it waits at the left or right edge of the picture, with an arrow: held that way the stick brings the wreck there. It keeps clear of the plan and the bill at the top, of DONE and of the detonator.
  */
 import type { CrashView, Game } from '../../core/contracts';
-import { Flag, Txt, anim, el } from '../dom';
+import { Flag, Txt, anim, el, title } from '../dom';
 import { project, scr } from './project';
 
 export class Aim {
@@ -17,7 +17,7 @@ export class Aim {
   hide(): void { if (this.on.on) this.on.set(false); this.key = ''; this.keep.on = false; }
   /** l, r: safe-area insets. `done`: the DONE button is up. */
   update(g: Game, m: CrashView['mark'], w: number, h: number, u: number, l: number, r: number, done: boolean): void {
-    if (!m) { this.hide(); return; } const key = m.name + m.price, fresh = key !== this.key; if (fresh) { this.key = key; this.name.set(m.name.toUpperCase()); this.price.set(m.price); this.half = (this.box.offsetWidth || 120) / 2; }
+    if (!m) { this.hide(); return; } const key = m.name + m.price, fresh = key !== this.key; if (fresh) { this.key = key; this.name.set(title(m.name)); this.price.set(m.price); this.half = (this.box.offsetWidth || 120) / 2; }
     { const t = m.left === undefined ? -1 : Math.ceil(m.left * 40) / 40; if (t !== this.left) { this.left = t; this.hot.set(t >= 0); this.ring.style.setProperty('--left', String(Math.max(0, t))); } }
     project(g, m.pos, w, h, 0.8); const back = scr.behind, C = this.words, mid = back ? 1e9 : Math.abs(scr.x - w / 2), under = !!C?.on && mid < C.half + 40 * u, top = C ? (under ? C.low + 34 * u : mid < 200 * u /* the bill */ ? 130 * u : !back && scr.x > w - r - 132 * u /* FINISH */ ? 148 * u : 112 * u) : (this.hushed.on ? 178 : 112) * u /* below the call-out while one is up */, low = h - 104 * u, x0 = l + 34 * u, x1 = w - r - 34 * u; let x = scr.x, y = scr.y;
     // behind the lens, or below the picture between lens and wreck: there is no thumb for "down", so the arrow waits at the edge to steer to. Which one is said by the game (m.side), and it stays while the thumb is held that way; else the nearer one

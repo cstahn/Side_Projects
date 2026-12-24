@@ -5,7 +5,7 @@ This is what a car SHOULD look like. The game's own shader is compared with thes
     --light studio|day|night|street   (HDRIs in $WL_HDRI, default the scratch folder)     --hdri file.hdr --rot 120 --ev 0
     --view 34f|34r|side|front|rear|top|low|wheel|lamp|tail|cabin   or  --cam x,y,z --to x,y,z --lens 50     --views 34f,34r,side   one sheet, 2 columns
     --paint b3122a --paint2 101014 --flake .35      --size 800x450 --spp 32     --zebra  stripes that show every bump     --clay  grey, form only     --wire
-    --lights 1 lamps on     --floor wet|dry|studio
+    --lights 1 lamps on     --floor wet|dry|studio     --true  cameras for a 4.65 m car instead of fitted to this body (cams.py)
 Coordinates are the game's: x right, y up, -z forward, metres."""
 import sys, os, json, struct, math, time, warnings
 warnings.filterwarnings('ignore')
@@ -15,9 +15,7 @@ from mathutils import Vector, Matrix
 KIND = ['MATTE','PAINT','PAINT2','GLASS','METAL','HEAD','TAIL','GLOW','RUBBER','WINDOW','SCREEN','CUTOUT','WATER','FOLIAGE','FLAG','CARBON','GRILLE','LENS','DISC','CABIN']
 HD = os.environ.get('WL_HDRI', '/tmp/claude-0/s/826104784036/scratchpad/hdri')
 LIGHT = dict(studio=('studio_small_08.hdr', 100, 0.2, 'studio'), day=('kloofendal_48d_partly_cloudy_puresky.hdr', 200, -.4, 'dry'), night=('shanghai_bund.hdr', 30, 2.2, 'wet'), street=('potsdamer_platz.hdr', 90, .3, 'wet'))
-VIEW = {'34f': ((4.5, 1.35, -5.7), (0, .55, .05), 50), '34r': ((-4.5, 1.55, 5.7), (0, .55, 0), 50), 'side': ((8.2, 1.0, 0), (0, .60, 0), 58), 'front': ((0, 1.0, -7.5), (0, .60, 0), 62), 'rear': ((0, 1.0, 7.5), (0, .62, 0), 62),
-        'top': ((0, 9.5, .01), (0, 0, 0), 50), 'low': ((2.6, .35, -4.6), (0, .55, -.3), 35), 'wheel': ((2.9, .75, -2.6), (.75, .40, -1.35), 60), 'lamp': ((1.9, .95, -4.1), (.45, .62, -2.0), 65), 'tail': ((-1.7, 1.05, 4.2), (-.35, .68, 2.0), 65),
-        'cabin': ((2.5, 1.55, -1.4), (0, .85, .15), 45), 'chase': ((0, 2.15, 6.6), (0, .9, -2), 30)}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from cams import VIEW, fit
 
 def arg(k, d=None):
     return sys.argv[sys.argv.index('--'+k)+1] if '--'+k in sys.argv else d
@@ -98,16 +96,16 @@ def main():
         me = bpy.data.meshes.new('floor'); S = 60; me.from_pydata([(-S, -S, 0), (S, -S, 0), (S, S, 0), (-S, S, 0)], [], [(0, 1, 2, 3)]); m = bpy.data.materials.new('floor'); m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']; c, r = {'studio': (.16, .42), 'dry': (.10, .85), 'wet': (.022, .16)}[floor]; p.inputs['Base Color'].default_value = (c, c, c*1.03, 1); p.inputs['Roughness'].default_value = r
         if floor != 'studio': x = m.node_tree.nodes.new('ShaderNodeTexNoise'); x.inputs['Scale'].default_value = 240; tc = m.node_tree.nodes.new('ShaderNodeTexCoord'); m.node_tree.links.new(tc.outputs['Object'], x.inputs[0]); b = m.node_tree.nodes.new('ShaderNodeBump'); b.inputs[0].default_value = .25 if floor == 'dry' else .05; b.inputs['Distance'].default_value = .004; m.node_tree.links.new(x.outputs[0], b.inputs['Height']); m.node_tree.links.new(b.outputs[0], p.inputs['Normal'])
         me.materials.append(m); s.collection.objects.link(bpy.data.objects.new('floor', me))
-    views = arg('views'); shots = []
+    views = arg('views'); shots = []; *_, meta = X = load(pack, L[0]); lo, hi = X[0].min(0), X[0].max(0); at = (lambda v: VIEW[v]) if flag('true') or len(L) > 1 else (lambda v: fit(v, meta, lo, hi))
     def shoot(path): s.render.image_settings.file_format = 'PNG'; s.render.filepath = os.path.abspath(path); bpy.ops.render.render(write_still=True); shots.append(path)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     if views:
-        for v in views.split(','): cam(*VIEW[v]); shoot(out[:-4]+f'_{v}.png')
+        for v in views.split(','): cam(*at(v)); shoot(out[:-4]+f'_{v}.png')
         from PIL import Image
         I = [Image.open(p).convert('RGB') for p in shots]; c = 2 if len(I) > 1 else 1; sh = Image.new('RGB', (w*c, h*(-(-len(I)//c)))); [sh.paste(im, ((i % c)*w, (i//c)*h)) for i, im in enumerate(I)]; sh.save(out); [os.remove(p) for p in shots]
     else:
         if arg('cam'): cam([float(x) for x in arg('cam').split(',')], [float(x) for x in arg('to', '0,.6,0').split(',')], float(arg('lens', 50)))
-        else: cam(*VIEW[arg('view', '34f')])
+        else: cam(*at(arg('view', '34f')))
         shoot(out)
     print('saved', out, f'{time.time()-t0:.0f} s')
 if __name__ == '__main__': main()

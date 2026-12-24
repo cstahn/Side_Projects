@@ -3,9 +3,18 @@
 <head>
 <meta charset="utf-8">
 <title>Total Loss Club</title>
-<meta name="claude:search" content="TOTAL LOSS CLUB is a playable 3D destruction racing game set in one open city, by day and at midnight. You drive fast, smash props and driverless traffic, chain the damage for points and bank it before you lose it. It works with touch, keyboard or gamepad and is best in landscape. The look is nostalgic early-2000s street racing: wet roads, neon signs, underglow.">
+<meta name="claude:search" content="TOTAL LOSS CLUB is a playable 3D destruction racing game set in one open city, by day and at midnight. You drive fast, smash props and driverless traffic, chain the damage for points and bank it before you lose it. It works with touch, keyboard or gamepad and is best in landscape. The look is modern and photographic: real light, wet streets at night, clear days by the sea.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#05060f">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0c0e12">
+<!-- The loading screen, before any script or font is there. src/ui/boot.ts puts the wordmark into it. The words "body #boot" are stronger than the older rules in src/style.css -->
+<style>
+html, body { background: #0c0e12; color: #f5f6f8; }
+body #boot { position: fixed; inset: 0; z-index: 99; display: grid; place-content: center; justify-items: center; gap: 22px; background: #0c0e12; transition: opacity .35s; }
+body #boot b { font: 700 28px/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: -.01em; text-shadow: none; opacity: 0; }
+body #boot i { display: block; width: min(34vw, 300px); height: 2px; border-radius: 2px; background: rgba(255,255,255,.16); transform: none; overflow: hidden; }
+body #bar { display: block; height: 100%; background: #f5f6f8; transform: scaleX(0); transform-origin: left; transition: transform .25s; }
+body #msg { font: 500 14px/1.4 "TLC Text", "Helvetica Neue", Arial, sans-serif; opacity: .8; max-width: 60ch; text-align: center; }
+</style>
 </head>
 <body>
 <canvas id="view"></canvas>

@@ -1,6 +1,22 @@
 /** Tiny DOM helpers. Rule for everything that runs per frame: write only when the value changed, and only transform/opacity/text. */
 export type Kid = Node | string | null | undefined | false;
 
+/** Names of buttons keep their capital inside a sentence, so that a hint and the button it talks about look the same. */
+const BUTTON = /\b(boost|drift|brake|bank|boom|lights|reset|gas|slow|detonate)\b(?! by| time| motion)/g;
+/**
+ * The game and its data write short messages in capitals; on the screen they are ordinary sentences: "HOLD DRIFT, LET GO ON GO" becomes "Hold Drift, let go on Go".
+ * Anything with a small letter in it is somebody's name or already a sentence and stays as it is. Where capitals are the look (call-outs, small labels) CSS makes them.
+ */
+export function sentence(s: string): string {
+  if (/[a-z]{2}/.test(s) || !/[A-Z]{2}/.test(s)) return s; if (/^(KM\/H|MPH)$/.test(s)) return s.toLowerCase();
+  return s.toLowerCase().replace(BUTTON, (w) => w[0].toUpperCase() + w.slice(1)).replace(/\bon go\b/, 'on Go').replace(/(^|[.!?] +)(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()).replace(/\b(\d[\d.,]*)k\b/g, '$1K');
+}
+/** A name written in capitals in the data: "DUNE RAT" becomes "Dune Rat". */
+export const title = (s: string): string => (/[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s&(-])(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()));
+
+/** The one word a racer goes by: "The Accountant" becomes "Accountant", "Nana Torque" becomes "Nana". */
+export const nick = (s: string): string => title(s).replace(/^The /, '').split(' ')[0];
+
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Kid[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -8,9 +24,13 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...k
   return e;
 }
 export function add<T extends Element>(e: T, ...kids: Kid[]): T {
-  for (const k of kids) if (k) e.append(k);
+  for (const k of kids) if (k) e.append(typeof k === 'string' ? cased(e, k) : k);
   return e;
 }
+/** Keys are labels on real things and keep their own spelling. */
+const cased = (e: Element, s: string): string => (e.tagName === 'KBD' ? key(s) : sentence(s));
+/** ENTER, SPACE, ESC on a key cap. RB, L3 and single letters stay capitals. */
+export const key = (s: string): string => (s.length > 2 && !/\d| /.test(s) ? s[0] + s.slice(1).toLowerCase() : s);
 /** Parse trusted markup written in this repo (icons, logo). Never pass text that came from a save or the network. */
 export function svg(markup: string, cls = ''): SVGSVGElement {
   const t = document.createElement('template');
@@ -35,8 +55,9 @@ export function btn(o: BtnOpts, ...kids: Kid[]): HTMLButtonElement {
 /** Text that is only written when it changed. */
 export class Txt {
   private n: Text; private v = '';
-  constructor(e: Element) { this.n = document.createTextNode(''); e.append(this.n); }
-  set(v: string): boolean { if (v === this.v) return false; this.v = v; this.n.nodeValue = v; return true; }
+  constructor(private e: Element) { this.n = document.createTextNode(''); e.append(this.n); }
+  /** `value` keeps what was set; what is shown is written the way sentence() says. */
+  set(v: string): boolean { if (v === this.v) return false; this.v = v; this.n.nodeValue = cased(this.e, v); return true; }
   get value(): string { return this.v; }
 }
 /** Class switch that is only written when it changed. */
@@ -102,7 +123,7 @@ export const hex = (n: number): string => '#' + (n & 0xffffff).toString(16).padS
 
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 /** One-shot compositor animation. Restarts cleanly when called again. */
-export function anim(e: Element, frames: Keyframe[], ms: number, easing = 'cubic-bezier(.2,.9,.25,1)', fill: FillMode = 'none', delay = 0): Animation | null {
+export function anim(e: Element, frames: Keyframe[], ms: number, easing = 'cubic-bezier(.2,.8,.2,1)', fill: FillMode = 'none', delay = 0): Animation | null {
   if (!e.animate) return null;
   return e.animate(frames, { duration: calm() ? Math.min(ms, 120) : ms, easing, fill, delay });
 }

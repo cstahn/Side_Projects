@@ -3,7 +3,7 @@ import { DRIVERS, RIVAL_KEYS } from '../../rivals/drivers';
 import { GLOWS, MAX_UPGRADE, PAINTS, UPGRADE_LINES, buyPaint, buyUpgrade, paintNumbers, paintOf, paintPrice, selectCar, upgradeEffect, upgradePrice, type Paint, type PaintSlot } from '../../tasks/economy';
 import { liveries } from '../../modes/duel';
 import { allDone, built, fleet, qty, share, type CarCard, type CarPaint } from '../fleet';
-import { Txt, anim, btn, commas, el, short } from '../dom';
+import { Txt, anim, btn, commas, el, short, title } from '../dom';
 import { icon } from '../icons';
 import { SHAKE } from './events';
 import { LevelBadge, Purse, header, type Screen, type Shell } from './common';
@@ -33,7 +33,7 @@ export class Garage implements Screen {
     const { g } = this.sh, d = g.save.d; this.purse.sync(); this.lvl.set(d.notoriety);
     (g as { stage?: () => void }).stage?.(); g.camera.mode = 'garage'; Object.assign(g.camera.look, { yaw: 2.55, pitch: 0.13 });
     this.cars = fleet(g); this.count.set(`${this.cars.filter((c) => c.owned).length} OF ${this.cars.length}`); this.see = ''; this.list.replaceChildren(); const want = this.show || d.car; this.show = ''; this.view(want); this.setTab(this.tab_); this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'center' });
-    [...this.list.children].forEach((e, i) => anim(e, [{ transform: 'translateX(-50px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, undefined, 'backwards', i * 24));
+    [...this.list.children].forEach((e, i) => anim(e, [{ transform: 'translateX(-14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, undefined, 'backwards', i * 14));
   }
   leave(): void { const { g } = this.sh; if (this.own && this.see && this.see !== g.save.d.car) { g.save.d.car = this.see; g.save.touch(); } /* looked at and owned: that is the one to drive, whichever button leads out */ if (this.see !== g.save.d.car) this.mount(g.save.d.car); if (g.playing) return; /* DRIVE: the game has already set its own camera */ g.camera.mode = 'menu'; Object.assign(g.camera.look, { yaw: 0.7, pitch: 0.12 }); }
   update(dt: number): void { this.purse.update(dt); }
@@ -49,10 +49,10 @@ export class Garage implements Screen {
     const { sh } = this, g = sh.g, d = g.save.d, def = g.vehicles.defs[id]; if (id === this.see) return; const first = !this.see; this.see = id;
     if (!first || g.vehicles.player.def.id !== id) this.mount(id);
     const own = this.own, c = this.card_;
-    this.name.set(def?.name ?? c?.name ?? id.toUpperCase()); this.blurb.set(def?.blurb || c?.blurb || ''); this.root.classList.toggle('shut', !own); this.cta.set(own ? 'DRIVE' : 'LOCKED'); this.go.querySelector('.ic')?.replaceWith(icon(own ? 'play' : 'lock')); this.go.classList.toggle('dim', !own);
-    this.talent.classList.toggle('off', !c?.talent); if (c?.talent) { this.talN.set(c.talent.name); this.talL.set(c.talent.line); } this.bestE.classList.toggle('off', !c?.best); this.best.set((c?.best ?? '').toUpperCase());
+    this.name.set(title(def?.name ?? c?.name ?? id)); this.blurb.set(def?.blurb || c?.blurb || ''); this.root.classList.toggle('shut', !own); this.cta.set(own ? 'DRIVE' : 'LOCKED'); this.go.querySelector('.ic')?.replaceWith(icon(own ? 'play' : 'lock')); this.go.classList.toggle('dim', !own);
+    this.talent.classList.toggle('off', !c?.talent); if (c?.talent) { this.talN.set(title(c.talent.name)); this.talL.set(c.talent.line); } this.bestE.classList.toggle('off', !c?.best); this.best.set(c?.best ?? '');
     (this.tabs.querySelector('[data-id=goals]') as HTMLElement).classList.toggle('off', !c?.goals.length); if (this.tab_ === 'goals' && !c?.goals.length) this.setTab('a');
-    this.stats(); this.rows(); this.fill(); if (!first) this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'nearest' }); anim(this.card, [{ transform: 'translateY(18px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
+    this.stats(); this.rows(); this.fill(); if (!first) this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'nearest' }); anim(this.card, [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
   }
   /** Money is spent by a finger that rests on it for 0.4 s, never by a tap. Keys and pad buy at once. */
   private hold(e: HTMLElement, act: () => void): void { let t = 0; const stop = () => { clearTimeout(t); t = 0; e.classList.remove('held'); }; e.append(el('i', 'upg-h')); e.addEventListener('pointerdown', () => { stop(); e.classList.add('held'); t = window.setTimeout(() => { stop(); act(); }, 400); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) e.addEventListener(n, stop); }
@@ -67,14 +67,14 @@ export class Garage implements Screen {
   }
   private rows(): void {
     const d = this.sh.g.save.d;
-    if (!this.list.children.length) for (const c of this.cars) { const e = btn({ cls: 'carrow nav', act: () => { this.sh.sound('tap'); this.view(c.id); } }, el('i', 'carrow-b'), el('span', '', c.name), el('small'), el('i', 'carrow-p')); e.dataset.id = c.id; e.addEventListener('foc', () => { if (this.root.classList.contains('open') && document.getElementById('ui')?.classList.contains('keys')) this.view(c.id); });   /* only arrow keys and the pad choose by moving. A press must not scroll the list under the finger: the row that was pressed is the one you get */ this.list.append(e); }
+    if (!this.list.children.length) for (const c of this.cars) { const e = btn({ cls: 'carrow nav', act: () => { this.sh.sound('tap'); this.view(c.id); } }, el('i', 'carrow-b'), el('span', '', title(c.name)), el('small'), el('i', 'carrow-p')); e.dataset.id = c.id; e.addEventListener('foc', () => { if (this.root.classList.contains('open') && document.getElementById('ui')?.classList.contains('keys')) this.view(c.id); });   /* only arrow keys and the pad choose by moving. A press must not scroll the list under the finger: the row that was pressed is the one you get */ this.list.append(e); }
     // owned: three lamps for its goals, a trophy when all are done. Locked: a lock, and how close it is as a line underneath
     this.cars.forEach((c, i) => {
       const e = this.list.children[i] as HTMLElement, own = d.owned.includes(c.id), full = allDone(c), n = c.goals.filter((q) => q.done).length, k = own ? 0 : share(c, d.level), s = e.querySelector('small')!, t = `${own} ${full} ${n}`; e.classList.toggle('on', c.id === this.see); e.classList.toggle('locked', !own); e.classList.toggle('full', full); e.classList.toggle('first', c.id === this.see); (e.lastElementChild as HTMLElement).style.transform = `scaleX(${k.toFixed(3)})`;
       e.setAttribute('aria-label', `${c.name}, ${own ? (full ? 'all goals done' : `${n} of ${c.goals.length} goals`) : `locked, ${Math.round(k * 100)} percent`}`); if (s.dataset.t === t) return; s.dataset.t = t; s.replaceChildren(...(full ? [icon('trophy')] : own ? (c.goals.length ? c.goals.map((q) => el('i', q.done ? 'lamp on' : 'lamp')) : [icon('check')]) : [icon('lock')]));
     });
   }
-  /** What it takes, in one line. */ private how(): string { const c = this.card_; return !this.built(this.see) ? 'STILL IN THE WORKSHOP' : !c ? '' : `${c.unlock && c.unlock.text && !/^reach level/i.test(c.unlock.text) ? c.unlock.text + ' or r' : 'R'}each level ${c.level}`.toUpperCase(); }
+  /** What it takes, in one line. */ private how(): string { const c = this.card_; return !this.built(this.see) ? 'STILL IN THE WORKSHOP' : !c ? '' : `${c.unlock && c.unlock.text && !/^reach level/i.test(c.unlock.text) ? c.unlock.text + ' or r' : 'R'}each level ${c.level}`; }
   private setTab(t: Tab): void { this.tab_ = t; for (const e of this.tabs.children as unknown as HTMLElement[]) e.classList.toggle('on', e.dataset.id === t); this.fill(); }
   private nope(text = 'LOCKED', sub = this.how(), e?: Element): void { this.sh.sound('no'); this.sh.note(text, sub, 'bad'); if (e) anim(e, SHAKE, 260); }
 
@@ -91,14 +91,14 @@ export class Garage implements Screen {
           sh.sound('buy'); sh.g.haptics.pulse(0.6, 40); this.stats(); this.fill(); this.keep(l.id);
         };
         const lv = u[l.id], price = upgradePrice(lv), pips = el('span', 'pipsu'); for (let i = 0; i < MAX_UPGRADE; i++) pips.append(el('i', i < lv ? 'on' : ''));
-        const e = btn({ cls: `upg nav${price === null ? ' max' : own && d.scrap >= price ? '' : ' poor'}`, aria: `${l.name}, step ${lv} of ${MAX_UPGRADE}. Hold to buy`, act: (ev) => { if ((ev as MouseEvent).detail === 0) buy(); } }, icon(l.id), el('div', 'up-t', el('b', '', l.name.toUpperCase()), el('span', 'up-v', ...this.gain(l.id, lv)), pips), el('span', 'price', price === null ? 'MAX' : commas(price), price === null ? null : icon('scrap'))); e.dataset.id = l.id; e.addEventListener('foc', () => this.cap.set(l.blurb)); this.hold(e, buy); return e;
+        const e = btn({ cls: `upg nav${price === null ? ' max' : own && d.scrap >= price ? '' : ' poor'}`, aria: `${l.name}, step ${lv} of ${MAX_UPGRADE}. Hold to buy`, act: (ev) => { if ((ev as MouseEvent).detail === 0) buy(); } }, icon(l.id), el('div', 'up-t', el('b', '', title(l.name)), el('span', 'up-v', ...this.gain(l.id, lv)), pips), el('span', 'price', price === null ? 'MAX' : commas(price), price === null ? null : icon('scrap'))); e.dataset.id = l.id; e.addEventListener('foc', () => this.cap.set(l.blurb)); this.hold(e, buy); return e;
       })); return;
     }
     const slot = t as PaintSlot, L: readonly Paint[] = slot === 'glow' ? GLOWS : PAINTS, now = paintOf(d, this.see)[slot]; const say = (p: Paint) => { const c = paintPrice(d, this.see, slot, p.id); this.cap.set(p.level > d.level && c > 0 ? `${p.name}. Level ${p.level}.` : p.hex === now ? `${p.name}. On the car.` : c ? `${p.name}. ${c} scrap.` : `${p.name}. Free.`); };
     this.pane.replaceChildren(...L.map((p) => {
       const price = paintPrice(d, this.see, slot, p.id), locked = price > 0 && p.level > d.level, on = p.hex === now, e = btn({ cls: `sw-p nav${on ? ' on' : ''}${locked ? ' locked' : ''}${p.hex === 'none' ? ' none' : ''}`, aria: `${p.name}${locked ? ', locked' : price ? `, ${price} scrap` : ''}`, act: () => {
         say(p); this.repaint({ [slot]: p.hex }); if (on) return; if (!own) { this.nope(undefined, undefined, e); return this.repaint(); }
-        if (locked) { this.nope('LOCKED', `${p.name.toUpperCase()} OPENS AT LEVEL ${p.level}`, e); return this.repaint(); }
+        if (locked) { this.nope('LOCKED', `${title(p.name)} opens at level ${p.level}`, e); return this.repaint(); }
         if (!buyPaint(sh.g.save, this.see, slot, p.id)) { this.nope('NOT ENOUGH SCRAP', `${commas(price - d.scrap)} MORE NEEDED`, e); return this.repaint(); }
         sh.sound(price ? 'buy' : 'tap'); sh.g.haptics.pulse(0.4, 25); this.repaint(); this.fill(); this.keep(p.id);
       } }, el('i'), locked ? icon('lock') : on ? icon('check') : null, price && !locked ? el('small', '', String(price)) : null); e.dataset.id = p.id; if (p.hex !== 'none') e.style.setProperty('--c', p.hex); e.addEventListener('foc', () => { say(p); this.repaint({ [slot]: p.hex }); }); e.addEventListener('unfoc', () => this.repaint()); return e;
@@ -126,5 +126,5 @@ export class Garage implements Screen {
     e.style.setProperty('--c', `linear-gradient(105deg, ${p.a} 0 52%, ${p.b} 52% 72%, ${p.a} 72%)`); e.addEventListener('foc', () => { this.cap.set(`${p.name}. All three goals.`); this.repaint({ a: p.a, b: p.b, glow: p.glow }); }); e.addEventListener('unfoc', () => this.repaint()); return e;
   }
   /** After a purchase the list is rebuilt: put the focus back on the same thing. */
-  private keep(id: string): void { const e = this.pane.querySelector<HTMLElement>(`[data-id="${id}"]`); if (e) { e.dispatchEvent(new CustomEvent('keep', { bubbles: true })); anim(e, [{ transform: 'scale(1.12)' }, { transform: 'none' }], 240); } }
+  private keep(id: string): void { const e = this.pane.querySelector<HTMLElement>(`[data-id="${id}"]`); if (e) { e.dispatchEvent(new CustomEvent('keep', { bubbles: true })); anim(e, [{ transform: 'scale(1.06)' }, { transform: 'none' }], 200); } }
 }

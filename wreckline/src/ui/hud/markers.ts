@@ -2,7 +2,7 @@
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
 import { distXZ } from '../../core/math';
-import { Flag, Txt, anim, commas, el, hex } from '../dom';
+import { Flag, Txt, anim, commas, el, hex, nick, title } from '../dom';
 import { distanceText } from './arrow';
 import { project, scr } from './project';
 
@@ -14,7 +14,7 @@ class Pin {
   /** `led`: the big arrow leads there by road. Then this only marks the thing itself, while it can be seen, without a second distance. */
   place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number, led = false, top = 0, u = 1): void {
     project(g, p, w, h, lift); let x = scr.x, y = scr.y; const back = scr.behind; if (back) { x = x < w / 2 ? -w : 2 * w; y = h * 0.3; }         // behind: point to the nearer side
-    const cx = Math.min(w - r, Math.max(l, x)), cy = Math.max(Math.abs(cx - w / 2) < 170 * u ? top + 26 * u : 0, Math.min(h * 0.36, Math.max(h * 0.27, y))), off = back || cx !== x; if (led && off) { this.on.set(false); return; } this.on.set(true); this.edge.set(off); this.bare.set(led);
+    const cx = Math.min(w - r, Math.max(l, x)), cy = Math.max(Math.abs(cx - w / 2) < 170 * u ? top + 32 * u : 0, Math.min(h * 0.36, Math.max(h * 0.27, y))), off = back || cx !== x; if (led && off) { this.on.set(false); return; } this.on.set(true); this.edge.set(off); this.bare.set(led);
     if (off) { const a = Math.round((Math.atan2(y - cy, x < w / 2 ? -Math.max(1, cx - x) : Math.max(1, x - cx)) * 180) / Math.PI); this.arrow.style.transform = `rotate(${a}deg)`; }
     const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; } this.t.set(distanceText(distXZ(p, g.vehicles.player.pos), g.settings.v.units === 'mph'));
   }
@@ -113,13 +113,13 @@ export class Markers {
     if (this.sumOn && performance.now() > this.sumHold) { this.sumOn = false; this.calm(); anim(this.sum, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${Math.round(-46 * this.u)}px) scale(.5)`, opacity: 0.1 }], 240, 'cubic-bezier(.5,0,.9,.5)'); }
     if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5, false, this.top, this.u); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4, arrow && !!v.nextName, this.top, this.u); else this.task.hide();
     // the name stands on the pillar you are driving to
-    { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700 && !(d < 85 && (G as { kind?: string }).kind === 'rival'); /* the name tag of a racer is over the car already */ if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(G!.name.toUpperCase()); const hw = (G!.name.length * 3.9 + 12) * this.u, X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, Math.abs(scr.x - w / 2) < 95 * this.u + hw ? this.top + 24 * this.u : 0, scr.y)); this.flagOn.set(!this.shut(X, hw, Y - 22 * this.u) && !(Math.abs(this.task.x - X) < hw + 34 * this.u && Math.abs(this.task.y - Y) < 44 * this.u)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
+    { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700 && !(d < 85 && (G as { kind?: string }).kind === 'rival'); /* the name tag of a racer is over the car already */ if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(title(G!.name)); const hw = (G!.name.length * 3.9 + 12) * this.u, X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, Math.abs(scr.x - w / 2) < 95 * this.u + hw ? this.top + 30 * this.u : 0, scr.y)); this.flagOn.set(!this.shut(X, hw, Y - 22 * this.u) && !(Math.abs(this.task.x - X) < hw + 34 * this.u && Math.abs(this.task.y - Y) < 44 * this.u)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
     const L = g.rivals.list, me = g.vehicles.player.pos, mx = insetX + 26, u = this.u, P = g.powerups as unknown as { threat?(v: unknown): { id: string } | null }; this.used.length = 0; for (const p of [this.task, this.next]) if (p.x < 1e8) this.used.push(p.x, p.y);
     for (let i = 0; i < this.names.length; i++) {
       const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me), bomb = P.threat?.(q.vehicle)?.id === 'hotpotato'; let ok = d < (bomb ? 170 : 85) && (bomb || !this.lean || Math.abs(q.place - v.place) < 2); if (ok) { project(g, q.vehicle.pos, w, h, 1.9 + d * 0.012); ok = !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !this.shut(scr.x, ((bomb ? 11 : 0) + Math.min(10, q.name.length) + 2) * 4 * u + 8 * u, scr.y - 21 * u) && !(this.bomb && Math.abs(scr.x - w / 2) < 80 * this.u); }
       if (ok) for (let k = 0; k < this.used.length; k += 2) if (Math.abs(this.used[k] - scr.x) < 74 * this.u && Math.abs(this.used[k + 1] - scr.y) < 18 * this.u) { ok = false; break; }   // two tags never sit on each other
       if (ok) this.used.push(scr.x, scr.y); n.on.set(ok); if (!ok) continue;
-      const key = q.id * 2 + (bomb ? 1 : 0); if (n.id !== key) { n.id = key; n.t.set(q.name.toUpperCase().replace(/^THE /, '').split(' ')[0] + (bomb ? ' HAS A BOMB' : '')); n.root.style.setProperty('--c', hex(q.color)); } n.pl.set(race && q.place > 0 ? String(q.place) : '');
+      const key = q.id * 2 + (bomb ? 1 : 0); if (n.id !== key) { n.id = key; n.t.set(nick(q.name) + (bomb ? ' has a bomb' : '')); n.root.style.setProperty('--c', hex(q.color)); } n.pl.set(race && q.place > 0 ? String(q.place) : '');
       const X = Math.round(scr.x), Y = Math.round(scr.y); if (X !== n.x || Y !== n.y) { n.x = X; n.y = Y; n.root.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; }
     }
   }
