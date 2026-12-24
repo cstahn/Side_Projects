@@ -7,6 +7,7 @@ import { Glow } from './glow';
 import { Post } from './post';
 import { Pace, type Quality } from './pace';
 import { Probe } from './probe';
+import { HALL, HALL_EV, HALL_MIRROR, type Hall } from './hall';
 import type { Openness } from '../world/openness';
 import { createDome } from './skydome';
 import { LAYER_COUNT } from './layers';
@@ -30,6 +31,7 @@ export class Gfx implements IGfx {
   readonly glow: Glow; readonly pipe: Post; readonly dome: THREE.Mesh; readonly probe: Probe;
   /** Settings > Glow. 1 = as designed, 0 = almost none, 2 = twice as much. */ glowK = 1; /** Blur of speed, 0..1. 0 when the player has switched it off. */ motion = 1;
   /** What the surroundings are made for when it is not the player's car (viewer, garage). */ focus: THREE.Vector3 | null = null;
+  private lit = false; /** The garage's own room (hall.ts); set by game.ts. */ hall: Hall | null = null; /** Is the garage on the screen? */ indoors: () => boolean = () => false;
   mirrorY = 0; /** How close the picture is to the limit of 300k triangles: 0 at 240k, 1 at 280k, 1.8 at most. World, props and cars end their fine detail a quarter sooner at 1. */ load = 0; /** The camera is so high above the street that a wet road mirrors next to nothing (crash mode): no mirror pass. */ highUp = false; autoScale = true; scale = 1;
   /** The quality step. 'ultra' is for computers: sharper mirror, shadows and surroundings. `quality` says 'high' there, for everybody who only knows three. */ level: Quality = 'high';
   get quality(): 'low' | 'medium' | 'high' { return this.level === 'ultra' ? 'high' : this.level; }
@@ -194,6 +196,7 @@ export class Gfx implements IGfx {
   render(realDt: number): void {
     const r = this.renderer, cam = this.camera, t0 = performance.now(); r.info.reset();
     cam.updateMatrixWorld(true); U.uCam.value.copy(cam.position); this.glow.flush(); this.glow.choose(cam, this.mirrorY); for (const f of this.before) f();
+    const hall = this.hall, inside = !!hall && (hall.update(this.indoors()) && (this.pipe.cut = true), hall.on); if (hall) { hall.light(inside); this.probe.only = inside ? hall.root : null; cam.layers.mask = inside ? HALL : 1; this.mcam.layers.mask = inside ? HALL_MIRROR : 1 << L_MIRROR; U.uShOn.value = inside ? 0 : 1; const x = this.pipe.final.uniforms; if (inside !== this.lit) { this.lit = inside; x.uAuto.value = inside ? 0 : 1; x.uExp.value = inside ? HALL_EV : 1; } /* a dark room is meant to be dark: no automatic exposure */ }
     // brightest lights first
     const L = this.lights; for (const l of L) { if (!l.alive) { l.score = 0; continue; } const d = Math.hypot(l.pos.x - cam.position.x, l.pos.y - cam.position.y, l.pos.z - cam.position.z); l.score = l.intensity * (l.life === Infinity ? 1 : l.life / l.max) * l.radius / (12 + d); }
     L.sort((a, b) => b.score - a.score); let n = 0; const cap = this.level === 'low' ? 2 : MAX_LIGHTS;
@@ -204,9 +207,9 @@ export class Gfx implements IGfx {
     const f = T2.set(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.level === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
     const wet = this.level !== 'low' && !this.highUp && U.uWet.value > .11 + .1 * U.uNight.value, had = U.uReflOn.value > 0, share = this.share(cam), J = this.jobs; J.length = 0; J.push(0); if (wet) J.push(1); if (this.farStep >= 0) J.push(2); J.push(3); const job = share ? J[this.turn++ % J.length] : -1, mirror = wet && (job < 0 || job === 1 || !had), cut = this.pipe.cut;
     U.uMaps.value.set(U.uAlb.value && U.uAlb.value !== this.plain.alb ? 1 : 0, U.uNrm.value && U.uNrm.value !== this.plain.nrm ? 1 : 0);
-    if (job <= 0) { this.fit(this.camA, cx, this.mirrorY, cz, half, 90, this.shA.width, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.parts.near = r.info.render.triangles; } this.stats.shadowCalls = r.info.render.calls;
+    if (job <= 0 && !inside) { this.fit(this.camA, cx, this.mirrorY, cz, half, 90, this.shA.width, U.uShMA.value); this.depthPass(this.casters, this.camA, this.shA); this.parts.near = r.info.render.triangles; } this.stats.shadowCalls = r.info.render.calls;
     this.held = job < 0 && this.farStep >= 0 && this.farN > 2 && this.whole > 285e3 && !this.pipe.cut && this.held < 40 ? this.held + 1 : 0; // a full picture: the far ones can wait half a second
-    if (!this.held && (job < 0 || this.farStep < 0 || job === 2)) this.farShadow(cam.position, share || this.whole > 285e3);
+    if (!inside && !this.held && (job < 0 || this.farStep < 0 || job === 2)) this.farShadow(cam.position, share || this.whole > 285e3);
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // the surroundings: one side of six, all of them after a cut
     const mid = this.middle(cam); this.sharpen(mid); this.stats.probeCalls = this.level !== 'low' && (cut || (job < 0 ? (!this.cheap && this.level !== 'medium') || (this.beat = !this.beat) : job === 3)) ? this.probe.run(mid, this.mirrorY, cut, this.lamps, this.out, beam) : 0; if (this.focus === null) U.uEnvP.value.set(mid.x, mid.y, mid.z, U.uEnvP.value.w); const tP = r.info.render.triangles;

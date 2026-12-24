@@ -64,13 +64,14 @@ describe('light trails', () => {
 
 describe('light trails of a real car', () => {
   /** Boosting along -z on a road of this slope, the body `sunk` metres lower than the model stands. Heights of the lines over the road, more than 3 m behind the lamps. */
-  function over(sunk: number, slope: number, wheels: boolean): number[] {
-    const { g, fx, run, cars } = make(), c = cars[0]; cars.length = 1; const y = (z: number): number => 40 + z * slope /* a bridge: the land is 40 m lower */, l = Math.hypot(1, slope); if (wheels) { c.hit = new Uint8Array(4).fill(1); c.plane = new Float32Array(16); for (let i = 0; i < 4; i++) c.plane.set([0, 1 / l, -slope / l, 40 / l], i * 4); }
+  function over(sunk: number, slope: number, wheels: boolean, wet = 1): number[] {
+    const { g, fx, run, cars } = make(), c = cars[0]; cars.length = 1; (g.sky as { night: number }).night = 1; g.sky.w.wet = wet; const y = (z: number): number => 40 + z * slope /* a bridge: the land is 40 m lower */, l = Math.hypot(1, slope); if (wheels) { c.hit = new Uint8Array(4).fill(1); c.plane = new Float32Array(16); for (let i = 0; i < 4; i++) c.plane.set([0, 1 / l, -slope / l, 40 / l], i * 4); }
     const a = Math.atan(slope), up = { x: 0, y: Math.cos(a), z: -Math.sin(a) }; c.up = up; c.rot = c.prevRot = { x: Math.sin(a / 2) * -1, y: 0, z: 0, w: Math.cos(a / 2) }; c.fwd = { x: 0, y: -Math.sin(a), z: -Math.cos(a) }; c.boosting = true; c.speed = c.fwdSpeed = 60; let z = 0;
     const put = (): void => { c.pos.x = c.prevPos.x = 0; c.pos.z = c.prevPos.z = z; c.pos.y = c.prevPos.y = y(z) - sunk; }; for (let i = 0; i < 60; i++) { z -= 1; put(); g.gfx.camera.position.set(0, y(z + 7) + 2, z + 7); g.gfx.camera.lookAt(0, y(z) + 1, z); run(1 / 60); }
     const G = fx.trails.mesh.geometry, P = G.attributes.position.array as Float32Array, I = G.index!.array, out: number[] = []; for (let i = 0; i < G.drawRange.count; i += 6) { const q = I[i] >> 1, Y = (P[q * 6 + 1] + P[q * 6 + 4]) / 2, Z = (P[q * 6 + 2] + P[q * 6 + 5]) / 2; if (Z > z + 2.4 + 3.2) out.push(Y - y(Z)); } return out;
   }
   test('lie on the asphalt, not under it, however low the body sits: on the flat, uphill, downhill and on a bridge', () => { for (const sunk of [0, .12, .2, .6]) for (const slope of [0, .2, -.2]) { const h = over(sunk, slope, true); expect(h.length, `${sunk} ${slope}`).toBeGreaterThan(40); expect(Math.min(...h), `${sunk} ${slope}`).toBeGreaterThan(.08); expect(Math.max(...h), `${sunk} ${slope}`).toBeLessThan(.2); } });
+  test('on a dry road there are none: no laser lines behind a car', () => { expect(over(0, 0, true, 0).length).toBe(0); });
   test('without a wheel on the ground the height comes from the model', () => { const h = over(0, 0, false); expect(Math.min(...h)).toBeGreaterThan(.08); expect(Math.max(...h)).toBeLessThan(.2); });
 });
 

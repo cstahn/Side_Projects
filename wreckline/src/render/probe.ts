@@ -77,6 +77,7 @@ export class Probe {
       this.taps.push(out); this.counts.push(out.length); }
     this.step = 0; this.last.set(1e9, 0, 0);
   }
+  /** Take the picture of these things alone: the hall of the garage. */ only: THREE.Object3D | null = null;
   /** Sides still to be made after a cut. */ private due = 0;
   dispose(): void { this.raw?.dispose(); this.env?.dispose(); U.uEnvK.value.x = 0; this.size = 0; }
 
@@ -108,6 +109,7 @@ export class Probe {
   private side(s: number, at: THREE.Vector3): void {
     const c = this.cam, [f, u] = SIDES[s], r = this.r; c.position.copy(at); c.up.copy(u); c.lookAt(this.tmp.copy(at).add(f)); c.updateMatrixWorld(true); this.fr.setFromProjectionMatrix(this.pv.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); U.uEnvC.value[s].copy(at);
     // what fills most of this side: near and big first
+    if (this.only) { this.scene.children = [this.only]; r.setRenderTarget(this.raw, s); r.clear(); r.render(this.scene, c); this.scene.children = []; return; }
     const P = this.pick; P.length = 0; if (s !== 3) { const S = new THREE.Sphere(); for (const w of this.walls) { S.center.copy(w.at); S.radius = w.r; const d = w.at.distanceTo(at); if (d - w.r > 420 || !w.m.visible || !w.m.parent?.visible || !this.fr.intersectsSphere(S)) continue; P.push(w); } P.sort((a, b) => a.at.distanceTo(at) / a.r - b.at.distanceTo(at) / b.r); P.length = Math.min(P.length, OBJECTS); }
     const ch: THREE.Object3D[] = [this.plate]; for (const w of P) ch.push(w.m); if (s !== 3) { ch.push(this.sky); if (U.uLit.value > .02) { ch.push(this.lampMesh); if (this.sparks.visible) ch.push(this.sparks); } }
     this.scene.children = ch; r.setRenderTarget(this.raw, s); r.clear(); r.render(this.scene, c); this.scene.children = [];
