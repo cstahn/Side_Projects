@@ -9,7 +9,7 @@ export type Tone = 'good' | 'bad' | 'hot' | 'cool';
 type Line = readonly [string, string];
 const L = {
   // ---- any mode
-  tenSeconds: [['10 SECONDS', 'Bank it or lose it'], ['10 SECONDS', 'Spend everything'], ['10 SECONDS', 'Break something nice']],
+  tenSeconds: [['10 SECONDS', 'Time for one more chain'], ['10 SECONDS', 'Spend everything'], ['10 SECONDS', 'Break something nice']],
   time: [['TIME!', 'Step away from the city'], ['TIME!', 'Pens down, bumpers up'], ['TIME!', 'The bill is in the post']],
   weather: [['WEATHER', 'Management blames the sky'], ['WEATHER', 'Umbrellas are not provided'], ['WEATHER', 'The road has opinions now']],
   // ---- race

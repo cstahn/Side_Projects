@@ -30,3 +30,30 @@ What they found, and what was done the same evening:
 | 11 | Wrong hints in the arena and during jobs, wrong button at a start line, BACK TO THE RACE over the trick points | Corrected one by one | lead |
 | 12 | Crash Mode: the target arrow jumps while you follow it, HURRY and the marker name different targets, two cut-aways are covered, prices over the BOOM button, screens of 951x669 and 568x320 | Pull request from the owner's other chat | other chat |
 | 13 | 11 of 48 drawing programs were refused behind the loading bar and built during play | Warm-up repaired | other chat |
+
+**Part B:** two more first-timers on touch, on the lead's repairs of part A (commit 548d5e2). Ida = races and a duel, Tom = free roam, jobs, garage, arena.
+
+| | Ida | Tom | Average |
+|---|---|---|---|
+| Controls | 6 | 6 | **6.0** |
+| Crash satisfaction | 8 | 8 | **8.0** |
+| Clarity | 5 | 5 | **5.0** |
+| Variety | 7 | 8 | **7.5** |
+| Looks | 8 | 8 | **8.0** |
+| One more run | 7 | 7 | **7.0** |
+
+No blocker, but the most useful reports so far: "A full hold at the right moment feels great, too early or too soft punishes you. Nothing shows when holding is safe." Tom's game was restarted in the middle and already had the new sign: "Holding through yellow into green worked."
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Nobody knows from when on holding the thumb counts | **The sign says it.** Dark = news. **Yellow = hold that way now, it counts.** Green = understood, the thumb may go, the car takes the corner. It turns yellow much earlier than orders used to count: 200 yards at 140 mph. Early full hold, 80 to 150 m before the corner: 93 of 96 corners; let go at green: 80 of 96 |
+| 2 | Half a thumb does nothing at the sign | Less than half of the thumb's way is enough |
+| 3 | Holding early where the road still bends leads into the shops | While it waits the car follows the road and only moves one lane over |
+| 4 | RESET near the place of a job throws you onto the motorway | One more try from three seconds back on your own way in |
+| 5 | Chasing a rival, the sign spins | Somebody who drives away is no address: a needle and the distance, no turn orders. The goal stays until you race them |
+| 6 | "Hit nothing" and still JOB DONE; "Bank it or lose it" and still banked; 6TH for a race never finished; NEXT RACE is the one just driven; 4TH NOW while 5TH | All say what is true. A race not finished says TOO LATE and saves no place |
+| 7 | Offers for things far behind you, four different duels in 24 seconds | Offers go when you have driven past; twelve quiet seconds after a duel nobody took |
+| 8 | Camera turns to a falling crane at 150 mph; looks straight down at walls and slopes; own burning engine hides the road | At speed the road ahead comes first; never steeper than 40 degrees while driving; small flames on your own car |
+| 9 | Seven seconds pinned at a fallen crane without a button | BACK TO THE RACE after 2.6 seconds on the same few metres |
+| 10 | BACK TO THE RACE from 5th to 1st | Nobody overtakes by pressing a button: then it is a slow start |
+| 11 | Power-ups never say what they do; sharp-turn arrow is a blob; moon covers a checkpoint; a landmark gives nothing; first corner of a duel too soon; RETRY hidden after a lost duel | Corrected one by one |
