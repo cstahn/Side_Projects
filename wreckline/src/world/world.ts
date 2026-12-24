@@ -32,7 +32,7 @@ import { Studs } from '../render/studs';
 import { countryEyes } from './eyes';
 import { meadows } from './meadows';
 import { Terrain } from './terrain';
-import type { Openness } from './openness';
+import { openness, type Openness } from './openness';
 import { bendSigns } from './bends';
 import { decodeSteps, mapHashOf, roundColliders } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
@@ -108,13 +108,14 @@ export class World implements IWorld {
       const props = (g.props as { stream?(at: V3): Generator<number> } | undefined)?.stream?.(home), jobs: Generator<number>[] = [this.geometry(b, home), terrain.meshSteps(gfx, home)]; if (props) jobs.push(props); let k = 0;
       for (const job of jobs) { k++; for (;;) { const r = job.next(); mark(); if (r.done) break; if (this.stats.baked && r.value > NOW) { if (job !== props) this.rest.push(job); break; } yield 0.7 + k * 0.07; go(); } go(); }
       if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
-      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); (gfx as unknown as { setSky?(o?: Openness): void }).setSky?.(built.sky); mark(); yield 0.96; go(); this.horizon.build(b.lamps); if (gfx.scene && skyway.lanes.some((l) => l.road.startsWith('wild-'))) this.eyes = new Studs(null, gfx.scene as THREE.Scene, countryEyes(graph, this.groundY)); mark(); yield 0.98; go();
+      this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); (gfx as unknown as { setSky?(o?: Openness): void }).setSky?.(built.sky ?? this.open); mark(); yield 0.96; go(); this.horizon.build(b.lamps); if (gfx.scene && skyway.lanes.some((l) => l.road.startsWith('wild-'))) this.eyes = new Studs(null, gfx.scene as THREE.Scene, countryEyes(graph, this.groundY)); mark(); yield 0.98; go();
     }
     if (!this.rest.length) b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
   }
   /** Unpacks and adds buildings and roads. Yields how far away the last one is. */
+  private open: Openness | undefined;
   private *geometry(b: WorldBuilder, at: V3): Generator<number> {
-    if (!b.baked) { for (const c of b.finishSteps()) { this.add(c); yield 0; } return; }
+    if (!b.baked) { const all: FinishedChunk[] = []; for (const c of b.finishSteps()) { this.add(c); all.push(c); yield 0; } this.open = openness(all, b.bounds, b.groundY, (x, z) => this.terrain.groundY(x, z)); /* two seconds more, but the same light as with a baked map */ return; }
     const far = (p: { whole: boolean; x0: number; x1: number; z0: number; z1: number }, x: number, z: number): number => (p.whole ? 0 : Math.hypot(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.z0 - z, 0, z - p.z1))), left = [...b.baked.parts];
     while (left.length) { const c = this.fresh ? at : (this.g.gfx?.camera.position ?? at); let best = 0, d = Infinity; left.forEach((p, i) => { const q = far(p, c.x, c.z); if (q < d) { d = q; best = i; } }); this.add(left[best].get()); left.splice(best, 1); yield left.length ? Math.min(...left.map((p) => far(p, c.x, c.z))) : 0; }
   }
