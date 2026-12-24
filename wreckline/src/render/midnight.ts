@@ -502,7 +502,7 @@ const FRAG = /* glsl */`
       #endif
     }
     #endif
-    if(kind==${Kind.FOLIAGE}) leaf=1.;
+    if(kind==${Kind.FOLIAGE}) leaf=1.; if(leaf>.5) alb=mix(alb,vec3(lumi(alb)),.35*uNight)*mix(1.,.62,uNight); /* by lamp light a tree is a dark, grey green */
     #if defined(DETAIL)&&!defined(ROAD)
     if(kind==${Kind.WATER}){ real=true; f0=.02; vec2 q=vW.xz; float t=uTime, sh=vSurf.y; vec2 g=vec2(cos(q.x*.21+t*.9)+cos(q.x*.13+q.y*.17-t*.7),cos(q.y*.19-t*.8)+cos(q.y*.12-q.x*.2+t*.6))*.018;
       /* ripples: the bumps of a photo of stones, soft and slow, three sizes drifting across each other. Far out they melt into a rougher shine */
