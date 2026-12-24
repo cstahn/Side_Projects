@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-const SIZES: [number, number][] = [[844, 390], [667, 375], [1024, 768]];
+const SIZES: [number, number][] = [[844, 390], [667, 375], [1024, 768], [951, 669]];
 const BOXES = ['.score', '.sys-reset', '.sysbtn:not(.sys-reset)', '.pot', '.psum', '.offer:not(.backbtn).on', '.backbtn.on', '.trig.on', '.flashbtn.on', '.pwr.on', '.pwr-n.show', '.task.on', '.way.on .way-c', '.way.on .way-t', '.h-map', '.objective.on', '.race.on', '.stand.on', '.lane .say', '.lane .hint.on', '.inst', '.p-boost', '.p-drift', '.p-brake', '.stick', '.tricks.on', '.loss.on', '.dmg.on', '.callout', '.pin.on:not(.bare) span', '.goalpin.on span', '.nametag.on', '.rkey.on', '.p-gas', '.t-arrows'];
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let browser: any, server: any, url = '';
@@ -44,7 +44,7 @@ describe.runIf(!!process.env.WL_BROWSER)('nothing lies on anything else', () => 
       const calls = [['STEP 2 DONE', 'Bill x5, +$750,000', 'good'], ['KABOOM', 'It pays more when you steer into something first', 'hot'], ['LUCKY BONUS', 'The fire got the balloon gas tank, +$100,000', 'cool'], ['$4.5 MILLION', 'Bill x10', 'hot'], ['HURRY', 'The fire is at the cement mixers', 'hot']], prices = ['$1,400,000', '$300,000', '$24,000', '$750,000', '$3,000,000'];
       const seen = (e: HTMLElement) => { for (let x: HTMLElement | null = e; x && x.id !== 'ui'; x = x.parentElement) { const c = getComputedStyle(x); if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.25) return false; } return true; };
       for (let i = 0; i < 60; i++) {
-        const a = [10, 16, 26, 45][i % 4], s = ((i * 7) % 23) - 11; C.mark = { name: ['GENERATOR', 'CRANE', 'BALLOON GAS TANK'][i % 3], price: '+$1.5M +x2', pos: near(a, s, (i * 3) % 9), left: i % 2 ? 0.6 : undefined }; if (i % 3) D.ui.callout(...calls[i % 5]); for (let k = 0; k < 3; k++) D.ui.tag(prices[(i + k) % 5], near(a + k * 2, s + k * 3 - 3)); W.__step(0.1);
+        const a = i % 7 === 3 ? -14 /* behind the lens: the arrow at an edge */ : [10, 16, 26, 45][i % 4], s = ((i * 7) % 23) - 11; C.mark = { name: ['GENERATOR', 'CRANE', 'BALLOON GAS TANK'][i % 3], price: '+$1.5M +x2', pos: near(a, s, (i * 3) % 9), left: i % 2 ? 0.6 : undefined, side: i % 3 ? undefined : i % 2 ? 1 : -1 }; if (i % 3) D.ui.callout(...calls[i % 5]); for (let k = 0; k < 3; k++) D.ui.tag(prices[(i + k) % 5], near(a + k * 2, s + k * 3 - 3)); W.__step(0.1);
         for (const m of document.getAnimations()) { const d = +(m.effect?.getComputedTiming().endTime ?? 0), t = (m.effect as KeyframeEffect).target as HTMLElement; if (Number.isFinite(d) && t?.matches('.callout, .ptag')) m.currentTime = Math.max(+(m.currentTime ?? 0), d * 0.3); } W.__step(1 / 60); W.__step(1 / 60);
         const q = (sel: string) => [...document.querySelectorAll<HTMLElement>('#ui ' + sel)].filter(seen).map((e) => { let r: { left: number; right: number; top: number; bottom: number } = e.getBoundingClientRect(); if (e.matches('.aim-r')) { const u = parseFloat(getComputedStyle(e, '::before').width) / 2; r = { left: r.left - u, right: r.left + u, top: r.top - u, bottom: r.top + u }; } return r; }).filter((r) => r.right - r.left > 2);
         const L: Record<string, ReturnType<typeof q>> = { words: [...q('.cr-call b'), ...q('.cr-call span')], price: q('.ptag.price'), ring: q('.crash .aim.on .aim-r'), label: q('.crash .aim.on .aim-t'), bill: [...q('.cr-till'), ...q('.cr-next')], finish: q('.cr-fin'), plan: q('.cr-step') };

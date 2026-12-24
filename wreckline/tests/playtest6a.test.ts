@@ -22,7 +22,7 @@ test('J1 every job points somewhere all the time, its text asks for something, a
 
 test('J2 driving away from a job ends it after a few seconds: TOO FAR AWAY', async () => {
   const r = await rig(6), T = r.g.tasks as any; roam(r); r.bot('casual', 6); expect(r.until(() => { if (!T.current) T.offer('domino'); return !!T.current; }, 40)).toBe(true); const said: string[] = []; r.g.events.on('toast', (t) => said.push(t.text)); pedals(r, {});
-  const j = T.debug.job; let d = 380, t = 0; r.drive(() => { r.input.override = { ...off }; j.metres = () => (d += 0.2); t += 1 / 60; }); expect(r.until(() => !T.current, 12)).toBe(true); expect(t).toBeGreaterThan(3.5); expect(t).toBeLessThan(6.5); expect(said).toContain('TOO FAR AWAY'); r.menu();
+  const j = T.debug.job; r.g.vehicles.place(P(r), { ...P(r).pos }, 0, 0, true); /* standing still: it gets no nearer by road either */ let d = 380, t = 0; r.drive(() => { r.input.override = { ...off }; j.metres = () => (d += 0.2); t += 1 / 60; }); expect(r.until(() => !T.current, 12)).toBe(true); expect(t).toBeGreaterThan(3.5); expect(t).toBeLessThan(6.5); expect(said).toContain('TOO FAR AWAY'); r.menu();
 }, SLOW);
 
 test('J3 Road Boss has one number: the seconds on the card, in the job and in the record are those of the same stretch', async () => {

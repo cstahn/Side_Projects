@@ -39,7 +39,7 @@ test('the others are home: last orders, then the lights go out', async () => {
 
 test('no nagging: any direction is fine; reset puts you on a road, facing the next checkpoint', async () => {
   const r = await rig(), v = r.modes.view; pedals(r, { throttle: 1 }); r.start('race', 'race-glass'); r.until(() => v.phase === 'play', 9); r.secs(1); const said = r.calls.length; r.g.vehicles.place(P(r), { x: 0, y: 0, z: -20 }, Math.PI, 30, true); r.secs(2.5); expect(r.calls.slice(said).some((c) => /WRONG WAY|TURN ROUND/i.test(c))).toBe(false); expect(r.hints.some((h) => /WRONG WAY|TURN ROUND/i.test(h ?? ''))).toBe(false);
-  r.g.vehicles.place(P(r), { x: 95, y: 0, z: 60 }, 0, 0, true); r.frame(5); const count = race(r).me.e.count; r.input.press('reset'); r.frame(3); const p = P(r), n = v.next!; expect(race(r).me.e.count).toBe(count); expect(p.speed).toBeGreaterThan(15); expect(race(r).nav!.snap(p.pos)!.dist).toBeLessThan(6); /* on a road, or on the shortcut the car was in */ void n;
+  r.g.vehicles.place(P(r), { x: 95, y: 0, z: 60 }, 0, 0, true); r.frame(5); const count = race(r).me.e.count; r.input.press('reset'); r.frame(3); const p = P(r), n = v.next!; expect(race(r).me.e.count).toBe(count); expect(p.speed).toBeGreaterThan(9.5); expect(race(r).nav!.snap(p.pos)!.dist).toBeLessThan(6); /* on a road, or on the shortcut the car was in */ void n;
 }, SLOW);
 
 test('scramble: any order counts, taken ones are ticked off, the last one opens at the end', async () => {

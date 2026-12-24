@@ -21,6 +21,11 @@ export const POWER: Record<PowerId, PowerDef> = {
   bigdeal:   d('bigdeal',   'BIG DEAL',    0x7dff6a, 8,   2, 1.0, 'Too slow to turn: dodge it',       'DODGE IT!',                 'You are one'),
   spincycle: d('spincycle', 'SPIN CYCLE',  0x4dffe0, 13,  2, 0.9, 'Turn sharply, it corners badly',   'TURN SHARPLY!',             'Delicates only'),
 };
+/** What it does, for the one who has just been given it. */
+export const DOES: Record<PowerId, string> = {
+  slammer: 'A slam on the road: everybody near you flies', snowplow: 'A blade on your nose: drive into them', pinball: 'Whatever you touch leaves at silly speed', hotpotato: 'A bomb for the roof of the car ahead', lovetrap: 'A magnet: pulls them in, then spits them out',
+  ballpain: 'An iron ball on a chain: swing it', moonboots: 'A bubble of moon: they float off the road', rushhour: 'All traffic turns on one of them', bigdeal: 'You are a giant: drive over them', spincycle: 'A tornado that hunts the leader',
+};
 /** What a new player meets in the first two runs, on the road and in the hands of the others: things that explain themselves. */
 export const FIRST: readonly PowerId[] = ['slammer', 'snowplow', 'bigdeal', 'pinball'];
 export const NEWCOMER = 2;

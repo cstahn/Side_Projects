@@ -38,7 +38,7 @@ export class Cargo extends Job {
     return false;
   }
   begin(): void {
-    this.fuse = this.dist / (25 + 8 * this.skill) + 7.5; this.view.timeLeft = this.fuse; this.view.goal = Math.max(60, this.near(this.door)); this.view.hint = 'Drive the parcel to the doors. Hit nothing.'; this.view.target = this.door;
+    this.fuse = this.dist / (25 + 8 * this.skill) + 7.5; this.view.timeLeft = this.fuse; this.view.goal = Math.max(60, this.near(this.door)); this.view.hint = 'Drive the parcel to the doors. Every bump costs time.'; this.view.target = this.door;
     this.phase = 'drop'; this.u = 0; this.hits = 0; this.burst = this.hot = false; this.fizz = this.tickT = this.spin = 0;
   }
   step(dt: number): Finish | null {
@@ -59,7 +59,7 @@ export class Cargo extends Job {
       const dx = (this.door.x - v.pos.x) / (d || 1), dz = (this.door.z - v.pos.z) / (d || 1), aim = dx * v.fwd.x + dz * v.fwd.z;
       if (v.boosting && aim > 0.2) return this.toss(v, d, true); if (d < 17) return this.toss(v, d, false);
       V.hint = aim > 0.2 ? 'BOOST at the doors to throw it in.' : 'Turn round. The doors are behind you.';
-    } else V.hint = this.hits ? 'Hit nothing. Every bump costs time.' : 'Drive the parcel to the doors. Hit nothing.';
+    } else V.hint = this.hits ? 'Ouch. Every bump costs time.' : 'Drive the parcel to the doors. Every bump costs time.';
     return null;
   }
   private boosted = false;

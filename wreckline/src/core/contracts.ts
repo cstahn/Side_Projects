@@ -328,7 +328,7 @@ export interface CrashView {
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
   /** Nothing much happens any more: FINISH asks to be pressed. */ over?: boolean; /** Show FINISH, the one button that ends a crash. It sends 'confirm'; the rest of the show then runs by fast and is counted in full. 'detonate' never ends anything. */ finish?: boolean; /** ... and now it does. */ fast?: boolean;
   /** Phases 'launch' and 'crash': this run is lost (stopped short, off the road, nothing left to hit). A big TRY AGAIN, which sends 'reset': back at the start at once. */ again?: boolean; /** The last blast has gone off and the player's part is over: nothing but the picture and the sum. */ last?: boolean;
-  /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3; /** The fire is there: the share of the time that is left, 1 to 0. */ left?: number } | null;
+  /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3; /** The fire is there: the share of the time that is left, 1 to 0. */ left?: number; /** Out of view: at which edge the arrow waits, -1 = left. Held that way the stick brings the wreck there. */ side?: -1 | 1 } | null;
   /** One thing to try next time and what it is worth, in phase 'done'. At most 60 letters. */ tip?: string;
   /** What this crash has earned, in scrap and on the way to the next level (booked already when phase 'bill' begins). */ paid?: { scrap: number; fame: number };
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
@@ -346,6 +346,7 @@ export interface IModes extends GameSystem {
   readonly result: RunResult | null;
 }
 export interface RunResult { mode: ModeId; title: string; place: number; score: number; bestChain: number; wrecks: number; smashes: number; scrap: number; notoriety: number; stars: number; records: string[]; unlocked: string[]; headline: string;
+  /** Races: they switched the lights off before the player was home. Then `place` is no place. */ dnf?: true;
   /** Races: what cost the most, with a number, at most 60 letters. Shown under "What cost you". */ tip?: string;
   /** Free roam, left with QUIT: this is the summary of the whole drive. `found` = places and hidden things found in it, `level` = the level at its end. */ left?: true; found?: number; level?: number;
   /** Races: seconds this time (missing when not home), the best before this run, and whether it was beaten. */ time?: number; bestTime?: number; newBest?: boolean }

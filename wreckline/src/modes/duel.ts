@@ -8,6 +8,7 @@ import type { RaceDef } from '../world/districts/data';
 import { DRIVERS, RIVAL_KEYS, type RivalKey, type Tier } from '../rivals/drivers';
 import { navOf } from '../rivals/nav';
 import { Rng } from '../core/rng';
+import { wrapPi } from '../core/math';
 import { CARS } from '../tasks/economy';
 import { asEvent, table } from './races';
 import type { EventDef } from './events';
@@ -27,13 +28,15 @@ export function ladderResult(g: Game, k: RivalKey, won: boolean, r: RunResult): 
   if (!d.owned.includes(D.car)) { d.owned.push(D.car); r.unlocked.push(`NEW CAR: ${CARS.find((c) => c.id === D.car)?.name ?? D.car.toUpperCase()}`); } else { d.paint[D.car] = { a: hex(D.paint), b: hex(D.paint2), glow: hex(D.glow) }; r.unlocked.push(`NEW PAINT: ${D.tag}`); } g.save.touch();
 }
 
+/** Metres of the first, second and third duel: a good minute, so that there is time to fall back and catch up again. */ const WANT = [2100, 2700, 3300];
+/** Midnight, afternoon, late evening: every rival's ladder has one duel in daylight. One that starts on the spot keeps the light it starts in (light.ts). */ const HOUR = [0, 15.5, 22.5];
 /** A sprint from a place on the road, through places the driver is not already standing in. Longer with every win. */
 export function duelEvent(world: IWorld, k: RivalKey, start: { x: number; y: number; z: number; heading: number }, wins: number, seed: number, here: boolean): EventDef | null {
-  const nav = navOf(world as never), D = DRIVERS[k]; if (!nav) return null; const from = nav.snap(start, start.heading, 60); if (!from) return null; const T = table(world, nav, true), P = T.P, D2 = T.D, rng = new Rng(seed * 31 + 7), want = [1000, 1450, 1900][Math.min(2, wins)]; rng.next(); if (P.length < 3) return null;
-  const goals = T.goals, ahead = P.map((p, i) => { const x = p.pos.x - start.x, z = p.pos.z - start.z, l = Math.hypot(x, z) || 1, r = l < 700 ? nav.find(from, goals[i], {}, Infinity) : null; return r && r.len > 90 && r.len < 900 ? r.len * (1.6 - (-Math.sin(start.heading) * x - Math.cos(start.heading) * z) / l) : 1e9; });
+  const nav = navOf(world as never), D = DRIVERS[k]; if (!nav) return null; const from = nav.snap(start, start.heading, 60); if (!from) return null; const T = table(world, nav, true), P = T.P, D2 = T.D, rng = new Rng(seed * 31 + 7), want = WANT[Math.min(2, wins)]; rng.next(); if (P.length < 3) return null;
+  const goals = T.goals, ahead = P.map((p, i) => { const x = p.pos.x - start.x, z = p.pos.z - start.z, l = Math.hypot(x, z) || 1, r = l < 700 ? nav.find(from, goals[i], {}, Infinity) : null; const soon = r && r.edges.length > 1 && nav.edges[from.edge].len - from.s < 130 && Math.abs(wrapPi(nav.edges[r.edges[1]].h0 - nav.edges[from.edge].h1)) > 0.6 ? 4 : 1; /* no corner while the tyres still smoke from the start */ return r && r.len > 90 && r.len < 900 ? soon * r.len * (1.6 - (-Math.sin(start.heading) * x - Math.cos(start.heading) * z) / l) : 1e9; });
   const firsts = P.map((_, i) => i).filter((i) => ahead[i] < 1e9).sort((a, b) => ahead[a] - ahead[b]).slice(0, 4); if (!firsts.length) return null; let best: number[] = [], bs = -1e9;
-  for (let t = 0; t < 120; t++) { const path = [firsts[Math.floor(rng.next() * firsts.length)]]; let len = Math.min(700, ahead[path[0]]), turn = 0; while (len < want && path.length < 8) { const a = path[path.length - 1], o = P.map((_, i) => i).filter((i) => !path.includes(i) && D2[a][i] > 90 && D2[a][i] < 900); if (!o.length) break; const b = o[Math.floor(rng.next() * o.length)]; if (path.length > 1 && back(P[path[path.length - 2]].pos, P[a].pos, P[b].pos)) turn++; len += D2[a][b]; path.push(b); } const s = -Math.abs(len - want) / want * 4 - turn + (path.length > 2 ? 1 : 0); if (s > bs) { bs = s; best = path; } }
-  const def: RaceDef = { id: duelId(k), name: `Duel: ${D.name}`, blurb: D.says.challenge?.[0] ?? '', type: 'sprint', district: world.districtAt(start.x, start.z), laps: 1, start: { ...start }, checkpoints: best.map((i) => ({ ...P[i].pos, name: P[i].name })), rivals: 1, traffic: 0.8, pursuit: wins >= 2 ? 1 : 0, hour: 0, weather: 'clear', level: 1 };
+  for (let t = 0; t < 120; t++) { const path = [firsts[Math.floor(rng.next() * firsts.length)]]; let len = Math.min(700, ahead[path[0]]), turn = 0; while (len < want && path.length < 11) { const a = path[path.length - 1], o = P.map((_, i) => i).filter((i) => !path.includes(i) && D2[a][i] > 90 && D2[a][i] < 900); if (!o.length) break; const b = o[Math.floor(rng.next() * o.length)]; if (path.length > 1 && back(P[path[path.length - 2]].pos, P[a].pos, P[b].pos)) turn++; len += D2[a][b]; path.push(b); } const s = -Math.abs(len - want) / want * 4 - turn + (path.length > 2 ? 1 : 0); if (s > bs) { bs = s; best = path; } }
+  const def: RaceDef = { id: duelId(k), name: `Duel: ${D.name}`, blurb: D.says.challenge?.[0] ?? '', type: 'sprint', district: world.districtAt(start.x, start.z), laps: 1, start: { ...start }, checkpoints: best.map((i) => ({ ...P[i].pos, name: P[i].name })), rivals: 1, traffic: 0.8, pursuit: wins >= 2 ? 1 : 0, hour: HOUR[(RIVAL_KEYS.indexOf(k) + wins) % 3], weather: 'clear', level: 1 };
   return asEvent(def, { duel: k, here, rivals: [k] });
 }
 const back = (z: V3, a: V3, b: V3) => { const x1 = a.x - z.x, z1 = a.z - z.z, x2 = b.x - a.x, z2 = b.z - a.z; return (x1 * x2 + z1 * z2) / (Math.hypot(x1, z1) * Math.hypot(x2, z2) || 1) < -0.7; };

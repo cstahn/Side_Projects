@@ -3,7 +3,8 @@ import type { IWorld } from '../../core/contracts';
 import { EVENTS, lightAt, starText, type EventDef } from '../../modes/events';
 import { ladder } from '../../modes/duel';
 import type { V3 } from '../../core/types';
-import { Txt, anim, btn, commas, el, hex, ordinal } from '../dom';
+import { Txt, anim, btn, clock, commas, el, hex, ordinal } from '../dom';
+import { bestTime } from '../points';
 import { icon } from '../icons';
 import { DISTRICT, rgba } from '../palette';
 import { raceEvents } from '../places';
@@ -78,7 +79,7 @@ export class Events implements Screen {
       const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && (e.goals || e.race) && have < 3 ? starText(e)[have] ?? '' : ''; cv.width = 420; cv.height = 192; this.todo.push(() => thumb(cv, g.world, e, !open));
       const c = btn({ cls: `card nav${open ? '' : ' locked'}${i === Math.max(0, next) ? ' first' : ''}`, act: (ev) => this.tap(ev, c) },
         cv, lightMark(e.hour, false), el('div', 'card-t', el('small', '', kind || D.name.toUpperCase()), el('b', '', e.name.toUpperCase()), el('span', e.name.length > 17 || e.blurb.length > 72 ? 'tight' : '', e.blurb)),
-        open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', s.place ? `${s.place}${ordinal(s.place)}  ` : '', commas(s.best)) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${e.level}`)));
+        open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', ...(race ? [s.place ? `${s.place}${ordinal(s.place)}  ` : 'NOT HOME YET', s.place && bestTime(e.id) ? clock(bestTime(e.id), true) : ''] : [commas(s.best)])) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${e.level}`)));
       c.style.setProperty('--c', open ? D.neon : '#7a84b8'); this.cards.push({ three: open ? starText(e) : undefined, have, id: e.id, e: c, kind: `${kind || D.name.toUpperCase()}, ${lightAt(e.hour).toUpperCase()}`, name: e.name.toUpperCase(), goal: goal ? `NEXT STAR: ${goal}` : (open && have >= 3 ? 'ALL THREE STARS' : ''), lock: open ? '' : `LEVEL ${e.level}`, color: open ? D.neon : '#7a84b8', start: () => sh.play(e.mode, e.id) }); return c;
     });
     if (race && (K === 'all' || K === 'duel')) for (const r of ladder(d)) {

@@ -22,6 +22,7 @@ final class GameViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         setUpSound()
         blockNetwork()
+        pauseWhenCovered()
         bridge?.registerPluginInstance(WrecklineHostPlugin())
     }
 
@@ -30,6 +31,16 @@ final class GameViewController: CAPBridgeViewController {
         // Tilt steering and gamepads never touch the screen, so iOS would dim and lock it in the middle of a race.
         // On from the start; the game can hand control back in menus with WrecklineHost.setPlaying (see below).
         UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    // MARK: - Pause
+
+    /// Control Centre, a call banner or the app switcher cover the game without hiding the page, so the page would drive on.
+    /// The game pauses on the window event "blur" (src/game.ts).
+    private func pauseWhenCovered() {
+        NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.webView?.evaluateJavaScript("window.dispatchEvent(new Event('blur'))", completionHandler: nil)
+        }
     }
 
     // MARK: - Sound

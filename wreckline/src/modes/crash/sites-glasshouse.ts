@@ -24,7 +24,7 @@ export const glasshouseSites: CrashSite[] = [
     plan: [
       { text: 'Boost into the crossing', kind: 'hit', self: true, at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
       { text: 'Steer into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the tanker' },
-      { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
+      { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', at: { x: 29, z: -58 }, bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
     shots: [
       { from: up(13, 16, 29), to: up(-11, 13, 25), look: up(1, 1, -4), seconds: 1.9 },
@@ -54,7 +54,7 @@ export const glasshouseSites: CrashSite[] = [
     ],
     plan: [
       { text: 'Hit the two buses', kind: 'hit', ref: 'bus', queue: true, bonus: 300_000, name: 'the two buses' },
-      { text: 'Steer into the shop windows', kind: 'hit', ref: 'shop_window', self: true, bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
+      { text: 'Break the shop windows', kind: 'hit', ref: 'shop_window', self: true, boom: true, bonus: 500_000, name: 'the shop windows', mark: { x: -32, z: -124.6, y: 3.2 } },
       { text: 'Blast by the generator', kind: 'setpiece', ref: 'crane', bonus: 1_500_000, name: 'the generator', mark: { x: 14.4, z: -87.6, y: 2.2 } },
     ],
     shots: [
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [20_000_000, 60_000_000, 140_000_000], hour: 13, weather: 'clear',
+    feed: 1, heavies: 0.08, medals: [20_000_000, 70_000_000, 180_000_000], hour: 13, weather: 'clear',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,
@@ -78,7 +78,7 @@ export const glasshouseSites: CrashSite[] = [
     focus: { x: 94, z: -48 }, radius: 34,
     targets: [
       { label: 'CONCRETE QUEUE', note: 'mixers x2, still wet', at: { x: 94, z: -56, y: 4.4 }, kind: 'heavy', ref: 'mixer' },
-      { label: 'BARREL FUSE', note: 'who stacks them like that', at: { x: 80, z: -46.4, y: 2 }, kind: 'explosive', ref: 'barrel' },
+      { label: 'BARREL FUSE', note: 'who stacks them like that', at: { x: 72.4, z: -46.8, y: 2 }, kind: 'explosive', ref: 'barrel' },
       { label: 'CRANE', note: 'at the end of the fuse', at: { x: 31, z: -58, y: 14 }, kind: 'setpiece', ref: 'crane' },
       { label: 'SITE ENTRANCE', note: 'deliveries all night', at: { x: 134, z: -41, y: 3 }, kind: 'pods' },
       { label: 'WINDOWS, NEW', note: 'three rows of them', at: { x: 97, z: -46, y: 2.8 }, kind: 'glass', ref: 'glass_panel' },
@@ -87,7 +87,7 @@ export const glasshouseSites: CrashSite[] = [
     plan: [
       { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000, name: 'the edge of the roof', mark: { x: 94, z: 17, y: 10 } },
       { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', queue: true, land: true, bonus: 600_000, name: 'the cement mixers' },
-      { text: 'Light the barrels by the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000, name: 'the barrels', mark: { x: 80, z: -46.4, y: 2 } },
+      { text: 'Light the barrels by the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000, name: 'the barrels', mark: { x: 72.4, z: -46.8, y: 2 } },
     ],
     shots: [
       { from: up(113, 17, -8), to: up(106, 14, -18), look: up(94, 1, -52), seconds: 1.7 },
@@ -154,6 +154,6 @@ export const DRESSING: readonly (readonly [string, number, number, number, numbe
   ['generator', 14.4, -87.6, 1.5], ['barrel', 14.4, -83.4, 0, 2, 0.3, 1], ['barrel', 14.4, -78.4, 0, 2, 0.3, 1], ['barrel', 14.6, -73.4, 0, 2, 0.3, 1], ['barrel', 14.8, -68.6, 0, 2, 0.4, 1], ['barrel', 19.6, -65.6, 0, 2, 0.8, 0.6], ['barrel', 23.8, -63.2, 0, 2, 0.8, 0.6], ['generator', 27.2, -61, 0.6],
   // Four-Way Stop: what the crane crew left at the kerb
   ['generator', 14.2, -44, 1.5], ['barrel', 14.6, -49, 0, 3, 0.2, -1.1],
-  // Level Five: somebody stored the fuel in a straight line, from the mixers to the foot of the crane
-  ['barrel', 86.6, -45, 0, 2, 0.4, 1], ['barrel', 82, -45.8, 0, 2, 0.3, 1], ['barrel', 77.4, -46.4, 0, 2, 0.3, 1], ['barrel', 63.4, -49.4, 0, 2, 0.3, 1], ['barrel', 58.6, -50.4, 0, 2, 0.3, 1], ['barrel', 54, -51, 0, 2, 0.3, 0.9], ['barrel', 49.4, -51.2, 0, 2, 0.2, 0.9], ['barrel', 44.8, -51.4, 0, 2, 0.2, 0.9], ['barrel', 40.4, -52.2, 0, 2, 0.2, 0.9], ['generator', 35.8, -54.2, 1.2],
+  // Level Five: somebody stored the fuel in a straight line, to the foot of the crane. It begins at the barrels and the generator of the building site, a good push away from the mixers: whoever only taps BOOM where they have landed does not light it
+  ['barrel', 63.4, -49.4, 0, 2, 0.3, 1], ['barrel', 58.6, -50.4, 0, 2, 0.3, 1], ['barrel', 54, -51, 0, 2, 0.3, 0.9], ['barrel', 49.4, -51.2, 0, 2, 0.2, 0.9], ['barrel', 44.8, -51.4, 0, 2, 0.2, 0.9], ['barrel', 40.4, -52.2, 0, 2, 0.2, 0.9], ['generator', 35.8, -54.2, 1.2],
 ];

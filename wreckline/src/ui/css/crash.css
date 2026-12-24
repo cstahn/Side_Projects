@@ -103,6 +103,6 @@
 
 /* a job on offer drains; in a race that lost its way there is a big way back */
 #ui .of-bar { position: absolute !important; left: 1.4rem; right: 1.6rem; bottom: .35rem; height: .4rem; background: rgb(var(--night)); transform-origin: left; transform: scaleX(0); }
-#ui .hud .backbtn { width: 21rem; font-size: 2.2rem; } #ui .hud.lost .trig { visibility: hidden !important; } #ui .hud .trig.on ~ .backbtn.on { display: flex; }
+#ui .hud .backbtn { width: 21rem; font-size: 2.2rem; } #ui .hud.lost .trig { visibility: hidden !important; } #ui .hud .trig.on ~ .backbtn.on { display: flex; } #ui:is(.dev-keyboard,.dev-gamepad) .hud .backbtn { translate: 0 -2.6rem; } /* above the trick points */
 #ui .offer.job .of-t { margin-bottom: .55rem; gap: .15rem; }
 #ui.dev-touch .hud .offer:not(.backbtn) { height: 4.8rem; } #ui.dev-touch .hud .offer:not(.backbtn) .lbl { font-size: 2.2rem; } #ui.dev-touch .hud .offer .of-t { gap: .15rem; }

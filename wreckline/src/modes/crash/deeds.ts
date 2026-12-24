@@ -10,7 +10,7 @@
 import type { V3, Vehicle } from '../../core/types';
 
 /** Something the player's own work has just touched or broken: what the plan listens to. */
-export interface Deed { /** Kind of car or prop. */ def: string; id: number; at: V3; /** Done by the car or the wreck itself, not by a blast or something thrown. */ self: boolean }
+export interface Deed { /** Kind of car or prop. */ def: string; id: number; at: V3; /** Done by the car or the wreck itself, not by a blast or something thrown. */ self: boolean; /** A thing that a BOOM of the player's has just broken. */ boom?: boolean }
 /** Seconds of game time: how long a thrown car counts as thrown, and how long after the last touch of a control a chain is still the player's. */
 const THROWN = 1.6, CHAIN = 2.5;
 

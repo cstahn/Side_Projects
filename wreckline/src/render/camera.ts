@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Game, ICameraRig } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { V3 } from '../core/types';
-import { U } from './midnight';
+import { MINE, U } from './midnight';
 import type { Car } from '../vehicle/sim';
 import { clamp, damp, headingOf, lerp, slerp, smooth, wrapPi } from '../core/math';
 import { GEOM } from '../vehicle/defs';
@@ -21,9 +21,9 @@ export class CameraRig implements ICameraRig {
   /** Interpolated pose of the player this frame, for others that draw. */
   readonly target = new THREE.Vector3();
 
-  /** What a bus needs on top of a car: metres further back, and metres higher so that the road can be seen over the roof. 0 for everything the size of a pickup. */
+  /** What a bus needs on top of a car: metres further back, and metres higher so that the road can be seen over the roof. 0 for a normal car. */
   private long = 0; private tall = 0; private roof = 1.4; private sized = '';
-  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp((this.roof - 2.6) * 8, 0, 2.3); this.long = Math.max(0, half.z - 2.75) * 1.4 + this.tall * 0.65; }
+  private measure(id: string, half: V3): void { if (id === this.sized) return; this.sized = id; this.roof = (GEOM[id]?.clear ?? 0.3) + half.y * 2; this.tall = clamp(Math.max(this.roof * 1.18 - 1.6, (this.roof - 2.6) * 8), 0, 2.3); /* the line over the roof meets the road 35 m ahead: an oncoming car is seen whole, whatever one drives */ this.long = Math.max(0, half.z - 2.75) * 1.4 + this.tall * 0.8; }
 
   constructor(private g: Game) {
     g.events.on('impact', (e) => { if (e.a === g.vehicles.player || e.b === g.vehicles.player) { const s = clamp(e.speed / 34, 0, 1); const k = e.a === g.vehicles.player ? 1 : -1; this.kickV.addScaledVector(new THREE.Vector3(e.normal.x, 0, e.normal.z), k * s * .5); } });
@@ -36,7 +36,7 @@ export class CameraRig implements ICameraRig {
 
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), this.mode !== 'hood' && this.mode !== 'garage' && d > 2.5 && d < 32 ? 1 : 0); }
-    if (this.mode === 'free' || !v) return;
+    if (!v) return; MINE.value.w = v.def.id === 'lastsupper' && !v.wrecked && v.speed > 7 && this.mode !== 'free' && this.mode !== 'garage' && this.mode !== 'menu' && this.mode !== 'orbit' ? -(1000.2 + lerp(v.prevPos.y, v.pos.y, alpha) + this.roof) : 0; /* the road can be seen through the ice cream */ if (this.mode === 'free') return;
     // in slow motion the camera keeps some of its own speed so it feels alive
     const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
     const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);
@@ -65,7 +65,7 @@ export class CameraRig implements ICameraRig {
     if (snap) { this.yaw = wantYaw; this.dist = dist; this.high = high; this.fov = wantFov; }
     this.yaw += wrapPi(wantYaw - this.yaw) * (1 - Math.exp(-rate * cdt)); this.dist = damp(this.dist, dist * big, 3.5, cdt); this.high = damp(this.high, high * (1 + (big - 1) * .8), 4, cdt); this.fov = damp(this.fov, wantFov, boost ? 5 : 3, cdt);
     // Something big is coming down: the camera swings round the car until both are in the picture. The car stays where it was.
-    this.focusK = damp(this.focusK, this.focus && this.mode !== 'hood' ? 1 : 0, this.focus ? 4 : 2.4, realDt); let lift = 0; if (this.focus) { const fx = this.focus.x - ip.x, fz = this.focus.z - ip.z, a = wrapPi(headingOf(fx, fz) - this.yaw), lim = this.mode === 'wreck' ? 3.2 : .8; this.swing = Math.abs(a) > (this.mode === 'wreck' ? 9 : 2) ? 0 : clamp(a, -lim, lim); this.liftTo = clamp(Math.atan2(this.focus.y - ip.y, Math.hypot(fx, fz)) * .55, 0, .26); } if (this.focusK > .01) lift = this.liftTo * this.focusK;
+    this.focusK = damp(this.focusK, this.focus && this.mode !== 'hood' ? 1 : 0, this.focus ? 4 : 2.4, realDt); let lift = 0; if (this.focus) { const fx = this.focus.x - ip.x, fz = this.focus.z - ip.z, a = wrapPi(headingOf(fx, fz) - this.yaw), lim = this.mode === 'wreck' ? 3.2 : lerp(.8, .16, smooth(8, 30, sp)); /* at speed the road ahead comes first */ this.swing = Math.abs(a) > (this.mode === 'wreck' ? 9 : 2) ? 0 : clamp(a, -lim, lim); this.liftTo = clamp(Math.atan2(this.focus.y - ip.y, Math.hypot(fx, fz)) * .55, 0, .26); } if (this.focusK > .01) lift = this.liftTo * this.focusK;
     // A wreck in a corner: walk round it to the side with the best view.
     if (this.mode !== 'wreck') { this.aside = this.asideTo = 0; this.asideT = .25; } else { if ((this.asideT -= realDt) <= 0) { this.asideT = .3; this.o.x = ip.x; this.o.y = ip.y + 1.25 * big; this.o.z = ip.z; const e = .3, c = Math.cos(e), at = (y: number) => this.clear(this.tmpD(Math.sin(y) * c, Math.sin(e), Math.cos(y) * c), this.dist), Y = this.yaw + this.swing * this.focusK; if (at(Y + this.asideTo) < .8) { let best = -1, to = this.asideTo; for (const o of [0, .6, -.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6]) { const k = at(Y + o) - Math.abs(o) * .04; if (k > best + .05) { best = k; to = o; } } this.asideTo = to; } } this.aside = damp(this.aside, this.asideTo, 2.6, realDt); }
     const vy = this.yaw + this.swing * smooth(0, 1, this.focusK) + this.aside, sy = Math.sin(vy), cy = Math.cos(vy); this.dipY = damp(this.dipY, 0, 6, cdt);
@@ -73,7 +73,7 @@ export class CameraRig implements ICameraRig {
     this.o.x = ip.x; this.o.y = ip.y + 1.25 * big; this.o.z = ip.z; const wx = sy * this.dist, wy = this.high - 1.25, wz = cy * this.dist, L = Math.hypot(wx, wy, wz); this.d.x = wx / L; this.d.y = wy / L; this.d.z = wz / L;
     const free = this.mode === 'hood' ? 1 : this.clear(this.d, L);
     // something is in the way: look over it instead of crawling into the boot of the car. The lowest view that has room wins.
-    let up = 0; if (free < .72 && this.mode !== 'hood') { let best = free; for (const e of [.45, .8, 1.15]) { const c = Math.cos(e), k = this.clear(this.tmpD(sy * c, Math.sin(e), cy * c), L); if (k > best + .12) { best = k; up = e; if (k > .85) break; } } }
+    let up = 0; if (free < .72 && this.mode !== 'hood') { let best = free; for (const e of sp > 9 && this.mode !== 'wreck' ? [.3, .5, .68] : [.45, .8, 1.1]) { /* driving: never so steep that the road ahead is gone */ const c = Math.cos(e), k = this.clear(this.tmpD(sy * c, Math.sin(e), cy * c), L); if (k > best + .12) { best = k; up = e; if (k > .85) break; } } }
     this.over = snap ? up : damp(this.over, up, up > this.over ? 9 : 2.2, cdt); if (this.over > .01) { const e = Math.max(this.over, Math.asin(clamp(wy / L, -1, 1))), c = Math.cos(e); this.d.x = sy * c; this.d.y = Math.sin(e); this.d.z = cy * c; }
     const k = this.mode === 'hood' ? 1 : this.over > .01 ? this.clear(this.d, L) : free; this.back = snap || k < this.back ? k : damp(this.back, k, 3, cdt); const reach = Math.max(L * this.back, Math.min((this.mode === 'wreck' ? 4.4 : 3.5) * big + this.long * .8, L));
     this.p.set(this.o.x + this.d.x * reach, this.o.y + this.d.y * reach + (1 - this.back) * .5 + this.dipY * .5, this.o.z + this.d.z * reach); const gy = g.world.groundY(this.p.x, this.p.z); if (this.p.y < gy + .55 && this.p.y > gy - 6 && ip.y > gy - 1.2) this.p.y = gy + .55; // not when the car itself is underneath (tunnels, under the pier)
