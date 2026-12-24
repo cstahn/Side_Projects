@@ -21,7 +21,7 @@ export class Steady {
   /** `road` = metres by road, `off` = off the roads. */
   step(v: Vehicle, mv: ModeView, to: V3, road: number, off: boolean, dt: number): void {
     const dx = to.x - v.pos.x, dz = to.z - v.pos.z, air = Math.hypot(dx, dz), wide = Math.abs(wrapPi(headingOf(dx, dz) - headingOf(v.fwd.x, v.fwd.z))); mv.left = air; mv.missed = null; this.fresh -= dt;
-    const odd = off || !!mv.around || (this.fresh <= 0 && air < (this.needle ? CLOSE + 15 : CLOSE) && road > air * 2.5 + 90); if (odd) { this.calm = 0; if (!v.wrecked) this.needle = true; } else if ((this.calm += dt) > CALM) this.needle = false;
+    const late = this.fresh > 4.2 && !!mv.turn && mv.turn.dist < v.speed * 0.9 && Math.abs(mv.turn.angle) > 0.6; /* a job taken right on top of a crossing: too late for an order */ if (late) mv.turn = mv.turn2 = mv.then = null; const odd = off || !!mv.around || (this.fresh <= 0 && air < (this.needle ? CLOSE + 15 : CLOSE) && road > air * 2.5 + 90); if (odd) { this.calm = 0; if (!v.wrecked) this.needle = true; } else if ((this.calm += dt) > CALM) this.needle = false;
     if (!this.needle) { this.back = false; this.backT = 0; mv.compass = false; mv.around = false; return; }
     this.backT = wide > 2.1 && air > 14 ? this.backT + dt : 0; if (this.back ? wide < 1.4 : this.backT > 0.3) this.back = !this.back;
     mv.compass = true; mv.around = this.back; mv.turn = mv.turn2 = mv.then = null; Object.assign(this.to, to); mv.aim = this.to;

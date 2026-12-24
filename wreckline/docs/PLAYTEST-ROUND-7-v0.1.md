@@ -77,3 +77,31 @@ No blocker, but the most useful reports so far: "A full hold at the right moment
 | 7 | BACK TO THE RACE still wins places | You come back right behind the one ahead of you |
 | 8 | The button shows while the car follows a green sign, and right before the finish | Not any more |
 | 9 | ROUTE CHANGED: what does that mean? | ROAD BLOCKED, the sign knows another way |
+
+**Part D, the final testers:** three fresh players on commit 70d1c31, everything joined together. Rosa = newcomer, Marek = grew up with midnight street racing, June = crash fan who likes to explore. All on touch.
+
+| | Rosa | Marek | June | Average | First round |
+|---|---|---|---|---|---|
+| Controls | 6 | 6 | 7 | **6.3** | 5.0 |
+| Crash satisfaction | 9 | 9 | 8 | **8.7** | 8.1 |
+| Clarity | 6 | 6 | 6 | **6.0** | 5.0 |
+| Variety | 8 | 9 | 8 | **8.3** | 7.6 |
+| Looks | 8 | 8 | 8 | **8.0** | 7.0 |
+| One more run | 8 | 8 | 7 | **7.7** | 6.8 |
+
+No blocker. "Crash mode is the reason I'd keep this on my phone." "Wet neon night is the fantasy." "Rivals are worth beating: Dex and I swapped the lead a tenth apart."
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | BOOST does nothing for a second after a drift (three testers, four times) | It was switched off for the whole slide. Now BOOST fires the car out of the slide at once, even while DRIFT is still held |
+| 2 | DROP IT: pressed five times, seen once; "it happens behind you" | The pink sign only offers what is far enough ahead to fall before you get there (two seconds of driving at least) |
+| 3 | Waiting for a corner, the car swings over to the other pavement; brakes for ages | It moves over gently, six metres a second at most, and brakes later |
+| 4 | With steering help off, NOW comes a second early | Whoever steers alone gets NOW at the moment to turn |
+| 5 | Put back against the race | Inside the ring of a checkpoint the car now faces the way to the next one |
+| 6 | Chasing a rival: the arrow points through buildings | Along the streets as long as the rival is out of sight, straight at them when you can see them |
+| 7 | A job taken right on top of a crossing says RIGHT NOW | Too late for an order: none is given |
+| 8 | Ten yards from the crash site and not there yet | The site you are driving to counts from 22 m on |
+| 9 | Garage: looked at PICO, pressed back, still in RIVET; no word that three duels win a car | The car you leave with is the one you looked at; the duels are on the card |
+| 10 | "46.7 s off your best time" compares two different duels | No best time for duels |
+
+**Still open, said by these testers and not changed:** the arena bank catches the car of somebody who boosts into it; starts are easy to win with one boost; no cue how close is close enough for BOOM; circuits have many left turns.

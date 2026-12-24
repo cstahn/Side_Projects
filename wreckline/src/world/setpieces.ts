@@ -89,9 +89,9 @@ export class SetPieces implements ISetPieces {
    * Whoever taps the sign wants to see it fall.
    */
   private choose(): SetPiece | null {
-    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9; const near = Math.max(28, v.speed * 1.1);
+    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9; const near = Math.max(30, v.speed * 2); /* it takes two to three seconds to fall */
     for (const p of this.pieces) {
-      const i = p.info; if (i.fired || cells < i.cost) continue; const dx = i.pos.x - v.pos.x, dz = i.pos.z - v.pos.z, d = Math.hypot(dx, dz), keep = p === this.now ? 1.12 : 1; if (d > i.radius * keep) continue;
+      const i = p.info; if (i.fired || cells < i.cost) continue; const dx = i.pos.x - v.pos.x, dz = i.pos.z - v.pos.z, d = Math.hypot(dx, dz), keep = p === this.now ? 1.12 : 1; if (d > Math.max(i.radius, Math.min(230, v.speed * 4.2)) * keep) continue;
       const ahead = d < 1 ? 1 : (dx * v.fwd.x + dz * v.fwd.z) / d; if (p === this.now ? ahead < .55 || d < near * .6 : ahead < .72 || d < near) continue; const s = d * (1.6 - ahead * .6); if (s >= score) continue;
       if (this.sees(v, p, d)) p.seen = g.time.now; else if (p !== this.now || g.time.now - p.seen > .5) continue; score = s; best = p;
     }

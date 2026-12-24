@@ -284,7 +284,7 @@ export class CrashMode implements Rules {
     }
   }
   private cruise(dt: number): void {
-    const g = this.m.g, P = g.vehicles.player; if ((this.lookT -= dt) <= 0) { this.lookT = 0.4; this.refresh(); } this.way(dt); const s = this.marks.inside(RING); if (!s) { if (!this.armed && !this.marks.inside(RING * 4)) this.armed = true; return; } if (!this.armed || P.wrecked) return;
+    const g = this.m.g, P = g.vehicles.player; if ((this.lookT -= dt) <= 0) { this.lookT = 0.4; this.refresh(); } this.way(dt); const s = this.marks.inside(RING, this.home.goal?.kind === 'site' ? this.home.goal.id : this.crash.suggest); if (!s) { if (!this.armed && !this.marks.inside(RING * 4)) this.armed = true; return; } if (!this.armed || P.wrecked) return;
     this.pick(s); this.enter('arrive'); this.talkT = 0; this.say(saved(g.save.d, s.id)?.best ? 'again' : 'arrive', 5, 3); g.audio.play('task_start'); g.haptics.pulse(0.4, 30); this.offerT = RUN.offer; this.visit(s);
   }
   /** Once at the ring, always on the list. */

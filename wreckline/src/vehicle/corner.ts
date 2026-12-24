@@ -76,8 +76,8 @@ export function fromBend(b: Bend | null | undefined, p: V3, h: number, speed: nu
   c.h = b.to; c.x = b.x + dx * half * 0.15; c.z = b.z + dz * half * 0.15; c.ox = dx * half * 0.5; c.oz = dz * half * 0.5; c.go = clamp(3.4 * half - 2.5, 14, R_MAX); c.base = wrapPi(b.to - b.angle); /* the street, not the car: that one may still be on its way out of the last corner */ c.bw = 0; const r = arcNow(c, p, h, speed); if (r <= 0) return false; c.r = r; c.wait = arcTo(p, h, c.x, c.z, c.h) > c.go * 1.04; c.side = side; c.waited = 0; return true;
 }
 /** Radians to lean while it waits: towards the inside until just past the middle of the street, back again from further over. */
-export function lean(c: Corner, p: V3, free: number): number {
-  if (c.bw <= 0 || c.ahead > 70) return free; const ux = -Math.sin(c.base), uz = -Math.cos(c.base), inner = ((p.x - c.bx) * uz - (p.z - c.bz) * ux) * c.side; return Math.abs(inner) > c.bw + 14 ? free : clamp((0.1 * c.bw - inner) * 0.045, -0.24, 0.1);
+export function lean(c: Corner, p: V3, free: number, speed = 30): number {
+  if (c.bw <= 0 || c.ahead > 70) return free; const ux = -Math.sin(c.base), uz = -Math.cos(c.base), inner = ((p.x - c.bx) * uz - (p.z - c.bz) * ux) * c.side; return Math.abs(inner) > c.bw + 14 ? free : clamp(((0.1 * c.bw - inner) * 0.9) / Math.max(12, speed), -6 / Math.max(25, speed), 5 / Math.max(25, speed));
 }
 /** While waiting: is it time? Keeps count of the metres left, for the brakes. */
 export function ready(c: Corner, p: V3, h: number): boolean { const need = arcTo(p, h, c.x, c.z, c.h); c.ahead = Math.max(0, (need - c.go) * Math.tan(Math.abs(wrapPi(c.h - h)) / 2)); return need <= c.go * 1.04; }

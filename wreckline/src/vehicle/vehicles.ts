@@ -385,7 +385,7 @@ export function createVehicles(g: Game): Vehicles {
     v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (v.help && v.grounded > 0 && v.grounded < 3 && !v.wrecked) return; /* two wheels up for a moment, over a kerb or on the brakes: nothing is called off */ if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded === 0) { v.aboutH = NaN; v.corner.on = v.corner.wait = false; v.corner.held = v.corner.settle = 0; return; }
     cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
     // waiting for the corner on the sign: along the planned way, whatever crosses it, a lane towards the inside at most
-    const W = g.modes?.view?.road, B = v.corner; if (W && ((B.on && B.wait) || v.holdOn)) { v.roadH = W.h; v.leanIn = clamp((0.12 * W.half + W.side * B.side) * 0.045, -0.24, 0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer))); return; }
+    const W = g.modes?.view?.road, B = v.corner; if (W && ((B.on && B.wait) || v.holdOn)) { v.roadH = W.h; const err = 0.12 * W.half + W.side * B.side; /* metres still to go sideways; a second or so for them, never faster than six a second: no swinging from kerb to kerb */ v.leanIn = clamp((err * 0.9) / Math.max(12, v.speed), -6 / Math.max(25, v.speed), Math.min(0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)), 6 / Math.max(25, v.speed))); return; }
     const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
     const off = ((AH.x - RP.pos.x) * RP.dir.z - (AH.z - RP.pos.z) * RP.dir.x) * s; { /* one lane over at most, never across the middle into the others, and back from there */ const S = v.corner.side || 1, over = off * S; v.leanIn = s < 0 ? (S > 0 ? -0.08 : 0.05) : over > 1 ? 0 : 0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)); } if (Math.abs(off) > 1.5) v.roadH -= clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24); // off the lanes, on the pavement after a wide corner: back onto the road
@@ -470,14 +470,14 @@ export function createVehicles(g: Game): Vehicles {
   }
 
   /**
-   * Nitro in races. HOLD = burn, let go = stop, and what is left stays in the bar. BRAKE and DRIFT put it out at once. The bar has three parts of
+   * Nitro in races. HOLD = burn, let go = stop, and what is left stays in the bar. BRAKE and DRIFT put it out at once, but a BOOST pressed in the middle of a slide fires the car out of it, whether DRIFT is still held or not. The bar has three parts of
    * 2.4 s each; a full slipstream ring burns first and costs nothing. (sim.ts gives a burning car its extra push for as long as `shotT` runs, so all
    * this has to do is keep that alive for one more step at a time, and never let sim.ts see a fresh press of its own.)
    */
-  const burst = new WeakMap<Car, { free: number; cold: number }>();
+  const burst = new WeakMap<Car, { free: number; cold: number; /** BOOST came after DRIFT: it wins until one of them is let go. */ over: boolean; had: boolean }>();
   function nitro(v: Car, dt: number): void {
-    let b = burst.get(v); if (!b) burst.set(v, (b = { free: 0, cold: 9 })); const I = v.input, was = v.shotT > 0; b.cold = was ? 0 : b.cold + dt;
-    let on = I.boost && v.driven && v.stun < 0.3 && I.brake < 0.1 && !I.drift && !v.drifting;
+    let b = burst.get(v); if (!b) burst.set(v, (b = { free: 0, cold: 9, over: false, had: false })); const I = v.input, was = v.shotT > 0; if (!I.boost) b.over = false; else if (!b.had && (I.drift || v.drifting)) b.over = true; b.had = I.boost; if (!I.drift && !v.drifting) b.over = false; if (b.over && I.drift && v.boost > 0.03) { I.drift = false; v.driftHeld = true; } b.cold = was ? 0 : b.cold + dt;
+    let on = I.boost && v.driven && v.stun < 0.3 && I.brake < 0.1 && !I.drift && (!v.drifting || b.over);
     if (on && !was && v.slipReady > 0) { v.slipReady = 0; b.free = SHOT.slipSeconds; v.slipsUsed++; } if (!on) b.free = 0;
     if (on && b.free > 0) b.free -= dt; else if (on && v.freeShot > 0) v.freeShot -= dt * burn(v); else if (on) { on = v.boost > (was ? 0 : 0.03); if (on) v.boost = Math.max(0, v.boost - (dt * SHOT.cost * burn(v)) / (SHOT.seconds * v.up_nitro)); }
     v.boostHeld = true; v.shotLen = 1; v.shotT = on ? dt * 2 : 0; if (!on || was) return; v.shotsFired++;

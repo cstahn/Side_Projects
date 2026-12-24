@@ -1,4 +1,5 @@
 /** Garage: pick a vehicle, see what it is good at and how to win it, follow its three goals, spray it, light it, tune it. The car itself stands in the middle of the live 3D view and turns with a finger. */
+import { DRIVERS, RIVAL_KEYS } from '../../rivals/drivers';
 import { GLOWS, MAX_UPGRADE, PAINTS, UPGRADE_LINES, buyPaint, buyUpgrade, paintNumbers, paintOf, paintPrice, selectCar, upgradeEffect, upgradePrice, type Paint, type PaintSlot } from '../../tasks/economy';
 import { liveries } from '../../modes/duel';
 import { allDone, built, fleet, qty, share, type CarCard, type CarPaint } from '../fleet';
@@ -34,7 +35,7 @@ export class Garage implements Screen {
     this.cars = fleet(g); this.count.set(`${this.cars.filter((c) => c.owned).length} OF ${this.cars.length}`); this.see = ''; this.list.replaceChildren(); const want = this.show || d.car; this.show = ''; this.view(want); this.setTab(this.tab_); this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'center' });
     [...this.list.children].forEach((e, i) => anim(e, [{ transform: 'translateX(-50px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, undefined, 'backwards', i * 24));
   }
-  leave(): void { const { g } = this.sh; if (this.see !== g.save.d.car) this.mount(g.save.d.car); if (g.playing) return; /* DRIVE: the game has already set its own camera */ g.camera.mode = 'menu'; Object.assign(g.camera.look, { yaw: 0.7, pitch: 0.12 }); }
+  leave(): void { const { g } = this.sh; if (this.own && this.see && this.see !== g.save.d.car) { g.save.d.car = this.see; g.save.touch(); } /* looked at and owned: that is the one to drive, whichever button leads out */ if (this.see !== g.save.d.car) this.mount(g.save.d.car); if (g.playing) return; /* DRIVE: the game has already set its own camera */ g.camera.mode = 'menu'; Object.assign(g.camera.look, { yaw: 0.7, pitch: 0.12 }); }
   update(dt: number): void { this.purse.update(dt); }
 
   /** A car whose model is not in the pack can be looked up but never put on the floor or saved as the player's car. */
@@ -110,7 +111,7 @@ export class Garage implements Screen {
     const lv = this.sh.g.save.d.level, bar = (k: number) => { const i = el('i'); i.style.transform = `scaleX(${Math.min(1, k).toFixed(3)})`; return el('div', 'bar', i); }; if (!c || !this.built(this.see)) return [el('p', 'key-t', 'STILL IN THE WORKSHOP')];
     const u = c.unlock && !/^reach level/i.test(c.unlock.text) ? c.unlock : null, L: HTMLElement[] = [el('small', 'eyebrow', 'HOW TO GET IT')];
     if (u) { L.push(el('p', 'key-t', u.text)); if (u.need > 1) L.push(el('div', 'key-b', bar(u.have / u.need), el('b', '', `${qty(u.have, u.need)} / ${qty(u.need, u.need)}`))); }
-    L.push(el('p', u ? 'key-o' : 'key-t', `${u ? 'Or reach' : 'Reach'} level ${c.level}`), el('div', 'key-b', bar(lv / c.level), el('b', '', `${lv} / ${c.level}`))); return L;
+    L.push(el('p', u ? 'key-o' : 'key-t', `${u ? 'Or reach' : 'Reach'} level ${c.level}`), el('div', 'key-b', bar(lv / c.level), el('b', '', `${lv} / ${c.level}`))); const K = RIVAL_KEYS.find((k) => DRIVERS[k].car === c.id); if (K) L.push(el('p', 'key-o', `Or win three duels against ${DRIVERS[K].name}`)); return L;
   }
   private goals(c?: CarCard): HTMLElement[] {
     if (!c) return []; const p = c.paint;

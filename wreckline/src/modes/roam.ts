@@ -15,7 +15,7 @@ import { CrashMarks } from './crash/marks';
 import { FREE, lightAt, type EventDef } from './events';
 import { Lead, onRoads } from './lead';
 import { Steady } from './steady';
-import { ontoWay, past } from './streets';
+import { inSight, ontoWay, past } from './streets';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
 
@@ -67,7 +67,7 @@ export class Roam implements Rules {
   // ---------------------------------------------------------------- the way: a rival, a job, or the player's own goal
   /** The goal is new or gone: look for the way in the next step. */
   aimAt(): void { this.blank(); }
-  private steady = new Steady(); /** Where this goal was a moment ago: does it move? */ private movAt: V3 = { x: 0, y: 0, z: 0 }; private movKey = ''; private movT = 0; private mov = false; private visited = new Set<string>();
+  private steady = new Steady(); /** Where this goal was a moment ago: does it move? */ private movAt: V3 = { x: 0, y: 0, z: 0 }; private eye = false; private eyeT = 0; private movKey = ''; private movT = 0; private mov = false; private visited = new Set<string>();
   private blank(): void { const v = this.m.view; if (!this.shown) return; this.shown = ''; this.lead.clear(); this.steady.clear(); v.compass = false; v.road = null; v.next = v.route = v.aim = v.left = v.nextName = undefined; v.turn = v.turn2 = v.then = null; v.around = false; }
   private guide(dt: number): void {
     const m = this.m, g = m.g, view = m.view, C = m.challenge, me = g.vehicles.player, job = g.tasks.current; let to: V3 | undefined, key: string, name: string | undefined;
@@ -78,7 +78,8 @@ export class Roam implements Rules {
     } else if (job) { to = job.target; key = 'job' + job.id; name = job.title; } else { this.blank(); return; }
     if (key !== this.shown) { this.blank(); this.shown = key; } view.nextName = name; if (!to) { this.lead.clear(); view.next = view.route = view.aim = view.left = undefined; view.turn = view.turn2 = view.then = null; view.around = false; return; }
     if (key !== this.movKey) { this.movKey = key; this.movT = 0; this.mov = !!G && G.kind === 'rival'; Object.assign(this.movAt, to); } else if (G?.kind !== 'rival' && (this.movT += dt) > (this.mov ? 2 : 0.8)) { const far = Math.hypot(to.x - this.movAt.x, to.z - this.movAt.z); this.mov = far > 3 && far < 150; /* further than that it is simply another place */ this.movT = 0; Object.assign(this.movAt, to); }
-    if (this.mov) { /* a car that drives away from you is no address: a needle to it and how far, no turn orders that change with every street it takes */ const air = Math.hypot(to.x - me.pos.x, to.z - me.pos.z); view.next = to; view.route = undefined; view.turn = view.turn2 = view.then = null; view.around = false; view.left = air; view.road = null; this.steady.step(me, view, to, air, true, dt); return; }
+    if (this.mov) { /* a car that drives away from you is no address: a needle to it and how far, no turn orders that change with every street it takes */ const air = Math.hypot(to.x - me.pos.x, to.z - me.pos.z), L = this.lead; L.step(g, navOf(g.world as never), me, to, dt); view.next = to; view.route = L.route; view.turn = view.turn2 = view.then = null; view.around = false; view.left = air; view.road = null; this.steady.step(me, view, to, air, true, dt);
+      if ((this.eyeT -= dt) <= 0) { this.eyeT = 0.2; this.eye = inSight(g, me, to, 140); } if (!this.eye && !L.wild) { view.aim = L.aim; view.around = L.sign.around; } /* out of sight: along the streets that lead there, never through the houses */ return; }
     const L = this.lead; L.step(g, navOf(g.world as never), me, to, dt); view.next = to; view.aim = L.aim; view.left = L.left; view.route = L.route; view.turn = L.sign.turn; view.turn2 = L.sign.turn2; view.around = L.sign.around; view.then = me.wrecked ? null : L.then; view.road = L.road; this.steady.step(me, view, to, L.left, L.wild, dt);
   }
 
@@ -88,7 +89,7 @@ export class Roam implements Rules {
     if (this.press) { this.press = false; const o = this.offer ?? this.last_; this.last_ = null; if (o) { this.keep(); this.drop(); if (o.kind === 'job') { if (!g.tasks.accept?.()) m.say('jobGone', 'cool', 0, o.name); return; } if (o.kind === 'duel') { m.challenge.accept(o.id); return; } if (o.kind === 'crash') g.startRun('pileup', 'crash-' + o.id); else g.startRun('race', o.id); return; } }
     // a ring lies on the road, so racing through it means nothing. Never while a side task runs or a rival leads the way
     if (this.age < 0.6 || m.challenge.state !== 'none' || g.tasks.current) { if (this.offer) this.drop(); return; }
-    const asked = this.offer?.kind === 'job' && !!g.tasks.proposal; /* a button does not change under the thumb: a job on offer has its eight seconds */ const C = m.challenge; C.prey = m.goal?.kind === 'rival' ? m.goal.id : ''; const hunt = !!C.hunted(); /* beside the one the player is after, LIGHTS means that one: no ring in between */ const ring = me.wrecked || asked || hunt ? null : C.ring(), here = me.wrecked || asked || hunt ? null : this.marks.inside(), site = ring && ring.id === this.want ? null : here, line = site ? null : ring, /* two rings in one place: the one the player drove to */ duel = site || line || me.wrecked || asked || (this.offer && this.offer.kind !== 'duel' && this.offer.kind !== 'job' && !hunt) ? null : m.challenge.ahead(realDt, this.offer?.kind === 'duel' ? this.offer.id : '');
+    const asked = this.offer?.kind === 'job' && !!g.tasks.proposal; /* a button does not change under the thumb: a job on offer has its eight seconds */ const C = m.challenge; C.prey = m.goal?.kind === 'rival' ? m.goal.id : ''; const hunt = !!C.hunted(); /* beside the one the player is after, LIGHTS means that one: no ring in between */ const ring = me.wrecked || asked || hunt ? null : C.ring(), here = me.wrecked || asked || hunt ? null : this.marks.inside(undefined, this.want), site = ring && ring.id === this.want ? null : here, line = site ? null : ring, /* two rings in one place: the one the player drove to */ duel = site || line || me.wrecked || asked || (this.offer && this.offer.kind !== 'duel' && this.offer.kind !== 'job' && !hunt) ? null : m.challenge.ahead(realDt, this.offer?.kind === 'duel' ? this.offer.id : '');
     if (site || line || duel) {
       this.offT = STAY; const id = site?.id ?? line?.id ?? duel!.key, kind = site ? 'crash' : line ? 'race' : 'duel'; if (this.offer?.id !== id) { const name = site?.name ?? line?.name ?? duel!.name; this.offer = { id, name, kind }; g.ui.hint(`${name.toUpperCase()}: PRESS LIGHTS TO ${site ? 'CRASH HERE' : line ? 'RACE' : 'CHALLENGE'}`); g.audio.play('ui_tap', { vol: 0.6 }); }
     } else if (g.tasks.proposal && (!this.offer || this.offer.kind === 'job') && !me.wrecked) { const q = g.tasks.proposal, id = 'job-' + q.id; if (this.offer?.id !== id) { this.offer = { id, kind: 'job', name: q.title, line: q.line, reward: q.reward, left: q.left }; g.audio.play('ui_tap', { vol: 0.6 }); } this.offer.left = q.left; this.offT = 0;
