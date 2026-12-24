@@ -1,6 +1,7 @@
-"""The parcel van of the traffic: THUD, driverless, electric, always late. One-box body on a Hull (car_vans_common), black visor, an envelope flap of light on its nose, a giant shipping label on its side.
+"""The parcel van of the traffic: THUD, always late; a crash-test dummy drives (wheels, cabin and underside: kit_traffic.py). One-box body on a Hull (car_vans_common), black visor, an envelope flap of light on its nose, a giant shipping label on its side.
   /opt/bvenv/bin/python tools/blender/car_van.py out.bin [--ao0] [--nolo] [--facing] [--count]"""
 from car_vans_common import *
+import kit_traffic as T, kit_b as KM
 CLAD = Style('#1b1c1f', MATTE, .30); CARD = Style('#a87a4c', MATTE, .12); CARD2 = Style('#94683f', MATTE, .12); TAPE = Style('#cdb48a', MATTE, .5); LINER = Style('#9da1a5', MATTE, .3)
 
 def lev(h, yf, zf, W, r=.34, bow=.12, zr=2.43, rr=.11, Wr=None):
@@ -32,7 +33,7 @@ def lines(s):
     s['ln'] = ln; return ln
 
 def van(lo=False):
-    s = shape(); sk, A, L = s['sk'], s['A'], s['L']; c = VCar('van_lo' if lo else 'van', lo, r=.365, r2=.365, track=1.63, zF=-1.62, zR=1.55); c.platestep = .12; c.room = (.83, .47, 1.96, -1.95, 2.33); Q.update(h=5, ang=3.3) if lo else None; ln = lines(s); ue, XT, XF = s['ue'], s['XT'], s['XF']
+    KINDS['gap'].update(T.GROOVE); s = shape(); sk, A, L = s['sk'], s['A'], s['L']; c = VCar('van_lo' if lo else 'van', lo, r=.365, r2=.365, track=1.63, zF=-1.62, zR=1.55); c.platestep = .12; c.room = (.83, .47, 1.96, -1.95, 2.33); Q.update(h=5, ang=3.3) if lo else None; ln = lines(s); ue, XT, XF = s['ue'], s['XT'], s['XF']
     H = .20; uu = np.unique(np.r_[even(0, XF(.62), .14), even(XF(.62), XF(.92, .8), .10), even(XF(.92, .8), XT(.925), H), even(XT(.78), L, .14)]); fw = flow(sk, uu, [s['c1'].y], [s['c1']] if c.hi else [], h=.18, nf=2, tight=(-1, 1))
     fw[2].extend(posts_(sk) if c.lo else posts_(sk, (.985, .62, .10)))
     pan = lambda names, st, part, holes=(), zones=(), **k: panelz(c, sk, [Loop(between([(ln[a] if isinstance(a, str) else a, b) for a, b in names]), h=.22, ang=24)]+list(holes), st, part, *fw, zones=zones, h=.22, ang=24, **k); hl = lambda p: closed(p, 'hole', h=.22, ang=26); mid = lambda u, a, b: seg((u, a), (u, b), 9)
@@ -93,42 +94,38 @@ def lamps(c, s):
     c.piv['lights'] = [0, .78, -2.44]; c.meta['tailbox'] = (.5, 1.6); c.meta.update(lamps=[[-.66, .74, -2.42], [.66, .74, -2.42]], tails=[[-.88, 1.10, 2.42], [.88, 1.10, 2.42]])
 
 def inside_(c, s):
-    """No seat, no wheel: a shelf of electronics under the glass, a rack of parcels where the driver should be, the load behind a bulkhead."""
-    sk = s['sk']; u = np.linspace(0, 1.05, 6 if c.hi else 3); e = sk.P(u, 0*u+1.20); e[0, 0] = 0
-    if c.lo: c.grid(np.stack([e+F((0, 0, .02)), e*[1, 0, 0]+F((0, 1.06, -1.30))], 1), PLASTIC, 'shell', look=(0, 1, 1)); c.cap([(0, .5, -.6), (.86, .5, -.6), (.86, 1.9, -.6), (0, 1.9, -.6)], (0, 0, -1), CARD2, 'shell'); return
-    c.grid(np.stack([e*[.985, 1, 1]+F((0, -.01, .008)), e*[.95, 0, 0]+F((0, 1.10, -1.42)), e*[.95, 0, 0]+F((0, 1.05, -1.36)), e*[.95, 0, 0]+F((0, .46, -1.34))], 1), PLASTIC, 'shell', 35, look=(0, 1, 1))
-    c.box((-.26, 1.10, -1.60), (.26, 1.19, -1.40), SATIN, 'shell', .02, mirror=False); [c.box((x, 1.13, -1.405), (x+.06, 1.145, -1.396), Style(k, GLOW, .5, .25), 'shell', mirror=False) for x, k in ((-.2, '#63d8ff'), (-.1, '#63d8ff'), (0, '#ffb13c'))]
-    c.cap([(0, .46, -1.95), (.84, .46, -1.95), (.84, .46, -.12), (0, .46, -.12)], (0, 1, 0), PLASTIC, 'shell'); shellroom(c, .80, .52, 1.93, -.12, 2.28, LINER, CLAD, h=1.2, rib=None); c.cap([(0, .46, -.121), (.84, .46, -.121), (.84, 1.92, -.121), (0, 1.92, -.121)], (0, 0, -1), LINER, 'shell')
-    for y in (.80, 1.28): c.box((0, y, -.66), (.74, y+.025, -.14), ALU, 'shell')
-    c.box((.70, .46, -.68), (.735, 1.72, -.64), ALU, 'shell')
-    def box(x, y, z, w, h, d, st=CARD): c.box((x, y, z), (x+w, y+h, z+d), st, 'shell', mirror=False); m = x+w/2; c.cap([(m-.03, y+h+.001, z), (m+.03, y+h+.001, z), (m+.03, y+h+.001, z+d), (m-.03, y+h+.001, z+d)], (0, 1, 0), TAPE, 'shell', False); [c.cap([(m-.03, y+h*.55, zz), (m+.03, y+h*.55, zz), (m+.03, y+h, zz), (m-.03, y+h, zz)], (0, 0, sg), TAPE, 'shell', False) for zz, sg in ((z-.001, -1), (z+d+.001, 1))]
-    for b in ((-.66, .825, -.62, .42, .30, .40), (-.18, .825, -.60, .30, .38, .36, CARD2), (.20, .825, -.64, .46, .24, .44), (-.20, 1.305, -.62, .50, .22, .42), (-.70, .53, 1.46, .72, .52, .60), (.12, .53, 1.58, .56, .62, .56, CARD2), (-.62, 1.05, 1.60, .46, .36, .44, CARD2)): box(*b)
+    """The dummy at the wheel, an empty seat beside him, dark trim; the load behind a bulkhead."""
+    sk = s['sk']; u = np.linspace(0, 1.05, 6 if c.hi else 3); e = sk.P(u, 0*u+1.20); e[0, 0] = 0; DK = Style('#2a2c30', MATTE, .3)
+    if c.lo: c.grid(np.stack([e+F((0, 0, .02)), e*[1, 0, 0]+F((0, 1.06, -1.30))], 1), PLASTIC, 'shell', look=(0, 1, 1)); c.cap([(0, .5, -.25), (.86, .5, -.25), (.86, 1.9, -.25), (0, 1.9, -.25)], (0, 0, -1), DK, 'shell'); return
+    c.grid(np.stack([e*[.985, 1, 1]+F((0, -.01, .008)), e*[.95, 0, 0]+F((0, 1.12, -1.36)), e*[.95, 0, 0]+F((0, 1.09, -1.20)), e*[.95, 0, 0]+F((0, .86, -1.24)), e*[.95, 0, 0]+F((0, .46, -1.40))], 1), PLASTIC, 'shell', 35, look=(0, 1, 1))
+    c.box((-.64, 1.07, -1.32), (-.24, 1.17, -1.17), SATIN, 'shell', .02, mirror=False); c.cap([(-.13+a*.13, 1.135+b*.075, -1.19) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, .1, 1), Style('#1d3442', GLOW, .8, .12), 'shell', False)
+    c.cap([(0, .46, -1.95), (.84, .46, -1.95), (.84, .46, -.12), (0, .46, -.12)], (0, 1, 0), PLASTIC, 'shell'); shellroom(c, .80, .52, 1.93, -.12, 2.28, LINER, CLAD, h=1.2, rib=None); c.cap([(0, .46, -.121), (.84, .46, -.121), (.84, 1.92, -.121), (0, 1.92, -.121)], (0, 0, -1), DK, 'shell')
+    c.box((-.62, .46, -.70), (-.22, .74, -.30), PLASTIC, 'shell', mirror=False); c.box((.22, .46, -.70), (.62, .74, -.30), PLASTIC, 'shell', mirror=False); T.chair(c, .42, .73, -.80, h=.66, lean=.24); T.helm(c, -.42, 1.235, -.90, r=.19, tilt=38); c.tube([(-.42, 1.18, -1.0), (-.42, .95, -1.25)], .03, PLASTIC, 'shell', 5, mirror=False); T.driver(c, (-.42, .895, -.52), (-.42, 1.235, -.90), lean=14)
+    def box(x, y, z, w, h, d, st=CARD): c.box((x, y, z), (x+w, y+h, z+d), st, 'shell', mirror=False); m = x+w/2; [c.cap([(m-.03, y+h*.55, zz), (m+.03, y+h*.55, zz), (m+.03, y+h, zz), (m-.03, y+h, zz)], (0, 0, sg), TAPE, 'shell', False) for zz, sg in ((z+d+.001, 1),)]
+    for b in ((-.54, .53, 1.46, .56, .52, .60), (.06, .53, 1.58, .46, .62, .56, CARD2), (-.50, 1.05, 1.60, .46, .36, .44, CARD2)): box(*b)      # between the wheel houses
 
 def outside(c, s):
     sk, A, L, XT = s['sk'], s['A'], s['L'], s['XT']; sd = lambda *p: sk.at_side(*F(p).T)
     for a in A: house(c, sk, a, .56, low=.29)
-    # floor with the battery, beams
-    c.box((0, .19, -1.12), (.74, .31, 1.06), CASE, 'shell')
-    if c.hi: c.cap([(0, .27, -2.32), (.76, .27, -2.2), (.62, .27, -1.0), (0, .27, -1.0)], (0, -1, 0), BLACK, 'shell'); c.cap([(0, .28, 1.0), (.62, .28, 1.0), (.62, .28, 1.95), (.80, .28, 2.36), (0, .28, 2.40)], (0, -1, 0), BLACK, 'shell')
-    nosebay(c, -2.22, .54, .34, 1.02, -2.03, electric=True, plain=True); crash(c, .52, -2.32, .44); crash(c, .42, 2.33, .70); c.grid(F([[(a, .30, 2.36), (a, .52, 2.36), (a, .52, 2.20)] for a in (0, .86)]), CLAD, 'shell', look=(0, .3, 1))
-    # wheels with aero covers
-    f = Style('#c4c7cb', METAL, .74); cov = Style('#1c1d20', MATTE, .5); prof = [(.050, .082), (.10, .088), (.16, .086), (.236, .072)]
-    for front in (True, False): truckwheel(c, front, .247, .215, f, prof, holes=5, hole=rounded([(-.16, .115), (.16, .105), (.40, .196), (.28, .212), (-.05, .205)], .012, 2), hub=(.062, .012), nuts=0, hubst=cov, capst=GLOSSB, rib=False, simple=True, seg=32, loseg=8, hseg=14, h=.14, barrel=Style('#0d0d0e', METAL, .4))
-    # sensor pods where the mirrors used to be, a drum and four eyes on the roof
-    for pn in ('mirrorR',):
-        P = sk.P(*sd((-1.52, 1.085))[0]); x = float(P[0]); c.piv['mirrorR'] = [x-.01, 1.085, -1.52]; c.piv['mirrorL'] = [-x+.01, 1.085, -1.52]; c.box((x-.04, 1.030, -1.61), (.992, 1.140, -1.43), GLOSSB, pn, .024, taper=(.9, .8), seg=1)
-        if c.hi: c.turn([(-1.600, .036), (-1.622, .034), (-1.616, .020), (-1.616, 0)], 10, [SATIN, CHROME, Style('#0c1a24', MATTE, 1.0)], pn, (x+.028, 1.083, 0), 'z'); c.box((.989, 1.075, -1.56), (.9935, 1.087, -1.47), AMBERR, pn)
+    # floor, exhaust, tank, axles
+    T.belly(c, .245, .80, -1.62, 1.55, .402, .402, -2.32, 2.34, tracks=.70, inner=.56, axle=.34, tail_y=.42, tunnel=.17)
+    if c.hi: c.cap([(.60, .28, 2.0), (.86, .28, 2.0), (.80, .28, 2.36), (.60, .28, 2.38)], (0, -1, 0), T.FLOORB, 'shell')
+    nosebay(c, -2.22, .54, .34, 1.02, -2.03, plain=True); crash(c, .52, -2.32, .44); crash(c, .42, 2.33, .70); c.grid(F([[(a, .30, 2.36), (a, .52, 2.36), (a, .52, 2.20)] for a in (0, .86)]), CLAD, 'shell', look=(0, .3, 1))
+    # wheels: six spokes of a working car
+    k = dict(spokes=6, sw=(.066, .056), dish=.022, deep=.036, face=Style('#979ba0', MATTE, .72), edge=Style('#1d1e21', MATTE, .4), far=(7, 4))
+    for front in (True, False): T.open_wheel(c, front, .247, .215, **k)
+    # tall door mirrors
+    P = sk.P(*sd((-1.47, 1.18))[0]); x = float(P[0]); c.mid = True; KM.mirror(c, (x+.135, 1.335, -1.36), (x-.015, 1.20, -1.46), w=.165, h=.255, deep=.095, top=GLOSSB, piv=(x-.01, 1.085, -1.52)); c.mid = False
     y0 = float(s['roof'](0., -.7)); c.piv['extra'] = [0, y0, -.70]; c.box((0, y0-.04, -1.02), (.34, y0+.045, -.36), GLOSSB, 'extra', .03, taper=(.90, .84), seg=1)
     if c.lo: c.turn([(y0+.04, .09), (y0+.185, .085), (y0+.185, 0)], 5, GLOSSB, 'extra', (0, 0, -.70), 'y', flip=True)
     else:
-        c.turn([(y0+.035, .105), (y0+.058, .100), (y0+.066, .088)], 12, SATIN, 'extra', (0, 0, -.70), 'y', flip=True); c.turn([(y0+.066, .086), (y0+.150, .086)], 12, Style('#0a1218', MATTE, 1.0), 'extra', (0, 0, -.70), 'y', flip=True); c.turn([(y0+.150, .092), (y0+.172, .092), (y0+.186, .078), (y0+.186, 0)], 12, GLOSSB, 'extra', (0, 0, -.70), 'y', flip=True, ang=50)
-        for x, z, d in ((.26, -.98, (.35, .1, -1)),): p = F((x, y0+.012, z)); c.tube([p, p+unit(d)*.045], .024, GLOSSB, 'extra', 8, caps=True)
+        c.turn([(y0+.035, .105), (y0+.058, .100), (y0+.066, .088)], 8, SATIN, 'extra', (0, 0, -.70), 'y', flip=True); c.turn([(y0+.066, .086), (y0+.150, .086)], 8, Style('#0a1218', MATTE, 1.0), 'extra', (0, 0, -.70), 'y', flip=True); c.turn([(y0+.150, .092), (y0+.172, .092), (y0+.186, .078), (y0+.186, 0)], 8, GLOSSB, 'extra', (0, 0, -.70), 'y', flip=True, ang=50)
         c.box((-.02, y0+.045, -.52), (.02, y0+.050, -.40), Style('#ffb13c', GLOW, .6, .30), 'extra', mirror=False)
     c.piv.update(doorR=[.92, .80, -1.18], doorL=[-.92, .80, -1.18], bumperF=[-.88, .42, -2.12], bumperR=[-.88, .40, 2.36], hood=[0, 1.155, -2.12], trunk=[0, 1.95, 2.41])
     # step, plate, small working parts
     raised(c, sk, rounded([(XT(.86, .42), .335), (L, .335), (L, .490), (XT(.86, .42), .490)], [.03, 0, 0, .03], 4), .048, SATIN, 'bumperR', .012, h=.2)
     if c.lo: return
-    P = sk.P(L, .41); nplate(c, (0, .412, float(P[2])+.056), .42, .098, 'THD 404')
+    P = sk.P(L, .41); T.number(c, 'THD 404', (0, .412, float(P[2])+.053), .46, .115)
     for z, y, w in ((-.24, 1.045, .15),): raised(c, sk, sk.at_side(*rounded([(z-w/2, y-.017), (z+w/2, y-.017), (z+w/2, y+.017), (z-w/2, y+.017)], 0).T), .010, GLOSSB, 'doorR', .004)
     raised(c, sk, sk.at_side(*rounded([(.02, 1.028), (.17, 1.028), (.17, 1.062), (.02, 1.062)], 0).T), .010, GLOSSB, 'shell', .004, mirror=False)
     c.floor(sk, closed(sk.at_side(*dense(rounded([(1.10, 1.030), (2.16, 1.030), (2.16, 1.060), (1.10, 1.060)], .010, 3), .2, True).T), 'flat', False), -.0025, INKV, 'shell', .2, False)

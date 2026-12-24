@@ -88,7 +88,7 @@ def parked(name, near, wheels=True):
         F, G_, H = I.reshape(-1, 3), L('at', 'n'), L('at', 'n') if name == 'taxi' else L('at2', 'n2'); I = np.concatenate([F[W(F) & (M[F[:, 0], 0] == 8)], G_[W(G_) & (M[G_[:, 0], 0] != 8)], H[~W(H)]]).reshape(-1)
     K = M[:, 0]; T = I.reshape(-1, 3); T = T[~np.isin(K[T[:, 0]], (17, 19))]; T = T if wheels else T[~np.isin(M[T[:, 0], 3], (10, 11, 12, 13))]; use, inv = np.unique(T, return_inverse=True); P, N, K, M = P[use], N[use], K[use], M[use]; rgb_, ao = C[use, :3].copy(), C[use, 3].copy(); G = M[:, 1].copy(); out = np.zeros((len(use), 4), np.uint8); out[:, 0] = np.where(np.isin(K, (1, 3)), K, np.where(np.isin(K, (4, 18)), 4, 0)); out[:, 1] = G
     def turn(k, c, g): s = K == k; rgb_[s] = rgb(c) if c else rgb_[s]; out[s, 1] = int(g*255)
-    turn(2, '#26282b', .6); turn(5, '#c3c9cc', .85); turn(6, '#5c1013', .8); turn(8, '#1d1d1d', .1); turn(15, '#1a1b1d', .7); turn(16, '#0c0d0e', .3); s = K == 7; out[s, 0] = 0; rgb_[s] = rgb('#d8d2c4'); s = K == 3; rgb_[s] = np.maximum(rgb_[s], 40); out[s, 1] = 250; s = K == 1; out[s, 1] = 235
+    turn(2, '#26282b', .6); turn(5, '#c3c9cc', .85); turn(6, '#5c1013', .8); turn(8, '#1d1d1d', .1); turn(15, '#1a1b1d', .7); turn(16, '#0c0d0e', .3); s = K == 7; out[s, 0] = 0; s &= rgb_.max(1) > 60; rgb_[s] = rgb('#d8d2c4'); s = K == 3; rgb_[s] = np.maximum(rgb_[s], 40); out[s, 1] = 250; s = K == 1; out[s, 1] = 235
     return dict(P=P.astype(np.float32), N=N.astype(np.float32), C=rgb_.astype(np.uint8), A=ao, M=out, C2=np.zeros((len(use), 4), np.uint8), UV=np.zeros((len(use), 2), np.float32), I=inv.reshape(-1).astype(np.uint32), meta={}, n16=False, car=e['meta'])
 
 def thinner(q, ratio):

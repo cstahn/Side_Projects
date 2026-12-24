@@ -13,7 +13,7 @@ def boxtruck(lo=False):
         s['mouth'] = q(.44, .42, .45, .53); cab_boxface(c, s, slot, out, hd, spot)
         c.recess(sk, slot, .008, .04, GLOSSB, GLOSSB, 'lights'); a = np.linspace(-.01, x1-.045, 9); c.bead(sk, thin(rounded(np.concatenate([np.stack([a, 0*a+1.138], -1), [[x1-.022, 1.138], [x1-.026, .955]]]), [0]*9+[.03, 0], closed=False), .16, 20), .024, .018, .012, LED, 'lights', caps=False)
         for o in spot: c.recess(sk, closed(o, hole=False), .008, .04, GLOSSB, BLACK, 'lights'); m = o.mean(0); w = np.ptp(o[:, 0]); c.bead(sk, [(m[0]-w*.38, m[1]), (m[0]+w*.10, m[1])], .024, .040, .012, LED, 'lights'); c.bead(sk, [(m[0]+w*.18, m[1]), (m[0]+w*.40, m[1])], .024, .040, .010, AMB, 'lights')
-        grille(c, s, s['grille'], [(y, .57, .018, .012) for y in (.845, .80, .755)], 'shell'); grille(c, s, s['mouth'], [], 'bumperF', .05); wipers(c, s); cab_inside(c, s, driver=False, floor=.92, seats=(1,), rack=True, bunk=False, seat_z=-2.52); engine_bay(c, s); plate(c, (0, .575, float(sk.P(0, .57)[2])-.006), .46, .09, '80X 404', 'bumperF', -1)
+        grille(c, s, s['grille'], [(y, .57, .018, .012) for y in (.845, .80, .755)], 'shell'); grille(c, s, s['mouth'], [], 'bumperF', .05); wipers(c, s); cab_inside(c, s, driver=False, floor=.92, seats=(1,), rack=True, bunk=False, seat_z=-2.52, low=.10); engine_bay(c, s); T.number(c, 'BOX 44', (0, .575, float(sk.P(0, .57)[2])-.012), .50, .110, -1, 'bumperF')
     truck_mirror(c, s, 1.24, 1.84, zn+.24, w=.14, h=.34, low=.14, back=PLASTIC)
     # sensor pod on the brow (part 'extra')
     f = s['top']; y = float(f(0, -2.75)); c.piv['extra'] = [0, 2.47, -2.75]
@@ -60,7 +60,7 @@ def boxtruck(lo=False):
     c.even = [(AL.col, 226), (DS.col, 200), (PF.col, 165)]
     # ---- stern: lamps like two short dashes and a corner, under-run bar
     c.box((-1.12, .80, 3.27), (1.12, .925, 3.335), FRAME, 'shell', 0, mirror=False); el = [(REDL, .06, .94, .70, .90), (REDL, .80, .94, .10, .90), (REDL, .06, .40, .14, .50), (AMB, .44, .74, .14, .50)]; rearlamp(c, .93, .862, 3.365, .40, .12, el); underrun(c, 3.405, .50, .66, h=.10, d=.07, tape=not lo, arms=.50, up=.32)
-    if not lo: plate(c, (0, .862, 3.344), .50, .120, '80X 404', 'shell'); [marker(c, (1.141, .62, z), (1, 0, 0), AMB) for z in (-.20, 1.05)]
+    if not lo: T.number(c, 'BOX 44', (0, .862, 3.350), .52, .125, 1, 'shell'); [marker(c, (1.141, .62, z), (1, 0, 0), AMB) for z in (-.20, 1.05)]
     c.piv.update(doorR=[1.07, 1.1, -3.06], doorL=[-1.07, 1.1, -3.06], lights=[0, .9, -3.36], bumperF=[-1.1, .55, -3.36], trunk=[0, 3.02, 3.34], bumperR=[-1.12, .5, 3.28]); c.meta['tailbox'] = (.7, 1.0); c.meta['lampbox'] = (.4, 1.6); c.meta.update(lamps=[[-.86, 1.10, -3.40], [.86, 1.10, -3.40]], tails=[[-.93, .86, 3.38], [.93, .86, 3.38]]); return c
 
 def cab_boxface(c, s, slot, out, hd, spot):

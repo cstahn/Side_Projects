@@ -26,6 +26,9 @@ def shape():
 
 NV = View(_d(28, 40), (1, 0, 1)); WINGV = View(_d(90, 52), (0, 0, 1)); INV = View((-.55, .835, 0), (0, 0, 1)); TV = View(_d(140, 18), (1, 0, -1))      # nose, wings outside and inside, tail
 WX = C(WXP); LIGHTE = Style('#a9aeb6', METAL, .72)      # thin edges that catch the lamps of the street
+CARB = Style('#6c737e', MATTE, .70)      # satin graphite, one step lighter than the steel blue paint: wing, roof, blades and floor stand out from the body (the CARBON kind is always near black)
+VANE = Style('#565c66', MATTE, .62)
+EDGEP = [(-.0048, -.004), (-.0032, .0040), (.0032, .0040), (.0048, -.004)]      # section of an edge: 9 mm wide, shaded as if it had a radius of 4 mm
 def drive(c, seat, wheel, s=1.0, helmet='#e9eaec', **k):
     import dummy; c.part('shell'); x, y, z = seat
     if c.lo:       # far away: a helmet over a dark coat
@@ -61,6 +64,7 @@ def build(lo=False):
     L0 = np.array([top(x, z) for x, z in ((.705, -2.205), (.785, -2.130), (.865, -2.035), (.930, -1.915))]); L1 = np.array([top(x, z) for x, z in ((.705, -2.205), (.745, -2.095), (.820, -1.970), (.910, -1.835))])
     lmB, lmT = p.snap([tuple(q) for q in L0], deep), p.snap([tuple(q) for q in L1], deep); lmO = p.snap([(.940, .50, -1.955), tuple(L0[-1]), tuple(L1[-1]), (.903, .64, -1.795)], deep); lamp = Loop(NV, [lmB, lmO, lmT.rev()])
     yy = np.linspace(.20, .62, 85); zv = np.linspace(-1.12, .62, 40); XX = S.width(np.repeat(zv, 85), np.tile(yy, 40)).reshape(40, 85); val = p.side([(float(z), float(yy[x.argmin()])) for z, x in zip(zv, XX)][::3])      # the valley above the sill
+    def edge_(l, st=LIGHTE, step=.12, off=.0022): c.bead(l, EDGEP, st, off=off, smooth=80, step=step, turn=9, caps=False) if hi else None      # a rolled edge in bright metal: a thin line of light in any weather
     # ================================================= the shovel: hood with two outlets, folded wings with an inner face in the second colour
     c.part('hood', (0, .59, -.98)); no = p.plan([(.040, -1.330), (.20, -1.325), (.335, -1.290, 's'), (.320, -1.215, 's'), (.19, -1.235), (.040, -1.240, 's'), (.040, -1.330)], pit); nz = Loop(HOODV, [no])
     c.panel(hoodL, PAINTS, holes=[nz] if hi else (), h=.08); c.bed(nz, BLACK, .055 if hi else -.003)
@@ -73,22 +77,25 @@ def build(lo=False):
         for i in range(3): z = -1.50+i*.115; lv.append(Loop(WINGV, [p.plan([(.735, z), (.865, z+.030), (.880, z+.045), (.865, z+.068), (.735, z+.040), (.725, z+.018), (.735, z)], pit)]))
     c.panel(wo, PAINTS, rails=[(val, .014), (ridge, .014), crO], holes=lv, h=.09, turn=14); c.panel(wi, PAINT2S, rails=[crI], h=.09, turn=14)
     for l in lv: c.bed(l, BLACK, .05)
+    edge_(crest.part(.02, .985))
     c.part('doorR', (.905, .542, -.66)); DE = E(gap=.002, roll=.054, lip=.0014); door = Loop(FLANK, [belt.rev().edge(DE), dF.edge(DE), sill.edge(DE), dR.rev().edge(DE)]); 
     hdl = p.side([(.20, .655), (.37, .672), (.385, .684), (.37, .694), (.20, .678), (.187, .667), (.20, .655)], 'thin'); c.panel(door, PAINTS, rails=[(val, .014), (ridge, .014)], holes=[Loop(FLANK, [hdl])] if hi else (), h=.088, turn=14)
     if hi: c.panel(Loop(FLANK, [hdl]), PAINTS, off=.0015, h=.1); doorcard(c, door, (-.54, .33), (.36, .62), arm=(-.32, .10, .47), spk=(-.50, .30), grip=(-.52, -.34, .60), soft=Style('#b23a34', CABIN_K, .2), r=.065)
     # ================================================= side with intake, carbon roof, black pillar
     aperture(c, dF, dR, .56, (.150, .66)); c.part('shell'); dlo = Loop(FLANK, [dloB, dloR, dloT]); it = Loop(FLANK, [p.side([(.545, .535), (.68, .598), (.82, .642), (.965, .668)], wide), p.side([(.94, .70), (.968, .62), (.955, .50), (.905, .40)], wide), p.side([(.955, .452), (.82, .462), (.67, .498), (.545, .535)], wide)])
     side = Loop(FLANK, [J(belt), J(dR), sill, aR.rev(), rbL, rcS.rev().edge('shut') if False else p.snap([(.930, .610, 2.235), (.945, .74, 2.24), (.930, .84, 2.265), (.92, .88, 2.28)], deep), rcT.rev(), cen(2.37, 2.10), tR, tS.rev(), tF.rev(), cen(1.10, 1.02), rgB, rgS.rev(), rgT, roofE.rev(), cut, dloT.rev(), dloR.rev(), dloB.rev(), tong])
-    c.panel(side, PAINTS, rails=[(ridge, .014)], holes=[it], h=.095, turn=14); c.bed(it, DARK, .085 if hi else .004)
+    c.panel(side, PAINTS, rails=[(ridge, .014)], holes=[it], h=.095, turn=14); c.bed(it, GRILL if hi else DARK, .085 if hi else .004)
     if hi:
-        for t in (.36, .66): a, b = np.array(it.legs[0].at(t)[0]), np.array(it.legs[2].at(1-t)[0]); m = .5*(a+b); n = S.normal(np.array([a, m, b])); q = np.array([a, m, b]); c.grid([q-n*.012, q-n*.085], GLOSSB, out=(0, 0, -1)); c.grid([q-n*.012+(0, 0, .005), q-n*.085+(0, 0, .005)], GLOSSB, out=(0, 0, 1)); c.grid([q-n*.012, q-n*.012+(0, 0, .005)], GLOSSB, out=(1, 0, 0))
+        for l in it.legs: edge_(Line(l.P), step=.16)
+        for t in (.25, .50, .75): a, b = np.array(it.legs[0].at(t)[0]), np.array(it.legs[2].at(1-t)[0]); m = .5*(a+b); n = S.normal(np.array([a, m, b])); q = np.array([a, m, b]); c.grid([q-n*.008, q-n*.085], VANE, out=(0, 0, -1)); c.grid([q-n*.008+(0, 0, .005), q-n*.085+(0, 0, .005)], VANE, out=(0, 0, 1)); c.grid([q-n*.008+(0, 0, -.002), q-n*.008+(0, 0, .007)], LIGHTE, out=(1, 0, 0))
     c.panel(Loop(HOODV, [cen(-1.05, -.85), wsE, roofE.edge('thin'), cut, dloT, tong.rev(), vE(slim).rev(), bR.rev()]), GLOSSB, h=.10); roof = Loop(PLAN, [cen(0, .7), rgT, roofE.rev(), wsT.rev()]); c.panel(roof, CARB, h=.11)
     # ================================================= engine lid with louvres
     c.part('trunk', (0, .92, 1.09)); lid = Loop(DECK, [cen(1.0, 2.2), tR, tS.rev(), tF.rev()]); hole = Loop(DECK, [p.plan([(.02, 1.155), (.40, 1.150)], pit), p.plan([(.395, 1.12), (.385, 1.5), (.33, 1.98)], pit), p.plan([(.40, 1.900), (.02, 1.905)], pit), p.plan([(.030, 2.0), (.030, 1.10)], pit)])
     c.panel(lid, PAINTS, holes=[hole] if hi else ()); c.bed(hole, DARK, .07 if hi else -.012)
     if hi:
         c.panel(lid, BLACK, off=-.075, flip=True, h=.3, turn=40)
-        for i in range(6): z = 1.185+i*.118; x = float(np.interp(z, (1.15, 1.5, 1.9), (.392, .384, .345))); c.bead(p.plan([(.031, z+.012), (.2, z+.012), (x, z)]), [(-.040, -.044), (.050, .000), (.054, -.004), (-.036, -.050)], GLOSSB, up=(0, 0, 1), smooth=20, step=.3)
+        for i in range(6): z = 1.185+i*.118; x = float(np.interp(z, (1.15, 1.5, 1.9), (.392, .384, .345))); c.bead(p.plan([(.031, z+.012), (.2, z+.012), (x, z)]), [(-.040, -.044), (.047, .000), (.054, -.003), (-.036, -.050)], GLOSSB, up=(0, 0, 1), smooth=20, step=.3, stv=[GLOSSB, LIGHTE, GLOSSB, GLOSSB])
+    c.part('shell'); edge_(p.snap([(-.02, .888, 2.352), (.4, .888, 2.350), (.7, .887, 2.330), (.86, .882, 2.300), (.930, .874, 2.245)]), step=.07, off=.0042); zr = np.linspace(.78, 2.22, 60); edge_(Line(S.snap(np.array([top(float(WX(z))-.006, z) for z in zr]))))      # rear deck and the crest of the hips
     # ================================================= bumpers
     c.part('bumperF', (-.92, .14, -1.90)); fr = Loop(NV, [p.midto(NV, (.24, -2.10), (.03, -2.42)), fbB, aF.rev(), wb, bF.rev()])
     c.panel(fr, PAINTS, holes=[lamp], rails=[Line(ridge.P[ridge.P[:, 2] < -1.5])] if hi else (), h=.085, turn=15)
@@ -127,12 +134,12 @@ def build(lo=False):
     # ================================================= aero
     c.part('shell'); sk = p.side([(-.95, .135), (0, .135), (.96, .148)]); slab(c, sk, [(-.08, .004), (-.006, .006), (-.004, -.014), (.045, -.020), (.055, -.026), (.045, -.033), (-.08, -.040)], CARB, step=.35, turn=20)
     c.part('bumperR'); diffuser(c, (.430, 2.228), (.115, 1.76), (.655, .61), fins=(.12, .30, .48), bow=.03, rise=.36)
-    exhaust(c, (.108, .535, 2.322), .062, L=.20, st=Style('#c4bfb8', METAL, .9), wall=.011); hi and c.lathe([(-.004, .088), (.010, .086), (.012, .076), (.002, .070), (-.03, .068)], 16, CARB, (.108, .535, 2.268), (0, 0, 1), smooth=40)
+    exhaust(c, (.108, .535, 2.330), .062, L=.20, wall=.0095); hi and c.lathe([(-.004, .088), (.010, .086), (.012, .076), (.002, .070), (-.03, .068)], 16, GLOSSB, (.108, .535, 2.268), (0, 0, 1), smooth=40)
     # ---- the rear blade on two swan necks
     c.part('spoiler', (0, .87, 2.10)); X = np.linspace(-.945, .945, 13 if hi else 4); foil = [(-.150, .000), (-.118, .013), (-.03, .023), (.07, .021), (.146, .008), (.150, .004), (.08, .003), (-.05, -.002), (-.12, -.006)] if hi else [(-.15, 0), (0, .022), (.15, .006), (0, -.002)]; W = []
     for x in X: a = -.13-.05*(abs(x)/.945)**2; W.append([(x, 1.165-.030*(abs(x)/.945)**3+y*math.cos(a)-z*math.sin(a), 2.225-.05*(abs(x)/.945)**2+z*math.cos(a)+y*math.sin(a)) for z, y in foil])
     c.loft(W, CARB, mid=True, smooth=30)
-    if hi: c.grid([[w[5]+np.array((0, .0045, .0022)), w[5]+np.array((0, -.0035, .0022))] for w in np.array(W)], LIGHTE, out=(0, 0, 1), mid=True)
+    if hi: c.grid([[w[5]+np.array((0, .0055, .0022)), w[5]+np.array((0, -.0045, .0022))] for w in np.array(W)], LIGHTE, out=(0, 0, 1), mid=True); c.grid([[w[0]+np.array((0, -.004, -.0015)), w[0]+np.array((0, .003, -.0030)), w[0]+np.array((0, .008, .010))] for w in np.array(W)], LIGHTE, out=(0, .4, -1), mid=True)
     ep = [(2.015, 1.118), (2.045, 1.150), (2.20, 1.172), (2.345, 1.206), (2.352, 1.196), (2.330, 1.118), (2.285, 1.098), (2.08, 1.100)][::1 if hi else 2]; c.loft([[(x, y, z) for z, y in ep] for x in (.942, .950)], PAINT2S, smooth=20)
     neck = [(1.985, .868), (2.012, .98), (2.045, 1.10), (2.088, 1.180), (2.15, 1.212), (2.232, 1.204), (2.234, 1.188), (2.16, 1.190), (2.118, 1.160), (2.088, 1.085), (2.070, .98), (2.075, .868)]
     if hi: c.grid([[(x, y, z) for z, y in neck] for x in (.387, .397)], CARB, wv=True, smooth=35); Q = np.array([(0, y, z) for z, y in neck]); [c.soup(Q+(x, 0, 0), np.repeat([[sg, 0., 0.]], len(Q), 0), np.array([(i, i+1, len(Q)-1-i-1) for i in range(5)]+[(i, len(Q)-1-i-1, len(Q)-1-i) for i in range(5)])[:, ::sg], CARB) for x, sg in ((.397, 1), (.387, -1))]; c.rbox((.392, .868, 2.035), (.034, .010, .15), GLOSSB, .004, 1)
@@ -143,7 +150,7 @@ def build(lo=False):
     c.part('mirrorR', (.78, .75, -.50)); mirror(c, (.945, .838, -.49), (.735, .765, -.550), w=.18, h=.080, d=.10); c.part('shell'); q = S.snap([(.708, .757, -.565)])[0]; n = S.normal(q)[0]; hi and c.lathe([(-.006, .064), (.004, .060), (.011, .046), (.014, .024), (.0145, 0)], 12, GLOSSB, q, n, smooth=60)
     lip = lambda l, a0=-33, a1=213: (lambda a: float(np.interp(a, np.linspace(a0, a1, len(l.P)), l.P[:, 0]))-.045)
     liner(c, ZF, RF, .382, .672, .9, lipx=lip(aF, -37, 226)); liner(c, ZR, RR, .418, .46, .92, a0=12, lipx=lip(aR, -37, 217))
-    kw = dict(seg=52, rim=.80, spokes=5, twin=(8, 8.5), sweep=-10, wide=(.030, .022, .050), n=4, face=Style('#7d8188', METAL, .82), side=Style('#131417', METAL, .5), lip=Style('#9a9ea5', METAL, .85), caliper=Style('#c8ccd2', METAL, .6), curve=(.35, 2.2))
+    kw = dict(seg=38, rim=.80, spokes=5, twin=(8, 8.5), sweep=-10, wide=(.030, .022, .050), n=4, face=Style('#7d8188', METAL, .82), side=Style('#131417', METAL, .5), lip=Style('#9a9ea5', METAL, .85), caliper=Style('#c8ccd2', METAL, .6), curve=(.35, 2.2))
     wheel(c, 'wheelFR', TR/2, RF, ZF, .27, dish=.040, cal_at=0, **kw); wheel(c, 'wheelRR', TR/2, RR, ZR, .36, dish=.080, cal_at=180, **kw)
     beam(c, -2.20, .135, .58, .16, h=.06); beam(c, 2.10, .44, .60, -.12); belly(c, (-2.30, 1.76), .82, .095, ZF, ZR, tuck=[(-1.80, -.92, .46), (.94, 1.76, .46)], box=(.62, 1.20), pipes=(.11,), ends=(1.15, 1.72), r=.034)
     cabin(c, floor=.115, half=.62, dash=(-.70, -.375), dash_w=.545, top=.695, seat_z=.03, seat_x=.31, seat_y=.185, back=.58, bench=False, shelf=(.55, 1.08, .80), lean=.66, tilt=26, screen=False, wheel_z=.10)

@@ -13,7 +13,7 @@ import { LINKS, pose } from '../art';
 import { Base } from './base';
 
 let FAT: RAPIER.Shape | null = null; const IDQ = { x: 0, y: 0, z: 0, w: 1 };
-const T = TUNE.ballpain, P = new THREE.Vector3(), Q = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), X = new THREE.Vector3(), M = new THREE.Matrix4(), S1 = new THREE.Vector3(1, 1, 1), ROLL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), UP = new THREE.Vector3(0, 1, 0);
+const T = TUNE.ballpain, P = new THREE.Vector3(), Q = new THREE.Quaternion(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), X = new THREE.Vector3(), M = new THREE.Matrix4(), S1 = new THREE.Vector3(1, 1, 1), R1 = new THREE.Quaternion(), ROLL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), UP = new THREE.Vector3(0, 1, 0);
 
 export class BallAndPain extends Base {
   readonly id = 'ballpain' as const;
@@ -27,7 +27,7 @@ export class BallAndPain extends Base {
     this.collider = ph.world.createCollider(R.ColliderDesc.ball(T.r).setMass(isPlayer(v.id) ? T.mass * 0.08 : T.mass).setFriction(0.25).setRestitution(0.25).setCollisionGroups(ph.groups(Layer.DEBRIS, Layer.WORLD | Layer.VEHICLE | Layer.SETPIECE)).setActiveEvents(R.ActiveEvents.COLLISION_EVENTS), this.body);
     this.ref = { kind: 'debris', index: -1, instigator: v.id, until: Infinity }; ph.tag(this.collider, this.ref); c.art.balls.add(this.body.handle);
     this.joint = ph.world.createImpulseJoint(R.JointData.rope(T.rope, { x: this.anchor.x, y: this.anchor.y, z: this.anchor.z }, { x: 0, y: 0, z: 0 }), v.body, this.body, true); this.joint.setContactsEnabled(!isPlayer(v.id)); // the player's own ball passes through the player's car
-    this.now.set(px, py, pz); this.was.copy(this.now); Object.assign(this.home, v.pos); this.mesh = c.art.take('ball'); this.chain = c.art.take('chain') as THREE.InstancedMesh; g.audio.play('ball_hit', { pos: v.pos, vol: 0.5, rate: 0.8 }); c.wide(v, true);
+    this.now.set(px, py, pz); this.was.copy(this.now); Object.assign(this.home, v.pos); this.mesh = c.art.take('ball', v); this.chain = c.art.take('chain', v) as THREE.InstancedMesh; this.side = wallNear(g, v.pos, 1, -v.right.x, -v.right.z, 4) ? 1 : -1; g.audio.play('ball_hit', { pos: v.pos, vol: 0.5, rate: 0.8 }); c.wide(v, true);
   }
   get attached(): boolean { return this.joint !== null; }
   private anchorNow(o: V3): V3 { const v = this.owner, a = this.anchor, s = v.mods.scale; o.x = v.pos.x + (v.up.x * a.y - v.fwd.x * a.z) * s; o.y = v.pos.y + (v.up.y * a.y - v.fwd.y * a.z) * s; o.z = v.pos.z + (v.up.z * a.y - v.fwd.z * a.z) * s; return o; }
@@ -46,11 +46,18 @@ export class BallAndPain extends Base {
   }
   /** It is a present, not an anchor: the ball never pulls the player back or round. When the chain is taut it is the ball that gets the speed, and one that hangs behind a corner jumps after the car. */
   private follow(p: V3, dt: number): void {
-    const v = this.owner, a = this.anchorNow(this.an), dx = p.x - a.x, dz = p.z - a.z, l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, reach = T.rope * v.mods.scale; if (l < reach * 0.8) { this.slack = 0; return; }
+    this.aside(p, dt); const v = this.owner, a = this.anchorNow(this.an), dx = p.x - a.x, dz = p.z - a.z, l = Math.hypot(dx, dz) || 1, nx = dx / l, nz = dz / l, reach = T.rope * v.mods.scale; if (l < reach * 0.8) { this.slack = 0; return; }
     const out = (this.vel.x - v.vel.x) * nx + (this.vel.z - v.vel.z) * nz; if (out > -1) { const k = Math.min(1, 14 * dt), add = (-1 - out) * k - Math.max(0, out); this.body.setLinvel({ x: this.vel.x + nx * add, y: this.vel.y, z: this.vel.z + nz * add }, true); }
     this.slack = l > reach * 1.15 ? this.slack + dt : 0; if (this.slack > 0.25) { this.slack = 0; const k = v.def.half.z + T.r + 1.5; this.body.setTranslation({ x: v.pos.x - v.fwd.x * k, y: v.pos.y + T.r + 0.3, z: v.pos.z - v.fwd.z * k }, true); this.body.setLinvel(v.vel, true); }
   }
-  private slack = 0;
+  /** Straight on, the player's ball trails beside the tail and not behind it, so that car, lamps and road stay free. A push of the hand, no more: in a drift it swings where it wants. */
+  private aside(p: V3, dt: number): void {
+    const v = this.owner, s = v.mods.scale, x = p.x - v.pos.x, z = p.z - v.pos.z, lat = x * v.right.x + z * v.right.z, lon = x * v.fwd.x + z * v.fwd.z; if (lon > -v.def.half.z * s * 0.6 || v.speed < 3 || Math.abs(v.latSpeed) > 5) return;
+    if (this.hold > 0) this.hold--; else if (Math.abs(lat) > 1.2 * s) this.side = Math.sign(lat);
+    if (this.tick % 20 === 0) { const wall = (q: number): boolean => wallNear(this.c.g, v.pos, 1, v.right.x * q, v.right.z * q, 3.6 * s); if (wall(this.side) && !wall(-this.side)) { this.side = -this.side; this.hold = 60; } } // along a wall it goes over to the free side
+    const vl = (this.vel.x - v.vel.x) * v.right.x + (this.vel.z - v.vel.z) * v.right.z, a = clamp((this.side * 1.9 * s - lat) * 14 - vl * 5, -26, 26) * dt, m = this.body.mass(); this.body.applyImpulse({ x: v.right.x * a * m, y: 0, z: v.right.z * a * m }, true);
+  }
+  private slack = 0; /** Where the player's ball swings when nothing pulls it elsewhere: -1 = left of the tail, over the road, 1 = right. Never between the lens and the car. */ private side = -1; private hold = 0;
   /** Does anything solid stand between the car and the ball? Buildings: a thin ray. Props: a fat one, because a pole passes by between two steps. */
   private testChain(p: V3): void {
     const { g } = this.c, ph = g.physics, a = this.anchorNow(this.an), d = this.dir; d.x = p.x - a.x; d.y = p.y - a.y; d.z = p.z - a.z; const l = Math.hypot(d.x, d.y, d.z); if (l < T.r + 1.4) return; d.x /= l; d.y /= l; d.z /= l;
@@ -71,20 +78,22 @@ export class BallAndPain extends Base {
   }
   private strike(v: Vehicle, at: V3, nx: number, nz: number, s: number): void {
     const { g } = this.c, own = v === this.owner, now = this.t; if (s < (own ? T.own : T.strike * 0.45) || now - (this.last.get(v.id) ?? -9) < 0.45) return; this.last.set(v.id, now); const vl = this.speed || 1, l0 = Math.hypot(nx * 0.4 + this.vel.x / vl, nz * 0.4 + this.vel.z / vl) || 1, x = (nx * 0.4 + this.vel.x / vl) / l0, z = (nz * 0.4 + this.vel.z / vl) / l0, h = heft(v), f = clamp(s / 11, 0.5, 3), hero = isHero(v), dv = Math.min(24, T.dv + s * 0.35) * h * (own ? 0.5 : hero ? 0.6 : 1);
-    g.fx.burst('sparks', at, { power: 2, count: 36 }); g.audio.play('ball_hit', { pos: at, vol: clamp(s / 18, 0.5, 1) }); this.c.art.flash.star(at, 3, 0xffc21a, 0.8); g.fx.shake(0.4, at);
+    g.fx.burst('sparks', at, { power: 2, count: 36 }); g.audio.play('ball_hit', { pos: at, vol: clamp(s / 18, 0.5, 1) }); this.c.art.flash.glint(at, 1.6, 1); g.fx.shake(0.4, at);
     unhitch(g, v, own ? 0 : this.ownerId); shove(g, v, x * dv, (own ? 3 : hero ? 4 : 7) * h, z * dv, own ? 0 : this.ownerId); g.vehicles.damage(v, at, { x, y: 0.1, z }, f); const r = g.rng.range(-1, 1); spin(v, z * 2.5 * h, r * 3.5 * h, -x * 2.5 * h); v.stun = Math.max(v.stun, hero ? 0.6 : 0.5);
     if (own) { this.c.say(v, 'OWN GOAL', 'Never brake-check a wrecking ball', 'bad'); if (s > 27 * v.def.handling.armour) g.vehicles.wreck(v, 0, 'powerup', f); return; }
     if (!v.wrecked && (hero ? s > 21 * v.def.handling.armour || v.health < 0.18 : s > T.strike * Math.max(0.8, v.def.handling.armour))) finishOff(g, v, this.ownerId, f);
     this.hits++; if (isPlayer(this.ownerId)) g.fx.slowmo(0.45, 0.12); this.c.pay(this.ownerId, this.hits > 1 ? `WRECKING BALL x${this.hits}` : 'WRECKING BALL', 160 + 25 * Math.min(10, this.hits), at);
   }
   post(): void { this.was.copy(this.now); this.rw.copy(this.rn); const p = this.body.translation(), r = this.body.rotation(); this.now.set(p.x, p.y, p.z); this.rn.set(r.x, r.y, r.z, r.w); }
+  /** How the ball lay when the chain let go, and its body at that moment. */ private lay = new THREE.Quaternion(); private lay0 = new THREE.Quaternion();
   draw(dt: number, alpha: number): void {
-    const { g } = this.c, v = this.owner, fade = this.freeT > T.loose - 0.4 ? clamp((T.loose - this.freeT) / 0.4, 0, 1) : 1; B.lerpVectors(this.was, this.now, alpha); this.mesh.position.copy(B); this.mesh.quaternion.slerpQuaternions(this.rw, this.rn, alpha); this.mesh.scale.setScalar(T.r * Math.min(1, this.t * 6) * fade);
-    if (this.speed > 9 && (this.grindT -= dt) <= 0) { const y = floorAt(g, B.x, B.z, B.y - T.r); if (B.y - y < T.r + 0.2) { this.grindT = 0.05; g.fx.burst('sparks', { x: B.x, y: y + 0.08, z: B.z }, { power: 0.8, count: 4, vel: this.vel }); } }
-    if (!this.joint) { this.chain.count = 0; return; }
-    pose(v, alpha, P, Q); A.set(this.anchor.x, this.anchor.y, this.anchor.z).multiplyScalar(v.mods.scale).applyQuaternion(Q).add(P); X.set(0, T.r * 1.12, 0).applyQuaternion(this.mesh.quaternion); const len = Math.max(0.01, A.distanceTo(B) - T.r), sag = Math.sqrt(Math.max(0, T.rope * T.rope - len * len)) * 0.22, low = floorAt(g, B.x, B.z, B.y - T.r) + 0.08;
-    C.copy(A).sub(B).normalize().multiplyScalar(T.r).add(B); this.chain.count = LINKS; let px = A.x, py = A.y, pz = A.z;
-    for (let i = 0; i < LINKS; i++) { const e = (i + 1) / LINKS; X.lerpVectors(A, C, e); X.y = Math.max(low, X.y - Math.sin(e * Math.PI) * sag); const mx = (px + X.x) / 2, my = (py + X.y) / 2, mz = (pz + X.z) / 2; P.set(X.x - px, X.y - py, X.z - pz); const l = P.length(); P.normalize(); Q.setFromUnitVectors(UP, P); if (i & 1) Q.multiply(ROLL); px = X.x; py = X.y; pz = X.z; P.set(mx, my, mz); S1.set(1.9, Math.max(0.5, l * 2.5), 1.9); this.chain.setMatrixAt(i, M.compose(P, Q, S1)); }
+    const { g } = this.c, v = this.owner, fade = this.freeT > T.loose - 0.4 ? clamp((T.loose - this.freeT) / 0.4, 0, 1) : 1; B.lerpVectors(this.was, this.now, alpha); this.mesh.position.copy(B); this.mesh.scale.setScalar(T.r * Math.min(1, this.t * 6) * fade);
+    if (this.speed > 9 && (this.grindT -= dt) <= 0) { const y = floorAt(g, B.x, B.z, B.y - T.r); if (B.y - y < T.r + 0.2) { this.grindT = 0.05; g.fx.burst('sparks', { x: B.x, y: y + 0.08, z: B.z }, { power: 0.5, count: 4, vel: this.vel }); } }
+    if (!this.joint) { this.chain.count = 0; this.mesh.quaternion.slerpQuaternions(this.rw, this.rn, alpha).multiply(R1.copy(this.lay0).invert()).multiply(this.lay); return; }
+    // the chain hangs from a hook under the bumper; the eye of the ball always looks up the chain
+    const s = v.mods.scale, low = floorAt(g, B.x, B.z, B.y - T.r) + 0.05; pose(v, alpha, P, Q); A.set(0, 0.34, v.def.half.z - 0.02).multiplyScalar(s).applyQuaternion(Q).add(P); C.copy(A).sub(B); const far = C.length() || 1; C.divideScalar(far); C.y = Math.max(C.y, 0.16); C.normalize(); this.mesh.quaternion.setFromUnitVectors(UP, C); this.lay.copy(this.mesh.quaternion); this.lay0.copy(this.rn);
+    C.multiplyScalar(T.r * 1.28).add(B); const len = Math.max(0.01, A.distanceTo(C)), L = 0.31 * Math.min(1.5, Math.max(1, s)), n = clamp(Math.round(Math.max(len, T.rope * s * 0.72) / L), 2, LINKS), sag = Math.sqrt(Math.max(0, (n * L) * (n * L) - len * len)) * 0.42; let px = A.x, py = A.y, pz = A.z; this.chain.count = n;
+    for (let i = 0; i < n; i++) { const e = (i + 1) / n; X.lerpVectors(A, C, e); X.y = Math.max(low, X.y - Math.sin(e * Math.PI) * sag); P.set(X.x - px, X.y - py, X.z - pz); const l = P.length() || 0.01, q = clamp(l / 0.31, 0.8, 2.6); P.divideScalar(l); Q.setFromUnitVectors(UP, P); if (i & 1) Q.multiply(ROLL); P.set((px + X.x) / 2, (py + X.y) / 2, (pz + X.z) / 2); px = X.x; py = X.y; pz = X.z; S1.setScalar(q); this.chain.setMatrixAt(i, M.compose(P, Q, S1)); }
     this.chain.instanceMatrix.needsUpdate = true;
   }
   threatens(v: Vehicle): boolean { if (v === this.owner || !this.joint) return false; const dx = v.pos.x - this.now.x, dz = v.pos.z - this.now.z; return Math.hypot(dx, dz) < 13; }

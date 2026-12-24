@@ -777,7 +777,7 @@ def rrect(w, h, r, n=4):
     return rounded([(-w/2, -h/2), (w/2, -h/2), (w/2, h/2), (-w/2, h/2)], r, n)
 def mirror(c, at, base, w=.175, h=.108, deep=.110, yaw=.16, top=PAINTS, low=GLOSSB, piv=None, split=-.016, lamp=True, m=None):
     """Door mirror (right one drawn): a smooth shell with a dark underside, real glass, a thin turn signal and a flat arm. m: corners per rounding (4; 3 saves a third). at: middle of the glass, base: where the arm stands on the door."""
-    at, base = F(at), F(base); m = 3 if c.mid else m or 4; cy, sy = math.cos(yaw), math.sin(yaw); c.piv['mirrorR'] = list(piv if piv is not None else base); c.piv['mirrorL'] = [-c.piv['mirrorR'][0], *c.piv['mirrorR'][1:]]
+    at, base = F(at), F(base); m = 2 if c.mid else m or 4; cy, sy = math.cos(yaw), math.sin(yaw); c.piv['mirrorR'] = list(piv if piv is not None else base); c.piv['mirrorL'] = [-c.piv['mirrorR'][0], *c.piv['mirrorR'][1:]]
     if c.lo:
         r = np.array([(-1, -1), (1, -.8), (1, .8), (-1, 1)])*[w/2, h/2]; f = [at+F((x*k, y*k, -d)) for k, d in ((1, 0), (.7, deep)) for x, y in r]; c.grid(F([f[:4], f[4:]]), top, 'mirrorR', 40, wv=True); c.cap(f[4:], (0, 0, -1), top, 'mirrorR'); return c.cap(f[:4], (0, 0, 1), low, 'mirrorR')
     O = rounded([(-w/2, -h*.40), (w/2, -h*.34), (w/2, h*.36), (-w/2, h/2)], [.030, .038, .044, .034], m); O = np.insert(O, [len(O)], (O[0]+O[-1])/2, 0); cen = F([-.012, .004])

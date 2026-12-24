@@ -1,11 +1,13 @@
 """FARE ENOUGH: a taxi that has had enough. A modern four-door saloon turned street racer, built with kit_b and car_saloon_common.
 THE IDEA: the checker belt of a cab runs round the whole car as thin vinyl in the second colour, and where it reaches the lamps its squares light up: a checker of light, white in front, red from corner to corner behind.
+Yellow below, black above: roof, pillars and boot lid in the second colour. The body ends high behind the rear wheels, so the tyres stand free.
 Behind it is a proper saloon: upright rear window, long flat boot with a sharp edge, square corners; the dark tiles of the grille come back beside the number plate, two flat pipes below.
 The grille is a checker too, dark on dark. A slim lit sign on the roof says what it thinks. A low hoop in front has moved a few queues along.
   /opt/bvenv/bin/python tools/blender/car_meter.py out.bin [--ao0] [--nolo] [--count] [--facing]"""
 from car_saloon_common import *
 
 SQ = .036      # one square of the checker belt
+EDGE = Style('#8b8f95', METAL, .62)      # the two hard edges round the tail lamp
 
 def shape():
     plan = Plan([(0, -2.315), (.30, -2.31), (.58, -2.265), (.80, -2.125), (.895, -1.80), (.940, -1.40), (.915, -1.02), (.893, -.62), (.888, 0), (.896, .50), (.934, .95), (.988, 1.28), (.994, 1.64), (.962, 1.98), (.885, 2.215), (.62, 2.315), (.30, 2.332), (0, 2.332)])
@@ -27,9 +29,9 @@ def shape():
     lo = cf([(0, .31), (z(-1.8), .30), (z(-.9), .305), (z(-.3), .325), (z(.3), .365), (z(.9), .43), (z(1.4), .50), (z(1.9), .52), (XT(.6), .52), (L, .52)], (0, L))
     c1 = crease(hi, [(z(-1.12), 0), (z(-.98), .12), (z(-.80), .30), (z(-.3), .40), (z(.3), .42), (z(.8), .38), (z(1.05), .20), (z(1.22), 0)], .15, .006)
     c2 = crease(lo, [(z(-1.0), 0), (z(-.86), .22), (z(-.4), .46), (z(.4), .46), (z(.86), .26), (z(1.0), 0)], .15, .009)
-    c3 = crease([(0, .776), (L, .776)], [(z(1.72), 0), (z(1.84), 0), (z(1.97), .40), (XT(.80), .66), (XT(.4), .70), (L, .70)], .14, .006); c4 = crease(lo, [(z(1.70), 0), (z(1.84), 0), (z(1.98), .30), (XT(.8), .45), (L, .45)], .11, .007)      # sharp shelf under the lamps, a second fold above the diffuser
+    c3 = crease([(0, .776), (L, .776)], [(z(1.72), 0), (z(1.84), 0), (z(1.97), .52), (XT(.80), .86), (XT(.4), .92), (L, .92)], .13, .0045); c4 = crease(lo, [(z(1.70), 0), (z(1.84), 0), (z(1.98), .30), (XT(.8), .45), (L, .45)], .11, .007)      # sharp shelf under the lamps, a second fold above the diffuser
     A = [(-1.36, .378, .400), (1.36, .378, .403)]
-    sk = Skin(plan, bottom=[(0, .165), (z(-1.8), .165), (z(-.8), .175), (z(.6), .18), (z(1.0), .182), (z(1.22), .20), (z(1.46), .325), (z(1.70), .438), (z(1.92), .455), (XT(.82), .455), (XT(.70), .438), (XT(.60), .392), (XT(.40), .380), (L, .380)], rows=rows, top=top,
+    sk = Skin(plan, bottom=[(0, .165), (z(-1.8), .165), (z(-.8), .175), (z(.6), .18), (z(1.0), .182), (z(1.22), .20), (z(1.46), .325), (z(1.66), .450), (z(1.80), .545), (z(1.95), .580), (XT(.82), .580), (XT(.735), .570), (XT(.665), .520), (XT(.600), .400), (XT(.40), .380), (L, .380)], rows=rows, top=top,
               ra=[(0, .03), (X(.62), .035), (z(-1.75), .036), (z(-1.36), .034), (z(-.7), .03), (z(.4), .03), (z(1.3), .042), (z(1.9), .022), (L, .013)], rb=[(0, .05), (X(.62), .06), (z(-1.36), .07), (z(-.7), .035), (z(.4), .035), (z(1.3), .070), (z(1.9), .036), (L, .018)],
               feats=[c1, c2, c3, c4]+[f for a in A for f in (arch_swell(*a, .006, .22), arch_lip(*a, .005))])
     roof = crown(centre=[(-.25, 1.375), (-.08, 1.416), (.15, 1.442), (.45, 1.446), (.85, 1.426), (1.36, 1.352)], drop=.040, X=.6, p=2.5)
@@ -39,7 +41,7 @@ def shape():
     mid = lambda u, a, b: seg((u, a), (u, b), 9)
     cut = dict(doorF=(((-.815, .19), (-.83, .35), (-.855, .55), (-.858, .74), (-.850, .84)), -.585, -.81), doorR=(((.105, .19), (.12, .45), (.13, .72), (.13, .86)), .125, .13), doorQ=(((.868, .19), (.868, .38), (.895, .55), (.975, .72), (1.02, .86)), 1.085, 1.065),
                hood=[(.58, -.66), (.715, -.87), (.750, -1.2), (.762, -1.5), (.735, -1.80), (.695, -2.00)], hoodEnd=(.675, .70), boot=[(.56, 1.545), (.695, 1.65), (.752, 1.82), (.760, 2.02), (.752, 2.15)], bootEnd=(.745, .80), hoodR=[(-.02, -1.030), (.20, -1.027), (.45, -.985), (.66, -.885), (.80, -.76)], bootF=[(-.02, 1.712), (.30, 1.696), (.56, 1.632), (.73, 1.52), (.82, 1.38)],
-               bcutF=((-1.65, .52), (-1.73, .56), (-1.79, .61), (-1.845, .69)), bcutR=((1.66, .47), (1.75, .56), (1.835, .67), (1.880, .87)), handF=(-.115, .848), handR=(.735, .866), rise=.008, flap=(1.56, .905, .13, .070), hoodEdge='slotU', bootEdge='tailU', ridge=(-2.12, -1.0), front=front_lines, rear=rear_lines, glass=glass,
+               bcutF=((-1.65, .52), (-1.73, .56), (-1.79, .61), (-1.845, .69)), bcutR=((1.64, .52), (1.74, .605), (1.835, .69), (1.880, .87)), handF=(-.115, .848), handR=(.735, .866), rise=.008, flap=(1.56, .905, .13, .070), hoodEdge='slotU', bootEdge='tailU', ridge=(-2.12, -1.0), front=front_lines, rear=rear_lines, glass=glass,
                wingF=[('slotD', 'hole'), ('slotE', 'hole'), ('slotU', 'hole')], wingR=[('tailU', 'hole'), ('tailE', 'hole'), ('tailD', 'hole')], noseF=[('slotD', 'hole'), (mid(0, .74, .50), 'mid'), ('mouth', 'hole'), (mid(0, .30, .10), 'mid')], tailR=[(mid(L, .4, .56), 'mid'), ('plate', 'hole'), (mid(L, .60, 1.0), 'mid'), ('tailD', 'hole')])
     return dict(plan=plan, sk=sk, cab=cab, top=top, hood=hood, z=z, X=X, XT=XT, creases=[c1, c2, c3, c4], guides=[lo, hi], A=A, L=L, cut=cut, hi=hi)
 
@@ -50,11 +52,11 @@ def front_lines(s, ln):
     ln['mouth'] = rounded([(-.05, .580), (X(.50), .580), (X(.665), .500), (X(.690), .300), (X(.610), .246), (-.05, .246)], [0, .06, .05, .05, .05, 0], closed=False); ln['vent'] = vent(s)
 def rear_lines(s, ln):
     XT, z, cu, L = s['XT'], s['z'], s['cu'], s['L']; ln['tailU'] = bend([(z(1.76), .896), (z(1.90), .900), (XT(.78), .904), (XT(.45), .905), (L, .905)], 90); ln['tailD'] = bend([(z(1.76), .794), (z(1.90), .792), (XT(.78), .790), (XT(.45), .790), (L, .790)], 90); ln['tailE'] = cu((1.850, .74), (1.890, .95))
-    ln['val'] = rounded([(XT(.700), .28), (XT(.620), .490), (L+.02, .496)], [0, .045, 0], closed=False); ln['plate'] = rounded([(L+.05, .540), (XT(.560), .540), (XT(.605), .702), (L+.05, .702)], [0, .03, .03, 0], closed=False)      # a dark field with the plate in its middle
+    ln['val'] = rounded([(XT(.690), .28), (XT(.605), .488), (L+.02, .496)], [0, .045, 0], closed=False); ln['plate'] = rounded([(L+.05, .540), (XT(.560), .540), (XT(.605), .702), (L+.05, .702)], [0, .03, .03, 0], closed=False)      # a dark field with the plate in its middle
 def glass(s):
     cab = s['cab']; t, q = cab.ctl, cab.S*.838; w0, w1, uB, uC, uD = t(2.72), t(3.10), t(5.17), t(6.95), t(7.86)
     return dict(ws=rounded([(0, -.2), (w0+.022, -.2), (w0-.012, q+.012), (0, q+.022)], [0, 0, .05, 0], closed=False), bl=rounded([(cab.L, -.2), (t(8.70), -.2), (t(8.84), q-.002), (cab.L, q+.012)], [0, 0, .045, 0], closed=False),
-                sides=[rounded([(uD-.01, -.2), (uD-.004, .012), (uD+.008, .046), (uD-.205, q-.022), (w1+.40, q+.002), (w1+.045, q-.005), (w1-.006, -.2)], [0, .006, .016, .05, .9, .05, 0], closed=False)], posts=[(uB, uB+.012, .058), (uC, uC-.050, .026)], smooth=(t(7.9), t(9.1)))
+                sides=[rounded([(uD-.01, -.2), (uD-.004, .012), (uD+.008, .046), (uD-.205, q-.022), (w1+.40, q+.002), (w1+.045, q-.005), (w1-.006, -.2)], [0, .006, .016, .05, .9, .05, 0], closed=False)], posts=[(uB, uB+.012, .058), (uC, uC-.050, .026)], smooth=(t(7.9), t(9.1)), paint=PAINT2S)
 
 @decal
 def squares(c, sk, y, us, st, part, lift=.0018, size=SQ, first=0, look=None, depth=None):
@@ -114,8 +116,8 @@ def rear(c, s):
         c.cap(f(.86, 0), N, REDL, 'lights')
         if c.hi: c.grid(np.stack([f(1, -.012), f(.86, 0)]), tint(REDL, '#c01410'), 'lights', 20, wv=True, mask=None if i else [[1, 1, 1, 0]])
     if c.hi:
-        c.panel(Off(sk, -.0015), [Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')]))], tint(LENSS, '#ff8a80'), 'lights', even(ue, L, .08), [.85], edge=False); v = np.linspace(L+.004, ue+.02, 16); c.bead(sk, np.stack([v, np.interp(v, *q1.T)+.005], -1), .030, .005, .010, ALU, 'lights', caps=False, flat=True)
-        letters(c, 'FARE ENOUGH', .040, (0, .980, 0), Style('#17181b', MATTE, .85), 'trunk', space=1.42, face='InterDisplay-ExtraBold', look=lambda p: sk.P(L-p[:, 0], p[:, 1])+sk.N(L-p[:, 0], p[:, 1])*.006); patch(c, sk, rounded([(XT(.585), .442), (XT(.40), .446), (XT(.40), .464), (XT(.585), .461)], .005, 2), Style('#d01a12', MATTE, .92), 'bumperR')
+        c.panel(Off(sk, -.0015), [Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')]))], tint(LENSS, '#ff8a80'), 'lights', even(ue, L, .08), [.85], edge=False); v = np.linspace(L+.004, ue+.075, 16); vb = lambda q, d, st: c.bead(sk, np.stack([v, np.interp(v, *q.T)+d], -1), .004, .009, .018, st, 'bumperR', prof=[(-.0045, 0), (-.0045, .008), (-.002, .012), (.002, .012), (.0045, .008), (.0045, 0)]); vb(q1, -.0075, EDGE)      # a blade along the lower edge of the lamp: light on top, shadow below
+        letters(c, 'FARE ENOUGH', .040, (0, .980, 0), Style('#d9a916', MATTE, .7), 'trunk', space=1.42, face='InterDisplay-ExtraBold', look=lambda p: sk.P(L-p[:, 0], p[:, 1])+sk.N(L-p[:, 0], p[:, 1])*.006); patch(c, sk, rounded([(XT(.585), .442), (XT(.40), .446), (XT(.40), .464), (XT(.585), .461)], .005, 2), Style('#d01a12', MATTE, .92), 'bumperR')
     c.recess(sk, Loop(between([(ln['plate'], 'hole'), (seg((L, .4), (L, .9), 9), 'mid')])), .010, .032, SATIN, BLACK, 'bumperR', dirv=(0, 0, -1), tilt=.006); number(c, sk, .621, 'TLC 112', L)
     if c.hi:      # the tiles of the grille again
         g = .046
@@ -124,7 +126,7 @@ def rear(c, s):
                 x = g*k; y = .621+g*(1-r); 
                 if (r+k) % 2 or x+g*.5 > .562+.045*(y-g*.5-.540)/.162: continue
                 p = sk.P(XT(x), y); zz = p[2]-.030; a = g*.46; c.grid(F([[(x+i*a, y+j*a, zz) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(x+i*a*.84, y+j*a*.84, zz+.010) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]]), Style('#26272b', MATTE, .7), 'bumperR', 20, wv=True); c.cap([(x+i*a*.84, y+j*a*.84, zz+.010) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, 1), Style('#26272b', MATTE, .7), 'bumperR')
-    zt = float(sk.P(L, .382)[2]); diffuser(c, .605, 1.78, zt-.055, .165, .375, fins=(.11, .225), lip=.280, high=.44); tips(c, (.445,), .354, zt+.034, seg=16, sq=(.105, .052))
+    zt = float(sk.P(L, .382)[2]); diffuser(c, .605, 1.78, zt-.055, .165, .375, fins=(.11, .225), lip=.280, high=.545); tips(c, (.445,), .354, zt+.062, seg=16, sq=(.105, .054))
 
 def sign(c, s, top=1.655, w=.34, z0=.10, z1=.255, words=('FARE ENOUGH', 'NO CHANGE')):
     """Slim lit box on two rails."""
@@ -136,11 +138,11 @@ def sign(c, s, top=1.655, w=.34, z0=.10, z1=.255, words=('FARE ENOUGH', 'NO CHAN
     c.box((w*.62, y0-.030, z0-.03), (w*.70, y0+.002, z1+.03), SATIN, 'extra')      # rails
 
 def fittings(c, s):
-    sk, cab, z, XT, L, top = s['sk'], s['cab'], s['z'], s['XT'], s['L'], s['top']; mirror(c, (.925, 1.045, -.545), (.820, .985, -.600), piv=(.79, .95, -.60), top=GLOSSB, m=3); ducktail(c, sk, L, XT(.745), piv=(0, .98, 2.05), high=.024, chord=.10, st=PAINTS, fade=.80, edge=GLOSSB); sign(c, s)
+    sk, cab, z, XT, L, top = s['sk'], s['cab'], s['z'], s['XT'], s['L'], s['top']; mirror(c, (.925, 1.045, -.545), (.820, .985, -.600), piv=(.79, .95, -.60), top=GLOSSB, m=3); ducktail(c, sk, L, XT(.745), piv=(0, .98, 2.05), high=.028, chord=.10, st=PAINT2S, fade=.80, edge=EDGE); sign(c, s)
     c.piv.update(doorR=[.885, .62, -.85], doorL=[-.885, .62, -.85], bumperF=[-.86, .38, -1.90], bumperR=[-.86, .42, 1.93], hood=[0, .985, -.99], trunk=[0, 1.035, 1.69], lights=[0, .70, -2.25]); c.meta.update(lamps=[[-.62, .70, -2.28], [.62, .70, -2.28]], tails=[[-.62, .848, 2.30], [.62, .848, 2.30]])
     if c.lo: c.grid(F([[(a, .93, -.86), (a, .60, -.4), (a, .60, 1.1), (a, 1.0, 1.55)] for a in (0, .75)]), CLOTH, 'shell', look=(0, 1, 0)); return
     belt_seal(c, s); wipers(c, s); BAY = Style('#6f7379', MATTE, .45); tub(c, top, -2.02, -.90, .52, .55, .22, BAY); engine(c, top, -1.42, col='#7a7d82'); tub(c, top, 1.76, 2.16, .60, .56, .44, CLOTH)
-    cabin(c, glass=cab.base(np.linspace(0, cab.ctl(2.75), 12)), floor=.215, cowl=(-.76, .955), shelf=(1.60, 1.02), bench=.52, w=.74, seat_z=-.30, back=1.08, seat_h=.80); beam(c, .50, -2.12, w=.60); beam(c, .52, 2.17); ends(c, (-2.05, .19, .70), (2.08, .40, .90), BAY, muffler=False, wr=.84); door_panel(c, sk, -.68, .02)
+    cabin(c, glass=cab.base(np.linspace(0, cab.ctl(2.75), 12)), floor=.215, cowl=(-.76, .955), shelf=(1.60, 1.02), bench=.52, w=.74, seat_z=-.30, back=1.08, seat_h=.80); beam(c, .50, -2.12, w=.60); beam(c, .52, 2.17); ends(c, (-2.05, .19, .70), (2.08, .53, .90), BAY, muffler=False, wr=.84); door_panel(c, sk, -.68, .02)
     import dummy; dummy.put(c, 'shell', (-.37, .425, -.11), (-.37, .88, -.20), lean=24, s=.97, suit='#23262b', helmet='#15161a', accent='#d3a62c', floor=.225)
 
 def checkers(c, s):
@@ -153,6 +155,6 @@ def checkers(c, s):
         k = int((b-a-2*g)//SQ); o = (b-a-k*SQ)/2; us = a+o+SQ*np.arange(k); squares(c, sk, y, us, PAINT2S, part, first=n0); n0 += k
 
 def meter(lo=False):
-    s = shape(); c = Car('meter_lo' if lo else 'meter', lo, fine=.13, r=.37, r2=.37, track=1.58, zF=-1.36, zR=1.36); body(c, s, top=PAINT2S, extraF=[] if lo else [vent(s)]); front(c, s); rear(c, s); under(c, s, (.55, .54), skirt=CARB)
-    br = Style('#6f5a3a', METAL, .62); wheel(c, True, .282, .262, spokes=7, twin=(0, 0), sw=(.050, .030), dish=.050, face=br, lip=Style('#8f7a55', METAL, .8), cal='#b3261a', disc=.186, bolts=0, seg=40); c.tx = .805; wheel(c, False, .282, .312, spokes=7, twin=(0, 0), sw=(.050, .030), dish=.070, face=br, lip=Style('#8f7a55', METAL, .8), cal='#b3261a', disc=.180, bolts=0, seg=40); c.tx = .79; fittings(c, s); checkers(c, s); return c
+    s = shape(); c = Car('meter_lo' if lo else 'meter', lo, fine=.13, r=.37, r2=.37, track=1.58, zF=-1.36, zR=1.36); body(c, s, top=PAINT2S, boot=PAINT2S, extraF=[] if lo else [vent(s)]); front(c, s); rear(c, s); under(c, s, (.55, .54), skirt=CARB)
+    br = Style('#6f5a3a', METAL, .62); wheel(c, True, .282, .262, spokes=7, twin=(0, 0), sw=(.050, .030), dish=.050, face=br, lip=Style('#a58c60', METAL, .8), cal='#b3261a', disc=.186, bolts=0, seg=40); c.tx = .805; wheel(c, False, .282, .312, spokes=7, twin=(0, 0), sw=(.050, .030), dish=.070, face=br, lip=Style('#8f7a55', METAL, .8), cal='#b3261a', disc=.180, bolts=0, seg=40); c.tx = .79; fittings(c, s); checkers(c, s); return c
 if __name__ == '__main__': run(meter)

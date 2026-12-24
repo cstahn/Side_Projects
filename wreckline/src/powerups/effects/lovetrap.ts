@@ -10,19 +10,20 @@ import { clamp, smooth } from '../../core/math';
 import { POWER, TUNE } from '../defs';
 import { gentle, nameOf, TAKEN, alive, brand, chunksNear, floorAt, ghost, isHero, isPlayer, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
 import { dials, pose } from '../art';
+import { roofOf } from '../shape';
 import { Base } from './base';
 
-const T = TUNE.lovetrap, P = new THREE.Vector3(), Q = new THREE.Quaternion(), O = new THREE.Vector3(), TILT = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0, 0));
+const T = TUNE.lovetrap, P = new THREE.Vector3(), Q = new THREE.Quaternion(), O = new THREE.Vector3();
 interface Catch { v: Vehicle; id: number; grab: number; slot: number; ghost: boolean; /** Seconds in orbit. */ held?: number }
 
 export class LoveTrap extends Base {
   readonly id = 'lovetrap' as const;
   /** Everyone in range. grab 1 = in orbit. */ readonly caught: Catch[] = [];
   private chunks: RAPIER.RigidBody[] = []; private tick = 0; private phase = 0; private slots = 0; private spitting = false; private spitT = 0; private thrown = 0; private heroThrown = 0; /** The player has had their two seconds: not again. */ private let_ = false;
-  private magnet: THREE.Mesh; private field: THREE.Mesh; private motes: THREE.Mesh; private lamp: LightHandle;
+  /** A workshop magnet on the roof, one thin ring on the road, and whatever small steel lies about on its way to it. */ private magnet: THREE.Mesh; private field: THREE.Mesh; private scrap: THREE.Mesh; private lamp: LightHandle;
   constructor(c: Ctx, v: Vehicle) {
-    super(c, v); this.left = POWER.lovetrap.seconds; this.magnet = c.art.take('magnet'); this.field = c.art.take('hearts'); this.motes = c.art.take('heartmotes');
-    this.lamp = c.g.gfx.light(v.pos, POWER.lovetrap.color, 0.6, 13); c.g.audio.play('magnet', { pos: v.pos }); c.wide(v, true);
+    super(c, v); this.left = POWER.lovetrap.seconds; this.magnet = c.art.take('magnet', v); this.field = c.art.take('field', v); this.scrap = c.art.take('scrap', v);
+    this.lamp = c.g.gfx.light(v.pos, 0xffe2c4, 0.2, 4); c.g.audio.play('magnet', { pos: v.pos }); c.wide(v, true);
   }
   get orbiting(): number { let n = 0; for (const k of this.caught) if (k.grab >= 1) n++; return n; }
 
@@ -83,19 +84,19 @@ export class LoveTrap extends Base {
     // meet the road about 35 m ahead: straight, a little spread out, not up into the sky
     v.body.setLinvel({ x: o.vel.x + fx / l * sp - o.right.x * side * 0.9, y: 3.2, z: o.vel.z + fz / l * sp - o.right.z * side * 0.9 }, true); g.vehicles.credit(v, by); spin(v, g.rng.range(-3, 3), g.rng.range(-3, 3), g.rng.range(-2, 2)); v.stun = Math.max(v.stun, 0.8);
     g.vehicles.damage(v, { x: v.pos.x - fx * v.def.half.z, y: v.pos.y + 0.6, z: v.pos.z - fz * v.def.half.z }, o.fwd, 1); this.thrown++; if (isHero(v)) this.heroThrown++;
-    g.audio.play('shockwave', { pos: v.pos, vol: 0.55, rate: 1.7 + this.thrown * 0.12 }); g.fx.burst('confetti', v.pos, { color: POWER.lovetrap.color, power: 1, count: 12 }); this.c.art.flash.star(v.pos, 3.5, POWER.lovetrap.color, 0.7); g.fx.shake(0.2, o.pos);
+    g.audio.play('shockwave', { pos: v.pos, vol: 0.55, rate: 1.7 + this.thrown * 0.12 }); g.fx.burst('dust', v.pos, { power: 0.8, count: 5, vel: v.vel }); g.fx.shake(0.2, o.pos);
   }
 
   draw(_dt: number, alpha: number): void {
-    const o = this.owner, s = o.mods.scale; pose(o, alpha, P, Q); const pop = Math.min(1, this.t * 6), throb = 1 + 0.1 * Math.pow(0.5 + 0.5 * Math.sin(this.t * 13.6), 6), top = (o.def.half.y * 2 + 0.3) * s;
-    O.set(0, top, 0.1 * s).applyQuaternion(Q).add(P); this.magnet.position.copy(O); this.magnet.quaternion.copy(Q).multiply(TILT); this.magnet.scale.setScalar(1.25 * s * pop * throb * (1 + 0.25 * Math.sin(Math.min(1, this.t * 3) * Math.PI)));
-    // hearts beat on the road, pointing the way you drive
-    const y = floorAt(this.c.g, P.x, P.z, P.y), h = Math.atan2(-o.fwd.x, -o.fwd.z), ku = dials(this.field), fade = this.spitting ? 0.35 : 1; this.field.position.set(P.x, Math.min(y, P.y + 0.5) + 0.07, P.z); this.field.rotation.set(0, h, 0); this.field.scale.setScalar(11); ku.uK.value = 0.85 * pop * fade;
-    this.motes.position.copy(P); dials(this.motes).uK.value = fade; this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 2.4; this.lamp.pos.z = P.z; this.lamp.intensity = 0.55 * throb * fade;
+    const o = this.owner, s = o.mods.scale, roof = roofOf(this.c.g, o); pose(o, alpha, P, Q); const pop = Math.min(1, this.t * 6), hum = this.spitting ? 0 : 0.004 * Math.sin(this.t * 90), fade = this.spitting ? 0.3 : 1;
+    O.set(hum, roof.y * s, roof.z * s).applyQuaternion(Q).add(P); this.magnet.position.copy(O); this.magnet.quaternion.copy(Q); this.magnet.scale.setScalar(1.3 * s * pop);
+    // on the road: one thin ring that closes in, and small things that come with it
+    const y = floorAt(this.c.g, P.x, P.z, P.y); this.field.position.set(P.x, Math.min(y, P.y + 0.5) + 0.07, P.z); this.field.scale.setScalar(9.5 * Math.sqrt(s)); dials(this.field).uK.value = pop * fade; this.scrap.visible = !this.spitting; this.scrap.position.set(P.x, Math.min(y, P.y + 0.5), P.z); (dials(this.scrap).uCol2.value as THREE.Vector3).set(7.5 * s, (roof.y + 0.85) * s, 1);
+    this.lamp.pos.x = P.x - o.fwd.x * 1.6; this.lamp.pos.y = P.y + (roof.y + 1.5) * s; this.lamp.pos.z = P.z - o.fwd.z * 1.6; this.lamp.intensity = 0.2 * fade;
   }
   threatens(v: Vehicle): boolean { return !this.spitting && v !== this.owner && isHero(v) && this.caught.some((k) => k.v === v && k.id === v.id); }
   end(why: EndReason): void {
-    this.c.wide(this.owner, false); this.c.art.put(this.magnet); this.c.art.put(this.field); this.c.art.put(this.motes); this.lamp.kill();
+    this.c.wide(this.owner, false); this.c.art.put(this.magnet); this.c.art.put(this.field); this.c.art.put(this.scrap); this.lamp.kill();
     if (why === 'done' && this.thrown) this.c.pay(this.ownerId, this.heroThrown ? 'IT IS NOT YOU, IT IS ME' : this.thrown > 1 ? `LOVE BOMB x${this.thrown}` : 'BREAK-UP', 220 * this.thrown + 600 * this.heroThrown, this.owner.pos);
     for (let i = this.caught.length - 1; i >= 0; i--) this.drop(i); this.chunks.length = 0;
   }

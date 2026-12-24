@@ -1,8 +1,9 @@
 """Sedan pod: an everyday electric saloon of the 2020s that drives itself. Built with kit_b and car_saloon_common; car_taxi.py makes the cab out of the same body.
-Its own face: one line of light that steps down towards the middle, on both sides in front, right across the car behind. Closed nose, slim low intake, aero wheels, a flat sensor on the roof.
-There is no steering wheel and no driver's seat: one chair that looks back, and a bench.
+Its own face: one line of light that steps down towards the middle, on both sides in front, right across the car behind. Closed nose, slim low intake, open wheels, a flat sensor on the roof.
+The law wants somebody at the wheel all the same: a crash-test dummy in a yellow helmet. Wheels, cabin, underside and plates come from kit_traffic.py.
   /opt/bvenv/bin/python tools/blender/car_sedan.py out.bin [--ao0] [--nolo] [--count] [--facing]"""
 from car_saloon_common import *
+import kit_traffic as T
 
 def shape():
     plan = Plan([(0, -2.195), (.28, -2.19), (.55, -2.145), (.76, -2.01), (.848, -1.72), (.886, -1.32), (.876, -.95), (.868, -.55), (.868, 0), (.872, .50), (.886, .95), (.922, 1.26), (.922, 1.60), (.886, 1.88), (.810, 2.095), (.57, 2.185), (.28, 2.200), (0, 2.200)])
@@ -21,7 +22,7 @@ def shape():
             (1,   row(6.0, 6.0, 5.0, 4.6, 3.4, 3.4, 3.5, 4.0, 4.8, 3.8, 1.8, 1.4))]
     hi = cf([(0, .705), (X(.45), .708), (z(-1.80), .728), (z(-1.3), .750), (z(-.6), .776), (z(0), .796), (z(.6), .818), (z(1.1), .838), (z(1.6), .858), (z(1.9), .872), (XT(.5), .880), (L, .880)], (0, L))
     lo = cf([(0, .30), (z(-1.6), .30), (z(-.8), .31), (z(-.2), .325), (z(.4), .36), (z(.9), .41), (z(1.4), .47), (z(1.9), .50), (L, .50)], (0, L))
-    c1 = crease(hi, [(z(-1.10), 0), (z(-.95), .08), (z(-.75), .22), (z(-.2), .32), (z(.4), .34), (z(.85), .28), (z(1.05), .12), (z(1.18), 0)], .15, .008); c2 = crease(lo, [(z(-.98), 0), (z(-.84), .16), (z(-.4), .36), (z(.4), .36), (z(.84), .18), (z(.98), 0)], .14, .010)
+    c1 = crease(hi, [(z(-1.10), 0), (z(-.95), .08), (z(-.75), .28), (z(-.2), .42), (z(.4), .44), (z(.85), .34), (z(1.05), .14), (z(1.18), 0)], .15, .006); c2 = crease(lo, [(z(-.98), 0), (z(-.84), .22), (z(-.4), .54), (z(.4), .54), (z(.84), .24), (z(.98), 0)], .14, .007)
     c3 = crease([(0, .798), (L, .798)], [(z(1.66), 0), (z(1.78), 0), (z(1.88), .40), (XT(.72), .66), (L, .70)], .14, .008)      # sharp shelf under the lamps
     A = [(-1.32, .352, .370), (1.32, .352, .370)]
     sk = Skin(plan, bottom=[(0, .185), (z(-1.7), .185), (z(-.8), .185), (z(.6), .19), (z(.98), .192), (z(1.18), .21), (z(1.42), .325), (z(1.64), .430), (z(1.84), .448), (XT(.76), .448), (XT(.66), .430), (XT(.57), .385), (L, .372)], rows=rows, top=top, ra=[(0, .045), (X(.60), .045), (z(-1.32), .036), (z(-.7), .03), (z(.4), .03), (z(1.3), .038), (z(1.8), .020), (L, .013)], rb=[(0, .07), (X(.60), .07), (z(-1.32), .07), (z(-.7), .035), (z(.4), .035), (z(1.3), .062), (z(1.8), .034), (L, .017)],
@@ -62,25 +63,27 @@ def front(c, s):
     if c.hi:
         u = np.linspace(-.01, X(.555), 6); c.bead(sk, np.stack([u, 0*u+.327], -1), .058, .012, .034, GLOSSB, 'bumperF', dirv=(0, 0, 1), caps=False, flat=True)
         patch(c, sk, rounded([(z(-1.900), .545), (z(-1.800), .552), (z(-1.800), .568), (z(-1.900), .561)], .004, 2), Style('#d9780f', MATTE, .9), 'bumperF')
-    number(c, sk, .485, 'POD 7', 0, tail=False, part='bumperF', deep=-.009)
+    T.number(c, c.text, (0, .485, float(sk.P(0, .485)[2])-(.012 if c.hi else .022)), face=-1, part='bumperF')
     # dark lower lip
     u = np.linspace(0, z(-1.68), 8 if c.hi else 4); p = sk.P(u, sk.yb(u)); m = sk.M.n_(u); n = np.stack([m[:, 0], 0*u, m[:, 1]], -1); c.grid(np.stack([p-n*.02+F((0, .02, 0)), p+n*.006+F((0, .004, 0)), p+n*.004-F((0, .022, 0)), p-n*.06-F((0, .026, 0))], 1), PLASTIC, 'bumperF', 40, look=(0, -.4, -1))
 
 def rear(c, s):
-    sk, z, XT, L, ln = s['sk'], s['z'], s['XT'], s['L'], s['ln']; ue = float(np.interp(.855, ln['tailE'][:, 1], ln['tailE'][:, 0])); sl = Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')])); c.recess(sk, sl, .010, .032, GLOSSB, GLOSSB, 'lights')
+    sk, z, XT, L, ln = s['sk'], s['z'], s['XT'], s['L'], s['ln']; ue = float(np.interp(.855, ln['tailE'][:, 1], ln['tailE'][:, 0])); sl = Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')])); c.recess(sk, sl, .010, .046, GLOSSB, GLOSSB, 'lights')
     q0, q1 = (ln[k][np.argsort(ln[k][:, 0])] for k in ('tailU', 'tailD')); yU = lambda u: np.interp(u, *q0.T)-.0185; yD = lambda u: np.interp(u, *q1.T)+.0185; g = step_line(ue+.024, XT(.42), XT(.37), L+.005, yU, yD)[::-1]; glow_line(c, 'tailLine', sk.P(*g.T)); c.bead(sk, thin(step_line(ue+.024, XT(.42), XT(.37), L+.005, yU, yD), .10, 24), .020, .0125, .012, REDL, 'lights', caps=False)
+    if c.hi:      # five glowing blocks deep in the housing, under the line
+        for k in range(5): u = ue+.050+.052*k; v = F([u, u+.041]); c.bead(sk, np.stack([v, yD(v)+.001*k], -1), .044, .030, .012, T.REDC, 'lights', flat=True)
     if c.hi: c.panel(Off(sk, -.0015), [sl], tint(LENSS, '#ff8a80'), 'lights', even(ue, L, .10), [.855], edge=False); patch(c, sk, rounded([(XT(.55), .446), (XT(.36), .451), (XT(.36), .470), (XT(.55), .466)], .004, 2), Style('#d01a12', MATTE, .92), 'bumperR')
-    c.recess(sk, Loop(between([(ln['plate'], 'hole'), (seg((L, .3), (L, .9), 9), 'mid')])), .010, .026, PLASTIC, PLASTIC, 'bumperR', dirv=(0, 0, -1)); number(c, sk, .615, 'POD 7', L, deep=.018)
+    c.recess(sk, Loop(between([(ln['plate'], 'hole'), (seg((L, .3), (L, .9), 9), 'mid')])), .010, .026, PLASTIC, PLASTIC, 'bumperR', dirv=(0, 0, -1)); T.number(c, c.text, (0, .615, float(sk.P(L, .615)[2])-.014 if c.hi else float(sk.P(L, .615)[2])+.019), w=.48, h=.112)
     zt = float(sk.P(L, .355)[2]); diffuser(c, .57, 1.72, zt-.045, .185, .372, fins=(.20,), lip=.290, high=.43)
 
 def interior(c, s):
-    """No wheel, no driver's seat: a low dashboard with one wide screen, a chair that looks back on the right, a bench."""
+    """A low dashboard with one wide screen, two dark seats, a bench; the dummy sits on the left."""
     cab, top = s['cab'], s['top']; w = .71; fl = .245; z0, yc = -.86, .945
     if c.lo: return c.grid(F([[(a, .93, -1.02), (a, .62, -.5), (a, .62, 1.1), (a, 1.0, 1.70)] for a in (0, .73)]), CLOTH, 'shell', look=(0, 1, 0))
     g = cab.base(np.linspace(0, cab.ctl(2.75), 8)); xs = np.linspace(0, w, 4); P = [(z0+.02, yc-.01), (z0+.22, yc+.004), (z0+.36, yc-.02), (z0+.35, yc-.10), (z0+.22, yc-.30)]; e = np.stack([xs, np.interp(xs, g[:, 0], g[:, 1])-.016, np.interp(xs, g[:, 0], g[:, 2])+.006], -1); G = np.stack([np.stack([np.full(len(P), a), F(P)[:, 1], F(P)[:, 0]+.05*(a/w)**2], -1) for a in xs]); c.grid(np.concatenate([e[:, None], G], 1), TRIM, 'shell', 45, look=(0, 1, 1))
     c.cap([(a*.26, yc-.055+b*.045, z0+.368) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, .1, 1), Style('#1d3442', GLOW, .8, .12), 'shell', False)
     c.grid(F([[(a, yc-.25, z0+.10), (a, fl, z0+.12), (a, fl, .55), (a, fl, 1.02)] for a in (0, w+.08)]), CLOTH, 'shell', 30, look=(0, 1, .4))
-    seat(c, .36, fl+.02, -.02, col=Style('#6f7479', CABIN_K, .3), turn=True, h=.76, mirror=False); GR = Style('#6f7479', CABIN_K, .3); c.box((0, fl+.14, .60), (.60, fl+.30, 1.08), GR, 'shell'); c.box((0, fl+.26, .98), (.60, fl+.68, 1.10), GR, 'shell', rx=.36)
+    T.chair(c, .36, fl+.02, -.40); T.bench(c, fl, .62); T.helm(c, -.36, .865, -.37); T.driver(c, (-.36, .425, -.09), (-.36, .865, -.37))
     c.grid(F([[(a, fl, 1.10), (a, fl+.60, 1.22), (a, 1.02, 1.36), (a, 1.022, 1.72)] for a in (0, w)]), CLOTH, 'shell', look=(0, 1, -1))
 
 def sensor(c, s, z0=-.02, z1=.46, w=.24, top=1.560):
@@ -97,12 +100,15 @@ def fittings(c, s):
     sk, cab, top = s['sk'], s['cab'], s['top']; mirror(c, (.880, 1.040, -.600), (.790, .985, -.655), w=.150, h=.095, deep=.095, piv=(.76, .95, -.655), top=PAINTS)
     c.piv.update(doorR=[.855, .62, -.85], doorL=[-.855, .62, -.85], bumperF=[-.82, .42, -1.84], bumperR=[-.82, .46, 1.86], hood=[0, .97, -1.16], trunk=[0, 1.05, 1.775], lights=[0, .67, -2.12]); c.meta.update(lamps=[[-.58, .68, -2.12], [.58, .68, -2.12]], tails=[[-.58, .87, 2.15], [.58, .87, 2.15]]); interior(c, s)
     if c.lo: return
-    belt_seal(c, s, u1=7.9); wipers(c, s, ((-.55, .30),)); BAY = Style('#6f7379', MATTE, .45); tub(c, top, -1.90, -1.08, .50, .53, .26, BAY); tub(c, top, 1.82, 2.05, .58, .54, .46, CLOTH)
+    belt_seal(c, s, u1=7.9, st=T.CHROMED, high=.008); window_line(c, s, s['cut']['glass'](s)['sides'][0], T.CHROMED); wipers(c, s, ((-.55, .30),)); BAY = Style('#6f7379', MATTE, .45); tub(c, top, -1.90, -1.08, .50, .53, .26, BAY); tub(c, top, 1.82, 2.05, .58, .54, .46, CLOTH)
     c.box((0, .34, -1.72), (.44, .74, -1.22), PLASTIC, 'shell', taper=(.92, .94)); c.box((0, .70, -1.66), (.34, .775, -1.30), Style('#9aa0a6', METAL, .5), 'shell'); beam(c, .48, -2.02, w=.60); beam(c, .52, 2.02, w=.60); ends(c, (-1.93, .20, .62), (1.97, .40, .90), BAY, w=.62, muffler=False, wr=.76); door_panel(c, sk, -.70, -.02)      # under the short bonnet: a flat inverter on a dark box
 
-def sedan(lo=False, extra=sensor, name='sedan', top=None, more=None):
-    s = shape(); c = Car(name+('_lo' if lo else ''), lo, mid=True, fine=0, r=.345, r2=.345, track=1.52, zF=-1.32, zR=1.32); body(c, s, top=top, sill=PLASTIC); front(c, s); rear(c, s); under(c, s, (.54, .52), ground=.175, tail=1.74, w=.76)
-    wheel_mid(c, True, .252, .225); c.tx = .775; wheel_mid(c, False, .252, .255); c.tx = .76
+def wheels(c):
+    """Five twin blades, light in front, dark flanks."""
+    k = dict(spokes=5, twin=(7, 13), sw=(.034, .024), dish=.036, edge=Style('#2a2c30', METAL, .4)); T.open_wheel(c, True, .250, .225, **k); c.tx = .775; T.open_wheel(c, False, .250, .255, **k); c.tx = .76
+def sedan(lo=False, extra=sensor, name='sedan', top=None, more=None, rims=wheels, text='POD 7'):
+    KINDS['gap'].update(T.GROOVE); s = shape(); c = Car(name+('_lo' if lo else ''), lo, mid=True, fine=0, r=.345, r2=.345, track=1.52, zF=-1.32, zR=1.32, text=text); Q.update(h=Q['h']*(1 if lo else 1.13)); body(c, s, top=top, sill=PLASTIC); front(c, s); rear(c, s)
+    under(c, s, (.54, .52), ground=.175, tail=1.74, w=.76, below=lambda c: T.belly(c, .175, .76, -1.32, 1.32, .370, .370, -2.02, 1.76, tracks=.65, inner=.53)); rims(c)
     fittings(c, s); extra(c, s); more(c, s) if more else None; return c
 
 if __name__ == '__main__': run(sedan)

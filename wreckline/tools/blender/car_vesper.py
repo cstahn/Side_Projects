@@ -123,7 +123,7 @@ def build(lo=False):
     c.part('bumperF'); slab(c, Line(fbB.P).part(0, .84), [(-.10, .004), (-.008, .006), (-.004, -.020), (.040, -.030), (.048, -.036), (.040, -.043), (-.10, -.046)], CARB, taper=lambda t: 1-.95*max(0, (t-.7)/.3)**2)
     c.part('shell'); sk = p.side([(-.99, .150), (0, .152), (.95, .162)]); slab(c, sk, [(-.08, .004), (-.006, .006), (-.004, -.016), (.030, -.024), (.038, -.032), (.030, -.040), (-.08, -.045)], CARB, step=.35, turn=20, stv=[CARB, CARB, PAINT2S, PAINT2S, CARB, CARB, CARB])
     c.part('bumperR'); diffuser(c, (.480, 2.282), (.130, 1.80), (.625, .60), fins=(.105, .27), bow=.10)
-    for x in (.40, .515) if hi else (.455,): exhaust(c, (x, .370, 2.340-.28*(x-.36)), .054, wall=.013)
+    for x in (.40, .515) if hi else (.455,): exhaust(c, (x, .370, 2.352-.28*(x-.36)), .054, wall=.0095)
     if hi: c.sheet(lambda u, v: (.34+.235*u, .300+.120*v, 2.235-.10*u), 1, 1, UND1, (0, 0, 1))
     # ---- antenna fin on the roof
     c.part('extra', (0, 1.13, .62)); y = lambda z: float(S.at(PLAN, [z], [0])[0, 1]); G = []

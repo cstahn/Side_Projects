@@ -1,26 +1,27 @@
-/** Short visuals that nobody has to look after: rings that roll out over the road and comic-book stars. Fixed number, oldest reused. */
+/** Short things that nobody has to look after: dust that rolls out over the road, and the glint of a hit. Fixed number, oldest reused. */
 import * as THREE from 'three';
 import type { V3, Vehicle } from '../core/types';
 import type { Game } from '../core/contracts';
 import { Art, dials } from './art';
 
-interface One { m: THREE.Mesh; t: number; dur: number; size: number; k: number; kind: 'wave' | 'star' }
+interface One { m: THREE.Mesh; t: number; dur: number; size: number; k: number; kind: 'wave' | 'glint' }
 interface Flying { m: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; t: number; floor: number; s: THREE.Vector3 }
-const MAX = { wave: 6, star: 8 };
+const MAX = { wave: 6, glint: 8 };
 
 export class Transients {
   readonly list: One[] = []; private flying: Flying[] = [];
   constructor(private art: Art, private g: Game) {}
-  private add(kind: 'wave' | 'star', dur: number, size: number, k: number, color: number): One {
+  private add(kind: 'wave' | 'glint', dur: number, size: number, k: number): One {
     let n = 0; for (const o of this.list) if (o.kind === kind) n++;
     if (n >= MAX[kind]) { const i = this.list.findIndex((o) => o.kind === kind); this.art.put(this.list[i].m); this.list.splice(i, 1); }
-    const o: One = { m: this.art.take(kind), t: 0, dur, size, k, kind }, u = dials(o.m); u.uCol.value.set(color); u.uK.value = this.g.settings.v.flashes === false ? k * 0.4 : k; u.uAge.value = 0; u.uSeed.value = Math.random() * 6.28; o.m.scale.setScalar(0.01); this.list.push(o); return o;
+    const o: One = { m: this.art.take(kind), t: 0, dur, size, k, kind }, u = dials(o.m); u.uK.value = kind === 'glint' && this.g.settings.v.flashes === false ? k * 0.4 : k; u.uAge.value = 0; u.uSeed.value = size; o.m.scale.setScalar(0.01); this.list.push(o); return o;
   }
-  /** A wave of light along the road, reaching `r` metres after `dur` seconds. `up` tilts it with the ground. */
-  ring(p: V3, r: number, dur: number, color: number, k = 1, up?: V3): void {
-    const o = this.add('wave', dur, r, k, color); o.m.position.set(p.x, p.y + 0.12, p.z); if (up) o.m.quaternion.setFromUnitVectors(UP, T.set(up.x, up.y, up.z).normalize()); else o.m.quaternion.identity();
+  /** A pressure wave: dust that jumps off the road and rolls outwards, reaching `r` metres after `dur` seconds. `up` tilts it with the ground. On a wet road there is less of it. */
+  ring(p: V3, r: number, dur: number, k = 1, up?: V3): void {
+    const o = this.add('wave', dur, r, k * (1 - 0.55 * (this.g.sky?.w?.wet ?? 0))); o.m.position.set(p.x, p.y + 0.1, p.z); if (up) o.m.quaternion.setFromUnitVectors(UP, T.set(up.x, up.y, up.z).normalize()); else o.m.quaternion.identity();
   }
-  star(p: V3, size: number, color: number, k = 1): void { const o = this.add('star', 0.34, size, k, color); o.m.position.set(p.x, p.y, p.z); }
+  /** Metal on metal, or a thing that is taken: one short spark of light, about `size` metres across. */
+  glint(p: V3, size: number, k = 1, dur = 0.16): void { const o = this.add('glint', dur, size, k); o.m.position.set(p.x, p.y, p.z); }
   /** Something fell off: throw the mesh itself away, tumbling. It gives itself back. */
   fling(m: THREE.Object3D, v: Vehicle, by: Vehicle | null): void {
     const side = by ? Math.sign((v.pos.x - by.pos.x) * v.right.x + (v.pos.z - by.pos.z) * v.right.z) || 1 : Math.random() < 0.5 ? -1 : 1, k = by ? 9 : 3; if (this.flying.length > 5) this.art.put(this.flying.shift()!.m);
@@ -33,7 +34,7 @@ export class Transients {
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const o = this.list[i]; o.t += dt; const a = o.t / o.dur; if (a >= 1) { this.art.put(o.m); this.list.splice(i, 1); continue; }
-      dials(o.m).uAge.value = a; if (o.kind === 'wave') { const r = Math.max(0.01, o.size * a); o.m.scale.set(r, 1, r); } else o.m.scale.setScalar(o.size);
+      dials(o.m).uAge.value = a; if (o.kind === 'wave') { const b = (1 - a) * (1 - a), r = Math.max(0.01, o.size * (1 - b * (1 - a) * 0.75 - b * 0.25)); /* it shoots off, slows down and hangs in the air for a moment */ o.m.scale.set(r, 1, r); } else o.m.scale.setScalar(o.size);
     }
   }
   clear(): void { for (const f of this.flying) this.art.put(f.m); this.flying.length = 0; for (const o of this.list) this.art.put(o.m); this.list.length = 0; }

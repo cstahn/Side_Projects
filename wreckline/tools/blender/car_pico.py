@@ -127,8 +127,8 @@ def aero(c, S, WF, WR):
     c.part('bumperR', (-.78, .40, 1.55), both=True)
     blades(c, (.478, 1.742), (.232, 1.40), (.560, .50), (.165, .335, .552), bow=.045, drop=.022)
     P = [WR.hit(S, u, .452)[0] for u in (.60, .72, .84, .95)]; [quad(c, [(a.x, a.y, a.z), (b.x, b.y, b.z), (b.x-.05, b.y, min(b.z, 1.50)), (a.x-.03, a.y, min(a.z, 1.50))], BAY0, (0, -1, 0)) for a, b in zip(P[:-1], P[1:])]      # closes the bumper from below
-    tip = MET('#d2d5da', .95); x = .072; r = .060
-    c.frame(Matrix.Translation((x, .335, 1.790)) @ Matrix.Rotation(-math.pi/2, 4, 'Y')); lathe(c, [(-.24, r-.004), (-.012, r), (-.003, r+.001)], 22, tip, smooth=50); lathe(c, [(-.003, r+.001), (.001, r-.004), (0, r-.010), (-.010, r-.012)], 22, BRIGHT, smooth=50); lathe(c, [(-.010, r-.012), (-.15, r-.014), (-.15, 0)], 22, SOOT, smooth=50); c.frame()
+    tip = MET('#85888c', .50); lip_ = MET('#a3a6aa', .56); soot = Style('#0a0908', MATTE, .08); x = .072; r = .060
+    c.frame(Matrix.Translation((x, .335, 1.790)) @ Matrix.Rotation(-math.pi/2, 4, 'Y')); lathe(c, [(-.24, r-.004), (-.012, r), (-.003, r+.001)], 22, tip, smooth=50); lathe(c, [(-.003, r+.001), (.001, r-.001), (.001, r-.0095), (-.006, r-.0105)], 22, lip_, smooth=30); lathe(c, [(-.006, r-.0105), (-.15, r-.014), (-.15, 0)], 22, soot, smooth=50); c.frame()
     p, n = REAR.hit(S, 0, .536); M = frame_at(p+V((0, 0, -.017)), (0, 0, 1)); c.part('bumperR', both=False); rbox(c, M, .47, .108, .006, MAT('#e9ebee', .5), .003); label(c, M @ Matrix.Translation((0, 0, .0066)), 'TLC 047', .092, MAT('#15171c', .4), res=2)
     # short flaps behind the wheels: this one lives on gravel
     c.part('shell', both=True); fl = MAT('#141416', .2)
@@ -253,7 +253,7 @@ def build_lo(S):
     C = [(1.115, 1.332), (1.185, 1.402), (1.524, 1.496), (1.468, 1.262), (1.385, 1.165), (1.245, 1.300)]; q = [V((.560+.030*sm((1.36-y)/.2), y, z)) for z, y in C]; c.face([p+V((.007, 0, 0)) for p in q], None, PB); c.face([p-V((.007, 0, 0)) for p in q][::-1], None, PB)
     c.part('extra', (0, 1.42, .17), both=True); rows = [[V((x*t, TOP.hit(S, x*t, z)[0].y-.003+h*g, z)) for x, h in ((0, .064), (.12, .055), (.166, 0))] for z, t, g in ((0, 1, 1), (.13, 1, .96), (.44, .75, 0))]; c.grid(rows, PB, smooth=60, flip=False); c.face([rows[0][0], rows[0][1], rows[0][2], V((0, rows[0][2].y, 0))], None, BLK)
     c.part('shell', both=True); c.face([(0, .80, -.60), (0, .80, 1.45), (.68, .80, 1.35), (.74, .80, -.55)], None, CAB('#0c0c0e')); c.face([(0, .19, -1.5), (.70, .19, -1.5), (.70, .19, 1.5), (0, .19, 1.5)], None, RUB); hoop = [(.60, .80, .56), (.56, 1.15, .555), (.46, 1.31, .55), (0, 1.33, .55)]; ribbon(c, hoop, V((0, 0, 1)), .04, .004, PA)
-    c.part('bumperR', both=False); c.face([(x, y, 1.782) for x, y in ((-.24, .485), (.24, .485), (.24, .588), (-.24, .588))], None, MAT('#e9ebee', .5)); c.part('bumperR', both=True); lathe_z(c, Matrix.Translation((.072, .335, 1.60)), [(.058, 0), (.060, .19), (.046, .19), (.0, .08)], 8, [MET('#d2d5da', .95), MET('#d2d5da', .95), SOOT]); blades(c, (.478, 1.742), (.232, 1.40), (.560, .50), (.335,), bow=.045, drop=.022, rows=2)
+    c.part('bumperR', both=False); c.face([(x, y, 1.782) for x, y in ((-.24, .485), (.24, .485), (.24, .588), (-.24, .588))], None, MAT('#e9ebee', .5)); c.part('bumperR', both=True); lathe_z(c, Matrix.Translation((.072, .335, 1.60)), [(.058, 0), (.060, .19), (.046, .19), (.0, .08)], 8, [MET('#85888c', .5), MET('#a3a6aa', .56), Style('#0a0908', MATTE, .08)]); blades(c, (.478, 1.742), (.232, 1.40), (.560, .50), (.335,), bow=.045, drop=.022, rows=2)
     c.sides = (1,); c.mat = None; c.part('shell', both=False); import dummy
     for P, N, I, st in dummy.parts((-SEATX, SEATY+.01, SEATZ), WHEEL, lo=True, legs=False):
         for q in I.tolist(): c.tri([P[i].tolist() for i in q], [N[i].tolist() for i in q], st)

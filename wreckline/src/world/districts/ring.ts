@@ -21,6 +21,7 @@ import { Kit } from './kit';
 import { Look, Marks, Neon, Pics, Screen, Tube } from './looks';
 import { RING } from './plan';
 import { centreBarrier, GALV, gantry, guardRail, mast, motorwayPaint, piece, place, rest, spot, STONES, weakSpot, within, type Range } from './ring-kit';
+import { CARVED } from './carved';
 import { circle, covered, hillBefore, lidRows, NODE_BLEND, NODE_R, onWayOut, spur, SPUR_BOX, TUNNEL } from './hillcut';
 import { LEGS, legLines, ringGraph, type Leg } from './ring-road';
 import { RAMP, ringData } from './ring-data';
@@ -82,6 +83,7 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
   const kit = new Kit(b, r);
   for (const s of g.segments) { const leg = LEGS.find((l) => l.id === s.road); if (leg) buildLeg(b, kit, g, s, leg, r); }
   junctions(b, g, kit); service(b, kit, g, r); underReview(b, kit); penthouse(b, kit); wilds(b, kit, g, r); edgeBuild(b, kit, r);
+  for (const [n, x, y, z] of CARVED) if (n.startsWith('rg_cut_skyline')) b.model(n, x, y, z); // the cutting beside the Skyline Viaduct in real rock: tools/blender/map_carved.py
   const s0 = g.segments.find((s) => s.road === 'ring-rush'); if (s0) { const q = spot(s0.pts, 40, 8); b.spawn('ring', q.x, q.z, q.h, q.y); }
   const t0 = g.segments.find((s) => s.road === 'ring-hillcut'); if (t0) { const q = spot(t0.pts, 14, 5); b.spawn('tunnel', q.x, q.z, q.h, q.y); }
   return { steam: kit.steam };
@@ -164,17 +166,23 @@ function roadworks(b: WorldBuilder, pts: readonly RoadPt[], s: number, side: 1 |
 /** Things beside the road on land: adverts, bushes, machines, fences to crash through. */
 function roadside(b: WorldBuilder, kit: Kit, g: LaneGraph, seg: RoadSegment, pts: readonly RoadPt[], L: number, hw: number, r: Rng, skip: readonly Range[], breaks: (side: 1 | -1) => Range[], bore?: Range): void {
   let n = 0; for (const side of [1, -1] as const) for (let q = 34 + (side > 0 ? 0 : 40); q < L - 30; q += 86) {
-    if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5), c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17) || nearTrack(c.x, c.z, 9)) continue;
-    const y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = side > 0 ? c.h + Math.PI + 0.42 : c.h + 0.42; if (bore && within(q, [bore])) continue;
+    if (within(q, breaks(side))) continue; const up = within(q, skip), off = side * (hw + 5.5); let c = spot(pts, q, off); if (busyWide(g, seg.road, c.x, c.z, 17) || nearTrack(c.x, c.z, 9)) continue;
+    let y = up ? spot(pts, q, side * hw).y : b.groundY(c.x, c.z), facing = side > 0 ? c.h + Math.PI + 0.42 : c.h + 0.42; if (bore && within(q, [bore])) continue;
     if (n++ % 2) { kit.r.next(); continue; } // every second place stays empty: a wall of adverts is a stage set. adverts.ts sees to it that none comes back within 400 m
+    // no board stands with one half in a hillside: it moves along the road until the ground under all of it is lower than its lower edge
+    for (let k = 1; k <= 24 && inRock(b, c.x, c.z, facing, y + 3.2); k++) { const s1 = q + (k % 2 ? 1 : -1) * ((k + 1) >> 1) * 5, d = spot(pts, s1, off); if (s1 < 12 || s1 > L - 12 || within(s1, breaks(side)) || within(s1, skip) !== up || (bore && within(s1, [bore])) || busyWide(g, seg.road, d.x, d.z, 17) || nearTrack(d.x, d.z, 9)) continue; const h1 = side > 0 ? d.h + Math.PI + 0.42 : d.h + 0.42, y1 = up ? spot(pts, s1, side * hw).y : b.groundY(d.x, d.z); if (inRock(b, d.x, d.z, h1, y1 + 3.2)) continue; c = d; y = y1; facing = h1; break; }
     kit.billboard(c.x, y + 5.2, c.z, facing, 13, 6.5, Pics.billboards[(n * 3 + 5 + LEGS.findIndex((l) => l.id === seg.road)) % 8], { power: 0.3 }); b.chunkAt(c.x, c.z);
     const gy = b.groundY(c.x, c.z); for (const k of [-4, 4]) { const x = c.x + Math.cos(facing) * k, z = c.z - Math.sin(facing) * k; b.beam(x, Math.min(gy, b.groundY(x, z)) - 1, z, x, y + 5.2, z, 0.34, GALV); if (!up) b.solid(x, gy + 3, z, 0.25, 3, 0.25, 'wall'); }
   }
   // shoulders are never empty: something light to flick away every now and then
   for (let q = 16; q < L - 12; q += r.range(17, 31)) { const side = r.chance(0.5) ? 1 : -1; if (bore && within(q, [bore])) continue; const off = side * (hw - 0.75), t = r.pick(['cone', 'cone', 'barrel', 'tyre_stack', 'crate', 'bin'] as const); place(b, t, pts, q, off, r.range(0, 6)); if (t === 'cone') { place(b, 'cone', pts, q + 1.2, off + side * 0.1); place(b, 'cone', pts, q + 2.5, off); } }
   // scrub on the slopes
-  for (let q = 10; q < L - 10; q += 9) for (const side of [1, -1]) { if (r.chance(0.45)) continue; const c = spot(pts, q, side * (hw + r.range(4, 15))); if (!b.terrain?.solidAt(c.x, c.z) || busyWide(g, seg.road, c.x, c.z, 9) || nearTrack(c.x, c.z, 8) || (bore && within(q, [bore]))) continue; put(b, 'bush', c.x, c.z, r.range(0, 6), { scale: r.range(0.9, 1.5) }); }
+  for (let q = 10; q < L - 10; q += 9) for (const side of [1, -1]) { if (r.chance(0.45)) continue; const c = spot(pts, q, side * (hw + r.range(4, 15))); if (!b.terrain?.solidAt(c.x, c.z) || busyWide(g, seg.road, c.x, c.z, 9) || nearTrack(c.x, c.z, 8) || (bore && within(q, [bore]))) continue; const turn = r.range(0, 6), scale = r.range(0.9, 1.5); if (!cliff(b, c.x, c.z)) put(b, 'bush', c.x, c.z, turn, { scale }); }
 }
+/** Steeper than 34 degrees: no soil, no bush. One that stood there grew out of the rock sideways. */
+const cliff = (b: WorldBuilder, x: number, z: number): boolean => { const Y = b.groundY; return Math.hypot(Y(x + 2, z) - Y(x - 2, z), Y(x, z + 2) - Y(x, z - 2)) > 4 * 0.67; };
+/** Does the ground anywhere under a board of 13 m, or a step before and behind it, reach higher than `y`? */
+const inRock = (b: WorldBuilder, x: number, z: number, h: number, y: number): boolean => { for (const k of [-7.5, -4, 0, 4, 7.5]) for (const e of [-3, 0, 3]) if (b.groundY(x + Math.cos(h) * k + Math.sin(h) * e, z - Math.sin(h) * k + Math.cos(h) * e) > y) return true; return false; };
 const busyWide = (g: LaneGraph, own: string, x: number, z: number, d: number): boolean => { N.x = x; N.z = z; N.y = 0; const n = g.nearestLane(N, d + 14, undefined, true); return !!n && n.lane.road !== own && n.dist < d; };
 const nearTrack = (x: number, z: number, d: number): boolean => tracks().some((t) => t.pts.some((p) => Math.hypot(p.x - x, p.z - z) < d + 4));
 

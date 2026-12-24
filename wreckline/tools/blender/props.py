@@ -1,5 +1,5 @@
 """Builds every breakable prop, the loose debris and the tower crane.
-Usage: /opt/bvenv/bin/python tools/blender/props.py public/assets/props.bin [names...]      (names: some props only, for looking at them)
+Usage: /opt/bvenv/bin/python tools/blender/props.py public/assets/props.bin [names...]      (names: some props only, for looking at them; with --keep everything else in the file stays as it is, byte for byte)
 
 Each prop is made of pieces. The whole mesh 'p_<type>' is all pieces together with its origin at ground centre.
 Broken pieces 'p_<type>_k0..' are the same shapes, bent and with torn faces added, with their origin at the piece centre
@@ -817,15 +817,61 @@ def scaffold():
     d2.cyl(.14, .26, S('#7c7f80', MATTE, .4, smooth=50), x=.8, y=4.09, z=.1, seg=10); d2.box(.42, .14, .2, BRICK, x=-.7, y=4.09, z=.1); d2.box(.42, .14, .2, BRICK, x=-.66, y=4.23, z=.12) if not LOW else None
     return p
 
-def billboard_small():
-    """Poster board on two steel posts, 4.6 x 2.3 m, lit by four LED arms."""
-    p = Prop('billboard_small', .06); W, H, Y = 4.6, 2.3, 2.5; P3 = [p.k() for _ in range(3)]; a = p.k(warp=.03); b = p.k(warp=.03); fr = S('#2c3032', MATTE, .55); ad = LIT('billboards', .22); F_, B_ = RC('billboards', 'grumbl'), RC('billboards', 'voltgoat')
+def board(name, pic):
+    """Poster board on two steel posts, 4.6 x 2.3 m, lit by three LED arms. The frame lies ROUND the picture and nothing lies behind it: a picture 8 mm in front of a box turned black in pieces from 100 m on.
+    The other side is what the other side of a board is: ribbed sheet on rails. Eight of them, one per photograph; which one stands where is decided in src/world/districts/adverts.ts."""
+    p = Prop(name, .06); W, H, Y = 4.6, 2.3, 2.5; P3 = [p.k() for _ in range(3)]; a = p.k(warp=.03); b = p.k(warp=.03); fr = S('#2c3032', MATTE, .55); ad = LIT('billboards', .22); R_ = RC('billboards', pic); e = .085; sheet = tiled('#8f9598', 'corrugated', 2.0, '#6c6a66', .3); rail_ = paint('#7c8184', .5); w = (W-2*e)/3
     for i, m in enumerate(P3):
-        x = W/2-W/6-i*W/3; cu = lambda r: (lerp(r[0], r[2], i/3), r[1], lerp(r[0], r[2], (i+1)/3), r[3]); m.box(W/3, H, .12, fr, x=x, y=Y, z=.04); m.panel(W/3, H-.12, ad, x=x, y=Y+.06, z=-.028, uv=cu(F_)); m.panel(W/3, H-.12, ad, x=-x, y=Y+.06, z=.108, ry=PI, uv=cu(B_))
-        m.box(W/3, .05, .17, paint('#85898b', .5), x=x, y=Y+H-.03, z=.04); m.box(W/3, .05, .17, paint('#85898b', .5), x=x, y=Y-.02, z=.04)
-        for z in (-1, 1): m.bar((x, Y+H, .04+z*.06), (x, Y+H+.26, .04+z*.62), .016, fr); LOW or m.box(.42, .035, .12, fr, x=x, y=Y+H+.265, z=.04+z*.66, rx=z*.5); m.box(.38, .012, .09, LED, x=x, y=Y+H+.252, z=.04+z*.66, rx=z*.5)
-    for m, sx in ((a, -1), (b, 1)): m.box(.16, Y+.1, .16, GALV, x=sx*W*.32, z=.04, bevel=.012); m.box(.17, .10, .17, STRIP, x=sx*W*.32, y=1.05, z=.04); m.box(.46, .10, .46, CONC, x=sx*W*.32, z=.04, bevel=.02); m.bar((sx*W*.32, .05, .80), (sx*W*.32, 2.3, .13), .035, GALV); m.box(.30, .06, .16, CONC, x=sx*W*.32, z=.76)
+        x = w-i*w; m.panel(w, H-2*e, ad, x=x, y=Y+e, z=-.030, uv=(lerp(R_[0], R_[2], i/3), R_[1], lerp(R_[0], R_[2], (i+1)/3), R_[3])); m.raw([(x-w/2, Y+e, .10), (x+w/2, Y+e, .10), (x+w/2, Y+H-e, .10), (x-w/2, Y+H-e, .10)], [((x-w/2)/2, .1), ((x+w/2)/2, .1), ((x+w/2)/2, 1.17), ((x-w/2)/2, 1.17)], sheet)
+        for y in (Y, Y+H-e): m.box(w+(.17 if i != 1 else 0), e, .17, fr, x=x+(.085 if i == 0 else -.085 if i == 2 else 0), y=y, z=.035)
+        if i != 1: m.box(e, H-2*e, .17, fr, x=(1 if i == 0 else -1)*(W/2-e/2), y=Y+e, z=.035)
+        for y in ((Y+1.1,) if LOW else (Y+.45, Y+1.75)): m.box(w, .09, .05, rail_, x=x, y=y, z=.125)
+        m.bar((x, Y+H, .04), (x, Y+H+.24, -.50), .016, fr); m.box(.62, .035, .12, fr, x=x, y=Y+H+.25, z=-.55, rx=-.5); m.box(.56, .012, .09, LED, x=x, y=Y+H+.238, z=-.545, rx=-.5)
+    for m, sx in ((a, -1), (b, 1)): m.box(.15, Y+H-.35, .15, GALV, x=sx*W*.32, z=.22, bevel=.012); m.box(.16, .10, .16, STRIP, x=sx*W*.32, y=1.05, z=.22); m.box(.46, .10, .46, CONC, x=sx*W*.32, z=.22, bevel=.02); m.bar((sx*W*.32, .05, .88), (sx*W*.32, 2.6, .30), .035, GALV); m.box(.30, .06, .16, CONC, x=sx*W*.32, z=.84)
     return p
+BOARDS = dict(billboard_small='grumbl', billboard_b='voltgoat', billboard_c='noodles', billboard_d='visit', billboard_e='static', billboard_f='nope', billboard_g='overkill', billboard_h='wreckline')
+
+GLYPH = None
+def say(m, text, x, y, h, z, st, wide):
+    """Painted capitals, h high, at most `wide` wide, middle at x, facing -z. The same outlines as the painted signs of the city (glasshouse-letters.ts)."""
+    global GLYPH
+    if GLYPH is None:
+        import re; t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../src/world/districts/glasshouse-letters.ts')).read(); t = t[t.index('const ROUGH'):]
+        GLYPH = {g: (int(w)/100, [tuple(float(v)/100 for v in q) for q in zip(*[iter(P.split())]*2)], [tuple(int(v) for v in q) for q in zip(*[iter(T.split())]*3)]) for g, w, P, T in re.findall(r"'(.)': \[(\d+), '([-\d ]*)', '([\d ]*)'\]", t)}
+    W = sum(GLYPH[c][0] if c in GLYPH else .30 for c in text); k = min(h, wide/W); at = x+W*k/2
+    for c in text:
+        g = GLYPH.get(c)
+        if g:
+            for t in g[2]:
+                P = [(at-g[1][i][0]*k, y+g[1][i][1]*h, z) for i in t]; n = (P[1][0]-P[0][0])*(P[2][1]-P[0][1])-(P[1][1]-P[0][1])*(P[2][0]-P[0][0]); m.raw(P if n < 0 else P[::-1], None, st)
+        at -= (g[0] if g else .30)*k
+def trail_board(name, lines, base, ink, tint=None, draw=None):
+    """What stands beside a dirt track instead of an advert: planks on two posts, painted by hand, letters sawn out of plywood and nailed on (25 mm proud, so they throw a shadow and never flicker). One barn lamp on top."""
+    p = Prop(name, .05); W, H, Y = 4.4, 2.15, 2.3; up, dn, a, b = p.k(), p.k(), p.k(warp=.02), p.k(warp=.02); r = random.Random(name); n = 9; h = H/n; post = wood('#76644f'); INK = S(ink, MATTE, .06, layer=LI('planks'), col2=ink, uv=uv_tile(4))
+    if LOW:
+        for m, k0, k1 in ((dn, 0, 4), (up, 4, 9)): m.box(W, h*(k1-k0), .045, wood(base[0]), y=Y+k0*h, z=0)
+    else:
+        for i in range(n): L = W+r.uniform(-.16, .16); (dn if i < 4 else up).box(L, h-.012, .036+r.uniform(0, .008), wood(base[i % len(base)]), x=r.uniform(-.05, .05), y=Y+i*h, rz=r.uniform(-.005, .005))
+    (t0, h0), (t1, h1) = lines; say(up, t0, 0 if draw is None else -.55, Y+H*.62-h0/2+.13, h0, -.050, INK, 3.9 if draw is None else 2.75); say(dn, t1, 0, Y+.36, h1, -.050, S(tint or ink, MATTE, .06, layer=LI('planks'), col2=tint or ink, uv=uv_tile(4)), 3.9)
+    if draw: draw(up, Y, INK)
+    for m, sx in ((a, -1), (b, 1)): m.box(.15, Y+H+.12, .15, post, x=sx*1.45, z=.10); m.bar((sx*1.45, .0, .95), (sx*1.45, 2.3, .16), .055, post, seg=4); LOW or m.box(.16, .10, .16, STRIP, x=sx*1.45, y=1.05, z=.10)
+    LOW or [up.box(.10, H-.2, .06, post, x=x, y=Y+.1, z=.05) for x in (-.5, .5)]; iron = S('#2a2c2d', MATTE, .4, smooth=50)
+    up.bar((0, Y+H-.1, .06), (0, Y+H+.42, .02), .022, iron, seg=5); up.bar((0, Y+H+.42, .02), (0, Y+H+.42, -.55), .022, iron, seg=5); up.lathe([(.20, 0), (.19, .02), (.06, .13), (.03, .19)], 12, iron, x=0, y=Y+H+.23, z=-.55); up.ball(.065, WARM, 0, Y+H+.25, -.55, seg=8, rings=5)
+    return p
+def front(m, P, st):
+    """Flat outline [(x, y, z)..], whichever way round it was written, facing -z."""
+    m.raw(P if sum(P[i-1][0]*P[i][1]-P[i][0]*P[i-1][1] for i in range(len(P))) < 0 else P[::-1], None, st)
+def d_egg(m, Y, ink):
+    P = [(1.55+.36*sin(t)*(1-.16*cos(t)), Y+1.36+.46*cos(t), -.050) for t in [2*PI*i/14 for i in range(14)]]; front(m, P, S('#f4efe4', MATTE, .1, layer=LI('planks'), col2='#f4efe4', uv=uv_tile(4))); P = [(1.55+.13*sin(t), Y+1.24+.13*cos(t), -.075) for t in [2*PI*i/10 for i in range(10)]]; front(m, P, S('#d59a22', MATTE, .1))
+def d_arrow(m, Y, ink):
+    front(m, [(1.05, Y+1.20, -.05), (1.05, Y+1.52, -.05), (1.62, Y+1.52, -.05), (1.62, Y+1.20, -.05)], ink); front(m, [(1.60, Y+.92, -.05), (1.60, Y+1.80, -.05), (2.05, Y+1.36, -.05)], ink)
+def d_goat(m, Y, ink):
+    """Two horns, a face, a beard: whoever finds him, keep him."""
+    for q in ([(1.38, 1.02), (1.72, 1.02), (1.84, 1.52), (1.26, 1.52)], [(1.40, .74), (1.55, .62), (1.70, .74), (1.70, 1.04), (1.40, 1.04)], [(1.26, 1.50), (1.40, 1.50), (1.18, 1.92), (1.06, 1.86)], [(1.70, 1.50), (1.84, 1.50), (2.04, 1.86), (1.92, 1.92)], [(1.20, 1.34), (1.30, 1.52), (.98, 1.42)], [(1.90, 1.34), (2.12, 1.42), (1.80, 1.52)]):
+        front(m, [(x, Y+y, -.05) for x, y in q], ink)
+    for x in (1.44, 1.66): front(m, [(x-.035, Y+1.30, -.075), (x+.035, Y+1.30, -.075), (x+.035, Y+1.38, -.075), (x-.035, Y+1.38, -.075)], S('#e8dfc8', MATTE, .1))
+TRAILS = dict(billboard_trail_a=(('FRESH EGGS', .42), ('MIND THE CHICKEN', .30), ), billboard_trail_b=(('SHORT CUT', .46), ('IT IS NOT', .34)), billboard_trail_c=(('LOST GOAT', .44), ('HE KNOWS WHERE HE IS', .27)), billboard_trail_d=(('NO ADVERTS', .50), ('BEYOND THIS SIGN', .33)))
+TRAIL_LOOK = dict(billboard_trail_a=(('#b0a284', '#a29577', '#b7aa8e'), '#5a2a20', '#2f3a30', d_egg), billboard_trail_b=(('#5d7168', '#66796f', '#54675e'), '#e2dac6', '#d8b45a', d_arrow), billboard_trail_c=(('#a8896a', '#977a5d', '#b09374'), '#2a2622', '#6a241a', d_goat), billboard_trail_d=(('#7c3a2e', '#85453a', '#733226'), '#e6dfcd', '#e6dfcd', None))
 
 def neon_sign_post():
     """Diner sign, six metres: two steel posts, enamel boxes with neon letters, a yellow arrow set with bulbs, a star."""
@@ -1135,12 +1181,26 @@ def crane():
 PROPS = dict(cone=cone, barrier=barrier, barrel=barrel, bin=bin_, dumpster=dumpster, hydrant=hydrant, bench=bench, lamp=lamp, lamp_double=lamp_double, trafficlight=trafficlight, sign_stop=sign_stop, sign_arrow=sign_arrow,
     parking_meter=parking_meter, mailbox=mailbox, newsbox=newsbox, phonebox=phonebox, noodle_stall=noodle_stall, fruit_stall=fruit_stall, table_umbrella=table_umbrella, planter=planter, tree=tree, palm=palm, bush=bush,
     fence_wood=fence_wood, fence_chain=fence_chain, fence_metal=fence_metal, glass_panel=glass_panel, shop_window=shop_window, bollard=bollard, crate=crate, pallet=pallet, pipe_stack=pipe_stack, tyre_stack=tyre_stack,
-    scaffold=scaffold, billboard_small=billboard_small, vending_machine=vending_machine, cafe_chair=cafe_chair, bus_shelter=bus_shelter, portable_toilet=portable_toilet, generator=generator, floodlight=floodlight,
+    scaffold=scaffold, **{n: (lambda n=n, q=q: board(n, q)) for n, q in BOARDS.items()}, **{n: (lambda n=n, q=q: trail_board(n, q, *TRAIL_LOOK[n])) for n, q in TRAILS.items()}, vending_machine=vending_machine, cafe_chair=cafe_chair, bus_shelter=bus_shelter, portable_toilet=portable_toilet, generator=generator, floodlight=floodlight,
     neon_sign_post=neon_sign_post, kiosk=kiosk, statue=statue, container_small=container_small, gas_pump=gas_pump)
+
+def share(path, old=None):
+    """Blobs that are there twice are stored once: the eight boards differ in nothing but the place in the picture. old = a pack whose other meshes are taken over."""
+    seen = {}; out_ = []; off = 0; was = 0; meshes = {}
+    for d in ([old] if old else []) + [open(path, 'rb').read()]:
+        n = struct.unpack('<I', d[4:8])[0]; base = 8+n; new = json.loads(d[8:8+n])['meshes']; drop = lambda k: d is old and any(k == 'p_'+q or k.startswith('p_'+q+'_') for q in names); meshes.update({k: (e, d, base) for k, e in new.items() if not drop(k)})
+    for e, d, base in meshes.values():
+        size = dict(pos=8*e['vc'], nrm=(8 if e.get('n16') else 4)*e['vc'], col=4*e['vc'], mat=4*e['vc'], idx=(4 if e['i32'] else 2)*e['ic'], uv=8*e['vc'], col2=4*e['vc'])
+        for k, l in size.items():
+            if k not in e: continue
+            b = d[base+e[k]:base+e[k]+l]; b += bytes(-len(b) % 4); was += len(b)
+            if b not in seen: seen[b] = off; out_.append(b); off += len(b)
+            e[k] = seen[b]
+    js = json.dumps(dict(meshes={k: e for k, (e, _, _) in meshes.items()}), separators=(',', ':')).encode(); js += b' '*(-len(js) % 4); open(path, 'wb').write(b'WLP1'+struct.pack('<I', len(js))+js+b''.join(out_)); print(f'{len(meshes)} meshes, shared: {(was-off)/1024:.0f} KB saved, {(off+len(js))/1024:.0f} KB')
 
 FAR = ('lamp', 'lamp_double', 'tree', 'palm')   # these have a hand-made far version
 if __name__ == '__main__':
-    out = sys.argv[1]; names = sys.argv[2:]; items = []; bad = []
+    out = sys.argv[1]; names = [n for n in sys.argv[2:] if n != '--keep']; items = []; bad = []; old = open(out, 'rb').read() if '--keep' in sys.argv else None
     for n, f in PROPS.items():
         if names and n not in names: continue
         it, t = f().out(); lo_ = 0
@@ -1155,4 +1215,4 @@ if __name__ == '__main__':
     if not names or 'crane' in names:
         for it, t in crane(): items.append(it); print(f"{it['name']:16s} {t:4d} tris")
     if bad: print('CHECK:', bad)
-    write_pack(out, items)
+    write_pack(out, items); share(out, old)

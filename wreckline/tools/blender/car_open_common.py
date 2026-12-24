@@ -16,7 +16,7 @@ import dummy
 from mathutils.geometry import tessellate_polygon
 
 PWD = Style('#ffffff', PAINT2, .75)                      # powder coated frame: the player's second colour
-POL = Style('#c6c9ce', METAL, 1.0); SAT = Style('#a9acb1', METAL, .66); CAST = Style('#85888c', METAL, .38); GUN = Style('#4a4c51', METAL, .60); BLK = Style('#121315', MATTE, .50); RUB = Style('#0d0d0e', MATTE, .22); INKK = Style('#060607', MATTE, .15)
+LIPS = Style('#a3a6aa', METAL, .56); BRUSHED = Style('#85888c', METAL, .50); POL = Style('#c6c9ce', METAL, 1.0); SAT = Style('#a9acb1', METAL, .66); CAST = Style('#85888c', METAL, .38); GUN = Style('#4a4c51', METAL, .60); BLK = Style('#121315', MATTE, .50); RUB = Style('#0d0d0e', MATTE, .22); INKK = Style('#060607', MATTE, .15)
 ORANGE = Style('#e8620f', MATTE, .72); BRASS = Style('#c79a4b', METAL, .75); HOSE = Style('#1a1b1e', MATTE, .30); BRAID = Style('#9a9da1', METAL, .45); SCRN = Style('#1d2f3c', GLOW, .8, .16)
 CLEAR = Style('#ffffff', LENS_K, 1.0)
 
@@ -109,8 +109,8 @@ class Open(Car):
         if c.lo: return
         c.lathe([(-.008, r*1.02), (.002, r*1.26), (.013, r*1.0)], seg, st or PWD, part, 100, mirror, M=look(p, d))
     def pipe_end(c, p, d, r, st, part=None, deep=.05, mirror=True, seg=12, inner=INKK, lip=.004, back=.010):
-        """Open end of a pipe: rolled lip, dark bore."""
-        c.lathe([(-back, r), (-lip, r+lip*.6), (0, r-lip*.5), (-deep, r-lip*1.2), (-deep, 0)], seg, [st, st, inner, inner], part, 60, mirror, M=look(p, d))
+        """Open end of a pipe: flat brushed lip, dark bore."""
+        c.lathe([(-back, r), (-.004, r+.0015), (0, r-.001), (0, r-lip), (-deep, r-lip-.002), (-deep, 0)], seg, [st, st, LIPS, inner, inner], part, 40, mirror, M=look(p, d))
     # -- boxes and plates
     def brick(c, cen, size, st, part=None, r=.01, seg=1, mirror=True, M=None, taper=(1, 1), top=None):
         """Rounded box round `cen`, optionally turned by M (about its own middle). top: other style for the upper face."""

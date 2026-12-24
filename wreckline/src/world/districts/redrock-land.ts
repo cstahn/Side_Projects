@@ -173,6 +173,12 @@ export function buildRock(b: WorldBuilder): void {
   }
   // what you see of them is carved in Blender from the same shape, much finer: tools/blender/map_canyon.py
   for (const [name, x, y, z] of CANYON) b.model(name, x, y, z);
+  company(b);
+}
+/** The great rocks on the skyline (giants() in redrock-build.ts) stand at even distances. These make groups of two and three out of some of them and leave gaps between the others. On the cliff that ends the map, where no car gets. */
+const COMPANY: readonly (readonly [name: string, x: number, z: number, heading: number, scale: number])[] = [['rr_butte_b', -246, -914, 0.7, 0.85], ['rr_fins', -404, -906, 0.25, 1.05], ['rr_butte_b', 262, -908, 2.6, 0.6], ['rr_fins', 118, -902, -0.35, 0.8], ['rr_fins', 556, -900, 0.15, 1.1], ['rr_butte_b', -548, -912, 4.1, 1.05], ['rr_butte_b', 716, -905, 5.2, 0.7]];
+function company(b: WorldBuilder): void {
+  const Y = b.groundY; for (const [n, x, z, h, s] of COMPANY) { const [rx, rz] = n === 'rr_fins' ? [52, 16] : [34, 27]; let y = Y(x, z); /* its foot goes down to the lowest ground under its rim */ for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, u = Math.cos(a) * rx * s, v = Math.sin(a) * rz * s; y = Math.min(y, Math.max(Y(x, z) - 26, Y(x + u * Math.cos(h) + v * Math.sin(h), z - u * Math.sin(h) + v * Math.cos(h)))); } b.model(n, x, y - 1, z, h, { scale: s }); }
 }
 /** Stones that have come down: at most knee high, never where a wheel could tell the difference. Gone from 60 m on. */
 function stones(b: WorldBuilder, C: Col[], rows: V3[][], calm: number[]): void {

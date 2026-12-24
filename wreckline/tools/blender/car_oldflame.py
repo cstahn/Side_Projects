@@ -132,7 +132,7 @@ def engine(c):
         for i in range(4): zz = (i-1.5)*.138; b((.085, .010, zz), (.010, .052, .066), POL, r=0); c.lathe([(0, .011), (.030, .009), (.034, 0)], 6, PAINT2S, M=look((.088, .045, zz+.034), (1, .5, 0)))
     # pipes: four a side, out, back and up, each cut off square; blue and straw next to the head
     for i in range(4):
-        zz = EZ+(i-1.5)*.138; p0 = app(H, (.088, .008, zz-EZ)); q = [p0, p0+F((.055, -.055, .0)), p0+F((.150, -.060, .050)), p0+F((.225, .035, .120)), p0+F((.302, .300, .215))]; P, t = r(q, .0235, PIPE, bend=[0, .055, .09, .15, 0], seg=9, da=24, col=HEAT); c.pipe_end(P[-1]+t[-1]*.012, t[-1], .0250, POL, seg=10, deep=.055, back=.016); c.lathe([(0, .031), (.012, .030), (.014, .0235)], 10, POL, M=look(p0, F((.707, -.707, 0))))
+        zz = EZ+(i-1.5)*.138; p0 = app(H, (.088, .008, zz-EZ)); q = [p0, p0+F((.055, -.055, .0)), p0+F((.150, -.060, .050)), p0+F((.225, .035, .120)), p0+F((.302, .300, .215))]; P, t = r(q, .0235, PIPE, bend=[0, .055, .09, .15, 0], seg=9, da=24, col=HEAT); c.pipe_end(P[-1]+t[-1]*.014, t[-1], .0280, BRUSHED, seg=8, deep=.10, back=.030, lip=.008); c.lathe([(0, .031), (.012, .030), (.014, .0235)], 10, POL, M=look(p0, F((.707, -.707, 0))))
         if i == 0: tip = P[-1]
         ex = c.meta.setdefault('exhaust', []); [ex.append([round(s*P[-1][0], 3), round(P[-1][1]+.02, 3), round(P[-1][2]+.01, 3)]) for s in (-1, 1)] if i in (1, 3) else None
     # front: wheels and belt, pump, alternator, fan

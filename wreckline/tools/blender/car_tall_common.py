@@ -12,7 +12,7 @@ from wl import Style, MATTE, METAL, RUBBER, HEAD, TAIL, CARBON_K, GRILLE_K, CABI
 F = lambda x: np.asarray(x, float)
 PAN1, PAN2, PAN3 = Style('#62666c', MATTE, .30), Style('#7f848b', MATTE, .34), Style('#999ea5', MATTE, .36); PIPE = Style('#aca79d', MATTE, .62); CASE = Style('#92979d', MATTE, .5)      # pale on purpose: below a car there is only the light the road gives back
 DRUM = Style('#75797f', MATTE, .35); HANGER = Style('#26282b', MATTE, .3)
-BRIGHT = Style('#f1f2f4', METAL, .97); RIMB = Style('#a4a8ad', MATTE, .9); SOOT = Style('#1b1a19', MATTE, .15); SILL = Style('#a3a7ac', METAL, .6); CARD = Style('#6d7178', CABIN_K, .3); CARD2 = Style('#3f4248', CABIN_K, .35); GRIPM = Style('#b9bcc0', METAL, .7); SPK = Style('#17181a', MATTE, .4); BAY = Style('#565b62', MATTE, .3)
+BRIGHT = Style('#8a8d91', METAL, .52); RIMB = Style('#a3a6aa', METAL, .56); SOOT = Style('#0a0908', MATTE, .08); SILL = Style('#a3a7ac', METAL, .6); CARD = Style('#6d7178', CABIN_K, .3); CARD2 = Style('#3f4248', CABIN_K, .35); GRIPM = Style('#b9bcc0', METAL, .7); SPK = Style('#17181a', MATTE, .4); BAY = Style('#565b62', MATTE, .3)
 
 # ------------------------------------------------------------------ under the floor
 def pans(c, y, segs, ribs=(.30, .74), part='shell', dy=.0):
@@ -37,10 +37,10 @@ def exhaust(c, pts, r=.032, part='shell', mirror=False, st=PIPE, seg=8):
         a, b = P[i-1]-P[i], P[i+1]-P[i]; la, lb = np.linalg.norm(a), np.linalg.norm(b); d = min(.10, la*.45, lb*.45); A, B = P[i]+a/la*d, P[i]+b/lb*d; o += [A, (A+B)/4+P[i]/2, B] if c.hi else [P[i]]
     c.tube(o+[P[-1]], r, st, part, seg if c.hi else 4, mirror=mirror)
 def tip(c, at, r=.045, L=.17, part='shell', mirror=True, seg=18, st=None, wide=1.0, lean=0.0):
-    """Exhaust tip with a thick bright rim, looking back. at: middle of its mouth. wide: how much wider than high."""
+    """Exhaust tip of brushed steel with a flat lip 9 mm wide, 13 cm of soot inside, looking back. at: middle of its mouth. wide: how much wider than high."""
     st = st or BRIGHT; x, y, z = at; a = np.linspace(0, 2*math.pi, seg if c.hi else 8, endpoint=False); ring = lambda q, dz: np.stack([x+np.cos(a)*(r*q+r*(wide-1)*np.sign(np.cos(a))*0)*wide, y+np.sin(a)*r*q, z+dz-lean*np.sin(a)*r*q], -1); f = lambda rows, s, ang, look=None: c.grid(np.stack(rows), s, part, ang, wv=True, mirror=mirror, look=look); m = F((x, y, 0))
     if c.lo: f([ring(.95, -L), ring(1, 0)], st, 60); c.cap(ring(.98, 0), (0, 0, 1), st, part, mirror); c.cap(ring(.70, .003), (0, 0, 1), SOOT, part, mirror); return
-    f([ring(.93, -L), ring(1, -.012), ring(.985, -.002)], st, 60); f([ring(.985, -.002), ring(.95, .004), ring(.88, .003), ring(.85, -.004)], RIMB, 25, (0, 0, 1)); inn = lambda p: (m-p)*F((1, 1, 0)); f([ring(.85, -.004), ring(.80, -.09)], SOOT, 60, inn); c.cap(ring(.80, -.09), (0, 0, 1), SOOT, part, mirror)
+    f([ring(.93, -L), ring(1, -.012), ring(.985, -.002)], st, 60); k = 1-.0095/r; f([ring(.985, -.002), ring(.965, .002), ring(k, .002), ring(k-.02, -.005)], RIMB, 25, (0, 0, 1)); inn = lambda p: (m-p)*F((1, 1, 0)); f([ring(k-.02, -.005), ring(k-.06, -min(.13, L*.9))], SOOT, 60, inn); c.cap(ring(k-.06, -min(.13, L*.9)), (0, 0, 1), SOOT, part, mirror)
 
 # ------------------------------------------------------------------ doors
 def card(c, part, X, z0, z1, y0, y1, arm=.50, st=CARD, st2=CARD2, mirror=True, lift=.012):

@@ -51,26 +51,22 @@ def stringpole():
     return p
 
 def tarpcar():
-    """Somebody's pride and joy under a cover, not driven since the warranty ran out. The cover takes the tint."""
-    p = Prop('tarpcar', .06); C = S('#ffffff', PAINT, .12, smooth=62); L = 2.05; W = .92
-    # cross sections along z: (z, half width at the hem, half width on top, height)
-    R = [(-L, .78, .55, .62), (-L+.12, .88, .66, .82), (-.95, W, .74, .98), (-.42, W, .62, 1.46), (.75, W, .62, 1.48), (1.45, W, .7, 1.12), (L-.1, .88, .66, .98), (L, .8, .56, .7)]
-    if low(): R = [R[1], R[2], R[3], R[4], R[6]]
-    def tarp(m, rows, dx=0):
-        ring = lambda q: [(q[1]+dx, .2, q[0]), (q[1]+.0+dx, .55, q[0]), (q[2]+dx, q[3], q[0]), (-q[2]+dx, q[3], q[0]), (-q[1]+dx, .55, q[0]), (-q[1]+dx, .2, q[0])]
-        for A, B in zip(rows, rows[1:]):
-            a, b = ring(A), ring(B)
-            for i in range(5): m.poly([a[i], a[i+1], b[i+1], b[i]], C)
-    tarp(p.w, R); e = R[0]; f = R[-1]
-    for q, s in ((e, 1), (f, -1)): P = [(-q[1], .2, q[0]), (-q[1], .55, q[0]), (-q[2], q[3], q[0]), (q[2], q[3], q[0]), (q[1], .55, q[0]), (q[1], .2, q[0])]; p.w.poly(P[::s], C)
-    ROPE = S('#b8ab90', MATTE, .1)
-    for x, z in ((-.78, -1.3), (.78, -1.3), (-.78, 1.3), (.78, 1.3)): p.w.cyl(.31, .2, TYRE, x=x, y=.31, z=z, axis='x', seg=8 if low() else 10)
+    """Somebody's pride and joy under a cover, not driven since the warranty ran out. The cloth is simulated (cloth_cover.py), takes the tint and has a sewn seam along the middle; underneath stands one of the cars of the traffic."""
+    from cloth_cover import cover
+    p = Prop('tarpcar', .06, dirt=False); q = cover(); k = 'far' if low() else 'near'; P, N, I = q['P_'+k], q['N_'+k], q['I_'+k]; y0 = float(P[:, 1].min()); H = float(P[:, 1].max()); W = PM('cloth')
+    C = S('#ffffff', PAINT, .04); dim = lambda y: .62+.38*min(1, (y-y0)/.45)                            # the lower half metre of a cover is never clean again
+    def put(m, move=lambda v: v):
+        for t in I:
+            for i in t:
+                x, y, z = P[i]; n = N[i]; c = int(255*dim(y)); m.P.append(move((float(x)*.92, float(y), float(z)*.95))); m.N.append(tuple(float(v) for v in n)); m.C.append((c, int(c*.985), int(c*.955))); m.M.append((C.kind, int(C.gloss*255), 0, m.part)); m.C2.append((0, 0, 0, 0)); m.UV.append((0., 0.))   # plain cloth: the tint does not reach the second colour of a picture
+    put(p.w)
+    for x, z in ((-.74, -1.33), (.74, -1.33), (-.74, 1.29), (.74, 1.29)): p.w.cyl(.31, .2, TYRE, x=x*.93, y=.31, z=z, axis='x', seg=8 if low() else 16, bevel=0 if low() else .03)
+    p.w.box(1.30, .50, 3.5, S('#141516', MATTE, .1), y=.16); p.w.box(.9, .30, 1.1, S('#141516', MATTE, .1), y=.66, z=.35)                                                                              # what one sees under the hem: shadow
     if low(): return p
-    for z in (-1.0, .2, 1.3): h = 1.0 if z < -.5 else 1.49 if z < 1 else 1.2; p.w.tube([(-.94, .5, z), (-.7 if h > 1.3 else -.76, h+.0, z), (.7 if h > 1.3 else .76, h+.0, z), (.94, .5, z)], .022, ROPE, seg=3, caps=False)
-    a = p.k(whole=False, warp=.12); a.box(1.7, .05, 1.9, C, y=1.3, z=.2); a.box(1.6, .05, 1.2, C, y=.9, z=-1.4, rx=.15)                   # the cover, flying
-    b = p.k(whole=False); b.box(1.55, .5, 3.9, S('#7a2a2c', PAINT, .7), y=.3, taper=(.92, .96)); b.box(1.3, .42, 1.7, GLASS_, y=.8, z=.2, taper=(.8, .7))      # what was under it
-    c = p.k(whole=False); c.box(1.5, .06, 1.0, S('#7a2a2c', PAINT, .7), y=.82, z=-1.3); c.box(1.5, .16, .12, CHROME, y=.4, z=-2.0)
-    for x, z in ((-.78, 1.3), (.78, -1.3)): k = p.k(whole=False); k.cyl(.31, .2, TYRE, x=x, y=.31, z=z, axis='x', seg=8); k.cyl(.16, .21, STEEL, x=x, y=.31, z=z, axis='x', seg=6)
+    a = p.k(whole=False, warp=.16); put(a, lambda v: (v[0]*1.05, .7+v[1]*.55, v[2]*.96))                                                      # the cover, flying off in one piece
+    import map_street as MS; c = MS.parked('sedan_lo', False, False); c = MS.thinner(c, .7); b = p.k(whole=False, warp=.10); red = rgb('#6e2024')   # what was under it
+    for i in c['I']: m_ = c['M'][i]; b.P.append(tuple(float(v) for v in c['P'][i]*np.array([.96, .95, .93]))); b.N.append(tuple(float(v) for v in c['N'][i])); b.C.append(red if m_[0] in (1, 3) and m_[0] == 1 else tuple(int(v) for v in c['C'][i])); b.M.append((0 if m_[0] == 1 else int(m_[0]), int(m_[1]), 0, b.part)); b.C2.append((0, 0, 0, 0)); b.UV.append((0., 0.))
+    for x, z in ((-.78, 1.3), (.78, -1.3)): k = p.k(whole=False); k.cyl(.31, .2, TYRE, x=x, y=.31, z=z, axis='x', seg=10); k.cyl(.19, .21, STEEL, x=x, y=.31, z=z, axis='x', seg=8)
     return p
 
 def brickwall():

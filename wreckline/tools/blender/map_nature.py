@@ -4,7 +4,7 @@ Names: 'na_pine_a..c', 'na_palm', 'na_tree', 'na_bush' stand in for the props pi
 'na_rock_a..c' rocks. Trunks are as thick as before, so the colliders stay as they are.
 
 How a leafy crown is made (pines: see there): cards with a picture of one real branch each, stem at the middle of the crown, leaves outside, and behind them two or three dark cards with a whole crown on them, so that one never sees through.
- - Kind CUTOUT, aMat.z (glow byte) = how much it sways; above 5 the shader treats it as a leaf: light shines through, no hard shadow side (midnight.ts).
+ - Kind CUTOUT, aMat.z (glow byte) = how much it sways; above 5 (at every corner of a card, also at its foot: SW) the shader treats it as a leaf: light shines through, no hard shadow side (midnight.ts).
  - Normals are bent: they point away from the middle of the crown, not away from the card. So a crown is lit like one round thing. Both sides of a card share their corners and normals.
  - Shade is baked into aCol.a: dark inside and below."""
 import json, math, os, random, struct, sys
@@ -40,12 +40,6 @@ class M:
         l, u0, v0, u1, v1 = pic; q = [base-side*.5*taper, base+side*.5*taper, base+up+side*.5, base+up-side*.5]; uv = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
         i = [s.v(p, nrm(p), tint, shade(p), CUTOUT, gloss, sway[k > 1], (255, 255, 255), l, uv[k]) for k, p in enumerate(q)]; s.tri(i[0], i[1], i[2], i[0], i[2], i[3])
         if both: s.tri(i[2], i[1], i[0], i[3], i[2], i[0])
-        return s
-    def halves(s, base, up, side, pic, tint, mid, nrm, shade, sway=(.1, .3), gloss=.42):
-        """The same standing card, but dark along its middle line (tint `mid`): where two of them cross, the one seen edge-on would else be a bright stripe down the middle of the crown."""
-        l, u0, v0, u1, v1 = pic; um = (u0+u1)/2
-        for h, ue in ((-1, u0), (1, u1)):
-            q = [(base, mid, um, v0, 0), (base+side*.5*h, tint, ue, v0, 0), (base+side*.5*h+up, tint, ue, v1, 1), (base+up, mid, um, v1, 1)]; i = [s.v(p, nrm(p), c, shade(p), CUTOUT, gloss, sway[t], (255, 255, 255), l, (u, v)) for p, c, u, v, t in q]; s.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0])
         return s
     def limb(s, pts, r, seg, col=(118, 100, 84), col2=(92, 88, 70), layer=BARK, a0=.55, a1=1., tile=1.5, turn=0., gloss=.05, kind=MATTE):
         """Round tapering thing along points: trunks and branches. r = radius at every point."""
@@ -89,21 +83,24 @@ items = []
 def done(m, off=False): items.append(m.out(off)); P = items[-1]['P']; e = P.max(0)-P.min(0); print(f'{m.name:16s} {m.tris():4d} tris  {e[0]:.2f} x {e[1]:.2f} x {e[2]:.2f}  y0 {P[:, 1].min():.2f}')
 
 # ------------------------------------------------------------------ pines: every bough is a photograph of a whole bough at its true size, 1 to 3 m long, folded along its stem like a roof so that it
-# has a face from every side. The far version is a photograph of a whole tree that was put together from the same list of boughs (tools/textures/pinespec.py), on three crossed cards
+# has a face from every side. The far version is a photograph of a whole tree that was put together from the same list of boughs (tools/textures/pinespec.py), on three crossed cards, with a fifth of the boughs standing out of them
+SW = .028 # the foot of a leafy card. Not nought: only what sways is a leaf for the shader (vSurf.y > .02), and a card that changes from leaf to cardboard on its way up has a line across it
 FIR = [srgb(1, .96, .90), srgb(.86, .88, .86), srgb(.95, .88, .72)]
 def pine(name, H, R, seed, low=False, step=.72, per=6, bare=.17):
     m = M(name); rr = random.Random(seed); r0 = .10*R+.01; lean = V(rr.uniform(-.25, .25), 0, rr.uniform(-.25, .25)); ax = lambda u: V(lean[0]*u*u, H*u, lean[2]*u*u); at = lambda u: R*max(0, 1-u)**.80+.16
-    nr = lambda p: unit(V(p[0], .30*R*(.35+.65*p[1]/H), p[2])+V(0, .16*R, 0)); far = lambda p: lerp(.74, 1, ss(.1, .75, p[1]/H)); near = lambda p: lerp(.42, 1, ss(.10, .80, math.hypot(p[0], p[2])/(at(min(1, p[1]/H))+.1)))*lerp(.74, 1, ss(.05, .6, p[1]/H))
+    nr = lambda p: unit(V(p[0], .30*R*(.35+.65*p[1]/H), p[2])+V(0, .16*R, 0)); far = lambda p: lerp(.74, 1, ss(.1, .75, p[1]/H)); near = lambda p: lerp(.70, 1, ss(.10, .80, math.hypot(p[0], p[2])/(at(min(1, p[1]/H))+.1)))*lerp(.86, 1, ss(.05, .6, p[1]/H))
     m.limb([ax(u) for u in ((0, .24) if low else (0, .035, .15, .34))], (r0, r0*.40) if low else (r0*1.28, r0, r0*.72, r0*.30), 3 if low else 7, (112, 92, 76), (84, 78, 66), a0=.6, a1=.40)
     k_ = 1 if low else .84; W = R*2.17*k_; T = H*1.053*(1 if low else .97) # the photograph is 5.9 x 11.8 m, the tree in it 11.2 m high and 2.72 m to every side
     for k in range(3 if low else 2):
         a = seed+k*PI/(3 if low else 2); q = (V(0, 0, 0), V(lean[0], T, lean[2]), V(cos(a), 0, sin(a))*W, PINE)
-        if low: m.card(*q, srgb(1, .97, .92), nr, far, sway=(.0, .09))
-        else: m.halves(*q, srgb(.56, .58, .55), srgb(.20, .21, .20), nr, lambda p: far(p)*.5, sway=(.0, .09))
-    if low: return m
+        if low: m.card(*q, srgb(.88, .89, .82), nr, far, sway=(SW, .09))
+        else: m.card(*q, srgb(.80, .82, .74), nr, lambda p: far(p)*.84, sway=(SW, .09)) # what one sees between the boughs: more boughs, in their shade. Never black
     for n, (y, a, l, e, roll) in enumerate(boughs(H, R, seed, step, per, bare)):
+        if low and (n % 5 or y > H*.86): continue # from far away the same tree with a fifth of its boughs, wider ones: enough to break the outline and the flat sheets. Beyond 85 m props.ts leaves them out
         l_, u0, v0, u1, v1 = BOUGH[(n*7+seed) % 3]; vm = (v0+v1)/2; d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); x, z = x*cos(roll)+z*sin(roll), z*cos(roll)-x*sin(roll); b = ax(y/H); tip = b+d*l*1.04-V(0, .05*l, 0); w = l*.27*rr.uniform(.92, 1.12); f = rr.uniform(.42, .72); tint = FIR[(n*5+seed) % 3]; flip = n % 2; young = lerp(.92, 1, y/H)
         tint = tuple(int(c*young) for c in tint)
+        if low: # one sheet, not folded
+            w *= 1.35; q = ((b-x*w, u0, v0, .05), (tip-x*w, u1, v0, .24), (tip+x*w, u1, v1, .24), (b+x*w, u0, v1, .05)); i = [m.v(p, nr(p), tint, near(p), CUTOUT, .30, s_, (255, 255, 255), l_, (u, v)) for p, u, v, s_ in q]; m.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0]); continue
         for sg in (-1, 1): # one half of the roof, seen from both sides
             o = (x*sg*cos(f)-z*sin(f))*w; ve = v1 if (sg > 0) != flip else v0; q = ((b, u0, vm, .05), (tip, u1, vm, .24), (tip+o, u1, ve, .28), (b+o, u0, ve, .08)); i = [m.v(p, nr(p), tint, near(p), CUTOUT, .30, s_, (255, 255, 255), l_, (u, v)) for p, u, v, s_ in q]; m.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0])
     return m
@@ -158,7 +155,7 @@ tree(False); tree(True)
 def bush(low):
     rr = random.Random(4); K = [M(f'na_bush_k{k}') for k in range(3)]; whole = M('na_bush_lo'); g = lambda k: whole if low else K[k]; c = V(0, .35, 0); nr, sh = round_(c, 1.25, .5, 1.2); tone = srgb(.66, .64, .74)
     for k in range(3 if low else 5):
-        a = .3+k*PI/(3 if low else 5)*1.03; w = (2.5, 2.1, 2.25, 1.9, 2.3)[k]*(1.02 if low else .97); lx, lz = (0, 0) if low else (rr.uniform(-.25, .25), rr.uniform(-.25, .25)); g(k % 3).card(V((-.14, .18, 0, .1, -.2)[k], -.05, (0, 0, 0, .12, -.1)[k]), V(lx, 1.32*(1, .92, 1, .84, .9)[k], lz), V(cos(a), 0, sin(a)*.86)*w, SHRUB, tone, nr, sh, sway=(.0, .16))
+        a = .3+k*PI/(3 if low else 5)*1.03; w = (2.5, 2.1, 2.25, 1.9, 2.3)[k]*(1.02 if low else .97); lx, lz = (0, 0) if low else (rr.uniform(-.25, .25), rr.uniform(-.25, .25)); g(k % 3).card(V((-.14, .18, 0, .1, -.2)[k], -.05, (0, 0, 0, .12, -.1)[k]), V(lx, 1.32*(1, .92, 1, .84, .9)[k], lz), V(cos(a), 0, sin(a)*.86)*w, SHRUB, tone, nr, sh, sway=(SW, .16))
     if low: done(whole); return
     for k, d in enumerate(sphere(7, rr, .25)):
         e = V(d[0]*.95, d[1]*.72+.10, d[2]*.72); L = np.linalg.norm(e)*.8; b = e*.36; b[1] = max(b[1], .12); K[k % 3].card(b, unit(e)*L, side_of(unit(e), rr, L*1.05), FLOWER if k % 3 else OAK, srgb(.7, .82, .8) if k % 3 else OAKT[k % 3], nr, sh, sway=(.03, .22))

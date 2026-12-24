@@ -15,10 +15,10 @@ interface Floater { v: Vehicle; id: number; t: number; high: number; hop: number
 export class MoonBoots extends Base {
   readonly id = 'moonboots' as const;
   readonly inside: Floater[] = [];
-  private chunks: RAPIER.RigidBody[] = []; private bubble: THREE.Mesh; private motes: THREE.Mesh; private lamp: LightHandle; private tick = 0; private floated = 0;
+  private chunks: RAPIER.RigidBody[] = []; /** The edge of the bubble: dust that hangs over the road where the moon begins. */ private dome: THREE.Mesh; /** Grit and leaves that rise off the road inside. */ private floaters: THREE.Mesh; private lamp: LightHandle; private tick = 0; private floated = 0;
   constructor(c: Ctx, v: Vehicle) {
-    super(c, v); this.left = POWER.moonboots.seconds; this.bubble = c.art.take('bubble'); this.motes = c.art.take('moonmotes'); this.lamp = c.g.gfx.light(v.pos, POWER.moonboots.color, 0.5, 24);
-    if (v.grounded > 0) shove(c.g, v, 0, 3, 0, 0); c.g.audio.play('magnet', { pos: v.pos, rate: 0.55 }); c.art.flash.ring(v.pos, T.r, 0.6, POWER.moonboots.color, 0.8, v.up);
+    super(c, v); this.left = POWER.moonboots.seconds; this.dome = c.art.take('dome', v); this.floaters = c.art.take('floaters', v); this.lamp = c.g.gfx.light(v.pos, 0xd4e0f4, 0.22, 20);
+    if (v.grounded > 0) shove(c.g, v, 0, 3, 0, 0); c.g.audio.play('magnet', { pos: v.pos, rate: 0.55 }); c.art.flash.ring(v.pos, T.r, 0.9, 0.8, v.up);
   }
   get r(): number { return T.r * Math.sqrt(this.owner.mods.scale) * smooth(0, 0.45, this.t) * (0.25 + 0.75 * smooth(0, 0.35, this.left)); }
   /** How much the moon has a hold on a racer: nothing for the fast and low, everything for the slow and the airborne. */
@@ -42,10 +42,10 @@ export class MoonBoots extends Base {
     for (let i = this.chunks.length - 1; i >= 0; i--) { const b = this.chunks[i]; if (!alive(b)) { this.chunks.splice(i, 1); continue; } const p = b.translation(); b.linvel(LV); const wy = clamp((o.pos.y + 1.6 + (i % 7) * 0.8 - p.y) * 1.2, -1.5, 5); LV.y += g.physics.gravity * dt + (wy - LV.y) * Math.min(1, 2.6 * dt); b.setLinvel(LV, true); if (this.tick % 40 === 0) brand(g, b, by); }
   }
   draw(_dt: number, alpha: number): void {
-    const o = this.owner, R = Math.max(0.1, this.r); pose(o, alpha, P, Q); const gy = Math.min(P.y, floorAt(this.c.g, P.x, P.z, P.y)), u = dials(this.bubble), wob = 1 + 0.012 * Math.sin(this.t * 5); this.bubble.position.copy(P); this.bubble.scale.set(R * wob, R / wob, R * wob); u.uSeed.value = gy + 0.05; u.uK.value = 0.9;
-    this.motes.position.set(P.x, gy, P.z); dials(this.motes).uCol2.value.set(R * 0.95, R * 0.55, 1); this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 5; this.lamp.pos.z = P.z;
+    const o = this.owner, R = Math.max(0.1, this.r); pose(o, alpha, P, Q); const gy = Math.min(P.y, floorAt(this.c.g, P.x, P.z, P.y)), u = dials(this.dome); this.dome.position.copy(P); this.dome.scale.setScalar(R); u.uSeed.value = gy + 0.05; u.uK.value = 1;
+    this.floaters.position.set(P.x, gy, P.z); (dials(this.floaters).uCol2.value as THREE.Vector3).set(R * 0.95, R * 0.4, 1); this.lamp.pos.x = P.x; this.lamp.pos.y = P.y + 5; this.lamp.pos.z = P.z;
   }
   shaken(v: Vehicle): void { for (const f of this.inside) if (f.v === v) f.t = 99; }
   threatens(v: Vehicle): boolean { return isHero(v) && v !== this.owner && this.inside.some((f) => f.v === v && f.id === v.id); }
-  end(_why: EndReason): void { this.inside.length = 0; this.chunks.length = 0; this.c.art.put(this.bubble); this.c.art.put(this.motes); this.lamp.kill(); }
+  end(_why: EndReason): void { this.inside.length = 0; this.chunks.length = 0; this.c.art.put(this.dome); this.c.art.put(this.floaters); this.lamp.kill(); }
 }

@@ -1,26 +1,26 @@
-/** SPIN CYCLE: a small tornado with somebody's laundry in it. It hunts the leader, faster than they drive, but it corners like a wardrobe. */
+/** SPIN CYCLE: a dust devil with somebody's washing in it. It hunts the leader, faster than they drive, but it corners like a wardrobe. */
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, V3, Vehicle } from '../../core/types';
-import type { LightHandle } from '../../core/contracts';
 import { Layer } from '../../core/contracts';
 import { clamp, damp, headingOf, smooth, wrapPi } from '../../core/math';
 import { POWER, TUNE } from '../defs';
 import { finishOff, nameOf, alive, brand, chunksNear, floorAt, ghost, heft, isHero, isPlayer, leaderBut, same, servo, shove, spin, unhitch, type Ctx, type EndReason } from '../kit';
-import { dials } from '../art';
+import { devilR, dials, WASH } from '../art';
 import { Base } from './base';
 
 const T = TUNE.spincycle, O: V3 = { x: 0, y: 0, z: 0 }, D: V3 = { x: 0, y: 0, z: 0 };
+const P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), M = new THREE.Matrix4();
 interface Load { v: Vehicle; id: ActorId; t: number }
 
 export class SpinCycle extends Base {
   readonly id = 'spincycle' as const; override readonly tied = false;
   readonly pos: V3 = { x: 0, y: 0, z: 0 }; heading = 0; speed = 0; target: Vehicle | null = null; private targetId: ActorId = 0;
   readonly loads: Load[] = []; private free = new Map<ActorId, number>(); private chunks: RAPIER.RigidBody[] = []; private tick = 0; private was: V3 = { x: 0, y: 0, z: 0 }; private tossed = 0; private done = -1;
-  private funnel: THREE.Mesh; private wash: THREE.Mesh; private suds: THREE.Mesh; private lamp: LightHandle; private dust = 0; private mark: THREE.Mesh; private caught = false; private hum = 0; private floor = 0;
+  private devil: THREE.Mesh; private litter: THREE.Mesh; private wash: THREE.InstancedMesh[]; private dust = 0; private mark: THREE.Mesh; private caught = false; private hum = 0; private floor = 0;
   constructor(c: Ctx, v: Vehicle) {
     super(c, v); this.left = POWER.spincycle.seconds; const p = this.pos, f = v.fwd; p.x = v.pos.x + f.x * 10; p.z = v.pos.z + f.z * 10; p.y = this.floor = v.pos.y; Object.assign(this.was, p); this.heading = headingOf(v.vel.x || f.x, v.vel.z || f.z); if (v.speed < 4) this.heading = headingOf(f.x, f.z); this.speed = Math.max(T.min + 8, v.speed + 6);
-    this.funnel = c.art.take('funnel'); this.wash = c.art.take('laundry'); this.suds = c.art.take('suds'); this.mark = c.art.take('mark'); dials(this.mark).uCol.value.set(POWER.spincycle.color); this.lamp = c.g.gfx.light(p, POWER.spincycle.color, 0.8, 15); c.g.audio.play('magnet', { pos: p, rate: 0.4 }); this.aim();
+    this.devil = c.art.take('devil'); this.litter = c.art.take('litter'); this.wash = WASH.map((w) => c.art.take(w.id) as THREE.InstancedMesh); this.mark = c.art.take('mark'); c.g.audio.play('magnet', { pos: p, rate: 0.4 }); this.aim();
   }
   /** Who it wants. Racers first; on an empty road it goes shopping in traffic. */
   private aim(): void { const { g } = this.c; let t = same(g, this.owner, this.ownerId) ? leaderBut(g, this.owner) : null; if (!t || t.wrecked || this.free.has(t.id)) { t = null; let best = 1e9; for (const o of g.vehicles.list) { if (o === this.owner || o.wrecked || this.free.has(o.id)) continue; const d = Math.hypot(o.pos.x - this.pos.x, o.pos.z - this.pos.z), a = Math.abs(wrapPi(headingOf(o.pos.x - this.pos.x, o.pos.z - this.pos.z) - this.heading)), s = d * (1 + a) * (isHero(o) ? 0.4 : 1); if (d < 200 && s < best) { best = s; t = o; } } } this.target = t; this.targetId = t?.id ?? 0; }
@@ -61,10 +61,13 @@ export class SpinCycle extends Base {
   }
   draw(dt: number, alpha: number): void {
     const { g } = this.c, w = this.was, p = this.pos, x = w.x + (p.x - w.x) * alpha, y = w.y + (p.y - w.y) * alpha, z = w.z + (p.z - w.z) * alpha, open = smooth(0, 0.5, this.t) * (this.done >= 0 ? 1 - smooth(0.1, 0.9, this.done) : 1);
-    const s = 0.25 + 0.75 * open; this.funnel.position.set(x, y - 0.1, z); this.funnel.scale.set(s, s, s); dials(this.funnel).uK.value = open; this.wash.position.set(x, y, z); this.wash.rotation.set(0, -this.t * 6.5, 0); this.wash.scale.setScalar(s); this.suds.position.set(x, y, z); dials(this.suds).uK.value = open; this.lamp.pos.x = x; this.lamp.pos.y = y + 2.5; this.lamp.pos.z = z; this.lamp.intensity = 0.8 * open;
-    if ((this.dust -= dt) <= 0) { this.dust = 0.07; g.fx.burst('dust', { x, y: y + 0.2, z }, { power: 1.1, count: 4, size: 1.6 }); if (Math.random() < 0.3) g.fx.burst('papers', { x, y: y + 1, z }, { power: 1, count: 2 }); }
-    const t = this.target; if (t && this.done < 0 && isHero(t)) { this.mark.position.set(t.prevPos.x + (t.pos.x - t.prevPos.x) * alpha, t.pos.y + 0.12, t.prevPos.z + (t.pos.z - t.prevPos.z) * alpha); this.mark.scale.setScalar(4.2); this.mark.visible = true; } else this.mark.visible = false;
+    const s = 0.25 + 0.75 * open; this.devil.position.set(x, y - 0.1, z); this.devil.scale.setScalar(s); dials(this.devil).uK.value = open; this.litter.position.set(x, y, z); this.litter.scale.setScalar(s);
+    // the washing: every piece on its own way round, tumbling. What comes near the lens or between it and the player's car is not there
+    let n = 0; this.wash.forEach((w, k) => { const all = WASH[k].n; let c = 0; for (let i = 0; i < all; i++, n++) { const h = (n * 0.618 + this.t * (0.05 + 0.03 * ((n * 7) % 3))) % 1, up = 1.3 + h * 8.8, a = n * 2.399 - this.t * (5.2 - 2.4 * h), r = (devilR(up) * (0.92 + 0.22 * ((n * 5) % 4) / 3) + 0.25) * s, turn = this.t * (1.5 + (n % 3) * 0.6);
+      P.set(x + Math.cos(a) * r + Math.sin(g.time.real * 1.7 + h * 4.2) * h * h, y + up * s, z + Math.sin(a) * r); const q = (w === this.wash[4] ? 1.15 : 1.2) * s * smooth(0, 0.1, h) * smooth(1, 0.88, h) * this.c.art.room(P, 0.6); E.set(turn + n, -a, turn * 0.7 + n * 2.1); w.setMatrixAt(i, M.compose(P, Q.setFromEuler(E), S.setScalar(Math.max(q, 1e-4)))); c++; } w.count = c; w.instanceMatrix.needsUpdate = true; });
+    if ((this.dust -= dt) <= 0) { this.dust = 0.06; const a = Math.random() * 6.283, r = 1.4 + Math.random() * 1.2; D.x = x + Math.cos(a) * r; D.y = y + 0.3; D.z = z + Math.sin(a) * r; g.fx.burst('dust', D, { power: 1, count: 2, size: 1.7, vel: { x: -Math.sin(a) * -9, y: 3, z: Math.cos(a) * -9 } }); }
+    const t = this.target; if (t && this.done < 0 && isHero(t) && !isPlayer(t.id)) { /* the player is told in words */ this.mark.position.set(t.prevPos.x + (t.pos.x - t.prevPos.x) * alpha, t.pos.y + 0.12, t.prevPos.z + (t.pos.z - t.prevPos.z) * alpha); this.mark.scale.setScalar(3.1); this.mark.visible = true; } else this.mark.visible = false;
   }
   threatens(v: Vehicle): boolean { return this.done < 0 && (v === this.target || Math.hypot(v.pos.x - this.pos.x, v.pos.z - this.pos.z) < 25) && v !== this.owner; }
-  end(_why: EndReason): void { const a = this.c.art; a.put(this.funnel); a.put(this.wash); a.put(this.suds); a.put(this.mark); this.lamp.kill(); for (const l of this.loads) ghost(this.c.g, l.v, false); this.loads.length = 0; this.chunks.length = 0; this.free.clear(); this.target = null; }
+  end(_why: EndReason): void { const a = this.c.art; a.put(this.devil); a.put(this.litter); for (const w of this.wash) { w.count = 0; a.put(w); } a.put(this.mark); for (const l of this.loads) ghost(this.c.g, l.v, false); this.loads.length = 0; this.chunks.length = 0; this.free.clear(); this.target = null; }
 }

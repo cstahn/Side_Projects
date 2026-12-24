@@ -1,4 +1,4 @@
-"""The traffic tanker: nobody at the wheel. Brushed aluminium tank with a broad stripe, plain working cab, aluminium side guards, lifted third axle.
+"""The traffic tanker: a crash-test dummy at the wheel. Brushed aluminium tank with a broad stripe, plain working cab, aluminium side guards, lifted third axle.
   /opt/bvenv/bin/python tools/blender/car_tanker.py out.bin [--nolo] [--ao0] [--count]"""
 from car_heavy_common import *
 
@@ -12,11 +12,11 @@ def tanker(lo=False):
         cab_body(c, s, dict(corner=[closed(out)]+[a for p, a in st if p == 'shell'], bumper=[a for p, a in st if p == 'bumperF'], door=hd), dict(xt=.715, xb=.715, yt=1.38, yb=.70, part=False), PAINTS, PLASTIC); m = lambda a: lerp(u0, u1, a)
         lamp(c, s, out, [[(m(.06), y), (m(.96), y)] for y in (.898, .808)], [(m(.26), .853), (m(.62), .853)], .026, amber=None, w=.016)
         grille(c, s, s['grille'], [(y, .655, .022, .014) for y in (1.235, 1.165, 1.095)], 'shell'); grille(c, s, s['mouth'], [], 'bumperF', .05)
-        wipers(c, s); cab_inside(c, s, driver=False, seats=(1,), rack=True, bunk=False, seat_z=-3.62); engine_bay(c, s); plate(c, (0, .665, float(sk.P(0, .66)[2])-.006), .46, .10, 'N0 0N3', 'bumperF', -1); adr(c, 0, .86, float(sk.P(0, .86)[2])-.012, -1)
+        wipers(c, s); cab_inside(c, s, driver=False, seats=(1,), rack=True, bunk=False, seat_z=-3.62); engine_bay(c, s); T.number(c, 'GAS 33', (0, .665, float(sk.P(0, .66)[2])-.012), .50, .115, -1, 'bumperF'); adr(c, 0, .86, float(sk.P(0, .86)[2])-.012, -1)
     visor(c, s, .13, .05, lamps=()); truck_mirror(c, s, 1.315, 2.06, zn+.24, back=PLASTIC); lightbar(c, 2.77, -4.10)
     if not lo: [marker(c, sk.P(X(x), 2.60), (0, 0, -1), AMB) for x in (.30, .86)]
     # ---- wheels and frame
-    wk = dict(rim=STEELW, dish=STEELW, cap=STEELD); wk.update(n=8); steer(c, seg=24, **wk); duals(c, seg=24, **wk); tag(c, 4.05, seg=18, **wk)
+    wk = dict(rim=STEELW, dish=STEELW, cap=STEELD); wk.update(n=8); steer(c, seg=20, **wk); duals(c, seg=18, **wk); tag(c, 4.05, seg=16, **wk)
     S = Tank(-2.72, 4.74, 2.05, 1.175, 1.03, 2.7, .20); T_ = Style('#c3c7cc', METAL, .66, smooth=60); tank(c, S, T_, 5 if lo else 13, 1.8 if lo else .56, () if lo else (-1.95, .55, 3.05), ALU, bw=.07, bh=.007)
     stripe(c, S, 1.96, 2.14, -2.42, 4.40, PAINT2S, n=12); stripe(c, S, 1.90, 1.925, -2.42, 4.40, PAINTS, n=12) if not lo else None
     rails(c, -3.0, 4.74, cross=(-1.6, .4, 1.7, 3.5)); running_gear(c, 2.90, prop=-1.6); y = S.cy+S.ry; coaming(c, S, .40, -2.20, 4.30, .12, st=ALU, n=6)
@@ -31,6 +31,6 @@ def tanker(lo=False):
     # ---- stern: three square lights a side
     None if lo else c.box((-1.15, .70, 4.72), (1.15, .92, 4.78), FRAME, 'shell', 0, mirror=False); el = [(REDL, .06, .33, .16, .84), (REDL, .37, .64, .16, .84), (AMB, .68, .94, .16, .84)]
     rearlamp(c, .93, .81, 4.83, .42, .16, [(a, 1-e, 1-b, f, g) for a, b, e, f, g in el], lens=False); underrun(c, 4.905, .56, .62, tape=not lo, arms=.46)
-    if not lo: plate(c, (0, .81, 4.788), .50, .125, 'N0 0N3', 'shell')
+    if not lo: T.number(c, 'GAS 33', (0, .81, 4.794), .52, .130, 1, 'shell')
     c.piv.update(doorR=[1.15, 1.24, -4.52], doorL=[-1.15, 1.24, -4.52], lights=[0, 1.04, -4.86], bumperF=[-1.18, .69, -4.86], bumperR=[-1.18, .56, 4.78]); c.meta.update(lamps=[[-.92, .85, -4.89], [.92, .85, -4.89]], tails=[[-.93, .81, 4.84], [.93, .81, 4.84]]); return c
 if __name__ == '__main__': run(tanker)

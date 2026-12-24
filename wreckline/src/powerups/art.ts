@@ -1,17 +1,21 @@
 /** All meshes of the power-ups, made once and reused. Nothing here is created during a race after the first use of each kind. */
 import * as THREE from 'three';
 import type { Game } from '../core/contracts';
-import type { V3, Vehicle } from '../core/types';
+import type { Vehicle } from '../core/types';
 import { lerp, slerp } from '../core/math';
-import { POWER } from './defs';
-import { neon } from './neon';
+import { air, MINE } from './air';
 import { Transients } from './transient';
-import { ballShape, beaconShape, linkShape, laundryShape, magnetShape, parcelShape, plowShape } from './shape';
+import { itemGeo, roofOf, stripOf, type ItemId } from './shape';
 
-export type ArtId = 'magnet' | 'plow' | 'ball' | 'chain' | 'parcel' | 'laundry' | 'wave' | 'hearts' | 'heartmotes' | 'bubble' | 'moonmotes' | 'funnel' | 'suds' | 'bulbs' | 'star' | 'mark' | 'eyes' | 'beacon';
-export const LINKS = 13, EYES = 16;
-/** Radius of the tornado at height y. */
-export const funnelR = (y: number): number => 0.8 + Math.pow(Math.max(0, y) / 13, 1.5) * 5.2;
+export type ArtId = 'magnet' | 'plow' | 'ball' | 'chain' | 'parcel' | 'beacon' | 'late' | 'shirt' | 'jeans' | 'towel' | 'sock' | 'duck' | 'rail' | 'bulbs' | 'wave' | 'field' | 'scrap' | 'dome' | 'floaters' | 'devil' | 'litter' | 'glint' | 'mark';
+export const LINKS = 15, /** Roof signs at once. */ SIGNS = 16;
+/** Washing in a dust devil: how many of each, and the colours it comes in. */
+export const WASH: readonly { id: ArtId; n: number; cols: readonly number[] }[] = [{ id: 'shirt', n: 4, cols: [0xd9d6cd, 0x8fa3b5, 0x7a2f2a, 0xc7b98f] }, { id: 'jeans', n: 2, cols: [0x3b4c66, 0x5d6f86] }, { id: 'towel', n: 3, cols: [0xc9c3b4, 0x4f6d68, 0xb88a4a] }, { id: 'sock', n: 5, cols: [0xe2ded4, 0x2c2f36, 0x8a3b34, 0xd8d3c6, 0x4b5a48] }, { id: 'duck', n: 1, cols: [0xffffff] }];
+const SMALL = new Set<ArtId>(['chain', 'beacon', 'late', 'shirt', 'jeans', 'towel', 'sock', 'duck', 'rail']), COUNT: Partial<Record<ArtId, number>> = { chain: LINKS, late: SIGNS, shirt: 4, jeans: 2, towel: 3, sock: 5, duck: 1 }, CLOTH = new Set<ArtId>(['shirt', 'jeans', 'towel', 'sock']);
+const SOLID = ['magnet', 'plow', 'ball', 'chain', 'parcel', 'beacon', 'late', 'shirt', 'jeans', 'towel', 'sock', 'duck', 'rail'] as const, ALL: readonly ArtId[] = [...SOLID, 'bulbs', 'wave', 'field', 'scrap', 'dome', 'floaters', 'devil', 'litter', 'glint', 'mark'];
+/** Shape of the dust devil: radius at its foot and at its top, height. */
+export const DEVIL = new THREE.Vector3(0.9, 5.6, 13);
+/** Its radius at height y. */ export const devilR = (y: number): number => DEVIL.x + (DEVIL.y - DEVIL.x) * Math.pow(Math.min(1, Math.max(0, y / DEVIL.z)), 1.45);
 
 const Q0 = { x: 0, y: 0, z: 0, w: 1 };
 /** Where a car is drawn this frame. */
@@ -21,62 +25,69 @@ export function pose(v: Vehicle, alpha: number, p: THREE.Vector3, q: THREE.Quate
 
 export class Art {
   readonly root = new THREE.Group();
-  /** Rings and stars that look after themselves. */ readonly flash: Transients;
+  /** Rings and glints that look after themselves. */ readonly flash: Transients;
   /** Bodies of our own wrecking balls, so magnets and waves leave them alone. */ readonly balls = new Set<number>();
   private free = new Map<ArtId, THREE.Mesh[]>(); private made = new Map<ArtId, number>(); private geo = new Map<ArtId, THREE.BufferGeometry>(); private out = new Set<THREE.Object3D>();
   constructor(private g: Game) { this.root.name = 'powerups'; this.flash = new Transients(this, g); g.gfx.scene.add(this.root); }
 
-  /** Borrow a mesh. Give it back with `put`. */
-  take(id: ArtId): THREE.Mesh {
+  /** Borrow a mesh. Give it back with `put`. `on` = the car it is fixed to: what moves with the player's car stays as sharp as the car when the picture blurs with speed. */
+  take(id: ArtId, on?: Vehicle): THREE.Mesh {
     let l = this.free.get(id); if (!l) this.free.set(id, (l = [])); let m = l.pop();
     if (!m) { m = this.make(id); m.userData.art = id; this.made.set(id, (this.made.get(id) ?? 0) + 1); this.root.add(m); }
-    m.visible = true; m.scale.setScalar(1); m.quaternion.identity(); m.position.set(0, id === 'chain' || id === 'eyes' ? 0 : -500, 0); /* instanced ones place themselves */ const u = (m.material as THREE.ShaderMaterial).uniforms; if (u?.uK && u.uAge) { u.uK.value = 1; u.uAge.value = 0; }
+    if (on && (id === 'rail' || id === 'bulbs')) m.geometry = stripOf(this.g, on)[id];
+    m.visible = true; m.scale.setScalar(1); m.quaternion.identity(); m.position.set(0, COUNT[id] ? 0 : -500, 0); /* instanced ones place themselves */ const u = (m.material as THREE.ShaderMaterial).uniforms; if (u?.uOwn) u.uOwn.value = !on ? 0.5 : on.kind === 'player' ? 0 : 0.4; if (u?.uK && u.uAge) { u.uK.value = 1; u.uAge.value = 0; }
     this.out.add(m); return m;
   }
   put(m: THREE.Object3D | null): void { if (!m || !this.out.delete(m)) return; m.visible = false; this.free.get(m.userData.art as ArtId)!.push(m as THREE.Mesh); }
   /** For tests: how many are out, how many exist. */
   get stats(): { out: number; made: number } { let made = 0; for (const n of this.made.values()) made += n; return { out: this.out.size, made }; }
+  /** Measures one racer's car for its strip of lamps and its roof, if that has not happened yet: a few milliseconds that nobody notices before the race. */
+  fit(): void { for (const v of this.g.vehicles.list) if (v.kind !== 'traffic' && !this.known.has(v.def.model)) { this.known.add(v.def.model); stripOf(this.g, v); roofOf(this.g, v); return; } }
+  private known = new Set<string>();
+  /** Every frame: where the player's car is, so that nothing big hangs between it and the lens. */
+  view(alpha: number): void { const p = this.g.vehicles.player; if (!p) { MINE.value.w = 0; return; } MINE.value.set(lerp(p.prevPos.x, p.pos.x, alpha), lerp(p.prevPos.y, p.pos.y, alpha) + 0.7, lerp(p.prevPos.z, p.pos.z, alpha), this.g.playing ? 1 : 0); }
+  /** 0..1: may something r metres big be at p? Not on the lens and not between the lens and the player's car. */
+  room(p: THREE.Vector3, r: number): number {
+    const c = this.g.gfx.camera.position, dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, d = Math.hypot(dx, dy, dz); if (d < 7 + r * 3) return 0; let k = Math.min(1, (d - 7 - r * 3) / 2.5); const M = MINE.value; if (M.w < 0.5) return k;
+    const ax = M.x - c.x, ay = M.y - c.y, az = M.z - c.z, l = Math.hypot(ax, ay, az) || 1, t = (dx * ax + dy * ay + dz * az) / l; if (t > 0 && t < l + 0.5) { const s = Math.sqrt(Math.max(0, d * d - t * t)) * l / Math.max(1, t) - r; k = Math.min(k, Math.max(0, (s - 1.7) / 1.2)); } return k;
+  }
   /** Compile and build ahead of time, so the first use does not stutter. */
-  warm(): void { const l: THREE.Mesh[] = []; for (const id of ['magnet', 'plow', 'ball', 'chain', 'parcel', 'laundry', 'wave', 'hearts', 'heartmotes', 'bubble', 'moonmotes', 'funnel', 'suds', 'bulbs', 'star', 'mark', 'eyes', 'beacon'] as ArtId[]) l.push(this.take(id)); for (const m of l) this.put(m); const { renderer: r, camera, scene } = this.g.gfx; r.compile?.(this.root, camera, scene); }
+  warm(): void { const l: THREE.Mesh[] = []; for (const id of ALL) l.push(this.take(id)); for (const m of l) this.put(m); if (this.g.vehicles.player) this.fit(); const { renderer: r, camera, scene } = this.g.gfx; r.compile?.(this.root, camera, scene); }
 
   private geometry(id: ArtId): THREE.BufferGeometry {
     let g = this.geo.get(id); if (g) return g;
     switch (id) {
-      case 'magnet': g = magnetShape(); break; case 'plow': g = plowShape(); break; case 'beacon': g = beaconShape(); break; case 'ball': g = ballShape(); break; case 'chain': g = linkShape(); break; case 'parcel': g = parcelShape(); break; case 'laundry': g = laundryShape(funnelR); break;
-      case 'wave': g = waveGeo(); break;
-      case 'hearts': case 'mark': g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2); break;
-      case 'bubble': g = new THREE.SphereGeometry(1, 40, 24); break;
-      case 'funnel': g = new THREE.LatheGeometry(Array.from({ length: 13 }, (_, i) => new THREE.Vector2(funnelR(i * 13 / 12), i * 13 / 12)), 26); break;
-      case 'bulbs': g = bandGeo(); break;
-      case 'star': g = new THREE.PlaneGeometry(1, 1); break;
-      case 'eyes': g = new THREE.PlaneGeometry(1, 1); break;
-      default: { const n = id === 'suds' ? 110 : id === 'moonmotes' ? 170 : 60, p = new Float32Array(n * 3), s = new Float32Array(n); for (let i = 0; i < n; i++) { p[i * 3] = (i * 0.618034) % 1; p[i * 3 + 1] = (i * 0.754878 + 0.3) % 1; p[i * 3 + 2] = (i * 0.569840 + 0.7) % 1; s[i] = (i * 0.438579) % 1; } g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aSeed', new THREE.BufferAttribute(s, 1)); }
+      case 'chain': g = itemGeo(this.g, 'link'); break; case 'rail': case 'bulbs': g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3)); break;
+      case 'wave': g = waveGeo(); break; case 'devil': g = devilGeo(); break; case 'glint': g = new THREE.PlaneGeometry(1, 1); break;
+      case 'field': case 'mark': g = new THREE.PlaneGeometry(2, 2); g.rotateX(-Math.PI / 2); break;
+      case 'dome': g = new THREE.SphereGeometry(1, 40, 24); break;
+      case 'litter': g = bits(150); break; case 'floaters': g = bits(90); break; case 'scrap': g = bits(46); break;
+      default: g = itemGeo(this.g, id as ItemId);
     }
     this.geo.set(id, g); return g;
   }
   private make(id: ArtId): THREE.Mesh {
-    const g = this.geometry(id), gfx = this.g.gfx, c = (p: keyof typeof POWER) => POWER[p].color; let m: THREE.Object3D;
-    const solid = (n = 0, side: THREE.Side = THREE.FrontSide, small = false) => { const mat = gfx.material('prop', side === THREE.FrontSide ? {} : { side }); if (mat.uniforms) mat.uniforms.uSee = { value: new THREE.Vector4(0, 0, 0, 0) }; /* the ball on its chain is the show: never see-through */ let o: THREE.Mesh; if (n) { const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; o = im; } else o = new THREE.Mesh(g, mat); if (!small) { gfx.castShadow(o); gfx.reflect(o); } return o; };                                                  // small things save two draw calls each
-    const light = (mat: THREE.ShaderMaterial, order: number, mirror = false) => { const o = new THREE.Mesh(g, mat); o.renderOrder = order; if (mirror) gfx.reflect(o); return o; };
-    const motes = (col: number, r: number, h: number, kind: number) => { const o = new THREE.Points(g, neon('motes', col, new THREE.Vector3(r, h, kind))); o.renderOrder = 23; o.onBeforeRender = (rn) => { const s = rn.getRenderTarget(); (o.material as THREE.ShaderMaterial).uniforms.uSeed.value = (s ? s.height : 390) * 0.5; }; return o; };
+    const g = this.geometry(id), gfx = this.g.gfx; let m: THREE.Mesh;
+    const solid = (): THREE.Mesh => { const n = COUNT[id] ?? 0, mat = this.own(CLOTH.has(id)); let o: THREE.Mesh; if (n) { const im = new THREE.InstancedMesh(g, mat, n); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const w = WASH.find((q) => q.id === id); if (w) for (let i = 0; i < n; i++) im.setColorAt(i, new THREE.Color(w.cols[i % w.cols.length])); im.count = 0; o = im; } else o = new THREE.Mesh(g, mat); if (!SMALL.has(id)) { gfx.castShadow(o); gfx.reflect(o); } return o; }; // small things save two draw calls each
+    const soft = (mat: THREE.ShaderMaterial, order: number): THREE.Mesh => { const o = new THREE.Mesh(g, mat); o.renderOrder = order; return o; };
+    const loose = (mode: number, r: number, h: number, speed: number): THREE.Mesh => { const mat = air('litter', 0xffffff, new THREE.Vector3(r, h, speed)); mat.uniforms.uSeed.value = mode; return new THREE.Mesh(g, mat); };
     switch (id) {
-      case 'magnet': case 'plow': case 'ball': case 'parcel': m = solid(); break;
-      case 'beacon': m = solid(0, THREE.FrontSide, true); break;
-      case 'laundry': m = solid(0, THREE.DoubleSide); break;
-      case 'chain': m = solid(LINKS, THREE.FrontSide, true); break;
-      case 'wave': m = light(neon('wave', c('slammer')), 18, true); break;
-      case 'hearts': m = light(ground(neon('hearts', c('lovetrap'))), 6); break;
-      case 'heartmotes': m = motes(c('lovetrap'), 12, 3, 0); break;
-      case 'bubble': m = light(neon('bubble', c('moonboots'), 0xb06bff), 19, true); break;
-      case 'moonmotes': m = motes(0xbfd4ff, 22, 13, 1); break;
-      case 'funnel': m = light(neon('funnel', c('spincycle'), 0xff5fa8), 17, true); break;
-      case 'suds': m = motes(c('spincycle'), 6, 11, 2); break;
-      case 'bulbs': m = light(neon('bulbs', c('pinball'), 0xff2e9a), 18, true); break;
-      case 'star': m = light(neon('star', c('pinball')), 24); break;
-      case 'mark': m = light(ground(neon('mark', c('rushhour'))), 7); break;
-      case 'eyes': { const im = new THREE.InstancedMesh(g, neon('eyes', 0xff2810), EYES); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0; im.renderOrder = 22; m = im; break; }
+      case 'bulbs': m = new THREE.Mesh(g, air('bulbs', 0xff8a30, 0xffdca8)); break;
+      case 'wave': m = soft(air('wave', 0xbcac92), 18); break;
+      case 'field': m = soft(ground(air('field', 0xe8dccb)), 6); break;
+      case 'mark': m = soft(ground(air('mark', 0xf2ece0)), 7); break;
+      case 'dome': m = soft(air('dome', 0xb9b4a8, 0xcfe0ff), 19); break;
+      case 'devil': m = soft(air('devil', 0x9c8a72, DEVIL), 17); break;
+      case 'glint': m = soft(air('glint', 0xfff0d8), 24); break;
+      case 'litter': m = loose(0, DEVIL.y, DEVIL.z * 0.86, 1); break; case 'floaters': m = loose(1, 20, 9, 1); break; case 'scrap': m = loose(2, 7.5, 1.9, 1); break;
+      default: m = solid();
     }
-    m!.traverse((o) => { o.frustumCulled = false; }); return m! as THREE.Mesh;
+    m.traverse((o) => { o.frustumCulled = false; }); return m;
+  }
+  /** The surface of a thing: the shader of the street furniture, with two dials of its own (never see-through: the ball on its chain is the show; and how much it blurs with speed). */
+  private own(two: boolean): THREE.Material {
+    const b = this.g.gfx.material('prop', two ? { side: THREE.DoubleSide } : {}); if (!b.uniforms) return b; b.uniforms.uSee = { value: new THREE.Vector4(0, 0, 0, 0) }; // the shared one too: other modules count on it since the first version
+    const m = new THREE.ShaderMaterial({ name: b.name, vertexShader: b.vertexShader, fragmentShader: b.fragmentShader, uniforms: { ...b.uniforms, uSee: { value: new THREE.Vector4(0, 0, 0, 0) }, uOwn: { value: 0.5 } }, defines: b.defines, side: b.side }); m.userData.depth = b.userData.depth; return m;
   }
 }
 /** Lies on the road without fighting it for depth. */
@@ -84,19 +95,21 @@ function ground(m: THREE.ShaderMaterial): THREE.ShaderMaterial { m.polygonOffset
 
 /** Unit disc in rings plus a unit wall around it (y 0..1). */
 function waveGeo(): THREE.BufferGeometry {
-  const N = 56, R = [0.04, 0.3, 0.55, 0.75, 0.88, 0.96, 1], p: number[] = [], i: number[] = [];
+  const N = 72, R = [0.04, 0.3, 0.55, 0.75, 0.88, 0.96, 1], p: number[] = [], i: number[] = [];
   for (const r of R) for (let k = 0; k <= N; k++) { const a = (k / N) * Math.PI * 2; p.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
   for (let r = 0; r + 1 < R.length; r++) for (let k = 0; k < N; k++) { const a = r * (N + 1) + k, b = a + N + 1; i.push(a, b, a + 1, a + 1, b, b + 1); }
-  for (const y of [0.002, 0.45, 1]) for (let k = 0; k <= N; k++) { const a = (k / N) * Math.PI * 2; p.push(Math.cos(a), y, Math.sin(a)); }
-  const o = R.length * (N + 1); for (let r = 0; r < 2; r++) for (let k = 0; k < N; k++) { const a = o + r * (N + 1) + k, b = a + N + 1; i.push(a, b, a + 1, a + 1, b, b + 1); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.length), 3)); g.setIndex(i); return g;
+  for (const y of [0.002, 0.33, 0.66, 1]) for (let k = 0; k <= N; k++) { const a = (k / N) * Math.PI * 2; p.push(Math.cos(a), y, Math.sin(a)); }
+  const o = R.length * (N + 1); for (let r = 0; r < 3; r++) for (let k = 0; k < N; k++) { const a = o + r * (N + 1) + k, b = a + N + 1; i.push(a, b, a + 1, a + 1, b, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(i); return g;
 }
-/** Upright band around a rounded rectangle of half size 1 x 1; x and z are scaled to the car. */
-function bandGeo(): THREE.BufferGeometry {
-  const p: number[] = [], u: number[] = [], i: number[] = [], N = 72, at2 = (k: number) => { const a = (k / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), l = Math.pow(Math.pow(Math.abs(c), 5) + Math.pow(Math.abs(s), 5), -1 / 5); return [c * l, s * l]; }, cum = [0];
-  for (let k = 1; k <= N; k++) { const [x, z] = at2(k), [x0, z0] = at2(k - 1); cum.push(cum[k - 1] + Math.hypot(x - x0, (z - z0) * 2.3)); }                      // bulbs evenly spaced on a car-shaped outline
-  for (let k = 0; k <= N; k++) { const [x, z] = at2(k), t = cum[k] / cum[N]; p.push(x, -0.5, z, x, 0.5, z); u.push(t, 0, t, 1); if (k < N) { const b = k * 2; i.push(b, b + 1, b + 2, b + 2, b + 1, b + 3); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(u), 2)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(p.length), 3)); g.setIndex(i); return g;
+/** Two sleeves, outer and inner: the shader gives them their shape. */
+function devilGeo(): THREE.BufferGeometry {
+  const N = 30, M = 16, p: number[] = [], i: number[] = []; for (let s = 0; s < 2; s++) { const o = p.length / 3; for (let j = 0; j <= M; j++) for (let k = 0; k <= N; k++) p.push(k / N, j / M, s); for (let j = 0; j < M; j++) for (let k = 0; k < N; k++) { const a = o + j * (N + 1) + k, b = a + N + 1; i.push(a, b, a + 1, a + 1, b, b + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setIndex(i); return g;
+}
+/** n small cards with four random numbers each. */
+function bits(n: number): THREE.InstancedBufferGeometry {
+  const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = (i * 0.618034) % 1; a[i * 4 + 1] = (i * 0.754878 + 0.3) % 1; a[i * 4 + 2] = (i * 0.56984 + 0.7) % 1; a[i * 4 + 3] = (i * 0.438579) % 1; }
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0, 0, -0.5, 0, 0, 0.5, 0.5, 0, -0.5, 0.5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5]); g.setAttribute('iA', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = n; return g;
 }
 export const dials = (m: THREE.Object3D): Record<string, THREE.IUniform> => ((m as THREE.Mesh).material as THREE.ShaderMaterial).uniforms;
-export const V3of = (p: V3, o: THREE.Vector3): THREE.Vector3 => o.set(p.x, p.y, p.z);

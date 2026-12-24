@@ -2,6 +2,7 @@
   /opt/bvenv/bin/python tools/blender/car_taxi.py out.bin [--ao0] [--nolo] [--count] [--facing]"""
 from car_saloon_common import *
 import car_sedan as S
+import kit_traffic as T
 from car_meter import squares
 
 def sign(c, s, top=1.695, w=.29, z0=.10, z1=.26):
@@ -20,5 +21,8 @@ def belt(c, s):
     at = lambda k, q: float(np.interp(q, *ln[k][np.argsort(ln[k][:, 1])][:, [1, 0]].T)); dF, dR, dQ = (at(k, .74) for k in ('doorF', 'doorR', 'doorQ')); n0 = 0
     for a, b, part in ((dF, dR, 'doorR'), (dR, dQ, 'shell')): k = int((b-a-.012)//sq); us = a+(b-a-k*sq)/2+sq*np.arange(k); squares(c, sk, y, us, PAINT2S, part, first=n0, size=sq, lift=.0045); n0 += k
 
-def taxi(lo=False): return S.sedan(lo, extra=sign, name='taxi', top=PAINT2S, more=belt)
+def rims(c):
+    """Six broad dark spokes in a bright ring: a rim for a hundred thousand kilometres."""
+    k = dict(spokes=6, sw=(.058, .046), dish=.042, face=Style('#4b4e54', MATTE, .70), cap=Style('#c3c6ca', METAL, .8)); T.open_wheel(c, True, .240, .225, **k); c.tx = .775; T.open_wheel(c, False, .240, .255, **k); c.tx = .76
+def taxi(lo=False): return S.sedan(lo, extra=sign, name='taxi', top=PAINT2S, more=belt, rims=rims, text='CAB 22')
 if __name__ == '__main__': run(taxi)

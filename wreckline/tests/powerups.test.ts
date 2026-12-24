@@ -114,9 +114,9 @@ describe('SPIN CYCLE', () => {
 });
 
 describe('RUSH HOUR', () => {
-  test('pods turn on the victim, get angry eyes and give everything back', () => {
-    const a = r.car('rivet', 'rival', 3, -60), pods = [r.car('sedan', 'traffic', 4, -10), r.car('hatch', 'traffic', -4, -110, Math.PI), r.car('taxi', 'traffic', 3, -100, Math.PI)]; for (const p of pods) p.loose = false; const d0 = pods.map((p) => apart(p, a)); expect(go('rushhour')).toBe(true); r.secs(0.3); expect(pods.every((p) => p.glow === 0xff2810)).toBe(true); expect(r.of('honk').length).toBeGreaterThan(0);
-    r.secs(1.7); pods.forEach((p, i) => expect(apart(p, a)).toBeLessThan(d0[i] - 8)); r.secs(3); expect(r.of('impact').some((e) => e.a === a || e.b === a)).toBe(true); r.secs(6); expect(pods.every((p) => p.glow === 0)).toBe(true); expect(r.p.effects.length).toBe(0);
+  test('pods turn on the victim, put their sign up and give everything back', () => {
+    const a = r.car('rivet', 'rival', 3, -60), pods = [r.car('sedan', 'traffic', 4, -10), r.car('hatch', 'traffic', -4, -110, Math.PI), r.car('taxi', 'traffic', 3, -100, Math.PI)]; for (const p of pods) p.loose = false; const d0 = pods.map((p) => apart(p, a)); expect(go('rushhour')).toBe(true); r.secs(0.3); const hired = (): Vehicle[] => (r.p.effects.find((e) => e.id === 'rushhour') as unknown as { pods: { v: Vehicle }[] } | undefined)?.pods.map((p) => p.v) ?? []; expect(pods.every((p) => hired().includes(p))).toBe(true); expect(pods.every((p) => p.glow === 0)).toBe(true); /* since v0.2 no red light under them: a lit sign on the roof */ expect(r.of('honk').length).toBeGreaterThan(0);
+    r.secs(1.7); pods.forEach((p, i) => expect(apart(p, a)).toBeLessThan(d0[i] - 8)); r.secs(3); expect(r.of('impact').some((e) => e.a === a || e.b === a)).toBe(true); r.secs(6); expect(hired().length).toBe(0); expect(r.p.effects.length).toBe(0);
   });
   test('counter: off the road they give up', () => { const a = r.car('rivet', 'rival', 60, -60), pod = r.car('sedan', 'traffic', 3, -20); go('rushhour'); r.secs(3); expect(flat(pod)).toBeLessThan(4); expect(a.sinceHit).toBeGreaterThan(2); });
   test('needs traffic', () => { r.car('rivet', 'rival', 3, -60); expect(go('rushhour')).toBe(false); });
@@ -126,7 +126,7 @@ describe('with the real traffic module', () => {
   test('RUSH HOUR takes pods off their lanes and gives them back', async () => {
     r = await rig({ traffic: true }); const T = r.g.traffic as any, lane = r.g.world.lanes.find((l) => l.road === 'main' && l.pts[0].z > l.pts[l.pts.length - 1].z)!, back = r.g.world.lanes.find((l) => l.road === 'main' && l.pts[0].z < l.pts[l.pts.length - 1].z)!; r.v.place(r.me, { x: 30, y: 0, z: 60 }, 0, 0, true);
     const pods = [T.place('sedan', back.id, 330), T.place('hatch', back.id, 300), T.place('taxi', back.id, 270)].map((p: any) => p.v as Vehicle); r.secs(1); const x0 = pods.map((v) => v.pos.x), a = r.car('rivet', 'rival', 4, -5); expect(go('rushhour')).toBe(true); let hit = 0, moved = 0; r.secs(5, () => { pods.forEach((v, i) => { moved = Math.max(moved, Math.abs(v.pos.x - x0[i])); }); hit = r.of('impact').filter((e) => e.a === a || e.b === a).length; return false; });
-    expect(moved).toBeGreaterThan(2.5); expect(hit).toBeGreaterThan(0); r.p.reset!(); r.secs(7); const live = pods.filter((v) => !v.loose && !v.wrecked); for (const v of live) { expect(r.g.world.nearestLane(v.pos, 20)!.dist).toBeLessThan(4.5); expect(v.glow).not.toBe(0xff2810); } expect(lane).toBeTruthy();
+    expect(moved).toBeGreaterThan(2.5); expect(hit).toBeGreaterThan(0); r.p.reset!(); r.secs(7); const live = pods.filter((v) => !v.loose && !v.wrecked); for (const v of live) { expect(r.g.world.nearestLane(v.pos, 20)!.dist).toBeLessThan(4.5); expect(v.glow).toBe(0); } expect(lane).toBeTruthy();
   });
   test('everything else works on live pods', async () => {
     for (const id of ['slammer', 'lovetrap', 'moonboots', 'spincycle'] as PowerId[]) { r = await rig({ traffic: true }); const T = r.g.traffic as any, l = r.g.world.lanes.find((q) => q.road === 'main' && q.pts[0].z > q.pts[q.pts.length - 1].z)!; r.v.place(r.me, { x: l.pts[0].x + 2, y: 0, z: 0 }, 0, 12, true); r.cruise(r.me, 14); const pods = [390, 408, 425].map((s) => T.place('sedan', l.id, s).v as Vehicle); go(id); r.secs(3.2); expect(pods.filter((v) => v.loose || v.wrecked).length, id).toBeGreaterThan(0); }

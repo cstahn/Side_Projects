@@ -101,7 +101,7 @@ export const PAINTS: readonly Paint[] = [
   P('exit', 'Fire Exit', '#a8200f'), P('sodium', 'Street Lamp', '#c9560f'), P('ink', 'Wet Tarmac', '#16181c'), P('bone', 'Bone', '#d9d5cb'), P('steel', 'Bare Steel', '#83888c'),
   P('stop', 'Stop Light', '#9e0e18', 60), P('pool', 'Night Pool', '#13688f', 60), P('volt', 'High Voltage', '#dcb511', 60), P('moss', 'Dock Moss', '#46553f', 60),
   P('plum', 'Bruised Plum', '#41244f', 120, 4), P('flamingo', 'Lawn Flamingo', '#b64a72', 120, 5), P('mint', 'Mint Condition', '#86b8a6', 120, 8),
-  P('petrol', 'Petrol', '#0e3a44', 180, 10), P('blued', 'Blued Steel', '#33435a', 180, 11), P('rust', 'Honest Rust', '#7d3c1f', 180, 12), P('toxic', 'Toxic Asset', '#93b41e', 240, 14),
+  P('petrol', 'Petrol', '#0e3a44', 180, 10), P('blued', 'Blued Steel', '#40587a', 180, 11), P('rust', 'Honest Rust', '#7d3c1f', 180, 12), P('toxic', 'Toxic Asset', '#93b41e', 240, 14),
   P('deep', 'Deep End', '#14307f', 240, 16), P('copper', 'Stolen Copper', '#a9663f', 320, 19), P('ghost', 'Ghost Lilac', '#a29fb0', 320, 21),
   P('void', 'Void', '#08080a', 400, 27), P('trophy', 'Trophy Gold', '#b88c30', 600, 29),
 ];
@@ -114,8 +114,8 @@ export const STOCK: Record<string, { a: string; b: string; glow: string }> = {
   rivet: { a: '#a8200f', b: '#d9d5cb', glow: '#000000' }, pico: { a: '#dcb511', b: '#16181c', glow: '#000000' },
   tusk: { a: '#46553f', b: '#16181c', glow: '#000000' }, vesper: { a: '#41244f', b: '#a29fb0', glow: '#000000' },
   dunerat: { a: '#d9d5cb', b: '#16181c', glow: '#000000' }, ballast: { a: '#83888c', b: '#b88c30', glow: '#000000' },
-  switchblade: { a: '#33435a', b: '#9e0e18', glow: '#000000' }, lastsupper: { a: '#d9d5cb', b: '#b64a72', glow: '#000000' },
-  oldflame: { a: '#0e3a44', b: '#a9663f', glow: '#000000' }, meter: { a: '#b88c30', b: '#16181c', glow: '#000000' },
+  switchblade: { a: '#40587a', b: '#9e0e18', glow: '#000000' }, lastsupper: { a: '#d9d5cb', b: '#b64a72', glow: '#000000' },
+  oldflame: { a: '#0e3a44', b: '#a9663f', glow: '#000000' }, meter: { a: '#dcb511', b: '#16181c', glow: '#000000' },
   towtruck: { a: '#14307f', b: '#dcb511', glow: '#000000' }, highchair: { a: '#13688f', b: '#93b41e', glow: '#000000' },
   nightbus: { a: '#14307f', b: '#d9d5cb', glow: '#000000' }, premium: { a: '#9e0e18', b: '#d9d5cb', glow: '#000000' },
 };

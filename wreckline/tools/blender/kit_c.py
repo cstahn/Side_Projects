@@ -692,18 +692,20 @@ def wiper(c, a, b, up=.012, st=RUB):
     """Wiper on the glass from pivot a to tip b (points near the shape)."""
     if c.lo: return
     P = c.s.snap(np.linspace(a, b, 6)); N = c.s.normal(P); mid = abs(a[0]) < 9; c.tube(P+N*up*np.array([.6, 1.1, 1.2, 1.1, .9, .7])[:, None], np.array([.007, .006, .005, .004, .003, .002]), BLACK, 5, mid=mid, flat=.6); Q = c.s.snap(P[2]+np.linspace(-.35, 1.05, 6)[:, None]*(P[-1]-P[2])*1.0); c.tube(Q+c.s.normal(Q)*.005, .0035, st, 4, mid=mid)
-def plate(c, at, s, w=.50, h=.108, facing=1, rx=0.0, col='#e9e9e4', ink='#1c2a44', st2=GLOSSB):
+def plate(c, at, s, w=.50, h=.108, facing=1, rx=0.0, col='#e9e9e4', ink='#121418', st2=GLOSSB):
     """Number plate in a slim holder. facing 1 = back, -1 = front."""
     if c.lo: c.rbox(at, (w, h, .012), Style(col, MATTE, .4), .001, 0, rot=(rx, 0, 0), mid=True); return
     x, y, z = at; ca, sa = math.cos(rx), math.sin(rx); o = np.array(at, float); F = np.array((0, -sa, ca))*facing; U = np.array((0, ca, sa)); X = np.array((1., 0, 0))
     def quad(w, h, d, st): c.grid([[o+X*a*w/2+U*b*h/2+F*d for b in (-1, 1)] for a in (-1, 1)], st, out=F, mid=True)
     c.rbox(at, (w+.018, h+.018, .012), st2, .004, 1, rot=(rx, 0, 0), mid=True); quad(w, h, .0068, Style(col, MATTE, .45))
-    q = o+F*.0075-U*h*.30; text(c, s, h*.88, q, Style(ink, MATTE, .3), ry=0 if facing > 0 else math.pi, rx=-math.asin(F[1]), res=2)
+    q = o+F*.0075-U*h*.30; text(c, s, h*.92, q, Style(ink, GLOW, .3, 0), ry=0 if facing > 0 else math.pi, rx=-math.asin(F[1]), res=2, font='InterDisplay-ExtraBold.otf')      # a lamp that is off: the coarser bodies keep it whole
+BRUSHED = Style('#85888c', METAL, .50); LIPS = Style('#a3a6aa', METAL, .56); SOOTY = Style('#0a0908', MATTE, .08)
 def exhaust(c, at, r=.045, L=.26, st=CHROME, wall=None):
-    """Tail pipe: thick rolled tip (wall = how wide the bright rim is), brown and dark inside. at = middle of its mouth."""
+    """Tail pipe of brushed steel: flat lip (wall = how wide it is, 9 mm), soot inside. at = middle of its mouth."""
+    st = BRUSHED if st is CHROME else st
     x, y, z = at
     if c.lo: c.fan([(x+r*math.cos(a), y+r*math.sin(a), z) for a in np.arange(6)*1.0472], st, out=(0, 0, 1)); return
-    w = wall or r*.16; c.lathe([(-L, r*.92), (-.050, r*.98), (-.004, r), (.004, r-w*.25), (.003, r-w*.8), (-.008, r-w), (-L*.7, r-w*1.3)], 24, st, at, (0, 0, 1), stv=[IRON, st, RIMS, RIMS, RIMS, SOOT]); c.lathe([(-L*.6, r*.86), (-L*.6, 0)], 12, SOOT, at, (0, 0, 1))
+    w = wall or .0092; c.lathe([(-L, r*.92), (-.060, r*.97), (-.005, r), (.001, r-w*.2), (.001, r-w), (-.006, r-w*1.1), (-.135, r-w*1.5)], 24, st, at, (0, 0, 1), smooth=30, stv=[IRON, st, st, LIPS, LIPS, SOOTY]); c.lathe([(-.135, r-w*1.5), (-.135, 0)], 12, SOOTY, at, (0, 0, 1))
 def beam(c, z, y, half, back=0.10, h=.11, d=.06, st=STEEL, arms=.34):
     """Crash beam behind a bumper: what is left when the skin is gone. back = length of the two arms (sign = where the car is)."""
     c.part('shell')

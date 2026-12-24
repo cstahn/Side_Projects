@@ -1,14 +1,14 @@
 """TOTAL LOSS CLUB, kit_b: what is seen from behind and from below. For car_rivet, car_meter, car_sedan and car_taxi; every car of kit_b can use it (from kit_b_rear import *).
 The chase camera stands 1.95 m high and 5.7 m behind the middle of the car. For it:
   diffuser   dark channel low in the middle, with fins, end plates and a lower lip; beside it the body ends high, so that the tyres are seen
-  tips       exhaust pipes with a wide light rim, which reads as a bright ring by day and by night
+  tips       exhaust pipes: brushed grey tube, a flat lip 9 mm wide, 13 cm of soot inside
   underside  a floor in three greys with tunnel, exhaust line, gearbox, axle and arms: for jumps and roll-overs
   door_panel what a door shows when it hangs open: two colours, arm rest, handle, speaker
   glow_line  points along the lit lamps for the game (meta tailLine and lampLine)"""
 from kit_b import *
 
 TRAY = Style('#3d3f44', MATTE, .34); TRAY2 = Style('#222327', MATTE, .30); RIB = Style('#585b61', MATTE, .40); PIPE = Style('#a2a4a8', METAL, .55); CAST = Style('#75787d', METAL, .45)
-DIFF = Style('#1c1d20', MATTE, .45); FIN = Style('#33353a', MATTE, .62); TIP = Style('#dfe1e4', METAL, .68); RIM = Style('#989ca1', MATTE, .74)
+DIFF = Style('#1c1d20', MATTE, .45); FIN = Style('#33353a', MATTE, .62); TIP = Style('#85888c', METAL, .50); RIM = Style('#a3a6aa', METAL, .56); SOOT = Style('#0a0908', MATTE, .08)
 
 def along(P, t):
     """Points at the shares t (0..1) of the length of a polyline."""
@@ -38,11 +38,11 @@ def diffuser(c, w, z0, z1, y0, y1, fins=(.12, .24), lip=.158, plate_=True, part=
 def tips(c, spots, y, z, r=.056, part='shell', deep=.26, seg=16, sq=None):
     """Exhaust tips. spots: x; z: how far back they reach (number or function of x). sq = (half width, half height): flat pipes with round corners instead of round ones."""
     for x in spots:
-        zz = float(z(x) if callable(z) else z); P = [(zz-deep, .86), (zz-.030, .97), (zz-.010, 1), (zz, .95), (zz-.004, .80), (zz-.030, .76), (zz-.110, .74)]; st = [CAST, TIP, TIP, RIM, CAST, IRON]; c.meta.setdefault('exhaust', []); c.meta['exhaust'] += [[round(x, 3), y, round(zz+.018, 3)], [round(-x, 3), y, round(zz+.018, 3)]]
+        zz = float(z(x) if callable(z) else z); e = 1-.0092/(r if sq is None else sq[1]+.012); P = [(zz-deep, .88), (zz-.060, .97), (zz-.006, 1), (zz, .972), (zz, e), (zz-.007, e-.02), (zz-.135, e-.06)]; st = [CAST, TIP, TIP, RIM, RIM, SOOT]; c.meta.setdefault('exhaust', []); c.meta['exhaust'] += [[round(x, 3), y, round(zz+.018, 3)], [round(-x, 3), y, round(zz+.018, 3)]]
         if c.lo: P, st = [P[i] for i in (0, 2, 5)], [CAST, RIM]
         a = np.linspace(0, 2*math.pi, 6 if c.lo else seg, endpoint=False)+math.pi/8; ca, sa = np.cos(a), np.sin(a); k = 1 if sq is None else (np.abs(ca)**4+np.abs(sa)**4)**-.25; hx, hy = sq or (r, r); ring = lambda d, q: np.stack([x+ca*k*hx*q, y+sa*k*hy*q, 0*a+d], -1)
         for i, s in enumerate(st): m = 3 if c.hi else 1; c.grid(np.stack([ring(*P[i]), ring(*P[i+1])]), s, part, 60, wv=True, look=(0, 0, 1) if i == m else lambda p, g=1 if i < m else -1: (p-F((x, y, 0)))*[g, g, 0])
-        c.cap(ring(P[-1][0], P[-1][1]*1.0), (0, 0, 1), BLACK, part)
+        c.cap(ring(P[-1][0], P[-1][1]*1.0), (0, 0, 1), SOOT, part)
 
 def underside(c, s, y=.152, w=.82, inner=(.55, .55), tail=None, tunnel=.17):
     """Floor pan between the wheels in three greys. s: the car's shape (arches in s['A']); w: half width of the floor beside the cabin; tail: z where the diffuser takes over."""

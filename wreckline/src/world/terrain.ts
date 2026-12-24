@@ -35,6 +35,8 @@
  * WHEEL TRACKS: the two dark lines on every dirt track are pressed into the fine mesh itself (tracks, press()): triangles that lie exactly on the land, with the land's own look, only darker and barer
  * towards their middle. So they have no edge, and cost no draw call. Which lines: tracks.ts.
  *
+ * Where the mountains outside the map begin (range.ts) the land stays solid but is no longer drawn (veiled).
+ *
  * WHAT IT IS: 4 m grid over 2240 x 2240 m, 160 m chunks, 3 levels of detail (4, 8, 16 m) with skirts, one draw call per chunk,
  * one Rapier heightfield per chunk (a triangle mesh where there are holes). groundY() is a few array reads.
  */
@@ -45,6 +47,7 @@ import type { V3 } from '../core/types';
 import { Kind } from '../render/kinds';
 import type { LaneGraph, RoadSegment } from './lanes';
 import { baseHeight, coastZ, SEA_Y } from './districts/plan';
+import { hidden } from './range';
 
 type P2 = readonly [number, number];
 type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -86,7 +89,7 @@ const hard = { concrete: [0x8e8c86, 0x5c5a56] as Pair, asphalt: [0x4c4c4d, 0x262
 const TONES: Tone[] = [
   /* city  */ { rock: [0x827562, 0x9e8e74], sand: [0xb39d7c, 0x84705a], dirt: [0x8a745a, 0x5e4e3e], grass: [0x86705a, 0x606a3c], auto: 'grass', ...hard },
   /* west  */ { rock: [0x7e7a72, 0x9c978c], sand: [0xa8977c, 0x786a58], dirt: [0x877863, 0x5a5044], grass: [0x82705a, 0x64693e], auto: 'dirt', ...hard },
-  /* north */ { rock: [0xa8623f, 0xcb9870], sand: [0xb37a54, 0x8a5a3e], dirt: [0x9c6a4a, 0x6e4632], grass: [0xa0704e, 0x7e7a48], auto: 'sand', ...hard },
+  /* north */ { rock: [0x9b6248, 0xbc9271], sand: [0xa87b56, 0x7f5a42], dirt: [0x936949, 0x694734], grass: [0x9a7050, 0x7a7648], auto: 'sand', ...hard },
   /* south */ { rock: [0x93836a, 0xb3a080], sand: [0xbaa27c, 0x8c785a], dirt: [0x937a5a, 0x64523e], grass: [0x8c765a, 0x667040], auto: 'grass', ...hard },
   /* east  */ { rock: [0x84755f, 0xa08c70], sand: [0xb09a78, 0x82705a], dirt: [0x88705a, 0x5c4c3c], grass: [0x84705a, 0x5e6a3c], auto: 'grass', ...hard },
 ];
@@ -102,6 +105,7 @@ function regions(x: number, z: number): number[] {
 export interface TerrainChunk { mesh: THREE.Mesh | null; box: THREE.Box3; at: number[]; n: number[]; used: number; lod: number; state: number; cx: number; cz: number }
 /** A look = material << 8 | hand-picked colour (paintOf). NONE: there is no land. ROCK: the bare rock that lies over everything steep. */
 const NONE = 0xffff, ROCK = 0x7ff; /** Flag in a hand-picked colour: draw bare earth, whatever the surface is for the wheels. */ const EARTHY = 0x1000000; /** Earth that cars have worn bare [farm land, red country]: colour, second colour. */ const WORN: readonly (readonly [number, number])[] = [[0x7d6549, 0x54432f], [0x8e6044, 0x603e2c]]; /** The eight cells round a cell in the working memory, sides first. */ const AROUND = [1, -1, CH + 2, -CH - 2, CH + 3, CH + 1, -CH - 1, -CH - 3];
+const MEAN = { look: 0, rock: 0, list: [] as number[] };
 /** Working memory for one chunk, shared by all. */
 const VMAX = 24000, SCRATCH = { base: new Uint16Array((CH + 2) * (CH + 2)), rock: new Float32Array((CH + 2) * (CH + 2)), /** 1 = the edge of a worn track runs here. */ edge: new Uint8Array((CH + 2) * (CH + 2)), pos: new Float32Array(VMAX * 3), nrm: new Int8Array(VMAX * 4), col: new Uint8Array(VMAX * 4), mat: new Uint8Array(VMAX * 4), uv: new Float32Array(VMAX * 2), col2: new Uint8Array(VMAX * 4), idx: new Uint16Array(VMAX * 3), seen: new Int32Array(1681 * 64), look: new Int32Array(1681 * 64), at: new Int32Array(1681 * 64), /** Fine level: where the six indices of a cell begin, -1 = no land here. */ cell: new Int32Array(CH * CH), stamp: 0 };
 /** One rut: a line with a point at least every two metres and wherever it crosses the triangles of the land. `k` = how deep, 0..1; `w` = half its width; `red` = red country. */
@@ -297,6 +301,8 @@ export class Terrain {
   }
   /** Vertices and indices of the coarse mesh. Known once it was built; bake.ts stores it. */
   coarseSize: [number, number] = [0, 0];
+  /** The mountains outside the map and the carved banks are there (range.ts): the land under them is not drawn. Set before the first mesh is made. */
+  veiled = false;
   /** Which 20 m cells need a piece of sea (horizon.ts). Comes with a baked map. */
   seaCells: Uint8Array | null = null;
   private ruts = new Map<number, [Rut, number][]>();
@@ -341,8 +347,19 @@ export class Terrain {
     for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r][s]; out[0] += (a >> 16) * w[r]; out[1] += ((a >> 8) & 255) * w[r]; out[2] += (a & 255) * w[r]; out[3] += (b >> 16) * w[r]; out[4] += ((b >> 8) & 255) * w[r]; out[5] += (b & 255) * w[r]; }
     // bare earth on steep banks: grass fades out without an edge
     if (s === 'grass') { const e = 0.7 * sm(0.5, 0.85, slope); if (e > 0.01) for (let r = 0; r < 5; r++) { if (w[r] < 0.01) continue; const [a, b] = TONES[r].dirt, q = e * w[r]; out[0] += ((a >> 16) - out[0]) * q; out[1] += (((a >> 8) & 255) - out[1]) * q; out[2] += ((a & 255) - out[2]) * q; out[3] += ((b >> 16) - out[3]) * q; out[4] += (((b >> 8) & 255) - out[4]) * q; out[5] += ((b & 255) - out[5]) * q; } }
+    // the slopes under the range (range.ts) are of its colours: browner and darker than the desert floor
+    { const f = 0.8 * sm(-730, -860, z); if (f > 0.01) { out[0] *= 1 - 0.17 * f; out[1] *= 1 - 0.09 * f; out[2] *= 1 - 0.05 * f; out[3] *= 1 - 0.17 * f; out[4] *= 1 - 0.09 * f; out[5] *= 1 - 0.05 * f; } }
     // darker below the water line, deeper means darker
     const q = 0.5 + 0.5 * sm(SEA_Y - 3.5, SEA_Y + 0.4, y); if (q < 1) for (let i = 0; i < 6; i++) out[i] *= q;
+  }
+  /** What covers a coarse square and how much bare rock shows in it: the mean of up to 16 of its cells. One cell alone would turn a whole slope from sand to rock when the level of detail changes. Fills MEAN. */
+  private mean(i0: number, j0: number, st: number): void {
+    const { H, gone, kind, paintOf } = this, d = Math.max(1, st >> 2), L = MEAN.list; let rock = 0, n = 0; L.length = 0;
+    for (let q = d >> 1; q < st; q += d) for (let p = d >> 1; p < st; p += d) {
+      const i = lim(i0 + p, M - 1), j = lim(j0 + q, M - 1), c = j * M + i, k = j * N + i, s = kind[c], t = paintOf[c]; if (gone[c]) continue; const rise = this.rise(k); n++;
+      L.push(t && this.dyes[t - 1][0] & EARTHY ? (2 << 8) | t : s || t ? (s << 8) | t : SURFS.indexOf(this.auto(T0 + (i + 0.5) * CELL, T0 + (j + 0.5) * CELL, (H[k] + H[k + N + 1]) / 2)) << 8); rock += t || (s && rise > 0.78) ? 0 : !s && rise <= 0.78 ? 1 : sm(0.6, 0.96, rise);
+    }
+    if (n * 2 <= (st / d) ** 2) { MEAN.look = NONE; MEAN.rock = -1; return; } let best = 0; MEAN.look = L[0]; for (const l of L) { let m = 0; for (const o of L) if (o === l) m++; if (m > best || (m === best && l < MEAN.look)) { best = m; MEAN.look = l; } } MEAN.rock = rock / n;
   }
   /**
    * Geometry of a chunk with the levels lod0..lod1 one after the other in its index. null = nothing above water.
@@ -353,12 +370,14 @@ export class Terrain {
   chunkGeometry(cx: number, cz: number, lod0: number, lod1: number): { geometry: THREE.BufferGeometry; at: number[]; n: number[] } | null {
     const { H, gone, kind, paintOf, roadGap: gap } = this, I0 = cx * CH, J0 = cz * CH, sea = SEA_Y - 0.4, Q = CH + 1; let any = false;
     for (let j = J0; j < J0 + CH && !any; j++) for (let i = I0; i < I0 + CH; i++) { const k = j * N + i; if (!gone[j * M + i] && Math.max(H[k], H[k + 1], H[k + N], H[k + N + 1]) > sea) { any = true; break; } } if (!any) return null;
+    const veil = this.veiled ? hidden(T0 + I0 * CELL, T0 + J0 * CELL, CH, CELL) : null; if (veil?.every((v) => v === 1)) return null;
     const S = SCRATCH, B = S.base, R = S.rock, E = S.edge, W = CH + 2, trod = (i: number, j: number): boolean => { const p = paintOf[lim(j, M - 1) * M + lim(i, M - 1)]; return p > 0 && (this.dyes[p - 1][0] & EARTHY) > 0; }; let nv = 0, ni = 0; const at: number[] = [], cn: number[] = [], col = [0, 0, 0, 0, 0, 0], sec = [0, 0, 0, 0, 0, 0];
     for (let lod = lod0; lod <= lod1; lod++) {
       const st = 1 << lod, half = st >> 1, from = ni, drop = [0.14, 0.35, 0.9, 1.8][lod], looks: number[] = [], sk = 1.5 + st * 1.2, m = CH / st; S.stamp++;
       // every cell of this level and one more all round: what covers it, and how much bare rock shows
       for (let b = -1; b <= m; b++) for (let a = -1; a <= m; a++) {
         const i = lim(I0 + a * st + half, M - 1), j = lim(J0 + b * st + half, M - 1), c = j * M + i, k = j * N + i, o = (b + 1) * W + a + 1, s = kind[c], p = paintOf[c]; { const me = trod(i, j); let e = 0; for (let y = -1; y <= 1 && !e; y++) for (let x = -1; x <= 1; x++) if (trod(i + x * st, j + y * st) !== me) { e = 1; break; } E[o] = e; } if (gone[c]) { B[o] = NONE; R[o] = -1; continue; }
+        if (lod) { this.mean(I0 + a * st, J0 + b * st, st); B[o] = MEAN.look; R[o] = MEAN.rock; continue; }
         const rise = this.rise(k); B[o] = p && this.dyes[p - 1][0] & EARTHY ? (2 << 8) | p : s || p ? (s << 8) | p : SURFS.indexOf(this.auto(T0 + (i + 0.5) * CELL, T0 + (j + 0.5) * CELL, (H[k] + H[k + N + 1]) / 2)) << 8; R[o] = p || (s && rise > 0.78) ? 0 : !s && rise <= 0.78 ? 1 : sm(0.6, 0.96, rise);
       }
       /** Share of bare rock at a corner of the grid: a narrow bank counts as much as a wide one. None where a track ends: a square can blend only two looks, and there they are earth and grass. */
@@ -381,7 +400,7 @@ export class Terrain {
         if (two !== 0x7fe) { const a = (i - I0) / st, b = (j - J0) / st; paint(two, x, z, k, sec); S.uv[nv * 2] = pack(sec[0], sec[1], sec[2]); S.uv[nv * 2 + 1] = pack(sec[3], sec[4], sec[5]); S.mat[p4 + 2] = pic(two); S.mat[p4 + 3] = Math.round((two === ROCK ? bare(a, b) : share(a, b, one, two)) * 255); } return nv++;
       };
       for (let b = 0; b < m; b++) for (let a = 0; a < m; a++) {
-        const i = I0 + a * st, j = J0 + b * st; let lost = 0; if (!lod) S.cell[b * CH + a] = -1; if (st === 1) lost = gone[j * M + i]; else for (let q = 0; q < st; q++) for (let p = 0; p < st; p++) if (gone[(j + q) * M + i + p]) lost++; if (lost > (st * st) / 2) continue;
+        const i = I0 + a * st, j = J0 + b * st; let lost = 0, rock = 0; if (!lod) S.cell[b * CH + a] = -1; for (let q = 0; q < st; q++) for (let p = 0; p < st; p++) { const v = veil ? veil[(b * st + q) * CH + a * st + p] : 0; if (v === 2) rock++; else if (v || gone[(j + q) * M + i + p]) lost++; } if (lost > (st * st) / 2 || lost + rock === st * st) continue; /* land beside carved rock is drawn even in a coarse level: better a corner of it too much than a hole */
         const k = j * N + i, o = (b + 1) * W + a + 1; if (Math.max(H[k], H[k + st], H[k + st * N], H[k + st * N + st]) < sea) continue;
         let one = B[o], two = 0x7fe; if (one === NONE) one = SURFS.indexOf('dirt') << 8;
         const rk = Math.max(bare(a, b), bare(a + 1, b), bare(a, b + 1), bare(a + 1, b + 1)); if (rk < 0.45) for (const d of AROUND) { const q = B[o + d]; if (q !== one && q !== NONE) { two = Math.max(one, q); one = Math.min(one, q); break; } } if (two === 0x7fe && rk > 0.04) two = ROCK; /* a little rock counts less than the border between two looks */
@@ -394,14 +413,14 @@ export class Terrain {
     }
     const g = new THREE.BufferGeometry(), A = (n: string, d: Float32Array | Int8Array | Uint8Array, w: number, norm = false) => g.setAttribute(n, new THREE.BufferAttribute(d, w, norm));
     A('position', S.pos.slice(0, nv * 3), 3); A('normal', S.nrm.slice(0, nv * 4), 4, true); A('aCol', S.col.slice(0, nv * 4), 4, true); A('aMat', S.mat.slice(0, nv * 4), 4); A('uv', S.uv.slice(0, nv * 2), 2); A('aCol2', S.col2.slice(0, nv * 4), 4);
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(S.idx.subarray(0, ni)), 1)); g.computeBoundingBox(); g.boundingSphere = g.boundingBox!.getBoundingSphere(new THREE.Sphere()); return { geometry: g, at, n: cn };
+    if (!ni) return null; g.setIndex(new THREE.BufferAttribute(new Uint16Array(S.idx.subarray(0, ni)), 1)); g.computeBoundingBox(); g.boundingSphere = g.boundingBox!.getBoundingSphere(new THREE.Sphere()); return { geometry: g, at, n: cn };
   }
   private tick = 0;
   /** Picks the level of detail for every chunk and writes the index list of the coarse ones in view. Call once per frame, costs next to nothing. `all` = make every fine mesh that is needed now. */
   update(cam: V3, all = false, view?: THREE.Frustum): void {
     this.tick++; let make = all ? 99 : 1, fine = 0, changed = false;
     for (const c of this.chunks) {
-      const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), Math.max(0, cam.y - b.max.y)); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; c.lod = l;
+      const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), Math.max(0, cam.y - b.max.y)); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; if (l === 3 && b.max.y - b.min.y > 52) l = 2; /* hills keep their shape */ c.lod = l;
       if (l === 0) { c.used = this.tick; if (!c.mesh && make > 0) { make--; const g = this.chunkGeometry(c.cx, c.cz, 0, 0); if (g) { const m = (c.mesh = new THREE.Mesh(this.withRuts(g.geometry, c.cx, c.cz), this.look)); m.name = 'land-near'; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); } } }
       if (c.mesh) { c.mesh.visible = l === 0; fine++; }
       const state = (l === 0 && c.mesh) || (d > LOD[3] && b.max.y < PEAK) || (view && !view.intersectsBox(this.bigger.copy(b).expandByScalar(10))) ? 0 : Math.max(1, l); if (state !== c.state) { c.state = state; changed = true; }

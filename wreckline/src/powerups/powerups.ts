@@ -38,6 +38,7 @@ export interface Powerups extends IPowerups {
   /** Is this a good moment for what this car holds? */ wantsToUse(v: Vehicle): boolean;
   /** What is after this car right now, or null. */ threat(v: Vehicle): Threat | null;
   /** Stop everything `v` has running (or everything at all). */ cancel(v?: Vehicle): void;
+  /** The run is over: every effect, light, ring and warning ends now, without a last bang, and all pockets are empty. Wired to the event 'runEnd'; anybody may call it. */ stopAll(): void;
   /** Put an item on the road ahead of this car (the ice cream truck's talent). */ drop(v: Vehicle): void;
 }
 interface Pocket { id: ActorId; power: PowerDef; t: number; eager: number; /** When it was refused for want of a victim. */ no?: number }
@@ -64,6 +65,7 @@ class PowerupSystem implements Powerups {
     ev.on('wreck', (e) => { for (const x of this.effects) if (x.tied && x.owner === e.victim && !x.over) x.over = 'wreck'; });
     ev.on('smash', (e) => { if (e.big && e.instigator) this.gift(e.instigator, 0.12); });
     ev.on('streak', (e) => { if (e.count >= 3) this.gift(PLAYER, e.count >= 5 ? 1 : 0.4); });
+    ev.on('runEnd', () => { this.ending = true; });
     g.physics.onContact((k) => { for (const x of this.effects) { if (x.over) continue; this.busy = x; if (x instanceof BallAndPain) x.contact(k); else if (x instanceof HotPotato && k.a.kind === 'vehicle' && k.b.kind === 'vehicle') x.touched(k.a.vehicle, k.b.vehicle); } this.busy = null; });
   }
 
@@ -96,7 +98,7 @@ class PowerupSystem implements Powerups {
   }
   private collect(v: Vehicle, p: Pad): boolean {
     const did = (v as { did?: { treat: number } }).did; if (p.once && did) did.treat++;
-    if (this.slot(v)) { if (!p.once) return false; v.boost = Math.min(v.boostMax, v.boost + 0.4); this.g.ui.tag('EXTRA BOOST', p.pos); return true; /* hands full: at least it is sweet */ } this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.4, z: p.pos.z }, c = POWER[p.id].color; this.art.flash.star(at, 3.5, c, 0.8); this.g.fx.burst('confetti', at, { color: c, power: 1.2, count: 22, vel: v.vel }); this.g.gfx.light(at, c, 0.8, 11, 0.3); if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
+    if (this.slot(v)) { if (!p.once) return false; v.boost = Math.min(v.boostMax, v.boost + 0.4); this.g.ui.tag('EXTRA BOOST', p.pos); return true; /* hands full: at least it is sweet */ } this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.35, z: p.pos.z }; this.art.flash.glint(at, 1.1, 0.9, 0.2); /* a glint where it stood, and that is all: sound, the button and a tap in the hand say the rest */ if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
   }
   /** The sponsor likes what it sees. */
   private gift(to: ActorId, chance: number): void {
@@ -171,14 +173,16 @@ class PowerupSystem implements Powerups {
     if (this.autoRivals && g.playing) { if (this.tick % 15 === 0) this.rivals(); this.dodge(dt); }
     if (this.spared && this.effects.length) { const p = g.vehicles.player; for (const e of this.effects) if (!e.over && e.ownerId !== PLAYER && e.threatens?.(p)) e.over = 'gone'; } // whatever is after the player gives up at the flag
     for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; this.busy = e; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); } this.busy = null;
-    this.obey(dt); this.care(dt); this.sweep(); this.pickups.fixed(dt); if (this.tick % 10 === 0) this.warn(); if (this.tick % 120 === 0) for (const v of this.pocket.keys()) this.slot(v);
+    this.obey(dt); this.care(dt); this.sweep(); this.pickups.fixed(dt); if (this.tick % 10 === 0) this.warn(); if (this.tick % 120 === 0) for (const v of this.pocket.keys()) this.slot(v); if (this.tick % 30 === 7) this.art.fit();
   }
   postPhysics(dt: number): void { for (const e of this.effects) if (!e.over) { this.busy = e; e.post?.(dt); } this.busy = null; this.sweep(); }
-  update(dt: number, _real: number, alpha: number): void { for (const e of this.effects) e.draw?.(dt, alpha); this.art.flash.update(dt); if (this.g.playing) this.pickups.draw(dt); else this.pickups.mesh.visible = false; }
+  update(dt: number, _real: number, alpha: number): void { if (this.ending) this.stopAll(); this.art.view(alpha); for (const e of this.effects) e.draw?.(dt, alpha); this.art.flash.update(dt); if (this.g.playing) this.pickups.draw(dt); else this.pickups.mesh.visible = false; }
   private sweep(): void { for (let i = this.effects.length - 1; i >= 0; i--) if (this.effects[i].over) this.finish(i, this.effects[i].over!); }
   private finish(i: number, why: EndReason): void { const e = this.effects[i]; this.effects.splice(i, 1); e.end(why); if (why !== 'reset') this.g.events.emit('powerupEnd', { v: e.owner, id: e.id }); }
   cancel(v?: Vehicle): void { for (let i = this.effects.length - 1; i >= 0; i--) if (!v || this.effects[i].owner === v) this.finish(i, 'reset'); if (!v) this.pocket.clear(); else this.pocket.delete(v); }
-  reset(): void { this.careT = 0; this.care(0); for (let i = this.effects.length - 1; i >= 0; i--) this.finish(i, 'reset'); for (const v of this.touched) clean(v); this.touched.clear(); this.pocket.clear(); this.nerves.clear(); this.art.flash.clear(); this.pickups.reset(); this.giftT = 0; this.mercy = 0; if (this.hinted) { this.hinted = ''; this.g.ui.hint(null); } }
+  stopAll(): void { this.ending = false; this.cancel(); this.careT = 0; this.care(0); for (const v of this.touched) clean(v); this.touched.clear(); this.nerves.clear(); this.art.flash.clear(); if (this.hinted) { this.hinted = ''; this.g.ui.hint(null); } }
+  /** Asked for by 'runEnd', which may come from anywhere, even from inside an effect: done in the next update(), before the picture is drawn. */ private ending = false;
+  reset(): void { this.ending = false; this.careT = 0; this.care(0); for (let i = this.effects.length - 1; i >= 0; i--) this.finish(i, 'reset'); for (const v of this.touched) clean(v); this.touched.clear(); this.pocket.clear(); this.nerves.clear(); this.art.flash.clear(); this.pickups.reset(); this.giftT = 0; this.mercy = 0; if (this.hinted) { this.hinted = ''; this.g.ui.hint(null); } }
 }
 /** See care(). */ const CARE = 2.4, CV: V3 = { x: 0, y: 0, z: 0 };
 /** Seconds of peace after somebody had a go at the player. Being picked on by six drivers in a row is not a game. */

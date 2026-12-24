@@ -6,6 +6,7 @@ import { clamp } from '../../core/math';
 import { POWER, TUNE } from '../defs';
 import { gentle, finishOff, nameOf, gap, heft, isHero, isPlayer, rivalOf, same, spin, type Ctx, type EndReason } from '../kit';
 import { pose } from '../art';
+import { roofOf } from '../shape';
 import { Base } from './base';
 import { BombClock, type Whose } from '../bombclock';
 
@@ -18,7 +19,7 @@ export class HotPotato extends Base {
   private fly = 0; private start = new THREE.Vector3(); private last: { id: ActorId; t: number } = { id: 0, t: -9 }; private beep = 0; private pulse = 0; private mesh: THREE.Mesh; private lamp: LightHandle; private passes = 0; private boomed = false; private away = 0; private n = 0; private clock_: BombClock; private untold = false; private at: V3 = { x: 0, y: 0, z: 0 };
   static target(c: Ctx, v: Vehicle): Vehicle | null { return rivalOf(c.g, v, T.range); }
   constructor(c: Ctx, v: Vehicle, to: Vehicle) {
-    super(c, v); this.holder = to; this.holderId = to.id; this.from = v.id; this.left = POWER.hotpotato.seconds; this.mesh = c.art.take('parcel'); this.lamp = c.g.gfx.light(v.pos, 0xff3018, 0.6, 8);
+    super(c, v); this.holder = to; this.holderId = to.id; this.from = v.id; this.left = POWER.hotpotato.seconds; this.mesh = c.art.take('parcel'); this.lamp = c.g.gfx.light(v.pos, 0xff4a2a, 0.3, 3.4);
     this.start.set(v.pos.x, v.pos.y + v.def.half.y * 2.4, v.pos.z); this.fly = T.flight; this.last.id = v.id; this.last.t = 0; this.clock_ = new BombClock((c.g.gfx as unknown as { scene?: THREE.Scene }).scene); if (isPlayer(to.id)) this.tell(); else this.untold = isPlayer(v.id); c.g.audio.play('powerup_use', { pos: v.pos, rate: 1.2 });
   }
   /** A driver by name, a pod by what it is. */
@@ -60,19 +61,19 @@ export class HotPotato extends Base {
     const { g } = this.c, h = this.holder, by = this.from === h.id ? this.ownerId === h.id ? 0 : this.ownerId : this.from, p: V3 = { x: h.pos.x, y: h.pos.y + 0.4, z: h.pos.z }; this.boomed = true; this.over = 'done';
     if (by) g.vehicles.credit(h, by); finishOff(g, h, by, 2.6); const k = 0.45 + 0.55 * heft(h); g.physics.explode(p, T.r, T.power, by); h.body.linvel(LV); LV.y = (gentle(g, h, by) ? 8 : 15) * k; h.body.setLinvel(LV, true); // straight up, whatever the blast says
     if (!gentle(g, h, by)) spin(h, g.rng.range(-5, 5) * k, g.rng.range(-4, 4) * k, g.rng.range(-5, 5) * k);
-    const up = { x: p.x, y: p.y + 1.5, z: p.z }; g.fx.burst('confetti', up, { power: 2.4, count: 60 }); g.fx.burst('papers', up, { power: 2, count: 26 }); this.c.art.flash.ring(h.pos, T.r * 1.4, 0.45, 0xff5a3c, 0.6); this.c.art.flash.star(up, 8, 0xffd23c, 0.5);                 // the fire itself comes from the explosion event
+    const up = { x: p.x, y: p.y + 1.5, z: p.z }; g.fx.burst('papers', up, { power: 2, count: 22, color: 0xb08a5c }); this.c.art.flash.ring(h.pos, T.r * 1.4, 0.9, 0.9); // cardboard and dust; the fire itself comes from the explosion event
    
     g.audio.play('parcel_boom', { pos: p }); const pl = g.vehicles.player, near = Math.hypot(pl.pos.x - p.x, pl.pos.z - p.z); g.fx.shake(clamp(1.2 - near / 60, 0.1, 1), p); if (near < 45) { g.fx.slowmo(0.3, 0.4); g.fx.impactFrame(0.5); }
     if (isPlayer(by) && !isPlayer(h.id)) this.c.say(g.vehicles.player, 'DELIVERED', `${this.name(h.id)} signed for it`, 'good');
     this.c.pay(by, this.passes ? `SPECIAL DELIVERY x${this.passes + 1}` : 'SPECIAL DELIVERY', 500 + 150 * this.passes, p);
   }
   draw(dt: number, alpha: number): void {
-    const h = this.holder, s = h.mods.scale, hot = 1 - this.left / POWER.hotpotato.seconds; pose(h, alpha, P, Q); O.set(0, (h.def.half.y * 2 + 0.18) * s, 0.1).applyQuaternion(Q).add(P);
+    const h = this.holder, s = h.mods.scale, hot = 1 - this.left / POWER.hotpotato.seconds, roof = roofOf(this.c.g, h); pose(h, alpha, P, Q); O.set(0, (roof.y - 0.015) * s, roof.z * s).applyQuaternion(Q).add(P);
     if (this.fly > 0) { const n = this.t === 0 ? T.flight : 0.24, f = clamp(1 - this.fly / n, 0, 1); W.lerpVectors(this.start, O, f); W.y += Math.sin(f * Math.PI) * (n > 0.4 ? 5.5 : 2.2); this.mesh.position.copy(W); R.setFromAxisAngle(AX, f * Math.PI * 2 * (n > 0.4 ? 2 : 1)); this.mesh.quaternion.copy(Q).multiply(R); this.mesh.scale.setScalar(1); }
-    else { this.mesh.position.copy(O); this.mesh.quaternion.copy(Q); const j = hot * hot * 0.09; this.mesh.rotateY(Math.sin(this.t * 41) * j); this.mesh.rotateZ(Math.sin(this.t * 53) * j); const b = (1 + this.pulse * (0.10 + 0.24 * hot) + hot * 0.18) * (isPlayer(h.id) ? 0.62 : 1); /* on the player's own roof it must not hide the road */ this.mesh.scale.set(b, b * (1 - this.pulse * 0.06), b); }
-    const m = this.mesh.position; this.lamp.pos.x = m.x; this.lamp.pos.y = m.y + 0.9; this.lamp.pos.z = m.z; this.lamp.intensity = this.rate < 0.36 ? 0.5 + 0.9 * hot : 0.15 + this.pulse * (0.5 + 0.6 * hot); // steady when the ticking gets quick: no strobe
-    this.at.x = m.x; this.at.y = m.y + (this.whose === 'me' ? 0.8 : 1.9) * s; this.at.z = m.z; this.clock_.show(this.at, this.left, this.whose, this.pulse);
-    this.away += dt; if (this.away > 0.12) { this.away = 0; this.c.g.fx.burst('sparks', { x: m.x, y: m.y + 1, z: m.z }, { power: 0.35, count: 2 + Math.round(hot * 3), vel: h.vel }); }
+    else { this.mesh.position.copy(O); this.mesh.quaternion.copy(Q); const j = hot * hot * 0.05 + this.pulse * 0.012; this.mesh.rotateY(Math.sin(this.t * 41) * j); this.mesh.rotateZ(Math.sin(this.t * 53) * j); this.mesh.scale.setScalar((isPlayer(h.id) ? 0.78 : 1) * Math.min(1.5, s)); /* it rattles, more and more. On the player's own roof it must not hide the road */ }
+    const m = this.mesh.position; this.lamp.pos.x = m.x; this.lamp.pos.y = m.y + 0.9; this.lamp.pos.z = m.z; this.lamp.intensity = this.rate < 0.36 ? 0.35 + 0.35 * hot : 0.12 + this.pulse * (0.3 + 0.3 * hot); // steady when the ticking gets quick: no strobe
+    this.at.x = m.x; this.at.y = m.y + (this.whose === 'me' ? 1.15 : 1.9) * s; this.at.z = m.z; this.clock_.show(this.at, this.left, this.whose, this.pulse);
+    this.away += dt; if (this.away > 0.12) { this.away = 0; this.c.g.fx.burst('sparks', { x: m.x, y: m.y + 1, z: m.z }, { power: 0.25, count: 1 + Math.round(hot * 2), vel: h.vel }); }
   }
   threatens(v: Vehicle): boolean { return v === this.holder && !this.over; }
   end(why: EndReason): void { const { g } = this.c, m = this.mesh.position; if (!this.boomed && why === 'gone') g.fx.burst('papers', { x: m.x, y: m.y, z: m.z }, { power: 0.8, count: 12 }); this.c.art.put(this.mesh); this.lamp.kill(); this.clock_.free(); }

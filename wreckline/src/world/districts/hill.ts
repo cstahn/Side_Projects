@@ -11,6 +11,7 @@ import { lengthOf, ribbon, stripe } from '../roads';
 import '../setpieces/hill';
 import '../propdefs-wilds';
 import '../propdefs-nature';
+import { CARVED } from './carved';
 import { line, put } from './furniture';
 import { hillData } from './hill-data';
 import { DAM, FIRE, hillGraph, hillLand, hillSkyways, LAKE, LOOKOUT, OBSERVATORY, PLATEAU, RUNWAY, SPILL, SPILL_W, TOP_Y, TRAIL } from './hill-road';
@@ -40,6 +41,7 @@ function build(b: WorldBuilder, g: LaneGraph, r: Rng): { steam: V3[] } {
     lamps(b, s.pts, s.halfWidth, L, r);
   }
   junctions(b, g); dam(b, kit, r); spillway(b, r); lookout(b, kit, r); runway(b, kit); trail(b, kit, r); pointers(b, kit, g); fire(b, r); observatory(b, kit); sign(b, kit); forest(b, g, r); roadside(b, kit, g, r);
+  for (const [n, x, y, z] of CARVED) if (n.startsWith('rg_cut_hairpin')) b.model(n, x, y, z); // the wall over the hairpin in real rock: tools/blender/map_carved.py
   b.spawn('lookout', LOOKOUT.x + 34, LOOKOUT.z - 6, W90 + 0.1, b.groundY(LOOKOUT.x + 34, LOOKOUT.z - 6)); b.spawn('runway', RUNWAY[0].x - 6, RUNWAY[0].z - 1, headingOf(RUNWAY[2].x - RUNWAY[0].x, RUNWAY[2].z - RUNWAY[0].z), RUNWAY[0].y); b.spawn('dam', 800, -150, 0, 54);
   b.anchor('damgate', 785, -197, W90, 230, 13);
   return { steam: kit.steam };

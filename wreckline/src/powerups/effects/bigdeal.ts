@@ -23,7 +23,7 @@ export class BigDeal extends Base {
     const want = this.t < T.grow ? gulp(this.t / T.grow, T.scale) : this.left < T.shrink ? lerp(1, T.scale, smooth(0, T.shrink, this.left)) + 0.12 * Math.sin(this.left * 40) * (this.left / T.shrink) : T.scale;
     this.size += (Math.min(want, Math.max(1, this.room)) - this.size) * Math.min(1, 26 * dt); if (this.size < 1.001) this.size = 1;
     const m = this.c.mod(v); m.scale *= this.size; m.mass *= 1 + (this.size - 1) * T.mass; m.ram *= 1 + (this.size - 1) * (T.ram - 1) / (T.scale - 1);
-    const n = Math.min(3, Math.floor(this.t / T.grow * 3) + 1); if (n > this.gulps) { this.gulps = n; g.audio.play('giant', { pos: v.pos, vol: 0.7, rate: 1.5 - n * 0.2 }); g.fx.shake(0.25, v.pos); this.c.art.flash.ring(v.pos, 5 + n * 3, 0.4, POWER.bigdeal.color, 0.7, v.up); }
+    const n = Math.min(3, Math.floor(this.t / T.grow * 3) + 1); if (n > this.gulps) { this.gulps = n; g.audio.play('giant', { pos: v.pos, vol: 0.7, rate: 1.5 - n * 0.2 }); g.fx.shake(0.25, v.pos); this.c.art.flash.ring(v.pos, 5 + n * 3, 0.8, 0.7, v.up); }
     // the counter: it corners like a ferry
     v.body.angvel(AV); AV.y -= AV.y * Math.min(1, T.yawDrag * (this.size - 1) / (T.scale - 1) * dt); v.body.setAngvel(AV, true);
     // footsteps
@@ -31,7 +31,7 @@ export class BigDeal extends Base {
   }
   private thump(): void {
     const { g } = this.c, v = this.owner, side = this.foot++ % 2 ? 1 : -1, w = v.def.half.x * this.size * 0.8, p = { x: v.pos.x + v.right.x * side * w + v.fwd.x * 2, y: v.pos.y, z: v.pos.z + v.right.z * side * w + v.fwd.z * 2 };
-    this.c.art.flash.ring(p, 8, 0.36, POWER.bigdeal.color, 0.5, v.up); g.fx.burst('dust', p, { power: 1.2, count: 10, size: 1.5 }); g.fx.shake(0.22, p); g.audio.play('giant', { pos: p, vol: 0.55, rate: side > 0 ? 0.62 : 0.55 }); if (isPlayer(this.ownerId)) g.haptics.pulse(0.6, 45);
+    this.c.art.flash.ring(p, 7, 0.75, 0.6, v.up); g.fx.burst('dust', p, { power: 1.2, count: 10, size: 1.5 }); g.fx.shake(0.22, p); g.audio.play('giant', { pos: p, vol: 0.55, rate: side > 0 ? 0.62 : 0.55 }); if (isPlayer(this.ownerId)) g.haptics.pulse(0.6, 45);
     g.props.smashInRadius(p, 3.4, 16, this.ownerId);
     for (const o of g.vehicles.list) { if (o === v || o.grounded < 2) continue; const d = Math.hypot(o.pos.x - p.x, o.pos.z - p.z); if (d > T.thumpR) continue; const k = (1 - d / T.thumpR) * Math.min(1, heft(o) * 1.1); shove(g, o, 0, 2.9 * k + 0.6, 0, 0); if (o.loose || isHero(o)) spin(o, g.rng.range(-0.7, 0.7) * k, 0, g.rng.range(-0.7, 0.7) * k); }
   }

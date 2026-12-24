@@ -1,8 +1,8 @@
-"""BUS, the plain driverless city bus of the traffic: no driver, no driver's seat, nobody on board, NOT IN SERVICE. Built with car_bus_common.py (on kit_b.py).
+"""BUS, the plain city bus of the traffic: a crash-test dummy at the wheel, nobody on board, NOT IN SERVICE. Driver, underside and plates: kit_traffic.py. Built with car_bus_common.py (on kit_b.py).
   /opt/bvenv/bin/python tools/blender/car_bus.py out.bin [--ao0: no baked shade] [--nolo] [--count] [--facing]
 Signature at night: dot, dot, dash. Lying in front, standing in red behind. Doors in the second paint; they are part of the shell."""
 from car_bus_common import *
-import time
+import time, kit_traffic as T
 
 zF, zR, TR, RW = -3.60, 2.90, 2.02, .48; ARCH = .555; FLOOR = .37; YS = .74; YB = .62
 AMB = lamp('#ffae35'); GREY = Style('#2b2d30', MATTE, .42); GAP = 'gap'
@@ -89,7 +89,7 @@ def ends(c, s):
     sk, Z, X, XT, L, ln = (s[k] for k in ('sk', 'Z', 'X', 'XT', 'L', 'ln')); uT = s['uT']; D3 = (0, 0, 1)
     if c.hi:
         o = s['ls'][0]; c.recess(sk, closed(o, hole=False, h=.12, ang=30), .004, .040, GLOSSB, Style('#0a0a0b', MATTE, .6), 'lights', h=.3); c.panel(Off(sk, -.001), [closed(o, 'flat', False, h=.14, ang=30)], LENSS, 'lights', even(X(.6), X(1.1), .2), [9.], edge=False)
-        for x in (.680, .795): u = X(x); P, N = sk.P(u, .818), sk.N(u, .818); c.projector(P-N*.022, unit(N*.2+F((0, 0, -1))), .038, sq=True, seg=8)
+        for x in (.680, .795): u = X(x); P, N = sk.P(u, .818), sk.N(u, .818); c.projector(P-N*.022, unit(N*.2+F((0, 0, -1))), .038, sq=True, seg=6)
         u = np.linspace(X(.872), X(1.055), 5); c.bead(sk, np.stack([u, 0*u+.822], -1), .022, .026, .014, LED, 'lights', flat=True); c.bead(sk, np.stack([u, 0*u+.782], -1), .022, .010, .012, AMBERL, 'lights', flat=True)
         o = s['ts'][0]; c.recess(sk, closed(o, hole=False, h=.12, ang=30), .004, .034, GLOSSB, Style('#0a0a0b', MATTE, .6), 'lights', h=.3); c.panel(Off(sk, -.001), [closed(o, 'flat', False, h=.14, ang=30)], tint(LENSS, '#ffb0a8'), 'lights', even(uT, XT(.8), .2), [9.], edge=False); um = (uT+.018+XT(.865))/2
         box = lambda y0, y1, st, w=.036: c.bead(sk, np.stack([np.full(3, um), np.linspace(y0, y1, 3)], -1), .028, w*2, .016, st, 'lights', flat=True)
@@ -97,7 +97,7 @@ def ends(c, s):
         # louvres of the engine flap, seam and latches, plates, reflectors
         for q in np.arange(.80, 1.08, .055): u = np.linspace(XT(.56), L, 3); c.bead(sk, np.stack([u, 0*u+q], -1), -.001, .030, .010, SATIN, 'shell', prof=[(-.016, 0), (-.012, .012), (.006, .004), (.012, 0)], caps=False)
         for x in (.62,): tape(c, sk, np.stack([[XT(x)]*2, [.625, 1.37]], -1), .005, BLACK)
-        plate(c, (0, 1.20, float(sk.P(L, 1.20)[2])+.008), .44, .105, 'TLC 404', 'shell'); plate(c, (0, .70, float(sk.P(0., .70)[2])-.008), .44, .105, 'TLC 404', 'shell', -1)
+        T.number(c, 'BUS 40', (0, 1.20, float(sk.P(L, 1.20)[2])+.014), .50, .125, 1, 'shell'); T.number(c, 'BUS 40', (0, .70, float(sk.P(0., .70)[2])-.014), .50, .120, -1, 'shell')
         red, amb = Style('#a8100c', MATTE, .92), Style('#ff8a10', TAIL, .7, .3); patch(c, sk, rounded([(XT(.95), .535), (XT(.80), .535), (XT(.80), .570), (XT(.95), .570)], .006, 2), red, 'bumperR')
         for z in (-2.30, .10, 1.85, 4.05): tape(c, sk, F([[Z(z-.05), .665], [Z(z+.05), .665]]), .026, amb, lift=.003)
         g = Off(sk, .001)
@@ -120,7 +120,7 @@ def top(c, s):
     sk = s['sk']; H = lambda z: float(sk.H(np.array([0.]), np.array([z]))[0]); dark = Style('#c9ccce', MATTE, .5)
     pod_box(c, sk, -3.55, -1.35, .86, .235, PAINTS, nx=2, r=.04, h_=1.2); pod_box(c, sk, -.55, 3.95, .84, .200, PAINTS, nx=2, r=.04, h_=1.0)
     if c.hi:
-        for z in (-2.95, -1.95): fan(c, 0, z, H(z)+.235, .29)
+        for z in (-2.45,): fan(c, 0, z, H(z)+.235, .29)
         flat = lambda x0, x1, z0, z1, h, st: c.cap([(x0, H(0)+h, z0), (x1, H(0)+h, z0), (x1, H(0)+h, z1), (x0, H(0)+h, z1)], (0, 1, 0), st, 'shell', False)
         for z in (.35, 1.55, 2.75): flat(-.76, .76, z-.004, z+.004, .2013, BLACK)
         for z in (-.95, 4.35): c.box((-.38, H(z)-.01, z-.30), (.38, H(z)+.045, z+.30), SATIN, 'shell', 0, mirror=False, taper=(.95, .95))
@@ -128,21 +128,41 @@ def top(c, s):
 
 def cabin_(c, s):
     s['posts'] = [-3.0, ('L', -1.55), ('L', 0.), ('L', 1.55), ('L', 3.10), ('R', 1.35), ('R', 2.95)]; ln, L, XT, Z, sk = s['ln'], s['L'], s['XT'], s['Z'], s['sk']; Lw = lit('#7d848b')
-    S = [(x, z, None) for z in (-1.05, -.20, .65, 1.50) for x in (-.46, -.90)]+[(x, z, None) for z in (.65, 1.50) for x in (.46, .90)]+[(x, 4.34, None) for x in (-.88, -.44, 0, .44, .88)]+[(x, z, .645) for z in (2.55, 3.30) for x in (-.86, .86)]+[(x, -3.45, .645) for x in (-.86, .86)]+[(x, -4.30, None) for x in (-.88, -.44)]
+    S = [(x, z, None) for z in (-1.05, -.20, .65, 1.50) for x in (-.46, -.90)]+[(x, z, None) for z in (.65, 1.50) for x in (.46, .90)]+[(x, 4.34, None) for x in (-.88, -.44, 0, .44, .88)]+[(x, z, .645) for z in (2.55, 3.30) for x in (-.86, .86)]+[(x, -3.45, .645) for x in (.86,)]
     inside(c, s, seat=lambda *a: pseat2(*a, cloth=lit('#1f5f66')), seats=S, back=4.66, plat=2.05, step=1.6, k=1.4, doors=[('R', -4.86, -4.18), ('R', -1.58, -.20)], poles=[(-.24, -2.2), (.24, -2.2), (.52, -1.62), (.52, -.16), (-.24, .22), (.24, 1.10), (-.24, 2.0), (.30, 3.7)], rails=False, line=(-4.2, 4.5))
+    # the driver's place: a box, a seat, the wheel, a half wall behind him
+    c.box((-.92, FLOOR, -4.26), (-.42, .80, -3.92), lit('#1d1f23'), 'shell', mirror=False); chair(c, -.66, .74, -4.33); T.helm(c, -.66, 1.26, -4.50, r=.22, tilt=52); c.tube([(-.66, 1.20, -4.56), (-.62, .80, -4.74)], .035, lit('#1d1f23'), 'shell', 5, mirror=False); T.driver(c, (-.66, .93, -4.12), (-.66, 1.26, -4.50), lean=10)
+    c.box((-1.16, FLOOR, -3.72), (-.36, 1.55, -3.69), lit('#2b2f35'), 'shell', mirror=False)
     [rod(c, (sx*.40, 2.20, -3.0), (sx*.40, 2.20, 3.3), seg=4) for sx in (1, -1)]
     c.grid(F([[(x, y, z) for y, z in ((FLOOR, -4.74), (.99, -4.78), (1.0, -5.13+.27*(abs(x)/1.1)**2.2))] for x in np.linspace(-1.1, 1.1, 7)]), lit('#3b424b'), 'shell', look=(0, .5, 1), mirror=False)
     lining(c, sk, [ln['belt'], ln['u'](s['uT']), ln['cap'], ln['u'](s['end'])], .035, Lw, h=.6); lining(c, sk, [ln['belt'], ln['u'](s['uF']), ln['cap'], ln['m0'][::-1], seg((s['uA']+.2, 2.34), (-.1, 2.34), 60)[::-1], ln['u'](s['uA'])], .05, lit('#2b2f35'), h=.6)
 
+def chair(c, x, y, z):
+    T.loft(c, x, [(y+.07, z, .22, .055, math.pi/2), (y+.09, z+.42, .24, .075, math.pi/2)], T.SEAT, 'shell', False); T.loft(c, x, [(y+.12, z+.46, .24, .06, 1.40), (y+.74, z+.58, .19, .05, 1.40)], T.SEAT, 'shell', False)
+def underfloor(c):
+    """What a bus shows on its side: pressed floor sheets between dark beams, propeller shaft, both axles with their air bags, tanks, silencer."""
+    A, B = T.FLOORA, T.FLOORB; y = .28; a, b = zF, zR; q = lambda x0, x1, z0, z1, h, st: T._q(c, x0, x1, z0, z1, h, h, st)
+    q(0, 1.06, -4.75, a-.55, y, B); q(0, .56, a-.55, a+.55, y+.10, T.VOID); q(0, 1.19, a+.55, b-.55, y, A); q(0, .56, b-.55, b+.55, y+.10, T.VOID); q(0, .56, b+.55, 4.95, y, B)
+    for z in (-2.35, -1.15, .05, 1.20): T.swage(c, .24, 1.17, z-.055, z+.055, y, B, .035, 'x')
+    for z0, z1 in ((-2.95, -2.45), (-2.25, -1.25), (-1.05, -.05), (.15, 1.10), (1.30, 2.25)):
+        for x in (.70,): T.swage(c, x-.17, x+.17, z0+.05, z1-.05, y)
+    c.grid(F([[(0, y+.09, z), (.13, y+.085, z), (.22, y-.001, z)] for z in (a+.55, b-.55)]), T.SHIELD, 'shell', 60, look=(0, -1, 0)); c.tube([(0, y+.02, a+.60), (0, y+.02, b-.60), (0, .42, b-.16)], .045, T.PIPEG, 'shell', 6, mirror=False)
+    c.box((.30, y-.075, -1.98), (.80, y+.01, -1.30), T.TANKP, 'shell', 0, taper=(1.06, 1.04)); [c.box((x-.015, y-.082, -2.0), (x+.015, y-.074, -1.28), T.STRAP, 'shell') for x in (.42, .68)]
+    for z in (a, b):
+        c.tube([(0, .42, z), (.80, .44, z)], .055, T.CASTG, 'shell', 6); c.tube([(.44, y+.06, z-.48), (.50, .40, z), (.44, y+.06, z+.48)], .034, T.ARM, 'shell', 4)
+        for e in (-.27, .27): c.turn([(.40, .10), (.47, .13), (.54, .10)][::-1], 7, T.HUBC, 'shell', (.44, 0, z+e), 'y', ang=70)
+    c.turn([(b-.20, .05), (b-.08, .17), (b+.10, .17), (b+.20, .05)][::-1], 8, T.CASTG, 'shell', (0, .42, 0), 'z', mirror=False, ang=50)
+    c.box((-.30, .17, 3.62), (.24, .34, 4.40), T.CASTG, 'shell', 0, mirror=False, taper=(1.05, 1.05)); c.box((.34, .20, 3.75), (.54, .32, 4.55), T.PIPEG, 'shell', 0, mirror=False); c.tube([(.44, .26, 4.5), (.44, .30, 4.86), (.62, .32, 4.98)], .036, T.PIPEG, 'shell', 6, mirror=False)
 def bus(lo=False):
+    KINDS['gap'].update(T.GROOVE)
     s = shape(); sk = s['sk']; c = BusCar('bus_lo' if lo else 'bus', lo, r=RW, r2=RW, track=TR, zF=zF, zR=zR); body(c, s); glass(c, s); ends(c, s); top(c, s)
     if c.hi: cabin_(c, s)
     else: c.cap([(0, .5, -4.95), (1.1, .5, -4.95), (1.1, 2.5, -4.7), (0, 2.5, -4.7)], (0, 0, -1), BLACK, 'shell')
-    for a in s['A']: c.hi and arch_trim(c, sk, a, n=13, a0=-24 if a[0] < 0 else -9, wide=.040, out=.010, st=GREY, plain=True); wheelhouse(c, sk, a, .55, k=11)
-    a, b = zF, zR; pans(c, .28, [(-4.75, a-.55, 1.06), (a-.55, a+.55, .56, PAN2), (a+.55, b-.55, 1.19), (b-.55, b+.55, .56, PAN2), (b+.55, 4.95, .56, PAN1)] if c.hi else [(-4.75, 4.95, .56), (a+.55, b-.55, 1.19)], ribs=()); c.cap([(.56, .505, b+.62), (1.20, .505, b+.62), (1.14, .505, 5.0), (.56, .505, 5.05)], (0, -1, 0), PAN1, 'shell'); c.hi and c.cap([(.56, .28, b+.55), (.56, .505, b+.55), (.56, .505, 5.05), (.56, .28, 4.95)], (1, 0, 0), PAN2, 'shell')
+    for a in s['A']: c.hi and arch_trim(c, sk, a, n=10, a0=-24 if a[0] < 0 else -9, wide=.040, out=.010, st=GREY, plain=True); wheelhouse(c, sk, a, .55, k=11)
+    a, b = zF, zR; underfloor(c) if c.hi else (pans(c, .38, [(-4.75, 4.95, .56, T.FLOORB)], ribs=()), pans(c, .28, [(a+.55, b-.55, 1.19, T.FLOORA)], ribs=())); c.cap([(.56, .505, b+.62), (1.20, .505, b+.62), (1.14, .505, 5.0), (.56, .505, 5.05)], (0, -1, 0), T.FLOORB, 'shell'); c.hi and c.cap([(.56, .28, b+.55), (.56, .505, b+.55), (.56, .505, 5.05), (.56, .28, 4.95)], (1, 0, 0), PAN2, 'shell')
     if c.hi: [(c.box((0, .40, z-.03), (.76 if n < 0 else .48, .52, z+.03), ALU, 'shell'), c.cap([(0, .30 if n > 0 else .285, z-.05*n), (1.02 if n < 0 else .50, .30 if n > 0 else .285, z-.05*n), (1.02 if n < 0 else .50, .60, z-.05*n), (0, .60, z-.05*n)], (0, 0, n), DARK, 'shell')) for z, n in ((-4.98, -1), (5.00, 1))]
     if c.hi: plate_(c, 0, 1.12, .60, .99, -4.88, -1); plate_(c, 0, 1.06, .60, 1.36, 4.93, 1)
-    cov = [(0, .100), (.06, .101), (.14, .098), (.205, .088), (.262, .062), (.32, .03)]; k = dict(w=.30, seg=27, prof=cov, holes=8, hole=(.222, .044, .011), cover=True, face=Style('#a4a8ac', MATTE, .62), hub=Style('#7f8388', MATTE, .6), lip=Style('#8b8f94', METAL, .6)); bus_wheel(c, True, **k); bus_wheel(c, False, tyre_x=.02, **k); return c
+    cov = [(0, .060), (.07, .058), (.13, .040), (.18, .018), (.235, .006), (.32, .004)]; k = dict(w=.30, seg=17, prof=cov, holes=6, hole=(.205, .052, .030), cover=True, face=Style('#9da1a6', METAL, .55), hub=Style('#2a2c30', MATTE, .6), lip=Style('#b4b8bc', METAL, .78)); bus_wheel(c, True, **k); bus_wheel(c, False, tyre_x=.02, **k); return c
 
 if __name__ == '__main__':
     t0 = time.time(); a = sys.argv; ao = '--ao0' not in a; out = []

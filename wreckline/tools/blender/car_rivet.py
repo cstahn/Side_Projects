@@ -135,7 +135,7 @@ def rear(c, s):
         patch(c, sk, rounded([(XT(.585), .457), (XT(.40), .463), (XT(.40), .481), (XT(.585), .476)], .005, 2), Style('#d01a12', MATTE, .92), 'bumperR')
     zz = float(sk.P(L, .623)[2])-.022; c.recess(sk, Loop(between([(ln['plate'], 'hole'), (seg((L, .4), (L, .9), 9), 'mid')])), .010, .030, SATIN, SATIN, 'bumperR', dirv=(0, 0, -1))
     board(c, 'TLC 037', (0, .623, zz+(.004 if c.hi else .042)))
-    zt = float(sk.P(L, .392)[2]); diffuser(c, .615, 1.80, zt-.060, .165, .385, fins=(.10, .205, .31), lip=.285, high=.45); tips(c, (.528, .396), .366, zt+.030, .060, seg=14)
+    zt = float(sk.P(L, .392)[2]); diffuser(c, .615, 1.80, zt-.060, .165, .385, fins=(.10, .205, .31), lip=.285, high=.45); tips(c, (.528, .396), .366, zt+.068, .060, seg=14)
 
 def under(c, s):
     """Wheel housings, skirts, floor."""

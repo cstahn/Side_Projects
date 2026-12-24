@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit_b import *
 import kit_b as KB
 import car_tall_common as TC
+import kit_traffic as T
 from car_tall_common import pans, silencer, spine, exhaust, tip, card, sillplate, plate, DRUM, PAN1, PAN2, PAN3, PIPE, CASE, BRIGHT, SILL, BAY
 write_pack = TC.writer(write_pack)      # tail and lamp lines, no black undersides
 
@@ -67,7 +68,7 @@ def lines_to(s, sharp=()):
 
 def cab_body(c, s, holes=None, hood=None, paint=PAINTS, lower=PAINTS, quarter=PAINTS, back=SATIN, top_slot=None):
     """Painted panels, black window band, glass. hood: dict(xt, xb, yt, yb) half width at top and bottom, height of its edges. holes: {panel: [Loops]}."""
-    sk, L, X, Z, XT, W, ln = (s[k] for k in ('sk', 'L', 'X', 'Z', 'XT', 'W', 'ln')); fw = lines_to(s); tr = TR(c); KB.KINDS['gap'].update(dict(off=.0024, r=0, deep=0) if tr else dict(off=.0020, r=.0030, deep=.012)); KB.KINDS['sill'].update(dict(r=0, deep=0) if tr else dict(r=.006, deep=.02)); KB.KINDS['arch'].update(steps=0 if tr else 1); LH, AN = (.19, 24) if tr else (.12, 17); holes = holes or {}; H = lambda k: list(holes.get(k, ())); fr, sd = s['fr'], s['sd']; zn, zb, bump, sill, head = s['zn'], s['zb'], s['bump'], s['sill'], s['headY']
+    sk, L, X, Z, XT, W, ln = (s[k] for k in ('sk', 'L', 'X', 'Z', 'XT', 'W', 'ln')); fw = lines_to(s); tr = TR(c); KB.KINDS['gap'].update(dict(off=.0040, r=0, deep=0) if tr else dict(off=.0020, r=.0030, deep=.012)); KB.KINDS['sill'].update(dict(r=0, deep=0) if tr else dict(r=.006, deep=.02)); KB.KINDS['arch'].update(steps=0 if tr else 1); LH, AN = (.19, 24) if tr else (.12, 17); holes = holes or {}; H = lambda k: list(holes.get(k, ())); fr, sd = s['fr'], s['sd']; zn, zb, bump, sill, head = s['zn'], s['zb'], s['bump'], s['sill'], s['headY']
     def pan(names, st, part, holes=(), **k): return c.panel(sk, [Loop(between([(ln[a] if isinstance(a, str) else a, b) for a, b in names]), h=LH, ang=AN)]+list(holes), st, part, *fw, band=0 if tr else k.pop('band', .055), **{a: b for a, b in k.items() if a != 'band'})
     us = np.linspace(-.03, L+.03, 400); ln['bump'] = np.stack([us, 0*us+bump], -1); ln['hoodT'] = np.stack([us, 0*us+hood['yt']], -1); ln['hoodS'] = np.concatenate([fr(np.linspace(hood['xb'], hood['xt'], 24), np.linspace(hood['yb']-.05, hood['yt']+.05, 24))])
     # nose: bumper, service flap (part 'hood' or fixed), corners
@@ -152,17 +153,15 @@ def steps(c, s, ys, z0, z1, h=.15, deep=.17, part='shell'):
 def handle(c, s, z, y, w=.17, part='doorR'):
     """Flush door handle; returns the opening for the door panel."""
     return flush(c, s['sk'], rounded(s['sd']([z-w/2, z+w/2, z+w/2, z-w/2], [y-.018, y-.012, y+.022, y+.016]), .012, 4), part, GLOSSB, .02, .05)
-def cab_inside(c, s, driver=True, floor=1.0, seats=(-1, 1), bunk=True, screens=True, col=LEATHER, mid=TRIM, rack=False, seat_z=-3.32):
-    """Dash, wheel, seats, floor, back wall. rack: no driver's seat but a cabinet of computers (the driverless ones)."""
+def cab_inside(c, s, driver=True, floor=1.0, seats=(-1, 1), bunk=True, screens=True, col=LEATHER, mid=TRIM, rack=False, seat_z=-3.32, low=0.):
+    """Dash, wheel, seats, floor, back wall. Lorries of the traffic get the cheap version from kit_traffic.py."""
     zn, zb, W, sill = s['zn'], s['zb'], s['W'], s['sill']; w = W-.075; z0 = zn+.12
     if c.lo: return
-    if TR(c):      # nobody drives: a shelf, a rack of computers, one empty seat
+    if TR(c):      # traffic: a plain dashboard, two seats, the dummy on the left
         y1 = sill+.03; e = s['plan'].p(np.linspace(0, s['L']*.4, 300)); xs = np.linspace(0, w, 4); b = np.array([float(np.interp(x, e[:, 0], e[:, 1])) for x in xs]); pr = [(.05, y1), (.50, y1+.03), (.56, y1-.03), (.50, y1-.14), (.32, floor)]; c.grid(np.stack([np.stack([0*F(pr)[:, 0]+x, F(pr)[:, 1], np.maximum(zn+F(pr)[:, 0], q+.04)], -1) for x, q in zip(xs, b)]), mid, 'shell', 45, look=(0, 1, 1)); c.cap([(a*.28, y1-.055+q*.045, zn+.57-.02*q) for a, q in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, .3, 1), Style('#1a2c36', GLOW, .8, .10), 'shell', False)
         c.cap([(0, floor, zn+.2), (w, floor, zn+.33), (w, floor, zb-.05), (0, floor, zb-.05)], (0, 1, 0), FLOORC, 'shell'); c.box((.60, floor, s['za']-s['R']-.02), (w, s['ya']+s['R']+.035, s['za']+s['R']+.02), FLOORC, 'shell', 0); c.cap([(0, floor, zn+.24), (w, floor, zn+.36), (w, y1-.03, zn+.36), (0, y1-.03, zn+.20)], (0, 0, 1), FLOORC, 'shell')
-        for i in seats: c.box((i*.52-.17, floor, seat_z+.06), (i*.52+.17, floor+.235, seat_z+.44), PLASTIC, 'shell', 0, mirror=False); seat(c, i*.52, floor+.22, seat_z, col, mid, h=.86, w=.52, lean=.20, mirror=False, seg=6)
-        x0, x1, z0 = -.76, -.30, zn+.98; c.box((x0, floor, z0), (x1, floor+.80, z0+.46), PLASTIC, 'shell', 0, mirror=False)
-        for i in range(4): yy = floor+.10+i*.17; c.cap([(x0+.03, yy, z0-.004), (x1-.03, yy, z0-.004), (x1-.03, yy+.12, z0-.004), (x0+.03, yy+.12, z0-.004)], (0, 0, -1), GLOSSB, 'shell', False); c.cap([(x1-.12, yy+.045, z0-.007), (x1-.05, yy+.045, z0-.007), (x1-.05, yy+.065, z0-.007), (x1-.12, yy+.065, z0-.007)], (0, 0, -1), Style('#7fd6ff', GLOW, .5, .35), 'shell', False)
-        c.cap([(x1+.002, floor+.1, z0+.05), (x1+.002, floor+.1, z0+.40), (x1+.002, floor+.7, z0+.40), (x1+.002, floor+.7, z0+.05)], (1, 0, 0), GLOSSB, 'shell', False); return
+        for i in (-1, 1): c.box((i*.52-.17, floor, seat_z+.06), (i*.52+.17, floor+.245-low, seat_z+.44), PLASTIC, 'shell', 0, mirror=False)
+        T.chair(c, .52, floor+.20-low, seat_z-.04, h=.70, w=.25, lean=.22); T.helm(c, -.52, y1+.075, seat_z-.13, r=.215, tilt=48); c.tube([(-.52, y1+.02, seat_z-.20), (-.52, y1-.20, seat_z-.42)], .032, PLASTIC, 'shell', 5, mirror=False); T.driver(c, (-.52, floor+.365-low, seat_z+.24), (-.52, y1+.075, seat_z-.13), lean=12); return
     xs = np.linspace(0, w, 7); bx = np.array([float(np.interp(x, s['plan'].p(np.linspace(0, s['L']*.4, 300))[:, 0], s['plan'].p(np.linspace(0, s['L']*.4, 300))[:, 1])) for x in xs])-zn; y1 = sill+.030
     P = [(.045, y1+.004), (.16, y1+.026), (.40, y1+.030), (.545, y1+.012), (.575, y1-.022), (.560, y1-.085), (.49, y1-.12), (.49, y1-.24), (.36, y1-.33), (.30, floor-.01)]
     c.grid(np.stack([np.stack([0*F(P)[:, 0]+min(x, w-.0), F(P)[:, 1], np.maximum(F(P)[:, 0]*(1 if x < .9 else .96)+zn, zn+b+.05)], -1) for x, b in zip(xs, bx)]), mid, 'shell', 45, look=(0, 1, 1))
