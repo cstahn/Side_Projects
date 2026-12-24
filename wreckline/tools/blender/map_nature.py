@@ -144,8 +144,10 @@ def tree(low):
     mid = V(0, 4.75, 0)
     for j, (c, r) in enumerate(LOBES):
         m = g(2+j); C = V(*c); nr, s0 = round_(c, r, .30); nw, s1 = round_(mid, 2.75, .25); nn = lambda p: unit(nr(p)*.55+nw(p)*.45); sh = lambda p: .25*s0(p)+.75*s1(p)
-        for k in range(2): a = j*1.1+k*PI/2; w = r*(2.35 if low else 1.5); q = (C-V(0, w*.5, 0), V(0, w, 0), V(cos(a), 0, sin(a))*w, CROWN); m.halves(*q, srgb(.80, .67, .88), srgb(.56, .47, .62), nn, sh, sway=(.05, .14)) if low else m.card(*q, srgb(.68, .56, .82), nn, lambda p: sh(p)*.6, sway=(.05, .14))
-        if low: continue
+        for k in range(2): a = j*1.1+k*PI/2; w = r*1.5; m.card(C-V(0, w*.5, 0), V(0, w, 0), V(cos(a), 0, sin(a))*w, CROWN, srgb(.68, .56, .82), nn, lambda p: sh(p)*.6, sway=(.05, .14))
+        if low: # from far away the same boughs, fewer and bigger: a round picture of a whole crown made every street tree a lollipop
+            for k, d in enumerate(sphere(8, rr)): L = r*rr.uniform(.95, 1.18); pic, t = (BROAD, LEAF) if (k+j) % 3 else (OAK, OAKT); m.card(C+d*r*.04, d*L, side_of(d, rr, L*rr.uniform(1.1, 1.3)), pic, t[(k+j) % 3], nn, sh, sway=(.05, .14))
+            continue
         for k, d in enumerate(sphere(15, rr)):
             L = r*rr.uniform(.92, 1.15); pic, t = (BROAD, LEAF) if (k+j) % 3 else (OAK, OAKT); m.card(C+d*r*.10, d*L, side_of(d, rr, L*rr.uniform(.92, 1.1)), pic, t[(k+j) % 3], nn, sh, sway=(.06, .26))
     if low: done(whole); return
