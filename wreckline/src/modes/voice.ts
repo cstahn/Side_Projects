@@ -22,7 +22,7 @@ const L = {
   down: [['DOWN TO {p}', 'They came through sideways'], ['{p} NOW', 'Still plenty of road'], ['DOWN TO {p}', 'Shall we call it a tactic?']],
   last: [['LAST PLACE', 'Nobody behind you. Smash freely'], ['LAST PLACE', 'Great view of the wreckage']],
   lastLap: [['', 'Leave nothing standing'], ['', 'The insurance ends here']],
-  route: [['ROUTE CHANGED', 'The map apologises'], ['ROUTE CHANGED', 'City planning by crane']],
+  route: [['ROAD BLOCKED', 'The sign knows another way'], ['NEW ROUTE', 'City planning by crane']],
   heat: [['CITY RECOVERY', 'They would like your car, please'], ['CITY RECOVERY', 'You broke something they liked']],
   heatUp: [['HEAT {n}', 'They called a friend'], ['HEAT {n}', 'Another truck, same opinion']],
   escaped: [['SHAKEN OFF', 'They will send a letter'], ['SHAKEN OFF', 'Address unknown']],

@@ -10,7 +10,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, DriveInput, HandlingDef, Q4, V3, Vehicle, VehicleDef, VehicleRig } from '../core/types';
 import { Layer, type IEvents, type IPhysics, type IRng, type ITime, type SurfaceKind } from '../core/contracts';
 import { approach, clamp, clamp01, copy, lerp, rotate, smooth, wrapPi } from '../core/math';
-import { cornerSpeed, noCorner, type Corner } from './corner';
+import { cornerSpeed, lean, noCorner, type Corner } from './corner';
 import { GEOM, type Geom } from './defs';
 import { FEEL, sheetOf, type Feel } from './feel';
 import { FLAT, has, HOT, OVER } from './talents';
@@ -302,9 +302,9 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   const gf = -g * fy, gr = -g * ry; let extra = -gf * 0.5 * wf - (Math.abs(vF) < 0.6 && inp.throttle < 0.05 && inp.brake < 0.1 ? gf * 0.5 : 0);
 
   let aL = 0;                                                                // sideways acceleration, for body roll
-  if (early && v.drifting && v.driftTime < 0.5) { v.drifting = v.driftHeld = false; }     // the drift comes when the corner does
+  const bide = early || (v.holdOn > 0 && v.stun <= 0.1), straight = early ? (v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base) : v.roadH, skew = bide && vF > 9 && Math.abs(wrapPi(straight - Math.atan2(-LV.x, -LV.z))) > 0.2; /* still coming out of the last corner: first of all along the street */ if (bide && v.drifting) { if (v.driftTime < 0.5) v.drifting = v.driftHeld = false; else endDrift(v, e, sp); }     // the drift comes when the corner does
   const about = v.aboutH === v.aboutH && v.stun <= 0.1 && n4 > 0; if (about) { v.drifting = v.driftHeld = false; v.spinTurn = true; v.pivotT = 0; }
-  if (!v.drifting && !early && !about) tryDrift(v, inp, st, vF, n4, sp);
+  if (!v.drifting && !bide && !about) tryDrift(v, inp, st, vF, n4, sp);
   if (v.freeT > 0) {
     v.freeT -= dt; const d = wrapPi(v.freeH - Math.atan2(-fx, -fz)); w += (clamp(d * 6, -3.2, 3.2) - w) * Math.min(1, 10 * dt * wf); vL *= 1 - 6 * dt; if (v.freeBack) vF = Math.max(-9, vF - 26 * dt * wf); else vF = approach(vF, 0, 20 * dt); if (v.freeT <= 0 || (Math.abs(d) < 0.2 && v.freeT < 0.45)) { v.freeT = 0; v.kickT = 0.4; v.kickA = 16; } a = 0; v.drifting = v.driftHeld = false; v.easeT = 0;
   } else if (about) {
@@ -343,14 +343,14 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     // Hands off the wheel: the car lines up with the street it is on. Any steering switches this off at once.
     v.easeT = Math.abs(inp.steer) < 0.1 ? v.easeT + dt : 0;
     if (v.help > 0 && v.easeT > 0.06 && vF > 9 && n4 >= 3 && v.stun <= 0 && v.roadH === v.roadH) { let d = v.roadH - Math.atan2(-fx, -fz); d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); if (Math.abs(d) < (C.settle > 0 ? 0.95 : 0.62)) want += clamp(d * 2.6, -0.75, 0.75) * Math.min(1, v.easeT * 5) * v.help; }
-    if (v.holdOn && !early && v.roadH === v.roadH && v.stun <= 0.1) want = clamp(wrapPi(v.roadH - Math.sign(st) * v.leanIn - Math.atan2(-fx, -fz)) * 3.2, -0.9, 0.9);
-    if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(cornerSpeed(C.go, F.corner * F.corner) ** 2 + 2 * 18 * C.ahead); want = clamp(wrapPi(h + C.side * v.leanIn /* it leans that way: the thumb is heard */ - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (vF > ok) a = Math.min(a, -Math.min(24, (vF - ok) * 6)); }
+    if (v.holdOn && !early && v.roadH === v.roadH && v.stun <= 0.1) want = skew ? clamp(wrapPi(v.roadH - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6) : clamp(wrapPi(v.roadH + C.side * v.leanIn - Math.atan2(-fx, -fz)) * 3.2, -0.9, 0.9);
+    if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(cornerSpeed(C.go, F.corner * F.corner) ** 2 + 2 * 18 * C.ahead); want = clamp(wrapPi(h + C.side * lean(C, v.pos, v.leanIn) /* it leans that way: the thumb is heard */ - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (skew) want = clamp(wrapPi(h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6); if (vF > ok) a = Math.min(a, -Math.min(24, (vF - ok) * 6)); }
     else if (round) { want = C.side * clamp(av / C.r, 0.3, 2.6) * Math.min(1, 0.3 + left * 3); if (vF > lim) a = Math.min(a, -Math.min(32, (vF - lim) * 7)); } else if (taken) want = clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6);
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
     w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : taken ? 14 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
     // Sideways slip is eaten by the tyres up to the grip limit. Most of the speed it costs is given back: forgiving.
     const rec = v.recover > 0 ? 1.9 : 1; if (v.recover > 0) v.recover -= dt;
-    const cut = Math.min(Math.abs(vL), (handbrake ? 9 : Math.max(grip, round ? Math.min(50, (av * av) / C.r * 1.2) * v.surfGrip : taken ? 34 * v.surfGrip : 0) * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
+    const cut = Math.min(Math.abs(vL), (handbrake ? 9 : Math.max(grip, round ? Math.min(50, (av * av) / C.r * 1.2) * v.surfGrip : taken || skew ? 34 * v.surfGrip : 0) * rec) * dt * wf); const sg = Math.sign(vL); aL = -sg * cut / dt; vL -= sg * cut;
     if (vF > 4) { const keep = Math.sqrt(vF * vF + vL * vL), lost = sp - keep; if (lost > 0) vF += lost * (v.recover > 0 || v.landT > 0 ? 0.92 : 0.6); }
     if (handbrake) a = v.pivotT > 0 ? -vF * 3 : -5.5; else if (a > 0 && !boosting) a -= Math.abs(st) * 1.6 * Math.min(1, sp / top);
     const vF1 = vF + a * dt * wf; vF = brakeIn > 0.1 && !reverse && vF * vF1 <= 0 ? 0 : vF1;

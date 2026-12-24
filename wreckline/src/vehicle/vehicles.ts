@@ -384,9 +384,11 @@ export function createVehicles(g: Game): Vehicles {
   function guide(v: Car): void {
     v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (v.help && v.grounded > 0 && v.grounded < 3 && !v.wrecked) return; /* two wheels up for a moment, over a kerb or on the brakes: nothing is called off */ if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded === 0) { v.aboutH = NaN; v.corner.on = v.corner.wait = false; v.corner.held = v.corner.settle = 0; return; }
     cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
+    // waiting for the corner on the sign: along the planned way, whatever crosses it, a lane towards the inside at most
+    const W = g.modes?.view?.road, B = v.corner; if (W && ((B.on && B.wait) || v.holdOn)) { v.roadH = W.h; v.leanIn = clamp((0.12 * W.half + W.side * B.side) * 0.045, -0.24, 0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer))); return; }
     const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
-    const off = ((AH.x - RP.pos.x) * RP.dir.z - (AH.z - RP.pos.z) * RP.dir.x) * s; v.leanIn = off * -Math.sign(v.input.steer || 1) > 1 ? 0.03 : 0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)); if (Math.abs(off) > 1.5) v.roadH -= clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24); // off the lanes, on the pavement after a wide corner: back onto the road
+    const off = ((AH.x - RP.pos.x) * RP.dir.z - (AH.z - RP.pos.z) * RP.dir.x) * s; { /* one lane over at most, never across the middle into the others, and back from there */ const S = v.corner.side || 1, over = off * S; v.leanIn = s < 0 ? (S > 0 ? -0.08 : 0.05) : over > 1 ? 0 : 0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)); } if (Math.abs(off) > 1.5) v.roadH -= clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24); // off the lanes, on the pavement after a wide corner: back onto the road
   }
   /** Nose against something and the engine pulls: nobody has to find reverse. The car backs off by itself, swings its nose to the open side and drives on. Under a second. */
   function unstick(v: Car): void {
@@ -422,16 +424,18 @@ export function createVehicles(g: Game): Vehicles {
     const against = side !== C.side && Math.abs(st) > 0.2; if (Math.abs(st) < lo || against) {
       if (v.aboutH === v.aboutH && Math.abs(wrapPi(v.aboutH - Math.atan2(-v.fwd.x, -v.fwd.z))) < 1 && Math.abs(st) < 0.4) { about(v, C.side); return; } // nearly round: it finishes that by itself
       // Held for half a second towards the corner on the sign: that was an order. Letting go does not take it back, the car waits and turns by itself. Steering the other way does.
-      if (C.on && !against && !C.caught && C.held >= 30 && v.fwdSpeed > 5 && !v.boosting && (C.waited += 3) < 480) { const h = Math.atan2(-v.vel.x, -v.vel.z); if (C.wait) { if (ready(C, v.pos, h)) C.wait = false; } else { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; } return; }
+      if (C.on && !against && !C.caught && C.held >= 30 && v.fwdSpeed > 5 && !v.boosting && (C.waited += 3) < 480) { const h = Math.atan2(-v.vel.x, -v.vel.z); if (C.wait) { if (Math.abs(wrapPi(C.h - h)) < 0.45) C.on = C.wait = false; else if (ready(C, v.pos, h)) C.wait = false; } else { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; } return; }
       const rest = C.on ? Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) : 9;
       if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, Math.atan2(-v.vel.x, -v.vel.z), v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
       if (C.on && !against && rest < 1.2) C.settle = 42; C.on = C.wait = C.spent = false; C.held = C.caught = C.order = 0; C.side = side; v.aboutH = NaN; return;
     }
+    if (C.spent && asks && T0!.dist > 22 && Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) < 0.22) { C.spent = false; C.held = C.caught = C.waited = 0; } /* round the corner, and the thumb is held for the next one on the sign already */
     if (Math.abs(st) > (asks ? ENOUGH : 0.7)) { C.held += 3; C.side = side; C.settle = 0; }
     if (C.on && (C.caught > (v.drifting ? 45 : 27) || v.boosting || v.fwdSpeed < 5)) { C.on = C.wait = false; C.spent = true; }
     const h = Math.atan2(-v.vel.x, -v.vel.z); if (!C.on && about(v, side)) return;
     if (!C.on && !C.spent && !v.boosting && C.held >= 6 && v.speed > 11 && v.speed < 85 && (findCorner(G, v.pos, h, v.speed, side, C, g.modes?.view?.turn?.angle, g.modes?.view?.turn?.dist) || fromBend(g.modes?.view?.turn as Bend | null, v.pos, h, v.speed, side, C))) { C.on = true; C.caught = C.order = 0; }
     if (!C.on && !C.spent && asks && C.held >= 6 && T0!.dist > 32 && !M!.compass && !v.boosting && v.fwdSpeed > 9) { v.holdOn = 1; if (C.held >= 30 && C.order <= 0) C.order = 480; } // the road bends before the crossing, or it is still too far: not into the shops, on along the road
+    if (C.on && C.wait && Math.abs(wrapPi(C.h - h)) < 0.45) { C.on = C.wait = false; C.spent = true; } /* it points there already */
     if (C.on && C.wait) { if (ready(C, v.pos, h)) C.wait = false; else if ((C.waited += 3) > 480) { C.on = C.wait = false; C.spent = true; } }
     else if (C.on && !C.wait && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
   }

@@ -24,7 +24,7 @@ export const liveries = (d: SaveData): { id: string; name: string; car: string; 
 export const tierOfDuel = (d: SaveData, k: RivalKey): Tier => (winsOf(d, k) === 0 ? 'easy' : winsOf(d, k) === 1 ? 'normal' : 'hard');
 
 export function ladderResult(g: Game, k: RivalKey, won: boolean, r: RunResult): void {
-  const d = g.save.d, was = winsOf(d, k), now = won ? Math.min(3, was + 1) : was, D = DRIVERS[k]; r.stars = now; r.title = `DUEL: ${D.name.toUpperCase()}`; r.headline = won ? (now >= 3 && was < 3 ? 'THE KEYS, PLEASE' : `${now} OF 3`) : 'ONLY SECOND'; if (!won || now < 3 || was >= 3) return;
+  const d = g.save.d, was = winsOf(d, k), now = won ? Math.min(3, was + 1) : was, D = DRIVERS[k]; r.stars = now; r.title = `DUEL: ${D.name.toUpperCase()}`; r.headline = won ? (now >= 3 && was < 3 ? 'THE KEYS, PLEASE' : `WON. ${now} OF 3`) : 'ONLY SECOND'; if (!won || now < 3 || was >= 3) return;
   if (!d.owned.includes(D.car)) { d.owned.push(D.car); r.unlocked.push(`NEW CAR: ${CARS.find((c) => c.id === D.car)?.name ?? D.car.toUpperCase()}`); } else { d.paint[D.car] = { a: hex(D.paint), b: hex(D.paint2), glow: hex(D.glow) }; r.unlocked.push(`NEW PAINT: ${D.tag}`); } g.save.touch();
 }
 

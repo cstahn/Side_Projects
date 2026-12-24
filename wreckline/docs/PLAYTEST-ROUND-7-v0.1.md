@@ -57,3 +57,23 @@ No blocker, but the most useful reports so far: "A full hold at the right moment
 | 9 | Seven seconds pinned at a fallen crane without a button | BACK TO THE RACE after 2.6 seconds on the same few metres |
 | 10 | BACK TO THE RACE from 5th to 1st | Nobody overtakes by pressing a button: then it is a slow start |
 | 11 | Power-ups never say what they do; sharp-turn arrow is a blob; moon covers a checkpoint; a landmark gives nothing; first corner of a duel too soon; RETRY hidden after a lost duel | Corrected one by one |
+
+**Part C:** one more first-timer on touch with the new sign (commit 348ec05). Lena drove about 80 % by thumb: three races (1st, 3rd, 2nd), a duel won, a job, a rival race won.
+
+| Controls | Crash satisfaction | Clarity | Variety | Looks | One more run |
+|---|---|---|---|---|---|
+| 6 | 8 | 6 | 8 | 8 | 7 |
+
+"The yellow and green sign, the map and the job card are excellent. One more run if green always held, U-turns said so, and LIGHTS challenged the rival I picked."
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Green breaks its promise when DRIFT is held as well | A robot that holds the thumb and DRIFT from yellow on: 55 % of the corners before, 87 % now. The drift comes when the corner does. While it waits the car keeps to the planned way and its own side of the road, whatever crosses it |
+| 2 | (found while measuring) holding from yellow on ran into the corner house in 1 of 10 corners | Four races, three drivers each: 100 % with the thumb held, 100 % when let go at green (without corners in which somebody was rammed) |
+| 3 | NOW while the car still drives straight on | LEFT IN 40 YD until it turns, NOW when it turns |
+| 4 | A U-turn called LEFT | SHARP LEFT, with a clearer arrow |
+| 5 | Green for a corner that is not the one on the sign | Only for that very corner |
+| 6 | The rival chosen on the map stands 20 yards away and LIGHTS is gone, or somebody else accepts | Beside the one you are after, LIGHTS means that one, before any ring or other racer |
+| 7 | BACK TO THE RACE still wins places | You come back right behind the one ahead of you |
+| 8 | The button shows while the car follows a green sign, and right before the finish | Not any more |
+| 9 | ROUTE CHANGED: what does that mean? | ROAD BLOCKED, the sign knows another way |

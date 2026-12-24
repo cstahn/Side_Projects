@@ -155,6 +155,12 @@ export class Sign {
  * Where the arrow points: a place on the road 60 to 90 m ahead. Round a long curve it comes closer, so that the straight line to it stays on the road
  * and does not cross the inner barrier. Corners are another matter: see Bends.round().
  */
+/** The way under the car, for the steering help: ModeView.road. Null when the car is not on it, or looks the other way. */
+export function under(S: Strip | null, s: number, v: Vehicle, turn: { dist: number } | null | undefined, out: { h: number; side: number; half: number }): { h: number; side: number; half: number } | null {
+  if (!S || v.wrecked) return null; const look = Math.min(Math.max(4, v.speed * 0.35), Math.max(0, (turn?.dist ?? 99) - 7)), h0 = S.heading(s); S.place(s, 0, UN); out.side = (v.pos.x - UN.x) * Math.cos(h0) - (v.pos.z - UN.z) * Math.sin(h0); out.half = S.read(S.half, s); out.h = S.heading(Math.min(S.len, s + look));
+  return Math.abs(out.side) > out.half + 14 || Math.abs(wrapPi(h0 - facing(v, 7))) > 1.4 ? null : out;
+}
+const UN: V3 = { x: 0, y: 0, z: 0 };
 export function ahead(S: Strip, s: number, v: Vehicle, out: V3): number {
   const far = clamp(48 + v.speed * 0.9, 60, 90); let d = far; for (; d > 26; d -= 8) { S.place(s + d, 0, out); const dx = out.x - v.pos.x, dz = out.z - v.pos.z, l = Math.hypot(dx, dz) || 1; let ok = true; for (let k = 1; ok && k < 4; k++) { const q = s + (d * k) / 4; ok = Math.abs((S.read(S.x, q) - v.pos.x) * dz - (S.read(S.z, q) - v.pos.z) * dx) / l < S.read(S.half, q) * 0.45; } if (ok) break; }
   S.place(s + d, 0, out); return s + d;
@@ -162,11 +168,13 @@ export function ahead(S: Strip, s: number, v: Vehicle, out: V3): number {
 const TASTE: Taste = { cut: () => 4, turn: 1.4 }, RULE = new Ruler();
 export class Lead {
   /** For the maps, from the car to the place. */ route: V3[] | undefined; /** Where the arrow points. */ readonly aim: V3 = { x: 0, y: 0, z: 0 }; /** Metres left by road. */ left = 0; then: Bend | null = null; readonly sign = new Sign(); /** Off the roads: only an arrow back to the way. */ wild = false; private net = new Net();
+  /** ModeView.road. */ get road(): { h: number; side: number; half: number } | null { return this.wild || !this.me ? null : under(this.S, this.s, this.me, this.sign.turn, this.un); } private un = { h: 0, side: 0, half: 0 }; private me: Vehicle | null = null;
   private S: Strip | null = null; private s = 0; private goal: Goal | null = null; private at: V3 = { x: 0, y: 0, z: 0 }; private bends = new Bends(); private metres = new Metres(); private straight = false; private planT = 0; private age = 0; private lineT = 0; private tick = 0; private offT = 0; private seen = false; private pts: CoursePoint[] = []; private plans = 0; private rejoin = new Rejoin(); private metre = 0; /** This way begins by turning round, so the car is allowed to point the wrong way. */ private flip = false; /** The goal is right there. */ private close = false;
   /** Forget the way: the place is another one. `straight` = the car was just put on the road facing the right way, so do not begin with turning round. */
   clear(straight = false): void { this.straight = straight; this.S = null; this.goal = null; this.route = undefined; this.then = null; this.sign.clear(); this.net.clear(); this.rejoin.clear(); this.close = this.wild = false; this.bends.clear(); this.metres.clear(); this.planT = this.lineT = this.offT = 0; this.tick = 0; this.seen = false; }
   /** Every step while there is somewhere to go. The place may move. */
   step(g: Game, nav: Nav | null, v: Vehicle, to: V3, dt: number): void {
+    this.me = v;
     const air = Math.hypot(to.x - v.pos.x, to.z - v.pos.z), moved = !this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12; this.planT -= dt; this.lineT -= dt; this.age += dt; const S = this.S;
     const been = this.wild, wild = (this.wild = this.net.step(nav, v, dt, this.sign.turn ? Math.hypot(this.sign.turn.x - v.pos.x, this.sign.turn.z - v.pos.z) : 99) && !v.wrecked); // off the roads nothing is planned again and again: the way stays, and the arrow leads back to it
     if (S && !wild) { let q = RULE.project(S, v.pos.x, v.pos.z, this.s); if (q.err > 2.5 || been) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, this.s - 60), Math.min(S.len, this.s + (been ? 380 : 70))); this.s = q.s; const wide = Math.abs(q.side) - S.read(S.half, q.s), turn = v.speed > 7 ? Math.abs(wrapPi(S.heading(q.s) - headingOf(v.vel.x, v.vel.z))) : 0; if (turn < 1.1) this.flip = false; const lost = q.err > 4 || (turn > 1.9 && !this.flip) || (wide > 3 && this.net.dist < Math.abs(q.side) - 4); /* beside the way is still on the way, unless there is another road nearer */ this.offT = lost ? this.offT + dt : 0; } else this.offT = 0;

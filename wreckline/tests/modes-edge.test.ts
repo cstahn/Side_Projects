@@ -49,7 +49,7 @@ test('scramble: any order counts, taken ones are ticked off, the last one opens 
 
 test('the route breaker closes a street for this race only', async () => {
   const r = await rig(), v = r.modes.view, R = race(r); pedals(r, { throttle: 0 }); expect(r.crane.cost).toBe(1); r.start('race', 'race-glass'); expect(r.crane.cost).toBe(3); expect(r.crane.routeBreaker).toBe(true); r.until(() => v.phase === 'play', 9); const open = () => R.nav!.edges.filter((e) => R.nav!.open(e.id)).length, all = open();
-  expect(r.g.setpieces.fire('crane', 1)).toBe(true); expect(r.until(() => r.calls.some((c) => c.startsWith('ROUTE CHANGED')), 9)).toBe(true); r.secs(2); const D = (r.rivals as any).debris; expect(open() < all || D.length > 0).toBe(true); /* shut, or wreckage to steer round */ r.start('race', 'race-glass'); expect(open()).toBe(all); expect(D.length).toBe(0); r.menu(); r.secs(0.2); expect(r.crane.cost).toBe(1); expect(r.crane.routeBreaker).toBe(false);
+  expect(r.g.setpieces.fire('crane', 1)).toBe(true); expect(r.until(() => r.calls.some((c) => /^(ROAD BLOCKED|NEW ROUTE)/.test(c)), 9)).toBe(true); r.secs(2); const D = (r.rivals as any).debris; expect(open() < all || D.length > 0).toBe(true); /* shut, or wreckage to steer round */ r.start('race', 'race-glass'); expect(open()).toBe(all); expect(D.length).toBe(0); r.menu(); r.secs(0.2); expect(r.crane.cost).toBe(1); expect(r.crane.routeBreaker).toBe(false);
 }, SLOW);
 
 test('twenty restarts, all modes mixed: nothing left behind, always quick', async () => {
