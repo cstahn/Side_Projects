@@ -79,3 +79,5 @@
 @keyframes wl-pulse { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes wl-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: 2.4s !important; } }
+/* the phone has taken the graphics away for a moment (main.ts) */
+.lostpic{position:fixed;inset:0;z-index:98;display:grid;place-content:center;background:#0c0e12;color:#f5f6f8;font:600 17px/1.4 Archivo,system-ui,sans-serif}

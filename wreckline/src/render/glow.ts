@@ -20,7 +20,7 @@ const haloV = (line: boolean): string => /* glsl */`
   }`;
 const haloF = (line: boolean): string => /* glsl */`
   varying vec2 vQ; varying vec3 vC; varying float vK; ${line ? 'flat varying float vL;' : ''}
-  void main(){ ${line ? `if(vL>=0.){ /* sum of soft dots from -vL to vL */ float y=vQ.y*vQ.y; vec2 e=vec2(vQ.x+vL,vQ.x-vL); vec2 w=tanh(e*3.0), n=tanh(e*8.4); float a=exp(-y*6.)*.16*.5*(w.x-w.y)*smoothstep(1.,.7,abs(vQ.y))+exp(-y*50.)*.62*.5*(n.x-n.y); if(a<.001) discard; gl_FragColor=vec4(vC*a,1.); return; }` : ''} float r=length(vQ), core=exp(-r*r*58.)*2.6, soft=pow(max(0.,1.-r),3.4)*.12; /* a lamp in slightly damp air: a small hot heart, a faint glow round it, no star */
+  void main(){ ${line ? `if(vL>=0.){ /* sum of soft dots from -vL to vL */ float y=vQ.y*vQ.y; vec2 e=vec2(vQ.x+vL,vQ.x-vL); vec2 w=tanh(clamp(e*3.,-9.,9.)), n=tanh(clamp(e*8.4,-9.,9.)); /* big numbers are no numbers on some phone chips */ float a=exp(-y*6.)*.16*.5*(w.x-w.y)*smoothstep(1.,.7,abs(vQ.y))+exp(-y*50.)*.62*.5*(n.x-n.y); if(a<.001) discard; gl_FragColor=vec4(vC*a,1.); return; }` : ''} float r=length(vQ), core=exp(-r*r*58.)*2.6, soft=pow(max(0.,1.-r),3.4)*.12; /* a lamp in slightly damp air: a small hot heart, a faint glow round it, no star */
     float a=core+soft; if(a<.004) discard; gl_FragColor=vec4(vC*a,1.); }`;
 const POOL_V = /* glsl */`
   attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; varying vec2 vQ; varying vec3 vC; flat varying float vT; varying float vD;

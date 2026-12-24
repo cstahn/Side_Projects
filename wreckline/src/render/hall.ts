@@ -61,7 +61,7 @@ export class Hall {
     for (const [x, z, n, col, k] of [[-W + .24, 5.6, 4, 0xffc48a, .26], [W - .24, -3.6, 4, 0xcfe0ff, .34]] as const) { const s = x < 0 ? 1 : -1, w = n * 1.5; b.box(x, 1.7, z, .06, 2.7, w, lamp(col, k)); for (let i = 0; i <= n; i++) b.box(x + s * .06, 1.66, z - w / 2 + i * 1.5, .10, 2.78, i % n ? .05 : .12, dark); for (let i = 0; i <= 3; i++) b.box(x + s * .06, 1.66 + i * .9, z, .10, i % 3 ? .05 : .10, w, dark, { bottom: true }); }
     for (const s of [-1, 1]) { b.box(0, 1.24, s * (D - .06), W * 2, .05, .06, lamp(0xf2f5ff, .34)); b.box(s * (W - .06), 1.24, 0, .06, .05, D * 2, lamp(0xf2f5ff, .34)); } // a thin line of light all round: the horizon in paint and floor
     b.box(0, 4.6, D - .30, 6.0, .16, .08, lamp(0xe8f0ff, .8));
-    for (const c of b.finish()) { const m = new THREE.Mesh(c.geometry, own(c.variant as 'world', c.variant === 'road' ? FLOOR : DIM)); m.matrixAutoUpdate = false; this.root.add(m); }
+    for (const c of b.finish()) { const m = new THREE.Mesh(c.geometry, own(c.variant as 'world', c.variant === 'road' ? FLOOR : DIM)); m.matrixAutoUpdate = false; m.userData.floor = c.variant === 'road'; this.root.add(m); }
     const q = new WorldBuilder(), soft = (x: number, y: number, z: number, w: number, h: number, d: number, k: number, col = 0xffffff): void => q.box(x, y, z, w, h, d, lamp(col, k), { bottom: true });
     // the studio: a soft ceiling a little narrower than the car is long, edged by two bright lines that run over roof, bonnet and shoulders; walls that are dim with a bright line at head height
     soft(0, 4.7, 0, 3.0, .1, 8.8, .07, 0xfffaf2); for (const s of [-1, 1]) { soft(s * 1.72, 4.6, 0, .24, .1, 9.4, 1, 0xfff8ee); soft(s * 6.8, 2.15, 0, .1, .30, 9.6, 1, s < 0 ? 0xfff4e6 : 0xeaf2ff); soft(s * 6.9, .25, 0, .1, 1.75, 10.5, .05); soft(0, 2.05, s * 8.6, 6.4, .30, .1, .92, 0xfbfaff); soft(0, .25, s * 8.7, 7.6, 1.6, .1, .05); }
@@ -69,6 +69,6 @@ export class Hall {
     const A = this.g.assets, prop = own('prop', DIM), put = (name: string, x: number, z: number, h: number, y = 0, s = 1): void => { if (!A.has(name)) return; const m = new THREE.Mesh(A.mesh(name).geometry, prop); m.position.set(x, y, z); m.rotation.y = h; m.scale.setScalar(s); this.root.add(m); };
     // along the walls, further from the car than the camera ever stands: nothing passes in front of the lens
     put('p_tyre_stack', 11.8, 14.2, .3); put('p_tyre_stack', 13.4, 13.4, 1.2); put('p_crate', 16.4, 10.4, .2); put('p_pallet', 16.2, -12.4, .1); put('p_vending_machine', 4.4, D - .8, Math.PI);
-    this.root.traverse((o) => { o.layers.mask = 1 | HALL | HALL_MIRROR; }); this.rig.traverse((o) => { o.layers.mask = 1; }); // the probe looks at layer 0, camera and mirror do not
+    this.root.traverse((o) => { o.layers.mask = 1 | HALL | (o.userData.floor ? 0 /* it reads the mirror picture: it must not be drawn into it */ : HALL_MIRROR); }); this.rig.traverse((o) => { o.layers.mask = 1; }); // the probe looks at layer 0, camera and mirror do not
   }
 }

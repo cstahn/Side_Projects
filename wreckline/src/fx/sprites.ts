@@ -115,6 +115,7 @@ const FRAG = /* glsl */`
 
 /** Kinds that cover the picture (what fill and ration count), and the burning ones among them. */ const GAS = new Uint8Array(16), HOT = new Uint8Array(16); for (const k of [T.SMOKE, T.BALL, T.MIST, T.BLAST]) GAS[k] = 1; for (const k of [T.BALL, T.BLAST]) HOT[k] = 1;
 /** These stand on their place instead of floating round it: their foot is 3 % above the lower edge of the picture. */ const FOOT = new Uint8Array(16); FOOT[T.BLAST] = FOOT[T.SPLASH] = 1; const STAND = .94;
+/** Where there is no depth to read. */ const NOTHING = new THREE.Texture();
 const BUCKETS = 256, ss = smooth;
 /** Crash Mode, in layers over the whole picture: how much smoke, how much burning gas, and how much of everything soft together with flashes and shock rings, is drawn at most. First goes what nobody
  *  can see: puffs behind other puffs that already hide them (a coarse picture of GW x GH cells says which). Only what is still over the limit is thinned out: some puffs go, the others get denser
@@ -136,7 +137,7 @@ export class Sprites {
   /** Depth of the last picture, x = 1 when it may be used, near, far, w = 1 for wisps finer than the books. */ private solid = { value: new THREE.Texture() as THREE.Texture }; private solidK = { value: new THREE.Vector4(0, .15, 1800, 0) }; private was = { value: new THREE.Matrix4() }; private lastVP = new THREE.Matrix4(); private lastAt = new THREE.Vector3(1e9, 0, 0); private lastTo = new THREE.Vector3();
   /** Once per picture, before it is drawn. depth = the depth picture of the last one, or null (none is kept at quality low, or it is being drawn into right now). fine = wisps finer than the books. After a jump of the camera there is nothing to compare with. */
   behind(cam: THREE.PerspectiveCamera, depth: THREE.Texture | null, fine: boolean): void {
-    const e = cam.matrixWorld.elements, d = this.lastAt.distanceToSquared(P0.set(e[12], e[13], e[14])), turn = -(e[8] * this.lastTo.x + e[9] * this.lastTo.y + e[10] * this.lastTo.z), K = this.solidK.value; this.lastAt.copy(P0); this.lastTo.set(-e[8], -e[9], -e[10]); if (depth) this.solid.value = depth;
+    const e = cam.matrixWorld.elements, d = this.lastAt.distanceToSquared(P0.set(e[12], e[13], e[14])), turn = -(e[8] * this.lastTo.x + e[9] * this.lastTo.y + e[10] * this.lastTo.z), K = this.solidK.value; this.lastAt.copy(P0); this.lastTo.set(-e[8], -e[9], -e[10]); this.solid.value = depth ?? NOTHING; /* never the last one: post.ts has thrown it away by then, and three.js would make it again for good */
     K.set(depth && d < 25 && turn > .9 ? 1 : 0, cam.near, cam.far, fine ? 1 : 0); this.was.value.copy(this.lastVP); this.lastVP.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
   }
 

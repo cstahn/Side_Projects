@@ -51,7 +51,8 @@ export class Gfx implements IGfx {
 
   /** Test browsers draw on the processor: skip the smoothing there (add ?full to the address for final pictures). */
   private readonly cheap = typeof navigator !== 'undefined' && !!navigator.webdriver && !/[?&]full\b/.test(location.search);
-  constructor(canvas: HTMLCanvasElement) {
+  /** `wanted` = the player's setting: 'auto' starts where it ran well last time, anything else is taken by its word. */
+  constructor(canvas: HTMLCanvasElement, wanted: Quality | 'auto' = 'auto') {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.shadowMap.enabled = false; r.autoClear = true; r.setClearColor(0x0c0e12, 1);
     const mk = (n: number) => { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat }); /* nobody reads the colour: one byte instead of four */ t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter;
@@ -62,7 +63,7 @@ export class Gfx implements IGfx {
     /* The sky is the last solid thing. What comes after it (smoke, light, panes) must not touch alpha: there stands how much a dot moves with the world (post.ts, blur of speed) */ const gl = r.getContext(); this.dome.onAfterRender = (_r, _s, c) => { if (c === this.camera) gl.colorMask(true, true, true, false); }; this.dome.layers.enable(L_MIRROR); this.scene.add(this.dome); this.glow = new Glow(this.scene);
     this.glow.fixed.mesh.layers.enable(L_MIRROR); this.glow.halos.mesh.layers.enable(L_MIRROR);
     for (let i = 0; i < 24; i++) this.lights.push(new Light());
-    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); this.probe.around = this.around; if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high'; this.remember();
+    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); this.probe.around = this.around; if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high'; if (wanted === 'auto') this.remember(); else this.level = wanted;
     /* -1 and 1 instead of the distance itself: a broken number as an answer is a new object every time, a thousand times per picture */ r.setTransparentSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || (a.z > b.z ? -1 : a.z < b.z ? 1 : a.id - b.id)); r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || (a.z < b.z ? -1 : a.z > b.z ? 1 : a.id - b.id)); // cars first, the land last: what they hide is never worked out
     this.defaultLamp(); this.resize();
   }
@@ -132,13 +133,16 @@ export class Gfx implements IGfx {
   resize(): void {
     const Q = this.level, high = Q === 'high' || Q === 'ultra', el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, cap = high ? 2 : Q === 'medium' ? 1.6 : 1.25;
     const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
-    this.pipe.size(this.size.x, this.size.y, Q === 'low' || this.cheap ? 0 : Q === 'medium' ? 2 : 4, Q !== 'low');
+    this.pipe.size(this.size.x, this.size.y, this.cheap ? 0 : high ? 4 : 2, Q !== 'low'); /* also on low: a phone smooths edges inside its own tile memory, and without it a picture this small is all stairs */
     const q = this.cheap ? .3 : Q === 'ultra' ? .75 : Q === 'high' ? .5 : .34; this.mirror?.dispose(); this.mirror = new THREE.WebGLRenderTarget(Math.max(2, Math.round(this.size.x * q)), Math.max(2, Math.round(this.size.y * q)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     this.smA?.dispose(); this.smB?.dispose(); const so = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false } as const, sw = Math.max(2, this.mirror.width >> 1), shh = Math.max(2, this.mirror.height >> 1); this.smA = new THREE.WebGLRenderTarget(sw, shh, so); this.smB = new THREE.WebGLRenderTarget(sw, shh, so); U.uRefl.value = this.mirror.texture; U.uReflB.value = this.smB.texture; U.uReflOn.value = Q === 'low' ? 0 : 1; this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     const near = Q === 'ultra' && !this.cheap ? 4096 : Q === 'low' ? 1024 : 2048; if (this.shA.width !== near) { this.shA.depthTexture?.dispose(); this.shA.dispose(); this.shA = this.mk(near); U.uShA.value = this.shA.depthTexture; } U.uShN.value.set(near, high && !this.cheap ? 1 : 0, 1024);
     if (Q === 'low') this.probe.dispose(); else this.probe.resize(this.cheap ? 64 : Q === 'ultra' ? 256 : 128); U.uFine.value = Q === 'low' ? 0 : Q === 'ultra' ? 2 : 1; U.uBump.value = Q === 'low' ? 0 : this.cheap ? 24 : Q === 'ultra' ? 110 : Q === 'high' ? 75 : 30; // sharper or softer is no cut: the surroundings stay
   }
-  setQuality(q: Quality): void { if (q !== this.level) { this.level = q; this.resize(); } }
+  /** A quality somebody has chosen: with every dot of it. What AUTO had taken away for speed comes back. */
+  setQuality(q: Quality): void { if (q !== this.level || this.scale !== 1) { this.level = q; this.scale = 1; this.resize(); } }
+  /** AUTO, from the first picture or chosen again later: the pace decides from here on. */
+  setAuto(on: boolean): void { const again = on && !this.autoScale; this.autoScale = on; if (again) { const l = this.level, s = this.scale; this.remember(); if (l !== this.level || s !== this.scale) this.resize(); } }
   /** What the picture is about: the player's car, unless the camera is somewhere else. */
   private middle(cam: THREE.Camera): THREE.Vector3 {
     if (this.focus) return MID.copy(this.focus); const s = U.uSee.value, p = cam.position; if ((s.x || s.y || s.z) && Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) < 45) return MID.set(s.x, s.y, s.z);
@@ -204,10 +208,15 @@ export class Gfx implements IGfx {
   /** In slow motion, and when a full picture (a crash seen by a camera that hardly moves) is too much for a phone, the shadows near the camera, a piece of the far ones and the mirror in the wet road take turns, one of them per picture. After a cut and while driving all are made. */
   private slow = false; /** Triangles of a picture with everything in it. */ private whole = 0; private held = 0; private jobs: number[] = []; private parts = { near: 0, mirror: 0 }; private turn = 0; private beat = false; private wasAt = new THREE.Vector3(1e9, 0, 0); private wasTo = new THREE.Quaternion();
   private share(cam: THREE.Camera): boolean { const step = this.wasAt.distanceToSquared(cam.position), same = !this.pipe.cut && step < 4 && Math.abs(this.wasTo.dot(cam.quaternion)) > .9995, still = this.whole > 270e3 && step < .3 * .3; this.wasAt.copy(cam.position); this.wasTo.copy(cam.quaternion); return (this.slow || still) && same; }
+  private shutter = 1; private eyeAt = new THREE.Vector3(1e9, 0, 0); private eyeV = 0;
+  /** How much of the blur of speed this picture gets, 0..1. None on foot, all of it from 40 m/s. Slow motion is a fast camera with a short shutter: there things are sharp, because one wants to see them. */
+  private smear(cam: THREE.Camera, dt: number): number { const d = this.eyeAt.distanceTo(cam.position); this.eyeAt.copy(cam.position); if (this.pipe.cut || d > 25) this.eyeV = 0; else if (dt > 0) this.eyeV = damp(this.eyeV, d / dt, 6, dt); const k = clamp((this.eyeV - 9) / 31, 0, 1); return k * k * (3 - 2 * k) * this.shutter * this.shutter; }
+  /** In or out of the garage's own room: known before the first system draws, or its first picture would have no car in it. */
+  enter(): void { if (this.hall?.update(this.indoors())) this.pipe.cut = true; }
   /** Called at the start of a frame, before other systems push sprites. */
   begin(): void { this.glow.begin(); }
   update(_dt: number, realDt: number): void {
-    this.slow = _dt > 0 && _dt < realDt * .7;
+    this.slow = _dt > 0 && _dt < realDt * .7; this.shutter = realDt > 0 ? clamp(_dt / realDt, 0, 1) : 1;
     U.uTime.value += _dt; for (const l of this.lights) if (l.alive && l.life !== Infinity) { l.life -= _dt ? (l.max <= .5 ? Math.max(_dt, realDt * .75) : _dt) /* slow motion must not hold a flash of light */ : realDt * .2; if (l.life <= 0) l.alive = false; }
   }
 
@@ -240,7 +249,7 @@ export class Gfx implements IGfx {
     } else this.stats.mirrorCalls = this.stats.mirrorTris = 0;
     const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); r.getContext().colorMask(true, true, true, true); this.forget(); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); const want = clamp((this.whole - 240e3) / 40e3, 0, 1.8); /* over 1: beyond 280k, only ever for a moment */ this.load += (want - this.load) * (want > this.load ? .2 : .1);
     const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = (inside ? .04 : .10) * this.glowK; q.uDay.value = this.pipe.bright.uniforms.uDay.value = 1 - U.uNight.value; q.uShadeK.value = this.level === 'low' || this.cheap ? 0 : .85; U.uGlowK.value = this.glowK;
-    this.pipe.run(P.boost * .22, 1 - P.boost * .012, { cam, dt: realDt, motion: this.motion });
+    this.pipe.run(P.boost * .22, 1 - P.boost * .012, { cam, dt: realDt, motion: this.motion * this.smear(cam, realDt) });
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
     const now = performance.now(), ms = this.lastT ? now - this.lastT : 16; this.lastT = now; this.stats.frameMs = damp(this.stats.frameMs, Math.min(ms, 200), 3, Math.min(realDt, .1)); this.stats.fps = 1000 / this.stats.frameMs; void t0;
     if (this.autoScale) this.adapt(ms);

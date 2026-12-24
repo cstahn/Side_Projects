@@ -64,7 +64,7 @@ export class WreckGame implements Game {
   readonly cost = { sim: 0, physics: 0, draw: 0, steps: 0 };
 
   async init(canvas: HTMLCanvasElement, progress: (p: number, what: string) => void): Promise<void> {
-    progress(.02, 'Warming up'); this.gfx = new Gfx(canvas); await initRapier(); progress(.15, 'Cars');
+    progress(.02, 'Warming up'); this.gfx = new Gfx(canvas, this.settings.v.quality); await initRapier(); progress(.15, 'Cars');
     const [a, b, c] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl), grabPack(midsUrl)]); this.assets.addPack(a); this.assets.addPack(b); this.assets.addMids(c); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
     const s0 = await loadSurface(this.gfx.renderer, { size: this.gfx.level === 'low' ? 256 : undefined }); U.uTex.value = s0.tex; U.uAlb.value = s0.alb; U.uNrm.value = s0.nrm; for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
@@ -76,7 +76,7 @@ export class WreckGame implements Game {
     addEventListener('resize', () => this.gfx.resize()); addEventListener('orientationchange', () => setTimeout(() => this.gfx.resize(), 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); }); /* Control Centre, a call banner, another window: with automatic gas nobody would be at the wheel */ addEventListener('blur', () => { if (this.playing && !this.manual) this.setPaused(true); });
     this.settings.onChange(() => this.applySettings()); this.applySettings(); this.hooks(); progress(1, 'Go');
   }
-  private applySettings(): void { const q = this.settings.v.quality; this.gfx.autoScale = q === 'auto' && !navigator.webdriver; if (q !== 'auto') this.gfx.setQuality(q); this.gfx.motion = this.settings.v.motionBlur ? 1 : 0; this.gfx.glowK = this.settings.v.glow * 2; U.uNightK.value = nightLight(this.settings.v.night); }
+  private applySettings(): void { const q = this.settings.v.quality; this.gfx.setAuto(q === 'auto' && !navigator.webdriver); if (q !== 'auto') this.gfx.setQuality(q); this.gfx.motion = this.settings.v.motionBlur ? 1 : 0; this.gfx.glowK = this.settings.v.glow * 2; U.uNightK.value = nightLight(this.settings.v.night); }
   private hooks(): void {
     const ev = this.events; ev.on('playerWrecked', () => { this.gfx.post.wreck = 1; }); ev.on('playerReset', () => { this.gfx.post.wreck = 0; });
   }
@@ -128,7 +128,7 @@ export class WreckGame implements Game {
     realDt = Math.min(realDt, .1); this.time.real += realDt; this.time.frame++; const warp = (this.fx as any).warp?.scale ?? 1; this.time.scale = this.paused ? 0 : warp; const dt = realDt * this.time.scale; this.cost.sim = this.cost.physics = 0; this.cost.steps = 0;
     this.acc += dt; let n = 0; while (this.acc >= STEP && n < 6) { this.fixed(); this.acc -= STEP; n++; } if (n === 6) this.acc = 0; const alpha = this.acc / STEP;
     this.gfx.begin(); const P = this.gfx.post, pl = this.vehicles.player; P.boost = damp(P.boost, pl?.boosting && this.playing && this.settings.v.motionBlur ? 1 : 0, 6, realDt); P.fade = damp(P.fade, 0, 9, realDt); if (pl) { const gx = this.gfx.camera.position, my = pl.grounded > 1 || this.camera.mode !== 'free' && pl.airTime > 0 && pl.airTime < 1.5 ? (pl.grounded > 1 ? (this.roadY = pl.pos.y) : this.roadY) : this.world.groundY(gx.x, gx.z); this.gfx.mirrorY = damp(this.gfx.mirrorY, my, 8, realDt); }
-    for (const s of this.systems) s.update?.(dt, realDt, alpha); const t = performance.now(); if (draw) { this.studs?.update(this.gfx.camera); this.gfx.render(realDt); } this.cost.draw = performance.now() - t;
+    this.gfx.enter(); /* before the car asks whether it stands in the garage */ for (const s of this.systems) s.update?.(dt, realDt, alpha); const t = performance.now(); if (draw) { this.studs?.update(this.gfx.camera); this.gfx.render(realDt); } this.cost.draw = performance.now() - t;
   }
   start(): void { let told = false; const loop = (t: number) => { requestAnimationFrame(loop); const on = this.playing && !this.paused; if (on !== told) tellHost((told = on)); const dt = this.last ? (t - this.last) / 1000 : 1 / 60; this.last = t; if (!this.manual) this.frame(dt); }; requestAnimationFrame(loop); }
 }

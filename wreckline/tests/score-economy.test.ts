@@ -79,3 +79,10 @@ describe('cars, paint, upgrades', () => {
     s.d.scrap = 9999; expect(buyPaint(s, 'rivet', 'a', 'trophy')).toBe(false); expect(buyPaint(s, 'pico', 'a', 'stop')).toBe(false); expect(buyPaint(s, 'rivet', 'glow', 'none')).toBe(true); expect(paintNumbers(s.d, 'rivet')).toEqual({ paint: 0x13688f, paint2: 0xd9d5cb, glow: 0 });
   });
 });
+
+test('a car sprayed in v0.1 wears today\'s colour of the same name, prizes and rivals\' colours too, and no neon it never asked for', () => {
+  const old = (car: string, a: string, b: string, glow: string) => paintNumbers({ paint: { [car]: { a, b, glow } } } as never, car);
+  expect(old('rivet', '#c8102a', '#f2d7a0', '#29e0ff')).toEqual({ paint: 0x8a0c1c, paint2: 0xcdb98c, glow: 0 });
+  expect(old('tusk', '#6a3fb0', '#f4e9ff', '#b07bff')).toEqual({ paint: 0x3b2a5c, paint2: 0xcfcad2, glow: 0xb07bff });
+  expect(old('rivet', '#a8200f', '#d9d5cb', '#29e0ff').glow, 'bought today: it stays').toBe(0x29e0ff);
+});

@@ -51,7 +51,7 @@ const FINAL = /* glsl */`precision highp float; varying vec2 vUv; flat varying f
   void main(){
     vec2 d=vUv-vec2(.5,.46); float r=length(d*vec2(uAspect*.62,1.)); vec4 own=texture2D(tA,vUv); vec3 col=own.rgb;
     /* blur of speed: along the way every dot has really moved since the last picture. The car you drive goes with you and stays sharp (alpha 0) */
-    vec2 way=vec2(0.); if(uSpeed>.001){ float z=texture2D(tDepth,vUv).r; vec4 p=uBack*vec4(vUv*2.-1.,z*2.-1.,1.); way=(vUv-(p.xy/p.w*.5+.5))*uSpeed*clamp(own.a,0.,1.); float l=length(way*vec2(uAspect,1.)); way*=min(1.,.045/max(l,1e-5)); }
+    vec2 way=vec2(0.); if(uSpeed>.001){ float z=texture2D(tDepth,vUv).r; vec4 p=uBack*vec4(vUv*2.-1.,z*2.-1.,1.); way=(vUv-(p.xy/p.w*.5+.5))*uSpeed*clamp(own.a,0.,1.); float l=length(way*vec2(uAspect,1.)); way*=min(1.,.024/max(l,1e-5)); }
     way+=d*((uBoost*.024+uHit*.034)*smoothstep(.36,1.05,r)*(.25+.75*clamp(own.a,0.,1.)));
     float len=length(way/uPx); if(len>1.2){ float n=ign(gl_FragCoord.xy), s=1.; int N=len>24.?9:6; for(int i=0;i<N;i++){ float t=(float(i)+n)/float(N)-.5; vec4 q=texture2D(tA,vUv+way*t); float w=smoothstep(.72,1.,q.a); /* the rim of your own car is half road: it must not run into the blur */ col+=min(q.rgb,vec3(60.))*w; s+=w; } col/=s; }
     float peak=max(col.r,max(col.g,col.b));
@@ -63,6 +63,7 @@ const FINAL = /* glsl */`precision highp float; varying vec2 vUv; flat varying f
     col*=1.-uFade; col=mix(col*12.92,1.055*pow(max(col,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,col)); gl_FragColor=vec4(col+(ign(gl_FragCoord.xy+5.3)-.5)/255.,1.); /* half a step of brightness, so that dark skies show no bands */
   }`;
 
+/** How long the shutter stays open, in sixtieths of a second: long enough to feel the speed, short enough to read a sign beside the road. */ const SHUTTER = .34;
 export interface View { /** Camera of this picture. */ cam: THREE.PerspectiveCamera; /** Seconds since the last one. */ dt: number; /** 0..1: how much the picture blurs with speed. */ motion: number }
 export class Post {
   scene!: THREE.WebGLRenderTarget; private trail: THREE.WebGLRenderTarget[] = []; private mips: THREE.WebGLRenderTarget[] = []; private ups: THREE.WebGLRenderTarget[] = []; private shade: THREE.WebGLRenderTarget | null = null; private expo: THREE.WebGLRenderTarget[] = [];
@@ -101,7 +102,7 @@ export class Post {
   run(trail: number, zoom: number, view?: View): void {
     const cut = this.cut || this.fresh; this.cut = this.fresh = false; const f = this.final.uniforms, S = this.scene, depth = S.depthTexture;
     if (view) { this.now.multiplyMatrices(view.cam.projectionMatrix, view.cam.matrixWorldInverse); if (cut) this.was.copy(this.now); (f.uBack.value as THREE.Matrix4).copy(this.now).invert().premultiply(this.was); this.was.copy(this.now); }
-    (f.uFilm.value as THREE.Vector4).set(1.28 + .09 * f.uDay.value, .67 + .03 * f.uDay.value, 1.12 + .2 * (1 - f.uDay.value), .5); f.uSpeed.value = depth && view && !cut ? view.motion * Math.min(1, .62 * (1 / 60) / Math.max(view.dt, 1e-3)) : 0; f.tDepth.value = depth; f.uPx.value.set(1 / S.width, 1 / S.height); // the shutter is open for a fixed time, however long the picture took
+    (f.uFilm.value as THREE.Vector4).set(1.28 + .09 * f.uDay.value, .67 + .03 * f.uDay.value, 1.12 + .2 * (1 - f.uDay.value), .5); f.uSpeed.value = depth && view && !cut ? view.motion * Math.min(1, SHUTTER * (1 / 60) / Math.max(view.dt, 1e-3)) : 0; f.tDepth.value = depth; f.uPx.value.set(1 / S.width, 1 / S.height); // the shutter is open for a fixed time, however long the picture took
     if (this.shade && f.uShadeK.value > 0 && view && depth) { const u = this.contact.uniforms, P = view.cam.projectionMatrix.elements; u.tDepth.value = depth; u.uLens.value.set(1 / P[0], 1 / P[5], view.cam.near, view.cam.far); u.uPx.value.set(1 / this.shade.width, 1 / this.shade.height); this.pass(this.contact, this.shade); f.tShade.value = this.shade.texture; f.uPxS.value.set(1 / this.shade.width, 1 / this.shade.height); } else f.uShadeK.value = 0;
     const cur = this.trail[this.flip], prev = this.trail[1 - this.flip], ex = this.expo[this.flip], exWas = this.expo[1 - this.flip]; this.flip = 1 - this.flip; const u = this.bright.uniforms;
     u.tA.value = S.texture; u.tPrev.value = prev.texture; u.uPx.value.set(1 / S.width, 1 / S.height); u.uTrail.value = cut ? 0 : trail; u.uZoom.value = zoom; this.pass(this.bright, cur);
