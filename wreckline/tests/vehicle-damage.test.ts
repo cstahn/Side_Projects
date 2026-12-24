@@ -1,35 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { applyDent, DENT_RING, LID, lidOpen, PART, restoreMesh, stepParts } from '../src/vehicle/damage';
-import type { Dent } from '../src/core/types';
+import { DENT_RING, LID, lidOpen, PART, stepParts } from '../src/vehicle/damage';
 import { PartState } from '../src/core/types';
 import { count, drive, lab, step } from '../tools/telemetry/harness';
 import type { Car } from '../src/vehicle/sim';
-
-/** A car-sized shell of points, each written twice like a real mesh with split normals. */
-function shell() {
-  const p: number[] = [], part: number[] = [], n: number[] = [];
-  for (let k = 0; k < 2; k++) for (let i = 0; i <= 24; i++) for (let j = 0; j <= 8; j++) for (const s of [-1, 1]) { const z = -2.3 + i * 4.6 / 24, y = 0.3 + j * 0.11; p.push(s * 0.95, y, z); part.push(i < 3 ? PART.wheelFL : 0); n.push(s * 127, 0, 0); p.push(s * j * 0.11, 1.2, z); part.push(PART.hood); n.push(0, 127, 0); }
-  return { rest: new Float32Array(p), part: new Uint8Array(part), n: new Int8Array(n) };
-}
-const D = (o: Partial<Dent> = {}): Dent => ({ x: 0.95, y: 0.7, z: 0, dx: -1, dy: 0, dz: 0, r: 0.9, depth: 0.3, ...o });
-
-describe('applyDent', () => {
-  test('bends inward near the hit, nowhere else, and reports exactly what it touched', () => {
-    const { rest, part } = shell(), pos = rest.slice(), r = applyDent(pos, rest, D(), part); expect(r.touched).toBeGreaterThan(20); expect(r.n).toBeGreaterThan(0); const inside = new Set<number>(); for (let i = 0; i < r.n; i++) for (let k = 0; k < r.ranges[i * 2 + 1]; k++) inside.add(r.ranges[i * 2] + k);
-    let deepest = 0; for (let i = 0; i < rest.length / 3; i++) { const d = Math.hypot(pos[i * 3] - rest[i * 3], pos[i * 3 + 1] - rest[i * 3 + 1], pos[i * 3 + 2] - rest[i * 3 + 2]), far = Math.hypot(rest[i * 3] - 0.95, rest[i * 3 + 1] - 0.7, rest[i * 3 + 2]); if (d > 0) { expect(inside.has(i)).toBe(true); expect(far).toBeLessThan(0.9); } deepest = Math.max(deepest, rest[i * 3] - pos[i * 3]); }
-    expect(deepest).toBeGreaterThan(0.18); expect(deepest).toBeLessThan(0.45);
-  });
-  test('many hits never push metal further than the clamp or through the middle', () => {
-    const { rest, part } = shell(), pos = rest.slice(); for (let i = 0; i < 60; i++) applyDent(pos, rest, D({ depth: 0.5, z: Math.sin(i) * 0.4, r: 1.3 }), part, { maxDepth: 0.4 });
-    for (let i = 0; i < rest.length / 3; i++) { expect(Math.hypot(pos[i * 3] - rest[i * 3], pos[i * 3 + 1] - rest[i * 3 + 1], pos[i * 3 + 2] - rest[i * 3 + 2])).toBeLessThan(0.401); expect(pos[i * 3] * rest[i * 3]).toBeGreaterThanOrEqual(0); expect(Number.isFinite(pos[i * 3])).toBe(true); }
-  });
-  test('duplicate vertices stay together, wheels and masked parts are left alone, restore undoes it', () => {
-    const { rest, part, n } = shell(), pos = rest.slice(), nr = n.slice(), half = rest.length / 2; applyDent(pos, rest, D({ z: -1.2, r: 1.6 }), part, { normals: nr, restNormals: n }); for (let i = 0; i < half; i++) expect(pos[i]).toBe(pos[i + half]);
-    for (let i = 0; i < part.length; i++) if (part[i] === PART.wheelFL) expect(pos[i * 3]).toBe(rest[i * 3]); expect(nr.some((x, i) => x !== n[i])).toBe(true); for (let i = 0; i < nr.length; i += 3) expect(Math.abs(Math.hypot(nr[i], nr[i + 1], nr[i + 2]) - 127)).toBeLessThan(3);
-    restoreMesh(pos, rest, nr, n); expect(pos).toEqual(rest); expect(nr).toEqual(n); expect(applyDent(pos, rest, D({ y: 1.2, x: 0 }), part, { skipMask: (1 << PART.hood) | 1 }).touched).toBe(0); expect(applyDent(pos, rest, D({ depth: 0 }), part).touched).toBe(0);
-  });
-  test('is fast enough to do a dozen in a frame', () => { const { rest, part } = shell(), pos = rest.slice(); let best = 1e9; for (let b = 0; b < 30; b++) { const t = performance.now(); for (let i = 0; i < 20; i++) applyDent(pos, rest, D({ z: Math.sin(i + b) * 2 }), part); best = Math.min(best, (performance.now() - t) / 20); } expect(best).toBeLessThan(0.3); });   // best of 30: other programs may be hogging the machine
-});
 
 describe('damage on cars', () => {
   const front = { x: 0.2, y: 0.5, z: -2.3 }, back = { x: 0, y: 0, z: 1 };

@@ -12,8 +12,10 @@ import type { Game, PackMesh } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import { PartState, type Dent, type GameSystem, type Q4, type V3, type Vehicle } from '../core/types';
 import { clamp, lerp, rotate, slerp } from '../core/math';
-import { applyDent, DENT_RING, folds, lidOpen, PART, restoreMesh } from './damage';
+import { DENT_RING, lidOpen, PART } from './damage';
+import { Metal, shapeOf, type Shape } from './metal';
 import { lists, type Lists } from '../render/assets';
+import { HEAVY_IDS, TRAFFIC_IDS } from './defs';
 import { HALL, HALL_MIRROR } from '../render/hall';
 import { FINISH, fitCar, identityParts, MAX_BLOBS, midnight, MINE, PARTS, U } from '../render/midnight';
 import { FLAT } from './talents';
@@ -22,35 +24,48 @@ import { FLAT } from './talents';
 const STAND_IN: Record<string, string> = { oldflame: 'dunerat', meter: 'taxi', towtruck: 'tusk', highchair: 'tusk', nightbus: 'bus', premium: 'tanker' };
 
 /** Layer bits of the shadow map and the road mirror (render/gfx.ts). Both are blurred: other cars use the simple body there. */ const SHADOW = 1 << 1, MIRROR = 1 << 3, /** Metres from the camera: from here on another racer is the simple body in the mirror. */ MIRROR_LO = 7;
-const LO_DIST = 38, /** The picture is this many metres high where the car stands: from here on the middle version does, and then the far one. */ MID_VIEW = 11, FAR_VIEW = 24, /** So near to the camera one looks through the panes. */ GLASS_DIST = 30, POD_MAX = 40, DROPS = PARTS; // lost parts share the list of matrices of one 'car' shader
+const LO_DIST = 38, /** The picture is this many metres high where the car stands: from here on the middle version does, and then the far one. */ MID_VIEW = 11, FAR_VIEW = 24, /** The rival next to you is drawn in full only up to here: the middle version holds up that close (tools/lib/body-view.mjs at 94 dots per metre), and in a tight pack this is 30,000 triangles. */ RIVAL_VIEW = 8, /** So near to the camera one looks through the panes. */ GLASS_DIST = 30, POD_MAX = 40, DROPS = PARTS; // lost parts share the list of matrices of one 'car' shader
 const M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), E = new THREE.Euler(), C = new THREE.Color(), SPH = new THREE.Sphere(), FR = new THREE.Frustum(), PV = new THREE.Matrix4();
 const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 
 /** What is not sprayed in metallic paint. */ const COAT: Record<string, keyof typeof FINISH> = { ballast: 'satin', lastsupper: 'solid', dunerat: 'solid', towtruck: 'solid', premium: 'solid', taxi: 'solid', van: 'solid', boxtruck: 'solid', bus: 'solid', mixer: 'solid', tanker: 'solid' };
 /** 0 = one sees every spoke, 1 = the rim is a blurred disc. */ const whirl = (v: Vehicle): number => (v.wrecked || v.grounded === 0 ? 0 : clamp((v.speed - 11) / 15, 0, 1));
+/** Slower phones: fine detail ends sooner, the same share for cars, props and houses. */ const detail = (gfx: Game['gfx']): number => (gfx as { detail?: number }).detail ?? (gfx.quality === 'low' ? 1.6 : gfx.quality === 'medium' ? 1.25 : 1);
 /** Which list of triangles does where the picture is so many metres high. */
 const stepAt = (high: number): number => (high < MID_VIEW ? 0 : high < FAR_VIEW ? 1 : 2);
 
 type Normals = Int8Array | Int16Array;
+/** What there is to know about bending a model. Worked out behind the loading bar for the traffic (prime). */
+const shape = (m: PackMesh): Shape => { const g = m.geometry; return shapeOf(m, { rest: g.attributes.position.array as Float32Array, restN: g.attributes.normal.array as Normals, stride: 4, mat: g.attributes.aMat.array, index: g.index!.array }); };
+/** The part numbers a bent body is drawn with: a side window that hangs in a door gets the number of the door, and turns with it. */
+const hung = new WeakMap<PackMesh, THREE.BufferAttribute>();
+const partNumbers = (m: PackMesh): THREE.BufferAttribute => {
+  let a = hung.get(m); if (a) return a; const src = m.geometry.attributes.aMat as THREE.BufferAttribute, panes = shape(m).panes.filter((p) => p.tied); a = src;
+  if (panes.length) { const k = (src.array as Uint8Array).slice(); for (const p of panes) for (const i of p.v) k[i * 4 + 3] = p.door; a = new THREE.BufferAttribute(k, 4, src.normalized); } hung.set(m, a); return a;
+};
 class Body {
-  readonly mesh: THREE.Mesh; /** Panes and lamp covers, near the camera. */ readonly panes: THREE.Mesh | null = null; readonly mat: THREE.ShaderMaterial; readonly pos: Float32Array; readonly rest: Float32Array; readonly nrm: Normals; readonly restN: Normals; readonly dmg: Uint8Array; readonly partOf: Uint8Array;
+  readonly mesh: THREE.Mesh; /** Panes and lamp covers, near the camera. */ readonly panes: THREE.Mesh | null = null; readonly mat: THREE.ShaderMaterial; readonly metal: Metal; readonly pos: Float32Array; readonly nrm: Normals; readonly dmg: Uint8Array; readonly partOf: Uint8Array;
   readonly parts = identityParts(); owner: Vehicle | null = null; /** Burnt all over by a blast 0..1, and how hot that still is. */ burnt = 0; hot = 0; seen = 0; fixed = -1; used = 0; gone = 0; /** How flat it is drawn, 0..1. */ flat = 0; /** How fine it is drawn: 0 full, 1 middle, 2 far. */ step = 0; /** Its panes are drawn on their own now. */ clear = false;
   constructor(readonly model: PackMesh) {
-    const src = model.geometry, g = new THREE.BufferGeometry(), rest = src.attributes.position.array as Float32Array, rn = src.attributes.normal.array as Normals, L: Lists = lists(model);
-    this.rest = rest; folds(rest); this.pos = rest.slice(); this.restN = rn; this.nrm = rn.slice(); this.partOf = src.attributes.aMat.array as Uint8Array; this.dmg = new Uint8Array(rest.length / 3);
+    const src = model.geometry, g = new THREE.BufferGeometry(), L: Lists = lists(model), M = (this.metal = new Metal(shape(model)));
+    this.pos = M.pos; this.nrm = M.nrm as Normals; this.partOf = src.attributes.aMat.array as Uint8Array; this.dmg = new Uint8Array(M.shape.n);
     const pa = new THREE.BufferAttribute(this.pos, 3), na = new THREE.BufferAttribute(this.nrm, 4, true), da = new THREE.BufferAttribute(this.dmg, 1, true); pa.usage = na.usage = da.usage = THREE.DynamicDrawUsage;
-    g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('aCol', src.attributes.aCol); g.setAttribute('aMat', src.attributes.aMat); g.setAttribute('aDmg', da); g.setIndex(L.index);
+    g.setAttribute('position', pa); g.setAttribute('normal', na); g.setAttribute('aCol', src.attributes.aCol); g.setAttribute('aMat', partNumbers(model)); g.setAttribute('aDmg', da); g.setIndex(L.index);
     g.boundingSphere = new THREE.Sphere(src.boundingSphere!.center.clone(), src.boundingSphere!.radius * 1.25);
     this.mat = midnight('car'); this.mat.uniforms.uPart.value = this.parts; fitCar(this.mat, src, model.meta.piv); this.mesh = new THREE.Mesh(g, this.mat); this.mesh.matrixAutoUpdate = false; this.mesh.visible = false; g.setDrawRange(0, L.step[0][1] + L.step[0][2]);
     this.mesh.onBeforeRender = (_r, _s, cam, geo) => { const eye = (cam.layers.mask & 9) === 1 || cam.layers.mask === HALL, q = L.step[eye ? this.step : 2]; geo.setDrawRange(q[0], q[1] + (eye && this.clear ? 0 : q[2])); }; // shadow map and mirror are blurred: the coarsest does
     if (L.step[0][2]) { const pg = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) pg.setAttribute(k, g.attributes[k]); pg.setIndex(L.index); pg.boundingSphere = g.boundingSphere; const p = (this.panes = new THREE.Mesh(pg, midnight('car', { glass: this.mat }))); p.matrixAutoUpdate = false; p.visible = false; p.renderOrder = 11; /* after the sky, before smoke and light */ p.name = 'panes'; p.onBeforeRender = (_r, _s, _c, geo) => { const q = L.step[this.step]; geo.setDrawRange(q[0] + q[1], q[2]); }; pg.setDrawRange(L.step[0][0] + L.step[0][1], L.step[0][2]); }
   }
-  restore(): void { this.burnt = this.hot = 0; restoreMesh(this.pos, this.rest, this.nrm, this.restN); this.dmg.fill(0); const a = this.mesh.geometry.attributes; for (const n of ['position', 'normal', 'aDmg']) { const b = a[n] as THREE.BufferAttribute; b.clearUpdateRanges(); b.needsUpdate = true; } this.gone = 0; }
+  restore(): void { this.burnt = this.hot = 0; this.metal.restore(); this.dmg.fill(0); const a = this.mesh.geometry.attributes; for (const n of ['position', 'normal', 'aDmg']) { const b = a[n] as THREE.BufferAttribute; b.clearUpdateRanges(); b.needsUpdate = true; } this.gone = 0; }
+  /** Press a dent in and chafe the paint where it hit. show() brings it to the screen. */
   dent(d: Dent, v: Vehicle): void {
-    const r = applyDent(this.pos, this.rest, d, this.partOf, { partStride: 4, partOffset: 3, maxDepth: (v.wrecked ? .62 : .42) * clamp(v.def.half.z / 2.3, 1, 1.75), /* a bus folds deeper than a hatchback */ normals: this.nrm, restNormals: this.restN, normalStride: 4 }); if (!r.touched) return;
-    const a = this.mesh.geometry.attributes, pa = a.position as THREE.BufferAttribute, na = a.normal as THREE.BufferAttribute, da = a.aDmg as THREE.BufferAttribute, r2 = d.r * d.r * 1.2, k = clamp(d.depth * 520, 40, 255);
-    for (let j = 0; j < r.n; j++) { const s = r.ranges[j * 2], n = r.ranges[j * 2 + 1]; for (let v0 = s; v0 < s + n; v0++) { const x = this.rest[v0 * 3] - d.x, y = this.rest[v0 * 3 + 1] - d.y, z = this.rest[v0 * 3 + 2] - d.z, f = 1 - (x * x + y * y + z * z) / r2; if (f > 0) this.dmg[v0] = Math.min(255, this.dmg[v0] + f * k); } pa.addUpdateRange(s * 3, n * 3); na.addUpdateRange(s * 4, n * 4); da.addUpdateRange(s, n); }
-    pa.needsUpdate = na.needsUpdate = da.needsUpdate = true;
+    if (!this.metal.dent(d, { maxDepth: (v.wrecked ? .62 : .42) * clamp(v.def.half.z / 2.3, 1, 1.75) /* a bus folds deeper than a hatchback */ })) return;
+    const R = this.metal.shape.rest, D = this.dmg, r = d.r * 1.05, r2 = r * r, k = clamp(d.depth * 620, 40, 255); for (let i = 0, o = 0; i < D.length; i++, o += 3) { const x = R[o] - d.x; if (x > r || x < -r) continue; const z = R[o + 2] - d.z; if (z > r || z < -r) continue; const y = R[o + 1] - d.y, f = 1 - (x * x + y * y + z * z) / r2; if (f > 0) D[i] = Math.min(255, D[i] + f * f * k); }
+  }
+  /** After the last dent of this picture: the light on the bent metal, and off to the graphics chip with what has changed. */
+  show(): void {
+    if (!this.metal.settle()) return; const a = this.mesh.geometry.attributes, pa = a.position as THREE.BufferAttribute, na = a.normal as THREE.BufferAttribute, da = a.aDmg as THREE.BufferAttribute, { moved, lit } = this.metal;
+    for (let j = 0; j < moved.n; j++) { const s = moved.list[j * 2], n = moved.list[j * 2 + 1]; pa.addUpdateRange(s * 3, n * 3); da.addUpdateRange(s, n); } for (let j = 0; j < lit.n; j++) na.addUpdateRange(lit.list[j * 2] * 4, lit.list[j * 2 + 1] * 4); pa.needsUpdate = na.needsUpdate = da.needsUpdate = true;
   }
 }
 class Pods {
@@ -103,7 +118,7 @@ export class VehicleView implements GameSystem {
     g.events.on('explosion', (e) => { for (const v of g.vehicles.list) { if (!v.wrecked && v.health > .25) continue; const k = clamp(1.25 - Math.hypot(v.pos.x - e.pos.x, v.pos.y - e.pos.y, v.pos.z - e.pos.z) / Math.max(4, e.radius * .8), 0, 1); if (k < .1) continue; const b = this.take(v); b.used = this.stamp; b.burnt = Math.max(b.burnt, k); b.hot = Math.max(b.hot, k); if (k > .35) this.crush(b, v, e.pos, k); } });
   }
   /** One set of traffic and the player's own car with its panes, so that all shaders of cars are built behind the loading bar and not when the first one drives by. */
-  prime(): void { this.warm(this.real(this.g.vehicles.player?.def.model ?? 'rivet'), 1); this.pod('sedan'); this.pod('sedan_lo', SHADOW); this.heap ??= this.pile(); }
+  prime(): void { for (const m of [...TRAFFIC_IDS, ...HEAVY_IDS]) if (this.g.assets.has(m)) shape(this.g.assets.mesh(m)); /* the first crash must not wait for it. Racers are looked over when their grid is put up, in the dark before a race */ this.warm(this.real(this.g.vehicles.player?.def.model ?? 'rivet'), 1); this.pod('sedan'); this.pod('sedan_lo', SHADOW); this.heap ??= this.pile(); }
   /** Build meshes ahead of time so nothing hitches in the first crash. */
   warm(model: string, count: number): void { const l = this.pool(model); while (l.length < count) l.push(this.make(model)); }
   private pool(m: string): Body[] { let l = this.bodies.get(m); if (!l) this.bodies.set(m, (l = [])); return l; }
@@ -119,13 +134,13 @@ export class VehicleView implements GameSystem {
   /** Bring the mesh up to date with the damage: every new dent, or whole again after a repair. */
   private sync(b: Body, v: Vehicle): void {
     if (b.fixed !== v.rig.repaired) { b.fixed = v.rig.repaired; b.restore(); b.seen = v.rig.dentCount; for (const o of this.drops) if (o.from === b) this.hide(o); }
-    if (b.seen < v.rig.dentCount - DENT_RING) b.seen = v.rig.dentCount - DENT_RING; while (b.seen < v.rig.dentCount) b.dent(v.rig.dents[b.seen++ % DENT_RING], v);
+    if (b.seen < v.rig.dentCount - DENT_RING) b.seen = v.rig.dentCount - DENT_RING; while (b.seen < v.rig.dentCount) b.dent(v.rig.dents[b.seen++ % DENT_RING], v); b.show();
   }
   /** What a blast does to a body: the side that faces it caves in, the roof bows, the far corner buckles. Only for the eye, the dents of the rules are untouched. */
   private crush(b: Body, v: Vehicle, from: V3, k: number): void {
     const X = from.x - v.pos.x, Y = from.y - v.pos.y, Z = from.z - v.pos.z, l = Math.hypot(X, Y, Z) || 1, x = (X * v.right.x + Y * v.right.y + Z * v.right.z) / l, z = -(X * v.fwd.x + Y * v.fwd.y + Z * v.fwd.z) / l, h = v.def.half, big = clamp(h.z / 2.3, .9, 1.7), top = .25 + h.y * 2, s = clamp(Math.min(h.x / Math.max(.01, Math.abs(x)), h.z / Math.max(.01, Math.abs(z))), 0, h.z), rnd = (): number => Math.random() * 2 - 1;
     const d = (px: number, py: number, pz: number, dx: number, dy: number, dz: number, r: number, depth: number): void => { const q = this.boom; q.x = px; q.y = py; q.z = pz; q.dx = dx; q.dy = dy; q.dz = dz; q.r = r * big; q.depth = depth * k * big; b.dent(q, v); };
-    d(x * s, top * .45, z * s, -x, .1, -z, 1.15, .42); d(x * s * .8 + z * .5, top * .6, z * s * .8 - x * .9, -x, .25, -z, .85, .34); d(rnd() * h.x * .3, top, h.z * .12, 0, -1, 0, 1.2, .34); d(-x * s, top * .5, -z * s, x, -.2, z, .8, .22);
+    d(x * s, top * .45, z * s, -x, .1, -z, 1.15, .42); d(x * s * .8 + z * .5, top * .6, z * s * .8 - x * .9, -x, .25, -z, .85, .34); d(rnd() * h.x * .3, top, h.z * .12, 0, -1, 0, 1.2, .34); d(-x * s, top * .5, -z * s, x, -.2, z, .8, .22); b.show();
   }
   private boom: Dent = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, r: 1, depth: 0 };
   /** One draw call per model. `only` = SHADOW or MIRROR: seen by that pass alone, always the simple body. */
@@ -142,12 +157,17 @@ export class VehicleView implements GameSystem {
   /** How much a car moves with the world behind it, as you see it: 0 = right beside you at your own speed, 1 = parked or coming the other way. So much of the blur of speed it gets (post.ts). */
   private drift(v: Vehicle): number { const p = this.g.vehicles.player; if (!p || p === v) return 0; const s = p.speed; return s < 8 ? .5 : clamp(Math.hypot(v.vel.x - p.vel.x, v.vel.z - p.vel.z) / s, 0, 1); }
 
+  /** Your own car: every detail while you drive it and in the garage. Everywhere else, in the flight before a race or above a crash site, by its size in the picture like all others; nobody sees the difference, and it is a tenth of the whole picture. */
+  private own(d: number, high: number): number {
+    const g = this.g, m = g.camera?.mode; if ((g.gfx as { hall?: { on: boolean } | null }).hall?.on) return 0; if ((m === 'chase' || m === 'far' || m === 'hood') && d < 14) return g.gfx.quality === 'low' ? 1 : 0; return stepAt(high);
+  }
+
   /** Where a vehicle is drawn this frame. */
   pose(v: Vehicle, alpha: number, pos: THREE.Vector3, quat: THREE.Quaternion): void { pos.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(q, v.prevRot, v.rot, alpha); quat.set(q.x, q.y, q.z, q.w); }
 
   update(dt: number, _real: number, alpha: number): void {
-    const g = this.g, cam = g.gfx.camera, list = g.vehicles.list; this.stamp++; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of this.pods.values()) p.n = 0; const crowd = 1 + .25 * (g.gfx.load ?? 0), wide = 2 * crowd / cam.projectionMatrix.elements[5], cy = cam.position.y; // height of the picture in metres, per metre of distance
-    let next: Vehicle | null = null, nd = 1e9; for (const v of list) if (v.kind !== 'traffic' && v.kind !== 'player') { const d = Math.hypot(v.pos.x - cam.position.x, v.pos.y - cy, v.pos.z - cam.position.z); if (d < nd) { nd = d; next = v; } } // the nearest rival is drawn in full, the others at most in the middle version
+    const g = this.g, cam = g.gfx.camera, list = g.vehicles.list; this.stamp++; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of this.pods.values()) p.n = 0; const crowd = (1 + .25 * (g.gfx.load ?? 0)) * detail(g.gfx), wide = 2 * crowd / cam.projectionMatrix.elements[5], cy = cam.position.y; // height of the picture in metres, per metre of distance
+    let next: Vehicle | null = null, nd = 1e9; for (const v of list) if (v.kind !== 'traffic' && v.kind !== 'player') { const d = Math.hypot(v.pos.x - cam.position.x, v.pos.y - cy, v.pos.z - cam.position.z); if (d < nd) { nd = d; next = v; } } // only the nearest rival is ever drawn in full, the others at most in the middle version
     for (let i = 0; i < list.length; i++) {
       const v = list[i]; this.pose(v, alpha, P, Q); S.setScalar(v.mods.scale); M.compose(P, Q, S); const d = Math.hypot(P.x - cam.position.x, P.z - cam.position.z), d3 = Math.hypot(d, P.y - cy), own = v.kind !== 'traffic' || v.rig.dentCount > 0 || this.byV.has(v);
       if (!own) {
@@ -157,7 +177,7 @@ export class VehicleView implements GameSystem {
       const b = this.take(v); b.used = this.stamp; const flat = v.rig.flat ?? 0; if (flat !== b.flat) b.flat = flat > b.flat ? Math.min(flat, b.flat + dt * 9) : flat;
       if (b.flat) { const s = v.mods.scale, f = b.flat; S.set(s * (1 + 0.12 * f), s * (1 - FLAT.squash * f), s * (1 + 0.05 * f)); M.compose(P, Q, S); } this.sync(b, v);
       // shadow and wet-road mirror are blurred: everybody gets the simple body in the shadow, everybody but the player in the mirror, and all of them share one call per model
-      const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d * crowd > LO_DIST * 1.2 /* near 300k triangles a quarter sooner, like everything else */, mir = (other && d > MIRROR_LO) || (!!simple && !b.model.mid && b.model.tris > 15000); /* no coarse lists yet for a fine body: the simple one stands in */ b.mesh.visible = !lo; b.step = v.kind === 'player' ? 0 : v === next ? stepAt(d3 * wide) : Math.max(1, stepAt(d3 * wide * 1.3)); b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true; b.clear = !lo && !!b.panes && d3 < GLASS_DIST && this.g.gfx.quality !== 'low'; if (b.panes) { b.panes.visible = b.clear; b.panes.matrix.copy(M); b.panes.matrixWorldNeedsUpdate = true; } b.mat.uniforms.uOwn.value = this.drift(v); b.mat.uniforms.uCab2.value.z = whirl(v); // the car you drive stays sharp when the picture blurs with speed
+      const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d * crowd > LO_DIST * 1.2 /* near 300k triangles a quarter sooner, like everything else */, mir = (other && d > MIRROR_LO) || (!!simple && !b.model.mid && b.model.tris > 15000); /* no coarse lists yet for a fine body: the simple one stands in */ b.mesh.visible = !lo; b.step = v.kind === 'player' ? this.own(d3, d3 * wide) : v === next && d3 * wide < RIVAL_VIEW * (b.step ? .94 : 1.06) ? 0 : Math.max(1, stepAt(d3 * wide * (v === next ? 1 : 1.3))); b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true; b.clear = !lo && !!b.panes && d3 < GLASS_DIST && this.g.gfx.quality !== 'low'; if (b.panes) { b.panes.visible = b.clear; b.panes.matrix.copy(M); b.panes.matrixWorldNeedsUpdate = true; } b.mat.uniforms.uOwn.value = this.drift(v); b.mat.uniforms.uCab2.value.z = whirl(v); // the car you drive stays sharp when the picture blurs with speed
       const shown = v.kind === 'player' && (g.gfx as { hall?: { on: boolean } | null }).hall?.on; b.mesh.layers.mask = 1 | (simple ? 0 : SHADOW) | (mir ? 0 : MIRROR) | (shown ? HALL | HALL_MIRROR : 0); if (b.panes) b.panes.layers.mask = 1 | (shown ? HALL : 0); if (simple) { SPH.center.copy(P); SPH.radius = 9; const seen = d < 30 || FR.intersectsSphere(SPH), dead = v.wrecked || v.parts[PART.lights] === PartState.Gone, black = Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6); if (d < 70) this.put(this.pod(simple, SHADOW), v); if (seen && (lo || mir)) this.put(this.pod(simple, lo ? 0 : MIRROR), v, black, dead); }
       const u = b.mat.uniforms; lacquer(u.uPaintA.value.set(v.paint)); lacquer(u.uPaintB.value.set(v.paint2)); u.uFinish.value.fromArray(FINISH[(v as { finish?: keyof typeof FINISH }).finish ?? COAT[v.def.id] ?? 'metallic']);
       const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);
@@ -188,11 +208,16 @@ export class VehicleView implements GameSystem {
   private partsOf(v: Vehicle, b: Body): void {
     const piv = b.model.meta.piv ?? {}, r = v.rig, a = b.parts, st = v.parts, h = r.hinge;
     const w = ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']; for (let i = 0; i < 4; i++) this.setPart(b, 10 + i, piv[w[i]], -(r.spin[i] % 6.28318), i < 2 ? r.steer : 0, h[10 + i], r.susp[i]);
-    this.setPart(b, PART.hood, piv.hood, lidOpen(v, PART.hood), 0, 0); this.setPart(b, PART.trunk, piv.trunk, -lidOpen(v, PART.trunk), 0, 0); this.setPart(b, PART.doorL, piv.doorL, 0, -h[5], 0); this.setPart(b, PART.doorR, piv.doorR, 0, h[6], 0);
+    this.setPart(b, PART.hood, piv.hood, lidOpen(v, PART.hood), 0, 0); this.setPart(b, PART.trunk, piv.trunk, -lidOpen(v, PART.trunk), 0, 0); this.setPart(b, PART.doorL, piv.doorL, 0, -h[5], 0); this.setPart(b, PART.doorR, piv.doorR, 0, h[6], 0); this.windows(v, b);
     this.setPart(b, PART.bumperF, piv.bumperF, 0, h[1] * .3, -h[1]); this.setPart(b, PART.bumperR, piv.bumperR, 0, -h[2] * .3, -h[2]); this.setPart(b, PART.mirrorL, piv.mirrorL, 0, 0, h[7]); this.setPart(b, PART.mirrorR, piv.mirrorR, 0, 0, -h[8]); this.setPart(b, PART.spoiler, piv.spoiler, 0, 0, h[9]); this.setPart(b, PART.extra, piv.extra, this.lay(v, b), 0, h[19]);
     for (let i = 1; i < PARTS; i++) if (i !== PART.lights && st[i] === PartState.Gone) { const o = i * 16; for (let k = 0; k < 12; k++) a[o + k] = 0; } else if (i >= 14 && i <= 18 || (i === 0)) { const o = i * 16; a[o] = a[o + 5] = a[o + 10] = 1; }
     let day = 0; for (const i of [PART.doorL, PART.doorR]) day = Math.max(day, st[i] === PartState.Gone ? 1 : clamp(Math.abs(h[i]) * 1.2, 0, .8)); for (let i = 14; i <= 17; i++) if (st[i] === PartState.Gone) day = Math.min(1, day + .3); b.mat.uniforms.uCab2.value.y = day; // light falls in where something is missing
     let glass = 0; for (let i = 14; i <= 17; i++) if (st[i] === PartState.Loose) glass |= 1 << i; if (glass && (b.gone & glass) !== glass) { b.gone |= glass; const mat = b.partOf, n = b.dmg.length; for (let i = 0; i < n; i++) if ((glass >> mat[i * 4 + 3]) & 1) b.dmg[i] = Math.max(b.dmg[i], 150); const da = b.mesh.geometry.attributes.aDmg as THREE.BufferAttribute; da.clearUpdateRanges(); da.needsUpdate = true; }
+  }
+
+  /** Side windows belong to their door: they turn with it (partNumbers) and are gone with it. One that reaches far beyond its door, over the back seats too, breaks as soon as the door swings open. */
+  private windows(v: Vehicle, b: Body): void {
+    const S = b.metal.shape; if (!S.panes.length) return; for (const p of S.panes) if (p.tied ? v.parts[p.glass] === PartState.Gone : v.parts[p.door] === PartState.Gone || Math.abs(v.rig.hinge[p.door]) > .3) b.metal.hide(p.v); b.show();
   }
 
   // ---------------------------------------------------------------- lost parts

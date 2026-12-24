@@ -18,7 +18,7 @@ import { Layer } from '../core/contracts';
 import { clamp, clamp01, copy, lerp, quatFromHeading, rotate, set, smooth, unrotate, v3, wrapPi } from '../core/math';
 import { DEFS } from './defs';
 import { FEEL, feelNow } from './feel';
-import { clearDamage, recordHit, stepParts, type DamageCtx } from './damage';
+import { clearDamage, recordDent, recordHit, recordWear, stepParts, type DamageCtx } from './damage';
 import { arcNow, ENOUGH, findCorner, fromBend, reachOf, ready, type Bend } from './corner';
 import type { LaneGraph } from '../world/lanes';
 import { DOZE, DRAFT, FLAT, has, HOT, OVER, OVER_NOSE, TANK } from './talents';
@@ -120,10 +120,10 @@ export function createVehicles(g: Game): Vehicles {
   }
 
   const lp = v3(), ld = v3(), rel = v3();
-  /** World-space wrapper around recordHit. dir = the way the metal is pushed. */
-  function dentAt(v: Car, p: V3, dx: number, dy: number, dz: number, force: number): void {
+  /** World-space wrapper around recordHit. dir = the way the metal is pushed, INTO the car. `count` = how the blow counts on roof and lids: -1 where things that hit the car from above have never broken them (the rules are tuned to that). */
+  function dentAt(v: Car, p: V3, dx: number, dy: number, dz: number, force: number, count = 1): void {
     const s = v.scaleNow || 1; set(rel, p.x - v.pos.x, p.y - v.pos.y, p.z - v.pos.z); unrotate(lp, v.rot, rel); set(rel, dx, dy, dz); unrotate(ld, v.rot, rel);
-    recordHit(v, lp.x / s, lp.y / s, lp.z / s, ld.x, ld.y, ld.z, force / Math.sqrt(v.h.armour * v.up_armour), dmg);
+    const f = force / Math.sqrt(v.h.armour * v.up_armour), x = lp.x / s, y = lp.y / s, z = lp.z / s; recordDent(v, x, y, z, ld.x, ld.y, ld.z, f); recordWear(v, x, y, z, ld.y * count, f, dmg);
   }
   function hurt(v: Car, amount: number, floor: number): void { v.health = Math.max(v.wrecked ? 0 : floor, v.health - amount); }
 
@@ -258,7 +258,7 @@ export function createVehicles(g: Game): Vehicles {
     const eff = c.speed * k; if (eff < 2.5) return;
     if (by && by !== v.id) credit(v, by);
     if (o.kind === 'debris' || o.kind === 'setpiece') if (v.instigator && v.instigatorUntil > now()) o.instigator = o.instigator || creditOf(v);
-    v.sinceHit = 0; dentAt(v, c.point, -nx, -ny, -nz, clamp(eff / 13, 0, 3)); v.stun = Math.max(v.stun, clamp(eff * 0.012, 0, 0.4));
+    v.sinceHit = 0; dentAt(v, c.point, nx, ny, nz, clamp(eff / 13, 0, 3), -1); v.stun = Math.max(v.stun, clamp(eff * 0.012, 0, 0.4));
     impact(v, null, c.point, nx, ny, nz, c.speed, eff / 13, by || creditOf(v));
     if (v.wrecked) return;
     if (o.kind === 'setpiece' && ny < 0.6 && eff > (v.hero ? 24 * v.h.armour : 10)) wreck(v, by, cause, eff / 12);
@@ -304,16 +304,16 @@ export function createVehicles(g: Game): Vehicles {
     if (wall.found || wall.floor > 0) v.touching = 0.12;
     if (!v.driven) {                                                                                      // tumbling: bangs and dents
       if (wall.vn > 4 && v.worldHitT <= 0) {
-        const f = wall.vn / 15, n = wall.n; v.worldHitT = 0.16; dentAt(v, wall.p, -n.x, -n.y, -n.z, Math.min(1.6, f * 0.8)); impact(v, null, wall.p, n.x, n.y, n.z, wall.vn, f, creditOf(v));
+        const f = wall.vn / 15, n = wall.n; v.worldHitT = 0.16; dentAt(v, wall.p, n.x, n.y, n.z, Math.min(1.6, f * 0.8), -1); impact(v, null, wall.p, n.x, n.y, n.z, wall.vn, f, creditOf(v));
         if (!v.wrecked && wall.vn > POD_WRECK * 1.1) wreck(v, v.instigatorUntil > now() ? v.instigator : 0, 'wall', f);
       } else if (v.speed > 6 && v.scrapeT <= 0 && v.touching > 0) { v.scrapeT = 0.05; scrape.v = v; copy(scrape.point, wall.vn > 0 ? wall.p : v.pos); scrape.speed = v.speed; ev.emit('scrape', scrape); }
       return;
     }
     // Roof or door slammed into the ground hard: it counts as a crash, landing on the wheels does not.
-    if (wall.floor > 17 && v.up.y < 0.3) { dentAt(v, v.pos, 0, 1, 0, 1); wreck(v, v.instigatorUntil > now() ? v.instigator : 0, 'fall', wall.floor / 14); return; }
+    if (wall.floor > 17 && v.up.y < 0.3) { recordDent(v, 0, v.geom.clear + v.def.half.y * 2, v.def.half.z * 0.1, 0, -1, 0, 1 / Math.sqrt(v.h.armour * v.up_armour)); recordWear(v, 0, 0, 0, v.up.y, 1 / Math.sqrt(v.h.armour * v.up_armour), dmg); wreck(v, v.instigatorUntil > now() ? v.instigator : 0, 'fall', wall.floor / 14); return; }
     if (wall.floor > 0 && v.grounded > 1) floorScrape(v);
     if (!wall.found) return;
-    if (!v.hero) { if (wall.vn > 7) { dentAt(v, wall.p, -wall.n.x, 0, -wall.n.z, wall.vn / 16); impact(v, null, wall.p, wall.n.x, wall.n.y, wall.n.z, wall.vn, wall.vn / 14, creditOf(v)); loosen(v, wall.vn); } return; }
+    if (!v.hero) { if (wall.vn > 7) { dentAt(v, wall.p, wall.n.x, 0, wall.n.z, wall.vn / 16, -1); impact(v, null, wall.p, wall.n.x, wall.n.y, wall.n.z, wall.vn, wall.vn / 14, creditOf(v)); loosen(v, wall.vn); } return; }
     hitWall(v, wall.vn, wall.n, wall.p);
   }
 
@@ -343,11 +343,11 @@ export function createVehicles(g: Game): Vehicles {
     copy(v.wallN, n); v.wallN.x = nx; v.wallN.y = 0; v.wallN.z = nz; if (v.wallT <= 0) v.wallSide = 0; v.wallT = 0.22;
     const tx = pv.x + nx * inx, tz = pv.z + nz * inx, ts = Math.hypot(tx, tz);                                // speed along the wall
     const steep = sp > 1 ? inx / sp : 1, shoved = v.instigatorUntil > now() && v.sinceHit < 1.6, tough = Math.max(1, v.mods.ram);
-    if (inx > 13 && steep > 0.6 && glance(v, sp)) { if (v.worldHitT <= 0) { v.worldHitT = 0.2; dentAt(v, p, -nx, 0, -nz, 0.9); hurt(v, 0.08, 0.12); impact(v, null, p, nx, 0, nz, Math.min(inx, 14), 0.9, creditOf(v)); } v.wallT = 0; return; }
+    if (inx > 13 && steep > 0.6 && glance(v, sp)) { if (v.worldHitT <= 0) { v.worldHitT = 0.2; dentAt(v, p, nx, 0, nz, 0.9, -1); hurt(v, 0.08, 0.12); impact(v, null, p, nx, 0, nz, Math.min(inx, 14), 0.9, creditOf(v)); } v.wallT = 0; return; }
     if (inx > 2.2) {
       const lim = WALL_WRECK * env.feel.wall * v.h.armour * v.up_armour * tough * (shoved ? 0.62 : 1) * (v.kind === 'rival' ? 1.15 : v.kind === 'player' ? 1.2 : 1);
       const f = inx / 14 / tough;
-      if (v.worldHitT <= 0) { v.worldHitT = 0.12; dentAt(v, p, -nx, 0, -nz, clamp(f * (0.35 + steep * 0.75), 0, 3)); hurt(v, inx * steep / (lim * 3.2), 0.12); impact(v, null, p, nx, 0, nz, inx, f, creditOf(v)); v.sinceHit = Math.min(v.sinceHit, inx > 8 ? 0 : 99); }
+      if (v.worldHitT <= 0) { v.worldHitT = 0.12; dentAt(v, p, nx, 0, nz, clamp(f * (0.35 + steep * 0.75), 0, 3), -1); hurt(v, inx * steep / (lim * 3.2), 0.12); impact(v, null, p, nx, 0, nz, inx, f, creditOf(v)); v.sinceHit = Math.min(v.sinceHit, inx > 8 ? 0 : 99); }
       if (inx > lim && steep > (shoved ? 0.3 : v.kind === 'player' ? 0.68 : 0.53) && !has(v, 'vault')) { wreck(v, shoved ? v.instigator : 0, 'wall', f); crash(v, nx, nz, tx, tz, inx); return; }
       if (v.drifting) endDrift(v, env, sp);
       // Redirect: keep what runs along the wall, give a small push off it.

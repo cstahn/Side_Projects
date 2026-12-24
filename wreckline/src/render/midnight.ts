@@ -395,7 +395,7 @@ const FRAG = /* glsl */`
       vec3 fx=dFdx(vO), fy=dFdy(vO), on=abs(cross(fx,fy)); vec2 sO=on.x>max(on.y,on.z)?vO.zy:on.y>on.z?vO.zx+7.3:vO.xy+3.1; px=max(length(fx),length(fy))+1e-6;
     #endif
     #ifdef CAR
-      if(vDmg>.02){ vec3 fN=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fN,V)<0.) fN=-fN; N=normalize(mix(N,fN,clamp(vDmg*.55,0.,.30))); nBase=N; } /* the folds bring their own faces (vehicle/damage.ts): the flat triangle only sharpens them */
+      if(vDmg>.02){ vec3 fN=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fN,V)<0.) fN=-fN; N=normalize(mix(N,fN,clamp(vDmg*.4,0.,.20))); nBase=N; } /* the folds bring their own faces (vehicle/damage.ts): the flat triangle only sharpens them */
     #endif
 
     #ifdef LAND

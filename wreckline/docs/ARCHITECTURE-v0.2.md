@@ -63,7 +63,7 @@ Slow motion scales game time, never the physics step, so physics stays stable. F
 - **Openness** (`world/openness.ts`, part of `map.bin`): for every place on the map, how much sky it sees. Under bridges and in tunnels it is dark, and lamps burn there by day.
 - **Surfaces are photographs** (CC0) in three texture arrays: colour, relief and shade (`tools/textures/`, `render/layers.ts` is made by the tool). At most one extra look per dot on phones.
 - **Cars** are built by one Blender script each (`tools/blender/car_*.py`, kits `kit_b.py`, `kit_c.py`, `carkit.py`), checked in a path tracer (`studio.py`) and joined by `join_cars.py`. Every body has three lists of triangles in one buffer: full (40,000), middle, far (`tools/car-mids.mjs`). Only you and the nearest rival are drawn in full. After every change to `cars.bin`: `node tools/car-mids.mjs`.
-- **Bent metal** has sharp folds with flat faces between them (`folds` in `vehicle/damage.ts`).
+- **Bent metal** has sharp folds with flat faces between them (`vehicle/metal.ts`): it looks at every body once, keeps stiff parts whole, never lets sheet metal stand out more than 2 cm, and works the light out from the bent surface.
 - **The hall** (`render/hall.ts`): the garage's own room, on a layer of its own (HALL, HALL_MIRROR), so the city is not drawn there. Its exposure is fixed.
 - **Smoke and fire** are films of simulated gas (`public/assets/fx/books.bin`, made by `tools/fx/`).
 - **The pace** (`render/pace.ts`) measures real frames, lowers the sharpness first and the quality second, notices a phone that caps itself at 30 pictures a second, and remembers what ran well (`wreckline-picture` in local storage).

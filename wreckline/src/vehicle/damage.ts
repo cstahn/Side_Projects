@@ -3,7 +3,8 @@
  *
  * The sim records WHAT happened in `vehicle.rig` and `vehicle.parts`. The view draws it:
  *  - `rig.dents` is a ring of the newest DENT_RING dents. `rig.dentCount` is the total so far; dent number i (0-based) sits
- *    at `rig.dents[i % DENT_RING]`. The view keeps its own counter and calls `applyDent` for each one it has not seen.
+ *    at `rig.dents[i % DENT_RING]`. The view keeps its own counter and presses each one it has not seen into the body (metal.ts).
+ *    A dent always points INTO the car (`recordDent`), whichever way round the caller held it.
  *  - `rig.repaired` changes when the car is fixed: restore the mesh and set your own dent counter to `rig.dentCount`.
  *  - `rig.hinge[part]` for Loose parts, radians, + always means "more open":
  *      hood, trunk   lift about X (hood is hinged at its rear edge, trunk at its front edge)
@@ -33,85 +34,6 @@ export function makeRig(): VehicleRig {
     spin: new Float32Array(4), steer: 0, susp: new Float32Array(4), hinge: new Float32Array(PART_COUNT), dents, dentCount: 0,
     scratch: 0, glass: 0, brakeLight: false, reverse: false, indicator: 0, repaired: 0,
   };
-}
-
-// ------------------------------------------------------------------ bending a mesh (pure, used by the view)
-export interface DentOptions {
-  /** Part index of vertex i is partOf[i * partStride + partOffset]. Defaults 1 and 0. Pass aMat's array with 4 and 3. */
-  partStride?: number; partOffset?: number;
-  /** Bit p set = do not touch part p. Wheels are always skipped. */
-  skipMask?: number;
-  /** Furthest any vertex may move from its rest position, metres. */
-  maxDepth?: number;
-  /** 0 = smooth bowl, 1 = very crumpled. */
-  noise?: number;
-  /** Optional normals to tilt so gloss breaks up over the dent. Same component type for both; int8, int16 or float. */
-  normals?: Int8Array | Int16Array | Float32Array; restNormals?: Int8Array | Int16Array | Float32Array; normalStride?: number;
-}
-/** Reused between calls. `ranges` holds `n` pairs [first vertex, vertex count]. */
-export interface DentResult { touched: number; n: number; ranges: number[] }
-const result: DentResult = { touched: 0, n: 0, ranges: [] };
-
-/** Three sets of folds that cross at odd angles: direction, folds per metre, share. Sheet metal keeps flat faces and gets sharp lines between them. */
-const FOLD = [[.80, .33, .50, 2.1, .44], [-.55, .62, .56, 3.3, .32], [.28, -.74, .61, 5.6, .24]] as const, SLOPE = 4 * (2.1 * .44 + 3.3 * .32 + 5.6 * .24);
-/** The folds of every corner of a body and which way they slope, worked out once per body (they hang on the resting place only, so split corners stay together): four bytes per corner. A body of 40,000 corners then takes a dent in about a millisecond. */
-const known = new WeakMap<Float32Array, Int8Array>();
-export function folds(rest: Float32Array): Int8Array {
-  let F = known.get(rest); if (F) return F; const n = rest.length / 3; F = new Int8Array(n * 4);
-  for (let i = 0, k = 0; k < n * 3; i += 4, k += 3) {
-    const x = rest[k], y = rest[k + 1], z = rest[k + 2], bend = Math.sin(x * 1.9 + y * 2.3 + .7) * .16 + Math.sin(z * 1.7 - y * 1.3) * .19; let c = 0, gx = 0, gy = 0, gz = 0; // the lines run a little crooked
-    for (const [dx, dy, dz, f, a] of FOLD) { let t = (x * dx + y * dy + z * dz) * f + bend * f; t -= Math.floor(t); const up = t < .38; c += a * (up ? t / .38 * 2 - 1 : 1 - (t - .38) / .62 * 2); const s = a * f * (up ? 2 / .38 : -2 / .62); gx += s * dx; gy += s * dy; gz += s * dz; }
-    F[i] = Math.round(clamp(c, -1, 1) * 127); F[i + 1] = Math.round(clamp(gx / SLOPE, -1, 1) * 127); F[i + 2] = Math.round(clamp(gy / SLOPE, -1, 1) * 127); F[i + 3] = Math.round(clamp(gz / SLOPE, -1, 1) * 127);
-  }
-  known.set(rest, F); return F;
-}
-
-/**
- * Bend `positions` (xyz per vertex) with one dent. `rest` is the undamaged copy. Returns which vertices moved.
- * Deterministic. Nothing is allocated after the first dent of a body (`folds`); about 1 ms for a car of 40,000 corners.
- */
-export function applyDent(positions: Float32Array, rest: Float32Array, dent: Dent, partOf: ArrayLike<number> | null, o: DentOptions = {}): DentResult {
-  const ps = o.partStride ?? 1, po = o.partOffset ?? 0, skip = (o.skipMask ?? 0) | WHEEL_BITS;
-  const maxD = o.maxDepth ?? 0.5, noise = o.noise ?? 0.45, nrm = o.normals, rn = o.restNormals, ns = o.normalStride ?? 3;
-  const { x: cx, y: cy, z: cz, r, depth } = dent, r2 = r * r, count = Math.min(positions.length, rest.length) / 3;
-  const dl = Math.hypot(dent.dx, dent.dy, dent.dz) || 1, dx = dent.dx / dl, dy = dent.dy / dl, dz = dent.dz / dl;
-  result.touched = 0; result.n = 0;
-  if (!(r > 0) || !(depth > 0)) return result;
-  const F = folds(rest), ranges = result.ranges, unit = nrm instanceof Int8Array ? 1 / 127 : nrm instanceof Int16Array ? 1 / 32767 : 1; let start = -1, last = -100;
-  for (let i = 0, k = 0; i < count; i++, k += 3) {
-    const x = rest[k], ex = x - cx; if (ex > r || ex < -r) continue;
-    const z = rest[k + 2], ez = z - cz; if (ez > r || ez < -r) continue;
-    const y = rest[k + 1], ey = y - cy, d2 = ex * ex + ey * ey + ez * ez; if (d2 >= r2) continue;
-    if (partOf && (skip >> partOf[i * ps + po]) & 1) continue;
-    const q = 1 - d2 / r2, f = q * q, h = i * 4, c = F[h] / 127;
-    // The bowl, uneven, plus folds that are strongest halfway out where sheet metal buckles.
-    const push = depth * f * (1 + noise * 0.6 * c), fold = depth * noise * 0.55 * q * (1 - q) * 4 * c;
-    let px = positions[k] + dx * push - ex / r * fold * 0.5, py = positions[k + 1] + dy * push + fold * 0.35, pz = positions[k + 2] + dz * push - ez / r * fold * 0.5;
-    // Never further than maxDepth from rest, never through the floor or the middle of the car.
-    let mx = px - x, my = py - y, mz = pz - z; const m = Math.sqrt(mx * mx + my * my + mz * mz);
-    if (m > maxD) { const s = maxD / m; mx *= s; my *= s; mz *= s; }
-    px = x + mx; py = y + my; pz = z + mz;
-    if (px * x < 0) px = 0; if (pz * z < 0) pz = 0; if (py < 0.05 && y >= 0.05) py = 0.05;
-    positions[k] = px; positions[k + 1] = py; positions[k + 2] = pz;
-    if (nrm && rn) {
-      // n' = n - (d . n) grad(push) - (e . n) grad(fold): the bowl tilts it softly, every face between two folds gets a tilt of its own.
-      const j = i * ns, s8 = unit; let nx = nrm[j] * s8, ny = nrm[j + 1] * s8, nz = nrm[j + 2] * s8;
-      const dn = dx * nx + dy * ny + dz * nz, g = 4 * q / r2 * depth * dn, en = (ex * nx + ez * nz) / r * -0.5 + ny * 0.35, w = clamp(depth * noise * (dn * f * 0.6 + en * 2.2 * q * (1 - q)), -0.16, 0.16) * SLOPE / 127;
-      nx += ex * g - w * F[h + 1]; ny += ey * g - w * F[h + 2]; nz += ez * g - w * F[h + 3];
-      const l = 1 / (s8 * (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1));
-      nrm[j] = s8 === 1 ? nx * l : Math.round(nx * l); nrm[j + 1] = s8 === 1 ? ny * l : Math.round(ny * l); nrm[j + 2] = s8 === 1 ? nz * l : Math.round(nz * l);
-    }
-    result.touched++;
-    if (i - last > 96) { if (start >= 0) { ranges[result.n * 2] = start; ranges[result.n * 2 + 1] = last - start + 1; result.n++; } start = i; }
-    last = i;
-  }
-  if (start >= 0) { ranges[result.n * 2] = start; ranges[result.n * 2 + 1] = last - start + 1; result.n++; }
-  return result;
-}
-
-/** Undo everything. */
-export function restoreMesh(positions: Float32Array, rest: Float32Array, normals?: Int8Array | Int16Array | Float32Array, restNormals?: Int8Array | Int16Array | Float32Array): void {
-  positions.set(rest); if (normals && restNormals) (normals as Float32Array).set(restNormals as Float32Array);
 }
 
 // ------------------------------------------------------------------ recording damage (sim side)
@@ -185,20 +107,29 @@ function emitGlass(v: Car, p: number, amount: number, c: DamageCtx): void {
   c.events.emit('glass', { pos, vel: { x: v.vel.x * 0.8, y: v.vel.y * 0.8 + 1.5, z: v.vel.z * 0.8 }, amount });
 }
 
+/** Which way is in, seen from a place on the body: the box round the car, its nearest side counting most. */
+const IN: V3 = { x: 0, y: 0, z: 0 };
+/**
+ * The dent of a hit, for the eye only: where, which way the metal goes, how wide and how deep. Metal always goes INTO the car. Whoever calls may hold the direction the wrong way round, and a blow that only
+ * grazes the side still presses it in; so whatever would pull metal away from the middle is turned round, and what runs along the surface is bent inwards.
+ */
+export function recordDent(v: Car, lx: number, ly: number, lz: number, dx: number, dy: number, dz: number, force: number): void {
+  force = Math.min(3, force); if (!(force > 0.12)) return; const h = v.def.half, y0 = v.geom.clear, ym = y0 + h.y, big = clamp(h.z / 2.3, 0.85, 1.5), rig = v.rig, d = rig.dents[rig.dentCount % DENT_RING]; rig.dentCount++;
+  d.x = clamp(lx, -h.x, h.x); d.y = clamp(ly, y0, y0 + h.y * 2); d.z = clamp(lz, -h.z, h.z); let l = Math.hypot(dx, dy, dz) || 1, x = dx / l, y = dy / l, z = dz / l;
+  const p = (t: number): number => t * Math.abs(t) * Math.abs(t); IN.x = -p(d.x / h.x); IN.y = -p((d.y - ym) / h.y); IN.z = -p(d.z / h.z); l = Math.hypot(IN.x, IN.y, IN.z); if (l > 0.05) {
+    IN.x /= l; IN.y /= l; IN.z /= l; let s = x * IN.x + y * IN.y + z * IN.z; if (s < 0) { x = -x; y = -y; z = -z; s = -s; } if (s < 0.5) { const k = 0.5 - s; x += IN.x * k; y += IN.y * k; z += IN.z * k; l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; } }
+  d.dx = x; d.dy = y; d.dz = z; d.r = (0.5 + 0.32 * force) * big; d.depth = clamp(0.06 + 0.17 * force, 0, 0.5) * (v.heavy ? 1.65 : Math.min(1.2, big)); // buses and trucks fold like cars do, not a hand's breadth
+}
 /**
  * Record a hit in vehicle space. (lx,ly,lz) = where, (dx,dy,dz) = which way the metal is pushed, force 0..3.
  * Dents, part wear, glass. Health is handled by the caller, which knows about armour and who did it.
  */
 export function recordHit(v: Car, lx: number, ly: number, lz: number, dx: number, dy: number, dz: number, force: number, c: DamageCtx): void {
-  if (!(force > 0.05)) return;
-  const h = v.def.half, y0 = v.geom.clear, big = clamp(h.z / 2.3, 0.85, 1.5), rig = v.rig;
-  force = Math.min(3, force);
-  if (force > 0.12) {
-    const d = rig.dents[rig.dentCount % DENT_RING]; rig.dentCount++;
-    d.x = clamp(lx, -h.x, h.x); d.y = clamp(ly, y0, y0 + h.y * 2); d.z = clamp(lz, -h.z, h.z);
-    const l = Math.hypot(dx, dy, dz) || 1; d.dx = dx / l; d.dy = dy / l; d.dz = dz / l;
-    d.r = (0.5 + 0.32 * force) * big; d.depth = clamp(0.06 + 0.17 * force, 0, 0.5) * (v.heavy ? 1.65 : Math.min(1.2, big)); // buses and trucks fold like cars do, not a hand's breadth
-  }
+  if (!(force > 0.05)) return; recordDent(v, lx, ly, lz, dx, dy, dz, force); recordWear(v, lx, ly, lz, dy, force, c);
+}
+/** What a hit does to the parts: they come loose and fall off, glass breaks. `dy` = how the blow is counted on roof and lids (below 0 = from above). These are rules: races are played by them. */
+export function recordWear(v: Car, lx: number, ly: number, lz: number, dy: number, force: number, c: DamageCtx): void {
+  if (!(force > 0.05)) return; force = Math.min(3, force); const h = v.def.half, y0 = v.geom.clear, rig = v.rig;
   rig.scratch = Math.min(1, rig.scratch + force * 0.07);
 
   const hz = lz / h.z, hx = lx / h.x, hy = (ly - y0) / (2 * h.y), w = v.wear;

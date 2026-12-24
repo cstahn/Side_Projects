@@ -140,7 +140,7 @@ function syncBody(v: Car): void {
 }
 
 // ------------------------------------------------------------------ before the physics step
-const LV = v3(), AV = v3(), O = v3(), D = v3();
+const LV = v3(), AV = v3(), O = v3(), D = v3(), AIM = v3();
 const GF = [0, 0.4, 0.85, 1, 1];
 /** Where a monster tyre is felt for: inner edge and middle, as a share of the way out. */ const TYRE = [0.62, 1] as const;
 
@@ -467,7 +467,7 @@ function wreckage(v: Car, dt: number, n4: number): void {
     let ax = v.aimX * fwd - v.aimZ * side, az = v.aimZ * fwd + v.aimX * side;
     if (hs > lim) { const al = (ax * LV.x + az * LV.z) / hs; if (al > 0) { ax -= LV.x / hs * al; az -= LV.z / hs * al; } }        // may turn, not speed up
     LV.x += ax * dt; LV.z += az * dt;
-    if (Math.abs(inp.steer) > 0.1) { AV.y -= inp.steer * 2.5 * dt; turn({ x: v.aimX, y: 0, z: v.aimZ }, inp.steer * 5 * dt); }
+    if (Math.abs(inp.steer) > 0.1) { AV.y -= inp.steer * 2.5 * dt; AIM.x = v.aimX; AIM.z = v.aimZ; turn(AIM, inp.steer * 5 * dt); }
     return;
   }
   // Settle: spinning on the ground dies out; in the air it keeps its drama.
