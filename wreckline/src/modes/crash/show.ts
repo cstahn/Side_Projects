@@ -4,8 +4,9 @@
  *   1 the big one   a fuel lorry is on its way into the pile, with more cars from every side. Meanwhile the fire runs along the street to
  *                   the star attraction, if that still stands, and burns round it: the player sees that time is running out
  *   2 it goes up    the fire jumps from wreck to wreck, each one bangs and lights its neighbours; the wreck itself goes last. That is the end
- *                   of the player's part, and only now the fire takes the star attraction (take)
- *   then one wide look at the whole mess and whatever still falls (curtain), then the bill
+ *                   of the player's part, and only now the fire takes the star attraction (take): half a second later it lets go, at full speed,
+ *                   in a picture of its own (stands.ts), which stays until LOOK seconds after it has come down
+ *   then the bill. With nothing left to fall: one wide look at the whole mess first (curtain)
  * Time runs gently slow for as long as money is flowing and at full speed when it is not, so there is always something to look at.
  */
 import type { V3, Vehicle } from '../../core/types';
@@ -34,8 +35,8 @@ export class Show {
   more(secs: number): void { if (this.act === 0) this.due = Math.min(SHOW.bigMax, this.due + secs); }
   /** The last look begins: what still glows may bang, nothing new catches fire, and everything that was wrecked burns once more for the picture. */
   close(secs: number, at: V3): void { this.curtain = secs; this.trail.length = this.hearth.length = 0; if (!this.taking) { this.goal = null; this.wait = -1; } Object.assign(this.mid, at); }
-  /** Something big has come down in the last look: it is looked at for a moment. */
-  landed(): void { if (this.curtain) this.curtain = Math.max(this.curtain, this.s.over() ? 0.5 : SHOW.after); }
+  /** Something big has come down in the last look: it is looked at for a moment, a longer one when the picture is all about it. */
+  landed(own = false): void { if (this.curtain) this.curtain = Math.max(this.curtain, this.s.over() ? 0.5 : own ? Math.min(SHOW.look, Math.max(0.5, RUN.end - this.real)) : SHOW.after); }
   /** Dear things still break while everybody looks: a moment longer, twice at most. */
   encore(): boolean { if (this.heat < 0.8 || this.extra >= 2 || this.real > RUN.latest + SHOW.curtain) return false; this.extra++; this.curtain = 0.3; return true; }
   private extra = 0; private mid: V3 = { x: 0, y: 0, z: 0 }; private flame = 0; private turn = 0;
@@ -105,8 +106,9 @@ export class Show {
   /** Every drawn frame: the more breaks, the slower, never slower than you can steer. The big bangs ask for more on top. */
   frame(realDt: number): void {
     this.real += realDt; this.heat *= Math.exp(-realDt / SHOW.cool); const g = this.g; if (this.near && (this.lickT -= realDt) <= 0) { this.lickT = 0.055; const p = this.hearth[(this.turn = (this.turn + 5) % 1000) % this.hearth.length]; g.fx.burst('fire', p, { power: 1.3, count: 6, size: 1.7 }); }
-    if (this.curtain) { this.flames(realDt); if (!this.s.director.falling && !this.taking && g.time.scale > 0.58) g.fx.slowmo(0.55, 0.15, 0.4); return; } // what still falls is not held up if (this.heat < 0.12) return;
+    if (this.s.director.mode === 'stand' && (this.s.director.falling || this.s.director.rolling) && !this.s.over()) g.fx.rush?.(1, 0.04); /* the last fall runs at full speed: nothing that goes off elsewhere holds it up */
+    if (this.curtain) { this.flames(realDt); if (!this.s.director.falling && !this.s.director.rolling && !this.taking && g.time.scale > 0.58) g.fx.slowmo(0.55, 0.15, 0.4); return; } // what still falls is not held up if (this.heat < 0.12) return;
     // something big still falls when all else is over: nobody waits for it in slow motion
-    const to = 1 - SHOW.slow * clamp(0.55 + this.heat * 0.45, 0, 1) * (this.real > RUN.longest && this.s.director.falling ? 0.4 : 1); if (g.time.scale > to + 0.03) g.fx.slowmo(to, 0.12, 0.55);
+    const to = 1 - SHOW.slow * clamp(0.55 + this.heat * 0.45, 0, 1) * (this.real > RUN.longest && this.s.director.falling ? 0 : 1); if (g.time.scale > to + 0.03) g.fx.slowmo(to, 0.12, 0.55);
   }
 }
