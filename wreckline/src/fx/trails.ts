@@ -38,7 +38,7 @@ export class Trails {
       for (let i = 0; i < q.n; i++) {
         const a = ((q.head - i + N) % N) * F, b = ((q.head - Math.min(i + 1, q.n - 1) + N) % N) * F, c = ((q.head - Math.max(i - 1, 0) + N) % N) * F, age = (this.now - p[a + 4]) / LIFE; if (age >= 1) break;
         gone += Math.hypot(p[b] - p[a], p[b + 2] - p[a + 2]); const s1 = Math.min(1, gone / SINK); y0 = y1; y1 = y2; y2 = p[b + 1] - p[b + 5] * s1 * (2 - s1);
-        const dx = p[c] - p[b], dy = y0 - y2, dz = p[c + 2] - p[b + 2], vx = cx - p[a], vy = cy - y1, vz = cz - p[a + 2], d = Math.hypot(vx, vy, vz) || 1; let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const l = Math.hypot(sx, sy, sz) || 1, w = (.034 + d * .0015) * (1 - age * .55); sx *= w / l; sy *= w / l; sz *= w / l;
+        const dx = p[c] - p[b], dy = y0 - y2, dz = p[c + 2] - p[b + 2], vx = cx - p[a], vy = cy - y1, vz = cz - p[a + 2], d = Math.hypot(vx, vy, vz) || 1; let sx = dy * vz - dz * vy, sy = dz * vx - dx * vz, sz = dx * vy - dy * vx; const l = Math.hypot(sx, sy, sz) || 1, w = (.10 + d * .002) * (1 - age * .35); sx *= w / l; sy *= w / l; sz *= w / l;
         const over = vx * e[8] + vy * e[9] + vz * e[10] - deep; // metres beyond the lamp, seen from the camera
         const k = p[a + 3] * (1 - age) * (1 - age) * Math.min(1, Math.max(0, (d - 1.2) / 2.6)) * Math.min(1, Math.max(0, 1 - over / 1.5)); // gone before it reaches the lens
         for (let s = -1; s < 2; s += 2) { P[v * 3] = p[a] + sx * s; P[v * 3 + 1] = y1 + sy * s; P[v * 3 + 2] = p[a + 2] + sz * s; C[v * 3] = q.r * k; C[v * 3 + 1] = q.g * k; C[v * 3 + 2] = q.b * k; S[v] = s; v++; }

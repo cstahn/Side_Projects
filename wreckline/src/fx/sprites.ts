@@ -32,7 +32,7 @@ export const T = {
 const VERT = /* glsl */`
   attribute vec4 iP; /* place, half size */ attribute vec4 iC; /* colour, opacity */ attribute vec4 iA; /* axis (half length), kind */ attribute vec4 iM; /* age 0..1, turn, heat, seed */
   uniform mat4 uWas; uniform float uMirror;
-  uniform vec2 uPx; uniform vec4 uCar; varying vec2 vQ, vUv; varying vec4 vC, vHz, vM, vWas; varying vec3 vR, vT, vS, vF, vK; varying float vSoft; flat varying int vKind; flat varying vec4 vBook; /* page, cell now, next cell, how far between them */ flat varying vec3 vGrid; /* cells across and down, glow setting */
+  uniform vec2 uPx; uniform vec4 uCar; varying vec2 vQ, vUv; varying vec3 vW; varying vec4 vC, vHz, vM, vWas; varying vec3 vR, vT, vS, vF, vK; varying float vSoft; flat varying int vKind; flat varying vec4 vBook; /* page, cell now, next cell, how far between them */ flat varying vec3 vGrid; /* cells across and down, glow setting */
   ${GLSL_BASE}${GLSL_SUNNY}
   vec3 aR, aU, aV; /* the picture's own axes in the world: right, up, towards the eye */ vec3 gR=vec3(0.), gL=vec3(0.), gT=vec3(0.), gD=vec3(0.), gF=vec3(0.), gB=vec3(0.);
   void shine(vec3 c, vec3 d){ vec3 k=vec3(dot(d,aR),dot(d,aU),dot(d,aV)), q=k*k; if(k.x>0.) gR+=c*q.x; else gL+=c*q.x; if(k.y>0.) gT+=c*q.y; else gD+=c*q.y; if(k.z>0.) gF+=c*q.z; else gB+=c*q.z; }
@@ -70,12 +70,15 @@ const VERT = /* glsl */`
     if(gas||vKind==${T.DROP}||vKind==${T.SPLASH}||vKind==${T.RING}){ gather(mix(c,w,.8),c,lm.a);
       /* what the book has no picture of is made from what it has: light from below, from the camera's side, and from behind (which shines through where the cloud is thin) */
       vec3 side=gD*.30+gF*.08+gB*.20; vR=gR+side; vS=gL+side; vT=gT-gD*.5+gB*.03; vF=gD*.50+gF*.60+gB*.20; vK=gD*.20+gF*.25+gB*(vKind==${T.MIST}||vKind==${T.SPLASH}||vKind==${T.DROP}?1.5:.70); /* numbers: a fit over all pictures of the books, tools/fx/books.py */ }
-    vHz=hazeAt(w); vC.a*=k; vWas=uWas*vec4(w,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
+    vHz=hazeAt(w); vW=w; vC.a*=k; vWas=uWas*vec4(w,1.); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
     if(vC.a<.006||depth<.12) gl_Position=vec4(2.,2.,2.,1.);
   }`;
 const FRAG = /* glsl */`
   precision highp float; precision highp sampler2DArray; uniform sampler2D tPuff; uniform highp sampler2D tDepth; uniform sampler2DArray tBook, tMove; uniform vec2 uBook; uniform vec4 uSolid; /* 1 = there is a depth picture, near, far, 1 = fine work */ uniform float uTime, uMirror;
-  varying vec2 vQ, vUv; varying vec4 vC, vHz, vM, vWas; varying vec3 vR, vT, vS, vF, vK; varying float vSoft; flat varying int vKind; flat varying vec4 vBook; flat varying vec3 vGrid;
+  varying vec2 vQ, vUv; varying vec3 vW; varying vec4 vC, vHz, vM, vWas; varying vec3 vR, vT, vS, vF, vK; varying float vSoft; flat varying int vKind; flat varying vec4 vBook; flat varying vec3 vGrid;
+  uniform vec4 uCar, uCarF; /* the player's car: middle and strength; way it points and half its length */ uniform vec2 uCarS; /* half width, half height */
+  /* nothing soft lies like a veil over the car you drive: where the eye looks at its body, a cloud in front of it thins out */
+  float veil(){ if(uCar.w<=0.) return 1.; vec3 o=cameraPosition-uCar.xyz, d=vW-cameraPosition; float l=length(d); d/=max(l,.01); vec3 F=uCarF.xyz, R=vec3(-F.z,0.,F.x), k=1./vec3(uCarS.x,uCarS.y,uCarF.w); vec3 a=vec3(dot(o,R),o.y,dot(o,F))*k, b=vec3(dot(d,R),d.y,dot(d,F))*k; float t=-dot(a,b)/dot(b,b); if(t<=0.||l>t+.6) return 1.; return 1.-.82*uCar.w*smoothstep(1.30,.78,length(a+b*t)); }
   float lum3(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
   /* burning petrol: deep red where it is nearly out, orange, yellow, almost white in its heart */
   vec3 fire(float h){ h=clamp(h-.035,0.,1.25)*1.05; return vec3(9.,4.6,1.5)*vec3(pow(h,1.35),pow(h,1.80),pow(h,2.8)); }
@@ -98,7 +101,7 @@ const FRAG = /* glsl */`
     else {
       vec4 t=read(vUv); if(t.a<.004) discard; float soft=vKind==${T.LICK}?smoothstep(-.10,.10,vSoft):vKind==${T.SPLASH}?1.:vKind==${T.BLAST}?smoothstep(-.12,.45,vSoft):smoothstep(-.10,.60,vSoft);
       if(uSolid.w>.5&&vKind!=${T.LICK}&&vKind!=${T.SPLASH}){ /* close up: wisps finer than the pictures, only where the cloud is neither thick nor gone */ float n=texture2D(tPuff,vUv*.55+vM.w*vec2(5.3,9.1)).b-.5; t.a=clamp(t.a+n*.62*t.a*(1.-t.a)*1.6,0.,1.); }
-      soft*=clear(vKind==${T.LICK}?.35:vKind==${T.SPLASH}?.5:.9); a=t.a*vC.a*soft;
+      soft*=clear(vKind==${T.LICK}?.35:vKind==${T.SPLASH}?.5:.9); if(vKind==${T.SMOKE}||vKind==${T.MIST}) soft*=veil(); a=t.a*vC.a*soft;
       if(vKind==${T.BALL}||vKind==${T.BLAST}||vKind==${T.LICK}){
         float x=t.r-.50196, m=.42+.05*t.g, h=t.b*t.b*1.6*(vKind==${T.LICK}?1.:.72+.42*t.g); /* the creases between two billows are the first to go dark */ vec3 e=fire(h*(vKind==${T.LICK}?vM.z*1.15:vM.z<.7?vM.z*1.5:(.55+.55*vM.z)*mix(1.,.70,smoothstep(.02,.12,vM.x)))) /* white only for a blink */;
         if(vKind==${T.LICK}){ c=e*a*add; a*=.75*smoothstep(.02,.4,h); }
@@ -129,7 +132,7 @@ export class Sprites {
   private t: Float32Array; private max: Float32Array; private s0: Float32Array; private s1: Float32Array; private rot: Float32Array; private spin: Float32Array; private drag: Float32Array; private grav: Float32Array;
   private cr: Float32Array; private cg: Float32Array; private cb: Float32Array; private ca: Float32Array; private heat: Float32Array; private seed: Float32Array; private floor: Float32Array; private len: Float32Array; private kind: Uint8Array; private flag: Uint8Array;
   private order: Uint16Array; private key: Uint8Array; private count = new Uint16Array(BUCKETS + 1); private cur = 0; private top = 0;
-  private iP: THREE.InstancedBufferAttribute; private iC: THREE.InstancedBufferAttribute; private iA: THREE.InstancedBufferAttribute; private iM: THREE.InstancedBufferAttribute; private all: THREE.InstancedBufferAttribute[]; private g = new THREE.InstancedBufferGeometry(); /** Player's car, w = how much to keep it clear of smoke. */ readonly car = { value: new THREE.Vector4(0, 0, 0, 0) }; private px2 = { value: new THREE.Vector2(.002, 0) };
+  private iP: THREE.InstancedBufferAttribute; private iC: THREE.InstancedBufferAttribute; private iA: THREE.InstancedBufferAttribute; private iM: THREE.InstancedBufferAttribute; private all: THREE.InstancedBufferAttribute[]; private g = new THREE.InstancedBufferGeometry(); /** Player's car, w = how much to keep it clear of smoke. */ readonly car = { value: new THREE.Vector4(0, 0, 0, 0) }; /** Which way it points, w = half its length; half width and half height. */ readonly carF = { value: new THREE.Vector4(0, 0, -1, 2.3) }; readonly carS = { value: new THREE.Vector2(1, .7) }; private px2 = { value: new THREE.Vector2(.002, 0) };
   /** Depth of the last picture, x = 1 when it may be used, near, far, w = 1 for wisps finer than the books. */ private solid = { value: new THREE.Texture() as THREE.Texture }; private solidK = { value: new THREE.Vector4(0, .15, 1800, 0) }; private was = { value: new THREE.Matrix4() }; private lastVP = new THREE.Matrix4(); private lastAt = new THREE.Vector3(1e9, 0, 0); private lastTo = new THREE.Vector3();
   /** Once per picture, before it is drawn. depth = the depth picture of the last one, or null (none is kept at quality low, or it is being drawn into right now). fine = wisps finer than the books. After a jump of the camera there is nothing to compare with. */
   behind(cam: THREE.PerspectiveCamera, depth: THREE.Texture | null, fine: boolean): void {
@@ -144,7 +147,7 @@ export class Sprites {
     const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (n: string): THREE.InstancedBufferAttribute => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.iP = at('iP'); this.iC = at('iC'); this.iA = at('iA'); this.iM = at('iM'); this.all = [this.iP, this.iC, this.iA, this.iM]; g.instanceCount = 0;
-    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, ...BOOKS, tPuff: { value: puffTexture() }, uPx: this.px2, uCar: this.car, uMirror: U.uMirror, ...SHADE, tDepth: this.solid, uSolid: this.solidK, uWas: this.was }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, ...BOOKS, tPuff: { value: puffTexture() }, uPx: this.px2, uCar: this.car, uCarF: this.carF, uCarS: this.carS, uMirror: U.uMirror, ...SHADE, tDepth: this.solid, uSolid: this.solidK, uWas: this.was }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20.5; /* smoke hides street-lamp halos (20) but not the lamps of cars (21) */ this.mesh.visible = false; this.mesh.name = 'fx-sprites';
   }
   /** Add one. Returns its slot so the caller can set axis, floor and so on with the helpers below. Never fails: the oldest one goes when full. */

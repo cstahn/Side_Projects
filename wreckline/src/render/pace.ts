@@ -11,27 +11,35 @@ const LIMIT = 1000 / 30, FULL = 1000 / 60, STEPS: readonly Quality[] = ['low', '
 /** Q = the steps this machine knows. Phones know three. */
 export class Pace<Q extends Quality = 'low' | 'medium' | 'high'> {
   quality = 'high' as Q; scale = 1; /** The best step this machine may try: 'ultra' on computers only. */ top = 'high' as Q;
-  /** Milliseconds per frame that count as "on time" now. */ target = FULL;
-  private avg = FULL; private spread = 0; private slow = 0; private fast = 0; private wait = 12; private sinceUp = 1e9; private easy = 0;
+  /** Milliseconds per frame that count as "on time" now. */ target = FULL; /** Seconds since the last change. After a minute it is worth remembering for the next start (gfx.ts). */ held = 0;
+  private avg = FULL; private spread = 0; private slow = 0; private fast = 0; private sinceUp = 1e9; private easy = 0; private hangs = 0; /** For so many seconds it is known that fewer pixels do help: no more trials. */ private helps = 0;
+  /** The lowest step that was too much, for how long nobody tries it again, and how long next time. */ private lid = { rung: 1e9, left: 0, next: 45 };
   private trial: { t: number; quality: Q; scale: number } | null = null;
+  private rung(q = this.quality, s = this.scale): number { return STEPS.indexOf(q) * 10 + s; }
+  /** One step down. False = this is the bottom. */
+  private down(): boolean {
+    const r = this.rung(); if (this.lid.left <= 0 || r <= this.lid.rung + .01) { this.lid.next = this.sinceUp < 20 ? Math.min(900, this.lid.next * 2) : this.lid.next; this.lid.rung = r; this.lid.left = this.lid.next; } this.sinceUp = 1e9;
+    if (this.scale > .72) this.scale = Math.max(.6, this.scale - .1); else if (this.quality !== 'low') { this.quality = STEPS[STEPS.indexOf(this.quality) - 1] as Q; this.scale = this.quality === 'low' ? .9 : .75; } else if (this.scale > .62) this.scale = Math.max(.6, this.scale - .1); else return false; return true;
+  }
 
   /** ms = real time since the last frame. Returns true when quality or scale changed. */
   step(ms: number): boolean {
-    if (!(ms > 0) || ms > 120) return false;                       // a pause or a loading hitch says nothing about speed
-    const dt = ms / 1000, k = 1 - Math.exp(-3 * dt); this.avg += (ms - this.avg) * k; this.spread += (Math.abs(ms - this.avg) - this.spread) * k; this.sinceUp += dt;
+    if (!(ms > 0)) return false; if (ms > 120) { if (++this.hangs < 4) return false; /* a pause or a loading hitch says nothing about speed; four in a row do */ ms = 120; } else this.hangs = 0;
+    const dt = ms / 1000, k = 1 - Math.exp(-3 * dt); this.avg += (ms - this.avg) * k; this.spread += (Math.abs(ms - this.avg) - this.spread) * k; this.sinceUp += dt; this.held += dt; this.helps -= dt; if (this.lid.left > 0 && (this.lid.left -= dt) <= 0) this.lid.rung = 1e9;
+    const done = (): true => { this.slow = this.fast = 0; this.held = 0; return true; };
     if (this.trial) {
-      if ((this.trial.t += dt) < 1.6) return false; const was = this.trial; this.trial = null; this.slow = this.fast = 0;
-      if (this.avg > LIMIT * .92) { this.target = LIMIT; this.quality = was.quality; this.scale = was.scale; } else this.scale = Math.max(.7, was.scale - .2); return true;
+      if ((this.trial.t += dt) < 1.6) return false; const was = this.trial; this.trial = null; this.quality = was.quality; this.scale = was.scale;
+      if (this.avg > LIMIT * .92) this.target = LIMIT; else { this.helps = 120; this.down(); this.down(); } return done();
     }
     if (this.target > FULL) { this.easy = this.avg < LIMIT * .75 ? this.easy + dt : 0; if (this.easy > 1) { this.target = FULL; this.easy = this.slow = this.fast = 0; } } // the limit is gone
     this.slow = this.avg > this.target * 1.125 ? this.slow + dt : 0; this.fast = this.avg < this.target * 1.045 ? this.fast + dt : 0;
     if (this.slow > 1.5) {
-      this.slow = 0; if (this.sinceUp < 10) this.wait = Math.min(120, this.wait * 2); this.sinceUp = 1e9; // the last step up was too much: wait longer before the next
-      if (this.target < LIMIT && Math.abs(this.avg - LIMIT) < 1.7 && this.spread < 2.2) { this.trial = { t: 0, quality: this.quality, scale: this.scale }; if (this.scale > .61) { this.scale = .6; return true; } if (this.quality !== 'low') { this.quality = 'low' as Q; return true; } return false; }
-      if (this.scale > .62) this.scale = Math.max(.6, this.scale - .1); else if (this.quality !== 'low') { this.quality = STEPS[STEPS.indexOf(this.quality) - 1] as Q; this.scale = .85; } else return false; return true;
+      this.slow = 0; if (this.helps <= 0 && this.target < LIMIT && Math.abs(this.avg - LIMIT) < 1.7 && this.spread < 2.2 && this.rung() > .61) { this.trial = { t: 0, quality: this.quality, scale: this.scale }; this.quality = 'low' as Q; this.scale = .6; /* the cheapest picture there is: only then the answer is clear */ return done(); }
+      return this.down() ? done() : false;
     }
-    if (this.fast > this.wait) {
-      this.fast = 0; if (this.scale < 1) this.scale = Math.min(1, this.scale + .1); else if (STEPS.indexOf(this.quality) < STEPS.indexOf(this.top)) { this.quality = STEPS[STEPS.indexOf(this.quality) + 1] as Q; this.scale = .8; } else return false; this.sinceUp = 0; return true;
+    if (this.fast > 12) {
+      this.fast = 0; let q = this.quality, s = this.scale; if (s < 1) s = Math.min(1, s + .1); else if (STEPS.indexOf(q) < STEPS.indexOf(this.top)) { q = STEPS[STEPS.indexOf(q) + 1] as Q; s = .8; } else return false;
+      if (this.rung(q, s) > this.lid.rung - .01) return false; this.quality = q; this.scale = s; this.sinceUp = 0; return done();
     }
     return false;
   }

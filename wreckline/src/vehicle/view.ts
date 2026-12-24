@@ -26,6 +26,7 @@ const M = new THREE.Matrix4(), Mt = new THREE.Matrix4(), Mr = new THREE.Matrix4(
 const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 
 /** What is not sprayed in metallic paint. */ const COAT: Record<string, keyof typeof FINISH> = { ballast: 'satin', lastsupper: 'solid', dunerat: 'solid', towtruck: 'solid', premium: 'solid', taxi: 'solid', van: 'solid', boxtruck: 'solid', bus: 'solid', mixer: 'solid', tanker: 'solid' };
+/** 0 = one sees every spoke, 1 = the rim is a blurred disc. */ const whirl = (v: Vehicle): number => (v.wrecked || v.grounded === 0 ? 0 : clamp((v.speed - 11) / 15, 0, 1));
 /** Which list of triangles does where the picture is so many metres high. */
 const stepAt = (high: number): number => (high < MID_VIEW ? 0 : high < FAR_VIEW ? 1 : 2);
 
@@ -63,7 +64,7 @@ class Pods {
   }
 }
 /** Colours in the save and on the swatches are as bright as a screen can show. Real lacquer throws back half of that at most: the brighter and purer the colour, the deeper it is drawn. Colours taken from real cars pass unchanged. */
-export const lacquer = (c: THREE.Color): THREE.Color => { const m = Math.max(c.r, c.g, c.b, 1e-3), s = (m - Math.min(c.r, c.g, c.b)) / m, t = clamp((m - .35) / .65, 0, 1), k = Math.min(1 - .56 * s * t * t * (3 - 2 * t), .82 / m); return c.multiplyScalar(k); };
+export const lacquer = (c: THREE.Color): THREE.Color => { const m = Math.max(c.r, c.g, c.b, 1e-3), s = ((m - Math.min(c.r, c.g, c.b)) / m) * (1 - .5 * Math.max(0, Math.min(c.r, c.g) - c.b) / m) /* a dark yellow is brown */, t = clamp((m - .35) / .65, 0, 1), k = Math.min(1 - .56 * s * t * t * (3 - 2 * t), .82 / m); return c.multiplyScalar(k); };
 interface Drop { body: any; col: any; slot: number; from: Body | null; life: number; cx: number; cy: number; cz: number }
 /** sRGB byte times a linear tint, back to an sRGB byte. */
 const tone = (c: number, k: number): number => { const l = (c / 255) ** 2.2 * k; return Math.min(255, 255 * l ** (1 / 2.2)); };
@@ -134,14 +135,18 @@ export class VehicleView implements GameSystem {
   /** Add this vehicle (its place is in M) to a set of instanced bodies. burnt 0..1 darkens it, dead lights are -1. */
   private put(p: Pods, v: Vehicle, burnt = 0, dead = false): void {
     if (p.n >= POD_MAX) return; const k = p.n++, w = 1 - .95 * burnt, s = p.st.array as Float32Array; p.im.setMatrixAt(k, M); lacquer(C.set(v.paint)).multiplyScalar(w).toArray(p.pa.array, k * 3); lacquer(C.set(v.paint2)).multiplyScalar(w).toArray(p.pb.array, k * 3);
-    s[k * 4] = v.rig.spin[0] % 6.28318; s[k * 4 + 1] = v.rig.steer; s[k * 4 + 2] = dead ? -1 : v.rig.brakeLight ? 1 : 0; s[k * 4 + 3] = (v.id * .37) % 1;
+    s[k * 4] = v.rig.spin[0] % 6.28318; s[k * 4 + 1] = v.rig.steer; s[k * 4 + 2] = dead ? -1 : v.rig.brakeLight ? 1 : 0; s[k * 4 + 3] = Math.floor(this.drift(v) * 15) * 16 + Math.floor(whirl(v) * 15);
   }
+
+  /** How much a car moves with the world behind it, as you see it: 0 = right beside you at your own speed, 1 = parked or coming the other way. So much of the blur of speed it gets (post.ts). */
+  private drift(v: Vehicle): number { const p = this.g.vehicles.player; if (!p || p === v) return 0; const s = p.speed; return s < 8 ? .5 : clamp(Math.hypot(v.vel.x - p.vel.x, v.vel.z - p.vel.z) / s, 0, 1); }
 
   /** Where a vehicle is drawn this frame. */
   pose(v: Vehicle, alpha: number, pos: THREE.Vector3, quat: THREE.Quaternion): void { pos.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(q, v.prevRot, v.rot, alpha); quat.set(q.x, q.y, q.z, q.w); }
 
   update(dt: number, _real: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, list = g.vehicles.list; this.stamp++; cam.updateMatrixWorld(); FR.setFromProjectionMatrix(PV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const p of this.pods.values()) p.n = 0; const crowd = 1 + .25 * (g.gfx.load ?? 0), wide = 2 * crowd / cam.projectionMatrix.elements[5], cy = cam.position.y; // height of the picture in metres, per metre of distance
+    let next: Vehicle | null = null, nd = 1e9; for (const v of list) if (v.kind !== 'traffic' && v.kind !== 'player') { const d = Math.hypot(v.pos.x - cam.position.x, v.pos.y - cy, v.pos.z - cam.position.z); if (d < nd) { nd = d; next = v; } } // the nearest rival is drawn in full, the others at most in the middle version
     for (let i = 0; i < list.length; i++) {
       const v = list[i]; this.pose(v, alpha, P, Q); S.setScalar(v.mods.scale); M.compose(P, Q, S); const d = Math.hypot(P.x - cam.position.x, P.z - cam.position.z), d3 = Math.hypot(d, P.y - cy), own = v.kind !== 'traffic' || v.rig.dentCount > 0 || this.byV.has(v);
       if (!own) {
@@ -151,7 +156,7 @@ export class VehicleView implements GameSystem {
       const b = this.take(v); b.used = this.stamp; const flat = v.rig.flat ?? 0; if (flat !== b.flat) b.flat = flat > b.flat ? Math.min(flat, b.flat + dt * 9) : flat;
       if (b.flat) { const s = v.mods.scale, f = b.flat; S.set(s * (1 + 0.12 * f), s * (1 - FLAT.squash * f), s * (1 + 0.05 * f)); M.compose(P, Q, S); } this.sync(b, v);
       // shadow and wet-road mirror are blurred: everybody gets the simple body in the shadow, everybody but the player in the mirror, and all of them share one call per model
-      const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d * crowd > LO_DIST * 1.2 /* near 300k triangles a quarter sooner, like everything else */, mir = (other && d > MIRROR_LO) || (!!simple && !b.model.mid && b.model.tris > 15000); /* no coarse lists yet for a fine body: the simple one stands in */ b.mesh.visible = !lo; b.step = stepAt(d3 * wide); b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true; b.clear = !lo && !!b.panes && d3 < GLASS_DIST && this.g.gfx.quality !== 'low'; if (b.panes) { b.panes.visible = b.clear; b.panes.matrix.copy(M); b.panes.matrixWorldNeedsUpdate = true; } b.mat.uniforms.uOwn.value = v.kind === 'player' ? 0 : .5; // the car you drive stays sharp when the picture blurs with speed
+      const simple = g.assets.has(v.def.model + '_lo') ? v.def.model + '_lo' : '', other = !!simple && v.kind !== 'player', lo = other && d * crowd > LO_DIST * 1.2 /* near 300k triangles a quarter sooner, like everything else */, mir = (other && d > MIRROR_LO) || (!!simple && !b.model.mid && b.model.tris > 15000); /* no coarse lists yet for a fine body: the simple one stands in */ b.mesh.visible = !lo; b.step = v.kind === 'player' ? 0 : v === next ? stepAt(d3 * wide) : Math.max(1, stepAt(d3 * wide * 1.3)); b.mesh.matrix.copy(M); b.mesh.matrixWorldNeedsUpdate = true; b.clear = !lo && !!b.panes && d3 < GLASS_DIST && this.g.gfx.quality !== 'low'; if (b.panes) { b.panes.visible = b.clear; b.panes.matrix.copy(M); b.panes.matrixWorldNeedsUpdate = true; } b.mat.uniforms.uOwn.value = this.drift(v); b.mat.uniforms.uCab2.value.z = whirl(v); // the car you drive stays sharp when the picture blurs with speed
       b.mesh.layers.mask = 1 | (simple ? 0 : SHADOW) | (mir ? 0 : MIRROR); if (simple) { SPH.center.copy(P); SPH.radius = 9; const seen = d < 30 || FR.intersectsSphere(SPH), dead = v.wrecked || v.parts[PART.lights] === PartState.Gone, black = Math.max(b.burnt, b.mat.uniforms.uChar.value.x * .6); if (d < 70) this.put(this.pod(simple, SHADOW), v); if (seen && (lo || mir)) this.put(this.pod(simple, lo ? 0 : MIRROR), v, black, dead); }
       const u = b.mat.uniforms; lacquer(u.uPaintA.value.set(v.paint)); lacquer(u.uPaintB.value.set(v.paint2)); u.uFinish.value.fromArray(FINISH[(v as { finish?: keyof typeof FINISH }).finish ?? COAT[v.def.id] ?? 'metallic']);
       const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);

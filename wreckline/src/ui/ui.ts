@@ -41,7 +41,7 @@ const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'me
 const THREAT: Record<string, string> = { slammer: 'SHOCKWAVE', lovetrap: 'MAGNET', snowplow: 'SNOWPLOW', bigdeal: 'GIANT CAR', ballpain: 'WRECKING BALL', hotpotato: 'BOMB', moonboots: 'NO GRAVITY', pinball: 'PINBALL', spincycle: 'TORNADO', rushhour: 'RUSH HOUR' };
 /** Where the car stands on each screen: metres to the right for the starter coupe, and how high its middle is above the middle of the picture, as a part of the distance. */
 const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.003], menu: [0.95, 0.079], garage: [-0.5, 0.105] };
-/** Camera distance on those screens for the starter coupe. */ const BACK: Partial<Record<ScreenId, number>> = { title: 7.2, menu: 7.2, garage: 7.9 };
+/** Camera distance on those screens for the starter coupe. */ const BACK: Partial<Record<ScreenId, number>> = { title: 6.2, menu: 6.4, garage: 6.3 };
 
 class Ui implements IUi, Shell {
   readonly id = 'ui';

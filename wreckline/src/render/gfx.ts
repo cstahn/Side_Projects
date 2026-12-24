@@ -56,8 +56,13 @@ export class Gfx implements IGfx {
     /* The sky is the last solid thing. What comes after it (smoke, light, panes) must not touch alpha: there stands how much a dot moves with the world (post.ts, blur of speed) */ const gl = r.getContext(); this.dome.onAfterRender = (_r, _s, c) => { if (c === this.camera) gl.colorMask(true, true, true, false); }; this.dome.layers.enable(L_MIRROR); this.scene.add(this.dome); this.glow = new Glow(this.scene);
     this.glow.fixed.mesh.layers.enable(L_MIRROR); this.glow.halos.mesh.layers.enable(L_MIRROR);
     for (let i = 0; i < 24; i++) this.lights.push(new Light());
-    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high';
+    this.probe = new Probe(r, this.scene, this.dome, this.glow.halos.mesh); if ((this.desk = computer(r))) this.level = 'ultra'; this.pace.top = this.desk ? 'ultra' : 'high'; this.remember();
+    r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || rank(a.material) - rank(b.material) || a.z - b.z || a.id - b.id); // cars first, the land last: what they hide is never worked out
     this.defaultLamp(); this.resize();
+  }
+  /** Start where it ran well last time. The very first time a phone starts one step below the best and climbs: nobody minds a picture that gets sharper. */
+  private remember(): void {
+    if (this.cheap || typeof localStorage === 'undefined' || navigator.webdriver) return; try { const [q, k] = (localStorage.getItem(KEPT) ?? '').split(' '), n = +k; if (['low', 'medium', 'high', 'ultra'].includes(q) && n >= .6 && n <= 1 && (q !== 'ultra' || this.desk)) { this.level = q as Quality; this.scale = n; } else if (!this.desk) this.scale = .8; } catch { /* private window */ }
   }
   private mk: (n: number) => THREE.WebGLRenderTarget;
   private defaultLamp(): void {
@@ -113,11 +118,11 @@ export class Gfx implements IGfx {
   resize(): void {
     const Q = this.level, high = Q === 'high' || Q === 'ultra', el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, cap = high ? 2 : Q === 'medium' ? 1.6 : 1.25;
     const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
-    this.pipe.size(this.size.x, this.size.y, Q === 'low' || this.cheap ? 0 : 4, Q !== 'low');
+    this.pipe.size(this.size.x, this.size.y, Q === 'low' || this.cheap ? 0 : Q === 'medium' ? 2 : 4, Q !== 'low');
     const q = this.cheap ? .3 : Q === 'ultra' ? .75 : Q === 'high' ? .5 : .34; this.mirror?.dispose(); this.mirror = new THREE.WebGLRenderTarget(Math.max(2, Math.round(this.size.x * q)), Math.max(2, Math.round(this.size.y * q)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     this.smA?.dispose(); this.smB?.dispose(); const so = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false } as const, sw = Math.max(2, this.mirror.width >> 1), shh = Math.max(2, this.mirror.height >> 1); this.smA = new THREE.WebGLRenderTarget(sw, shh, so); this.smB = new THREE.WebGLRenderTarget(sw, shh, so); U.uRefl.value = this.mirror.texture; U.uReflB.value = this.smB.texture; U.uReflOn.value = Q === 'low' ? 0 : 1; this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    const near = Q === 'ultra' && !this.cheap ? 4096 : 2048; if (this.shA.width !== near) { this.shA.depthTexture?.dispose(); this.shA.dispose(); this.shA = this.mk(near); U.uShA.value = this.shA.depthTexture; } U.uShN.value.set(near, Q === 'low' || this.cheap ? 0 : 1, 1024);
-    if (Q === 'low') this.probe.dispose(); else this.probe.resize(this.cheap ? 64 : Q === 'ultra' ? 256 : 128); U.uFine.value = Q === 'low' ? 0 : Q === 'ultra' ? 2 : 1; U.uBump.value = Q === 'low' ? 0 : this.cheap ? 24 : Q === 'ultra' ? 110 : Q === 'high' ? 75 : 45; this.pipe.cut = true;
+    const near = Q === 'ultra' && !this.cheap ? 4096 : 2048; if (this.shA.width !== near) { this.shA.depthTexture?.dispose(); this.shA.dispose(); this.shA = this.mk(near); U.uShA.value = this.shA.depthTexture; } U.uShN.value.set(near, high && !this.cheap ? 1 : 0, 1024);
+    if (Q === 'low') this.probe.dispose(); else this.probe.resize(this.cheap ? 64 : Q === 'ultra' ? 256 : 128); U.uFine.value = Q === 'low' ? 0 : Q === 'ultra' ? 2 : 1; U.uBump.value = Q === 'low' ? 0 : this.cheap ? 24 : Q === 'ultra' ? 110 : Q === 'high' ? 75 : 30; // sharper or softer is no cut: the surroundings stay
   }
   setQuality(q: Quality): void { if (q !== this.level) { this.level = q; this.resize(); } }
   /** What the picture is about: the player's car, unless the camera is somewhere else. */
@@ -204,7 +209,7 @@ export class Gfx implements IGfx {
     if (!this.held && (job < 0 || this.farStep < 0 || job === 2)) this.farShadow(cam.position, share || this.whole > 285e3);
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // the surroundings: one side of six, all of them after a cut
-    const mid = this.middle(cam); this.sharpen(mid); this.stats.probeCalls = this.level !== 'low' && (cut || (job < 0 ? !this.cheap || (this.beat = !this.beat) : job === 3)) ? this.probe.run(mid, this.mirrorY, cut, this.lamps, this.out, beam) : 0; if (this.focus === null) U.uEnvP.value.set(mid.x, mid.y, mid.z, U.uEnvP.value.w); const tP = r.info.render.triangles;
+    const mid = this.middle(cam); this.sharpen(mid); this.stats.probeCalls = this.level !== 'low' && (cut || (job < 0 ? (!this.cheap && this.level !== 'medium') || (this.beat = !this.beat) : job === 3)) ? this.probe.run(mid, this.mirrorY, cut, this.lamps, this.out, beam) : 0; if (this.focus === null) U.uEnvP.value.set(mid.x, mid.y, mid.z, U.uEnvP.value.w); const tP = r.info.render.triangles;
     // wet road mirror
     U.uReflOn.value = wet ? 1 : 0; // a dry road by day has no mirror: that pass is free
     if (mirror) {
@@ -212,18 +217,26 @@ export class Gfx implements IGfx {
       m.position.set(p.x, 2 * h - p.y, p.z); m.up.set(-up.x, up.y, -up.z); m.lookAt(tgt.x, 2 * h - tgt.y, tgt.z); m.projectionMatrix.copy(cam.projectionMatrix); m.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.updateMatrixWorld(true);
       U.uReflM.value.multiplyMatrices(BIAS, m.projectionMatrix).multiply(m.matrixWorldInverse); U.uMirror.value = 1; U.uHeadK.value = 0; const c0 = r.info.render.calls; r.setRenderTarget(this.mirror); r.clear(); r.render(this.scene, m); U.uMirror.value = 0; U.uHeadK.value = beam; this.stats.mirrorCalls = r.info.render.calls - c0; this.parts.mirror = this.stats.mirrorTris = r.info.render.triangles - tP; this.pipe.runSmear(this.mirror, this.smA, this.smB);
     } else this.stats.mirrorCalls = this.stats.mirrorTris = 0;
-    const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); r.getContext().colorMask(true, true, true, true); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); const want = clamp((this.whole - 240e3) / 40e3, 0, 1.8); /* over 1: beyond 280k, only ever for a moment */ this.load += (want - this.load) * (want > this.load ? .2 : .1);
+    const t2 = r.info.render.triangles; r.setRenderTarget(this.pipe.scene); r.clear(); r.render(this.scene, cam); r.getContext().colorMask(true, true, true, true); this.forget(); this.whole = r.info.render.triangles - t2 + this.parts.near + (wet ? this.parts.mirror : 0); const want = clamp((this.whole - 240e3) / 40e3, 0, 1.8); /* over 1: beyond 280k, only ever for a moment */ this.load += (want - this.load) * (want > this.load ? .2 : .1);
     const q = this.pipe.final.uniforms, P = this.post; q.uBoost.value = P.boost; q.uHit.value = P.hit; q.uFlashK.value = P.flash; q.uFade.value = P.fade; q.uWreck.value = P.wreck; q.uDesat.value = P.desat; q.uTime.value = U.uTime.value; q.uBloom.value = .10 * this.glowK; q.uDay.value = this.pipe.bright.uniforms.uDay.value = 1 - U.uNight.value; q.uShadeK.value = this.level === 'low' || this.cheap ? 0 : .85; U.uGlowK.value = this.glowK;
     this.pipe.run(P.boost * .22, 1 - P.boost * .012, { cam, dt: realDt, motion: this.motion });
     this.stats.drawCalls = r.info.render.calls; this.stats.triangles = r.info.render.triangles;
     const now = performance.now(), ms = this.lastT ? now - this.lastT : 16; this.lastT = now; this.stats.frameMs = damp(this.stats.frameMs, Math.min(ms, 200), 3, Math.min(realDt, .1)); this.stats.fps = 1000 / this.stats.frameMs; void t0;
     if (this.autoScale) this.adapt(ms);
   }
+  /** The four-fold picture has been melted down into the real one: tell the chip that it need not be written to memory (40 MB of colour and 20 MB of depth, sixty times a second). three.js does this on one browser only. */
+  private forget(): void {
+    const t = this.pipe.scene, p = this.renderer.properties.get(t) as { __webglMultisampledFramebuffer?: WebGLFramebuffer }, gl = this.renderer.getContext() as WebGL2RenderingContext; if (!t.samples || !p.__webglMultisampledFramebuffer || !gl.invalidateFramebuffer) return;
+    const S = this.renderer.state as unknown as { bindFramebuffer(k: number, f: WebGLFramebuffer | null): void }; S.bindFramebuffer(gl.READ_FRAMEBUFFER, p.__webglMultisampledFramebuffer); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); S.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  }
   /** Quietly trade pixels for smoothness, and take them back when there is room (pace.ts). */
   private adapt(ms: number): void {
-    const p = this.pace; p.quality = this.level; p.scale = this.scale; if (!p.step(ms)) return; this.level = p.quality; this.scale = p.scale; this.resize();
+    const p = this.pace; p.quality = this.level; p.scale = this.scale; const before = p.held, changed = p.step(ms); if (before < 60 && p.held >= 60) try { localStorage.setItem(KEPT, `${p.quality} ${p.scale.toFixed(2)}`); } catch { /* private window */ } if (!changed) return; this.level = p.quality; this.scale = p.scale; this.resize();
   }
 }
+/** Where the picture settled last time. Says something about the device only, so it is not part of the save. */ const KEPT = 'wreckline-picture';
+const ORDER = ['midnight-car', 'midnight-pod', 'midnight-prop', 'midnight-world', 'midnight-road', 'midnight-terrain'];
+const rank = (m: THREE.Material): number => (m.userData.rank ??= ORDER.findIndex((o) => m.name.startsWith(o)) + 1 || 9) as number;
 /** A computer with a graphics card gets the finest step to begin with (pace.ts takes it back if that is too much). Phones and tablets, also iPads that call themselves Macs, do not. */
 function computer(r: THREE.WebGLRenderer): boolean {
   if (typeof navigator === 'undefined' || navigator.webdriver || navigator.maxTouchPoints > 2 || /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent)) return false;

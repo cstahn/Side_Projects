@@ -54,7 +54,7 @@ export class CameraRig implements ICameraRig {
       const dv = wrapPi(vh - fh); wantYaw = fh + (rev ? 0 : clamp(dv, -.9, .9) * smooth(6, 22, sp) * .62); rate = lerp(4.5, 9, smooth(5, 45, sp)); if (v.grounded === 0) { wantYaw = vh; rate = 2.5; }
       // a tail that is a hammer wants to see the nail
       this.backT = !v.wrecked && (this.backT > 0 ? v.fwdSpeed < -3 : v.input.brake > 0.3 && v.fwdSpeed < -5) && (v as Car).feel.tailGive > 1 ? this.backT + cdt : 0; if (this.backT > .15 && this.mode !== 'hood') { wantYaw = fh + Math.PI; rate = 10; }
-      const s = clamp(sp / 80, 0, 1); dist = (this.mode === 'far' ? 8.4 : 5.7) + this.long + s * .9 + boost * .75; high = (this.mode === 'far' ? 3 : 1.95) + this.tall - s * .25; aimUp += this.tall * .15; wantFov = 48 + s * 14 + boost * 9;
+      const s = clamp(sp / 80, 0, 1); dist = (this.mode === 'far' ? 8.4 : 6.1) + this.long + s * .9 + boost * .75; high = (this.mode === 'far' ? 3 : 1.76) + this.tall - s * .25; aimUp += this.tall * .15; wantFov = 48 + s * 14 + boost * 9;
       // Nose against a wall at walking pace: from above, to see the way out.
       if ((this.pinT += cdt) > .12) { this.pinT = 0; let shut = false; if (sp < 7 && v.grounded > 1 && this.mode !== 'hood') { const f = v.fwd; this.s.x = v.pos.x; this.s.y = v.pos.y + .9; this.s.z = v.pos.z; shut = !!g.physics.ray(this.s, f, v.def.half.z + 5.5, Layer.WORLD | Layer.SETPIECE); } this.pinned = shut; }
       // The road falls away: up and over the roof, and look down with it, or the car hides the road and what comes up it. Uphill half as much the other way.

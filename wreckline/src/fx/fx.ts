@@ -60,7 +60,7 @@ export class Fx implements IFxSystem {
   // ---------------------------------------------------------------- the frame
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, P = g.gfx.post, w = g.sky.w; cam.updateMatrixWorld(); this.lightRest -= realDt; if (!g.paused) { this.warp.update(realDt); this.drama.update(realDt); }
-    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, Math.max(this.clear, smooth(26, 14, this.far(pl.pos)))); }
+    const pl = g.vehicles.player; if (pl) { this.wake.p = pl.pos; this.wake.v = pl.vel; const c = this.sprites.car.value; c.set(pl.pos.x, pl.pos.y + .6, pl.pos.z, Math.max(this.clear, smooth(26, 14, this.far(pl.pos)))); const h = pl.def.half, l = Math.hypot(pl.fwd.x, pl.fwd.z) || 1; this.sprites.carF.value.set(pl.fwd.x / l, 0, pl.fwd.z / l, h.z * 1.05); this.sprites.carS.value.set(h.x * 1.08, h.y * 1.25); }
     this.sprites.sim(dt, WIND.x * .45, WIND.z * .45, pl ? this.wake : undefined, realDt); if (dt > 0) this.chips.sim(dt, WIND.x * .6, WIND.z * .6, g.time.now);
     if (this.after > 0 && (this.after -= realDt) <= 0) g.camera.addShake(this.afterK * g.settings.v.shake);
     if (this.dip > 0) { this.dip = Math.max(0, this.dip - realDt); U.uLampK.value *= 1 - .45 * smooth(0, .5, this.dip) * (.6 + .4 * Math.sin(this.dip * 47)); } // sky.ts sets it fresh every frame

@@ -18,8 +18,8 @@ const VERT = /* glsl */`
 const FRAG = /* glsl */`
   uniform float uTime; varying vec2 vQ; varying float vPart, vK, vKind, vN, vH, vPop; ${LIGHT_PAINT_GLSL}
   void main(){ float k = vKind, a; vec3 cy = mix(vec3(0.,.42,1.), vec3(.10,.80,1.), uNight), c = k < .5 ? cy : k < 1.5 ? vec3(.86,.92,1.) : k < 2.5 ? vec3(.45,.88,1.) : k < 4.5 ? vec3(1.,.14,.62) : vec3(.42,1.,.36); bool fin = k > 2.5 && k < 4.5;
-    if (vPart < .5) { float y = vQ.y * vH, side = abs(fract(vQ.x * 2.) - .5) * 2.; float top = pow(1. - vQ.y, 1.1), foot = k < 4.5 ? mix(.3, 1.2, smoothstep(2., 16., y)) : 1.; a = pow(vN, 1.6) * top * foot; // faint at the foot: that is where oncoming cars are
-      if (k < .5) { float t = fract(y / 9. + side * .5 - uTime * .9); a = a * (.46 + .5 * smoothstep(.5, .6, t) * smoothstep(1., .9, t)) + pow(vN, 22.) * top * foot * .55; c = mix(c, vec3(.75,.97,1.), pow(vN, 22.) * .7); }
+    if (vPart < .5) { float y = vQ.y * vH, side = abs(fract(vQ.x * 2.) - .5) * 2.; float top = pow(max(1. - vQ.y, 0.), 1.1), foot = k < 4.5 ? mix(.3, 1.2, smoothstep(2., 16., y)) : 1.; a = pow(max(vN, 0.), 1.6) * top * foot; // faint at the foot: that is where oncoming cars are
+      if (k < .5) { float t = fract(y / 9. + side * .5 - uTime * .9); a = a * (.46 + .5 * smoothstep(.5, .6, t) * smoothstep(1., .9, t)) + pow(max(vN, 0.), 22.) * top * foot * .55; c = mix(c, vec3(.75,.97,1.), pow(max(vN, 0.), 22.) * .7); }
       else if (k < 1.5) a *= .5;
       else if (k < 2.5) a *= .15 + .5 * step(.42, fract(y / 7. - uTime * .25));
       else if (fin) { vec2 g = floor(vec2(vQ.x * 10., y / 3.4 - uTime * .35)); float q = mod(g.x + g.y, 2.); c = mix(c, vec3(1.), q); a *= (k < 3.5 ? .62 : .3) * (.55 + .45 * q); }

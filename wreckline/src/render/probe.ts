@@ -77,6 +77,7 @@ export class Probe {
       this.taps.push(out); this.counts.push(out.length); }
     this.step = 0; this.last.set(1e9, 0, 0);
   }
+  /** Sides still to be made after a cut. */ private due = 0;
   dispose(): void { this.raw?.dispose(); this.env?.dispose(); U.uEnvK.value.x = 0; this.size = 0; }
 
   /** Everything big and solid that stands in the world: merged houses and the land. New pieces come in while driving. */
@@ -97,10 +98,11 @@ export class Probe {
    * lamps, off = the lamps of the world and how many of them are out (a change makes it choose again).
    */
   run(at: THREE.Vector3, y: number, all: boolean, lamps: readonly Lamp[], off: number, beam: number): number {
-    if (!this.size) return 0; const r = this.r, c0 = r.info.render.calls; U.uEnvP.value.set(at.x, at.y, at.z, U.uEnvP.value.w); if (this.last.distanceToSquared(at) > 30 * 30) all = true; this.last.copy(at);
+    if (!this.size) return 0; const r = this.r, c0 = r.info.render.calls; U.uEnvP.value.set(at.x, at.y, at.z, U.uEnvP.value.w); if (this.last.distanceToSquared(at) > 30 * 30) all = true; this.last.copy(at); if (all) this.due = U.uEnvK.value.x ? 6 : 0; // the first time all at once, behind the loading bar. After a cut three pictures share the work: that one picture would be the heaviest of all
+    const now = all && !this.due ? 6 : this.due ? 2 : 1;
     if (all || ++this.age > 45) { this.age = 0; this.gather(); } this.lamps(at, lamps, off); this.plate.position.set(at.x, y - .05, at.z); this.plate.updateMatrix(); this.plate.matrixWorld.copy(this.plate.matrix);
     (this.plate.material as THREE.ShaderMaterial).uniforms.uHeadBeam.value = beam; const keepH = U.uHeadK.value, keepS = U.uSee.value.w, keepL = U.uLens.value.y; U.uMirror.value = 2; U.uHeadK.value = 0; U.uSee.value.w = 0; U.uLens.value.y = 0;
-    if (all) { for (let s = 0; s < 6; s++) this.side(s, at); for (let s = 0; s < 6; s++) this.blur(s); } else { this.side(this.step, at); this.blur(this.step); this.step = (this.step + 1) % 6; }
+    const S: number[] = []; for (let i = 0; i < now; i++) { S.push(this.step); this.step = (this.step + 1) % 6; } for (const s of S) this.side(s, at); for (const s of S) this.blur(s); this.due = Math.max(0, this.due - now);
     U.uMirror.value = 0; U.uHeadK.value = keepH; U.uSee.value.w = keepS; U.uLens.value.y = keepL; U.uEnvK.value.x = 1; return (this.calls = r.info.render.calls - c0);
   }
   private side(s: number, at: THREE.Vector3): void {

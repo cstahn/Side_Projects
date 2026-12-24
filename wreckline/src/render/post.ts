@@ -10,7 +10,7 @@ import * as THREE from 'three';
 const V = /* glsl */`varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
 /** Quarter size: what is really a lamp, and (alpha) how bright the picture is, as a logarithm, for the exposure. */
 const BRIGHT = /* glsl */`varying vec2 vUv; uniform sampler2D tA, tPrev; uniform vec2 uPx; uniform float uTrail, uZoom, uDay;
-  vec4 b(vec2 u){ vec3 c=min(texture2D(tA,u).rgb,vec3(26.)); float l=max(c.r,max(c.g,c.b)); /* by day a sunlit wall is as bright as a lamp at night: only the sun, its glints and fire may glow */
+  vec4 b(vec2 u){ vec3 c=clamp(texture2D(tA,u).rgb,vec3(0.),vec3(26.)); float l=max(c.r,max(c.g,c.b)); /* by day a sunlit wall is as bright as a lamp at night: only the sun, its glints and fire may glow */
     float k=smoothstep(1.6+uDay*2.4,5.+uDay*9.,l); return vec4(c*k/(1.+l*.05),log2(dot(c,vec3(.2126,.7152,.0722))+.002)); }
   void main(){ vec4 c=(b(vUv+uPx*vec2(-1.,-1.))+b(vUv+uPx*vec2(1.,-1.))+b(vUv+uPx*vec2(-1.,1.))+b(vUv+uPx*vec2(1.,1.)))*.25;
     if(uTrail>.001){ vec2 q=(vUv-vec2(.5,.47))*uZoom+vec2(.5,.47); c.rgb=max(c.rgb,texture2D(tPrev,q).rgb*uTrail); } gl_FragColor=c; }`;

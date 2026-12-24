@@ -41,5 +41,5 @@ export class Light {
   /** Free roam is left for something else. */
   leave(): void { this.out = false; this.left = { hour: this.g.sky.w.hour, weather: this.g.sky.preset as Weather }; }
   /** Menus always show the home look: midnight, dry sky, clock stopped. */
-  home(): void { this.set(0.2, 'clear'); this.pace(0); }
+  home(): void { this.set(18.5, 'clear'); this.pace(0); }
 }

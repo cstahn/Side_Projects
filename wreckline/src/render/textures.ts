@@ -109,7 +109,7 @@ class Loom {
     };
     await Promise.all([0, 1, 2].map(async () => { while (next < n) await one(next++); })); // a few at a time: fast, and never more than a dozen decoded pictures in memory
     clocked(() => {
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); const ext = gl.getExtension('EXT_texture_filter_anisotropic'); if (ext) gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, this.r.capabilities.getMaxAnisotropy()));
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); const ext = gl.getExtension('EXT_texture_filter_anisotropic'); if (ext) gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(typeof navigator !== 'undefined' && navigator.maxTouchPoints > 2 ? (set === 'nrm' ? 2 : 4) : 8, this.r.capabilities.getMaxAnisotropy())); /* half a racing picture is road seen flat, the dearest case there is; on a phone nobody sees more than four */
       for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
       this.r.resetState();
     });
