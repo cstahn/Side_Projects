@@ -27,8 +27,8 @@ const MAX = 26, CLOSE = 72, NEAR = 110, SEEN = 170, FAR = 220, THINK = 3, /** At
 const MIX: Record<string, number> = { sedan: 32, hatch: 25, taxi: 15, van: 13, boxtruck: 8, bus: 5 };
 const HEAVY_EVERY = 38; // seconds between heavies, at least
 /** Paint for ordinary cars: glossy night colours, a few loud ones. */
-const PAINT = [0xc9ced8, 0x1b1e2b, 0x2a3a8c, 0x8c1226, 0x12646b, 0x5a2a86, 0xb8472a, 0x2f6b46, 0x6d7488, 0xd9b13b, 0x3f8fd2, 0xe8ecf5];
-const VAN = [0xe8ecf5, 0xd8dbe4, 0x2a5f8c, 0xb8472a, 0x3a3f52], TRUCK = [0xe8ecf5, 0x31507a, 0x7a2e2a, 0x39635a], GLOW = [0x29e0ff, 0xff2e9a, 0x4dffa6, 0x9a5bff];
+const PAINT = [0xc4c7ca, 0x15171a, 0x22355c, 0x741420, 0x2c4a4d, 0x4a4d52, 0x8a4328, 0x33483a, 0x7a7f85, 0xb7a27c, 0x4b7391, 0xe4e4e0, 0x9a9da0, 0x1d2126, 0xe4e4e0];
+const VAN = [0xe6e6e2, 0xd6d7d6, 0x2b4a68, 0x8f4527, 0x3a3e42], TRUCK = [0xe6e6e2, 0x30465f, 0x6e2b26, 0x38524a], GLOW = [0, 0xdfe8ff, 0, 0];
 
 const RANK = { straight: 0, right: 1, left: 2, uturn: 3 } as const;
 const pt = (): PathPoint => ({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: -1 });
@@ -544,9 +544,9 @@ export class Traffic implements ITraffic {
     let sum = 0; for (const c of this.cars) sum += c.w; let r = rng.next() * sum; for (const c of this.cars) if ((r -= c.w) <= 0) return c.def; return this.cars[0]?.def ?? null;
   }
   private make(def: VehicleDef, lane: GraphLane, s: number, P: V3, D: V3): Pod {
-    const rng = this.g.rng, temper = rollTemper(rng), speed = lane.speed * temper.pace * rng.range(0.75, 0.95); let paint = rng.pick(PAINT), paint2 = 0xf4f7ff, glow = 0;
-    if (def.id === 'taxi') { paint = 0xffb21e; paint2 = 0x14141c; } else if (def.id === 'van') paint = rng.pick(VAN); else if (def.id === 'boxtruck') paint = rng.pick(TRUCK); else if (def.id === 'bus') { paint = 0x12646b; paint2 = 0xffb21e; }
-    else if (def.role === 'heavy') { paint = 0xe8ecf5; paint2 = 0xffb21e; this.heavyT = HEAVY_EVERY + rng.range(0, 25); } else if (rng.chance(0.14)) glow = rng.pick(GLOW); // night cruisers with underglow
+    const rng = this.g.rng, temper = rollTemper(rng), speed = lane.speed * temper.pace * rng.range(0.75, 0.95); let paint = rng.pick(PAINT), paint2 = 0xdfe0df, glow = 0;
+    if (def.id === 'taxi') { paint = 0xe0a012; paint2 = 0x16171a; } else if (def.id === 'van') paint = rng.pick(VAN); else if (def.id === 'boxtruck') paint = rng.pick(TRUCK); else if (def.id === 'bus') { paint = 0x24505a; paint2 = 0xd99a1c; }
+    else if (def.role === 'heavy') { paint = 0xe2e3e0; paint2 = 0xd99a1c; this.heavyT = HEAVY_EVERY + rng.range(0, 25); } else if (rng.chance(0.14)) glow = rng.pick(GLOW); // night cruisers with underglow
     const gy = this.g.world.groundY(P.x, P.z); if (Math.abs(gy - P.y) < 0.6) P.y = gy; // the ground knows best, but it knows nothing of bridges: where a ramp leaves the land the lane is right
     const v = this.g.vehicles.spawn(def.id, 'traffic', P, headingOf(D.x, D.z), { paint, paint2, glow, speed }); v.loose = false;
     const p = this.free.pop() ?? new Pod(); p.start(v, lane, s, temper, rng, this.slot++); this.choose(p); this.pods.push(p); this.byVehicle.set(v, p); return p;

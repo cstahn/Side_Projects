@@ -38,13 +38,13 @@ export const GOAL_PAY = [150, 400, 0] as const;
 
 /** Not for sale: the paint for all three goals of a vehicle. Goes into save.d.paint[id] like any other. */
 export const PRIZE_PAINT: Record<string, { name: string; a: string; b: string; glow: string }> = {
-  rivet: { name: 'Second Coat', a: '#c8102a', b: '#f2d7a0', glow: '#ff8a3c' }, pico: { name: 'Sideways Glance', a: '#ff6fd8', b: '#2a1fd6', glow: '#7af0ff' },
-  tusk: { name: 'Diplomatic Dent', a: '#3d4a2a', b: '#ff9a1f', glow: '#ffd23a' }, dunerat: { name: 'Goat Cheese', a: '#efe3bd', b: '#7a3b1c', glow: '#ffcf6b' },
-  oldflame: { name: 'Still Burning', a: '#1a0606', b: '#ff4a12', glow: '#ff6a00' }, meter: { name: 'Off Duty', a: '#14263f', b: '#ffd23a', glow: '#8fd0ff' },
-  vesper: { name: 'Evening Wear', a: '#0c0a1e', b: '#d9c48a', glow: '#ffe2a0' }, towtruck: { name: 'Past Due', a: '#f2f0e8', b: '#d0141f', glow: '#ff4a4a' },
-  ballast: { name: 'Old Money', a: '#0f3b2c', b: '#e0c063', glow: '#9dffb8' }, highchair: { name: 'Nosebleed', a: '#6a0fd6', b: '#ff2f4f', glow: '#ff5ad0' },
-  lastsupper: { name: 'Neapolitan', a: '#ffc7d9', b: '#5a3426', glow: '#fff0c4' }, nightbus: { name: 'Last Stop', a: '#101a3a', b: '#ff7ad1', glow: '#b59aff' },
-  switchblade: { name: 'Cutting Edge', a: '#dfe6ee', b: '#0a8f8a', glow: '#3affd6' }, premium: { name: 'Fully Leaded', a: '#101214', b: '#c9ff2e', glow: '#d4ff5a' },
+  rivet: { name: 'Second Coat', a: '#8a0c1c', b: '#cdb98c', glow: '#ff8a3c' }, pico: { name: 'Sideways Glance', a: '#c0607f', b: '#1f2a5e', glow: '#7af0ff' },
+  tusk: { name: 'Diplomatic Dent', a: '#3b4530', b: '#c87a22', glow: '#ffd23a' }, dunerat: { name: 'Goat Cheese', a: '#d8ccaa', b: '#6d381d', glow: '#ffcf6b' },
+  oldflame: { name: 'Still Burning', a: '#1c0a08', b: '#b8401a', glow: '#ff6a00' }, meter: { name: 'Off Duty', a: '#16263a', b: '#d3a62c', glow: '#8fd0ff' },
+  vesper: { name: 'Evening Wear', a: '#0f1016', b: '#b7a474', glow: '#ffe2a0' }, towtruck: { name: 'Past Due', a: '#e2dfd6', b: '#a5131c', glow: '#ff4a4a' },
+  ballast: { name: 'Old Money', a: '#12372b', b: '#b89a50', glow: '#9dffb8' }, highchair: { name: 'Nosebleed', a: '#4a2a78', b: '#b52a3c', glow: '#ff5ad0' },
+  lastsupper: { name: 'Neapolitan', a: '#dcb0b8', b: '#573628', glow: '#fff0c4' }, nightbus: { name: 'Last Stop', a: '#141c33', b: '#b06a8c', glow: '#b59aff' },
+  switchblade: { name: 'Cutting Edge', a: '#ccd2d6', b: '#16706c', glow: '#3affd6' }, premium: { name: 'Fully Leaded', a: '#121416', b: '#a3bd34', glow: '#d4ff5a' },
 };
 /** Progress kept in the save, and whether goal i is done. */
 export const goalHave = (goals: Record<string, number[]> | undefined, id: string, i: number): number => goals?.[id]?.[i] ?? 0;

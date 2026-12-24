@@ -51,7 +51,7 @@ export const TIERS: Record<Tier, { name: string; corner: number; brake: number; 
 export const DRIVERS: Record<RivalKey, Driver> = {
   // Never a wheel wrong. Follows you for half a lap, puts her indicator on, and removes you from the race.
   nana: {
-    key: 'nana', name: 'Nana Torque', tag: 'NANA', car: 'rivet', color: 0xc79bff, paint: 0x6a3fb0, paint2: 0xf4e9ff, glow: 0xb07bff,
+    key: 'nana', name: 'Nana Torque', tag: 'NANA', car: 'rivet', color: 0xc79bff, paint: 0x3b2a5c, paint2: 0xcfcad2, glow: 0,
     skill: { corner: 0.865, brake: 0.88, line: 1, hug: 0, react: 0.16, wander: 0.05, pace: 1 },
     aggression: 0.42, patience: 1, bravery: 0.45, drift: 0.04, room: 0.65, care: 1, tow: 0.55, boost: 'exit',
     slip: { lateBrake: 0.004 },
@@ -72,7 +72,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
   },
   // Lives in other people's slipstream. Owes everybody a bumper.
   dex: {
-    key: 'dex', name: 'Dex Overdraft', tag: 'DEX', car: 'vesper', color: 0xffe14a, paint: 0xe8c21a, paint2: 0x15131f, glow: 0xffd52e,
+    key: 'dex', name: 'Dex Overdraft', tag: 'DEX', car: 'vesper', color: 0xffe14a, paint: 0xd9b012, paint2: 0x16171a, glow: 0,
     skill: { corner: 0.92, brake: 0.92, line: 0.9, hug: 2, react: 0.26, wander: 0.3, pace: 0.96 },
     aggression: 0.4, patience: 0.3, bravery: 1, drift: 0.12, room: 0.3, care: 0.85, tow: 1, boost: 'sling',
     slip: { lateBrake: 0.05, clipKerb: 0.05, missShortcut: 0.25 },
@@ -92,7 +92,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
   },
   // Big truck, short sentences. Drives through things. Runs out of corner.
   moose: {
-    key: 'moose', name: 'Moose', tag: 'MOOSE', car: 'tusk', color: 0xff7a2e, paint: 0xa8401a, paint2: 0xe8dcc2, glow: 0xff6a1e,
+    key: 'moose', name: 'Moose', tag: 'MOOSE', car: 'tusk', color: 0xff7a2e, paint: 0x8a3a1c, paint2: 0xd4c8ae, glow: 0,
     skill: { corner: 1.04, brake: 1.06, line: 0.9, hug: -3, react: 0.34, wander: 0.4, pace: 1.02 },
     aggression: 1, patience: 0.15, bravery: 0.4, drift: 0.05, room: 0, care: 0.12, tow: 0.1, boost: 'ram',
     slip: { lateBrake: 0.17, clipKerb: 0.07, missShortcut: 0.1 },
@@ -111,7 +111,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
   },
   // Two car lengths, both hands on the wheel. One bump and the whole system crashes.
   prudence: {
-    key: 'prudence', name: 'Prudence Vale', tag: 'PRU', car: 'pico', color: 0x4de8c2, paint: 0x1fa386, paint2: 0xf4f7ff, glow: 0x4de8c2,
+    key: 'prudence', name: 'Prudence Vale', tag: 'PRU', car: 'pico', color: 0x4de8c2, paint: 0x1d6f60, paint2: 0xdcdedf, glow: 0,
     skill: { corner: 0.76, brake: 0.76, line: 0.92, hug: 1, react: 0.22, wander: 0.08, pace: 0.965 },
     aggression: 0, patience: 0.8, bravery: 0.1, drift: 0, room: 1.25, care: 1.3, tow: 0.15, boost: 'clear',
     slip: { lateBrake: 0.01, panic: 0.8 },
@@ -131,7 +131,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
   },
   // Every corner sideways, every bump a ramp. Forgets why he was cross while being cross.
   kid: {
-    key: 'kid', name: 'Kid Static', tag: 'KID', car: 'dunerat', color: 0x9dff3a, paint: 0x5fc21f, paint2: 0x1a1030, glow: 0x9dff3a,
+    key: 'kid', name: 'Kid Static', tag: 'KID', car: 'dunerat', color: 0x9dff3a, paint: 0x6f9a1f, paint2: 0x17181b, glow: 0,
     skill: { corner: 0.89, brake: 0.88, line: 0.84, hug: 3, react: 0.2, wander: 0.35, pace: 0.985 },
     aggression: 0.15, patience: 0.1, bravery: 0.8, drift: 1, room: 0.3, care: 0.8, tow: 0.2, boost: 'now',
     slip: { overRotate: 0.09, clipKerb: 0.05, badLanding: 0.45, missShortcut: 0.12 },
@@ -150,7 +150,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
   },
   // Does not care who wins. Cares very much who is holding unbanked points.
   accountant: {
-    key: 'accountant', name: 'The Accountant', tag: 'AUDIT', car: 'ballast', color: 0xcfd8e6, paint: 0x4b5666, paint2: 0xd9b13b, glow: 0xe8ecf5,
+    key: 'accountant', name: 'The Accountant', tag: 'AUDIT', car: 'ballast', color: 0xcfd8e6, paint: 0x474f58, paint2: 0xb08a34, glow: 0,
     skill: { corner: 1.04, brake: 1.05, line: 1, hug: 0, react: 0.24, wander: 0, pace: 1.02 },
     aggression: 0.3, patience: 0.9, bravery: 0.5, drift: 0, room: 0.4, care: 0.7, tow: 0.6, boost: 'hunt',
     slip: { lateBrake: 0.02 },

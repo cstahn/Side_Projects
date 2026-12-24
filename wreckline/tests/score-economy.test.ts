@@ -76,6 +76,6 @@ describe('cars, paint, upgrades', () => {
   });
   test('paint: stock is free, others cost once, locked and unaffordable ones are refused', () => {
     const s = createSave(null); s.d.scrap = 70; expect(paintPrice(s.d, 'rivet', 'a', 'exit')).toBe(0); expect(buyPaint(s, 'rivet', 'a', 'pool')).toBe(true); expect(s.d.scrap).toBe(10); expect(paintPrice(s.d, 'rivet', 'a', 'pool')).toBe(0); expect(buyPaint(s, 'rivet', 'a', 'stop')).toBe(false);
-    s.d.scrap = 9999; expect(buyPaint(s, 'rivet', 'a', 'trophy')).toBe(false); expect(buyPaint(s, 'pico', 'a', 'stop')).toBe(false); expect(buyPaint(s, 'rivet', 'glow', 'none')).toBe(true); expect(paintNumbers(s.d, 'rivet')).toEqual({ paint: 0x0fb4d8, paint2: 0xe9e6f2, glow: 0 });
+    s.d.scrap = 9999; expect(buyPaint(s, 'rivet', 'a', 'trophy')).toBe(false); expect(buyPaint(s, 'pico', 'a', 'stop')).toBe(false); expect(buyPaint(s, 'rivet', 'glow', 'none')).toBe(true); expect(paintNumbers(s.d, 'rivet')).toEqual({ paint: 0x13688f, paint2: 0xd9d5cb, glow: 0 });
   });
 });

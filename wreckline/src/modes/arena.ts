@@ -142,7 +142,7 @@ export class Arena implements Rules {
   /** Heavy events: every so often a gold-striped lorry drives in and wonders where it is. */
   private visitors(dt: number): void {
     if (!this.e.heavies || (this.heavyT -= dt) > 0) return; this.heavyT = 26; const g = this.m.g, old = this.guests[0]; if (this.guests.length >= 2 && old) { if (g.vehicles.byId(old.id) === old) g.vehicles.despawn(old); this.guests.shift(); }
-    const s = this.quiet(null), v = g.vehicles.spawn(g.rng.chance(0.5) ? 'mixer' : 'tanker', 'traffic', s.pos, s.heading, { speed: 14, paint: 0xe8ecf5, paint2: 0xffb21e }); v.input.throttle = 0.7; this.guests.push(v);
+    const s = this.quiet(null), v = g.vehicles.spawn(g.rng.chance(0.5) ? 'mixer' : 'tanker', 'traffic', s.pos, s.heading, { speed: 14, paint: 0xe2e3e0, paint2: 0xd99a1c }); v.input.throttle = 0.7; this.guests.push(v);
   }
   /** The starting place with the most room round it, facing the middle. */
   private quiet(me: Vehicle | null): Spot {

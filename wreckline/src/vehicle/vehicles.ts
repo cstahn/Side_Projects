@@ -506,7 +506,7 @@ export function createVehicles(g: Game): Vehicles {
     v.body.setLinvel({ x: 0, y: 0, z: 0 }, false); v.body.setAngvel({ x: 0, y: 0, z: 0 }, false); v.body.setTranslation({ x: 0, y: -900, z: 0 }, false); v.body.setEnabled(false);
     let p = pool.get(v.def.id); if (!p) pool.set(v.def.id, (p = [])); p.push(v);
   }
-  let player = create(g.save?.d?.car && DEFS[g.save.d.car] ? g.save.d.car : 'rivet', 'player', { x: 0, y: 0, z: 0 }, 0, { id: 1, glow: 0x29e0ff });
+  let player = create(g.save?.d?.car && DEFS[g.save.d.car] ? g.save.d.car : 'rivet', 'player', { x: 0, y: 0, z: 0 }, 0, { id: 1, glow: 0 });
   tune(player);
 
   self = {

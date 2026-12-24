@@ -32,7 +32,7 @@ const SURF: Record<SurfaceKind, [number, number]> = {
 /** The full state of one car. Everything after "sim only" is private to src/vehicle. */
 export class Car implements Vehicle {
   readonly rig: VehicleRig = makeRig();
-  paint = 0xff5a3c; paint2 = 0xf4f7ff; glow = 0;
+  paint = 0xb8301a; paint2 = 0xd9d5cb; glow = 0;
   id: ActorId = 0; kind: Vehicle['kind'] = 'traffic'; def!: VehicleDef;
   body!: RAPIER.RigidBody; collider!: RAPIER.Collider;
   input: DriveInput = noInput();

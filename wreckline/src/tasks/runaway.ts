@@ -16,7 +16,7 @@ export class Runaway extends Job {
   }
   begin(): void {
     const s = this.spot, g = this.g; this.view.timeLeft = 42; this.view.hint = 'Catch the golden car and wreck it.'; this.hp = 1; this.leak = 1; this.kill = this.gone = this.dead = this.byYou = false; this.hitT = this.juke = 0; this.got = this.k.scrap.taken;
-    this.pod = this.k.spawn(['van', 'sedan'], 'rival', s.pos, headingOf(s.dir.x, s.dir.z), { paint: 0xffc02e, paint2: 0x15161f, glow: Tint.scrap, speed: 22 });
+    this.pod = this.k.spawn(['van', 'sedan'], 'rival', s.pos, headingOf(s.dir.x, s.dir.z), { paint: 0xd99a1c, paint2: 0x17191c, glow: Tint.scrap, speed: 22 });
     if (!this.pod) { this.gone = true; return; } this.drv = new LaneDriver(g, this.pod); this.drv.start('wander'); this.view.target = this.pod.pos;
     g.fx?.burst('sparks', s.pos, { power: 1.2, color: Tint.scrap }); g.audio?.play('horn', { pos: s.pos, rate: 1.25 });
   }

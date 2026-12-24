@@ -61,6 +61,6 @@ describe('settings', () => {
   });
   test('wrong values are ignored or kept in range, broken storage gives defaults', () => {
     const s = createSettings(null, env); s.set({ music: 7, shake: -1, steering: 'telepathy' as any, autoGas: 'yes' as any, sfx: NaN, tiltSense: 0 } as any); expect(s.v).toMatchObject({ music: 1, shake: 0, steering: 'thumb', autoGas: true, sfx: 0.9, tiltSense: 0.4 }); expect((s.v as any).zzz).toBeUndefined();
-    const st = new Mem(); st.m.set(SETTINGS_KEY, '{oops'); expect(createSettings(st, env).v).toEqual(defaultSettings(env)); st.m.set(SETTINGS_KEY, '{"units":"mph","fps":true,"junk":1,"quality":"ultra"}'); expect(createSettings(st, env).v).toEqual({ ...defaultSettings(env), units: 'mph', fps: true }); s.reset(); expect(s.v).toEqual(defaultSettings(env));
+    const st = new Mem(); st.m.set(SETTINGS_KEY, '{oops'); expect(createSettings(st, env).v).toEqual(defaultSettings(env)); st.m.set(SETTINGS_KEY, '{"units":"mph","fps":true,"junk":1,"quality":"cinema"}'); expect(createSettings(st, env).v).toEqual({ ...defaultSettings(env), units: 'mph', fps: true }); s.reset(); expect(s.v).toEqual(defaultSettings(env));
   });
 });

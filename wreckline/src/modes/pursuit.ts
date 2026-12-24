@@ -67,7 +67,7 @@ export class Pursuit {
     const g = this.m.g, me = g.vehicles.player, nav = this.m.raceRules.nav; if (!nav) return false; for (let k = 0; k < 10; k++) {
       const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(70, 150), x = me.pos.x + me.vel.x * 2.2 + Math.cos(a) * d, z = me.pos.z + me.vel.z * 2.2 + Math.sin(a) * d, s = nav.snap({ x, y: me.pos.y, z }, undefined, 50, true); if (!s) continue; const e = nav.edges[s.edge]; nav.pointAt(e, s.s, at); const ox = at.x - me.pos.x, oz = at.z - me.pos.z, l = Math.hypot(ox, oz); if (l < 75 || l > 210 || Math.abs(at.y - me.pos.y) > 12 || (ox * me.fwd.x + oz * me.fwd.z > l * 0.75 && l < 150)) continue;
       if (g.vehicles.list.some((v) => Math.hypot(v.pos.x - at.x, v.pos.z - at.z) < 9)) continue; const h = nav.headingAt(e, s.s), toMe = Math.cos(h - headingOf(-ox, -oz)) > 0 ? h : h + Math.PI, id = IDS + (this.serial++ % 30); if (g.vehicles.byId(id)) return false;
-      const v = g.vehicles.spawn('tusk', 'rival', { x: at.x, y: at.y + 0.1, z: at.z }, toMe, { id, paint: 0xffb21e, paint2: 0x15161f, glow: 0xffa01e, speed: 20 }); this.trucks.push(new Hunter(v, this.trucks.length)); this.choose(); return true;
+      const v = g.vehicles.spawn('tusk', 'rival', { x: at.x, y: at.y + 0.1, z: at.z }, toMe, { id, paint: 0xd99a1c, paint2: 0x17191c, glow: 0, speed: 20 }); this.trucks.push(new Hunter(v, this.trucks.length)); this.choose(); return true;
     } return false;
   }
   show(out: { pos: V3; heading: number }[]): void { let n = 0; for (const t of this.trucks) { if (t.v.wrecked) continue; const o = (out[n] ??= { pos: { x: 0, y: 0, z: 0 }, heading: 0 }); o.pos.x = t.v.pos.x; o.pos.y = t.v.pos.y; o.pos.z = t.v.pos.z; o.heading = headingOf(t.v.fwd.x, t.v.fwd.z); n++; } out.length = n; }

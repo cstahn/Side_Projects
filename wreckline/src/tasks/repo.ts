@@ -54,7 +54,7 @@ export class Repo extends Job {
   }
   begin(): void {
     const g = this.g, n = Math.min(this.spots.length, this.skill < 0.3 ? 2 : this.skill < 0.7 ? 3 : 4); this.view.timeLeft = 45; this.view.hint = 'Drive away from the tow trucks, or ram them.'; this.towed = this.shaken = this.broke = this.flash = this.sound = 0; this.everHooked = false; this.limit = 6.5 - 1.5 * this.skill;
-    for (let i = 0; i < n; i++) { const s = this.spots[i], v = this.k.spawn(['tusk', 'van', 'sedan'], 'rival', s.p, s.h, { paint: 0xffb21e, paint2: 0x15161f, glow: Tint.tow, speed: Math.min(44, this.me.speed + 8) }); if (v) this.trucks.push(new Truck(v, i)); }
+    for (let i = 0; i < n; i++) { const s = this.spots[i], v = this.k.spawn(['tusk', 'van', 'sedan'], 'rival', s.p, s.h, { paint: 0xd99a1c, paint2: 0x17191c, glow: Tint.tow, speed: Math.min(44, this.me.speed + 8) }); if (v) this.trucks.push(new Truck(v, i)); }
     this.view.goal = Math.max(1, this.trucks.length); this.fleeT = this.preyT = 0; this.prey = null; this.aim(null, 0); g.audio?.play('horn', { pos: this.spots[0].p, rate: 0.7 });
   }
   step(dt: number): Finish | null {

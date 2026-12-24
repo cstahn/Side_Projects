@@ -94,16 +94,16 @@ export const EVENTS: readonly EventUnlock[] = [
 export const eventOpen = (d: SaveData, id: string) => { const e = EVENTS.find((x) => x.id === id); return !e || d.level >= e.level; };
 
 // ------------------------------------------------------------------ paint
-/** The save keeps colours as '#rrggbb'. Underglow '#000000' means none. Paying resprays one slot of one car. */
+/** Colours of real car paint (v0.2): deep, never neon. The save keeps colours as '#rrggbb'. Underglow '#000000' means none. Paying resprays one slot of one car. */
 export interface Paint { id: string; name: string; hex: string; price: number; level: number }
 const P = (id: string, name: string, hex: string, price = 0, level = 1): Paint => ({ id, name, hex, price, level });
 export const PAINTS: readonly Paint[] = [
-  P('exit', 'Fire Exit', '#ff5a3c'), P('sodium', 'Street Lamp', '#ff7a1a'), P('ink', 'Wet Tarmac', '#14142a'), P('bone', 'Bone', '#e9e6f2'), P('steel', 'Bare Steel', '#8b90a8'),
-  P('stop', 'Stop Light', '#e3182f', 60), P('pool', 'Night Pool', '#0fb4d8', 60), P('volt', 'High Voltage', '#f5e11c', 60), P('moss', 'Dock Moss', '#2f7d4f', 60),
-  P('plum', 'Bruised Plum', '#5a2a9c', 120, 4), P('flamingo', 'Lawn Flamingo', '#ff4f9e', 120, 5), P('mint', 'Mint Condition', '#5fe8bd', 120, 8),
-  P('petrol', 'Petrol', '#0b5563', 180, 10), P('rust', 'Honest Rust', '#9c4722', 180, 12), P('toxic', 'Toxic Asset', '#a6ff1f', 240, 14),
-  P('deep', 'Deep End', '#1b2fd0', 240, 16), P('copper', 'Stolen Copper', '#d98352', 320, 19), P('ghost', 'Ghost Lilac', '#b7a6ff', 320, 21),
-  P('void', 'Void', '#07070d', 400, 27), P('trophy', 'Trophy Gold', '#ffb719', 600, 29),
+  P('exit', 'Fire Exit', '#b8301a'), P('sodium', 'Street Lamp', '#c9560f'), P('ink', 'Wet Tarmac', '#16181c'), P('bone', 'Bone', '#d9d5cb'), P('steel', 'Bare Steel', '#83888c'),
+  P('stop', 'Stop Light', '#9e0e18', 60), P('pool', 'Night Pool', '#13688f', 60), P('volt', 'High Voltage', '#dcb511', 60), P('moss', 'Dock Moss', '#2a5239', 60),
+  P('plum', 'Bruised Plum', '#41244f', 120, 4), P('flamingo', 'Lawn Flamingo', '#b64a72', 120, 5), P('mint', 'Mint Condition', '#86b8a6', 120, 8),
+  P('petrol', 'Petrol', '#0e3a44', 180, 10), P('rust', 'Honest Rust', '#7d3c1f', 180, 12), P('toxic', 'Toxic Asset', '#93b41e', 240, 14),
+  P('deep', 'Deep End', '#14307f', 240, 16), P('copper', 'Stolen Copper', '#a9663f', 320, 19), P('ghost', 'Ghost Lilac', '#a29fb0', 320, 21),
+  P('void', 'Void', '#08080a', 400, 27), P('trophy', 'Trophy Gold', '#b88c30', 600, 29),
 ];
 export const GLOWS: readonly Paint[] = [
   P('none', 'No underglow', '#000000'), P('cyan', 'Cyan', '#29e0ff', 50), P('magenta', 'Magenta', '#ff2e9a', 50), P('amber', 'Amber', '#ffb52e', 50),
@@ -111,15 +111,17 @@ export const GLOWS: readonly Paint[] = [
 ];
 export type PaintSlot = 'a' | 'b' | 'glow';
 export const STOCK: Record<string, { a: string; b: string; glow: string }> = {
-  rivet: { a: '#ff5a3c', b: '#e9e6f2', glow: '#29e0ff' }, pico: { a: '#f5e11c', b: '#14142a', glow: '#ff2e9a' },
-  tusk: { a: '#e3182f', b: '#e9e6f2', glow: '#ffb52e' }, vesper: { a: '#5a2a9c', b: '#b7a6ff', glow: '#9a5cff' },
-  dunerat: { a: '#5fe8bd', b: '#14142a', glow: '#7dff6a' }, ballast: { a: '#8b90a8', b: '#ffb719', glow: '#ffb52e' },
-  switchblade: { a: '#07070d', b: '#e3182f', glow: '#ff3b2f' }, lastsupper: { a: '#e9e6f2', b: '#ff4f9e', glow: '#ff2e9a' },
-  oldflame: { a: '#14142a', b: '#ff7a1a', glow: '#ff3b2f' }, meter: { a: '#ffb719', b: '#14142a', glow: '#ffb52e' },
-  towtruck: { a: '#0b5563', b: '#ffb719', glow: '#ffb52e' }, highchair: { a: '#a6ff1f', b: '#5a2a9c', glow: '#7dff6a' },
-  nightbus: { a: '#1b2fd0', b: '#e9e6f2', glow: '#29e0ff' }, premium: { a: '#e3182f', b: '#e9e6f2', glow: '#ff3b2f' },
+  rivet: { a: '#b8301a', b: '#d9d5cb', glow: '#000000' }, pico: { a: '#dcb511', b: '#16181c', glow: '#000000' },
+  tusk: { a: '#9e0e18', b: '#d9d5cb', glow: '#000000' }, vesper: { a: '#41244f', b: '#a29fb0', glow: '#000000' },
+  dunerat: { a: '#86b8a6', b: '#16181c', glow: '#000000' }, ballast: { a: '#83888c', b: '#b88c30', glow: '#000000' },
+  switchblade: { a: '#08080a', b: '#9e0e18', glow: '#000000' }, lastsupper: { a: '#d9d5cb', b: '#b64a72', glow: '#000000' },
+  oldflame: { a: '#16181c', b: '#c9560f', glow: '#000000' }, meter: { a: '#b88c30', b: '#16181c', glow: '#000000' },
+  towtruck: { a: '#0e3a44', b: '#b88c30', glow: '#000000' }, highchair: { a: '#93b41e', b: '#41244f', glow: '#000000' },
+  nightbus: { a: '#14307f', b: '#d9d5cb', glow: '#000000' }, premium: { a: '#9e0e18', b: '#d9d5cb', glow: '#000000' },
 };
-export const paintOf = (d: SaveData, car: string) => d.paint[car] ?? STOCK[car] ?? STOCK.rivet;
+/** The same paints in v0.1, when they still shone like neon. A car sprayed then gets today's colour of the same name. */
+const BEFORE: Record<string, string> = { '#ff5a3c': '#b8301a', '#ff7a1a': '#c9560f', '#14142a': '#16181c', '#e9e6f2': '#d9d5cb', '#8b90a8': '#83888c', '#e3182f': '#9e0e18', '#0fb4d8': '#13688f', '#f5e11c': '#dcb511', '#2f7d4f': '#2a5239', '#5a2a9c': '#41244f', '#ff4f9e': '#b64a72', '#5fe8bd': '#86b8a6', '#0b5563': '#0e3a44', '#9c4722': '#7d3c1f', '#a6ff1f': '#93b41e', '#1b2fd0': '#14307f', '#d98352': '#a9663f', '#b7a6ff': '#a29fb0', '#07070d': '#08080a', '#ffb719': '#b88c30' };
+export const paintOf = (d: SaveData, car: string): { a: string; b: string; glow: string } => { const p = d.paint[car]; return p ? { a: BEFORE[p.a] ?? p.a, b: BEFORE[p.b] ?? p.b, glow: p.glow } : STOCK[car] ?? STOCK.rivet; };
 /** Ready for SpawnOpts. */
 export function paintNumbers(d: SaveData, car: string): { paint: number; paint2: number; glow: number } {
   const p = paintOf(d, car), n = (h: string) => (/^#[0-9a-f]{6}$/i.test(h) ? parseInt(h.slice(1), 16) : 0);

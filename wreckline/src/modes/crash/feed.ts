@@ -15,9 +15,9 @@ import { RUN } from './prices';
 export interface Way { x: Float32Array; y: Float32Array; z: Float32Array; cum: Float32Array; len: number; /** Where it passes the focus. */ mid: number; h: number; /** Runs before the crash too. */ early: boolean; /** Laid by hand. */ made: boolean }
 interface Pod { v: Vehicle; id: number; w: Way; s: number; want: number; off: number; to: number; honk: boolean; special: boolean; aim: number }
 const DEFS = ['sedan', 'hatch', 'taxi', 'sedan', 'van', 'hatch', 'boxtruck', 'taxi', 'sedan', 'hatch'] as const, HEAVY = ['mixer', 'bus', 'tanker', 'bus'] as const;
-const PAINT = [0xc9ced8, 0x2a3a8c, 0x8c1226, 0x12646b, 0x5a2a86, 0xb8472a, 0x2f6b46, 0xd9b13b, 0x3f8fd2, 0xe8ecf5];
+const PAINT = [0xc4c7ca, 0x22355c, 0x741420, 0x2c4a4d, 0x4a4d52, 0x8a4328, 0x33483a, 0xb7a27c, 0x4b7391, 0xe4e4e0];
 export const paintFor = (def: string, pick: (a: readonly number[]) => number): { paint: number; paint2: number } =>
-  def === 'taxi' ? { paint: 0xffb21e, paint2: 0x14141c } : def === 'bus' ? { paint: 0x12646b, paint2: 0xffb21e } : def === 'mixer' || def === 'tanker' ? { paint: 0xe8ecf5, paint2: 0xffb21e } : { paint: pick(PAINT), paint2: 0xf4f7ff };
+  def === 'taxi' ? { paint: 0xe0a012, paint2: 0x16171a } : def === 'bus' ? { paint: 0x24505a, paint2: 0xd99a1c } : def === 'mixer' || def === 'tanker' ? { paint: 0xe2e3e0, paint2: 0xd99a1c } : { paint: pick(PAINT), paint2: 0xdfe0df };
 
 /** Until every model is in the pack: something that can be drawn. */
 export const drawable = (g: Game, def: string): string => (!g.assets?.has || g.assets.has(def) ? def : ['boxtruck', 'van', 'sedan'].find((d) => g.assets.has(d)) ?? def);
