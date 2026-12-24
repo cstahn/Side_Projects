@@ -106,6 +106,7 @@ export class Show {
   /** Every drawn frame: the more breaks, the slower, never slower than you can steer. The big bangs ask for more on top. */
   frame(realDt: number): void {
     this.real += realDt; this.heat *= Math.exp(-realDt / SHOW.cool); const g = this.g; if (this.near && (this.lickT -= realDt) <= 0) { this.lickT = 0.055; const p = this.hearth[(this.turn = (this.turn + 5) % 1000) % this.hearth.length]; g.fx.burst('fire', p, { power: 1.3, count: 6, size: 1.7 }); }
+    if (this.s.director.mode === 'stand' && (this.s.director.falling || this.s.director.rolling) && !this.s.over()) g.fx.rush?.(1, 0.04); /* the last fall runs at full speed: nothing that goes off elsewhere holds it up */
     if (this.curtain) { this.flames(realDt); if (!this.s.director.falling && !this.s.director.rolling && !this.taking && g.time.scale > 0.58) g.fx.slowmo(0.55, 0.15, 0.4); return; } // what still falls is not held up if (this.heat < 0.12) return;
     // something big still falls when all else is over: nobody waits for it in slow motion
     const to = 1 - SHOW.slow * clamp(0.55 + this.heat * 0.45, 0, 1) * (this.real > RUN.longest && this.s.director.falling ? 0 : 1); if (g.time.scale > to + 0.03) g.fx.slowmo(to, 0.12, 0.55);
