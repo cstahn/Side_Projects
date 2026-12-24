@@ -133,7 +133,7 @@ What the machines say about the release candidate. All runs on 24 December 2026,
 
 ## Soak, full bot playthrough and the rest
 
-"scrap" is the money of the game, "bill" the damage in Crash Mode.
+"scrap" is the money of the game, "bill" the damage in Crash Mode. The soak is 10 minutes of **game time**, run fast-forward in 95 seconds; the races and arenas are played by the bot the same way. Nobody has played 10 minutes without a break on a real phone yet.
 
 - no broken numbers (0)
 - player never fell through the world (0)
