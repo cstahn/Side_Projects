@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Game, ICameraRig } from '../core/contracts';
 import { Layer } from '../core/contracts';
 import type { V3 } from '../core/types';
-import { MINE, U } from './midnight';
+import { U } from './midnight';
 import type { Car } from '../vehicle/sim';
 import { clamp, damp, headingOf, lerp, slerp, smooth, wrapPi } from '../core/math';
 import { GEOM } from '../vehicle/defs';
@@ -36,7 +36,7 @@ export class CameraRig implements ICameraRig {
 
   update(dt: number, realDt: number, alpha: number): void {
     const g = this.g, cam = g.gfx.camera, v = g.vehicles.player; if (v) { const p = cam.position, d = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z); U.uSee.value.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha) + .7, lerp(v.prevPos.z, v.pos.z, alpha), this.mode !== 'hood' && this.mode !== 'garage' && d > 2.5 && d < 32 ? 1 : 0); }
-    if (!v) return; MINE.value.w = v.def.id === 'lastsupper' && !v.wrecked && v.speed > 7 && this.mode !== 'free' && this.mode !== 'garage' && this.mode !== 'menu' && this.mode !== 'orbit' ? -(1000.2 + lerp(v.prevPos.y, v.pos.y, alpha) + this.roof) : 0; /* the road can be seen through the ice cream */ if (this.mode === 'free') return;
+    if (!v) return; if (this.mode === 'free') return;
     // in slow motion the camera keeps some of its own speed so it feels alive
     const cdt = Math.min(.05, lerp(dt, realDt, .35)), snap = this.snap; this.snap = false; this.t += realDt;
     const ip = this.target; ip.set(lerp(v.prevPos.x, v.pos.x, alpha), lerp(v.prevPos.y, v.pos.y, alpha), lerp(v.prevPos.z, v.pos.z, alpha)); slerp(this.q, v.prevRot, v.rot, alpha);

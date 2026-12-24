@@ -9,6 +9,9 @@ import sys, os, math, time, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit_b import *
 import kit_b as KB
+import car_tall_common as TC
+from car_tall_common import pans, silencer, spine, exhaust, tip, card, sillplate, plate, DRUM, PAN1, PAN2, PAN3, PIPE, CASE, BRIGHT, SILL, BAY
+write_pack = TC.writer(write_pack)      # tail and lamp lines, no black undersides
 
 INOX = Style('#d9dce0', METAL, .93); BRUSH = Style('#b4b8bd', METAL, .60); GALV = Style('#8f9498', METAL, .42); FRAME = Style('#1b1c1f', MATTE, .42); HOSE = Style('#121214', MATTE, .30); BRASS = Style('#b08a48', METAL, .62)
 AMB = Style('#ff8a12', TAIL, .7, .35); WHT = Style('#e8eef6', HEAD, .8, .35); REDR = Style('#9a0f0c', MATTE, .92); AMBR = Style('#d9780f', MATTE, .92); WHITER = Style('#dfe3e6', MATTE, .8); ORANGE = Style('#e8740c', MATTE, .6)
@@ -190,7 +193,7 @@ def lathe(c, prof, st, part, at, seg=32, axis='x', out=True, ang=40, mirror=True
     """Turned part. prof runs from the INSIDE end to the OUTSIDE end along +axis (or any way with out=False); normals point away from the axis on rising profiles."""
     c.turn(prof, seg, st, part, at, axis, ang, mirror, flip=out)
 def tyre(c, xc, y, z, r, w, R, part, seg=40, inner=True, grooves=0, outer=True):
-    h = w/2; tr = Style('#222223', RUBBER, .2, 0); tw = Style('#28282a', RUBBER, .34, 1.0); O = (0, y, z); L = lambda k: lerp(R, r, k)
+    h = w/2; tr = Style('#464648', RUBBER, .2, 0); tw = Style('#313133', RUBBER, .34, 1.0); O = (0, y, z); L = lambda k: lerp(R, r, k)
     if c.lo: return c.turn([(xc+h, R), (xc+h*.96, r), (xc-h*.96, r)]+([(xc-h, 0)] if inner else []), seg, [tw, tr]+([BLACK] if inner else []), part, O, a0=math.pi/2)
     if TR(c): c.turn([(xc+h*.90, R-.004), (xc+h*1.0, L(.40)), (xc+h*.95, L(.92)), (xc+h*.86, r)] if outer else [(xc+h, L(.6)), (xc+h*.86, r)], seg, tw, part, O, ang=60); c.turn([(xc+h*.86, r), (xc-h*.86, r)], seg, tr, part, O, ang=30); (c.turn([(xc-h*.86, r), (xc-h, R)], max(12, seg*2//3), tw, part, O, ang=60) if inner else None); return
     if outer: c.turn([(xc+h*.80, R-.004), (xc+h*.94, R+.018), (xc+h*1.0, L(.42)), (xc+h*.985, L(.78)), (xc+h*.94, L(.94)), (xc+h*.86, r)], seg, tw, part, O, ang=60)
@@ -233,7 +236,7 @@ def duals(c, R=.300, w=.262, gap=.060, seg=40, n=10, rim=CHROME, dish=None, cap=
     y = c.r2 if y is None else y; z = c.zR if z is None else z; x = (c.tx+.212 if xo is None else xo)-w/2; seg = seg if c.hi else c.k.get('ls', 8)
     tyre(c, x, y, z, c.r2, w, R, part, seg, c.hi, grooves); _rear(c, part, x, y, z, c.r2, w, R, seg, n, rim, dish or rim, cap); xi = x-w-gap
     if c.hi: tyre(c, xi, y, z, c.r2, w, R, part, seg//2, True, outer=False); c.turn([(xi+w*.4, R), (xi-w*.3, R*.9)], 10 if TR(c) else 20, IRON, part, (0, y, z), flip=True); c.turn([(xi-w*.35, R*.86), (xi-w*.35, 0)], 8 if TR(c) else 16, BLACK, part, (0, y, z), flip=True)
-    else: c.turn([(xi+w*.46, c.r2), (xi-w*.46, c.r2)], seg, Style('#222223', RUBBER, .2, 0), part, (0, y, z), a0=math.pi/2)
+    else: c.turn([(xi+w*.46, c.r2), (xi-w*.46, c.r2)], seg, Style('#464648', RUBBER, .2, 0), part, (0, y, z), a0=math.pi/2)
     if part == 'wheelRR': c.piv['wheelRR'] = [c.tx, y, z]; c.piv['wheelRL'] = [-c.tx, y, z]
     if c.hi: c.tube([(0, y, z), (x-w*.5, y, z)], .085, FRAME, 'shell', 10); c.turn([(-.19, .10), (-.13, .19), (.05, .20), (.12, .12), (.12, .0)], 8 if TR(c) else 14, IRON, 'shell', (0, y, z), flip=True, mirror=False)
 def tag(c, z, y=None, R=.300, w=.305, seg=36, n=10, rim=CHROME, dish=None, cap=CHROME, lift=.075, xo=None):
@@ -387,13 +390,8 @@ def adr(c, x, y, z, face=1, w=.36, h=.27, part='shell', code=('33', '1203')):
     K = Style('#15120e', MATTE, .5); e = .004*face; c.box((x-w/2, y-h/2, min(z, z-e*2)), (x+w/2, y+h/2, max(z, z-e*2)), K, part, 0, False); q = lambda a, b, d: [(x+i*a, y+j*b, z+e*d) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; c.cap(q(w/2-.010, h/2-.010, .3), (0, 0, face), ORANGE, part, False); c.cap([(x+i*(w/2-.010), y+j*.005, z+e*.5) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, face), K, part, False)
     for s, yy in zip(code, (y+h*.25, y-h*.25)): letters(c, s, x, yy, z+e*.6, w*.80*(len(s)/4 if len(s) < 4 else 1), h*.34, face, K, part)
 def letters(c, text, x, y, z, w, h, face, st, part='shell', bold=.20):
-    """Block letters on a wall that faces +z or -z (face), like those of plate()."""
-    n = len(text); cw = w/n; gw = cw*.66; t = gw*bold
-    for i, ch in enumerate(text):
-        x0 = -w/2+cw*i+(cw-gw)/2; f = lambda p: (x+(x0+p[0])*face, y-h/2+p[1], z)
-        for run in GLYPH.get(ch, '').split():
-            q = [F((int(s[0])*(gw-t)/2+t/2, int(s[1])*(h-t)/4+t/2)) for s in run.split('-')]
-            for a, b in zip(q, q[1:]): d = unit(b-a)*t/2; m = F((-d[1], d[0])); c.cap([f(p) for p in (a-d-m, b+d-m, b+d+m, a-d+m)], (0, 0, face), st, part, False)
+    """Printed letters from Inter on a wall that faces +z or -z (face); w: the width they may fill."""
+    TC.sign(c, text, (x, y, z), h, st, part, U=(face, 0, 0), font='Inter-Bold', track=.08, fit=w*.96, up=.0006)
 def coupling(c, x, y, z, r=.055, st=INOX, part='shell', cap=Style('#a31712', MATTE, .5), axis='x', mirror=False, side=1):
     """Dry-break coupling of a fuel lorry: flange, body, coloured cap with a lever."""
     s = side; seg = (10 if TR(c) else 12) if c.hi else 6; O = (0, y, z) if axis == 'x' else (x, y, 0); a = x if axis == 'x' else z

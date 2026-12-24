@@ -16,7 +16,7 @@ def shape():
     top = crown([(-5.2, 2.70), (-4.8, 2.745), (-4.2, 2.780), (-3, 2.790), (3, 2.790), (4.3, 2.785), (5.2, 2.765)], .045, 1.12, 2.6); pre = Hull(pts, top, .27, 2.73, .12, .12); Z, X, L = pre.Z, pre.X, pre.L; e = (0, L)
     belt = cf([(0, 1.03), (X(.9), 1.03), (Z(-4.7), 1.035), (Z(-4.3), 1.06), (Z(-4.0), 1.19), (Z(-3.6), 1.235), (Z(-3.0), 1.24), (Z(3), 1.24), (L, 1.24)], e); cap = cf([(0, 2.655), (X(.75), 2.655), (X(1.05), 2.62), (Z(-4.5), 2.53), (Z(-4.1), 2.47), (Z(-3.5), 2.46), (Z(3), 2.46), (L, 2.46)], e)
     ra = cf([(0, .08), (X(.8), .08), (Z(-4.5), .13), (Z(4.4), .13), (X(.9, tail=True), .11), (L, .10)], e); rb = cf([(0, .10), (X(.8), .10), (Z(-4.5), .16), (Z(4.4), .16), (X(.9, tail=True), .12), (L, .12)], e)
-    sk = Hull(pts, top, [(0, .285), (Z(-4.6), .28), (Z(-3), .275), (Z(3), .275), (Z(4.6), .29), (L, .31)], 2.73, ra, rb); XT = lambda x, y=None: X(x, y, True)
+    sk = Hull(pts, top, [(0, .285), (Z(-4.6), .28), (Z(-3), .275), (Z(3), .275), (Z(3.45), .28), (Z(3.80), .47), (Z(4.3), .49), (X(.95, tail=True), .49), (X(.66, tail=True), .48), (X(.50, tail=True), .35), (L, .31)], 2.73, ra, rb); XT = lambda x, y=None: X(x, y, True)
     s = dict(sk=sk, top=top, Z=Z, X=X, XT=XT, L=L, belt=belt, cap=cap, A=[(zF, RW, ARCH), (zR, RW, ARCH)], uF=Z(-4.80), uB=Z(-4.215), floor=FLOOR); us = np.linspace(-.02, L+.02, 900); on = lambda f: np.stack([us, F(f(sk.fold(us)))], -1)
     ln = s['ln'] = dict(us=us, sill=np.stack([us, sk.yb(sk.fold(us))], -1), belt=on(belt), cap=on(cap), h=lambda q: seg((-.02, q), (L+.02, q), 300), v=lambda z: seg((Z(z), .1), (Z(z), 2.9), 40), u=lambda u: seg((u, .1), (u, 2.9), 40), m0=seg((0, 0), (0, 3.2), 50), mL=seg((L, 0), (L, 3.2), 50))
     for n, a in zip(('aF', 'aR'), s['A']): ln[n+'f'] = side_circle(sk, *a, 88, 222); ln[n+'r'] = side_circle(sk, *a, -42, 92)
@@ -25,7 +25,7 @@ def shape():
 def body(c, s):
     sk, Z, X, XT, L, belt, cap, ln = (s[k] for k in ('sk', 'Z', 'X', 'XT', 'L', 'belt', 'cap', 'ln')); v, hh, uu_ = ln['v'], ln['h'], ln['u']; uF, uB = s['uF'], s['uB']; hs = .28; w = sk.fold; uT = s['uT'] = XT(1.00)
     us = np.unique(np.r_[even(0, X(.9), .20), even(X(.9), Z(-4.5), .10), even(Z(-4.5), Z(4.5), hs), even(Z(4.5), XT(.9), .10), even(XT(.9), L, .20)]); low = [lambda u, t=t: lerp(sk.yb(w(u)), 0*F(u)+YS, t) for t in ((0, .33, .66) if c.hi else (0, .5))]; up = [lambda u, t=t: lerp(0*F(u)+YS, belt(w(u)), t) for t in ((0, .33, .66) if c.hi else (0, .5))]; hi = [lambda u, t=t: lerp(belt(w(u)), cap(w(u)), t) for t in (np.linspace(0, 1, 6) if c.hi else (0, .5, 1))]
-    pan = lambda names, st, part='shell', holes=(), rows=None, **k: c.panel(sk, [Loop(between([(ln[a] if isinstance(a, str) else a, b) for a, b in names]), h=.30 if c.hi else .14, ang=18 if c.hi else 12)]+list(holes), st, part, us, rows if rows is not None else low+up, **k); s['pan'] = pan
+    pan = lambda names, st, part='shell', holes=(), rows=None, **k: c.panel(sk, [Loop(between([(ln[a] if isinstance(a, str) else a, b) for a, b in names]), h=.30 if c.hi else .16, ang=18 if c.hi else 16)]+list(holes), st, part, us, rows if rows is not None else low+up, **k); s['pan'] = pan
     ys, yb = hh(YS), hh(YB); dF, dB = uu_(uF), uu_(uB); P = PAINTS
     end = s['end'] = Z(4.64); eu = uu_(end)
     if c.lo:
@@ -46,7 +46,7 @@ def body(c, s):
     # face, tail, roof edge, roof
     ls = s['ls'] = [rounded([(X(.60), .745), (X(1.075), .755), (X(1.095), .895), (X(.60), .885)], .030, 3)]; ts = s['ts'] = [rounded([(uT+.018, .80), (XT(.865), .80), (XT(.865), 1.34), (uT+.018, 1.34)], .030, 3)]
     pan([('m0', 'mid'), (yb, GAP), (dF, GAP), ('belt', GAP)], P, holes=[closed(o, h=.12, ang=30) for o in ls] if c.hi else [], rows=[.62, .72, .83, .93])
-    if c.lo: lo_top(c, sk, cap, F([0, X(.6), X(1.0), X(1.18), Z(-4.4), Z(0), Z(4.4), XT(1.18), XT(1.0), XT(.6), L]), mid=())
+    if c.lo: lo_top(c, sk, cap, F([0, X(.96), X(1.18), Z(-4.4), Z(4.4), XT(1.18), XT(.96), L]), mid=())
     ur = np.unique(np.r_[even(0, X(.9), .20), even(X(.9), Z(-4.4), .09), even(Z(-4.4), Z(4.5), .55), even(Z(4.5), XT(.9), .09), even(XT(.9), L, .20)]); uf = np.r_[-.02, ur, L+.02]; fil = [lambda u, t=t: lerp(sk.qa(u), sk.qb(u), t) for t in ((.08, .52) if c.hi else (.4,))]
     if c.hi: c.panel(sk, [Loop(between([(ln['m0'], 'mid'), (ln['cap'], GAP), (ln['mL'], 'mid'), (ln['edge'], 'seam')]), h=.30, ang=17)], P, 'shell', ur, [lambda u: cap(w(u))]+fil, [np.stack([uf, f(uf)], -1) for f in fil] if c.hi else ())
     p = sk.P(*thin(ln['edge'], .30, 17).T)[:, [0, 2]]; p[0, 0] = p[-1, 0] = 0; c.hi and c.panel(sk.top, [Loop([(p, 'seam*'), (seg(p[-1], p[0], 40), 'mid')], h=.4)], P, 'shell', even(0, 1.0, .36), list(even(-4.8, 4.9, .42)))
@@ -98,7 +98,7 @@ def ends(c, s):
         for q in np.arange(.80, 1.08, .055): u = np.linspace(XT(.56), L, 3); c.bead(sk, np.stack([u, 0*u+q], -1), -.001, .030, .010, SATIN, 'shell', prof=[(-.016, 0), (-.012, .012), (.006, .004), (.012, 0)], caps=False)
         for x in (.62,): tape(c, sk, np.stack([[XT(x)]*2, [.625, 1.37]], -1), .005, BLACK)
         plate(c, (0, 1.20, float(sk.P(L, 1.20)[2])+.008), .44, .105, 'TLC 404', 'shell'); plate(c, (0, .70, float(sk.P(0., .70)[2])-.008), .44, .105, 'TLC 404', 'shell', -1)
-        red, amb = Style('#a8100c', MATTE, .92), Style('#ff8a10', TAIL, .7, .3); patch(c, sk, rounded([(XT(.95), .48), (XT(.80), .48), (XT(.80), .515), (XT(.95), .515)], .006, 2), red, 'bumperR')
+        red, amb = Style('#a8100c', MATTE, .92), Style('#ff8a10', TAIL, .7, .3); patch(c, sk, rounded([(XT(.95), .535), (XT(.80), .535), (XT(.80), .570), (XT(.95), .570)], .006, 2), red, 'bumperR')
         for z in (-2.30, .10, 1.85, 4.05): tape(c, sk, F([[Z(z-.05), .665], [Z(z+.05), .665]]), .026, amb, lift=.003)
         g = Off(sk, .001)
         for u0, u1 in ((.90, .05), (-.05, -.90)): t = np.linspace(0, 1, 6); b = np.stack([lerp(X(abs(u0))*np.sign(u0), X(abs(u1))*np.sign(u1), t), 1.115+.012*np.sin(t*3)], -1); c.bead(g, b, 0, .010, .016, PLASTIC, 'shell', mirror=False, caps=False, flat=True); r = F([b[2, 0], 1.045]); c.tube(g.P(*np.stack([r, b[3]]).T)-F((0, 0, .02)), .009, PLASTIC, 'shell', 4, mirror=False)
@@ -138,9 +138,9 @@ def bus(lo=False):
     s = shape(); sk = s['sk']; c = BusCar('bus_lo' if lo else 'bus', lo, r=RW, r2=RW, track=TR, zF=zF, zR=zR); body(c, s); glass(c, s); ends(c, s); top(c, s)
     if c.hi: cabin_(c, s)
     else: c.cap([(0, .5, -4.95), (1.1, .5, -4.95), (1.1, 2.5, -4.7), (0, 2.5, -4.7)], (0, 0, -1), BLACK, 'shell')
-    for a in s['A']: c.hi and arch_trim(c, sk, a, n=19, wide=.040, out=.010, st=GREY, plain=True); wheelhouse(c, sk, a, .55, k=11)
-    belly(c, s)
-    if c.hi: [(c.box((0, .40, z-.03), (.76, .52, z+.03), ALU, 'shell'), c.cap([(0, .285, z-.05*n), (1.02, .285, z-.05*n), (1.02, .60, z-.05*n), (0, .60, z-.05*n)], (0, 0, n), DARK, 'shell')) for z, n in ((-4.98, -1), (5.00, 1))]
+    for a in s['A']: c.hi and arch_trim(c, sk, a, n=13, a0=-24 if a[0] < 0 else -9, wide=.040, out=.010, st=GREY, plain=True); wheelhouse(c, sk, a, .55, k=11)
+    a, b = zF, zR; pans(c, .28, [(-4.75, a-.55, 1.06), (a-.55, a+.55, .56, PAN2), (a+.55, b-.55, 1.19), (b-.55, b+.55, .56, PAN2), (b+.55, 4.95, .56, PAN1)] if c.hi else [(-4.75, 4.95, .56), (a+.55, b-.55, 1.19)], ribs=()); c.cap([(.56, .505, b+.62), (1.20, .505, b+.62), (1.14, .505, 5.0), (.56, .505, 5.05)], (0, -1, 0), PAN1, 'shell'); c.hi and c.cap([(.56, .28, b+.55), (.56, .505, b+.55), (.56, .505, 5.05), (.56, .28, 4.95)], (1, 0, 0), PAN2, 'shell')
+    if c.hi: [(c.box((0, .40, z-.03), (.76 if n < 0 else .48, .52, z+.03), ALU, 'shell'), c.cap([(0, .30 if n > 0 else .285, z-.05*n), (1.02 if n < 0 else .50, .30 if n > 0 else .285, z-.05*n), (1.02 if n < 0 else .50, .60, z-.05*n), (0, .60, z-.05*n)], (0, 0, n), DARK, 'shell')) for z, n in ((-4.98, -1), (5.00, 1))]
     if c.hi: plate_(c, 0, 1.12, .60, .99, -4.88, -1); plate_(c, 0, 1.06, .60, 1.36, 4.93, 1)
     cov = [(0, .100), (.06, .101), (.14, .098), (.205, .088), (.262, .062), (.32, .03)]; k = dict(w=.30, seg=27, prof=cov, holes=8, hole=(.222, .044, .011), cover=True, face=Style('#a4a8ac', MATTE, .62), hub=Style('#7f8388', MATTE, .6), lip=Style('#8b8f94', METAL, .6)); bus_wheel(c, True, **k); bus_wheel(c, False, tyre_x=.02, **k); return c
 

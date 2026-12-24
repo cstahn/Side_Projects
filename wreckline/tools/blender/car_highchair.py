@@ -129,7 +129,7 @@ def running(c, s):
 
 def fittings(c, s):
     sk, cab, z, top = s['sk'], s['cab'], s['z'], s['top']; truck_mirror(c, (.865, 2.335, -.420), (.688, 2.278, -.480), w=.150, h=.125, deep=.095, top=SATIN, piv=(.735, 2.24, -.48))
-    c.piv.update(doorR=[.800, 1.80, -.68], doorL=[-.800, 1.80, -.68], bumperF=[-.68, 1.74, -1.96], bumperR=[-.68, 1.75, 1.94], hood=[0, 2.24, -.79], trunk=[0, 2.19, 2.20], lights=[0, 1.98, -2.25]); c.meta.update(lamps=[[-.55, 1.98, -2.24], [.55, 1.98, -2.24]], tails=[[-.71, 1.98, 2.20], [.71, 1.98, 2.20]], exhaust=[[.715, 2.75, .66], [-.715, 2.75, .66]])
+    c.piv.update(doorR=[.800, 1.80, -.68], doorL=[-.800, 1.80, -.68], bumperF=[-.68, 1.74, -1.96], bumperR=[-.68, 1.75, 1.94], hood=[0, 2.24, -.79], trunk=[0, 2.19, 2.20], lights=[0, 1.98, -2.25]); card(c, 'doorR', lambda z, y: np.interp(y, [1.50, 1.80, 2.0], [.672, .715, .735]), -.65, .20, 1.50, 2.06); c.meta['under'] = 1.80; c.meta['bays'] = [(.66, 1.45, 2.40, -2.35, -.85, 125)]; c.meta.update(lamps=[[-.55, 1.98, -2.24], [.55, 1.98, -2.24]], tails=[[-.71, 1.98, 2.20], [.71, 1.98, 2.20]], exhaust=[[.715, 2.75, .66], [-.715, 2.75, .66]])
     if c.lo: c.grid(F([[(a, 2.12, -.72), (a, 2.08, -.3), (a, 1.92, .2), (a, 2.12, .42)] for a in (0, .68)]), CLOTH, 'shell', look=(0, 1, 0)); driver(c, (-.33, 1.86, .03), (-.33, 2.10, -.30), lean=12); return
     u = np.linspace(cab.ctl(2.95), cab.ctl(6.8), 16); b = cab.base(u, cab.fo(u)-.003); c.bead(sk, sk.at_top(b[:, 0], b[:, 2]), .004, .012, .009, SEAL, 'shell', flat=True)
     for u0, u1 in ((-.10, .52), (-.62, -.06)): t = np.linspace(0, 1, 7); c.bead(cab, np.stack([lerp(u0, u1, t), .028+.022*t+.012*np.sin(t*3)], -1), 0, .009, .010, PLASTIC, 'shell', mirror=False)

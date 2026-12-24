@@ -5,7 +5,7 @@ from car_vans_common import *
 import dummy
 STEELD = Style('#5d6166', METAL, .46); STEELL = Style('#a5a9ae', METAL, .66); STEELB = Style('#2a2c30', METAL, .42); TREADP = Style('#85898d', METAL, .50); GOLD = Style('#d9a63a', METAL, .82); BRASS = Style('#b48a45', METAL, .72)
 ARMG = Style('#161d1a', GLASS, 1.0); FLARE = Style('#18191b', MATTE, .28); LINING = Style('#6b6f74', MATTE, .35); WELD = Style('#ffffff', PAINT, .55); FRAME = Style('#202226', MATTE, .42)
-ZD, ZB, J1, J2 = -1.125, -.055, .845, 1.70      # joints of the plates: door front, behind the door, two in the strong room
+YC = .695; ZD, ZB, J1, J2 = -1.125, -.055, .845, 1.70      # joints of the plates: door front, behind the door, two in the strong room
 
 def shape():
     # the nose: a flat face, two facets, flat wings
@@ -27,7 +27,7 @@ def trap(z0, y0, a=.545, t=.33, h=.535, r=.13, low=-.10):
     return rounded([(z0+a+.02, y0+low), (z0+a, y0+.13), (z0+t, y0+h), (z0-t, y0+h), (z0-a, y0+.13), (z0-a-.02, y0+low)], [0, r, r, r, r, 0], 5, closed=False)
 def lines(s):
     sk, hu, L, z, X = (s[k] for k in ('sk', 'hu', 'L', 'z', 'X')); LH = hu.L; us = np.linspace(-.02, L+.02, 500); uh = np.linspace(-.02, LH+.02, 500); XT = lambda x, y=1.0: float(hu.at_end(x, y, True)[0, 0]); s.update(LH=LH, XT=XT)
-    ln = dict(sill=np.stack([us, 0*us+.49], -1), silH=np.stack([uh, 0*uh+.49], -1), m0=seg((0, 3), (0, 0), 60), mL=seg((LH, 0), (LH, 3), 60), top=np.stack([uh, hu.qb(uh)+.012], -1)[::-1])
+    ln = dict(sill=np.stack([us, 0*us+.49], -1), silH=np.stack([uh, np.interp(uh, [hu.M.at_z(2.17), hu.M.at_z(2.31), XT(.70, .8), XT(.62, .8)], [.49, YC, YC, .60])], -1), m0=seg((0, 3), (0, 0), 60), mL=seg((LH, 0), (LH, 3), 60), top=np.stack([uh, hu.qb(uh)+.012], -1)[::-1])
     ln['arF'] = sk.at_side(*dense(trap(-1.72, .46), .03).T); ln['arR'] = hu.at_side(*dense(trap(1.68, .46), .03).T)
     # where the cab stands on the nose
     a = np.linspace(-.02, 2.2, 160); p = hu.P(a, 0*a+1.40); q = s['top'](p[:, 0], p[:, 2]); 
@@ -45,7 +45,7 @@ def lines(s):
     ln['win'] = hu.at_side(*dense(rounded([(-1.020, 1.560), (-.300, 1.560), (-.300, 2.075), (-.815, 2.075)], .030, 4), .04, True).T); ln['winO'] = hu.at_side(*dense(rounded([(-1.115, 1.500), (-.240, 1.500), (-.240, 2.135), (-.845, 2.135)], .045, 4), .04, True).T)
     for i, zz in enumerate((.185, 1.085)): f = lambda e, r: hu.at_side(*dense(rounded([(zz-e, 1.700-e), (zz+.42+e, 1.700-e), (zz+.42+e, 1.850+e), (zz-e, 1.850+e)], r, 3), .05, True).T); ln['sl%d' % i], ln['slO%d' % i] = f(0, .014), f(.055, .030)
     # tail: opening, lamp housings
-    ln['gate'] = hu.at_end(*dense(rounded([(-.0, .635), (.660, .635), (.660, 2.130), (-.0, 2.130)], [0, .03, .06, 0], 4, closed=False), .05).T.clip(0), True); ln['gate'][[0, -1], 0] = LH+.03
+    ln['gate'] = hu.at_end(*dense(rounded([(-.0, .698), (.660, .698), (.660, 2.130), (-.0, 2.130)], [0, .03, .06, 0], 4, closed=False), .05).T.clip(0), True); ln['gate'][[0, -1], 0] = LH+.03
     ln['tl'] = hu.at_end(*dense(rounded([(.775, .860), (.925, .860), (.915, 1.800), (.775, 1.800)], .018, 4), .06, True).T, True); s['ln'] = ln; return ln
 
 def body(c, s):
@@ -95,7 +95,7 @@ def seams(c, s):
     v = lambda z, y0, y1, k=.165: hu.at_side(*along([(z, y0), (z, y1)], k).T); R = dict(r=.0125, high=.009, st=BOLT, part='shell')
     for z, y0 in ((ZB+.045, .60), (J1-.045, .60), (J1+.045, .60), (J2-.045, 1.12), (J2+.045, 1.12)): studs(c, hu, v(z, y0, 1.30, .34), **R); studs(c, hu, v(z, 1.46, 2.31, .34), **R)
     for y in (2.315,): studs(c, hu, hu.at_side(*along([(ZB+.13, y), (2.50, y)], .50).T), **R)
-    studs(c, hu, v(2.56, 1.46, 2.31, .34), **R); studs(c, hu, v(2.56, .60, 1.30, .34), **R); studs(c, sk, sk.at_side(*along([(-1.17, .80), (-1.17, 1.30)], .17).T), **R)
+    studs(c, hu, v(2.56, 1.46, 2.31, .34), **R); studs(c, hu, v(2.56, .76, 1.30, .27), **R); studs(c, sk, sk.at_side(*along([(-1.17, .80), (-1.17, 1.30)], .17).T), **R)
     u = np.linspace(1.12, LH, 60); q = np.stack([u, hu.qa(u)-.012], -1); c.bead(hu, np.concatenate([q[:1], q[4:44:8], q[44:50:1], q[50::3], q[-1:]]), .002, .020, .014, FLARE, 'shell', caps=False, flat=True)
     # a drawer for the night takings, and the company that built the thing
     o = hu.at_side(*dense(rounded([(2.02, 1.60), (2.42, 1.60), (2.42, 1.90), (2.02, 1.90)], .03, 3), .1, True).T); raised(c, hu, o, .022, STEELD, 'shell', .005, h=.2); o = hu.at_side(*dense(rounded([(2.06, 1.735), (2.38, 1.735), (2.38, 1.865), (2.06, 1.865)], .012, 3), .1, True).T); S2 = Off(hu, .022); raised(c, S2, o, .010, STEELL, 'shell', .004, h=.2)
@@ -123,7 +123,7 @@ def doors(c, s):
 def arches(c, s):
     """Steel flares, bolted on; wheel houses."""
     for S, key, z0 in ((s['sk'], 'arF', -1.72), (s['hu'], 'arR', 1.68)):
-        p = thin(s['ln'][key], .13, 26); p = p[p[:, 1] > .43]; P = S.P(*p.T); P[:, 0] = np.maximum(P[:, 0], .992); y0 = .46; t = unit(np.gradient(P*[0, 1, 1], axis=0)); up = np.stack([0*t[:, 0], t[:, 2], -t[:, 1]], -1); up = up*np.sign(dot(up, P-F((0, .55, z0))))[:, None]
+        p = thin(s['ln'][key], .13, 26); zp = S.P(*p.T)[:, 2]; p = p[p[:, 1] > np.where(zp > 1.9, .60, .43)]; P = S.P(*p.T); P[:, 0] = np.maximum(P[:, 0], .992); y0 = .46; t = unit(np.gradient(P*[0, 1, 1], axis=0)); up = np.stack([0*t[:, 0], t[:, 2], -t[:, 1]], -1); up = up*np.sign(dot(up, P-F((0, .55, z0))))[:, None]
         prof = [(-.03, -.012), (.092, -.012), (.100, -.002), (.100, .032), (.045, .058), (-.03, .062)]; c.sweep(P*[0, 1, 1]+F((1.0, 0, 0))*0+F((.997, 0, 0)), np.tile(F((1, 0, 0)), (len(P), 1)), prof if c.hi else [prof[1], prof[3], prof[5]], FLARE, 'shell', ups=up, ang=30, wv=False)
         if c.hi: q = along(P, .34, .06); n = np.stack([np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(up)), up[:, i]) for i in range(3)], -1); S1 = Flat((1.0455, 0, 0), (0, 0, -1), (0, 1, 0)); studs(c, S1, [(-(a[2]+m[2]*.052), a[1]+m[1]*.052) for a, m in zip(q, unit(n))], .012, .010, BOLT, 'shell')
         a = S.P(*p.T); g = np.stack([np.stack([np.full(len(p), x), a[:, 1]+up[:, 1]*.012, a[:, 2]+up[:, 2]*.012], -1) for x in (1.0, .54)]); c.grid(g, BLACK, 'shell', look=lambda q, z0=z0: F((0, .45, z0))-q*[0, 1, 1]); c.cap(g[-1], (1, 0, 0), BLACK, 'shell')
@@ -167,13 +167,13 @@ def vault(c, s):
     hu, LH, ln, XT = s['hu'], s['LH'], s['ln'], s['XT']; F0 = Flat((0, 0, 2.640), (1, 0, 0), (0, 1, 0)); Z = 2.652
     r2 = lambda x0, x1, y0, y1, r: rounded([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], r, 4)
     # frame round the opening (drawn whole, not mirrored)
-    frame(c, F0, r2(-.725, .725, .570, 2.200, .05), r2(-.655, .655, .640, 2.125, .035), .038, STEELB, 'shell', deep=.05, h=.16, mirror=False)
+    frame(c, F0, r2(-.725, .725, .650, 2.200, .05), r2(-.655, .655, .705, 2.125, .035), .038, STEELB, 'shell', deep=.05, h=.16, mirror=False, wall=SILL)
     if c.hi:
-        g = r2(-.690, .690, .605, 2.1625, .04); studs(c, F0, along(np.concatenate([g, g[:1]]), .27)[:-1], .013, .010, BOLT, 'shell', mirror=False, base=.038)
+        g = r2(-.690, .690, .678, 2.1625, .04); studs(c, F0, along(np.concatenate([g, g[:1]]), .27)[:-1], .013, .010, BOLT, 'shell', mirror=False, base=.038)
     # the door slab
-    D = Flat((0, 0, Z), (1, 0, 0), (0, 1, 0)); o = r2(-.645, .645, .650, 2.115, .03); h = .10; pn = 'trunk'; k = 30 if c.hi else 12; cy = 1.40; R = .555; ring = np.stack([R*np.cos(np.linspace(0, 2*math.pi, k, endpoint=False)), cy+R*np.sin(np.linspace(0, 2*math.pi, k, endpoint=False))], -1)
-    c.panel(D, [closed(o, 'gap', False, h=h)]+([closed(ring, 'mid')] if c.hi else []), PAINTS, pn, even(-.64, .64, h), list(even(.65, 2.11, h)), mirror=False)
-    if c.hi: c.panel(Off(D, -.10), [closed(o, 'flat', False, h=.3)], LINING, pn, even(-.64, .64, .3), list(even(.65, 2.11, .3)), mirror=False, edge=False); q = c.bag[-1]; c.bag[-1] = (q[0][:, [0, 2, 1]], -q[1][:, [0, 2, 1]], *q[2:])
+    D = Flat((0, 0, Z), (1, 0, 0), (0, 1, 0)); o = r2(-.645, .645, .715, 2.115, .03); h = .10; pn = 'trunk'; k = 30 if c.hi else 12; cy = 1.40; R = .555; ring = np.stack([R*np.cos(np.linspace(0, 2*math.pi, k, endpoint=False)), cy+R*np.sin(np.linspace(0, 2*math.pi, k, endpoint=False))], -1)
+    c.panel(D, [closed(o, 'gap', False, h=h)]+([closed(ring, 'mid')] if c.hi else []), PAINTS, pn, even(-.64, .64, h), list(even(.715, 2.11, h)), mirror=False)
+    if c.hi: c.panel(Off(D, -.10), [closed(o, 'flat', False, h=.3)], LINING, pn, even(-.64, .64, .3), list(even(.715, 2.11, .3)), mirror=False, edge=False); q = c.bag[-1]; c.bag[-1] = (q[0][:, [0, 2, 1]], -q[1][:, [0, 2, 1]], *q[2:])
     c.piv['trunk'] = [0, 2.12, 2.655]; T = lambda prof, seg_, st, ang=30, at=(0, cy): c.turn([(Z+a, r) for a, r in prof], seg_, st, pn, (at[0], at[1], 0), 'z', flip=True, mirror=False, ang=ang)
     if c.lo: T([(0, .56), (.05, .55), (.055, .42), (.03, .38), (.06, .16), (.07, 0)], 11, [STEELB, STEELL, STEELB, STEELD, STEELB]); T([(.07, .27), (.10, .25), (.10, .20)], 8, STEELL); return
     B1, B2 = Style('#9a9ea3', METAL, .70), Style('#7b7f84', METAL, .60)
@@ -192,7 +192,7 @@ def vault(c, s):
     for y in (.93, 1.87):
         c.box((.40, y-.045, Z+.002), (.700, y+.045, Z+.046), B2, pn, .008, mirror=False); c.turn([(y-.085, 0), (y-.085, .036), (y+.085, .036), (y+.085, 0)], 12, STEELL, pn, (.668, 0, Z+.050), 'y', mirror=False, flip=True)
         for x in (.45, .53, .61): c.turn([(Z+.046, .014), (Z+.056, .012), (Z+.056, 0)], 6, BOLT, pn, (x, y, 0), 'z', flip=True, mirror=False)
-    raised(c, D, r2(-.605, -.395, 1.955, 2.055, .012), .006, STEELL, pn, .003, mirror=False, h=.3); small(c, Off(D, .006), 'PLEASE', (-.500, 2.012), .026, INKV, pn, False, bold=.19); small(c, Off(D, .006), 'KNOCK', (-.500, 1.972), .026, INKV, pn, False, bold=.19)
+    raised(c, D, r2(-.625, -.315, 1.925, 2.075, .012), .006, STEELL, pn, .003, mirror=False, h=.3); TC.sign(c, 'PLEASE', (-.470, 2.036, Z), .048, INKV, pn, up=.0085, font='Inter-Bold'); TC.sign(c, 'KNOCK', (-.470, 1.966, Z), .048, INKV, pn, up=.0085, font='Inter-Bold')
     T([(0, .058), (.020, .056), (.022, .044), (.052, .040), (.056, .034), (.056, 0)], 20, [STEELB, STEELB, GLOSSB, STEELL, STEELL], at=(-.545, 1.005)); studs(c, D, [(-.545+.050*math.cos(t), 1.005+.050*math.sin(t)) for t in np.linspace(0, 2*math.pi, 6, endpoint=False)], .0035, .002, WHITEV, pn, False, seg=4, base=.021)
 
 def rear(c, s):
@@ -205,18 +205,20 @@ def rear(c, s):
         for y, st in ((1.22, AMBERL), (1.06, Style('#f4f7ff', HEAD, .5, .1))): u = f(.835, y); c.bead(hu, F([(f(.858, y), y), (f(.812, y), y)]), .034, .075, .014, st, 'lights', flat=True)
         for y in (.845, 1.815): c.bead(hu, F([(f(.760, y), y), (f(.94, y), y)]), .002, .024, .034, FLARE, 'shell')
         for y in (1.40,): c.bead(hu, F([(f(.770, y), y), (f(.932, y), y)]), -.012, .012, .012, FLARE, 'shell', flat=True)
-    # step bumper with chevrons
-    c.piv['bumperR'] = [-1.0, .52, 2.60]; c.box((0, .395, 2.60), (1.045, .575, 2.862), FLARE, 'bumperR', .012 if c.hi else 0); c.cap([(0, .5765, 2.675), (1.02, .5765, 2.675), (1.02, .5765, 2.845), (0, .5765, 2.845)], (0, 1, 0), TREADP, 'bumperR')
-    B = Flat((0, .485, 2.8635), (1, 0, 0), (0, 1, 0))
+    # bumper: a low step in the middle, wings that climb over the wheels. Under them both tyres stand free
+    P = 'bumperR'; c.piv[P] = [-1.0, .60, 2.60]; xs = F([0, .490, .615, .985, 1.050]); yb = F([.385, .385, .700, .700, .718]); yt = F([.580, .580, .838, .838, .828]); zf = F([2.862, 2.862, 2.800, 2.775, 2.700]); bv = .014; R3 = lambda y, z: np.stack([xs, y, z], -1)
+    c.grid(np.stack([R3(yb+.02, 0*xs+2.60), R3(yb, 0*xs+2.64), R3(yb, zf-bv), R3(yb+bv, zf), R3(yt-bv, zf), R3(yt, zf-bv), R3(yt, 0*xs+2.60)] if c.hi else [R3(yb, 0*xs+2.62), R3(yb, zf), R3(yt, zf), R3(yt, 0*xs+2.62)], 1), FLARE, P, 30, look=lambda m: (m-F((0, .60, 2.70)))*F((0, 1, 1)) if m.ndim == 1 else m); c.cap([(1.05, .718, 2.70), (1.05, .828, 2.70), (1.05, .828, 2.60), (1.05, .738, 2.60)], (1, 0, 0), FLARE, P)
+    c.cap([(0, .5815, 2.675), (.480, .5815, 2.675), (.480, .5815, 2.845), (0, .5815, 2.845)], (0, 1, 0), TREADP, P); c.cap([(.625, .8395, 2.665), (1.03, .8395, 2.665), (.985, .8395, 2.758), (.625, .8395, 2.783)], (0, 1, 0), TREADP, P)
+    ds = np.r_[0, np.cumsum(np.hypot(np.diff(xs), np.diff((yb+yt)/2)))]; D = ds[-1]-.045; y0, y1 = yb+.030, yt-.030; at = lambda d, t: np.stack([np.interp(d, ds, xs), lerp(np.interp(d, ds, y0), np.interp(d, ds, y1), t), np.interp(d, ds, zf)+.0022], -1); a0 = .455; n = 8 if c.hi else 3; w = (D-a0)/n      # chevrons, following the fold
+    for i in range(n):
+        for k, st in ((0, REDR), (.5, WHITER)): d0 = a0+(i+k)*w; d = F([d0, d0+w*.5]); sk_ = .055; c.grid(np.stack([np.minimum(at(d+sk_*t, t), F((9, 9, 9))) for t in ((0, .5, 1) if c.hi else (0, 1))]), st, P, look=(0, 0, 1))
     if c.hi:
-        for i in range(8):
-            x = .27+i*.0925; [c.tri(*(lambda p: (np.stack([B.P(*p.T)[[0, 1, 2]], B.P(*p.T)[[0, 2, 3]]]), np.broadcast_to(F((0, 0, 1)), (2, 3, 3))))(F([(x+k, -.062), (x+k+.0465, -.062), (x+k+.0465+.05, .062), (x+k+.05, .062)])), st, 'bumperR') for k, st in ((0, REDR), (.0465, WHITER))]
-        nplate(c, (0, .485, 2.872), .46, .105, 'BLT 001'); [c.cap([(x-.02, .578, 2.69+j*.05), (x+.02, .578, 2.69+j*.05), (x+.02, .578, 2.70+j*.05), (x-.02, .578, 2.70+j*.05)], (0, 1, 0), STEELL, 'bumperR') for x in np.arange(.12, 1.0, .12) for j in range(3)]
-        c.box((-.045, .30, 2.70), (.045, .395, 2.80), STEELB, 'bumperR', mirror=False); c.tube([(0, .32, 2.80), (0, .32, 2.85), (0, .36, 2.875)], .020, STEELB, 'bumperR', 8, mirror=False); c.turn([(.350, .012), (.366, .026), (.384, .027), (.398, .016), (.402, 0)], 12, STEELL, 'bumperR', (0, 0, 2.875), 'y', flip=True, mirror=False, ang=80)
-        flap(c, .74, 1.09, .13, .40, 2.30)
+        nplate(c, (0, .4825, 2.872), .50, .128, 'BLT 001'); [c.cap([(x-.02, .583, 2.69+j*.05), (x+.02, .583, 2.69+j*.05), (x+.02, .583, 2.70+j*.05), (x-.02, .583, 2.70+j*.05)], (0, 1, 0), STEELL, P) for x in np.arange(.08, .46, .12) for j in range(3)]
+        c.box((-.045, .29, 2.70), (.045, .385, 2.80), STEELB, P, mirror=False); c.tube([(0, .31, 2.80), (0, .31, 2.85), (0, .35, 2.875)], .020, STEELB, P, 7, mirror=False); c.turn([(.340, .012), (.356, .026), (.374, .027), (.386, .016), (.390, 0)], 10, STEELL, P, (0, 0, 2.875), 'y', flip=True, mirror=False, ang=80)
         for y in (2.262,): u = np.linspace(XT(.30, 2.26), LH, 5); c.bead(hu, np.stack([u, 0*u+y], -1), .0, .024, .014, REDL, 'lights')
-        marker(c, hu, (XT(.80, 2.26), 2.262), .075, .028, REDR); marker(c, hu, hu.at_side(2.50, .60)[0], .085, .032, REDR); [marker(c, hu, hu.at_side(z, y)[0], .085, .030, AMBERR, p) for z, y, p in ((.40, .575, 'shell'), (-.60, .625, 'doorR'))]
-    c.box((0, .40, 2.45), (.90, .56, 2.62), STEELB, 'shell'); crash(c, .50, 2.52, .85)
+        marker(c, hu, (XT(.80, 2.26), 2.262), .075, .028, REDR); marker(c, hu, hu.at_side(2.50, .74)[0], .085, .032, REDR); [marker(c, hu, hu.at_side(z, y)[0], .085, .030, AMBERR, p) for z, y, p in ((.40, .575, 'shell'), (-.60, .625, 'doorR'))]
+    tip(c, (.365, .4825, 2.884), .056, .10, P, seg=16); c.meta['exhaust'] = [[.365, .4825, 2.89], [-.365, .4825, 2.89]]
+    c.box((0, .40, 2.45), (.47, .60, 2.62), STEELB, 'shell'); crash(c, .50, 2.52, .46)
 
 def roof(c, s):
     top = s['roof']; Y = lambda x, z: float(top(x, z)); y = Y(0, -.7); c.piv['extra'] = [0, y, -.70]; c.piv['spoiler'] = [0, y, 1.2]
@@ -246,12 +248,12 @@ def mirrors(c, s):
 def inside(c, s):
     """Cab with the driver; behind the bulkhead shelves of gold and cash, because the vault door does come off."""
     hu = s['hu']; u = np.linspace(0, .95, 6); e = hu.P(u, 0*u+1.46); e[0, 0] = 0; FL = .62
-    truckcab(c, (-.46, 1.300, -1.02), (-1.16, 1.415), .86, FL, () if c.lo else ((-.46, .86, -.80, .82), (.46, .86, -.80, .82)), glass=e); c.cap([(0, FL, -1.70), (.93, FL, -1.70), (.93, FL, -.10), (0, FL, -.10)], (0, 1, 0), CLOTH, 'shell'); dummy.put(c, 'shell', (-.46, 1.045, -.56), (-.46, 1.300, -1.02), lean=11, floor=FL, tilt=38, legs=False)
+    truckcab(c, (-.46, 1.300, -1.02), (-1.16, 1.415), .86, FL, () if c.lo else ((-.46, .86, -.80, .82), (.46, .86, -.80, .82)), glass=e); c.cap([(0, FL, -1.70), (.93, FL, -1.70), (.93, FL, -.10), (0, FL, -.10)], (0, 1, 0), CLOTH, 'shell'); far_driver(c, (-.46, 1.045, -.56)) if c.lo else dummy.put(c, 'shell', (-.46, 1.045, -.56), (-.46, 1.300, -1.02), lean=11, floor=FL, tilt=38, legs=False, lo=True)
     if c.hi:
         ln = s['ln']; ur = float(hu.at_side(ZB, 1.6)[0, 0]); fl = lambda q: np.stack([np.linspace(-.05, 3, 12), np.full(12, q)], -1)
         lining(c, hu, [Loop(between([(fl(1.44), 'mid'), (seg((ur, 1.2), (ur, 2.6)), 'mid'), (fl(2.31)[::-1], 'mid'), (ln['m0'], 'mid')]), h=.4, ang=40), closed(ln['wsO'], 'mid', h=.4, ang=40), closed(ln['winO'], 'mid', h=.4, ang=40)], .045, LINING)
     if c.hi: c.cap([(0, FL, -.095), (.93, FL, -.095), (.93, 2.30, -.095), (0, 2.30, -.095)], (0, 0, -1), LINING, 'shell'); c.cap([(0, 2.29, -1.18), (.56, 2.29, -1.15), (.82, 2.29, -.85), (.85, 2.29, -.10), (0, 2.29, -.10)], (0, -1, 0), LINING, 'shell')
-    shellroom(c, .86, .605, 2.30, -.09, 2.60, LINING, STEELB, h=.6, rib=STEELB)
+    shellroom(c, .86, .605, 2.30, -.09, 2.20, LINING, STEELB, h=.6, rib=STEELB); shellroom(c, .86, .725, 2.30, 2.20, 2.60, LINING, STEELB, h=.6, front=False); c.cap([(0, .605, 2.20), (.86, .605, 2.20), (.86, .725, 2.20), (0, .725, 2.20)], (0, 0, -1), LINING, 'shell')
     c.box((.50, .60, 1.08), (.858, 1.02, 2.28), LINING, 'shell')
     if c.lo: return
     BAG = Style('#7b6a48', MATTE, .1); CASH = Style('#5f7d5c', MATTE, .2)
@@ -261,9 +263,9 @@ def inside(c, s):
         for j in range(n):
             for i in range(3-j): z = 1.72+i*.20+j*.10; c.box((.50, y+j*.062, z), (.76, y+j*.062+.056, z+.175), GOLD, 'shell', taper=(.86, .78))
     for i, z in enumerate((.80, 1.15)): c.box((.46, 1.13, z), (.80, 1.42, z+.28), CASH, 'shell'); c.box((.455, 1.13, z+.11), (.805, 1.424, z+.17), WHITEV, 'shell')
-    for x, z, r in ((.26, 1.75, .19), (-.20, 1.62, .17), (.30, 2.24, .16)): c.turn([(.606, r*.85), (.70, r), (.86, r*.92), (.95, r*.45), (.98, r*.22), (1.03, r*.36), (1.03, 0)], 11, BAG, 'shell', (x, 0, z), 'y', flip=True, ang=60, mirror=False)
-    for i in range(3): c.box((-.46+i*.155, .61, 2.04), (-.33+i*.155, .67, 2.40), GOLD, 'shell', taper=(.78, .88), mirror=False)
-    for i in range(2): c.box((-.385+i*.155, .672, 2.04), (-.255+i*.155, .732, 2.40), GOLD, 'shell', taper=(.78, .88), mirror=False)
+    for x, z, r in ((.26, 1.75, .19), (-.20, 1.62, .17), (.30, 2.02, .16)): c.turn([(.606, r*.85), (.70, r), (.86, r*.92), (.95, r*.45), (.98, r*.22), (1.03, r*.36), (1.03, 0)], 11, BAG, 'shell', (x, 0, z), 'y', flip=True, ang=60, mirror=False)
+    for i in range(3): c.box((-.46+i*.155, .726, 2.22), (-.33+i*.155, .786, 2.56), GOLD, 'shell', taper=(.78, .88), mirror=False)
+    for i in range(2): c.box((-.385+i*.155, .788, 2.22), (-.255+i*.155, .848, 2.56), GOLD, 'shell', taper=(.78, .88), mirror=False)
 
 def running(c, s):
     """Wheels, frame, tanks, exhaust."""
@@ -274,9 +276,8 @@ def running(c, s):
             O = F((c.tx, .46, c.zF if f else c.zR)); pn = 'wheelFR' if f else 'wheelRR'; i0 = len(c.bag); a = 2*math.pi/24; studs(c, Off(Flat(O+F((.172, 0, 0)), (0, 0, -1), (0, 1, 0)), 0), [(0, .279)], .0095, .009, STEELL, pn, seg=4); around(c, i0, 12, O); c.turn([(.160, .296), (.172, .288), (.172, .266)], 34, [lipS, STEELB], pn, O, flip=True)
     chassis(c, .42, -2.40, 2.50, axles=((-1.72, .46), (1.68, .46)))
     for z0, z1 in ((-.02, .92),): c.box((.56, .27, z0), (.94, .50, z1), FLARE, 'shell', .02 if c.hi else 0); [c.box((.925, .27, z-.02), (.946, .50, z+.02), STEELB, 'shell') for z in (z0+.15, z1-.15)] if c.hi else None
-    x, y = .94, .40
-    if c.hi: c.tube([(.50, .36, .60), (.60, .30, .96), (.80, .33, 1.02), (.99, .36, 1.06)], .040, STEELD, 'shell', 7); c.turn([(.99, .040), (1.012, .040), (1.012, .034), (.95, .034), (.95, 0)], 10, [STEELL, STEELL, BLACK, BLACK], 'shell', (0, .36, 1.06), 'x', flip=True)
-    c.meta['exhaust'] = [[1.0, .36, 1.06], [-1.0, .36, 1.06]]; c.cap([(0, .50, -2.4), (.93, .50, -2.3), (.93, .50, 2.55), (0, .50, 2.55)], (0, -1, 0), BLACK, 'shell')
+    pans(c, .50, [(-2.42, -1.98, .84), (-1.98, -1.30, .52, PAN2), (-1.30, -.10, .92), (-.10, 1.08, .92), (1.08, 2.22, .52)]); c.cap([(0, YC+.015, 2.17), (.98, YC+.015, 2.17), (.97, YC+.015, 2.62), (0, YC+.015, 2.62)], (0, -1, 0), PAN2, 'shell'); c.cap([(0, .50, 2.22), (.52, .50, 2.22), (.52, YC+.015, 2.22), (0, YC+.015, 2.22)], (0, 0, 1), PAN1, 'shell')
+    if c.hi: spine(c, .44, -1.45, 1.5, r=.045); silencer(c, .24, .38, .42, 1.12, .125); exhaust(c, [(.24, .38, -1.2), (.24, .38, .44)], .038); exhaust(c, [(.24, .38, 1.10), (.27, .36, 1.45), (.30, .33, 1.95), (.365, .42, 2.45), (.365, .4825, 2.80)], .036, mirror=False); exhaust(c, [(.24, .38, 1.10), (-.20, .33, 1.30), (-.30, .33, 1.95), (-.365, .42, 2.45), (-.365, .4825, 2.80)], .036); card(c, 'doorR', .893, ZD+.05, -.17, .60, 1.40); sillplate(c, .90, .990, .612, ZD+.02, -.15)
 
 def small_things(c, s):
     hu, sk = s['hu'], s['sk']
@@ -288,5 +289,5 @@ def small_things(c, s):
 def ballast(lo=False):
     s = shape(); lines(s); c = VCar('ballast_lo' if lo else 'ballast', lo, r=.46, r2=.46, track=1.84, zF=-1.72, zR=1.68); c.s = s; c.room = (.875, .605, 2.31, -1.70, 2.61); Q.update(h=4.2, ang=3) if lo else None; body(c, s)
     for f in (glazing, seams, doors, arches, front, vault, rear, roof, mirrors, inside, running, small_things): f(c, s)
-    c.piv.update(hood=[0, 1.42, -1.72], lights=[0, .95, -2.62], glassR=[0, 1.8, 1.5]); c.meta.update(lamps=[[-.74, .95, -2.62], [.74, .95, -2.62]], tails=[[-.86, 1.33, 2.66], [.86, 1.33, 2.66]]); return c
+    c.piv.update(hood=[0, 1.42, -1.72], lights=[0, .95, -2.62], glassR=[0, 1.8, 1.5]); c.meta['tailbox'] = (.5, 2.1); c.meta['bays'] = [(.875, .60, 2.31, -1.70, 2.61, 125), (.80, .45, 1.32, -2.60, -1.72, 120)]; c.meta.update(lamps=[[-.74, .95, -2.62], [.74, .95, -2.62]], tails=[[-.86, 1.33, 2.66], [.86, 1.33, 2.66]]); return c
 if __name__ == '__main__': build(ballast, 'ballast', sys.argv)

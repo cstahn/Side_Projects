@@ -145,3 +145,49 @@ def plan(front, side, rear, C):
 def fair(k):
     """Far versions: light from the fair surface, not from a crease that a lonely corner happens to sit on."""
     for v in k.bm.verts: v[k.nl] = v[k.ml].normalized()
+
+# ------------------------------------------------------------------ v0.2.1: what shows from behind, from below and with a door open
+UND0 = Style('#26282c', MATTE, .22); UND1 = Style('#40434a', MATTE, .38); UND2 = Style('#5b5f67', MATTE, .42); SOOT = Style('#1c1917', MATTE, .1); GEAR = Style('#777a80', METAL, .5); PIPE = Style('#8f8880', METAL, .62); EDGE = Style('#a4a8ae', METAL, .6)
+BAY0 = Style('#3a3c42', MATTE, .2); BAY1 = Style('#4a4d54', MATTE, .4); CARD = Style('#696b72', CABIN_K, .25); CARD2 = Style('#8f887f', CABIN_K, .2); SILL = Style('#6f7278', METAL, .5); BRIGHT = Style('#92959b', MATTE, .94)
+LIFT = {UND0.col: 105, UND1.col: 125, UND2.col: 130, GEAR.col: 120, PIPE.col: 120, BAY0.col: 95, BAY1.col: 110, CARD.col: 210, CARD2.col: 210, SILL.col: 110, (29, 30, 33): 60, (43, 45, 49): 90, (164, 168, 174): 130, BRIGHT.col: 160}
+def lift(o, tyre=110):
+    """The shade is baked on a whole car standing on the road. What only shows on an open or upturned car keeps some light, and the tread stays dark grey under the bumper."""
+    A = o['A'].astype(float); B = A.copy(); k = o['M'][:, 0] == RUBBER; B = np.where(k, tyre+(255-tyre)/255*A, B)
+    for col, f in LIFT.items(): k = (o['C'] == np.array(col)).all(1); B = np.where(k, f+(255-f)/255*A, B)
+    o['A'] = B.astype(np.uint8); return o
+def quad(c, q, st, out):
+    """Flat piece that faces `out`."""
+    q = [V(p) for p in q]; n = V((0, 0, 0))
+    for i in range(len(q)): n += q[i].cross(q[(i+1) % len(q)])
+    c.face(q if n.dot(V(out)) >= 0 else q[::-1], None, st)
+def plank(c, x0, x1, z0, z1, y, st, d=.010, e=.014, y1=None):
+    """Pressed panel under the floor: its face d below y, with a slanted rim e wide. y1 = height of the floor at z1."""
+    y1 = y if y1 is None else y1; A = [V((x0, y, z0)), V((x1, y, z0)), V((x1, y1, z1)), V((x0, y1, z1))]; B = [V((x0+e, y-d, z0+e)), V((x1-e, y-d, z0+e)), V((x1-e, y1-d, z1-e)), V((x0+e, y1-d, z1-e))]; quad(c, B, st, (0, -1, 0)); m = sum(A, V((0, 0, 0)))/4
+    for i in range(4): j = (i+1) % 4; quad(c, [A[i], A[j], B[j], B[i]], st, (A[i]+A[j])/2-m-V((0, .05, 0)))
+def blades(c, top, low, half, fins, k=.75, bow=.05, t=.010, drop=.02, rows=4, floor=Style('#1d1e21', MATTE, .45), blade=Style('#2b2d31', MATTE, .88)):
+    """Diffuser: a floor that rises to the bumper, upright blades with bright rear edges. top, low = (y, z) of its ends, half = (half width at the top, at the low end). Part and sides must be set."""
+    (ya, za), (yb, zb) = top, low; L = za-zb; Y = lambda v: ya*(1-v)**k+yb*(1-(1-v)**k); X = lambda v: half[0]+(half[1]-half[0])*v; U = (0, .5, 1)
+    c.grid([[(X(i/rows)*u, Y(i/rows), za-bow*u*u-L*i/rows) for u in U] for i in range(rows+1)], floor, smooth=60, flip=False)
+    for x in fins:
+        z1 = za-bow*(x/half[0])**2; y = lambda z: Y(min(1, max(0, (z1-z)/L))); P = [(zb, yb+.004), (zb+.04, yb-drop*.8), (z1-.13, yb-drop), (z1-.06, yb+.02-drop*.4), (z1-.010, y(z1-.010)-.045), (z1-.008, y(z1-.008)+.004), (zb+L*.6, y(zb+L*.6)+.004)]
+        for s in (1, -1): quad(c, [(x+s*t/2, b, a) for a, b in P], blade, (s, 0, 0))
+        for a, b in ((2, 3), (3, 4), (4, 5)): quad(c, [(x-t*.62, P[a][1], P[a][0]+.002), (x+t*.62, P[a][1], P[a][0]+.002), (x+t*.62, P[b][1], P[b][0]+.002), (x-t*.62, P[b][1], P[b][0]+.002)], EDGE, (0, 0, 1))
+def spots(P, n):
+    """n points spread evenly along a lamp graphic and its mirror picture, left to right (meta tailLine / lampLine). P = 3D points of the right half, from the middle outwards; with a gap in the middle n is even."""
+    P = np.array([tuple(p) for p in P]); L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); at = lambda t: np.array([np.interp(t*L[-1], L, P[:, i]) for i in range(3)]); m = np.array((-1, 1, 1))
+    Q = [at(abs(t))*(m if t < 0 else 1) for t in np.linspace(-.97, .97, n)] if abs(P[0, 0]) < .03 else [at(t)*m for t in np.linspace(.94, .08, n//2)]+[at(t) for t in np.linspace(.08, .94, n//2)]
+    return [[round(float(v), 3) for v in q] for q in Q]
+def doorcard(c, S, rows, nu, depth, z, y, arm, spk, grip, hard=CARD, soft=CARD2, r=.075, cheap=False):
+    """Inside of the right door: panel, rows = [(y, z front, z back), ...] from the sill to the belt, nu columns; insert (z, y = its range), arm rest arm = (z, z, y), speaker spk = (z, y), pull handle grip = (z, z, y). The part must be set."""
+    G = [[SIDE.hit(S, a+(b-a)*i/nu, y_) for i in range(nu+1)] for y_, a, b in rows]
+    for q, w in zip(G[:-1], G[1:]):
+        for i in range(nu): f = [q[i], q[i+1], w[i+1], w[i]]; P = [p-n*depth for p, n in f]; N = [-n for p, n in f]; o = (P[2]-P[0]).cross(P[3]-P[1]).dot(N[0]) >= 0; c.face(P if o else P[::-1], N if o else N[::-1], hard)
+    at = lambda a, b, d=0.0: SIDE.hit(S, a, b)[0]-V((depth+d, 0, 0)); patch(c, S, SIDE, [z[0], .5*(z[0]+z[1]), z[1]], list(y), depth+.008, soft, flip=True)
+    a, b = at(arm[0], arm[2]), at(arm[1], arm[2]); w = .055; o = [(.012, .020), (-w, .018), (-w-.006, -.004), (-w*.6, -.032), (.012, -.045)]
+    if cheap: o = [(.012, .015), (-w, .015), (.012, -.045)]
+    A, B = [[p+V((i, j, 0)) for i, j in o] for p in (a, b)]; n = len(o)
+    for i in range(n-1): quad(c, [A[i], A[i+1], B[i+1], B[i]], hard, V((0, 1, 0)) if i == 0 else V((-1, .2-i*.3, 0)))
+    quad(c, A, hard, (0, 0, -1)); quad(c, B, hard, (0, 0, 1)); p = at(*spk); m = 6 if cheap else 14; R = lambda q, h: [p+V((-h, q*math.sin(2*math.pi*i/m), q*math.cos(2*math.pi*i/m))) for i in range(m)]
+    a, b, e = R(r, .002), R(r*.92, .012), R(r*.84, .010); quad(c, e, UND0, (-1, 0, 0)); g = R(r*.45, .013); quad(c, g, UND2, (-1, 0, 0))
+    for i in range(m): j = (i+1) % m; quad(c, [b[i], b[j], e[j], e[i]], SILL, (-1, 0, 0)); quad(c, [a[i], a[j], b[j], b[i]], SILL, (a[i]-p)+V((-.02, 0, 0)))
+    a, b = at(grip[0], grip[2]), at(grip[1], grip[2]+.01); d = V((-.032, 0, 0)); tube(c, [a, a*.85+b*.15+d, a*.15+b*.85+d, b], .009, SILL, 5, caps=False)

@@ -16,13 +16,13 @@ def tanker(lo=False):
     visor(c, s, .13, .05, lamps=()); truck_mirror(c, s, 1.315, 2.06, zn+.24, back=PLASTIC); lightbar(c, 2.77, -4.10)
     if not lo: [marker(c, sk.P(X(x), 2.60), (0, 0, -1), AMB) for x in (.30, .86)]
     # ---- wheels and frame
-    wk = dict(rim=STEELW, dish=STEELW, cap=STEELD); wk.update(n=8); steer(c, seg=26, **wk); duals(c, seg=26, **wk); tag(c, 4.05, seg=20, **wk)
+    wk = dict(rim=STEELW, dish=STEELW, cap=STEELD); wk.update(n=8); steer(c, seg=24, **wk); duals(c, seg=24, **wk); tag(c, 4.05, seg=18, **wk)
     S = Tank(-2.72, 4.74, 2.05, 1.175, 1.03, 2.7, .20); T_ = Style('#c3c7cc', METAL, .66, smooth=60); tank(c, S, T_, 5 if lo else 13, 1.8 if lo else .56, () if lo else (-1.95, .55, 3.05), ALU, bw=.07, bh=.007)
     stripe(c, S, 1.96, 2.14, -2.42, 4.40, PAINT2S, n=12); stripe(c, S, 1.90, 1.925, -2.42, 4.40, PAINTS, n=12) if not lo else None
     rails(c, -3.0, 4.74, cross=(-1.6, .4, 1.7, 3.5)); running_gear(c, 2.90, prop=-1.6); y = S.cy+S.ry; coaming(c, S, .40, -2.20, 4.30, .12, st=ALU, n=6)
     if not lo: [manlid(c, y, z, .21, ALU, clamps=0, seg=8) for z in (-1.2, 3.2)]
     pipe(c, [(.40, y+.11, -2.1), (.40, y+.215, -2.0), (.40, y+.215, 4.05), (.40, y+.11, 4.15)], .014, GALV, seg=4, mirror=True)
-    fender(c, 2.90, .54, .63, .60, 1.225, a0=14, a1=170, st=PLASTIC); fender(c, 4.05, .615, .59, .60, 1.225, a0=8, a1=150, st=PLASTIC)
+    fender(c, 2.90, .54, .63, .60, 1.225, a0=14, a1=170, st=PLASTIC); fender(c, 4.05, .615, .59, .60, 1.225, a0=10, a1=150, st=PLASTIC, flap=False)
     fueltank(c, .62, 1.14, .44, .92, -2.72, -1.75, st=ALU); airtank(c, .84, .62, -1.60, -.85); guard(c, 1.165, (.52, .82), -1.62, .72); manifold(c, .94, 1.82, n=1, caps=('#a31712',))
     diamond(c, (1.182, 2.05, -.98), (0, 0, -1), (0, 1, 0), .46); diamond(c, (.50, 2.14, 4.755), (1, 0, 0), (0, 1, 0), .42, mirror=False); adr(c, .50, 1.58, 4.745, code=())
     if not lo: [marker(c, (1.166, .67, z), (1, 0, 0), AMB) for z in (-1.35, .45)]
@@ -30,7 +30,7 @@ def tanker(lo=False):
     c.signs = [T_.col]
     # ---- stern: three square lights a side
     None if lo else c.box((-1.15, .70, 4.72), (1.15, .92, 4.78), FRAME, 'shell', 0, mirror=False); el = [(REDL, .06, .33, .16, .84), (REDL, .37, .64, .16, .84), (AMB, .68, .94, .16, .84)]
-    rearlamp(c, .93, .81, 4.83, .42, .16, [(a, 1-e, 1-b, f, g) for a, b, e, f, g in el], lens=False); underrun(c, 4.905, .56, 1.15, tape=not lo)
-    if not lo: plate(c, (0, .81, 4.786), .46, .10, 'N0 0N3', 'shell')
+    rearlamp(c, .93, .81, 4.83, .42, .16, [(a, 1-e, 1-b, f, g) for a, b, e, f, g in el], lens=False); underrun(c, 4.905, .56, .62, tape=not lo, arms=.46)
+    if not lo: plate(c, (0, .81, 4.788), .50, .125, 'N0 0N3', 'shell')
     c.piv.update(doorR=[1.15, 1.24, -4.52], doorL=[-1.15, 1.24, -4.52], lights=[0, 1.04, -4.86], bumperF=[-1.18, .69, -4.86], bumperR=[-1.18, .56, 4.78]); c.meta.update(lamps=[[-.92, .85, -4.89], [.92, .85, -4.89]], tails=[[-.93, .81, 4.84], [.93, .81, 4.84]]); return c
 if __name__ == '__main__': run(tanker)

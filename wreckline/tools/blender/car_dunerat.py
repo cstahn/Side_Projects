@@ -4,7 +4,7 @@ Parts: 0 frame, floor, seats, driver, engine, suspension, mudguards, engine-side
 10-13 wheels  14 front screen  15 screen behind the seats  16/17 side wind deflectors  18 lamps  19 roof panel with LED bar and whip aerial."""
 from car_open_common import *
 T0, T1 = .0245, .0190                                  # frame tubes: main and second size
-FR = Style('#ffffff', PAINT2, .75); FAB = Style('#1b1c20', MATTE, .14); FABA = Style('#2b2d33', MATTE, .20); TYW = Style('#212122', RUBBER, .3, 1.0); TYT = Style('#1b1b1c', RUBBER, .2, 1.0); RIMF = Style('#a07f50', METAL, .74); RIML = Style('#b7babe', METAL, .78); GRAPH = Style('#2a2c31', METAL, .55); TITAN = Style('#a39a8f', METAL, .60)
+FR = Style('#ffffff', PAINT2, .75); FAB = Style('#1b1c20', MATTE, .14); FABA = Style('#2b2d33', MATTE, .20); TYW = Style('#2e2e30', RUBBER, .3, 1.0); TYT = Style('#363638', RUBBER, .2, 1.0); RIMF = Style('#a07f50', METAL, .74); RIML = Style('#b7babe', METAL, .78); GRAPH = Style('#2a2c31', METAL, .55); TITAN = Style('#a39a8f', METAL, .60)
 c4 = lambda *p: F(p)
 
 # ------------------------------------------------------------------ frame lines (right half)
@@ -142,7 +142,7 @@ def engine(c):
     c.meta['exhaust'] = [[-.105, .915, 1.85], [.105, .915, 1.85]]
     # plenum of carbon between the heads, throttle body, pipe from the cooler, filter box
     c.lathe([(-.23, 0), (-.23, .044), (-.20, .069), (.20, .069), (.23, .044), (.23, 0)], 14, CARB, mirror=False, M=mov(0, .905, .865)@rot('y', 90)@scl(1, .78, 1.05), ang=60)
-    for i in range(3): z = .865+(i-1)*.150; r([(.055, .885, z), (.110, .855, z), (.105, .800, z)], .023, SAT, bend=.04, seg=8, da=40)
+    for i in range(3): z = .865+(i-1)*.150; r([(.055, .885, z), (.110, .855, z), (.105, .800, z)], .023, SAT, bend=.04, seg=6, da=40)
     c.lathe([(0, .046), (.03, .046), (.032, .040), (.05, .040)], 12, SAT, mirror=False, M=look((0, .905, 1.095), (0, 0, 1))); r([(0, .905, 1.14), (0, .905, 1.21), (.15, .925, 1.23), (.235, .905, 1.10), (.24, .90, 1.02)], .038, SAT, bend=.07, seg=9, mirror=False, da=36); [c.lathe([(-.008, .0405), (.008, .0405)], 10, BLK, mirror=False, M=look(p, d)) for p, d in (((0, .905, 1.165), (0, 0, 1)), ((.085, .915, 1.222), (1, .13, .1)))]
     # front of the engine: belt drive towards the seats; plugs, oil filter, hoses
     for x, y, R in ((0, .50, .070), (.105, .66, .040), (-.105, .66, .046), (0, .75, .034)): c.lathe([(-.012, R), (.012, R), (.006, R*.72), (.012, 0)], 10, [BLK, SAT, GUN], mirror=False, M=look((x, y, .585), (0, 0, -1)))

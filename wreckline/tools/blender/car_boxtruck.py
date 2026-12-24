@@ -22,7 +22,7 @@ def boxtruck(lo=False):
     deflector(c, s, -2.42, -1.72, 3.04, .72, .98, part='shell', rc=.12, lamps=(), bow=.10, lip=.03); c.piv.pop('shell', None)
     # ---- wheels, frame
     wk = dict(rim=STEELW, dish=STEELW, cap=STEELD, n=8, R=.258); steer(c, w=.255, seg=26, **wk); duals(c, w=.225, gap=.05, seg=26, xo=1.16, **wk)
-    rails(c, -1.9, 3.20, .62, .84, .40, (-1.0, .4, 2.9)); running_gear(c, 2.0, .46, False, -1.0); fender(c, 2.0, .46, .53, .62, 1.165, a0=6, a1=174, st=PLASTIC); airtank(c, .78, .66, -1.30, -.62); fueltank(c, .58, 1.06, .42, .82, -1.30, -.55, st=ALU, r=.07); guard(c, 1.14, (.50, .74), -.45, 1.30, h=.09)
+    rails(c, -1.9, 3.20, .62, .84, .40, (-1.0, .4, 2.9)); running_gear(c, 2.0, .46, False, -1.0); fender(c, 2.0, .46, .53, .62, 1.165, a0=14, a1=174, st=PLASTIC, flap=False); airtank(c, .78, .66, -1.30, -.62); fueltank(c, .58, 1.06, .42, .82, -1.30, -.55, st=ALU, r=.07); guard(c, 1.14, (.50, .74), -.45, 1.30, h=.09)
     # ---- the box
     x, y0, y1, z0, z1 = 1.18, .94, 3.12, -1.52, 3.33; AL = Style('#c3c8cc', MATTE, .62); PF = Style('#d3d6da', METAL, .60); r = .055; n = 8; zz = np.linspace(z0+r, z1-r, n+1); e = .012
     plane(c, (x-e, y0+.10, z0+r), (0, 0, z1-z0-2*r), (0, y1-y0-.20, 0), 2*n, 8, (1, 0, 0), AL); plane(c, (0, y0+.10, z0+e), (x-r, 0, 0), (0, y1-y0-.20, 0), 4, 5, (0, 0, -1), AL); plane(c, (0, y1-.008, z0+.05), (x-.05, 0, 0), (0, 0, z1-z0-.1), 5, 14, (0, 1, 0), Style('#d9dcde', MATTE, .5)); c.cap([(0, y0, z0+.02), (x-.02, y0, z0+.02), (x-.02, y0, z1), (0, y0, z1)], (0, -1, 0), UND, 'shell')
@@ -59,9 +59,9 @@ def boxtruck(lo=False):
         c.sweep([(.60, .66, 2.42), (.60, .60, 3.02)], (1, 0, 0), [(-.045, -.05), (.045, -.05), (.045, .05), (-.045, .05)], FRAME, 'shell'); c.tube([(.48, .74, 2.30), (.48, .64, 2.86)], .034, CHROME, 'shell', 7)
     c.even = [(AL.col, 226), (DS.col, 200), (PF.col, 165)]
     # ---- stern: lamps like two short dashes and a corner, under-run bar
-    c.box((-1.12, .80, 3.27), (1.12, .925, 3.335), FRAME, 'shell', 0, mirror=False); el = [(REDL, .06, .94, .70, .90), (REDL, .80, .94, .10, .90), (REDL, .06, .40, .14, .50), (AMB, .44, .74, .14, .50)]; rearlamp(c, .93, .862, 3.365, .40, .12, el); underrun(c, 3.405, .50, 1.10, h=.10, d=.07, tape=not lo, arms=.78, up=.32)
-    if not lo: plate(c, (0, .862, 3.342), .46, .10, '80X 404', 'shell'); [marker(c, (1.141, .62, z), (1, 0, 0), AMB) for z in (-.20, 1.05)]
-    c.piv.update(doorR=[1.07, 1.1, -3.06], doorL=[-1.07, 1.1, -3.06], lights=[0, .9, -3.36], bumperF=[-1.1, .55, -3.36], trunk=[0, 3.02, 3.34], bumperR=[-1.12, .5, 3.28]); c.meta.update(lamps=[[-.86, 1.10, -3.40], [.86, 1.10, -3.40]], tails=[[-.93, .86, 3.38], [.93, .86, 3.38]]); return c
+    c.box((-1.12, .80, 3.27), (1.12, .925, 3.335), FRAME, 'shell', 0, mirror=False); el = [(REDL, .06, .94, .70, .90), (REDL, .80, .94, .10, .90), (REDL, .06, .40, .14, .50), (AMB, .44, .74, .14, .50)]; rearlamp(c, .93, .862, 3.365, .40, .12, el); underrun(c, 3.405, .50, .66, h=.10, d=.07, tape=not lo, arms=.50, up=.32)
+    if not lo: plate(c, (0, .862, 3.344), .50, .120, '80X 404', 'shell'); [marker(c, (1.141, .62, z), (1, 0, 0), AMB) for z in (-.20, 1.05)]
+    c.piv.update(doorR=[1.07, 1.1, -3.06], doorL=[-1.07, 1.1, -3.06], lights=[0, .9, -3.36], bumperF=[-1.1, .55, -3.36], trunk=[0, 3.02, 3.34], bumperR=[-1.12, .5, 3.28]); c.meta['tailbox'] = (.7, 1.0); c.meta['lampbox'] = (.4, 1.6); c.meta.update(lamps=[[-.86, 1.10, -3.40], [.86, 1.10, -3.40]], tails=[[-.93, .86, 3.38], [.93, .86, 3.38]]); return c
 
 def cab_boxface(c, s, slot, out, hd, spot):
     """This face has its lamp line across the corner panel; the panel opens to the middle there."""

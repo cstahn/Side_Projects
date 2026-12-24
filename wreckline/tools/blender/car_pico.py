@@ -26,6 +26,7 @@ def cage():
     return s
 
 LOWB = Style('#0a0a0b', MATTE, .45)
+HEM = [(-.08, .446, 0), (.36, .446, .05), (.50, .438, .05), (.63, .424, .05), (.78, .438, .05), (.92, .456, .05), (1.35, .470, 0), (1.35, .02, 0), (-.08, .02, 0)]      # all metal below this line is gone at the back: diffuser in the middle, tyres at the sides
 BLADE = path2([(-.52, .345), (-.1, .375), (.30, .43), (.60, .50)], .03)
 BF = rounded([(-1.78, .10, 0), (-1.78, .66, .05), (-1.47, .775, .22), (-.79, .800, .11), (-.60, .47, .22), (-.565, .10, 0)]); BR = rounded([(.565, .10, 0), (.615, .47, .22), (.80, .826, .11), (1.45, .836, 0), (1.70, .800, .05), (1.72, .10, 0)])
 def features(S):
@@ -66,7 +67,7 @@ def body(c, S, k):
     dlo = rounded([(-.535, .951, .010), (-.10, .966, 0), (.50, .985, 0), (1.165, 1.012, .035), (1.095, 1.245, .07), (.99, 1.297, .06), (.80, 1.314, 0), (.45, 1.320, 0), (.17, 1.296, .3), (-.05, 1.237, .3), (-.27, 1.120, .3)])
     k.pan('sidef', 'glassRt', BLK, kind='glass', off=.004, gap=.004, r=.0034, deep=.0034, wall=RUB); k.pan('side', 'glassRt', GLS, kind='glass', off=.004); k.cut(dlo, SIDE, 'sidef', of=['body']); g = inset(dlo, .019); k.cut(clip(g, 0, .385, -1), SIDE, 'side', of=['sidef']); k.cut(clip(g, 0, .450, 1), SIDE, 'side', of=['sidef'])
     # -- door
-    k.pan('door', 'doorR', PA, deep=.02); k.cut(rounded([(-.565, .962, 0), (-.592, .875, .02), (-.570, .62, .3), (-.528, .310, .055), (.415, .328, .09), (.468, .60, .3), (.452, .85, .2), (.440, .995, 0), (.0, .985, 0)]), SIDE, 'door', of=['body'])
+    k.pan('door', 'doorR', PA, deep=.042); k.cut(rounded([(-.565, .962, 0), (-.592, .875, .02), (-.570, .62, .3), (-.528, .310, .055), (.415, .328, .09), (.468, .60, .3), (.452, .85, .2), (.440, .995, 0), (.0, .985, 0)]), SIDE, 'door', of=['body'])
     k.pan('handle', 'doorR', PA, deep=.009, gap=.003, r=.0015); k.cut(rounded([(.225, .836), (.400, .842), (.402, .818), (.227, .812)], .011), SIDE, 'handle', of=['door'])
     # -- roof in the second colour
     k.pan('roof', 'shell', PB, gap=.003, r=.0018, deep=.008); k.cut(join(path2([(-.08, -.095), (.18, -.086), (.36, -.064), (.522, -.022)], .03), path2([(.540, .02), (.527, .20), (.520, .46), (.516, .80), (.512, 1.08), (.508, 1.255)], .04), path2([(.500, 1.275), (.30, 1.312), (-.08, 1.332)], .04)), TOP, 'roof', of=['body'], where=lambda f: f.calc_center_median().y > 1.15)
@@ -79,9 +80,9 @@ def body(c, S, k):
     k.pan('gate', 'trunk', PA, deep=.022); k.cut(rounded([(-.08, .946, 0), (.505, .946, .02), (.507, .640, .035), (-.08, .632, 0)]), WR, 'gate', of=['body'])
     k.pan('band', 'trunk', BLK, off=.003, gap=.003, r=.0015, deep=.012, wall=RUB); L['band'] = rounded([(-.08, .836), (.494, .836), (.494, .778), (-.08, .778)], [0, .006, .006, 0]); k.cut(L['band'], WR, 'band', of=['gate'])
     k.pan('plate', kind='hole', gap=0, r=.004, deep=.020, wall=PA); L['plate'] = rounded([(-.08, .598), (.262, .598), (.276, .474), (-.08, .474)], [0, .015, .015, 0]); k.cut(L['plate'], WR, 'plate', of=['body'])
-    k.pan('diff', kind='hole', gap=0, r=.005, deep=.10, wall=BLK); L['diff'] = rounded([(-.08, .446), (.360, .446), (.500, .385), (.575, .10), (-.08, .10)], [0, .05, .06, 0, 0]); k.cut(L['diff'], WR, 'diff', of=['body'])
-    k.pan('reflex', 'bumperR', Style('#8c0f0c', MATTE, .9), kind='flush'); k.cut(rounded([(.640, .447), (.765, .470), (.768, .452), (.643, .429)], .006), WR, 'reflex', of=['body'])
-    k.pan('outlet', kind='hole', gap=0, r=.004, deep=.035, wall=BLK); L['outlet'] = rounded([(.792, .590), (.842, .600), (.858, .385), (.800, .375)], .014); k.cut(L['outlet'], WR, 'outlet', of=['body'])
+    k.pan('diff', kind='hole', gap=0, r=.005, deep=.06, wall=BLK); L['diff'] = rounded(HEM); k.cut(L['diff'], WR, 'diff', of=['body'], where=lambda f: f.calc_center_median().z > 1.2)
+    k.pan('reflex', 'bumperR', Style('#8c0f0c', MATTE, .9), kind='flush'); k.cut(rounded([(.640, .512), (.760, .524), (.763, .506), (.643, .494)], .006), WR, 'reflex', of=['body'])
+    k.pan('outlet', kind='hole', gap=0, r=.004, deep=.035, wall=BLK); L['outlet'] = rounded([(.800, .632), (.850, .642), (.862, .500), (.806, .490)], .014); k.cut(L['outlet'], WR, 'outlet', of=['body'])
     # -- bumpers take what is left at both ends
     k.pan('bumperF', 'bumperF', PA, deep=.02); k.cut([(-.08, .05), (1.3, .05), (1.3, .52), (1.08, .555), (1.0, .62), (.945, .757), (.80, .74), (.40, .66), (-.08, .67)], WF, 'bumperF', of=['body'])
     k.pan('bumperR', 'bumperR', PA, deep=.02); k.cut([(-.08, .05), (1.3, .05), (1.3, .54), (1.07, .575), (1.0, .64), (.935, .775), (.85, .72), (.52, .70), (.507, .639), (-.08, .636)], WR, 'bumperR', of=['body'])
@@ -103,7 +104,7 @@ def lamps(c, S, WF, WR):
     P, W = lamp_line(S, WR, [(.60, .748), (.70, .748), (.80, .746)], .022, .05); ribbon(c, P, W, .020, .008, MAT('#c9ccd2', .9)); P, W = lamp_line(S, WR, [(.60, .847), (.72, .847), (.84, .843)], .022, .05); ribbon(c, P, W, .020, .008, MAT('#7c0d0a', .9))
     for v, q in ((WF, [(.76, .625), (.90, .685), (.972, .752), (.972, .775), (.76, .765)]), (WR, [(.84, .680), (.96, .760), (1.005, .870), (.90, .905), (.84, .905)])):          # the sharp ends of both housings, closed from behind
         P, W = on_skin(S, v, q, .040); c.mesh(P, [tuple(range(5))], BLK, 20, out=(0, .75, 0))
-    p, n = REAR.hit(S, 0, .807); label(c.part('trunk', both=False), frame_at(p-n*.001, n), 'PICO', .040, MET('#c9ccd1', .8), 0, spacing=2.6, res=3)
+    p, n = REAR.hit(S, 0, .807); label(c.part('trunk', both=False), frame_at(p-n*.001, n), 'PICO', .046, MET('#d9dce1', .9), 0, spacing=2.4, res=2)
 
 def face_(c, S, WF):
     """The mouth: mesh above, the intercooler behind the lower half, one blade, a tow strap."""
@@ -124,13 +125,14 @@ def aero(c, S, WF, WR):
     for z in (-.725, -.64, -.565, -.50, -.2, .1, .40, .50, .565, .64, .735): p, n = SIDE.hit(S, z, .255); P.append(V((p.x, lerp(.185, .235, sm((z+1.2)/2.2))-.003, z)))
     sweep(c, P, (0, 1, 0), (1, 0, 0), [(-.09, .0), (.016, .0), (.022, .005), (.016, .011), (-.09, .020)], CARB)
     c.part('bumperR', (-.78, .40, 1.55), both=True)
-    for x in (.215, .335): Q = [(.235, 1.50), (.215, 1.60), (.255, 1.735), (.425, 1.745), (.42, 1.50)]; A = [V((x+.004, y, z)) for y, z in Q]; B = [V((x-.004, y, z)) for y, z in Q]; c.face(A[::-1], None, CARB); c.face(B, None, CARB); [c.face([B[i], B[i+1], A[i+1], A[i]][::-1], None, CARB) for i in range(1, 3)]
-    tip = MET('#b9bcc2', .9); ins = MAT('#050505', .1); x = .068; r = .056
-    c.frame(Matrix.Translation((x, .322, 1.782)) @ Matrix.Rotation(-math.pi/2, 4, 'Y')); lathe(c, [(-.20, r-.004), (-.012, r), (-.003, r+.001), (0, r-.003), (-.004, r-.008), (-.014, r-.009)], 22, tip, smooth=50); lathe(c, [(-.014, r-.009), (-.15, r-.011), (-.15, 0)], 22, ins, smooth=50); c.frame()
-    p, n = REAR.hit(S, 0, .536); M = frame_at(p+V((0, 0, -.017)), (0, 0, 1)); c.part('bumperR', both=False); rbox(c, M, .46, .104, .006, MAT('#e9ebee', .5), .003); label(c, M @ Matrix.Translation((0, 0, .0066)), 'TLC 047', .080, MAT('#15171c', .4), res=2)
+    blades(c, (.478, 1.742), (.232, 1.40), (.560, .50), (.165, .335, .552), bow=.045, drop=.022)
+    P = [WR.hit(S, u, .452)[0] for u in (.60, .72, .84, .95)]; [quad(c, [(a.x, a.y, a.z), (b.x, b.y, b.z), (b.x-.05, b.y, min(b.z, 1.50)), (a.x-.03, a.y, min(a.z, 1.50))], BAY0, (0, -1, 0)) for a, b in zip(P[:-1], P[1:])]      # closes the bumper from below
+    tip = MET('#d2d5da', .95); x = .072; r = .060
+    c.frame(Matrix.Translation((x, .335, 1.790)) @ Matrix.Rotation(-math.pi/2, 4, 'Y')); lathe(c, [(-.24, r-.004), (-.012, r), (-.003, r+.001)], 22, tip, smooth=50); lathe(c, [(-.003, r+.001), (.001, r-.004), (0, r-.010), (-.010, r-.012)], 22, BRIGHT, smooth=50); lathe(c, [(-.010, r-.012), (-.15, r-.014), (-.15, 0)], 22, SOOT, smooth=50); c.frame()
+    p, n = REAR.hit(S, 0, .536); M = frame_at(p+V((0, 0, -.017)), (0, 0, 1)); c.part('bumperR', both=False); rbox(c, M, .47, .108, .006, MAT('#e9ebee', .5), .003); label(c, M @ Matrix.Translation((0, 0, .0066)), 'TLC 047', .092, MAT('#15171c', .4), res=2)
     # short flaps behind the wheels: this one lives on gravel
     c.part('shell', both=True); fl = MAT('#141416', .2)
-    for z, x0, x1, dz in ((-.700, .645, .862, .012), (1.515, .650, .850, .030)): q = [(x0, .305, z), (x1, .305, z), (x1+.004, .105, z+dz), (x0, .105, z+dz)]; c.face([V(a)+V((0, 0, .003)) for a in q], None, fl) if False else c.mesh(q+[(a, b, e+.005) for a, b, e in q], [(0, 1, 2, 3), (4, 5, 6, 7), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], fl, 20, out=((x0+x1)/2, .2, z+dz/2+.0025))
+    for z, x0, x1, dz in ((-.700, .645, .862, .012), (1.500, .690, .850, .012)): h = .305 if z < 0 else .440; q = [(x0, h, z), (x1, h, z), (x1+.004, h-(.15 if z < 0 else .085), z+dz), (x0, h-(.15 if z < 0 else .085), z+dz)]; c.face([V(a)+V((0, 0, .003)) for a in q], None, fl) if False else c.mesh(q+[(a, b, e+.005) for a, b, e in q], [(0, 1, 2, 3), (4, 5, 6, 7), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], fl, 20, out=((x0+x1)/2, .2, z+dz/2+.0025))
 
 def spoiler(c, S):
     """Roof wing in one piece with two cheeks that stand on the rear pillars."""
@@ -177,13 +179,13 @@ def louvres(c, S):
         c.grid(rows, CARB, smooth=50, flip=False)
 def wheels(c):
     face = Style('#dcdcd8', MATTE, .82); dark = MAT('#0b0b0d', .8); lip = Style('#dcdcd8', MATTE, .82); cal = MAT('#a8190f', .8); cap = MAT('#0b0b0d', .85)
-    for part, z, r, w, RR_, dish, front in (('wheelFR', c.zF, c.r, .250, .262, .038, True), ('wheelRR', c.zR, c.r2, .258, .266, .052, False)):
+    for part, z, r, w, RR_, dish, front in (('wheelFR', c.zF, c.r, .250, .262, .038, True), ('wheelRR', c.zR, c.r2, .290, .266, .056, False)):
         at = (TX, r, z); c.part(part, at, both=True); tyre(c, at, r, w, RR_, seg=38); rim(c, at, w, RR_, face, MAT('#2a2a2b', .6), seg=38, lip=lip); spokes(c, at, w, RR_, 8, (0, 0), (.036, .030), dish, (.042, .022), face, Style('#b9b9b4', MATTE, .6), r0=.052, bev=.005, steps=5, power=2.3); hub(c, at, w, dish, face, dark, cap, r=.066, nr=.047, seg=18)
         brake(c, at, w/2-.014-dish-.050, .185, cal, part, front, seg=26)
 
 SEATX, SEATY, SEATZ, WHEEL = .335, .415, .235, (-.335, .865, -.185)
 def inside_(c, S, ws, rs, dlo):
-    DK = CAB('#161618'); MID = CAB('#232326', .3); CLO = CAB('#8f8c88', .15); SHELL = MAT('#0e0e10', .8); CARD = CAB('#3a3a3e', .25); SKY = CAB('#77756f', .1); CAGE = PA; c.part('shell', both=True)
+    DK = CAB('#161618'); MID = CAB('#232326', .3); CLO = CAB('#8f8c88', .15); SHELL = MAT('#0e0e10', .8); SKY = CAB('#77756f', .1); CAGE = PA; c.part('shell', both=True)
     c.face([(0, .245, -.66), (0, .245, .66), (.706, .245, .66), (.706, .245, -.66)], None, DK); c.face([(0, .245, .66), (0, .50, .72), (.60, .50, .72), (.60, .245, .66)], None, DK); c.face([(0, .50, .72), (0, .54, 1.58), (.62, .54, 1.52), (.62, .50, .72)], None, CAB('#2a2a2d', .2))
     D = [(-.60, .905), (-.47, .930), (-.365, .925), (-.318, .898), (-.316, .845), (-.355, .82), (-.365, .70), (-.41, .52), (-.45, .26)]; X = [0, .20, .42, .60, .725]
     c.grid([[(x, y-.016*(x/.72)**2, z-.05*(x/.72)**2) for z, y in D] for x in X], MID, smooth=50, flip=True); c.grid([[(x, .872, -.3135-.05*(x/.72)**2), (x, .862, -.3125-.05*(x/.72)**2)] for x in X], CAB('#a8190f', .4), smooth=50, flip=True); c.face([(.725, y-.016, z-.05) for z, y in D]+[(.725, .30, -.64), (.725, .87, -.64)], None, MID)
@@ -198,22 +200,25 @@ def inside_(c, S, ws, rs, dlo):
     scr = Style('#050608', MATTE, .9); rbox(c, Matrix.Translation((WHEEL[0], .925, -.385)) @ Matrix.Rotation(math.radians(-14), 4, 'X'), .24, .075, .012, scr, .004); rbox(c, Matrix.Translation((.05, .865, -.312)) @ Matrix.Rotation(math.radians(-10), 4, 'X'), .22, .10, .010, scr, .004)
     tube(c, [(-.02, .44, -.10), (-.03, .66, -.13)], .010, MET('#8e9298', .6), 6); rbox(c, Matrix.Translation((-.03, .66, -.13)) @ Matrix.Rotation(-math.pi/2, 4, 'X'), .04, .04, .05, MAT('#e4e4e0', .6), .015)
     rbox(c, Matrix.Translation((0, 1.225, -.02)) @ Matrix.Rotation(math.radians(8), 4, 'X'), .22, .05, .016, Style('#0a0a0b', MATTE, .5), .008); driver(c, (-SEATX, SEATY+.01, SEATZ), WHEEL, grip=.165, helmet='#e9eaec', accent='#d8451c')
-    c.part('doorR', (.776, .605, -.60), both=True); patch(c, S, SIDE, [-.52, -.30, 0, .25, .43], [.34, .55, .74, lambda z: .925+.03*(z+.5)], .040, CARD, flip=True); rbox(c, Matrix.Translation((.700, .60, -.05)) @ Matrix.Rotation(-math.pi/2, 4, 'Y'), .55, .05, .045, MID, .012)
-    c.part('shell', both=True); c.face([(0, .245, -.60), (.77, .245, -.60), (.77, .70, -.60), (.725, .90, -.585), (0, .90, -.55)], None, DK); c.face([(.705, .246, -.57), (.705, .246, .46), (.764, .307, .46), (.764, .307, -.57)], None, DK); c.grid([[(.752, .31, z), (.770, .70, z), (.725, .895, z)] for z in (-.535, -.655)], DK, smooth=50, flip=True); c.grid([[(.742, .30, z), (.762, .70, z), (.722, .945, z)] for z in (.70, .43)], CARD, smooth=50, flip=True)
+    c.part('doorR', (.776, .605, -.60), both=True); doorcard(c, S, [(.325, -.505, .37), (.42, -.545, .437), (.62, -.572, .466), (.85, -.588, .452), (.955, -.567, .443)], 3, .040, (-.46, .37), (.52, .72), (-.18, .26, .60), (-.38, .43), (-.42, -.22, .775))
+    c.part('shell', both=True); c.face([(0, .245, -.60), (.77, .245, -.60), (.77, .70, -.60), (.725, .90, -.585), (0, .90, -.55)], None, BAY0); c.face([(.705, .246, -.57), (.705, .246, .46), (.764, .307, .46), (.764, .307, -.57)], None, SILL); c.grid([[(.752, .31, z), (.770, .70, z), (.725, .895, z)] for z in (-.535, -.655)], PA, smooth=50, flip=True); c.grid([[(.742, .30, z), (.762, .70, z), (.722, .945, z)] for z in (.70, .43)], PA, smooth=50, flip=True)
     # rear quarters and wheel towers from inside, tailgate frame
     c.grid([[(.50, .745, z), (.668, .750, z), (.690, .955, z)] for z in (.66, .95, 1.25, 1.42)], CARD, smooth=30, flip=True)
 
 def bay(c, S):
     """Everything that shows when a part is gone: floor, engine bay, beams, silencer, load floor, spare wheel."""
-    BK = MAT('#08080a', .12); GR = MAT('#1a1b1d', .4); al = MET('#7d8085', .55); c.part('shell', both=True)
-    for x, z0, z1, y0, y1 in ((.46, -1.62, -.73, .19, .19), (.70, -.73, .745, .192, .226), (.46, .745, 1.30, .226, .226), (.52, 1.30, 1.64, .226, .275)): c.face([(0, y0, z0), (x, y0, z0), (x, y1, z1), (0, y1, z1)], None, BK)
+    BK = BAY0; GR = BAY1; al = MET('#7d8085', .55); c.part('shell', both=True)
+    for x, z0, z1, y0, y1 in ((.46, -1.62, -.73, .19, .19), (.70, -.73, .745, .192, .226), (.46, .745, 1.42, .226, .235)): c.face([(0, y0, z0), (x, y0, z0), (x, y1, z1), (0, y1, z1)], None, UND0)
+    yb = lambda z: .192+.034*(z+.73)/1.475
+    for x0, x1, z0, z1, st, d in ((.12, .38, -.69, -.03, UND1, .010), (.40, .67, -.69, -.03, UND1, .010), (.12, .38, .05, .70, UND1, .010), (.40, .67, .05, .70, UND1, .010), (.10, .69, -.02, .04, UND2, .018), (.04, .43, .80, 1.12, UND1, .008)): plank(c, x0, x1, z0, z1, yb(z0) if z1 < .75 else .226, st, d, y1=yb(z1) if z1 < .75 else .230)
+    plank(c, .05, .42, -1.54, -.92, .19, UND1, .008); [tube(c, [(.30, .235, z+d), (.60, .29, z+d*.2)], .018, UND2, 5, caps=False) for z in (ZF, ZR) for d in (-.13, .12)]
     tub(c, .45, -1.56, -.80, .38, .80, BK); Z = [-1.52, -1.30, -1.05, -.69]
     for a, b in zip(Z[:-1], Z[1:]): x1 = .745 if a > -1.4 else .72; pa, pb = TOP.hit(S, x1, a)[0], TOP.hit(S, x1, b)[0]; c.face([(.45, .80, a), (.45, .80, b), (pb.x, pb.y-.034, b), (pa.x, pa.y-.034, a)], None, BK)
     c.grid([[(x, .76, z), (x, TOP.hit(S, x, z)[0].y-.013, z)] for x, z in ((0, -.792), (.30, -.777), (.56, -.725), (.715, -.655), (.765, -.672))], BK, smooth=50, flip=True); c.face([(0, .735, -1.66), (0, .735, -1.54), (.62, .735, -1.54), (.62, .735, -1.60)], None, BK); c.face([(.58, .72, -1.562), (0, .72, -1.562), (0, .80, -1.562), (.45, .795, -1.562), (.58, .765, -1.562)], None, BK)
-    c.face([(.70, .22, -1.502), (.44, .22, -1.502), (.44, .775, -1.502), (.735, .765, -1.502), (.765, .62, -1.502), (.765, .32, -1.502)], None, BK); c.face([(.44, .26, 1.545), (.755, .26, 1.545), (.755, .62, 1.545), (.70, .84, 1.50), (.44, .84, 1.545)], None, BK)
-    c.face([(.70, .24, -1.565), (0, .24, -1.565), (0, .74, -1.565), (.70, .74, -1.565)], None, BK); c.face([(0, .285, 1.60), (.62, .285, 1.60), (.70, .40, 1.60), (.70, .62, 1.60), (0, .62, 1.60)], None, BK)
+    c.face([(.70, .22, -1.502), (.44, .22, -1.502), (.44, .775, -1.502), (.735, .765, -1.502), (.765, .62, -1.502), (.765, .32, -1.502)], None, BK); c.face([(.44, .47, 1.545), (.755, .47, 1.545), (.755, .62, 1.545), (.70, .84, 1.50), (.44, .84, 1.545)], None, BK)
+    c.face([(.70, .24, -1.565), (0, .24, -1.565), (0, .74, -1.565), (.70, .74, -1.565)], None, BK); c.face([(0, .45, 1.60), (.70, .46, 1.60), (.70, .62, 1.60), (0, .62, 1.60)], None, BK)
     c.part('shell', both=False); rbox(c, frame_at((0, .52, -1.565), (0, 0, -1)), 1.10, .085, .05, MET('#54575c', .5), .01); rbox(c, frame_at((0, .37, -1.566), (0, 0, -1)), .86, .19, .03, GRL, 0); rbox(c, frame_at((0, .56, 1.60), (0, 0, 1)), 1.10, .080, .05, MET('#54575c', .5), .01)
-    rbox(c, frame_at((0, .25, 1.40), (0, 1, 0), (0, 0, -1)), .62, .26, .17, al, .06); tube(c, [(.068, .318, 1.45), (.068, .318, 1.62)], .040, al, 8); tube(c, [(-.068, .318, 1.45), (-.068, .318, 1.62)], .040, al, 8)
+    rbox(c, frame_at((0, .214, 1.27), (0, 1, 0), (0, 0, -1)), .62, .22, .17, UND2, .03); tube(c, [(.055, .212, -.70), (.055, .205, -.45), (.055, .215, .95), (.03, .245, 1.28)], .027, PIPE, 7, caps=False); rbox(c, frame_at((0, .195, -.62), (0, -1, 0), (0, 0, -1)), .18, .30, .035, GEAR, .012)
     # four cylinders across, red cover, airbox, strut brace
     rbox(c, frame_at((-.04, .46, -1.18), (0, 1, 0), (0, 0, -1)), .60, .34, .24, GR, .02); rbox(c, frame_at((-.04, .70, -1.18), (0, 1, 0), (0, 0, -1)), .54, .20, .085, MAT('#a8190f', .55), .02); rbox(c, frame_at((-.04, .785, -1.18), (0, 1, 0), (0, 0, -1)), .40, .06, .012, al, .004); rbox(c, frame_at((.33, .55, -1.38), (0, 1, 0), (0, 0, -1)), .24, .22, .20, GR, .03); rbox(c, frame_at((-.33, .55, -1.40), (0, 1, 0), (0, 0, -1)), .18, .22, .19, MAT('#101113', .5), .01)
     for i in range(4): tube(c, [(-.24+i*.133, .70, -1.28), (-.24+i*.133, .69, -1.38), (-.24+i*.133, .56, -1.44)], .021, al, 7)
@@ -226,20 +231,21 @@ def bay(c, S):
 def body_lo(c, S, k):
     """The far version: same surface, few quads, flat colours instead of holes."""
     WF, WR = wraps(S); k.pans[0].style = PA
-    for n, p, st in (('visor', 'bumperF', BLK), ('mouth', 'bumperF', GRL), ('hood', 'hood', PA), ('ws', 'glassF', GLS), ('rs', 'glassR', GLS), ('side', 'glassRt', GLS), ('roof', 'shell', PB), ('tail', 'lights', BLK), ('band', 'trunk', BLK), ('gate', 'trunk', PA), ('diff', 'bumperR', BLK), ('door', 'doorR', PA), ('bf', 'bumperF', PA), ('br', 'bumperR', PA), ('low', 'shell', BLK)): k.pan(n, p, st, kind='flush')
+    for n, p, st in (('visor', 'bumperF', BLK), ('mouth', 'bumperF', GRL), ('hood', 'hood', PA), ('ws', 'glassF', GLS), ('rs', 'glassR', GLS), ('side', 'glassRt', GLS), ('roof', 'shell', PB), ('tail', 'lights', BLK), ('band', 'trunk', BLK), ('gate', 'trunk', PA), ('door', 'doorR', PA), ('bf', 'bumperF', PA), ('br', 'bumperR', PA), ('low', 'shell', BLK)): k.pan(n, p, st, kind='flush')
+    k.pan('diff', kind='hole', gap=0, r=.004, deep=.05, wall=BLK)
     wheel_arch(k, ZF, RF, OPF, top=.032, side=.10); wheel_arch(k, ZR, RR, OPR, top=.034, side=.10); T = lambda y: dict(where=lambda f: f.calc_center_median().y > y)
     k.cut([(-.3, .688), (.335, .690), (.945, .762), (.895, .690), (.66, .606), (.352, .600), (.335, .640), (-.3, .640)], WF, 'visor', of=['body']); k.cut([(-.3, .520), (.47, .520), (.64, .40), (.585, .268), (-.3, .262)], WF, 'mouth', of=['body'])
     k.cut([(-.3, -.748), (.28, -.732), (.588, -.610), (.560, -.24), (.540, -.07), (.30, -.112), (-.3, -.128)], TOP, 'ws', of=['body']); k.cut([(-.3, -.11), (.36, -.064), (.535, 0), (.516, .60), (.508, 1.26), (.30, 1.312), (-.3, 1.332)], TOP, 'roof', of=['body'], **T(1.15))
     k.cut([(-.535, .951), (.50, .985), (1.165, 1.012), (1.05, 1.27), (.80, 1.314), (.45, 1.32), (.17, 1.296), (-.27, 1.12)], SIDE, 'side', of=['body']); k.cut([(-.3, 1.318), (.28, 1.308), (.488, 1.278), (.546, 1.03), (.50, .985), (-.3, .978)], REAR, 'rs', of=['body'], where=lambda f: f.calc_center_median().z > 1.15)
-    k.cut([(.520, .900), (.80, .902), (.985, .866), (.850, .690), (.535, .690)], WR, 'tail', of=['body']); k.cut([(-.3, .446), (.36, .446), (.50, .385), (.575, .10), (-.3, .10)], WR, 'diff', of=['body']); k.assign(lambda f, p: k.tag(f)[0] == 'R' and k.tag(f)[1] == 0, 'low', ['body', 'diff'])
+    k.cut([(.520, .900), (.80, .902), (.985, .866), (.850, .690), (.535, .690)], WR, 'tail', of=['body']); k.cut([(-.3, .446), (.50, .438), (.63, .424), (1.35, .470), (1.35, .02), (-.3, .02)], WR, 'diff', of=['body'], where=lambda f: f.calc_center_median().z > 1.2); k.assign(lambda f, p: k.tag(f)[0] == 'R' and k.tag(f)[1] == 0, 'low', ['body'])
     # whole faces to the parts that can go missing: no extra cuts, the far version only needs the right piece to disappear
     k.assign(lambda f, p: p.z < -.76 and p.y > .78 and p.x < .72, 'hood', ['body']); k.assign(lambda f, p: -.60 < p.z < .46 and .30 < p.y < .95 and p.x > .6, 'door', ['body']); k.assign(lambda f, p: p.z > 1.45 and .64 < p.y < .95 and p.x < .52, 'gate', ['body']); k.assign(lambda f, p: p.z < -1.42 and p.y < .68, 'bf', ['body', 'low']); k.assign(lambda f, p: p.z > 1.44 and p.y < .66, 'br', ['body', 'low'])
 
 def build_lo(S):
     c = Car('pico_lo', True, r=RF, r2=RR, zF=ZF, zR=ZR, track=2*TX); k = Skin(S, .42, lo=True); body_lo(c, S, k); k.tidy(); k.exact(); fair(k); build_skin(k, c); WF, WR = wraps(S); f, d = MAT('#dcdcd8', .8), MAT('#1c1c1e', .6)
-    c.part('shell', both=True); liner(c, ZF, RF, OPF*1.032, .46, .83, RUB, seg=8, y0=.205, S=S); liner(c, ZR, RR, OPR*1.032, .46, .83, RUB, seg=8, y0=.225, y1=.21, S=S); [c.face([(.465, .19, z-.47), (.465, .19, z+.47), (.465, .74, z+.47), (.465, .74, z-.47)][::-1], None, RUB) for z in (ZF, ZR)]
+    c.part('shell', both=True); liner(c, ZF, RF, OPF*1.032, .46, .83, RUB, seg=8, y0=.205, S=S); liner(c, ZR, RR, OPR*1.032, .46, .83, RUB, seg=8, y0=.45, y1=.21, S=S); [c.face([(.465, .19, z-.47), (.465, .19, z+.47), (.465, .74, z+.47), (.465, .74, z-.47)][::-1], None, RUB) for z in (ZF, ZR)]
     c.part('mirrorR', (.752, .930, -.425), both=True); rbox(c, frame_at((.862, 1.002, -.500), (0, 0, 1)), .122, .096, .118, PB, 0)
-    for part, z, r, w, R_ in (('wheelFR', ZF, RF, .250, .262), ('wheelRR', ZR, RR, .258, .266)): c.part(part, (TX, r, z), both=True); wheel_lo(c, (TX, r, z), r, w, R_, f, d, seg=16, n=16)
+    for part, z, r, w, R_ in (('wheelFR', ZF, RF, .250, .262), ('wheelRR', ZR, RR, .290, .266)): c.part(part, (TX, r, z), both=True); wheel_lo(c, (TX, r, z), r, w, R_, f, d, seg=16, n=16)
     c.part('lights', both=True); P, W = lamp_line(S, WF, [(.372, .679), (.55, .7025), (.915, .7465)], -.006, .3); ribbon(c, P, W, .012, .004, LED)
     for q in ([(.392, .676), (.399, .618), (.518, .620), (.525, .692)], [(.566, .698), (.573, .624), (.690, .640), (.697, .714)]): P, W = on_skin(S, WF, q, -.003); ribbon(c, P, W, .010, .004, LED)
     for q in ([(.950, .850), (.80, .884), (.556, .882), (.556, .812), (.925, .794)], [(.920, .772), (.556, .787), (.556, .710), (.835, .711)]): P, W = on_skin(S, WR, q, -.014); ribbon(c, P, W, .014, .004, TLED)
@@ -247,7 +253,7 @@ def build_lo(S):
     C = [(1.115, 1.332), (1.185, 1.402), (1.524, 1.496), (1.468, 1.262), (1.385, 1.165), (1.245, 1.300)]; q = [V((.560+.030*sm((1.36-y)/.2), y, z)) for z, y in C]; c.face([p+V((.007, 0, 0)) for p in q], None, PB); c.face([p-V((.007, 0, 0)) for p in q][::-1], None, PB)
     c.part('extra', (0, 1.42, .17), both=True); rows = [[V((x*t, TOP.hit(S, x*t, z)[0].y-.003+h*g, z)) for x, h in ((0, .064), (.12, .055), (.166, 0))] for z, t, g in ((0, 1, 1), (.13, 1, .96), (.44, .75, 0))]; c.grid(rows, PB, smooth=60, flip=False); c.face([rows[0][0], rows[0][1], rows[0][2], V((0, rows[0][2].y, 0))], None, BLK)
     c.part('shell', both=True); c.face([(0, .80, -.60), (0, .80, 1.45), (.68, .80, 1.35), (.74, .80, -.55)], None, CAB('#0c0c0e')); c.face([(0, .19, -1.5), (.70, .19, -1.5), (.70, .19, 1.5), (0, .19, 1.5)], None, RUB); hoop = [(.60, .80, .56), (.56, 1.15, .555), (.46, 1.31, .55), (0, 1.33, .55)]; ribbon(c, hoop, V((0, 0, 1)), .04, .004, PA)
-    c.part('bumperR', both=False); c.face([(x, y, 1.782) for x, y in ((-.24, .485), (.24, .485), (.24, .588), (-.24, .588))], None, MAT('#e9ebee', .5)); c.part('bumperR', both=True); lathe_z(c, Matrix.Translation((.068, .322, 1.60)), [(.054, 0), (.056, .18), (.044, .18), (.0, .08)], 8, [MET('#b9bcc2', .9), MET('#b9bcc2', .9), MAT('#050505', .1)])
+    c.part('bumperR', both=False); c.face([(x, y, 1.782) for x, y in ((-.24, .485), (.24, .485), (.24, .588), (-.24, .588))], None, MAT('#e9ebee', .5)); c.part('bumperR', both=True); lathe_z(c, Matrix.Translation((.072, .335, 1.60)), [(.058, 0), (.060, .19), (.046, .19), (.0, .08)], 8, [MET('#d2d5da', .95), MET('#d2d5da', .95), SOOT]); blades(c, (.478, 1.742), (.232, 1.40), (.560, .50), (.335,), bow=.045, drop=.022, rows=2)
     c.sides = (1,); c.mat = None; c.part('shell', both=False); import dummy
     for P, N, I, st in dummy.parts((-SEATX, SEATY+.01, SEATZ), WHEEL, lo=True, legs=False):
         for q in I.tolist(): c.tri([P[i].tolist() for i in q], [N[i].tolist() for i in q], st)
@@ -256,13 +262,13 @@ def build_lo(S):
 def main():
     t0 = time.time(); out = sys.argv[1]; T = lambda s: print(f'{time.time()-t0:5.1f}s {s}'); RAW = '--raw' in sys.argv
     if '--form' in sys.argv: S = Surface(cage(), level=5, features=features); form(S, [(TX, ZF, .25, RF), (TX, ZR, .25, RR)], out, 'pico'); T('form'); return
-    c = Car('pico', r=RF, r2=RR, zF=ZF, zR=ZR, track=2*TX); c.shape_key = ('t16', ZF, ZR, RF, RR, OPF, OPR, BLADE.tolist(), BF.tolist(), BR.tolist(), [m.tolist() for m in MASK])
+    c = Car('pico', r=RF, r2=RR, zF=ZF, zR=ZR, track=2*TX); c.shape_key = ('t17', HEM, ZF, ZR, RF, RR, OPF, OPR, BLADE.tolist(), BF.tolist(), BR.tolist(), [m.tolist() for m in MASK])
     S, k, (WF, WR, ws, rs, dlo) = skin_of('pico', cage, features, lambda S: Skin(S, .092, lambda tag, a, b: .083 if tag[0] == 'R' and 6 <= tag[2] < 23 else .095), body, c, T, 165, '--quick' in sys.argv)
-    for n, v, d, st, p in (('slot', WF, .036, GRL, 'bumperF'), ('mouth', WF, .070, GRL, 'bumperF'), ('gill', WF, .055, BLK, 'bumperF'), ('lamp', WF, .064, BLK, 'lights'), ('tail', WR, .050, BLK, 'lights'), ('diff', WR, .092, TRIM, 'bumperR'), ('plate', WR, .018, PA, 'bumperR'), ('outlet', WR, .032, BLK, 'bumperR'), ('vent', TOP, .024, GRL, 'hood')): k.cover(c, k.lines[n], v, d, st, p, grow=.016 if n in ('tail', 'lamp') else .004)
-    liner(c, ZF, RF, OPF+.007, .46, .845, RUB, y0=.205, y1=.205, S=S); liner(c, ZR, RR, OPR+.007, .46, .850, RUB, y0=.225, y1=.21, S=S); T(f'{c.m.tris()} with floors')
+    for n, v, d, st, p in (('slot', WF, .036, GRL, 'bumperF'), ('mouth', WF, .070, GRL, 'bumperF'), ('gill', WF, .055, BLK, 'bumperF'), ('lamp', WF, .064, BLK, 'lights'), ('tail', WR, .050, BLK, 'lights'), ('plate', WR, .018, PA, 'bumperR'), ('outlet', WR, .032, BLK, 'bumperR'), ('vent', TOP, .024, GRL, 'hood')): k.cover(c, k.lines[n], v, d, st, p, grow=.016 if n in ('tail', 'lamp') else .004)
+    liner(c, ZF, RF, OPF+.007, .46, .845, RUB, y0=.205, y1=.205, S=S); liner(c, ZR, RR, OPR+.007, .46, .850, RUB, y0=.45, y1=.21, S=S); T(f'{c.m.tris()} with floors')
     for f, a in ((lamps, (S, WF, WR)), (face_, (S, WF)), (aero, (S, WF, WR)), (spoiler, (S,)), (outside, (S,)), (louvres, (S,)), (wheels, ()), (inside_, (S, ws, rs, dlo)), (bay, (S,))): n = c.m.tris(); c.frame(); f(c, *a); T(f'{f.__name__} {c.m.tris()-n}')
-    c.meta.update(lamps=[[-.53, .67, -1.72], [.53, .67, -1.72]], tails=[[-.66, .80, 1.66], [.66, .80, 1.66]], exhaust=[[.068, .318, 1.80], [-.068, .318, 1.80]])
-    m = c.done(); T(f'{m.tris()} triangles'); it = m.finish(ao=not RAW, rays=24, dist=1.1, n16=True); T(f"{len(it['P'])} corners"); items = [it]
-    if not RAW or '--lo' in sys.argv: l = build_lo(S); meta = dict(m.meta); m2 = l.done(); meta.update({q: m2.meta[q] for q in ('lo', 'hi', 'has')}); m2.meta = meta; it = m2.finish(ao=not RAW, rays=24, dist=1.1, n16=True); T(f"far version {m2.tris()} triangles, {len(it['P'])} corners"); items.append(it)
+    c.meta.update(lamps=[[-.53, .67, -1.72], [.53, .67, -1.72]], tails=[[-.66, .80, 1.66], [.66, .80, 1.66]], exhaust=[[.072, .335, 1.80], [-.072, .335, 1.80]], tailLine=spots(lamp_line(S, WR, [(.58, .797), (.75, .797), (.93, .800)], .004)[0], 6), lampLine=spots(lamp_line(S, WF, [(.38, .672), (.55, .69), (.74, .72), (.91, .742)], .004)[0], 6))
+    m = c.done(); T(f'{m.tris()} triangles'); it = lift(m.finish(ao=not RAW, rays=24, dist=1.1, n16=True)); T(f"{len(it['P'])} corners"); items = [it]
+    if not RAW or '--lo' in sys.argv: l = build_lo(S); meta = dict(m.meta); m2 = l.done(); meta.update({q: m2.meta[q] for q in ('lo', 'hi', 'has')}); m2.meta = meta; it = lift(m2.finish(ao=not RAW, rays=24, dist=1.1, n16=True)); T(f"far version {m2.tris()} triangles, {len(it['P'])} corners"); items.append(it)
     write_pack(out, items)
 if __name__ == '__main__': main()

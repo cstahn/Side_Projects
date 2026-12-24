@@ -21,7 +21,7 @@ def mixer(lo=False):
     visor(c, s, .13, .05, lamps=()); truck_mirror(c, s, 1.30, 2.03, zn+.24, back=PLASTIC); lightbar(c, 2.735, -3.22)
     # ---- wheels, frame, mudguards
     wk = dict(rim=STEELW, dish=STEELW, cap=STEELD, n=8); steer(c, seg=26, **wk); duals(c, seg=26, **wk); tag(c, 3.04, seg=24, **wk); FR = tint(PAINTS, smooth=30)
-    rails(c, -2.3, 3.98, cross=(-1.0, .6, 3.6)); running_gear(c, 1.90, prop=-1.4); fender(c, 1.90, .54, .62, .58, 1.225, a0=22, a1=170, st=PAINT2S, flap=False); fender(c, 3.04, .615, .56, .58, 1.225, a0=8, a1=158, st=PAINT2S)
+    rails(c, -2.3, 3.98, cross=(-1.0, .6, 3.6)); running_gear(c, 1.90, prop=-1.4); fender(c, 1.90, .54, .62, .58, 1.225, a0=22, a1=170, st=PAINT2S, flap=False); fender(c, 3.04, .615, .56, .58, 1.225, a0=8, a1=158, st=PAINT2S, flap=False)
     # ---- the drum: front head, belly, long cone, mouth
     pr = [(-1.86, .0), (-1.86, .30), (-1.78, .62), (-1.52, .90), (-1.05, 1.09), (-.35, 1.175), (.25, 1.175), (.75, 1.09), (1.45, .84), (2.05, .625), (2.34, .565)]; D = Drum((0, 2.075, .44), .225, pr, .8 if lo else 1.15); ns = 8 if lo else 28; a = np.linspace(0, 2*math.pi, ns+1); ls = F([-1.86, -1.70, -1.15, .40, 1.10, 2.34]) if lo else F([-1.86, -1.80, -1.66, -1.45, -1.18, -.88, -.58, -.28, .02, .32, .62, .90, 1.18, 1.46, 1.75, 2.04, 2.34]); WHITE_ = tint(PAINTS, smooth=60); BAND = tint(PAINT2S, smooth=60)
     mesh(c, D, a, ls, [BAND if i % (4 if lo else 14) < (1 if lo else 3) else WHITE_ for i in range(ns)], mirror=False)
@@ -64,10 +64,10 @@ def mixer(lo=False):
         ladder(c, -.86, .30, 1.00, 2.72, 3.36, 6, GALV); c.box((-1.03, 2.02, 2.92), (-.60, 2.045, 3.34), GALV, 'shell', 0, mirror=False)
     lathe(c, [(-1.05, 0), (-1.03, .20), (-.95, .275), (.95, .275), (1.03, .20), (1.05, 0)] if c.hi else [(-1.02, 0), (-.98, .27), (.98, .27), (1.02, 0)], WHITE_, 'shell', (0, 1.34, -1.90), 14 if c.hi else 5, 'x', True, 60, False)
     if not lo: [lathe(c, [(x-.02, .276), (x-.02, .283), (x+.02, .283), (x+.02, .276)], GALV, 'shell', (0, 1.34, -1.90), 14, 'x', True, 30, True) for x in (.62,)]; box(c, .55, .69, .88, 1.10, -1.98, -1.82, SF); c.tube(bend([(.80, 1.20, -1.70), (.98, .98, -1.30), (.98, 1.30, .4), (.60, 1.9, 2.3), (.44, 2.7, 2.72)], 9), .018, HOSE, 'shell', 5, mirror=False)
-    fueltank(c, .60, 1.12, .46, .90, -1.92, -1.12, st=ALU); airtank(c, .80, .64, -1.02, -.36); guard(c, 1.165, (.54, .80) , -1.02, 1.18, h=.09)
+    fueltank(c, .60, 1.12, .46, .90, -1.92, -1.12, st=ALU); airtank(c, .80, .64, -1.02, -.36); None if lo else guard(c, 1.165, (.54, .80) , -1.02, 1.18, h=.09)
     # ---- stern: bar of eight points a side
     None if lo else c.box((-1.13, .72, 3.92), (1.13, .92, 3.98), SF, 'shell', 0, mirror=False); el = [(REDL, a, a+.17, b, b+.30) for a in (.06, .29) for b in (.14, .56)]+[(AMB, .60, .94, .14, .44), (REDL, .60, .94, .56, .86)]
-    rearlamp(c, .93, .82, 4.02, .36, .19, [(a, 1-e_, 1-b, f, g) for a, b, e_, f, g in el]); underrun(c, 4.06, .56, 1.15, tape=not lo)
-    if not lo: [marker(c, (1.166, .67, z), (1, 0, 0), AMB) for z in (-.80, .95)]; plate(c, (0, .82, 3.986), .46, .10, 'W3T C0N', 'shell')
+    rearlamp(c, .93, .82, 4.02, .36, .19, [(a, 1-e_, 1-b, f, g) for a, b, e_, f, g in el]); underrun(c, 4.06, .56, .62, tape=not lo, arms=.46)
+    if not lo: [marker(c, (1.166, .67, z), (1, 0, 0), AMB) for z in (-.80, .95)]; plate(c, (0, .82, 3.988), .50, .125, 'W3T C0N', 'shell')
     c.piv.update(doorR=[1.13, 1.24, -3.69], doorL=[-1.13, 1.24, -3.69], lights=[0, 1.04, -4.02], bumperF=[-1.16, .69, -4.02], bumperR=[-1.16, .56, 3.96]); c.meta.update(lamps=[[-.90, 1.03, -4.06], [.90, 1.03, -4.06]], tails=[[-.93, .82, 4.03], [.93, .82, 4.03]]); return c
 if __name__ == '__main__': run(mixer)

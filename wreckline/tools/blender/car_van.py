@@ -90,7 +90,7 @@ def lamps(c, s):
     # tail: the same flap, lying on its side; both point at the middle
     q = ln['lamp']; a, b = q.min(0), q.max(0); c.recess(sk, closed(q, 'hole', False, h=.10), .008, .030, GLOSSB, GLOSSB, 'lights', h=.16); m = (a[1]+b[1])/2; v = F([(a[0]+.022, b[1]-.035), (b[0]-.022, m), (a[0]+.022, a[1]+.035)]); c.bead(sk, dense(v, .10), .028, .020, .016, REDL, 'lights', flat=True, caps=False)
     if c.hi: c.panel(Off(sk, -.002), [closed(q, 'hole', False, h=.10)], tint(LENSS, '#ff6a5c'), 'lights', even(a[0], b[0], .16), [m], edge=False); t = np.linspace(L-.26, L, 5); c.bead(sk, np.stack([t, 0*t+2.0], -1), .002, .022, .010, REDL, 'lights')
-    c.piv['lights'] = [0, .78, -2.44]; c.meta.update(lamps=[[-.66, .74, -2.42], [.66, .74, -2.42]], tails=[[-.88, 1.10, 2.42], [.88, 1.10, 2.42]])
+    c.piv['lights'] = [0, .78, -2.44]; c.meta['tailbox'] = (.5, 1.6); c.meta.update(lamps=[[-.66, .74, -2.42], [.66, .74, -2.42]], tails=[[-.88, 1.10, 2.42], [.88, 1.10, 2.42]])
 
 def inside_(c, s):
     """No seat, no wheel: a shelf of electronics under the glass, a rack of parcels where the driver should be, the load behind a bulkhead."""
@@ -108,7 +108,7 @@ def outside(c, s):
     sk, A, L, XT = s['sk'], s['A'], s['L'], s['XT']; sd = lambda *p: sk.at_side(*F(p).T)
     for a in A: house(c, sk, a, .56, low=.29)
     # floor with the battery, beams
-    c.box((0, .19, -1.12), (.74, .31, 1.06), BLACK, 'shell')
+    c.box((0, .19, -1.12), (.74, .31, 1.06), CASE, 'shell')
     if c.hi: c.cap([(0, .27, -2.32), (.76, .27, -2.2), (.62, .27, -1.0), (0, .27, -1.0)], (0, -1, 0), BLACK, 'shell'); c.cap([(0, .28, 1.0), (.62, .28, 1.0), (.62, .28, 1.95), (.80, .28, 2.36), (0, .28, 2.40)], (0, -1, 0), BLACK, 'shell')
     nosebay(c, -2.22, .54, .34, 1.02, -2.03, electric=True, plain=True); crash(c, .52, -2.32, .44); crash(c, .42, 2.33, .70); c.grid(F([[(a, .30, 2.36), (a, .52, 2.36), (a, .52, 2.20)] for a in (0, .86)]), CLAD, 'shell', look=(0, .3, 1))
     # wheels with aero covers

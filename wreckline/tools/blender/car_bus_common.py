@@ -9,7 +9,11 @@
   led       dot matrix text        vinyl  stuck-on lettering        bus_wheel  22.5 inch truck wheel, front or twin tyres at the rear        ear  hanging bus mirror
 """
 from kit_b import *
+import kit_b as KB
 import contextlib
+import car_tall_common as TC
+from car_tall_common import pans, silencer, spine, exhaust, tip, card, sillplate, plate, DRUM, PAN1, PAN2, PAN3, PIPE, CASE, BRIGHT, SILL, BAY
+write_pack = TC.writer(write_pack)      # tail and lamp lines, no black undersides
 
 class Hull(Skin):
     def __init__(s, pts, top, bottom, ye, ra, rb, feats=(), yref=1.0, y0=.05, y1=3.1):
@@ -52,8 +56,10 @@ RUBB = Style('#0c0c0d', MATTE, .22)
 srgb = lambda v: np.where(v > .0031308, 1.055*np.power(np.maximum(v, 1e-9), 1/2.4)-.055, 12.92*v)*255
 lin_ = lambda c: np.where(F(c)/255 > .04045, ((F(c)/255+.055)/1.055)**2.4, F(c)/255/12.92)
 
+KINDS['gap'] = dict(KINDS['gap'], r=.0008)      # a bus is seen from ten metres away: a rounded edge that mirrors the sun is a third of a pixel there and sparkles
 class BusCar(Car):
     side = None; lights = (); shade = True; ambient = .10
+    def rim(c, S, loop, st, part, *a, **k): return Car.rim(c, S, loop, tint(st, [v*.22 for v in st.col]) if st.kind in (PAINT, PAINT2) else st, part, *a, **k)      # painted edges are dark from the start, for the same reason
     @contextlib.contextmanager
     def on(c, s): o = c.side; c.side = s; yield; c.side = o
     def tri(c, P, N, st, part, mirror=True, col=None):
@@ -165,7 +171,7 @@ def bus_wheel(c, front, w=.285, R=.302, r=None, prof=None, holes=10, hole=(.205,
     """22.5 inch truck wheel. front: the bolted plate bulges out; rear (twin = x of the inner tyre's middle): it lies deep inside and the hub of the axle stands in it.
     w: tyre width, R: outer radius of the rim, prof: plate [(radius, x), ...] from hub to rim, hole: (radius of the ring of hand holes, half size along, half size across), tyre_x: middle of the tyre from the pivot."""
     r = r or (c.r if front else c.r2); z = c.zF if front else c.zR; pn = 'wheelFR' if front else 'wheelRR'; O = F((c.tx, r, z)); T = O+F((tyre_x, 0, 0)); c.piv[pn] = [c.tx, r, z]; c.piv[pn[:-1]+'L'] = [-c.tx, r, z]; h = w/2; g = lambda t: lerp(R, r, t)
-    face = face or Style('#a6a9ad', METAL, .74); lip = lip or Style('#c4c7ca', METAL, .86); nut = nut or CHROME; hub = hub or Style('#8d9094', METAL, .66); barrel = Style('#1a1b1d', METAL, .4); tr = Style('#262627', RUBBER, .2, 0); tw = Style('#2a2a2c', RUBBER, .34, 1.0); prof = prof or ([(0, .150), (.105, .150), (.165, .146), (.215, .126), (.262, .084), (.32, .03)] if front else [(0, -.052), (.105, -.050), (.17, -.050), (.21, -.040), (.262, -.004), (.32, .05)])
+    face = face or Style('#a6a9ad', METAL, .74); lip = lip or Style('#c4c7ca', METAL, .86); nut = nut or CHROME; hub = hub or Style('#8d9094', METAL, .66); barrel = Style('#1a1b1d', METAL, .4); tr = Style('#464648', RUBBER, .2, 0); tw = Style('#323234', RUBBER, .34, 1.0); prof = prof or ([(0, .150), (.105, .150), (.165, .146), (.215, .126), (.262, .084), (.32, .03)] if front else [(0, -.052), (.105, -.050), (.17, -.050), (.21, -.040), (.262, -.004), (.32, .05)])
     if c.lo:
         if cover: x = float(Dish(O, prof).f(.1)); c.turn([(h*.80, R), (h*.95, lerp(R, r, .8)), (-h*.9, r)], 8, [tw, tr], pn, T, a0=.2); c.turn([(x, 0), (tyre_x+h*.80, R)], 8, tint(face, kind=MATTE), pn, O, a0=.2); return
         sg = 12; c.turn([(h*.90, R), (h*.94, g(.85)), (-h*.9, r)], sg, [tw, tr], pn, T, a0=.2); d = Dish(O, prof); c.turn([(float(d.f(.02)), 0), (tyre_x+h*.60, R*.86), (tyre_x+h*.90, R)], sg, [tint(face, kind=MATTE), lip], pn, O, a0=.2, ang=20)
@@ -181,7 +187,7 @@ def bus_wheel(c, front, w=.285, R=.302, r=None, prof=None, holes=10, hole=(.205,
     ps = [loop_of(circ(Rd, seg)), loop_of(circ(rh, 20 if not cover else 12), hole=True)]+[loop_of(o[::-1], 'flat', True) for o in H]; k = np.linspace(-Rd, Rd, 2); lat = [circ(rr, n)*1.0 for rr, n in (((rh+hole[0]-hole[2])/2+.004, 24),)]; lat = np.concatenate(lat); U, Tq, _ = weave(ps, lat, .03, keep=.3); c.sheet(D, U, Tq, face, pn)
     x0 = D.P(np.array([Rd]), np.array([0.]))[0, 0]-O[0]; c.turn([(x0, Rd), (x0-.022, Rd-.001)], seg//2, barrel, pn, O)
     for o in () if cover else H: A = D.P(*o.T); c.strip(A, A-F((.016, 0, 0)), *([-unit(np.concatenate([np.zeros((len(o), 1)), (A-A.mean(0))[:, 1:]], 1))]*2), tint(face, [v*.55 for v in face.col]), pn, close=True)
-    xb = min(float(D.f(hole[0])), float(D.f(R-.04)))-.050; c.turn([(xb, R-.030), (xb, 0)], 18, BLACK, pn, O, flip=True)
+    xb = min(float(D.f(hole[0])), float(D.f(R-.04)))-.050; c.turn([(xb, R-.030), (xb, 0)], 18, BLACK, pn, O, flip=True); None if cover else c.turn([(min(xd+.03, xb-.02), R-.03), (min(xd+.03, xb-.02), 0)], 12, DRUM, pn, O)
     x = float(D.f(rh)); cap = cap or hub
     if cover: c.turn([(x-.004, rh), (x+.004, rh-.006), (x+.004, 0)], 12, hub, pn, O, flip=True, ang=35)
     elif front: c.turn([(x, rh), (x+.010, rh-.004), (x+.014, rh-.016), (x+.034, rh-.028), (x+.044, rh-.056), (x+.044, 0)], 18, [hub, hub, hub, cap, cap], pn, O, flip=True, ang=35)
@@ -268,17 +274,17 @@ def inside(c, s, seat=None, wall='#9aa1a8', ceil='#e9e9e4', floor='#4d535b', sea
     seats: [(x, z, floor height or None)], doors: [(side, z0, z1)] where the wall is open to the floor, poles: [(x, z)], k: strength of the light lines per metre."""
     W, W2, Cg, Fl = lit(wall), lit(wall2 or '#5b636c'), lit(ceil), lit(floor); y0 = s['floor']; y1 = y0+.25; y2 = .95; zs = plat; z2 = 3.46; hc, hx = 2.60, 2.455; fz = -4.72
     ev = lambda a, b, h=step: np.linspace(a, b, max(1, round((b-a)/h))+1); flat = lambda x0, x1, z0, z1, y, st, up=1, nx=2: c.grid(F([[(x, y, z) for z in ev(z0, z1)] for x in np.linspace(x0, x1, nx+1)]), st, 'shell', 20, look=(0, up, 0))
-    zf0, zf1, zr0, zr1 = s['A'][0][0]-.61, s['A'][0][0]+.61, s['A'][1][0]-.61, s['A'][1][0]+.61; xb = .54
-    flat(0, xb, fz, zs, y0, Fl); flat(xb, xw, zf1, zs, y0, Fl, nx=2); flat(xb, xw, fz, zf0, y0, Fl, nx=1); flat(0, xb, zs, z2, y1, Fl); flat(xb, xw, zs, zr0, y1, Fl, nx=1); flat(0, xw, zr1 if zr1 < z2 else z2, back, y2, Fl) if zr1 >= z2 else (flat(xb, xw, zr1, z2, y1, Fl, nx=1), flat(0, xw, z2, back, y2, Fl))
+    zf0, zf1, zr0, zr1 = s['A'][0][0]-.61, s['A'][0][0]+.61, s['A'][1][0]-.61, s['A'][1][0]+.61; xb = .54; tag = [(a[0]-.56, min(a[0]+.56, back-.01)) for a in s['A'][2:]]      # a third axle under the last bench
+    flat(0, xb, fz, zs, y0, Fl); flat(xb, xw, zf1, zs, y0, Fl, nx=2); flat(xb, xw, fz, zf0, y0, Fl, nx=1); flat(0, xb, zs, z2, y1, Fl); flat(xb, xw, zs, zr0, y1, Fl, nx=1); flat(0, xw, zr1 if zr1 < z2 else z2, back, y2, Fl) if zr1 >= z2 else (flat(xb, xw, zr1, z2, y1, Fl, nx=1), flat(0, xw if not tag else xb, z2, back, y2, Fl)); tag and flat(xb, xw, z2, tag[0][0], y2, Fl, nx=1)
     for z, a, b in ((zs, y0, y1), (z2, y1, y2)): c.grid(F([[(x, a, z), (x, b, z)] for x in (0, .55, xw)]), W2, 'shell', look=(0, 0, -1))
-    for z0, z1, y in ((zf0, zf1, y0), (zr0, zr1, y1)):      # wheel boxes
+    for z0, z1, y in [(zf0, zf1, y0), (zr0, zr1, y1)]+[(a, b, y2) for a, b in tag]:      # wheel boxes
         t = 1.075; c.grid(F([[(xb, y, z), (xb, t, z)] for z in ev(z0, z1)]), W2, 'shell', look=(-1, 0, 0)); c.grid(F([[(xb, t, z), (xw, t, z)] for z in ev(z0, z1)]), W2, 'shell', look=(0, 1, 0)); [c.cap([(xb, y, z), (xw, y, z), (xw, t, z), (xb, t, z)], (0, 0, n), W2, 'shell') for z, n in ((z0, -1), (z1, 1))]
     for sd in ('R', 'L'):
         with c.on(sd):
-            a = fz; cuts = sorted([(d[1], d[2], 0) for d in doors if d[0] == sd]+[(zf0, zf1, 1), (zr0, zr1, 1)])+[(back, back, 0)]
+            a = fz; cuts = sorted([(d[1], d[2], 0) for d in doors if d[0] == sd]+[(zf0, zf1, 1), (zr0, zr1, 1)]+[(a, b, 1) for a, b in tag])+[(back, back, 0)]
             for d0, d1, box in cuts:
                 if box: c.grid(F([[(xw, 1.07, z), (xw-.01, wl-.03, z), (xw+.045, wl, z)] for z in (d0, d1)]), W, 'shell', 30, look=(-1, .2, 0))
-                if d0-a > .1: c.grid(F([[(xw, y0, z), (xw, .80, z), (xw-.01, wl-.03, z), (xw+.045, wl, z)] for z in ev(a, d0)]), W, 'shell', 30, look=(-1, .2, 0))
+                if d0-a > .1: c.grid(F([[(xw, y0 if a < zr1-.01 else .79, z), (xw, .80, z), (xw-.01, wl-.03, z), (xw+.045, wl, z)] for z in ev(a, d0)]), W, 'shell', 30, look=(-1, .2, 0))
                 a = d1
     c.grid(F([[(xw+.03, hx-.03, z), (xw-.02, hx-.02, z), (lines_x+.07, hc-.025, z), (lines_x+.05, hc, z), (lines_x-.05, hc, z), (lines_x-.07, hc-.012, z), (0, hc, z)] for z in ev(-4.50, back+.12, .8)]), Cg, 'shell', 28, look=(0, -1, 0)); c.grid(F([[(x, hc-.01, z) for z in (-4.88, -4.50)] for x in (0, .5, 1.0)]), Cg, 'shell', look=(0, -1, 0))
     for sx in ((1, -1)): z = ev(line[0], line[1], 1.3); c.grid(F([[(sx*(lines_x-.022), hc-.004, a), (sx*(lines_x+.022), hc-.004, a)] for a in z]), WHITE_L, 'shell', look=(0, -1, 0), mirror=False)
@@ -318,9 +324,26 @@ def lo_top(c, sk, cap, us, part='shell', mid=(.5,)):
     w = sk.fold(us); rows = [cap(w), sk.qa(us)]+[lerp(sk.qa(us), sk.qb(us), m) for m in mid]+[sk.qb(us)]; P = [sk.P(us, q) for q in rows]; N = [sk.N(us, q) for q in rows]
     for i in range(len(rows)-1): c.strip(P[i], P[i+1], N[i], N[i+1], PAINTS, part)
     M = P[-1]*[0, 0, 1]; M[:, 1] = sk.H(M[:, 0], M[:, 2]); c.strip(P[-1], M, N[-1], np.broadcast_to(F((0, 1, 0)), M.shape), PAINTS, part)
-def backing(c, S, lines, st=None, d=.013, w=.030, h=.9):
+def true(S, p, h, tol=.002):
+    """Fewest points of a line on the chart that stay within tol of the real curve on the body. thin() only sees the chart, where a corner of the bus is straight: two panels then cut it differently and one looks in between them."""
+    p = F(p); X = S.P(*p.T); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]; o = [0]; i = 0; n = len(p)
+    while i < n-1:
+        j = i+1
+        while j+1 < n and d[j+1]-d[i] <= h:
+            a, b = X[i], X[j+1]; e = b-a; q = X[i+1:j+1]-a; t = np.clip(q@e/max(e@e, 1e-12), 0, 1)
+            if np.linalg.norm(q-t[:, None]*e, axis=1).max() > tol: break
+            j += 1
+        o.append(j); i = j
+    return p[o]
+def TrueLoop(S, pieces, h, tol=.002, **k):
+    """kit_b's Loop, its lines thinned by true()."""
+    if Q['lo']: return Loop(pieces, h=h, **k)
+    o = KB.thin; KB.thin = lambda p, h_, a: true(S, p, h, tol)
+    try: return Loop(pieces, h=h, **k)
+    finally: KB.thin = o
+def backing(c, S, lines, st=None, d=.013, w=.034, h=.9):
     """Black behind the sealing gaps, so that no light from inside shines through them."""
-    if c.hi: [tape(c, S, thin(p, h, 12), w, st or BLACK, lift=-d) for p in lines]
+    if c.hi: [tape(c, S, true(S, p, h, .004), w, st or BLACK, lift=-d) for p in lines]
 def lining(c, S, pieces, d, st, part='shell', h=.30, mirror=True):
     """Inner side of a piece of the skin: the same outline, d metres in, seen from inside."""
     if c.lo: return

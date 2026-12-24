@@ -6,6 +6,9 @@
   raised    a thin plate with bevelled edges on any surface; studs: bolts and rivets; truckwheel: commercial wheel with hand holes; and the small things a working vehicle has."""
 from kit_b import *
 import copy
+import car_tall_common as TC
+from car_tall_common import pans, silencer, spine, exhaust, tip, card, sillplate, DRUM, PAN1, PAN2, PAN3, PIPE, CASE, BRIGHT, SILL, BAY
+write_pack = TC.writer(write_pack)      # tail and lamp lines, no black undersides
 KINDS['cut'] = dict(off=.0020, r=0, steps=0, deep=0)      # the far side of a joint between two plates that never move: a gap, but the neighbour draws its wall
 from functools import lru_cache
 
@@ -165,7 +168,7 @@ def small(c, S, s, at, h, st, part, mirror=False, dirx=1, wide=None, bold=.17, l
 def nplate(c, at, w=.46, h=.108, text='T1L 0SS', part='bumperR', face=1, col='#e4e7ea', ink='#15161a'):
     """Number plate with real letters. at: middle of its front; face: 1 looks back, -1 looks forward."""
     x, y, z = at; f = Flat((x, y, z), (face, 0, 0), (0, 1, 0)); o = rrect(w, h, .012, 2); c.floor(f, closed(o, 'flat', False), 0, Style(col, MATTE, .55), part, .3 if c.lo else getattr(c, 'platestep', .058), False)
-    if c.hi: small(c, f, text, (0, -h*.29), h*.58, Style(ink, MATTE, .5), part, False, lift=.0025, track=.10, font='Inter-SemiBold'); e = np.concatenate([o, o[:1]]); P = f.P(*e.T); c.grid(np.stack([P, P-f.n*.008], 1), Style(col, MATTE, .55), part, look=lambda m: (m-F(at))*[1, 1, 0], mirror=False)
+    if c.hi: TC.sign(c, text, (x, y, z), h*.62, Style(ink, MATTE, .5), part, U=(face, 0, 0), font='Inter-Bold', track=.10, fit=w*.86, up=.0025); e = np.concatenate([o, o[:1]]); P = f.P(*e.T); c.grid(np.stack([P, P-f.n*.008], 1), Style(col, MATTE, .55), part, look=lambda m: (m-F(at))*[1, 1, 0], mirror=False)
 
 # ====================================================================== things on a surface
 def raised(c, S, outline, lift, st, part, bevel=.004, mirror=True, h=.09, foot=-.002, top=None):
@@ -235,7 +238,7 @@ def truckwheel(c, front, R, w, face, prof, holes=8, hole=None, lip=None, barrel=
     """Commercial wheel. R rim radius, w tyre width; prof [(r, x)] = section of the face, x from the wheel's middle plane; hole: outline [(share of the sector -.5...5, r)] of one opening;
     hub (radius, how far it stands out), nuts on radius nutR, lugs = blocks on the tyre's shoulder, square = how square the tyre is."""
     r = c.r if front else c.r2; z = c.zF if front else c.zR; part = 'wheelFR' if front else 'wheelRR'; O = F((c.tx, r, z)); c.piv[part] = [c.tx, r, z]; c.piv[part[:-1]+'L'] = [-c.tx, r, z]
-    lip = lip or Style('#b4b7bb', METAL, .80); barrel = barrel or Style('#1a1b1d', METAL, .4); hh = w/2; tr = Style('#262627', RUBBER, .2, 0); tw = Style('#29292b', RUBBER, .32, 1.0); g = lambda k: lerp(R, r, k); xo = lambda q: float(np.interp(q, [p[0] for p in prof], [p[1] for p in prof])); sq = square
+    lip = lip or Style('#b4b7bb', METAL, .80); barrel = barrel or Style('#1a1b1d', METAL, .4); hh = w/2; tr = Style('#464648', RUBBER, .2, 0); tw = Style('#323234', RUBBER, .32, 1.0); g = lambda k: lerp(R, r, k); xo = lambda q: float(np.interp(q, [p[0] for p in prof], [p[1] for p in prof])); sq = square
     if c.lo:
         n = loseg; fl = tint(face, kind=MATTE) if face.kind == METAL else face; c.turn([(hh*.92, R), (hh*.97, r), (-hh*.92, r)] if n < 12 else [(hh*.92, R), (hh, g(.5)), (hh*.86, r), (-hh*.92, r)], n, [tw, tr] if n < 12 else [tw, tw, tr], part, O, a0=math.pi/2)
         if n < 12: a = np.arange(n)*2*math.pi/n+math.pi/2; c.cap(O+np.stack([0*a+hh*.86, R*np.sin(a), R*np.cos(a)], -1), (1, 0, 0), fl, part); return
@@ -257,6 +260,7 @@ def truckwheel(c, front, R, w, face, prof, holes=8, hole=None, lip=None, barrel=
     if nuts:
         nr = nutR or R*.40; i0 = len(c.bag); studs(c, S, [(0, nr)], .0165, .030, nutst or lip, part, seg=6, cone=.66); around(c, i0, nuts, O)
     x0 = xo(r0); hr, hx = hub; hs = hubst or face; c.turn([(x0-.004, max(r0, hr)), (x0+.004, hr), (x0+hx*.82, hr*.94), (x0+hx, hr*.80), (x0+hx, hr*.50), (x0+hx-.006, 0)], hseg or (12 if simple else 14), [hs, hs, hs, hs, capst or SATIN], part, O, flip=True, ang=35)
+    if not simple: c.turn([(-hh*.52, R-.03), (-hh*.52, .06), (-hh*.70, .05), (-hh*.70, 0)], 12, DRUM, part, O)      # its inner side, seen when the car is on its back
     if simple or not brake: c.turn([(-hh*.30, R-.03), (-hh*.30, 0)], 12, BLACK, part, O, flip=True); return
     xd = -hh*.05; ds = Style('#7c7e81', DISC_K, .6); c.turn([(xd-.02, disc), (xd+.016, disc), (xd+.016, disc*.62), (xd+.05, disc*.5), (xd+.05, 0)], 16, [IRON, ds, IRON, IRON], part, O, flip=True, ang=30); c.turn([(xd-.05, disc*1.05), (xd-.05, 0)], 10, BLACK, part, O, flip=True); c.tube([O+F((x, 0, 0)) for x in (-.40, xd-.02)], .04, IRON, 'shell', 8)
     if cal: t0 = math.radians(20 if front else 160); th = np.linspace(-.42, .42, 7)+t0; cs = Style(cal, MATTE, .7); G = F([[O+F((xd+p, q*math.sin(t), q*math.cos(t))) for p, q in ((-.03, disc*.66), (.045, disc*.66), (.058, disc*.78), (.058, disc*1.0), (.030, disc*1.12), (-.03, disc*1.12))] for t in th]); c.grid(G, cs, 'shell', 40, wv=True); ta = lambda t, s: F((0, math.cos(t), -math.sin(t)))*s; c.cap(G[0], ta(th[0], -1), cs, 'shell'); c.cap(G[-1], ta(th[-1], 1), cs, 'shell')
@@ -296,6 +300,9 @@ def truckcab(c, wheel, dash, w, floor, seats=(), glass=None, col=TRIM, seatcol=L
 def house(c, sk, arch, inner, n=13, part='shell', st=BLACK, low=.31):
     """Wheel housing with as few triangles as you like (kit_b's has 76 a wheel)."""
     z0, y0, R = arch; e = math.degrees(math.asin((low-y0)/R)); a = np.radians(np.linspace(e, 180-e, n if c.hi else 6)); ca, sa = np.cos(a), np.sin(a); q = sk.at_side(z0+R*ca, np.maximum(y0+R*sa, .17)); xo = sk.P(*q.T)[:, 0]-(.028 if c.hi else .012); g = np.stack([np.stack([k, y0+(R+.012)*sa, z0+(R+.012)*ca], -1) for k in (xo, 0*xo+inner)]); c.grid(g, st, part, look=lambda p: F((0, y0, z0))-p*[0, 1, 1]); c.cap(g[-1], (1, 0, 0), st, part)
+def far_driver(c, seat):
+    """The driver in the far version: a dark body and a white helmet, 24 triangles."""
+    s = F(seat); c.box(s+F((-.20, 0, .0)), s+F((.20, .56, .26)), CLOTH, 'shell', mirror=False); c.box(s+F((-.12, .60, .0)), s+F((.12, .86, .26)), Style('#e9eaec', MATTE, .7), 'shell', mirror=False)
 def crash(c, y, z, w, part='shell', h=.055):
     """Crash beam behind a bumper, plain."""
     if c.lo: return
@@ -305,7 +312,7 @@ def nosebay(c, z, w, y0, y1, zb, part='shell', col=GREYM, electric=False, plain=
     """What stands behind the grille and under the bonnet: radiator pack, inner wings, engine or drive unit, tanks."""
     if c.lo: return c.box((0, y0, z+.12), (w*.85, y1-.20, zb), BLACK, part)
     c.box((0, y0, z), (w*.80, y1-.06, z+.05), IRON, part, .008*q); c.cap([(-w*.76, y0+.03, z-.001), (w*.76, y0+.03, z-.001), (w*.76, y1-.09, z-.001), (-w*.76, y1-.09, z-.001)], (0, 0, -1), GRILL, part, False); d = zb-z
-    c.cap([(0, y0-.1, zb), (w, y0-.1, zb), (w, y1, zb), (0, y1, zb)], (0, 0, -1), BLACK, part); c.cap([(0, y0-.02, z), (w, y0-.02, z), (w, y0-.02, zb), (0, y0-.02, zb)], (0, 1, 0), BLACK, part); c.cap([(w, y0-.02, z), (w, y0-.02, zb), (w, y1-.02, zb), (w, y1-.1, z)], (-1, 0, 0), BLACK, part)
+    c.cap([(0, y0-.1, zb), (w, y0-.1, zb), (w, y1, zb), (0, y1, zb)], (0, 0, -1), BAY, part); c.cap([(0, y0-.02, z), (w, y0-.02, z), (w, y0-.02, zb), (0, y0-.02, zb)], (0, 1, 0), BAY, part); c.cap([(w, y0-.02, z), (w, y0-.02, zb), (w, y1-.02, zb), (w, y1-.1, z)], (-1, 0, 0), BAY, part)
     if electric: c.box((0, y0+.05, z+d*.30), (w*.45, y1-.14, zb-d*.12), ALU, part, .03*q, taper=(.9, .9)); c.box((0, y1-.15, z+d*.36), (w*.32, y1-.06, zb-d*.2), SATIN, part, .02); c.tube([(.10, y1-.08, z+d*.45), (.30, y1-.05, z+d*.35), (.42, y1-.16, z+d*.3)], .014, Style('#e06a10', MATTE, .5), part, 6)
     else: c.box((0, y0, z+d*.28), (w*.34, y1-.18, zb-.04), IRON, part, .02*q); c.box((.04, y1-.20, z+d*.30), (w*.36, y1-.10, zb-.06), col, part, .025*q, taper=(.85, .96)); c.tube([(w*.15, y1-.10, z+d*.4), (w*.45, y1-.10, z+d*.2), (w*.62, y1-.2, z+.03)], .035, ALU, part, 8)
     if electric: return

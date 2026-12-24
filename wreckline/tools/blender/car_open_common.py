@@ -9,6 +9,9 @@ import os, sys, math, contextlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit_b import *
 from kit_b import _grid, _cap
+import car_tall_common as TC
+from car_tall_common import pans, silencer, spine, exhaust, tip, card, sillplate, plate, DRUM, PAN1, PAN2, PAN3, PIPE, CASE, BRIGHT, SILL, BAY
+write_pack = TC.writer(write_pack)      # tail and lamp lines, no black undersides
 import dummy
 from mathutils.geometry import tessellate_polygon
 
@@ -199,7 +202,7 @@ def shape(c, S, outline, st, part, h=.06, back=None, thick=.016, kind='arch', ho
 # ------------------------------------------------------------------ a wheel is drawn at the origin, axle = x, outside = +x, and then put in its place (and mirrored)
 def tyre_blocks(c, r, w, rows, part, h=.013, mirror=True, st=None):
     """Real tread blocks with soft edges (8 corners each). rows: (x0, x1, share of the pitch, lead (metres round the tyre the outer end runs ahead), number, phase, drop of the outer end, both sides?)."""
-    st = st or Style('#1b1b1c', RUBBER, .25, 1.0); P0 = []; N0 = []
+    st = st or Style('#343436', RUBBER, .25, 1.0); P0 = []; N0 = []
     for x0, x1, sh, lead, n, ph, dr, two in rows:
         d = math.pi*sh/n; a = 2*math.pi*(np.arange(n)+ph)/n; q = lead/r
         for sx in (1, -1) if two else (1,):

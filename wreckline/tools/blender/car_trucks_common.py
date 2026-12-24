@@ -3,9 +3,12 @@ flat and dished surfaces, shaped wheel arches and flares, knobbly tyres with rea
 Space as in kit_b: x right, y up, front -z, metres; the right half is drawn, tri() mirrors it."""
 from kit_b import *
 import time
+import car_tall_common as TC
+from car_tall_common import pans, silencer, spine, exhaust, tip, card, sillplate, plate, DRUM, PAN1, PAN2, PAN3, PIPE, CASE, BRIGHT, SILL, BAY
+write_pack = TC.writer(write_pack)      # tail and lamp lines, no black undersides
 KINDS.update(win=dict(off=0, r=.006, steps=1, deep=.030, st=None), lip=dict(off=0, r=.004, steps=0, deep=.022, st=None), plate=dict(off=.0015, r=.004, steps=0, deep=.010, st='dark'))
 GLYPH.update({'B': '00-04-14-23-12-02 12-21-10-00', 'D': '00-04-14-23-21-10-00', 'G': '24-04-00-20-22-12', 'J': '24-20-00-01', 'Q': '00-04-24-20-00 11-20'})      # letters kit_b has no need of
-TREAD = Style('#262627', RUBBER, .2, 1.0); WALL = Style('#2a2a2c', RUBBER, .34, 1.0); STEELB = Style('#141517', METAL, .42); FRAME = Style('#1b1c1f', MATTE, .42); ZINC = Style('#a4a7ab', METAL, .55); RED = Style('#b3130f', MATTE, .7); YEL = Style('#d9a514', MATTE, .72)
+TREAD = Style('#484849', RUBBER, .2, 1.0); WALL = Style('#323234', RUBBER, .34, 1.0); STEELB = Style('#141517', METAL, .42); FRAME = Style('#1b1c1f', MATTE, .42); ZINC = Style('#a4a7ab', METAL, .55); RED = Style('#b3130f', MATTE, .7); YEL = Style('#d9a514', MATTE, .72)
 
 class Truck(Car):
     """Car whose boxes belong to the shell unless told otherwise; its far version is a little coarser than the kit's."""
@@ -101,7 +104,7 @@ def lugs(c, O, rows, th, part, st=TREAD, sides=(1,)):
         for Q, W, nn in ((T0, B0, n0), (T1, B1, n1)): quads(Q[:, i], Q[:, j], W[:, j], W[:, i], nn[:, i], nn[:, j], nn[:, j], nn[:, i])
         for k in (0, m-1):
             if abs(R[k, 1]-R[k, 2])+abs(R[k, 0]-R[k, 5]) > .004: quads(T0[:, k], T1[:, k], B1[:, k], B0[:, k], n0[:, k], n1[:, k], n1[:, k], n0[:, k])
-def tyre(c, O, R, r, w, part, seg=44, kind='at', n=16, hl=.020, x0=0.0):
+def tyre(c, O, R, r, w, part, seg=44, kind='at', n=16, hl=.020, x0=0.0, inner=True):
     """Tyre with real blocks. R rim radius, r outside radius, w width, hl height of the blocks. kind: 'at' all-terrain, 'bar' tractor bars, 'road' truck tyre with grooves only."""
     h = w/2; O = F(O)+F((x0, 0, 0)); g = lambda a, b=0: lerp(R, r, a)+b; sg = seg if c.hi else 12
     if c.lo:
@@ -113,12 +116,12 @@ def tyre(c, O, R, r, w, part, seg=44, kind='at', n=16, hl=.020, x0=0.0):
         x = [.86]+[v for q in (.32, -.32) for v in (q+.045, q, q-.045)]+[-.86]; q = [r-.004, r, r-.010, r, r, r-.010, r, r-.004]
         if kind == 'road': c.turn([(h*.80, R), (h*.95, lerp(R, r, .14)), (h*1.0, g(.45)), (h*.965, g(.80)), (h*.86, r-.004)], sg, WALL, part, O, ang=60)
         else: c.turn([(h*.90, R), (h*.86, r-.004)], sg, WALL, part, O, ang=60)
-        c.turn([(h*a, b_) for a, b_ in zip(x, q)], sg, Style('#262627', RUBBER, .2, 0), part, O, ang=12); c.turn([(-h*.86, r-.004), (-h*1.0, g(.50)), (-h*.84, R)], sg//2, WALL, part, O, ang=60); return
+        c.turn([(h*a, b_) for a, b_ in zip(x, q)], sg, Style('#464648', RUBBER, .2, 0), part, O, ang=12); c.turn([(-h*.86, r-.004), (-h*1.0, g(.50)), (-h*.84, R)], sg//2, WALL, part, O, ang=60); return
     wall = [(h*.80, R), (h*.95, lerp(R, r, .14)), (h*1.0, g(.45)), (h*.985, g(.70)), (h*.86, b-.004), (h*.45, b)]; c.turn(wall, sg, WALL, part, O, ang=75); c.turn([(h*.45, b), (-h*.45, b)], sg, TREAD, part, O, ang=75); c.turn([(-h*.45, b), (-h*.86, b-.004), (-h*.98, g(.55)), (-h*.80, R)], sg//2, WALL, part, O, ang=75)
     if not n: return
     t = np.linspace(0, 2*math.pi, n, endpoint=False); p = 2*math.pi/n
     if kind == 'at':
-        lugs(c, O, [(h*.50, r, b-.004, -.02, p*.27), (h*.86, r-.003, b-.008, .00, p*.30), (h*1.02, g(.745), g(.73), .02, p*.26, h*.965), (h*1.01, g(.60), g(.60), .02, p*.17, h*.98)], t, part, sides=(1,)); lugs(c, O, [(h*.50, r, b-.004, -.02, p*.27), (h*.93, r-.010, g(.80), .02, p*.28)], t, part, sides=(-1,))
+        lugs(c, O, [(h*.50, r, b-.004, -.02, p*.27), (h*.86, r-.003, b-.008, .00, p*.30), (h*1.02, g(.745), g(.73), .02, p*.26, h*.965), (h*1.01, g(.60), g(.60), .02, p*.17, h*.98)], t, part, sides=(1,)); inner and lugs(c, O, [(h*.50, r, b-.004, -.02, p*.27), (h*.93, r-.010, g(.80), .02, p*.28)], t, part, sides=(-1,))
         lugs(c, O, [(h*.045, r+.001, b-.004, .16*p, p*.25), (h*.42, r, b-.004, .34*p, p*.22)], t, part, sides=(1, -1))
     if kind == 'bar':
         lugs(c, O, [(h*.02, r-.002, b-.006, -.30*p, .043), (h*.30, r+.0, b-.006, -.10*p, .044), (h*.62, r-.003, b-.008, .16*p, .046), (h*.90, r-.010, b-.016, .40*p, .050), (h*1.03, r-.065, g(.80), .48*p, .050, h*.97), (h*1.03, g(.72), g(.72), .50*p, .046, h*.96), (h*1.015, g(.56), g(.56), .50*p, .032, h*.98)], t, part, sides=(1,))
@@ -162,10 +165,10 @@ def set_piv(c, front):
     r = c.r if front else c.r2; z = c.zF if front else c.zR; pn = 'wheelFR' if front else 'wheelRR'; c.piv[pn] = [c.tx, r, z]; c.piv[pn[:-1]+'L'] = [-c.tx, r, z]; return F((c.tx, r, z)), pn
 
 # ------------------------------------------------------------------ running gear
-def spring(c, a, b, R, r, turns, st, part='shell', seg=4, per=7, mirror=True):
+def spring(c, a, b, R, r, turns, st, part='shell', seg=4, per=5, mirror=True):
     """Coil spring between two points."""
     a, b = F(a), F(b); d = b-a; L = np.linalg.norm(d); d = d/L; s = unit(np.cross(d, (0, 0, 1) if abs(d[2]) < .8 else (1, 0, 0))); u = np.cross(d, s); n = int(turns*per)+1; t = np.linspace(0, 1, n); w = 2*math.pi*turns*t; c.tube(a+d*(L*t)[:, None]+(s[None]*np.cos(w)[:, None]+u[None]*np.sin(w)[:, None])*R, r, st, part, seg, mirror)
-def damper(c, a, b, r, body=ALU, rodst=CHROME, spr=None, part='shell', share=.55, turns=6, res=None, seg=8, wire=None):
+def damper(c, a, b, r, body=ALU, rodst=CHROME, spr=None, part='shell', share=.55, turns=6, res=None, seg=6, wire=None):
     """Damper from its lower eye a to its upper eye b: rod, body, spring over it, reservoir (res = offset) beside it."""
     a, b = F(a), F(b); d = b-a; L = np.linalg.norm(d); at = lambda t: a+d*t
     if c.lo: c.tube([a, b], r*1.25, body if spr is None else spr, part, 4); return
@@ -198,21 +201,9 @@ def beads(c, S, path, depth, wide, high, st, part, n=None):
     p = F(path); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; t = d/d[-1]; w = (wide(t) if callable(wide) else np.interp(t, np.linspace(0, 1, len(wide)), wide))/2; P, N = S.P(*p.T), S.N(*p.T); g = unit(np.gradient(P, axis=0)); s = unit(np.cross(N, g)); e = np.minimum(high, w*1.4)*.3
     if c.lo: G = np.stack([P+N*.010-s*(w*1.3)[:, None], P+N*.010+s*(w*1.3)[:, None]], 1); c.grid(G, st, part, look=N.mean(0)); return
     q = [(-w, 0*w), (-w, high-e), (-w+e, high+0*w), (w-e, high+0*w), (w, high-e), (w, 0*w)]; G = np.stack([P-N*depth+s*a[:, None]+N*b[:, None] for a, b in q], 1); c.grid(G, st, part, 40); c.cap(G[0], -g[0], st, part); c.cap(G[-1], g[-1], st, part)
-def letters(c, text, at, h, st, part, U=(1, 0, 0), W=(0, 1, 0), w=None, gap=.32, t=.20, up=.003, thick=0.0):
-    """Block letters on a plane: at = middle, U = reading direction, W = up."""
-    if c.lo: return
-    U, W = unit(U), unit(W); N = np.cross(U, W); gw = h*.62 if w is None else w; pitch = gw*(1+gap); x0 = -(pitch*len(text)-gw*gap)/2; tt = gw*t; at = F(at)
-    for i, ch in enumerate(text):
-        f = lambda p: at+U*(x0+i*pitch+p[0])+W*(p[1]-h/2)+N*up
-        for run in GLYPH.get(ch, '').split():      # every stroke is one ribbon with mitred corners
-            q = F([(int(s[0])*(gw-tt)/2+tt/2, int(s[1])*(h-tt)/4+tt/2) for s in run.split('-')]); ring = len(q) > 2 and np.allclose(q[0], q[-1]); d = unit(np.diff(q, axis=0)); n = np.stack([-d[:, 1], d[:, 0]], -1)
-            if not ring: q[0] -= d[0]*tt/2; q[-1] += d[-1]*tt/2
-            a, b = (np.r_[n[-1:], n], np.r_[n, n[:1]]) if ring else (np.r_[n[:1], n], np.r_[n, n[-1:]]); m = a+b; m = m/np.maximum((m**2).sum(1, keepdims=True)/2, .45)*tt/2; A, B = F([f(v) for v in q+m]), F([f(v) for v in q-m]); c.strip(A, B, 0*A+N, 0*B+N, st, part, False)
-            if thick:
-                w = n[:, :1]*U+n[:, 1:]*W
-                for k in range(len(n)):
-                    for E, s in ((A, 1), (B, -1)): c.strip(E[k:k+2], E[k:k+2]-N*thick, F([w[k]*s]*2), F([w[k]*s]*2), st, part, False)
-                if not ring: e = [(d[0][0]*U+d[0][1]*W)*-1, d[-1][0]*U+d[-1][1]*W]; [c.strip(F([A[k], B[k]]), F([A[k], B[k]])-N*thick, F([e[k]]*2), F([e[k]]*2), st, part, False) for k in (0, -1)]
+def letters(c, text, at, h, st, part, U=(1, 0, 0), W=(0, 1, 0), w=None, gap=.32, t=.20, up=.003, thick=0.0, font=None, side=None):
+    """Raised or printed letters on a plane, cut from Inter: at = middle, U = reading direction, W = up. w: width of one letter, gap: space between two (share of w), t: weight of the strokes."""
+    gw = h*.62 if w is None else w; full = gw*(1+gap)*len(text)-gw*gap; f = font or ('InterDisplay-Black' if t > .195 else 'Inter-Bold'); a = np.ptp(np.concatenate(TC.words(text, h, f, .06))[:, 0]); TC.sign(c, text, at, h, st, part, U, W, f, .06+max(0, (full/a-1.18))*.9, None if a > full else full, up, thick, wide=min(1.18, max(.86, full/a)), side=side)
 def few(c, *A): return A if c.hi else [a[[0, len(a)//2, -1]] for a in A]      # fewer stations for the far version
 def shackle(c, p, part, st=RED, s=1.0):
     """Recovery shackle hanging in an eye that stands out of a bumper at p."""

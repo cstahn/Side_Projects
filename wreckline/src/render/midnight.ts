@@ -331,7 +331,7 @@ const FRAG = /* glsl */`
     /* Behind dark glass, without drawing it: seats, the door on the far side, and the street through the window over there. Seen from the car itself (metres). uCab: door line, roof, front and back end of the glass; uCab2.x = half width */
     vec3 cabin(vec3 p, vec3 d, vec3 wd, float g, vec3 fill){
       vec3 i=1./(abs(d)+vec3(1e-3)); float hw=uCab2.x, tx=(d.x>0.?hw-p.x:p.x+hw)*i.x, ty=(d.y>0.?uCab.y+.05-p.y:p.y-uCab.x+.55)*i.y, tz=(d.z>0.?uCab.w-p.z:p.z-uCab.z)*i.z, t=max(min(tx,min(ty,tz)),.02); vec3 q=p+d*t;
-      vec3 back=vec3(.016)+fill*.03; float through=d.y*t+p.y>uCab.x&&t<ty?1.:0.; if(through>.5) back=around(vW+wd*t,wd,.32,g)*.16; else back*=1.+1.5*smoothstep(uCab.x-.5,uCab.x,q.y);
+      vec3 back=vec3(.016)+vec3(.012,.013,.017)*uNight /* the instruments light the seats a little */+fill*.03; float through=d.y*t+p.y>uCab.x&&t<ty?1.:0.; if(through>.5) back=around(vW+wd*t,wd,.32,g)*.16; else back*=1.+1.5*smoothstep(uCab.x-.5,uCab.x,q.y);
       for(int k=0;k<2;k++){ float z=mix(uCab.z,uCab.w,k==0?.50:.80), s=(z-p.z)/(abs(d.z)<1e-3?1e-3:d.z); if(s>.0&&s<t+.02){ vec3 e=p+d*s; vec2 o=vec2(abs(e.x)-hw*.52,e.y-uCab.x); float head=length(max(abs(o-vec2(0.,.10))-vec2(.10,.05),0.))-.035, seat=length(max(abs(o-vec2(0.,-.30))-vec2(.20,.27),0.))-.05; float m=smoothstep(.012,-.012,min(head,seat)); back=mix(back,(vec3(.020)+fill*.05)*(.6+.8*smoothstep(-.4,.15,o.y)),m); } }
       return back; }
   #endif
@@ -352,8 +352,6 @@ const FRAG = /* glsl */`
         #endif
         if(st>.01&&st<far){ float sr=(.45+1.25*min(st,1.))*wide, sd=length(cross(sa,sb))/(length(sb)*max(st,1.));
         if(sd<sr&&holes()<smoothstep(sr,sr*.6,sd)*.88) discard; } }
-      /* and the giant ice cream on the player's own roof, while driving: MINE.w = -(1000 + the height it begins at) */
-      if(uSee.w<-.5&&uMirror<.5&&vW.y>-uSee.w-1000.&&holes()<.7) discard;
       /* the same screen of holes, bigger: whatever comes close to the lens of a crash, and the roof the wreck lies under. The player's own car (uSee 0,0,0) stays whole, and cars are no roofs */
       if(uLens.y>0.&&uMirror<.5&&vKind!=${Kind.WATER}&&!ground&&dot(uSee.xyz,uSee.xyz)>0.){ vec3 la=vW-cameraPosition; float gone=.98*(1.-smoothstep(uLens.y*.55,uLens.y,length(la)));
         #if !defined(CAR)&&!defined(POD)
@@ -464,7 +462,7 @@ const FRAG = /* glsl */`
     }
     else if(kind==${Kind.CARBON}){ /* threads 2 mm wide, over two, under two; each lies round, so half of them catch the light */
       coat=1.; metal=.35; rough=.38; float k=smoothstep(.0016,.0005,px); vec2 q=sO/.0021, c=floor(q); float up=step(2.,mod(c.x+c.y,4.)); vec2 s=fract(q)-.5; float bend=up>.5?s.x:s.y; vec3 e=on.x>max(on.y,on.z)?(up>.5?vec3(0.,0.,1.):vec3(0.,1.,0.)):on.y>on.z?(up>.5?vec3(0.,0.,1.):vec3(1.,0.,0.)):(up>.5?vec3(1.,0.,0.):vec3(0.,1.,0.)), A=k>0.?normalize(toWorld(e,fx,fy)):vec3(0.);
-      alb=mix(vec3(.032,.033,.036),vec3(.012,.012,.014)+vec3(.055,.056,.060)*up*(1.-bend*bend*3.),k); nBase=normalize(N+A*bend*.55*k); }
+      alb=mix(vec3(.048,.049,.053),vec3(.018,.018,.021)+vec3(.082,.084,.090)*up*(1.-bend*bend*3.),k); nBase=normalize(N+A*bend*.55*k); }
     else if(kind==${Kind.GRILLE}){ /* honeycomb with a dark hole behind every cell */
       float cs=(vSurf.y>.01?vSurf.y*255.:12.)*.001; vec2 lean=(on.x>max(on.y,on.z)?eO.zy:on.y>on.z?eO.zx:eO.xy), q=sO/cs, s=vec2(1.,1.7320508);
       vec2 a=mod(q,s)-s*.5, b=mod(q-s*.5,s)-s*.5, g=dot(a,a)<dot(b,b)?a:b; vec2 e=abs(g); float d=.5-max(e.x,dot(e,vec2(.5,.8660254))), w=px/cs, bar=smoothstep(.13+w,.13-w*.5,d), melt=smoothstep(.35,.9,w);

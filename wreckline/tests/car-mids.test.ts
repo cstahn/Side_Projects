@@ -12,8 +12,8 @@ describe('middle versions of the car bodies (tools/car-mids.mjs)', () => {
   /** Square metres of the triangles that pass. */
   const area = (P: ArrayLike<number>, M: ArrayLike<number>, I: ArrayLike<number>, ok: (kind: number, part: number) => boolean): number => { let s = 0; for (let i = 0; i < I.length; i += 3) { if (!ok(M[I[i] * 4], M[I[i] * 4 + 3])) continue; const v = (k: number, c: number): number => P[I[i + k] * 3 + c] - P[I[i] * 3 + c], x = v(1, 1) * v(2, 2) - v(1, 2) * v(2, 1), y = v(1, 2) * v(2, 0) - v(1, 0) * v(2, 2), z = v(1, 0) * v(2, 1) - v(1, 1) * v(2, 0); s += Math.hypot(x, y, z) / 2; } return s; };
   it('fit every body of the pack. If this fails after a change to cars.bin or props.bin: node tools/car-mids.mjs', () => { expect(cars.length).toBe(22); for (const n of [...cars, ...crane]) { expect(table[n], n).toBeDefined(); expect(!!A.mesh(n).mid, n).toBe(table[n].n > 0); } expect(crane.filter((n) => !A.mesh(n).mid)).toEqual([]); });
-  it('save triangles where it counts: every racer and every pod has both coarser lists, about 30 and 15 percent. Only the lit bus with its writing stays at the middle one', () => {
-    expect(cars.filter((n) => !A.mesh(n).mid)).toEqual([]); expect(cars.filter((n) => !A.mesh(n).far)).toEqual(['nightbus']);
+  it('save triangles where it counts: every racer and every pod has both coarser lists, about 30 and 15 percent.', () => {
+    expect(cars.filter((n) => !A.mesh(n).mid)).toEqual([]); expect(cars.filter((n) => !A.mesh(n).far)).toEqual([]);
     let a = 0, b = 0, c = 0; for (const n of cars) { const { full, mid, far } = of(n); if (!far) continue; expect(mid.length % 3 + far.length % 3, n).toBe(0); expect(mid.length / full.length, n).toBeLessThan(n === 'bus' ? 0.7 : 0.55); expect(far.length, n).toBeLessThan(mid.length); a += full.length; b += mid.length; c += far.length; } expect(b / a).toBeLessThan(0.36); expect(c / a).toBeLessThan(0.24);
   });
   it('keep every lamp whole that somebody can see', () => {

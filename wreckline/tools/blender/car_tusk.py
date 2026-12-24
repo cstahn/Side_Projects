@@ -51,7 +51,7 @@ def lines(s):
 
 def body(c, s):
     sk, cab, z, X, XT, L = (s[k] for k in ('sk', 'cab', 'z', 'X', 'XT', 'L')); ln = lines(s)
-    us = np.unique(np.r_[even(0, z(-2.15), .072), even(z(-2.15), z(-.95), .086), even(z(-.95), z(.42), .096), even(z(.42), z(2.2), .094), even(z(2.2), L, .076)]); fw = flow(sk, us, s['guides']+[lambda u: lerp(s['guides'][1](u), sk.qa(u), .5)], s['creases'], h=.064, over=(.035,), nf=3, tight=(-.7, .7)); 
+    us = np.unique(np.r_[even(0, z(-2.15), .072), even(z(-2.15), z(-.95), .092), even(z(-.95), z(.42), .108), even(z(.42), z(2.2), .106), even(z(2.2), L, .076)]); fw = flow(sk, us, s['guides']+[lambda u: lerp(s['guides'][1](u), sk.qa(u), .5)], s['creases'], h=.064, over=(.035,), nf=3, tight=(-.7, .7)); 
     pan = lambda names, st, part, holes=(), **k: c.panel(sk, [Loop(between([(ln[a] if isinstance(a, str) else a, b) for a, b in names]), h=.062)]+list(holes), st, part, *fw, band=.055, **k); tl = [closed(ln['tail'])] if c.hi else []
     ha, ff = flush(c, sk, ln['handle'], 'doorR', GLOSSB), flush(c, sk, ln['flap'], 'shell')
     pan([('aFr', 'arch'), ('aFf', 'arch'), ('sill', 'sill'), ('bcutF', 'gap'), ('faceD', 'hole'), ('faceE', 'hole'), ('faceU', 'hole'), ('hoodS', 'gap'), ('belt', 'flat'), ('doorF', 'gap'), ('sill', 'sill')], PAINTS, 'shell')
@@ -110,16 +110,15 @@ def rear(c, s):
     # tailgate: pressed field, raised letters, handle
     yc = 1.045; zt = lambda x, y: float(sk.P(XT(x), y)[2]); fld = rounded([(L+.02, .905), (XT(.600), .905), (XT(.575), 1.175), (L+.02, 1.175)], [0, .03, .03, 0], closed=False)
     if c.hi:
-        c.bead(sk, thin(fld, .07, 14), .0025, .016, .0045, PAINTS, 'trunk', prof=[(-.008, 0), (0, .0045), (.008, 0)], caps=False); letters(c, 'TUSK', (0, yc, zt(.2, yc)), .135, SATIN, 'trunk', w=.150, gap=.42, t=.22, up=.007, thick=.008)
+        c.bead(sk, thin(fld, .07, 14), .0025, .016, .0045, PAINTS, 'trunk', prof=[(-.008, 0), (0, .0045), (.008, 0)], caps=False); letters(c, 'TUSK', (0, yc, zt(.2, yc)), .135, Style('#d3d6d9', MATTE, .72), 'trunk', side=SATIN, w=.150, gap=.42, t=.22, up=.007, thick=.008)
         c.box((-.075, .848, zt(0, .86)-.01), (.075, .880, zt(0, .86)+.012), GLOSSB, 'trunk', .006, mirror=False)
     # bumper: folded steel with step corners, plate and reversing lamps
-    P = 'bumperR'; xs = F([0, .28, .52, .72, .86, .945]); zf = F([2.655, 2.655, 2.645, 2.610, 2.545, 2.440]); yt = F([.735, .735, .755, .765, .770, .775]); yb = F([.560, .560, .565, .590, .625, .655]); xs, zf, yt, yb = few(c, xs, zf, yt, yb); G = np.stack([np.stack([xs, y, zz], -1) for y, zz in ((yb, zf-.14), (yb, zf-.04), (lerp(yb, yt, .20), zf-.008), (lerp(yb, yt, .82), zf), (yt, zf-.022), (yt, zf-.16))], 1); c.grid(G, STEELB, P, 18, look=lambda p: p*[0, 1, 1]-F((0, .66, 2.4))); c.cap(G[-1], (1, 0, -.2), STEELB, P)
+    P = 'bumperR'; xs = F([0, .28, .52, .72, .86, .945]); zf = F([2.655, 2.655, 2.645, 2.610, 2.545, 2.440]); yt = F([.735, .735, .770, .800, .818, .826]); yb = F([.545, .545, .600, .665, .695, .720]); xs, zf, yt, yb = few(c, xs, zf, yt, yb); G = np.stack([np.stack([xs, y, zz], -1) for y, zz in ((yb, zf-.14), (yb, zf-.04), (lerp(yb, yt, .20), zf-.008), (lerp(yb, yt, .82), zf), (yt, zf-.022), (yt, zf-.16))], 1); GUN = Style('#54575c', METAL, .50); c.grid(G, GUN, P, 18, look=lambda p: p*[0, 1, 1]-F((0, .66, 2.4))); c.cap(G[-1], (1, 0, -.2), GUN, P); tip(c, (.335, .495, 2.684), .043, .20, P, seg=16)
     if c.lo: return
     plate(c, (0, .650, 2.6620), .42, .105, 'TSK 404'); c.box((0, .700, 2.654), (.05, .710, 2.672), SATIN, P)
     for x in (.40,): cube(c, (x, .650, 2.6535), (0, 0, 1), .036, P, Style('#f2f4f8', HEAD, .8, .35))
     shackle(c, (.525, .600, 2.630), P, s=.9); c.box((-.045, .470, 2.44), (.045, .555, 2.640), STEELB, P, mirror=False); c.cap([(-.030, .485, 2.6405), (.030, .485, 2.6405), (.030, .540, 2.6405), (-.030, .540, 2.6405)], (0, 0, 1), BLACK, P, False)
-    patch(c, sk, rounded([(z(2.18), .985), (z(2.26), .985), (z(2.26), 1.003), (z(2.18), 1.003)], .005, 3), Style('#8a0d0b', MATTE, .92), 'shell')
-    pipe(c, [(.50, .56, 1.75), (.56, .56, 2.2), (.64, .535, 2.46)], .030, IRON, 'shell', 6); c.tube([(.64, .535, 2.44), (.655, .530, 2.545)], .040, STEEL, 'shell', 12); c.cap([(.655+.038*math.cos(a), .530+.038*math.sin(a), 2.535) for a in np.linspace(0, 2*math.pi, 12, endpoint=False)], (0, 0, 1), BLACK, 'shell')
+    c.cap([(0, .7365, 2.52), (.27, .7365, 2.52), (.27, .7365, 2.625), (0, .7365, 2.625)], (0, 1, 0), SILL, P); patch(c, sk, rounded([(z(2.18), .985), (z(2.26), .985), (z(2.26), 1.003), (z(2.18), 1.003)], .005, 3), Style('#8a0d0b', MATTE, .92), 'shell')
 
 def bed(c, s):
     """Liner, tool chest, the rack with its LED bar and the spare wheel."""
@@ -140,7 +139,7 @@ WHEELC = Style('#6c6f74', METAL, .70); FACE = [(0, .072), (.06, .070), (.105, .0
 def WINS(): return windows(6, .112, .228, .36, .86, .016)
 def wheels(c):
     for f in (True, False):
-        O, pn = set_piv(c, f); r = c.r; R = .272; tyre(c, O, R, r, .365, pn, 32, 'at', 14, .021); rim(c, O, pn, R, .1825, WINS(), FACE, WHEELC, ringst=Style('#17181a', METAL, .5), lock=12, seg=32, lugn=6); brake(c, O, -.02, .205, f, pn, '#c8641a')
+        O, pn = set_piv(c, f); r = c.r; R = .272; tyre(c, O, R, r, .365 if f else .390, pn, 30, 'at', 14, .021, inner=not f); rim(c, O, pn, R, .1825, WINS(), FACE, WHEELC, ringst=Style('#17181a', METAL, .5), lock=12, seg=32, lugn=6); brake(c, O, -.02, .205, f, pn, '#c8641a')
 
 def running(c, s):
     """Frame, arms, dampers, axles, sliders, wheel houses, flares."""
@@ -163,11 +162,11 @@ def running(c, s):
     rail(c, [(.47, .515, .72), (.52, .43, 1.15), (.575, .445, 1.56)], .045, .070, STEELB); damper(c, (.590, .42, a+.09), (.500, .870, a-.20), .033, ALU, spr=S, turns=4.5); damper(c, (.610, .43, a+.16), (.505, .865, a+.42), .036, ALU, res=(-.10, 0, 0)); rod(c, (.20, .64, .85), (.10, .66, a-.02), .020, STEELB, seg=6)
     # transfer case, shafts, tank, silencer
     c.box((-.17, .42, -.62), (.20, .62, .02), IRON, mirror=False); c.tube([(-.05, .53, .0), (0, .505, a-.17)], .036, STEEL, 'shell', 9, mirror=False); c.tube([(-.10, .53, -.60), (-.10, .50, c.zF+.10)], .028, STEEL, 'shell', 8, mirror=False); [c.tube([(x, yy, zz-.03), (x, yy, zz+.03)], .052, IRON, 'shell', 8, mirror=False, caps=True) for x, yy, zz in ((-.05, .53, .02), (0, .505, a-.20), (-.10, .53, -.62))]
-    c.box((.50, .44, -.40), (.80, .60, .62), PLASTIC); c.tube([(.28, .52, .30), (.28, .52, .34), (.28, .54, .88), (.28, .54, .92)], [.04, .085, .085, .04], STEEL, 'shell', 10); pipe(c, [(.28, .54, .90), (.30, .66, 1.25), (.36, .66, 1.6), (.50, .56, 1.78)], .028, STEEL, 'shell', 7)
+    c.box((.50, .44, -.40), (.80, .60, .62), PLASTIC); c.tube([(.28, .52, .30), (.28, .52, .34), (.28, .54, .88), (.28, .54, .92)], [.04, .085, .085, .04], STEEL, 'shell', 10); exhaust(c, [(.28, .54, .90), (.30, .66, 1.25), (.36, .66, 1.75), (.40, .60, 2.15), (.335, .495, 2.40), (.335, .495, 2.52)], .028, mirror=True); card(c, 'doorR', .845, -.86, .10, .62, 1.24); sillplate(c, .80, .892, .598, -.88, .04)
 
 def fittings(c, s):
     sk, cab, z, top = s['sk'], s['cab'], s['z'], s['top']; truck_mirror(c, (1.000, 1.470, -.600), (.780, 1.385, -.660), w=.185, h=.180, deep=.115, top=SATIN, piv=(.82, 1.31, -.66))
-    c.piv.update(doorR=[.905, .88, -.905], doorL=[-.905, .88, -.905], bumperF=[-.92, .72, -2.22], bumperR=[-.90, .66, 2.24], hood=[0, 1.35, -.97], trunk=[0, 1.26, 2.46], lights=[0, 1.04, -2.42]); c.meta.update(lamps=[[-.70, 1.03, -2.42], [.70, 1.03, -2.42]], tails=[[-.83, 1.05, 2.50], [.83, 1.05, 2.50]], exhaust=[[.66, .53, 2.56], [-.66, .53, 2.56]])
+    c.piv.update(doorR=[.905, .88, -.905], doorL=[-.905, .88, -.905], bumperF=[-.92, .72, -2.22], bumperR=[-.90, .66, 2.24], hood=[0, 1.35, -.97], trunk=[0, 1.26, 2.46], lights=[0, 1.04, -2.42]); c.meta['bays'] = [(.66, .55, 1.32, -2.36, -.90, 125)]; c.meta.update(lamps=[[-.70, 1.03, -2.42], [.70, 1.03, -2.42]], tails=[[-.83, 1.05, 2.50], [.83, 1.05, 2.50]], exhaust=[[.335, .495, 2.69], [-.335, .495, 2.69]])
     if c.lo: c.grid(F([[(a, 1.24, -.90), (a, 1.20, -.4), (a, 1.02, .1), (a, 1.24, .34)] for a in (0, .76)]), CLOTH, 'shell', look=(0, 1, 0)); driver(c, (-.38, 1.03, -.13), (-.38, 1.28, -.50), lean=12); return
     u = np.linspace(cab.ctl(2.95), cab.ctl(6.8), 18); b = cab.base(u, cab.fo(u)-.003); c.bead(sk, sk.at_top(b[:, 0], b[:, 2]), .004, .013, .009, SEAL, 'shell', flat=True)
     for u0, u1 in ((-.10, .60), (-.70, -.06)): t = np.linspace(0, 1, 6); c.bead(cab, np.stack([lerp(u0, u1, t), .030+.022*t+.012*np.sin(t*3)], -1), 0, .009, .010, PLASTIC, 'shell', mirror=False)

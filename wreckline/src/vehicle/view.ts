@@ -179,11 +179,17 @@ export class VehicleView implements GameSystem {
   private setPart(b: Body, i: number, piv: number[] | undefined, rx: number, ry: number, rz: number, dy = 0): void {
     const o = i * 16; if (!piv) return; E.set(rx, ry, rz, 'YXZ'); Mr.makeRotationFromEuler(E); Mr.setPosition(piv[0], piv[1] + dy, piv[2]); Mt.makeTranslation(-piv[0], -piv[1], -piv[2]); Mr.multiply(Mt).toArray(b.parts, o);
   }
+  private laid = 0;
+  /** The giant ice cream on the van's roof lies down in its bed while you drive, so you can see the road, and stands up again when you stop. Radians about +x. */
+  private lay(v: Vehicle, b: Body): number {
+    const f = (b.model.meta as { fold?: { angle: number } }).fold; if (!f || v.kind !== 'player') return 0; const m = this.g.camera?.mode; const to = !v.wrecked && v.speed > 6 && (m === 'chase' || m === 'far' || m === 'hood') ? 1 : v.speed > 2 && this.laid > .5 && !v.wrecked ? 1 : 0;
+    this.laid += clamp(to - this.laid, -.035, .035); return f.angle * this.laid * this.laid * (3 - 2 * this.laid);
+  }
   private partsOf(v: Vehicle, b: Body): void {
     const piv = b.model.meta.piv ?? {}, r = v.rig, a = b.parts, st = v.parts, h = r.hinge;
     const w = ['wheelFL', 'wheelFR', 'wheelRL', 'wheelRR']; for (let i = 0; i < 4; i++) this.setPart(b, 10 + i, piv[w[i]], -(r.spin[i] % 6.28318), i < 2 ? r.steer : 0, h[10 + i], r.susp[i]);
     this.setPart(b, PART.hood, piv.hood, lidOpen(v, PART.hood), 0, 0); this.setPart(b, PART.trunk, piv.trunk, -lidOpen(v, PART.trunk), 0, 0); this.setPart(b, PART.doorL, piv.doorL, 0, -h[5], 0); this.setPart(b, PART.doorR, piv.doorR, 0, h[6], 0);
-    this.setPart(b, PART.bumperF, piv.bumperF, 0, h[1] * .3, -h[1]); this.setPart(b, PART.bumperR, piv.bumperR, 0, -h[2] * .3, -h[2]); this.setPart(b, PART.mirrorL, piv.mirrorL, 0, 0, h[7]); this.setPart(b, PART.mirrorR, piv.mirrorR, 0, 0, -h[8]); this.setPart(b, PART.spoiler, piv.spoiler, 0, 0, h[9]); this.setPart(b, PART.extra, piv.extra, 0, 0, h[19]);
+    this.setPart(b, PART.bumperF, piv.bumperF, 0, h[1] * .3, -h[1]); this.setPart(b, PART.bumperR, piv.bumperR, 0, -h[2] * .3, -h[2]); this.setPart(b, PART.mirrorL, piv.mirrorL, 0, 0, h[7]); this.setPart(b, PART.mirrorR, piv.mirrorR, 0, 0, -h[8]); this.setPart(b, PART.spoiler, piv.spoiler, 0, 0, h[9]); this.setPart(b, PART.extra, piv.extra, this.lay(v, b), 0, h[19]);
     for (let i = 1; i < PARTS; i++) if (i !== PART.lights && st[i] === PartState.Gone) { const o = i * 16; for (let k = 0; k < 12; k++) a[o + k] = 0; } else if (i >= 14 && i <= 18 || (i === 0)) { const o = i * 16; a[o] = a[o + 5] = a[o + 10] = 1; }
     let day = 0; for (const i of [PART.doorL, PART.doorR]) day = Math.max(day, st[i] === PartState.Gone ? 1 : clamp(Math.abs(h[i]) * 1.2, 0, .8)); for (let i = 14; i <= 17; i++) if (st[i] === PartState.Gone) day = Math.min(1, day + .3); b.mat.uniforms.uCab2.value.y = day; // light falls in where something is missing
     let glass = 0; for (let i = 14; i <= 17; i++) if (st[i] === PartState.Loose) glass |= 1 << i; if (glass && (b.gone & glass) !== glass) { b.gone |= glass; const mat = b.partOf, n = b.dmg.length; for (let i = 0; i < n; i++) if ((glass >> mat[i * 4 + 3]) & 1) b.dmg[i] = Math.max(b.dmg[i], 150); const da = b.mesh.geometry.attributes.aDmg as THREE.BufferAttribute; da.clearUpdateRanges(); da.needsUpdate = true; }

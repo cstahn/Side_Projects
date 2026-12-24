@@ -99,7 +99,7 @@ def steelbody(c, s):
     c.grid(F([[(a, b, Z0) for b in (y0, .8, DECK)] for a in (0, .5, BX)]), P, 'shell', look=(0, 0, -1)); c.grid(F([[(a, .545, zz_) for zz_ in (Z0, 1.0)] for a in (0, BX-.01)]), BLACK, 'shell', look=(0, -1, 0)); c.grid(F([[(a, .640, zz_) for zz_ in (2.12, Z1)] for a in (0, BX-.01)]), BLACK, 'shell', look=(0, -1, 0))
     well(c, Side(), pr, .575, y0=.545); flare(c, Side(), pr, lambda t: 1.128-.022*np.abs(2*t-1)**3, w=.070, bolts=5, foot=.010)
     # tail: lamps in the corners, board between them
-    tp = Plane((0, 0, Z1), (-1, 0, 0), (0, 1, 0)); tl = [(-BX+.004, .640), (-.735, .640), (-.735, DECK), (-BX+.004, DECK)]; lamp = rounded([(-1.012, .700), (-.770, .700), (-.770, 1.120), (-1.012, 1.120)], .020, 4); flat_panel(c, tp, tl, P, 'shell', 'plate', [closed(lamp, 'hole', h=.08, ang=24)] if H else [], h=.09); c.recess(tp, closed(lamp, hole=False), .010, .034, GLOSSB, GLOSSB, 'lights', dirv=(0, 0, -1))
+    tp = Plane((0, 0, Z1), (-1, 0, 0), (0, 1, 0)); tl = [(-BX+.004, .670), (-.735, .670), (-.735, DECK), (-BX+.004, DECK)]; lamp = rounded([(-1.012, .700), (-.770, .700), (-.770, 1.120), (-1.012, 1.120)], .020, 4); flat_panel(c, tp, tl, P, 'shell', 'plate', [closed(lamp, 'hole', h=.08, ang=24)] if H else [], h=.09); c.recess(tp, closed(lamp, hole=False), .010, .034, GLOSSB, GLOSSB, 'lights', dirv=(0, 0, -1))
 
     for k in (0, 1): p = rounded([(.785+k*.075, 1.085), (.870+k*.075, .985), (.785+k*.075, .885)], [0, .012, 0], 5, closed=False); q = np.stack([-p[:, 0], p[:, 1]], -1); c.bead(tp, thin(q, .06, 14), .016, .020-.003*k, .012, REDL, 'lights')
     if H: c.floor(tp, closed(rounded([(-.995, .735), (-.900, .735), (-.900, .815), (-.995, .815)], .008, 3), 'flat', False), .022, Style('#d5d8dc', METAL, .9), 'lights', .1); c.floor(tp, closed(rounded([(-.885, .735), (-.787, .735), (-.787, .815), (-.885, .815)], .008, 3), 'flat', False), .022, AMBERL, 'lights', .1); c.panel(Off(tp, -.0015), [closed(lamp, 'flat', False)], tint(LENSS, '#ff6a60'), 'lights', [-.9], [.9], edge=False)
@@ -110,7 +110,7 @@ def steelbody(c, s):
         x0 = i*.210; q = trim([(x0, yt), (x0+.105, yt), (x0+.105+(yt-yb), yb), (x0+(yt-yb), yb)], 0, yb+.006, w-.006, yt-.006)
         if len(q) > 2: c.cap([a(*v) for v in q], (0, 0, 1), Style('#ab120e', MATTE, .85), T)
     if H: c.box((0, .812, Z1), (.545, .992, Z1+.012), Style('#e6e8ea', MATTE, .75), T); c.bead(Plane((0, 0, Z1+.012), (-1, 0, 0), (0, 1, 0)), rounded([(.0, .824), (-.530, .824), (-.530, .980), (.0, .980)], [0, .012, .012, 0], 3, closed=False), 0, .008, .0012, Style('#ab120e', MATTE, .8), T, flat=True, caps=False); letters(c, 'FINAL NOTICE', (0, .902, Z1+.0135), .092, Style('#101012', MATTE, .5), T, w=.058, gap=.44, t=.26, up=.0); c.box((-.09, 1.112, Z1+.004), (.09, 1.140, Z1+.020), GLOSSB, T, .005, mirror=False)
-    c.grid(F([[(a_, b, Z1-.03) for b in (.55, .80, 1.05)] for a_ in (0, .74)]), DARK, 'shell', look=(0, 0, 1))
+    c.grid(F([[(a_, b, Z1-.03) for b in (.66, .80, 1.05)] for a_ in (0, .74)]), DARK, 'shell', look=(0, 0, 1))
 
 def crane(c, s):
     """The machine: tower and winch on the deck (shell), boom with rams, cable and hook (extra)."""
@@ -156,14 +156,13 @@ def crane(c, s):
 
 def lift(c):
     """Wheel lift (part bumperR): tail beam with steps, stinger, cross bar with two folded claws."""
-    P = 'bumperR'; H = c.hi; B = Style('#1a1b1e', METAL, .48); Y = Style('#ffffff', PAINT2, .88); xs = F([0, .50, .92, 1.03]); zf = F([2.775, 2.775, 2.765, 2.720]); xs, zf = few(c, xs, zf); G = np.stack([np.stack([xs, 0*xs+y, zf+d], -1) for y, d in ((.515, -.10), (.520, -.012), (.535, 0), (.612, 0), (.630, -.016), (.630, -.10))], 1); c.grid(G, B, P, 20, look=lambda p: p*[0, 1, 1]-F((0, .57, 2.70))); c.cap(G[-1], (1, 0, 0), B, P)
-    c.box((-.075, .385, 2.20), (.075, .500, 2.830), Y, P, .012 if H else 0, mirror=False); c.box((0, .392, 2.815), (.760, .482, 2.905), Y, P, .012 if H else 0)
-    if not H: c.box((.60, .48, 2.83), (.70, .60, 2.96), IRON, P); return
+    P = 'bumperR'; H = c.hi; B = Style('#1a1b1e', METAL, .48); Y = Style('#ffffff', PAINT2, .88); xs = F([0, .30, .545, .570]); zf = F([2.775, 2.775, 2.770, 2.745]); xs, zf = few(c, xs, zf); G = np.stack([np.stack([xs, 0*xs+y, zf+d], -1) for y, d in ((.515, -.10), (.520, -.012), (.535, 0), (.612, 0), (.630, -.016), (.630, -.10))], 1); c.grid(G, B, P, 20, look=lambda p: p*[0, 1, 1]-F((0, .57, 2.70))); c.cap(G[-1], (1, 0, 0), B, P)
+    c.box((-.075, .385, 2.20), (.075, .500, 2.830), Y, P, .012 if H else 0, mirror=False); c.box((0, .392, 2.815), (.560, .482, 2.905), Y, P, .012 if H else 0)
+    if not H: c.box((.43, .48, 2.83), (.53, .60, 2.96), IRON, P); return
     c.box((-.105, .370, 2.780), (.105, .515, 2.930), IRON, P, mirror=False); [c.turn([(.515, .030), (.530, .030), (.530, 0)], 12, STEEL, P, (0, 0, 2.855), 'y', flip=True, mirror=False)]
-    c.box((.560, .378, 2.800), (.660, .496, 2.920), IRON, P); c.box((.575, .490, 2.830), (.645, .860, 2.895), Y, P, .010); c.box((.545, .800, 2.835), (.675, .872, 2.975), IRON, P, .010); c.box((.575, .600, 2.890), (.645, .640, 2.965), IRON, P); c.tube([(.61, .52, 2.80), (.61, .52, 2.935)], .016, CHROME, P, 8, caps=True)
-    plate(c, (-.80, .574, 2.7745), .30, .072, 'REPO 1', P); 
-    for x in (.40, .33): c.cap([(x+.028*math.cos(a), .574+.018*math.sin(a), 2.7762) for a in np.linspace(0, 2*math.pi, 10, endpoint=False)], (0, 0, 1), Style('#a5120f', MATTE, .9), P)
-    c.box((.86, .630, 2.68), (1.02, .637, 2.76), ZINC, P)
+    c.box((.410, .378, 2.800), (.510, .496, 2.920), IRON, P); c.box((.425, .490, 2.830), (.495, .860, 2.895), Y, P, .010); c.box((.395, .800, 2.835), (.525, .872, 2.975), IRON, P, .010); c.box((.425, .600, 2.890), (.495, .640, 2.965), IRON, P); c.tube([(.46, .52, 2.80), (.46, .52, 2.935)], .016, CHROME, P, 8, caps=True)
+    plate(c, (0, .727, 2.678), .40, .105, 'REPO 1', 'trunk'); 
+    for x in (.36, .29): c.cap([(x+.028*math.cos(a), .574+.018*math.sin(a), 2.7762) for a in np.linspace(0, 2*math.pi, 10, endpoint=False)], (0, 0, 1), Style('#a5120f', MATTE, .9), P)
     rod(c, (.18, .575, 2.62), (.18, .455, 2.30), .030, STEELB, P, 9); rod(c, (.18, .50, 2.42), (.18, .425, 2.22), .018, CHROME, P, 7)
 
 ALUW = Style('#c2c5c9', METAL, .80)
@@ -179,11 +178,11 @@ def wheels(c):
 
 def running(c, s):
     """Wheel house and flare in front, frame, axles, leaf springs, shafts, tanks, steps, mud flaps."""
+    card(c, 'doorR', lambda z, y: np.interp(y, [.55, .80, 1.2], [.820, .850, .860]), -1.13, -.10, .53, 1.29); sillplate(c, .82, .895, .512, -1.12, -.10)
     sk, z = s['sk'], s['z']; H = c.hi; p = s['arch'][0]; well(c, sk, p, .52, y0=.48); flare(c, sk, p, lambda t: 1.022-.028*np.abs(2*t-1)**3, w=.075, bolts=5, y1=1.17)
     rail(c, [(.40, .66, -2.62), (.40, .66, -2.2), (.43, .58, -1.35), (.43, .58, .30), (.43, .66, 1.0), (.43, .66, 2.1), (.43, .60, 2.68)], .070, .15); c.grid(F([[(a, .49, zz) for zz in (-1.26, -.55, .20)] for a in (0, .87)]), BLACK, 'shell', look=(0, -1, 0)); c.grid(F([[(a, .655, zz) for zz in (-2.66, -1.95, -1.22)] for a in (0, .54)]), BLACK, 'shell', look=(0, -1, 0)); c.grid(F([[(a, y, -2.64) for y in (.66, .83)] for a in (0, .84)]), BLACK, 'shell', look=(0, 0, -1)); c.grid(F([[(a, .70, zz) for zz in (.95, 1.6, 2.2)] for a in (0, .60)]), BLACK, 'shell', look=(0, -1, 0))
     c.box((.80, .415, -1.14), (1.005, .445, .10), IRON, 'shell', .010 if H else 0)      # step board
     if H: c.box((.83, .445, -1.10), (.985, .449, .06), Style('#8b8e93', METAL, .42)); [slab(c, [(.60, .52, a), (.84, .43, a), (.84, .415, a), (.60, .49, a)], (0, 0, .03), STEELB) for a in (-.95, -.10)]
-    slab(c, [(.655, .20, 2.130), (1.100, .20, 2.130), (1.100, .66, 2.130), (.655, .66, 2.130)], (0, 0, .010), Style('#121213', MATTE, .2)); H and c.box((.655, .205, 2.139), (1.100, .240, 2.143), STEEL)
     ps = [(.86, .62, .275), (.90, DECK+.02, .275), (.90, 2.190, .275), (.925, 2.285, .330)]; pipe(c, ps, .042, STEEL, 'shell', 11, bendr=.10)
     if H:
         c.turn([(1.36, .058), (1.98, .058)], 14, Style('#26282b', METAL, .5), 'shell', (.90, 0, .275), 'y', flip=True); 
@@ -208,7 +207,7 @@ def beacon(c):
 
 def fittings(c, s):
     sk, cab, z, top = s['sk'], s['cab'], s['z'], s['top']; truck_mirror(c, (1.060, 1.590, -.870), (.795, 1.530, -.905), w=.165, h=.285, deep=.105, top=SATIN, piv=(.85, 1.40, -.94), arms=2)
-    c.piv.update(doorR=[.935, .88, -1.17], doorL=[-.935, .88, -1.17], bumperF=[-.94, .66, -2.42], bumperR=[-.92, .56, 2.52], hood=[0, 1.45, -1.19], trunk=[0, 1.15, 2.665], lights=[0, 1.09, -2.70]); c.meta.update(lamps=[[-.72, 1.09, -2.70], [.72, 1.09, -2.70]], tails=[[-.89, .98, 2.69], [.89, .98, 2.69]], exhaust=[[-.925, 2.29, .34], [.925, 2.29, .34]])
+    c.piv.update(doorR=[.935, .88, -1.17], doorL=[-.935, .88, -1.17], bumperF=[-.94, .66, -2.42], bumperR=[-.92, .56, 2.52], hood=[0, 1.45, -1.19], trunk=[0, 1.15, 2.665], lights=[0, 1.09, -2.70]); c.meta['bays'] = [(.70, .50, 1.50, -2.62, -1.12, 125)]; c.meta.update(lamps=[[-.72, 1.09, -2.70], [.72, 1.09, -2.70]], tails=[[-.89, .98, 2.69], [.89, .98, 2.69]], exhaust=[[-.925, 2.29, .34], [.925, 2.29, .34]])
     if c.lo: c.grid(F([[(a, 1.36, -1.10), (a, 1.30, -.6), (a, 1.12, -.1), (a, 1.34, .13)] for a in (0, .80)]), CLOTH, 'shell', look=(0, 1, 0)); driver(c, (-.40, 1.10, -.36), (-.40, 1.36, -.72), lean=12); return
     u = np.linspace(cab.ctl(2.95), cab.ctl(6.8), 18); b = cab.base(u, cab.fo(u)-.003); c.bead(sk, sk.at_top(b[:, 0], b[:, 2]), .004, .013, .009, SEAL, 'shell', flat=True)
     for u0, u1 in ((-.10, .62), (-.72, -.06)): t = np.linspace(0, 1, 7); c.bead(cab, np.stack([lerp(u0, u1, t), .030+.022*t+.012*np.sin(t*3)], -1), 0, .009, .010, PLASTIC, 'shell', mirror=False)
