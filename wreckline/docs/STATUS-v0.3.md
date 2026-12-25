@@ -84,7 +84,7 @@ Models are rebuilt with Python 3.13 and `bpy`, scripts in `tools/blender/`.
 - **Map** is one 26 km network, baked into a file so the game starts fast.
 
 ## Known limits
-- **Budget of 300,000 triangles:** most places stay below it with shadows and reflections counted. Big crashes (369,000), full speed downtown (315,000) and races downtown in the rain go over it. The game then ends fine detail sooner. Numbers: `docs/PROOF-v0.3.md`.
+- **Budget of 200 drawing orders and 300,000 triangles:** big crashes and most places stay below it with shadows and reflections counted. A race downtown goes over it about once in ten pictures (most: 248 and 355,000, in the rain). The game then ends fine detail sooner. Numbers: `docs/PROOF-v0.3.md`.
 - The arena bank can catch a car that boosts straight into it. RESET helps.
 - Speed was only measured on a slow computer without a graphics card, never on a real iPhone.
 - `npm audit` reports 5 issues in a tool used only while building (Capacitor CLI). Nothing of it is shipped.

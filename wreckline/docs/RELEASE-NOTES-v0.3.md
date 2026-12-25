@@ -11,7 +11,7 @@ How it plays, 25 December 2026. Play it: open `releases/total-loss-club-v0.3.htm
 6. **A treasure hunt.** 135 finds you can see from the road, a map page that shows what is missing, a prize for every district, and one thing under the sea.
 7. **A calmer screen.** Fewer boxes, and words you can read on bright sand too.
 8. **Better metal, better night.** Roofs cave in, doors hang, paint looks like lacquer. The night road is grey, not blue, and easy to read.
-9. **Less work for the phone.** Most busy places draw a fifth to a third fewer shapes.
+9. **Less work for the phone.** The city is drawn with a tenth to almost half fewer triangles, the biggest crash with a quarter fewer.
 
 What did not change: a wreck costs the multiplier, never the points. No ads, nothing to buy, no account, no internet.
 

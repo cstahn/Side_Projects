@@ -176,7 +176,7 @@ The game is written in TypeScript and drawn with WebGL inside the app. All code 
 ```
 
 ## Screenshots
-Made by `tools/store/screenshots.mjs` from the list in `store/scenes.json`; all eight together are in `store/preview-v0.2.jpg`, next to v0.1 in `store/before-after-v0.1-v0.2.jpg`. The first three do most of the work, because they show in search results.
+Made by `tools/store/screenshots.mjs` from the list in `store/scenes.json`; all nine together are in `store/preview-v0.3.jpg`, eight of them next to v0.2 in `store/before-after-v0.2-v0.3.jpg` (the replay picture is new). Apple takes up to ten. The first three do most of the work, because they show in search results.
 
 | # | Caption | Second line | Picture |
 |---|---|---|---|
@@ -186,8 +186,9 @@ Made by `tools/store/screenshots.mjs` from the list in `store/scenes.json`; all 
 | 4 | Or own the day | Evening on the pier, low sun in the canyon | The pier with the ferris wheel in low sun, two rivals |
 | 5 | Six rivals. Long memories. | They race, they shove, they hold grudges | A slide through the red canyon, four rivals behind |
 | 6 | Fourteen places to crash | One launch, one very large bill | Crash Mode at the railway bridge, the bill counter running |
-| 7 | Storms roll in mid-race | One city, four districts, no loading screens | Race through the docks in a storm, with the interface |
-| 8 | Fourteen ways to wreck | Earn them all. No ads, no purchases, no internet needed | All fourteen vehicles on the ring road |
+| 7 | Watch it again | Stop it, turn it, keep the picture | Replay of Four-Way Stop, stopped as the red car goes over, with the buttons of the replay |
+| 8 | Storms roll in mid-race | One city, four districts, no loading screens | Race through the docks in a storm, with the interface |
+| 9 | Fourteen ways to wreck | Earn them all. No ads, no purchases, no internet needed | All fourteen vehicles on the ring road |
 
 Every picture is drawn by the running game: real cars, real physics, real light. For most of them the cars and the camera are put in place by hand (like a photo mode), and the interface is hidden where the words stand. The captions are the only thing added. They may only claim what is in the game.
 

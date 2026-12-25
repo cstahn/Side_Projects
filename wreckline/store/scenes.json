@@ -102,7 +102,7 @@
       "accent": "heat",
       "caption": "bottom-left",
       "setup": [
-        "S.start('roam','rush',17.3,'clear'); __wl.teleport(6,62,0,24); __wl.input({throttle:.6}); __wl.step(40,'none'); __wl.fire('crane'); __wl.step(174,'none'); S.lift(.2); __wl.step(12)"
+        "S.start('roam','rush',17.3,'clear'); __wl.teleport(6,62,0,24); __wl.input({throttle:.6}); __wl.step(40,'none'); __wl.fire('crane'); __wl.step(174,'none'); __wl.step(12); S.lift(.2); __wl.g.gfx.render(.016)"
       ],
       "hide": [
         ".rushcard",
