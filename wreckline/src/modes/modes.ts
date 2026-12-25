@@ -67,9 +67,9 @@ export class Modes implements IModes {
   private drive = { best: 0, wrecks: 0, smashes: 0, scrap: 0, fame: 0, found: 0, scrap0: 0, fame0: 0, found0: 0, level0: 1, owned: [] as string[], news: [] as string[] };
   private part(fresh: boolean): void { const D = this.drive, d = this.g.save.d; if (fresh) { D.best = D.wrecks = D.smashes = D.scrap = D.fame = D.found = 0; D.news.length = 0; D.level0 = d.level; } D.owned = d.owned.slice(); D.scrap0 = d.scrap; D.fame0 = d.notoriety; D.found0 = d.found.length; }
   /** One part of the drive is over: book what it brought. */
-  private count_(r: RunResult): void {
+  private count_(r: RunResult, /** What is new will be shown by the results of the next run: not here as well. */ later = false): void {
     const D = this.drive, d = this.g.save.d, T = this.tally, G = this.g.tasks as unknown as { garage?: { take(): string[] } }, tell = (t: string): void => { if (!D.news.includes(t)) D.news.push(t); };
-    D.best = Math.max(D.best, T.bestChain); D.wrecks += T.wrecks; D.smashes += T.smashes; D.scrap += d.scrap - D.scrap0; D.fame += d.notoriety - D.fame0; D.found += d.found.length - D.found0; for (const t of r.unlocked) tell(t); for (const t of G.garage?.take() ?? []) tell(t); for (const id of d.owned) if (!D.owned.includes(id)) tell(`NEW CAR: ${CARS.find((c) => c.id === id)?.name ?? id.toUpperCase()}`); this.part(false);
+    D.best = Math.max(D.best, T.bestChain); D.wrecks += T.wrecks; D.smashes += T.smashes; D.scrap += d.scrap - D.scrap0; D.fame += d.notoriety - D.fame0; D.found += d.found.length - D.found0; for (const t of r.unlocked) tell(t); for (const t of G.garage?.take() ?? []) tell(t); if (!later) for (const id of d.owned) if (!D.owned.includes(id)) tell(`NEW CAR: ${CARS.find((c) => c.id === id)?.name ?? id.toUpperCase()}`); this.part(false);
   }
   /** QUIT in free roam. Closes it like leave(), and hands over what the whole drive has brought. Null = nothing worth showing. The session stays: driveOn() goes on with it. */
   leaveRoam(): RunResult | null {
@@ -121,7 +121,7 @@ export class Modes implements IModes {
       r.score = Math.max(0, r.score - had); r.scrap = Math.max(duel ? 25 : 1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
       applyRun(g.save, r, { eventId: this.event.mode === 'roam' ? this.event.id : undefined, seconds: sec, later });
     }
-    if (roam) this.count_(r);
+    if (roam) this.count_(r, later);
   }
   private blank(): RunResult { const T = this.tally; return { mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }
   /** Every race on this map, easiest first: ours, those of the districts, and city races from the course maker. EventDef.race holds the checkpoints. */

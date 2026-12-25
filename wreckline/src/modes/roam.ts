@@ -74,7 +74,7 @@ export class Roam implements Rules {
 
   // ---------------------------------------------------------------- the way: a rival, a job, or the player's own goal
   /** The goal is new or gone: look for the way in the next step. */
-  aimAt(): void { this.blank(); this.hunted = null; this.near = false; if (this.m.goal) this.task(this.m.goal); }
+  aimAt(): void { this.blank(); this.hunted = null; this.near = false; if (this.m.goal && this.roaming && this.m.view.mode === 'roam' /* only there does somebody end the task: in the crash city it stays an address */) this.task(this.m.goal); }
   /** The find the goal means, what its line was made of, and whether the car has been there. */ private hunted: Collectible | null = null; private told = ''; private near = false;
   /** A find is no address: the line says what to do there and what it pays, and it is over when that is done. One that was found long ago can still be driven to like any place. True = the goal is gone. */
   private task(G: Goal): boolean {

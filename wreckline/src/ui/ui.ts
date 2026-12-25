@@ -14,7 +14,7 @@ import type { RunResult } from '../core/contracts';
 import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
 import { forgetTimes, type Before } from './points';
 import { FleetWatch, getIn, qty, stand, type CarCard } from './fleet';
-import { after, crashAgain, Mark, nextStep, station, type After, type Step } from './next';
+import { after, crashAgain, forgetNext, Mark, nextStep, station, type After, type Step } from './next';
 import { tell } from './words';
 import type { ModeId, V3 } from '../core/types';
 import { anim, commas, el, nick, sentence, title } from './dom';
@@ -171,7 +171,7 @@ class Ui implements IUi, Shell {
   }
   fresh = false;
   get swapping(): boolean { const g = this.g, v = g.modes.view; return g.playing && g.paused && v.mode === 'roam' && v.timeLeft === null && !v.race && !v.crash; }
-  forget(): void { forgetTimes(); this.hud.seen.forget(); }
+  forget(): void { forgetTimes(); forgetNext(this.g.save.d); this.hud.seen.forget(); }
   get before(): Before { return this.hud.before; }
   get canDrive(): boolean { const g = this.g, v = g.modes.view, p = v.crash?.phase; return !g.playing || (!v.race && ((v.mode === 'roam' && v.timeLeft === null) || p === 'cruise' || p === 'arrive')); }
   drive(to: Goal): void {

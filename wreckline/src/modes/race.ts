@@ -33,7 +33,7 @@ export interface Racer { id: number; name: string; color: number; v: Vehicle; e:
 export type RaceExtras = RaceView & { pursuit: { pos: V3; heading: number }[]; /** Six seconds further and further away: the arrow may pulse. */ lost: boolean; /** The next sharp bend on the way there: metres to it, radians, + = right. */ corner: { dist: number; angle: number } | null };
 const LAST_ORDERS = 60;
 /** So many metres more to go than at best, and the car is off the course. */ const FAR = 120;
-/** For finding a place beside the car: any road, a track or a river bed if that is where the race goes, and as few corners as possible. */ const BESIDE: Taste = { cut: () => 1.5, turn: 1.2 }; const NEARBY: readonly (readonly [metres: number, tracks: boolean])[] = [[45, false], [110, false], [60, true], [220, true]]; type Near = ReturnType<Nav['around']>[number];
+/** For finding a place beside the car: any road, a track or a river bed if that is where the race goes, and as few corners as possible. */ const BESIDE: Taste = { cut: () => 1.5, turn: 1.2 }; const NEARBY: readonly (readonly [metres: number, tracks: boolean])[] = [[45, false], [110, false], [60, true], [220, true]]; const BED: typeof NEARBY = [[45, true], ...NEARBY]; type Near = ReturnType<Nav['around']>[number];
 
 /** Lets the network find out what stands in its shortcuts. Costs a few milliseconds, once per map. */
 export function feel(g: Game, nav: Nav): void {
@@ -290,7 +290,7 @@ export class Race implements Rules {
   /** So many metres back on the way to that place: the streets the car came along if they are known, else as straight as it goes. Round a corner too. */
   private before(q: Near, m: number, known: ReadonlySet<number>): Near {
     const N = this.nav!, E = N.edges; let e = E[q.edge], s = q.s - m;
-    for (let k = 0; k < 6 && s < 3; k++) { let b = null as typeof e | null, bc = 2; for (const x of E) { if (x.b !== e.a || x.cut || x.id === e.back || !N.open(x.id)) continue; const a = Math.abs(wrapPi(x.h1 - e.h0)) - (known.has(x.id) ? 1.5 : 0); if (a < bc) { bc = a; b = x; } } if (!b) break; e = b; s += b.len; }
+    for (let k = 0; k < 6 && s < 3; k++) { let b = null as typeof e | null, bc = 2; for (const x of E) { if (x.b !== e.a || (x.cut && !known.has(x.id)) || x.id === e.back || !N.open(x.id)) continue; const a = Math.abs(wrapPi(x.h1 - e.h0)) - (known.has(x.id) ? 1.5 : 0); if (a < bc) { bc = a; b = x; } } if (!b) break; e = b; s += b.len; }
     return { edge: e.id, s: clamp(s, Math.min(3, e.len / 2), Math.max(e.len - 2, e.len / 2)), side: 0, dist: q.dist };
   }
   /**
@@ -301,13 +301,14 @@ export class Race implements Rules {
   /** Metres from there to the next corner. */ private clear_ = 0;
   private land(A: V3, least: number, most: number, speed: number, known: ReadonlySet<number>, o: Spot): number {
     const O = this.open!, N = this.nav!, v = this.me.v, w = this.way!, E = this.me.e, c = O.cps[E.next] ?? O.cps[0], ring = c.node < 0 ? c.r + 10 : Math.max(c.r + 10, WIDE + 3), P = this.spot2, need = speed * 3 + 4, F = this.dummy; let best = Infinity, bl = Infinity; const at: Near = { edge: -1, s: 0, side: 0, dist: 0 };
-    for (const [reach, cuts] of NEARBY) {
-      const L: { q: Near; c: number }[] = []; for (const q of N.around(A, reach, cuts)) { const e = N.edges[q.edge], r = N.find(q, c.goal, BESIDE, Infinity); if (r) L.push({ q, c: q.dist + Math.abs(N.pointAt(e, q.s, P).y - A.y) * 3 + Math.abs(r.len - least) * 0.4 + (e.cut ? 10 : 0) + (known.has(e.id) ? 0 : 12) }); } L.sort((x, y) => x.c - y.c);
+    const on = N.snap(A, undefined, 20), track = !!on && !!N.edges[on.edge].cut && known.has(on.edge); /* whoever drives in the river bed, as the race does, comes back there and not on the road above it */
+    for (const [reach, cuts] of track ? BED : NEARBY) {
+      const L: { q: Near; c: number }[] = []; for (const q of N.around(A, reach, cuts)) { const e = N.edges[q.edge], r = N.find(q, c.goal, BESIDE, Infinity); if (r && r.len < N.distance(c.field, c.goal, N.pointAt(e, q.s, P)) + 90 /* else it leads away from there, and going back along it ends behind the checkpoint */) L.push({ q, c: q.dist + Math.abs(N.pointAt(e, q.s, P).y - A.y) * 3 + Math.abs(r.len - least) * 0.4 + (e.cut ? 10 : 0) + (known.has(e.id) ? 0 : 12) }); } L.sort((x, y) => x.c - y.c);
       for (const { q, c: c0 } of L.slice(0, 4)) {
         let p = q; if (c0 > best + 25) break;
         for (let k = 0; k < 7; k++) {
           const e = N.edges[p.edge]; N.pointAt(e, p.s, P); const left = N.distance(c.field, c.goal, P), short = Math.max(least - left, ring - Math.hypot(P.x - c.x, P.z - c.z), e.cut || this.street(P) ? 0 : 14); if (short > 170 || left > most) break; if (short > 2) { p = this.before(p, short + 1, known); continue; }
-          const h = N.headingAt(e, p.s); Object.assign(F.pos, P); F.fwd.x = -Math.sin(h); F.fwd.z = -Math.cos(h); if (!w.plan(F as unknown as Vehicle, 'back', true) || !w.strip || Math.abs(wrapPi(w.strip.heading(w.at!.s) - h)) > 0.6) break; // the race goes the other way here
+          const h = N.headingAt(e, p.s); Object.assign(F.pos, P); F.fwd.x = -Math.sin(h); F.fwd.z = -Math.cos(h); if (!w.plan(F as unknown as Vehicle, 'back', true) || !w.strip || Math.abs(wrapPi(w.strip.heading(w.at!.s) - h)) > 0.6) { p = this.before(p, 14, known); continue; } // another road crosses here, or the race goes the other way
           const run = firstBend(w.strip, w.at!.s, 220), cost = c0 + (left - least) * 0.6 + Math.max(0, need - run) * 1.5; if (cost < best) { best = cost; bl = left; at.edge = p.edge; at.s = p.s; } const more = Math.min(need - run + 2, least + 74 - left); if (cost === best) this.clear_ = run; if (run >= need || more < 12) break; p = this.before(p, more, known);
         }
       } if (best < Infinity) break;

@@ -57,6 +57,7 @@ const first = <T>(L: readonly T[], ...f: ((x: T) => boolean)[]): T | undefined =
  */
 interface Kept { step?: Step; stepWas?: unknown; race?: string; raceWas?: unknown }
 const kept = new WeakMap<SaveData, Kept>(), keptOf = (d: SaveData): Kept => { let k = kept.get(d); if (!k) kept.set(d, (k = {})); return k; };
+/** After erasing: the save is still the same object, but nobody has been told anything. */ export const forgetNext = (d: SaveData): void => { kept.delete(d); };
 const place = (g: Game, id: string): EventDef | undefined => raceEvents(g).find((e) => e.id === id);
 /** The next race: the one that was named already and not driven since, what the modes suggest, else the easiest open one that was never driven, else one that still has stars. */
 function race(g: Game, ok: (e: EventDef) => boolean = () => true): { event: string; name: string } {
@@ -124,7 +125,7 @@ function steps(g: Game, r: RunResult | null, mark: Mark): Step[] {
   const d = g.save.d, L = all(g, r, mark), here = L[0].kind === 'find' ? L.shift()! : null /* a sign for whoever drives on right now, no goal */, K = keptOf(d), old = K.step; if (L[0].kind === 'line') return L;
   let S = L[0]; if (old && !(S.kind === 'new' && S.about !== old.about)) {
     const fits = !old.goal || !d.found.includes(old.goal.id ?? ''), same = L.find((s) => s.about === old.about), driven = d.events[old.event ?? ''] !== K.stepWas;
-    if (old.kind === 'new') { if (!driven) S = old; } /* it stands in no list once its result is closed */ else if (same && !(driven && old.kind === 'level')) S = driven || !fits ? same : { ...same, mode: old.mode, event: old.event, goal: old.goal, label: old.label }; // the same goal with today's numbers; after its run the next run for it
+    if (old.kind === 'new') { if (!driven && (!old.event || eventOpen(g.save.d, old.event))) S = old; } /* it stands in no list once its result is closed */ else if (same && !(driven && old.kind === 'level')) S = driven || !fits ? same : { ...same, mode: old.mode, event: old.event, goal: old.goal, label: old.label }; // the same goal with today's numbers; after its run the next run for it
   }
   if (S !== old) { if (!old || S.about !== old.about || S.event !== old.event || d.events[S.event ?? ''] !== K.stepWas) K.stepWas = d.events[S.event ?? '']; K.step = S; }
   return [...(here ? [here] : []), S, ...L.filter((s) => s.about !== S.about)];

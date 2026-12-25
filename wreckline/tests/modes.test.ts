@@ -27,10 +27,10 @@ test('a whole race: grid, lights, laps, places, results, reward', async () => {
   r.menu(); r.secs(5); expect(r.g.vehicles.player.speed).toBeLessThan(2); expect(r.g.rivals.list.length).toBe(0); expect(r.modes.honour.mode).toBe('off');
 }, SLOW);
 
-test('arena: the arrow stays on one enemy for two seconds, unless that one is out', async () => {
+test('arena: the arrow stays on one enemy in front for two seconds, on one who has got behind for one, unless that one is out', async () => {
   let moves = 0; for (const seed of [6, 7]) { // how often it moves on is luck of the draw, that it never does so early is a rule
     const r = await rig(seed); r.bot('wrecker'); r.start('arena', 'arena-bowl'); const v = r.modes.view, A = (r.modes as any).rules.arena; r.until(() => v.phase === 'play', 10); let who = v.nextName, foe = A.foe, since = v.timeUsed, n = 0, early = 0; /* v0.3: whoever is in front counts, so it may move on sooner than after six */
-    for (let k = 0; k < 60 * 45 && v.phase === 'play'; k++) { const out = !foe || foe.v.wrecked, me = r.g.vehicles.player.wrecked; r.frame(1); if (v.nextName !== who) { if (!out && !me && !foe.v.wrecked && v.timeUsed - since < 1.9) early++; who = v.nextName; since = v.timeUsed; n++; } foe = A.foe; }
+    for (let k = 0; k < 60 * 45 && v.phase === 'play'; k++) { const out = !foe || foe.v.wrecked, me = r.g.vehicles.player.wrecked, behind = !!foe && !A.ahead(foe); r.frame(1); if (v.nextName !== who) { if (!out && !me && !foe.v.wrecked && v.timeUsed - since < (behind ? 0.95 : 1.9)) early++; who = v.nextName; since = v.timeUsed; n++; } foe = A.foe; }
     expect(early).toBe(0); moves += n;
   }
   expect(moves, 'the arrow does move on').toBeGreaterThan(3);
