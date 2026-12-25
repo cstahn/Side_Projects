@@ -69,6 +69,33 @@ Two readers who had not seen the repairs being made read all of them line by lin
 - "Full lock leaves the road" broke off TURN ROUND (15 of 19, now 0 of 20) and switched the help off in the dry river race (9.7 s for a stretch that takes 4.7 s, now 4.7 s).
 - Smaller: RESET in the run-up of a crash, RESET while tumbling through the air, TRY AGAIN in the middle of a corner, a find chosen on the map, KEEP DRIVING after the first drive, shade under cars, left-handed shade, a photo framed by hand.
 
+## The second look: four other fresh players on the repaired game
+Ada = newcomer, Leo = racer, Mia = crash fan, Max = explorer. They gave their marks first and read the earlier report afterwards (commit 28e176b, about 810 commands).
+
+| | Ada | Leo | Mia | Max | Average | First look |
+|---|---|---|---|---|---|---|
+| Controls | 7 | 7.5 | 7 | 6.5 | **7.0** | 6.8 |
+| Crash satisfaction | 8 | 8 | 8.5 | 8.5 | **8.3** | 8.4 |
+| Clarity | 6 | 6.5 | 7 | 7 | **6.6** | 6.8 |
+| Variety | 8 | 7.5 | 8 | 8.5 | **8.0** | 8.0 |
+| Looks | 8 | 8 | 8 | 8 | **8.0** | 7.9 |
+| One more run | 7.5 | 7.5 | 8 | 8 | **7.8** | 7.6 |
+
+**Honestly: the same marks as before.** The differences are smaller than the differences between two players. Of the 54 complaints of the first four players, 23 are gone, 20 are better, 6 are the same and 5 could not be tried. In their place they found others, and twelve of those are annoying ones:
+
+| Found by | What was wrong |
+|---|---|
+| Ada | A wreck in the lead put the car back hundreds of yards |
+| Ada, Leo | After a return the sign named the corner when the car was already in it |
+| Ada | Two hints about BOOM said the opposite of each other |
+| Ada | The first goal in Free Roam ended on empty ground |
+| Leo | BACK TO THE RACE put the car on another road, far from the course |
+| Leo | Place and gap jumped in duels |
+| Leo | The sign flashed "Left now" in the middle of the countdown to another corner |
+| Mia | From the second crash on, the replay began with a car that was already smashed |
+| Mia | The replay camera stood behind a roof during the best explosion |
+| Max | A full thumb did not leave the road towards a find; TRY AGAIN faced a house; the camera looked straight down at a wall |
+
 ## What they want next (ideas for v0.4)
 1. **Race night:** three to five races in a row with points, a rival who hunts you, and a duel at the end.
 2. **Quick travel** to places you have already found.
