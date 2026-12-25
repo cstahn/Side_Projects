@@ -18,7 +18,7 @@ What did not change: a wreck costs the multiplier, never the points. No ads, not
 ## Three things to try
 1. **Race > Glass Half Empty:** hold the thumb while the sign is yellow, let go when it is green, press DRIFT when the ring closes.
 2. **Crash > Four-Way Stop:** steer the burning wreck to the tanker, then press BOOM next to the crane. Then watch the replay.
-3. **Map > the button with the finds:** pick a district and press "Drive to the next".
+3. **Map > the button with the finds:** pick a district and press "Drive to next".
 
 ## Honest notes
 - It looks like a good phone game of today. It is **not** at the level of Forza: houses, traffic cars and trees are still plainly simpler than there.
