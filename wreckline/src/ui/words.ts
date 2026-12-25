@@ -4,7 +4,7 @@ import type { Game } from '../core/contracts';
 
 export const WORDS = {
   scrap: 'Scrap buys paint and tuning in the garage', level: 'Fame fills the bar. Every level brings one new thing', stars: 'Stars stay. You can come back for the missing ones', club: 'The club has orders for you: three at a time, in the menu',
-  goals: 'Every vehicle has three goals, and a paint for all three', scramble: 'Scramble: checkpoints in any order, then the finish', duel: 'Three wins against one rival, and their car is yours', plate: 'Plates and stamps hang on the club wall',
+  goals: 'Every vehicle has three goals, and a paint for all three', scramble: 'Scramble: checkpoints in any order, then the finish', duel: 'Beat a rival three times. Every win brings a prize', plate: 'Plates and stamps hang on the club wall',
 } as const;
 export type Word = keyof typeof WORDS;
 export const told = (g: Game, w: string): boolean => !!g.save.d.words?.includes(w);

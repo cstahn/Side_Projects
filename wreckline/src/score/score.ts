@@ -121,8 +121,8 @@ class ScoreSystem implements Score, HeldSink {
     if (now > was) this.g.events.emit('mayhem', { cells: now });
   }
 
-  /** Pressing RESET costs what a wreck costs: the multiplier, never the points. In races too. */
-  fumble(): void { if (this.c.active && !this.c.atRisk) this.salvage(); }
+  /** RESET. A car that stands or lies has done nothing wrong: the open chain is banked as BANK would do it. At speed RESET is a way out of the crash that is coming, so it costs what a wreck costs: the multiplier, never the points. Returns what was paid in. */
+  fumble(still = false): number { const c = this.c; if (!c.active || c.atRisk) return 0; const was = this.total; if (still) this.bank(); else this.salvage(); return this.total - was; }
   /** In a race nobody has a hand free for the pot: it banks itself, in full, when its clock runs out and at the finish. A wreck still costs the multiplier. */
   private get racing(): boolean { return this.g.modes?.view?.mode === 'race'; }
   /** One free roam, interrupted by a crash or a race, goes on with the points it had. */

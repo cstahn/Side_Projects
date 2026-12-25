@@ -184,7 +184,7 @@ function quays(b: WorldBuilder): void {
   quayEdge(b, [[E, C.z0], ...bite(0), [E, -225]], { phase: 4 }); quayEdge(b, [[E, 700], ...bite(2), ...bite(1), [E, C.z1]], { phase: 9 });
   quayEdge(b, [[x1, C.z0], [E, C.z0]], { gaps: gangN, phase: 6 }); quayEdge(b, [[E, C.z1], [x1, C.z1]], { gaps: gangS, phase: 3 }); quayEdge(b, [[x1, C.z1], [x1, C.z0]], { lamps: 14 });
   // lock gates at the head of the canal
-  for (const s of [-1, 1]) b.at(x1 - 2.5, 0, 200, 0, () => { b.box(0, -5, s * 14, 1.2, 6.6, 26, RW.rust, { bevel: 0.1 }); b.box(0.3, 1.6, s * 14, 2.2, 0.14, 26, RW.steel, { bottom: true }); b.det(() => { for (let i = -5; i <= 5; i++) b.beam(1.3, 1.7, s * 14 + i * 2.4, 1.3, 2.7, s * 14 + i * 2.4, 0.06, RW.yellow); }); b.beam(1.3, 2.7, s * 1.5, 1.3, 2.7, s * 27, 0.07, RW.yellow); });
+  for (const s of [-1, 1]) b.at(x1 - 2.5, 0, 200, 0, () => { b.box(0, -5, s * 14, 1.2, 6.6, 26, RW.rust, { bevel: 0.1 }); b.box(0.3, 1.6, s * 14, 2.2, 0.14, 26, RW.steel, { bottom: true }); b.whole(() => { for (let i = -5; i <= 5; i++) b.beam(1.3, 1.7, s * 14 + i * 2.4, 1.3, 2.7, s * 14 + i * 2.4, 0.06, RW.yellow); }); b.beam(1.3, 2.7, s * 1.5, 1.3, 2.7, s * 27, 0.07, RW.yellow); });
   dryDock(b);
 }
 /** The empty half of the dock is a road: down, along, up and out over the street. The other half is for the ship. */

@@ -24,7 +24,7 @@ export class Touch {
   private sid = -1; private bx = 0; private kx = 0; private range = 62; private steer = 0; private held = new Map<number, Set<Hold>>(); private visible = false;
   /** Rings round the BOOST button, where the thumb does not cover them: how much there is (or three nitro shots), and outside it the slipstream. */
   private ring = svg(`<svg class="pad-r" viewBox="0 0 100 100"><g class="r-one"><circle class="bg" cx="50" cy="50" r="45.500" pathLength="100"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200"/></g><g class="r-shots">${[0, 1, 2].map((i) => `<circle class="bg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="29 200" transform="rotate(${i * 120 + 8} 50 50)"/><circle class="fg" cx="50" cy="50" r="45.500" pathLength="100" stroke-dasharray="0 200" transform="rotate(${i * 120 + 8} 50 50)"/>`).join('')}</g><circle class="slip" cx="50" cy="50" r="51.500" pathLength="100" stroke-dasharray="0 200"/></svg>`);
-  private arcs = [...this.ring.querySelectorAll('.fg')]; private slipArc = this.ring.querySelector('.slip')!; private waits!: Flag; /** The moment for the perfect drift, told by the sign (arrow.ts). */ hot!: Flag; private dash = [-1, -1, -1, -1, -1]; private ringCls = '';
+  private arcs = [...this.ring.querySelectorAll('.fg')]; private slipArc = this.ring.querySelector('.slip')!; private waits!: Flag; private ringE = el('i', 'pad-o'); private ringOn!: Flag; private ringQ = -1; /** The moment for the perfect drift, told by the sign (arrow.ts). */ hot!: Flag; private dash = [-1, -1, -1, -1, -1]; private ringCls = '';
   private actF: Flag; private L!: Layout; private arrowIds = new Map<number, number>(); private homeX = 0; private homeY = 0; private swap: 'none' | 'detonate' | 'reset' = 'none'; private more = el('small', 'pad-s'); private skey = ''; private count = '';
   /** True while the thumb is on the stick (first-run hints use it). */ used = { steer: 0, boost: 0, drift: 0 };
 
@@ -36,7 +36,7 @@ export class Touch {
       if (id === 'boost') root.append(this.more, this.ring);
       this.pads.push({ id, root, lbl, x: 0, y: 0, r: 40, on: new Flag(root, 'down'), use: true, n: 0 });
     }
-    this.hot = new Flag(this.pads[0].root, 'hot'); this.waits = new Flag(this.pads[1].root, 'waits'); this.aL.append(icon('left')); this.aR.append(icon('right')); this.arrows.append(this.aL, this.aR);
+    this.pads[0].root.append(this.ringE); this.ringOn = new Flag(this.pads[0].root, 'ring'); this.hot = new Flag(this.pads[0].root, 'hot'); this.waits = new Flag(this.pads[1].root, 'waits'); this.aL.append(icon('left')); this.aR.append(icon('right')); this.arrows.append(this.aL, this.aR);
     this.root.append(this.zone, this.stick, this.arrows, this.area, this.face);
     this.zone.addEventListener('pointerdown', this.down); this.zone.addEventListener('pointermove', this.move);
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.zone.addEventListener(n, this.up);
@@ -73,6 +73,8 @@ export class Touch {
     if (id === 'drift') { const p = this.pads[0]; if (!p.use) return null; S.x = p.x; S.y = p.y; S.r = p.r; return S; }
     const b = (id === 'left' ? this.aL : this.aR).getBoundingClientRect(); S.x = b.left + b.width / 2; S.y = b.top + b.height / 2; S.r = 30 * u; return S;
   }
+  /** The ring for the perfect drift closes on the DRIFT button: 1 = just appeared, 0 = shut: press, -1 = none (ui/teach.ts). */
+  closing(q: number): void { if (q === this.ringQ) return; this.ringQ = q; this.ringOn.set(q >= 0); if (q >= 0) this.ringE.style.transform = `scale(${(1 + q * 0.6).toFixed(3)})`; }
   /** Settings that move the controls. The UI calls layout() when this changes. */
   get key(): string { const s = this.g.settings.v; return s.steering + s.autoGas + s.leftHanded; }
 

@@ -14,7 +14,7 @@ import type { Kit } from './kit';
 import { ARROW, board, bulbs, Candy, chevron, faded, festoon, Look, marks, Neo, pierLamp, say, Sign, steps, Sweet, wedge } from './candy-build';
 import { Pics } from './looks';
 import { beachY, DRAIN, LIDO, LIGHTHOUSE, MINE, OLD_TOWN, PIER, RAMPS, SEA_FRONT, shoreZ, SLOPE_L, SLOPES, slopeY, TOWN, WALL_Z } from './candy-plan';
-import { floor } from './candy-ground';
+import { floor, middle } from './candy-ground';
 
 const V = (x: number, y: number, z: number): V3 => ({ x, y, z }), F = SEA_FRONT + 0.14, X0 = TOWN[0][0], X1 = TOWN[1][0];
 export const GOLF = { x0: -184, x1: -60, z1: 806 } as const;
@@ -112,10 +112,28 @@ function sands(b: WorldBuilder, kit: Kit, r: Rng): void {
   // giant sandcastle, upturned boats, a ramp of planks over them
   { const x = 452, z = 818, y = beachY(x, z); b.model('cc_castle', x, y - 0.3, z, 0.3); b.solid(x, y + 1.6, z, 3.6, 1.8, 3.6, 'sand'); b.lamp({ x, y: y + 5, z: z - 7, color: Candy.bulb, intensity: 1, radius: 14, halo: 0 }); put(b, 'floodlight', x + 8, z - 7, 2.2); b.at(x - 9, y, z - 6, Math.PI + 0.3, () => board(b, 4, 1.3, 1.1, ['1ST OF 1'], { bg: 0x35566a })); }
   const J = BOAT_JUMP, y = beachY(J.x, J.z); b.at(J.x, y - 0.05, J.z, J.heading, () => wedge(b, J.w, J.l, J.h, withMat(Sweet.planks, { col: 0xa8977f }), Sweet.timber, 'wood', { back: 0.5, edge: Neo.bulb })); b.ground(rect(J.x - J.l / 2, J.z - J.w / 2, J.x + J.l / 2, J.z + J.w / 2), (x) => y + (J.h * (x - J.x + J.l / 2)) / J.l, true); for (const s of [-1, 1]) pierLamp(b, J.x - J.l / 2, y, J.z + s * (J.w / 2 + 1.4));
-  for (const [x, z, h, c] of [[563, 806, 1.5, 0xa8483a], [567.5, 807, 1.6, 0x5f8f8a], [572, 805.6, 1.5, 0xc9a25c], [576.5, 806.6, 1.7, 0x4f6f94], [581, 806, 1.5, 0xdcd6c8], [-254, 783, 0.4, 0x5f8f8a], [-250, 782, 0.6, 0xa8483a], [-258, 784, 0.3, 0xc9a25c], [176, 798, 1.2, 0x4f6f94], [-92, 833, 2, 0xdcd6c8], [430, 806, 0.8, 0xa8483a]] as const) { const q = b.groundY(x, z); b.model('cc_boat', x, q, z, h, { tint: c }); b.at(x, q, z, h, () => b.solid(0, 0.35, 0, 0.8, 0.4, 2.1, 'wood')); }
+  for (const [x, z, h, c] of [[563, 806, 1.5, 0xa8483a], [567.5, 807, 1.6, 0x5f8f8a], [572, 805.6, 1.5, 0xc9a25c], [576.5, 806.6, 1.7, 0x4f6f94], [581, 806, 1.5, 0xdcd6c8], [-254, 783, 0.4, 0x5f8f8a], [-250, 782, 0.6, 0xa8483a], [-258, 784, 0.3, 0xc9a25c], [176, 798, 1.2, 0x4f6f94], [-92, 833, 2, 0xdcd6c8], [430, 806, 0.8, 0xa8483a]] as const) { put(b, 'rowboat', x, z, h, { y: b.groundY(x, z), tint: c }); }
+  tide(b);
   mile(b, kit, r); traces(b);
   // the run along the water: posts with a glow stripe every so often, so that the dark sand has edges
   for (let x = -240; x < 690; x += 36) { if (x > PIER.x0 - 8 && x < PIER.x1 + 8) continue; const z = shoreZ(x) - 21, q = b.groundY(x, z); if (Math.abs(x - LIGHTHOUSE.x) < 40) continue; b.beam(x, q - 0.3, z, x, q + 1.5, z, 0.2, Sweet.timber); b.box(x, q + 1.12, z, 0.23, 0.2, 0.23, REFLECT); b.lamp({ x, y: q + 1.6, z, color: x % 72 ? Candy.pink : Candy.mint, intensity: 0.7, radius: 13, halo: 1 }); }
+}
+/** The long way from the lighthouse to the pier, close to the water, where one can go flat out: every 60 metres somebody has left something that has to go. Only things that break, none of them on a way of the rivals. */
+function tide(b: WorldBuilder): void {
+  const T = (t: string, x: number, off: number, h = 0, scale = 1) => { const z = shoreZ(x) - off, y = t === 'caravan' ? Math.min(...[-2, 0, 2].flatMap((i) => [-1.2, 1.2].map((k) => b.groundY(x + i, z + k)))) : b.groundY(x, z); /* on a slope its wheels dig in rather than hang */ put(b, t, x, z, h, { y, scale, ...faded(t, x, z) }); }, Q = Math.PI / 2;
+  // a net across the way with a game on, two umpires' chairs and no players
+  const net = (x: number, off: number): void => { for (const k of [-1, 0, 1]) T('fence_chain', x, off + k * 3.1, Q); for (const k of [-5, 5]) T('stringpole', x, off + k, 0, 0.55); T('deck_chair', x + 3, off + 6.4, Q); T('deck_chair', x - 3, off + 6.4, -Q); };
+  // a castle nobody asked for, 5 metres high, with its village
+  const castle = (x: number, off: number, s: number): void => { T('sandcastle', x, off, x, s); for (let i = 0; i < 5; i++) { const a = i * 1.257 + x; T('sandcastle', x + Math.sin(a) * s * 1.9, off + Math.cos(a) * s * 1.7, a, 0.9 + (i % 3) * 0.35); } };
+  // a fence of driftwood with gaps, and the wood it was made of
+  const drift = (x: number, off: number): void => { for (let i = 0; i < 4; i++) T('fence_wood', x + (i % 2) * 5.5, off + 5 - i * 3.3, Q + 0.2 * (i % 2 ? 1 : -1)); T('logpile', x + 12, off + 3, 0.5); T('logpile', x - 7, off - 3, 1.2); };
+  T('caravan', 650, 13, 1.1); T('table_umbrella', 645, 14); T('surf_rack', 641, 12, 0.4);
+  castle(612, 14, 2.4); drift(560, 9); castle(507, 9, 3.2);
+  T('surf_rack', 484, 9, 1.4); T('surf_rack', 481, 13, 1.7); T('surf_rack', 487, 6, 1.2); T('gelato_cart', 477, 7, 0.6);
+  net(440, 9); T('caravan', 388, 8, 1.9); T('tent', 381, 6, 0.4); T('tent', 383, 12, 1); T('bonfire', 376.5, 9); castle(358, 9, 2.8);
+  drift(316, 11); net(268, 11); T('rowboat', 256, 8, 1.2); T('rowboat', 252, 11, 1.5); T('rowboat', 214, 10, 1.4); T('rowboat', 209, 8, 1.7); T('swan', 204, 11, 1.2); drift(176, 10); castle(136, 11, 2.2);
+  // lanterns' light, or nobody sees it coming at night
+  for (const x of [612, 507, 440, 380, 268]) { const z = shoreZ(x) - 9; b.lamp({ x: x + 4, y: beachY(x, z) + 3.2, z, color: Candy.bulb, intensity: 1, radius: 14, halo: 0 }); }
 }
 /** What a summer leaves behind: tyre tracks where everybody drives, a line of weed and sticks where the tide stopped, towels. Flat, nothing to hit. */
 function traces(b: WorldBuilder): void {
@@ -178,7 +196,7 @@ function streets(b: WorldBuilder, g: LaneGraph, r: Rng): void {
     if (!MINE.has(s.road) || s.road.startsWith('cpier')) continue; const wide = s.road === 'cblvd', L = lengthOf(s.pts), small = s.road === 'cmarz' || s.road === 'cnougat';
     const inTown = (x: number, z: number) => x > X0 + 2 && x < X1 - 2 && z > 540 && z < 776, open = (x: number, z: number) => b.isClear(x, z, 1.4) && !(z > 768 && x > PIER.x0 + 30 && x < PIER.x1 - 30);
     // the palm line in the middle of the boulevard, with double lamps between
-    if (wide || s.road === 'cparade') { const step = wide ? 16 : 0; if (wide) { const N = Math.ceil((L - 8) / 8), A: V3[] = [], C: V3[] = []; for (let i = 0; i <= N; i++) { const { p, d } = along(s.pts, 4 + ((L - 8) * i) / N); A.push(V(p.x + d.z * 1.15, p.y + 0.03, p.z - d.x * 1.15)); C.push(V(p.x - d.z * 1.15, p.y + 0.03, p.z + d.x * 1.15)); } for (let i = 0; i < N; i++) { b.chunkAt(A[i].x, A[i].z); b.strip([A[i], A[i + 1]], [C[i], C[i + 1]], withMat(Sweet.turf, { col: 0x7d6d50, col2: 0x64723f, layer: 15, us: 6, vs: 6 })); } } if (wide) for (let q = 7, i = 0; q < L - 6; q += step, i++) { const { p, d } = along(s.pts, q); put(b, i % 3 === 1 ? 'lamp_double' : 'palm', p.x, p.z, i % 3 === 1 ? Math.atan2(-d.x, -d.z) + Math.PI / 2 : i * 1.7, { y: p.y + 0.02 }); } }
+    if (wide || s.road === 'cparade') { const step = wide ? 16 : 0; if (wide) middle(b, s.pts); if (wide) for (let q = 7, i = 0; q < L - 6; q += step, i++) { const { p, d } = along(s.pts, q); put(b, i % 3 === 1 ? 'lamp_double' : 'palm', p.x, p.z, i % 3 === 1 ? Math.atan2(-d.x, -d.z) + Math.PI / 2 : i * 1.7, { y: p.y + 0.02 }); if (i % 3 !== 2 && q + 9 < L) { const m = along(s.pts, q + 7 + (i % 2) * 2).p; put(b, 'bush', m.x, m.z, i * 2.3, { y: m.y + 0.02 }); } } }
     for (const side of [1, -1] as const) {
       const y = (x: number, z: number, q: number) => (inTown(x, z) ? undefined : along(s.pts, q).p.y); const at = (t: string, x: number, z: number, h: number, q: number) => { const v = y(x, z, q); put(b, t, x, z, h, v === undefined ? {} : { y: Math.min(v, b.groundY(x, z) + 0.05) }); };
       if (!small) curbside(s, side, wide ? 39 : 30, inTown(s.pts[s.pts.length >> 1].x, s.pts[s.pts.length >> 1].z) ? 1.05 : 1.5, (x, z, h, q) => { if (open(x, z)) at('lamp', x, z, h, q); }, side > 0 ? 9 : 24, 4);

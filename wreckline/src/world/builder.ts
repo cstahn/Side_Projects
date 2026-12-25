@@ -212,8 +212,8 @@ export class WorldBuilder {
   det(f: () => void): void { const d = this.detail; this.detail = true; f(); this.detail = d; }
   /** Everything `f` adds to the 'world' variant is left out from about `metres` on (60, 120 or 220), however large it is: fins, piers, undersides. */
   until(metres: 60 | 120 | 220, f: () => void): void { const s = this.sink('world'), a = s.n; f(); if (this.sink('world') === s && s.n > a) s.near.push(a, s.n - 1, metres === 60 ? 3 : metres === 120 ? 2 : 1); }
-  /** Everything `f` adds to the 'world' variant counts as one shape when the builder decides what is worth drawing from far away: the windows of one storey stay or go together. */
-  whole(f: () => void): void { const s = this.sink('world'), a = s.n; f(); if (this.sink('world') === s && s.n > a + 1) s.one.push(a, s.n - 1); }
+  /** Everything `f` adds to the variant counts as one shape when the builder decides what is worth drawing from far away: the windows of one storey, the letters of a word, a wire or the legs under a sign stay or go together. (det() is for things nobody misses: never for what holds something up, see tools/thin.mjs.) */
+  whole(f: () => void, v: VariantId = 'world'): void { const s = this.sink(v), a = s.n; f(); if (this.sink(v) === s && s.n > a + 1) s.one.push(a, s.n - 1); }
   /** Local point to world. */
   world(x: number, y: number, z: number): V3 {
     const m = this.M;

@@ -33,6 +33,8 @@ const NAME: Record<CollectKind, [string, string]> = { billboard: ['BILLBOARD', '
 const PAY: Record<CollectKind, { scrap: number; fame: number; points: number }> = {
   billboard: { scrap: 25, fame: 120, points: 0 }, gate: { scrap: 25, fame: 120, points: 400 }, jump: { scrap: 60, fame: 300, points: 1200 }, // score.ts already pays for the billboard itself
 };
+/** The very first find pays this much more: it is the first task of free roam (modes/firstfind.ts). */ const FIRST = 25;
+/** Scrap for the next new one of a kind. */ export const scrapFor = (g: Game, k: CollectKind): number => PAY[k].scrap + (g.save.d.found.length ? 0 : FIRST);
 /** A bonus every time this many of a kind are found. The last one of a kind pays double. */
 export const SET_EVERY: Record<CollectKind, number> = { billboard: 10, gate: 10, jump: 4 };
 export const SET_PAY = { scrap: 250, fame: 600, district: 200, all: 1500 } as const;
@@ -125,16 +127,17 @@ export class Collect {
     if (pay.points) g.score.action(c.kind === 'jump' ? 'jump' : 'gate', label, fresh ? pay.points : pay.points * 0.4, { pos: c.pos });
     if (fresh && (c as { secret?: boolean }).secret) g.events.emit('toast', { text: (c.name ?? '').toUpperCase(), sub: 'A secret place. Tell nobody.', tone: 'good' }); // world/districts/secrets.ts
     if (fresh) {
-      g.save.d.found.push(c.id); (g as { garage?: { club?: { count(on: 'find', n: number): void } } }).garage?.club?.count('find', 1); this.recount(); g.save.touch();
-      let scrap = pay.scrap, fame = pay.fame, extra = '';
+      let scrap = scrapFor(g, c.kind); const one = !g.save.d.found.length; g.save.d.found.push(c.id); (g as { garage?: { club?: { count(on: 'find', n: number): void } } }).garage?.club?.count('find', 1); this.recount(); g.save.touch();
+      let fame = pay.fame, extra = '';
       const every = SET_EVERY[c.kind], all = n.found >= n.total;
       if (all || n.found % every === 0) { const k = all ? 2 : 1; scrap += SET_PAY.scrap * k; fame += SET_PAY.fame * k; extra = all ? `EVERY ${NAME[c.kind][0]} IN TOWN` : `${n.found} ${NAME[c.kind][1]}`; }
       const d = this.home(c), dc = this.byDistrict(d), prize = this.hunt.won(d, dc.found, dc.total); if (dc.total > 1 && dc.found === dc.total) { scrap += SET_PAY.district; fame += SET_PAY.fame; extra = 'DISTRICT CLEARED OUT'; }
       if (this.counts.all.total > 1 && this.counts.all.found === this.counts.all.total) { scrap += SET_PAY.all; extra = 'FOUND EVERYTHING. GO HOME.'; }
       const won = reward(g.save, scrap, fame);
-      g.events.emit('toast', { text: `${PLACE[d]} ${dc.found} of ${dc.total}`.toUpperCase(), sub: `${c.name ? nameOf(c) + '. ' : ''}${LINES[c.kind][this.line++ % 5]}`, tone: 'good' }); // the count of the district first: that is what the hunt is about
-      if (prize) { g.ui?.callout(prize.name, prize.line, 'good'); g.haptics?.pulse(0.7, 60); }
-      if (prize && !extra) { g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else if (extra) { g.ui?.callout(extra, `Set bonus: +${scrap} scrap`, 'good'); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else g.audio?.play('collect');
+      const bonus = extra ? `${extra[0]}${extra.slice(1).toLowerCase()}: +${scrap} scrap` : ''; /* with a prize the call-out belongs to the prize, and the bonus is said here */
+      g.events.emit('toast', { text: `${PLACE[d]} ${dc.found} of ${dc.total}`.toUpperCase(), sub: prize && bonus ? bonus : `${c.name ? nameOf(c) + '. ' : ''}${LINES[c.kind][this.line++ % 5]}`, tone: 'good' }); // the count of the district first: that is what the hunt is about
+      if (one) g.ui?.callout(`+${scrap} scrap`, `${n.total - n.found} more ${NAME[c.kind][1].toLowerCase()} to go`, 'good');
+      if (prize) { g.ui?.callout(prize.name, prize.line, 'gold'); g.haptics?.pulse(0.7, 60); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } /* gold: stays long enough to read and is never dropped */ else if (extra) { g.ui?.callout(extra, `Set bonus: +${scrap} scrap`, 'good'); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else g.audio?.play('collect');
       for (const u of won) if (u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' }); // a new vehicle is announced by the interface, which watches the garage
     }
     this.onHit?.({ item: c, fresh, seconds });

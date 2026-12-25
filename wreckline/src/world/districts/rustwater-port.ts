@@ -163,7 +163,7 @@ export function railYard(b: WorldBuilder, r: Rng): void {
   }
   // wagons with gaps that make one fast diagonal and two slow ones
   const W: [string, number, number, number?][] = [['tank', -834, 16], ['tank', -819, 16], ['flat', -770, 16, 1], ['hopper', -755, 16], ['flat', -740, 16, 3], ['hopper', -826, 28], ['flat', -786, 28, 5], ['tank', -742, 28], ['tank', -727, 28], ['flat', -834, 40, 2], ['hopper', -802, 40], ['hopper', -787, 40], ['flat', -748, 40, 6], ['hopper', -780, 66], ['flat', -765, 66, 4], ['tank', -735, 66]];
-  for (const [t, x, z, k] of W) { const paint = r.pick([0x6e3a2c, 0x5d6266, 0x7d6a4c, 0x3f5260]); if (t === 'flat') flatWagon(b, x, z, 0); else b.model(`rw_wagon_${t}`, x, Y, z, 0, { tint: paint }); b.at(x, 0, z, 0, () => b.solid(0, Y + 1.7, 0, 6.9, 1.7, 1.45, 'metal')); if (k !== undefined) container(b, x, Y + 1.25, z, 0, k); }
+  for (const [t, x, z, k] of W) { const paint = r.pick([0x6e3a2c, 0x5d6266, 0x7d6a4c, 0x3f5260]); if (t !== 'flat') { put(b, `wagon_${t}`, x, z, 0, { y: Y, tint: paint }); continue; } flatWagon(b, x, z, 0); b.at(x, 0, z, 0, () => b.solid(0, Y + 1.7, 0, 6.9, 1.7, 1.45, 'metal')); if (k !== undefined) container(b, x, Y + 1.25, z, 0, k); }
   for (const [t, x, z, h] of [['barrel', -800, 16, 0], ['barrel', -798.6, 16.4, 0], ['crate', -794, 26, 0.3], ['crate', -768, 30, 0.1], ['pallet', -766, 40.5, 0.3], ['generator', -812, 34, 0.5], ['pipe_stack', -806, 60, 1.2], ['pipe_stack', -801, 60.5, 1.3], ['fence_wood', -711.4, 52, Math.PI / 2], ['fence_wood', -711.4, 54.8, Math.PI / 2], ['forklift', -790, 55, 0.8], ['tyre_stack', -760, 56, 0], ['container_small', -725, 50, 0.3], ['container_small', -838, 56, 1.2], ['portable_toilet', -846, 76, Math.PI / 2]] as const) put(b, t, x, z, h);
   mast(b, -812, 48); mast(b, -752, 53); mast(b, -780, 84); for (const x of [-840, -724]) line(b, 'fence_chain', x, 86, x + 6, 86, 3.1, 0);
 }
@@ -206,7 +206,7 @@ function shop(b: WorldBuilder, x: number, z: number, heading: number, k: number,
 const GOODS = [0x6f4034, 0x8a7348, 0x4d5f55, 0x5c5a5e, 0x8f8a7e].map((c) => mat(c, { gloss: 0.15 }));
 /** Cable with clear bulbs. */
 export function festoon(b: WorldBuilder, a: V3, c: V3, sag: number, n: number): void {
-  const P = (t: number): V3 => ({ x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t - sag * 4 * t * (1 - t), z: a.z + (c.z - a.z) * t }); b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.det(() => b.tube(Array.from({ length: 7 }, (_, i) => P(i / 6)), 0.035, Look.black));
+  const P = (t: number): V3 => ({ x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t - sag * 4 * t * (1 - t), z: a.z + (c.z - a.z) * t }); b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.whole(() => b.tube(Array.from({ length: 7 }, (_, i) => P(i / 6)), 0.035, Look.black));
   for (let i = 1; i <= n; i++) { const p = P(i / (n + 1)); b.at(p.x, p.y - 0.12, p.z, 0, () => bulb(b)); if (i % 2) b.lamp({ x: p.x, y: p.y - 0.4, z: p.z, color: TONE.warm, intensity: 0.32, radius: 8, halo: 0.8 }); }
 }
 const BULB = glow(0xffd3a0, 0.75);

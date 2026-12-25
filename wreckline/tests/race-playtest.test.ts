@@ -22,7 +22,7 @@ test('R1 wrong way: said when the checkpoint is behind you and gets further, tak
 test('R2 seven seconds lost in one corner do not make you last every time', async () => {
   const out: string[] = [], places: number[] = []; for (const seed of [3, 8, 14, 21]) {
     const r = await rig(seed), v = r.modes.view, R = race(r); r.bot('racer', seed); go(r); let lost = 0, worst = 0, n = 0;
-    r.until(() => { if (R.me.e.count === 1 && lost < 7) { lost += 1 / 60; r.input.override = { ...off, throttle: 0.8 }; } else r.input.override = (r.robot as any).inp; if (n++ % 30 === 0) worst = Math.max(worst, v.standings.find((s) => s.you)!.gap ?? 0); return v.phase !== 'play'; }, 200);
+    r.until(() => { if (R.me.e.count === 1 && lost < 4.5) { lost += 1 / 60; r.input.override = { ...off, brake: P(r).fwdSpeed > 2 ? 1 : 0 }; /* braked to a stand in the corner and off again, seven seconds in all: driving on the wrong way for seven seconds costs the way back as well, since a reset puts nobody back at the corner any more */ } else r.input.override = (r.robot as any).inp; if (n++ % 30 === 0) worst = Math.max(worst, v.standings.find((s) => s.you)!.gap ?? 0); return v.phase !== 'play'; }, 200);
     const me = v.standings.find((s) => s.you)!; places.push(me.place); out.push(`seed ${seed}: P${me.place}, ${v.timeUsed.toFixed(0)} s, worst gap ${worst.toFixed(0)} s, at the flag ${(me.gap ?? 0).toFixed(1)} s behind the winner`); expect(v.phase).toBe('outro'); }
   console.log('R2 ' + out.join('\n   ')); expect(places.filter((p) => p <= 5).length).toBeGreaterThanOrEqual(2); // v0.3: nobody waits any more. Seven seconds are seven seconds, but not the end
 }, SLOW);

@@ -17,6 +17,7 @@ Only possible with a real iPhone:
 - [ ] Every mode played from start to finish on it
 - [ ] Airplane Mode, from a fresh install
 - [ ] Sound comes back after a phone call and after Control Centre
+- [ ] Photo mode: take a photo, Save Image, Allow, and the picture is in Photos (`NSPhotoLibraryAddUsageDescription` is in `Info.plist`, but only a phone can prove it)
 - [ ] Speed: at least 60 pictures a second with Low Power Mode off (Settings > Performance meter)
 - [ ] `node tools/store/check.mjs --release` ends with 0 problems and 0 things left (now: 0 problems, 2 left, both are your own name and addresses)
 

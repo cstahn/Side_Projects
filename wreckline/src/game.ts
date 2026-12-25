@@ -20,7 +20,7 @@ import { createSky } from './render/sky';
 import { createFx } from './fx/fx';
 import { createAudio } from './audio/audio';
 import { createVehicles } from './vehicle/vehicles';
-import type { Car } from './vehicle/sim';
+import { arcLimit, type Car } from './vehicle/sim';
 import { VehicleView } from './vehicle/view';
 import { createWorldAsync } from './world/world';
 import { createProps } from './world/props';
@@ -50,6 +50,9 @@ import.meta.glob(['./world/propdefs-*.ts', './world/setpieces/*.ts'], { eager: t
 const mapPacks = import.meta.glob<string>('../public/assets/map_*.bin', { query: '?url', import: 'default', eager: true });
 
 export const STEP = 1 / 60;
+/** What automatic gas drives a booked corner at: the careful speed, a little more where the arc that is waiting has room for it. */
+const roomy = (p: Car, half = 8): boolean => half > 5 && p.corner.ox ** 2 + p.corner.oz ** 2 >= 9; /* into a street of two lanes nobody hurries */
+const calmOf = (p: Car, vc: number, half?: number): number => !roomy(p, half) ? vc : (p.corner.on && p.corner.wait ? clamp(arcLimit(p) * 0.86, vc, vc * 1.09) : Math.max(vc, Math.min(p.corner.calm, vc * 1.09)));
 
 /** Builds every system, owns the loop. Systems only see each other through the `Game` interface. */
 export class WreckGame implements Game {
@@ -88,10 +91,10 @@ export class WreckGame implements Game {
     // Automatic gas also lifts for a sharp corner on the way, so that a thumb can make it. Boosting, braking or steering away overrules it.
     // BOOST wins over every other help: as long as it is held the car does not brake. It only lets go when the thumb asks for the corner as well, or when a sharp one is so near that even hard braking would only just do.
     // An order that stands is driven by the car itself (vehicle/vehicles.ts pedals): it knows how late it may brake with BOOST or in a drift. `calm` tells it what automatic gas would do.
-    const c = this.modes.view.turn, K = (p as Car).corner; if (K && K.booked && auto && s.steerHelp && !this.input.override) { if (c && !(K.on && !K.wait)) K.calm = (c as { vc?: number }).vc ?? 30; if (K.slide || K.push) { this.leanT = 0; return; } } else if (K) K.calm = 0; if (K) K.cut = false;
-    const boosts = i.boost; if (auto && s.steerHelp && !this.input.override && c && i.boost && !p.wrecked && ((Math.abs(i.steer) > .7 && -i.steer * c.angle > 0 && c.dist < 85 + p.speed) || (Math.abs(c.angle) > 1 && p.fwdSpeed > Math.sqrt(30 * 30 + 2 * 22 * Math.max(0, c.dist - 8))))) { i.boost = false; if (K) K.cut = true; }
+    const K = (p as Car).corner, c = K?.wild ? null : this.modes.view.turn; /* out in the field nothing brakes for a corner */ if (K && K.booked && auto && s.steerHelp && !this.input.override) { if (c && !(K.on && !K.wait)) K.calm = calmOf(p as Car, (c as { vc?: number }).vc ?? 30, (c as { half?: number }).half); /* where the street is wide the car need not crawl */ if (K.slide || K.push) { this.leanT = 0; return; } } else if (K) K.calm = 0; if (K) K.cut = false;
+    const boosts = i.boost; if (auto && s.steerHelp && !this.input.override && c && i.boost && !p.wrecked && ((Math.abs(i.steer) > .7 && -i.steer * c.angle > 0 && c.dist < 85 + p.speed) || (Math.abs(c.angle) > 1 && p.fwdSpeed > Math.sqrt(Math.max(30, (c as { vc?: number }).vc ?? 30) ** 2 + 2 * 22 * Math.max(0, c.dist - 8))))) { i.boost = false; if (K) K.cut = true; }
     if (auto && s.steerHelp && !this.input.override && c && (!boosts || Math.abs(i.steer) > .7) && !i.boost && (!i.drift || K?.booked) && i.brake < .1 && !p.wrecked && p.grounded >= 3 && c.dist < 150) {
-      const F = (p as Car).feel.car, corner = (c as { vc?: number }).vc ?? lerp(34, 23, clamp((Math.abs(c.angle) - .9) / 1.1, 0, 1)) * Math.sqrt(F.grip ?? 1), ok = Math.sqrt(corner * corner + 2 * 17 * (F.brake ?? 1) * Math.max(0, c.dist - 14)), over = p.fwdSpeed - ok; if (over > 0) { i.throttle = 0; i.brake = clamp(over / 6, .1, Math.abs(i.steer) < .3 ? .85 : .48); } // more than 0.5 with the wheel over would start a drift
+      const F = (p as Car).feel.car, sure = !!K?.booked && K.calm > 0 && roomy(p as Car, (c as { half?: number } | null)?.half) /* the car turns in by itself, at the right moment: it may brake later */, corner = sure ? K!.calm : (c as { vc?: number }).vc ?? lerp(34, 23, clamp((Math.abs(c.angle) - .9) / 1.1, 0, 1)) * Math.sqrt(F.grip ?? 1), ok = Math.sqrt(corner * corner + 2 * (sure ? 20 : 17) * (F.brake ?? 1) * Math.max(0, c.dist - (sure ? 11 : 14))), over = p.fwdSpeed - ok; if (over > 0) { i.throttle = 0; i.brake = clamp(over / 6, .1, Math.abs(i.steer) < .3 ? .85 : .48); } // more than 0.5 with the wheel over would start a drift
     }
     if (this.leanT > (auto ? .1 : .2)) { i.throttle = Math.min(i.throttle, auto ? 0 : .35); i.brake = Math.max(i.brake, (auto ? .48 : .3) * clamp((p.fwdSpeed - 25 * (p as Car).feel.corner) / 12, 0, 1)); } // under 0.5: more would start a drift
   }
@@ -106,7 +109,7 @@ export class WreckGame implements Game {
   endRun(): void { if (!this.playing) return; this.playing = false; this.events.emit('runEnd', { mode: this.modes.view.mode }); this.camera.mode = 'orbit'; this.camera.look = { yaw: 2.4, pitch: .16, dist: 7.5 }; this.ui.show('results'); this.save.touch(); }
   /** Back to the menu with the car parked under the lights: whole, on the start street, nothing burning. */
   toMenu(): void {
-    this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
+    this.playing = false; this.paused = false; const s = this.world.spawn('start'), p = this.vehicles.player; if (p) { this.props.restore(); this.setpieces.restore(); this.replay?.tape.clear(); /* the city stands whole again: what is on the tape cannot be shown any more */ for (const y of this.systems) y.reset?.(); this.vehicles.place(p, s.pos, s.heading, 0, true); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut(); }
     this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: 3.55, pitch: .085, dist: 8.3 }; /* its face, and behind it the shops of Meridian Avenue */ this.ui.show('menu'); }
   /** Things that are otherwise made at their first use are made now and stay hidden, so that gfx.warm() builds their shaders behind the loading bar and not in the first second of a race. */
   prime(): void {
@@ -117,9 +120,9 @@ export class WreckGame implements Game {
   /** The garage needs a clear place, wherever the run ended: never a rail across the car or the wreck of somebody else in front of it. */
   stage(): void {
     if (this.playing) return; const s = this.world.spawn('start'), p = this.vehicles.player; if (!p || (!p.wrecked && Math.hypot(p.pos.x - s.pos.x, p.pos.z - s.pos.z) < 4)) return;
-    this.props.restore(); this.setpieces.restore(); this.vehicles.place(p, s.pos, s.heading, 0, true); for (const v of [...this.vehicles.list]) if (v !== p && Math.hypot(v.pos.x - s.pos.x, v.pos.z - s.pos.z) < 20) this.vehicles.despawn(v); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut();
+    this.props.restore(); this.setpieces.restore(); this.replay.tape.clear(); /* the REPLAY button goes with it: broken things on the tape that stand again would end up unseen but solid */ this.vehicles.place(p, s.pos, s.heading, 0, true); for (const v of [...this.vehicles.list]) if (v !== p && Math.hypot(v.pos.x - s.pos.x, v.pos.z - s.pos.z) < 20) this.vehicles.despawn(v); this.gfx.post.wreck = 0; this.gfx.post.fade = .9; this.camera.cut();
   }
-  setPaused(p: boolean): void { if (!this.playing || p === this.paused) return; this.paused = p; this.ui.show(p ? 'pause' : 'hud'); if (!p) this.input.flush(); }
+  setPaused(p: boolean): void { if (p && this.replay?.on) { this.replay.play(false); return; } /* a call or the question for the photos covers the replay: it waits, nobody is thrown out to the pause menu */ if (!this.playing || p === this.paused) return; this.paused = p; this.ui.show(p ? 'pause' : 'hud'); if (!p) this.input.flush(); }
 
   setSeed(n: number): void { this.seed = Math.max(1, n | 0); this.rng.seed(this.seed); }
   fixed(): void {

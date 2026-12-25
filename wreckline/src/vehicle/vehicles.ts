@@ -19,7 +19,7 @@ import { clamp, clamp01, copy, lerp, quatFromHeading, rotate, set, smooth, unrot
 import { DEFS } from './defs';
 import { FEEL, feelNow } from './feel';
 import { clearDamage, recordDent, recordHit, recordWear, stepParts, type DamageCtx } from './damage';
-import { arcNow, BOOK, cornerSpeed, ENOUGH, findCorner, fromBend, gone, isTurn, LEAST, PERFECT, reachOf, ready, timeWon, WINDOW, type Bend, type Corner } from './corner';
+import { apexOf, arcNow, BOOK, cornerSpeed, ENOUGH, findCorner, fromBend, gone, good, isTurn, LEAST, PERFECT, reachOf, ready, timeWon, WINDOW, type Bend, type Corner } from './corner';
 import type { LaneGraph } from '../world/lanes';
 import { DOZE, DRAFT, FLAT, has, HOT, OVER, OVER_NOSE, TANK } from './talents';
 import { arcSpeed, Car, SHOT, axes, burn, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
@@ -32,6 +32,7 @@ export interface Vehicles extends IVehicles {
   readonly stats: { ms: number; awake: number; total: number };
 }
 
+const SOFT = new Set<string>(['grass', 'sand', 'dirt']);
 const CREDIT_SECONDS = 8, POD_WRECK = 14, HERO_WRECK = 25, WALL_WRECK = 32;
 
 export function createVehicles(g: Game): Vehicles {
@@ -382,13 +383,28 @@ export function createVehicles(g: Game): Vehicles {
   /** Steering help: which way does the street run a moment ahead of the player? */
   const RP = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, AH = { x: 0, y: 0, z: 0 };
   function guide(v: Car): void {
-    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (v.help && v.grounded > 0 && v.grounded < 3 && !v.wrecked) return; /* two wheels up for a moment, over a kerb or on the brakes: nothing is called off */ if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded === 0) { v.aboutH = NaN; const C = v.corner; if (v.help && C.booked && !v.wrecked && v.airTime < 1.5) return; /* a hop, somebody's MOON BOOTS: the order stands */ if (C.booked) lose(C, C.tx, C.tz, C.side); C.on = C.wait = C.booked = C.asks = false; C.held = C.settle = C.order = 0; return; }
-    cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
+    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (v.help && v.grounded > 0 && v.grounded < 3 && !v.wrecked) return; /* two wheels up for a moment, over a kerb or on the brakes: nothing is called off */ if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded === 0) { v.aboutH = NaN; const C = v.corner; if (v.help && C.booked && !v.wrecked && v.airTime < 1.5) return; /* a hop, somebody's MOON BOOTS: the order stands */ if (C.booked) lose(C, C.tx, C.tz, C.side); C.on = C.wait = C.booked = C.asks = false; C.held = C.settle = C.order = C.lock = 0; if (!v.help || v.wrecked) C.wild = false; return; }
+    if (leaves(v)) { v.holdOn = 0; v.aboutH = NaN; return; } cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
     // waiting for the corner on the sign: along the planned way, whatever crosses it, a lane towards the inside at most
     const W = g.modes?.view?.road, B = v.corner; if (W && ((B.on && B.wait) || v.holdOn)) { v.roadH = W.h; const err = 0.12 * W.half + W.side * B.side; /* metres still to go sideways; a second or so for them, never faster than six a second: no swinging from kerb to kerb */ v.leanIn = clamp((err * 0.9) / Math.max(12, v.speed), -6 / Math.max(25, v.speed), Math.min(0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)), 6 / Math.max(25, v.speed))); return; }
     const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
     const off = ((AH.x - RP.pos.x) * RP.dir.z - (AH.z - RP.pos.z) * RP.dir.x) * s; { /* one lane over at most, never across the middle into the others, and back from there */ const S = v.corner.side || 1, over = off * S; v.leanIn = s < 0 ? (S > 0 ? -0.08 : 0.05) : over > 1 ? 0 : 0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)); } if (Math.abs(off) > 1.5) v.roadH -= clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24); // off the lanes, on the pavement after a wide corner: back onto the road
+  }
+  /**
+   * Out into the field, on purpose. Full lock held a good moment longer than an order takes, no corner to that side close by, and open ground there: no wall, no drop, no street. A find or a
+   * trail on that side is reason enough half a second in. Free roam; in a race only where the car stands on grass or sand already.
+   */
+  function leaves(v: Car): boolean {
+    const C = v.corner, M = g.modes?.view, st = v.input.steer, side = st > 0 ? -1 : 1, road = !!g.world.nearestLane(v.pos, 5) /* some of them are of sand and gravel as well */, soft = !road && SOFT.has(v.surf[0]) && SOFT.has(v.surf[1]); if (!M || g.input?.override || !(M.mode === 'roam' || (M.mode === 'race' && soft))) { C.wild = false; C.lock = 0; return false; }
+    if (C.wild) { const k = road && Math.abs(st) < 0.12; C.calmT = k ? C.calmT + 0.05 : 0; if (C.calmT < 0.4) return true; C.wild = false; C.lock = 0; return false; }
+    C.lock = Math.abs(st) > 0.8 && !(C.on && !C.wait) && C.settle <= 0 && (C.lock === 0 || Math.sign(C.lock) === side) && v.speed > 6 ? C.lock + 3 * side : 0; const t = Math.abs(C.lock); if (t < 30) return false;
+    const F = (g.tasks as unknown as { hunt?: { near: { item: { pos: V3 } } | null } } | undefined)?.hunt?.near?.item?.pos, fx = F ? F.x - v.pos.x : 0, fz = F ? F.z - v.pos.z : 0, fd = Math.hypot(fx, fz), find = !!F && fd < 90 && (fx * v.fwd.z - fz * v.fwd.x) * side > fd * 0.35 && fx * v.fwd.x + fz * v.fwd.z > -fd * 0.5;
+    const T = M.turn && !M.compass ? M.turn : null; const that = !!T && T.angle * side > LEAST; /* the same thumb orders that corner in 0.4 seconds and lets go at green: only one that stays well after that means the field */ if (!find && (t < (!that ? 33 : C.booked ? 48 : 66 /* not green yet: they are still waiting for that */) || (that && T!.dist < Math.max(45, v.speed * 1.6)))) return false;
+    // is there somewhere to go? A look at where full lock takes the car: 16 metres to the side
+    const h = Math.atan2(-v.fwd.x, -v.fwd.z) + side * 0.75, dx = -Math.sin(h), dz = -Math.cos(h); AH.x = v.pos.x; AH.y = v.pos.y + 1; AH.z = v.pos.z; RP.dir.x = dx; RP.dir.y = 0; RP.dir.z = dz; const wall = g.physics.ray(AH, RP.dir, 24, Layer.WORLD | Layer.SETPIECE); if (wall && wall.normal.y < 0.6) return false;
+    AH.x += dx * 23; AH.z += dz * 23; AH.y = v.pos.y; const y = g.world.groundY(AH.x, AH.z); if (!Number.isFinite(y) || Math.abs(y - v.pos.y) > 5 || (!find && g.world.nearestLane(AH, 3))) return false;
+    C.on = C.wait = C.booked = C.spent = C.asks = false; C.held = C.order = C.settle = C.nheld = C.lost = C.slide = C.lock = 0; C.tx = C.tz = Infinity; C.calmT = 0; C.calm = 0; C.wild = true; return true;
   }
   /** Nose against something and the engine pulls: nobody has to find reverse. The car backs off by itself, swings its nose to the open side and drives on. Under a second. */
   function unstick(v: Car): void {
@@ -421,33 +437,47 @@ export function createVehicles(g: Game): Vehicles {
     const C = v.corner, M = g.modes?.view, T = (M && !M.compass && !M.around && M.turn ? M.turn : null) as Bend | null, was = C.booked && !(C.on && !C.wait), wx = C.tx, wz = C.tz, ws = C.side; if (C.settle > 0) C.settle -= 3; if (C.lost > 0) C.lost -= 3; v.holdOn = 0;
     // the sign is yellow for this turn: it stays yellow until the turn is another one, also when braking brings the car back out of reach
     C.asks = !!T && (T.dist < reachOf(v.speed) || (C.asks && isTurn(C.ax, C.az, Math.sign(T.angle), T))); if (C.asks) { C.ax = T!.x ?? Infinity; C.az = T!.z ?? Infinity; }
-    thumb(v, C, T); C.booked = C.held >= BOOK && (C.on || C.order > 0) && C.tx !== Infinity; if (!C.booked && !C.on) C.slide = 0;
+    next(v, C, T, (M?.turn2 ?? null) as Bend | null); thumb(v, C, T); C.booked = C.held >= BOOK && (C.on || C.order > 0) && C.tx !== Infinity; if (!C.booked && !C.on) C.slide = 0;
     if (was && !C.booked && !(v.input.steer * ws > 0.2) && (!T || isTurn(wx, wz, ws, T))) lose(C, wx, wz, ws); // it was promised, the turn is still ahead, and the driver has not taken it back
   }
+  /** While the car goes round one corner the thumb may be held for the one after it. That order is noted here and becomes the order as soon as the first corner is done. */
+  function next(v: Car, C: Corner, T: Bend | null, after: Bend | null): void {
+    const st = v.input.steer, h = Math.atan2(-v.vel.x, -v.vel.z), round = C.on && !C.wait; if (!C.booked) C.fresh = false; else if (Math.abs(st) < 0.2) C.fresh = true; if (!round && C.settle <= 0 && !C.spent || C.tx === Infinity || g.input?.override) { C.nheld = 0; C.nx = Infinity; return; }
+    const mine = !!T && isTurn(C.tx, C.tz, C.side, T), N = mine ? after : T; if (!N || N.x === undefined || N.z === undefined || Math.abs(N.angle) < LEAST || N.dist > 150) return; const side = Math.sign(N.angle);
+    if (C.nx !== Infinity && !isTurn(C.nx, C.nz, C.ns, N)) { C.nheld = 0; C.nx = Infinity; }
+    if (-st * side > ENOUGH && (side !== C.side || C.fresh)) { C.nx = N.x; C.nz = N.z; C.ns = side; C.nheld += 3; }
+    if (mine || C.nheld <= 0 || C.slide || (round && !C.caught && Math.abs(wrapPi(C.h - h)) > 0.2)) return; // the first one first
+    C.on = C.wait = C.spent = C.fresh = false; C.held = C.nheld; C.side = C.ns; C.tx = C.nx; C.tz = C.nz; C.caught = C.waited = C.settle = C.blind = C.nheld = 0; C.nx = Infinity; C.order = C.held >= BOOK ? 720 : 0; C.tau = 9; C.asks = true; C.ax = C.tx; C.az = C.tz;
+  }
+  /** The thumb in the arc of a booked corner: the line. Before the arc the other way takes the order back; in the arc it means the outside. */
+  function steers(v: Car, C: Corner, h: number): void {
+    const st = v.input.steer, rest = Math.abs(wrapPi(C.h - h)), to = C.nheld > 0 && C.ns !== C.side ? 0 : C.fresh ? clamp(-st * C.side * 1.2, -1, 1) : 0; C.line += (to - C.line) * 0.3; if (rest > apexOf(C)) { C.nA++; C.inA += Math.max(0, C.line); } else { C.nB++; C.inB += Math.max(0, C.line); }
+  }
+  function bow(v: Car, C: Corner, h: number): void { const r = arcNow(C, v.pos, h, v.speed), q = C.line ? arcNow(C, v.pos, h, v.speed, C.line) : r; if (r > 0) C.r0 = r; if (q > 0) C.r = q; }
   function lose(C: Corner, x: number, z: number, side: number): void { C.on = C.wait = C.booked = C.spent = false; C.held = C.order = C.slide = 0; C.tx = x; C.tz = z; C.side = side; C.lost = 54; }
   function thumb(v: Car, C: Corner, T: Bend | null): void {
-    let st = v.input.steer; if (C.order > 0) { C.order -= 3; C.blind = T ? 0 : C.blind + 3; if (T ? !isTurn(C.tx, C.tz, C.side, T) : C.blind > 45) C.order = 0; /* a sign that is empty for a moment takes nothing back */ else if (Math.abs(st) < 0.2 && !C.on) st = -C.side * 0.5; } /* the thumb may go: the order stands */ const side = st > 0 ? -1 : 1, G = (g.world as unknown as { graph?: LaneGraph }).graph;
+    let st = v.input.steer; if (C.order > 0) { C.order -= 3; C.blind = T ? 0 : C.blind + 3; if (T ? !isTurn(C.tx, C.tz, C.side, T) : C.blind > 45) C.order = 0; /* a sign that is empty for a moment takes nothing back */ else if (Math.abs(st) < 0.2 && !C.on) st = -C.side * 0.5; } /* the thumb may go: the order stands */ if (C.nheld > 0 && C.on && !C.wait) st = 0; /* it is held for the next corner, not against this one */ const side = st > 0 ? -1 : 1, G = (g.world as unknown as { graph?: LaneGraph }).graph;
     /* the thumb points towards the turn on the sign: that is an order for that turn, however far it is, and half a thumb is meant as a whole one. Streets and alleys before it do not count, unless the driver brakes for one */
     const asks = !!T && T.angle * side > LEAST && T.dist < 330 && (C.asks || !!v.corner.order || !((g.input?.drive?.brake ?? 0) > 0.3)), lo = asks ? ENOUGH : 0.4;
     if (!G || g.input?.override) { C.on = C.wait = C.booked = false; C.order = 0; v.aboutH = NaN; return; }
-    const h = Math.atan2(-v.vel.x, -v.vel.z), against = side !== C.side && Math.abs(st) > 0.2; if (Math.abs(st) < lo || against) {
+    const h = Math.atan2(-v.vel.x, -v.vel.z), other = side !== C.side && Math.abs(st) > 0.2, arc = C.on && !C.wait && !C.caught && C.held >= BOOK, against = other && !arc; if (arc) steers(v, C, h); if (Math.abs(st) < lo || other) {
       if (v.aboutH === v.aboutH && Math.abs(wrapPi(v.aboutH - Math.atan2(-v.fwd.x, -v.fwd.z))) < 1 && Math.abs(st) < 0.4) { about(v, C.side); return; } // nearly round: it finishes that by itself
       // Held long enough towards the turn on the sign: that was an order. Letting go does not take it back, nor does BOOST: the car waits and turns by itself. Steering the other way does.
-      if (C.on && !against && !C.caught && C.held >= BOOK && v.fwdSpeed > 5 && (C.waited += 3) < 540) { if (C.wait) wait(v, C, h); else { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; } return; }
+      if (C.on && !against && !C.caught && (C.held >= BOOK || C.nheld > 0) && v.fwdSpeed > 5 && (C.waited += 3) < 540) { if (C.wait) wait(v, C, h); else bow(v, C, h); return; }
       const rest = C.on ? Math.abs(wrapPi(C.h - h)) : 9;
       if (C.on && !against && !C.caught && rest < 1.2 && v.fwdSpeed > 5) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; return; } // let go half way round: it still wants that street
-      if (C.on && rest < (against ? 0.6 : 1.2)) C.settle = 42; const kept = !C.on && !against && asks && C.held < BOOK ? Math.max(0, C.held - 6) : 0; /* a thumb that slips for a moment does not begin at nothing */ C.on = C.wait = C.spent = false; C.held = kept; C.caught = C.order = 0; C.side = side; v.aboutH = NaN; if (!C.booked) C.slide = 0; return;
+      if (C.on && rest < (against ? 0.6 : 1.2)) C.settle = 42; const kept = !C.on && !against && asks && C.held < BOOK ? ((C.slack += 3) < 36 ? C.held : Math.max(0, C.held - 3)) : 0; /* a thumb that was not over long enough does not begin at nothing: half a second long the plate stays as full as it was */ C.on = C.wait = C.spent = false; C.held = kept; C.caught = C.order = 0; C.side = side; v.aboutH = NaN; if (!C.booked) C.slide = 0; return;
     }
     if (C.spent && asks && T!.dist > 22 && Math.abs(wrapPi(C.h - h)) < 0.22) { C.spent = false; C.held = C.caught = C.waited = 0; } /* round the corner, and the thumb is held for the next one on the sign already: it counts from here */
     if (asks && !(C.on && !C.wait) && !isTurn(C.tx, C.tz, side, T!)) { if (C.on) { C.on = C.wait = false; C.held = 0; } C.order = 0; C.tx = T!.x ?? 0; C.tz = T!.z ?? 0; } /* another turn is on the sign: the order is for that one. A thumb that was over before the sign turned yellow has held already */
     if (!asks && !C.on) C.tx = C.tz = Infinity;
-    if (Math.abs(st) > (asks ? ENOUGH : 0.7)) { C.held += 3; C.side = side; C.settle = 0; }
+    if (Math.abs(st) > (asks ? ENOUGH : 0.7)) { C.held += 3; C.side = side; C.settle = 0; C.slack = 0; }
     if (C.on && (C.caught > (v.drifting ? 45 : 27) || (C.caught > 6 && v.boosting) || v.fwdSpeed < 5)) { C.on = C.wait = false; C.spent = true; C.settle = 24; }
     if (!C.on && about(v, side)) return;
-    if (!C.on && !C.spent && C.held >= 6 && v.speed > 11 && v.speed < 85 && (findCorner(G, v.pos, h, v.speed, side, C, asks ? T!.angle : NaN, asks ? T!.dist : NaN, asks ? T : null) || (asks && fromBend(T, v.pos, h, v.speed, side, C)))) { C.on = true; C.caught = C.order = 0; }
+    if (!C.on && !C.spent && C.held >= 6 && v.speed > 11 && v.speed < 85 && (findCorner(G, v.pos, h, v.speed, side, C, asks ? T!.angle : NaN, asks ? T!.dist : NaN, asks ? T : null) || (asks && fromBend(T, v.pos, h, v.speed, side, C)))) { C.on = true; C.caught = C.order = 0; C.line = C.inA = C.inB = C.nA = C.nB = 0; C.r0 = C.r; }
     if (!C.on && !C.spent && asks && C.held >= 6 && T!.dist > 14 && v.fwdSpeed > 9) { v.holdOn = 1; if (C.held >= BOOK && C.order <= 0) C.order = 720; } // the road bends before the crossing, or it is still too far: not into the shops, on along the road
     if (C.on && C.wait) { if ((C.waited += 3) > 540) { C.on = C.wait = false; C.spent = true; } else wait(v, C, h); }
-    else if (C.on && !C.caught) { const r = arcNow(C, v.pos, h, v.speed); if (r > 0) C.r = r; }
+    else if (C.on && !C.caught) bow(v, C, h);
   }
   /** On the way to the corner: is it time? Or is it too late, or does the car point there already? */
   function wait(v: Car, C: Corner, h: number): void { if (Math.abs(wrapPi(C.h - h)) < 0.3) { C.on = C.wait = false; C.held = 0; C.booked = false; } else if (ready(C, v.pos, h)) { if (gone(C, v.pos, h)) { C.on = C.wait = false; C.held = 0; } else C.wait = false; } }
@@ -463,8 +493,8 @@ export function createVehicles(g: Game): Vehicles {
       if (edge && C.slide === 0 && C.caught === 0) { C.slide = C.tau <= WINDOW.from && C.tau >= WINDOW.to && v.speed > 17 && v.grounded > 2 ? 2 : C.tau > 2.6 || C.tau < -0.5 || (C.tau < 0 && narrow) /* too late, and the street has two lanes: there is no room for a tail any more */ ? 0 : 1; if (C.slide) { C.v0 = v.speed; C.d0 = Math.max(0, C.ahead); C.t0 = 0; } }
       else if (I.drift && C.slide === 0 && C.on && C.caught === 0 && C.tau < 0.1 && C.tau > (narrow ? 0 : -0.3)) { C.slide = 1; C.v0 = v.speed; C.d0 = C.ahead; C.t0 = 0; } /* never let go of it: an ordinary one, every time */
       if (C.slide) C.t0 += dt; const rest = C.on ? wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z)) * C.side : 9;
-      C.lift = false; if (I.boost) { const ahead = far ? Math.max(0, (T?.dist ?? 0) - 12) : C.wait ? C.ahead : 0, lim = Math.sqrt((far ? C.calm || 27 : arcSpeed(v)) ** 2 + 2 * 20 * ahead); C.lift = C.on && !C.wait ? rest > 0.3 : v.speed > lim - (was ? 5 : 1.5); if (C.lift) I.boost = false; }
-      if (C.slide === 2 && C.on && !C.wait && rest < 0.14) { paid(v, C, C.r * Math.abs(wrapPi(C.h - C.base))); C.slide = 0; } else if (C.slide === 1 && C.on && !C.wait && rest < 0.14) { v.kickT = 0.45; v.kickA = PERFECT.after; C.slide = 0; }
+      C.lift = false; if (I.boost) { const ahead = far ? Math.max(0, (T?.dist ?? 0) - 12) : C.wait ? C.ahead : 0, lim = Math.sqrt((far ? C.calm || 27 : arcSpeed(v)) ** 2 + 2 * 20 * ahead); C.lift = C.on && !C.wait ? rest > apexOf(C) : v.speed > lim - (was ? 5 : 1.5); if (C.lift) I.boost = false; }
+      if (C.slide === 2 && C.on && !C.wait && rest < 0.14) { paid(v, C, C.r * Math.abs(wrapPi(C.h - C.base))); C.slide = 0; } else if (C.slide === 1 && C.on && !C.wait && rest < 0.14) { v.kickT = 0.45; v.kickA = PERFECT.after; C.slide = 0; } else if (C.slide === 0 && C.on && !C.wait && C.nA && rest < 0.14) { const q = good(C); if (q > 0.15) { v.kickT = Math.max(v.kickT, 0.4); v.kickA = Math.max(PERFECT.line * q, v.kickT > 0.4 ? v.kickA : 0); } C.nA = 0; }
       if (C.wait || far || rest > 0.07) I.drift = false; // the slide is started by the corner, and the button is no brake here
       return;
     }

@@ -7,6 +7,9 @@ import type { GameSystem, Vehicle } from '../core/types';
 import { ghost } from '../powerups/kit';
 import type { Modes } from './modes';
 
+/** RESET is for a car that stands, lies on its side or roof, is a wreck, or has lost the race route. The button on the screen is grey for all others (ui/hud/hud.ts). One rule for the metal: only a wreck is replaced, everything else keeps its dents. */
+export const canReset = (v: Vehicle, lost = false): boolean => v.wrecked || v.speed < 5 || v.up.y < 0.5 || lost;
+
 export class Respawn implements GameSystem {
   readonly id = 'respawn';
   /** The player is being shown his own wreck. */ wrecked = false;
@@ -32,7 +35,7 @@ export class Respawn implements GameSystem {
       this.settled = v.speed < 1.5 ? this.settled + dt : 0;
       if ((this.real > 0.25 && (I.pressed('reset') || I.pressed('confirm'))) || (this.real > 0.7 && I.pressed('bank')) || this.real > show || (this.settled > 0.7 && this.real > 1.2)) this.back(); return;
     }
-    if (I.pressed('reset')) { (g.score as unknown as { fumble?: () => void }).fumble?.(); this.back(false); return; } if (v.pos.y < -25) { this.back(); return; } if (phase !== 'play') return;
+    if (I.pressed('reset')) { const still = canReset(v, m.view.lost), n = still && m.view.mode === 'race' ? 0 /* back to the race in one piece: the chain simply goes on, multiplier and all */ : (g.score as unknown as { fumble?: (still: boolean) => number }).fumble?.(still) ?? 0; this.back(false); if (still && m.view.mode === 'roam') g.ui.callout('BACK ON THE ROAD', n > 0 ? `${n.toLocaleString('en-US')} points banked. The dents stay` : 'Same car, same dents', 'cool'); return; } if (v.pos.y < -25) { this.back(); return; } if (phase !== 'play') return;
     // on its roof, wedged, or pushing against something that will not move
     this.flipped = (v.up.y < 0.25 && v.speed < 9) || (v.up.y < 0.7 && v.grounded < 3 && v.speed < 5) ? this.flipped + dt : 0; /* on its roof, or leaning against a rock with wheels in the air */ const back = v.input.brake > 0.3, trying = back || v.input.throttle > 0.3; if (back !== this.backing) { this.backing = back; this.stuck = 0; } /* trying the other way gets its own time */ this.stuck = trying && v.speed < 1.4 ? this.stuck + dt : 0; if (this.flipped > 1.4 || this.stuck > 2.4) { this.free(); return; }
     // wriggling on the spot is being stuck too: no more than a car length won in six seconds of trying
@@ -41,8 +44,8 @@ export class Respawn implements GameSystem {
   /** Lifted out by hand, said out loud, and nothing mended. */
   private free(): void { this.back(false); this.g.ui.callout('BACK ON THE ROAD', 'You were stuck', 'cool'); }
   /** Back on the road, rolling, in one step. A RESET by hand mends nothing. The vehicles module announces it with 'playerReset'. */
-  back(repair = true): void {
-    const g = this.g, v = g.vehicles.player, s = this.m.spot, boost = Math.max(v.boost, 0.3 * v.boostMax); this.wrecked = false;
+  back(repair = true, s = this.m.spot): void {
+    const g = this.g, v = g.vehicles.player, boost = Math.max(v.boost, 0.3 * v.boostMax); this.wrecked = false;
     g.vehicles.place(v, s.pos, s.heading, s.speed, repair); v.boost = Math.min(v.boostMax, boost); if (g.playing && this.m.view.phase === 'play') { g.camera.mode = 'chase'; } g.camera.cut(); g.gfx.post.fade = 0.55;
     if (g.playing && (this.m.view.mode === 'race' || this.m.view.mode === 'roam')) { this.solid(); this.thin = v; this.thinT = 1.4; ghost(g, v, true); }
   }

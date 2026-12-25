@@ -79,7 +79,7 @@ export const EVENTS: readonly EventUnlock[] = [
   { id: 'pile-cross', mode: 'pileup', name: 'Four-Way Stop', district: 'glasshouse', level: 1, blurb: 'Nobody stops.' },
   { id: 'arena-bowl', mode: 'arena', name: 'The Bowl', district: 'redrock', level: 2, blurb: 'Three minutes, seven cars, most points wins. The wrecked come back.' },
   { id: 'race-rust', mode: 'race', name: 'Rust Hour', district: 'rustwater', level: 2, blurb: 'Cranes on the left, water on the right.' },
-  { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 1, blurb: 'Along the beach, round the houses, round again.' },
+  { id: 'race-candy', mode: 'race', name: 'Sugar Coated', district: 'candy', level: 1, blurb: 'Along the beach, round the houses, round again.' },
   { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.' },
   { id: 'race-red', mode: 'race', name: 'Red Eye', district: 'redrock', level: 6, blurb: 'Canyon run with a great deal of cliff.' },
   { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'Afternoon in the Bowl, with fuel drums in the middle. Lorries keep driving in and pay double.' },
@@ -117,16 +117,16 @@ export type PaintSlot = 'a' | 'b' | 'glow';
 
 // ------------------------------------------------------------------ the ladder: one new thing on every level
 export interface Rung { kind: 'car' | 'arena' | 'race' | 'paint' | 'glow'; id: string; name: string }
-export interface RaceRow { id: string; name: string; level: number }
+export interface RaceRow { id: string; name: string; level: number; weather?: string }
 const ARENA_AT = [3, 15, 30, 45];
-const at = new Map<string, number>(), hard = new Map<string, number>(); let rungs: (Rung | undefined)[] = [];
+const at = new Map<string, number>(), hard = new Map<string, number>(); let rungs: (Rung | undefined)[] = [], wet: string[] = [];
 /**
  * Deals everything that can be won over the levels 2 to 60. Called with the races of the map (src/modes/races.ts), so a race that is renamed, added or
  * taken away needs no change here. Vehicles and arenas have fixed places, races (easy ones first) and paints share the rest evenly. The races of
  * difficulty 1 are open from the start, and so many of the next ones that every level is left with exactly one thing.
  */
 export function deal(races: readonly RaceRow[]): void {
-  const L = [...races].sort((a, b) => a.level - b.level), P0 = [...PAINTS, ...GLOWS].filter((p) => p.was > 1).sort((a, b) => a.was - b.was), S: (Rung | undefined)[] = []; at.clear(); hard.clear();
+  const L = [...races].sort((a, b) => a.level - b.level), P0 = [...PAINTS, ...GLOWS].filter((p) => p.was > 1).sort((a, b) => a.was - b.was), S: (Rung | undefined)[] = []; at.clear(); hard.clear(); wet = L.filter((e) => /drizzle|rain|storm/.test(e.weather ?? '')).map((e) => e.id);
   for (const e of EVENTS) hard.set(e.id, e.level); for (const e of L) hard.set(e.id, e.level);
   for (const c of CARS) if (c.level > 1) S[c.level] = { kind: 'car', id: c.id, name: c.name };
   EVENTS.filter((e) => e.mode === 'arena').forEach((e, i) => { let l = ARENA_AT[i] ?? 50; while (S[l]) l++; S[l] = { kind: 'arena', id: e.id, name: e.name }; at.set(e.id, l); });
@@ -141,6 +141,7 @@ export function deal(races: readonly RaceRow[]): void {
 export const opensAt = (id: string): number => at.get(id) ?? 1;
 /** Open by level, dealt early, open in v0.2 already (`was` = the level then), or driven before: nobody loses an event. */
 export const eventOpen = (d: SaveData, id: string): boolean => d.level >= opensAt(id) || !!d.early?.includes(id) || (hard.get(id) ?? 99) <= (d.was ?? 0) || !!d.events[id];
+/** Is there a race in the rain for this player yet? The first one opens at level 12. */ export const wetOpen = (d: SaveData): boolean => wet.some((id) => eventOpen(d, id));
 export const paintOpen = (d: SaveData, p: Paint): boolean => d.level >= p.level || p.was <= (d.was ?? 0) || !!d.early?.includes('paint-' + p.id);
 const has = (d: SaveData, r: Rung): boolean => (r.kind === 'car' ? d.owned.includes(r.id) : r.kind === 'paint' || r.kind === 'glow' ? paintOpen(d, [...PAINTS, ...GLOWS].find((p) => p.id === r.id)!) : eventOpen(d, r.id));
 /** The next thing the next level brings to this player: its own rung, or the one that comes early because that one is theirs. */
@@ -182,9 +183,9 @@ export function buyPaint(save: ISave, car: string, slot: PaintSlot, id: string):
 export type UpgradeLine = 'engine' | 'armour' | 'nitro';
 export type Upgrades = Record<UpgradeLine, number>;
 export const UPGRADE_LINES: readonly { id: UpgradeLine; name: string; blurb: string }[] = [
-  { id: 'engine', name: 'Engine', blurb: 'More speed, quicker off the line.' },
-  { id: 'armour', name: 'Armour', blurb: 'Takes harder hits and gives harder ones.' },
-  { id: 'nitro', name: 'Nitro', blurb: 'Boost burns slower, so it lasts longer.' },
+  { id: 'engine', name: 'Engine', blurb: 'Faster, everywhere.' },
+  { id: 'armour', name: 'Armour', blurb: 'Takes and gives more.' },
+  { id: 'nitro', name: 'Nitro', blurb: 'Boost lasts longer.' },
 ];
 export const UPGRADE_PRICES: readonly number[] = [150, 400, 900, 1800];
 export const MAX_UPGRADE = UPGRADE_PRICES.length;
@@ -208,7 +209,7 @@ export function selectCar(save: ISave, car: string): boolean {
 // ------------------------------------------------------------------ rewards
 /** What a race pays for places 1 to 6 (and everybody behind). Who does not come home gets the bus fare. */
 export const RACE_SCRAP = [360, 240, 175, 105, 85, 70], /** Per minute. */ RACE_FAME = [1280, 1060, 860, 440, 380, 320], /** For coming home at all: a short race that went wrong still moves the bar a good bit. */ HOME_FAME = 500;
-type Earned = Pick<RunResult, 'mode' | 'score' | 'bestChain' | 'wrecks' | 'smashes' | 'place' | 'stars'>;
+type Earned = Pick<RunResult, 'mode' | 'score' | 'bestChain' | 'wrecks' | 'smashes' | 'place' | 'stars' | 'dnf'>;
 /** RunResult.score is banked chain points, except in Pile-Up, where it is the bill in dollars, and in the Bowl, where it is arena points. This turns them into chain points, so a two-star result is worth about the same everywhere. */
 export const SCORE_SCALE: Record<ModeId, number> = { race: 1, roam: 1, arena: 25, pileup: 0.12 };
 const TYPICAL: Record<ModeId, number> = { race: 2.5, arena: 3, pileup: 0.8, roam: 0 };
@@ -225,7 +226,7 @@ export function rewardFor(run: Earned, seconds?: number): { scrap: number; notor
   const place = racing && r.place > 0 ? r.place : 99;
   const pace = Math.sqrt(score / min);
   if (r.mode === 'race') { // the place is what counts, a win about three times a fourth place. Wrecks and tricks are pocket money on top
-    const home = r.stars > 0 && place < 99, i = Math.min(place, 6) - 1, tricks = Math.min(1, score / min / 60000), bits = Math.min(20, r.smashes * 0.4) + Math.min(20, r.wrecks * 4);
+    const home = !run.dnf && place < 99 /* not the stars: in a duel they are the wins against this rival */, i = Math.min(place, 6) - 1, tricks = Math.min(1, score / min / 60000), bits = Math.min(20, r.smashes * 0.4) + Math.min(20, r.wrecks * 4);
     return { scrap: Math.round(((home ? RACE_SCRAP[i] * Math.min(2, Math.max(0.8, min / 1.5)) : 40) + bits) / 5) * 5, notoriety: Math.round((home ? HOME_FAME + RACE_FAME[i] * Math.min(6, Math.max(0.8, min)) : 250) + 220 * Math.min(6, min) * tricks + Math.min(150, Math.sqrt(r.bestChain) * 0.5)) };
   }
   const notoriety = (r.mode === 'arena' ? 4 : 3.5) * pace * min + Math.sqrt(r.bestChain) + 150 * r.stars + (place === 1 ? 500 : place === 2 ? 300 : place === 3 ? 200 : 0) + (score > 0 ? 100 : 0);
@@ -241,7 +242,7 @@ export function checkUnlocks(save: ISave): Unlock[] {
   // one step after the other: what a level brings depends on what the one before has brought
   for (let l = from + 1; l <= to; l++) {
     const r = nextRung(d), own = !!r && r === rungs[l]; d.scrap += levelGift(l); d.level = l; if (!r) { d.scrap += NOTHING_LEFT; continue; } if (r.kind === 'car') continue; const paint = r.kind === 'paint' || r.kind === 'glow'; if (!own) (d.early ??= []).push(paint ? 'paint-' + r.id : r.id);
-    out.push(paint ? { kind: 'paint', id: r.id, name: r.name, text: `NEW PAINT: ${r.name.toUpperCase()}` } : { kind: 'event', id: r.id, name: r.name, text: `NEW EVENT: ${r.name.toUpperCase()}` });
+    out.push(paint ? { kind: 'paint', id: r.id, name: r.name, text: `NEW ${r.kind === 'glow' ? 'GLOW' : 'PAINT'}: ${r.name.toUpperCase()}` } : { kind: 'event', id: r.id, name: r.name, text: `NEW EVENT: ${r.name.toUpperCase()}` });
   }
   for (const c of CARS) if (!d.owned.includes(c.id) && carEarned(d, c)) {
     d.owned.push(c.id); out.push({ kind: 'car', id: c.id, name: c.name, text: `NEW CAR: ${c.name}` });
@@ -282,10 +283,10 @@ export function applyRun(save: ISave, result: RunResult, opts: { eventId?: strin
     const newStars = Math.max(0, stars - (old?.stars ?? 0));
     result.scrap += 60 * newStars; result.notoriety += 250 * newStars;
     if (result.mode !== 'race' && old && old.best > 0 && result.score > old.best && !result.records.some((r) => /best score/i.test(r))) result.records.push('BEST SCORE');
-    const place = result.place > 0 && !(result as { dnf?: boolean }).dnf ? Math.min(result.place, old?.place ?? 99) : old?.place;
+    const place = result.place > 0 && !result.dnf ? Math.min(result.place, old?.place ?? 99) : old?.place;
     d.events[opts.eventId] = { stars: Math.max(stars, old?.stars ?? 0), best: Math.max(Math.round(result.score) || 0, old?.best ?? 0), ...(place ? { place } : {}) };
     if (result.mode === 'race') { // a race has a best time, not a best score
-      const was = old?.time ?? 0, t = stars > 0 && opts.seconds ? opts.seconds : 0; if (was) result.bestTime = was; if (t) { result.time = t; result.newBest = was > 0 && t < was; } const best = t && (!was || t < was) ? t : was; if (best) d.events[opts.eventId].time = best;
+      const was = old?.time ?? 0, t = stars > 0 && !result.dnf && opts.seconds ? opts.seconds : 0; if (was) result.bestTime = was; if (t) { result.time = t; result.newBest = was > 0 && t < was; } const best = t && (!was || t < was) ? t : was; if (best) d.events[opts.eventId].time = best;
     }
   }
   const s = d.stats;

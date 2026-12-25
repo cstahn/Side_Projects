@@ -19,7 +19,7 @@ import { DENT_RING } from '../vehicle/damage';
 /** Notes per second of game time, how many are kept (18 s), vehicles in each. */ export const HZ = 30, FRAMES = 540, CARS = 40;
 /** Metres round the player: from here on a vehicle is on the tape, and from here on it is taken off again. */ export const REACH = 95, LEAVE = 112;
 /** 60 rigid and 96 light pieces, see props.ts. */ export const RIGID = 60, LOOSE = 156;
-export const DENTS = 3000, EVENTS = 1100, SPAWNS = 760, PIECES = 140, MOVES = 5000, NODES = 420, WHO = 512, GONES = 900;
+export const DENTS = 3000, EVENTS = 1100, SPAWNS = 760, PIECES = 140, MOVES = 5000, NODES = 440, WHO = 512, GONES = 900;
 const CF = 4, CI = 14, CB = 24, CU = 12, LI = 6, PI = 7, POS = 128; export const NONE = 0xffff;
 
 /** A vehicle as it was when it came on the tape. The real one may have been put away and used again since. */
@@ -45,7 +45,7 @@ const P: V3 = { x: 0, y: 0, z: 0 }, Q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 export class Tape {
   /** Notes written since the last cut, and the number of the first that still counts. Note f sits at f % FRAMES. */ n = 0; first = 0;
   /** Off on phones where it would cost more than it is worth. */ off = false; /** Milliseconds per note, smoothed. */ ms = 0; private odd = false; private slowFor = 0;
-  /** Middle of every note (the player), and when it was in game time. */ readonly origin = new Float32Array(FRAMES * 3); readonly time = new Float32Array(FRAMES);
+  /** Middle of every note (the player), and when it was in game time. */ readonly origin = new Float32Array(FRAMES * 3); readonly time = new Float32Array(FRAMES); /** Cars on the crash bill at that moment: the replay shows this number and counts nothing itself. */ readonly pile = new Uint8Array(FRAMES);
   readonly who = new Uint16Array(FRAMES * CARS); readonly cf = new Float32Array(FRAMES * CARS * CF); readonly ci = new Int16Array(FRAMES * CARS * CI); readonly cb = new Int8Array(FRAMES * CARS * CB); readonly cu = new Uint8Array(FRAMES * CARS * CU);
   readonly li = new Int16Array(FRAMES * LOOSE * LI); readonly lu = new Uint8Array(FRAMES * LOOSE); readonly pi = new Int16Array(FRAMES * PARTS * PI); readonly pu = new Uint8Array(FRAMES * PARTS);
   readonly dent = new Float32Array(DENTS * 8); readonly dentF = new Int32Array(DENTS); readonly dentUid = new Int32Array(DENTS); /** 0 dent, 1 dent in a wreck (goes deeper), 2 made whole again, 3 charred by a blast. */ readonly dentK = new Uint8Array(DENTS); dents = 0;
@@ -73,7 +73,7 @@ export class Tape {
   step(): void {
     if (!this.live) return; const c = this.g.modes?.view?.crash?.phase ?? ''; if (c === 'crash') this.tail = HZ * 2.2; else if (c === 'bill' || c === 'done') this.tail -= .5; if (c !== this.phase) { if (c === 'launch' && this.phase !== 'crash') this.clear(); this.phase = c; }
     if ((this.odd = !this.odd)) return; const t = performance.now(), pl = this.g.vehicles?.player; if (!pl) return; const T = this.props; if (T && T.gone.length < this.goneAt) this.clear();
-    const f = this.n, i = f % FRAMES, o = pl.pos; this.origin[i * 3] = o.x; this.origin[i * 3 + 1] = o.y; this.origin[i * 3 + 2] = o.z; this.time[i] = this.g.time.now;
+    const f = this.n, i = f % FRAMES, o = pl.pos; this.origin[i * 3] = o.x; this.origin[i * 3 + 1] = o.y; this.origin[i * 3 + 2] = o.z; this.time[i] = this.g.time.now; this.pile[i] = this.g.modes?.view?.crash?.cars ?? 0;
     this.cars(f, i, o); if (T) this.loose(f, i, T); this.pieces(i); this.giants(f); this.n++;
     const d = performance.now() - t; this.ms += (d - this.ms) * .02; if (this.g.gfx?.quality === 'low' && this.n > 300) { this.slowFor = this.ms > .6 /* 0.3 per step: every second one writes */ ? this.slowFor + 1 : 0; if (this.slowFor > 150) { this.off = true; this.clear(); } }
   }
@@ -88,7 +88,7 @@ export class Tape {
     for (let k = 0; k < L.length; k++) {
       const v = L[k] as Marked, m = this.mark(v), r = v.rig; if (m.fixed !== r.repaired) { m.fixed = r.repaired; m.seen = r.dentCount; this.press(f, m.uid, 2, null); } if (m.seen < r.dentCount - DENT_RING) m.seen = r.dentCount - DENT_RING; while (m.seen < r.dentCount) this.press(f, m.uid, v.wrecked ? 1 : 0, r.dents[m.seen++ % DENT_RING]);
       if (m.slot >= 0) continue; const d = v.kind === 'player' ? 0 : Math.hypot(v.pos.x - o.x, v.pos.z - o.z); if (d > REACH) continue; while (free < CARS && S[free].v) free++; let q = free; if (q >= CARS) { q = 0; for (let j = 1; j < CARS; j++) if (S[j].far > S[q].far) q = j; if (S[q].far < d + 12) continue; S[q].v!._tape!.slot = -1; }
-      const s = S[q]; s.v = v; s.uid = m.uid; s.far = d; s.at = this.actor; m.slot = q; this.actor = (this.actor + 1) % WHO; const a = (this.actors[s.at] ??= { uid: 0, v, id: 0, kind: 'traffic', def: v.def, paint: 0, paint2: 0, glow: 0, heavy: false }); a.uid = m.uid; a.v = v; a.id = v.id; a.kind = v.kind; a.def = v.def; a.paint = v.paint; a.paint2 = v.paint2; a.glow = v.glow; a.heavy = v.heavy; a.finish = (v as { finish?: string }).finish;
+      const s = S[q]; while (S.some((x) => x !== s && x.v && x.at === this.actor)) this.actor = (this.actor + 1) % WHO; /* round the ring, but never into the place of somebody who is still here: the player keeps the first one for the whole run */ s.v = v; s.uid = m.uid; s.far = d; s.at = this.actor; m.slot = q; this.actor = (this.actor + 1) % WHO; const a = (this.actors[s.at] ??= { uid: 0, v, id: 0, kind: 'traffic', def: v.def, paint: 0, paint2: 0, glow: 0, heavy: false }); a.uid = m.uid; a.v = v; a.id = v.id; a.kind = v.kind; a.def = v.def; a.paint = v.paint; a.paint2 = v.paint2; a.glow = v.glow; a.heavy = v.heavy; a.finish = (v as { finish?: string }).finish;
     }
     for (let s = 0; s < CARS; s++) { const at = i * CARS + s, v = S[s].v; if (!v) { this.who[at] = NONE; continue; } this.who[at] = S[s].at; this.car(at, v); }
   }

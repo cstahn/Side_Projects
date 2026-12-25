@@ -14,7 +14,7 @@ import type { RunResult } from '../core/contracts';
 import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
 import { forgetTimes, type Before } from './points';
 import { FleetWatch, getIn, qty, stand, type CarCard } from './fleet';
-import { Mark, nextStep, station, type Step } from './next';
+import { after, crashAgain, Mark, nextStep, station, type After, type Step } from './next';
 import { tell } from './words';
 import type { ModeId, V3 } from '../core/types';
 import { anim, commas, el, nick, sentence, title } from './dom';
@@ -46,7 +46,7 @@ const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'me
 /** What a power-up looks like to the one it is aimed at. */
 const THREAT: Record<string, string> = { slammer: 'SHOCKWAVE', lovetrap: 'MAGNET', snowplow: 'SNOWPLOW', bigdeal: 'GIANT CAR', ballpain: 'WRECKING BALL', hotpotato: 'BOMB', moonboots: 'NO GRAVITY', pinball: 'PINBALL', spincycle: 'TORNADO', rushhour: 'RUSH HOUR' };
 /** Where the car stands on each screen: metres to the right for the starter coupe, and how high its middle is above the middle of the picture, as a part of the distance. */
-const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.003], menu: [0.95, 0.079] }; // garage and results say which part of the screen is free instead (Screen.free), and the camera does the rest
+const STAGE: Partial<Record<ScreenId, [number, number]>> = { title: [0.15, 0.003], menu: [-0.1, 0.1] }; // garage and results say which part of the screen is free instead (Screen.free), and the camera does the rest
 /** Camera distance on those screens for the starter coupe. */ const BACK: Partial<Record<ScreenId, number>> = { title: 7.4, menu: 6.4 };
 
 class Ui implements IUi, Shell {
@@ -56,6 +56,7 @@ class Ui implements IUi, Shell {
   private flying = false; private hud: Hud; private touch: Touch; private coach: Coach; private nav: Nav; private scr: Partial<Record<ScreenId, Screen>>;
   private last: { mode: ModeId; event?: string } = { mode: 'roam' }; private quitting = false; private lkey = ''; private isTouch: boolean | null = null; private dev = ''; private quietUntil = 0; private cost = 0; private tilting = false; private mapFromHud = false; private taps = new Taps(); private watch: FleetWatch; private won: CarCard[] = []; private goalsDone: RunGoal[] = [];
   private spot: V3 = { x: 0, y: 0, z: 0 };
+  /** How often in a row RETRY was the big button at this crash site. */ private bills = { site: '', n: 0 };
   eventMode: ModeId = 'race'; eventPick = '';
   /** Milliseconds per frame, smoothed. Shown by the performance meter and read by tests. */
   get ms(): number { return this.cost; }
@@ -66,7 +67,7 @@ class Ui implements IUi, Shell {
       moved: (c, text, have, need) => { if (this.cur === 'hud' && !this.hud.crashing) this.hud.lane.say(title(c.name), `${text}: ${qty(have, need)} of ${qty(need, need)}`, 'goal', 1900); },
       goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(last ? 'ALL THREE GOALS' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, title(c.name), q.text); else if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS DONE' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${title(c.name)}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
       // never while driving: the card is on the receipt of a crash, otherwise on the next results screen, whichever run that belongs to
-      won: (c) => { if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news('YOURS NOW: DRIVE IT', title(c.name), c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.go(this.step(), c.id); }); /* straight into the next event with it */ else this.won.push(c); },
+      won: (c) => { if (this.cur === 'hud' && this.hud.crashing) { const R = this.ride(c.id); this.hud.crash.news(`New car. Drive it: ${R.where}`, title(c.name), c.talent?.line ?? 'It waits in the garage', R.go); } else this.won.push(c); },
     });
     this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
     this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this), photo: new Photo(this), club: new Club(this) };
@@ -79,7 +80,8 @@ class Ui implements IUi, Shell {
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
     this.guards();
     g.events.on('runStart', (e) => { this.mark.take(g); if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
-    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, go: () => this.go(s) }; };
+    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, first: this.g.save.d.stats.runs <= 1, go: () => this.go(s) }; };
+    this.hud.crash.onAgain = (C) => { const B = this.bills, id = C.site?.id ?? ''; if (id !== B.site) { B.site = id; B.n = 0; } const yes = crashAgain(C, B.n); if (yes) B.n++; return yes; };
   }
 
   private guards(): void {
@@ -109,7 +111,7 @@ class Ui implements IUi, Shell {
     }
     if (s === 'photo' && was !== s) this.from.photo = was; // the replay and the camera lead back to where they were opened, also to the crash bill
     if (this.g.camera.focus === this.spot) this.g.camera.focus = null;
-    if (s === 'garage') this.after = was === 'results'; this.cur = s; const n = this.scr[s], playing = s === 'hud';
+    if (s === 'garage') this.fresh = was === 'results'; this.cur = s; const n = this.scr[s], playing = s === 'hud';
     this.root.dataset.screen = s; this.relayout();
     this.touch.setVisible(playing && layout.touch); this.hud.root.classList.toggle('on', playing);
     if (n) {
@@ -121,7 +123,7 @@ class Ui implements IUi, Shell {
     this.clearing(); if (playing) { this.nav.cur?.classList.remove('foc'); }
     if (was !== s && s !== 'none' && was !== 'none' && s !== 'pause' && !(was === 'pause' && s === 'hud')) this.curtain(playing);
   }
-  callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool'): void { this.hud.callout(text, sub, tone); }
+  callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool' | 'gold'): void { this.hud.callout(text, sub, tone); }
   tag(text: string, pos?: V3): void { if (this.cur === 'hud') this.hud.tag(text, pos); }
   /** Other systems (wrong way, power-up warnings) outrank the lessons; a lesson that was cut off comes back later. */
   hint(text: string | null, key?: string): void { if (text && this.isTouch && /PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.test(text)) return; /* on a phone the plate itself says what it starts */ if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
@@ -148,19 +150,26 @@ class Ui implements IUi, Shell {
     if (c === 'map' && this.mapFromHud) { this.mapFromHud = false; this.sound('back'); g.setPaused(false); return; }
     this.sound('back'); this.show(this.from[c] ?? (g.paused ? 'pause' : PARENT[c] ?? 'menu'));
   }
-  play(mode: ModeId, event?: string): void { if (this.g.settings.v.steering === 'tilt' && this.g.input.device === 'touch') void this.askTilt(); this.last = { mode, event }; this.sound('go'); this.g.haptics.pulse(0.5, 30); this.g.startRun(mode, event); }
+  play(mode: ModeId, event?: string): void { if (event === 'roam' && station(this.g.save.d) === 5) tell(this.g, 'city'); /* the last station, whichever button leads there */ if (this.g.settings.v.steering === 'tilt' && this.g.input.device === 'touch') void this.askTilt(); this.last = { mode, event }; this.sound('go'); this.g.haptics.pulse(0.5, 30); this.g.startRun(mode, event); }
   /** The results screen has shown what was won: only then it is forgotten. */ private told = false;
   /** What this run brought: goals that were finished, vehicles that were won. Looks once more, because the last thing often happens at the finish. */
   harvest(): { goals: RunGoal[]; won: CarCard[] } { this.watch.look(); this.told = true; return { goals: this.goalsDone, won: this.won }; }
   showCar(id: string): void { (this.scr.garage as Garage).show = id; this.sound('tap'); this.show('garage'); }
   /** How things stood when the run began. */ private mark = new Mark();
-  step(after = false): Step { return nextStep(this.g, after ? this.g.modes.result : null, this.mark); }
+  step(): Step { return nextStep(this.g, null, this.mark); }
+  after(): After { return after(this.g, this.g.modes.result!, this.mark); }
+  /** Out of free roam: back into it, with its points, in the new car. Otherwise on in what comes next anyway. */
+  ride(id: string): { where: string; go(): void } {
+    const g = this.g, m = g.modes as unknown as { roamWaiting?: boolean; born?: boolean }, r = this.cur === 'results' ? g.modes.result : null; if (m.roamWaiting && (m.born || r?.left)) return { where: 'Free Roam', go: () => { getIn(g, id); this.last = { mode: 'roam', event: 'roam' }; this.sound('go'); g.modes.driveOn?.(); } };
+    const s = r ? this.after().big : this.step(); return { where: s.kind === 'retry' ? 'Same again' : s.label, go: () => { if (!r) this.quit(); this.go(s, id); } };
+  }
+  shop(tab: string): void { (this.scr.garage as Garage).page = tab; this.sound('tap'); this.show('garage'); }
   go(s: Step, car = ''): void {
-    const g = this.g; if (car) getIn(g, car); if (s.label === 'Free Roam' && s.kind === 'line') tell(g, 'city'); if (s.goal) g.modes.setGoal?.(null);
+    const g = this.g; if (car) getIn(g, car); if (s.kind === 'line' && s.event === 'roam') tell(g, 'city'); if (s.goal) g.modes.setGoal?.(null);
     // free roam that is waiting goes on where it was; a goal is set once the car is on the road
     const back = s.event === 'roam' && (g.modes as { roamWaiting?: boolean }).roamWaiting; if (back) { this.last = { mode: 'roam', event: 'roam' }; this.sound('go'); g.modes.driveOn?.(); } else this.play(s.mode, s.event); if (s.goal) g.modes.setGoal?.(s.goal);
   }
-  after = false;
+  fresh = false;
   get swapping(): boolean { const g = this.g, v = g.modes.view; return g.playing && g.paused && v.mode === 'roam' && v.timeLeft === null && !v.race && !v.crash; }
   forget(): void { forgetTimes(); this.hud.seen.forget(); }
   get before(): Before { return this.hud.before; }

@@ -43,7 +43,7 @@ class Print {
   /** Words, foot of the capitals at v, h high, at most `max` wide. at: l, c or r = what u means. */
   say(t: string, u: number, v: number, h: number, c: number, at: 'l' | 'c' | 'r' = 'l', max = 172): this {
     const T = h < 22 ? PAINTED : LETTER, X = 200 / this.w, Y = 100 / this.h, W = [...t].reduce((s, q) => s + (T[q]?.w ?? GAP), 0); let k = (h / Y) * X; if (W * k > max) { h *= max / (W * k); k = max / W; } let x = at === 'l' ? u : at === 'c' ? u - (W * k) / 2 : u - W * k;
-    for (const q of t) { const g = T[q]; if (g) { const p = g.p.map(([a, e]) => [x + a * k, v + e * h] as P2), I: number[][] = []; for (let i = 0; i < g.t.length; i += 3) I.push([g.t[i], g.t[i + 1], g.t[i + 2]]); this.put(p, I, c); } x += (g?.w ?? GAP) * k; } return this;
+    this.b.whole(() => { for (const q of t) { const g = T[q]; if (g) { const p = g.p.map(([a, e]) => [x + a * k, v + e * h] as P2), I: number[][] = []; for (let i = 0; i < g.t.length; i += 3) I.push([g.t[i], g.t[i + 1], g.t[i + 2]]); this.put(p, I, c); } x += (g?.w ?? GAP) * k; } }); return this;
   }
   /** Something that only people nearby can read. */
   small(...a: Parameters<Print['say']>): this { this.b.until(120, () => void this.say(...a)); return this; }

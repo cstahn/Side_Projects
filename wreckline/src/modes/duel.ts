@@ -1,6 +1,6 @@
 /**
  * DUELS: one rival, one night, three wins. Every rival has a ladder of three duels: longer and harder each time, and every win takes something of theirs:
- * first their colours, for any car of yours, then their petrol money, and the third win hands over their car, or, if you already own that model, their paint. Wins are kept in the save as event `duel-<key>` (stars = wins, 0..3).
+ * first their colours, for any car of yours, then their petrol money, and the third win hands over their number plate and their car, or, if you already own that model, a bigger envelope. Wins are kept in the save as event `duel-<key>` (stars = wins, 0..3).
  */
 import type { Game, IWorld, RunResult, SaveData } from '../core/contracts';
 import type { V3 } from '../core/types';
@@ -12,26 +12,29 @@ import { tasteOf } from '../rivals/taste';
 import { Rng } from '../core/rng';
 import { wrapPi } from '../core/math';
 import { CARS } from '../tasks/economy';
+import { clubOf, RIVAL_PLATES } from '../tasks/club';
 import { asEvent, table, turnsBack } from './races';
 import type { EventDef } from './events';
 
 export const duelId = (k: RivalKey) => `duel-${k}`;
 export const winsOf = (d: SaveData, k: RivalKey): number => Math.min(3, d.events[duelId(k)]?.stars ?? 0);
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
-export interface Rung { key: RivalKey; name: string; color: number; wins: number; car: string; /** What the third win pays. */ prize: string; /** What the next win brings, for signs and cards: 'their colours'. */ next: string }
+export interface Rung { key: RivalKey; name: string; color: number; wins: number; car: string; /** What the third win pays. */ prize: string; /** What the NEXT win brings, for cards and lines: "Nana's colours". */ next: string }
 /** For the menu: everybody's ladder. */
-export const ladder = (d: SaveData): Rung[] => RIVAL_KEYS.map((key) => { const r = DRIVERS[key], own = d.owned.includes(r.car) && winsOf(d, key) < 3; return { key, name: r.name, color: r.color, wins: winsOf(d, key), car: r.car, prize: own ? `${r.tag}'S PAINT` : CARS.find((c) => c.id === r.car)?.name ?? r.car.toUpperCase(), next: stake(d, key) }; });
-/** Scrap for the second win. */ const POT = 400;
+export const ladder = (d: SaveData): Rung[] => RIVAL_KEYS.map((key) => { const r = DRIVERS[key], wins = winsOf(d, key), prize = d.owned.includes(r.car) ? `${LAST} scrap and a plate` : CARS.find((c) => c.id === r.car)?.name ?? r.car.toUpperCase(); return { key, name: r.name, color: r.color, wins, car: r.car, prize, next: wins === 0 ? `${called(key)}'s colours` : wins === 1 ? `${POT} scrap` : wins === 2 ? prize : 'honour' }; });
+/** Scrap for the second win, and for the third when their car is yours already. */ const POT = 400, LAST = 800;
+/** 'Nana', 'The Accountant'. */ const called = (k: RivalKey): string => { const n = DRIVERS[k].name; return /^the /i.test(n) ? n : n.split(' ')[0]; };
 /** What is at stake tonight, to be said after "You win:". */
-export function stake(d: SaveData, k: RivalKey): string { const n = winsOf(d, k); return n === 0 ? 'their colours' : n === 1 ? `${POT} scrap` : n >= 3 ? 'honour' : d.owned.includes(DRIVERS[k].car) ? 'their paint' : 'their car'; }
+export function stake(d: SaveData, k: RivalKey): string { const n = winsOf(d, k); return n === 0 ? 'their colours' : n === 1 ? `${POT} scrap` : n >= 3 ? 'honour' : d.owned.includes(DRIVERS[k].car) ? `${LAST} scrap and a plate` : 'their car'; }
 /** Paint jobs won so far, ready to go into save.d.paint[car]. They fit every car; `car` = the one they are wanted for, their own when left out. */
 export const liveries = (d: SaveData, car?: string): { id: string; name: string; car: string; a: string; b: string; glow: string }[] => RIVAL_KEYS.filter((k) => winsOf(d, k) >= 1).map((k) => { const r = DRIVERS[k]; return { id: k, name: `${r.name}'s colours`, car: car ?? r.car, a: hex(r.paint), b: hex(r.paint2), glow: hex(r.glow) }; });
 export const tierOfDuel = (d: SaveData, k: RivalKey): Tier => (winsOf(d, k) === 0 ? 'easy' : winsOf(d, k) === 1 ? 'normal' : 'hard');
 
 export function ladderResult(g: Game, k: RivalKey, won: boolean, r: RunResult): void {
-  const d = g.save.d, was = winsOf(d, k), now = won ? Math.min(3, was + 1) : was, D = DRIVERS[k]; r.stars = now; r.title = `DUEL: ${D.name.toUpperCase()}`; r.headline = won ? (now >= 3 && was < 3 ? 'THE KEYS, PLEASE' : `WON. ${now} OF 3`) : 'ONLY SECOND'; if (!won || was >= 3) return;
-  if (now === 1) { r.unlocked.push(`NEW PAINT: ${D.name}'s colours`); r.tip = 'In the garage, for every car you own'; g.save.touch(); return; } if (now === 2) { d.scrap += POT; r.tip = `${D.name} pays up: ${POT} scrap`; g.save.touch(); return; }
-  if (!d.owned.includes(D.car)) { d.owned.push(D.car); r.unlocked.push(`NEW CAR: ${CARS.find((c) => c.id === D.car)?.name ?? D.car.toUpperCase()}`); } else { d.paint[D.car] = { a: hex(D.paint), b: hex(D.paint2), glow: hex(D.glow) }; r.unlocked.push(`NEW PAINT: ${D.tag}`); } g.save.touch();
+  const d = g.save.d, was = winsOf(d, k), now = won ? Math.min(3, was + 1) : was, D = DRIVERS[k], own = d.owned.includes(D.car); r.stars = now; r.title = `DUEL: ${D.name.toUpperCase()}`; r.headline = won ? (now >= 3 && was < 3 ? (own ? 'THREE OUT OF THREE' : 'THE KEYS, PLEASE') : was >= 3 ? 'BEATEN AGAIN' : `WON. ${now} OF 3`) : r.dnf ? 'THEY WENT HOME' : 'ONLY SECOND'; if (!won || was >= 3) return;
+  if (now === 1) { r.unlocked.push(`NEW PAINT: ${D.name}'s colours`); r.note = `${called(k)}'s colours fit every car you own`; g.save.touch(); return; } if (now === 2) { d.scrap += POT; r.note = `${called(k)} pays up: ${POT} scrap`; g.save.touch(); return; }
+  const plate = RIVAL_PLATES[k]; clubOf(d).plate ??= plate; /* never touches a car that is yours already: its paint was your choice */
+  if (own) { d.scrap += LAST; r.note = `${LAST} scrap and the plate ${plate}`; } else { d.owned.push(D.car); r.unlocked.push(`NEW CAR: ${CARS.find((c) => c.id === D.car)?.name ?? D.car.toUpperCase()}`); r.note = `The car, and the plate ${plate}`; } g.save.touch();
 }
 
 /** Metres of the first, second and third duel: a good minute, so that there is time to fall back and catch up again. */ const WANT = [2100, 2700, 3300];

@@ -22,6 +22,7 @@ import { Gauge } from './gauge';
 import { Lane } from './lane';
 import { raceLook } from '../look';
 import { explain, told } from '../words';
+import { canReset } from '../../modes/respawn';
 import { Aim } from './aim';
 import { ClaimStamp } from './claim';
 import { CourseMap, MiniMap } from './mapview';
@@ -121,13 +122,12 @@ export class Hud {
     for (const [b, act] of [[this.flashBtn, () => press(this.offerOn.on ? 'horn' : 'flash')], [this.trig, () => { if (this.trPoor.on) this.noDrop(); else press('mayhem'); }]] as const) { b.type = 'button'; b.tabIndex = -1; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); act(); punch(b, 0.9, 160); }); }
   }
   private noDrop(): void { const i = this.dear; if (!i) return; this.sound('tap'); this.lane.say(`${title(i.name)} costs ${i.cost === 1 ? 'one diamond' : i.cost + ' diamonds'}`, `You have ${Math.floor(this.g.score.mayhem)}. Smash, drift and wreck to fill them`, 'info', 3000); }
-  /** RESET next to PAUSE: a healthy car needs the finger on it for 0.4 s, a stuck or wrecked one goes back at once. END in a crash is a plain button. */
+  /** RESET next to PAUSE: a car that stands, lies or is a wreck goes back at once. For one that drives the icon is grey, and a tap says what to do. END in a crash is a plain button. */
   private holdReset(press: (a: InputAction) => void): void {
-    const b = this.resetBtn, fill = el('i', 'sys-fill'); b.append(fill); b.type = 'button'; b.tabIndex = -1; let t = 0, word = 0; const stop = () => { clearTimeout(t); t = 0; b.classList.remove('held'); };
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); const P = this.g.vehicles.player, now = this.ends || P.wrecked || P.health < 0.6 || P.up.y < 0.5 || this.stuck > 1; punch(b, 0.94, 140); if (now) { press('reset'); return; } b.classList.add('held'); t = window.setTimeout(() => { stop(); press('reset'); }, 400); });
-    b.addEventListener('pointerup', () => { if (!t || this.ends) return; /* a tap on a healthy car: the button itself says what it wants */ this.resetT.set('HOLD'); punch(b, 1.12, 200); clearTimeout(word); word = window.setTimeout(() => this.resetT.set(this.ends ? 'END' : 'RESET'), 1300); });
-    for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) b.addEventListener(n, stop);
+    const b = this.resetBtn; b.type = 'button'; b.tabIndex = -1;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); punch(b, 0.94, 140); if (this.resets) press('reset'); else { this.sound('tap'); this.callout('STOP FIRST', 'RESET IS FOR A CAR THAT STANDS STILL', 'cool'); } });
   }
+  /** Would RESET do something now? */ private get resets(): boolean { return this.ends || canReset(this.g.vehicles.player, !!this.g.modes.view.lost); } private resetOff = new Flag(this.resetBtn, 'off-now');
   /** Whole course or turning street map. The choice is kept for the next race. */
   toggleMap(): void { this.whole = !this.whole; try { localStorage.setItem('wl.racemap', this.whole ? 'course' : 'street'); } catch { /* not stored */ } this.slow = 0; punch(this.mapBtn, 0.92, 180); }
   /** Press on lift, cancelled by sliding off. Works while other fingers are down (a plain click does not on iOS). */
@@ -189,7 +189,7 @@ export class Hud {
   private bombOn = false; private bombLeft = 0;
   private bomb(g: Game, live: boolean): void {
     const P = g.vehicles.player, t = live && !P.wrecked ? (g.powerups as unknown as { threat?(v: unknown): { id: string; left: number } | null }).threat?.(P) ?? null : null, on = t?.id === 'hotpotato'; this.marks.bomb = on;
-    if (on) { let d = 1e9; for (const v of g.vehicles.list) { if (v === P || v.wrecked) continue; const x = v.pos.x - P.pos.x, z = v.pos.z - P.pos.z, q = x * x + z * z; if (q < d) d = q; } this.lane.hint(d < 3600 ? 'BOMB! TOUCH A CAR TO PASS IT' : 'BOMB! FIND A CAR AND TOUCH IT', String(Math.max(0, Math.ceil(t!.left))), true); this.bombLeft = t!.left; } else if (this.bombOn) { this.lane.hint(null); if (live && this.bombLeft < 0.3) this.callout('BOOM', 'That was the bomb on your roof', 'bad'); /* where it went when it was passed on says the bomb itself */ }
+    if (on) { let d = 1e9; for (const v of g.vehicles.list) { if (v === P || v.wrecked) continue; const x = v.pos.x - P.pos.x, z = v.pos.z - P.pos.z, q = x * x + z * z; if (q < d) d = q; } this.lane.hint(d < 3600 ? 'BOMB ON YOU! TOUCH A CAR TO PASS IT' : 'BOMB ON YOU! FIND A CAR AND TOUCH IT', String(Math.max(0, Math.ceil(t!.left))), true); this.bombLeft = t!.left; } else if (this.bombOn) { this.lane.hint(null); if (live && this.bombLeft < 0.3) this.callout('BOOM', 'That was the bomb on your roof', 'bad'); /* where it went when it was passed on says the bomb itself */ }
     if (on !== this.bombOn) { this.bombOn = on; this.lane.hintBox.classList.toggle('bomb', on); }
   }
   /** Arena: five seconds without a point. What pays, and how far it is to the top. */
@@ -222,6 +222,7 @@ export class Hud {
   callout(a: string, b = '', tone: Tone = 'good'): void {
     if (this.crashPhase === 'crash') { const s = this.crash.say(this.words(a), this.words(b), tone); if (s) this.callLeft = s; return; } // during a crash they come with their bang (hud/crash.ts)
     if (this.cardLeft !== 0 && eventOf(this.g)?.id === 'rush' && a.toUpperCase() === this.g.modes.view.title.toUpperCase()) { if (this.cardLeft < 0) this.opener = { a, b, tone }; return; }
+    if (/^(YOUR BOMB|BOMB ON YOU|DELIVERED)$/.test(a)) { /* one bomb, one message: the newest. While it is on your own roof the red card says so, with the seconds */ const old = (t: string): boolean => /BOMB/.test(t); this.callQ = this.callQ.filter((q) => !old(q.a)); if (this.callLeft > 0 && this.nowCall && old(this.nowCall.a)) { this.stop(this.call); this.callLeft = 0; } if (a === 'BOMB ON YOU') return; }
     const now = performance.now(); if (a === this.lastCall && now - this.lastCallAt < 1100) return;             // two systems announcing the same thing
     this.lastCall = a; this.lastCallAt = now; if (this.callLeft > 0.3 || this.countLeft > 0) { if (this.callQ.length > 1) { const k = this.callQ.findIndex((q) => q.tone !== 'gold'); this.callQ.splice(k < 0 ? 0 : k, 1); } this.callQ.push({ a, b, tone, age: 0 }); return; } this.playCall({ a, b, tone });
   }
@@ -247,7 +248,7 @@ export class Hud {
   }
 
   update(dt: number): void {
-    this.fin.update(1 / 60); this.claim.update(dt);
+    this.fin.update(1 / 60); this.claim.update(dt, this.callLeft > 0);
     const g = this.g, v = g.modes.view, P = g.vehicles.player, C = v.crash ?? null, L = this.L, phase = C?.phase ?? ''; if (phase !== this.crashPhase) { this.crashPhase = phase; this.root.dataset.crash = phase; this.slow = 0; if (phase === 'launch' || phase === 'guide') this.callQ.length = 0; if (phase === 'crash') this.handOver(); /* the officer has the low line of a crash; on the road words stand under the clock, never over the car */ const up = !phase || phase === 'cruise' ? this.corner : this.root; if (this.lane.root.parentElement !== up) { if (up === this.root) this.root.insertBefore(this.lane.root, this.trk); else up.append(this.lane.root); } }
     const live = v.phase !== 'countdown' && v.phase !== 'intro' && !this.handsOff, ready = v.phase === 'countdown' && v.countdown > 0 && v.countdown <= 3.2, way = (live || ready) && !P.wrecked && this.wayTo(dt, ready); if (!way) this.way.hide(); this.marksOn.set(live);
     if (this.arena || this.lean.on) this.pot.off(); else if (!this.crashing) this.pot.update(g, dt); if (!this.handsOff) { this.gauge.update(g, dt); if (!this.gauge.shown) this.dash.update(g, dt, this.gauge); if (v.race && this.whole) this.course.update(g, dt); else this.map.update(g, dt); }
@@ -270,7 +271,7 @@ export class Hud {
       this.pwLive.set(!!act); this.pwNew -= dt; this.pwNameOn.set(this.pwNew > 0); const d = act ? Math.round((100 * act.left) / Math.max(0.1, act.info.seconds)) : 100; if (d !== this.pwDash) { this.pwDash = d; this.pwRing.style.strokeDasharray = `${d} 200`; }
     } else this.pwId = '';
     // --- set piece
-    const armed = this.crashing ? null : g.setpieces.armed, s = armed ?? this.dear; if (armed) this.dear = null; if (this.trPoor.set(!!s && !armed) || !armed) this.trWord.set(armed || !s ? 'DROP IT' : `${Math.floor(g.score.mayhem)} OF ${s.cost} ${s.cost === 1 ? 'DIAMOND' : 'DIAMONDS'}`); if (this.trOn.set(!!s) && s) anim(this.trig, [{ transform: 'translateX(30%)', opacity: 0 }, { transform: 'translateX(-3%)', opacity: 1, offset: 0.7 }, { transform: 'none' }], 260);
+    const armed = this.crashing || this.early || g.modes.goal?.order ? null : g.setpieces.armed, s = armed ?? this.dear; if (armed) this.dear = null; if (this.trPoor.set(!!s && !armed) || !armed) this.trWord.set(armed || !s ? 'DROP IT' : `${Math.floor(g.score.mayhem)} OF ${s.cost} ${s.cost === 1 ? 'DIAMOND' : 'DIAMONDS'}`); if (this.trOn.set(!!s) && s) anim(this.trig, [{ transform: 'translateX(30%)', opacity: 0 }, { transform: 'translateX(-3%)', opacity: 1, offset: 0.7 }, { transform: 'none' }], 260);
     if (s && s.id !== this.trId) { this.trId = s.id; this.trName.set(title(s.name)); this.trig.style.setProperty('--fit', Math.min(1, (this.L.touch ? 16.5 : 13) / s.name.length).toFixed(2)); this.trBig.set(s.routeBreaker); for (let i = 0; i < 3; i++) this.trCells[i].set(i < s.cost); } if (!s) this.trId = ''; this.trCls.set(!!s); this.root.classList.toggle('dear', this.trPoor.on);
     this.before.note(g); this.tricks(g, live); if (live && v.phase === 'play') this.rush(dt); if (this.lossT > 0 && (this.lossT -= dt) <= 0) this.lossOn.set(false); this.bomb(g, live); if (this.arena) this.idle(g, dt);
     // --- the rest changes slowly
@@ -287,6 +288,8 @@ export class Hud {
     return false;
   }
   /** The first two runs of Midnight Rush: fewer things at once. */ get novice(): boolean { return this.g.save.d.stats.runs < 2 && eventOf(this.g)?.id === 'rush'; }
+  /** The very first run, before BANK has been explained: one thing at a time, so nothing pink yet. Not for ever. */ private get early(): boolean { const t = this.g.save.d.tutorial, v = this.g.modes.view; return this.g.save.d.stats.runs < 1 && this.novice && !(t & ((1 << 3) | (1 << 5))) && v.timeUsed < 45; }
+  /** DROP IT is on the screen and can be paid. */ get pink(): boolean { return this.trOn.on && !this.trPoor.on; }
   /** The sign has the top. Call-outs start below whatever it says right now, and smaller; markers in the world keep clear of both. */
   private signed = new Flag(this.root, 'signed'); private signY = -1;
   private room(): void {
@@ -326,17 +329,17 @@ export class Hud {
     const S0 = this.standOn.on, intro = v.phase === 'intro' || v.phase === 'countdown', pile = v.mode === 'pileup' && !C, times = pile ? /\(x(\d+)\)/.exec(v.objective) : null, onBill = pile && v.objective.startsWith('$'); this.scoreLbl.set(pile ? 'DAMAGE BILL' + (times ? ' x' + times[1] : '') : 'SCORE'); this.scoreBig.set(pile); this.preCls.set(intro); this.flyCls.set(v.phase === 'intro');
     const O = (g.modes as unknown as { offer?: { id: string; name: string; kind: string; line?: string; reward?: string; left?: number } | null }).offer ?? null;
     this.suggest.update(0.12, !!g.tasks.current, !!O, (this.trOn.on && !this.trPoor.on) || P.wrecked);
-    this.dear = !this.crashing && v.phase === 'play' && !O && !this.suggest.up && !g.setpieces.armed && !this.lean.on && !this.novice && !this.arena ? tooDear(g) : null; /* one offer at a time: what can be had right now comes first */
-    this.find.update(g, !S0 && !O); this.room();
+    this.dear = !this.crashing && v.phase === 'play' && !O && !this.suggest.up && !g.setpieces.armed && !this.lean.on && !this.novice && !this.arena && !g.modes.goal?.order ? tooDear(g) : null; /* one offer at a time: what can be had right now comes first */
+    this.find.update(g, !S0 && !O && !g.modes.goal?.order && !(this.pink && (this.suggest.up || g.modes.goal)) && !(this.suggest.up && g.modes.goal)); /* never more than two names of places at a time */ this.room();
     this.flashOn.set((v.mode === 'roam' || race || C?.phase === 'cruise') && !intro);   // LIGHTS never goes away: hints name it, and rivals can be met at any time
     // the objective is read once in a race and then gets out of the way; elsewhere it stays while it is true
-    const G = g.modes.goal, way = G && !v.race && ((v.mode === 'roam' && v.timeLeft === null) || C?.phase === 'cruise') ? `Drive to ${G.name}` : plainly(v.objective); this.marks.goal = way !== plainly(v.objective) ? G! : null;
-    if (way !== this.objText) { this.objText = way; this.objLeft = /!$/.test(way) ? 6 : pile ? 1e9 : 4; if (way) this.objT.set(way); /* read once, then it is known */ } if (v.phase === 'play') this.objLeft -= 0.12; this.objOn.set(!!way && !g.tasks.current && !intro && !onBill && !this.crashing && v.phase === 'play' && this.objLeft > 0);
+    const G = g.modes.goal, way = G && !v.race && ((v.mode === 'roam' && v.timeLeft === null) || C?.phase === 'cruise') ? G.order ?? `Drive to ${G.name}` : plainly(v.objective); this.marks.goal = way !== plainly(v.objective) ? G! : null;
+    if (way !== this.objText) { this.objText = way; this.objLeft = /!$/.test(way) ? 6 : pile || G?.order ? 1e9 : 4; if (way) this.objT.set(way); /* read once, then it is known */ } if (v.phase === 'play') this.objLeft -= 0.12; this.objOn.set(!!way && !g.tasks.current && !intro && !onBill && !this.crashing && v.phase === 'play' && !this.early && this.objLeft > 0);
     this.introOn.set(intro && !!v.title && !(v.race && v.phase === 'countdown' && v.countdown <= 3.2));   // the sign takes over before the lights
     if (intro) { this.inA.set({ race: v.race ? { circuit: 'CIRCUIT', sprint: 'SPRINT', scramble: 'SCRAMBLE', duel: 'DUEL' }[v.race.type] : 'RACE', arena: 'DEMOLITION ARENA', pileup: 'CRASH', roam: 'FREE ROAM' }[v.mode]); this.inB.set(title(v.title)); this.inC.set(v.mode === 'arena' ? `${plainly(v.objective)}. Getting wrecked costs 250` : v.objective); }
     if (this.offerOn.set(!!O && !P.wrecked && !C)) anim(this.offer, [{ transform: 'translateX(12%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220); this.offered.set(this.offerOn.on);   // while a pink sign has its place it is only the word, beside BRAKE (crash.css)
     { const e = C?.phase === 'crash'; if (e !== this.ends) { this.ends = e; this.resetT.set(e ? 'END' : 'RESET'); this.resetBtn.querySelector('.ic')!.replaceWith(icon(e ? 'flag' : 'reset')); this.resetBtn.setAttribute('aria-label', e ? 'End the crash' : 'Reset the car'); } }
-    if (O) { this.offerN.set(title(O.name)); this.offerT.set(O.kind === 'crash' ? 'CRASH' : O.kind === 'duel' ? 'DUEL' : O.kind === 'job' ? 'TAKE JOB' : 'RACE'); }
+    if (O) { this.offerN.set(O.kind === 'crash' ? `At ${title(O.name)}` /* "Level Five" alone was read as the player's own level */ : O.kind === 'again' ? `Missed: ${title(O.name)}` : title(O.name)); this.offerT.set(O.kind === 'crash' ? 'CRASH HERE' : O.kind === 'duel' ? 'DUEL' : O.kind === 'job' ? 'TAKE JOB' : O.kind === 'again' ? 'TRY AGAIN' : 'RACE'); }
     // a side job says what it is and what it pays in the low line; the button drains for as long as the offer stands
     { const J = O?.kind === 'job' && this.offerOn.on ? O : null, k = J ? Math.max(0, Math.min(1, (J.left ?? 8) / 8)) : -1; this.lane.offer(J ? J.name : '', J ? [J.line, J.reward].filter(Boolean).join('  ') : ''); if (k !== this.jobLeft) { this.jobLeft = k; this.offer.classList.toggle('job', !!J); this.offerBar.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; } }
     { const L = !!v.race && !!v.lost && v.phase === 'play' && !P.wrecked; this.lostCls.set(L); if (this.backOn.set(L) && L) anim(this.backBtn, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240); }
@@ -362,7 +365,7 @@ export class Hud {
     // the first scrap that comes in on the road: what it is good for, once ever
     { const d = g.save.d; if (this.scrapWas >= 0 && d.scrap > this.scrapWas && v.phase === 'play' && !C && !told(g, 'scrap')) this.lane.say('SCRAP', explain(g, 'scrap').replace(/^Scrap/, 'It'), 'goal', 3200); this.scrapWas = d.scrap; }
     // damage
-    const hurt = P.health < 0.985; this.dmgOn.set(hurt && !this.crashing && (!this.lean.on || P.health < 0.6)); { const bare = (this.lean.on || (this.novice && g.score.mayhem < 2) /* everybody starts with one: it is shown when it is of use */) && !this.trOn.on; this.gauge.bare = this.dash.bare = bare; this.stuck = P.speed < 4 && v.phase === 'play' ? this.stuck + 0.12 : 0; this.resetOn.set(v.phase === 'play' && (this.stuck > 2 || P.wrecked || P.up.y < 0.4)); } this.dmgBad.set(P.health < 0.35); this.dmgBar.set(P.health);
+    const hurt = P.health < 0.985; this.dmgOn.set(hurt && !this.crashing && (!this.lean.on || P.health < 0.6)); { const bare = (this.lean.on || (this.novice && g.score.mayhem < 2) /* everybody starts with one: it is shown when it is of use */) && !this.trOn.on; this.gauge.bare = this.dash.bare = bare; this.stuck = P.speed < 4 && v.phase === 'play' ? this.stuck + 0.12 : 0; this.resetOn.set(v.phase === 'play' && (this.stuck > 2 || P.wrecked || P.up.y < 0.4)); } this.resetOff.set(!this.resets); this.dmgBad.set(P.health < 0.35); this.dmgBar.set(P.health);
     for (const q of this.panels) { const s = q.p === 0 ? (P.health < 0.3 ? 2 : P.health < 0.65 ? 1 : 0) : P.parts[q.p] ?? 0; if (s !== q.s) { q.s = s; q.e.setAttribute('class', s === 2 ? 'gone' : s === 1 ? 'loose' : ''); } }
     if (this.perfOn.set(g.settings.v.fps) || g.settings.v.fps) { const f = g.gfx.stats, y = g.physics.stats; this.pfA.set(`${Math.round(f.fps)} FPS  ${f.frameMs.toFixed(1)} MS`); this.pfB.set(`${f.drawCalls} DRAWS  ${short(f.triangles)} TRIS  PHYS ${y.ms.toFixed(1)}  UI ${(this.cost / 1000).toFixed(2)}`); }
   }

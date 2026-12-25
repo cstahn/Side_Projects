@@ -75,6 +75,8 @@ describe('a finished run', () => {
     expect(win.scrap / fourth.scrap).toBeGreaterThan(2.7); expect(win.scrap / fourth.scrap).toBeLessThan(3.6); expect(win.scrap).toBeGreaterThan(wild.scrap * 2); expect(win.notoriety, 'coming home pays everybody the same bit').toBeGreaterThan(wild.notoriety * 1.6); for (let p = 2; p < 7; p++) expect(pay(p, 3, 20000).scrap).toBeLessThan(pay(p - 1, 3, 20000).scrap);
   });
   test('a two-star result pays about the same per minute in every mode', () => {
+    // a duel: the stars are the wins against this rival and say nothing about coming home
+    const lost = rewardFor(result({ place: 2, stars: 0 }), 75), late = rewardFor(result({ place: 2, stars: 1, dnf: true }), 127), race2 = rewardFor(result({ place: 2, stars: 2 }), 75); expect(lost).toEqual(race2); expect(late.scrap).toBe(40); expect(late.notoriety).toBe(250);
     const per = (mode: ModeId, score: number, sec: number) => (rewardFor(result({ mode, score, stars: 2, ...(mode === 'race' ? { place: 2 } : {}) }), sec).notoriety - 100) / (sec / 60), race = per('race', 60000, 150); // goals from src/modes/events.ts
     for (const x of [per('arena', 6000, 180), per('pileup', 180000, 48), per('roam', 180000, 120)]) { expect(x / race).toBeGreaterThan(0.7); expect(x / race).toBeLessThan(1.5); }
   });

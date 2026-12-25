@@ -2,7 +2,7 @@
  * Breakable things that only the seaside has. Same rules as propdefs.ts; models: tools/blender/map_candy.py ('p_<id>' in map_candy.bin).
  *   beach_hut    painted hut on stilts, bursts into planks      guard_tower  lifeguard chair on four legs, falls over
  *   dodgem       fairground car, bounces off                    deck_chair   striped, light, flies
- *   swan         pedal boat in the shape of a swan, on the sand
+ *   swan         pedal boat in the shape of a swan, on the sand          rowboat      pulled up on the sand, goes to planks
  *   bonfire      logs, sparks, nobody around          sandcastle   entered for a prize, falls to nothing
  *   windbreak    striped cloth on four sticks, flies
  * and what stands before the cafes and shops of the old town (models: tools/blender/map_candytown.py, map_candytown.bin):
@@ -28,6 +28,7 @@ const T: Record<string, Row> = {
   flower_tub: { h: [0.35, 0.5, 0.35], mass: 46, breakSpeed: 2.6, value: 50, boost: 0.015, material: 'concrete', effect: 'leaves', shape: 'cyl', cullDist: 130 },
   gelato_cart: { h: [0.86, 1.05, 0.55], mass: 120, breakSpeed: 4, push: 2.2, value: 280, boost: 0.075, material: 'wood', effect: 'fruit', bits: [['d_plank', 3], ['d_fruit', 8]], tints: [0xa8c0bb, 0xc98f74], cullDist: 210, reflect: true },
   surf_rack: { h: [1.1, 1.1, 0.35], mass: 40, breakSpeed: 2.5, value: 150, boost: 0.04, material: 'wood', bits: [['d_plank', 3]], tints: [0x7f98a3, 0xb5654a], cullDist: 200, windTopple: 0.6 },
+  rowboat: { mesh: 'cc_boat', h: [0.92, 0.42, 2.2], mass: 110, breakSpeed: 5, push: 2.5, value: 220, boost: 0.055, material: 'wood', bits: [['d_plank', 5]], tints: [0xa8483a, 0x5f8f8a, 0xc9a25c, 0x4f6f94, 0xdcd6c8], cullDist: 300 },
   swan: { h: [0.95, 1, 1.5], mass: 130, breakSpeed: 5, push: 2.5, value: 240, boost: 0.06, material: 'plastic', whole: 2, cullDist: 260, windTopple: 0.95 },
 };
 for (const [id, { h, ...r }] of Object.entries(T)) PROPS[id] ??= {

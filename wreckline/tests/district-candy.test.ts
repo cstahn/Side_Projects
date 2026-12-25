@@ -9,13 +9,14 @@ import type { V3, Vehicle } from '../src/core/types';
 import { createSave } from '../src/core/save';
 import { initRapier, Physics } from '../src/physics/physics';
 import { createProps } from '../src/world/props';
+import { PROPS } from '../src/world/propdefs';
 import { createSetPieces, type SetPieces } from '../src/world/setpieces';
 import { createVehicles } from '../src/vehicle/vehicles';
 import { buildMap, type BuiltMap } from '../src/world/world';
 import { along, lengthOf } from '../src/world/roads';
 import { LINKS } from '../src/world/districts/plan';
 import { candy } from '../src/world/districts/candy';
-import { beachY, candyWays, DECK, DRAIN, MINE, PLANK, SLOPES, TOWN } from '../src/world/districts/candy-plan';
+import { beachY, candyWays, DECK, DRAIN, MINE, PLANK, shoreZ, SLOPES, TOWN } from '../src/world/districts/candy-plan';
 import { DUNES } from '../src/world/districts/candy-beach';
 import { navOf, type Nav } from '../src/rivals/nav';
 import type { Boardwalk, FerrisWheel, GiantCone } from '../src/world/setpieces/candy';
@@ -117,6 +118,11 @@ describe('the way out from under the pier', () => {
 });
 describe('the eastern beach', () => {
   test('something to hit every few seconds', () => { const empty: string[] = [], hits = map.b.props.filter((p) => p.z > 782 && p.x > 288 && p.x < 700 && p.type !== 'lamp' && p.type !== 'palm'); for (let x = 296; x < 690; x += 8) { const n = hits.filter((p) => Math.abs(p.x - x) < 28).length; if (n < 3) empty.push(`${x}: ${n}`); } console.log(`east: ${hits.length} things to hit between x 288 and 700`); expect(empty).toEqual([]); expect(hits.length).toBeGreaterThan(70); });
+  test('along the water from the lighthouse to the pier something breaks every 60 metres, and none of it lies on a way or before a find', () => {
+    const near = map.b.props.filter((p) => p.z > shoreZ(p.x) - 21 && p.x > 120 && p.x < 670 && p.type !== 'lamp'), xs = near.map((p) => p.x).sort((a, c) => a - c); let gap = 0, at = 0; for (let i = 1; i < xs.length; i++) if (xs[i] - xs[i - 1] > gap) { gap = xs[i] - xs[i - 1]; at = xs[i]; } console.log(`water's edge: ${xs.length} things, longest gap ${gap.toFixed(0)} m before x ${at.toFixed(0)}`); expect(gap).toBeLessThan(62);
+    const bad: string[] = []; for (const p of near) if (PROPS[p.type].mass > 60) for (const s of map.skyway.segments) for (let q = 0; q < s.len; q += 2) { const c = along(s.pts, q).p; if (Math.hypot(c.x - p.x, c.z - p.z) < 2.2) { bad.push(`${p.type} ${p.x.toFixed(0)}, ${p.z.toFixed(0)} on ${s.road}`); break; } }
+    for (const c of candy.data!.collectibles) for (const p of near) if ((p.scale ?? 1) > 1.5 && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 14) bad.push(`${p.type} in front of ${c.id}`); expect(bad).toEqual([]);
+  });
   for (const [i, D] of DUNES.entries()) for (const way of [1, -1]) test(`dune ${i + 1} ${way > 0 ? 'east' : 'west'}`, () => { const dx = -Math.sin(D.heading) * way, dz = -Math.cos(D.heading) * way, at = (q: number): [number, number] => [D.x + dx * q, D.z + dz * q], r = drive(P(at(-46), at(-20), at(0), at(24), at(42)), 26, 38, 12); report(`dune ${i + 1}`, r); expect(r.flipped).toBe(false); expect(r.air).toBeGreaterThan(0.4); expect(r.done).toBe(true); });
 });
 
@@ -144,7 +150,7 @@ describe('set pieces', () => {
 });
 describe('data and budgets', () => {
   const D = candy.data!, y = (p: { x: number; z: number; y?: number }) => p.y ?? map.b.groundY(p.x, p.z);
-  test('static triangles, props, model pack', () => { console.log(`budget: ${map.b.triangles} triangles, ${map.b.props.length} props (${Object.entries(map.b.props.reduce((o: Record<string, number>, p) => ((o[p.type] = (o[p.type] ?? 0) + 1), o), {})).sort((a, c) => c[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}), ${map.b.lamps.length} lamps, ${map.b.colliderDefs.length} colliders, pack ${(statSync('public/assets/map_candy.bin').size / 1024).toFixed(0)} KB`); expect(map.b.triangles).toBeLessThan(262_000); /* 160 until the old town got real houses. What one view draws has its own limit: tools/draws.mjs */ expect(map.b.props.length).toBeGreaterThan(400); expect(map.b.props.length).toBeLessThanOrEqual(1060); expect(statSync('public/assets/map_candy.bin').size).toBeLessThan(900 * 1024); });
+  test('static triangles, props, model pack', () => { console.log(`budget: ${map.b.triangles} triangles, ${map.b.props.length} props (${Object.entries(map.b.props.reduce((o: Record<string, number>, p) => ((o[p.type] = (o[p.type] ?? 0) + 1), o), {})).sort((a, c) => c[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(', ')}), ${map.b.lamps.length} lamps, ${map.b.colliderDefs.length} colliders, pack ${(statSync('public/assets/map_candy.bin').size / 1024).toFixed(0)} KB`); expect(map.b.triangles).toBeLessThan(266_000); /* 160 until the old town got real houses, 262 until the coast road got a verge of sand and the median its frayed edge. What one view draws has its own limit: tools/draws.mjs */ expect(map.b.props.length).toBeGreaterThan(400); expect(map.b.props.length).toBeLessThanOrEqual(1200); expect(statSync('public/assets/map_candy.bin').size).toBeLessThan(900 * 1024); });
   test('numbers of everything, no id twice', () => { const n = (k: string) => D.collectibles.filter((c) => c.kind === k && !c.secret).length, ids = [...D.sites, ...D.races, ...D.collectibles, ...D.landmarks].map((q) => q.id); expect(new Set(ids).size).toBe(ids.length); expect([D.sites.length, D.races.length, n('billboard'), n('gate'), n('jump')]).toEqual([3, 4, 10, 10, 3]); expect(D.landmarks.length).toBeGreaterThanOrEqual(8); expect(new Set(D.races.map((r) => r.type)).size).toBeGreaterThanOrEqual(3); });
   test('spawns, race starts and checkpoints stand on something with room for a car', () => {
     const bad: string[] = [], spot = (n: string, p: { x: number; z: number; y?: number }, h = 0, room = true) => { const q = y(p), hit = ph.ray({ x: p.x, y: q + 1.2, z: p.z }, down, 4, HARD); if (!hit || Math.abs(hit.point.y - q) > 0.35) bad.push(`${n}: floor ${hit?.point.y.toFixed(2)} but y ${q.toFixed(2)}`); const b = room && blocked({ x: p.x, y: q, z: p.z }, h); if (b) bad.push(`${n}: ${b}`); };

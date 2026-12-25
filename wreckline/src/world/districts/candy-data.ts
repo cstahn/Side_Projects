@@ -37,7 +37,7 @@ export const candySites: CrashSite[] = [
       { def: 'boxtruck', x: 88, z: 751, heading: PI / 2 }, { def: 'hatch', x: 38, z: 769, heading: 1.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: -142, z: 754 } }, { kind: 'x2', at: { x: -88, z: 762.4 } }, { kind: 'cash', at: { x: -50, z: 759.6 } }, { kind: 'traffic', at: { x: -8, z: 763.4 } }],
-    feed: 1.2, heavies: 0.12, medals: [10_000_000, 150_000_000, 450_000_000], hour: 0.2, weather: 'clear',
+    feed: 1.2, heavies: 0.12, medals: [96_000_000, 150_000_000, 450_000_000], hour: 0.2, weather: 'clear',
   },
   {
     id: 'brain-freeze', name: 'Brain Freeze', district: 'candy', level: 1,
@@ -65,7 +65,7 @@ export const candySites: CrashSite[] = [
     ],
     parked: [{ def: 'tanker', x: 271, z: 740.6, heading: PI / 2 + 0.06 }, { def: 'van', x: 294, z: 733, heading: PI, count: 2 }, { def: 'boxtruck', x: 275, z: 768.4, heading: PI / 2 }, { def: 'bus', x: 301, z: 750.4, heading: 0.1 }, { def: 'taxi', x: 312, z: 769, heading: -PI / 2, count: 1 }],
     pickups: [{ kind: 'cash', at: { x: 452, z: 750 } }, { kind: 'x2', at: { x: 412, z: 748.8 } }, { kind: 'cash', at: { x: 372, z: 751.2 } }, { kind: 'boom', at: { x: 342, z: 751 } }],
-    feed: 1.1, heavies: 0.12, medals: [10_000_000, 230_000_000, 420_000_000], hour: 14.5, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [125_000_000, 230_000_000, 420_000_000], hour: 14.5, weather: 'clear',
   },
   {
     id: 'pier-pressure', name: 'Pier Pressure', district: 'candy', level: 3,
@@ -96,12 +96,12 @@ export const candySites: CrashSite[] = [
       { def: 'taxi', x: 80, z: 788, y: DECK, heading: -0.6 }, { def: 'boxtruck', x: 90, z: 797, y: DECK, heading: 1.8 }, { def: 'sedan', x: 103, z: 789, y: DECK, heading: 0.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 62.4, z: 588 } }, { kind: 'x2', at: { x: 58, z: 634 } }, { kind: 'cash', at: { x: 61, z: 680 } }, { kind: 'traffic', at: { x: 64.6, z: 716 } }],
-    feed: 1, heavies: 0.1, medals: [10_000_000, 120_000_000, 280_000_000], hour: 0.8, weather: 'fog',
+    feed: 1, heavies: 0.1, medals: [95_000_000, 120_000_000, 280_000_000], hour: 0.8, weather: 'fog',
   },
 ];
 
 export const candyRaces: RaceDef[] = [
-  { id: 'candy-sugar-rush', name: 'Sugar Rush', blurb: 'Round the pier, round the houses, round again.', type: 'circuit', district: 'candy', laps: 3, start: { x: -90, z: 758.4, heading: -PI / 2 }, rivals: 5, traffic: 0.7, hour: 13.5, weather: 'clear', level: 1,
+  { id: 'candy-sugar-rush', name: 'Sugar Coated', blurb: 'Round the pier, round the houses, round again.', type: 'circuit', district: 'candy', laps: 3, start: { x: -90, z: 758.4, heading: -PI / 2 }, rivals: 5, traffic: 0.7, hour: 13.5, weather: 'clear', level: 1,
     checkpoints: [{ x: 100, z: 890, y: DECK, name: 'Pier Loop' }, { x: 20, z: 890, y: DECK, name: 'The Ghost Train Side' }, { x: 174, z: 759, name: 'Dodge This' }, { x: 288, z: 664, name: 'Laundry Corner' }, { x: 170, z: 548, name: 'Marzipan Lane' }, { x: -72, z: 562, name: 'Nougat Row' }, { x: -90, z: 755, name: 'Flamingone' }] },
   { id: 'candy-last-resort', name: 'The Last Resort', blurb: 'From the harbour to the hill. The view is included.', type: 'sprint', district: 'candy', laps: 1, start: { x: -272, z: 706, heading: -PI / 2 - 0.62 }, rivals: 6, traffic: 0.9, hour: 23.2, weather: 'cloudy', later: { at: 0.5, weather: 'rain' }, level: 2, breaker: { setPiece: 'wheel-candy', name: 'Wheel Meet Again' },
     checkpoints: [{ x: -72, z: 562, name: 'Old Town' }, { x: 60, z: 664, name: 'Grand Parade' }, { x: 60, z: 958, y: DECK, name: 'The End of the Pier' }, { x: 288, z: 756, name: 'Brain Freeze' }, { x: 504, z: 558, name: 'Taffy Hill' }, { x: 640, z: 702, name: 'Lighthouse Bend' }, { x: 792, z: 470, name: 'Coast Road' }] },

@@ -4,9 +4,9 @@
  */
 import type { V3 } from '../../core/types';
 import type { SurfaceKind } from '../../core/contracts';
-import { inset, segDist, triangulate, type Mat, type P2, type WorldBuilder } from '../builder';
+import { inset, mat, segDist, triangulate, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { offsetLine, type Junction, type LaneGraph, type RoadSegment } from '../lanes';
-import { KERB, paveRoads } from '../roads';
+import { along, KERB, lengthOf, paveRoads, verge } from '../roads';
 import { Look } from './looks';
 import { MINE, TOWN, townY } from './candy-plan';
 
@@ -91,11 +91,23 @@ function pave(b: WorldBuilder, pts: V3[], road: boolean[] | null, h: (x: number,
   floor(b, back, h, m, { holes, skirt: { pts: P, idx: I } }); b.ground(back, h);
 }
 
+/** The planted strip in the middle of the boulevard: green where somebody waters it, straw and bare earth elsewhere, with a frayed edge. */
+export function middle(b: WorldBuilder, pts: readonly V3[]): void {
+  const L = lengthOf(pts), n = Math.ceil((L - 8) / 4), G = mat(0x7d6d50, { col2: 0x64723f, layer: 15, us: 3.1, vs: 3.1, variant: 'road' }), wave = (q: number, k: number): number => Math.sin(q * 0.23 + k) * 0.5 + Math.sin(q * 0.61 + k * 2.3) * 0.3 + Math.sin(q * 1.7 + k * 5.1) * 0.2, mix = (a: number, c: number, t: number): number => { const f = (s: number): number => Math.round(((a >> s) & 255) * (1 - t) + ((c >> s) & 255) * t) << s; return f(16) | f(8) | f(0); };
+  for (let i = 0; i < n; i++) {
+    const row = (j: number): [V3, Mat][] => { const q = 4 + ((L - 8) * j) / n, { p, d } = along(pts as V3[], q); return [-1, -0.62, 0.62, 1].map((k, e) => { const edge = Math.abs(k) === 1, o = k * (edge ? 1.2 + 0.16 * wave(q * 2.1, e * 3) : 1), bare = Math.max(0, Math.min(1, (edge ? 0.72 : 0.2) + 0.55 * wave(q, e * 1.9))); return [{ x: p.x - d.z * o, y: p.y + (edge ? 0.026 : 0.05), z: p.z + d.x * o }, withMat(G, { col: mix(0x7d6d50, 0x96866a, bare), col2: mix(0x5f6d3c, 0x9a8a66, bare) })]; }); };
+    const A = row(i), C = row(i + 1); b.chunkAt(A[1][0].x, A[1][0].z); const S = b['sink']('road'), v = (([p, m]: [V3, Mat]): number => b.vert(S, p.x, p.y, p.z, 0, 1, 0, p.x / m.us, p.z / m.vs, m, 1)), a = A.map(v), c = C.map(v);
+    for (let k = 0; k < 3; k++) { b.tri(S, a[k], a[k + 1], c[k + 1]); b.tri(S, a[k], c[k + 1], c[k]); }
+  }
+}
 // ------------------------------------------------------------------ everything together
 export interface GroundOpts { pave: (cx: number, cz: number) => Mat; drives: Drive[]; holes: Hole[]; rnd: () => number }
+/** Sand the wind has blown over the edges of the coast road. */ const DUNE: Mat = { ...Look.asphalt, col: 0xa8987c, col2: 0x84745a, layer: 37, us: 2.6, vs: 2.6, gloss: 0.04 };
 /** Streets with paint, kerbs, pavements and all colliders of the town floor. Returns the blocks (closed ones only). */
 export function groundwork(b: WorldBuilder, g: LaneGraph, o: GroundOpts): P2[][] {
-  const wood = (r: string) => r === 'cpierw' || r === 'cpiere'; paveRoads(b, g, { rnd: o.rnd, only: (r) => MINE.has(r) && !wood(r), node: (n) => n.startsWith('c') && !n.startsWith('cp') });
+  const wood = (r: string) => r === 'cpierw' || r === 'cpiere'; paveRoads(b, g, { rnd: o.rnd, only: (r) => MINE.has(r) && !wood(r), node: (n) => n.startsWith('c') && !n.startsWith('cp'), dry: (x, z) => !inTown(x, z) });
+  // outside the town there is no kerb: the road ends in the dunes, not in a knife cut
+  for (const s of g.segments) if (MINE.has(s.road) && !wood(s.road)) { const skip: [number, number][] = []; let q = 0; for (let i = 0; i + 1 < s.pts.length; i++) { const p = s.pts[i], c = s.pts[i + 1], l = Math.hypot(c.x - p.x, c.z - p.z); if (inTown(p.x, p.z, 4) || inTown(c.x, c.z, 4)) skip.push([q, q + l]); q += l; } for (const side of [1, -1] as const) verge(b, s.pts, s.halfWidth, side, s.index, DUNE, { out: 1.7, skip, soft: 0x5a564e }); }
   const H = (_x: number, z: number) => townY(z) + KERB, blocks: P2[][] = [];
   for (const s of g.segments) if (MINE.has(s.road) && !wood(s.road)) roadBody(b, s);
   for (const j of g.junctions) if (isMine(j) && j.node !== 'cpG' && j.node !== 'cpS') { const p = j.outline.map((q) => [q.x, q.z] as P2), t = triangulate(p); b.mesh(j.outline.map((q) => ({ x: q.x, y: j.pos.y, z: q.z })), t.flat(), 'asphalt'); b.ground(p, j.pos.y, true); }

@@ -12,6 +12,15 @@
  * THE PERFECT DRIFT. DRIFT pressed in the window before the turn-in (WINDOW, the ring on the sign closes on it) makes the car slide through the arc at the speed
  * the tyres can only just hold. Anywhere else it is an ordinary drift: hardly faster than the help, and just as safe.
  *
+ * THE NEXT ONE. Two corners close together: while the car goes round the first, a thumb held for the second one counts from its first moment (nx, nz, ns, nheld) and is
+ * carried over when the first is done. To the same side it has to come back once in between, otherwise nobody could tell which of the two it means.
+ *
+ * OFF THE ROAD. In free roam a thumb that stays right over, on and on, means the field, not the corner far ahead: `wild`. Then nothing helps and nothing is on order until the car is
+ * back on a road and the thumb is quiet (vehicles.ts leaves).
+ *
+ * STILL DRIVING. In the arc of a booked corner the thumb moves the line: towards the inside or the outside of the new street, never off it. In to the apex and out again is
+ * the good line and gives a push at the end (`good`). Hands off is the safe middle. BOOST burns again from the apex on. The perfect drift stays the fastest way.
+ *
  * Headings as everywhere: 0 = -Z, positive = left.
  */
 import type { V3 } from '../core/types';
@@ -34,9 +43,13 @@ export interface Corner {
   /** The order stands: this turn is taken with hands off. */ booked: boolean; /** The sign asks for a turn now: yellow, and it stays yellow while the car brakes. Which one. */ asks: boolean; ax: number; az: number; /** Steps for which the sign says that the order was lost. */ lost: number; /** Steps without any turn on the sign while an order stands. */ blind: number;
   /** How the corner is driven: 0 the help alone, 1 an ordinary drift, 2 the perfect one. */ slide: 0 | 1 | 2; /** DRIFT was down in the last step. */ press: boolean; /** Seconds to the turn-in at the speed of now, below 0 = since then. */ tau: number; /** What automatic gas would drive this corner at, 0 = nobody brakes for the driver. */ calm: number; /** BOOST is held, but the corner needs the brakes first. */ lift: boolean; /** BOOST is held and there is something in the bar. */ push: boolean; /** Automatic gas has taken BOOST away for a corner that nobody has ordered (game.ts easeCorner). */ cut: boolean;
   /** At the press: speed, metres to the turn-in, seconds since. For the time won. */ v0: number; d0: number; t0: number;
+  /** The new street, or its own half of it, has two lanes: no room for BOOST before the car is nearly round. */ slim: boolean;
+  /** The driver has left the road on purpose: no help. */ wild: boolean; /** Steps of full lock to one side. */ lock: number; /** Seconds the car has been back on a road with the thumb quiet. */ calmT: number;
+  /** The corner after this one: the thumb is held for it already. */ nx: number; nz: number; ns: number; nheld: number;
+  /** The thumb has been back in the middle since the order was given. */ fresh: boolean; /** Where in the new street the driver wants to come out: 1 inside, -1 outside. */ line: number; /** The radius without that. */ r0: number; /** Thumb to the inside before the apex and after it, summed up, and the steps of each half. */ inA: number; inB: number; nA: number; nB: number; /** Steps since the thumb let go of an order that was not full yet. */ slack: number;
   /** From there to the outer lane, for a car that turns in late. */ ox: number; oz: number;
 }
-export const noCorner = (): Corner => ({ on: false, side: 0, h: 0, r: 0, held: 0, caught: 0, spent: false, wait: false, go: R_MAX, waited: 0, base: 0, ahead: 0, bx: 0, bz: 0, bw: 0, settle: 0, order: 0, tx: Infinity, tz: Infinity, booked: false, asks: false, ax: Infinity, az: Infinity, lost: 0, blind: 0, slide: 0, press: false, tau: 9, calm: 0, lift: false, push: false, cut: false, v0: 0, d0: 0, t0: 0, x: 0, z: 0, ox: 0, oz: 0 });
+export const noCorner = (): Corner => ({ on: false, side: 0, h: 0, r: 0, held: 0, caught: 0, spent: false, wait: false, go: R_MAX, waited: 0, base: 0, ahead: 0, bx: 0, bz: 0, bw: 0, settle: 0, order: 0, tx: Infinity, tz: Infinity, booked: false, asks: false, ax: Infinity, az: Infinity, lost: 0, blind: 0, slide: 0, press: false, tau: 9, calm: 0, lift: false, push: false, cut: false, v0: 0, d0: 0, t0: 0, slim: false, wild: false, lock: 0, calmT: 0, nx: Infinity, nz: Infinity, ns: 0, nheld: 0, fresh: false, line: 0, r0: 0, inA: 0, inB: 0, nA: 0, nB: 0, slack: 0, x: 0, z: 0, ox: 0, oz: 0 });
 
 /** Tightest arc the help drives, and the widest it still calls a corner. */ const R_MIN = 8, R_MAX = 34;
 /** Sideways pull in m/s2: what feels right, and the most the help will use when the wheel came over late. */ const EASY = 28, HARD = 44;
@@ -51,13 +64,15 @@ export interface SignSay { /** Booked: the thumb may go. */ got: boolean; /** Ho
 export const noSay = (): SignSay => ({ got: false, armed: false, fill: 0, lost: false, turning: false, ring: -1, hot: false, slide: 0 });
 /** The words of the sign come from here and from nowhere else: the record of the car, compared with the turn that is on the sign. */
 export function signOf(C: Corner | undefined, T: { dist: number; angle: number; x?: number; z?: number } | null | undefined, speed: number, helps: boolean, o: SignSay): SignSay {
-  o.got = o.armed = o.lost = o.turning = o.hot = false; o.fill = 0; o.ring = -1; o.slide = 0; if (!T) return o; const side = T.angle > 0 ? 1 : -1;
+  o.got = o.armed = o.lost = o.turning = o.hot = false; o.fill = 0; o.ring = -1; o.slide = 0; if (!T || C?.wild) return o; const side = T.angle > 0 ? 1 : -1;
   if (C) {
     const mine = C.side === side && isTurn(C.tx, C.tz, side, T); o.got = helps && mine && C.booked; o.turning = mine && C.on && !C.wait; o.lost = helps && mine && !o.got && C.lost > 0; o.fill = o.got ? 1 : helps && mine && !C.spent ? Math.min(1, C.held / BOOK) : 0; o.slide = o.got || !helps ? C.slide : 0;
     const t = helps ? (o.got && C.on && C.wait ? C.tau : 9) : Math.abs(T.angle) > 0.8 && T.dist > 0 ? T.dist / Math.max(1, speed) : 9; /* without the help the same ring, counted to the place where one turns in */ if (!C.slide && t < WINDOW.ring && t > WINDOW.to - 0.1 && speed > 17) { o.ring = clamp((t - (WINDOW.from + WINDOW.to) / 2) / (WINDOW.ring - (WINDOW.from + WINDOW.to) / 2), 0, 1); o.hot = t <= WINDOW.from && t >= WINDOW.to; }
   }
   o.armed = helps && !o.got && T.dist >= 0 && Math.abs(T.angle) > LEAST && (o.fill > 0 || T.dist < reachOf(speed) || !!C?.asks && isTurn(C.ax, C.az, side, T)); return o;
 }
+/** The car is just going round the corner that was on the sign, or straightening out behind it: nobody plans another way now (modes/lead.ts, rivals/open.ts). */
+export const rounding = (v: unknown): boolean => { const C = (v as { corner?: Corner }).corner; return !!C && C.tx !== Infinity && ((C.on && !C.wait) || C.settle > 0); };
 /** Bends gentler than this are no turns: the road goes round, and the car with it. */ export const LEAST = 0.28;
 /** The speed that goes with a radius. `grip` is what the mode adds to the tyres: the square of `corner` in feel.ts, about 1.35 in a race. */ export const cornerSpeed = (r: number, grip = 1): number => Math.sqrt(HARD * 0.8 * r * grip);
 
@@ -68,8 +83,8 @@ export function arcTo(p: V3, h: number, x: number, z: number, to: number): numbe
 }
 
 /** The radius to drive now: an easy one where the street has room for it. 0 = too late for this street. */
-export function arcNow(c: Corner, p: V3, h: number, speed: number): number {
-  const near = arcTo(p, h, c.x, c.z, c.h), far = arcTo(p, h, c.x + c.ox, c.z + c.oz, c.h); if (far < 5 || near > 1e6) return 0; return clamp(clamp((speed * speed) / EASY, near, far), R_MIN, c.go);
+export function arcNow(c: Corner, p: V3, h: number, speed: number, /** 1 = towards the inside of the new street, -1 = towards the outside. */ line = 0): number {
+  const k = -line * 0.9, near = arcTo(p, h, c.x + c.ox * k, c.z + c.oz * k, c.h), far = arcTo(p, h, c.x + c.ox, c.z + c.oz, c.h); if (far < 5 || near > 1e6) return 0; return clamp(clamp((speed * speed) / EASY, near, far), R_MIN, c.go);
 }
 
 /** No crossing, but the road itself turns sharply: a corner all the same. */
@@ -94,18 +109,20 @@ export function findCorner(g: LaneGraph, p: V3, h: number, speed: number, side: 
     const off = a.halfWidth * 0.15, more = a.halfWidth * 0.5; T.h = to; T.x = a.pos.x + dx * off; T.z = a.pos.z + dz * off; T.ox = dx * more; T.oz = dz * more;
     T.go = clamp(1.7 * (own + a.halfWidth) - 2.5, 14, R_MAX); const r = arcNow(T, p, h, speed), need = arcTo(p, h, T.x, T.z, to); if (r <= 0 || (!asked && need > Math.max(R_MAX, free + 6))) continue; cost = k; c.go = T.go; c.wait = asked && need > T.go * 1.04; c.h = to; c.x = T.x; c.z = T.z; c.ox = T.ox; c.oz = T.oz; c.r = r;
   }
-  if (cost === Infinity) return false; c.side = side; c.waited = 0; return true;
+  if (cost === Infinity) return false; c.slim = known && (at!.half ?? 8) < 5; c.side = side; c.waited = 0; return true;
 }
 /** A bend on the way that is no crossing at all (a point inside one road): the race knows where the two lines meet and how wide the new one is. */
-export interface Bend { dist: number; angle: number; x?: number; z?: number; to?: number; half?: number }
+export interface Bend { dist: number; angle: number; x?: number; z?: number; to?: number; half?: number; /** Radius of the road where it is tightest. */ r?: number }
 export function fromBend(b: Bend | null | undefined, p: V3, h: number, speed: number, side: number, c: Corner): boolean {
   if (!b || b.to === undefined || b.x === undefined || b.z === undefined || b.dist > 330 || b.angle * side < LEAST) return false; const half = b.half ?? 8, dx = -Math.sin(h), dz = -Math.cos(h), d = wrapPi(b.to - h) * side; if (d < 0.25 || d > 2.3) return false;
-  c.h = b.to; c.x = b.x + dx * half * 0.15; c.z = b.z + dz * half * 0.15; c.ox = dx * half * 0.5; c.oz = dz * half * 0.5; c.go = clamp(3.4 * half - 2.5, 14, R_MAX); c.base = wrapPi(b.to - b.angle); /* the street, not the car: that one may still be on its way out of the last corner */ c.bw = 0; const r = arcNow(c, p, h, speed); if (r <= 0) return false; c.r = r; c.wait = arcTo(p, h, c.x, c.z, c.h) > c.go * 1.04; c.side = side; c.waited = 0; return true;
+  c.h = b.to; c.x = b.x + dx * half * 0.15; c.z = b.z + dz * half * 0.15; c.ox = dx * half * 0.5; c.oz = dz * half * 0.5; c.go = Math.max(clamp(3.4 * half - 2.5, 14, R_MAX), Math.min(110, (b.r ?? 0) * 0.95)); /* a long bend: round it with the road, never straight on and then hard over */ c.base = wrapPi(b.to - b.angle); /* the street, not the car: that one may still be on its way out of the last corner */ c.bw = 0; const r = arcNow(c, p, h, speed); if (r <= 0) return false; c.r = r; c.wait = arcTo(p, h, c.x, c.z, c.h) > c.go * 1.04; c.slim = half < 5; c.side = side; c.waited = 0; return true;
 }
 /** Radians to lean while it waits: towards the inside until just past the middle of the street, back again from further over. */
 export function lean(c: Corner, p: V3, free: number, speed = 30): number {
   if (c.bw <= 0 || c.ahead > 70) return free; const ux = -Math.sin(c.base), uz = -Math.cos(c.base), inner = ((p.x - c.bx) * uz - (p.z - c.bz) * ux) * c.side; return Math.abs(inner) > c.bw + 14 ? free : clamp(((0.1 * c.bw - inner) * 0.9) / Math.max(12, speed), -6 / Math.max(25, speed), 5 / Math.max(25, speed));
 }
+/** Radians to turn from the place where the arc begins to its apex, seen from the end: less than that is left = the way out. */ export const apexOf = (c: Corner): number => (c.slim ? 0.3 : Math.max(0.3, Math.abs(wrapPi(c.h - c.base)) / 2));
+/** How good the line was, 0..1: in to the apex, and out again. */ export const good = (c: Corner): number => (c.nA < 2 ? 0 : clamp((c.inA / c.nA) * 1.6, 0, 1) * (1 - clamp((c.inB / Math.max(1, c.nB)) * 1.2, 0, 1)));
 /** While waiting: is it time? Keeps count of the metres left, for the brakes. */
 export function ready(c: Corner, p: V3, h: number): boolean { const need = arcTo(p, h, c.x, c.z, c.h); c.ahead = Math.max(0, (need - c.go) * Math.tan(Math.abs(wrapPi(c.h - h)) / 2)); return need <= c.go * 1.04; }
 /** Too late for this street: also the outer edge of it is nearer than the tightest arc. After a hop over the crossing the car must not turn into the wall behind it. */
@@ -119,5 +136,5 @@ export function timeWon(v0: number, d0: number, arc: number, t: number, now: num
   let b = t; for (let q = 0; q < 60 && a < 20; a += dt) { v = on(v, pull); q += v * dt; } let w = now; for (let q = 0, k = 0; q < 60 && b < 20; b += dt, k += dt) { w = on(w, pull + (k < 0.5 ? kick : 0)); q += w * dt; } return a - b;
 }
 /** The perfect drift: how much faster than the help's own limit the car goes through the arc, how hard it is pushed out of it, and how much faster an ordinary drift and BOOST are than automatic gas alone; the push at the end of an ordinary one, so that a press too late costs nothing. */
-export const PERFECT = { speed: 1.06, kick: 20, plain: 1.12, after: 14 } as const;
+export const PERFECT = { speed: 1.06, kick: 20, plain: 1.12, after: 14, /** The push after a good line, and how much faster than the help BOOST may go on the way out. */ line: 11, burn: 1.1 } as const;
 const T = noCorner();

@@ -48,6 +48,7 @@ export class Garage {
     const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing) f(e); });
     on('wreck', (e) => this.wreck(e)); on('smash', (e) => { if (e.instigator === PLAYER && this.roaming) this.count('roamsmash'); });
     g.events.on('chainBank', (e) => this.banked(e.total)); g.events.on('chainLost', (e) => this.banked(e.kept)); /* also the pot that is settled on the way to the menu */ // a wreck costs the multiplier, never the points: what is kept counts like a bank
+    g.events.on('insured', () => { if (this.m?.event?.id === 'rush') this.count('rush', this.g.score.total); }); /* TOTAL LOSS pays into the same total */
     on('driftEnd', (e) => { if (e.v === g.vehicles.player) this.count('drift', e.time); });
     on('land', (e) => { if (e.v !== g.vehicles.player || e.v.wrecked || e.airTime < JUMP) return; this.count('land'); this.count('air', e.airTime); if (e.clean) this.count('jump', e.airTime); });
     on('nearMiss', (e) => { if (e.v === g.vehicles.player) this.club.count('near', 1); }); on('setPieceFired', (e) => { if (e.by === PLAYER) this.club.count('piece', 1); });

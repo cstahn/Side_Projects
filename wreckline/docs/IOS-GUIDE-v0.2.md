@@ -129,6 +129,8 @@ Write down anything that is wrong.
 - [ ] Crashes buzz in your hand
 - [ ] Take a phone call or open Control Centre in a race: the game pauses, and sound works afterwards
 - [ ] Switch on Airplane Mode and restart the game: everything still works
+- [ ] Take a photo (pause > PHOTO, white button), choose **Save Image**, tap **Allow** when the phone asks, then look in the Photos app: the picture is there, sharp, with the name of the game in the corner. The game must still be in photo mode, not on the pause screen
+- [ ] Watch a replay after a crash and open Control Centre in the middle: the replay stands still and goes on with the play button
 - [ ] Settings > **Performance meter**: write down the frames per second and your phone model. **Low Power Mode off**, it slows the picture down on purpose
 
 ---
@@ -248,6 +250,7 @@ For the real release, use `docs/SUBMISSION-CHECKLIST-v0.2.md`.
 | Sound | Category **ambient**: silent switch and lock silence the game, and it mixes with the player's own music [17] | `GameViewController.swift` |
 | Smoothness | `CADisableMinimumFrameDurationOnPhone` allows 120 Hz [18]. **But** WebKit normally limits web content to about 60 frames per second and we found no public switch for apps. Expect 60 | `Info.plist` |
 | Game Mode | `LSSupportsGameMode` (the older `GCSupportsGameMode` is deprecated) [19] | `Info.plist` |
+| Saving a photo | `NSPhotoLibraryAddUsageDescription`: "Save Image" in the share sheet needs this text, without it iOS ends the app. It allows adding only, the game never sees other pictures | `Info.plist` |
 | Offline | No server address, network plugins off, and a rule that refuses every web request | `capacitor.config.ts`, `GameViewController.swift` |
 | Privacy | Manifest: collects nothing, no required-reason calls | `PrivacyInfo.xcprivacy` |
 

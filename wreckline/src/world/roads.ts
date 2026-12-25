@@ -183,19 +183,20 @@ export function wear(b: WorldBuilder, pts: readonly V3[], hw: number, L: Lanes, 
   }
 }
 /** Where a road without a kerb ends: stones and dust lie over the edge of the asphalt in tongues, and slope down to the land. side 1 = right. `skip` = metres along the line without it. */
-export function verge(b: WorldBuilder, pts: readonly V3[], hw: number, side: 1 | -1, seed: number, m: Mat = GRAVEL, o: { skip?: readonly (readonly [number, number])[]; out?: number; drop?: number; from?: number; to?: number } = {}): void {
-  const T = lengthOf(pts), r = dice(seed * 2 + side), out = o.out ?? 1.3, dim = toned(m, 0.86), P = (s: number, d: number, y: number): V3 => { const { p, d: q, b: k } = along(pts as RoadPt[], s), x = side * d; return { x: p.x - q.z * x, y: p.y + y + k * Math.max(-hw, Math.min(hw, x)), z: p.z + q.x * x }; };
+export function verge(b: WorldBuilder, pts: readonly V3[], hw: number, side: 1 | -1, seed: number, m: Mat = GRAVEL, o: { skip?: readonly (readonly [number, number])[]; out?: number; drop?: number; from?: number; to?: number; /** Colour of the first grains on the asphalt: with it the edge is soft, and the sheet bends over the edge of the road instead of sinking into it (twice the triangles). */ soft?: number } = {}): void {
+  const T = lengthOf(pts), r = dice(seed * 2 + side), out = o.out ?? 1.3, dim = toned(m, 0.86), thin = o.soft === undefined ? m : toned(m, 1, o.soft, 0.62), P = (s: number, d: number, y: number): V3 => { const { p, d: q, b: k } = along(pts as RoadPt[], s), x = side * d; return { x: p.x - q.z * x, y: p.y + y + k * Math.max(-hw, Math.min(hw, x)), z: p.z + q.x * x }; };
   let a = [P(o.from ?? 0, hw - 0.2, 0.014), P(o.from ?? 0, hw + out, -(o.drop ?? 0.15))];
   for (let s = o.from ?? 0; s < (o.to ?? T) - 0.5; ) { // short pieces: far away each is left out by itself
-    const inn: V3[] = [a[0]], ext: V3[] = [a[1]], s0 = s; { s = Math.min(o.to ?? T, s + 2.6 + r() * 2.6); inn.push(P(s, hw - 0.04 - r() * r() * 0.75, 0.014)); ext.push(P(s, hw + out * (0.75 + 0.5 * r()), -(o.drop ?? 0.15))); }
+    const inn: V3[] = [a[0]], ext: V3[] = [a[1]], s0 = s; { s = Math.min(o.to ?? T, s + 2.6 + r() * 2.6); inn.push(P(s, hw - 0.04 - r() * r() * (o.soft === undefined ? 0.75 : 1.5), 0.014)); ext.push(P(s, hw + out * (0.75 + 0.5 * r()), -(o.drop ?? 0.15))); }
     a = [inn[inn.length - 1], ext[ext.length - 1]]; if (o.skip?.some(([p, q]) => s > p && s0 < q)) continue;
-    b.chunkAt(inn[0].x, inn[0].z); sheet(b, side > 0 ? [inn, ext] : [ext, inn], side > 0 ? [m, dim] : [dim, m], [1, 1], 3);
+    b.chunkAt(inn[0].x, inn[0].z); if (o.soft !== undefined) { const rim = [P(s0, hw + 0.1, 0.016), P(s, hw + 0.1, 0.016)]; sheet(b, side > 0 ? [inn, rim, ext] : [ext, rim, inn], side > 0 ? [thin, m, dim] : [dim, m, thin], [1, 1, 1], 2); continue; }
+    sheet(b, side > 0 ? [inn, ext] : [ext, inn], side > 0 ? [m, dim] : [dim, m], [1, 1], 3);
   }
 }
 /** `only`: draw just these segments and junctions (a district draws its own part of the joined map). */
-export function paveRoads(b: WorldBuilder, g: LaneGraph, o: { noPaint?: Set<string>; rnd: () => number; only?: (road: string) => boolean; node?: (id: string) => boolean; /** Open country: no drains, no kerbs, gravel over the edges. Colour of the dust. */ rural?: Mat }): void {
+export function paveRoads(b: WorldBuilder, g: LaneGraph, o: { noPaint?: Set<string>; rnd: () => number; only?: (road: string) => boolean; node?: (id: string) => boolean; /** Open country: no drains, no kerbs, gravel over the edges. Colour of the dust. */ rural?: Mat; /** Where there are no drains: outside the town. */ dry?: (x: number, z: number) => boolean }): void {
   for (const s of g.segments) {
-    if (o.only && !o.only(s.road)) continue; const L: Lanes = { ...s, dust: o.rural?.col }; const look = o.rural ? RURAL : roadLook(s.road); ribbon(b, s.pts, s.halfWidth + (o.rural ? 0 : 0.06) /* a hand's breadth under the kerb: between two lines that were thinned out differently one saw the water */, look, 0, !o.rural, L); if (look === Look.concreteRoad) slabs(b, s.pts, s.halfWidth, L, s.index, look); wear(b, s.pts, s.halfWidth, L, s.index, o.rural ? { cracks: 1.5, patches: 0.8 } : look === Look.concreteRoad ? { cracks: 1.3, patches: 0.9 } : {}); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd, !!o.rural);
+    if (o.only && !o.only(s.road)) continue; const L: Lanes = { ...s, dust: o.rural?.col }; const look = o.rural ? RURAL : roadLook(s.road); ribbon(b, s.pts, s.halfWidth + (o.rural ? 0 : 0.06) /* a hand's breadth under the kerb: between two lines that were thinned out differently one saw the water */, look, 0, !o.rural, L); if (look === Look.concreteRoad) slabs(b, s.pts, s.halfWidth, L, s.index, look); wear(b, s.pts, s.halfWidth, L, s.index, o.rural ? { cracks: 1.5, patches: 0.8 } : look === Look.concreteRoad ? { cracks: 1.3, patches: 0.9 } : {}); if (!o.noPaint?.has(s.road)) paint(b, g, s, o.rnd, !!o.rural, o.dry);
     if (o.rural) for (const side of [1, -1] as const) verge(b, s.pts, s.halfWidth, side, s.index, o.rural);
   }
   for (const j of g.junctions) {
@@ -214,7 +215,7 @@ function zebra(b: WorldBuilder, pos: V3, dir: V3, hw: number): void {
   const P = (a: number, d: number): V3 => ({ x: pos.x + rx * a + dir.x * d, y: pos.y + 0.018, z: pos.z + rz * a + dir.z * d });
   for (let i = 0; i < n; i++) { const a = -hw + 0.5 + i * w; b.quad(P(a, d1), P(a + w, d1), P(a + w, d0), P(a, d0), Look.marks, r[0], r[1], r[2], r[3]); }
 }
-function paint(b: WorldBuilder, g: LaneGraph, s: RoadSegment, rnd: () => number, rural = false): void {
+function paint(b: WorldBuilder, g: LaneGraph, s: RoadSegment, rnd: () => number, rural = false, dry?: (x: number, z: number) => boolean): void {
   const L = lengthOf(s.pts), W = (s.lanesFwd + s.lanesBack) * s.laneWidth + s.median, e = W / 2, dv = s.divider;
   if (L < 6) return;
   if (s.lanesBack) for (const k of [-1, 1]) stripe(b, s.pts, dv + k * (s.median / 2 + 0.17), 0, L, 0.15, Look.paintYellow);
@@ -231,7 +232,7 @@ function paint(b: WorldBuilder, g: LaneGraph, s: RoadSegment, rnd: () => number,
   }
   // manholes and drains
   for (let q = 14 + rnd() * 8; q < L - 8; q += 26 + rnd() * 16) { const a = along(s.pts, q), off = (rnd() - 0.5) * W * 0.8, h = rnd() * 3; if (!rural) decal(b, a.p.x - a.d.z * off, a.p.z + a.d.x * off, a.p.y + a.b * off, 1.15, 1.15, h, IRON, Marks.manhole); }
-  if (!rural) for (let q = 9; q < L - 5; q += 21) for (const k of [-1, 1]) { const a = along(s.pts, q + (k > 0 ? 7 : 0)); const off = k * (s.halfWidth - 0.42); decal(b, a.p.x - a.d.z * off, a.p.z + a.d.x * off, a.p.y + a.b * off, 0.62, 1.5, headingOf(a.d.x, a.d.z), IRON, Marks.drain); }
+  if (!rural) for (let q = 9; q < L - 5; q += 21) for (const k of [-1, 1]) { const a = along(s.pts, q + (k > 0 ? 7 : 0)); if (dry?.(a.p.x, a.p.z)) continue; const off = k * (s.halfWidth - 0.42); decal(b, a.p.x - a.d.z * off, a.p.z + a.d.x * off, a.p.y + a.b * off, 0.62, 1.5, headingOf(a.d.x, a.d.z), IRON, Marks.drain); }
 }
 
 // ------------------------------------------------------------------ pavements

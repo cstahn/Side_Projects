@@ -58,13 +58,13 @@ function cutsOf(ch: string): Cut[] {
 /** A painted word with the colour of the board around it. x = middle, y = foot. `up`: letters above each other, for signs that stick out. */
 export function word(b: WorldBuilder, text: string, x: number, y: number, z: number, h: number, hue: number, up = false): void {
   const s = b['sink']('world'); let px = -(up ? 0 : textW(text) * h) / 2; // px runs to the viewer's right, which is -X
-  for (let i = 0; i < text.length; i++) {
+  b.whole(() => { for (let i = 0; i < text.length; i++) {
     const w = letterW(text[i]) * h, foot = up ? y - i * h * 1.13 : y, left = x - (up ? -(w - 0.05 * h) / 2 : px); px += w;
     for (const c of cutsOf(text[i])) {
       const key = hue * 4 + c.k, l = left - c.x0 * h, q = left - c.x1 * h, lo = c.y0 * h, hi = c.y1 * h, t = c.uv; let m = paint.get(key); if (!m) paint.set(key, (m = Shops.mat(BOARD[c.k].i, 0x8a8a88, lin(hue, BOARD[c.k].k))));
       const n = b.vert(s, l - LEAN * lo, foot + lo, z, 0, 0, -1, t[0], t[1], m, 1); b.vert(s, q - LEAN * lo, foot + lo, z, 0, 0, -1, t[2], t[3], m, 1); b.vert(s, q - LEAN * hi, foot + hi, z, 0, 0, -1, t[4], t[5], m, 1); b.vert(s, l - LEAN * hi, foot + hi, z, 0, 0, -1, t[6], t[7], m, 1); b.tri(s, n, n + 1, n + 2); b.tri(s, n, n + 2, n + 3);
     }
-  }
+  } });
 }
 export const strokeW = typeW;
 /** Letters without a board: names over doors, words on walls and shutters. `thick` belongs to older days, the typeface has its own weight. */
@@ -315,7 +315,7 @@ export class Shopfronts {
     for (const s of [1, -1]) b.at(x + s * 0.07, 0, zc, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
       if (kind === 'icon') b.wall(w / 2, 0, -w / 2, 0, y, y + H, frame); if (kind === 'pic') b.sign(w / 2, 0, -w / 2, 0, y, y + H, withMat(Screen.sign, { glow: 0.6 }), Pics.blades[pic]); else if (kind === 'icon') { shine(b, w / 2, -w / 2, y, y + H, -0.012, c, col, 0.7, 0.4); this.icon(ic!, 0, y + H / 2, -0.04, 0.86, c); } else { shine(b, w / 2, -w / 2, y, y + H, 0, c, col, 0.75, 0.3); if (canBend(f.does)) b.until(120, () => tubes(b, f.does, 0, y + H - lh - 0.13, -0.01, lh * 0.86, c, { up: true })); }
     });
-    b.det(() => { for (const k of [0.15, 0.85]) b.beam(x, y + H * k, 0, x, y + H * k, zc + w / 2, 0.05, Look.metal); }); b.lamp({ x, y: y + H / 2, z: zc, color: GAS[gas].lamp, intensity: 1.2, radius: 10.5, halo: 0 });
+    b.until(60, () => b.whole(() => { for (const k of [0.15, 0.85]) b.beam(x, y + H * k, 0, x, y + H * k, zc + w / 2, 0.05, Look.metal); })); b.lamp({ x, y: y + H / 2, z: zc, color: GAS[gas].lamp, intensity: 1.2, radius: 10.5, halo: 0 });
   }
 
   // ---------------------------------------------------------------- a whole unit

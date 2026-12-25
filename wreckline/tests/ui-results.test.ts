@@ -1,6 +1,6 @@
 /**
  * The results screen with the most a run can bring, at every size: nothing under the buttons, nothing off the screen, one big button and never two;
- * RETRY big only when it was close. Needs a browser:
+ * the big one stays in the mode: RETRY until the race is won, then the next one. Needs a browser:
  *   WL_BROWSER=1 tools/lock.sh npx vitest run --maxWorkers=1 tests/ui-results.test.ts
  */
 import { createRequire } from 'node:module';
@@ -17,16 +17,16 @@ describe.runIf(!!process.env.WL_BROWSER)('results', () => {
   afterAll(async () => { await browser?.close(); await server?.close(); });
   for (const [w, h] of SIZES) it(`${w}x${h}: the fullest run still fits, one big button`, async () => {
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true }), p = await ctx.newPage(); await p.goto(`${url}ui-dev.html#results`); await p.waitForFunction('window.__ready === true', null, { polling: 50, timeout: 60000 });
-    for (const [mode, near] of [['race', false], ['race', true], ['roam', false], ['arena', false]] as [string, boolean][]) {
-      const q = await p.evaluate(async ([mode, near]: [string, boolean]) => {
-        const D = (window as any).__dev, g = D.g, V = g.modes.view, S = V.standings; if (mode === 'race') { const me = S.find((s: any) => s.you); S.splice(S.indexOf(me), 1); S.splice(1, 0, me); S.forEach((s: any, i: number) => { s.place = i + 1; s.gap = i ? (near ? 0.9 : 6) * i : 0; }); }
-        g.save.d.words = ['city']; g.modes.result = { ...g.modes.result, mode, place: mode === 'roam' ? 0 : 2, tip: 'You hit the wall of the tunnel four times: about 24 seconds', records: ['BEST SCORE', 'BEST CHAIN', 'SOUTHBANK FLYOVER DAMAGE', 'TOLLGATE STRAIGHT TIME', 'A'], found: 7, unlocked: ['LEVEL 12', 'NEW CAR: DUNE RAT', 'NEW EVENT: CONTAINER ERROR', 'NEW PAINT: LAWN FLAMINGO', 'NEW STAMP: WIN IN A VAN IN THE RAIN'] };
+    for (const [mode, won] of [['race', false], ['race', true], ['roam', false], ['arena', false]] as [string, boolean][]) {
+      const q = await p.evaluate(async ([mode, won]: [string, boolean]) => {
+        const D = (window as any).__dev, g = D.g, V = g.modes.view, S = V.standings; if (mode === 'race') { const me = S.find((s: any) => s.you); S.splice(S.indexOf(me), 1); S.splice(won ? 0 : 1, 0, me); S.forEach((s: any, i: number) => { s.place = i + 1; s.gap = i * 0.9; }); }
+        g.save.d.words = ['city']; g.modes.result = { ...g.modes.result, mode, place: mode === 'roam' ? 0 : won ? 1 : 2, stars: won ? 3 : 2, tip: 'You hit the wall of the tunnel four times: about 24 seconds', records: ['BEST SCORE', 'BEST CHAIN', 'SOUTHBANK FLYOVER DAMAGE', 'TOLLGATE STRAIGHT TIME', 'A'], found: 7, unlocked: ['LEVEL 12', 'NEW CAR: DUNE RAT', 'NEW EVENT: CONTAINER ERROR', 'NEW PAINT: LAWN FLAMINGO', 'NEW STAMP: WIN IN A VAN IN THE RAIN'] };
         D.ui.show('menu'); D.ui.show('results'); (window as any).__step(4); for (const m of document.getAnimations()) if (Number.isFinite(+(m.effect?.getComputedTiming().endTime ?? 0))) m.finish(); (window as any).__step(0.1); const vis = (e: Element) => e.getClientRects().length > 0, R = document.querySelector('.scr.open')!, B = R.querySelector('.re-b')!.getBoundingClientRect(), bad: string[] = [];
         for (const e of R.querySelectorAll('.re-rows .ln, .re-recs > *, .re-prog, .re-un > *, .re-order, .re-word, .re-tip')) if (vis(e)) { const r = e.getBoundingClientRect(); if (r.width && (r.bottom > B.top + 1 || r.right > innerWidth || r.left < 0 || r.top < 0)) bad.push(`${e.className} ${e.textContent!.slice(0, 24)} ${Math.round(r.bottom)}>${Math.round(B.top)}`); }
         const b = [...R.querySelectorAll<HTMLElement>('.re-b > *')].filter(vis).map((e) => ({ t: e.innerText.trim(), r: e.getBoundingClientRect(), white: getComputedStyle(e, '::before').backgroundColor })); for (let i = 1; i < b.length; i++) for (let k = 0; k < i; k++) if (Math.min(b[i].r.right, b[k].r.right) - Math.max(b[i].r.left, b[k].r.left) > 1) bad.push(`${b[k].t} x ${b[i].t}`); for (const x of b) if (x.r.right > innerWidth + 1 || x.r.left < -1) bad.push(`${x.t} leaves the screen`);
         const big = b.filter((x) => /^rgb\(/.test(x.white) && x.r.height > 40); return { bad, big: big.map((x) => x.t), rows: [...R.querySelectorAll('.re-rows .ln')].filter(vis).length };
-      }, [mode, near]);
-      expect(q.bad, `${mode} ${near}`).toEqual([]); expect(q.big.length, `${mode} ${near}: ${q.big}`).toBe(1); if (mode === 'race') expect(/retry/i.test(q.big[0])).toBe(near); expect(q.rows).toBeGreaterThan(0);
+      }, [mode, won]);
+      expect(q.bad, `${mode} ${won}`).toEqual([]); expect(q.big.length, `${mode} ${won}: ${q.big}`).toBe(1); if (mode === 'race') expect(q.big[0]).toMatch(won ? /next race/i : /retry/i); expect(q.rows).toBeGreaterThan(0);
     }
     await ctx.close();
   }, 120000);

@@ -14,6 +14,7 @@ import { PartState, type Dent, type GameSystem, type Q4, type V3, type Vehicle }
 import { clamp, lerp, rotate, slerp } from '../core/math';
 import { DENT_RING, lidOpen, PART } from './damage';
 import { Metal, shapeOf, type Shape } from './metal';
+import { ORDERS, plated } from './plates';
 import { lists, type Lists } from '../render/assets';
 import { Front, planesOf, type Planes } from '../render/cut';
 import { HEAVY_IDS, TRAFFIC_IDS } from './defs';
@@ -148,7 +149,7 @@ export class VehicleView implements GameSystem {
   /** What blasts have done to a car, kept for as long as it is not repaired: a wreck that leaves the picture gives its body back, and gets a new one when it is seen again. */ private blown = new WeakMap<Vehicle, { fixed: number; burnt: number; dents: Dent[] }>();
   private take(v: Vehicle): Body {
     let b = this.byV.get(v); if (b) return b; const m = this.real(v.def.model), l = this.pool(m); b = l.find((x) => !x.owner); if (!b) l.push((b = this.make(m)));
-    b.owner = v; b.flat = 0; b.mat.uniforms.uSee = v.kind === 'player' ? MINE : U.uSee; b.restore(); b.seen = Math.max(0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); const o = this.blown.get(v); if (o && o.fixed === v.rig.repaired) { for (const d of o.dents) b.dent(d, v); b.burnt = o.burnt; } return b;
+    b.owner = v; b.flat = 0; b.mat.uniforms.uSee = v.kind === 'player' ? MINE : U.uSee; b.metal.shape = v.kind === 'rival' && v.def.id === this.g.vehicles.player?.def.id ? plated(shape(b.model), 1 + v.id % (ORDERS - 1)) : shape(b.model); /* nobody else drives with your number */ b.restore(); b.seen = Math.max(0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); const o = this.blown.get(v); if (o && o.fixed === v.rig.repaired) { for (const d of o.dents) b.dent(d, v); b.burnt = o.burnt; } return b;
   }
   private release(v: Vehicle, b: Body): void { b.owner = null; b.mesh.visible = false; if (b.panes) b.panes.visible = false; this.byV.delete(v); for (const d of this.drops) if (d.from === b) this.hide(d); }
   /** Bring the mesh up to date with the damage: every new dent, or whole again after a repair. */
@@ -211,12 +212,14 @@ export class VehicleView implements GameSystem {
     this.updateDrops(dt);
   }
 
-  private under: { d: number; v: Vehicle }[] = [];
-  /** The ground below the nearest cars gets no light from the sky (uBlob in midnight.ts), on every phone and in any weather: nothing floats. */
+  private under: { d: number; v: Vehicle }[] = []; /** Parked cars near the picture, nearest first, and how many of them count now. */ private kerb: { d: number; x: number; y: number; z: number; h: number; hx: number; hz: number }[] = []; private kerbN = 0; private kerbX = 0; private kerbZ = 0;
+  private park = (x: number, y: number, z: number, h: number, hx: number, hz: number): void => { const L = this.kerb, d = Math.hypot(x - this.kerbX, z - this.kerbZ); let i = this.kerbN; if (i > MAX_BLOBS) { if (d >= L[MAX_BLOBS].d) return; i = MAX_BLOBS; } else this.kerbN++; const e = (L[i] ??= { d, x, y, z, h, hx, hz }); e.d = d; e.x = x; e.y = y; e.z = z; e.h = h; e.hx = hx; e.hz = hz; for (; i > 0 && L[i - 1].d > d; i--) L[i] = L[i - 1]; L[i] = e; };
+  /** The ground below the nearest cars gets no light from the sky (uBlob in midnight.ts), on every phone and in any weather: nothing floats. Parked ones get the places that moving ones leave free; the furthest of them fades, so none jumps. */
   private shade(list: readonly Vehicle[], alpha: number): void {
     const cam = this.g.gfx.camera.position, L = this.under; let n = 0; for (const v of list) { const d = Math.hypot(v.pos.x - cam.x, v.pos.y - cam.y, v.pos.z - cam.z) - (v.kind === 'player' ? 9 : 0); if (d > 70) continue; const e = (L[n] ??= { d: 0, v }); e.d = d; e.v = v; n++; }
-    const near = n > MAX_BLOBS ? L.slice(0, n).sort((a, b) => a.d - b.d) : L, m = Math.min(n, MAX_BLOBS); U.uBlobN.value = m;
+    const e = this.g.gfx.camera.matrixWorld.elements; this.kerbN = 0; this.kerbX = cam.x - e[8] * 14; this.kerbZ = cam.z - e[10] * 14; this.g.props?.parkedNear?.(this.kerbX, this.kerbZ, 36, this.park); const near = n > MAX_BLOBS ? L.slice(0, n).sort((a, b) => a.d - b.d) : L, m = Math.min(n, Math.max(8, MAX_BLOBS - this.kerbN)), free = Math.min(this.kerbN, MAX_BLOBS - m), end = this.kerbN > free ? this.kerb[free].d : 36; U.uBlobN.value = m + free;
     for (let i = 0; i < m; i++) { const v = near[i].v, s = v.mods.scale, h = Math.hypot(v.fwd.x, v.fwd.z) || 1; this.pose(v, alpha, P, Q); U.uBlobA.value[i].set(P.x, P.z, v.fwd.z / h, v.fwd.x / h); U.uBlobB.value[i].set(v.def.half.x * s - .10, v.def.half.z * s - .12, P.y, clamp(v.up.y * 1.6 - .6, 0, 1) * clamp((70 - near[i].d) / 14, 0, 1) * .92); }
+    for (let i = 0; i < free; i++) { const k = this.kerb[i]; U.uBlobA.value[m + i].set(k.x, k.z, Math.cos(k.h), Math.sin(k.h)); U.uBlobB.value[m + i].set(k.hx - .10, k.hz - .12, k.y, clamp((end - k.d) / 5, 0, 1) * .92); }
   }
   private setPart(b: Body, i: number, piv: number[] | undefined, rx: number, ry: number, rz: number, dy = 0): void {
     const o = i * 16; if (!piv) return; E.set(rx, ry, rz, 'YXZ'); Mr.makeRotationFromEuler(E); Mr.setPosition(piv[0], piv[1] + dy, piv[2]); Mt.makeTranslation(-piv[0], -piv[1], -piv[2]); Mr.multiply(Mt).toArray(b.parts, o);

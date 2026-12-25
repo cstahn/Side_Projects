@@ -10,7 +10,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, DriveInput, HandlingDef, Q4, V3, Vehicle, VehicleDef, VehicleRig } from '../core/types';
 import { Layer, type IEvents, type IPhysics, type IRng, type ITime, type SurfaceKind } from '../core/contracts';
 import { approach, clamp, clamp01, copy, lerp, rotate, smooth, wrapPi } from '../core/math';
-import { cornerSpeed, lean, noCorner, PERFECT, type Corner } from './corner';
+import { apexOf, cornerSpeed, lean, noCorner, PERFECT, type Corner } from './corner';
 import { GEOM, type Geom } from './defs';
 import { FEEL, sheetOf, type Feel } from './feel';
 import { FLAT, has, HOT, OVER } from './talents';
@@ -384,15 +384,17 @@ const wheels = (v: Car): number => { const p = v.parts, w = PART.wheelFL; return
 
 /** What the arc of the corner on order is driven at: the help's own limit, less with automatic gas (which lifts for corners), a bit more than that for an ordinary drift or BOOST, and the most for the perfect drift. */
 export function arcSpeed(v: Car): number {
-  const C = v.corner, F = v.feel, lim = cornerSpeed(C.wait ? C.go : C.r, F.corner * F.corner) * (1 - clamp((1.5 - v.h.steerRate) * 0.8, 0, 0.25)); /* a bus goes round as well, only slower */
+  const C = v.corner, lim = arcLimit(v); if (C.booked && C.push && C.slide !== 2 && C.on && !C.wait && Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) < apexOf(C)) return lim * PERFECT.burn; // BOOST on the way out
   return C.slide === 2 ? lim * PERFECT.speed : C.calm > 0 && (C.slide === 1 || C.push) ? Math.min(lim, C.calm * PERFECT.plain) : lim;
 }
+/** The help's own limit, whatever anybody else would like. */
+export function arcLimit(v: Car): number { const C = v.corner, F = v.feel; return cornerSpeed(C.wait ? C.go : C.booked && C.r0 > 0 ? C.r0 : C.r, F.corner * F.corner) * (1 - clamp((1.5 - v.h.steerRate) * 0.8, 0, 0.25)); /* a bus goes round as well, only slower */ }
 function startDrift(v: Car, dir: number): void { v.drifting = true; v.driftDir = dir; v.driftTime = 0; v.driftMax = 0; v.driftSum = 0; v.driftHold = 0; v.recover = 0; }
 
 function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, sp: number): void {
   // Button, or a tap on the brake while the wheel is well over. A brake that was already down when the steering came is just a brake.
   v.brakeT = inp.brake > 0.5 ? v.brakeT + 1 : 0;
-  const tap = v.kind === 'player' && v.brakeT > 0 && v.brakeT < 8 && Math.abs(st) > 0.5 && vF > 18, button = inp.drift && !v.driftHeld;
+  const tap = v.kind === 'player' && !v.corner.booked /* there the DRIFT button says when */ && v.brakeT > 0 && v.brakeT < 8 && Math.abs(st) > 0.5 && vF > 18, button = inp.drift && !v.driftHeld;
   v.spinTurn = false;
   // Brake and full lock at walking pace: the car turns round on the spot. The quick way back in a street.
   if (inp.brake < 0.1 || Math.abs(inp.steer) < 0.3) v.pivotT = 0;

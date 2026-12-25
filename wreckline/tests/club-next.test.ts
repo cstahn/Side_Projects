@@ -5,7 +5,7 @@ import type { Game, RunResult } from '../src/core/contracts';
 import { Club, CLUB_PAINTS, clubOf, clubPaints, clubPlates, ORDERS, orders, swapOrder } from '../src/tasks/club';
 import { CARS, deal, EVENTS as MENU, levelAt } from '../src/tasks/economy';
 import { asEvent, DOWNTOWN } from '../src/modes/races';
-import { Mark, nextStep, station } from '../src/ui/next';
+import { after, crashAgain, Mark, nextStep, shop, station } from '../src/ui/next';
 import { explain } from '../src/ui/words';
 
 beforeEach(() => deal(MENU.filter((e) => e.mode === 'race')));
@@ -36,7 +36,11 @@ describe('the club list', () => {
   test('one that does not suit can be swapped, keeps its count and comes back last', () => {
     const { d } = game(); orders(d); d.club!.have.crane = 1; expect(swapOrder(d, 'crane')).toBe(true); expect(d.club!.open).toHaveLength(3); expect(d.club!.open).not.toContain('crane'); expect(d.club!.have.crane).toBe(1); expect(swapOrder(d, 'nonsense')).toBe(false); d.club!.done = ORDERS.filter((o) => o.id !== 'crane').map((o) => o.id); expect(orders(d).map((o) => o.order.id)).toEqual(['crane']);
   });
-  test('an order for a van waits until there is one', () => { const { d } = game(); d.club = { open: [], done: ORDERS.filter((o) => !['van-rain', 'half', 'daylight', 'kid', 'air'].includes(o.id)).map((o) => o.id), have: {} }; expect(orders(d).map((o) => o.order.id)).not.toContain('van-rain'); d.owned.push('lastsupper'); d.club.open = []; expect(orders(d).map((o) => o.order.id)).toContain('van-rain'); });
+  test('an order that nothing open can bring waits: the Bowl opens at level 3, the first race in the rain later', () => {
+    deal([...MENU.filter((e) => e.mode === 'race'), { id: 'wet', name: 'WET', level: 9, weather: 'rain' }]); const { d } = game(), of = (id: string) => { d.club = { open: [], done: ORDERS.filter((o) => ![id, 'half', 'daylight', 'kid', 'air'].includes(o.id)).map((o) => o.id), have: {} }; return orders(d).map((o) => o.order.id).includes(id); };
+    expect(of('nana')).toBe(false); expect(of('arena-win')).toBe(false); expect(of('rain-win')).toBe(false); d.level = 3; expect(of('nana')).toBe(true); expect(of('rain-win')).toBe(false); d.level = 60; expect(of('rain-win')).toBe(true);
+  });
+  test('an order for a van waits until there is one', () => { const { d } = game(); d.club = { open: [], done: ORDERS.filter((o) => !['van-rain', 'half', 'daylight', 'kid', 'air'].includes(o.id)).map((o) => o.id), have: {} }; deal([...MENU.filter((e) => e.mode === 'race'), { id: 'wet', name: 'WET', level: 1, weather: 'rain' }]); expect(orders(d).map((o) => o.order.id)).not.toContain('van-rain'); d.owned.push('lastsupper'); d.club.open = []; expect(orders(d).map((o) => o.order.id)).toContain('van-rain'); });
 });
 
 describe('what now', () => {
@@ -45,10 +49,21 @@ describe('what now', () => {
     d.events['race-post'] = { stars: 1, best: 1, place: 5 }; expect(at()).toMatchObject({ mode: 'pileup', label: 'First Crash', event: 'crash-four-way' }); d.events['crash-four-way'] = { stars: 0, best: 1 }; expect(at()).toMatchObject({ mode: 'race', label: 'First Duel' }); d.level = 3; expect(at()).toMatchObject({ mode: 'arena', label: 'First Arena', event: 'arena-bowl' });
     d.events['arena-bowl'] = { stars: 1, best: 1 }; expect(at()).toMatchObject({ event: 'roam', line: 'The city is yours. All of it' }); d.words = ['city']; expect(station(d)).toBe(0); expect(at().kind).not.toBe('line');
   });
+  test('the line ends for whoever goes their own way: free roam from the menu, or eight runs', () => { const { d } = game(); d.stats.runs = 5; for (const k of ['rush', 'race-post', 'crash-four-way', 'arena-bowl']) d.events[k] = { stars: 1, best: 1 }; expect(station(d)).toBe(5); d.events.roam = { stars: 0, best: 1 }; expect(station(d)).toBe(0); const b = game().d; b.stats.runs = 7; b.events['race-post'] = { stars: 1, best: 1 }; expect(station(b)).toBe(3); b.stats.runs = 8; expect(station(b)).toBe(0); });
   test('a star that was nearly won does not hold up the first session', () => { const { g, d } = game('rush'); d.stats.runs = 1; d.events.rush = { stars: 2, best: 1 }; const m = new Mark(); m.take(g); expect(nextStep(g, result({ mode: 'roam', place: 0, stars: 2, score: 340_000 }), m).label).toBe('First Race'); });
-  test('nearly: retry is the button, but not for ever', () => {
-    const S = [{ id: 2, place: 1, gap: 0, you: false, score: 0 }, { id: 1, place: 2, gap: 0.8, you: true, score: 0 }], { g, d } = game('race-glass', S), m = new Mark(); d.was = 5; d.stats.runs = 20; m.take(g); expect(nextStep(g, result({ place: 2, stars: 2 }), m)).toMatchObject({ kind: 'retry', line: '0.8 s from the win', event: 'race-glass' }); (S[1] as { gap: number }).gap = 9; expect(nextStep(g, result({ place: 2 }), m).kind).not.toBe('retry'); (S[1] as { gap: number }).gap = 0.8; m.take(g); m.take(g); expect(nextStep(g, result({ place: 2 }), m).kind).not.toBe('retry');
-    const r = game('rush'); r.d.was = 5; r.d.stats.runs = 20; expect(nextStep(r.g, result({ mode: 'roam', place: 0, stars: 1, score: 171_000 }), new Mark())).toMatchObject({ kind: 'retry', line: '9,000 points from two stars' });
+  test('the big button of a result stays in the mode, the small one leads on, and they are never the same run', () => {
+    const play = (id: string, r: Partial<RunResult>, runs = 20, S: object[] = [], first = false) => { const { g, d } = game(id, S), m = new Mark(); if (!first) d.was = 5; d.stats.runs = runs; d.events.rush = { stars: 1, best: 1 }; if (id.startsWith('duel-')) d.events[id] = { stars: r.stars ?? 0, best: 0 }; m.take(g); const A = after(g, result(r), m); expect(`${A.big.mode} ${A.big.event}` === `${A.small.mode} ${A.small.event}` && A.big.kind === A.small.kind, id).toBe(false); expect(A.big.line.length, A.big.line).toBeLessThan(34); return A; };
+    expect(play('race-glass', { place: 4 }).big).toMatchObject({ kind: 'retry', label: 'Retry', event: 'race-glass' }); expect(play('race-glass', { place: 1, stars: 3 }).big).toMatchObject({ label: 'Next Race', event: 'race-post', line: 'Paper Round' }); expect(play('race-glass', { place: 1, stars: 3, unlocked: ['LEVEL 9', 'NEW EVENT: LUMEN DASH'] }).big).toMatchObject({ event: 'race-lumen', line: 'Just opened: Lumen Dash' });
+    expect(play('duel-moose', { place: 1, stars: 1 }).big).toMatchObject({ label: 'Next Duel', event: 'duel-moose', line: 'Moose, 1 of 3 wins' }); expect(play('duel-moose', { place: 2, stars: 1 }).big).toMatchObject({ kind: 'retry', line: 'Win 2 of 3: 400 scrap' }); expect(play('duel-moose', { place: 1, stars: 3 }).big).toMatchObject({ label: 'Next Duel', line: 'Now Nana' });
+    expect(play('arena-bowl', { mode: 'arena', place: 3, stars: 1 }).big.kind).toBe('retry'); expect(play('rush', { mode: 'roam', place: 0, stars: 1, score: 90_000 }).big).toMatchObject({ kind: 'retry', line: 'Two stars at 200,000' }); expect(play('roam', { mode: 'roam', place: 0, left: true }).big).toMatchObject({ kind: 'keep', label: 'Keep driving' });
+    // the first session: after the very first run straight on, later its step is the small button and its line stays
+    expect(play('rush', { mode: 'roam', place: 0 }, 1, [], true)).toMatchObject({ big: { label: 'First Race' }, small: { kind: 'retry' } }); const A = play('race-glass', { place: 5 }, 2, [], true); expect(A.big.kind).toBe('retry'); expect(A.small.kind).toBe('line'); expect(A.near.line).toMatch(/^Step \d of 5/);
+  });
+  test('the bill of a crash: RETRY twice in a row while the gold is open, then the next site', () => { expect([0, 1, 2, 3].map((n) => crashAgain({ medal: 1 }, n))).toEqual([true, true, false, false]); expect(crashAgain({ medal: 3 }, 0)).toBe(false); expect(crashAgain({ medal: 1, won: 3 }, 0)).toBe(false); });
+  test('what the scrap is good for: the cheapest step of the tuning, else a paint, else nothing', () => { const { d } = game(); d.scrap = 10; expect(shop(d)).toBeNull(); d.scrap = 150; expect(shop(d)).toMatchObject({ tab: 'tune', button: 'Engine' }); d.upgrades.rivet = { engine: 1, armour: 0, nitro: 0 }; expect(shop(d)!.button).toBe('Armour'); d.scrap = 100; expect(shop(d)).toMatchObject({ tab: 'a' }); });
+  test('nearly: it says by how much', () => {
+    const S = [{ id: 2, place: 1, gap: 0, you: false, score: 0 }, { id: 1, place: 2, gap: 0.8, you: true, score: 0 }], { g, d } = game('race-glass', S), m = new Mark(); d.was = 5; d.stats.runs = 20; m.take(g); expect(after(g, result({ place: 2, stars: 2 }), m).big).toMatchObject({ kind: 'retry', line: '0.8 s from the win', event: 'race-glass' }); (S[1] as { gap: number }).gap = 9; expect(after(g, result({ place: 2 }), m).big.line).not.toMatch(/from the win/);
+    const r = game('rush'); r.d.was = 5; r.d.stats.runs = 20; expect(after(r.g, result({ mode: 'roam', place: 0, stars: 1, score: 171_000 }), new Mark()).big).toMatchObject({ kind: 'retry', line: '29,000 points from two stars' });
   });
   test('the nearest thing, with what this run brought, and the run that gets it', () => {
     const { g, d } = game('rush'), m = new Mark(); d.was = 9; d.stats.runs = 20; d.level = 9; d.notoriety = levelAt(9) + 50; d.owned.push('pico'); d.tally.traffic = 30; m.take(g); d.tally.traffic = 44; const s = nextStep(g, result({ mode: 'roam', place: 0, stars: 3, score: 1 }), m);

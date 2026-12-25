@@ -48,7 +48,7 @@ export function guardRail(b: WorldBuilder, pts: readonly RoadPt[], off: number, 
     for (let i = 0; i + 1 < L.length; i++) {
       const p = L[i], q = L[i + 1], op = O[i], oq = O[i + 1], d = Math.hypot(q.x - p.x, q.z - p.z); b.chunkAt((p.x + q.x) / 2, (p.z + q.z) / 2);
       const nl = Math.hypot(p.x - op.x, p.z - op.z) || 1; wbeam(b, op, oq, (p.x - op.x) / nl, (p.z - op.z) / nl, s);
-      for (let k = 0; k < 2; k++) { const t = (k + 0.5) / 2, x = op.x + (oq.x - op.x) * t, zz = op.z + (oq.z - op.z) * t, y = op.y + (oq.y - op.y) * t; b.det(() => b.at(x, y, zz, headingOf(q.x - p.x, q.z - p.z), () => b.box(sg * 0.1, -0.5, 0, 0.12, 1.34, 0.1, POST, { skipTop: true }))); }
+      for (let k = 0; k < 2; k++) { const t = (k + 0.5) / 2, x = op.x + (oq.x - op.x) * t, zz = op.z + (oq.z - op.z) * t, y = op.y + (oq.y - op.y) * t; b.until(60, () => b.whole(() => b.at(x, y, zz, headingOf(q.x - p.x, q.z - p.z), () => b.box(sg * 0.1, -0.5, 0, 0.12, 1.34, 0.1, POST, { skipTop: true })))); }
       if (o.eyes !== false && i % 2 === 0) { const x = p.x - (op.x - p.x) * 0.3, zz = p.z - (op.z - p.z) * 0.3; b.box(x, p.y + 0.9, zz, 0.09, 0.11, 0.09, sg > 0 ? EYE_W : EYE_A); }
       box(b, op, oq, 0.35 * sg, 0.55, 0.42, 0.72); s += d;
     }
@@ -69,7 +69,7 @@ export function centreBarrier(b: WorldBuilder, pts: readonly RoadPt[], gaps: rea
       if (i % 2) { b.box(p.x, p.y + h, p.z, 0.1, 0.09, 0.1, EYE_A); } box(b, p, q, 0, h / 2, 0.36, h / 2 + 0.15); s += d;
     }
     for (const e of [0, l.length - 1]) { // crash cushion at both ends
-      const p = l[e], q = spot(l, e ? lengthOf(l) : 0); b.at(p.x, p.y, p.z, q.h, () => { b.box(0, 0, 0, 1.15, 1.15, 0.5, Look.metalDark, { bevel: 0.08 }); stripes(b, 1.09, 0.06, 1.09, 0.262); b.box(0, 1.15, 0, 0.14, 0.75, 0.14, Look.metalDark); b.box(0, 1.8, 0, 1.34, 1.34, 0.1, Look.metalDark); stripes(b, 1.24, 1.85, 3.09, 0.056); b.box(0, 3.14, 0, 0.3, 0.3, 0.3, Tube.amber, {}); }); // tall enough to be read over the roof of your own car
+      const p = l[e], q = spot(l, e ? lengthOf(l) : 0); b.at(p.x, p.y, p.z, q.h, () => { b.box(0, 0, 0, 1.15, 1.15, 0.5, Look.metalDark, { bevel: 0.08 }); stripes(b, 1.09, 0.06, 1.09, 0.262); b.whole(() => { b.box(0, 1.15, 0, 0.14, 0.75, 0.14, Look.metalDark); b.box(0, 1.8, 0, 1.34, 1.34, 0.1, Look.metalDark); }); stripes(b, 1.24, 1.85, 3.09, 0.056); b.box(0, 3.14, 0, 0.3, 0.3, 0.3, Tube.amber, {}); }); // tall enough to be read over the roof of your own car
     }
   }
 }

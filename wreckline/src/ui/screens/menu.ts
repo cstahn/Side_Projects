@@ -12,17 +12,18 @@ import { raceLook } from '../look';
 import { lastOpen } from '../hud/crash';
 import { logo } from '../logo';
 import { raceEvents, siteCards } from '../places';
+import type { Step } from '../next';
 import { LevelBadge, Purse, roamLight, type Screen, type Shell } from './common';
 
 declare const __VERSION__: string;
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 
 export class Title implements Screen {
-  readonly root = el('section', 'scr s-title'); private logo = logo('wide', true); private cta: HTMLElement; private kb = el('kbd'); private when = el('span', '', 'Splinter Bay. '); /** What the big button starts, in small letters: the next step (next.ts). */ private what: Txt; private news = el('div', 'ti-news pl off');
+  readonly root = el('section', 'scr s-title'); private logo = logo('wide', true); private cta: HTMLElement; private kb = el('kbd'); private when = el('span', '', 'Splinter Bay. '); /** What the big button starts, in small letters, and over it why: the next step (next.ts). */ private what: Txt; private why: Txt; private whyE = el('p', 'ti-why'); private news = el('div', 'ti-news pl off');
   constructor(private sh: Shell) {
-    const w = el('small', 'play-w'); this.what = new Txt(w); this.cta = btn({ cls: 'play nav first', act: () => sh.go(sh.step()), aria: 'Play' }, el('i', 'play-g'), el('div', '', el('span', 'play-t', 'PLAY'), w), icon('play'), this.kb);
+    const w = el('small', 'play-w'); this.what = new Txt(w); { const t = el('span'); this.why = new Txt(t); this.whyE.append(icon('next'), t); } this.cta = btn({ cls: 'play nav first', act: () => sh.go(sh.step()), aria: 'Play' }, el('i', 'play-g'), el('div', '', el('span', 'play-t', 'PLAY'), w), icon('play'), this.kb);
     this.root.append(el('div', 'ti-in', this.logo, el('p', 'tagline', this.when, el('b', '', 'Everything must go.'))),
-      el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version), this.news);
+      this.whyE, el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version), this.news);
   }
   /** A save from the time of the old levels: everything the new table brings, told once and on one card. */
   private rules(n: NewRules): void {
@@ -30,7 +31,7 @@ export class Title implements Screen {
     this.news.replaceChildren(icon('trophy'), el('div', '', el('small', '', 'The club has new rules'), el('b', '', `You are level ${n.level}. Here is what you get`), ...L.map((t) => el('span', '', t))), btn({ cls: 'btn nav', label: 'NICE', act: () => { this.sh.sound('star'); this.news.classList.add('off'); this.root.classList.remove('told'); this.sh.refocus(); } })); this.news.classList.remove('off'); this.root.classList.add('told');
   }
   enter(): void {
-    { const g = this.sh.g; raceEvents(g); /* deals the ladder */ const n = newRules(g.save); if (n) this.rules(n); const s = this.sh.step(); this.what.set(g.save.d.stats.runs ? s.label : ''); this.cta.setAttribute('aria-label', g.save.d.stats.runs ? `Play: ${s.label}` : 'Play'); }
+    { const g = this.sh.g; raceEvents(g); /* deals the ladder */ const n = newRules(g.save); if (n) this.rules(n); const s = this.sh.step(), new_ = !g.save.d.stats.runs; this.what.set(new_ ? '' : s.label); this.why.set(new_ ? '' : s.line); this.whyE.classList.toggle('off', new_); this.cta.setAttribute('aria-label', g.save.d.stats.runs ? `Play: ${s.label}` : 'Play'); }
     { const h = this.sh.g.sky?.w?.hour ?? 18.5; this.when.textContent = `Splinter Bay, ${h < 5 || h >= 21.5 ? 'midnight' : h < 11 ? 'morning' : h < 17 ? 'broad daylight' : 'last light'}. `; }
     const d = this.sh.g.input.device; this.kb.textContent = d === 'keyboard' ? 'Enter' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch');
     anim(this.logo, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 420, undefined, 'backwards');
@@ -42,6 +43,7 @@ export class Title implements Screen {
 interface Item { id: string; name: string; sub: string; line: string; ic: string; mode?: ModeId; act: () => void }
 export class Menu implements Screen {
   readonly root = el('section', 'scr s-menu'); private list = el('nav', 'words'); private purse: Purse; private lvl = new LevelBadge(); private tT: Txt; private tL: Txt; private tS: Txt; private icon = el('div', 'inf-i'); private info: HTMLElement; private items: { it: Item; e: HTMLElement }[] = []; private car: Txt; private tB = el('div', 'inf-s'); private at = '';
+  /** What comes next, why and what it brings (next.ts): the big button beside the modes. */ private next!: Step; private nxT: Txt; private nxW: Txt;
   constructor(private sh: Shell) {
     this.purse = new Purse(sh);
     const events = (m: ModeId) => () => { sh.sound('tap'); sh.eventMode = m; sh.show('events'); }, L: Item[] = [
@@ -60,8 +62,8 @@ export class Menu implements Screen {
       e.addEventListener('foc', () => this.pick(it)); this.items.push({ it, e }); (small ? low : this.list).append(e);
     }
     this.list.append(low); const a = el('b'), b = el('span'), c = el('small'), cn = el('b'); this.tT = new Txt(a); this.tL = new Txt(b); this.tS = new Txt(c); this.car = new Txt(cn);
-    this.info = el('div', 'inf pl', this.icon, el('div', 'inf-t', c, a, b, this.tB));
-    this.root.append(el('div', 'mn-top', btn({ cls: 'mn-logo nav', aria: 'Title', act: () => { sh.sound('back'); sh.show('title'); } }, logo('wide')), el('div', 'mn-who', el('div', 'ride', icon('car'), cn), this.lvl.root, this.purse.root)), this.list, this.info);
+    const nt = el('span', 'play-t'), nw = el('small', 'play-w'); this.nxT = new Txt(nt); this.nxW = new Txt(nw); this.info = el('div', 'inf pl', this.icon, el('div', 'inf-t', c, a, b, this.tB));
+    this.root.append(el('div', 'mn-top', btn({ cls: 'mn-logo nav', aria: 'Title', act: () => { sh.sound('back'); sh.show('title'); } }, logo('wide')), el('div', 'mn-who', el('div', 'ride', icon('car'), cn), this.lvl.root, this.purse.root)), this.list, this.info, btn({ cls: 'play nav mn-next', act: () => sh.go(this.next) }, el('div', '', nw, nt), icon('play')));
   }
   private pick(it: Item): void {
     if (it.id === this.at) return; this.at = it.id; const d = this.sh.g.save.d;
@@ -78,7 +80,7 @@ export class Menu implements Screen {
     anim(this.info, [{ transform: 'translateY(6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 180);
   }
   enter(): void {
-    const d = this.sh.g.save.d; this.purse.sync(); this.lvl.set(d.notoriety); this.car.set(title(this.sh.g.vehicles.defs[d.car]?.name ?? d.car)); this.at = '';
+    const d = this.sh.g.save.d; this.next = this.sh.step(); this.nxT.set(this.next.label); this.nxW.set(this.next.line); this.purse.sync(); this.lvl.set(d.notoriety); this.car.set(title(this.sh.g.vehicles.defs[d.car]?.name ?? d.car)); this.at = '';
     const R = this.items.find((x) => x.it.id === 'rush')!; R.it.name = rushFor(eventById('rush')!, d.stats.runs).name; R.e.querySelector('.word-t')!.textContent = R.it.name; /* the first two are by day */ const f = this.items.find((x) => x.e.classList.contains('foc')) ?? this.items[0]; this.pick(f.it);
     this.items.forEach((x, i) => anim(x.e, [{ transform: 'translateX(-14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220, undefined, 'backwards', 20 + i * 22));
   }

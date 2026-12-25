@@ -57,6 +57,8 @@
 	<false/>
 	<key>NSMotionUsageDescription</key>
 	<string>Total Loss Club uses the tilt of your phone to steer the car, only if you turn on tilt steering. It never leaves your phone.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Total Loss Club saves the pictures you take in photo mode. It never looks at your other photos.</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.racing-games</string>
 	<key>LSSupportsGameMode</key>

@@ -3,7 +3,7 @@
  * Bodywork grows back when you keep out of trouble for a few seconds, or at once with any power-up.
  * Whoever leads has a price on his head (wrecking him pays half as much again), and small cars earn more for wrecking big ones.
  * Last half minute: double damage. Never wrecked at all: a bonus worth a wreck and a half.
- * Nobody leaves: high on the bank everybody is pushed back down, and who hangs there is put on the floor. The arrow stays on the nearest enemy, a car
+ * Nobody leaves: high on the bank everybody is pushed back down, and who hangs there is put on the floor. The arrow stays on the best enemy in front, a car
  * that comes back stands in front of one, and whoever has had no contact for six seconds gets a visit.
  */
 import { Layer, type RunResult } from '../core/contracts';
@@ -36,11 +36,12 @@ const NIGHTS: Record<string, Night> = {
   'arena-last': { ...PLAIN, say: 'Double damage for the last ninety seconds', double: 90, lorries: 2, every: 20, dress: [['gas_pump', 11, 4, 0.8], ['barrel', 22, 8, 0], ['barrel', 23.3, 8, 0.07], ['bollard', 15.5, 12, 0.2]] },
 };
 /** Seconds the arrow stays on one enemy at the very least, unless that one is wrecked. */
-const HOLD = 6;
+const HOLD = 2;
+/** Metres in front of the bonnet somebody waits at the start: nobody drives ten seconds round an empty bowl first. */ const FACE = [36, 32, 40, 28];
 export class Arena implements Rules {
   readonly grid = true; readonly outro = 3; readonly wreckShow = 2.6;
   bowl!: Bowl; readonly fighters: Fighter[] = []; private order: Fighter[] = []; private byId = new Map<number, Fighter>(); private me!: Fighter;
-  double = false; private sweep_ = new Sweep(); private e!: EventDef; private n = 0; private lead = 0; private outT = 0; private told = false; private src: unknown = null; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0 }; private heavyT = 0; private guests: Vehicle[] = []; private alone = 0; private foe: Fighter | null = null; private foeT = 0; private foeAge = 0; private hangT = new Map<number, number>(); private kingT = 0; private scoldT = -99; private tv: V3 = { x: 0, y: 0, z: 0 };
+  double = false; private sweep_ = new Sweep(); private e!: EventDef; private n = 0; private lead = 0; private outT = 0; private told = false; private src: unknown = null; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 0 }; private heavyT = 0; private guests: Vehicle[] = []; private alone = 0; private foe: Fighter | null = null; private foeAge = 0; private hangT = new Map<number, number>(); private kingT = 0; private scoldT = -99; private tv: V3 = { x: 0, y: 0, z: 0 };
   constructor(private m: Modes) {
     const g = m.g, on = () => m.live && m.event.mode === 'arena' && m.view.phase === 'play';
     g.events.on('impact', (e) => {
@@ -64,11 +65,16 @@ export class Arena implements Rules {
   begin(e: EventDef): void {
     const g = this.m.g, view = this.m.view, P = g.vehicles.player; this.e = e; if (this.src !== g.world.lanes) { this.src = g.world.lanes; this.bowl = buildBowl(g.world, e.district, 8); this.sweep(this.bowl); }
     this.night = NIGHTS[e.id] ?? PLAIN; this.dress(); const B = this.bowl, keys = (e.rivals ?? []).slice(0, Math.min(7, B.spawns.length - 1)); g.traffic.density = B.walled ? e.traffic : Math.max(e.traffic, 0.3);
-    this.m.place(P, B.spawns[0], 0); (g.rivals as { tier?: string }).tier = tierFor(e, g.save.d.level); g.rivals.spawnGrid(keys, B.spawns.slice(1, keys.length + 1));
+    this.m.place(P, B.spawns[0], 0); (g.rivals as { tier?: string }).tier = tierFor(e, g.save.d.level); g.rivals.spawnGrid(keys, B.spawns.slice(1, keys.length + 1)); if (B.oval) this.face(P);
     const F = this.fighters; F.length = 0; this.byId.clear(); this.guests.length = 0; const add = (id: number, name: string, color: number, v: Vehicle, you: boolean) => { const f: Fighter = { id, name, color, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; F.push(f); this.byId.set(id, f); this.m.hold(v, v.pos.x, v.pos.z); return f; };
     this.me = add(P.id, 'You', P.paint, P, true); for (const r of g.rivals.list) add(r.id, r.name, r.color, r.vehicle, false);
     const R = g.rivals as { setArena?: (centre: V3, radius: number, walled?: boolean) => void }; R.setArena?.(B.centre, B.radius, B.walled);
-    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = this.night.every - 6; this.alone = 0; this.foe = null; this.foeT = this.foeAge = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = this.night.say; this.turn.clear(); this.tipT = this.waitT = 0; this.tips = Object.entries(g.save.d.events).reduce((n, [k, x]) => n + (k.startsWith('arena-') ? x.stars : 0), 0) < 4 ? 2 : 0; this.publish();
+    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = this.night.every - 6; this.alone = 0; this.foe = null; this.foeAge = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = this.night.say; this.turn.clear(); this.tipT = this.waitT = 0; this.tips = Object.entries(g.save.d.events).reduce((n, [k, x]) => n + (k.startsWith('arena-') ? x.stars : 0), 0) < 4 ? 2 : 0; this.publish();
+  }
+  /** The lightest of them stands in front of you, nose to nose, with nothing in between: the first hit is straight ahead. */
+  private face(P: Vehicle): void {
+    const g = this.m.g, L = g.rivals.list; let who: Vehicle | null = null; for (const q of L) if (!who || q.vehicle.def.handling.mass < who.def.handling.mass) who = q.vehicle; if (!who) return; const o: V3 = { x: P.pos.x + P.fwd.x * 3.2, y: P.pos.y + 0.6, z: P.pos.z + P.fwd.z * 3.2 }, d: V3 = { x: P.fwd.x, y: 0, z: P.fwd.z }, O = this.bowl.oval!;
+    for (const f of FACE) { const x = P.pos.x + P.fwd.x * f, z = P.pos.z + P.fwd.z * f; if (Math.hypot((x - O.x) / O.rx, (z - O.z) / O.rz) > 0.85 || L.some((q) => q.vehicle !== who && Math.hypot(q.vehicle.pos.x - x, q.vehicle.pos.z - z) < 7) || g.physics.ray(o, d, f + 1, Layer.PROP | Layer.WORLD | Layer.SETPIECE)) continue; this.m.place(who, { pos: { x, y: g.world.groundY(x, z), z }, heading: headingOf(-d.x, -d.z) }, 0); return; }
   }
   private night: Night = PLAIN; /** Index of every thing of every night, once per city. */ private stuff = new Map<string, number[]>(); private stuffIn: object | null = null;
   /** What stands about tonight. The things of the other nights are put down as well, once, and taken away again before anybody sees them: a run begins with everything standing. */
@@ -149,17 +155,21 @@ export class Arena implements Rules {
       const slow = over > 3 && (v.speed < 4 || v.up.y < 0.4 || over > 12), t = slow ? (this.hangT.get(v.id) ?? 0) + dt : 0; this.hangT.set(v.id, t); if (t < (over > 12 ? 0.6 : 1.1)) continue; this.hangT.set(v.id, 0); const s = f.you ? this.spot() : this.quiet(v); this.m.place(v, s, s.speed); if (f.you) g.camera.cut();
     }
   }
-  /** The arrow: the nearest enemy. It stays on them until they are out, for six seconds at least; after that it goes to somebody who has been clearly nearer for a second. */
+  /** What an enemy is worth to the arrow, in metres: near, and in front of the bonnet (of the tail, going backwards). Beside it they count two and a half times as far, behind it four times; the leader, when that pays, a little nearer. */
+  private worth(f: Fighter): number {
+    const p = this.me.v, dx = f.v.pos.x - p.pos.x, dz = f.v.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1, on = ((dx * p.fwd.x + dz * p.fwd.z) / d) * (p.fwdSpeed < -3 ? -1 : 1); return (d + 4) * (on > 0.5 ? 1 : on > 0 ? 2.6 : 4) * (this.order[0] === f && f.score > 1000 ? 0.85 : 1);
+  }
+  /** The arrow: the best enemy in front. It stays on them until they are out, for two seconds at least; after that it goes to somebody who is clearly the better one. */
   private enemy(dt: number): void {
-    const v = this.m.view, p = this.me.v, far = (f: Fighter) => Math.hypot(f.v.pos.x - p.pos.x, f.v.pos.z - p.pos.z); let best: Fighter | null = null, bd = 1e9; for (const f of this.fighters) if (!f.you && !f.v.wrecked) { const d = far(f); if (d < bd) { bd = d; best = f; } }
-    if (!this.foe || this.foe.v.wrecked || !this.byId.has(this.foe.id)) { this.foe = best; this.foeT = this.foeAge = 0; } else if ((this.foeAge += dt) >= HOLD && best && best !== this.foe && bd < far(this.foe) * 0.6 - 4) { if ((this.foeT += dt) > 1) { this.foe = best; this.foeT = this.foeAge = 0; } } else this.foeT = 0;
-    v.next = this.foe?.v.pos; v.nextName = this.foe?.name; v.left = this.foe ? far(this.foe) : undefined;
+    const v = this.m.view, p = this.me.v; let best: Fighter | null = null, bd = 1e9; for (const f of this.fighters) if (!f.you && !f.v.wrecked) { const d = this.worth(f); if (d < bd) { bd = d; best = f; } } this.foeAge += dt;
+    if (!this.foe || this.foe.v.wrecked || !this.byId.has(this.foe.id) || (this.foeAge >= HOLD && best && best !== this.foe && bd < this.worth(this.foe) * 0.75 - 2)) { this.foe = best; this.foeAge = 0; }
+    v.next = this.foe?.v.pos; v.nextName = this.foe?.name; v.left = this.foe ? Math.hypot(this.foe.v.pos.x - p.pos.x, this.foe.v.pos.z - p.pos.z) : undefined;
   }
   /** Back in: a free starting place with an enemy in plain sight, facing them. */
   private front(): Spot {
     const B = this.bowl, o = this.spot_, g = this.m.g, me = this.me.v; let best = -1, bc = 1e9, bh = 0, who: Fighter | null = null; for (let i = 0; i < B.spawns.length; i++) { const s = B.spawns[i]; let near = 99, foe: Fighter | null = null, fd = 1e9; for (const f of g.vehicles.list) if (f !== me) near = Math.min(near, Math.hypot(f.pos.x - s.pos.x, f.pos.z - s.pos.z)); for (const f of this.fighters) if (!f.you && !f.v.wrecked) { const d = Math.hypot(f.v.pos.x - s.pos.x, f.v.pos.z - s.pos.z); if (d < fd) { fd = d; foe = f; } }
       if (!foe) continue; const h = headingOf(foe.v.pos.x - s.pos.x, foe.v.pos.z - s.pos.z), c = Math.abs(fd - 30) + (near < 9 ? 60 : 0) + (this.sees(s.pos, foe.v) ? 0 : 35); if (c < bc) { bc = c; best = i; bh = h; who = foe; } }
-    if (best < 0) return this.quiet(me); this.foe = who; this.foeT = this.foeAge = 0; if (who) { const V = this.m.view, w = who as Fighter; V.next = w.v.pos; V.nextName = w.name; V.left = Math.hypot(w.v.pos.x - B.spawns[best].pos.x, w.v.pos.z - B.spawns[best].pos.z); } /* the arrow knows at once */ Object.assign(o.pos, B.spawns[best].pos); o.heading = B.walled ? bh : headingOf(B.centre.x - o.pos.x, B.centre.z - o.pos.z); o.speed = 18; return o;
+    if (best < 0) return this.quiet(me); this.foe = who; this.foeAge = 0; if (who) { const V = this.m.view, w = who as Fighter; V.next = w.v.pos; V.nextName = w.name; V.left = Math.hypot(w.v.pos.x - B.spawns[best].pos.x, w.v.pos.z - B.spawns[best].pos.z); } /* the arrow knows at once */ Object.assign(o.pos, B.spawns[best].pos); o.heading = B.walled ? bh : headingOf(B.centre.x - o.pos.x, B.centre.z - o.pos.z); o.speed = 18; return o;
   }
   private sees(p: V3, v: Vehicle): boolean { const d = this.tv, l = Math.hypot(v.pos.x - p.x, v.pos.y - p.y, v.pos.z - p.z) || 1; d.x = (v.pos.x - p.x) / l; d.y = (v.pos.y - p.y) / l; d.z = (v.pos.z - p.z) / l; EYE.x = p.x; EYE.y = p.y + 1.3; EYE.z = p.z; return !this.m.g.physics.ray(EYE, d, l - 3, Layer.WORLD | Layer.SETPIECE); }
   /** Without a wall round it, the Bowl is a place you may leave, but nobody will pay you out there. */

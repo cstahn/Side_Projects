@@ -126,7 +126,7 @@ const STREET: Record<string, Record<string, { name?: string; x: number; y?: numb
   'lost-property': { 'The Bowl': null, "Nobody's Business": { name: 'The Croquet Hoop', x: -388, z: -580 } },
 };
 /**
- * Courses of the districts that are drawn anew here. Sugar Rush is the second race of most players: along the beach and round the houses, on marked streets all the way.
+ * Courses of the districts that are drawn anew here. Sugar Coated is the second race of most players: along the beach and round the houses, on marked streets all the way.
  * The others were over in 20 to 60 seconds, or began with the whole field turning round: a race lasts a minute and a half to three minutes. The very first one stays short.
  */
 const at = (name: string, x: number, z: number, more: { y?: number; radius?: number } = {}) => ({ name, x, z, ...more });

@@ -14,6 +14,12 @@ import { U } from '../render/midnight';
 const FISH = 14, BUBBLES = 44, WEED = 26, SHELL = 62;
 const TEAL = { top: new THREE.Color(0.05, 0.2, 0.26), low: new THREE.Color(0.006, 0.045, 0.075), up: new THREE.Color(0.16, 0.42, 0.46), dn: new THREE.Color(0.05, 0.14, 0.16), sky: new THREE.Color(0.3, 0.7, 0.75) }, BLACK = new THREE.Color(0, 0, 0);
 const ROUND = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.6, -2.6, 3.14];
+/** The bubble of the pack has thirty flat sides, and it comes right up to the lens: the same size and stuff as a smooth ball. */
+export function round(from: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!from.boundingSphere) from.computeBoundingSphere(); const b = from.boundingSphere!, g = new THREE.SphereGeometry(b.radius, 16, 10); g.translate(b.center.x, b.center.y, b.center.z); const n = g.attributes.position.count;
+  for (const k of Object.keys(from.attributes)) { if (k === 'position' || k === 'normal') continue; const a = from.attributes[k] as THREE.BufferAttribute, s = a.itemSize, A = a.array, C = A.constructor as Uint8ArrayConstructor, o = new C(n * s); for (let i = 0; i < n * s; i++) o[i] = A[i % s]; g.setAttribute(k, new THREE.BufferAttribute(o, s, a.normalized)); }
+  return g;
+}
 interface Bubble { x: number; y: number; z: number; s: number; v: number; t: number }
 
 export class Under {
@@ -58,7 +64,7 @@ export class Under {
     const many = (name: string, n: number, tag: string): THREE.InstancedMesh | null => { if (!A.has(name)) return null; const m = new THREE.InstancedMesh(A.mesh(name).geometry, mat, n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.name = tag; R.add(m); return m; };
     const put = (name: string, x: number, z: number, y: number, turn: number, tilt = 0): void => { const m = many(name, 1, name); if (!m) return; m.setMatrixAt(0, new THREE.Matrix4()); m.rotation.order = 'YXZ'; m.rotation.x = tilt; m.rotation.z = tilt * 0.8; m.userData = { spot: [x, z, y], turn }; };
     put('p_oldbus', -7.5, -9, -0.5, 0.7, 0.13); put('p_wreck', 6.5, -13, -0.25, -0.8, -0.1); put('uw_chest', 3.6, -5.5, -0.12, 0.5, 0.06); put('p_scarecrow', 9.5, -5, -0.3, 2.6, 0.1);
-    many('uw_weed', WEED, 'uw-weed'); this.fish = many('uw_fish', FISH, 'uw-fish'); this.air = many('uw_bubble', BUBBLES, 'uw-air');
+    many('uw_weed', WEED, 'uw-weed'); this.fish = many('uw_fish', FISH, 'uw-fish'); this.air = many('uw_bubble', BUBBLES, 'uw-air'); if (this.air) this.air.geometry = round(this.air.geometry);
     if (this.fish) { const c = new THREE.Color(), cols = [0xff8a2a, 0xffd23a, 0xff5a8a, 0x4ad8e0, 0xf2f2ff]; for (let i = 0; i < FISH; i++) { c.setHex(cols[i % cols.length]); this.fish.setColorAt(i, c); } this.fish.instanceColor!.needsUpdate = true; }
     for (let i = 0; i < BUBBLES; i++) this.b.push({ x: 0, y: -999, z: 0, s: 0, v: 0, t: 9 });
     { // mud and sand where no land is drawn: docks, and the sea floor far out. dive() bends it to the depth of the place

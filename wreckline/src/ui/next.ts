@@ -1,23 +1,25 @@
 /**
  * WHAT NOW? After every run, on the title and in the garage there is ONE clear next step: what is nearly reached, how far this run brought it, and the run that gets it.
- *   1. Retry, when a star, the podium, the win or the own record was missed by a little (nearMiss), and never more than twice in a row (in the first session: once, a race).
- *   2. The first session, as one line: Sundown Rush, first race, first crash site, first duel or arena, and then "the city is yours".
- *   3. Something that has just opened, otherwise whatever needs the fewest runs: a vehicle, a level, an order of the club, a duel ladder.
+ *   nextStep()  what brings the player further, whichever mode that is. The big button on the title and in the menu, the small one on every result.
+ *     1. The first session, as one line: Sundown Rush, first race, first crash site, first duel or arena, and then "the city is yours".
+ *     2. Something that has just opened, otherwise whatever needs the fewest runs: a vehicle, a level, an order of the club, a duel ladder.
+ *   after()     the two buttons of a result. The big one stays in the mode the player is in: RETRY until it is won, then the next one of its kind.
+ *   crashAgain()  the same for the bill of a crash: RETRY while the gold is open, twice in a row at most, then the next site.
  * Pure: it reads the save and the result and changes nothing.
  */
 import type { Game, Goal, RunResult, SaveData } from '../core/contracts';
 import type { ModeId } from '../core/types';
-import { DIRT_GATES, eventOpen, levelProgress, MAX_LEVEL, nextRung, type Rung } from '../tasks/economy';
+import { DIRT_GATES, eventOpen, levelProgress, MAX_LEVEL, nextRung, PAINTS, paintOpen, paintOf, UPGRADE_LINES, upgradePrice, type Rung } from '../tasks/economy';
 import { orders, type Order } from '../tasks/club';
 import { ladder } from '../modes/duel';
-import { EVENTS, sunny, type EventDef } from '../modes/events';
+import { EVENTS, starText, sunny, type EventDef } from '../modes/events';
 import { built, fleet, qty, type CarCard } from './fleet';
 import { hidden, raceEvents, siteCards } from './places';
-import { nick, title } from './dom';
+import { commas, nick, sentence, title } from './dom';
 import { distanceText } from './hud/arrow';
 
 export interface Step {
-  kind: 'retry' | 'line' | 'new' | 'car' | 'level' | 'club' | 'duel' | 'find';
+  kind: 'retry' | 'next' | 'keep' | 'line' | 'new' | 'car' | 'level' | 'club' | 'duel' | 'find';
   /** On the button, at most about 18 letters: what it starts. */ label: string;
   /** Above it: "16 more wrecks: Tusk is yours". */ line: string;
   /** The bar, 0..1: before this run and now. No bar when `now` is missing. */ was?: number; now?: number;
@@ -35,8 +37,8 @@ export function raceMinutes(g: Game, e: EventDef): string {
 // ------------------------------------------------------------------ what this run has brought
 /** How things stood when the run began. */
 export class Mark {
-  private fame = 0; private cars: Record<string, number> = {}; private club: Record<string, number> = {}; event = ''; tries = 0;
-  take(g: Game): void { const d = g.save.d; this.fame = d.notoriety; this.club = { ...d.club?.have }; this.cars = {}; for (const c of fleet(g)) if (c.unlock) this.cars[c.id] = c.unlock.have; const id = (g.modes as { event?: { id: string } }).event?.id ?? ''; this.tries = id && id === this.event ? this.tries + 1 : 0; this.event = id; }
+  private fame = 0; private cars: Record<string, number> = {}; private club: Record<string, number> = {}; event = '';
+  take(g: Game): void { const d = g.save.d; this.fame = d.notoriety; this.club = { ...d.club?.have }; this.cars = {}; for (const c of fleet(g)) if (c.unlock) this.cars[c.id] = c.unlock.have; const id = (g.modes as { event?: { id: string } }).event?.id ?? ''; this.event = id; }
   level(d: SaveData): [number, number] { const p = levelProgress(d.notoriety), into = p.into - (d.notoriety - this.fame); return [p.need ? Math.max(0, into / p.need) : 1, p.share]; }
   car(c: CarCard): number { return this.cars[c.id] ?? c.unlock?.have ?? 0; }
   order(id: string): number { return this.club[id] ?? 0; }
@@ -53,7 +55,7 @@ function race(g: Game, ok: (e: EventDef) => boolean = () => true): { event: stri
 function arena(g: Game, stars = 3): { event: string; name: string } { const d = g.save.d, L = EVENTS.filter((e) => e.mode === 'arena' && eventOpen(d, e.id)), e = first(L, (q) => !d.events[q.id], (q) => GOOD(d, q.id) < stars) ?? EVENTS.find((q) => q.mode === 'arena')!; return { event: e.id, name: title(e.name) }; }
 function site(g: Game, medal = 3): { event: string; name: string } { const S = siteCards(g).filter((s) => s.open && s.ready), s = first(S, (q) => !q.visited, (q) => q.medal < medal); return { event: s?.event ?? 'crash', name: s ? title(s.name) : 'Crash site' }; }
 /** The rival with the most wins against them who is not beaten yet. */
-function rival(g: Game): { event: string; name: string; wins: number; prize: string } { const L = ladder(g.save.d).filter((r) => r.wins < 3).sort((a, b) => b.wins - a.wins), r = L[0] ?? ladder(g.save.d)[0]; return { event: 'duel-' + r.key, name: nick(r.name), wins: r.wins, prize: title(r.prize) }; }
+function rival(g: Game): { event: string; name: string; wins: number; next: string } { const L = ladder(g.save.d).filter((r) => r.wins < 3).sort((a, b) => b.wins - a.wins), r = L[0] ?? ladder(g.save.d)[0]; return { event: 'duel-' + r.key, name: nick(r.name), wins: r.wins, next: title(r.next) }; }
 /** The nearest hidden thing that is still open. */
 function find(g: Game, ok: (id: string) => boolean = () => true): { goal: Goal; dist: number } | null {
   const p = g.vehicles.player.pos, had = new Set(g.save.d.found); let b: ReturnType<typeof hidden>[number] | null = null, bd = 1e9; for (const h of hidden(g)) { if (had.has(h.id) || !ok(h.id) || (h as { secret?: boolean }).secret) continue; const d = Math.hypot(h.pos.x - p.x, h.pos.z - p.z); if (d < bd) { bd = d; b = h; } }
@@ -71,7 +73,7 @@ const MORE: Record<string, [string, string]> = {
   tusk: ['more wreck', 'more wrecks'], dunerat: ['more big jump', 'more big jumps'], oldflame: ['more duel won', 'more duels won'], meter: ['more side job', 'more side jobs'], vesper: ['more race won', 'more races won'], towtruck: ['more Repo Men job', 'more Repo Men jobs'], ballast: ['more arena with 2 stars', 'more arenas with 2 stars'], highchair: ['more dirt track gate', 'more dirt track gates'], lastsupper: ['more find', 'more finds'], nightbus: ['more silver', 'more silvers'], switchblade: ['more 3-star event', 'more 3-star events'], premium: ['more gold', 'more golds'],
 };
 /** Fame of an ordinary run (src/tasks/economy.ts, tried on recorded careers). */ const USUAL = 2600;
-const brings = (r: Rung | undefined): string => (!r ? 'a big envelope of scrap' : r.kind === 'car' ? `${title(r.name)} is yours` : r.kind === 'paint' || r.kind === 'glow' ? `paint "${title(r.name)}"` : `opens ${title(r.name)}`);
+const brings = (r: Rung | undefined): string => (!r ? 'a big envelope of scrap' : r.kind === 'car' ? `${title(r.name)} is yours` : r.kind === 'paint' ? `paint "${title(r.name)}"` : r.kind === 'glow' ? `underglow "${title(r.name)}"` : `opens ${title(r.name)}`);
 function way(g: Game, o: Order): Run {
   const d = g.save.d; if (o.go.event === 'rush') return RUSH(g); if (o.go.event === 'duel') return as('race', rival(g), 'Duel: '); if (o.go.mode === 'arena') return as('arena', arena(g)); if (o.go.mode === 'pileup') return as('pileup', site(g), 'Crash: '); if (o.go.mode === 'roam') return ROAM(o.on === 'find' ? find(g)?.goal : undefined);
   const wet = (e: EventDef): boolean => /rain|drizzle|storm/.test(e.weather), night = (e: EventDef): boolean => e.hour < 5.4 || e.hour >= 19; return as('race', race(g, (e) => eventOpen(d, e.id) && (!o.wet || wet(e)) && (!o.light || (o.light === 'night') === night(e))));
@@ -95,7 +97,7 @@ export function nearMiss(g: Game, r: RunResult): string {
 export const LINE = 5;
 /** Which station of the first session comes next, 2 to 5; 0 = the line is behind them (or they came from an older version). */
 export function station(d: SaveData): number {
-  if (d.was || d.words?.includes('city')) return 0; const E = Object.keys(d.events), any = (re: RegExp): boolean => E.some((k) => re.test(k)); if (!d.stats.runs) return 1; if (!E.some((k) => !/^(roam|rush|pile|crash|arena|duel)/.test(k))) return 2; if (!any(/^crash-/)) return 3; if (!any(/^(arena|duel)-/)) return 4; return 5;
+  if (d.was || d.words?.includes('city') || d.stats.runs >= 8 /* whoever has found their own way needs no line */) return 0; const E = Object.keys(d.events), any = (re: RegExp): boolean => E.some((k) => re.test(k)); if (!d.stats.runs) return 1; if (!E.some((k) => !/^(roam|rush|pile|crash|arena|duel)/.test(k))) return 2; if (!any(/^crash-/)) return 3; if (!any(/^(arena|duel)-/)) return 4; return d.events.roam ? 0 : 5;
 }
 const line = (g: Game, n: number): Step => {
   const of = (what: string) => `Step ${n} of ${LINE}. ${what}`, bar = { was: (n - 2) / LINE, now: (n - 1) / LINE }; if (n <= 1) return { kind: 'line', ...RUSH(g), line: 'Two minutes. Everything must go.' }; if (n === 2) return { kind: 'line', ...bar, ...as('race', race(g)), label: 'First Race', line: of('Race the club') };
@@ -104,12 +106,15 @@ const line = (g: Game, n: number): Step => {
 };
 
 // ------------------------------------------------------------------ the answer
-export function nextStep(g: Game, r: RunResult | null, mark: Mark): Step {
+/** The races and arenas this run has opened and nobody has driven yet. */
+const opened = (g: Game, r: RunResult): EventDef[] => r.unlocked.flatMap((t) => { const m = /^NEW EVENT: (.+)$/i.exec(t), e = m && [...raceEvents(g), ...EVENTS.filter((q) => q.mode === 'arena')].find((q) => q.name.toUpperCase() === m[1].toUpperCase()); return e && !g.save.d.events[e.id] ? [e] : []; });
+export const nextStep = (g: Game, r: RunResult | null, mark: Mark): Step => steps(g, r, mark)[0];
+/** All of them, the nearest first. */
+function steps(g: Game, r: RunResult | null, mark: Mark): Step[] {
   const d = g.save.d, n = station(d), ev = (g.modes as { event?: { id: string } }).event?.id;
-  if (r && ev && mark.tries < (!n ? 2 : r.mode === 'race' ? 1 : 0)) { /* in the first session the line goes on: one more try at a close race, nothing else */ const near = nearMiss(g, r); if (near) return { kind: 'retry', label: 'Retry', line: near, mode: r.mode, event: ev }; }
-  if (n) return line(g, n);
+  if (n) return [line(g, n)]; const top: Step[] = [];
   // what this run has opened is there to be tried
-  for (const t of r?.unlocked ?? []) { const m = /^NEW EVENT: (.+)$/i.exec(t); if (!m) continue; const e = [...raceEvents(g), ...EVENTS.filter((q) => q.mode === 'arena')].find((q) => q.name.toUpperCase() === m[1].toUpperCase()); if (e && !d.events[e.id]) return { kind: 'new', mode: e.mode, event: e.id, label: title(e.name), line: `Just opened: ${title(e.name)}` }; }
+  if (r) for (const e of opened(g, r)) top.push({ kind: 'new', mode: e.mode, event: e.id, label: title(e.name), line: `Just opened: ${title(e.name)}` });
   const C: { runs: number; s: Step }[] = [], p = levelProgress(d.notoriety);
   for (const c of fleet(g)) {
     const u = c.unlock, w = WAY[c.id]; if (c.owned || !u || !w || !built(g, c.id) || /^reach level/i.test(u.text)) continue; const miss = Math.max(0, u.need - u.have), was = mark.car(c), per = Math.max(w[0], r ? u.have - was : 0), k = Math.max(1, Math.ceil(miss));
@@ -120,7 +125,38 @@ export function nextStep(g: Game, r: RunResult | null, mark: Mark): Step {
     const m = r?.mode, turn = d.stats.runs % 4, u = race(g), S = siteCards(g).some((s) => s.open && s.ready && !s.visited), run: Run = m === 'race' && turn === 1 && S ? as('pileup', site(g), 'Crash: ') : m === 'race' && turn === 3 ? as('arena', arena(g)) : as('race', u), [was, now] = mark.level(d), next = nextRung(d);
     C.push({ runs: p.need ? (p.need - p.into) / USUAL : 9, s: { kind: 'level', ...run, line: next?.kind === 'car' ? `Level ${d.level + 1}: ${brings(next)}` : `Level ${d.level + 1} ${next && (next.kind === 'race' || next.kind === 'arena') ? brings(next) : 'brings ' + brings(next)}`, was, now } });
   }
-  { const q = rival(g); if (q.wins) C.push({ runs: (3 - q.wins) / 0.6, s: { kind: 'duel', ...as('race', q, 'Duel: '), line: `${3 - q.wins} more ${q.wins === 2 ? 'win' : 'wins'} against ${q.name}: ${q.prize}`, was: q.wins / 3, now: q.wins / 3 } }); }
+  { const q = rival(g); if (q.wins) C.push({ runs: (3 - q.wins) / 0.6, s: { kind: 'duel', ...as('race', q, 'Duel: '), line: `Win ${q.wins + 1} of 3 against ${q.name}: ${q.next}`, was: q.wins / 3, now: q.wins / 3 } }); }
   if (r?.mode === 'roam' && ev === 'roam') { const f = find(g); if (f && f.dist < 260) C.push({ runs: 0.5, s: { kind: 'find', ...ROAM(f.goal), label: 'Keep driving', line: `Something is hidden ${distanceText(f.dist, g.settings.v.units === 'mph').toLowerCase()} from here` } }); }
-  C.sort((a, b) => a.runs - b.runs); return C[0]?.s ?? { kind: 'level', ...as('race', race(g)), line: 'Everything is yours. Races still have stars' };
+  C.sort((a, b) => a.runs - b.runs); return [...top, ...C.map((c) => c.s), { kind: 'level', ...as('race', race(g)), line: 'Everything is yours. Races still have stars' }];
+}
+
+// ------------------------------------------------------------------ the two buttons of a result
+const now = (g: Game): string => (g.modes as { event?: { id: string } }).event?.id ?? '';
+export interface After { /** Stays in the mode. `line` = why, in small letters on the button. */ big: Step; /** The line with the bar: what is nearly reached. */ near: Step; /** Another run, never the same as the big one. */ small: Step }
+export function after(g: Game, r: RunResult, mark: Mark): After {
+  const L = steps(g, r, mark), led = station(g.save.d) > 0, again = (line = ''): Step => ({ kind: 'retry', label: 'Retry', line, mode: r.mode, event: now(g) || undefined }), same = (a: Step, b: Step): boolean => a.mode === b.mode && a.event === b.event;
+  if (led && g.save.d.stats.runs <= 1) return { big: L[0], near: L[0], small: again() }; /* the very first run leads straight on */ const big = stay(g, r, again), miss = big.kind === 'next' ? nearMiss(g, r) : ''; // won, but not in the best time
+  if (miss && !led) return { big, near: again(miss), small: again(miss) }; const small = L.find((s) => !same(s, big)); return { big, near: L[0], small: small ?? { kind: 'level', line: '', ...(now(g) === 'rush' ? as('race', race(g)) : RUSH(g)) } };
+}
+/** The next run of the same kind. */
+function stay(g: Game, r: RunResult, again: (line?: string) => Step): Step {
+  const d = g.save.d, id = now(g), won = r.place === 1 && !r.dnf, near = nearMiss(g, r), have = d.events[id]?.stars ?? 0;
+  if (r.mode === 'roam') { if (r.left || id === 'roam') return { kind: 'keep', ...ROAM(), label: 'Keep driving', line: '' }; const G = EVENTS.find((e) => e.id === id)?.goals, q = G?.[r.stars]; return again(near || (q ? `${['One star', 'Two stars', 'Three stars'][r.stars]} at ${commas(q)}` : d.events[id]?.best ? `Your best: ${commas(d.events[id].best)}` : '')); }
+  const next = (label: string, e: { event: string }, line: string): Step => ({ kind: 'next', label, line, mode: r.mode, event: e.event });
+  if (r.mode === 'arena') { const o = arena(g); if (won && o.event !== id && GOOD(d, o.event) < 3) return next('Next Arena', o, o.name); const e = EVENTS.find((q) => q.id === id); return again(near || (e && have < 3 ? sentence(starText(e)[have]) : '')); }
+  if (id.startsWith('duel-')) {
+    const q = ladder(d).find((x) => 'duel-' + x.key === id), name = nick(q?.name ?? ''); if (!won) return again(near || (q && q.wins < 3 ? `Win ${q.wins + 1} of 3: ${title(q.next)}` : '')); if (q && q.wins < 3) return next('Next Duel', { event: id }, `${name}, ${q.wins} of 3 wins`); const o = rival(g); if (o.wins < 3 && o.event !== id) return next('Next Duel', o, `Now ${o.name}`);
+  } else if (r.mode === 'race' && !won) return again(near || (have < 2 ? 'Third or better: two stars' : have < 3 ? 'Win it: three stars' : 'You have won it before'));
+  if (r.mode !== 'race') return again(near); const fresh = opened(g, r).find((e) => e.mode === 'race'), o = fresh ? { event: fresh.id, name: title(fresh.name) } : race(g, (e) => e.id !== id); return next('Next Race', o, fresh ? `Just opened: ${o.name}` : o.name);
+}
+/** RETRY big on the bill of a crash? `tries` = how often in a row it was at this site. */
+export const crashAgain = (C: { medal: number; won?: number }, tries: number): boolean => Math.max(C.medal, C.won ?? 0) < 3 && tries < 2;
+
+// ------------------------------------------------------------------ what the scrap is good for
+export interface Shop { line: string; button: string; tab: 'tune' | 'a' }
+const BETTER: Record<string, [string, string]> = { engine: ['makes your car faster', 'Engine'], armour: ['makes your car tougher', 'Armour'], nitro: ['makes your boost last longer', 'Nitro'] };
+/** What this purse buys for the vehicle in use: the cheapest step of the tuning, engine first, or else a paint. Null = nothing yet. */
+export function shop(d: SaveData): Shop | null {
+  const u = d.upgrades[d.car] ?? { engine: 0, armour: 0, nitro: 0 }; let b: { id: string; p: number } | null = null; for (const l of UPGRADE_LINES) { const p = upgradePrice(u[l.id]); if (p !== null && p <= d.scrap && (!b || p < b.p)) b = { id: l.id, p }; } if (b) return { line: `${b.p} scrap ${BETTER[b.id][0]}`, button: BETTER[b.id][1], tab: 'tune' };
+  const now = paintOf(d, d.car).a, q = PAINTS.find((p) => p.price > 0 && p.price <= d.scrap && p.hex !== now && paintOpen(d, p)); return q ? { line: `${q.price} scrap buys the paint ${q.name}`, button: 'Paint', tab: 'a' } : null;
 }

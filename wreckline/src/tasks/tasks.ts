@@ -138,7 +138,7 @@ class TaskSystem implements Tasks, Kit {
   update(dt: number, realDt: number, alpha: number): void {
     const G = this.gear; if (!G.on) return; G.begin(); if (this.g.playing) { this.job?.draw(alpha, dt); this.scrap.draw(G); for (const f of this.guests) f(G, alpha); } G.end(); this.blackout.update(this.g, realDt);
   }
-  private allowed(): boolean { const m = this.g.modes?.view; if ((this.g.save.d.stats?.runs ?? 9) < NEWCOMER) return false; /* the first two runs are for driving */ if (!m) return true; return (m.mode === 'roam' || m.mode === 'race') && m.phase === 'play' && (m.timeLeft === null || m.timeLeft > 24); }
+  private allowed(): boolean { const m = this.g.modes?.view; if ((this.g.save.d.stats?.runs ?? 9) < NEWCOMER) return false; /* the first two runs are for driving */ if (!m) return true; if (this.g.modes.goal?.order) return false; /* the first task of free roam has the player to itself */ return (m.mode === 'roam' || m.mode === 'race') && m.phase === 'play' && (m.timeLeft === null || m.timeLeft > 24); }
   /** Something bigger is going on: do not talk over it. */
   private busy(): boolean {
     const g = this.g, v = g.vehicles.player, s = g.score; return v.wrecked || this.sinceReset < 3 || this.sinceBoom < 6 || g.time.scale < 0.85 || v.airTime > 0.3 || v.drifting || v.speed < 5 || !!g.setpieces?.armed || (s?.streak.count ?? 0) >= 2 && s.streak.timer > 5 || (s?.chain.active && s.chain.mult >= 9) || false;

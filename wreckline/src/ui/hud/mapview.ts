@@ -82,42 +82,53 @@ export const medalColor = (m: number) => [pal.heat, '#d09468', '#d5dbe4', GILT][
 const blink = (t: number) => (t * 4.6) % 2 < 1.2;
 
 // ------------------------------------------------------------------ the race map
-interface Dot { id: number; x: number; y: number; r: number; place: number; color: string; turn: number; you: boolean; out: boolean }
+interface Dot { id: number; x: number; y: number; r: number; place: number; color: string; turn: number; you: boolean; out: boolean; /** A checkpoint among the cars: it keeps its place and they move over. */ gate: CheckpointView | null; /** Who moves over for whom: the lower one stays. */ rank: number }
+/** From a place to a place: how many checkpoints are drawn besides the finish, how much closer the map may look, and the least it shows, metres. */ const SOON = 3, CLOSER = 2.4, VIEW = 420;
+/** What of a sprint is worth drawing: the next three and the finish. Sixteen numbers in a box of three centimetres are a heap. */
+export function soon(C: readonly CheckpointView[]): CheckpointView[] { const n = C.findIndex((c) => c.state === 'next'); return n < 0 ? C.slice(-1) : [...C.slice(n, n + SOON), ...(n + SOON < C.length ? C.slice(-1) : [])]; }
 export class CourseMap {
   readonly s = new Surface('course-c'); private bake = new Surface(''); private w = 0; private h = 0; private key = ''; private k = 1; private tx = 0; private ty = 0; private t = 0; private wait = 0; private dots: Dot[] = []; private n = 0;
+  /** How much closer it looks right now (1 = the whole race), and the middle of the picture in pixels of the whole one. Only sprints look closer. */ private z = 1; private mx = 0; private my = 0; private over = 1;
   resize(w: number, h: number): void { if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.key = ''; } }
   private prepare(g: Game, b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
-    const W = this.w, H = this.h, m = 13 * (W / 150); this.s.fit(W, H); this.bake.fit(W, H); const x = this.bake.begin();
+    const W = this.w, H = this.h, m = 13 * (W / 150), o = this.over; this.s.fit(W, H); this.bake.fit(W * o, H * o); this.z = 1; this.mx = W / 2; this.my = H / 2; const x = this.bake.begin();
     this.k = Math.min((W - m * 2) / Math.max(60, b.maxX - b.minX), (H - m * 2) / Math.max(60, b.maxZ - b.minZ)); this.tx = W / 2 - ((b.minX + b.maxX) / 2) * this.k; this.ty = H / 2 - ((b.minZ + b.maxZ) / 2) * this.k;
-    x.fillStyle = GLASS; x.fillRect(0, 0, W, H); const q = this.bake.k; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); const far = this.k < 0.14; streets(x, g.world, this.k * q, { wide: Math.max(11, (far ? 1.1 : 2.6) / this.k), calm: true });   // a race across the whole city gets fine lines, so the marks stay on top
+    x.fillStyle = GLASS; x.fillRect(0, 0, W * o, H * o); const q = this.bake.k * o; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); const far = this.k < 0.14; streets(x, g.world, this.k * q, { wide: Math.max(11, (far ? 1.1 : 2.6) / this.k / o), calm: true });   // a race across the whole city gets fine lines, so the marks stay on top
   }
-  private dot(i: number): Dot { return (this.dots[i] ??= { id: 0, x: 0, y: 0, r: 0, place: 0, color: '', turn: 0, you: false, out: false }); }
+  private dot(i: number): Dot { const d = (this.dots[i] ??= { id: 0, x: 0, y: 0, r: 0, place: 0, color: '', turn: 0, you: false, out: false, gate: null, rank: 3 }); d.gate = null; d.rank = 3; return d; }
+  /** Sprints: the car, the next three places and the cars around in the picture, never less than some streets of it. Glides, never jumps. */
+  private look(g: Game, S: readonly CheckpointView[], dt: number): void {
+    const W = this.w, H = this.h, k = this.k, p = g.vehicles.player.pos; let x0 = p.x, x1 = p.x, y0 = p.z, y1 = p.z; for (let i = 0; i < Math.min(SOON, S.length); i++) { const q = S[i].pos; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.z); y1 = Math.max(y1, q.z); }
+    const m = 22 * (W / 150), z = Math.min(CLOSER, Math.max(1, Math.min((W - m * 2) / (Math.max(VIEW, x1 - x0) * k), (H - m * 2) / (Math.max(VIEW * 0.6, y1 - y0) * k)))), f = Math.min(1, dt * 2.2); this.z += (z - this.z) * f;
+    const hx = W / 2 / this.z, hy = H / 2 / this.z, X = Math.min(W - hx, Math.max(hx, ((x0 + x1) / 2) * k + this.tx)), Y = Math.min(H - hy, Math.max(hy, ((y0 + y1) / 2) * k + this.ty)); this.mx += (X - this.mx) * f; this.my += (Y - this.my) * f; this.mx = Math.min(W - hx, Math.max(hx, this.mx)); this.my = Math.min(H - hy, Math.max(hy, this.my));
+  }
 
   update(g: Game, dt: number): void {
-    const R = g.modes.view.race; this.t += dt; if (!R || !this.w || !g.world.lanes.length) return; if ((this.wait += dt) < 0.032) return; this.wait = 0;
-    const b = R.bounds, key = `${Math.round(b.minX)} ${Math.round(b.maxX)} ${Math.round(b.minZ)} ${Math.round(b.maxZ)} ${g.world.lanes.length} ${palVersion} ${this.w}`; if (key !== this.key) { this.key = key; this.prepare(g, b); }
-    const x = this.s.begin(), W = this.w, H = this.h, u = W / 150, k = this.k, tx = this.tx, ty = this.ty, C = R.checkpoints; x.drawImage(this.bake.c, 0, 0, W, H); x.textAlign = 'center'; x.textBaseline = 'middle';
+    const R = g.modes.view.race; this.t += dt; if (!R || !this.w || !g.world.lanes.length) return; if ((this.wait += dt) < 0.032) return; const gone = this.wait; this.wait = 0; const line = R.type === 'sprint' || R.type === 'duel';
+    const b = R.bounds, key = `${Math.round(b.minX)} ${Math.round(b.maxX)} ${Math.round(b.minZ)} ${Math.round(b.maxZ)} ${g.world.lanes.length} ${palVersion} ${this.w} ${line}`; this.over = line ? 2 : 1; if (key !== this.key) { this.key = key; this.prepare(g, b); }
+    const C = line ? soon(R.checkpoints) : R.checkpoints; if (line) this.look(g, C, gone); const x = this.s.begin(), W = this.w, H = this.h, u = W / 150, z = this.z, k = this.k * z, tx = W / 2 + (this.tx - this.mx) * z, ty = H / 2 + (this.ty - this.my) * z; x.drawImage(this.bake.c, W / 2 - this.mx * z, H / 2 - this.my * z, W * z, H * z); x.textAlign = 'center'; x.textBaseline = 'middle';
     // the way through the checkpoints, thin, so the order can be read at a glance. Any order has no line.
     if (R.type !== 'scramble' && C.length > 1) { x.beginPath(); C.forEach((c, i) => { const px = c.pos.x * k + tx, py = c.pos.z * k + ty; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); if (R.type === 'circuit') x.closePath(); x.strokeStyle = 'rgba(255,255,255,.42)'; x.lineWidth = 1; x.setLineDash([2.5, 3.5]); x.stroke(); x.setLineDash([]); }
     const way = g.modes.view.route; if (way && way.length > 1) { x.beginPath(); way.forEach((q, i) => (i ? x.lineTo(q.x * k + tx, q.z * k + ty) : x.moveTo(q.x * k + tx, q.z * k + ty))); x.lineJoin = 'round'; x.strokeStyle = pal.boost; x.lineWidth = 2 * u; x.stroke(); }   // only with route help
     const small = font('n', 700, 7.6 * u); let next: CheckpointView | null = null;
-    for (let i = 0; i < C.length; i++) { const c = C[i]; if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble', R.type === 'scramble'); }
-    if (next) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small, false, R.type === 'scramble' && R.left > 1);
+    for (let i = 0; i < C.length; i++) { const c = C[i]; if (line) continue; if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble', R.type === 'scramble'); }
+    if (next && !line) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small, false, R.type === 'scramble' && R.left > 1);
     for (const q of trucks(g)) { const on = (this.t * 2.2) % 1 < 0.6; x.beginPath(); x.arc(q.pos.x * k + tx, q.pos.z * k + ty, 3.6 * u, 0, TAU); x.lineWidth = 2; x.strokeStyle = INK; x.stroke(); x.fillStyle = on ? GILT : '#ffffff'; x.fill(); }
     // racers: leader first, so the ones in front lie on top; you last of all
     const L = g.rivals.list, S = g.modes.view.standings, p = g.vehicles.player; this.n = 0;
-    for (const r of L) this.fill(r, S, k, tx, ty, u); const me = this.dot(this.n++); me.id = p.id; me.x = p.pos.x * k + tx; me.y = p.pos.z * k + ty; me.r = 7.6 * u; me.place = g.modes.view.place; me.color = '#ffffff'; me.turn = headingOf(p.fwd); me.you = true; me.out = p.wrecked;
-    this.spread(W, H); const f1 = font('n', 750, 8.4 * u), f2 = font('n', 800, 11 * u);
-    for (let pass = 9; pass >= 0; pass--) for (let i = 0; i < this.n; i++) { const d = this.dots[i]; if ((d.you ? 0 : Math.min(9, Math.max(1, d.place))) !== pass || (d.out && !blink(this.t))) continue; racer(x, d.x, d.y, d.r, d.color, d.turn, d.place, d.you, d.you ? f2 : f1); }
+    for (const r of L) this.fill(r, S, k, tx, ty, u); const me = this.dot(this.n++); me.id = p.id; me.x = p.pos.x * k + tx; me.y = p.pos.z * k + ty; me.r = 7.6 * u; me.place = g.modes.view.place; me.color = '#ffffff'; me.turn = headingOf(p.fwd); me.you = true; me.rank = 0; me.out = p.wrecked;
+    if (line) C.forEach((c, i) => { const d = this.dot(this.n++); d.id = -1 - i; d.x = c.pos.x * k + tx; d.y = c.pos.z * k + ty; d.r = 6.4 * u; d.gate = c; d.rank = i === 0 ? 1 : 2; d.you = d.out = false; d.place = 0; });
+    this.spread(W, H); if (line) for (let i = this.n - 1; i >= 0; i--) { const d = this.dots[i], c = d.gate; if (c) this.gate(x, c, d.x, d.y, u, small, c.state !== 'next' && c === R.checkpoints[R.checkpoints.length - 1]); } const f1 = font('n', 750, 8.4 * u), f2 = font('n', 800, 11 * u);
+    for (let pass = 9; pass >= 0; pass--) for (let i = 0; i < this.n; i++) { const d = this.dots[i]; if (d.gate) continue; if ((d.you ? 0 : Math.min(9, Math.max(1, d.place))) !== pass || (d.out && !blink(this.t))) continue; racer(x, d.x, d.y, d.r, d.color, d.turn, d.place, d.you, d.you ? f2 : f1); }
   }
   private fill(r: RivalInfo, S: Game['modes']['view']['standings'], k: number, tx: number, ty: number, u: number): void {
     const d = this.dot(this.n++); d.id = r.id; d.x = r.vehicle.pos.x * k + tx; d.y = r.vehicle.pos.z * k + ty; d.r = (this.k < 0.14 ? 5.2 : 5.6) * u; d.color = hex(r.color); d.turn = headingOf(r.vehicle.fwd); d.you = false; d.out = r.vehicle.wrecked; d.place = r.place; for (const s of S) if (s.id === r.id) { d.place = s.place; break; }
   }
-  /** Cars that drive side by side are nudged apart, never by more than a few pixels, so every number stays readable. */
+  /** Checkpoints keep their place and cars move over. Cars that drive side by side are nudged apart, never by more than a few pixels, so every number stays readable. */
   private spread(W: number, H: number): void {
-    const D = this.dots, n = this.n; for (let it = 0; it < 6; it++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const D = this.dots, n = this.n; for (let it = 0; it < 14; it++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const a = D[i], b = D[j]; let dx = b.x - a.x, dy = b.y - a.y; const want = (a.r + b.r) * 1.02; let l = Math.hypot(dx, dy); if (l >= want) continue; if (l < 0.5) { const q = (i * 2.4 + j) * 1.3; dx = Math.cos(q); dy = Math.sin(q); l = 1; }
-      const m = (want - l) / l, wa = b.you ? 1 : a.you ? 0 : 0.5; a.x -= dx * m * wa; a.y -= dy * m * wa; b.x += dx * m * (1 - wa); b.y += dy * m * (1 - wa);
+      const m = (want - l) / l, wa = a.rank === b.rank ? 0.5 : a.rank < b.rank ? 0 : 1; a.x -= dx * m * wa; a.y -= dy * m * wa; b.x += dx * m * (1 - wa); b.y += dy * m * (1 - wa);
     }
     for (let i = 0; i < n; i++) { const d = D[i], m = d.r * 1.35; d.x = Math.min(W - m, Math.max(m, d.x)); d.y = Math.min(H - m, Math.max(m, d.y)); }
   }

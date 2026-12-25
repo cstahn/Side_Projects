@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { Kind } from './kinds';
 import { DETAIL, LAYER_COUNT } from './layers';
 
-export const MAX_LIGHTS = 6, /** Street lamps that make their own highlight on cars. */ MAX_SPARKS = 4, /** Cars that shade the ground below them. */ MAX_BLOBS = 8;
+export const MAX_LIGHTS = 6, /** Street lamps that make their own highlight on cars. */ MAX_SPARKS = 4, /** Cars that shade the ground below them, moving ones and parked ones. */ MAX_BLOBS = 12;
 /** What a variant is made of. Code for other kinds is left out of its shader, so do not put a WINDOW into a road or WATER into a car: roads are MATTE, GLOW and CUTOUT, land is MATTE and WATER, cars have everything but WATER and the textured kinds. */
 export const PARTS = 20;
 const c = (h: number) => new THREE.Color(h); // hex is sRGB, stored linear
@@ -149,7 +149,7 @@ const VERT = /* glsl */`
           mid=instanceMatrix*mid;
         #endif
         mid=modelMatrix*mid; vec3 sa=mid.xyz-cameraPosition, sb=uSee.xyz-cameraPosition; float L=length(sb), st=dot(sa,sb)/(L*L), sd=length(cross(sa,sb))/L;
-        vHide=uSee.w>.5&&uLens.y<=0.?smoothstep(2.1,1.3,sd)*smoothstep(-.18,.02,st)*smoothstep(.72,.56,st):0.; vHide=max(vHide,smoothstep(3.2,1.9,length(sa))); }
+        /* a car is there or it is not: these edges are short, so one that keeps pace with you is not drawn in dots for seconds */ vHide=uSee.w>.5&&uLens.y<=0.?smoothstep(1.78,1.58,sd)*smoothstep(-.11,-.05,st)*smoothstep(.66,.62,st):0.; vHide=max(vHide,smoothstep(2.7,2.4,length(sa))); }
     #endif
     #if defined(CAR)||defined(POD)
       { mat4 M=modelMatrix;
@@ -313,7 +313,7 @@ const FRAG = /* glsl */`
   vec3 envLook(vec3 w, vec3 r){
     vec2 o=w.xz-uEnvP.xz; float a=dot(r.xz,r.xz)+1e-5, b=dot(o,r.xz), c=dot(o,o)-uEnvP.w*uEnvP.w, t=70.; if(c<0.) t=min(t,(-b+sqrt(b*b-a*c))/a);
     if(r.y<-.01) t=min(t,max(w.y-uMirrorY,.05)/-r.y);
-    vec3 d=w+r*t-uEnvP.xyz, m=abs(d); int s=m.x>=m.y&&m.x>=m.z?(d.x>0.?0:1):m.y>=m.z?(d.y>0.?2:3):(d.z>0.?4:5); return w+r*t-uEnvC[s]; }
+    vec3 d=w+r*t-uEnvP.xyz, m=abs(d); int s=m.x>=m.y&&m.x>=m.z?(d.x>0.?0:1):m.y>=m.z?(d.y>0.?2:3):(d.z>0.?4:5); vec3 l=w+r*t-uEnvC[s]; if(vKind==${Kind.WATER}) l.y=max(l.y,.05*length(l.xz)); /* the sides of the cube are taken one after the other: over the sea, where a glance hits the horizon, one side would show sky and the next one water, with a torn edge between them. Water mirrors what stands above it */ return l; }
   /* What lacquer mirrors, as a camera sees it: dark things darker, so that a horizon and a row of houses can be read in a door. Below the clear layer lies colour, and it shows through everything
      but lamps and the sun: the sky on a red roof is a deep red one, never a pink veil. alb = the paint */
   vec3 lacq(vec3 e, vec3 alb){ float l=max(lumi(e),1e-4), m=max(alb.r,max(alb.g,alb.b)); e*=clamp(pow(l/mix(.55,.30,uNight),mix(.75,.45,uNight)),.18,1.25); return mix(e,e*(alb+.004)/(m+.004),.68*smoothstep(mix(5.,2.4,uNight),mix(1.6,.6,uNight),l)); }
@@ -330,8 +330,8 @@ const FRAG = /* glsl */`
     return vec4(uHeadK*smoothstep(.24,.05,high),ahead,abs(dot(d,uHeadS))-.075,r); }
   /* what anything that throws light straight back (paint, reflectors) returns */
   float beamBack(vec4 b){ return b.x*smoothstep(.45,.88,b.y)*smoothstep(3.,16.,b.w)*smoothstep(330.,230.,b.w); }
-  /* a fixed, even pattern of holes */
-  float holes(){ return fract(52.9829189*fract(dot(floor(gl_FragCoord.xy)+5.588238*mod(floor(uTime*60.),64.),vec2(.06711056,.00583715)))); }
+  /* holes without a pattern: every dot of the picture has its own number from 0 to 1, a new one in every picture, and unlike its neighbours' (so no lumps and no rows). Only asked for where something fades */
+  float holes(){ vec2 p=floor(gl_FragCoord.xy)+mod(floor(uTime*60.),64.)*vec2(37.,17.); float v=hash(p)-(hash(p+vec2(1.,0.))+hash(p-vec2(1.,0.))+hash(p+vec2(0.,1.))+hash(p-vec2(0.,1.)))*.25; return 1./(1.+exp(-5.27*v)); }
 
   #ifdef DETAIL
     /* the picture's own axes on the surface: metres in the world for one whole repeat along u and v */
@@ -369,25 +369,25 @@ const FRAG = /* glsl */`
         /* another car between the lens and yours is taken out as a whole, softly (vHide, worked out per car). In a crash cars stay whole: only what would cut through the lens goes. The player's own car (uSee 0,0,0) is never touched */
         if(vHide>0.&&uMirror<.5&&holes()<vHide) discard;
       #else
-      /* see through whatever stands between the camera and the player's car: a fine screen of holes, widest in the middle */
+      /* see through whatever stands between the camera and the player's car: holes, and nothing at all in the middle. The edge is short and what is gone is gone to the last dot: a hundredth that stays is a grid of dots over the whole picture */
       bool ground=vN.y>.7&&vW.y<uSee.y+.1; if(uSee.w>.5&&uMirror<.5&&vKind!=${Kind.WATER}&&!ground){ vec3 sa=vW-cameraPosition, sb=uSee.xyz-cameraPosition; float st=dot(sa,sb)/dot(sb,sb);
         #ifdef PROP
           /* chairs, cones and crates stay whole, they are gone in a moment anyway. A tree is wider than the car: a bigger window, and nothing at all right in front of the lens */
-          if(length(cross(sa,sb))/length(sb)<1.5&&holes()<smoothstep(3.4,1.6,length(sa))*.98) discard;
+          if(length(cross(sa,sb))/length(sb)<1.5&&holes()<smoothstep(2.6,2.1,length(sa))) discard;
           float wide=1.25*step(uSee.y+.9,vW.y), far=.90;
         #else
           float wide=mix(.8,1.2,step(uSee.y+.6,vW.y)), far=.82;
         #endif
         if(st>.01&&st<far){ float sr=(.45+1.25*min(st,1.))*wide, sd=length(cross(sa,sb))/(length(sb)*max(st,1.));
-        if(sd<sr&&holes()<smoothstep(sr,sr*.6,sd)*.94) discard; } }
+        if(sd<sr&&holes()<smoothstep(sr,sr*.82,sd)) discard; } }
       /* the same screen of holes, bigger: whatever comes close to the lens of a crash, and the roof the wreck lies under */
       if(uLens.y>0.&&uMirror<.5&&vKind!=${Kind.WATER}&&!ground&&dot(uSee.xyz,uSee.xyz)>0.){ vec3 la=vW-cameraPosition;
         #ifdef PROP
-          float gone=.98*(1.-smoothstep(min(uLens.y,2.6)*.55,min(uLens.y,2.6),length(la)));
+          float gone=1.-smoothstep(min(uLens.y,2.6)*.72,min(uLens.y,2.6)*.86,length(la));
         #else
-          float gone=.98*(1.-smoothstep(uLens.y*.55,uLens.y,length(la)));
+          float gone=1.-smoothstep(uLens.y*.72,uLens.y*.86,length(la));
         #endif
-          if(uLid.w>0.&&vW.y>uLid.y&&la.y<-.01){ float on=length(vW.xz-uLid.xz)*.62+step(uLid.y+4.5,vW.y)*99.; gone=max(gone,.98*(1.-smoothstep(uLid.w*.72,uLid.w,min(on,length(cameraPosition.xz+la.xz*((uLens.x-cameraPosition.y)/la.y)-uLid.xz))))); }
+          if(uLid.w>0.&&vW.y>uLid.y&&la.y<-.01){ float on=length(vW.xz-uLid.xz)*.62+step(uLid.y+4.5,vW.y)*99.; gone=max(gone,1.-smoothstep(uLid.w*.82,uLid.w*.94,min(on,length(cameraPosition.xz+la.xz*((uLens.x-cameraPosition.y)/la.y)-uLid.xz)))); }
         if(holes()<gone) discard; }
       #endif
     #endif
@@ -440,7 +440,7 @@ const FRAG = /* glsl */`
           #endif
           vec3 pic=toLin(t.rgb); alb=pic*vCol; real=true;
           if(kind==${Kind.SCREEN}){ emit=pic*vCol*vSurf.y*(.12+2.1*uNight); alb*=mix(.85,.35,uNight); }
-          else if(vSurf.y>.02){ /* leaves (they sway): no two twigs have the same green, and close by each leaf has its own bend */ leaf=1.; { float k=smoothstep(34.,8.,dist); f0=.016*k; gloss*=k; } /* the shine of single leaves: only close by, or a whole crown would gleam like wax */ float v=sin(vW.x*.71+1.7*sin(vW.z*.53+vW.y*.4))*cos(vW.z*.67-vW.x*.21+vW.y*.5); alb*=1.+vec3(.22,.12,.05)*v;
+          else if(vSurf.y>.02){ /* leaves (they sway): no two twigs have the same green, and close by each leaf has its own bend */ leaf=1.; { float k=smoothstep(34.,8.,dist); f0=.016*k; gloss*=k; } /* the shine of single leaves: only close by, or a whole crown would gleam like wax */ float v=sin(vW.x*.71+1.7*sin(vW.z*.53+vW.y*.4))*cos(vW.z*.67-vW.x*.21+vW.y*.5); alb*=1.+vec3(.22,.12,.05)*v; alb=mix(vec3(lumi(alb)),alb,.86)*vec3(1.01,.95,1.); /* leaves in the sun are never the most colourful thing in a street */
             #ifdef TERRAIN
               alb*=2.; leaf=.55; /* turf: straw is brighter than its picture, and lets less light through than a leaf */
             #endif
@@ -699,12 +699,12 @@ float s1=vn2(sO*vec2(2.6,15.)), s2=vn2(sO*vec2(6.,88.)+5.), s3=vn2(sO*vec2(23.,3
         /* the shade in the lamp cuts the light off in a line, a step higher and farther on your own side of the road; above it only what is scattered */
         float side=dot(hd,uHeadS), own_=smoothstep(-.03,.09,side), cut=mix(.030,.075,own_), ends=mix(44.,88.,own_); wall*=mix(.42,1.25,smoothstep(cut+.013,cut-.010,hd.y-uHeadD.y)); floor_*=mix(.55,1.45,smoothstep(ends*1.22,ends*.86,hb.w));
         #if defined(CAR)||defined(POD)
-          wall*=1.35; /* the body of an oncoming car has to show between its lamps */
+          wall*=mix(.40,1.15,smoothstep(.05,.16,max(alb.r,max(alb.g,alb.b)))); /* the body of an oncoming car has to show between its lamps, but tyres, grilles and bumpers stay black */
         #endif
         #ifdef ROAD
           if(paint>0.) floor_=mix(floor_,floor_*.75/(.6+floor_)+beamBack(hb)*.58,paint);
         #endif
-        light+=uHeadC*mix(wall*.62,floor_*.80*mix(.10,1.,under),smoothstep(.45,.85,Ng.y)); /* no light from the front reaches the road under a car */
+        light+=uHeadC*mix(wall*.62,floor_*.80/(1.+floor_*1.1)*mix(.10,1.,under),smoothstep(.45,.85,Ng.y)); /* no light from the front reaches the road under a car. The strong part of the beam is held back: the road ahead is never brighter than by day, and white cars and lines stand out on it */
       }
     }
     #ifdef ROAD
@@ -755,7 +755,7 @@ float s1=vn2(sO*vec2(2.6,15.)), s2=vn2(sO*vec2(6.,88.)+5.), s3=vn2(sO*vec2(23.,3
     #else
       if(uMirror<.5&&(rough<.92||metal>.5||pane>.0)){
         vec3 F=envF(F0,rs,nv)*(occl(nv,ao,rs)*mix(.25,1.,sky));
-        if(max(F.r,max(F.g,F.b))>.004){ float high=pane>0.?smoothstep(10.,22.,vW.y-lm.a):0.; vec3 e=high<1.?around(vW,R,rs,lm.a):vec3(0.); if(high>0.){ vec3 up=normalize(R+vec3(0.,.22,0.)); e=mix(e,uEnvK.x>.5?textureLod(uEnv,up,1.).rgb*uEnvK.w:envAt(vW,up,rs,lm.a),high); F*=1.+high*(.9+2.*pow(1.-nv,3.)); } col+=e*F; } /* rough walls seen from the front would add less than the eye can tell from nothing: most of the city */
+        if(max(F.r,max(F.g,F.b))>.004){ float high=pane>0.?smoothstep(10.,22.,vW.y-lm.a):0.; vec3 e=high<1.?around(vW,R,rs,lm.a):vec3(0.); if(high>0.){ vec3 up=normalize(R+vec3(0.,.22,0.)); e=mix(e,uEnvK.x>.5?textureLod(uEnv,up,1.).rgb*uEnvK.w:mix(uSkyHor,uSkyTop,smoothstep(0.,.55,up.y)) /* low: only sky, the lamps of the street do not colour a tower */,high); F*=1.+high*(.9+2.*pow(1.-nv,3.)); } col+=e*F; } /* rough walls seen from the front would add less than the eye can tell from nothing: most of the city */
         col+=spec*F0; if(coat>0.){ float fc=(.04+.96*pow(1.-nv,5.))*coat; col=col*(1.-fc)+(around(vW,R,.06,lm.a)*mix(.25,1.,sky)+top)*fc; }
       } else if(uMirror<.5) col+=spec*F0; else if(metal>.5||pane>.0) col+=envAt(vW,R,.5,lm.a)*envF(F0,.5,nv);
     #endif

@@ -49,7 +49,7 @@ export class CityKit extends Kit {
   /** Wires as flat ribbons with a face on both sides, half the triangles of a round one. Bulbs as in the shared kit. */
   override cable(a: V3, c: V3, sag: number, o: { lanterns?: number; hues?: TubeId[]; w?: number } = {}): void {
     const b = this.b, n = Math.max(4, Math.min(8, Math.round(Math.hypot(c.x - a.x, c.z - a.z) / 4))), t = (o.w ?? 0.05) * 0.6, P = (k: number, up: number): V3 => ({ x: a.x + (c.x - a.x) * k, y: a.y + (c.y - a.y) * k - sag * 4 * k * (1 - k) + up, z: a.z + (c.z - a.z) * k });
-    b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.det(() => { for (let i = 0; i < n; i++) { const p = i / n, q = (i + 1) / n; b.quad(P(p, -t), P(q, -t), P(q, t), P(p, t), Look.black); b.quad(P(q, -t), P(p, -t), P(p, t), P(q, t), Look.black); } });
+    b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.whole(() => { for (let i = 0; i < n; i++) { const p = i / n, q = (i + 1) / n; b.quad(P(p, -t), P(q, -t), P(q, t), P(p, t), Look.black); b.quad(P(q, -t), P(p, -t), P(p, t), P(q, t), Look.black); } });
     this.bulbs((t) => P(t, 0), o.lanterns ?? 0, o.hues);
   }
 

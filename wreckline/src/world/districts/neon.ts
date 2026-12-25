@@ -96,7 +96,7 @@ export function shine(b: WorldBuilder, x0: number, x1: number, y0: number, y1: n
 /** A word of glass tubes, h high. x = middle, y = foot, z = the plane of the board it hangs on. up = one letter below the other, y = foot of the first. Returns its width. */
 export function tubes(b: WorldBuilder, text: string, x: number, y: number, z: number, h: number, c: number, o: { up?: boolean; r?: number } = {}): number {
   const W = o.up ? 0 : tubeW(text) * h, r = o.r ?? Math.max(0.018, h * 0.062); let px = x + W / 2;
-  [...text].forEach((ch, i) => { const g = bend(ch); if (!g) { px -= (SPACE + GAPW) * h; return; } const l = o.up ? x + (g.w * h) / 2 : px, y0 = o.up ? y - i * h * 1.32 : y; px -= (g.w + GAPW) * h; for (const q of g.lines) pipe(b, q.map(([a, v]) => [l - a * h, y0 + v * h] as const), z - 0.03, r, c, h < 0.6); });
+  b.whole(() => [...text].forEach((ch, i) => { const g = bend(ch); if (!g) { px -= (SPACE + GAPW) * h; return; } const l = o.up ? x + (g.w * h) / 2 : px, y0 = o.up ? y - i * h * 1.32 : y; px -= (g.w + GAPW) * h; for (const q of g.lines) pipe(b, q.map(([a, v]) => [l - a * h, y0 + v * h] as const), z - 0.03, r, c, h < 0.6); }));
   return W;
 }
 
@@ -111,7 +111,7 @@ export function mastSign(b: WorldBuilder, x: number, y: number, z: number, word:
   for (const s of [1, -1]) b.at(x + s * d, 0, zc, s > 0 ? -Math.PI / 2 : Math.PI / 2, () => {
     shine(b, W, -W, y, y + H, 0, c, 0x17191b, 0.8, W * 0.7); const top = y + H - h * 1.32; b.until(220, () => tubes(b, word, 0, top, 0, h, c, { up: true, r: h * 0.066 })); b.until(120, () => pipe(b, [[W * 0.62, y + h * 0.36], [-W * 0.62, y + h * 0.36]], -0.03, h * 0.06, GAS[foot].tube));
   });
-  b.until(120, () => { for (const k of [0.14, 0.86]) b.beam(x, y + H * k, z, x, y + H * k, zc + W, 0.08, ARM); });
+  b.until(120, () => b.whole(() => { for (const k of [0.14, 0.86]) b.beam(x, y + H * k, z, x, y + H * k, zc + W, 0.08, ARM); }));
   b.lamp({ x, y: y + H * 0.4, z: zc, color: GAS[gas].lamp, intensity: 1.7, radius: 14.5, halo: 0 }); return H;
 }
 /** The word for a sign at this place: not one that hangs nearby. */
@@ -121,7 +121,7 @@ export const tallWord = (r: Rng, taken: readonly string[]): string => { const l 
 const NARROW = 0.68;
 export const boxW = (t: string): number => [...t].reduce((q, c) => q + (PAINTED[c]?.w ?? GAP), 0) * NARROW;
 export function boxWord(b: WorldBuilder, text: string, x: number, y: number, z: number, h: number, m: Mat): void {
-  const s = b['sink']('world'); let px = x + (boxW(text) * h) / 2; for (const ch of text) { const g = PAINTED[ch]; if (!g) { px -= GAP * NARROW * h; continue; } const n = s.n; for (const [u, v] of g.p) b.vert(s, px - u * h * NARROW, y + v * h, z, 0, 0, -1, 0, 0, m, 1); for (let k = 0; k < g.t.length; k += 3) b.tri(s, n + g.t[k], n + g.t[k + 1], n + g.t[k + 2]); px -= g.w * h * NARROW; }
+  const s = b['sink']('world'); let px = x + (boxW(text) * h) / 2; b.whole(() => { for (const ch of text) { const g = PAINTED[ch]; if (!g) { px -= GAP * NARROW * h; continue; } const n = s.n; for (const [u, v] of g.p) b.vert(s, px - u * h * NARROW, y + v * h, z, 0, 0, -1, 0, 0, m, 1); for (let k = 0; k < g.t.length; k += 3) b.tri(s, n + g.t[k], n + g.t[k + 1], n + g.t[k + 2]); px -= g.w * h * NARROW; } });
 }
 
 /** Outlines of flat letters from their triangles: every edge that only one triangle has, joined to rings. */

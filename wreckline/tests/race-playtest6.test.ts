@@ -19,7 +19,7 @@ const yard = (r: Rig, nav: Nav) => { for (let x = 30; x < 120; x += 6) for (let 
 test('F1 off the road: the way back at once, one point, no orders, and the metres are the straight line to it', async () => {
   for (const mode of ['race', 'roam'] as const) {
     const r = await rig(4), v = r.modes.view; if (mode === 'race') { pedals(r, {}); go(r); r.g.traffic.density = 0; } else { quiet(r); r.modes.setGoal({ kind: 'place', id: 'g', name: 'G', pos: { x: -300, y: 0, z: 330 } }); } r.secs(0.4);
-    const nav = navOf(r.g.world as never)!, y = yard(r, nav); r.g.vehicles.place(P(r), { x: y.x, y: r.g.world.groundY(y.x, y.z) + 0.3, z: y.z }, 0.4, 0, true); let t = 0; expect(r.until(() => { t += 1 / 60; return mode === 'race' ? !!v.lost : (r.modes.roam as any).lead.wild; }, 2), mode).toBe(true); expect(t).toBeLessThan(0.7); r.secs(0.3);
+    const nav = navOf(r.g.world as never)!, y = yard(r, nav); r.g.vehicles.place(P(r), { x: y.x, y: r.g.world.groundY(y.x, y.z) + 0.3, z: y.z }, 0.4, 0, true); let t = 0; expect(r.until(() => { t += 1 / 60; return mode === 'race' ? (r.modes.raceRules as any).wild /* the needle at once; the button only for whoever gets no nearer for a while (race-lost.test.ts) */ : (r.modes.roam as any).lead.wild; }, 2), mode).toBe(true); expect(t).toBeLessThan(0.7); r.secs(0.3);
     const a = { ...v.aim! }; let moved = 0, orders = 0, jump = 0, was = v.left!; r.until(() => { if (v.turn) orders++; moved = Math.max(moved, far(a, v.aim!)); jump = Math.max(jump, Math.abs(v.left! - was)); was = v.left!; return false; }, 3); expect(orders, mode).toBe(0); expect(moved, mode).toBeLessThan(1); expect(jump, mode).toBeLessThan(3); expect(Math.abs(v.left! - far(P(r).pos, v.aim!)), mode).toBeLessThan(6); r.menu(); r.secs(0.2);
   }
 }, SLOW);
@@ -46,7 +46,7 @@ test('F5 whoever taps TAKE JOB gets a job, also in the last tenth of a second an
 }, SLOW);
 
 test('F6 RESET after a missed corner: close to it, facing along the way, and the sign goes on from there', async () => {
-  const r = await rig(4), v = r.modes.view; pedals(r, { throttle: 0.7 }); go(r); r.g.traffic.density = 0; r.g.rivals.clear(); expect(r.until(() => !!v.turn && v.turn.dist < 30, 20)).toBe(true); const x = { x: v.turn!.x!, z: v.turn!.z! }; r.secs(2.2); expect(far(P(r).pos, x)).toBeGreaterThan(20); r.input.press('reset'); r.frame(3); const d = far(P(r).pos, x), R = race(r), S = R.way!.strip!; console.log(`F6 ${d.toFixed(0)} m from the crossing`); expect(d).toBeLessThan(60); expect(Math.abs(wrapPi(S.heading(R.way!.at!.s) - look(r)))).toBeLessThan(0.4); expect(P(r).speed).toBeGreaterThan(12); /* v0.3: a reset is no lift */ r.secs(0.6); expect(v.around).toBeFalsy(); expect(v.compass).toBeFalsy();
+  const r = await rig(4), v = r.modes.view; pedals(r, { throttle: 0.7 }); go(r); r.g.traffic.density = 0; r.g.rivals.clear(); expect(r.until(() => !!v.turn && v.turn.dist < 30, 20)).toBe(true); const x = { x: v.turn!.x!, z: v.turn!.z! }; r.secs(2.2); expect(far(P(r).pos, x)).toBeGreaterThan(20); r.input.press('reset'); r.frame(3); const d = far(P(r).pos, x), R = race(r), S = R.way!.strip!; console.log(`F6 ${d.toFixed(0)} m from the crossing`); expect(d).toBeLessThan(95); /* as far from the place as the car was, not back at the corner */ expect(Math.abs(wrapPi(S.heading(R.way!.at!.s) - look(r)))).toBeLessThan(0.4); expect(P(r).speed).toBeGreaterThan(12); /* v0.3: a reset is no lift */ r.secs(0.6); expect(v.around).toBeFalsy(); expect(v.compass).toBeFalsy();
 }, SLOW);
 
 test('F7 the second race of a new player is by day and somewhere else', async () => {

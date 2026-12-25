@@ -64,7 +64,7 @@ const VERT = /* glsl */`
     /* readability comes first: nothing soft may sit on the lens, or between the lens and the player's car */
     if(vKind==${T.BALL}||vKind==${T.LICK}) k*=smoothstep(1.4,4.2+s*1.5,depth)*(1.-smoothstep(.15,.33,s/max(depth,.1))*smoothstep(.03,.13,age)*(vKind==${T.LICK}?.5:1.))*smoothstep(1.2,.7,s/max(depth,.1)); /* a blast in your face is gone after 0.3 s */
     else if(vKind==${T.BLAST}) k*=smoothstep(1.4,4.2+s*.9,depth)*(1.-smoothstep(.46,.75,s/max(depth,.1))*smoothstep(.03,.13,age))*smoothstep(1.3,.8,s/max(depth,.1));
-    else if(vKind==${T.SMOKE}||vKind==${T.MIST}) k*=vKind==${T.MIST}?smoothstep(1.2,3.4+s,depth)*smoothstep(.46,.26,s/max(depth,.1)):smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vKind==${T.STREAK}||vKind==${T.SPLASH}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
+    else if(vKind==${T.SMOKE}||vKind==${T.MIST}) k*=vKind==${T.MIST}?smoothstep(1.2,3.4+s,depth)*smoothstep(.40,.20,s/max(depth,.1)):smoothstep(1.6,5.+s*1.4,depth)*smoothstep(.72,.45,s/max(depth,.1)); /* a cloud that would fill the picture makes room */ else if(vKind==${T.SPLASH}) k*=smoothstep(.8,4.,depth)*smoothstep(1.35,.65,s/max(depth,.1)); /* a crown wider than the picture would be a white wall */ else if(vKind==${T.STREAK}) k*=smoothstep(.5,3.,depth); else k*=smoothstep(.15,.7,depth);
     if(uCar.w>0.&&gas){ vec3 tc=uCar.xyz-cameraPosition, ts=c-cameraPosition; float cd=length(tc); vec3 u=tc/max(cd,.1); float along=dot(ts,u), side=length(ts-u*along); k*=1.-uCar.w*(vKind==${T.MIST}?.25:.86)*smoothstep(cd+1.6,cd-.4,along)*step(0.,along)*smoothstep(2.4+s*.7,1.0,side*cd/max(along,1.)); }
     vR=vT=vS=vF=vK=vec3(0.);
     if(gas||vKind==${T.DROP}||vKind==${T.SPLASH}||vKind==${T.RING}){ gather(mix(c,w,.8),c,lm.a);
@@ -99,9 +99,9 @@ const FRAG = /* glsl */`
       float core=pow(clamp(1.-abs(x)/max(w*.42,.02),0.,1.),1.2)*smoothstep(.62,0.,t); float dia=.55+.9*pow(.5+.5*cos(t*27.-1.2),4.)*smoothstep(.55,.04,t); vec3 tip=mix(vC.rgb,vC.rgb*vec3(1.05,.74,.46)+vec3(.12,.05,.0),smoothstep(.2,.85,t)); c=(tip*e*1.7*(1.1-t)+(vC.b<vC.r*.5?vec3(3.6,2.3,.8):vec3(2.9,3.0,3.3))*core*dia)*vC.a*add; }
     else if(vKind==${T.BEAM}){ float t=vQ.y*.5+.5; float n=texture2D(tPuff,vec2(vQ.x*.13+uTime*.021+vM.w,t*.45-uTime*.05)).b; float e=pow(max(0.,1.-abs(vQ.x)),1.5)*exp(-t*2.1)*smoothstep(1.,.45,t)*smoothstep(0.,.02,t); c=vC.rgb*e*(.25+1.6*n)*vC.a*add*smoothstep(-.02,.5,vSoft); }
     else {
-      vec4 t=read(vUv); if(t.a<.004) discard; float soft=vKind==${T.LICK}?smoothstep(-.10,.10,vSoft):vKind==${T.SPLASH}?1.:vKind==${T.BLAST}?smoothstep(-.12,.45,vSoft):smoothstep(-.10,.60,vSoft);
+      vec4 t=read(vUv); if(t.a<.004) discard; float soft=vKind==${T.LICK}?smoothstep(-.10,.10,vSoft):vKind==${T.SPLASH}?smoothstep(1.,.86,vUv.y):vKind==${T.BLAST}?smoothstep(-.12,.45,vSoft):smoothstep(-.10,.60,vSoft);
       if(uSolid.w>.5&&vKind!=${T.LICK}&&vKind!=${T.SPLASH}){ /* close up: wisps finer than the pictures, only where the cloud is neither thick nor gone */ float n=texture2D(tPuff,vUv*.55+vM.w*vec2(5.3,9.1)).b-.5; t.a=clamp(t.a+n*.62*t.a*(1.-t.a)*1.6,0.,1.); }
-      soft*=clear(vKind==${T.LICK}?.35:vKind==${T.SPLASH}?.5:.9); if(vKind==${T.SMOKE}||vKind==${T.MIST}) soft*=veil(); a=t.a*vC.a*soft;
+      soft*=clear(vKind==${T.LICK}?.35:vKind==${T.SPLASH}?.5:.9); if(vKind==${T.SMOKE}||vKind==${T.MIST}||vKind==${T.SPLASH}) soft*=veil(); a=t.a*vC.a*soft;
       if(vKind==${T.BALL}||vKind==${T.BLAST}||vKind==${T.LICK}){
         float x=t.r-.50196, m=.42+.05*t.g, h=vKind==${T.LICK}?t.b*1.265*(.55+.45*vM.z):t.b*t.b*1.6*(vM.z<.7?vM.z*1.7:(.34+.42*(vM.z>1.9?vM.z-1.:vM.z))*mix(.92,1.,smoothstep(.03,.13,vM.x))); vec3 e=fire(h); /* where it glows is in the book: in the folds, not on the skin */
         if(vKind==${T.LICK}){ c=e*a*add; a*=.75*smoothstep(.02,.4,h); }

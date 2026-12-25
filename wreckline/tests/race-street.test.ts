@@ -1,7 +1,8 @@
 /** Free roam as the way into races: flashing rivals, following them, start-line rings, duels and their ladder, pursuit, horn. */
 import { expect, test } from 'vitest';
 import type { Rival } from '../src/rivals/rival';
-import { ladder, liveries, winsOf } from '../src/modes/duel';
+import { ladder, liveries, stake, winsOf } from '../src/modes/duel';
+import { clubPlates } from '../src/tasks/club';
 import { rig, type Rig } from './modes-kit';
 
 const SLOW = 280000, P = (r: Rig) => r.g.vehicles.player;
@@ -17,10 +18,11 @@ test('flash your lights: from here, or follow me; either way it ends in a duel',
   } expect([...seen].sort()).toEqual(['follow', 'here']); expect(r.modes.starts.length).toBeGreaterThan(4);
 }, SLOW);
 
-test('three wins take the car, or the paint when you own it; losing costs nothing', async () => {
+test('three wins take the car, or scrap and a plate when you own it; losing costs nothing', async () => {
   const r = await rig(5), d = r.g.save.d, win = (k: string, won = true) => { r.start('race', `duel-${k}`); r.until(() => r.modes.view.phase === 'play', 9); r.secs(0.5); const R = r.modes.raceRules, O = R.open!, e = R.me.e, c = O.cps.at(-1)!, him = R.racers.find((q) => !q.you)!; if (!won) { him.done = him.e.finished = true; him.e.time = 0.01; } e.count = O.need - 1; e.next = c.i; r.g.vehicles.place(P(r), { x: c.x, y: c.y, z: c.z }, 0, 5, true); expect(r.until(() => r.modes.view.phase === 'results', 9)).toBe(true); return r.modes.result!; };
-  expect(d.owned).not.toContain('pico'); expect(win('prudence').stars).toBe(1); expect(win('prudence', false).stars).toBe(1); expect(win('prudence').stars).toBe(2); d.owned = d.owned.filter((c) => c !== 'pico'); /* the shop may have opened by level in between */ const last = win('prudence'); expect(last.stars).toBe(3); expect(d.owned).toContain('pico'); expect(last.unlocked.join()).toContain('PICO'); expect(winsOf(d, 'prudence')).toBe(3);
-  for (let i = 0; i < 3; i++) win('nana'); expect(d.paint.rivet?.a).toBe('#3b2a5c'); expect(liveries(d).map((l) => l.id).sort()).toEqual(['nana', 'prudence']); expect(ladder(d).find((x) => x.key === 'dex')!.wins).toBe(0);
+  expect(d.owned).not.toContain('pico'); expect(win('prudence').stars).toBe(1); expect(win('prudence', false).stars).toBe(1); expect(win('prudence').stars).toBe(2); d.owned = d.owned.filter((c) => c !== 'pico'); /* the shop may have opened by level in between */ const last = win('prudence'); expect(last.stars).toBe(3); expect(d.owned).toContain('pico'); expect(last.unlocked.join()).toContain('PICO'); expect(winsOf(d, 'prudence')).toBe(3); expect(clubPlates(d)).toContain('RISKY');
+  const mine = JSON.stringify(d.paint.rivet), next = () => ladder(d).find((x) => x.key === 'nana')!.next; expect(next()).toBe("Nana's colours"); expect(win('nana').note).toMatch(/colours/); expect(next()).toBe('400 scrap'); expect(win('nana').note).toMatch(/400 scrap/); expect(next()).toBe('800 scrap and a plate'); expect(stake(d, 'nana')).toBe('800 scrap and a plate');
+  const had = d.scrap, third = win('nana'); expect(third.tip).toBeUndefined(); expect(third.headline).toBe('THREE OUT OF THREE'); expect(third.note).toMatch(/800 scrap and the plate NAP TIME/); expect(d.scrap - had).toBeGreaterThanOrEqual(800 + third.scrap); expect(clubPlates(d)).toContain('NAP TIME'); expect(JSON.stringify(d.paint.rivet), 'their own car keeps the paint they chose').toBe(mine); expect(liveries(d).map((l) => l.id).sort()).toEqual(['nana', 'prudence']); expect(ladder(d).find((x) => x.key === 'dex')!.wins).toBe(0);
 }, SLOW);
 
 test('a green ring offers its event; only the lights start it, also a moment after driving through', async () => {

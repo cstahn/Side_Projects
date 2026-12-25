@@ -28,7 +28,7 @@ export class Rival implements RivalInfo, Racer {
   /** Open race: the way it has chosen. */ way: Way | null = null;
   /** Simulated unbanked chain and banked points, so rivals have something to lose too. */ pot = 0; mult = 1; potT = 0; score = 0;
   /** Seconds since it came back; nobody attacks it and it attacks nobody. */ fresh = 0; down = 0;
-  /** How well this one drives today. In a race everybody has their own (Rivals.pace); else it is the field's. `gears` = the same, trying harder and harder; see Rivals.together. */ mine: Level | null = null; gears: Level[] | null = null; /** Seconds behind the best of the rivals it means to be. */ later = 0; effort = 0; get lv(): Level { return this.mine ?? this.f.level; }
+  /** How well this one drives today. In a race everybody has their own (Rivals.pace); else it is the field's. `gears` = the same, trying harder and harder; see Rivals.together. */ mine: Level | null = null; gears: Level[] | null = null; /** Seconds behind the best of the rivals it means to be. */ later = 0; effort = 0; /** In a duel: seconds in front of the player, - = behind. NaN = no duel. */ lead = NaN; get lv(): Level { return this.mine ?? this.f.level; }
   /** 0 for most of a race, then rising to 1 at the flag: nerves. The same for everybody, wherever the player is. */ get late(): number { const O = this.f.open, w = this.way; return O && w ? clamp((w.entry.total / O.length - 0.68) / 0.32, 0, 1) : 0; }
   readonly book: GrudgeBook; readonly pilot = new Pilot(); readonly fight: Fight; readonly bowl: Bowl; readonly cruise: Cruise;
   readonly stats = { mistakes: 0, kinds: {} as Partial<Record<Mistake, number>>, attacks: 0, landed: 0, revenge: 0, avenged: 0, wrecks: 0, wrecked: 0, resets: 0, stuck: 0, shortcuts: 0, laps: [] as number[] };
@@ -47,13 +47,13 @@ export class Rival implements RivalInfo, Racer {
   get v(): Vehicle { return this.vehicle; } get rival(): Rival { return this; }
 
   begin(v: Vehicle): void {
-    const r = this.f.g.rng; this.vehicle = v; this.finished = false; this.finishT = 0; this.round = this.lap = 1; this.pot = 0; this.mult = 1; this.score = 0; this.fresh = 0; this.down = 0; this.book.clear(); this.form = r.range(0.985, 1.012); this.launch = this.d.skill.react * this.lv.react * r.range(0.6, 1.6); this.lines.clear();
+    const r = this.f.g.rng; this.vehicle = v; this.finished = false; this.finishT = 0; this.lead = NaN; this.round = this.lap = 1; this.pot = 0; this.mult = 1; this.score = 0; this.fresh = 0; this.down = 0; this.book.clear(); this.form = r.range(0.985, 1.012); this.launch = this.d.skill.react * this.lv.react * r.range(0.6, 1.6); this.lines.clear();
     const s = this.stats; s.mistakes = s.attacks = s.landed = s.revenge = s.avenged = s.wrecks = s.wrecked = s.resets = s.stuck = s.shortcuts = 0; s.kinds = {}; s.laps.length = 0; this.audit = 0; this.chosen = -1; this.chosenLap = -9999; this.waited = 0;
     this.pilot.reset(); this.pilot.phase(r.range(0, 40)); this.fight.reset(); this.calm(); this.bowl.reset(); this.cruise.reset(); this.way = null; this.cutIn = null; this.lostT = 0;
   }
   /** Forget the moment (after a respawn), keep the grudges. */
   calm(): void { this.chosen = -1; this.corner = null; this.slipNow = null; this.slipT = 0; this.panic = 0; this.sling = this.tow = 0; this.boosting = 0; this.noBoost = 0; this.wantBoost = false; this.out = 9; this.n = 0; this.wallT = 0; this.lift = 0; this.spinT = 0; this.skill(); }
-  private skill(): void { const p = this.pilot, k = this.d.skill, t = this.lv, cross = this.fight?.on && this.fight.why !== 'sport' ? 1.08 : 1; /* nothing sharpens the mind like a grudge */ p.grip = Math.min(1.02, k.corner * t.corner * this.form * cross); p.brakes = Math.min(1.06, k.brake * t.brake * cross); p.pace = Math.min(1, k.pace * t.pace); p.over = 0; p.shiftRate = 5.5; }
+  private skill(): void { const p = this.pilot, k = this.d.skill, t = this.lv, cross = this.fight?.on && this.fight.why !== 'sport' ? 1.08 : 1; /* nothing sharpens the mind like a grudge */ const duel = this.lead === this.lead; /* on the very limit they run wide, and a car in the ditch is nobody's duel: a little is kept in hand, and what is asked of them can change ten times a second */ p.grip = Math.min(duel ? 0.93 : 1.02, k.corner * t.corner * this.form * cross); p.brakes = Math.min(duel ? 0.95 : 1.06, k.brake * t.brake * cross); p.pace = Math.min(1, k.pace * t.pace); p.over = 0; p.shiftRate = 5.5; }
   /** Its own version of the racing line on this strip. Worked out once per strip. */
   lineOn(S: Strip): Line { let l = this.lines.get(S); if (!l) this.lines.set(S, (l = new Line(S, this.d.skill.line, this.d.skill.hug))); return l; }
   take(S: Strip): void { if (this.at.strip !== S) { this.at.strip = S; this.at.s = S.fromMain(this.at.d); } this.pilot.line = this.lineOn(S); this.pilot.at = this.at; }
@@ -104,7 +104,7 @@ export class Rival implements RivalInfo, Racer {
   along(dt: number, think: boolean, cap = 1e3): void {
     const v = this.vehicle, p = this.pilot; if (p.line?.strip !== this.at.strip) this.take(this.at.strip);
     if (this.at.off && this.at.offT > 0.2) { // thrown off the road: head back to it, a little further on
-      const S = this.at.strip; S.place(this.at.s + 14, clamp(this.at.side, -S.read(S.half, this.at.s) + 3, S.read(S.half, this.at.s) - 3), back); if (this.fight.on) this.fight.stop(3); p.seek(v, dt, back.x, back.z, 16, 1); if (this.at.offT > 5 || p.tries > 2) this.f.hopeless(this); return;
+      const S = this.at.strip; S.place(this.at.s + 14, clamp(this.at.side, -S.read(S.half, this.at.s) + 3, S.read(S.half, this.at.s) - 3), back); if (this.fight.on) this.fight.stop(3); p.seek(v, dt, back.x, back.z, this.lead < -1 ? 22 : 16, 1); if (this.at.offT > 5 || p.tries > 2) this.f.hopeless(this); return;
     }
     if (think) { this.look(); this.corners(dt * 5); if (this.f.track && this.f.mode === 'race' && !this.finished) this.shortcut(); this.hunt(dt * 5); if (!this.fight.on) this.fight.choose(this.A, this.n, dt * 5); this.plan(dt * 5, cap); }
     if (this.fight.on) this.fight.run(dt); this.feel(dt);
@@ -203,6 +203,7 @@ export class Rival implements RivalInfo, Racer {
       case 'now': go = str > 44; break;
       case 'hunt': go = str > 66 && (two || !!this.audit); break;
     }
+    if (this.lead === this.lead && !free) { if (this.late > 0 || this.lead < -2) go ||= str > 44; else if (!full && this.lead > -1) go = false; } /* a duel: the bar is kept for the last third, unless it runs over or the other one is getting away */
     if (!go) return; if (free || full || this.f.g.rng.chance(this.lv.boost)) { this.boosting = d.boost === 'now' ? 3.6 : 2.4; this.wantBoost = true; } else this.noBoost = 2.5;
   }
   private ahead(m: number): boolean { for (let i = 0; i < this.n; i++) { const q = this.A[i]; if (q.ds > 5 && q.ds < m && Math.abs(q.side - this.at.side) < 2 && !q.bulk) return true; } return false; }

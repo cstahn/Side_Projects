@@ -23,7 +23,7 @@ import { worth } from './builder';
 import type { ShopGlass } from './shopglass';
 
 export const RIGID = 60, LIGHT = 96;
-const CELL = 8, VCELL = 72, REACH = 2.5, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 85 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
+const CELL = 8, VCELL = 72, REACH = 2.5, /** Things with a longer half than this stand in several squares of the grid. */ LONG = 4, /** Railway wagons and the like take only this share of the speed of whoever hits them: pushed over, not shot across the yard. */ HEAVY = 2000, HEAVE = .32, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 85 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
 const key = (ix: number, iz: number) => (ix + 4096) * 8192 + (iz + 4096);
 /** How the sweep feels. */
 /** Go, slow, stop. */
@@ -110,7 +110,7 @@ class View {
 }
 
 interface Kind {
-  i: number; def: PropInfo; mesh: PackedMesh | null; pieces: Piece[]; count: number; cull2: number; radius: number; height: number; /** Squared distance where the cheap mesh takes over. */ lod2: number;
+  i: number; def: PropInfo; /** Parked at the kerb. */ car: boolean; mesh: PackedMesh | null; pieces: Piece[]; count: number; cull2: number; radius: number; height: number; /** Squared distance where the cheap mesh takes over. */ lod2: number;
   lo: PackedMesh | null; near: Batch | null; /** Index list of `lo` with the big shapes first, and how much of it to draw from THIN[0], [1], [2] metres away. */ ix: Uint32Array; cut: number[];
 }
 /** Physical shape of a pack mesh. lo = its simple version, if it has one, and reach = the distance where that takes over. */
@@ -197,7 +197,7 @@ export class Props implements IProps {
     const at = this.kindOf.get(type); if (at !== undefined) return this.kinds[at];
     const def = PROPS[type]; if (!def) throw new Error(`Unknown prop "${type}"`);
     const mesh = this.mesh(def.mesh), pieces: Piece[] = []; for (let k = 0; this.mesh(`${def.mesh}_k${k}`); k++) { const q = this.piece(`${def.mesh}_k${k}`, def.shape); pieces.push(q); if (!def.pieces.includes(q.name)) def.pieces.push(q.name); }
-    const D = this.draw, k: Kind = { i: this.kinds.length, def, mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
+    const D = this.draw, k: Kind = { i: this.kinds.length, def, car: type.startsWith('parked_'), mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
     this.kinds.push(k); this.kindOf.set(type, k.i); return k;
   }
   private room(): void {
@@ -212,6 +212,7 @@ export class Props implements IProps {
     const ph = this.g.physics, R = ph.R, h = d.half, desc = d.shape === 'cyl' ? R.ColliderDesc.cylinder(h.y * scale, h.x * scale) : R.ColliderDesc.cuboid(h.x * scale, h.y * scale, h.z * scale);
     const col = ph.world.createCollider(desc.setTranslation(pos.x, pos.y + h.y * scale, pos.z).setRotation(quatFromHeading(TQ, heading)).setFriction(.35).setRestitution(.1).setCollisionGroups(ph.groups(Layer.PROP, Layer.VEHICLE | Layer.DEBRIS))); ph.tag(col, { kind: 'prop', index: i }); this.cols.push(col);
     const ck = key(Math.floor(pos.x / CELL), Math.floor(pos.z / CELL)); let l = this.grid.get(ck); if (!l) this.grid.set(ck, (l = [])); l.push(i);
+    if (Math.max(h.x, h.z) * scale > LONG) for (const e of [-1, -.5, .5, 1]) { const u = h.x > h.z ? h.x * scale * e : 0, w = h.x > h.z ? 0 : h.z * scale * e, q2 = key(Math.floor((pos.x + c * u + s * w) / CELL), Math.floor((pos.z - s * u + c * w) / CELL)); let g2 = this.grid.get(q2); if (!g2) this.grid.set(q2, (g2 = [])); if (!g2.includes(i)) g2.push(i); } // a wagon is found at both ends too, not only from its middle
     const vx = Math.floor(pos.x / VCELL), vz = Math.floor(pos.z / VCELL), vk = key(vx, vz); let v = this.view.get(vk); if (!v) { this.view.set(vk, (v = new Cell((vx + .5) * VCELL, (vz + .5) * VCELL))); this.cells.push(v); } v.list.push(i); v.dirty = true;
     if (d.windTopple !== undefined) this.windy.push(i); this.dirty = true; this.signals = null; return i;
   }
@@ -247,7 +248,7 @@ export class Props implements IProps {
     for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
       const l = this.grid.get(key(ix, iz)); if (!l) continue;
       for (let q = 0; q < l.length; q++) {
-        const i = l[q]; if (this.state[i] !== STAND) continue; const o = i * 4, dx = this.pos[o] - cx, dz = this.pos[o + 2] - cz; if (dx * dx + dz * dz > far * far) continue;
+        const i = l[q]; if (this.state[i] !== STAND) continue; const o = i * 4, dx = this.pos[o] - cx, dz = this.pos[o + 2] - cz; if (dx * dx + dz * dz > (far + Math.max(0, this.kinds[this.type[i]].radius * this.size[i] - REACH)) ** 2) continue;
         if (this.meets(v, cx, cy, cz, i, T)) this.ram(v, i, speed);
       }
     }
@@ -323,7 +324,7 @@ export class Props implements IProps {
       const lean = sp > .5 ? 1 : 0, a = rng.next() * 6.283, tx = lean ? dx : Math.cos(a), tz = lean ? dz : Math.sin(a), hy = d.half.y * s, throwK = clamp((sp - 9) / 30, 0, 1), w = clamp(.75 + sp * .045, .8, 2.6) * Math.min(1, 4 / hy + .35), carry = Math.max(0, w * hy * .55 * (1 - throwK) + sp * .62 * throwK);
       const r = this.whole(i, k, by, 11); if (r) { set3(A, tx * carry, 1 + throwK * 4.2, tz * carry); r.body.setLinvel(A, true); set3(W, tz * w * (1 + throwK), rng.range(-.5, .5) * (1 + throwK * 2), -tx * w * (1 + throwK)); r.body.setAngvel(W, true); r.grace = .55; }
     } else if (k.pieces.length === 0 || shoved || (whole && eff < d.breakSpeed * d.whole)) {
-      const r = this.whole(i, k, by, SMASH.life); if (r) { const light = clamp(60 / d.mass, .25, 1.1); set3(A, vx * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light, shoved ? .6 : 1.2 + sp * .16 * light, vz * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light); r.body.setLinvel(A, true); const w = shoved ? .8 : clamp(sp * .4, 2, 13) * Math.min(1, light + .2); set3(W, dz * w + rng.range(-.4, .4) * w, rng.range(-.7, .7) * w, -dx * w + rng.range(-.4, .4) * w); r.body.setAngvel(W, true); r.grace = shoved ? 0 : .5; }
+      const r = this.whole(i, k, by, SMASH.life); if (r) { const light = clamp(60 / d.mass, .25, 1.1), slow = d.mass > HEAVY ? HEAVE : 1; set3(A, vx * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light, shoved ? .6 : 1.2 + sp * .16 * light, vz * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light); r.body.setLinvel(A, true); const w = (shoved ? .8 : clamp(sp * .4, 2, 13) * Math.min(1, light + .2)) * slow; set3(W, dz * w + rng.range(-.4, .4) * w, rng.range(-.7, .7) * w, -dx * w + rng.range(-.4, .4) * w); r.body.setAngvel(W, true); r.grace = shoved ? 0 : .5; }
     } else this.shatter(k, i, x, y, z, quatFromHeading(TQ, head), s, vx, vy, vz, by, this.tint[i * 3], this.tint[i * 3 + 1], this.tint[i * 3 + 2]);
     this.extras(k, i, x, y, z, s, vx, vy, vz, sp, by, shoved);
     g.events.emit('smash', { type: d.id, value: d.value, force: clamp(.4 + eff / 25, .5, 3), pos: v3(x, y + d.half.y * s, z), vel: v3(vx, vy, vz), material: d.material, big: d.value >= 180 || d.mass >= 200, instigator: by });
@@ -409,8 +410,8 @@ export class Props implements IProps {
         r.cool = .3; r.by = by; r.ref.instigator = by; r.ref.until = now + SMASH.credit; const k = r.kind >= 0 ? this.kinds[r.kind] : null;
         if (r.mass > 25) { const f = -(r.mass / (r.mass + kg)) * .4 * kg / Math.max(1, v.mods.ram); set3(B, rx * f, 0, rz * f); this.g.vehicles.kick(v, B); }
         if (k && k.pieces.length && rel * this.massK(kg) > k.def.breakSpeed * .8) { rotate(B, r.q, set3(B, r.dx, r.dy, r.dz)); const x = r.p.x + B.x, y = r.p.y + B.y, z = r.p.z + B.z, i = r.prop; TQ.x = r.q.x; TQ.y = r.q.y; TQ.z = r.q.z; TQ.w = r.q.w; const s = r.scale, cr = r.r, cg = r.g, cb = r.b; this.retire(r); this.shatter(k, i, x, y, z, TQ, s, v.vel.x, 1, v.vel.z, by, cr, cg, cb); set3(B, r.p.x, r.p.y, r.p.z); set3(A, v.vel.x * .4, 2, v.vel.z * .4); this.g.fx?.burst(k.def.material === 'plant' ? 'leaves' : k.def.material === 'wood' ? 'splinters' : 'metal', B, { vel: A, power: .8 }); break; }
-        const side = Math.sign(lx || rng.next() - .5) * (1 + rel * .16); set3(B, v.vel.x * rng.range(.82, 1.12) + v.right.x * side, 1.6 + rel * rng.range(.05, .13), v.vel.z * rng.range(.82, 1.12) + v.right.z * side); r.body.setLinvel(B, true);
-        const w = clamp(rel * .35, 2, 13) / Math.max(.8, r.mesh.size); set3(W, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); r.body.setAngvel(W, true); r.sleep = false; break;
+        const side = Math.sign(lx || rng.next() - .5) * (1 + rel * .16), slow = r.mass > HEAVY ? HEAVE : 1; set3(B, (v.vel.x * rng.range(.82, 1.12) + v.right.x * side) * slow, (1.6 + rel * rng.range(.05, .13)) * slow, (v.vel.z * rng.range(.82, 1.12) + v.right.z * side) * slow); r.body.setLinvel(B, true);
+        const w = (clamp(rel * .35, 2, 13) * slow) / Math.max(.8, r.mesh.size); set3(W, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); r.body.setAngvel(W, true); r.sleep = false; break;
       }
     }
   }
@@ -595,6 +596,11 @@ export class Props implements IProps {
   borrow(rigid: Rigid[], light: Light[]): () => void { const r = this.rigid, l = this.light, k = this.clock; this.rigid = rigid; this.light = light; return () => { this.rigid = r; this.light = l; this.clock = k; this.soupStill = false; this.soupN = -1; this.dirty = true; }; }
   /** Replay: this one stands or is gone, for the picture only. Whoever uses it puts everything back. */
   seem(i: number, stands: boolean): void { this.state[i] = stands ? STAND : GONE; this.dirty = true; }
+  /** Parked cars within r metres that still stand: x, y, z, heading, half width, half length. For the shade under them (vehicle/view.ts). */
+  parkedNear(x: number, z: number, r: number, put: (x: number, y: number, z: number, heading: number, hx: number, hz: number) => void): void {
+    const P = this.pos, x1 = Math.floor((x + r) / CELL), z1 = Math.floor((z + r) / CELL); for (let ix = Math.floor((x - r) / CELL); ix <= x1; ix++) for (let iz = Math.floor((z - r) / CELL); iz <= z1; iz++) {
+      const l = this.grid.get(key(ix, iz)); if (l) for (let q = 0; q < l.length; q++) { const i = l[q], k = this.kinds[this.type[i]], o = i * 4; if (k.car && this.state[i] === STAND && (P[o] - x) ** 2 + (P[o + 2] - z) ** 2 < r * r) put(P[o], P[o + 1], P[o + 2], P[o + 3], k.def.half.x * this.size[i], k.def.half.z * this.size[i]); } }
+  }
   /** For tests and the debug API. */
   isStanding(i: number): boolean { return this.state[i] === STAND; }
   get loose(): readonly { on: boolean; p: V3; vel: V3; kind: number; age: number; by: ActorId; mass: number }[] { return this.rigid; }

@@ -26,13 +26,14 @@ export async function lap(r: Rig, id: string, hands: Hands, o: { traffic?: numbe
   r.start('race', id); r.until(() => v.phase === 'play', 14); r.g.traffic.density = o.traffic ?? 0; if (!o.rivals) { r.g.rivals.clear(); if (!o.traffic) for (const q of [...r.g.vehicles.list]) if (q.kind === 'traffic') r.g.vehicles.despawn(q); } let was = false, t = 0, done = '';
   r.until(() => {
     const p = P(), T = v.turn as any; t += 1 / 60; if (p.wrecked && !was) out.wrecks++; was = p.wrecked;
-    if (T && !cur && T.dist < 60 && T.x !== undefined) { const key = `${Math.round(T.x / 8)},${Math.round(T.z / 8)},${Math.sign(T.angle)}`; if (key !== done) cur = { key, x: T.x, z: T.z, to: T.to, base: T.to - T.angle, half: T.half, angle: T.angle, t0: NaN, t, apex: 99, into: p.speed, slide: 0, hit: false, low: 99 }; }
+    if (T && !cur && T.dist < 60 && T.x !== undefined) { const key = `${Math.round(T.x / 8)},${Math.round(T.z / 8)},${Math.sign(T.angle)}`; if (key !== done) cur = { key, x: T.x, z: T.z, to: T.to, base: T.to - T.angle, half: T.half, r: T.r ?? 0, angle: T.angle, t0: NaN, t, apex: 99, into: p.speed, slide: 0, hit: false, low: 99 }; }
     if (cur) {
       const dx = p.pos.x - cur.x, dz = p.pos.z - cur.z, back = dx * Math.sin(cur.base) + dz * Math.cos(cur.base), on = -dx * Math.sin(cur.to) - dz * Math.cos(cur.to), side = Math.abs(dx * Math.cos(cur.to) - dz * Math.sin(cur.to)), h = wrapPi(headingOf(p.vel.x, p.vel.z) - cur.to), d = Math.hypot(dx, dz);
       if (Number.isNaN(cur.t0) && back < 60) cur.t0 = t; if (d < 35) { cur.apex = Math.min(cur.apex, p.speed); if (p.drifting) cur.slide = Math.max(cur.slide, Math.abs(p.driftAngle)); }
       const end = (ok: boolean, why: string) => { out.took.push({ key: cur.key, ok, t: ok && why === 'in' ? t - cur.t0 : NaN, apex: cur.apex, into: cur.into, angle: cur.angle, slide: cur.slide, why: why + (cur.low < 99 ? ` in lane ${cur.low.toFixed(0)}/${cur.half}` : ''), hit: cur.hit }); done = cur.key; cur = null; };
       if (p.stun > 0.12 || p.wrecked) cur.hit = true; if (on > 24 && on < 60) cur.low = Math.min(cur.low, side); if (d > 130) { cur = null; return false; } /* put somewhere else */
       if (on > 24 && side < cur.half + 3 && Math.abs(h) < 0.6) cur.in = true; // in the new street, along it: that is a corner taken, whatever happens after it
+      if (cur.r > 40) { if (v.compass || v.around) cur.lost = true; if (p.wrecked) end(!cur.lost, 'wreck'); else if (back < -20 || d > 90 && t - cur.t > 1.5) end(!cur.lost, 'long'); return v.phase !== 'play'; } // a long bend of the road: taken when the car is still on its way behind it
       if (p.wrecked) end(!!cur.in, 'wreck'); else if (on > 60 && cur.in) end(true, side < 25 ? 'in' : 'far'); else if (cur.in && T && Math.hypot(T.x - cur.x, T.z - cur.z) > 25 && T.dist < 25) end(true, 'next'); else if (d > 95 || t - cur.t > 9) end(!!cur.in, `out ${on.toFixed(0)} ${side.toFixed(0)}`);
     }
     return v.phase !== 'play' || !!r.modes.raceRules.me.e.finished;

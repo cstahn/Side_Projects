@@ -10,6 +10,7 @@ import { initRapier, Physics } from '../src/physics/physics';
 import { Assets } from '../src/render/assets';
 import { Props, RIGID } from '../src/world/props';
 import { PROP_TYPES, PROPS, propLamps } from '../src/world/propdefs';
+import '../src/world/propdefs-rustwater';
 import { createSetPieces, crane, FALL, WARN, type SetPieces } from '../src/world/setpieces';
 
 const STEP = 1 / 60;
@@ -67,6 +68,13 @@ describe('driving through things', () => {
   test('a slow car is stopped by a tree and does not break it', () => { const i = W.props.add('tree', v3(0, 0, -8), 0), v = W.car(0, 0, 0, 7); W.run(2); expect(W.props.isStanding(i)).toBe(true); expect(v.pos.z).toBeGreaterThan(-6.2); expect(Math.abs(v.vel.z)).toBeLessThan(2.5); });
   test('props beside the car are left alone', () => { const a = W.props.add('lamp', v3(1.6, 0, -20), 0), b = W.props.add('cone', v3(-1.5, 0, -20), 0); W.car(0, 0, 0, 50); W.run(1); expect(W.props.isStanding(a) && W.props.isStanding(b)).toBe(true); });
   test('a nudge shoves a dumpster loose without bursting it', () => { const i = W.props.add('dumpster', v3(0, 0, -7), 0); W.car(0, 0, 0, 7); W.run(1.2); expect(W.props.isStanding(i)).toBe(false); const l = W.props.loose.filter((r) => r.on); expect(l).toHaveLength(1); expect(l[0].kind).toBeGreaterThanOrEqual(0); expect(l[0].p.z).toBeLessThan(-7.2); });
+  test('a wagon goes over wherever it is hit, pays, and is not shot across the yard; at walking pace it is a wall', () => {
+    for (const id of ['wagon_tank', 'wagon_hopper']) for (const off of [-5.4, 0, 5.4]) {
+      const w = world(); w.props.add(id, v3(0, 0, -12), 0); const v = w.car(off, 0, 0, 45); let far = 0; for (let k = 0; k < 20; k++) { w.run(.15); for (const r of w.props.loose) if (r.on && r.kind >= 0) far = Math.max(far, Math.hypot(r.p.x, r.p.z + 12)); }
+      const e = w.smashes.filter((q) => q.type === id); expect(e, `${id} ${off}`).toHaveLength(1); expect(e[0].value).toBeGreaterThanOrEqual(900); expect(e[0].big).toBe(true); expect(far, `${id} ${off} slid`).toBeGreaterThan(2); expect(far).toBeLessThan(45); expect(v.vel.z).toBeLessThan(0);
+    }
+    const w = world(), i = w.props.add('wagon_tank', v3(0, 0, -12), 0); w.car(0, 0, 0, 8); w.run(2); expect(w.props.isStanding(i)).toBe(true);
+  });
   test('heavy things cost more speed, a ram plate and boost cost less', () => {
     const lost = (type: string, f: (v: Vehicle) => void = () => {}) => { const w = world(); w.props.add(type, v3(0, 0, -8), 0); const v = w.car(0, 0, 0, 45); f(v); w.run(.6); return 45 + v.vel.z; };
     const cone = lost('cone'), lamp = lost('lamp'), statue = lost('statue'); expect(cone).toBeLessThan(.4); expect(lamp).toBeGreaterThan(1.5); expect(lamp).toBeLessThan(6); expect(statue).toBeGreaterThan(8); expect(statue).toBeLessThan(20);

@@ -13,6 +13,7 @@ const at = (x: number, y: number, z: number, yaw: number, pitch: number, pitch1:
 export const STANDS: Record<string, Stand> = {
   crane: at(58.3, 10.1, 12.3, 0.748, -0.18, -0.08),
   'window-shopping/crane': at(64.4, 10, -2.8, 0.781, -0.206, -0.105), // its arm comes down on the other side, over the generator
+  'level-five/crane': at(126, 9, -43.5, 1.44, -0.12, -0.02), // from the building site: the burning yard in front, the half-built house beside it. Four-Way Stop looks from the crossing
   rwdepot: at(-665.5, 22, 557.9, -0.707, -0.04, 0.057),
   rwbridge: at(-837.4, 8, 180.5, 1.87, -0.254, -0.154),
   rwgantry: at(-863, 15, 10, -0.022, 0.005, 0.105),

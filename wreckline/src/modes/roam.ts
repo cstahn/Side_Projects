@@ -13,6 +13,11 @@ import { navOf } from '../rivals/nav';
 import { facing } from '../rivals/open';
 import { CrashMarks } from './crash/marks';
 import { FREE, lightAt, type EventDef } from './events';
+import { FirstFind } from './firstfind';
+import type { Respawn } from './respawn';
+import { Again } from '../tasks/again';
+import type { Collect } from '../tasks/collect';
+import { nameOf } from '../tasks/hunt';
 import { stake } from './duel';
 import { Lead, onRoads } from './lead';
 import { Steady } from './steady';
@@ -27,7 +32,7 @@ const THERE = 35, STAY = 4;
 /** Seconds a chain may outlive the clock of the rush. Seconds between two notes of where the car was, how many are kept, and how many a wreck goes back. */
 const EXTRA = 6, NOTE = 0.25, NOTES = 16, BACK = 5;
 /** What a press starts. A job also says what to do and what it pays, and how many seconds the offer still stands. */
-export interface Offer { name: string; kind: 'race' | 'crash' | 'duel' | 'job'; id: string; line?: string; reward?: string; left?: number }
+export interface Offer { name: string; kind: 'race' | 'crash' | 'duel' | 'job' | /** a missed jump or gate, once more */ 'again'; id: string; line?: string; reward?: string; left?: number }
 interface Mark { x: number; y: number; z: number; h: number }
 export class Roam implements Rules {
   readonly grid = false; readonly outro = 2.4; /** In the rush one is back after a breath (TOTAL LOSS, score/insurance.ts), unless a car is on its way that can still save the multiplier. */ get wreckShow(): number { return this.roaming ? 3 : (this.m.g.score as { saving?: boolean } | undefined)?.saving ? 2.8 : 1.5; }
@@ -35,8 +40,10 @@ export class Roam implements Rules {
   private e!: EventDef; private star = 0; private minute = false; private spot_: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private last: Spot = { pos: { x: 0, y: 0, z: 0 }, heading: 0, speed: 21 }; private saveT = 0; private roaming = false;
   /** Orange columns of the crash sites. */ readonly marks: CrashMarks;
   /** What a press of the lights starts right now. */ offer: Offer | null = null; private offT = 0; private press = false; private age = 0; private last_: Offer | null = null; private lastT = 9;
+  private readonly again: Again;
+  /** Nothing found yet: one task to begin with. */ private readonly first: FirstFind;
   private turn = 0; private lead = new Lead(); private shown = ''; /** Where the car stood on its wheels, four times a second, newest last. */ private trail: Mark[] = Array.from({ length: NOTES }, () => ({ x: 0, y: 0, z: 0, h: 0 })); private kept = 0; private noteT = 0; private fell = false; private extra = -1;
-  constructor(private m: Modes) { this.marks = new CrashMarks(m.g); m.g.events.on('playerReset', () => { if (!m.live || m.view.mode !== 'roam' || m.view.phase !== 'play' || !this.shown) return; this.lead.clear(true); this.steady.clear(); this.guide(0); }); m.g.events.on('wreck', (e) => { if (e.victim.kind === 'player') this.fell = e.cause === 'fall'; }); }
+  constructor(private m: Modes) { this.marks = new CrashMarks(m.g); this.first = new FirstFind(m); this.again = new Again(m.g, () => m.g.tasks?.collect as Collect | undefined); m.g.events.on('playerReset', () => { if (!m.live || m.view.mode !== 'roam' || m.view.phase !== 'play' || !this.shown) return; this.lead.clear(true); this.steady.clear(); this.guide(0); }); m.g.events.on('wreck', (e) => { if (e.victim.kind === 'player') this.fell = e.cause === 'fall'; }); }
 
   begin(e: EventDef, again: boolean): void {
     const g = this.m.g, p = g.vehicles.player, view = this.m.view; this.e = e; this.star = 0; this.minute = false; const free = e.id === FREE;
@@ -44,7 +51,7 @@ export class Roam implements Rules {
       if (this.m.fromRoam) this.from = { pos: { ...this.last.pos }, heading: this.last.heading, speed: 25 }; else if (!again || this.m.fromMenu) { const S = RUSH_AT[this.turn++ % RUSH_AT.length], s = g.world.resetPoint(S.pos, S.heading); this.from = { pos: { ...s.pos }, heading: s.heading, speed: 25 }; } // a retry keeps its place, a fresh start from the menu does not
       if (this.from) { const s = g.world.resetPoint(this.from.pos, this.from.heading); this.m.place(p, s, 28); }
     }
-    if (free) { const s = this.m.takeSession(); if (s) { const nav = navOf(g.world as never), G = this.m.goal, o = this.spot_; if (G && nav && ontoWay(g, nav, p, onRoads(nav, G.pos), o, { ...s.pos })) this.m.place(p, o, 14); else { const near = nav?.snap(s.pos, undefined, 90), off = !!near && (near.dist > nav!.edges[near.edge].half + 3 || Math.abs(g.world.groundY(s.pos.x, s.pos.z) - s.pos.y) > 2); this.m.place(p, off ? g.world.resetPoint(s.pos, s.heading) : s, 14); } /* off the road or in a ditch: on the road beside it. Back from a crash or a duel with somewhere to go: facing that way */ this.lead.clear(true); } else this.m.place(p, g.world.resetPoint(ROAM_AT.pos, ROAM_AT.heading), 25); this.m.challenge.begin(); }
+    if (free) { const s = this.m.takeSession(); if (s) { const nav = navOf(g.world as never), G = this.m.goal, o = this.spot_; if (G && nav && ontoWay(g, nav, p, onRoads(nav, G.pos), o, { ...s.pos })) this.m.place(p, o, 14); else { const near = nav?.snap(s.pos, undefined, 90), off = !!near && (near.dist > nav!.edges[near.edge].half + 3 || Math.abs(g.world.groundY(s.pos.x, s.pos.z) - s.pos.y) > 2); this.m.place(p, off ? g.world.resetPoint(s.pos, s.heading) : s, 14); } /* off the road or in a ditch: on the road beside it. Back from a crash or a duel with somewhere to go: facing that way */ this.lead.clear(true); } else this.m.place(p, g.world.resetPoint(ROAM_AT.pos, ROAM_AT.heading), 25); this.m.challenge.begin(); this.first.begin(); }
     this.roaming = free; this.extra = -1; this.kept = 0; this.noteT = 0; this.fell = false; this.offer = this.last_ = null; this.lastT = 9; this.offT = this.age = 0; this.press = false; this.saveT = 0; this.keep(); this.aimAt();
     view.objective = free ? '' : 'Smash. Bank. Repeat.'; this.m.open(free ? 'roam' : lightAt(e.hour) === 'night' ? 'rush' : 'sundown', 'cool'); if (!free) this.board();
   }
@@ -55,7 +62,7 @@ export class Roam implements Rules {
     const g = this.m.g, view = this.m.view; if (view.phase !== 'play') return; if ((this.saveT -= dt) <= 0) { this.saveT = 0.5; this.keep(); if (this.roaming) this.m.noteStreet(); } if ((this.noteT -= dt) <= 0) { this.noteT = NOTE; this.note(); }
     if (this.roaming) {
       this.age += dt; if (this.offer) { this.last_ = this.offer; this.lastT = 0; } else this.lastT += dt; if ((this.offer || (this.last_?.kind === 'job' && this.lastT < 0.6)) && !g.vehicles.player.wrecked && (g.input.pressed('flash') || g.input.pressed('confirm'))) { this.press = true; return; } /* the button may go away under the thumb: that still counts */
-      this.m.challenge.step(dt); this.guide(dt); return;
+      this.m.challenge.step(dt); this.first.step(dt); this.again.step(dt); this.guide(dt); return;
     }
     const goals = this.e.goals!, s = g.score.total; while (this.star < 3 && s >= goals[this.star]) { this.star++; this.m.say('star', 'good', 0, String(this.star)); g.audio.play('ui_star'); } this.board();
     if (!this.minute && view.timeLeft! <= 60) { this.minute = true; this.m.say('minute', 'cool', 2.5); }
@@ -76,7 +83,7 @@ export class Roam implements Rules {
     if (this.roaming && C.state !== 'none') { if (this.shown !== 'lead') this.blank(); const L = this.lead, to = C.line_; if (C.state === 'follow' && C.who && to) { this.shown = 'lead'; if (this.leads !== C.who.id) { this.leads = C.who.id; L.clear(); this.steady.clear(); } L.step(g, navOf(g.world as never), me, to, dt); view.next = to; view.nextName = `Follow ${C.who.name}`; view.aim = L.aim; view.left = L.left; view.route = L.route; view.turn = L.sign.turn; view.turn2 = L.sign.turn2; view.around = L.sign.around; view.then = me.wrecked ? null : L.then; view.road = L.road; this.steady.step(me, view, to, L.left, L.wild, dt, L.wild || L.sign.around ? L.aim : null); } return; } this.leads = 0;
     const G = this.roaming && !job?.target ? m.goal : null; if (G) { // a job that was taken comes first: it has a clock. The place the player chose is back on the sign when the job is over
       to = G.pos; key = G.kind + G.id; if (G.kind === 'rival') { const r = g.rivals.list.find((q) => String(q.id) === G.id || (q as { key?: string }).key === G.id); if (r) Object.assign(G.pos, r.vehicle.pos); }
-      if (Math.hypot(G.pos.x - me.pos.x, G.pos.z - me.pos.z) < THERE && G.kind !== 'rival' /* somebody to race: one stays behind them */ && !me.wrecked && this.age > 1) { this.want = G.id; if (G.kind === 'place' && !this.visited.has(G.id)) { this.visited.add(G.id); g.score.action('task', 'SIGHTSEEING', 500); g.save.d.scrap += 20; g.save.touch(); g.ui.tag('+20 SCRAP', me.pos); } this.blank(); m.setGoal(null); m.say('arrived', 'good', 0, G.name); g.audio.play('collect', { vol: 0.8 }); g.haptics.pulse(0.5, 40); return; }
+      if (Math.hypot(G.pos.x - me.pos.x, G.pos.z - me.pos.z) < THERE && G.kind !== 'rival' /* somebody to race: one stays behind them */ && !G.order /* there is something to be done there, not only to be reached */ && !me.wrecked && this.age > 1) { this.want = G.id; if (G.kind === 'place' && !this.visited.has(G.id)) { this.visited.add(G.id); g.score.action('task', 'SIGHTSEEING', 500); g.save.d.scrap += 20; g.save.touch(); g.ui.tag('+20 SCRAP', me.pos); } this.blank(); m.setGoal(null); m.say('arrived', 'good', 0, G.name); g.audio.play('collect', { vol: 0.8 }); g.haptics.pulse(0.5, 40); return; }
     } else if (job) { to = job.target; key = 'job' + job.id; name = job.title; } else { this.blank(); return; }
     if (key !== this.shown) { this.blank(); this.shown = key; } view.nextName = name; if (!to) { this.lead.clear(); view.next = view.route = view.aim = view.left = undefined; view.turn = view.turn2 = view.then = null; view.around = false; return; }
     if (key !== this.movKey) { this.movKey = key; this.movT = 0; this.mov = !!G && G.kind === 'rival'; Object.assign(this.movAt, to); } else if (G?.kind !== 'rival' && (this.movT += dt) > (this.mov ? 2 : 0.8)) { const far = Math.hypot(to.x - this.movAt.x, to.z - this.movAt.z); this.mov = far > 3 && far < 150; /* further than that it is simply another place */ this.movT = 0; Object.assign(this.movAt, to); }
@@ -88,12 +95,13 @@ export class Roam implements Rules {
   /** Starting a run inside a physics step would pull the floor away under the others: do it between frames. */
   frame(realDt: number): void {
     if (this.roaming) this.m.challenge.frame(); this.marks.update(realDt, this.roaming); if (!this.roaming || this.m.view.phase !== 'play') return; const g = this.m.g, m = this.m, me = g.vehicles.player;
-    if (this.press) { this.press = false; const o = this.offer ?? this.last_; this.last_ = null; if (o) { this.keep(); this.drop(); if (o.kind === 'job') { if (!g.tasks.accept?.()) m.say('jobGone', 'cool', 0, o.name); return; } if (o.kind === 'duel') { m.challenge.accept(o.id); return; } if (o.kind === 'crash') g.startRun('pileup', 'crash-' + o.id); else g.startRun('race', o.id); return; } }
+    if (this.press) { this.press = false; const o = this.offer ?? this.last_; this.last_ = null; if (o) { this.keep(); this.drop(); if (o.kind === 'again') { const s = this.again.go(); if (s) { (g.score as { fumble?(still: boolean): number }).fumble?.(true); (g as { respawn?: Respawn }).respawn?.back(false, s); g.audio.play('go', { vol: 0.6 }); } return; } if (o.kind === 'job') { if (!g.tasks.accept?.()) m.say('jobGone', 'cool', 0, o.name); return; } if (o.kind === 'duel') { m.challenge.accept(o.id); return; } if (o.kind === 'crash') g.startRun('pileup', 'crash-' + o.id); else g.startRun('race', o.id); return; } }
     // a ring lies on the road, so racing through it means nothing. Never while a side task runs or a rival leads the way
-    if (this.age < 0.6 || m.challenge.state !== 'none' || g.tasks.current) { if (this.offer) this.drop(); return; }
+    if (this.age < 0.6 || m.challenge.state !== 'none' || g.tasks.current || m.goal?.order /* one thing at a time */) { if (this.offer) this.drop(); return; }
     const asked = this.offer?.kind === 'job' && !!g.tasks.proposal; /* a button does not change under the thumb: a job on offer has its eight seconds */ const C = m.challenge; C.prey = m.goal?.kind === 'rival' ? m.goal.id : ''; const hunt = !!C.hunted(); /* beside the one the player is after, LIGHTS means that one: no ring in between */ const ring = me.wrecked || asked || hunt ? null : C.ring(), here = me.wrecked || asked || hunt ? null : this.marks.inside(undefined, this.want), site = ring && ring.id === this.want ? null : here, line = site ? null : ring, /* two rings in one place: the one the player drove to */ duel = site || line || me.wrecked || asked || (this.offer && this.offer.kind !== 'duel' && this.offer.kind !== 'job' && !hunt) ? null : m.challenge.ahead(realDt, this.offer?.kind === 'duel' ? this.offer.id : '');
     if (site || line || duel) {
       this.offT = STAY; const id = site?.id ?? line?.id ?? duel!.key, kind = site ? 'crash' : line ? 'race' : 'duel'; if (this.offer?.id !== id) { const name = site?.name ?? line?.name ?? duel!.name; this.offer = { id, name, kind, ...(duel ? { reward: `You win: ${stake(g.save.d, duel.key as never)}` } : {}) }; g.ui.hint(`${name.toUpperCase()}: PRESS LIGHTS TO ${site ? 'CRASH HERE' : line ? 'RACE' : 'CHALLENGE'}`); g.audio.play('ui_tap', { vol: 0.6 }); }
+    } else if (this.again.miss && !me.wrecked && (!this.offer || this.offer.kind === 'again')) { const c = this.again.miss, id = 'again-' + c.id; if (this.offer?.id !== id) { this.offer = { id, kind: 'again', name: nameOf(c) }; g.audio.play('ui_tap', { vol: 0.6 }); } this.offT = 0;
     } else if (g.tasks.proposal && (!this.offer || this.offer.kind === 'job') && !me.wrecked) { const q = g.tasks.proposal, id = 'job-' + q.id; if (this.offer?.id !== id) { this.offer = { id, kind: 'job', name: q.title, line: q.line, reward: q.reward, left: q.left }; g.audio.play('ui_tap', { vol: 0.6 }); } this.offer.left = q.left; this.offT = 0;
     } else if (this.offer && (this.offT -= realDt) <= 0) { if (this.offer.kind === 'duel') m.challenge.declined(this.offer.id); this.drop(); }
   }

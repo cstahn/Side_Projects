@@ -75,7 +75,7 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quater
 export class Hunt {
   near: Near | null = null; private hint: Near = { item: null!, name: '', dist: 0, up: 0 }; private look = 0; private heard = new Map<string, number>(); private close: Collectible[] = [];
   private spots = new Map<string, Spot[]>(); private meshes = new Map<string, THREE.InstancedMesh>(); private t = 0; private hooked = false; private tune: { at: number; n: Note }[] = [];
-  constructor(private g: Game, private finds: Collect) { g.events.on('honk', (e) => { if (e.v === g.vehicles.player) this.honk(); }); g.events.on('runStart', () => { this.near = null; this.heard.clear(); }); }
+  constructor(private g: Game, private finds: Collect) { g.events.on('honk', (e) => { if (e.v === g.vehicles.player) this.honk(); }); g.events.on('runStart', () => { this.near = null; this.heard.clear(); this.tune.length = 0; }); }
 
   // ---------------------------------------------------------------- prizes
   private pick(k: 'horn' | 'roof'): number { return this.g.save.d.tally?.[k] ?? 0; }
@@ -110,7 +110,8 @@ export class Hunt {
   }
   /** Where the big one of a district stands. */ place(d: DistrictId): V3 { const [x, , z] = LOOT[d].big.at; return V(x, this.g.world.groundY(x, z), z); }
   private hornOf(): readonly Note[] | null { const i = this.pick('horn'); return i > 0 ? LOOT[DISTRICTS[i - 1]]?.horn.tune ?? null : null; }
-  private honk(): void { const T = this.hornOf(); if (!T || this.tune.length) return; for (const n of T) this.tune.push({ at: this.t + n[0], n }); }
+  /** While driving the notes come with the steps of the game. In a menu nothing steps, so there they are played by the clock on the wall, at once. */
+  private honk(): void { const T = this.hornOf(), g = this.g; if (!T) return; if (!g.playing || g.paused) { this.tune.length = 0; for (const [at, s, rate, vol] of T) setTimeout(() => g.audio?.play(s, { rate, vol }), at * 1000); return; } if (this.tune.length) return; for (const n of T) this.tune.push({ at: this.t + n[0], n }); }
 
   // ---------------------------------------------------------------- looking
   /** Free roam with nothing else to do. */

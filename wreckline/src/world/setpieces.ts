@@ -29,7 +29,7 @@ export const WARN = 0.4;
 /** Seconds from letting go to the ground, by the first part of the id: how long somebody has to wait for it, and when the camera must be there (modes/crash/camera.ts). */
 export const FALLS: Record<string, number> = { crane: 2.32, cone: 2.65, watertower: 1.63, chimney: 2.6, rwbridge: 1.97, rwgantry: 1.67, rwdepot: 1.97, trestle: 2.87, boardwalk: 1.88 };
 /** DROP IT at speed: it comes down when the car is still this far away, metres, and to manage that it falls up to so many times as fast. */
-export const DROP = { before: 34, haste: 1.75, /** Nothing hesitates when it was asked for. */ warn: 2.5 } as const;
+export const DROP = { before: 34, haste: 1.75, /** Asked for from far away it falls this slowly at most, so that it comes down near the car and not somewhere at the end of the street. */ slow: 0.68, /** Nothing hesitates when it was asked for. */ warn: 2.5 } as const;
 const fallOf = (id: string): number => FALLS[id.split(/[-.]/)[0]] ?? 0;
 /** The player's actor id. */
 const ME: ActorId = 1;
@@ -47,7 +47,7 @@ export abstract class SetPiece {
     const i = this.info; this.g.events.emit('setPieceFired', { id: i.id, name: i.name, by, pos: { ...i.pos }, routeBreaker: i.routeBreaker }); return true;
   }
   step(dt: number): void {
-    if (this.haste > 1 && this.phase !== 'landed') dt *= this.phase === 'warning' ? DROP.warn : this.haste;
+    if (this.haste !== 1 && this.phase !== 'landed') dt *= this.phase === 'warning' ? DROP.warn : this.haste;
     this.t += dt;
     if (this.phase === 'warning' && this.t >= WARN) { this.phase = 'action'; this.t = 0; this.onAction(); }
     this.move(dt);
@@ -110,7 +110,7 @@ export class SetPieces implements ISetPieces {
     for (const p of this.pieces) p.step(dt);
   }
   /** The one who pressed DROP IT is on the way there at speed: it lands when they are nearly there, not behind them. */
-  private hurry(p: SetPiece): void { const v = this.g.vehicles?.player, T = fallOf(p.info.id); if (!v || !T || v.speed < 8) { p.haste = 1.01; return; } const d = Math.hypot(p.info.pos.x - v.pos.x, p.info.pos.z - v.pos.z); p.haste = clamp((T * v.speed) / Math.max(1, d - DROP.before), 1.01, DROP.haste); }
+  private hurry(p: SetPiece): void { const v = this.g.vehicles?.player, T = fallOf(p.info.id); if (!v || !T || v.speed < 8) { p.haste = 1.01; return; } const d = Math.hypot(p.info.pos.x - v.pos.x, p.info.pos.z - v.pos.z); p.haste = clamp((T * v.speed) / Math.max(1, d - DROP.before), DROP.slow, DROP.haste); }
   postPhysics(): void { for (const p of this.pieces) p.after(); }
   /** Standing pieces far away cost less: no shadow and no reflection from about 140 m, nothing at all when too far to be seen. */
   private stages: { p: SetPiece; objs: THREE.Object3D[]; zone: number; far: number }[] = []; private stageT = 0;
@@ -120,7 +120,9 @@ export class SetPieces implements ISetPieces {
       for (const o of s.objs) o.traverse((m) => { const base = (m.userData.layers0 ??= m.layers.mask) as number; m.layers.mask = z === 0 ? base : z === 1 ? base & 1 : 0; });
     }
   }
-  update(_dt: number, realDt: number, alpha: number): void { if (++this.stageT % 8 === 0) this.stage(); for (const p of this.pieces) p.draw(alpha); if (this.lookT > 0 && (this.lookT -= realDt) <= 0) { const c = this.coming; if (c && c.life > 0 && this.g.vehicles?.player?.wrecked) { c.life -= .1; this.lookT = .1; } else { this.coming = null; this.look(null); } } }
+  update(_dt: number, realDt: number, alpha: number): void { if (++this.stageT % 8 === 0) this.stage(); for (const p of this.pieces) p.draw(alpha); if (this.lookT > 0 && (this.lookT -= realDt) <= 0) { const c = this.coming; if (c && c.life > 0 && this.watched()) { c.life -= .1; this.lookT = .1; } else { this.coming = null; this.look(null); } } }
+  /** The look stays until it is down: for a wreck always, for a driver as long as it still lies ahead. Before that it let go half a second too soon, and the fall was never seen from the road. */
+  private watched(): boolean { const v = this.g.vehicles?.player, m = this.mine; return !!v && !!m && (v.wrecked || (m.x - v.pos.x) * v.fwd.x + (m.z - v.pos.z) * v.fwd.z > 20); }
   // the camera glances at what you just set off, then lets go
   private lookT = 0; private mine: V3 | null = null; /** Still falling. A wrecked driver has nothing to steer, so the camera stays with it until it is down. */ private coming: { id: string; life: number } | null = null;
   private glance(p: SetPiece): void { const v = this.g.vehicles?.player; if (!v) return; const d = Math.hypot(v.pos.x - p.info.pos.x, v.pos.z - p.info.pos.z); if (d < 25 || d > 280 || !this.sees(v, p, d)) return; this.look({ x: p.info.pos.x, y: p.info.pos.y + 14, z: p.info.pos.z }); this.lookT = 2.6; this.coming = { id: p.info.id, life: 5 }; if (d > 45 && !v.wrecked) this.g.fx?.slowmo?.(0.5, 1.3, 0.5); }

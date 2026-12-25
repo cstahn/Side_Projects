@@ -19,9 +19,10 @@ function sees(r: CrashRig, x: number, y: number, z: number): boolean {
 describe('the last fall', () => {
   test('every set piece in a plan has a place for the camera, in the open, and nothing in between', async () => {
     const r = await city(); for (const s of allSites()) for (const p of s.plan) if (p.kind === 'setpiece') {
-      const S = standFor(p.ref!, s.id), at = `${s.id}: ${p.ref}`; expect(S, at).toBeTruthy(); const [x, y, z] = S!.from, q = r.g.setpieces.list.find((k) => k.id === p.ref)!.pos, d = Math.hypot(q.x - x, q.z - z); expect(y - r.g.world.groundY(x, z), at).toBeGreaterThan(2.5); expect(d, at).toBeGreaterThan(18); expect(d, at).toBeLessThan(100);
+      const S = standFor(p.ref!, s.id), at = `${s.id}: ${p.ref}`; expect(S, at).toBeTruthy(); const [x, y, z] = S!.from, q = r.g.setpieces.list.find((k) => k.id === p.ref)!.pos, d = Math.hypot(q.x - x, q.z - z); expect(y - r.g.world.groundY(x, z), at).toBeGreaterThan(2.5); expect(d, at).toBeGreaterThan(18); expect(d, at).toBeLessThan(130);
       const f = { x: q.x - x, y: q.y + 5 - y, z: q.z - z }, l = Math.hypot(f.x, f.y, f.z), h = r.g.physics.ray({ x, y, z }, { x: f.x / l, y: f.y / l, z: f.z / l }, l - 4, Layer.WORLD); expect(h, at).toBeFalsy();
     }
+    { const a = standFor('crane', 'four-way')!, b = standFor('crane', 'level-five')!; expect(Math.hypot(a.from[0] - b.from[0], a.from[2] - b.from[2]), 'two sites, one crane, two pictures').toBeGreaterThan(60); expect(Math.abs(a.yaw - b.yaw)).toBeGreaterThan(0.6); }
     for (const k of Object.keys(STANDS)) expect(r.g.setpieces.list.some((q) => q.id === k.split('/').pop()), k).toBe(true);
   }, SLOW);
 

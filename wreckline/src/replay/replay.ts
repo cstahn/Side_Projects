@@ -39,15 +39,16 @@ export class Replay {
   step(): void { this.tape.step(); }
   /** 0..1 on the time bar. */ share(f: number): number { return clamp((f - this.start) / Math.max(1, this.end - this.start), 0, 1); }
   get seconds(): number { return (this.end - this.start) / HZ; }
-  /** Vehicles wrecked so far on the tape. */ get wrecks(): number { let n = 0; for (const q of this.notes) if (q.kind === 'wreck' && q.f <= this.at) n++; return n; }
+  /** Cars wrecked so far. In a crash it is the number of the bill at that moment, elsewhere what the results count: wrecked by the player, their own car is none. */
+  get wrecks(): number { if (this.g.modes.view.mode === 'pileup') return this.tape.pile[clamp(Math.floor(this.at), this.start, this.end) % FRAMES]; let n = 0; for (const q of this.notes) if (q.kind === 'wreck' && q.by === 1 && q.f <= this.at && this.byUid.get(q.a)?.kind !== 'player') n++; return n; }
   /** The moments worth a mark on the time bar. */ get marks(): number[] { const S = this.story; return S ? [S.hit?.f, S.blast?.f, S.giant?.to].filter((f): f is number => f !== undefined).map((f) => this.share(f)) : []; }
 
   // ---------------------------------------------------------------- open and close
   open(kind: 'replay' | 'still', indoors = false): boolean {
     if (this.on) this.close(); if (kind === 'replay' && !this.ready) return false; const g = this.g, cam = g.gfx.camera, G = g.gfx as Any; this.kind = kind; this.on = true; this.indoors = indoors; this.zoom = this.tilt = 0; this.light = 1; this.over = 0; this.held = false; this.speed = 1; this.shot = null;
     { const view = cam.view?.enabled, e = cam.matrixWorld.elements, P = g.vehicles.player.pos; this.from.copy(cam.position); /* first the camera that is there: the picture goes on from it */ this.aim({ x: P.x, y: P.y + .6, z: P.z }, this.from); if (view) cam.clearViewOffset(); void e; }
-    const near = cam.near, fov = cam.fov, up = cam.up.clone(), P = g.gfx.post, post = { ...P }, U4 = [U.uSee, U.uLid].map((u) => u.value.clone()), lens = U.uLens.value.clone(), F = G.pipe.final.uniforms, exp = F.uExp.value, mirror = G.mirrorY, auto = G.autoScale; G.autoScale = false; /* a jump of the tape says nothing about the speed of the phone */ cam.near = .15; G.pipe.lens = this.lens.draw; this.base = indoors ? 1.12 : 1; this.fov = fov;
-    this.back.push(() => { cam.near = near; cam.fov = fov; cam.up.copy(up); cam.updateProjectionMatrix(); Object.assign(P, post); U.uSee.value.copy(U4[0]); U.uLid.value.copy(U4[1]); U.uLens.value.copy(lens); F.uExp.value = exp; G.mirrorY = mirror; G.autoScale = auto; G.pipe.lens = null; this.lens.drop(); g.camera.cut(); });
+    const near = cam.near, fov = cam.fov, up = cam.up.clone(), P = g.gfx.post, post = { ...P }, U4 = [U.uSee, U.uLid].map((u) => u.value.clone()), lens = U.uLens.value.clone(), F = G.pipe.final.uniforms, exp = F.uExp.value, mirror = G.mirrorY, high = G.highUp, auto = G.autoScale; G.highUp = false; /* the crash camera, far up, had switched the mirror of the wet road off */ G.autoScale = false; /* a jump of the tape says nothing about the speed of the phone */ cam.near = .15; G.pipe.lens = this.lens.draw; this.base = indoors ? 1.12 : 1; this.fov = fov;
+    this.back.push(() => { cam.near = near; cam.fov = fov; cam.up.copy(up); cam.updateProjectionMatrix(); Object.assign(P, post); U.uSee.value.copy(U4[0]); U.uLid.value.copy(U4[1]); U.uLens.value.copy(lens); F.uExp.value = exp; G.mirrorY = mirror; G.highUp = high; if (G.keepDepth) { G.keepDepth = false; G.resize(); } G.autoScale = auto; G.pipe.lens = null; this.lens.drop(); g.camera.cut(); });
     const stand = (this.stand = Object.create(g.vehicles) as Any), rig = (this.rig = Object.create(g.camera) as Any); const real = g.vehicles; Object.defineProperty(stand, 'list', { get: () => (this.kind === 'still' ? real.list : this.cast) }); Object.defineProperty(stand, 'player', { get: () => this.hero }); rig.mode = 'free'; rig.addShake = rig.kick = rig.cut = () => {};
     { // what points the way for the player has no place in a picture; and things of power-ups are not on the tape, they would hang in the air where they are now
       const hid: THREE.Object3D[] = []; for (const o of g.gfx.scene.children) { const m = ((o as THREE.Mesh).material as THREE.Material | undefined)?.name ?? ''; if (o.visible && (/^(crash-(marks|road|signs|arrows).*|columns|route-help|task-beams)$/.test(o.name) || /^(crash-(marks|road|signs|arrows).*|columns|route-help)$/.test(m) || o.name === 'task-beams' || (kind === 'replay' && o.name === 'powerups'))) { o.visible = false; hid.push(o); } } this.back.push(() => { for (const o of hid) o.visible = true; }); }
@@ -85,7 +86,7 @@ export class Replay {
     // the wrecks at the end, those near the player first
     car(this.end, o); let x = o.x * 2, z = o.z * 2, n = 2; const W: V3[] = [], i = (this.end % FRAMES) * CARS; for (let s = 0; s < CARS; s++) { const at = i + s; if (T.who[at] === NONE || !(T.cu[at * AT.CU + 5] & 1)) continue; const p = { x: T.cf[at * AT.CF], y: T.cf[at * AT.CF + 1], z: T.cf[at * AT.CF + 2] }; if (Math.hypot(p.x - o.x, p.z - o.z) < 45) { W.push(p); x += p.x; z += p.z; n++; } } const pile = { x: x / n, y: o.y, z: z / n }; let spread = 4; for (const p of W) spread = Math.max(spread, Math.min(24, Math.hypot(p.x - pile.x, p.z - pile.z) * .8));
     const m = hit ?? blast; /* in a crash the first hit: the blasts come by themselves after it */ this.best = clamp((m?.f ?? this.end - HZ * 4) - HZ * 2, this.start, this.end - HZ);
-    const a = V(), b = V(), ray = V(), dir = V(); return { start: this.start, end: this.end, hz: HZ, hit, blast, more, giant, pile, spread, car, way: (f) => { for (const w of [6, 12, 24, 60, 200]) { car(f - w, a); car(f + w, b); if (Math.hypot(b.x - a.x, b.z - a.z) > 2.5) return Math.atan2(b.x - a.x, b.z - a.z); } return 0; }, open: (p, y, d, h) => { ray.x = p.x; ray.y = p.y + 1.1; ray.z = p.z; const c = Math.cos(h); dir.x = Math.sin(y) * c; dir.y = Math.sin(h); dir.z = Math.cos(y) * c; let k = 1; for (const s of [0, -1.1, 1.1]) { ray.x = p.x + Math.cos(y) * s; ray.z = p.z - Math.sin(y) * s; const r = g.physics.ray(ray, dir, d, Layer.WORLD | Layer.PROP | Layer.SETPIECE); /* a tree or a post in front of the lens spoils a shot as well */ if (r) k -= (1 - r.dist / d) * (s ? .35 : 1); } return Math.max(0, k); } };
+    const a = V(), b = V(), ray = V(), dir = V(); return { start: this.start, end: this.end, hz: HZ, hit, blast, more, giant, wrecks: L.filter((n) => { if (n.kind !== 'wreck' || me.includes(n.a) || !this.byUid.has(n.a) || n.f < (hit?.f ?? 0) - HZ * 2) return false; car(n.f, o); return Math.hypot(n.p.x - o.x, n.p.z - o.z) < (crash ? 105 : 60); }).map((n) => ({ f: n.f, p: n.p, k: 1 })), sees: (q, f, p) => this.sees(q, f, p), aspect: g.gfx.camera.aspect, rest: W, pile, spread, car, way: (f) => { for (const w of [6, 12, 24, 60, 200]) { car(f - w, a); car(f + w, b); if (Math.hypot(b.x - a.x, b.z - a.z) > 2.5) return Math.atan2(b.x - a.x, b.z - a.z); } return 0; }, open: (p, y, d, h) => { ray.x = p.x; ray.y = p.y + 1.1; ray.z = p.z; const c = Math.cos(h); dir.x = Math.sin(y) * c; dir.y = Math.sin(h); dir.z = Math.cos(y) * c; let k = 1; for (const s of [0, -1.1, 1.1]) { ray.x = p.x + Math.cos(y) * s; ray.z = p.z - Math.sin(y) * s; const r = g.physics.ray(ray, dir, d, Layer.WORLD | Layer.PROP | Layer.SETPIECE); /* a tree or a post in front of the lens spoils a shot as well */ if (r) k -= (1 - r.dist / d) * (s ? .35 : 1); } return Math.max(0, k); } };
   }
   /** A car of the tape. What the tape does not know (geometry, data sheet) it finds in the real one behind it. */
   private ghost(a: Actor, dents: number[]): Ghost {
@@ -127,8 +128,9 @@ export class Replay {
   }
   /** Street furniture and shop windows as they were: standing until its time. Infinity = as they really are. */
   private city(f: number): void {
-    const P = this.g.props as Any, G = this.gone, n = f === Infinity ? G.length : last(G, f) + 1; if (n !== this.goneN) {
-      const was = this.goneN; if (was < 0 || n < was) { for (let k = Math.max(0, was < 0 ? 0 : n); k < G.length; k++) P.seem(G[k].i, k >= n); (this.g.gfx as Any).lampsRestore(); for (const i of P.gone as number[]) if (!G.some((q, k) => k >= n && q.i === i)) (this.g.gfx as Any).lampsOff(i); for (const i of (P.glass?.gone ?? []) as number[]) P.glass.dark(-1 - i); } else for (let k = was; k < n; k++) { P.seem(G[k].i, false); (this.g.gfx as Any).lampsOff(G[k].i); } this.goneN = n; }
+    const P = this.g.props as Any, X = this.g.gfx as Any, G = this.gone, seem = (i: number, stands: boolean): void => { P.seem(i, stands); if (stands) X.lampsOn(i); else X.lampsOff(i); }; /* only what changes, each with its own lamps: the bar may be dragged across it a hundred times */
+    if (f === Infinity) { const broken = new Set(P.gone as number[]); for (const q of G) seem(q.i, !broken.has(q.i)); /* as the props say themselves, in case somebody has put the city in order meanwhile */ this.goneN = -1; }
+    else { const n = last(G, f) + 1, was = this.goneN; if (n !== was) { for (let k = was < 0 ? 0 : Math.min(n, was); k < (was < 0 ? G.length : Math.max(n, was)); k++) seem(G[k].i, k >= n); this.goneN = n; } }
     const W = P.glass; if (!W?.mesh) return; const F = this.tape.glassF; let w = this.tape.glassWas; if (f === Infinity) w = W.shown; else for (const q of F) if (q <= f) w++; if (w !== this.glassN) { this.glassN = w; W.mesh.geometry.instanceCount = w; W.mesh.visible = w > 0; }
   }
   /** Set pieces: every node where it was. */
@@ -179,10 +181,13 @@ export class Replay {
     const g = this.g, G = g.gfx as Any; realDt = Math.min(realDt, .1); g.time.real += realDt; g.time.frame++; let dt = 0; if (this.kind === 'replay') { const S = this.story!; this.slowed = this.auto && this.speed === 1 ? pace(S, this.at) : 1; if (this.playing && !this.held) { dt = realDt * this.speed * this.slowed; if (this.at + dt * HZ >= this.end) { dt = Math.max(0, (this.end - this.at) / HZ); this.over += realDt; } else this.over = 0; this.at = Math.min(this.end, this.at + dt * HZ); } }
     this.budget = this.rush ? 500 : PRESS; this.rush = false; this.swap(() => {
       G.begin(); const P = g.gfx.post; P.fade = damp(P.fade, 0, 9, realDt); P.wreck = P.boost = 0; G.enter(); if (this.kind === 'replay') { this.show(); this.hear(this.at, true); } this.film(realDt); g.world.update?.(0, realDt, 1); g.sky.update?.(0, realDt, 1); g.view.update(dt, realDt, 1); g.fx.update!(dt, realDt, 1); P.hit = 0; P.flash *= .5; /* the picture is there to be looked at */ g.audio.update?.(0, realDt, 1); G.update(dt, realDt);
-      G.pipe.final.uniforms.uExp.value = this.base * this.light; const c = this.look.distanceTo(g.gfx.camera.position); this.lens.focus = c; g.time.scale = realDt ? dt / realDt : 0; if (draw) G.render(realDt);
+      G.pipe.final.uniforms.uExp.value = this.base * this.light; const o = g.gfx.camera.position, h = this.hero, near = h && Math.hypot(h.pos.x - this.look.x, h.pos.y - this.look.y, h.pos.z - this.look.z) < 3, x = near ? h.pos.x - o.x : 0, y = near ? h.pos.y - o.y : 0, z = near ? h.pos.z - o.z : 0, l = Math.hypot(x, y, z) || 1; this.lens.focus = near ? Math.max(1, l - .7 * (Math.abs(x * h.fwd.x + y * h.fwd.y + z * h.fwd.z) * h.def.half.z + Math.abs(x * h.right.x + y * h.right.y + z * h.right.z) * h.def.half.x) / l) /* like a photographer: on the side of the car that is seen, not on its middle */ : this.look.distanceTo(o); g.time.scale = realDt ? dt / realDt : 0; if (draw) G.render(realDt);
     });
     g.ui.update?.(0, realDt, 1);
   }
+
+  /** Blur before and behind the subject, 0..1. The lowest quality has no picture of the distances: it gets one while this is used. */
+  soften(k: number): void { this.lens.blur = k; const G = this.g.gfx as Any; if (k > .01 && !G.keepDepth && !G.pipe.scene?.depthTexture) { G.keepDepth = true; G.resize(); } }
 
   // ---------------------------------------------------------------- the camera
   /** Turns round the point. In AUTO the free camera takes over from where the picture is. */
@@ -191,7 +196,9 @@ export class Replay {
   /** Moves the point along the picture, in parts of its height. */
   slide(dx: number, dy: number): void { this.take(); const c = this.c, k = c.dist * 2 * Math.tan(this.fov * Math.PI / 360), s = Math.sin(c.yaw), q = Math.cos(c.yaw), e = Math.sin(c.pitch); c.p.x += (-q * dx - s * e * dy) * k; c.p.z += (s * dx - q * e * dy) * k; c.p.y += Math.cos(c.pitch) * dy * k; const gy = this.ground(c.p); c.p.y = clamp(c.p.y, gy + .15, gy + 60); if (this.indoors) { const h = this.g.vehicles.player.pos; c.p.x = clamp(c.p.x, h.x - 5, h.x + 5); c.p.z = clamp(c.p.z, h.z - 5, h.z + 5); c.p.y = Math.min(c.p.y, h.y + 3.5); } }
   direct(auto: boolean): void { if (auto && this.kind === 'replay') { this.auto = true; this.shot = null; } else this.take(); }
-  private take(): void { if (!this.auto) return; this.auto = false; const P = this.hero?.pos ?? this.g.vehicles.player.pos, q = this.shot, near = q && q.kind !== 'run' && q.kind !== 'follow' ? this.pose.at : { x: P.x, y: P.y + .7, z: P.z }; this.aim(near, this.g.gfx.camera.position); }
+  /** The photographer begins: the car stands whole in the part of the picture above the tools, not behind them. */
+  compose(): void { this.take(); if (this.indoors) return; /* the hall has room */ const c = this.c, h = this.hero; if (h && Math.hypot(h.pos.x - c.p.x, h.pos.y - c.p.y, h.pos.z - c.p.z) < 2) c.to = Math.max(c.to, Math.min(16, h.def.half.z * 3.4)); this.fov = 42; const d = c.dist; c.dist = c.to; this.slide(0, -.11); c.dist = d; }
+  private take(): void { if (!this.auto) return; this.auto = false; const P = this.hero?.pos ?? this.g.vehicles.player.pos, q = this.shot, near = q && q.kind !== 'run' && q.kind !== 'follow' && q.kind !== 'hit' /* those are about the car */ ? this.pose.at : { x: P.x, y: P.y + .7, z: P.z }; this.aim(near, this.g.gfx.camera.position); }
   private aim(at: V3, from: V3): void { const c = this.c, x = from.x - at.x, y = from.y - at.y, z = from.z - at.z, d = Math.hypot(x, y, z) || 1; Object.assign(c.p, { x: at.x, y: at.y, z: at.z }); c.yaw = c.py = Math.atan2(x, z); c.pitch = c.pp = clamp(Math.asin(y / d), -.35, 1.5); c.dist = c.to = clamp(d, 2.2, 60); }
   /** The road or floor at a place, also on a bridge: the first thing below a point a little above it. */
   private ground(p: V3): number { const w = this.g.world.groundY(p.x, p.z); if (this.indoors) return this.g.world.groundY(this.g.vehicles.player.pos.x, this.g.vehicles.player.pos.z); return w > p.y + 3 ? p.y - 1.5 : w; }
@@ -201,6 +208,12 @@ export class Replay {
     const k = this.reach(at, p), o = this.o, d = this.d; if (k < 1) { p.set(at.x + dx * k, at.y + dy * k, at.z + dz * k); const l = L * k; if (l < 3.2) { /* a wall right beside the car: over its roof instead of through its door */ o.x = p.x; o.y = p.y; o.z = p.z; d.x = d.z = 0; d.y = 1; const up = Math.sqrt(3.2 * 3.2 - l * l), r = this.g.physics.ray(o, d, up + .4, Layer.WORLD); p.y += r ? Math.max(0, r.dist - .4) : up; } }
     const gy = w.groundY(p.x, p.z); if (p.y < gy + .3 && at.y > gy - 1.4) p.y = gy + .3;
   }
+  /** Would this place be in the picture of a shot, big enough and with no house in front of it? For the cut of the film. */
+  private sees(q: Shot, f: number, p: V3): boolean {
+    const o = frameOf(this.story!, q, f, 0, this.pose), v = this.v3, d = this.d, a = this.g.gfx.camera.aspect; v.set(o.p.x, o.p.y, o.p.z); this.safe(o.at, v); let x = o.at.x - v.x, y = o.at.y - v.y, z = o.at.z - v.z; const l = Math.hypot(x, y, z) || 1, h = Math.hypot(x, z) || 1; x /= l; y /= l; z /= l; const ex = p.x - v.x, ey = p.y + .6 - v.y, ez = p.z - v.z, far = ex * x + ey * y + ez * z; if (far < 3 || far > 62) return false;
+    const t = Math.tan(o.fov * (a < 1.5 ? 1.12 : 1) * Math.PI / 360) * far, hx = -z * l / h, hz = x * l / h, right = ex * hx + ez * hz, up = -ex * hz * y + ey * (hz * x - hx * z) + ez * hx * y; if (Math.abs(right) > t * a * .94 || up > t * .94 || up < -t * .7 /* under the time bar */) return false; const L = Math.hypot(ex, ey, ez); d.x = ex / L; d.y = (ey + .6) / L; d.z = ez / L; const r = this.g.physics.ray(v, d, L, Layer.WORLD); return !r || r.dist > L - 2.5;
+  }
+  private v3 = new THREE.Vector3();
   /** Which share of the way from a point to the lens is open, .06 .. 1: three rays, as wide as a small picture. */
   private reach(at: V3, p: V3): number {
     const dx = p.x - at.x, dy = p.y - at.y, dz = p.z - at.z, L = Math.hypot(dx, dy, dz) || 1;
@@ -217,9 +230,9 @@ export class Replay {
     U.uSee.value.set(this.look.x, this.look.y, this.look.z, 0); U.uLid.value.w = 0; U.uLens.value.y = 0; G.mirrorY = damp(G.mirrorY, this.indoors ? this.ground(this.c.p) : (() => { const v = this.hero; return v && v.grounded > 1 && Math.hypot(v.pos.x - this.look.x, v.pos.z - this.look.z) < 40 ? v.pos.y : g.world.groundY(this.look.x, this.look.z); })(), 8, dt || 1);
   }
   /** The picture without the interface: sharp, at full size, cut to a shape (width / height, 0 = as it is), with the name of the game in the corner. */
-  async shoot(shape = 0, mark: ((c: CanvasRenderingContext2D, w: number, h: number) => void) | null = null): Promise<Blob | null> {
+  shoot(shape = 0, mark: ((c: CanvasRenderingContext2D, w: number, h: number) => void) | null = null): HTMLCanvasElement | null {
     const G = this.g.gfx as Any, was = G.scale as number; if (was < 1) { G.scale = 1; G.resize(); this.frame(0); } this.frame(0); const el = G.renderer.domElement as HTMLCanvasElement, W = el.width, H = el.height, w = shape && shape < W / H ? Math.round(H * shape) : W, h = shape && shape > W / H ? Math.round(W / shape) : H, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); if (!x) return null;
-    x.drawImage(el, (W - w) / 2, (H - h) / 2, w, h, 0, 0, w, h); mark?.(x, w, h); if (was < 1) { G.scale = was; G.resize(); this.frame(0); } return new Promise((ok) => c.toBlob(ok, 'image/jpeg', .94));
+    x.drawImage(el, (W - w) / 2, (H - h) / 2, w, h, 0, 0, w, h); mark?.(x, w, h); if (was < 1) { G.scale = was; G.resize(); this.frame(0); } return c;
   }
 }
 /** A turn between two notes. short = only x y z are written down, w is positive. */

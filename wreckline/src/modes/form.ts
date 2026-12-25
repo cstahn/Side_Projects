@@ -1,7 +1,7 @@
 /**
  * FORM: how well the others drive, from race to race. One number between 0 and 1 in the save. It goes up after wins, more after clear ones, and down after
  * bad places, so that whoever you are, somebody is beside you at the last corner. It is read once at the start and never moves inside a race: nobody waits
- * for you, nobody is pulled along, and the cars are the same as yours. What changes is how much of them the drivers use (levelAt in src/rivals/drivers.ts).
+ * for you, nobody is pulled along (a duel is different: there the two of you watch each other, see edgeOf), and the cars are the same as yours. What changes is how much of them the drivers use (levelAt in src/rivals/drivers.ts).
  */
 import type { SaveData } from '../core/contracts';
 import { clamp } from '../core/math';
@@ -11,6 +11,8 @@ import type { RivalKey } from '../rivals/drivers';
 export const formOf = (d: Pick<SaveData, 'form'>): number => (typeof d.form === 'number' && Number.isFinite(d.form) ? clamp(d.form, 0, 1) : FORM);
 /** The three rungs of a duel ladder stay a ladder: a little under, at, and a little over what the player is used to. */
 export const RUNG = [-0.07, 0, 0.05];
+/** In a duel the rival looks at the other car (Rivals.duel): so many seconds in front they try to be at the flag. The first one lets the player win a little more often than not, the third is a fight. */
+export const edgeOf = (form: number, wins: number): number => [-0.6, -0.2, 0.2][Math.min(2, wins)] + clamp((form - FORM) * 1.2, -0.6, 0.6);
 /** The same drivers are not equally hard to beat everywhere. Measured over many races of three test drivers: in the narrow streets behind the beach, the second race of most players, they won by a sixth. */
 const TRACK: Record<string, number> = { 'race-candy': -0.55 };
 /** How well they drive today, 0 = warm-up, 1 = street, 2 = midnight; below that for people who are still learning, a little beyond for those who win everything. */

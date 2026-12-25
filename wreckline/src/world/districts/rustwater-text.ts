@@ -30,7 +30,7 @@ export function words(b: WorldBuilder, text: string, x: number, y: number, z: nu
       const g = glyph(ch), oy = o.align === 'v' ? -i * h * 1.16 : 0; if (!g) { px -= 0.3 * h * k; return; } const ox = o.align === 'v' ? (g.w * h * k) / 2 : px, base = s.n;
       for (const [u, v] of g.p) b.vert(s, ox - u * h * k, oy + v * h, 0, 0, 0, -1, u, v, m, 1); for (const [a, c, e] of g.t) b.tri(s, base + a, base + c, base + e); px -= g.w * h * k;
     });
-    if (h >= 2) letters(); else b.until(h < 0.9 ? 120 : 220, letters); // three pixels high from there on
+    if (h >= 2) b.whole(letters, m.variant); else b.until(h < 0.9 ? 120 : 220, () => b.whole(letters, m.variant)); // three pixels high from there on
     if (o.frame) scaffold(b, W, o.align === 'v' ? 0 : h);
   });
   return W;
@@ -38,7 +38,7 @@ export function words(b: WorldBuilder, text: string, x: number, y: number, z: nu
 /** The steelwork behind letters that stand on a roof. */
 function scaffold(b: WorldBuilder, W: number, h: number): void {
   for (const y of [0.18, 0.82]) b.beam(W / 2 + 0.2, h * y, 0.12, -W / 2 - 0.2, h * y, 0.12, 0.1, Look.metalDark); const n = Math.max(1, Math.round(W / 3.4));
-  for (let i = 0; i <= n; i++) { const q = W / 2 - (W * i) / n; b.beam(q, -1.2, 0.2, q, h * 0.95, 0.2, 0.1, Look.metalDark); b.det(() => b.beam(q, -1.2, 1.7, q, h * 0.8, 0.22, 0.08, Look.metalDark)); }
+  for (let i = 0; i <= n; i++) { const q = W / 2 - (W * i) / n; b.beam(q, -1.2, 0.2, q, h * 0.95, 0.2, 0.1, Look.metalDark); b.beam(q, -1.2, 1.7, q, h * 0.8, 0.22, 0.08, Look.metalDark); }
 }
 
 /** Colours a sign maker has on the shelf: [panel, letters]. The letters shine a little, as reflecting film does under a lamp. */
@@ -59,7 +59,7 @@ export function board(b: WorldBuilder, text: string, x: number, y: number, z: nu
   const [panel, ink] = SIGN[style], w = Math.max(o.min ?? 0, wide(text, h, o.stretch ?? 1.12) + h * 0.9), H = h * 1.62, d = o.deep ?? 0.16;
   b.at(x, y, z, heading, () => {
     b.box(0, 0, 0, w, H, d, panel, { bottom: true, skipBack: !o.both }); for (const s of o.both ? [0, Math.PI] : [0]) b.at(0, 0, 0, s, () => { words(b, text, 0, H * 0.19, -d / 2 - 0.02, 0, h, ink, { stretch: o.stretch }); if (style !== 'led') b.det(() => { const X = w / 2 - h * 0.12, e = -d / 2 - 0.012, t = h * 0.045; for (const q of [h * 0.12, H - h * 0.12 - t]) b.wall(X, e, -X, e, q, q + t, ink); }); });
-    const n = o.lamps ?? 0; for (const s of o.both ? [-1, 1] : [-1]) for (let i = 0; i < n; i++) { const X = ((i + 0.5) / n - 0.5) * w, Z = s * (d / 2 + 0.75); b.det(() => { const y = H + 0.34, z0 = s * (d / 2); b.quad({ x: X - 0.025, y: H, z: z0 }, { x: X + 0.025, y: H, z: z0 }, { x: X + 0.025, y, z: Z }, { x: X - 0.025, y, z: Z }, Look.metalDark); b.quad({ x: X + 0.025, y: H, z: z0 }, { x: X - 0.025, y: H, z: z0 }, { x: X - 0.025, y, z: Z }, { x: X + 0.025, y, z: Z }, Look.metalDark); b.box(X, H + 0.22, Z, 0.34, 0.12, 0.2, Look.metalDark, { skipTop: true }); }); b.quad({ x: X - 0.15, y: H + 0.215, z: Z - 0.08 }, { x: X + 0.15, y: H + 0.215, z: Z - 0.08 }, { x: X + 0.15, y: H + 0.215, z: Z + 0.08 }, { x: X - 0.15, y: H + 0.215, z: Z + 0.08 }, LENS); }
+    const n = o.lamps ?? 0; for (const s of o.both ? [-1, 1] : [-1]) for (let i = 0; i < n; i++) { const X = ((i + 0.5) / n - 0.5) * w, Z = s * (d / 2 + 0.75); b.det(() => { const y = H + 0.34, z0 = s * (d / 2); b.quad({ x: X - 0.025, y: H, z: z0 }, { x: X + 0.025, y: H, z: z0 }, { x: X + 0.025, y, z: Z }, { x: X - 0.025, y, z: Z }, Look.metalDark); b.quad({ x: X + 0.025, y: H, z: z0 }, { x: X - 0.025, y: H, z: z0 }, { x: X - 0.025, y, z: Z }, { x: X + 0.025, y, z: Z }, Look.metalDark); b.box(X, H + 0.22, Z, 0.34, 0.12, 0.2, Look.metalDark, { skipTop: true }); b.quad({ x: X - 0.15, y: H + 0.215, z: Z - 0.08 }, { x: X + 0.15, y: H + 0.215, z: Z - 0.08 }, { x: X + 0.15, y: H + 0.215, z: Z + 0.08 }, { x: X - 0.15, y: H + 0.215, z: Z + 0.08 }, LENS); }); }
   });
   return [w, H];
 }

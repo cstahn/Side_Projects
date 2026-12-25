@@ -70,12 +70,12 @@ export const FEEL = {
   /** Duel: a race with a hot rod. Leaps off the line with its nose up, longer tail, a mighty push out of a drift, and door to door hardly hurts. */
   duel: {
     ...PLAIN, name: 'duel', car: { topSpeed: 1.05, boostSpeed: 1.06, accel: 1.4, boostAccel: 1.1, brake: 1.15, grip: 1.22, driftGrip: 1.32, steerHigh: 1.15, suspStiff: 1.15, armour: 1.6, shunt: 1.6 },
-    rival: { topSpeed: 0.985, accel: 0.95, boostAccel: 0.97, grip: 0.94, driftGrip: 0.94 },
+    rival: {} /* one against one the cars are really equal: how much of it they use is up to them (Rivals.duel) */,
     downforce: 2, turnIn: 1.3, corner: 1.16, tail: 0.05, snap: 1.6, scrub: 0.65, kick: 2, lean: 1, steady: 2, shock: 0.4,
   },
   /** Arena: a ton and a half of temper. Slow, strong, sideways. The nose holds the engine, so hit them with the tail. */
   arena: {
-    ...PLAIN, name: 'arena', car: { mass: 1.35, topSpeed: 0.74, boostSpeed: 0.7, accel: 1.25, boostAccel: 1.2, armour: 1.35, grip: 0.82, driftGrip: 0.9, steerRate: 1.2, steerHigh: 1.2, airControl: 0.5 },
+    ...PLAIN, name: 'arena', car: { mass: 1.35, topSpeed: 0.74, boostSpeed: 0.7, accel: 1.25, boostAccel: 1.2, armour: 1.35, grip: 0.82, driftGrip: 0.9, steerRate: 1.2, steerHigh: 1.2, airControl: 0.5, brake: 1.6 /* the nose holds the engine: BRAKE is the button for ramming tail first, so it has to get you there */ },
     oversteer: 1.2, tail: 0.1, reverse: 1.6, lean: 1.25, float: 1.7, steady: 2, limp: 2, parts: 1, frail: 0.7, noseTake: 1.25, tailTake: 0.5, tailGive: 1.35, runUp: 0.6, thick: 1.7, wall: 1.5, even: 0.5, lift: 0.8,
   },
   /** Crash site, from the run-up on. The run-up is the plain car; what gets hit flies higher, tumbles longer and slides further. */

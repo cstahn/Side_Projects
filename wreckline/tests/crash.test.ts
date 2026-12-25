@@ -92,7 +92,7 @@ describe('the flow', () => {
     const r = await crashRig(O), C = r.crash.crash, d = r.g.save.d;
     for (const a of ['confirm', 'bank'] as const) for (const ready of [false, true]) {
       r.pad.device = a === 'confirm' ? 'touch' : 'gamepad'; d.events = {}; r.start('crash-four-way', 3, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 14)).toBe(true); r.pad.override = { ...GAS, throttle: 0, boost: false }; expect(r.until(() => C.detonator.ready, 30)).toBe(true); if (!ready) { press(r, 'detonate'); expect(C.phase).toBe('crash'); expect(C.detonator.blasts).toBe(1); expect(C.detonator.ready).toBe(false); r.frame(30); expect(C.phase).toBe('crash'); }
-      const bill = C.bill, blasts = C.detonator.blasts; finish(r, a); /* a loaded one is fired first; the last blast is the wreck's own */ expect(C.detonator.blasts).toBe(blasts + (ready ? 2 : 1)); expect(C.bill).toBeGreaterThanOrEqual(bill); expect(d.events['crash-four-way'].best).toBeGreaterThanOrEqual(bill);
+      const bill = C.bill, blasts = C.detonator.blasts, loaded = C.detonator.ready; /* cars go on breaking: it may be loaded again already */ finish(r, a); /* a loaded one is fired first; the last blast is the wreck's own */ expect(C.detonator.blasts).toBe(blasts + (loaded ? 2 : 1)); expect(C.bill).toBeGreaterThanOrEqual(bill); expect(d.events['crash-four-way'].best).toBeGreaterThanOrEqual(bill);
       press(r, 'reset'); expect(C.phase, 'hammering RESET does not skip the bill').toBe('bill'); expect(r.until(() => C.phase === 'done', 14)).toBe(true); press(r, 'reset'); expect(C.phase).toBe('launch');
     }
     // C4 of round 3: the R key says RESET, so it must not end anything

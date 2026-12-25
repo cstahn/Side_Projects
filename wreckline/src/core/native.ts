@@ -5,7 +5,7 @@
 const KEYS = ['wreckline.save', 'wreckline.settings'] as const;
 interface Prefs { get(o: { key: string }): Promise<{ value: string | null }>; set(o: { key: string; value: string }): Promise<void> }
 const cap = () => (globalThis as any).Capacitor as { isNativePlatform?: () => boolean; Plugins?: Record<string, any> } | undefined;
-const native = () => !!cap()?.isNativePlatform?.();
+export const native = () => !!cap()?.isNativePlatform?.();
 let prefs: Prefs | null = null;
 
 /** Before anything reads storage: bring back what iOS threw away, then copy every later write. */

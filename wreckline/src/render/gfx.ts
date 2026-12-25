@@ -100,7 +100,7 @@ export class Gfx implements IGfx {
     const w = b.maxX - b.minX, d = b.maxZ - b.minZ, texel = Math.max(.5, Math.max(w, d) / 1024), W = Math.min(1024, Math.ceil(w / texel)), H = Math.min(1024, Math.ceil(d / texel));
     this.lampW = W; this.lampH = H; this.lampB = { minX: b.minX, minZ: b.minZ, tx: w / W, tz: d / H };
     const F = new Float32Array(W * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) F[(j * W + i) * 4 + 3] = groundY(b.minX + (i + .5) * w / W, b.minZ + (j + .5) * d / H);
-    this.lamps = lamps.map((l) => ({ ...l, h: -1 })); this.blocks.clear(); this.widest = 0; for (const l of this.lamps) { const k = block(Math.floor(l.x / BLOCK), Math.floor(l.z / BLOCK)), q = this.blocks.get(k); q ? q.push(l) : this.blocks.set(k, [l]); this.widest = Math.max(this.widest, l.radius); } this.keenAt.x = 1e9; this.out++; for (const k of [...this.blocks.keys()].sort((a, b) => a - b)) for (const l of this.blocks.get(k)!) this.splat(F, l, 0, 0, W, H); /* in the order of around(), so that patch() adds up to the very same numbers */
+    this.lamps = lamps.map((l) => ({ ...l, h: -1 })); this.ofProp.clear(); for (const l of this.lamps) if (l.prop !== undefined) { const q = this.ofProp.get(l.prop); q ? q.push(l) : this.ofProp.set(l.prop, [l]); } this.blocks.clear(); this.widest = 0; for (const l of this.lamps) { const k = block(Math.floor(l.x / BLOCK), Math.floor(l.z / BLOCK)), q = this.blocks.get(k); q ? q.push(l) : this.blocks.set(k, [l]); this.widest = Math.max(this.widest, l.radius); } this.keenAt.x = 1e9; this.out++; for (const k of [...this.blocks.keys()].sort((a, b) => a - b)) for (const l of this.blocks.get(k)!) this.splat(F, l, 0, 0, W, H); /* in the order of around(), so that patch() adds up to the very same numbers */
     const D = (this.lampData = new Uint16Array(F.length)); for (let i = 0; i < F.length; i++) D[i] = THREE.DataUtils.toHalfFloat(clamp(F[i], -400, 1000));
     this.lampTex?.dispose(); const t = (this.lampTex = new THREE.DataTexture(D, W, H, THREE.RGBAFormat, THREE.HalfFloatType)); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLamp.value = t; U.uLampRect.value.set(b.minX, b.minZ, 1 / w, 1 / d);
     this.glow.clearFixed(); for (const l of this.lamps) if (l.halo) l.h = this.glow.addFixed(l.x, l.y, l.z, l.color, l.halo, .55 + l.intensity * .5, l.mode, l.phase ?? Math.abs(Math.sin(l.x * 12.9 + l.z * 78.2)));
@@ -119,7 +119,10 @@ export class Gfx implements IGfx {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const dx = minX + (i + .5) * tx - l.x, dz = minZ + (j + .5) * tz - l.z, q = (dx * dx + dz * dz) / (r * r); if (q >= 1) continue; const a = pool(q) * k, o = ((j - z) * w + i - x) * 4; F[o] += c.r * a; F[o + 1] += c.g * a; F[o + 2] += c.b * a; }
   }
   /** Lamps that belong to a smashed prop go dark. */
-  lampsOff(prop: number): void { for (const l of this.lamps) if (l.prop === prop && !l.off) { l.off = true; this.keenAt.x = 1e9; this.out++; this.patch(l); } }
+  lampsOff(prop: number): void { this.switchLamps(prop, true); }
+  /** One prop stands again (the replay goes backwards): its lamps alone, not all of the island. */ lampsOn(prop: number): void { this.switchLamps(prop, false); }
+  /** The lamps of every prop. A negative number is lent for a moment (world/shopglass.ts) and has to be looked for. */ private ofProp = new Map<number, (LampDef & { h: number; off?: boolean })[]>();
+  private switchLamps(prop: number, off: boolean): void { const L = prop < 0 ? this.lamps : this.ofProp.get(prop); if (L) for (const l of L) if (l.prop === prop && !!l.off !== off) { l.off = off; this.keenAt.x = 1e9; this.out++; this.patch(l); } }
   lampsRestore(): void { for (const l of this.lamps) if (l.off) { l.off = false; this.keenAt.x = 1e9; this.out++; this.patch(l); } }
   /** Works out the piece of the map round a lamp again, from every lamp that is on there: after any number of crashes and restarts it is exactly what it was. */
   private patch(l: LampDef & { h: number; off?: boolean }): void {
@@ -133,10 +136,11 @@ export class Gfx implements IGfx {
   /** Lamp light colour at a place, for tinting smoke and UI. */
   lampColor(x: number, z: number, out: THREE.Color): THREE.Color { const D = this.lampData, half = THREE.DataUtils.fromHalfFloat; if (!D) return out.setRGB(.1, .1, .15); const i = clamp(Math.floor((x - this.lampB.minX) / this.lampB.tx), 0, this.lampW - 1), j = clamp(Math.floor((z - this.lampB.minZ) / this.lampB.tz), 0, this.lampH - 1), o = (j * this.lampW + i) * 4; return out.setRGB(half(D[o]), half(D[o + 1]), half(D[o + 2])); }
 
+  /** On low there is no depth picture, but the photographer's BLUR needs one while it is used (src/replay/replay.ts). */ keepDepth = false;
   resize(): void {
     const Q = this.level, high = Q === 'high' || Q === 'ultra', el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, cap = high ? 2 : Q === 'medium' ? 1.6 : 1.25;
     const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
-    this.pipe.size(this.size.x, this.size.y, this.cheap ? 0 : high ? 4 : 2, Q !== 'low'); /* also on low: a phone smooths edges inside its own tile memory, and without it a picture this small is all stairs */
+    this.pipe.size(this.size.x, this.size.y, this.cheap ? 0 : high ? 4 : 2, Q !== 'low' || this.keepDepth); /* also on low: a phone smooths edges inside its own tile memory, and without it a picture this small is all stairs */
     const q = this.cheap ? .3 : Q === 'ultra' ? .75 : Q === 'high' ? .5 : .34; this.mirror?.dispose(); this.mirror = new THREE.WebGLRenderTarget(Math.max(2, Math.round(this.size.x * q)), Math.max(2, Math.round(this.size.y * q)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     this.smA?.dispose(); this.smB?.dispose(); const so = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false } as const, sw = Math.max(2, this.mirror.width >> 1), shh = Math.max(2, this.mirror.height >> 1); this.smA = new THREE.WebGLRenderTarget(sw, shh, so); this.smB = new THREE.WebGLRenderTarget(sw, shh, so); U.uRefl.value = this.mirror.texture; U.uReflB.value = this.smB.texture; U.uReflOn.value = Q === 'low' ? 0 : 1; this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     const near = Q === 'ultra' && !this.cheap ? 4096 : Q === 'low' ? 1024 : 2048; if (this.shA.width !== near) { this.shA.depthTexture?.dispose(); this.shA.dispose(); this.shA = this.mk(near); U.uShA.value = this.shA.depthTexture; } U.uShN.value.set(near, high && !this.cheap ? 1 : 0, 1024);

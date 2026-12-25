@@ -231,7 +231,7 @@ export class Kit {
   }
   /** Water tank of cedar staves on a steel frame. */
   tank(x: number, y: number, z: number, r: number): void {
-    const b = this.b, l = r * 0.72, N = r > 2 ? 10 : 8; b.until(220, () => { for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const X = x + sx * l, Z = z + sz * l, w = 0.12; b.wall(X - w, Z + w, X + w, Z + w, y, y + 2.6, Look.metalDark); b.wall(X + w, Z - w, X - w, Z - w, y, y + 2.6, Look.metalDark); b.wall(X + w, Z + w, X + w, Z - w, y, y + 2.6, Look.metalDark); b.wall(X - w, Z - w, X - w, Z + w, y, y + 2.6, Look.metalDark); } });
+    const b = this.b, l = r * 0.72, N = r > 2 ? 10 : 8; b.until(220, () => b.whole(() => { for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const X = x + sx * l, Z = z + sz * l, w = 0.12; b.wall(X - w, Z + w, X + w, Z + w, y, y + 2.6, Look.metalDark); b.wall(X + w, Z - w, X - w, Z - w, y, y + 2.6, Look.metalDark); b.wall(X + w, Z + w, X + w, Z - w, y, y + 2.6, Look.metalDark); b.wall(X - w, Z - w, X - w, Z + w, y, y + 2.6, Look.metalDark); } }));
     b.cyl(x, y + 2.5, z, r, r * 1.7, TANK, { seg: N, r2: r * 0.95, cap: false }); { const t = b['sink']('world'), n = t.n, Y = y + 2.5 + r * 1.7; for (let i = 0; i < N; i++) { const a = (-i / N) * Math.PI * 2, c = Math.cos(a), k = Math.sin(a); b.vert(t, x + c * r * 1.08, Y, z + k * r * 1.08, c * 0.5, 0.86, k * 0.5, 0, 0, TANKTOP, 1); } b.vert(t, x, Y + r * 0.6, z, 0, 1, 0, 0, 0, TANKTOP, 1); for (let i = 0; i < N; i++) b.tri(t, n + i, n + ((i + 1) % N), n + N); } b.det(() => b.cyl(x, y + 2.5 + r * 0.5, z, r * 1.02, 0.08, Look.metalDark, { seg: N, cap: false }));
   }
   /** Soft dark edge where a building meets the pavement: rain splash and dirt. */
@@ -318,7 +318,7 @@ export class Kit {
       if (o.bare) b.sign(-w / 2, 0.45, w / 2, 0.45, 0, h, Look.boardBack, [0, 0, w / 2, h / 2]);
       else if (two) { const all = Pics.billboards, i = all.indexOf(pic); b.at(0, 0, 0.5, Math.PI, () => showAdvert(b, advertFor(b, at.x, at.z, all[(i + 3) % all.length]), w, h, 0.05, power * 0.8)); }
       this.r.next(); // the frame used to be a light tube of one of two colours
-      if (o.legs) { b.det(() => { b.box(0, -0.42, -0.35, w, 0.06, 0.8, Look.metal, { bottom: true }); }); for (const k of [-0.3, 0.3]) { b.beam(k * w, -o.legs, 0.5, k * w, 0, 0.3, 0.26, Look.metal); if (k > 0) b.beam(k * w, -o.legs, 2.6, k * w, h * 0.6, 0.45, 0.16, Look.metal); } }
+      if (o.legs) { b.det(() => { b.box(0, -0.42, -0.35, w, 0.06, 0.8, Look.metal, { bottom: true }); }); const legs = o.legs; b.whole(() => { for (const k of [-0.3, 0.3]) { b.beam(k * w, -legs, 0.5, k * w, 0, 0.3, 0.26, Look.metal); if (k > 0) b.beam(k * w, -legs, 2.6, k * w, h * 0.6, 0.45, 0.16, Look.metal); } }); }
       b.lamp({ x: 0, y: h * 0.4, z: -4, color: Led.neutral, intensity: 0.45, radius: Math.max(12, w * 1.2) });
     });
   }
@@ -338,7 +338,7 @@ export class Kit {
   /** Sagging cable, optionally with lights: small warm bulbs, two for every lantern of the older days. Paper lanterns where the hue is 'red'. */
   cable(a: V3, c: V3, sag: number, o: { lanterns?: number; hues?: TubeId[]; w?: number } = {}): void {
     const b = this.b, n = Math.max(4, Math.min(8, Math.round(Math.hypot(c.x - a.x, c.z - a.z) / 4))), P = (t: number): V3 => ({ x: a.x + (c.x - a.x) * t, y: a.y + (c.y - a.y) * t - sag * 4 * t * (1 - t), z: a.z + (c.z - a.z) * t }), pts = Array.from({ length: n + 1 }, (_, i) => P(i / n));
-    b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.det(() => b.tube(pts, o.w ?? 0.05, Look.black)); this.bulbs(P, o.lanterns ?? 0, o.hues);
+    b.chunkAt((a.x + c.x) / 2, (a.z + c.z) / 2); b.whole(() => b.tube(pts, o.w ?? 0.05, Look.black)); /* not det(): lamps hang on it */ this.bulbs(P, o.lanterns ?? 0, o.hues);
   }
   /** Round paper lantern, y = its top. */
   lantern(x: number, y: number, z: number, r: number): void { const b = this.b, n = 7, k = r * 0.6; b.cyl(x, y - r * 1.7, z, k, r * 0.8, PAPER, { seg: n, r2: r, cap: false }); b.cyl(x, y - r * 0.9, z, r, r * 0.8, PAPER, { seg: n, r2: k, cap: false }); b.flat(Array.from({ length: n }, (_, i) => [x + Math.cos((-i / n) * Math.PI * 2) * k, z + Math.sin((-i / n) * Math.PI * 2) * k] as P2), y - r * 1.7, PAPER, { down: true }); }
@@ -391,17 +391,17 @@ export class Kit {
 
 // ------------------------------------------------------------------ letters
 export const typeW = (t: string, h: number): number => [...t].reduce((s, c) => s + (LETTER[c]?.w ?? GAP), 0) * h;
-/** Flat letters of a real typeface facing the street (front = -Z): about 17 triangles each, one shape per letter. x = middle, y = foot, h = height of a capital. up: one above the other. painted: fewer corners. */
+/** Flat letters of a real typeface facing the street (front = -Z): about 17 triangles each. A word is one shape, or it loses its thin letters first. x = middle, y = foot, h = height of a capital. up: one above the other. painted: fewer corners. */
 export function type(b: WorldBuilder, text: string, x: number, y: number, z: number, h: number, m: Mat, up = false, painted = false): void {
-  const s = b['sink'](m.variant), T = painted ? PAINTED : LETTER; let px = x + typeW(text, h) / 2; [...text].forEach((ch, i) => {
+  const s = b['sink'](m.variant), T = painted ? PAINTED : LETTER; let px = x + typeW(text, h) / 2; b.whole(() => [...text].forEach((ch, i) => {
     const g = T[ch]; if (!g) { px -= GAP * h; return; } const ox = up ? x + (g.w * h) / 2 : px, oy = up ? y - i * h * 1.22 : y, n = s.n; px -= g.w * h;
     for (const [u, v] of g.p) b.vert(s, ox - u * h, oy + v * h, z, 0, 0, -1, (ox - u * h) / m.us, (oy + v * h) / m.vs, m, 1); for (let k = 0; k < g.t.length; k += 3) b.tri(s, n + g.t[k], n + g.t[k + 1], n + g.t[k + 2]);
-  });
+  }), m.variant);
 }
 /** Big letters over a roof or down a wall: a box of deep coloured acrylic with a lamp in it, and a bent tube along its edge. */
 function boxed(b: WorldBuilder, text: string, z: number, h: number, m: Mat, up: boolean): void {
   type(b, text, 0, 0, z, h, withMat(m, { col: darken(m.col, 0.45), glow: 0.42 }), up); const r = h * 0.026; let px = typeW(text, h) / 2;
-  b.until(220, () => [...text].forEach((ch, i) => { const g = LETTER[ch]; if (!g) { px -= GAP * h; return; } const ox = up ? (g.w * h) / 2 : px, oy = up ? -i * h * 1.22 : 0; px -= g.w * h; for (const l of rimOf(g)) pipe(b, inside(l, 0.034).map(([u, v]) => [ox - u * h, oy + v * h] as const), z - 0.04, r, m.col, true); }));
+  b.until(220, () => b.whole(() => [...text].forEach((ch, i) => { const g = LETTER[ch]; if (!g) { px -= GAP * h; return; } const ox = up ? (g.w * h) / 2 : px, oy = up ? -i * h * 1.22 : 0; px -= g.w * h; for (const l of rimOf(g)) pipe(b, inside(l, 0.034).map(([u, v]) => [ox - u * h, oy + v * h] as const), z - 0.04, r, m.col, true); })));
 }
 export const canvas = (col: number): Mat => mat(col, { kind: 14, gloss: 0.06, layer: 32, m: 1, col2: darken(col, 0.2) });
 

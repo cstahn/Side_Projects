@@ -85,5 +85,5 @@ export class Challenge {
 
   /** The green ring the player stands in. */
   ring(): StartLine | null { const p = this.m.g.vehicles.player.pos; for (const s of this.starts) if (s.open && Math.abs(p.x - s.pos.x) < RING && Math.abs(p.z - s.pos.z) < RING && Math.abs(p.y - s.pos.y) < 4) return s; return null; }
-  private nudge(): void { const g = this.m.g; if (this.nudged || g.save.d.stats.runs > 12) return; const me = g.vehicles.player; for (const r of g.rivals.list) { const v = r.vehicle, d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); if (d < 32 && (v.pos.x - me.pos.x) * me.fwd.x + (v.pos.z - me.pos.z) * me.fwd.z > 0) { this.nudged = true; g.events.emit('toast', { text: r.name.toUpperCase(), sub: 'Flash your lights to race', tone: 'info' }); return; } } }
+  private nudge(): void { const g = this.m.g; if (this.nudged || g.save.d.stats.runs > 12 || this.m.goal?.order) return; const me = g.vehicles.player; for (const r of g.rivals.list) { const v = r.vehicle, d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); if (d < 32 && (v.pos.x - me.pos.x) * me.fwd.x + (v.pos.z - me.pos.z) * me.fwd.z > 0) { this.nudged = true; g.events.emit('toast', { text: r.name.toUpperCase(), sub: 'Flash your lights to race', tone: 'info' }); return; } } }
 }

@@ -34,7 +34,7 @@ const L = {
   lastOrders: [['LAST ORDERS', 'They are packing up the finish line']],
   // ---- arena
   bowlIn: [['WRECK THEM ALL', 'Tail first: your engine is in the nose'], ['NO ROAD. NO RULES', 'One rule: hit things']],
-  double: [['DOUBLE DAMAGE', '30 seconds of bad decisions'], ['DOUBLE DAMAGE', 'Everything counts twice']],
+  double: [['DOUBLE DAMAGE', 'Twice as many bad decisions'], ['DOUBLE DAMAGE', 'Everything counts twice']],
   whole: [['NOT A SCRATCH', 'Never wrecked. Suspicious']],
   king: [['TOP OF THE BOWL', 'Heavy hangs the bumper'], ['TOP OF THE BOWL', 'Everyone has noticed']],
   bounty: [['BOUNTY PAID', 'The leader has left the building'], ['BOUNTY PAID', 'Nobody liked that one anyway']],

@@ -59,11 +59,11 @@ test('J8 what free roam unlocks is told by results, not in the middle of the nex
   const r = await rig(4), M = r.modes, d = r.g.save.d; pedals(r, {}); roam(r); r.secs(1); d.notoriety = 5000; d.level = 1; M.view.timeUsed = 60; M.tally.smashes = 40; r.g.score.action('smash', 'X', 9000); const said: string[] = []; r.g.events.on('toast', (t) => said.push(t.text)); r.start('race', 'race-glass'); r.secs(1); expect(d.level).toBe(1); expect(said.filter((t) => /LEVEL|NEW CAR/.test(t))).toEqual([]);
 }, SLOW);
 
-test('J9 NEXT RACE for newcomers: Sugar Rush second, no race in any order before three are finished, none that ends on the pier in the first five', async () => {
+test('J9 NEXT RACE for newcomers: Sugar Coated second, no race in any order before three are finished, none that ends on the pier in the first five', async () => {
   const r = await rig(3), M = r.modes, d = r.g.save.d, L = M.races; d.level = 1; let id = 'race-glass'; const row: string[] = []; for (let n = 1; n <= 6; n++) { r.start('race', id); r.frame(2); d.events[id] = { stars: 2, best: 1, place: 2 } as never; const next = L.find((e) => e.id === M.nextRace)!; expect(next).toBeTruthy(); if (n === 1) { expect(next.id).toBe('race-candy'); expect(next.race!.type).not.toBe('scramble'); expect(next.hour).toBeGreaterThan(6.5); expect(next.hour).toBeLessThan(19); } if (n < 3) expect(next.race!.type, next.id).not.toBe('scramble'); if (n < 5) expect(onPier(next.race!), next.id).toBe(false); row.push(next.name); r.menu(); id = next.id; d.level = Math.min(3, 1 + (n >> 1)); } console.log('J9 ' + row.join(' > '));
 }, SLOW);
 
-test('J10 Sugar Rush stays on marked streets: never over the pier or its square, off the road for no more than a moment', async () => {
+test('J10 Sugar Coated stays on marked streets: never over the pier or its square, off the road for no more than a moment', async () => {
   const r = await rig(4); const e = r.modes.races.find((q) => q.id === 'race-candy')!; expect(e.level).toBe(1); r.start('race', e.id); r.frame(2); const O = r.modes.raceRules.open!, N = r.modes.raceRules.nav!; for (const c of O.cps) { expect(c.goal.spots.some((s) => !N.edges[s.edge].cut), c.name).toBe(true); expect(c.z, c.name).toBeLessThan(775); }
   const S = r.modes.raceRules.way!.strip!; for (let i = 0; i < S.n; i++) expect(S.z[i]).toBeLessThan(775); r.menu();
 }, SLOW);

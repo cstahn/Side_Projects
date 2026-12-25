@@ -132,12 +132,12 @@ function rows(b: WorldBuilder, own: Own, P: Plan): number {
         b.chunkAt(x, z); const at = (lx: number, ly: number, lz = 0) => ({ x: x + Math.cos(h) * lx + Math.sin(h) * lz, y: Y + ly, z: z - Math.sin(h) * lx + Math.cos(h) * lz });
         b.at(x, Y, z, h, () => {
           if (kind === 'boxes') { const H = Array.from({ length: n }, (_, i) => 2 + Math.floor(hash(k + i * 1.7, q + si) * 2.99)); boxRow(b, H, k * 13 + q); } else if (kind === 'pipes') pipePile(b, u); else if (kind === 'rack') rack(b, n); else if (kind === 'boats') boatRack(b, n, k + q, at, h);
-          else { const rail = mat(0x86888a, { gloss: 0.65, variant: 'road' }); for (const e of [-1, 1]) b.box(0, 0, e * 0.78, len + 3, 0.05, 0.13, rail); b.solid(0, 1.7, 0, len / 2 - 0.4, 1.7, 1.45, 'metal'); }
+          else { const rail = mat(0x86888a, { gloss: 0.65, variant: 'road' }); for (const e of [-1, 1]) b.box(0, 0, e * 0.78, len + 3, 0.05, 0.13, rail); }
           // a lamp on the wall and its pool on the ground in front of it, by turns warm and cold
           const cold = (k + count) % 3 === 0, y = kind === 'pipes' ? 3.9 : kind === 'wagons' ? 0 : 4.6; if (y) { if (kind === 'pipes') { b.box(0, y - 0.3, 0, 0.1, 1.2, 0.1, FRAME); b.beam(0, y + 0.86, 0, 0, y + 0.86, -0.75, 0.08, FRAME); } luminaire(b, 0, kind === 'pipes' ? y + 0.82 : y + 0.24, kind === 'pipes' ? -0.75 : kind === 'boats' ? -2.86 : -deep - 0.2, 1.3, 0.34, cold ? 'cold' : 'sodium', { face: true }); b.lamp({ x: 0, y, z: -deep - 2.4, color: cold ? FLOODLIGHT : TONE.sodium, intensity: s.halfWidth < 9 ? 0.75 : 1.3, radius: 17, halo: 1.3 }); }
           if (len > 30) for (const e of [-1, 1]) b.lamp({ x: e * len * 0.36, y: 5, z: -deep - 1.5, color: cold ? FLOODLIGHT : TONE.sodium, intensity: s.halfWidth < 9 ? 0.45 : 0.8, radius: 15, halo: 0 });
         });
-        if (kind === 'wagons') for (let i = 0; i < n; i++) { const p = at((i - (n - 1) / 2) * 14.6, 0); const t = WAGONS[(k + i) % WAGONS.length]; if (t === 'flat') flatWagon(b, p.x, p.z, h); else b.model(`rw_wagon_${t}`, p.x, p.y, p.z, h, { tint: [0x6e3a2c, 0x5d6266, 0x7d6a4c, 0x3f5260][(k * 3 + i) % 4] }); }
+        if (kind === 'wagons') for (let i = 0; i < n; i++) { const p = at((i - (n - 1) / 2) * 14.6, 0); const t = WAGONS[(k + i) % WAGONS.length]; if (t === 'flat') { flatWagon(b, p.x, p.z, h); b.at(p.x, Y, p.z, h, () => b.solid(0, 1.7, 0, 6.9, 1.7, 1.45, 'metal')); } else put(b, `wagon_${t}`, p.x, p.z, h, { y: p.y, tint: [0x6e3a2c, 0x5d6266, 0x7d6a4c, 0x3f5260][(k * 3 + i) % 4] }); }
         P.add(x, z, h, len / 2, deep); done = len; count++;
       }
       if (!done) { q += 5; k += u > 0.6 ? 1 : 0; continue; } q += done; k++;

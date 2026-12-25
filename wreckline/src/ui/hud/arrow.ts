@@ -5,7 +5,8 @@
  *   a bend coming   a bent arrow, LEFT or RIGHT, and the metres to the bend counting down; THEN RIGHT below when a second bend follows at once
  *   hold now        yellow. The thumb is over: green runs across the plate, 0.4 seconds, and then the turn is booked
  *   booked          green with a tick, LEFT IN 40 M: the thumb may go. Only while exactly this turn is on order in the car (vehicle/corner.ts signOf). Lost again: HOLD AGAIN, red, then yellow
- *   the ring        a white frame closes on the plate. When it is shut and the plate says DRIFT, a drift is the perfect one
+ *   the ring        a white ring closes on the DRIFT button (hud/touch.ts), or on the plate where there is no button. When it is shut and the plate says DRIFT, a drift is the perfect one
+ *   THEN RIGHT      held for already during the first corner: it lights up yellow, and dark with green words once that one is booked as well
  *   too fast        BRAKE, red, only for those whose car does not brake by itself
  *   the moment      Left now, dark on bright yellow, beating, until the car points down the new street
  *   off course      a compass needle straight to the place, its name and how far it is. Nothing else (src/modes/steady.ts)
@@ -15,7 +16,7 @@
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
 import '../css/sign.css';
-import { noSay, signOf, type Corner } from '../../vehicle/corner';
+import { BOOK, isTurn, noSay, signOf, type Corner } from '../../vehicle/corner';
 import { Flag, Txt, anim, el, svg } from '../dom';
 import { NIGHT, pal, palVersion, rgba } from '../palette';
 import { Surface, TAU } from './canvas';
@@ -45,14 +46,14 @@ export class Arrow {
   readonly root = el('div', 'way'); private s = new Surface('way-c'); private dist: Txt; private word: Txt; private name: Txt; private on: Flag; private nameOn: Flag; private turn: Flag; private bendOn: Flag; private nowOn: Flag; private lostOn: Flag; private numOn: Flag;
   private a = 0; private t = 0; private w = 0; private drawn = ''; private look: ArrowLook = 'next'; private key = 0; private g: Glyph = 'up'; private side = 0; private sharp = 0; private last = 1e9; private inside = false; private over = false; private h0 = 0; private slowOn: Flag; private armedOn: Flag; private gotOn: Flag; private longOn: Flag; private farOn: Flag; private askOn: Flag; private freshOn: Flag; private fillE = el('i'); private ringE = el('i', 'way-o'); private fillOn: Flag; private leftOn: Flag; private goneOn: Flag; private ringOn: Flag; private hotOn: Flag; private nailOn: Flag; private filled = -1; private ringed = -1;
   /** What the car says about the turn on the sign. The lessons read it as well. */ readonly say = noSay();
-  private then = el('div', 'way-b', svg('<svg viewBox="0 0 24 24"><path d="M17 22V14a4 4 0 0 0-4-4H6"/><path d="M10.500 4.500 5 10l5.500 5.500"/></svg>')); private thenT: Txt; private thenOn: Flag; private thenR: Flag; private thenSide = 0;
+  private then = el('div', 'way-b', svg('<svg viewBox="0 0 24 24"><path d="M17 22V14a4 4 0 0 0-4-4H6"/><path d="M10.500 4.500 5 10l5.500 5.500"/></svg>')); private thenT: Txt; private thenOn: Flag; private thenR: Flag; private thenHeld: Flag; private thenGot: Flag; private thenSide = 0;
   constructor() {
     const w = el('b', 'way-w'), d = el('b', 'way-d'), n = el('span', 'way-n'), b = el('b'); this.then.append(b); this.root.append(el('div', 'way-f', this.fillE), this.ringE, this.s.c, el('div', 'way-t', el('div', 'way-m', el('div', 'way-r', w, d), n), this.then));
-    this.word = new Txt(w); this.dist = new Txt(d); this.name = new Txt(n); this.thenT = new Txt(b); const f = (c: string) => new Flag(this.root, c); this.on = f('on'); this.turn = f('back'); this.bendOn = f('turns'); this.nowOn = f('now'); this.lostOn = f('missed'); this.askOn = f('asked'); this.armedOn = f('armed'); this.gotOn = f('got'); this.longOn = f('long'); this.slowOn = f('slow'); this.farOn = f('far'); this.freshOn = f('fresh'); this.fillOn = f('fills'); this.leftOn = f('toleft'); this.goneOn = f('gone'); this.ringOn = f('ring'); this.hotOn = f('hot'); this.nailOn = f('nailed'); this.thenOn = f('bends'); this.numOn = new Flag(d, 'off'); this.nameOn = new Flag(n, 'show'); this.thenR = new Flag(this.then, 'right');
+    this.word = new Txt(w); this.dist = new Txt(d); this.name = new Txt(n); this.thenT = new Txt(b); const f = (c: string) => new Flag(this.root, c); this.on = f('on'); this.turn = f('back'); this.bendOn = f('turns'); this.nowOn = f('now'); this.lostOn = f('missed'); this.askOn = f('asked'); this.armedOn = f('armed'); this.gotOn = f('got'); this.longOn = f('long'); this.slowOn = f('slow'); this.farOn = f('far'); this.freshOn = f('fresh'); this.fillOn = f('fills'); this.leftOn = f('toleft'); this.goneOn = f('gone'); this.ringOn = f('ring'); this.hotOn = f('hot'); this.nailOn = f('nailed'); this.thenOn = f('bends'); this.numOn = new Flag(d, 'off'); this.nameOn = new Flag(n, 'show'); this.thenR = new Flag(this.then, 'right'); this.thenHeld = new Flag(this.then, 'held'); this.thenGot = new Flag(this.then, 'got');
   }
   resize(w: number): void { this.w = w; this.drawn = ''; }
   get visible(): boolean { return this.on.on; }
-  /** The moment for the perfect drift is now, and the sign says so. */ get hot(): boolean { return this.on.on && this.hotOn.on; }
+  /** The moment for the perfect drift is now, and the sign says so. */ get hot(): boolean { return this.on.on && this.hotOn.on; } /** The ring for the button: 1 = just appeared, 0 = shut, -1 = none. */ get ringLeft(): number { return this.on.on ? this.ringed : -1; }
   hide(): void { this.on.set(false); this.hotOn.set(false); signOf(undefined, null, 0, false, this.say); this.inside = this.over = false; this.last = 1e9; this.side = 0; this.g = 'up'; }
 
   update(g: Game, dt: number, W: Way): void {
@@ -74,13 +75,14 @@ export class Arrow {
     // What stands on order is known by the car alone. The sign asks it about the very turn that is on the plate, so the next one can never borrow the green of the last.
     const K = (P as unknown as { corner?: Corner }).corner, helps = !!(P as unknown as { help?: number }).help, shown = glyph === 'bend' && metres >= 0 ? T : null, Y = signOf(K, shown, P.speed, helps, this.say), got = Y.got, bides = got && !Y.turning; if (Y.turning && metres < 25) { now = true; brake = false; } else if ((bides && metres > 9) || Y.lost || (helps && metres > 14 + P.speed * 0.25)) now = false; /* NOW is when it turns, not before. Until there is really a street to turn into, the sign has metres on it: LEFT NOW beside a long wall is a lie (Ida) */
     const lapse = Y.lost && !Y.turning, hot = Y.hot && !!W.ring && !lapse, armed = Y.armed && !now && !brake && !lapse, ask = armed && Y.fill > 0; this.askOn.set(ask); this.armedOn.set(armed); this.gotOn.set(got); this.goneOn.set(lapse); this.hotOn.set(hot); this.nailOn.set(got && Y.slide === 2);
-    { const f = (armed || now) && !got ? Math.round(Y.fill * 24) / 24 : 0; if (f !== this.filled) { this.filled = f; this.fillE.style.transform = `scaleX(${f})`; } this.fillOn.set(f > 0); this.leftOn.set(side < 0); const q = Y.ring >= 0 && !!W.ring && !lapse ? Math.round(Y.ring * 60) / 60 : -1; if (q !== this.ringed) { this.ringed = q; if (q >= 0) this.ringE.style.transform = `scale(${(1 + q * 0.42).toFixed(3)},${(1 + q * 1.1).toFixed(3)})`; } this.ringOn.set(q >= 0); }
+    { const f = (armed || now) && !got ? Math.round(Y.fill * 24) / 24 : 0; if (f !== this.filled) { this.filled = f; this.fillE.style.transform = `scaleX(${f})`; } this.fillOn.set(f > 0); this.leftOn.set(side < 0); const q = Y.ring >= 0 && !!W.ring && !lapse ? Math.round(Y.ring * 60) / 60 : -1; if (q !== this.ringed) { this.ringed = q; if (q >= 0) this.ringE.style.transform = `scale(${(1 + q * 0.42).toFixed(3)},${(1 + q * 1.1).toFixed(3)})`; } this.ringOn.set(q >= 0 && g.input?.device !== 'touch' /* one ring only: with a thumb it closes on the DRIFT button */); }
     if ((glyph !== this.g || side !== this.side) && !first) anim(this.root, [{ transform: 'translateX(-50%) scale(1.1)' }, { transform: 'translateX(-50%) scale(1)' }], 200); this.g = glyph; this.side = side;
     // --- the words
     const d = W.left ?? Math.hypot(W.to.x - me.x, W.to.z - me.z), lost = false, bend = glyph === 'bend';
     this.turn.set(!!W.wrong); this.lostOn.set(lost); this.bendOn.set(bend); this.nowOn.set(now); this.slowOn.set(brake); const news = bend && !now && !brake && !got && !lapse && !armed && metres > FAR; this.farOn.set(news);
     this.word.set(hot ? 'DRIFT!' : lapse ? 'HOLD AGAIN' : lost ? 'MISSED' : brake ? 'BRAKE' : bend ? (this.sharp > 1.95 ? 'SHARP\u00a0' : '') + (side < 0 ? 'LEFT' : 'RIGHT') + (now ? ' NOW' : bides && metres >= 0 ? ' IN' : '') : glyph === 'uturn' ? 'TURN ROUND' : ''); this.numOn.set(hot || lapse || now || brake || (bend && metres < 0) || (glyph === 'uturn' && !lost)); this.dist.set(distanceText(lost ? W.missed!.left : bend ? Math.max(0, metres) : d, mph)); this.longOn.set(this.word.value.length > 10); { const how = glyph === 'uturn' && !lost ? W.how ?? '' : ''; const f = !how && !!W.fresh && !!W.name; this.freshOn.set(f); this.name.set(how || (f ? 'NEXT: ' : '') + (W.name ?? '')); this.nameOn.set(!!how || f || (!!W.name && !bend && glyph !== 'uturn')); }
     const two = bend && metres >= 0 && N && N.dist - metres < NEXT ? (N.angle > 0 ? -1 : 1) : 0; if (two !== this.thenSide) { this.thenSide = two; this.thenOn.set(two !== 0); this.thenR.set(two > 0); if (two) this.thenT.set(two < 0 ? 'THEN LEFT' : 'THEN RIGHT'); }
+    { const on = two && K && helps && K.nheld > 0 && isTurn(K.nx, K.nz, K.ns, N!); this.thenHeld.set(!!on && K!.nheld < BOOK); this.thenGot.set(!!on && K!.nheld >= BOOK); } // held for the second corner while the car is still in the first: it is heard
     // --- the picture
     let e = b - this.a; e = Math.atan2(Math.sin(e), Math.cos(e)); this.a += e * Math.min(1, dt * 11); const angle = this.sharp < 0.95 ? 45 : this.sharp < 1.95 ? 90 : 135, dark = hot || (!lapse && (now || armed || got)), red = !hot && (!!W.wrong || brake || lapse);
     const lean = glyph === 'up' && Math.abs(this.a) > 0.09 ? Math.max(-0.9, Math.min(0.9, this.a)) : 0, sig = `${glyph} ${glyph === 'needle' ? Math.round(this.a * 60) : bend ? side * angle : Math.round(lean * 30)} ${dark ? 1 : 0} ${red ? 1 : 0} ${this.look} ${news ? 1 : 0} ${got && !hot ? 1 : 0} ${palVersion}`;

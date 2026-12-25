@@ -6,6 +6,7 @@
 import type { Game, SaveData } from '../core/contracts';
 import type { ModeId } from '../core/types';
 import { lightAt } from '../modes/events';
+import { eventOpen, wetOpen } from './economy';
 import type { Count } from './goals';
 
 /** On top of what the goals count: any race won, a find, a set piece dropped, somebody wrecked by one, a near miss, dollars of a crash. */
@@ -40,7 +41,7 @@ export const ORDERS: readonly Order[] = [
   { id: 'errand', text: 'Finish 3 side jobs', need: 3, on: 'task', stamp: 'roam', pay: { scrap: 220 }, go: ROAM },
   { id: 'buses', text: 'Wreck 3 buses in one Rush', need: 3, on: 'traffic', what: 'bus', run: true, in: 'rush', stamp: 'bus', pay: { paint: 'custard' }, go: RUSH },
   { id: 'duel', text: 'Win a duel', need: 1, on: 'duel', stamp: 'flag', pay: { scrap: 200 }, go: DUEL },
-  { id: 'silver', text: 'Win silver at 2 crash sites', need: 2, on: 'silver', stamp: 'trophy', pay: { scrap: 220 }, go: CRASH },
+  { id: 'silver', text: 'Win silver twice in Crash Mode', need: 2, on: 'silver', stamp: 'trophy', pay: { scrap: 220 }, go: CRASH },
   { id: 'dex', text: 'Drop something big on Dex', need: 1, on: 'pieceon', what: 'dex', stamp: 'burst', pay: { plate: 'SRY DEX' }, go: RACE },
   { id: 'long-jump', text: 'Land a clean jump of 2 seconds', need: 2, on: 'jump', best: true, stamp: 'nitro', pay: { scrap: 200 }, go: ROAM },
   { id: 'night-win', text: 'Win a race at night', need: 1, on: 'win', light: 'night', stamp: 'night', pay: { scrap: 250 }, go: RACE },
@@ -74,7 +75,8 @@ export interface OpenOrder { order: Order; have: number; done: false }
 type Club1 = NonNullable<SaveData['club']>;
 /** The state in the save, made at the first look; three are always open while there are any left. */
 export function clubOf(d: SaveData): Club1 { const c = (d.club ??= { open: [], done: [], have: {} }); refill(d, c); return c; }
-/** Can this player do it at all? A van has to be in the garage first. */ const fits = (d: SaveData, o: Order): boolean => !o.car || o.car.some((id) => d.owned.includes(id));
+/** Can this player do it at all? A van has to be in the garage first, the Bowl opens at level 3, and the first race in the rain at level 12. */
+const fits = (d: SaveData, o: Order): boolean => (!o.car || o.car.some((id) => d.owned.includes(id))) && (o.go.mode !== 'arena' || eventOpen(d, 'arena-bowl')) && (!o.wet || o.go.mode !== 'race' || wetOpen(d));
 function refill(d: SaveData, c: Club1): void {
   c.open = c.open.filter((id) => byId.has(id) && !c.done.includes(id)).slice(0, 3); if (c.open.length === 3) return; const free = ORDERS.filter((o) => !c.done.includes(o.id) && !c.open.includes(o.id));
   // the ones that were swapped away come back when everything else is done
@@ -83,9 +85,11 @@ function refill(d: SaveData, c: Club1): void {
 export const orders = (d: SaveData): OpenOrder[] => { const c = clubOf(d); return c.open.map((id) => ({ order: byId.get(id)!, have: Math.min(byId.get(id)!.need, c.have[id] ?? 0), done: false })); };
 /** "Not this one": another takes its place. What was counted for it stays. */
 export function swapOrder(d: SaveData, id: string): boolean { const c = clubOf(d), i = c.open.indexOf(id); if (i < 0 || c.done.length + 3 >= ORDERS.length) return false; c.have['~' + id] = (c.have['~' + id] ?? 0) + 1; c.open.splice(i, 1); const keep = c.open.slice(); refill(d, c); const fresh = c.open.filter((x) => !keep.includes(x)); keep.splice(i, 0, ...fresh); c.open = keep; return true; }
+/** The third duel win against a rival brings their plate (src/modes/duel.ts). */
+export const RIVAL_PLATES: Record<string, string> = { nana: 'NAP TIME', dex: 'I O U', moose: 'MOOSE OUT', prudence: 'RISKY', kid: 'BEDTIME', accountant: 'AUDITED' };
 /** What the finished orders have brought: paints for every vehicle, plates. */
 export const clubPaints = (d: SaveData): ClubPaint[] => CLUB_PAINTS.filter((p) => d.club?.done.some((id) => byId.get(id)?.pay.paint === p.id));
-export const clubPlates = (d: SaveData): string[] => (d.club?.done ?? []).flatMap((id) => byId.get(id)?.pay.plate ?? []);
+export const clubPlates = (d: SaveData): string[] => [...(d.club?.done ?? []).flatMap((id) => byId.get(id)?.pay.plate ?? []), ...Object.keys(RIVAL_PLATES).filter((k) => (d.events['duel-' + k]?.stars ?? 0) >= 3).map((k) => RIVAL_PLATES[k])];
 /** In words, for the card of an order. */ export const payText = (o: Order): string => (o.pay.scrap ? `${o.pay.scrap} scrap` : o.pay.paint ? `Paint: ${CLUB_PAINTS.find((p) => p.id === o.pay.paint)!.name}` : `Plate: ${o.pay.plate}`);
 
 export class Club {
