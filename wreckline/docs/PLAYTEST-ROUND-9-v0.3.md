@@ -62,6 +62,13 @@ Eight helpers repaired this list the same day. Numbers in the last column were m
 | Rules reader | Crash Mode did not say what it had won; a level was named without its prize | One card for both on every bill and result | seen in the running game |
 | Engine reader | Broken lamps stayed invisible but solid after a replay; the player's car was missing after 5.5 minutes; no permission text for saving photos | All repaired | tests; the permission was never tried on a real iPhone |
 
+## Two fresh readers after the repairs
+Two readers who had not seen the repairs being made read all of them line by line and found 14 new mistakes, 3 of them bad. All are repaired, the ones about rules and driving have a test (`tests/second-read.test.ts`):
+- The task of the first free roam stayed on when the player left: no DROP IT button and no side jobs in any race after that, and a find made in a race locked free roam.
+- The DRIFT button turned black instead of orange in the very moment it had to be pressed.
+- "Full lock leaves the road" broke off TURN ROUND (15 of 19, now 0 of 20) and switched the help off in the dry river race (9.7 s for a stretch that takes 4.7 s, now 4.7 s).
+- Smaller: RESET in the run-up of a crash, RESET while tumbling through the air, TRY AGAIN in the middle of a corner, a find chosen on the map, KEEP DRIVING after the first drive, shade under cars, left-handed shade, a photo framed by hand.
+
 ## What they want next (ideas for v0.4)
 1. **Race night:** three to five races in a row with points, a rival who hunts you, and a duel at the end.
 2. **Quick travel** to places you have already found.
