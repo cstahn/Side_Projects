@@ -1,5 +1,5 @@
 /**
- * Plays crash sites headless with real physics, so that sites can be checked and medals tuned. How to use it: docs/CRASH-SITES-v0.1.md.
+ * Plays crash sites headless with real physics, so that sites can be checked and medals tuned. How to use it: docs/CRASH-SITES-v0.3.md.
  *   checkSite(site, opts)   list of mistakes (empty = sound)
  *   playSite(site, skill, opts)   one run in detail
  *   tuneSite(site, opts)    clumsy, decent and great, three seeds each: table, suggested medals, problems

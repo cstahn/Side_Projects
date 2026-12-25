@@ -6,7 +6,7 @@ import { SALT } from './rustwater-south';
 
 const N = 0, S = Math.PI, E = -Math.PI / 2, W = Math.PI / 2, CXL = -548;
 
-// ------------------------------------------------------------------ crash sites (docs/CRASH-SITES-v0.1.md)
+// ------------------------------------------------------------------ crash sites (docs/CRASH-SITES-v0.3.md)
 const tankerTuesday: CrashSite = {
   id: 'tanker-tuesday', name: 'Tanker Tuesday', district: 'rustwater', level: 1,
   blurb: 'Fuel is delivered on Tuesdays. Please do not make a thing of it.',

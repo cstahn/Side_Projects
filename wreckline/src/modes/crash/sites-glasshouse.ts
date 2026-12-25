@@ -1,5 +1,5 @@
 /**
- * The four crash sites of Glasshouse, on the existing 3 x 3 downtown. Worked examples for docs/CRASH-SITES-v0.1.md.
+ * The four crash sites of Glasshouse, on the existing 3 x 3 downtown. Worked examples for docs/CRASH-SITES-v0.3.md.
  * `DRESSING` is what the wreckers left on site beforehand: extra props, put down once when the city is built.
  */
 import type { CrashSite } from '../../world/districts/data';

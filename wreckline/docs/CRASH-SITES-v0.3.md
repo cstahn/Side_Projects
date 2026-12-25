@@ -1,4 +1,4 @@
-# How to make a crash site v0.1
+# How to make a crash site v0.3
 
 *For district builders. A site is one `CrashSite` object (src/world/districts/data.ts) in your module's `data.sites`. No code needed. Worked examples: `src/modes/crash/sites-glasshouse.ts`.*
 
@@ -34,6 +34,21 @@
 
 ## Prices (before the multiplier)
 One price per thing, the same all through the run, and it is what a label must say (`tests/crash-rules.test.ts` compares them): hatch $200,000, sedan $260,000, cab $300,000, van $420,000, box truck $750,000, bus $1,400,000, mixer $2,200,000, tanker $3,000,000, a shop window $28,500, a glass panel $16,500, other street furniture 150 x its point value (more when hit hard), a set piece $4,500,000. That is for the player's own work: hit with the stick held or right after a blast, caught in the BOOM, or run into by something they threw. **Waiting does not pay:** what breaks without the player costs 5.5% of that (a set piece 11%), raises nothing and stands on the bill as "Broke without you". Wrecks that burn at the end add a share of what has been broken before by somebody who steers. Every second direct hit +1 multiplier, every blast the player sets off +1 if they have steered into something since the one before, heavies +1, set pieces +1, tankers explode. A wreck that is hit or blown up once more costs 20% again.
+
+## Medals and the pile-up (v0.3)
+The pile-up is the score. Cars are counted under the bill, every fifth car up to 35 raises the multiplier by one, and the bill has a line "Pile-up, N cars" of N x N x $100,000 that is not multiplied. Ten cars that nobody planned are bronze everywhere. A BOOM raises the multiplier only when it catches three cars that still stand and the wreck was steered into something before.
+
+| Site | Silver | Gold | Site | Silver | Gold |
+|---|---|---|---|---|---|
+| four-way | $100M | $380M | checkout-time | $190M | $370M |
+| window-shopping | $160M | $480M | off-the-rails | $190M | $280M |
+| level-five | $160M | $350M | gravel-business | $230M | $360M |
+| off-ramp | $180M | $280M | wheel-of-misfortune | $150M | $450M |
+| tanker-tuesday | $150M | $280M | brain-freeze | $230M | $420M |
+| mind-the-gap | $210M | $330M | pier-pressure | $120M | $280M |
+| return-to-sender | $170M | $380M | rush-hour | $150M | $300M |
+
+Bronze is $10M everywhere. Bots, 6 seeds a site: clumsy about 30 % silver, decent about 87 % silver and 10 % gold, great 52 % gold, one that only mashes buttons about 20 % gold. Old medals are kept.
 
 ## Test and tune: `tests/crash-kit.ts`
 ```ts

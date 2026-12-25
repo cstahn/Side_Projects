@@ -1,4 +1,4 @@
-# TOTAL LOSS CLUB: Architecture v0.2
+# TOTAL LOSS CLUB: Architecture v0.3
 
 ## Big picture
 ```
@@ -71,6 +71,16 @@ Slow motion scales game time, never the physics step, so physics stays stable. F
 - **Packs are written small.** At build time `tools/lib/shrink.mjs` reorders each pack so that it zips far better; `render/unpack.ts` puts it back at start. In the one-file version the packs sit at the end of the page as text (`render/inlined.ts`). On disk in `public/assets` they stay as they are.
 - **Night signs** (`world/districts/neon.ts`) and advert boards (`world/propdefs-boards.ts`) are the city's own light at night. Traffic lights colour the road (`props.ts`, `signalGlow`).
 - **Things that must fit each other:** `cars.bin` and `cars_mid.bin`; `map.bin` and everything in `src/world` (`node tools/bake-map.mjs`); `map_street.bin` is cut out of the car packs (`tools/blender/map_street.py`); `map_canyon.bin` is carved from `redrock-walls.ts` (`tools/canyon-walls.mjs`, then `map_canyon.py`). The mountains on the horizon and the two carved banks sit on the land (`tools/land-heights.mjs`, then `map_range.py` and `map_carved.py`). After `map_redrock.py` always `map_rocks.py`. Tests fail when they do not.
+
+## What v0.3 added
+- **The city is drawn in small squares** (`render/cut.ts`). Pieces of 160 m are sorted into 40 m squares when they are added, for the live and the baked map alike. Every pass (picture, both shadow maps, mirror, surroundings) sends only the squares it sees, as one call per piece (`WEBGL_multi_draw`, or a loop of at most 24 ranges without it). Whoever reads `geometry.index` of a world mesh must not expect the big shapes first. Car bodies send only triangles that can face the camera; after a dent everything, until ten quiet pictures have passed. Never judge a coarse car list by its mean difference: look at badge, stripe and exhaust at 2x.
+- **Bends take turns.** What a blast bends arrives over a few pictures (`view.ts`: `waiting`, `bendNext`, at most 6 dents and 2 new wreck bodies per picture). Your own car never waits.
+- **Replay and photo mode** (`src/replay/`). `tape.ts` keeps the last 18 s in fixed rings, 30 notes a second, under 4 MB. While a replay is open the simulation stands still: `game.frame()` hands over to `replay.frame()`, ghosts stand in for `g.vehicles` for one picture at a time, and `close()` puts everything back (a test compares a hash of the whole game before and after). It reaches some private fields by name: `SetPieces.stages`; `Props.rigid, light, gone, glass`; `ShopGlass.mesh, shown, gone, dark()`; `Decals.a`; `Emitters.src`; `Gfx.pipe, autoScale, scale, lights, mirrorY`; the final uniform `uExp`. Rename one, change the other. New effect events in `Fx.listen()` go through the local `e.on` there, then the replay can fire them again.
+- **The corner sign has one source of truth.** `signOf()` in `vehicle/corner.ts` asks the car's own order record about the very turn on the plate. Yellow: hold for 0.4 s until the plate is green. Green: let go. Ring shut: DRIFT. The first race teaches the corner, the second the drift (`ui/teach.ts`).
+- **Form instead of a rubber band** (`modes/form.ts`). One number in the save says how well the rivals drive. It changes between races, never inside one. Nobody waits for the player.
+- **Levels.** `opensAt(id)` and `eventOpen(save, id)` in `tasks/economy.ts` say when an event opens. `level` in an event means how hard it is. Never compare the two.
+- **Lessons.** `save.d.tutorial` has no free bit left. New lessons are words in `save.d.words` (`ui/words.ts`).
+- **Trees** come from `tools/textures/sprays.py`: run it again after any full rebuild of the leaf atlas. `world/headroom.ts` takes out every tree whose crown would grow into a bridge. `join_cars.py` adds the rings that stand in for fast spokes (`wheel_blur.py`); `map_street.py` leaves them out for parked cars.
 
 ## Physics rules
 - Fixed 60 Hz. Heavy gravity (about 2 g) for weight.
