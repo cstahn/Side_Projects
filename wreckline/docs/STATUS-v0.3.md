@@ -1,22 +1,24 @@
-# TOTAL LOSS CLUB: Status v0.2
+# TOTAL LOSS CLUB: Status v0.3
 
 *Read this first if you are picking the project up. Updated at every milestone and big merge.*
 
-**Now (24 December 2026):** version 0.2, the modern look, is done: `releases/total-loss-club-v0.2.html` (one file, plays in a browser), the iPhone project in `ios/`, the store kit in `store/` and the papers in `docs/`. The owner's words behind it: "make the graphics look less 90's and more modern, like the car needs lots of work especially". What only you can do is in `docs/SUBMISSION-CHECKLIST-v0.2.md`: a Mac, a real iPhone, your name and addresses. **Nothing was sent to Apple.**
+**Now (25 December 2026):** version 0.3 is done: `releases/total-loss-club-v0.3.html` (one file, plays in a browser), the iPhone project in `ios/`, the store kit in `store/` and the papers in `docs/`. What only you can do is in `docs/SUBMISSION-CHECKLIST-v0.3.md`: a Mac, a real iPhone, your name and addresses. **Nothing was sent to Apple.**
 
-**What v0.2 changed:** only what you see. All 22 vehicles, light, sky, reflections, surfaces, the whole city and land, trees, effects, menus, icon and store pictures. Rules, handling, races and crash sites are those of v0.1.
+**What v0.3 changed:** how it plays. Corners with a perfect drift, races and duels that fit the player, a bill that counts the pile-up, replay and photo mode, 60 levels and a club list, a hunt for 135 finds, a NEXT button that always knows what is worth doing. The look was finished where a strict eye still saw an old phone game: bent metal, night light, trees, sea. The list is in `docs/RELEASE-NOTES-v0.3.md`, the plan in `docs/PLAN-v0.3.md`.
 
-**What strict critics said** (fresh computer critics each time, pictures of the running game only, v0.1 and v0.2 side by side; out of 10, where 10 is the best racing game with a big studio behind it)
+**What four new players said** (computer players who only see the running game; out of 10; `docs/PLAYTEST-ROUND-9-v0.3.md`)
 
-| | v0.1 | v0.2 at the second look |
+| | v0.2 | v0.3 |
 |---|---|---|
-| Cars | 2.5 | **7.8** |
-| City, land, light | 3.0 | **7.4** |
-| Movement, crashes, screens | 3.5 | **7.5** |
-| Speed on a phone (estimated, never measured) | 7.0 | **7.0** |
-| "Would the owner be happy?" | 4.0 | **7.0** |
+| Crash satisfaction | 7.9 | **8.4** |
+| Variety | 7.6 | **8.0** |
+| Looks | 7.4 | **7.9** |
+| One more run | 7.1 | **7.6** |
+| Controls | 6.0 | **6.8** |
+| Clarity | 5.8 | **6.8** |
+| Art director, against the best console racing game | 5.5 | **6.5** |
 
-After these marks nine more helpers repaired what the critics had listed: garage light, beige nights, explosions that looked like clay, toy-like power-ups, crumpled metal, cars in the traffic, trees and mountains, signs and windows at night, speed. **That last round was checked with pictures and tests but not marked again.** Fresh marks are the first step of v0.3.
+After these marks eight helpers repaired what the players and three readers had listed. **That last round was checked with pictures, robots and tests, but not marked again.**
 
 | Milestone | What | State |
 |---|---|---|
@@ -27,6 +29,7 @@ After these marks nine more helpers repaired what the critics had listed: garage
 | M4 | Content and polish: 14 vehicles, daylight, Crash Mode show, seven playtest rounds | Done |
 | M5 | Release candidate: performance, bugs, iPhone project, store kit | Done (v0.1) |
 | G1 to G4 | The modern look: light and surfaces, 22 vehicles, city and land, effects, menus, two rounds of critics | Done (v0.2) |
+| P1 to P4 | How it plays: nine building jobs, a round with seven judges, eight repair jobs, all tests again | Done (v0.3) |
 
 | Area | State | Proof |
 |---|---|---|

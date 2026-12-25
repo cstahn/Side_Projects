@@ -1,4 +1,4 @@
-# TOTAL LOSS CLUB on your iPhone: guide v0.2
+# TOTAL LOSS CLUB on your iPhone: guide v0.3
 
 For someone who has never used Xcode. Do the parts in order. After each step you will find **You should see**, so you know it worked.
 
@@ -179,7 +179,7 @@ Start free. Pay when you want friends to test, or when you want to publish. Afte
 
 ### 6b. Make the app record (once)
 1. In App Store Connect: **Apps > + > New App** [12].
-2. Platform **iOS**. Name: the one from `docs/STORE-LISTING-v0.2.md`. Language: English. Bundle ID: pick yours from the list. SKU: any private code, for example `total-loss-club-1`. Full Access.
+2. Platform **iOS**. Name: the one from `docs/STORE-LISTING-v0.3.md`. Language: English. Bundle ID: pick yours from the list. SKU: any private code, for example `total-loss-club-1`. Full Access.
    *You should see:* the app page with "Prepare for Submission". This does **not** publish anything.
    Is your bundle id missing from the list? Do 6c up to step 4 first; Xcode can offer to create the record for you.
 
@@ -199,12 +199,12 @@ Uploading does not publish. The game only goes public if you press **Add for Rev
 1. App Store Connect > your app > **TestFlight**.
 2. **Internal testers** (up to 100, people on your App Store Connect team, including you): click + next to Internal Testing, make a group, add people and the build. No review needed.
 3. **External testers** (up to 10,000, anyone with an email address): make an External group. Apple reviews the first build before they can play [10].
-4. Paste the "What to Test" text from `docs/STORE-LISTING-v0.2.md`.
+4. Paste the "What to Test" text from `docs/STORE-LISTING-v0.3.md`.
 5. On the iPhone: install the **TestFlight** app from the App Store, open the invitation email, tap Accept and Install.
 
 A TestFlight build stops working after 90 days. Upload a new one before that.
 
-For the real release, use `docs/SUBMISSION-CHECKLIST-v0.2.md`.
+For the real release, use `docs/SUBMISSION-CHECKLIST-v0.3.md`.
 
 ---
 

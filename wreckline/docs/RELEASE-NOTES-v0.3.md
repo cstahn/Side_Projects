@@ -4,12 +4,12 @@ How it plays, 25 December 2026. Play it: open `releases/total-loss-club-v0.3.htm
 
 ## In nine plain lines
 1. **Corners you can trust.** The sign goes green only when the car really has the corner. Press DRIFT when the ring closes and you win up to a second: a **Perfect Drift**.
-2. **Races that fit you.** Your rivals get better as you do. Longer races, a real rain race, duels with a prize for every win.
-3. **The pile-up is the score.** Crash Mode counts the wrecked cars, big, on the screen. More cars, much more money.
-4. **Watch it again.** A replay of your crash with a slow, sharp camera, and a photo mode for your car.
-5. **Something new after every run.** 60 levels that each open exactly one thing, and a club list with 40 small orders.
+2. **Races that fit you.** Your rivals get better as you do. Longer races, a real rain race, and duels that stay close, with a new prize for each of three wins.
+3. **The pile-up is the score.** Crash Mode counts the wrecked cars, big, on the screen. More cars, much more money. The camera stays with your wreck.
+4. **Watch it again.** A replay that looks where the cars are being wrecked, and a photo mode for your car.
+5. **Always a next thing.** A big NEXT button says what is worth doing and why. 60 levels that each open exactly one thing, and a club list with 40 small orders.
 6. **A treasure hunt.** 135 finds you can see from the road, a map page that shows what is missing, a prize for every district, and one thing under the sea.
-7. **A calmer screen.** Fewer boxes. Buttons fade while you drive.
+7. **A calmer screen.** Fewer boxes, and words you can read on bright sand too.
 8. **Better metal, better night.** Roofs cave in, doors hang, paint looks like lacquer. The night road is grey, not blue, and easy to read.
 9. **Less work for the phone.** Most busy places draw a fifth to a third fewer shapes.
 

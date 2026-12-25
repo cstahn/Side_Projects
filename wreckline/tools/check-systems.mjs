@@ -11,7 +11,7 @@ await ev(`(()=>{ const g=__wl.g,W=__wl; W.manual(); const log=[]; for(const k of
   const T=window.__T={ g, W, log, n:(k,f)=>log.filter(([a,e])=>a===k&&(!f||f(e))).length, clear(){log.length=0},
     /** A long straight street without traffic. */
     straight(){ if(!T.st){ let best=null; for(const L of g.world.lanes){ if(L.len<150) continue; const a=L.pts[0],b=L.pts[L.pts.length-1],d=Math.hypot(b.x-a.x,b.z-a.z); if(d/L.len>.9985&&Math.abs(b.y-a.y)<1&&(!best||L.len>best.len)) best=L; } T.st=best; } const L=T.st,a=L.pts[0],b=L.pts[L.pts.length-1]; return {x:a.x,z:a.z,h:Math.atan2(-(b.x-a.x),-(b.z-a.z)),len:L.len,road:L.road}; },
-    fresh(mode='roam',id='free',quiet=true){ W.bot(false); W.play(mode,id); W.input(null); if(quiet){ g.traffic.setEnabled(false); g.tasks.enabled=false; for(const v of [...g.vehicles.list]) if(v.kind==='traffic') g.vehicles.despawn(v); } T.clear(); },
+    fresh(mode='roam',id='free',quiet=true){ W.bot(false); if(!g.save.d.found.length) g.save.d.found=['x']; /* somebody who has found something: the task of the very first free roam puts a sign up, and the sign goes before the side street */ W.play(mode,id); W.input(null); if(quiet){ g.traffic.setEnabled(false); g.tasks.enabled=false; for(const v of [...g.vehicles.list]) if(v.kind==='traffic') g.vehicles.despawn(v); } T.clear(); },
     line(speed=0){ const s=T.straight(); W.teleport(s.x,s.z,s.h,speed); return s; }, go(s,i){ W.input(i??{throttle:1}); W.seconds(s,'none'); return g.vehicles.player; } }; })()`);
 
 await group('Driving', async (T, g) => {

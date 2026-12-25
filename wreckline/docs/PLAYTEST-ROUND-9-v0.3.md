@@ -28,3 +28,43 @@ In the art director's words: "It looks like a good phone game of today. It does 
 
 **How far to trust this.** The players steer from still pictures, much slower than a hand on a phone, and in long stretches the built-in driver drove for them (between 22 and 68 % of the time). So their marks for feel are weaker than those for clarity. Nobody judged sound or smoothness, and nobody played on a real iPhone.
 
+
+
+## What they loved
+- **Rosa:** the yellow and green corner sign "taught me corners without a manual"; one timed drift took them from 6th to 2nd.
+- **Niko:** the wet neon street with drift smoke; losing a duel by 0.4 s after several lead changes.
+- **Gwen:** eight crashes, eight different chains, and the line on the bill that names what was missed ("too late for the crane, about +$45M").
+- **Ben:** in five minutes a find, a side job, a crash job, a falling set piece, a drive-in car park and a sunken bus; bonnets and doors that bend, hang and fly off.
+
+## What they found, and what was done
+Eight helpers repaired this list the same day. Numbers in the last column were measured by robots or tests on the repaired game, not by the four players: **the marks above are from before the repairs.**
+
+| Found by | What was wrong | What was done | Measured |
+|---|---|---|---|
+| Rosa | "Back to the race" came up while leading and cost the lead | It comes only when the car gets no nearer to the next checkpoint, puts the car on the road beside it, and the multiplier stays | 0 false offers in 14 drives on the pavement; median 4 m lost in 141 tries; 4 of 200 still not right |
+| Rosa | After five runs nobody said what to do next | A big NEXT button on title, menu and every result, with its reason | seen in the running game |
+| Rosa | BANK, scrap, the pink sign and the aim of Free Roam were not explained | First run: steer, smash, BANK, then the pink sign. First free roam: one near task with a reward | tests |
+| Rosa, Ben | White text on sand, sky and signs was hard to read | Soft shade in the upper corners, dark ground behind the round buttons | contrast of BRAKE on sand 1.3, now 4.0 |
+| Niko | Duels were no contest | Both cars are equal now, and the rival keeps close and saves boost for the last third | middle gap 4.3 s, now 2.3 s; one duel in ten still ends more than 7 s apart |
+| Niko | Place and lead were wrong off the route | Only metres that bring the car nearer count; the gap turns grey while it is a guess | tests |
+| Niko | The second corner of a close pair was not booked | Rebuilt | 3 %, now 100 % |
+| Niko | The sign flipped near a blocked finish | It holds its way in the last 150 m | tests |
+| Niko, rules reader | Duels paid and rewarded wrongly | Win 1 paint, win 2 scrap, win 3 the car and the plate. A close loss pays like second place | tests |
+| Gwen | The replay camera watched an empty bridge | It looks at the cars that are wrecked at that moment | 39 %, now 91 % of the wrecks in the picture |
+| Gwen, Ben | The crash camera lost the wreck, or cut away while steering | It stays with the wreck; the crane shot only when nobody steers | out of sight 4.5 %, now 0.8 % of the time |
+| Gwen | RETRY was small, "First race" was big | RETRY is the big button until gold, at most twice in a row | seen in the running game |
+| Gwen | Bronze came by itself | Every site has its own bronze | clumsy runs that miss it: 28 % (wanted: a third to a half) |
+| Ben | Steering help would not let go of the road | A full thumb wins in free roam | 7 of 8 places left on purpose, nothing hit |
+| Ben | RESET dropped the multiplier without a word | RESET of a standing car banks the chain | tests |
+| Ben | "Yours now: drive it" started a race | It takes you to free roam in the new car, points kept | seen in the running game |
+| Ben | Tank wagons and the beach did not react | Wagons go over, spray and pay; something to break at most 62 m apart along the shore | tests |
+| Art director | Wires and letters vanished, headlights painted a white patch, black parts turned grey, brake lights swallowed the car, a tyre came through the panel, parked cars floated | All repaired at the cause | tyre through the panel: 271 of 300 cases, now 1 |
+| Rules reader | Crash Mode did not say what it had won; a level was named without its prize | One card for both on every bill and result | seen in the running game |
+| Engine reader | Broken lamps stayed invisible but solid after a replay; the player's car was missing after 5.5 minutes; no permission text for saving photos | All repaired | tests; the permission was never tried on a real iPhone |
+
+## What they want next (ideas for v0.4)
+1. **Race night:** three to five races in a row with points, a rival who hunts you, and a duel at the end.
+2. **Quick travel** to places you have already found.
+3. **A slow, close camera** for the very first hit of a crash.
+4. **A wall of your biggest pile-ups,** and a friend's bill to beat.
+5. **More different crash plans:** today every plan is "hit, steer, blast".
