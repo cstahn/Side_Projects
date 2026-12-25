@@ -79,7 +79,7 @@ export const FEEL = {
     oversteer: 1.2, tail: 0.1, reverse: 1.6, lean: 1.25, float: 1.7, steady: 2, limp: 2, parts: 1, frail: 0.7, noseTake: 1.25, tailTake: 0.5, tailGive: 1.35, runUp: 0.6, thick: 1.7, wall: 1.5, even: 0.5, lift: 0.8,
   },
   /** Crash site, from the run-up on. The run-up is the plain car; what gets hit flies higher, tumbles longer and slides further. */
-  crash: { ...PLAIN, name: 'crash', lift: 1.2, pile: 1.6, spin: 1.25, settle: 0.55, gravity: 0.75, drag: 0.75, bounce: 1.6 },
+  crash: { ...PLAIN, name: 'crash', wall: 9 /* a rail in the run-up scrapes: what counts as the first hit says modes/crash/run.ts */, lift: 1.2, pile: 1.6, spin: 1.25, settle: 0.55, gravity: 0.75, drag: 0.75, bounce: 1.6 },
 } satisfies Record<string, Feel>;
 
 /** The profile in force right now. Driving about between crash sites is open world; so are the menus. */

@@ -29,14 +29,14 @@ const HEAL = { wait: 4.5, rate: 0.07, power: 0.35 } as const;
  * [kind of prop, metres from the middle, how many round the ring, turn of the ring in radians]
  */
 interface Night { say: string; /** Seconds of double damage at the end. */ double: number; /** What wrecking the leader pays, times. */ bounty: number; /** What a lorry pays, times, how many are in there at once and seconds between two. */ lorry: number; lorries: number; every: number; dress: readonly (readonly [string, number, number, number])[] }
-const PLAIN: Night = { say: 'Wrecks pay. Full speed, or hold BRAKE and ram tail first', double: PAY.double, bounty: PAY.bounty, lorry: 1, lorries: 2, every: 26, dress: [] };
+/** `say` stands beside the map above the ranking, 20 letters to a line: 38 at most, or a third line lies on the first row. */ const PLAIN: Night = { say: 'Wrecks pay. Ram them at full speed', double: PAY.double, bounty: PAY.bounty, lorry: 1, lorries: 2, every: 26, dress: [] };
 const NIGHTS: Record<string, Night> = {
-  'arena-heavy': { ...PLAIN, say: 'Lorries pay double. The drums go bang', lorry: 2, lorries: 3, every: 16, dress: [['barrel', 13, 12, 0], ['barrel', 14.2, 12, 0.13], ['pallet', 25, 6, 0.4], ['crate', 26.5, 6, 0.46]] },
-  'arena-storm': { ...PLAIN, say: 'Wreck whoever leads: three times the pay', bounty: 3, dress: [['tyre_stack', 9, 8, 0], ['tyre_stack', 24, 10, 0.3], ['cone', 17, 16, 0.1]] },
-  'arena-last': { ...PLAIN, say: 'Double damage for the last ninety seconds', double: 90, lorries: 2, every: 20, dress: [['gas_pump', 11, 4, 0.8], ['barrel', 22, 8, 0], ['barrel', 23.3, 8, 0.07], ['bollard', 15.5, 12, 0.2]] },
+  'arena-heavy': { ...PLAIN, say: 'Lorries pay double. Drums go bang', lorry: 2, lorries: 3, every: 16, dress: [['barrel', 13, 12, 0], ['barrel', 14.2, 12, 0.13], ['pallet', 25, 6, 0.4], ['crate', 26.5, 6, 0.46]] },
+  'arena-storm': { ...PLAIN, say: 'Wreck the leader for triple pay', bounty: 3, dress: [['tyre_stack', 9, 8, 0], ['tyre_stack', 24, 10, 0.3], ['cone', 17, 16, 0.1]] },
+  'arena-last': { ...PLAIN, say: 'Double damage in the last 90 seconds', double: 90, lorries: 2, every: 20, dress: [['gas_pump', 11, 4, 0.8], ['barrel', 22, 8, 0], ['barrel', 23.3, 8, 0.07], ['bollard', 15.5, 12, 0.2]] },
 };
-/** Seconds the arrow stays on one enemy at the very least, unless that one is wrecked. */
-const HOLD = 2;
+/** Seconds the arrow stays on one enemy at the very least, unless that one is wrecked or (after the first of them) somebody in front is much nearer. */
+const HOLD = 3, MUCH = 0.35;
 /** Metres in front of the bonnet somebody waits at the start: nobody drives ten seconds round an empty bowl first. */ const FACE = [36, 32, 40, 28];
 export class Arena implements Rules {
   readonly grid = true; readonly outro = 3; readonly wreckShow = 2.6;
@@ -159,12 +159,17 @@ export class Arena implements Rules {
   private worth(f: Fighter): number {
     const p = this.me.v, dx = f.v.pos.x - p.pos.x, dz = f.v.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1, on = ((dx * p.fwd.x + dz * p.fwd.z) / d) * (p.fwdSpeed < -3 ? -1 : 1); return (d + 4) * (on > 0.5 ? 1 : on > 0 ? 2.6 : 4) * (this.order[0] === f && f.score > 1000 ? 0.85 : 1);
   }
-  /** The arrow: the best enemy in front. It stays on them until they are out, for two seconds at least; after that it goes to somebody who is clearly the better one. */
+  /** The arrow: the best enemy in front. It stays on them until they are out, for three seconds at least; after that it goes to somebody in front who is clearly the better one. Nobody in front: it stays where it is. */
   private enemy(dt: number): void {
     const v = this.m.view, p = this.me.v; let best: Fighter | null = null, bd = 1e9; for (const f of this.fighters) if (!f.you && !f.v.wrecked) { const d = this.worth(f); if (d < bd) { bd = d; best = f; } } this.foeAge += dt;
-    if (!this.foe || this.foe.v.wrecked || !this.byId.has(this.foe.id) || (this.foeAge >= HOLD && best && best !== this.foe && bd < this.worth(this.foe) * 0.75 - 2)) { this.foe = best; this.foeAge = 0; }
+    if (!this.foe || this.foe.v.wrecked || !this.byId.has(this.foe.id) || (best && best !== this.foe && this.better(best, this.foe, bd))) { this.foe = best; this.foeAge = 0; }
     v.next = this.foe?.v.pos; v.nextName = this.foe?.name; v.left = this.foe ? Math.hypot(this.foe.v.pos.x - p.pos.x, this.foe.v.pos.z - p.pos.z) : undefined;
   }
+  private better(f: Fighter, old: Fighter, worth: number): boolean {
+    if (!this.ahead(f)) return false; const was = this.ahead(old); return this.foeAge >= HOLD ? worth < this.worth(old) * (was ? 0.5 : 0.75) - 2 : this.foeAge >= 1 && !was && this.far(f) < this.far(old) * MUCH;
+  }
+  private far(f: Fighter): number { const p = this.me.v.pos; return Math.hypot(f.v.pos.x - p.x, f.v.pos.z - p.z); }
+  private ahead(f: Fighter): boolean { const p = this.me.v; return ((f.v.pos.x - p.pos.x) * p.fwd.x + (f.v.pos.z - p.pos.z) * p.fwd.z) * (p.fwdSpeed < -3 ? -1 : 1) > 0.5 * this.far(f); }
   /** Back in: a free starting place with an enemy in plain sight, facing them. */
   private front(): Spot {
     const B = this.bowl, o = this.spot_, g = this.m.g, me = this.me.v; let best = -1, bc = 1e9, bh = 0, who: Fighter | null = null; for (let i = 0; i < B.spawns.length; i++) { const s = B.spawns[i]; let near = 99, foe: Fighter | null = null, fd = 1e9; for (const f of g.vehicles.list) if (f !== me) near = Math.min(near, Math.hypot(f.pos.x - s.pos.x, f.pos.z - s.pos.z)); for (const f of this.fighters) if (!f.you && !f.v.wrecked) { const d = Math.hypot(f.v.pos.x - s.pos.x, f.v.pos.z - s.pos.z); if (d < fd) { fd = d; foe = f; } }

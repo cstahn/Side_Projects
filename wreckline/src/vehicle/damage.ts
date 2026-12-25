@@ -32,7 +32,7 @@ export function makeRig(): VehicleRig {
   for (let i = 0; i < DENT_RING; i++) dents.push({ x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0, r: 0, depth: 0 });
   return {
     spin: new Float32Array(4), steer: 0, susp: new Float32Array(4), hinge: new Float32Array(PART_COUNT), dents, dentCount: 0,
-    scratch: 0, glass: 0, brakeLight: false, reverse: false, indicator: 0, repaired: 0,
+    scratch: 0, glass: 0, brakeLight: false, reverse: false, indicator: 0, repaired: 0, whole: 0,
   };
 }
 
@@ -55,7 +55,7 @@ const tmp: V3 = { x: 0, y: 0, z: 0 }, tmp2: V3 = { x: 0, y: 0, z: 0 };
 
 export function clearDamage(v: Car): void {
   v.parts.fill(0); v.wear.fill(0); v.partTimer.fill(0); v.hingeVel.fill(0);
-  const r = v.rig; r.hinge.fill(0); r.glass = 0; r.scratch = 0; r.repaired++; v.health = 1; v.pull = 0;
+  const r = v.rig; r.hinge.fill(0); r.glass = 0; r.scratch = 0; r.repaired++; r.whole = r.dentCount; v.health = 1; v.pull = 0;
 }
 
 /** Rough centre of a part in vehicle space, good enough to throw debris from. */

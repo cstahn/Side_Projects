@@ -8,7 +8,7 @@ export type Hands = 'hold' | 'letgo' | 'boost' | 'perfect' | 'drift' | 'always' 
 export interface Took { key: string; ok: boolean; /** Seconds from 60 m before the crossing to 60 m behind it, NaN = not cleanly. */ t: number; /** Slowest speed in it, m/s. */ apex: number; into: number; angle: number; slide: number; why: string; /** Somebody ran into the car, or it was wrecked, between the order and the exit. */ hit: boolean }
 export interface Lap { hands: Hands; id: string; took: Took[]; time: number; wrecks: number; place: number; /** Times the sign had to take its green back. */ lies: number; won: number[] }
 const SAY = noSay();
-export async function lap(r: Rig, id: string, hands: Hands, o: { traffic?: number; rivals?: boolean; max?: number; jitter?: () => number } = {}): Promise<Lap> {
+export async function lap(r: Rig, id: string, hands: Hands, o: { traffic?: number; rivals?: boolean; max?: number; jitter?: () => number; /** Every step of the race. */ watch?: () => void } = {}): Promise<Lap> {
   const v = r.modes.view, P = () => r.g.vehicles.player as Car, I = r.input.drive, out: Lap = { hands, id, took: [], time: NaN, wrecks: 0, place: 0, lies: 0, won: [] };
   await r.thumb(); r.input.override = null; let tap = 0, let_ = '', cur: any = null, pressed = 0, seen = 0, dead = 0, armedKey = '';
   const say = (e: any) => { if (typeof e?.won === 'number') out.won.push(e.won); }; const unsay = r.g.events.on('perfectDrift', say) as unknown as (() => void) | undefined;
@@ -25,7 +25,7 @@ export async function lap(r: Rig, id: string, hands: Hands, o: { traffic?: numbe
   });
   r.start('race', id); r.until(() => v.phase === 'play', 14); r.g.traffic.density = o.traffic ?? 0; if (!o.rivals) { r.g.rivals.clear(); if (!o.traffic) for (const q of [...r.g.vehicles.list]) if (q.kind === 'traffic') r.g.vehicles.despawn(q); } let was = false, t = 0, done = '';
   r.until(() => {
-    const p = P(), T = v.turn as any; t += 1 / 60; if (p.wrecked && !was) out.wrecks++; was = p.wrecked;
+    const p = P(), T = v.turn as any; t += 1 / 60; o.watch?.(); if (p.wrecked && !was) out.wrecks++; was = p.wrecked;
     if (T && !cur && T.dist < 60 && T.x !== undefined) { const key = `${Math.round(T.x / 8)},${Math.round(T.z / 8)},${Math.sign(T.angle)}`; if (key !== done) cur = { key, x: T.x, z: T.z, to: T.to, base: T.to - T.angle, half: T.half, r: T.r ?? 0, angle: T.angle, t0: NaN, t, apex: 99, into: p.speed, slide: 0, hit: false, low: 99 }; }
     if (cur) {
       const dx = p.pos.x - cur.x, dz = p.pos.z - cur.z, back = dx * Math.sin(cur.base) + dz * Math.cos(cur.base), on = -dx * Math.sin(cur.to) - dz * Math.cos(cur.to), side = Math.abs(dx * Math.cos(cur.to) - dz * Math.sin(cur.to)), h = wrapPi(headingOf(p.vel.x, p.vel.z) - cur.to), d = Math.hypot(dx, dz);

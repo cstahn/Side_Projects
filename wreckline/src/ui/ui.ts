@@ -80,7 +80,7 @@ class Ui implements IUi, Shell {
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
     this.guards();
     g.events.on('runStart', (e) => { this.mark.take(g); if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
-    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, first: this.g.save.d.stats.runs <= 1, go: () => this.go(s) }; };
+    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, first: this.g.save.d.stats.runs <= 1 || (this.g.modes.view.crash?.medal ?? 0) >= 2 /* silver: on along the line, RETRY is the small one */, go: () => this.go(s) }; };
     this.hud.crash.onAgain = (C) => { const B = this.bills, id = C.site?.id ?? ''; if (id !== B.site) { B.site = id; B.n = 0; } const yes = crashAgain(C, B.n); if (yes) B.n++; return yes; };
   }
 

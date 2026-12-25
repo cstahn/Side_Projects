@@ -5,24 +5,25 @@
 import type { Game } from '../core/contracts';
 import type { GameSystem, Vehicle } from '../core/types';
 import { ghost } from '../powerups/kit';
-import type { Modes } from './modes';
+import type { Modes, Spot } from './modes';
 
-/** RESET is for a car that stands, lies on its side or roof, is a wreck, or has lost the race route. The button on the screen is grey for all others (ui/hud/hud.ts). One rule for the metal: only a wreck is replaced, everything else keeps its dents. */
-export const canReset = (v: Vehicle, lost = false): boolean => v.wrecked || v.speed < 5 || (v.up.y < 0.5 && v.speed < 9) /* on its side or roof, not tumbling through the air */ || lost;
+/** RESET is for a car that stands, lies on its side or roof, is a wreck, has not got anywhere for two seconds (trapped, even when it rocks), or has lost the race route. The button on the screen is grey for all others (ui/hud/hud.ts). One rule for the metal: only a wreck is replaced, everything else keeps its dents. */
+let trapped = false;
+export const canReset = (v: Vehicle, lost = false): boolean => v.wrecked || v.speed < 5 || (trapped && v.kind === 'player' && v.speed < 9) || (v.up.y < 0.5 && v.speed < 9) /* on its side or roof, not tumbling through the air */ || lost;
 
 export class Respawn implements GameSystem {
   readonly id = 'respawn';
   /** The player is being shown his own wreck. */ wrecked = false;
-  private real = 0; private settled = 0; private stuck = 0; private flipped = 0; private pinned = 0; private backing = false; private ax = 0; private az = 0;
+  private real = 0; private settled = 0; private stuck = 0; private flipped = 0; private pinned = 0; private backing = false; private ax = 0; private az = 0; /** Where it was when it last got anywhere, and how long ago that is. */ private bx = 0; private bz = 0; private rock = 0;
   /** For a moment after coming back other cars pass through: nobody is wrecked again by the pack they were put into. */ private thin: Vehicle | null = null; private thinT = 0;
   constructor(private g: Game) {
     // vehicles says who was wrecked; "the player is out" is announced here, once per wreck
     g.events.on('wreck', (e) => { if (e.victim.kind !== 'player' || this.wrecked) return; this.wrecked = true; this.real = this.settled = 0; if (g.playing) g.camera.mode = 'wreck'; g.events.emit('playerWrecked', { by: e.by }); });
-    g.events.on('playerReset', () => { this.wrecked = false; this.stuck = this.flipped = this.pinned = 0; if (g.playing && g.camera.mode === 'wreck') g.camera.mode = 'chase'; });
+    g.events.on('playerReset', () => { this.wrecked = false; this.stuck = this.flipped = this.pinned = this.rock = 0; trapped = false; if (g.playing && g.camera.mode === 'wreck') g.camera.mode = 'chase'; });
   }
   private get m(): Modes { return this.g.modes as Modes; }
   private solid(): void { if (!this.thin) return; ghost(this.g, this.thin, false); this.thin = null; }
-  reset(): void { this.solid(); this.wrecked = false; this.real = this.settled = this.stuck = this.flipped = this.pinned = 0; }
+  reset(): void { this.solid(); this.wrecked = false; this.real = this.settled = this.stuck = this.flipped = this.pinned = this.rock = 0; trapped = false; }
   update(_dt: number, realDt: number): void { if (this.wrecked && !this.g.paused) this.real += realDt; }
 
   fixedUpdate(dt: number): void {
@@ -30,7 +31,7 @@ export class Respawn implements GameSystem {
     if (!g.playing) { if (this.wrecked && this.real > 2.5 && g.ui.screen === 'results' && m.wreckShow !== Infinity) this.back(); return; }
     if (phase === 'intro' || phase === 'countdown') return; const show = m.wreckShow;
     if (show === Infinity) { if (v.pos.y < -25) this.back(); return; } // Pile-Up looks after itself
-    const I = g.input;
+    const I = g.input; if (v.wrecked || Math.hypot(v.pos.x - this.bx, v.pos.z - this.bz) > 5) { this.bx = v.pos.x; this.bz = v.pos.z; this.rock = 0; } else this.rock += dt; trapped = this.rock > 2;
     if (this.wrecked) {
       this.settled = v.speed < 1.5 ? this.settled + dt : 0;
       if ((this.real > 0.25 && (I.pressed('reset') || I.pressed('confirm'))) || (this.real > 0.7 && I.pressed('bank')) || this.real > show || (this.settled > 0.7 && this.real > 1.2)) this.back(); return;
@@ -47,7 +48,11 @@ export class Respawn implements GameSystem {
   back(repair = true, s = this.m.spot): void {
     const g = this.g, v = g.vehicles.player, boost = Math.max(v.boost, 0.3 * v.boostMax); this.wrecked = false;
     g.vehicles.place(v, s.pos, s.heading, s.speed, repair); v.boost = Math.min(v.boostMax, boost); if (g.playing && this.m.view.phase === 'play') { g.camera.mode = 'chase'; } g.camera.cut(); g.gfx.post.fade = 0.55;
-    if (g.playing && (this.m.view.mode === 'race' || this.m.view.mode === 'roam')) { this.solid(); this.thin = v; this.thinT = 1.4; ghost(g, v, true); }
+    if (g.playing && (this.m.view.mode === 'race' || this.m.view.mode === 'roam')) { this.sweep(v, s); this.solid(); this.thin = v; this.thinT = 1.4; ghost(g, v, true); }
+  }
+  /** The wrecks on the next hundred metres of that road are gone, the one the player hit first of all: coming back at speed in front of the same burning bus is no second try. The cut hides it. */
+  private sweep(v: Vehicle, s: Spot): void {
+    const g = this.g, L = g.vehicles.list, fx = -Math.sin(s.heading), fz = -Math.cos(s.heading); for (let i = L.length - 1; i >= 0; i--) { const q = L[i]; if (q.kind !== 'traffic' || !(q.wrecked || (q.loose && q.speed < 6) /* knocked across the road and still in one piece: just as much in the way */)) continue; const x = q.pos.x - s.pos.x, z = q.pos.z - s.pos.z, on = x * fx + z * fz, side = Math.abs(x * fz - z * fx); if (on > -8 && on < 110 && side < 7 + on * 0.08 && q !== v && Math.abs(q.pos.y - s.pos.y) < 6 + on * 0.1) g.vehicles.despawn(q); }
   }
 }
 export const createRespawn = (g: Game): Respawn => new Respawn(g);

@@ -12,7 +12,7 @@ import type { Count } from './goals';
 /** On top of what the goals count: any race won, a find, a set piece dropped, somebody wrecked by one, a near miss, dollars of a crash. */
 export type ClubCount = Count | 'win' | 'find' | 'piece' | 'pieceon' | 'near' | 'bill';
 export interface Order {
-  id: string; text: string; need: number; on: ClubCount;
+  id: string; text: string; /** In two or three words, where a list says what was won: "Club stamp: Near misses". */ short: string; need: number; on: ClubCount;
   /** All in one run: what is counted starts again with every run. */ run?: true; /** One try has to be that good. */ best?: true;
   /** Only this kind: a traffic model, a rival. */ what?: string; /** Only at the wheel of one of these. */ car?: readonly string[]; /** Only in Midnight Rush, in free roam, in a race. */ in?: 'rush' | 'roam' | 'race'; wet?: true; light?: 'night' | 'day';
   /** What is on the stamp (ui/icons.ts). */ stamp: string; pay: { scrap?: number; paint?: string; plate?: string };
@@ -28,46 +28,46 @@ const RUSH = { mode: 'roam', event: 'rush' } as const, ROAM = { mode: 'roam', ev
 const VANS = ['lastsupper', 'ballast'], BIG = ['ballast', 'highchair', 'nightbus', 'premium'];
 /** Easy ones first; neighbours never ask for the same mode, so the three that are open always give a choice. */
 export const ORDERS: readonly Order[] = [
-  { id: 'warm-up', text: 'Wreck 12 cars in one Rush', need: 12, on: 'traffic', run: true, in: 'rush', stamp: 'crash', pay: { scrap: 120 }, go: RUSH },
-  { id: 'podium', text: 'Finish a race on the podium', need: 1, on: 'podium', stamp: 'trophy', pay: { scrap: 150 }, go: RACE },
-  { id: 'crane', text: 'Drop 2 big things on the street', need: 2, on: 'piece', stamp: 'burst', pay: { plate: 'OOPS 1' }, go: RUSH },
-  { id: 'bill-60', text: 'Cause a bill of $60 million', need: 60_000_000, on: 'bill', best: true, stamp: 'pileup', pay: { scrap: 180 }, go: CRASH },
-  { id: 'three-near', text: 'Miss 15 cars by a whisker', need: 15, on: 'near', stamp: 'eye', pay: { scrap: 120 }, go: ROAM },
-  { id: 'taxi', text: 'Wreck 5 taxis', need: 5, on: 'traffic', what: 'taxi', stamp: 'car', pay: { paint: 'newsprint' }, go: RUSH },
-  { id: 'start', text: 'Make 2 perfect starts', need: 2, on: 'start', stamp: 'clock', pay: { scrap: 150 }, go: RACE },
-  { id: 'five-finds', text: 'Find 5 hidden things', need: 5, on: 'find', stamp: 'hidden', pay: { plate: 'FND U 5' }, go: ROAM },
-  { id: 'bowl', text: 'Top three in an arena', need: 1, on: 'arenatop', stamp: 'arena', pay: { scrap: 200 }, go: ARENA },
-  { id: 'sideways', text: 'Drift for 40 seconds in the rain', need: 40, on: 'drift', wet: true, stamp: 'drift', pay: { plate: 'SLIPPY' }, go: RUSH },
-  { id: 'errand', text: 'Finish 3 side jobs', need: 3, on: 'task', stamp: 'roam', pay: { scrap: 220 }, go: ROAM },
-  { id: 'buses', text: 'Wreck 3 buses in one Rush', need: 3, on: 'traffic', what: 'bus', run: true, in: 'rush', stamp: 'bus', pay: { paint: 'custard' }, go: RUSH },
-  { id: 'duel', text: 'Win a duel', need: 1, on: 'duel', stamp: 'flag', pay: { scrap: 200 }, go: DUEL },
-  { id: 'silver', text: 'Win silver twice in Crash Mode', need: 2, on: 'silver', stamp: 'trophy', pay: { scrap: 220 }, go: CRASH },
-  { id: 'dex', text: 'Drop something big on Dex', need: 1, on: 'pieceon', what: 'dex', stamp: 'burst', pay: { plate: 'SRY DEX' }, go: RACE },
-  { id: 'long-jump', text: 'Land a clean jump of 2 seconds', need: 2, on: 'jump', best: true, stamp: 'nitro', pay: { scrap: 200 }, go: ROAM },
-  { id: 'night-win', text: 'Win a race at night', need: 1, on: 'win', light: 'night', stamp: 'night', pay: { scrap: 250 }, go: RACE },
-  { id: 'parcels', text: 'Wreck 6 parcel vans. Returned to sender', need: 6, on: 'traffic', what: 'van', stamp: 'trash', pay: { plate: 'RTN 2 U' }, go: RUSH },
-  { id: 'five-row', text: 'Wreck 3 cars in one sweep', need: 3, on: 'sweep', best: true, stamp: 'crash', pay: { scrap: 200 }, go: RUSH },
-  { id: 'moose', text: 'Wreck Moose twice', need: 2, on: 'rival', what: 'moose', stamp: 'helmet', pay: { paint: 'beetroot' }, go: ARENA },
-  { id: 'clean', text: 'Win a circuit without a wreck', need: 1, on: 'cleancircuit', stamp: 'star', pay: { scrap: 300 }, go: RACE },
-  { id: 'shop', text: 'Smash 200 things in free roam', need: 200, on: 'roamsmash', stamp: 'glassy', pay: { scrap: 200 }, go: ROAM },
-  { id: 'gold', text: 'Win gold at a crash site', need: 1, on: 'gold', stamp: 'trophy', pay: { plate: 'BOOM 1' }, go: CRASH },
-  { id: 'rain-win', text: 'Win a race in the rain', need: 1, on: 'win', wet: true, stamp: 'flag', pay: { paint: 'swimming' }, go: RACE },
-  { id: 'quarter', text: 'Bank 250,000 in one Rush', need: 250_000, on: 'rush', best: true, stamp: 'bank', pay: { scrap: 280 }, go: RUSH },
-  { id: 'nana', text: 'Wreck Nana. She will understand', need: 1, on: 'rival', what: 'nana', stamp: 'helmet', pay: { plate: 'NO TEA' }, go: ARENA },
-  { id: 'ten-finds', text: 'Find 10 more hidden things', need: 10, on: 'find', stamp: 'hidden', pay: { scrap: 350 }, go: ROAM },
-  { id: 'tankers', text: 'Wreck 2 fuel tankers', need: 2, on: 'traffic', what: 'tanker', stamp: 'siren', pay: { scrap: 260 }, go: RUSH },
-  { id: 'arena-win', text: 'Win an arena', need: 1, on: 'arenawin', stamp: 'arena', pay: { scrap: 320 }, go: ARENA },
-  { id: 'van-rain', text: 'Win in a van in the rain', need: 1, on: 'win', car: VANS, wet: true, stamp: 'flag', pay: { plate: 'VAN GO' }, go: RACE },
-  { id: 'hundred-mill', text: 'Cause a bill of $150 million', need: 150_000_000, on: 'bill', best: true, stamp: 'pileup', pay: { scrap: 320 }, go: CRASH },
-  { id: 'mixer', text: 'Wreck a cement mixer', need: 1, on: 'traffic', what: 'mixer', stamp: 'crash', pay: { plate: 'SET SOLID' }, go: RUSH },
-  { id: 'three-duels', text: 'Win 3 duels', need: 3, on: 'duel', stamp: 'flag', pay: { scrap: 350 }, go: DUEL },
-  { id: 'big-podium', text: 'Take the podium in something huge', need: 1, on: 'podium', car: BIG, stamp: 'bus', pay: { paint: 'library' }, go: RACE },
-  { id: 'air', text: 'Spend 30 seconds in the air', need: 30, on: 'air', stamp: 'nitro', pay: { plate: 'NO WINGS' }, go: ROAM },
-  { id: 'kid', text: 'Drop something big on Kid', need: 1, on: 'pieceon', what: 'kid', stamp: 'burst', pay: { scrap: 300 }, go: RACE },
-  { id: 'four-tasks', text: 'Finish 4 side jobs in a row', need: 4, on: 'taskrow', best: true, stamp: 'roam', pay: { scrap: 350 }, go: ROAM },
-  { id: 'three-golds', text: 'Win gold 3 times in Crash Mode', need: 3, on: 'gold', stamp: 'trophy', pay: { plate: 'RICH ISH' }, go: CRASH },
-  { id: 'daylight', text: 'Win 3 races in daylight', need: 3, on: 'win', light: 'day', stamp: 'day', pay: { scrap: 400 }, go: RACE },
-  { id: 'half', text: 'Bank 450,000 in one Rush', need: 450_000, on: 'rush', best: true, stamp: 'bank', pay: { paint: 'afterhours' }, go: RUSH },
+  { id: 'warm-up', text: 'Wreck 12 cars in one Rush', short: '12 wrecks', need: 12, on: 'traffic', run: true, in: 'rush', stamp: 'crash', pay: { scrap: 120 }, go: RUSH },
+  { id: 'podium', text: 'Finish a race on the podium', short: 'Podium', need: 1, on: 'podium', stamp: 'trophy', pay: { scrap: 150 }, go: RACE },
+  { id: 'crane', text: 'Drop 2 big things on the street', short: 'Big drops', need: 2, on: 'piece', stamp: 'burst', pay: { plate: 'OOPS 1' }, go: RUSH },
+  { id: 'bill-60', text: 'Cause a bill of $60 million', short: '$60 million', need: 60_000_000, on: 'bill', best: true, stamp: 'pileup', pay: { scrap: 180 }, go: CRASH },
+  { id: 'three-near', text: 'Miss 15 cars by a whisker', short: 'Near misses', need: 15, on: 'near', stamp: 'eye', pay: { scrap: 120 }, go: ROAM },
+  { id: 'taxi', text: 'Wreck 5 taxis', short: '5 taxis', need: 5, on: 'traffic', what: 'taxi', stamp: 'car', pay: { paint: 'newsprint' }, go: RUSH },
+  { id: 'start', text: 'Make 2 perfect starts', short: 'Perfect starts', need: 2, on: 'start', stamp: 'clock', pay: { scrap: 150 }, go: RACE },
+  { id: 'five-finds', text: 'Find 5 hidden things', short: '5 finds', need: 5, on: 'find', stamp: 'hidden', pay: { plate: 'FND U 5' }, go: ROAM },
+  { id: 'bowl', text: 'Top three in an arena', short: 'Arena top three', need: 1, on: 'arenatop', stamp: 'arena', pay: { scrap: 200 }, go: ARENA },
+  { id: 'sideways', text: 'Drift for 40 seconds in the rain', short: 'Rain drift', need: 40, on: 'drift', wet: true, stamp: 'drift', pay: { plate: 'SLIPPY' }, go: RUSH },
+  { id: 'errand', text: 'Finish 3 side jobs', short: 'Side jobs', need: 3, on: 'task', stamp: 'roam', pay: { scrap: 220 }, go: ROAM },
+  { id: 'buses', text: 'Wreck 3 buses in one Rush', short: '3 buses', need: 3, on: 'traffic', what: 'bus', run: true, in: 'rush', stamp: 'bus', pay: { paint: 'custard' }, go: RUSH },
+  { id: 'duel', text: 'Win a duel', short: 'First duel', need: 1, on: 'duel', stamp: 'flag', pay: { scrap: 200 }, go: DUEL },
+  { id: 'silver', text: 'Win silver twice in Crash Mode', short: 'Silver twice', need: 2, on: 'silver', stamp: 'trophy', pay: { scrap: 220 }, go: CRASH },
+  { id: 'dex', text: 'Drop something big on Dex', short: 'Drop on Dex', need: 1, on: 'pieceon', what: 'dex', stamp: 'burst', pay: { plate: 'SRY DEX' }, go: RACE },
+  { id: 'long-jump', text: 'Land a clean jump of 2 seconds', short: 'Long jump', need: 2, on: 'jump', best: true, stamp: 'nitro', pay: { scrap: 200 }, go: ROAM },
+  { id: 'night-win', text: 'Win a race at night', short: 'Night win', need: 1, on: 'win', light: 'night', stamp: 'night', pay: { scrap: 250 }, go: RACE },
+  { id: 'parcels', text: 'Wreck 6 parcel vans. Returned to sender', short: 'Parcel vans', need: 6, on: 'traffic', what: 'van', stamp: 'trash', pay: { plate: 'RTN 2 U' }, go: RUSH },
+  { id: 'five-row', text: 'Wreck 3 cars in one sweep', short: 'Clean sweep', need: 3, on: 'sweep', best: true, stamp: 'crash', pay: { scrap: 200 }, go: RUSH },
+  { id: 'moose', text: 'Wreck Moose twice', short: 'Moose twice', need: 2, on: 'rival', what: 'moose', stamp: 'helmet', pay: { paint: 'beetroot' }, go: ARENA },
+  { id: 'clean', text: 'Win a circuit without a wreck', short: 'Clean circuit', need: 1, on: 'cleancircuit', stamp: 'star', pay: { scrap: 300 }, go: RACE },
+  { id: 'shop', text: 'Smash 200 things in free roam', short: '200 smashes', need: 200, on: 'roamsmash', stamp: 'glassy', pay: { scrap: 200 }, go: ROAM },
+  { id: 'gold', text: 'Win gold at a crash site', short: 'First gold', need: 1, on: 'gold', stamp: 'trophy', pay: { plate: 'BOOM 1' }, go: CRASH },
+  { id: 'rain-win', text: 'Win a race in the rain', short: 'Rain win', need: 1, on: 'win', wet: true, stamp: 'flag', pay: { paint: 'swimming' }, go: RACE },
+  { id: 'quarter', text: 'Bank 250,000 in one Rush', short: 'Rush 250,000', need: 250_000, on: 'rush', best: true, stamp: 'bank', pay: { scrap: 280 }, go: RUSH },
+  { id: 'nana', text: 'Wreck Nana. She will understand', short: 'Nana wrecked', need: 1, on: 'rival', what: 'nana', stamp: 'helmet', pay: { plate: 'NO TEA' }, go: ARENA },
+  { id: 'ten-finds', text: 'Find 10 more hidden things', short: '10 finds', need: 10, on: 'find', stamp: 'hidden', pay: { scrap: 350 }, go: ROAM },
+  { id: 'tankers', text: 'Wreck 2 fuel tankers', short: 'Fuel tankers', need: 2, on: 'traffic', what: 'tanker', stamp: 'siren', pay: { scrap: 260 }, go: RUSH },
+  { id: 'arena-win', text: 'Win an arena', short: 'Arena win', need: 1, on: 'arenawin', stamp: 'arena', pay: { scrap: 320 }, go: ARENA },
+  { id: 'van-rain', text: 'Win in a van in the rain', short: 'Van in the rain', need: 1, on: 'win', car: VANS, wet: true, stamp: 'flag', pay: { plate: 'VAN GO' }, go: RACE },
+  { id: 'hundred-mill', text: 'Cause a bill of $150 million', short: '$150 million', need: 150_000_000, on: 'bill', best: true, stamp: 'pileup', pay: { scrap: 320 }, go: CRASH },
+  { id: 'mixer', text: 'Wreck a cement mixer', short: 'Cement mixer', need: 1, on: 'traffic', what: 'mixer', stamp: 'crash', pay: { plate: 'SET SOLID' }, go: RUSH },
+  { id: 'three-duels', text: 'Win 3 duels', short: '3 duels', need: 3, on: 'duel', stamp: 'flag', pay: { scrap: 350 }, go: DUEL },
+  { id: 'big-podium', text: 'Take the podium in something huge', short: 'Huge podium', need: 1, on: 'podium', car: BIG, stamp: 'bus', pay: { paint: 'library' }, go: RACE },
+  { id: 'air', text: 'Spend 30 seconds in the air', short: 'Air time', need: 30, on: 'air', stamp: 'nitro', pay: { plate: 'NO WINGS' }, go: ROAM },
+  { id: 'kid', text: 'Drop something big on Kid', short: 'Drop on Kid', need: 1, on: 'pieceon', what: 'kid', stamp: 'burst', pay: { scrap: 300 }, go: RACE },
+  { id: 'four-tasks', text: 'Finish 4 side jobs in a row', short: '4 jobs in a row', need: 4, on: 'taskrow', best: true, stamp: 'roam', pay: { scrap: 350 }, go: ROAM },
+  { id: 'three-golds', text: 'Win gold 3 times in Crash Mode', short: '3 golds', need: 3, on: 'gold', stamp: 'trophy', pay: { plate: 'RICH ISH' }, go: CRASH },
+  { id: 'daylight', text: 'Win 3 races in daylight', short: 'Daylight wins', need: 3, on: 'win', light: 'day', stamp: 'day', pay: { scrap: 400 }, go: RACE },
+  { id: 'half', text: 'Bank 450,000 in one Rush', short: 'Rush 450,000', need: 450_000, on: 'rush', best: true, stamp: 'bank', pay: { paint: 'afterhours' }, go: RUSH },
 ];
 const byId = new Map(ORDERS.map((o) => [o.id, o]));
 export const orderById = (id: string): Order | undefined => byId.get(id);
@@ -75,7 +75,7 @@ export interface OpenOrder { order: Order; have: number; done: false }
 type Club1 = NonNullable<SaveData['club']>;
 /** The state in the save, made at the first look; three are always open while there are any left. */
 export function clubOf(d: SaveData): Club1 { const c = (d.club ??= { open: [], done: [], have: {} }); refill(d, c); return c; }
-/** Can this player do it at all? A van has to be in the garage first, the Bowl opens at level 3, and the first race in the rain at level 12. */
+/** Can this player do it at all? A van has to be in the garage first, the Bowl opens at level 3, and the first race in the rain at level 5. */
 const fits = (d: SaveData, o: Order): boolean => (!o.car || o.car.some((id) => d.owned.includes(id))) && (o.go.mode !== 'arena' || eventOpen(d, 'arena-bowl')) && (!o.wet || o.go.mode !== 'race' || wetOpen(d));
 function refill(d: SaveData, c: Club1): void {
   c.open = c.open.filter((id) => byId.has(id) && !c.done.includes(id)).slice(0, 3); if (c.open.length === 3) return; const free = ORDERS.filter((o) => !c.done.includes(o.id) && !c.open.includes(o.id));

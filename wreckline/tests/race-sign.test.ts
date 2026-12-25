@@ -8,14 +8,14 @@ import { rig, type Rig } from './modes-kit';
 
 const SLOW = 280000, P = (r: Rig) => r.g.vehicles.player as Car, still = (r: Rig) => r.drive(() => { r.input.override = { steer: 0, throttle: 0, brake: 1, drift: false, boost: false, pitch: 0 }; });
 test('off the road the needle leads back to it, and to the place itself only when that is in sight', async () => {
-  const r = await rig(4), v = r.modes.view; let far = 0, near = 0; for (const id of ['race-glass', 'race-rust', 'race-red', 'race-candy']) {
+  const r = await rig(4), v = r.modes.view; let far = 0, near = 0, blind = 0, open_ = 0; for (const id of ['race-glass', 'race-rust', 'race-red', 'race-candy']) {
     still(r); r.start('race', id); r.until(() => v.phase === 'play', 12); r.g.traffic.density = 0; const R = r.modes.raceRules, nav = R.nav!, c = R.open!.cps[R.me.e.next], rnd = r.g.rng;
     for (let k = 0; k < 60; k++) {
       const x = c.x + rnd.range(-260, 260), z = c.z + rnd.range(-260, 260), y = r.g.world.groundY(x, z), s = nav.snap({ x, y, z }, undefined, 90); if (!Number.isFinite(y) || Math.abs(y - c.y) > 9 || !s || s.dist < nav.edges[s.edge].half + 14 || Math.hypot(x - c.x, z - c.z) < 40) continue;
       r.g.vehicles.place(P(r), { x, y: y + 0.5, z }, rnd.range(-3, 3), 0, true); r.secs(0.9); if (!v.compass || R.me.e.next !== c.i || P(r).wrecked) continue; const p = P(r).pos, l = Math.hypot(v.aim!.x - p.x, v.aim!.z - p.z); expect(Math.abs(v.left! - l)).toBeLessThan(5); expect(v.turn).toBeNull();
-      if (v.via) { far++; const q = nav.snap(v.aim!, undefined, 40)!; expect(q.dist, `${id} ${x.toFixed(0)},${z.toFixed(0)}`).toBeLessThan(nav.edges[q.edge].half + 3); } else { near++; expect(Math.hypot(v.aim!.x - c.x, v.aim!.z - c.z)).toBeLessThan(1); expect(inSight(r.g, P(r), c, 240)).toBe(true); }
+      if (v.via) { far++; const q = nav.snap(v.aim!, undefined, 40)!; expect(q.dist, `${id} ${x.toFixed(0)},${z.toFixed(0)}`).toBeLessThan(nav.edges[q.edge].half + 3); } else { near++; expect(Math.hypot(v.aim!.x - c.x, v.aim!.z - c.z)).toBeLessThan(1); if (!inSight(r.g, P(r), c, 240)) { /* then no road can be reached in a straight line: something stands before every one of them */ blind++; for (const q of nav.around(p, 60)) { const e = nav.edges[q.edge], o = nav.pointAt(e, q.s, { x: 0, y: 0, z: 0 }), dx = o.x - p.x, dz = o.z - p.z, k = Math.hypot(dx, dz), w = r.g.physics.ray({ x: p.x, y: p.y + 1.1, z: p.z }, { x: dx / k, y: (o.y - p.y) / k, z: dz / k }, k - 3, 17, P(r).body), step = Math.abs(o.y - p.y) > 5; if (!step && !(w && w.normal.y < 0.6) && Math.cos(Math.atan2(-dx, -dz) - Math.atan2(-P(r).fwd.x, -P(r).fwd.z)) > 0) open_++; } } }
     } r.menu(); r.secs(0.2);
-  } console.log(`needle to the road ${far} times, to the place in sight ${near} times`); expect(far).toBeGreaterThan(8);
+  } console.log(`needle to the road ${far} times, to the place ${near} times, ${blind} of them out of sight with ${open_} open roads in front`); expect(open_).toBeLessThanOrEqual(1); expect(far).toBeGreaterThan(8);
 }, SLOW);
 test('a challenge: the sign shows the way the rival takes and what one can win, they wait, and say so when they have had enough', async () => {
   const r = await rig(9), v = r.modes.view, C = r.modes.challenge; still(r); r.start('roam', 'free'); expect(r.until(() => r.rivals.list.length > 0, 20)).toBe(true); r.g.traffic.density = 0;

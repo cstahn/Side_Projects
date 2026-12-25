@@ -67,11 +67,11 @@ export class Tape {
   /** Can what happens now be shown later? Not the way there and not the bill. */
   private get live(): boolean { const g = this.g; if (!g.playing || this.off) return false; const c = g.modes?.view?.crash?.phase; return c === 'bill' || c === 'done' ? this.tail > 0 : c !== 'guide'; }
   /** Notes that are still written while the bill is printed: the last thing should have come down. */ private tail = 0;
-  private phase = '';
+  private phase = ''; /** How often the player's car had been made whole. */ private line = 0;
 
   /** After every physics step. */
   step(): void {
-    if (!this.live) return; const c = this.g.modes?.view?.crash?.phase ?? ''; if (c === 'crash') this.tail = HZ * 2.2; else if (c === 'bill' || c === 'done') this.tail -= .5; if (c !== this.phase) { if (c === 'launch' && this.phase !== 'crash') this.clear(); this.phase = c; }
+    if (!this.live) return; const c = this.g.modes?.view?.crash?.phase ?? ''; if (c === 'crash') this.tail = HZ * 2.2; else if (c === 'bill' || c === 'done') this.tail -= .5; const me = this.g.vehicles?.player?.rig.repaired ?? 0; if (c === 'launch' && (this.phase !== c || me !== this.line)) this.clear(); /* on the line again, also straight out of a lost crash or half way down the run-up: the drive before is not part of this film */ this.phase = c; this.line = me;
     if ((this.odd = !this.odd)) return; const t = performance.now(), pl = this.g.vehicles?.player; if (!pl) return; const T = this.props; if (T && T.gone.length < this.goneAt) this.clear();
     const f = this.n, i = f % FRAMES, o = pl.pos; this.origin[i * 3] = o.x; this.origin[i * 3 + 1] = o.y; this.origin[i * 3 + 2] = o.z; this.time[i] = this.g.time.now; this.pile[i] = this.g.modes?.view?.crash?.cars ?? 0;
     this.cars(f, i, o); if (T) this.loose(f, i, T); this.pieces(i); this.giants(f); this.n++;
@@ -80,13 +80,13 @@ export class Tape {
 
   // ---------------------------------------------------------------- cars
   private mark(v: Marked): Mark {
-    let m = v._tape; if (!m) m = v._tape = { gen: 0, uid: 0, id: 0, seen: 0, fixed: 0, slot: -1 }; if (!m.uid || m.id !== v.id || m.gen !== this.gen) { m.gen = this.gen; m.uid = this.uids++; m.id = v.id; m.fixed = v.rig.repaired; m.seen = Math.max(0, v.rig.dentCount - DENT_RING); m.slot = -1; } return m;
+    let m = v._tape; if (!m) m = v._tape = { gen: 0, uid: 0, id: 0, seen: 0, fixed: 0, slot: -1 }; if (!m.uid || m.id !== v.id || m.gen !== this.gen) { m.gen = this.gen; m.uid = this.uids++; m.id = v.id; m.fixed = v.rig.repaired; m.seen = Math.max(v.rig.whole, v.rig.dentCount - DENT_RING) /* bent before the tape began, but never what was repaired since: that was the run before */; m.slot = -1; } return m;
   }
   private uid(v: Vehicle | null | undefined): number { return v ? this.mark(v).uid : 0; }
   private cars(f: number, i: number, o: V3): void {
     const L = this.g.vehicles.list, S = this.slots; let free = 0; for (const s of S) { const v = s.v; if (!v) continue; s.far = Math.hypot(v.pos.x - o.x, v.pos.z - o.z); if (v._tape!.uid !== s.uid || v.id !== v._tape!.id || !L.includes(v) || s.far > LEAVE) { if (v._tape!.uid === s.uid) v._tape!.slot = -1; s.v = null; } }
     for (let k = 0; k < L.length; k++) {
-      const v = L[k] as Marked, m = this.mark(v), r = v.rig; if (m.fixed !== r.repaired) { m.fixed = r.repaired; m.seen = r.dentCount; this.press(f, m.uid, 2, null); } if (m.seen < r.dentCount - DENT_RING) m.seen = r.dentCount - DENT_RING; while (m.seen < r.dentCount) this.press(f, m.uid, v.wrecked ? 1 : 0, r.dents[m.seen++ % DENT_RING]);
+      const v = L[k] as Marked, m = this.mark(v), r = v.rig; if (m.fixed !== r.repaired) { m.fixed = r.repaired; m.seen = r.whole; this.press(f, m.uid, 2, null); } if (m.seen < r.dentCount - DENT_RING) m.seen = r.dentCount - DENT_RING; while (m.seen < r.dentCount) this.press(f, m.uid, v.wrecked ? 1 : 0, r.dents[m.seen++ % DENT_RING]);
       if (m.slot >= 0) continue; const d = v.kind === 'player' ? 0 : Math.hypot(v.pos.x - o.x, v.pos.z - o.z); if (d > REACH) continue; while (free < CARS && S[free].v) free++; let q = free; if (q >= CARS) { q = 0; for (let j = 1; j < CARS; j++) if (S[j].far > S[q].far) q = j; if (S[q].far < d + 12) continue; S[q].v!._tape!.slot = -1; }
       const s = S[q]; while (S.some((x) => x !== s && x.v && x.at === this.actor)) this.actor = (this.actor + 1) % WHO; /* round the ring, but never into the place of somebody who is still here: the player keeps the first one for the whole run */ s.v = v; s.uid = m.uid; s.far = d; s.at = this.actor; m.slot = q; this.actor = (this.actor + 1) % WHO; const a = (this.actors[s.at] ??= { uid: 0, v, id: 0, kind: 'traffic', def: v.def, paint: 0, paint2: 0, glow: 0, heavy: false }); a.uid = m.uid; a.v = v; a.id = v.id; a.kind = v.kind; a.def = v.def; a.paint = v.paint; a.paint2 = v.paint2; a.glow = v.glow; a.heavy = v.heavy; a.finish = (v as { finish?: string }).finish;
     }

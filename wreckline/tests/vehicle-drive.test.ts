@@ -90,11 +90,11 @@ describe('player tools', () => {
   test('boost drains, stops when empty, and says so', async () => {
     const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 30, true); v.boost = 0.5; drive(v, { throttle: 1, boost: true }); step(L, 30); expect(v.boosting).toBe(true); step(L, 200); expect(v.boosting).toBe(false); expect(v.boost).toBe(0); expect(count(L, 'boostStart')).toBe(1); expect(count(L, 'boostEnd')).toBe(1);
   }, T);
-  test('three ways to use the brake: tap while steering drifts, braking first does not, a drift button held after the slide does not brake', async () => {
+  test('three ways to use the brake: tap while steering drifts, braking first does not, the drift button is no brake', async () => {
     const L = await lab(), v = L.car; const go = (d: object, n: number) => { drive(v, d); step(L, n); }; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 40, true); go({ throttle: 1, steer: 1 }, 14); go({ brake: 1, steer: 1 }, 5); expect(v.drifting).toBe(true);
     L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 40, true); go({ brake: 1 }, 20); go({ brake: 1, steer: 1 }, 20); expect(v.drifting).toBe(false); expect(v.speed).toBeLessThan(28);
     L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 40, true); go({ throttle: 1, steer: 1, drift: true }, 60); expect(v.drifting).toBe(true); go({ throttle: 1, drift: true }, 70); expect(v.drifting).toBe(false); const s = v.speed; go({ throttle: 1, drift: true }, 30); expect(v.speed).toBeGreaterThan(s);
-    L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 40, true); go({ throttle: 1, drift: true }, 40); expect(v.speed).toBeLessThan(30);
+    L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 40, true); go({ throttle: 1, drift: true }, 60); expect(v.speed, 'the drift button alone, wheel straight: the car rolls, it does not brake').toBeGreaterThan(34); expect(v.speed).toBeLessThan(40); go({ throttle: 1, steer: 1, drift: true }, 30); expect(v.drifting, 'and slides as soon as the wheel goes over').toBe(true);
   }, T);
   test('handbrake turn at town speed spins it round', async () => {
     const L = await lab(), v = L.car; L.vs.place(v, { x: 0, y: 0, z: 0 }, 0, 13, true); let a = 0, last = Math.atan2(-v.fwd.x, -v.fwd.z); drive(v, { throttle: 1, steer: 1, drift: true }); step(L, 75, () => { const h = Math.atan2(-v.fwd.x, -v.fwd.z); a += wrap(h - last); last = h; }); expect(a).toBeLessThan(-1.8);

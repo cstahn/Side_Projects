@@ -3,9 +3,11 @@
  *   nextStep()  what brings the player further, whichever mode that is. The big button on the title and in the menu, the small one on every result.
  *     1. The first session, as one line: Sundown Rush, first race, first crash site, first duel or arena, and then "the city is yours".
  *     2. Something that has just opened, otherwise whatever needs the fewest runs: a vehicle, a level, an order of the club, a duel ladder.
+ *     It stays the same on the result, the title and the menu (`kept`) until it is done, no longer possible, or something new has opened.
  *   after()     the two buttons of a result. The big one stays in the mode the player is in: RETRY until it is won, then the next one of its kind.
+ *     While the first session runs, a good result leads on along the line instead, and RETRY is the small one.
  *   crashAgain()  the same for the bill of a crash: RETRY while the gold is open, twice in a row at most, then the next site.
- * Pure: it reads the save and the result and changes nothing.
+ * It reads the save and the result and changes nothing in them.
  */
 import type { Game, Goal, RunResult, SaveData } from '../core/contracts';
 import type { ModeId } from '../core/types';
@@ -15,6 +17,7 @@ import { ladder } from '../modes/duel';
 import { EVENTS, starText, sunny, type EventDef } from '../modes/events';
 import { built, fleet, qty, type CarCard } from './fleet';
 import { hidden, raceEvents, siteCards } from './places';
+import { atRoad } from '../modes/firstfind';
 import { commas, nick, sentence, title } from './dom';
 import { distanceText } from './hud/arrow';
 
@@ -24,6 +27,7 @@ export interface Step {
   /** Above it: "16 more wrecks: Tusk is yours". */ line: string;
   /** The bar, 0..1: before this run and now. No bar when `now` is missing. */ was?: number; now?: number;
   mode: ModeId; event?: string; /** A place in the open city to be shown the way to. */ goal?: Goal;
+  /** What it is about, whatever the numbers say by now: 'car tusk', 'level 11'. */ about?: string;
 }
 
 /** Seconds an ordinary driver took, middle of 40 recorded races of v0.3. A race that is not in here is judged by its length. */
@@ -47,10 +51,16 @@ export class Mark {
 // ------------------------------------------------------------------ which run
 const GOOD = (d: SaveData, id: string): number => d.events[id]?.stars ?? 0;
 const first = <T>(L: readonly T[], ...f: ((x: T) => boolean)[]): T | undefined => { for (const q of f) { const x = L.find(q); if (x) return x; } return L[0]; };
+/**
+ * What was recommended and is not done yet: the step, and the race. For this session and this save only. `was` = the entry of its event in the save when it was named: every
+ * finished run writes a new one, so another object there means it was driven.
+ */
+interface Kept { step?: Step; stepWas?: unknown; race?: string; raceWas?: unknown }
+const kept = new WeakMap<SaveData, Kept>(), keptOf = (d: SaveData): Kept => { let k = kept.get(d); if (!k) kept.set(d, (k = {})); return k; };
 const place = (g: Game, id: string): EventDef | undefined => raceEvents(g).find((e) => e.id === id);
-/** The next race: what the modes suggest, else the easiest open one that was never driven, else one that still has stars. */
+/** The next race: the one that was named already and not driven since, what the modes suggest, else the easiest open one that was never driven, else one that still has stars. */
 function race(g: Game, ok: (e: EventDef) => boolean = () => true): { event: string; name: string } {
-  const d = g.save.d, id = g.modes.nextRace, L = raceEvents(g).filter((e) => eventOpen(d, e.id)), e = (id && place(g, id) && ok(place(g, id)!) ? place(g, id) : undefined) ?? first(L.filter(ok), (q) => !d.events[q.id] && q.race?.type !== 'scramble', (q) => !d.events[q.id], (q) => GOOD(d, q.id) < 3) ?? L[0]; return { event: e?.id ?? 'race-glass', name: title(e?.name ?? 'Next race') };
+  const d = g.save.d, id = g.modes.nextRace, L = raceEvents(g).filter((e) => eventOpen(d, e.id)), K = keptOf(d), old = K.race && d.events[K.race] === K.raceWas ? L.find((q) => q.id === K.race) : undefined, e = (old && ok(old) ? old : undefined) ?? (id && place(g, id) && ok(place(g, id)!) ? place(g, id) : undefined) ?? first(L.filter(ok), (q) => !d.events[q.id] && q.race?.type !== 'scramble', (q) => !d.events[q.id], (q) => GOOD(d, q.id) < 3) ?? L[0]; if (!old && e) { K.race = e.id; K.raceWas = d.events[e.id]; } return { event: e?.id ?? 'race-glass', name: title(e?.name ?? 'Next race') };
 }
 function arena(g: Game, stars = 3): { event: string; name: string } { const d = g.save.d, L = EVENTS.filter((e) => e.mode === 'arena' && eventOpen(d, e.id)), e = first(L, (q) => !d.events[q.id], (q) => GOOD(d, q.id) < stars) ?? EVENTS.find((q) => q.mode === 'arena')!; return { event: e.id, name: title(e.name) }; }
 function site(g: Game, medal = 3): { event: string; name: string } { const S = siteCards(g).filter((s) => s.open && s.ready), s = first(S, (q) => !q.visited, (q) => q.medal < medal); return { event: s?.event ?? 'crash', name: s ? title(s.name) : 'Crash site' }; }
@@ -58,7 +68,7 @@ function site(g: Game, medal = 3): { event: string; name: string } { const S = s
 function rival(g: Game): { event: string; name: string; wins: number; next: string } { const L = ladder(g.save.d).filter((r) => r.wins < 3).sort((a, b) => b.wins - a.wins), r = L[0] ?? ladder(g.save.d)[0]; return { event: 'duel-' + r.key, name: nick(r.name), wins: r.wins, next: title(r.next) }; }
 /** The nearest hidden thing that is still open. */
 function find(g: Game, ok: (id: string) => boolean = () => true): { goal: Goal; dist: number } | null {
-  const p = g.vehicles.player.pos, had = new Set(g.save.d.found); let b: ReturnType<typeof hidden>[number] | null = null, bd = 1e9; for (const h of hidden(g)) { if (had.has(h.id) || !ok(h.id) || (h as { secret?: boolean }).secret) continue; const d = Math.hypot(h.pos.x - p.x, h.pos.z - p.z); if (d < bd) { bd = d; b = h; } }
+  const p = g.vehicles.player.pos, had = new Set(g.save.d.found); let b: ReturnType<typeof hidden>[number] | null = null, bd = 1e9, bk = 1e9; /* a billboard beside a road, at its height, is seen from the wheel: anything else has to be 250 m nearer */ for (const h of hidden(g)) { if (had.has(h.id) || !ok(h.id) || (h as { secret?: boolean }).secret) continue; const d = Math.hypot(h.pos.x - p.x, h.pos.z - p.z); if (d >= bk) continue; const k = h.kind === 'billboard' && atRoad(g, h.pos) ? d : d + 250; if (k < bk) { bk = k; bd = d; b = h; } }
   return b ? { goal: { kind: 'find', id: b.id, name: b.name ?? { billboard: 'A billboard', gate: 'A gate', jump: 'A big jump' }[b.kind], pos: { ...b.pos } }, dist: bd } : null;
 }
 type Run = Pick<Step, 'mode' | 'event' | 'goal' | 'label'>;
@@ -109,25 +119,34 @@ const line = (g: Game, n: number): Step => {
 /** The races and arenas this run has opened and nobody has driven yet. */
 const opened = (g: Game, r: RunResult): EventDef[] => r.unlocked.flatMap((t) => { const m = /^NEW EVENT: (.+)$/i.exec(t), e = m && [...raceEvents(g), ...EVENTS.filter((q) => q.mode === 'arena')].find((q) => q.name.toUpperCase() === m[1].toUpperCase()); return e && !g.save.d.events[e.id] ? [e] : []; });
 export const nextStep = (g: Game, r: RunResult | null, mark: Mark): Step => steps(g, r, mark)[0];
-/** All of them, the nearest first. */
+/** All of them, the kept one first, then the nearest. */
 function steps(g: Game, r: RunResult | null, mark: Mark): Step[] {
+  const d = g.save.d, L = all(g, r, mark), here = L[0].kind === 'find' ? L.shift()! : null /* a sign for whoever drives on right now, no goal */, K = keptOf(d), old = K.step; if (L[0].kind === 'line') return L;
+  let S = L[0]; if (old && !(S.kind === 'new' && S.about !== old.about)) {
+    const fits = !old.goal || !d.found.includes(old.goal.id ?? ''), same = L.find((s) => s.about === old.about), driven = d.events[old.event ?? ''] !== K.stepWas;
+    if (old.kind === 'new') { if (!driven) S = old; } /* it stands in no list once its result is closed */ else if (same && !(driven && old.kind === 'level')) S = driven || !fits ? same : { ...same, mode: old.mode, event: old.event, goal: old.goal, label: old.label }; // the same goal with today's numbers; after its run the next run for it
+  }
+  if (S !== old) { if (!old || S.about !== old.about || S.event !== old.event || d.events[S.event ?? ''] !== K.stepWas) K.stepWas = d.events[S.event ?? '']; K.step = S; }
+  return [...(here ? [here] : []), S, ...L.filter((s) => s.about !== S.about)];
+}
+function all(g: Game, r: RunResult | null, mark: Mark): Step[] {
   const d = g.save.d, n = station(d), ev = (g.modes as { event?: { id: string } }).event?.id;
   if (n) return [line(g, n)]; const top: Step[] = [];
   // what this run has opened is there to be tried
-  if (r) for (const e of opened(g, r)) top.push({ kind: 'new', mode: e.mode, event: e.id, label: title(e.name), line: `Just opened: ${title(e.name)}` });
+  if (r) for (const e of opened(g, r)) top.push({ kind: 'new', about: 'new ' + e.id, mode: e.mode, event: e.id, label: title(e.name), line: `Just opened: ${title(e.name)}` });
   const C: { runs: number; s: Step }[] = [], p = levelProgress(d.notoriety);
   for (const c of fleet(g)) {
     const u = c.unlock, w = WAY[c.id]; if (c.owned || !u || !w || !built(g, c.id) || /^reach level/i.test(u.text)) continue; const miss = Math.max(0, u.need - u.have), was = mark.car(c), per = Math.max(w[0], r ? u.have - was : 0), k = Math.max(1, Math.ceil(miss));
-    C.push({ runs: miss / per - 0.4 /* a vehicle is worth more than a paint */ + (u.have > was ? 0 : 0.6), s: { kind: 'car', ...w[1](g), line: `${qty(k, u.need)} ${MORE[c.id]?.[k === 1 ? 0 : 1] ?? 'to go'}: ${title(c.name)} is yours`, was: was / u.need, now: u.have / u.need } });
+    C.push({ runs: miss / per - 0.4 /* a vehicle is worth more than a paint */ + (u.have > was ? 0 : 0.6), s: { kind: 'car', about: 'car ' + c.id, ...w[1](g), line: `${qty(k, u.need)} ${MORE[c.id]?.[k === 1 ? 0 : 1] ?? 'to go'}: ${title(c.name)} is yours`, was: was / u.need, now: u.have / u.need } });
   }
-  for (const o of orders(d)) { const was = mark.order(o.order.id), now = o.have; if (o.order.run && now < o.order.need && now < o.order.need * 0.6) continue; /* counted anew in every run: only when it was close */ if (!now && was === now && C.length) continue; C.push({ runs: 0.2 + ((o.order.need - now) / o.order.need) * 3, s: { kind: 'club', ...way(g, o.order), line: `Club: ${o.order.text}`, was: was / o.order.need, now: now / o.order.need } }); }
+  for (const o of orders(d)) { const was = mark.order(o.order.id), now = o.have; if (o.order.run && now < o.order.need && now < o.order.need * 0.6) continue; /* counted anew in every run: only when it was close */ if (!now && was === now && C.length) continue; C.push({ runs: 0.2 + ((o.order.need - now) / o.order.need) * 3, s: { kind: 'club', about: 'club ' + o.order.id, ...way(g, o.order), line: `Club: ${o.order.text}`, was: was / o.order.need, now: now / o.order.need } }); }
   if (d.level < MAX_LEVEL) { // the level needs any run: something different from the last one, and what was never tried first
     const m = r?.mode, turn = d.stats.runs % 4, u = race(g), S = siteCards(g).some((s) => s.open && s.ready && !s.visited), run: Run = m === 'race' && turn === 1 && S ? as('pileup', site(g), 'Crash: ') : m === 'race' && turn === 3 ? as('arena', arena(g)) : as('race', u), [was, now] = mark.level(d), next = nextRung(d);
-    C.push({ runs: p.need ? (p.need - p.into) / USUAL : 9, s: { kind: 'level', ...run, line: next?.kind === 'car' ? `Level ${d.level + 1}: ${brings(next)}` : `Level ${d.level + 1} ${next && (next.kind === 'race' || next.kind === 'arena') ? brings(next) : 'brings ' + brings(next)}`, was, now } });
+    C.push({ runs: p.need ? (p.need - p.into) / USUAL : 9, s: { kind: 'level', about: `level ${d.level + 1}`, ...run, line: next?.kind === 'car' ? `Level ${d.level + 1}: ${brings(next)}` : `Level ${d.level + 1} ${next && (next.kind === 'race' || next.kind === 'arena') ? brings(next) : 'brings ' + brings(next)}`, was, now } });
   }
-  { const q = rival(g); if (q.wins) C.push({ runs: (3 - q.wins) / 0.6, s: { kind: 'duel', ...as('race', q, 'Duel: '), line: `Win ${q.wins + 1} of 3 against ${q.name}: ${q.next}`, was: q.wins / 3, now: q.wins / 3 } }); }
+  { const q = rival(g); if (q.wins) C.push({ runs: (3 - q.wins) / 0.6, s: { kind: 'duel', about: `duel ${q.event} ${q.wins}`, ...as('race', q, 'Duel: '), line: `Win ${q.wins + 1} of 3 against ${q.name}: ${q.next}`, was: q.wins / 3, now: q.wins / 3 } }); }
   if (r?.mode === 'roam' && ev === 'roam') { const f = find(g); if (f && f.dist < 260) C.push({ runs: 0.5, s: { kind: 'find', ...ROAM(f.goal), label: 'Keep driving', line: `Something is hidden ${distanceText(f.dist, g.settings.v.units === 'mph').toLowerCase()} from here` } }); }
-  C.sort((a, b) => a.runs - b.runs); return [...top, ...C.map((c) => c.s), { kind: 'level', ...as('race', race(g)), line: 'Everything is yours. Races still have stars' }];
+  C.sort((a, b) => a.runs - b.runs); return [...top, ...C.map((c) => c.s), { kind: 'level', about: 'stars', ...as('race', race(g)), line: 'Everything is yours. Races still have stars' }];
 }
 
 // ------------------------------------------------------------------ the two buttons of a result
@@ -135,9 +154,12 @@ const now = (g: Game): string => (g.modes as { event?: { id: string } }).event?.
 export interface After { /** Stays in the mode. `line` = why, in small letters on the button. */ big: Step; /** The line with the bar: what is nearly reached. */ near: Step; /** Another run, never the same as the big one. */ small: Step }
 export function after(g: Game, r: RunResult, mark: Mark): After {
   const L = steps(g, r, mark), led = station(g.save.d) > 0, again = (line = ''): Step => ({ kind: 'retry', label: 'Retry', line, mode: r.mode, event: now(g) || undefined }), same = (a: Step, b: Step): boolean => a.mode === b.mode && a.event === b.event;
-  if (led && g.save.d.stats.runs <= 1) return { big: L[0], near: L[0], small: r.left ? { kind: 'keep', ...ROAM(), label: 'Keep driving', line: '' } : again() }; /* the very first run leads straight on */ const big = stay(g, r, again), miss = big.kind === 'next' ? nearMiss(g, r) : ''; // won, but not in the best time
+  if (led && g.save.d.stats.runs <= 1) return { big: L[0], near: L[0], small: r.left ? { kind: 'keep', ...ROAM(), label: 'Keep driving', line: '' } : again() }; /* the very first run leads straight on */
+  if (led && good(g, r)) return { big: L[0], near: L[0], small: again() }; const big = stay(g, r, again), miss = big.kind === 'next' ? nearMiss(g, r) : ''; // won, but not in the best time
   if (miss && !led) return { big, near: again(miss), small: again(miss) }; const small = L.find((s) => !same(s, big)); return { big, near: L[0], small: small ?? { kind: 'level', line: '', ...(now(g) === 'rush' ? as('race', race(g)) : RUSH(g)) } };
 }
+/** Good enough to go on: two stars or silver, the podium, a duel won. A free roam is neither good nor bad, one keeps driving. */
+export const good = (g: Game, r: RunResult): boolean => !r.dnf && !r.left && now(g) !== 'roam' && (now(g).startsWith('duel-') ? r.place === 1 : r.stars >= 2 || (r.mode === 'race' && r.place > 0 && r.place <= 3));
 /** The next run of the same kind. */
 function stay(g: Game, r: RunResult, again: (line?: string) => Step): Step {
   const d = g.save.d, id = now(g), won = r.place === 1 && !r.dnf, near = nearMiss(g, r), have = d.events[id]?.stars ?? 0;
@@ -147,7 +169,7 @@ function stay(g: Game, r: RunResult, again: (line?: string) => Step): Step {
   if (id.startsWith('duel-')) {
     const q = ladder(d).find((x) => 'duel-' + x.key === id), name = nick(q?.name ?? ''); if (!won) return again(near || (q && q.wins < 3 ? `Win ${q.wins + 1} of 3: ${title(q.next)}` : '')); if (q && q.wins < 3) return next('Next Duel', { event: id }, `${name}, ${q.wins} of 3 wins`); const o = rival(g); if (o.wins < 3 && o.event !== id) return next('Next Duel', o, `Now ${o.name}`);
   } else if (r.mode === 'race' && !won) return again(near || (have < 2 ? 'Third or better: two stars' : have < 3 ? 'Win it: three stars' : 'You have won it before'));
-  if (r.mode !== 'race') return again(near); const fresh = opened(g, r).find((e) => e.mode === 'race'), o = fresh ? { event: fresh.id, name: title(fresh.name) } : race(g, (e) => e.id !== id); return next('Next Race', o, fresh ? `Just opened: ${o.name}` : o.name);
+  if (r.mode !== 'race') return again(near); const fresh = opened(g, r).find((e) => e.mode === 'race'); if (fresh) { const K = keptOf(d); K.race = fresh.id; K.raceWas = d.events[fresh.id]; } const o = fresh ? { event: fresh.id, name: title(fresh.name) } : race(g, (e) => e.id !== id); return next('Next Race', o, fresh ? `Just opened: ${o.name}` : o.name);
 }
 /** RETRY big on the bill of a crash? `tries` = how often in a row it was at this site. */
 export const crashAgain = (C: { medal: number; won?: number }, tries: number): boolean => Math.max(C.medal, C.won ?? 0) < 3 && tries < 2;

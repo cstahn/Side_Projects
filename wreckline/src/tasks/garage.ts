@@ -66,7 +66,8 @@ export class Garage {
   private get crashing(): boolean { const m = this.m; return m?.view.mode === 'pileup' && !/cruise|arrive/.test(m.view.crash?.phase ?? ''); }
 
   // ---------------------------------------------------------------- what happens
-  private banked(points: number): void { this.count('bank', points); if (this.roaming) this.count('roamchain', points); if (this.m?.event?.id === 'rush') this.count('rush', this.g.score.total); }
+  /** In the Bowl and in the middle of a crash the chain runs unseen and nobody banks: "Bank one chain of 150,000" is not done there. */
+  private banked(points: number): void { if (this.m?.view.mode === 'arena' || this.crashing) return; this.count('bank', points); if (this.roaming) this.count('roamchain', points); if (this.m?.event?.id === 'rush') this.count('rush', this.g.score.total); }
   private wreck(e: EventMap['wreck']): void {
     const g = this.g, v = e.victim, now = g.time.now; if (v.id === PLAYER) { this.downs++; return; } if (e.by !== PLAYER) return; const mode = this.m?.view.mode;
     if (v.kind === 'traffic') { if (!this.crashing) { this.tally('traffic'); this.count('traffic', 1, v.def.id); } } else { const who = this.foe(v); if (e.cause === 'setpiece') this.club.count('pieceon', 1, who); this.count('rival', 1, who); if (mode === 'race') this.count('racerivals', ++this.foes); if (mode === 'arena') this.count('arenawreck'); }

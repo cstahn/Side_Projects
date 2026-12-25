@@ -5,6 +5,7 @@ import { TASK_IDS } from '../src/tasks/tasks';
 import { FIRST, IDS, type PowerId } from '../src/powerups/defs';
 import { fits } from '../src/powerups/pickups';
 import { onPier } from '../src/modes/races';
+import { applyRun } from '../src/tasks/economy';
 import { rig as cars } from './powerups-rig';
 import { rig, type Rig } from './modes-kit';
 
@@ -56,7 +57,7 @@ test('J7 QUIT in free roam: the whole drive on one page, KEEP DRIVING goes on wi
 }, SLOW);
 
 test('J8 what free roam unlocks is told by results, not in the middle of the next event', async () => {
-  const r = await rig(4), M = r.modes, d = r.g.save.d; pedals(r, {}); roam(r); r.secs(1); d.notoriety = 5000; d.level = 1; M.view.timeUsed = 60; M.tally.smashes = 40; r.g.score.action('smash', 'X', 9000); const said: string[] = []; r.g.events.on('toast', (t) => said.push(t.text)); r.start('race', 'race-glass'); r.secs(1); expect(d.level).toBe(1); expect(said.filter((t) => /LEVEL|NEW CAR/.test(t))).toEqual([]);
+  const r = await rig(4), M = r.modes, d = r.g.save.d; pedals(r, {}); roam(r); r.secs(1); d.notoriety = 5000; d.level = 1; M.view.timeUsed = 60; M.tally.smashes = 40; r.g.score.action('smash', 'X', 9000); const said: string[] = []; r.g.events.on('toast', (t) => said.push(t.text)); r.start('race', 'race-glass'); r.secs(1); expect(d.level, 'it counts at once, so garage and badge agree').toBe(3); expect(d.owned).toContain('pico'); expect(said.filter((t) => /LEVEL|NEW CAR/.test(t))).toEqual([]); const res = { mode: 'race', title: '', place: 4, score: 0, bestChain: 0, wrecks: 0, smashes: 0, scrap: 1, notoriety: 1, stars: 1, records: [], unlocked: [] as string[], headline: '' } as never; applyRun(r.g.save, res); expect((res as { unlocked: string[] }).unlocked).toEqual(expect.arrayContaining(['LEVEL 3', 'NEW CAR: PICO']));
 }, SLOW);
 
 test('J9 NEXT RACE for newcomers: Sugar Coated second, no race in any order before three are finished, none that ends on the pier in the first five', async () => {

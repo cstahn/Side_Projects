@@ -68,7 +68,7 @@ describe('BIG DEAL', () => {
 
 describe('BALL & PAIN', () => {
   const ball = () => r.p.effects.find((e) => e.id === 'ballpain') as any;
-  test('a real body on a rope: follows, never further than the rope', () => { r.v.place(r.me, { x: 0, y: 0, z: 200 }, 0, 40, true); r.cruise(r.me, 44); go('ballpain'); let max = 0; r.secs(4, () => { const p = ball().body.translation(); max = Math.max(max, Math.hypot(p.x - r.me.pos.x, p.z - r.me.pos.z)); return false; }); expect(max).toBeGreaterThan(5.5); expect(max).toBeLessThan(7.6); expect(r.me.speed).toBeGreaterThan(35); expect(census(r).joints).toBe(1); });
+  test('a real body on a rope: follows, never further than the rope', () => { r.v.place(r.me, { x: 0, y: 0, z: 200 }, 0, 40, true); r.cruise(r.me, 44); go('ballpain'); let max = 0; r.secs(4, () => { const p = ball().body.translation(); max = Math.max(max, Math.hypot(p.x - r.me.pos.x, p.z - r.me.pos.z)); return false; }); expect(max).toBeGreaterThan(5.2) /* beside the tail now, not behind it (tests/ball-view.test.ts) */; expect(max).toBeLessThan(7.6); expect(r.me.speed).toBeGreaterThan(35); expect(census(r).joints).toBe(1); });
   test('swings wide in a drift and hits a car in the next lane', () => {
     r.v.place(r.me, { x: 0, y: 0, z: 200 }, 0, 38, true); r.cruise(r.me, 38); go('ballpain'); r.secs(1.2); let side = 0; r.auto.set(r.me, (v) => { v.input.throttle = 1; v.input.steer = 1; v.input.drift = true; }); r.secs(1.3, () => { const p = ball().body.translation(), m = r.me; side = Math.max(side, Math.abs((p.x - m.pos.x) * m.right.x + (p.z - m.pos.z) * m.right.z)); return false; }); expect(side).toBeGreaterThan(3.5);
   });

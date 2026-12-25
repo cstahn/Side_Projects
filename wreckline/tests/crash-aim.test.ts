@@ -90,8 +90,8 @@ describe('Window Shopping, step 2: break the shop windows', () => {
 });
 
 describe('far from the site', () => {
-  test('Off-Ramp with BOOST and nothing else: into the wall streets away, and TRY AGAIN comes at once; nobody has said STRAIGHT ON', async () => {
-    const r = await crashRig(), C = r.crash.crash, F = allSites().find((s) => s.id === 'off-ramp')!.focus, P = r.g.vehicles.player; r.bot.stop(); r.start('crash-off-ramp', 21, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 20)).toBe(true); expect(Math.hypot(P.pos.x - F.x, P.pos.z - F.z)).toBeGreaterThan(130); r.pad.override = { ...REST, throttle: 1 };
+  test('Off-Ramp with BOOST and nothing else: the rails turn the car back and it gets there. A first hit streets away: TRY AGAIN comes at once', async () => {
+    const r = await crashRig(), C = r.crash.crash, F = allSites().find((s) => s.id === 'off-ramp')!.focus, P = r.g.vehicles.player; r.bot.stop(); r.start('crash-off-ramp', 21, true); r.pad.override = { ...GAS }; expect(r.until(() => C.phase === 'crash', 20)).toBe(true); expect(Math.hypot(P.pos.x - F.x, P.pos.z - F.z), 'v0.3, last round: no crash in the first bend any more').toBeLessThan(60); r.start('crash-off-ramp', 21, true); r.pad.override = { ...GAS }; r.frame(70); (r.crash as any).hit = true; expect(r.until(() => C.phase === 'crash', 1)).toBe(true); expect(Math.hypot(P.pos.x - F.x, P.pos.z - F.z)).toBeGreaterThan(130); r.pad.override = { ...REST, throttle: 1 };
     let t = 0; expect(r.until(() => { t += 1 / 60; return !!C.again; }, 6)).toBe(true); expect(t).toBeLessThan(2.6); r.secs(2); expect(C.again, 'it stays').toBe(true); r.pad.press('confirm'); r.frame(8); expect(C.phase).toBe('launch'); expect(P.speed).toBeGreaterThan(15); r.pad.override = null;
   }, SLOW);
   test('STRAIGHT ON is said only where the road goes straight on', async () => {

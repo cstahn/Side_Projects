@@ -119,7 +119,7 @@ export class Horizon {
   /** No open water here: shore, quay or the hull of a ship. */
   private shut = (x: number, z: number): boolean => { const s = this.waterAt(x, z); return s === null || (this.terrain.solidAt(x, z) ? this.terrain.groundY(x, z) > s - 0.7 : (this.g.world?.groundY(x, z) ?? s) > s + 0.5); };
   fixedUpdate(dt: number): void {
-    const g = this.g, list = g.vehicles?.list; if (!list) return; this.clock += dt;
+    const g = this.g, list = g.vehicles?.list; if (!list) return; this.clock += dt; let air = 0;
     for (const v of list) {
       const was = this.wet.get(v.id), y = v.pos.y < 60 ? this.waterAt(v.pos.x, v.pos.z) : null, deep = y === null ? -1 : y - v.pos.y; if (deep < 0.1) { if (was !== undefined && deep < -0.8) this.wet.delete(v.id); continue; }
       if (was === undefined) { this.wet.set(v.id, 0); if (deep > 6) continue; const p = { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, k = Math.min(2.4, 0.8 + Math.hypot(v.vel.x, v.vel.y, v.vel.z) / 22); g.fx?.burst('splash', p, { power: k * 1.4, vel: { x: v.vel.x * 0.3, y: 9, z: v.vel.z * 0.3 } }); /* one big crown, then drops: the player has to see the car again within a second */ g.fx?.burst('splash', p, { power: 1.2, count: 60, vel: { x: v.vel.x * 0.25, y: 13, z: v.vel.z * 0.25 } }); g.audio?.play('splash', { pos: p, vol: 1 }); if (v.kind === 'player') { g.fx?.shake(0.45); for (const e of [-1, 1]) g.fx?.burst('splash', { x: p.x + v.right.x * e, y: p.y, z: p.z + v.right.z * e }, { power: 1.2, count: 40, vel: { x: v.vel.x * 0.35 + v.right.x * e * 9, y: 8, z: v.vel.z * 0.35 + v.right.z * e * 9 } }); } }
@@ -127,27 +127,28 @@ export class Horizon {
       const kg = v.def.handling.mass * v.mods.mass, t0 = this.wet.get(v.id) ?? 0, t = t0 + (deep > 0.5 ? dt : 0), hero = v.kind === 'player', diver = hero && this.leisure(), afloat = !v.wrecked && t < 0.95, rate = Math.min(1, (deep < 0.5 ? 1.4 : 0.6 + 0.9 * Math.min(1, t)) * dt), want = afloat ? Math.min(3, (deep - 0.55) * 4) : Math.max(-3, (this.bed(v.pos.x, v.pos.z) + 0.75 - v.pos.y) * 3), /* it comes to rest on the bottom, also where there is no land */ k5 = Math.min(1, (afloat ? 9 : 5) * dt) * Math.min(1, deep / 0.5); this.wet.set(v.id, t);
       F.x = -v.vel.x * kg * rate; F.y = deep > 0.3 ? ((want - v.vel.y) * k5 + 18 * dt * Math.min(1, deep / 0.6)) * kg : 0; F.z = -v.vel.z * kg * rate; g.vehicles!.kick(v, F);
       if (hero && t > 0.25) { if (t0 <= 0.25) { this.under.dive(v, y!); g.fx?.burst('splash', { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, { power: 1.2, count: 50, vel: { x: v.vel.x * 0.4, y: 11, z: v.vel.z * 0.4 } }); } this.under.breathe(v, y!, dt); }
-      if (diver && t >= 0.95 && !v.wrecked) this.dive(v, kg, t, t0, dt);
+      if (diver && t >= 0.95 && !v.wrecked) { this.dive(v, kg, t, dt); air = Math.min(5, Math.ceil(AIR - (this.wet.get(v.id) ?? t))); }
       const speed = Math.hypot(v.vel.x, v.vel.z), next = this.spray.get(v.id) ?? 0; if (speed > 3 && this.clock >= next && deep < 3) { this.spray.set(v.id, this.clock + (v.kind === 'player' ? 0.14 : 0.2)); const side = Math.floor(this.clock * 6.5) % 2 ? 1 : -1, /* left and right in turn */ w = v.def.half.x * v.mods.scale * side; g.fx?.burst('splash', { x: v.pos.x + v.right.x * w + v.fwd.x * 1.5, y: y! + 0.15, z: v.pos.z + v.right.z * w + v.fwd.z * 1.5 }, { power: Math.min(1.2, 0.4 + speed / 30) /* over 1.3 every one of them is a crown of its own */, vel: { x: v.right.x * side * speed * 0.22 + v.vel.x * 0.3, y: 3 + speed * 0.16, z: v.right.z * side * speed * 0.22 + v.vel.z * 0.3 } }); }
       if (t > (diver ? AIR : hero ? 1.9 : 1) && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
     }
+    if (air !== this.air) { /* how long there is still air, in seconds one can see. On land, wrecked, put back: gone */ this.air = air; g.ui?.hint(air > 0 ? `Out of air in ${air}${this.under.chest ? '. Steer to the chest' : ''}` : null); if (air > 0 && air < 4) g.audio?.play('parcel_tick', { rate: 0.8 }); }
     if (this.wet.size > 80) { this.wet.clear(); this.spray.clear(); }
   }
 
   /** Free roam, nothing else going on: time to look round down there. */
   private leisure(): boolean { const g = this.g as Game, v = g.modes?.view; return !!v && v.mode === 'roam' && v.timeLeft === null && !v.race && !v.crash && !g.tasks?.current; }
   /** Under water with air left. Gas and steering push the car over the bed, about as fast as somebody runs, and the last metres to the chest are easy. */
-  private dive(v: Vehicle, kg: number, t: number, t0: number, dt: number): void {
-    const g = this.g as Game, c = this.under.chest, i = v.input, go = v.speed < 9 ? 11 * (i.brake > 0.3 ? -0.6 : Math.max(0.35, i.throttle)) : 0, side = i.steer * 13; if (t0 < 0.95) { this.bubbles = false; g.events?.emit('toast', c ? { text: 'Air for five seconds', sub: 'Somebody lost a chest down here. Steer to it', tone: 'info' } : { text: 'Air for five seconds', sub: 'Then the car belongs to the crabs', tone: 'info' }); }
+  private dive(v: Vehicle, kg: number, t: number, dt: number): void {
+    const g = this.g as Game, c = this.under.chest, i = v.input, go = v.speed < 9 ? 11 * (i.brake > 0.3 ? -0.6 : Math.max(0.35, i.throttle)) : 0, side = i.steer * 13;
     F.x = (v.fwd.x * go + v.right.x * side) * kg * dt; F.y = 0; F.z = (v.fwd.z * go + v.right.z * side) * kg * dt;
     { /* a quay is a wall down here as well (its stones end at the surface): what would go into it is taken off, and whoever is in it already is led back to the last open water */ const h = v.def.half.z + 0.7, vx = v.vel.x, vz = v.vel.z, sp = Math.hypot(vx, vz), shut = this.shut; if (!shut(v.pos.x, v.pos.z)) { this.open.x = v.pos.x; this.open.z = v.pos.z; if (sp > 0.3) for (const a of WALL) { const c = Math.cos(a), q = Math.sin(a), x = (vx * c - vz * q) / sp, z = (vx * q + vz * c) / sp; if (!shut(v.pos.x + x * h, v.pos.z + z * h)) continue; const into = Math.max(0, vx * x + vz * z) + 1.5; F.x -= x * into * kg; F.z -= z * into * kg; break; } } else if (this.open.x * this.open.x + this.open.z * this.open.z > 0) { const x = this.open.x - v.pos.x, z = this.open.z - v.pos.z, d = Math.hypot(x, z) || 1; if (d < 30) { F.x = (x / d * 4 - vx) * kg; F.z = (z / d * 4 - vz) * kg; g.vehicles.kick(v, F); return; } } }
     if (c) { const x = c.x - v.pos.x, z = c.z - v.pos.z, d = Math.hypot(x, z) || 1, near = d < 8 ? 6 : 0; F.x += (x / d) * near * kg * dt; F.z += (z / d) * near * kg * dt;
       if (d < v.def.half.z + 1.5 && Math.abs(c.y - v.pos.y) < 3.2 && this.under.open()) {
         const T = (g.save.d.tally ??= {}), n = (T.chest = (T.chest ?? 0) + 1), scrap = [300, 200, 100][n - 1] ?? 40; g.save.d.scrap += scrap; g.save.touch(); g.score?.action('task', 'TREASURE', n > 3 ? 500 : 2500); g.ui?.callout('TREASURE', `+${scrap} scrap. It was not even locked`, 'good'); g.audio?.play('unlock'); g.haptics?.pulse(0.7, 60); g.fx?.burst('confetti', { x: c.x, y: c.y + 0.8, z: c.z }, { power: 1.2, color: 0xf2c14e }); this.wet.set(v.id, Math.max(t, AIR - 1.4)); // time to look at it, then up again
       } }
-    g.vehicles.kick(v, F); if (!this.bubbles && t > AIR - 1.2) { this.bubbles = true; g.audio?.play('parcel_tick', { rate: 0.8 }); }
+    g.vehicles.kick(v, F);
   }
-  /** The last second of air has been said. */ private bubbles = false; /** Where the car was last in open water. */ private open = { x: 0, z: 0 };
+  /** The seconds of air that were said last, 0 = none. */ private air = 0; /** Where the car was last in open water. */ private open = { x: 0, z: 0 };
 
   // ---------------------------------------------------------------- land beyond the map
   private rim(): void { buildRange(this.g, this.root).forEach(([x, y, z], k) => { if (k % 2 && y > 150) this.rows.push([x, y + 8, z, 6, 0xff3020, 2, hash(k)]); }); } // red lamps on short masts, right on the summits: higher up they hung in the sky

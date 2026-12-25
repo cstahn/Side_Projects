@@ -14,8 +14,8 @@ async function lost(id: string, T: number): Promise<{ corner: number; before: nu
   r.secs(T); offered = !!v.lost; const before = road(), corner = road(at); (r.g.input as any).press('reset'); r.frame(2); const after = road(); r.bot('racer', 4); let round = false; r.until(() => { round ||= !!v.around; return false; }, 3); r.menu(); return { corner, before, after, round, offered };
 }
 
-test('L1 a missed corner, then half a minute the wrong way: BACK TO THE RACE is offered and puts the car there on the road, as far from the place as it is, facing the way', async () => {
-  let n = 0; for (const [id, T] of [['race-glass', 6], ['race-lumen', 14], ['race-rust', 8], ['race-candy', 14]] as const) { const q = await lost(id, T); console.log(id, JSON.stringify(q)); expect(q.after, id).toBeLessThan(q.before + 80); expect(q.after, id).toBeGreaterThan(q.before - 8); /* the same metres to go: nothing won, nothing thrown away */ if (q.before > q.corner + 60) { n++; expect(q.offered, id + ' offered').toBe(true); } expect(q.round, id + ' faces the right way').toBe(false); } expect(n).toBeGreaterThan(1);
+test('L1 a missed corner, then half a minute the wrong way: BACK TO THE RACE is offered and puts the car on the road there, or from far away back before that corner, facing the way', async () => {
+  let n = 0; for (const [id, T] of [['race-glass', 6], ['race-lumen', 14], ['race-rust', 8], ['race-candy', 14]] as const) { const q = await lost(id, T); console.log(id, JSON.stringify(q)); expect(q.after, id).toBeLessThan(q.before + 80); expect(q.after, id).toBeGreaterThan(q.before > q.corner + 110 ? q.corner + 40 : q.before - 8); /* the same metres to go: nothing won, nothing thrown away. Far off the course: back onto it, well before the corner that was missed */ if (q.before > q.corner + 60) { n++; expect(q.offered, id + ' offered').toBe(true); } expect(q.round, id + ' faces the right way').toBe(false); } expect(n).toBeGreaterThan(1);
 }, SLOW);
 
 test('L2 a job far away: its own road may lead away from it for a while, only driving off ends it', async () => {

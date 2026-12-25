@@ -119,6 +119,9 @@ export type PaintSlot = 'a' | 'b' | 'glow';
 export interface Rung { kind: 'car' | 'arena' | 'race' | 'paint' | 'glow'; id: string; name: string }
 export interface RaceRow { id: string; name: string; level: number; weather?: string }
 const ARENA_AT = [3, 15, 30, 45];
+/** A night race must not wait for the two things it is made of: a short sprint through downtown and a race in the rain change places with what the plain order puts on these levels. */
+const EARLY: readonly (readonly [level: number, race: string])[] = [[4, 'race-lumen'], [5, 'glass-curtain']];
+/** Where the first v0.3 table had the races that made room. */ const moved = new Map<string, number>();
 const at = new Map<string, number>(), hard = new Map<string, number>(); let rungs: (Rung | undefined)[] = [], wet: string[] = [];
 /**
  * Deals everything that can be won over the levels 2 to 60. Called with the races of the map (src/modes/races.ts), so a race that is renamed, added or
@@ -134,14 +137,15 @@ export function deal(races: readonly RaceRow[]): void {
   const free = Math.max(L.filter((e) => e.level <= 1).length, L.length + P0.length - rest.length), R = L.slice(free); for (const e of L.slice(0, free)) at.set(e.id, 1); let r = 0, p = 0;
   rest.forEach((l, i) => {
     const want = Math.floor(((i + 1) * P0.length) / rest.length), q = p < want || r >= R.length ? P0[p] : undefined; if (q) { p++; q.level = l; S[l] = { kind: GLOWS.includes(q) ? 'glow' : 'paint', id: q.id, name: q.name }; } else if (r < R.length) { const e = R[r++]; at.set(e.id, l); S[l] = { kind: 'race', id: e.id, name: e.name }; }
-  }); rungs = S;
+  });
+  moved.clear(); for (const [l, id] of EARLY) { const from = at.get(id) ?? 0, q = S[l]; if (from > l && q?.kind === 'race') { S[l] = S[from]; S[from] = q; at.set(id, l); at.set(q.id, from); moved.set(q.id, l); } } rungs = S;
 }
 /** What a level brings. */ export const rungOf = (level: number): Rung | undefined => rungs[level];
 /** The level that opens a race or an arena. 1 = from the start, and for everything that is not on the ladder. */
 export const opensAt = (id: string): number => at.get(id) ?? 1;
 /** Open by level, dealt early, open in v0.2 already (`was` = the level then), or driven before: nobody loses an event. */
 export const eventOpen = (d: SaveData, id: string): boolean => d.level >= opensAt(id) || !!d.early?.includes(id) || (hard.get(id) ?? 99) <= (d.was ?? 0) || !!d.events[id];
-/** Is there a race in the rain for this player yet? The first one opens at level 12. */ export const wetOpen = (d: SaveData): boolean => wet.some((id) => eventOpen(d, id));
+/** Is there a race in the rain for this player yet? The first one opens at level 5. */ export const wetOpen = (d: SaveData): boolean => wet.some((id) => eventOpen(d, id));
 export const paintOpen = (d: SaveData, p: Paint): boolean => d.level >= p.level || p.was <= (d.was ?? 0) || !!d.early?.includes('paint-' + p.id);
 const has = (d: SaveData, r: Rung): boolean => (r.kind === 'car' ? d.owned.includes(r.id) : r.kind === 'paint' || r.kind === 'glow' ? paintOpen(d, [...PAINTS, ...GLOWS].find((p) => p.id === r.id)!) : eventOpen(d, r.id));
 /** The next thing the next level brings to this player: its own rung, or the one that comes early because that one is theirs. */
@@ -258,7 +262,8 @@ export interface NewRules { level: number; scrap: number; cars: string[]; events
  * Null when there is nothing to tell. Call it once the races of the map are known.
  */
 export function newRules(save: ISave): NewRules | null {
-  const d = save.d; if (!d.rules) return null; d.rules = 0; const scrap = d.scrap, from = d.level, got = checkUnlocks(save), n = (k: Unlock['kind']) => got.filter((u) => u.kind === k); save.touch();
+  const d = save.d; if (!d.words?.includes('ladder2')) { (d.words ??= []).push('ladder2'); for (const [id, l] of moved) if (d.level >= l && !eventOpen(d, id)) (d.early ??= []).push(id); save.touch(); } /* two races have moved up the ladder: who had them open keeps them */
+  if (!d.rules) return null; d.rules = 0; const scrap = d.scrap, from = d.level, got = checkUnlocks(save), n = (k: Unlock['kind']) => got.filter((u) => u.kind === k); save.touch();
   // what stands on a lower rung than before is open without a level-up: count that as well
   let events = n('event').length; for (const [id, l] of at) if (l > 1 && l <= from && !d.events[id] && (hard.get(id) ?? 99) > (d.was ?? 0)) events++;
   const paints = n('paint').length + [...PAINTS, ...GLOWS].filter((p) => p.level <= from && p.was > (d.was ?? 0)).length, r = { level: d.level, scrap: d.scrap - scrap, cars: n('car').map((u) => u.name), events, paints };
@@ -270,6 +275,7 @@ export function reward(save: ISave, scrap: number, notoriety: number): Unlock[] 
   return checkUnlocks(save);
 }
 
+/** Unlocked by a run that was left for another one: told with the results of that one. */ const untold = new WeakMap<ISave, Unlock[]>();
 /**
  * Books a finished run. Fills result.scrap and result.notoriety when the mode left them at 0, adds first-time bonuses,
  * updates bests and lifetime counters, and returns what was unlocked (also as text in result.unlocked).
@@ -290,12 +296,13 @@ export function applyRun(save: ISave, result: RunResult, opts: { eventId?: strin
     }
   }
   const s = d.stats;
-  if (s.bestChain > 0 && result.bestChain > s.bestChain && !result.records.some((r) => /chain/i.test(r))) result.records.push('BEST CHAIN');
-  s.bestChain = Math.max(s.bestChain, Math.round(result.bestChain) || 0);
+  const chains = result.mode !== 'arena'; /* the Bowl shows no chain and has no BANK: what runs there unseen is no record */ if (chains && s.bestChain > 0 && result.bestChain > s.bestChain && !result.records.some((r) => /chain/i.test(r))) result.records.push('BEST CHAIN');
+  if (chains) s.bestChain = Math.max(s.bestChain, Math.round(result.bestChain) || 0);
   s.wrecks += Math.max(0, result.wrecks || 0); s.smashes += Math.max(0, result.smashes || 0); s.runs++;
   d.scrap += result.scrap; d.notoriety += result.notoriety;
-  const got = opts.later ? [] : checkUnlocks(save);
-  for (const u of got) if (!result.unlocked.includes(u.text)) result.unlocked.push(u.text);
+  // the level counts from this moment, whoever tells it: a badge must not say 2 while the garage still waits for it
+  const got = checkUnlocks(save), wait = untold.get(save) ?? []; if (opts.later) { untold.set(save, [...wait, ...got]); return []; } untold.delete(save);
+  for (const u of [...wait, ...got]) if (!result.unlocked.includes(u.text)) result.unlocked.push(u.text);
   save.touch();
   return got;
 }

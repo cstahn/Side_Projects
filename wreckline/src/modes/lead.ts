@@ -5,7 +5,7 @@
  *   Lead   leads to ONE place in free roam, a job or a goal of the player's own: line for the maps, arrow, metres left, corners.
  * Races have a Way (src/rivals/open.ts) instead of a Lead, because they lead to more than one place.
  */
-import { Layer, type Game } from '../core/contracts';
+import { Layer, type Game, type IWorld } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
 import { clamp, headingOf, wrapPi } from '../core/math';
 import { Ruler, Strip, type CoursePoint } from '../rivals/course';
@@ -15,7 +15,7 @@ import { rounding } from '../vehicle/corner';
 import { footing, inSight, straightOn } from './streets';
 
 /** A bend counts from this curve on (1/m), and is told from this angle on (35 degrees). TURN = how far ahead view.turn tells it; REACH = how far we look. */
-const CURVE = 1 / 75, BEND = 0.61, TURN = 330, REACH = 340, /** Sideways pull in m/s2 a car on the limit has in a sweep, and the smallest angle that counts there. */ PULL = 26, /** From this angle on a long bend is told when the tyres cannot hold it at the speed of now: whoever stays on the gas ends up on the bank. SLIGHT = where such a bend begins. */ LONG = 0.3, SLIGHT = 1 / 150, /** A normal car turns in so many metres before the middle of a crossing: about at the stop line. */ LINE = 16;
+const CURVE = 1 / 75, BEND = 0.61, TURN = 330, REACH = 340, /** Sideways pull in m/s2 a car on the limit has in a sweep, and the smallest angle that counts there. */ PULL = 26, /** From this angle on a long bend is told, unless it is gentle: whoever stays on the gas ends up on the bank. SLIGHT = where such a bend begins, SWEEP = the widest one that needs a word. Neither hangs on the speed of now: a bend that came onto the sign in the middle of it, because the car had just got fast enough, broke the countdown to the real corner behind it. */ LONG = 0.3, SLIGHT = 1 / 150, SWEEP = 1 / 122, /** A normal car turns in so many metres before the middle of a crossing: about at the stop line. */ LINE = 16;
 export interface Bend { dist: number; angle: number; /** Where the two streets cross, the heading of the new one, and half its width: enough to drive the arc, also where the road just bends and no crossing is on the map. */ x: number; z: number; to: number; half: number; /** The speed it can be driven at, m/s. */ vc: number; /** The radius of the road itself where it is tightest: a long bend is driven round, not cut. */ r?: number }
 const bend = (): Bend => ({ dist: 0, angle: 0, x: 0, z: 0, to: 0, half: 8, vc: 25, r: 0 });
 interface Found { /** Metres on the strip: where the curve begins, where it ends, and where a normal car turns in. -1 = none. */ s0: number; s1: number; at: number; angle: number; /** Where the two streets cross, the way on from there, half its width. */ x: number; z: number; to: number; half: number; vc: number; r: number }
@@ -23,15 +23,34 @@ const none = (): Found => ({ s0: -1, s1: -1, at: -1, angle: 0, x: 0, z: 0, to: 0
 const B1 = { sum: 0, last: 0, peak: 0 };
 /** The bend that begins at point i: its whole angle, its last point and its tightest curve, as far as the road stays more curved than `from`. Straight bits under nine metres belong to it. */
 function run(S: Strip, i: number, from: number): void { const sg = S.bend[i] > 0 ? 1 : -1, st = S.step; let sum = 0, last = i, peak = 0; for (let k = i; k < S.n && (k - last) * st < 9; k++) { const c = S.bend[k] * sg; if (c > from) { sum += c * st; last = k; if (c > peak) peak = c; } else if (c < -from) break; } B1.sum = sum; B1.last = last; B1.peak = peak; }
+const PATH = new Ruler(), GH: V3 = { x: 0, y: 0, z: 0 }, LP = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } };
 /**
- * The first bend of more than 35 degrees that begins at or after s. Short straight bits belong to it. At speed gentler ones count as well: every one the
- * tyres cannot hold at the speed the car has now.
+ * Metres over the edge of the road for a car whose driver does nothing from before the bend until behind it: the steering help follows the nearest lane, by the same rules as in
+ * vehicles.ts guide() and sim.ts. Below 0 = it stays on the road. Compared with the real car on 131 bends in tests/sign-bends.test.ts.
  */
-function find(S: Strip, s: number, end: number, until: number, o: Found, speed = 0): boolean {
-  const wide = speed > 30 ? PULL / (0.94 * speed) ** 2 : 9, soon = speed > 25 ? PULL / (0.94 * Math.max(48, speed)) ** 2 /* a real bend is told before the car has got too fast for it, not when it is too late */ : 9, st = S.step, n = Math.min(S.n - 1, Math.ceil(end / st)); o.s0 = o.s1 = o.at = -1; let i = Math.max(0, Math.floor(s / st));
+function hands(W: IWorld, S: Strip, a: number, b: number, v: number, /** Nothing counts before here. */ from = 0): number {
+  let s = a; for (; s > 0 && s > a - 30 && (s > a - 6 || Math.abs(S.read(S.bend, s)) < 1 / 200); s -= S.step); /* from behind the last corner on */ s = Math.max(0, s); let wide = -99, yaw = 0, nose = S.heading(s), path = nose; S.place(s, Math.min(2.2, S.read(S.half, s) * 0.4), GH); let x = GH.x, z = GH.z; const dt = 0.05, end = Math.min(S.len - 4, b + 25);
+  for (let t = 0; t < 8 && s < end && wide < 3; t += dt) {
+    const px = -Math.sin(path) * v, pz = -Math.cos(path) * v; GH.x = x + px * 0.35; GH.z = z + pz * 0.35; GH.y = S.read(S.y, s); const n = W.nearestLane(GH, 9); let want = 0;
+    if (n) { W.laneAt(n.lane, n.s, LP); const k = LP.dir.x * Math.sin(nose) + LP.dir.z * Math.cos(nose) > 0 ? -1 : 1, off = ((GH.x - LP.pos.x) * LP.dir.z - (GH.z - LP.pos.z) * LP.dir.x) * k, d = wrapPi(Math.atan2(-LP.dir.x * k, -LP.dir.z * k) - (Math.abs(off) > 1.5 ? clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24) : 0) - nose); if (Math.abs(d) < 0.62) want = clamp(d * 2.6, -0.75, 0.75); }
+    yaw += (want - yaw) * 0.45; nose += yaw * dt; path += clamp(wrapPi(nose - path), (-34 / v) * dt, (34 / v) * dt); x -= Math.sin(path) * v * dt; z -= Math.cos(path) * v * dt; const q = PATH.project(S, x, z, s); s = q.s; if (s > from) wide = Math.max(wide, Math.abs(q.side) - S.read(S.half, s));
+  } return wide;
+}
+/** What has been found out about bends, by place: once is enough. */
+const EASY = new Map<string, boolean>();
+/** The road takes this bend by itself, with the thumb at rest, at any speed from 110 to 180 mph. Such a bend needs no order and is not on the sign.
+ * `step`: 18 m further on nothing is left of it. Where a divided road ends, its middle only steps to one side; the lanes lead across. The first sign of Last Train Home said RIGHT there, on a road that goes to the left. */
+function gentle(W: IWorld | null, S: Strip, a: number, b: number, sum: number, peak: number): boolean {
+  if (!W?.nearestLane) return false; const step = Math.abs(wrapPi(S.heading(Math.min(S.len, b + 18)) - S.heading(Math.max(0, a - 18)))) < 0.35 && sum > 0.45, from = step ? b + 6 : 0; if (!step && (sum > 0.72 || peak > (sum > 0.45 ? 1 / 60 : 1 / 45))) return false; S.place((a + b) / 2, 0, GH); const key = `${W.id} ${Math.round(GH.x / 6)},${Math.round(GH.z / 6)},${Math.round(S.heading(a) * 2)}`; let e = EASY.get(key);
+  if (e === undefined) { if (EASY.size > 400) EASY.clear(); EASY.set(key, (e = hands(W, S, a, b, 80, from) < -0.5 && hands(W, S, a, b, 65, from) < -0.5 && hands(W, S, a, b, 50, from) < -0.5)); } return e;
+}
+/** The first bend of more than 35 degrees that begins at or after s. Short straight bits belong to it. `sweeps`: long ones that turn less count as well, when they throw a car out that goes on as it is. */
+function find(S: Strip, s: number, end: number, until: number, o: Found, sweeps = false, W: IWorld | null = null): boolean {
+  const st = S.step, n = Math.min(S.n - 1, Math.ceil(end / st)); o.s0 = o.s1 = o.at = -1; let i = Math.max(0, Math.floor(s / st));
+  { let k = i; while (k > 0 && (i - k) * st < 90 && Math.abs(S.bend[k]) >= SLIGHT && S.bend[k - 1] * S.bend[i] > 0 && Math.abs(S.bend[k - 1]) >= SLIGHT) k--; if (k < i) { run(S, k, SLIGHT); if (B1.sum >= LONG && B1.sum < 1.2 && gentle(W, S, k * st, B1.last * st, B1.sum, B1.peak)) i = Math.min(n, B1.last + 1); } } // the car is in a gentle bend: what is left of it is no new one
   while (i < n) {
-    if (Math.abs(S.bend[i]) < SLIGHT) { i++; continue; } if (i * st > until) return false; run(S, i, SLIGHT); const end = B1.last, sweep = (B1.sum >= LONG && B1.peak >= wide) || (B1.sum >= 0.5 && B1.peak >= soon); let from = i;
-    // where a corner begins and ends does not hang on the speed, only whether a long bend is worth a word: otherwise the metres on the sign would jump
+    if (Math.abs(S.bend[i]) < SLIGHT) { i++; continue; } if (i * st > until) return false; run(S, i, SLIGHT); const end = B1.last; if (B1.sum >= LONG && B1.sum < 1.2 && gentle(W, S, i * st, end * st, B1.sum, B1.peak)) { i = Math.max(i + 1, end); continue; } const sweep = sweeps && B1.sum >= LONG && B1.peak >= SWEEP; let from = i;
+    // where a corner begins and ends hangs on the road alone, never on the car: otherwise the metres on the sign would jump
     while (from <= end && Math.abs(S.bend[from]) < CURVE) from++; if (from <= end) { run(S, from, CURVE); if (B1.sum <= BEND) from = end + 1; }
     if (from > end) { if (!sweep) { i = Math.max(i + 1, end - 4); continue; } from = i; run(S, i, SLIGHT); }
     const { sum, last, peak } = B1, sg = S.bend[from] > 0 ? 1 : -1; if (from * st > until) return false;
@@ -49,14 +68,15 @@ export function firstBend(S: Strip, s = 0, reach = 300): number { const o = none
  * round it (`round`), and from then on until the car is through: braking makes the 2.5 seconds shorter, but the arrow does not flip back for that.
  */
 export class Bends {
-  private a = none(); private b = none(); private S: Strip | null = null; private out = bend(); private out2 = bend(); private out3 = bend(); private end: V3 = { x: 0, y: 0, z: 0 }; private told: V3 = { x: 1e9, y: 0, z: 0 }; private on = false; private passed = -1; /** There was time to see it coming. */ private fair = false; /** The speed the bends are judged by: falls slowly, so that braking for one does not make it disappear. */ private fast = 0;
+  private a = none(); private b = none(); private S: Strip | null = null; private out = bend(); private out2 = bend(); private out3 = bend(); private end: V3 = { x: 0, y: 0, z: 0 }; private told: V3 = { x: 1e9, y: 0, z: 0 }; private on = false; private passed = -1; /** There was time to see it coming. */ private fair = false;
+  constructor(/** The lanes the steering help follows: a bend it takes alone is not told. */ private readonly world: () => IWorld | null = () => null) {}
   clear(): void { this.S = null; this.a.s0 = this.a.s1 = this.b.s0 = -1; this.on = false; this.told.x = 1e9; this.passed = -1; }
   /** Metres on the strip where the bend begins and ends. -1 = there is none. */ get from(): number { return this.a.s0; } get to(): number { return this.a.s1; }
   /** Looks for the next ones, from s metres on. Ten times a second is plenty. Nothing behind `until` counts: that is the run-out behind the flag. */
-  look(S: Strip, s: number, until = Infinity, speed = 0): void {
-    this.fast = Math.max(speed, this.fast * 0.985);
-    const a = this.a; if (S !== this.S) this.passed = -1; else if (a.s0 >= 0 && s > Math.min(a.at, a.s0) && s < a.s1 && this.passed < a.s1) return; /* in the middle of it: it stays the one it is */ this.S = S; const wx = a.x, wz = a.z, old = this.fair; if (!find(S, Math.max(s, this.passed), s + REACH + 10, until, a, this.fast)) { this.b.s0 = -1; return; } this.fair = s < a.at - 8 || (old && Math.hypot(a.x - wx, a.z - wz) < 6); /* the same corner, also when the way has just grown and is counted from another place */
-    find(S, a.s1 + 1, s + REACH + 90, until, this.b, this.fast); if (a.at - s < 250) this.fast = Math.max(this.fast, Math.min(80, a.vc / 0.94 + 0.2)); /* it is on the sign: braking for it does not take it off again */ S.place(a.s1, 0, this.end); if (Math.hypot(this.end.x - this.told.x, this.end.z - this.told.z) > 16) this.on = false;
+  look(S: Strip, s: number, until = Infinity): void {
+    const W = this.world();
+    const a = this.a; if (S !== this.S) this.passed = -1; else if (a.s0 >= 0 && s > Math.min(a.at, a.s0) && s < a.s1 && this.passed < a.s1) return; /* in the middle of it: it stays the one it is */ this.S = S; const wx = a.x, wz = a.z, old = this.fair; if (!find(S, Math.max(s, this.passed), s + REACH + 10, until, a, true, W)) { this.b.s0 = -1; return; } this.fair = s < a.at - 8 || (old && Math.hypot(a.x - wx, a.z - wz) < 6); /* the same corner, also when the way has just grown and is counted from another place */
+    find(S, a.s1 + 1, s + REACH + 90, until, this.b, true, W); S.place(a.s1, 0, this.end); if (Math.hypot(this.end.x - this.told.x, this.end.z - this.told.z) > 16) this.on = false;
   }
   /** Every step: metres to where the wheel goes over (0 in the bend itself) and what is left of the angle. Null = none, or the car is not on that way. */
   read(S: Strip, s: number, v: Vehicle, until = Infinity, reach = TURN): Bend | null {
@@ -116,18 +136,33 @@ export class Net {
     this.t = this.out ? this.t + dt : 0; return this.t > (corner < 38 && v.speed > 8 ? 1.1 : 0.3);
   }
 }
-/** The one point a car that has left the roads is sent to: the nearest of the way that lies ahead along it and can be driven to. It stays until it is reached or clearly passed. */
+/**
+ * The one point a car that has left the roads is sent to: the nearest road it can drive to in a straight line, of the way that lies ahead or any other (the way is planned again from there). There is none:
+ * straight at the goal. It stays until it is reached, clearly passed, or a much nearer road has come up. While the goal lies ahead nobody is sent backwards.
+ */
 export class Rejoin {
-  readonly p: V3 = { x: 0, y: 0, z: 0 }; private on = false; private near = 0; private away = 0;
+  readonly p: V3 = { x: 0, y: 0, z: 0 }; private on = false; private near = 0; private away = 0; private tick = 0; private more = 0; private free = false; private h = 0; private front = false; private readonly q: V3 = { x: 0, y: 0, z: 0 };
   clear(): void { this.on = false; }
-  /** Metres in a straight line to it. `from` = where on the way the car was last, `end` = where the way ends. */
-  step(g: Game, S: Strip, v: Vehicle, from: number, end: number, dt: number, /** Free roam: any road right in front will do, the way is planned again from there. */ nav: Nav | null = null): number {
+  /** What it takes to get to E: metres, and turning round for it. `most` = whatever costs more is not looked at any closer. */
+  private cost(g: Game, v: Vehicle, E: V3, more: number, most: number): number {
+    const dx = E.x - v.pos.x, dz = E.z - v.pos.z, l = Math.hypot(dx, dz), turn = l < 6 ? 0 : Math.abs(wrapPi(headingOf(dx, dz) - this.h)), c = l + more + (turn > 1.2 ? (turn - 1.2) * 45 : 0); this.free = false; if (c >= most || (turn > 1.7 && this.front)) return Infinity; this.free = open(g, v, E, l); return this.free ? c : c + 140;
+  }
+  /** Metres in a straight line to it. `from` = where on the way the car was last, `end` = where the way ends, `goal` = where it leads. */
+  step(g: Game, S: Strip, v: Vehicle, from: number, end: number, dt: number, nav: Nav | null = null, goal: V3 | null = null): number {
     let d = Math.hypot(this.p.x - v.pos.x, this.p.z - v.pos.z); if (this.on) { this.near = Math.min(this.near, d); const b = Math.abs(wrapPi(headingOf(this.p.x - v.pos.x, this.p.z - v.pos.z) - facing(v, 5))); this.away = d > this.near + 3 && b > 1.7 ? this.away + dt : 0; if (d < 9 || this.away > (v.speed > 8 ? 0.35 : 1.5)) this.on = false; /* passed, and it lies behind: then the next one ahead */ }
-    if (this.on) return d;
+    if (this.on && (this.tick -= dt) > 0) return d; this.tick = 0.5; const h = (this.h = facing(v, 5)), Q = this.q; this.front = !!goal && Math.abs(wrapPi(headingOf(goal.x - v.pos.x, goal.z - v.pos.z) - h)) < 1.3;
+    let best = 1e9, more = 0, found = false; const take = (m: number): void => { const c = this.cost(g, v, E, m, best); if (c < best) { best = c; more = m; found = this.free; Object.assign(Q, E); } };
     let b = 1e18, at = from; const last = Math.min(end, S.len); for (let q = Math.max(0, from - 40); q <= Math.min(last, from + 360); q += S.step * 2) { const e = (S.read(S.x, q) - v.pos.x) ** 2 + (S.read(S.z, q) - v.pos.z) ** 2; if (e < b) { b = e; at = q; } }
-    const h = facing(v, 5); let best = 1e9; for (let q = Math.min(last, at + Math.max(8, v.speed * 0.9)); q <= Math.min(last, at + 230); q += 14) { S.place(q, 0, E); const dx = E.x - v.pos.x, dz = E.z - v.pos.z, l = Math.hypot(dx, dz), turn = Math.abs(wrapPi(headingOf(dx, dz) - h)); let c = l + (q - at) * 0.3 + (turn > 1.2 ? (turn - 1.2) * 45 : 0); if (c >= best) continue; if (!open(g, v, E, l)) c += 140; if (c < best) { best = c; Object.assign(this.p, E); } if (q >= last) break; }
-    if (nav && best > 45) for (let d = 12, fx = -Math.sin(h), fz = -Math.cos(h); d < Math.min(80, best * 0.7); d += 8) { E.x = v.pos.x + fx * d; E.y = v.pos.y; E.z = v.pos.z + fz * d; const q = nav.snap(E, undefined, 9), e = q && nav.edges[q.edge]; if (!q || !e || e.cut) continue; nav.pointAt(e, q.s, E); if (Math.abs(E.y - v.pos.y) > 5 || !open(g, v, E, Math.hypot(E.x - v.pos.x, E.z - v.pos.z))) continue; best = d; Object.assign(this.p, E); break; }
-    if (best > 1e8) S.place(last, 0, this.p); this.on = true; this.away = 0; return (this.near = d = Math.hypot(this.p.x - v.pos.x, this.p.z - v.pos.z));
+    for (let q = Math.min(last, at + Math.max(8, v.speed * 0.9)); q <= Math.min(last, at + 230); q += 14) { S.place(q, 0, E); take((q - at) * 0.3); if (q >= last) break; }
+    if (nav && best > 25) {
+      const road = (edge: number, s: number, m: number): void => { const e = nav.edges[edge]; if (e.cut) return; nav.pointAt(e, s, E); const y = g.world.groundY(E.x, E.z); if (Math.abs(E.y - v.pos.y) < 6 && Number.isFinite(y) && Math.abs(y - E.y) < 2.5 /* not a bridge overhead */) take(m); };
+      for (let f = 12, fx = -Math.sin(h), fz = -Math.cos(h); f < Math.min(90, best); f += 8) { E.x = v.pos.x + fx * f; E.y = v.pos.y; E.z = v.pos.z + fz * f; const q = nav.snap(E, undefined, 9); if (q && !nav.edges[q.edge].cut) { road(q.edge, q.s, 0); break; } } // right in front
+      for (const q of nav.around(v.pos, Math.min(110, best))) road(q.edge, q.s, 10);
+    }
+    if (!found && goal) { Object.assign(Q, goal); best = Math.hypot(goal.x - v.pos.x, goal.z - v.pos.z); more = 0; } else if (best > 1e8) S.place(last, 0, Q);
+    // what was said stays, unless the new one is a good deal better, or the old one has got out of reach
+    if (this.on && Math.hypot(Q.x - this.p.x, Q.z - this.p.z) > 6 && found) { const c = this.cost(g, v, this.p, this.more, 1e9); if (best > c - 25) return d; } else if (this.on && !found) return d;
+    Object.assign(this.p, Q); this.more = more; this.on = true; this.away = 0; return (this.near = d = Math.hypot(this.p.x - v.pos.x, this.p.z - v.pos.z));
   }
 }
 /** Can one simply drive there? No wall at bumper height, no step in the ground. */
@@ -183,19 +218,19 @@ const TASTE: Taste = { cut: () => 4, turn: 1.4 }, RULE = new Ruler();
 export class Lead {
   /** For the maps, from the car to the place. */ route: V3[] | undefined; /** Where the arrow points. */ readonly aim: V3 = { x: 0, y: 0, z: 0 }; /** Metres left by road. */ left = 0; then: Bend | null = null; readonly sign = new Sign(); /** Off the roads: only an arrow back to the way. */ wild = false; private net = new Net();
   /** ModeView.road. */ get road(): { h: number; side: number; half: number } | null { return this.wild || !this.me ? null : under(this.S, this.s, this.me, this.sign.turn, this.un); } private un = { h: 0, side: 0, half: 0 }; private me: Vehicle | null = null;
-  private S: Strip | null = null; private s = 0; private goal: Goal | null = null; private at: V3 = { x: 0, y: 0, z: 0 }; private bends = new Bends(); private metres = new Metres(); private straight = false; private planT = 0; private age = 0; private lineT = 0; private tick = 0; private offT = 0; private seen = false; private pts: CoursePoint[] = []; private plans = 0; private rejoin = new Rejoin(); private metre = 0; /** This way begins by turning round, so the car is allowed to point the wrong way. */ private flip = false; /** The goal is right there. */ private close = false;
+  private S: Strip | null = null; private s = 0; private goal: Goal | null = null; private at: V3 = { x: 0, y: 0, z: 0 }; private world: IWorld | null = null; private bends = new Bends(() => this.world); private metres = new Metres(); private straight = false; private planT = 0; private age = 0; private lineT = 0; private tick = 0; private offT = 0; private seen = false; private pts: CoursePoint[] = []; private plans = 0; private rejoin = new Rejoin(); private metre = 0; /** This way begins by turning round, so the car is allowed to point the wrong way. */ private flip = false; /** The goal is right there. */ private close = false;
   /** Forget the way: the place is another one. `straight` = the car was just put on the road facing the right way, so do not begin with turning round. */
   clear(straight = false): void { this.straight = straight; this.S = null; this.goal = null; this.route = undefined; this.then = null; this.sign.clear(); this.net.clear(); this.rejoin.clear(); this.close = this.wild = false; this.bends.clear(); this.metres.clear(); this.planT = this.lineT = this.offT = 0; this.tick = 0; this.seen = false; }
   /** Every step while there is somewhere to go. The place may move. */
   step(g: Game, nav: Nav | null, v: Vehicle, to: V3, dt: number): void {
-    this.me = v;
+    this.me = v; this.world = g.world;
     const air = Math.hypot(to.x - v.pos.x, to.z - v.pos.z), moved = !this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12; this.planT -= dt; this.lineT -= dt; this.age += dt; const S = this.S;
     const been = this.wild, wild = (this.wild = this.net.step(nav, v, dt, this.sign.turn ? Math.hypot(this.sign.turn.x - v.pos.x, this.sign.turn.z - v.pos.z) : 99) && !v.wrecked); // off the roads nothing is planned again and again: the way stays, and the arrow leads back to it
     if (S && !wild) { let q = RULE.project(S, v.pos.x, v.pos.z, this.s); if (q.err > 2.5 || been) q = RULE.scan(S, v.pos.x, v.pos.z, Math.max(0, this.s - 60), Math.min(S.len, this.s + (been ? 380 : 70))); this.s = q.s; const wide = Math.abs(q.side) - S.read(S.half, q.s), turn = v.speed > 7 ? Math.abs(wrapPi(S.heading(q.s) - headingOf(v.vel.x, v.vel.z))) : 0; if (turn < 1.1) this.flip = false; const lost = q.err > 4 || (turn > 1.9 && !this.flip) || (wide > 3 && this.net.dist < Math.abs(q.side) - 4 && !(nav && across(nav, v, q.side, S.heading(q.s)))); /* beside the way is still on the way, unless there is another road nearer */ this.offT = lost && !rounding(v) ? this.offT + dt : 0; } else this.offT = 0;
     const past = !!S && !wild && !v.wrecked && !rounding(v) && this.bends.past(S, this.s, v); if (nav && this.planT <= 0 && !(wild && S && !moved) && (!S || moved || past || this.offT > 0.25)) { this.planT = 0.45; this.plan(g, nav, v, to, !!S && !past && this.offT <= 0.25); }
-    const R = this.S, ok = !!R && !wild, look = (this.tick -= dt) <= 0; if (look) { this.tick = 0.1; this.seen = (!R || straightOn(air, R.len - this.s)) && air < 220 && inSight(g, v, to); if (R) this.bends.look(R, this.s, Infinity, v.speed); }
+    const R = this.S, ok = !!R && !wild, look = (this.tick -= dt) <= 0; if (look) { this.tick = 0.1; this.seen = (!R || straightOn(air, R.len - this.s)) && air < 220 && inSight(g, v, to); if (R) this.bends.look(R, this.s); }
     // right beside the place the way by road may be half a mile, because of a fence or a one-way street: then the place itself is what counts
-    this.close = air < (this.close ? 175 : 150) && (wild || !R || R.len - this.s > air * 1.7 + 50); const raw = ok && !this.close ? this.bends.read(R!, this.s, v) : null, there = wild && R && !this.close; if (there) this.metre = this.rejoin.step(g, R!, v, this.s, R!.len, dt, nav); else this.rejoin.clear();
+    this.close = air < (this.close ? 175 : 150) && (wild || !R || R.len - this.s > air * 1.7 + 50); const raw = ok && !this.close ? this.bends.read(R!, this.s, v) : null, there = wild && R && !this.close; if (there) this.metre = this.rejoin.step(g, R!, v, this.s, R!.len, dt, nav, to); else this.rejoin.clear();
     this.sign.step(ok && !this.close ? R : null, this.s, v, raw, raw ? this.bends.second(this.s) : null, dt, there ? this.rejoin.p : to); this.then = ok && !this.close && !this.sign.around ? this.bends.then(R!, this.s, v) : null;
     this.left = there ? this.metre : this.close ? air : this.metres.tell(this.plans, R ? Math.max(air, R.len - this.s) : air, v.speed, dt); if (there || this.close) this.metres.clear();
     if (there) Object.assign(this.aim, this.rejoin.p); else if (this.close) Object.assign(this.aim, to); else if (this.then) this.bends.round(this.then.dist, this.aim); else if (look && (this.seen || !R || ahead(R, this.s, v, this.aim) >= R.len)) Object.assign(this.aim, to); forward(v, this.sign.around, this.aim);

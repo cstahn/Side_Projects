@@ -96,6 +96,7 @@ export interface VehicleRig {
   glass: number;           // 0..1 how much glass is gone
   brakeLight: boolean; reverse: boolean; indicator: -1 | 0 | 1 | 2; // 2 = hazards
   repaired: number;        // counter: when it changes the view restores the mesh
+  whole: number;           // dentCount when it was last made whole: every dent before this one is history
 }
 
 export interface Vehicle {

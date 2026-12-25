@@ -136,7 +136,7 @@ export class Collect {
       const won = reward(g.save, scrap, fame);
       const bonus = extra ? `${extra[0]}${extra.slice(1).toLowerCase()}: +${scrap} scrap` : ''; /* with a prize the call-out belongs to the prize, and the bonus is said here */
       g.events.emit('toast', { text: `${PLACE[d]} ${dc.found} of ${dc.total}`.toUpperCase(), sub: prize && bonus ? bonus : `${c.name ? nameOf(c) + '. ' : ''}${LINES[c.kind][this.line++ % 5]}`, tone: 'good' }); // the count of the district first: that is what the hunt is about
-      if (one) g.ui?.callout(`+${scrap} scrap`, `${n.total - n.found} more ${NAME[c.kind][1].toLowerCase()} to go`, 'good');
+      const G = g.modes?.goal, asked = G?.kind === 'find' && G.id === c.id; /* it was the goal: say that it is done */ if (one) g.ui?.callout(`+${scrap} scrap`, `${n.total - n.found} more ${NAME[c.kind][1].toLowerCase()} to go`, 'good'); else if (asked && !prize && !extra) g.ui?.callout(`+${scrap} scrap`, { billboard: 'Billboard smashed', gate: 'Through the gate', jump: 'Jump landed' }[c.kind], 'good');
       if (prize) { g.ui?.callout(prize.name, prize.line, 'gold'); g.haptics?.pulse(0.7, 60); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } /* gold: stays long enough to read and is never dropped */ else if (extra) { g.ui?.callout(extra, `Set bonus: +${scrap} scrap`, 'good'); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else g.audio?.play('collect');
       for (const u of won) if (u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' }); // a new vehicle is announced by the interface, which watches the garage
     }

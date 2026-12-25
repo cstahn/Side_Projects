@@ -61,7 +61,7 @@ export class Modes implements IModes {
   private boostRaw = false; private boostFrame = -1; private launched = false; private shotOn = false; private zero: V3 = { x: 0, y: 0, z: 0 }; private tv: V3 = { x: 0, y: 0, z: 0 }; private puff = 0; private parkT = 0;
 
   // ------------------------------------------------------------------ one free roam, however often it is interrupted
-  /** The free roam that was left for a crash, a race or the menu: its points, and where the player was. */ private session: { score: number; pos: V3; heading: number; broken: number[] } | null = null; private carried = 0; private returning = false; private broken: number[] = [];
+  /** The free roam that was left for a crash, a race or the menu: its points, and where the player was. */ private session: { score: number; /** Diamonds. */ cells?: number; pos: V3; heading: number; broken: number[] } | null = null; private carried = 0; private returning = false; private broken: number[] = [];
   /** A free roam is waiting and driveOn() gives it back. */ get roamWaiting(): boolean { return !!this.session && !(this.live && this.event.id === FREE); }
   /** What the free roam that is going on has brought so far, over all its parts. `scrap` and `fame` are marks: what the save held when this part began. */
   private drive = { best: 0, wrecks: 0, smashes: 0, scrap: 0, fame: 0, found: 0, scrap0: 0, fame0: 0, found0: 0, level0: 1, owned: [] as string[], news: [] as string[] };
@@ -84,7 +84,7 @@ export class Modes implements IModes {
   /** Something can be started right here with 'flash' or 'confirm'. */ get offer(): Offer | null { return this.live && this.event.id === FREE ? this.roam.offer : null; }
   /** Called when a free roam begins. Coming back from an event it goes on where it stopped, and what was broken stays broken; from the menu it is a new one. */
   takeSession(): { pos: V3; heading: number } | null {
-    const s = this.returning ? this.session : null; this.returning = false; this.session = null; if (s) (this.g.props as unknown as { clear?: (l: readonly number[]) => void }).clear?.(s.broken); else this.goal_ = null; this.carried = s?.score ?? 0; this.part(!s); (this.g.score as unknown as { carry?: (n: number) => void }).carry?.(this.carried); this.broken = s?.broken ?? []; return s;
+    const s = this.returning ? this.session : null; this.returning = false; this.session = null; if (s) (this.g.props as unknown as { clear?: (l: readonly number[]) => void }).clear?.(s.broken); else this.goal_ = null; this.carried = s?.score ?? 0; this.part(!s); (this.g.score as unknown as { carry?: (n: number, cells?: number) => void }).carry?.(this.carried, s?.cells); this.broken = s?.broken ?? []; return s;
   }
   readonly roam: Roam;
   readonly raceRules: Race;
@@ -115,7 +115,7 @@ export class Modes implements IModes {
   /** `later`: another run begins at once, so what is unlocked now is told with its results, not in the middle of it. */
   private leave(later = false): void {
     if (!this.returning) this.here();
-    const g = this.g, T = this.tally, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { this.light.leave(); g.score.bank(true); this.session = { score: g.score.total, ...this.roam.where(), broken: this.broken }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
+    const g = this.g, T = this.tally, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { this.light.leave(); g.score.bank(true); this.session = { score: g.score.total, cells: g.score.mayhem, ...this.roam.where(), broken: this.broken }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
     if (this.shotOn) { this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
     const r = this.blank(), duel = !!this.event.duel; if (sec > (duel ? 10 : 25) && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes + T.wrecks > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
       r.score = Math.max(0, r.score - had); r.scrap = Math.max(duel ? 25 : 1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));

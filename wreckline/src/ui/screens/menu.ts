@@ -41,8 +41,9 @@ export class Title implements Screen {
 }
 
 interface Item { id: string; name: string; sub: string; line: string; ic: string; mode?: ModeId; act: () => void }
+/** On the button of the card: what a tap on the marked word does. */ const DOES: Record<string, string> = { race: 'Pick a race', crash: 'Pick a place', arena: 'Pick a fight', club: 'Open', garage: 'Open', settings: 'Open' };
 export class Menu implements Screen {
-  readonly root = el('section', 'scr s-menu'); private list = el('nav', 'words'); private purse: Purse; private lvl = new LevelBadge(); private tT: Txt; private tL: Txt; private tS: Txt; private icon = el('div', 'inf-i'); private info: HTMLElement; private items: { it: Item; e: HTMLElement }[] = []; private car: Txt; private tB = el('div', 'inf-s'); private at = '';
+  readonly root = el('section', 'scr s-menu'); private list = el('nav', 'words'); private purse: Purse; private lvl = new LevelBadge(); private tT: Txt; private tL: Txt; private tS: Txt; private icon = el('div', 'inf-i'); private info: HTMLElement; private items: { it: Item; e: HTMLElement }[] = []; private car: Txt; private tB = el('div', 'inf-s'); private at = ''; /** The marked word has a button of its own: the big white one is only the tip. */ private goT = el('span', 'lbl'); private goE: HTMLElement;
   /** What comes next, why and what it brings (next.ts): the big button beside the modes. */ private next!: Step; private nxT: Txt; private nxW: Txt;
   constructor(private sh: Shell) {
     this.purse = new Purse(sh);
@@ -62,12 +63,12 @@ export class Menu implements Screen {
       e.addEventListener('foc', () => this.pick(it)); this.items.push({ it, e }); (small ? low : this.list).append(e);
     }
     this.list.append(low); const a = el('b'), b = el('span'), c = el('small'), cn = el('b'); this.tT = new Txt(a); this.tL = new Txt(b); this.tS = new Txt(c); this.car = new Txt(cn);
-    const nt = el('span', 'play-t'), nw = el('small', 'play-w'); this.nxT = new Txt(nt); this.nxW = new Txt(nw); this.info = el('div', 'inf pl', this.icon, el('div', 'inf-t', c, a, b, this.tB));
-    this.root.append(el('div', 'mn-top', btn({ cls: 'mn-logo nav', aria: 'Title', act: () => { sh.sound('back'); sh.show('title'); } }, logo('wide')), el('div', 'mn-who', el('div', 'ride', icon('car'), cn), this.lvl.root, this.purse.root)), this.list, this.info, btn({ cls: 'play nav mn-next', act: () => sh.go(this.next) }, el('div', '', nw, nt), icon('play')));
+    const nt = el('span', 'play-t'), nw = el('small', 'play-w'); this.nxT = new Txt(nt); this.nxW = new Txt(nw); this.goE = btn({ cls: 'btn nav inf-go', act: () => this.items.find((x) => x.it.id === this.at)?.it.act() }, this.goT, icon('play')); this.info = el('div', 'inf pl', this.icon, el('div', 'inf-t', c, a, b, el('div', 'inf-r', this.tB, this.goE)));
+    this.root.append(el('div', 'mn-top', btn({ cls: 'mn-logo nav', aria: 'Title', act: () => { sh.sound('back'); sh.show('title'); } }, logo('wide')), el('div', 'mn-who', el('div', 'ride', icon('car'), cn), this.lvl.root, this.purse.root)), this.list, this.info, btn({ cls: 'play nav mn-next', act: () => sh.go(this.next) }, el('div', '', el('div', 'mn-tip', el('i', '', 'Our tip'), nw), nt), icon('play')));
   }
   private pick(it: Item): void {
     if (it.id === this.at) return; this.at = it.id; const d = this.sh.g.save.d;
-    this.icon.replaceChildren(icon(it.ic)); this.tT.set(it.name); this.tS.set(it.sub); this.tB.replaceChildren();
+    this.icon.replaceChildren(icon(it.ic)); this.tT.set(it.name); this.tS.set(it.sub); this.tB.replaceChildren(); this.goT.textContent = DOES[it.id] ?? 'Play'; this.goE.setAttribute('aria-label', `${it.name}: ${DOES[it.id] ?? 'Play'}`);
     if (it.id === 'garage') { this.tL.set(`${d.owned.length} of ${CARS.length} cars collected.`); }
     else if (it.id === 'club') { const c = clubOf(d); this.tL.set('Small jobs with a stamp for the wall. No dates, nothing runs out.'); this.tB.append(el('span', 'tagb', icon('trophy'), `${c.done.length} OF ${ORDERS.length} DONE`)); }
     else this.tL.set(it.line);

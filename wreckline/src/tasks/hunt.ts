@@ -18,6 +18,7 @@ import { headingFwd } from '../core/math';
 import { SEA_Y } from '../world/districts/plan';
 import { Kind } from '../render/kinds';
 import type { Collect, CollectKind, Collectible } from './collect';
+import { navOf, type Nav } from '../rivals/nav';
 import { paintOf } from './economy';
 import { dress, type Gear } from './gear';
 
@@ -91,8 +92,12 @@ export class Hunt {
   /** Ten found: from then on the map shows all the others of that district. Looked up again only when something was found. */
   shows(c: Collectible): boolean { const k = this.finds.list.length * 1000 + this.g.save.d.found.length; if (k !== this.knownAt) { this.knownAt = k; for (const d of DISTRICTS) this.known[d] = this.finds.byDistrict(d).found >= STEPS[0]; } return !!this.known[this.finds.home(c)]; }
   private knownAt = -1; private known: Partial<Record<DistrictId, boolean>> = {};
-  /** The next open find of a district, seen from here. */
-  next(d: DistrictId, p: V3): Collectible | null { let best: Collectible | null = null, bd = 1e9; for (const c of this.finds.list) { if (this.finds.found(c.id) || this.finds.home(c) !== d) continue; const m = Math.hypot(c.pos.x - p.x, c.pos.z - p.z); if (m < bd) { bd = m; best = c; } } return best; }
+  /** The next open find of a district: the nearest by road from here, one at the end of a long detour comes later. */
+  next(d: DistrictId, p: V3): Collectible | null {
+    const nav = navOf(this.g.world as never), R = this.reach; if (nav && (R?.nav !== nav || Math.hypot(R.g.x - p.x, R.g.z - p.z) > 5)) { const g = nav.goal(p, 14); this.reach = { nav, g, F: nav.field(g) }; } /* one look at the roads serves all four cards of the page */
+    const Q = nav ? this.reach : null; let best: Collectible | null = null, bd = 1e9; for (const c of this.finds.list) { if (this.finds.found(c.id) || this.finds.home(c) !== d) continue; const air = Math.hypot(c.pos.x - p.x, c.pos.z - p.z); if (air >= bd) continue; const m = Q ? Q.nav.distance(Q.F, Q.g, c.pos) : air; if (m < bd) { bd = m; best = c; } } return best;
+  }
+  private reach: { nav: Nav; g: ReturnType<Nav['goal']>; F: Float32Array } | null = null;
   private pages: Page[] | null = null;
   /** The four districts, filled in anew each time. */
   book(): Page[] {

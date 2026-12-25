@@ -126,7 +126,7 @@ class ScoreSystem implements Score, HeldSink {
   /** In a race nobody has a hand free for the pot: it banks itself, in full, when its clock runs out and at the finish. A wreck still costs the multiplier. */
   private get racing(): boolean { return this.g.modes?.view?.mode === 'race'; }
   /** One free roam, interrupted by a crash or a race, goes on with the points it had. */
-  carry(total: number): void { this.total = Math.max(0, Math.round(total) || 0); }
+  carry(total: number, /** The diamonds, too. */ cells?: number): void { this.total = Math.max(0, Math.round(total) || 0); if (cells !== undefined) this.cells = Math.min(MAYHEM.max, Math.max(0, cells)); }
 
   /** Midnight Rush, with time on the clock. */ private get rush(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'roam' && m.timeLeft !== null && m.timeLeft > 0 && m.phase === 'play'; }
   /** The mode asks how long a wreck is shown: a moment longer while the car that can save the multiplier is still coming. */ get saving(): boolean { return this.c.atRisk && this.rescue.coming; }

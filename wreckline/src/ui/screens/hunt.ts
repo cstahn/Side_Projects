@@ -3,6 +3,7 @@ import type { Page, Hunt, PrizeKind } from '../../tasks/hunt';
 import { btn, el, title } from '../dom';
 import { icon } from '../icons';
 import { DISTRICT } from '../palette';
+import { distanceText } from '../hud/arrow';
 import type { Shell } from './common';
 import '../css/hunt.css';
 
@@ -25,6 +26,6 @@ export class HuntPage {
       e.append(q.won ? btn({ cls: 'btn nav hu-p won' + (q.on ? ' on' : ''), act: () => { if (H.use(p.id, q.kind)) { sh.sound(q.kind === 'horn' ? 'tap' : 'buy'); this.fill(); } } }, text, el('em', '', q.on ? 'ON' : q.kind === 'paint' ? 'SPRAY' : 'USE')) : el('div', 'hu-p', text, el('em', '', `${p.found}/${q.need}`)));
     }
     const left = LEFT.filter(([k]) => p.left[k] > 0).map(([k, one, more]) => `${p.left[k]} ${p.left[k] === 1 ? one : more}`), next = p.found < p.total ? H.next(p.id, g.vehicles.player.pos) : null;
-    e.append(el('p', '', left.length ? `Still open: ${left.join(', ')}` : 'All found. Nobody saw you.')); if (next && sh.canDrive) e.append(btn({ cls: 'btn nav hu-go', label: 'DRIVE TO THE NEXT', act: () => sh.drive({ kind: 'find', id: next.id, name: title(next.name ?? { billboard: 'Billboard', gate: 'Gate', jump: 'Big jump' }[next.kind]), pos: next.pos }) })); return e;
+    e.append(el('p', '', left.length ? `Still open: ${left.join(', ')}` : 'All found. Nobody saw you.')); if (next && sh.canDrive) e.append(btn({ cls: 'btn nav hu-go', label: `DRIVE TO NEXT: ${distanceText(Math.hypot(next.pos.x - g.vehicles.player.pos.x, next.pos.z - g.vehicles.player.pos.z), g.settings.v.units === 'mph')}`, aria: `Drive to the next find in ${p.name}`, act: () => sh.drive({ kind: 'find', id: next.id, name: title(next.name ?? { billboard: 'Billboard', gate: 'Gate', jump: 'Big jump' }[next.kind]), pos: next.pos }) })); return e;
   }
 }

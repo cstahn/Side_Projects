@@ -37,7 +37,7 @@ export const candySites: CrashSite[] = [
       { def: 'boxtruck', x: 88, z: 751, heading: PI / 2 }, { def: 'hatch', x: 38, z: 769, heading: 1.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: -142, z: 754 } }, { kind: 'x2', at: { x: -88, z: 762.4 } }, { kind: 'cash', at: { x: -50, z: 759.6 } }, { kind: 'traffic', at: { x: -8, z: 763.4 } }],
-    feed: 1.2, heavies: 0.12, medals: [96_000_000, 150_000_000, 450_000_000], hour: 0.2, weather: 'clear',
+    feed: 1.2, heavies: 0.12, medals: [96_000_000, 190_000_000, 450_000_000], hour: 0.2, weather: 'clear',
   },
   {
     id: 'brain-freeze', name: 'Brain Freeze', district: 'candy', level: 1,
@@ -96,7 +96,7 @@ export const candySites: CrashSite[] = [
       { def: 'taxi', x: 80, z: 788, y: DECK, heading: -0.6 }, { def: 'boxtruck', x: 90, z: 797, y: DECK, heading: 1.8 }, { def: 'sedan', x: 103, z: 789, y: DECK, heading: 0.2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 62.4, z: 588 } }, { kind: 'x2', at: { x: 58, z: 634 } }, { kind: 'cash', at: { x: 61, z: 680 } }, { kind: 'traffic', at: { x: 64.6, z: 716 } }],
-    feed: 1, heavies: 0.1, medals: [95_000_000, 120_000_000, 280_000_000], hour: 0.8, weather: 'fog',
+    feed: 1, heavies: 0.1, medals: [95_000_000, 185_000_000, 280_000_000], hour: 0.8, weather: 'fog',
   },
 ];
 

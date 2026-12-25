@@ -40,7 +40,7 @@ const ASK = 8, CORNER = 120, /** Side jobs begin with this run (counted from 0).
 /** One line for the offer card. */
 /** On offer: first what to do, then the joke. */
 export const PITCH: Record<TaskId, string> = {
-  runaway: 'Wreck the golden car. It is full of scrap.', cargo: 'Drive a parcel to its doors. It ticks.', repo: 'Get away from the tow trucks. They want your car.', roadboss: 'Beat the record of this road. The road is neutral.',
+  runaway: 'Wreck the golden car. It is full of scrap.', cargo: 'Drive a parcel to its doors. It ticks.', repo: 'Tow trucks want your car. Lose them or wreck them.', roadboss: 'Beat the record of this road. The road is neutral.',
   domino: 'Wreck a row of cars in one chain. They tailgate.', showtime: 'Do one stunt at the light. The cameras are on.', bowling: 'Push a wrecking ball into ten toilets.', lightsout: 'Knock over street lamps. The grid had it coming.',
 };
 const RUSH = new Set<string>(['showtime', 'domino', 'lightsout', 'bowling', 'runaway']);

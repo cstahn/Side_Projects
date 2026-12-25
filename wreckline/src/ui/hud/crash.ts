@@ -116,16 +116,18 @@ export class CrashHud {
   }
   /** The last look: nothing to steer any more, so stick and buttons leave the screen. */
   private rest_(on: boolean): void { if (on === this.restOn) return; this.restOn = on; this.root.closest('#ui')?.classList.toggle('cr-rest', on); }
+  /** BOOM is loaded but the plan wants it somewhere else first: the button does not call for a thumb yet. */
+  private waitOn = false; private wait_(on: boolean): void { if (on === this.waitOn) return; this.waitOn = on; this.root.closest('#ui')?.classList.toggle('boom-wait', on); }
   reset(): void { this.gate.clear(); this.phase = this.lastPhase = ''; this.shown = 0; this.printed = 0; this.rest = null; this.pLines.replaceChildren(); this.medalSaid = -1; this.stampOn.set(false); this.aim.hide(); this.tipE.classList.remove('on'); this.newsE.replaceChildren(); this.goals.length = 0; this.unwon(); this.earnT = -1; this.earn.classList.remove('on'); }
 
   update(dt: number, W: number, H: number, u: number): void {
-    const C = this.g.modes.view.crash; this.rest_(C?.phase === 'crash' && !!C.last); if (!C) { this.phase = ''; return; } this.phase = C.phase; const p = C.phase; this.u = u; { const c = this.gate.tick(dt); if (c) this.show(c); } if (p === 'crash') this.box.on = this.gate.on;
+    const C = this.g.modes.view.crash; this.rest_(C?.phase === 'crash' && !!C.last); this.wait_(C?.phase === 'crash' && (C.boom === 'keep' || C.boom === 'steer')); if (!C) { this.phase = ''; return; } this.phase = C.phase; const p = C.phase; this.u = u; { const c = this.gate.tick(dt); if (c) this.show(c); } if (p === 'crash') this.box.on = this.gate.on;
     if (p !== this.lastPhase) this.enter(C, this.lastPhase);
     if (p === 'cruise') return;
     if (p === 'guide') for (let i = 0; i < 4; i++) { const l = C.labels[i]; if (l) this.labels[i].place(this.g, l, W, H, u, i, this.labels, this.left + 236 * u); else this.labels[i].hide(); }
     if (p === 'arrive' || p === 'guide' || p === 'launch' || p === 'crash') this.planSync(C);
     if (p === 'launch' || p === 'crash') { this.run(C, dt); this.aim.words = this.box; if ((this.boardT -= dt) <= 0) { this.boardT = 0.4; const q = this.plan.getBoundingClientRect(), B = this.board; B.l = q.left; B.r = q.right; B.b = q.bottom; this.aim.board = q.width ? B : null; } this.aim.update(this.g, C.mark, W, H, u, this.left, this.right, false); } else this.aim.hide(); if (p === 'crash') this.find(W, H, u); this.last3(p === 'crash' ? (C as CrashView & Clock).secs ?? 0 : 0, W, u);
-    if (this.moreOn.set((p === 'launch' || p === 'crash') && !!C.again) && C.again) anim(this.more, [{ transform: 'translateX(-50%) scale(.5)', opacity: 0 }, { transform: 'translateX(-50%) scale(1.1)', opacity: 1, offset: 0.7 }, { transform: 'translateX(-50%)', opacity: 1 }], 240);
+    if (this.moreOn.set((p === 'launch' || p === 'crash') && !!C.again) && C.again) anim(this.more, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], 240);
     this.finOn.set(p === 'crash' && (!!C.finish || !!C.fast) && !C.last); this.finDry.set(!!C.over && !C.fast); this.finGo.set(!!C.fast); this.lastOn.set(p === 'crash' && !!C.last);
     if (p === 'bill' || p === 'done') this.receipt(C, dt);
   }

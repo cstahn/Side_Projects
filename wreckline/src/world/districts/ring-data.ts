@@ -43,7 +43,7 @@ export const ringData: DistrictData = {
       { ...dir(R, 268, -7.2, B), def: 'tanker' }, { ...dir(R, 262, -11.4, B), def: 'boxtruck' }, { ...dir(R, 254, -3, B), def: 'hatch', count: 1 },
     ],
     pickups: [{ kind: 'cash', at: at(R, 110, 12.6) }, { kind: 'x2', at: { ...at(R, 208, 17.8), up: 5.2 } }, { kind: 'traffic', at: at(R, 140, 7.2) }, { kind: 'boom', at: at(R, 244, -5) }, { kind: 'cash', at: at(R, 160, 18.6) }],
-    feed: 1.5, heavies: 0.22, medals: [120_000_000, 150_000_000, 300_000_000], hour: 17.1, weather: 'clear', level: 1,
+    feed: 1.5, heavies: 0.22, medals: [95_000_000, 190_000_000, 300_000_000], hour: 17.1, weather: 'clear', level: 1,
   }],
   races: [
     { id: 'wreckline-lap', name: 'Once Round the Clock', blurb: 'The whole Write-Off, flat out. The tunnel echoes. So do mistakes.', type: 'circuit', district: 'city', laps: 2, start: dir(R, 128, 7),

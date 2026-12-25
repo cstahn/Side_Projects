@@ -134,6 +134,7 @@ export class Way {
   /** The player's arrow: the car is off the roads (yard, beach). The way then stays as it is until it is back on one. */ wild = false;
   /** Metres the last growth cut off at the back, so that a driver can carry over what it knew. -1 = everything is new. */ shifted = -1;
   /** Alleys the player drove past although the arrow pointed into them. */ private sour = new Set<Cut>();
+  /** The roads on the strip. */ get roadsNow(): readonly number[] { return this.roads; }
   private roads: number[] = []; private s0 = 0; private s1 = 0; private tail: V3 | null = null; /** Standing off the road (beach, roof, yard): begin here. */ private head: V3 | null = null; private open = false; private count = -1; private ver = -1; private cool = 0; private backT = 0; private strayed = false; /** This way begins by turning round, so the car is allowed to point the wrong way. */ private flip = false;
   constructor(readonly race: OpenRace, readonly entry: Entry, public taste: Taste, /** This is the player's arrow, not a driver: no racing line, one leg more, the nearest place first. */ private plain = false, /** How badly it plans a scramble. */ private sloppy = 0) {}
 

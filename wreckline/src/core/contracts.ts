@@ -288,7 +288,7 @@ export interface IPowerups extends GameSystem {
   give(v: Vehicle, id?: string): void;
   use(v: Vehicle): boolean;
 }
-export interface TaskView { id: string; title: string; hint: string; progress: number; goal: number; timeLeft: number; target?: V3 }
+export interface TaskView { id: string; title: string; hint: string; progress: number; goal: number; timeLeft: number; target?: V3; /** What the sign calls that place, when it is not the job itself: away from the tow trucks. */ way?: string }
 export interface ITasks extends GameSystem { readonly current: TaskView | null; offer(id?: string): void; cancel(): void; enabled: boolean; readonly collect?: unknown;
   /** Free roam: a side job on offer, eight seconds long. It starts only with accept(). Shown through `modes.offer` (kind 'job'). */ readonly proposal?: { id: string; title: string; line: string; reward: string; left: number } | null; accept?(): boolean }
 export interface Standing { id: ActorId; name: string; color: number; place: number; score: number; you: boolean; out: boolean; gap?: number; /** Races: checkpoints taken so far, for "2 OF 6" (`race.total` = 6). */ visited?: number }
@@ -332,6 +332,7 @@ export interface CrashView {
   plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. Only once their part is over. */ lucky?: number; /** The fire burns round its target: it goes with the last blast. */ hot?: boolean; /** Open, but nobody can do it any more: a ramp that was missed. */ gone?: boolean }[];
   bill: number; /** Cars in the pile-up so far, and the most there ever were at this site before this run. */ cars?: number; most?: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number; /** The medal won here before, as on the map and in the list. */ won?: 0 | 1 | 2 | 3;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
+  /** What a loaded BOOM is for right now, undefined = not loaded. keep: for a step that comes after this one; steer: get to the target of the step first; now: it does the step from here; free: anywhere. Whoever talks about the button follows this. */ boom?: 'keep' | 'steer' | 'now' | 'free';
   /** Nothing much happens any more: FINISH asks to be pressed. */ over?: boolean; /** Show FINISH, the one button that ends a crash. It sends 'confirm'; the rest of the show then runs by fast and is counted in full. 'detonate' never ends anything. */ finish?: boolean; /** ... and now it does. */ fast?: boolean;
   /** Phases 'launch' and 'crash': this run is lost (stopped short, off the road, nothing left to hit). A big TRY AGAIN, which sends 'reset': back at the start at once. */ again?: boolean; /** The last blast has gone off and the player's part is over: nothing but the picture and the sum. */ last?: boolean;
   /** What the current step of the plan is about, in phases 'launch' and 'crash': stay on it, at the screen edge when it is out of view. */ mark?: { name: string; price: string; pos: V3; /** The fire is there: the share of the time that is left, 1 to 0. */ left?: number; /** Out of view: at which edge the arrow waits, -1 = left. Held that way the stick brings the wreck there. */ side?: -1 | 1 } | null;
@@ -341,7 +342,7 @@ export interface CrashView {
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
 /** Where the player chose to go (tapped on the map or in a list). Guided there by arrow and route line until arrival or cancel. */
-export interface Goal { kind: 'site' | 'race' | 'place' | 'find' | 'rival' | 'point'; id: string; name: string; pos: V3; /** What to do there and what it pays, in place of "Drive to ...". While it stands nothing else is offered (modes/firstfind.ts). */ order?: string; /** Chosen by hand on the map: nothing puts itself in its place. */ picked?: true }
+export interface Goal { kind: 'site' | 'race' | 'place' | 'find' | 'rival' | 'point'; id: string; name: string; pos: V3; /** What to do there and what it pays, in place of "Drive to ...". While it stands nothing else is offered (modes/firstfind.ts). */ order?: string; /** A find: what to do and what it pays, worked out by modes/roam.ts. Such a goal ends when the thing is done, not when the car is near. */ task?: string; /** Chosen by hand on the map: nothing puts itself in its place. */ picked?: true }
 export interface IModes extends GameSystem {
   readonly view: ModeView;
   /** The player's own goal in the open city. It survives crash runs, duels, resets and a trip through the pause menu. */

@@ -1,9 +1,10 @@
 /**
  * THE FIRST FREE ROAM. Whoever has never found anything gets one task with a reason and a reward: "Smash 1 of 40 billboards: +50 scrap", at a board that is near and
  * stands beside a road. It is an ordinary goal with an `order` on it, and as long as that stands nothing else is offered: no jobs, no starts, no challenges, no pink sign
- * (roam.ts, tasks.ts, hud.ts ask for it). It ends with the find, with another goal, by driving far away from it, or after two and a half minutes. Until there is a first find every free roam begins this way.
+ * (roam.ts, tasks.ts, hud.ts ask for it). Every other find that is a goal says what to do and what it pays too (`task`, roam.ts), but keeps nobody from anything. It ends with the find, with another goal, by driving far away from it, or after two and a half minutes. Until there is a first find every free roam begins this way.
  */
-import type { Goal } from '../core/contracts';
+import type { Game, Goal } from '../core/contracts';
+import type { V3 } from '../core/types';
 import { headingOf } from '../core/math';
 import { navOf } from '../rivals/nav';
 import { scrapFor, type Collect, type Collectible, type CollectKind } from '../tasks/collect';
@@ -11,6 +12,11 @@ import type { Modes } from './modes';
 
 /** Metres by road that count as near, seconds until it is no longer asked for, and metres further away than the car has been that count as leaving. */
 export const NEAR = 275, LONG = 150, OFF = 320;
+/** What to do with a find and what it pays, for the line under the sign. `where`: " above you" when it does not stand at the height of the car. */
+const DO: Record<CollectKind, string> = { billboard: 'Smash the billboard', gate: 'Drive through the gate', jump: 'Land the jump' };
+export const taskOf = (g: Game, c: Collectible, where = ''): string => `${(c as { secret?: boolean }).secret ? 'Drive into the secret place' : DO[c.kind]}${where}: +${scrapFor(g, c.kind)} scrap`;
+/** Does it stand beside a road and at its height? What the menu sends somebody to should be seen from the wheel. */
+export function atRoad(g: Game, p: V3): boolean { const nav = navOf(g.world as never), q = nav?.snap(p, undefined, 30); return !!nav && !!q && Math.abs(nav.pointAt(nav.edges[q.edge], q.s, { x: 0, y: 0, z: 0 }).y - p.y) <= 2.5; }
 const NAME: Record<CollectKind, string> = { billboard: 'Billboard', gate: 'Gate', jump: 'Big jump' };
 
 export class FirstFind {

@@ -33,6 +33,13 @@ export const GOALS: Record<string, readonly [GoalDef, GoalDef, GoalDef]> = {
   switchblade: [sum('Send 25 cars over the nose', 25, 'nose'), sum('Take 3 stars twice', 2, 'star3'), sum('Take 3 stars 6 times', 6, 'star3')],
   premium: [sum('Wreck 20 cars with your own explosions', 20, 'blast'), sum('Win gold in Crash Mode', 1, 'gold'), sum('Win gold 5 times in Crash Mode', 5, 'gold')],
 };
+/** What a goal is about in two or three words, where there is no room for its text: "Goal done: Clean circuit". */
+const SHORT: Record<Count, string> = {
+  bank: 'Points banked', drift: 'Drifting', traffic: 'Traffic wrecks', land: 'Jumps', air: 'Air time', jump: 'Clean jump', rival: 'Rivals wrecked', sweep: 'Big sweep', blast: 'Explosions', flat: 'Cars flattened', flatrow: 'Flat in a row', nose: 'Over the nose', loot: 'Items taken', treat: 'Items dropped', slip: 'Slipstreams',
+  podium: 'Podiums', circuit: 'Circuits won', cleancircuit: 'Clean circuit', hotsprint: 'Perfect sprint', start: 'Perfect starts', duel: 'Duels won', ringpodium: 'Ring podiums', ringwin: 'Ring win', racerivals: 'Rivals in a race', star3: 'Three stars', arenawreck: 'Arena wrecks', arenatop: 'Arena top three', arenawin: 'Arena wins', arenaclean: 'Clean arena',
+  silver: 'Silver', gold: 'Gold', task: 'Side tasks', taskrow: 'Tasks in a row', roamsmash: 'Smashing', roamchain: 'Big chain', rush: 'Big Rush',
+};
+export const goalShort = (text: string): string => { for (const L of Object.values(GOALS)) for (const q of L) if (q.text === text) return SHORT[q.on]; return text; };
 /** Scrap for the easy, the medium and the hard one. The hard one is paid in paint. */
 export const GOAL_PAY = [150, 400, 0] as const;
 

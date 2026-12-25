@@ -63,6 +63,8 @@ interface Hot { x: number; y: number; z: number; w: number; t: number }
 interface Rolling { pos: V3; s: number; path?: readonly { x: number; z: number }[] }
 interface Piece { id: string; at: V3; t: number; /** Seconds since it landed, -1 = still falling. */ down: number; cols: RAPIER.Collider[]; /** Something that rolls on through the city: where it is now, how far along which way. */ roll: Rolling | null; /** Middle of its moving parts. */ mid: V3; /** How long the fall takes. */ T: number; /** It has had its picture. */ had: boolean }
 
+/** SLOW held while the wreck flies or is close to its target: the camera goes in to this share of its distance. 1 = never. */ export const NEARER = 0.6;
+
 export class Director {
   mode: 'off' | 'shot' | 'wreck' | 'orbit' | 'stand' = 'off'; /** Which way the picture looks, flat. */ yaw = 0;
   /** What the stick is read against: the picture, except that a held stick keeps its meaning when the picture jumps, and all of them while it shows something elsewhere. */ get hand(): number { return this.far ? this.kept : this.yaw + this.grip; } private grip = 0; private kept = 0; /** Where the thumb was when the picture jumped. */ private thumb = { x: 0, y: 0 };
@@ -92,7 +94,7 @@ export class Director {
   follow(heart: V3): void {
     Object.assign(this.heart, heart);
     const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode === 'wreck') return; this.yaw = this.goal = headingOf(f.x, f.z); this.pitch = 0.2; this.free = 1; this.fov = 60; this.extra = Math.max(0, P.def.half.z - 3) * 1.1; this.rig.d = NEAR + this.extra; this.rig.r = 0; this.rig.u = 1; this.lift = 0; this.i = 0;
-    this.mode = 'wreck'; this.punch = 1; this.all = this.ending = false; this.far = this.duo = this.stand = this.star = null; this.hot.length = this.pieces.length = 0; this.heap = null; this.heapT = this.calm = 0; this.slow = false; this.age = this.grown = this.back = this.blind = this.away_ = this.gain = this.grip = this.rush = this.hid = this.screen = 0; this.quest = null; this.tied = false; this.rested = 9; this.off_ = this.held = 0; this.lid = this.sink = 99; this.hole = 0; this.shed = 1e9; this.g.camera.cut(); this.cutAge = 0; this.snap = false;
+    this.mode = 'wreck'; this.punch = 1; this.all = this.ending = false; this.far = this.duo = this.stand = this.star = null; this.hot.length = this.pieces.length = 0; this.heap = null; this.heapT = this.calm = 0; this.slow = this.close = false; this.zoom = 1; this.age = this.grown = this.back = this.blind = this.away_ = this.gain = this.grip = this.rush = this.hid = this.screen = 0; this.quest = null; this.tied = false; this.rested = 9; this.off_ = this.held = 0; this.lid = this.sink = 99; this.hole = 0; this.shed = 1e9; this.g.camera.cut(); this.cutAge = 0; this.snap = false;
   }
   /** The show is over: one wide look at all of it. */
   wide(centre: V3): void { if (this.mode !== 'wreck') return; const far = this.far; Object.assign(this.around, centre); this.all = true; this.far = null; this.back = 0; this.duo = this.quest = null; if (far) this.fresh(); else this.better(); }
@@ -187,7 +189,7 @@ export class Director {
     const i = this.interest, a = this.aim; if (i) this.put(o, i.x, i.y + 1, i.z, 0.75 * near, 0.9); if (a) this.put(o, a.x, a.y, a.z, 0.8 * near * lean, 1.8); this.put(o, M.x + me.vel.x * 0.45, M.y + 1, M.z + me.vel.z * 0.45, 0.8);
   }
   /** Where the pile-up is thickest right now, looked for a few times a second. */ private heap: V3 | null = null; private heapAt = v3(); private heapT = 0;
-  /** The player holds SLOW: the picture comes nearer, turns less and stops shaking. */ slow = false; private calm = 0;
+  /** The player holds SLOW: the picture comes nearer, turns less and stops shaking. */ slow = false; private calm = 0; /** ... and there is something to see up close: the wreck flies, or it is nearly at its target. */ close = false; private zoom = 1;
   private sum = v3(); private sumN = 0;
   /** Both ends of a falling beam, or the middle of anything else. Tall things count up to a third of a house: their feet matter more than their tops. */
   private ends(o: V3, c: RAPIER.Collider, floor: number): void {
@@ -306,6 +308,7 @@ export class Director {
     }
     if (!this.far && !this.all) { this.sink = snap || this.lid > 30 ? this.lid : Math.max(this.lid, Math.min(14, this.sink) - 11 * realDt); this.sit(R, this.pitch, this.sink); } place(o, this.yaw, this.pitch, R, this.p);
     { const T = this.far || this.all || this.ending ? 1e9 : this.beam; this.ceil = T > 1e8 ? 1e9 : snap ? T : Math.max(T, Math.min(this.ceil, this.p.y) - 14 * realDt); if (this.p.y > this.ceil) this.p.y = this.ceil; } /* a wreck that is thrown up under a solid deck does not push the lens through it */
+    { this.zoom = snap ? 1 : damp(this.zoom, this.close && this.tight && !this.far && !this.all && !this.ending && this.blind < 0.05 ? NEARER : 1, this.close ? 4 : 2.2, realDt); const p = this.p, L = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) || 1, k = Math.min(1, Math.max(this.zoom, 8 / L)); /* along the line of sight, so what was seen is still seen, in the same place of the picture */ if (k < 0.999) { p.x = o.x + (p.x - o.x) * k; p.y = o.y + (p.y - o.y) * k; p.z = o.z + (p.z - o.z) * k; } }
     // something right in front of the lens, or a wall, a roof or a sign between it and the wreck: come forward past it at once, go back slowly
     const p = this.p, L = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) || 1, own = !this.far && !this.all && !this.ending, shut = own ? this.cover(p, this.yaw, this.pitch, 10, LENS * 0.65) >= 0.45 : this.veil.inside(p) || this.cover(p, this.yaw, this.pitch, 9) >= 0.45; this.hid = own && !this.sees(p, o.x, o.y, o.z, LENS * 0.65) ? this.hid + realDt : 0;
     let wall = 1, room = 99; if (shut || this.hid > 0.1 || this.free < 0.99) { const free = own ? this.open(o, p, L) : L - this.line(o, p.x, p.y, p.z, -0.8, Layer.WORLD); room = free - 1; if (free < L) wall = clamp((free - 1) / L, Math.min(1, (own ? CLOSEST : 6) / L), 1); else if (shut) wall = Math.min(1, Math.max(0.6, 8 / L)); }

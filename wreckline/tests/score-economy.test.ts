@@ -45,6 +45,17 @@ describe('levels', () => {
     const n = newRules(s)!; expect(n.level).toBeGreaterThan(12); expect(n.level).toBe(levelFor(33480)); expect(n.scrap).toBeGreaterThan(500); expect(n.events + n.paints + n.cars.length).toBeGreaterThan(4); expect(old.owned).toEqual(expect.arrayContaining(['rivet', 'pico', 'tusk', 'dunerat'])); expect(newRules(s)).toBeNull(); expect(checkUnlocks(s)).toEqual([]);
     const low = parseSave('{"version":2,"notoriety":1000,"level":2}')!; expect(levelFor(low.notoriety)).toBe(2); const top = parseSave('{"version":2,"notoriety":600000,"level":40}')!; expect(levelFor(top.notoriety)).toBe(MAX_LEVEL); expect(parseSave('{"version":2,"notoriety":10,"level":1}')!.rules).toBeUndefined();
   });
+  test('a short sprint and a race in the rain come early, each level still opens one thing, and who had the other two open keeps them', () => {
+    const L = [...races(29, 5), { id: 'race-lumen', name: 'LUMEN DASH', level: 8 }, { id: 'glass-curtain', name: 'CURTAIN CALL', level: 12, weather: 'rain' }]; deal(L); const ids = seen(); expect(ids.size).toBe(MAX_LEVEL - 1); expect(opensAt('race-lumen')).toBe(4); expect(opensAt('glass-curtain')).toBe(5); expect(rungOf(4)).toMatchObject({ id: 'race-lumen' });
+    const gone = L.filter((e) => /^r\d/.test(e.id) && opensAt(e.id) > 5).filter((e) => { const plain = L.map((q) => ({ ...q, id: 'x' + q.id })); deal(plain); const was = opensAt('x' + e.id); deal(L); return was <= 5 && was > 1; }); expect(gone.length).toBe(2);
+    const old = createSave(null); old.d.level = 6; old.d.notoriety = levelAt(6) + 5; for (const e of gone) expect(eventOpen(old.d, e.id)).toBe(false); expect(newRules(old)).toBeNull(); for (const e of gone) expect(eventOpen(old.d, e.id), e.id).toBe(true);
+    const fresh = createSave(null); newRules(fresh); fresh.d.notoriety = levelAt(6); checkUnlocks(fresh); newRules(fresh); expect(eventOpen(fresh.d, 'race-lumen')).toBe(true); for (const e of gone) expect(eventOpen(fresh.d, e.id), e.id).toBe(false);
+  });
+  test('a run that was left for another one: the level counts at once, and the next results tell it, once', () => {
+    const s = createSave(null), a = result({ mode: 'roam', notoriety: levelAt(2) + 10, scrap: 1 }); expect(applyRun(s, a, { later: true })).toEqual([]); expect(a.unlocked).toEqual([]); expect(s.d.level).toBe(2); expect(s.d.owned).toContain('pico');
+    const b = result({ mode: 'roam', notoriety: 10, scrap: 1 }); applyRun(s, b); expect(b.unlocked).toEqual(expect.arrayContaining(['LEVEL 2', 'NEW CAR: PICO'])); const c = result({ mode: 'roam', notoriety: 10, scrap: 1 }); applyRun(s, c); expect(c.unlocked).toEqual([]);
+  });
+  test('the Bowl shows no chain: what ran there unseen is no record', () => { const s = createSave(null); s.d.stats.bestChain = 100; const r = result({ mode: 'arena', bestChain: 150_000, score: 900 }); applyRun(s, r, { eventId: 'arena-bowl' }); expect(r.records).not.toContain('BEST CHAIN'); expect(s.d.stats.bestChain).toBe(100); });
   test('tables fit the rest of the game', () => { expect(CARS.map((c) => c.id).sort()).toEqual([...HERO_IDS].sort()); for (const c of CARS) { expect(DEFS[c.id].name).toBe(c.name); expect(STOCK[c.id]).toBeTruthy(); } expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length); for (const m of ['race', 'arena', 'pileup', 'roam']) expect(EVENTS.some((e) => e.mode === m && e.level <= 2)).toBe(true); });
 });
 
