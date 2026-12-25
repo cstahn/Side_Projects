@@ -16,6 +16,7 @@ import { DEFS } from '../vehicle/defs';
 import type { Car } from '../vehicle/sim';
 import { has, SWEEP } from '../vehicle/talents';
 import { CARS, checkUnlocks, type Tally } from './economy';
+import { Club, type ClubCount } from './club';
 import { GOAL_PAY, goalDone, goalHave, GOALS, prizeWon, PRIZE_PAINT, type Count } from './goals';
 
 export interface CarGoal { id: string; text: string; have: number; need: number; done: boolean; /** 0 = the paint is the reward. */ scrap: number }
@@ -36,7 +37,9 @@ export class Garage {
   /** Side tasks won one after the other. */ private row = 0; private sweepN = 0; private sweepT = -99; private flats: number[] = []; private boomT = -99;
   private car: Vehicle | null = null; private seen = { flat: 0, nose: 0, loot: 0, treat: 0, slip: 0 };
 
+  /** The club list hears everything that is counted here, and a few things more. */ readonly club: Club;
   constructor(private g: Game) {
+    this.club = new Club(g, (t) => this.news.push(t));
     this.cards = CARS.map((c) => {
       const d = DEFS[c.id], p = PRIZE_PAINT[c.id];
       return { id: c.id, name: d.name, blurb: d.blurb ?? '', level: c.level, owned: false, stats: d.stats!, talent: d.talent ? { name: d.talent.name, line: d.talent.text } : null, best: d.best ?? '', unlock: null,
@@ -47,12 +50,13 @@ export class Garage {
     g.events.on('chainBank', (e) => this.banked(e.total)); g.events.on('chainLost', (e) => this.banked(e.kept)); /* also the pot that is settled on the way to the menu */ // a wreck costs the multiplier, never the points: what is kept counts like a bank
     on('driftEnd', (e) => { if (e.v === g.vehicles.player) this.count('drift', e.time); });
     on('land', (e) => { if (e.v !== g.vehicles.player || e.v.wrecked || e.airTime < JUMP) return; this.count('land'); this.count('air', e.airTime); if (e.clean) this.count('jump', e.airTime); });
+    on('nearMiss', (e) => { if (e.v === g.vehicles.player) this.club.count('near', 1); }); on('setPieceFired', (e) => { if (e.by === PLAYER) this.club.count('piece', 1); });
     on('explosion', (e) => { if (e.instigator === PLAYER) this.boomT = g.time.now; });
     on('raceStart', (e) => { if (e.how === 'perfect') { this.hot = true; this.count('start'); } });
     on('raceFinish', (e) => { if (e.v === g.vehicles.player) this.home(e.place); });
     on('taskEnd', (e) => { if (!e.won) { if (!e.quiet) this.row = 0; return; } this.row++; this.tally('tasks'); if (e.id === 'repo') this.tally('repo'); this.count('task'); this.count('taskrow', this.row); });
-    g.events.on('crashBill', (e) => { if (e.medal >= 2) this.count('silver'); if (e.medal >= 3) { this.count('gold'); this.count('star3'); } });
-    g.events.on('runStart', () => { this.downs = this.foes = this.sweepN = 0; this.sweepT = this.boomT = -99; this.flats.length = 0; this.hot = false; });
+    g.events.on('crashBill', (e) => { this.club.count('bill', e.bill); if (e.medal >= 2) this.count('silver'); if (e.medal >= 3) { this.count('gold'); this.count('star3'); } });
+    g.events.on('runStart', () => { this.club.reset(); this.downs = this.foes = this.sweepN = 0; this.sweepT = this.boomT = -99; this.flats.length = 0; this.hot = false; });
     g.events.on('runEnd', () => this.over());
   }
   private get m(): ModesLike | undefined { return this.g.modes as unknown as ModesLike | undefined; }
@@ -64,14 +68,15 @@ export class Garage {
   private banked(points: number): void { this.count('bank', points); if (this.roaming) this.count('roamchain', points); if (this.m?.event?.id === 'rush') this.count('rush', this.g.score.total); }
   private wreck(e: EventMap['wreck']): void {
     const g = this.g, v = e.victim, now = g.time.now; if (v.id === PLAYER) { this.downs++; return; } if (e.by !== PLAYER) return; const mode = this.m?.view.mode;
-    if (v.kind === 'traffic') { if (!this.crashing) { this.tally('traffic'); this.count('traffic'); } } else { this.count('rival'); if (mode === 'race') this.count('racerivals', ++this.foes); if (mode === 'arena') this.count('arenawreck'); }
+    if (v.kind === 'traffic') { if (!this.crashing) { this.tally('traffic'); this.count('traffic', 1, v.def.id); } } else { const who = this.foe(v); if (e.cause === 'setpiece') this.club.count('pieceon', 1, who); this.count('rival', 1, who); if (mode === 'race') this.count('racerivals', ++this.foes); if (mode === 'arena') this.count('arenawreck'); }
     this.sweepN = now - this.sweepT <= SWEEP.gap ? this.sweepN + 1 : 1; this.sweepT = now; this.count('sweep', this.sweepN);
     if (now - this.boomT < BOOM && has(g.vehicles.player, 'donotsmoke')) this.count('blast');
   }
+  /** Which rival sits in this car: 'dex'. */ private foe(v: Vehicle): string { const L = (this.g.rivals as unknown as { list?: { vehicle: Vehicle; key?: string }[] } | undefined)?.list; return L?.find((r) => r.vehicle === v)?.key ?? ''; }
   /** Over the line. The place is final. */
   private home(place: number): void {
     const m = this.m, e = m?.event, won = place === 1; if (!m || m.view.mode !== 'race' || m.view.phase !== 'play') return; if (e?.duel) { if (won) { this.tally('duels'); this.count('duel'); } return; }
-    const type = e?.race?.type, ring = RING.has(e?.id ?? ''); if (won) this.tally('wins'); if (place <= 3) { this.count('podium'); if (ring) this.count('ringpodium'); } if (!won) return;
+    const type = e?.race?.type, ring = RING.has(e?.id ?? ''); if (won) { this.tally('wins'); this.club.count('win', 1); } if (place <= 3) { this.count('podium'); if (ring) this.count('ringpodium'); } if (!won) return;
     this.count('star3'); if (ring) this.count('ringwin'); if (type === 'circuit') { this.count('circuit'); if (!this.downs) this.count('cleancircuit'); } if (type === 'sprint' && this.hot) this.count('hotsprint');
   }
   /** A run is over and its result is known. Races were counted at the line, crashes with their bill. */
@@ -92,8 +97,8 @@ export class Garage {
   // ---------------------------------------------------------------- counting
   private tally(k: Tally): void { const d = this.g.save.d; (d.tally ??= {})[k] = (d.tally[k] ?? 0) + 1; this.g.save.touch(); for (const u of checkUnlocks(this.g.save)) if (u.kind === 'car') this.news.push(u.text); }
   /** n more of this (or a try worth n, for goals that want it in one go), for the vehicle being driven. */
-  private count(on: Count, n = 1): void {
-    const g = this.g, d = g.save.d, id = g.vehicles.player.def.id, G = GOALS[id]; if (!G || !(n > 0)) return;
+  private count(on: Count, n = 1, what = ''): void {
+    this.club.count(on as ClubCount, n, what); const g = this.g, d = g.save.d, id = g.vehicles.player.def.id, G = GOALS[id]; if (!G || !(n > 0)) return;
     for (let i = 0; i < 3; i++) {
       const q = G[i]; if (q.on !== on) continue; const L = ((d.goals ??= {})[id] ??= [0, 0, 0]), was = L[i]; if (was >= q.need) continue;
       L[i] = Math.min(q.need, Math.round((q.best ? Math.max(was, n) : was + n) * 100) / 100); if (L[i] === was) continue; g.save.touch(); if (L[i] < q.need) continue;

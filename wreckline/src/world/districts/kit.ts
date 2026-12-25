@@ -13,6 +13,7 @@ import { Rng } from '../../core/rng';
 import { ccw, inset, mat, shrink, rectAt, roundCorners, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import { advertFor, advertsOf, showAdvert } from './adverts';
 import { GAP, LETTER, PAINTED } from './glasshouse-letters';
+import { corners, ledges, roofscape } from './roofscape';
 import { GAS, inside, LED, pipe, rimOf, SODIUM, type Gas } from './neon';
 import { Led, Look, Neon, Pics, Screen, Shops, Skin, Storey, Tube, type AtlasRect, type SkinId, type TubeId } from './looks';
 
@@ -92,7 +93,7 @@ export class Kit {
     this.rim(f, gh, 0.5, trim, metal ? 0.2 : 0.3, fronts, o.ground === 'plain' ? wall ?? trim : null, false);
     // tiers
     let y = gh + 0.5, cur = f; const total = Math.max(1, Math.round((o.h - y) / st)), tiers = (o.setbacks ?? 0) + 1; let left = total;
-    const body = (p: P2[], y0: number, n: number): void => { const y1 = y0 + n * st; if (wall) this.brickBody(p, y0, n, st, wall, skin, trim, fronts, q); else { b.extrude(p, y0, y1, skin, { top: Look.roof, bay: BAY[sk], aoBase: 0.8, vZero: y0 }); b.until(sk === 'office' || sk === 'deco' ? 120 : 60, () => this.relief(p, y0, y1, sk, col, col2, trim, fronts)); if (glassy) this.floors(p, y0, n, st, col2, fronts, q); } };
+    const body = (p: P2[], y0: number, n: number): void => { const y1 = y0 + n * st; if (wall) this.brickBody(p, y0, n, st, wall, skin, trim, fronts, q); else { b.extrude(p, y0, y1, skin, { top: Look.roof, bay: BAY[sk], aoBase: 0.8, vZero: y0 }); b.until(sk === 'office' || sk === 'deco' ? 120 : 60, () => this.relief(p, y0, y1, sk, col, col2, trim, fronts)); if (glassy) this.floors(p, y0, n, st, col2, fronts, q); else if (n > 2) { b.until(220, () => corners(b, p, y0, y1, trim)); ledges(b, p, y0, y1, st * (n > 14 ? 6 : 4), trim, 0.3); } } };
     if (o.podium) { const n = Math.min(left - 1, o.podium); body(cur, y, n); y += n * st; left -= n; this.rim(cur, y, 0.6, trim, 0.3, fronts, wall ?? trim, false); const w = this.minSide(cur); cur = shrink(cur, Math.min(w * 0.16, 4.5)); y += 0.02; }
     for (let t = 0; t < tiers; t++) {
       const n = t === tiers - 1 ? left : Math.max(1, Math.round(left * (t === 0 ? 0.55 : 0.5))), y1 = y + n * st; left -= n; body(cur, y, n);
@@ -101,6 +102,7 @@ export class Kit {
     this.rim(cur, y - 0.1, 1, trim, wall ? 0.4 : 0.26, fronts, wall ?? trim); this.crown(cur, y, o.crown ?? 'flat', trim, trim, skin, true);
     const crest = metal && (o.crown ?? 'flat') === 'flat' && o.h > 28 && this.minSide(cur) > 9 && q.chance(0.75) ? q.range(2.4, 4.2) : 0; if (crest) this.crest(cur, y + 0.9, crest, trim); // the machines on the roof stand behind a screen
     if (o.roof !== 'none') this.roofKit(cur, y + crest + (o.crown === 'steps' ? 6 : 0.9), o.roof ?? this.pick(['tank', 'plant', 'plant', 'mast'] as const), o.crown !== undefined && o.crown !== 'flat');
+    if (o.roof !== 'none' && !crest && (o.crown ?? 'flat') === 'flat') roofscape(b, inset(cur, 0.5), y, true);
   }
   /** Five to eight storeys of brick with a fire escape on the street side and a tank on the roof. */
   brick(foot: P2[], h: number, fronts: number[], o: { col?: number; col2?: number; lit?: number; escape?: number; neon?: TubeId; mural?: AtlasRect; ground?: 'shops' | 'plain'; signs?: boolean; back?: Mat } = {}): void {

@@ -17,7 +17,7 @@ function make(seed = 1) {
 }
 
 describe('time of day', () => {
-  test('starts at midnight, dark, with stars and a moon', () => { const { sky } = make(); expect(sky.w.hour).toBe(0); expect(sky.night).toBe(1); expect(SKY.uStars.value).toBeGreaterThan(.3); expect(SKY.uMoonK.value).toBeGreaterThan(.5); expect(SKY.uSunK.value).toBe(0); });
+  test('starts at midnight, dark, with stars and a moon', () => { const { sky } = make(); expect(sky.w.hour).toBe(0); expect(sky.night).toBe(1); expect(SKY.uStars.value).toBeGreaterThan(.05); expect(SKY.uStars.value).toBeLessThan(.25); /* over a lit city there are hardly any (v0.3) */ expect(SKY.uMoonK.value).toBeGreaterThan(.5); expect(SKY.uSunK.value).toBe(0); });
   test('the shadow light never goes below 25 degrees at night or 17 by day', () => { const { sky } = make(); for (let h = 0; h < 24; h += .05) { sky.setHour(h); const e = deg(sky.sunDir.y); expect(e, `hour ${h}`).toBeGreaterThan(h >= SUNSET || h < SUNRISE ? 25 : 17); expect(Math.hypot(sky.sunDir.x, sky.sunDir.y, sky.sunDir.z)).toBeCloseTo(1, 4); } });
   test('the light only changes sides while it is off, and otherwise moves slowly', () => {
     const { sky } = make(), p = new THREE.Vector3(), step = .01; sky.setHour(0); p.copy(sky.sunDir as THREE.Vector3);

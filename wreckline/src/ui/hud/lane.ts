@@ -1,6 +1,6 @@
 /**
- * The low line: one narrow place under the car for everything that is said in words. A hint, somebody talking, or a short notice, never two at once.
- * Hints go first; the others wait a moment and are dropped when they are old news.
+ * One place for everything that is said in words: under the clock in the corner while driving, on the low line in Crash Mode (hud.ts moves it). A hint, somebody talking, or a short
+ * notice, never two at once. Hints go first; the others wait a moment, also for a call-out in the middle, and are dropped when they are old news.
  */
 import { Flag, Txt, anim, el } from '../dom';
 import { icon } from '../icons';
@@ -8,7 +8,7 @@ import { icon } from '../icons';
 interface Msg { a: string; b: string; cls: string; ms: number; color?: string; officer?: boolean; born: number }
 export class Lane {
   readonly root = el('div', 'lane'); readonly hintBox = el('div', 'hint');
-  private box = el('div', 'say'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag; private warnOn = new Flag(this.hintBox, 'warn'); private hinting = new Flag(this.root, 'hinting'); private a: Txt; private b: Txt; private q: Msg[] = []; private left = 0; private cap = ''; private capOn = false; private color = '';
+  private box = el('div', 'say'); private hT: Txt; private hK = el('kbd'); private hKT: Txt; private hintOn: Flag; private warnOn = new Flag(this.hintBox, 'warn'); private hinting = new Flag(this.root, 'hinting'); private away = new Flag(this.root, 'away'); private a: Txt; private b: Txt; private q: Msg[] = []; private left = 0; private cap = ''; private capOn = false; private color = '';
   constructor() {
     const hs = el('span'); this.hintBox.append(this.hK, hs); this.hT = new Txt(hs); this.hKT = new Txt(this.hK); this.hintOn = new Flag(this.hintBox, 'on');
     const a = el('b'), b = el('span'); this.box.append(icon('helmet'), el('div', 'say-t', a, b)); this.a = new Txt(a); this.b = new Txt(b); this.root.append(this.box, this.hintBox);
@@ -42,9 +42,13 @@ export class Lane {
   private fit(): void { const t = this.box.querySelector<HTMLElement>('.say-t span')!, B = this.box.classList; for (const c of ['s1', 's2']) { const line = parseFloat(getComputedStyle(t).lineHeight) || 16; if (t.offsetHeight < line * 2.5) return; B.add(c); } }
   private stop(): void { this.left = 0; this.box.classList.remove('stay'); for (const x of this.box.getAnimations?.() ?? []) x.cancel(); }
   reset(): void { this.offered = ''; this.job = false; this.q.length = 0; this.cap = ''; this.capOn = false; this.stop(); this.hint(null); }
-  update(dt: number): void {
+  /** Something is said here right now. */ get up(): boolean { return this.hintOn.on || this.left > 0; }
+  private msg: Msg | null = null;
+  /** `busy`: a call-out has the stage. What had hardly begun starts again after it. */
+  update(dt: number, busy = false): void {
+    if (busy && !this.capOn) { const m = this.msg; if (this.left > 0 && m && !this.job) { if (this.left > m.ms * 0.0006) this.q.unshift(m); this.stop(); } this.msg = null; this.away.set(true); return; } this.away.set(false);
     if (this.left > 0 && !this.capOn && (this.left -= dt) <= 0) this.stop();
     if (this.left > 0 || this.capOn || this.hintOn.on || !this.q.length) return;
-    const now = performance.now(); const old = (m: Msg) => now - m.born > (m.cls === 'good' ? 25000 : 5000); /* a finished goal or job is still news after a long hint */ let m = this.q.shift(); while (m && old(m)) m = this.q.shift(); if (!m) return; this.left = m.ms / 1000; this.show(m);
+    const now = performance.now(); const old = (m: Msg) => now - m.born > (m.cls === 'good' ? 25000 : 5000); /* a finished goal or job is still news after a long hint */ let m = this.q.shift(); while (m && old(m)) m = this.q.shift(); if (!m) return; this.left = m.ms / 1000; this.msg = m; this.show(m);
   }
 }

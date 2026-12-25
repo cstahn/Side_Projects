@@ -1,0 +1,59 @@
+/** The club list (src/tasks/club.ts) and the one clear next step after every run (src/ui/next.ts). */
+import { beforeEach, describe, expect, test } from 'vitest';
+import { createSave } from '../src/core/save';
+import type { Game, RunResult } from '../src/core/contracts';
+import { Club, CLUB_PAINTS, clubOf, clubPaints, clubPlates, ORDERS, orders, swapOrder } from '../src/tasks/club';
+import { CARS, deal, EVENTS as MENU, levelAt } from '../src/tasks/economy';
+import { asEvent, DOWNTOWN } from '../src/modes/races';
+import { Mark, nextStep, station } from '../src/ui/next';
+import { explain } from '../src/ui/words';
+
+beforeEach(() => deal(MENU.filter((e) => e.mode === 'race')));
+const result = (o: Partial<RunResult> = {}): RunResult => ({ mode: 'race', title: 'T', place: 4, score: 0, bestChain: 0, wrecks: 0, smashes: 0, scrap: 0, notoriety: 0, stars: 1, records: [], unlocked: [], headline: '', ...o });
+/** Just enough of a game for rules that only read. */
+function game(event = 'race-glass', standings: object[] = []) {
+  const save = createSave(null), toasts: string[] = [], defs = Object.fromEntries(['rivet', 'pico', 'tusk', 'vesper', 'dunerat', 'oldflame', 'meter', 'towtruck', 'ballast', 'highchair', 'lastsupper', 'nightbus', 'switchblade', 'premium'].map((id) => [id, { id, model: id }]));
+  const g = { save, settings: { v: { units: 'kmh' } }, vehicles: { player: { def: { id: 'rivet' }, pos: { x: 0, y: 0, z: 0 } }, defs }, sky: { preset: 'clear', w: { hour: 23 } }, events: { emit: (_: string, e: { text: string }) => toasts.push(e.text) }, world: { lanes: [], roads: [], data: { sites: [], races: [], landmarks: [] }, groundY: () => 0 }, tasks: {}, garage: { list: () => CARS.map((c) => ({ id: c.id, name: c.name, level: c.level, owned: save.d.owned.includes(c.id), goals: [], paint: null, unlock: save.d.owned.includes(c.id) || c.level < 2 ? null : { text: c.task?.text ?? `Reach level ${c.level}`, need: c.task?.need ?? c.level, have: c.task ? Math.min(c.task.need, c.task.have(save.d)) : save.d.level } })) },
+    modes: { view: { mode: 'race', timeLeft: null, standings }, event: { id: event, hour: 23 }, races: DOWNTOWN.map((d) => asEvent(d)), nextRace: 'race-post', siteCards: () => [{ id: 'four-way', event: 'crash-four-way', name: 'FOUR-WAY STOP', open: true, ready: true, visited: !!save.d.events['crash-four-way'], medal: save.d.events['crash-four-way']?.stars ?? 0 }] } };
+  return { g: g as unknown as Game, d: save.d, raw: g, toasts };
+}
+
+describe('the club list', () => {
+  test('forty orders, each with a stamp, a pay and a run; short enough for a phone', () => {
+    expect(ORDERS.length).toBe(40); expect(new Set(ORDERS.map((o) => o.id)).size).toBe(40); for (const o of ORDERS) { expect(o.text.length, o.text).toBeLessThanOrEqual(42); expect(Object.keys(o.pay).length).toBe(1); expect(o.need).toBeGreaterThan(0); }
+    for (const p of CLUB_PAINTS) expect(ORDERS.filter((o) => o.pay.paint === p.id).length, p.id).toBe(1); expect(new Set(ORDERS.slice(0, 3).map((o) => o.go.mode + (o.go.event ?? ''))).size, 'the first three give a choice').toBeGreaterThan(1);
+  });
+  test('three are open, a new one comes for one that is done, and the whole list can be finished once', () => {
+    const { g, d, raw, toasts } = game('rush'), lines: string[] = [], c = new Club(g, (t) => lines.push(t)); raw.modes.view.mode = 'roam'; raw.modes.view.timeLeft = 60 as never; expect(orders(d).map((o) => o.order.id)).toEqual(['warm-up', 'podium', 'crane']); const scrap = d.scrap;
+    for (let i = 0; i < 11; i++) c.count('traffic', 1, 'sedan'); expect(orders(d)[0].have).toBe(11); c.reset(); c.count('traffic', 1, 'sedan'); expect(orders(d)[0].have, 'all in one run: a new run starts again, the best one is remembered').toBe(11); for (let i = 0; i < 11; i++) c.count('traffic', 1, 'sedan');
+    expect(clubOf(d).done).toEqual(['warm-up']); expect(d.scrap).toBe(scrap + 120); expect(toasts).toEqual(['CLUB ORDER DONE']); expect(lines[0]).toMatch(/^NEW STAMP: /); expect(clubOf(d).open.length).toBe(3);
+    raw.sky.preset = 'rain'; d.owned.push('ballast'); for (let k = 0; k < 200 && clubOf(d).open.length; k++) { const o = orders(d)[0].order; raw.sky.w.hour = o.light === 'day' ? 12 : 23; raw.modes.event.id = o.in === 'rush' ? 'rush' : 'race-glass'; raw.modes.view.mode = o.in ?? 'race'; raw.vehicles.player.def.id = o.car ? 'ballast' : 'rivet'; c.count(o.on, o.need, o.what ?? ''); }
+    expect(clubOf(d).done.length).toBe(40); expect(orders(d)).toEqual([]); expect(clubPaints(d).length).toBe(6); expect(clubPlates(d).length).toBe(ORDERS.filter((o) => o.pay.plate).length);
+  });
+  test('weather, light, car and rival count', () => {
+    const { g, d, raw } = game(), c = new Club(g, () => {}); d.club = { open: ['van-rain', 'dex', 'night-win'], done: [], have: {} }; c.count('win', 1); expect(d.club.done).toEqual(['night-win']); raw.sky.preset = 'rain'; c.count('win', 1); expect(d.club.done).not.toContain('van-rain'); raw.vehicles.player.def.id = 'lastsupper'; c.count('win', 1); expect(d.club.done).toContain('van-rain'); c.count('pieceon', 1, 'nana'); expect(d.club.done).not.toContain('dex'); c.count('pieceon', 1, 'dex'); expect(d.club.done).toContain('dex');
+  });
+  test('one that does not suit can be swapped, keeps its count and comes back last', () => {
+    const { d } = game(); orders(d); d.club!.have.crane = 1; expect(swapOrder(d, 'crane')).toBe(true); expect(d.club!.open).toHaveLength(3); expect(d.club!.open).not.toContain('crane'); expect(d.club!.have.crane).toBe(1); expect(swapOrder(d, 'nonsense')).toBe(false); d.club!.done = ORDERS.filter((o) => o.id !== 'crane').map((o) => o.id); expect(orders(d).map((o) => o.order.id)).toEqual(['crane']);
+  });
+  test('an order for a van waits until there is one', () => { const { d } = game(); d.club = { open: [], done: ORDERS.filter((o) => !['van-rain', 'half', 'daylight', 'kid', 'air'].includes(o.id)).map((o) => o.id), have: {} }; expect(orders(d).map((o) => o.order.id)).not.toContain('van-rain'); d.owned.push('lastsupper'); d.club.open = []; expect(orders(d).map((o) => o.order.id)).toContain('van-rain'); });
+});
+
+describe('what now', () => {
+  test('the first session is one line: rush, race, crash, arena or duel, and then the city is yours', () => {
+    const { g, d } = game('rush'), m = new Mark(), at = () => nextStep(g, null, m); expect(at()).toMatchObject({ mode: 'roam', event: 'rush', label: 'Sundown Rush' }); d.stats.runs = 1; d.events.rush = { stars: 1, best: 1 }; expect(at()).toMatchObject({ mode: 'race', label: 'First Race', event: 'race-post' });
+    d.events['race-post'] = { stars: 1, best: 1, place: 5 }; expect(at()).toMatchObject({ mode: 'pileup', label: 'First Crash', event: 'crash-four-way' }); d.events['crash-four-way'] = { stars: 0, best: 1 }; expect(at()).toMatchObject({ mode: 'race', label: 'First Duel' }); d.level = 3; expect(at()).toMatchObject({ mode: 'arena', label: 'First Arena', event: 'arena-bowl' });
+    d.events['arena-bowl'] = { stars: 1, best: 1 }; expect(at()).toMatchObject({ event: 'roam', line: 'The city is yours. All of it' }); d.words = ['city']; expect(station(d)).toBe(0); expect(at().kind).not.toBe('line');
+  });
+  test('a star that was nearly won does not hold up the first session', () => { const { g, d } = game('rush'); d.stats.runs = 1; d.events.rush = { stars: 2, best: 1 }; const m = new Mark(); m.take(g); expect(nextStep(g, result({ mode: 'roam', place: 0, stars: 2, score: 340_000 }), m).label).toBe('First Race'); });
+  test('nearly: retry is the button, but not for ever', () => {
+    const S = [{ id: 2, place: 1, gap: 0, you: false, score: 0 }, { id: 1, place: 2, gap: 0.8, you: true, score: 0 }], { g, d } = game('race-glass', S), m = new Mark(); d.was = 5; d.stats.runs = 20; m.take(g); expect(nextStep(g, result({ place: 2, stars: 2 }), m)).toMatchObject({ kind: 'retry', line: '0.8 s from the win', event: 'race-glass' }); (S[1] as { gap: number }).gap = 9; expect(nextStep(g, result({ place: 2 }), m).kind).not.toBe('retry'); (S[1] as { gap: number }).gap = 0.8; m.take(g); m.take(g); expect(nextStep(g, result({ place: 2 }), m).kind).not.toBe('retry');
+    const r = game('rush'); r.d.was = 5; r.d.stats.runs = 20; expect(nextStep(r.g, result({ mode: 'roam', place: 0, stars: 1, score: 171_000 }), new Mark())).toMatchObject({ kind: 'retry', line: '9,000 points from two stars' });
+  });
+  test('the nearest thing, with what this run brought, and the run that gets it', () => {
+    const { g, d } = game('rush'), m = new Mark(); d.was = 9; d.stats.runs = 20; d.level = 9; d.notoriety = levelAt(9) + 50; d.owned.push('pico'); d.tally.traffic = 30; m.take(g); d.tally.traffic = 44; const s = nextStep(g, result({ mode: 'roam', place: 0, stars: 3, score: 1 }), m);
+    expect(s).toMatchObject({ kind: 'car', event: 'rush', line: '16 more wrecks: Tusk is yours' }); expect(s.was).toBeCloseTo(0.5); expect(s.now).toBeCloseTo(44 / 60); const n = nextStep(g, result({ unlocked: ['LEVEL 9', 'NEW EVENT: LUMEN DASH'] }), m); expect(n).toMatchObject({ kind: 'new', event: 'race-lumen', label: 'Lumen Dash' });
+  });
+  test('every step can be started, whatever the save looks like', () => { for (let i = 0; i < 60; i++) { const { g, d } = game('race-glass'); d.stats.runs = i; d.level = 1 + i; d.notoriety = levelAt(1 + i); d.was = i % 3; for (let k = 0; k < i % 14; k++) d.tally[['traffic', 'duels', 'tasks', 'wins', 'repo'][k % 5]] = k * 3; const s = nextStep(g, i % 2 ? result() : null, new Mark()); expect(s.label.length).toBeGreaterThan(2); expect(s.line.length, s.line).toBeLessThan(60); expect(s.event).toBeTruthy(); } });
+  test('a word is explained once', () => { const { g } = game(); expect(explain(g, false, 'scrap', 'level')).toMatch(/^Scrap/); expect(explain(g, 'scrap', 'level')).toMatch(/^Fame/); expect(explain(g, 'scrap', 'level')).toBe(''); });
+});

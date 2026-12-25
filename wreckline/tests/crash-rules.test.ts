@@ -128,7 +128,7 @@ describe('what the second round of testers found', () => {
   }, SLOW);
   test('a BOOM raises the bill only when the wreck was steered into something before it, and says so', async () => {
     const r = await town(), c = r.crash as any, P = r.g.vehicles.player; await crash(r, 'four-way', { x: 0, z: 60 }); c.sure = false; const m = c.bill.mult; c.blast(P); expect(c.bill.mult).toBe(m); expect(r.calls.at(-1)).toMatch(/^KABOOM \| It pays more when you steer into something first/);
-    const cab = parked(r, 'taxi')[0]; c.leanAt = c.since; c.work.lead(1); r.g.events.emit('impact', { a: P, b: cab, point: { ...cab.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 9, force: 1, instigator: 1 }); steps(r); const n = c.bill.mult; c.blast(P); expect(c.bill.mult).toBe(n + 1); expect(r.calls.some((q) => q.startsWith(`KABOOM | Bill x${n + 1}`))).toBe(true); r.pad.override = null;
+    await crash(r, 'four-way', { x: 0, z: 34 }); const cab = parked(r, 'taxi')[0]; /* v0.3: and it wants three cars in it, here the row of taxis */ parked(r, 'taxi').forEach((q, i) => r.g.vehicles.place(q, { x: 4 * i - 4, y: 0.4, z: 25 }, 0, 0, true)); c.leanAt = c.since; c.work.lead(1); r.g.events.emit('impact', { a: P, b: cab, point: { ...cab.pos }, normal: { x: 0, y: 0, z: 1 }, speed: 6, force: 1, instigator: 1 }); steps(r); const n = c.bill.mult; c.blast(P); expect(c.bill.mult).toBe(n + 1); expect(r.calls.some((q) => q.startsWith(`KABOOM | Bill x${n + 1}`))).toBe(true); r.pad.override = null;
   }, SLOW);
   test('a BOOM throws the wreck far only where the stick points; it jumps high once and then comes down to where the cars are', async () => {
     const r = await town(), c = r.crash as any, P = r.g.vehicles.player, go = async (steer: number) => { await crash(r, 'four-way', { x: 0, z: 10 }); steps(r, 60); r.g.vehicles.place(P, { x: 0, y: 0.6, z: 10 }, 0, 0, false); c.stick.steer = steer; c.blast(P); const v = P.body.linvel(); return { along: Math.hypot(v.x, v.z), up: v.y }; };
@@ -159,7 +159,7 @@ describe('what it pays', () => {
   test('hands off after the first hit: bronze at most, and less than half of what steering and BOOM make of the same hit', async () => {
     const r = await town(), sum = { none: 0, steer: 0 }; for (const id of ['four-way', 'level-five', 'off-ramp']) for (const seed of [1, 2]) for (const who of ['none', 'steer'] as const) {
       r.pad.override = null; r.start(id, seed, true); r.bot.start('decent', seed * 31 + 5); expect(r.until(() => r.crash.phase === 'crash', 20)).toBe(true); if (who === 'none') { r.bot.stop(); r.pad.override = { ...REST }; } expect(r.until(() => r.crash.phase === 'bill', 40)).toBe(true); sum[who] += r.crash.bill.total; if (who === 'none') expect(r.crash.crash.medal, `${id} #${seed}`).toBeLessThanOrEqual(1);
-    } r.bot.stop(); r.pad.override = null; expect(sum.none).toBeLessThan(sum.steer * 0.45);
+    } r.bot.stop(); r.pad.override = null; expect(sum.none).toBeLessThan(sum.steer * 0.5); /* 0.45 before v0.3: now every wreck of the pile-up counts, whoever did it */
   }, SLOW);
 });
 

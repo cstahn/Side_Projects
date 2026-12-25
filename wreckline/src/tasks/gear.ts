@@ -46,7 +46,7 @@ function beamGeometry(): THREE.BufferGeometry {
 
 type Face = (x: number, y: number, z: number) => [color: number, kind: number, gloss: number, glow: number];
 /** Give plain geometry the attributes of the Midnight shader, one look per triangle. */
-function dress(src: THREE.BufferGeometry, look: Face): THREE.BufferGeometry {
+export function dress(src: THREE.BufferGeometry, look: Face): THREE.BufferGeometry {
   const g = src.index ? src.toNonIndexed() : src, P = g.attributes.position, n = P.count, col = new Uint8Array(n * 4), mat = new Uint8Array(n * 4), c2 = new Uint8Array(n * 4);
   for (let i = 0; i < n; i += 3) {
     const [c, k, gl, gw] = look((P.getX(i) + P.getX(i + 1) + P.getX(i + 2)) / 3, (P.getY(i) + P.getY(i + 1) + P.getY(i + 2)) / 3, (P.getZ(i) + P.getZ(i + 1) + P.getZ(i + 2)) / 3);

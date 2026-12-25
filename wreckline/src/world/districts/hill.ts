@@ -4,7 +4,7 @@
  * the dam crest road over the reservoir to the canyon, Floodgate Lane with a ford in the spillway, and the Long Way Down to the coast.
  */
 import type { V3 } from '../../core/types';
-import type { Rng } from '../../core/rng';
+import { Rng } from '../../core/rng';
 import { glow, mat, rect, withMat, type Mat, type P2, type WorldBuilder } from '../builder';
 import type { LaneGraph, RoadPt } from '../lanes';
 import { lengthOf, ribbon, stripe } from '../roads';
@@ -190,11 +190,19 @@ function fire(b: WorldBuilder, r: Rng): void {
 function forest(b: WorldBuilder, g: LaneGraph, r: Rng): void {
   const T = b.terrain, N = { x: 0, y: 0, z: 0 }, kinds = ['pine_a', 'pine_a', 'pine_b', 'pine_c'], far = (p: readonly V3[], x: number, z: number, d: number) => p.every((q, i) => { if (!i) return true; const a = p[i - 1], dx = q.x - a.x, dz = q.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) > d; }); let n = 0;
   /** Steeper than 33 degrees, or a drop within arm's reach of the roots: only rock there, nothing has soil enough to stand. */ const cliff = (x: number, z: number): boolean => { if (!T) return false; const y = T.groundY(x, z); for (let k = 0; k < 8; k++) { const a = k * 0.785, d = k % 2 ? 2.2 : 4.4; if (Math.abs(T.groundY(x + Math.cos(a) * d, z + Math.sin(a) * d) - y) > d * 0.65) return true; } return false; };
+  // Woods, not pins: every tree moves towards the middle of its group (26 m apart, some groups large, some only three trees), the old ones stand inside, the young ones at the edge, with bushes at their feet. South of the crest, towards Candy Coast,
+  // grow holm oaks and cypresses. Dice of its own, so that the rocks below and all that comes later stay where they were
+  const own = new Rng(5521), open = (x: number, z: number): boolean => { if (Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.16 || inPoly(PLATEAU, x, z) || !far(SPILL, x, z, SPILL_W + 6) || !far(FIRE, x, z, 9) || !far(TRAIL, x, z, 8.5) || !far(RUNWAY, x, z, 12) || !far(GOAT, x, z, 8.5) || !far(OWL, x, z, 8.5) || CLEARINGS.some((c) => Math.hypot(c.x - x, c.z - z) < c.r) || cliff(x, z) || (T && !T.solidAt(x, z))) return false; const l = g.nearestLane({ x, y: b.groundY(x, z), z }, 30, undefined, true); return !l || l.dist >= 13.5; };
+  const plant = (k: string, px: number, pz: number, turn: number, s: number): void => {
+    const G = 26, i = Math.round(px / G), j = Math.round(pz / G), q = Math.abs(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1, cx = i * G + (q - 0.5) * 9, cz = j * G + (((q * 7.13) % 1) - 0.5) * 9, d = Math.hypot(px - cx, pz - cz), pull = own.range(0.4, 0.7); let x = px + (cx - px) * pull, z = pz + (cz - pz) * pull; if (!open(x, z)) { x = px; z = pz; }
+    const south = pz > 100 + 40 * Math.sin(px * 0.021), size = (d < 7 ? 1.12 : d < 12 ? 0.92 : 0.66) * (0.55 + s * 0.42), kind = !south ? k : q < 0.62 ? 'tree_oak' : 'tree_cypress'; put(b, kind, x, z, turn, { y: b.groundY(x, z) - 0.35, scale: Math.min(1.45, Math.max(0.6, size * (kind === 'tree_oak' ? 1.08 : 1))) });
+    for (let n = own.int(0, 2); n > 0; n--) { const a = own.range(0, 6.28), e = own.range(1.7, 3.6), u = x + Math.cos(a) * e, w = z + Math.sin(a) * e, big = own.range(0.7, 1.3); if (open(u, w)) put(b, 'bush', u, w, a, { y: b.groundY(u, w) - 0.12, scale: big }); }
+  };
   for (let z = -412; z < 372; z += 13) for (let x = 590; x < 1000; x += 13) {
     const px = x + r.range(-6, 6), pz = z + r.range(-6, 6), wood = 0.5 + 0.5 * Math.sin(px * 0.019 + 1.7) * Math.cos(pz * 0.023) + 0.25 * Math.sin(px * 0.051 + pz * 0.037); if (r.next() > 0.22 + wood * 0.62) continue;
     if (pz > 300 && px > 700 && r.chance(0.6)) continue; if (Math.hypot((px - LAKE.x) / LAKE.rx, (pz - LAKE.z) / LAKE.rz) < 1.16 || inPoly(PLATEAU, px, pz) || Math.hypot(px - OBSERVATORY.x, pz - OBSERVATORY.z) < 24) continue; if (px < 660 && pz > 104 && pz < 218) continue; // the big sign
     if (px < 636 && pz > -20 && pz < 262) continue; if (!far(SPILL, px, pz, SPILL_W + 6) || !far(FIRE, px, pz, 9) || !far(TRAIL, px, pz, 8.5) || !far(RUNWAY, px, pz, 12) || (pz < -120 && pz > -274 && px > 762 && px < 814)) continue; N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if (l && l.dist < 13.5) continue; if (T && !T.solidAt(px, pz)) continue;
-    const s = r.range(0.8, 1.35), k = r.pick(kinds), turn = r.range(0, 6.28); if (!far(GOAT, px, pz, 8.5) || !far(OWL, px, pz, 8.5) || CLEARINGS.some((c) => Math.hypot(c.x - px, c.z - pz) < c.r) || cliff(px, pz)) continue; put(b, k, px, pz, turn, { y: N.y - 0.35, scale: s }); n++;
+    const s = r.range(0.8, 1.35), k = r.pick(kinds), turn = r.range(0, 6.28); if (!far(GOAT, px, pz, 8.5) || !far(OWL, px, pz, 8.5) || CLEARINGS.some((c) => Math.hypot(c.x - px, c.z - pz) < c.r) || cliff(px, pz)) continue; plant(k, px, pz, turn, s); n++;
   }
   for (let i = 0; i < 70; i++) { const px = r.range(600, 960), pz = r.range(-400, 330); N.x = px; N.z = pz; N.y = b.groundY(px, pz); const l = g.nearestLane(N, 30, undefined, true); if ((l && l.dist < 12.5) || !far(RUNWAY, px, pz, 13) || !far(TRAIL, px, pz, 9) || !far(FIRE, px, pz, 9) || !far(SPILL, px, pz, 16) || inPoly(PLATEAU, px, pz) || (px < 636 && pz > -20 && pz < 262)) continue; const s = r.range(0.9, 2.6), rock = r.chance(0.5) ? 'na_rock_a' : 'na_rock_b', turn = r.range(0, 6); if (!far(GOAT, px, pz, 9.5) || !far(OWL, px, pz, 9.5) || CLEARINGS.some((c) => Math.hypot(c.x - px, c.z - pz) < c.r)) continue; b.model(rock, px, N.y - 0.3 * s, pz, turn, { scale: s }); b.solid(px, N.y + 0.3 * s, pz, 1.1 * s, 0.9 * s, 0.9 * s, 'wall'); } void n;
 }

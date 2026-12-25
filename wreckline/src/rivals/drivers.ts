@@ -48,6 +48,19 @@ export const TIERS: Record<Tier, { name: string; corner: number; brake: number; 
   hard: { name: 'MIDNIGHT', corner: 1.03, brake: 1.03, react: 0.65, slip: 0.5, boost: 1, aggression: 1.3, pace: 1 },
 };
 
+export type Level = (typeof TIERS)['normal'];
+/**
+ * How well somebody drives in a race (src/modes/form.ts): 0 = warm-up, 1 = street, 2 = midnight, and everything between and a little below. Other than TIERS the
+ * slow ones are slow in corners more than on the straights: a race round the ring and one round the block then ask for about the same.
+ */
+const STEPS: readonly (readonly [x: number, corner: number, brake: number, react: number, slip: number, boost: number, aggression: number, pace: number])[] = [
+  [-1.8, 0.32, 0.28, 2.4, 2, 0.12, 0.2, 0.74], [-0.6, 0.5, 0.46, 2, 1.7, 0.35, 0.4, 0.86], [0, 0.62, 0.58, 1.7, 1.5, 0.45, 0.55, 0.9], [1, 0.86, 0.84, 1, 1, 0.75, 1, 0.965], [2, 1.03, 1.03, 0.65, 0.5, 1, 1.3, 1], [2.4, 1.05, 1.05, 0.55, 0.4, 1, 1.35, 1],
+];
+export function levelAt(x: number): Level {
+  let i = 0; while (i < STEPS.length - 2 && x > STEPS[i + 1][0]) i++; const a = STEPS[i], b = STEPS[i + 1], t = Math.max(0, Math.min(1, (x - a[0]) / (b[0] - a[0]))), v = (k: number): number => a[k] + (b[k] - a[k]) * t;
+  return { name: 'FORM', corner: v(1), brake: v(2), react: v(3), slip: v(4), boost: v(5), aggression: v(6), pace: v(7) };
+}
+
 export const DRIVERS: Record<RivalKey, Driver> = {
   // Never a wheel wrong. Follows you for half a lap, puts her indicator on, and removes you from the race.
   nana: {

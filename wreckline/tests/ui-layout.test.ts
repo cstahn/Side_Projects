@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SIZES: [number, number][] = [[844, 390], [667, 375], [1024, 768], [951, 669]];
-const BOXES = ['.score', '.sys-reset', '.sysbtn:not(.sys-reset)', '.pot', '.psum', '.offer:not(.backbtn).on', '.backbtn.on', '.trig.on', '.flashbtn.on', '.pwr.on', '.pwr-n.show', '.task.on', '.way.on .way-c', '.way.on .way-t', '.h-map', '.objective.on', '.race.on', '.stand.on', '.lane .say', '.lane .hint.on', '.inst', '.p-boost', '.p-drift', '.p-brake', '.stick', '.tricks.on', '.loss.on', '.dmg.on', '.callout', '.pin.on:not(.bare) span', '.goalpin.on span', '.nametag.on', '.rkey.on', '.p-gas', '.t-arrows'];
+const BOXES = ['.score', '.sys-reset', '.sysbtn:not(.sys-reset)', '.pot', '.psum', '.offer:not(.backbtn).on', '.backbtn.on', '.trig.on', '.flashbtn.on', '.pwr.on', '.pwr-n.show', '.task.on', '.way.on .way-c', '.way.on .way-t', '.h-map', '.objective.on', '.race.on', '.stand.on', '.lane .say', '.lane .hint.on', '.inst', '.p-boost', '.p-drift', '.p-brake', '.stick', '.tricks.on', '.loss.on', '.dmg.on', '.callout', '.pin.on:not(.bare) span', '.goalpin.on span', '.nametag.on', '.rkey.on', '.p-gas', '.t-arrows', '.findl.on'];
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let browser: any, server: any, url = '';
 
@@ -35,6 +35,14 @@ describe.runIf(!!process.env.WL_BROWSER)('nothing lies on anything else', () => 
     }, BOXES);
     await ctx.close(); expect(bad).toEqual([]);
   }, 240000);
+
+  // the display is there for the road, not the other way round: after twenty seconds of play with the thumbs at rest, it covers less than an eighth of the picture. A dot counts as covered when a fifth of its light is gone
+  for (const [w, h] of [[844, 390], [667, 375], [1024, 768]] as const) for (const s of ['hud-goal', 'hud-race', 'hud-rush']) it(`${w}x${h} ${s} covers less than 12 %`, async () => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true }), p = await ctx.newPage(); await p.goto(`${url}ui-dev.html#${s}`); await p.waitForFunction('window.__ready === true', null, { polling: 50, timeout: 60000 }); await p.evaluate(() => { const W = window as any; W.__step(0.5); const t = W.__dev.ui.touch; t.played = 30; t.restL = t.restR = 9; W.__step(5); document.getElementById('bg')!.style.visibility = 'hidden'; document.head.append(Object.assign(document.createElement('style'), { textContent: '#ui .hud::before { display: none !important; }' })); });
+    const shot = async (c: string): Promise<string> => { await p.evaluate((c: string) => { document.documentElement.style.background = document.body.style.background = c; for (const a of document.getAnimations()) if (Number.isFinite(+(a.effect?.getComputedTiming().endTime ?? 0))) a.finish(); }, c); return (await p.screenshot()).toString('base64'); }, black = await shot('#000'), white = await shot('#fff');
+    const share: number = await p.evaluate(async ([a, b]: string[]) => { const read = async (q: string) => { const i = new Image(); i.src = 'data:image/png;base64,' + q; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d')!; x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; }, A = await read(a), B = await read(b); let n = 0; for (let i = 0; i < A.length; i += 4) if (1 - (B[i] + B[i + 1] + B[i + 2] - A[i] - A[i + 1] - A[i + 2]) / 765 > 0.2) n++; return n / (A.length / 4); }, [black, white]);
+    await ctx.close(); expect(share).toBeGreaterThan(0.02); expect(share).toBeLessThan(0.12);
+  }, 60000);
 
   // Crash Mode: words, prices, the ring of the plan and the arrow over the wreck are all in the middle of the picture, and all of them move
   for (const [w, h] of SIZES) it(`${w}x${h} crash: call-outs, prices, ring and bill keep out of each other`, async () => {

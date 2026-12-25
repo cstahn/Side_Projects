@@ -15,7 +15,7 @@ async function lost(id: string, T: number): Promise<{ corner: number; before: nu
 }
 
 test('L1 a missed corner, then half a minute the wrong way: BACK TO THE RACE is offered and leads back to that corner', async () => {
-  let n = 0; for (const [id, T] of [['race-glass', 6], ['race-lumen', 14], ['race-rust', 8], ['race-candy', 14]] as const) { const q = await lost(id, T); console.log(id, JSON.stringify(q)); expect(q.after, id).toBeLessThan(q.corner + 20); if (q.before > q.corner + 60) { n++; expect(q.offered, id + ' offered').toBe(true); } expect(q.round, id + ' faces the right way').toBe(false); } expect(n).toBeGreaterThan(1);
+  let n = 0; for (const [id, T] of [['race-glass', 6], ['race-lumen', 14], ['race-rust', 8], ['race-candy', 14]] as const) { const q = await lost(id, T); console.log(id, JSON.stringify(q)); expect(q.after, id).toBeLessThan(q.corner + 160); expect(q.after, id).toBeGreaterThan(Math.min(q.corner, q.before) - 5); /* v0.3: before the corner, and behind whoever has gone past */ if (q.before > q.corner + 60) { n++; expect(q.offered, id + ' offered').toBe(true); } expect(q.round, id + ' faces the right way').toBe(false); } expect(n).toBeGreaterThan(1);
 }, SLOW);
 
 test('L2 a job far away: its own road may lead away from it for a while, only driving off ends it', async () => {

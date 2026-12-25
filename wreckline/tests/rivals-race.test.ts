@@ -68,7 +68,7 @@ describe('grudges on the road', () => {
     const { b, R, of } = await field(['kid', 'accountant', 'dex'], { seed: 3 }, 9), a = of('accountant'), kid = of('kid'); b.step(60 * 9); kid.pot = 3000; kid.mult = 4; kid.potT = 60; kid.bankTick = () => {}; b.step(60); expect(a.audit).toBe(kid.id); expect(of('dex').audit).toBe(0);
   }, 60000);
   test('a wrecked rival is ejected, sits out three seconds and comes back further down the road', async () => {
-    const { b, R, of } = await field(['moose', 'kid'], { seed: 3 }, 9), kid = of('kid'), said: string[] = []; b.events.on('toast', (t) => said.push(t.text)); b.step(60 * 6); b.vehicles.place(b.player, { x: kid.vehicle.pos.x, y: 0, z: kid.vehicle.pos.z + 40 }, 0, 0, true); const at = kid.at.total; b.vehicles.wreck(kid.vehicle, 1, 'ram', 2); expect(said).toContain('KID STATIC EJECTED');
+    const { b, R, of } = await field(['moose', 'kid'], { seed: 3 }, 9), kid = of('kid'), said: string[] = []; b.events.on('toast', (t) => said.push(t.text)); b.step(60 * 6); b.vehicles.place(b.player, { x: kid.vehicle.pos.x, y: 0, z: kid.vehicle.pos.z + 40 }, 0, 0, true); const at = kid.at.total; b.vehicles.wreck(kid.vehicle, 1, 'ram', 2); expect(said).toContain('Kid Static ejected');
     let t = 0; while (kid.vehicle.wrecked && t < 8) { b.step(1); t += 1 / 60; } expect(t).toBeGreaterThan(2.9); expect(t).toBeLessThan(6.5); expect(kid.at.total).toBeLessThan(at - 5); expect(kid.at.total).toBeGreaterThan(at - 230); expect(kid.vehicle.speed).toBeGreaterThan(15); expect(kid.skew).toBeLessThan(0.3); expect(kid.book.heat(1)).toBeGreaterThan(0); void R;
   }, 60000);
   test('put down backwards, sideways against a wall or on the roof, they find their own way back', async () => {

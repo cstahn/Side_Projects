@@ -25,6 +25,6 @@ export class Voices {
     let i = Math.floor(this.g.rng.next() * L.length); const fresh = (n: number): boolean => { const t = this.used.get(d.key + L[n]); return t === undefined || (this.g.modes?.view?.mode === 'roam' && this.clock - t > 300); }; let n = 0; while (n < L.length && !fresh(i)) { i = (i + 1) % L.length; n++; } if (n === L.length) return false; /* nobody says the same thing twice in one event */ this.used.set(d.key + L[i], this.clock);
     this.own.set(d.key, this.clock); this.quiet = 3.4 - w * 0.2;
     if (this.feed.length > 11) this.feed.shift(); this.feed.push({ t: this.clock, key: d.key, name: d.name, color: d.color, kind, text: L[i] });
-    this.g.events.emit('toast', { text: lead ?? d.name.toUpperCase(), sub: L[i], tone }); return true;
+    this.g.events.emit('toast', { text: lead ?? d.name, sub: L[i], tone }); return true;
   }
 }

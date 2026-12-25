@@ -8,11 +8,13 @@
  * Ids go into save.found and must never change or be reused.
  *
  * UI side: `counts` (per kind and in total), `byDistrict(id)`, `list` with `found(id)` for the map, and `nearest(...)`.
+ * What makes them something to hunt (pointer, markers in the world, prizes per district) is in hunt.ts, reached as `collect.hunt`.
  */
 import type { Game } from '../core/contracts';
 import { PLAYER, type DistrictId, type V3, type Vehicle } from '../core/types';
 import { headingFwd } from '../core/math';
 import { reward } from './economy';
+import { Hunt, nameOf, PLACE } from './hunt';
 
 export type CollectKind = 'billboard' | 'gate' | 'jump';
 export interface Collectible {
@@ -49,8 +51,9 @@ export class Collect {
   private ids = new Map<string, Collectible>(); private cells = new Map<number, Collectible[]>(); private got = new Set<string>(); private seen = 0; private asked: unknown = null; private askedN = 0;
   private last: V3 = { x: 0, y: 0, z: 0 }; private hasLast = false; private again = new Map<string, number>(); private jump: Collectible | null = null; private f: V3 = { x: 0, y: 0, z: 0 }; private line = 0;
 
+  readonly hunt: Hunt;
   constructor(private g: Game) {
-    const on = g.events;
+    this.hunt = new Hunt(g, this); const on = g.events;
     on.on('smash', (e) => {
       if (e.instigator !== PLAYER || !g.playing) return; const t = e.type.toLowerCase(), kind: CollectKind | null = t.includes('billboard') ? 'billboard' : /gate|fence|barrier|door/.test(t) ? 'gate' : null; if (!kind) return;
       const c = this.near(e.pos, kind); if (c) this.take(c);
@@ -69,7 +72,8 @@ export class Collect {
   }
   clear(): void { this.list.length = 0; this.ids.clear(); this.cells.clear(); this.again.clear(); this.recount(); }
   found(id: string): boolean { this.sync(); return this.got.has(id); }
-  byDistrict(d: DistrictId): Count { let found = 0, total = 0; this.sync(); for (const c of this.list) if ((c.district ?? this.g.world.districtAt(c.pos.x, c.pos.z)) === d) { total++; if (this.got.has(c.id)) found++; } return { found, total }; }
+  /** The district it counts for. */ home(c: Collectible): DistrictId { return c.district ?? this.g.world.districtAt(c.pos.x, c.pos.z); }
+  byDistrict(d: DistrictId): Count { let found = 0, total = 0; this.sync(); for (const c of this.list) if (this.home(c) === d) { total++; if (this.got.has(c.id)) found++; } return { found, total }; }
   /** Nearest one, by default only those not found yet. `ahead` = only in front of that direction. */
   nearest(p: V3, o: { kind?: CollectKind; min?: number; max?: number; dir?: V3; any?: boolean } = {}): Collectible | null {
     this.sync(); let best: Collectible | null = null, bd = o.max ?? 1e9;
@@ -94,7 +98,7 @@ export class Collect {
         const a = this.cells.get(this.keyOf(cx, cz)); if (a) for (const c of a) if (c.kind === 'gate' && this.through(c, l, dx, dz, p.y)) this.take(c);
       }
     }
-    l.x = p.x; l.y = p.y; l.z = p.z; this.hasLast = true;
+    l.x = p.x; l.y = p.y; l.z = p.z; this.hasLast = true; this.hunt.tick();
   }
   /** Did the path from `a` to `a + d` cross the opening? */
   private through(c: Collectible, a: V3, dx: number, dz: number, y: number): boolean {
@@ -121,15 +125,16 @@ export class Collect {
     if (pay.points) g.score.action(c.kind === 'jump' ? 'jump' : 'gate', label, fresh ? pay.points : pay.points * 0.4, { pos: c.pos });
     if (fresh && (c as { secret?: boolean }).secret) g.events.emit('toast', { text: (c.name ?? '').toUpperCase(), sub: 'A secret place. Tell nobody.', tone: 'good' }); // world/districts/secrets.ts
     if (fresh) {
-      g.save.d.found.push(c.id); this.recount(); g.save.touch();
+      g.save.d.found.push(c.id); (g as { garage?: { club?: { count(on: 'find', n: number): void } } }).garage?.club?.count('find', 1); this.recount(); g.save.touch();
       let scrap = pay.scrap, fame = pay.fame, extra = '';
       const every = SET_EVERY[c.kind], all = n.found >= n.total;
       if (all || n.found % every === 0) { const k = all ? 2 : 1; scrap += SET_PAY.scrap * k; fame += SET_PAY.fame * k; extra = all ? `EVERY ${NAME[c.kind][0]} IN TOWN` : `${n.found} ${NAME[c.kind][1]}`; }
-      const d = c.district ?? g.world.districtAt(c.pos.x, c.pos.z), dc = this.byDistrict(d); if (dc.total > 1 && dc.found === dc.total) { scrap += SET_PAY.district; fame += SET_PAY.fame; extra = 'DISTRICT CLEARED OUT'; }
+      const d = this.home(c), dc = this.byDistrict(d), prize = this.hunt.won(d, dc.found, dc.total); if (dc.total > 1 && dc.found === dc.total) { scrap += SET_PAY.district; fame += SET_PAY.fame; extra = 'DISTRICT CLEARED OUT'; }
       if (this.counts.all.total > 1 && this.counts.all.found === this.counts.all.total) { scrap += SET_PAY.all; extra = 'FOUND EVERYTHING. GO HOME.'; }
       const won = reward(g.save, scrap, fame);
-      g.events.emit('toast', { text: `${NAME[c.kind][0]} ${n.found}/${n.total}`, sub: LINES[c.kind][this.line++ % 5], tone: 'good' });
-      if (extra) { g.ui?.callout(extra, `Set bonus: +${scrap} scrap`, 'good'); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else g.audio?.play('collect');
+      g.events.emit('toast', { text: `${PLACE[d]} ${dc.found} of ${dc.total}`.toUpperCase(), sub: `${c.name ? nameOf(c) + '. ' : ''}${LINES[c.kind][this.line++ % 5]}`, tone: 'good' }); // the count of the district first: that is what the hunt is about
+      if (prize) { g.ui?.callout(prize.name, prize.line, 'good'); g.haptics?.pulse(0.7, 60); }
+      if (prize && !extra) { g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else if (extra) { g.ui?.callout(extra, `Set bonus: +${scrap} scrap`, 'good'); g.audio?.play('unlock'); g.fx?.burst('confetti', c.pos, { power: 1.5 }); } else g.audio?.play('collect');
       for (const u of won) if (u.kind === 'level') g.events.emit('toast', { text: u.text, tone: 'good' }); // a new vehicle is announced by the interface, which watches the garage
     }
     this.onHit?.({ item: c, fresh, seconds });

@@ -9,7 +9,10 @@ import type { V3 } from '../../core/types';
 import { clamp } from '../../core/math';
 
 /** In half screens from the middle. The bill hangs at the top, thumbs lie in the lower corners. */
-export const SAFE = { side: 0.78, top: 0.38, low: -0.72 } as const;
+export const SAFE = { side: 0.72, top: 0.38, low: -0.62 } as const;
+/** The free middle, where the player's own wreck stays: right of the steering pad (which follows the thumb inwards), left of SLOW and BOOM, above the officer. shift = the middle of it, away from the pad: to the
+ * right, for left-handed players to the left. steer = while somebody steers, watch = for the rest of the show. */
+export const FREE = { shift: 0.07, steer: { side: 0.24, low: -0.36, high: -0.02 }, watch: { side: 0.4, low: -0.44, high: 0.2 } } as const;
 /** A camera place relative to the thing it belongs to: metres to the right, up the picture, and back. */
 export interface Rig { r: number; u: number; d: number }
 
@@ -38,5 +41,9 @@ export function place(o: V3, yaw: number, pitch: number, q: Rig, p: V3): V3 {
 export function inside(o: V3, yaw: number, pitch: number, q: Rig, tan: number, aspect: number, px: number, py: number, pz: number): boolean {
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch), x = px - o.x, y = py - o.y, z = pz - o.z, k = (q.d - x * sy * cp - y * sp - z * cy * cp) * tan, u = -x * sy * sp + y * cp - z * cy * sp - q.u; return k > 0.5 && Math.abs(x * cy - z * sy - q.r) < k * aspect * 0.94 && u < k * 0.66 && u > -k * 0.94;
 }
-/** Shift a rig so that the origin sits inside a window of the screen, in half screens: at most `side` from the middle, between low and high. */
-export function seat(q: Rig, tan: number, aspect: number, side: number, low: number, high: number): void { const a = tan * aspect * q.d, b = tan * q.d; q.r = clamp(q.r, -side * a, side * a); q.u = clamp(q.u, -high * b, -low * b); }
+/** Shift a rig so that the origin sits inside a window of the screen, in half screens: at most `side` from `mid`, between low and high. */
+export function seat(q: Rig, tan: number, aspect: number, side: number, low: number, high: number, mid = 0): void { const a = tan * aspect * q.d, b = tan * q.d; q.r = clamp(q.r, (-side - mid) * a, (side - mid) * a); q.u = clamp(q.u, -high * b, -low * b); }
+/** Where the pile-up is thickest: the wreck with the most others within `near` metres. Null with fewer than three together. out = the middle of those. */
+export function thick(L: readonly { wrecked: boolean; kind: string; pos: V3 }[], at: V3, reach: number, out: V3, near = 11): V3 | null {
+  let top = 2; const N = near * near; let found = false; for (const a of L) { if (!a.wrecked || a.kind === 'player' || Math.abs(a.pos.x - at.x) > reach || Math.abs(a.pos.z - at.z) > reach) continue; let n = 0, x = 0, y = 0, z = 0; for (const b of L) { if (!b.wrecked) continue; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; if (dx * dx + dz * dz < N) { n++; x += b.pos.x; y += b.pos.y; z += b.pos.z; } } if (n > top) { top = n; found = true; out.x = x / n; out.y = y / n; out.z = z / n; } } return found ? out : null;
+}

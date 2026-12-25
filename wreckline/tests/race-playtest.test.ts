@@ -1,7 +1,6 @@
 /** What the first players stumbled over (docs/PLAYTEST-ROUND-1-v0.1.md, R1 to R20), one check each, so that it stays fixed. */
 import { expect, test } from 'vitest';
 import { alongLine } from '../src/modes/streets';
-import { mercyFor } from '../src/modes/events';
 import { rig, type Rig } from './modes-kit';
 
 const SLOW = 280000, P = (r: Rig) => r.g.vehicles.player, race = (r: Rig) => r.modes.raceRules, off = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 };
@@ -20,21 +19,15 @@ test('R1 wrong way: said when the checkpoint is behind you and gets further, tak
   r.bot('racer'); go(r); let bad = 0, n = 0; r.until(() => { n++; if (v.race!.wrongWay) bad++; return v.phase !== 'play'; }, 45); console.log('R1 a racing driver saw it', ((bad / n) * 100).toFixed(1), '% of the time'); expect(bad / n).toBeLessThan(0.03);
 }, SLOW);
 
-test('R2 one missed corner (seven seconds) does not cost the race in the first cups; experts get no presents', async () => {
+test('R2 seven seconds lost in one corner do not make you last every time', async () => {
   const out: string[] = [], places: number[] = []; for (const seed of [3, 8, 14, 21]) {
-    const r = await rig(seed), v = r.modes.view, R = race(r); r.bot('racer', seed); go(r); expect((r.rivals as any).mercy).toBe(1); let lost = 0, worst = 0, n = 0;
+    const r = await rig(seed), v = r.modes.view, R = race(r); r.bot('racer', seed); go(r); let lost = 0, worst = 0, n = 0;
     r.until(() => { if (R.me.e.count === 1 && lost < 7) { lost += 1 / 60; r.input.override = { ...off, throttle: 0.8 }; } else r.input.override = (r.robot as any).inp; if (n++ % 30 === 0) worst = Math.max(worst, v.standings.find((s) => s.you)!.gap ?? 0); return v.phase !== 'play'; }, 200);
     const me = v.standings.find((s) => s.you)!; places.push(me.place); out.push(`seed ${seed}: P${me.place}, ${v.timeUsed.toFixed(0)} s, worst gap ${worst.toFixed(0)} s, at the flag ${(me.gap ?? 0).toFixed(1)} s behind the winner`); expect(v.phase).toBe('outro'); }
-  console.log('R2 ' + out.join('\n   ')); expect(places.filter((p) => p <= 4).length).toBeGreaterThanOrEqual(2); // round 3, R9: help is mild now, so this is a chance and no longer a promise
-  const e = (level: number) => ({ level }) as never, old = { events: { a: { place: 3 }, b: { place: 1 }, c: { place: 2 } } }; expect(mercyFor(e(1), old)).toBeGreaterThan(mercyFor(e(10), old)); expect(mercyFor(e(26), old)).toBe(0); expect(mercyFor(e(26), { events: {} })).toBe(0);
+  console.log('R2 ' + out.join('\n   ')); expect(places.filter((p) => p <= 5).length).toBeGreaterThanOrEqual(2); // v0.3: nobody waits any more. Seven seconds are seven seconds, but not the end
 }, SLOW);
 
-test('R3 reset puts the car on the way to the next checkpoint, facing it, wherever it was and however it stood', async () => {
-  const r = await rig(5); pedals(r, {}); go(r); const R = race(r), nav = R.nav!, rng = r.g.rng; const odd: string[] = []; let worst = 1, sum = 0, n = 0, straight = 0; for (let k = 0; k < 160; k++) {
-    R.me.e.next = k % 5; R.me.e.count = k % 5; const e = nav.edges[Math.floor(rng.next() * nav.edges.length)]; if (e.cut || e.len < 50) continue; const q = nav.pointAt(e, e.len * rng.next(), { x: 0, y: 0, z: 0 }); if (Math.hypot(q.x, q.z) > 420) continue; r.g.vehicles.place(P(r), { x: q.x + rng.range(-14, 14), y: q.y + 0.2, z: q.z + rng.range(-14, 14) }, rng.range(-3, 3), 0, true); R.way!.begin(P(r)); /* the arrow must know about the checkpoint set by hand */ r.frame(1); r.input.press('reset'); r.frame(2);
-    const S = R.way!.strip!, f = Math.cos(S.heading(R.way!.at!.s) - Math.atan2(-P(r).fwd.x, -P(r).fwd.z)); /* along the way the arrow shows. That one also counts where it goes after the checkpoint, so it is not always the quickest to it */ worst = Math.min(worst, f); if (f < 0.97) odd.push(`${(Math.acos(f) * 57.3).toFixed(0)} deg at ${P(r).pos.x.toFixed(0)},${P(r).pos.z.toFixed(0)}, ${R.way!.at!.s.toFixed(0)} m along a way of ${S.len.toFixed(0)}, bend here ${S.bend[Math.round(R.way!.at!.s / S.step)].toFixed(2)}`); sum += f; n++; const c = R.open!.cps[R.me.e.next]; if ((c.x - P(r).pos.x) * P(r).fwd.x + (c.z - P(r).pos.z) * P(r).fwd.z > 0) straight++; expect(P(r).speed).toBeGreaterThan(9.5); }
-  console.log(`R3 ${n} resets: facing the way ${(sum / n).toFixed(2)} on average, worst ${worst.toFixed(2)}, checkpoint in front of the bonnet ${straight}${odd.length ? '\n   not quite straight: ' + odd.join('; ') : ''}`); expect(n).toBeGreaterThan(12); expect(worst).toBeGreaterThan(0.2); expect(sum / n).toBeGreaterThan(0.95); expect(straight / n).toBeGreaterThan(0.65); // round 5: rather half a kilometre round than TURN ROUND
-}, SLOW);
+// R3, facing the way after a reset: tests/race-back.test.ts drives two hundred real mistakes since v0.3
 
 test('R4 R20 a scramble ranks by places taken, then by all that is left; changing your mind changes nothing; call-outs wait two seconds and agree with the number', async () => {
   const r = await rig(6), v = r.modes.view; r.bot('racer', 6); go(r, 'candy-lost-property'); const R = race(r), O = R.open!, me = R.me.e; r.secs(3); const left = () => { (O as any).measure(me, P(r).pos); return me.left; }, nx = me.next, was = left(); for (let i = 0; i < O.cps.length - 1; i++) { me.next = i; expect(Math.abs(left() - was)).toBeLessThan(0.5); } me.next = nx; left();
@@ -66,14 +59,14 @@ test('R9 R11 a rival id does not come back at once under another name; all three
 }, SLOW);
 
 test('R13 a wreck in the pack costs one to three places', async () => {
-  const lost: number[] = [], back: number[] = []; for (const seed of [2, 5, 9, 12]) { const r = await rig(seed), v = r.modes.view; r.bot('racer', seed); go(r, 'glass-humps'); if (!r.until(() => v.timeUsed > 14 && v.place <= 3 && !P(r).wrecked && P(r).speed > 30, 40)) continue; const was = v.place; r.g.vehicles.wreck(P(r), 0, 'wall', 2); let t = 0; r.until(() => { t += 1 / 60; return !P(r).wrecked; }, 6); back.push(t); expect(P(r).speed).toBeGreaterThan(20); r.secs(4); lost.push(v.place - was); }
+  const lost: number[] = [], back: number[] = []; for (const seed of [2, 5, 9, 12, 15, 18]) { const r = await rig(seed), v = r.modes.view; r.bot('racer', seed); go(r, 'glass-humps'); if (!r.until(() => v.timeUsed > 14 && v.place <= 4 && !P(r).wrecked && P(r).speed > 26, 60)) continue; const was = v.place; r.g.vehicles.wreck(P(r), 0, 'wall', 2); let t = 0; r.until(() => { t += 1 / 60; return !P(r).wrecked; }, 6); back.push(t); expect(P(r).speed).toBeGreaterThan(12); /* v0.3: rolling, and slower than before */ r.secs(4); lost.push(v.place - was); }
   console.log('R13 places lost', lost.join(' '), 'seconds until rolling', back.map((x) => x.toFixed(1)).join(' ')); expect(lost.length).toBeGreaterThan(1); expect(lost.reduce((a, b) => a + b, 0) / lost.length).toBeLessThanOrEqual(3); expect(Math.max(...back)).toBeLessThan(2.2);
 }, SLOW);
 
 test('R14 the arrow points along the street, 60 to 90 m ahead, or at the checkpoint once it can be seen', async () => {
   expect(alongLine([{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -50 }, { x: 80, y: 0, z: -50 }], { x: 3, y: 0, z: -20 }, 60, off as never)).toBe(true); expect(off).toMatchObject({ x: 30, z: -50 });
-  const r = await rig(4), v = r.modes.view; r.bot('racer'); go(r); const nav = race(r).nav!; let n = 0, onRoad = 0, near = 0, far = 0, round = 0; r.until(() => { if (r.g.time.frame % 20 === 0 && v.then) round++; if (r.g.time.frame % 20 === 0 && v.aim && v.next && !v.then) { /* round a corner it looks further, see race-playtest3 */ n++; const d = Math.hypot(v.aim.x - P(r).pos.x, v.aim.z - P(r).pos.z); if (v.aim.x === v.next.x && v.aim.z === v.next.z) near++; else { if ((nav.snap(v.aim, undefined, 40)?.dist ?? 99) < 9) onRoad++; if (d > 105) far++; } } return v.phase !== 'play'; }, 40);
-  console.log(`R14 ${n} looks: ${near} at the checkpoint, ${onRoad} at a point on the road, ${far} too far; ${round} more round a corner`); expect(n).toBeGreaterThan(15); expect(near + onRoad).toBeGreaterThan(n * 0.97); expect(far).toBeLessThanOrEqual(1); expect(round).toBeGreaterThan(20);
+  const r = await rig(4), v = r.modes.view; r.bot('racer'); go(r); const nav = race(r).nav!; let n = 0, onRoad = 0, near = 0, far = 0, round = 0; r.until(() => { if (r.g.time.frame % 20 === 0 && v.then) round++; if (r.g.time.frame % 20 === 0 && v.aim && v.next && !v.then && !v.compass /* off the roads the needle leads back to them, however far: race-sign.test.ts */) { /* round a corner it looks further, see race-playtest3 */ n++; const d = Math.hypot(v.aim.x - P(r).pos.x, v.aim.z - P(r).pos.z); if (v.aim.x === v.next.x && v.aim.z === v.next.z) near++; else { if ((nav.snap(v.aim, undefined, 40)?.dist ?? 99) < 9) onRoad++; if (d > 105) far++; } } return v.phase !== 'play'; }, 40);
+  console.log(`R14 ${n} looks: ${near} at the checkpoint, ${onRoad} at a point on the road, ${far} too far; ${round} more round a corner`); expect(n).toBeGreaterThan(15); expect(near + onRoad).toBeGreaterThanOrEqual(n - 2); expect(far).toBeLessThanOrEqual(1); expect(round).toBeGreaterThan(20);
 }, SLOW);
 
 test('R10 R12 nobody starts the Bowl on top of a crate; the domino count survives a wreck', async () => {

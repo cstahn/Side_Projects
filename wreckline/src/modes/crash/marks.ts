@@ -43,7 +43,7 @@ function signs(): THREE.Texture {
   const S = 160, c = document.createElement('canvas'); c.width = S * 5; c.height = S; const x = c.getContext('2d')!; const COL = ['#7dff6a', '#ff2e9a', '#ff2e9a', '#ff5a2a', '#29e0ff'];
   PICKS.forEach((k, i) => {
     x.save(); x.translate(i * S + S / 2, S / 2); x.lineWidth = 11; x.strokeStyle = COL[i]; x.fillStyle = 'rgba(8,8,24,.86)'; x.beginPath(); x.arc(0, 0, S * 0.41, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (k === 'cash' || k === 'x2' || k === 'x3') { x.font = `${k === 'cash' ? 96 : 78}px Anton, Impact, "Arial Black", sans-serif`; x.fillText(k === 'cash' ? '$' : k.toUpperCase(), 0, 5); }
+    if (k === 'cash' || k === 'x2' || k === 'x3') { x.font = `${k === 'cash' ? 96 : 64}px Anton, Impact, "Arial Black", sans-serif`; x.fillText(k === 'cash' ? '$' : k === 'x2' ? '+x1' : '+x2' /* what it adds to the multiplier, in the words of the plan */, 0, 5); }
     else if (k === 'boom') { x.beginPath(); x.arc(-5, 10, 27, 0, 7); x.fill(); x.lineWidth = 9; x.beginPath(); x.moveTo(13, -9); x.quadraticCurveTo(22, -30, 36, -26); x.stroke(); x.fillStyle = '#ffc53a'; x.beginPath(); for (let q = 0; q < 10; q++) { const a = (q / 10) * 6.283, r = q % 2 ? 6 : 14; x.lineTo(38 + Math.cos(a) * r, -28 + Math.sin(a) * r); } x.fill(); }
     else for (const [px, py] of [[-20, -20], [20, -4], [-14, 18]]) { x.beginPath(); x.roundRect(px - 19, py - 3, 38, 13, 5); x.roundRect(px - 11, py - 13, 22, 12, 5); x.fill(); }
     x.restore();

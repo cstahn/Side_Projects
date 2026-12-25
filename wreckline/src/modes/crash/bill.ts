@@ -1,11 +1,13 @@
 /** The bill: what broke, what it costs, how it reads on the till receipt. Plain numbers, no game objects. `own` = the player's work, at the full price (deeds.ts). */
-import { BILL, PRICE } from './prices';
+import { BILL, PILE, pileWorth, PRICE } from './prices';
 import { ITEM, PIECE } from './officer';
 
 interface Row { text: string; n: number; amount: number }
 export class Bill {
   /** Before the multiplier. */ raw = 0; /** Broken with a hand on the stick, or by a blast of somebody who steers. The first hit alone feeds no fire, and neither does tapping BOOM. */ fuel = 0; lit = false; mult = 1; wrecks = 0; heavies = 0; props = 0; blasts = 0; pieces = 0; bonus = 0; /** Steps of the plan that went up without the player: a tip, not multiplied. */ luck = 0; /** Paid on top so that a plan followed to the end is worth silver. */ round = 0; private rows = new Map<string, Row>(); private pay = 0;
-  get total(): number { return Math.round(this.raw * this.mult) + this.bonus + this.luck + this.round; }
+  /** The line of the pile-up: every wreck counts, whoever did it. Not multiplied. */ get pile(): number { return pileWorth(this.wrecks); }
+  get total(): number { return Math.round(this.raw * this.mult) + this.pile + this.bonus + this.luck + this.round; }
+  /** After car(): has the pile-up just reached the next step (5, 10, 15 ...)? */ get grown(): boolean { return this.wrecks % PILE.step === 0 && this.wrecks <= PILE.step * PILE.top; }
   clear(): void { this.raw = this.fuel = this.wrecks = this.heavies = this.props = this.blasts = this.pieces = this.bonus = this.luck = this.round = this.pay = 0; this.mult = 1; this.lit = false; this.rows.clear(); }
   private add(key: string, text: string, price: number, own: boolean, n = 1): number { const amount = Math.round(price); let r = this.rows.get(key); if (!r) this.rows.set(key, (r = { text, n: 0, amount: 0 })); r.n += n; r.amount += amount; this.raw += amount; if (own && this.lit) this.fuel += amount; return amount; }
   /** What a car costs when the player breaks it: the price on every label. */ static car(def: string): number { return PRICE[def] ?? 200_000; }
@@ -26,9 +28,9 @@ export class Bill {
   /** A step that did itself. */ lucky(amount: number): void { this.luck += amount; }
   raise(by: number): void { this.mult = Math.min(BILL.multMax, this.mult + by); }
   /** Till receipt: dearest things first, the rest in one line, then the multiplier and the plan. Adds up exactly to `total`. */
-  lines(max = 6 - (this.round ? 1 : 0) - (this.luck ? 1 : 0)): { text: string; amount: number }[] {
+  lines(max = 6 - (this.pile ? 1 : 0) - (this.round ? 1 : 0) - (this.luck ? 1 : 0)): { text: string; amount: number }[] {
     const all = [...this.rows.values()].filter((r) => r.amount > 0).sort((a, b) => b.amount - a.amount), out: { text: string; amount: number }[] = [], top = all.length > max ? all.slice(0, max - 1) : all; for (const r of top) out.push({ text: r.n > 1 ? `${r.n} x ${r.text}` : r.text, amount: Math.round(r.amount) });
     if (all.length > max) out.push({ text: 'Everything else', amount: Math.round(all.slice(max - 1).reduce((s, r) => s + r.amount, 0)) });
-    const sum = out.reduce((s, r) => s + r.amount, 0), full = this.total - this.bonus - this.luck - this.round; if (this.mult > 1 || full !== sum) out.push({ text: `Multiplier x${this.mult}`, amount: full - sum }); if (this.bonus) out.push({ text: `Went to plan (${this.pay})`, amount: this.bonus }); if (this.luck) out.push({ text: 'Lucky bonus', amount: this.luck }); if (this.round) out.push({ text: 'Rounded up to silver', amount: this.round }); return out;
+    const sum = out.reduce((s, r) => s + r.amount, 0), full = this.total - this.pile - this.bonus - this.luck - this.round; if (this.mult > 1 || full !== sum) out.push({ text: `Multiplier x${this.mult}`, amount: full - sum }); if (this.pile) out.push({ text: `Pile-up, ${this.wrecks} cars`, amount: this.pile }); if (this.bonus) out.push({ text: `Went to plan (${this.pay})`, amount: this.bonus }); if (this.luck) out.push({ text: 'Lucky bonus', amount: this.luck }); if (this.round) out.push({ text: 'Rounded up to silver', amount: this.round }); return out;
   }
 }

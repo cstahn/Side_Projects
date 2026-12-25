@@ -2,21 +2,24 @@
  * Progress: levels, what they unlock, scrap, paint and upgrades. Plain data and plain functions; the only state is the save.
  *
  * Yardstick (tests/score-economy.test.ts plays it through): a newcomer gets the first car within 10 minutes,
- * a typical player owns all fourteen after about 6 hours including menus, by levels alone; whoever goes for the tasks is a good deal faster.
+ * a typical player has something new after four runs out of five and owns all fourteen after two to four hours; whoever goes for the tasks is faster.
  *
- *  - Notoriety never goes down and is never spent. Levels unlock events, and vehicles for those who have not done the vehicle's own task yet, for free.
+ *  - Notoriety never goes down and is never spent. EVERY LEVEL BRINGS EXACTLY ONE NEW THING (v0.3): a vehicle, an arena, a race or a paint (`ladder`).
+ *    Is it yours already (a vehicle won by its task, an old save), the next locked race or paint comes early instead: no level is ever empty.
+ *  - `level` in the lists of races and arenas says how HARD they are, not when they open. When they open: opensAt(id), eventOpen(save, id).
  *  - Scrap is spent on paint and three upgrade lines per car. The first upgrade is affordable after the first run.
  */
 import type { DistrictId, ModeId } from '../core/types';
 import type { ISave, RunResult, SaveData } from '../core/contracts';
 
 // ------------------------------------------------------------------ levels
-export const MAX_LEVEL = 40;
-const FIRST_STEP = 1000, STEP_GROWTH = 680;
+export const MAX_LEVEL = 60;
+/** The first level comes with the first run, whatever happens in it; the others are about one good run apart. Tried on 200 recorded runs of nine careers: 2 or 3 of 25 runs bring nothing, never two in a row. */
+const FIRST_STEP = 1200, STEP = 2000, STEP_GROWTH = 60;
 /** Total notoriety needed to be at `level` (level 1 needs nothing). */
 export const levelAt = (level: number): number => {
-  const n = Math.max(0, Math.min(MAX_LEVEL, level) - 1);
-  return FIRST_STEP * n + (STEP_GROWTH * n * (n - 1)) / 2;
+  const n = Math.max(0, Math.min(MAX_LEVEL, level) - 2);
+  return level < 2 ? 0 : FIRST_STEP + STEP * n + (STEP_GROWTH * n * (n - 1)) / 2;
 };
 export function levelFor(notoriety: number): number {
   let l = 1;
@@ -28,7 +31,9 @@ export function levelProgress(notoriety: number): { level: number; into: number;
   const level = levelFor(notoriety), a = levelAt(level), need = level >= MAX_LEVEL ? 0 : levelAt(level + 1) - a, into = Math.max(0, notoriety - a);
   return { level, into, need, share: need ? Math.min(1, into / need) : 1 };
 }
-export const levelGift = (level: number) => 100 + 20 * level;
+/** Scrap for every level. A level that has nothing left to give pays more (NOTHING_LEFT). */
+export const levelGift = (_level: number) => 120;
+const NOTHING_LEFT = 400;
 
 // ------------------------------------------------------------------ cars
 /** What wins a vehicle. `have` reads it from the save; reaching `level` always works too, so nobody is ever stuck. */
@@ -43,19 +48,19 @@ const starred = (stars: number, id = '') => (d: SaveData): number => { let n = 0
 /** All fourteen, in the order of docs/VEHICLES-v0.1.md. Beating a rival three times also wins the one they drive (src/modes/duel.ts). */
 export const CARS: readonly CarUnlock[] = [
   { id: 'rivet', name: 'RIVET', level: 1 },
-  { id: 'pico', name: 'PICO', level: 3 },
-  { id: 'tusk', name: 'TUSK', level: 7, task: { text: 'Wreck 60 cars in traffic', need: 60, have: tally('traffic') } },
-  { id: 'dunerat', name: 'DUNE RAT', level: 11, task: { text: 'Land 8 big jumps', need: 8, have: (d) => d.found.reduce((n, f) => n + (/(^|-)jump-/.test(f) ? 1 : 0), 0) } },
-  { id: 'oldflame', name: 'OLD FLAME', level: 13, task: { text: 'Win 5 duels', need: 5, have: tally('duels') } },
-  { id: 'meter', name: 'FARE ENOUGH', level: 15, task: { text: 'Finish 10 side tasks', need: 10, have: tally('tasks') } },
-  { id: 'vesper', name: 'VESPER', level: 17, task: { text: 'Win 5 races', need: 5, have: tally('wins') } },
-  { id: 'towtruck', name: 'FINAL NOTICE', level: 19, task: { text: 'Win the Repo Men job 3 times', need: 3, have: tally('repo') } },
-  { id: 'ballast', name: 'BALLAST', level: 22, task: { text: '2 stars in 2 arena events', need: 2, have: starred(2, 'arena-') } },
-  { id: 'highchair', name: 'HIGH CHAIR', level: 24, task: { text: 'Take the gate on 6 dirt tracks', need: 6, have: (d) => DIRT_GATES.reduce((n, g) => n + (d.found.includes(g) ? 1 : 0), 0) } },
-  { id: 'lastsupper', name: 'LAST SUPPER', level: 26, task: { text: 'Find 45 hidden things', need: 45, have: (d) => d.found.length } },
-  { id: 'nightbus', name: 'NIGHT SERVICE', level: 28, task: { text: 'Silver at 4 crash sites', need: 4, have: starred(2, 'crash-') } },
-  { id: 'switchblade', name: 'SWITCHBLADE', level: 30, task: { text: '3 stars in 12 events', need: 12, have: starred(3) } },
-  { id: 'premium', name: 'PREMIUM', level: 32, task: { text: 'Gold at 5 crash sites', need: 5, have: starred(3, 'crash-') } },
+  { id: 'pico', name: 'PICO', level: 2 },
+  { id: 'tusk', name: 'TUSK', level: 6, task: { text: 'Wreck 60 cars in traffic', need: 60, have: tally('traffic') } },
+  { id: 'dunerat', name: 'DUNE RAT', level: 10, task: { text: 'Land 8 big jumps', need: 8, have: (d) => d.found.reduce((n, f) => n + (/(^|-)jump-/.test(f) ? 1 : 0), 0) } },
+  { id: 'oldflame', name: 'OLD FLAME', level: 14, task: { text: 'Win 5 duels', need: 5, have: tally('duels') } },
+  { id: 'meter', name: 'FARE ENOUGH', level: 18, task: { text: 'Finish 10 side tasks', need: 10, have: tally('tasks') } },
+  { id: 'vesper', name: 'VESPER', level: 22, task: { text: 'Win 5 races', need: 5, have: tally('wins') } },
+  { id: 'towtruck', name: 'FINAL NOTICE', level: 27, task: { text: 'Win the Repo Men job 3 times', need: 3, have: tally('repo') } },
+  { id: 'ballast', name: 'BALLAST', level: 32, task: { text: '2 stars in 2 arena events', need: 2, have: starred(2, 'arena-') } },
+  { id: 'highchair', name: 'HIGH CHAIR', level: 37, task: { text: 'Take the gate on 6 dirt tracks', need: 6, have: (d) => DIRT_GATES.reduce((n, g) => n + (d.found.includes(g) ? 1 : 0), 0) } },
+  { id: 'lastsupper', name: 'LAST SUPPER', level: 42, task: { text: 'Find 45 hidden things', need: 45, have: (d) => d.found.length } },
+  { id: 'nightbus', name: 'NIGHT SERVICE', level: 47, task: { text: 'Silver at 4 crash sites', need: 4, have: starred(2, 'crash-') } },
+  { id: 'switchblade', name: 'SWITCHBLADE', level: 53, task: { text: '3 stars in 12 events', need: 12, have: starred(3) } },
+  { id: 'premium', name: 'PREMIUM', level: 60, task: { text: 'Gold at 5 crash sites', need: 5, have: starred(3, 'crash-') } },
 ];
 export const STARTER = CARS[0].id;
 export const carEarned = (d: SaveData, c: CarUnlock): boolean => d.level >= c.level || (!!c.task && c.task.have(d) >= c.task.need);
@@ -67,7 +72,7 @@ export function carHint(d: SaveData, id: string): string {
 }
 
 // ------------------------------------------------------------------ events
-export interface EventUnlock { id: string; mode: ModeId; name: string; district: DistrictId; level: number; blurb: string }
+export interface EventUnlock { id: string; mode: ModeId; name: string; district: DistrictId; /** How hard it is, 1..28. When it opens: opensAt(). */ level: number; blurb: string }
 export const EVENTS: readonly EventUnlock[] = [
   { id: 'roam', mode: 'roam', name: 'Splinter Bay', district: 'glasshouse', level: 1, blurb: 'The whole city. No plan.' },
   { id: 'race-glass', mode: 'race', name: 'Glass Half Empty', district: 'glasshouse', level: 1, blurb: 'Three laps of expensive windows.' },
@@ -77,26 +82,25 @@ export const EVENTS: readonly EventUnlock[] = [
   { id: 'race-candy', mode: 'race', name: 'Sugar Rush', district: 'candy', level: 1, blurb: 'Along the beach, round the houses, round again.' },
   { id: 'pile-docks', mode: 'pileup', name: 'Container Error', district: 'rustwater', level: 5, blurb: 'Lorries, a crossroads, a full tank.' },
   { id: 'race-red', mode: 'race', name: 'Red Eye', district: 'redrock', level: 6, blurb: 'Canyon run with a great deal of cliff.' },
-  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'The Bowl again, and big lorries keep driving in. They pay best.' },
+  { id: 'arena-heavy', mode: 'arena', name: 'Heavy Company', district: 'redrock', level: 8, blurb: 'Afternoon in the Bowl, with fuel drums in the middle. Lorries keep driving in and pay double.' },
   { id: 'race-glass2', mode: 'race', name: 'Corner Office', district: 'glasshouse', level: 9, blurb: 'Tight, tall and full of glass.' },
   { id: 'pile-pier', mode: 'pileup', name: 'Boardwalk Tax', district: 'candy', level: 10, blurb: 'Stalls count as damages.' },
   { id: 'pile-canyon', mode: 'pileup', name: 'Rock Bottom', district: 'redrock', level: 12, blurb: 'A long way down to the junction.' },
   { id: 'race-rust2', mode: 'race', name: 'Dock Block', district: 'rustwater', level: 13, blurb: 'The bridge may or may not be there.' },
-  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'redrock', level: 15, blurb: 'The Bowl, wet, with lightning. Most points wins.' },
+  { id: 'arena-storm', mode: 'arena', name: 'Foul Weather Friends', district: 'redrock', level: 15, blurb: 'The Bowl in a storm, full of tyre walls. Wreck whoever leads: that pays three times.' },
   { id: 'pile-mall', mode: 'pileup', name: 'Everything Must Go', district: 'glasshouse', level: 17, blurb: 'Closing-down sale. Very closing. Very down.' },
   { id: 'race-candy2', mode: 'race', name: 'Pier Pressure', district: 'candy', level: 18, blurb: 'Fast, narrow, wooden.' },
   { id: 'pile-tunnel', mode: 'pileup', name: 'Tunnel Vision', district: 'redrock', level: 20, blurb: 'One way in. Many ways to pay.' },
   { id: 'race-red2', mode: 'race', name: 'Loose Gravel', district: 'redrock', level: 23, blurb: 'The quarry road, at night, in rain.' },
-  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Three minutes of storm, lorries and everyone who hates you. Most points wins.' },
+  { id: 'arena-last', mode: 'arena', name: 'Overkill Invitational', district: 'redrock', level: 24, blurb: 'Sunset, petrol pumps and everyone who hates you. Double damage for the last ninety seconds.' },
   { id: 'pile-fuel', mode: 'pileup', name: 'Premium Unleaded', district: 'rustwater', level: 25, blurb: 'The fuel depot was a mistake.' },
   { id: 'race-ring', mode: 'race', name: 'The Write-Off', district: 'glasshouse', level: 28, blurb: 'All four districts. The whole ring.' },
 ];
-export const eventOpen = (d: SaveData, id: string) => { const e = EVENTS.find((x) => x.id === id); return !e || d.level >= e.level; };
 
 // ------------------------------------------------------------------ paint
 /** Colours of real car paint (v0.2): deep, never neon. The save keeps colours as '#rrggbb'. Underglow '#000000' means none. Paying resprays one slot of one car. */
-export interface Paint { id: string; name: string; hex: string; price: number; level: number }
-const P = (id: string, name: string, hex: string, price = 0, level = 1): Paint => ({ id, name, hex, price, level });
+export interface Paint { id: string; name: string; hex: string; price: number; /** Opens at this level. Set by deal(). */ level: number; /** Its level until v0.2: whoever had it keeps it. Also its place in the order. */ readonly was: number }
+const P = (id: string, name: string, hex: string, price = 0, was = 1): Paint => ({ id, name, hex, price, level: was, was });
 export const PAINTS: readonly Paint[] = [
   P('exit', 'Fire Exit', '#a8200f'), P('sodium', 'Street Lamp', '#c9560f'), P('ink', 'Wet Tarmac', '#16181c'), P('bone', 'Bone', '#d9d5cb'), P('steel', 'Bare Steel', '#83888c'),
   P('stop', 'Stop Light', '#9e0e18', 60), P('pool', 'Night Pool', '#13688f', 60), P('volt', 'High Voltage', '#dcb511', 60), P('moss', 'Dock Moss', '#46553f', 60),
@@ -110,6 +114,37 @@ export const GLOWS: readonly Paint[] = [
   P('green', 'Lime', '#7dff6a', 100, 6), P('violet', 'Violet', '#9a5cff', 100, 9), P('red', 'Hot Coil', '#ff3b2f', 150, 13), P('white', 'Showroom', '#f4f7ff', 150, 18),
 ];
 export type PaintSlot = 'a' | 'b' | 'glow';
+
+// ------------------------------------------------------------------ the ladder: one new thing on every level
+export interface Rung { kind: 'car' | 'arena' | 'race' | 'paint' | 'glow'; id: string; name: string }
+export interface RaceRow { id: string; name: string; level: number }
+const ARENA_AT = [3, 15, 30, 45];
+const at = new Map<string, number>(), hard = new Map<string, number>(); let rungs: (Rung | undefined)[] = [];
+/**
+ * Deals everything that can be won over the levels 2 to 60. Called with the races of the map (src/modes/races.ts), so a race that is renamed, added or
+ * taken away needs no change here. Vehicles and arenas have fixed places, races (easy ones first) and paints share the rest evenly. The races of
+ * difficulty 1 are open from the start, and so many of the next ones that every level is left with exactly one thing.
+ */
+export function deal(races: readonly RaceRow[]): void {
+  const L = [...races].sort((a, b) => a.level - b.level), P0 = [...PAINTS, ...GLOWS].filter((p) => p.was > 1).sort((a, b) => a.was - b.was), S: (Rung | undefined)[] = []; at.clear(); hard.clear();
+  for (const e of EVENTS) hard.set(e.id, e.level); for (const e of L) hard.set(e.id, e.level);
+  for (const c of CARS) if (c.level > 1) S[c.level] = { kind: 'car', id: c.id, name: c.name };
+  EVENTS.filter((e) => e.mode === 'arena').forEach((e, i) => { let l = ARENA_AT[i] ?? 50; while (S[l]) l++; S[l] = { kind: 'arena', id: e.id, name: e.name }; at.set(e.id, l); });
+  const rest: number[] = []; for (let l = 2; l <= MAX_LEVEL; l++) if (!S[l]) rest.push(l);
+  const free = Math.max(L.filter((e) => e.level <= 1).length, L.length + P0.length - rest.length), R = L.slice(free); for (const e of L.slice(0, free)) at.set(e.id, 1); let r = 0, p = 0;
+  rest.forEach((l, i) => {
+    const want = Math.floor(((i + 1) * P0.length) / rest.length), q = p < want || r >= R.length ? P0[p] : undefined; if (q) { p++; q.level = l; S[l] = { kind: GLOWS.includes(q) ? 'glow' : 'paint', id: q.id, name: q.name }; } else if (r < R.length) { const e = R[r++]; at.set(e.id, l); S[l] = { kind: 'race', id: e.id, name: e.name }; }
+  }); rungs = S;
+}
+/** What a level brings. */ export const rungOf = (level: number): Rung | undefined => rungs[level];
+/** The level that opens a race or an arena. 1 = from the start, and for everything that is not on the ladder. */
+export const opensAt = (id: string): number => at.get(id) ?? 1;
+/** Open by level, dealt early, open in v0.2 already (`was` = the level then), or driven before: nobody loses an event. */
+export const eventOpen = (d: SaveData, id: string): boolean => d.level >= opensAt(id) || !!d.early?.includes(id) || (hard.get(id) ?? 99) <= (d.was ?? 0) || !!d.events[id];
+export const paintOpen = (d: SaveData, p: Paint): boolean => d.level >= p.level || p.was <= (d.was ?? 0) || !!d.early?.includes('paint-' + p.id);
+const has = (d: SaveData, r: Rung): boolean => (r.kind === 'car' ? d.owned.includes(r.id) : r.kind === 'paint' || r.kind === 'glow' ? paintOpen(d, [...PAINTS, ...GLOWS].find((p) => p.id === r.id)!) : eventOpen(d, r.id));
+/** The next thing the next level brings to this player: its own rung, or the one that comes early because that one is theirs. */
+export function nextRung(d: SaveData): Rung | undefined { const own = rungs[d.level + 1]; if (own && !has(d, own)) return own; for (let l = d.level + 2; l <= MAX_LEVEL; l++) { const r = rungs[l]; if (r && r.kind !== 'car' && !has(d, r)) return r; } return undefined; }
 export const STOCK: Record<string, { a: string; b: string; glow: string }> = {
   rivet: { a: '#a8200f', b: '#d9d5cb', glow: '#000000' }, pico: { a: '#dcb511', b: '#16181c', glow: '#000000' },
   tusk: { a: '#46553f', b: '#16181c', glow: '#000000' }, vesper: { a: '#41244f', b: '#a29fb0', glow: '#000000' },
@@ -138,7 +173,7 @@ export function paintPrice(d: SaveData, car: string, slot: PaintSlot, id: string
 }
 export function buyPaint(save: ISave, car: string, slot: PaintSlot, id: string): boolean {
   const d = save.d, p = (slot === 'glow' ? GLOWS : PAINTS).find((x) => x.id === id), price = paintPrice(d, car, slot, id);
-  if (!p || !d.owned.includes(car) || d.scrap < price || (price > 0 && d.level < p.level)) return false;
+  if (!p || !d.owned.includes(car) || d.scrap < price || (price > 0 && !paintOpen(d, p))) return false;
   d.scrap -= price; d.paint[car] = { ...paintOf(d, car), [slot]: p.hex }; save.touch();
   return true;
 }
@@ -172,7 +207,7 @@ export function selectCar(save: ISave, car: string): boolean {
 
 // ------------------------------------------------------------------ rewards
 /** What a race pays for places 1 to 6 (and everybody behind). Who does not come home gets the bus fare. */
-export const RACE_SCRAP = [360, 240, 175, 105, 85, 70], /** Per minute. */ RACE_FAME = [1280, 1060, 860, 440, 380, 320];
+export const RACE_SCRAP = [360, 240, 175, 105, 85, 70], /** Per minute. */ RACE_FAME = [1280, 1060, 860, 440, 380, 320], /** For coming home at all: a short race that went wrong still moves the bar a good bit. */ HOME_FAME = 500;
 type Earned = Pick<RunResult, 'mode' | 'score' | 'bestChain' | 'wrecks' | 'smashes' | 'place' | 'stars'>;
 /** RunResult.score is banked chain points, except in Pile-Up, where it is the bill in dollars, and in the Bowl, where it is arena points. This turns them into chain points, so a two-star result is worth about the same everywhere. */
 export const SCORE_SCALE: Record<ModeId, number> = { race: 1, roam: 1, arena: 25, pileup: 0.12 };
@@ -191,9 +226,9 @@ export function rewardFor(run: Earned, seconds?: number): { scrap: number; notor
   const pace = Math.sqrt(score / min);
   if (r.mode === 'race') { // the place is what counts, a win about three times a fourth place. Wrecks and tricks are pocket money on top
     const home = r.stars > 0 && place < 99, i = Math.min(place, 6) - 1, tricks = Math.min(1, score / min / 60000), bits = Math.min(20, r.smashes * 0.4) + Math.min(20, r.wrecks * 4);
-    return { scrap: Math.round(((home ? RACE_SCRAP[i] * Math.min(2, Math.max(0.8, min / 1.5)) : 40) + bits) / 5) * 5, notoriety: Math.round((home ? RACE_FAME[i] * Math.min(6, Math.max(0.8, min)) : 250) + 220 * Math.min(6, min) * tricks + Math.min(150, Math.sqrt(r.bestChain) * 0.5)) };
+    return { scrap: Math.round(((home ? RACE_SCRAP[i] * Math.min(2, Math.max(0.8, min / 1.5)) : 40) + bits) / 5) * 5, notoriety: Math.round((home ? HOME_FAME + RACE_FAME[i] * Math.min(6, Math.max(0.8, min)) : 250) + 220 * Math.min(6, min) * tricks + Math.min(150, Math.sqrt(r.bestChain) * 0.5)) };
   }
-  const notoriety = 5 * pace * min + Math.sqrt(r.bestChain) + 150 * r.stars + (place === 1 ? 500 : place === 2 ? 300 : place === 3 ? 200 : 0) + (score > 0 ? 100 : 0);
+  const notoriety = (r.mode === 'arena' ? 4 : 3.5) * pace * min + Math.sqrt(r.bestChain) + 150 * r.stars + (place === 1 ? 500 : place === 2 ? 300 : place === 3 ? 200 : 0) + (score > 0 ? 100 : 0);
   const scrap = (score > 0 ? 50 : 0) + 20 * Math.min(8, min) + Math.min(60 * Math.max(1, min), r.smashes) + Math.min(80 * Math.max(1, min), 8 * r.wrecks) + 40 * r.stars + (place === 1 ? 150 : place === 2 ? 90 : place === 3 ? 60 : 0);
   return { scrap: Math.round(scrap / 5) * 5, notoriety: Math.round(notoriety) };
 }
@@ -202,18 +237,31 @@ export interface Unlock { kind: 'level' | 'car' | 'event' | 'paint'; id: string;
 /** Brings level and garage up to date with the save. Call it after anything that could unlock something (a found billboard, a finished task). */
 export function checkUnlocks(save: ISave): Unlock[] {
   const d = save.d, out: Unlock[] = [], from = d.level, to = Math.max(from, levelFor(d.notoriety));
-  d.level = to;
-  if (to > from) {
-    for (let l = from + 1; l <= to; l++) d.scrap += levelGift(l);
-    out.push({ kind: 'level', id: String(to), name: `Level ${to}`, text: `LEVEL ${to}` });
+  if (to > from) out.push({ kind: 'level', id: String(to), name: `Level ${to}`, text: `LEVEL ${to}` });
+  // one step after the other: what a level brings depends on what the one before has brought
+  for (let l = from + 1; l <= to; l++) {
+    const r = nextRung(d), own = !!r && r === rungs[l]; d.scrap += levelGift(l); d.level = l; if (!r) { d.scrap += NOTHING_LEFT; continue; } if (r.kind === 'car') continue; const paint = r.kind === 'paint' || r.kind === 'glow'; if (!own) (d.early ??= []).push(paint ? 'paint-' + r.id : r.id);
+    out.push(paint ? { kind: 'paint', id: r.id, name: r.name, text: `NEW PAINT: ${r.name.toUpperCase()}` } : { kind: 'event', id: r.id, name: r.name, text: `NEW EVENT: ${r.name.toUpperCase()}` });
   }
   for (const c of CARS) if (!d.owned.includes(c.id) && carEarned(d, c)) {
     d.owned.push(c.id); out.push({ kind: 'car', id: c.id, name: c.name, text: `NEW CAR: ${c.name}` });
   }
-  for (const e of EVENTS) if (e.mode !== 'pileup' && e.level > from && e.level <= to) out.push({ kind: 'event', id: e.id, name: e.name, text: `NEW EVENT: ${e.name.toUpperCase()}` });
-  for (const p of [...PAINTS, ...GLOWS]) if (p.level > from && p.level <= to) out.push({ kind: 'paint', id: p.id, name: p.name, text: `NEW PAINT: ${p.name.toUpperCase()}` });
   if (out.length) save.touch();
   return out;
+}
+/** Lists without a map (tests, tools): the rows of the menu. The game deals again as soon as the races of the map are known. */
+deal(EVENTS.filter((e) => e.mode === 'race'));
+export interface NewRules { level: number; scrap: number; cars: string[]; events: number; paints: number }
+/**
+ * A save from v0.2 (save.ts sets `rules`) meets the new table: everything it brings is given at once, and told on ONE card instead of thirty.
+ * Null when there is nothing to tell. Call it once the races of the map are known.
+ */
+export function newRules(save: ISave): NewRules | null {
+  const d = save.d; if (!d.rules) return null; d.rules = 0; const scrap = d.scrap, from = d.level, got = checkUnlocks(save), n = (k: Unlock['kind']) => got.filter((u) => u.kind === k); save.touch();
+  // what stands on a lower rung than before is open without a level-up: count that as well
+  let events = n('event').length; for (const [id, l] of at) if (l > 1 && l <= from && !d.events[id] && (hard.get(id) ?? 99) > (d.was ?? 0)) events++;
+  const paints = n('paint').length + [...PAINTS, ...GLOWS].filter((p) => p.level <= from && p.was > (d.was ?? 0)).length, r = { level: d.level, scrap: d.scrap - scrap, cars: n('car').map((u) => u.name), events, paints };
+  return r.scrap || r.cars.length || r.events || r.paints ? r : null;
 }
 /** Outside runs: tasks, records and collectibles. */
 export function reward(save: ISave, scrap: number, notoriety: number): Unlock[] {

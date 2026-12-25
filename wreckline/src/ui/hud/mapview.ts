@@ -14,10 +14,11 @@ import { font } from '../fonts';
 import { openSea } from '../../world/horizon';
 import type { Terrain } from '../../world/terrain';
 import { WILDS } from '../../world/districts/wilds-road';
-import { dirtLanes, hidden, landmarks, starts, trucks, type Seen, type SiteCard } from '../places';
+import { dirtLanes, hidden, landmarks, starts, trucks, type Hidden, type Seen, type SiteCard } from '../places';
+import type { Collectible } from '../../tasks/collect';
 
 /** Which kinds of marks are on. One choice for the big map and the round one, kept until it is changed again. */
-export const filters = { start: true, site: true, landmark: true, hidden: true, rival: true };
+export const filters = { start: true, site: true, landmark: true, piece: true, hidden: true, rival: true };
 try { Object.assign(filters, JSON.parse(localStorage.getItem('wl.mapmarks') ?? '{}')); } catch { /* private mode, tests */ }
 export function keepFilters(): void { try { localStorage.setItem('wl.mapmarks', JSON.stringify(filters)); } catch { /* not stored */ } }
 
@@ -34,11 +35,22 @@ export function streets(x: CanvasRenderingContext2D, w: IWorld, scale: number, l
 }
 
 // ------------------------------------------------------------------ marks
-/** rival = arrow, set piece = diamond, job = ring with a dot, start line = flag, crash site = burst in a triangle, hidden = small square. */
-export type MarkKind = 'ask' | 'rival' | 'piece' | 'breaker' | 'target' | 'start' | 'site' | 'hidden' | 'got' | 'mark';
+/** A find on the map: seen from the road once, or all of a district after ten of them (tasks/hunt.ts). */
+const shown = (g: Game, seen: Seen | null, h: Hidden): boolean => !!seen?.has(h.id) || !!(g.tasks as unknown as { collect?: { hunt?: { shows(c: Collectible): boolean } } }).collect?.hunt?.shows(h as Collectible);
+/** The sign of its own that a find gets once it is yours. */
+const emblem = (h: Hidden): MarkKind => ((h as { secret?: boolean }).secret ? 'key' : h.kind);
+/** rival = arrow, set piece = diamond, job = ring with a dot, start line = flag, crash site = burst in a triangle, landmark = pin. A find that is still open = ? in a disc; found: a broken board, an open gate, a leap over a ramp, a key. */
+export type MarkKind = 'ask' | 'billboard' | 'gate' | 'jump' | 'key' | 'pin' | 'rival' | 'piece' | 'breaker' | 'target' | 'start' | 'site' | 'hidden' | 'got' | 'mark';
 export function mark(x: CanvasRenderingContext2D, k: MarkKind, px: number, py: number, r: number, color: string, turn = 0, pulse = 0): void {
   x.save(); x.translate(px, py); x.lineJoin = 'round';
   if (k === 'ask') { x.beginPath(); x.arc(0, 0, r * 1.5, 0, TAU); x.fillStyle = INK; x.fill(); x.lineWidth = r * 0.25; x.strokeStyle = color; x.stroke(); x.fillStyle = color; x.font = font('w', 700, r * 2.1); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 0, r * 0.12); }
+  else if (k === 'billboard' || k === 'gate' || k === 'jump' || k === 'key') {   // lines on a dark edge, one shape each
+    const L = new Path2D(); if (k === 'billboard') { L.moveTo(-r * 1.3, -r); L.lineTo(-r * 0.1, -r); L.lineTo(-r * 0.5, 0); L.lineTo(-r * 1.3, 0); L.closePath(); L.moveTo(r * 0.45, -r * 1.05); L.lineTo(r * 1.3, -r); L.lineTo(r * 1.3, 0); L.lineTo(r * 0.1, 0); L.closePath(); L.moveTo(0, r * 0.2); L.lineTo(0, r * 1.2); }
+    else if (k === 'gate') { L.moveTo(-r * 1.1, r); L.lineTo(-r * 1.1, -r); L.moveTo(r * 1.1, r); L.lineTo(r * 1.1, -r); L.moveTo(-r * 1.1, -r * 0.6); L.lineTo(-r * 0.3, 0); L.lineTo(-r * 0.3, r); L.moveTo(r * 1.1, -r * 0.6); L.lineTo(r * 0.3, 0); L.lineTo(r * 0.3, r); }
+    else if (k === 'jump') { L.moveTo(-r * 1.3, r); L.lineTo(r * 0.1, r); L.lineTo(r * 0.1, r * 0.2); L.closePath(); L.moveTo(-r * 0.6, -r * 0.1); L.quadraticCurveTo(r * 0.5, -r * 1.6, r * 1.3, r * 0.1); }
+    else { L.arc(-r * 0.6, 0, r * 0.6, 0, TAU); L.moveTo(0, 0); L.lineTo(r * 1.4, 0); L.lineTo(r * 1.4, r * 0.7); L.moveTo(r * 0.8, 0); L.lineTo(r * 0.8, r * 0.55); }
+    x.lineCap = 'round'; x.strokeStyle = INK; x.lineWidth = r * 1.15; x.stroke(L); x.strokeStyle = color; x.lineWidth = r * 0.42; x.stroke(L);
+  } else if (k === 'pin') { const t = () => { x.beginPath(); x.arc(0, -r * 0.7, r, Math.PI * 0.82, Math.PI * 0.18); x.lineTo(0, r * 1.2); x.closePath(); }; t(); x.strokeStyle = INK; x.lineWidth = r * 0.8; x.stroke(); x.fillStyle = color; x.fill(); x.beginPath(); x.arc(0, -r * 0.7, r * 0.38, 0, TAU); x.fillStyle = INK; x.fill(); }
   else if (k === 'rival') { x.rotate(turn); x.beginPath(); x.moveTo(0, -r * 1.25); x.lineTo(r, r); x.lineTo(0, r * 0.45); x.lineTo(-r, r); x.closePath(); x.lineWidth = r * 0.7; x.strokeStyle = INK; x.stroke(); x.fillStyle = color; x.fill(); }
   else if (k === 'piece' || k === 'breaker') {
     const s = r * (k === 'breaker' ? 1.35 : 1) * 0.75; x.rotate(Math.PI / 4); x.lineWidth = r * 0.8; x.strokeStyle = INK; x.strokeRect(-s, -s, s * 2, s * 2); x.fillStyle = color; x.fillRect(-s, -s, s * 2, s * 2); if (k === 'breaker') { x.fillStyle = '#fff'; x.fillRect(-s * 0.4, -s * 0.4, s * 0.8, s * 0.8); }
@@ -184,11 +196,11 @@ export class MiniMap {
     };
     const pulse = (this.t * 1.1) % 1, num_ = font('n', 750, 8 * u); x.textAlign = 'center'; x.textBaseline = 'middle';
     if (!race) {
-      const roam = V.mode === 'roam' || !!V.crash, F = filters; if (F.hidden) for (const h of hidden(g)) if (roam && !this.seen.got(h.id) && Math.abs(h.pos.x - p.pos.x) < 120 && Math.abs(h.pos.z - p.pos.z) < 120 && Math.hypot(h.pos.x - p.pos.x, h.pos.z - p.pos.z) < 120) put(h.pos, 'ask', 3.4 * u, '#ffffff', 0, false); else if (this.seen.has(h.id)) put(h.pos, this.seen.got(h.id) ? 'got' : 'hidden', 2 * u, this.seen.got(h.id) ? '#8b93a0' : pal.bank, 0, false);
+      const roam = V.mode === 'roam' || !!V.crash, F = filters; if (F.hidden) for (const h of hidden(g)) { const ax = Math.abs(h.pos.x - p.pos.x), az = Math.abs(h.pos.z - p.pos.z); if (ax + az > this.range * 1.9) continue; if (this.seen.got(h.id)) put(h.pos, emblem(h), 2.3 * u, '#aab2be', 0, false); else if ((roam && ax < 120 && az < 120 && Math.hypot(ax, az) < 120) || shown(g, this.seen, h)) put(h.pos, 'ask', 3.4 * u, '#ffffff', 0, false); }
       if (roam && F.start) for (const s of starts(g)) if (s.open) put(s.pos, 'start', 3 * u, pal.boost, 0, false);
       const cr = V.crash; if (!F.site) { /* switched off */ } else if (cr) for (const s of cr.sites) put(s.pos, 'site', (s.id === cr.suggest ? 4.2 : 3.2) * u, medalColor(s.medal), 0, s.id === cr.suggest); else if (roam) for (const s of g.world.data?.sites ?? []) put(s.ring as V3, 'site', 3.2 * u, pal.heat, 0, false);
     }
-    for (const s of g.setpieces.list) if (!s.fired) put(s.pos, s.routeBreaker ? 'breaker' : 'piece', 3 * u, pal.mayhem, 0, false);
+    if (filters.piece || race) for (const s of g.setpieces.list) if (!s.fired) put(s.pos, s.routeBreaker ? 'breaker' : 'piece', 3 * u, pal.mayhem, 0, false);
     if (race) for (const q of race.checkpoints) { if (q.state === 'next') continue; if (q.state !== 'done') put(q.pos, 'target', 2.6 * u, '#ffffff', 0, false, 0.4); }
     const n = V.next; if (n) put(n, 'target', 4 * u, pal.boost, 0, true, pulse);
     for (const q of trucks(g)) put(q.pos, 'mark', 3 * u, (this.t * 2.2) % 1 < 0.6 ? GILT : '#ffffff', 0, true);
@@ -203,7 +215,7 @@ export class MiniMap {
 }
 
 // ------------------------------------------------------------------ the whole bay
-export interface Pick { kind: 'start' | 'site' | 'landmark' | 'hidden' | 'rival' | 'point'; id: string; pos: V3 }
+export interface Pick { kind: 'start' | 'site' | 'landmark' | 'hidden' | 'rival' | 'piece' | 'point'; id: string; pos: V3 }
 /** North up, with pan and zoom. `show` holds the layers that are switched on. */
 /** The names beside marks. */ const LABEL = (): string => font('n', 600, 12);
 /** Metres in the city. `tall`: where they stand on a screen that has no sea left and right of the city. */ const REGIONS: readonly { id: string; name: string; at: readonly [number, number]; tall?: readonly [number, number] }[] = [{ id: 'redrock', name: 'Redrock', at: [1080, -640], tall: [800, -790] }, { id: 'rustwater', name: 'Rustwater', at: [-1200, 100], tall: [-1000, -560] }, { id: 'glasshouse', name: 'Glasshouse', at: [205, -335] }, { id: 'candy', name: 'Candy Coast', at: [-315, 940] }, { id: 'hill', name: 'Reservoir|Hill', at: [1160, 120], tall: [760, 925] }];
@@ -270,12 +282,12 @@ export class BigMap {
     this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.6, 1.3 + (this.zoom - 1) * 0.08), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
     x.font = LABEL(); x.textAlign = 'left'; x.textBaseline = 'middle'; x.lineJoin = 'round'; this.boxes.length = 0; const wide = this.zoom >= 1.45 && !g.modes.view.race, own = !this.plain && g.playing ? g.vehicles.player.pos : null; this.keep = own ? [X(own) - 24, Y(own) - 24, 48, 62] : null;
     // names keep clear of marks, and the name of what you picked comes first
-    const spot = (p: V3) => this.boxes.push(X(p) - 5, Y(p), 10); if (wide && !this.plain) { if (Z.start) for (const s of starts(g)) spot(s.pos); if (Z.site) for (const s of this.sites) if (s.pos) spot(s.pos); if (Z.landmark) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) spot(l.pos); for (const s of g.setpieces.list) spot(s.pos); }
+    const spot = (p: V3) => this.boxes.push(X(p) - 5, Y(p), 10); if (wide && !this.plain) { if (Z.start) for (const s of starts(g)) spot(s.pos); if (Z.site) for (const s of this.sites) if (s.pos) spot(s.pos); if (Z.landmark) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) spot(l.pos); if (Z.piece) for (const s of g.setpieces.list) spot(s.pos); if (Z.hidden) for (const h of hidden(g)) if (!this.seen?.got(h.id) && shown(g, this.seen, h)) spot(h.pos); }
     if (sel) { const n = sel.kind === 'start' ? starts(g).find((s) => s.id === sel.id)?.name : sel.kind === 'site' ? this.sites.find((s) => s.id === sel.id)?.name : ''; if (n) this.boxes.push(X(sel.pos) - 6, Y(sel.pos), x.measureText(title(n)).width + 24 * u); }
     if (!this.plain) {
-      if (Z.hidden) for (const c of hidden(g)) { const got = this.seen?.got(c.id); if (got || this.seen?.has(c.id)) mark(x, got ? 'got' : 'hidden', X(c.pos), Y(c.pos), (got ? 2.4 : 2.8) * u, got ? pal.bank : '#ffffff'); }
-      if (Z.landmark) for (const l of landmarks(g)) { if (l.secret && !this.seen?.has(l.id)) continue; const a = X(l.pos), c = Y(l.pos); mark(x, 'mark', a, c, 2.2 * u, '#c3cad6'); if (wide || is('landmark', l.id)) this.label(x, title(l.name), a + 7, c, '#c3cad6'); }
-      for (const s of g.setpieces.list) { x.globalAlpha = s.fired ? 0.3 : 1; mark(x, s.routeBreaker ? 'breaker' : 'piece', X(s.pos), Y(s.pos), 3.6 * u, pal.mayhem); x.globalAlpha = 1; }
+      if (Z.hidden) { const F = hidden(g), n = Math.min(1, 0.72 + (this.zoom - 1) * 0.3); /* the whole city: smaller, so that the streets can still be seen */ for (const c of F) if (this.seen?.got(c.id)) mark(x, emblem(c), X(c.pos), Y(c.pos), 3.3 * u * n, pal.bank); for (const c of F) if (!this.seen?.got(c.id) && shown(g, this.seen, c)) mark(x, 'ask', X(c.pos), Y(c.pos), 4.2 * u * n, '#ffffff'); }
+      if (Z.landmark) for (const l of landmarks(g)) { if (l.secret && !this.seen?.has(l.id)) continue; const a = X(l.pos), c = Y(l.pos); mark(x, 'pin', a, c, 2.7 * u, '#c3cad6'); if (wide || is('landmark', l.id)) this.label(x, title(l.name), a + 7, c, '#c3cad6'); }
+      if (Z.piece) for (const s of g.setpieces.list) { const a = X(s.pos), c = Y(s.pos), on = is('piece', s.id); x.globalAlpha = s.fired && !on ? 0.3 : 1; mark(x, s.routeBreaker ? 'breaker' : 'piece', a, c, (on ? 5 : 3.6) * u, pal.mayhem); x.globalAlpha = 1; if (on || this.zoom >= 2.4) this.label(x, title(s.name), a + (on ? 15 : 9) * u, c, on ? '#fff' : '#eab6d3', on); }
     }
     if (Z.start && !this.plain) for (const s of starts(g)) { const a = X(s.pos), c = Y(s.pos), on = is('start', s.id); x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'start', a, c, (on ? 6 : 4.6) * u, pal.boost); x.globalAlpha = 1; if (on || wide) this.label(x, title(s.name), a + 9 * u, c, '#fff', on); }
     if (Z.site || this.plain) for (const last of [false, true]) for (const s of this.sites) { if (!s.pos || is('site', s.id) !== last) continue; /* the chosen one on top of all others, with its whole name */ const a = X(s.pos), c = Y(s.pos), on = is('site', s.id); if (on) { x.beginPath(); x.arc(a, c, (9 + pulse * 13) * u, 0, TAU); x.strokeStyle = rgba(pal.heat, 0.9 * (1 - pulse)); x.lineWidth = 2; x.stroke(); } x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'site', a, c, (on ? 6.4 : 5) * u, medalColor(s.medal)); x.globalAlpha = 1; if (on || (wide && !this.plain)) this.label(x, title(s.name), a + 10 * u, c, on ? '#fff' : '#e6e9ee', on); }
@@ -285,7 +297,7 @@ export class BigMap {
       const n = g.modes.view.next; if (n && !race) mark(x, 'target', X(n), Y(n), 6 * u, pal.boost, 0, pulse); const t = g.tasks.current?.target; if (t) mark(x, 'target', X(t), Y(t), 6 * u, pal.heat, 0, pulse);
     }
     const G = g.modes.goal; if (G) { const a = X(G.pos), c = Y(G.pos); for (const r of [11, 11 + pulse * 9]) { x.beginPath(); x.arc(a, c, r * u, 0, TAU); x.lineWidth = 6; x.strokeStyle = 'rgba(12,14,18,.6)'; if (r === 11) x.stroke(); x.lineWidth = 2.6; x.strokeStyle = rgba(pal.boost, r === 11 ? 1 : 1 - pulse); x.stroke(); } }
-    if (sel?.kind === 'point' || sel?.kind === 'hidden' || sel?.kind === 'rival') { const a = X(sel.pos), c = Y(sel.pos); x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.arc(a, c, 10 * u, 0, TAU); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.4; x.stroke(); if (sel.kind === 'point') { x.fillStyle = '#fff'; x.beginPath(); x.arc(a, c, 2.6 * u, 0, TAU); x.fill(); } }
+    if (sel?.kind === 'point' || sel?.kind === 'hidden' || sel?.kind === 'rival' || sel?.kind === 'piece') { const a = X(sel.pos), c = Y(sel.pos); x.strokeStyle = INK; x.lineWidth = 5; x.beginPath(); x.arc(a, c, 10 * u, 0, TAU); x.stroke(); x.strokeStyle = '#fff'; x.lineWidth = 2.4; x.stroke(); if (sel.kind === 'point') { x.fillStyle = '#fff'; x.beginPath(); x.arc(a, c, 2.6 * u, 0, TAU); x.fill(); } }
     if (!g.playing || !this.plain) return;   // on the big map your arrow is an element of its own, above every name
     const p = g.vehicles.player, a = X(p.pos), c = Y(p.pos); x.beginPath(); x.arc(a, c, (8 + pulse * 16) * u, 0, TAU); x.strokeStyle = `rgba(255,255,255,${0.7 * (1 - pulse)})`; x.lineWidth = 2; x.stroke(); x.save(); x.translate(a, c); x.rotate(headingOf(p.fwd)); you(x, 6 * u); x.restore();
   }
@@ -293,7 +305,7 @@ export class BigMap {
   picks(g: Game, all = false): Pick[] {
     const Z = this.show, L: Pick[] = []; if (Z.start && !this.plain) for (const s of starts(g)) L.push({ kind: 'start', id: s.id, pos: s.pos }); if (Z.site || this.plain) for (const s of this.sites) if (s.pos) L.push({ kind: 'site', id: s.id, pos: s.pos });
     if (Z.landmark && !this.plain) for (const l of landmarks(g)) if (!l.secret || this.seen?.has(l.id)) L.push({ kind: 'landmark', id: l.id, pos: l.pos });
-    if (Z.rival && !this.plain && g.playing) for (const r of g.rivals.list) L.push({ kind: 'rival', id: String(r.id), pos: r.vehicle.pos }); if (all && Z.hidden && !this.plain) for (const h of hidden(g)) if (this.seen?.has(h.id)) L.push({ kind: 'hidden', id: h.id, pos: h.pos }); return L.sort((a, b) => a.pos.x - b.pos.x || a.pos.z - b.pos.z);
+    if (Z.rival && !this.plain && g.playing) for (const r of g.rivals.list) L.push({ kind: 'rival', id: String(r.id), pos: r.vehicle.pos }); if (all && Z.hidden && !this.plain) for (const h of hidden(g)) if (shown(g, this.seen, h)) L.push({ kind: 'hidden', id: h.id, pos: h.pos }); if (Z.piece && !this.plain) for (const s of g.setpieces.list) L.push({ kind: 'piece', id: s.id, pos: s.pos }); return L.sort((a, b) => a.pos.x - b.pos.x || a.pos.z - b.pos.z);
   }
 }
 

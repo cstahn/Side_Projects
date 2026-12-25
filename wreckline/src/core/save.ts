@@ -9,7 +9,7 @@ import type { ISave, SaveData } from './contracts';
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 export const SAVE_KEY = 'wreckline.save';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 const STARTER = 'rivet';
 
 /** localStorage when it really works (private windows and blocked cookies throw), otherwise null. */
@@ -50,7 +50,7 @@ export class LazyWriter {
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, notoriety: 0, level: 1, scrap: 100, car: STARTER, owned: [STARTER],
   paint: {}, upgrades: {}, roads: {}, found: [], events: {},
-  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, tutorial: 0, tally: {}, goals: {},
+  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, form: 0.3, tutorial: 0, tally: {}, goals: {},
 });
 
 // ------------------------------------------------------------------ old saves
@@ -65,6 +65,9 @@ export const MIGRATIONS: Record<number, Migration> = {
     const duels = e.reduce((n, [k, x]) => n + (k.startsWith('duel-') ? stars(x) : 0), 0), wins = e.filter(([k, x]) => x.place === 1 && !/^(duel|roam|rush|pile|crash|arena)/.test(k)).length;
     return { ...o, tally: { traffic: isObj(o.stats) ? int(o.stats.wrecks, 0) : 0, duels, wins } };
   },
+  // Version 2: forty long levels, and events opened by their difficulty. Now sixty short ones with one thing each (src/tasks/economy.ts). The level of then is kept in
+  // `was`: what it had opened stays open. The new level comes from the fame, at least as high as the old one; the card about it is shown once (`rules`).
+  2: (o) => { const l = int(o.level, 1, 1, 60); return l < 2 ? o : { ...o, level: l, notoriety: Math.max(int(o.notoriety, 0), 1200 + 2000 * (l - 2) + 30 * (l - 2) * (l - 3)), was: l, rules: 1 }; },
 };
 /** Steps an old save up to `to`. Saves from a newer build are kept as they are; sanitize() then takes what it understands. */
 export function migrate(raw: any, to = SAVE_VERSION, table: Record<number, Migration> = MIGRATIONS): any {
@@ -98,11 +101,14 @@ export function sanitize(raw: unknown): SaveData {
   d.upgrades = record(raw.upgrades, (v) => ({ engine: int(v.engine, 0, 0, 9), armour: int(v.armour, 0, 0, 9), nitro: int(v.nitro, 0, 0, 9) }));
   d.roads = record(raw.roads, (v) => { const time = opt(v.time), damage = opt(v.damage); return time === undefined && damage === undefined ? null : { ...(time !== undefined ? { time } : {}), ...(damage !== undefined ? { damage } : {}) }; });
   d.found = strings(raw.found);
-  d.events = record(raw.events, (v) => { const place = opt(v.place), time = opt(v.time); return { stars: int(v.stars, 0, 0, 3), best: num(v.best, 0), ...(place ? { place: Math.floor(place) } : {}), ...(time ? { time } : {}) }; });
+  d.events = record(raw.events, (v) => { const place = opt(v.place), time = opt(v.time), pile = opt(v.pile); return { stars: int(v.stars, 0, 0, 3), best: num(v.best, 0), ...(place ? { place: Math.floor(place) } : {}), ...(time ? { time } : {}), ...(pile ? { pile: Math.floor(pile) } : {}) }; });
   if (isObj(raw.stats)) for (const k of Object.keys(d.stats) as (keyof SaveData['stats'])[]) d.stats[k] = num(raw.stats[k], 0);
+  if (typeof raw.form === 'number' && Number.isFinite(raw.form)) d.form = num(raw.form, 0, 0, 1);
   d.tutorial = int(raw.tutorial, 0, 0, 0x7fffffff);
   if (isObj(raw.tally)) for (const k of Object.keys(raw.tally)) if (!BAD_KEYS.has(k) && k.length < 24) d.tally[k] = int(raw.tally[k], 0);
   if (isObj(raw.goals)) for (const k of Object.keys(raw.goals)) { const v = raw.goals[k]; if (!BAD_KEYS.has(k) && Array.isArray(v)) d.goals[k] = [0, 1, 2].map((i) => num(v[i], 0)); }
+  const was = int(raw.was, 0, 0, 999); if (was) d.was = was; if (Array.isArray(raw.early)) d.early = strings(raw.early); if (int(raw.rules, 0)) d.rules = 1; if (Array.isArray(raw.words)) d.words = strings(raw.words);
+  if (isObj(raw.club)) { const c = raw.club, have: Record<string, number> = {}; if (isObj(c.have)) for (const k of Object.keys(c.have)) if (!BAD_KEYS.has(k)) have[k] = num(c.have[k], 0); d.club = { open: strings(c.open).slice(0, 3), done: strings(c.done), have, ...(typeof c.plate === 'string' ? { plate: c.plate.slice(0, 12) } : {}) }; }
   return d;
 }
 /** Text from storage to a save, or null when it is not a save at all. */
@@ -136,7 +142,7 @@ export function createSave(storage: Store | null | undefined = browserStore()): 
     touch: () => writer.touch(),
     flush: () => { writer.touch(); writer.flush(); },
     reset() {
-      Object.assign(data, newSave());
+      for (const k of ['was', 'early', 'rules', 'words', 'club'] as const) delete data[k]; Object.assign(data, newSave());
       writer.cancel(); ok = put(SAVE_KEY, JSON.stringify(data));
       try { storage?.removeItem(SAVE_KEY + '.bak'); } catch { /* nothing to remove */ }
     },

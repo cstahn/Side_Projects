@@ -10,7 +10,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, DriveInput, HandlingDef, Q4, V3, Vehicle, VehicleDef, VehicleRig } from '../core/types';
 import { Layer, type IEvents, type IPhysics, type IRng, type ITime, type SurfaceKind } from '../core/contracts';
 import { approach, clamp, clamp01, copy, lerp, rotate, smooth, wrapPi } from '../core/math';
-import { cornerSpeed, lean, noCorner, type Corner } from './corner';
+import { cornerSpeed, lean, noCorner, PERFECT, type Corner } from './corner';
 import { GEOM, type Geom } from './defs';
 import { FEEL, sheetOf, type Feel } from './feel';
 import { FLAT, has, HOT, OVER } from './talents';
@@ -280,7 +280,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   v.steerS = approach(v.steerS, st, (Math.abs(st) < Math.abs(v.steerS) || st * v.steerS < 0 ? 13 : 8.5) * dt); st = v.steerS;
 
   // ---- corner help: how much of the corner is left, seen from the way the car is moving
-  const C = v.corner, early = C.on && C.wait && v.stun <= 0.1, taken = C.on && !C.wait && vF > 6 && v.stun <= 0.1, path = taken || C.settle > 0 ? Math.atan2(-LV.x, -LV.z) : 0, left = taken ? wrapPi(C.h - path) * C.side : 0, round = taken && left > 0.07 && C.caught === 0, lim = cornerSpeed(C.r, F.corner * F.corner) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)) /* a bus goes round as well, only slower */; if (taken && !round) C.caught++;
+  const C = v.corner, early = C.on && C.wait && v.stun <= 0.1, taken = C.on && !C.wait && vF > 6 && v.stun <= 0.1, path = taken || C.settle > 0 ? Math.atan2(-LV.x, -LV.z) : 0, left = taken ? wrapPi(C.h - path) * C.side : 0, round = taken && left > 0.07 && C.caught === 0, lim = arcSpeed(v); if (taken && !round) C.caught++;
 
   // ---- engine and brakes
   const pow = v.up_engine * engine(v), top = (h.topSpeed + v.draft * 5) * pow * (1 - 0.12 * F.limp * hurt), shot = v.shotT > 0, topB = (h.boostSpeed + v.draft * 3 + (shot ? SHOT.speed : 0)) * pow * (1 - 0.06 * F.limp * hurt), cap = boosting ? topB : top;
@@ -302,8 +302,10 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   const gf = -g * fy, gr = -g * ry; let extra = -gf * 0.5 * wf - (Math.abs(vF) < 0.6 && inp.throttle < 0.05 && inp.brake < 0.1 ? gf * 0.5 : 0);
 
   let aL = 0;                                                                // sideways acceleration, for body roll
-  const bide = early || (v.holdOn > 0 && v.stun <= 0.1), straight = early ? (v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base) : v.roadH, skew = bide && vF > 9 && Math.abs(wrapPi(straight - Math.atan2(-LV.x, -LV.z))) > 0.2; /* still coming out of the last corner: first of all along the street */ if (bide && v.drifting) { if (v.driftTime < 0.5) v.drifting = v.driftHeld = false; else endDrift(v, e, sp); }     // the drift comes when the corner does
+  const bide = early || (v.holdOn > 0 && v.stun <= 0.1), straight = early ? (v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base) : v.roadH, skew = bide && vF > 9 && Math.abs(wrapPi(straight - Math.atan2(-LV.x, -LV.z))) > 0.2; /* still coming out of the last corner: first of all along the street */ if (bide && v.drifting && C.slide < 2) { if (v.driftTime < 0.5) v.drifting = v.driftHeld = false; else endDrift(v, e, sp); }     // the drift comes when the corner does
   const about = v.aboutH === v.aboutH && v.stun <= 0.1 && n4 > 0; if (about) { v.drifting = v.driftHeld = false; v.spinTurn = true; v.pivotT = 0; }
+  // A drift that belongs to a booked corner: the perfect one swings its tail out while the car is still on its street, an ordinary one begins with the arc.
+  const slides = C.slide > 0 && v.help > 0 && (round || (early && C.slide === 2)) && vF > 12; if (slides && !v.drifting && n4 >= 3 && !about) { startDrift(v, -C.side); turn(n, C.side * 0.9 * F.snap); w = AV.x * n.x + AV.y * n.y + AV.z * n.z; }
   if (!v.drifting && !bide && !about) tryDrift(v, inp, st, vF, n4, sp);
   if (v.freeT > 0) {
     v.freeT -= dt; const d = wrapPi(v.freeH - Math.atan2(-fx, -fz)); w += (clamp(d * 6, -3.2, 3.2) - w) * Math.min(1, 10 * dt * wf); vL *= 1 - 6 * dt; if (v.freeBack) vF = Math.max(-9, vF - 26 * dt * wf); else vF = approach(vF, 0, 20 * dt); if (v.freeT <= 0 || (Math.abs(d) < 0.2 && v.freeT < 0.45)) { v.freeT = 0; v.kickT = 0.4; v.kickA = 16; } a = 0; v.drifting = v.driftHeld = false; v.easeT = 0;
@@ -313,21 +315,22 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     w += (dir * clamp(to * 7, 1.4, 5) - w) * Math.min(1, 11 * dt * wf); if (sp > 0.5) { vF *= sp1 / sp; vL *= sp1 / sp; } if (away > 1.9 || sp < 6) { vF += 24 * dt * wf; vL *= 1 - 5 * dt; } a = 0; v.driftAngle = 0; v.easeT = 0;
   } else if (v.drifting) {
     // ---- drift: the car points into the turn, its path follows. We steer the slip angle directly.
-    const dir = v.driftDir; let beta = Math.atan2(-vL * dir, Math.max(0.01, vF)); const s = st * dir;
+    const dir = v.driftDir; let beta = Math.atan2(-vL * dir, Math.max(0.01, vF)); const s = slides ? 0.9 : st * dir, own = C.slide === 2 && v.help <= 0; /* the right moment without help: the tyres bite and hardly scrub */
     v.driftTime += dt; v.driftHold = s > 0.12 ? 0 : v.driftHold + dt;
-    const hold = inp.drift ? 0.12 : 0;
+    const hold = inp.drift || slides ? 0.12 : 0;
     let want = s > 0.12 ? 0.42 + v.geom.tail + F.tail + s * 0.36 + hold : s > -0.12 ? 0.40 - v.driftHold * 1.3 : 0.12 + s * 0.3 - v.driftHold * 0.6;
     want = clamp(want, -0.1, 0.98); if (inp.throttle < 0.1 && !boosting) want *= 0.75;
     // With help the path keeps up with the nose, and letting go sends the car where it points.
-    const caught = town > 0 && s < 0.12 && s > -0.4 && beta > 0; if (town > 0) want = Math.min(want, 0.98 + F.tail - 0.34 * town);
-    const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / (0.42 - 0.12 * town) * F.snap, -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf * (1 + 0.55 * town);
+    const caught = town > 0 && s < 0.12 && s > -0.4 && beta > 0; if (town > 0) want = Math.min(want, 0.98 + F.tail - 0.34 * town); if (slides && C.slide === 1 && C.ox * C.ox + C.oz * C.oz < 9) want = Math.min(want, 0.42); /* into a street of two lanes an ordinary drift keeps its tail in: there is a shop behind it */
+    const ac = h.driftGrip * v.surfGrip * (0.35 + 0.65 * wet) * clamp(beta / (0.42 - 0.12 * town) * F.snap, -0.4, 1.08) * clamp(0.80 + 0.34 * s, 0.35, 1.15) * wf * (1 + 0.55 * town) * (own ? 1.3 : 1);
     const down = caught && C.settle > 0;                                         // let go after a corner: straighten out along the new street
-    const turnV = round ? clamp(sp / C.r, 0.4, 2.7) * Math.min(1, 0.3 + left * 3) : taken ? clamp(left * 7, -2, 2) : down ? clamp(wrapPi(C.h - path) * dir * -7, -3, 3) : ac / Math.max(9, sp) + (caught ? 3.4 * town : 0); // how fast the path bends
+    const turnV = slides && early ? clamp(wrapPi((v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base) + C.side * v.leanIn * 0.5 - Math.atan2(-LV.x, -LV.z)) * C.side * 5, -1.2, 1.2) : round ? clamp(sp / C.r, 0.4, 2.7) * Math.min(1, 0.3 + left * 3) : taken ? clamp(left * 7, -2, 2) : down ? clamp(wrapPi(C.h - path) * dir * -7, -3, 3) : ac / Math.max(9, sp) + (caught ? 3.4 * town : 0); // how fast the path bends
     const rate = down ? clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * dir * -7, -3.6, 3.6) : caught ? 0.25 : clamp(turnV + (want - beta) * 5 * F.snap, -2.6 * F.snap, 3.3 * F.snap);
     w += (-dir * rate - w) * Math.min(1, 9 * dt * wf);
     // Speed: tyres scrub, the engine makes most of it back.
-    const eng = boosting ? h.boostAccel * 0.6 : inp.throttle * h.accel * 0.42, scrub = (1.4 + sp * 0.08) * F.scrub * clamp(beta / 0.6, 0.25, 1.3) + brakeIn * (v.driftTime > 0.3 ? 11 : 2) + v.surfDrag;
+    const eng = boosting ? h.boostAccel * 0.6 : inp.throttle * h.accel * 0.42, scrub = (1.4 + sp * 0.08) * (own ? 0.3 : 1) * F.scrub * clamp(beta / 0.6, 0.25, 1.3) + brakeIn * (v.driftTime > 0.3 ? 11 : 2) + v.surfDrag;
     let as = eng * (sp < cap ? 1 : 0.2) - scrub + Math.max(0, sp - cap) * -0.3 + (inp.throttle < 0.05 && !boosting ? -3 : 0); if (v.kickT > 0) as += v.kickA; if (round && sp > lim * 1.1) as = Math.min(as, -Math.min(22, (sp - lim * 1.1) * 5));
+    if (slides) { const ok = early ? Math.sqrt(lim * lim + 2 * 22 * C.ahead) : lim; as = clamp((ok - sp) * 6, -28, boosting ? eng : early ? 3 : 9); } // the arc sets the speed, not the angle of the car
     const sp1 = Math.max(0, sp + as * dt * wf), b1 = beta - turnV * dt;
     vF = sp1 * Math.cos(b1); vL = -dir * sp1 * Math.sin(b1); aL = dir * ac * 0.8; a = as; extra = -gf * 0.8;
     v.driftAngle = dir * beta; v.driftMax = Math.max(v.driftMax, beta); v.driftSum += beta * dt;
@@ -344,7 +347,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     v.easeT = Math.abs(inp.steer) < 0.1 ? v.easeT + dt : 0;
     if (v.help > 0 && v.easeT > 0.06 && vF > 9 && n4 >= 3 && v.stun <= 0 && v.roadH === v.roadH) { let d = v.roadH - Math.atan2(-fx, -fz); d -= Math.PI * 2 * Math.round(d / (Math.PI * 2)); if (Math.abs(d) < (C.settle > 0 ? 0.95 : 0.62)) want += clamp(d * 2.6, -0.75, 0.75) * Math.min(1, v.easeT * 5) * v.help; }
     if (v.holdOn && !early && v.roadH === v.roadH && v.stun <= 0.1) want = skew ? clamp(wrapPi(v.roadH - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6) : clamp(wrapPi(v.roadH + C.side * v.leanIn - Math.atan2(-fx, -fz)) * 3.2, -0.9, 0.9);
-    if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(cornerSpeed(C.go, F.corner * F.corner) ** 2 + 2 * 22 * C.ahead); want = clamp(wrapPi(h + C.side * lean(C, v.pos, v.leanIn, av) /* it leans that way: the thumb is heard */ - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (skew) want = clamp(wrapPi(h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6); if (vF > ok) a = Math.min(a, -Math.min(28, (vF - ok) * 6)); }
+    if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(lim * lim + 2 * 22 * C.ahead); want = clamp(wrapPi(h + C.side * lean(C, v.pos, v.leanIn, av) /* it leans that way: the thumb is heard */ - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (skew) want = clamp(wrapPi(h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6); if (vF > ok) a = Math.min(a, -Math.min(28, (vF - ok) * 6)); }
     else if (round) { want = C.side * clamp(av / C.r, 0.3, 2.6) * Math.min(1, 0.3 + left * 3); if (vF > lim) a = Math.min(a, -Math.min(32, (vF - lim) * 7)); } else if (taken) want = clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6);
     if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
     w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : taken ? 14 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
@@ -379,6 +382,13 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
 const engine = (v: Car): number => 1 - v.feel.parts * 0.05 * (v.parts[PART.bumperF] + v.parts[PART.hood] + v.parts[PART.lights]);
 const wheels = (v: Car): number => { const p = v.parts, w = PART.wheelFL; return 1 - v.feel.parts * 0.06 * (p[w] + p[w + 1] + p[w + 2] + p[w + 3]); };
 
+/** What the arc of the corner on order is driven at: the help's own limit, less with automatic gas (which lifts for corners), a bit more than that for an ordinary drift or BOOST, and the most for the perfect drift. */
+export function arcSpeed(v: Car): number {
+  const C = v.corner, F = v.feel, lim = cornerSpeed(C.wait ? C.go : C.r, F.corner * F.corner) * (1 - clamp((1.5 - v.h.steerRate) * 0.8, 0, 0.25)); /* a bus goes round as well, only slower */
+  return C.slide === 2 ? lim * PERFECT.speed : C.calm > 0 && (C.slide === 1 || C.push) ? Math.min(lim, C.calm * PERFECT.plain) : lim;
+}
+function startDrift(v: Car, dir: number): void { v.drifting = true; v.driftDir = dir; v.driftTime = 0; v.driftMax = 0; v.driftSum = 0; v.driftHold = 0; v.recover = 0; }
+
 function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, sp: number): void {
   // Button, or a tap on the brake while the wheel is well over. A brake that was already down when the steering came is just a brake.
   v.brakeT = inp.brake > 0.5 ? v.brakeT + 1 : 0;
@@ -391,7 +401,7 @@ function tryDrift(v: Car, inp: DriveInput, st: number, vF: number, n4: number, s
   if (vF < 14) { v.spinTurn = inp.drift && vF > 3; return; }
   if (n4 < 3 || st * inp.steer < 0) return;
   const cur = Math.atan2(-v.latSpeed, vF);
-  v.drifting = true; v.driftDir = Math.sign(inp.steer); v.driftTime = 0; v.driftMax = 0; v.driftSum = 0; v.driftHold = 0; v.recover = 0;
+  startDrift(v, Math.sign(inp.steer));
   if (cur * v.driftDir < 0.2) turn(v.gn, -v.driftDir * 1.1 * v.feel.snap);                                // the flick that starts it
 }
 

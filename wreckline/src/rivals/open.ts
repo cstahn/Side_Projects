@@ -36,7 +36,7 @@ export class OpenRace {
   constructor(readonly nav: Nav, readonly def: RaceDef, groundY: (x: number, z: number) => number) {
     const C = def.checkpoints.map((c) => ({ ...c })), last = C[C.length - 1]; this.scramble = def.type === 'scramble'; this.laps = def.type === 'circuit' ? Math.max(1, def.laps) : 1;
     if (def.type === 'circuit' && Math.hypot(last.x - def.start.x, last.z - def.start.z) > 60) C.push({ x: def.start.x, z: def.start.z, y: def.start.y, name: 'Start' });
-    this.cps = C.map((c, i) => { const goal = nav.goal(c, (c.radius ?? RADIUS) - 3.5), g = groundY(c.x, c.z), y = c.y ?? (Number.isFinite(g) ? Math.abs(g - goal.y) < 3 || goal.off ? g : goal.y : goal.y); goal.y = y; return { i, x: c.x, y, z: c.z, r: c.radius ?? RADIUS, name: c.name, goal, field: nav.field(goal), node: this.crossing(c.x, y, c.z) }; });
+    this.cps = C.map((c, i) => { const goal = nav.goal(c, (c.radius ?? RADIUS) - 1) /* both halves of a divided road: passing on either counts (GRACE), so nobody is sent round for the right one */, g = groundY(c.x, c.z), y = c.y ?? (Number.isFinite(g) ? Math.abs(g - goal.y) < 3 || goal.off ? g : goal.y : goal.y); goal.y = y; return { i, x: c.x, y, z: c.z, r: c.radius ?? RADIUS, name: c.name, goal, field: nav.field(goal), node: this.crossing(c.x, y, c.z) }; });
     const n = this.cps.length, S: V3 = { x: def.start.x, y: def.start.y ?? groundY(def.start.x, def.start.z), z: def.start.z }; this.M = this.cps.map((a) => this.cps.map((b) => (a === b ? 0 : nav.distance(b.field, b.goal, a)))); this.need = n * this.laps;
     this.leg = this.cps.map((c, i) => (i ? this.M[i - 1][i] : nav.distance(c.field, c.goal, S)));
     if (this.scramble) { const t = this.tour(S, null, 0, 0); let l = nav.distance(this.cps[t[0]].field, this.cps[t[0]].goal, S); for (let i = 1; i < t.length; i++) l += this.M[t[i - 1]][t[i]]; this.length = l; } else { let lap = 0; for (let i = 1; i < n; i++) lap += this.leg[i]; this.length = this.leg[0] + lap + (this.laps - 1) * (lap + this.M[n - 1][0]); }
@@ -138,7 +138,7 @@ export class Way {
   /** Scramble: this one next, whatever was planned before. */
   choose(i: number, v: Vehicle): boolean { this.order = this.plain ? this.race.nearest(this.entry, v.pos, points(v), v.speed, i) : this.race.tourFrom(i, this.entry); this.count = this.entry.count; return this.plan(v, 'choice'); }
   /** Chooses an order and the first stretch. False when no road is near. */
-  begin(v: Vehicle): boolean { this.sort(v, this.plain ? Infinity : v.speed); this.count = this.entry.count; return this.plan(v, 'start', this.plain); /* the grid looks the right way: nobody begins by turning round */ }
+  begin(v: Vehicle): boolean { this.sort(v, this.plain ? Infinity : v.speed); this.count = this.entry.count; return this.plan(v, 'start', this.plain || v.speed < 3); /* the grid looks the right way: nobody begins by turning round, not even where the other way is shorter */ }
   private sort(v: Vehicle, speed = v.speed): void { const R = this.race, e = this.entry, n = R.cps.length; if (R.scramble && this.plain) this.order = R.nearest(e, v.pos, points(v), speed); else if (R.scramble) this.order = R.tour(v.pos, e, this.sloppy, (this.taste.seed ?? 0) + 1); else { this.order.length = 0; for (let k = e.count; k < R.need; k++) this.order.push(k % n); } }
 
   /** Every step. True when the strip changed: the driver must take the new line. `may` = there is time to plan in this step. */
@@ -179,9 +179,10 @@ export class Way {
     let end = E[this.roads[0]].len - this.s0; if (this.head && a.s > 90) this.head = null; while (this.roads.length > 2 && end < a.s - 70) { this.head = null; this.roads.shift(); this.s0 = 0; end += E[this.roads[0]].len; }
     this.further(); this.build(); const off = was - this.marks[0].s; a.strip = this.strip!; a.s = clamp(a.s - off, 0, this.strip!.len); this.shifted = off; this.ms = performance.now() - t0;
   }
+  /** Metres on the strip before the road begins: standing on a beach or in a yard, the way starts there. */ mouth = 0;
   private build(): void {
     const N = this.race.nav, E = N.edges, pts: CoursePoint[] = [], raw: { cut: Cut; i0: number; i1: number }[] = []; let s1 = this.s1; if (this.tail) s1 = Math.max(0, s1 - Math.hypot(this.tail.x - N.pointAt(E[this.roads[this.roads.length - 1]], s1, T).x, this.tail.z - T.z) * 1.6); // leave the road on a slant
-    if (this.head) pts.push({ ...this.head, half: 7 }); N.trace({ edges: this.roads, s0: this.s0, s1, time: 0, len: 0, tail: this.tail }, pts, raw); const S = (this.strip = new Strip(pts, false, null, 0, -20, this.plain, 0.34)), K = S.knots, at = (i: number) => K[Math.min(i, K.length - 1)]; this.shifted = -1; this.ver = N.version;
+    if (this.head) pts.push({ ...this.head, half: 7 }); N.trace({ edges: this.roads, s0: this.s0, s1, time: 0, len: 0, tail: this.tail }, pts, raw); const S = (this.strip = new Strip(pts, false, null, 0, -20, this.plain, 0.34)), K = S.knots, at = (i: number) => K[Math.min(i, K.length - 1)]; this.shifted = -1; this.ver = N.version; this.mouth = this.head && pts.length > 1 ? Math.hypot(pts[1].x - pts[0].x, pts[1].z - pts[0].z) : 0;
     let s = 0; for (const m of this.marks) s = m.s = nearest(S, this.race.cps[m.cp], s); this.cuts = raw.map((c) => ({ cut: c.cut, s0: at(c.i0), s1: at(c.i1) }));
   }
 }
@@ -210,7 +211,7 @@ const DETOUR = 500;
  * goes straight on and takes the next one. And nobody is sent back while the way ahead is not much longer.
  */
 export function timely(N: Nav, s: Spot, goal: Goal, taste: Taste, speed: number, sour?: ReadonlySet<Cut>): Route | null {
-  const r = guided(N, s, goal, taste, speed, sour); if (!r || speed === Infinity) return r; const back = r.edges[0] !== s.edge, notice = speed < 9 ? 0 : clamp(speed * 3.5, 60, 300); if (!back && (r.len < 60 || firstTurn(N, r) >= Math.min(notice, 150 + speed))) return r;
+  const r = guided(N, s, goal, taste, speed, sour); if (!r || speed === Infinity) return r; const back = r.edges[0] !== s.edge, notice = speed < 3 ? 0 : speed < 9 ? 28 : clamp(speed * 3.5, 60, 300); if (!back && (r.len < 60 || firstTurn(N, r) >= Math.min(notice, 150 + speed))) return r;
   const on = N.onward(s.edge, s.s, Math.max(notice, 20)), q = on && guided(N, { edge: on.edges[on.edges.length - 1], s: on.s1, side: 0, dist: 0 }, goal, taste, Infinity, sour); if (!q || q.edges[0] !== on.edges[on.edges.length - 1] || (alleys(N, q) && !alleys(N, r))) return r; /* and nobody is sent into an alley for it */ const len = on.len + q.len;
   return len > r.len + (back && speed < 4 ? DETOUR / 2 : DETOUR) ? r : { edges: [...on.edges, ...q.edges.slice(1)], s0: on.s0, s1: q.s1, time: on.time + q.time, len, tail: q.tail };
 }

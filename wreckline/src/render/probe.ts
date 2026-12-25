@@ -31,7 +31,7 @@ const FF = /* glsl */`precision highp float; precision highp samplerCube; varyin
 const PLATE_V = /* glsl */`varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const PLATE_F = /* glsl */`precision highp float; varying vec3 vW; uniform sampler2D uLamp; uniform vec4 uLampRect; uniform vec3 uSunDir,uSunCol,uAmbUp,uSkyTop,uSkyHor,uGlowCol,uGround,uHeadD,uHeadC; uniform vec4 uHeadP; uniform float uNight,uNightK,uLampK,uFogDen,uWet,uHeadBeam;
   void main(){ vec3 d=vW-cameraPosition; float r=length(d); vec3 L=texture2D(uLamp,(vW.xz-uLampRect.xy)*uLampRect.zw).rgb*uLampK*uNight; L/=1.+max(L.r,max(L.g,L.b))*.34;
-    vec3 c=uGround*(uAmbUp+L*1.35+uSunCol*max(uSunDir.y,0.)+vec3(.16,.166,.18)*uNight*uNightK);
+    vec3 c=uGround*(uAmbUp+L*1.35+uSunCol*max(uSunDir.y,0.)+vec3(.072,.075,.082)*uNight*uNightK);
     vec3 hd=vW-uHeadP.xyz; float hr=length(hd); c+=uGround*uHeadC*uHeadBeam*smoothstep(.80,.97,dot(hd/max(hr,.1),uHeadD))*1.2/(1.+hr*hr*.0008);
     c+=mix(uSkyHor,uSkyTop,.4)*uWet*.10; c=mix(c,uSkyHor+uGlowCol*.42*uNight,1.-exp(-pow(r*uFogDen,1.25))); gl_FragColor=vec4(c,1.); }`;
 

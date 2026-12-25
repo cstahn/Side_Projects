@@ -11,6 +11,7 @@ import type { Game, IFxSystem } from '../core/contracts';
 import { PLAYER, type FxKind, type PropMaterial, type V3 } from '../core/types';
 import { Layer } from '../core/contracts';
 import { clamp, clamp01, smooth } from '../core/math';
+import { Events } from '../core/events';
 import { WIND } from '../render/sky';
 import { U } from '../render/midnight';
 import { Bursts, type BurstOpts } from './bursts';
@@ -46,8 +47,9 @@ export class Fx implements IFxSystem {
   /** Particles alive right now (rain is free-standing and not counted). */
   get live(): number { return this.sprites.live + this.chips.live; }
 
+  /** The replay: writes down what others ask for, and sets the same events off again for the effects alone (src/replay). */ tape: { burst(kind: string, p: V3, o?: BurstOpts): void } | null = null; readonly echo = new Events();
   // ---------------------------------------------------------------- what others call
-  burst(kind: FxKind, pos: V3, opts?: BurstOpts): void { if (this.far(pos) > 220 || (kind === 'explosion' && this.again(pos))) return; this.bursts.burst(kind, pos, opts); }
+  burst(kind: FxKind, pos: V3, opts?: BurstOpts): void { this.tape?.burst(kind, pos, opts); if (this.far(pos) > 220 || (kind === 'explosion' && this.again(pos))) return; this.bursts.burst(kind, pos, opts); }
   /** The same blast is often reported twice (physics event and a direct burst): show it once. */
   private again(p: V3): boolean { const l = this.lastBoom, t = this.g.time.real; if (t - l.t < .2 && Math.hypot(p.x - l.x, p.y - l.y, p.z - l.z) < 5) return true; l.t = t; l.x = p.x; l.y = p.y; l.z = p.z; return false; }
   shake(amount: number, at?: V3): void { const k = this.g.settings.v.shake; if (k <= 0) return; const f = at ? smooth(75, 6, this.far(at)) : 1; if (amount * f > .01) this.g.camera.addShake(amount * f * k); }
@@ -82,7 +84,7 @@ export class Fx implements IFxSystem {
 
   // ---------------------------------------------------------------- events
   private listen(): void {
-    const g = this.g, e = g.events, b = this.bursts, N: V3 = { x: 0, y: 0, z: 0 }, V: V3 = { x: 0, y: 0, z: 0 }, wet = (): number => g.sky.w.wet;
+    const g = this.g, e = { on: ((k, f) => { this.echo.on(k, f); return g.events.on(k, f); }) as Events['on'] }, b = this.bursts, N: V3 = { x: 0, y: 0, z: 0 }, V: V3 = { x: 0, y: 0, z: 0 }, wet = (): number => g.sky.w.wet;
     e.on('impact', (i) => {
       if (this.far(i.point) > 150) return; const mine = i.a.id === PLAYER || i.b?.id === PLAYER, f = clamp(i.force, 0, 3), k = clamp01(i.speed / 32), p = i.point, bv = i.b ? i.b.vel : null;
       V.x = (i.a.vel.x + (bv ? bv.x : 0)) * (bv ? .4 : .55); V.y = 1; V.z = (i.a.vel.z + (bv ? bv.z : 0)) * (bv ? .4 : .55); N.x = i.normal.x * .45; N.y = .55; N.z = i.normal.z * .45;

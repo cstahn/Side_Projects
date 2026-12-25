@@ -67,7 +67,7 @@ export class Bowl {
     let ax = tx, az = tz; const nose = (v.fwd.x * ex + v.fwd.z * ez) / (far || 1), rel = ((v.vel.x - o.vel.x) * ex + (v.vel.z - o.vel.z) * ez) / (far || 1);
     if (this.plan === 'flank') { const w = clamp((far - 12) * 0.5, 0, 13); ax = tx + o.right.x * this.side * w - o.fwd.x * 4; az = tz + o.right.z * this.side * w - o.fwd.z * 4; if (far < 17) this.plan = 'hunt'; }
     else if (r.d.moves.pit > 0.5 && far < 22) { ax = tx - o.fwd.x * o.def.half.z * 0.75; az = tz - o.fwd.z * o.def.half.z * 0.75; } // she still goes for the back wheel
-    this.go(ax, az, 60); this.boost = nose > 0.94 && far > 9 && far < 62 && v.boost > 0.15 && r.f.g.rng.chance(r.f.level.boost);
+    this.go(ax, az, 60); this.boost = nose > 0.94 && far > 9 && far < 62 && v.boost > 0.15 && r.f.g.rng.chance(r.lv.boost);
     // nose to nose or door to door without a run-up is just pushing: get some room and come back
     this.bored += far < 13 && rel < 5 ? dt : -dt * 0.5; this.bored = Math.max(0, this.bored);
     if (far < 20 && far > 6 && nose < -0.6 && v.fwdSpeed < 19 && r.d.aggression > 0.2 && (v as Car).feel.tailGive > 1) { this.rear = 2.4; return; } // right behind me: that is what a tail is for

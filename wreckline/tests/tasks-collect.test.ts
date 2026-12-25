@@ -17,7 +17,7 @@ const many = (kind: CollectKind, n: number, x0 = 0): Collectible[] => Array.from
 
 describe('collectibles', () => {
   test('a billboard counts when the player smashes it, once', () => {
-    const s = setup(many('billboard', 3)); s.smash('billboard_small', 41, 2); expect(s.c.found('billboard-1')).toBe(true); expect(s.c.counts.billboard).toEqual({ found: 1, total: 3 }); expect(s.g.save.d.found).toEqual(['billboard-1']); expect(s.toasts[0].text).toBe('BILLBOARD 1/3');
+    const s = setup(many('billboard', 3)); s.smash('billboard_small', 41, 2); expect(s.c.found('billboard-1')).toBe(true); expect(s.c.counts.billboard).toEqual({ found: 1, total: 3 }); expect(s.g.save.d.found).toEqual(['billboard-1']); expect(s.toasts[0].text).toBe('GLASSHOUSE 1 OF 3');
     s.smash('billboard_small', 41, 2); expect(s.g.save.d.found.length).toBe(1); expect(s.toasts.length).toBe(1); s.smash('billboard_small', 0, 0, 104); s.smash('lamp', 0, 0); s.smash('billboard_small', 20, 20); expect(s.c.counts.billboard.found).toBe(1);
   });
   test('a gate counts when driven through, either way, not past it', () => {

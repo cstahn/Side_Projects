@@ -6,9 +6,11 @@ import type { Lane, V3 } from '../core/types';
 import { headingOf } from '../core/math';
 import { Strip, Ruler, type CoursePoint } from './course';
 import { navOf } from './nav';
+import { guided } from './open';
 import type { Rival } from './rival';
+import { tasteOf } from './taste';
 
-const RULER = new Ruler();
+const RULER = new Ruler(), GUIDE = tasteOf('guide', 1);
 export class Cruise {
   /** How fast it likes to go when nobody is racing. */ want = 24;
   /** "Follow me": where it leads the player to, and whether it is there. */ to: V3 | null = null; arrived = false;
@@ -24,7 +26,7 @@ export class Cruise {
   }
   /** The quickest way to the place it is leading to. */
   private guide(): boolean {
-    const r = this.r, v = r.vehicle, nav = navOf(r.f.g.world as never), s = nav?.snap(v.pos, headingOf(v.fwd.x, v.fwd.z), 60), way = s && nav!.find(s, nav!.goal(this.to!), {}, v.speed); if (!way) return false; way.s0 = Math.max(0, way.s0 - 12); return this.onto(nav!.trace(way, []), false);
+    const r = this.r, v = r.vehicle, nav = navOf(r.f.g.world as never), s = nav?.snap(v.pos, headingOf(v.fwd.x, v.fwd.z), 60), way = s && guided(nav!, s, nav!.goal(this.to!), GUIDE, v.speed); /* streets, the way the sign shows it to whoever follows */ if (!way) return false; way.s0 = Math.max(0, way.s0 - 12); return this.onto(nav!.trace(way, []), false);
   }
   /** Several hundred metres of lane ahead, chosen at random at every junction. */
   private pave(): boolean {
@@ -45,7 +47,7 @@ export class Cruise {
     if (this.anew || !r.at || r.at.strip.key !== -9 || (!this.to && r.at.s > this.left - 150) || this.lost > 1) { this.lost = 0; this.anew = false; if (!this.pave()) { I.throttle = 0; I.brake = v.fwdSpeed > 0.8 ? 1 : 0; this.anew = true; return; } }
     const W = r.at, S = W.strip, q = RULER.project(S, v.pos.x, v.pos.z, W.s); W.s = W.d = W.total = q.s; W.side = q.side; this.lost = Math.abs(q.side) > 13 || q.err > 3 ? this.lost + dt : 0; let cap = this.want;
     if (this.to) { // showing the way: fast, but never out of sight
-      const far = f.near(v), left = S.len - W.s; cap = far > 95 ? 12 : far > 60 ? 22 : far > 35 ? 32 : 42; cap = Math.min(cap, Math.sqrt(16 * Math.max(0, left - 5)) + 1.5); if (left < 8 || Math.hypot(v.pos.x - this.to.x, v.pos.z - this.to.z) < 7) { this.arrived = true; return; }
+      const far = f.near(v), left = S.len - W.s; cap = far > 125 ? 2 /* waits */ : far > 90 ? 13 : far > 60 ? 22 : far > 35 ? 32 : 42; cap = Math.min(cap, Math.sqrt(16 * Math.max(0, left - 5)) + 1.5); if (left < 8 || Math.hypot(v.pos.x - this.to.x, v.pos.z - this.to.z) < 7) { this.arrived = true; return; }
     } else { if (think) this.talk(dt * 5); if (r.d.lawful && this.red()) cap = Math.min(cap, this.redT); }
     r.along(dt, think, cap);
   }

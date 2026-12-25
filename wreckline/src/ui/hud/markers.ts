@@ -30,10 +30,10 @@ export class Markers {
   w = 844; h = 390; u = 1; /** Corners kept free for the panels. */ panel = { x: 200, y: 205, r: 190 }; left = 40; right = 40; private used: number[] = [];
   /** A bomb stands on your roof: no name in front of it. */ bomb = false;
   /** Crash Mode's marker: price tags do not cover it. */ keep: { on: boolean; x: number; y: number; w: number; h: number } | null = null;
-  /** The side with the map is on the right (left-handed). */ flip = false; /** A job card stands beside the map. */ job = 0; /** A button stands under the points. */ button = false;
+  /** The side with the map is on the right (left-handed). */ flip = false; /** A job card or a sentence stands beside the map: how far in, and how far down. */ job = 0; jobY = 104; /** A button stands under the points. */ button = false;
   /** Would a word this wide lie on a panel, the sign or a call-out? */
   private shut(x: number, hw: number, y0: number): boolean {
-    const u = this.u, w = this.w, X = this.flip ? w - x : x, P = this.panel; if (X - hw < P.x + 6 * u && y0 < P.y) return true; if (this.job && X - hw < this.job && y0 < 104 * u) return true;
+    const u = this.u, w = this.w, X = this.flip ? w - x : x, P = this.panel; if (X - hw < P.x + 6 * u && y0 < P.y) return true; if (this.job && X - hw < this.job && y0 < this.jobY * u) return true;
     if (X + hw > w - P.r && y0 < (this.button ? this.h - 150 * u : 142 * u)) return true; return y0 < this.top && Math.abs(x - w / 2) < 95 * u + hw;
   }
   /** Bottom of the sign and the call-out under it, in pixels: nothing in the middle stands higher than this. */ top = 0; /** A vehicle was won: nothing else pops up beside it. */ hush = false;

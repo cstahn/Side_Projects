@@ -138,7 +138,7 @@ describe('wrecks', () => {
   });
   test('a heavy adds +3, a rival is named and stretches the boost bar up to twice its length', () => {
     const f = fake(), h = f.add(car(100, 'traffic', 'mixer')); f.step(); f.hit(h); const m = f.score.chain.mult; f.wreck(h); expect(f.score.chain.mult).toBe(m + 1 + CHAIN.heavyMult); expect(f.of('chainAction').at(-1)!.kind).toBe('heavy');
-    const r = f.add(car(2, 'rival', 'rivet')); f.hit(r); f.wreck(r); expect(f.score.chain.last).toBe('NANA TORQUE WRECKED');
+    const r = f.add(car(2, 'rival', 'rivet')); f.hit(r); f.wreck(r); expect(f.score.chain.last).toBe('Nana Torque wrecked');
     for (let i = 0; i < 20; i++) f.wreck(f.add(car(3, 'rival'))); expect(f.me.boostMax).toBe(2); expect(f.me.boost).toBeLessThanOrEqual(2);
   });
 });

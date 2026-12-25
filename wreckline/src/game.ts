@@ -40,6 +40,7 @@ import type { CrashMode } from './modes/crash/run';
 import { createTasks } from './tasks/tasks';
 import type { Gear } from './tasks/gear';
 import { paintNumbers } from './tasks/economy';
+import { Replay } from './replay/replay';
 import carsUrl from '../public/assets/cars.bin?url';
 import propsUrl from '../public/assets/props.bin?url';
 import midsUrl from '../public/assets/cars_mid.bin?url';
@@ -56,7 +57,7 @@ export class WreckGame implements Game {
   readonly settings = createSettings(); readonly save = createSave(); readonly assets = new Assets();
   gfx!: Gfx; physics!: Physics; input!: Input; world!: Game['world']; vehicles!: Game['vehicles']; props!: Game['props']; setpieces!: Game['setpieces']; traffic!: Game['traffic'];
   rivals!: ReturnType<typeof createRivals>; powerups!: ReturnType<typeof createPowerups>; tasks!: ReturnType<typeof createTasks>;
-  score!: Game['score']; modes!: Modes; sky!: Game['sky']; fx!: Game['fx']; audio!: Game['audio']; haptics!: Game['haptics']; camera!: CameraRig; ui!: Game['ui']; view!: VehicleView; respawn!: Respawn; bot!: Bot; private studs: Studs | null = null;
+  score!: Game['score']; modes!: Modes; sky!: Game['sky']; fx!: Game['fx']; audio!: Game['audio']; haptics!: Game['haptics']; camera!: CameraRig; ui!: Game['ui']; view!: VehicleView; respawn!: Respawn; bot!: Bot; private studs: Studs | null = null; /** The last seconds again, and photographs. While it is open nothing of the game moves (src/replay/replay.ts). */ replay!: Replay;
   /** Unlock tasks, goals and what the garage shows (src/tasks/garage.ts). */ get garage(): ReturnType<typeof createTasks>['garage'] { return this.tasks.garage; }
   /** Height of the road the player last stood on: the mirror plane also works on bridges and in tunnels. */ private roadY = 0;
   playing = false; paused = false; private acc = 0; private systems: GameSystem[] = []; private last = 0; private seed = 1; manual = false;
@@ -71,7 +72,7 @@ export class WreckGame implements Game {
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); const graph = (this.world as unknown as { graph?: LaneGraph }).graph; if (graph) this.studs = new Studs(graph, this.gfx.scene); progress(.8, 'Traffic');
     this.traffic = createTraffic(g); this.rivals = createRivals(g); this.powerups = createPowerups(g); this.tasks = createTasks(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = createAudio(g); this.view = new VehicleView(g); this.modes = createModes(g); this.respawn = createRespawn(g); this.ui = createUi(g); this.bot = new Bot(g);
     this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) { Object.assign(p.input, this.input.drive); this.easeCorner(p); } else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
-    this.gfx.hall = new Hall(this); this.gfx.indoors = () => this.ui.screen === 'garage'; // the garage has a room of its own
+    this.gfx.hall = new Hall(this); this.gfx.indoors = () => this.ui.screen === 'garage' || this.replay.indoors; this.replay = new Replay(this); // the garage has a room of its own
     const s = this.world.spawn('start'); if (!this.vehicles.player) this.vehicles.setPlayerCar(this.save.d.car || 'rivet'); this.vehicles.place(this.vehicles.player, s.pos, s.heading, 0, true); this.paint();
     addEventListener('resize', () => this.gfx.resize()); addEventListener('orientationchange', () => setTimeout(() => this.gfx.resize(), 250)); document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); }); /* Control Centre, a call banner, another window: with automatic gas nobody would be at the wheel */ addEventListener('blur', () => { if (this.playing && !this.manual) this.setPaused(true); });
     this.settings.onChange(() => this.applySettings()); this.applySettings(); this.hooks(); progress(1, 'Go');
@@ -86,8 +87,10 @@ export class WreckGame implements Game {
     const i = p.input, s = this.settings.v, auto = this.input.device === 'touch' && s.autoGas, on = (auto || s.steerHelp) && !this.input.override && i.brake < .1 && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27 * (p as Car).feel.corner; this.leanT = on ? this.leanT + STEP : 0;
     // Automatic gas also lifts for a sharp corner on the way, so that a thumb can make it. Boosting, braking or steering away overrules it.
     // BOOST wins over every other help: as long as it is held the car does not brake. It only lets go when the thumb asks for the corner as well, or when a sharp one is so near that even hard braking would only just do.
-    const c = this.modes.view.turn; const boosts = i.boost; if (auto && s.steerHelp && !this.input.override && c && i.boost && !p.wrecked && ((Math.abs(i.steer) > .7 && -i.steer * c.angle > 0 && c.dist < 85 + p.speed) || (Math.abs(c.angle) > 1 && p.fwdSpeed > Math.sqrt(30 * 30 + 2 * 22 * Math.max(0, c.dist - 8))))) i.boost = false;
-    if (auto && s.steerHelp && !this.input.override && c && (!boosts || Math.abs(i.steer) > .7) && !i.boost && !i.drift && i.brake < .1 && !p.wrecked && p.grounded >= 3 && c.dist < 150) {
+    // An order that stands is driven by the car itself (vehicle/vehicles.ts pedals): it knows how late it may brake with BOOST or in a drift. `calm` tells it what automatic gas would do.
+    const c = this.modes.view.turn, K = (p as Car).corner; if (K && K.booked && auto && s.steerHelp && !this.input.override) { if (c && !(K.on && !K.wait)) K.calm = (c as { vc?: number }).vc ?? 30; if (K.slide || K.push) { this.leanT = 0; return; } } else if (K) K.calm = 0; if (K) K.cut = false;
+    const boosts = i.boost; if (auto && s.steerHelp && !this.input.override && c && i.boost && !p.wrecked && ((Math.abs(i.steer) > .7 && -i.steer * c.angle > 0 && c.dist < 85 + p.speed) || (Math.abs(c.angle) > 1 && p.fwdSpeed > Math.sqrt(30 * 30 + 2 * 22 * Math.max(0, c.dist - 8))))) { i.boost = false; if (K) K.cut = true; }
+    if (auto && s.steerHelp && !this.input.override && c && (!boosts || Math.abs(i.steer) > .7) && !i.boost && (!i.drift || K?.booked) && i.brake < .1 && !p.wrecked && p.grounded >= 3 && c.dist < 150) {
       const F = (p as Car).feel.car, corner = (c as { vc?: number }).vc ?? lerp(34, 23, clamp((Math.abs(c.angle) - .9) / 1.1, 0, 1)) * Math.sqrt(F.grip ?? 1), ok = Math.sqrt(corner * corner + 2 * 17 * (F.brake ?? 1) * Math.max(0, c.dist - 14)), over = p.fwdSpeed - ok; if (over > 0) { i.throttle = 0; i.brake = clamp(over / 6, .1, Math.abs(i.steer) < .3 ? .85 : .48); } // more than 0.5 with the wheel over would start a drift
     }
     if (this.leanT > (auto ? .1 : .2)) { i.throttle = Math.min(i.throttle, auto ? 0 : .35); i.brake = Math.max(i.brake, (auto ? .48 : .3) * clamp((p.fwdSpeed - 25 * (p as Car).feel.corner) / 12, 0, 1)); } // under 0.5: more would start a drift
@@ -98,7 +101,7 @@ export class WreckGame implements Game {
   startRun(mode: ModeId, eventId?: string): void {
     this.rng.seed((this.seed = (this.seed * 48271) % 2147483647)); this.time.now = 0; this.acc = 0; this.paused = false; this.playing = true;
     const s = this.world.spawn('start'), p = this.vehicles.player; this.props.restore(); this.setpieces.restore(); this.vehicles.place(p, s.pos, s.heading, 25, true); p.wrecked = false;
-    for (const y of this.systems) y.reset?.(); this.modes.start(mode, eventId); this.gfx.post.fade = .8; this.gfx.post.wreck = 0; this.camera.mode = 'chase'; this.camera.cut(); this.input.flush(); this.ui.show('hud'); this.events.emit('runStart', { mode });
+    for (const y of this.systems) y.reset?.(); this.modes.start(mode, eventId); this.gfx.post.fade = .8; this.gfx.post.wreck = 0; this.camera.mode = 'chase'; this.camera.cut(); this.input.flush(); this.replay.tape.clear(); this.ui.show('hud'); this.events.emit('runStart', { mode });
   }
   endRun(): void { if (!this.playing) return; this.playing = false; this.events.emit('runEnd', { mode: this.modes.view.mode }); this.camera.mode = 'orbit'; this.camera.look = { yaw: 2.4, pitch: .16, dist: 7.5 }; this.ui.show('results'); this.save.touch(); }
   /** Back to the menu with the car parked under the lights: whole, on the start street, nothing burning. */
@@ -121,10 +124,11 @@ export class WreckGame implements Game {
   setSeed(n: number): void { this.seed = Math.max(1, n | 0); this.rng.seed(this.seed); }
   fixed(): void {
     const t0 = performance.now(); for (const s of this.systems) s.fixedUpdate?.(STEP); const t1 = performance.now(); this.physics.step(STEP); const t2 = performance.now(); for (const s of this.systems) s.postPhysics?.(STEP);
-    if (this.playing) this.time.now += STEP; if (this.input.pressed('pause') && this.playing) this.setPaused(true); this.cost.physics += t2 - t1; this.cost.sim += t1 - t0 + performance.now() - t2; this.cost.steps++;
+    if (this.playing) this.time.now += STEP; this.replay.step(); if (this.input.pressed('pause') && this.playing) this.setPaused(true); this.cost.physics += t2 - t1; this.cost.sim += t1 - t0 + performance.now() - t2; this.cost.steps++;
   }
   /** One frame. realDt in seconds. */
   frame(realDt: number, draw = true): void {
+    if (this.replay?.on) { this.replay.frame(realDt, draw); return; }
     realDt = Math.min(realDt, .1); this.time.real += realDt; this.time.frame++; const warp = (this.fx as any).warp?.scale ?? 1; this.time.scale = this.paused ? 0 : warp; const dt = realDt * this.time.scale; this.cost.sim = this.cost.physics = 0; this.cost.steps = 0;
     this.acc += dt; let n = 0; while (this.acc >= STEP && n < 6) { this.fixed(); this.acc -= STEP; n++; } if (n === 6) this.acc = 0; const alpha = this.acc / STEP;
     this.gfx.begin(); const P = this.gfx.post, pl = this.vehicles.player; P.boost = damp(P.boost, pl?.boosting && this.playing && this.settings.v.motionBlur ? 1 : 0, 6, realDt); P.fade = damp(P.fade, 0, 9, realDt); if (pl) { const gx = this.gfx.camera.position, my = pl.grounded > 1 || this.camera.mode !== 'free' && pl.airTime > 0 && pl.airTime < 1.5 ? (pl.grounded > 1 ? (this.roadY = pl.pos.y) : this.roadY) : this.world.groundY(gx.x, gx.z); this.gfx.mirrorY = damp(this.gfx.mirrorY, my, 8, realDt); }

@@ -27,5 +27,6 @@ def main():
             head[n] = e
     js = json.dumps({'meshes': head}, separators=(',', ':')).encode(); js += b' '*((-len(js)) % 4)
     with open(out, 'wb') as f: f.write(b'WLP1'+struct.pack('<I', len(js))+js); [f.write(q) for q in blobs]
+    import wheel_blur; wheel_blur.patch(out) # the rings that show while a wheel turns fast
     print(f'{out}: {len(head)} meshes, {sum(e["ic"] for e in head.values())//3} triangles, {(off+len(js))/1e6:.1f} MB', ('still from the old pack: '+' '.join(miss)) if miss else '')
 if __name__ == '__main__': main()

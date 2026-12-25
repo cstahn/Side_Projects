@@ -22,6 +22,7 @@ export class Chain implements ChainView {
   /** Multiplier steps the next chain starts with, because the last one was banked in time, and how long that offer stands. */ private warm = 0; private warmT = 0;
   warmUp(mult: number): void { this.warm = mult < 3 ? 0 : Math.min(CHAIN.warmMax, Math.max(0, mult - 1) * CHAIN.warm); this.warmT = CHAIN.warmFor; }
   /** Seconds every chain gets on top (SECOND WIND). */ extra = 0;
+  /** Seconds in which every step counts more (after a TOTAL LOSS), and how much more. */ quick = 0; climb = 1;
   private steps = 0; private luck = 0;
   private seen = new Map<ActionKind, number>();
 
@@ -31,7 +32,7 @@ export class Chain implements ChainView {
   add(kind: ActionKind, label: string, points: number, extra = 0): boolean {
     const n = this.seen.get(kind) ?? 0; if (!this.active && this.warmT > 0) this.steps += this.warm; if (!this.active) this.warm = 0;
     this.seen.set(kind, n + 1);
-    this.steps += varietyStep(n, kind) + extra;
+    this.steps += (varietyStep(n, kind) + extra) * (this.quick > 0 ? this.climb : 1);
     this.mult = Math.max(1, Math.round(softMult(this.steps) * 100) / 100);
     this.active = true; this.actions++; this.last = label; this.pot += points;
     this.refill();
@@ -46,6 +47,7 @@ export class Chain implements ChainView {
   refill(): void { this.timerMax = chainTime(this.mult) + this.extra; this.timer = this.timerMax; }
   /** Returns true at the moment the time runs out. */
   tick(dt: number): boolean {
+    if (this.quick > 0) this.quick -= dt;
     if (!this.active) { this.risk = 0; if (this.warmT > 0) this.warmT -= dt; return false; }
     if (this.hold > 0) { this.hold = Math.max(0, this.hold - dt); return false; }
     this.timer = Math.max(0, this.timer - dt);

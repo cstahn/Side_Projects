@@ -44,10 +44,12 @@ import * as THREE from 'three';
 import type { ColliderDesc } from '@dimforge/rapier3d-compat';
 import type { Game, IPhysics, SurfaceKind } from '../core/contracts';
 import type { V3 } from '../core/types';
+import { Gullies } from './gullies';
 import { Kind } from '../render/kinds';
 import type { LaneGraph, RoadSegment } from './lanes';
 import { baseHeight, coastZ, SEA_Y } from './districts/plan';
 import { hidden } from './range';
+import { ranges, type Cut } from '../render/cut';
 
 type P2 = readonly [number, number];
 type Rect = { minX: number; maxX: number; minZ: number; maxZ: number };
@@ -289,12 +291,12 @@ export class Terrain {
     const g = new THREE.BufferGeometry(), room = (v: number, i: number): void => { // [vertices, indices] of the whole island come with a baked map, so nothing has to grow there
       const P = g.attributes.position as THREE.BufferAttribute | undefined; if (P && v <= P.count && i <= this.index.length) return; const cap = P && v <= P.count ? P.count : Math.max(v, this.coarseSize[0] || 65000, P ? P.count * 1.6 | 0 : 0), ci = i <= this.index.length && P ? this.index.length : Math.max(i, this.coarseSize[1] || 200000, this.index.length * 1.6 | 0); if (P) g.dispose();
       for (const [name, w, A, norm] of [['position', 3, Float32Array, false], ['normal', 4, Int8Array, true], ['aCol', 4, Uint8Array, true], ['aMat', 4, Uint8Array, false], ['uv', 2, Float32Array, false], ['aCol2', 4, Uint8Array, false]] as const) { const d = new A(cap * w), o = g.attributes[name] as THREE.BufferAttribute | undefined; if (o) d.set(o.array as any); g.setAttribute(name, new THREE.BufferAttribute(d, w, norm)); }
-      const I = new Uint32Array(ci); I.set(this.index); this.index = I; const D = new Uint32Array(ci), old = g.index; if (old) D.set(old.array); g.setIndex(new THREE.BufferAttribute(D, 1).setUsage(THREE.DynamicDrawUsage));
+      const I = new Uint32Array(ci); I.set(this.index); this.index = I; g.setIndex(new THREE.BufferAttribute(I, 1));
     };
-    room(1, 1); g.setDrawRange(0, 0); const mesh = (this.coarse = new THREE.Mesh(g, m)); mesh.name = 'land'; mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); this.root.add(mesh);
+    room(1, 1); g.setDrawRange(0, 0); const mesh = (this.coarse = new THREE.Mesh(g, m)); mesh.name = 'land'; mesh.onBeforeRender = (r, _s, cam, geo) => ranges(r, cam, geo, this.shown, 0, false); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); this.root.add(mesh);
     for (const [cx, cz, d] of todo) {
       const t0 = performance.now(), q = this.chunkGeometry(cx, cz, 1, 3); if (!q) continue; const c = q.geometry.attributes.position.count, I = q.geometry.index!.array; room(nv + c, ni + I.length);
-      for (const [name, s] of Object.entries(q.geometry.attributes) as [string, THREE.BufferAttribute][]) { const a = g.attributes[name] as THREE.BufferAttribute; a.array.set(s.array, nv * s.itemSize); a.addUpdateRange(nv * s.itemSize, s.array.length); a.needsUpdate = true; } for (let i = 0; i < I.length; i++) this.index[ni + i] = I[i] + nv;
+      for (const [name, s] of Object.entries(q.geometry.attributes) as [string, THREE.BufferAttribute][]) { const a = g.attributes[name] as THREE.BufferAttribute; a.array.set(s.array, nv * s.itemSize); a.addUpdateRange(nv * s.itemSize, s.array.length); a.needsUpdate = true; } for (let i = 0; i < I.length; i++) this.index[ni + i] = I[i] + nv; g.index!.addUpdateRange(ni, I.length); g.index!.needsUpdate = true;
       this.chunks.push({ mesh: null, box: q.geometry.boundingBox!, at: q.at.map((a) => a + ni), n: q.n, used: 0, lod: 3, state: 0, cx, cz }); nv += c; ni += I.length; this.stats.meshMs += performance.now() - t0; if (++k % 3 === 0) yield d;
     }
     this.coarseSize = [nv, ni]; this.stats.chunks = this.chunks.length; this.stats.triangles = this.chunks.reduce((s, c) => s + c.n[0] / 3, 0);
@@ -338,7 +340,7 @@ export class Terrain {
       this.tone('grass', p.x, p.z, p.y, slope, col); this.tone('rock', p.x, p.z, p.y, slope, sec); { const e = bare(p.x, p.z), [f, d] = WORN[p.z < -430 ? 1 : 0]; if (e > 0) for (let q = 0; q < 3; q++) { const s = 16 - q * 8; col[q] += (((f >> s) & 255) - col[q]) * e; col[q + 3] += (((d >> s) & 255) - col[q + 3]) * e; } } for (let q = 0; q < 3; q++) { C[v * 4 + q] = col[q]; C2[v * 4 + q] = col[q + 3]; } C[v * 4 + 3] = Math.min(1, Math.max(0.45, 1 - hollow * 0.09)) * 255; C2[v * 4 + 3] = TEX.grass[0]; M[v * 4] = Kind.MATTE; M[v * 4 + 2] = TEX.rock[0]; M[v * 4 + 3] = Math.round(sm(0.6, 0.96, slope) * 255); UV[v * 2] = pack(sec, 0); UV[v * 2 + 1] = pack(sec, 3); }));
     g.setAttribute('aCol', new THREE.BufferAttribute(C, 4, true)); g.setAttribute('aMat', new THREE.BufferAttribute(M, 4)); g.setAttribute('uv', new THREE.BufferAttribute(UV, 2)); g.setAttribute('aCol2', new THREE.BufferAttribute(C2, 4)); g.computeBoundingSphere(); return g;
   }
-  private look!: THREE.Material; private coarse: THREE.Mesh | null = null; private index = new Uint32Array(0); private bigger = new THREE.Box3();
+  private look!: THREE.Material; private coarse: THREE.Mesh | null = null; private index = new Uint32Array(0); /** The pieces of it to draw: one per chunk in view, each with the level it has now. */ private shown: Cut = { k: 0, levels: 1, box: new Float32Array(0), at: new Uint32Array(0), n: new Uint32Array(0), lod: new Uint8Array(0), dim: new Uint8Array(0) }; private bigger = new THREE.Box3();
   /** Slope of the drawn land at a grid point, 1 = 45 degrees. */
   private slope(k: number): number { const H = this.H, m = N * N - 1; return Math.max(Math.abs(H[lim(k + 1, m)] - H[lim(k - 1, m)]), Math.abs(H[lim(k + N, m)] - H[lim(k - N, m)])) / (2 * CELL); }
   /** Colour and second colour (six numbers 0..255) of the land at a grid point. */
@@ -367,11 +369,12 @@ export class Terrain {
    * blends them along a torn line. Steep cells carry bare rock over whatever would grow there. Always the same one of two looks comes first, so neighbours agree.
    * Attributes: aCol, aCol2 = first look and its picture; uv = the two colours of the second, packed; aMat = kind, 255 - 8 x metres to the nearest asphalt, picture of the second look, share of the second look.
    */
+  private water: Gullies | null = null;
   chunkGeometry(cx: number, cz: number, lod0: number, lod1: number): { geometry: THREE.BufferGeometry; at: number[]; n: number[] } | null {
     const { H, gone, kind, paintOf, roadGap: gap } = this, I0 = cx * CH, J0 = cz * CH, sea = SEA_Y - 0.4, Q = CH + 1; let any = false;
     for (let j = J0; j < J0 + CH && !any; j++) for (let i = I0; i < I0 + CH; i++) { const k = j * N + i; if (!gone[j * M + i] && Math.max(H[k], H[k + 1], H[k + N], H[k + N + 1]) > sea) { any = true; break; } } if (!any) return null;
     const veil = this.veiled ? hidden(T0 + I0 * CELL, T0 + J0 * CELL, CH, CELL) : null; if (veil?.every((v) => v === 1)) return null;
-    const S = SCRATCH, B = S.base, R = S.rock, E = S.edge, W = CH + 2, trod = (i: number, j: number): boolean => { const p = paintOf[lim(j, M - 1) * M + lim(i, M - 1)]; return p > 0 && (this.dyes[p - 1][0] & EARTHY) > 0; }; let nv = 0, ni = 0; const at: number[] = [], cn: number[] = [], col = [0, 0, 0, 0, 0, 0], sec = [0, 0, 0, 0, 0, 0];
+    const water = (this.water ??= new Gullies(H, N, CELL, T0)), S = SCRATCH, B = S.base, R = S.rock, E = S.edge, W = CH + 2, trod = (i: number, j: number): boolean => { const p = paintOf[lim(j, M - 1) * M + lim(i, M - 1)]; return p > 0 && (this.dyes[p - 1][0] & EARTHY) > 0; }; let nv = 0, ni = 0; const at: number[] = [], cn: number[] = [], col = [0, 0, 0, 0, 0, 0], sec = [0, 0, 0, 0, 0, 0];
     for (let lod = lod0; lod <= lod1; lod++) {
       const st = 1 << lod, half = st >> 1, from = ni, drop = [0.14, 0.35, 0.9, 1.8][lod], looks: number[] = [], sk = 1.5 + st * 1.2, m = CH / st; S.stamp++;
       // every cell of this level and one more all round: what covers it, and how much bare rock shows
@@ -391,10 +394,13 @@ export class Terrain {
         const one = look & 0x7ff, two = look >> 11; let li = looks.indexOf(look); if (li < 0) { li = looks.length; looks.push(look); } const slot = (((j - J0) * Q + i - I0) * 2 + (down ? 1 : 0)) * 32 + Math.min(31, li); if (S.seen[slot] === S.stamp && S.look[slot] === look) return S.at[slot]; S.seen[slot] = S.stamp; S.look[slot] = look; S.at[slot] = nv;
         // drawn height: under a road the land sinks out of sight, more so in the coarse meshes
         const k = j * N + i; let y = H[k], near = gap[k] < 3; if (lod) for (let b = 1 - st; b < st; b++) for (let a = 1 - st; a < st; a++) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue; const q = jj * N + ii; if (gap[q] < 3) { near = true; if (H[q] < y) y = H[q]; } } if (near) y -= drop; y -= down;
-        const x = T0 + i * CELL, z = T0 + j * CELL, e = Math.max(1, half), xl = H[j * N + lim(i - e)], xr = H[j * N + lim(i + e)], zu = H[lim(j - e) * N + i], zd = H[lim(j + e) * N + i], ny = 2 * e * CELL, l = Math.sqrt((xl - xr) * (xl - xr) + ny * ny + (zu - zd) * (zu - zd));
+        const x = T0 + i * CELL, z = T0 + j * CELL, e = Math.max(1, half); let xl = H[j * N + lim(i - e)], zu = H[lim(j - e) * N + i], furrow = 0; const xr = H[j * N + lim(i + e)], zd = H[lim(j + e) * N + i], ny = 2 * e * CELL;
+        // furrows of old rain on steep ground, fading out towards roads, in the red country (rock walls of its own) and far away
+        if (lod < 3 && z > -400 && gap[k] > 2) { const steep = Math.hypot(xl - xr, zu - zd) / ny, w = sm(0.20, 0.46, steep) * sm(2, 8, gap[k]) * sm(-400, -340, z) * (lod < 2 ? 1 : 0.55); if (w > 0.02) { water.cut(x, z, (xr - xl) / ny, (zd - zu) / ny, 5.5 * w); xl -= water.o.x * ny; zu -= water.o.z * ny; furrow = water.o.high * w; } }
+        const l = Math.sqrt((xl - xr) * (xl - xr) + ny * ny + (zu - zd) * (zu - zd));
         paint(one, x, z, k, col);
         // hollows are darker
-        const hollow = (H[j * N + lim(i - 3)] + H[j * N + lim(i + 3)] + H[lim(j - 3) * N + i] + H[lim(j + 3) * N + i]) / 4 - H[k], ao = Math.min(1, Math.max(0.45, 1 - hollow * 0.09)), p3 = nv * 3, p4 = nv * 4;
+        const hollow = (H[j * N + lim(i - 3)] + H[j * N + lim(i + 3)] + H[lim(j - 3) * N + i] + H[lim(j + 3) * N + i]) / 4 - H[k], ao = Math.min(1, Math.max(0.45, 1 - hollow * 0.09 + (furrow < 0 ? furrow * 0.42 : 0))), p3 = nv * 3, p4 = nv * 4;
         S.pos[p3] = x; S.pos[p3 + 1] = y; S.pos[p3 + 2] = z; S.nrm[p4] = ((xl - xr) / l) * 127; S.nrm[p4 + 1] = (ny / l) * 127; S.nrm[p4 + 2] = ((zu - zd) / l) * 127; S.nrm[p4 + 3] = 0; for (let q = 0; q < 3; q++) { S.col[p4 + q] = col[q]; S.col2[p4 + q] = col[q + 3]; } S.col[p4 + 3] = ao * 255; S.col2[p4 + 3] = pic(one);
         S.mat[p4] = Kind.MATTE; S.mat[p4 + 1] = (1 - Math.min(32, gap[k]) / 32) * 255; S.uv[nv * 2] = S.uv[nv * 2 + 1] = S.mat[p4 + 2] = S.mat[p4 + 3] = 0;
         if (two !== 0x7fe) { const a = (i - I0) / st, b = (j - J0) / st; paint(two, x, z, k, sec); S.uv[nv * 2] = pack(sec[0], sec[1], sec[2]); S.uv[nv * 2 + 1] = pack(sec[3], sec[4], sec[5]); S.mat[p4 + 2] = pic(two); S.mat[p4 + 3] = Math.round((two === ROCK ? bare(a, b) : share(a, b, one, two)) * 255); } return nv++;
@@ -416,18 +422,18 @@ export class Terrain {
     if (!ni) return null; g.setIndex(new THREE.BufferAttribute(new Uint16Array(S.idx.subarray(0, ni)), 1)); g.computeBoundingBox(); g.boundingSphere = g.boundingBox!.getBoundingSphere(new THREE.Sphere()); return { geometry: g, at, n: cn };
   }
   private tick = 0;
-  /** Picks the level of detail for every chunk and writes the index list of the coarse ones in view. Call once per frame, costs next to nothing. `all` = make every fine mesh that is needed now. */
+  /** Picks the level of detail for every chunk and notes the ranges of the coarse ones in view. Call once per frame, costs next to nothing. `all` = make every fine mesh that is needed now. */
   update(cam: V3, all = false, view?: THREE.Frustum): void {
     this.tick++; let make = all ? 99 : 1, fine = 0, changed = false;
     for (const c of this.chunks) {
-      const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), Math.max(0, cam.y - b.max.y)); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; if (l === 3 && b.max.y - b.min.y > 52) l = 2; /* hills keep their shape */ c.lod = l;
+      const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), dy = Math.max(0, cam.y - b.max.y), d = Math.sqrt(dx * dx + dz * dz + dy * dy); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; if (l === 3 && b.max.y - b.min.y > 52) l = 2; /* hills keep their shape */ c.lod = l;
       if (l === 0) { c.used = this.tick; if (!c.mesh && make > 0) { make--; const g = this.chunkGeometry(c.cx, c.cz, 0, 0); if (g) { const m = (c.mesh = new THREE.Mesh(this.withRuts(g.geometry, c.cx, c.cz), this.look)); m.name = 'land-near'; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); } } }
       if (c.mesh) { c.mesh.visible = l === 0; fine++; }
       const state = (l === 0 && c.mesh) || (d > LOD[3] && b.max.y < PEAK) || (view && !view.intersectsBox(this.bigger.copy(b).expandByScalar(10))) ? 0 : Math.max(1, l); if (state !== c.state) { c.state = state; changed = true; }
     }
     if (changed && this.coarse) {
-      const g = this.coarse.geometry, ix = g.index!, I = ix.array as Uint32Array; let n = 0; for (const c of this.chunks) if (c.state) { const a = c.at[c.state - 1], k = c.n[c.state - 1]; I.set(this.index.subarray(a, a + k), n); n += k; }
-      g.setDrawRange(0, n); this.coarse.visible = n > 0; if (n) { ix.clearUpdateRanges(); ix.addUpdateRange(0, n); ix.needsUpdate = true; }
+      const S = this.shown; if (S.at.length < this.chunks.length) { const n = NC * NC; S.at = new Uint32Array(n); S.n = new Uint32Array(n); S.box = new Float32Array(n * 6); } let n = 0; for (const c of this.chunks) if (c.state && c.n[c.state - 1]) { S.at[n] = c.at[c.state - 1]; S.n[n] = c.n[c.state - 1]; const b = c.box, o = n++ * 6; S.box[o] = b.min.x; S.box[o + 1] = b.min.y; S.box[o + 2] = b.min.z; S.box[o + 3] = b.max.x; S.box[o + 4] = b.max.y; S.box[o + 5] = b.max.z; }
+      S.k = n; this.coarse.visible = n > 0; // the list itself lies on the graphics chip and never changes: only the ranges do
     }
     if (fine > 26) { let old: TerrainChunk | null = null; for (const c of this.chunks) if (c.mesh && c.lod > 0 && (!old || c.used < old.used)) old = c; if (old) { this.root.remove(old.mesh!); old.mesh!.geometry.dispose(); old.mesh = null; } }
   }

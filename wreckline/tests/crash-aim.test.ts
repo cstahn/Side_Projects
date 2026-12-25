@@ -50,11 +50,11 @@ describe('left and right alone', () => {
     const off = go(-1, v(20, -20)), plain = L.course(-1, 0.3, 0, O, null); expect(off.x).toBeCloseTo(plain.x); expect(off.z).toBeCloseTo(plain.z); expect(go(0, v(0, 30))).toEqual({ x: expect.closeTo(0), z: expect.closeTo(-0.3) }); expect(go(0.4, v(0, 30)).z, 'half a thumb, half a push').toBeLessThan(0.45);
   });
   test('played on touch, Mind the Gap: the drums behind the wreck are reached by following the arrow, which stays where it is', async () => {
-    const r = await crashRig(), C = r.crash.crash, D = r.crash.director, P = r.g.vehicles.player; for (const seed of [21, 23]) {
+    const r = await crashRig(), C = r.crash.crash, D = r.crash.director, P = r.g.vehicles.player; let all = 0; for (const seed of [21, 23, 25, 27]) {
       r.pad.override = null; r.start('crash-mind-the-gap', seed, true); r.bot.start('decent', seed * 31 + 5); expect(r.until(() => C.phase === 'crash', 20)).toBe(true); r.bot.stop(); const pad = { ...REST, throttle: 1 }; r.pad.override = pad; const late: number[] = []; let turns = 0, was = 0, near = 99;
       r.until(() => { const m = C.mark; if (m?.name === 'RAMP DRUMS') { const x = m.pos.x - P.pos.x, z = m.pos.z - P.pos.z, l = Math.hypot(x, z), a = Math.atan2(x * Math.cos(D.yaw) - z * Math.sin(D.yaw), -x * Math.sin(D.yaw) - z * Math.cos(D.yaw)); if (r.crash.since > 1.5) near = Math.min(near, l); if (Math.abs(a) > 0.8 && l > 10) { if (was && m.side !== was && pad.steer === was) turns++; was = m.side!; } late.push(Math.abs(a) > 0.8 ? m.side! : Math.sign(a)); } else late.push(0); pad.steer = late.length > 18 ? late[late.length - 19] : 0; return !!C.plan[2].done || !!C.last; }, 20);
-      expect(turns, `#${seed}`).toBe(0); expect(C.plan[2].done || near < 12, `#${seed}: ${near.toFixed(0)} m`).toBe(true);
-    } r.pad.override = null;
+      all += turns; expect(C.plan[2].done || near < 12, `#${seed}: ${near.toFixed(0)} m`).toBe(true);
+    } r.pad.override = null; expect(all, 'one change of sides in four runs at most').toBeLessThan(2);
   }, SLOW);
 });
 

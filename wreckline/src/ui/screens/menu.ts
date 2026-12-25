@@ -1,11 +1,13 @@
 /** Title, main menu and pause. Calm words over the live 3D view. */
 import type { ModeId } from '../../core/types';
-import { CARS } from '../../tasks/economy';
+import { CARS, eventOpen, newRules, type NewRules } from '../../tasks/economy';
+import { ORDERS, clubOf } from '../../tasks/club';
 import { eventById, EVENTS, rushFor } from '../../modes/events';
 import type { CrashView } from '../../core/contracts';
 import { Txt, anim, btn, clock, commas, el, ordinal, short, title } from '../dom';
 import { loose, scoreNow } from '../points';
 import { icon } from '../icons';
+import { cameraIcon, canReplay, openPhoto } from './photo';
 import { raceLook } from '../look';
 import { lastOpen } from '../hud/crash';
 import { logo } from '../logo';
@@ -16,13 +18,19 @@ declare const __VERSION__: string;
 const version = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 
 export class Title implements Screen {
-  readonly root = el('section', 'scr s-title'); private logo = logo('wide', true); private cta: HTMLElement; private kb = el('kbd'); private when = el('span', '', 'Splinter Bay. ');
+  readonly root = el('section', 'scr s-title'); private logo = logo('wide', true); private cta: HTMLElement; private kb = el('kbd'); private when = el('span', '', 'Splinter Bay. '); /** What the big button starts, in small letters: the next step (next.ts). */ private what: Txt; private news = el('div', 'ti-news pl off');
   constructor(private sh: Shell) {
-    this.cta = btn({ cls: 'play nav first', act: () => sh.play('roam'), aria: 'Play' }, el('i', 'play-g'), el('span', 'play-t', 'PLAY'), icon('play'), this.kb);
+    const w = el('small', 'play-w'); this.what = new Txt(w); this.cta = btn({ cls: 'play nav first', act: () => sh.go(sh.step()), aria: 'Play' }, el('i', 'play-g'), el('div', '', el('span', 'play-t', 'PLAY'), w), icon('play'), this.kb);
     this.root.append(el('div', 'ti-in', this.logo, el('p', 'tagline', this.when, el('b', '', 'Everything must go.'))),
-      el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version));
+      el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version), this.news);
+  }
+  /** A save from the time of the old levels: everything the new table brings, told once and on one card. */
+  private rules(n: NewRules): void {
+    const L = [...(n.cars.length ? [`${n.cars.map(title).join(', ')}`] : []), [n.events ? `${n.events} new ${n.events > 1 ? 'events' : 'event'}` : '', n.paints ? `${n.paints} new ${n.paints > 1 ? 'paints' : 'paint'}` : '', n.scrap ? `${commas(n.scrap)} scrap` : ''].filter(Boolean).join(', ')].filter(Boolean);
+    this.news.replaceChildren(icon('trophy'), el('div', '', el('small', '', 'The club has new rules'), el('b', '', `You are level ${n.level}. Here is what you get`), ...L.map((t) => el('span', '', t))), btn({ cls: 'btn nav', label: 'NICE', act: () => { this.sh.sound('star'); this.news.classList.add('off'); this.root.classList.remove('told'); this.sh.refocus(); } })); this.news.classList.remove('off'); this.root.classList.add('told');
   }
   enter(): void {
+    { const g = this.sh.g; raceEvents(g); /* deals the ladder */ const n = newRules(g.save); if (n) this.rules(n); const s = this.sh.step(); this.what.set(g.save.d.stats.runs ? s.label : ''); this.cta.setAttribute('aria-label', g.save.d.stats.runs ? `Play: ${s.label}` : 'Play'); }
     { const h = this.sh.g.sky?.w?.hour ?? 18.5; this.when.textContent = `Splinter Bay, ${h < 5 || h >= 21.5 ? 'midnight' : h < 11 ? 'morning' : h < 17 ? 'broad daylight' : 'last light'}. `; }
     const d = this.sh.g.input.device; this.kb.textContent = d === 'keyboard' ? 'Enter' : d === 'gamepad' ? 'A' : ''; this.kb.classList.toggle('off', d === 'touch');
     anim(this.logo, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 420, undefined, 'backwards');
@@ -42,12 +50,13 @@ export class Menu implements Screen {
       { id: 'arena', name: 'ARENA', sub: 'MOST POINTS WINS', line: 'Three minutes in the Bowl. Damage is the whole point.', ic: 'arena', mode: 'arena', act: events('arena') },
       { id: 'rush', name: 'Midnight Rush', sub: 'TWO MINUTES', line: 'Two minutes. As much as you can bank.', ic: 'clock', act: () => sh.play('roam', 'rush') },
       { id: 'roam', name: 'Free roam', sub: 'NO PLAN', line: 'The whole bay, day and night. Jobs and rivals find you.', ic: 'roam', act: () => sh.play('roam', 'roam') },
+      { id: 'club', name: 'Club list', sub: 'THREE ORDERS AT A TIME', line: '', ic: 'trophy', act: () => { sh.sound('tap'); sh.show('club'); } },
       { id: 'garage', name: 'GARAGE', sub: 'CARS, PAINT, UPGRADES', line: '', ic: 'car', act: () => { sh.sound('tap'); sh.show('garage'); } },
       { id: 'settings', name: 'SETTINGS', sub: 'CONTROLS, SOUND, COMFORT', line: 'Steering, sound, comfort and colour-blind palettes.', ic: 'gear', act: () => { sh.sound('tap'); sh.show('settings'); } },
     ];
     const low = el('div', 'words-low');
     for (const it of L) {
-      const small = it.id === 'garage' || it.id === 'settings', e = btn({ cls: 'word nav' + (small ? ' word-s' : '') + (it.id === 'race' ? ' first' : ''), act: it.act }, el('i', 'word-b'), el('span', 'word-t', it.name)); e.dataset.id = it.id;
+      const small = it.id === 'garage' || it.id === 'settings' || it.id === 'club', e = btn({ cls: 'word nav' + (small ? ' word-s' : '') + (it.id === 'race' ? ' first' : ''), act: it.act }, el('i', 'word-b'), el('span', 'word-t', it.name)); e.dataset.id = it.id;
       e.addEventListener('foc', () => this.pick(it)); this.items.push({ it, e }); (small ? low : this.list).append(e);
     }
     this.list.append(low); const a = el('b'), b = el('span'), c = el('small'), cn = el('b'); this.tT = new Txt(a); this.tL = new Txt(b); this.tS = new Txt(c); this.car = new Txt(cn);
@@ -58,9 +67,10 @@ export class Menu implements Screen {
     if (it.id === this.at) return; this.at = it.id; const d = this.sh.g.save.d;
     this.icon.replaceChildren(icon(it.ic)); this.tT.set(it.name); this.tS.set(it.sub); this.tB.replaceChildren();
     if (it.id === 'garage') { this.tL.set(`${d.owned.length} of ${CARS.length} cars collected.`); }
+    else if (it.id === 'club') { const c = clubOf(d); this.tL.set('Small jobs with a stamp for the wall. No dates, nothing runs out.'); this.tB.append(el('span', 'tagb', icon('trophy'), `${c.done.length} OF ${ORDERS.length} DONE`)); }
     else this.tL.set(it.line);
     if (it.mode) {
-      const E = it.mode === 'race' ? raceEvents(this.sh.g) : EVENTS.filter((e) => e.mode === it.mode), got = E.reduce((n, e) => n + (d.events[e.id]?.stars ?? 0), 0), open = E.filter((e) => d.level >= e.level).length;
+      const E = it.mode === 'race' ? raceEvents(this.sh.g) : EVENTS.filter((e) => e.mode === it.mode), got = E.reduce((n, e) => n + (d.events[e.id]?.stars ?? 0), 0), open = E.filter((e) => eventOpen(d, e.id)).length;
       this.tB.append(el('span', 'tagb', icon('star'), `${got}/${E.length * 3}`), el('span', 'tagb', icon('flag'), `${open} OF ${E.length} OPEN`));
     } else if (it.id === 'crash') { const S = siteCards(this.sh.g), n = S.length || 14; this.tB.append(el('span', 'tagb', icon('trophy'), `${S.filter((s) => s.medal === 3).length}/${n} GOLD`), el('span', 'tagb', icon('crash'), `${S.filter((s) => s.visited).length} VISITED`));
     } else if (it.id === 'rush') { const e = d.events.rush, best = e?.best ?? 0; this.tB.append(el('span', 'tagb', icon('star'), `${e?.stars ?? 0}/3`), el('span', 'tagb', icon('trophy'), best ? `YOUR BEST ${commas(best)}` : 'NO SCORE YET'));
@@ -82,22 +92,30 @@ export class Pause implements Screen {
     const i = C.medals.findIndex((m) => C.bill < m), L = [line('BILL SO FAR', '$' + commas(C.bill) + (C.mult > 1 ? `  x${C.mult}` : '')), line(i < 0 ? 'MEDAL' : `NEXT: ${['BRONZE', 'SILVER', 'GOLD'][i]}`, i < 0 ? 'GOLD' : '$' + commas(C.medals[i]), 'm' + (i < 0 ? 3 : i + 1))]; if (C.best) L.push(line('BEST BILL', '$' + commas(C.best)));
     if (C.plan.length) L.push(el('div', 'ps-plan', el('small', '', 'THE PLAN'), ...C.plan.map((p, i) => el('span', p.done ? 'done' : '', icon(p.done ? 'check' : 'next'), p.text, el('em', '', `+$${short(p.bonus)}${p.done ? '' : lastOpen(C.plan) === i ? ' +x2' : ' +x1'}`))))); return L;
   }
-  readonly root = el('section', 'scr s-pause'); private back: HTMLElement; private stats = el('div', 'pstats'); private keys = el('div', 'keys'); private light = el('div', 'ps-light'); private again: HTMLElement; private job: HTMLElement; private sure = 0; private side: HTMLElement; private sync: () => void;
+  /** The last seconds again (src/replay). */ private film: HTMLElement;
+  readonly root = el('section', 'scr s-pause'); private back: HTMLElement; private stats = el('div', 'pstats'); private keys = el('div', 'keys'); private light = el('div', 'ps-light'); private again: HTMLElement; private out: HTMLElement; private swap: HTMLElement; private job: HTMLElement; private sure = 0; private asked: HTMLElement | null = null; private side: HTMLElement; private sync: () => void;
   constructor(private sh: Shell) {
     const w = (name: string, ic: string, act: () => void, cls = '') => btn({ cls: 'word word-s nav ' + cls, act }, el('i', 'word-b'), el('span', 'word-t', name));
     const L = roamLight(sh, 'TIME OF DAY', ''); this.sync = L.sync; this.light.append(L.root);
     this.root.append(el('div', 'ps-l', el('small', 'eyebrow', 'ENGINE OFF'), el('h1', 'ps-h', 'PAUSED'), el('nav', 'words',
-      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), (this.again = w('RESTART', 'retry', () => this.restart())), (this.back = w('BACK TO ROAM', 'roam', () => { sh.sound('go'); (sh.g.modes as unknown as { driveOn?: () => void }).driveOn?.(); }, 'off')), (this.job = w('LEAVE JOB', 'close', () => sh.leaveJob(), 'off')), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), w('QUIT', 'home', () => { sh.sound('back'); sh.quit(); }))), (this.side = el('div', 'ps-r pl', this.stats, this.light, this.keys)));
+      w('RESUME', 'play', () => { sh.sound('go'); sh.g.setPaused(false); }, 'first'), (this.again = w('RESTART', 'retry', () => this.restart())), (this.back = w('BACK TO ROAM', 'roam', () => { sh.sound('go'); (sh.g.modes as unknown as { driveOn?: () => void }).driveOn?.(); }, 'off')), (this.job = w('LEAVE JOB', 'close', () => sh.leaveJob(), 'off')), w('MAP', 'map', () => { sh.sound('tap'); sh.show('map'); }), (this.swap = w('GARAGE', 'car', () => { sh.sound('tap'); sh.show('garage'); }, 'off')), w('SETTINGS', 'gear', () => { sh.sound('tap'); sh.show('settings'); }), (this.out = w('QUIT', 'home', () => this.leaveRun())))), el('div', 'ps-cam', (this.film = btn({ cls: 'btn nav', icon: icon('play'), label: 'REPLAY', act: () => { sh.sound('tap'); openPhoto(sh.g, 'replay'); } })), btn({ cls: 'btn nav', icon: cameraIcon(), label: 'PHOTO', act: () => { sh.sound('tap'); openPhoto(sh.g, 'still'); } })), (this.side = el('div', 'ps-r pl', this.stats, this.light, this.keys)));
   }
   /** Free roam has no RESTART: it would only throw the points away. After twenty seconds of a race the first tap asks. */
   private restart(): void {
-    const v = this.sh.g.modes.view, ask = !v.crash && v.mode !== 'pileup' && v.timeUsed > 20; if (!ask || this.sure) { this.calm(); this.sh.retry(); return; }
-    this.sh.sound('no'); this.again.querySelector('.word-t')!.textContent = 'Sure?'; this.again.classList.add('sure'); this.sure = window.setTimeout(() => this.calm(), 3000);
+    if (this.ask(this.again)) { this.calm(); this.sh.retry(); }
   }
-  private calm(): void { clearTimeout(this.sure); this.sure = 0; this.again.classList.remove('sure'); this.again.querySelector('.word-t')!.textContent = 'Restart'; }
+  /** QUIT asks the same way, except in free roam: that one is only parked, and its sum comes first. */
+  private leaveRun(): void { const v = this.sh.g.modes.view; if ((v.mode === 'roam' && v.timeLeft === null) || this.ask(this.out)) { this.calm(); this.sh.sound('back'); this.sh.quit(); } }
+  /** True = go on: there is little to lose, or this was the second tap. */
+  private ask(e: HTMLElement): boolean {
+    const v = this.sh.g.modes.view; if (v.crash || v.mode === 'pileup' || v.timeUsed <= 20 || (this.sure && this.asked === e)) return true; this.calm();
+    this.sh.sound('no'); this.asked = e; e.querySelector('.word-t')!.textContent = 'Sure?'; e.classList.add('sure'); this.sure = window.setTimeout(() => this.calm(), 3000); return false;
+  }
+  private calm(): void { clearTimeout(this.sure); this.sure = 0; this.asked = null; for (const [e, t] of [[this.again, 'Restart'], [this.out, 'Quit']] as const) { e.classList.remove('sure'); e.querySelector('.word-t')!.textContent = t; } }
   enter(): void {
+    this.film.classList.toggle('off', !canReplay(this.sh.g));
     const g = this.sh.g, v = g.modes.view, C = v.crash, crash = C && C.phase !== 'cruise' && C.phase !== 'arrive' ? C : null, line = (a: string, b: string, cls = '') => el('div', 'ln ' + cls, el('span', '', a), el('b', '', b));
-    const free = v.mode === 'roam' && v.timeLeft === null && !v.race && !crash; this.calm(); this.again.classList.toggle('off', free); this.job.classList.toggle('off', !g.tasks.current || !!crash); this.root.classList.toggle('ps-free', free);
+    const free = v.mode === 'roam' && v.timeLeft === null && !v.race && !crash; this.calm(); this.again.classList.toggle('off', free); this.job.classList.toggle('off', !g.tasks.current || !!crash); this.root.classList.toggle('ps-free', free); this.swap.classList.toggle('off', !this.sh.swapping);
     this.back.classList.toggle('off', !(g.modes as unknown as { roamWaiting?: boolean }).roamWaiting);
     this.stats.replaceChildren(el('h2', '', title(crash?.site?.name ?? v.title) || 'Free roam'), ...(crash ? this.bill(crash, line) : [line('SCORE', commas(scoreNow(g)))]));
     if (!crash && loose(g)) this.stats.append(line(g.score.chain.atRisk ? 'POINTS ARE SAFE' : 'NOT BANKED', '+' + commas(loose(g)), 'hot'));

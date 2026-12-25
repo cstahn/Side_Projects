@@ -36,6 +36,10 @@ describe('one open city', () => {
     const bad: string[] = [], o = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }; for (const l of map.graph.lanes) for (let s = 2; s < l.len; s += 14) { map.graph.laneAt(l, s, o); const h = ph.ray({ x: o.pos.x, y: o.pos.y + 1.6, z: o.pos.z }, { x: 0, y: -1, z: 0 }, 4, Layer.WORLD); if (!h || Math.abs(h.dist - 1.6) > 0.3) bad.push(`${l.road} (${o.pos.x.toFixed(0)}, ${o.pos.z.toFixed(0)}) ${h ? (1.6 - h.dist).toFixed(2) : 'no floor'}`); }
     if (bad.length) console.log(bad.length, 'off', bad.slice(0, 30).join('; ')); expect(bad).toEqual([]);
   });
+  test('no tree grows through a deck, and open slopes near the roads are not empty', () => {
+    const bad: string[] = []; for (const p of map.b.props) { if (!/^(tree|palm|pine)/.test(p.type)) continue; const h = ph.ray({ x: p.x, y: p.y + 2.2, z: p.z }, { x: 0, y: 1, z: 0 }, 4.6 * (p.scale ?? 1), Layer.WORLD); if (h && h.normal.y < -0.5) bad.push(`${p.type} (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`); } expect(bad).toEqual([]);
+    const N = { x: 0, y: 0, z: 0 }; let n = 0; for (const p of map.b.props) if (/^(fence_wood|haybale|crate|logpile|tyre_stack|scarecrow)$/.test(p.type)) { map.terrain.normal(p.x, p.z, N); if (N.y < 0.95) n++; } expect(n).toBeGreaterThan(200);
+  });
   test('only known props, none in a lane', () => {
     expect([...new Set(map.b.props.map((p) => p.type).filter((t) => !PROPS[t]))]).toEqual([]);
     const bad: string[] = []; for (const p of map.b.props) { const d = PROPS[p.type]; if (d.mass < 60) continue; const n = map.graph.nearestLane({ x: p.x, y: p.y, z: p.z }, 3, undefined, true); if (n && n.lane.kind === 'road' && n.dist < 1.1 && n.s > 1 && n.s < n.lane.len - 1) { map.graph.laneAt(n.lane, n.s, { pos: O, dir: O2 }); if (Math.abs(O.y - p.y) < 2) bad.push(`${p.type} on ${n.lane.road} (${p.x.toFixed(0)}, ${p.z.toFixed(0)})`); } }

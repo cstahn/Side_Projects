@@ -167,7 +167,7 @@ export interface EventMap {
   glass: { pos: V3; vel: V3; amount: number };
   explosion: { pos: V3; radius: number; power: number; instigator: ActorId };
   nearMiss: { v: Vehicle; other: Vehicle; gap: number; oncoming: boolean };
-  driftEnd: { v: Vehicle; time: number; angle: number };
+  driftEnd: { v: Vehicle; time: number; angle: number }; /** DRIFT at the right moment before a corner: seconds won over the steering help alone. */ perfectDrift: { v: Vehicle; won: number };
   jumpStart: { v: Vehicle };
   land: { v: Vehicle; airTime: number; height: number; impact: number; spin: number; clean: boolean };
   boostStart: { v: Vehicle }; boostEnd: { v: Vehicle };
@@ -178,6 +178,7 @@ export interface EventMap {
   chainBank: { total: number; pot: number; mult: number; auto: boolean; /** Banked by hand in the last moments of the clock: 25% on top, already in `total`. */ nice?: boolean };
   chainLost: { pot: number; mult: number; /** Points that were banked all the same: a wreck costs the multiplier, not the points. */ kept: number };
   chainSaved: { pot: number; mult: number };
+  /** TOTAL LOSS in Midnight Rush: the player's own wreck has paid out. Already in the score, never multiplied. */ insured: { sum: number; word: string; cars: number; speed: number };
   streak: { count: number; label: string };
   mayhem: { cells: number };
   powerupGet: { v: Vehicle; id: string }; powerupUse: { v: Vehicle; id: string }; powerupEnd: { v: Vehicle; id: string };

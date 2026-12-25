@@ -81,3 +81,4 @@
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: 2.4s !important; } }
 /* the phone has taken the graphics away for a moment (main.ts) */
 .lostpic{position:fixed;inset:0;z-index:98;display:grid;place-content:center;background:#0c0e12;color:#f5f6f8;font:600 17px/1.4 Archivo,system-ui,sans-serif}
+#ui[data-screen=club] .scrim { opacity: 1; background: linear-gradient(90deg, rgba(9,10,13,.90), rgba(10,12,15,.80)); }

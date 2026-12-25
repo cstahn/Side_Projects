@@ -21,8 +21,20 @@ export const PAY = { damage: 90, /** Part of it for a hit that was somebody else
 /** Below a quarter of your weight it is no fight any more, and pays accordingly. Only the bus and the tanker are that big. */ const THUG = 0.24;
 const EYE: V3 = { x: 0, y: 0, z: 0 };
 /** How far behind, and how far off the tail (radians), an enemy may be for the car to find him by itself. */ const TAIL = { far: 34, wide: 0.75 } as const;
+/** The bow in which the bank turns a car back: radius in metres, fastest turn in radians per second, and the speed it keeps. */ const TURN = { r: 10, most: 4.4, speed: 40 } as const, smoothly = (over: number): number => clamp((over - 0.2) / 2, 0, 1);
 const HEAL = { wait: 4.5, rate: 0.07, power: 0.35 } as const;
 
+/**
+ * Four nights in the same Bowl, and each has a rule of its own, said on its card and in the objective line, with things standing about that belong to it (put down once, cleared away for the others).
+ * [kind of prop, metres from the middle, how many round the ring, turn of the ring in radians]
+ */
+interface Night { say: string; /** Seconds of double damage at the end. */ double: number; /** What wrecking the leader pays, times. */ bounty: number; /** What a lorry pays, times, how many are in there at once and seconds between two. */ lorry: number; lorries: number; every: number; dress: readonly (readonly [string, number, number, number])[] }
+const PLAIN: Night = { say: 'Wrecks pay. Full speed, or hold BRAKE and ram tail first', double: PAY.double, bounty: PAY.bounty, lorry: 1, lorries: 2, every: 26, dress: [] };
+const NIGHTS: Record<string, Night> = {
+  'arena-heavy': { ...PLAIN, say: 'Lorries pay double. The drums go bang', lorry: 2, lorries: 3, every: 16, dress: [['barrel', 13, 12, 0], ['barrel', 14.2, 12, 0.13], ['pallet', 25, 6, 0.4], ['crate', 26.5, 6, 0.46]] },
+  'arena-storm': { ...PLAIN, say: 'Wreck whoever leads: three times the pay', bounty: 3, dress: [['tyre_stack', 9, 8, 0], ['tyre_stack', 24, 10, 0.3], ['cone', 17, 16, 0.1]] },
+  'arena-last': { ...PLAIN, say: 'Double damage for the last ninety seconds', double: 90, lorries: 2, every: 20, dress: [['gas_pump', 11, 4, 0.8], ['barrel', 22, 8, 0], ['barrel', 23.3, 8, 0.07], ['bollard', 15.5, 12, 0.2]] },
+};
 /** Seconds the arrow stays on one enemy at the very least, unless that one is wrecked. */
 const HOLD = 6;
 export class Arena implements Rules {
@@ -38,7 +50,7 @@ export class Arena implements Rules {
     g.events.on('wreck', (e) => {
       if (!on()) return; const f = this.byId.get(e.victim.id), by = this.byId.get(e.by);
       if (by && by !== f) {
-        by.wrecks++; by.row = by.rowT > 0 ? by.row + 1 : 1; by.rowT = PAY.rowTime; const k = Math.min(PAY.rowMax, 1 + (by.row - 1) * PAY.rowStep), top = !!f && this.order[0] === f && f.score > 1000, worth = (f ? PAY.wreck * this.pluck(by.v, f.v) * (top ? PAY.bounty : 1) : e.victim.heavy ? PAY.heavy : PAY.pod) * k; this.pay(by, has(by.v, 'longvehicle') ? this.sweep_.pay(g.time.now, worth) : worth); if (by.you && top) this.m.say('bounty', 'hot', 1);
+        by.wrecks++; by.row = by.rowT > 0 ? by.row + 1 : 1; by.rowT = PAY.rowTime; const k = Math.min(PAY.rowMax, 1 + (by.row - 1) * PAY.rowStep), top = !!f && this.order[0] === f && f.score > 1000, worth = (f ? PAY.wreck * this.pluck(by.v, f.v) * (top ? this.night.bounty : 1) : e.victim.heavy ? PAY.heavy * this.night.lorry : PAY.pod) * k; this.pay(by, has(by.v, 'longvehicle') ? this.sweep_.pay(g.time.now, worth) : worth); if (by.you && top) this.m.say('bounty', 'hot', 1);
         if (by.you && f && by.row >= 2) this.m.say('hatTrick', 'hot', 2, String(by.row));
       }
       if (f) { f.downs++; f.row = 0; f.rowT = 0; f.downT = 0; f.score = Math.max(0, f.score - PAY.downed); if (f.you) g.ui.tag(`-${PAY.downed}`, f.v.pos); }
@@ -51,12 +63,19 @@ export class Arena implements Rules {
 
   begin(e: EventDef): void {
     const g = this.m.g, view = this.m.view, P = g.vehicles.player; this.e = e; if (this.src !== g.world.lanes) { this.src = g.world.lanes; this.bowl = buildBowl(g.world, e.district, 8); this.sweep(this.bowl); }
-    const B = this.bowl, keys = (e.rivals ?? []).slice(0, Math.min(7, B.spawns.length - 1)); g.traffic.density = B.walled ? e.traffic : Math.max(e.traffic, 0.3);
-    this.m.place(P, B.spawns[0], 0); (g.rivals as { tier?: string }).tier = tierFor(e, g.save.d.level); (g.rivals as { push?: number }).push = 0; g.rivals.spawnGrid(keys, B.spawns.slice(1, keys.length + 1));
+    this.night = NIGHTS[e.id] ?? PLAIN; this.dress(); const B = this.bowl, keys = (e.rivals ?? []).slice(0, Math.min(7, B.spawns.length - 1)); g.traffic.density = B.walled ? e.traffic : Math.max(e.traffic, 0.3);
+    this.m.place(P, B.spawns[0], 0); (g.rivals as { tier?: string }).tier = tierFor(e, g.save.d.level); g.rivals.spawnGrid(keys, B.spawns.slice(1, keys.length + 1));
     const F = this.fighters; F.length = 0; this.byId.clear(); this.guests.length = 0; const add = (id: number, name: string, color: number, v: Vehicle, you: boolean) => { const f: Fighter = { id, name, color, v, score: 0, wrecks: 0, downs: 0, row: 0, rowT: 0, you, downT: 0, calm: 0, place_: 1 }; F.push(f); this.byId.set(id, f); this.m.hold(v, v.pos.x, v.pos.z); return f; };
     this.me = add(P.id, 'You', P.paint, P, true); for (const r of g.rivals.list) add(r.id, r.name, r.color, r.vehicle, false);
     const R = g.rivals as { setArena?: (centre: V3, radius: number, walled?: boolean) => void }; R.setArena?.(B.centre, B.radius, B.walled);
-    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = 20; this.alone = 0; this.foe = null; this.foeT = this.foeAge = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = 'Wrecks pay. Full speed, or hold BRAKE and ram tail first'; this.tipT = this.waitT = 0; this.tips = Object.entries(g.save.d.events).reduce((n, [k, x]) => n + (k.startsWith('arena-') ? x.stars : 0), 0) < 4 ? 2 : 0; this.publish();
+    this.order = [...F]; this.n = 0; this.double = this.told = false; this.sweep_.reset(); this.lead = 0; this.outT = 0; this.heavyT = this.night.every - 6; this.alone = 0; this.foe = null; this.foeT = this.foeAge = 0; this.hangT.clear(); this.kingT = 0; this.scoldT = -99; view.racers = F.length; view.objective = this.night.say; this.turn.clear(); this.tipT = this.waitT = 0; this.tips = Object.entries(g.save.d.events).reduce((n, [k, x]) => n + (k.startsWith('arena-') ? x.stars : 0), 0) < 4 ? 2 : 0; this.publish();
+  }
+  private night: Night = PLAIN; /** Index of every thing of every night, once per city. */ private stuff = new Map<string, number[]>(); private stuffIn: object | null = null;
+  /** What stands about tonight. The things of the other nights are put down as well, once, and taken away again before anybody sees them: a run begins with everything standing. */
+  private dress(): void {
+    const g = this.m.g, O = this.bowl.oval, P = g.props as unknown as { add?(t: string, p: V3, h: number): number; clear?(l: readonly number[]): void; defs?: Record<string, unknown> } & object; if (!O || !P?.add || !P.clear) return;
+    if (this.stuffIn !== P) { this.stuffIn = P; this.stuff.clear(); for (const [id, q] of Object.entries(NIGHTS)) { const L: number[] = []; for (const [t, r, n, a] of q.dress) if (P.defs?.[t]) for (let i = 0; i < n; i++) { const w = a + (i / n) * Math.PI * 2, x = O.x + Math.cos(w) * r * 1.15, z = O.z + Math.sin(w) * r; L.push(P.add(t, { x, y: g.world.groundY(x, z), z }, w)); } this.stuff.set(id, L); } }
+    for (const [id, L] of this.stuff) if (id !== this.e.id) P.clear(L);
   }
   /** Nobody starts on top of a crate: a starting place with something on it moves along the ring until it is free. */
   private sweep(B: Bowl): void {
@@ -76,7 +95,7 @@ export class Arena implements Rules {
     }
     this.backwards(); if (this.n % 6 === 0) { this.publish(); this.enemy(0.1); this.teach(0.1); } if (this.bowl.oval) this.bank(dt); this.lean(); this.leash(dt); this.visitors(dt);
     this.alone += dt; (g.rivals as unknown as { arena?: { lure: boolean } }).arena!.lure = (view.timeUsed < 25 && this.me.score < 300) || this.alone > 6;
-    if (!this.double && view.timeLeft! <= PAY.double) { this.double = true; view.objective = 'DOUBLE DAMAGE'; this.m.say('double', 'hot'); g.audio.play('mayhem_ready'); g.audio.setMusicEnergy(1); }
+    if (!this.double && view.timeLeft! <= this.night.double) { this.double = true; view.objective = 'DOUBLE DAMAGE'; this.m.say('double', 'hot'); g.audio.play('mayhem_ready'); g.audio.setMusicEnergy(1); }
     if (this.m.clock(dt)) {
       if (this.me.downs === 0 && this.me.score > 0) this.me.score += PAY.whole; this.publish(); const n = this.me.place_; g.fx.slowmo(0.25, 1.2, 0.5); g.audio.play(n <= 3 ? 'finish_win' : 'finish_lose');
       if (this.me.downs === 0) this.m.say('whole', 'good'); else if (n === 1) this.m.say('king', 'good'); else this.m.say('time', 'cool'); this.m.flag();
@@ -108,12 +127,21 @@ export class Arena implements Rules {
     if (this.knows || this.tips <= 0 || this.told || v.wrecked || this.m.view.timeUsed < 8 || (this.waitT -= dt) > 0 || !this.behind(30, 0.7)) return; this.tips--; this.tipT = 3.5; this.waitT = 20; g.ui.hint('HOLD BRAKE: RAM THEM TAIL FIRST');
   }
   private knows = false; private tips = 0; private tipT = 0; private waitT = 0;
+  /** Which way round a car is being turned back, -1 or 1, while it is on the bank. */ private turn = new Map<number, number>();
+  /** THE BANK IS A TURNTABLE: whoever drives up it is led round in a tight bow and leaves it towards the middle with the speed they came with, by themselves and without a thumb. Before, a car with automatic gas climbed until it stood on its tail. nx, nz = outwards. */
+  private swing(v: Vehicle, nx: number, nz: number, over: number, dt: number): void {
+    const s = v.speed, vx = this.tv.x, vz = this.tv.z, hs = Math.hypot(vx, vz), out = hs > 0.1 ? (vx * nx + vz * nz) / hs : 0; if (v.fwdSpeed < -0.3 && Math.abs(v.input.steer) > 0.15) { this.turn.delete(v.id); return; } /* backing into somebody by thumb: the thumb decides */ if (v.wrecked || v.grounded < 1 || hs < 5 || out < -0.55) { if (over < 0.6 || out < -0.55) this.turn.delete(v.id); return; }
+    let w = this.turn.get(v.id) ?? 0; if (!w) { const t = vx * -nz + vz * nx, st = v.input.steer * (v.fwdSpeed < 0 ? -1 : 1); w = Math.abs(t) > hs * 0.12 ? (t > 0 ? 1 : -1) : Math.abs(st) > 0.15 ? (st > 0 ? 1 : -1) : (v.fwd.x * -nz + v.fwd.z * nx) > 0 ? 1 : -1; this.turn.set(v.id, w); }
+    const rate = clamp(Math.max(hs, 14) / (TURN.r - Math.min(3, over * 0.25)), 1.4, TURN.most) * smoothly(over), a = w * rate * dt, c = Math.cos(a), q = Math.sin(a), keep = Math.max(1, Math.min(1.02, Math.min(s, TURN.speed) / Math.max(1, hs))); this.tv.x = (vx * c - vz * q) * keep; this.tv.z = (vx * q + vz * c) * keep; if (this.tv.y > 3) this.tv.y *= 1 - Math.min(1, 7 * dt); v.body.setLinvel(this.tv, true);
+    const back = v.fwdSpeed < -1 ? Math.PI : 0, e = wrapPi(headingOf(this.tv.x, this.tv.z) + back - headingOf(v.fwd.x, v.fwd.z)); v.body.angvel(this.tv); this.tv.y += (clamp(e * 7 - w * rate, -6, 6) - this.tv.y) * Math.min(1, 12 * dt); v.body.setAngvel(this.tv, true); v.body.linvel(this.tv);
+  }
   /** The upper half of the bank pushes back, harder the higher you are. The gates are no way out either. */
   private bank(dt: number): void {
     const O = this.bowl.oval!, g = this.m.g; for (const f of this.fighters) {
-      const v = f.v, dx = v.pos.x - O.x, dz = v.pos.z - O.z, u = Math.hypot(dx / O.rx, dz / O.rz), over = u > 1 ? (1 - 1 / u) * Math.hypot(dx, dz) : 0; if (over < 1) { this.hangT.set(v.id, 0); continue; }
+      const v = f.v, dx = v.pos.x - O.x, dz = v.pos.z - O.z, u = Math.hypot(dx / O.rx, dz / O.rz), over = u > 1 ? (1 - 1 / u) * Math.hypot(dx, dz) : 0; if (over < 0.4) { this.hangT.set(v.id, 0); this.turn.delete(v.id); continue; }
       let nx = dx / (O.rx * O.rx), nz = dz / (O.rz * O.rz); const l = Math.hypot(nx, nz); nx /= l; nz /= l; const k = clamp((over - 3) / 6, 0, 1.8);
       v.body.linvel(this.tv); if (this.tv.y > 7 && v.grounded > 0) { const q = 1 - (Math.min(1, 9 * dt) * (this.tv.y - 7)) / this.tv.y, o = (this.tv.x * nx + this.tv.z * nz) * (1 - q); this.tv.y *= q; this.tv.x -= nx * o; this.tv.z -= nz * o; v.body.setLinvel(this.tv, true); } // the bank is a wall for heavy cars, not a ramp
+      this.swing(v, nx, nz, over, dt); if (this.turn.has(v.id) && over < 9 && v.speed > 5) { this.hangT.set(v.id, 0); continue; }
       if (k > 0) { const out = Math.max(0, this.tv.x * nx + this.tv.z * nz), push = Math.min(out + 4, (k * 26 + out * k * 5) * dt); this.tv.x -= nx * push; this.tv.z -= nz * push; if (over > 12 && this.tv.y > 0) this.tv.y *= 1 - 4 * dt; v.body.setLinvel(this.tv, true); }
       if (v.wrecked) continue; if (k > 0 && v.fwd.x * nx + v.fwd.z * nz > -0.35) { // the wall also turns the nose: along it at first, then back down to the others
         const tx = -nz, tz = nx, s = v.fwd.x * tx + v.fwd.z * tz < 0 ? -1 : 1, e = wrapPi(headingOf(tx * s - nx * 0.75, tz * s - nz * 0.75) - headingOf(v.fwd.x, v.fwd.z)); v.body.angvel(this.tv); this.tv.y += (clamp(e * 4, -3.4, 3.4) - this.tv.y) * Math.min(1, 6 * dt * Math.min(1, k + 0.35)); v.body.setAngvel(this.tv, true);
@@ -141,7 +169,7 @@ export class Arena implements Rules {
   }
   /** Heavy events: every so often a gold-striped lorry drives in and wonders where it is. */
   private visitors(dt: number): void {
-    if (!this.e.heavies || (this.heavyT -= dt) > 0) return; this.heavyT = 26; const g = this.m.g, old = this.guests[0]; if (this.guests.length >= 2 && old) { if (g.vehicles.byId(old.id) === old) g.vehicles.despawn(old); this.guests.shift(); }
+    if (!this.e.heavies || (this.heavyT -= dt) > 0) return; this.heavyT = this.night.every; const g = this.m.g, old = this.guests[0]; if (this.guests.length >= this.night.lorries && old) { if (g.vehicles.byId(old.id) === old) g.vehicles.despawn(old); this.guests.shift(); }
     const s = this.quiet(null), v = g.vehicles.spawn(g.rng.chance(0.5) ? 'mixer' : 'tanker', 'traffic', s.pos, s.heading, { speed: 14, paint: 0xe2e3e0, paint2: 0xd99a1c }); v.input.throttle = 0.7; this.guests.push(v);
   }
   /** The starting place with the most room round it, facing the middle. */

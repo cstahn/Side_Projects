@@ -35,7 +35,7 @@ export class Fight {
   choose(seen: readonly Seen[], n: number, dt: number): void {
     const r = this.r, d = r.d, f = r.f, v = r.vehicle; if (this.quiet > 0) this.quiet -= dt; if (this.cool > 0) { this.cool -= dt; return; }
     if (this.move || v.speed < 14 || v.health < 0.16 || v.stun > 0.05 || r.pilot.gear !== 0 || r.fresh > 0 || f.clock < f.truce) return;
-    const eager = d.aggression * f.level.aggression; let best = 0, bm: Move | null = null, bs: Seen | null = null, bw: Why = 'sport';
+    const eager = d.aggression * r.lv.aggression * (r.late > 0 ? 1.5 : 1) /* the last kilometre is worth a dent */; let best = 0, bm: Move | null = null, bs: Seen | null = null, bw: Why = 'sport';
     for (let i = 0; i < n; i++) {
       const q = seen[i], o = q.v; if (!q.racer || o.wrecked || q.racer.finished || q.racer.fresh > 0 || Math.abs(q.ds) > 48) continue;
       const anger = r.book.anger(o.id), audit = r.audit === o.id ? 0.85 : 0; let want = Math.max(anger, audit); const why: Why = anger >= audit && anger > 0 ? 'grudge' : audit ? 'audit' : 'sport';

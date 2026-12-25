@@ -7,7 +7,7 @@ import type { V3 } from '../../core/types';
 import type { At, CrashSite } from '../../world/districts/data';
 import { clamp, wrapPi } from '../../core/math';
 import type { Bill } from './bill';
-import { BILL, LEAD, PRICE } from './prices';
+import { BILL, LEAD, PILE, pileWorth, PRICE } from './prices';
 
 type Step = CrashSite['plan'][number];
 /** $250K, $1.5M, $20M. */
@@ -15,7 +15,7 @@ export const brief = (n: number): string => (n >= 1e6 ? `$${n >= 1e7 ? Math.roun
 /** An estimate should not look like an invoice. */
 const about = (n: number): string => brief(n >= 2e7 ? Math.round(n / 5e6) * 5e6 : n >= 1e6 ? Math.round(n / 1e6) * 1e6 : Math.round(n / 1e5) * 1e5);
 export const plain = (name: string): string => name.replace(/^the /i, '').toUpperCase();
-const were = (name: string): string => (/s$/i.test(name) && !/bus$/i.test(name) ? 'were' : 'was'), cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
+const were = (name: string): string => (/s$/i.test(name) && !/bus$/i.test(name) ? 'were' : 'was'); export const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 
 /** The target of a step: a car of that kind that still drives or waits, or the place where the thing stands. */
 export function stepPlace(g: Game, s: CrashSite, p: Step, me: V3, out: V3, waits: (id: number) => boolean = () => true): V3 {
@@ -55,10 +55,11 @@ export function nextTime(g: Game, s: CrashSite, b: Bill, done: readonly boolean[
   });
   if (!left) {
     for (const q of g.setpieces.list) if (!q.fired && (s.targets.some((t) => t.ref === q.id) || Math.hypot(q.pos.x - s.focus.x, q.pos.z - s.focus.z) < s.radius + 60)) offer(worth(b, BILL.piece, BILL.pieceMult), `${q.name} was still standing`);
-    for (const p of picks) if (!p.gone && (p.kind === 'x2' || p.kind === 'x3')) offer(worth(b, 0, p.kind === 'x2' ? 1 : 2), `The ${p.kind} sign was still up`);
+    for (const p of picks) if (!p.gone && (p.kind === 'x2' || p.kind === 'x3')) offer(worth(b, 0, p.kind === 'x2' ? 1 : 2), `The +x${p.kind === 'x2' ? 1 : 2} sign was still up`);
     for (const v of g.vehicles.list) if (v.heavy && !v.wrecked && Math.hypot(v.pos.x - s.focus.x, v.pos.z - s.focus.z) < s.radius + 25) offer(worth(b, PRICE[v.def.id] ?? 0, BILL.heavyMult), `A ${v.def.id === 'mixer' ? 'cement mixer' : v.def.id} got away in one piece`);
     if (!say) offer(worth(b, 0, 1), 'Steer into two more cars');
   }
+  { const n = PILE.step - (b.wrecks % PILE.step), to = b.wrecks + n; if (b.wrecks && n <= 2 && to <= PILE.step * PILE.top) offer(worth(b, 0, 1) + pileWorth(to) - b.pile, n === 1 ? `One more car makes ${to}` : `Two more cars make ${to}`); }
   return say && `${say}: about +${about(best)}`;
 }
 

@@ -47,7 +47,7 @@ export class Bends {
   /** Looks for the next ones, from s metres on. Ten times a second is plenty. Nothing behind `until` counts: that is the run-out behind the flag. */
   look(S: Strip, s: number, until = Infinity, speed = 0): void {
     this.fast = Math.max(speed, this.fast * 0.985);
-    const a = this.a; if (S !== this.S) this.passed = -1; else if (a.s0 >= 0 && s > Math.min(a.at, a.s0) && s < a.s1 && this.passed < a.s1) return; /* in the middle of it: it stays the one it is */ this.S = S; const was = a.at, old = this.fair; if (!find(S, Math.max(s, this.passed), s + REACH + 10, until, a, this.fast)) { this.b.s0 = -1; return; } this.fair = s < a.at - 8 || (old && Math.abs(was - a.at) < 6);
+    const a = this.a; if (S !== this.S) this.passed = -1; else if (a.s0 >= 0 && s > Math.min(a.at, a.s0) && s < a.s1 && this.passed < a.s1) return; /* in the middle of it: it stays the one it is */ this.S = S; const wx = a.x, wz = a.z, old = this.fair; if (!find(S, Math.max(s, this.passed), s + REACH + 10, until, a, this.fast)) { this.b.s0 = -1; return; } this.fair = s < a.at - 8 || (old && Math.hypot(a.x - wx, a.z - wz) < 6); /* the same corner, also when the way has just grown and is counted from another place */
     find(S, a.s1 + 1, s + REACH + 90, until, this.b, this.fast); S.place(a.s1, 0, this.end); if (Math.hypot(this.end.x - this.told.x, this.end.z - this.told.z) > 16) this.on = false;
   }
   /** Every step: metres to where the wheel goes over (0 in the bend itself) and what is left of the angle. Null = none, or the car is not on that way. */

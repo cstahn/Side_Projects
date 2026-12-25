@@ -118,7 +118,9 @@ export function recordDent(v: Car, lx: number, ly: number, lz: number, dx: numbe
   d.x = clamp(lx, -h.x, h.x); d.y = clamp(ly, y0, y0 + h.y * 2); d.z = clamp(lz, -h.z, h.z); let l = Math.hypot(dx, dy, dz) || 1, x = dx / l, y = dy / l, z = dz / l;
   const p = (t: number): number => t * Math.abs(t) * Math.abs(t); IN.x = -p(d.x / h.x); IN.y = -p((d.y - ym) / h.y); IN.z = -p(d.z / h.z); l = Math.hypot(IN.x, IN.y, IN.z); if (l > 0.05) {
     IN.x /= l; IN.y /= l; IN.z /= l; let s = x * IN.x + y * IN.y + z * IN.z; if (s < 0) { x = -x; y = -y; z = -z; s = -s; } if (s < 0.5) { const k = 0.5 - s; x += IN.x * k; y += IN.y * k; z += IN.z * k; l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; } }
-  d.dx = x; d.dy = y; d.dz = z; d.r = (0.5 + 0.32 * force) * big; d.depth = clamp(0.06 + 0.17 * force, 0, 0.5) * (v.heavy ? 1.65 : Math.min(1.2, big)); // buses and trucks fold like cars do, not a hand's breadth
+  d.dx = x; d.dy = y; d.dz = z; d.r = (0.5 + 0.32 * force) * big;
+  let again = 1; for (let i = Math.max(0, rig.dentCount - 7); i < rig.dentCount - 1; i++) { const o = rig.dents[i % DENT_RING]; if (o.dx * x + o.dy * y + o.dz * z > 0.5 && Math.hypot(o.x - d.x, o.y - d.y, o.z - d.z) < 0.6 * big) again = 1.4; } // metal that has given way once gives way more easily
+  d.depth = clamp((0.08 + 0.24 * force) * again, 0, 0.62) * (v.heavy ? 1.65 : Math.min(1.2, big)); // buses and trucks fold like cars do, not a hand's breadth
 }
 /**
  * Record a hit in vehicle space. (lx,ly,lz) = where, (dx,dy,dz) = which way the metal is pushed, force 0..3.
@@ -180,7 +182,7 @@ export function stepParts(v: Car, dt: number, c: DamageCtx): void {
       case PART.bumperF: case PART.bumperR: acc = 26 * (0.30 - a) + jolt * 0.6 + n * 22; hi = 0.42; damp = 5; lo = 0.05;
         if (sp > 20 && t > 1 && c.rng.next() < dt * (0.05 + sp * 0.004 + v.wear[p] * 0.08)) { setPart(v, p, PartState.Gone, c); continue; } break;
       case PART.wheelFL: case PART.wheelFR: case PART.wheelRL: case PART.wheelRR:
-        a = Math.sin(v.rig.spin[p - PART.wheelFL] * 1.0) * (v.wrecked ? 0.32 : 0.13) * (0.35 + 0.65 * Math.min(1, sp / 20)) + (v.wrecked ? 0.12 : 0); hinge[p] = a; continue;
+        a = Math.sin(v.rig.spin[p - PART.wheelFL] * 1.0) * (v.wrecked ? 0.32 : 0.13) * (0.35 + 0.65 * Math.min(1, sp / 20)) + (v.wrecked ? 0.12 : 0.05) * (p & 1 ? -1 : 1); hinge[p] = a; continue; // a bent axle: the wheel leans in at the top, also while driving
       default: acc = 40 * (0.22 - a) + n * 40 + jolt * 0.8; hi = 0.7; damp = 4;
         if (sp > 26 && t > 2.5 && c.rng.next() < dt * 0.25) { setPart(v, p, PartState.Gone, c); continue; }
     }

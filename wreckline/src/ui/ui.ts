@@ -9,10 +9,13 @@ import './css/hud.css';
 import './css/finish.css';
 import './css/crash.css';
 import './css/menu.css';
+import './css/photo.css';
 import type { RunResult } from '../core/contracts';
 import type { Game, Goal, IUi, ScreenId } from '../core/contracts';
 import { forgetTimes, type Before } from './points';
-import { FleetWatch, qty, stand, type CarCard } from './fleet';
+import { FleetWatch, getIn, qty, stand, type CarCard } from './fleet';
+import { Mark, nextStep, station, type Step } from './next';
+import { tell } from './words';
 import type { ModeId, V3 } from '../core/types';
 import { anim, commas, el, nick, sentence, title } from './dom';
 import { icon } from './icons';
@@ -32,10 +35,13 @@ import { SettingsScreen } from './screens/settings';
 import { Results } from './screens/results';
 import { MapScreen } from './screens/map';
 import { Sites } from './screens/sites';
+import { Photo } from './screens/photo';
+import { Club } from './screens/club';
+import { newRules } from '../tasks/economy';
 
 const SOUNDS: Record<UiSound, string> = { move: 'ui_move', tap: 'ui_tap', back: 'ui_back', buy: 'ui_buy', no: 'ui_no', star: 'ui_star', count: 'ui_count', go: 'ui_go', open: 'ui_open' };
 /** Where "back" leads when the player did not come from somewhere special. */
-const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu', crashsites: 'menu' };
+const PARENT: Partial<Record<ScreenId, ScreenId>> = { menu: 'title', events: 'menu', garage: 'menu', settings: 'menu', map: 'menu', crashsites: 'menu', club: 'menu' };
 
 /** What a power-up looks like to the one it is aimed at. */
 const THREAT: Record<string, string> = { slammer: 'SHOCKWAVE', lovetrap: 'MAGNET', snowplow: 'SNOWPLOW', bigdeal: 'GIANT CAR', ballpain: 'WRECKING BALL', hotpotato: 'BOMB', moonboots: 'NO GRAVITY', pinball: 'PINBALL', spincycle: 'TORNADO', rushhour: 'RUSH HOUR' };
@@ -60,10 +66,10 @@ class Ui implements IUi, Shell {
       moved: (c, text, have, need) => { if (this.cur === 'hud' && !this.hud.crashing) this.hud.lane.say(title(c.name), `${text}: ${qty(have, need)} of ${qty(need, need)}`, 'goal', 1900); },
       goal: (c, q, last) => { this.goalsDone.push({ car: c.name, text: q.text, scrap: q.scrap, last }); if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news(last ? 'ALL THREE GOALS' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, title(c.name), q.text); else if (this.cur === 'hud') { this.hud.lane.say(last ? 'ALL THREE GOALS DONE' : `GOAL DONE${q.scrap ? '  +' + commas(q.scrap) : ''}`, `${title(c.name)}: ${q.text}`, 'good', 2800); try { g.audio.play('ui_star'); } catch { /* sound is optional */ } g.haptics.pulse(0.4, 40); } },
       // never while driving: the card is on the receipt of a crash, otherwise on the next results screen, whichever run that belongs to
-      won: (c) => { if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news('YOURS NOW', title(c.name), c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.showCar(c.id); }); else this.won.push(c); },
+      won: (c) => { if (this.cur === 'hud' && this.hud.crashing) this.hud.crash.news('YOURS NOW: DRIVE IT', title(c.name), c.talent?.line ?? 'It waits in the garage', () => { this.quit(); this.go(this.step(), c.id); }); /* straight into the next event with it */ else this.won.push(c); },
     });
     this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
-    this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this) };
+    this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this), photo: new Photo(this), club: new Club(this) };
     for (const s of Object.values(this.scr)) this.box.append(s.root);
     this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe, el('div', 'rotate', icon('tilt'), el('b', '', 'TURN YOUR PHONE'), el('span', '', 'The road is wider than it is tall.')));
     document.body.append(this.root);
@@ -72,8 +78,8 @@ class Ui implements IUi, Shell {
     void loadFonts().then(() => { this.hud.gauge.fontsReady(); this.hud.dash.fontsReady(); this.root.classList.add('fonts'); });
     const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
     this.guards();
-    g.events.on('runStart', (e) => { if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
-    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event);
+    g.events.on('runStart', (e) => { this.mark.take(g); if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
+    this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, go: () => this.go(s) }; };
   }
 
   private guards(): void {
@@ -98,11 +104,12 @@ class Ui implements IUi, Shell {
     const was = this.cur; if (s === 'results' && !this.g.modes.result) s = 'menu';
     if (was !== s) {
       const o = this.scr[was]; o?.root.classList.remove('open'); o?.leave?.();
-      if (was === 'pause' || was === 'results') { if (s === 'settings' || s === 'map' || s === 'garage' || s === 'events' || s === 'crashsites') this.from[s] = was; }
-      else if (was !== 'settings' && was !== 'map' && was !== 'garage' && was !== 'events' && was !== 'crashsites') delete this.from[s];
+      if (was === 'pause' || was === 'results') { if (s === 'settings' || s === 'map' || s === 'garage' || s === 'events' || s === 'crashsites' || s === 'club') this.from[s] = was; }
+      else if (was !== 'settings' && was !== 'map' && was !== 'garage' && was !== 'photo' && was !== 'events' && was !== 'crashsites' && was !== 'club') delete this.from[s];
     }
+    if (s === 'photo' && was !== s) this.from.photo = was; // the replay and the camera lead back to where they were opened, also to the crash bill
     if (this.g.camera.focus === this.spot) this.g.camera.focus = null;
-    this.cur = s; const n = this.scr[s], playing = s === 'hud';
+    if (s === 'garage') this.after = was === 'results'; this.cur = s; const n = this.scr[s], playing = s === 'hud';
     this.root.dataset.screen = s; this.relayout();
     this.touch.setVisible(playing && layout.touch); this.hud.root.classList.toggle('on', playing);
     if (n) {
@@ -132,6 +139,7 @@ class Ui implements IUi, Shell {
   }
 
   // ---------------------------------------------------------------- Shell
+  cameFrom(s: ScreenId): ScreenId | undefined { return this.from[s]; }
   back(): void {
     const c = this.cur, g = this.g;
     if (c === 'pause') { this.sound('back'); g.setPaused(false); return; }
@@ -145,6 +153,15 @@ class Ui implements IUi, Shell {
   /** What this run brought: goals that were finished, vehicles that were won. Looks once more, because the last thing often happens at the finish. */
   harvest(): { goals: RunGoal[]; won: CarCard[] } { this.watch.look(); this.told = true; return { goals: this.goalsDone, won: this.won }; }
   showCar(id: string): void { (this.scr.garage as Garage).show = id; this.sound('tap'); this.show('garage'); }
+  /** How things stood when the run began. */ private mark = new Mark();
+  step(after = false): Step { return nextStep(this.g, after ? this.g.modes.result : null, this.mark); }
+  go(s: Step, car = ''): void {
+    const g = this.g; if (car) getIn(g, car); if (s.label === 'Free Roam' && s.kind === 'line') tell(g, 'city'); if (s.goal) g.modes.setGoal?.(null);
+    // free roam that is waiting goes on where it was; a goal is set once the car is on the road
+    const back = s.event === 'roam' && (g.modes as { roamWaiting?: boolean }).roamWaiting; if (back) { this.last = { mode: 'roam', event: 'roam' }; this.sound('go'); g.modes.driveOn?.(); } else this.play(s.mode, s.event); if (s.goal) g.modes.setGoal?.(s.goal);
+  }
+  after = false;
+  get swapping(): boolean { const g = this.g, v = g.modes.view; return g.playing && g.paused && v.mode === 'roam' && v.timeLeft === null && !v.race && !v.crash; }
   forget(): void { forgetTimes(); this.hud.seen.forget(); }
   get before(): Before { return this.hud.before; }
   get canDrive(): boolean { const g = this.g, v = g.modes.view, p = v.crash?.phase; return !g.playing || (!v.race && ((v.mode === 'roam' && v.timeLeft === null) || p === 'cruise' || p === 'arrive')); }
@@ -198,13 +215,13 @@ class Ui implements IUi, Shell {
   update(_dt: number, realDt: number): void { { const fly = this.cur === 'hud' && this.g.modes?.view?.phase === 'intro'; if (fly !== this.flying) { this.flying = fly; this.touch.root.classList.toggle('fly', fly); } }
     const t0 = performance.now(); this.relayout();
     if (this.cur === 'hud') {
-      this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(); this.hud.update(realDt); if (this.g.playing) this.watch.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
+      this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(realDt); this.hud.calm(this.touch.calm); this.hud.update(realDt); if (this.g.playing) this.watch.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
       const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + GUARD; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();
     }
     else { this.frame(realDt); this.nav.poll(t0 / 1000); this.scr[this.cur]?.update?.(realDt); }
     this.cost += (performance.now() - t0 - this.cost) * 0.05; this.hud.cost = this.cost * 1000;
   }
-  reset(): void { this.hud.reset(); this.coach.reset(); this.goalsDone = this.told ? [] : this.goalsDone.filter((q) => q.last); if (this.told) this.won = []; this.told = false; }
+  reset(): void { this.touch.fresh(); this.hud.reset(); this.coach.reset(); this.goalsDone = this.told ? [] : this.goalsDone.filter((q) => q.last); if (this.told) this.won = []; this.told = false; }
 }
 export const createUi = (g: Game): IUi => new Ui(g);
 export type { Ui };

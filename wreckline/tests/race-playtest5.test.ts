@@ -47,7 +47,7 @@ test('E5 at least 120 m from the player to the first corner in every race up to 
 }, SLOW);
 
 test('E6 E12 any order: 3 OF 6, and a place ahead rather than TURN ROUND', async () => {
-  const r = await rig(4), v = r.modes.view; pedals(r, {}); go(r, 'race-post'); const V = v.race!, O = race(r).open!; expect(V.total).toBe(6); expect(V.done).toBe(0); r.g.traffic.density = 0; r.g.vehicles.place(P(r), { x: O.cps[0].x, y: O.cps[0].y, z: O.cps[0].z }, 0, 0, true); r.frame(8); expect(V.done).toBe(1);
+  const r = await rig(4), v = r.modes.view; pedals(r, {}); go(r, 'race-post'); const V = v.race!, O = race(r).open!; expect(V.total).toBe(7); expect(V.done).toBe(0); r.g.traffic.density = 0; r.g.vehicles.place(P(r), { x: O.cps[0].x, y: O.cps[0].y, z: O.cps[0].z }, 0, 0, true); r.frame(8); expect(V.done).toBe(1);
   // on the avenue between two of them, looking at the one further away: the nearer one behind does not call
   r.g.vehicles.place(P(r), { x: 0, y: 0.2, z: 40 }, 0, 14, true); pedals(r, { throttle: 0.35 }); r.secs(2.2); expect(v.around).toBe(false); expect(behind(r, v.aim!)).toBeLessThan(1.6); /* round 5: the way leads ahead, round the block when the place is behind */
 }, SLOW);

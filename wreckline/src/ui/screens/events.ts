@@ -2,6 +2,9 @@
 import type { IWorld } from '../../core/contracts';
 import { EVENTS, lightAt, starText, type EventDef } from '../../modes/events';
 import { ladder } from '../../modes/duel';
+import { eventOpen, opensAt } from '../../tasks/economy';
+import { explain } from '../words';
+import { raceMinutes } from '../next';
 import type { V3 } from '../../core/types';
 import { Txt, anim, btn, clock, commas, el, hex, ordinal, sentence, title } from '../dom';
 import { bestTime } from '../points';
@@ -46,6 +49,10 @@ function gates(x: CanvasRenderingContext2D, P: V3[], closed: boolean, loose: boo
     else { x.beginPath(); x.arc(0, 0, start ? r - 2 : r, 0, 7); x.fillStyle = start ? (locked ? ink : pal.heat) : NIGHT; x.fill(); x.lineWidth = 3; x.strokeStyle = ink; x.stroke(); if (!loose && !start) { x.fillStyle = ink; x.font = font('n', 700, 18); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(n), 0, 1.5); } } x.restore();
   });
 }
+/** Rain, fog or the light: what the race will look like. */
+const RAIN: Record<string, string> = { drizzle: 'drizzle', rain: 'rain', storm: 'storm', fog: 'fog' }, skyOf = (e: EventDef): string => RAIN[e.weather] ?? (e.later && RAIN[e.later.weather] ? RAIN[e.later.weather] + ' later' : '');
+const skyWord = (e: EventDef): string => [lightAt(e.hour), skyOf(e)].filter(Boolean).join(', ');
+const skyMark = (e: EventDef): HTMLElement => { const s = lightMark(e.hour, false), w = skyOf(e); if (w) s.append(icon(/fog/.test(w) ? 'fog' : 'rain')); s.setAttribute('aria-label', skyWord(e)); return s; };
 const KIND = { circuit: 'CIRCUIT', sprint: 'SPRINT', scramble: 'SCRAMBLE' } as const;
 /** "CIRCUIT, 3 LAPS" */
 const raceKind = (e: EventDef): string => (e.race ? (e.duel ? 'DUEL' : KIND[e.race.type]) + (e.race.type === 'circuit' ? `, ${e.race.laps} LAP${e.race.laps === 1 ? '' : 'S'}` : e.race.type === 'scramble' ? ', ANY ORDER' : '') : '');
@@ -60,7 +67,7 @@ function faceOff(c: HTMLCanvasElement, color: string, wins: number): void {
   arrow(W * 0.44, H * 0.38, 21, '#ffffff'); arrow(W * 0.6, H * 0.66, 21, color); if (wins >= 3) { x.strokeStyle = GILT; x.lineCap = 'round'; x.lineWidth = 9; x.beginPath(); x.moveTo(W * 0.78, H * 0.5); x.lineTo(W * 0.82, H * 0.62); x.lineTo(W * 0.91, H * 0.36); x.stroke(); }
 }
 
-interface Card { /** What one, two and three stars ask for, and how many you have. */ three?: string[]; have?: number; id: string; e: HTMLElement; kind: string; name: string; goal: string; lock: string; color: string; start: () => void }
+interface Card { best?: string; scramble?: boolean; /** What one, two and three stars ask for, and how many you have. */ three?: string[]; have?: number; id: string; e: HTMLElement; kind: string; name: string; goal: string; lock: string; color: string; start: () => void }
 /** Tap a card: it is chosen and moves to the middle. START, below, starts it. With keys or a pad the card that has the focus is chosen and Enter starts it. */
 export class Events implements Screen {
   readonly root = el('section', 'scr s-events'); private track = el('div', 'cards'); private purse: Purse; private h: HTMLElement; private built = ''; private todo: (() => void)[] = []; private kinds = el('div', 'map-lay'); private kind: Kind = 'all';
@@ -75,13 +82,13 @@ export class Events implements Screen {
   tab(d: -1 | 1): void { if (this.sh.eventMode !== 'race') return; const i = KINDS.findIndex((k) => k[0] === this.kind); this.kind = KINDS[(i + d + KINDS.length) % KINDS.length][0]; this.sh.sound('move'); this.fill(); this.sh.refocus(); }
   private fill(): void {
     const { sh } = this, g = sh.g, d = g.save.d, m = sh.eventMode, race = m === 'race', K = race ? this.kind : 'all'; this.h.querySelector('h1')!.textContent = NAMES[m]; this.kinds.classList.toggle('off', !race); for (const b of this.kinds.children as unknown as HTMLElement[]) b.classList.toggle('on', b.dataset.id === K);
-    const L = (race ? [...raceEvents(g)] : EVENTS.filter((e) => e.mode === m)).filter((e) => K === 'all' || e.race?.type === K).sort((a, b) => a.level - b.level), next = L.findIndex((e) => d.level >= e.level && !d.events[e.id]);
+    const L = (race ? [...raceEvents(g)] : EVENTS.filter((e) => e.mode === m)).filter((e) => K === 'all' || e.race?.type === K).sort((a, b) => opensAt(a.id) - opensAt(b.id) || a.level - b.level).sort((a, b) => +eventOpen(d, b.id) - +eventOpen(d, a.id)), next = L.findIndex((e) => eventOpen(d, e.id) && !d.events[e.id]);
     this.todo.length = 0; this.cards = []; const cards = L.map((e, i) => {
-      const open = d.level >= e.level, s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && (e.goals || e.race) && have < 3 ? starText(e)[have] ?? '' : ''; cv.width = 420; cv.height = 200; this.todo.push(() => thumb(cv, g.world, e, !open));
+      const open = eventOpen(d, e.id), at = opensAt(e.id), s = d.events[e.id], D = DISTRICT[e.district] ?? DISTRICT.glasshouse, kind = raceKind(e), cv = el('canvas', 'card-c'), have = s?.stars ?? 0, goal = open && (e.goals || e.race) && have < 3 ? starText(e)[have] ?? '' : ''; cv.width = 420; cv.height = 200; this.todo.push(() => thumb(cv, g.world, e, !open));
       const c = btn({ cls: `card nav${open ? '' : ' locked'}${i === Math.max(0, next) ? ' first' : ''}`, act: (ev) => this.tap(ev, c) },
-        cv, lightMark(e.hour, false), el('div', 'card-t', el('small', '', kind || D.name), el('b', '', title(e.name)), el('span', e.name.length > 17 || e.blurb.length > 72 ? 'tight' : '', e.blurb)),
-        open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', ...(race ? [s.place ? `${s.place}${ordinal(s.place)}  ` : 'NOT HOME YET', s.place && bestTime(e.id) ? clock(bestTime(e.id), true) : ''] : [commas(s.best)])) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${e.level}`)));
-      c.style.setProperty('--c', open ? D.neon : '#8b93a0'); this.cards.push({ three: open ? starText(e) : undefined, have, id: e.id, e: c, kind: `${sentence(kind) || D.name}, ${lightAt(e.hour)}`, name: title(e.name), goal: goal ? `NEXT STAR: ${goal}` : (open && have >= 3 ? 'ALL THREE STARS' : ''), lock: open ? '' : `LEVEL ${e.level}`, color: open ? D.neon : '#8b93a0', start: () => sh.play(e.mode, e.id) }); return c;
+        cv, skyMark(e), el('div', 'card-t', el('small', '', race ? `${sentence(kind)}, ${raceMinutes(g, e)} min` : kind || D.name), el('b', '', title(e.name)), el('span', e.name.length > 17 || e.blurb.length > 72 ? 'tight' : '', e.blurb)),
+        open ? el('div', 'card-f', stars(s?.stars ?? 0), s ? el('span', 'best', ...(race ? [s.place ? `${s.place}${ordinal(s.place)}  ` : 'NOT HOME YET', s.place && bestTime(e.id) ? clock(bestTime(e.id), true) : ''] : [commas(s.best)])) : el('span', 'best new', 'NEW')) : el('div', 'card-f lk', icon('lock'), el('span', 'best', `LEVEL ${at}`)));
+      c.style.setProperty('--c', open ? D.neon : '#8b93a0'); this.cards.push({ three: open ? starText(e) : undefined, have, id: e.id, e: c, kind: `${sentence(kind) || D.name}, ${skyWord(e)}`, name: title(e.name), best: race && bestTime(e.id) ? `Your best ${clock(bestTime(e.id), true)}` : '', scramble: e.race?.type === 'scramble', goal: goal ? `NEXT STAR: ${goal}` : (open && have >= 3 ? 'ALL THREE STARS' : ''), lock: open ? '' : `LEVEL ${at}`, color: open ? D.neon : '#8b93a0', start: () => sh.play(e.mode, e.id) }); return c;
     });
     if (race && (K === 'all' || K === 'duel')) for (const r of ladder(d)) {
       const col = hex(r.color), cv = el('canvas', 'card-c'); cv.width = 420; cv.height = 200; this.todo.push(() => faceOff(cv, col, r.wins)); const c = btn({ cls: 'card nav', act: (ev) => this.tap(ev, c) }, cv, el('div', 'card-t', el('small', '', 'DUEL, ONE ON ONE'), el('b', '', title(r.name)), el('span', '', r.wins >= 3 ? 'Beaten three times. Still wants another.' : 'Three wins, and this is yours:'), r.wins >= 3 ? null : el('em', '', icon('trophy'), r.prize)), el('div', 'card-f', stars(r.wins), el('span', 'best new', r.wins >= 3 ? '' : `${r.wins} OF 3`))); c.style.setProperty('--c', col); this.cards.push({ id: 'duel-' + r.key, e: c, kind: 'DUEL, ONE ON ONE', name: title(r.name), goal: r.wins >= 3 ? 'BEATEN THREE TIMES' : `${r.wins} OF 3 WINS`, lock: '', color: col, start: () => sh.play('race', 'duel-' + r.key) }); cards.push(c);
@@ -92,7 +99,7 @@ export class Events implements Screen {
   private tap(ev: Event, c: HTMLElement): void { if ((ev as MouseEvent).detail === 0) { this.pick(c, false); this.start(); } else { this.pick(c, true); this.sh.sound('move'); } }
   private pick(c: HTMLElement | null, glide: boolean): void {
     const q = this.cards.find((x) => x.e === c) ?? null; if (this.at?.e !== c) this.at?.e.classList.remove('sel'); this.at = q; this.bar.classList.toggle('off', !q); if (!q) return; q.e.classList.add('sel');
-    this.bK.set(q.lock ? 'LOCKED' : q.kind); this.bN.set(q.name); const tip = q.lock ? `OPENS AT ${q.lock}` : q.goal; const three = !q.lock && q.three?.length === 3 ? q.three : null; this.bG.set(three ? '' : tip); this.three.replaceChildren(...(three ?? []).map((t, i) => el('span', i < (q.have ?? 0) ? 'got' : '', ...Array.from({ length: i + 1 }, () => icon('star')), t.replace(/ POINTS\b/, '')))); this.bar.classList.toggle('three', !!three); this.bar.classList.toggle('plain', !tip); this.goT.set(q.lock || 'START'); this.go.classList.toggle('shut', !!q.lock); this.bar.style.setProperty('--c', q.color); this.good.set(q.lock ? null : q.id);
+    { const w = q.scramble && !q.lock ? explain(this.sh.g, 'scramble') : q.id.startsWith('duel-') ? explain(this.sh.g, 'duel') : ''; if (w) this.sh.note(w); } this.bK.set(q.lock ? 'LOCKED' : q.best ? `${q.kind}. ${q.best}` : q.kind); this.bN.set(q.name); const tip = q.lock ? `OPENS AT ${q.lock}` : q.goal; const three = !q.lock && q.three?.length === 3 ? q.three : null; this.bG.set(three ? '' : tip); this.three.replaceChildren(...(three ?? []).map((t, i) => el('span', i < (q.have ?? 0) ? 'got' : '', ...Array.from({ length: i + 1 }, () => icon('star')), t.replace(/ POINTS\b/, '')))); this.bar.classList.toggle('three', !!three); this.bar.classList.toggle('plain', !tip); this.goT.set(q.lock || 'START'); this.go.classList.toggle('shut', !!q.lock); this.bar.style.setProperty('--c', q.color); this.good.set(q.lock ? null : q.id);
     if (glide) { const t = this.track, left = Math.max(0, Math.min(t.scrollWidth - t.clientWidth, q.e.offsetLeft + q.e.offsetWidth / 2 - t.clientWidth / 2)); if (t.scrollTo) t.scrollTo({ left, behavior: 'smooth' }); else t.scrollLeft = left; }
   }
   private start(): void { const q = this.at, sh = this.sh; if (!q) return; if (!q.lock) q.start(); else { sh.sound('no'); sh.note('LOCKED', `OPENS AT ${q.lock}`, 'bad'); anim(q.e, SHAKE, 260); } }

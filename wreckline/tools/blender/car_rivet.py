@@ -1,5 +1,6 @@
 """RIVET, the poster car: a wide muscle coupe that looks as if two plates had been joined by a row of rivets. Built with kit_b.
-THE IDEA: a slim dark seam runs across nose and tail, held by a row of round metal heads. The outer ones are the lamps: seven points of light on each side, front white, rear red.
+THE IDEA: a slim dark seam runs across nose and tail, held by a row of round metal heads. In front the outer four are projectors, deep in the seam over a thin line of light; the tail has one
+deep dark housing from corner to corner with a thin bar of light in it, doubled at the corners, under clear glass.
 Below the seam the nose is closed in the middle, an anvil standing between two big ducts. One thin stripe in the second colour runs over the driver's side only.
   /opt/bvenv/bin/python tools/blender/car_rivet.py out.bin [--ao0: no baked shade, faster] [--facing: check for inside-out faces] [--count: triangles per function] [--nolo: only the near car]
 Order of the file: shape (surfaces) -> lines (every cut) -> body, front, rear, under, fittings (what is made of them)."""
@@ -104,8 +105,13 @@ def heads(c, sk, u, y, st, r, depth, fwd, ring=CHROME, part='lights', far=.012):
 def front(c, s):
     """The seam with its lamps, the two ducts, the splitter."""
     sk, z, X, L, ln = s['sk'], s['z'], s['X'], s['L'], s['ln']; xd = X(.30); div = seg((xd, .5), (xd, .85), 9); slot = lambda *n: Loop(between([(ln[a], 'mid' if a == 'c0' else 'hole') if isinstance(a, str) else (a, 'hole') for a in n])); D3 = (0, 0, 1)
-    ue = float(np.interp(.70, ln['slotE'][:, 1], ln['slotE'][:, 0])); lam = slot('slotD', 'slotE', 'slotU', 'c0'); c.recess(sk, lam, .010, .040, GLOSSB, SATIN, 'lights')
-    u, y = row(sk, ln, 'slotU', 'slotD', 0, ue-.050); heads(c, sk, u[-LIT:], y[-LIT:], LED, .0175, .036, -.7); glow_line(c, 'lampLine', sk.P(u[-LIT:], y[-LIT:])+sk.N(u[-LIT:], y[-LIT:])*.01, 6)
+    ue = float(np.interp(.70, ln['slotE'][:, 1], ln['slotE'][:, 0])); lam = slot('slotD', 'slotE', 'slotU', 'c0'); c.recess(sk, lam, .010, .066, GLOSSB, BLACK, 'lights', far=.011)
+    u, y = row(sk, ln, 'slotU', 'slotD', 0, ue-.050); 
+    if c.lo: heads(c, sk, u[-LIT:], y[-LIT:], LED, .0175, .036, -.7)
+    else: # four lenses in chrome rings, the outer ones further round the corner, and the light line that runs under them
+        for i in range(-LIT, 0, 2): P, N = sk.P(u[i], y[i]+.007), sk.N(u[i], y[i]); c.projector(P-N*.030, unit(N*F((.7, .3, 1))+F((0, 0, -.9))), .0185, seg=12)
+        q = np.linspace(u[-LIT]-.035, ue-.022, 14); c.bead(sk, np.stack([q, np.interp(q, *ln['slotD'].T)+.013], -1), .040, .0065, .016, LED, 'lights', caps=False, flat=True)
+    glow_line(c, 'lampLine', sk.P(u[-LIT:], y[-LIT:])+sk.N(u[-LIT:], y[-LIT:])*.01, 6)
     if c.hi:
         heads(c, sk, u[:-LIT], y[:-LIT], STEEL, .0125, .038, -.7, None)
         c.panel(Off(sk, -.0015), [slot('slotD', 'slotE', 'slotU', div)], LENSS, 'lights', even(xd, ue, .06), [.69], edge=False)
@@ -122,13 +128,14 @@ def front(c, s):
     c.grid(np.stack([p+F((0, .015, 0))-n*.012, p*F((1, 0, 1))+F((0, 1, 0))*(sk.yb(u)+.004)[:, None]-n*.012], 1), BLACK, 'bumperF', look=lambda p: p*[1, 0, 1])
 
 def rear(c, s):
-    """The seam in red: one bar of light from corner to corner, the round heads stand on it. Below it a hard edge, then plate, diffuser, four pipes. The body ends high beside them: that is where the tyres are seen."""
-    sk, z, XT, L, ln = s['sk'], s['z'], s['XT'], s['L'], s['ln']; ue = float(np.interp(.85, ln['tailE'][:, 1], ln['tailE'][:, 0])); sl = Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')])); c.recess(sk, sl, .010, .042, GLOSSB, SATIN, 'lights')
+    """The seam as one lamp: a dark housing six centimetres deep, in it a thin bar of light from corner to corner that is doubled in the outer third, clear glass over it. Below it a hard edge, then plate, diffuser, four pipes. The body ends high beside them: that is where the tyres are seen."""
+    sk, z, XT, L, ln = s['sk'], s['z'], s['XT'], s['L'], s['ln']; ue = float(np.interp(.85, ln['tailE'][:, 1], ln['tailE'][:, 0])); sl = Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')])); c.recess(sk, sl, .010, .062, GLOSSB, BLACK, 'lights')
     u, y = row(sk, ln, 'tailU', 'tailD', L, ue+.052); g = np.linspace(L+.004, ue+.026, 18); at = lambda k, v: np.interp(v, *ln[k][np.argsort(ln[k][:, 0])].T); ym = lambda v: (at('tailU', v)+at('tailD', v))/2
-    c.bead(sk, np.stack([g, ym(g)], -1), .038, .024, .012, REDL, 'lights', caps=False, flat=True, far=.026); glow_line(c, 'tailLine', sk.P(g, ym(g))+sk.N(g, ym(g))*.012); heads(c, sk, u[-LIT:], y[-LIT:], REDL, .0215, .026, .7, IRON, far=.022)
+    c.bead(sk, np.stack([g, ym(g)+(0 if c.lo else .014)], -1), .052, .0135, .026, REDL, 'lights', caps=False, flat=True, far=.026); glow_line(c, 'tailLine', sk.P(g, ym(g))+sk.N(g, ym(g))*.012)
     if c.hi:
-        heads(c, sk, u[:-LIT], y[:-LIT], STEEL, .0130, .024, .7, None)
-        c.panel(Off(sk, -.0015), [Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')]))], tint(LENSS, '#ff8a80'), 'lights', even(ue, L, .08), [.855], edge=False)
+        q = np.linspace(lerp(L, ue, .60), ue+.030, 10); c.bead(sk, np.stack([q, ym(q)-.020], -1), .052, .0085, .022, REDL, 'lights', flat=True)      # the second line at the corners
+        c.bead(sk, np.stack([g, ym(g)-.004], -1), .056, .0045, .034, Style('#26282c', METAL, .8), 'lights', caps=False, flat=True)      # a blade between them: one sees how deep it is
+        c.panel(Off(sk, -.0015), [Loop(between([(ln['tailD'], 'hole'), (ln['cL'], 'mid'), (ln['tailU'], 'hole'), (ln['tailE'], 'hole')]))], tint(LENSS, '#e8ddda'), 'lights', even(ue, L, .08), [.855], edge=False)
         c.bead(sk, np.stack([g, at('tailD', g)+.006], -1), .036, .005, .012, ALU, 'lights', caps=False, flat=True)
         letters(c, 'RIVET', .046, (0, .966, 0), Style('#dfe2e5', MATTE, .75), 'trunk', space=1.55, face='InterDisplay-ExtraBold', look=lambda p: sk.P(L-p[:, 0], p[:, 1])+sk.N(L-p[:, 0], p[:, 1])*.004)
         c.recess(sk, closed(ln['outlet'], hole=False), .010, .045, SATIN, BLACK, 'bumperR', dirv=unit((-1, 0, -.35)), tilt=.004)

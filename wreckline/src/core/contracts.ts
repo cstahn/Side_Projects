@@ -75,11 +75,15 @@ export interface SaveData {
   upgrades: Record<string, { engine: number; armour: number; nitro: number }>;
   roads: Record<string, { time?: number; damage?: number }>;
   found: string[];                       // collectible ids
-  events: Record<string, { stars: number; best: number; place?: number; /** Races: the best time in seconds. */ time?: number }>;
+  events: Record<string, { stars: number; best: number; place?: number; /** Races: the best time in seconds. */ time?: number; /** Crash sites: the biggest pile-up, in cars. */ pile?: number }>;
   stats: { wrecks: number; smashes: number; bestChain: number; distance: number; airTime: number; runs: number; seconds: number };
+  /** 0..1: how well the others drive against this player, from race to race (src/modes/form.ts). Missing in old saves. */ form?: number;
   tutorial: number;                      // bit flags of lessons already shown
   /** Lifetime counters behind the unlock tasks (src/tasks/economy.ts): traffic, duels, tasks, wins, repo. */ tally: Record<string, number>;
   /** Per vehicle: how far its three goals are (src/tasks/goals.ts). */ goals: Record<string, number[]>;
+  /** v0.3. Level under the rules of v0.2: what was open then stays open. */ was?: number; /** Races, arenas and paints ('paint-x') that came before their level (economy.ts). */ early?: string[]; /** 1 = the card about the new rules is still to be shown. */ rules?: number;
+  /** Words that have been explained once (src/ui/words.ts). */ words?: string[];
+  /** The club list (src/tasks/club.ts): three open orders, the stamps, how far each is, the plate on show. */ club?: { open: string[]; done: string[]; have: Record<string, number>; plate?: string };
 }
 export interface ISave { readonly d: SaveData; touch(): void; flush(): void; reset(): void }
 
@@ -298,7 +302,7 @@ export interface ModeView {
   /** The corner after that one, metres counted from the car as well. */ turn2?: { dist: number; angle: number } | null;
   /** TURN ROUND: the way has begun by turning round for a second, and the car is not in a corner. The only reason to show it. `aim` is behind the car then. */ around?: boolean;
   /** The planned way right here: its heading a moment ahead (never beyond the next corner), metres the car is to the right of its middle, and half its width. Null = off it. For the steering help (vehicle/vehicles.ts). */ road?: { h: number; side: number; half: number } | null;
-  /** Off course: no orders, only a needle straight to `next` (= `aim`), and `around` when that lies behind the car. See src/modes/steady.ts. */ compass?: boolean;
+  /** Off course: no orders, only a needle straight to `next` (= `aim`), and `around` when that lies behind the car. See src/modes/steady.ts. */ compass?: boolean; /** The needle does not point at `next` but back to the road that leads there, because `next` is not in sight. `left` = metres to that road. */ via?: boolean;
   /** Races: off the roads (at once), or driving the wrong way for 2 seconds. Offer the way back (RESET). */ lost?: boolean;
   /** A checkpoint was driven past just now: seconds since, and the metres back to it. Null again after 2.5 s. */ missed?: { t: number; left: number } | null;
   /** Any-order races: the sign has just changed to another place, because the old one was passed or lies behind. For 1.5 seconds. */ newTarget?: { name: string; t: number } | null;
@@ -325,7 +329,7 @@ export interface CrashView {
   /** All sites for the map and the suggestion arrow. */ sites: { id: string; name: string; pos: V3; medal: 0 | 1 | 2 | 3; open: boolean }[]; suggest?: string;
   /** Fly-through labels to pin on the world right now. */ labels: { text: string; note?: string; pos: V3; kind: string }[]; caption: string;
   plan: { text: string; done: boolean; bonus: number; now: boolean; /** Dollars for a target that went up without the player: no tick. Only once their part is over. */ lucky?: number; /** The fire burns round its target: it goes with the last blast. */ hot?: boolean; /** Open, but nobody can do it any more: a ramp that was missed. */ gone?: boolean }[];
-  bill: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number; /** The medal won here before, as on the map and in the list. */ won?: 0 | 1 | 2 | 3;
+  bill: number; /** Cars in the pile-up so far, and the most there ever were at this site before this run. */ cars?: number; most?: number; medals: [number, number, number]; medal: 0 | 1 | 2 | 3; best: number; /** The medal won here before, as on the map and in the list. */ won?: 0 | 1 | 2 | 3;
   detonator: { have: number; need: number; ready: boolean; blasts: number }; mult: number; quiet: number;
   /** Nothing much happens any more: FINISH asks to be pressed. */ over?: boolean; /** Show FINISH, the one button that ends a crash. It sends 'confirm'; the rest of the show then runs by fast and is counted in full. 'detonate' never ends anything. */ finish?: boolean; /** ... and now it does. */ fast?: boolean;
   /** Phases 'launch' and 'crash': this run is lost (stopped short, off the road, nothing left to hit). A big TRY AGAIN, which sends 'reset': back at the start at once. */ again?: boolean; /** The last blast has gone off and the player's part is over: nothing but the picture and the sum. */ last?: boolean;
@@ -391,7 +395,7 @@ export interface ICameraRig extends GameSystem {
 }
 
 // ------------------------------------------------------------------ interface
-export type ScreenId = 'crashsites' | 'title' | 'menu' | 'garage' | 'events' | 'settings' | 'pause' | 'results' | 'hud' | 'map' | 'none';
+export type ScreenId = 'photo' | 'club' | 'crashsites' | 'title' | 'menu' | 'garage' | 'events' | 'settings' | 'pause' | 'results' | 'hud' | 'map' | 'none';
 export interface IUi extends GameSystem {
   show(s: ScreenId): void;
   readonly screen: ScreenId;

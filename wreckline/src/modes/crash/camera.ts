@@ -35,7 +35,8 @@ import type { V3, Vehicle } from '../../core/types';
 import { clamp, damp, headingOf, lerp, rotate, smooth, wrapPi } from '../../core/math';
 import type { At, CrashSite } from '../../world/districts/data';
 import { U } from '../../render/midnight';
-import { Dots, fit, inside, place, seat, type Rig } from './frame';
+import { FALLS } from '../../world/setpieces';
+import { Dots, fit, FREE, inside, place, seat, thick, type Rig } from './frame';
 import { standFor, type Stand } from './stands';
 import { Veil } from './veil';
 
@@ -46,13 +47,13 @@ const SOLID = Layer.WORLD | Layer.SETPIECE;
 /** Metres. Things farther from the wreck than TOGETHER do not share a picture with it. NEAR is the first picture, CLOSE the longest distance while the player steers, BLAST the step back for a BOOM (PUFF for a tanker), FAR and WIDE the longest distances after the last blast and of the last look. */
 const TOGETHER = 70, NEAR = 7.5, CLOSE = 17, PUFF = 24, BLAST = 34, FAR = 50, WIDE = 54, /** ... for a set piece while it falls: how far it may be from the wreck, and the camera from it in a picture of its own. */ APART = 130, FALL = 56;
 /** Metres. A thin roof dissolves that far round the wreck when one looks at it from above; what comes nearer to the lens than LENS dissolves too; and nearer to the wreck than CLOSEST the camera does not step: there the wreck is a third of the picture. */
-const ROUND = 15, LENS = 8, CLOSEST = 9;
+const ROUND = 15, LENS = 8, CLOSEST = 9, /** ... and what the picture dissolves reaches a little farther than what the camera counts as gone: a sign or a pole at the lens is gone altogether, not half (june 12). */ FADE = 11, /** ... and with SLOW held it comes nearer by this share. */ SNUG = 0.25;
+/** Metres from the pile-up at which the last fall still counts as part of it. */ const HOME = 42;
 /** Seconds of real time a picture of its own begins before a set piece lands and ends after it. */
 const LEAD = 1.1, LINGER = 0.9, /** ... and so long the picture stays with the wreck at least before the next one. */ REST = 1.8;
-/** Seconds of game time from letting go to the ground, by the first part of the id: that is how the camera knows when to be there. */
-const FALLS: Record<string, number> = { crane: 2.32, cone: 2.65, watertower: 1.63, chimney: 2.6, rwbridge: 1.97, rwgantry: 1.67, rwdepot: 1.97, trestle: 2.87, boardwalk: 1.88 };
+
 /** The big wheel, seconds of game time: the axle breaks at 0.4, it drops until 1.1 and then rolls, slowly at first. DROPS = from here on it moves fast enough for a picture, ROLLS = it has rolled through the picture and is paid. After the last blast nobody steers: then the picture is there from the moment the axle breaks (LOOSE). */ const DROPS = 1.5, ROLLS = 2.5, LOOSE = 0.3, /** ... and in the last picture of all. */ ROLLED = 2.7;
-/** With the stick held the picture turns this far at most, radians, from where it was when the thumb went down, and in one go. */ const TURN = 1.05;
+/** With the stick held the picture turns this far at most, radians, from where it was when the thumb went down, and in one go. */ const TURN = 0.98;
 /** An open step this near to the wreck, metres, is still to be done: no cut to anything else. A picture of its own is worth this much at least (view). */ const REACH = 60, CLEAR = 4.4;
 /** Ground that never dissolves. */ const soil = (R: ColliderRef | undefined): boolean => R?.kind === 'world' && (R.surface === 'dirt' || R.surface === 'sand' || R.surface === 'grass');
 const kindOf = (id: string): string => id.split(/[-.]/)[0];
@@ -91,7 +92,7 @@ export class Director {
   follow(heart: V3): void {
     Object.assign(this.heart, heart);
     const P = this.g.vehicles.player, f = Math.hypot(P.preVel.x, P.preVel.z) > 4 ? P.preVel : P.fwd; if (this.mode === 'wreck') return; this.yaw = this.goal = headingOf(f.x, f.z); this.pitch = 0.2; this.free = 1; this.fov = 60; this.extra = Math.max(0, P.def.half.z - 3) * 1.1; this.rig.d = NEAR + this.extra; this.rig.r = 0; this.rig.u = 1; this.lift = 0; this.i = 0;
-    this.mode = 'wreck'; this.punch = 1; this.all = this.ending = false; this.far = this.duo = this.stand = this.star = null; this.hot.length = this.pieces.length = 0; this.age = this.grown = this.back = this.blind = this.away_ = this.gain = this.grip = this.rush = this.hid = this.screen = 0; this.quest = null; this.tied = false; this.rested = 9; this.held = 0; this.lid = this.sink = 99; this.hole = 0; this.shed = 1e9; this.g.camera.cut(); this.cutAge = 0; this.snap = false;
+    this.mode = 'wreck'; this.punch = 1; this.all = this.ending = false; this.far = this.duo = this.stand = this.star = null; this.hot.length = this.pieces.length = 0; this.heap = null; this.heapT = this.calm = 0; this.slow = false; this.age = this.grown = this.back = this.blind = this.away_ = this.gain = this.grip = this.rush = this.hid = this.screen = 0; this.quest = null; this.tied = false; this.rested = 9; this.held = 0; this.lid = this.sink = 99; this.hole = 0; this.shed = 1e9; this.g.camera.cut(); this.cutAge = 0; this.snap = false;
   }
   /** The show is over: one wide look at all of it. */
   wide(centre: V3): void { if (this.mode !== 'wreck') return; const far = this.far; Object.assign(this.around, centre); this.all = true; this.far = null; this.back = 0; this.duo = this.quest = null; if (far) this.fresh(); else this.better(); }
@@ -105,11 +106,11 @@ export class Director {
   /** It stands still, follows the thing down and comes a little nearer all the time. */
   private stay(realDt: number, q: Piece): void {
     const S = this.stand!, k = q.down >= 0 ? 1 : ease(clamp(q.t / (q.roll ? ROLLED : q.T), 0, 1)), p = this.p; this.standT += realDt; this.end = Math.max(this.end, k); this.yaw = this.goal = S.yaw + (S.yaw1 - S.yaw) * this.end; this.pitch = S.pitch + (S.pitch1 - S.pitch) * this.end;
-    const cp = Math.cos(this.pitch), fx = -Math.sin(this.yaw) * cp, fy = -Math.sin(this.pitch), fz = -Math.cos(this.yaw) * cp, on = 4 * (1 - Math.exp(-this.standT * 0.22)); p.x = S.from[0] + fx * on; p.y = S.from[1] + fy * on; p.z = S.from[2] + fz * on; this.look.x = p.x + fx * 10; this.look.y = p.y + fy * 10; this.look.z = p.z + fz * 10; this.floor = this.g.world.groundY(p.x, p.z); this.glass(0, LENS);
+    const cp = Math.cos(this.pitch), fx = -Math.sin(this.yaw) * cp, fy = -Math.sin(this.pitch), fz = -Math.cos(this.yaw) * cp, on = 4 * (1 - Math.exp(-this.standT * 0.22)); p.x = S.from[0] + fx * on; p.y = S.from[1] + fy * on; p.z = S.from[2] + fz * on; this.look.x = p.x + fx * 10; this.look.y = p.y + fy * 10; this.look.z = p.z + fz * 10; this.floor = this.g.world.groundY(p.x, p.z); this.glass(0, FADE);
   }
   private end = 0; /** The lens of these pictures: as much from left to right on every screen. */ private get even(): number { return (Math.atan(Math.tan(0.419) * Math.max(1, 2.16 / this.aspect)) * 360) / Math.PI; } private get fixed(): boolean { return this.mode === 'stand' || (!!this.far && !!this.stand); }
   /** The bill is being added up: the same picture turns slowly round the mess. */
-  orbit(centre: V3): void { if (this.mode === 'stand') return; const cold = this.mode !== 'wreck'; Object.assign(this.around, centre); this.mode = 'orbit'; this.all = true; this.far = null; if (cold) this.fresh(); }
+  orbit(centre: V3): void { if (this.mode === 'stand' && Math.hypot(centre.x - this.star!.at.x, centre.z - this.star!.at.z) < HOME) return; /* what fell lies beside the pile-up: one picture of both. Else back to the pile-up: nobody adds up a bill over an empty bridge */ const cold = this.mode !== 'wreck'; Object.assign(this.around, centre); this.mode = 'orbit'; this.all = true; this.far = null; if (cold) this.fresh(); }
   /** Something broke here and cost this many dollars, before the multiplier: the picture opens until it is in. */
   note(at: V3, dollars: number): void {
     if (this.mode !== 'wreck') return; const w = clamp(dollars / 60_000, 0, 4), H = this.hot; let old = 0; for (let i = 0; i < H.length; i++) { const h = H[i]; if (Math.hypot(h.x - at.x, h.z - at.z) < 5) { h.w = Math.min(4, h.w * Math.max(0, 1 - h.t / 3) + w); h.t = Math.min(h.t, 0.4); return; } if (h.t > H[old].t) old = i; }
@@ -181,8 +182,11 @@ export class Director {
     for (const h of this.hot) this.put(o, h.x, h.y + 1, h.z, clamp(1.9 - h.t / 1.4, 0, 1) * clamp(h.w * 3, 0, 1) * (this.far?.roll ? lean : 1), (0.5 + h.w * 0.3) * (this.tight ? 0.55 : 1)); /* whoever steers looks for what still stands, not for what is broken already */
     let n = 0; for (const v of this.g.vehicles.list) if (v.wrecked && v !== me) { const d = Math.hypot(v.pos.x - o.x, v.pos.z - o.z); if (d < 40) n++; if (this.all) { this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, clamp(2 - d / 26, 0, 1), d < 30 ? 0.6 : 0); } else this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.5 * near * lean * clamp(1.6 - d / 32, 0, 1)); } else if (v.kind === 'traffic' && !this.all) this.put(o, v.pos.x, v.pos.y + 1, v.pos.z, 0.45 * near * lean * clamp(1.7 - Math.min(Math.hypot(v.pos.x - o.x, v.pos.z - o.z) / 20, Math.hypot(v.pos.x - this.heart.x, v.pos.z - this.heart.z) / 24), 0, 1), Math.hypot(v.pos.x - o.x, v.pos.z - o.z) < 36 ? 1.1 : 0); this.grown = n;
     if (this.all) { if (Math.hypot(M.x - o.x, M.z - o.z) < 52) this.put(o, M.x, M.y + 1, M.z, 1, 1); return; } if (this.far) { if (!this.far.roll && Math.hypot(M.x - o.x, M.z - o.z) < 44) this.put(o, M.x, M.y + 1, M.z, 0.8, 0.8); return; }
+    { const h = this.heap; if (h) { this.dots.add(o, h.x - 5, h.y + 1, h.z, 0.7 * near); this.dots.add(o, h.x + 5, h.y + 1, h.z, 0.7 * near); this.put(o, h.x, h.y + 1, h.z, 0.85 * near * lean, 1.3); } } /* the pile-up is the score: where it is thickest belongs in the picture */
     const i = this.interest, a = this.aim; if (i) this.put(o, i.x, i.y + 1, i.z, 0.75 * near, 0.9); if (a) this.put(o, a.x, a.y, a.z, 0.8 * near * lean, 1.8); this.put(o, M.x + me.vel.x * 0.45, M.y + 1, M.z + me.vel.z * 0.45, 0.8);
   }
+  /** Where the pile-up is thickest right now, looked for a few times a second. */ private heap: V3 | null = null; private heapAt = v3(); private heapT = 0;
+  /** The player holds SLOW: the picture comes nearer, turns less and stops shaking. */ slow = false; private calm = 0;
   private sum = v3(); private sumN = 0;
   /** Both ends of a falling beam, or the middle of anything else. Tall things count up to a third of a house: their feet matter more than their tops. */
   private ends(o: V3, c: RAPIER.Collider, floor: number): void {
@@ -193,14 +197,15 @@ export class Director {
   /** The player steers and nothing else is going on: stay near. */ private get tight(): boolean { return !this.far && !this.all && !this.ending && this.back <= 0; }
   /** The step back for a bang: under a roof there is no room for a long one. */ private get room(): number { return this.lid < 14 ? Math.min(20, this.step) : this.step; }
   /** The shortest distance that is allowed now: it grows with the seconds and with the wrecks. */
-  private get least(): number { return this.all ? 36 : this.far ? (this.far.roll ? 50 : 24) : this.ending ? 34 : this.back > 0 ? this.room - 4 : Math.min(CLOSE, NEAR + 5.5 * smooth(0.1, 1.6, this.age) + Math.min(2.5, this.grown * 0.2)) + this.extra; }
-  private get most(): number { return this.all ? WIDE : this.far ? (this.far.roll ? 72 : FALL) : this.ending ? FAR : (this.back > 0 ? this.room : CLOSE) + this.extra; }
+  private get least(): number { return this.all ? 36 : this.far ? (this.far.roll ? 50 : 24) : this.ending ? 34 : this.back > 0 ? this.room - 4 : Math.min(this.near, NEAR + 5.5 * smooth(0.1, 1.6, this.age) + Math.min(2.5, this.grown * 0.2)) * (1 - SNUG * this.calm) + this.extra; }
+  private get most(): number { return this.all ? WIDE : this.far ? (this.far.roll ? 72 : FALL) : this.ending ? FAR : (this.back > 0 ? this.room : this.near * (1 - SNUG * this.calm)) + this.extra; }
+  /** The longest distance while the player steers. Right under a low roof it is shorter: from far back the lens would have to go through it. */ private get near(): number { return this.lid < 6 ? clamp(4 + this.lid * 2.3, CLOSEST + 0.5, CLOSE) : CLOSE; }
   /** Looking down a little more from farther away: past the wreck as far as the end of the street, but not over the whole city, which costs twenty draw calls and shows nothing to hit. Never from above the roof that the wreck lies under. */
   private tilt(d: number, lift: number): number { if (this.far?.roll) return lift < 0 ? -0.1 : lift * 0.5; /* a wheel stands against the sky, not against the sand */ const t = lift < 0 || this.under ? LOW : Math.min(1.25, 0.3 + 0.28 * Math.min(1, Math.max(0, d - 7) / 12) + (this.all ? 0.05 : 0) + lift * (this.tight ? 1 : 0.45)); if (this.all || this.far || this.ending) return t; const roof = this.lid > 30 ? 9 : Math.asin(clamp((this.lid - 2.2) / d, 0.12, 1)); return Math.min(t, roof, this.up(d)); }
   /** With a set piece behind the wreck: how far down the picture may look so that the falling thing is still below the bill. Below zero it looks up. */
   private up(d: number): number { const q = this.duo; if (!q) return 9; const o = this.o; return clamp(Math.atan(0.5 * this.tan) - Math.atan2(q.mid.y - o.y - 3, Math.hypot(q.mid.x - o.x, q.mid.z - o.z) + d), this.back > 0 ? 0.32 : -0.2, 9); }
   /** Metres of free air over the wreck: a canopy, a deck, the rails. */
-  private roof(o: V3): number { const d = this.d; d.x = d.z = 0; d.y = 1; const h = this.g.physics.ray(o, d, 16, Layer.WORLD), v = this.veil.ray(o, 0, 1, 0, 16), l = Math.min(h && h.dist > 0.2 ? Math.max(2.6, h.dist) : 99, v > 2.4 ? v : 99); return l; /* cells close by belong to a wall it leans on, but a solid roof counts from any distance */ }
+  private roof(o: V3): number { const d = this.d; d.x = d.z = 0; d.y = 1; const h = this.g.physics.ray(o, d, 16, Layer.WORLD), v = this.veil.ray(o, 0, 1, 0, 16); this.beam = h && h.dist > 0.2 ? o.y + h.dist - 0.4 : 1e9; const l = Math.min(h && h.dist > 0.2 ? Math.max(2.6, h.dist) : 99, v > 2.4 ? v : 99); return l; /* cells close by belong to a wall it leans on, but a solid roof counts from any distance */ }
 
   /** Thin roofs that cars drive under (petrol stations): shed = the lowest one round the wreck or over the target of the plan. Who is below one now, will be within a second or is on the way to that target gets a camera that comes down to the eaves in time. */
   private eaves(o: V3): void {
@@ -226,7 +231,7 @@ export class Director {
   /** Does another car or something else that is lying about stand between the lens and the wreck? */
   private behind(c: V3, M: V3): boolean { const d = this.d; d.x = M.x - c.x; d.y = M.y + 0.8 - c.y; d.z = M.z - c.z; const l = Math.hypot(d.x, d.y, d.z); if (l < 4) return false; d.x /= l; d.y /= l; d.z /= l; return !!this.g.physics.ray(c, d, l - 1.6, Layer.VEHICLE | Layer.PROP | Layer.DEBRIS, this.g.vehicles.player.body); }
   /** Where the wreck may be in the picture: while the player steers in the middle and a little below it, with what lies ahead above it; clear of thumbs and bill. */
-  private sit(q: Rig, pitch: number, lid = this.lid): void { const t = this.tight; seat(q, this.tan, this.aspect, t ? 0.42 : 0.6, t ? (this.duo ? -0.62 : -0.5) : -0.6, t ? -0.08 : 0.3); if (lid < 30 && !this.ending) q.u = Math.min(q.u, Math.max(0.08 * this.tan * q.d, (lid - 1 - Math.sin(pitch) * q.d) / Math.cos(pitch))); /* and the lens stays below the eaves */ }
+  private sit(q: Rig, pitch: number, lid = this.lid): void { const F = this.tight ? FREE.steer : FREE.watch, S = this.g.settings.v; seat(q, this.tan, this.aspect, F.side, this.tight && this.duo ? -0.44 : F.low, F.high, S.leftHanded ? -FREE.shift : FREE.shift); if (lid < 30 && !this.ending) q.u = Math.min(q.u, Math.max(0.08 * this.tan * q.d, (lid - 1 - Math.sin(pitch) * q.d) / Math.cos(pitch))); /* and the lens stays below the eaves */ }
   /** For a place under the eaves the seat counts already when places are compared: a little higher up it would be on the roof. */ private low(q: Rig, lift: number): Rig { if (this.lid < 30 && !this.far && !this.all) this.sit(q, this.tilt(q.d, lift)); return q; }
   /** How good a place is. 5.5 = close, sees the wreck and everything that matters, hardly any turn. */
   private view(o: V3, yaw: number, lift: number): number {
@@ -265,7 +270,7 @@ export class Director {
     if (!this.grip) { T.x = x; T.y = y; return; } const a = Math.hypot(x, y), b = Math.hypot(T.x, T.y); if (x * T.x < -0.02 || (a > 0.1 && b > 0.1 && x * T.x + y * T.y < 0.5 * a * b)) this.grip = 0;
   }
   update(realDt: number, dt: number, alpha: number, steering: boolean, stick?: Readonly<{ steer: number; throttle: number; brake: number }>): void {
-    const cam = this.g.gfx?.camera as PerspectiveCamera | undefined; if (this.mode === 'off' || !cam) return; this.g.camera.mode = 'free'; this.t += realDt; const snap = this.snap; this.snap = false; this.g.gfx.post.wreck = 0; if (stick) this.read(stick);
+    const cam = this.g.gfx?.camera as PerspectiveCamera | undefined; if (this.mode === 'off' || !cam) return; this.g.camera.mode = 'free'; this.t += realDt; const snap = this.snap; this.snap = false; this.g.gfx.post.wreck = this.mode === 'wreck' ? 0.5 * this.calm : 0; /* SLOW: darker corners, the crash in the light */ if (stick) this.read(stick);
     const cdt = Math.min(0.05, lerp(dt, realDt, 0.5)); let fov = 50, roll = 0;
     if (this.mode === 'shot' && this.shot) {
       const s = this.shot; this.shotT = Math.min(1, this.shotT + realDt / s.seconds); const k = ease(clamp(this.shotT * 0.9 + 0.05, 0, 1)), L = s.lookTo ?? s.look, y = (a: At & { y: number }) => a.y;
@@ -275,13 +280,14 @@ export class Director {
     // out of the ground
     const gy = this.g.world.groundY(this.p.x, this.p.z); if (!this.under && this.p.y < gy + 0.9 && this.p.y > gy - 5) this.p.y = gy + 0.9;
     this.mirrors(this.mode === 'shot' ? 0 : this.p.y - gy); cam.position.set(this.p.x, this.p.y, this.p.z); cam.up.set(0, 1, 0); cam.lookAt(this.look.x, this.look.y, this.look.z);
-    this.trauma = Math.max(0, this.trauma - realDt * 1.5); const q = this.trauma * this.trauma * this.g.settings.v.shake, T = this.t * 22;
+    this.trauma = Math.max(0, this.trauma - realDt * 1.5); const q = this.trauma * this.trauma * this.g.settings.v.shake * (1 - 0.8 * this.calm), T = this.t * 22;
     if (q > 0.0005) { cam.position.x += noise(T, 1) * q * 0.35; cam.position.y += noise(T, 5) * q * 0.3; cam.position.z += noise(T, 9) * q * 0.35; cam.rotateX(noise(T, 13) * q * 0.03); cam.rotateY(noise(T, 17) * q * 0.03); roll += noise(T, 21) * q * 0.05; } if (roll) cam.rotateZ(roll);
     const f = this.fov * (cam.aspect > 1.9 && !this.fixed ? 0.94 : 1); if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
   }
   /** How long everything that falls has been falling. */
   private count(dt: number, realDt: number): void { for (let i = this.pieces.length - 1; i >= 0; i--) { const q = this.pieces[i]; q.t += dt; if (q.down >= 0) q.down += realDt; else if (q.t > q.T + 2.5) q.down = 0; if (q === this.duo && (q.down > LINGER + 0.4 || this.all || this.ending)) this.duo = null; if (q.down > 2.2 && !this.all) this.pieces.splice(i, 1); } }
   private show(cdt: number, dt: number, realDt: number, alpha: number, steering: boolean, snap: boolean): void {
+    if ((this.heapT -= realDt) <= 0) { this.heapT = 0.2; const H = this.g.vehicles.player.pos; this.heap = thick(this.g.vehicles.list, H, 42, this.heapAt); } this.calm = damp(this.calm, this.slow && this.tight ? 1 : 0, this.slow ? 5 : 3, realDt);
     this.steering = steering; this.age += realDt; this.cutAge += realDt; this.punch = Math.max(0, this.punch - realDt * 0.8); this.back = Math.max(0, this.back - realDt); this.rush = Math.max(0, this.rush - realDt); if (!steering) this.grip = 0;
     for (let i = this.hot.length - 1; i >= 0; i--) if ((this.hot[i].t += cdt) > 2.7) this.hot.splice(i, 1);
     const F = this.far; this.farT += realDt; if (!F) this.rested += realDt; if (F && ((!this.ending && (F.down > LINGER || this.farT > LEAD + LINGER + 0.5)) /* after the last blast there is nothing to go back to */ || !this.pieces.includes(F))) { this.leave(null); snap = true; this.snap = false; }
@@ -291,20 +297,21 @@ export class Director {
     const o = this.home(alpha), h = this.was; if (!snap && this.held !== this.kind) { const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw), sp = Math.sin(this.pitch), cp = Math.cos(this.pitch), x = h.x - o.x, y = h.y - o.y, z = h.z - o.z, q = this.rig; q.r += x * cy - z * sy; q.u += -x * sy * sp + y * cp - z * cy * sp; q.d -= -x * sy * cp - y * sp - z * cy * cp; } this.held = this.kind; Object.assign(h, o);
     this.under = !this.far && !this.all && o.y - 1 < this.g.world.groundY(o.x, o.z) - 1; { const l = this.far || this.all ? 99 : this.roof(o); this.lid = l < this.lid ? l : Math.min(l, this.lid + 9 * realDt); } this.eaves(o); this.gather(o); if (this.quest) this.seek(o); else if (this.age > 0.35) this.sweep(); if (this.all) this.turn(o, realDt);
     // turn, gently; a hidden wreck is a reason to hurry, or to cut
-    let e = wrapPi(this.goal - this.yaw), rate = (steering ? 0.5 : 0.8) + clamp(this.gain - 0.6, 0, 1.4) * (steering ? 0.3 : 0.5); if (this.blind > 0.08) rate = 1.9; if (this.punch > 0.55) rate = 0;
+    let e = wrapPi(this.goal - this.yaw), rate = (steering ? 0.5 : 0.8) + clamp(this.gain - 0.6, 0, 1.4) * (steering ? 0.3 : 0.5); if (this.blind > 0.08) rate = 1.9; if (this.punch > 0.55) rate = 0; if (this.blind <= 0.08) rate *= 1 - 0.6 * this.calm;
     if (snap) { this.yaw = this.goal; e = 0; } if (this.rush > 0) { const dy = clamp(e * 7, -3.4, 3.4) * realDt; this.yaw = wrapPi(this.yaw + dy); if (steering) this.grip -= dy; } else this.yaw = wrapPi(this.yaw + clamp(e * 1.8, -rate, rate) * cdt);
     const tan = this.tan, W = this.want, R = this.rig, pitch = this.tilt(R.d, this.lift); fit(o, this.dots, this.yaw, this.pitch, tan, this.aspect, this.least, this.most, W); if (this.all) W.d = Math.min(WIDE + 8, Math.max(W.d, R.d + 1.5)); // the last look only ever opens
     if (snap) { Object.assign(R, W); this.pitch = this.tilt(W.d, this.lift); this.free = 1; } else {
       this.pitch = damp(this.pitch, pitch, this.blind > 0.08 ? 6 : this.lid < 30 && pitch < this.pitch ? 4 : this.all || this.ending ? 3.5 : 2.2, cdt); const out = W.d > R.d, k = 1 - Math.exp(-(out ? (this.back > 0.3 ? 5 : this.all ? 1.7 : 2.3) : 1.7) * cdt), m = 1 - Math.exp(-2.6 * cdt); R.d += (W.d - R.d) * k; R.r += (W.r - R.r) * m; R.u += (W.u - R.u) * m;
     }
     if (!this.far && !this.all) { this.sink = snap || this.lid > 30 ? this.lid : Math.max(this.lid, Math.min(14, this.sink) - 11 * realDt); this.sit(R, this.pitch, this.sink); } place(o, this.yaw, this.pitch, R, this.p);
+    { const T = this.far || this.all || this.ending ? 1e9 : this.beam; this.ceil = T > 1e8 ? 1e9 : snap ? T : Math.max(T, Math.min(this.ceil, this.p.y) - 14 * realDt); if (this.p.y > this.ceil) this.p.y = this.ceil; } /* a wreck that is thrown up under a solid deck does not push the lens through it */
     // something right in front of the lens, or a wall, a roof or a sign between it and the wreck: come forward past it at once, go back slowly
     const p = this.p, L = Math.hypot(p.x - o.x, p.y - o.y, p.z - o.z) || 1, own = !this.far && !this.all && !this.ending, shut = own ? this.cover(p, this.yaw, this.pitch, 10, LENS * 0.65) >= 0.45 : this.veil.inside(p) || this.cover(p, this.yaw, this.pitch, 9) >= 0.45; this.hid = own && !this.sees(p, o.x, o.y, o.z, LENS * 0.65) ? this.hid + realDt : 0;
     let wall = 1, room = 99; if (shut || this.hid > 0.1 || this.free < 0.99) { const free = own ? this.open(o, p, L) : L - this.line(o, p.x, p.y, p.z, -0.8, Layer.WORLD); room = free - 1; if (free < L) wall = clamp((free - 1) / L, Math.min(1, (own ? CLOSEST : 6) / L), 1); else if (shut) wall = Math.min(1, Math.max(0.6, 8 / L)); }
     this.free = snap ? wall : damp(this.free, wall, wall < this.free ? 14 : 1.6, realDt); const k = own ? this.free : Math.min(this.free, wall); /* at the wreck in a tenth of a second and never in one jump: what is right at the lens has dissolved */ if (k < 1) { p.x = o.x + (p.x - o.x) * k; p.y = o.y + (p.y - o.y) * k; p.z = o.z + (p.z - o.z) * k; }
     const pit = own && k < 0.99 ? Math.max(this.pitch, Math.atan2(p.y - o.y + 0.8, Math.hypot(p.x - o.x, p.z - o.z)) - Math.atan(tan * 0.6)) : this.pitch; // squeezed against a wall: look down at the wreck, not over it
     const cp = Math.cos(pit); this.look.x = p.x - Math.sin(this.yaw) * cp * 10; this.look.y = p.y - Math.sin(pit) * 10; this.look.z = p.z - Math.cos(this.yaw) * cp * 10;
-    { const want = this.shed < 1e8 && !this.all && p.y > this.shed ? ROUND : 0; this.hole = snap ? want : damp(this.hole, want, 7, realDt); if (this.hole < 0.5) this.hole = 0; this.glass(this.hole, LENS); }
+    { const want = this.shed < 1e8 && !this.all && p.y > this.shed ? ROUND : 0; this.hole = snap ? want : damp(this.hole, want, 7, realDt); if (this.hole < 0.5) this.hole = 0; this.glass(this.hole, FADE); }
     // still nothing to see? Then somewhere else, at once, if there is such a place
     const over = own && this.lid < 14 && p.y > o.y + this.lid - 0.6 && !this.sees(p, o.x, o.y, o.z, LENS * 0.65); /* the wreck has slid under a deck, the camera hangs above it (a thin roof is seen through) */ const lost = over ? 3 : this.age < 0.6 ? 0 : Math.min(k * L, room) < Math.min(this.tight ? 7 : 11, L * 0.7) ? (this.all ? 1 : 2) : this.far || this.all ? 0 : 1 - this.sees(p, o.x, o.y, o.z, LENS * 0.65); /* past planks and beams that lie about: half as urgent */ if (lost && !this.blind) this.i = 0; this.blind = lost ? this.blind + realDt * lost : Math.max(0, this.blind - realDt * 2);
     // the wreck shows in a gap, but a sign, a gate or a house has half of the picture: swing to a clearly better place, or cut when that is far round
@@ -323,5 +330,6 @@ export class Director {
     this.goal = wrapPi(this.goal + this.spin * realDt * 0.1);
   }
   /** Metres farther back for a bus or a tanker. */ private extra = 0; private probe = 0; private spin = 1; /** The wreck is below a pier or a deck: stay down there with it. */ private under = false;
+  /** Height of the solid deck over the wreck, less a hand's breadth, and the height the lens may have because of it: that comes down smoothly. */ private beam = 1e9; private ceil = 1e9;
   private was = v3(); private held = 0; private get kind(): number { return this.far ? 2 : this.all ? 1 : 0; }
 }

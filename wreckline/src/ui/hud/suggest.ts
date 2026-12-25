@@ -8,9 +8,10 @@ import type { Game, Goal } from '../../core/contracts';
 import { hidden, siteCards, starts } from '../places';
 import { Flag, Txt, anim, el, key, title } from '../dom';
 import { icon } from '../icons';
+import { tell, told } from '../words';
 import { distanceText } from './arrow';
 
-const BIT = 1 << 28, STAY = 5.5, /** Metres: this close one is there. */ NEAR = 70, EVERY = 25, RARE = 200, WHAT = { race: 'Race', site: 'Crash site', billboard: 'Billboard', gate: 'Gate', jump: 'Big jump' } as const;
+const STAY = 5.5, /** Metres: this close one is there. */ NEAR = 70, EVERY = 25, RARE = 200, WHAT = { race: 'Race', site: 'Crash site', billboard: 'Billboard', gate: 'Gate', jump: 'Big jump' } as const;
 export class Suggest {
   readonly root = el('button', 'offer sugg'); private key = el('kbd'); private on: Flag; private goal: Goal | null = null; private what = ''; private left = 0; /** The nearest the car has been to it. */ private least = 1e9; private idle = 0; private every = EVERY; private worked = false; private fresh = false; private name: Txt; private line: Txt; /** Not the same one twice. */ private told = new Set<string>();
   constructor(private g: Game, private taken: () => void) {
@@ -28,8 +29,8 @@ export class Suggest {
     if (job || g.modes.goal) { if (this.up) this.end(); this.idle = 0; this.worked = job; return; }
     if (this.up) { const q = this.goal!, m = Math.hypot(q.pos.x - g.vehicles.player.pos.x, q.pos.z - g.vehicles.player.pos.z); this.least = Math.min(this.least, m); if (offer || m < NEAR || m > this.least + 90) { this.end(); return; } /* something to start right here, there already, or driven past it: gone, and no hard feelings */ if (hold) return; if ((this.left -= dt) > 0) this.tell(); else { this.end(); this.every = this.fresh ? EVERY : Math.min(RARE, this.every * 2); } return; }
     if (this.worked) { this.worked = false; this.idle = this.every - 4; } if (offer) { this.idle = 0; return; } if (hold) return;
-    const first = !(d.tutorial & BIT); if ((this.idle += dt) < (first ? 3 : this.every)) return; const q = this.nearest(); if (!q) { this.idle = 0; this.told.clear(); return; }
-    this.goal = q; this.least = 1e9; this.told.add(q.kind + q.id); this.left = STAY; this.fresh = first; this.tell(); this.on.set(true); if (first) { d.tutorial |= BIT; g.save.touch(); } anim(this.root, [{ transform: 'translateX(12%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
+    const first = !told(g, 'ahead'); if ((this.idle += dt) < (first ? 3 : this.every)) return; const q = this.nearest(); if (!q) { this.idle = 0; this.told.clear(); return; }
+    this.goal = q; this.least = 1e9; this.told.add(q.kind + q.id); this.left = STAY; this.fresh = first; this.tell(); this.on.set(true); if (first) tell(g, 'ahead'); anim(this.root, [{ transform: 'translateX(12%)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
   }
   /** What lies ahead counts as nearer, and a race or a crash beats a find next to it. */
   private nearest(): Goal | null {

@@ -2,6 +2,7 @@ import type { WreckGame } from '../game';
 import type { ActorId, ModeId } from '../core/types';
 import type { BotStyle } from './bot';
 import { paintNumbers } from '../tasks/economy';
+import { openPhoto } from '../ui/screens/photo';
 
 /** window.__wl: drive, inspect and test the running game. Used by tools/ and by playtesters. */
 export function installDebug(g: WreckGame): void {
@@ -24,6 +25,7 @@ export function installDebug(g: WreckGame): void {
     input(o: any) { g.input.override = o ? { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0, ...o } : null; }, press(a: any) { g.input.press(a); },
     bot(on = true, style: BotStyle = 'wrecker', seed = 7) { g.bot.enable(on, style, seed); },
     cam(x: number, y: number, z: number, tx: number, ty: number, tz: number, fov = 50) { g.camera.mode = 'free'; const c = g.gfx.camera; c.position.set(x, y, z); c.up.set(0, 1, 0); c.lookAt(tx, ty, tz); c.fov = fov; c.updateProjectionMatrix(); g.camera.cut(); },
+    /** The replay of the last seconds, or the photographer's camera ('still'). g.replay has the rest: jump(note, sketch), at, start, end, direct(auto). */ replay(kind: 'replay' | 'still' = 'replay') { openPhoto(g, kind); return g.replay.on; },
     chase() { g.camera.mode = 'chase'; g.camera.cut(); },
     ui(show: boolean) { document.querySelectorAll<HTMLElement>('body > *:not(canvas):not(script)').forEach((e) => (e.style.visibility = show ? '' : 'hidden')); },
     errors: () => errs,

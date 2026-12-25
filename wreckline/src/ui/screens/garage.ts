@@ -1,27 +1,32 @@
 /** Garage: pick a vehicle, see what it is good at and how to win it, follow its three goals, spray it, light it, tune it. The car itself stands in the middle of the live 3D view and turns with a finger. */
 import { DRIVERS, RIVAL_KEYS } from '../../rivals/drivers';
-import { GLOWS, MAX_UPGRADE, PAINTS, UPGRADE_LINES, buyPaint, buyUpgrade, paintNumbers, paintOf, paintPrice, selectCar, upgradeEffect, upgradePrice, type Paint, type PaintSlot } from '../../tasks/economy';
+import { GLOWS, MAX_UPGRADE, PAINTS, UPGRADE_LINES, buyPaint, buyUpgrade, paintNumbers, paintOf, paintOpen, paintPrice, selectCar, upgradeEffect, upgradePrice, type Paint, type PaintSlot } from '../../tasks/economy';
 import { liveries } from '../../modes/duel';
+import { clubPaints } from '../../tasks/club';
+import type { Step } from '../next';
 import { allDone, built, fleet, qty, share, type CarCard, type CarPaint } from '../fleet';
-import { Txt, anim, btn, commas, el, short, title } from '../dom';
+import { Txt, anim, btn, commas, el, short, svg, title } from '../dom';
 import { icon } from '../icons';
+import { cameraIcon, openPhoto } from './photo';
 import { SHAKE } from './events';
 import { LevelBadge, Purse, header, type Room, type Screen, type Shell } from './common';
 
 type Tab = 'goals' | 'a' | 'b' | 'glow' | 'tune';
 const TABS: [Tab, string][] = [['goals', 'GOALS'], ['a', 'BODY'], ['b', 'STRIPE'], ['glow', 'GLOW'], ['tune', 'TUNE']];
 
+/** The ring that fills while a finger rests on a price. */ const ring = (): SVGSVGElement => svg('<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg>', 'hold-r');
 /** From where a car is seen first. */ const FACE = { yaw: 2.5, pitch: 0.085 };
 export class Garage implements Screen {
   readonly root = el('section', 'scr s-garage'); private purse: Purse; private lvl = new LevelBadge(); private list = el('div', 'cars'); private pane = el('div', 'pane'); private tabs = el('div', 'tabs'); private tab_: Tab = 'goals'; private cars: CarCard[] = []; private count: Txt; private talent = el('div', 'g-tal'); private talN: Txt; private talL: Txt; private best: Txt; private bestE: HTMLElement; private cta: Txt;
+  /** The plate from the club list (src/tasks/club.ts). */ private plate = el('i', 'g-plate off');
   private name: Txt; private blurb: Txt; private bars: { f: HTMLElement; g: HTMLElement }[] = []; private go: HTMLButtonElement; private see = ''; private stage = el('div', 'g-stage'); private cap: Txt; private card: HTMLElement; private right: HTMLElement;
   constructor(private sh: Shell) {
     this.purse = new Purse(sh); const n = el('b', 'g-name'), b = el('span', 'g-blurb'), cap = el('div', 'pane-cap'), tn = el('b'), tl = el('span'), be = el('b'), ct = el('span'), go = el('span', 'lbl'); this.name = new Txt(n); this.blurb = new Txt(b); this.cap = new Txt(cap); this.talN = new Txt(tn); this.talL = new Txt(tl); this.best = new Txt(be); this.count = new Txt(ct); this.cta = new Txt(go); this.talent.append(el('small', '', 'TALENT'), tn, tl); this.bestE = el('div', 'g-best', icon('trophy'), el('small', '', 'BEST AT'), be);
     const st = el('div', 'g-stats'); for (const s of ['SPEED', 'LAUNCH', 'GRIP', 'WEIGHT']) { const f = el('i'), g = el('i', 'gh'); st.append(el('div', 'gs', el('span', '', s), el('div', 'bar', g, f))); this.bars.push({ f, g }); }
     for (const [id, t] of TABS) { const q = btn({ cls: 'tab nav', label: t, act: () => { sh.sound('tap'); this.setTab(id); } }); q.dataset.id = id; this.tabs.append(q); }
-    this.go = btn({ cls: 'btn cta nav g-go', icon: icon('play'), act: () => { if (this.own) { selectCar(sh.g.save, this.see); sh.play('roam', 'roam'); } /* only here: looking around never changes your car */ else this.nope(); } }, go);
-    this.card = el('div', 'g-card', el('div', 'g-top', n, this.bestE), b, this.talent, st);
-    this.root.append(this.stage, header(sh, 'GARAGE', el('span', 'tagb', icon('car'), ct), this.lvl.root, this.purse.root), this.list, this.card, (this.right = el('div', 'g-right', this.tabs, el('div', 'pane-w pl', cap, this.pane), this.go)));
+    this.go = btn({ cls: 'btn cta nav g-go', icon: icon('play'), act: () => { if (!this.own) return this.nope(); selectCar(sh.g.save, this.see); /* only here: looking around never changes your car */ if (this.swap) { sh.sound('go'); sh.g.setPaused(false); } else if (this.to) sh.go(this.to); } }, go);
+    this.card = el('div', 'g-card', el('div', 'g-top', el('div', '', n, this.plate), this.bestE), b, this.talent, st);
+    this.root.append(this.stage, header(sh, 'GARAGE', btn({ cls: 'hd-b nav g-cam', icon: cameraIcon(), aria: 'Photo mode', act: () => { sh.sound('tap'); openPhoto(sh.g, 'still'); } }), el('span', 'tagb', icon('car'), ct), this.lvl.root, this.purse.root), this.list, this.card, (this.right = el('div', 'g-right', this.tabs, el('div', 'pane-w pl', cap, this.pane), this.go)));
     // turn the car with a finger or the mouse
     let id = -1, x = 0; this.stage.addEventListener('pointerdown', (e) => { id = e.pointerId; x = e.clientX; this.still(); try { this.stage.setPointerCapture(id); } catch { /* test event */ } });
     this.stage.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; sh.g.camera.look.yaw -= (e.clientX - x) * 0.011; x = e.clientX; this.still(); }); const end = () => { id = -1; }; this.stage.addEventListener('pointerup', end); this.stage.addEventListener('pointercancel', end);
@@ -31,35 +36,40 @@ export class Garage implements Screen {
   private get card_(): CarCard | undefined { return this.cars.find((c) => c.id === this.see); }
   private get own(): boolean { return this.sh.g.save.d.owned.includes(this.see) && this.built(this.see); }
   /** Opened from a "new vehicle" card: show that one. */ show = '';
+  /** Where DRIVE leads, and it says so: into the next event, or into free roam. */ private to: Step | null = null; /** Out of the pause menu of free roam: the new car appears where the old one stands. */ private swap = false; private was: { id: string; pos: { x: number; y: number; z: number }; heading: number } | null = null;
   enter(): void {
     const { g } = this.sh, d = g.save.d; this.purse.sync(); this.lvl.set(d.notoriety);
+    this.swap = this.sh.swapping; if (this.swap) { const v = g.vehicles.player, w = (g.modes as unknown as { roam?: { where(): { pos: { x: number; y: number; z: number }; heading: number } } }).roam?.where(); const at = w ?? { pos: { ...v.pos }, heading: Math.atan2(-v.fwd.x, -v.fwd.z) }, lies = v.wrecked || v.grounded < 3 || v.up.y < 0.8, s = lies ? g.world.resetPoint?.(at.pos, at.heading) : null; /* on its roof or in the air: beside it, on the road */ this.was = { id: v.def.id, pos: { ...(s?.pos ?? at.pos) }, heading: s?.heading ?? at.heading }; this.stand(); }
+    { const S = this.sh.step(); this.to = S.kind === 'line' || this.sh.after ? (this.sh.after ? this.sh.step(true) : S) : { kind: 'level', line: '', label: 'Free Roam', mode: 'roam', event: 'roam' }; this.sh.after = false; }
     (g as { stage?: () => void }).stage?.(); g.camera.mode = 'garage'; Object.assign(g.camera.look, FACE);
-    this.cars = fleet(g); this.count.set(`${this.cars.filter((c) => c.owned).length} OF ${this.cars.length}`); this.see = ''; this.list.replaceChildren(); const want = this.show || d.car; this.show = ''; this.view(want); this.setTab(this.tab_); this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'center' });
+    { const p = d.club?.plate ?? ''; this.plate.textContent = p; this.plate.classList.toggle('off', !p); } this.cars = fleet(g); this.count.set(`${this.cars.filter((c) => c.owned).length} OF ${this.cars.length}`); this.see = ''; this.list.replaceChildren(); const want = this.show || d.car; this.show = ''; this.view(want); this.setTab(this.tab_); this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'center' });
     [...this.list.children].forEach((e, i) => anim(e, [{ transform: 'translateX(-14px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 200, undefined, 'backwards', i * 14));
   }
-  leave(): void { const { g } = this.sh; if (this.own && this.see && this.see !== g.save.d.car) { g.save.d.car = this.see; g.save.touch(); } /* looked at and owned: that is the one to drive, whichever button leads out */ if (this.see !== g.save.d.car) this.mount(g.save.d.car); if (g.playing) return; /* DRIVE: the game has already set its own camera */ g.camera.mode = 'menu'; Object.assign(g.camera.look, { yaw: 0.7, pitch: 0.12 }); }
+  leave(): void { const { g } = this.sh; if (this.own && this.see && this.see !== g.save.d.car) { g.save.d.car = this.see; g.save.touch(); } /* looked at and owned: that is the one to drive, whichever button leads out */ if (this.see !== g.save.d.car) this.mount(g.save.d.car); if (this.was) { this.stand(12); this.was = null; (g.gfx.post as unknown as { fade: number }).fade = 1; g.camera.mode = 'chase'; g.camera.cut?.(); return; } /* a short dark cut: another car on the same street, with the same route and score */ if (g.playing) return; /* DRIVE: the game has already set its own camera */ g.camera.mode = 'menu'; Object.assign(g.camera.look, { yaw: 0.7, pitch: 0.12 }); }
   update(dt: number): void { this.purse.update(dt); }
   /** The car stands between the list and the panel, above its name: nothing on the page may cover it. */
   free(): Room { const L = this.list.getBoundingClientRect(), R = this.right.getBoundingClientRect(), N = this.card.getBoundingClientRect(), T = this.root.querySelector('.hd')!.getBoundingClientRect(), u = N.left - L.right; return [L.right + u * 0.4, T.bottom + 2, R.left - u * 0.4, N.top - 6]; }
 
   /** A car whose model is not in the pack can be looked up but never put on the floor or saved as the player's car. */
   private built(id: string): boolean { return built(this.sh.g, id); }
+  /** A paint that is only being tried on. */ private tries = ''; private bought = '';
   /** Put this car, in its colours, on the floor. */
-  private mount(id: string): void { const { g } = this.sh; if (this.built(id)) g.vehicles.setPlayerCar(id, paintNumbers(g.save.d, id)); }
+  private mount(id: string): void { const { g } = this.sh; if (this.built(id)) g.vehicles.setPlayerCar(id, paintNumbers(g.save.d, id)); this.stand(); }
+  /** Out of the pause menu: whole and on its wheels, on the spot where the drive goes on. */ private stand(speed = 0): void { const w = this.was, V = this.sh.g.vehicles as unknown as { player: unknown; place?(v: unknown, p: object, h: number, s: number, fix: boolean): void }; if (w) V.place?.(V.player, w.pos, w.heading, speed, true); }
   private repaint(over?: Partial<Record<PaintSlot, string>>): void {
     const p = { ...paintOf(this.sh.g.save.d, this.see), ...over }, v = this.sh.g.vehicles.player, n = (h: string) => (h[0] === '#' ? parseInt(h.slice(1), 16) : 0); v.paint = n(p.a); v.paint2 = n(p.b); v.glow = n(p.glow);
   }
   private view(id: string): void {
-    const { sh } = this, g = sh.g, d = g.save.d, def = g.vehicles.defs[id]; if (id === this.see) return; const first = !this.see; this.see = id; Object.assign(g.camera, { turn: 0 }); Object.assign(g.camera.look, FACE); /* every car shows its face first */
+    const { sh } = this, g = sh.g, d = g.save.d, def = g.vehicles.defs[id]; if (id === this.see) return; const first = !this.see; this.see = id; this.tries = ''; Object.assign(g.camera, { turn: 0 }); Object.assign(g.camera.look, FACE); /* every car shows its face first */
     if (!first || g.vehicles.player.def.id !== id) this.mount(id);
     const own = this.own, c = this.card_;
-    this.name.set(title(def?.name ?? c?.name ?? id)); this.blurb.set(def?.blurb || c?.blurb || ''); this.root.classList.toggle('shut', !own); this.cta.set(own ? 'DRIVE' : 'LOCKED'); this.go.querySelector('.ic')?.replaceWith(icon(own ? 'play' : 'lock')); this.go.classList.toggle('dim', !own);
+    this.name.set(title(def?.name ?? c?.name ?? id)); this.blurb.set(def?.blurb || c?.blurb || ''); this.root.classList.toggle('shut', !own); this.cta.set(!own ? 'LOCKED' : this.swap ? (this.was?.id === id ? 'Back to the street' : 'Take this one') : `Drive: ${this.to?.label === 'Retry' ? 'Once More' : this.to?.label ?? 'Free Roam'}`); this.go.querySelector('.ic')?.replaceWith(icon(own ? 'play' : 'lock')); this.go.classList.toggle('dim', !own);
     this.talent.classList.toggle('off', !c?.talent); if (c?.talent) { this.talN.set(title(c.talent.name)); this.talL.set(c.talent.line); } this.bestE.classList.toggle('off', !c?.best); this.best.set(c?.best ?? '');
     (this.tabs.querySelector('[data-id=goals]') as HTMLElement).classList.toggle('off', !c?.goals.length); if (this.tab_ === 'goals' && !c?.goals.length) this.setTab('a');
     this.stats(); this.rows(); this.fill(); if (!first) this.list.querySelector('.carrow.on')?.scrollIntoView({ block: 'nearest' }); anim(this.card, [{ transform: 'translateY(8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
   }
-  /** Money is spent by a finger that rests on it for 0.4 s, never by a tap. Keys and pad buy at once. */
-  private hold(e: HTMLElement, act: () => void): void { let t = 0; const stop = () => { clearTimeout(t); t = 0; e.classList.remove('held'); }; e.append(el('i', 'upg-h')); e.addEventListener('pointerdown', () => { stop(); e.classList.add('held'); t = window.setTimeout(() => { stop(); act(); }, 400); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) e.addEventListener(n, stop); }
+  /** Money is spent by a finger that rests on it until the ring is full (0.5 s), everywhere the same. A tap spends nothing: it shows. Keys and pad buy at once. */
+  private hold(e: HTMLElement, act: () => void, can = true): void { let t = 0; const stop = () => { clearTimeout(t); t = 0; e.classList.remove('held'); }; e.append(ring()); e.addEventListener('pointerdown', () => { stop(); if (can) e.classList.add('held'); t = window.setTimeout(() => { stop(); act(); }, can ? 500 : 250); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave'] as const) e.addEventListener(n, stop); }
   /** What the next step brings, in numbers. */
   private gain(id: string, lv: number): (HTMLElement | string)[] {
     const g = this.sh.g, mph = g.settings.v.units === 'mph', H = (g.vehicles.defs[this.see] as unknown as { handling?: { topSpeed?: number } })?.handling, at = (n: number): string => { const k = upgradeEffect({ [id]: n })[id as 'engine']; return id === 'engine' && H?.topSpeed ? String(Math.round(H.topSpeed * k * (mph ? 2.23694 : 3.6))) : Math.round(k * 100) + ''; };
@@ -79,7 +89,7 @@ export class Garage implements Screen {
     });
   }
   /** What it takes, in one line. */ private how(): string { const c = this.card_; return !this.built(this.see) ? 'STILL IN THE WORKSHOP' : !c ? '' : `${c.unlock && c.unlock.text && !/^reach level/i.test(c.unlock.text) ? c.unlock.text + ' or r' : 'R'}each level ${c.level}`; }
-  private setTab(t: Tab): void { this.tab_ = t; for (const e of this.tabs.children as unknown as HTMLElement[]) e.classList.toggle('on', e.dataset.id === t); this.fill(); }
+  private setTab(t: Tab): void { this.tab_ = t; if (this.tries) { this.tries = ''; this.repaint(); } for (const e of this.tabs.children as unknown as HTMLElement[]) e.classList.toggle('on', e.dataset.id === t); this.fill(); }
   private nope(text = 'LOCKED', sub = this.how(), e?: Element): void { this.sh.sound('no'); this.sh.note(text, sub, 'bad'); if (e) anim(e, SHAKE, 260); }
 
   private fill(): void {
@@ -87,7 +97,7 @@ export class Garage implements Screen {
     const c = this.card_; if (!own) { this.pane.className = 'pane p-key'; this.cap.set(''); this.pane.replaceChildren(...this.key(c)); return; }
     if (t === 'goals') { this.pane.className = 'pane p-goals'; this.cap.set(''); this.pane.replaceChildren(...this.goals(c)); return; }
     if (t === 'tune') {
-      const u = d.upgrades[this.see] ?? { engine: 0, armour: 0, nitro: 0 }; this.cap.set(own ? 'Hold to buy. It stays on this car.' : 'Earn the car first.');
+      const u = d.upgrades[this.see] ?? { engine: 0, armour: 0, nitro: 0 }; this.cap.set(own ? (UPGRADE_LINES.some((l) => { const p = upgradePrice(u[l.id]); return p !== null && p <= d.scrap; }) ? 'Hold to buy. Green: you can afford it' : 'Hold to buy. It stays on this car') : 'Earn the car first.');
       this.pane.replaceChildren(...UPGRADE_LINES.map((l) => {
         const buy = (): void => {
           if (price === null) return; if (!own) return this.nope(undefined, undefined, e);
@@ -95,20 +105,17 @@ export class Garage implements Screen {
           sh.sound('buy'); sh.g.haptics.pulse(0.6, 40); this.stats(); this.fill(); this.keep(l.id);
         };
         const lv = u[l.id], price = upgradePrice(lv), pips = el('span', 'pipsu'); for (let i = 0; i < MAX_UPGRADE; i++) pips.append(el('i', i < lv ? 'on' : ''));
-        const e = btn({ cls: `upg nav${price === null ? ' max' : own && d.scrap >= price ? '' : ' poor'}`, aria: `${l.name}, step ${lv} of ${MAX_UPGRADE}. Hold to buy`, act: (ev) => { if ((ev as MouseEvent).detail === 0) buy(); } }, icon(l.id), el('div', 'up-t', el('b', '', title(l.name)), el('span', 'up-v', ...this.gain(l.id, lv)), pips), el('span', 'price', price === null ? 'MAX' : commas(price), price === null ? null : icon('scrap'))); e.dataset.id = l.id; e.addEventListener('foc', () => this.cap.set(l.blurb)); this.hold(e, buy); return e;
+        const e = btn({ cls: `upg nav${price === null ? ' max' : own && d.scrap >= price ? ' can' : ' poor'}`, aria: `${l.name}, step ${lv} of ${MAX_UPGRADE}. Hold to buy`, act: (ev) => { if ((ev as MouseEvent).detail === 0) buy(); } }, icon(l.id), el('div', 'up-t', el('b', '', title(l.name)), el('span', 'up-v', ...this.gain(l.id, lv)), pips), el('span', 'price', price === null ? 'MAX' : commas(price), price === null ? null : icon('scrap'))); e.dataset.id = l.id; e.addEventListener('foc', () => this.cap.set(`${l.blurb} ${price === null ? '' : 'Hold to buy.'}`)); this.hold(e, buy, price !== null && own && d.scrap >= price); return e;
       })); return;
     }
-    const slot = t as PaintSlot, L: readonly Paint[] = slot === 'glow' ? GLOWS : PAINTS, now = paintOf(d, this.see)[slot]; const say = (p: Paint) => { const c = paintPrice(d, this.see, slot, p.id); this.cap.set(p.level > d.level && c > 0 ? `${p.name}. Level ${p.level}.` : p.hex === now ? `${p.name}. On the car.` : c ? `${p.name}. ${c} scrap.` : `${p.name}. Free.`); };
+    const slot = t as PaintSlot, L: readonly Paint[] = slot === 'glow' ? GLOWS : PAINTS, now = paintOf(d, this.see)[slot]; const say = (p: Paint) => { const c = paintPrice(d, this.see, slot, p.id); this.cap.set(c > 0 && !paintOpen(d, p) ? `${p.name}. Level ${p.level}` : p.hex === now ? `${p.name}. On the car` : c > d.scrap ? `${p.name}. ${c - d.scrap} scrap short` : c ? `${p.name}. Hold to buy` : `${p.name}. Free`); };
     this.pane.replaceChildren(...L.map((p) => {
-      const price = paintPrice(d, this.see, slot, p.id), locked = price > 0 && p.level > d.level, on = p.hex === now, e = btn({ cls: `sw-p nav${on ? ' on' : ''}${locked ? ' locked' : ''}${p.hex === 'none' ? ' none' : ''}`, aria: `${p.name}${locked ? ', locked' : price ? `, ${price} scrap` : ''}`, act: () => {
-        say(p); this.repaint({ [slot]: p.hex }); if (on) return; if (!own) { this.nope(undefined, undefined, e); return this.repaint(); }
-        if (locked) { this.nope('LOCKED', `${title(p.name)} opens at level ${p.level}`, e); return this.repaint(); }
-        if (!buyPaint(sh.g.save, this.see, slot, p.id)) { this.nope('NOT ENOUGH SCRAP', `${commas(price - d.scrap)} MORE NEEDED`, e); return this.repaint(); }
-        sh.sound(price ? 'buy' : 'tap'); sh.g.haptics.pulse(0.4, 25); this.repaint(); this.fill(); this.keep(p.id);
-      } }, el('i'), locked ? icon('lock') : on ? icon('check') : null, price && !locked ? el('small', '', String(price)) : null); e.dataset.id = p.id; if (p.hex !== 'none') e.style.setProperty('--c', p.hex); e.addEventListener('foc', () => { say(p); this.repaint({ [slot]: p.hex }); }); e.addEventListener('unfoc', () => this.repaint()); return e;
-    })); if (own) for (const w of liveries(d).filter((q) => q.car === this.see)) { const on = paintOf(d, this.see).a === w.a && paintOf(d, this.see).b === w.b, e = btn({ cls: 'sw-p won nav' + (on ? ' on' : ''), aria: w.name, act: () => { d.paint[this.see] = { a: w.a, b: w.b, glow: w.glow }; sh.g.save.touch(); sh.sound('buy'); sh.g.haptics.pulse(0.4, 25); this.repaint(); this.fill(); this.keep('won-' + w.id); } }, el('i'), icon(on ? 'check' : 'trophy')); e.dataset.id = 'won-' + w.id; e.style.setProperty('--c', `linear-gradient(105deg, ${w.a} 0 52%, ${w.b} 52% 72%, ${w.a} 72%)`); e.addEventListener('foc', () => { this.cap.set(`${w.name}. Won in duels.`); this.repaint({ a: w.a, b: w.b, glow: w.glow }); }); e.addEventListener('unfoc', () => this.repaint()); this.pane.append(e); }
+      const price = paintPrice(d, this.see, slot, p.id), locked = price > 0 && !paintOpen(d, p), on = p.hex === now, buy = (): void => { if (on) return; this.tries = ''; if (!own) return this.nope(undefined, undefined, e); if (locked) return this.nope('LOCKED', `${title(p.name)} opens at level ${p.level}`, e); if (!buyPaint(sh.g.save, this.see, slot, p.id)) return this.nope('NOT ENOUGH SCRAP', `${commas(price - d.scrap)} MORE NEEDED`, e); sh.sound(price ? 'buy' : 'tap'); sh.g.haptics.pulse(0.5, 35); this.bought = p.id; this.repaint(); this.fill(); this.keep(p.id); }, e: HTMLElement = btn({ cls: `sw-p nav${on ? ' on' : ''}${!locked && !on && price > 0 ? (price <= d.scrap ? ' can' : ' poor') : ''}${locked ? ' locked' : ''}${p.hex === 'none' ? ' none' : ''}`, aria: `${p.name}${locked ? ', locked' : price ? `, ${price} scrap` : ''}`, act: (_ev) => {
+        if ((_ev as MouseEvent).detail === 0) return buy(); say(p); this.repaint({ [slot]: p.hex }); this.tries = p.id; for (const x of this.pane.children) x.classList.toggle('try', (x as HTMLElement).dataset.id === p.id); if (!price && own) return buy(); /* what is free goes on at once, everything else is only tried on */ sh.sound('tap');
+      } }, el('i'), locked ? icon('lock') : on ? icon('check') : null, price && !locked ? el('small', '', String(price)) : null); e.dataset.id = p.id; if (price) this.hold(e, buy, own && !locked && !on && price <= d.scrap); if (p.hex !== 'none') e.style.setProperty('--c', p.hex); e.addEventListener('foc', () => { say(p); this.repaint({ [slot]: p.hex }); }); e.addEventListener('unfoc', () => { if (!this.tries) this.repaint(); }); return e;
+    })); if (own && slot === 'a') for (const w of clubPaints(d)) this.pane.append(this.special({ ...w, id: 'club-' + w.id, earned: true }, 'From the club list.')); if (own) for (const w of liveries(d, this.see)) { const on = paintOf(d, this.see).a === w.a && paintOf(d, this.see).b === w.b, e = btn({ cls: 'sw-p won nav' + (on ? ' on' : ''), aria: w.name, act: () => { d.paint[this.see] = { a: w.a, b: w.b, glow: w.glow }; sh.g.save.touch(); sh.sound('buy'); sh.g.haptics.pulse(0.4, 25); this.repaint(); this.fill(); this.keep('won-' + w.id); } }, el('i'), icon(on ? 'check' : 'trophy')); e.dataset.id = 'won-' + w.id; e.style.setProperty('--c', `linear-gradient(105deg, ${w.a} 0 52%, ${w.b} 52% 72%, ${w.a} 72%)`); e.addEventListener('foc', () => { this.cap.set(`${w.name}. Won in duels.`); this.repaint({ a: w.a, b: w.b, glow: w.glow }); }); e.addEventListener('unfoc', () => this.repaint()); this.pane.append(e); }
     if (own && c?.paint?.earned && slot === 'a') this.pane.prepend(this.special(c.paint));
-    const cur = L.find((p) => p.hex === now); if (cur) say(cur);
+    const cur = L.find((p) => p.hex === now); if (cur && this.bought === cur.id) say(cur); else this.cap.set('Tap: try it on. Hold: buy it'); this.bought = '';
   }
   /** Locked: the task with its bar, and the level that opens it as well. */
   private key(c?: CarCard): HTMLElement[] {
@@ -125,9 +132,9 @@ export class Garage implements Screen {
     });
   }
   /** The paint for all three goals: both colours and the glow at once. */
-  private special(p: CarPaint): HTMLElement {
+  private special(p: CarPaint, why = 'All three goals.'): HTMLElement {
     const { sh } = this, d = sh.g.save.d, on = paintOf(d, this.see).a === p.a && paintOf(d, this.see).b === p.b, e = btn({ cls: 'sw-p won nav' + (on ? ' on' : ''), aria: p.name, act: () => { d.paint[this.see] = { a: p.a, b: p.b, glow: p.glow }; sh.g.save.touch(); sh.sound('buy'); sh.g.haptics.pulse(0.4, 25); this.repaint(); this.fill(); this.keep(p.id); } }, el('i'), icon(on ? 'check' : 'trophy')); e.dataset.id = p.id;
-    e.style.setProperty('--c', `linear-gradient(105deg, ${p.a} 0 52%, ${p.b} 52% 72%, ${p.a} 72%)`); e.addEventListener('foc', () => { this.cap.set(`${p.name}. All three goals.`); this.repaint({ a: p.a, b: p.b, glow: p.glow }); }); e.addEventListener('unfoc', () => this.repaint()); return e;
+    e.style.setProperty('--c', `linear-gradient(105deg, ${p.a} 0 52%, ${p.b} 52% 72%, ${p.a} 72%)`); e.addEventListener('foc', () => { this.cap.set(`${p.name}. ${why}`); this.repaint({ a: p.a, b: p.b, glow: p.glow }); }); e.addEventListener('unfoc', () => this.repaint()); return e;
   }
   /** After a purchase the list is rebuilt: put the focus back on the same thing. */
   private keep(id: string): void { const e = this.pane.querySelector<HTMLElement>(`[data-id="${id}"]`); if (e) { e.dispatchEvent(new CustomEvent('keep', { bubbles: true })); anim(e, [{ transform: 'scale(1.06)' }, { transform: 'none' }], 200); } }

@@ -26,7 +26,7 @@ export class Domino extends Job {
     }
     this.view.goal = Math.max(2, Math.min(this.pods.length, 3 + Math.round(2.2 * this.skill))); this.view.hint = this.want_(); const mid = this.pods[this.pods.length >> 1]; this.view.target = mid?.pos;
   }
-  private want_(): string { return `Wreck ${this.view.goal > 1 ? this.view.goal : 'some'} of the marked cars in one chain.${this.k.race ? '' : ' Do not BANK.'}`; }
+  private want_(): string { return `Wreck ${this.view.goal > 1 ? this.view.goal : 'some'} marked cars in one chain.${this.k.race ? '' : ' No BANK.'}`; }
   step(dt: number): Finish | null {
     if (!this.pods.length) return this.quiet('The dominoes stayed in the box.');
     let live: Vehicle | null = null, ld = 1e9; for (let i = 0; i < this.pods.length; i++) { const v = this.pods[i]; if (!this.k.mine(v) || v.wrecked) continue; if (!v.loose) this.drv[i].step(dt, 11.5, 1, true); const d = this.near(v.pos); if (d < ld) { ld = d; live = v; } }

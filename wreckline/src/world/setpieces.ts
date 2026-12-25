@@ -26,6 +26,11 @@ export interface Anchor {
 }
 export type Maker = (g: Game) => SetPiece;
 export const WARN = 0.4;
+/** Seconds from letting go to the ground, by the first part of the id: how long somebody has to wait for it, and when the camera must be there (modes/crash/camera.ts). */
+export const FALLS: Record<string, number> = { crane: 2.32, cone: 2.65, watertower: 1.63, chimney: 2.6, rwbridge: 1.97, rwgantry: 1.67, rwdepot: 1.97, trestle: 2.87, boardwalk: 1.88 };
+/** DROP IT at speed: it comes down when the car is still this far away, metres, and to manage that it falls up to so many times as fast. */
+export const DROP = { before: 34, haste: 1.75, /** Nothing hesitates when it was asked for. */ warn: 2.5 } as const;
+const fallOf = (id: string): number => FALLS[id.split(/[-.]/)[0]] ?? 0;
 /** The player's actor id. */
 const ME: ActorId = 1;
 
@@ -34,6 +39,7 @@ export abstract class SetPiece {
   /** When the player last had it in plain sight. */ seen = -9;
   phase: 'idle' | 'warning' | 'action' | 'landed' = 'idle'; t = 0; by: ActorId = 0; readonly ref: ColliderRef & { kind: 'setpiece' };
   constructor(protected g: Game, readonly info: SetPieceInfo) { this.ref = { kind: 'setpiece', id: info.id, instigator: 0 }; }
+  /** 1 = as it falls by itself, more = hurried along so that the driver who asked for it sees it come down in front of them. */ haste = 1;
   /** `toward` = where the chaos is wanted; pieces that can choose a side fall that way. */
   protected toward: V3 | null = null;
   fire(by: ActorId, toward?: V3): boolean {
@@ -41,12 +47,13 @@ export abstract class SetPiece {
     const i = this.info; this.g.events.emit('setPieceFired', { id: i.id, name: i.name, by, pos: { ...i.pos }, routeBreaker: i.routeBreaker }); return true;
   }
   step(dt: number): void {
+    if (this.haste > 1 && this.phase !== 'landed') dt *= this.phase === 'warning' ? DROP.warn : this.haste;
     this.t += dt;
     if (this.phase === 'warning' && this.t >= WARN) { this.phase = 'action'; this.t = 0; this.onAction(); }
     this.move(dt);
   }
   protected land(pos: V3, power: number): void { this.phase = 'landed'; this.t = 0; this.g.events.emit('setPieceLanded', { id: this.info.id, pos: { ...pos }, power, by: this.by }); }
-  restore(): void { this.phase = 'idle'; this.t = 0; this.by = this.ref.instigator = 0; this.info.fired = this.info.armed = false; this.onRestore(); }
+  restore(): void { this.phase = 'idle'; this.t = 0; this.haste = 1; this.by = this.ref.instigator = 0; this.info.fired = this.info.armed = false; this.onRestore(); }
   /** A vehicle ran into one of its colliders. */
   struck(_v: Vehicle, _speed: number, _at: V3): void {}
   boom(_pos: V3, _radius: number, _power: number, _by: ActorId): void {}
@@ -89,9 +96,9 @@ export class SetPieces implements ISetPieces {
    * Whoever taps the sign wants to see it fall.
    */
   private choose(): SetPiece | null {
-    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9; const near = Math.max(30, v.speed * 2); /* it takes two to three seconds to fall */
+    const g = this.g, v = g.vehicles?.player; if (!g.playing || !v || v.wrecked) return null; const cells = g.score?.mayhem ?? 0; let best: SetPiece | null = null, score = 1e9; /* it takes two to three seconds to fall, a little less when it is hurried along (DROP) */
     for (const p of this.pieces) {
-      const i = p.info; if (i.fired || cells < i.cost) continue; const dx = i.pos.x - v.pos.x, dz = i.pos.z - v.pos.z, d = Math.hypot(dx, dz), keep = p === this.now ? 1.12 : 1; if (d > Math.max(i.radius, Math.min(230, v.speed * 4.2)) * keep) continue;
+      const i = p.info, near = Math.max(30, (v.speed * (fallOf(i.id) || 2.4)) / DROP.haste + DROP.before * 0.6); if (i.fired || cells < i.cost) continue; const dx = i.pos.x - v.pos.x, dz = i.pos.z - v.pos.z, d = Math.hypot(dx, dz), keep = p === this.now ? 1.12 : 1; if (d > Math.max(i.radius, Math.min(230, v.speed * 4.2)) * keep) continue;
       const ahead = d < 1 ? 1 : (dx * v.fwd.x + dz * v.fwd.z) / d; if (p === this.now ? ahead < .55 || d < near * .6 : ahead < .72 || d < near) continue; const s = d * (1.6 - ahead * .6); if (s >= score) continue;
       if (this.sees(v, p, d)) p.seen = g.time.now; else if (p !== this.now || g.time.now - p.seen > .5) continue; score = s; best = p;
     }
@@ -99,9 +106,11 @@ export class SetPieces implements ISetPieces {
   }
   fixedUpdate(dt: number): void {
     this.link(); if ((this.watchT -= dt) <= 0) { this.watchT = .1; this.arm(this.choose()); }
-    if (this.now && this.g.input?.pressed('mayhem') && this.g.score.spendMayhem(this.now.info.cost)) this.fire(this.now.info.id, ME, this.aim ?? this.crowd(this.now));
+    if (this.now && this.g.input?.pressed('mayhem') && this.g.score.spendMayhem(this.now.info.cost)) { const p = this.now; this.hurry(p); this.fire(p.info.id, ME, this.aim ?? this.crowd(p)); }
     for (const p of this.pieces) p.step(dt);
   }
+  /** The one who pressed DROP IT is on the way there at speed: it lands when they are nearly there, not behind them. */
+  private hurry(p: SetPiece): void { const v = this.g.vehicles?.player, T = fallOf(p.info.id); if (!v || !T || v.speed < 8) { p.haste = 1.01; return; } const d = Math.hypot(p.info.pos.x - v.pos.x, p.info.pos.z - v.pos.z); p.haste = clamp((T * v.speed) / Math.max(1, d - DROP.before), 1.01, DROP.haste); }
   postPhysics(): void { for (const p of this.pieces) p.after(); }
   /** Standing pieces far away cost less: no shadow and no reflection from about 140 m, nothing at all when too far to be seen. */
   private stages: { p: SetPiece; objs: THREE.Object3D[]; zone: number; far: number }[] = []; private stageT = 0;

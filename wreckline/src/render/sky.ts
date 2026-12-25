@@ -47,10 +47,10 @@ interface Air { /** 0 = clear mountain air .. 1 = haze over a harbour */ haze: n
   /** At night: cool part of the haze, light of the city in it (warm grey), stars, clear air, moon, milky way. */ dark: V; city: V; stars: number; clear: number; moon: number; milky: number }
 type V = [number, number, number];
 export const AIRS: Record<DistrictId, Air> = {
-  glasshouse: { haze: .38, sky: [1, 1, 1], sun: [1, 1, 1], ground: [.21, .205, .20], fog: [.5, .50, .27, .40], dark: [.0100, .0128, .0205], city: [.104, .095, .084], stars: .32, clear: 1, moon: 1, milky: 0 },
-  rustwater: { haze: .75, sky: [.97, 1.01, .98], sun: [1, .985, .95], ground: [.23, .22, .20], fog: [.5, .62, .37, .48], dark: [.0066, .0110, .0168], city: [.098, .081, .070], stars: .36, clear: .85, moon: .36, milky: .03 },
+  glasshouse: { haze: .38, sky: [1, 1, 1], sun: [1, 1, 1], ground: [.21, .205, .20], fog: [.5, .50, .27, .40], dark: [.0100, .0128, .0205], city: [.104, .095, .084], stars: .10, clear: 1, moon: 1, milky: 0 },
+  rustwater: { haze: .75, sky: [.97, 1.01, .98], sun: [1, .985, .95], ground: [.23, .22, .20], fog: [.5, .62, .37, .48], dark: [.0066, .0110, .0168], city: [.098, .081, .070], stars: .13, clear: .85, moon: .36, milky: .03 },
   redrock: { haze: .06, sky: [1.03, 1, .97], sun: [1.01, 1, .97], ground: [.34, .215, .14], fog: [.5, .34, .20, .30], dark: [.0064, .0086, .0150], city: [.040, .035, .031], stars: 1.4, clear: 1.25, moon: 1.25, milky: .055 },
-  candy: { haze: .20, sky: [.95, 1.02, 1.03], sun: [1, 1, .99], ground: [.31, .285, .24], fog: [.5, .45, .23, .38], dark: [.0088, .0120, .0190], city: [.092, .081, .070], stars: .55, clear: 1, moon: 1.05, milky: .015 },
+  candy: { haze: .20, sky: [.95, 1.02, 1.03], sun: [1, 1, .99], ground: [.31, .285, .24], fog: [.5, .45, .23, .38], dark: [.0088, .0120, .0190], city: [.092, .081, .070], stars: .22, clear: 1, moon: 1.05, milky: .015 },
 };
 const IDS: DistrictId[] = ['glasshouse', 'rustwater', 'redrock', 'candy'];
 /** From half past eight in the evening to five in the morning: the blue hour is over and the camera is set for lamps. Haze and glow are then blue, as in a photograph of a city at midnight, so warm windows and signs stand out against them.

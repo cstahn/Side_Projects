@@ -591,6 +591,10 @@ export class Props implements IProps {
   /** What is broken right now: props, and shop windows as negative numbers. */ get broken(): readonly number[] { const w = this.glass?.gone; if (!w?.length) return this.gone; if (this.both.length !== this.gone.length + w.length) this.both = [...this.gone, ...w]; return this.both; }
   /** Free roam goes on after a race: these were broken before, and lie nowhere any more. No noise, no points. */
   clear(list: readonly number[]): void { for (const i of list) { if (i < 0) this.glass?.clear(i); if (i < 0 || i >= this.n || this.state[i] !== STAND) continue; this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.hide(i); (this.g.gfx as any)?.lampsOff?.(i); } this.dirty = true; }
+  /** Replay (src/replay): other loose pieces to draw, and back. The physics does not hear of it. */
+  borrow(rigid: Rigid[], light: Light[]): () => void { const r = this.rigid, l = this.light, k = this.clock; this.rigid = rigid; this.light = light; return () => { this.rigid = r; this.light = l; this.clock = k; this.soupStill = false; this.soupN = -1; this.dirty = true; }; }
+  /** Replay: this one stands or is gone, for the picture only. Whoever uses it puts everything back. */
+  seem(i: number, stands: boolean): void { this.state[i] = stands ? STAND : GONE; this.dirty = true; }
   /** For tests and the debug API. */
   isStanding(i: number): boolean { return this.state[i] === STAND; }
   get loose(): readonly { on: boolean; p: V3; vel: V3; kind: number; age: number; by: ActorId; mass: number }[] { return this.rigid; }

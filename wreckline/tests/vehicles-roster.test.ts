@@ -4,6 +4,7 @@ import { Events } from '../src/core/events';
 import { createSave, parseSave, SAVE_VERSION } from '../src/core/save';
 import type { Game, SaveData } from '../src/core/contracts';
 import type { Vehicle } from '../src/core/types';
+import { orderById } from '../src/tasks/club';
 import { CARS, carHint, checkUnlocks, DIRT_GATES, levelAt, paintNumbers, reward, STOCK } from '../src/tasks/economy';
 import { GOAL_PAY, GOALS, PRIZE_PAINT, prizeWon, type Count } from '../src/tasks/goals';
 import { Garage } from '../src/tasks/garage';
@@ -25,7 +26,7 @@ describe('data', () => {
   test('fourteen vehicles, sizes and levels as planned, short plain texts', () => {
     const size: Record<string, number[]> = { oldflame: [0.92, 0.55, 2.05, -1.35, 1.30, 1050, 0.26, 1.44, 0.40], meter: [0.92, 0.60, 2.35, -1.36, 1.36, 1500, 0.28, 1.58, 0.37], towtruck: [1.06, 0.95, 2.95, -1.80, 1.55, 3100, 0.40, 1.76, 0.46], highchair: [1.25, 1.05, 2.45, -1.55, 1.55, 4200, 0.75, 1.90, 0.85], nightbus: [1.25, 1.35, 5.20, -3.55, 2.80, 8500, 0.32, 2.02, 0.48], premium: [1.22, 1.40, 4.60, -3.30, 2.60, 9000, 0.36, 2.02, 0.54] };
     for (const [id, a] of Object.entries(size)) { const d = DEFS[id], g = GEOM[id]; expect([d.half.x, d.half.y, d.half.z, g.zF, g.zR, d.handling.mass, g.clear, d.track, d.wheelRadius], id).toEqual(a); }
-    expect(CARS.map((c) => [c.id, c.level])).toEqual([['rivet', 1], ['pico', 3], ['tusk', 7], ['dunerat', 11], ['oldflame', 13], ['meter', 15], ['vesper', 17], ['towtruck', 19], ['ballast', 22], ['highchair', 24], ['lastsupper', 26], ['nightbus', 28], ['switchblade', 30], ['premium', 32]]);
+    expect(CARS.map((c) => [c.id, c.level])).toEqual([['rivet', 1], ['pico', 2], ['tusk', 6], ['dunerat', 10], ['oldflame', 14], ['meter', 18], ['vesper', 22], ['towtruck', 27], ['ballast', 32], ['highchair', 37], ['lastsupper', 42], ['nightbus', 47], ['switchblade', 53], ['premium', 60]]);
     expect(CARS.map((c) => c.id).sort()).toEqual([...HERO_IDS].sort()); expect(new Set(HERO_IDS.map((id) => DEFS[id].talent!.id)).size).toBe(14); expect(Object.keys(TALENTS).length).toBe(14);
     const texts = [...CARS.flatMap((c) => [DEFS[c.id].blurb!, DEFS[c.id].best!, DEFS[c.id].talent!.name, DEFS[c.id].talent!.text, c.task?.text ?? '']), ...Object.values(GOALS).flat().map((g) => g.text), ...Object.values(PRIZE_PAINT).map((p) => p.name)];
     for (const t of texts) { expect(t.length, t).toBeLessThan(61); expect(t).not.toMatch(/[\u2014\u2013]/); }
@@ -146,7 +147,7 @@ describe('goals', () => {
   test('only for the vehicle being driven, paid once, kept in the save', () => {
     const m = mini('tusk'), scrap = m.d.scrap; for (let i = 0; i < 29; i++) m.hit(); expect(m.d.goals.tusk).toEqual([29, 0, 0]); m.go('pico'); m.hit(); expect(m.d.goals.tusk[0]).toBe(29); m.go('tusk'); expect(m.d.scrap).toBe(scrap); m.hit(); m.hit(); expect(m.d.goals.tusk[0]).toBe(30); expect(m.d.scrap).toBe(scrap + GOAL_PAY[0]);
     m.mode('roam', { id: 'rush' }); (m.g.score as any).total = 120000; m.ev.emit('chainBank', { total: 120000, pot: 1, mult: 1, auto: false }); expect(m.d.goals.tusk[1]).toBe(120000); (m.g.score as any).total = 90000; m.ev.emit('chainBank', { total: 1, pot: 1, mult: 1, auto: false }); expect(m.d.goals.tusk[1], 'the best one counts').toBe(120000);
-    (m.g.score as any).total = 360000; m.ev.emit('chainBank', { total: 5, pot: 1, mult: 1, auto: false }); expect(prizeWon(m.d.goals, 'tusk')).toBe(true); expect(m.d.scrap).toBe(scrap + 550); expect(m.b.take()).toContain('NEW PAINT: DIPLOMATIC DENT');
+    (m.g.score as any).total = 360000; m.ev.emit('chainBank', { total: 5, pot: 1, mult: 1, auto: false }); expect(prizeWon(m.d.goals, 'tusk')).toBe(true); const club = (m.d.club?.done ?? []).reduce((n, o) => n + (orderById(o)?.pay.scrap ?? 0), 0); expect(m.d.scrap - club, 'orders of the club pay on top').toBe(scrap + 550); expect(m.b.take()).toContain('NEW PAINT: DIPLOMATIC DENT');
   });
   /** What a player does for each kind of goal. Every one of the 42 is played to the end. */
   const play: Record<Count, (m: Mini) => void> = {
@@ -161,7 +162,7 @@ describe('goals', () => {
   };
   const land = (m: Mini, airTime: number) => m.ev.emit('land', { v: m.me, airTime, height: 2, impact: 3, spin: 0, clean: true }), race = (m: Mini, type: string, place: number, id = 'race-x') => { m.mode('race', { id, race: { type } }); finish(m, place); };
   test.each([...HERO_IDS])('%s: all three can be done, and they win the paint', (id) => {
-    const m = mini(id), scrap = m.d.scrap; m.b.step(); for (const [i, q] of GOALS[id].entries()) for (let n = 0; n < 200 && m.d.goals[id]?.[i] !== q.need; n++) play[q.on](m); expect(m.d.goals[id]).toEqual(GOALS[id].map((q) => q.need)); expect(m.d.scrap).toBe(scrap + 550); const c = m.b.list().find((x) => x.id === id)!; expect(c.goals.every((q) => q.done)).toBe(true); expect(c.paint!.earned).toBe(true);
+    const m = mini(id), scrap = m.d.scrap; m.b.step(); for (const [i, q] of GOALS[id].entries()) for (let n = 0; n < 200 && m.d.goals[id]?.[i] !== q.need; n++) play[q.on](m); expect(m.d.goals[id]).toEqual(GOALS[id].map((q) => q.need)); const club = (m.d.club?.done ?? []).reduce((n, o) => n + (orderById(o)?.pay.scrap ?? 0), 0); expect(m.d.scrap - club).toBe(scrap + 550); const c = m.b.list().find((x) => x.id === id)!; expect(c.goals.every((q) => q.done)).toBe(true); expect(c.paint!.earned).toBe(true);
   });
   test('points kept after a wreck count like a bank: into the sum, as a try for one big chain, and for the Rush', () => {
     const m = mini('rivet'), lost = (kept: number) => m.ev.emit('chainLost', { pot: kept, mult: 4, kept }); lost(30000); m.ev.emit('chainBank', { total: 50000, pot: 1, mult: 1, auto: false }); expect(m.d.goals.rivet).toEqual([80000, 0, 50000]); lost(0); expect(m.d.goals.rivet[0]).toBe(80000);
@@ -177,7 +178,7 @@ describe('goals', () => {
 describe('what the interface sees', () => {
   test('one card each, in order, with task, level, goals and paint; the same objects every time', () => {
     const m = mini(), L = m.b.list(); expect(L.map((c) => c.id)).toEqual(CARS.map((c) => c.id)); expect(m.b.list()).toBe(L); const [rivet, pico, tusk] = L; expect(rivet).toMatchObject({ owned: true, unlock: null, best: 'Anything', talent: { name: 'SECOND WIND', line: 'Chains last a second longer' } });
-    expect(pico).toMatchObject({ owned: false, level: 3, unlock: { text: 'Reach level 3', have: 1, need: 3 } }); expect(tusk.unlock).toEqual({ text: 'Wreck 60 cars in traffic', have: 0, need: 60 }); m.hit(); m.b.list(); expect(tusk.unlock!.have).toBe(1); m.d.owned.push('tusk'); m.b.list(); expect(tusk).toMatchObject({ owned: true, unlock: null });
+    expect(pico).toMatchObject({ owned: false, level: 2, unlock: { text: 'Reach level 2', have: 1, need: 2 } }); expect(tusk.unlock).toEqual({ text: 'Wreck 60 cars in traffic', have: 0, need: 60 }); m.hit(); m.b.list(); expect(tusk.unlock!.have).toBe(1); m.d.owned.push('tusk'); m.b.list(); expect(tusk).toMatchObject({ owned: true, unlock: null });
     expect(rivet.goals.map((q) => [q.id, q.scrap])).toEqual([['g0', 150], ['g1', 400], ['g2', 0]]); expect(rivet.paint).toMatchObject({ id: 'goal-rivet', name: 'Second Coat', earned: false }); m.d.paint.rivet = { a: rivet.paint!.a, b: rivet.paint!.b, glow: rivet.paint!.glow }; expect(paintNumbers(m.d, 'rivet').paint).toBe(0x8a0c1c);
   });
   test('recommends only what is in the garage', () => { const m = mini(); for (const e of ['duel-nana', 'crash-four-way', 'arena-bowl', 'rush', 'roam', 'race-ring', 'nonsense']) expect(m.b.bestFor(e)).toBeNull(); m.d.owned.push('nightbus', 'highchair', 'oldflame', 'tusk', 'vesper'); expect(['duel-nana', 'crash-four-way', 'arena-bowl', 'rush', 'race-ring'].map((e) => m.b.bestFor(e))).toEqual(['oldflame', 'nightbus', 'highchair', 'tusk', 'vesper']); });
@@ -187,7 +188,7 @@ describe('old saves', () => {
   const V1 = JSON.stringify({ version: 1, notoriety: 70000, level: 14, scrap: 640, car: 'switchblade', owned: ['rivet', 'pico', 'switchblade', 'ballast'], paint: {}, upgrades: { pico: { engine: 2, armour: 0, nitro: 0 } }, roads: {}, found: ['jump-rust-01', 'gate-goat'], events: { 'race-glass': { stars: 3, best: 9, place: 1 }, 'race-rust': { stars: 2, best: 9, place: 2 }, 'duel-dex': { stars: 3, best: 1, place: 1 }, 'duel-kid': { stars: 1, best: 1, place: 1 }, 'arena-bowl': { stars: 3, best: 5000, place: 1 } }, stats: { wrecks: 41, smashes: 900, bestChain: 1, distance: 1, airTime: 1, runs: 9, seconds: 9 }, tutorial: 3 });
   test('keep every vehicle, the scrap and the upgrades, and get credit for what they can prove', () => {
     const d = parseSave(V1)!; expect(d).toMatchObject({ version: SAVE_VERSION, car: 'switchblade', owned: ['rivet', 'pico', 'switchblade', 'ballast'], scrap: 640, upgrades: { pico: { engine: 2 } }, tally: { traffic: 41, duels: 4, wins: 1 }, goals: {} });
-    const s = createSave(null); Object.assign(s.d, d); const got = checkUnlocks(s).filter((u) => u.kind === 'car').map((u) => u.id); expect(got).toEqual(['tusk', 'dunerat', 'oldflame']); /* level 14 */ expect(s.d.owned).toEqual(expect.arrayContaining(['ballast', 'switchblade']));
+    const s = createSave(null); Object.assign(s.d, d); const got = checkUnlocks(s).filter((u) => u.kind === 'car').map((u) => u.id); expect(got).toEqual(expect.arrayContaining(['tusk', 'dunerat', 'oldflame'])); /* level 14 of then, and what the ladder of v0.3 has for the same fame */ expect(s.d.level).toBeGreaterThan(25); expect(s.d.owned).toEqual(expect.arrayContaining(['ballast', 'switchblade']));
   });
   test('new fields survive a round trip, nonsense in them does not', () => { const d = parseSave(JSON.stringify({ version: 2, notoriety: 1, owned: ['rivet'], stats: {}, tally: { traffic: 12, wins: -4, x: 'y', __proto__: 3 }, goals: { tusk: [30, 7, 'x'], pico: 9 } }))!; expect(d.tally).toEqual({ traffic: 12, wins: 0, x: 0 }); expect(d.goals).toEqual({ tusk: [30, 7, 0] }); expect(parseSave(JSON.stringify(d))).toEqual(d); });
 });

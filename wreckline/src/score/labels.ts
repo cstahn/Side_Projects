@@ -9,7 +9,7 @@ const NAMES: Record<string, readonly [string, string]> = {
   signstop: both('ROLLING STOP'), signarrow: both('WRONG TURN'), parkingmeter: both('PARKING VALIDATED'), mailbox: both('SPECIAL DELIVERY'),
   newsbox: both('BREAKING NEWS'), phonebox: ['CALL ENDED', 'CALLS ENDED'], noodlestall: both('NOODLES TO GO'), fruitstall: both('FRUIT SALAD'),
   bonfire: both('CAMP FIRED'), sandcastle: ['PROPERTY SLUMP', 'PROPERTY SLUMPS'], windbreak: both('BREAKING WIND'),
-  tableumbrella: ['TABLE FOR NONE', 'TABLES FOR NONE'], planter: both('GARDENING'), tree: both('TIMBER'), palm: both('PALM READING'), bush: both('HEDGE FUND'),
+  tableumbrella: ['TABLE FOR NONE', 'TABLES FOR NONE'], planter: both('GARDENING'), tree: both('TIMBER'), treeoak: both('TIMBER'), treecypress: both('TIMBER'), palm: both('PALM READING'), bush: both('HEDGE FUND'),
   fencewood: ['FENCE', 'FENCES'], fencechain: ['FENCE', 'FENCES'], fencemetal: ['RAILING', 'RAILINGS'], glasspanel: both('OPEN CONCEPT'),
   shopwindow: both('WINDOW SHOPPING'), bollard: ['BOLLARD', 'BOLLARDS'], crate: both('UNBOXING'), pallet: ['PALLET', 'PALLETS'], pipestack: both('PIPE DOWN'),
   tyrestack: both('TYRE KICKER'), scaffold: both('SCAFFOLD OFF'), billboardsmall: both('AD BLOCKER'), vendingmachine: both('EXACT CHANGE'), cafechair: both('MUSICAL CHAIRS'),

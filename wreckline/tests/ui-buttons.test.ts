@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const SIZES: [number, number][] = [[844, 390], [667, 375]];
-const SCREENS = ['title', 'menu', 'events', 'events;mode=arena', 'garage', 'garage;tab=a', 'garage;tab=tune', 'garage;car=nightbus', 'settings', 'settings;page=comfort', 'settings;page=sound', 'settings;page=screen', 'settings;page=data', 'pause', 'results', 'results;cards', 'results;cards;keys', 'map;free', 'crashsites', 'hud-done'];
+const SCREENS = ['title', 'menu', 'events', 'events;mode=arena', 'garage', 'garage;tab=a', 'garage;tab=tune', 'garage;car=nightbus', 'settings', 'settings;page=comfort', 'settings;page=sound', 'settings;page=screen', 'settings;page=data', 'pause', 'results', 'results;cards', 'results;cards;keys', 'map;free', 'map;free;hunt', 'crashsites', 'club', 'hud-done'];
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let browser: any, server: any, url = '';
 
@@ -25,6 +25,8 @@ describe.runIf(!!process.env.WL_BROWSER)('every visible button takes a real pres
       EventTarget.prototype.addEventListener = function (this: any, t: string, f: any, o?: any) { if (t === 'click' && this instanceof HTMLButtonElement) { const me = this; return add.call(this, t, (e: Event) => { if (e.isTrusted && !W.__live) { W.__hit.push(me); e.stopPropagation(); } else { if (W.__live) W.__hit.push(me); f.call(me, e); } }, o); } return add.call(this, t, f, o); };
     });
     await p.goto(`${url}ui-dev.html#${s}`); await p.waitForFunction('window.__ready === true', null, { polling: 50, timeout: 60000 }); await p.waitForTimeout(/results|done/.test(s) ? 4200 : 700);
+    // the page about the finds, with the real rules behind it: one prize won, the others not yet
+    if (s.endsWith('hunt')) await p.evaluate(`(async () => { const { g, ui } = window.__dev, { Collect } = await import('/src/tasks/collect.ts'), D = ['glasshouse', 'rustwater', 'redrock', 'candy'], c = new Collect(g); c.register(Array.from({ length: 96 }, (_, i) => ({ id: 'h' + i, kind: ['billboard', 'gate', 'jump'][i % 3], pos: { x: i * 9 - 400, y: 0, z: (i * 53) % 700 }, district: D[i % 4] }))); for (let i = 0; i < 44; i += 4) g.save.d.found.push('h' + i); g.tasks.collect = c; ui.scr.map.page.open(true); })()`); // as text: the test runner rewrites import()
     const n: number = await p.evaluate((hud: boolean) => { const root = hud ? '.cr-end' : '.scr.open', L = [...document.querySelectorAll<HTMLElement>(root + ' button')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && !e.classList.contains('dim')); (window as any).__btns = L; return L.length; }, s.startsWith('hud')); expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) {
       const q = await p.evaluate((i: number) => {

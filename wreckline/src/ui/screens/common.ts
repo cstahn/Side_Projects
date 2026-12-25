@@ -3,6 +3,7 @@ import type { Game, Goal, ScreenId } from '../../core/contracts';
 import type { Before } from '../points';
 import { getIn, goodChoice, type CarCard } from '../fleet';
 import type { ModeId } from '../../core/types';
+import type { Step } from '../next';
 import { levelProgress } from '../../tasks/economy';
 import { lightAt } from '../../modes/events';
 import { Txt, btn, commas, el, title, type Kid } from '../dom';
@@ -22,6 +23,10 @@ export interface Shell {
   /** Out of the side job that is running, and on with the drive. */ leaveJob(): void;
   /** Goals finished and vehicles won in the run that just ended. */ harvest(): { goals: RunGoal[]; won: CarCard[] };
   /** The garage, with this vehicle on the floor. */ showCar(id: string): void;
+  /** The one clear next step (next.ts). `after` = seen from the results of the last run. */ step(after?: boolean): Step;
+  /** Start it, in this vehicle if one is named. */ go(s: Step, car?: string): void;
+  /** The garage was opened from the results: DRIVE goes on from there. */ after: boolean;
+  /** Paused in free roam: the car can be changed on the spot. */ readonly swapping: boolean;
   /** False during a race and other runs that end by themselves. */ readonly canDrive: boolean;
   /** Best score and time from before this run. */ readonly before: Before;
   /** Everything the interface remembers about progress: best times, places seen on the map. */ forget(): void;

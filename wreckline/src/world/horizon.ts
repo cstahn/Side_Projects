@@ -9,10 +9,11 @@
  *   far lamps every lamp of the world as a small steady point beyond 200 m, so the whole city glitters from the look-out
  *   traffic at sea   container ships, a liner, sails, buoys, all moving
  *   splash    a car that goes into the sea or a lake (b.water(poly, y)) splashes, sinks slowly and is written off
+ *   chest     in free roam there is air for a few seconds first: the thumb still pushes the car about down there, and whoever touches the chest (under.ts) has won it
  */
 import * as THREE from 'three';
 import type { Game, LampDef } from '../core/contracts';
-import type { V3 } from '../core/types';
+import type { V3, Vehicle } from '../core/types';
 import { Pick } from '../render/glow';
 import { U } from '../render/midnight';
 import { AIR_GLSL, AIR_USES, FAR } from '../render/skydome';
@@ -123,14 +124,29 @@ export class Horizon {
       const was = this.wet.get(v.id), y = v.pos.y < 60 ? this.waterAt(v.pos.x, v.pos.z) : null, deep = y === null ? -1 : y - v.pos.y; if (deep < 0.1) { if (was !== undefined && deep < -0.8) this.wet.delete(v.id); continue; }
       if (was === undefined) { this.wet.set(v.id, 0); if (deep > 6) continue; const p = { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, k = Math.min(2.4, 0.8 + Math.hypot(v.vel.x, v.vel.y, v.vel.z) / 22); g.fx?.burst('splash', p, { power: k * 1.4, vel: { x: v.vel.x * 0.3, y: 9, z: v.vel.z * 0.3 } }); g.fx?.burst('splash', p, { power: k, count: 60, vel: { x: v.vel.x * 0.25, y: 13, z: v.vel.z * 0.25 } }); g.fx?.burst('dust', p, { power: k * 1.3, size: 1.5, color: 0xdde8f8, vel: { x: v.vel.x * 0.2, y: 6, z: v.vel.z * 0.2 } }); g.audio?.play('splash', { pos: p, vol: 1 }); if (v.kind === 'player') { g.fx?.shake(0.45); for (const e of [-1, 1]) g.fx?.burst('splash', { x: p.x + v.right.x * e, y: p.y, z: p.z + v.right.z * e }, { power: k * 1.5, count: 60, vel: { x: v.vel.x * 0.35 + v.right.x * e * 9, y: 8, z: v.vel.z * 0.35 + v.right.z * e * 9 } }); } }
       // wading at the beach is slow. In deep water the car skims on for a good second, nose up, then the sea takes it down slowly and it is written off
-      const kg = v.def.handling.mass * v.mods.mass, t0 = this.wet.get(v.id) ?? 0, t = t0 + (deep > 0.5 ? dt : 0), hero = v.kind === 'player', afloat = !v.wrecked && t < 0.95, rate = Math.min(1, (deep < 0.5 ? 1.4 : 0.6 + 0.9 * Math.min(1, t)) * dt), want = afloat ? Math.min(3, (deep - 0.55) * 4) : Math.max(-3, (this.bed(v.pos.x, v.pos.z) + 0.75 - v.pos.y) * 3), /* it comes to rest on the bottom, also where there is no land */ k5 = Math.min(1, (afloat ? 9 : 5) * dt) * Math.min(1, deep / 0.5); this.wet.set(v.id, t);
+      const kg = v.def.handling.mass * v.mods.mass, t0 = this.wet.get(v.id) ?? 0, t = t0 + (deep > 0.5 ? dt : 0), hero = v.kind === 'player', diver = hero && this.leisure(), afloat = !v.wrecked && t < 0.95, rate = Math.min(1, (deep < 0.5 ? 1.4 : 0.6 + 0.9 * Math.min(1, t)) * dt), want = afloat ? Math.min(3, (deep - 0.55) * 4) : Math.max(-3, (this.bed(v.pos.x, v.pos.z) + 0.75 - v.pos.y) * 3), /* it comes to rest on the bottom, also where there is no land */ k5 = Math.min(1, (afloat ? 9 : 5) * dt) * Math.min(1, deep / 0.5); this.wet.set(v.id, t);
       F.x = -v.vel.x * kg * rate; F.y = deep > 0.3 ? ((want - v.vel.y) * k5 + 18 * dt * Math.min(1, deep / 0.6)) * kg : 0; F.z = -v.vel.z * kg * rate; g.vehicles!.kick(v, F);
       if (hero && t > 0.25) { if (t0 <= 0.25) { this.under.dive(v, y!); g.fx?.burst('splash', { x: v.pos.x, y: y! + 0.2, z: v.pos.z }, { power: 2.4, count: 70, vel: { x: v.vel.x * 0.4, y: 11, z: v.vel.z * 0.4 } }); } this.under.breathe(v, y!, dt); }
+      if (diver && t >= 0.95 && !v.wrecked) this.dive(v, kg, t, t0, dt);
       const speed = Math.hypot(v.vel.x, v.vel.z), next = this.spray.get(v.id) ?? 0; if (speed > 3 && this.clock >= next && deep < 3) { this.spray.set(v.id, this.clock + (v.kind === 'player' ? 0.09 : 0.2)); const side = this.clock * 40 % 2 < 1 ? 1 : -1, w = v.def.half.x * v.mods.scale * side; g.fx?.burst('splash', { x: v.pos.x + v.right.x * w + v.fwd.x * 1.5, y: y! + 0.15, z: v.pos.z + v.right.z * w + v.fwd.z * 1.5 }, { power: Math.min(2.4, 0.7 + speed / 16), vel: { x: v.right.x * side * speed * 0.22 + v.vel.x * 0.3, y: 3 + speed * 0.16, z: v.right.z * side * speed * 0.22 + v.vel.z * 0.3 } }); }
-      if (t > (hero ? 1.9 : 1) && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
+      if (t > (diver ? AIR : hero ? 1.9 : 1) && !v.wrecked) g.vehicles!.wreck(v, 0, 'fall', 0.6);
     }
     if (this.wet.size > 80) { this.wet.clear(); this.spray.clear(); }
   }
+
+  /** Free roam, nothing else going on: time to look round down there. */
+  private leisure(): boolean { const g = this.g as Game, v = g.modes?.view; return !!v && v.mode === 'roam' && v.timeLeft === null && !v.race && !v.crash && !g.tasks?.current; }
+  /** Under water with air left. Gas and steering push the car over the bed, about as fast as somebody runs, and the last metres to the chest are easy. */
+  private dive(v: Vehicle, kg: number, t: number, t0: number, dt: number): void {
+    const g = this.g as Game, c = this.under.chest, i = v.input, go = v.speed < 9 ? 11 * (i.brake > 0.3 ? -0.6 : Math.max(0.35, i.throttle)) : 0, side = i.steer * 13; if (t0 < 0.95) { this.bubbles = false; g.events?.emit('toast', c ? { text: 'Air for five seconds', sub: 'Somebody lost a chest down here. Steer to it', tone: 'info' } : { text: 'Air for five seconds', sub: 'Then the car belongs to the crabs', tone: 'info' }); }
+    F.x = (v.fwd.x * go + v.right.x * side) * kg * dt; F.y = 0; F.z = (v.fwd.z * go + v.right.z * side) * kg * dt;
+    if (c) { const x = c.x - v.pos.x, z = c.z - v.pos.z, d = Math.hypot(x, z) || 1, near = d < 8 ? 6 : 0; F.x += (x / d) * near * kg * dt; F.z += (z / d) * near * kg * dt;
+      if (d < v.def.half.z + 1.5 && Math.abs(c.y - v.pos.y) < 3.2 && this.under.open()) {
+        const T = (g.save.d.tally ??= {}), n = (T.chest = (T.chest ?? 0) + 1), scrap = [300, 200, 100][n - 1] ?? 40; g.save.d.scrap += scrap; g.save.touch(); g.score?.action('task', 'TREASURE', n > 3 ? 500 : 2500); g.ui?.callout('TREASURE', `+${scrap} scrap. It was not even locked`, 'good'); g.audio?.play('unlock'); g.haptics?.pulse(0.7, 60); g.fx?.burst('confetti', { x: c.x, y: c.y + 0.8, z: c.z }, { power: 1.2, color: 0xf2c14e }); this.wet.set(v.id, Math.max(t, AIR - 1.4)); // time to look at it, then up again
+      } }
+    g.vehicles.kick(v, F); if (!this.bubbles && t > AIR - 1.2) { this.bubbles = true; g.audio?.play('parcel_tick', { rate: 0.8 }); }
+  }
+  /** The last second of air has been said. */ private bubbles = false;
 
   // ---------------------------------------------------------------- land beyond the map
   private rim(): void { buildRange(this.g, this.root).forEach(([x, y, z], k) => { if (k % 2 && y > 150) this.rows.push([x, y + 8, z, 6, 0xff3020, 2, hash(k)]); }); } // red lamps on short masts, right on the summits: higher up they hung in the sky
@@ -179,4 +195,5 @@ export class Horizon {
     this.far.instanceCount = n; for (const q of [this.iA, this.iB]) { q.clearUpdateRanges(); q.addUpdateRange(0, n * 4); q.needsUpdate = true; }
   }
 }
+/** Seconds under water before the car is written off, in free roam. */ export const AIR = 6.4;
 const F: V3 = { x: 0, y: 0, z: 0 }, ROT = new THREE.Euler(), MAT = new THREE.Matrix4();

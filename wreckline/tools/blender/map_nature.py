@@ -25,7 +25,8 @@ FO, LA, BARK, ROCK = (LAY[n]['index'] for n in ('foliage', 'leafAtlas', 'bark', 
 CONCRETE, SOIL = LAY['concrete']['index'], LAY['gravel']['index']
 # pictures: (layer, u0, v0, u1, v1). Sprays hang from their stem, everything else stands on it
 BOUGH = [(LA, *rc('leafAtlas', n)) for n in ('pine_bough', 'pine_bough_b', 'pine_bough_c')]
-BROAD = (LA, *part(rc('leafAtlas', 'branch_broad'), .06, 0, .94, .92)); OAK = (LA, *part(rc('leafAtlas', 'branch_oak'), .03, 0, .87, .76)); FLOWER = (LA, *part(rc('leafAtlas', 'branch_flower'), .13, 0, .80, .77))
+BROAD = (LA, *part(rc('leafAtlas', 'branch_broad'), 0, .06, 1, 1)); OAK = (LA, *part(rc('leafAtlas', 'branch_oak'), 0, .06, 1, 1)); # fans, point down (tools/textures/sprays.py): one triangle holds one
+FLOWER = (LA, *part(rc('leafAtlas', 'branch_flower'), .13, 0, .80, .77))
 CROWN = (FO, *rc('foliage', 'tree')); SHRUB = (FO, *rc('foliage', 'bush')); PINE = (FO, *rc('foliage', 'pine')); FROND = [(FO, *rc('foliage', n)) for n in ('palm_frond_a', 'palm_frond_b')]; TUFT = (FO, *rc('foliage', 'grass_tuft')); SCRUB = (FO, *rc('foliage', 'scrub'))
 
 class M:
@@ -41,6 +42,9 @@ class M:
         i = [s.v(p, nrm(p), tint, shade(p), CUTOUT, gloss, sway[k > 1], (255, 255, 255), l, uv[k]) for k, p in enumerate(q)]; s.tri(i[0], i[1], i[2], i[0], i[2], i[3])
         if both: s.tri(i[2], i[1], i[0], i[3], i[2], i[0])
         return s
+    def fan(s, base, up, side, pic, tint, nrm, shade, sway=(.05, .26), gloss=.42):
+        """A spray of leaves on ONE triangle, seen from both sides: its stem at `base`, its tips along the far edge, `side` wide. Half the price of a card."""
+        l, u0, v0, u1, v1 = pic; q = [base, base+up+side*.5, base+up-side*.5]; i = [s.v(p, nrm(p), tint, shade(p), CUTOUT, gloss, sway[k > 0], (255, 255, 255), l, uv) for k, (p, uv) in enumerate(zip(q, (((u0+u1)/2, v0), (u1, v1), (u0, v1))))]; s.tri(i[0], i[1], i[2], i[2], i[1], i[0]); return s
     def limb(s, pts, r, seg, col=(118, 100, 84), col2=(92, 88, 70), layer=BARK, a0=.55, a1=1., tile=1.5, turn=0., gloss=.05, kind=MATTE):
         """Round tapering thing along points: trunks and branches. r = radius at every point."""
         L = 0; rings = []; reps = max(1, round(TAU*max(r)/tile*1.4))
@@ -86,7 +90,7 @@ def done(m, off=False): items.append(m.out(off)); P = items[-1]['P']; e = P.max(
 # has a face from every side. The far version is a photograph of a whole tree that was put together from the same list of boughs (tools/textures/pinespec.py), on three crossed cards, with a fifth of the boughs standing out of them
 SW = .028 # the foot of a leafy card. Not nought: only what sways is a leaf for the shader (vSurf.y > .02), and a card that changes from leaf to cardboard on its way up has a line across it
 FIR = [srgb(1, .96, .90), srgb(.86, .88, .86), srgb(.95, .88, .72)]
-def pine(name, H, R, seed, low=False, step=.72, per=6, bare=.17):
+def pine(name, H, R, seed, low=False, step=.72, per=6, bare=.17, green=(1, 1, 1)):
     m = M(name); rr = random.Random(seed); r0 = .10*R+.01; lean = V(rr.uniform(-.25, .25), 0, rr.uniform(-.25, .25)); ax = lambda u: V(lean[0]*u*u, H*u, lean[2]*u*u); at = lambda u: R*max(0, 1-u)**.80+.16
     nr = lambda p: unit(V(p[0], .30*R*(.35+.65*p[1]/H), p[2])+V(0, .16*R, 0)); far = lambda p: lerp(.74, 1, ss(.1, .75, p[1]/H)); near = lambda p: lerp(.70, 1, ss(.10, .80, math.hypot(p[0], p[2])/(at(min(1, p[1]/H))+.1)))*lerp(.86, 1, ss(.05, .6, p[1]/H))
     m.limb([ax(u) for u in ((0, .24) if low else (0, .035, .15, .34))], (r0, r0*.40) if low else (r0*1.28, r0, r0*.72, r0*.30), 3 if low else 7, (112, 92, 76), (84, 78, 66), a0=.6, a1=.40)
@@ -98,13 +102,13 @@ def pine(name, H, R, seed, low=False, step=.72, per=6, bare=.17):
     for n, (y, a, l, e, roll) in enumerate(boughs(H, R, seed, step, per, bare)):
         if low and (n % 5 or y > H*.86): continue # from far away the same tree with a fifth of its boughs, wider ones: enough to break the outline and the flat sheets. Beyond 85 m props.ts leaves them out
         l_, u0, v0, u1, v1 = BOUGH[(n*7+seed) % 3]; vm = (v0+v1)/2; d = V(cos(a)*cos(e), sin(e), sin(a)*cos(e)); x = unit(np.cross(V(0, 1, 0), d)); z = np.cross(d, x); x, z = x*cos(roll)+z*sin(roll), z*cos(roll)-x*sin(roll); b = ax(y/H); tip = b+d*l*1.04-V(0, .05*l, 0); w = l*.27*rr.uniform(.92, 1.12); f = rr.uniform(.42, .72); tint = FIR[(n*5+seed) % 3]; flip = n % 2; young = lerp(.92, 1, y/H)
-        tint = tuple(int(c*young) for c in tint)
+        tint = tuple(min(255, int(c*young*k)) for c, k in zip(tint, green)) # every size of fir has a green of its own
         if low: # one sheet, not folded
             w *= 1.35; q = ((b-x*w, u0, v0, .05), (tip-x*w, u1, v0, .24), (tip+x*w, u1, v1, .24), (b+x*w, u0, v1, .05)); i = [m.v(p, nr(p), tint, near(p), CUTOUT, .30, s_, (255, 255, 255), l_, (u, v)) for p, u, v, s_ in q]; m.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0]); continue
         for sg in (-1, 1): # one half of the roof, seen from both sides
             o = (x*sg*cos(f)-z*sin(f))*w; ve = v1 if (sg > 0) != flip else v0; q = ((b, u0, vm, .05), (tip, u1, vm, .24), (tip+o, u1, ve, .28), (b+o, u0, ve, .08)); i = [m.v(p, nr(p), tint, near(p), CUTOUT, .30, s_, (255, 255, 255), l_, (u, v)) for p, u, v, s_ in q]; m.tri(i[0], i[1], i[2], i[0], i[2], i[3], i[2], i[1], i[0], i[3], i[2], i[0])
     return m
-for k, H, R, sd in (('a', 11.2, 2.72, 3), ('b', 7.7, 2.3, 11), ('c', 14.9, 3.0, 21)): done(pine('na_pine_'+k, H, R, sd)); done(pine(f'na_pine_{k}_lo', H, R, sd, True))
+for k, H, R, sd, gr in (('a', 11.2, 2.72, 3, (1, 1, 1)), ('b', 7.7, 2.3, 11, (1.16, 1.12, .92)), ('c', 14.9, 3.0, 21, (.84, .92, .98))): done(pine('na_pine_'+k, H, R, sd, green=gr)); done(pine(f'na_pine_{k}_lo', H, R, sd, True, green=gr))
 
 # ------------------------------------------------------------------ palm: a date palm, trunk of old leaf bases, thirty arching fronds
 def palm(low):
@@ -126,30 +130,48 @@ def palm(low):
 palm(False); palm(True)
 
 # ------------------------------------------------------------------ street tree
-LEAF = [srgb(.72, .56, .92), srgb(.60, .49, .86), srgb(.82, .59, .78)]; OAKT = [srgb(.43, .36, .74), srgb(.50, .39, .74), srgb(.38, .33, .66)]
-LOBES = [((1.0, 4.15, .30), 1.62), ((-1.0, 4.35, -.30), 1.72), ((.05, 5.45, .05), 1.85)]
-def tree(low):
-    rr = random.Random(9); K = [M(f'na_tree_k{k}') for k in range(5)]; whole = M('na_tree_lo'); g = lambda k: whole if low else K[k]; BC, BC2 = (112, 98, 84), (86, 84, 68)
+LEAF = [srgb(.86, .86, .98), srgb(.75, .78, .94), srgb(.95, .87, .78), srgb(.67, .73, .88)]; OAKT = [srgb(1., .98, .95), srgb(.86, .92, .98), srgb(1., .92, .80)]
+# seven heads of leaves of different size round three limbs: an uneven outline with sky between the lower ones, not a ball on a stick. (middle, radius, squashed)
+LOBES = [((1.18, 3.95, .42), 1.12, .80), ((-1.12, 4.12, -.52), 1.18, .82), ((.20, 4.35, -1.18), 1.05, .82), ((-.42, 4.45, 1.08), 1.12, .85), ((.72, 5.35, -.18), 1.18, .88), ((-.52, 5.55, .10), 1.20, .88), ((.08, 6.28, .05), .98, .92)]
+def tree(low, name='na_tree', seed=9, wild=False):
+    """A lime tree. Its leaves are sprays with holes between them (sprays.py): many small fans that start inside a head and lean every way, so that one sees leaves, gaps and twigs from 5 m and a soft uneven crown from 60 m. No dark lump
+    inside: the few pictures of a whole crown in the middle only stop the sky from showing through everywhere, and are nearly as light as the rest."""
+    rr = random.Random(seed); K = [M(f'{name}_k{k}') for k in range(5)]; whole = M(name+'_lo'); g = lambda k: whole if low else K[k]; BC, BC2 = (112, 98, 84), (86, 84, 68)
     if low: whole.limb([(0, 0, 0), (0, 2.6, 0), (0, 4.4, 0)], [.21, .15, .06], 4, BC, BC2, a0=.6, a1=.5)
     else: # square of gravel in the pavement with a steel edge, trunk, three limbs
-        for p, q, h, col, lay in ((.66, .66, .10, (92, 92, 90), CONCRETE), (.58, .58, .115, (120, 108, 92), SOIL)):
+        for p, q, h, col, lay in () if wild else ((.66, .66, .10, (92, 92, 90), CONCRETE), (.58, .58, .115, (120, 108, 92), SOIL)):
             i = [K[0].v(V(x*p, h, z*q), (0, 1, 0), col, .8, MATTE, .2, 0, (70, 66, 60), lay, (x*p/2, z*q/2)) for x, z in ((-1, 1), (1, 1), (1, -1), (-1, -1))]; K[0].tri(i[0], i[1], i[2], i[0], i[2], i[3])
             if h < .11:
-                for (x0, z0), (x1, z1) in zip(((-1, 1), (1, 1), (1, -1), (-1, -1)), ((1, 1), (1, -1), (-1, -1), (-1, 1))): n = (z0+z1, 0, -(x0+x1)); n = ((x0+x1)/2, 0, (z0+z1)/2); i = [K[0].v(V(x*p, y, z*q), n, col, .7, MATTE, .2, 0, (70, 66, 60), CONCRETE, (t, y)) for x, y, z, t in ((x0, 0, z0, 0), (x1, 0, z1, .6), (x1, h, z1, .6), (x0, h, z0, 0))]; K[0].tri(i[0], i[1], i[2], i[0], i[2], i[3])
-        K[0].limb([(0, .08, 0), (0, .3, 0), (0, .8, 0)], [.27, .22, .20], 8, BC, BC2, a0=.5, a1=.9, tile=1.); K[1].limb([(0, .8, 0), (.02, 1.8, 0), (0, 2.65, .02)], [.20, .175, .15], 8, BC, BC2, a0=.9, a1=.75, tile=1.)
-        for e, r in (((.95, 4.05, .28), .10), ((-.95, 4.2, -.28), .10), ((.05, 5.2, .06), .11)): K[1].limb([(0, 2.55, 0), (e[0]*.42, lerp(2.55, e[1], .5), e[2]*.42), e], [r*1.1, r*.8, r*.4], 5, BC, BC2, a0=.7, a1=.4)
-    mid = V(0, 4.75, 0)
-    for j, (c, r) in enumerate(LOBES):
-        m = g(2+j); C = V(*c); nr, s0 = round_(c, r, .30); nw, s1 = round_(mid, 2.75, .25); nn = lambda p: unit(nr(p)*.55+nw(p)*.45); sh = lambda p: .25*s0(p)+.75*s1(p)
-        for k in range(2): a = j*1.1+k*PI/2; w = r*1.5; m.card(C-V(0, w*.5, 0), V(0, w, 0), V(cos(a), 0, sin(a))*w, CROWN, srgb(.68, .56, .82), nn, lambda p: sh(p)*.6, sway=(.05, .14))
-        if low: # from far away the same boughs, fewer and bigger: a round picture of a whole crown made every street tree a lollipop
-            for k, d in enumerate(sphere(8, rr)): L = r*rr.uniform(.95, 1.18); pic, t = (BROAD, LEAF) if (k+j) % 3 else (OAK, OAKT); m.card(C+d*r*.04, d*L, side_of(d, rr, L*rr.uniform(1.1, 1.3)), pic, t[(k+j) % 3], nn, sh, sway=(.05, .14))
-            continue
-        for k, d in enumerate(sphere(15, rr)):
-            L = r*rr.uniform(.92, 1.15); pic, t = (BROAD, LEAF) if (k+j) % 3 else (OAK, OAKT); m.card(C+d*r*.10, d*L, side_of(d, rr, L*rr.uniform(.92, 1.1)), pic, t[(k+j) % 3], nn, sh, sway=(.06, .26))
+                for (x0, z0), (x1, z1) in zip(((-1, 1), (1, 1), (1, -1), (-1, -1)), ((1, 1), (1, -1), (-1, -1), (-1, 1))): n = ((x0+x1)/2, 0, (z0+z1)/2); i = [K[0].v(V(x*p, y, z*q), n, col, .7, MATTE, .2, 0, (70, 66, 60), CONCRETE, (t, y)) for x, y, z, t in ((x0, 0, z0, 0), (x1, 0, z1, .6), (x1, h, z1, .6), (x0, h, z0, 0))]; K[0].tri(i[0], i[1], i[2], i[0], i[2], i[3])
+        K[0].limb([(0, .08, 0), (0, .3, 0), (0, .8, 0)], [.27, .22, .20], 6, BC, BC2, a0=.5, a1=.9, tile=1.); K[1].limb([(0, .8, 0), (.02, 1.8, 0), (0, 2.65, .02)], [.20, .175, .15], 6, BC, BC2, a0=.9, a1=.75, tile=1.)
+        for e, r in (((1.05, 3.95, .36), .10), ((-1.0, 4.1, -.42), .10), ((.05, 5.6, .06), .11)): K[1].limb([(0, 2.55, 0), (e[0]*.42, lerp(2.55, e[1], .5), e[2]*.42), e], [r*1.1, r*.8, r*.4], 4, BC, BC2, a0=.7, a1=.5)
+    mid = V(0, 4.85, 0); nw, s1 = round_(mid, 2.6, .25); tone = srgb(.50, .53, .66) if wild else srgb(.74, .72, .82)
+    for j, (c, r, flat) in enumerate(LOBES):
+        m = g(2+j % 3); C = V(*c)*(V(1.12, .93, 1.12) if wild else 1); r *= 1.12 if wild else 1; nr, s0 = round_(c, r, .30); nn = lambda p: unit(nr(p)*.5+nw(p)*.5); sh = lambda p: lerp(.70, 1, .4*s0(p)+.6*s1(p)); squash = V(1, flat, 1)
+        a = j*1.7; w = r*(2.3 if low else 1.75); h = w*flat # beyond 85 m props.ts draws the largest shapes only: then these seven have to make one uneven crown by themselves, so in the far version they overlap. One picture of a whole crown makes a lollipop
+        m.card(C-V(0, h*.5, 0), V(0, h, 0), V(cos(a), 0, sin(a))*w, CROWN, tone, nn, lambda p: sh(p)*.88, sway=(.05, .14))
+        N = (5 if wild else 7) if low else 12 if wild else 14
+        for k, d in enumerate(sphere(N, rr, -.75)):
+            pic, t = (OAK, OAKT) if (k+j) % 4 == 3 or wild and k % 3 else (BROAD, LEAF); lean = unit(d+V(rr.uniform(-.55, .55), rr.uniform(-.15, .55), rr.uniform(-.55, .55)))
+            L = r*(rr.uniform(1.05, 1.3) if low else rr.uniform(.82, 1.08)); start = r*(.05 if low else rr.uniform(.16, .42)); m.fan(C+d*squash*start, lean*L, side_of(lean, rr, L*rr.uniform(1.05, 1.3)), pic, t[(k*3+j) % len(t)], nn, sh, sway=(.05, .14) if low else (.05, .26))
     if low: done(whole); return
-    m = M('na_tree'); m.meta = {'k': 5}; [m.add(k) for k in K]; done(m); [done(k, True) for k in K]
+    m = M(name); m.meta = {'k': 5}; [m.add(k) for k in K]; done(m); [done(k, True) for k in K]
 tree(False); tree(True)
+
+# ------------------------------------------------------------------ country trees of the coast: a holm oak (the street tree without its bed, broader, lower and darker) and a cypress
+tree(False, 'na_oak', 23, True); tree(True, 'na_oak', 23, True)
+def cypress(low):
+    """A dark green flame 9 m high: sprays that stand up steeply round the stem, the longest in the lower third."""
+    rr = random.Random(6); K = [M(f'na_cypress_k{k}') for k in range(3)]; whole = M('na_cypress_lo'); g = lambda k: whole if low else K[k]; H = 9.2; wide = lambda y: .98*min(1, .45+y/2.2)*(1-max(0, y-2.4)/(H-2.4))**.72+.06; T = [srgb(.50, .64, .66), srgb(.43, .58, .62), srgb(.60, .70, .62)]
+    g(0).limb([(0, -.1, 0), (0, 1.1, 0), (0, H*.8, 0)] if not low else [(0, -.1, 0), (0, H*.7, 0)], [.19, .13, .03] if not low else [.17, .04], 3 if low else 6, (104, 92, 80), (80, 76, 64), a0=.5, a1=.5)
+    if low: [whole.card(V(0, .1, 0), V(0, 8.9, 0), V(cos(a), 0, sin(a))*2.0, CROWN, srgb(.40, .48, .56), lambda p: unit(V(p[0], .22, p[2])), lambda p: lerp(.7, 1, ss(0, 3, p[1])), sway=(SW, .10)) for a in (.3, .3+PI/2)]
+    n = 14 if low else 72; nr = lambda p: unit(V(p[0], .22, p[2])); sh = lambda p: lerp(.62, 1, ss(.1, .9, math.hypot(p[0], p[2])/wide(min(H-.2, max(0, p[1])))))*lerp(.72, 1, ss(0, 3, p[1]))
+    for k in range(n):
+        u = (k+.5)/n; y = lerp(.25, H-1.15, u**1.12); a = k*2.39996; w = wide(y); out = V(cos(a), 0, sin(a)); up = unit(V(0, 1, 0)+out*rr.uniform(.16, .34)); L = (1.7 if low else 1.02)*rr.uniform(.85, 1.15)*(.72+.4*w); x = unit(np.cross(up, out)); q = rr.uniform(-.5, .5)
+        g(k*3//n).fan(out*w*rr.uniform(.30, .52)+V(0, y-.25, 0), up*L, unit(x*cos(q)+out*sin(q))*L*(1.05 if low else .78), OAK, T[k % 3], nr, sh, sway=(.02, .10))
+    if low: done(whole); return
+    m = M('na_cypress'); m.meta = {'k': 3}; [m.add(k) for k in K]; done(m); [done(k, True) for k in K]
+cypress(False); cypress(True)
 
 # ------------------------------------------------------------------ bush: an oleander, as along every road in the south
 def bush(low):

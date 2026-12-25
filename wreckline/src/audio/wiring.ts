@@ -99,6 +99,7 @@ export class Wiring {
     on('runStart', () => { this.putBack = false; this.hits.reset(); this.box.reset(); this.heat = 0; this.cells = 0; this.scrape = 0; this.finished = false; });
     on('thunder', (e) => a.shot(e.dist < 700 ? 'thunder_near' : 'thunder_far', e.pos, clamp(1.1 - e.dist / 3500, 0.35, 1), 1));
     on('honk', (e) => { const id = e.v.def.id, now = this.g.time?.real ?? 0; if (!mine(e.v)) { if (now < this.hornAt || !this.nearby(e.v.pos, e.v.heavy ? 120 : 70)) return; this.hornAt = now + 0.3 + Math.random() * 0.5; } // your own horn always answers; a street full of others is funny, a wall of them is not
+      if (mine(e.v) && (this.g.save?.d.tally?.horn ?? 0) > 0) return; // a horn won in the hunt answers by itself (tasks/hunt.ts)
       if (id === 'lastsupper') this.jingle(e.v.pos); else a.shot(TRUCKS.test(id) || e.v.heavy ? 'horn_truck' : e.v.id % 2 ? 'horn_a' : 'horn_b', e.v.pos, 1, 0.94 + (e.v.id % 7) * 0.02); });
   }
   /** How much a noise at p counts for ears that get used to noise: all of it up to `full` metres from the camera, nothing at twice that. What nobody can hear must not dull what the player does. A crash show is watched from far away on purpose. */

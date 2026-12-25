@@ -5,6 +5,11 @@
  *    how fine its triangles are at every place, and where wheels, panes and lamps keep the metal calm.
  *  - `Metal` is one bent body: `dent()` presses corners in, `settle()` works out the light on what has moved, `restore()` makes it new.
  *
+ *  - `sag()` breaks the back of a bus or a lorry: the middle goes down between the axles.
+ *
+ * A hard blow does not leave a bowl but moves the whole end of the car: it reaches further across the car than into it and its middle gives way as one (`WIDE`), what lies above it comes down with it. Folds run round the hit
+ * (`RING`), their length and place drift from spot to spot, and a few long ones cross them, so there is no pattern.
+ *
  * Rules that always hold (tests/vehicle-metal.test.ts): metal goes towards the middle of the car, never away from it (a fold may stand up to BULGE proud beside its crease); folds stay near the hit and
  * do not add up from hit to hit; nothing goes through a wheel; stiff pieces keep their shape. Where triangles are large the folds are longer or there are none: one bent triangle alone looks like foil.
  */
@@ -14,7 +19,8 @@ import { Kind } from '../render/kinds';
 
 /** Metres a fold may stand proud of the untouched body. */ export const BULGE = 0.02;
 /** Three sets of folds that cross at odd angles: direction, folds per metre, share. Sheet metal keeps flat faces and gets sharp lines between them. */
-const FOLD = [[.80, .33, .50, 2.1, .44], [-.55, .62, .56, 3.3, .32], [.28, -.74, .61, 5.6, .24]] as const;
+const FOLD = [[.80, .33, .50, 1.5, .52], [-.55, .62, .56, 2.6, .34], [.28, -.74, .61, 5.6, .14]] as const;
+/** The folds that run round a hit: per metre, and how much of all folds they are. */ const RING = 2.5, ROUND = .62;
 /** So close to the middle plane of the car (sideways, up, along) metal gives way less and less: both sides never fold into each other. */ const CORE = [.42, .34, .7] as const;
 const DOOR_L = 5, DOOR_R = 6, WHEEL = 10, GLASS_L = 16, GLASS_RT = 17;
 
@@ -23,20 +29,25 @@ interface Stiff { v: Uint32Array; c: [number, number, number]; r: number; probe:
 export interface Shape {
   /** Corners. */ n: number; rest: Float32Array; restN: Int8Array | Int16Array | Float32Array; stride: number;
   /** 0 = bends, 1 = held (wheels, hubs, brakes), else stiff piece k - 2. */ role: Uint16Array; stiff: Stiff[];
-  /** The folds at every corner, -127..127; 0 where they would show single triangles or run through lamps and glass. */ wave: Int8Array;
+  /** The folds that cross a dent at every corner, -127..127; 0 where they would show single triangles or run through lamps and glass. */ wave: Int8Array;
+  /** The same two rules for the folds round a hit, 0..255. */ give: Uint8Array; /** How far their place has drifted here, in 127ths of a fold. */ drift: Int8Array;
   /** Triangles, and the group of every corner: same place, same direction, same piece = one smooth surface. */ index: ArrayLike<number>; group: Uint32Array; groups: number; g0: Float32Array;
   /** Wheels: middle x (outside positive), y, z, radius, inner and outer side; for front/rear and left/right alike. */ wheels: { y: number; z: number; r: number; x0: number; x1: number }[];
-  /** Height of the middle of the car. */ mid: number;
+  /** Height of the middle of the car. */ mid: number; /** How much longer than usual the folds of this body are. */ len: number;
   /** Panes that hang in a door: index = door part, corners. `tied` = they turn with it; else the pane reaches far beyond the door and breaks when it opens. */ panes: { door: number; glass: number; tied: boolean; v: Uint32Array }[];
   /** What the numbers were, for tests and tools. */ info: { edge: number; pieces: { part: number; role: 'soft' | 'stiff' | 'held'; kinds: number; share: number; size: number; tris: number; c: number[] }[] };
 }
 
 const known = new WeakMap<object, Shape>();
+/** One fold after the other, -1..1: a long flank, a short one and a sharp line where they meet. */
+const zig = (t: number): number => { t -= Math.floor(t); return t < .38 ? t / .38 * 2 - 1 : 1 - (t - .38) / .62 * 2; };
+/** Slow and without a period one could see, -1..1: how far the folds are shifted at a place. */
+const drifting = (x: number, y: number, z: number): number => .42 * Math.sin(x * 3.1 + y * 4.3 + .7) + .34 * Math.sin(z * 2.7 - y * 3.9 + x * 1.7) + .24 * Math.sin(z * 6.1 + x * 5.3 - y * 2.9 + 2.1);
 /** The folds of a plain body without any further knowledge. `len` = how much longer than usual they are. */
-const foldAt = (x: number, y: number, z: number, len: number, edge: number): number => {
-  const bend = Math.sin(x * 1.9 + y * 2.3 + .7) * .16 + Math.sin(z * 1.7 - y * 1.3) * .19; let c = 0; // the lines run a little crooked
-  for (const [dx, dy, dz, f0, a] of FOLD) { const f = f0 / len; let t = (x * dx + y * dy + z * dz) * f + bend * f; t -= Math.floor(t); c += a * (t < .38 ? t / .38 * 2 - 1 : 1 - (t - .38) / .62 * 2) * (1 - smooth(.30, .62, edge * f)); }
-  return clamp(c, -1, 1);
+const foldAt = (x: number, y: number, z: number, len: number, edge: number, drift: number): number => {
+  const place = 1 + .55 * Math.sin(x * 2.3 - z * 1.9 + y * 3.1 + 1.3); let c = 0; // here twice as long as there
+  for (const [dx, dy, dz, f0, a] of FOLD) { const f = f0 / len; c += a * zig((x * dx + y * dy + z * dz) * f + drift * .62 * place + drift * drift * .3) * (f0 > 5 ? 1 - smooth(.05, .075, edge) : 1 - smooth(.30, .62, edge * f)); }
+  return clamp(c * (.62 + .38 * place), -1, 1);
 };
 
 export interface BodyData { rest: Float32Array; restN: Int8Array | Int16Array | Float32Array; stride: number; /** kind, gloss, glow, part of every corner. */ mat: ArrayLike<number>; index: ArrayLike<number> }
@@ -71,14 +82,14 @@ function nearest(P: Float32Array, o: number, lo: number[], H: number, hx: number
   return best;
 }
 /** The folds at every corner that bends: long ones or none where triangles are large, faint ones near lamps, panes and plates (C). */
-function waves(P: Float32Array, weld: Int32Array, places: number, role: Uint16Array, lo: number[], A: Float32Array, L: Float32Array, C: Float32Array, gx: number, gy: number, gz: number, G: number, len: number, edge: number): Int8Array {
-  const n = weld.length, wave = new Int8Array(n), known = new Int16Array(places).fill(-999);
+function waves(P: Float32Array, weld: Int32Array, places: number, role: Uint16Array, lo: number[], A: Float32Array, L: Float32Array, C: Float32Array, gx: number, gy: number, gz: number, G: number, len: number, edge: number): [Int8Array, Uint8Array, Int8Array] {
+  const n = weld.length, wave = new Int8Array(n), give = new Uint8Array(n), drift = new Int8Array(n), known = new Int32Array(places).fill(-1);
   for (let i = 0; i < n; i++) {
-    if (role[i]) continue; const w = weld[i]; if (known[w] > -999) { wave[i] = known[w]; continue; } const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], fx = clamp((x - lo[0]) / G, 0, gx - 1.001), fy = clamp((y - lo[1]) / G, 0, gy - 1.001), fz = clamp((z - lo[2]) / G, 0, gz - 1.001), ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz), g = ix + gx * (iy + gy * iz), tx = fx - ix, ty = fy - iy, tz = fz - iz; let a = 0, l = 0, c = 0;
+    if (role[i]) continue; const w = weld[i], j = known[w]; if (j >= 0) { wave[i] = wave[j]; give[i] = give[j]; drift[i] = drift[j]; continue; } known[w] = i; const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], fx = clamp((x - lo[0]) / G, 0, gx - 1.001), fy = clamp((y - lo[1]) / G, 0, gy - 1.001), fz = clamp((z - lo[2]) / G, 0, gz - 1.001), ix = Math.floor(fx), iy = Math.floor(fy), iz = Math.floor(fz), g = ix + gx * (iy + gy * iz), tx = fx - ix, ty = fy - iy, tz = fz - iz; let a = 0, l = 0, c = 0;
     for (let k = 0; k < 8; k++) { const o = g + (k & 1) + gx * ((k >> 1 & 1) + gy * (k >> 2)), v = (k & 1 ? tx : 1 - tx) * (k & 2 ? ty : 1 - ty) * (k & 4 ? tz : 1 - tz); a += A[o] * v; l += L[o] * v; c += C[o] * v; }
-    wave[i] = known[w] = Math.round(foldAt(x, y, z, len, a > 1e-6 ? l / a : edge) * (1 - .8 * smooth(.12, .7, c)) * 127);
+    const e = a > 1e-6 ? l / a : edge, calm = 1 - .8 * smooth(.12, .7, c), q = drifting(x, y, z); wave[i] = Math.round(foldAt(x, y, z, len, e, q) * calm * 127); give[i] = Math.round((1 - smooth(.30, .62, e * RING / len)) * calm * (.55 + .45 * Math.abs(q)) * 255); drift[i] = Math.round(q * 127);
   }
-  return wave;
+  return [wave, give, drift];
 }
 /** Corners at one place that look the same way and hang together share the light: one group. Returns how many groups there are. */
 function surfaces(N: ArrayLike<number>, ns: number, nk: number, weld: Int32Array, places: number, piece: Int32Array, group: Uint32Array): number {
@@ -131,13 +142,13 @@ export function shapeOf(key: object, B: BodyData): Shape {
   }
   // both grids a little softer, so that nothing changes from one corner to the next
   const soften = (F: Float32Array, wide: number): Float32Array => { for (const [step, m] of [[1, gx], [gx, gy], [gx * gy, gz]] as const) { const O = new Float32Array(gn); for (let i = 0; i < gn; i++) { const at = Math.floor(i / step) % m; O[i] = F[i] * (1 - wide) + ((at > 0 ? F[i - step] : F[i]) + (at < m - 1 ? F[i + step] : F[i])) * wide / 2; } F = O; } return F; };
-  gA = soften(gA, .6); gL = soften(gL, .6); gC = soften(soften(gC, .4), .4); const wave = waves(P, weld, places, role, lo, gA, gL, gC, gx, gy, gz, G, len, edge);
+  gA = soften(gA, .6); gL = soften(gL, .6); gC = soften(soften(gC, .4), .4); const [wave, give, drift] = waves(P, weld, places, role, lo, gA, gL, gC, gx, gy, gz, G, len, edge);
   // smooth surfaces: corners at one place that look the same way and hang together
   const group = new Uint32Array(n), groups = surfaces(N, ns, nk, weld, places, piece, group);
   const g0 = new Float32Array(groups * 3); faces(P, I, group, g0, null); unit(g0, null);
   // panes that belong to a door
   const panes: Shape['panes'] = []; for (const [door, glass] of [[DOOR_L, GLASS_L], [DOOR_R, GLASS_RT]]) { let z0 = 1e9, z1 = -1e9, y1 = -1e9; for (const p of L) if (p.part === door && p.tris) { z0 = Math.min(z0, p.lo[2]); z1 = Math.max(z1, p.hi[2]); y1 = Math.max(y1, p.hi[1]); } if (z1 < z0) continue; const near = L.map((p) => p.part === glass && Math.min(z1, p.hi[2]) - Math.max(z0, p.lo[2]) > (p.hi[2] - p.lo[2]) * .3 && p.lo[1] < y1 + .25), tied = !near.some((yes, k) => yes && L[k].hi[2] - L[k].lo[2] - Math.min(z1, L[k].hi[2]) + Math.max(z0, L[k].lo[2]) >= .26) /* all of one window go the same way */, v: number[] = []; for (let i = 0; i < n; i++) if (near[piece[i]]) v.push(i); if (v.length) panes.push({ door, glass, tied, v: Uint32Array.from(v) }); }
-  S = { n, rest: P, restN: N, stride: ns, role, stiff, wave, index: I, group, groups, g0, wheels, mid: lo[1] + (hi[1] - lo[1]) * .46, panes, info }; known.set(key, S); return S;
+  S = { n, rest: P, restN: N, stride: ns, role, stiff, wave, give, drift, len, index: I, group, groups, g0, wheels, mid: lo[1] + (hi[1] - lo[1]) * .46, panes, info }; known.set(key, S); return S;
 }
 /** Large sheets that are not painted, the walls of a lorry and the face of a bus: how much of each lies on the outside of the car, seen from both sides, from the front, the back and above. */
 function envelope(P: Float32Array, I: ArrayLike<number>, piece: Int32Array, L: readonly { part: number; kinds: number; size: number }[], lo: number[], hi: number[]): Float32Array {
@@ -170,6 +181,8 @@ export interface DentOptions { /** Furthest any corner may move, metres. */ maxD
 /** What `settle` has to send to the graphics chip: `n` pairs of [first corner, how many] each. Reused. */
 export interface Ranges { n: number; list: number[] }
 const collect = (mark: Uint8Array, bit: number, R: Ranges): Ranges => { R.n = 0; let start = -1, last = -100; for (let i = 0, n = mark.length; i < n; i++) { if (!(mark[i] & bit)) continue; if (i - last > 96) { if (start >= 0) { R.list[R.n * 2] = start; R.list[R.n * 2 + 1] = last - start + 1; R.n++; } start = i; } last = i; } if (start >= 0) { R.list[R.n * 2] = start; R.list[R.n * 2 + 1] = last - start + 1; R.n++; } return R; };
+/** How much further than into the car a hard blow reaches across it. */ const WIDE = .5; /** What stands over a hard blow comes down by this share of it: bonnets, roof rails. */ const SAG = .30;
+/** Roofs come down less far than noses go in: the pillars hold, and somebody sits there. */ const ROOF = .66;
 const D3 = new Float64Array(3), PUSH = new Float64Array(28); let scratchG: Float32Array = new Float32Array(0), scratchM = new Uint8Array(0);
 
 export class Metal {
@@ -186,27 +199,37 @@ export class Metal {
   /** Press one dent in. Returns how many corners moved. Call settle() after the last one. */
   dent(d: Dent, o: DentOptions = {}): number {
     const S = this.shape, P = this.pos, R = S.rest, { r, depth } = d; if (!(r > 0) || !(depth > 0)) return 0;
-    const max = o.maxDepth ?? .5, noise = o.noise ?? .45 + .4 * smooth(.2, .5, depth) /* a tap leaves a bowl, a crash a crumpled end */, l = Math.hypot(d.dx, d.dy, d.dz) || 1, dx = d.dx / l, dy = d.dy / l, dz = d.dz / l, r2 = r * r, cx = d.x, cy = d.y, cz = d.z, role = S.role, wave = S.wave, mark = this.mark, fold = this.fold, mid = S.mid; let touched = 0;
+    const max = o.maxDepth ?? .5, noise = o.noise ?? .45 + .4 * smooth(.2, .5, depth) /* a tap leaves a bowl, a crash a crumpled end */, l = Math.hypot(d.dx, d.dy, d.dz) || 1, dx = d.dx / l, dy = d.dy / l, dz = d.dz / l, r2 = r * r, cx = d.x, cy = d.y, cz = d.z, role = S.role, { wave, give, drift } = S, ring = RING / S.len, mark = this.mark, fold = this.fold, mid = S.mid; let touched = 0;
+    const big = smooth(.16, .42, depth / Math.max(1, r)), ax = dx * dx, ay = dy * dy, az = dz * dz, sx = 1 - WIDE * big * (az + ay * .8), sy = 1 - WIDE * big * (az + ax * .8), sz = 1 - WIDE * .5 * big * ax, rx = r / sx, rz = r / sz, down = SAG * big * (ax + az), T = this.low;
     for (let i = 0, k = 0, n = S.n; i < n; i++, k += 3) {
-      const x = R[k], ex = x - cx; if (ex > r || ex < -r) continue; const z = R[k + 2], ez = z - cz; if (ez > r || ez < -r) continue; const y = R[k + 1], ey = y - cy, d2 = ex * ex + ey * ey + ez * ez; if (d2 >= r2 || role[i]) continue;
-      const q = 1 - d2 / r2, c = wave[i] / 127; this.push(x, y, z, dx, dy, dz, depth * q * q); let mx = P[k] - x + D3[0], my = P[k + 1] - y + D3[1], mz = P[k + 2] - z + D3[2];
-      if (c) { /* folds are deepest a hand's breadth from the hit and gone at the edge of the dent */ const a = Math.min(.25, depth * noise * (.45 * q * q + 3.4 * q * q * (1 - q))), was = fold[i] / 1000; if (a > was) { const f = (a - was) * c; fold[i] = Math.round(a * 1000); mx += dx * f; my += dy * f; mz += dz * f; } }
-      const m = Math.sqrt(mx * mx + my * my + mz * mz); if (m > max) { const s = max / m; mx *= s; my *= s; mz *= s; }
+      const x = R[k], ex = x - cx; if (ex > rx || ex < -rx) continue; const z = R[k + 2], ez = z - cz; if (ez > rz || ez < -rz) continue; const y = R[k + 1], ey = y - cy, d2 = ex * ex * sx + ey * ey * sy + ez * ez * sz; if (d2 >= r2 || role[i]) continue;
+      const q = 1 - d2 / r2, full = depth * q * q * (1 + big * 2 * (1 - q)) /* flat in the middle, steep at the edge */, lower = T ? this.sagAt(z) : 0; this.push(x, y, z, dx, dy, dz, full); if (down && y > mid) D3[1] -= down * full * ease((y - mid) / .34); const ux = P[k] - x, uy = P[k + 1] - y + lower, uz = P[k + 2] - z, most = max * (.80 + drift[i] / 127 * .16) /* not everywhere alike, or a nose that is hit often would end as a flat plate */, held = max > 0 ? clamp01(1.15 - Math.sqrt(ux * ux + uy * uy + uz * uz) / most) : 0 /* what is crushed already gives way less and less, so the folds stay */; let mx = ux + D3[0] * Math.min(1, held * 1.6), my = uy + D3[1] * Math.min(1, held * 1.6), mz = uz + D3[2] * Math.min(1, held * 1.6); { const m = Math.sqrt(mx * mx + my * my + mz * mz), top = Math.max(most, Math.sqrt(ux * ux + uy * uy + uz * uz)); if (m > top) { const s = top / m; mx *= s; my *= s; mz *= s; } }
+      if (noise && (wave[i] || give[i])) { const D = drift[i] / 127, c = clamp(wave[i] / 127 * (1 - ROUND) * 1.25 + give[i] / 255 * ROUND * zig(Math.sqrt(d2) * ring * (1 + .28 * D) + D * .75), -1, 1); /* folds are deepest a hand's breadth from the hit and gone at the edge of the dent */ const a = Math.min(.25, depth * noise * (.45 * q * q + 3.4 * q * q * (1 - q))), was = fold[i] / 1000; if (a > was) { const f = (a - was) * c; fold[i] = Math.round(a * 1000); mx += dx * f; my += dy * f; mz += dz * f; } }
+      const m = Math.sqrt(mx * mx + my * my + mz * mz); if (m > max) { const s = max / m; mx *= s; my *= s; mz *= s; } if (my < -ROOF * max) my = -ROOF * max;
       // never proud of the body, never through the floor, the middle of the car or a wheel
       const h = y - mid; let px = x + (x > 0 ? Math.min(mx, BULGE) : Math.max(mx, -BULGE)), py = y + (h > 0 ? Math.min(my, BULGE) : Math.max(my, -BULGE)), pz = z + (z > 0 ? Math.min(mz, BULGE) : Math.max(mz, -BULGE)); if (px * x < 0) px = 0; if (pz * z < 0) pz = 0; if (py < .05 && y >= .05) py = .05;
       const w = S.wheels[(z > 0 ? 2 : 0) + (x > 0 ? 1 : 0)]; if (w) {
+        const end = Math.abs(w.z) + w.r + .05 - .34 * smooth(w.x0, w.x0 - .5, Math.abs(px)); if (Math.abs(z) > end && Math.abs(pz) < end) pz = Math.sign(z) * end; /* the axle stops the nose: it wraps round the tyres and is pushed in deepest between them */
         const Xr = Math.abs(x), uy = py - w.y, uz = pz - w.z, hang = w.x1 + .012 - Math.max(0, Math.sqrt(uy * uy + uz * uz) - w.r - .03) * .9; if (Xr > w.x0 && Math.abs(px) < hang) px = Math.sign(x) * Math.min(Xr, hang); /* a panel pushed in beside the wheel hangs over the tyre like a cloth */ const X = Math.abs(px); if (X < w.x1 + .012 && X > w.x0 - .02 && uy * uy + uz * uz < (w.r + .025) ** 2) {
           const oy = y - w.y, oz = z - w.z, o2 = oy * oy + oz * oz; if (Xr >= w.x1) px = Math.sign(x) * Math.min(Xr, w.x1 + .012); else { /* it stops where it meets the tyre */ const vx = px - x, vy = py - y, vz = pz - z, R1 = Math.min(w.r + .025, Math.sqrt(o2)), A = vy * vy + vz * vz, B = oy * vy + oz * vz, D = B * B - A * (o2 - R1 * R1), t = o2 < w.r * w.r ? 0 : B < 0 && D > 0 && A > 1e-12 ? clamp01((-B - Math.sqrt(D)) / A) : 1; px = x + vx * t; py = y + vy * t; pz = z + vz * t; } } }
-      P[k] = px; P[k + 1] = py; P[k + 2] = pz; mark[i] |= 1; touched++;
+      P[k] = px; P[k + 1] = lower ? Math.max(Math.min(.05, y), py - lower) : py; P[k + 2] = pz; mark[i] |= 1; touched++;
     }
     for (let s = 0; s < S.stiff.length; s++) { const B = S.stiff[s], ex = B.c[0] - cx, ey = B.c[1] - cy, ez = B.c[2] - cz, reach = r + B.r + (B.lag > 0 ? .4 : 0); if (ex * ex + ey * ey + ez * ez < reach * reach) touched += B.anchor.length ? this.follow(s, B) : this.shove(s, B, d, dx, dy, dz, max); }
     if (touched) this.dirty = true; return touched;
   }
+  /** The middle of a sag, its half length and its depth; 0 = the back is straight. */ private low = 0; private lowZ = 0; private lowL = 1;
+  private sagAt(z: number): number { const t = Math.abs(z - this.lowZ) / this.lowL; return t >= 1 ? 0 : this.low * (1 - t) * (t < .12 ? 1 - (.12 - t) * .8 : 1); }
+  /** Breaks the back of a long body: between its axles it hangs down like a V, `deep` metres in the middle. Only ever deeper. Wheels and what stands over them stay where they are. */
+  sag(deep: number): void {
+    const S = this.shape, W = S.wheels, P = this.pos, R = S.rest; if (!(deep > this.low) || !W[0] || !W[2]) return; const was = this.low, z0 = Math.min(W[0].z, W[2].z), z1 = Math.max(W[0].z, W[2].z), L = (z1 - z0) / 2; if (L < 1.2) return;
+    this.lowZ = (z0 + z1) / 2; this.lowL = L; for (let i = 0, k = 0; i < S.n; i++, k += 3) { if (S.role[i]) continue; const z = R[k + 2]; this.low = deep; const a = this.sagAt(z); if (!a) continue; this.low = was; const y = P[k + 1] - a + this.sagAt(z); P[k + 1] = Math.max(Math.min(.05, R[k + 1]), y); this.mark[i] |= 1; }
+    this.low = deep; for (let s = 0; s < S.stiff.length; s++) if (S.stiff[s].v.length) this.stand(s, S.stiff[s]); this.dirty = true;
+  }
   /** What sits on the skin goes where the skin under it has gone, folds, wheels and all, and lies as flat on it as it can. */
   private follow(s: number, B: Stiff): number {
-    const P = this.pos, R = this.shape.rest, O = this.pose, o = s * 10, m = B.anchor.length, [cx, cy, cz] = B.mid; let tx = 0, ty = 0, tz = 0, ax = 0, ay = 0, az = 0; for (const i of B.anchor) { const k = i * 3, u = P[k] - R[k], v = P[k + 1] - R[k + 1], w = P[k + 2] - R[k + 2], X = R[k] - cx, Y = R[k + 1] - cy, Z = R[k + 2] - cz; tx += u; ty += v; tz += w; ax += Y * w - Z * v; ay += Z * u - X * w; az += X * v - Y * u; }
+    const P = this.pos, R = this.shape.rest, O = this.pose, o = s * 10, m = B.anchor.length, [cx, cy, cz] = B.mid; let tx = 0, ty = 0, tz = 0, ax = 0, ay = 0, az = 0; for (const i of B.anchor) { const k = i * 3, u = P[k] - R[k], v = P[k + 1] - R[k + 1] + (this.low ? this.sagAt(R[k + 2]) : 0), w = P[k + 2] - R[k + 2], X = R[k] - cx, Y = R[k + 1] - cy, Z = R[k + 2] - cz; tx += u; ty += v; tz += w; ax += Y * w - Z * v; ay += Z * u - X * w; az += X * v - Y * u; }
     tx /= m; ty /= m; tz /= m; const T = Math.hypot(tx, ty, tz); if (T < 1e-5) return 0; let wx = 0, wy = 0, wz = 0; if (B.hold) { const V = B.hold; wx = V[0] * ax + V[1] * ay + V[2] * az; wy = V[3] * ax + V[4] * ay + V[5] * az; wz = V[6] * ax + V[7] * ay + V[8] * az; const W = Math.hypot(wx, wy, wz); if (W > .45) { wx *= .45 / W; wy *= .45 / W; wz *= .45 / W; } }
-    const ux = tx / T, uy = ty / T, uz = tz / T; let deep = 0; for (const i of B.anchor) { const k = i * 3, X = R[k] - cx, Y = R[k + 1] - cy, Z = R[k + 2] - cz; deep = Math.max(deep, (tx + wy * Z - wz * Y - P[k] + R[k]) * ux + (ty + wz * X - wx * Z - P[k + 1] + R[k + 1]) * uy + (tz + wx * Y - wy * X - P[k + 2] + R[k + 2]) * uz); } const back = Math.max(0, T - deep * (B.lag < 0 ? 1 : .5)); tx = ux * back; ty = uy * back; tz = uz * back;
+    const ux = tx / T, uy = ty / T, uz = tz / T; let deep = 0; for (const i of B.anchor) { const k = i * 3, X = R[k] - cx, Y = R[k + 1] - cy, Z = R[k + 2] - cz; deep = Math.max(deep, (tx + wy * Z - wz * Y - P[k] + R[k]) * ux + (ty + wz * X - wx * Z - P[k + 1] + R[k + 1] - (this.low ? this.sagAt(R[k + 2]) : 0)) * uy + (tz + wx * Y - wy * X - P[k + 2] + R[k + 2]) * uz); } const back = Math.max(0, T - deep * (B.lag < 0 ? 1 : .5)); tx = ux * back; ty = uy * back; tz = uz * back;
     // the pose is kept about the middle of the piece, not of what it lies on
     const X = B.c[0] - cx, Y = B.c[1] - cy, Z = B.c[2] - cz; O[o] = tx + wy * Z - wz * Y; O[o + 1] = ty + wz * X - wx * Z; O[o + 2] = tz + wx * Y - wy * X; O[o + 3] = wx; O[o + 4] = wy; O[o + 5] = wz; this.stand(s, B); return B.v.length;
   }
@@ -228,7 +251,7 @@ export class Metal {
     const O = this.pose, o = s * 10, S = this.shape, R = S.rest, N = S.restN, P = this.pos, M = this.nrm, ns = S.stride, [cx, cy, cz] = B.c, w = Math.hypot(O[o + 3], O[o + 4], O[o + 5]), c = Math.cos(w), sn = Math.sin(w), t = 1 - c, x = w > 1e-6 ? O[o + 3] / w : 1, y = w > 1e-6 ? O[o + 4] / w : 0, z = w > 1e-6 ? O[o + 5] / w : 0;
     /* what lies on the skin stands a few millimetres prouder than before: the sheet under it is flat from corner to corner and would swallow letters */ const T = Math.hypot(O[o], O[o + 1], O[o + 2]), out = B.lag > 0 || T < .004 ? 1 : 1 - Math.min(.007, T * .5) / T, tx = O[o] * out, ty = O[o + 1] * out, tz = O[o + 2] * out;
     const a = c + x * x * t, b = x * y * t - z * sn, e = x * z * t + y * sn, f = y * x * t + z * sn, g = c + y * y * t, h = y * z * t - x * sn, i0 = z * x * t - y * sn, j = z * y * t + x * sn, k0 = c + z * z * t;
-    for (const v of B.v) { const k = v * 3, n = v * ns, x0 = R[k], X = (B.wide ? x0 * (1 - O[o + (x0 > 0 ? 7 : 6)] / B.wide) : x0) - cx, Y = R[k + 1] - cy, z0 = R[k + 2], Z = (B.long ? z0 * (1 - O[o + (z0 > 0 ? 9 : 8)] / B.long) : z0) - cz; P[k] = cx + tx + a * X + b * Y + e * Z; P[k + 1] = Math.max(Math.min(.05, R[k + 1]), cy + ty + f * X + g * Y + h * Z); P[k + 2] = cz + tz + i0 * X + j * Y + k0 * Z; const nx = N[n], ny = N[n + 1], nz = N[n + 2]; M[n] = a * nx + b * ny + e * nz; M[n + 1] = f * nx + g * ny + h * nz; M[n + 2] = i0 * nx + j * ny + k0 * nz; this.mark[v] |= 3; }
+    for (const v of B.v) { const k = v * 3, n = v * ns, x0 = R[k], X = (B.wide ? x0 * (1 - O[o + (x0 > 0 ? 7 : 6)] / B.wide) : x0) - cx, Y = R[k + 1] - cy, z0 = R[k + 2], Z = (B.long ? z0 * (1 - O[o + (z0 > 0 ? 9 : 8)] / B.long) : z0) - cz; P[k] = cx + tx + a * X + b * Y + e * Z; P[k + 1] = Math.max(Math.min(.05, R[k + 1]), cy + ty + f * X + g * Y + h * Z - (this.low ? this.sagAt(B.long ? z0 : cz) : 0)); P[k + 2] = cz + tz + i0 * X + j * Y + k0 * Z; const nx = N[n], ny = N[n + 1], nz = N[n + 2]; M[n] = a * nx + b * ny + e * nz; M[n + 1] = f * nx + g * ny + h * nz; M[n + 2] = i0 * nx + j * ny + k0 * nz; this.mark[v] |= 3; }
   }
   /** Panes that are no longer there: all their corners in one point. */
   hide(v: Uint32Array): void { if (this.gone.includes(v)) return; this.gone.push(v); this.close(v); for (const i of v) this.mark[i] |= 1; this.dirty = true; }
@@ -247,6 +270,8 @@ export class Metal {
     }
     collect(mark, 1, this.moved); collect(mark, 2, this.lit); mark.fill(0); return true;
   }
-  restore(): void { this.pos.set(this.shape.rest); (this.nrm as Float32Array).set(this.shape.restN as Float32Array); this.fold.fill(0); this.mark.fill(0); this.pose.fill(0); this.gone.length = 0; this.dirty = false; }
+  /** A copy of the bent state and the way back to it, or null if nothing is bent (replay). */
+  keep(): (() => void) | null { let bent = this.gone.length > 0 || this.dirty; for (let i = 0; i < this.pose.length && !bent; i++) bent = this.pose[i] !== 0; if (!bent) { const P = this.pos, R = this.shape.rest; for (let i = 0; i < P.length; i++) if (P[i] !== R[i]) { bent = true; break; } } if (!bent) return null; const pos = this.pos.slice(), nrm = this.nrm.slice() as Float32Array, fold = this.fold.slice(), pose = this.pose.slice(), gone = [...this.gone], mark = this.mark.slice(), dirty = this.dirty, back = [this.low, this.lowZ, this.lowL]; return () => { [this.low, this.lowZ, this.lowL] = back; this.pos.set(pos); (this.nrm as Float32Array).set(nrm); this.fold.set(fold); this.pose.set(pose); this.gone.length = 0; this.gone.push(...gone); this.mark.set(mark); this.dirty = dirty; }; }
+  restore(): void { this.pos.set(this.shape.rest); (this.nrm as Float32Array).set(this.shape.restN as Float32Array); this.fold.fill(0); this.mark.fill(0); this.pose.fill(0); this.gone.length = 0; this.low = 0; this.dirty = false; }
 }
 /** 0 at the middle plane of the car, 1 from its core outwards. */ const ease = (t: number): number => (t >= 1 ? 1 : clamp01(t) * (2 - t));

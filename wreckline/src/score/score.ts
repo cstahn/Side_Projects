@@ -25,6 +25,8 @@ import { Chain } from './chain';
 import { airName, chainName, counted, driftName, mixedSmash, nearName, propName, spinName, streakLabel, wreckName } from './labels';
 import { BOOST, CHAIN, MAYHEM, MERGE, PAY, STREAK, WATCH, WRECKED } from './tuning';
 import { PlayerWatch, type HeldSink } from './watch';
+import { CLAIM, claimOf, claimWord } from './insurance';
+import { Rescue } from './rescue';
 import { CHAIN_EXTRA, DRAFT, DRIFT_BOOST, has, JUMP_PAY, LOOT, SPRINKLE, Sweep } from '../vehicle/talents';
 
 /** What happened in this run, for results and lifetime counters. */
@@ -62,11 +64,13 @@ class ScoreSystem implements Score, HeldSink {
   private falling = '';                                    // set piece the clock is waiting for
   private waiting: EventMap['wreck'][] = [];               // wrecks of this step, handled in postPhysics
   private lastTag = -9; private booked = false;
+  /** Sends a car when the offer to save the multiplier would be an empty one. */ private rescue: Rescue; /** A car that can save it is there, or on its way: only then the screen makes the offer. */ offered = false;
+  /** TOTAL LOSS: what the claim will be made for (at the last hit), what was paid for already. */ private claim: { speed: number; air: boolean } | null = null; private paidFor = { cars: 0, rivals: 0, heavies: 0, things: 0 };
   private sweep = new Sweep(); /** Wrecks since the last dropped item. */ private cones = 0;
 
   constructor(private g: Game) {
     this.bar = new BoostBank(g);
-    this.watch = new PlayerWatch(g, this);
+    this.watch = new PlayerWatch(g, this); this.rescue = new Rescue(g);
     const w = this.watch.stats;
     this.run = {
       wrecks: 0, rivalWrecks: 0, heavies: 0, smashes: 0, nearMisses: 0, bestChain: 0, bestStreak: 0, banks: 0, fumbles: 0, lost: 0, paybacks: 0,
@@ -124,9 +128,17 @@ class ScoreSystem implements Score, HeldSink {
   /** One free roam, interrupted by a crash or a race, goes on with the points it had. */
   carry(total: number): void { this.total = Math.max(0, Math.round(total) || 0); }
 
+  /** Midnight Rush, with time on the clock. */ private get rush(): boolean { const m = this.g.modes?.view; return !!m && m.mode === 'roam' && m.timeLeft !== null && m.timeLeft > 0 && m.phase === 'play'; }
+  /** The mode asks how long a wreck is shown: a moment longer while the car that can save the multiplier is still coming. */ get saving(): boolean { return this.c.atRisk && this.rescue.coming; }
+  /** The insurance pays, once per wreck, and the next chain climbs faster for a while. */
+  private insure(v: Vehicle): void {
+    const q = this.claim; this.claim = null; if (!q || !this.rush) return; const r = this.run, p = this.paidFor, l = { cars: r.wrecks - p.cars, rivals: r.rivalWrecks - p.rivals, heavies: r.heavies - p.heavies, things: r.smashes - p.things }; p.cars = r.wrecks; p.rivals = r.rivalWrecks; p.heavies = r.heavies; p.things = r.smashes;
+    const sum = claimOf(q.speed, v, l, q.air || this.streak.count >= 3); this.c.quick = CLAIM.quick; this.c.climb = CLAIM.climb; if (sum < 500) return; this.total += sum; this.g.events.emit('insured', { sum, word: claimWord(sum), cars: l.cars, speed: q.speed });
+  }
+
   // ---------------------------------------------------------------- hooks
   reset(): void {
-    this.book();
+    this.book(); this.claim = null; this.offered = false; this.rescue.clear(); this.c.quick = 0; Object.assign(this.paidFor, { cars: 0, rivals: 0, heavies: 0, things: 0 });
     this.c.clear(); this.total = 0; this.streak.count = this.streak.timer = 0;
     this.sweep.reset(); this.cones = 0;
     this.cells = MAYHEM.start; this.clock = 0; this.watch.reset(); this.open = {};
@@ -153,7 +165,8 @@ class ScoreSystem implements Score, HeldSink {
     if (v.wrecked) { if (this.down) this.sawFlag = true; else if (!this.staleFlag) { this.wrecked(0); this.sawFlag = true; } }
     else { this.staleFlag = false; if (this.down && this.sawFlag) this.back(false); }
     this.settleWrecks();
-    if (!this.down) this.watch.step(v, dt); else { this.downT += dt; if (this.c.atRisk) this.reach(v); else this.saver = null; }
+    if (!this.down) this.watch.step(v, dt); else { this.downT += dt; if (this.c.atRisk) this.reach(v); else this.saver = null; if (this.claim && this.downT > 0.3) this.insure(v); }
+    this.rescue.step(v, dt, this.down && this.c.atRisk);
     this.flush(false);
     if (!this.down && this.c.tick(dt)) { this.flush(true); if (this.racing) this.settle(1, false); else this.settle(CHAIN.fumble, true); }
     this.c.risk = !this.c.active ? 0 : this.c.atRisk ? 1 : Math.min(1, Math.max(0, 1 - this.c.timer / 2, (0.4 - v.health) * 2.2));
@@ -345,7 +358,7 @@ class ScoreSystem implements Score, HeldSink {
     else {
       const who = rival ? this.g.rivals?.list.find((r) => r.vehicle === v)?.name : undefined;
       const kind: ActionKind = v.heavy ? 'heavy' : mine ? 'wreck' : e.cause === 'powerup' ? 'powerup' : 'chainreaction';
-      const label = v.heavy ? 'HEAVY DUTY' : who ? `${who.toUpperCase()} WRECKED` : !mine && e.cause === 'ram' ? 'DOMINO WRECK' : long && this.sweep.n > 1 ? `SWEEP x${this.sweep.n}` : wreckName(e.cause);
+      const label = v.heavy ? 'HEAVY DUTY' : who ? `${who} wrecked` : !mine && e.cause === 'ram' ? 'DOMINO WRECK' : long && this.sweep.n > 1 ? `SWEEP x${this.sweep.n}` : wreckName(e.cause);
       this.action(kind, label, points, { pos: e.pos, mult: v.heavy ? CHAIN.heavyMult : 0 });
     }
     if (me) {
@@ -385,6 +398,7 @@ class ScoreSystem implements Score, HeldSink {
     this.watch.drop(); this.open = {};
     // in Pile-Up the wreck is the whole point, so nothing is ever at risk there. Nor when you took a big one down in the same crash.
     if (this.c.active && this.g.modes?.view?.mode !== 'pileup' && this.clock - this.bigAt > WRECKED.crash) this.c.atRisk = true;
+    const v = this.car; if (v && this.rush) this.claim = { speed: Math.max(v.speed, Math.hypot(v.preVel.x, v.preVel.y, v.preVel.z)), air: v.airTime > CLAIM.air }; this.offered = !!v && this.c.atRisk && this.c.mult >= 1.5 && this.g.modes?.view?.mode === 'roam' && this.rescue.offer(v);
   }
   /** The player's wreck touched someone: that saves the chain. Whoever wrecked us, or was part of the same crash, counts after a moment. */
   private tryTouchBack(o: Vehicle, f: number, pos: V3): void {
@@ -416,6 +430,7 @@ class ScoreSystem implements Score, HeldSink {
     this.g.events.emit('chainLost', { pot, mult, kept: pot });
   }
   private back(moved: boolean): void {
+    if (this.claim && this.car && !(this.g.time?.now === 0 && this.clock > 0.5)) this.insure(this.car); this.claim = null;
     if (moved) { this.watch.drop(); this.open = {}; }
     if (!this.down) return;
     this.down = false; this.staleFlag = moved;

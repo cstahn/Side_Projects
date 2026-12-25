@@ -37,7 +37,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'bus', x: -1.2, z: -21, heading: 1.15 }, { def: 'van', x: -6.4, z: -33, heading: PI, count: 2 }, { def: 'boxtruck', x: 10, z: -34, heading: 0.1 },
     ],
     pickups: [{ kind: 'cash', at: { x: 0.5, z: 146 } }, { kind: 'x2', at: { x: -5.5, z: 104 } }, { kind: 'cash', at: { x: -2.2, z: 82 } }, { kind: 'traffic', at: { x: 3.4, z: 62 } }],
-    feed: 1.1, heavies: 0.12, medals: [15_000_000, 45_000_000, 140_000_000], hour: 0.4, weather: 'clear',
+    feed: 1.1, heavies: 0.12, medals: [10_000_000, 100_000_000, 380_000_000], hour: 0.4, weather: 'clear',
   },
   {
     id: 'window-shopping', name: 'Window Shopping', district: 'glasshouse', level: 1,
@@ -46,7 +46,7 @@ export const glasshouseSites: CrashSite[] = [
     line: [{ x: 137, z: -113.5 }, { x: 112, z: -113 }, { x: 84, z: -112 }, { x: 56, z: -111.2 }, { x: 34, z: -110.8 }, { x: 16, z: -110.6 }],
     focus: { x: 0, z: -108 }, radius: 32,
     targets: [
-      { label: 'CITY BUS x2', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
+      { label: 'TWO CITY BUSES', note: 'back to back', at: { x: -3, z: -107, y: 4.4 }, kind: 'heavy', ref: 'bus' },
       { label: 'GLASS FRONTS', note: '$28,500 a pane', at: { x: -32, z: -124.6, y: 3.2 }, kind: 'glass', ref: 'shop_window' },
       { label: 'WINDOW DELIVERY', note: 'sign here, please', at: { x: -26, z: -101, y: 3 }, kind: 'glass', ref: 'glass_panel' },
       { label: 'GENERATOR', note: 'sets off the crane', at: { x: 14.4, z: -87.6, y: 2.2 }, kind: 'explosive', ref: 'generator' },
@@ -68,7 +68,7 @@ export const glasshouseSites: CrashSite[] = [
       { def: 'boxtruck', x: -22, z: -104, heading: PI / 2 }, { def: 'taxi', x: 5.8, z: -91, heading: 0, count: 2 }, { def: 'van', x: -45, z: -117, heading: PI / 2, count: 2 },
     ],
     pickups: [{ kind: 'cash', at: { x: 104, z: -112.6 } }, { kind: 'x2', at: { x: 72, z: -115 } }, { kind: 'cash', at: { x: 50, z: -108.6 } }, { kind: 'boom', at: { x: 30, z: -114.6 } }],
-    feed: 1, heavies: 0.08, medals: [20_000_000, 70_000_000, 180_000_000], hour: 13, weather: 'clear',
+    feed: 1, heavies: 0.08, medals: [10_000_000, 160_000_000, 480_000_000], hour: 13, weather: 'clear',
   },
   {
     id: 'level-five', name: 'Level Five', district: 'glasshouse', level: 1,
@@ -77,7 +77,7 @@ export const glasshouseSites: CrashSite[] = [
     line: [{ x: 94, z: 101, y: 0.2 }, { x: 94, z: 90, y: 0.4 }, { x: 94, z: 66, y: 3.1 }, { x: 94, z: 42, y: 5.8 }, { x: 94, z: 19, y: 8.4 }, { x: 94, z: 2, y: 10 }, { x: 94, z: -18, y: 9.8 }, { x: 94, z: -38, y: 7.4 }, { x: 94, z: -54, y: 3.6 }],
     focus: { x: 94, z: -48 }, radius: 34,
     targets: [
-      { label: 'CONCRETE QUEUE', note: 'mixers x2, still wet', at: { x: 94, z: -56, y: 4.4 }, kind: 'heavy', ref: 'mixer' },
+      { label: 'CONCRETE QUEUE', note: 'two mixers, still wet', at: { x: 94, z: -56, y: 4.4 }, kind: 'heavy', ref: 'mixer' },
       { label: 'BARREL FUSE', note: 'who stacks them like that', at: { x: 72.4, z: -46.8, y: 2 }, kind: 'explosive', ref: 'barrel' },
       { label: 'CRANE', note: 'at the end of the fuse', at: { x: 31, z: -58, y: 14 }, kind: 'setpiece', ref: 'crane' },
       { label: 'SITE ENTRANCE', note: 'deliveries all night', at: { x: 134, z: -41, y: 3 }, kind: 'pods' },
@@ -105,7 +105,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: 60, z: -112 }, { x: 80, z: -111 }, { x: 90, z: -106 }, { x: 94, z: -96 }, { x: 95, z: -76 }, { x: 98, z: -56 }, { x: 95, z: -36 }, { x: 94, z: -14 }, { x: 94, z: 2 }],
       [{ x: 14, z: -3 }, { x: 62, z: -4 }, { x: 80, z: -5 }, { x: 90, z: -11 }, { x: 95, z: -24 }, { x: 95, z: -44 }, { x: 95, z: -80 }, { x: 94, z: -100 }],
     ],
-    feed: 0.9, heavies: 0.2, medals: [25_000_000, 80_000_000, 150_000_000], hour: 1.5, weather: 'clear',
+    feed: 0.9, heavies: 0.2, medals: [10_000_000, 160_000_000, 350_000_000], hour: 1.5, weather: 'clear',
   },
   {
     id: 'off-ramp', name: 'Off-Ramp', district: 'glasshouse', level: 2,
@@ -140,7 +140,7 @@ export const glasshouseSites: CrashSite[] = [
       [{ x: -128, z: 64 }, { x: -100, z: 64 }, { x: -80, z: 62 }, { x: -62, z: 55 }, { x: -40, z: 54 }, { x: -14, z: 54 }, { x: 4, z: 54 }, { x: 24, z: 54 }, { x: 52, z: 54 }],
       [{ x: 132, z: 54 }, { x: 110, z: 54 }, { x: 80, z: 54 }, { x: 58, z: 54 }, { x: 34, z: 53.6 }, { x: 14, z: 54 }, { x: -4, z: 55 }, { x: -24, z: 54 }, { x: -46, z: 54 }],
     ],
-    feed: 1, heavies: 0.12, medals: [25_000_000, 70_000_000, 125_000_000], hour: 2.5, weather: 'cloudy',
+    feed: 1, heavies: 0.12, medals: [10_000_000, 180_000_000, 280_000_000], hour: 2.5, weather: 'cloudy',
   },
 ];
 

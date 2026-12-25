@@ -25,6 +25,7 @@ import { Rng } from '../core/rng';
 import { FAR_TILE, SIZE_AT, WorldBuilder, type FinishedChunk, type SetPieceAnchor } from './builder';
 import { buildLaneGraph, type LaneGraph } from './lanes';
 import { grabPack } from '../render/assets';
+import { cutHook, cutUp, fineness, ranges, type Cut } from '../render/cut';
 import { Horizon } from './horizon';
 import { Models } from './models';
 import { ShopGlass } from './shopglass';
@@ -33,6 +34,8 @@ import { countryEyes } from './eyes';
 import { meadows } from './meadows';
 import { Terrain } from './terrain';
 import { openness, type Openness } from './openness';
+import { headroom } from './headroom';
+import { hillsides } from './hillside';
 import { bendSigns } from './bends';
 import { decodeSteps, mapHashOf, roundColliders } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
@@ -51,7 +54,7 @@ const LODS = [25, ...SIZE_AT], MIRROR = 180;
 const FAR = 330, FADE = 55, CULL = 1400;
 /** A baked map is ready when everything within this distance is there. The rest follows at STREAM ms per frame, about two seconds. */
 const NOW = 420, STREAM = 3;
-interface Chunk { mesh: THREE.Mesh; /** Indices to draw at level 0 (all) .. 4 (only big shapes). */ n: number[]; /** Counts for the mirror and the shadow map. */ mirror: number; shadow: number; box: THREE.Box3; far: boolean; /** Buildings: may show in wet roads. */ wall: boolean; lod: number; tile: Tile | null }
+interface Chunk { mesh: THREE.Mesh; /** Its squares (render/cut.ts). */ cut: Cut | null; /** Indices to draw at level 0 (all) .. 4 (only big shapes). */ n: number[]; box: THREE.Box3; far: boolean; /** Buildings: may show in wet roads. */ wall: boolean; lod: number; tile: Tile | null }
 interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean; /** Reach of the holes in metres while the tile changes, for its houses and for its silhouette. 0 = no holes. */ grow: number; go: number }
 const REACH = [Math.log(290), Math.log(2100)] as const, clamp1 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 
@@ -69,7 +72,7 @@ export function* mapSteps(seed = 1203, districts: readonly DistrictModule[] = DI
   for (const d of districts) d.land?.(terrain); if (districts.some((d) => d.id === 'ring')) edgeLand(terrain); lap(); yield 0.05; go();
   for (const p of terrain.steps()) { lap(); yield 0.05 + p * 0.25; go(); } b.terrain = terrain; b.graph = graph;
   for (let i = 0; i < districts.length; i++) { steam.push(...districts[i].build(b, graph, new Rng(seed + i * 7919)).steam); lap(); yield 0.3 + (0.6 * (i + 1)) / districts.length; go(); }
-  if (districts.length > 1) bendSigns(b, graph, skyway); if (districts.length > 4) meadows(b, graph, skyway); /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
+  if (districts.length > 1) bendSigns(b, graph, skyway); if (districts.length > 4) { meadows(b, graph, skyway); hillsides(b, graph, skyway); } /* needs the joined roads: a district alone ends in the middle of its streets */ clearLanes(b, graph); headroom(b); roundColliders(b.colliderDefs); b.bakeGround(); terrain.release(); lap(); return { b, graph, skyway, terrain, steam, ms };
 }
 
 /** Where roads of two districts overlap (arms leaving a junction side by side), a lamp post of one can stand in a lane of the other. Out it goes, with its light. */
@@ -103,7 +106,7 @@ export class World implements IWorld {
     this.glass = new ShopGlass(g, b.panes, b.lamps); if (g.props) (g.props as { glass?: ShopGlass }).glass = this.glass;
     const triangles = b.triangles;
     if (g.gfx) {
-      const gfx = g.gfx; this.root.name = 'world'; gfx.scene.add(this.root); this.root.add(terrain.root); this.fresh = true;
+      const gfx = g.gfx; if (gfx.renderer) cutHook(gfx.renderer as THREE.WebGLRenderer); this.root.name = 'world'; gfx.scene.add(this.root); this.root.add(terrain.root); this.fresh = true;
       // nearest things first; with a baked map everything beyond NOW metres comes in while you are already driving (update)
       const props = (g.props as { stream?(at: V3): Generator<number> } | undefined)?.stream?.(home), jobs: Generator<number>[] = [this.geometry(b, home), terrain.meshSteps(gfx, home)]; if (props) jobs.push(props); let k = 0;
       for (const job of jobs) { k++; for (;;) { const r = job.next(); mark(); if (r.done) break; if (this.stats.baked && r.value > NOW) { if (job !== props) this.rest.push(job); break; } yield 0.7 + k * 0.07; go(); } go(); }
@@ -115,14 +118,14 @@ export class World implements IWorld {
   /** Unpacks and adds buildings and roads. Yields how far away the last one is. */
   private open: Openness | undefined;
   private *geometry(b: WorldBuilder, at: V3): Generator<number> {
-    if (!b.baked) { const all: FinishedChunk[] = []; for (const c of b.finishSteps()) { this.add(c); all.push(c); yield 0; } this.open = openness(all, b.bounds, b.groundY, (x, z) => this.terrain.groundY(x, z)); /* two seconds more, but the same light as with a baked map */ return; }
+    if (!b.baked) { const all: FinishedChunk[] = []; for (const c of b.finishSteps()) { const whole = new THREE.BufferGeometry(); whole.setAttribute('position', c.geometry.attributes.position); whole.setIndex(new THREE.BufferAttribute(c.geometry.index!.array.slice(), 1)); all.push({ ...c, geometry: whole }); /* add() sorts the list of triangles anew, openness wants the big ones first */ this.add(c); yield 0; } this.open = openness(all, b.bounds, b.groundY, (x, z) => this.terrain.groundY(x, z)); /* two seconds more, but the same light as with a baked map */ return; }
     const far = (p: { whole: boolean; x0: number; x1: number; z0: number; z1: number }, x: number, z: number): number => (p.whole ? 0 : Math.hypot(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.z0 - z, 0, z - p.z1))), left = [...b.baked.parts];
     while (left.length) { const c = this.fresh ? at : (this.g.gfx?.camera.position ?? at); let best = 0, d = Infinity; left.forEach((p, i) => { const q = far(p, c.x, c.z); if (q < d) { d = q; best = i; } }); this.add(left[best].get()); left.splice(best, 1); yield left.length ? Math.min(...left.map((p) => far(p, c.x, c.z))) : 0; }
   }
   private add(c: FinishedChunk): void {
     const gfx = this.g.gfx!, m = new THREE.Mesh(c.geometry, gfx.material(c.variant)); m.name = `${c.variant}${c.far ? '-far' : ''}`; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m);
     const sil = c.tile !== null, base = m.material as THREE.ShaderMaterial; if (c.variant === 'world' && !this.veil && base.uniforms?.uLens) { this.veil = new THREE.ShaderMaterial({ name: base.name, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader, defines: base.defines, side: base.side, uniforms: { ...base.uniforms, uSee: { value: new THREE.Vector4(1, 1, 1, 0) }, uLens: { value: new THREE.Vector2(0, 0) }, uLid: { value: new THREE.Vector4(0, 0, 0, 0) } } }); this.veil.userData = base.userData; } /* the same program with holes of its own */ const tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) { tile.sil = m; m.onBeforeRender = () => this.holes(tile.go); }
-    else { const q: Chunk = { mesh: m, n: [c.fullCount, c.massCount, ...c.lods], mirror: 0, shadow: c.lods[1], box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (!c.far) m.onBeforeRender = (_r, _s, cam, geo) => { if (tile?.grow) this.holes(tile.grow); geo.setDrawRange(0, cam === gfx.camera ? q.n[q.lod] : cam.layers.mask & 8 ? q.mirror : q.shadow); }; }
+    else { const n = [c.fullCount, c.massCount, ...c.lods], cut = c.far ? null : cutUp(c.geometry, n), q: Chunk = { mesh: m, cut, n, box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (cut) m.onBeforeRender = (r, _s, cam, geo) => { if (tile?.grow) this.holes(tile.grow); ranges(r, cam, geo, cut, cam === gfx.camera ? cut.lod : cam.layers.mask & 8 ? 4 : cut.dim); }; }
     if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
     // nothing reads the corners again: once the graphics chip has them, our copy goes (about 45 MB for the city). After a lost context the page starts over anyway
     // Only round the crash sites the shapes stay: the camera there looks past signs and canopies that have no collider (modes/crash/veil.ts)
@@ -151,9 +154,9 @@ export class World implements IWorld {
       if (t.sil) { t.sil.visible = z < 1 && d < CULL; if (this.veil) t.sil.material = t.go ? this.veil : this.g.gfx!.material('world'); } }
     const near = this.g.gfx!.detail ?? 1; // slower phones: fine detail ends sooner
     for (const c of this.chunks) {
-      c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; if (this.veil && c.wall) c.mesh.material = c.tile?.grow ? this.veil : this.g.gfx!.material('world'); const b = c.box, d = Math.hypot(Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), Math.max(b.min.z - cam.z, 0, cam.z - b.max.z)), e = Math.hypot(d, Math.max(0, cam.y - b.max.y)) * near; // a road seen from a crane is as far away as one down the street
+      c.mesh.visible = !c.tile || c.tile.near; if (c.far || !c.mesh.visible) continue; if (this.veil && c.wall) c.mesh.material = c.tile?.grow ? this.veil : this.g.gfx!.material('world'); const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), dy = Math.max(0, cam.y - b.max.y), d = Math.sqrt(dx * dx + dz * dz), e = Math.sqrt(d * d + dy * dy) * near; // a road seen from a crane is as far away as one down the street
       let l = 0; while (l < LODS.length && e > LODS[l]) l++; if (l < c.lod && e > LODS[l] - 10) l++; c.lod = l;
-      c.mirror = c.n[4]; c.shadow = c.n[d < 30 ? 3 : 4]; if (c.wall) { if (d < MIRROR && c.mirror) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
+      if (c.cut) fineness(c.cut, cam, LODS, near, 3); if (c.wall) { if (d < MIRROR && c.n[4]) c.mesh.layers.enable(3); else c.mesh.layers.disable(3); }
     }
     this.terrain.update(cam, this.fresh, fr); this.fresh = false; this.models?.update(cam, fr); this.eyes?.update(view); this.horizon.update(dt);
   }

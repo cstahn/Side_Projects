@@ -10,11 +10,12 @@ import { navOf } from '../rivals/nav';
 import type { Rival } from '../rivals/rival';
 import type { Rivals } from '../rivals/rivals';
 import { Mark } from './columns';
-import { duelEvent, duelId, winsOf } from './duel';
+import { duelEvent, duelId, stake, winsOf } from './duel';
 import type { EventDef } from './events';
 import type { Modes } from './modes';
 import { feel } from './race';
 import { racesOf, table } from './races';
+import { eventOpen } from '../tasks/economy';
 
 export interface StartLine { id: string; name: string; type: 'circuit' | 'sprint' | 'scramble' | 'duel'; pos: V3; open: boolean }
 const REACH = 55, FAR = 180, RING = 6.5;
@@ -29,18 +30,21 @@ export class Challenge {
   /** Rings at every start, two of them never on the same spot. */
   private lines(): void {
     const g = this.m.g, d = g.save.d; if (this.src === g.world.lanes && this.level === d.level) return; this.src = g.world.lanes; this.level = d.level; this.starts.length = 0; const nav = navOf(g.world as never); if (nav) { feel(g, nav); table(g.world, nav, true); } /* now, while the screen is dark, not when somebody flashes */ const C = this.m.columns; C.begin();
-    for (const e of racesOf(g.world).all) { const r = e.race!, p: V3 = { x: r.start.x, y: 0, z: r.start.z }; for (let k = 0; k < 4 && this.starts.some((s) => Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < 22); k++) { p.x += Math.sin(r.start.heading) * 24; p.z += Math.cos(r.start.heading) * 24; } p.y = r.start.y ?? g.world.groundY(p.x, p.z); this.starts.push({ id: e.id, name: e.name, type: r.type, pos: p, open: d.level >= e.level }); }
+    for (const e of racesOf(g.world).all) { const r = e.race!, p: V3 = { x: r.start.x, y: 0, z: r.start.z }; for (let k = 0; k < 4 && this.starts.some((s) => Math.hypot(s.pos.x - p.x, s.pos.z - p.z) < 22); k++) { p.x += Math.sin(r.start.heading) * 24; p.z += Math.cos(r.start.heading) * 24; } p.y = r.start.y ?? g.world.groundY(p.x, p.z); this.starts.push({ id: e.id, name: e.name, type: r.type, pos: p, open: eventOpen(d, e.id) }); }
     for (const s of this.starts) if (s.open) C.put(s.pos.x, s.pos.y, s.pos.z, Mark.Start, RING); C.end();
   }
 
   step(dt: number): void {
-    const g = this.m.g, me = g.vehicles.player; this.cool -= dt; if (this.state === 'none') { if (g.input.pressed('flash') || g.input.pressed('horn')) this.flash(); this.nudge(); return; } this.t += dt; const r = this.who!, v = r.vehicle; if (v.wrecked || g.vehicles.byId(r.id) !== v) { this.over(); return; }
+    const g = this.m.g, me = g.vehicles.player; this.cool -= dt; if (this.state === 'none') { if (g.input.pressed('flash') || g.input.pressed('horn')) this.flash(); this.nudge(); return; } this.t += dt; const r = this.who!, v = r.vehicle; if (v.wrecked || g.vehicles.byId(r.id) !== v) { this.gaveUp(r, v.wrecked ? 'Wrecked on the way. Find them again' : 'Gone. Find them again'); return; }
     if (this.state === 'here') { if (this.t > 1.3) this.duel(r, this.standing(me.pos, headingOf(me.fwd.x, me.fwd.z)), true); return; }
-    const d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); this.farT = d > 190 ? this.farT + dt : 0; if (this.farT > 7 || this.t > 110) { r.speak('gone'); this.over(); return; }
+    const d = Math.hypot(v.pos.x - me.pos.x, v.pos.z - me.pos.z); this.farT = d > 230 ? this.farT + dt : Math.max(0, this.farT - dt); if (this.farT > 14 || this.t > 150) { r.speak('gone'); this.gaveUp(r, 'Tired of waiting. Find them again, then flash'); return; } if (d > 125 && !r.cruise.arrived && this.cool < 0) { this.cool = 14; r.speak('wait'); } // they stand at the side of the road until you are near again (cruise.ts)
     if (r.cruise.arrived && d < 22) this.duel(r, { ...this.to, heading: this.toHead }, false); else if (r.cruise.arrived && this.t > 8 && this.cool < 0) { this.cool = 12; r.speak('wait'); }
   }
   /** Once per frame: starting a run inside a physics step would pull the floor away under the others. */
   frame(): void { const w = this.want; if (!w) return; this.want = null; this.m.g.startRun('race', w.id); }
+  /** The one to follow has had enough. Said out loud: nobody drives after a sign that means nothing any more. */
+  private gaveUp(r: Rival, why: string): void { this.over(); this.m.g.ui.callout(`${r.name.toUpperCase()} GAVE UP`, why, 'bad'); this.m.g.audio.play('ui_back', { vol: 0.8 }); }
+  /** Where the way ends, while somebody leads there: the sign shows the corners of the way they take. */ get line_(): V3 | null { return this.state === 'follow' ? this.to : null; }
   private over(): void { if (this.who) this.who.cruise.lead(null); this.state = 'none'; this.who = null; this.cool = 4; this.m.view.objective = ''; }
 
   // ---- the offer: somebody worth racing is right in front (roam.ts shows it, and it stays up for four seconds after they pull away)
@@ -66,7 +70,7 @@ export class Challenge {
   }
   private take(best: Rival): void {
     const g = this.m.g; g.audio.play('horn', { pos: best.vehicle.pos, rate: 1.15 }); this.who = best; this.t = this.farT = 0; const line = g.rng.chance(0.55) ? this.line(best) : null; best.honk();
-    if (line) { this.state = 'follow'; this.to = { x: line.x, y: line.y, z: line.z }; this.toHead = line.heading; best.cruise.lead(this.to); best.speak('follow'); this.m.say('duelFollow', 'hot', 0, best.name); this.m.view.objective = `Follow ${best.name}`; } else { this.state = 'here'; best.speak('here'); this.m.say('duelOn', 'hot', 0, best.name); this.m.view.objective = `${best.name}: from here!`; }
+    if (line) { this.state = 'follow'; this.to = { x: line.x, y: line.y, z: line.z }; this.toHead = line.heading; best.cruise.lead(this.to); best.speak('follow'); this.m.say('duelFollow', 'hot', 0, best.name, `Follow ${best.name}. You win: ${stake(g.save.d, best.key as RivalKey)}`); this.m.view.objective = `Follow ${best.name}. You win: ${stake(g.save.d, best.key as RivalKey)}`; } else { this.state = 'here'; best.speak('here'); this.m.say('duelOn', 'hot', 0, best.name, `From here! You win: ${stake(g.save.d, best.key as RivalKey)}`); this.m.view.objective = `${best.name}: from here! You win: ${stake(g.save.d, best.key as RivalKey)}`; }
   }
   /** A straight 180 to 700 m of road away, to race from. */
   private line(r: Rival): { x: number; y: number; z: number; heading: number } | null {

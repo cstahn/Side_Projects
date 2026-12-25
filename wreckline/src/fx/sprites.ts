@@ -81,7 +81,7 @@ const FRAG = /* glsl */`
   float veil(){ if(uCar.w<=0.) return 1.; vec3 o=cameraPosition-uCar.xyz, d=vW-cameraPosition; float l=length(d); d/=max(l,.01); vec3 F=uCarF.xyz, R=vec3(-F.z,0.,F.x), k=1./vec3(uCarS.x,uCarS.y,uCarF.w); vec3 a=vec3(dot(o,R),o.y,dot(o,F))*k, b=vec3(dot(d,R),d.y,dot(d,F))*k; float t=-dot(a,b)/dot(b,b); if(t<=0.||l>t+.6) return 1.; return 1.-.82*uCar.w*smoothstep(1.30,.78,length(a+b*t)); }
   float lum3(vec3 c){ return dot(c,vec3(.3,.55,.15)); }
   /* burning petrol: soot that hardly glows, deep red, orange, gold, white. A steep curve, as glowing things have it: twice as hot is eight times as bright, and the film of render/post.ts turns the lower half to gold instead of salmon */
-  vec3 fire(float h){ h=clamp(h,0.,1.2); float q=h*h*h, r=min(h*h,1.), r4=r*r*r*r; /* past white only brighter, never bluer */ return vec3(8.,5.4*r,1.5*r4)*q; }
+  vec3 fire(float h){ h=clamp(h,0.,1.2); float q=h*h*h, r=min(h*h,1.), r4=r*r*r*r; /* past white only brighter, never bluer */ return vec3(5.,2.45*r,.55*r4*r)*q; }
   vec4 read(vec2 uv){
     if(uBook.x<.5){ vec4 t=texture2D(tPuff,vec2(.25)+(uv-.5)*.48); return vec4(.55,.75-uv.y*.35,.5,t.a*(1.-.6*vM.x)); }
     vec2 g=vGrid.xy, a=vec2(mod(vBook.y,g.x),floor(vBook.y/g.x)), b=vec2(mod(vBook.z,g.x),floor(vBook.z/g.x)), m=(texture(tMove,vec3((a+uv)/g,vBook.x)).rg-.50196)*2.*uBook.y;
@@ -103,14 +103,14 @@ const FRAG = /* glsl */`
       if(uSolid.w>.5&&vKind!=${T.LICK}&&vKind!=${T.SPLASH}){ /* close up: wisps finer than the pictures, only where the cloud is neither thick nor gone */ float n=texture2D(tPuff,vUv*.55+vM.w*vec2(5.3,9.1)).b-.5; t.a=clamp(t.a+n*.62*t.a*(1.-t.a)*1.6,0.,1.); }
       soft*=clear(vKind==${T.LICK}?.35:vKind==${T.SPLASH}?.5:.9); if(vKind==${T.SMOKE}||vKind==${T.MIST}) soft*=veil(); a=t.a*vC.a*soft;
       if(vKind==${T.BALL}||vKind==${T.BLAST}||vKind==${T.LICK}){
-        float x=t.r-.50196, m=.42+.05*t.g, h=vKind==${T.LICK}?t.b*1.265*(.55+.45*vM.z):t.b*t.b*1.6*(vM.z<.7?vM.z*1.7:(.34+.42*(vM.z>1.9?vM.z-1.:vM.z))*mix(1.16,1.,smoothstep(.03,.13,vM.x))); vec3 e=fire(h); /* where it glows is in the book: in the folds, not on the skin */
+        float x=t.r-.50196, m=.42+.05*t.g, h=vKind==${T.LICK}?t.b*1.265*(.55+.45*vM.z):t.b*t.b*1.6*(vM.z<.7?vM.z*1.7:(.34+.42*(vM.z>1.9?vM.z-1.:vM.z))*mix(.92,1.,smoothstep(.03,.13,vM.x))); vec3 e=fire(h); /* where it glows is in the book: in the folds, not on the skin */
         if(vKind==${T.LICK}){ c=e*a*add; a*=.75*smoothstep(.02,.4,h); }
         else { c=(vC.rgb*lit(max(m+x,0.),t.g,max(m-x,0.),t.a)+e*(1.-vHz.a*.6))*a; c=mix(c,vHz.rgb*a,vHz.a*.8); }
       } else if(vKind==${T.MIST}){ float f=texture2D(tPuff,vUv*2.3+vM.w).b; a*=.52+.80*f*f; c=vC.rgb*lit(t.r,t.g,t.b,t.a)*a; c=mix(c,vHz.rgb*a,vHz.a); }
       else { c=vC.rgb*lit(t.r,t.g,t.b,t.a)*a; c=mix(c,vHz.rgb*a,vHz.a); }
     }
     if(vKind!=${T.SMOKE}&&vKind!=${T.MIST}&&vKind!=${T.DROP}&&vKind!=${T.SPLASH}) c*=.55+.45*min(vGrid.z,1.);
-    if(a<.002&&max(c.r,max(c.g,c.b))<.003) discard; gl_FragColor=vec4(max(c,0.),clamp(a,0.,1.));
+    float hot=max(c.r,max(c.g,c.b)); if(a<.002&&hot<.003) discard; if(vKind==${T.STREAK}||vKind==${T.FLASH}||vKind==${T.JET}) a=max(a,.85*smoothstep(.04,.5,hot)); /* a spark is drawn as long as it flies while the shutter is open: marked, so that the blur of speed leaves it alone (alpha of the picture, see below) */ gl_FragColor=vec4(max(c,0.),clamp(a,0.,1.));
   }`;
 
 /** Kinds that cover the picture (what fill and ration count), and the burning ones among them. */ const GAS = new Uint8Array(16), HOT = new Uint8Array(16); for (const k of [T.SMOKE, T.BALL, T.MIST, T.BLAST]) GAS[k] = 1; for (const k of [T.BALL, T.BLAST]) HOT[k] = 1;
@@ -148,8 +148,8 @@ export class Sprites {
     const g = this.g; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const at = (n: string): THREE.InstancedBufferAttribute => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.iP = at('iP'); this.iC = at('iC'); this.iA = at('iA'); this.iM = at('iM'); this.all = [this.iP, this.iC, this.iA, this.iM]; g.instanceCount = 0;
-    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, ...BOOKS, tPuff: { value: puffTexture() }, uPx: this.px2, uCar: this.car, uCarF: this.carF, uCarS: this.carS, uMirror: U.uMirror, ...SHADE, tDepth: this.solid, uSolid: this.solidK, uWas: this.was }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
-    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 20.5; /* smoke hides street-lamp halos (20) but not the lamps of cars (21) */ this.mesh.visible = false; this.mesh.name = 'fx-sprites';
+    const m = new THREE.ShaderMaterial({ name: 'fx-sprites', vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...LIT, ...BOOKS, tPuff: { value: puffTexture() }, uPx: this.px2, uCar: this.car, uCarF: this.carF, uCarS: this.carS, uMirror: U.uMirror, ...SHADE, tDepth: this.solid, uSolid: this.solidK, uWas: this.was }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation });
+    this.mesh = new THREE.Mesh(g, m); { /* gfx.ts closes the alpha channel after the sky; sparks may write into it */ this.mesh.onBeforeRender = (r) => { if (U.uMirror.value < .5) r.getContext().colorMask(true, true, true, true); }; this.mesh.onAfterRender = (r) => { if (U.uMirror.value < .5) r.getContext().colorMask(true, true, true, false); }; } this.mesh.frustumCulled = false; this.mesh.renderOrder = 20.5; /* smoke hides street-lamp halos (20) but not the lamps of cars (21) */ this.mesh.visible = false; this.mesh.name = 'fx-sprites';
   }
   /** Add one. Returns its slot so the caller can set axis, floor and so on with the helpers below. Never fails: the oldest one goes when full. */
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, r: number, g: number, b: number, a: number, drag = 0, grav = 0, heat = 0): number {

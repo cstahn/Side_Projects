@@ -1,14 +1,15 @@
-import { describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import type { RunResult } from '../src/core/contracts';
 import type { ModeId } from '../src/core/types';
-import { createSave } from '../src/core/save';
+import { createSave, parseSave } from '../src/core/save';
 import { DEFS, HERO_IDS } from '../src/vehicle/defs';
 import {
-  applyRun, buyPaint, buyUpgrade, CARS, carHint, checkUnlocks, EVENTS, eventOpen, GLOWS, levelAt, levelFor, levelProgress, MAX_LEVEL, MAX_UPGRADE, PAINTS, paintNumbers, paintPrice,
+  applyRun, buyPaint, buyUpgrade, CARS, carHint, checkUnlocks, deal, EVENTS, eventOpen, newRules, nextRung, opensAt, paintOpen, rungOf, GLOWS, levelAt, levelFor, levelProgress, MAX_LEVEL, MAX_UPGRADE, PAINTS, paintNumbers, paintPrice,
   reward, rewardFor, SCORE_SCALE, selectCar, STOCK, upgradeEffect, UPGRADE_PRICES, upgradePrice,
 } from '../src/tasks/economy';
 
 const result = (o: Partial<RunResult> = {}): RunResult => ({ mode: 'race', title: 'T', place: 0, score: 0, bestChain: 0, wrecks: 0, smashes: 0, scrap: 0, notoriety: 0, stars: 0, records: [], unlocked: [], headline: '', ...o });
+const MAP = EVENTS.filter((e) => e.mode === 'race'); beforeEach(() => deal(MAP));
 /** Plays event after event the way a person would. Returns wall-clock minutes at which each car arrived. */
 function career(ppm: (hours: number) => number, stars: (n: number) => number, menu = 0.75): { car: Record<string, number>; any: number; scrap: number; runs: number } {
   const save = createSave(null), car: Record<string, number> = { rivet: 0 }; let min = 0, any = 0, runs = 0, spent = 0;
@@ -27,15 +28,31 @@ describe('levels', () => {
     let last = 0; for (let l = 2; l <= MAX_LEVEL; l++) { const step = levelAt(l) - levelAt(l - 1); expect(step).toBeGreaterThan(last); last = step; expect(levelFor(levelAt(l))).toBe(l); expect(levelFor(levelAt(l) - 1)).toBe(l - 1); }
     expect(levelAt(1)).toBe(0); expect(levelFor(1e12)).toBe(MAX_LEVEL); expect(levelProgress(1e12).share).toBe(1); expect(levelProgress(levelAt(5) + 10)).toMatchObject({ level: 5, into: 10 });
   });
-  test('every level up to the last car brings something you can use or see', () => { for (let l = 2; l <= 30; l++) expect([...CARS, ...EVENTS, ...PAINTS, ...GLOWS].some((x) => x.level === l), `level ${l}`).toBe(true); });
+  /** As many races as the map has, more of them, fewer of them, renamed: `deal` never needs to know. */
+  const races = (n: number, first = 4) => Array.from({ length: n }, (_, i) => ({ id: 'r' + i, name: 'Race ' + i, level: i < first ? 1 : 1 + Math.ceil((i * 27) / n) }));
+  const seen = () => { const ids = new Set<string>(); for (let l = 2; l <= MAX_LEVEL; l++) { const r = rungOf(l); if (r) { expect(ids.has(r.kind + r.id), `${l} ${r.id}`).toBe(false); ids.add(r.kind + r.id); } } return ids; };
+  test('every level brings exactly one new thing, however many races the map has', () => {
+    for (const n of [31, 33, 28, 40]) { deal(races(n)); const ids = seen(); for (const c of CARS) if (c.level > 1) expect(ids.has('car' + c.id)).toBe(true); for (const p of [...PAINTS, ...GLOWS]) if (p.was > 1) expect(p.level).toBeGreaterThan(1); if (n >= 30) expect(ids.size).toBe(MAX_LEVEL - 1); let last = 0; for (let i = 0; i < n; i++) { expect(opensAt('r' + i)).toBeGreaterThanOrEqual(last); last = opensAt('r' + i); } }
+    deal(races(31)); expect(rungOf(2)).toMatchObject({ kind: 'car', id: 'pico' }); expect(rungOf(3)).toMatchObject({ kind: 'arena', id: 'arena-bowl' }); expect(rungOf(60)).toMatchObject({ id: 'premium' });
+  });
+  test('a level whose thing is already yours brings the next one early, and nothing twice', () => {
+    deal(races(31)); const s = createSave(null); s.d.owned.push('tusk', 'dunerat'); const names = new Set<string>(); for (let l = 2; l <= MAX_LEVEL; l++) { const next = nextRung(s.d); s.d.notoriety = levelAt(l); const got = checkUnlocks(s).filter((u) => u.kind !== 'level'); if (next) { expect(got.length, `level ${l}`).toBe(1); expect(got[0].name).toBe(next.name); } for (const u of got) { expect(names.has(u.text), u.text).toBe(false); names.add(u.text); } }
+    expect(names.size).toBe(MAX_LEVEL - 1 - 2); expect(s.d.owned.length).toBe(CARS.length); for (const e of races(31)) expect(eventOpen(s.d, e.id)).toBe(true); for (const p of PAINTS) expect(paintOpen(s.d, p)).toBe(true);
+  });
+  test('a save from v0.2 keeps cars, events and paints, never drops a level, and hears about it once', () => {
+    deal(races(31)); const old = parseSave(JSON.stringify({ version: 2, notoriety: 33480, level: 10, scrap: 50, car: 'tusk', owned: ['rivet', 'pico', 'tusk'], events: { r30: { stars: 1, best: 5 } }, stats: { runs: 20 } }))!, s = { d: old, touch() {}, flush() {}, reset() {} };
+    expect(old).toMatchObject({ was: 10, level: 10, rules: 1 }); const open = races(31).filter((e) => e.level <= 10); for (const e of open) expect(eventOpen(old, e.id), e.id).toBe(true); expect(eventOpen(old, 'r30')).toBe(true); for (const p of PAINTS) if (p.was <= 10) expect(paintOpen(old, p)).toBe(true); expect(eventOpen(old, 'arena-heavy')).toBe(true);
+    const n = newRules(s)!; expect(n.level).toBeGreaterThan(12); expect(n.level).toBe(levelFor(33480)); expect(n.scrap).toBeGreaterThan(500); expect(n.events + n.paints + n.cars.length).toBeGreaterThan(4); expect(old.owned).toEqual(expect.arrayContaining(['rivet', 'pico', 'tusk', 'dunerat'])); expect(newRules(s)).toBeNull(); expect(checkUnlocks(s)).toEqual([]);
+    const low = parseSave('{"version":2,"notoriety":1000,"level":2}')!; expect(levelFor(low.notoriety)).toBe(2); const top = parseSave('{"version":2,"notoriety":600000,"level":40}')!; expect(levelFor(top.notoriety)).toBe(MAX_LEVEL); expect(parseSave('{"version":2,"notoriety":10,"level":1}')!.rules).toBeUndefined();
+  });
   test('tables fit the rest of the game', () => { expect(CARS.map((c) => c.id).sort()).toEqual([...HERO_IDS].sort()); for (const c of CARS) { expect(DEFS[c.id].name).toBe(c.name); expect(STOCK[c.id]).toBeTruthy(); } expect(new Set(EVENTS.map((e) => e.id)).size).toBe(EVENTS.length); for (const m of ['race', 'arena', 'pileup', 'roam']) expect(EVENTS.some((e) => e.mode === m && e.level <= 2)).toBe(true); });
 });
 
 describe('how long it takes', () => {
   test('newcomer: something new within minutes, the first car within ten', () => { const c = career(() => 7000, () => 0); expect(c.any).toBeLessThan(6); expect(c.car.pico).toBeLessThan(10); });
-  test('typical player: all fourteen after about 6 hours by levels alone, never more than 75 minutes between two', () => {
+  test('typical player: all fourteen after two and a half to five hours by levels alone, never more than 45 minutes between two', () => {
     const c = career((h) => 15000 + 9000 * Math.min(h, 4), (n) => (n < 8 ? 1 : 2)); const t = Object.values(c.car).sort((a, b) => a - b); if (process.env.SHOW) console.log(c);
-    expect(t.length).toBe(14); expect(t[13] / 60).toBeGreaterThan(4.5); expect(t[13] / 60).toBeLessThan(6.5); for (let i = 1; i < 14; i++) expect(t[i] - t[i - 1]).toBeLessThan(75);
+    expect(t.length).toBe(14); expect(t[13] / 60).toBeGreaterThan(2.5); expect(t[13] / 60).toBeLessThan(5); for (let i = 1; i < 14; i++) expect(t[i] - t[i - 1]).toBeLessThan(45);
   });
   test('an expert is faster but does not finish in an hour, a beginner still gets there', () => { const pro = Math.max(...Object.values(career(() => 250000, () => 3).car)), slow = Math.max(...Object.values(career(() => 8000, () => 1).car)); expect(pro).toBeGreaterThan(75); expect(slow / 60).toBeLessThan(12); });
 });
@@ -44,7 +61,7 @@ describe('a finished run', () => {
   test('pays, records and unlocks, and says so', () => {
     const s = createSave(null), r = result({ score: 90000, bestChain: 40000, wrecks: 9, smashes: 50, stars: 2, place: 1 }), before = s.d.scrap, got = applyRun(s, r, { eventId: 'race-glass', seconds: 150 });
     expect(r.scrap).toBeGreaterThan(200); expect(r.notoriety).toBeGreaterThan(2000); expect(s.d.notoriety).toBe(r.notoriety); expect(s.d.level).toBe(levelFor(r.notoriety)); expect(s.d.level).toBeGreaterThan(1);
-    expect(got[0]).toMatchObject({ kind: 'level' }); expect(r.unlocked).toContain('NEW EVENT: RUST HOUR'); expect(s.d.scrap).toBeGreaterThan(before + r.scrap); // plus the level gift
+    expect(got[0]).toMatchObject({ kind: 'level' }); expect(r.unlocked.filter((u) => /^NEW /.test(u)).length, 'one thing for every level').toBe(s.d.level - 1); expect(r.unlocked).toContain('NEW CAR: PICO'); expect(s.d.scrap).toBeGreaterThan(before + r.scrap); // plus the level gift
     expect(s.d.events['race-glass']).toEqual({ stars: 2, best: 90000, place: 1, time: 150 }); expect(r).toMatchObject({ time: 150, newBest: false }); expect(s.d.stats).toMatchObject({ wrecks: 9, smashes: 50, bestChain: 40000, runs: 1 }); expect(s.d.scrap).toBeGreaterThanOrEqual(UPGRADE_PRICES[0] * 2);
     const r2 = result({ score: 95000, bestChain: 50000, stars: 1, place: 3 }); applyRun(s, r2, { eventId: 'race-glass', seconds: 148.4 }); expect(s.d.events['race-glass']).toEqual({ stars: 2, best: 95000, place: 1, time: 148.4 }); expect(r2).toMatchObject({ time: 148.4, bestTime: 150, newBest: true }); expect(r2.records).toEqual(['BEST CHAIN']); // a race has a best time, not a best score
     const r3 = result({ mode: 'roam', score: 5000 }), r4 = result({ mode: 'roam', score: 6000 }); applyRun(s, r3, { eventId: 'rush' }); applyRun(s, r4, { eventId: 'rush' }); expect(r4.records).toEqual(['BEST SCORE']);
@@ -55,18 +72,18 @@ describe('a finished run', () => {
   });
   test('in a race the place pays: a clean win beats a wild fourth place by about three to one', () => {
     const pay = (place: number, wrecks: number, score: number) => rewardFor(result({ place, wrecks, score, smashes: wrecks * 5, stars: place === 1 ? 3 : place < 4 ? 2 : 1 }), 90), win = pay(1, 1, 8000), wild = pay(4, 9, 60000), fourth = pay(4, 1, 8000);
-    expect(win.scrap / fourth.scrap).toBeGreaterThan(2.7); expect(win.scrap / fourth.scrap).toBeLessThan(3.6); expect(win.scrap).toBeGreaterThan(wild.scrap * 2); expect(win.notoriety).toBeGreaterThan(wild.notoriety * 2); for (let p = 2; p < 7; p++) expect(pay(p, 3, 20000).scrap).toBeLessThan(pay(p - 1, 3, 20000).scrap);
+    expect(win.scrap / fourth.scrap).toBeGreaterThan(2.7); expect(win.scrap / fourth.scrap).toBeLessThan(3.6); expect(win.scrap).toBeGreaterThan(wild.scrap * 2); expect(win.notoriety, 'coming home pays everybody the same bit').toBeGreaterThan(wild.notoriety * 1.6); for (let p = 2; p < 7; p++) expect(pay(p, 3, 20000).scrap).toBeLessThan(pay(p - 1, 3, 20000).scrap);
   });
   test('a two-star result pays about the same per minute in every mode', () => {
     const per = (mode: ModeId, score: number, sec: number) => (rewardFor(result({ mode, score, stars: 2, ...(mode === 'race' ? { place: 2 } : {}) }), sec).notoriety - 100) / (sec / 60), race = per('race', 60000, 150); // goals from src/modes/events.ts
-    for (const x of [per('arena', 2800, 180), per('pileup', 180000, 48), per('roam', 60000, 120)]) { expect(x / race).toBeGreaterThan(0.7); expect(x / race).toBeLessThan(1.5); }
+    for (const x of [per('arena', 6000, 180), per('pileup', 180000, 48), per('roam', 180000, 120)]) { expect(x / race).toBeGreaterThan(0.7); expect(x / race).toBeLessThan(1.5); }
   });
   test('odd numbers do no harm', () => { const s = createSave(null); applyRun(s, result({ score: NaN, bestChain: NaN, stars: 9 }), { eventId: 'x' }); expect(Number.isFinite(s.d.notoriety)).toBe(true); expect(Number.isFinite(s.d.scrap)).toBe(true); expect(s.d.events.x).toMatchObject({ stars: 3, best: 0 }); });
 });
 
 describe('cars, paint, upgrades', () => {
   test('secret cars open early for explorers and perfectionists', () => {
-    const s = createSave(null); expect(carHint(s.d, 'pico')).toBe('Reach level 3'); expect(carHint(s.d, 'rivet')).toBe(''); expect(carHint(s.d, 'lastsupper')).toContain('0 so far');
+    const s = createSave(null); expect(carHint(s.d, 'pico')).toBe('Reach level 2'); expect(carHint(s.d, 'rivet')).toBe(''); expect(carHint(s.d, 'lastsupper')).toContain('0 so far');
     for (let i = 0; i < 45; i++) s.d.found.push('b' + i); expect(checkUnlocks(s).map((u) => u.text)).toEqual(['NEW CAR: LAST SUPPER']); for (let i = 0; i < 12; i++) s.d.events['e' + i] = { stars: 3, best: 1 }; expect(checkUnlocks(s).map((u) => u.id)).toEqual(['switchblade']); expect(checkUnlocks(s)).toEqual([]);
   });
   test('rewards outside runs unlock too', () => { const s = createSave(null); expect(reward(s, 50, levelAt(3)).some((u) => u.id === 'pico')).toBe(true); expect(selectCar(s, 'pico')).toBe(true); expect(selectCar(s, 'vesper')).toBe(false); expect(s.d.car).toBe('pico'); });
