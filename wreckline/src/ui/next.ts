@@ -135,7 +135,7 @@ const now = (g: Game): string => (g.modes as { event?: { id: string } }).event?.
 export interface After { /** Stays in the mode. `line` = why, in small letters on the button. */ big: Step; /** The line with the bar: what is nearly reached. */ near: Step; /** Another run, never the same as the big one. */ small: Step }
 export function after(g: Game, r: RunResult, mark: Mark): After {
   const L = steps(g, r, mark), led = station(g.save.d) > 0, again = (line = ''): Step => ({ kind: 'retry', label: 'Retry', line, mode: r.mode, event: now(g) || undefined }), same = (a: Step, b: Step): boolean => a.mode === b.mode && a.event === b.event;
-  if (led && g.save.d.stats.runs <= 1) return { big: L[0], near: L[0], small: again() }; /* the very first run leads straight on */ const big = stay(g, r, again), miss = big.kind === 'next' ? nearMiss(g, r) : ''; // won, but not in the best time
+  if (led && g.save.d.stats.runs <= 1) return { big: L[0], near: L[0], small: r.left ? { kind: 'keep', ...ROAM(), label: 'Keep driving', line: '' } : again() }; /* the very first run leads straight on */ const big = stay(g, r, again), miss = big.kind === 'next' ? nearMiss(g, r) : ''; // won, but not in the best time
   if (miss && !led) return { big, near: again(miss), small: again(miss) }; const small = L.find((s) => !same(s, big)); return { big, near: L[0], small: small ?? { kind: 'level', line: '', ...(now(g) === 'rush' ? as('race', race(g)) : RUSH(g)) } };
 }
 /** The next run of the same kind. */

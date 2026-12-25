@@ -8,7 +8,7 @@ import { ghost } from '../powerups/kit';
 import type { Modes } from './modes';
 
 /** RESET is for a car that stands, lies on its side or roof, is a wreck, or has lost the race route. The button on the screen is grey for all others (ui/hud/hud.ts). One rule for the metal: only a wreck is replaced, everything else keeps its dents. */
-export const canReset = (v: Vehicle, lost = false): boolean => v.wrecked || v.speed < 5 || v.up.y < 0.5 || lost;
+export const canReset = (v: Vehicle, lost = false): boolean => v.wrecked || v.speed < 5 || (v.up.y < 0.5 && v.speed < 9) /* on its side or roof, not tumbling through the air */ || lost;
 
 export class Respawn implements GameSystem {
   readonly id = 'respawn';

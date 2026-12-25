@@ -341,7 +341,7 @@ export interface CrashView {
   /** Till receipt, filled in phase 'bill'. */ lines: { text: string; amount: number }[];
 }
 /** Where the player chose to go (tapped on the map or in a list). Guided there by arrow and route line until arrival or cancel. */
-export interface Goal { kind: 'site' | 'race' | 'place' | 'find' | 'rival' | 'point'; id: string; name: string; pos: V3; /** What to do there and what it pays, in place of "Drive to ...". While it stands nothing else is offered (modes/firstfind.ts). */ order?: string }
+export interface Goal { kind: 'site' | 'race' | 'place' | 'find' | 'rival' | 'point'; id: string; name: string; pos: V3; /** What to do there and what it pays, in place of "Drive to ...". While it stands nothing else is offered (modes/firstfind.ts). */ order?: string; /** Chosen by hand on the map: nothing puts itself in its place. */ picked?: true }
 export interface IModes extends GameSystem {
   readonly view: ModeView;
   /** The player's own goal in the open city. It survives crash runs, duels, resets and a trip through the pause menu. */

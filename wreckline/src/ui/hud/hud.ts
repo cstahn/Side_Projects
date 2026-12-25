@@ -127,7 +127,7 @@ export class Hud {
     const b = this.resetBtn; b.type = 'button'; b.tabIndex = -1;
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); punch(b, 0.94, 140); if (this.resets) press('reset'); else { this.sound('tap'); this.callout('STOP FIRST', 'RESET IS FOR A CAR THAT STANDS STILL', 'cool'); } });
   }
-  /** Would RESET do something now? */ private get resets(): boolean { return this.ends || canReset(this.g.vehicles.player, !!this.g.modes.view.lost); } private resetOff = new Flag(this.resetBtn, 'off-now');
+  /** Would RESET do something now? */ private get resets(): boolean { return this.ends || this.crashPhase === 'launch' /* the run-up starts again, at any speed */ || canReset(this.g.vehicles.player, !!this.g.modes.view.lost); } private resetOff = new Flag(this.resetBtn, 'off-now');
   /** Whole course or turning street map. The choice is kept for the next race. */
   toggleMap(): void { this.whole = !this.whole; try { localStorage.setItem('wl.racemap', this.whole ? 'course' : 'street'); } catch { /* not stored */ } this.slow = 0; punch(this.mapBtn, 0.92, 180); }
   /** Press on lift, cancelled by sliding off. Works while other fingers are down (a plain click does not on iOS). */

@@ -34,7 +34,7 @@ After these marks eight helpers repaired what the players and three readers had 
 | Area | State | Proof |
 |---|---|---|
 | Driving, damage, 14 vehicles with talents, unlock tasks and goals | Works | `tools/check-systems.mjs`, car and physics tests |
-| Corner help: yellow sign = hold, green = the car has it; turn-round help | Works: 98 % of the corners of four races with the thumb held, 95 % when let go at green, 86 % with DRIFT held as well | `check-systems`, `tests/vehicle-corner.test.ts`, `tests/playtest7.test.ts` |
+| Corner help: yellow sign = hold, green = the car has it, ring shut = perfect drift; full lock leaves the road in free roam | Works: 98 to 100 % of the corners of four races with the thumb held or let go at green, 97 % with BOOST held; a perfect drift wins about 0.6 s a corner | `tests/corner-robots.test.ts`, `corner-pairs`, `off-road`, `sign-bends` |
 | Daylight levels, handling per mode, crash show with $ counter | Works (built in the owner's other chat, joined 23 December) | same, plus `check.mjs modes` |
 | Chain, bank, fumble, payback, mayhem | Works | same |
 | 10 power-ups, each with a counter | Works | same, plus pictures of each |
@@ -43,29 +43,21 @@ After these marks eight helpers repaired what the players and three readers had 
 | Weather, day and night, storms | Works, turns in mid-race | same |
 | One city: 4 districts, ring road, hill, 53 roads, 26 km | Works, no loading screens | same, plus map tests |
 | 8 side tasks | Work | same |
-| Race (31 events), Arena, Crash Mode (14 sites), Free Roam, Midnight Rush | Playable start to finish | `tools/check.mjs modes` |
+| Race (20 races, and duels against the rivals), Arena, Crash Mode (14 sites), Free Roam, Midnight Rush | Playable start to finish | `tools/check.mjs modes` |
+| Rivals that fit the player; close duels | Works with robots: middle gap in 60 duels 2.3 s, one in ten over 7 s; ordinary races 1.1 s | `tests/race-duel.test.ts` |
+| Replay and photo mode | Works on the computer; saving to Photos never tried on an iPhone | `tests/replay*.test.ts` |
+| 60 levels, club list with 40 orders, NEXT button | Works | `tests/club-next.test.ts` |
 | Garage, paint, upgrades, levels, finds (135) | Works | `check-systems` |
 | Menus, map, touch, tilt, keyboard, gamepad, colour-blind, left-handed | Works; tilt and gamepad never tried on real hardware | `check-systems` |
 | Sound, music | Plays and mixes; nobody has listened to it by ear yet | `check-systems` measures it |
-| iOS project, icon, privacy, store kit | Made; Swift build never run (needs a Mac) | `ios/`, `docs/IOS-GUIDE-v0.2.md` |
+| iOS project, icon, privacy, store kit | Made; Swift build never run (needs a Mac) | `ios/`, `docs/IOS-GUIDE-v0.3.md` |
 
-**Playtests of v0.1** (the rules did not change since; fresh testers each time who only see the running game; reports in `docs/PLAYTEST-ROUND-*-v0.1.md`)
+**What holds the marks down, honestly**
+- **Controls and clarity (6.8):** the players are computer players. They steer from still pictures, one or two decisions a second, without feeling, hearing or seeing the car move. What they found was repaired each time. Whether it is an 8 can only be judged with a thumb on a real iPhone.
+- **Looks:** houses, traffic cars and trees are plainly simpler than in a big console game.
+- Older rounds: `docs/PLAYTEST-ROUND-1-v0.1.md` to `docs/PLAYTEST-ROUND-8-v0.2.md`.
 
-| Average of 10 | R1 | R2 | R3 | R4 | R5* | R6* | R7, four players | **Last three players** |
-|---|---|---|---|---|---|---|---|---|
-| Crash satisfaction | 8.1 | 8.0 | 8.4 | 8.1 | 7.7 | 7.8 | 8.5 | **8.7** |
-| Variety | 7.6 | 7.8 | 8.0 | 7.8 | 8.0 | 8.0 | 8.3 | **8.3** |
-| Looks | 7.0 | 7.5 | 7.8 | 8.1 | 7.8 | 8.0 | 8.1 | **8.0** |
-| One more run | 6.8 | 6.8 | 7.4 | 7.4 | 7.7 | 7.0 | 7.8 | **7.7** |
-| Controls | 5.0 | 5.8 | 5.9 | 6.3 | 6.7 | 6.8 | 7.3 | **6.3** |
-| Clarity | 5.0 | 5.3 | 5.8 | 5.9 | 6.3 | 5.3 | 6.8 | **6.0** |
-
-\* without Crash Mode
-
-**Why three are below 8, honestly**
-- **Controls (6.3):** the testers are computer players. They steer from still pictures, one or two decisions a second, without feeling the car, hearing it or seeing it move. They miss corners a person would make. What they found was repaired each time, also after the last scores: BOOST out of a slide, holding DRIFT at the sign, braking later. Whether it is an 8 can only be judged with a thumb on a real iPhone.
-- **Clarity (6.0):** the same reason, plus a game with a lot going on. The sign is now called "excellent" by itself; what costs points are single moments (a job taken right on a crossing, a chase through a town). The ten findings of the last round are repaired but were not scored again.
-- **One more run (7.7):** close. They want the next car sooner and harder rivals at the start.
+**Next (v0.4), if wanted:** race nights with points and a final duel, quick travel to places already found, a slow close camera for the first hit, a wall of your biggest pile-ups, more different crash plans.
 
 ## How to run
 ```
@@ -92,7 +84,7 @@ Models are rebuilt with Python 3.13 and `bpy`, scripts in `tools/blender/`.
 - **Map** is one 26 km network, baked into a file so the game starts fast.
 
 ## Known limits
-- **Budget of 300,000 triangles:** most places stay below it with shadows and reflections counted. Big crashes (369,000), full speed downtown (315,000) and races downtown in the rain go over it. The game then ends fine detail sooner. Numbers: `docs/PROOF-v0.2.md`.
+- **Budget of 300,000 triangles:** most places stay below it with shadows and reflections counted. Big crashes (369,000), full speed downtown (315,000) and races downtown in the rain go over it. The game then ends fine detail sooner. Numbers: `docs/PROOF-v0.3.md`.
 - The arena bank can catch a car that boosts straight into it. RESET helps.
 - Speed was only measured on a slow computer without a graphics card, never on a real iPhone.
 - `npm audit` reports 5 issues in a tool used only while building (Capacitor CLI). Nothing of it is shipped.

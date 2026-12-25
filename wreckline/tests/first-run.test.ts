@@ -16,7 +16,7 @@ describe('RESET', () => {
     const f = fake(); f.step(); f.score.action('task', 'X', 1000, { mult: 4 }); f.crash(); f.step(); expect(f.score.chain.atRisk).toBe(true); expect((f.score as any).fumble(true)).toBe(0); expect(f.score.chain.active).toBe(true);
   });
   test('works for a car that stands, lies, is a wreck or has lost the race, and for no other', () => {
-    const v = drive(fake().me, 30); expect(canReset(v)).toBe(false); expect(canReset(v, true)).toBe(true); v.up.y = 0.2; expect(canReset(v)).toBe(true); v.up.y = 1; v.speed = 1; expect(canReset(v)).toBe(true); v.speed = 30; v.wrecked = true; expect(canReset(v)).toBe(true);
+    const v = drive(fake().me, 30); expect(canReset(v)).toBe(false); expect(canReset(v, true)).toBe(true); v.up.y = 0.2; v.speed = 6; expect(canReset(v)).toBe(true); v.up.y = 1; v.speed = 1; expect(canReset(v)).toBe(true); v.speed = 30; v.wrecked = true; expect(canReset(v)).toBe(true);
   });
   test('in the real game: standing with an open chain, the points are in and the dents stay', async () => {
     const r = await rig(4), g = r.g, P = g.vehicles.player; r.start('roam', 'roam'); r.g.traffic.density = 0; r.secs(1); g.vehicles.place(P, { ...P.pos }, 0, 0, false); P.health = 0.6; r.input.override = { steer: 0, throttle: 0, brake: 1, drift: false, boost: false, pitch: 0 } as never; r.frame(5);

@@ -16,10 +16,10 @@ const NAME: Record<CollectKind, string> = { billboard: 'Billboard', gate: 'Gate'
 export class FirstFind {
   private on = false; private asked = false; private t = 0; private least = 1e9;
   constructor(private m: Modes) {}
-  begin(): void { this.on = !this.m.g.save.d.found.length; this.asked = false; this.t = 0; this.least = 1e9; }
+  begin(): void { if (this.m.goal?.order) this.m.setGoal(null); this.on = !this.m.g.save.d.found.length; this.asked = false; this.t = 0; this.least = 1e9; }
   step(dt: number): void {
     if (!this.on) return; const m = this.m, g = m.g, G = m.goal, me = g.vehicles.player; this.t += dt; if (g.save.d.found.length) { this.end(); return; }
-    if (!this.asked) { if (this.t < 0.1) return; /* the menu sets its goal after the run has begun */ this.asked = true; const q = G && G.kind !== 'find' ? null : this.pick(G); if (q) m.setGoal({ kind: 'find', id: q.id, name: q.name ?? NAME[q.kind], pos: q.pos, order: this.order(q.kind) }); else this.on = false; return; }
+    if (!this.asked) { if (this.t < 0.1) return; /* the menu sets its goal after the run has begun */ this.asked = true; const q = G && (G.kind !== 'find' || G.picked) ? null : this.pick(G); if (q) m.setGoal({ kind: 'find', id: q.id, name: q.name ?? NAME[q.kind], pos: q.pos, order: this.order(q.kind) }); else this.on = false; return; }
     if (!G?.order) { this.on = false; return; } /* the player wants to go somewhere else */ const d = Math.hypot(G.pos.x - me.pos.x, G.pos.z - me.pos.z); this.least = Math.min(this.least, d); if (this.t > LONG || d > this.least + OFF) this.end();
   }
   private end(): void { this.on = false; if (this.m.goal?.order) this.m.setGoal(null); }

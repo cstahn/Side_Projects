@@ -128,5 +128,5 @@ export class Roam implements Rules {
   }
   flag(): void { this.m.honour.donut(); }
   result(r: RunResult): void { const g = this.e.goals; r.stars = g ? g.filter((x) => r.score >= x).length : 0; r.headline = headline({ mode: 'roam', place: 0, stars: r.stars }); }
-  clear(): void { if (this.roaming) this.m.challenge.end(); if (this.offer) this.drop(); this.roaming = false; this.press = false; this.extra = -1; this.blank(); this.marks.show(false); }
+  clear(): void { if (this.roaming) { this.m.challenge.end(); if (this.m.goal?.order) this.m.setGoal(null); /* the first task belongs to free roam: in a race it would hide DROP IT and the side jobs */ } if (this.offer) this.drop(); this.roaming = false; this.press = false; this.extra = -1; this.blank(); this.marks.show(false); }
 }

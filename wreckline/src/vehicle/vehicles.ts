@@ -19,7 +19,7 @@ import { clamp, clamp01, copy, lerp, quatFromHeading, rotate, set, smooth, unrot
 import { DEFS } from './defs';
 import { FEEL, feelNow } from './feel';
 import { clearDamage, recordDent, recordHit, recordWear, stepParts, type DamageCtx } from './damage';
-import { apexOf, arcNow, BOOK, cornerSpeed, ENOUGH, findCorner, fromBend, gone, good, isTurn, LEAST, PERFECT, reachOf, ready, timeWon, WINDOW, type Bend, type Corner } from './corner';
+import { apexOf, arcNow, BOOK, cornerSpeed, ENOUGH, findCorner, fromBend, gone, good, isTurn, LEAST, noCorner, PERFECT, reachOf, ready, timeWon, WINDOW, type Bend, type Corner } from './corner';
 import type { LaneGraph } from '../world/lanes';
 import { DOZE, DRAFT, FLAT, has, HOT, OVER, OVER_NOSE, TANK } from './talents';
 import { arcSpeed, Car, SHOT, axes, burn, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
@@ -77,7 +77,7 @@ export function createVehicles(g: Game): Vehicles {
     v.hit.fill(0); copy(v.gn, up); v.aimX = fw.x; v.aimZ = fw.z; v.rig.susp.fill(0); v.rig.steer = 0; v.rig.brakeLight = v.rig.reverse = false; if (v.kind !== 'traffic' || repair) v.rig.indicator = 0;
     if (v.flat) { v.flat = v.rig.flat = 0; solid(v); }
     if (repair) clearDamage(v); else v.health = Math.max(v.health, 0.35);
-    v.anyLoose = !repair;
+    v.anyLoose = !repair; if (v.kind === 'player') { Object.assign(v.corner, noCorner()); v.aboutH = NaN; } // the corner it was in is somewhere else now
   }
   /** Rotation from right, up, forward. */
   function basis(v: Car, r: V3, u: V3, f: V3): void {
@@ -396,7 +396,7 @@ export function createVehicles(g: Game): Vehicles {
    * trail on that side is reason enough half a second in. Free roam; in a race only where the car stands on grass or sand already.
    */
   function leaves(v: Car): boolean {
-    const C = v.corner, M = g.modes?.view, st = v.input.steer, side = st > 0 ? -1 : 1, road = !!g.world.nearestLane(v.pos, 5) /* some of them are of sand and gravel as well */, soft = !road && SOFT.has(v.surf[0]) && SOFT.has(v.surf[1]); if (!M || g.input?.override || !(M.mode === 'roam' || (M.mode === 'race' && soft))) { C.wild = false; C.lock = 0; return false; }
+    const C = v.corner, M = g.modes?.view, st = v.input.steer, side = st > 0 ? -1 : 1, road = !!g.world.nearestLane(v.pos, 5) /* some of them are of sand and gravel as well */, soft = !road && !M?.road /* the river bed is the course, not the field */ && SOFT.has(v.surf[0]) && SOFT.has(v.surf[1]); if (!M || g.input?.override || !(M.mode === 'roam' || (M.mode === 'race' && soft)) || M.around || v.aboutH === v.aboutH /* TURN ROUND asks for full lock itself */) { C.wild = false; C.lock = 0; return false; }
     if (C.wild) { const k = road && Math.abs(st) < 0.12; C.calmT = k ? C.calmT + 0.05 : 0; if (C.calmT < 0.4) return true; C.wild = false; C.lock = 0; return false; }
     C.lock = Math.abs(st) > 0.8 && !(C.on && !C.wait) && C.settle <= 0 && (C.lock === 0 || Math.sign(C.lock) === side) && v.speed > 6 ? C.lock + 3 * side : 0; const t = Math.abs(C.lock); if (t < 30) return false;
     const F = (g.tasks as unknown as { hunt?: { near: { item: { pos: V3 } } | null } } | undefined)?.hunt?.near?.item?.pos, fx = F ? F.x - v.pos.x : 0, fz = F ? F.z - v.pos.z : 0, fd = Math.hypot(fx, fz), find = !!F && fd < 90 && (fx * v.fwd.z - fz * v.fwd.x) * side > fd * 0.35 && fx * v.fwd.x + fz * v.fwd.z > -fd * 0.5;

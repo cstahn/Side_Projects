@@ -176,7 +176,7 @@ class Ui implements IUi, Shell {
   get canDrive(): boolean { const g = this.g, v = g.modes.view, p = v.crash?.phase; return !g.playing || (!v.race && ((v.mode === 'roam' && v.timeLeft === null) || p === 'cruise' || p === 'arrive')); }
   drive(to: Goal): void {
     const g = this.g, m = g.modes; if (!this.canDrive) return;
-    if (g.playing) { m.setGoal?.(to); this.sound('go'); this.g.haptics.pulse(0.4, 25); this.mapFromHud = false; this.from = {}; if (g.paused) g.setPaused(false); else this.show('hud'); return; }
+    to = { ...to, picked: true }; if (g.playing) { m.setGoal?.(to); this.sound('go'); this.g.haptics.pulse(0.4, 25); this.mapFromHud = false; this.from = {}; if (g.paused) g.setPaused(false); else this.show('hud'); return; }
     if (to.kind === 'site') { m.setGoal?.(to); this.play('pileup', 'crash'); } else { this.play('roam', 'roam'); m.setGoal?.(to); }
   }
   /** The same event again. Free roam can turn into another event half way, so the mode's own note wins over what was picked in the menu. */
