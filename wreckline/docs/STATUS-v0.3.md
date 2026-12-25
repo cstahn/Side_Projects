@@ -6,19 +6,19 @@
 
 **What v0.3 changed:** how it plays. Corners with a perfect drift, races and duels that fit the player, a bill that counts the pile-up, replay and photo mode, 60 levels and a club list, a hunt for 135 finds, a NEXT button that always knows what is worth doing. The look was finished where a strict eye still saw an old phone game: bent metal, night light, trees, sea. The list is in `docs/RELEASE-NOTES-v0.3.md`, the plan in `docs/PLAN-v0.3.md`.
 
-**What four new players said** (computer players who only see the running game; out of 10; `docs/PLAYTEST-ROUND-9-v0.3.md`)
+**What two times four new players said** (computer players who only see the running game; out of 10; `docs/PLAYTEST-ROUND-9-v0.3.md`)
 
-| | v0.2 | v0.3 |
-|---|---|---|
-| Crash satisfaction | 7.9 | **8.4** |
-| Variety | 7.6 | **8.0** |
-| Looks | 7.4 | **7.9** |
-| One more run | 7.1 | **7.6** |
-| Controls | 6.0 | **6.8** |
-| Clarity | 5.8 | **6.8** |
-| Art director, against the best console racing game | 5.5 | **6.5** |
+| | v0.2 | v0.3, first look | v0.3, second look |
+|---|---|---|---|
+| Crash satisfaction | 7.9 | 8.4 | **8.3** |
+| Variety | 7.6 | 8.0 | **8.0** |
+| Looks | 7.4 | 7.9 | **8.0** |
+| One more run | 7.1 | 7.6 | **7.8** |
+| Controls | 6.0 | 6.8 | **7.0** |
+| Clarity | 5.8 | 6.8 | **6.6** |
+| Art director, against the best console racing game | 5.5 | 6.5 | not asked again |
 
-After these marks eight helpers repaired what the players and three readers had listed. **That last round was checked with pictures, robots and tests, but not marked again.**
+Between the two looks eight helpers repaired what the first players had listed. Four other players then gave about the same marks: most old complaints were gone, and they found new ones. Six helpers and two readers repaired those as well. **That last round was checked with pictures, robots and tests, but not marked again.**
 
 | Milestone | What | State |
 |---|---|---|
@@ -29,7 +29,7 @@ After these marks eight helpers repaired what the players and three readers had 
 | M4 | Content and polish: 14 vehicles, daylight, Crash Mode show, seven playtest rounds | Done |
 | M5 | Release candidate: performance, bugs, iPhone project, store kit | Done (v0.1) |
 | G1 to G4 | The modern look: light and surfaces, 22 vehicles, city and land, effects, menus, two rounds of critics | Done (v0.2) |
-| P1 to P4 | How it plays: nine building jobs, a round with seven judges, eight repair jobs, all tests again | Done (v0.3) |
+| P1 to P5 | How it plays: nine building jobs, a round with seven judges, eight repair jobs, a second look by four fresh players, six repair jobs, all tests again | Done (v0.3) |
 
 | Area | State | Proof |
 |---|---|---|
@@ -53,7 +53,7 @@ After these marks eight helpers repaired what the players and three readers had 
 | iOS project, icon, privacy, store kit | Made; Swift build never run (needs a Mac) | `ios/`, `docs/IOS-GUIDE-v0.3.md` |
 
 **What holds the marks down, honestly**
-- **Controls and clarity (6.8):** the players are computer players. They steer from still pictures, one or two decisions a second, without feeling, hearing or seeing the car move. What they found was repaired each time. Whether it is an 8 can only be judged with a thumb on a real iPhone.
+- **Controls and clarity (about 7):** the players are computer players. They steer from still pictures, one or two decisions a second, without feeling, hearing or seeing the car move. What they found was repaired each time. Whether it is an 8 can only be judged with a thumb on a real iPhone.
 - **Looks:** houses, traffic cars and trees are plainly simpler than in a big console game.
 - Older rounds: `docs/PLAYTEST-ROUND-1-v0.1.md` to `docs/PLAYTEST-ROUND-8-v0.2.md`.
 

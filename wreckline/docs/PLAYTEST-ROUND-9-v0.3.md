@@ -50,7 +50,7 @@ Eight helpers repaired this list the same day. Numbers in the last column were m
 | Niko | The second corner of a close pair was not booked | Rebuilt | 3 %, now 100 % |
 | Niko | The sign flipped near a blocked finish | It holds its way in the last 150 m | tests |
 | Niko, rules reader | Duels paid and rewarded wrongly | Win 1 paint, win 2 scrap, win 3 the car and the plate. A close loss pays like second place | tests |
-| Gwen | The replay camera watched an empty bridge | It looks at the cars that are wrecked at that moment | 39 %, now 91 % of the wrecks in the picture |
+| Gwen | The replay camera watched an empty bridge | It looks at the cars that are wrecked at that moment | 39 %, now 91 % of the wrecks in the picture on three sites (counted without roofs in the way; all sites and roofs: see the last table) |
 | Gwen, Ben | The crash camera lost the wreck, or cut away while steering | It stays with the wreck; the crane shot only when nobody steers | out of sight 4.5 %, now 0.8 % of the time |
 | Gwen | RETRY was small, "First race" was big | RETRY is the big button until gold, at most twice in a row | seen in the running game |
 | Gwen | Bronze came by itself | Every site has its own bronze | clumsy runs that miss it: 28 % (wanted: a third to a half) |
@@ -95,6 +95,28 @@ Ada = newcomer, Leo = racer, Mia = crash fan, Max = explorer. They gave their ma
 | Mia | From the second crash on, the replay began with a car that was already smashed |
 | Mia | The replay camera stood behind a roof during the best explosion |
 | Max | A full thumb did not leave the road towards a find; TRY AGAIN faced a house; the camera looked straight down at a wall |
+
+## What was done about these twelve
+Six helpers repaired all of them on 25 December 2026, then two readers who had not taken part read every changed line and found 13 smaller mistakes. Those are repaired too (`tests/third-read.test.ts`). **This last round was checked with robots, tests and pictures. No player has marked it.**
+
+| What | Before | Now |
+|---|---|---|
+| Metres lost by a wreck in a race, 160 robot wrecks | middle 65, one in twenty over 670 | middle 17, one in twenty over 78, never over 99 |
+| BACK TO THE RACE from far away, 32 tries | often a road beside the race | on the course, about 100 m before the furthest place |
+| Next corner sooner than 2.6 s after a wreck | 67 of 160 | 10 of 160 |
+| Jumps of the gap in duels, one duel per rival | 3, and 34 of 1,196 lists in the wrong order | none, and none of 995 |
+| A countdown broken off by another corner | seen in the first race | 0 of 165 corners |
+| Full thumb towards a find leaves the road | 15 of 23 | 51 of 51 |
+| Replay: more than a third of the picture covered | 3.2 % of the time | 0.1 % |
+| Replay after the second crash | began with a smashed car | begins with a clean one, in a race and in Crash Mode |
+| Silver medal | sometimes just above bronze | at least a third more than bronze everywhere |
+| TRY AGAIN in Free Roam | sometimes faced a house | a clear run-up: a robot makes 98 % of the gates and jumps from there |
+
+**What is still open, honestly:**
+- The replay shows about 75 % of the wrecks. The aim was 90 %. While something huge comes down the camera watches that, and cars are wrecked elsewhere.
+- Seven seconds lost in the first race usually still mean last place (8 of 10 robot races), about 10 s behind the winner and 3 to 4 s behind the next car.
+- Very rarely a return is long: 1 of 32 far returns went back 370 m.
+- The target arrow in the arena still changes about ten times in half a minute, mostly because the target is out.
 
 ## What they want next (ideas for v0.4)
 1. **Race night:** three to five races in a row with points, a rival who hunts you, and a duel at the end.
