@@ -172,12 +172,12 @@
     {
       "id": "replay",
       "title": "Watch it again",
-      "sub": "Every crash has a replay. Stop it, turn it, keep the picture",
+      "sub": "Stop it, turn it, keep the picture",
       "accent": "gilt",
-      "caption": "top-right",
+      "caption": "top-left",
       "setup": [
         "const b=await import('/src/modes/crash/bot.ts'), g=__wl.g; window.__cb=new b.CrashBot(g,()=>g.modes.rules.pileup); g.systems.splice(1,0,{id:'crash-bot',fixedUpdate:(t)=>__cb.fixedUpdate(t)}); __wl.bot(false)",
-        "__wl.play('pileup','crash-tanker-tuesday'); __cb.start('great',5)"
+        "__wl.seed(7); __wl.play('pileup','crash-four-way'); __cb.start('decent',36)"
       ],
       "until": {
         "when": "__wl.g.modes.view.crash?.phase==='bill'",
@@ -185,7 +185,11 @@
         "every": 0.1
       },
       "then": [
-        "__wl.step(30); (await import('/src/ui/screens/photo.ts')).openPhoto(__wl.g,'replay'); __wl.step(4); const r=__wl.g.replay; r.play(false); r.scrub(r.marks[1] ?? .5,false); __wl.step(20)"
+        "__wl.step(30); (await import('/src/ui/screens/photo.ts')).openPhoto(__wl.g,'replay'); __wl.step(4); const r=__wl.g.replay; r.jump(r.story.hit.f + 5,false); r.play(false); for (let i=0;i<4;i++) r.frame(1/60); await new Promise((q)=>setTimeout(q,1200)); r.frame(1/60)"
+      ],
+      "hide": [
+        ".ph-head",
+        ".ph-help"
       ]
     },
     {
