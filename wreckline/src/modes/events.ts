@@ -35,7 +35,7 @@ export const RUSH = 'rush', FREE = 'roam';
 export const EVENTS: readonly EventDef[] = [
   // ---------------------------------------------------------------- free roam
   { id: FREE, mode: 'roam', name: 'Splinter Bay', district: 'glasshouse', level: 1, blurb: 'The whole city. No plan.', traffic: 1, hour: 0.2, weather: 'clear', jobs: true },
-  { id: RUSH, mode: 'roam', name: 'Midnight Rush', district: 'glasshouse', level: 1, blurb: 'Two minutes. As much as you can bank.', traffic: 1.15, hour: 23.9, weather: 'drizzle', time: 120, jobs: true, goals: [70000, 180000, 350000] },
+  { id: RUSH, mode: 'roam', name: 'Midnight Rush', district: 'glasshouse', level: 1, blurb: 'Two minutes. As much as you can bank.', traffic: 1.15, hour: 23.9, weather: 'drizzle', time: 120, jobs: true, goals: [80000, 200000, 400000] },
 
   // ---------------------------------------------------------------- Glasshouse, downtown
   {
