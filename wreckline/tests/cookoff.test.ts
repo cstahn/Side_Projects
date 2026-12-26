@@ -12,7 +12,7 @@ const sure = (k: Kit): void => { (k.g.rng as any).chance = () => true; };
 
 describe('wrecks', () => {
   test('a hard wreck goes up after 0.9 to 1.8 s, in the name of whoever did it, and only once', async () => {
-    for (const seed of [1, 2, 3, 4]) { const k = await kit(seed); sure(k); const c = k.car('sedan', 0, -40); wreck(k, c); k.run(0.8); expect(k.booms.length).toBe(0); expect(k.fx.filter((f) => f === 'fire').length).toBeGreaterThan(5); k.run(6); expect(k.booms.length).toBe(1); const b = k.booms[0]; expect(b.t).toBeGreaterThanOrEqual(COOK.fuse[0] - 0.02); expect(b.t).toBeLessThan(COOK.fuse[1] + COOK.think + 0.05); expect([b.radius, b.power, b.kind, b.size, b.instigator]).toEqual([7, 9, 'car', 'M', 1]); }
+    for (const seed of [1, 2, 3, 4]) { const k = await kit(seed); sure(k); const c = k.car('sedan', 0, -40); wreck(k, c); k.run(0.8); expect(k.booms.length).toBe(0); expect(k.fx.filter((f) => f === 'fire').length).toBeGreaterThan(5); k.run(6); expect(k.booms.length).toBe(1); const b = k.booms[0]; expect(b.t).toBeGreaterThanOrEqual(COOK.fuse[0] - 0.02); expect(b.t).toBeLessThan(COOK.fuse[1] + COOK.think + 0.05); expect([b.radius, b.power, b.kind, b.size, b.instigator]).toEqual([7, COOK.power /* a little less than fells a giant */, 'car', 'M', 1]); }
   });
   test('the car hops and loses its bonnet, a door and two wheels; it hisses before', async () => {
     const k = await kit(); sure(k); const c = k.car('sedan', 0, -40); k.run(0.3); wreck(k, c); let up = 0; k.run(3, () => { if (k.booms.length) up = Math.max(up, c.body.linvel().y); }); const gone = (a: number, b: number): number => { let n = 0; for (let i = a; i <= b; i++) if (c.parts[i] === PartState.Gone) n++; return n; };

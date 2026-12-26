@@ -64,7 +64,7 @@ export class Cookoff {
     this.times.push(this.g.time.now); const f: Fuse = { what: 'parked', v: null, id: 0, r, uid: r?.uid ?? 0, parts: [], by, t: 0, len: 0, puff: 0, hissed: false }; f.len = this.fuse(p, r?.vel ?? W, COOK.parked); Q.x = p.x; Q.y = p.y; Q.z = p.z; this.part(f, f.len, COOK.radius, COOK.power, 0, 0, 0, () => this.burst(f), Q); this.fuses.push(f);
   }
   private part(f: Fuse, wait: number, radius: number, power: number, x: number, y: number, z: number, then: (s: Slot) => void, p?: V3): void {
-    const s: Slot = this.c.add({ pos: p ?? (f.v ? at(f.v, x, y, z, Q) : f.r!.p), radius, power, by: f.by, kind: f.what === 'tanker' ? 'tanker' : 'car', size: sizeOf(radius), wait, then: () => then(s) }); f.parts.push({ s, x, y, z });
+    const s: Slot = this.c.add({ pos: p ?? (f.v ? at(f.v, x, y, z, Q) : f.r!.p), radius, power, by: f.by, kind: f.what === 'tanker' ? 'tanker' : 'car', size: sizeOf(radius), shot: !!(this.g.harm as { shot?: boolean } | undefined)?.shot, wait, then: () => then(s) }); f.parts.push({ s, x, y, z });
   }
   private wet(p: V3): boolean { const y = (this.g.world as unknown as { horizon?: { waterAt?(x: number, z: number): number | null } } | undefined)?.horizon?.waterAt?.(p.x, p.z) ?? null; return y !== null && p.y < y + 0.2; }
   private gone(f: Fuse): boolean { return f.v ? this.g.vehicles.byId(f.id) !== f.v || !f.v.wrecked : !!f.r && (!f.r.on || f.r.uid !== f.uid); }

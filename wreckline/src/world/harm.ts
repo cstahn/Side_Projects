@@ -15,6 +15,7 @@ import { clamp } from '../core/math';
 import type { Physics } from '../physics/physics';
 import { Cookoff, isBottles, isTanker } from '../vehicle/cookoff';
 import { CHAIN, Conductor, sizeOf, type Host, type Slot } from './chain';
+import { TOOLS } from '../score/tuning';
 import { PropBoom } from './propboom';
 import type { ShopGlass } from './shopglass';
 
@@ -33,6 +34,7 @@ export class Harm implements IHarm, Host {
   }
   get waiting(): number { return this.chain.waiting; }
   /** What does harm in this very moment (HarmKind, '' = nothing of ours): a wreck, a broken wall or a fallen house hears it while its event runs. The score pays weapons less than bumpers. */ tool = '';
+  /** What goes off now goes back to a shot, directly or through what the shot has lit. In a race such a bang closes no course (setpieces.ts). */ get shot(): boolean { return this.deep || TOOLS.has(this.tool); } private deep = false;
   private get crash(): boolean { return this.g.modes?.view?.mode === 'pileup'; }
 
   // ---------------------------------------------------------------- the host of the conductor
@@ -51,8 +53,8 @@ export class Harm implements IHarm, Host {
 
   // ---------------------------------------------------------------- the door
   blast(pos: V3, radius: number, power: number, by: ActorId, more?: BlastMore): { cars: number; props: number; houses: number } {
-    const g = this.g, P = g.props as unknown as { smashed?: number; boom?: unknown }, was = P?.smashed ?? 0, lit = this.things.burning.size, h = this.houses, n = more?.kind === 'rocket' || more?.kind === 'finale' ? 0 : this.chain.heard(pos) /* a shot is no link of a chain: what it sets off is the first */; let cars = 0; for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y - pos.y, v.pos.z - pos.z) < radius) cars++;
-    const tool = this.tool; this.tool = more?.kind ?? ''; this.own = this.things.inBlast = true; g.physics.explode(pos, radius, power, by, { ...more, size: more?.size ?? sizeOf(radius), chain: more?.chain ?? (n || undefined) }); this.own = this.things.inBlast = false; this.tool = tool;
+    const g = this.g, P = g.props as unknown as { smashed?: number; boom?: unknown }, was = P?.smashed ?? 0, lit = this.things.burning.size, h = this.houses, n = more?.kind === 'rocket' || more?.kind === 'finale' ? this.chain.hold(pos) : this.chain.heard(pos) /* a shot is no link of a chain: what it sets off is the first */; let cars = 0; for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y - pos.y, v.pos.z - pos.z) < radius) cars++;
+    const tool = this.tool, deep = this.deep; this.tool = more?.kind ?? ''; this.deep = !!more?.shot; this.own = this.things.inBlast = true; g.physics.explode(pos, radius, power, by, { ...more, size: more?.size ?? sizeOf(radius), chain: more?.chain ?? (n || undefined) }); this.own = this.things.inBlast = false; this.tool = tool; this.deep = deep;
     if (n >= CHAIN.say && !this.crash && g.playing) g.events.emit('chainBang', { n, pos: { x: pos.x, y: pos.y, z: pos.z }, by }); return { cars, props: (P?.smashed ?? 0) - was + Math.max(0, this.things.burning.size - lit), houses: this.houses - h };
   }
   hit(pos: V3, dir: V3, power: number, by: ActorId, more?: BlastMore): 'car' | 'prop' | 'house' | 'wall' | 'none' { const was = this.tool; this.tool = more?.kind ?? ''; const what = this.meet(pos, dir, power, by, more); this.tool = was; return what; }
@@ -93,6 +95,6 @@ export class Harm implements IHarm, Host {
   private boards(alpha: number): void {
     const g = this.g, e = this.eye(), view = (g as unknown as { view?: { pose(v: Vehicle, a: number, p: THREE.Vector3, q: THREE.Quaternion): void } }).view; for (const p of this.plates) { let best: Vehicle | null = null, bd = 130; for (const v of g.vehicles.list) if (p.is(v) && !this.cook.spent(v) && !(this.crash && v.wrecked) /* there the fuse belongs to crash/run.ts */) { const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z); if (d < bd) { bd = d; best = v; } } p.mesh.visible = !!best && !!view; if (best && view) { view.pose(best, alpha, p.mesh.position, p.mesh.quaternion); p.mesh.scale.setScalar(best.mods.scale); p.mesh.updateMatrix(); } }
   }
-  reset(): void { this.chain.reset(); this.cook.reset(); this.things.reset(); this.near.length = 0; this.own = false; this.tool = ''; }
+  reset(): void { this.chain.reset(); this.cook.reset(); this.things.reset(); this.near.length = 0; this.own = this.deep = false; this.tool = ''; }
 }
 export const createHarm = (g: Game): Harm => new Harm(g);

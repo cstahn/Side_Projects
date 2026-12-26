@@ -12,26 +12,29 @@ import { floorAt, isHero, isPlayer, same, shove, type Ctx, type EndReason } from
 import { Base } from './base';
 import { BOWL } from '../../world/districts/redrock-roads';
 
+/** In the arena: metres from the thrower to the middle of the ring at least, and metres round the lens in which nothing comes down. */ const ROOM = { near: 14, lens: 17 } as const;
+/** Back onto the floor of the Bowl, `in_` metres before its bank begins. */
+function onFloor(p: V3, in_: number): void { const x = p.x - BOWL.x, z = p.z - BOWL.z, u = Math.hypot(x / (BOWL.rx - in_), z / (BOWL.rz - in_)); if (u > 1 && u < 3) { p.x = BOWL.x + x / u; p.z = BOWL.z + z / u; } }
 const T = TUNE.finale, AT = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } };
 /** Gold, blue, green, violet, apricot: never red or white pairs, which by night could be the lamps of somebody coming towards you. */
 const COLORS = [0xffc24a, 0x5ab4ff, 0x7dff9a, 0xc08bff, 0xffa36a, 0x6ae8e0, 0xffd86a, 0xa0a8ff];
 export interface Shell { x: number; y: number; z: number; /** When it lands, seconds after FIRE. */ t: number; done: boolean; high: boolean; /** Its last half second: where it lands is settled. */ set: boolean }
 
 export class GrandFinale extends Base {
-  readonly id = 'finale' as const; override readonly tied = false; readonly at: V3; readonly shells: Shell[] = []; /** Cars it has thrown about. */ cars = 0; private way: V3; private mesh: THREE.Mesh; private trail = 0; private quiet = true; private tossed = new Set<ActorId>();
+  readonly id = 'finale' as const; override readonly tied = false; readonly at: V3; readonly shells: Shell[] = []; /** Cars it has thrown about. */ cars = 0; private way: V3; private mesh: THREE.Mesh; private trail = 0; private quiet = true; private bowl: boolean; private tossed = new Set<ActorId>();
   constructor(c: Ctx, v: Vehicle) {
-    super(c, v); const { g } = c, w = GrandFinale.place(c, v); this.at = w.pos; this.way = w.dir; this.left = T.wait + T.span; this.mesh = c.art.take('mark'); this.mesh.position.set(w.pos.x, w.pos.y + 0.07, w.pos.z); this.mesh.scale.setScalar(0.01); dials(this.mesh).uCol.value.set(0xffc24a);
+    super(c, v); const { g } = c, w = GrandFinale.place(c, v); this.bowl = c.g.modes?.view?.mode === 'arena'; this.at = w.pos; this.way = w.dir; this.left = T.wait + T.span; this.mesh = c.art.take('mark'); this.mesh.position.set(w.pos.x, w.pos.y + 0.07, w.pos.z); this.mesh.scale.setScalar(0.01); dials(this.mesh).uCol.value.set(0xffc24a);
     // the first one in the middle, the others in a star round it: those that follow each other are never closer than five metres
     const a0 = g.rng.range(0, 6.283); for (let i = 0; i < T.shells; i++) { const a = a0 + ((i * 3) % 7) * ((2 * Math.PI) / 7), r = i ? T.ring - 0.9 : 0, x = w.pos.x + Math.cos(a) * r, z = w.pos.z + Math.sin(a) * r; this.shells.push({ x, y: floorAt(g, x, z, w.pos.y), z, t: T.wait + (i * T.span) / (T.shells - 1), done: false, high: false, set: false }); }
     g.audio.play('whistle', { pos: v.pos, vol: 1.2, rate: 0.8 });
   }
   /** Where the ring lies: round the mark, a little further on when it drives, else straight ahead along the street. Never nearer than 45 m, and further away the faster one goes: a driver should see it, not be in it. */
   static place(c: Ctx, v: Vehicle): { pos: V3; dir: V3 } { return c.g.modes?.view?.mode === 'arena' ? GrandFinale.bowl(c, v) : GrandFinale.street(c, v); }
-  /** In the arena there is no street and no 45 metres: it comes down on the mark, or on the nearest of the others, and always on the floor of the Bowl. */
+  /** In the arena there is no street and no 45 metres: it comes down on the mark, or on the nearest of the others, a little further on when that one is right there, and always on the floor of the Bowl. */
   private static bowl(c: Ctx, v: Vehicle): { pos: V3; dir: V3 } {
     const { g } = c, l = Math.hypot(v.fwd.x, v.fwd.z) || 1, dir = { x: v.fwd.x / l, y: 0, z: v.fwd.z / l }, m = isPlayer(v.id) ? g.weapons?.target : null; let o = m?.v && !m.v.wrecked ? m.v : null, bd = 75;
     if (!o) for (const q of g.vehicles.list) { if (q === v || q.wrecked || !isHero(q) || (!isPlayer(v.id) && q.kind === 'player')) continue; const x = q.pos.x - v.pos.x, z = q.pos.z - v.pos.z, d = Math.hypot(x, z) * (x * dir.x + z * dir.z > 0 ? 1 : 1.8); if (d < bd) { bd = d; o = q; } }
-    const t = T.wait * 0.6, pos = o ? { x: o.pos.x + o.vel.x * t, y: o.pos.y, z: o.pos.z + o.vel.z * t } : { x: v.pos.x + dir.x * 24, y: v.pos.y, z: v.pos.z + dir.z * 24 }, x = pos.x - BOWL.x, z = pos.z - BOWL.z, u = Math.hypot(x / (BOWL.rx - T.ring), z / (BOWL.rz - T.ring)); if (u > 1 && u < 3) { pos.x = BOWL.x + x / u; pos.z = BOWL.z + z / u; }
+    const t = T.wait * 0.6, pos = o ? { x: o.pos.x + o.vel.x * t, y: o.pos.y, z: o.pos.z + o.vel.z * t } : { x: v.pos.x + dir.x * 24, y: v.pos.y, z: v.pos.z + dir.z * 24 }, x = pos.x - v.pos.x, z = pos.z - v.pos.z, d = Math.hypot(x, z); if (d < ROOM.near) { pos.x = v.pos.x + (d > 1 ? x / d : dir.x) * ROOM.near; pos.z = v.pos.z + (d > 1 ? z / d : dir.z) * ROOM.near; } onFloor(pos, T.ring);
     pos.y = floorAt(g, pos.x, pos.z, pos.y); return { pos, dir };
   }
   private static street(c: Ctx, v: Vehicle): { pos: V3; dir: V3 } {
@@ -54,8 +57,12 @@ export class GrandFinale extends Base {
   /** Half a second before it lands: onto a car that is about to be beside it, and never so near to its owner that it would blind them. */
   private settle(s: Shell, i: number, wait: number): void {
     const { g } = this.c, v = this.owner; s.set = true; let best: Vehicle | null = null, bd: number = T.pull; for (const o of g.vehicles.list) { if (o.wrecked || o.id === this.ownerId || (o.kind === 'player' && !isPlayer(this.ownerId))) continue; const x = o.pos.x + o.vel.x * wait, z = o.pos.z + o.vel.z * wait, d = Math.hypot(x - s.x, z - s.z); if (d < bd && Math.hypot(x - this.at.x, z - this.at.z) < T.ring + 3 && Math.abs(o.pos.y - s.y) < 5) { bd = d; best = o; } }
-    if (best) { s.x = best.pos.x + best.vel.x * wait; s.z = best.pos.z + best.vel.z * wait; } if (!same(g, v, this.ownerId) || v.wrecked) return;
+    if (best) { s.x = best.pos.x + best.vel.x * wait; s.z = best.pos.z + best.vel.z * wait; } if (this.bowl) { this.floor(s, wait); return; } if (!same(g, v, this.ownerId) || v.wrecked) return;
     const x = v.pos.x + v.vel.x * wait, z = v.pos.z + v.vel.z * wait; const f = v.speed > 5 && v.fwdSpeed > 0 ? v.vel : v.fwd, l = Math.hypot(f.x, f.z) || 1, d = Math.hypot(s.x - x, s.z - z); if (d >= T.clear && (d > 90 || (s.x - x) * f.x + (s.z - z) * f.z > 0)) return; /* nor behind them, where nobody sees it */ const w = along(this.c, { x, y: v.pos.y, z }, { x: f.x / l, y: 0, z: f.z / l }, T.clear + 6 + (i % 2) * 8), q = i % 3 ? 4.5 : -4.5; s.x = w.pos.x - w.dir.z * q; s.z = w.pos.z + w.dir.x * q; s.y = floorAt(g, s.x, s.z, w.pos.y);
+  }
+  /** In the Bowl one turns round all the time, and there is no street to move on to: a shell comes down where it was meant to, only never right before the lens and never beyond the bank. */
+  private floor(s: Shell, wait: number): void {
+    const { g } = this.c, v = this.owner, e = isPlayer(this.ownerId) ? g.gfx?.camera?.position : null; if (e) { const X = e.x + v.vel.x * wait, Z = e.z + v.vel.z * wait, x = s.x - X, z = s.z - Z, d = Math.hypot(x, z); if (d < ROOM.lens) { s.x = X + (d > 1 ? x / d : v.fwd.x) * ROOM.lens; s.z = Z + (d > 1 ? z / d : v.fwd.z) * ROOM.lens; } } onFloor(s, 1); s.y = floorAt(g, s.x, s.z, s.y);
   }
   private land(s: Shell): void {
     const { g } = this.c, v = this.owner, mine = same(g, v, this.ownerId) ? v : null, rx = -this.way.z, rz = this.way.x, side = (s.x - this.at.x) * rx + (s.z - this.at.z) * rz < 0 ? -1 : 1, p = { x: s.x, y: s.y + 0.8, z: s.z };

@@ -19,7 +19,7 @@ export class Respawn implements GameSystem {
   constructor(private g: Game) {
     // vehicles says who was wrecked; "the player is out" is announced here, once per wreck
     g.events.on('wreck', (e) => { if (e.victim.kind !== 'player' || this.wrecked) return; this.wrecked = true; this.real = this.settled = 0; if (g.playing) g.camera.mode = 'wreck'; g.events.emit('playerWrecked', { by: e.by }); });
-    g.events.on('playerReset', () => { this.wrecked = false; this.stuck = this.flipped = this.pinned = this.rock = 0; trapped = false; if (g.playing && g.camera.mode === 'wreck') g.camera.mode = 'chase'; });
+    g.events.on('playerReset', () => { this.wrecked = false; this.stuck = this.flipped = this.pinned = this.rock = 0; trapped = false; if (g.playing && g.camera.mode === 'wreck') g.camera.mode = 'chase'; const m = this.m.view; if (g.playing && m.phase === 'play' && m.mode !== 'pileup' && !g.settings.v.autoDrive && !g.input.override) { g.input.spent(); g.input.drive.boost = g.vehicles.player.input.boost = false; } /* by hand a turbo ends where it was lit: lifted off its roof or out of a hole the car rolls on, and what is held is gas */ });
   }
   private get m(): Modes { return this.g.modes as Modes; }
   private solid(): void { if (!this.thin) return; ghost(this.g, this.thin, false); this.thin = null; }

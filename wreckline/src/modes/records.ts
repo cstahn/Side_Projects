@@ -10,7 +10,7 @@ import type { Game } from '../core/contracts';
 import { clamp } from '../core/math';
 import { Line } from './line';
 import { network } from './courses';
-import { HOUSE, PAY } from '../score/tuning';
+import { HOUSE, PAY, share } from '../score/tuning';
 
 interface Road { info: RoadInfo; line: Line; a: number; b: number; half: number }
 const MARGIN = 26, AWAY = 1.6;
@@ -20,9 +20,9 @@ export class RoadRecords {
   private roads: Road[] = []; private src: unknown = null; private now: Road | null = null; private s = 0; private away = 0; private bill = 0; private n = 0;
   private fromA = -1; private fromB = -1; // seconds since it passed that end, -1 = clock not running
   constructor(private g: Game) {
-    g.events.on('smash', (e) => { if (e.instigator === 1) this.add(e.value * clamp(e.force, 0.5, 3)); });
+    g.events.on('smash', (e) => { if (e.instigator === 1) this.add(e.value * clamp(e.force, 0.5, 3) * share(g)); });
     g.events.on('wreck', (e: EventMap['wreck']) => { if (e.by === 1 && e.victim.kind !== 'player') this.add(e.victim.def.value * clamp(e.force, 0.6, 3) * (e.cause === 'weapon' ? PAY.weapon : 1)); });
-    g.events.on('houseDown', (e) => { if (e.by === 1) this.add(HOUSE[e.size].pay / PAY.smash); }); // in the money of the things that break: a house is worth a dozen kiosks
+    g.events.on('houseDown', (e) => { if (e.by === 1) this.add((HOUSE[e.size].pay / PAY.smash) * share(g)); }); // in the money of the things that break: a house is worth a dozen kiosks
     g.events.on('playerReset', () => { this.fromA = this.fromB = -1; }); // no records by tow truck
   }
   private add(p: number): void { if (this.now) this.bill += p; }

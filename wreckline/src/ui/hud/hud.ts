@@ -23,7 +23,7 @@ import { Lock } from './lock';
 import { Gauge } from './gauge';
 import { Lane } from './lane';
 import { raceLook } from '../look';
-import { explain, told } from '../words';
+import { explain, roundHow, told } from '../words';
 import { canReset } from '../../modes/respawn';
 import { Aim } from './aim';
 import { ClaimStamp } from './claim';
@@ -280,7 +280,7 @@ export class Hud {
   /** Is there somewhere to go? Then the sign at the top says how. */
   private wayTo(dt: number, ready = false): boolean {
     const v = this.g.modes.view as ModeView & { turn2?: Bend | null; missed?: { t: number; left: number } | null }, R = v.race, C = v.crash, m = v.mode;
-    const go = (to: V3, look: ArrowLook, name: string, id: number, streets = true): boolean => { const W = this.W; W.to = to; W.look = look; W.name = v.via ? 'Back to the road' : title(name); W.id = id; W.aim = v.aim ?? to; W.left = along(v); W.turn = streets ? v.turn : undefined; W.turn2 = v.turn2; W.wrong = !!R?.wrongWay; W.missed = v.missed ?? null; W.fresh = !!v.newTarget; W.around = streets ? v.around : undefined; W.needle = !!v.compass; W.self = this.g.input.device === 'touch' && this.g.settings.v.autoDrive && this.g.settings.v.steerHelp; W.ring = !!v.race && this.rings; W.how = !this.g.settings.v.autoDrive ? (this.device === 'touch' ? 'BRAKE AND STEER' : this.device === 'gamepad' ? 'LT AND THE STICK' : 'S AND A OR D') : this.device === 'touch' ? 'HOLD LEFT OR RIGHT' : this.device === 'gamepad' ? 'HOLD THE STICK' : 'HOLD A OR D'; this.way.update(this.g, dt, W); return true; };
+    const go = (to: V3, look: ArrowLook, name: string, id: number, streets = true): boolean => { const W = this.W; W.to = to; W.look = look; W.name = v.via ? 'Back to the road' : title(name); W.id = id; W.aim = v.aim ?? to; W.left = along(v); W.turn = streets ? v.turn : undefined; W.turn2 = v.turn2; W.wrong = !!R?.wrongWay; W.missed = v.missed ?? null; W.fresh = !!v.newTarget; W.around = streets ? v.around : undefined; W.needle = !!v.compass; W.self = this.g.input.device === 'touch' && this.g.settings.v.autoDrive && this.g.settings.v.steerHelp; W.ring = !!v.race && this.rings; W.how = roundHow(this.g); this.way.update(this.g, dt, W); return true; };
     if (R) { let c: CheckpointView | undefined; for (const q of R.checkpoints) if (q.state === 'next') { c = q; break; } const to = c?.pos ?? v.next, last = R.left <= 1; if (!to || (v.phase !== 'play' && !ready)) return false; return go(to, last ? 'finish' : 'next', last ? 'FINISH' : c?.name ?? '', R.left); }
     if (v.phase === 'play' && (m === 'roam' || m === 'arena') && v.nextName) return v.next ? go(v.next, 'next', v.nextName, 5000 + (hash(v.nextName) % 5000), m === 'roam') : false;   // a job, a rival to follow, the nearest enemy: that comes first
     const G = this.g.modes.goal; if (G && v.phase === 'play' && ((m === 'roam' && v.timeLeft === null) || C?.phase === 'cruise')) return go(C ? G.pos : v.next ?? G.pos, G.kind === 'site' ? 'site' : 'next', G.name, 5000 + (hash(G.kind + G.id) % 5000));   // somewhere the player chose

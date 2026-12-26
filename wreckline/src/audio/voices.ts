@@ -111,7 +111,7 @@ export class Voices {
     let same = 0, oldest: Strip | null = null;
     for (const s of this.strips) {
       if (!s.src || s.name !== r.key) continue;
-      if (def.loop) { s.hold = now + 0.9; if (pos) this.moveTo(s, pos); s.vol = vol; return true; }
+      if (def.loop) { if (pos && s.pos && now < s.hold - 0.55 && loud < s.loud && Math.hypot(pos.x - s.keep.x, pos.z - s.keep.z) > 12) return true; /* two of them at once (a gas main, a burning tanker): the louder one is heard, and it stays where it is */ s.hold = now + 0.9; if (pos) this.moveTo(s, pos); s.vol = vol; s.loud = loud; return true; }
       if (now + delay - s.born < (def.gap ?? 0.045) && (!pos || !s.pos || Math.abs(pos.x - s.keep.x) + Math.abs(pos.z - s.keep.z) < Math.max(7, def.near ?? 0))) {
         if (loud > s.loud * 1.1) { s.loud = loud; s.vol = vol; s.g = loud; s.gain.gain.setTargetAtTime(loud, now, 0.006); }
         this.stats.merged++; return true;

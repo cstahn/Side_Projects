@@ -63,7 +63,7 @@ export class Weapons implements IWeapons {
   }
   postPhysics(dt: number): void { for (const id in this.shooters) this.shooters[id as WeaponId]!.step(dt); }
   update(dt: number, _real: number, alpha: number): void { if (this.ending) { this.ending = false; this.clear(); } for (const id in this.shooters) this.shooters[id as WeaponId]!.draw(dt, alpha); this.box?.draw(alpha, this.racks, this.rockets, this.place() !== 'none'); }
-  private clear(): void { for (const id in this.shooters) this.shooters[id as WeaponId]!.reset(); this.racks.clear(); this.aim.clear(); this.foes.reset(); }
+  private clear(): void { for (const id in this.shooters) this.shooters[id as WeaponId]!.reset(); this.racks.clear(); this.aim.clear(); this.foes.reset(); this.clicked = -1; /* the clock begins again */ }
   reset(): void { this.ending = false; this.clear(); }
 }
 export const createWeapons = (g: Game): Weapons => new Weapons(g);

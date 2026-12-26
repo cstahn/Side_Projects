@@ -49,7 +49,7 @@ export function createVehicles(g: Game): Vehicles {
     env.feel = feelNow(g); v.kind = kind; v.id = o.id ?? nextId++; v.mods.mass = v.mods.scale = v.mods.ram = v.mods.bounce = v.mods.gravity = 1;
     setupCar(v, def, env); if (!fresh) v.body.setEnabled(true);
     paint(v, o); v.boost = 0; v.boostMax = 1; v.wetGrip = 1; v.up_engine = v.up_armour = v.up_nitro = 1; v.draft = 0; v.shotMode = false; v.shotsFired = v.slipsUsed = 0;
-    Object.assign(v.input, noInput()); v.rig.indicator = 0; v.rig.dentCount = 0; v.rig.spin.fill(0); v.airTime = 0; v.sinceHit = 99; v.hand = v.help = v.holdOn = v.halt = v.pivotT = 0; v.roadH = v.aboutH = NaN; Object.assign(v.corner, noCorner()); /* it may have been the player's a moment ago: a rival gets none of that help */
+    Object.assign(v.input, noInput()); v.rig.indicator = 0; v.rig.dentCount = 0; v.rig.spin.fill(0); v.airTime = 0; v.sinceHit = 99; v.freeShot = v.hand = v.help = v.holdOn = v.halt = v.pivotT = 0; v.roadH = v.aboutH = NaN; Object.assign(v.corner, noCorner()); /* it may have been the player's a moment ago: a rival gets none of that help */
     put(v, pos, heading, o.speed ?? 0, true); v.loose = !!o.loose;
     if (kind === 'player') list.unshift(v); else list.push(v); ids.set(v.id, v); return v;
   }
@@ -77,7 +77,7 @@ export function createVehicles(g: Game): Vehicles {
     v.hit.fill(0); copy(v.gn, up); v.aimX = fw.x; v.aimZ = fw.z; v.rig.susp.fill(0); v.rig.steer = 0; v.rig.brakeLight = v.rig.reverse = false; if (v.kind !== 'traffic' || repair) v.rig.indicator = 0;
     if (v.flat) { v.flat = v.rig.flat = 0; solid(v); }
     if (repair) clearDamage(v); else v.health = Math.max(v.health, 0.35);
-    v.anyLoose = !repair; if (v.kind === 'player') { Object.assign(v.corner, noCorner()); v.aboutH = NaN; } // the corner it was in is somewhere else now
+    v.anyLoose = !repair; if (v.kind === 'player') { Object.assign(v.corner, noCorner()); v.corner.free = v.hand > 0; v.aboutH = NaN; } // the corner it was in is somewhere else now. pivotT stays: BRAKE and full lock still held from the hole it was lifted out of would turn the car round again at once, away from the way it was put to face
   }
   /** Rotation from right, up, forward. */
   function basis(v: Car, r: V3, u: V3, f: V3): void {
@@ -368,7 +368,7 @@ export function createVehicles(g: Game): Vehicles {
     x = Math.min(x, BLAST.once, BLAST.all - sum, v.health - BLAST.floor); if (x > 0) { L.push({ t, x }); v.health -= x; }
   }
   ev.on('explosion', (e) => {
-    const rough = !(phys as { gentle?: number }).gentle, cause = rough || e.kind === 'setpiece' ? 'setpiece' : e.kind === 'rocket' || e.kind === 'ball' || e.kind === 'finale' ? 'weapon' : 'blast';
+    const rough = !(phys as { gentle?: number }).gentle, cause = e.kind === 'rocket' || e.kind === 'ball' || e.kind === 'finale' ? 'weapon' /* also on the way to a crash site, where the old rules hold */ : rough || e.kind === 'setpiece' ? 'setpiece' : 'blast';
     for (const v of list) {
       if (v.id === e.spare) continue;
       const dx = v.pos.x - e.pos.x, dy = v.pos.y + 0.6 - e.pos.y, dz = v.pos.z - e.pos.z, d = Math.hypot(dx, dy, dz); if (d > e.radius) continue;

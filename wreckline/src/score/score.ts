@@ -23,7 +23,7 @@ import { clamp, dot } from '../core/math';
 import { BoostBank } from './boost';
 import { Chain } from './chain';
 import { airName, chainName, counted, driftName, mixedSmash, nearName, propName, shotName, spinName, streakLabel, wallName, wreckName } from './labels';
-import { BOOST, CHAIN, HOUSE, MAYHEM, MERGE, PAY, STREAK, WATCH, WRECKED } from './tuning';
+import { BOOST, CHAIN, HOUSE, MAYHEM, MERGE, PAY, STREAK, TOOLS, WATCH, WRECKED } from './tuning';
 import { PlayerWatch, type HeldSink } from './watch';
 import { CLAIM, claimOf, claimWord } from './insurance';
 import { Rescue } from './rescue';
@@ -38,7 +38,7 @@ export interface RunStats {
 export interface Score extends IScore { readonly run: RunStats }
 
 type GroupId = 'smash' | 'chain' | 'boom' | 'hit' | 'scrap' | 'wall' | 'shot';
-/** What the player's weapons are called in an event (HarmKind). */ const TOOLS = new Set<string | undefined>(['rocket', 'ball', 'finale']);
+
 /** Several small events shown as one action. */
 interface Group { type: string; one: string; many: string; n: number; mixed: boolean; start: number; last: number; told: number; owed: number; serial: number; kind: ActionKind }
 const NOWHERE: V3 = { x: 0, y: 0, z: 0 };
@@ -377,7 +377,7 @@ class ScoreSystem implements Score, HeldSink {
   }
   /** A weapon has wrecked it: half of everything a ram brings. */
   private shot(e: EventMap['wreck'] & { tool: string }, points: number): void {
-    const v = e.victim, me = this.car, k = PAY.weapon, rival = v.kind === 'rival', s = this.streak.count, D = this.shotDown; this.run.shot++; if (rival) this.run.shotRivals++; else if (v.heavy) this.run.shotHeavies++; D.push({ v, t: this.clock }); if (D.length > 24) D.shift(); if (rival && me && has(me, 'repossessed')) this.loot(me, v);
+    const v = e.victim, me = this.car, k = PAY.weapon, rival = v.kind === 'rival', s = this.streak.count, D = this.shotDown; this.run.shot++; if (rival) this.run.shotRivals++; if (v.heavy) this.run.shotHeavies++; D.push({ v, t: this.clock }); if (D.length > 24) D.shift(); if (rival && me && has(me, 'repossessed')) this.loot(me, v);
     const who = rival ? this.g.rivals?.list.find((r) => r.vehicle === v)?.name : undefined; if (v.heavy || who) this.action('weapon', v.heavy ? 'HEAVY DUTY' : `${who} wrecked`, points, { pos: e.pos, mult: v.heavy ? CHAIN.heavyMult * k : 0 });
     else { this.merge('shot', 'weapon', e.tool, '', '', points, e.pos); const n = this.groups.shot.n; if (e.tool === 'ball' && (n === 3 || n === 6)) this.g.ui?.callout?.(shotName('ball', n), `${n} cars, one ball`, 'hot'); }
     if (me) { this.bar.stretch(me, k * (v.heavy ? BOOST.stretchHeavy : rival ? BOOST.stretchRival : BOOST.stretchTraffic)); this.bar.give(me, k * (v.heavy ? BOOST.wreckHeavy : rival ? BOOST.wreckRival : BOOST.wreck)); }

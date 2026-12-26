@@ -82,7 +82,7 @@ export function chunksNear(g: Game, pos: V3, r: number, max: number, skip: Set<n
   ph.world.bodies.forEach((b) => {
     if (out.length >= max || !b.isDynamic() || !b.isEnabled() || skip.has(b.handle) || b.numColliders() === 0) return;
     b.translation(P); const dx = P.x - pos.x, dy = P.y - pos.y, dz = P.z - pos.z; if (dx * dx + dy * dy + dz * dz > r2) return;
-    const ref = ph.ref(b.collider(0).handle); if (ref?.kind === 'debris') out.push(b);
+    const ref = ph.ref(b.collider(0).handle); if (ref?.kind === 'debris' && ref.until !== Infinity /* a bowling ball or an iron ball stays its owner's as long as it rolls */) out.push(b);
   });
   return out;
 }

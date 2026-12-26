@@ -22,7 +22,7 @@ export const PAY = { damage: 90, /** Part of it for a hit that was somebody else
 /** Below a quarter of your weight it is no fight any more, and pays accordingly. Only the bus and the tanker are that big. */ const THUG = 0.24;
 const EYE: V3 = { x: 0, y: 0, z: 0 };
 /** How far behind, and how far off the tail (radians), an enemy may be for the car to find him by itself. */ const TAIL = { far: 34, wide: 0.75 } as const;
-/** The bow in which the bank turns a car back: radius in metres, fastest turn in radians per second, and the speed it keeps. */ const TURN = { r: 10, most: 4.4, speed: 40 } as const, smoothly = (over: number): number => clamp((over - 0.2) / 2, 0, 1);
+/** The bow in which the bank turns a car back: radius in metres, fastest turn in radians per second, the speed it keeps, and how much faster it goes the long way round. */ const TURN = { r: 10, most: 4.4, speed: 40, long: 1.6 } as const, smoothly = (over: number): number => clamp((over - 0.2) / 2, 0, 1);
 const HEAL = { wait: 4.5, rate: 0.07, power: 0.35 } as const;
 
 /**
@@ -134,13 +134,13 @@ export class Arena implements Rules {
     if (this.knows || this.tips <= 0 || this.told || v.wrecked || this.m.view.timeUsed < 8 || (this.waitT -= dt) > 0 || !this.behind(30, 0.7)) return; this.tips--; this.tipT = 3.5; this.waitT = 20; g.ui.hint('HOLD BRAKE: RAM THEM TAIL FIRST');
   }
   private knows = false; private tips = 0; private tipT = 0; private waitT = 0;
-  /** Which way round a car is being turned back, -1 or 1, while it is on the bank. */ private turn = new Map<number, number>();
+  /** Which way round a car is being turned back while it is on the bank: -1 or 1, more = the long way. */ private turn = new Map<number, number>();
   /** THE BANK IS A TURNTABLE: whoever drives up it is led round in a tight bow and leaves it towards the middle with the speed they came with, by themselves and without a thumb (a player who drives by hand: with it). Before, a car with automatic gas climbed until it stood on its tail. nx, nz = outwards. */
   private swing(v: Vehicle, nx: number, nz: number, over: number, dt: number): void {
     const s = v.speed, vx = this.tv.x, vz = this.tv.z, hs = Math.hypot(vx, vz), out = hs > 0.1 ? (vx * nx + vz * nz) / hs : 0; if (v.fwdSpeed < -0.3 && Math.abs(v.input.steer) > 0.15) { this.turn.delete(v.id); return; } /* backing into somebody by thumb: the thumb decides */ if (v.wrecked || v.grounded < 1 || hs < 5 || out < -0.55) { if (over < 0.6 || out < -0.55) this.turn.delete(v.id); return; }
     let w = this.turn.get(v.id) ?? 0; if (!w) { const t = vx * -nz + vz * nx, st = v.input.steer * (v.fwdSpeed < 0 ? -1 : 1); w = Math.abs(t) > hs * 0.12 ? (t > 0 ? 1 : -1) : Math.abs(st) > 0.15 ? (st > 0 ? 1 : -1) : (v.fwd.x * -nz + v.fwd.z * nx) > 0 ? 1 : -1; this.turn.set(v.id, w); }
-    if (v.kind === 'player' && (v as Car).hand && Math.abs(v.input.steer) > 0.15) { w = Math.sign(v.input.steer) * (v.fwdSpeed < 0 ? -1 : 1); this.turn.set(v.id, w); } /* by hand the thumb picks the side, at any moment */
-    const rate = clamp(Math.max(hs, 14) / (TURN.r - Math.min(3, over * 0.25)), 1.4, TURN.most) * smoothly(over), a = w * rate * dt, c = Math.cos(a), q = Math.sin(a), keep = Math.max(1, Math.min(1.02, Math.min(s, TURN.speed) / Math.max(1, hs))); this.tv.x = (vx * c - vz * q) * keep; this.tv.z = (vx * q + vz * c) * keep; if (this.tv.y > 3) this.tv.y *= 1 - Math.min(1, 7 * dt); v.body.setLinvel(this.tv, true);
+    if (v.kind === 'player' && (v as Car).hand && Math.abs(v.input.steer) > 0.15) { const side = Math.sign(v.input.steer) * (v.fwdSpeed < 0 ? -1 : 1), long = (vx * -nz + vz * nx) * side < 0; if (long || side !== Math.sign(w)) this.turn.set(v.id, (w = long ? side * TURN.long : side)); } /* by hand the thumb picks the side, at any moment. Against the way the car slants that is the long way round, and it leads straight up the wall: at the usual pace the car ended there on its nose, so it comes round faster, and a slow car as fast as a quick one */
+    const rate = clamp(Math.max(hs, Math.abs(w) > 1 ? 28 : 14) / (TURN.r - Math.min(3, over * 0.25)), 1.4, TURN.most) * smoothly(over), a = w * rate * dt, c = Math.cos(a), q = Math.sin(a), keep = Math.max(1, Math.min(1.02, Math.min(s, TURN.speed) / Math.max(1, hs))); this.tv.x = (vx * c - vz * q) * keep; this.tv.z = (vx * q + vz * c) * keep; if (this.tv.y > 3) this.tv.y *= 1 - Math.min(1, 7 * dt); v.body.setLinvel(this.tv, true);
     const back = v.fwdSpeed < -1 ? Math.PI : 0, e = wrapPi(headingOf(this.tv.x, this.tv.z) + back - headingOf(v.fwd.x, v.fwd.z)); v.body.angvel(this.tv); this.tv.y += (clamp(e * 7 - w * rate, -6, 6) - this.tv.y) * Math.min(1, 12 * dt); v.body.setAngvel(this.tv, true); v.body.linvel(this.tv);
   }
   /** The upper half of the bank pushes back, harder the higher you are. The gates are no way out either. */

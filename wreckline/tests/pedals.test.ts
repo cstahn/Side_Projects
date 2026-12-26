@@ -39,4 +39,5 @@ describe('core/input.ts', () => {
 });
 test('the bar is empty: said once it is, not while DRIFT pauses the flame, and never for a robot', () => {
   const p = { boosting: false, wrecked: false, stun: 0, boost: 0.02, shotMode: true, slipReady: 0, freeShot: 0 }, i = { drive: { boost: true }, override: null as unknown }; expect(dry(p, i)).toBe(true); expect(dry({ ...p, boost: 0.4 }, i)).toBe(false); expect(dry({ ...p, boosting: true }, i)).toBe(false); expect(dry({ ...p, slipReady: 2 }, i)).toBe(false); expect(dry(p, { ...i, override: {} })).toBe(false); expect(dry(p, { ...i, drive: { boost: false } })).toBe(false);
+  expect(dry({ ...p, boost: 1, wrecked: true }, i), 'a turbo ends with the car: what is still held when it is back on the road is gas').toBe(true); expect(dry({ ...p, boost: 1, wrecked: true }, { ...i, override: {} })).toBe(false);
 });

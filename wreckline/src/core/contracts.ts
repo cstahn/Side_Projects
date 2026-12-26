@@ -197,7 +197,7 @@ export interface IPhysics {
 
 // ------------------------------------------------------------------ harm and houses
 /** `power` everywhere = metres per second of a car of 1,400 kg: props break at 5 to 20, traffic at 6, racers at 17, set pieces at 9 to 11. */
-export interface BlastMore { size?: BlastSize; look?: BlastLook; kind?: HarmKind; /** Its own weapon: no push, no dent, no harm for this car. */ spare?: Vehicle | null; chain?: number; /** Throws cars this way instead of straight out (out of the lane). */ away?: V3 }
+export interface BlastMore { size?: BlastSize; look?: BlastLook; kind?: HarmKind; /** Its own weapon: no push, no dent, no harm for this car. */ spare?: Vehicle | null; chain?: number; /** Throws cars this way instead of straight out (out of the lane). */ away?: V3; /** A weapon has lit it, however many bangs lie between. */ shot?: boolean }
 export interface Bang extends BlastMore { pos: V3; radius: number; power: number; by: ActorId; /** Seconds from now, at the earliest. */ wait?: number; /** Runs in the step of the bang, just before it. */ then?: () => void }
 export interface IHarm extends GameSystem {
   /** Now: pushes bodies, breaks props, glass and houses, tells everybody ('explosion'). */ blast(pos: V3, radius: number, power: number, by: ActorId, more?: BlastMore): { cars: number; props: number; houses: number };

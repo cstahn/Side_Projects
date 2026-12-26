@@ -114,7 +114,7 @@ A real iPhone threw v0.3 out. The whole story is in `docs/PHONE-v0.3.1.md`. Ever
 - `ModeView.path` is the way for the maps, always there when there is a goal. `ModeView.route` is only the arrows on the road and has its own switch.
 
 **Things that blow up and fall**
-- One door for harm: `g.harm` (`world/harm.ts`). `blast()` is now, `later()` waits for its turn, `hit()` is one solid blow at one point. `harm.tool` names the weapon at work, so that the score knows. Nobody sends `explosion` by hand.
+- One door for harm: `g.harm` (`world/harm.ts`). `blast()` is now, `later()` waits for its turn, `hit()` is one solid blow at one point. `harm.tool` names the weapon at work, so that the score knows; `harm.shot` stays true for whatever a shot has lit, however many bangs lie between: in a race nothing of that closes the course. Nobody sends `explosion` by hand.
 - The conductor (`world/chain.ts`) lets one bang follow the other, every 0.34 s near the camera. Crash Mode keeps its own beat.
 - A blast never wrecks a car that somebody drives, and pushes it by 3 m/s at most.
 - A house that falls is one line in `world/houses-list.ts`; then `node tools/lots.mjs check` and a bake. Its parts (`houses-kinds.ts`, `houseparts.ts`) stand in the table of props: standing or in ruins it costs no draw call. Lots are taken after the districts have built, so that nobody's dice move.

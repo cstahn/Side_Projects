@@ -145,7 +145,8 @@ export class Modes implements IModes {
     const v = this.g.vehicles.player; if (this.live) this.here();
     this.session ??= { score: 0, pos: { ...v.pos }, heading: Math.atan2(-v.fwd.x, -v.fwd.z), broken: [] }; const at = this.live ? this.cur.wayOut?.() : null; if (at) Object.assign(this.session, at); this.returning = true; this.g.startRun('roam', FREE); }
   /** The street as it is now, for the way back. startRun() puts everything up again before anybody is asked. (Hour and weather: light.ts.) */
-  noteStreet(): void { const b = (this.g.props as unknown as { broken?: readonly number[] }).broken; if (b && b.length !== this.broken.length) this.broken = b.slice(); }
+  noteStreet(): void { const b = (this.g.props as unknown as { broken?: readonly number[] }).broken; if (b && (b !== this.street || b.length !== this.broken.length)) { this.street = b; this.broken = b.slice(); } }
+  /** The list noteStreet() saw last: a hole that made room for a new one leaves the length as it was, but it is another list then. */ private street: readonly number[] | null = null;
   /** Midnight Rush from wherever you are in free roam. */
   rush(): void { if (this.live && this.event.id === FREE) this.g.startRun('roam', RUSH); }
 
@@ -174,7 +175,7 @@ export class Modes implements IModes {
     if (v.phase === 'countdown') { this.count(dt); return; }
     if (v.phase === 'outro') { if (v.mode === 'roam') { this.skip ||= g.input.pressed('confirm') || g.input.pressed('bank'); (g.input as unknown as { flush?(): void }).flush?.(); } /* time is up: no button does anything any more, but one press still closes the picture */ if (this.honour.mode !== 'off') this.honour.step(dt); this.cur.step(dt); return; }
     if (v.phase !== 'play') return;
-    v.timeUsed += dt; if (this.heldN) this.pin(dt, v.timeUsed); if (this.revving) this.rev(dt); if (this.waiting && g.input.drive.throttle > 0.3) { this.waiting = false; if (v.timeUsed < 4) this.push(LAUNCH.none); }
+    v.timeUsed += dt; if (this.heldN) this.pin(dt, v.timeUsed); if (this.revving) this.rev(dt); if (this.waiting && g.input.drive.throttle > 0.3) { this.waiting = false; const p = g.vehicles.player; if (v.timeUsed < 4 && !p.wrecked && p.sinceHit > v.timeUsed) this.push(LAUNCH.none); /* the push off the line is for a car that still stands on it: one that has been run into drives off like any other */ }
     const L = this.event.later; if (L && !this.turned && v.timeUsed > L.at) { this.turned = true; g.sky.setWeather(L.weather, 14); this.say('weather', 'cool', 2); }
     if (!v.crash || v.crash.phase === 'cruise') this.records.step(dt); this.cur.step(dt);
   }

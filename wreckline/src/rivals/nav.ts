@@ -140,7 +140,7 @@ export class Nav {
     if (heading !== undefined && e.back >= 0 && Math.abs(wrapPi(this.headingAt(e, bs) - heading)) > Math.PI / 2) { e = this.edges[e.back]; out.edge = e.id; out.s = e.len - bs; out.side = -bl; } return out;
   }
   /** Every open road near a place, each direction by itself. For putting a car back: which of them leads where it wants to go? */
-  around(p: V3, reach: number, /** Tracks and alleys too. */ cuts = false): Spot[] { const out: Spot[] = []; for (const e of this.edges) { if ((e.cut && !cuts) || this.shut.has(e.id)) continue; const n = nearestOn(e, p); if (n.d <= reach && Math.abs(n.y - p.y) < 9) out.push({ edge: e.id, s: n.s, side: 0, dist: n.d }); } return out; }
+  around(p: V3, reach: number, /** Tracks and alleys too. */ cuts = false, /** Metres of height more for every metre away: a bridge overhead is another road, the one at the foot of the hill eighty metres off is not. */ slope = 0): Spot[] { const out: Spot[] = []; for (const e of this.edges) { if ((e.cut && !cuts) || this.shut.has(e.id)) continue; const n = nearestOn(e, p); if (n.d <= reach && Math.abs(n.y - p.y) < 9 + n.d * slope) out.push({ edge: e.id, s: n.s, side: 0, dist: n.d }); } return out; }
   headingAt(e: Edge, s: number): number { let i = 0; while (i < e.pts.length - 2 && e.cum[i + 1] <= s) i++; return hd(e.pts[i], e.pts[i + 1]); }
   pointAt(e: Edge, s: number, out: V3): V3 { let i = 0; while (i < e.pts.length - 2 && e.cum[i + 1] <= s) i++; const a = e.pts[i], b = e.pts[i + 1], t = clamp((s - e.cum[i]) / (e.cum[i + 1] - e.cum[i] || 1), 0, 1); out.x = a.x + (b.x - a.x) * t; out.y = a.y + (b.y - a.y) * t; out.z = a.z + (b.z - a.z) * t; return out; }
   /** Every road that passes within `reach` of a checkpoint, in every direction it can be driven. */

@@ -1,7 +1,7 @@
 import type { RoadInfo } from '../core/types';
 import type { EventMap, V3 } from '../core/types';
 import { clamp } from '../core/math';
-import { PAY } from '../score/tuning';
+import { PAY, share } from '../score/tuning';
 import { Tint } from './gear';
 import { Job, type Finish } from './job';
 import { Route, roadPoint } from './road';
@@ -54,7 +54,7 @@ export class RoadBoss extends Job {
   }
   late(): Finish { return this.kind === 'time' ? { won: false, text: 'SECOND PLACE', sub: this.yours ? `Your own ${this.par.toFixed(1)} s stand.` : `${this.who}'s ${this.par.toFixed(1)} s stand. ${BOSSES[this.boss][1]}` } : { won: false, text: 'LIGHT DUSTING', sub: `${num(this.bill)} of damage. The road has had worse winters.` }; }
   private add(points: number): void { if (this.off <= 0) this.bill += points; }
-  override smash(e: EventMap['smash']): void { if (e.instigator === 1) this.add(e.value * clamp(e.force, 0.5, 3)); }
+  override smash(e: EventMap['smash']): void { if (e.instigator === 1) this.add(e.value * clamp(e.force, 0.5, 3) * share(this.g)); }
   override wreck(e: EventMap['wreck']): void { if (e.by === 1 && e.victim !== this.me) this.add(e.victim.def.value * clamp(e.force, 0.6, 3) * (e.cause === 'weapon' ? PAY.weapon : 1)); }
   override draw(): void {
     const K = this.k.gear; if (this.kind === 'damage') return; if (!this.run) K.beacon(this.startP, Tint.stunt, 1.1); K.beacon(this.endP, Tint.target, 1.2);

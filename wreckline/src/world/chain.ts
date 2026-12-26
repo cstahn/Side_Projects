@@ -44,6 +44,8 @@ export class Conductor {
   heard(p: V3): number {
     if (dist(p, this.h.eye()) > CHAIN.near) return 0; this.n = this.quiet < CHAIN.quiet && dist(p, this.last) < CHAIN.reach ? this.n + 1 : 1; this.quiet = 0; this.last.x = p.x; this.last.y = p.y; this.last.z = p.z; this.rest = this.h.beat(); return this.n;
   }
+  /** A shot went off here: it is no link of a chain, but the next bang keeps its distance in time all the same. */
+  hold(p: V3): number { if (dist(p, this.h.eye()) <= CHAIN.near) this.rest = this.h.beat(); return 0; }
   private fire(s: Slot): void {
     s.on = false; let n = 1; const all = [s]; if (this.h.beat() > 0) for (const q of this.list) if (q.on && q !== s && (q.left <= 0 || q.now) && dist(q.pos, s.pos) < CHAIN.join) { q.on = false; all.push(q); n++; }
     if (n > 1) { // one bang for all of them: the biggest, bigger still, in the name of the player if they lit any of it. Whoever draws itself another way does not decide how the others look

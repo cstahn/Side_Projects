@@ -54,6 +54,9 @@ export const PAY = {
   weaponForce: 2.5,                                         // ... of an ordinary ram (3 is the middle of 600 of them): how hard a rocket hits says nothing about the driver. Any higher, and a gentle ram would pay less
   tagMin: 12,                                               // smaller gains do not fly a number across the screen
 } as const;
+/** The weapons by the names they have in an event (HarmKind). */ export const TOOLS: ReadonlySet<string | undefined> = new Set(['rocket', 'ball', 'finale']);
+/** What harm pays in this very moment: PAY.weapon while a weapon does it (world/harm.ts says so), else all of it. */
+export const share = (g: { harm?: unknown }): number => (TOOLS.has((g.harm as { tool?: string } | undefined)?.tool) ? PAY.weapon : 1);
 
 /** A HOUSE COMES DOWN (world/houses.ts), by size; XL = a petrol station. Points before the multiplier, share of a turbo bar, and what everybody hears. It is one new trick in the chain, its walls are another. */
 export const HOUSE = {

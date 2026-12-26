@@ -23,7 +23,7 @@ export class Foes {
   /** May anybody aim at the player? */
   private fair(): boolean {
     const g = this.g, p = g.vehicles.player, m = g.modes.view, now = g.time.now; if (p.wrecked || now < this.calm || this.P?.peace === false || this.hunt || m.phase !== 'play') return false;
-    const R = m.race, F = R?.checkpoints?.at(-1)?.pos; return !(R && F && R.left <= 1 && Math.hypot(F.x - p.pos.x, F.z - p.pos.z) < FOE.end);
+    const R = m.race, F = R?.checkpoints?.at(-1)?.pos; return !(R && F && R.left <= 1 && Math.hypot(F.x - p.pos.x, F.z - p.pos.z) < FOE.end + p.speed * FOE.warn /* the shot comes that much later */);
   }
   step(dt: number, on: boolean): void {
     const g = this.g, m = g.modes?.view, p = g.vehicles.player; this.tick++; this.gap -= dt; if (!on || !m || m.phase !== 'play') { if (this.hunt || this.warning) this.quiet(); return; } this.swerve(dt, p);

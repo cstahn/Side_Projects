@@ -1,5 +1,5 @@
 /** The rules of the right thumb, on the real places of the buttons and with the real pedal machine (src/core/pedals.ts). */
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { GasPedal } from '../src/core/pedals';
 import { PLACES, Thumbs, type Hold } from '../src/ui/hud/thumbs';
 
@@ -52,4 +52,26 @@ describe('the phone', () => {
   });
   test('a finger the phone takes away is no tap; letting go of everything lets go of everything', () => { const h = hand(); h.down('gas'); h.wait(0.1); h.T.up(1, 0); h.wait(0.05); h.down('gas'); expect(h.G.state).toBe('gas'); h.down('drift', 0, 0, 2); h.T.release(); expect([h.G.state, h.drift.at(-1), h.T.gasOn]).toEqual(['up', false, false]); h.wait(1); h.up(); expect(h.G.state).toBe('up'); });
   test('FIRE goes away under the thumb (a wreck): the thumb lies on GAS', () => { const h = hand(); h.down('gas'); roll(h, 'gas', 'fire', 0.1); h.T.show('fire', false); expect([h.T.pads.fire.n, h.T.pads.gas.n, h.G.state]).toEqual([0, 1, 'gas']); expect(h.log).toEqual(['gas', 'fire']); });
+});
+/** The real Touch (src/ui/hud/touch.ts) and the real Input on a pretend page: just enough of one for a finger. */
+describe('the big button in the game', () => {
+  const page = async () => {
+    type On = Record<string, ((e: any) => void)[]>; const on: On = {}, listen = (n: string, f: (e: any) => void) => { (on[n] ??= []).push(f); };
+    class El { on: On = {}; cls = new Set<string>(); style = { setProperty() {} }; dataset = {}; textContent = ''; className = ''; content: any; offsetWidth = 100; offsetHeight = 30; set innerHTML(_: string) { this.content = { firstElementChild: new El() }; } append() {} replaceChildren() {} replaceWith() {} setAttribute() {} getAttribute() { return ''; } remove() {} animate() { return null; } setPointerCapture() {} querySelector() { return new El(); } querySelectorAll() { return [0, 1, 2, 3].map(() => new El()); } getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
+      classList = { add: (...c: string[]) => c.forEach((x) => this.cls.add(x)), remove: (...c: string[]) => c.forEach((x) => this.cls.delete(x)), contains: (c: string) => this.cls.has(c), toggle: (c: string, v?: boolean) => { const q = v ?? !this.cls.has(c); if (q) this.cls.add(c); else this.cls.delete(c); return q; } };
+      addEventListener(n: string, f: (e: any) => void) { (this.on[n] ??= []).push(f); } fire(n: string, e: object) { for (const f of this.on[n] ?? []) f({ preventDefault() {}, stopPropagation() {}, ...e }); } }
+    vi.stubGlobal('document', { createElement: () => new El(), createElementNS: () => new El(), createTextNode: () => ({ nodeValue: '' }), addEventListener: listen, querySelector: () => null, hidden: false, documentElement: new El(), body: null }); vi.stubGlobal('window', { addEventListener: listen, removeEventListener() {} }); vi.stubGlobal('addEventListener', listen); vi.stubGlobal('matchMedia', () => ({ matches: true })); vi.stubGlobal('HTMLInputElement', class {}); vi.stubGlobal('navigator', { getGamepads: () => [], userAgent: 'iPhone', maxTouchPoints: 5 });
+    const { Input } = await import('../src/core/input'), { Touch } = await import('../src/ui/hud/touch'), view: any = { phase: 'play', mode: 'race', race: null, crash: null }, g: any = { settings: { v: { autoDrive: false, steering: 'thumb', steerSense: 1, tiltSense: 1, leftHanded: false } }, vehicles: { player: { wrecked: false, wreckTime: 0, boost: 1, boostMax: 1, boosting: false, speed: 20, corner: null } }, modes: { view }, haptics: { pulse() {} }, audio: { play() {} }, powerups: { active: () => null, held: () => null }, weapons: null, save: { d: { words: [] }, touch() {} } };
+    const I = (g.input = new Input(g)); for (const f of on.touchstart) f({}); const T: any = new Touch(g); T.layout({ w: 844, h: 390, l: 47, r: 47, t: 0, b: 21, rim: 0, off: 0, u: 1, touch: true, lefty: false, short: false }); T.setVisible(true); let now = 1000; const at = (id: Hold) => ({ pointerId: 1, timeStamp: now, clientX: T.thumbs.pads[id].x, clientY: T.thumbs.pads[id].y });
+    /** One step of the game, then the picture. True = this step skips the opening shot (modes.ts). */ const step = (n = 1) => { let skip = false; for (let i = 0; i < n; i++) { I.fixedUpdate(); skip ||= I.fresh() || I.pressed('confirm'); I.update(1 / 60, 1 / 60); T.update(1 / 60); now += 1000 / 60; } return skip; }; step(2);
+    return { I, view, step, down: (id: Hold) => T.area.fire('pointerdown', at(id)), move: (id: Hold) => T.area.fire('pointermove', at(id)), up: () => T.area.fire('pointerup', at('gas')) };
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+  test('GAS skips the opening shot of a race; a thumb that lies there already or slides over does not, and a new press does', async () => {
+    const h = await page(), { view, step } = h; view.phase = 'intro'; expect(step(30)).toBe(false); h.down('gas'); expect(step(3), 'a press').toBe(true); expect(step(30), 'held on: said once').toBe(false); expect(h.I.pedal).toBe('gas'); h.up(); expect(step(5)).toBe(false);
+    view.phase = 'play'; h.down('gas'); step(5); view.phase = 'intro'; expect(step(60), 'it lay there before').toBe(false); h.up(); step(2); h.down('gas'); expect(step(2)).toBe(true); h.up(); step(60); h.down('drift'); expect(step(5)).toBe(false); h.move('gas'); expect(step(5), 'slid over from DRIFT').toBe(false); h.up();
+  });
+  test('at the lights pumping is no double tap, and in play GAS presses nothing else', async () => {
+    const h = await page(), { view, step, I } = h; view.phase = 'countdown'; for (let i = 0; i < 4; i++) { h.down('gas'); step(4); expect(I.pedal).toBe('gas'); h.up(); step(4); } view.phase = 'play'; step(60); h.down('gas'); let other = false; for (let i = 0; i < 10; i++) { step(); other ||= I.pressed('confirm'); } expect(other, 'or it would take every offer in free roam').toBe(false); h.up(); step(4); h.down('gas'); step(2); expect(I.pedal).toBe('turbo'); h.up();
+  });
 });

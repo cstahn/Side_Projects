@@ -19,9 +19,10 @@ const dist = (a: { x: number; z: number }, b: { x: number; z: number }): number 
 
 export class PropBoom {
   private lit_ = new Map<number, Slot>(); private going = -1; private seen = 0; private poles: Spot[] = []; private lamps: Spot[] = []; private taps: Spot[] = []; private dead = new Set<number>(); /** Everything that blows up. */ readonly hot: Spot[] = [];
-  private todo: { t: number; f: () => void }[] = []; private rockets: { r: Loose; uid: number; t: number; d: V3; puff: number; by: ActorId }[] = [];
+  private todo: { t: number; /** late = seconds past its moment */ f: (late: number) => void }[] = []; private rockets: { r: Loose; uid: number; t: number; d: V3; puff: number; by: ActorId }[] = [];
   constructor(private g: Game, private c: Conductor, private cook: Cookoff) { const P = this.props; if (P) P.boom = this; drawBoom(g.assets); cook.rocket = (p, by) => this.rocket(p, by); }
   private get props(): Things { return this.g.props as unknown as Things; }
+  private get shot(): boolean { return !!(this.g.harm as { shot?: boolean } | undefined)?.shot; }
   private get on(): boolean { const m = this.g.modes?.view; return !m || m.mode !== 'pileup'; }
   /** Lists of the few things that matter here, made once when the map stands. */
   private learn(): void { const P = this.props; if (P.total === this.seen) return; for (let i = this.seen; i < P.total; i++) { const id = P.idOf(i), pole = POLES.has(id), lamp = LAMPS.has(id), hot = PROPS[id]?.effect === 'explode', tap = id === 'hydrant'; if (!pole && !lamp && !hot && !tap) continue; const p = P.where(i), s = { i, x: p.x, y: p.y, z: p.z, id }; if (pole) this.poles.push(s); if (lamp) this.lamps.push(s); if (hot) this.hot.push(s); if (tap) this.taps.push(s); } this.seen = P.total; }
@@ -30,12 +31,12 @@ export class PropBoom {
   /** A blast reaches a whole one: it burns, and goes up when it is its turn. False = props.ts does it the old way. */
   lit(i: number, d: number, eff: number, by: ActorId): boolean {
     if (!this.on) return false; if (this.lit_.has(i)) return true; const P = this.props, id = P.idOf(i), D = PROPS[id], p = P.where(i), b = D.blast ?? [9, 9]; p.y += D.half.y;
-    const s = this.c.add({ pos: p, radius: b[0], power: b[1], by, kind: 'prop', look: BOOM[id]?.look, wait: 0.05 + d * 0.022 + this.g.rng.next() * 0.05, then: () => { this.lit_.delete(i); this.going = i; if (P.isStanding(i)) P.smash(i, UP2, eff / 16, by); this.going = -1; this.beside(id, s.pos, by); } }); this.lit_.set(i, s); return true;
+    const s = this.c.add({ pos: p, radius: b[0], power: b[1], by, kind: 'prop', look: BOOM[id]?.look, shot: this.shot, wait: 0.05 + d * 0.022 + this.g.rng.next() * 0.05, then: () => { this.lit_.delete(i); this.going = i; if (P.isStanding(i)) P.smash(i, UP2, eff / 16, by); this.going = -1; this.beside(id, s.pos, by); } }); this.lit_.set(i, s); return true;
   }
   /** One has broken: it goes up at once, or next. */
   up(i: number, x: number, y: number, z: number, by: ActorId, wait: number): boolean {
     if (!this.on) return false; if (i === this.going) return true; const id = this.props.idOf(i), b = PROPS[id].blast ?? [9, 9], old = this.lit_.get(i); if (old) { this.lit_.delete(i); old.left = 0; old.pos.x = x; old.pos.y = y; old.pos.z = z; old.then = () => this.beside(id, old.pos, by); return true; }
-    const s = this.c.add({ pos: { x, y, z }, radius: b[0], power: b[1], by, kind: 'prop', look: BOOM[id]?.look, wait, then: () => this.beside(id, s.pos, by) }); return true;
+    const s = this.c.add({ pos: { x, y, z }, radius: b[0], power: b[1], by, kind: 'prop', look: BOOM[id]?.look, shot: this.shot, wait, then: () => this.beside(id, s.pos, by) }); return true;
   }
   /** Anything has gone down. r = the whole thing as one body, if it still is one; speed = of what hit it. */
   fell(i: number, id: string, r: Loose | null, speed: number, by: ActorId, shoved: boolean): void {
@@ -60,12 +61,14 @@ export class PropBoom {
   dark(p: V3): void { this.learn(); const L = this.lamps.filter((q) => dist(q, p) < ARC.dark && this.props.isStanding(q.i)).sort((a, b) => dist(a, p) - dist(b, p)).slice(0, 24); L.forEach((q, k) => this.later(0.08 + 0.07 * k, () => (this.g.gfx as { lampsOff?(i: number): void } | undefined)?.lampsOff?.(q.i))); }
 
   // ---------------------------------------------------------------- what flies
-  private later(t: number, f: () => void): void { if (this.todo.length < 96) this.todo.push({ t, f }); }
+  private later(t: number, f: (late: number) => void): void { if (this.todo.length < 96) this.todo.push({ t, f }); }
+  /** The same thing every `gap` seconds up to `end`. It takes one place in the list and not one for every time: a burning gas main used to leave no room for anybody else. */
+  private often(t: number, gap: number, end: number, f: (t: number, k: number) => void): void { const go = (at: number, k: number, wait: number): void => { if (at < end) this.later(wait, (late) => { f(at, k); go(at + gap, k + 1, gap - late); }); }; go(t, 0, t); }
   /** The things of propdefs-boom.ts do more than go bang. */
   private beside(id: string, p: V3, by: ActorId): void {
     const B = BOOM[id]; if (!B) return; const q = { ...p }, g = this.g; if (B.dark) this.dark(q); for (let i = 0; i < (B.rockets ?? 0); i++) this.later(0.12 + i * CHAIN.beat, () => this.rocket(q, by));
-    if (B.flame) for (let t = 0.2; t < B.flame; t += 0.14) this.later(t, () => { g.fx?.burst('gasjet', q, { dir: { x: 0, y: 1, z: 0 }, power: 2 * Math.min(1, (B.flame! - t) / 3) }); g.audio?.play('gasjet', { pos: q, vol: 1.2 * Math.min(1, (B.flame! - t) / 3) }); });
-    if (B.wets) { this.learn(); for (const t of this.taps) if (dist(t, q) < B.wets && this.props.isStanding(t.i)) this.props.smash(t.i, UP2, 1, by); } if (B.show) for (let t = 0.3, k = 0; t < B.show; t += 0.28, k++) this.later(t, () => g.fx?.burst('firework', { x: q.x + g.rng.range(-5, 5), y: q.y + g.rng.range(9, 20), z: q.z + g.rng.range(-5, 5) }, { color: SKY[k % SKY.length], power: 1.2 }));
+    if (B.flame) this.often(0.2, 0.14, B.flame, (t) => { g.fx?.burst('gasjet', q, { dir: { x: 0, y: 1, z: 0 }, power: 2 * Math.min(1, (B.flame! - t) / 3) }); g.audio?.play('gasjet', { pos: q, vol: 1.2 * Math.min(1, (B.flame! - t) / 3) }); });
+    if (B.wets) { this.learn(); for (const t of this.taps) if (dist(t, q) < B.wets && this.props.isStanding(t.i)) this.props.smash(t.i, UP2, 1, by); } if (B.show) this.often(0.3, 0.28, B.show, (_t, k) => g.fx?.burst('firework', { x: q.x + g.rng.range(-5, 5), y: q.y + g.rng.range(9, 20), z: q.z + g.rng.range(-5, 5) }, { color: SKY[k % SKY.length], power: 1.2 }));
   }
   /** A gas bottle takes off: up and away, not straight, with fire behind it, and a last pop. It never touches a car. */
   rocket(p: V3, by: ActorId): void {
@@ -73,7 +76,7 @@ export class PropBoom {
     const r = P.last; if (r) this.rockets.push({ r, uid: r.uid, t: rng.range(0.9, 1.4), d, puff: 0, by }); this.g.audio?.play('whistle', { pos: p, rate: 0.82 + 0.3 * Math.random(), vol: 0.8 });
   }
   step(dt: number): void {
-    for (let i = this.todo.length - 1; i >= 0; i--) { const e = this.todo[i]; if ((e.t -= dt) <= 0) { this.todo.splice(i, 1); e.f(); } }
+    for (let i = this.todo.length - 1; i >= 0; i--) { const e = this.todo[i]; if ((e.t -= dt) <= 0) { this.todo.splice(i, 1); e.f(-e.t); } }
     for (let i = this.rockets.length - 1; i >= 0; i--) {
       const e = this.rockets[i], r = e.r, d = e.d, rng = this.g.rng; e.t -= dt; const lost = !r.on || r.uid !== e.uid; if (lost || e.t <= 0) { this.rockets.splice(i, 1); if (!lost) { this.g.fx?.burst('sparks', r.p, { power: 1 }); this.g.fx?.burst('fire', r.p, { power: 1, count: 5 }); this.props.smashInRadius(r.p, 2.2, 8, e.by); } continue; }
       d.x += rng.range(-1, 1) * 5 * dt; d.z += rng.range(-1, 1) * 5 * dt; d.y -= 0.9 * dt; const l = Math.hypot(d.x, d.y, d.z) || 1, v = 24 / l; r.body.setLinvel({ x: d.x * v, y: d.y * v, z: d.z * v }, true); if ((e.puff -= dt) <= 0) { e.puff = 0.045; this.g.fx?.burst('fire', r.p, { vel: { x: -d.x * 6, y: -d.y * 6, z: -d.z * 6 }, power: 0.35, count: 1, size: 0.45 }); this.g.fx?.burst('sparks', r.p, { power: 0.12, count: 2 }); }
