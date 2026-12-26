@@ -1,0 +1,91 @@
+{
+ "verdict": "v0.4 holds on a phone about as well as v0.3.1, the version that runs on your iPhone, with one memory question that only a real iPhone can answer. Loading and the first 20 seconds after PLAY need the same memory as v0.3.9: both live with 1,200 MB and are killed with 1,150 MB. The game itself keeps only about 7 MB more than v0.3.1 after ten rounds of play, and nothing grows without end. But Safari's test engine takes roughly 150 MB more than with v0.3.1 once somebody has really driven for half a minute. With 1,300 MB all three versions are killed when a race starts after Rush, so the check 'alive at 1,300 MB after PLAY' stops too early. Upright page, turning in the middle of a drive, sleep and a call during GAS all worked, and no gas stayed stuck. Every weapon, falling house, hole and balcony works on all lighter steps without an error, except that rockets fly through the two petrol stations. Physics costs clearly more than in v0.3.9 as soon as one shoots. The machine restarted before I began and all test folders were gone. I measured the lead's rebuild of commit 953494e, so later repairs are not in these numbers.",
+ "findings": [
+  {
+   "level": "major",
+   "what": "After real play Safari's engine takes about 150 MB more than with v0.3.1, and the 1,300 MB check does not see it. At 1,300 MB the page is killed as soon as a race starts after Rush. v0.3.9 and v0.3.1 die at the same place, so this limit is not new, but the headroom is smaller. I am not sure what the extra is: the holdings counted in Chrome differ by only 7 MB, so part may be this computer's software graphics, which an iPhone does not have.",
+   "where": "Safari's engine on Linux, 844x390 at 2x, ?full&phone&debug&halfpics. PLAY, about 35 s, Rush, then race-glass. Without a tight limit: 30 pictures of one game second each per mode, robot driving.",
+   "proof": "Limit 1,300 MB: web3 killed at 165 s, web2 at 134 s, v0.3.1 at 138 s, each at the race start. Whole browser after Rush: web3 1,820 and 1,775 MB (1,701 without firing), web2 1,654, v0.3.1 1,584 and 1,642. After the race: web3 1,951, 1,914 and 1,927, web2 1,799, v0.3.1 1,751 and 1,842. Two runs of one build differ by up to about 90 MB here. Logs in /dev/shm/tlc/t-phone: safari3.log, safari2.log, safari31.log, safari3free.log, safari31free.log, saf3b.log, saf31b.log, saf2b.log, saf3calm.log.",
+   "change": "Let tools/phone.mjs live drive 30 game seconds of Rush and then start a race, and compare with dist-web of v0.3.1 at the same limit, not with a fixed number. Before v0.4 replaces the link, ask for ten minutes on the real iPhone with Rush, a race and Crash Mode in one sitting."
+  },
+  {
+   "level": "minor",
+   "what": "Rockets that the game aims at a petrol station fly straight through it and do nothing. The four corners are drawn round it, but the aim point is the empty middle of the forecourt and only an aimed 'thing' (a pump) explodes at its point. If the game happens to mark a pump, the station goes up beautifully.",
+   "where": "Free roam at 23:30, both stations: LAST GAS (-243, 694) and LAST GASP (82, -641), car standing 51 to 81 m away. The same on ?light=1, 2 and 3.",
+   "proof": "Of 6 rockets locked on the station, 5 passed 0.1 to 0.3 m from its middle, ended 19 to 54 m behind it and did not bring it down. The sixth finished a station that was already wounded. From one place 9 rockets in a row left it whole, on each of the three light steps. petrol.log, p2-house-petrol.png (corners on the station), petrol-0-a.png (a pump was marked). Code: src/weapons/rockets.ts, the test 's.mark?.prop !== undefined'; still the same in the project today.",
+   "change": "For open houses (petrol, perhaps car wash) aim at a standing pump or pillar. Or let a rocket whose mark is a house explode when it reaches the mark point without having met a wall."
+  },
+  {
+   "level": "minor",
+   "what": "Physics takes more time than in v0.3.9 as soon as things blow up. Races without shooting cost the same.",
+   "where": "Both builds in one Chrome, taking turns every 30 steps so the busy machine hurts both alike, ?phone, robot driving.",
+   "proof": "Physics per step, average: Rush while firing 4.60 ms against 2.66 (middle 3.1 against 1.4, worst 1 % 19.1 against 16.7). Rush without firing 2.82 against 2.07. Crash tanker 3.13 against 2.37. Race firing 2.78 against 1.76. Race without firing 2.22 against 2.42. Game logic in Rush firing 3.58 against 2.60. phys.log. The machine was overloaded, so only the comparison counts. v0.3.9 has no rockets, so part of this is simply the new content.",
+   "change": "Look at the speed on a real iPhone while firing non-stop in Rush. If it drops, let loose pieces of houses fall asleep or disappear sooner, before cutting explosions."
+  },
+  {
+   "level": "minor",
+   "what": "One of the large city shaders is still built in the middle of the first drive, so a phone may hesitate once there. It belongs to the material that fades new blocks of the city in; the warm-up behind the loading bar skips it. v0.3.1 did the same, so it is not new. I cannot say how long the hitch lasts on an iPhone.",
+   "where": "First Rush after loading, 669 pictures in (about 11 s), at (-75, -102), when a new block fades in. In free roam it comes with the first pictures.",
+   "proof": "who6.log: 'NEW PROGRAM by world midnight-world|false|0 after 669 pictures', second material, 'pressed' shape. who31.log shows the same in v0.3.1. Safari's engine goes from 64 to 65 programs during the first Rush. src/render/gfx.ts kinds() leaves out shapes without 'position', and the pressed city pieces only have aKeyA and aKeyB; the second material is world.veil in src/world/world.ts.",
+   "change": "In the warm-up also draw one pressed city piece with world.veil. A few lines."
+  },
+  {
+   "level": "minor",
+   "what": "Two more shaders are built during play: the clock over HOT POTATO the first time somebody uses it, and the floor of the garage when it is first opened. With the one above that makes 67 programs; the budget says 66.",
+   "where": "First HOT POTATO in a session; first visit to the garage. The same on every light step.",
+   "proof": "programs3.log: 64 after loading, 67 at the end, late ones listed. potato3.log names 'bomb-clock SpriteMaterial'; who2.log names 'hall' for the garage. The warm-up only takes meshes and points, and the clock is a sprite, so priming it does not help. Rockets, ball, finale, holes, balconies, all 12 kinds of falling house, replay, photo and one full crash (crash-four-way) build nothing of their own.",
+   "change": "Let the warm-up take sprites too, and draw one triangle of the garage hall behind the loading bar."
+  },
+  {
+   "level": "minor",
+   "what": "The 'too heavy' pictures of tools/load.mjs are mostly a fault of the measurement. After a dent the player's car is drawn whole (about 39,800 triangles instead of 24,000) for ten PICTURES. The tool draws only every 45th picture, so ten pictures become 7.5 seconds there and a sixth of a second on a phone.",
+   "where": "The six drives of load.mjs, seeds 5 and 8, ?phone.",
+   "proof": "Drawn the way the tool does it: 4 of 288 pictures over 330,000, most 364,580 (Lumen Street at 324,-15). With EVERY picture drawn: 1 of 28,800 over 330,000 (330,954), nine in ten of the drives stay under 329,000 at their highest. Orders above 227 appear only right after the test's jump to Meridian Avenue (249 and 246). heavy.log, heavyall.log, heavyall2.log, src/vehicle/view.ts facing(). Parts of the heaviest one (330,954): city walls 51,000, cars drawn in full 47,000, road mirror 52,000, street things 20,000, near shadows 26,000.",
+   "change": "Cut nothing from the city for this. Let the tool draw every picture with the graphics orders switched off, or count the ten pictures in game time. If you want air anyway, draw a freshly dented car with the middle model for those ten pictures: about 15,000 triangles less, hidden by sparks."
+  },
+  {
+   "level": "minor",
+   "what": "The game throws away more memory every second than v0.3.9, which means slightly more pauses for cleaning up.",
+   "where": "Chrome, ?phone, robot driving and firing, 60 s free roam and 40 s race-glass.",
+   "proof": "Free roam 29.6 MB a second against 26.9, race 26.5 against 21.5. junk3.log, junk2.log. No single culprit stands out; the largest single function has about 1.1 MB a second.",
+   "change": "Nothing before release. Later look at the code that hands out loose pieces and copies positions."
+  },
+  {
+   "level": "minor",
+   "what": "In the model of Apple's rules, constant explosions make the chip take almost three times as much fresh memory per picture as a quiet drive. It never has to wait, so this is a note and no fault.",
+   "where": "Own scene in a copy of model.mjs: 30 s of rockets, finale, bowling ball, 44 holes, 7 falling houses.",
+   "proof": "New memory per picture 1.93 MB (most 5.9), about 116 MB a second at 60 pictures; quiet drive 0.68 MB, about 41 MB a second. Biggest lists: loose pieces (props-loose), where 474 KB are copied for about 76 KB of changes, then the grass (turf), about 2 MB at once now and then. Waits 0. bang3b.log.",
+   "change": "If the phone gets warm while firing: split the list of loose pieces into two or three smaller ones, so that only the used part is copied."
+  }
+ ],
+ "good": [
+  "Upright page in a sandboxed frame of another site (with and without allow-same-origin): title, PLAY, GAS and the picture are all the right way up.",
+  "Turning the page in the middle of a held GAS: the picture straightens at once and the gas is released, never stuck. One has to lift the thumb and press again.",
+  "Sleep, coming back and a call during a held GAS: the game pauses, sound stops while hidden, and after Resume the car rolls without gas until one presses again. This also holds when the end of the touch is never reported.",
+  "No list makes Apple's graphics wait: 0 waits in roam, race, two crash sites, garage and constant explosions.",
+  "Memory levels off: a second tour through the same modes adds nothing, and going back to the menu gives memory back.",
+  "All weapons, 11 of 12 kinds of falling house, holes, balconies, awnings, replay and photo work on ?light=1, 2 and 3 without an error and still look good.",
+  "The triangle and order budgets are kept when every picture is drawn."
+ ],
+ "numbers": [
+  "Smallest limit that survives loading plus 20 s after PLAY: web3 1,200 MB, web2 1,200 MB. Both are killed with 1,150 (web3 20 s, web2 17 s after the tap) and with 1,050 while loading (shaders).",
+  "Steps, highest point: web3 1,164 MB, web2 1,147 MB. Title about 1,104 and 1,103 MB. Tallest step in both: shaders (1,121 and 1,095).",
+  "Safari's engine without a tight limit, seven modes, replay, menu, garage: web3 climbs from 1,110 to 2,078 MB, second round 2,118 to 2,151. v0.3.1 climbs from 1,227 after PLAY to 1,903 after one round.",
+  "Held by the game (counted in Chrome): title 244 MB, highest 376 MB after seven modes, second tour 343 to 360. v0.3.1: 237, 369, 330 to 359.",
+  "Objects in JavaScript over ten game minutes after cleaning: web3 57 to 64 MB, web2 53 to 61. Lists 99 to 132 MB against 90 to 125. Back in the menu 61 and 113 MB against 58 and 110.",
+  "Apple model, new memory per picture: roam 1.26 MB (web2 1.36), race 0.81 (0.82), crash tanker 1.52 (1.43), pile-cross 1.19 (1.22), garage 0.02 (0.01). Highest total 81 MB (web2 86).",
+  "Programs: 64 after loading, 67 after everything was used once.",
+  "Triangles with every picture drawn, middle by drive 123,000 to 241,000, highest 330,954. Orders middle 76 to 163.",
+  "Drawing work of the program per picture (not the chip): Rush firing 17.3 ms against 14.3 in web2 on this busy machine."
+ ],
+ "notdone": [
+  "Four or five minutes at 1,300 MB: not possible, because all builds are killed after 2 to 3 minutes. The engine drew only about one picture in three seconds here, so that was little game time. The long comparison ran with 3,000 MB instead.",
+  "Where the extra 150 MB in Safari's engine come from (software graphics or JavaScript).",
+  "tools/load.mjs itself was not run; I used the same six drives in my own script. tools/phone.mjs count was not repeated either, so the 285 MB are the lead's number.",
+  "The Apple model for web2 was not run again: I compared with the lead's model2.log of 09:29.",
+  "Crash Mode: my robot reached a real crash only at crash-four-way (played to the bill). At the other sites it only drove up, so shaders and memory of those crashes are unchecked.",
+  "Everything newer than commit 953494e. In the project as it is now, the code behind the petrol station and shader findings is still unchanged; I did not run it.",
+  "Nothing was tried on a real iPhone: speed, heat, sound, the length of the hitch and the real memory limit stay open.",
+  "The first 1,300 MB runs and a few others ran while other testers kept the machine overloaded, so times in milliseconds are only for comparing builds."
+ ]
+}

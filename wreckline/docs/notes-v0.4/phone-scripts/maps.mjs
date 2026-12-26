@@ -1,0 +1,15 @@
+import fs from 'node:fs'; const { serve, sleep, webkit } = await import('/home/user/Side_Projects/wreckline/tools/lib/webkit.mjs');
+const s = await serve('/dev/shm/tlc/r-phone/blank'), b = await webkit({ w: 844, h: 390, limit: 3000, scale: 2 }), pid = b.web()[0];
+const maps = () => { const L = [], t = fs.readFileSync(`/proc/${pid}/smaps`, 'utf8').split('\n'); let c = null; for (const l of t) { const m = /^([0-9a-f]+)-([0-9a-f]+) (\S+) \S+ \S+ \d+\s*(.*)$/.exec(l); if (m) L.push((c = { a: parseInt(m[1], 16), b: parseInt(m[2], 16), p: m[3], f: m[4], rss: 0, anon: 0 })); else { const q = /^(Rss|Anonymous):\s+(\d+)/.exec(l); if (q) c[q[1] === 'Rss' ? 'rss' : 'anon'] = +q[2]; } } return L; };
+const show = (n, was) => { const now = maps(), W = new Map(was?.map((m) => [m.a, m.anon])); const d = now.map((m) => ({ ...m, d: m.anon - (W.get(m.a) ?? 0) })).filter((m) => Math.abs(m.d) > 800).sort((x, y) => y.d - x.d).slice(0, 12); console.log('==', n, 'own', b.used().own); for (const m of d) console.log(`  +${(m.d / 1024).toFixed(0)} MB  ${m.a.toString(16)}-${m.b.toString(16)} ${((m.b - m.a) / 1048576).toFixed(1)}MB ${m.p} ${m.f}`); return now; };
+await b.go(s.url); await sleep(1500); let m = show('blank');
+await b.ev('K.push(new Uint8Array(60e6).fill(3));return 1'); m = show('typed array 60', m);
+await b.ev('for(let i=0;i<60;i++)K.push(new Uint8Array(1e6).fill(3));return 1'); m = show('60 typed arrays of 1 MB', m);
+await b.ev('const a=[];for(let i=0;i<1e6;i++)a.push({x:i,y:i+.5,z:i});K.push(a);return 1'); m = show('1e6 objects', m);
+await b.ev('const a=[];for(let i=0;i<60;i++){const q=[];for(let j=0;j<1e5;j++)q.push(j+.5);a.push(q)}K.push(a);return 1'); m = show('60 number lists', m);
+await b.ev('const m=new WebAssembly.Memory({initial:1000});new Uint8Array(m.buffer).fill(3);K.push(m);return 1'); m = show('wasm 64', m);
+await b.ev('const gl=c.getContext("webgl2");window.gl=gl;gl.clear(16384);gl.finish();return 1'); m = show('webgl', m);
+await b.ev('const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,4096,4096);gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,4096,4096,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4096*4096*4).fill(9));gl.finish();return 1'); m = show('texture 64', m);
+await b.ev('for(let i=0;i<60;i++){const t=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,t);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(1e6).fill(9),gl.STATIC_DRAW)}gl.finish();return 1'); m = show('60 buffers of 1 MB', m);
+await b.ev('for(let i=0;i<6000;i++){const t=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,t);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(1e4).fill(9),gl.STATIC_DRAW)}gl.finish();return 1'); m = show('6000 buffers of 10 KB', m);
+await b.close(); s.close(); process.exit(0);

@@ -1,0 +1,151 @@
+{
+ "verdict": "The race itself is fun, fast and good to look at, and the main wish is met: the car no longer drives by itself. With the thumb in the middle it runs straight on: on a street bending 21.6 degrees it turned 2.8. Gas and turbo by double tap feel natural, the start is easy to learn, and the map turns and shows everybody. The weak point is the thing the tester liked, the turn banner. From the second race on, \"Left now\" comes too late, because \"Drift!\" takes its place until about 9 m before the corner. After an ordinary reaction to yellow the plate was red in almost every sharp corner. It then stays red inside the corner, so whoever obeys it stops dead in the crossing. The second race also sends the player on a long loop round a block on laps 2 and 3, while the rivals turn round at the next gap. Results swing between hopeless and far too easy; only Paper Round (0.3 s behind the winner) and Lumen Dash (0.4 s apart near the end) were close. The car did something I had not done in two places: in the arena it was silently lifted off the wall, and in the quarry it was put back on the road, with a message. I would repair the banner and the second race before showing this to the tester. This is about the frozen copy (source of commit 953494e). Both banner faults were still in the project's code when I looked.",
+ "findings": [
+  {
+   "level": "major",
+   "what": "From the second race on, \"Left now\" comes too late. Once the Drift ring is known, the plate shows \"Drift!\" from about 0.74 to 0.26 s before the corner, and \"Left now\" only after that. Somebody who does not want to drift gets the steering cue at 9 to 10 m instead of 21 to 24 m. The red or yellow speed colour is gone in that moment too.",
+   "where": "All races after the first one. Seen in Paper Round, Lumen Dash and Red Dust Ring, and measured at Halogen Cross in Glass Half Empty at night.",
+   "proof": "Distance at which my novice reacted to NOW: 21 to 24 m in my first race, mostly 7 to 10 m in later ones. Sweep at Halogen Cross (no traffic, thumb 0.3 s late, gas released at NOW): reacting to \"Left now\", 130 km/h ends 4.4 m beyond the edge and 140 km/h hits the house at 109 km/h. Reacting when \"Drift!\" appears, the same corner is clean up to 170 km/h. With the gas held and a GREEN plate at 110 km/h, reacting to \"Left now\" ended in a 53 km/h hit. Code: arrow.ts `beatOn.set(hand && now && !hot)`, still so in the project. Pictures: /dev/shm/tlc/t-racer/a_054.jpg, /dev/shm/tlc/t-racer/a_081.jpg. Script: /dev/shm/tlc/t-racer/zz-sweep.js",
+   "change": "Never let \"Drift!\" replace \"Left now\". Show \"Left now\" at the usual distance in its speed colour, and show the drift moment only as the ring on the Drift button, or as a small extra word on the plate."
+  },
+  {
+   "level": "major",
+   "what": "The red plate stays red inside the corner, whatever the speed. Whoever does what it says brakes to a standstill in the middle of the crossing. This is close to the tester's complaint that the brake stops the car very quickly.",
+   "where": "Glass Half Empty, lap 1, second and fourth corner, night. Same in every corner that is entered on red.",
+   "proof": "Log at t = 19.0 to 20.6 s: 147, 120, 90, 58, 19 km/h, always red \"Left now\", in a corner rated 107 km/h; the car then stood at 1 to 2 km/h. Again at t = 27 to 28 s: red at 21 km/h, corner speed 100. Pictures: /dev/shm/tlc/t-racer/a_034.jpg (6th picture, 50 mph and red), /dev/shm/tlc/t-racer/a_050.jpg (2nd, 48 mph and red). Cause: corner.ts, Fitting.step keeps the old answer while `inside`. Still so in the project.",
+   "change": "Inside the corner the plate may only get better. As soon as the speed fits, turn it green with the tick and keep \"Left now\"."
+  },
+  {
+   "level": "major",
+   "what": "Yellow \"Ease off\" promises that letting go is enough. With an ordinary reaction it is not: 0.3 s later the gas was fully off, and the plate still went red just before NOW. Red came about a tenth of a second before the turn, too late to brake usefully.",
+   "where": "Glass Half Empty, all three laps, and Lumen Dash, driven strictly by the banner.",
+   "proof": "In Glass Half Empty the plate was red at NOW in 11 of 12 sharp corners, in Lumen Dash in 15 of 17 turns. Example at t = 24.7 to 26.4 s: yellow at 94 m and 166 km/h, gas off 0.3 s later, \"Brake\" at 24 m and 136 km/h, \"Left now\" at 21 m. Green before it had lasted only a moment. Pictures: /dev/shm/tlc/t-racer/a_034.jpg, /dev/shm/tlc/t-racer/a_035.jpg",
+   "change": "Reckon with at least 0.5 s of reaction and with the speed the car will still gain in that time, so that yellow comes 20 to 25 m earlier at 165 km/h. Check with a driver who only lets go on yellow: the plate should be green at NOW in most corners."
+  },
+  {
+   "level": "major",
+   "what": "In the second race the sign sends the player the wrong way for a long time. After the finish line of laps 1 and 2 it leads west, away from checkpoint 1, round a whole block of about 600 m. The rivals turn round at the next gap in the median. They crawl there at 10 to 25 km/h and get in each other's way.",
+   "where": "Sugar Coated (second card in the menu), start of laps 2 and 3, coast, by day.",
+   "proof": "The pause map shows the blue line leaving the flag westwards and round the block: /dev/shm/tlc/t-racer/a_059.png. Time from the finish line to checkpoint 1: 20.4 and 15.8 s along the sign, 12.6 to 16.7 s for the five rivals (lap 2). Also /dev/shm/tlc/t-racer/a_054.jpg.",
+   "change": "Move the last checkpoint so that the way goes left on to the boulevard and straight on to checkpoint 1, or allow the U-turn for the player's sign as well. Test every circuit for a way from the finish to checkpoint 1 that is much longer than the direct one."
+  },
+  {
+   "level": "major",
+   "what": "After a crash that leaves the car pointing the wrong way, the sign shows a friendly \"Right 190 yd, then right\" round a block instead of \"Turn round\". A player who trusts it drives away from the goal. The button \"Back to the race\" stands beside it, but the big sign says something else.",
+   "where": "Sugar Coated, lap 1, after the wall at the first corner (t = 14.5 to 21 s).",
+   "proof": "The checkpoint was 81 m away when the car was free again and 199 m away five seconds later, while following the sign; first place became sixth. Picture: /dev/shm/tlc/t-racer/a_048.jpg",
+   "change": "When turning round on the spot is clearly shorter than the block, show \"Turn round\". While the player is driving away from the goal, make \"Back to the race\" the loudest thing on the screen."
+  },
+  {
+   "level": "major",
+   "what": "Most results are not close. In the first race one crash in the first corner decides everything. In the second race a clean driver is alone in front, and in the arena rockets win by a wide margin.",
+   "where": "Glass Half Empty, Sugar Coated, The Bowl. Paper Round and Lumen Dash were close and exciting.",
+   "proof": "Glass Half Empty: lost about 11 s in lap 1, then the gap stayed between 11 and 15 s for 60 seconds, finished 6th, although my laps were as fast as theirs (about 20 s). Sugar Coated with the built-in hands robot: 53.0 s ahead of the second. The Bowl: 19,942 against 7,199 points. Pictures: /dev/shm/tlc/t-racer/a_037.jpg, /dev/shm/tlc/t-racer/a_070.jpg",
+   "change": "In the first three races let the pack wait a little for a player who is more than about 6 s behind, and push a little when he is more than about 8 s ahead, never in the last 20 s. Pull the rivals in Sugar Coated out of their jam at the median first; that alone will help."
+  },
+  {
+   "level": "major",
+   "what": "Rockets hit me without any warning. \"Rocket! Swerve\" never appeared and the game's own list of attacks was empty. In the canyon two hits were signed \"from somebody\" instead of a name.",
+   "where": "Lumen Dash at t = 94.4 s (Moose), The Bowl at t = 38.8 s (Moose). \"From somebody\": Red Dust Ring at t = 53.8 and 59.5 s.",
+   "proof": "Event log: \"NOISE COMPLAINT / from Moose\" with no warning in the seconds before, and an empty attack list in Lumen Dash. The later commit 929aee4 names \"warning-less rockets\" as repaired; I tested the older copy.",
+   "change": "Check once more in the newest version with a full race and a full arena bout: every hit must have a warning before it, and every hit a name."
+  },
+  {
+   "level": "minor",
+   "what": "The rocket warning is easy to miss. It is a small, half transparent red pill beside the map, next to a much bigger red \"Right now\" plate. \"SHAKEN OFF\", which needs no reaction, stands big in the middle.",
+   "where": "Races with rivals behind you: Lumen Dash, Sugar Coated.",
+   "proof": "/dev/shm/tlc/t-racer/a_132.jpg (1st picture), /dev/shm/tlc/t-racer/a_051.jpg (2nd), compared with /dev/shm/tlc/t-racer/a_083.jpg (1st).",
+   "change": "Swap them: the warning big above the car or at the lower edge where the thumbs are, with an arrow to the side it comes from, and \"Shaken off\" small."
+  },
+  {
+   "level": "minor",
+   "what": "In the arena the car is taken out of the player's hands without a word. Whoever keeps the gas down against the wall slides up and down for about three seconds. Then the car stands somewhere else, turned round, repaired and already moving. I hit the ramp 1.3 s later.",
+   "where": "The Bowl, thumb in the middle, gas held, t = 8.4 to 13 s.",
+   "proof": "Log: 1 km/h at (592, -528), 0.2 s later 67 km/h at (594, -509), facing another way, health 0.59 to 1.0, no message. Pictures: /dev/shm/tlc/t-racer/a_097.jpg, /dev/shm/tlc/t-racer/a_098.jpg. With the thumb over one gets off the wall in about 1.3 s, so nobody is really stuck.",
+   "change": "Let the car roll back down and leave the rest to the player, or say it (\"Back on the floor\") and set it down facing open ground, not a ramp."
+  },
+  {
+   "level": "minor",
+   "what": "Two lessons lead a beginner into a wall. \"Steer left. Drift when the ring closes\" puts steering first, about 30 m before the corner. \"Hold left\" with the hand and a green tick also appears when a building is directly on the left.",
+   "where": "Sugar Coated, first corner (drift lesson). Glass Half Empty, first corner, car on the pavement.",
+   "proof": "I followed the drift lesson at 32 m and hit the house at 121 km/h: /dev/shm/tlc/t-racer/a_046.jpg, /dev/shm/tlc/t-racer/a_047.jpg. \"Hold left\" beside a wall: /dev/shm/tlc/t-racer/a_029.jpg",
+   "change": "Turn the words round: \"When the ring closes: Drift and steer left\", and show them only from NOW on. Show \"Hold left\" and the tick only when the car is on the road and the side street is open."
+  },
+  {
+   "level": "minor",
+   "what": "Thrown straight back into trouble: a City Recovery truck rammed the fresh car head-on 1.8 s after it had been put back on the road. Full health to wreck in one blow, the second wreck within three seconds.",
+   "where": "Red Dust Ring, lap 1, t = 89.0 and 91.8 s.",
+   "proof": "Log: health 1 at 115 km/h, then an impact of 255 km/h, \"wreck ME ram by 62\". Seen once. Picture: /dev/shm/tlc/t-racer/a_083.jpg (3rd).",
+   "change": "Three seconds in which nobody can wreck a car that has just been put back, and no recovery truck coming towards it within 150 m."
+  },
+  {
+   "level": "minor",
+   "what": "The pink button \"Drop it\" lies on top of the yellow tip, so the tip \"A car is marked: tap Fire\" reads \"A car\".",
+   "where": "Sugar Coated, first straight, about 2 to 3.5 s after GO, upright page.",
+   "proof": "/dev/shm/tlc/t-racer/a_042.jpg (2nd to 4th picture), /dev/shm/tlc/t-racer/a_043.jpg (1st).",
+   "change": "Keep the button back while a tip stands there, or move the tip up."
+  },
+  {
+   "level": "minor",
+   "what": "Smoke and fire do get into the lane. Drifting rivals leave thick white smoke over half the road, and thrown wrecks burst into fireballs that hide the road for a moment, also right before corners.",
+   "where": "Sugar Coated (first straight and fourth checkpoint), Glass Half Empty at night.",
+   "proof": "/dev/shm/tlc/t-racer/a_043.jpg (4th picture), /dev/shm/tlc/t-racer/a_051.jpg (2nd), /dev/shm/tlc/t-racer/a_050.jpg (9th), /dev/shm/tlc/t-racer/a_130.jpg (9th). It clears fast; it is a matter of taste how much is too much.",
+   "change": "Cut the tyre smoke of rivals in front of the player by half, and let fireballs ahead rise faster above the road when a corner is less than 100 m away."
+  },
+  {
+   "level": "minor",
+   "what": "GRAND FINALE looks great, but fired before a corner it buries the crossing one has to take. For about two seconds there was more fire and rubble than road. In my one try it wrecked no rival, and all five passed me. A tap 0.3 s after it was loaded did nothing.",
+   "where": "Glass Half Empty, first corner, night, fired about 80 m before the turn.",
+   "proof": "/dev/shm/tlc/t-racer/a_131.jpg; for the tap without effect /dev/shm/tlc/t-racer/a_130.jpg (2nd to 7th picture). One try only, and I also left the road there, so judge with care.",
+   "change": "Aim it past the next turn or at the rivals, and keep the player's way clear. If the pause after loading is meant, show the button grey until it works."
+  },
+  {
+   "level": "minor",
+   "what": "The bowling ball works and is funny (\"Spare, 3 cars, one ball\"), but one hardly sees it. It rolled off on the right side, first behind the Fire button, then behind \"Crash here\" and \"Drop it\".",
+   "where": "Free roam, Meridian Avenue, by day, target slightly to the right.",
+   "proof": "/dev/shm/tlc/t-racer/a_127.jpg (2nd and 3rd picture). Seen once; I am not sure it is always so.",
+   "change": "Let it drop in front of the bonnet, in the middle of the picture, and bend towards the target only after the first ten metres."
+  },
+  {
+   "level": "minor",
+   "what": "In the arena shooting pays far better than ramming, although the plan says the opposite.",
+   "where": "The Bowl, chasing the needle on full gas.",
+   "proof": "At t = 58 s, before I used FIRE, I had 449 points and no wrecks; 60 s later, with FIRE, I had 6,399. In that time rockets wrecked 5 cars and ramming 2. A later commit halves the pay for wrecks by weapon; I tested the older copy.",
+   "change": "Measure again in the newest version: the same minute with and without FIRE should not differ by more than about a third."
+  }
+ ],
+ "good": [
+  "The thumb alone is the wheel: with the thumb in the middle the car runs straight on, with and without Steering help. No pulling to a lane, no braking by itself.",
+  "The start: the bar with the green field explains itself. Gas on \"2\" gave a perfect start, gas held from \"3\" still a good one, with clear words (\"Keep it in the green\", \"Too much. Let go a moment\").",
+  "Turbo by double tap is quick to learn, the button turns blue, and it brought me from 6th to 2nd in one lap.",
+  "The turning map with all racers on it, those outside at the edge with their place, and the short list with gaps. I always knew where I stood.",
+  "\"Back to the race\" shows up as soon as one is stuck or far off, and puts the car back on the road already rolling.",
+  "Rockets with a warning are fair: steering fully over 0.5 s after it shook them off both times. Ignoring them cost about 50 to 60 km/h for a moment and never the car.",
+  "Steering help and Automatic driving do exactly what the settings say, and the settings are clearly worded.",
+  "Paper Round (photo finish, 0.3 s) and Lumen Dash (lead lost and won back) are the kind of race this game needs.",
+  "The results page says what a mistake cost (\"1 missed turn: about 10 seconds\"), and there is something new after nearly every race.",
+  "The looks: downtown at night stays readable, and the canyon and the coast by day are beautiful. No glare anywhere.",
+  "The duel: two cars, no weapons, calm screen. The arena is lively and one gets off the wall by steering."
+ ],
+ "numbers": [
+  "Results: Glass Half Empty 6th of 6 (1:12.1, winner 11.9 s ahead); Sugar Coated 1st by 53.0 s (driven by the built-in hands robot after my own first try); Paper Round 2nd, 0.3 s behind; Lumen Dash 1st; Red Dust Ring not finished (6th in lap 2); duel against Nana lost after a six second pause of my own; The Bowl 1st, 19,942 to 7,199.",
+  "Banner obeyed with 0.3 s reaction: red at NOW in 11 of 12 sharp corners (Glass Half Empty) and in 15 of 17 turns (Lumen Dash).",
+  "NOW appears at 21 to 24 m in the first race, mostly at 7 to 10 m later (about 130 km/h).",
+  "Halogen Cross, gas released at NOW, thumb 0.3 s late: clean up to 110 km/h, 4.4 m beyond the edge at 130 and into the house at 140 when reacting to \"Left now\"; clean up to 170 km/h when reacting as \"Drift!\" appears.",
+  "Halogen Cross with full gas held and a green plate at 110 km/h: 1.5 m beyond the edge and no hit when the cue comes at 22 m, a 53 km/h hit when it comes at 7 m.",
+  "Steering help, same corner, thumb 0.7 held, full gas: with help the car follows the arc, without it runs into the house (133 km/h at the turn-in).",
+  "Thumb in the middle for 4 s on a street bending 21.6 degrees: car turned 2.8 degrees at 148 km/h, the same with help off.",
+  "Sugar Coated, finish line to checkpoint 1: 20.4 and 15.8 s along the sign, 12.6 to 16.7 s for the rivals.",
+  "Rockets, eight staged runs of up to 76 s: 6 attacks, the first after 13 to 71 s. Two were swerved and both shaken off; four were ignored, two hit (181 to 121 km/h, 131 to 78 km/h).",
+  "Arena wall: 3.3 s of sliding with the thumb in the middle, about 1.3 s with the thumb over."
+ ],
+ "notdone": [
+  "Not every metre was driven by hand. I drove starts, first corners, turbo, rockets, the drift and the arena opening with single touches. For long stretches I used a small driver of my own that goes through the game's touch layer, reacts 0.3 s late and does what the banner says. Sugar Coated was finished by the built-in hands robot.",
+  "Four races were driven to the finish, not five: Red Dust Ring (canyon) ended in lap 2.",
+  "The duel was tried once, against Nana only; the arena once, The Bowl only.",
+  "I tested the frozen copy (source of commit 953494e). Newer commits (929aee4, b877e6c) repair some points; I did not play them. I only looked into the project's code for the two banner faults, and both were still there.",
+  "The machine had been restarted, so nothing of the earlier attempt was left; I began anew.",
+  "Not tested: tilt and arrow steering, left-handed mode, rain, the setting \"Rivals use rockets\" off, other cars than the Rivet, sound, and how it feels on a real iPhone.",
+  "I changed nothing in the project or in the frozen copy, and my browser is closed. Pictures and scripts are in /dev/shm/tlc/t-racer/ (41 MB), which is lost at the next restart."
+ ]
+}

@@ -1,0 +1,112 @@
+# first
+v0.4 answers the four notes in the main, and it is fun at once: within ten seconds I was hitting cars and had a turbo burning. I found no blocker.
+
+(1) Hands on: mostly yes. In open driving nothing gave gas, braked or steered for me. Letting go rolls the car down (100 to 50 mph in 3.9 s). Double tap and hold burns until the bar is empty and then stays gas. Two things still break the promise. A held brake is still a wall after half a second. If you hold gas against a wall for 2.4 s, the car is put on another street, already rolling, with no word on screen.
+
+(2) The map: yes. It turns smoothly with the car, a tenth of a second behind, and shows the way clearly.
+
+(3) Bangs, houses, weapons: there are many now, but the player does not see most of them. In my own first 58 seconds there were 15 bangs and only 5 were in view. All 9 wrecked cars blew up out of view. No house fell.
+
+(4) The banner is there in races and is helpful, but its yellow is not honest. I obeyed EASE OFF and still ended in red. After the first crash, on "Drive on", there is no turn banner at all.
+
+The lessons are clear one by one but come too thick: 16 in the first 80 seconds. By day and at night the road is hidden for only about a tenth of a second when something explodes beside the car.
+
+[first-1] MAJOR: Most explosions happen behind the player's back. Rammed cars burn for a moment before they blow up, and by then you are 25 to 50 m past them. The wish was more explosions; what reaches the eyes is far less than what the game sets off.
+  WHERE: First run (Sundown Rush), day, driven by my hands from 0 to 58 s; also free roam by day.
+  PROOF: Event log /dev/shm/tlc/t-first/log-one.json. Hands, 58 s: 15 bangs, 5 in view (closer than 70 m and ahead), 9 cars blew up, 0 of them in view. Free roam, 9 s: 6 bangs, 1 in view, distances ahead -24, -40, -53, -52, -37 m. Robots, one minute each: 'casual' 61 bangs, 25 seen, 6 of 14 cars; 'hands' 54 bangs, 30 seen, 2 of 13 cars. Almost everything seen came from the rockets.
+  CHANGE: When the player rams a car at speed, let it blow up while it is still in the picture: fuse 0.15 to 0.3 s, while it is thrown up and forward. Keep the long fuse for cars wrecked by others or when the player stands still. Count 'bangs in view per minute' in the tests, not bangs.
+
+[first-2] MAJOR: The yellow sign is not honest. It is meant to say that letting go of the gas is enough. If you obey with a normal reaction time, it still turns red just before the corner. The green tick for 'your speed fits' is shown at full gas half a second before the yellow.
+  WHERE: First Race (Glass Half Empty), night, first corner. Played by hand, then repeated with the real touch layer from two starting speeds.
+  PROOF: By hand: EASE OFF at 110 yd and 113 mph, gas released 0.2 s later; at 30 yd still 85 mph, red BRAKE, then red LEFT NOW, and I hit the corner house: one_63.png, one_64.png, one_65.png, one_66.png, one_67.png in /dev/shm/tlc/t-first. HOLD BRAKE stood there for 0.1 s before HOLD LEFT replaced it. Repeat (zz-test-sign.js): reaction 0 s ends green; reaction 0.25 s (two starting speeds) and 0.5 s end red, 14 to 23 m before the corner, 3 of 3. Green with tick at 96 mph and 127 m, yellow 0.5 s later.
+  CHANGE: In fitOf (src/vehicle/corner.ts) plan yellow with half a second of reaction and a little less engine brake than the car has (for example 5 instead of 6 m/s2, margin 0.6 s instead of 0.25 s). Do not show green while the player is still accelerating towards a corner that will need yellow within a second.
+
+[first-3] MAJOR: The brake is soft for the first quarter second, then it is a wall again. Held, it takes 100 mph to zero in 2.0 s and 50 m. 0.35 s after standing still the car shoots backwards. This is the very thing the owner complained about.
+  WHERE: Straight avenue downtown, free roam, touch buttons.
+  PROOF: Telemetry of 'hold BRAKE 3.5 s' from 100 mph: 95 mph at 0.2 s, 82 at 0.6 s, 71 at 0.8 s, 12 at 1.8 s, 0 at 2.0 s. That is 59 mph lost in one second. Then 7 mph backwards at 2.6 s and 27 mph at 3.4 s. A tap of 0.25 s is good: about 7 mph lost.
+  CHANGE: Lower the top of the ramp (0.85 to about 0.55, reached at 1.2 s) or halve the braking force for hands-on driving. Reverse only after BRAKE has been let go once at standstill, or after a full second.
+
+[first-4] MAJOR: After 2.4 s of gas against a wall the car vanishes and stands on another street, facing another way, already rolling at about 45 mph. No text explains it. At the same moment the game teaches 'Stuck? Hold Brake to back up' and lights the Reset button, so three answers compete and the game takes the decision away.
+  WHERE: Free roam, day, black building at x 320, z -168, thumb in the middle, GAS held. I was put near the wall by the debug tool, so the distance of the jump may be smaller in normal play.
+  PROOF: Telemetry: position 319.9/-167.5 at 0.3 mph, next sample 318.4/-120.9 at 43 mph, heading changed by 73 degrees. Repeated three times. Pictures /dev/shm/tlc/t-first/one_131.png and one_132.png, and one_134.png to one_136.png: no 'Back on the road' message in any. Rule in src/modes/respawn.ts (stuck > 2.4).
+  CHANGE: With hands on, do not move the car on its own while it stands on its wheels. Show the lesson and the lit Reset button and leave it to the player. Keep the automatic rescue for a car on its roof or after about 8 s, and then show the message.
+
+[first-5] MAJOR: Too many lessons too fast: 16 different ones in the first 80 seconds. Two say the same ('New tricks raise the multiplier most' and 'New means a new trick. Multiplier up'). 'Diamond' means three things: orange diamond = blows up, pink diamonds = saved up for a big drop, and the pink sign has one too. Most stand in small type at the top left, where nobody looks at 100 mph.
+  WHERE: First run, day, from PLAY to 1:20.
+  PROOF: Times from the log: gas 1.6 s, steer 2.9, turbo 5.2, smash 8.1, hit any car 9.5, bank 14.9, orange diamond 16.4, fire 22.3, drift 24.6, little car 34.0, bank +25% 39.1, new tricks 45.6, stuck 52.6, new means 60.2, pink sign 74.6, diamond full 79.3. Pictures one_12.png, one_20.png, one_28.png, one_31.png, one_35.png, one_44.png in /dev/shm/tlc/t-first.
+  CHANGE: First run: only gas, steer, turbo, fire, bank and the pink sign, with at least 8 s of quiet between two. Move the rest to later runs. Drop one of the two 'new trick' lines. Call the pink ones something else, for example 'charges'.
+
+[first-6] MAJOR: The FIRE button hides the weapon. While an item runs, it shows the item's picture (a plough) although pressing it now fires rockets. The lesson 'A car is marked: tap Fire' also came while the button showed the plough, and it stayed after the mark had gone. A new player cannot learn from this what FIRE shoots or how many rockets are left.
+  WHERE: First run, day, 22 to 27 s; same in free roam.
+  PROOF: /dev/shm/tlc/t-first/one_18.png (lesson over a plough, no mark in the right half). one_21.png: the button shows the plough while the log says SHOT rockets at 25.28 s. Reason in src/ui/hud/fire.ts, update(): the running item wins over the launcher.
+  CHANGE: As soon as an item has been used, show the rocket and its shots again and put the time left of the item elsewhere (small ring or badge). Give the first fire lesson only while the button shows the rocket and a car is marked.
+
+[first-7] MAJOR: 'Orange diamond: it blows up' appears when no orange diamond can be seen. Two of the four things that carry the sign can never start the lesson, because their names are misspelled in the code.
+  WHERE: First run, day, 16.4 s, at 103 mph.
+  PROOF: /dev/shm/tlc/t-first/one_12.png: lesson on screen, no diamond in either half; by my check right after the slice the transformer was 5 m behind the car. src/ui/coach.ts line 20 says 'gascage' and 'gasmain'; the things are called 'gas_cage' and 'gas_main' (src/world/propdefs-boom.ts line 17). They are 54 of the 120 such things placed in the city.
+  CHANGE: Correct the two names. Ask for at least 1.5 s of driving distance to the thing instead of 16 m, and mark it with the four corners or a pulsing sign while the words are up.
+
+[first-8] MAJOR: After the first crash, 'Drive on' gives a goal but no turn banner. There is only a needle with the distance as the crow flies, so I drove past the crossing where I had to turn. The goal also lies behind the car at the start, and 'Level Five' means nothing to a new player.
+  WHERE: Results of First Crash, button Drive on, night, 'Drive to an orange pillar'.
+  PROOF: /dev/shm/tlc/t-first/one_94.png and one_95.png (needle points back, 100 then 140 yd). one_100.png to one_102.png: the map shows a left turn, the sign never says left, distance 190, 160, 140, 130, 120 yd, then growing again. zz-test-cruise.js: the turn is never set in this mode. In free roam the same goal does get 'Left 230 yd' (one_116.png).
+  CHANGE: Use the same guide as in free roam (src/modes/roam.ts) for this drive. Start the car facing the way, and write 'Crash site: Level Five'.
+
+[first-9] MINOR: The start screen and the package still say V0.3.1. The person who decides will think the old game is running.
+  WHERE: Title screen, bottom right.
+  PROOF: /dev/shm/tlc/t-first/one_look0.png; package.json line 4 '"version": "0.3.1"'.
+  CHANGE: Raise the version to 0.4.0 before the link is updated.
+
+[first-10] MINOR: Falling houses are easy to miss. With my own hands none fell in the first run (one was hit three times and stood), and the line about the yellow band never came in that run. A house brought down by a rocket 27 m away counts as 'learned', so the player is never told.
+  WHERE: First run, day; free roam, day.
+  PROOF: Log: hands 0 houses in 58 s of the first run and 0 in 14 s of the race, 1 in 9 s of free roam (drove straight through it, very good). Robot, firing all the time: 4 in 64 s at 27, 55, 33 and 141 m. src/ui/coach.ts: houseDown marks lesson 36 as known.
+  CHANGE: Put one small house with the band beside the first straight of the first run so that a normal line or the first rocket takes it down in view. Mark the lesson as known only when the house fell within about 40 m in front of the player.
+
+[first-11] MINOR: Sliding along a wall, the car still turns itself. Thumb in the middle, the nose is swung along the wall and the car speeds up again. I am not sure whether this is what the owner meant by 'auto steering when crushing around the map', but it feels like it.
+  WHERE: Free roam, wall met at an angle with 45 to 66 mph, gas held, thumb in the middle.
+  PROOF: Telemetry 'wallB': heading -0.75 to -1.59 (48 degrees) within 0.75 s, speed 45 then 56 mph. In the first run also at 0:46 to 0:49, one_35.png and one_36.png.
+  CHANGE: Let the wall take more speed and turn the nose only about half as far when the thumb is in the middle.
+
+[first-12] MINOR: Some lessons stay when they are no longer true. 'Bank just before the bar runs out' stood for almost 5 s, though the bar was gone after one. 'Turn and tap Drift to fill the Turbo' stood for 7 s on a straight road with a full turbo bar.
+  WHERE: First run, day, 24 to 32 s and 39 to 44 s.
+  PROOF: /dev/shm/tlc/t-first/one_31.png, one_32.png, one_33.png (no bar, or 20 points on it); one_20.png to one_25.png (blue bar full).
+  CHANGE: Take the bank line away when the chain ends, and show it with at least 2 s left. Show the drift line only when the turbo is under half and a bend is coming.
+
+[first-13] MINOR: Dark glass panels show a hard vertical edge: the left part is blurred, the right part is not. I am not sure that Safari shows it too; it may come from the test browser on the turned page.
+  WHERE: Results of the race and the main menu, upright page.
+  PROOF: /dev/shm/tlc/t-first/zz-test-c.png (enlarged), one_81.png, one_107.png.
+  CHANGE: Look at it on the real iPhone. If it is there, use a plain dark plate on the turned page.
+
+GOOD
+- Gas, roll and turbo: hold = gas, let go = the car slows gently, double tap and hold = turbo until empty, then it is gas again and does not light up by itself. Slow pumping (0.6 s on, 0.2 s off) never starts it.
+- In open driving the thumb alone steers: with the thumb in the middle the heading stayed the same over 150 m, also when the road bent away.
+- The map turns smoothly, the way is a thick clear line, all racers are on it. It is the best answer to the notes.
+- The race banner itself: big, readable at a glance, shape and word and colour, 'then left' beside it. Only the moment of yellow needs work.
+- The start of the race (needle in the green, GAS) is understood at once.
+- The big yellow words over the button they mean (Hold Gas, Let go of Gas, Hold left with the hand) can be read while driving.
+- Road visible while things explode: fireball beside the car at 90 mph, by day and at night, hides the road for about one picture of 0.05 s, is only a tint in the next and clear after that.
+- Bangs come one after the other instead of all at once, with sparks, burning pieces and light on the houses. The falling chimney with its chain of 11 bangs is great.
+- Driving through shop fronts and through a small house at full speed, with the dark room behind the hole.
+- There is always a clear next step: results offer First Race, then First Crash, then First Arena.
+- Crash Mode: the plan in three steps and the safety officer's jokes are clear and funny.
+
+NUMBERS
+- Rolling out from 100 mph: 92 after 0.5 s, 71 after 2 s, 48 after 4 s, 16 after 8 s.
+- Brake held from 100 mph: standing after 2.0 s and 50 m. Brake tapped for 0.25 s: about 7 mph.
+- Turbo with a full bar in free roam: 3.45 s, top 169 mph.
+- Double tap: 0.2 s on, 0.2 s off, hold = turbo. First press of 0.3 s, or a gap of 0.35 s = no turbo. Fast pumping of 0.2/0.2 s or 0.1/0.1 s does start short bursts.
+- Map: about 0.1 s behind the car, no overshoot.
+- First run, hands only, 58 s: 15 bangs (5 in view), 8 cars wrecked, 4 rockets, 2 items, 0 houses, 0 big drops.
+- Same run, 58 to 122 s, mostly robot: 63 bangs (18 in view), 4 houses, 17 rockets, 7 items, 2 big drops.
+- First race: hands 14 s after GO 5 bangs (3 in view), 0 rockets by me; robot 42 s 43 bangs (12 in view), 2 houses.
+- Robots, one minute of Midnight Rush each: 61 and 54 bangs, 25 and 30 in view, 2 and 0 houses.
+- Lessons: 16 different ones in the first 80 s.
+- Errors reported by the game in all sessions: 0.
+
+NOTDONE
+- Not every second was driven by my own hands. The first run was mine up to 0:58, then mostly the built-in robot 'hands'. The first race was mine for 14 s after GO, then the robot. So I cannot say how hard the race is for a beginner, and the counts for 'five minutes' are put together from about 81 s by hand and about 220 s by robots.
+- First Arena (step 4 of 5), the garage and the bowling ball, duels, and settings were not played.
+- Sound, vibration, real speed and heat: not possible here. No real iPhone and not Safari's engine, only Chromium with an upright page.
+- Banner: tested exactly only at the first corner of one race; other courses not checked.
+- Steering help in races is switched on by default (settings.ts). I did not measure how much it bends a turn that the thumb is holding.
+- My first session broke off after 9 s because of a mistake in my own test tool; the numbers above are from the later ones.
+- My folder /dev/shm/tlc/t-first holds 290 MB, 40 MB more than allowed. I did not delete anything, as the rules say; it can be cleared by whoever runs the test. All browsers I started are stopped. Nothing in the project or the frozen copy was changed.

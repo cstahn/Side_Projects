@@ -1,0 +1,17 @@
+# races: progress (what is finished)
+- 17:45 item 1a: open.ts `aimed()` = the player's sign looks one leg ahead like the rivals (11 of 26 courses sent the player round a block; now 3). Tool: /dev/shm/tlc/r-races/now/tests/zz-races-ways.test.ts. Baseline of the races: logs/close-base.log (copy of de208f8 in /dev/shm/tlc/r-races/base)
+- 18:00 item 1b: courses moved (race-candy line, candy-needlework line+grid, glass-curtain Paperclip Street, hairpin-happiness without Last Gas, race-lumen without Night Market, SHOWN short cuts for rw-bridge/needlework); tests/race-ways.test.ts. TODO: TRACK in form.ts measured again for the changed races
+- item 2 written (open.ts detour(), race.ts V.loud, hud.ts backLoud, crash.css .loud); not looked at yet
+- item 3 written (rivals.ts BAND/sway, form.ts bandOf, 'chat' lines); to be measured with zz-races-close (logs close-base = before, close1 = after)
+- item 4b written (respawn.ts guard/sweep, Car.safe in sim.ts, vehicles.ts wreck(), pursuit.ts hush); test missing
+- item 6 written (roam.ts nearby()); test missing
+- 18:16 item 3 first measure, seeds 11,21,31, six races, form 0.12 fresh: nearest median before/after novice 3.3/1.3 casual 4.9/1.2 hands 14.2/2.2 good 15.5/4.9 s; places novice 3.9, wins hands 12/18 good 12/18 (logs close-base, close1). Then: push 2.0, quick release, ease = pace only (leant). TRACK still to set (field1.out, calrob.out)
+- arena: PAY.damage 130, marked 1.5, tail 1.6, shot .45 written; bout2.out = before (fire/ram casual 15165/14884, best of them 4775/7335)
+- 18:33 20 races + 20 bouts (shots2.out): 149 rockets at the player, 46 hits, all warned (races min 1.07 s, bouts min 0.88 -> FOE.warn 0.95), all with a name; City Recovery no longer shoots
+- TRACK set for 7 races from field1.out/calrob.out; arena marked 1.3, shot .4, tier normal (bout3 -> bout4); third duel honest (rivals.honest)
+- open.ts plan(): turning on the own half of a divided road. fair2.log = tests, career1.out = first six races with one save
+- 19:00 career1.out = first six races with one save, 3 seeds: nearest median novice 4.2 casual 2.9 hands 3.0 good 3.4; wins good 10/18. race-candy -0.75 afterwards. bout4: fire/ram hands 6018/5693 wrecker 18661/17936 casual 21424/9511, best of them ~7200-10000. Then a shot no longer counts for the row.
+- TURN ROUND: sign quicker (lead.ts calm .7 for slow cars), roll instead of speed in open.ts plan(); fair6.log
+- still to do: film (pics/), duel honest (duel3.log), final test round of all files that read mine, bake check
+- 19:18 films looked at (pics/loud.jpg, race sheets); duel for the car honest = level as they came (duel4.log: 6 of 12 won, median gap 7.6 s); race-sign test: arriving is no other way; final test round: final-A.log, final-B.log (copy fair)
+- 19:45 final round found: onPier too wide (fixed), Curtain Call grid moved to Fountain Avenue, timely() quick TURN ROUND only in races (param race), tests race-far/repairs-v04 changed; fix2.log = those files again

@@ -1,0 +1,6 @@
+import { expect, test } from 'vitest';
+import { crashRig } from './crash-kit';
+import { footOf } from '../src/world/houses-kinds';
+test.skipIf(!process.env.PLACES)('scratch', async () => {
+  const r = await crashRig(), C = r.crash.crash, D = r.crash.director; r.bot.stop(); for (const id of ['four-way', 'checkout-time']) { r.start('crash-' + id, 1, true); r.pad.override = { steer: 0, throttle: 1, brake: 0, drift: false, boost: true, pitch: 0 } as never; r.until(() => C.phase === 'crash', 20); r.pad.override = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 } as never; r.secs(3); const at = r.g.vehicles.player.pos; console.log(id, 'wreck at', at.x.toFixed(0), at.z.toFixed(0), 'plan', C.plan.map((p) => p.done)); r.pad.press('confirm'); r.frame(8); let t = 0, m = ''; r.until(() => { t += 1 / 60; const s = `${D.mode} ${D.falling} away ${D.away} last ${C.last}`; if (s !== m) { m = s; console.log(t.toFixed(2), s); } return C.phase === 'bill'; }, 9); console.log('end', t.toFixed(1), JSON.stringify(r.log.map((l) => [l.k, l.e.id ?? l.e.kind ?? '', l.e.by ?? l.e.instigator]).filter((q) => q[0] !== 'wreck').slice(0, 30)), r.calls.join(' / ')); } expect(footOf('diner')[0]).toBe(6);
+}, 200_000);

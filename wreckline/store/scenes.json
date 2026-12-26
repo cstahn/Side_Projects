@@ -1,0 +1,238 @@
+{
+  "help": [
+    "Sizes are Apple's, read on 21 December 2026: https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/",
+    "devices: w,h = exact pixels; dpr = pixel ratio (w/dpr must be whole); text = caption size factor; inset = space for the camera cut-out.",
+    "scenes: setup = JS lines run in order. window.__wl is the debug API (src/debug/api.ts), window.S the stage (tools/store/stage.js): S.go puts the car on a road, S.car puts another one near it, S.view places the camera (ahead, right, up of the car, then what it looks at, then the angle), S.bare takes the interface away, S.rest draws the last pictures. The last step must draw.",
+    "until = fast-forward without drawing while 'when' is false, s = __wl.state(), max = game seconds; then = JS after that. A scene that is placed by hand (S.go) stays the same when traffic or rivals change; a scene that waits for a moment (until) has to be looked at again.",
+    "caption = top-left, top-right, bottom-left, bottom-right, top-middle or bottom-middle; accent = a name from 'accents', the thin line before the second sentence; shade = 0..1, how dark the edge behind the words gets; size = height of the title; hide = CSS selectors of interface parts that would sit under the words.",
+    "Light: S.sun() tells where the sun stands seen from the car. The side the camera sees has to be the lit one.",
+    "verify = the milestone that makes the caption true. Delete it only after seeing it in the game. --release refuses scenes that still have one."
+  ],
+  "accents": {
+    "heat": "#ff8a2e",
+    "white": "#f5f6f8",
+    "sky": "#4cc9f0",
+    "gilt": "#f2c14e"
+  },
+  "devices": [
+    {
+      "id": "iphone-large",
+      "name": "iPhone with Dynamic Island, large display (6.9 inch)",
+      "w": 2868,
+      "h": 1320,
+      "dpr": 3,
+      "inset": 16,
+      "default": true
+    },
+    {
+      "id": "iphone-medium",
+      "name": "iPhone with Dynamic Island, medium display (6.3 inch)",
+      "w": 2622,
+      "h": 1206,
+      "dpr": 3,
+      "inset": 16,
+      "default": true
+    },
+    {
+      "id": "ipad-13",
+      "name": "iPad 13 inch",
+      "w": 2752,
+      "h": 2064,
+      "dpr": 2,
+      "text": 0.62,
+      "inset": 9,
+      "default": true
+    },
+    {
+      "id": "duo-inner",
+      "name": "iPhone Duo, inner display",
+      "w": 2853,
+      "h": 2007,
+      "dpr": 3,
+      "text": 0.66,
+      "inset": 9
+    },
+    {
+      "id": "duo-outer",
+      "name": "iPhone Duo, outer display",
+      "w": 2034,
+      "h": 1398,
+      "dpr": 3,
+      "text": 0.72,
+      "inset": 12
+    }
+  ],
+  "page": "index.html?full",
+  "setup": [
+    "__wl.manual(true)",
+    "__wl.seed(11)",
+    "__wl.g.gfx.setQuality('high')",
+    "S.sharp()"
+  ],
+  "scenes": [
+    {
+      "id": "crash",
+      "title": "Crash for points",
+      "sub": "Every smash feeds the chain",
+      "accent": "heat",
+      "caption": "bottom-left",
+      "setup": [
+        "S.start('roam','roam',17.2,'clear'); S.go('meridian',.35,-1,54); S.alone(); __wl.input({throttle:1})",
+        "S.car('sedan',20,-.8,-10,{speed:12,paint:0x9aa4ad}); S.car('taxi',36,-3.6,4,{speed:9}); __wl.step(43)",
+        "S.bare(); S.view(6.5,3.2,.85,.9,-.5,.72,50); S.rest(6,.5)"
+      ]
+    },
+    {
+      "id": "night",
+      "title": "Own the night",
+      "sub": "Wet streets, real reflections, no speed limit",
+      "accent": "sky",
+      "caption": "bottom-left",
+      "setup": [
+        "S.start('roam','roam',23.3,'clear'); S.wet(1); S.go('halogen',.30,1,46); S.alone(); S.me().boost=1",
+        "S.car('vesper',6.5,-3.6,0,{kind:'rival',paint:0xd9b012,paint2:0x16171a,speed:47}); S.car('taxi',46,-7.5,180,{speed:14}); S.car('van',64,-7.5,180,{speed:14})",
+        "__wl.input({throttle:1,boost:true}); __wl.step(12); S.wet(1); __wl.step(8)",
+        "S.bare(); if (S.g.fx.trails?.mesh) S.g.fx.trails.mesh.visible=false; S.view(-5.0,-2.5,.82,3.2,.7,.62,50); S.rest(6,1.2)"
+      ]
+    },
+    {
+      "id": "crane",
+      "title": "Bring the city down",
+      "sub": "Fill the meter, then drop a crane on the problem",
+      "accent": "heat",
+      "caption": "bottom-left",
+      "setup": [
+        "S.start('roam','rush',17.3,'clear'); __wl.teleport(6,62,0,24); __wl.input({throttle:.6}); __wl.step(40,'none'); __wl.fire('crane'); __wl.step(174,'none'); __wl.step(12); S.lift(.2); __wl.g.gfx.render(.016)"
+      ],
+      "hide": [
+        ".rushcard",
+        ".intro",
+        ".callout",
+        "#ui .lane",
+        "#ui .lane *",
+        "#ui .inst",
+        "#ui .tricks",
+        "#ui .stick",
+        "#ui .stick *"
+      ],
+      "size": 10
+    },
+    {
+      "id": "day",
+      "title": "Or own the day",
+      "sub": "Evening on the pier, low sun in the canyon",
+      "accent": "gilt",
+      "caption": "bottom-left",
+      "setup": [
+        "S.start('roam','roam',17.6,'clear'); S.go('cpierw',.50,1,36); S.alone(); __wl.input({throttle:1})",
+        "const R={kind:'rival',speed:36}; S.car('vesper',-4.6,3.2,0,{...R,paint:0xd9b012,paint2:0x16171a}); S.car('pico',-11,2.9,0,{...R,paint:0x1d6f60,paint2:0xdcdedf}); __wl.step(12)",
+        "S.bare(); S.view(4.7,2.45,.8,-1.8,-.3,.66,55); S.rest(6,1)"
+      ]
+    },
+    {
+      "id": "rivals",
+      "title": "Six rivals. Long memories.",
+      "sub": "They race, they shove, they hold grudges",
+      "accent": "heat",
+      "caption": "bottom-left",
+      "setup": [
+        "S.start('roam','roam',17.3,'clear'); S.go('rk_canyon',.60,-1,38); S.alone(); __wl.input({throttle:1,steer:-.7,drift:true}); __wl.step(24)",
+        "const R={kind:'rival',road:true,speed:38}; S.car('vesper',-7.5,-4.2,6,{...R,paint:0xd9b012,paint2:0x16171a}); S.car('dunerat',-12.5,-.9,8,{...R,paint:0x6f9a1f,paint2:0x17181b}); S.car('tusk',-17.5,-4.4,2,{...R,paint:0x8a3a1c}); S.car('pico',-23,-1.4,0,{...R,paint:0x1d6f60,paint2:0xdcdedf}); __wl.step(9)",
+        "S.bare(); S.view(5.2,2.5,.9,-1.3,-1.7,.55,49); S.rest(6,1.2)"
+      ]
+    },
+    {
+      "id": "pileup",
+      "title": "Fourteen places to crash",
+      "sub": "One launch, one very large bill",
+      "accent": "gilt",
+      "caption": "bottom-left",
+      "setup": [
+        "const b=await import('/src/modes/crash/bot.ts'), g=__wl.g; window.__cb=new b.CrashBot(g,()=>g.modes.rules.pileup); g.systems.splice(1,0,{id:'crash-bot',fixedUpdate:(t)=>__cb.fixedUpdate(t)}); __wl.bot(false)",
+        "__wl.play('pileup','crash-off-the-rails'); __cb.start('great',5)"
+      ],
+      "until": {
+        "when": "__wl.g.modes.view.crash?.phase==='crash'",
+        "max": 60,
+        "every": 0.1
+      },
+      "then": [
+        "__wl.step(600)"
+      ],
+      "hide": [
+        ".rushcard",
+        ".intro",
+        ".callout",
+        "#ui .lane",
+        "#ui .lane *",
+        "#ui .stick",
+        "#ui .stick *"
+      ]
+    },
+    {
+      "id": "replay",
+      "title": "Watch it again",
+      "sub": "Stop it, turn it, keep the picture",
+      "accent": "gilt",
+      "caption": "top-left",
+      "setup": [
+        "const b=await import('/src/modes/crash/bot.ts'), g=__wl.g; window.__cb=new b.CrashBot(g,()=>g.modes.rules.pileup); g.systems.splice(1,0,{id:'crash-bot',fixedUpdate:(t)=>__cb.fixedUpdate(t)}); __wl.bot(false)",
+        "__wl.seed(7); __wl.play('pileup','crash-four-way'); __cb.start('decent',36)"
+      ],
+      "until": {
+        "when": "__wl.g.modes.view.crash?.phase==='bill'",
+        "max": 90,
+        "every": 0.1
+      },
+      "then": [
+        "__wl.step(30); (await import('/src/ui/screens/photo.ts')).openPhoto(__wl.g,'replay'); __wl.step(4); const r=__wl.g.replay; r.jump(r.story.hit.f + 5,false); r.play(false); for (let i=0;i<4;i++) r.frame(1/60); await new Promise((q)=>setTimeout(q,1200)); r.frame(1/60)"
+      ],
+      "hide": [
+        ".ph-head",
+        ".ph-help"
+      ]
+    },
+    {
+      "id": "storm",
+      "title": "Storms roll in mid-race",
+      "sub": "One city, four districts, no loading screens",
+      "accent": "sky",
+      "caption": "bottom-left",
+      "setup": [
+        "S.start('race','race-rust',20.6,'storm'); __wl.bot(true,'racer',9)"
+      ],
+      "until": {
+        "when": "s.phase!=='countdown' && s.t>7 && s.kmh>120 && !s.wrecked",
+        "max": 60
+      },
+      "then": [
+        "S.wet(1); __wl.hour(20.6); S.clear(12,-4,30); S.bring('vesper',9,-3.4,52); S.bring('tusk',17,2.6,52); S.car('bus',46,-7.2,180,{speed:12}); __wl.step(16,'none'); S.lift(.17); __wl.step(12)"
+      ],
+      "hide": [
+        ".rushcard",
+        ".intro",
+        ".callout",
+        "#ui .lane",
+        "#ui .lane *",
+        "#ui .inst",
+        "#ui .tricks",
+        "#ui .stick",
+        "#ui .stick *"
+      ],
+      "size": 10
+    },
+    {
+      "id": "fleet",
+      "title": "Fourteen ways to wreck",
+      "sub": "Earn them all. No ads, no purchases, no internet needed",
+      "accent": "white",
+      "caption": "bottom-left",
+      "setup": [
+        "S.start('roam','roam',17.4,'clear'); S.go('ring-skyline',.52,-1,0); S.alone(); __wl.input({brake:1})",
+        "for (const [d,a,r,paint,paint2] of [['vesper',-3.4,3.1,0x41244f,0xa29fb0],['switchblade',-3.6,-3.1,0x08080a,0x9e0e18],['pico',-7.6,5.6,0xdcb511,0x16181c],['oldflame',-8.0,-5.4,0x0e3a44,0xa9663f],['meter',-8.2,.2,0xb88c30,0x16181c],['tusk',-12.6,3.4,0x46553f,0x16181c],['towtruck',-13,-3.6,0x14307f,0xdcb511],['dunerat',-13,8.6,0xd9d5cb,0x16181c],['ballast',-18.5,-.4,0x83888c,0xb88c30],['highchair',-18,5.6,0x13688f,0x93b41e],['lastsupper',-18.5,-6.4,0xd9d5cb,0xb64a72],['nightbus',-28,3.6,0x14307f,0xd9d5cb],['premium',-28,-3.6,0x9e0e18,0xd9d5cb]]) S.car(d,a,r,0,{kind:'rival',paint,paint2})",
+        "__wl.step(30,'none'); __wl.step(2)",
+        "S.bare(); S.view(8.6,-1.7,2.3,-6,.3,-.15,46); S.rest(6)"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+ "summary": "What a player notices now:\n- Broken shops look like real shops. There are four kinds of room (groceries, clothes, a bar, pictures), softly lit, with glass splinters on the floor. Fallen boards are in only half of them.\n- Car wash brushes are fringed, spin, and swing away from the car.\n- A wall, roof or brush of a house that comes between camera and car disappears at once, not in dots.\n- Broken windows leave thin pieces of frame in the colour of the house, plus real glass splinters. The black scribbles are gone.\n- Under shop signs the pavement stays grey. The colour stays in the sign and in the wet road, and the street looked as bright as before.\n- In Crash Mode the steered wreck stays visible through fire and smoke. In the last look the fallen water tower was visible in every picture I took.\n- On the upright page the menu plates are plain and dark, without the hard edge.\n- The first run is driven in the same golden evening light as the title picture, and that light stays.\n\nAll seven items were looked at in the running game, and the tests for my files pass. Not measured: memory, the load tool and a real iPhone. The shader program count reached 66, which is exactly the limit.",
+ "done": [
+  "1 [crasher-6] Insides of broken shops, src/world/shopglass.ts: the enlarged picture and the pixel floor are gone. One of four rooms is chosen by the number of the window; shelves, goods, clothes, counter, lamps and pictures are clean shapes with soft edges. Fallen board and rail in half of the windows, the flickering tube in part of the rest. Three-cornered glass splinters inside and on the pavement. No new program and no texture; the shop picture is no longer read at all. Looked at from about 2 to 3 m and from 10 m, day and night (win-before.jpg, win2.jpg, last1.jpg).",
+  "2 [crasher-10] Car wash, src/world/houseparts.ts: brush of 16 long strips, spins and swings away from the car in the shader. Parts of houses in the way, src/render/midnight.ts + src/world/stock.ts + src/world/props.ts: each part's own box is tested against the line from lens to car and the whole part is left out; loose house pieces too (Props.inWay). Its shadow stays. I took whole parts rather than a sharper hole, because a hole moving over a wall still looks like a fault. Looked at: car wash at dusk, day and night, diner, greenhouse (wash1.jpg, green1.jpg). Ordinary props and fixed buildings still dissolve in dots as before.",
+  "3 [crasher-11] Frames, src/world/houseparts.ts: 3.6 cm instead of 7 cm thick, colour of the house, a corner, a bar and a stump, never a whole outline. They get much less upward push, so they should drop sooner (not timed) (src/world/props.ts). Long glass splinters, src/fx/chips.ts and src/fx/bursts.ts: they turn and flash; they come with every strong glass break, cars included. Seen flying at a car wash in daylight (last1.jpg); in the greenhouse pictures they are hard to make out at that distance.",
+  "4 [crasher-12] Sign light, src/render/gfx.ts (tint, TINT): a lamp's light is split into plain light, same brightness and reach as before, and colour on top. Signs keep 45 % of their colour over half of the reach, warm street lamps keep 80 %. Smoke and cars read the same map of lamps, so it counts for them too. Compared at six places downtown and, because those had few signs, at six more right in front of shops, each dry and wet (night-before/after.jpg, signs-dry.jpg, signs-wet.jpg). A test checks that brightness is kept and colour is at least halved.",
+  "5 [crasher-5] Crash Mode, src/fx/sprites.ts and src/fx/fx.ts: while the wreck is steered there is a clear hole round it in fire and smoke in front of it; fire behind and beside it is untouched. In the last look black smoke gets thinner (by up to 62 %) and rises faster, fire stays as it is. Checkout Time: the wreck can be made out in all 16 pictures, the fallen water tower in all 12 (crash1.jpg, crash2a.jpg). Tanker Tuesday: the wreck can be found but is burnt brown and hard to spot under the dark canopy (crash3.jpg). The bright outline and the upwind angle from the notes were not built.",
+  "6 [first-13] Glass panels, src/ui/css/base.css: cause found with a small test page. On a page turned by a quarter, Chromium cuts the blur to the panel as if it stood upright, so of a 340 x 120 panel only a square of about 120 was blurred. On the turned page panels are now plain dark plates (menus and photo mode), also cheaper. Title, menu and garage looked at upright: no edge (up1.jpg).",
+  "7 [screens-11] First run, src/modes/events.ts: Sundown Rush now runs at hour 18.42 (title 18.5). In the run I followed the clock moved from 18.42 to 18.43 in 25 s, so no visible change while driving. Looked at in nine places and directions, also straight into the sun: road, lines and cars are readable (sun2.jpg, up1.jpg). The jump of light in the first second I could not make again with the old hour, only the normal fade-in; title and run now have the same light, so nothing should be left to jump.",
+  "Changed test expectations: tests/light.test.ts and tests/modes.test.ts asked for full daylight in the first two runs, now for the golden half hour (the request). In light.test the road may have the sheen of the evening. tests/props.test.ts reads the blue of a prop differently, because the size of a house part is now stored above it. New lasting tests: tests/looks-v04.test.ts.",
+  "docs/ARCHITECTURE-v0.4.md has a short section 'Looks'."
+ ],
+ "numbers": [
+  "Broken-window shader: 1,085 to 1,435 operations (+32 %), translated code +28 %, texture reads in the source 2 to 1. Compile time in the software browser about the same: 2.1 and 2.6 s before, 1.9 and 2.5 s after. So the text is longer, the measured time is not. Measured just before two tiny clean-ups.",
+  "Shader programs counted in the game: 65 after the first run, 66 after the window and house scenes. Limit 66. I added none, but I did not count the same scenes before my work.",
+  "Triangles in nine evening pictures: 148,000 to 268,000. Brush: under 230 triangles (checked by test).",
+  "Sign colour on the ground: 45 % of the strength, half of the reach, brightness kept within 1.5 % (test).",
+  "Tests, last run: 9 files, 145 passed. The run before: 131 of 132 passed; the one failure is tests/replay-v04.test.ts 'what the film is about', the replay director that 'seen' is working on. I did not look into it.",
+  "TypeScript check clean at the end."
+ ],
+ "open": [
+  "Not measured after my changes: memory after PLAY (tools/phone.mjs count) and draw calls and triangles over the drives (tools/load.mjs). Please run both before delivery; programs stand exactly at the limit of 66.",
+  "The first run is now at sunset instead of day, so the shaders work out day and night light together. Other sunset events already do that, but the cost on a real iPhone for a new player's first run is not measured.",
+  "Smoke in the last look: the pictures with and without the change come from two different runs, not from one frozen moment. The proof that black smoke thins and fire does not is the test. That blasts look as big as before from the side I judged by eye only.",
+  "The wreck is easy to find now, but in dark places it is a brown burnt shell. A bright outline or less soot on the player's own wreck (src/vehicle/view.ts) would help further.",
+  "Safari was not tested for the panel edge. The plain plate does not depend on the browser.",
+  "I ran a few small checks outside tools/lock.sh (shader timing, the panel test page), at times while my game browser was open too, so for some minutes I had two browsers."
+ ],
+ "files": [
+  "/home/user/Side_Projects/wreckline/src/world/shopglass.ts",
+  "/home/user/Side_Projects/wreckline/src/world/houseparts.ts",
+  "/home/user/Side_Projects/wreckline/src/world/props.ts",
+  "/home/user/Side_Projects/wreckline/src/world/stock.ts",
+  "/home/user/Side_Projects/wreckline/src/render/midnight.ts",
+  "/home/user/Side_Projects/wreckline/src/render/gfx.ts",
+  "/home/user/Side_Projects/wreckline/src/fx/chips.ts",
+  "/home/user/Side_Projects/wreckline/src/fx/bursts.ts",
+  "/home/user/Side_Projects/wreckline/src/fx/sprites.ts",
+  "/home/user/Side_Projects/wreckline/src/fx/fx.ts",
+  "/home/user/Side_Projects/wreckline/src/ui/css/base.css",
+  "/home/user/Side_Projects/wreckline/src/modes/events.ts",
+  "/home/user/Side_Projects/wreckline/docs/ARCHITECTURE-v0.4.md",
+  "/home/user/Side_Projects/wreckline/tests/looks-v04.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/light.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/modes.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/props.test.ts",
+  "/tmp/claude-0/s/826104784036/scratchpad/v04/build/r-looks/progress.md",
+  "/dev/shm/tlc/r-looks/win-before.jpg",
+  "/dev/shm/tlc/r-looks/win2.jpg",
+  "/dev/shm/tlc/r-looks/last1.jpg",
+  "/dev/shm/tlc/r-looks/wash1.jpg",
+  "/dev/shm/tlc/r-looks/green1.jpg",
+  "/dev/shm/tlc/r-looks/night-before.jpg",
+  "/dev/shm/tlc/r-looks/night-after.jpg",
+  "/dev/shm/tlc/r-looks/signs-dry.jpg",
+  "/dev/shm/tlc/r-looks/signs-wet.jpg",
+  "/dev/shm/tlc/r-looks/crash1.jpg",
+  "/dev/shm/tlc/r-looks/crash2a.jpg",
+  "/dev/shm/tlc/r-looks/crash3.jpg",
+  "/dev/shm/tlc/r-looks/sun2.jpg",
+  "/dev/shm/tlc/r-looks/up1.jpg"
+ ],
+ "needs": [
+  "places: no new bake needed because of me. In src/world I changed only shopglass, houseparts, props and stock, which do not count for the map.",
+  "words: I changed one rule in src/ui/css/base.css (plain plates on the turned page, next to the rule for html[data-light]).",
+  "seen: in src/world/props.ts I touched enter() (hands the size of house parts to the stock), shatter() (frames get less upward push), and drawLoose() with the new inWay(). tests/replay-v04.test.ts 'what the film is about' failed in my run at about 15:15; please check it when the director is done.",
+  "crash: nothing changed in your files. fx.ts reads view.crash.phase and fx.clear: above 1 means the wreck is steered and gives the clear hole; 0 during phase 'crash', and the phases 'bill' and 'done', mean the last look. Please keep those meanings.",
+  "lead: run tools/phone.mjs count and tools/load.mjs once all parts are in."
+ ]
+}

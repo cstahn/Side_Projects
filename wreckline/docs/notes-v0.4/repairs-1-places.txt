@@ -1,0 +1,65 @@
+{
+ "summary": "When you break through a house at 60 mph, you now keep rolling. Behind the houses that fall there is free road or open ground, and about a third of them lead back to a street. Scaffolds still lean on their wall, and LAST GASP stays where it was. I drove through SLURP, NO CHANGE, THE LAST FRY and SOLD OUT by hand in the running game: in at 60 mph, and 72 to 86 mph a moment later.\n\nA rush no longer starts just before a corner. All four starts point along dead straight streets. With only GAS held and no thumb, the car ran 240 to 285 m without touching a wall. With rockets fired as well, the first bangs came after about a second. In the very first run a house with the yellow band fell within 3 to 5 seconds, in 4 of 4 tries.\n\nIn the beach town, balconies along the main streets can now come down when you hit the wall below them. No reflector floats beside a yard any more.\n\nThe map is baked and was up to date at my last check, but crash, seen, looks and words were still working then. The heaviest downtown pictures are still over the triangle limit; my moves did not add to them.",
+ "done": [
+  "[crasher-1] New rule: 18 m free behind a house on the best way in, and on at least half of the likely ways. It counts walls, rails, containers, rocks, water and deep drops. It lives in tools/lib/lots.ts, 'tools/lots.mjs check' and 'find', and tests/houses-lots.test.ts. Scaffolds are left out. LAST GASP is a known exception (33.5 m on the best way, but only 42 % of its ways are good).",
+  "[crasher-1] 59 places are new or shifted; there are 123 houses (122 before). Proof: tests/houses-reach.test.ts drives a real car into all 123 at 25 m/s. Behind all but the scaffolds and LAST GASP it must still be rolling: slowest 16 m/s, middle 32 m/s.",
+  "[crasher-1] The 12 worst: SLURP, ROW Z, SLOW LEAK, FULL-ISH, HOT BOWL, NO CHANGE, CHOPSTICKY, WAY IN, TWO FORKS and SOLD OUT stand somewhere else. The NO SPOONS by the ring road is gone (the one in Redrock stays). FLIP & SONS had 56 m on my best way, not 3.9 m, but only 55 % of its ways were good, so it moved 4 m.",
+  "[crasher-1] Second new rule: no house on a crossing. One of my own new places stood in the middle of a junction; the picture showed it, and it is gone.",
+  "[crasher-1] I looked at every new place by day from the road, and at 12 of them at night. Four hidden or badly placed ones were moved again.",
+  "[first-10, crasher-16] Rush starts in src/modes/roam.ts: Lumen Street (700 m straight, very first run), Halogen (455 m), Encore (380 m), Chimney (320 m). The old second start left the road after about 40 m, which fits what the tester saw. The free roam start moved back along the canal to a straight stretch as well.",
+  "[first-10, crasher-16] A rush begun out of free roam near a corner now starts up to 40 m along the street, where it runs straight for longer (src/modes/streets.ts). I first allowed 160 m, but that broke the promise that you begin where you are.",
+  "[first-10] Filmed by day and at night with GAS and FIRE. Lumen: NEARLY FRESH or SLIPPERY down at 3.0 to 4.9 s, 4 of 4 runs. Halogen: a scaffold down at 5.4 s. Chimney: CHEAPER BY FAR hit at 1.9 s, fall not checked. Encore: no house hit in the 5.5 s I filmed.",
+  "[crasher-13] 104 loose balcony pieces on the first floors of the beach town, most along two main streets, three of them on the corner house near (75,650). More than the 40 to 60 asked for, because wide balconies are made of two or three pieces. In the running game 3 of 5 rams at 24 to 27 m/s brought the aimed one down.",
+  "[reflectors] src/world/eyes.ts leaves out reflectors inside a yard. tests/eyes.test.ts passes: 1,144 reflectors, none alone. 'eyes' is on the SKIP list in tools/lib/map-hash.mjs, because nothing in the bake uses it.",
+  "[triangles] tools/load.mjs after the moves: the most in one picture is 331,000 (Meridian), 345,000 (Lumen) and 340,000 (race). Before: 329,000, 344,000 and 348,000. The houses' own share fell from 11.8 to 8.9 thousand at most on Meridian.",
+  "[bake] map.bin baked with crash's two data files in it, --check says up to date. All tests you listed passed; one of them (district-candy) only after I changed its prop limit, see 'open'."
+ ],
+ "numbers": [
+  "Free room behind the 113 houses that are not scaffolds: at least 22.5 m on the best way in; 109 of them have 25 m or more; 38 lead back to a road on at least half of the ways.",
+  "Before: 50 of 112 had less than 18 m by my first measurement. Up to six of those were measured wrongly, because a house's own yard counted as a wall.",
+  "Driven by hand: SLURP in at 60 mph, 80 mph at 32 m behind it; NO CHANGE 79 mph at 29 m; SOLD OUT 86 mph at 38 m; THE LAST FRY 72 mph at 11 m.",
+  "A house or giant comes by every 4.5 s in the races and every 6.6 s in free driving (4.3 and 6.3 before). Longest gap in one race: 13.1 s, limit 14.",
+  "Middle of downtown: about 50 houses, 49 before.",
+  "Rush with an empty street: 200 m in 4.3 s from each of the four starts, 0 walls.",
+  "load.mjs, middle / nine in ten / most, thousand triangles: Meridian 246/301/331, Lumen 240/311/345, coast 189/221/249, docks 252/286/310, canyon 201/247/258, race 259/296/340. Most drawing orders: 227, limit 227.",
+  "Map: 19.12 MB (19.17 before), 914,757 triangles (917,779), 12,701 props (12,569).",
+  "Last test runs: 318 of 319 passed, the failing one repaired and then passed; another 132 of 132 passed; houses-races passed on the final list."
+ ],
+ "open": [
+  "Triangles: Meridian, Lumen and the race still go over 330,000 in single pictures. I found nothing cheap enough among the houses to change that. Car wash brushes (166 triangles each) are drawn up to 420 m away; looks could shorten that.",
+  "Eastbank Descent (on stilts) and Hillcut Tunnel have no house any more: next to them there is only a drop or rock. Two houses near them were removed.",
+  "Some houses are good from one direction only: ALL DENTE, EXACT CHANGE, CLOSED SOON and RINSE & HOPE. Whoever crosses the oncoming lanes to reach them still meets a wall behind.",
+  "ASK NEXT DOOR stands behind trees and MISLAID & CO partly behind pipes, so both are seen late.",
+  "LOST IN POST (rock pillar in the tester's notes) stays: my measurement finds at least 18 m free on every likely way and 60 m on the best. I did not find the pillar.",
+  "Changed test expectations: fronts (336 balconies downtown, plus 60 to 125 pieces in the beach town); district-candy (loose balconies no longer count in the prop limit, like the awnings, because they were baked before); houses-lots (the two roads above need no house).",
+  "Loose balconies are drawn up to 260 m away, the baked ones only up to 60 m. Close by they cost fewer triangles, far away a few more.",
+  "Not measured: memory after PLAY with the 132 extra props, and the upright touch page. My films used the wide page with a keyboard. The rush films were made before the last six small shifts (ROW Z among them).",
+  "If somebody still changes a file that belongs to the map's fingerprint, it needs another bake (about a minute)."
+ ],
+ "files": [
+  "/home/user/Side_Projects/wreckline/src/world/houses-list.ts",
+  "/home/user/Side_Projects/wreckline/src/world/lots.ts",
+  "/home/user/Side_Projects/wreckline/src/world/eyes.ts",
+  "/home/user/Side_Projects/wreckline/src/world/districts/candy-house.ts",
+  "/home/user/Side_Projects/wreckline/src/modes/roam.ts",
+  "/home/user/Side_Projects/wreckline/src/modes/streets.ts",
+  "/home/user/Side_Projects/wreckline/tools/lib/lots.ts",
+  "/home/user/Side_Projects/wreckline/tools/lots.mjs",
+  "/home/user/Side_Projects/wreckline/tools/lib/map-hash.mjs",
+  "/home/user/Side_Projects/wreckline/public/assets/map.bin",
+  "/home/user/Side_Projects/wreckline/docs/ARCHITECTURE-v0.4.md",
+  "/home/user/Side_Projects/wreckline/tests/rush-start.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/houses-lots.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/houses-reach.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/fronts.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/district-candy.test.ts",
+  "/tmp/claude-0/s/826104784036/scratchpad/v04/build/r-places/progress.md"
+ ],
+ "needs": [
+  "lead: run 'node tools/bake-map.mjs --check' once more when crash, seen, looks and words are finished.",
+  "crash: LEFT GLOVES now stands at (-28,-169) and ONE BIG TANK at (186.5,291), both outside their crash sites. Please measure the medals of Window Shopping and Level Five without them. NEARLY FRESH stays.",
+  "driving: with the thumb in the middle and only gas held, the car turns about 0.6 degrees to the right and drifts 1.7 m over 240 m, the same at every start. It is small, but it is not the thumb.",
+  "Touched outside my own files: src/modes/roam.ts (the starts), src/modes/streets.ts (straight(), straightBy()) and one sentence in docs/ARCHITECTURE-v0.4.md about the way out behind a house.",
+  "lead: 14 scratch tests from earlier rounds (tests/zz-*.test.ts) are still in the repository. I left them alone because nothing may be deleted."
+ ]
+}

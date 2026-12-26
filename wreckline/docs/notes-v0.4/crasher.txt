@@ -1,0 +1,124 @@
+# crasher
+The destruction in v0.4 is a clear step forward, and there is real joy in it. Walls open where the car hits them, the inside of a house is visible, and holes in ordinary walls look torn and real. Petrol stations and tankers go up like in a modern game. Crash Mode is still the best part: on first tries by hand at six sites I got three silver, two bronze and one run without a medal.
+
+The weak point is what comes right after the hit. In 7 of 11 drives through a yellow-banded house I ended against something solid within about two seconds. The house itself falls down behind the car, where nobody sees it.
+
+The most inviting target on the road, the tanker with the orange diamond, did nothing when I rammed it from behind at 89 mph; only rockets set it off. Long chains of bangs look great but pay almost nothing. In Crash Mode the fire sometimes hides the wreck you are steering, and the countdown keeps running for a goal the game has already given up on.
+
+Up close, three things look cheap: the insides of broken shops (blocky pixels, always the same planks), the car-wash brushes, and streets that turn entirely turquoise or pink under a shop sign. I found no crash and no error, nothing that floats for good and no blocker. The replay leaves the world exactly as it was.
+
+[crasher-1] MAJOR: Many houses that fall have something solid close behind them. You break through at 60 mph and are stopped dead a moment later, so the reward feels like a punishment.
+  WHERE: Free roam, all four districts, GAS held and thumb in the middle (a person could steer away). SLURP downtown (70 to 1 mph by day, 65 to 11 to 0 at night), THE LAST FRY in the beach town (into the laundry wall behind), LOST IN POST in Redrock (rock pillar, 64 to 0, gas already released), the scaffold at Over the Row (57 to 7). STILL WATER (containers, 68 to 3), HEAVY STUFF (ship's hull) and DENT FOREVER (railway wagon, car on its side) ended the same way, but there I was braking.
+  PROOF: 7 of 11 houses driven through ended this way. Pictures /dev/shm/tlc/t-crasher/k13.jpg, k14.jpg, k16.jpg, d_3.jpg, d_25.jpg, k11.jpg. Measured with rays from the best straight way in, 98 houses (scaffolds and billboards left out): solid wall less than 5 m behind the house at 12, less than 10 m at 22, less than 25 m at 33. Worst: SLURP 0.7 m, NO SPOONS (579,-27) 0.9, ROW Z 1.0, SLOW LEAK 1.1, FULL-ISH 1.3, HOT BOWL 1.3, NO CHANGE 1.4, CHOPSTICKY 2.1, WAY IN 3.5, TWO FORKS 3.4, SOLD OUT 3.4, FLIP & SONS 3.9.
+  CHANGE: Move or turn the 22 houses with less than 10 m of run-out, the 12 worst first. Add 'at least 15 m free behind the house on the way in' as a rule in tools/lots.mjs check, so it cannot come back.
+
+[crasher-2] MAJOR: Ramming a fuel tanker from behind does nothing. The thing with the biggest 'I blow up' sign in the game just gets pushed along, while two rockets set it off and pay far more. That is the opposite of the plan ('ramming always pays better than shooting').
+  WHERE: Free roam at 22:30, downtown street near (0,300), tanker driving ahead at about 40 mph, hit from behind at 89 mph with GAS held.
+  PROOF: /dev/shm/tlc/t-crasher/d_33.jpg: speed drops 89 to 32 mph, the car pushes the whole tanker for about 2 seconds, no fire, 697 points. A sideways knock at 86 mph also did nothing (k21.jpg, top half). With rockets: health 1 to 0.24 after the first, wrecked by the second, about 4,000 points (k20.jpg). One straight ram and one sideways knock tested, not more.
+  CHANGE: Let a tanker and the bottle lorry catch fire from any hit by the player above about 40 mph of difference in speed, with the visible one-second fuse they already have. Pay the ram at least double the rocket.
+
+[crasher-3] MAJOR: The best new thing happens behind your back. At normal speed you are through the house in about half a second. You see some plates fly, then an empty street, and the roof comes down behind the camera.
+  WHERE: Every drive-through in free roam: LOST IN POST, THE LAST FRY, GLASS HALF FULL, DRIVE THROUGH, SOAP OPERA.
+  PROOF: /dev/shm/tlc/t-crasher/d_2.jpg (0.27 s between pictures: in at picture 4, out at picture 6), k11.jpg, k15.jpg, d_5.jpg. The replay from above shows what was missed: z10.jpg.
+  CHANGE: When the player's own car brings a house down, slow time to about half for 0.6 s and let the camera hang back and rise a few metres so the falling roof stays in the picture. Camera only, never steering. Not in races.
+
+[crasher-4] MAJOR: In Crash Mode the game argues with itself about BOOM. When it has decided the big target is too far, it says 'Press it. Everything flies again', while the red countdown, the arrow and the plan line still urge you to that same target. You obey, and the bill then says 'Too late for the crane: about +$90M'.
+  WHERE: Four-Way Stop (crane, countdown at 4 and 3) and Tanker Tuesday (HURRY, 3 seconds, tank 5). At Window Shopping 'Now! Tap BOOM by the generator' changed back to 'Steer to the generator' about a second later.
+  PROOF: /dev/shm/tlc/t-crasher/z11.jpg shows both contradictions; k4.jpg (last four pictures) and k5.jpg for the generator. Four of six bills ended with 'Too late for ...', worth $55M to $100M each. At the big wheel it was my own early press; the hint there was right.
+  CHANGE: One voice: once the target is given up, remove countdown, arrow and HURRY at the same moment and say 'Too far now. Use it here'. If the countdown runs, the hint must point to it. Keep 'Now!' valid for at least 2 seconds once it has been said.
+
+[crasher-5] MAJOR: Fire and smoke hide the wreck you are steering, and later the result. For about three seconds the whole picture is orange and only the word 'You' floats over it. In the closing look, black smoke covers the fallen water tower and petrol station while the bill still climbs.
+  WHERE: Checkout Time, from the BOOM by the water tower to the bill; weaker at Level Five and Tanker Tuesday.
+  PROOF: /dev/shm/tlc/t-crasher/k8.jpg (rows 3 and 4, six pictures over 3.2 s) and k18.jpg (rows 2 and 3, money rising from 270 to 315 million behind black smoke). Also d_11.jpg.
+  CHANGE: Thin the fireballs and smoke between camera and wreck (a clear circle around the wreck), and give the wreck a bright outline when it is covered. For the last look choose an angle upwind, or start it only when the smoke has thinned.
+
+[crasher-6] MAJOR: The insides of broken shops look cheap. The floor is a pattern of grey pixel blocks, the back wall is sometimes a checkerboard of blurry squares, and every shop has the same crossed planks and the same tilted tube. It is one of the most frequent things a player sees up close.
+  WHERE: Every broken shop window: Rush start downtown, SAME AGAIN downtown by day, FUEL & FRIENDSHIP in Redrock at night, also in the replay.
+  PROOF: /dev/shm/tlc/t-crasher/z9.jpg (left and middle), z12.jpg (bottom right), d_31.jpg, d_26.jpg.
+  CHANGE: Replace the block pattern by real glass crumbs and a dark, softly lit back wall (shelves as simple shapes, no enlarged picture). Mix three or four arrangements of planks, shelves and lamps by the number of the window, and leave the planks out in half of them.
+
+[crasher-7] MINOR: Long chains pay almost nothing. The words 'CHAIN X9' promise a jackpot, but each further bang adds about 12 to 40 points.
+  WHERE: Free roam: bottle lorry shot at 21:00; petrol station LAST GASP shot at 23:00.
+  PROOF: /dev/shm/tlc/t-crasher/d_39.jpg: from CHAIN X3 to X9 the points go from 370 to 390, multiplier 1.5 to 1.7. d_26.jpg: X3 to X9 from 857 to 1,063. Driving through one empty warehouse gave about 650 at once (d_2.jpg).
+  CHANGE: Let every bang of a chain pay more than the one before (for example 40, 80, 120) and add to the multiplier at 3, 6 and 10. Show the sum once at the end: 'CHAIN X10 +2,200'.
+
+[crasher-8] MINOR: Big words sit on top of the explosion they celebrate. 'GRAND CLOSING / LAST GASP', 'CHAIN X4' and the turn banner are stacked in the upper middle, exactly where the fireball and the falling sign are.
+  WHERE: Free roam, petrol station LAST GASP at 22:00 and 23:00, bottle lorry, THE LAST FRY.
+  PROOF: /dev/shm/tlc/t-crasher/d_4.jpg, d_26.jpg, d_39.jpg. The points of the house itself also never appear as a line: the pot jumps from 30 to 684 while the text says 'New doorways +17' (d_2.jpg).
+  CHANGE: Show these calls smaller, at the side under the pot, or half a second after the bang. Put the house in the line at the right with its own points: 'Lost in Post +700'.
+
+[crasher-9] MINOR: 'HOLD GAS' blinks in yellow while the player holds BRAKE or stops to watch the fire, next to the explosion they just made.
+  WHERE: Free roam with a fresh save, after shooting a tanker, a cabin and the bottle lorry.
+  PROOF: /dev/shm/tlc/t-crasher/k20.jpg (bottom rows, BRAKE lit and HOLD GAS at once), d_39.jpg, k17.jpg (with the green Reset button as well).
+  CHANGE: Never show it while BRAKE is held or within 5 seconds of an explosion, and not again once the player has driven for more than ten seconds.
+
+[crasher-10] MINOR: The car wash looks unfinished. The brushes are stepped blocks in yellow and white or green and white, and one of them stands between camera and car, dissolving in dots and hiding the car.
+  WHERE: SOAP OPERA downtown at 19:00 and DRIVE THROUGH in Redrock at 23:00; there are eight car washes.
+  PROOF: /dev/shm/tlc/t-crasher/d_5.jpg (pictures 4 and 5), z9.jpg (right), k12.jpg (row 5, middle).
+  CHANGE: Round, fringed brushes that spin and bend away, and let any part of a house between camera and car vanish at once instead of dissolving slowly.
+
+[crasher-11] MINOR: Broken windows leave thick black bent outlines flying in the air. Against sky and beach they read as pencil scribbles, not as glass and frames.
+  WHERE: Worst at the greenhouse GLASS HALF FULL in the beach town at 16:00; also THE LAST FRY and DRIVE THROUGH.
+  PROOF: /dev/shm/tlc/t-crasher/z12.jpg (bottom left), k15.jpg (rows 2 and 3), k11.jpg.
+  CHANGE: Give the frames the colour of the house and half the thickness, let them drop faster, and add real glass splinters that catch the light, above all at the greenhouses.
+
+[crasher-12] MINOR: Shop signs and street lights colour everything. The pavement, the car and the smoke turn completely turquoise or pink in front of a sign, like a coloured filter over the picture. It fights the look of real midnight street racing.
+  WHERE: Downtown at night: street near (0,250) by LET THEM EAT, Rush start by the arcade, SLURP at 23:00.
+  PROOF: /dev/shm/tlc/t-crasher/d_33.jpg (pictures 7 to 11), d_20.jpg (pictures 5 to 9), d_25.jpg, k21.jpg (row 3).
+  CHANGE: Halve the strength and the reach of sign lights on the ground and keep their colour mainly in the wet reflections.
+
+[crasher-13] MINOR: In the beach town the balconies do not come off, although that is exactly the district full of them. Downtown it works very well.
+  WHERE: Candy Coast, for example the pink corner house near (75,650), hit at 73 mph after a rocket.
+  PROOF: Counted in the running game: 336 loose balconies on the map, 0 of them south of z = 480, where the beach town is. /dev/shm/tlc/t-crasher/d_24.jpg shows balconies untouched beside the hit; d_23.jpg shows a good one falling downtown.
+  CHANGE: Hang the same loose balconies on the houses along the main streets of the beach town, at least on 40 to 60 of them.
+
+[crasher-14] MINOR: The replay does not show quite the same car, and its camera can miss the point. The rockets on the roof are gone in the replay (they are there in the game and in photo mode). After the petrol station the automatic camera spent several seconds in slow motion on the car nudging a shop wall, with the burning station blurred behind it. The bowling ball shrinks away to nothing beside the car after hitting a wall, in the game as well.
+  WHERE: Replay from the pause menu after THE LAST FRY and LAST GASP; bowling ball against a house in the beach town.
+  PROOF: /dev/shm/tlc/t-crasher/z10.jpg and d_30.jpg (no launcher; 0:03.2 to 0:04.1 on the parked car) against d_37.jpg (photo mode with rockets); c_83.jpg and k24.jpg for the ball. In src/weapons/box.ts the launcher is put into a group that is hidden in replays.
+  CHANGE: Show the launcher in the replay. Rank a falling house or a tanker far above a slow bump of the own car. Let the ball crack in two or roll away instead of shrinking.
+
+[crasher-15] MINOR: The bill does not tell what was worth it, and the big button leads away. On Four-Way Stop the things you broke are about 10 million of 178; the rest is 'Multiplier' and 'Pile-up', and the largest real line is 'Everything else'. In five of six runs the big white button was 'First Race', with 'Retry' small, even at $178.3M with silver at $180M. The falling houses are never named in the briefing, and one appeared on only one of six bills.
+  WHERE: End of Crash Mode at four-way, level-five, checkout-time, tanker-tuesday and wheel-of-misfortune, new save.
+  PROOF: /dev/shm/tlc/t-crasher/k1.jpg (four-way), k18.jpg (checkout-time, 'Small business, closed for good $3,000,000'), d_12.jpg, d_18.jpg, k10.jpg.
+  CHANGE: Split 'Everything else' into at least cars and street furniture. Make RETRY the big button while a medal is open. Give the house next to the crossing a label in the briefing at Four-Way Stop and Window Shopping.
+
+[crasher-16] MINOR: In Midnight Rush, holding only GAS with the thumb in the middle takes you over the kerb and into a shop front within four seconds. The start does not point along the street. Seen once, so please check it.
+  WHERE: Rush, first start on a new save, 1:58 to 1:56 on the clock.
+  PROOF: /dev/shm/tlc/t-crasher/d_19.jpg and d_20.jpg: 58 mph on the pavement at 1:58, standing in the window at 1:56.
+  CHANGE: Set the car down in the middle of a lane, exactly along a street that is straight for at least 250 m, with something breakable on it.
+
+GOOD
+- Holes in ordinary walls: torn plaster and brick, dark room behind, loose slabs in front. The most convincing new thing (k23.jpg, k24.jpg).
+- A balcony that comes down on your own bonnet downtown, and awnings that drop over the car (d_23.jpg, k23.jpg).
+- Walls of the falling houses break where the car hits; shelves, stools and tyres are inside; nothing I saw stayed hanging in the air, and I was never trapped inside a house.
+- Petrol stations and the tanker: fireball, light on the houses, burning remains and dark smoke look like a modern game (d_4.jpg, d_26.jpg, k20.jpg).
+- The fuel depot, the big wheel and the crane in Crash Mode: the closing picture is grand and the camera is on the right thing (d_12.jpg, d_18.jpg, k5.jpg).
+- The bangs of the bottle lorry come one after the other and can be counted; a parked row goes up in separate bangs too.
+- The orange diamond and the yellow-black band are understood at once, by day and at night.
+- A tanker shot from ahead leaves the lane readable while you drive past.
+- Medals are fair: something is within reach on a first try, gold is far away. The $3,000,000 for the petrol station in Checkout Time makes sense.
+- The replay shows the falling house, the hole and the bowling ball as they happened; the view from above on the diner is excellent. After closing it the world was unchanged.
+- Photo mode is clear and quick, and the car with its rockets looks good in it.
+- The dry humour of the safety officer and of the signs.
+
+NUMBERS
+- Crash Mode by hand, first tries: four-way $178,272,310 bronze (silver 180M); window-shopping $164,687,276 bronze; level-five $193,911,183 silver; checkout-time $315,856,077 silver; tanker-tuesday $81,364,404 no medal; wheel-of-misfortune $204,665,308 silver.
+- Houses: 11 driven through by hand (downtown 4, beach town 3, Rustwater 2, Redrock 2), 4 shot (GONE FISHING, SOUNDS FINE, THE LAST FRY, LAST GASP).
+- Run-out behind 98 houses, best straight way in: under 5 m at 12, under 10 m at 22, under 15 m at 27, under 25 m at 33.
+- Speed lost when breaking through a house itself: small, typically 62 to 54 mph.
+- Tanker: rammed from behind at 89 mph, not wrecked; first rocket leaves 24 % health, second wrecks it.
+- Chain pay: bottle lorry X3 to X9 = 20 points; petrol station X3 to X9 = 206 points.
+- One Rush of 118 s with the built-in wrecker robot (not a person): 149 explosions in 10 separate moments, 7 of them in view within 120 m; 7 houses down, 42 wrecks, 2 own wrecks, 282,786 points banked. The goal of 8 to 14 moments is met in this one run.
+- Loose balconies: 336 on the map, 0 in the beach town.
+- Replay opened and closed three times: after two petrol station and diner runs time, props, houses, cars, points and position were identical; after the third the game had simply gone on for a few steps.
+- No errors reported by the game in either session.
+
+NOTDONE
+- Eight of the fourteen crash sites (off-ramp, mind-the-gap, return-to-sender, off-the-rails, gravel-business, brain-freeze, pier-pressure, rush-hour), and no second tries for gold.
+- Only four houses shot, not five; billboards and ticket booths not driven through by hand.
+- Rush by hand only for the first seconds; the rest of a Rush was watched with the robot, twelve pictures.
+- Each house was started from a chosen place with a helper that sets the car in front of it, thumb in the middle. A person who steers will hit fewer walls behind the houses than I did.
+- The gas main was not tested. The fireworks stand was shot only once at 23:00; it seemed over and behind me within a second, but I am not sure I hit it squarely, so it is not in the findings.
+- In the first session the big call-outs ran on real time and were missing from my pictures. I corrected my own test script for the second session; I judged the calls only from that one.
+- Sound, vibration, real frame rate and heat: this machine draws without a graphics chip and has no ears. Whether the bangs drag on a real iPhone I cannot say.
+- Rain and storm, and houses falling in races with rivals around.
