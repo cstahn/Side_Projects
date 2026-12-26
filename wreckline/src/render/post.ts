@@ -6,6 +6,7 @@
  * Tone curve: AgX (as in Blender, and in the reference photographs of tools/blender/studio.py), with a little more contrast. Bright things run into white, colours stay what they are.
  */
 import * as THREE from 'three';
+import { budget } from '../core/tier';
 
 const V = /* glsl */`varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }`;
 /** Quarter size: what is really a lamp, and (alpha) how bright the picture is, as a logarithm, for the exposure. */
@@ -98,7 +99,7 @@ export class Post {
   }
   /** depth = keep the depth picture: contact shade and the blur of speed need it. */
   size(w: number, h: number, samples: number, depth = true): void {
-    this.dispose(); const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
+    if (this.scene) { this.dispose(); if (budget.phone) this.r.getContext().finish(); } /* the chip lets go of the old ones (40 MB) before the new ones are made */ const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
     this.scene = new THREE.WebGLRenderTarget(w, h, { ...o, samples, depthBuffer: true, resolveDepthBuffer: depth }); if (depth) { const d = (this.scene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)); d.minFilter = d.magFilter = THREE.NearestFilter; }
     if (depth) this.shade = new THREE.WebGLRenderTarget(Math.max(2, w >> 1), Math.max(2, h >> 1), { format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false }); else this.shade = null;
     let a = Math.max(2, w >> 2), b = Math.max(2, h >> 2); this.trail = [0, 1].map(() => new THREE.WebGLRenderTarget(a, b, { ...o, depthBuffer: false }));

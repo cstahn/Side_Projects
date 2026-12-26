@@ -295,11 +295,14 @@ export class Terrain {
       const I = new Uint32Array(ci); I.set(this.index); this.index = I; g.setIndex(new THREE.BufferAttribute(I, 1));
     };
     room(1, 1); g.setDrawRange(0, 0); const mesh = (this.coarse = new THREE.Mesh(g, m)); mesh.name = 'land'; mesh.onBeforeRender = (r, _s, cam, geo) => ranges(r, cam, geo, this.shown, 0, false); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.updateMatrix(); this.root.add(mesh);
+    /* What is new goes to the chip in a few big loads, not after every third chunk: on an iPhone each load is a copy of all six megabytes (render/apple.ts). A chunk is only drawn once its numbers are there. */
+    const wait: TerrainChunk[] = [], load = (): void => { for (const a of Object.values(g.attributes)) (a as THREE.BufferAttribute).needsUpdate = true; g.index!.needsUpdate = true; this.chunks.push(...wait); wait.length = 0; };
     for (const [cx, cz, d] of todo) {
       const t0 = performance.now(), q = this.chunkGeometry(cx, cz, 1, 3); if (!q) continue; const c = q.geometry.attributes.position.count, I = q.geometry.index!.array; room(nv + c, ni + I.length);
-      for (const [name, s] of Object.entries(q.geometry.attributes) as [string, THREE.BufferAttribute][]) { const a = g.attributes[name] as THREE.BufferAttribute; a.array.set(s.array, nv * s.itemSize); a.addUpdateRange(nv * s.itemSize, s.array.length); a.needsUpdate = true; } for (let i = 0; i < I.length; i++) this.index[ni + i] = I[i] + nv; g.index!.addUpdateRange(ni, I.length); g.index!.needsUpdate = true;
-      this.chunks.push({ mesh: null, box: q.geometry.boundingBox!, at: q.at.map((a) => a + ni), n: q.n, used: 0, lod: 3, state: 0, cx, cz }); nv += c; ni += I.length; this.stats.meshMs += performance.now() - t0; if (++k % 3 === 0) yield d;
+      for (const [name, s] of Object.entries(q.geometry.attributes) as [string, THREE.BufferAttribute][]) { const a = g.attributes[name] as THREE.BufferAttribute; a.array.set(s.array, nv * s.itemSize); a.addUpdateRange(nv * s.itemSize, s.array.length); } for (let i = 0; i < I.length; i++) this.index[ni + i] = I[i] + nv; g.index!.addUpdateRange(ni, I.length);
+      wait.push({ mesh: null, box: q.geometry.boundingBox!, at: q.at.map((a) => a + ni), n: q.n, used: 0, lod: 3, state: 0, cx, cz }); nv += c; ni += I.length; this.stats.meshMs += performance.now() - t0; if (++k % (k < 24 ? 12 : 36) === 0) load(); if (k % 3 === 0) yield d;
     }
+    load();
     this.coarseSize = [nv, ni]; this.index = new Uint32Array(0); letGoSoon(g); /* the list itself lies on the graphics chip and never changes: only the ranges do */ this.stats.chunks = this.chunks.length; this.stats.triangles = this.chunks.reduce((s, c) => s + c.n[0] / 3, 0);
   }
   /** Vertices and indices of the coarse mesh. Known once it was built; bake.ts stores it. */

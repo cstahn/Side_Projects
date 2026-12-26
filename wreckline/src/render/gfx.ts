@@ -12,6 +12,7 @@ import type { Openness } from '../world/openness';
 import { createDome } from './skydome';
 import { LAYER_COUNT } from './layers';
 import { budget } from '../core/tier';
+import { isApple, plainLists, wholeLists } from './apple';
 import { idle } from './weave';
 import { Squeeze } from './squeeze';
 import { stage } from '../ui/stage';
@@ -33,15 +34,9 @@ export const pool = (q: number): number => { const n = 1 - q; return q >= 1 ? 0 
  *  A phone shows a dot of a sixth of a millimetre: two looks and the smoothing in post.ts are as good as four there, and four are 60 MB of 80 (counted for 852 x 393 at 2 dots per point). light: see core/tier.ts. */
 export function chip(q: Quality, phone: boolean, light: 0 | 1 | 2): { cap: number; dots: number; samples: 0 | 2 | 4; near: number; wide: number; mirror: number; sides: number } {
   const high = q === 'high' || q === 'ultra', c = { cap: high ? 2 : q === 'medium' ? 1.6 : 1.25, dots: Infinity, samples: (high ? 4 : 2) as 0 | 2 | 4, near: q === 'ultra' ? 4096 : q === 'low' ? 1024 : 2048, wide: 1024, mirror: q === 'ultra' ? .75 : q === 'high' ? .5 : .34, sides: q === 'low' ? 0 : q === 'ultra' ? 256 : 128 };
-  if (!phone) return c; c.dots = [2.2e6, 1.2e6, .8e6][light]; c.samples = 2; c.near = Math.min(c.near, 1536); if (light === 0) return c;
+  if (!phone) return c; c.dots = [2.2e6, 1.2e6, .8e6][light]; c.samples = light === 2 ? 0 : 2; /* on an iPhone the smoothed picture is real memory, 23 MB, on some versions half as much again. Without it post.ts smooths alone */ c.near = Math.min(c.near, 1536); if (light === 0) return c;
   c.near = Math.min(c.near, 1024); c.cap = Math.min(c.cap, light === 1 ? 1.5 : 1.25); c.mirror = Math.min(c.mirror, light === 1 ? .34 : .25); /* at 2 only the floor of the garage has one: without it the hall is glaring white */ if (light === 2) { c.wide = 512; c.sides = Math.min(c.sides, 64); } return c;
 }
-/**
- * On every iPhone, iPad and Mac, Safari draws with Metal, and Metal takes a `flat` varying from the first corner of a triangle where WebGL takes it from the last. So Safari turned every triangle list round, for every single draw call with such a
- * shader (nearly all of ours, 750 in a picture), each time into a fresh buffer as big as the biggest one so far: 300 MB per picture in v0.3 by our count, which no other browser does, and which no tool here could show (docs/PHONE-v0.3.1.md).
- * In this game all three corners carry the same flat value, so nothing changes in the picture when WebGL is told to take the first one as well, and Safari has nothing to turn. Source: ANGLE, ContextMtl::requiresIndexRewrite, ProvokingVertexHelper::preconditionIndexBuffer.
- */
-export function plainLists(gl: WebGL2RenderingContext): boolean { const x = gl.getExtension?.('WEBGL_provoking_vertex') as { provokingVertexWEBGL(mode: number): void } | null; x?.provokingVertexWEBGL(0x8e4d); return !!x; }
 export class Gfx implements IGfx {
   readonly id = 'gfx';
   readonly scene = new THREE.Scene();
@@ -71,11 +66,11 @@ export class Gfx implements IGfx {
 
   /** Test browsers draw on the processor: skip the smoothing there (add ?full to the address for final pictures). */
   private readonly cheap = typeof navigator !== 'undefined' && !!navigator.webdriver && !/[?&]full\b/.test(location.search);
-  /** Has Safari's extension that spares it the copies (plainLists below). undefined = this browser does not have it. */ readonly firstCorner: boolean;
+  /** Has Safari's extension that spares it the copies (apple.ts plainLists). */ readonly firstCorner: boolean;
   /** `wanted` = the player's setting: 'auto' starts where it ran well last time, anything else is taken by its word. */
   constructor(canvas: HTMLCanvasElement, wanted: Quality | 'auto' = 'auto') {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false /* only the finished picture goes there: 5 MB for nothing */ }));
-    this.firstCorner = plainLists(r.getContext() as WebGL2RenderingContext); // before anything is drawn
+    { const gl = r.getContext() as WebGL2RenderingContext; this.firstCorner = plainLists(gl); if (budget.phone || isApple(navigator.userAgent)) wholeLists(gl); } // before anything is made or drawn
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.shadowMap.enabled = false; r.autoClear = true; r.setClearColor(0x0c0e12, 1);
     const mk = (n: number) => { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat }); /* nobody reads the colour: one byte instead of four */ t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); /* 180 m and 840 m deep: steps of 3 and 13 mm, far below the 7 and 40 cm by which midnight.ts steps off the wall. Half the memory and half the traffic of 24 bits */ t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter;
       const was = r.getRenderTarget(); r.setRenderTarget(t); r.clear(); /* an untouched map has no memory yet: the browser then refuses every draw that reads it (warm-up and first pictures) */
@@ -243,7 +238,7 @@ export class Gfx implements IGfx {
     const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, cam = this.camera, keep = r.getRenderTarget(), one = new THREE.Scene(); Squeeze.end(); this.even(); this.touch(); const K = this.kinds(), small = (t: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget => { const q = t.texture, c = new THREE.WebGLRenderTarget(8, 8, { type: q.type, format: q.format as THREE.PixelFormat, samples: t.samples, depthBuffer: true, generateMipmaps: false }); if (t.depthTexture) c.depthTexture = new THREE.DepthTexture(8, 8, t.depthTexture.type); return c; } /* what is drawn into decides a program too, but not how big it is */, S = small(this.pipe.scene), M = small(this.mirror), D = this.mk(8);
     try {
       for (const k of K) {
-        const go = async (x: THREE.Object3D | null, t: THREE.WebGLRenderTarget): Promise<void> => { if (!x) return; one.add(x); try { r.setRenderTarget(t); await Promise.race([r.compileAsync(one, cam), new Promise((ok) => setTimeout(ok, 1500))]); if (this.cheap) return; r.setRenderTarget(t); r.render(one, cam); gl.colorMask(true, true, true, true); } finally { one.remove(x); r.setRenderTarget(keep); } };
+        const go = async (x: THREE.Object3D | null, t: THREE.WebGLRenderTarget): Promise<void> => { if (!x) return; one.add(x); try { r.setRenderTarget(t); await Promise.race([r.compileAsync(one, cam), new Promise((ok) => setTimeout(ok, 1500))]); if (this.cheap) return; r.setRenderTarget(t); const q = (x as THREE.Mesh).material as THREE.Material; if (t === S && q.transparent && q.name !== 'fx-sprites') gl.colorMask(true, true, true, false); /* what comes after the sky is drawn like that (dome.onAfterRender), and Metal builds a pipeline of its own for it */ r.render(one, cam); gl.colorMask(true, true, true, true); } finally { one.remove(x); r.setRenderTarget(keep); } };
         await go(k.dark, D); await go(k.main, S); await go(k.glass, M); if (!this.cheap) await idle(gl); k.done(); tell((K.indexOf(k) + 1) / K.length);
       }
       if (this.level !== 'low') this.probe.run(this.middle(cam), this.mirrorY, true, this.lamps, this.out, 0);
@@ -300,7 +295,7 @@ export class Gfx implements IGfx {
     const now = performance.now(), ms = this.lastT ? now - this.lastT : 16; this.lastT = now; this.stats.frameMs = damp(this.stats.frameMs, Math.min(ms, 200), 3, Math.min(realDt, .1)); this.stats.fps = 1000 / this.stats.frameMs; void t0;
     if (this.autoScale) this.adapt(ms);
   }
-  /** The four-fold picture has been melted down into the real one: tell the chip that it need not be written to memory (40 MB of colour and 20 MB of depth, sixty times a second). three.js does this on one browser only. */
+  /** The four-fold picture has been melted down into the real one: tell the chip that it need not be kept. three.js does this on one browser only. Safari on Metal has written it to memory by then all the same: only a picture without smoothing (light 2) spares that. */
   private forget(): void {
     const t = this.pipe.scene, p = this.renderer.properties.get(t) as { __webglMultisampledFramebuffer?: WebGLFramebuffer }, gl = this.renderer.getContext() as WebGL2RenderingContext; if (!t.samples || !p.__webglMultisampledFramebuffer || !gl.invalidateFramebuffer) return;
     const S = this.renderer.state as unknown as { bindFramebuffer(k: number, f: WebGLFramebuffer | null): void }; S.bindFramebuffer(gl.READ_FRAMEBUFFER, p.__webglMultisampledFramebuffer); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); S.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
