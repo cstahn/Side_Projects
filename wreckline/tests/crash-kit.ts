@@ -32,7 +32,7 @@ import { money } from '../src/modes/crash/prices';
 import.meta.glob('../src/world/propdefs-*.ts', { eager: true });
 class Pad implements IInput {
   readonly id = 'input'; readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 }; device: IInput['device'] = 'keyboard'; override: IInput['override'] = null; private q: InputAction[] = []; private now = new Set<InputAction>();
-  pressed(a: InputAction): boolean { return this.now.has(a); } press(a: InputAction): void { this.q.push(a); } touchSteer(): void {} touchHold(): void {}
+  pressed(a: InputAction): boolean { return this.now.has(a); } press(a: InputAction): void { this.q.push(a); } touchSteer(): void {} touchHold(): void {} touchGas(): void {} readonly pedal = 'up' as const; spent(): void {} fresh(): boolean { return this.drive.boost; }
   fixedUpdate(): void { this.now.clear(); for (const a of this.q) this.now.add(a); this.q.length = 0; const o = this.override; if (o) { Object.assign(this.drive, { steer: o.steer, throttle: o.throttle, brake: o.brake, drift: o.drift, boost: o.boost, pitch: o.pitch }); for (const a of o.actions ?? []) this.now.add(a); } }
 }
 export interface CrashRig { g: Game; crash: CrashMode; view: ModeView; pad: Pad; bot: CrashBot; calls: string[]; captions: string[]; warp: TimeWarp; camera: THREE.PerspectiveCamera; physMs: number; steps: number; start(id: string, seed?: number, again?: boolean): void; frame(n?: number): void; secs(s: number): void; until(f: () => boolean, max: number): boolean; log: { k: keyof EventMap; e: any }[] }

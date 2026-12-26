@@ -201,7 +201,7 @@ export class CrashMode implements Rules {
   private enter(p: Phase): void { this.crash.phase = p; this.t = 0; if (p !== 'cruise') this.m.view.next = this.m.view.route = this.m.view.aim = undefined; this.aimT = 0; this.m.view.objective = p === 'cruise' ? 'Drive to an orange pillar' : ''; }
   /** Everything stands again, the car waits on its line, the queue is in place. */
   private stage(speed: number): void {
-    const g = this.m.g, s = this.site!, P = g.vehicles.player; this.tow(); g.props.restore(); g.setpieces.restore(); this.director.veil.again(); (g.fx as { reset?(): void }).reset?.(); this.cue = null; this.fuses.length = this.doomed.length = this.broken_.length = this.fired.length = this.gone.length = this.lit.length = 0; this.alone.clear(); this.falls = null; this.work.reset(); this.bill.clear();
+    const g = this.m.g, s = this.site!, P = g.vehicles.player; this.tow(); g.props.restore(); g.setpieces.restore(); g.houses?.restore(); this.director.veil.again(); (g.fx as { reset?(): void }).reset?.(); this.cue = null; this.fuses.length = this.doomed.length = this.broken_.length = this.fired.length = this.gone.length = this.lit.length = 0; this.alone.clear(); this.falls = null; this.work.reset(); this.bill.clear();
     const y = s.launch.y ?? g.world.groundY(s.launch.x, s.launch.z); g.vehicles.place(P, { x: s.launch.x, y: y + 0.05, z: s.launch.z }, s.launch.heading, speed, true); P.boost = P.boostMax; let n = 0;
     for (const q of s.parked) {
       const def = drawable(g, q.def), d = g.vehicles.defs[def]; if (!d) continue; const step = d.half.z * 2 + (q.gap ?? 1.6);

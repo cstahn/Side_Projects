@@ -47,7 +47,7 @@ export const STREAKS = ['WRECK', 'DOUBLE WRECK', 'TRIPLE WRECK', 'RAMPAGE', 'WRE
 export const streakLabel = (n: number) => STREAKS[Math.min(Math.max(1, n), STREAKS.length) - 1];
 
 const WRECKS: Record<WreckEvent['cause'], string> = {
-  ram: 'SPARE PARTS', wall: 'WALL ART', pileup: 'PILE-UP', setpiece: 'SITE ACCIDENT', powerup: 'OVERKILL', payback: 'PAYBACK', fall: 'GRAVITY WINS',
+  ram: 'SPARE PARTS', wall: 'WALL ART', pileup: 'PILE-UP', setpiece: 'SITE ACCIDENT', powerup: 'OVERKILL', payback: 'PAYBACK', fall: 'GRAVITY WINS', weapon: 'RETURNED TO SENDER', blast: 'KABOOM',
 };
 export const wreckName = (cause: WreckEvent['cause']) => WRECKS[cause] ?? 'WRECK';
 

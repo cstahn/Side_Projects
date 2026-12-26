@@ -22,9 +22,9 @@ function sharp(c: Coach): boolean {
   const a = R.checkpoints.find((q) => q.state === 'next'), b = R.checkpoints.find((q) => q.state === 'after'); if (!a || !b) return false; const x = a.pos.x - P.pos.x, z = a.pos.z - P.pos.z, u = b.pos.x - a.pos.x, v = b.pos.z - a.pos.z, d = Math.hypot(x, z);
   return d < near && d > 8 && Math.abs(Math.atan2(x * v - z * u, x * u + z * v)) > 0.95;
 }
-/** The car brakes and turns by itself (steering help with automatic gas): then nobody is told to brake. Bits 26, 27 and 30 belong to teach.ts. */ const selfish = (c: Coach) => c.g.settings.v.steerHelp && c.g.settings.v.autoGas && c.g.input.device === 'touch';
+/** The car brakes and turns by itself (steering help with automatic gas): then nobody is told to brake. Bits 26, 27 and 30 belong to teach.ts. */ const selfish = (c: Coach) => c.g.settings.v.steerHelp && c.g.settings.v.autoDrive && c.g.input.device === 'touch';
 /** A race in the simple look has no BANK, no LIGHTS and no diamonds. */ const lean = (c: Coach) => !!race(c) && !raceLook.full;
-/** Gas gives itself: nobody has to be told about two pedals. */ const autogas = (c: Coach) => c.g.settings.v.autoGas && c.g.input.device === 'touch';
+/** Gas gives itself: nobody has to be told about two pedals. */ const autogas = (c: Coach) => c.g.settings.v.autoDrive && c.g.input.device === 'touch';
 /** First match wins. Short enough for the low line: about 40 letters. */
 const LESSONS: Lesson[] = [
   { bit: 18, touch: 'BRAKE OR DRIFT INTO SHARP CORNERS', key: 'BRAKE OR DRIFT INTO SHARP CORNERS', pad: 'BRAKE OR DRIFT INTO SHARP CORNERS', cap: ['S', 'LT'], max: 5, min: 2, urgent: true, when: (c) => !selfish(c) && sharp(c), done: (c) => c.braked > 0.25 || c.drifted > 0.25, at: (c) => c.touch.root.querySelector('.p-brake') },
@@ -121,7 +121,7 @@ export class Coach {
     const g = this.g;
     if (L.bit === 18 || L.bit === 25) this.braked = this.drifted = 0; if (L.bit === 17) this.flashed = false; if (L.bit === 19) this.mapped = false; if (L.bit === 20) this.smashed = false; if (L.bit === 23) this.slowed = 0; if (L.bit === 3 || L.bit === 24) this.banked = false; if (L.bit === 5) this.fired = false; if (L.bit === 6) this.used = false; if (L.bit === 9 || L.bit === 2) this.boosted = 0; if (L.bit === 13) this.steered = 0; if (L.bit === 12) this.flashed = false; if (L.bit === 8) this.mapped = false;
     const dev = g.input.device; this.cur = L; this.shown = 0;
-    const text = dev !== 'touch' ? (dev === 'gamepad' ? L.pad : L.key) : L.bit === 0 && g.settings.v.steering !== 'thumb' ? (g.settings.v.steering === 'tilt' ? 'TILT THE PHONE TO STEER' : 'HOLD THE ARROWS TO STEER') : L.bit === 25 && !g.settings.v.autoGas ? 'HOLD GAS. THIS IS THE BRAKE' : L.touch;
+    const text = dev !== 'touch' ? (dev === 'gamepad' ? L.pad : L.key) : L.bit === 0 && g.settings.v.steering !== 'thumb' ? (g.settings.v.steering === 'tilt' ? 'TILT THE PHONE TO STEER' : 'HOLD THE ARROWS TO STEER') : L.bit === 25 && !g.settings.v.autoDrive ? 'HOLD GAS. THIS IS THE BRAKE' : L.touch;
     this.hud.hint(text, dev === 'touch' ? undefined : L.cap?.[dev === 'gamepad' ? 1 : 0]);
     this.lit = L.at?.(this) ?? null; this.lit?.classList.add('coach');
   }

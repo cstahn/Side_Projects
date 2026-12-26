@@ -205,7 +205,7 @@ class Ui implements IUi, Shell {
   private relayout(): void {
     const d = this.g.input.device, touch = d === 'touch'; if (d !== this.dev) { this.dev = d; this.root.classList.remove('dev-touch', 'dev-keyboard', 'dev-gamepad'); this.root.classList.add('dev-' + d); this.hud.setDevice(d); this.lkey = ''; }
     const key = this.touch.key; if (key === this.lkey && this.isTouch === touch) return;
-    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded);  this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoGas);
+    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded);  this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoDrive);
     this.touch.layout(L); this.hud.layout(L); this.touch.setVisible(this.cur === 'hud' && touch); if (this.scr[this.cur]?.root.classList.contains('open')) this.scr[this.cur]!.size?.();
     if (this.g.settings.v.steering !== 'tilt' && this.tilting) { this.touch.tilt.stop(); this.tilting = false; }
   }

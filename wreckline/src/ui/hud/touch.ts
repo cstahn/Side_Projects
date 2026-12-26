@@ -64,7 +64,7 @@ export class Touch {
     };
     const [drift, boost, brake, gas] = this.pads;
     for (const p of this.pads) { p.use = false; p.root.classList.add('off'); }
-    if (s.autoGas) { put(boost, 52, 53, 45); put(drift, 137, 41, 35); put(brake, 125, 108, 29); }   // BRAKE sits above DRIFT: the thumb rolls up from it
+    if (s.autoDrive) { put(boost, 52, 53, 45); put(drift, 137, 41, 35); put(brake, 125, 108, 29); }   // BRAKE sits above DRIFT: the thumb rolls up from it
     else { put(gas, 48, 50, 42); put(boost, 48, 140, 36); put(drift, 130, 38, 33); put(brake, 124, 108, 28); }
     const aw = 168 * u; this.arrows.style.transform = `translate(${(L.lefty ? L.w - L.r - aw - 6 * u : L.l + 6 * u).toFixed(1)}px,${(H - bot - 86 * u).toFixed(1)}px)`;
   }
@@ -77,7 +77,7 @@ export class Touch {
   /** The ring for the perfect drift closes on the DRIFT button: 1 = just appeared, 0 = shut: press, -1 = none (ui/teach.ts). */
   closing(q: number): void { if (q === this.ringQ) return; this.ringQ = q; this.ringOn.set(q >= 0); if (q >= 0) this.ringE.style.transform = `scale(${(1 + q * 0.6).toFixed(3)})`; }
   /** Settings that move the controls. The UI calls layout() when this changes. */
-  get key(): string { const s = this.g.settings.v; return s.steering + s.autoGas + s.leftHanded; }
+  get key(): string { const s = this.g.settings.v; return s.steering + s.autoDrive + s.leftHanded; }
 
   setVisible(on: boolean): void { if (on === this.visible) return; this.visible = on; this.root.classList.toggle('on', on); if (!on) this.release(); }
   release(): void {

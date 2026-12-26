@@ -7,7 +7,7 @@ import type { DistrictData } from '../world/districts/data';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type {
   ActorId, ActionKind, DistrictId, DriveInput, EventMap, GameSystem, IFx, Lane, ModeId, PropDef, Q4, RoadInfo,
-  SetPieceInfo, Settings, V3, Vehicle, VehicleDef, WeatherState,
+  SetPieceInfo, Settings, V3, Vehicle, VehicleDef, WeatherState, BlastLook, BlastSize, HarmKind,
 } from './types';
 
 // ------------------------------------------------------------------ the hub
@@ -29,6 +29,8 @@ export interface Game {
   readonly rivals: IRivals;
   readonly score: IScore;
   readonly powerups: IPowerups;
+  /** One door for everything that does harm at a place: weapons, burning cars, props, houses. */ readonly harm: IHarm;
+  /** Buildings that fall. */ readonly houses: IHouses;
   readonly tasks: ITasks;
   readonly modes: IModes;
   readonly sky: ISky;
@@ -97,6 +99,10 @@ export interface IInput extends GameSystem {
   override: (DriveInput & { actions?: InputAction[] }) | null;
   /** The touch layer in ui/ calls these. */
   touchSteer(v: number): void; touchHold(b: 'boost' | 'drift' | 'brake' | 'gas', down: boolean): void; press(a: InputAction): void;
+  /** The big button. t = time stamp of the event in ms (not game time). slid = the thumb came from another button: gas, never half of a double tap. Press, let go, press again quickly and hold = turbo (core/pedals.ts). */ touchGas(down: boolean, t: number, slid?: boolean): void;
+  /** What the big button does right now. */ readonly pedal: 'up' | 'gas' | 'turbo';
+  /** The bar is empty: gas goes on, turbo needs a new double tap (or a new press of SHIFT, X). */ spent(): void;
+  /** GAS, turbo or confirm went down since the last call that asked: skips talk and fly-overs. */ fresh(): boolean;
 }
 /** 'flash' = lights or horn: challenges rivals, asks traffic to move. */
 export type InputAction = 'flash' | 'bank' | 'mayhem' | 'powerup' | 'reset' | 'pause' | 'camera' | 'horn' | 'detonate' | 'confirm' | 'back';
@@ -182,9 +188,26 @@ export interface IPhysics {
   /** Called once per new contact pair after each step. normal points from b into a. speed = closing speed before the step. */
   onContact(f: (c: Contact) => void): void;
   /** Push every dynamic body, and tell props/vehicles through the 'explosion' event. */
-  explode(pos: V3, radius: number, power: number, instigator: ActorId): void;
+  explode(pos: V3, radius: number, power: number, instigator: ActorId, more?: BlastMore): void;
   step(dt: number): void;
   readonly stats: { ms: number; bodies: number; colliders: number };
+}
+
+// ------------------------------------------------------------------ harm and houses
+/** `power` everywhere = metres per second of a car of 1,400 kg: props break at 5 to 20, traffic at 6, racers at 17, set pieces at 9 to 11. */
+export interface BlastMore { size?: BlastSize; look?: BlastLook; kind?: HarmKind; /** Its own weapon: no push, no dent, no harm for this car. */ spare?: Vehicle | null; chain?: number; /** Throws cars this way instead of straight out (out of the lane). */ away?: V3 }
+export interface Bang extends BlastMore { pos: V3; radius: number; power: number; by: ActorId; /** Seconds from now, at the earliest. */ wait?: number; /** Runs in the step of the bang, just before it. */ then?: () => void }
+export interface IHarm extends GameSystem {
+  /** Now: pushes bodies, breaks props, glass and houses, tells everybody ('explosion'). */ blast(pos: V3, radius: number, power: number, by: ActorId, more?: BlastMore): { cars: number; props: number; houses: number };
+  /** Something solid hits one point: car, prop, house or baked wall, whatever stands there. */ hit(pos: V3, dir: V3, power: number, by: ActorId, more?: BlastMore): 'car' | 'prop' | 'house' | 'wall' | 'none';
+  /** In its turn: the conductor (world/chain.ts) lets one after the other go off, in a rhythm the eye can follow. */ later(b: Bang): void;
+  /** Bangs that still wait. */ readonly waiting: number;
+}
+export interface HouseInfo { id: number; kind: string; name: string; pos: V3; size: BlastSize; /** 0 whole, 1 wounded, 2 coming down, 3 ruin. */ stage: 0 | 1 | 2 | 3; /** Half of the footprint, along and across its heading. */ hx: number; hz: number; heading: number }
+export interface IHouses extends GameSystem {
+  readonly list: readonly HouseInfo[];
+  /** A car's nose, a blast or a shot meets a house. True when something gave way. */ strike(pos: V3, dir: V3, radius: number, power: number, by: ActorId, how: 'car' | 'blast' | 'shot'): boolean;
+  /** Everything stands again. */ restore(): void;
 }
 
 // ------------------------------------------------------------------ vehicles
@@ -296,7 +319,7 @@ export interface ModeView {
   mode: ModeId; title: string; phase: 'intro' | 'countdown' | 'play' | 'outro' | 'results';
   countdown: number; timeLeft: number | null; timeUsed: number;
   lap: number; laps: number; place: number; racers: number;
-  standings: Standing[]; objective: string; next?: V3; route?: V3[];
+  standings: Standing[]; objective: string; next?: V3; route?: V3[]; /** The way for the map in the corner, always there when there is a goal (the arrows on the road are `route`). line = points along the streets, x and z in turn, from the car's last place over the next goal to the one after it; next = index of the point that is the next goal; key changes when the line does. */ path?: { key: number; line: Float32Array; next: number };
   /** Metres to `next` in a straight line: the number under its name. */ left?: number; /** What `next` is called, when the player did not choose it (a job). */ nextName?: string;
   /** Where the big arrow points: along the next street you can really drive, not through a building. Falls back to `next`. */ aim?: V3;
   /** The next corner (more than about 35 degrees) on the way there, also when it comes right after the checkpoint: metres until a normal car turns in (about the stop line of the crossing), counting down every frame and 0 in the corner itself, and its angle in radians, + = left. A corner driven past is replaced by the next one of the new way within half a second. null = none within 250 m. x, z = where the two streets cross, `to` = heading of the new one, `half` = half its width. */ turn?: { dist: number; angle: number; x?: number; z?: number; to?: number; half?: number; /** The speed it can be driven at, m/s. Bends in the road count as soon as they need less than 60 % of the speed now. */ vc?: number } | null;

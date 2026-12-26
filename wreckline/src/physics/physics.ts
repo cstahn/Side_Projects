@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, V3 } from '../core/types';
 import { rotate } from '../core/math';
-import type { ColliderRef, Contact, IEvents, IPhysics, RayHit } from '../core/contracts';
+import type { ColliderRef, Contact, IEvents, IPhysics, RayHit, BlastMore } from '../core/contracts';
 
 const isMesh = (c: RAPIER.Collider) => { const t = c.shapeType(); return t === RAPIER.ShapeType.TriMesh || t === RAPIER.ShapeType.HeightField; };
 
@@ -54,17 +54,18 @@ export class Physics implements IPhysics {
   }
   onContact(f: (c: Contact) => void): void { this.listeners.push(f); }
 
-  explode(pos: V3, radius: number, power: number, instigator: ActorId): void {
+  explode(pos: V3, radius: number, power: number, instigator: ActorId, more?: BlastMore): void {
+    const spared = more?.spare?.body.handle;
     this.world.forEachActiveRigidBody(() => {}); // keep islands fresh before waking bodies
     this.world.bodies.forEach((b) => {
-      if (!b.isDynamic()) return;
+      if (!b.isDynamic() || b.handle === spared) return;
       const p = b.translation(this.tv), dx = p.x - pos.x, dy = p.y - pos.y, dz = p.z - pos.z, d = Math.hypot(dx, dy, dz);
       if (d > radius) return;
       const k = (1 - d / radius) * power * b.mass(), l = d || 1;
       b.applyImpulse({ x: (dx / l) * k, y: (dy / l) * k + k * 0.55, z: (dz / l) * k }, true);
       const s = k * 0.35; b.applyTorqueImpulse({ x: (dz / l) * s, y: s * 0.2, z: (-dx / l) * s }, true);
     });
-    this.events.emit('explosion', { pos: { x: pos.x, y: pos.y, z: pos.z }, radius, power, instigator });
+    this.events.emit('explosion', { pos: { x: pos.x, y: pos.y, z: pos.z }, radius, power, instigator, ...(more && { size: more.size, look: more.look, kind: more.kind, chain: more.chain, spare: more.spare?.id }) });
   }
 
   private velAt(b: RAPIER.RigidBody | null, p: V3, out: V3): V3 {

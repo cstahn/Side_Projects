@@ -39,7 +39,7 @@ export function flatWorld(graph: LaneGraph, spawns: Record<string, SpawnPoint> =
 // ------------------------------------------------------------------ pretend parts
 class FakeInput implements IInput {
   readonly id = 'input'; readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0, drift: false, boost: false, pitch: 0 }; readonly device = 'keyboard' as const; override: IInput['override'] = null; private q: InputAction[] = []; private now = new Set<InputAction>();
-  pressed(a: InputAction): boolean { return this.now.has(a); } press(a: InputAction): void { this.q.push(a); } touchSteer(): void {} touchHold(): void {} flush(): void { this.q.length = 0; this.now.clear(); }
+  pressed(a: InputAction): boolean { return this.now.has(a); } press(a: InputAction): void { this.q.push(a); } touchSteer(): void {} touchHold(): void {} touchGas(): void {} readonly pedal = 'up' as const; spent(): void {} fresh(): boolean { return this.drive.boost; } flush(): void { this.q.length = 0; this.now.clear(); }
   fixedUpdate(): void { this.now.clear(); for (const a of this.q) this.now.add(a); this.q.length = 0; const o = this.override; if (o) { Object.assign(this.drive, { steer: o.steer, throttle: o.throttle, brake: o.brake, drift: o.drift, boost: o.boost, pitch: o.pitch }); if (o.actions) { for (const a of o.actions) this.now.add(a); o.actions.length = 0; } } }
 }
 export interface Rig {
@@ -76,7 +76,7 @@ async function build(seed: number): Promise<Rig & { renew(seed: number): void }>
   function endRun(): void { if (!g.playing) return; (g as any).playing = false; events.emit('runEnd', { mode: modes.view.mode }); (g.ui as any).screen = 'results'; }
   function step(): void { const dt = 1 / 60; for (const s of S) s.fixedUpdate?.(dt); physics.step(dt); for (const s of S) s.postPhysics?.(dt); if (g.playing) time.now += dt; }
   const r: Rig & { renew(seed: number): void } = {
-    async thumb(on = true) { ease = on ? ((await import('../src/game')).WreckGame.prototype as any).easeCorner : null; (g as any).leanT = 0; (input as any).device = on ? 'touch' : 'keyboard'; Object.assign(g.settings.v, { autoGas: on, steerHelp: on }); },
+    async thumb(on = true) { ease = on ? ((await import('../src/game')).WreckGame.prototype as any).easeCorner : null; (g as any).leanT = 0; (input as any).device = on ? 'touch' : 'keyboard'; Object.assign(g.settings.v, { autoDrive: on, steerHelp: on }); },
     renew(sd) { void r.thumb(false); r.menu(); r.frame(3); driver = null; robot.enable(false); input.override = null; input.flush(); seedNow = sd; rng.seed(sd); calls.length = sounds.length = hints.length = log.length = 0; g.save.reset(); g.save.d.stats.runs = 9; g.save.d.found = ['an-old-find']; /* nobody's first drive and nobody's first free roam: those have rules of their own */ g.settings.v.routeHelp = undefined as never; (g.vehicles as any).setPlayerCar('rivet'); g.rivals.clear(); rivals.visitors = 3; modes.result = null; (modes as any).seen.clear(); modes.fromRoam = modes.fromMenu = false; (modes as any).session = null; modes.setGoal(null); g.setpieces.restore(); g.props.restore(); },
     robot,
     g, modes, respawn, input, rivals, calls, sounds, hints, log, warp, get crane() { return g.setpieces.list.find((x) => x.id === 'crane')!; }, start: startRun,

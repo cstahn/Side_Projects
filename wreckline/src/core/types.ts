@@ -141,7 +141,11 @@ export interface Vehicle {
 export type ActionKind =
   | 'smash' | 'wreck' | 'nearmiss' | 'drift' | 'air' | 'draft' | 'oncoming' | 'shunt'
   | 'setpiece' | 'heavy' | 'chainreaction' | 'payback' | 'billboard' | 'gate' | 'jump'
-  | 'powerup' | 'task' | 'grind' | 'spin';
+  | 'powerup' | 'task' | 'grind' | 'spin' | 'weapon' | 'demolition';
+
+/** Four sizes of a blast (fx/bursts.ts): pop, bang, blast, inferno. Radius up to 5, 9, 15 and beyond. */ export type BlastSize = 'S' | 'M' | 'L' | 'XL';
+/** What it looks like. 'none' = somebody else draws it. */ export type BlastLook = 'fire' | 'firework' | 'arc' | 'none';
+/** Who made it, for points, replay and what others do about it. */ export type HarmKind = 'prop' | 'car' | 'tanker' | 'setpiece' | 'house' | 'rocket' | 'ball' | 'finale' | 'item' | 'crash';
 
 export interface ImpactEvent {
   a: Vehicle; b: Vehicle | null;     // b null = world or debris
@@ -155,7 +159,7 @@ export interface SmashEvent {
   material: PropMaterial; big: boolean; instigator: ActorId;
 }
 export interface WreckEvent {
-  victim: Vehicle; by: ActorId; cause: 'ram' | 'wall' | 'pileup' | 'setpiece' | 'powerup' | 'payback' | 'fall';
+  victim: Vehicle; by: ActorId; cause: 'ram' | 'wall' | 'pileup' | 'setpiece' | 'powerup' | 'payback' | 'fall' | 'weapon' | 'blast';
   force: number; pos: V3;
 }
 export interface EventMap {
@@ -166,7 +170,11 @@ export interface EventMap {
   partLoose: { v: Vehicle; part: number };
   partGone: { v: Vehicle; part: number; pos: V3; vel: V3 };
   glass: { pos: V3; vel: V3; amount: number };
-  explosion: { pos: V3; radius: number; power: number; instigator: ActorId };
+  explosion: { pos: V3; radius: number; power: number; instigator: ActorId; /** By radius when missing. */ size?: BlastSize; look?: BlastLook; kind?: HarmKind; /** Number in a chain, from 1. */ chain?: number; /** Its own weapon: this car feels nothing. */ spare?: ActorId };
+  /** A weapon was fired. */ shot: { v: Vehicle; id: string; pos: V3; dir: V3 };
+  /** The third bang of a chain and every one after it. */ chainBang: { n: number; pos: V3; by: ActorId };
+  /** A wall of a house gave way; `left` = carriers that still stand, 0..1. */ houseHit: { id: number; kind: string; name: string; pos: V3; by: ActorId; left: number };
+  /** It comes down. size S, M, L; XL = a petrol station. */ houseDown: { id: number; kind: string; name: string; size: BlastSize; pos: V3; power: number; by: ActorId };
   nearMiss: { v: Vehicle; other: Vehicle; gap: number; oncoming: boolean };
   driftEnd: { v: Vehicle; time: number; angle: number }; /** DRIFT at the right moment before a corner: seconds won over the steering help alone. */ perfectDrift: { v: Vehicle; won: number };
   jumpStart: { v: Vehicle };
@@ -236,7 +244,7 @@ export interface SetPieceInfo {
 // ---------------------------------------------------------------- services used by everybody
 export type FxKind =
   | 'sparks' | 'dust' | 'smoke' | 'fire' | 'glass' | 'splinters' | 'chunks' | 'leaves' | 'papers'
-  | 'confetti' | 'water' | 'explosion' | 'shockwave' | 'skidsmoke' | 'boostflame' | 'splash' | 'fruit' | 'metal';
+  | 'confetti' | 'water' | 'firework' | 'arc' | 'gasjet' | 'explosion' | 'shockwave' | 'skidsmoke' | 'boostflame' | 'splash' | 'fruit' | 'metal';
 
 export interface IFx {
   burst(kind: FxKind, pos: V3, opts?: { dir?: V3; vel?: V3; power?: number; color?: number; count?: number; size?: number }): void;
@@ -263,7 +271,9 @@ export interface WeatherState {
 export interface Settings {
   steering: 'thumb' | 'tilt' | 'buttons';
   tiltSense: number; steerSense: number;
-  autoGas: boolean; leftHanded: boolean;
+  /** Automatic driving, off by default: the car gives gas, brakes and takes the corners the thumb points at, as in v0.3. */ autoDrive: boolean; leftHanded: boolean;
+  /** The small map in the corner: turns with the car like a GPS, or north stays up. */ cornerMap: 'turns' | 'north';
+  /** Rivals use rockets too. */ rivalsShoot: boolean;
   /** Grips harder in town corners, catches drifts and straightens the car along the road. */ steerHelp: boolean;
   /** Strength of lamp and neon glow, 0..1, 0.5 = as designed. */ glow: number;
   /** Time of day in free roam. 'cycle' = day and night in turn, equally long. */ roamLight: 'cycle' | 'day' | 'sunset' | 'night';

@@ -31,6 +31,10 @@ export class Input implements IInput {
   touchHold(b: 'boost' | 'drift' | 'brake' | 'gas', down: boolean): void { this.tHold[b] = down; }
   press(a: InputAction): void { this.queue.push(a); }
   pressed(a: InputAction): boolean { return this.now.has(a); }
+  /** A fresh press of GAS, turbo or confirm in this step: skips talk and fly-overs. */ fresh(): boolean { const b = this.drive.boost || this.drive.throttle > 0.5; const f = b && !this.wasDown; this.wasDown = b; return f; } private wasDown = false;
+  touchGas(down: boolean, _t: number, _slid = false): void { this.tHold.gas = down; }
+  /** The turbo is empty: it needs a new double tap. */ spent(): void { /* core/pedals.ts */ }
+  readonly pedal: 'up' | 'gas' | 'turbo' = 'up';
   /** Drop queued presses, e.g. when a menu closes. */
   flush(): void { this.queue.length = 0; this.now.clear(); }
 
@@ -46,7 +50,7 @@ export class Input implements IInput {
       if (this.device === 'gamepad') { steer = Math.sign(sx) * Math.pow(Math.abs(sx), 1.35); thr = Math.max(thr, rt); brk = Math.max(brk, lt); drift ||= b[0]; boost ||= b[2] || b[1]; d.pitch = pad.axes[1]; }
       for (const [i, a] of PADS) if (b[i] && !this.padPrev[i]) this.queue.push(a); this.padPrev = b;
     }
-    if (this.device === 'touch') { steer = this.tSteer; thr = this.g.settings.v.autoGas ? (this.tHold.brake ? 0 : 1) : this.tHold.gas ? 1 : 0; brk = this.tHold.brake ? 1 : 0; drift = this.tHold.drift; boost = this.tHold.boost; }
+    if (this.device === 'touch') { steer = this.tSteer; thr = this.g.settings.v.autoDrive ? (this.tHold.brake ? 0 : 1) : this.tHold.gas ? 1 : 0; brk = this.tHold.brake ? 1 : 0; drift = this.tHold.drift; boost = this.tHold.boost; }
     else if (this.device === 'keyboard') d.pitch = brk ? 1 : drift && thr ? -.6 : 0; // gas alone must not push the nose down on a jump
     d.steer = steer; d.throttle = thr; d.brake = brk; d.drift = drift; d.boost = boost;
   }

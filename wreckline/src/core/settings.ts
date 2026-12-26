@@ -22,7 +22,7 @@ const browserEnv = (): Env => {
 /** Sensible for a first-time phone player. Someone who asked their phone for less motion gets a calmer game. */
 export const defaultSettings = (env: Env = browserEnv()): Settings => ({
   steering: 'thumb', tiltSense: 1, steerSense: 1,          // senses are multipliers, 1 = normal
-  autoGas: true, leftHanded: false, steerHelp: true,
+  autoDrive: false, leftHanded: false, steerHelp: true, cornerMap: 'turns', rivalsShoot: true, // an old save says autoGas: true; that key is unknown now, so everybody starts with the pedal under the thumb
   glow: 0.5, routeHelp: 'auto', roamLight: 'cycle',
   shake: env.reducedMotion ? 0.3 : 1, slowmo: true, flashes: !env.reducedMotion, motionBlur: !env.reducedMotion, night: 0.5,
   music: 0.7, sfx: 0.9, haptics: true,
@@ -30,7 +30,7 @@ export const defaultSettings = (env: Env = browserEnv()): Settings => ({
 });
 
 const CHOICES: { [K in keyof Settings]?: readonly Settings[K][] } = {
-  steering: ['thumb', 'tilt', 'buttons'], roamLight: ['cycle', 'day', 'sunset', 'night'], colour: ['normal', 'redgreen', 'blueyellow', 'highcontrast'], quality: ['auto', 'low', 'medium', 'high', 'ultra'], units: ['kmh', 'mph'], hold: ['left', 'right'],
+  steering: ['thumb', 'tilt', 'buttons'], roamLight: ['cycle', 'day', 'sunset', 'night'], colour: ['normal', 'redgreen', 'blueyellow', 'highcontrast'], quality: ['auto', 'low', 'medium', 'high', 'ultra'], units: ['kmh', 'mph'], hold: ['left', 'right'], cornerMap: ['turns', 'north'],
 };
 export const SETTING_RANGE: { [K in keyof Settings]?: readonly [number, number] } = { tiltSense: [0.4, 2], steerSense: [0.4, 2], glow: [0, 1], night: [0, 1], shake: [0, 1], music: [0, 1], sfx: [0, 1] };
 /** The Night brightness slider as a factor on headlights, reflectors and the fill light on road and land (uNightK in midnight.ts). The middle is a road you can read at full speed with a phone in a lit room; the left end is the darkest one that is still fair, the right end is for sunlight on the screen. */

@@ -51,16 +51,17 @@ describe('save', () => {
 describe('settings', () => {
   const env = { language: 'de-AT', reducedMotion: false };
   test('defaults suit a phone and the country', () => {
-    expect(defaultSettings(env)).toMatchObject({ steering: 'thumb', autoGas: true, leftHanded: false, slowmo: true, units: 'kmh', quality: 'auto', tiltSense: 1, steerSense: 1 });
+    expect(defaultSettings(env)).toMatchObject({ steering: 'thumb', autoDrive: false, cornerMap: 'turns', leftHanded: false, slowmo: true, units: 'kmh', quality: 'auto', tiltSense: 1, steerSense: 1 });
     expect(['en-US', 'en-GB', 'es-US', 'de-DE', 'fr-CA', 'en-AU', 'en_GB', 'nonsense!!', undefined].map((l) => unitsFor(l))).toEqual(['mph', 'mph', 'mph', 'kmh', 'kmh', 'kmh', 'mph', 'kmh', 'kmh']);
     expect(defaultSettings({ language: 'en-US', reducedMotion: true })).toMatchObject({ motionBlur: false, flashes: false, shake: 0.3 });
   });
+  test('an old save with automatic gas starts with the pedal under the thumb', () => { const st = new Mem(); st.m.set(SETTINGS_KEY, '{"autoGas":true,"music":0.2}'); expect(createSettings(st, env).v).toMatchObject({ autoDrive: false, music: 0.2 }); expect('autoGas' in createSettings(st, env).v).toBe(false); });
   test('changes are announced once, stored, and come back', () => {
     const st = new Mem(), s = createSettings(st, env), seen: number[] = [], off = s.onChange((v) => seen.push(v.music)); s.set({ music: 0.2, leftHanded: true }); s.set({ music: 0.2 }); expect(seen).toEqual([0.2]); off(); s.set({ music: 0.3 }); expect(seen.length).toBe(1);
     expect(st.writes).toBe(0); vi.advanceTimersByTime(500); expect(st.writes).toBe(1); expect(createSettings(st, env).v).toMatchObject({ music: 0.3, leftHanded: true, units: 'kmh' });
   });
   test('wrong values are ignored or kept in range, broken storage gives defaults', () => {
-    const s = createSettings(null, env); s.set({ music: 7, shake: -1, steering: 'telepathy' as any, autoGas: 'yes' as any, sfx: NaN, tiltSense: 0 } as any); expect(s.v).toMatchObject({ music: 1, shake: 0, steering: 'thumb', autoGas: true, sfx: 0.9, tiltSense: 0.4 }); expect((s.v as any).zzz).toBeUndefined();
+    const s = createSettings(null, env); s.set({ music: 7, shake: -1, steering: 'telepathy' as any, autoDrive: 'yes' as any, sfx: NaN, tiltSense: 0 } as any); expect(s.v).toMatchObject({ music: 1, shake: 0, steering: 'thumb', autoDrive: false, sfx: 0.9, tiltSense: 0.4 }); expect((s.v as any).zzz).toBeUndefined();
     const st = new Mem(); st.m.set(SETTINGS_KEY, '{oops'); expect(createSettings(st, env).v).toEqual(defaultSettings(env)); st.m.set(SETTINGS_KEY, '{"units":"mph","fps":true,"junk":1,"quality":"cinema"}'); expect(createSettings(st, env).v).toEqual({ ...defaultSettings(env), units: 'mph', fps: true }); s.reset(); expect(s.v).toEqual(defaultSettings(env));
   });
 });

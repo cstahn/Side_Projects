@@ -363,6 +363,7 @@ export function createVehicles(g: Game): Vehicles {
   // ------------------------------------------------------------------ explosions (physics already pushed the bodies)
   ev.on('explosion', (e) => {
     for (const v of list) {
+      if (v.id === e.spare) continue;
       const dx = v.pos.x - e.pos.x, dy = v.pos.y + 0.6 - e.pos.y, dz = v.pos.z - e.pos.z, d = Math.hypot(dx, dy, dz); if (d > e.radius) continue;
       const k = (1 - d / e.radius) * e.power, l = d || 1; if (k < 1.5) continue;
       credit(v, e.instigator); v.sinceHit = 0; v.stun = Math.max(v.stun, clamp(k * 0.05, 0.1, 0.8)); v.body.wakeUp(); v.asleep = false;
