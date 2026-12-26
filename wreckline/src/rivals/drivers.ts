@@ -5,7 +5,7 @@
  * What differs is `skill` (how much of the car they can use), taste (drifting, contact, risk) and mistakes.
  */
 export type RivalKey = 'nana' | 'dex' | 'moose' | 'prudence' | 'kid' | 'accountant';
-export type Say = 'start' | 'pass' | 'hitYou' | 'gotHit' | 'grudge' | 'revenge' | 'oops' | 'shortcut' | 'wrecked' | 'back' | 'win' | 'lose' | 'challenge' | 'follow' | 'here' | 'wait' | 'gone' | 'no' | 'beaten' | 'unbeaten' | 'trick';
+export type Say = 'start' | 'pass' | 'hitYou' | 'gotHit' | 'grudge' | 'revenge' | 'oops' | 'shortcut' | 'wrecked' | 'back' | 'win' | 'lose' | 'challenge' | 'follow' | 'here' | 'wait' | 'gone' | 'no' | 'beaten' | 'unbeaten' | 'trick' | /** far in front, taking it easy */ 'chat';
 export type Mistake = 'lateBrake' | 'clipKerb' | 'overRotate' | 'missShortcut' | 'badLanding' | 'panic';
 export type Move = 'pit' | 'slam' | 'check' | 'shunt' | 'block';
 export type BoostHabit = 'exit' | 'sling' | 'ram' | 'clear' | 'now' | 'hunt';
@@ -80,7 +80,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
       oops: ['The road moved.'],
       wrecked: ['Oh, sugar lumps.', 'I have had softer landings off a ladder.'], back: ['Where were we?'],
       win: ['Home in time for the news.', 'And I stopped for petrol.'], lose: ['Lovely drive. I know where you all park.'],
-      challenge: ['Fancy a little drive, dear?'], follow: ['Follow me, dear. Do keep up.', 'I know a nice straight road. Come along.'], here: ['From here? How modern. Ready?', 'Right here will do. Belts on.'], wait: ['Tick tock, poppet.'], gone: ['Lost already? Oh dear.'], no: ['Not just now, dear. My tea is on the dash.'], beaten: ['Well driven. Do not tell the others.'], unbeaten: ['You will get there, dear. Slowly.'],
+      challenge: ['Fancy a little drive, dear?'], follow: ['Follow me, dear. Do keep up.', 'I know a nice straight road. Come along.'], here: ['From here? How modern. Ready?', 'Right here will do. Belts on.'], wait: ['Tick tock, poppet.'], gone: ['Lost already? Oh dear.'], no: ['Not just now, dear. My tea is on the dash.'], chat: ['Plenty of time, dears. Do look at the view.'], beaten: ['Well driven. Do not tell the others.'], unbeaten: ['You will get there, dear. Slowly.'],
     },
   },
   // Lives in other people's slipstream. Owes everybody a bumper.
@@ -100,7 +100,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
       oops: ['The map was wrong.', 'That was a long shortcut.', 'The brakes were a rental.'],
       wrecked: ['Insufficient brakes.', 'I can still sell this for parts.'], back: ['New car. Do not ask.'],
       win: ['I would like that in small coins.'], lose: ['Second is just first on credit.'],
-      challenge: ['Race you. Loser pays my parking.'], follow: ['Follow me. I know a spot with no cameras.', 'Tail me. It is free for now.'], here: ['Right here, right now. No deposit.', 'From here. Sign nothing.'], wait: ['Clock is running. So is my meter.'], gone: ['You just missed a bargain.'], no: ['Ask again when I can afford it.'], beaten: ['Best of three. Best of nine?'], unbeaten: ['Pleasure doing business.'],
+      challenge: ['Race you. Loser pays my parking.'], follow: ['Follow me. I know a spot with no cameras.', 'Tail me. It is free for now.'], here: ['Right here, right now. No deposit.', 'From here. Sign nothing.'], wait: ['Clock is running. So is my meter.'], gone: ['You just missed a bargain.'], no: ['Ask again when I can afford it.'], chat: ['Nobody behind us? I could stop for a coffee.'], beaten: ['Best of three. Best of nine?'], unbeaten: ['Pleasure doing business.'],
     },
   },
   // Big truck, short sentences. Drives through things. Runs out of corner.
@@ -119,7 +119,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
       oops: ['Corner too small.', 'Brakes are for later.', 'Moose meant wall.'],
       wrecked: ['Moose needs a bigger truck.', 'Hrm.'], back: ['Moose is back.'],
       win: ['Moose wins. Moose nap.'], lose: ['Moose was winning on the inside.'],
-      challenge: ['You. Me. Forward.'], follow: ['Follow Moose.', 'Moose knows place.'], here: ['Here. Now.', 'Moose starts here.'], wait: ['Moose waits. Once.'], gone: ['Small car got lost.'], no: ['Moose busy.'], beaten: ['Hrm. Fast small thing.'], unbeaten: ['Road is still for Moose.'],
+      challenge: ['You. Me. Forward.'], follow: ['Follow Moose.', 'Moose knows place.'], here: ['Here. Now.', 'Moose starts here.'], wait: ['Moose waits. Once.'], gone: ['Small car got lost.'], no: ['Moose busy.'], chat: ['Too easy. Moose hums a song.'], beaten: ['Hrm. Fast small thing.'], unbeaten: ['Road is still for Moose.'],
     },
   },
   // Two car lengths, both hands on the wheel. One bump and the whole system crashes.
@@ -139,7 +139,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
       hitYou: ['I will leave a note!'], oops: ['That was within tolerance.'],
       wrecked: ['My no-claims bonus!', 'I would like to speak to the road.'], back: ['Checking mirrors. Again.'],
       win: ['And nobody was tailgated.'], lose: ['I finished with all my mirrors. Mostly.'],
-      challenge: ['Would you care to race? Safely?'], follow: ['Please follow me at a safe distance.', 'I have picked a suitable start line. Follow me.'], here: ['Here is acceptable. Checking mirrors.', 'From here, then. Three, two, one, carefully.'], wait: ['I am waiting with my hazard lights on.'], gone: ['I shall note that you did not attend.'], no: ['One moment, I am filling in a form.'], beaten: ['Very good. Please drink some water.'], unbeaten: ['Preparation beats horsepower.'],
+      challenge: ['Would you care to race? Safely?'], follow: ['Please follow me at a safe distance.', 'I have picked a suitable start line. Follow me.'], here: ['Here is acceptable. Checking mirrors.', 'From here, then. Three, two, one, carefully.'], wait: ['I am waiting with my hazard lights on.'], gone: ['I shall note that you did not attend.'], no: ['One moment, I am filling in a form.'], chat: ['Splendid. Time to check my mirrors again.'], beaten: ['Very good. Please drink some water.'], unbeaten: ['Preparation beats horsepower.'],
     },
   },
   // Every corner sideways, every bump a ramp. Forgets why he was cross while being cross.
@@ -158,7 +158,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
       oops: ['Meant to do that.', 'That was the outtake.', 'New trick. No name yet.'],
       wrecked: ['BEST. CRASH. EVER.', 'Somebody replay that!'], back: ['Take two!'],
       win: ['First AND stylish? Rude of me.'], lose: ['I won the parts that matter.'],
-      challenge: ['Bet you cannot keep up with my bad side.'], follow: ['Follow me! Sideways if you can!', 'Come on, I found a really good ramp!'], here: ['HERE! NOW! GO! Wait. Count first.', 'Right here! Everybody watching?'], wait: ['Hurry up, I am bored already!'], gone: ['Did you stop to read a map?'], no: ['Hang on, I am practising a trick!'], beaten: ['Okay, okay. That was sick.'], unbeaten: ['Style beats you. Also I beat you.'],
+      challenge: ['Bet you cannot keep up with my bad side.'], follow: ['Follow me! Sideways if you can!', 'Come on, I found a really good ramp!'], here: ['HERE! NOW! GO! Wait. Count first.', 'Right here! Everybody watching?'], wait: ['Hurry up, I am bored already!'], gone: ['Did you stop to read a map?'], no: ['Hang on, I am practising a trick!'], chat: ['Boring! Somebody catch up!'], beaten: ['Okay, okay. That was sick.'], unbeaten: ['Style beats you. Also I beat you.'],
     },
   },
   // Does not care who wins. Cares very much who is holding unbanked points.
@@ -177,7 +177,7 @@ export const DRIVERS: Record<RivalKey, Driver> = {
       oops: ['A rounding error.'],
       wrecked: ['This is deductible.', 'I shall write that off.'], back: ['As per my previous van.'],
       win: ['Unplanned income. How awkward.'], lose: ['The race was never on the books.'],
-      challenge: ['Shall we compare figures?'], follow: ['Follow me. Mileage will be deducted.', 'This way. Keep your receipts.'], here: ['Here is as good a location as any.', 'We begin at this address.'], wait: ['Your time is being invoiced.'], gone: ['Written off.'], no: ['I am in the middle of an audit.'], beaten: ['The numbers do not lie. Regrettably.'], unbeaten: ['As forecast.'],
+      challenge: ['Shall we compare figures?'], follow: ['Follow me. Mileage will be deducted.', 'This way. Keep your receipts.'], here: ['Here is as good a location as any.', 'We begin at this address.'], wait: ['Your time is being invoiced.'], gone: ['Written off.'], no: ['I am in the middle of an audit.'], chat: ['We are ahead of schedule. No need to hurry.'], beaten: ['The numbers do not lie. Regrettably.'], unbeaten: ['As forecast.'],
     },
   },
 };

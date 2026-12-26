@@ -28,7 +28,7 @@ export class Rival implements RivalInfo, Racer {
   /** Open race: the way it has chosen. */ way: Way | null = null;
   /** Simulated unbanked chain and banked points, so rivals have something to lose too. */ pot = 0; mult = 1; potT = 0; score = 0;
   /** Seconds since it came back; nobody attacks it and it attacks nobody. */ fresh = 0; down = 0;
-  /** How well this one drives today. In a race everybody has their own (Rivals.pace); else it is the field's. `gears` = the same, trying harder and harder; see Rivals.together. */ mine: Level | null = null; gears: Level[] | null = null; /** Seconds behind the best of the rivals it means to be. */ later = 0; effort = 0; /** In a duel: seconds in front of the player, - = behind. NaN = no duel. */ lead = NaN; get lv(): Level { return this.mine ?? this.f.level; }
+  /** How well this one drives today. In a race everybody has their own (Rivals.pace); else it is the field's. `gears` = the same, trying harder and harder; see Rivals.together. */ mine: Level | null = null; gears: Level[] | null = null; /** What `gears` are counted from, and how much of the player's sake is in `mine` (Rivals.sway). */ base = 0; leaned = 0; /** Seconds behind the best of the rivals it means to be. */ later = 0; effort = 0; /** In a duel: seconds in front of the player, - = behind. NaN = no duel. */ lead = NaN; get lv(): Level { return this.mine ?? this.f.level; }
   /** 0 for most of a race, then rising to 1 at the flag: nerves. The same for everybody, wherever the player is. */ get late(): number { const O = this.f.open, w = this.way; return O && w ? clamp((w.entry.total / O.length - 0.68) / 0.32, 0, 1) : 0; }
   readonly book: GrudgeBook; readonly pilot = new Pilot(); readonly fight: Fight; readonly bowl: Bowl; readonly cruise: Cruise;
   readonly stats = { mistakes: 0, kinds: {} as Partial<Record<Mistake, number>>, attacks: 0, landed: 0, revenge: 0, avenged: 0, wrecks: 0, wrecked: 0, resets: 0, stuck: 0, shortcuts: 0, laps: [] as number[] };
@@ -110,7 +110,7 @@ export class Rival implements RivalInfo, Racer {
     if (this.fight.on) this.fight.run(dt); this.feel(dt);
     if (this.panic > 0) { this.panic -= dt; p.stamp = this.panic > 0.55; p.shiftT = Math.sin(this.panic * 14) * 3.2; p.shiftRate = 12; }
     this.air(dt); p.boost = this.wantBoost && this.panic <= 0 && this.noBoost <= 0; if (this.noBoost > 0) this.noBoost -= dt;
-    p.drive(v, dt, this.d.skill.wander);
+    p.drive(v, dt, this.d.skill.wander + (this.leaned < -0.3 ? 0.45 : 0) /* taking it easy: they are talking, and it shows */);
     if (this.d.show > 0.5 && this.straight > 70 && v.speed > 24 && !this.fight.on && !v.drifting) v.input.steer = clamp(v.input.steer + Math.sin(this.f.clock * 3.1) * 0.13, -1, 1); // cannot sit still
     if (p.tries > 3) { this.f.hopeless(this); }
   }

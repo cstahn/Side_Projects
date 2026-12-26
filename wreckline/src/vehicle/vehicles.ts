@@ -22,7 +22,7 @@ import { clearDamage, recordDent, recordHit, recordWear, stepParts, type DamageC
 import { apexOf, arcNow, BOOK, cornerSpeed, ENOUGH, findCorner, fromBend, gone, good, HAND, isTurn, LEAST, noCorner, PERFECT, reachOf, ready, timeWon, WINDOW, type Bend, type Corner } from './corner';
 import type { LaneGraph } from '../world/lanes';
 import { DOZE, DRAFT, FLAT, has, HOT, OVER, OVER_NOSE, TANK } from './talents';
-import { arcSpeed, Car, SHOT, axes, burn, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
+import { arcSpeed, bent, Car, SHOT, axes, burn, endDrift, idle, noInput, noseIn, readCar, setupCar, stepCar, type SimEnv } from './sim';
 
 /** Extra knobs on top of the shared contract. */
 export interface Vehicles extends IVehicles {
@@ -105,7 +105,7 @@ export function createVehicles(g: Game): Vehicles {
 
   // ------------------------------------------------------------------ wrecking
   function wreck(v: Car, by: ActorId, cause: EventMap['wreck']['cause'], force: number): void {
-    if (v.wrecked) return;
+    if (v.wrecked) return; if (v.safe && cause !== 'fall') { v.health = Math.max(v.health, 0.3); return; }
     if (by === v.id && v.kind !== 'player') by = 0;
     if (v.drifting) endDrift(v, env, 0);
     v.wrecked = true; v.wreckTime = 0; v.loose = v.kind === 'traffic'; v.health = 0; v.restT = 0; v.body.wakeUp(); credit(v, by);
@@ -341,7 +341,7 @@ export function createVehicles(g: Game): Vehicles {
   /** A driven car meets something solid. Shallow: slide along it. Steep and fast: wreck. Never stick. */
   function hitWall(v: Car, vn: number, n: V3, p: V3): void {
     const hl = Math.hypot(n.x, n.z) || 1, nx = n.x / hl, nz = n.z / hl, pv = v.preVel, sp = Math.hypot(pv.x, pv.z), inx = -(pv.x * nx + pv.z * nz);
-    copy(v.wallN, n); v.wallN.x = nx; v.wallN.y = 0; v.wallN.z = nz; if (v.wallT <= 0) v.wallSide = 0; v.wallT = 0.22;
+    copy(v.wallN, n); v.wallN.x = nx; v.wallN.y = 0; v.wallN.z = nz; if (v.wallT <= 0) v.wallSide = 0; v.wallT = 0.22; if (v.hand > 0) { if (v.clock - v.wallAt > 1) v.wallIn = noseIn(v); v.wallAt = v.clock; const b = bent(v); if (b > 0) { v.body.angvel(AVa); AVa.y *= 1 - b; v.body.setAngvel(AVa, true); } }
     const tx = pv.x + nx * inx, tz = pv.z + nz * inx, ts = Math.hypot(tx, tz);                                // speed along the wall
     const steep = sp > 1 ? inx / sp : 1, shoved = v.instigatorUntil > now() && v.sinceHit < 1.6, tough = Math.max(1, v.mods.ram);
     if (inx > 13 && steep > 0.6 && glance(v, sp)) { if (v.worldHitT <= 0) { v.worldHitT = 0.2; dentAt(v, p, nx, 0, nz, 0.9, -1); hurt(v, 0.08, 0.12); impact(v, null, p, nx, 0, nz, Math.min(inx, 14), 0.9, creditOf(v)); } v.wallT = 0; return; }
@@ -352,7 +352,7 @@ export function createVehicles(g: Game): Vehicles {
       if (inx > lim && steep > (shoved ? 0.3 : v.kind === 'player' ? 0.68 : 0.53) && !has(v, 'vault')) { wreck(v, shoved ? v.instigator : 0, 'wall', f); crash(v, nx, nz, tx, tz, inx); return; }
       if (v.drifting) endDrift(v, env, sp);
       // Redirect: keep what runs along the wall, give a small push off it.
-      const keep = 1 - Math.min(0.35, 0.0045 * inx * (0.4 + steep)) * env.feel.shock, out = Math.min(4.5, 0.6 + inx * 0.1) * Math.max(1, v.mods.bounce * 0.8);
+      const keep = 1 - Math.min(0.35, 0.0045 * inx * (0.4 + steep) * (v.hand > 0 ? 1 + 2 * idle(v) : 1) /* by hand with the thumb in the middle the wall takes three times as much */) * env.feel.shock, out = Math.min(4.5, 0.6 + inx * 0.1) * Math.max(1, v.mods.bounce * 0.8);
       v.body.linvel(LVa); LVa.x = tx * keep + nx * out; LVa.z = tz * keep + nz * out; LVa.y = Math.min(LVa.y, pv.y + 1); v.body.setLinvel(LVa, true); copy(v.vel, LVa);
       v.body.angvel(AVa); AVa.x *= 0.4; AVa.z *= 0.4; AVa.y *= steep > 0.75 ? 0.6 : 0.25; v.body.setAngvel(AVa, true);
       v.stun = Math.max(v.stun, steep > 0.6 ? clamp(inx * 0.012, 0, 0.35) * env.feel.shock : 0);
@@ -515,8 +515,9 @@ export function createVehicles(g: Game): Vehicles {
    * Every step, before the tyres: DRIFT and BOOST on a booked corner. DRIFT in the window is the perfect drift, anywhere else an ordinary one; until then the button is
    * no brake. BOOST burns as long as the brakes can still make the corner, goes out by itself, and burns again on the way out.
    */
+  /** By hand: seconds for which a press on DRIFT in the window still waits for the wheel. */ let slideT = 0;
   function pedals(v: Car, dt: number): void {
-    const C = v.corner, I = v.input, edge = I.drift && !C.press; C.press = I.drift; C.push = I.boost && I.brake < 0.1 && (v.boost > 0.03 || v.slipReady > 0 || v.freeShot > 0); if (v.wrecked || v.grounded === 0 && !C.booked) { C.slide = 0; return; }
+    const C = v.corner, I = v.input, down = I.drift, edge = down && !C.press; C.press = down; C.push = I.boost && I.brake < 0.1 && (v.boost > 0.03 || v.slipReady > 0 || v.freeShot > 0); if (v.wrecked || v.grounded === 0 && !C.booked) { C.slide = 0; return; }
     const M = g.modes?.view, T = (M && !M.compass && !M.around ? M.turn : null) as Bend | null;
     if (v.help && C.booked && v.stun <= 0.1) {
       const was = C.lift, narrow = C.ox * C.ox + C.oz * C.oz < 9, far = !C.on, sp = Math.max(8, v.speed); if (C.on && C.wait) { C.ahead = Math.max(0, C.ahead - v.speed * dt); C.tau = C.ahead / sp; } else if (far) C.tau = Math.max(2, (T?.dist ?? 99) / sp); else C.tau = Math.min(0, C.tau) - dt;
@@ -529,12 +530,13 @@ export function createVehicles(g: Game): Vehicles {
       return;
     }
     C.lift = false; C.tau = 9; C.early = 0; if (T && Math.hypot((T.x ?? 0) - C.ex, (T.z ?? 0) - C.ez) > 22) C.ex = Infinity;
+    { const t = T && T.dist > 0 ? T.dist / Math.max(8, v.speed) : 9; if (edge && t <= WINDOW.from && t >= WINDOW.to - 0.06) slideT = 0.4; else if (!down) slideT = 0; else if (slideT > 0) slideT -= dt; } // pressed in the window: it is the perfect one also when the thumb goes over a moment after it. DRIFT, THEN STEER is what the lesson says
     if (v.help && !v.hand && !g.input?.override && C.held > 0 && (v.holdOn > 0 || (C.on && C.wait))) { if (edge) C.held = Math.max(C.held, BOOK); I.drift = false; return; } // thumb and DRIFT together: there is no doubt what they want. And no brakes, no slide on the straight
     if (I.drift && !v.drifting && !v.driftHeld && Math.abs(I.steer) < 0.25 && I.brake < 0.1 && v.fwdSpeed > 14 && !g.input?.override) { I.drift = false; if (!I.boost && !v.hand) I.throttle = 0; return; } // DRIFT with the wheel straight and nothing booked: the car rolls until the wheel says where to. BRAKE is another button, and a press too much must not cost half the speed
     // Hands on, or steering without help: the same window, counted to the place where one turns in, for a press with the wheel over towards the turn
     if ((!v.help || v.hand) && C.slide) { C.t0 += dt; if (C.t0 > 0.5 && !v.drifting) { if (Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) < 0.6) paid(v, C, 30); C.slide = 0; } else if (C.t0 > 4) C.slide = 0; return; }
-    if ((v.help && !v.hand) || !T || g.input?.override) return; const side = Math.sign(T.angle), t = T.dist / Math.max(8, v.speed);
-    if (edge && !v.drifting && Math.abs(T.angle) > 0.8 && I.steer * side < -0.28 && T.dist > 0 && t <= WINDOW.from && t >= WINDOW.to - 0.06 && v.speed > 17) { C.slide = 2; C.side = side; C.tx = T.x ?? 0; C.tz = T.z ?? 0; C.h = T.to ?? 0; C.v0 = v.speed; C.d0 = T.dist; C.t0 = 0; C.r = 16; /* what careful hands would make of it */ }
+    if ((v.help && !v.hand) || !T || g.input?.override) return; const side = Math.sign(T.angle);
+    if (slideT > 0 && !v.drifting && Math.abs(T.angle) > 0.8 && I.steer * side < -0.28 && v.speed > 17) { slideT = 0; C.slide = 2; C.side = side; C.tx = T.x ?? 0; C.tz = T.z ?? 0; C.h = T.to ?? 0; C.v0 = v.speed; C.d0 = T.dist; C.t0 = 0; C.r = 16; /* what careful hands would make of it */ }
   }
   /** A perfect drift is through: a push, boost in the bar, and the word with the time it has won. */
   function paid(v: Car, C: Corner, arc: number): void {
@@ -625,7 +627,7 @@ export function createVehicles(g: Game): Vehicles {
       const v = v0 as Car; tune(v); put(v, pos, heading, speed, repair); if (v.kind === 'player') ev.emit('playerReset', { instant: !auto });
     },
     wreck(v0, by, cause, force) {
-      const v = v0 as Car; if (v.wrecked) return; wreck(v, by, cause, force); v.body.linvel(LVa);
+      const v = v0 as Car; if (v.wrecked) return; wreck(v, by, cause, force); if (!v.wrecked) return; v.body.linvel(LVa);
       if (LVa.y < 1.5) { LVa.y = Math.max(LVa.y, 0) + (1.6 + force) * clamp(1500 / v.h.mass, 0.35, 1.2) * env.feel.lift; v.body.setLinvel(LVa, true); tumble(v, v.fwd.x, v.fwd.z, rng.range(-1.5, 2), rng.range(-2, 2), 2.5); }   // nobody hit it: it still has to look like something happened
     },
     damage(v0, point, d, force) {

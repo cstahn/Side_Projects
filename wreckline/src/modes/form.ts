@@ -1,7 +1,7 @@
 /**
  * FORM: how well the others drive, from race to race. One number between 0 and 1 in the save. It goes up after wins, more after clear ones, and down after
- * bad places, so that whoever you are, somebody is beside you at the last corner. It is read once at the start and never moves inside a race: nobody waits
- * for you, nobody is pulled along (a duel is different: there the two of you watch each other, see edgeOf), and the cars are the same as yours. What changes is how much of them the drivers use (levelAt in src/rivals/drivers.ts).
+ * bad places, so that whoever you are, somebody is beside you at the last corner. It is read once at the start. Inside a race they only look at you when you are far
+ * behind or far in front (BAND in src/rivals/rivals.ts; a duel is different: there the two of you watch each other, see edgeOf), and the cars are the same as yours. What changes is how much of them the drivers use (levelAt in src/rivals/drivers.ts).
  */
 import type { SaveData } from '../core/contracts';
 import { clamp } from '../core/math';
@@ -24,6 +24,8 @@ const TRACK: Record<string, number> = {
 };
 /** How well they drive today, 0 = warm-up, 1 = street, 2 = midnight; below that for people who are still learning, a little beyond for those who win everything. */
 export const paceOf = (form: number, duel: RivalKey | undefined, wins = 0, id = ''): number => { const f = form + (duel ? RUNG[Math.min(2, wins)] : 0); return (f < STREET ? 0.24 - (STREET - f) * 6 : 0.24 + (f - STREET) * 2.8) + (TRACK[id] ?? 0); }; // below that it goes down quickly: whoever is new and slow is to win a race soon
+/** How much the others look at the player in this race: all of it in the first three of somebody new, half later. Duels have their own way, and the last events of the ladder are honest. */
+export const bandOf = (done: number, level: number, duel = false): number => (duel || level >= HONEST ? 0 : done < 3 ? 1 : 0.5), /** From this level on. */ HONEST = 18;
 /**
  * The form after a race. `gap` = seconds to the best of the others, + = won by so much, - = behind the winner; `time` = seconds the race took.
  * A win always counts a little, a lost race never makes them better, and one bad evening does not undo ten good ones.

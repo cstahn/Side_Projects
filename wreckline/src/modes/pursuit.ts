@@ -43,6 +43,8 @@ export class Pursuit {
   }
   begin(cap: number): void { this.end(); this.cap = cap; this.level = 0; this.heat = 0; this.escape = 0; this.trouble.clear(); this.spawnT = 0; this.t = 0; this.calmT = 0; }
   end(): void { const V = this.m.g.vehicles; for (const t of this.trucks) if (V.byId(t.v.id) === t.v) V.despawn(t.v); this.trucks.length = 0; this.cap = 0; this.heat = 0; this.escape = 0; this.begun = false; }
+  /** Somebody has just been put back on the road: no truck comes at them out of the next 150 metres, and none for a while. */
+  hush(p: V3): void { const g = this.m.g; for (let i = this.trucks.length - 1; i >= 0; i--) { const v = this.trucks[i].v; if (Math.hypot(v.pos.x - p.x, v.pos.z - p.z) > 150) continue; if (g.vehicles.byId(v.id) === v) g.vehicles.despawn(v); this.trucks.splice(i, 1); } if (this.heat) this.spawnT = Math.max(this.spawnT, 5); }
   private begun = false; private guest = false;
   /** They only care about what happens near a truck; far from all of them it counts a third. */
   private blame(id: number, x: number): void {

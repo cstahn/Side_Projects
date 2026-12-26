@@ -3,7 +3,7 @@
  *
  *  GAS    one big button. Held = gas, let go = the car rolls. A short press, then quickly a second one that is held = TURBO, until it is let go or the bar is empty.
  *         An empty bar turns the held button back into gas, and it stays gas: a new turbo needs a new double tap, also when the bar fills up meanwhile.
- *  BRAKE  soft at first, then firm. So a tap takes a little speed and a held button stops the car. The trigger of a gamepad is direct, it needs none of this.
+ *  BRAKE  a pedal, not a wall: soft at first, then firmer, and never all of the brakes. So a tap takes a little speed and a held button stops the car in three seconds. The trigger of a gamepad is direct and goes all the way.
  *  ARROWS steering buttons go over in a fifth of a second instead of at once: full lock at a tap is too much for somebody who takes the corners himself.
  *
  * Times of the double tap are those of the touch events, never game time: in slow motion a thumb is as quick as ever.
@@ -25,11 +25,11 @@ export class GasPedal {
   spent(): void { if (this.state === 'turbo') this.state = 'gas'; }
 }
 
-/** How BRAKE comes on: `low` for `from` seconds, then smoothly up to `top` at `to` seconds. `rest` = seconds the car stands before the held button means reverse. */
-export interface BrakeFeel { readonly low: number; readonly from: number; readonly to: number; readonly top: number; readonly rest: number }
+/** How BRAKE comes on: `low` for `from` seconds, then smoothly up to `top` at `to` seconds. `bite` = how the pedal turns into brakes (sim.ts): 2 = half pressed is a quarter of them. `rest` = seconds the car stands before the held button means reverse, `free` = the same with something in front of the nose that it has just run into. Letting go once while it stands is reverse at once. */
+export interface BrakeFeel { readonly low: number; readonly from: number; readonly to: number; readonly top: number; readonly bite: number; readonly rest: number; readonly free: number }
 export const BRAKE: Record<'road' | 'arena', BrakeFeel> = {
-  road: { low: 0.35, from: 0.25, to: 0.8, top: 0.85, rest: 0.35 },
-  /** There BRAKE is the button for ramming tail first: quick, and hardly a pause. */ arena: { low: 0.35, from: 0, to: 0.35, top: 1, rest: 0.1 },
+  /** 100 mph to zero in a good three seconds, a tap of a fifth of a second takes 5 mph. Before (0.35, 0.8 s, 0.85) it was 2.0 s: a wall. */ road: { low: 0.42, from: 0.2, to: 1.1, top: 0.6, bite: 2, rest: 1, free: 0.35 },
+  /** There BRAKE is the button for ramming tail first: quick, and hardly a pause. */ arena: { low: 0.35, from: 0, to: 0.35, top: 1, bite: 1, rest: 0.1, free: 0.1 },
 };
 /** Seconds held -> how much brake, 0..1. */
 export const ramp = (t: number, F: BrakeFeel = BRAKE.road): number => { const k = clamp((t - F.from) / (F.to - F.from), 0, 1); return F.low + (F.top - F.low) * k * k * (3 - 2 * k); };

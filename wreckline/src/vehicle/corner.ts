@@ -30,6 +30,7 @@
 import type { V3, Vehicle } from '../core/types';
 import type { Junction, LaneGraph } from '../world/lanes';
 import { clamp, wrapPi } from '../core/math';
+import { BRAKE, ramp } from '../core/pedals';
 
 export interface Corner {
   /** The car is being taken round. */ on: boolean;
@@ -81,31 +82,53 @@ export function signOf(C: Corner | undefined, T: { dist: number; angle: number; 
 /** `roll` = engine brake, m/s2 = c0 + c1 v + c2 v2. `races` = "Steering help" in races and duels, the only help there is by hand: a turn that the thumb is holding already follows the arc of the street. `arc` = the sideways grip it may use, `slide` = the same in a drift, both as a share of the tyres. */
 export const HAND = { c0: 2.6, c1: 0.045, c2: 0.0017, races: true, arc: 1.6, slide: 1.75 } as const;
 export const rolls = (v: number): number => HAND.c0 + v * HAND.c1 + v * v * HAND.c2;
+/** How hard the car slows down by hand, m/s2: `foot` = the pedal, 0..1, `bite` as in core/pedals.ts, `brakes` = all the brakes it has on this ground. The engine goes on braking and gives way as the pedal goes down, so BRAKE is always more than letting go, in a night bus too. */
+export const slows = (v: number, foot: number, bite: number, brakes: number, roll = 1): number => { const k = Math.pow(foot, bite); return k * brakes + (1 - k) * rolls(v) * roll; };
 /** far = nothing to do yet, fits = go on like this, ease = let go of GAS, brake = letting go is not enough. */
 export type Fit = 'far' | 'fits' | 'ease' | 'brake';
 /** What a turn can be taken at by hand, m/s. `vc` on the sign is for careful hands in a normal car; this adds the tyres of the mode, the weight, the rain and the ground under the wheels: Flash Flood runs on dirt. */
 export function handSpeed(vc: number, v: Vehicle): number { const h = v.def.handling, race = ((v as { feel?: { corner: number } }).feel?.corner ?? 1) > 1.05; return vc * (race ? 1.2 : 1.1) * Math.sqrt((0.5 + 0.5 * v.wetGrip) * clamp((v as { surfGrip?: number }).surfGrip ?? 1, 0.5, 1)) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)); }
 /**
- * The same for the turn itself. Two kinds do not go by `vc` alone. A hairpin: no corner to cut there, the car has to go round the middle of the road (Switchback Road and the U-turns behind the beach: whoever came at what the
+ * The same for the turn itself. Three kinds do not go by `vc` alone. A corner between narrow streets: the widest arc there is room for is what counts (R), and on the boardwalks that is a third of the one downtown. A hairpin: no corner to cut there, the car has to go round the middle of the road (Switchback Road and the U-turns behind the beach: whoever came at what the
  * sign called fitting ran 10 m wide). And a long fast sweep: at 140 mph the tyres hold a sixth less than at 90, and what is left has to last for a hundred metres.
  */
 export function turnSpeed(T: { angle?: number; vc?: number; r?: number; half?: number }, v: Vehicle): number {
-  const h = handSpeed(T.vc ?? 25, v), a = Math.abs(T.angle ?? 0), sweep = h * (1 - 0.09 * clamp(((T.vc ?? 25) - 40) / 12, 0, 1)); if (a < 1.7 || !T.r) return sweep; const c = Math.cos(Math.min(3.1, a) / 2), R = Math.max(6, T.r) + (Math.max(0, (T.half ?? 8) - 2.4) * c) / (1 - c);
-  return sweep + (Math.min(sweep, Math.sqrt(26 * R) * (h / (T.vc ?? 25))) - sweep) * clamp((a - 1.7) / 0.4, 0, 1);
+  const vc = T.vc ?? 25, h = handSpeed(vc, v), a = Math.abs(T.angle ?? 0), sweep = h * (1 - 0.09 * clamp((vc - 40) / 12, 0, 1)); if (!T.r || a < 0.5) return sweep; const c = Math.cos(Math.min(3.1, a) / 2), R = Math.max(6, T.r) + (Math.max(0, (T.half ?? 8) - 2.4) * c) / (1 - c);
+  return Math.min(sweep, Math.sqrt((28 - 2 * clamp((a - 1.7) / 0.4, 0, 1)) * R) * (h / vc));
 }
-/** Does the speed fit the turn that is on the sign? `was` = the last answer: it takes 1.5 m/s to change it back, so the plate does not flicker. */
-export function fitOf(T: { dist: number; vc?: number; angle?: number; r?: number; half?: number } | null | undefined, v: Vehicle, was: Fit = 'far'): Fit {
-  if (!T) return 'far'; const s = v.speed, h = turnSpeed(T, v), over = (a: number, s0: number, on: boolean): boolean => s > Math.sqrt(h * h + 2 * a * Math.max(0, T.dist - s0 * s)) + (on ? -1.5 : 0);
-  return over(18, 0.4, was === 'brake') ? 'brake' : over(6, 0.25, was === 'ease' || was === 'brake') ? 'ease' : T.dist < 20 + s * 2.5 + (was === 'fits' ? 15 : 0) ? 'fits' : 'far';
+/** What the plate reckons with: seconds until a thumb has done what it says, and the part of engine brake and brakes it counts on. `sure` = green: nothing will be asked of the thumb for so long. */
+export const TRUST = { ease: 0.5, roll: 0.9, brake: 0.45, foot: 0.85, sure: 1.1, /** m/s over the speed of the turn that a corner forgives: below that it never says BRAKE to somebody who has let go. */ spare: 2 } as const;
+/** What the engine would do with the gas down, m/s2. */
+const pulls = (v: Vehicle, turbo = false): number => { const h = v.def.handling, k = v.speed / (turbo ? h.boostSpeed : h.topSpeed); return (turbo ? h.boostAccel : h.accel) * Math.max(0, 1 - k * k); };
+/** What the pedals do right now, m/s2. */
+const now = (v: Vehicle): number => (v.input.brake > 0.1 ? -foot(v, v.speed, v.input.brake) : v.boosting ? pulls(v, true) : v.input.throttle > 0.1 ? pulls(v) * v.input.throttle : -foot(v, v.speed, 0));
+/** Slowing down with the pedal at `p`; downhill it is less. */
+function foot(v: Vehicle, s: number, p: number): number { const F = (v as { feel?: { roll?: number; brakes?: { bite: number } } }).feel; return slows(s, p, F?.brakes?.bite ?? 2, v.def.handling.brake * Math.min(1, ((v as { surfGrip?: number }).surfGrip ?? 1) * (0.45 + 0.55 * v.wetGrip) + 0.05), F?.roll ?? 1) - clamp(-v.fwd.y * 9.5, 0, 4); }
+/** The speed at which the car gets to the turn, `dist` metres on, when the thumb acts after `react` seconds: until then it goes on with `a` m/s2, then it rolls out, or brakes with the ramp of the button. `part` = how much of that one may count on. */
+export function arrives(v: Vehicle, dist: number, a: number, react: number, brakes: boolean, part: number, /** Slow enough: no need to look any further. */ enough = 0): number {
+  const dt = 0.05; let s = v.speed, d = dist; for (let t = 0; t < 9 && d > 0 && s > 2; t += dt) { if (t < react) s += a * dt; else { s -= foot(v, s, brakes ? ramp(t - react, BRAKE.road) : 0) * part * dt; if (s < enough) return s; } d -= s * dt; } return s;
 }
-/** The same for a plate people have to read: a word stays for half a second. BRAKE may come at once. One per sign; `of` changes with the turn and starts it afresh. */
+type Ahead = { dist: number; angle?: number; vc?: number; r?: number; half?: number };
+/**
+ * Does the speed fit the turn that is on the sign? `was` = the last answer. Every colour is a promise, worked out by driving the metres that are left:
+ *   ease   letting go of GAS half a second from now is needed, and it is enough
+ *   brake  it is not enough any more, and it is time. Never to somebody who has let go in time
+ *   fits   whoever goes on like this will not be asked for anything in the next second. Between the two the plate stays dark, or yellow for a thumb that has just let go, until it could press again: a green that is taken back is worse than none
+ */
+export function fitOf(T: Ahead | null | undefined, v: Vehicle, was: Fit = 'far'): Fit {
+  if (!T) return 'far'; const h = turnSpeed(T, v), d = T.dist, s = v.speed; if (d <= 0) return s <= h + 0.5 ? 'fits' : s > h + TRUST.spare ? 'brake' : 'ease'; const a = now(v), lifted = was === 'ease' || was === 'brake';
+  if (was === 'brake') { if (arrives(v, d, Math.min(0, a), 0.3, false, 1, h) > h + TRUST.spare * 0.5) return 'brake'; } /* the thumb comes off the brake a moment after the word has gone */ else if (arrives(v, d, a, TRUST.brake, true, TRUST.foot, h) > h && arrives(v, d, -foot(v, s, 0), 0, false, 1, h) > h + TRUST.spare) return 'brake';
+  if (arrives(v, d, a, TRUST.ease, false, TRUST.roll, h) > h + 0.3) return 'ease'; const near = d < 20 + s * 2.5 + (was === 'fits' ? 15 : 0); if (!near && !lifted) return 'far'; return arrives(v, d, lifted ? pulls(v) : a, TRUST.sure, false, TRUST.roll, h) <= h + 0.3 ? (near ? 'fits' : 'far') : lifted ? 'ease' : 'far';
+}
+const RANK: Record<Fit, number> = { far: 0, fits: 0, ease: 1, brake: 2 };
+/** The same for a plate people have to read: a word stays for half a second, and only a worse one may come at once. One per sign; `of` changes with the turn and starts it afresh. */
 export class Fitting {
   now: Fit = 'far'; private t = 9; private x = Infinity; private z = Infinity; /** What the first turn alone says. */ private mine: Fit = 'far';
-  /** `N` = the turn after it: one that comes right behind and needs less speed counts as well, or a hairpin behind a gentle bend is told when it is too late. `inside` = the car is in the first one already: that one is judged no more. */
-  step(dt: number, T: { dist: number; angle: number; vc?: number; x?: number; z?: number; r?: number; half?: number } | null | undefined, v: Vehicle, N: { dist: number; angle: number; vc?: number; r?: number; half?: number } | null = null, inside = false): Fit {
+  /** `N` = the turn after it: one that comes right behind and needs less speed counts as well, or a hairpin behind a gentle bend is told when it is too late. `inside` = the car is in the first one already: about that one the plate only gets better from there, so whoever brakes on red has his green as soon as the speed fits and never stops in the crossing. */
+  step(dt: number, T: (Ahead & { angle: number; x?: number; z?: number }) | null | undefined, v: Vehicle, N: (Ahead & { angle: number }) | null = null, inside = false): Fit {
     if (T && Math.hypot((T.x ?? 0) - this.x, (T.z ?? 0) - this.z) > 22 || !T) { this.x = T?.x ?? (T ? 0 : Infinity); this.z = T?.z ?? (T ? 0 : Infinity); this.now = this.mine = 'far'; this.t = 9; }
-    const a = inside ? this.mine : (this.mine = fitOf(T, v, this.now)), b = T && N && N.vc !== undefined ? fitOf(N, v, this.now) : 'far', n = a === 'brake' || b === 'brake' ? 'brake' : a === 'ease' || b === 'ease' ? 'ease' : a;
-    this.t += dt; if (n !== this.now && (this.t >= 0.5 || n === 'brake')) { this.now = n; this.t = 0; } return this.now;
+    const f = inside ? fitOf({ ...T!, dist: 0 }, v, this.mine) : fitOf(T, v, this.now), a = (this.mine = inside && RANK[f] > RANK[this.mine] ? this.mine : f), b = T && N && N.vc !== undefined ? fitOf(N, v, this.now) : 'far', n = a === 'brake' || b === 'brake' ? 'brake' : a === 'ease' || b === 'ease' ? 'ease' : a;
+    this.t += dt; if (n !== this.now && (this.t >= 0.5 || inside || RANK[n] > RANK[this.now])) { this.now = n; this.t = 0; } return this.now;
   }
 }
 /** The car is just going round the corner that was on the sign, or straightening out behind it: nobody plans another way now (modes/lead.ts, rivals/open.ts). `out` = metres it is beyond the edge of that way: by hand nobody knows which corner the thumb means, and whoever is that far beside the way has taken another one, however long the thumb stays over. */

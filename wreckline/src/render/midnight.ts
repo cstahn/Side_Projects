@@ -289,7 +289,7 @@ const FRAG = /* glsl */`
       vec2 e=abs(vec2(d.x*uBlobA[i].z-d.y*uBlobA[i].w,d.x*uBlobA[i].w+d.y*uBlobA[i].z))-B.xy; float s=length(max(e,0.))+min(max(e.x,e.y),0.); float k=clamp(.5-s*1.15,0.,1.); o=max(o,B.w*k*k*(3.-2.*k)*(1.-h*1.2)); } return 1.-min(o,.93); }
   #endif
   #ifdef CAR
-    uniform vec3 uChar; /* burnt at the bonnet 0..1, burnt all over 0..1, still glowing 0..1 */
+    uniform vec3 uChar; /* burnt at the bonnet 0..1, burnt all over 0..1, still glowing 0..1 */ uniform float uRim; /* a thin bright edge, as if a lamp stood behind it: one's own wreck in Crash Mode, so that one finds it in the dark. 0 = none */
     float vn2(vec2 p){ vec2 i=floor(p), f=p-i; f*=f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.,1.)),f.x),f.y); }
     /* cracked glass: thin straight rays from the hit, each with one kink, short straight links between them, a dull crushed spot in the middle. A few of them catch the light, most are a grey hair. x = lines, y = how much of the pane is dull */
     vec2 cracks(vec2 q, float dmg, vec3 e){
@@ -724,6 +724,9 @@ float s1=vn2(sO*vec2(2.6,15.)), s2=vn2(sO*vec2(6.,88.)+5.), s3=vn2(sO*vec2(23.,3
       const float cr=0.;
     #endif
     float nv=leaf>.5?.8:clamp(dot(N,V),0.,1.), rs=clamp(rough,.045,1.); vec3 F0=mix(vec3(f0),alb,metal), spec=vec3(0.), top=vec3(0.); float near=uMirror<.5?1.:0.;
+    #ifdef CAR
+      if(uRim>0.){ float e=1.-clamp(dot(Ng,V),0.,1.); emit+=vec3(.86,.94,1.06)*uRim*e*e*e*(.45+.55*smoothstep(-.3,.5,Ng.y)); }
+    #endif
     if(near>.5){
       if(sun>0.) { vec3 L=uSunDir, k=key*(PI*mix(1.,.16,uNight)); /* next to street lamps the moon leaves no highlight */ spec+=k*ggx(N,V,L,max(rs,.10)); if(coat>0.) top+=k*ggx(Ng,V,L,max(.075,cr)); }
       vec3 pl=vec3(0.); if(uPLn>0){ for(int i=0;i<uPLn;i++){ vec3 d=uPLp[i].xyz-vW; float r=length(d), a=1.-r/uPLp[i].w; if(a<=0.) continue; a*=a; vec3 L=d/max(r,.01); float nl=max(0.,dot(N,L)); pl+=uPLc[i]*a*(nl*.82+.18); vec3 e=uPLc[i]*(a*nl*PI); spec+=min(e*ggx(N,V,L,max(rs,.24)),vec3(2.6)); if(coat>0.) top+=min(e*ggx(N,V,L,max(.14,cr)),vec3(6.)); }
@@ -850,7 +853,7 @@ export function midnight(variant: Variant, opts: { ifx?: boolean; side?: THREE.S
   if (!own && cache.has(key)) return cache.get(key)!;
   const wheels = (): THREE.Vector3[] => [0, 1, 2, 3].map(() => new THREE.Vector3()), shared: Record<string, THREE.IUniform> = own ? { uPiv: { value: wheels() }, /** See FINISH. */ uFinish: { value: new THREE.Vector4(...FINISH.metallic) }, /** Door line, roof, front and back end of the panes, metres. */ uCab: { value: new THREE.Vector4(.95, 1.35, -.9, 1.3) }, /** Half width of the cabin. */ uCab2: { value: new THREE.Vector4(.72, 0, 0, 0) } } : {};
   const extra: Record<string, THREE.IUniform> = variant === 'car' ? {
-    ...shared, uPart: { value: identityParts() }, uPaintA: { value: new THREE.Color(0xff3b2f) }, uPaintB: { value: new THREE.Color(0xf4f7ff) }, uState: { value: new THREE.Vector4(1, 0, 0, 0) }, uChar: { value: new THREE.Vector3() }, uOwn: { value: .5 },
+    ...shared, uPart: { value: identityParts() }, uPaintA: { value: new THREE.Color(0xff3b2f) }, uPaintB: { value: new THREE.Color(0xf4f7ff) }, uState: { value: new THREE.Vector4(1, 0, 0, 0) }, uChar: { value: new THREE.Vector3() }, uRim: { value: 0 }, uOwn: { value: .5 },
   } : { ...shared, uOwn: { value: variant === 'pod' ? .6 : 1 } };
   const uniforms = { ...U, ...extra } as Record<string, THREE.IUniform>, defines = { ...DEF[variant], ...(opts.ifx ? { IFX: 1 } : {}) };
   const m = new THREE.ShaderMaterial({ name: 'midnight-' + key, vertexShader: VERT, fragmentShader: FRAG, uniforms, defines, side: opts.side ?? THREE.FrontSide });

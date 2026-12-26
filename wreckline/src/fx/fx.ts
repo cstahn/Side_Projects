@@ -8,7 +8,7 @@
  * Draw calls: sprites 1 (+1 in the wet-road mirror), chips 1, road marks 1, rain 1, light trails 1 (+1) = 7 at most.
  */
 import type { Game, IFxSystem } from '../core/contracts';
-import { PLAYER, type FxKind, type PropMaterial, type V3 } from '../core/types';
+import { PLAYER, type FxKind, type PropMaterial, type V3, type Vehicle } from '../core/types';
 import { Layer } from '../core/contracts';
 import { clamp, clamp01, smooth } from '../core/math';
 import { Events } from '../core/events';
@@ -60,8 +60,13 @@ export class Fx implements IFxSystem {
   private boom(amount: number, at: V3): void { const k = this.g.settings.v.shake, p = this.g.vehicles.player, drives = this.g.playing !== false && !!p && !p.wrecked && this.g.modes?.view?.mode !== 'pileup'; let a = amount * smooth(75, 6, this.far(at)); if (drives) a = Math.min(a, LIMITS.jolt - this.jolt); if (k <= 0 || a < .01) return; this.jolt += a; this.g.camera.addShake(a * k); }
   /** The 45 metres one is about to drive into: kept clear of smoke and fire (sprites.ts). Only for the eye behind the wheel: a camera beside the car (replay, a set piece) sees the whole blast. */
   private road(dt: number): void {
-    const p = this.g.vehicles.player, L = this.sprites.lane.value, K = this.sprites.laneK.value, on = p && !p.wrecked && this.g.playing !== false ? smooth(4, 12, p.speed) : 0; K.y = 0; if (!p || !on) { K.x = 0; return; } const v = Math.hypot(p.vel.x, p.vel.z) || 1, c = this.g.gfx.camera.position, cx = p.pos.x - c.x, cz = p.pos.z - c.z, cd = Math.hypot(cx, cz); K.y = on * (cd < 2.5 ? 1 : smooth(.5, .8, (cx * p.vel.x + cz * p.vel.z) / (v * cd)) * smooth(26, 18, cd)); const turn = clamp(-(p.ang?.y ?? 0) / (2 * Math.max(v, 8)), -.012, .012);
-    L.set(p.pos.x, p.pos.z, p.vel.x / v, p.vel.z / v); K.x += (turn - K.x) * Math.min(1, dt * 6); K.z = p.pos.y; K.w = clamp(p.vel.y / v, -.3, .3);
+    const p = this.g.vehicles.player, L = this.sprites.lane.value, K = this.sprites.laneK.value, on = p && !p.wrecked && this.g.playing !== false ? smooth(4, 12, p.speed) : 0; K.y = 0; if (!p || !on) { K.x = this.sprites.hurry.value = 0; return; } const v = Math.hypot(p.vel.x, p.vel.z) || 1, c = this.g.gfx.camera.position, cx = p.pos.x - c.x, cz = p.pos.z - c.z, cd = Math.hypot(cx, cz); K.y = on * (cd < 2.5 ? 1 : smooth(.5, .8, (cx * p.vel.x + cz * p.vel.z) / (v * cd)) * smooth(26, 18, cd)); const turn = clamp(-(p.ang?.y ?? 0) / (2 * Math.max(v, 8)), -.012, .012);
+    const H = this.sprites.hurry; H.value += ((this.needs(p) ? 1 : 0) - H.value) * Math.min(1, dt * 9); L.set(p.pos.x, p.pos.z, p.vel.x / v, p.vel.z / v); K.x += (turn - K.x) * Math.min(1, dt * 6); K.z = p.pos.y; K.w = clamp(p.vel.y / v, -.3, .3);
+  }
+  /** Does the driver have to see through what burns ahead? A corner of the way nearer than 100 m, or somebody coming towards them. */
+  private needs(p: Vehicle): boolean {
+    const t = this.g.modes?.view?.turn; if (t && t.dist < 100) return true; const u = Math.hypot(p.vel.x, p.vel.z) || 1, x = p.vel.x / u, z = p.vel.z / u;
+    for (const v of this.g.vehicles.list) { if (v === p || v.wrecked) continue; const a = v.pos.x - p.pos.x, b = v.pos.z - p.pos.z, on = a * x + b * z; if (on > 0 && on < 130 && Math.abs(b * x - a * z) < 7 && v.vel.x * x + v.vel.z * z < -3) return true; } return false;
   }
   slowmo(scale: number, seconds: number, ease?: number): void { this.warp.request(scale, seconds, ease); }
   rush(scale: number, seconds: number): void { this.warp.rush(scale, seconds); }

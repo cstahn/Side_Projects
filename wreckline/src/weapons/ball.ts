@@ -17,8 +17,8 @@ import { HALL, HALL_MIRROR } from '../render/hall';
 import { Kind } from '../render/kinds';
 import { oneProgram } from '../render/one';
 
-/** Metres, seconds, m/s. `lean` = how hard it may steer sideways, m/s2: a hint, not a missile. */
-export const BALL = { r: 0.9, ahead: 5, plus: 22, max: 95, min: 8, life: 5, lean: 8, most: 2, fade: 0.35, /** Seconds the two halves are there, and from when on they sink into the ground. */ rest: 3.7, sink: 3.1, again: 0.8, pin: { side: 9.5, up: 7.5, on: 0.36 }, rival: { dv: 10, harm: 0.25 }, spare: 3, strike: 5 } as const;
+/** Metres, seconds, m/s. `lean` = how hard it may steer sideways, m/s2: a hint, not a missile. `show` = the player's own has to be seen: until it is `free` metres before the car it stays in front of the bonnet, and as long as it is no further than `far` it never rolls further aside than `aside` (tangent of the angle, left and right: there are the buttons), with `hold` m/s2 at most. */
+export const BALL = { r: 0.9, ahead: 5, plus: 22, max: 95, min: 8, life: 5, lean: 8, show: { free: 13, far: 60, aside: [0.34, 0.24], hold: 34 }, most: 2, fade: 0.35, /** Seconds the two halves are there, and from when on they sink into the ground. */ rest: 3.7, sink: 3.1, again: 0.8, pin: { side: 9.5, up: 7.5, on: 0.36 }, rival: { dv: 10, harm: 0.25 }, spare: 3, strike: 5 } as const;
 /** Numbers of one ball on the tape: place, size, turn. */ export const BALL_TAPE = 8;
 
 interface Ball { owner: Vehicle; by: ActorId; mark: Mark | null; id: number; /** Its place on the tape, 0 or 1, for as long as it rolls. */ slot: number; body: RAPIER.RigidBody; col: RAPIER.Collider; ref: ColliderRef; mesh: THREE.Mesh; t: number; /** When it hit something it cannot pass, -1 = still rolling. */ done: number; over: boolean; /** Pins down, and which call was made. */ pins: number; said: number; hit: Map<ActorId, number>; p: V3; was: THREE.Vector3; now: THREE.Vector3; rw: THREE.Quaternion; rn: THREE.Quaternion; v: V3; bang: { at: V3; s: number } | null; tick: number; /** Which way the street runs here. */ way: V3 | null; next: Vehicle | null; nextId: ActorId; roll: number; /** A house is so near that its walls are not mown down like bins: they get their blow in house(). */ beside: boolean }
@@ -88,7 +88,15 @@ export class GutterBall implements Shooter {
     if (!aim && b.tick % 6 === 0) { let best = 110; for (const o of g.vehicles.list) { if (o === b.owner || o.wrecked || b.hit.has(o.id) || Math.abs(o.pos.y - p.y) > 5) continue; const on = (o.pos.x - p.x) * fx + (o.pos.z - p.z) * fz; if (on > 2 && on < best && Math.abs(need(o.pos, o.vel)) < BALL.lean * 1.4) { best = on; b.next = o; b.nextId = o.id; } } }
     if (aim) a = clamp(need(aim, mv), -BALL.lean, BALL.lean);
     else { if (b.tick % 6 === 1) { const l = g.world.nearestLane?.(p, 11); if (l) { g.world.laneAt(l.lane, l.s, AT); const k = AT.dir.x * fx + AT.dir.z * fz, h = Math.hypot(AT.dir.x, AT.dir.z) || 1; b.way = Math.abs(k) > 0.6 * h ? { x: (AT.dir.x / h) * Math.sign(k), y: 0, z: (AT.dir.z / h) * Math.sign(k) } : null; } else b.way = null; } if (b.way) a = clamp((b.way.x * rx + b.way.z * rz) * sp * 3, -BALL.lean, BALL.lean); }
-    const down = b.t > 0.3 && up > 0.12 && up < 4 ? 60 * dt : 0; v.x += rx * a * dt; v.z += rz * a * dt; v.y -= down; b.body.setLinvel(v, true);
+    a = this.stay(b, a, rx, rz);
+    const down = b.t > 0.3 && up > 0.12 && up < 4 ? 60 * dt : 0; v.x += rx * a * dt; v.z += rz * a * dt; { const k = sp / (Math.hypot(v.x, v.z) || 1); v.x *= k; v.z *= k; } /* it turns, it does not get faster */ v.y -= down; b.body.setLinvel(v, true);
+  }
+  /** The player's ball stays in the picture: it is the joke of the weapon that one sees it. In front of the bonnet for the first metres; then it may bend, but it goes along when the car turns. Looked at a third of a second ahead, from the car. */
+  private stay(b: Ball, a: number, rx: number, rz: number): number {
+    const o = b.owner, S = BALL.show; if (!isPlayer(b.by) || !same(this.g, o, b.by) || o.wrecked) return a; const x = b.p.x - o.pos.x, z = b.p.z - o.pos.z, on = x * o.fwd.x + z * o.fwd.z; if (on < 1 || on > S.far) return a;
+    const left = this.g.settings?.v.leftHanded === true, T = 0.33, w = clamp(o.ang?.y ?? 0, -1.6, 1.6) * T, c = Math.cos(w), s = Math.sin(w), fx = o.fwd.x * c + o.fwd.z * s, fz = o.fwd.z * c - o.fwd.x * s, X = x + (b.v.x - o.vel.x) * T, Z = z + (b.v.z - o.vel.z) * T, u = X * fx + Z * fz, side = -X * fz + Z * fx; if (u < 2) return a;
+    const R = S.aside[left ? 0 : 1] * u, L = -S.aside[left ? 1 : 0] * u, near = on < S.free, to = near ? clamp(side, -1.1, 1.1) : clamp(side, L, R), q = (to - side) * 2 / (T * T) * (rx * -fz + rz * fx);
+    return to === side ? a : clamp(a + q, -S.hold, S.hold);
   }
   /** Houses stand on boxes of their own: asked directly, so that a wall that is out already lets the ball in. */
   private house(b: Ball, sp: number): boolean {

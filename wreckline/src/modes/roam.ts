@@ -12,6 +12,7 @@ import { headingOf } from '../core/math';
 import { navOf } from '../rivals/nav';
 import { facing } from '../rivals/open';
 import { CrashMarks } from './crash/marks';
+import { OFFER } from './crash/prices';
 import { FREE, lightAt, type EventDef } from './events';
 import { FirstFind, taskOf } from './firstfind';
 import type { Respawn } from './respawn';
@@ -111,11 +112,14 @@ export class Roam implements Rules {
     if (this.age < 0.6 || m.challenge.state !== 'none' || g.tasks.current || m.goal?.order /* one thing at a time */) { if (this.offer) this.drop(); return; }
     const asked = this.offer?.kind === 'job' && !!g.tasks.proposal; /* a button does not change under the thumb: a job on offer has its eight seconds */ const C = m.challenge; C.prey = m.goal?.kind === 'rival' ? m.goal.id : ''; const hunt = !!C.hunted(); /* beside the one the player is after, LIGHTS means that one: no ring in between */ const ring = me.wrecked || asked || hunt ? null : C.ring(), here = me.wrecked || asked || hunt ? null : this.marks.inside(undefined, this.want), site = ring && ring.id === this.want ? null : here, line = site ? null : ring, /* two rings in one place: the one the player drove to */ duel = site || line || me.wrecked || asked || (this.offer && this.offer.kind !== 'duel' && this.offer.kind !== 'job' && !hunt) ? null : m.challenge.ahead(realDt, this.offer?.kind === 'duel' ? this.offer.id : '');
     if (site || line || duel) {
-      this.offT = STAY; const id = site?.id ?? line?.id ?? duel!.key, kind = site ? 'crash' : line ? 'race' : 'duel'; if (this.offer?.id !== id) { const name = site?.name ?? line?.name ?? duel!.name; this.offer = { id, name, kind, ...(duel ? { reward: `You win: ${stake(g.save.d, duel.key as never)}` } : {}) }; g.ui.hint(`${name.toUpperCase()}: PRESS LIGHTS TO ${site ? 'CRASH HERE' : line ? 'RACE' : 'CHALLENGE'}`); g.audio.play('ui_tap', { vol: 0.6 }); }
+      this.offT = STAY; if (site) { this.ringX = site.ring.x; this.ringZ = site.ring.z; } const id = site?.id ?? line?.id ?? duel!.key, kind = site ? 'crash' : line ? 'race' : 'duel'; if (this.offer?.id !== id) { const name = site?.name ?? line?.name ?? duel!.name; this.offer = { id, name, kind, ...(duel ? { reward: `You win: ${stake(g.save.d, duel.key as never)}` } : {}) }; g.ui.hint(`${name.toUpperCase()}: PRESS LIGHTS TO ${site ? 'CRASH HERE' : line ? 'RACE' : 'CHALLENGE'}`); g.audio.play('ui_tap', { vol: 0.6 }); }
     } else if (this.again.miss && !me.wrecked && (!this.offer || this.offer.kind === 'again')) { const c = this.again.miss, id = 'again-' + c.id; if (this.offer?.id !== id) { this.offer = { id, kind: 'again', name: nameOf(c) }; g.audio.play('ui_tap', { vol: 0.6 }); } this.offT = 0;
     } else if (g.tasks.proposal && (!this.offer || this.offer.kind === 'job') && !me.wrecked) { const q = g.tasks.proposal, id = 'job-' + q.id; if (this.offer?.id !== id) { this.offer = { id, kind: 'job', name: q.title, line: q.line, reward: q.reward, left: q.left }; g.audio.play('ui_tap', { vol: 0.6 }); } this.offer.left = q.left; this.offT = 0;
-    } else if (this.offer && (this.offT -= realDt) <= 0) { if (this.offer.kind === 'duel') m.challenge.declined(this.offer.id); this.drop(); }
+    } else if (this.offer && (this.offer.kind === 'crash' && this.nearby() ? this.offT : (this.offT -= realDt)) <= 0) { if (this.offer.kind === 'duel') m.challenge.declined(this.offer.id); this.drop(); }
   }
+  private ringX = 0; private ringZ = 0;
+  /** The rule of Crash Mode for the button at a ring (crash/run.ts): it stays within a hundred metres, and for anybody who rolls, stands or comes back. The seconds run only for somebody who drives away on the gas. */
+  private nearby(): boolean { const g = this.m.g, p = g.vehicles.player, x = p.pos.x - this.ringX, z = p.pos.z - this.ringZ; return Math.hypot(x, z) < OFFER.near || p.speed < OFFER.slow || g.input.drive.throttle < 0.3 || p.vel.x * x + p.vel.z * z < 0; }
   /** Where the player asked to go last. */ private want = '';
   private drop(): void { this.offer = null; this.offT = 0; this.m.g.ui.hint(null); }
 

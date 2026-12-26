@@ -10,7 +10,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { ActorId, DriveInput, HandlingDef, Q4, V3, Vehicle, VehicleDef, VehicleRig } from '../core/types';
 import { Layer, type IEvents, type IPhysics, type IRng, type ITime, type SurfaceKind } from '../core/contracts';
 import { approach, clamp, clamp01, copy, lerp, rotate, smooth, wrapPi } from '../core/math';
-import { apexOf, cornerSpeed, HAND, lean, noCorner, PERFECT, rolls, type Corner } from './corner';
+import { apexOf, cornerSpeed, HAND, lean, noCorner, PERFECT, rolls, slows, type Corner } from './corner';
 import { GEOM, type Geom } from './defs';
 import { FEEL, sheetOf, type Feel } from './feel';
 import { FLAT, has, HOT, OVER } from './talents';
@@ -45,7 +45,7 @@ export class Car implements Vehicle {
   health = 1; wrecked = false; wreckTime = 0; loose = false;
   instigator: ActorId = 0; instigatorUntil = 0;
   mods = { mass: 1, scale: 1, ram: 1, bounce: 1, gravity: 1 };
-  parts = new Uint8Array(PART_COUNT); heavy = false; sinceHit = 99; stun = 0;
+  parts = new Uint8Array(PART_COUNT); heavy = false; sinceHit = 99; stun = 0; /** Just put back on the road (modes/respawn.ts): dents yes, a wreck no. */ safe = false;
 
   // ---- sim only
   /** The data sheet as defs.ts has it. `def` and `h` are that sheet under the profile `feel`. */ stock!: VehicleDef; feel: Feel = FEEL.plain; h!: HandlingDef; geom!: Geom; partMask = 0;
@@ -64,7 +64,7 @@ export class Car implements Vehicle {
   clock = 0; steerS = 0; /** Below the ground, and the mode has not put it back yet (modes/respawn.ts). */ fallen = false; pivotT = 0; /** HANDS ON, 0 or 1: the driver has the pedals and takes the corners. Nothing here brakes, gives gas or turns in for him ("Automatic driving" off). Set by vehicles.ts for the player. */ hand = 0; /** Seconds left of the stop between braking and reverse. */ halt = 0; /** Steering help 0 or 1, and the heading of the road here (NaN = none). Set by vehicles.ts for the player. */ help = 0; roadH = NaN; easeT = 0; /** The sign asks for a turn, the thumb points there, and the corner is too far away to be found: on along this road, 0 or 1. */ holdOn = 0; /** How far the car leans to that side while it waits, radians: a lane over, never off the road. */ leanIn = 0.05; /** See corner.ts. */ readonly corner: Corner = noCorner(); /** Turning round for the arrow: the way it wants to point, NaN = not now. Set by vehicles.ts. */ aboutH = NaN; /** Which way round: 1 = left. */ aboutS = 1; /** Seconds of sliding on the roof. */ roofT = 0; yawRate = 0; accF = 0; accR = 0; joltY = 0; pull = 0;
   driftDir = 0; driftMax = 0; driftSum = 0; driftHold = 0; recover = 0; kickT = 0; kickA = 0; spinTurn = false; driftHeld = false; brakeT = 0;
   airY = 0; airMinV = 0; airSpin = 0; jumped = false; landT = 0; wasGrounded = 4;
-  wallT = 0; wallN = v3(); wallSide = 0; touching = 0; scrapeT = 0; worldHitT = 0;
+  wallT = 0; wallN = v3(); wallSide = 0; /** By hand: how far the nose pointed into the wall when they met, radians, and when they last touched. */ wallIn = 0; wallAt = -9; touching = 0; scrapeT = 0; worldHitT = 0;
   /** Getting free by itself (vehicles.ts unstick): seconds left, where the nose wants to go, room behind; seconds blocked, seconds pushing something. */ freeT = 0; freeH = 0; freeBack = true; blockT = 0; pushT = 0;
   stuckT = 0; flipT = 0; restT = 0; settleT = 0; settleLim = 2.2; asleep = false; hitMark = -1; hitTime = -9; killer = -1;
   aimX = 0; aimZ = -1; steps = 0; spawned = false;
@@ -177,8 +177,9 @@ export function stepCar(v: Car, e: SimEnv, dt: number): void {
   const lean = v.driven ? 0.35 : 0.72;                                          // tipped-over wrecks lie on their bodywork, not on their springs
   let n4 = 0, nx = 0, ny = 0, nz = 0, slam = 0, grip = 0, drag = 0;
   D.x = -u.x; D.y = -u.y; D.z = -u.z;
-  for (let i = 0; i < 4; i++) {
-    const lx = i & 1 ? hx : -hx, lz = -(i < 2 ? v.geom.zF : v.geom.zR) * s;       // lz along fwd
+  const swap = v.hand > 0 ? v.steps & 1 : 0; /* one wheel after the other, each feels what the one before has done: with the left ones always first the car crept 1 to 5 m to the right on 240 m of straight road. By hand the sides take turns */
+  for (let k4 = 0; k4 < 4; k4++) {
+    const i = k4 ^ swap, lx = i & 1 ? hx : -hx, lz = -(i < 2 ? v.geom.zF : v.geom.zR) * s;       // lz along fwd
     O.x = P.x + r.x * lx + u.x * my + f.x * lz; O.y = P.y + r.y * lx + u.y * my + f.y * lz; O.z = P.z + r.z * lx + u.z * my + f.z * lz;
     const q = i * 4, pl = v.plane; let t = -1;
     if (cheap && v.hit[i]) {
@@ -287,11 +288,11 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   if (!inp.drift) v.driftHeld = false; else if (v.drifting || v.spinTurn) v.driftHeld = true;
   // The drift button is also the brake when going straight (one-thumb touch layout), but not when it is still held from a drift.
   const brakeIn = inp.drift && !hand && !v.drifting && !v.driftHeld && Math.abs(inp.steer) < 0.25 ? Math.max(inp.brake, 0.8) : inp.brake;
-  let a = 0, reverse = false; if (inp.brake < 0.1) v.halt = 0; else if (hand && vF > 1.5) v.halt = F.brakes.rest;
-  if (brakeIn > 0.1 && vF < 1.5 && v.halt > 0) { v.halt -= dt; a = -(Math.sign(vF) || 1) * h.brake; } /* by hand it stands for a moment before a held brake means reverse */
+  let a = 0, reverse = false; if (inp.brake < 0.1) v.halt = 0; else if (hand && vF > 1.5) v.halt = F.brakes.rest; else if (v.halt > F.brakes.free && (v.sinceHit < 0.4 || (v.wallT > 0 && fx * v.wallN.x + fz * v.wallN.z < -0.5))) v.halt = F.brakes.free; /* it has just run into something: reverse is what one wants now */
+  if (brakeIn > 0.1 && vF < 1.5 && v.halt > 0) { v.halt -= dt; a = -(Math.sign(vF) || 1) * slows(Math.abs(vF), brakeIn, F.brakes.bite, h.brake, F.roll); } /* by hand it stands for a moment before a held brake means reverse */
   else if (brakeIn > 0.1 && vF < 1.5 && inp.brake > 0.1 && v.kind !== 'traffic') {
-    reverse = true; a = vF > -14 * F.reverse ? -13 * F.reverse * inp.brake : 0;
-  } else if (brakeIn > 0.1 && !v.drifting) a = -(Math.sign(vF) || 1) * h.brake * brakeIn * Math.min(1, v.surfGrip * (0.45 + 0.55 * wet) + 0.05);
+    reverse = true; a = vF > -14 * F.reverse ? -13 * F.reverse * (hand ? Math.min(1, inp.brake * 1.1) : inp.brake) : 0;
+  } else if (brakeIn > 0.1 && !v.drifting) { const all = h.brake * Math.min(1, v.surfGrip * (0.45 + 0.55 * wet) + 0.05); a = -(Math.sign(vF) || 1) * (hand ? slows(Math.abs(vF), brakeIn, F.brakes.bite, all, F.roll) : all * brakeIn); }
   else if (inp.throttle > 0.02 || boosting) {
     const k = vF / cap, th = boosting ? 1 : inp.throttle;
     if (vF < cap) a = (boosting ? h.boostAccel * (shot ? SHOT.accel : 1) : h.accel * (1 + v.draft * 0.25)) * pow * th * (vF <= 0 ? 1.5 : 1 - k * k * (0.75 + 0.25 * k)) * (0.55 + 0.45 * Math.min(1, v.surfGrip * wet));
@@ -300,7 +301,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   if (v.surfDrag > 0) a -= Math.sign(vF) * v.surfDrag * Math.min(1, Math.abs(vF) / 18);
   if (v.kickT > 0) { v.kickT -= dt; if (vF < topB) a += v.kickA; }
   // Hills: sideways slope is held by the tyres, up and down is only half felt.
-  const gf = -g * fy, gr = -g * ry; let extra = -gf * 0.5 * wf - (Math.abs(vF) < 0.6 && inp.throttle < 0.05 && inp.brake < 0.1 ? gf * 0.5 : 0);
+  const gf = -g * fy, gr = -g * ry, rolls_ = hand && Math.abs(gf) > 5; /* by hand no car stays standing on a bank of 15 degrees: it rolls down by itself */ let extra = -gf * 0.5 * wf - (Math.abs(vF) < 0.6 && !rolls_ && inp.throttle < 0.05 && inp.brake < 0.1 ? gf * 0.5 : 0);
 
   let aL = 0;                                                                // sideways acceleration, for body roll
   const bide = early || (v.holdOn > 0 && v.stun <= 0.1), straight = early ? (v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base) : v.roadH, skew = bide && vF > 9 && Math.abs(wrapPi(straight - Math.atan2(-LV.x, -LV.z))) > 0.2; /* still coming out of the last corner: first of all along the street */ if (bide && v.drifting && C.slide < 2) { if (v.driftTime < 0.5) v.drifting = v.driftHeld = false; else endDrift(v, e, sp); }     // the drift comes when the corner does
@@ -351,7 +352,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     const held = clamp((Math.abs(st) - 0.3) / 0.35, 0, 1); /* by hand the arc comes and goes with the thumb */
     if (early) { const h = v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base, ok = Math.sqrt(lim * lim + 2 * 22 * C.ahead); want = clamp(wrapPi(h + C.side * lean(C, v.pos, v.leanIn, av) /* it leans that way: the thumb is heard */ - Math.atan2(-fx, -fz)) * 3.2, -0.8, 0.8); if (skew) want = clamp(wrapPi(h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6); if (vF > ok) a = Math.min(a, -Math.min(28, (vF - ok) * 6)); }
     else if (round) { const arc = C.side * clamp(av / C.r, 0.3, 2.6) * Math.min(1, 0.3 + left * 3); if (hand) { const most = (1.04 * F.oversteer * HAND.arc * h.grip * wet * v.surfGrip) / Math.max(6, av); want += (clamp(arc, -most, most) - want) * held; } /* the nose turns no faster than the tyres can follow: too fast runs wide, it does not spin */ else want = arc; if (vF > lim && !hand) a = Math.min(a, -Math.min(32, (vF - lim) * 7)); } else if (taken) { const on = clamp(wrapPi(C.h - Math.atan2(-fx, -fz)) * 5, -1.6, 1.6); want = hand ? want + (on - want) * held : on; }
-    if (v.wallT > 0) want = alongWall(v, want, fx, fy, fz, n, av);
+    if (v.wallT > 0) { want = alongWall(v, want, fx, fy, fz, n, av); if (hand && vF > 3) a -= 26 * Math.max(0, -(fx * v.wallN.x + fz * v.wallN.z)) * idle(v); /* bodywork on brickwork: it does not get faster along a wall that it leans on */ }
     w += (want - w) * Math.min(1, (handbrake ? 5 : v.wallT > 0 ? 26 : taken ? 14 : 9.5 * F.turnIn / Math.sqrt(Math.max(1, v.massNow * (F.car.mass ?? 1)))) * dt * wf);
     // Sideways slip is eaten by the tyres up to the grip limit. Most of the speed it costs is given back: forgiving.
     const rec = v.recover > 0 ? 1.9 : 1; if (v.recover > 0) v.recover -= dt;
@@ -359,7 +360,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     if (vF > 4) { const keep = Math.sqrt(vF * vF + vL * vL), lost = sp - keep; if (lost > 0) vF += lost * (v.recover > 0 || v.landT > 0 ? 0.92 : 0.6); }
     if (handbrake) a = v.pivotT > 0 ? -vF * 3 : -5.5; else if (a > 0 && !boosting) a -= Math.abs(st) * 1.6 * Math.min(1, sp / top);
     const vF1 = vF + a * dt * wf; vF = brakeIn > 0.1 && !reverse && vF * vF1 <= 0 ? 0 : vF1;
-    if (inp.brake < 0.1 && inp.throttle < 0.05 && Math.abs(vF) < 0.4 && !v.boosting) vF = approach(vF, 0, 6 * dt);
+    if (inp.brake < 0.1 && inp.throttle < 0.05 && Math.abs(vF) < 0.4 && !v.boosting && !rolls_) vF = approach(vF, 0, 6 * dt);
   }
   // Write the velocity back, plus slope help.
   const df = vF - vF0 + extra * dt, dr = vL - vL0 - gr * dt * wf;
@@ -416,6 +417,8 @@ export function endDrift(v: Car, e: SimEnv, sp: number): void {
   if (t > 0.35) e.events.emit('driftEnd', { v, time: t, angle: v.driftSum / t });
 }
 
+/** By hand: 1 = the thumb is in the middle, 0 = it says something. */ export const idle = (v: Car): number => 1 - clamp01((Math.abs(v.input.steer) - 0.05) / 0.12);
+/** ... and 1 = it is in the middle and the nose has come round along the wall by half: that is as far as a wall turns a car that nobody steers. */ export const bent = (v: Car): number => idle(v) * (1 - clamp01((noseIn(v) - v.wallIn / 2) / 0.12)); /** Radians between the nose and the wall. */ export const noseIn = (v: Car): number => Math.asin(clamp01(-(v.fwd.x * v.wallN.x + v.fwd.z * v.wallN.z)));
 /** Nose against a wall: turn along it, toward whichever way the car already leans. Even square on it works itself free. */
 function alongWall(v: Car, want: number, fx: number, fy: number, fz: number, n: V3, av: number): number {
   const wn = v.wallN, into = -(fx * wn.x + fz * wn.z);
@@ -424,9 +427,12 @@ function alongWall(v: Car, want: number, fx: number, fy: number, fz: number, n: 
   let side = Math.sign(cr) || 1;                                                    // turn toward the wall normal
   if (into > 0.93) side = v.wallSide || (v.wallSide = Math.abs(v.input.steer) > 0.2 ? -Math.sign(v.input.steer) : side); else v.wallSide = side;
   // A wall that is met at an angle turns the nose along it, as any wall does. By hand a car that stands square to one stays as it stands until the thumb says which way: it does not drive off along the house by itself.
-  const own = v.hand > 0 ? 1 - clamp01((into - 0.6) / 0.2) * (1 - clamp01((Math.abs(v.input.steer) - 0.05) / 0.12)) : 1;
-  const push = side * own * Math.min(av > 14 ? 3.4 : 1.9, 0.12 + Math.max(0, into) * (av > 14 ? 8 : 2.2));
-  return want * side > 0 ? side * Math.max(Math.abs(want), Math.abs(push)) : push + want * 0.15;
+  const own = v.hand > 0 ? 1 - clamp01((into - 0.6) / 0.2) * idle(v) : 1;
+  // ... and with the thumb in the middle it only comes round half as far: the wall costs speed, and the rest of the turn is up to the driver
+  const rest = v.hand > 0 ? 1 - bent(v) : 1;
+  const push = side * own * rest * Math.min(av > 14 ? 3.4 : 1.9, 0.12 + Math.max(0, into) * (av > 14 ? 8 : 2.2));
+  if (v.hand > 0 && into < 0.93) want -= side * idle(v) * clamp((v.wallIn / 2 - noseIn(v)) * 10, 0, 3); // ... and the wheels, which stand straight, keep it there against the push of the bricks
+  return want * side > 0 ? side * Math.max(Math.abs(want), Math.abs(push)) : push + want * (1 - rest * 0.85);
 }
 
 // ------------------------------------------------------------------ in the air

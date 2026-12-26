@@ -18,7 +18,7 @@ import { Squeeze } from './squeeze';
 import { stage } from '../ui/stage';
 
 declare module '../core/contracts' { interface IGfx { /** Fine detail (props, models, cars, houses) ends sooner by this factor: 1 on high, 1.25 on medium, 1.6 on low, times the guard against pictures with too many triangles (up to 1.45). */ readonly detail?: number } }
-const L_MAIN = 0, L_SHADOW = 1, L_FAR = 2, L_MIRROR = 3;
+const L_MAIN = 0, L_SHADOW = 1, L_FAR = 2, L_MIRROR = 3; /** In how many pictures the far shadows are made anew after a jump. */ const JUMP = 3;
 const T1 = new THREE.Vector3(), T2 = new THREE.Vector3(), KEEP: THREE.Material[] = [];
 const BLOCK = 64, block = (i: number, j: number): number => (i + 512) * 1024 + j + 512;
 const MID = new THREE.Vector3(), KEEN = 5, S5 = new Float64Array(KEEN + 2);
@@ -63,7 +63,7 @@ export class Gfx implements IGfx {
   readonly head = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: -1 }, k: 0 };
   private casters = new Set<THREE.Mesh>(); private farCasters = new Set<THREE.Mesh>(); /** The same two as plain lists, made again when one of them has changed: walking through a set costs an object per thing, hundreds of them in every picture. */ private castList: THREE.Mesh[] | null = null; private farList: THREE.Mesh[] = [];
   private lists(): THREE.Mesh[] { if (!this.castList) { this.castList = [...this.casters]; this.farList = [...this.farCasters]; } return this.castList; }
-  private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private shC: THREE.WebGLRenderTarget; /** The far map is redrawn an eighth per frame into shC, then the two swap; after a jump to another place it takes two pictures, because all of it at once made that one the heaviest of the run. -1 = nothing to do. */ private farStep = -1; private farN = 8; private farNext = new THREE.Matrix4(); private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
+  private shA: THREE.WebGLRenderTarget; private shB: THREE.WebGLRenderTarget; private shC: THREE.WebGLRenderTarget; /** The far map is redrawn an eighth per frame into shC, then the two swap; after a jump to another place it takes three pictures (JUMP), because half of it at once was still the heaviest picture of the run (42,000 triangles). -1 = nothing to do. */ private farStep = -1; private farN = 8; private farNext = new THREE.Matrix4(); private camA = new THREE.OrthographicCamera(); private camB = new THREE.OrthographicCamera();
   private farAt = new THREE.Vector3(1e9, 0, 0); private farSun = new THREE.Vector3(); private farAge = 0; private mirror!: THREE.WebGLRenderTarget; private smA!: THREE.WebGLRenderTarget; private smB!: THREE.WebGLRenderTarget; private mcam = new THREE.PerspectiveCamera();
   private lights: Light[] = []; private pace = new Pace<Quality>(); /** A computer, not a phone. */ desk = false; private size = new THREE.Vector2(); private lastT = 0;
   /** The lamp map: light in RGB, height of the ground in A, as 16-bit numbers. This is the only copy in the page. */ private lampData: Uint16Array | null = null; private lampTex: THREE.DataTexture | null = null; private lampW = 0; private lampH = 0; private lamps: (LampDef & { h: number; off?: boolean })[] = []; private out = 0; private keen: (LampDef & { h: number; off?: boolean })[] = []; private keenAt = new THREE.Vector3(1e9, 0, 0); private keenD = new Float64Array(KEEN + 2); private lampB = { minX: 0, minZ: 0, tx: 1, tz: 1 };
@@ -205,7 +205,7 @@ export class Gfx implements IGfx {
   private now: THREE.Mesh[] = []; private later: THREE.Mesh[] = [];
   /** Shadows of far buildings change slowly: an eighth of them per frame, so no single frame pays for all. After a jump everything at once. */
   private farShadow(at: THREE.Vector3, wait = false): void {
-    const d = this.farAt.distanceToSquared(at), sun = this.farSun.dot(U.uSunDir.value), jump = d > 200 * 200 || sun < .97; /* also when the clock was set: long shadows must agree with short ones */ if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60 && sun >= .9994) return; this.farAt.copy(at); this.farSun.copy(U.uSunDir.value); this.farAge = 0; this.farStep = 0; this.farN = jump ? 2 : 8; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, this.shC.width, this.farNext); if (wait && !jump) return; }
+    const d = this.farAt.distanceToSquared(at), sun = this.farSun.dot(U.uSunDir.value), jump = d > 200 * 200 || sun < .97; /* also when the clock was set: long shadows must agree with short ones */ if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60 && sun >= .9994) return; this.farAt.copy(at); this.farSun.copy(U.uSunDir.value); this.farAge = 0; this.farStep = 0; this.farN = jump ? JUMP : 8; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, this.shC.width, this.farNext); if (wait && !jump) return; }
     const n = this.farN, step = this.farStep++, now = this.now, later = this.later; now.length = later.length = 0; this.lists(); const F = this.farList; for (let i = 0; i < F.length; i++) (i % n === step ? now : later).push(F[i]); for (let i = 0; i < later.length; i++) later[i].layers.disable(L_FAR); this.depthPass(now, this.camB, this.shC, step === 0); for (let i = 0; i < later.length; i++) later[i].layers.enable(L_FAR);
     if (this.farStep >= n) { this.farStep = -1; const t = this.shB; this.shB = this.shC; this.shC = t; U.uShB.value = this.shB.depthTexture; U.uShMB.value.copy(this.farNext); }
   }
@@ -280,7 +280,7 @@ export class Gfx implements IGfx {
     const wet = this.level !== 'low' && !this.highUp && (inside || (budget.light < 2 && U.uWet.value > .11 + .1 * U.uNight.value)), had = U.uReflOn.value > 0, share = this.share(cam), J = this.jobs; J.length = 0; J.push(0); if (wet) J.push(1); if (this.farStep >= 0) J.push(2); J.push(3); const job = share ? J[this.turn++ % J.length] : -1, mirror = wet && (job < 0 || job === 1 || !had), cut = this.pipe.cut;
     U.uMaps.value.set(U.uAlb.value && U.uAlb.value !== this.plain.alb ? 1 : 0, U.uNrm.value && U.uNrm.value !== this.plain.nrm ? 1 : 0);
     if (job <= 0 && !inside) { this.fit(this.camA, cx, this.mirrorY, cz, half, 90, this.shA.width, U.uShMA.value); this.depthPass(this.lists(), this.camA, this.shA); this.parts.near = r.info.render.triangles; } if (inside) this.showShadow(hall!); this.stats.shadowCalls = r.info.render.calls;
-    this.held = job < 0 && this.farStep >= 0 && this.farN > 2 && this.whole > 285e3 && !this.pipe.cut && this.held < 40 ? this.held + 1 : 0; // a full picture: the far ones can wait half a second
+    this.held = job < 0 && this.farStep >= 0 && this.farN > JUMP && this.whole > 285e3 && !this.pipe.cut && this.held < 40 ? this.held + 1 : 0; // a full picture: the far ones can wait half a second
     if (!inside && !this.held && (job < 0 || this.farStep < 0 || job === 2)) this.farShadow(cam.position, share || this.whole > 285e3);
     const t1 = r.info.render.triangles; this.stats.shadowTris = t1;
     // the surroundings: one side of six, all of them after a cut

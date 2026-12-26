@@ -39,6 +39,7 @@ export interface PartKeeper {
   /** ... and come back out of it, without a sound. */ clear(list: readonly number[]): void;
 }
 export const DOWN = 1_000_000;
+/** Balconies and awnings that hang on a wall are drawn so many metres far at most (the ones baked into the walls end at 60). */ const HUNG = 120;
 const CELL = 8, VCELL = 72, REACH = 2.5, /** Things with a longer half than this stand in several squares of the grid. */ LONG = 4, /** Railway wagons and the like take only this share of the speed of whoever hits them: pushed over, not shot across the yard. */ HEAVY = 2000, HEAVE = .32, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 85 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
 const key = (ix: number, iz: number) => (ix + 4096) * 8192 + (iz + 4096);
 /** How the sweep feels. */
@@ -209,7 +210,7 @@ export class Props implements IProps {
     const at = this.kindOf.get(type); if (at !== undefined) return this.kinds[at];
     const def = PROPS[type]; if (!def) throw new Error(`Unknown prop "${type}"`);
     const mesh = this.mesh(def.mesh), pieces: Piece[] = []; for (let k = 0; this.mesh(`${def.mesh}_k${k}`); k++) { const q = this.piece(`${def.mesh}_k${k}`, def.shape); pieces.push(q); if (!def.pieces.includes(q.name)) def.pieces.push(q.name); }
-    const D = this.draw, k: Kind = { i: this.kinds.length, def, car: type.startsWith('parked_'), mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh && !def.part && !def.hung ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
+    const D = this.draw, k: Kind = { i: this.kinds.length, def, car: type.startsWith('parked_'), mesh, pieces, count: 0, cull2: Math.min(def.cullDist ?? 200, def.hung ? HUNG : 1e9) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh && !def.part && !def.hung ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
     this.kinds.push(k); this.kindOf.set(type, k.i); return k;
   }
   private room(): void {

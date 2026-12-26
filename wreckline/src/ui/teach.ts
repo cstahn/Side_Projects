@@ -3,7 +3,7 @@
  *   THE CORNER, BY HAND   time slows down at the first yellow sign: LET GO OF GAS (or HOLD BRAKE when it is red). At NOW: HOLD LEFT, drawn under the thumb, and the thumb stays over until the
  *               car points down the new street, because nobody steers for it. A word of praise. The second corner has the same words and no slow motion. From the third on: nothing.
  *   THE CORNER, AUTOMATIC DRIVING   HOLD LEFT at the first yellow sign; the sign turns green: LET GO; the car takes the corner.
- *   THE DRIFT   In the race after that, at the first ring round the DRIFT button (on the sign when there is no button): DRIFT when it closes. Whatever comes of it, it is said once.
+ *   THE DRIFT   In the race after that, at the first ring round the DRIFT button (on the sign when there is no button): DRIFT when it closes. By hand from NOW on: DRIFT, then steer.
  * It also lends its bubble to the hints about buttons (coach.ts point): HOLD GAS stands over GAS. Two short lines at most, on the half of the picture where the button is, so that the lane in the middle stays free; and it looks for its
  * place again whenever DROP IT, START, the points or a call-out come or go (settle).
  * What is said always fits the hands: thumb, arrows, tilt, keys, pad, left-handed, and with the steering help switched off there is no corner to order and nothing to
@@ -28,21 +28,21 @@ export function wordsOf(step: Exclude<Step, 'none'>, side: number, device: strin
   const way = side < 0 ? 'LEFT' : 'RIGHT', touch = device === 'touch', tilt = touch && steering === 'tilt';
   if (step === 'lift') return touch ? 'LET GO OF GAS' : 'LET GO' /* which key stands beside it on its cap */; if (step === 'brake') return 'HOLD BRAKE';
   if (step === 'turn') return tilt ? `TILT ${way}` : device === 'gamepad' ? `HOLD THE STICK ${way}` : `HOLD ${way}`;
-  if (step === 'ring') return helps ? 'DRIFT WHEN THE RING CLOSES' : `STEER ${way}. DRIFT WHEN THE RING CLOSES`; if (!helps) return '';
+  if (step === 'ring') return helps ? 'DRIFT WHEN THE RING CLOSES' : `RING CLOSED: DRIFT, THEN STEER ${way}` /* it stands there from NOW on, and not before: whoever read STEER first, 30 m too early, was in the wall */; if (!helps) return '';
   if (step === 'hold') return tilt ? `TILT ${way}` : touch ? `HOLD ${way}` : device === 'gamepad' ? `HOLD THE STICK ${way}` : `HOLD ${way}`;
   if (step === 'go') return tilt ? 'GREEN: LEVEL AGAIN' : 'GREEN: LET GO'; return 'THE CAR TAKES THE CORNER';
 }
-/** What the words never lie on: controls, plates, everything that is written down. */ const SOLID = ['.p-gas', '.p-drift', '.p-brake', '.p-fire:not(.gone)', '.t-arrows .pad', '.flashbtn.on', '.trig.on', '.offer.on', '.cr-go', '.pwr.on', '.potwrap.on .pot', '.score', '.sysbtn', '.dash-c', '.tricks.on', '.loss.on', '.dmg.on', '.way.on', '.h-map', '.stand.on', '.race.on', '.task.on', '.objective.on', '.findl.on', '.lane .hint.on', '.lane .say.stay'];
+/** What the words never lie on: controls, plates, everything that is written down. */ const SOLID = ['.p-gas', '.p-drift', '.p-brake', '.p-fire:not(.gone)', '.t-arrows .pad', '.flashbtn.on', '.trig.on', '.offer.on', '.cr-go', '.pwr.on', '.potwrap.on .pot', '.score', '.sysbtn', '.dash-c', '.tricks.on', '.loss.on', '.dmg.on', '.way.on', '.h-map', '.stand.on', '.race.on', '.task.on', '.objective.on', '.findl.on', '.lane .hint.on', '.lane .say.stay', '.alarm.on'];
 export class Teach {
   readonly root = el('div', 'teach'); private label = new Txt(this.root.appendChild(el('b'))); private on = new Flag(this.root, 'on'); private goF = new Flag(this.root, 'go'); private atF = new Flag(this.root, 'at'); private longF = new Flag(this.root, 'long');
-  step: Step = 'none'; private t = 0; private real = 0; private side = 0; private tries = 0; /** The first corners were learned in a race before this one. */ private again = false; /** Some race was finished before this one. */ private second = false; private x = -1; private y = -1; private wide = ''; private tapped = false; /** Heading when the car began to turn, and how far it has to. */ private h0 = 0; private far = 0; /** Seconds since the thumb has gone: then the drawing goes as well. */ private free = 0; private said = '';
+  step: Step = 'none'; private t = 0; private real = 0; private side = 0; private tries = 0; /** Rings that closed under the lesson without a press. */ private missed = 0; /** The first corners were learned in a race before this one. */ private again = false; /** Some race was finished before this one. */ private second = false; private x = -1; private y = -1; private wide = ''; private tapped = false; /** Heading when the car began to turn, and how far it has to. */ private h0 = 0; private far = 0; /** Seconds since the thumb has gone: then the drawing goes as well. */ private free = 0; private said = '';
   constructor(private g: Game, private hud: Hud, private touch: Touch) {
     this.root.append(svg('<svg viewBox="0 0 90 90"><path d="M34 40V17a8 8 0 0 1 16 0v22l18 5c6 2 9 6 8 12l-3 18c-1 6-6 10-12 10H43c-5 0-9-2-12-6L14 55c-5-7 4-15 11-9z" fill="#fff" stroke="#0c0e12" stroke-width="4" stroke-linejoin="round"/></svg>')); hud.root.append(this.root); /* over everything else of the display */
     g.events.on('perfectDrift', () => { if (this.step === 'ring') this.learn(DRIFT); });
   }
   private knows(b: number | string): boolean { return typeof b === 'string' ? told(this.g, b) : !!(this.g.save.d.tutorial & b); }
   private learn(b: number | string): void { if (typeof b === 'string') { tell(this.g, b); return; } const d = this.g.save.d; if (!(d.tutorial & b)) { d.tutorial |= b; this.g.save.touch(); } }
-  reset(): void { this.again = this.knows(this.first); this.second = Object.keys(this.g.save.d.events ?? {}).length > 0; this.tries = 0; this.end(); }
+  reset(): void { this.again = this.knows(this.first); this.second = Object.keys(this.g.save.d.events ?? {}).length > 0; this.tries = this.missed = 0; this.end(); }
   /** Nobody but the thumb steers. */ private get hands(): boolean { return !this.g.settings.v.autoDrive; } private get first(): number | string { return this.hands ? HAND1 : CORNER1; }
   /** The ring is there from the race after the first lesson on. Without steering help there is no corner lesson to wait for. */ get rings(): boolean { return this.knows(DRIFT) || this.again || (!this.hands && !((this.g.vehicles.player as Car | null)?.help ?? 1)); }
   /** A hint of the coach in the bubble: at this control, until null. */
@@ -66,7 +66,7 @@ export class Teach {
       const sharp = !!T && Math.abs(T.angle) > 0.75; if (!sharp) return false;
       if (hands && !this.knows(HAND2) && T.dist > 4 && P.speed > 12 && (W.turnNow || ((W.fit === 'ease' || W.fit === 'brake') && (g.input.drive.throttle > 0.2 || W.fit === 'brake')))) { this.begin(W.turnNow ? 'turn' : 'lift', T.angle); this.h0 = Math.atan2(P.fwd.x, P.fwd.z); this.far = Math.abs(T.angle); }
       else if (helps && !this.knows(CORNER2) && Y.armed && T.dist > 35 && T.dist > P.speed * 0.8 && P.corner.settle <= 0) this.begin('hold', T.angle);
-      else if (V.race /* the ring is for races */ && (helps ? this.again && this.knows(CORNER1) : hands ? this.again : this.second || this.again) && !this.knows(DRIFT) && Y.ring > 0.35) { this.begin('ring', T.angle); this.tapped = false; }
+      else if (V.race /* the ring is for races */ && (helps ? this.again && this.knows(CORNER1) : hands ? this.again : this.second || this.again) && !this.knows(DRIFT) && (hands ? W.turnNow && T.dist > 0 && Y.ring >= 0 : Y.ring > 0.35)) { this.begin('ring', T.angle); this.tapped = false; }
       else return false;
     }
     this.real += dt; const now = this.step; if (now === 'none') return false; const same = !!T && Math.sign(T.angle) === -this.side;
@@ -83,7 +83,7 @@ export class Teach {
     } else if (now === 'round') { this.on.set(false); if (!Y.turning || this.t > 4) { const first = !this.knows(CORNER1); this.learn(first ? CORNER1 : CORNER2); this.end(); this.hud.callout(first ? 'THAT IS A CORNER' : 'AND AGAIN', first ? 'THE SIGN DOES THE REST' : '', 'good'); return false; } }
     else { // the ring
       if (this.real < 6 && !Y.slide) g.fx.slowmo(Y.hot ? 0.3 : 0.4, 0.15, 0.4); if (Y.slide && !this.tapped) { this.tapped = true; this.t = 0; if (Y.slide === 1) this.hud.callout('TOO EARLY', 'WAIT UNTIL THE RING IS SHUT', 'cool'); }
-      if ((this.tapped && this.t > 0.8) || Y.turning || !T || this.t > 7) { this.learn(DRIFT); this.end(); return false; }
+      if (hands && !this.tapped && Y.ring < 0 && T && ++this.missed < 3) { this.end(); return false; } /* the moment has gone: the next corner has another */ if ((this.tapped && this.t > 0.8) || (hands && !this.tapped && Y.ring < 0) || Y.turning || !T || this.t > 7) { this.learn(DRIFT); this.end(); return false; }
     }
     this.tell(helps); return true;
   }

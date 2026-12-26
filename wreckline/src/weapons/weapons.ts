@@ -7,7 +7,7 @@
  *  - No launcher in duels, from the run-up to the bill of a crash, and in the menus: look() is null there.
  */
 import type { Game, IWeapons, Mark, Shooter, WeaponDef, WeaponId, WeaponLook } from '../core/contracts';
-import type { ActorId, Vehicle } from '../core/types';
+import type { ActorId, V3, Vehicle } from '../core/types';
 import { TAKES } from '../powerups/defs';
 import { same } from '../powerups/kit';
 import { Aim, heading } from './aim';
@@ -46,7 +46,7 @@ export class Weapons implements IWeapons {
   look(): WeaponLook | null { const r = this.rack(this.g.vehicles?.player); if (!r) return null; const L = this.view; L.id = r.def.id; L.name = r.def.name; L.color = r.def.color; L.icon = r.def.icon; L.shots = r.n; L.max = r.max; L.fill = r.n >= r.max ? 0 : r.fill; L.marked = !!this.aim.mark; return L; }
   get target(): Mark | null { return this.aim.mark; }
   /** FIRE held goes on shooting: only when the next press is the launcher's, never with an item that is loaded or that waits for the press itself (touch.ts, core/input.ts; the same order as ui/hud/fire.ts). */ get repeats(): boolean { const g = this.g, p = g.vehicles?.player; const a = p && g.powerups?.active(p); if (!p || g.powerups?.held(p) || (a && (TAKES[a.info.id] || a.left > a.info.seconds - 0.6 /* this press was for the item */))) return false; return (this.rack(p)?.def.again ?? 0) > 0; }
-  /** Words for the driver: a rocket is on its way (powerups.ts shows them). */ get warning(): string { return this.foes.warning; }
+  /** Words for the driver: a rocket is on its way, and from where (ui/hud/alarm.ts shows it). */ get warning(): string { return this.foes.warning; } get from(): V3 | null { return this.foes.from; }
 
   // ---------------------------------------------------------------- shooting
   fire(v: Vehicle): boolean { const M = v.kind === 'player' ? this.aim.mark : null; return this.launch(v, M ? { ...M, pos: { ...M.pos } } : null); }

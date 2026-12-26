@@ -49,6 +49,6 @@ export const TUNE = {
   moonboots: { r: 23, gravity: 0.05, lift: 6.4, safe: 48, slow: 32, high: 5.2 },
   pinball: { bounce: 3, ram: 2.2, dv: 25, up: 6.5, min: 4, wall: 3.4 },
   spincycle: { r: 9, core: 5, turn: 0.62, min: 24, max: 72, catchPod: 1.3, catchHero: 0.95, again: 2.6 },
-  /** ring = its radius; near, far, most = metres ahead; wait and span in seconds. */ finale: { ring: 6, near: 45, far: 70, most: 130, wait: 0.9, span: 2.4, shells: 8, r: 7, power: 14, /** Seconds one is seen falling; metres within which it finds a car; metres it keeps from its owner. */ fall: 0.42, pull: 5.5, clear: 24 },
+  /** ring = its radius; near, far, most = metres ahead; wait and span in seconds. */ finale: { ring: 6, near: 45, far: 70, most: 130, wait: 0.9, span: 2.4, shells: 8, r: 7, power: 14, /** Seconds one is seen falling; metres within which it finds a car; metres it keeps from its owner. */ fall: 0.42, pull: 5.5, clear: 27, /** The player's own: metres it keeps from the way they need in the next so many seconds, metres in which it finds racers, and what a shell does that has found one: so many of the eight at most, blast, and how much of the car it takes. */ keep: 25, need: 3, reach: 150, direct: { most: 5, r: 5, power: 8.5, harm: 0.5 } },
   rushhour: { range: 135, max: 14, speed: 27, truck: 21, turn: 1.5, road: 8 },
 } as const;

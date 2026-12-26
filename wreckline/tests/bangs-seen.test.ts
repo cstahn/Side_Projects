@@ -19,6 +19,6 @@ if (E.VIEW) test('table', async () => {
   } log(R.join('\n'));
 }, SLOW);
 else test('Midnight Rush, by hand and with a casual driver: two of three bangs near the player are in the picture, at least ten a minute by hand, and that is not only the rockets', async () => {
-  const w = await watch(), H = sum([7, 18, 29].map((s) => w.run('roam', 'rush', 'hands', s, 50))), C = sum([7, 18].map((s) => w.run('roam', 'rush', 'casual', s, 50))); console.log(say('hands', H, 3) + '\n' + say('casual', C, 2));
-  expect(H.seen / H.min).toBeGreaterThanOrEqual(10); for (const T of [H, C]) { expect(T.seen / T.near).toBeGreaterThanOrEqual(2 / 3); expect(T.ownSeen / T.own, 'without the shots').toBeGreaterThanOrEqual(0.5); expect(T.carsSeen / T.cars, 'cars that go up').toBeGreaterThanOrEqual(0.5); }
+  const w = await watch(); let way = 0; /* cars that go up right in the lane, nearer than 13 m */ const run = (st: BotStyle, s: number): Take => { const t = w.run('roam', 'rush', st, s, 50); way += w.bangs.filter((b) => b.kind === 'car' && b.on >= 0 && b.on < 13 && Math.abs(b.side) < 2).length; return t; }, H = sum([7, 18, 29].map((s) => run('hands', s))), C = sum([7, 18].map((s) => run('casual', s))); console.log(say('hands', H, 3) + '\n' + say('casual', C, 2));
+  expect(way, 'cars that burst right in the lane, in four minutes').toBeLessThanOrEqual(3); expect(H.seen / H.min).toBeGreaterThanOrEqual(10); for (const T of [H, C]) { expect(T.seen / T.near).toBeGreaterThanOrEqual(2 / 3); expect(T.ownSeen / T.own, 'without the shots').toBeGreaterThanOrEqual(0.5); expect(T.carsSeen / T.cars, 'cars that go up').toBeGreaterThanOrEqual(0.5); }
 }, SLOW);

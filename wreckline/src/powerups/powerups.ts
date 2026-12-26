@@ -17,7 +17,7 @@ import { PLAYER } from '../core/types';
 import { Art } from './art';
 import { counter, goodMoment, type Nerves } from './brain';
 import { DOES, isPower, POWER, type PowerDef, type PowerId } from './defs';
-import { isHero, leaderBut, nameOf, rivalOf, same, type Ctx, type Effect, type EndReason } from './kit';
+import { isHero, leaderBut, nameOf, relief, rivalOf, same, type Ctx, type Effect, type EndReason } from './kit';
 import { fits, Pickups, roll, type Pad } from './pickups';
 import { BallAndPain } from './effects/ballpain';
 import { BigDeal } from './effects/bigdeal';
@@ -92,6 +92,8 @@ class PowerupSystem implements Powerups {
   // ---------------------------------------------------------------- holding
   private slot(v: Vehicle): Pocket | null { const p = this.pocket.get(v); if (!p) return null; if (!same(this.g, v, p.id)) { this.pocket.delete(v); return null; } return p; }
   held(v: Vehicle): PowerupInfo | null { return this.slot(v)?.power ?? null; }
+  /** 0..1: how far what has just been loaded is from being ready (FRESH); 1 = the button works. */ fresh(v: Vehicle): number { const p = this.slot(v); return p ? Math.min(1, Math.max(0, (this.c.now - p.t) / FRESH)) : 1; }
+  /** A tap on something that was not ready yet: it goes as soon as it is. */ private kept = false; /** The last press that was for the launcher: whoever hammers on FIRE did not mean the thing that has just come. */ private shotAt = -9;
   active(v: Vehicle): { info: PowerupInfo; left: number } | null { let best: Effect | null = null; for (const e of this.effects) if (e.owner === v && e.ownerId === v.id && !e.over && e.left > 0 && (!best || e.t < best.t)) best = e; if (!best) return null; A.info = POWER[best.id]; A.left = best.left; return A; }
   /** Without an id: a random gift, only if the pocket is empty. With an id: replaces what is there. */
   give(v: Vehicle, id?: string): void {
@@ -157,7 +159,7 @@ class PowerupSystem implements Powerups {
     const { g } = this, p = g.vehicles.player; if (!g.playing || p.wrecked || !this.effects.length) { this.obeyT = 0; return; } let e: Effect | null = null; for (const x of this.effects) if (!x.over && x.ownerId !== PLAYER && POWER[x.id].warn && !this.beaten.has(x) && x.threatens?.(p)) { e = x; break; }
     if (!e) { this.obeyT = Math.max(0, this.obeyT - dt * 0.5); return; } if (e !== this.obeyE) { this.obeyE = e; this.obeyT = 0; } const I = p.input, lock = Math.abs(I.steer), kind = e.id === 'spincycle' ? 0 : e.id === 'lovetrap' || e.id === 'moonboots' ? 1 : e.id === 'snowplow' || e.id === 'bigdeal' || e.id === 'pinball' || e.id === 'ballpain' ? 2 : 3; if (kind === 3) return; // the parcel and the traffic know for themselves
     if (kind === 0 ? lock > 0.8 || I.drift || p.drifting : kind === 1 ? I.boost || p.boosting : lock > 0.45) this.obeyT += dt; if (this.obeyT < (kind === 0 ? 0.5 : kind === 1 ? 0.15 : 0.35)) return;
-    this.obeyT = 0; this.beaten.add(e); e.shaken?.(p); if (g.modes?.view?.mode !== 'arena') this.careT = Math.max(this.careT, 1.5); this.c.say(p, kind === 2 ? 'DODGED' : 'SHAKEN OFF', kind === 0 ? 'It cannot corner. You can' : kind === 1 ? 'Gone before it noticed' : POWER[e.id].name, 'good'); g.audio.play('collect', { vol: 0.5, rate: 1.2 });
+    this.obeyT = 0; this.beaten.add(e); e.shaken?.(p); if (g.modes?.view?.mode !== 'arena') this.careT = Math.max(this.careT, 1.5); relief(g, kind === 2 ? 'DODGED' : 'SHAKEN OFF'); g.audio.play('collect', { vol: 0.5, rate: 1.2 });
   }
   private nerves = new Map<ActorId, Nerves>();
   /** Rivals know the counters too. Most of them. Most of the time. */
@@ -174,7 +176,7 @@ class PowerupSystem implements Powerups {
   fixedUpdate(dt: number): void {
     const { g } = this, c = this.c; c.now += dt; this.tick++; this.giftT -= dt; if (!this.warmed) { this.warmed = true; this.art.warm(); }
     for (const v of this.touched) clean(v); this.touched.clear();
-    if (g.playing && !this.spared && g.input.pressed('powerup') && !((this.slot(g.vehicles.player)?.t ?? -9) > c.now - FRESH)) this.use(g.vehicles.player); if (this.tick % 15 === 0 && g.playing) this.swap();
+    if (g.playing && !this.spared) { const p = g.vehicles.player, S = this.slot(p), young = !!S && S.t > c.now - FRESH, tap = g.input.pressed('powerup'); if (tap && young) { if (S!.t - this.shotAt > HAMMER) this.kept = true; else this.shotAt = c.now; } else if (tap || (this.kept && S && !young)) { this.kept = false; if (!S) this.shotAt = c.now; this.use(p); } else if (!S) this.kept = false; } else this.kept = false; if (this.tick % 15 === 0 && g.playing) this.swap();
     if (this.autoRivals && g.playing) { if (this.tick % 15 === 0) this.rivals(); this.dodge(dt); }
     if (this.spared && this.effects.length) { const p = g.vehicles.player; for (const e of this.effects) if (!e.over && e.ownerId !== PLAYER && e.threatens?.(p)) e.over = 'gone'; } // whatever is after the player gives up at the flag
     for (let i = 0; i < this.effects.length; i++) { const e = this.effects[i]; this.busy = e; if (e.tied && !e.over) { if (!same(g, e.owner, e.ownerId)) e.over = 'gone'; else if (e.owner.wrecked) e.over = 'wreck'; } if (!e.over) e.fixed(dt); } this.busy = null;
@@ -192,7 +194,7 @@ class PowerupSystem implements Powerups {
 /** See care(). */ const CARE = 2.4, CV: V3 = { x: 0, y: 0, z: 0 };
 /** Seconds of peace after somebody had a go at the player. Being picked on by six drivers in a row is not a game. */
 const MERCY = 11;
-/** Seconds after a pick-up in which FIRE does nothing. */ const FRESH = 0.35;
+/** Seconds after a pick-up in which FIRE does nothing yet: the button is grey and its ring fills. A tap in them is kept, unless rockets were being fired in the last so many seconds. */ const FRESH = 0.35, HAMMER = 0.6;
 const A: { info: PowerupInfo; left: number } = { info: POWER.slammer, left: 0 }, TH: Threat = { id: 'slammer', counter: '', from: 0, left: 0 };
 const clean = (v: Vehicle): void => { const m = v.mods; m.mass = m.scale = m.ram = m.bounce = m.gravity = 1; };
 

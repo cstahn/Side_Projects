@@ -130,12 +130,13 @@ class Ui implements IUi, Shell {
     if (was !== s && s !== 'none' && was !== 'none' && s !== 'pause' && !(was === 'pause' && s === 'hud')) this.curtain(playing);
   }
   callout(text: string, sub?: string, tone?: 'good' | 'bad' | 'hot' | 'cool' | 'gold'): void { this.hud.callout(text, sub, tone); }
+  /** What was after you has lost you: a small line where the warning stood. */ relief(text: string): void { if (this.cur === 'hud') this.hud.alarm.relief(text); }
   tag(text: string, pos?: V3): void { if (this.cur === 'hud') this.hud.tag(text, pos); }
   /** Other systems (wrong way, power-up warnings) outrank the lessons; a lesson that was cut off comes back later. */
-  hint(text: string | null, key?: string): void { if (text && this.isTouch && /PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.test(text)) return; /* on a phone the plate itself says what it starts */ if (text) { this.coach.hold(true); const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
+  hint(text: string | null, key?: string): void { if (text && this.isTouch && /PRESS LIGHTS TO (CRASH|RACE|CHALLENGE)/.test(text)) return; /* on a phone the plate itself says what it starts */ if (text) { this.coach.hold(true); if ((this.g.weapons as { warning?: string } | undefined)?.warning === text) { this.hud.hint(null); return; } /* a rocket has a place of its own, between the thumbs (hud/alarm.ts) */ const w = this.threat(text); if (w) this.hud.hint(w, key, true); else this.hud.hint(...this.plain(text, key)); } else if (this.coach.held) { this.coach.hold(false); this.hud.hint(null); } }
   /** "TURN SHARPLY!" alone says neither what is coming nor from whom: "NANA: TORNADO. TURN SHARPLY". */
   private threat(text: string): string | null {
-    if ((this.g.weapons as { warning?: string } | undefined)?.warning === text) return text; /* a rocket */ const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
+    const g = this.g, P = g.powerups as unknown as { threat?(v: unknown): { id: string; from: number } | null; defs: Record<string, { name: string; warn?: string }> }, t = P.threat?.(g.vehicles.player); if (!t || P.defs[t.id]?.warn !== text) return null;
     const who = g.rivals.list.find((r) => r.id === t.from)?.name; return `${who ? nick(who) + ': ' : ''}${sentence(THREAT[t.id] ?? P.defs[t.id].name)}. ${sentence(text.replace(/[!.]+$/, ''))}`;
   }
   /** "X: PRESS LIGHTS TO CRASH HERE": show the key that does it. */

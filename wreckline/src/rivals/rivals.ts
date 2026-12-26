@@ -29,7 +29,7 @@ import { Voices, type FeedItem } from './voice';
 export interface Rivals extends IRivals {
   readonly list: readonly Rival[]; tier: Tier; /** How many turn up by themselves in free roam. */ visitors: number; referee: boolean; readonly feed: readonly FeedItem[]; readonly track: Track | null; readonly mode: FieldMode;
   /** Wreckage on the road, reported by the race rules. */ readonly debris: Hazard[];
-  readonly open: OpenRace | null; setRace(o: OpenRace | null): void; pace: number | null; /** Duels: seconds the rival wants to be in front, - = behind. */ aim: number;
+  readonly open: OpenRace | null; setRace(o: OpenRace | null): void; pace: number | null; /** How much they look at the player, 0..1: see BAND. */ band: number; /** Duels: seconds the rival wants to be in front, - = behind. */ aim: number; /** The duel for their car: they never wait, and never play about. */ honest: boolean;
   setCourse(c: Course | null, track?: Track): void; setArena(centre: V3, radius: number, walled?: boolean): void;
   readonly arena: { readonly x: number; readonly z: number; readonly r: number; readonly streets: boolean; /** The player has had nobody to fight for a while: come and find them. Set by the arena rules. */ readonly lure: boolean };
   /** Seconds between two cars at the same spot on the course; + = b is behind a. */ gap(a: ActorId, b: ActorId): number;
@@ -41,6 +41,12 @@ const DOWN = 3, THINK = 5, ROLL = 21, START_BOOST = 0.5, MARK = 10;
 const PLAN = [0, 0.7, 1.6, 3.2, 5.5, 8, 10, 12], /** And the last ones are a little less good: a race that went wrong is not always the last place. */ TAIL = [0, 0, 0, 0.15, 0.35, 0.5, 0.6, 0.6];
 /** In the last third the front of the field closes up and fights for the line. Whoever meant to be last stays there: a race that went wrong for you still has somebody to beat. */ const closing = (r: Rival): number => r.later * (r.later < 4 ? 1 - 0.7 * r.late : 1);
 /** Who has fallen behind that tries harder, who has got away on a short cut takes fewer risks: steps of Rivals.pace, one for each second. */ const GEARS = [-0.4, -0.27, -0.13, 0, 0.22, 0.44, 0.66, 0.88], PLAIN = 3;
+/**
+ * CLOSE RACES. Far behind the middle of them the player is not raced against: they chat, take the corners wide and are in no hurry. Far in front they stop playing and drive. Whole levels of driving (levelAt), nothing else: the cars, the nitro and
+ * the road are the same as ever, nobody brakes on a straight and nobody gets a metre for nothing. `band` says how much: all of it in the first three races of somebody new, half of it later, nothing in the last events, and never in a duel.
+ * In the last 20 seconds everybody drives as well as they came: what is in the bank then is the player's own.
+ */
+export const BAND = { /** Seconds behind the middle, and in front of the first of them, from which on it counts, and so many more until all of it. */ behind: 5.5, ahead: 4.5, more: 5, /** Levels. */ ease: 1.3, push: 2, /** Levels a second, coming and going: whoever has caught up is not to fly past. */ rate: 0.35, off: 1.2, /** Seconds before the player's flag, and after the start. */ end: 20, start: 6 } as const;
 /**
  * A DUEL is driven with an eye on the other one. All the levels a driver has in them, from taking it easy to everything the car can do (levelAt never goes beyond that), in steps of STEP;
  * the duellist picks one ten times a second by the seconds between the two cars. Ahead they show off, behind they take risks, and what it takes tonight they learn on the way.
@@ -70,7 +76,7 @@ class RivalSystem implements Rivals, Field {
   get tier(): Tier { return this.tier_; } set tier(t: Tier) { this.tier_ = t; }
   get feed(): readonly FeedItem[] { return this.voices.feed; }
   get level(): Level { return TIERS[this.tier_]; }
-  /** Races: how well the best of them drives, 0 = easy .. 2 = hard and a little more. Null = everybody drives like `tier`. Read when the grid is laid, and it stays what it is until the flag. */ pace: number | null = null;
+  /** Races: how well the best of them drives, 0 = easy .. 2 = hard and a little more. Null = everybody drives like `tier`. Read when the grid is laid, and it stays what it is until the flag. */ pace: number | null = null; /** For the player's sake: see BAND. */ band = 0; /** Levels on top for everybody, right now. */ lean = 0; private chatted = false;
 
   // ------------------------------------------------------------------ setting up
   setRace(o: OpenRace | null): void { this.open = o; if (o) this.track = null; }
@@ -80,7 +86,7 @@ class RivalSystem implements Rivals, Field {
   private streets(y: number): void { const n = this.g.world?.nearestLane?.({ x: this.arena.x, y, z: this.arena.z }, 25); this.arena.streets = !!n; }
 
   spawnGrid(keys: string[], grid: SpawnPoint[]): void {
-    this.drop(); const g = this.g, T = this.track, O = this.open; this.mode = T || O ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.voices.reset(); this.hazards.length = 0; this.stall.clear(); this.marks.clear(); this.own = false; this.learned = 0;
+    this.drop(); const g = this.g, T = this.track, O = this.open; this.mode = T || O ? 'race' : g.modes?.view?.mode === 'arena' ? 'arena' : 'roam'; this.clock = 0; this.frame = 0; this.spoke = false; this.voices.reset(); this.hazards.length = 0; this.stall.clear(); this.marks.clear(); this.own = false; this.learned = this.lean = 0; this.chatted = false;
     if (this.mode === 'arena') { let x = 0, z = 0, n = 0; for (const s of grid) { x += s.pos.x; z += s.pos.z; n++; } this.arena.x = x / (n || 1); this.arena.z = z / (n || 1); this.arena.r = 60; this.streets(grid[0]?.pos.y ?? 0); }
     for (let i = 0; i < keys.length && i < 8 && i < grid.length; i++) this.enter(keys[i], grid[i], 0, i);
     this.you.finished = false; this.you.fresh = 0; if (T) { this.you.at = T.start(this.you.v.pos); this.behindLine(this.you.at); this.lay(1); for (const r of this.list) this.lay(r.id); }
@@ -89,7 +95,7 @@ class RivalSystem implements Rivals, Field {
   }
   private enter(key: string, at: SpawnPoint, speed: number, i: number): Rival {
     const g = this.g, d = driverOf(key), id = this.freshId(), r = new Rival(this, d, id, i), T = this.track, car = this.carFor(d.car), v = g.vehicles.spawn(car, 'rival', at.pos, at.heading, { id, paint: d.paint, paint2: d.paint2, glow: d.glow, speed });
-    const O = this.open; v.boost = START_BOOST * v.boostMax; if (T) { r.at = T.start(v.pos); this.behindLine(r.at); } if (O && this.pace !== null) { const p = this.pace; r.gears = GEARS.map((q) => levelAt(p + q - (TAIL[i] ?? 0.6))); r.mine = r.gears[PLAIN]; r.effort = 0; r.later = PLAN[i] ?? 10; } r.begin(v); if (T) { r.take(T.strip(-1)); r.pilot.shift = clamp(r.at.side - r.at.strip.read(r.pilot.line.side, r.at.s), -14, 14); } if (O) { const N = O.nav, e = O.entries.get(id) ?? O.enter(id, v.pos), seed = Math.floor(g.rng.range(0, 1000)); r.way = new Way(O, e, tasteOf(d.key, seed, g, (x, y, z) => { const q = N.snap({ x, y, z }, undefined, 9, true); return q ? N.edges[q.edge].seg : -1; }), false, SLOPPY[d.key]); if (r.way.begin(v)) r.onto(r.way); }
+    const O = this.open; v.boost = START_BOOST * v.boostMax; if (T) { r.at = T.start(v.pos); this.behindLine(r.at); } if (O && this.pace !== null) { const p = this.pace; r.base = p - (TAIL[i] ?? 0.6); r.leaned = 0; r.gears = GEARS.map((q) => levelAt(r.base + q)); r.mine = r.gears[PLAIN]; r.effort = 0; r.later = PLAN[i] ?? 10; } r.begin(v); if (T) { r.take(T.strip(-1)); r.pilot.shift = clamp(r.at.side - r.at.strip.read(r.pilot.line.side, r.at.s), -14, 14); } if (O) { const N = O.nav, e = O.entries.get(id) ?? O.enter(id, v.pos), seed = Math.floor(g.rng.range(0, 1000)); r.way = new Way(O, e, tasteOf(d.key, seed, g, (x, y, z) => { const q = N.snap({ x, y, z }, undefined, 9, true); return q ? N.edges[q.edge].seg : -1; }), false, SLOPPY[d.key]); if (r.way.begin(v)) r.onto(r.way); }
     this.list.push(r); this.byV.set(v, r); return r;
   }
   private lastId = 1;
@@ -148,21 +154,29 @@ class RivalSystem implements Rivals, Field {
   }
   /**
    * The rivals race each other: they mean to come home as a field, a second or so apart, and not one by one. Whoever is further behind the second best of them
-   * than planned tries harder, up to what the driver and the car can give; one who has got away from all the others drives a little more carefully. Nobody
-   * looks at the player: where the player is changes nothing here (tests/race-form.test.ts).
+   * than planned tries harder, up to what the driver and the car can give; one who has got away from all the others drives a little more carefully. On top of that comes
+   * what the player is worth to all of them alike (BAND).
    */
   private together(O: OpenRace): void {
-    if (O.def.id.startsWith('duel-') && this.list.length === 1) { this.duel(O, this.list[0]); return; } const V = 38; let a = -1e9, b = -1e9; for (const r of this.list) if (r.way) { const t = r.way.entry.total / V + closing(r); if (t > a) { b = a; a = t; } else if (t > b) b = t; } if (b < 0) return; void O;
-    for (const r of this.list) { if (!r.gears || !r.way || r.way.entry.finished) continue; const late = b - r.way.entry.total / V - closing(r), k = clamp(Math.round(late), -PLAIN, GEARS.length - 1 - PLAIN); if (k !== r.effort && Math.abs(late - r.effort) > 0.7) { r.effort = k; r.mine = r.gears[PLAIN + k]; } }
+    if (O.def.id.startsWith('duel-') && this.list.length === 1) { this.duel(O, this.list[0]); return; } const V = 38; let a = -1e9, b = -1e9; for (const r of this.list) if (r.way) { const t = r.way.entry.total / V + closing(r); if (t > a) { b = a; a = t; } else if (t > b) b = t; } if (b < 0) return; this.sway(O, V); const lean = Math.round(this.lean * 5) / 5;
+    for (const r of this.list) { if (!r.gears || !r.way || r.way.entry.finished) continue; const late = b - r.way.entry.total / V - closing(r), k = clamp(Math.round(late), -PLAIN, GEARS.length - 1 - PLAIN); const news = k !== r.effort && Math.abs(late - r.effort) > 0.7; if (news) r.effort = k; if (news || lean !== r.leaned) { r.leaned = lean; r.mine = lean ? this.leant(r, lean) : r.gears[PLAIN + r.effort]; } }
+  }
+  /** Pushing is better driving in everything. Taking it easy is the straights and the turbo: whoever crept round the corners as well would stand in the way. */
+  private leant(r: Rival, lean: number): Level { const own = r.gears![PLAIN + r.effort], L = levelAt(r.base + GEARS[PLAIN + r.effort] + lean); return lean > 0 ? L : { ...L, corner: own.corner * 0.96, brake: own.brake * 0.96, slip: own.slip, react: own.react, pace: Math.max(0.68, own.pace + lean * 0.11) }; }
+  /** How much easier or harder they take it, by the seconds between the player and them. Ten times a second. */
+  private sway(O: OpenRace, V: number): void {
+    const me = O.entries.get(this.you.v.id), T = this.list.map((r) => r.way?.entry.total ?? -1e9).sort((a, b) => b - a); let to = 0;
+    if (me && !me.finished && this.band > 0 && this.clock > BAND.start && (O.length - me.total) / V > BAND.end) { const behind = (T[T.length >> 1] - me.total) / V, ahead = (me.total - T[0]) / V, share = (s: number): number => clamp(s / BAND.more, 0, 1); to = this.band * (behind > BAND.behind ? -BAND.ease * share(behind - BAND.behind) : ahead > BAND.ahead ? BAND.push * share(ahead - BAND.ahead) : 0); }
+    const most = (Math.abs(to) < Math.abs(this.lean) ? BAND.off : BAND.rate) / 10; this.lean += clamp(to - this.lean, -most, most); if (this.lean < -0.45 && !this.chatted) { const r = this.list.find((q) => q.place === 1) ?? this.list[0]; this.chatted = this.voices.say(r.d, 'chat', 0); }
   }
   /** What the duel has taught them so far, in levels. */ private learned = 0;
   /** One against one. No help from outside: the same car, the same boost, no metre for nothing. Only how much of it all the driver uses, and when. */
   private duel(O: OpenRace, r: Rival): void {
     const me = O.entries.get(this.you.v.id), e = r.way?.entry; if (!me || !e || e.finished || this.pace === null) return; const V = 45, late = r.late, behind = (me.total - e.total) / V, off = behind + this.aim;
-    if (this.clock > 4) this.learned = clamp(this.learned + clamp(off, -3, 3) * 0.006, -1.2, 2.2); const base = this.pace + this.learned; let x = base + off / REACT; x = Math.max(x, late > 0.25 ? base - 0.5 : this.pace - LAZY); /* nobody plays about with the flag in sight */
-    const i = Math.round(clamp((x + 1.8) / STEP, 0, LADDER.length - 1)); r.mine = LADDER[i]; r.lead = -behind; r.pilot.ease = r.lead > (late < 0.6 ? 1.5 : 4) ? clamp((r.lead - 1.5) * 0.12, 0, 0.72) : 0; /* far in front they lift and look round */
+    if (this.clock > 4) this.learned = clamp(this.learned + clamp(off, -3, 3) * 0.006, -1.2, 2.2); const base = this.pace + this.learned; let x = base + off / REACT; x = Math.max(x, late > 0.25 ? base - 0.5 : this.pace - LAZY); /* nobody plays about with the flag in sight */ if (this.honest) x = clamp(x, this.pace, this.pace + 0.8);
+    const i = Math.round(clamp((x + 1.8) / STEP, 0, LADDER.length - 1)); r.mine = LADDER[i]; r.lead = -behind; r.pilot.ease = !this.honest && r.lead > (late < 0.6 ? 1.5 : 4) ? clamp((r.lead - 1.5) * 0.12, 0, 0.72) : 0; /* far in front they lift and look round */
   }
-  /** Seconds they would like to be in front, at the flag. Set from the rung of the ladder. */ aim = 0;
+  /** Seconds they would like to be in front, at the flag. Set from the rung of the ladder. */ aim = 0; honest = false;
   /** Ten times a second: whoever has not won 15 m of road in ten seconds, or has been under or beside every road for four, is not coming back alone (below a pier it looks as if it were on it). */
   private stall = new Map<number, { best: number; t: number; under: number }>();
   private stalled(O: OpenRace): void {

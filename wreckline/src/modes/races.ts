@@ -26,7 +26,7 @@ export const DOWNTOWN: readonly RaceDef[] = [
   { ...base, id: 'race-post', name: 'Paper Round', blurb: 'Six corners in any order. The finish is in the middle.', type: 'scramble', level: 1, rivals: 5, traffic: 0.5, hour: 8.3, start: { x: 0.7, z: 225, heading: 0.02 },
     checkpoints: [{ x: -266, z: 362, name: 'Chimney Foot' }, { x: -236, z: 118, name: 'Night Market' }, { x: -152, z: -268, name: 'The Grand Pause' }, { x: 374, z: -225, name: 'Paperclip Point' }, { x: 254, z: 92, name: 'The Doorstop' }, { x: 330, z: 331, name: 'Buffer Yard' }, { x: 0, z: 0, name: 'Four Ways' }] },
   { ...base, id: 'race-lumen', name: 'Lumen Dash', blurb: 'All of downtown, corner by corner. Not in a straight line.', type: 'sprint', level: 3, rivals: 6, traffic: 0.7, hour: 1, start: { x: -248.5, z: 24.8, heading: E + 0.12 },
-    checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 292, z: -14.5, name: 'Touchdown' }, { x: 373.7, z: -225, name: 'Paperclip Point' }, { x: -152, z: -268, name: 'The Grand Pause' }, { x: -318, z: 33, name: 'Lumen West' }, { x: -236, z: 118, name: 'Night Market' }, { x: -266, z: 362, name: 'Chimney Foot' }, { x: 14, z: 318, name: 'Fountain Cross' }, { x: 254, z: 92, name: 'The Doorstop' }, { x: 330, z: 331, name: 'Buffer Yard' }] },
+    checkpoints: [{ x: -148, z: -106, name: 'Halcyon Corner' }, { x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 0, name: 'Four Ways' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: -142, z: 111, name: 'Canal Bend' }, { x: -142, z: 12, name: 'Tanner Lights' }, { x: 292, z: -14.5, name: 'Touchdown' }, { x: 373.7, z: -225, name: 'Paperclip Point' }, { x: -152, z: -268, name: 'The Grand Pause' }, { x: -318, z: 33, name: 'Lumen West' }, { x: -266, z: 362, name: 'Chimney Foot' }, { x: 14, z: 318, name: 'Fountain Cross' }, { x: 254, z: 92, name: 'The Doorstop' }, { x: 330, z: 331, name: 'Buffer Yard' }] },
   { ...base, id: 'race-tow', name: 'Overdue Payment', blurb: 'The recovery trucks are racing too. For you.', type: 'circuit', laps: 6, level: 6, rivals: 5, traffic: 0.7, hour: 3, pursuit: 2, start: { x: 108, z: -114.7, heading: W + 0.03 },
     checkpoints: [{ x: 0, z: -111, name: 'Halogen Cross' }, { x: 0, z: 111, name: 'Skyway Foot' }, { x: 146, z: 106, name: 'Beacon Corner' }, { x: 144, z: -6, name: 'Beacon Lights' }, { x: 108, z: -114.7, name: 'Halogen Street' }] },
 ];
@@ -113,7 +113,7 @@ export const onPier = (d: RaceDef): boolean => { const e = d.checkpoints[d.check
 
 /** Grids of the districts that stood too close to the first corner. The player starts in the last row and has at least 120 m from there: whoever is on the gas at GO needs a moment to find out where they are. */
 const GRID: Record<string, { x: number; y?: number; z: number; heading: number }> = {
-  'city-2': { x: -106, z: -270, heading: -1.55 }, /* it stood across its road */ 'glass-crosstown': { x: -300, y: 0, z: 377.4, heading: -1.308 }, 'candy-lost-property': { x: 389, z: 749, heading: 1.6 }, /* it stood on the wrong half of the boulevard */ 'candy-needlework': { x: 60, y: 4, z: 728, heading: 0 }, 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
+  'city-2': { x: -106, z: -270, heading: -1.55 }, /* it stood across its road */ 'glass-crosstown': { x: -300, y: 0, z: 377.4, heading: -1.308 }, 'candy-lost-property': { x: 389, z: 749, heading: 1.6 }, /* it stood on the wrong half of the boulevard */ 'rw-inventory': { x: -758, y: 1, z: 439.8, heading: 1.572 },
   'lost-property': { x: 24.5, y: 18.7, z: -495.6, heading: -0.365 }, 'glass-errands': { x: 253.6, y: 0, z: 105.3, heading: -0.51 },
 };
 /**
@@ -131,18 +131,23 @@ const STREET: Record<string, Record<string, { name?: string; x: number; y?: numb
  */
 const at = (name: string, x: number, z: number, more: { y?: number; radius?: number } = {}) => ({ name, x, z, ...more });
 const COURSE: Record<string, Partial<RaceDef>> = {
-  'candy-sugar-rush': {
-    blurb: 'Along the beach, round the houses, round again.', start: { x: -90, y: 4, z: 760.5, heading: E },
-    checkpoints: [at('Dodge This', 174, 759), at('Laundry Corner', 288, 664), at('Marzipan Lane', 170, 548), at('Nougat Row', -72, 562), at('Flamingone', -90, 759)],
+  'candy-sugar-rush': { // the line lies behind the corner of Nougat Row: before it, on the wrong side of the divided road, the whole field had to turn round in every lap
+    blurb: 'Along the beach, round the houses, round again.', start: { x: -20, y: 4, z: 760.5, heading: E },
+    checkpoints: [at('Dodge This', 174, 759), at('Laundry Corner', 288, 664), at('Marzipan Lane', 170, 548), at('Nougat Row', -72, 562), at('Beach Boulevard', -20, 760.5)],
+  },
+  // a lap ends at the crossing and goes straight on. The grid stands round the corner: whoever finished a lap there had to turn round for the next one
+  'candy-needlework': {
+    start: { x: 60, y: 4, z: 728, heading: 0 },
+    checkpoints: [at('Market Square', -10, 622), at('The Thread, West', -140, 620), at('Linen Lane', -130, 664), at('Dodge This', 131, 716), at('Sherbet Street', 288, 690), at('Clock Tower', 400, 620), at('The Thread, East', 240, 594), at('Grand Parade', 60, 621)],
   },
   // rain from the first metre: the one wet race everybody meets early, on wide and well lit streets
   'glass-curtain': {
     blurb: 'All over town to the red carpet, in pouring rain. The doors close at midnight. It is midnight.', weather: 'rain', later: undefined, traffic: 0.5,
-    checkpoints: [at('Fountain Cross', 14, 318), at('Chimney & Canal', -308, 126), at('Skyway Foot', 0, 111), at('Four Ways', 0, 0), at('Lumen West', -318, 33), at('Halogen West', -240, -109), at('Halogen East', 240, -117.6), at('Paperclip Point', 373.7, -225), at('Touchdown', 292, -14.5), at('The Doorstop', 254, 92), at('Buffer Yard', 330, 331), at('Beacon Corner', 146, 106), at('North Beacon', 144, -116), at('Northgate', 0, -272), at('The Grand Pause', -152, -268)],
+    checkpoints: [at('Fountain Cross', 14, 318), at('Chimney & Canal', -308, 126), at('Skyway Foot', 0, 111), at('Four Ways', 0, 0), at('Lumen West', -318, 33), at('Halogen West', -240, -109), at('Paperclip Street', 249, -246), at('Paperclip Point', 373.7, -225), at('Touchdown', 292, -14.5), at('The Doorstop', 254, 92), at('Buffer Yard', 330, 331), at('Beacon Corner', 146, 106), at('North Beacon', 144, -116), at('Northgate', 0, -272), at('The Grand Pause', -152, -268)],
   },
   'hairpin-happiness': {
     blurb: 'Over the dam, round the stars, over the dam again and down to the sea. The brakes have been told.',
-    checkpoints: [at('The Dam', 800, -200), at('Look-out', 763, -12, { radius: 18 }), at('Switchback', 655, 12), at('The Ford', 646, -213), at('The Dam', 800, -200), at('Look-out', 763, -12, { radius: 18 }), at('Long Way Down', 836, 170), at('Coast Road', 803, 402, { radius: 16 }), at('Lighthouse Bend', 632, 708), at('Brain Freeze', 288, 756), at('Flamingone', -150, 754), at('Last Gas', -265, 708), at('Saltwater Road', -226, 566), at('Scarecrow Mile', -413, 423)],
+    checkpoints: [at('The Dam', 800, -200), at('Look-out', 763, -12, { radius: 18 }), at('Switchback', 655, 12), at('The Ford', 646, -213), at('The Dam', 800, -200), at('Look-out', 763, -12, { radius: 18 }), at('Long Way Down', 836, 170), at('Coast Road', 803, 402, { radius: 16 }), at('Lighthouse Bend', 632, 708), at('Brain Freeze', 288, 756), at('Flamingone', -150, 754), at('Saltwater Road', -226, 566), at('Scarecrow Mile', -413, 423)],
   },
   'flood-warning': { blurb: 'Four laps over a dam and through a ford. Somebody will press the button.', laps: 4, weather: 'rain', later: { at: 45, weather: 'storm' } },
   'glass-crosstown': {
@@ -164,6 +169,8 @@ const COURSE: Record<string, Partial<RaceDef>> = {
     start: { x: 567.8, y: 57.9, z: -707.3, heading: 1.268 }, checkpoints: [at('Scenic Drop', 232, -744.8), at('No Refunds', -20, -721), at('Very Short Cut', -350, -687.3), at('The Bend', -692, -743), at('West Gate', -690, -495, { radius: 16 }), at('The Lizard', -590, -606), at('Arroyo Road', -452, -450), at('Back Way Out', -434, -335), at('Dockview', -480, -183), at('Tollgate', -474, 230), at('Scarecrow Mile', -419, 427)],
   },
 };
+/** Short cuts the player's sign knows in this race: the others take them in every lap, and round the block it is half as far again. Everywhere else they are for those who find them. */
+export const SHOWN: Record<string, readonly string[]> = { 'rw-bridge-too-short': ['MV Roughly Seaworthy', 'Lost in Transit'], 'candy-needlework': ['The Thread', 'Dodge This'] };
 /** Harder than their district thinks: a race that is nothing but alleys, and one along the edge of the canyon. */
 const LEVEL: Record<string, number> = { 'candy-needlework': 5, /* cliffs, a quarry and a kilometre back after one missed corner */ 'lost-property': 4 };
 function streets(d: RaceDef): RaceDef {

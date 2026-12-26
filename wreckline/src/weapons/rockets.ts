@@ -27,6 +27,7 @@ export class Rockets implements Shooter {
   /** True while a hit is being worked out: what is wrecked now was wrecked by a rocket. */ busy = false; /** A rocket has met somebody who drives. */ onHit: (s: Shot, v: Vehicle) => void = () => {};
   constructor(private g: Game) {}
   /** Rockets on their way to this target. */ coming(key: number): number { let n = 0; for (const s of this.air) if (s.mark && keyOf(s.mark) === key) n++; return n; }
+  /** The nearest of them: where it is. */ next(key: number): V3 | null { let b: V3 | null = null, d = 1e9; const v = this.g.vehicles.byId(key); if (v) for (const s of this.air) if (s.mark && keyOf(s.mark) === key) { const q = Math.hypot(s.p.x - v.pos.x, s.p.z - v.pos.z); if (q < d) { d = q; b = s.p; } } return b; }
   /** Enough of them are on their way. */ covered(key: number): boolean { const n = this.coming(key); if (!n) return false; const v = key < 1e6 ? this.g.vehicles.byId(key) : undefined; return n >= (v && big(v) ? 3 : v && v.kind !== 'traffic' ? 2 : 1); }
   /** Where the box on the roof ends: rockets start there. */ mouth(v: Vehicle, o: V3): V3 { const r = roofOf(this.g, v), k = v.mods.scale, y = (r.y + 0.22) * k, z = (r.z - 0.3) * k; o.x = v.pos.x + v.up.x * y - v.fwd.x * z; o.y = v.pos.y + v.up.y * y - v.fwd.y * z; o.z = v.pos.z + v.up.z * y - v.fwd.z * z; return o; }
 
