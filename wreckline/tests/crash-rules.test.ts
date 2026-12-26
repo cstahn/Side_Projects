@@ -143,7 +143,7 @@ describe('what it pays', () => {
     const r = await town(), C = r.crash.crash, d = r.g.save.d; await crash(r, 'four-way', { x: 0, z: 0 }); const a = d.scrap, b = d.notoriety; expect(C.paid).toBeUndefined(); expect(r.until(() => C.phase === 'bill', 30)).toBe(true); expect(C.paid!.scrap).toBeGreaterThan(0); expect(d.scrap - a).toBeGreaterThanOrEqual(C.paid!.scrap); expect(d.notoriety - b).toBe(C.paid!.fame); r.pad.override = null;
   }, SLOW);
   test('steps say first what to do, and no label ends in the middle of a sentence', async () => {
-    await city(); for (const s of allSites()) { for (const p of s.plan) { if (p.kind === 'hit') expect(p.text, s.id).toMatch(/^(Hit|Ram|Break|Steer into|Land on|Boost into)\b/); if (p.kind === 'setpiece') expect(p.text, s.id).toMatch(/\b(blast|bring|light)\b/i); } for (const t of s.targets) expect(`${t.label} ${t.note ?? ''}`, s.id).not.toMatch(/\b(to|the|a|and|of|with)$/i); }
+    await city(); for (const s of allSites()) { for (const p of s.plan) { if (p.kind === 'hit') expect(p.text, s.id).toMatch(/^(Hit|Ram|Break|Steer into|Land on|Turbo into)\b/); if (p.kind === 'setpiece') expect(p.text, s.id).toMatch(/\b(blast|bring|light)\b/i); } for (const t of s.targets) expect(`${t.label} ${t.note ?? ''}`, s.id).not.toMatch(/\b(to|the|a|and|of|with)$/i); }
   }, SLOW);
   test('every price on a label is what the bill pays, at every site', async () => {
     await city(); let n = 0; for (const s of allSites()) for (const t of s.targets) for (const m of `${t.label} ${t.note ?? ''}`.matchAll(/\$([\d,]+)/g)) {

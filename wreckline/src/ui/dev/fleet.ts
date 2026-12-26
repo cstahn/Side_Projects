@@ -5,13 +5,13 @@ import type { CarCard, FleetSource } from '../fleet';
 type Row = [id: string, name: string, blurb: string, level: number, talent: string, line: string, best: string, task: string, have: number, need: number, half: [number, number], stats: [number, number, number, number]];
 const ROWS: Row[] = [
   ['rivet', 'RIVET', 'Honest muscle. Does everything, complains about nothing.', 1, 'SECOND WIND', 'Chains last a second longer', 'Anything', '', 0, 0, [0.55, 2.3], [6, 7, 6, 6]],
-  ['pico', 'PICO', 'Small, furious, fits through gaps that are not there.', 3, 'SIDEWAYS', 'Drifts fill the boost twice as fast', 'City circuits', 'Reach level 3', 1, 1, [0.58, 1.78], [5, 8, 9, 3]],
+  ['pico', 'PICO', 'Small, furious, fits through gaps that are not there.', 3, 'SIDEWAYS', 'Drifts fill the turbo twice as fast', 'City circuits', 'Reach level 3', 1, 1, [0.58, 1.78], [5, 8, 9, 3]],
   ['tusk', 'TUSK', 'A lifted pickup. Traffic is a suggestion.', 7, 'BULLDOZER', 'Hardly slows down when it rams traffic', 'Midnight Rush', 'Wreck 60 cars in traffic', 60, 60, [0.72, 2.5], [5, 6, 6, 9]],
   ['dunerat', 'DUNE RAT', 'A roll cage with opinions.', 11, 'MOUNTAIN GOAT', 'Dirt and sand cost no grip, jumps pay double', 'Dirt tracks', 'Land 8 big jumps', 8, 8, [0.6, 1.9], [6, 8, 7, 4]],
   ['oldflame', 'OLD FLAME', 'The engine is outside. So is the noise.', 13, 'HOT START', 'A perfect start adds a free shot', 'Duels and sprints', 'Win 5 duels', 3, 5, [0.55, 2.05], [8, 9, 5, 3]],
   ['meter', 'FARE ENOUGH', 'A taxi that has had enough.', 15, 'RIGHT OF WAY', 'Side tasks come more often and pay double', 'Side tasks', 'Finish 10 side tasks', 6, 10, [0.6, 2.35], [6, 6, 6, 6]],
   ['vesper', 'VESPER', 'Long, sleek, fastest thing in the bay. Do not breathe on it.', 17, 'SLIPSTREAM', 'Drafting charges twice as fast', 'Ring road races', 'Win 5 races', 2, 5, [0.5, 2.4], [10, 7, 7, 4]],
-  ['towtruck', 'FINAL NOTICE', 'It has come for your car. And for theirs.', 19, 'REPOSSESSED', 'A rival you wreck hands over boost and item', 'Rivals and pursuit', 'Win the Repo Men job 3 times', 0, 3, [0.95, 2.95], [5, 5, 5, 9]],
+  ['towtruck', 'FINAL NOTICE', 'It has come for your car. And for theirs.', 19, 'REPOSSESSED', 'A rival you wreck hands over turbo and item', 'Rivals and pursuit', 'Win the Repo Men job 3 times', 0, 3, [0.95, 2.95], [5, 5, 5, 9]],
   ['ballast', 'BALLAST', 'An armoured bank van. The money is gone.', 22, 'BANK VAULT', 'Walls never wreck it', 'Demolition Arena', '2 stars in 2 arena events', 1, 2, [0.95, 2.7], [4, 4, 5, 10]],
   ['highchair', 'HIGH CHAIR', 'You will not see them. You will feel them.', 24, 'UPSTAIRS', 'Drives over cars and flattens them', 'Arena, dirt tracks', 'Take the gate on all six dirt tracks', 2, 6, [1.05, 2.45], [5, 6, 5, 10]],
   ['lastsupper', 'LAST SUPPER', 'Two scoops. No survivors.', 26, 'SPRINKLES', 'Every fifth wreck drops an item', 'Free Roam', 'Find 45 hidden things', 17, 45, [1, 2.6], [5, 5, 5, 8]],

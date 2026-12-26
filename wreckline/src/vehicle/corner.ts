@@ -21,9 +21,13 @@
  * STILL DRIVING. In the arc of a booked corner the thumb moves the line: towards the inside or the outside of the new street, never off it. In to the apex and out again is
  * the good line and gives a push at the end (`good`). Hands off is the safe middle. BOOST burns again from the apex on. The perfect drift stays the fastest way.
  *
+ * HANDS ON. All of the above is the setting "Automatic driving". Without it (Car.hand = 1) the thumb alone is the wheel. In the middle = straight on, also on a bent street: nothing lines the car up, leans it, holds
+ * a lane, waits or pulls. A steady thumb = a steady turn. One help is left, in races and duels and behind HAND.races: near the mouth of a street the turn a thumb is holding becomes the arc of that street, as far as the
+ * tyres hold (vehicles.ts follow). With the thumb back it is gone in the same step. Nothing of this touches the pedals.
+ *
  * Headings as everywhere: 0 = -Z, positive = left.
  */
-import type { V3 } from '../core/types';
+import type { V3, Vehicle } from '../core/types';
 import type { Junction, LaneGraph } from '../world/lanes';
 import { clamp, wrapPi } from '../core/math';
 
@@ -49,8 +53,9 @@ export interface Corner {
   /** The corner after this one: the thumb is held for it already. */ nx: number; nz: number; ns: number; nheld: number;
   /** The thumb has been back in the middle since the order was given. */ fresh: boolean; /** Where in the new street the driver wants to come out: 1 inside, -1 outside. */ line: number; /** The radius without that. */ r0: number; /** Thumb to the inside before the apex and after it, summed up, and the steps of each half. */ inA: number; inB: number; nA: number; nB: number; /** Steps since the thumb let go of an order that was not full yet. */ slack: number;
   /** From there to the outer lane, for a car that turns in late. */ ox: number; oz: number;
+  /** HANDS ON: nothing is ever booked. The arc is there only while the thumb is over, and the ring is counted to the place where one turns in. */ free: boolean;
 }
-export const noCorner = (): Corner => ({ on: false, side: 0, h: 0, r: 0, held: 0, caught: 0, spent: false, wait: false, go: R_MAX, waited: 0, base: 0, ahead: 0, bx: 0, bz: 0, bw: 0, settle: 0, order: 0, tx: Infinity, tz: Infinity, booked: false, asks: false, ax: Infinity, az: Infinity, lost: 0, blind: 0, slide: 0, press: false, tau: 9, calm: 0, lift: false, push: false, cut: false, v0: 0, d0: 0, t0: 0, early: 0, ex: Infinity, ez: Infinity, slim: false, wild: false, lock: 0, calmT: 0, nx: Infinity, nz: Infinity, ns: 0, nheld: 0, fresh: false, line: 0, r0: 0, inA: 0, inB: 0, nA: 0, nB: 0, slack: 0, x: 0, z: 0, ox: 0, oz: 0 });
+export const noCorner = (): Corner => ({ on: false, side: 0, h: 0, r: 0, held: 0, caught: 0, spent: false, wait: false, go: R_MAX, waited: 0, base: 0, ahead: 0, bx: 0, bz: 0, bw: 0, settle: 0, order: 0, tx: Infinity, tz: Infinity, booked: false, asks: false, ax: Infinity, az: Infinity, lost: 0, blind: 0, slide: 0, press: false, tau: 9, calm: 0, lift: false, push: false, cut: false, v0: 0, d0: 0, t0: 0, early: 0, ex: Infinity, ez: Infinity, slim: false, wild: false, lock: 0, calmT: 0, nx: Infinity, nz: Infinity, ns: 0, nheld: 0, fresh: false, line: 0, r0: 0, inA: 0, inB: 0, nA: 0, nB: 0, slack: 0, x: 0, z: 0, ox: 0, oz: 0, free: false });
 
 /** Tightest arc the help drives, and the widest it still calls a corner. */ const R_MIN = 8, R_MAX = 34;
 /** Sideways pull in m/s2: what feels right, and the most the help will use when the wheel came over late. */ const EASY = 28, HARD = 44;
@@ -65,12 +70,33 @@ export interface SignSay { /** Booked: the thumb may go. */ got: boolean; /** Ho
 export const noSay = (): SignSay => ({ got: false, armed: false, fill: 0, lost: false, turning: false, ring: -1, hot: false, slide: 0, early: false });
 /** The words of the sign come from here and from nowhere else: the record of the car, compared with the turn that is on the sign. */
 export function signOf(C: Corner | undefined, T: { dist: number; angle: number; x?: number; z?: number } | null | undefined, speed: number, helps: boolean, o: SignSay): SignSay {
-  o.got = o.armed = o.lost = o.turning = o.hot = o.early = false; o.fill = 0; o.ring = -1; o.slide = 0; if (!T || C?.wild) return o; const side = T.angle > 0 ? 1 : -1;
+  o.got = o.armed = o.lost = o.turning = o.hot = o.early = false; o.fill = 0; o.ring = -1; o.slide = 0; if (!T || C?.wild) return o; if (C?.free) helps = false; const side = T.angle > 0 ? 1 : -1;
   if (C) {
     const mine = C.side === side && isTurn(C.tx, C.tz, side, T); o.got = helps && mine && C.booked; o.turning = mine && C.on && !C.wait; o.lost = helps && mine && !o.got && C.lost > 0; o.fill = o.got ? 1 : helps && mine && !C.spent ? Math.min(1, C.held / BOOK) : 0; o.slide = o.got || !helps ? C.slide : 0; o.early = o.got && C.early > 0;
     const t = helps ? (o.got && C.on && C.wait ? C.tau : 9) : Math.abs(T.angle) > 0.8 && T.dist > 0 ? T.dist / Math.max(1, speed) : 9; /* without the help the same ring, counted to the place where one turns in */ if (!C.slide && t < WINDOW.ring && t > WINDOW.to - 0.1 && speed > 17) { o.ring = clamp((t - (WINDOW.from + WINDOW.to) / 2) / (WINDOW.ring - (WINDOW.from + WINDOW.to) / 2), 0, 1); o.hot = t <= WINDOW.from && t >= WINDOW.to; }
   }
   o.armed = helps && !o.got && T.dist >= 0 && Math.abs(T.angle) > LEAST && (o.fill > 0 || T.dist < reachOf(speed) || !!C?.asks && isTurn(C.ax, C.az, side, T)); return o;
+}
+// ------------------------------------------------------------------ HANDS ON (Automatic driving off): the numbers of the help, and what the sign says about the speed
+/** `roll` = engine brake, m/s2 = c0 + c1 v + c2 v2. `races` = "Steering help" in races and duels, the only help there is by hand: a turn that the thumb is holding already follows the arc of the street. `arc` = the sideways grip it may use, `slide` = the same in a drift, both as a share of the tyres. */
+export const HAND = { c0: 2.6, c1: 0.045, c2: 0.0017, races: true, arc: 1.6, slide: 1.75 } as const;
+export const rolls = (v: number): number => HAND.c0 + v * HAND.c1 + v * v * HAND.c2;
+/** far = nothing to do yet, fits = go on like this, ease = let go of GAS, brake = letting go is not enough. */
+export type Fit = 'far' | 'fits' | 'ease' | 'brake';
+/** What a turn can be taken at by hand, m/s. `vc` on the sign is for careful hands in a normal car; this adds the tyres of the mode, the weight and the rain. */
+export function handSpeed(vc: number, v: Vehicle): number { const h = v.def.handling, race = ((v as { feel?: { corner: number } }).feel?.corner ?? 1) > 1.05; return vc * (race ? 1.2 : 1.1) * Math.sqrt(0.5 + 0.5 * v.wetGrip) * (1 - clamp((1.5 - h.steerRate) * 0.8, 0, 0.25)); }
+/** Does the speed fit the turn that is on the sign? `was` = the last answer: it takes 1.5 m/s to change it back, so the plate does not flicker. */
+export function fitOf(T: { dist: number; vc?: number } | null | undefined, v: Vehicle, was: Fit = 'far'): Fit {
+  if (!T) return 'far'; const s = v.speed, h = handSpeed(T.vc ?? 25, v), over = (a: number, s0: number, on: boolean): boolean => s > Math.sqrt(h * h + 2 * a * Math.max(0, T.dist - s0 * s)) + (on ? -1.5 : 0);
+  return over(18, 0.4, was === 'brake') ? 'brake' : over(6, 0.25, was === 'ease' || was === 'brake') ? 'ease' : T.dist < 20 + s * 2.5 + (was === 'fits' ? 15 : 0) ? 'fits' : 'far';
+}
+/** The same for a plate people have to read: a word stays for half a second. BRAKE may come at once. One per sign; `of` changes with the turn and starts it afresh. */
+export class Fitting {
+  now: Fit = 'far'; private t = 9; private x = Infinity; private z = Infinity;
+  step(dt: number, T: { dist: number; angle: number; vc?: number; x?: number; z?: number } | null | undefined, v: Vehicle): Fit {
+    if (T && Math.hypot((T.x ?? 0) - this.x, (T.z ?? 0) - this.z) > 22 || !T) { this.x = T?.x ?? (T ? 0 : Infinity); this.z = T?.z ?? (T ? 0 : Infinity); this.now = 'far'; this.t = 9; }
+    this.t += dt; const n = fitOf(T, v, this.now); if (n !== this.now && (this.t >= 0.5 || n === 'brake')) { this.now = n; this.t = 0; } return this.now;
+  }
 }
 /** The car is just going round the corner that was on the sign, or straightening out behind it: nobody plans another way now (modes/lead.ts, rivals/open.ts). */
 export const rounding = (v: unknown): boolean => { const C = (v as { corner?: Corner }).corner; return !!C && C.tx !== Infinity && ((C.on && !C.wait) || C.settle > 0); };

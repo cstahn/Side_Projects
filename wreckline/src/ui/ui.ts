@@ -93,7 +93,7 @@ class Ui implements IUi, Shell {
     window.addEventListener('pointerdown', (e) => { m = at(e); this.taps.press(e.timeStamp || performance.now(), m.x, m.y); }, true); window.addEventListener('pointermove', (e) => { m = at(e); }, true);
     this.root.addEventListener('click', (e) => { if (e.isTrusted && e.detail > 0 && this.cur !== 'hud' && !this.taps.counts) { e.stopPropagation(); e.preventDefault(); } }, true);   // detail 0 = a key
     this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
-    window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.toggleMap(); } else if (e.code === 'KeyG' && this.cur === 'hud') this.hud.confirm(); else if (e.code === 'Backspace' && this.cur === 'hud' && g.tasks.current) { e.preventDefault(); clearTimeout(this.leaving); this.leaving = window.setTimeout(() => { if (this.cur === 'hud') this.hud.leaveJob(); }, 600); } });
+    window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.peek(); } else if (e.code === 'KeyG' && this.cur === 'hud') this.hud.confirm(); else if (e.code === 'Backspace' && this.cur === 'hud' && g.tasks.current) { e.preventDefault(); clearTimeout(this.leaving); this.leaving = window.setTimeout(() => { if (this.cur === 'hud') this.hud.leaveJob(); }, 600); } });
     window.addEventListener('keyup', (e) => { if (e.code === 'Backspace') clearTimeout(this.leaving); });
   }
   /** BACKSPACE is down. */ private leaving = 0;
@@ -205,7 +205,7 @@ class Ui implements IUi, Shell {
   private relayout(): void {
     const d = this.g.input.device, touch = d === 'touch'; if (d !== this.dev) { this.dev = d; this.root.classList.remove('dev-touch', 'dev-keyboard', 'dev-gamepad'); this.root.classList.add('dev-' + d); this.hud.setDevice(d); this.lkey = ''; }
     const key = this.touch.key; if (key === this.lkey && this.isTouch === touch) return;
-    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded);  this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoDrive);
+    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded);  this.root.classList.toggle('lefty', L.lefty);
     this.touch.layout(L); this.hud.layout(L); this.touch.setVisible(this.cur === 'hud' && touch); if (this.scr[this.cur]?.root.classList.contains('open')) this.scr[this.cur]!.size?.();
     if (this.g.settings.v.steering !== 'tilt' && this.tilting) { this.touch.tilt.stop(); this.tilting = false; }
   }
@@ -214,8 +214,8 @@ class Ui implements IUi, Shell {
     if (this.cur === 'hud' && this.g.input.pressed('camera')) { const c = this.g.camera; c.mode = c.mode === 'chase' ? 'far' : c.mode === 'far' ? 'hood' : 'chase'; }
   }
   /** Receipt buttons that arrow keys may use while the game goes on. */ private over: HTMLElement | null = null; private coachPhase: string | undefined; private pad15 = false;
-  /** Right on the pad's cross switches the race map. */
-  private padMap(): void { if (this.g.input.device !== 'gamepad') return; const p = navigator.getGamepads?.().find((q) => q && q.connected && q.mapping === 'standard'), b = !!p?.buttons[15]?.pressed; if (b && !this.pad15) { if (this.g.modes.view.race) this.hud.toggleMap(); else this.hud.confirm(); } this.pad15 = b; }
+  /** Right on the pad's cross: the whole course for a moment. */
+  private padMap(): void { if (this.g.input.device !== 'gamepad') return; const p = navigator.getGamepads?.().find((q) => q && q.connected && q.mapping === 'standard'), b = !!p?.buttons[15]?.pressed; if (b && !this.pad15) { if (this.g.modes.view.race) this.hud.peek(); else this.hud.confirm(); } this.pad15 = b; }
   /** Menus frame the car: x metres right, y metres down on the screen, by moving the point the camera looks at. Garage and results tell the camera where there is room for it. */
   private frame(dt: number): void {
     const S = STAGE[this.cur], c = this.g.camera; if ((this.roomT -= dt) <= 0) this.clearing(); if (!S) return; const p = this.g.vehicles.player.pos, m = this.g.gfx.camera.matrixWorld.elements, { back: B, mid } = stand(this.g), k = Math.min(1, this.g.gfx.camera.aspect / 2.1) * B, D = (c.look.dist = BACK[this.cur]! * B);   // a bus needs more room than a hatchback

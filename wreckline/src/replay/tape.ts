@@ -4,8 +4,9 @@
  * Nothing here simulates or draws. After every second physics step it looks at what can be seen round the player and notes it:
  *   cars       pose, wheels, doors, lamps, parts of up to CARS vehicles within REACH metres
  *   dents      every dent of every vehicle, as a list with times. A body can be made new and bent again up to any moment
- *   loose      the flying pieces of props.ts (60 real bodies, 96 light ones) and the lost parts of cars (view.ts)
+ *   loose      the flying pieces of props.ts (84 real bodies, 96 light ones) and the lost parts of cars (view.ts)
  *   gone       which street furniture and shop windows broke when
+ *   came       which parts of houses turned up when: a roof that sags, the ruin (world/houses.ts)
  *   giants     the moving nodes of set pieces that have been fired, only when they move
  *   events     what set off sparks, glass, fire and noise. It is set off again when the tape gets there
  * All rings are made once, behind the loading bar. While driving nothing is allocated except the first time an entry of a list is used.
@@ -18,8 +19,8 @@ import { DENT_RING } from '../vehicle/damage';
 
 /** Notes per second of game time, how many are kept (18 s), vehicles in each. */ export const HZ = 30, FRAMES = 540, CARS = 40;
 /** Metres round the player: from here on a vehicle is on the tape, and from here on it is taken off again. */ export const REACH = 95, LEAVE = 112;
-/** 60 rigid and 96 light pieces, see props.ts. */ export const RIGID = 60, LOOSE = 156;
-export const DENTS = 3000, EVENTS = 1100, SPAWNS = 760, PIECES = 140, MOVES = 5000, NODES = 440, WHO = 512, GONES = 900;
+/** 84 rigid and 96 light pieces, see props.ts. */ export const RIGID = 84, LOOSE = 180;
+export const DENTS = 3000, EVENTS = 1100, SPAWNS = 760, PIECES = 140, MOVES = 4800, NODES = 440, WHO = 512, GONES = 900, CAMES = 200;
 const CF = 4, CI = 14, CB = 24, CU = 12, LI = 6, PI = 7, POS = 128; export const NONE = 0xffff;
 
 /** A vehicle as it was when it came on the tape. The real one may have been put away and used again since. */
@@ -33,7 +34,7 @@ interface Mark { /** Which tape it belongs to: racers keep their number from run
 type Marked = Vehicle & { _tape?: Mark };
 /** How a kind of piece in props.ts looks to the tape. */
 interface Loose { on: boolean; uid: number; p: V3; q: Q4; shrink?: number; age: number; life: number; r: number; g: number; b: number; mesh?: unknown; piece?: unknown; kind?: number; scale?: number; dx?: number; dy?: number; dz?: number }
-interface PropsTape { rigid: Loose[]; light: Loose[]; gone: number[]; glass: { gone: readonly number[] } | null }
+interface PropsTape { rigid: Loose[]; light: Loose[]; gone: number[]; came?: number[]; glass: { gone: readonly number[] } | null }
 interface PieceTape { drops: { body: { translation(o: V3): V3; rotation(o: Q4): Q4 }; slot: number; life: number }[] }
 interface Stage { p: { phase: string; info: { id: string; pos: V3 } }; objs: THREE.Object3D[] }
 /** A thing that moves in a set piece: a node, or one copy in a small instanced mesh. */
@@ -52,7 +53,7 @@ export class Tape {
   readonly move = new Float32Array(MOVES * 12); readonly moveF = new Int32Array(MOVES); readonly moveN = new Int16Array(MOVES); readonly moveOn = new Uint8Array(MOVES); moves = 0; readonly nodes: Node[] = []; private last = new Float32Array(NODES * 13); private staged = new Set<Stage>();
   readonly actors: (Actor | null)[] = new Array<Actor | null>(WHO).fill(null); private actor = 0; private uids = 1; private gen = 1; private slots: { v: Marked | null; uid: number; at: number; far: number }[] = Array.from({ length: CARS }, () => ({ v: null, uid: 0, at: NONE, far: 0 }));
   readonly spawns: Spawn[] = []; spawned = 0; private uidOf = new Int32Array(LOOSE).fill(-1); readonly lost: Lost[] = []; losses = 0; readonly notes: Note[] = []; noted = 0;
-  /** Props that broke and when; shop windows only when, because they are drawn in the order in which they broke. */ readonly gone = new Int32Array(GONES); readonly goneF = new Int32Array(GONES); gones = 0; private goneAt = 0; glassAt = 0; readonly glassF: number[] = []; /** How many were broken when the tape began. */ glassWas = 0;
+  /** Props that broke and when; shop windows only when, because they are drawn in the order in which they broke. */ readonly gone = new Int32Array(GONES); readonly goneF = new Int32Array(GONES); gones = 0; private goneAt = 0; /** What appeared (props.came). */ readonly came = new Int32Array(CAMES); readonly cameF = new Int32Array(CAMES); cames = 0; private cameAt = 0; glassAt = 0; readonly glassF: number[] = []; /** How many were broken when the tape began. */ glassWas = 0;
   constructor(private g: Game) { this.listen(); }
   get bytes(): number { let n = 0; for (const a of Object.values(this)) if (ArrayBuffer.isView(a)) n += a.byteLength; return n + (EVENTS + SPAWNS) * 200; }
   /** Notes that can be played. */ get length(): number { return Math.min(this.n - this.first, FRAMES - 1); } /** The oldest of them. */ get start(): number { return this.n - this.length; }
@@ -60,9 +61,10 @@ export class Tape {
 
   /** A new run, or the city stands whole again: what was before cannot be shown any more. */
   clear(): void {
-    this.first = this.n; this.odd = false; for (const s of this.slots) { s.v = null; s.at = NONE; } this.actors.fill(null); this.uidOf.fill(-1); this.staged.clear(); this.nodes.length = 0; this.moves = this.dents = this.spawned = this.losses = this.noted = this.gones = 0;
-    const T = this.props; this.goneAt = T?.gone.length ?? 0; this.glassAt = this.glassWas = T?.glass?.gone.length ?? 0; this.glassF.length = 0; this.gen++;
+    this.first = this.n; this.odd = false; for (const s of this.slots) { s.v = null; s.at = NONE; } this.actors.fill(null); this.uidOf.fill(-1); this.staged.clear(); this.nodes.length = 0; this.moves = this.dents = this.spawned = this.losses = this.noted = this.gones = this.cames = 0;
+    const T = this.props; this.goneAt = T?.gone.length ?? 0; this.cameAt = T?.came?.length ?? 0; this.glassAt = this.glassWas = T?.glass?.gone.length ?? 0; this.glassF.length = 0; this.gen++;
   }
+  /** A ruin far away was rebuilt (props.rebuild): so many old entries have left the two lists. What is on the tape is younger than that and stays. */ forget(gone: number, came: number): void { this.goneAt = Math.max(0, this.goneAt - gone); this.cameAt = Math.max(0, this.cameAt - came); }
   private get props(): PropsTape | null { const p = this.g.props as unknown as Partial<PropsTape>; return p?.rigid && p.gone ? (p as PropsTape) : null; }
   /** Can what happens now be shown later? Not the way there and not the bill. */
   private get live(): boolean { const g = this.g; if (!g.playing || this.off) return false; const c = g.modes?.view?.crash?.phase; return c === 'bill' || c === 'done' ? this.tail > 0 : c !== 'guide'; }
@@ -112,7 +114,7 @@ export class Tape {
 
   // ---------------------------------------------------------------- street furniture
   private loose(f: number, i: number, T: PropsTape): void {
-    for (; this.goneAt < T.gone.length; this.goneAt++) { const k = this.gones++ % GONES; this.gone[k] = T.gone[this.goneAt]; this.goneF[k] = f; } const w = T.glass?.gone.length ?? 0; for (; this.glassAt < w; this.glassAt++) this.glassF.push(f);
+    for (; this.goneAt < T.gone.length; this.goneAt++) { const k = this.gones++ % GONES; this.gone[k] = T.gone[this.goneAt]; this.goneF[k] = f; } for (const L = T.came ?? []; this.cameAt < L.length; this.cameAt++) { const k = this.cames++ % CAMES; this.came[k] = L[this.cameAt]; this.cameF[k] = f; } const w = T.glass?.gone.length ?? 0; for (; this.glassAt < w; this.glassAt++) this.glassF.push(f);
     for (let s = 0; s < RIGID; s++) this.bit(f, i, s, T.rigid[s], T.rigid[s].shrink ?? 0); for (let s = RIGID; s < LOOSE; s++) { const l = T.light[s - RIGID]; this.bit(f, i, s, l, l.on && l.age > l.life ? (l.age - l.life) / .45 : 0); }
   }
   private bit(f: number, i: number, s: number, l: Loose, shrink: number): void {

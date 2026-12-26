@@ -30,7 +30,7 @@ export function capacitorHaptics(c: CapBridge | undefined): CapHaptics | null {
 type Tap = readonly [at: number, strength: number, ms: number];
 export const BUZZ = {
   knock: [[0, 0.4, 18]], hit: [[0, 0.75, 32], [80, 0.34, 14]], wreck: [[0, 1, 60], [85, 0.7, 30], [180, 0.4, 20], [310, 0.25, 12]],
-  first: [[0, 1, 90], [75, 1, 60], [165, 0.75, 40], [290, 0.5, 26], [460, 0.34, 18], [680, 0.22, 12]], blast: [[0, 1, 80], [95, 0.7, 45], [210, 0.4, 30], [350, 0.25, 20]],
+  first: [[0, 1, 90], [75, 1, 60], [165, 0.75, 40], [290, 0.5, 26], [460, 0.34, 18], [680, 0.22, 12]], blast: [[0, 1, 80], [95, 0.7, 45], [210, 0.4, 30], [350, 0.25, 20]], /** Blasts by size: S one light tap, M two, L and XL the whole `blast`. */ pop: [[0, 0.45, 16]], bang: [[0, 0.85, 45], [95, 0.4, 20]], /** One bang of a chain: one tap, so that the hand feels the beat and nothing blurs into the next. */ beat: [[0, 0.62, 28]],
   land: [[0, 0.5, 22]], landHard: [[0, 0.95, 45], [90, 0.4, 18]], boost: [[0, 0.7, 30], [65, 0.3, 14], [130, 0.25, 12], [195, 0.2, 10]], near: [[0, 0.5, 14], [55, 0.2, 10]],
   bank: [[0, 0.34, 14], [70, 0.5, 18], [140, 0.9, 40]], lost: [[0, 0.95, 80], [150, 0.6, 50]], cell: [[0, 0.35, 14], [70, 0.7, 26]], win: [[0, 0.5, 20], [110, 0.5, 20], [220, 1, 60]], lose: [[0, 0.7, 60], [200, 0.4, 60]],
   go: [[0, 1, 60], [80, 0.4, 20]], count: [[0, 0.34, 18]], snapBack: [[0, 0.9, 40]], fire: [[0, 0.7, 40], [120, 0.3, 14]],
@@ -81,7 +81,7 @@ export function createHaptics(g: Pick<Game, 'settings'> & Partial<Pick<Game, 'ev
     const mine = (v: Vehicle | null | undefined): boolean => v?.kind === 'player', far = (p: { x: number; y: number; z: number }): number => { const c = g.gfx?.camera?.position; return c ? Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) : 0; };
     ev.on('impact', (e) => { if (!mine(e.a) && !mine(e.b)) return; const s = e.speed; if (s < 2) return; if (s < 9) h.play('knock', 0.6 + s / 12); else if (s < 22) h.play('hit', 0.75 + s / 60); else h.play('wreck'); });
     ev.on('smash', (e) => { if (e.instigator === PLAYER) h.play(e.big ? 'hit' : 'knock', e.big ? 0.95 : 0.85); });
-    ev.on('explosion', (e) => { const k = 1 - far(e.pos) / (60 + e.radius * 5); if (k > 0.15) h.play('blast', 0.4 + 0.6 * k); });
+    ev.on('explosion', (e) => { const k = 1 - far(e.pos) / (60 + e.radius * 5); if (k <= 0.15) return; const size = e.size ?? (e.radius <= 5 ? 'S' : e.radius <= 9 ? 'M' : 'L'), next = (e.chain ?? 0) > 1; h.play(next ? 'beat' : size === 'S' || e.look === 'firework' ? 'pop' : size === 'M' ? 'bang' : 'blast', (next && size !== 'S' && size !== 'M' ? 1.4 : 1) * (0.5 + 0.5 * k)); });
     ev.on('setPieceFired', () => h.play('fire')); ev.on('setPieceLanded', (e) => { const k = 1 - far(e.pos) / 180; if (k > 0.1) h.play('blast', 0.6 + 0.4 * k); });
     ev.on('land', (e) => { if (mine(e.v) && (e.impact > 2.5 || e.airTime > 0.45)) h.play(e.impact > 9 || e.height > 4.5 ? 'landHard' : 'land', 0.7 + Math.min(0.5, e.impact / 16)); });
     ev.on('nearMiss', (e) => { if (mine(e.v)) h.play('near', e.oncoming ? 1.3 : 1); }); ev.on('boostStart', (e) => { if (mine(e.v)) h.play('boost'); });

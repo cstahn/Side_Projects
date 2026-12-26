@@ -11,6 +11,7 @@
  *
  * Who counts: from the launch on everything that breaks near the site (radius + 48 m) is on the player's bill, whoever broke it.
  */
+import { pathFrom } from '../path';
 import { Layer, type CrashView, type Goal, type RunResult } from '../../core/contracts';
 import type { EventMap, V3, Vehicle } from '../../core/types';
 import { clamp, headingOf, wrapPi } from '../../core/math';
@@ -192,13 +193,13 @@ export class CrashMode implements Rules {
   /** The goal is a find that is still to be found: with it the way there is over. One that was found long ago can still be driven to. */ private sought = false;
   private way(dt: number): void {
     const g = this.m.g, V = this.m.view, me = g.vehicles.player, G = this.home.goal; if (G?.kind === 'find' && (g.tasks?.collect as { found?(id: string): boolean } | undefined)?.found?.(G.id) && this.sought) { this.sought = false; this.home.setGoal?.(null); this.refresh(); return; } this.sought = G?.kind === 'find' && !(g.tasks?.collect as { found?(id: string): boolean } | undefined)?.found?.(G.id); if (V.next && (this.aimT -= dt) <= 0) { this.aimT = 0.2; if (inSight(g, me, V.next) || !V.route || !alongLine(V.route, me.pos, clamp(48 + me.speed * 0.9, 60, 90), this.aim)) Object.assign(this.aim, V.next); V.aim = this.aim; }
-    const to = V.next, id = to ? `${Math.round(to.x)},${Math.round(to.z)}` : ''; if (id === this.routeTo && (this.routeT -= dt) > 0) return; this.routeT = 1.5; const nav = navOf(g.world as never); if (!to || !nav) { V.route = undefined; this.routeTo = id; return; } if (id !== this.routeTo || !this.navGoal) { this.navGoal = nav.goal(to, 6); this.routeTo = id; }
-    const P = g.vehicles.player, f = P.speed > 6 ? P.vel : P.fwd, from = nav.snap(P.pos, headingOf(f.x, f.z), 90), way = from && nav.find(from, this.navGoal, {}, P.speed); if (!way) { V.route = undefined; return; } const out = nav.trace(way, []) as V3[]; V.route = out.length > 1 ? out : undefined;
+    const to = V.next, id = to ? `${Math.round(to.x)},${Math.round(to.z)}` : ''; if (id === this.routeTo && (this.routeT -= dt) > 0) return; this.routeT = 1.5; const nav = navOf(g.world as never); if (!to || !nav) { V.route = V.path = undefined; this.routeTo = id; return; } if (id !== this.routeTo || !this.navGoal) { this.navGoal = nav.goal(to, 6); this.routeTo = id; }
+    const P = g.vehicles.player, f = P.speed > 6 ? P.vel : P.fwd, from = nav.snap(P.pos, headingOf(f.x, f.z), 90), way = from && nav.find(from, this.navGoal, {}, P.speed); if (!way) { V.route = V.path = undefined; return; } const out = nav.trace(way, []) as V3[]; V.route = out.length > 1 ? out : undefined; V.path = V.route && pathFrom(V.route.flatMap((q) => [q.x, q.z]), [], to);
   }
   private pick(s: CrashSite): void {
     const g = this.m.g, C = this.crash, b = saved(g.save.d, s.id); this.site = s; C.site = { id: s.id, name: s.name, blurb: s.blurb }; C.medals = s.medals; C.best = b?.best ?? 0; C.cars = 0; C.most = b?.pile ?? 0; C.won = medalOf(g.save.d, s.id); C.medal = 0; C.lines = []; C.labels = []; C.bill = 0; C.mult = 1; C.quiet = 0; C.over = false; C.fast = C.again = C.finish = C.last = false; /* also after a RESTART in the last look */ C.tip = C.paid = C.brought = undefined; C.boom = undefined; C.mark = null; C.plan = s.plan.map((p) => ({ text: p.text, done: false, bonus: p.bonus, now: false, lucky: 0, hot: false })); this.feed.load(s); this.director.veil.load(s.focus, s.id);
   }
-  private enter(p: Phase): void { this.crash.phase = p; this.t = 0; if (p !== 'cruise') this.m.view.next = this.m.view.route = this.m.view.aim = undefined; this.aimT = 0; this.m.view.objective = p === 'cruise' ? 'Drive to an orange pillar' : ''; }
+  private enter(p: Phase): void { this.crash.phase = p; this.t = 0; if (p !== 'cruise') this.m.view.next = this.m.view.route = this.m.view.path = this.m.view.aim = undefined; this.aimT = 0; this.m.view.objective = p === 'cruise' ? 'Drive to an orange pillar' : ''; }
   /** Everything stands again, the car waits on its line, the queue is in place. */
   private stage(speed: number): void {
     const g = this.m.g, s = this.site!, P = g.vehicles.player; this.tow(); g.props.restore(); g.setpieces.restore(); g.houses?.restore(); this.director.veil.again(); (g.fx as { reset?(): void }).reset?.(); this.cue = null; this.fuses.length = this.doomed.length = this.broken_.length = this.fired.length = this.gone.length = this.lit.length = 0; this.alone.clear(); this.falls = null; this.work.reset(); this.bill.clear();
@@ -276,7 +277,7 @@ export class CrashMode implements Rules {
   // ================================================================ every step
   /** Boost was pressed just now (it is polled once per drawn frame). */
   private boostEdge(): boolean { const g = this.m.g, d = g.input.drive; let edge = false; if (g.time.frame !== this.boostFrame || g.input.override) { this.boostFrame = g.time.frame; edge = d.boost && !this.boostWas; this.boostWas = d.boost; } return edge; }
-  private skip(): boolean { const g = this.m.g, b = this.boostEdge(); return b || SKIP.some((a) => g.input.pressed(a)); }
+  /** GAS, turbo or confirm was pressed just now: skips talk and fly-overs. */ private skip(): boolean { const g = this.m.g; this.boostEdge(); return g.input.fresh() || SKIP.some((a) => g.input.pressed(a)); }
   private hold(): void { const P = this.m.g.vehicles.player, I = P.input; I.throttle = I.steer = 0; I.boost = I.drift = false; I.brake = P.fwdSpeed > 1 ? 1 : 0; }
 
   step(dt: number): void {
@@ -310,7 +311,7 @@ export class CrashMode implements Rules {
   }
   /** The last metres of the run-up: whoever is nearly right gets the last degree. A car ahead that the bonnet will miss by a hair pulls a little; never against the thumb, never without STEERING HELP. */
   private pull(P: Vehicle, dt: number): void {
-    const g = this.m.g, I = P.input, v = P.vel, hs = Math.hypot(v.x, v.z), range = clamp(hs * 0.85, 40, 60); if (hs < 14 || g.settings.v.steerHelp === false) return; const dx = v.x / hs, dz = v.z / hs, thumb = g.input.drive.steer; let best = 1e9, e = 0, miss = 0;
+    const g = this.m.g, I = P.input, v = P.vel, hs = Math.hypot(v.x, v.z), range = clamp(hs * 0.85, 40, 60); if (hs < 14 || g.settings.v.steerHelp === false) return; if ((P as Vehicle & { hand?: number }).hand) return; /* the thumb alone is the wheel */ const dx = v.x / hs, dz = v.z / hs, thumb = g.input.drive.steer; let best = 1e9, e = 0, miss = 0;
     for (const o of g.vehicles.list) {
       if (o === P || o.wrecked || Math.abs(o.pos.y - P.pos.y) > (P.grounded ? 3 : 12)) continue; const x0 = o.pos.x - P.pos.x, z0 = o.pos.z - P.pos.z, d = Math.hypot(x0, z0); if (d > range || d < 4) continue; const t = Math.min(1, d / Math.max(14, hs - (o.vel.x * dx + o.vel.z * dz))), x = x0 + o.vel.x * t, z = z0 + o.vel.z * t, ahead = x * dx + z * dz, side = z * dx - x * dz; /* + = to the right */
       if (ahead < 4 || Math.abs(side) > ahead * HAND.near || side * thumb < -0.15 * Math.abs(side)) continue; const k = Math.abs(side) + ahead * 0.06 - (o.heavy ? 1.5 : 0); if (k < best) { best = k; e = side / ahead; miss = side; }
@@ -323,7 +324,7 @@ export class CrashMode implements Rules {
   private graze(P: Vehicle, speed: number): void { const was = Math.hypot(P.preVel.x, P.preVel.z); if (speed < 2.2 || was < RAIL.least) return; /* somebody who creeps or stops there does it on purpose */ if (this.railT <= 0) this.railV = was * RAIL.keep; this.railT = RAIL.secs; }
   private railT = 0; private railV = 0;
   private back(P: Vehicle, dt: number): void {
-    if (this.railT <= 0) return; this.railT -= dt; if (!P.grounded || !this.short(P)) return; const to = this.ahead(P, RAIL.look + P.speed * 0.4), x = to.x - P.pos.x, z = to.z - P.pos.z, l = Math.hypot(x, z) || 1, b = P.body; b.linvel(this.j); const v = Math.max(this.railV, Math.hypot(this.j.x, this.j.z)), k = Math.min(1, dt * RAIL.firm), e = wrapPi(headingOf(x, z) - headingOf(P.fwd.x, P.fwd.z));
+    if (this.railT <= 0 || (P as Vehicle & { hand?: number }).hand) return; /* by hand it scrapes along the rail (vehicles.ts hitWall), the way back is the driver's */ this.railT -= dt; if (!P.grounded || !this.short(P)) return; const to = this.ahead(P, RAIL.look + P.speed * 0.4), x = to.x - P.pos.x, z = to.z - P.pos.z, l = Math.hypot(x, z) || 1, b = P.body; b.linvel(this.j); const v = Math.max(this.railV, Math.hypot(this.j.x, this.j.z)), k = Math.min(1, dt * RAIL.firm), e = wrapPi(headingOf(x, z) - headingOf(P.fwd.x, P.fwd.z));
     this.j.x += ((x / l) * v - this.j.x) * k; this.j.z += ((z / l) * v - this.j.z) * k; this.j.y = Math.min(this.j.y, 1.5); b.setLinvel(this.j, true); b.angvel(this.w); this.w.y = clamp(e * 5, -RAIL.turn, RAIL.turn); this.w.x *= 0.8; this.w.z *= 0.8; b.setAngvel(this.w, true); P.input.steer = clamp(-e * 2, -1, 1);
   }
   /** The point so many metres further along the arrows. */
@@ -346,7 +347,7 @@ export class CrashMode implements Rules {
 
   // ---------------------------------------------------------------- the crash
   /** Read the stick, then take it out of the car's own hands: the wreck is steered here, relative to the picture. */
-  private stickOf(): void { const d = this.m.g.input.drive, I = this.m.g.vehicles.player.input, S = this.stick; S.steer = Math.abs(d.steer) < 0.08 ? 0 : clamp(d.steer, -1, 1); S.throttle = d.throttle; S.brake = d.brake; S.slow = d.drift; I.steer = I.throttle = I.brake = 0; I.boost = I.drift = false; }
+  private stickOf(): void { const g = this.m.g, d = g.input.drive, I = this.m.g.vehicles.player.input, S = this.stick; S.steer = Math.abs(d.steer) < 0.08 ? 0 : clamp(d.steer, -1, 1); S.throttle = g.input.device === 'touch' && !g.input.override ? 1 : d.throttle /* a wreck slides on as far as with automatic gas: the balance of the sites is built on that */; S.brake = g.input.device === 'gamepad' || g.input.override || d.brake < 0.1 ? d.brake : 1 /* no pedal here but the way back: not softly */; S.slow = d.drift; I.steer = I.throttle = I.brake = 0; I.boost = I.drift = false; }
   private chaos(dt: number): void {
     const g = this.m.g, P = g.vehicles.player, I = g.input, D = this.crash.detonator, S = this.show; this.since += dt; this.work.step(dt); if (this.slow.t > 0 && (this.slow.t -= dt) <= 0) g.fx.slowmo(this.slow.scale, this.slow.secs, this.slow.ease); P.wreckTime = Math.min(P.wreckTime, 1); const end = ENDS.some((a) => I.pressed(a)), R = I.pressed('reset'); if (this.lost(P, dt) && (end || R)) { this.want = 'again'; return; } if (end) { if (this.show.curtain) { this.toBill(); return; } this.finish(P); } else if (R && I.device !== 'touch') { g.ui.hint(`${I.device === 'gamepad' ? 'Y' : 'ENTER'}: FINISH`); this.hintT = 2; } if (I.pressed('back')) { this.want = 'on'; return; }
     if (this.crash.fast) g.fx.rush?.(S.curtain ? 1 : RUN.fast, 0.2); if (this.lostT > RUN.giveUp) { this.toBill(); return; }

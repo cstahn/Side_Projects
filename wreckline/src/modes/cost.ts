@@ -26,6 +26,6 @@ export class Cost {
   /** One line, or undefined when nothing worth a line went wrong. */
   tip(won: boolean): string | undefined {
     let b: Blame | null = null; for (const k of KINDS) if (this.n[k] > 0 && this.lost[k] >= 1.5 && (!b || this.lost[k] > this.lost[b])) b = k;
-    if (!b) return won ? undefined : 'Nothing big. Use nitro on every straight'; const s = Math.round(this.lost[b]); return `${this.n[b]} ${WORDS[b][this.n[b] === 1 ? 0 : 1]}: about ${s} second${s === 1 ? '' : 's'}`;
+    if (!b) return won ? undefined : 'Nothing big. Use the turbo on every straight'; const s = Math.round(this.lost[b]); return `${this.n[b]} ${WORDS[b][this.n[b] === 1 ? 0 : 1]}: about ${s} second${s === 1 ? '' : 's'}`;
   }
 }

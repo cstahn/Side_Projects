@@ -90,7 +90,7 @@ export const CITY: readonly CityPlan[] = [
   { id: 'city-2', name: 'Midnight Errands', blurb: '{n} places in any order, all of them far away. Then the finish.', type: 'scramble', seed: 5, length: 5200, level: 5 },
   { id: 'city-3', name: 'The Late Late Shift', blurb: 'Long, fast and watched by City Recovery.', type: 'sprint', seed: 8, length: 5200, level: 10, pursuit: 2, hour: 2.5, weather: 'drizzle' },
   { id: 'city-4', name: 'The Long Way Round', blurb: 'A loop of everything we have not knocked down yet.', type: 'circuit', seed: 11, length: 2900, level: 14, hour: 16.6 },
-  { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Save some boost for the end.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
+  { id: 'city-5', name: 'Everything Everywhere', blurb: 'The big one. Save some turbo for the end.', type: 'sprint', seed: 21, length: 7000, level: 22, pursuit: 3, hour: 3.5, weather: 'cloudy', later: { at: 60, weather: 'storm' } },
 ];
 /** Once round the ring road, through its eight junctions with the rest of the bay. */
 function ringRace(world: IWorld, e: EventDef): RaceDef | null {

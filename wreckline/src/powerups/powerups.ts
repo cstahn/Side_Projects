@@ -98,7 +98,7 @@ class PowerupSystem implements Powerups {
   }
   private collect(v: Vehicle, p: Pad): boolean {
     const did = (v as { did?: { treat: number } }).did; if (p.once && did) did.treat++;
-    if (this.slot(v)) { if (!p.once) return false; v.boost = Math.min(v.boostMax, v.boost + 0.4); this.g.ui.tag('EXTRA BOOST', p.pos); return true; /* hands full: at least it is sweet */ } this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.35, z: p.pos.z }; this.art.flash.glint(at, 1.1, 0.9, 0.2); /* a glint where it stood, and that is all: sound, the button and a tap in the hand say the rest */ if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
+    if (this.slot(v)) { if (!p.once) return false; v.boost = Math.min(v.boostMax, v.boost + 0.4); this.g.ui.tag('EXTRA TURBO', p.pos); return true; /* hands full: at least it is sweet */ } this.give(v, p.id); const at: V3 = { x: p.pos.x, y: p.pos.y + 1.35, z: p.pos.z }; this.art.flash.glint(at, 1.1, 0.9, 0.2); /* a glint where it stood, and that is all: sound, the button and a tap in the hand say the rest */ if (v.kind === 'player') { this.g.haptics.pulse(0.45, 30); this.c.pay(PLAYER, 'PICK-UP', 40, at); } return true;
   }
   /** The sponsor likes what it sees. */
   private gift(to: ActorId, chance: number): void {

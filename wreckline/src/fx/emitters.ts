@@ -12,6 +12,7 @@ import type { Bursts } from './bursts';
 import { D, type Decals } from './decals';
 import { T, type Sprites } from './sprites';
 import type { Trails } from './trails';
+import { budget } from '../core/tier';
 import { detail, rr, seaAt, sgn } from './shared';
 
 const RANGE = 130, GLOW_RANGE = 170, LAMP_RANGE = 340, /** height of a light trail over the road */ LIE = .12, v = (): V3 => ({ x: 0, y: 0, z: 0 });
@@ -19,11 +20,13 @@ interface Meta { rear: V3[]; exhaust: V3[]; lamps: V3[]; tails: V3[]; /** The li
 /** Two lines on each side meet in a corner, or the lamp is one long bar: lines that the row of points in the pack (left to right, one height each) cannot say. Right side; the left one is its mirror picture. */
 const DRAWN: Record<string, { tail?: number[][][]; lamp?: number[][][] }> = { switchblade: { tail: [[[.30, .828, 2.335], [.62, .828, 2.325], [.915, .822, 2.255]], [[.345, .660, 2.325], [.62, .730, 2.322], [.915, .806, 2.255]]] }, boxtruck: { lamp: [[[0, 1.140, -3.367], [.265, 1.139, -3.361], [.60, 1.138, -3.30], [.839, 1.128, -3.22]]] } };
 interface VState { v: Vehicle; seen: number; smoke: number; spray: number; dmg: number; fire: number; spark: number; ember: number; boost: number; trail: number; seed: number; skid: { x: number; y: number; z: number; sx: number; sz: number; on: boolean; k: number }[]; flame: ReturnType<Game['gfx']['light']> | null; /** Lies in the sea; steam for so many seconds more. */ wet: boolean; steam: number; puff: number }
-interface Source { kind: 'burn' | 'geyser' | 'arc'; p: V3; left: number; total: number; k: number; acc: number; next: number; lit: number }
+interface Source { kind: 'burn' | 'geyser' | 'arc' | 'jet' | 'column'; p: V3; left: number; total: number; k: number; acc: number; next: number; lit: number; /** Which way a jet of gas burns, and what carries it along. */ dx: number; dy: number; dz: number; vx: number; vy: number; vz: number }
+/** A fire that lights the street round it: one lamp that flickers, not a new one every tenth of a second. Two at most. */
+interface Lamp { key: number; h: ReturnType<Game['gfx']['light']> | null; k: number; want: number; x: number; y: number; z: number; r: number }
 
 export class Emitters {
   private metas = new Map<string, Meta>(); private st = new Map<number, VState>(); private frame = 0;
-  private src: Source[] = Array.from({ length: 14 }, () => ({ kind: 'burn', p: v(), left: 0, total: 1, k: 1, acc: 0, next: 0, lit: 0 })); private vents: { x: number; y: number; z: number; acc: number; s: number }[] | null = null;
+  private src: Source[] = Array.from({ length: 20 }, () => ({ kind: 'burn', p: v(), left: 0, total: 1, k: 1, acc: 0, next: 0, lit: 0, dx: 0, dy: 1, dz: 0, vx: 0, vy: 0, vz: 0 })); private lamps: Lamp[] = [0, 1].map(() => ({ key: -1, h: null, k: 0, want: 0, x: 0, y: 0, z: 0, r: 8 })); private asks: { key: number; k: number; x: number; y: number; z: number; r: number }[] = []; private asked = 0; private vents: { x: number; y: number; z: number; acc: number; s: number }[] | null = null;
   private col = new THREE.Color(); private P = v(); private Q = { x: 0, y: 0, z: 0, w: 1 }; private f = v(); private r = v(); private w = v(); private o = v(); private budget = 1; private bank = 0;
   constructor(private g: Game, private sp: Sprites, private de: Decals, private bu: Bursts, private tr?: Trails) {}
   private get glow(): Glow | undefined { return (this.g.gfx as unknown as { glow?: Glow }).glow; }
@@ -42,9 +45,21 @@ export class Emitters {
   /** Place of a point fixed to the car, in the world, at the drawn (blended) pose. */
   private at(p: V3, out: V3): V3 { rotate(out, this.Q, p); out.x += this.P.x; out.y += this.P.y; out.z += this.P.z; return out; }
 
-  /** Something that goes on for a while. burn = fire and black smoke, geyser = broken hydrant, arc = electric sputter. */
-  start(kind: Source['kind'], p: V3, seconds: number, k = 1): void { let s = this.src[0]; for (const q of this.src) { if (q.left <= 0) { s = q; break; } if (q.left < s.left) s = q; } s.kind = kind; s.p.x = p.x; s.p.y = p.y; s.p.z = p.z; s.left = s.total = seconds; s.k = k; s.acc = 0; s.next = 0; s.lit = 0; }
-  clear(): void { for (const s of this.src) s.left = 0; for (const s of this.st.values()) s.flame?.kill(); this.st.clear(); }
+  /** Something that goes on for a while. burn = fire and black smoke, geyser = broken hydrant, arc = electric sputter, jet = burning gas out of a pipe (k = metres), column = the smoke of a great fire, seen from two streets away. */
+  start(kind: Source['kind'], p: V3, seconds: number, k = 1): void {
+    const one = kind === 'burn' ? 2.5 : kind === 'column' ? 26 : 0; if (one) for (const q of this.src) if (q.left > 0 && q.kind === kind && Math.hypot(q.p.x - p.x, q.p.z - p.z) < one) { /* the same place burns again: one fire, not two in each other */ q.k = Math.min(kind === 'column' ? 1.5 : 1.9, Math.max(q.k, k) * 1.08); q.left = Math.max(q.left, seconds); q.total = Math.max(q.total, q.left); return; }
+    let s: Source | null = null; for (const q of this.src) if (q.left <= 0) { s = q; break; } if (!s) for (const q of this.src) if (q.kind !== 'column' && (!s || q.left < s.left)) s = q; if (!s) return; s.kind = kind; s.p.x = p.x; s.p.y = p.y; s.p.z = p.z; s.left = s.total = seconds; s.k = k; s.acc = 0; s.next = 0; s.lit = 0; s.dx = s.dz = s.vx = s.vy = s.vz = 0; s.dy = 1; }
+  /** Burning gas under pressure: asked for again every tenth of a second or so while it burns (bursts 'gasjet'). The one that is there moves and grows, so it is one steady flame. dir = which way, k = metres long. */
+  jet(p: V3, dir: V3, vel: V3, k: number, seconds: number): void { let s = this.src.find((q) => q.kind === 'jet' && q.left > 0 && Math.hypot(q.p.x - p.x, q.p.y - p.y, q.p.z - p.z) < 4); if (!s) { this.start('jet', p, seconds, k * .3); s = this.src.find((q) => q.kind === 'jet' && q.p.x === p.x && q.p.z === p.z && q.left === seconds); if (!s) return; } const l = Math.hypot(dir.x, dir.y, dir.z) || 1; s.p.x = p.x; s.p.y = p.y; s.p.z = p.z; s.left = Math.max(s.left, seconds); s.lit = k; s.dx = dir.x / l; s.dy = dir.y / l; s.dz = dir.z / l; s.vx = vel.x; s.vy = vel.y; s.vz = vel.z; }
+  /** This picture's fires say how bright they are; the two that count most for this camera get a lamp and keep it while they burn. */
+  private glows(key: number, x: number, y: number, z: number, k: number, r: number): void { const c = this.g.gfx.camera.position, d = Math.hypot(x - c.x, y - c.y, z - c.z); if (d > 150) return; const a = (this.asks[this.asked++] ??= { key: 0, k: 0, x: 0, y: 0, z: 0, r: 0 }); a.key = key; a.k = k; a.x = x; a.y = y; a.z = z; a.r = r; }
+  private light(dt: number): void {
+    const A = this.asks, n = this.asked, c = this.g.gfx.camera.position, N = this.g.sky.night, t = this.g.time.now, worth = (a: { k: number; r: number; x: number; y: number; z: number }): number => a.k * a.r / (12 + Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z)); this.asked = 0;
+    for (const l of this.lamps) { l.want = 0; for (let i = 0; i < n; i++) if (A[i].key === l.key) { l.want = A[i].k; l.x = A[i].x; l.y = A[i].y; l.z = A[i].z; l.r = A[i].r; A[i].k = 0; } }
+    for (let i = 0; i < n; i++) { const a = A[i]; if (a.k <= 0) continue; let b: Lamp | null = null; for (const l of this.lamps) if (l.key < 0 || (l.want <= 0 && l.k < .05)) { b = l; break; } if (!b) { const w = this.lamps[0].want && worth({ ...this.lamps[0], k: this.lamps[0].want }) < worth({ ...this.lamps[1], k: this.lamps[1].want }) ? this.lamps[0] : this.lamps[1]; if (worth(a) < worth({ ...w, k: w.want }) * 1.8) continue; b = w; } b.key = a.key; b.want = a.k; b.k = 0; b.x = a.x; b.y = a.y; b.z = a.z; b.r = a.r; }
+    for (const l of this.lamps) { if (l.key < 0) continue; l.k += (l.want - l.k) * Math.min(1, dt * 7); if (l.want <= 0 && l.k < .04) { l.h?.kill(); l.h = null; l.key = -1; continue; } this.w.x = l.x; this.w.y = l.y; this.w.z = l.z; if (!l.h?.alive) l.h = this.g.gfx.light(this.w, 0xff8230, 0, l.r); const f = .84 + .10 * Math.sin(t * 17 + l.key * 5) + .08 * Math.sin(t * 29.3 + l.key) ; l.h.pos.x = l.x; l.h.pos.y = l.y; l.h.pos.z = l.z; l.h.radius = l.r * (.66 + .34 * N); l.h.intensity = l.k * f * (.3 + .7 * N); }
+  }
+  clear(): void { for (const s of this.src) s.left = 0; for (const l of this.lamps) { l.h?.kill(); l.h = null; l.key = -1; l.k = 0; } this.asked = 0; for (const s of this.st.values()) s.flame?.kill(); this.st.clear(); }
   /** The world changed: find the manholes again. */
   rescan(): void { this.vents = null; }
 
@@ -57,8 +72,8 @@ export class Emitters {
       this.carry(c, m, s, dist, fog); if (d2 < RANGE * RANGE) this.burning(c, m, s, dist); if (d2 < RANGE * RANGE && dt > 0) this.leave(c, m, s, dt, wet, dist); this.jets(c, m, s, dt, dist); if (this.tr && dt > 0 && c.kind !== 'traffic') this.trails(c, m, s, this.tr);
     }
     if ((this.frame & 63) === 0) for (const [k, s] of this.st) if (s.seen < this.frame - 60) { s.flame?.kill(); this.st.delete(k); }
-    for (const s of this.src) if (s.left > 0 && s.kind === 'burn') this.hearth(s);
-    if (dt > 0) { this.sources(dt); this.steam(dt, cx, cz); this.banks(dt, fog); }
+    for (const s of this.src) if (s.left > 0) { if (s.kind === 'burn') this.hearth(s); else if (s.kind === 'jet') this.torch(s); }
+    this.light(dt); if (dt > 0) { this.sources(dt); this.steam(dt, cx, cz); this.banks(dt, fog); }
   }
 
   /** The glow along a drawn-out lamp: one even line, however many points it has. A hand in front of the body, so that no half of it drowns in the paint. */
@@ -124,7 +139,10 @@ export class Emitters {
   }
   private burnOf(c: Vehicle): number { return c.wrecked ? smooth(10, 1, c.wreckTime) : smooth(.2, .05, c.health) * (c.id === PLAYER ? .38 : 1); } // one's own burning engine is right where one looks: small flames
   /** A burning place in the street. */
-  private hearth(s: Source): void { const f = clamp01(s.left / s.total), k = (.35 + .65 * f) * smooth(0, 1, s.left), n = s.k > 1.1 ? 5 : 4, p = s.p, cam = this.g.gfx.camera.position; if (Math.hypot(p.x - cam.x, p.z - cam.z) > 170) return; for (let i = 0; i < n; i++) { const a = i * 2.4 + s.total * 3.1, e = (i * .37 + s.total * .13) % 1, d = (i ? .45 + .5 * e : 0) * s.k; this.fireAt(p.x + Math.cos(a) * d, p.y - .06, p.z + Math.sin(a) * d, (i ? 1.7 + 1.1 * e : 3.1) * s.k * (.45 + .55 * f), k, e); } }
+  private hearth(s: Source): void { const f = clamp01(s.left / s.total), k = (.35 + .65 * f) * smooth(0, 1, s.left), n = s.k > 1.4 ? 9 : s.k > 1.1 ? 5 : 4, age = s.total - s.left, p = s.p, cam = this.g.gfx.camera.position; if (Math.hypot(p.x - cam.x, p.z - cam.z) > 170) return; for (let i = 0; i < n; i++) { const a = i * 2.4 + s.total * 3.1, e = (i * .37 + s.total * .13) % 1, big = s.k > 1.4 && i > 1 /* round a great one stands a ring of small ones */, d = big ? s.k * (2.4 + 2.2 * e) : (i ? .45 + .5 * e : 0) * s.k, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, stay = age < 2.4 ? 1 : 1 - this.sp.before(x, z) * smooth(2.4, 2.9, age) /* no fire on the road one is about to take */; if (stay > .04) this.fireAt(x, p.y - .06, z, (big ? 1.7 + 2.1 * ((e * 7.3) % 1) : i ? 1.7 + 1.1 * e : 3.1) * (big ? 1 : s.k) * (.45 + .55 * f) * (.4 + .6 * stay), k * stay, e); }
+    this.glows(1000 + this.src.indexOf(s), p.x, p.y + 1.3 + .5 * s.k, p.z, 3 * s.k * (.3 + .7 * f) * k * (age < 2.4 ? 1 : 1 - .8 * this.sp.before(p.x, p.z)), 13 * s.k); }
+  /** Burning gas: a thin blue foot, a long yellow flame that leans with the wind of its own speed. */
+  private torch(s: Source): void { const p = s.p, l = s.k * (.92 + .12 * Math.random()), k = Math.min(1, s.left * 9), x = p.x + s.dx * l * .5, y = p.y + s.dy * l * .5, z = p.z + s.dz * l * .5; let j = this.sp.add(T.JET, p.x + s.dx * l * .34, p.y + s.dy * l * .34, p.z + s.dz * l * .34, 0, 0, 0, 1, .10 * l + .05, .10 * l + .05, 3.2, 1.35, .22, .9 * k); this.sp.axis(j, s.dx * l * .34, s.dy * l * .34, s.dz * l * .34); this.sp.once(j, .3, (p.x * .37) % 1); for (let i = 0; i < 3; i++) { const m = l * [1.05, .82, .62][i], w = m * .24; j = this.sp.add(T.LICK, p.x + s.dx * m * .5, p.y + s.dy * m * .5, p.z + s.dz * m * .5, 0, 0, 0, 1, w, w, 1, 1, 1, k, 0, 0, 1.05); this.sp.axis(j, s.dx * m * .52 + sgn() * .02 * m, s.dy * m * .52, s.dz * m * .52 + sgn() * .02 * m); this.sp.once(j, .3, (i * .37 + p.z * .13) % 1); } j = this.sp.add(T.FLASH, p.x + s.dx * .2, p.y + s.dy * .2, p.z + s.dz * .2, 0, 0, 0, 1, .22, .22, 1.2, 1.7, 3.4, .8 * k, 0, 0, .5); this.sp.once(j, 0, .5); this.glows(1000 + this.src.indexOf(s), x, y, z, 1.1 * s.k * k, 7 + 3 * s.k); }
 
   /** What the car leaves behind it. */
   private leave(c: Vehicle, m: Meta, s: VState, dt: number, wet: number, dist: number): void {
@@ -164,7 +182,7 @@ export class Emitters {
     if (hurt > .02) {
       s.dmg += dt * mine * (c.wrecked ? 9 * smooth(14, 3, c.wreckTime) : 5 + 11 * hurt) * B; const dark = c.wrecked ? .055 : lerp(.55, .045, hurt); if (c.wrecked && c.wreckTime < 18) this.column(this.at(m.hood, this.w), .8 * smooth(18, 7, c.wreckTime) * mine, dt, dist); while (s.dmg > 1) { s.dmg--; this.at(m.hood, this.w); const sz = rr(.45, .8) * (.7 + hurt * .7); sp.add(T.SMOKE, this.w.x + sgn() * .3 - c.vel.x * dt * Math.random(), this.w.y, this.w.z + sgn() * .3 - c.vel.z * dt * Math.random(), c.vel.x * .38 + sgn() * .5, rr(1.2, 2.6), c.vel.z * .38 + sgn() * .5, rr(1.4, 3.0), sz * .55, sz * 2.9, dark, dark * .96, dark * .92, .46 + .40 * hurt, 1.0, -.6); } }
     const burn = this.burnOf(c); if (burn > .05) {
-      if (Math.random() < dt * 9) { this.at(m.hood, this.w); this.bu.light(this.w, .8, 0xff8232, (.8 + 1.8 * mine) * burn * rr(.7, 1.1), 8, .22); } if (Math.random() < dt * 12 * B) { this.at(m.hood, this.w); const j = sp.add(T.STREAK, this.w.x, this.w.y, this.w.z, c.vel.x * .6 + sgn() * 2, rr(2, 5), c.vel.z * .6 + sgn() * 2, rr(.6, 1.6), rr(.003, .007), .003, 7, 2.2, .35, 1, .8, -.5); sp.streak(j, .022, -1e6); } }
+      { this.at(m.hood, this.w); this.glows(c.id, this.w.x, this.w.y + .8, this.w.z, (.8 + 1.9 * mine) * burn, 9); } if (Math.random() < dt * 12 * B) { this.at(m.hood, this.w); const j = sp.add(T.STREAK, this.w.x, this.w.y, this.w.z, c.vel.x * .6 + sgn() * 2, rr(2, 5), c.vel.z * .6 + sgn() * 2, rr(.6, 1.6), rr(.003, .007), .003, 7, 2.2, .35, 1, .8, -.5); sp.streak(j, .022, -1e6); } }
     // loose bumpers and bare wheels drag sparks out of the road
     let drag = 0; if (ground && spd > 9 && dist < 70) { if (c.parts[1] === 1) drag += .6; if (c.parts[2] === 1) drag += .8; if (c.parts[5] === 1 || c.parts[6] === 1) drag += .2; for (let i = 10; i < 14; i++) if (c.parts[i] === 2) drag += .7; }
     if (drag > 0) { s.spark += dt * 26 * drag * smooth(9, 30, spd) * B * (1 - wet * .4); if (s.spark > 1) { this.o.x = sgn() * m.hx * .8; this.o.y = .06; this.o.z = c.parts[1] === 1 ? -m.hz * .85 : m.hz * .9; this.at(this.o, this.w); this.o.x = -this.f.x * .5; this.o.y = .3; this.o.z = -this.f.z * .5; const n = Math.floor(s.spark); s.spark -= n; this.w.y = Math.max(this.w.y, c.pos.y + .05); this.o.y = .32; VEL.x = c.vel.x * .55; VEL.y = 0; VEL.z = c.vel.z * .55; this.bu.sparks(this.w, this.o, VEL, n / Math.max(.3, detail(g)), 6, .35, .55); if (Math.random() < .25) this.bu.light(this.w, .2, 0xffa24a, 1.5, 5, .1); } }
@@ -173,7 +191,7 @@ export class Emitters {
   /** Thick smoke that stands over a fire for a long time: slow, wide, still orange at the foot. In Crash Mode in full, elsewhere thinner and only from a distance, so it never hides the road. */
   private column(p: V3, k: number, dt: number, dist: number): void {
     const crash = this.g.modes?.view?.mode === 'pileup', q = k * (crash ? 1 : .6 * smooth(9, 24, dist)); if (q < .04 || Math.random() > dt * 4.5 * Math.min(1.5, .5 + q) * this.budget) return;
-    const s = rr(.8, 1.25) * Math.sqrt(Math.max(.35, k)); this.sp.add(T.BALL, p.x + sgn() * .5 * s, p.y + 1.1 * s, p.z + sgn() * .5 * s, sgn() * .5, rr(2.2, 3.4), sgn() * .5, rr(5, 8.5), 1.0 * s, rr(3.8, 5.8) * s, .062, .057, .053, Math.min(.9, .46 + .40 * q), .16, -.05, rr(.03, .20));
+    const s = rr(.8, 1.25) * Math.sqrt(Math.max(.35, k)); this.sp.add(T.BALL, p.x + sgn() * .5 * s, p.y + 1.1 * s, p.z + sgn() * .5 * s, sgn() * .5, rr(2.2, 3.4), sgn() * .5, rr(5, 8.5), 1.0 * s, rr(3.8, 5.8) * s, .062 + .05 * this.g.sky.night, .057 + .046 * this.g.sky.night, .053 + .044 * this.g.sky.night, Math.min(.9, .46 + .40 * q), .16, -.05, rr(.03, .20));
   }
   private sources(dt: number): void {
     for (const s of this.src) {
@@ -181,7 +199,9 @@ export class Emitters {
       if (s.kind === 'burn') {
         const cam = this.g.gfx.camera.position; this.column(p, s.k * (.45 + .55 * f) * 1.5, dt, Math.hypot(p.x - cam.x, p.z - cam.z));
         if (Math.random() < dt * 9 * s.k * B) { const j = this.sp.add(T.STREAK, p.x + sgn() * s.k, p.y + rr(.4, 2), p.z + sgn() * s.k, sgn() * 1.6, rr(2.5, 5.5), sgn() * 1.6, rr(1.6, 3.6), rr(.004, .010), .004, 8, 2.4, .35, 1, .5, -.6); this.sp.streak(j, .03, -1e6); }
-        if (s.lit <= 0) { s.lit = rr(.08, .16); this.bu.light(p, 1.3, 0xff8230, 3 * s.k * (.3 + .7 * f) * rr(.75, 1.1), 11 * s.k, .3); }
+      } else if (s.kind === 'jet') { s.k += (s.lit - s.k) * Math.min(1, dt * 6); p.x += s.vx * dt; p.y += s.vy * dt; p.z += s.vz * dt; if (s.left < .02) { const e = s.k; if (e > 1) this.sp.add(T.SMOKE, p.x + s.dx * e * .6, p.y + s.dy * e * .6, p.z + s.dz * e * .6, s.dx * 2, 1.5, s.dz * 2, .9, .4, 1.5, .3, .29, .28, .3, 1.2, -.3); }
+        if (Math.random() < dt * 14 * B) { const j = this.sp.add(T.STREAK, p.x, p.y, p.z, s.vx + s.dx * 9 + sgn() * 2, s.vy + s.dy * 9 + sgn() * 1.5, s.vz + s.dz * 9 + sgn() * 2, rr(.3, .8), .006, .004, 7, 3, .6, 1, .9, 5); this.sp.streak(j, .025, -1e6); }
+      } else if (s.kind === 'column') { const few = this.g.gfx.quality === 'low' || budget.light === 2, N = this.g.sky.night, up = clamp01((s.total - s.left) / 6); s.acc += dt * (few ? .85 : 1.9) * (up < .5 ? 1.7 : 1) * (s.left > 2 ? 1 : 0); while (s.acc > 1) { s.acc--; /* slow, wide, old: about 18 of them are alive, and they are far away */ const g = rr(.85, 1.15) * (.055 + .10 * N), z = s.k * rr(.85, 1.15), j = this.sp.add(T.BALL, p.x + sgn() * 1.6 * s.k, p.y + rr(3, 5), p.z + sgn() * 1.6 * s.k, sgn() * .6, rr(6.2, 7.4), sgn() * .6, few ? 8.5 : rr(8.5, 10.5), 3.4 * z, 10.5 * z, g, g * .96, g * .92, .94, .11, .03, .16 + .08 * f); this.sp.hold(j); }
       } else if (s.kind === 'geyser') {
         const pr = smooth(0, .25, f); s.acc += dt * 120 * B; while (s.acc > 1) { s.acc--; const j = this.sp.add(T.DROP, p.x + sgn() * .08, p.y + .2, p.z + sgn() * .08, sgn() * 1.3, rr(8, 13) * (.35 + .65 * pr), sgn() * 1.3, rr(.9, 1.5), rr(.010, .026), .012, .95, .98, 1, .9, .3, 13); this.sp.streak(j, .030, p.y - .2); }
         s.next += dt * 24 * B; while (s.next > 1) { s.next--; const h = Math.random(); this.sp.add(T.MIST, p.x, p.y + .3 + h * 3.4 * pr, p.z, sgn() * 1.1, rr(1, 5) * pr, sgn() * 1.1, rr(.7, 1.3), .40, 1.6, .88, .91, .93, .85, 1.2, 5); if (Math.random() < .13) this.bu.crown(p.x + sgn() * .7, p.y - .05, p.z + sgn() * .7, rr(.7, 1.3), rr(.6, .9), .8 * pr); if (Math.random() < .5) this.de.mark(D.RIPPLE, p.x + sgn() * 1.8, p.y, p.z + sgn() * 1.8, rr(.4, .9), .4, 0, 0, 0, .6); }

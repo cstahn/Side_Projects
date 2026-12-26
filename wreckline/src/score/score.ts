@@ -61,7 +61,7 @@ class ScoreSystem implements Score, HeldSink {
   private recent: { v: Vehicle | null; t: number }[] = Array.from({ length: 6 }, () => ({ v: null, t: -99 })); private ri = 0; // last cars touched
   private tangle: Vehicle[] = [];                          // cars that were part of the crash that wrecked the player
   private sawFlag = false; private staleFlag = false;      // v.wrecked was seen during this wreck / is left over from the last one
-  private falling = '';                                    // set piece the clock is waiting for
+  /** Number of the last bang in its chain (world/chain.ts). */ private bangs = 0; private falling = '';                                    // set piece the clock is waiting for
   private waiting: EventMap['wreck'][] = [];               // wrecks of this step, handled in postPhysics
   private lastTag = -9; private booked = false;
   /** Sends a car when the offer to save the multiplier would be an empty one. */ private rescue: Rescue; /** A car that can save it is there, or on its way: only then the screen makes the offer. */ offered = false;
@@ -80,6 +80,7 @@ class ScoreSystem implements Score, HeldSink {
     this.groups = { smash: grp(), chain: grp(), boom: grp(), hit: grp(), scrap: grp() };
     const on = <K extends keyof EventMap>(k: K, f: (e: EventMap[K]) => void) => g.events.on(k, (e) => { if (g.playing && !this.shut) f.call(this, e); });
     on('impact', this.onImpact); on('smash', this.onSmash); on('wreck', this.noteWreck); on('explosion', this.onExplosion);
+    on('chainBang', (e) => { if (e.by !== PLAYER) return; g.ui?.callout?.(`CHAIN x${e.n}`, '', 'hot'); g.audio?.play?.('chain_up', { rate: 0.84 * 2 ** (Math.min(12, e.n - 3) / 12) }); }); // one after the other goes up (world/chain.ts): half a tone higher each time
     on('setPieceFired', this.onFired); on('setPieceLanded', this.onLanded);
     on('jumpStart', (e) => { if (e.v === this.car && !this.watch.mine) this.watch.foreign.air = true; });
     on('nearMiss', this.onNearMiss); on('driftEnd', this.onDriftEnd); on('land', this.onLand);
@@ -211,6 +212,7 @@ class ScoreSystem implements Score, HeldSink {
   }
   private groupName(id: GroupId): string {
     const G = this.groups[id];
+    if (id === 'boom' && this.bangs >= 3) return `CHAIN x${this.bangs}`;
     if (id === 'chain') return chainName(G.n);
     if (id === 'smash' && G.mixed) return mixedSmash(G.n);
     return counted(G.one, G.many, G.n);
@@ -371,10 +373,10 @@ class ScoreSystem implements Score, HeldSink {
   private loot(me: Vehicle, from: Vehicle): void {
     const g = this.g, P = g.powerups as (Game['powerups'] & { cancel?(v: Vehicle): void }) | undefined, item = P?.held(from); me.boost = Math.min(me.boostMax, me.boost + Math.max(LOOT, from.boost)); from.boost = 0; let got = '';
     if (P?.give && !P.held(me)) { P.give(me, item?.id); if (item) P.cancel?.(from); got = P.held(me)?.name ?? ''; const did = (me as { did?: { loot: number } }).did; if (did && got) did.loot++; }
-    g.events.emit('toast', { text: 'REPOSSESSED', sub: got ? `Boost and ${got}` : 'Boost. The rest was worthless', tone: 'good' });
+    g.events.emit('toast', { text: 'REPOSSESSED', sub: got ? `Turbo and ${got}` : 'Turbo. The rest was worthless', tone: 'good' });
   }
   private onExplosion(e: EventMap['explosion']): void {
-    if (e.instigator !== PLAYER) return;
+    if (e.instigator !== PLAYER) return; this.bangs = e.chain ?? 0; // the third one of a chain and those after it are called by their number, and paid like any other: a long chain is one trick, not ten
     this.merge('boom', 'chainreaction', 'boom', 'KABOOM', 'KABOOM', Math.min(PAY.boomMax, PAY.boom + PAY.boomPerMetre * Math.max(0, e.radius)), e.pos);
   }
   private onFired(e: EventMap['setPieceFired']): void {

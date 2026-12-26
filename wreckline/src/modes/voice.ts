@@ -15,7 +15,7 @@ const L = {
   // ---- race
   perfect: [['PERFECT START', 'The lights blinked first'], ['PERFECT START', 'Left a tyre-shaped apology'], ['PERFECT START', 'Rude, but legal']],
   good: [['GOOD START', 'Nearly showed off'], ['GOOD START', 'The clutch forgives you']],
-  keen: [['ALL SMOKE', 'Let go of DRIFT on GO'], ['ALL SMOKE', 'Impressive cloud. No movement']],
+  /* only with Automatic driving on: by hand nobody starts too early */ keen: [['ALL SMOKE', 'Let go of DRIFT on GO'], ['ALL SMOKE', 'Impressive cloud. No movement']],
   lead: [['FIRST PLACE', 'The view improves'], ['FIRST PLACE', 'Now do not look back'], ['IN THE LEAD', 'Everyone knows where you are'], ['IN THE LEAD', 'Target acquired: you']],
   lostLead: [['LEAD LOST', 'It was only borrowed'], ['LEAD LOST', 'They seemed keen on it']],
   up: [['UP TO {p}', 'Keep climbing'], ['UP TO {p}', 'One bumper at a time'], ['{p} NOW', 'Politeness is over']],

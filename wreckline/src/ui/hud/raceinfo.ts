@@ -21,13 +21,20 @@ export class RaceInfo {
     const rk = el('span'); this.rev.append(el('div', 'rev-b', this.zone, this.needle), el('div', 'rev-t', this.revKey, rk)); this.revK = new Txt(rk); this.revOn = new Flag(this.rev, 'on'); this.inZone = new Flag(this.rev, 'good'); this.over = new Flag(this.rev, 'hot');
   }
   reset(): void { this.last = 0; this.left = -1; this.level = 0; this.revHeld = false; }
-  setKey(k: string | null): void { this.revKey.textContent = key(k ?? ''); this.revKey.classList.toggle('off', !k); }
+  device: Game['input']['device'] = 'touch'; private keyIs = '-';
+  setKey(k: string | null): void { if (k === this.keyIs) return; this.keyIs = k ?? ''; this.revKey.textContent = key(k ?? ''); this.revKey.classList.toggle('off', !k); }
 
+  /** What to do on the line. By hand GAS revs the engine: needle in the green at GO, the thumb down. With Automatic driving it is the old start on DRIFT. */
+  private startWord(g: Game, rev: number, lo: number, hi: number): string {
+    const v = g.modes.view, new_ = !!v.startHint || g.save.d.stats.runs < 1, held = this.revHeld;
+    if (!g.settings.v.autoDrive) { const on = g.input.drive.throttle > 0.3; return !held ? (new_ ? 'GAS: NEEDLE IN THE GREEN AT GO' : 'HOLD GAS') : rev > hi ? (on ? 'TOO MUCH. LET GO A MOMENT' : 'LET IT FALL') : rev >= lo ? (on ? 'KEEP IT IN THE GREEN' : 'NOW HOLD GAS') : on ? 'KEEP HOLDING' : 'HOLD GAS'; }
+    return v.tooEarly && rev <= 0.05 ? 'TOO EARLY. HOLD DRIFT AGAIN' : new_ && rev <= hi ? (held ? 'KEEP HOLDING, LET GO ON GO' : 'HOLD DRIFT, LET GO ON GO') : !held ? 'HOLD DRIFT' : rev > hi ? 'TOO MUCH. EASE OFF' : rev >= lo ? (v.countdown < 1.2 ? 'LET GO ON GO' : 'HOLD IT THERE') : 'MORE REVS';
+  }
   /** Every frame, only while the lights count down. */
   frame(g: Game, sweet: readonly [number, number]): void {
     const v = g.modes.view, r = v.race, on = !!r && v.phase === 'countdown' && v.countdown > 0; if (this.revOn.set(on) && on) { this.zone.style.left = sweet[0] * 100 + '%'; this.zone.style.width = (sweet[1] - sweet[0]) * 100 + '%'; }
     if (!on || !r) return; const x = Math.round(r.rev * 200) / 2; if (x !== this.revX) { this.revX = x; this.needle.style.transform = `translateX(${x}%)`; } const good = r.rev >= sweet[0] && r.rev <= sweet[1]; this.inZone.set(good); this.over.set(r.rev > sweet[1]);
-    if (r.rev > 0.05) this.revHeld = true; const say = !!(v as { startHint?: string }).startHint || g.save.d.stats.runs < 1; this.revK.set(v.tooEarly && r.rev <= 0.05 ? 'TOO EARLY. HOLD DRIFT AGAIN' : say && r.rev <= sweet[1] ? (this.revHeld ? 'KEEP HOLDING, LET GO ON GO' : 'HOLD DRIFT, LET GO ON GO') : !this.revHeld ? 'HOLD DRIFT' : r.rev > sweet[1] ? 'TOO MUCH. EASE OFF' : good ? (v.countdown < 1.2 ? 'LET GO ON GO' : 'HOLD IT THERE') : 'MORE REVS');
+    if (r.rev > 0.05) this.revHeld = true; this.revK.set(this.startWord(g, r.rev, sweet[0], sweet[1])); if (this.device !== 'touch') this.setKey(this.device === 'keyboard' ? (g.settings.v.autoDrive ? 'SPACE' : 'W') : g.settings.v.autoDrive ? 'A' : 'RT');
   }
   /** A few times a second. */
   slow(g: Game): void {

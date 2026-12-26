@@ -2,14 +2,14 @@
 export type Kid = Node | string | null | undefined | false;
 
 /** Names of buttons keep their capital inside a sentence, so that a hint and the button it talks about look the same. */
-const BUTTON = /\b(boost|drift|brake|bank|boom|lights|reset|gas|slow|detonate)\b(?! by| time| motion)/g;
+const BUTTON = /\b(turbo|drift|brake|bank|boom|lights|reset|gas|slow|detonate)\b(?! by| time| motion)/g;
 /**
  * The game and its data write short messages in capitals; on the screen they are ordinary sentences: "HOLD DRIFT, LET GO ON GO" becomes "Hold Drift, let go on Go".
  * Anything with a small letter in it is somebody's name or already a sentence and stays as it is. Where capitals are the look (call-outs, small labels) CSS makes them.
  */
 export function sentence(s: string): string {
   if (/[a-z]{2}/.test(s) || !/[A-Z]{2}/.test(s)) return s; if (/^(KM\/H|MPH)$/.test(s)) return s.toLowerCase();
-  return s.toLowerCase().replace(BUTTON, (w) => w[0].toUpperCase() + w.slice(1)).replace(/\bon go\b/, 'on Go').replace(/(^|[.!?] +)(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()).replace(/\b(\d[\d.,]*)k\b/g, '$1K');
+  return s.toLowerCase().replace(BUTTON, (w) => w[0].toUpperCase() + w.slice(1)).replace(/\b(on|at) go\b/, '$1 Go').replace(/\b(tap|hold|press) fire\b/g, '$1 Fire').replace(/(^|[.!?] +)(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()).replace(/\b(\d[\d.,]*)k\b/g, '$1K');
 }
 /** A name written in capitals in the data: "DUNE RAT" becomes "Dune Rat". */
 export const title = (s: string): string => (/[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s&(-])(?!x\d)([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase()));

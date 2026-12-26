@@ -5,7 +5,7 @@
  *   #hud-turn (wrong way) #hud-last (finish in) #hud-goal #hud-corner #hud-offer #hud-rush (star ladder) #hud-over (crash, FINISH asks to be pressed) #hud-warn #hud-both (offer and set piece) #hud-longdrop #hud-start (first hints)
  *   #hud-scramble #hud-shots #hud-heat #hud-burnout #hud-finish #hud-talk #hud-follow #hud-busy   Crash Mode: #hud-cruise #hud-arrive #hud-guide #hud-launch #hud-crash #hud-boom #hud-bill #hud-done
  *   #crashsites #title #menu #events #garage #settings #pause #club #results #map #icons
- * Options after a semicolon: ;keys ;pad ;lefty ;manual (no automatic gas) ;tilt ;arrows ;safe (iPhone notch insets) ;new (fresh save) ;fps ;cvd=redgreen ;mode=arena ;tab=tune ;page=sound ;still  ;cards (results with three unlock cards, over your best) ;free (menus out of free roam, not out of a race) ;day (bright street behind the HUD)
+ * Options after a semicolon: ;keys ;pad ;lefty ;auto (Automatic driving) ;slow (the speed fits every turn) ;tilt ;arrows ;safe (iPhone notch insets) ;new (fresh save) ;fps ;cvd=redgreen ;mode=arena ;tab=tune ;page=sound ;still  ;cards (results with three unlock cards, over your best) ;free (menus out of free roam, not out of a race) ;day (bright street behind the HUD)
  * window.__dev has the fake game and its event log.
  */
 import { createUi } from '../ui';
@@ -22,7 +22,7 @@ async function start(): Promise<void> {
   const [name, ...o] = decodeURIComponent(location.hash.slice(1) || 'hud-race').split(';'), has = (k: string) => o.includes(k), val = (k: string) => o.find((q) => q.startsWith(k + '='))?.split('=')[1], hud = name.startsWith('hud');
   const bg = document.getElementById('bg') as HTMLCanvasElement; paintBackdrop(bg, !hud, has('day') ? 'day' : 'night');
   if (name === 'icons') { await loadFonts(); sheet(); w.__ready = true; return; }
-  const f = createFake((hud ? name.slice(4) || 'race' : has('free') ? 'roam' : 'race') as FakeState, { device: has('keys') ? 'keyboard' : has('pad') ? 'gamepad' : 'touch', rich: !has('new'), aimBack: has('behind') }), patch: Partial<Settings> = { fps: has('fps'), leftHanded: has('lefty'), autoDrive: !has('manual'), units: 'kmh' }; if (has('tilt')) patch.steering = 'tilt'; if (has('arrows')) patch.steering = 'buttons'; if (val('cvd')) patch.colour = val('cvd') as Settings['colour']; f.g.settings.set(patch);
+  const f = createFake((hud ? name.slice(4) || 'race' : has('free') ? 'roam' : 'race') as FakeState, { device: has('keys') ? 'keyboard' : has('pad') ? 'gamepad' : 'touch', rich: !has('new'), aimBack: has('behind'), slow: has('slow') }), patch: Partial<Settings> = { fps: has('fps'), leftHanded: has('lefty'), autoDrive: has('auto'), units: 'kmh' }; if (has('tilt')) patch.steering = 'tilt'; if (has('arrows')) patch.steering = 'buttons'; if (val('cvd')) patch.colour = val('cvd') as Settings['colour']; f.g.settings.set(patch);
   const ui = createUi(f.g); (f.api.setUi as (u: typeof ui) => void)(ui); const root = document.getElementById('ui')!; if (has('safe')) for (const [k, v] of [['--sl', '47px'], ['--sr', '47px'], ['--sb', '21px']]) root.style.setProperty(k, v);
   if (has('cards')) { const r = f.g.modes.result!; r.mode = 'roam'; r.unlocked = ['LEVEL 12', 'NEW EVENT: CONTAINER ERROR', 'NEW PAINT: LAWN FLAMINGO']; r.records = ['SOUTHBANK FLYOVER DAMAGE', 'TOLLGATE STRAIGHT TIME', 'A', 'B', 'C']; f.g.save.d.events[ui_id(f.g)] = { best: 51043, stars: 1 } as never; const b = (ui as unknown as { hud: { before: { note(g: unknown): void } } }).hud.before; b.note(f.g); }
   await loadFonts(); w.__dev = { ...f, ui };

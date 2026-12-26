@@ -6,16 +6,16 @@ import type { Game, IFxSystem } from '../core/contracts';
 import { PLAYER, type V3 } from '../core/types';
 import type { TimeWarp } from './timewarp';
 
-type Kind = 'wrecked' | 'bigwreck' | 'streak' | 'setpiece' | 'payback' | 'heavy';
+type Kind = 'wrecked' | 'bigwreck' | 'streak' | 'setpiece' | 'payback' | 'heavy' | 'inferno';
 /** scale, seconds, ease out, own cool-down, rank (a higher rank may cut into the shared rest time). */
 const RULES: Record<Kind, [number, number, number, number, number]> = {
-  wrecked: [.26, .95, .55, 4, 3], bigwreck: [.34, .38, .32, 9, 1], streak: [.30, .55, .4, 10, 2], setpiece: [.27, .85, .55, 6, 3], payback: [.20, .60, .5, 3, 3], heavy: [.28, .70, .45, 8, 2],
+  wrecked: [.26, .95, .55, 4, 3], bigwreck: [.34, .38, .32, 9, 1], streak: [.30, .55, .4, 10, 2], setpiece: [.27, .85, .55, 6, 3], payback: [.20, .60, .5, 3, 3], heavy: [.28, .70, .45, 8, 2], inferno: [.35, .50, .40, 20, 2],
 };
 export const REST = 5;      // real seconds between two ordinary slow-downs
 export const SHARE = 0.16;  // never slower than normal for more than this part of the last minute
 
 export class Drama {
-  private last: Record<Kind, number> = { wrecked: -99, bigwreck: -99, streak: -99, setpiece: -99, payback: -99, heavy: -99 }; private any = -99; private used = 0; private paid = false; private off: (() => void)[] = [];
+  private last: Record<Kind, number> = { wrecked: -99, bigwreck: -99, streak: -99, setpiece: -99, payback: -99, heavy: -99, inferno: -99 }; private any = -99; private used = 0; private paid = false; private off: (() => void)[] = [];
   constructor(private g: Game, private fx: IFxSystem, private warp: TimeWarp) {
     const e = g.events;
     this.off.push(
@@ -26,6 +26,7 @@ export class Drama {
       }),
       e.on('streak', (s) => { if (s.count >= 3 && this.ask('streak')) this.fx.impactFrame(.8); }),
       e.on('setPieceLanded', (s) => { if (this.far(s.pos) < 95 && this.ask('setpiece')) this.fx.impactFrame(1); }),
+      e.on('explosion', (x) => { const m = this.g.modes?.view?.mode; if (x.instigator !== PLAYER || m === 'race' || m === 'pileup' || x.kind === 'crash' || (x.size ? x.size !== 'XL' : x.radius <= 15) || this.far(x.pos) > 70) return; this.ask('inferno'); }),   // the biggest there is, and you lit it. Never in a race, where the next corner waits, and Crash Mode has a director of its own
       e.on('impact', (i) => { const me = i.a.id === PLAYER ? i.a : i.b?.id === PLAYER ? i.b : null; if (!me || !me.wrecked || this.paid || !i.b || i.speed < 3) return; this.paid = true; if (this.ask('payback')) this.fx.impactFrame(1); }),   // first touch while you steer your own wreck
       e.on('playerReset', () => { this.paid = false; this.warp.cancel(); }),
     );

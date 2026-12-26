@@ -103,7 +103,7 @@ export class Scrap {
 
 // ------------------------------------------------------------------ things several jobs do
 /** A big one, credited to the player. Cars, props, effects, traffic and sound all react to the event it sends. */
-export function blast(g: Game, p: V3, radius: number, power: number): void { g.physics.explode(p, radius, power, PLAYER); g.fx?.burst('shockwave', p, { power: radius / 11 }); }
+export function blast(g: Game, p: V3, radius: number, power: number): void { if (g.harm?.blast) g.harm.blast(p, radius, power, PLAYER, { kind: 'item' }); else g.physics.explode(p, radius, power, PLAYER); g.fx?.burst('shockwave', p, { power: radius / 11 }); }
 /** Local point on a car (x right, y up, z back) in the world, blended between the last two steps. */
 export function onCar(v: Vehicle, x: number, y: number, z: number, alpha: number, out: V3): V3 {
   const r = v.right, u = v.up, f = v.fwd, b = 1 - alpha;

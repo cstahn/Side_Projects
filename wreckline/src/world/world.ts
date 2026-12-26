@@ -105,6 +105,7 @@ export class World implements IWorld {
     this.horizon = new Horizon(g, terrain, b.waters);
     if (g.physics) { for (const n of terrain.colliderSteps(g.physics)) { this.stats.colliders = n; mark(); yield 0.6; go(); } let k = 0; for (const n of b.colliderSteps(g.physics)) { k = n; mark(); yield 0.65; go(); } this.stats.colliders += k; }
     const home = b.spawns.start?.pos ?? { x: 0, y: 0, z: 0 }; if (g.props) for (const _ of b.propSteps(g as Game)) { mark(); yield 0.68; go(); }
+    if (g.props) (g.houses as { unfold?(b: WorldBuilder): void } | undefined)?.unfold?.(b); // houses that fall: into the same table, before the lamps are lit
     this.glass = new ShopGlass(g, b.panes, b.lamps); if (g.props) (g.props as { glass?: ShopGlass }).glass = this.glass;
     const triangles = b.triangles;
     if (g.gfx) {

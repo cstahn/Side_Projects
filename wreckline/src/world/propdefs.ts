@@ -29,6 +29,8 @@ export interface PropInfo extends PropDef {
   reflect: boolean;
   /** Radius and power when it blows up. */
   blast?: readonly [number, number];
+  /** Belongs to a house that can fall, and what it does there (houseparts.ts): no collider and no fine mesh of its own, houses.ts looks after it. */
+  part?: 'wall' | 'up' | 'hang' | 'in' | 'floor' | 'sag' | 'ruin';
 }
 
 interface Row {

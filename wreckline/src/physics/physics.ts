@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import type { ActorId, V3 } from '../core/types';
+import type { ActorId, V3, Vehicle } from '../core/types';
 import { rotate } from '../core/math';
 import type { ColliderRef, Contact, IEvents, IPhysics, RayHit, BlastMore } from '../core/contracts';
 
@@ -10,6 +10,7 @@ export const initRapier = () => (ready ??= RAPIER.init());
 
 /** Thin layer over Rapier: tags, rays, and contacts measured with the speeds from BEFORE the step. */
 const LIVE = (c: RAPIER.Collider): boolean => c.isEnabled() && c.parent()?.isEnabled() !== false;
+/** The most a blast may do to a car somebody drives, m/s within a second. */ export const NUDGE = { side: 3, up: 1.5 } as const;
 export class Physics implements IPhysics {
   readonly R = RAPIER;
   readonly world: RAPIER.World;
@@ -54,15 +55,25 @@ export class Physics implements IPhysics {
   }
   onContact(f: (c: Contact) => void): void { this.listeners.push(f); }
 
+  /** Who is only nudged by a blast while driving: 1 = the player, 2 = every racer (races), 0 = nobody (Crash Mode, which has rules of its own). Set by world/harm.ts. */ gentle: 0 | 1 | 2 = 0;
+  /** Is this car one of them right now? */ spares(v: Vehicle): boolean { return !v.wrecked && (v.kind === 'player' ? this.gentle > 0 : v.kind === 'rival' && this.gentle > 1); }
+  /** What blasts have pushed a driven car lately, per body: many small ones do not add up to a big one. */ private nudged = new Map<number, { side: number; up: number; at: number }>(); private steps = 0;
+  /** A blast and a car somebody drives: at most NUDGE.side metres a second sideways and NUDGE.up upwards within a second, and no spin at all. The wheel stays in their hands. */
+  private nudge(b: RAPIER.RigidBody, dx: number, dz: number, k: number): void {
+    let n = this.nudged.get(b.handle); if (!n) this.nudged.set(b.handle, (n = { side: 0, up: 0, at: this.steps })); const gone = (this.steps - n.at) / 60; n.at = this.steps; n.side = Math.max(0, n.side - gone * NUDGE.side); n.up = Math.max(0, n.up - gone * NUDGE.up);
+    const l = Math.hypot(dx, dz) || 1, s = Math.max(0, Math.min(NUDGE.side - n.side, k * 0.35)), u = Math.max(0, Math.min(NUDGE.up - n.up, k * 0.12)), v = b.linvel(this.tv); n.side += s; n.up += u; b.setLinvel({ x: v.x + (dx / l) * s, y: v.y + u, z: v.z + (dz / l) * s }, true);
+  }
   explode(pos: V3, radius: number, power: number, instigator: ActorId, more?: BlastMore): void {
-    const spared = more?.spare?.body.handle;
+    const spared = more?.spare?.body.handle, away = more?.away;
     this.world.forEachActiveRigidBody(() => {}); // keep islands fresh before waking bodies
     this.world.bodies.forEach((b) => {
-      if (!b.isDynamic() || b.handle === spared) return;
+      if (!b.isDynamic() || b.handle === spared || !b.isEnabled()) return;
       const p = b.translation(this.tv), dx = p.x - pos.x, dy = p.y - pos.y, dz = p.z - pos.z, d = Math.hypot(dx, dy, dz);
       if (d > radius) return;
-      const k = (1 - d / radius) * power * b.mass(), l = d || 1;
-      b.applyImpulse({ x: (dx / l) * k, y: (dy / l) * k + k * 0.55, z: (dz / l) * k }, true);
+      const f = (1 - d / radius) * power, k = f * b.mass(), l = d || 1, r = (this.gentle || away) && b.numColliders() ? this.refs.get(b.collider(0).handle) : undefined, car = r?.kind === 'vehicle' ? r.vehicle : null;
+      if (car && this.spares(car)) { this.nudge(b, dx, dz, f); return; }
+      if (away && car) { const q = Math.hypot(away.x, away.z) || 1; b.applyImpulse({ x: (away.x / q) * k, y: k * 0.75, z: (away.z / q) * k }, true); } // out of the lane, not back into it
+      else b.applyImpulse({ x: (dx / l) * k, y: (dy / l) * k + k * 0.55, z: (dz / l) * k }, true);
       const s = k * 0.35; b.applyTorqueImpulse({ x: (dz / l) * s, y: s * 0.2, z: (-dx / l) * s }, true);
     });
     this.events.emit('explosion', { pos: { x: pos.x, y: pos.y, z: pos.z }, radius, power, instigator, ...(more && { size: more.size, look: more.look, kind: more.kind, chain: more.chain, spare: more.spare?.id }) });
@@ -78,7 +89,7 @@ export class Physics implements IPhysics {
   private va = { x: 0, y: 0, z: 0 }; private vb = { x: 0, y: 0, z: 0 };
 
   step(dt: number): void {
-    const t0 = performance.now(), w = this.world;
+    const t0 = performance.now(), w = this.world; this.steps++;
     w.timestep = dt;
     let n = 0;
     w.forEachActiveRigidBody((b) => {

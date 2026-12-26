@@ -41,6 +41,7 @@ describe('save', () => {
     for (let v = 0; v < SAVE_VERSION; v++) expect(MIGRATIONS[v], `migration from ${v}`).toBeTypeOf('function');
     const old = parseSave('{"notoriety":50,"cars":["rivet","pico"],"car":"pico"}')!; expect(old).toMatchObject({ version: SAVE_VERSION, notoriety: 50, owned: ['rivet', 'pico'], car: 'pico' }); expect(parseSave('{"version":99,"scrap":8,"hologram":true}')).toMatchObject({ scrap: 8 });
   });
+  test('v0.4: the others start again 0.15 easier in an old save, once, never below 0.05 and never harder', () => { const form = (f: unknown) => parseSave(JSON.stringify({ version: 3, scrap: 1, notoriety: 0, form: f }))!.form; expect(form(0.6)).toBeCloseTo(0.45); expect(form(0.12)).toBeCloseTo(0.05); expect(form(0.02)).toBeCloseTo(0.02); expect(form(undefined)).toBe(newSave().form); const st = new Mem(); st.m.set(SAVE_KEY, JSON.stringify({ version: 3, notoriety: 0, form: 0.6 })); createSave(st).flush(); expect(createSave(st).d.form, 'a second start of the game takes nothing more').toBeCloseTo(0.45); });
   test('no storage, or storage that throws: the game plays on in memory', () => {
     const a = createSave(null); a.d.scrap = 1; a.touch(); a.flush(); expect(a.ok).toBe(false); expect(createSave().d.scrap).toBe(100); // node has no localStorage worth using
     const st = new Mem(); st.fail = true; const b = createSave(st); b.d.scrap = 9; expect(() => b.flush()).not.toThrow(); expect(b.ok).toBe(false); st.fail = false; b.flush(); expect(b.ok).toBe(true); expect(createSave(st).d.scrap).toBe(9);

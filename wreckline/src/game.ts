@@ -3,6 +3,7 @@ import type { GameSystem, ModeId, Vehicle } from './core/types';
 import { Events } from './core/events';
 import { Rng } from './core/rng';
 import { Input } from './core/input';
+import { dry } from './core/pedals';
 import { createHaptics } from './core/haptics';
 import { tellHost } from './core/native';
 import { createSave } from './core/save';
@@ -87,7 +88,7 @@ export class WreckGame implements Game {
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.harm = createHarm(g); this.houses = createHouses(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); const graph = (this.world as unknown as { graph?: LaneGraph }).graph; if (graph) this.studs = new Studs(graph, this.gfx.scene); progress(.8, 'Traffic');
     this.traffic = createTraffic(g); this.rivals = createRivals(g); this.powerups = createPowerups(g); this.tasks = createTasks(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = createAudio(g); this.view = new VehicleView(g); this.modes = createModes(g); this.respawn = createRespawn(g); this.ui = createUi(g); this.bot = new Bot(g);
-    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) { Object.assign(p.input, this.input.drive); this.easeCorner(p); } else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.houses, this.harm, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
+    this.systems = [this.input, this.bot, { id: 'driver', fixedUpdate: () => { const p = this.vehicles.player; if (!p) return; if (this.playing) { Object.assign(p.input, this.input.drive); this.input.brakes = (p as Car).feel.brakes; if (p.wrecked && this.input.device === 'touch' && !this.input.override) p.input.throttle = 1; /* a wreck slides on as far as it did with automatic gas, wherever the thumb is */ if (this.settings.v.autoDrive) this.easeCorner(p); else if (dry(p as Car, this.input)) this.input.spent(); } else { p.input.throttle = p.input.steer = 0; p.input.brake = 1; p.input.boost = p.input.drift = false; } } }, this.modes, this.respawn, this.world, this.sky, this.traffic, this.rivals, this.tasks, this.powerups, this.vehicles, this.props, this.setpieces, this.houses, this.harm, this.score, this.camera, this.view, this.fx, this.audio, this.gfx, this.ui];
     this.gfx.hall = new Hall(this); this.gfx.indoors = () => this.ui.screen === 'garage' || this.replay.indoors; this.replay = new Replay(this); // the garage has a room of its own
     const s = this.world.spawn('start'); if (!this.vehicles.player) this.vehicles.setPlayerCar(this.save.d.car || 'rivet'); this.vehicles.place(this.vehicles.player, s.pos, s.heading, 0, true); this.paint();
     let calm = 0; addEventListener('resize', () => { clearTimeout(calm); calm = window.setTimeout(() => this.gfx.resize(), 120); }); /* once the size rests: a sheet that is pulled or bars that slide send one per picture. Until then CSS stretches the picture */ document.addEventListener('visibilitychange', () => { if (document.hidden && this.playing) this.setPaused(true); }); /* Control Centre, a call banner, another window: with automatic gas nobody would be at the wheel */ addEventListener('blur', () => { if (this.playing && !this.manual) this.setPaused(true); });
@@ -98,7 +99,7 @@ export class WreckGame implements Game {
     const ev = this.events; ev.on('playerWrecked', () => { this.gfx.post.wreck = 1; }); ev.on('playerReset', () => { this.gfx.post.wreck = 0; });
   }
   private leanT = 0;
-  /** Steering help: full lock at speed also slows the car. Strongest with thumb steering and automatic gas, because nobody has a third hand for the brake. */
+  /** Only with "Automatic driving" ON. Hands on, nobody but the driver touches the pedals. Steering help: full lock at speed also slows the car. Strongest with thumb steering and automatic gas, because nobody has a third hand for the brake. */
   private easeCorner(p: Vehicle): void {
     const i = p.input, s = this.settings.v, auto = this.input.device === 'touch' && s.autoDrive, on = (auto || s.steerHelp) && !this.input.override && i.brake < .1 && !i.drift && !i.boost && !p.wrecked && p.grounded >= 3 && Math.abs(i.steer) > .82 && p.fwdSpeed > 27 * (p as Car).feel.corner; this.leanT = on ? this.leanT + STEP : 0;
     // Automatic gas also lifts for a sharp corner on the way, so that a thumb can make it. Boosting, braking or steering away overrules it.

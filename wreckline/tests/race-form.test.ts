@@ -1,13 +1,13 @@
 /** Form: how well the others drive goes with the player from race to race, and stays what it is inside a race. Nobody waits for anybody. */
 import { describe, expect, test } from 'vitest';
-import { createSave, sanitize } from '../src/core/save';
+import { createSave, newSave, sanitize } from '../src/core/save';
 import { FORM, formOf, nextForm, paceOf } from '../src/modes/form';
 import { levelAt, TIERS } from '../src/rivals/drivers';
 import { rig } from './modes-kit';
 
 const SLOW = 280000, base = { racers: 6, time: 100 };
 describe('the number', () => {
-  test('a new save, an old one and a broken one start at 0.3; what was saved comes back', () => { expect(formOf(createSave(null).d)).toBe(FORM); expect(formOf(sanitize({ version: 1, notoriety: 50 }))).toBe(0.3); expect(formOf(sanitize({ form: 'x' }))).toBe(0.3); expect(formOf(sanitize({ form: 0.62 }))).toBe(0.62); expect(formOf(sanitize({ form: 7 }))).toBe(1); });
+  test('a new save, an old one and a broken one start at 0.18; what was saved comes back', () => { expect(formOf(createSave(null).d)).toBe(FORM); expect(formOf(sanitize({ version: 1, notoriety: 50 }))).toBe(FORM); expect(FORM).toBe(0.18); expect(newSave().form).toBe(FORM); expect(formOf(sanitize({ form: 'x' }))).toBe(FORM); expect(formOf(sanitize({ form: 0.62 }))).toBe(0.62); expect(formOf(sanitize({ form: 7 }))).toBe(1); });
   test('up after a win, more after a clear one; down after bad places, more the worse; never out of 0..1', () => {
     const win = (gap: number) => nextForm(0.4, { ...base, place: 1, gap }) - 0.4, at = (place: number, gap: number) => nextForm(0.4, { ...base, place, gap }) - 0.4; expect(win(0.2)).toBeGreaterThan(0); expect(win(8)).toBeGreaterThan(win(3)); expect(win(3)).toBeGreaterThan(win(0.2)); expect(win(60)).toBeLessThanOrEqual(0.15);
     expect(at(2, -0.3)).toBeLessThan(0); expect(at(2, -0.3)).toBeGreaterThan(-0.02); expect(at(4, -6)).toBeLessThan(at(3, -2)); expect(at(6, -1)).toBeLessThan(at(3, -1)); expect(nextForm(0.99, { ...base, place: 1, gap: 20 })).toBe(1); expect(nextForm(0.01, { ...base, place: 6, gap: -30 })).toBe(0); expect(nextForm(0.4, { ...base, place: 6, gap: 0, dnf: true })).toBeLessThan(0.4);
@@ -19,5 +19,5 @@ test('inside a race nothing changes: how well they drive is fixed at the start. 
   let ease = 0; r.until(() => { for (const q of L) ease = Math.max(ease, q.pilot.ease); return false; }, 25); expect(ease).toBe(0); expect(L.map((q) => q.key + JSON.stringify(q.gears)).sort()).toEqual(day); const field = (total: number): string => { race.me.e.total = total; for (const q of L) q.effort = 0; (r.rivals as any).together(race.open); return L.map((q) => q.effort).join(); }, race = r.modes.raceRules; expect(field(0)).toBe(field(1e5)); expect(L.every((q) => q.gears!.includes(q.mine!))).toBe(true); expect(r.g.save.d.form).toBe(0.5); r.menu(); r.secs(0.2);
 }, SLOW);
 test('the result moves it, once', async () => {
-  const r = await rig(5), v = r.modes.view; r.bot('racer', 5); r.start('race', 'race-glass'); r.until(() => v.phase === 'results', 200); const p = r.modes.result!.place, f = r.g.save.d.form!; console.log(`P${p}, form 0.3 > ${f}`); if (p === 1) expect(f).toBeGreaterThan(0.3); else expect(f).toBeLessThan(0.3); expect(Math.abs(f - 0.3)).toBeLessThanOrEqual(0.16);
+  const r = await rig(5), v = r.modes.view; r.bot('racer', 5); r.start('race', 'race-glass'); r.until(() => v.phase === 'results', 200); const p = r.modes.result!.place, f = r.g.save.d.form!; console.log(`P${p}, form ${FORM} > ${f}`); if (p === 1) expect(f).toBeGreaterThan(FORM); else expect(f).toBeLessThan(FORM); expect(Math.abs(f - FORM)).toBeLessThanOrEqual(0.16);
 }, SLOW);

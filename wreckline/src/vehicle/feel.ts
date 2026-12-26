@@ -10,6 +10,7 @@
  */
 import type { Game } from '../core/contracts';
 import type { HandlingDef, VehicleDef } from '../core/types';
+import { BRAKE, type BrakeFeel } from '../core/pedals';
 
 export interface Feel {
   readonly name: string;
@@ -23,6 +24,7 @@ export interface Feel {
   /** Extra angle in a drift, radians (0 = none), and how quickly a drift bites. */ readonly tail: number; readonly snap: number;
   /** Speed a drift costs, and the push for straightening it. */ readonly scrub: number; readonly kick: number;
   /** Speed and power in reverse. */ readonly reverse: number;
+  /** Hands on: the engine brake as a factor (HAND in corner.ts), and how BRAKE comes on (core/pedals.ts). */ readonly roll: number; readonly brakes: BrakeFeel;
   /** Body roll and dive. */ readonly lean: number;
   /** Gravity for a driven car while it is in the air. */ readonly float: number;
   /** Let go of the stick in the air: how firmly the car stops turning, and (over 1) swings its nose back to where it is flying. */ readonly steady: number;
@@ -46,7 +48,7 @@ export interface Feel {
 }
 
 const PLAIN: Feel = {
-  name: 'plain', car: {}, rival: {}, downforce: 1, turnIn: 1, oversteer: 1, corner: 1, tail: 0, snap: 1, scrub: 1, kick: 1, reverse: 1, lean: 1, float: 1, steady: 1, glide: 0,
+  name: 'plain', car: {}, rival: {}, downforce: 1, turnIn: 1, oversteer: 1, corner: 1, tail: 0, snap: 1, scrub: 1, kick: 1, reverse: 1, roll: 1, brakes: BRAKE.road, lean: 1, float: 1, steady: 1, glide: 0,
   shock: 1, limp: 1, parts: 0, frail: 0, noseTake: 1, tailTake: 1, tailGive: 1, runUp: 1, thick: 1.4, wall: 1, even: 1,
   lift: 1, pile: 1, spin: 1, settle: 1, gravity: 1, drag: 1, bounce: 1,
 };
@@ -76,10 +78,10 @@ export const FEEL = {
   /** Arena: a ton and a half of temper. Slow, strong, sideways. The nose holds the engine, so hit them with the tail. */
   arena: {
     ...PLAIN, name: 'arena', car: { mass: 1.35, topSpeed: 0.74, boostSpeed: 0.7, accel: 1.25, boostAccel: 1.2, armour: 1.35, grip: 0.82, driftGrip: 0.9, steerRate: 1.2, steerHigh: 1.2, airControl: 0.5, brake: 1.6 /* the nose holds the engine: BRAKE is the button for ramming tail first, so it has to get you there */ },
-    oversteer: 1.2, tail: 0.1, reverse: 1.6, lean: 1.25, float: 1.7, steady: 2, limp: 2, parts: 1, frail: 0.7, noseTake: 1.25, tailTake: 0.5, tailGive: 1.35, runUp: 0.6, thick: 1.7, wall: 1.5, even: 0.5, lift: 0.8,
+    oversteer: 1.2, tail: 0.1, reverse: 1.6, brakes: BRAKE.arena, lean: 1.25, float: 1.7, steady: 2, limp: 2, parts: 1, frail: 0.7, noseTake: 1.25, tailTake: 0.5, tailGive: 1.35, runUp: 0.6, thick: 1.7, wall: 1.5, even: 0.5, lift: 0.8,
   },
   /** Crash site, from the run-up on. The run-up is the plain car; what gets hit flies higher, tumbles longer and slides further. */
-  crash: { ...PLAIN, name: 'crash', wall: 9 /* a rail in the run-up scrapes: what counts as the first hit says modes/crash/run.ts */, lift: 1.2, pile: 1.6, spin: 1.25, settle: 0.55, gravity: 0.75, drag: 0.75, bounce: 1.6 },
+  crash: { ...PLAIN, name: 'crash', roll: 0.5 /* letting go before the crossing must not end the run */, wall: 9 /* a rail in the run-up scrapes: what counts as the first hit says modes/crash/run.ts */, lift: 1.2, pile: 1.6, spin: 1.25, settle: 0.55, gravity: 0.75, drag: 0.75, bounce: 1.6 },
 } satisfies Record<string, Feel>;
 
 /** The profile in force right now. Driving about between crash sites is open world; so are the menus. */

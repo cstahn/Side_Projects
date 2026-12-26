@@ -3,6 +3,7 @@ import { clamp, headingOf } from '../core/math';
 import { Tint, type Gear } from './gear';
 import { Job, onCar, roofOf, type Finish, type Kit } from './job';
 import { has } from '../vehicle/talents';
+import { turboHow } from '../ui/words';
 import { laneFor, LaneDriver, roadPoint, Route, shove, steerTo, Trail } from './road';
 
 const P: V3 = { x: 0, y: 0, z: 0 }, A: V3 = { x: 0, y: 0, z: 0 }, B: V3 = { x: 0, y: 0, z: 0 };
@@ -71,10 +72,10 @@ export class Repo extends Job {
     else for (const t of this.trucks) {
       if (t.state === 'out' || t.rest > 0) continue; const d = this.near(t.v.pos), dv = Math.hypot(me.vel.x - t.v.vel.x, me.vel.z - t.v.vel.z);
       t.charge = d < 11 && dv < 14 && !me.wrecked && Math.abs(me.pos.y - t.v.pos.y) < 2.5 ? t.charge + dt / (1.2 - 0.45 * this.skill) : Math.max(0, t.charge - dt * 0.45);
-      if (t.charge >= 1) { t.hooked = true; t.snap = 0; t.charge = 0; this.everHooked = true; g.audio?.play('hook', { pos: me.pos }); g.fx?.shake(0.3, me.pos); g.ui?.callout('HOOKED', 'Boost to snap the cable!', 'bad'); break; }
+      if (t.charge >= 1) { t.hooked = true; t.snap = 0; t.charge = 0; this.everHooked = true; g.audio?.play('hook', { pos: me.pos }); g.fx?.shake(0.3, me.pos); g.ui?.callout('HOOKED', `${turboHow(g, true)} to snap the cable!`, 'bad'); break; }
     }
     this.view.progress = this.shaken + this.broke; this.fleeT -= dt; this.aim();
-    this.view.hint = hook ? 'HOOKED! Hold BOOST to snap the cable.' : this.say(left);
+    this.view.hint = hook ? `Hooked! ${turboHow(g, true)} to snap the cable.` : this.say(left);
     if (this.towed > this.limit || (me.wrecked && hook)) return this.taken();
     if (!left) return this.broke > this.shaken ? { won: true, text: 'WHO TOWS THE TOW TRUCK', sub: `${this.broke} wrecked. Nobody came to collect them.`, quality: 1.1 + 0.25 * this.broke + (this.everHooked ? 0 : 0.15), at: this.bye } : { won: true, text: 'ADDRESS UNKNOWN', sub: 'They will send a letter.', quality: 1 + (this.everHooked ? 0 : 0.2), at: this.bye };
     return null;

@@ -5,7 +5,8 @@
  *   Lead   leads to ONE place in free roam, a job or a goal of the player's own: line for the maps, arrow, metres left, corners.
  * Races have a Way (src/rivals/open.ts) instead of a Lead, because they lead to more than one place.
  */
-import { Layer, type Game, type IWorld } from '../core/contracts';
+import { pathOf } from './path';
+import { Layer, type Game, type IWorld, type ModeView } from '../core/contracts';
 import type { V3, Vehicle } from '../core/types';
 import { clamp, headingOf, wrapPi } from '../core/math';
 import { Ruler, Strip, type CoursePoint } from '../rivals/course';
@@ -36,12 +37,13 @@ function hands(W: IWorld, S: Strip, a: number, b: number, v: number, /** Nothing
     yaw += (want - yaw) * 0.45; nose += yaw * dt; path += clamp(wrapPi(nose - path), (-34 / v) * dt, (34 / v) * dt); x -= Math.sin(path) * v * dt; z -= Math.cos(path) * v * dt; const q = PATH.project(S, x, z, s); s = q.s; if (s > from) wide = Math.max(wide, Math.abs(q.side) - S.read(S.half, s));
   } return wide;
 }
+/** By hand no road takes the car round a bend, so every bend is on the sign. With Automatic driving, and for robots, those that the car follows by itself are left out. modes.ts says so at every step. */ let byHand = true; export const drivenByHand = (on: boolean): void => { byHand = on; };
 /** What has been found out about bends, by place: once is enough. */
 const EASY = new Map<string, boolean>();
 /** The road takes this bend by itself, with the thumb at rest, at any speed from 110 to 180 mph. Such a bend needs no order and is not on the sign.
  * `step`: 18 m further on nothing is left of it. Where a divided road ends, its middle only steps to one side; the lanes lead across. The first sign of Last Train Home said RIGHT there, on a road that goes to the left. */
 function gentle(W: IWorld | null, S: Strip, a: number, b: number, sum: number, peak: number): boolean {
-  if (!W?.nearestLane) return false; const step = Math.abs(wrapPi(S.heading(Math.min(S.len, b + 18)) - S.heading(Math.max(0, a - 18)))) < 0.35 && sum > 0.45, from = step ? b + 6 : 0; if (!step && (sum > 0.72 || peak > (sum > 0.45 ? 1 / 60 : 1 / 45))) return false; S.place((a + b) / 2, 0, GH); const key = `${W.id} ${Math.round(GH.x / 6)},${Math.round(GH.z / 6)},${Math.round(S.heading(a) * 2)}`; let e = EASY.get(key);
+  if (byHand || !W?.nearestLane) return false; const step = Math.abs(wrapPi(S.heading(Math.min(S.len, b + 18)) - S.heading(Math.max(0, a - 18)))) < 0.35 && sum > 0.45, from = step ? b + 6 : 0; if (!step && (sum > 0.72 || peak > (sum > 0.45 ? 1 / 60 : 1 / 45))) return false; S.place((a + b) / 2, 0, GH); const key = `${W.id} ${Math.round(GH.x / 6)},${Math.round(GH.z / 6)},${Math.round(S.heading(a) * 2)}`; let e = EASY.get(key);
   if (e === undefined) { if (EASY.size > 400) EASY.clear(); EASY.set(key, (e = hands(W, S, a, b, 80, from) < -0.5 && hands(W, S, a, b, 65, from) < -0.5 && hands(W, S, a, b, 50, from) < -0.5)); } return e;
 }
 /** The first bend of more than 35 degrees that begins at or after s. Short straight bits belong to it. `sweeps`: long ones that turn less count as well, when they throw a car out that goes on as it is. */
@@ -216,11 +218,11 @@ export function ahead(S: Strip, s: number, v: Vehicle, out: V3): number {
 }
 const TASTE: Taste = { cut: () => 4, turn: 1.4 }, RULE = new Ruler();
 export class Lead {
-  /** For the maps, from the car to the place. */ route: V3[] | undefined; /** Where the arrow points. */ readonly aim: V3 = { x: 0, y: 0, z: 0 }; /** Metres left by road. */ left = 0; then: Bend | null = null; readonly sign = new Sign(); /** Off the roads: only an arrow back to the way. */ wild = false; private net = new Net();
+  /** From the car to the place, laid again twice a second. */ route: V3[] | undefined; /** The same for the map in the corner (ModeView.path): only new when the way is. */ path: ModeView['path']; /** Where the arrow points. */ readonly aim: V3 = { x: 0, y: 0, z: 0 }; /** Metres left by road. */ left = 0; then: Bend | null = null; readonly sign = new Sign(); /** Off the roads: only an arrow back to the way. */ wild = false; private net = new Net();
   /** ModeView.road. */ get road(): { h: number; side: number; half: number } | null { return this.wild || !this.me ? null : under(this.S, this.s, this.me, this.sign.turn, this.un); } private un = { h: 0, side: 0, half: 0 }; private me: Vehicle | null = null;
   private S: Strip | null = null; private s = 0; private goal: Goal | null = null; private at: V3 = { x: 0, y: 0, z: 0 }; private world: IWorld | null = null; private bends = new Bends(() => this.world); private metres = new Metres(); private straight = false; private planT = 0; private age = 0; private lineT = 0; private tick = 0; private offT = 0; private seen = false; private pts: CoursePoint[] = []; private plans = 0; private rejoin = new Rejoin(); private metre = 0; /** This way begins by turning round, so the car is allowed to point the wrong way. */ private flip = false; /** The goal is right there. */ private close = false;
   /** Forget the way: the place is another one. `straight` = the car was just put on the road facing the right way, so do not begin with turning round. */
-  clear(straight = false): void { this.straight = straight; this.S = null; this.goal = null; this.route = undefined; this.then = null; this.sign.clear(); this.net.clear(); this.rejoin.clear(); this.close = this.wild = false; this.bends.clear(); this.metres.clear(); this.planT = this.lineT = this.offT = 0; this.tick = 0; this.seen = false; }
+  clear(straight = false): void { this.straight = straight; this.S = null; this.goal = null; this.route = this.path = undefined; this.then = null; this.sign.clear(); this.net.clear(); this.rejoin.clear(); this.close = this.wild = false; this.bends.clear(); this.metres.clear(); this.planT = this.lineT = this.offT = 0; this.tick = 0; this.seen = false; }
   /** Every step while there is somewhere to go. The place may move. */
   step(g: Game, nav: Nav | null, v: Vehicle, to: V3, dt: number): void {
     this.me = v; this.world = g.world;
@@ -238,8 +240,8 @@ export class Lead {
   }
   /** `same` = the car is on its way, only the place has moved: then what has been said stays. */
   private plan(g: Game, nav: Nav, v: Vehicle, to: V3, same: boolean): void {
-    this.age = 0; if (this.offT > 0 || !this.S || this.bends.past(this.S, this.s, v)) this.plans++; /* another way: the number may jump. The same one, looked at again: it may not */ if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = facing(v, 5), t = (this.straight ? nav.snap(v.pos, h, 40, true) : null) ?? footing(g, nav, v, h), s = t && half(nav, t, v.pos, h) /* over on the oncoming side of a divided road: the way is still the one ahead, no U-turn at the next gap */, r = s && (same ? guided : timely)(nav, s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.flip = !!r && !!s && r.edges[0] !== s.edge; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; return; }
-    this.pts.length = 0; nav.trace({ ...r, s0: Math.max(0, r.s0 - 16) }, this.pts); if (this.pts.length < 2) { this.S = null; return; } this.S = new Strip(this.pts, false, null, 0, -30, true); this.s = RULE.scan(this.S, v.pos.x, v.pos.z, 0, Math.min(90, this.S.len)).s; this.lineT = 0; this.tick = 0;
+    this.age = 0; if (this.offT > 0 || !this.S || this.bends.past(this.S, this.s, v)) this.plans++; /* another way: the number may jump. The same one, looked at again: it may not */ if (!this.goal || Math.hypot(to.x - this.at.x, to.z - this.at.z) > 12) { Object.assign(this.at, to); this.goal = onRoads(nav, to); } const h = facing(v, 5), t = (this.straight ? nav.snap(v.pos, h, 40, true) : null) ?? footing(g, nav, v, h), s = t && half(nav, t, v.pos, h) /* over on the oncoming side of a divided road: the way is still the one ahead, no U-turn at the next gap */, r = s && (same ? guided : timely)(nav, s, this.goal, TASTE, this.straight ? Infinity : v.speed); this.straight = false; this.flip = !!r && !!s && r.edges[0] !== s.edge; this.bends.clear(); this.offT = 0; if (!r) { this.S = null; this.path = undefined; return; }
+    this.pts.length = 0; nav.trace({ ...r, s0: Math.max(0, r.s0 - 16) }, this.pts); if (this.pts.length < 2) { this.S = null; this.path = undefined; return; } this.S = new Strip(this.pts, false, null, 0, -30, true); this.s = RULE.scan(this.S, v.pos.x, v.pos.z, 0, Math.min(90, this.S.len)).s; this.path = pathOf(this.S, 0, this.S.len, 0, to); this.lineT = 0; this.tick = 0;
   }
   private line(v: Vehicle, to: V3): void { const S = this.S; if (!S) { this.route = undefined; return; } const out: V3[] = [{ x: v.pos.x, y: v.pos.y, z: v.pos.z }]; for (let s = this.s + 14; s < S.len - 6; s += 14) out.push(S.place(s, 0, { x: 0, y: 0, z: 0 })); out.push({ x: to.x, y: to.y, z: to.z }); this.route = out; }
 }

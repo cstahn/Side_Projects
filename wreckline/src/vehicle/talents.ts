@@ -19,13 +19,13 @@ export type TalentId = 'secondwind' | 'sideways' | 'bulldozer' | 'goat' | 'hotst
 const T = (id: TalentId, name: string, text: string): NonNullable<VehicleDef['talent']> => ({ id, name, text });
 export const TALENTS: Record<TalentId, NonNullable<VehicleDef['talent']>> = {
   secondwind: T('secondwind', 'SECOND WIND', 'Chains last a second longer'),
-  sideways: T('sideways', 'SIDEWAYS', 'Drifts fill the boost twice as fast'),
+  sideways: T('sideways', 'SIDEWAYS', 'Drifts fill the turbo twice as fast'),
   bulldozer: T('bulldozer', 'BULLDOZER', 'Hardly slows down when it rams traffic'),
   goat: T('goat', 'MOUNTAIN GOAT', 'Dirt and sand cost no grip, jumps pay double'),
-  hotstart: T('hotstart', 'HOT START', 'Perfect start: a free shot. Boost kicks hard, burns fast'),
+  hotstart: T('hotstart', 'HOT START', 'Perfect start: a free shot. Turbo kicks hard, burns fast'),
   rightofway: T('rightofway', 'RIGHT OF WAY', 'Side tasks come more often and pay double'),
   slipstream: T('slipstream', 'SLIPSTREAM', 'Drafting charges twice as fast'),
-  repossessed: T('repossessed', 'REPOSSESSED', 'Wrecked rivals hand over boost and item. No pursuit'),
+  repossessed: T('repossessed', 'REPOSSESSED', 'Wrecked rivals hand over turbo and item. No pursuit'),
   vault: T('vault', 'BANK VAULT', 'Walls never wreck it'),
   upstairs: T('upstairs', 'UPSTAIRS', 'Drives over cars and flattens them'),
   sprinkles: T('sprinkles', 'SPRINKLES', 'Every fifth wreck drops an item'),

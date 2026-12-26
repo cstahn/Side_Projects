@@ -13,7 +13,7 @@ import { clamp, damp, lerp, rotate, smooth } from '../core/math';
 import { PARTS, U } from '../render/midnight';
 import type { WreckGame } from '../game';
 import type { Body } from '../vehicle/view';
-import { AT, CARS, DENTS, EVENTS, FRAMES, GONES, HZ, LOOSE, MOVES, NONE, PIECES, RIGID, SPAWNS, Tape, type Actor, type Note, type Spawn } from './tape';
+import { AT, CAMES, CARS, DENTS, EVENTS, FRAMES, GONES, HZ, LOOSE, MOVES, NONE, PIECES, RIGID, SPAWNS, Tape, type Actor, type Note, type Spawn } from './tape';
 import { cut, frameOf, pace, shotAt, slope, type Pose, type Shot, type Story } from './director';
 import { Lens } from './lens';
 import { Sight } from './sight';
@@ -33,7 +33,7 @@ export class Replay {
   // the free camera: a point, and from where it is looked at
   private c = { p: V(), yaw: 0, pitch: .3, dist: 8, to: 8, py: 0, pp: .3 }; private pose: Pose = { p: V(), at: V(), fov: 45 }; private fov = 45; private from = new THREE.Vector3(); private look = new THREE.Vector3();
   private ghosts = new Map<Actor, Ghost>(); private byUid = new Map<number, Ghost>(); private cast: Vehicle[] = []; private hero: Vehicle | null = null; private budget = 0; private drops: { f: number; slot: number; uid: number; part: number }[][] = []; private dropAt: (object | null)[] = []; private dropC: V3[] = [];
-  private bits: Any[] = []; private bitsOf: Spawn[][] = []; private notes: Note[] = []; private heard = 0; private gone: { i: number; f: number }[] = []; private goneN = -1; private glassN = -1; private log: { f: number; m: number }[][] = []; private stand!: Any; private rig!: Any;
+  private bits: Any[] = []; private bitsOf: Spawn[][] = []; private notes: Note[] = []; private heard = 0; private gone: { i: number; f: number }[] = []; /** Ruins and sagging roofs, and when they turned up. */ private came: { i: number; f: number }[] = []; private goneN = -1; private glassN = -1; private log: { f: number; m: number }[][] = []; private stand!: Any; private rig!: Any;
 
   /** What stands in front of the lens. */ private sight: Sight;
   constructor(private g: WreckGame) { this.tape = new Tape(g); this.sight = new Sight(g, this.tape, (f) => this.giants(f), (k) => !!this.log[k]?.length); this.lens = new Lens(g.gfx.renderer); (g.view as Any).tape = this.tape; (g.fx as Any).tape = this.tape; }
@@ -53,7 +53,7 @@ export class Replay {
     this.back.push(() => { cam.near = near; cam.fov = fov; cam.up.copy(up); cam.updateProjectionMatrix(); Object.assign(P, post); U.uSee.value.copy(U4[0]); U.uLid.value.copy(U4[1]); U.uLens.value.copy(lens); F.uExp.value = exp; G.mirrorY = mirror; G.highUp = high; if (G.keepDepth) { G.keepDepth = false; G.resize(); } G.autoScale = auto; G.pipe.lens = null; this.lens.drop(); g.camera.cut(); });
     const stand = (this.stand = Object.create(g.vehicles) as Any), rig = (this.rig = Object.create(g.camera) as Any); const real = g.vehicles; Object.defineProperty(stand, 'list', { get: () => (this.kind === 'still' ? real.list : this.cast) }); Object.defineProperty(stand, 'player', { get: () => this.hero }); rig.mode = 'free'; rig.addShake = rig.kick = rig.cut = () => {};
     { // what points the way for the player has no place in a picture; and things of power-ups are not on the tape, they would hang in the air where they are now
-      const hid: THREE.Object3D[] = []; for (const o of g.gfx.scene.children) { const m = ((o as THREE.Mesh).material as THREE.Material | undefined)?.name ?? ''; if (o.visible && (/^(crash-(marks|road|signs|arrows).*|columns|route-help|task-beams)$/.test(o.name) || /^(crash-(marks|road|signs|arrows).*|columns|route-help)$/.test(m) || o.name === 'task-beams' || (kind === 'replay' && o.name === 'powerups'))) { o.visible = false; hid.push(o); } } this.back.push(() => { for (const o of hid) o.visible = true; }); }
+      const hid: THREE.Object3D[] = []; for (const o of g.gfx.scene.children) { const m = ((o as THREE.Mesh).material as THREE.Material | undefined)?.name ?? ''; if (o.visible && (/^(crash-(marks|road|signs|arrows).*|columns|route-help|task-beams)$/.test(o.name) || /^(crash-(marks|road|signs|arrows).*|columns|route-help)$/.test(m) || o.name === 'task-beams' || (kind === 'replay' && /^(powerups|sign_tanker|sign_lorry)$/.test(o.name)))) { o.visible = false; hid.push(o); } } this.back.push(() => { for (const o of hid) o.visible = true; }); }
     P.wreck = P.boost = 0; if (kind === 'still') { this.auto = false; this.playing = false; this.hero = g.vehicles.player; if (indoors) this.c.dist = this.c.to = clamp(this.c.dist, 4, 12); this.keepFx(false); return true; }
     this.auto = true; this.playing = true; this.nodes(); this.load(); /* the cut of the film moves the set pieces about already */ this.keepFx(true); this.back.push(g.view.aside()); this.back.push((g.props as Any).borrow(this.bits.slice(0, RIGID), this.bits.slice(RIGID))); this.back.push(() => this.city(Infinity)); const best = this.best; this.at = this.start; this.jump(best, false); P.fade = .8; (G.pipe as { cut: boolean }).cut = true; return true;
   }
@@ -71,7 +71,7 @@ export class Replay {
     const T = this.tape, g = this.g; this.start = T.start; this.end = T.n - 1; const ring = <X>(n: number, cap: number, f: (i: number) => X): X[] => { const o: X[] = []; for (let i = Math.max(0, n - cap); i < n; i++) o.push(f(i % cap)); return o; };
     this.ghosts.clear(); this.byUid.clear(); const dents = new Map<number, number[]>(); for (const i of ring(T.dents, DENTS, (i) => i)) { const l = dents.get(T.dentUid[i]); if (l) l.push(i); else dents.set(T.dentUid[i], [i]); }
     for (let f = this.start; f <= this.end; f++) for (let s = 0; s < CARS; s++) { const w = T.who[(f % FRAMES) * CARS + s], a = w === NONE ? null : T.actors[w]; if (a && !this.ghosts.has(a)) { const v = this.ghost(a, dents.get(a.uid) ?? []); this.ghosts.set(a, v); this.byUid.set(a.uid, v); } }
-    this.notes = ring(T.noted, EVENTS, (i) => T.notes[i]).filter((q) => q && q.f >= this.start); this.gone = ring(T.gones, GONES, (i) => ({ i: T.gone[i], f: T.goneF[i] })); this.goneN = this.glassN = -1;
+    this.notes = ring(T.noted, EVENTS, (i) => T.notes[i]).filter((q) => q && q.f >= this.start); this.gone = ring(T.gones, GONES, (i) => ({ i: T.gone[i], f: T.goneF[i] })); this.came = ring(T.cames, CAMES, (i) => ({ i: T.came[i], f: T.cameF[i] })); this.goneN = this.glassN = -1;
     this.bitsOf = Array.from({ length: LOOSE }, () => []); for (const e of ring(T.spawned, SPAWNS, (i) => T.spawns[i])) this.bitsOf[e.slot].push(e); this.drops = Array.from({ length: PARTS }, () => []); for (const e of ring(T.losses, PIECES, (i) => T.lost[i])) this.drops[e.slot].push(e); this.dropAt = new Array(PARTS).fill(null); this.dropC = this.drops.map(V);
     if (!this.bits.length) for (let i = 0; i < LOOSE; i++) this.bits.push({ i: i % 1000, on: false, mesh: null, piece: null, uid: 0, p: V(), q: { x: 0, y: 0, z: 0, w: 1 }, kind: -1, age: 1, life: 9, shrink: 0, glow: 1, scale: 1, r: 1, g: 1, b: 1, dx: 0, dy: 0, dz: 0, sleep: false, fine: true, see: 0, rest: false }); for (const b of this.bits) { b.pp = b.p; b.pq = b.q; b.on = false; }
     this.log = T.nodes.map(() => []); for (let i = Math.max(0, T.moves - MOVES); i < T.moves; i++) { const m = i % MOVES; this.log[T.moveN[m]]?.push({ f: T.moveF[m], m }); }
@@ -136,8 +136,8 @@ export class Replay {
   /** Street furniture and shop windows as they were: standing until its time. Infinity = as they really are. */
   private city(f: number): void {
     const P = this.g.props as Any, X = this.g.gfx as Any, G = this.gone, seem = (i: number, stands: boolean): void => { P.seem(i, stands); if (stands) X.lampsOn(i); else X.lampsOff(i); }; /* only what changes, each with its own lamps: the bar may be dragged across it a hundred times */
-    if (f === Infinity) { const broken = new Set(P.gone as number[]); for (const q of G) seem(q.i, !broken.has(q.i)); /* as the props say themselves, in case somebody has put the city in order meanwhile */ this.goneN = -1; }
-    else { const n = last(G, f) + 1, was = this.goneN; if (n !== was) { for (let k = was < 0 ? 0 : Math.min(n, was); k < (was < 0 ? G.length : Math.max(n, was)); k++) seem(G[k].i, k >= n); this.goneN = n; } }
+    if (f === Infinity) { const broken = new Set(P.gone as number[]); for (const q of G) seem(q.i, !broken.has(q.i)); /* as the props say themselves, in case somebody has put the city in order meanwhile */ this.goneN = -1; const out = broken, C = new Set(P.came as number[] ?? []); for (const q of this.came ?? []) P.seem(q.i, C.has(q.i) && !out.has(q.i)); }
+    else { const n = last(G, f) + 1, was = this.goneN; if (n !== was) { for (let k = was < 0 ? 0 : Math.min(n, was); k < (was < 0 ? G.length : Math.max(n, was)); k++) seem(G[k].i, k >= n); this.goneN = n; } for (const q of this.came ?? []) { const is = q.f <= f && !G.some((o) => o.i === q.i && o.f <= f); if (is !== (P.state[q.i] === 0)) P.seem(q.i, is); } }
     const W = P.glass; if (!W?.mesh) return; const F = this.tape.glassF; let w = this.tape.glassWas; if (f === Infinity) w = W.shown; else for (const q of F) if (q <= f) w++; if (w !== this.glassN) { this.glassN = w; W.mesh.geometry.instanceCount = w; W.mesh.visible = w > 0; }
   }
   /** Set pieces: every node where it was. */

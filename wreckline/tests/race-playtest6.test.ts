@@ -63,7 +63,7 @@ test('F9 in the rush every job adds points on the way', async () => {
 
 test('F10 nobody says the same line twice in a race, and everybody has enough of them', async () => {
   for (const d of Object.values(DRIVERS)) expect(Object.values(d.says).flat().length, d.name).toBeGreaterThan(20);
-  const r = await rig(8); r.bot('racer', 8); go(r); const said: string[] = []; let t = 0; r.until(() => { for (const f of r.rivals.feed) if (f.t > t) said.push(f.key + f.text); t = Math.max(t, ...r.rivals.feed.map((f) => f.t)); return r.modes.view.phase !== 'play'; }, 90); expect(said.length).toBeGreaterThan(3); expect(new Set(said).size).toBe(said.length);
+  const r = await rig(8); r.g.save.d.form = 0.3; /* close company, as before v0.4: whoever is far behind says nothing */ r.bot('racer', 8); go(r); const said: string[] = []; let t = 0; r.until(() => { for (const f of r.rivals.feed) if (f.t > t) said.push(f.key + f.text); t = Math.max(t, ...r.rivals.feed.map((f) => f.t)); return r.modes.view.phase !== 'play'; }, 90); expect(said.length).toBeGreaterThan(3); expect(new Set(said).size).toBe(said.length);
 }, SLOW);
 
 test('F11 the first three levels stay on streets, and both halves of a divided road are one way', async () => {

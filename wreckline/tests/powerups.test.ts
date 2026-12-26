@@ -40,7 +40,7 @@ describe('LOVE TRAP', () => {
   test('counter: a racer on boost feels nothing, one without gets caught', () => {
     const caught = r.car('rivet', 'rival', 11, 0), free = r.car('rivet', 'rival', -11, 0); r.auto.set(free, (v) => { v.boost = 1; v.input.boost = true; v.input.throttle = 1; }); go('lovetrap'); r.secs(2.4); expect(apart(caught, r.me)).toBeLessThan(11); expect(caught.pos.y).toBeGreaterThan(1); expect(apart(free, r.me)).toBeGreaterThan(30); expect(free.pos.y).toBeLessThan(1);
   });
-  test('the player is told what to do', () => { const riv = r.car('rivet', 'rival', 10, 0); go('lovetrap', riv); r.secs(0.5); expect(r.hints.at(-1)).toBe('BOOST AWAY!'); expect(r.p.threat(r.me)?.id).toBe('lovetrap'); r.secs(6); expect(r.hints.at(-1)).toBeNull(); });
+  test('the player is told what to do', () => { const riv = r.car('rivet', 'rival', 10, 0); go('lovetrap', riv); r.secs(0.5); expect(r.hints.at(-1)).toBe('TURBO AWAY!'); expect(r.p.threat(r.me)?.id).toBe('lovetrap'); r.secs(6); expect(r.hints.at(-1)).toBeNull(); });
 });
 
 describe('SNOWPLOW', () => {
@@ -193,7 +193,7 @@ describe('who was that? (playtest round 4)', () => {
   test('whoever does what the warning says is rid of it, the first time, and is told so', async () => {
     const at: Record<string, [number, number, number]> = { lovetrap: [10, 0, 0], moonboots: [9, 0, 0], spincycle: [0, 34, 0], bigdeal: [0, 28, 34], snowplow: [0, 22, 30], pinball: [4, 8, 24], ballpain: [3, -18, 24] }, out: string[] = [];
     for (const id of Object.keys(at)) { r = await rig(); (r.g.modes.view as any).timeUsed = 20; const [x, z, v] = at[id], foe = r.car('rivet', 'rival', x, z, 0, v || 24); r.v.place(r.me, { x: 0, y: 0, z: 0 }, 0, 24, true); r.cruise(r.me, 24); r.cruise(foe, v || 24); r.p.give(foe, id); r.step(2); r.p.use(foe); expect(r.secs(9, () => r.hints.at(-1) === POWER[id as PowerId].warn), id + ' warns').toBe(true);
-      const boost = /BOOST/.test(POWER[id as PowerId].warn), n = r.calls.length; r.auto.set(r.me, (q) => { q.input.throttle = 1; q.input.steer = boost ? 0 : 0.95; q.input.boost = boost; }); let t = 0; const ok = r.secs(1.2, () => { t += DT; return r.calls.slice(n).some((c) => /SHAKEN OFF|DODGED/.test(c)); }); out.push(`${id} ${ok ? t.toFixed(2) + ' s' : 'NO'}`); r.secs(0.4); expect(r.hints.at(-1) ?? null, id).toBeNull(); }
+      const boost = /TURBO/.test(POWER[id as PowerId].warn), n = r.calls.length; r.auto.set(r.me, (q) => { q.input.throttle = 1; q.input.steer = boost ? 0 : 0.95; q.input.boost = boost; }); let t = 0; const ok = r.secs(1.2, () => { t += DT; return r.calls.slice(n).some((c) => /SHAKEN OFF|DODGED/.test(c)); }); out.push(`${id} ${ok ? t.toFixed(2) + ' s' : 'NO'}`); r.secs(0.4); expect(r.hints.at(-1) ?? null, id).toBeNull(); }
     console.log('obey ' + out.join(', ')); expect(out.filter((q) => /NO/.test(q))).toEqual([]);
   });
   test('after the finish nobody picks on the player any more: no throw, no text, no warning', () => {

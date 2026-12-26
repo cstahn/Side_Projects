@@ -58,7 +58,7 @@ export class MapScreen implements Screen {
     this.me.classList.toggle('off', !g.playing); const G = g.modes.goal, now = G && this.map.picks(g, true).find((q) => GOAL[q.kind] === G.kind && q.id === G.id);
     if (G) { const q: Pick = now ?? { kind: 'point', id: G.id, pos: G.pos }; this.map.picked = q; if (now) this.info(now); else this.road(G.pos, true); }
     else if (g.playing) this.road(g.vehicles.player.pos, false); else { this.want = null; this.show('Splinter Bay', 'The whole city', ['RACES', String(starts(g).length)], ['CRASH SITES', String(this.map.sites.length)]); }
-    if (g.playing) this.map.go(g.vehicles.player.pos, 1.7);
+    if (g.playing && g.modes.view.race) this.map.course(g, this.w, this.h); /* a race: the whole course, with every checkpoint and every racer */ else if (g.playing) this.map.go(g.vehicles.player.pos, 1.7);
   }
   /** A finger is 44 px wide: the nearest mark under it. Two or more so close together that nobody could tell: a short list to choose from. */
   private tap(cx: number, cy: number): void {

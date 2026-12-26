@@ -58,7 +58,7 @@ export class Cargo extends Job {
     if (near) {
       const dx = (this.door.x - v.pos.x) / (d || 1), dz = (this.door.z - v.pos.z) / (d || 1), aim = dx * v.fwd.x + dz * v.fwd.z;
       if (v.boosting && aim > 0.2) return this.toss(v, d, true); if (d < 17) return this.toss(v, d, false);
-      V.hint = aim > 0.2 ? 'BOOST at the doors to throw it in.' : 'Turn round. The doors are behind you.';
+      V.hint = aim > 0.2 ? 'TURBO at the doors throws it in.' : 'Turn round. The doors are behind you.';
     } else V.hint = this.hits ? 'Ouch. Every bump costs time.' : 'To the doors. Every bump costs time.';
     return null;
   }
@@ -72,7 +72,7 @@ export class Cargo extends Job {
     for (const [kind, k] of [['fire', 1.4], ['glass', 1.8], ['chunks', 1.8], ['papers', 1.5], ['smoke', 1.6]] as const) g.fx?.burst(kind, p, { dir: n, power: k });
     if (this.wall) for (let i = 0; i < (big ? 12 : 6); i++) { const r = g.rng, a = r.range(5, 17), s = r.range(-6, 6); g.props?.debris(r.pick(['d_brick', 'd_chunk_a', 'd_chunk_b', 'd_glass', 'd_plank']), { x: p.x - n.z * s * 0.4, y: p.y + r.range(0, 3), z: p.z + n.x * s * 0.4 }, { x: 0, y: 0, z: 0, w: 1 }, { x: n.x * a - n.z * s, y: r.range(4, 11), z: n.z * a + n.x * s }, { x: r.range(-8, 8), y: r.range(-8, 8), z: r.range(-8, 8) }, 1, { life: 5 }); }
     const early = this.view.timeLeft / this.fuse;
-    return big ? { won: true, text: 'SIGNED FOR', sub: 'By the whole ground floor.', quality: 1.05 + early * 0.8, at: D } : { won: true, text: 'LEFT WITH NEIGHBOUR', sub: 'There is no neighbour now. Boost for the full bang.', quality: 0.7, at: D };
+    return big ? { won: true, text: 'SIGNED FOR', sub: 'By the whole ground floor.', quality: 1.05 + early * 0.8, at: D } : { won: true, text: 'LEFT WITH NEIGHBOUR', sub: 'There is no neighbour now. Turbo for the full bang.', quality: 0.7, at: D };
   }
   late(): Finish {
     if (this.phase === 'fly') return this.boom(); const g = this.g, v = this.me, p = this.p, m = v.def.handling.mass; this.phase = 'done'; p.x = v.pos.x; p.y = v.pos.y - 0.4; p.z = v.pos.z;

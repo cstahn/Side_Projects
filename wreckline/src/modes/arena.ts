@@ -13,6 +13,7 @@ import { buildBowl, type Bowl } from './courses';
 import { tierFor, type EventDef } from './events';
 import type { Modes, Rules, Spot } from './modes';
 import { headline } from './voice';
+import type { Car } from '../vehicle/sim';
 import { has, Sweep } from '../vehicle/talents';
 
 export interface Fighter { id: number; name: string; color: number; v: Vehicle; score: number; wrecks: number; downs: number; row: number; rowT: number; you: boolean; downT: number; calm: number; place_: number }
@@ -107,20 +108,20 @@ export class Arena implements Rules {
       if (this.me.downs === 0) this.m.say('whole', 'good'); else if (n === 1) this.m.say('king', 'good'); else this.m.say('time', 'cool'); this.m.flag();
     }
   }
-  /** Steering help: with the wheel let go the car leans gently towards the nearest one in front of the bonnet, 25 degrees and 40 m at most. */
+  /** Automatic driving with steering help (by hand nothing pulls): with the wheel let go the car leans gently towards the nearest one in front of the bonnet, 25 degrees and 40 m at most. */
   private lean(): void {
-    const g = this.m.g, p = this.me.v, I = p.input; if (!g.settings.v.steerHelp || g.input.override || p.wrecked || p.grounded < 3 || p.fwdSpeed < 6 || I.drift || Math.abs(I.steer) > 0.08) return; let e = 0, bd = 40;
+    const g = this.m.g, p = this.me.v, I = p.input; if ((p as Car).hand || !g.settings.v.steerHelp || g.input.override || p.wrecked || p.grounded < 3 || p.fwdSpeed < 6 || I.drift || Math.abs(I.steer) > 0.08) return; let e = 0, bd = 40;
     for (const f of this.fighters) { if (f.you || f.v.wrecked) continue; const dx = f.v.pos.x - p.pos.x, dz = f.v.pos.z - p.pos.z, d = Math.hypot(dx, dz); if (d >= bd || Math.abs(f.v.pos.y - p.pos.y) > 5) continue; const t = Math.min(0.5, d / Math.max(12, p.speed)), a = wrapPi(headingOf(dx + f.v.vel.x * t, dz + f.v.vel.z * t) - headingOf(p.fwd.x, p.fwd.z)); if (Math.abs(wrapPi(headingOf(dx, dz) - headingOf(p.fwd.x, p.fwd.z))) > 0.44) continue; bd = d; e = a; }
     if (bd < 40) I.steer = clamp(-e * 1.1, -0.38, 0.38);
   }
   /**
    * Going backwards, the thumb keeps its sides: right always turns the car to the right, on the brakes, through standstill and in reverse. By then the
-   * picture looks back (camera.ts), so right is also right on the screen. Nothing turns round while the thumb stays down. Thumb in the middle: the tail
+   * picture looks back (camera.ts), so right is also right on the screen. Nothing turns round while the thumb stays down. Thumb in the middle, with Automatic driving: the tail
    * finds whoever is behind by itself. Robots and the other drivers steer like a real car and are left alone.
    */
   private backwards(): void {
     const v = this.me.v, I = v.input; if (this.m.g.input.override || v.wrecked || v.fwdSpeed > -0.3) return; const hand = I.steer, free = 1 - clamp(Math.abs(hand) / 0.3, 0, 1); I.steer = -hand;
-    if (free > 0) { const o = this.behind(TAIL.far, TAIL.wide); if (o) { const t = clamp(this.d / Math.max(10, v.speed), 0, 0.8), x = o.pos.x + o.vel.x * t - v.pos.x, z = o.pos.z + o.vel.z * t - v.pos.z, l = Math.hypot(x, z) || 1; I.steer += clamp(((x * v.right.x + z * v.right.z) / l) * 2.4, -0.8, 0.8) * free; } }
+    if (free > 0 && !(v as Car).hand) { const o = this.behind(TAIL.far, TAIL.wide); if (o) { const t = clamp(this.d / Math.max(10, v.speed), 0, 0.8), x = o.pos.x + o.vel.x * t - v.pos.x, z = o.pos.z + o.vel.z * t - v.pos.z, l = Math.hypot(x, z) || 1; I.steer += clamp(((x * v.right.x + z * v.right.z) / l) * 2.4, -0.8, 0.8) * free; } }
   }
   private d = 0;
   /** The nearest enemy within `far` metres and `wide` radians of straight behind. */

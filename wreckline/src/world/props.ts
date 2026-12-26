@@ -21,8 +21,22 @@ import { PROPS, type PropInfo, type PropShape } from './propdefs';
 import { worth } from './builder';
 import type { ShopGlass } from './shopglass';
 import { Stock } from './stock';
+import type { PropBoom } from './propboom';
+import { partMesh } from './houseparts';
 
-export const RIGID = 60, LIGHT = 96;
+/** Real bodies and cheap bits. Of the bodies houses may have HOUSE at a time: a house beside a pile-up takes nothing from it, and the other way round. (replay/tape.ts knows these numbers too.) */
+export const RIGID = 84, LIGHT = 96, HOUSE = 22;
+/** Who looks after the parts of houses (houses.ts). They stand in the table of props and break in the same sweep, everything else is decided there. */
+export interface PartKeeper {
+  /** Factor on the speed that breaks part i for this car. */ ease(i: number, v: Vehicle): number;
+  /** The share of its speed this wall may cost this car, out of `share`. */ toll(i: number, v: Vehicle, share: number): number;
+  /** Part i has just gone. eff = how fast for a normal car, how = by what. */ broke(i: number, vel: V3, eff: number, by: ActorId, how: 'car' | 'blast' | 'shot'): void;
+  /** A big piece hits the ground. */ landed(p: V3, half: V3): void;
+  /** Everything stands again (props.restore). */ restore(): void;
+  /** Houses that lie in ruins, as DOWN + number: they travel in the list of broken things. */ readonly downs: readonly number[];
+  /** ... and come back out of it, without a sound. */ clear(list: readonly number[]): void;
+}
+export const DOWN = 1_000_000;
 const CELL = 8, VCELL = 72, REACH = 2.5, /** Things with a longer half than this stand in several squares of the grid. */ LONG = 4, /** Railway wagons and the like take only this share of the speed of whoever hits them: pushed over, not shot across the yard. */ HEAVY = 2000, HEAVE = .32, STAND = 0, GONE = 1, /** Reflections of things further away are not worth it. */ MIRROR2 = 85 ** 2, /** From these distances on the small shapes of a prop are left out. */ THIN = [40, 85, 160];
 const key = (ix: number, iz: number) => (ix + 4096) * 8192 + (iz + 4096);
 /** How the sweep feels. */
@@ -107,16 +121,16 @@ interface Kind {
   lo: PackedMesh | null; near: Batch | null; /** Index list of `lo` with the big shapes first, and how much of it to draw from THIN[0], [1], [2] metres away. */ ix: Uint32Array; cut: number[];
 }
 /** Physical shape of a pack mesh. lo = its simple version, if it has one, and reach = the distance where that takes over. */
-interface Piece { name: string; mesh: PackedMesh | null; lo: PackedMesh | null; reach: number; off: V3; half: V3; shape: PropShape; solid: RAPIER.Shape | null; size: number }
+interface Piece { /** Part of a house: its panes fall out first, and it costs nobody any speed. */ part?: boolean; name: string; mesh: PackedMesh | null; lo: PackedMesh | null; reach: number; off: V3; half: V3; shape: PropShape; solid: RAPIER.Shape | null; size: number }
 
 class Rigid {
   /** Drawn in full detail in the last picture? */ fine = true; /** Where it is drawn now: 1 only in the picture, 2 everywhere, 4 only in the shadow map and the mirror. */ see = 0;
-  on = false; mesh: Piece = null!; kind = -1; prop = -1; age = 0; life = 9; shrink = 0; glow = 1; mass = 10; cool = 0; grace = 0; sleep = false; scale = 1; r = 1; g = 1; b = 1; by: ActorId = 0; thud = 0; uid = 0;
+  on = false; mesh: Piece = null!; kind = -1; prop = -1; age = 0; life = 9; shrink = 0; glow = 1; mass = 10; cool = 0; grace = 0; sleep = false; /** A piece of a house. */ house = false; scale = 1; r = 1; g = 1; b = 1; by: ActorId = 0; thud = 0; uid = 0;
   dx = 0; dy = 0; dz = 0; readonly half = v3(); readonly p = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly pp = v3(); readonly pq: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly vel = v3(); readonly ref: ColliderRef & { kind: 'debris' };
   constructor(readonly i: number, readonly body: RAPIER.RigidBody, readonly col: RAPIER.Collider) { this.ref = { kind: 'debris', index: i, instigator: 0, until: 0 }; }
 }
 class Light {
-  on = false; uid = 0; piece: Piece = null!; age = 0; life = 5; r = 1; g = 1; b = 1; rest = false; rad = .1; floaty = false; roll = false; readonly p = v3(); readonly v = v3(); readonly w = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
+  on = false; uid = 0; piece: Piece = null!; age = 0; life = 5; r = 1; g = 1; b = 1; rest = false; rad = .1; floaty = false; roll = false; /** Part of a house on its way down: 1 = tips over about its foot along (ax, az), 2 = drops and leans that way. k = how far it leans in the end, low = the height it comes to rest at. */ fall = 0; ax = 0; az = 0; th = 0; om = 0; k = 0; low = 0; scale = 1; readonly q0: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly p = v3(); readonly v = v3(); readonly w = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 }
 /** One thing in the mesh of loose things. */
 interface Part { r: Rigid | null; l: Light | null; m: PackedMesh }
@@ -135,11 +149,14 @@ export class Props implements IProps {
   readonly defs: Record<string, PropDef> = PROPS;
   readonly stats = { rigid: 0, light: 0, sweepMs: 0, drawn: 0 };
   smashed = 0;
+  /** Houses that fall (houses.ts). */ keeper: PartKeeper | null = null; private how: 'car' | 'blast' | 'shot' = 'shot'; /** Things that came later (ruins, a roof that sags), in the order in which they appeared. */ readonly came: number[] = [];
+  /** What blows up, burns first and falls with an arc (propboom.ts, set by harm.ts). Null in small tests: then things go off at once, as in Crash Mode. */ boom: PropBoom | null = null; /** The last loose body that debris() has made. */ last: Rigid | null = null; private body: Rigid | null = null;
+  get total(): number { return this.n; } idOf(i: number): string { return this.kinds[this.type[i]].def.id; }
   /** The shop windows (shopglass.ts): blasts, restarts and what was broken before a race go for them too. */ glass: ShopGlass | null = null; private both: number[] = [];
   private kinds: Kind[] = []; private kindOf = new Map<string, number>(); private pieces = new Map<string, Piece>();
   // placed props, one entry per index
   private n = 0; private type = new Uint8Array(256); private state = new Uint8Array(256); private pos = new Float32Array(1024); /* x y z heading */ private size = new Float32Array(256); private tint = new Float32Array(768); private mats = new Float32Array(4096);
-  private cols: RAPIER.Collider[] = []; private grid = new Map<number, number[]>(); private view = new Map<number, Cell>(); private cells: Cell[] = []; private close = new Uint8Array(256); private closeList: number[] = []; private spare: number[] = []; /** The simple versions of all of them, for the graphics chip. */ private stock: Stock | null = null; /** Picture, shadow map and mirror. */ private views: View[] = []; private camTan = 0; private fineAt = 1; private gone: number[] = []; private windy: number[] = [];
+  private cols: (RAPIER.Collider | null)[] = []; private grid = new Map<number, number[]>(); private view = new Map<number, Cell>(); private cells: Cell[] = []; private close = new Uint8Array(256); private closeList: number[] = []; private spare: number[] = []; /** The simple versions of all of them, for the graphics chip. */ private stock: Stock | null = null; /** Picture, shadow map and mirror. */ private views: View[] = []; private camTan = 0; private fineAt = 1; private gone: number[] = []; private windy: number[] = [];
   private rigid: Rigid[] = []; private light: Light[] = []; private later: Later[] = []; private jets: Jet[] = []; private lightAt = 0; private fresh = 0;
   private draw: Draw | null; private col = new THREE.Color(); private dirty = true; private camAt = v3(1e9); private camDir = v3(); private clock = 0; private windT = 0; private fast: Vehicle[] = [];
   private signals: { i: number; group: number; phase: number; from: number; per: number; lit: number }[] | null = null; private lens: THREE.Mesh | null = null; private lensT = 0;
@@ -167,14 +184,14 @@ export class Props implements IProps {
   private soft(): number { return this.g.physics.groups(Layer.DEBRIS, Layer.WORLD | Layer.PROP | Layer.SETPIECE); }
   private hard(): number { return this.g.physics.groups(Layer.DEBRIS, Layer.WORLD | Layer.PROP | Layer.SETPIECE | Layer.DEBRIS); }
   private heavy(): number { return this.g.physics.groups(Layer.DEBRIS, Layer.ALL); }
-  get standing(): number { return this.n - this.gone.length; }
+  get standing(): number { return this.n - this.gone.length - this.unseen; } /** Placed, but not there yet. */ private unseen = 0;
 
   // ================================================================== placing
-  private mesh(name: string): PackedMesh | null { const a = this.g.assets; return a?.has?.(name) ? (a.mesh(name) as PackedMesh) : null; }
+  private mesh(name: string): PackedMesh | null { const a = this.g.assets; return a?.has?.(name) ? (a.mesh(name) as PackedMesh) : (partMesh(name) as PackedMesh | null); }
   private piece(name: string, shape?: PropShape): Piece {
     let p = this.pieces.get(name); if (p) return p;
     const m = this.mesh(name), h = m ? v3((m.hi.x - m.lo.x) / 2, (m.hi.y - m.lo.y) / 2, (m.hi.z - m.lo.z) / 2) : v3(.3, .2, .3), o = m?.meta?.off, s = m?.meta?.shape === 'ball' ? 'ball' : m?.meta?.shape === 'cyl' ? (m.meta.axis === 'x' ? 'cylx' : 'cyl') : shape ?? 'box', size = Math.hypot(h.x, h.y, h.z);
-    p = { name, mesh: m, lo: this.mesh(name + '_lo'), reach: clamp(12 + size * 8, 16, 30), off: o ? v3(o[0], o[1], o[2]) : v3(), half: h, shape: s, solid: null, size }; this.pieces.set(name, p); return p;
+    p = { name, mesh: m, lo: this.mesh(name + '_lo'), reach: clamp(12 + size * 8, 16, 30), off: o ? v3(o[0], o[1], o[2]) : v3(), half: h, shape: s, solid: null, size, part: name.startsWith('h_') }; this.pieces.set(name, p); return p;
   }
   /** Sort the triangles of a mesh: shapes that matter from far away first. */
   private thin(m: PackedMesh | null): { ix: Uint32Array; cut: number[] } {
@@ -190,11 +207,11 @@ export class Props implements IProps {
     const at = this.kindOf.get(type); if (at !== undefined) return this.kinds[at];
     const def = PROPS[type]; if (!def) throw new Error(`Unknown prop "${type}"`);
     const mesh = this.mesh(def.mesh), pieces: Piece[] = []; for (let k = 0; this.mesh(`${def.mesh}_k${k}`); k++) { const q = this.piece(`${def.mesh}_k${k}`, def.shape); pieces.push(q); if (!def.pieces.includes(q.name)) def.pieces.push(q.name); }
-    const D = this.draw, k: Kind = { i: this.kinds.length, def, car: type.startsWith('parked_'), mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
+    const D = this.draw, k: Kind = { i: this.kinds.length, def, car: type.startsWith('parked_'), mesh, pieces, count: 0, cull2: (def.cullDist ?? 200) ** 2, radius: Math.hypot(def.half.x, def.half.z), height: def.half.y * 2, lod2: clamp(12 + def.half.y * 4.5 + Math.max(def.half.x, def.half.z) * 8, 16, 38) ** 2, lo: this.mesh(def.mesh + '_lo') ?? mesh, near: D && mesh && !def.part ? new Batch(D, mesh) : null, ...(D ? this.thin(this.mesh(def.mesh + '_lo') ?? mesh) : { ix: new Uint32Array(0), cut: [0, 0, 0, 0] }) };
     this.kinds.push(k); this.kindOf.set(type, k.i); return k;
   }
   private room(): void {
-    if (this.n < this.type.length) return; const up = <T extends Float32Array | Uint8Array | Int32Array>(a: T): T => { const b = new (a.constructor as any)(a.length * 2); b.set(a); return b; };
+    if (this.n < this.type.length) return; const k = this.n < 16384 ? 2 : 1.25, up = <T extends Float32Array | Uint8Array | Int32Array>(a: T): T => { const b = new (a.constructor as any)(a.length * k); b.set(a); return b; };
     this.type = up(this.type); this.state = up(this.state); this.pos = up(this.pos); this.size = up(this.size); this.tint = up(this.tint); this.mats = up(this.mats); this.close = up(this.close);
   }
   add(type: string, pos: V3, heading: number, scale = 1, tint?: number): number {
@@ -202,10 +219,12 @@ export class Props implements IProps {
     const o = i * 4, s = Math.sin(heading), c = Math.cos(heading), m = this.mats, a = i * 16; this.pos[o] = pos.x; this.pos[o + 1] = pos.y; this.pos[o + 2] = pos.z; this.pos[o + 3] = heading;
     m[a] = c * scale; m[a + 2] = -s * scale; m[a + 5] = scale; m[a + 8] = s * scale; m[a + 10] = c * scale; m[a + 12] = pos.x; m[a + 13] = pos.y; m[a + 14] = pos.z; m[a + 15] = 1;
     const t = tint ?? (d.tints.length ? d.tints[Math.abs(Math.round(pos.x * 7.3 + pos.z * 13.7)) % d.tints.length] : WHITE), q = lin(t, this.col); this.tint[i * 3] = q.r; this.tint[i * 3 + 1] = q.g; this.tint[i * 3 + 2] = q.b;
-    const ph = this.g.physics, R = ph.R, h = d.half, desc = d.shape === 'cyl' ? R.ColliderDesc.cylinder(h.y * scale, h.x * scale) : R.ColliderDesc.cuboid(h.x * scale, h.y * scale, h.z * scale);
-    const col = ph.world.createCollider(desc.setTranslation(pos.x, pos.y + h.y * scale, pos.z).setRotation(quatFromHeading(TQ, heading)).setFriction(.35).setRestitution(.1).setCollisionGroups(ph.groups(Layer.PROP, Layer.VEHICLE | Layer.DEBRIS))); ph.tag(col, { kind: 'prop', index: i }); this.cols.push(col);
+    const ph = this.g.physics, R = ph.R, h = d.half; if (d.part) this.cols.push(null); else { const desc = d.shape === 'cyl' ? R.ColliderDesc.cylinder(h.y * scale, h.x * scale) : R.ColliderDesc.cuboid(h.x * scale, h.y * scale, h.z * scale);
+    const col = ph.world.createCollider(desc.setTranslation(pos.x, pos.y + h.y * scale, pos.z).setRotation(quatFromHeading(TQ, heading)).setFriction(.35).setRestitution(.1).setCollisionGroups(ph.groups(Layer.PROP, Layer.VEHICLE | Layer.DEBRIS))); ph.tag(col, { kind: 'prop', index: i }); this.cols.push(col); }
+    if (!d.part || d.part === 'wall' || d.part === 'up') { // floors, ruins, letters and furniture are for the eye: no car and no blast looks for them
+   
     const ck = key(Math.floor(pos.x / CELL), Math.floor(pos.z / CELL)); let l = this.grid.get(ck); if (!l) this.grid.set(ck, (l = [])); l.push(i);
-    if (Math.max(h.x, h.z) * scale > LONG) for (const e of [-1, -.5, .5, 1]) { const u = h.x > h.z ? h.x * scale * e : 0, w = h.x > h.z ? 0 : h.z * scale * e, q2 = key(Math.floor((pos.x + c * u + s * w) / CELL), Math.floor((pos.z - s * u + c * w) / CELL)); let g2 = this.grid.get(q2); if (!g2) this.grid.set(q2, (g2 = [])); if (!g2.includes(i)) g2.push(i); } // a wagon is found at both ends too, not only from its middle
+    if (Math.max(h.x, h.z) * scale > LONG) for (const e of [-1, -.5, .5, 1]) { const u = h.x > h.z ? h.x * scale * e : 0, w = h.x > h.z ? 0 : h.z * scale * e, q2 = key(Math.floor((pos.x + c * u + s * w) / CELL), Math.floor((pos.z - s * u + c * w) / CELL)); let g2 = this.grid.get(q2); if (!g2) this.grid.set(q2, (g2 = [])); if (!g2.includes(i)) g2.push(i); } /* a wagon is found at both ends too, not only from its middle */ }
     const vx = Math.floor(pos.x / VCELL), vz = Math.floor(pos.z / VCELL), vk = key(vx, vz); let v = this.view.get(vk); if (!v) { this.view.set(vk, (v = new Cell((vx + .5) * VCELL, (vz + .5) * VCELL))); this.cells.push(v); } v.list.push(i); v.dirty = true;
     if (d.windTopple !== undefined) this.windy.push(i); this.dirty = true; this.signals = null; return i;
   }
@@ -250,12 +269,12 @@ export class Props implements IProps {
   private owner(v: Vehicle): ActorId { return v.kind !== 'player' && v.instigator && v.instigatorUntil > this.g.time.now ? v.instigator : v.id; }
   private ram(v: Vehicle, i: number, speed: number): void {
     const k = this.kinds[this.type[i]], d = k.def, vn = v.vel.x * this.hitX + v.vel.z * this.hitZ; if (vn <= .3) return;
-    const kg = v.def.handling.mass * v.mods.mass, ram = Math.max(1, v.mods.ram), eff = Math.max(vn, speed * SMASH.glance) * this.massK(kg) * ram * (v.boosting ? 1.2 : 1), need = d.breakSpeed * Math.sqrt(this.size[i]);
-    if (eff < d.push) return; const nx = this.hitX, nz = this.hitZ, by = this.owner(v); if (this.hold?.(i, by)) return;
-    if (eff < need) { set3(P, v.vel.x * .75 + nx, 1.2, v.vel.z * .75 + nz); this.fell(i, P, eff, by, true); return; }
+    const kg = v.def.handling.mass * v.mods.mass, ram = Math.max(1, v.mods.ram), eff = Math.max(vn, speed * SMASH.glance) * this.massK(kg) * ram * (v.boosting ? 1.2 : 1), own = d.part ? this.keeper : null, soft = own?.ease(i, v) ?? 1, need = d.breakSpeed * Math.sqrt(this.size[i]) * soft;
+    if (eff < (own ? need : d.push)) return; const nx = this.hitX, nz = this.hitZ, by = this.owner(v); if (this.hold?.(i, by)) return;
+    if (eff < need) { set3(P, v.vel.x * .75 + nx, 1.2, v.vel.z * .75 + nz); this.how = 'car'; this.fell(i, P, eff, by, true); return; }
     // the price: a tuned share of a real collision, along the line of the hit
-    const M = d.mass * this.size[i], share = Math.min(SMASH.lossMax, (M / (M + kg)) * (v.boosting ? SMASH.lossBoost : SMASH.loss) / ram), dv = Math.max(vn, 0) * share;
-    this.fell(i, v.vel, eff, by, false);
+    const M = d.mass * this.size[i], share = Math.min(SMASH.lossMax, (M / (M + kg)) * (v.boosting ? SMASH.lossBoost : SMASH.loss) / ram), dv = Math.max(vn, 0) * (own ? own.toll(i, v, share) : share);
+    this.how = 'car'; this.fell(i, v.vel, eff, by, false);
     if (dv > .05) { set3(A, -nx * dv * kg, 0, -nz * dv * kg); if (M > 140) { const side = clamp((this.pos[i * 4] - v.pos.x) * v.right.x + (this.pos[i * 4 + 2] - v.pos.z) * v.right.z, -1, 1) * .16, c = v.def.handling.comY; set3(B, v.pos.x + v.right.x * side + v.up.x * c, v.pos.y + v.right.y * side + v.up.y * c, v.pos.z + v.right.z * side + v.up.z * c); this.g.vehicles.kick(v, A, B); } else this.g.vehicles.kick(v, A); }
   }
   /** The solver reported a real contact with a standing prop. */
@@ -281,7 +300,7 @@ export class Props implements IProps {
   where(i: number): V3 { return v3(this.pos[i * 4], this.pos[i * 4 + 1], this.pos[i * 4 + 2]); }
   /** Whole things that explode, within r metres of a place. */
   explosives(x: number, z: number, r: number): number[] { const out: number[] = []; for (let i = 0; i < this.n; i++) if (this.state[i] === STAND && this.kinds[this.type[i]].def.effect === 'explode' && Math.hypot(this.pos[i * 4] - x, this.pos[i * 4 + 2] - z) <= r) out.push(i); return out; }
-  smash(i: number, vel: V3, force: number, by: ActorId): void { if (i >= 0 && i < this.n && this.state[i] === STAND) { copy3(P, vel); this.fell(i, P, Math.max(this.kinds[this.type[i]].def.breakSpeed, force * 16), by, false); } }
+  smash(i: number, vel: V3, force: number, by: ActorId): void { if (i >= 0 && i < this.n && this.state[i] === STAND) { copy3(P, vel); this.how = 'shot'; this.fell(i, P, Math.max(this.kinds[this.type[i]].def.breakSpeed, force * 16), by, false); } }
   smashInRadius(pos: V3, r: number, power: number, by: ActorId): number {
     let hits = 0; const R = r + 1.5, x0 = Math.floor((pos.x - R) / CELL), x1 = Math.floor((pos.x + R) / CELL), z0 = Math.floor((pos.z - R) / CELL), z1 = Math.floor((pos.z + R) / CELL);
     for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) {
@@ -290,7 +309,8 @@ export class Props implements IProps {
         const i = l[q]; if (this.state[i] !== STAND) continue; const o = i * 4, k = this.kinds[this.type[i]], s = this.size[i], dx = this.pos[o] - pos.x, dz = this.pos[o + 2] - pos.z, y0 = this.pos[o + 1], dy = pos.y < y0 ? y0 - pos.y : Math.max(0, pos.y - y0 - k.height * s), flat = Math.max(0, Math.hypot(dx, dz) - k.radius * s * .8), d = Math.hypot(flat, dy);
         if (d > r) continue; const near = 1 - d / r, eff = power * (.55 + .9 * near); if (eff < k.def.breakSpeed * .62 || this.hold?.(i, by)) continue;
         const h = Math.hypot(dx, dz) || 1, push = power * (.35 + near); hits++; const vx = (dx / h) * push, vz = (dz / h) * push, vy = 1 + power * .28 * near;
-        if (k.def.effect === 'explode' || this.fresh > 26) this.queue(Job.Break, .05 + d * .022 + this.g.rng.next() * .05, i, 0, 0, 0, vx, vy, vz, eff, by); else { set3(P, vx, vy, vz); this.fell(i, P, eff, by, false); }
+        if (k.def.effect === 'explode' && this.boom?.lit(i, d, eff, by)) continue;
+        if (k.def.effect === 'explode' || this.fresh > 26) this.queue(Job.Break, .05 + d * .022 + this.g.rng.next() * .05, i, 0, 0, 0, vx, vy, vz, eff, by); else { set3(P, vx, vy, vz); this.how = 'blast'; this.fell(i, P, eff, by, false); }
       }
     }
     return hits + (this.glass?.blast(pos, r, power, by) ?? 0);
@@ -301,7 +321,7 @@ export class Props implements IProps {
   }
   private run(l: Later): void {
     set3(P, l.vx, l.vy, l.vz);
-    if (l.job === Job.Break) { if (this.state[l.i] === STAND) this.fell(l.i, P, l.k, l.by, false); return; }
+    if (l.job === Job.Break) { this.how = 'blast'; if (this.state[l.i] === STAND) this.fell(l.i, P, l.k, l.by, false); return; }
     set3(B, l.x, l.y, l.z);
     if (l.job === Job.Boom) { const b = this.kinds[this.type[l.i]].def.blast ?? [9, 9]; this.g.physics.explode(B, b[0], b[1], l.by); this.g.fx?.shake(.25 + b[1] * .02, B); }
     else this.g.fx?.burst('sparks', B, { vel: P, power: l.k, count: Math.round(10 + 14 * l.k) });
@@ -310,8 +330,9 @@ export class Props implements IProps {
   /** Take one prop down. vel = speed of what hit it, eff = effective closing speed, shoved = only pushed loose. */
   private fell(i: number, vel: V3, eff: number, by: ActorId, shoved: boolean): void {
     const g = this.g, o = i * 4, k = this.kinds[this.type[i]], d = k.def, s = this.size[i], x = this.pos[o], y = this.pos[o + 1], z = this.pos[o + 2], head = this.pos[o + 3], rng = g.rng, vx = vel.x, vy = vel.y, vz = vel.z, sp = Math.hypot(vx, vz);
-    this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.smashed++; this.hide(i); (g.gfx as any)?.lampsOff?.(i);
-    const crowded = this.fresh > 30, flat = sp > .5 ? 1 / sp : 0, dx = vx * flat, dz = vz * flat, whole = !crowded || d.topple;
+    this.state[i] = GONE; this.cols[i]?.setEnabled(false); this.gone.push(i); this.smashed++; this.hide(i); (g.gfx as any)?.lampsOff?.(i);
+    if (d.part) { const how = this.how, on = v3(vx, vy, vz); /* a wall: torn pieces, and then the house looks what that means */ this.shatter(k, i, x, y, z, quatFromHeading(TQ, head), s, vx * .8, vy, vz * .8, by, this.tint[i * 3], this.tint[i * 3 + 1], this.tint[i * 3 + 2]); g.events.emit('smash', { type: 'house_wall' /* one name for all of them on the score */, value: d.value, force: clamp(.4 + eff / 25, .5, 2), pos: v3(x, y + d.half.y * s, z), vel: v3(vx, vy, vz), material: d.material, big: false, instigator: by }); this.keeper?.broke(i, on, eff, by, how); return; }
+    this.body = null; const crowded = this.fresh > 30, flat = sp > .5 ? 1 / sp : 0, dx = vx * flat, dz = vz * flat, whole = !crowded || d.topple;
     if (d.topple && !(eff > 44 && k.pieces.length > 2 && rng.chance(.3))) {
       // hinge at the foot: the top goes over in the direction of the hit, a fast hit also throws the whole thing
       const lean = sp > .5 ? 1 : 0, a = rng.next() * 6.283, tx = lean ? dx : Math.cos(a), tz = lean ? dz : Math.sin(a), hy = d.half.y * s, throwK = clamp((sp - 9) / 30, 0, 1), w = clamp(.75 + sp * .045, .8, 2.6) * Math.min(1, 4 / hy + .35), carry = Math.max(0, w * hy * .55 * (1 - throwK) + sp * .62 * throwK);
@@ -319,7 +340,7 @@ export class Props implements IProps {
     } else if (k.pieces.length === 0 || shoved || (whole && eff < d.breakSpeed * d.whole)) {
       const r = this.whole(i, k, by, SMASH.life); if (r) { const light = clamp(60 / d.mass, .25, 1.1), slow = d.mass > HEAVY ? HEAVE : 1; set3(A, vx * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light, shoved ? .6 : 1.2 + sp * .16 * light, vz * slow * lerp(.75, 1.05, rng.next()) + rng.range(-1, 1) * sp * .10 * light); r.body.setLinvel(A, true); const w = (shoved ? .8 : clamp(sp * .4, 2, 13) * Math.min(1, light + .2)) * slow; set3(W, dz * w + rng.range(-.4, .4) * w, rng.range(-.7, .7) * w, -dx * w + rng.range(-.4, .4) * w); r.body.setAngvel(W, true); r.grace = shoved ? 0 : .5; }
     } else this.shatter(k, i, x, y, z, quatFromHeading(TQ, head), s, vx, vy, vz, by, this.tint[i * 3], this.tint[i * 3 + 1], this.tint[i * 3 + 2]);
-    this.extras(k, i, x, y, z, s, vx, vy, vz, sp, by, shoved);
+    this.extras(k, i, x, y, z, s, vx, vy, vz, sp, by, shoved); this.boom?.fell(i, d.id, this.body, sp, by, shoved);
     g.events.emit('smash', { type: d.id, value: d.value, force: clamp(.4 + eff / 25, .5, 3), pos: v3(x, y + d.half.y * s, z), vel: v3(vx, vy, vz), material: d.material, big: d.value >= 180 || d.mass >= 200, instigator: by });
   }
   /** Every piece leaves where it stood, with the speed of the hit plus its own ideas. High parts lag, so they rain over the car. */
@@ -328,7 +349,7 @@ export class Props implements IProps {
     for (let e = 0; e < n && made < max; e++) {
       const c = k.pieces[(e + i) % n]; if (max < n && c.size < .35) continue; TQ.x = qx; TQ.y = qy; TQ.z = qz; TQ.w = qw; rotate(A, TQ, c.off); const up = clamp(c.off.y / Math.max(.5, k.height), 0, 1), ox = A.x, oz = A.z;
       const small = s * (1 - .34 * clamp((c.size - .75) / .9, 0, 1)); // a whole shop counter tumbling over the bonnet hides the road: the biggest slabs lose their edges as they break off
-      const r = this.spawn(c, x + ox * s, y + A.y * s + .03, z + oz * s, TQ, small, by); if (!r) break; made++; this.setMass(r, Math.max(2, (d.mass / n) * clamp(c.size, .5, 1.4))); r.r = cr; r.g = cg; r.b = cb;
+      const r = this.spawn(c, x + ox * s, y + A.y * s + .03, z + oz * s, TQ, small, by, !!d.part); if (!r) break; made++; this.setMass(r, Math.max(2, (d.mass / n) * clamp(c.size, .5, 1.4))); r.r = cr; r.g = cg; r.b = cb;
       const f = lerp(1.08, .50, up) * rng.range(.72, 1.08), big = clamp((c.size - .6) / 1.2, 0, 1), way = rng.range(-1, 1), side = (way + Math.sign(way || 1) * big * .9) * (1.2 + sp * (.13 + big * .07)), l = Math.hypot(ox, oz) + .3, out = 1.2 + sp * .07;
       set3(A, vx * f + (ox / l) * out - (vz / (sp || 1)) * side, vy * .5 + 1.4 + sp * .075 * (1 + up) + rng.next() * (1.5 + sp * .05) * (1 - big * .5), vz * f + (oz / l) * out + (vx / (sp || 1)) * side); r.body.setLinvel(A, true);
       const w = clamp(2 + sp * .32, 2, 15) * (.5 + rng.next()) / Math.max(.7, c.size); set3(W, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); r.body.setAngvel(W, true);
@@ -344,7 +365,7 @@ export class Props implements IProps {
     set3(B, x, mid, z); set3(A, vx * .5, 2, vz * .5);
     switch (d.effect) {
       case 'hydrant': { const j = this.jets.find((q) => !q.on) ?? this.jets[0]; j.on = true; j.x = x; j.y = y; j.z = z; j.t = 8; break; }
-      case 'explode': if (!shoved) this.queue(Job.Boom, sp > 4 ? .07 : .02, i, x + vx * .06, mid, z + vz * .06, 0, 0, 0, 1, by); break;
+      case 'explode': if (!shoved && !this.boom?.up(i, x + vx * .06, mid, z + vz * .06, by, sp > 4 ? .07 : .02)) this.queue(Job.Boom, sp > 4 ? .07 : .02, i, x + vx * .06, mid, z + vz * .06, 0, 0, 0, 1, by); break;
       case 'sparks': if (d.topple) this.queue(Job.Spark, .12, i, x + vx * .05, y + d.half.y * 1.9, z + vz * .05, vx * .3, 1, vz * .3, 1, by); break; // the head shorts out as it starts to fall
     }
   }
@@ -356,17 +377,17 @@ export class Props implements IProps {
     else c = p.shape === 'cyl' ? new R.Cylinder(Math.max(m, h.y * k), Math.max(h.x, h.z) * k) : p.shape === 'cylx' ? new R.Cylinder(Math.max(m, h.x * k), Math.max(h.y, h.z) * k) : new R.Cylinder(Math.max(m, h.z * k), Math.max(h.x, h.y) * k);
     if (s === 1) p.solid = c; return c;
   }
-  private free(): Rigid | null {
-    let best: Rigid | null = null, score = -1; const c = this.camAt;
+  private free(house = false): Rigid | null {
+    let best: Rigid | null = null, score = -1; const c = this.camAt; let full = false; if (house) { let n = 0; for (const r of this.rigid) if (r.on && r.house) n++; full = n >= HOUSE; }
     for (const r of this.rigid) {
-      if (!r.on) return r; let s = r.age / r.life + (r.sleep ? .5 : 0) - Math.min(.3, r.mesh.size * .1); if (r.age < .4) s -= 2;
+      if (!r.on) { if (full) continue; return r; } if (full && !r.house) continue; let s = r.age / r.life + (r.sleep ? .5 : 0) - Math.min(.3, r.mesh.size * .1); if (r.age < .4) s -= 2;
       if (this.draw) { const x = r.p.x - c.x, z = r.p.z - c.z; if (x * this.camDir.x + z * this.camDir.z < -2) s += 2; } if (s > score) { score = s; best = r; }
     }
     if (best) this.retire(best); return best;
   }
   /** Wake a pooled body as a copy of `p`, mesh origin at x y z. */
-  private spawn(p: Piece, x: number, y: number, z: number, q: Q4, s: number, by: ActorId): Rigid | null {
-    const r = this.free(); if (!r) return null; const b = r.body, half = Math.SQRT1_2;
+  private spawn(p: Piece, x: number, y: number, z: number, q: Q4, s: number, by: ActorId, house = false): Rigid | null {
+    const r = this.free(house); if (!r) return null; r.house = house; const b = r.body, half = Math.SQRT1_2;
     r.on = true; r.uid++; r.mesh = p; r.kind = -1; r.prop = -1; r.age = 0; r.life = SMASH.life * (.8 + this.g.rng.next() * .4); r.shrink = 0; r.glow = 1; r.cool = .25; r.fine = true; r.grace = 0; r.sleep = false; r.scale = s; r.r = r.g = r.b = 1; r.by = by; r.dx = r.dy = r.dz = 0;
     r.ref.instigator = by; r.ref.until = this.g.time.now + SMASH.credit; r.half.x = p.half.x * s; r.half.y = p.half.y * s; r.half.z = p.half.z * s;
     r.col.setShape(this.shapeOf(p, s)); if (p.shape === 'cylx') r.col.setRotationWrtParent({ x: 0, y: 0, z: half, w: half }); else if (p.shape === 'cylz') r.col.setRotationWrtParent({ x: half, y: 0, z: 0, w: half }); else r.col.setRotationWrtParent(IDQ);
@@ -379,12 +400,12 @@ export class Props implements IProps {
     const s = this.size[i], o = i * 4, h = k.def.half; let p = this.pieces.get('=' + k.def.id);
     if (!p) this.pieces.set('=' + k.def.id, (p = { name: k.def.mesh, mesh: k.mesh, lo: k.lo === k.mesh ? null : k.lo, reach: Math.sqrt(k.lod2) * .77, off: v3(), half: v3(h.x, h.y, h.z), shape: k.def.shape, solid: null, size: Math.hypot(h.x, h.y, h.z) }));
     const r = this.spawn(p, this.pos[o], this.pos[o + 1] + h.y * s + .04, this.pos[o + 2], quatFromHeading(TQ, this.pos[o + 3]), s, by); if (!r) return null;
-    r.kind = k.i; r.prop = i; r.dy = -h.y * s; r.life = life; r.r = this.tint[i * 3]; r.g = this.tint[i * 3 + 1]; r.b = this.tint[i * 3 + 2]; this.setMass(r, k.def.mass * s); this.fresh += 1; return r;
+    r.kind = k.i; r.prop = i; r.dy = -h.y * s; r.life = life; r.r = this.tint[i * 3]; r.g = this.tint[i * 3 + 1]; r.b = this.tint[i * 3 + 2]; this.setMass(r, k.def.mass * s); this.fresh += 1; this.body = r; return r;
   }
   private retire(r: Rigid): void { if (!r.on) return; r.on = false; r.body.setEnabled(false); r.ref.instigator = 0; r.ref.until = 0; }
   debris(mesh: string, pos: V3, rot: Q4, vel: V3, spin: V3, by: ActorId, opts?: { tint?: number; life?: number; mass?: number; half?: V3 }): void {
     const p = this.piece(mesh); if (opts?.half && !p.mesh) { p.half.x = opts.half.x; p.half.y = opts.half.y; p.half.z = opts.half.z; }
-    TQ.x = rot.x; TQ.y = rot.y; TQ.z = rot.z; TQ.w = rot.w; const r = this.spawn(p, pos.x, pos.y, pos.z, TQ, 1, by); if (!r) return; this.setMass(r, opts?.mass ?? Math.max(2, p.size * 22)); if (opts?.life) r.life = opts.life;
+    TQ.x = rot.x; TQ.y = rot.y; TQ.z = rot.z; TQ.w = rot.w; const r = this.spawn(p, pos.x, pos.y, pos.z, TQ, 1, by); this.last = r; if (!r) return; this.setMass(r, opts?.mass ?? Math.max(2, p.size * 22)); if (opts?.life) r.life = opts.life;
     if (opts?.tint !== undefined) { const c = lin(opts.tint, this.col); r.r = c.r; r.g = c.g; r.b = c.b; } r.body.setLinvel(vel, true); r.body.setAngvel(spin, true); this.fresh += 1;
   }
   /** Cars push loose things away without feeling them. Whole props that are hit again burst. */
@@ -401,7 +422,7 @@ export class Props implements IProps {
         const ex = H.x * m + low + Math.max(0, r.half.y - low) * ax, ez = H.z * m + low + Math.max(0, r.half.y - low) * az + v.speed * dt; if (Math.abs(lx) > ex || Math.abs(lz) > ez || Math.abs(dy) > H.y * m + .5 + low) continue;
         const rx = v.vel.x - r.vel.x, rz = v.vel.z - r.vel.z, rel = Math.hypot(rx, rz); if (rel < 4 || rx * dx + rz * dz < -.5) continue; const by = this.owner(v), kg = v.def.handling.mass * v.mods.mass;
         r.cool = .3; r.by = by; r.ref.instigator = by; r.ref.until = now + SMASH.credit; const k = r.kind >= 0 ? this.kinds[r.kind] : null;
-        if (r.mass > 25) { const f = -(r.mass / (r.mass + kg)) * .4 * kg / Math.max(1, v.mods.ram); set3(B, rx * f, 0, rz * f); this.g.vehicles.kick(v, B); }
+        if (r.mass > 25 && !r.house) { const f = -(r.mass / (r.mass + kg)) * .4 * kg / Math.max(1, v.mods.ram); set3(B, rx * f, 0, rz * f); this.g.vehicles.kick(v, B); }
         if (k && k.pieces.length && rel * this.massK(kg) > k.def.breakSpeed * .8) { rotate(B, r.q, set3(B, r.dx, r.dy, r.dz)); const x = r.p.x + B.x, y = r.p.y + B.y, z = r.p.z + B.z, i = r.prop; TQ.x = r.q.x; TQ.y = r.q.y; TQ.z = r.q.z; TQ.w = r.q.w; const s = r.scale, cr = r.r, cg = r.g, cb = r.b; this.retire(r); this.shatter(k, i, x, y, z, TQ, s, v.vel.x, 1, v.vel.z, by, cr, cg, cb); set3(B, r.p.x, r.p.y, r.p.z); set3(A, v.vel.x * .4, 2, v.vel.z * .4); this.g.fx?.burst(k.def.material === 'plant' ? 'leaves' : k.def.material === 'wood' ? 'splinters' : 'metal', B, { vel: A, power: .8 }); break; }
         const side = Math.sign(lx || rng.next() - .5) * (1 + rel * .16), slow = r.mass > HEAVY ? HEAVE : 1; set3(B, (v.vel.x * rng.range(.82, 1.12) + v.right.x * side) * slow, (1.6 + rel * rng.range(.05, .13)) * slow, (v.vel.z * rng.range(.82, 1.12) + v.right.z * side) * slow); r.body.setLinvel(B, true);
         const w = (clamp(rel * .35, 2, 13) * slow) / Math.max(.8, r.mesh.size); set3(W, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); r.body.setAngvel(W, true); r.sleep = false; break;
@@ -410,16 +431,38 @@ export class Props implements IProps {
   }
   private near(r: Rigid): boolean { for (const v of this.g.vehicles?.list ?? []) if (Math.hypot(v.pos.x - r.p.x, v.pos.z - r.p.z) < 2.2 + Math.min(4, r.half.y)) return true; return false; }
 
+  // ================================================================== houses (houses.ts decides, here it happens)
+  /** Part i leaves the table without a word. */ take(i: number): void { if (this.state[i] !== STAND) return; this.state[i] = GONE; this.gone.push(i); this.dirty = true; (this.g.gfx as any)?.lampsOff?.(i); }
+  /** Part i is there from now on (it was put away with veil()). */ come(i: number): void { if (this.state[i] === STAND) return; this.state[i] = STAND; this.came.push(i); this.unseen--; this.dirty = true; }
+  /** Part i waits unseen until come(). */ veil(i: number): void { if (this.state[i] !== STAND) return; this.state[i] = GONE; this.unseen++; this.dirty = true; }
+  /**
+   * A whole part comes loose and falls as one piece. real = a body of its own, else a cheap one: tip = it tips over about its foot in the direction (dx, dz), otherwise it drops to `low` and leans that way by `lean`.
+   * wait = seconds until it moves; it stands (or hangs) there until then, but only for the eye.
+   */
+  loosen(i: number, by: ActorId, o: { real?: boolean; tip?: boolean; dx?: number; dz?: number; lean?: number; low?: number; wait?: number; vx?: number; vy?: number; vz?: number; life?: number }): void {
+    if (this.state[i] !== STAND) return; const k = this.kinds[this.type[i]], a = i * 4, s = this.size[i], x = this.pos[a], y = this.pos[a + 1], z = this.pos[a + 2], rng = this.g.rng, dx = o.dx ?? 0, dz = o.dz ?? 0, p = this.piece(k.def.mesh), H = k.def.half; this.take(i); quatFromHeading(TQ, this.pos[a + 3]);
+    if (o.real) { const n = '+' + p.name; let q = this.pieces.get(n); if (!q) this.pieces.set(n, (q = { ...p, half: v3(H.x, H.y, H.z), shape: 'box', solid: null })); const r = this.spawn(q, x, y + H.y * s, z, TQ, s, by, true); if (r) { r.dy = -H.y * s; r.life = o.life ?? SMASH.life; r.r = this.tint[i * 3]; r.g = this.tint[i * 3 + 1]; r.b = this.tint[i * 3 + 2]; this.setMass(r, k.def.mass * s); set3(A, o.vx ?? 0, o.vy ?? 0, o.vz ?? 0); r.body.setLinvel(A, true); const w = o.lean ?? 1; set3(W, dz * w, rng.range(-.4, .4), -dx * w); r.body.setAngvel(W, true); return; } }
+    const l = this.light[this.lightAt]; this.lightAt = (this.lightAt + 1) % LIGHT; l.on = true; l.uid++; l.piece = p; l.age = -(o.wait ?? 0); l.life = o.life ?? SMASH.life; l.rest = false; l.rad = .1; l.floaty = l.roll = false; l.scale = s; l.fall = o.tip ? 1 : 2; l.ax = dz; l.az = -dx; l.th = .02; l.om = o.tip ? .25 + rng.next() * .3 : (o.lean ?? .2) * 1.6; l.k = o.lean ?? .2; l.low = o.low ?? y;
+    set3(l.p, x, y, z); set3(l.v, o.vx ?? 0, o.vy ?? 0, o.vz ?? 0); l.q0.x = l.q.x = TQ.x; l.q0.y = l.q.y = TQ.y; l.q0.z = l.q.z = TQ.z; l.q0.w = l.q.w = TQ.w; l.r = this.tint[i * 3]; l.g = this.tint[i * 3 + 1]; l.b = this.tint[i * 3 + 2];
+  }
+  /** Quietly as it was: the props from .. to stand again, those that came later are gone. Only for places nobody sees. */
+  rebuild(from: number, to: number, late: readonly number[]): void {
+    const mine = (i: number): boolean => i >= from && i < to, off = new Set(late); let w = 0, a = 0, b = 0;
+    for (const i of this.gone) { if (!mine(i)) { this.gone[w++] = i; continue; } a++; if (!off.has(i)) { this.state[i] = STAND; this.cols[i]?.setEnabled(true); (this.g.gfx as any)?.lampsOn?.(i); } } this.gone.length = w; w = 0;
+    for (const i of this.came) { if (!mine(i)) { this.came[w++] = i; continue; } b++; this.state[i] = GONE; this.unseen++; } this.came.length = w; this.dirty = true;
+    if (a || b) (this.g as unknown as { replay?: { tape?: { forget?(gone: number, came: number): void } } }).replay?.tape?.forget?.(a, b);
+  }
+
   // ================================================================== debris: cheap little bits
   private fling(mesh: string, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
-    const l = this.light[this.lightAt]; this.lightAt = (this.lightAt + 1) % LIGHT; const p = this.piece(mesh), rng = this.g.rng; l.on = true; l.uid++; l.piece = p; l.age = 0; l.life = rng.range(3.5, 6); l.rest = false; l.rad = p.shape === 'ball' ? p.half.x : Math.min(p.half.x, p.half.y, p.half.z) + .02; l.floaty = mesh === 'd_paper'; l.roll = p.shape === 'ball' || mesh === 'd_can' || mesh === 'd_wheel';
+    const l = this.light[this.lightAt]; this.lightAt = (this.lightAt + 1) % LIGHT; const p = this.piece(mesh), rng = this.g.rng; l.on = true; l.uid++; l.piece = p; l.age = 0; l.life = rng.range(3.5, 6); l.rest = false; l.rad = p.shape === 'ball' ? p.half.x : Math.min(p.half.x, p.half.y, p.half.z) + .02; l.floaty = mesh === 'd_paper'; l.roll = p.shape === 'ball' || mesh === 'd_can' || mesh === 'd_wheel'; l.fall = 0; l.scale = 1;
     set3(l.p, x, y, z); set3(l.v, vx, vy, vz); const w = l.floaty ? 6 : 14; set3(l.w, rng.range(-w, w), rng.range(-w, w), rng.range(-w, w)); const a = rng.next() * 6.28; l.q.x = 0; l.q.y = Math.sin(a / 2); l.q.z = 0; l.q.w = Math.cos(a / 2);
     const c = lin(mesh === 'd_fruit' ? rng.pick(FRUIT) : mesh === 'd_can' ? rng.pick(CANS) : WHITE, this.col); l.r = c.r; l.g = c.g; l.b = c.b;
   }
   private stepLight(dt: number): void {
     const wd = this.g.world, G = this.g.physics.gravity; let n = 0;
     for (const l of this.light) {
-      if (!l.on) continue; n++; l.age += dt; if (l.age > l.life + SMASH.fade) { l.on = false; continue; } if (l.rest) continue; const p = l.p, v = l.v;
+      if (!l.on) continue; n++; l.age += dt; if (l.age > l.life + SMASH.fade) { l.on = false; continue; } if (l.rest) continue; const p = l.p, v = l.v; if (l.fall) { this.stepFall(l, dt, G); continue; }
       if (l.floaty) { const k = Math.exp(-1.6 * dt); v.x *= k; v.z *= k; v.y = Math.max(-1.6, v.y - 9 * dt); v.x += Math.sin(l.age * 5 + l.life * 9) * 3 * dt; } else v.y -= G * dt;
       p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt; const gy = (wd?.groundY ? wd.groundY(p.x, p.z) : 0) + l.rad;
       if (p.y < gy) {
@@ -428,6 +471,14 @@ export class Props implements IProps {
       const a = Math.hypot(l.w.x, l.w.y, l.w.z); if (a > .01) { const h = a * dt * .5, s = Math.sin(h) / a; TQ.x = l.w.x * s; TQ.y = l.w.y * s; TQ.z = l.w.z * s; TQ.w = Math.cos(h); qmul(l.q, TQ, l.q); const m = 1 / Math.hypot(l.q.x, l.q.y, l.q.z, l.q.w); l.q.x *= m; l.q.y *= m; l.q.z *= m; l.q.w *= m; }
     }
     this.stats.light = n;
+  }
+  /** A whole panel comes down by itself: no collisions, so it can never touch a car. It tips over about its foot, or it drops, and one small bounce tells how heavy it is. */
+  private stepFall(l: Light, dt: number, G: number): void {
+    const p = l.p, H = l.piece.half.y * 2 * l.scale; if (l.age < 0) return;
+    if (l.fall === 1) { l.om += 1.5 * G / Math.max(.8, H) * Math.sin(l.th + .05) * dt; l.th += l.om * dt; if (p.y > l.low) { l.v.y -= G * dt; p.y = Math.max(l.low, p.y + l.v.y * dt); } p.x += l.v.x * dt; p.z += l.v.z * dt; }
+    else { l.v.y -= G * dt; p.x += l.v.x * dt; p.y += l.v.y * dt; p.z += l.v.z * dt; l.th = Math.min(l.k, l.th + l.om * dt); }
+    if (l.fall === 1 ? l.th >= l.k : p.y <= l.low) { const hard = l.fall === 1 ? l.om * H * .5 : -l.v.y; if (l.fall === 1) { l.th = l.k; l.om *= -.16; l.v.x = l.v.z = 0; } else { p.y = l.low; l.v.y *= -.16; l.v.x *= .4; l.v.z *= .4; } if (hard > 2.5) this.keeper?.landed(l.fall === 1 ? set3(W, p.x + l.az * H * .5, p.y + .2, p.z - l.ax * H * .5) : p, l.piece.half); if (hard < 1.2) { l.rest = true; if (l.fall === 2) l.th = l.k; } }
+    const h = l.th / 2, s = Math.sin(h); TQ.x = l.ax * s; TQ.y = 0; TQ.z = l.az * s; TQ.w = Math.cos(h); qmul(l.q, TQ, l.q0);
   }
   /** Lie flat, so nothing stops balancing on a corner. */
   private settle(l: Light): void { l.rest = true; const yaw = Math.atan2(2 * (l.q.w * l.q.y + l.q.x * l.q.z), 1 - 2 * (l.q.y * l.q.y + l.q.x * l.q.x)), h = l.piece.half, flat = h.z < h.y; if (flat) { quatFromHeading(TQ, yaw); qmul(l.q, TQ, { x: Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 }); } else quatFromHeading(l.q, yaw); }
@@ -518,9 +569,9 @@ export class Props implements IProps {
     const a0 = this.partN; for (const r of this.rigid) if (r.see & 2) put(r, null, r.fine ? r.mesh.mesh! : r.mesh.lo!, 1e7 + r.i + r.uid * 100 + r.glow * .5 + (r.fine ? 0 : .25)); const b0 = this.partN; for (const r of this.rigid) if (r.see & 4) put(r, null, r.mesh.lo ?? r.mesh.mesh!, 2e7 + r.i + r.uid * 100 + r.glow * .5);
     if (n !== this.soupN) { this.soupN = n; changed = true; } if (!n) { if (this.soupMesh) this.soupMesh.visible = false; return; } if (!changed && !awake && this.soupStill) { this.soupMesh!.visible = true; return; } this.soupStill = !awake;
     const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(); changed = true; if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; this.soupMesh.onBeforeRender = (_r, _s, cam, geo) => { if (cam.layers.mask & 1) geo.setDrawRange(0, this.soupB); else geo.setDrawRange(this.soupA, this.soup.ni - this.soupA); }; } }
-    const N = this.partN, Q = this.parts; if (changed) { S.nv = S.ni = 0; for (let i = 0; i < N; i++) { if (i === a0) this.soupA = S.ni; if (i === b0) this.soupB = S.ni; const { r, l, m } = Q[i]; if (r) S.skin(m, r.r, r.g, r.b, r.glow, r.kind < 0); else S.skin(m, l!.r, l!.g, l!.b, 1); } if (a0 === N) this.soupA = S.ni; if (b0 === N) this.soupB = S.ni; }
+    const N = this.partN, Q = this.parts; if (changed) { S.nv = S.ni = 0; for (let i = 0; i < N; i++) { if (i === a0) this.soupA = S.ni; if (i === b0) this.soupB = S.ni; const { r, l, m } = Q[i]; if (r) S.skin(m, r.r, r.g, r.b, r.glow, r.kind < 0); else S.skin(m, l!.r, l!.g, l!.b, 1, l!.piece.part); } if (a0 === N) this.soupA = S.ni; if (b0 === N) this.soupB = S.ni; }
     let at = 0; for (let i = 0; i < N; i++) {
-      const { r, l, m: mesh } = Q[i]; if (l) { const s = (l.age > l.life ? Math.max(.001, 1 - (l.age - l.life) / SMASH.fade) : 1) * this.lensGap(l.p.x, l.p.y, l.p.z, l.piece.size); mat3(T, l.q, s, l.p.x, l.p.y, l.p.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count; continue; } if (!r) continue;
+      const { r, l, m: mesh } = Q[i]; if (l) { const s = (l.age > l.life ? Math.max(.001, 1 - (l.age - l.life) / SMASH.fade) : 1) * (l.scale ?? 1) * this.lensGap(l.p.x, l.p.y, l.p.z, l.piece.size); mat3(T, l.q, s, l.p.x, l.p.y, l.p.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count; continue; } if (!r) continue;
       const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.sqrt(TQ.x * TQ.x + TQ.y * TQ.y + TQ.z * TQ.z + TQ.w * TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * this.lensGap(ax, ay, az, r.mesh.size), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
       rotate(A, TQ, set3(A, r.dx, r.dy * z, r.dz)); mat3(T, TQ, s, ax + A.x, ay + A.y, az + A.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count;
     }
@@ -570,13 +621,14 @@ export class Props implements IProps {
 
   // ================================================================== start again
   restore(): void {
-    for (const i of this.gone) { this.state[i] = STAND; this.cols[i].setEnabled(true); this.show(i); } if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0; this.glass?.restore(); this.both = [];
-    for (const r of this.rigid) this.retire(r); for (const l of this.light) l.on = false; for (const l of this.later) l.on = false; for (const j of this.jets) j.on = false; this.fresh = 0; this.windT = 1;
+    this.boom?.reset(); // what waited to go up stands whole again
+    for (const i of this.gone) { this.state[i] = STAND; this.cols[i]?.setEnabled(true); this.show(i); } for (const i of this.came) { this.state[i] = GONE; this.unseen++; this.dirty = true; } this.came.length = 0; if (this.gone.length) { (this.g.gfx as any)?.lampsRestore?.(); this.dirty = true; } this.gone.length = 0; this.smashed = 0; this.glass?.restore(); this.both = [];
+    for (const r of this.rigid) this.retire(r); for (const l of this.light) l.on = false; for (const l of this.later) l.on = false; for (const j of this.jets) j.on = false; this.fresh = 0; this.windT = 1; this.keeper?.restore();
   }
   reset(): void { if (this.gone.length || this.smashed || this.glass?.busy) this.restore(); this.clock = 0; }
-  /** What is broken right now: props, and shop windows as negative numbers. */ get broken(): readonly number[] { const w = this.glass?.gone; if (!w?.length) return this.gone; if (this.both.length !== this.gone.length + w.length) this.both = [...this.gone, ...w]; return this.both; }
+  /** What is broken right now: props, and shop windows as negative numbers. */ get broken(): readonly number[] { const w = this.glass?.gone ?? [], h = this.keeper?.downs ?? []; if (!w.length && !h.length) return this.gone; if (this.both.length !== this.gone.length + w.length + h.length) this.both = [...this.gone, ...w, ...h]; return this.both; }
   /** Free roam goes on after a race: these were broken before, and lie nowhere any more. No noise, no points. */
-  clear(list: readonly number[]): void { for (const i of list) { if (i < 0) this.glass?.clear(i); if (i < 0 || i >= this.n || this.state[i] !== STAND) continue; this.state[i] = GONE; this.cols[i].setEnabled(false); this.gone.push(i); this.hide(i); (this.g.gfx as any)?.lampsOff?.(i); } this.dirty = true; }
+  clear(list: readonly number[]): void { for (const i of list) { if (i < 0) this.glass?.clear(i); if (i < 0 || i >= this.n || this.state[i] !== STAND) continue; this.state[i] = GONE; this.cols[i]?.setEnabled(false); this.gone.push(i); this.hide(i); (this.g.gfx as any)?.lampsOff?.(i); } this.dirty = true; this.keeper?.clear(list); }
   /** Replay (src/replay): other loose pieces to draw, and back. The physics does not hear of it. */
   borrow(rigid: Rigid[], light: Light[]): () => void { const r = this.rigid, l = this.light, k = this.clock; this.rigid = rigid; this.light = light; return () => { this.rigid = r; this.light = l; this.clock = k; this.soupStill = false; this.soupN = -1; this.dirty = true; }; }
   /** Replay: this one stands or is gone, for the picture only. Whoever uses it puts everything back. */

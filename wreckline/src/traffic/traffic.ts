@@ -18,6 +18,7 @@ import { Layer } from '../core/contracts';
 import type { V3, Vehicle, VehicleDef } from '../core/types';
 import { approach, clamp, headingOf, wrapPi } from '../core/math';
 import { graphLanes, type GraphLane } from '../world/lanes';
+import { BOTTLE_PAINT, isBottles } from '../vehicle/cookoff';
 import { ahead, Lead, onLane, Pod, probe, rollTemper, type PathPoint, type Seen } from './pod';
 
 // ---- population
@@ -25,7 +26,8 @@ import { ahead, Lead, onLane, Pod, probe, rollTemper, type PathPoint, type Seen 
 const MAX = 26, CLOSE = 72, NEAR = 110, SEEN = 170, FAR = 220, THINK = 3, /** At full boost both move out by this much, so that oncoming cars are there three seconds ahead instead of popping up in front of you. */ REACH = 100;
 /** Chance of each vehicle type. Types that the vehicles module does not know are skipped. */
 const MIX: Record<string, number> = { sedan: 32, hatch: 25, taxi: 15, van: 13, boxtruck: 8, bus: 5 };
-const HEAVY_EVERY = 38; // seconds between heavies, at least
+const HEAVY_EVERY = 26, HEAVY_MORE = 16; // seconds between heavies: at least, and at most so many more. Two of three are fuel tankers
+/** Seconds between lorries with gas bottles (vehicle/cookoff.ts knows them by their paint): the next box truck after that is one. */ const BOTTLES_EVERY = 34, BOTTLES_MORE = 24;
 /** Paint for ordinary cars: glossy night colours, a few loud ones. */
 const PAINT = [0xc4c7ca, 0x15171a, 0x22355c, 0x741420, 0x2c4a4d, 0x4a4d52, 0x8a4328, 0x33483a, 0x7a7f85, 0xb7a27c, 0x4b7391, 0xe4e4e0, 0x9a9da0, 0x1d2126, 0xe4e4e0];
 const VAN = [0xe6e6e2, 0xd6d7d6, 0x2b4a68, 0x8f4527, 0x3a3e42], TRUCK = [0xe6e6e2, 0x30465f, 0x6e2b26, 0x38524a], GLOW = [0, 0xdfe8ff, 0, 0];
@@ -45,7 +47,7 @@ export class Traffic implements ITraffic {
   private held: Pod[][] = [];                 // connector lane id -> pods that may drive through it now
   private byVehicle = new Map<Vehicle, Pod>();
   private on = true; private frame = 0; private fill = true; private slot = 0;
-  private spawnT = 0; private heavyT = 6; private checkT = 0; private honkT = 0; private turnOf = 0; private clock = 0;
+  private spawnT = 0; private heavyT = 6; private bottleT = 12; private checkT = 0; private honkT = 0; private turnOf = 0; private clock = 0;
   private T = pt(); private see: Seen = { ds: 0, lat: 0, eL: 0, eW: 0, v: 0 }; private ol = { s: 0, lat: 0 };
   private lv = { x: 0, y: 0, z: 0 }; private av = { x: 0, y: 0, z: 0 }; private o1: V3 = { x: 0, y: 0, z: 0 }; private o2: V3 = { x: 0, y: 0, z: 0 };
   private cars: { def: VehicleDef; w: number }[] = []; private heavies: VehicleDef[] = [];
@@ -63,7 +65,7 @@ export class Traffic implements ITraffic {
   }
   get count(): number { return this.pods.length; }
   setEnabled(on: boolean): void { if (on === this.on) return; this.on = on; if (on) this.fill = true; else this.clear(); }
-  reset(): void { this.clear(); this.fill = true; this.heavyT = 6; this.spawnT = this.checkT = this.honkT = this.clock = 0; this.needy.length = 0; }
+  reset(): void { this.clear(); this.fill = true; this.heavyT = 6; this.bottleT = 12; this.spawnT = this.checkT = this.honkT = this.clock = 0; this.needy.length = 0; }
 
   /** Frighten drivers nearby. Some floor it, some freeze, some swerve. */
   panic(pos: V3, radius: number): void {
@@ -461,7 +463,7 @@ export class Traffic implements ITraffic {
   private far = 0;
   private stream(dt: number): void {
     const pl = this.g.vehicles.player; if (!pl) return; this.look(); this.far = REACH * clamp((pl.speed - 48) / 27, 0, 1); // nothing changes up to 170 km/h
-    this.heavyT -= dt; this.spawnT -= dt; this.checkT -= dt;
+    this.heavyT -= dt; this.bottleT -= dt; this.spawnT -= dt; this.checkT -= dt;
     // one pod per step is checked for retirement
     if (this.pods.length) { this.turnOf = (this.turnOf + 1) % this.pods.length; if (this.retire(this.pods[this.turnOf], pl)) this.drop(this.turnOf, true); }
     if (this.checkT <= 0) {
@@ -540,13 +542,14 @@ export class Traffic implements ITraffic {
   }
   private pickDef(): VehicleDef | null {
     if (!this.cars.length) for (const d of Object.values(this.g.vehicles.defs)) { if (d.role === 'heavy') this.heavies.push(d); else if (d.role === 'traffic') this.cars.push({ def: d, w: MIX[d.id] ?? 6 }); }
-    const rng = this.g.rng; if (this.heavies.length && this.heavyT <= 0 && !this.pods.some((p) => p.v.def.role === 'heavy')) return rng.pick(this.heavies);
+    const rng = this.g.rng; /* long ones find no room in many a street: every other try goes to an ordinary car, or the streets run empty meanwhile */ if (this.heavies.length && this.heavyT <= 0 && rng.chance(0.4) && !this.pods.some((p) => p.v.def.role === 'heavy')) return this.heavies.find((d) => d.id === (rng.chance(2 / 3) ? 'tanker' : 'mixer')) ?? rng.pick(this.heavies);
+    if (this.bottleT <= 0 && rng.chance(0.4) && !this.pods.some((p) => isBottles(p.v))) { const t = this.cars.find((c) => c.def.id === 'boxtruck'); if (t) return t.def; }
     let sum = 0; for (const c of this.cars) sum += c.w; let r = rng.next() * sum; for (const c of this.cars) if ((r -= c.w) <= 0) return c.def; return this.cars[0]?.def ?? null;
   }
   private make(def: VehicleDef, lane: GraphLane, s: number, P: V3, D: V3): Pod {
     const rng = this.g.rng, temper = rollTemper(rng), speed = lane.speed * temper.pace * rng.range(0.75, 0.95); let paint = rng.pick(PAINT), paint2 = 0xdfe0df, glow = 0;
-    if (def.id === 'taxi') { paint = 0xe0a012; paint2 = 0x16171a; } else if (def.id === 'van') paint = rng.pick(VAN); else if (def.id === 'boxtruck') paint = rng.pick(TRUCK); else if (def.id === 'bus') { paint = 0x24505a; paint2 = 0xd99a1c; }
-    else if (def.role === 'heavy') { paint = 0xe2e3e0; paint2 = 0xd99a1c; this.heavyT = HEAVY_EVERY + rng.range(0, 25); } else if (rng.chance(0.14)) glow = rng.pick(GLOW); // night cruisers with underglow
+    if (def.id === 'taxi') { paint = 0xe0a012; paint2 = 0x16171a; } else if (def.id === 'van') paint = rng.pick(VAN); else if (def.id === 'boxtruck') { paint = rng.pick(TRUCK); if (this.bottleT <= 0) { paint = BOTTLE_PAINT; paint2 = 0x17181a; this.bottleT = BOTTLES_EVERY + rng.range(0, BOTTLES_MORE); } } else if (def.id === 'bus') { paint = 0x24505a; paint2 = 0xd99a1c; }
+    else if (def.role === 'heavy') { paint = 0xe2e3e0; paint2 = 0xd99a1c; this.heavyT = HEAVY_EVERY + rng.range(0, HEAVY_MORE); } else if (rng.chance(0.14)) glow = rng.pick(GLOW); // night cruisers with underglow
     const gy = this.g.world.groundY(P.x, P.z); if (Math.abs(gy - P.y) < 0.6) P.y = gy; // the ground knows best, but it knows nothing of bridges: where a ramp leaves the land the lane is right
     const v = this.g.vehicles.spawn(def.id, 'traffic', P, headingOf(D.x, D.z), { paint, paint2, glow, speed }); v.loose = false;
     const p = this.free.pop() ?? new Pod(); p.start(v, lane, s, temper, rng, this.slot++); this.choose(p); this.pods.push(p); this.byVehicle.set(v, p); return p;

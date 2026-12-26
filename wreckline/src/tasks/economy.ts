@@ -189,7 +189,7 @@ export type Upgrades = Record<UpgradeLine, number>;
 export const UPGRADE_LINES: readonly { id: UpgradeLine; name: string; blurb: string }[] = [
   { id: 'engine', name: 'Engine', blurb: 'Faster, everywhere.' },
   { id: 'armour', name: 'Armour', blurb: 'Takes and gives more.' },
-  { id: 'nitro', name: 'Nitro', blurb: 'Boost lasts longer.' },
+  { id: 'nitro', name: 'Turbo', blurb: 'Turbo lasts longer.' },
 ];
 export const UPGRADE_PRICES: readonly number[] = [150, 400, 900, 1800];
 export const MAX_UPGRADE = UPGRADE_PRICES.length;

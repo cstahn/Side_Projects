@@ -6,9 +6,9 @@
 import * as THREE from 'three';
 import { ENV, GLSL_BASE, GLSL_SUNNY, LIT, SHADE } from './shared';
 
-export const C = { GLASS: 0, SPLINTER: 1, METAL: 2, PAPER: 3, LEAF: 4, CONFETTI: 5, FRUIT: 6, RUBBLE: 7, /** Broken cones, barriers, bins, trim: thin curved shards that keep their colour. */ PLASTIC: 8, /** Torn carbon fibre: thin stiff plates, glossy. */ CARBON: 9, /** Torn cloth: narrow strips that bend. */ CLOTH: 10 } as const;
+export const C = { GLASS: 0, SPLINTER: 1, METAL: 2, PAPER: 3, LEAF: 4, CONFETTI: 5, FRUIT: 6, RUBBLE: 7, /** Broken cones, barriers, bins, trim: thin curved shards that keep their colour. */ PLASTIC: 8, /** Torn carbon fibre: thin stiff plates, glossy. */ CARBON: 9, /** Torn cloth: narrow strips that bend. */ CLOTH: 10, /** The big ones one can name while they fly: a wheel, a drum, a bonnet or a door. Never overwritten; they fly like the burning pieces of bursts.ts, so a trail stays on them. */ WHEEL: 11, DRUM: 12, PANEL: 13 } as const;
 /** How each kind moves: gravity, air drag, bounce, flutter, spin. */
-const MOVE: [number, number, number, number, number][] = [[15, .45, .42, 0, 16], [17, .7, .3, 0, 14], [17, .4, .4, 0, 13], [5, 2.6, .02, 2.4, 5], [3.4, 2.4, .02, 2.8, 5], [4.2, 2.8, .02, 3, 11], [18, .2, .5, 0, 8], [19, .25, .32, 0, 11], [16, .6, .48, 0, 14], [13, 1.1, .36, 0, 12], [5.2, 2.5, .02, 2.2, 5]];
+const MOVE: [number, number, number, number, number][] = [[15, .45, .42, 0, 16], [17, .7, .3, 0, 14], [17, .4, .4, 0, 13], [5, 2.6, .02, 2.4, 5], [3.4, 2.4, .02, 2.8, 5], [4.2, 2.8, .02, 3, 11], [18, .2, .5, 0, 8], [19, .25, .32, 0, 11], [16, .6, .48, 0, 14], [13, 1.1, .36, 0, 12], [5.2, 2.5, .02, 2.2, 5], [15, .35, .36, 0, 16], [15, .35, .38, 0, 14], [15, .35, .18, 0, 12]];
 
 const VERT = /* glsl */`
   attribute vec4 iP; /* place, size */ attribute vec4 iC; /* colour, kind */ attribute vec4 iR; /* spin axis, angle */ attribute float iS; /* seed */
@@ -26,10 +26,14 @@ const VERT = /* glsl */`
       vec3 q=n0==0?vec3(1.):n0==1||n0==7?vec3(1.,-1.,1.):n0==2?vec3(1.,-1.,-1.):n0==3?vec3(1.,1.,-1.):n0==4?vec3(-1.,1.,-1.):n0==5?vec3(-1.,1.,1.):vec3(-1.,-1.,1.); q*=S;
       float c=q.x*1.7+q.y*3.1+q.z*5.3; /* every corner has its own small error, whichever side it is seen from */ if(k==${C.PLASTIC}||k==${C.CARBON}) c=q.x*1.7+q.y*3.1; p=q*h*(1.-bad*vec3(h1(c+20.),h1(c+31.),k==${C.PLASTIC}||k==${C.CARBON}?0.:h1(c+47.))); if(k==${C.PLASTIC}) p.z+=(p.y*p.y-.4)*.30*(iS*2.-1.);
       vP=p*iP.w; w=iP.xyz+(X*p.x+Y*p.y+Z*p.z)*s; vN=n0<=1?X*S.x:n0<4?X*S.x:n0<6?Y*S.y:Z*S.z; vFN.xyz=vN; /* the last corner of a triangle gives it its side */ }
+    else if(k==${C.WHEEL}||k==${C.DRUM}){ /* a cylinder: its outline is that of both ends, so every corner slides to the end that stands out further there */
+      vec3 X=rot(vec3(1.,0.,0.),iR.xyz,iR.w), Y=rot(vec3(0.,1.,0.),iR.xyz,iR.w), A=rot(vec3(0.,0.,1.),iR.xyz,iR.w), V=normalize(cameraPosition-iP.xyz), e=X*d.x+Y*d.y, o=cross(V,Y*d.x-X*d.y); if(dot(o,e)<0.) o=-o; float end=dot(o,A)>0.?1.:-1., on=dot(V,A);
+      vP=vec3(d,end); w=iP.xyz+(e+A*end*(k==${C.WHEEL}?.36:1.45))*s; vN=normalize(mix(V-A*on,A*sign(on),smoothstep(.4,.85,abs(on)))); }
     else {
-      if(k==${C.METAL}){ p=vec3(sq*vec2(.55,.85)*(.55+.45*h1(id)),0.); p.z=n0==0?0.:(h1(id*3.)-.5)*.75; }
+      if(k==${C.PANEL}){ p=vec3(sq*vec2(.60,.88)*(.88+.12*h1(id)),0.); p.z=abs(p.y)*(iS-.35)*.6+(h1(id*3.)-.5)*.13; }
+      else if(k==${C.METAL}){ p=vec3(sq*vec2(.55,.85)*(.55+.45*h1(id)),0.); p.z=n0==0?0.:(h1(id*3.)-.5)*.75; }
       else if(k==${C.PAPER}) p=vec3(sq*vec2(.72,1.),0.); else if(k==${C.LEAF}) p=vec3(d.x*.48*(1.-.35*d.y),d.y,0.); else if(k==${C.CLOTH}) p=vec3(sq.x*.24*(1.-.5*h1(id))+sin(sq.y*2.2+iS*9.)*.16,sq.y*(1.-.18*h1(id+3.)),0.); else p=vec3(sq*vec2(.4,.75),0.);
-      if(k!=${C.METAL}){ float b=(k==${C.CLOTH}?.75:.34)*(iS*2.-1.); p.z=p.y*p.y*b+p.x*p.y*b*.5; n=normalize(vec3(-p.y*b*.5,-2.*p.y*b,1.)); }
+      if(k!=${C.METAL}&&k!=${C.PANEL}){ float b=(k==${C.CLOTH}?.75:.34)*(iS*2.-1.); p.z=p.y*p.y*b+p.x*p.y*b*.5; n=normalize(vec3(-p.y*b*.5,-2.*p.y*b,1.)); }
       vP=p*iP.w; w=iP.xyz+rot(p,iR.xyz,iR.w)*s; vN=rot(n,iR.xyz,iR.w); }
     vW=w; vC=iC.rgb; vec3 dir; vSun=uNight<1.||uSunCol.b>.02?sunny(iP.xyz+vec3(0.,.05,0.)):0.; gSun=0.; vL=lightAt(iP.xyz,dir); vDir=dir; vAmb=mix(uAmbDn,uAmbUp,.6); vHz=hazeAt(w); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);
   }`;
@@ -41,9 +45,11 @@ const FRAG = /* glsl */`
   void main(){
     vec3 V=normalize(cameraPosition-vW), N; float r=length(vQ); bool block=vT==${C.GLASS}||vT==${C.SPLINTER}||vT==${C.RUBBLE}||vT==${C.PLASTIC}||vT==${C.CARBON}, back=false;
     if(vT==${C.FRUIT}){ vec3 rt=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); N=normalize(rt*vQ.x+up*vQ.y+V*sqrt(max(.08,1.-dot(vQ,vQ)))); }
-    else if(block) N=vFN.xyz; else if(vT==${C.METAL}){ N=normalize(cross(dFdx(vW),dFdy(vW))+vec3(0.,1e-9,0.)); back=!gl_FrontFacing; if(dot(N,V)<0.) N=-N; } else { N=normalize(vN); if(dot(N,V)<0.) N=-N; }
+    else if(block) N=vFN.xyz; else if(vT==${C.METAL}||vT==${C.PANEL}){ N=normalize(cross(dFdx(vW),dFdy(vW))+vec3(0.,1e-9,0.)); back=!gl_FrontFacing; if(dot(N,V)<0.) N=-N; } else { N=normalize(vN); if(dot(N,V)<0.) N=-N; }
     vec3 base=vC; float rough=.6, f0=.04, coat=1.;
-    if(vT==${C.METAL}){ float worn=fract(vFN.w*17.3); if(back||worn<.18){ base=worn<.55?vec3(.17,.165,.155):vec3(.30,.31,.32); f0=worn<.55?.04:.45; rough=.5; } else rough=.18; /* paint inside, primer or bare steel behind */ }
+    if(vT==${C.WHEEL}){ float q=length(vP.xy); base=q<.5?vec3(.30,.30,.31)*(q>.14&&q<.40?.45:1.):vec3(.018); rough=q<.5?.35:.85; f0=q<.5?.3:.03; }
+    else if(vT==${C.DRUM}){ float b=abs(vP.z); base*=mix(.35,1.,smoothstep(.02,.09,abs(b-.40)))*(b>.93?.6:1.); rough=.35; }
+    else if(vT==${C.METAL}||vT==${C.PANEL}){ float worn=fract(vFN.w*17.3); if(back||worn<.18){ base=worn<.55?vec3(.17,.165,.155):vec3(.30,.31,.32); f0=worn<.55?.04:.45; rough=.5; } else rough=.18; /* paint inside, primer or bare steel behind */ }
     else if(vT==${C.PLASTIC}) rough=.38; else if(vT==${C.CARBON}){ vec2 g=floor(vP.xy/.006); base=vec3(mod(g.x+g.y,2.)<1.?.016:.040); rough=.12; } else if(vT==${C.RUBBLE}||vT==${C.SPLINTER}) { rough=.9; f0=.02; base*=.80+.32*fract(vFN.w*9.7+dot(vFN.xyz,vec3(1.3,2.1,3.7))); } else if(vT==${C.FRUIT}) rough=.3; else { rough=.9; f0=.01; }
     float nl=max(dot(N,uSunDir),0.), nv=max(dot(N,V),0.); vec3 sun=uSunCol*vSun, amb=uEnvK.x>.5&&distance(vW.xz,uEnvP.xz)<uEnvK.z*.8?textureLod(uEnv,N,uEnvK.y).rgb*uEnvK.w:mix(uAmbDn,uAmbUp,N.y*.5+.5); vec3 light=amb+sun*nl+vL*max(.18,.45+.75*dot(N,vDir));
     vec3 R=reflect(-V,N), H=normalize(uSunDir+V); float fr=f0+(1.-f0)*pow(1.-nv,5.)*(1.-rough*.7); float a2=rough*rough*rough*rough+.0004, nh=max(dot(N,H),0.), dd=nh*nh*(a2-1.)+1., gg=a2/(dd*dd)*.25; float hot=pow(max(dot(R,normalize(vDir+vec3(0.,.001,0.))),0.),mix(90.,12.,rough));
@@ -67,7 +73,7 @@ export class Chips {
   }
   /** r, g, b are linear. */
   add(kind: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, r: number, g: number, b: number, life: number, floor: number): void {
-    let i = this.cur; const n = this.cap; for (let k = 0; k < 24 && this.max[i] > 0; k++) i = i + 1 === n ? 0 : i + 1; this.cur = i + 1 === n ? 0 : i + 1; if (i >= this.top) this.top = i + 1; if (this.max[i] <= 0) this.live++;
+    let i = this.cur; const n = this.cap; for (let k = 0; k < 24 && this.max[i] > 0; k++) i = i + 1 === n ? 0 : i + 1; for (let k = 0; k < 24 && this.max[i] > 0 && this.kind[i] >= C.WHEEL; k++) i = i + 1 === n ? 0 : i + 1; this.cur = i + 1 === n ? 0 : i + 1; if (i >= this.top) this.top = i + 1; if (this.max[i] <= 0) this.live++;
     this.kind[i] = kind; this.rest[i] = 0; this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz; this.t[i] = 0; this.max[i] = life; this.sz[i] = size; this.sd[i] = Math.random(); this.fl[i] = floor; this.an[i] = Math.random() * 6.28; this.sp[i] = MOVE[kind][4] * Math.min(1.4, Math.max(.3, .13 / size)) /* big pieces turn slowly */ * (.4 + Math.random()) * (Math.random() < .5 ? -1 : 1);
     const o = i * 3; this.col[o] = r; this.col[o + 1] = g; this.col[o + 2] = b; let a = Math.random() * 2 - 1, c = Math.random() * 2 - 1, d = Math.random() * 2 - 1; const l = Math.hypot(a, c, d) || 1; a /= l; c /= l; d /= l; this.axs[o] = a; this.axs[o + 1] = c; this.axs[o + 2] = d;
   }
@@ -79,9 +85,9 @@ export class Chips {
       if (this.rest[i]) { if (light && Math.hypot(wx, wz) > 5) { this.px[i] += wx * dt * .5; this.pz[i] += wz * dt * .5; this.an[i] += dt * 4; } continue; }
       const d = Math.exp(-m[1] * dt); this.vx[i] = light ? wx + (this.vx[i] - wx) * d : this.vx[i] * d; this.vz[i] = light ? wz + (this.vz[i] - wz) * d : this.vz[i] * d; this.vy[i] = this.vy[i] * d - m[0] * dt;
       const fl = light ? Math.sin(time * 5 + this.sd[i] * 40) * m[3] : 0; this.px[i] += (this.vx[i] + fl) * dt; this.pz[i] += (this.vz[i] + fl * .6) * dt; this.py[i] += this.vy[i] * dt; this.an[i] += this.sp[i] * dt;
-      if (this.py[i] < this.fl[i] + .02 && this.vy[i] < 0) {
-        const real = this.ground(this.px[i], this.pz[i]); this.fl[i] = real;
-        if (this.py[i] < real + .02) { this.py[i] = real + .02; if (-this.vy[i] * m[2] < 1.0) { this.rest[i] = 1; this.vx[i] = this.vz[i] = 0; const o = i * 3; this.axs[o] = 1; this.axs[o + 1] = 0; this.axs[o + 2] = 0; this.an[i] = Math.PI / 2 + (this.sd[i] - .5) * .5; } else { this.vy[i] *= -m[2]; this.vx[i] = this.vx[i] * .66 + (Math.random() - .5) * 1.4; this.vz[i] = this.vz[i] * .66 + (Math.random() - .5) * 1.4; this.sp[i] *= .7; } }
+      if (this.py[i] < this.fl[i] + (this.kind[i] >= C.WHEEL ? this.sz[i] * .4 : .02) && this.vy[i] < 0) {
+        const real = this.ground(this.px[i], this.pz[i]); this.fl[i] = real; const lie = this.kind[i] >= C.WHEEL ? this.sz[i] * (this.kind[i] === C.PANEL ? .12 : .36) : .02;
+        if (this.py[i] < real + lie) { this.py[i] = real + lie; if (-this.vy[i] * m[2] < 1.0) { this.rest[i] = 1; this.vx[i] = this.vz[i] = 0; const o = i * 3; this.axs[o] = 1; this.axs[o + 1] = 0; this.axs[o + 2] = 0; this.an[i] = Math.PI / 2 + (this.sd[i] - .5) * .5; } else { this.vy[i] *= -m[2]; this.vx[i] = this.vx[i] * .66 + (Math.random() - .5) * 1.4; this.vz[i] = this.vz[i] * .66 + (Math.random() - .5) * 1.4; this.sp[i] *= .7; } }
       }
     }
     this.live = live; this.top = top;

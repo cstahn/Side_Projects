@@ -19,7 +19,7 @@ import { clamp, clamp01, copy, lerp, quatFromHeading, rotate, set, smooth, unrot
 import { DEFS } from './defs';
 import { FEEL, feelNow } from './feel';
 import { clearDamage, recordDent, recordHit, recordWear, stepParts, type DamageCtx } from './damage';
-import { apexOf, arcNow, BOOK, cornerSpeed, ENOUGH, findCorner, fromBend, gone, good, isTurn, LEAST, noCorner, PERFECT, reachOf, ready, timeWon, WINDOW, type Bend, type Corner } from './corner';
+import { apexOf, arcNow, BOOK, cornerSpeed, ENOUGH, findCorner, fromBend, gone, good, HAND, isTurn, LEAST, noCorner, PERFECT, reachOf, ready, timeWon, WINDOW, type Bend, type Corner } from './corner';
 import type { LaneGraph } from '../world/lanes';
 import { DOZE, DRAFT, FLAT, has, HOT, OVER, OVER_NOSE, TANK } from './talents';
 import { arcSpeed, Car, SHOT, axes, burn, endDrift, noInput, readCar, setupCar, stepCar, type SimEnv } from './sim';
@@ -229,7 +229,7 @@ export function createVehicles(g: Game): Vehicles {
   }
   /** DO NOT SMOKE: the player's tanker is gone, and so is everything near it. In the middle of a crash the detonator does this (modes/crash/run.ts). */
   let fuse: V3 | null = null;
-  function bang(): void { const p = fuse!; fuse = null; phys.explode(p, TANK.radius, TANK.power, player.id); g.fx?.burst('shockwave', p, { power: 2 }); g.props?.smashInRadius?.(p, TANK.radius * 0.8, 18, player.id); }
+  function bang(): void { const p = fuse!; fuse = null; if (g.harm) g.harm.blast(p, TANK.radius, TANK.power, player.id, { kind: 'tanker', size: 'XL' }); else phys.explode(p, TANK.radius, TANK.power, player.id); g.fx?.burst('shockwave', p, { power: 2 }); g.props?.smashInRadius?.(p, TANK.radius * 0.8, 18, player.id); }
 
   /** Throw a car about: tip = tail up over the nose along (hx, hz), yaw = spin, roll = random twist. rad/s. */
   function tumble(v: Car, hx: number, hz: number, tip: number, yaw: number, roll: number): void {
@@ -361,15 +361,22 @@ export function createVehicles(g: Game): Vehicles {
   }
 
   // ------------------------------------------------------------------ explosions (physics already pushed the bodies)
+  /** A blast never takes the car away from somebody who still drives it: so much of its health at once, so much in five seconds, and nothing below the last bit. In Crash Mode the old rules hold (physics.gentle). */
+  const BLAST = { once: 0.12, all: 0.25, secs: 5, floor: 0.15, stun: 0.25, dent: 0.9 }, singed = new WeakMap<Car, { t: number; x: number }[]>();
+  function singe(v: Car, x: number): void {
+    let L = singed.get(v); if (!L) singed.set(v, (L = [])); const t = now(); let sum = 0, w = 0; for (const q of L) if (t - q.t < BLAST.secs && q.t <= t) { L[w++] = q; sum += q.x; } L.length = w;
+    x = Math.min(x, BLAST.once, BLAST.all - sum, v.health - BLAST.floor); if (x > 0) { L.push({ t, x }); v.health -= x; }
+  }
   ev.on('explosion', (e) => {
+    const rough = !(phys as { gentle?: number }).gentle, cause = rough || e.kind === 'setpiece' ? 'setpiece' : e.kind === 'rocket' || e.kind === 'ball' || e.kind === 'finale' ? 'weapon' : 'blast';
     for (const v of list) {
       if (v.id === e.spare) continue;
       const dx = v.pos.x - e.pos.x, dy = v.pos.y + 0.6 - e.pos.y, dz = v.pos.z - e.pos.z, d = Math.hypot(dx, dy, dz); if (d > e.radius) continue;
-      const k = (1 - d / e.radius) * e.power, l = d || 1; if (k < 1.5) continue;
-      credit(v, e.instigator); v.sinceHit = 0; v.stun = Math.max(v.stun, clamp(k * 0.05, 0.1, 0.8)); v.body.wakeUp(); v.asleep = false;
-      set(rel, v.pos.x - dx / l, v.pos.y + 0.6 - dy / l, v.pos.z - dz / l); dentAt(v, rel, dx / l, dy / l, dz / l, clamp(k / 7, 0, 2.5));
-      const lim = v.hero ? 17 * Math.sqrt(v.h.armour) * (v.kind === 'player' ? 1.3 : 1) : 6 * v.h.armour;
-      if (k > lim) wreck(v, e.instigator, 'setpiece', k / 9); else { hurt(v, k / lim * 0.4, v.hero ? 0.12 : 0.01); if (v.kind === 'traffic' && k > 2.5) loosen(v, k); }
+      const k = (1 - d / e.radius) * e.power, l = d || 1; if (k < 1.5) continue; const soft = !!(phys as { spares?(v: Vehicle): boolean }).spares?.(v), lim = v.hero ? 17 * Math.sqrt(v.h.armour) * (v.kind === 'player' ? 1.3 : 1) : 6 * v.h.armour;
+      credit(v, e.instigator); v.sinceHit = 0; v.stun = Math.max(v.stun, clamp(k * (soft ? 0.02 : 0.05), 0.1, soft ? BLAST.stun : 0.8)); v.body.wakeUp(); v.asleep = false;
+      set(rel, v.pos.x - dx / l, v.pos.y + 0.6 - dy / l, v.pos.z - dz / l); dentAt(v, rel, dx / l, dy / l, dz / l, clamp(k / 7, 0, soft ? BLAST.dent : 2.5));
+      if (soft) { singe(v, k / lim * 0.4); continue; }
+      if (k > lim) wreck(v, e.instigator, cause, k / 9); else { hurt(v, k / lim * 0.4, v.hero ? 0.12 : 0.01); if (v.kind === 'traffic' && k > 2.5) loosen(v, k); }
     }
   });
 
@@ -384,13 +391,31 @@ export function createVehicles(g: Game): Vehicles {
   /** Steering help: which way does the street run a moment ahead of the player? */
   const RP = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } }, AH = { x: 0, y: 0, z: 0 };
   function guide(v: Car): void {
-    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; if (v.help && v.grounded > 0 && v.grounded < 3 && !v.wrecked) return; /* two wheels up for a moment, over a kerb or on the brakes: nothing is called off */ if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded === 0) { v.aboutH = NaN; const C = v.corner; if (v.help && C.booked && !v.wrecked && v.airTime < 1.5) return; /* a hop, somebody's MOON BOOTS: the order stands */ if (C.booked) lose(C, C.tx, C.tz, C.side); C.on = C.wait = C.booked = C.asks = false; C.held = C.settle = C.order = C.lock = 0; if (!v.help || v.wrecked) C.wild = false; return; }
+    v.help = g.settings?.v?.steerHelp ? 1 : 0; v.roadH = NaN; hands(v); if (v.hand) { follow(v); return; } if (v.help && v.grounded > 0 && v.grounded < 3 && !v.wrecked) return; /* two wheels up for a moment, over a kerb or on the brakes: nothing is called off */ if (!v.help || !g.world?.nearestLane || v.wrecked || v.grounded === 0) { v.aboutH = NaN; const C = v.corner; if (v.help && C.booked && !v.wrecked && v.airTime < 1.5) return; /* a hop, somebody's MOON BOOTS: the order stands */ if (C.booked) lose(C, C.tx, C.tz, C.side); C.on = C.wait = C.booked = C.asks = false; C.held = C.settle = C.order = C.lock = 0; if (!v.help || v.wrecked) C.wild = false; return; }
     if (leaves(v)) { v.holdOn = 0; v.aboutH = NaN; return; } cornering(v); if (v.corner.settle > 0) { v.roadH = v.corner.h; return; }
     // waiting for the corner on the sign: along the planned way, whatever crosses it, a lane towards the inside at most
     const W = g.modes?.view?.road, B = v.corner; if (W && ((B.on && B.wait) || v.holdOn)) { v.roadH = W.h; const err = 0.12 * W.half + W.side * B.side; /* metres still to go sideways; a second or so for them, never faster than six a second: no swinging from kerb to kerb */ v.leanIn = clamp((err * 0.9) / Math.max(12, v.speed), -6 / Math.max(25, v.speed), Math.min(0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)), 6 / Math.max(25, v.speed))); return; }
     const t = 0.35; AH.x = v.pos.x + v.vel.x * t; AH.y = v.pos.y; AH.z = v.pos.z + v.vel.z * t; const n = g.world.nearestLane(AH, 9); if (!n) return;
     g.world.laneAt(n.lane, n.s, RP); const s = RP.dir.x * v.fwd.x + RP.dir.z * v.fwd.z < 0 ? -1 : 1; v.roadH = Math.atan2(-RP.dir.x * s, -RP.dir.z * s);
     const off = ((AH.x - RP.pos.x) * RP.dir.z - (AH.z - RP.pos.z) * RP.dir.x) * s; { /* one lane over at most, never across the middle into the others, and back from there */ const S = v.corner.side || 1, over = off * S; v.leanIn = s < 0 ? (S > 0 ? -0.08 : 0.05) : over > 1 ? 0 : 0.05 + 0.09 * Math.min(1, Math.abs(v.input.steer)); } if (Math.abs(off) > 1.5) v.roadH -= clamp((off - Math.sign(off) * 1.5) * 0.06, -0.24, 0.24); // off the lanes, on the pavement after a wide corner: back onto the road
+  }
+  /** Who drives? HANDS ON for a player on any device unless "Automatic driving" is on; robots, tests that steer through `override` and the drive behind the results keep the old rules. A change drops everything that was on order. */
+  function hands(v: Car): void {
+    const on = g.settings?.v?.autoDrive === false && !g.input?.override && (!g.modes || (!!g.playing && g.modes.view.phase !== 'outro')) ? 1 : 0; if (on === v.hand) return; v.hand = on; const C = v.corner; C.free = !!on;
+    C.on = C.wait = C.booked = C.spent = C.asks = C.wild = C.lift = C.push = C.cut = false; C.held = C.order = C.settle = C.nheld = C.lost = C.slide = C.lock = C.calm = C.early = 0; C.tx = C.tz = Infinity; v.holdOn = 0; v.aboutH = NaN;
+  }
+  /**
+   * HANDS ON, races and duels only, every third step: near the mouth of a street a turn that the thumb is holding by a third or more follows the arc of that street. Which one: that of the turn on the sign, otherwise the one the
+   * wheel is right over for. Until the arc fits the thumb steers freely, nothing waits. Thumb back = gone, and nothing is stored.
+   */
+  function follow(v: Car): void {
+    const C = v.corner, M = g.modes?.view, st = v.input.steer, a = Math.abs(st), side = st > 0 ? -1 : 1, G = (g.world as unknown as { graph?: LaneGraph }).graph, h = Math.atan2(-v.vel.x, -v.vel.z);
+    if (!HAND.races || M?.mode !== 'race' || !v.help || !G || v.wrecked || v.grounded === 0 || a < 0.3 || v.speed < 8) { C.on = C.wait = C.spent = false; C.held = 0; return; }
+    if (side !== C.side) { C.on = C.wait = C.spent = false; C.held = 0; if (!C.slide) C.side = side; } if (a > 0.7) C.held += 3;
+    if (C.on && !C.wait) { if (C.caught > 24) { C.on = false; C.spent = true; } else if (!C.caught) bow(v, C, h); return; } if (C.spent) return;
+    const T = (!M.compass && !M.around && M.turn ? M.turn : null) as Bend | null, asks = !!T && T.angle * side > LEAST && T.dist < 12 + v.speed * 0.6; if (!C.on && !asks && !(a > 0.7 && C.held >= 9)) return;
+    if (C.on) { wait(v, C, h); return; } /* found, but the arc does not fit yet */
+    if (findCorner(G, v.pos, h, v.speed, side, C, asks ? T!.angle : NaN, asks ? T!.dist : NaN, asks ? T : null) || (asks && fromBend(T, v.pos, h, v.speed, side, C))) { C.on = true; C.caught = C.line = C.inA = C.inB = C.nA = C.nB = C.settle = 0; C.r0 = C.r; }
   }
   /** Nothing solid between the car and a find, at the height of the bumper, and no step in the ground: gates stand in the gaps between houses, so a look past them says nothing. */
   function sees(v: Car, F: V3, l: number): boolean {
@@ -413,7 +438,7 @@ export function createVehicles(g: Game): Vehicles {
   }
   /** Nose against something and the engine pulls: nobody has to find reverse. The car backs off by itself, swings its nose to the open side and drives on. Under a second. */
   function unstick(v: Car): void {
-    if (v.freeT > 0) return; const I = v.input, pull = (I.throttle > 0.3 || v.boosting) && I.brake < 0.1; if (!v.help || !pull || v.wrecked || v.grounded < 2 || v.speed > 3 || v.up.y < 0.6 || g.input?.override || (g.modes?.view && g.modes.view.phase !== 'play')) { v.blockT = 0; return; }
+    if (v.freeT > 0 || v.hand) return; /* by hand BRAKE is reverse, and the nose slides along a wall by itself (sim.ts alongWall) */ const I = v.input, pull = (I.throttle > 0.3 || v.boosting) && I.brake < 0.1; if (!v.help || !pull || v.wrecked || v.grounded < 2 || v.speed > 3 || v.up.y < 0.6 || g.input?.override || (g.modes?.view && g.modes.view.phase !== 'play')) { v.blockT = 0; return; }
     const f = v.fwd, fl = Math.hypot(f.x, f.z) || 1, hx = f.x / fl, hz = f.z / fl, ray = (x: number, z: number, len: number): number => { let d = len; for (const y of [0.45, v.def.half.y * 1.6]) /* v.pos is on the ground */ { AH.x = v.pos.x; AH.y = v.pos.y + y; AH.z = v.pos.z; RP.dir.x = x; RP.dir.y = f.y; RP.dir.z = z; const h = g.physics.ray(AH, RP.dir, len, Layer.WORLD | Layer.SETPIECE); if (h) d = Math.min(d, h.dist); } return d; };
     const long = v.def.half.z, shut = ray(hx, hz, long + 1.6) < long + 1.5 || v.touching > 0 || v.wallT > 0; v.blockT = shut ? v.blockT + 0.05 : 0; if (v.blockT < 0.35) return;
     const aim = g.modes?.view?.aim, st = I.steer, nose = Math.atan2(-hx, -hz); let best = -1e9; for (const a of [0.6, -0.6, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2]) {
@@ -504,11 +529,11 @@ export function createVehicles(g: Game): Vehicles {
       return;
     }
     C.lift = false; C.tau = 9; C.early = 0; if (T && Math.hypot((T.x ?? 0) - C.ex, (T.z ?? 0) - C.ez) > 22) C.ex = Infinity;
-    if (v.help && !g.input?.override && C.held > 0 && (v.holdOn > 0 || (C.on && C.wait))) { if (edge) C.held = Math.max(C.held, BOOK); I.drift = false; return; } // thumb and DRIFT together: there is no doubt what they want. And no brakes, no slide on the straight
-    if (I.drift && !v.drifting && !v.driftHeld && Math.abs(I.steer) < 0.25 && I.brake < 0.1 && v.fwdSpeed > 14 && !g.input?.override) { I.drift = false; if (!I.boost) I.throttle = 0; return; } // DRIFT with the wheel straight and nothing booked: the car rolls until the wheel says where to. BRAKE is another button, and a press too much must not cost half the speed
-    // Steering without help: the same window, counted to the place where one turns in, for a press with the wheel over towards the turn
-    if (!v.help && C.slide) { C.t0 += dt; if (C.t0 > 0.5 && !v.drifting) { if (Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) < 0.6) paid(v, C, 30); C.slide = 0; } else if (C.t0 > 4) C.slide = 0; return; }
-    if (v.help || !T || g.input?.override) return; const side = Math.sign(T.angle), t = T.dist / Math.max(8, v.speed);
+    if (v.help && !v.hand && !g.input?.override && C.held > 0 && (v.holdOn > 0 || (C.on && C.wait))) { if (edge) C.held = Math.max(C.held, BOOK); I.drift = false; return; } // thumb and DRIFT together: there is no doubt what they want. And no brakes, no slide on the straight
+    if (I.drift && !v.drifting && !v.driftHeld && Math.abs(I.steer) < 0.25 && I.brake < 0.1 && v.fwdSpeed > 14 && !g.input?.override) { I.drift = false; if (!I.boost && !v.hand) I.throttle = 0; return; } // DRIFT with the wheel straight and nothing booked: the car rolls until the wheel says where to. BRAKE is another button, and a press too much must not cost half the speed
+    // Hands on, or steering without help: the same window, counted to the place where one turns in, for a press with the wheel over towards the turn
+    if ((!v.help || v.hand) && C.slide) { C.t0 += dt; if (C.t0 > 0.5 && !v.drifting) { if (Math.abs(wrapPi(C.h - Math.atan2(-v.vel.x, -v.vel.z))) < 0.6) paid(v, C, 30); C.slide = 0; } else if (C.t0 > 4) C.slide = 0; return; }
+    if ((v.help && !v.hand) || !T || g.input?.override) return; const side = Math.sign(T.angle), t = T.dist / Math.max(8, v.speed);
     if (edge && !v.drifting && Math.abs(T.angle) > 0.8 && I.steer * side < -0.28 && T.dist > 0 && t <= WINDOW.from && t >= WINDOW.to - 0.06 && v.speed > 17) { C.slide = 2; C.side = side; C.tx = T.x ?? 0; C.tz = T.z ?? 0; C.h = T.to ?? 0; C.v0 = v.speed; C.d0 = T.dist; C.t0 = 0; C.r = 16; /* what careful hands would make of it */ }
   }
   /** A perfect drift is through: a push, boost in the bar, and the word with the time it has won. */

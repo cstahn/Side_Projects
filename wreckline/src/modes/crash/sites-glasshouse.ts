@@ -22,7 +22,7 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'GIANT DOUGHNUT', note: 'not to scale. It is.', at: { x: 2, z: -76, y: 13 }, kind: 'setpiece', ref: 'crane' },
     ],
     plan: [
-      { text: 'Boost into the crossing', kind: 'hit', self: true, at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
+      { text: 'Turbo into the crossing', kind: 'hit', self: true, at: { x: 0, z: 0 }, radius: 24, bonus: 250_000, name: 'the crossing', mark: { x: 0, z: 0, y: 3 } },
       { text: 'Steer into the tanker', kind: 'hit', ref: 'tanker', bonus: 750_000, name: 'the tanker' },
       { text: 'Blast by the crane', kind: 'setpiece', ref: 'crane', at: { x: 29, z: -58 }, bonus: 1_500_000, name: 'the crane', mark: { x: 29, z: -58, y: 14 } },
     ],
@@ -85,7 +85,7 @@ export const glasshouseSites: CrashSite[] = [
       { label: 'THE EDGE', note: 'mind it', at: { x: 94, z: 17, y: 10 }, kind: 'props' },
     ],
     plan: [
-      { text: 'Off the roof, full boost', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000, name: 'the edge of the roof', mark: { x: 94, z: 17, y: 10 } },
+      { text: 'Off the roof, full turbo', kind: 'jump', at: { x: 94, z: -10 }, radius: 40, bonus: 250_000, name: 'the edge of the roof', mark: { x: 94, z: 17, y: 10 } },
       { text: 'Land on the cement mixers', kind: 'hit', ref: 'mixer', queue: true, land: true, bonus: 600_000, name: 'the cement mixers' },
       { text: 'Light the barrels by the crane', kind: 'setpiece', ref: 'crane', bonus: 2_000_000, name: 'the barrels', mark: { x: 72.4, z: -46.8, y: 2 } },
     ],

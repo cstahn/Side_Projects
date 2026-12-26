@@ -9,7 +9,7 @@ import type { ISave, SaveData } from './contracts';
 
 export interface Store { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 export const SAVE_KEY = 'wreckline.save';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 const STARTER = 'rivet';
 
 /** localStorage when it really works (private windows and blocked cookies throw), otherwise null. */
@@ -50,7 +50,7 @@ export class LazyWriter {
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, notoriety: 0, level: 1, scrap: 100, car: STARTER, owned: [STARTER],
   paint: {}, upgrades: {}, roads: {}, found: [], events: {},
-  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, form: 0.3, tutorial: 0, tally: {}, goals: {},
+  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, form: 0.18 /* FORM in modes/form.ts */, tutorial: 0, tally: {}, goals: {},
 });
 
 // ------------------------------------------------------------------ old saves
@@ -68,6 +68,8 @@ export const MIGRATIONS: Record<number, Migration> = {
   // Version 2: forty long levels, and events opened by their difficulty. Now sixty short ones with one thing each (src/tasks/economy.ts). The level of then is kept in
   // `was`: what it had opened stays open. The new level comes from the fame, at least as high as the old one; the card about it is shown once (`rules`).
   2: (o) => { const l = int(o.level, 1, 1, 60); return l < 2 ? o : { ...o, level: l, notoriety: Math.max(int(o.notoriety, 0), 1200 + 2000 * (l - 2) + 30 * (l - 2) * (l - 3)), was: l, rules: 1 }; },
+  // Version 3: the car took the corners by itself. Now the driver does, and that is slower: the others start again a good step easier, once.
+  3: (o) => (typeof o.form === 'number' && Number.isFinite(o.form) ? { ...o, form: Math.min(o.form, Math.max(0.05, o.form - 0.15)) } : o),
 };
 /** Steps an old save up to `to`. Saves from a newer build are kept as they are; sanitize() then takes what it understands. */
 export function migrate(raw: any, to = SAVE_VERSION, table: Record<number, Migration> = MIGRATIONS): any {

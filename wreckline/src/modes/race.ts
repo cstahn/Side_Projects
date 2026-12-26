@@ -3,6 +3,7 @@
  * way is allowed. Who has taken what is booked by OpenRace (src/rivals/open.ts), which rivals read too. This file runs the event around it:
  * grid, places, gaps, columns, route help, what the map shows, pursuit, the finish. No wrong-way nagging, no walls.
  */
+import { pathOf } from './path';
 import { Cost } from './cost';
 import type { CheckpointView, Game, RaceView, RunResult } from '../core/contracts';
 import type { SetPieceInfo, V3, Vehicle } from '../core/types';
@@ -246,8 +247,8 @@ export class Race implements Rules {
     }
     C.end(); const c = O.cps[next]; Object.assign(this.near, { x: c.x, y: c.y, z: c.z }); this.m.view.next = e.finished ? undefined : this.near; this.lay();
   }
-  /** Help on the map only for those who asked for it. */
-  private lay(): void { const w = this.way, S = w?.strip; if (!this.helped || !S || !w!.at) { this.m.view.route = undefined; return; } const out: V3[] = [], end = w!.marks[0]?.s ?? S.len; for (let s = Math.max(0, w!.at.s - 10); s < end; s += 14) out.push(S.place(s, 0, { x: 0, y: 0, z: 0 })); out.push(S.place(end, 0, { x: 0, y: 0, z: 0 })); this.m.view.route = out; }
+  /** The map in the corner always shows the way: to the next place, and paler to the one after it (in any order nobody knows that one). The arrows on the road (`route`) are only for those who asked for them. */
+  private lay(): void { const w = this.way, S = w?.strip, m = w?.marks; this.m.view.path = S && w!.at && !this.me.e.finished ? pathOf(S, Math.max(0, w!.at.s - 60), m![0]?.s ?? S.len, this.open!.scramble ? 0 : m![1]?.s ?? 0) : undefined; if (!this.helped || !S || !w!.at) { this.m.view.route = undefined; return; } const out: V3[] = [], end = w!.marks[0]?.s ?? S.len; for (let s = Math.max(0, w!.at.s - 10); s < end; s += 14) out.push(S.place(s, 0, { x: 0, y: 0, z: 0 })); out.push(S.place(end, 0, { x: 0, y: 0, z: 0 })); this.m.view.route = out; }
   /** Twice a second: is the arrow being ignored, and in a scramble: has the player changed their mind? */
   private sense(): void {
     const e = this.me.e, O = this.open!, d = Math.hypot(this.near.x - this.me.v.pos.x, this.near.z - this.me.v.pos.z); if (d < this.awayD) { this.awayD = d; this.awayT = 0; } else if (d > this.awayD + 12) this.awayT += 0.5; this.view.lost = this.awayT >= 6;

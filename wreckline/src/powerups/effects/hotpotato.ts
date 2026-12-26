@@ -59,7 +59,7 @@ export class HotPotato extends Base {
   }
   private boom(): void {
     const { g } = this.c, h = this.holder, by = this.from === h.id ? this.ownerId === h.id ? 0 : this.ownerId : this.from, p: V3 = { x: h.pos.x, y: h.pos.y + 0.4, z: h.pos.z }; this.boomed = true; this.over = 'done';
-    if (by) g.vehicles.credit(h, by); finishOff(g, h, by, 2.6); const k = 0.45 + 0.55 * heft(h); g.physics.explode(p, T.r, T.power, by); h.body.linvel(LV); LV.y = (gentle(g, h, by) ? 8 : 15) * k; h.body.setLinvel(LV, true); // straight up, whatever the blast says
+    if (by) g.vehicles.credit(h, by); finishOff(g, h, by, 2.6); const k = 0.45 + 0.55 * heft(h); if (g.harm?.blast) g.harm.blast(p, T.r, T.power, by, { kind: 'item' }); else g.physics.explode(p, T.r, T.power, by); h.body.linvel(LV); LV.y = (gentle(g, h, by) ? 8 : 15) * k; h.body.setLinvel(LV, true); // straight up, whatever the blast says
     if (!gentle(g, h, by)) spin(h, g.rng.range(-5, 5) * k, g.rng.range(-4, 4) * k, g.rng.range(-5, 5) * k);
     const up = { x: p.x, y: p.y + 1.5, z: p.z }; g.fx.burst('papers', up, { power: 2, count: 22, color: 0xb08a5c }); this.c.art.flash.ring(h.pos, T.r * 1.4, 0.9, 0.9); // cardboard and dust; the fire itself comes from the explosion event
    

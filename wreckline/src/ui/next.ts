@@ -177,7 +177,7 @@ export const crashAgain = (C: { medal: number; won?: number }, tries: number): b
 
 // ------------------------------------------------------------------ what the scrap is good for
 export interface Shop { line: string; button: string; tab: 'tune' | 'a' }
-const BETTER: Record<string, [string, string]> = { engine: ['makes your car faster', 'Engine'], armour: ['makes your car tougher', 'Armour'], nitro: ['makes your boost last longer', 'Nitro'] };
+const BETTER: Record<string, [string, string]> = { engine: ['makes your car faster', 'Engine'], armour: ['makes your car tougher', 'Armour'], nitro: ['makes your turbo last longer', 'Turbo'] };
 /** What this purse buys for the vehicle in use: the cheapest step of the tuning, engine first, or else a paint. Null = nothing yet. */
 export function shop(d: SaveData): Shop | null {
   const u = d.upgrades[d.car] ?? { engine: 0, armour: 0, nitro: 0 }; let b: { id: string; p: number } | null = null; for (const l of UPGRADE_LINES) { const p = upgradePrice(u[l.id]); if (p !== null && p <= d.scrap && (!b || p < b.p)) b = { id: l.id, p }; } if (b) return { line: `${b.p} scrap ${BETTER[b.id][0]}`, button: BETTER[b.id][1], tab: 'tune' };

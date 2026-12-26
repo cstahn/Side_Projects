@@ -74,7 +74,7 @@ export class Garage implements Screen {
   /** What the next step brings, in numbers. */
   private gain(id: string, lv: number): (HTMLElement | string)[] {
     const g = this.sh.g, mph = g.settings.v.units === 'mph', H = (g.vehicles.defs[this.see] as unknown as { handling?: { topSpeed?: number } })?.handling, at = (n: number): string => { const k = upgradeEffect({ [id]: n })[id as 'engine']; return id === 'engine' && H?.topSpeed ? String(Math.round(H.topSpeed * k * (mph ? 2.23694 : 3.6))) : Math.round(k * 100) + ''; };
-    const name = id === 'engine' ? 'TOP SPEED' : id === 'armour' ? 'TOUGHNESS' : 'BOOST LASTS', unit = id === 'engine' && H?.topSpeed ? (mph ? ' MPH' : ' KM/H') : '%'; return lv >= MAX_UPGRADE ? [`${name} ${at(lv)}${unit}`] : [`${name} ${at(lv)} `, el('i', '', '>'), ` ${at(lv + 1)}${unit}`];
+    const name = id === 'engine' ? 'TOP SPEED' : id === 'armour' ? 'TOUGHNESS' : 'TURBO LASTS', unit = id === 'engine' && H?.topSpeed ? (mph ? ' MPH' : ' KM/H') : '%'; return lv >= MAX_UPGRADE ? [`${name} ${at(lv)}${unit}`] : [`${name} ${at(lv)} `, el('i', '', '>'), ` ${at(lv + 1)}${unit}`];
   }
   private stats(): void {
     const s = this.sh.g.vehicles.defs[this.see]?.stats ?? { speed: 5, accel: 5, grip: 5, weight: 5 }, k = upgradeEffect(this.sh.g.save.d.upgrades[this.see]) as unknown as Record<string, number | undefined>, eng = k.topSpeed ?? k.engine ?? 1, base = [s.speed, s.accel, s.grip, s.weight], up = [s.speed * eng, s.accel * (k.accel ?? eng), s.grip, s.weight * (1 + ((k.armour ?? 1) - 1) * 0.35)];

@@ -1,6 +1,7 @@
 /** Things every effect shares: shader chunks that match the Midnight look, detail scaling, and the flash limiter. */
 import type { Game } from '../core/contracts';
-import type { V3 } from '../core/types';
+import type { BlastSize, V3 } from '../core/types';
+import { budget } from '../core/tier';
 import { MAX_LIGHTS, U } from '../render/midnight';
 
 /** Uniforms the effect shaders read. They are the same objects as the world shader's, so effects sit in the same light. */
@@ -37,7 +38,13 @@ export const GLSL_BASE = /* glsl */`
 
 const K = { low: 0.4, medium: 0.7, high: 1 } as const;
 /** How many particles to make, 0.4..1. */
-export const detail = (g: Game): number => K[g.gfx.quality] ?? 1;
+export const detail = (g: Game): number => (budget.light === 2 ? K.low : K[g.gfx.quality] ?? 1);
+/** How rich a blast is: 2 = everything, 1 = no second bangs (quality medium), 0 = no shell in the air either, a thin column (low, or a phone that was killed twice). */
+export const rich = (g: Game): 0 | 1 | 2 => (budget.light === 2 || g.gfx.quality === 'low' ? 0 : g.gfx.quality === 'medium' ? 1 : 2);
+/** Four sizes by radius, when nobody says which: up to 5, 9, 15 metres, and beyond. */
+export const sizeOf = (radius: number): BlastSize => (radius <= 5 ? 'S' : radius <= 9 ? 'M' : radius <= 15 ? 'L' : 'XL');
+/** Share of the sparks that are thrown, by metres from the camera: all of them near by, a third at 60 m, none beyond 120 m, where nobody could tell. */
+export const sparkle = (d: number): number => (d <= 25 ? 1 : d <= 60 ? 1 - (d - 25) / 35 * .67 : d < 120 ? .33 * (120 - d) / 60 : 0);
 
 /**
  * Comfort rule for the whole game: never more than three bright flashes inside any one second.

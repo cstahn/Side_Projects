@@ -1,24 +1,21 @@
 /**
- * Three maps from one set of streets (g.world.lanes):
- *   CourseMap  the whole race area, north up, every checkpoint and every racer with a place number
- *   MiniMap    round street map that turns with you
- *   BigMap     the whole bay on the full screen, with pan and zoom
+ * The maps that show the whole of something, north up, and the marks of all maps. The map in the corner that turns with the car is hud/gps.ts.
+ *   CourseMap  the whole race: before the start, in the pause and for a short look. Every checkpoint and every racer with a place number
+ *   BigMap     the whole bay on the full screen, with pan and zoom. In a race it opens on the course
  * Every kind of mark has its own shape, so colour is never the only signal. Streets are baked once and only copied per frame.
  */
-import { budget } from '../../core/tier';
 import type { CheckpointView, Game, IWorld, RivalInfo } from '../../core/contracts';
 import type { Lane, V3 } from '../../core/types';
 import { DISTRICT, GILT, NIGHT, pal, palVersion, rgba } from '../palette';
 import { Surface, TAU } from './canvas';
 import { hex, title } from '../dom';
 import { font } from '../fonts';
-import { openSea } from '../../world/horizon';
-import type { Terrain } from '../../world/terrain';
+import { Pins, gpsOf } from './gps-data';
 import { WILDS } from '../../world/districts/wilds-road';
 import { dirtLanes, hidden, landmarks, starts, trucks, type Hidden, type Seen, type SiteCard } from '../places';
 import type { Collectible } from '../../tasks/collect';
 
-/** Which kinds of marks are on. One choice for the big map and the round one, kept until it is changed again. */
+/** Which kinds of marks are on. One choice for the big map and the one in the corner, kept until it is changed again. */
 export const filters = { start: true, site: true, landmark: true, piece: true, hidden: true, rival: true };
 try { Object.assign(filters, JSON.parse(localStorage.getItem('wl.mapmarks') ?? '{}')); } catch { /* private mode, tests */ }
 export function keepFilters(): void { try { localStorage.setItem('wl.mapmarks', JSON.stringify(filters)); } catch { /* not stored */ } }
@@ -37,9 +34,9 @@ export function streets(x: CanvasRenderingContext2D, w: IWorld, scale: number, l
 
 // ------------------------------------------------------------------ marks
 /** A find on the map: seen from the road once, or all of a district after ten of them (tasks/hunt.ts). */
-const shown = (g: Game, seen: Seen | null, h: Hidden): boolean => !!seen?.has(h.id) || !!(g.tasks as unknown as { collect?: { hunt?: { shows(c: Collectible): boolean } } }).collect?.hunt?.shows(h as Collectible);
+export const shown = (g: Game, seen: Seen | null, h: Hidden): boolean => !!seen?.has(h.id) || !!(g.tasks as unknown as { collect?: { hunt?: { shows(c: Collectible): boolean } } }).collect?.hunt?.shows(h as Collectible);
 /** The sign of its own that a find gets once it is yours. */
-const emblem = (h: Hidden): MarkKind => ((h as { secret?: boolean }).secret ? 'key' : h.kind);
+export const emblem = (h: Hidden): MarkKind => ((h as { secret?: boolean }).secret ? 'key' : h.kind);
 /** rival = arrow, set piece = diamond, job = ring with a dot, start line = flag, crash site = burst in a triangle, landmark = pin. A find that is still open = ? in a disc; found: a broken board, an open gate, a leap over a ramp, a key. */
 export type MarkKind = 'ask' | 'billboard' | 'gate' | 'jump' | 'key' | 'pin' | 'rival' | 'piece' | 'breaker' | 'target' | 'start' | 'site' | 'hidden' | 'got' | 'mark';
 export function mark(x: CanvasRenderingContext2D, k: MarkKind, px: number, py: number, r: number, color: string, turn = 0, pulse = 0): void {
@@ -84,42 +81,35 @@ const blink = (t: number) => (t * 4.6) % 2 < 1.2;
 
 // ------------------------------------------------------------------ the race map
 interface Dot { id: number; x: number; y: number; r: number; place: number; color: string; turn: number; you: boolean; out: boolean; /** A checkpoint among the cars: it keeps its place and they move over. */ gate: CheckpointView | null; /** Who moves over for whom: the lower one stays. */ rank: number }
-/** From a place to a place: how many checkpoints are drawn besides the finish, how much closer the map may look, and the least it shows, metres. */ const SOON = 3, CLOSER = 2.4, VIEW = 420;
-/** What of a sprint is worth drawing: the next three and the finish. Sixteen numbers in a box of three centimetres are a heap. */
-export function soon(C: readonly CheckpointView[]): CheckpointView[] { const n = C.findIndex((c) => c.state === 'next'); return n < 0 ? C.slice(-1) : [...C.slice(n, n + SOON), ...(n + SOON < C.length ? C.slice(-1) : [])]; }
+/** From a place to a place: how many of the next checkpoints have a number. Sixteen numbers in a box of three centimetres are a heap: the others are dots. */ const SOON = 3;
 export class CourseMap {
-  readonly s = new Surface('course-c'); private bake = new Surface(''); private w = 0; private h = 0; private key = ''; private k = 1; private tx = 0; private ty = 0; private t = 0; private wait = 0; private dots: Dot[] = []; private n = 0;
-  /** How much closer it looks right now (1 = the whole race), and the middle of the picture in pixels of the whole one. Only sprints look closer. */ private z = 1; private mx = 0; private my = 0; private over = 1;
+  readonly s = new Surface('course-c'); private bake = new Surface(''); private w = 0; private h = 0; private key = ''; private k = 1; private tx = 0; private ty = 0; private t = 0; private wait = 9; private dots: Dot[] = []; private n = 0;
   resize(w: number, h: number): void { if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.key = ''; } }
+  /** The next picture is drawn at once. */ wake(): void { this.wait = 9; }
+  /** Gives its two pictures back (1 MB in the pause). */ drop(): void { for (const q of [this.s, this.bake]) q.c.width = q.c.height = 0; this.key = ''; }
   private prepare(g: Game, b: { minX: number; maxX: number; minZ: number; maxZ: number }): void {
-    const W = this.w, H = this.h, m = 13 * (W / 150), o = this.over; this.s.fit(W, H); this.bake.fit(W * o, H * o); this.z = 1; this.mx = W / 2; this.my = H / 2; const x = this.bake.begin();
+    const W = this.w, H = this.h, m = 13 * (W / 150); this.s.fit(W, H); this.bake.fit(W, H); const x = this.bake.begin();
     this.k = Math.min((W - m * 2) / Math.max(60, b.maxX - b.minX), (H - m * 2) / Math.max(60, b.maxZ - b.minZ)); this.tx = W / 2 - ((b.minX + b.maxX) / 2) * this.k; this.ty = H / 2 - ((b.minZ + b.maxZ) / 2) * this.k;
-    x.fillStyle = GLASS; x.fillRect(0, 0, W * o, H * o); const q = this.bake.k * o; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); const far = this.k < 0.14; streets(x, g.world, this.k * q, { wide: Math.max(11, (far ? 1.1 : 2.6) / this.k / o), calm: true });   // a race across the whole city gets fine lines, so the marks stay on top
+    x.fillStyle = GLASS; x.fillRect(0, 0, W, H); const q = this.bake.k; x.setTransform(this.k * q, 0, 0, this.k * q, this.tx * q, this.ty * q); streets(x, g.world, this.k * q, { wide: Math.max(11, (this.k < 0.14 ? 1.1 : 2.6) / this.k), calm: true });   // a race across the whole city gets fine lines, so the marks stay on top
   }
   private dot(i: number): Dot { const d = (this.dots[i] ??= { id: 0, x: 0, y: 0, r: 0, place: 0, color: '', turn: 0, you: false, out: false, gate: null, rank: 3 }); d.gate = null; d.rank = 3; return d; }
-  /** Sprints: the car, the next three places and the cars around in the picture, never less than some streets of it. Glides, never jumps. */
-  private look(g: Game, S: readonly CheckpointView[], dt: number): void {
-    const W = this.w, H = this.h, k = this.k, p = g.vehicles.player.pos; let x0 = p.x, x1 = p.x, y0 = p.z, y1 = p.z; for (let i = 0; i < Math.min(SOON, S.length); i++) { const q = S[i].pos; x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.z); y1 = Math.max(y1, q.z); }
-    const m = 22 * (W / 150), z = Math.min(CLOSER, Math.max(1, Math.min((W - m * 2) / (Math.max(VIEW, x1 - x0) * k), (H - m * 2) / (Math.max(VIEW * 0.6, y1 - y0) * k)))), f = Math.min(1, dt * 2.2); this.z += (z - this.z) * f;
-    const hx = W / 2 / this.z, hy = H / 2 / this.z, X = Math.min(W - hx, Math.max(hx, ((x0 + x1) / 2) * k + this.tx)), Y = Math.min(H - hy, Math.max(hy, ((y0 + y1) / 2) * k + this.ty)); this.mx += (X - this.mx) * f; this.my += (Y - this.my) * f; this.mx = Math.min(W - hx, Math.max(hx, this.mx)); this.my = Math.min(H - hy, Math.max(hy, this.my));
-  }
 
   update(g: Game, dt: number): void {
-    const R = g.modes.view.race; this.t += dt; if (!R || !this.w || !g.world.lanes.length) return; if ((this.wait += dt) < 0.032) return; const gone = this.wait; this.wait = 0; const line = R.type === 'sprint' || R.type === 'duel';
-    const b = R.bounds, key = `${Math.round(b.minX)} ${Math.round(b.maxX)} ${Math.round(b.minZ)} ${Math.round(b.maxZ)} ${g.world.lanes.length} ${palVersion} ${this.w} ${line}`; this.over = line ? 2 : 1; if (key !== this.key) { this.key = key; this.prepare(g, b); }
-    const C = line ? soon(R.checkpoints) : R.checkpoints; if (line) this.look(g, C, gone); const x = this.s.begin(), W = this.w, H = this.h, u = W / 150, z = this.z, k = this.k * z, tx = W / 2 + (this.tx - this.mx) * z, ty = H / 2 + (this.ty - this.my) * z; x.drawImage(this.bake.c, W / 2 - this.mx * z, H / 2 - this.my * z, W * z, H * z); x.textAlign = 'center'; x.textBaseline = 'middle';
+    const R = g.modes.view.race; this.t += dt; if (!R || !this.w || !g.world.lanes.length) return; if ((this.wait += dt) < 0.032) return; this.wait = 0; const line = R.type === 'sprint' || R.type === 'duel';
+    const b = R.bounds, key = `${Math.round(b.minX)} ${Math.round(b.maxX)} ${Math.round(b.minZ)} ${Math.round(b.maxZ)} ${g.world.lanes.length} ${palVersion} ${this.w}`; if (key !== this.key) { this.key = key; this.prepare(g, b); }
+    const C = R.checkpoints, at = C.findIndex((c) => c.state === 'next'), x = this.s.begin(), W = this.w, H = this.h, u = Math.max(W / 150, H / 138), k = this.k, tx = this.tx, ty = this.ty; x.drawImage(this.bake.c, 0, 0, W, H); x.textAlign = 'center'; x.textBaseline = 'middle';
     // the way through the checkpoints, thin, so the order can be read at a glance. Any order has no line.
     if (R.type !== 'scramble' && C.length > 1) { x.beginPath(); C.forEach((c, i) => { const px = c.pos.x * k + tx, py = c.pos.z * k + ty; if (i) x.lineTo(px, py); else x.moveTo(px, py); }); if (R.type === 'circuit') x.closePath(); x.strokeStyle = 'rgba(255,255,255,.42)'; x.lineWidth = 1; x.setLineDash([2.5, 3.5]); x.stroke(); x.setLineDash([]); }
-    const way = g.modes.view.route; if (way && way.length > 1) { x.beginPath(); way.forEach((q, i) => (i ? x.lineTo(q.x * k + tx, q.z * k + ty) : x.moveTo(q.x * k + tx, q.z * k + ty))); x.lineJoin = 'round'; x.strokeStyle = pal.boost; x.lineWidth = 2 * u; x.stroke(); }   // only with route help
+    const way = g.modes.view.path; if (way && way.next > 0) { x.beginPath(); for (let i = 0; i <= way.next; i++) { const a = way.line[i * 2] * k + tx, b = way.line[i * 2 + 1] * k + ty; if (i) x.lineTo(a, b); else x.moveTo(a, b); } x.lineJoin = 'round'; x.strokeStyle = pal.boost; x.lineWidth = 2 * u; x.stroke(); }   // the way to the next one
     const small = font('n', 700, 7.6 * u); let next: CheckpointView | null = null;
-    for (let i = 0; i < C.length; i++) { const c = C[i]; if (line) continue; if (c.state === 'next') next = c; else this.gate(x, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble', R.type === 'scramble'); }
-    if (next && !line) this.gate(x, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small, false, R.type === 'scramble' && R.left > 1);
+    for (let i = 0; i < C.length; i++) { const c = C[i]; if (line) continue; if (c.state === 'next') next = c; else gate(x, this.t, c, c.pos.x * k + tx, c.pos.z * k + ty, u, small, i === C.length - 1 && R.type !== 'scramble', R.type === 'scramble'); }
+    if (next && !line) gate(x, this.t, next, next.pos.x * k + tx, next.pos.z * k + ty, u, small, false, R.type === 'scramble' && R.left > 1);
     for (const q of trucks(g)) { const on = (this.t * 2.2) % 1 < 0.6; x.beginPath(); x.arc(q.pos.x * k + tx, q.pos.z * k + ty, 3.6 * u, 0, TAU); x.lineWidth = 2; x.strokeStyle = INK; x.stroke(); x.fillStyle = on ? GILT : '#ffffff'; x.fill(); }
     // racers: leader first, so the ones in front lie on top; you last of all
     const L = g.rivals.list, S = g.modes.view.standings, p = g.vehicles.player; this.n = 0;
     for (const r of L) this.fill(r, S, k, tx, ty, u); const me = this.dot(this.n++); me.id = p.id; me.x = p.pos.x * k + tx; me.y = p.pos.z * k + ty; me.r = 7.6 * u; me.place = g.modes.view.place; me.color = '#ffffff'; me.turn = headingOf(p.fwd); me.you = true; me.rank = 0; me.out = p.wrecked;
-    if (line) C.forEach((c, i) => { const d = this.dot(this.n++); d.id = -1 - i; d.x = c.pos.x * k + tx; d.y = c.pos.z * k + ty; d.r = 6.4 * u; d.gate = c; d.rank = i === 0 ? 1 : 2; d.you = d.out = false; d.place = 0; });
-    this.spread(W, H); if (line) for (let i = this.n - 1; i >= 0; i--) { const d = this.dots[i], c = d.gate; if (c) this.gate(x, c, d.x, d.y, u, small, c.state !== 'next' && c === R.checkpoints[R.checkpoints.length - 1]); } const f1 = font('n', 750, 8.4 * u), f2 = font('n', 800, 11 * u);
+    if (line) C.forEach((c, i) => { if (i < at || (i >= at + SOON && i < C.length - 1)) { x.beginPath(); x.arc(c.pos.x * k + tx, c.pos.z * k + ty, 2.2 * u, 0, TAU); x.lineWidth = 2; x.strokeStyle = INK; x.stroke(); x.fillStyle = i < at ? '#7b838f' : '#fff'; x.fill(); return; } const d = this.dot(this.n++); d.id = -1 - i; d.x = c.pos.x * k + tx; d.y = c.pos.z * k + ty; d.r = 6.4 * u; d.gate = c; d.rank = i === at ? 1 : 2; d.you = d.out = false; d.place = 0; });
+    this.spread(W, H); if (line) for (let i = this.n - 1; i >= 0; i--) { const d = this.dots[i], c = d.gate; if (c) gate(x, this.t, c, d.x, d.y, u, small, c.state !== 'next' && c === R.checkpoints[R.checkpoints.length - 1]); } const f1 = font('n', 750, 8.4 * u), f2 = font('n', 800, 11 * u);
     for (let pass = 9; pass >= 0; pass--) for (let i = 0; i < this.n; i++) { const d = this.dots[i]; if (d.gate) continue; if ((d.you ? 0 : Math.min(9, Math.max(1, d.place))) !== pass || (d.out && !blink(this.t))) continue; racer(x, d.x, d.y, d.r, d.color, d.turn, d.place, d.you, d.you ? f2 : f1); }
   }
   private fill(r: RivalInfo, S: Game['modes']['view']['standings'], k: number, tx: number, ty: number, u: number): void {
@@ -127,103 +117,33 @@ export class CourseMap {
   }
   /** Checkpoints keep their place and cars move over. Cars that drive side by side are nudged apart, never by more than a few pixels, so every number stays readable. */
   private spread(W: number, H: number): void {
-    const D = this.dots, n = this.n; for (let it = 0; it < 14; it++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const D = this.dots, n = this.n, keep = (d: Dot): void => { const m = d.r * 1.35; d.x = Math.min(W - m, Math.max(m, d.x)); d.y = Math.min(H - m, Math.max(m, d.y)); }; for (let it = 0; it < 30; it++) for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
       const a = D[i], b = D[j]; let dx = b.x - a.x, dy = b.y - a.y; const want = (a.r + b.r) * 1.02; let l = Math.hypot(dx, dy); if (l >= want) continue; if (l < 0.5) { const q = (i * 2.4 + j) * 1.3; dx = Math.cos(q); dy = Math.sin(q); l = 1; }
-      const m = (want - l) / l, wa = a.rank === b.rank ? 0.5 : a.rank < b.rank ? 0 : 1; a.x -= dx * m * wa; a.y -= dy * m * wa; b.x += dx * m * (1 - wa); b.y += dy * m * (1 - wa);
+      const m = (want - l) / l, wa = a.rank === b.rank ? 0.5 : a.rank < b.rank ? 0 : 1; a.x -= dx * m * wa; a.y -= dy * m * wa; b.x += dx * m * (1 - wa); b.y += dy * m * (1 - wa); keep(a); keep(b); // at the edge the push goes to the others
     }
-    for (let i = 0; i < n; i++) { const d = D[i], m = d.r * 1.35; d.x = Math.min(W - m, Math.max(m, d.x)); d.y = Math.min(H - m, Math.max(m, d.y)); }
-  }
-  /** Any order: a diamond without a number. Numbers and discs are cars. The one on the sign is large and bright. */
-  private place(x: CanvasRenderingContext2D, px: number, py: number, u: number, next: boolean): void {
-    const r = (next ? 6.4 : 4) * u; if (next) { const q = (this.t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
-    x.beginPath(); x.moveTo(px, py - r * 1.25); x.lineTo(px + r * 1.25, py); x.lineTo(px, py + r * 1.25); x.lineTo(px - r * 1.25, py); x.closePath(); x.lineJoin = 'round'; x.lineWidth = 3; x.strokeStyle = INK; x.stroke(); x.fillStyle = next ? pal.boost : '#aab1bd'; x.fill();
-  }
-  private gate(x: CanvasRenderingContext2D, c: CheckpointView, px: number, py: number, u: number, font: string, last = false, any = false): void {
-    const st = last ? 'finish' : c.state; if (any && st !== 'done' && st !== 'finish') { this.place(x, px, py, u, st === 'next'); return; } const r = (st === 'next' ? 7 : st === 'after' || st === 'finish' ? 5.8 : st === 'done' ? 3.8 : 5.2) * u;
-    if (st === 'done') { mark(x, 'got', px, py, r * 0.8, '#8b93a0'); return; }
-    if (st === 'next') { const q = (this.t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q * 1.1), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
-    if (st === 'finish') { // chequered square, so it is never taken for a number
-      x.fillStyle = INK; x.fillRect(px - r - 1.2, py - r - 1.2, r * 2 + 2.4, r * 2 + 2.4); const q = r / 1.5; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { x.fillStyle = (i + j) & 1 ? '#3a404a' : '#fff'; x.fillRect(px - r + i * q, py - r + j * q, q, q); } return;
-    }
-    x.beginPath(); x.arc(px, py, r, 0, TAU); x.fillStyle = st === 'next' ? pal.boost : '#1c2027'; x.fill(); x.strokeStyle = st === 'next' ? INK : st === 'after' ? '#fff' : 'rgba(255,255,255,.55)'; x.lineWidth = 1.1; x.stroke();
-    x.fillStyle = st === 'next' ? INK : '#fff'; x.font = font; x.fillText(String(c.n), px, py + u * 0.4);
+    for (let i = 0; i < n; i++) keep(D[i]);
   }
 }
-
-// ------------------------------------------------------------------ the street map
-/** Round, heading-up map in the corner of the HUD. */
-/** The sea, from the same 20 m cells the water sheet is made of (world.terrain.seaCells), with rounded shores and a light edge. Drawn once. */
-let seaT: unknown = null, seaCells: Uint8Array | null = null, seaOf: unknown = null, seaPic: HTMLCanvasElement | null = null;
-function sea(x: CanvasRenderingContext2D, w: IWorld): void {
-  const T = (w as unknown as { terrain?: Terrain & { seaCells?: Uint8Array | null } }).terrain; if (!T) return; if (seaT !== T) { seaT = T; try { seaCells = T.seaCells ?? openSea(T); } catch { seaCells = null; } } const c = seaCells; if (!c) return; const n = Math.round(Math.sqrt(c.length)), M = 40, half = n * 10 + M * 20;   // M cells of open sea or land all round, so that the map has no edge
-  if (seaOf !== c) {
-    seaOf = c; const p = !budget.phone ? 6 : budget.light ? 2 : 4 /* 9 MB, 4 or 1. Even, or the rows of the sea meet in the middle of a dot */, C = (seaPic = document.createElement('canvas')); C.width = C.height = (n + M * 2) * p; const q = C.getContext('2d')!, at = (i: number, j: number) => c[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] > 0; q.fillStyle = '#17242f'; const shores: Path2D[] = [];
-    // open water in long strips, only the shore cell by cell, and a path of its own for every row: one path for all of it took the browser 4.5 seconds in the first picture of the first drive
-    for (let j = -M; j < n + M; j++) {
-      const F = new Path2D(), E = new Path2D(), Y = (j + M + 0.5) * p; let from: number | null = null, coast = false; const strip = (i: number) => { if (from !== null) q.fillRect((from + M + 0.5) * p, Y, (i - from) * p, p); from = null; };
-      for (let i = -M; i < n + M; i++) {   // marching squares between the middles of the cells
-        const v = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]; if (v[0] && v[1] && v[2] && v[3]) { from ??= i; continue; } strip(i); if (!v[0] && !v[1] && !v[2] && !v[3]) continue; coast = true; const X = (i + M + 0.5) * p, K: [number, number][] = [[X, Y], [X + p, Y], [X + p, Y + p], [X, Y + p]], out: [number, number][] = [], cut: [number, number][] = [];
-        for (let k = 0; k < 4; k++) { const a = K[k], b = K[(k + 1) % 4]; if (v[k]) out.push(a); if (v[k] !== v[(k + 1) % 4]) { const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; out.push(m); cut.push(m); } }
-        out.forEach((o, k) => (k ? F.lineTo(o[0], o[1]) : F.moveTo(o[0], o[1]))); F.closePath(); for (let k = 0; k + 1 < cut.length; k += 2) { E.moveTo(cut[k][0], cut[k][1]); E.lineTo(cut[k + 1][0], cut[k + 1][1]); }
-      }
-      strip(n + M); if (coast) { q.fill(F); shores.push(E); }
-    }
-    q.lineCap = 'round'; q.strokeStyle = '#33505f'; q.lineWidth = 1.6 * p / 6; for (const E of shores) q.stroke(E);
-  }
-  x.drawImage(seaPic!, -half, -half, half * 2, half * 2);
+/** Any order: a diamond without a number. Numbers and discs are cars. The one on the sign is large and bright. */
+function place(x: CanvasRenderingContext2D, t: number, px: number, py: number, u: number, next: boolean): void {
+  const r = (next ? 6.4 : 4) * u; if (next) { const q = (t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
+  x.beginPath(); x.moveTo(px, py - r * 1.25); x.lineTo(px + r * 1.25, py); x.lineTo(px, py + r * 1.25); x.lineTo(px - r * 1.25, py); x.closePath(); x.lineJoin = 'round'; x.lineWidth = 3; x.strokeStyle = INK; x.stroke(); x.fillStyle = next ? pal.boost : '#aab1bd'; x.fill();
 }
-export class MiniMap {
-  readonly s = new Surface('map-c');
-  private bake: HTMLCanvasElement | null = null; private bakeK = 0; private ox = 0; private oz = 0;
-  private size = 0; private lanes: unknown = null; private pv = -1; private rim = new Surface(''); private skip = 0; private t = 0; private turn = 0; private range = 170;
-  constructor(private seen: Seen) {}
-  resize(px: number): void { this.size = px; this.pv = -1; }
+function gate(x: CanvasRenderingContext2D, t: number, c: CheckpointView, px: number, py: number, u: number, font: string, last = false, any = false): void {
+  const st = last ? 'finish' : c.state; if (any && st !== 'done' && st !== 'finish') { place(x, t, px, py, u, st === 'next'); return; } const r = (st === 'next' ? 7 : st === 'after' || st === 'finish' ? 5.8 : st === 'done' ? 3.8 : 5.2) * u;
+  if (st === 'done') { mark(x, 'got', px, py, r * 0.8, '#8b93a0'); return; }
+  if (st === 'next') { const q = (t * 1.1) % 1; x.beginPath(); x.arc(px, py, r * (1.2 + q * 1.1), 0, TAU); x.strokeStyle = rgba(pal.boost, 0.9 * (1 - q)); x.lineWidth = 2; x.stroke(); }
+  if (st === 'finish') { // chequered square, so it is never taken for a number
+    x.fillStyle = INK; x.fillRect(px - r - 1.2, py - r - 1.2, r * 2 + 2.4, r * 2 + 2.4); const q = r / 1.5; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { x.fillStyle = (i + j) & 1 ? '#3a404a' : '#fff'; x.fillRect(px - r + i * q, py - r + j * q, q, q); } return;
+  }
+  x.beginPath(); x.arc(px, py, r, 0, TAU); x.fillStyle = st === 'next' ? pal.boost : '#1c2027'; x.fill(); x.strokeStyle = st === 'next' ? INK : st === 'after' ? '#fff' : 'rgba(255,255,255,.55)'; x.lineWidth = 1.1; x.stroke();
+  x.fillStyle = st === 'next' ? INK : '#fff'; x.font = font; x.fillText(String(c.n), px, py + u * 0.4);
+}
 
-  /** Behind the loading bar: the picture of the city is ready before the first drive. */
-  prime(w: IWorld): void { if (this.lanes !== w.lanes && w.lanes.length) { this.prepare(w); this.lanes = w.lanes; } }
-  private prepare(w: IWorld): void {
-    const b = w.bounds, W = Math.max(1, b.maxX - b.minX), H = Math.max(1, b.maxZ - b.minZ), pad = 60, k = Math.min(0.62, (!budget.phone ? 1500 : budget.light ? 900 : 1200) / Math.max(W + pad * 2, H + pad * 2));
-    const c = (this.bake ??= document.createElement('canvas')); c.width = Math.ceil((W + pad * 2) * k); c.height = Math.ceil((H + pad * 2) * k); this.ox = b.minX - pad; this.oz = b.minZ - pad; this.bakeK = k;
-    const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, -this.ox * k, -this.oz * k); sea(x, w); if (budget.phone && seaPic) { seaPic.width = seaPic.height = 0; seaPic = null; seaOf = null; } /* it is in the picture now; the big map makes it again */ streets(x, w, k, { wide: 12 });
-  }
-  private drawRim(): void {
-    const S = this.size; this.rim.fit(S, S); const x = this.rim.begin(), c = S / 2, R = S / 2 - 1;
-    const v = x.createRadialGradient(c, c, R * 0.72, c, c, R); v.addColorStop(0, 'rgba(12,14,18,0)'); v.addColorStop(1, 'rgba(12,14,18,.6)'); x.fillStyle = v; x.beginPath(); x.arc(c, c, R, 0, TAU); x.fill();
-    x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 1; x.beginPath(); x.arc(c, c, R, 0, TAU); x.stroke();
-  }
-
-  update(g: Game, dt: number): void {
-    if (!this.size || !g.world.lanes.length) return; this.t += dt; if ((this.skip = (this.skip + 1) & 1) && dt < 0.03) return;   // 30 times a second is plenty for a map
-    const fresh = this.s.fit(this.size, this.size); if (this.lanes !== g.world.lanes || this.pv !== palVersion || fresh) { if (this.lanes !== g.world.lanes) this.prepare(g.world); this.lanes = g.world.lanes; this.pv = palVersion; this.drawRim(); }
-    const S = this.size, c = S / 2, cy = S * 0.62, x = this.s.begin(), p = g.vehicles.player, R = S / 2 - 1, V = g.modes.view, race = V.race;
-    let d = headingOf(p.fwd) - this.turn; d = Math.atan2(Math.sin(d), Math.cos(d)); this.turn += d * Math.min(1, dt * 14); this.range += ((150 + Math.min(130, p.speed * 1.7)) - this.range) * Math.min(1, dt * 1.6);   // zoom out with speed
-    const k = S / 2 / this.range, cs = Math.cos(-this.turn), sn = Math.sin(-this.turn), u = S / 96;
-    x.save(); x.beginPath(); x.arc(c, c, R, 0, TAU); x.clip(); x.fillStyle = GLASS; x.fillRect(0, 0, S, S); x.translate(c, cy); x.rotate(-this.turn); x.scale(k, k); x.translate(-p.pos.x, -p.pos.z);
-    if (this.bake) x.drawImage(this.bake, this.ox, this.oz, this.bake.width / this.bakeK, this.bake.height / this.bakeK); if (V.route && V.route.length > 1) this.route(x, V.route, k); x.restore();
-    // marks stay upright and the important ones stick to the rim when they are far away
-    const far = this.range * 1.9, put = (o: V3, kind: MarkKind, r: number, col: string, h = 0, stick = true, pulse = 0, num = 0) => {
-      const wx = o.x - p.pos.x, wz = o.z - p.pos.z; if (!stick && Math.abs(wx) + Math.abs(wz) > far) return; const dx = wx * k, dz = wz * k; let mx = c + dx * cs - dz * sn, my = cy + dx * sn + dz * cs;
-      const ex = mx - c, ey = my - c, l = Math.hypot(ex, ey), lim = R - r * 1.3; if (l > lim) { if (!stick) return; mx = c + (ex / l) * lim; my = c + (ey / l) * lim; r *= 0.8; }
-      if (num) racer(x, mx, my, r * 1.35, col, h - this.turn, num, false, num_); else mark(x, kind, mx, my, r, col, h - this.turn, pulse);
-    };
-    const pulse = (this.t * 1.1) % 1, num_ = font('n', 750, 8 * u); x.textAlign = 'center'; x.textBaseline = 'middle';
-    if (!race) {
-      const roam = V.mode === 'roam' || !!V.crash, F = filters; if (F.hidden) for (const h of hidden(g)) { const ax = Math.abs(h.pos.x - p.pos.x), az = Math.abs(h.pos.z - p.pos.z); if (ax + az > this.range * 1.9) continue; if (this.seen.got(h.id)) put(h.pos, emblem(h), 2.3 * u, '#aab2be', 0, false); else if ((roam && ax < 120 && az < 120 && Math.hypot(ax, az) < 120) || shown(g, this.seen, h)) put(h.pos, 'ask', 3.4 * u, '#ffffff', 0, false); }
-      if (roam && F.start) for (const s of starts(g)) if (s.open) put(s.pos, 'start', 3 * u, pal.boost, 0, false);
-      const cr = V.crash; if (!F.site) { /* switched off */ } else if (cr) for (const s of cr.sites) put(s.pos, 'site', (s.id === cr.suggest ? 4.2 : 3.2) * u, medalColor(s.medal), 0, s.id === cr.suggest); else if (roam) for (const s of g.world.data?.sites ?? []) put(s.ring as V3, 'site', 3.2 * u, pal.heat, 0, false);
-    }
-    if (filters.piece || race) for (const s of g.setpieces.list) if (!s.fired) put(s.pos, s.routeBreaker ? 'breaker' : 'piece', 3 * u, pal.mayhem, 0, false);
-    if (race) for (const q of race.checkpoints) { if (q.state === 'next') continue; if (q.state !== 'done') put(q.pos, 'target', 2.6 * u, '#ffffff', 0, false, 0.4); }
-    const n = V.next; if (n) put(n, 'target', 4 * u, pal.boost, 0, true, pulse);
-    for (const q of trucks(g)) put(q.pos, 'mark', 3 * u, (this.t * 2.2) % 1 < 0.6 ? GILT : '#ffffff', 0, true);
-    for (const r of g.rivals.list) if (!r.vehicle.wrecked || blink(this.t)) put(r.vehicle.pos, 'rival', 3.4 * u, hex(r.color), headingOf(r.vehicle.fwd), true, 0, race ? r.place : 0);
-    const t = g.tasks.current?.target; if (t) put(t, 'target', 4.4 * u, pal.heat, 0, true, pulse);
-    x.save(); x.translate(c, cy); you(x, 5.6 * u); x.restore(); x.drawImage(this.rim.c, 0, 0, S, S);
-    const na = -this.turn - Math.PI / 2; const nr = R - 5.5 * u, nx = c + Math.cos(na) * nr, ny = c + Math.sin(na) * nr; x.fillStyle = INK; x.beginPath(); x.arc(nx, ny, 5 * u, 0, TAU); x.fill(); x.fillStyle = '#fff'; x.font = font('n', 750, 7.4 * u); x.fillText('N', nx, ny + 0.4 * u);
-  }
-  private route(x: CanvasRenderingContext2D, r: V3[], k: number): void {
-    x.lineCap = 'round'; x.lineJoin = 'round'; x.beginPath(); x.moveTo(r[0].x, r[0].z); for (let i = 1; i < r.length; i++) x.lineTo(r[i].x, r[i].z); x.strokeStyle = pal.boost; x.lineWidth = 3.6 / k; x.stroke();
-  }
+/** The sea and the lake, from the outlines the corner map uses, with a light edge. Metres: the context is in world space. */
+let coast: { d: unknown; p: Path2D } | null = null;
+function sea(x: CanvasRenderingContext2D, w: IWorld, px: number): void {
+  const W = gpsOf(w).water; if (!W.n) return; if (coast?.d !== W) { const p = new Path2D(); for (let i = 0; i < W.n; i++) { for (let j = W.at[i]; j < W.at[i + 1]; j++) if (j === W.at[i]) p.moveTo(W.pts[j * 2], W.pts[j * 2 + 1]); else p.lineTo(W.pts[j * 2], W.pts[j * 2 + 1]); p.closePath(); } coast = { d: W, p }; } x.lineJoin = 'round'; x.fillStyle = '#17242f'; x.fill(coast.p, 'evenodd'); x.strokeStyle = '#33505f'; x.lineWidth = Math.max(5, px * 1.4); x.stroke(coast.p);
 }
 
 // ------------------------------------------------------------------ the whole bay
@@ -242,6 +162,16 @@ export class BigMap {
     const e = this.ext; if (e.lanes === w.lanes) return e; e.lanes = w.lanes; e.minX = e.minZ = 1e9; e.maxX = e.maxZ = -1e9; for (const l of w.lanes) for (const p of l.pts) { e.minX = Math.min(e.minX, p.x); e.maxX = Math.max(e.maxX, p.x); e.minZ = Math.min(e.minZ, p.z); e.maxZ = Math.max(e.maxZ, p.z); } if (!w.lanes.length) Object.assign(e, w.bounds); return e;
   }
   open(g: Game): void { const b = this.area(g.world); this.zoom = 1; this.cx = (b.minX + b.maxX) / 2; this.cz = (b.minZ + b.maxZ) / 2; this.goal = null; this.dirty = true; }
+  /** In a race: the whole course on the screen, w x h pixels. */
+  course(g: Game, w: number, h: number): void { const R = g.modes.view.race?.bounds; if (!R || !w || !h) return; this.fit(this.area(g.world), w, h); this.zoom = Math.min(7, Math.max(1, Math.min((w - 70) / Math.max(200, R.maxX - R.minX), (h - 60 - this.oy * 2) / Math.max(200, R.maxZ - R.minZ)) / this.fitK)); this.cx = (R.minX + R.maxX) / 2; this.cz = (R.minZ + R.maxZ) / 2; this.goal = null; this.dirty = true; }
+  private fit(b: { minX: number; maxX: number; minZ: number; maxZ: number }, w: number, h: number): void { this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 60), (h - 20 - this.oy * 2) / (b.maxZ - b.minZ + 60)); }
+  private pins = new Pins();
+  /** Checkpoints with their numbers and racers with their places, as on the small maps. Nobody covers a number. */
+  private race(x: CanvasRenderingContext2D, g: Game, R: NonNullable<Game['modes']['view']['race']>, w: number, h: number, X: (p: V3) => number, Y: (p: V3) => number, u: number): void {
+    const C = R.checkpoints, any = R.type === 'scramble', L = g.rivals.list, S = g.modes.view.standings, N = this.pins, last = C.length - 1; x.save(); x.textAlign = 'center'; x.textBaseline = 'middle'; const small = font('n', 700, 7.6 * u); for (let i = 0; i <= last; i++) if (C[i].state === 'done') gate(x, this.t, C[i], X(C[i].pos), Y(C[i].pos), u, small); N.begin(w, h, 4);
+    const seen = (a: number, b: number): boolean => a > -20 && b > -20 && a < w + 20 && b < h + 20; for (let i = 0; i <= last; i++) { const c = C[i], a = X(c.pos), b = Y(c.pos); if (c.state !== 'done' && seen(a, b)) N.add(-10 - i, a, b, 6.8 * u, 1, 1, w / 2, h / 2, 0, -1).edge = false; } for (const r of L) { const a = X(r.vehicle.pos), b = Y(r.vehicle.pos); if (seen(a, b)) N.add(r.id, a, b, 6 * u, 1, 4, w / 2, h / 2, 0, -1).edge = false; } if (g.playing) { const p = g.vehicles.player.pos; N.add(-1, X(p), Y(p), 9 * u, 1, 0, w / 2, h / 2, 0, -1).edge = false; } N.spread(0);
+    for (let i = 0; i < N.n; i++) { const p = N.list[i]; if (p.id <= -10) { const c = C[-10 - p.id]; gate(x, this.t, c, p.x, p.y, u, small, last === -10 - p.id && c.state !== 'next', any); } } const f = font('n', 750, 8.4 * u); for (let i = 0; i < N.n; i++) { const p = N.list[i], r = p.id >= 0 ? L.find((q) => q.id === p.id) : undefined; if (r) racer(x, p.x, p.y, 5.8 * u, hex(r.color), headingOf(r.vehicle.fwd), S.find((q) => q.id === r.id)?.place ?? r.place, false, f); } x.restore();
+  }
   scaleNow(): number { return this.fitK * this.zoom; }
   move(dx: number, dz: number, g: Game): void { const k = this.scaleNow(), b = this.area(g.world); this.goal = null; this.cx = Math.min(b.maxX, Math.max(b.minX, this.cx - dx / k)); this.cz = Math.min(b.maxZ, Math.max(b.minZ, this.cz - dz / k)); this.dirty = true; }
   zoomBy(f: number): void { this.zoom = Math.min(7, Math.max(1, this.zoom * f)); this.dirty = true; }
@@ -283,12 +213,12 @@ export class BigMap {
     if (!w || !h) return; this.t += dt; this.lw = w; if (this.s.fit(w, h)) this.dirty = true;
     if (this.goal) { const q = Math.min(1, dt * 9), dx = this.goal.x - this.cx, dz = this.goal.z - this.cz; this.cx += dx * q; this.cz += dz * q; this.dirty = true; if (Math.abs(dx) + Math.abs(dz) < 1) this.goal = null; }
     const b = this.area(g.world), B = g.world.bounds; { /* zoomed out, the whole city stands in the middle; the closer you are, the further you may move */ const f = 1 - 1 / this.zoom, mx = (b.minX + b.maxX) / 2, mz = (b.minZ + b.maxZ) / 2, rx = ((b.maxX - b.minX) / 2 + 60) * f, rz = ((b.maxZ - b.minZ) / 2 + 60) * f, X0 = Math.min(mx + rx, Math.max(mx - rx, this.cx)), Z0 = Math.min(mz + rz, Math.max(mz - rz, this.cz)); if (X0 !== this.cx || Z0 !== this.cz) { this.cx = X0; this.cz = Z0; this.dirty = true; if (this.goal) { this.goal.x = Math.min(mx + rx, Math.max(mx - rx, this.goal.x)); this.goal.z = Math.min(mz + rz, Math.max(mz - rz, this.goal.z)); } } }
-    this.fitK = Math.min((w - 40) / (b.maxX - b.minX + 60), (h - 20 - this.oy * 2) / (b.maxZ - b.minZ + 60)); const k = this.scaleNow(), tx = w / 2 + this.ox - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
+    this.fit(b, w, h); const k = this.scaleNow(), tx = w / 2 + this.ox - this.cx * k, tz = h / 2 + this.oy - this.cz * k;
     if (this.dirty) {
       this.dirty = false; this.layer.fit(w, h); const x = this.layer.begin(); x.strokeStyle = 'rgba(255,255,255,.035)'; x.lineWidth = 1; x.beginPath();   // printed grid
       for (let gx = Math.ceil(B.minX / 200) * 200; gx <= B.maxX; gx += 200) { x.moveTo(gx * k + tx, 0); x.lineTo(gx * k + tx, h); } for (let gz = Math.ceil(B.minZ / 200) * 200; gz <= B.maxZ; gz += 200) { x.moveTo(0, gz * k + tz); x.lineTo(w, gz * k + tz); } x.stroke();
-      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); sea(x, g.world); if (!this.plain && this.zoom < 1.45) this.regions(x, k, tx, tz, w); x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 1.6 : 2) / k) });
-      const route = g.modes.view.route; if (!this.plain && route && route.length > 1) { x.beginPath(); x.moveTo(route[0].x, route[0].z); for (const p of route) x.lineTo(p.x, p.z); x.strokeStyle = pal.boost; x.lineWidth = 3.6 / k; x.stroke(); }
+      const r = this.layer.k; x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); sea(x, g.world, 1 / k); if (!this.plain && this.zoom < 1.45) this.regions(x, k, tx, tz, w); x.setTransform(k * r, 0, 0, k * r, tx * r, tz * r); streets(x, g.world, k * r, { wide: Math.max(13, (this.plain ? 1.6 : 2) / k) });
+      const way = g.modes.view.path; if (!this.plain && way) for (const [a, b, q] of [[way.next, (way.line.length >> 1) - 1, 0.45], [0, way.next, 1]]) { x.beginPath(); x.moveTo(way.line[a * 2], way.line[a * 2 + 1]); for (let i = a + 1; i <= b; i++) x.lineTo(way.line[i * 2], way.line[i * 2 + 1]); x.globalAlpha = q; x.strokeStyle = pal.boost; x.lineWidth = 3.6 / k; x.stroke(); x.globalAlpha = 1; }
       this.reserve(g, k, tx, tz); this.dirt = dirtLanes(g); this.names(g.world, k, tx, tz, w, h);
     } else if (this.t - this.last < 0.05) return;
     this.last = this.t; const x = this.s.begin(); x.drawImage(this.layer.c, 0, 0, w, h); const u = Math.min(1.6, 1.3 + (this.zoom - 1) * 0.08), pulse = (this.t * 1.1) % 1, X = (p: V3) => p.x * k + tx, Y = (p: V3) => p.z * k + tz, Z = this.show, sel = this.picked, is = (kind: Pick['kind'], id: string) => sel?.kind === kind && sel.id === id;
@@ -303,9 +233,9 @@ export class BigMap {
     }
     if (Z.start && !this.plain) for (const s of starts(g)) { const a = X(s.pos), c = Y(s.pos), on = is('start', s.id); x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'start', a, c, (on ? 6 : 4.6) * u, pal.boost); x.globalAlpha = 1; if (on || wide) this.label(x, title(s.name), a + 9 * u, c, '#fff', on); }
     if (Z.site || this.plain) for (const last of [false, true]) for (const s of this.sites) { if (!s.pos || is('site', s.id) !== last) continue; /* the chosen one on top of all others, with its whole name */ const a = X(s.pos), c = Y(s.pos), on = is('site', s.id); if (on) { x.beginPath(); x.arc(a, c, (9 + pulse * 13) * u, 0, TAU); x.strokeStyle = rgba(pal.heat, 0.9 * (1 - pulse)); x.lineWidth = 2; x.stroke(); } x.globalAlpha = s.open ? 1 : 0.4; mark(x, 'site', a, c, (on ? 6.4 : 5) * u, medalColor(s.medal)); x.globalAlpha = 1; if (on || (wide && !this.plain)) this.label(x, title(s.name), a + 10 * u, c, on ? '#fff' : '#e6e9ee', on); }
-    if (Z.rival && !this.plain) for (const r of g.rivals.list) { const a = X(r.vehicle.pos), c = Y(r.vehicle.pos); mark(x, 'rival', a, c, 5 * u, hex(r.color), headingOf(r.vehicle.fwd)); if (wide) this.label(x, title(r.name), a + 9 * u, c, hex(r.color)); }
+    if (Z.rival && !this.plain && !(g.playing && g.modes.view.race)) for (const r of g.rivals.list) { const a = X(r.vehicle.pos), c = Y(r.vehicle.pos); mark(x, 'rival', a, c, 5 * u, hex(r.color), headingOf(r.vehicle.fwd)); if (wide) this.label(x, title(r.name), a + 9 * u, c, hex(r.color)); }
     if (!this.plain && g.playing) {
-      const race = g.modes.view.race; if (race) for (const c of race.checkpoints) if (c.state !== 'done') { mark(x, 'target', X(c.pos), Y(c.pos), 4.4 * u, c.state === 'next' ? pal.boost : '#ffffff', 0, c.state === 'next' ? pulse : 0.3); }
+      const race = g.modes.view.race; if (race) this.race(x, g, race, w, h, X, Y, u);
       const n = g.modes.view.next; if (n && !race) mark(x, 'target', X(n), Y(n), 6 * u, pal.boost, 0, pulse); const t = g.tasks.current?.target; if (t) mark(x, 'target', X(t), Y(t), 6 * u, pal.heat, 0, pulse);
     }
     const G = g.modes.goal; if (G) { const a = X(G.pos), c = Y(G.pos); for (const r of [11, 11 + pulse * 9]) { x.beginPath(); x.arc(a, c, r * u, 0, TAU); x.lineWidth = 6; x.strokeStyle = 'rgba(12,14,18,.6)'; if (r === 11) x.stroke(); x.lineWidth = 2.6; x.strokeStyle = rgba(pal.boost, r === 11 ? 1 : 1 - pulse); x.stroke(); } }
