@@ -20,8 +20,10 @@ So the two buttons are the two on the title, PLAY and ALL MODES. Neither is brok
 | 1,700 MB | loads, shows the title and the car, **is killed 2 seconds after PLAY** | lives |
 | 1,600 MB | killed on the title; with ALL MODES as well | lives with PLAY and with ALL MODES |
 | 1,300 MB | killed while loading | lives |
-| 1,250 MB | killed while loading | killed 7 seconds after PLAY |
-| Highest point without a limit | 1,946 MB | 1,247 MB |
+| 1,200 MB | killed while loading | killed 4 seconds after PLAY; lives on the two lightest steps |
+| Highest point in the first half minute, no limit | 1,946 MB | 1,263 MB |
+
+These are single runs, and two runs of one build differ by up to 170 MB. Over a long evening (every mode, one page, nine minutes and more) the browser went on growing to about 2,000 MB, and with a limit of 1,600 MB it was closed after four to nine minutes. Nearly all of that growth was the software graphics of this computer, which an iPhone does not have; what the game itself holds levels off after the first round (scripts 250 to 300 MB, graphics 185 to 200, sound at most 25). So a long evening is the one thing that is **not proven**.
 
 **Reason 2: Safari on Apple devices copied our triangle lists.** This one cannot be shown on any machine here. It was found by reading Safari's own source code. Apple's graphics take certain values from the first corner of a triangle, the web standard from the last. So Safari turned the whole triangle list round for nearly every draw call, about 750 in a picture, each time into a fresh piece of memory. By our count that asked for 230 to 310 MB **per picture** in v0.3 as soon as the driving began, with two or three pictures on their way at once. On an iPhone this memory counts against the page.
 
@@ -52,6 +54,16 @@ Tapping the version number on the title five times opens a panel that says what 
 | The upright page of the Claude app | **Imitated** with an upright page in a frame like the app's, in Chrome's phone mode and in Safari's engine. The app itself was not tried |
 | Swipes of the app (sheet down, back from the edge), tilt steering, packing pictures on Apple's chip | **Not tried on a real device** |
 | How smooth it runs, how warm the phone gets, how it sounds | **Unknown** |
+
+## What the machines say about v0.3.1
+| Check | Result |
+|---|---|
+| Unit and simulation tests | 1,657 passed, 0 failed |
+| Buttons, layout and the turned page in a browser | 274 passed, 0 failed |
+| Every system in the running game (`tools/check-systems.mjs`) | 110 work, 0 do not |
+| Long run, score, memory, modes, crash sites, chaos (`tools/check.mjs all`) | 46 passed, 0 failed |
+| Store and iPhone project files (`tools/store/check.mjs`) | 0 problems, 2 left to do (your name and addresses) |
+| Fresh eyes | Four readers and three testers looked for what only fails on a phone, two more read Safari's source. What they found is repaired, apart from three trifles that harm nobody |
 
 ## For the next test on a real iPhone
 1. The link in the Claude app, phone held sideways: is the picture the right way up, does steering work, does the app take a swipe for itself?

@@ -139,7 +139,7 @@ Apple's scale is now 4+, 9+, 13+, 16+, 18+ ("12+" from the brief no longer exist
 | Field | Value |
 |---|---|
 | Support URL (required) | **TO DO by owner:** a public web page with a real way to contact you, for example `https://YOUR-SITE/total-loss-club/support` |
-| Privacy Policy URL (required) | **TO DO by owner:** a public page with the text of `docs/PRIVACY-v0.3.md`, for example `https://YOUR-SITE/total-loss-club/privacy` |
+| Privacy Policy URL (required) | **TO DO by owner:** a public page with the text of `docs/PRIVACY-v0.3.1.md`, for example `https://YOUR-SITE/total-loss-club/privacy` |
 | Marketing URL (optional) | leave empty |
 | Copyright | **TO DO by owner:** `2026 YOUR LEGAL NAME` (Apple adds the © sign itself). "Overkill & Sons" is a made-up company in the game, not a legal owner |
 | Price | Free, no in-app purchases |

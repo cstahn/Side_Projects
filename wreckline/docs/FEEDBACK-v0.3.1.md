@@ -1,4 +1,4 @@
-# Owner feedback log v0.3
+# Owner feedback log v0.3.1
 
 | When | What the owner said | What we do | State |
 |---|---|---|---|
@@ -17,3 +17,4 @@
 | 24 December | "Proceed / Can you make the graphics look less 90's and more modern like the car needs lots of work especially. GPT astra made a game like forza with hyper realistic cars and environments in a web browser." | **Version 0.2, the modern look:** all 22 vehicles, light, sky, reflections, surfaces, city, land, effects, menus and icon rebuilt. Two rounds of critics compared it with v0.1, two rounds of repairs followed | Done, v0.2 |
 | 24 December, from the owner's other chat | "Continue building Total Loss Club. When the current v0.2 polish round is finished, keep going with the next round of work rather than stopping there." | Version 0.3 follows straight after v0.2, see `docs/PLAN-v0.3.md` | Done, v0.3 |
 | 25 December, from the owner's other chat | "Start v0.3 of Total Loss Club. You stopped at the weekly limit while gathering the v0.2 reviews for it, so pick up from there." | Reviews of v0.2 gathered (four players, an art director, an economist, a speed test, a bug hunter), nine jobs built, four new players and three experts judged it, their findings repaired | Done, v0.3: `docs/RELEASE-NOTES-v0.3.md`, `docs/PLAYTEST-ROUND-9-v0.3.md` |
+| 25 December, a tester with a real iPhone, from the owner's other chat | "I tested the new version of the racing and destruction game. In Claude the system can't tell when I rotate my iPhone so the loading screen to rotate never disappears. I opened the native browser safari, the game loads and I see all models and play. Both buttons cause the game to crash and reload. Current version is unplayable" | **Version 0.3.1, before anything new:** the game turns itself on a page that stays upright; memory more than halved; Safari on Apple devices no longer copies our shapes; a page that was thrown out comes back lighter. `docs/PHONE-v0.3.1.md` | Repaired and tested here. **Waits for the next test on a real iPhone** |

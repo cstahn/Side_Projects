@@ -1,6 +1,6 @@
-# TOTAL LOSS CLUB: Privacy v0.3
+# TOTAL LOSS CLUB: Privacy v0.3.1
 
-*New in v0.3: the photo mode paragraph.*
+*New in v0.3: the photo mode paragraph. New in v0.3.1: the note after the phone has closed the game.*
 
 Two parts: the policy text for your website, and the answers for App Store Connect.
 
@@ -18,7 +18,7 @@ Two parts: the policy text for your website, and the answers for App Store Conne
 
 **What we collect.** Nothing. The game has no accounts, no ads, no analytics, no tracking and no in-app purchases. It does not connect to the internet.
 
-**What stays on your device.** Your progress, settings and records are saved on your own phone or tablet so the game can remember them. If your device backup is on, Apple may include them in that backup. We never receive them. Deleting the app deletes them.
+**What stays on your device.** Your progress, settings and records are saved on your own phone or tablet so the game can remember them. If the phone closes the game by itself, a short note stays there too (when it happened and what the game was doing), so that the game can start lighter next time. If your device backup is on, Apple may include them in that backup. We never receive them. Deleting the app deletes them.
 
 **Motion sensor.** If you turn on tilt steering, the game reads how your device is tilted, only while you play, only to steer the car. The readings are not stored and never leave your device.
 
