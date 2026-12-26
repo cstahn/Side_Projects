@@ -20,7 +20,7 @@
 - Booked corners, "let go at green" and brakes that work by themselves exist only in the setting **Automatic driving** (default off), which is v0.3.1 unchanged.
 - Banner: dark = far away, green with a tick = your speed fits, yellow EASE OFF, red BRAKE. Always shape and word as well as colour.
 - A race starts with GAS: needle in the green at GO.
-- Rivals start easier (form 0.18, old saves minus 0.15 once), because a hand is slower than the autopilot.
+- Rivals start easier (form 0.12, old saves minus 0.15 once), because a hand is slower than the autopilot.
 - The word is TURBO everywhere, not BOOST or NITRO.
 
 **Map**

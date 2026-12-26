@@ -50,7 +50,7 @@ export class LazyWriter {
 export const newSave = (): SaveData => ({
   version: SAVE_VERSION, notoriety: 0, level: 1, scrap: 100, car: STARTER, owned: [STARTER],
   paint: {}, upgrades: {}, roads: {}, found: [], events: {},
-  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, form: 0.18 /* FORM in modes/form.ts */, tutorial: 0, tally: {}, goals: {},
+  stats: { wrecks: 0, smashes: 0, bestChain: 0, distance: 0, airTime: 0, runs: 0, seconds: 0 }, form: 0.12 /* FORM in modes/form.ts */, tutorial: 0, tally: {}, goals: {},
 });
 
 // ------------------------------------------------------------------ old saves
@@ -106,6 +106,7 @@ export function sanitize(raw: unknown): SaveData {
   d.events = record(raw.events, (v) => { const place = opt(v.place), time = opt(v.time), pile = opt(v.pile); return { stars: int(v.stars, 0, 0, 3), best: num(v.best, 0), ...(place ? { place: Math.floor(place) } : {}), ...(time ? { time } : {}), ...(pile ? { pile: Math.floor(pile) } : {}) }; });
   if (isObj(raw.stats)) for (const k of Object.keys(d.stats) as (keyof SaveData['stats'])[]) d.stats[k] = num(raw.stats[k], 0);
   if (typeof raw.form === 'number' && Number.isFinite(raw.form)) d.form = num(raw.form, 0, 0, 1);
+  if (typeof raw.gear === 'string' && /^[a-z]{2,16}$/.test(raw.gear)) d.gear = raw.gear;
   d.tutorial = int(raw.tutorial, 0, 0, 0x7fffffff);
   if (isObj(raw.tally)) for (const k of Object.keys(raw.tally)) if (!BAD_KEYS.has(k) && k.length < 24) d.tally[k] = int(raw.tally[k], 0);
   if (isObj(raw.goals)) for (const k of Object.keys(raw.goals)) { const v = raw.goals[k]; if (!BAD_KEYS.has(k) && Array.isArray(v)) d.goals[k] = [0, 1, 2].map((i) => num(v[i], 0)); }

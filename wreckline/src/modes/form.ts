@@ -7,7 +7,7 @@ import type { SaveData } from '../core/contracts';
 import { clamp } from '../core/math';
 import type { RivalKey } from '../rivals/drivers';
 
-/** A new player, and every save from before there was a form. Lower than STREET since v0.4: a hand on the pedals is slower than the autopilot was. */ export const FORM = 0.18;
+/** A new player, and every save from before there was a form. Lower than STREET since v0.4: a hand on the pedals is slower than the autopilot was. */ export const FORM = 0.12;
 /** The form at which the others drive as street racers do: the bend in the line below. */ const STREET = 0.3;
 export const formOf = (d: Pick<SaveData, 'form'>): number => (typeof d.form === 'number' && Number.isFinite(d.form) ? clamp(d.form, 0, 1) : FORM);
 /** The three rungs of a duel ladder stay a ladder: a little under, at, and a little over what the player is used to. */

@@ -31,6 +31,7 @@ export interface Game {
   readonly powerups: IPowerups;
   /** One door for everything that does harm at a place: weapons, burning cars, props, houses. */ readonly harm: IHarm;
   /** Buildings that fall. */ readonly houses: IHouses;
+  /** What sits on the roof, and FIRE. */ readonly weapons: IWeapons;
   readonly tasks: ITasks;
   readonly modes: IModes;
   readonly sky: ISky;
@@ -80,6 +81,7 @@ export interface SaveData {
   events: Record<string, { stars: number; best: number; place?: number; /** Races: the best time in seconds. */ time?: number; /** Crash sites: the biggest pile-up, in cars. */ pile?: number }>;
   stats: { wrecks: number; smashes: number; bestChain: number; distance: number; airTime: number; runs: number; seconds: number };
   /** 0..1: how well the others drive against this player, from race to race (src/modes/form.ts). Missing in old saves. */ form?: number;
+  /** The weapon on the roof (weapons/defs.ts), missing = rockets. */ gear?: string;
   tutorial: number;                      // bit flags of lessons already shown
   /** Lifetime counters behind the unlock tasks (src/tasks/economy.ts): traffic, duels, tasks, wins, repo. */ tally: Record<string, number>;
   /** Per vehicle: how far its three goals are (src/tasks/goals.ts). */ goals: Record<string, number[]>;
@@ -209,6 +211,21 @@ export interface IHouses extends GameSystem {
   /** A car's nose, a blast or a shot meets a house. True when something gave way. */ strike(pos: V3, dir: V3, radius: number, power: number, by: ActorId, how: 'car' | 'blast' | 'shot'): boolean;
   /** Everything stands again. */ restore(): void;
 }
+
+// ------------------------------------------------------------------ weapons
+export type WeaponId = 'rockets' | 'ball';
+export interface WeaponDef { readonly id: WeaponId; name: string; blurb: string; color: number; /** ui/icons.ts */ icon: string; /** Shots on board, and seconds until one more is ready. */ shots: number; reload: number; /** The same in races, for everybody. */ raceShots: number; raceReload: number; /** FIRE held shoots again after so many seconds, 0 = once per press. */ again: number; /** Opens at this level, or by the task (a counter in save.d.tally). */ level: number; task?: { key: string; need: number; text: string } }
+/** What an automatic aim has found. */ export interface Mark { pos: V3; v?: Vehicle; house?: number; prop?: number }
+/** For the button. */ export interface WeaponLook { id: WeaponId; name: string; color: number; icon: string; shots: number; max: number; /** How full the next shot is, 0..1. */ fill: number; /** Something is marked. */ marked: boolean }
+export interface IWeapons extends GameSystem {
+  readonly kinds: readonly WeaponDef[]; /** What the player's car carries (save.d.gear), always one that is open. */ readonly gear: string; /** May the player choose it? */ open(id: string): boolean;
+  /** null = no launcher here (duel, crash run, menu): FIRE is then only for items. */ look(): WeaponLook | null;
+  /** The launcher of this car, player or rival. False when it is empty. An item from the road goes first: powerups.ts decides that. */ fire(v: Vehicle): boolean;
+  /** So many more shots at once, all of them without a number. */ reload(v: Vehicle, n?: number): void;
+  /** What the next shot would go for. */ readonly target: Mark | null;
+}
+/** One kind of launcher in the air: rockets.ts, ball.ts. weapons.ts counts the shots, aims and calls these. */
+export interface Shooter { readonly id: WeaponId; /** From this car towards the mark, or straight along the road. */ fire(v: Vehicle, at: Mark | null): boolean; /** Once per fixed step, after the physics. */ step(dt: number): void; /** Once per picture. */ draw(dt: number, alpha: number): void; /** Everything out of the air. */ reset(): void }
 
 // ------------------------------------------------------------------ vehicles
 export interface SpawnOpts { id?: ActorId; paint?: number; paint2?: number; glow?: number; speed?: number; loose?: boolean }
