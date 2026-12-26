@@ -1,0 +1,128 @@
+{
+ "items": [
+  {
+   "item": "driving-1 arena bank steers against the thumb",
+   "result": "repaired further",
+   "detail": "The lead's repair picks the right side. But against the slant (the long way round) the car ended on its nose on the wall. It now comes round 1.6 times faster there (TURN.long in arena.ts). By hand from 16 directions with the thumb to either side (32 runs): back towards the middle in 0.48 to 1.35 s. Lasting test 'the thumb on the bank' in tests/arena-bank.test.ts; it fails without the repair."
+  },
+  {
+   "item": "driving-2 turbo lights again after a wreck",
+   "result": "repaired further",
+   "detail": "The rule now sits in dry() (core/pedals.ts), so game and test kit use the same one. The same fault existed without a wreck: after RESET or 'You were stuck' a held turbo burned on. By hand it now ends there too (respawn.ts), not in Crash Mode. The held button gives gas; SHIFT and X need a new press (read in the code; the new test runs the touch pedal only). The wreck slides as before: the throttle line for wrecks is unchanged (read). Tests in hands-on and pedals fail without the repair."
+  },
+  {
+   "item": "driving-3 sign changes its mind in the middle of a corner",
+   "result": "repaired further",
+   "detail": "The repair works, including the yaw half. The hole you asked about was real: whoever turned off with the thumb held over kept the old way for up to 1.25 s, 39 m beside it, with no upper limit. rounding() now only holds up to 12 m beyond the edge of the way (corner.ts, open.ts, lead.ts). Longest hold is now 0.50 s, the same as before any repair, measured over 21 minutes of driving all over the map. Two lasting tests in tests/race-sign.test.ts for races and free roam, both fail without it."
+  },
+  {
+   "item": "driving-4 pooled car keeps the player's helps",
+   "result": "repaired further",
+   "detail": "Works. freeShot is now cleared too. Nothing is lost for the player: hand is set again within 4 steps. New fault found next to it: after every reset put() set corner.free to false, so the sign treated a hand driver as a helped one. Fixed. Tests in tests/hands-on.test.ts fail without the repair."
+  },
+  {
+   "item": "driving-5 text under TURN ROUND",
+   "result": "repaired further",
+   "detail": "The lead's text fitted but was unclear. Now: 'Hold Brake and steer', 'Hold LT and steer', 'Hold S and A or D' (roundHow() in ui/words.ts; keys keep their capital in ui/dom.ts). Looked at in the interface workbench at 667x375 (touch, keys) and 320x568 (touch, gamepad): fits and is easy to read. Test in tests/teach.test.ts, 20 letters at most."
+  },
+  {
+   "item": "driving-6 GAS skips the opening shot",
+   "result": "works",
+   "detail": "Tested with the real Touch and Input on a pretend page. A press skips it once. A thumb that already lay there or slides over does not; letting go and pressing again does. Pumping at the lights is still no double tap, and in play GAS confirms nothing. Tests in tests/thumbs.test.ts; the one for skipping fails without the repair."
+  },
+  {
+   "item": "Doubt: pivotT and halt not cleared in put()",
+   "result": "works",
+   "detail": "Left as it is on purpose. With pivotT cleared, the car turned on the spot in 53 of the 60 steps right after being lifted out, away from the way it was put to face. Lasting test in tests/hands-on.test.ts. halt was not looked at separately."
+  },
+  {
+   "item": "Doubt: push at GO even after a knock",
+   "result": "repaired further",
+   "detail": "Real. The push now only comes for a car that has not been hit and is not wrecked (modes.ts). Test in tests/hands-on.test.ts: without the repair 12.5 m/s a tenth of a second after GAS, now under 6."
+  },
+  {
+   "item": "Doubt: old help lines the car up during the outro",
+   "result": "works",
+   "detail": "Left as it is, judged by reading only. The camera circles the car from 0.12 s after the flag, the result is settled, and ARCHITECTURE-v0.4 names the outro as the exception to 'hand'. If the thumb rule is meant to hold there too, it is one condition in hands() in vehicles.ts."
+  },
+  {
+   "item": "tests/race-back.test.ts, 200 mistakes",
+   "result": "repaired further",
+   "detail": "The rule holds again. course() in race.ts now looks at all roads near the car instead of the first four, so nobody goes back a third of a lap. After the last change 1 wrong of 200 on both trees, none of them metres, checkpoints or speed won; 90 % of the resets within 69 m or less. Time 112 to 300 s depending on load. IMPORTANT: I changed what counts as a lost place. By the old wording the repaired game had 6 wrong with 6 allowed: it passes, with nothing to spare (measured before the last two repairs)."
+  },
+  {
+   "item": "tests/race-far.test.ts, the furthest place of the leg",
+   "result": "repaired further",
+   "detail": "Comparing with the furthest place is right, but the test asked the game for it. It now keeps its own note, and that exposed a real fault: high() in race.ts could store a new position with the metres of the old one (169 m in the book, 797 m by road). A later RESET from far away then went back up to 450 m. Now at most 161 m."
+  },
+  {
+   "item": "New: a car that falls through the ground in one piece",
+   "result": "repaired further",
+   "detail": "Found by race-back in the joint state. vehicles.ts put it on the nearest road without asking the mode: 16 m and two places won in race-red, 101 m won in a test in race-glass; in the arena the nearest road would be outside the Bowl. Now the mode decides (Car.fallen, respawn.ts); Crash Mode is unchanged. New test in tests/race-far.test.ts, fails without it."
+  },
+  {
+   "item": "New: a bus that is still sliding stays in front of the car after a reset",
+   "result": "repaired further",
+   "detail": "The clearing rule in respawn.ts left out knocked-away cars faster than 6 m/s; one slid at 14.6 m/s and then lay 42 m ahead. The limit is now 16 m/s."
+  },
+  {
+   "item": "Comparison of 12 races (zz-read-driving-7)",
+   "result": "works",
+   "detail": "The original was lost when /dev/shm was cleared; I wrote it again from the report (4 tracks, 3 seeds). The sign no longer jumps in the middle of a corner; times and places are as good as before. The 5 changes that remain: 3 with the car 14 to 68 m beside the way, 1 just after a knock, 1 map change right at the yaw threshold."
+  }
+ ],
+ "numbers": [
+  "12 races, old sign rule: 24 changes of way in the middle of a corner, mean 96.2 s, place 1.17",
+  "12 races, the lead's repair: 1 change, 93.8 s, place 1.00",
+  "12 races, with my 12 m limit: 5 changes, 94.9 s, place 1.00",
+  "A way that was left is held by the arc for at most: 0.50 s (old rule), 1.25 s (lead's repair), 0.50 s (now); 90 starts, 1261 s of driving",
+  "race-far, furthest throw-back: 450 m in the joint state and 380 m on the clean copy before, 161 m after",
+  "race-back, last runs: clean copy 1 wrong of 200, median 6 m, 90 % within 69 m; joint state 1 wrong, 90 % within 56 m",
+  "Proof that the tests bite: 9 new tests fail on a copy without the driving repairs (5 files, 90 others pass)",
+  "Final run of all named test groups on a clean copy (commit b877e6c plus my changes): group A 176 passed and 5 skipped, group B 102 passed and 1 skipped, group C 189 passed and 1 failed. The failure was my own new test measuring at the wrong moment; corrected, race-far then passed 3 of 3 on two trees",
+  "Joint state with everybody's work at about 17:00: 166 of 166 in 16 files",
+  "Command: tools/lock.sh npx vitest run --reporter=default --silent=false --maxWorkers=1 --testTimeout=900000 <files> (without the two reporter switches vitest hides the printed numbers here)",
+  "npx tsc --noEmit clean; node tools/bake-map.mjs --check: up to date"
+ ],
+ "open": [
+  "Joint state at about 18:00: 6 tests in hands-on.test.ts and pedals.test.ts failed because somebody is giving the brake (BRAKE.road) and the sign (corner.ts) new values. Not from my changes, and not solved by me. A seventh failure was a test of mine that depended on the brake; it now counts the turn on the spot instead.",
+  "race-back: about 1 reset in 200 still goes back 100 to 120 m where the only road is a long way round.",
+  "gps-view.test.ts (4 tests) and one test each in corner-robots and race-duel are skipped, so they were not run.",
+  "Nothing was played on a phone or in the full game in a browser. The plate was seen in the interface workbench; the 844x390 pictures were not finished.",
+  "The doubt about a thumb that lands on the empty right-hand surface and slides onto GAS was not part of my list and was not looked at."
+ ],
+ "files": [
+  "/home/user/Side_Projects/wreckline/src/core/pedals.ts",
+  "/home/user/Side_Projects/wreckline/src/game.ts",
+  "/home/user/Side_Projects/wreckline/src/modes/arena.ts",
+  "/home/user/Side_Projects/wreckline/src/modes/modes.ts",
+  "/home/user/Side_Projects/wreckline/src/modes/race.ts",
+  "/home/user/Side_Projects/wreckline/src/modes/respawn.ts",
+  "/home/user/Side_Projects/wreckline/src/modes/lead.ts",
+  "/home/user/Side_Projects/wreckline/src/rivals/open.ts",
+  "/home/user/Side_Projects/wreckline/src/rivals/nav.ts",
+  "/home/user/Side_Projects/wreckline/src/vehicle/corner.ts",
+  "/home/user/Side_Projects/wreckline/src/vehicle/sim.ts",
+  "/home/user/Side_Projects/wreckline/src/vehicle/vehicles.ts",
+  "/home/user/Side_Projects/wreckline/src/ui/words.ts",
+  "/home/user/Side_Projects/wreckline/src/ui/dom.ts",
+  "/home/user/Side_Projects/wreckline/src/ui/hud/hud.ts",
+  "/home/user/Side_Projects/wreckline/docs/ARCHITECTURE-v0.4.md",
+  "/home/user/Side_Projects/wreckline/tests/arena-bank.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/hands-on.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/pedals.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/race-back.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/race-far.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/race-sign.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/teach.test.ts",
+  "/home/user/Side_Projects/wreckline/tests/thumbs.test.ts",
+  "/tmp/claude-0/s/826104784036/scratchpad/v04/build/p-driving (logs and the scratch tests cmp7, wander, wide, stale)"
+ ],
+ "needs": [
+  "Decide on the changed expectation in race-back.test.ts. Old: more than one place lost is wrong, 3 % allowed. New: only a place lost to somebody who was more than 80 m behind is wrong, 2 % allowed, plus new limits on metres (median under 15, 90 % under 90). A car put back onto the course from far off is also no longer blamed for a better place than the list gave it. Reason: since v0.4 the robot leads the pack, so the old number measured how closely the others follow.",
+  "Commit what is left: when I last looked, my latest edits to tests/race-far.test.ts were uncommitted; tests/hands-on.test.ts also holds somebody else's edits. The source changes and the paper are already in your commits.",
+  "Whoever is changing the brake and the sign has to bring hands-on.test.ts and pedals.test.ts up to date, and then run race-sign, race-far and race-back again: they are the ones that notice changes in open.ts, corner.ts and sim.ts.",
+  "The machine was restarted at 13:53 and /dev/shm was cleared: the frozen copy with the readers' proof tests (zz-read-*) is gone.",
+  "race-back and race-far depend on the random numbers of the city: every change to houses or places leads the robot to other spots. A new failure there can be an old hole that has just been found, as it was twice today."
+ ]
+}

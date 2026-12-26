@@ -1,0 +1,11 @@
+/dev/shm/tlc/r-phone/web31
+step, nobody fires            150 KB each, live before 209 after 213 MB | lists 112 > 110 > 110, objects 237 > 282 > 281, graphics 532 > 567 > 570, code 25 > 38
+step, firing                  112 KB each, live before 213 after 253 MB | lists 110 > 114 > 114, objects 281 > 292 > 292, graphics 570 > 583 > 572, code 38 > 40
+step, firing (2)               78 KB each, live before 253 after 257 MB | lists 114 > 115 > 115, objects 291 > 301 > 301, graphics 572 > 597 > 597, code 40 > 41
+render only                    54 KB each, live before 257 after 218 MB | lists 115 > 109 > 109, objects 301 > 286 > 286, graphics 597 > 602 > 602, code 41 > 42
+step and picture, firing      148 KB each, live before 218 after 223 MB | lists 109 > 110 > 110, objects 285 > 294 > 294, graphics 603 > 600 > 602, code 42 > 42
+race, step and picture        225 KB each, live before 224 after 243 MB | lists 110 > 139 > 130, objects 296 > 315 > 305, graphics 603 > 670 > 671, code 42 > 45
+/dev/shm/tlc/r-phone/web0
+step, nobody fires            382 KB each, live before 267 after 211 MB | lists 115 > 118 > 111, objects 244 > 306 > 290, graphics 543 > 560 > 560, code 29 > 40
+step, firing                   98 KB each, live before 211 after 245 MB | lists 111 > 113 > 113, objects 287 > 287 > 287, graphics 560 > 564 > 565, code 40 > 41
+step, firing (2)              251 KB each, live before 245 after 282 MB | lists 113 > 115 > 115, objects 287 > 299 > 299, graphics 565 > 568 > 568, code 41 > 43

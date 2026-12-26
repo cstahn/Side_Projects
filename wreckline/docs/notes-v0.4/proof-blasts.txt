@@ -1,0 +1,74 @@
+# proof-blasts
+
+- weapons-1: a rival's rocket meant for another rival hit the player without a warning [works] Lasting test: player 8 m behind the target, shooter 20 and 40 m behind the player. The rocket passes the player and hits the rival. The reader's six robot races on the repaired state: 172 rival rockets, 5 announced hits on the player, 0 unannounced (before: 1). Related doubt repaired in foes.ts: nobody takes aim any more when the shot 0.8 s later would fall into the last 150 m.
+- weapons-2: GRAND FINALE in the arena [repaired further] The committed repair did not work for the player. The ring lay on the floor, but settle() still used the street rule (24 m clear of the owner, never behind them) and moved the shells 30 to 38 m further on. Real Bowl, robot driving, committed state: of 224 player shells 152 came down beyond the wall and none within 7 m of anybody. Now shells stay where they were meant to land, only never within 17 m of the lens and always on the floor. When the enemy is right there the ring lies at least 14 m from the thrower. Same measurement now: 216 of 216 on the floor, 21 of 27 shows reach somebody. Rivals: 208 of 208 on the floor, 17 of 26 shows reach somebody. The thrower takes no harm from the shells. An enemy they throw can still slide into the thrower's way, which is an ordinary car crash. Rivals never lay the ring on the player on purpose; the player gets the usual warning.
+- weapons-3: own shots counted as a chain of bangs [repaired further] No false CHAIN call any more. The repair had a side effect: a shot no longer held the beat, so a drum it lit went off 0.1 s later instead of after 0.34 s. New Conductor.hold(): a shot is no link of the chain, but the next bang keeps its distance in time. The test checks both.
+- weapons-4: the news about GUTTER BALL was lost [works] Tested for a race and a Rush left half way, restart, a run cut off by the phone, and free roam. It is told exactly once: on the title page, or in results that somebody reads. The modes.ts call is tested with a stand-in object, not by playing through the menus.
+- weapons-5: shot cars paid as much as rammed ones (arena, ROAD BOSS, insurance) [repaired further] Arena, wrecks in ROAD BOSS and the insurance are halved. Two holes closed: (1) things smashed by a weapon still counted in full in ROAD BOSS, and things and houses in the road records; both now use share() in score/tuning.ts, the rule the score already had. (2) A shot rival in a lorry still paid the lorry in full in the insurance.
+- weapons-6: third bowling ball missing on the tape [works] Test with three balls, the second ending early at a wall: both balls that still roll are on the tape.
+- bangs-1: holes vanish from the picture once 96 exist [works] Tested with the upload rule of three.js copied into the test, not on a real graphics chip: holes 97 to 102 one by one and three at once, all four data arrays equal to the list.
+- bangs-2: heavy things land silently after a restart [works] Four heavy pieces clang when fresh and all four again right after the restart.
+- bangs-3: a burnt-out wreck fells a giant for nothing [repaired further] A burnt-out car alone (8.9) no longer does it: the reader's scan finds 0 m of lanes (before: 8 m at the trestle), and in race-red a rival's wreck no longer fells the trestle. Hole closed: in a race the player's own rocket could still close the course through the drums it had lit. New flag harm.shot travels with everything a shot has lit, and setpieces.ts asks it for route breakers in races. Power-ups of rivals ('item') are excluded there too. Ramming the drums still counts, as in v0.3.1.
+- bangs-4: second bangs sound while the replay jumps [works] The test runs the real Replay.jump() with a stand-in for the effects: quiet is on during the whole run-up and off afterwards. That Bursts then plays nothing was read in the code, not measured.
+- bangs-5: clean orange boards on an exploded tanker in Crash Mode [works] Test in free roam and in a crash. In Crash Mode the boards go when the tanker is wrecked, 0.45 s before its bang.
+- Doubt: rocket close to the lens is silent in the replay [repaired further] Real. replay.ts plays 'firework' for a rocket with look 'none'. Tested.
+- Doubt: a balcony that has come off slows a car [repaired further] Real: a kick against the car at first touch (about 8 % of its speed by the formula). props.ts now leaves out everything that hung on a wall. Tested.
+- Doubt: newest holes missing after a race when 96 exist [repaired further] Real. noteStreet() now also notices that it is another list, not only another length. Tested.
+- Doubt: a burning gas main fills the list of 96 planned moments [repaired further] Real: 21 lamps out instead of 24. A flame or a firework show now takes one place in the list instead of up to 85. It still burns its twelve seconds. Tested.
+- Other doubts of the readers, small and cheap [repaired further] Tested: with a gas main and a burning tanker at once, the flame sound stays with the louder one. Changed without a test of their own: fires on the ground no longer share lamp numbers with cars; the first dry click after a restart is audible; magnets and tornadoes leave the bowling ball alone; on the way to a crash site a weapon's blast counts as a weapon.
+- crash-pile: 'ten burning cars ...' [works] Time limit only, no fault of the game. It is the first test of its file and builds the whole map: 44.2 s in the full run against the 30 s default. Prices and medals hold. It now has the long time limit of its neighbours.
+- crash-pile: 'pile-up in the picture' 52 % instead of more than 60 % [works] The dice of the test, not the game. camera.ts is unchanged since v0.3.1. Over 168 runs per version the share is 68.0 % in v0.3.1 and 67.9 % in v0.4 (before the reader repairs and now, pooled). With only eight runs the test falls below 60 % about one time in five in BOTH versions. Off-ramp is the weak site in both. The test now drives forty runs with the same limits (2 % and 60 %) and passes; about one time in twenty-five forty runs would still fall below by chance after an unrelated change.
+- Chimney, water tower and trestle in free roam fall through the drums beside them [open] Left as it is, needs a decision. One rocket into the drums fells the chimney or the trestle without diamonds; a burnt-out wreck there fells the water tower, chimney or trestle the same way. Ramming those drums did it in v0.3.1 too, but DESIGN-weapons says rockets never fell a giant. In races it is closed for route breakers.
+
+NUMBERS
+- tests/repairs-v04.test.ts (new, 20 tests, about 10 s): on the state before all repairs 20 of 20 fail; on commit 929aee4 11 of 20 fail (the holes closed here); on the working tree 20 of 20 pass. The giants test stops at its first line on the oldest state (COOK.power 9), so its race part is proven only against 929aee4.
+- All tests of the list in step 4 except crash-pile, plus repairs, audio and sound, one after the other (npx vitest run <43 files> --maxWorkers=1 --testTimeout=300000): 523 passed, 3 failed, 7 skipped, 781 s. The three: cookoff (old expectation 9, now 8.9), my own new audio test (it found a mistake in my repair, corrected), arena-bank (file of the other checker, being edited at that moment).
+- Those three files afterwards: all passed.
+- Second batch, neighbours of what I changed (tasks, modes, powerups, light, sky-fx, race-duel, crash-rules, save and others, 22 files): 309 passed, 1 skipped, 712 s.
+- Last run: repairs-v04, crash-pile, cookoff, arena-bank: 48 passed, 95 s.
+- GRAND FINALE in the real Bowl, player, before / after: shells beyond the wall 152 of 224 / 0 of 216; shells within 7 m of somebody 0 / 37.
+- Pile-up in the picture, 168 runs each: v0.3.1 68.0 %, v0.4 67.9 %. Chance to fall below 60 %: 8 runs 20 to 21 %, 40 runs 3 to 4 %.
+- Readers' proofs repeated on the repaired state: random restarts of houses and things passed, the whole city through all modes passed, 60 random weapon rounds without a NaN. zz-read-bangs-7 still reports chimney and trestle for a rocket: that is the open point about the drums.
+- npx tsc --noEmit: clean. node tools/bake-map.mjs --check: map.bin is up to date.
+
+OPEN
+- Decision: may a rocket (or a burnt-out wreck) in free roam fell the chimney, the trestle or the water tower through the drums beside them, without diamonds? I left it, because it is fun and ramming the drums always did it. If not: harm.shot is there, one condition in setpieces.ts is enough for rockets.
+- Not repaired: 96 cheap falling pieces are too few when two diners come down at the same moment (reader's doubt). I did not check how close such houses really stand.
+- Nothing here was looked at or listened to in the running game or on a phone: the arena show, the holes after the 96th and the replay sounds are proven by tests and measurements only.
+
+FILES
+- /home/user/Side_Projects/wreckline/tests/repairs-v04.test.ts (new)
+- /home/user/Side_Projects/wreckline/tests/crash-pile.test.ts (time limit for the first test; forty runs instead of eight, same limits)
+- /home/user/Side_Projects/wreckline/tests/cookoff.test.ts (expects COOK.power instead of 9, because of the repair of bangs-3)
+- /home/user/Side_Projects/wreckline/tests/audio.test.ts (one new test)
+- /home/user/Side_Projects/wreckline/src/powerups/effects/finale.ts
+- /home/user/Side_Projects/wreckline/src/powerups/kit.ts
+- /home/user/Side_Projects/wreckline/src/world/harm.ts
+- /home/user/Side_Projects/wreckline/src/world/chain.ts
+- /home/user/Side_Projects/wreckline/src/world/propboom.ts
+- /home/user/Side_Projects/wreckline/src/world/props.ts
+- /home/user/Side_Projects/wreckline/src/world/setpieces.ts
+- /home/user/Side_Projects/wreckline/src/core/contracts.ts (BlastMore.shot)
+- /home/user/Side_Projects/wreckline/src/vehicle/cookoff.ts
+- /home/user/Side_Projects/wreckline/src/vehicle/vehicles.ts (one condition: cause of a blast; the other changes there belong to the other checker)
+- /home/user/Side_Projects/wreckline/src/weapons/foes.ts
+- /home/user/Side_Projects/wreckline/src/weapons/weapons.ts
+- /home/user/Side_Projects/wreckline/src/score/score.ts
+- /home/user/Side_Projects/wreckline/src/score/tuning.ts (TOOLS, share())
+- /home/user/Side_Projects/wreckline/src/modes/records.ts
+- /home/user/Side_Projects/wreckline/src/modes/modes.ts (noteStreet only)
+- /home/user/Side_Projects/wreckline/src/tasks/roadboss.ts
+- /home/user/Side_Projects/wreckline/src/replay/replay.ts
+- /home/user/Side_Projects/wreckline/src/audio/voices.ts
+- /home/user/Side_Projects/wreckline/src/fx/emitters.ts
+- /home/user/Side_Projects/wreckline/docs/ARCHITECTURE-v0.4.md (one sentence about harm.shot)
+- /tmp/claude-0/s/826104784036/scratchpad/v04/build/p-blasts/ (measuring scripts and raw numbers)
+- /dev/shm/tlc/p-blasts/ (scratch: copies of older versions, logs)
+
+NEEDS
+- Nothing is committed: commit my files together with those of the other checker (arena.ts, arena-bank.test.ts, pedals.ts, game.ts, respawn.ts, hud.ts, dom.ts, words.ts, parts of modes.ts and vehicles.ts are not mine).
+- The full run in /dev/shm/tlc/lead/full.log tested the state before the repairs. A new full run is needed after the commit; use a generous --testTimeout on the busy machine.
+- Rebuild dist and the preview: the running game has none of these repairs yet.
+- Somebody should look at GRAND FINALE in the arena once in the real picture: fireworks now come down as near as 17 m from the lens (on the street it is 24 m from the car).
+- Decide the open question about the drums beside chimney, trestle and water tower.
+- Old tests changed: cookoff.test.ts (9 became COOK.power) and crash-pile.test.ts (time limit, forty runs, limits unchanged).

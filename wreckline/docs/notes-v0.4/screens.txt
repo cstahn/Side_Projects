@@ -1,0 +1,113 @@
+# screens
+The screens are in good shape. Every menu works on the upright page and lying down, no text runs off a page, and the look is modern and of one piece. The new banner, the turning map and the GAS button with "2x = turbo" were clear to me at once. I found nothing that stops anybody from playing.
+
+Four things will annoy real players, though. In Crash Mode the START button disappears while a car driven by hand is still slowing down, and the game then sends you to another place. The yellow lesson bubbles are often hidden behind the pink DROP IT button, exactly while they explain something. Somebody coming back with a v0.3.1 save is told about the bowling ball, but not that the car no longer drives itself. And while an item is running, the FIRE button shows the item although a press fires a rocket.
+
+The rest is small: help texts that name buttons which are not there, a few wrong words, one cut-off line. I would repair the four before the tester gets the link; they look like small changes.
+
+[screens-1] MAJOR: Crash Mode: START vanishes while the player is still slowing down, and the game then points to a different site. The plate comes up at speed near the orange ring. It stays only 4 seconds once the car is more than 7 m from the middle of the ring, although it is offered from 22 m. A car driven by hand rolls much further than that. If you stop between 7 and 22 m, START goes too, and by the code it comes back only after you have been more than 28 m away.
+  WHERE: Crash Mode in the open city (Crash > Drive there, or driving to an orange pillar), Four-Way Stop, night, upright 390x700. I held GAS until START appeared, let go, braked for 1 s and waited.
+  PROOF: /dev/shm/tlc/t-screens/STA.jpg: START at 96 mph and at 54 mph; at 5 mph it is gone and the sign says 150 yd, Level Five. Log: START gone 4 to 5 s after it appeared, car still at 28 km/h and 84 m past the ring. Second case, rolling in without gas: the car stood 16.3 m from the ring, START went after 4 s and the goal changed (/dev/shm/tlc/t-screens/l4.png, then l5.png). Code: src/modes/crash/run.ts offer() uses inside(RING) = 7 m, cruise() offers at 22 m; RUN.offer = 4 in prices.ts.
+  CHANGE: Keep START as long as the car is within about 100 m of the ring or slower than 30 km/h, and count the 4 seconds only while it drives away with GAS held. Use the same 22 m in offer() as in cruise(). Do not name the next site before that.
+
+[screens-2] MAJOR: The yellow lesson bubbles are hidden by the pink DROP IT button and by the orange START button. The bubble finds its place once, when the text appears. If the pink sign lights up afterwards, it lies on top. Of TAP FIRE TO USE IT one reads 'Tap Fire to use', left-handed only 'e it', and of HOLD GAS a single letter.
+  WHERE: Midnight Rush in normal play with a fresh item near the Tower Crane (seen in 3 of 4 runs where I gave an item early on), upright 390x700 and 320x568, right- and left-handed. Crash Mode at the first site: HOLD GAS behind DROP IT and behind START for as long as no gas is given.
+  PROOF: /dev/shm/tlc/t-screens/v1_x3.3.png, /dev/shm/tlc/t-screens/SC1.jpg (top row, 320x568), /dev/shm/tlc/t-screens/SC2.jpg (top left, left-handed), /dev/shm/tlc/t-screens/L.png (HOLD GAS). Measured: 30 x 101 to 30 x 140 px of the bubble covered. Code: src/ui/teach.ts place() is called only when the text or the spot changes.
+  CHANGE: Call place() again whenever DROP IT, START or the points box appears or goes. Or hold the pink sign back while a bubble is up, except for the lesson about the pink sign itself. Add this case to tests/crowd.ts: '.teach.on b' is not in its list, so no test sees it.
+
+[screens-3] MAJOR: A player with a v0.3.1 save is not told what changed. The title shows one card, and only about the bowling ball. Nothing says that the driver now gives gas, that two taps mean turbo, that the map turns, that there is a FIRE button, or that the old way is in Settings as Automatic driving. By the code, a save below level 4 gets no card at all. This is the situation of the person who decides.
+  WHERE: Start with a version 3 save (level 12, 64 runs) and v0.3.1 settings, upright 390x700: title, then PLAY.
+  PROOF: /dev/shm/tlc/t-screens/OLD.jpg: the card 'New for the roof of your cars: Gutter Ball', then the race start with a small 'Hold Gas' at the bottom. Code: src/ui/screens/menu.ts enter() knows only newRules() (from version 2) and gearNews().
+  CHANGE: One card, once, for every save older than version 4: 'You drive now. Hold GAS. Tap twice and hold: TURBO. Tap FIRE: rockets. Like it the old way? Settings, Automatic driving'. The ball gets one line on the same card.
+
+[screens-4] MAJOR: While an item is running, the FIRE button shows the wrong thing. It has the picture of the item (pinball, snowplow, moon boots), a draining ring and the word Fire. A press, however, fires a rocket. For 8 to 14 seconds one cannot see how many rockets are left, whether they are loaded, or that a target is marked.
+  WHERE: Everywhere with items: Rush, race, free roam. For example a pinball used in Midnight Rush, then FIRE pressed again 3 s later.
+  PROOF: /dev/shm/tlc/t-screens/i0.png and i1.png; counted: pinball active, pad says 'Fire' with the pinball, rockets 4, then 3 after one press, then 2 after another. Also /dev/shm/tlc/t-screens/I.png and RA.png. Code: src/ui/hud/fire.ts puts the active item first; powerups.ts use() passes the press on to the launcher.
+  CHANGE: As soon as the item has been used, show the launcher again (rocket, shots, orange rim). Show the running item as a thin outer ring or a small picture beside the button. While an item is only loaded, keep its name on the button instead of going back to 'Fire'.
+
+[screens-5] MINOR: The help in the pause menu names controls that are not there. In the arena it explains Bank, Pink sign and Lights, but not the one thing that matters there (hold BRAKE, ram tail first). In a duel it explains Fire, but a duel has no FIRE button and nothing says why. With keys and gamepad the list still says 'F Item' and 'LB Item', although that is FIRE now, and J is not named. 'Set piece' on E and RB is called 'Drop it' on the screen.
+  WHERE: Pause in The Bowl, in Duel: Nana Torque, and in Sundown Rush with keyboard and with gamepad.
+  PROOF: /dev/shm/tlc/t-screens/z1p.png (arena), /dev/shm/tlc/t-screens/DU.jpg (duel, second row right), /dev/shm/tlc/t-screens/K1.jpg and GP.jpg (key lists). Code: src/ui/screens/menu.ts lines 142 to 144.
+  CHANGE: Build the list from what is on the screen in this mode. Arena: Gas, Turbo, 'Brake: ram tail first', Fire. Duel: no Fire, one line 'No weapons in a duel'. Keys: 'F or J Fire', 'LB Fire', 'E / RB Pink sign'.
+
+[screens-6] MINOR: The weapon has no home in the garage. The car on the stage has nothing on its roof, whatever is chosen, although the page is about what sits there. The locked bowling ball does not say what it does, only how to get it. When it is won, the results show 'New weapon: Gutter Ball' or just a small line 'Also: New weapon', without a button to put it on, while the engine for 150 scrap has one.
+  WHERE: Garage > Weapon at every size; results of Rush, arena and Crash after winning the ball.
+  PROOF: /dev/shm/tlc/t-screens/E.png (first row: empty roof, ball without description), /dev/shm/tlc/t-screens/v1d.png (card without button), /dev/shm/tlc/t-screens/U.png ('Also: New weapon: Gutter Ball').
+  CHANGE: Show the box or the ball on the roof in the garage. Keep the description under the locked ball. Give the results card a button 'Put it on' and let it win against 'Also:'.
+
+[screens-7] MINOR: Two things cover the road ahead for a moment. The long yellow bubbles ('Tap Gas twice and hold: Turbo', 'Tap Fire to use it') lie at the height of the horizon over the right lane and reach the middle of the picture. The red TOTAL LOSS stamp stands over the road for about a second just after the car has been put back and is already driving.
+  WHERE: Rush, first run (bubble, up to 9 s long); Rush after a wreck (stamp).
+  PROOF: /dev/shm/tlc/t-screens/G.png (second and third row), /dev/shm/tlc/t-screens/SC1.jpg at 156 mph, /dev/shm/tlc/t-screens/m4_x22.0.png (stamp at 62 mph). Measured: bubble about 250 of 700 px wide; stamp 189 x 141 px in the middle, 0.8 s and longer.
+  CHANGE: Break the bubbles into two short lines over the button, so that they end right of the middle. Show the stamp while the wreck still lies there, or put it at the top beside the score once the car drives.
+
+[screens-8] MINOR: Call-outs in the middle touch the box with the lessons at the top left. The browser tests report the same: 10 of 203 fail, all in tests/ui-turned.test.ts, nearly all of them '.lane .hint.on x .callout'. The trigger in the tests is probably only the workbench page (it does not know the newest lessons; the repository has changed that since). But the overlap itself also happens in the real game.
+  WHERE: Rush with 'Tap Bank to keep these points...' and a call-out such as 'Under new management', upright 390x700 and 320x568.
+  PROOF: /dev/shm/tlc/t-screens/vitest.txt from line 220. In real play my overlap check found it in 7 runs, up to 27 x 53 px, each time for less than half a second. I have the measurement, but no picture that shows it well.
+  CHANGE: Shorten the longest lessons to two lines ('Tap Bank: points are safe') or let a call-out begin right of the box while a lesson is up. Run ui-turned again on the current version.
+
+[screens-9] MINOR: Hints for keys and gamepad: letting go of the gas reads 'W Let go of w' with a small w; for the gamepad it becomes 'Let go of rt' by the same rule. In the arena the hint 'Hold Brake: ram them tail first' shows no key at all.
+  WHERE: First race with a keyboard at the first yellow sign; The Bowl with a keyboard. The gamepad wording is from the code, I did not see it on the screen.
+  PROOF: /dev/shm/tlc/t-screens/KB.jpg (right picture); hint texts read out in the arena. Code: src/ui/teach.ts wordsOf('lift'), src/ui/dom.ts sentence().
+  CHANGE: With a key cap beside it, say only 'Let go'. Give the arena hint the caps S and LT.
+
+[screens-10] MINOR: Words: 'The Lights blinked first' (capital in the middle, because Lights is also a button), 'Kid static wrecked' and 'New car: switchblade' (names lose their capital), 'Act of god'. 'Also: New weapon: Gutter Ball' has two colons, and so has 'Level 4 or: Wreck 20 cars with rockets'. The text of Steering help is hard to understand: 'a turn you are holding already finds the street. Thumb off = straight on.'
+  WHERE: Race start, arena, results, garage (tap on the locked ball), Settings > Controls.
+  PROOF: /dev/shm/tlc/t-screens/z1_x7.3.png or Z.png ('Kid static wrecked'), /dev/shm/tlc/t-screens/e1.png (locked note), /dev/shm/tlc/t-screens/a2.png (settings). 'The Lights blinked first' was read from the running game; 'New car: switchblade' comes from the code only.
+  CHANGE: Keep names as written. Steering help: 'Races only. While you steer into a corner, the car follows the street. Let go and it runs straight.'
+
+[screens-11] MINOR: The first run is called Sundown Rush, and the title says 'last light', but it is played under a bright blue afternoon sky. In the first second and a half the picture also changes from golden to blue. Together with the wish for midnight street racing this is an odd first impression.
+  WHERE: New player, title > PLAY, first seconds of Sundown Rush.
+  PROOF: /dev/shm/tlc/t-screens/F.png (golden at 1:59, blue at 1:57). Code: src/modes/events.ts line 77, hour 16.3.
+  CHANGE: Set the first Rush to real sunset light (the hour of the title picture) and begin with that light, without a change while driving. Or call it Daylight Rush.
+
+[screens-12] MINOR: Small things that do not fit. After a race the big white button cuts its line: 'Step 4 of 5. Three minute...'. On the club wall the row of number plates is cut in half at the bottom on the smallest phone. On upright 390x700 and on 667x375 exactly two plates are visible, with nothing to show that more lie to the right.
+  WHERE: Results of a race at 390x700; Club list at 320x568, 390x700 and 667x375 with many plates.
+  PROOF: /dev/shm/tlc/t-screens/y2.png; /dev/shm/tlc/t-screens/cl320.png and cl390.png.
+  CHANGE: Button line without 'Step 4 of 5' (it already stands in the box above). Let the wall get smaller stamps at 320 px, and let the third plate peek in at the edge.
+
+[screens-13] MINOR: Gamepad in the settings: LB and RB change the page, but the white frame jumps back to 'Controls'. A press on A then leads to Controls again.
+  WHERE: Settings with a gamepad, press RB once.
+  PROOF: /dev/shm/tlc/t-screens/GP2.jpg (left: page Comfort is open, the frame is on Controls).
+  CHANGE: After LB or RB put the frame on the page that is now open.
+
+[screens-14] MINOR: In one crash the camera came to stand just above the roof of the petrol station: a plain white surface filled the lower half of the picture for about a second and a half, with the wreck small behind it. Seen once, so I am not sure how often it happens.
+  WHERE: Crash Mode, Tanker Tuesday, day, about 7 s after the first hit, wreck steered to the pumps.
+  PROOF: /dev/shm/tlc/t-screens/q8.png and q9.png.
+  CHANGE: Let the crash camera keep a distance from large flat roofs, or go higher as soon as one fills a third of the picture.
+
+[screens-15] MINOR: The title of the frozen copy still says V0.3.1. The repository already has 0.4.0, so this only needs a look before delivery.
+  WHERE: Title, bottom right, all sizes.
+  PROOF: /dev/shm/tlc/t-screens/t0.png; package.json of the frozen copy says 0.3.1, git HEAD says 0.4.0.
+  CHANGE: Check that the delivered file shows V0.4.0; it is how the tester can tell that the new version is really open.
+
+GOOD
+- The banner (dark, green with a tick, yellow EASE OFF, red BRAKE) can be read at a glance in every size and never covered a control in the runs I measured.
+- GAS with the small line '2x = turbo', the blue TURBO look and the ring of what is left explain the new pedal without a manual.
+- The first corner lesson works: slow motion, LET GO OF GAS or HOLD BRAKE, HOLD LEFT, then 'That is a corner. Slow in, fast out'.
+- All menus fit at 390x700, 320x568, 844x390, 667x375 and 1024x768: my check found no cut-off text in the menus and no button that hides another in a way that matters.
+- The pads mirror cleanly for left-handed play, and the arrows sit where the thumb rests.
+- Old saves are safe: a v0.3.1 save kept level, scrap, cars, paints, tuning, stars, records, club stamps and settings. A cut-off save came back from its copy, rubbish started a new game, wrong types and a save from a newer version did not crash anything.
+- FIRE works with F, with J and with LB; holding F goes on shooting. All menus I tried, the weapon page included, can be used with a gamepad.
+- BOOST and NITRO are gone from the screens I saw and from the texts I searched; LET GO ON GO and GAS IS AUTOMATIC exist only for Automatic driving.
+- Crash Mode screens (plan, bill, replay bar, photo mode) are clear, funny and tidy; the bill adds up.
+- FIRE disappears where there are no weapons (duel, crash), so no dead button stands there.
+
+NUMBERS
+- Browser tests, run once from the frozen copy: 203 tests, 193 passed, 10 failed, 1,416 s. All 10 are in tests/ui-turned.test.ts ('nothing lies on anything else'); ui-buttons, crash-screen, ui-results, guard-view, gps-view and ui-gear passed completely.
+- Sizes of the pads on upright 390x700: GAS 81 px, DRIFT 63, FIRE 61, BRAKE 57, LIGHTS 44. On 320x568: GAS 70, DRIFT 55, FIRE 53, BRAKE 50.
+- Smallest letters: 9.9 px at 390x700 (level line in menu and garage), 8.6 px at 320x568. Stamps on the club wall: 25 to 28 px at 390x700, 22 to 25 px at 320x568, small for a finger.
+- START in Crash Mode: offered from 22 m, kept only within 7 m, gone 4 s later; my car was still at 28 km/h, 84 m past the ring.
+- Rockets with a pinball running: 4, then 3, then 2 after two presses of a button that showed the pinball.
+- TOTAL LOSS stamp: 189 x 141 px of 700 x 390, on the screen for 0.8 s in the case I timed after the car was back on the road.
+- Old save, version 3 to 4: form 0.55 became 0.40 once, as planned.
+- My folder /dev/shm/tlc/t-screens holds 243 MB; every browser and process I started is stopped.
+
+NOTDONE
+- No real iPhone and no Safari: everything was seen in Chromium without a graphics chip, so nothing here is about speed, sound or vibration.
+- Most of the driving in the overlap checks was done by the built-in 'hands' robot; I steered by touch myself only in the first Rush, the crash at Tanker Tuesday and the START test.
+- Not every picture was at every size in motion: the busy scenes ran at 390x700, 320x568 and 844x390, not at 667x375 and 1024x768.
+- Results of a lost race, a finished duel and a free roam were not seen; race won, Rush, arena and crash were.
+- The full race display (setting Race display: Full), tilt steering and the colour-blind palettes were not played, only seen in the settings.
+- Gamepad: replay bar, photo mode, big map, results and the bill of a crash were not tried with it.
+- Only two of the 14 crash sites were visited, and the finds page was not opened.
+- Not checked whether a warning such as ROCKET! SWERVE is noticed in time by a person; I only saw that it is there and covers nothing important.

@@ -43,7 +43,15 @@ The marks and quotes above are from **before** the repairs. Numbers in the last 
 | screens | START ran away while braking | It waits within 100 m, below 30 km/h or without gas | still there after 9 s |
 | first | No banner on "Drive on" after a crash | The way, the banner and "Crash site: Level Five" | looked at in the game |
 | crasher | Midnight Rush started just before a corner | Four starts on straight streets | 200 m on gas alone, 0 walls, from all four |
-| first | The brake was still a wall, reverse came by surprise | second round of repairs, see below | |
-| first, racer | The banner: yellow too late, red inside the corner, "Drift!" instead of "Left now" | second round of repairs, see below | |
-| racer | The second race sent the player round the block | second round of repairs, see below | |
-| racer | Results hopeless or far too easy | second round of repairs, see below | |
+| first | The brake was still a wall, reverse came by surprise | A pedal that comes on gently; reverse after a second of standing or a new press (at once with the nose against a wall) | 100 mph to zero: 2.0 -> 3.2 s; a tap takes 5 mph |
+| first, racer | The banner: yellow too late, red inside the corner, "Drift!" instead of "Left now" | It counts the time a thumb needs, turns green inside the corner, and LEFT NOW is never replaced | a driver who only knows the banner, 31 courses: green or yellow at NOW in 86 % of the sharp corners, off the road in 6 %, 13 % faster than before |
+| racer | The second race sent the player round the block | The sign looks one leg ahead like the rivals do; five courses moved a little | 11 of 26 courses had such a detour; a lasting test (`tests/race-ways.test.ts`) |
+| racer | Results hopeless or far too easy | The pack waits a little and pushes a little, never in the last 20 s; duels stay honest | nearest rival at the finish, median of the first six races: 2.9 to 4.2 s for all four robots (good driver before: 15.5 s) |
+| racer | Rockets without a warning or a name | Every one is announced; a big red plate "Rocket! Swerve" with an arrow | 20 races and 20 bouts: 149 rockets, 46 hits, all announced, all with a name |
+| first | The car was moved on its own after 2.4 s against a wall | Never while it stands on its wheels; help only after 8 s, with a message | test |
+| crasher, racer | Fire and smoke in the lane | Fire ahead rises off the road, smoke of rivals is thin | bangs right in the lane in 12 minutes of Rush: 14 -> 3 |
+| racer | GRAND FINALE buried the crossing, the bowling ball rolled out of sight | The finale lands beyond the way or on rivals; the ball drops in front of the bonnet | ball in the picture until it hits: 70 -> 90 % |
+| phone | Rockets flew through petrol stations | A rocket aimed at an open house goes off there | 83 of 84 stations, car washes and scaffolds fell within two rockets |
+| phone | Safari's engine took about 150 MB more than with v0.3.1 after half a minute of play | **Open.** What the game itself holds differs by 7 MB only; the reason is not found yet | see `docs/RESUME-v0.4.md` |
+
+**The project was paused after these repairs.** Nobody has played the repaired version from start to end yet, neither a fresh tester nor a person.
