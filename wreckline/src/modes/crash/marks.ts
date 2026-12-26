@@ -5,6 +5,7 @@
  *   const marks = new CrashMarks(g); marks.update(realDt, true); marks.inside() -> the site whose ring the player is in, or null
  */
 import * as THREE from 'three';
+import { freed } from '../../render/weave';
 import type { CrashView, Game, Goal } from '../../core/contracts';
 import { LIGHT_PAINT, LIGHT_PAINT_GLSL } from '../../render/glow';
 import { U } from '../../render/midnight';
@@ -48,7 +49,7 @@ function signs(): THREE.Texture {
     else for (const [px, py] of [[-20, -20], [20, -4], [-14, 18]]) { x.beginPath(); x.roundRect(px - 19, py - 3, 38, 13, 5); x.roundRect(px - 11, py - 13, 22, 12, 5); x.fill(); }
     x.restore();
   });
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return freed(t);
 }
 const attr = (n: number, k: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * k), k); a.setUsage(THREE.DynamicDrawUsage); return a; };
 

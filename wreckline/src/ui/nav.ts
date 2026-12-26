@@ -2,6 +2,7 @@
  * Menu focus for keyboard and gamepad. Anything with class "nav" inside the open screen can be reached; the nearest one in the pressed direction wins.
  * Elements that hold a value (sliders, choices) listen for "adj" and take left/right themselves.
  */
+import { rectOf } from './stage';
 export interface NavHost { root(): HTMLElement | null; back(): void; sound(n: 'move' | 'tap' | 'back'): void; pause(): void; tab?(d: -1 | 1): void; }
 type Dir = 'left' | 'right' | 'up' | 'down';
 const DIRS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down' };
@@ -49,9 +50,9 @@ export class Nav {
     if ((d === 'left' || d === 'right') && c.dataset.adj !== undefined) { c.dispatchEvent(new CustomEvent('adj', { detail: d === 'left' ? -1 : 1 })); return; }
     // a control that fills the screen (the map) names its neighbours itself: data-up, data-down, data-left, data-right
     const next = c.dataset[d]; if (next) { const n = l.find((e) => e !== c && e.matches(next)); if (n) { this.focus(n); return; } }
-    const a = c.getBoundingClientRect(), horiz = d === 'left' || d === 'right', sg = d === 'right' || d === 'down' ? 1 : -1; let best: HTMLElement | null = null, score = 1e9;
+    const a = rectOf(c), horiz = d === 'left' || d === 'right', sg = d === 'right' || d === 'down' ? 1 : -1; let best: HTMLElement | null = null, score = 1e9;
     for (const e of l) {
-      if (e === c) continue; const b = e.getBoundingClientRect();
+      if (e === c) continue; const b = rectOf(e);
       const lead = horiz ? (sg > 0 ? b.left - a.right : a.left - b.right) : (sg > 0 ? b.top - a.bottom : a.top - b.bottom);
       const mid = horiz ? sg * (b.left + b.width / 2 - a.left - a.width / 2) : sg * (b.top + b.height / 2 - a.top - a.height / 2);
       if (mid < 4 || lead < -Math.min(horiz ? a.width : a.height, horiz ? b.width : b.height) * 0.6) continue;

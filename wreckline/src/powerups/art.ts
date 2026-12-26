@@ -1,5 +1,6 @@
 /** All meshes of the power-ups, made once and reused. Nothing here is created during a race after the first use of each kind. */
 import * as THREE from 'three';
+import { oneProgram } from '../render/one';
 import type { Game } from '../core/contracts';
 import type { Vehicle } from '../core/types';
 import { lerp, slerp } from '../core/math';
@@ -87,7 +88,7 @@ export class Art {
   /** The surface of a thing: the shader of the street furniture, with two dials of its own (never see-through: the ball on its chain is the show; and how much it blurs with speed). */
   private own(two: boolean): THREE.Material {
     const b = this.g.gfx.material('prop', two ? { side: THREE.DoubleSide } : {}); if (!b.uniforms) return b; b.uniforms.uSee = { value: new THREE.Vector4(0, 0, 0, 0) }; // the shared one too: other modules count on it since the first version
-    const m = new THREE.ShaderMaterial({ name: b.name, vertexShader: b.vertexShader, fragmentShader: b.fragmentShader, uniforms: { ...b.uniforms, uSee: { value: new THREE.Vector4(0, 0, 0, 0) }, uOwn: { value: 0.5 } }, defines: b.defines, side: b.side }); m.userData.depth = b.userData.depth; return m;
+    const m = new THREE.ShaderMaterial({ name: b.name, vertexShader: b.vertexShader, fragmentShader: b.fragmentShader, uniforms: { ...b.uniforms, uSee: { value: new THREE.Vector4(0, 0, 0, 0) }, uOwn: { value: 0.5 } }, defines: b.defines, side: b.side }); m.userData.depth = b.userData.depth; return oneProgram(m, b);
   }
 }
 /** Lies on the road without fighting it for depth. */

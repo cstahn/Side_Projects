@@ -27,7 +27,7 @@ export function installDebug(g: WreckGame): void {
     cam(x: number, y: number, z: number, tx: number, ty: number, tz: number, fov = 50) { g.camera.mode = 'free'; const c = g.gfx.camera; c.position.set(x, y, z); c.up.set(0, 1, 0); c.lookAt(tx, ty, tz); c.fov = fov; c.updateProjectionMatrix(); g.camera.cut(); },
     /** The replay of the last seconds, or the photographer's camera ('still'). g.replay has the rest: jump(note, sketch), at, start, end, direct(auto). */ replay(kind: 'replay' | 'still' = 'replay') { openPhoto(g, kind); return g.replay.on; },
     chase() { g.camera.mode = 'chase'; g.camera.cut(); },
-    ui(show: boolean) { document.querySelectorAll<HTMLElement>('body > *:not(canvas):not(script)').forEach((e) => (e.style.visibility = show ? '' : 'hidden')); },
+    ui(show: boolean) { document.querySelectorAll<HTMLElement>('body > *:not(canvas):not(script)').forEach((e) => (e.style.visibility = show ? '' : 'hidden')); const v = document.getElementById('view'); if (v) v.style.visibility = 'visible'; /* it stands on the stage, and stays */ },
     errors: () => errs,
     state() {
       const p = g.vehicles.player, s = g.score, m = g.modes.view;

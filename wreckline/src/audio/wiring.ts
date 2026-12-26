@@ -3,6 +3,7 @@ import { PLAYER, type DistrictId, type ModeId, type PropMaterial, type V3, type 
 import { Layer, type EngineState, type Game } from '../core/contracts';
 import { CAR_VOICE, Gearbox } from './gearbox';
 import type { Engines, OtherCar } from './engine';
+import type { FileId } from './files';
 import type { Buzzer } from '../core/haptics';
 import { forceOf, Hits } from './hits';
 import { PLAIN, type Tint, type Track } from './music';
@@ -42,7 +43,7 @@ const UP: V3 = { x: 0, y: 1, z: 0 };
 /** What audio.ts lets the wiring do. */
 export interface Desk {
   shot(name: string, pos: V3 | null, vol: number, rate: number, delay?: number, /** 0 dull .. 1 open */ tone?: number): void;
-  /** 0 open sky .. 1 in a tunnel. */ roof?(k: number): void; /** Music at this energy at once. */ snap?(e: number): void; tint?(t: Tint): void;
+  /** 0 open sky .. 1 in a tunnel. */ roof?(k: number): void; /** Music at this energy at once. */ snap?(e: number): void; tint?(t: Tint): void; /** This file is about to be needed. */ soon?(f: FileId): void;
   /** Seconds until the next beat of the music, or a fraction of one. */ beat(div?: number): number;
   listener(pos: V3, fwd: V3, vel: V3): void; scale(s: number): void; engine(s: EngineState | null, voice: string): void; others(l: OtherCar[]): void; music(t: Track): void; energy(e: number): void;
 }
@@ -83,7 +84,7 @@ export class Wiring {
     on('nearMiss', (e) => { if (!mine(e.v)) return; const t = this.g.time?.real ?? 0; if (this.passed === e.other.id && t - this.missAt < 1) return; /* heard when it happened, see passing(): this report comes a moment later */ this.missAt = t; a.shot('whoosh_near', e.other.pos, clamp(1.2 - e.gap * 0.2, 0.7, 1.15) * (e.oncoming ? 1.2 : 1), clamp(0.7 + e.v.speed / 110, 0.7, 1.4)); });
     on('land', (e) => { const me = mine(e.v), i = e.impact; if (i < 1.2 && e.airTime < 0.25) return; const hard = i > 9 || e.height > 4.5; a.shot(hard ? 'land_hard' : i > 3 || e.airTime > 0.45 ? 'land' : 'suspension', e.v.pos, (me ? 1 : 0.6) * clamp(0.4 + i / 14, 0.4, 1.1), e.v.def.handling.mass > 2000 ? 0.86 : 1); });
     on('boostStart', (e) => { const now = this.g.time?.real ?? 0, me = mine(e.v), since = me ? now - this.boostAt : 9; if (me) this.boostAt = now; else if (now < this.flameAt || Math.hypot(e.v.pos.x - this.P.x, e.v.pos.z - this.P.z) > 40) return; else this.flameAt = now + 1.4; /* eight rivals light up twice a second */ a.shot('boost_start', e.v.pos, (me ? 1 : 0.45) * clamp(0.35 + since / 2.5, 0.4, 1), 1); });
-    on('setPieceArmed', (e) => { if (e) a.shot('armed', null, 1, 1); });
+    on('setPieceArmed', (e) => { if (e) { a.shot('armed', null, 1, 1); a.soon?.('boom2'); a.soon?.('street2'); } });
     on('setPieceFired', (e) => { for (const [n, v, r, d] of giant(e.id).fire) a.shot(n, e.pos, v, r * (e.routeBreaker ? 0.88 : 1), d); this.heat = Math.min(1, this.heat + 0.3); });
     on('setPieceLanded', (e) => { const k = clamp(0.7 + e.power / 40, 0.75, 1.15); a.shot('collapse', e.pos, k, 1); a.shot('explosion', e.pos, 0.7, 0.7); a.shot('thud', e.pos, 1.1, 0.7); for (const [n, v, r, d] of giant(e.id).land) a.shot(n, e.pos, v * k, r, d); this.heat = 1; });
     on('chainAction', (e) => { if (e.fresh) a.shot('chain_up', null, 1, 2 ** (Math.min(12, [0, 2, 5, 7][Math.round(e.mult) % 4] + 12 * Math.floor((Math.round(e.mult) % 8) / 4)) / 12) * 0.84); else if (this.g.modes?.view?.mode !== 'pileup') a.shot('score_tick', null, 0.8, 1); }); // a crash run counts money instead, see till()
@@ -93,10 +94,10 @@ export class Wiring {
     on('streak', (e) => { if (e.count > 1 && (this.g.modes?.view?.mode !== 'pileup' || e.count === 3 || e.count % 5 === 0)) a.shot('mayhem_cell', null, 0.8, Math.min(2, 0.84 * 2 ** ([0, 2, 5, 7, 12, 14][Math.min(5, e.count - 2)] / 12))); });
     on('mayhem', (e) => { if (e.cells > this.cells) a.shot(e.cells >= 3 ? 'mayhem_ready' : 'mayhem_cell', null, 1, e.cells === 2 ? 1.122 : 1); this.cells = e.cells; });
     on('powerupGet', (e) => a.shot('powerup_get', mine(e.v) ? null : e.v.pos, mine(e.v) ? 1 : 0.5, 1)); on('powerupUse', (e) => a.shot('powerup_use', e.v.pos, mine(e.v) ? 1 : 0.7, 1)); on('powerupEnd', (e) => { if (mine(e.v)) a.shot('powerdown', null, 0.5, 1.4); });
-    on('playerReset', () => { this.box.reset(); this.putBack = true; }); /* heard at the end of the frame: a new run also puts the car down, and that is no comeback */ on('taskStart', () => a.shot('task_start', null, 1, 1)); on('taskEnd', (e) => { if (!e.quiet) a.shot(e.won ? 'task_win' : 'task_fail', null, 1, 1); }); // drove off and forgot about it: nobody plays a sad trombone
+    on('playerReset', () => { this.box.reset(); this.putBack = true; }); /* heard at the end of the frame: a new run also puts the car down, and that is no comeback */ on('taskStart', () => { a.shot('task_start', null, 1, 1); a.soon?.('jobs'); }); on('taskEnd', (e) => { if (!e.quiet) a.shot(e.won ? 'task_win' : 'task_fail', null, 1, 1); }); // drove off and forgot about it: nobody plays a sad trombone
     on('raceStart', (e) => { if (e.how === 'perfect') { a.shot('mayhem_cell', null, 1, 1.122); a.shot('backfire', null, 1.6, 0.8, 0.04); a.shot('backfire', null, 1.3, 0.95, 0.13); } else if (e.how === 'good') a.shot('chain_up', null, 1, 1.122); else if (e.how === 'early') a.shot('blowoff', null, 1.4, 0.7); }); on('record', () => a.shot('ui_star', null, 1, 1));
     on('raceLap', (e) => { if (mine(e.v)) a.shot('lap', null, 1, 1); }); on('raceFinish', (e) => { if (mine(e.v)) { this.finished = true; a.shot(e.place <= 3 ? 'finish_win' : 'finish_lose', null, 1, 1); } });
-    on('runStart', () => { this.putBack = false; this.hits.reset(); this.box.reset(); this.heat = 0; this.cells = 0; this.scrape = 0; this.finished = false; });
+    on('runStart', () => { a.soon?.('toys'); this.putBack = false; this.hits.reset(); this.box.reset(); this.heat = 0; this.cells = 0; this.scrape = 0; this.finished = false; });
     on('thunder', (e) => a.shot(e.dist < 700 ? 'thunder_near' : 'thunder_far', e.pos, clamp(1.1 - e.dist / 3500, 0.35, 1), 1));
     on('honk', (e) => { const id = e.v.def.id, now = this.g.time?.real ?? 0; if (!mine(e.v)) { if (now < this.hornAt || !this.nearby(e.v.pos, e.v.heavy ? 120 : 70)) return; this.hornAt = now + 0.3 + Math.random() * 0.5; } // your own horn always answers; a street full of others is funny, a wall of them is not
       if (mine(e.v) && (this.g.save?.d.tally?.horn ?? 0) > 0) return; // a horn won in the hunt answers by itself (tasks/hunt.ts)
@@ -158,7 +159,7 @@ export class Wiring {
       if (live) { this.till(p, t); this.overhead(p, real); this.scrape = damp(this.scrape, 0, 9, real); const s = this.box.update(p, voice, dt, clamp01(g.sky?.w?.wet ?? 0), this.scrape < 0.03 ? 0 : this.scrape); a.engine(s, voice); this.hands(p, s); } else a.engine(this.showroom(p, real), voice);
     }
     if (t - M.others > 0.5) { this.gather(live, dt); a.others(this.others); }
-    const E = this.eng(), w = g.sky?.w; if (E) { const out = g.paused ? 0.25 : 1, d = p && g.world?.lanes && g.playing ? g.world.districtAt(p.pos.x, p.pos.z) : 'glasshouse'; E.weather((w?.rain ?? 0) * out, clamp01((w?.storm ?? 0) * 0.9 + Math.max(0, (w?.wind ?? 0) - 0.35)) * out, (d === 'glasshouse' ? 1 : d === 'candy' ? 0.7 : d === 'rustwater' ? 0.6 : 0.15) * out); }
+    const E = this.eng(), w = g.sky?.w; if (E) { if ((w?.storm ?? 0) > 0.15) a.soon?.('thunder'); const out = g.paused ? 0.25 : 1, d = p && g.world?.lanes && g.playing ? g.world.districtAt(p.pos.x, p.pos.z) : 'glasshouse'; E.weather((w?.rain ?? 0) * out, clamp01((w?.storm ?? 0) * 0.9 + Math.max(0, (w?.wind ?? 0) - 0.35)) * out, (d === 'glasshouse' ? 1 : d === 'candy' ? 0.7 : d === 'rustwater' ? 0.6 : 0.15) * out); }
     if (this.putBack) { this.putBack = false; if (live) a.shot('slowmo_out', null, 0.8, 1.25); }
     this.hits.flush(t); if (!M.music) a.music(this.track());
     if (t - M.energy > 1.5) {

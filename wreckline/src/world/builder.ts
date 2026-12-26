@@ -154,8 +154,8 @@ export interface BoxOpts { bevel?: number; top?: Mat; bottom?: boolean; aoBase?:
 export interface ExtrudeOpts { top?: Mat | null; aoBase?: number; aoTop?: number; smooth?: number; uOff?: number; solid?: SurfaceKind; vZero?: number; skip?: (i: number) => boolean; aoRise?: number; /** Window bay width in metres: every long wall gets a whole number of bays. */ bay?: number; /** Surface of the silhouette that stands for this wall beyond a few hundred metres (brick with window quads on it: a window skin). */ far?: Mat }
 
 export interface FinishedChunk { variant: VariantId; geometry: THREE.BufferGeometry; massCount: number; fullCount: number; /** Number of indices that still matter from SIZE_AT[0], [1], [2] metres away. */ lods: [number, number, number]; center: THREE.Vector3; far: boolean; /** Silhouette of this 480 m tile, shown instead of its chunks when far away. */ tile: [number, number] | null }
-/** Chunks of a baked map, unpacked one by one in any order. `whole` = silhouettes and skylines: needed from everywhere. */
-export interface BakedChunks { triangles: number; parts: { x0: number; x1: number; z0: number; z1: number; whole: boolean; get(): FinishedChunk }[] }
+/** Chunks of a baked map, unpacked one by one: read(0), read(1) .. in this order when they come from a stream, then a step may be a promise to wait for. `whole` = silhouettes and skylines: needed from everywhere. */
+export interface BakedChunks { triangles: number; parts: { x0: number; x1: number; z0: number; z1: number; whole: boolean }[]; read(k: number): Generator<Promise<void>, FinishedChunk> }
 export class WorldBuilder {
   readonly sinks = new Map<string, Sink>();
   readonly lamps: LampDef[] = [];
@@ -400,16 +400,22 @@ export class WorldBuilder {
     for (let i = 0; i < l.length; i++) { const g = l[i]; if (x < g.minX || x > g.maxX || z < g.minZ || z > g.maxZ || (over && !g.over) || !inPoly(g.pts, x, z)) continue; const h = g.h(x, z); if (g.over && !over) { over = true; y = h; } else if (h > y) y = h; }
     return y;
   };
-  private tiles: (Int16Array | null)[] | null = null;
+  private tiles: (Int16Array | null)[] | null = null; /** The same out of a baked map, in a sixth of the room: every tile is 16 x 16 blocks of 8 x 8 heights. A block that is level is one number, most are. blocks: tile by tile, >= 0 = where its heights begin in `rough`, else -1 - height + EMPTY. */ private plan: Int32Array | null = null; private blocks = new Int32Array(0); private rough = new Int16Array(0);
   static readonly TILE_CELLS = TILE * TILE;
   /** Baked ground tiles [index, heights in 1/128 m, EMPTY = nobody declared ground here]. */
-  groundTiles(): [number, Int16Array][] { const o: [number, Int16Array][] = []; this.tiles?.forEach((t, i) => { if (t) o.push([i, t]); }); return o; }
-  setGroundTiles(l: readonly [number, Int16Array][]): void { this.tiles = new Array(4 * TOFF * TOFF).fill(null); for (const [i, t] of l) this.tiles[i] = t; }
+  groundTiles(): [number, Int16Array][] { const o: [number, Int16Array][] = []; if (this.plan) this.plan.forEach((_, i) => { if (this.plan![i] < 0) return; const t = new Int16Array(TILE * TILE); for (let j = 0; j < TILE; j++) for (let k = 0; k < TILE; k++) t[j * TILE + k] = this.level(i, k, j); o.push([i, t]); }); else this.tiles?.forEach((t, i) => { if (t) o.push([i, t]); }); return o; }
+  /** Height number of a cell of a baked tile. */ private level(tile: number, i: number, j: number): number { const p = this.plan![tile]; if (p < 0) return EMPTY; const b = this.blocks[p + (j >> 3) * 16 + (i >> 3)]; return b < 0 ? EMPTY - 1 - b : this.rough[b + (j & 7) * 8 + (i & 7)]; }
+  /** Takes the tiles of a baked map one by one, so they are never all there at full size. */
+  setGroundTiles(l: Iterable<readonly [number, Int16Array]>): void {
+    const plan = (this.plan = new Int32Array(4 * TOFF * TOFF).fill(-1)), B: number[] = []; let R = new Int16Array(1 << 18), n = 0;
+    for (const [id, t] of l) { plan[id] = B.length; for (let j = 0; j < TILE; j += 8) for (let i = 0; i < TILE; i += 8) { const o = j * TILE + i, h = t[o]; let same = true; for (let y = 0; y < 8 && same; y++) for (let x = 0; x < 8; x++) if (t[o + y * TILE + x] !== h) { same = false; break; } if (same) { B.push(EMPTY - 1 - h); continue; } if (n + 64 > R.length) { const c = new Int16Array(R.length * 2); c.set(R); R = c; } B.push(n); for (let y = 0; y < 8; y++) { R.set(t.subarray(o + y * TILE, o + y * TILE + 8), n); n += 8; } } }
+    this.blocks = Int32Array.from(B); this.rough = R.slice(0, n);
+  }
   /** Set by bake.ts: the finished geometry comes from the file. */
   baked: BakedChunks | null = null;
   /** Top of the drivable ground at street level (decks and roofs do not count): land, roads and declared patches. Two array reads once baked. */
   readonly groundY = (x: number, z: number): number => {
-    const T = this.tiles; if (!T) return this.groundExact(x, z);
+    const T = this.tiles; if (this.plan) { const i = Math.floor(x / TCELL) + TOFF * TILE, j = Math.floor(z / TCELL) + TOFF * TILE, a = i >> 7, b = j >> 7, v = a >= 0 && b >= 0 && a < 2 * TOFF && b < 2 * TOFF ? this.level(b * 2 * TOFF + a, i & 127, j & 127) : EMPTY; return v !== EMPTY ? v / 128 : this.terrain ? this.terrain.groundY(x, z) : 0; } if (!T) return this.groundExact(x, z);
     const i = Math.floor(x / TCELL) + TOFF * TILE, j = Math.floor(z / TCELL) + TOFF * TILE, a = i >> 7, b = j >> 7, t = a >= 0 && b >= 0 && a < 2 * TOFF && b < 2 * TOFF ? T[b * 2 * TOFF + a] : null;
     if (t) { const v = t[(j & 127) * TILE + (i & 127)]; if (v !== EMPTY) return v / 128; } return this.terrain ? this.terrain.groundY(x, z) : 0;
   };
@@ -479,7 +485,7 @@ export class WorldBuilder {
   /** Geometry per chunk. `massCount` = number of indices to draw when far away (big shapes only). */
   finish(): FinishedChunk[] { return [...this.finishSteps()]; }
   *finishSteps(): Generator<FinishedChunk> {
-    if (this.baked) { for (const p of this.baked.parts) yield p.get(); return; }
+    if (this.baked) { for (let k = 0; k < this.baked.parts.length; k++) yield this.baked.read(k).next().value as FinishedChunk; return; }
     this.tidy();
     for (const s of this.sinks.values()) {
       if (!s.nm && !s.nd) continue;

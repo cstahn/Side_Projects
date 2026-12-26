@@ -1,12 +1,14 @@
-/* Opens the game (or any page) in headless Chromium for checks. */
-import { createServer } from 'vite'; import { createRequire } from 'node:module'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+/* Opens the game (or any page) in headless Chromium for checks. `upright`: a phone whose page does not turn (390x700, touch): the game lies across on it. Then to(x, y) says where a point of the game is on the page, and shot(file) saves the picture the right way up. Both work for every page. */
+import { createServer } from 'vite'; import { createRequire } from 'node:module'; import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url); const { chromium } = require('playwright');
-export async function open(page = 'index.html', { size = '844x390', scale = 1, touch = false, timeout = 120 } = {}) {
+export async function open(page = 'index.html', { upright = false, size = upright ? '390x700' : '844x390', scale = 1, touch = upright, timeout = 120 } = {}) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), [width, height] = size.split('x').map(Number), cacheDir = path.join('/tmp/wl-vite-cache', 'c' + process.pid);
   const srv = await createServer({ root, logLevel: 'error', configFile: path.join(root, 'vite.config.ts'), cacheDir, server: { port: 0, hmr: false, watch: null, host: '127.0.0.1' }, optimizeDeps: { include: ['three', '@dimforge/rapier3d-compat'] } }); await srv.listen();
   const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--enable-precise-memory-info', '--js-flags=--expose-gc', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await b.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch }), p = await ctx.newPage(), errors = []; p.setDefaultTimeout(timeout * 1000);
   p.on('pageerror', (e) => errors.push(e.message + ' ' + (e.stack || '').split('\n').slice(1, 3).join(' | '))); p.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text().slice(0, 400)); });
   await p.goto(srv.resolvedUrls.local[0] + page); await p.waitForFunction('window.__ready !== false', null, { polling: 100 });
-  return { p, errors, ev: (js) => p.evaluate(js), close: async () => { await b.close(); await srv.close(); fs.rmSync(cacheDir, { recursive: true, force: true }); } };
+  const to = (x, y) => p.evaluate(([x, y]) => { const q = window.__stage?.outside(x, y) ?? { x, y }; return [q.x, q.y]; }, [x, y]), stage = () => p.evaluate(() => { const S = window.__stage?.now ?? { turn: 0, w: innerWidth, h: innerHeight }; return { turn: S.turn, w: S.w, h: S.h }; });
+  const shot = async (f) => { await p.screenshot({ path: f }); const { turn } = await stage(); if (turn) execFileSync('/opt/bvenv/bin/python', ['-c', 'import sys;from PIL import Image;Image.open(sys.argv[1]).rotate(int(sys.argv[2]),expand=True).save(sys.argv[1])', f, String(90 * turn)]); return f; };
+  return { p, errors, to, stage, shot, ev: (js) => p.evaluate(js), close: async () => { await b.close(); await srv.close(); fs.rmSync(cacheDir, { recursive: true, force: true }); } };
 }

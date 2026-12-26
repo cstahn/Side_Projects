@@ -275,6 +275,15 @@ export function reward(save: ISave, scrap: number, notoriety: number): Unlock[] 
   return checkUnlocks(save);
 }
 
+/**
+ * A run that ends half way: no stars, no place, no flat bonus, so that quitting is never the better deal. `r` holds the points and what was broken, `had` points that were paid before.
+ * False = too short to be worth anything. For the way out of a run (modes.ts) and for a run the phone has cut off (core/lastrun.ts).
+ */
+export function payHalfway(save: ISave, r: RunResult, sec: number, o: { had?: number; duel?: boolean; eventId?: string; later?: boolean } = {}): boolean {
+  if (!(sec > (o.duel ? 10 : 25)) || !(r.score > 0 || r.smashes + r.wrecks > 0)) return false;
+  r.score = Math.max(0, r.score - (o.had ?? 0)); r.scrap = Math.max(o.duel ? 25 : 1, Math.round((Math.min(50, (r.smashes * 60) / sec) + Math.min(60, (r.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
+  applyRun(save, r, { eventId: o.eventId, seconds: sec, later: o.later }); return true;
+}
 /** Unlocked by a run that was left for another one: told with the results of that one. */ const untold = new WeakMap<ISave, Unlock[]>();
 /**
  * Books a finished run. Fills result.scrap and result.notoriety when the mode left them at 0, adds first-time bonuses,

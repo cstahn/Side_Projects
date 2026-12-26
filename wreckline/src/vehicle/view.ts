@@ -13,9 +13,10 @@ import { Layer } from '../core/contracts';
 import { PartState, type Dent, type GameSystem, type Q4, type V3, type Vehicle } from '../core/types';
 import { clamp, lerp, rotate, slerp } from '../core/math';
 import { DENT_RING, lidOpen, PART } from './damage';
-import { Metal, shapeOf, type Shape } from './metal';
+import { forgetShape, Metal, shapeOf, type Shape } from './metal';
 import { ORDERS, plated } from './plates';
-import { lists, type Lists } from '../render/assets';
+import { dropLists, lists, type Lists } from '../render/assets';
+import { budget } from '../core/tier';
 import { Front, planesOf, type Planes } from '../render/cut';
 import { HEAVY_IDS, TRAFFIC_IDS } from './defs';
 import { HALL, HALL_MIRROR } from '../render/hall';
@@ -36,6 +37,7 @@ const q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 /** Which list of triangles does where the picture is so many metres high. */
 const stepAt = (high: number): number => (high < MID_VIEW ? 0 : high < FAR_VIEW ? 1 : 2);
 
+/** Models that stand for traffic: always some of them about. */ const ROAD = new Set<string>([...TRAFFIC_IDS, ...HEAVY_IDS]);
 type Normals = Int8Array | Int16Array;
 /** What there is to know about bending a model. Worked out behind the loading bar for the traffic (prime). */
 const shape = (m: PackMesh): Shape => { const g = m.geometry; return shapeOf(m, { rest: g.attributes.position.array as Float32Array, restN: g.attributes.normal.array as Normals, stride: 4, mat: g.attributes.aMat.array, index: g.index!.array }); };
@@ -65,6 +67,11 @@ export class Body {
   private facing(L: Lists, cam: THREE.Camera, step: number, which: 0 | 1): Front | null {
     if (this.bent >= 0 && this.bent < 10) { if (!which) this.bent++; return null; } const q = L.step[step], base = looksOf(this.model, step); let P = base; if (this.bent > 0 && !(P = this.own[step])) P = this.own[step] = planesOf(L.index.array, q[0], q[1], this.pos, () => 0, base);
     const f = (this.fronts[which] ??= new Front(L.index.array instanceof Uint32Array ? Uint32Array : Uint16Array)); return f.see(cam, this.mesh.matrixWorld, this.parts, P, L.index.array, q[0], q[2]) ? f : null;
+  }
+  /** Gives everything of its own back to the graphics chip. `last` = nobody else draws this model: what its bodies share goes too. */
+  dispose(last: boolean): void {
+    const g = this.mesh.geometry, pg = this.panes?.geometry; if (pg) { for (const k of Object.keys(pg.attributes)) pg.deleteAttribute(k); pg.setIndex(null); pg.dispose(); (this.panes!.material as THREE.Material).dispose(); }
+    if (!last) { g.deleteAttribute('aCol'); g.deleteAttribute('aMat'); } g.setIndex(last ? lists(this.model).index : null); this.fronts.forEach((f, i) => { if (f?.index) g.setAttribute('list' + i, f.index); }); /* three.js frees what a shape holds when it goes: the two lists of the front count as well */ g.dispose(); this.mat.dispose(); this.own.length = this.fronts.length = 0;
   }
   private own: Planes[] = []; private fronts: Front[] = []; /** Pictures since the last dent, -1 = as new. */ private bent = -1;
   restore(): void { this.bent = -1; this.own.length = 0; this.burnt = this.hot = 0; this.metal.restore(); this.dmg.fill(0); const a = this.mesh.geometry.attributes; for (const n of ['position', 'normal', 'aDmg']) { const b = a[n] as THREE.BufferAttribute; b.clearUpdateRanges(); b.needsUpdate = true; } this.gone = 0; }
@@ -99,17 +106,17 @@ interface Drop { body: any; col: any; slot: number; from: Body | null; life: num
 /** sRGB byte times a linear tint, back to an sRGB byte. */
 const tone = (c: number, k: number): number => { const l = (c / 255) ** 2.2 * k; return Math.min(255, 255 * l ** (1 / 2.2)); };
 /** All lost parts in one mesh. Every part owns a fixed stretch of the buffers; the 'car' shader moves it with its own matrix, like a door on a hinge. */
-class Heap {
-  /** Corners per part: room for the biggest one there may be. */ static readonly V = 9000; /** Triangles of all lost parts together, three numbers each. */ static readonly I = 240000; readonly mesh: THREE.Mesh; readonly parts = identityParts(); private at: Record<string, THREE.BufferAttribute> = {}; private ix: THREE.BufferAttribute; private lists: Uint32Array[] = []; private stale = false;
+export class Heap {
+  /** Corners per part: room for the biggest one there is (1552, a bumper; tests/view-room.test.ts looks through all models). All together stay under 65536. */ static readonly V = 1700; /** Triangles of all lost parts together, three numbers each: the biggest has 4278. */ static readonly I = 90000; readonly mesh: THREE.Mesh; readonly parts = identityParts(); private at: Record<string, THREE.BufferAttribute> = {}; private ix: THREE.BufferAttribute; private lists: Uint16Array[] = []; private stale = false;
   constructor() {
     const g = new THREE.BufferGeometry(), n = DROPS * Heap.V, put = (k: string, a: THREE.BufferAttribute): void => { a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, (this.at[k] = a)); };
     put('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); put('normal', new THREE.BufferAttribute(new Int16Array(n * 4), 4, true)); put('aCol', new THREE.BufferAttribute(new Uint8Array(n * 4), 4, true)); put('aMat', new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); put('aDmg', new THREE.BufferAttribute(new Uint8Array(n), 1, true));
-    this.ix = new THREE.BufferAttribute(new Uint32Array(Heap.I), 1); this.ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(this.ix); g.setDrawRange(0, 0); this.parts.fill(0);
-    const m = midnight('car'); m.uniforms.uPart.value = this.parts; m.uniforms.uPaintA.value.set(0xffffff); m.uniforms.uPaintB.value.set(0xffffff); m.uniforms.uState.value.set(0, 0, 1, 0); this.mesh = new THREE.Mesh(g, m); this.mesh.name = 'lost-parts'; this.mesh.userData.early = true; /* 6 MB: sent behind the loading bar (gfx.once) */ this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.visible = false;
+    this.ix = new THREE.BufferAttribute(new Uint16Array(Heap.I), 1); this.ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(this.ix); g.setDrawRange(0, 0); this.parts.fill(0);
+    const m = midnight('car'); m.uniforms.uPart.value = this.parts; m.uniforms.uPaintA.value.set(0xffffff); m.uniforms.uPaintB.value.set(0xffffff); m.uniforms.uState.value.set(0, 0, 1, 0); this.mesh = new THREE.Mesh(g, m); this.mesh.name = 'lost-parts'; this.mesh.userData.early = true; /* 1 MB: sent behind the loading bar (gfx.once) */ this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.visible = false;
   }
   /** Copy the triangles `I` of a car, with its dents, paint and soot, into a slot. */
   fill(slot: number, b: Body, I: ArrayLike<number>, v: Vehicle, soot: number): void {
-    const P = this.at.position.array as Float32Array, N = this.at.normal.array as Int16Array, fine = b.nrm instanceof Int16Array ? 1 : 258, K = this.at.aCol.array as Uint8Array, A = this.at.aMat.array as Uint8Array, D = this.at.aDmg.array as Uint8Array, X = new Uint32Array(I.length), col = b.model.geometry.attributes.aCol.array as Uint8Array, mat = b.partOf, v0 = slot * Heap.V, map = new Map<number, number>(), dye = [[1, 1, 1], lacquer(C.set(v.paint)).toArray(), lacquer(C.set(v.paint2)).toArray()], w = 1 - .95 * soot; let n = 0, e = 0;
+    const P = this.at.position.array as Float32Array, N = this.at.normal.array as Int16Array, fine = b.nrm instanceof Int16Array ? 1 : 258, K = this.at.aCol.array as Uint8Array, A = this.at.aMat.array as Uint8Array, D = this.at.aDmg.array as Uint8Array, X = new Uint16Array(I.length), col = b.model.geometry.attributes.aCol.array as Uint8Array, mat = b.partOf, v0 = slot * Heap.V, map = new Map<number, number>(), dye = [[1, 1, 1], lacquer(C.set(v.paint)).toArray(), lacquer(C.set(v.paint2)).toArray()], w = 1 - .95 * soot; let n = 0, e = 0;
     for (let i = 0; i + 2 < I.length && n + 3 <= Heap.V; i += 3) for (let k = 0; k < 3; k++) {
       const o = I[i + k]; let t = map.get(o); if (t === undefined) { map.set(o, (t = v0 + n++)); const q = dye[mat[o * 4] === 1 ? 1 : mat[o * 4] === 2 ? 2 : 0]; for (let c = 0; c < 3; c++) { P[t * 3 + c] = b.pos[o * 3 + c]; K[t * 4 + c] = tone(col[o * 4 + c], q[c] * w); } K[t * 4 + 3] = col[o * 4 + 3]; for (let c = 0; c < 4; c++) { N[t * 4 + c] = b.nrm[o * 4 + c] * fine; A[t * 4 + c] = mat[o * 4 + c]; } A[t * 4 + 3] = slot; D[t] = b.dmg[o]; }
       X[e++] = t;
@@ -119,9 +126,9 @@ class Heap {
   keep(): () => void { const used = this.lists.map((l, slot) => ({ slot, l })).filter((q) => q.l?.length), all = used.map(({ slot, l }) => ({ slot, l, a: Object.values(this.at).map((a) => (a.array as Float32Array).slice(slot * Heap.V * a.itemSize, (slot + 1) * Heap.V * a.itemSize)) })), pose = this.parts.slice(); for (const { slot } of used) this.pose(slot, null);
     return () => { this.lists.length = 0; for (const { slot, l, a } of all) { this.lists[slot] = l; Object.values(this.at).forEach((b, k) => { (b.array as Float32Array).set(a[k], slot * Heap.V * b.itemSize); b.addUpdateRange(slot * Heap.V * b.itemSize, a[k].length); b.needsUpdate = true; }); } this.parts.set(pose); this.stale = true; }; }
   /** Where a part is; null = gone. */
-  pose(slot: number, m: THREE.Matrix4 | null): void { if (m) m.toArray(this.parts, slot * 16); else if (this.lists[slot]?.length) { this.lists[slot] = new Uint32Array(0); this.stale = true; } }
+  pose(slot: number, m: THREE.Matrix4 | null): void { if (m) m.toArray(this.parts, slot * 16); else if (this.lists[slot]?.length) { this.lists[slot] = new Uint16Array(0); this.stale = true; } }
   /** Before drawing: only parts that are still lying around are in the list. */
-  flush(): void { if (!this.stale) return; this.stale = false; const a = this.ix; let n = 0; for (const l of this.lists) if (l && n + l.length <= a.count) { (a.array as Uint32Array).set(l, n); n += l.length; } if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; } this.mesh.geometry.setDrawRange(0, n); this.mesh.visible = n > 0; }
+  flush(): void { if (!this.stale) return; this.stale = false; const a = this.ix; let n = 0; for (const l of this.lists) if (l && n + l.length <= a.count) { (a.array as Uint16Array).set(l, n); n += l.length; } if (n) { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; } this.mesh.geometry.setDrawRange(0, n); this.mesh.visible = n > 0; }
 }
 
 export class VehicleView implements GameSystem {
@@ -150,6 +157,17 @@ export class VehicleView implements GameSystem {
   private take(v: Vehicle): Body {
     let b = this.byV.get(v); if (b) return b; const m = this.real(v.def.model), l = this.pool(m); b = l.find((x) => !x.owner); if (!b) l.push((b = this.make(m)));
     b.owner = v; b.flat = 0; b.mat.uniforms.uSee = v.kind === 'player' ? MINE : U.uSee; b.metal.shape = v.kind === 'rival' && v.def.id === this.g.vehicles.player?.def.id ? plated(shape(b.model), 1 + v.id % (ORDERS - 1)) : shape(b.model); /* nobody else drives with your number */ b.restore(); b.seen = Math.max(v.rig.whole ?? 0, v.rig.dentCount - DENT_RING); b.fixed = v.rig.repaired; this.byV.set(v, b); const o = this.blown.get(v); if (o && o.fixed === v.rig.repaired) { for (const d of o.dents) b.dent(d, v); b.burnt = o.burnt; } return b;
+  }
+  /** Bodies nobody uses are kept for a while, because the next crash wants some: so many of each traffic model and so many of all racers together, the longest unused goes first. The garage shows fourteen cars one after the other, each two megabytes here and one there. */
+  private lent = false; private trim(): void {
+    if (this.lent) return; const spare = budget.phone ? [2, 1] : [6, 3], driven = new Set(this.g.vehicles.list.map((v) => this.real(v.def.model))), idle: { name: string; b: Body }[] = [];
+    for (const [name, l] of this.bodies) { const road = ROAD.has(name), free = l.filter((b) => !b.owner).sort((a, b) => b.used - a.used); for (const b of road ? free.slice(spare[0]) : driven.has(name) ? free.slice(1) : []) if (this.stamp - b.used > 600) this.scrap(name, b); if (!road && !driven.has(name)) for (const b of free) if (l.includes(b)) idle.push({ name, b }); }
+    idle.sort((a, b) => b.b.used - a.b.used); for (const { name, b } of idle.slice(spare[1])) this.scrap(name, b); const A = this.g.assets as unknown as { opened?: string[]; close?(n: string): void }; for (const n of A.opened ?? []) if (!this.bodies.has(n) && !driven.has(n) && ![...this.pods.keys()].some((k) => k.split(/[~#]/)[0] === n)) A.close!(n); /* its numbers are folded again (render/assets.ts) */
+  }
+  /** One body goes for good. With the last one of a racer everything that was worked out for the model goes too. */
+  private scrap(name: string, b: Body): void {
+    const l = this.pool(name); l.splice(l.indexOf(b), 1); const last = !l.length && !ROAD.has(name) && ![...this.pods.keys()].some((k) => k.split(/[~#]/)[0] === name); this.g.gfx.castShadow(b.mesh, false); this.root.remove(b.mesh); if (b.panes) this.root.remove(b.panes); b.dispose(last);
+    if (!last) return; this.bodies.delete(name); const m = b.model; looks.delete(m); hung.delete(m); forgetShape(m); dropLists(m); for (const k of [...this.subset.keys()]) if (k.startsWith(name) && /^\d+$/.test(k.slice(name.length))) this.subset.delete(k);
   }
   private release(v: Vehicle, b: Body): void { b.owner = null; b.mesh.visible = false; if (b.panes) b.panes.visible = false; this.byV.delete(v); for (const d of this.drops) if (d.from === b) this.hide(d); }
   /** Bring the mesh up to date with the damage: every new dent, or whole again after a repair. */
@@ -206,7 +224,7 @@ export class VehicleView implements GameSystem {
       const flick = v.parts[PART.lights] === PartState.Loose ? (Math.sin(this.stamp * 1.7) > .2 ? 1 : .1) : 1; u.uState.value.set(v.parts[PART.lights] === PartState.Gone || v.wrecked ? .12 * flick : flick, v.rig.brakeLight ? 1 : 0, v.health, (v.id * .37) % 1); this.partsOf(v, b);
       b.hot = Math.max(0, b.hot - dt * .11); u.uChar.value.set(v.wrecked ? clamp((v.wreckTime - .4) / 4.5, 0, .92) : v.health < .2 ? .25 : 0, b.burnt * (v.kind === 'player' ? (v.wrecked ? .45 : .3) : 1), b.hot); /* while you drive it, it stays your car: sooty, not a cinder */ // the fire sits under the bonnet and eats its way back
     }
-    for (const [v, b] of this.byV) if (b.used !== this.stamp) this.release(v, b);
+    for (const [v, b] of this.byV) if (b.used !== this.stamp) this.release(v, b); if (this.stamp % 64 === 0) this.trim();
     this.shade(list, alpha);
     for (const p of this.pods.values()) { p.im.count = p.n; p.im.visible = p.n > 0; if (p.n) for (const a of [p.im.instanceMatrix, p.pa, p.pb, p.st]) { a.clearUpdateRanges(); a.addUpdateRange(0, p.n * a.itemSize); a.needsUpdate = true; } }
     this.updateDrops(dt);
@@ -273,8 +291,8 @@ export class VehicleView implements GameSystem {
   /** The real cars and their lost parts step aside, and the cars of the tape may use their bodies. Nothing of the physics is touched. Returns the way back. */
   aside(): () => void {
     this.bendNext(true);
-    const kept = [...this.byV].map(([v, b]) => { const back = b.keep(); b.owner = null; b.mesh.visible = false; if (b.panes) b.panes.visible = false; return { v, b, back }; }), drops = this.drops, heap = this.heap?.keep(); this.byV = new Map(); this.drops = [];
-    return () => { for (const [v, b] of this.byV) this.release(v, b); for (const { v, b, back } of kept) { back(); b.owner = v; b.mat.uniforms.uSee = v.kind === 'player' ? MINE : U.uSee; b.used = this.stamp; this.byV.set(v, b); } this.drops = drops; heap?.(); };
+    this.lent = true; const kept = [...this.byV].map(([v, b]) => { const back = b.keep(); b.owner = null; b.mesh.visible = false; if (b.panes) b.panes.visible = false; return { v, b, back }; }), drops = this.drops, heap = this.heap?.keep(); this.byV = new Map(); this.drops = [];
+    return () => { this.lent = false; for (const [v, b] of this.byV) this.release(v, b); for (const { v, b, back } of kept) { back(); b.owner = v; b.mat.uniforms.uSee = v.kind === 'player' ? MINE : U.uSee; b.used = this.stamp; this.byV.set(v, b); } this.drops = drops; heap?.(); };
   }
   /** Lost parts of the tape: where one is (null = gone); `fresh` = whose it is, when its triangles have to be copied from the body first. c = its middle, filled in then. */
   part(slot: number, at: { p: V3; q: Q4; k: number } | null, c: V3, fresh?: { v: Vehicle; part: number }): void {

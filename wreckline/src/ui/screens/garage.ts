@@ -10,6 +10,7 @@ import { icon } from '../icons';
 import { cameraIcon, openPhoto } from './photo';
 import { SHAKE } from './events';
 import { LevelBadge, Purse, header, type Room, type Screen, type Shell } from './common';
+import { at, rectOf } from '../stage';
 
 type Tab = 'goals' | 'a' | 'b' | 'glow' | 'tune';
 const TABS: [Tab, string][] = [['goals', 'GOALS'], ['a', 'BODY'], ['b', 'STRIPE'], ['glow', 'GLOW'], ['tune', 'TUNE']];
@@ -28,8 +29,8 @@ export class Garage implements Screen {
     this.card = el('div', 'g-card', el('div', 'g-top', el('div', '', n, this.plate), this.bestE), b, this.talent, st);
     this.root.append(this.stage, header(sh, 'GARAGE', btn({ cls: 'hd-b nav g-cam', icon: cameraIcon(), aria: 'Photo mode', act: () => { sh.sound('tap'); openPhoto(sh.g, 'still'); } }), el('span', 'tagb', icon('car'), ct), this.lvl.root, this.purse.root), this.list, this.card, (this.right = el('div', 'g-right', this.tabs, el('div', 'pane-w pl', cap, this.pane), this.go)));
     // turn the car with a finger or the mouse
-    let id = -1, x = 0; this.stage.addEventListener('pointerdown', (e) => { id = e.pointerId; x = e.clientX; this.still(); try { this.stage.setPointerCapture(id); } catch { /* test event */ } });
-    this.stage.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; sh.g.camera.look.yaw -= (e.clientX - x) * 0.011; x = e.clientX; this.still(); }); const end = () => { id = -1; }; this.stage.addEventListener('pointerup', end); this.stage.addEventListener('pointercancel', end);
+    let id = -1, x = 0; this.stage.addEventListener('pointerdown', (e) => { id = e.pointerId; x = at(e).x; this.still(); try { this.stage.setPointerCapture(id); } catch { /* test event */ } });
+    this.stage.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; const n = at(e).x; sh.g.camera.look.yaw -= (n - x) * 0.011; x = n; this.still(); }); const end = () => { id = -1; }; this.stage.addEventListener('pointerup', end); this.stage.addEventListener('pointercancel', end);
   }
   /** A finger is on the car: it does not turn by itself for a while. */ private still(): void { (this.sh.g.camera as unknown as { rest: number }).rest = 3; }
   tab(d: -1 | 1): void { if (!this.own) return; const T = TABS.filter((t) => t[0] !== 'goals' || this.card_?.goals.length), i = T.findIndex((t) => t[0] === this.tab_), j = (i + d + T.length) % T.length; this.sh.sound('move'); this.setTab(T[j][0]); this.sh.refocus(); }
@@ -48,7 +49,7 @@ export class Garage implements Screen {
   leave(): void { const { g } = this.sh; if (this.own && this.see && this.see !== g.save.d.car) { g.save.d.car = this.see; g.save.touch(); } /* looked at and owned: that is the one to drive, whichever button leads out */ if (this.see !== g.save.d.car) this.mount(g.save.d.car); if (this.was) { this.stand(12); this.was = null; (g.gfx.post as unknown as { fade: number }).fade = 1; g.camera.mode = 'chase'; g.camera.cut?.(); return; } /* a short dark cut: another car on the same street, with the same route and score */ if (g.playing) return; /* DRIVE: the game has already set its own camera */ g.camera.mode = 'menu'; Object.assign(g.camera.look, { yaw: 0.7, pitch: 0.12 }); }
   update(dt: number): void { this.purse.update(dt); }
   /** The car stands between the list and the panel, above its name: nothing on the page may cover it. */
-  free(): Room { const L = this.list.getBoundingClientRect(), R = this.right.getBoundingClientRect(), N = this.card.getBoundingClientRect(), T = this.root.querySelector('.hd')!.getBoundingClientRect(), u = N.left - L.right; return [L.right + u * 0.4, T.bottom + 2, R.left - u * 0.4, N.top - 6]; }
+  free(): Room { const L = rectOf(this.list), R = rectOf(this.right), N = rectOf(this.card), T = rectOf(this.root.querySelector('.hd')!), u = N.left - L.right; return [L.right + u * 0.4, T.bottom + 2, R.left - u * 0.4, N.top - 6]; }
 
   /** A car whose model is not in the pack can be looked up but never put on the floor or saved as the player's car. */
   private built(id: string): boolean { return built(this.sh.g, id); }

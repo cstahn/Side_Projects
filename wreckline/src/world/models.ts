@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import type { Game } from '../core/contracts';
+import { oneProgram } from '../render/one';
 import type { ModelPlacement } from './builder';
 
 const CELL = 40, SHADOW = 38, MIRROR = 90;
@@ -15,7 +16,7 @@ interface Kind { hi: THREE.InstancedMesh; lo: THREE.InstancedMesh | null; dim: T
 
 /** The same material once more, for instances only: same program, same uniform objects. When one material changes between single and repeated meshes, three.js works out its program again every time, some ten times per picture. */
 function twin(m: THREE.Material): THREE.Material {
-  if (!(m instanceof THREE.ShaderMaterial)) return m; const again = (a: THREE.ShaderMaterial): THREE.ShaderMaterial => { const b = new THREE.ShaderMaterial({ name: a.name, vertexShader: a.vertexShader, fragmentShader: a.fragmentShader, uniforms: a.uniforms, defines: a.defines, side: a.side, colorWrite: a.colorWrite }); b.polygonOffset = a.polygonOffset; b.polygonOffsetFactor = a.polygonOffsetFactor; b.polygonOffsetUnits = a.polygonOffsetUnits; b.userData = { ...a.userData }; return b; };
+  if (!(m instanceof THREE.ShaderMaterial)) return m; const again = (a: THREE.ShaderMaterial): THREE.ShaderMaterial => { const b = new THREE.ShaderMaterial({ name: a.name, vertexShader: a.vertexShader, fragmentShader: a.fragmentShader, uniforms: a.uniforms, defines: a.defines, side: a.side, colorWrite: a.colorWrite }); b.polygonOffset = a.polygonOffset; b.polygonOffsetFactor = a.polygonOffsetFactor; b.polygonOffsetUnits = a.polygonOffsetUnits; b.userData = { ...a.userData }; return oneProgram(b, a); };
   const q = again(m); if (m.userData.depth) q.userData.depth = again(m.userData.depth as THREE.ShaderMaterial); return q;
 }
 

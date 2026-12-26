@@ -24,8 +24,10 @@ import type { DistrictId, Lane, RoadInfo, V3 } from '../core/types';
 import { Rng } from '../core/rng';
 import { FAR_TILE, SIZE_AT, WorldBuilder, type FinishedChunk, type SetPieceAnchor } from './builder';
 import { buildLaneGraph, type LaneGraph } from './lanes';
-import { grabPack } from '../render/assets';
+import { feed } from '../render/packs';
 import { cutHook, cutUp, fineness, ranges, type Cut } from '../render/cut';
+import { Press } from '../render/press';
+import { letGo } from '../render/free';
 import { Horizon } from './horizon';
 import { Models } from './models';
 import { ShopGlass } from './shopglass';
@@ -37,11 +39,10 @@ import { openness, type Openness } from './openness';
 import { headroom } from './headroom';
 import { hillsides } from './hillside';
 import { bendSigns } from './bends';
-import { decodeSteps, mapHashOf, roundColliders } from './bake';
+import { decodeSteps, hashSteps, roundColliders, type MapSource } from './bake';
 import { DISTRICTS, joinGraphs, type DistrictModule } from './districts/index';
 import { joinData, type DistrictData } from './districts/data';
 import { beyond, edgeLand, edgeOut } from './districts/edge';
-import { allSites } from '../modes/crash/list';
 
 /** What each 160 m chunk draws depends on how far away its edge is: everything, then ever bigger shapes only (builder.ts, SIZE_AT).
  *  The shadow map and the blurred mirror picture in wet roads make do with less. */
@@ -52,7 +53,7 @@ const LODS = [25, ...SIZE_AT], MIRROR = 180;
  * Big cliffs are models with a coarse version (districts/redrock-walls.ts): those are always there.
  */
 const FAR = 330, FADE = 55, CULL = 1400;
-/** A baked map is ready when everything within this distance is there. The rest follows at STREAM ms per frame, about two seconds. */
+/** With a baked map, land and props are ready when everything within this distance is there. The rest follows at STREAM ms per frame. */
 const NOW = 420, STREAM = 3;
 interface Chunk { mesh: THREE.Mesh; /** Its squares (render/cut.ts). */ cut: Cut | null; /** Indices to draw at level 0 (all) .. 4 (only big shapes). */ n: number[]; box: THREE.Box3; far: boolean; /** Buildings: may show in wet roads. */ wall: boolean; lod: number; tile: Tile | null }
 interface Tile { minX: number; minZ: number; sil: THREE.Mesh | null; near: boolean; /** Reach of the holes in metres while the tile changes, for its houses and for its silhouette. 0 = no holes. */ grow: number; go: number }
@@ -91,13 +92,14 @@ export class World implements IWorld {
   readonly root = new THREE.Group(); groundY!: (x: number, z: number) => number; models: Models | null = null; horizon!: Horizon; /** Shop windows that break. */ glass!: ShopGlass;
   readonly stats = { ms: 0, buildMs: 0, triangles: 0, chunks: 0, colliders: 0, props: 0, lamps: 0, models: 0, land: 0, /** 1 = came from map.bin */ baked: 0, /** Longest slice in ms. */ longest: 0 };
   /** Reflectors of country roads and dirt tracks. */ private eyes: Studs | null = null;
-  private rest: Generator<number>[] = []; private fresh = false; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private chunks: Chunk[] = []; private tiles = new Map<number, Tile>(); private veil: THREE.ShaderMaterial | null = null;
+  private rest: Generator<number | Promise<void>>[] = []; private fresh = false; private frustum = new THREE.Frustum(); private pv = new THREE.Matrix4(); private chunks: Chunk[] = []; private tiles = new Map<number, Tile>(); private veil: THREE.ShaderMaterial | null = null;
 
   /** `now` = false: nothing happens until you run steps() to the end (createWorldAsync does). */
-  constructor(private g: Partial<Game>, now = true, readonly districts: readonly DistrictModule[] = DISTRICTS, private packed: Uint8Array | null = null) { this.data = joinData(districts.map((d) => d.data)); if (now) for (const _ of this.steps()) void _; }
-  *steps(): Generator<number> {
+  constructor(private g: Partial<Game>, now = true, readonly districts: readonly DistrictModule[] = DISTRICTS, private packed: MapSource | null = null) { this.data = joinData(districts.map((d) => d.data)); if (now) for (const _ of this.steps()) void _; }
+  /** Yields how far it is, 0..1, or a promise to wait for before going on: the next piece of the packed map is still on its way. */
+  *steps(): Generator<number | Promise<void>> {
     const g = this.g, first = performance.now(); let t0 = first; const mark = () => { const t = performance.now(); this.stats.longest = Math.max(this.stats.longest, t - t0); }, go = () => { t0 = performance.now(); };
-    let built: BuiltMap; if (this.packed) { const map = decodeSteps(this.packed); this.packed = null; this.stats.baked = 1; for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.4; } } else { const map = mapSteps(1203, this.districts); for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } } go();
+    let built: BuiltMap; if (this.packed) { const map = decodeSteps(this.packed); this.packed = null; this.stats.baked = 1; for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield typeof r.value === 'number' ? r.value * 0.4 : r.value; } } else { const map = mapSteps(1203, this.districts); for (;;) { go(); const r = map.next(); mark(); if (r.done) { built = r.value; break; } yield r.value * 0.55; } } go();
     const { b, graph, skyway, terrain, steam, ms } = built;
     this.graph = graph; this.skyway = skyway; this.terrain = terrain; this.lanes = graph.lanes; this.roads = graph.roads; this.bounds = b.bounds; this.anchors = b.anchors; this.steam = steam; this.spawns = b.spawns; this.groundY = b.groundY;
     this.horizon = new Horizon(g, terrain, b.waters);
@@ -106,31 +108,30 @@ export class World implements IWorld {
     this.glass = new ShopGlass(g, b.panes, b.lamps); if (g.props) (g.props as { glass?: ShopGlass }).glass = this.glass;
     const triangles = b.triangles;
     if (g.gfx) {
-      const gfx = g.gfx; if (gfx.renderer) cutHook(gfx.renderer as THREE.WebGLRenderer); this.root.name = 'world'; gfx.scene.add(this.root); this.root.add(terrain.root); this.fresh = true;
-      // nearest things first; with a baked map everything beyond NOW metres comes in while you are already driving (update)
-      const props = (g.props as { stream?(at: V3): Generator<number> } | undefined)?.stream?.(home), jobs: Generator<number>[] = [this.geometry(b, home), terrain.meshSteps(gfx, home)]; if (props) jobs.push(props); let k = 0;
-      for (const job of jobs) { k++; for (;;) { const r = job.next(); mark(); if (r.done) break; if (this.stats.baked && r.value > NOW) { if (job !== props) this.rest.push(job); break; } yield 0.7 + k * 0.07; go(); } go(); }
-      if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
+      const gfx = g.gfx; if (gfx.renderer) { cutHook(gfx.renderer as THREE.WebGLRenderer); this.press = new Press(gfx.renderer as THREE.WebGLRenderer); } this.root.name = 'world'; gfx.scene.add(this.root); this.root.add(terrain.root); this.fresh = true;
+      // nearest things first; with a baked map land and props beyond NOW metres come in while you are already driving (update). The buildings and roads all come now, one chunk after the other as the file brings them: a rest that waits would keep the packed map in memory
+      const props = (g.props as { stream?(at: V3): Generator<number> } | undefined)?.stream?.(home), jobs: Generator<number | Promise<void>>[] = [this.geometry(b), terrain.meshSteps(gfx, home)]; if (props) jobs.push(props); let k = 0;
+      for (const job of jobs) { k++; for (;;) { const r = job.next(); mark(); if (r.done) break; if (typeof r.value !== 'number') { yield r.value; go(); continue; } if (this.stats.baked && r.value > NOW) { if (job !== props) this.rest.push(job); break; } yield 0.7 + k * 0.07; go(); } go(); }
+      this.press?.done(); this.press = null; if (b.models.length) { this.models = new Models(g as Game, b.models); this.root.add(this.models.root); mark(); yield 0.92; go(); }
       this.root.userData.tri = (m: THREE.Mesh) => { const c = this.chunks.find((q) => q.mesh === m); return c ? c.n[c.lod] : m.geometry.drawRange.count === Infinity ? m.geometry.index!.count : m.geometry.drawRange.count; }; gfx.setLamps(b.lamps, this.bounds, this.groundY); (gfx as unknown as { setSky?(o?: Openness): void }).setSky?.(built.sky ?? this.open); mark(); yield 0.96; go(); this.horizon.build(b.lamps); if (gfx.scene && skyway.lanes.some((l) => l.road.startsWith('wild-'))) this.eyes = new Studs(null, gfx.scene as THREE.Scene, countryEyes(graph, this.groundY)); mark(); yield 0.98; go();
     }
-    if (!this.rest.length) b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); yield 1;
+    if (!this.rest.length) b.release(); mark(); Object.assign(this.stats, { buildMs: ms, ms: performance.now() - first, triangles, props: b.props.length, lamps: b.lamps.length, models: b.models.length, land: terrain.stats.chunks }); if (this.stats.baked) b.colliderDefs.length = b.props.length = 0; /* they stand in the physics and in the props now; b itself stays, for its ground heights */ yield 1;
   }
-  /** Unpacks and adds buildings and roads. Yields how far away the last one is. */
+  /** Unpacks and adds buildings and roads. */
   private open: Openness | undefined;
-  private *geometry(b: WorldBuilder, at: V3): Generator<number> {
+  private *geometry(b: WorldBuilder): Generator<number | Promise<void>> {
     if (!b.baked) { const all: FinishedChunk[] = []; for (const c of b.finishSteps()) { const whole = new THREE.BufferGeometry(); whole.setAttribute('position', c.geometry.attributes.position); whole.setIndex(new THREE.BufferAttribute(c.geometry.index!.array.slice(), 1)); all.push({ ...c, geometry: whole }); /* add() sorts the list of triangles anew, openness wants the big ones first */ this.add(c); yield 0; } this.open = openness(all, b.bounds, b.groundY, (x, z) => this.terrain.groundY(x, z)); /* two seconds more, but the same light as with a baked map */ return; }
-    const far = (p: { whole: boolean; x0: number; x1: number; z0: number; z1: number }, x: number, z: number): number => (p.whole ? 0 : Math.hypot(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.z0 - z, 0, z - p.z1))), left = [...b.baked.parts];
-    while (left.length) { const c = this.fresh ? at : (this.g.gfx?.camera.position ?? at); let best = 0, d = Infinity; left.forEach((p, i) => { const q = far(p, c.x, c.z); if (q < d) { d = q; best = i; } }); this.add(left[best].get()); left.splice(best, 1); yield left.length ? Math.min(...left.map((p) => far(p, c.x, c.z))) : 0; }
+    const { parts, read, triangles } = b.baked; for (let k = 0; k < parts.length; k++) { this.add(yield* read(k)); yield 0; } b.baked = { triangles, parts: [], *read() { throw new Error('the city has been handed over'); } }; // and with the way to read it goes the packed map
   }
+  /** Presses the pieces of the city and sends them to the graphics chip as they come (render/press.ts). null = no graphics here (tests). */ private press: Press | null = null;
   private add(c: FinishedChunk): void {
     const gfx = this.g.gfx!, m = new THREE.Mesh(c.geometry, gfx.material(c.variant)); m.name = `${c.variant}${c.far ? '-far' : ''}`; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m);
     const sil = c.tile !== null, base = m.material as THREE.ShaderMaterial; if (c.variant === 'world' && !this.veil && base.uniforms?.uLens) { this.veil = new THREE.ShaderMaterial({ name: base.name, vertexShader: base.vertexShader, fragmentShader: base.fragmentShader, defines: base.defines, side: base.side, uniforms: { ...base.uniforms, uSee: { value: new THREE.Vector4(1, 1, 1, 0) }, uLens: { value: new THREE.Vector2(0, 0) }, uLid: { value: new THREE.Vector4(0, 0, 0, 0) } } }); this.veil.userData = base.userData; } /* the same program with holes of its own */ const tile = c.tile ? this.tile(c.tile[0], c.tile[1]) : c.far ? null : this.tile(Math.floor(c.center.x / FAR_TILE), Math.floor(c.center.z / FAR_TILE)); if (sil && tile) { tile.sil = m; m.onBeforeRender = () => this.holes(tile.go); }
     else { const n = [c.fullCount, c.massCount, ...c.lods], cut = c.far ? null : cutUp(c.geometry, n), q: Chunk = { mesh: m, cut, n, box: c.geometry.boundingBox!, far: c.far, wall: c.variant === 'world', lod: 0, tile }; this.chunks.push(q); this.stats.chunks++; if (cut) m.onBeforeRender = (r, _s, cam, geo) => { if (tile?.grow) this.holes(tile.grow); ranges(r, cam, geo, cut, cam === gfx.camera ? cut.lod : cam.layers.mask & 8 ? 4 : cut.dim); }; }
     if (c.variant === 'world' && !sil) { if (!c.far) gfx.castShadow(m); gfx.reflect(m); }
-    // nothing reads the corners again: once the graphics chip has them, our copy goes (about 45 MB for the city). After a lost context the page starts over anyway
-    // Only round the crash sites the shapes stay: the camera there looks past signs and canopies that have no collider (modes/crash/veil.ts)
-    if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); const B = c.geometry.boundingBox!, keep = m.name === 'world' && allSites().some((s) => B.max.x > s.focus.x - 84 && B.min.x < s.focus.x + 84 && B.max.z > s.focus.z - 84 && B.min.z < s.focus.z + 84) ? [c.geometry.attributes.position, c.geometry.index!] : [];
-    for (const q of [...Object.values(c.geometry.attributes), c.geometry.index!] as THREE.BufferAttribute[]) if (!(keep as THREE.BufferAttribute[]).includes(q)) q.onUpload(function (this: THREE.BufferAttribute) { this.array = new (this.array.constructor as new (n: number) => THREE.TypedArray)(0); });
+    // Pressed to less than half and sent at once, so the page never holds more than one piece of the city. A piece that cannot be pressed goes the ordinary way, and most of our copy goes when it is first drawn.
+    // Nothing reads the corners again but the camera of the crash sites, and it asks the graphics chip (modes/crash/veil.ts). After a lost context the page starts over anyway
+    const G = c.geometry; if (!G.boundingSphere) G.computeBoundingSphere(); const small = this.press?.shape(G); if (small) { m.geometry = small; return; } if (this.press) console.warn('a piece of the city could not be pressed'); letGo(G, ['position', 'index']); /* the veil has to read these here */
   }
   /** What is still coming in, 0 = the whole map is there. */
   get pending(): number { return this.rest.length; }
@@ -178,13 +179,13 @@ export class World implements IWorld {
 export const createWorld = (g: Game): World => new World(g);
 const breathe = (): Promise<void> => new Promise((f) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); });
 /** The baked island if there is one and it was made from exactly these sources. In development only with ?baked in the address (sources change all the time). ?live = never. */
-async function packedMap(): Promise<Uint8Array | null> {
+async function packedMap(): Promise<MapSource | null> {
   const url = Object.values(BAKED)[0], q = typeof location === 'undefined' ? '' : location.search, want = typeof __MAP_HASH__ === 'string' ? __MAP_HASH__ : ''; if (!url || q.includes('live') || (import.meta.env?.DEV && !q.includes('baked'))) return null;
-  try { const b = new Uint8Array(await grabPack(url)), h = mapHashOf(b); if (h && (h === want || q.includes('baked'))) return b; console.warn(`map.bin does not fit these sources (${h}, want ${want}): building the island live`); } catch (e) { console.warn('map.bin: ' + (e as Error).message); } return null;
+  try { const f = feed(url); let h: string | null = null; for (const s = hashSteps(f); ;) { const r = s.next(); if (r.done) { h = r.value; break; } await r.value; } if (h && (h === want || q.includes('baked'))) return f; console.warn(`map.bin does not fit these sources (${h}, want ${want}): building the island live`); } catch (e) { if (!import.meta.env?.DEV) throw e; /* the connection broke: building the island on a phone would only make it worse */ console.warn('map.bin: ' + (e as Error).message); } return null;
 }
 /** Builds the world without freezing the page: gives the browser a turn after about 25 ms of work, and a frame now and then. */
 export async function createWorldAsync(g: Partial<Game>, onProgress: (p: number, what: string) => void = () => {}): Promise<World> {
   const w = new World(g, false, DISTRICTS, await packedMap()); let t0 = performance.now(), shown = t0;
-  for (const p of w.steps()) { const t = performance.now(); if (t - t0 < 25) continue; onProgress(p, p < 0.17 ? 'Land' : p < 0.55 ? 'Streets' : p < 0.7 ? 'Concrete' : 'Lights'); if (t - shown > 60 && typeof requestAnimationFrame === 'function' && !document.hidden) { await new Promise((f) => requestAnimationFrame(f)); shown = performance.now(); } await breathe(); t0 = performance.now(); }
+  for (const p of w.steps()) { if (typeof p !== 'number') { await p; continue; } const t = performance.now(); if (t - t0 < 25) continue; onProgress(p, p < 0.17 ? 'Land' : p < 0.55 ? 'Streets' : p < 0.7 ? 'Concrete' : 'Lights'); if (t - shown > 60 && typeof requestAnimationFrame === 'function' && !document.hidden) { await new Promise((f) => requestAnimationFrame(f)); shown = performance.now(); } await breathe(); t0 = performance.now(); }
   return w;
 }

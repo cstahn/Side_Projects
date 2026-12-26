@@ -6,6 +6,7 @@
 import type { Game } from '../../core/contracts';
 import { Bar, Digits, Flag, Txt, anim, commas, el, punch } from '../dom';
 import { icon } from '../icons';
+import { rectOf } from '../stage';
 
 /** From here on a bank is green, and gold. */ export const GREEN = 1000, GOLD = 25000;
 /** What a bank in the last moments pays on top, see src/score/tuning.ts. */ const LATE = 1.25;
@@ -49,7 +50,7 @@ export class Pot {
     this.fxB.set((kind === 'lost' ? '+' : '') + commas(amount));
     this.hold = kind === 'bank' ? 0.9 : kind === 'fumble' || kind === 'lost' ? 1.2 : 0.95; this.fxLeft = 1.35;   // a new chain waits until the old number has left
     if (kind === 'saved') { anim(this.fx, [{ opacity: 0, transform: 'scale(1.7)' }, { opacity: 1, transform: 'scale(1)', offset: 0.15 }, { opacity: 1, transform: 'scale(1)', offset: 0.8 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out', 'both'); return; }
-    const r = this.root.getBoundingClientRect(), t = this.target(), dx = t.x - (r.left + r.width / 2), dy = t.y - (r.top + 28);
+    const r = rectOf(this.root), t = this.target(), dx = t.x - (r.left + r.width / 2), dy = t.y - (r.top + 28);
     this.flying.push({ n: amount, t: 0.9 });   // counted on our own clock: an animation that is cut short must never keep points back
     if (kind === 'fumble' || kind === 'lost') { anim(this.fx, [{ opacity: 0, transform: 'scale(.7)' }, { opacity: 1, transform: 'scale(1.1)', offset: 0.08 }, { opacity: 1, transform: 'scale(1)', offset: 0.16 }, { opacity: 1, transform: 'scale(1)', offset: 0.9 }, { opacity: 0, transform: 'scale(.96)' }], 1300, 'ease-out'); return; }   // stands still long enough to be read
     anim(this.fx, [{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1.04)', offset: 0.1 }, { opacity: 1, transform: 'none', offset: 0.2 }, { opacity: 1, transform: 'none', offset: 0.85 }, { opacity: 0, transform: 'none' }], 900, 'ease-out');

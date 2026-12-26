@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Game } from '../core/contracts';
 import type { V3 } from '../core/types';
+import { oneProgram } from './one';
 import { mat, WorldBuilder } from '../world/builder';
 import { Kind } from './kinds';
 import { midnight, U } from './midnight';
@@ -18,7 +19,7 @@ const W = 19, D = 17, H = 6; // half width, half depth, height
 export const LIGHT: Record<string, number> = { uNight: 0, uLit: .22, uFogDen: 0, uWet: .1, uRain: 0, uLampK: 0, uInside: .85 }, TONE: Record<string, [number, number, number]> = { uSunCol: [1.5, 1.42, 1.31], /* only what has no picture of the surroundings reads these two: the car in the mirror of the floor, and every car on slow phones */ uAmbUp: [.95, .93, .90], uAmbDn: [.55, .55, .56], uGlowCol: [0, 0, 0], uMist: [0, 0, 0], uSkyTop: [.03, .031, .034], uSkyHor: [.05, .051, .054] };
 /** The room itself stays dark, whatever shines on the car: it has its own, weaker light, and loses itself in grey air after a few metres. The floor is polished: wet, for the shader, and it mirrors sharply. */
 const DIM = { uSunCol: { value: new THREE.Color(.66, .62, .58) }, uAmbUp: { value: new THREE.Color(.26, .27, .30) }, uAmbDn: { value: new THREE.Color(.10, .10, .11) }, /* the air in there: the far wall is a slow gradient, light at the floor and dark under the roof, so that a black car has an outline */ uSkyHor: { value: new THREE.Color(.058, .060, .067) }, uSkyTop: { value: new THREE.Color(.004, .0045, .006) }, uFogDen: { value: .052 }, uFogH: { value: 0 } }, FLOOR = { ...DIM, uWet: { value: 1.3 }, uReflB: U.uRefl };
-const own = (variant: 'world' | 'road' | 'prop', over: Record<string, THREE.IUniform>): THREE.ShaderMaterial => { const m = midnight(variant); return new THREE.ShaderMaterial({ name: m.name, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: m.defines, side: m.side, uniforms: { ...m.uniforms, ...over } }); };
+const own = (variant: 'world' | 'road' | 'prop', over: Record<string, THREE.IUniform>): THREE.ShaderMaterial => { const m = midnight(variant); return oneProgram(new THREE.ShaderMaterial({ name: m.name, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: m.defines, side: m.side, uniforms: { ...m.uniforms, ...over } }), m); };
 /** The lamps of the studio are drawn this much too dark, because a lamp in the shader has a limit. */ const STUDIO = 7;
 const NUMBERS = Object.keys(LIGHT), COPIES = [...Object.keys(TONE), 'uSunDir', 'uShMB']; /** Key light: how far round from the camera, and how high, in radians. */ const KEY = [-.85, .82];
 const lamp = (col: number, glow: number): ReturnType<typeof mat> => mat(col, { kind: Kind.GLOW, glow });

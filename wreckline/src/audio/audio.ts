@@ -3,6 +3,7 @@
  * with half a Game it just stays quiet.
  *
  *   bank.ts     downloads and decodes the files            engine.ts   car engines, tyres, wind, weather beds
+ *   plan.ts     which files are in memory when             param.ts    a dial that is only touched when it moves
  *   sounds.ts   the table of effects                       music.ts    four-stem soundtrack
  *   voices.ts   24 voices with distance and priorities     wiring.ts   game events and state -> sounds
  *   hits.ts     builds each crash out of layers
@@ -19,16 +20,17 @@
 import type { EngineState, Game, IAudio } from '../core/contracts';
 import type { ActorId, V3 } from '../core/types';
 import { clamp, clamp01, lerp } from '../core/math';
+import { budget } from '../core/tier';
 import { Bank } from './bank';
-import { Engines, type OtherCar } from './engine';
-import type { FileId } from './files';
+import { Engines, voiceBase, type OtherCar } from './engine';
+import { FILES, type FileId } from './files';
 import { LOOPS } from './manifest';
-import { Music, Sag, type Tint, type Track } from './music';
+import { free, Music, Sag, type Tint, type Track } from './music';
 import { Dial } from './param';
+import { DRIVE, engineFiles, MENU, MORE, tuneFiles } from './plan';
 import { Voices, type Ear } from './voices';
 import { Wiring, type Desk } from './wiring';
 
-const EFFECTS: FileId[] = ['sfx', 'booms', 'loops', 'engines'];
 /**
  * Mixing desk, set by measuring scenes with tools/audio/record.mjs and listen.py. Driving sits near -16 LUFS, a pile-up near -14, and the first hit of a crash
  * run stands 7 dB above the run-up. Peaks stay under 0.9, and the limiter only works in pile-ups (5 dB at most).
@@ -46,19 +48,17 @@ export interface AudioDebug extends IAudio {
 
 class Audio implements AudioDebug, Desk {
   readonly id = 'audio';
-  private ctx: AudioContext | null = null; private bank = new Bank(() => this.ctx); private voices: Voices | null = null; private eng: Engines | null = null; private tune: Music | null = null; private wire: Wiring | null = null;
+  private ctx: AudioContext | null = null; private bank = new Bank(() => (this.live ? this.ctx : null)); private voices: Voices | null = null; private eng: Engines | null = null; private tune: Music | null = null; private wire: Wiring | null = null;
   private master!: GainNode; private sfx!: Dial; private bus: Record<string, GainNode> = {}; private bed!: GainNode; private slow!: Dial; private deep!: Dial; private pipe!: Dial; private roofed = 0; private sink!: Dial; private still: { vol: Dial; src: AudioBufferSourceNode | null; g: GainNode } | null = null; private meter: AnalyserNode | null = null; private limiter: DynamicsCompressorNode | null = null;
   private ear: Ear = { pos: { x: 0, y: 2, z: 0 }, fwd: { x: 0, y: 0, z: -1 }, vel: { x: 0, y: 0, z: 0 } };
-  private track: Track = 'none'; private level = 0.3; private warp = 1; private car: EngineState | null = null; private carVoice = 'muscle'; private near: OtherCar[] = []; private lastT = 0; private broken = false; private loaded = false; private hush = 0; private missing = new Set<string>(); private stall = 0; private bedAt = 1; private wasSlow = 1; private sag = new Sag(); /** Has run at least once, so it may start again without a tap. */ private woken = false; private muted = false;
+  private track: Track = 'none'; private level = 0.3; private warp = 1; private car: EngineState | null = null; private carVoice = 'muscle'; private near: OtherCar[] = []; private lastT = 0; private broken = false; private planAt = 0; private planned = false; private road = -99; private hush = 0; private missing = new Set<string>(); private stall = 0; private bedAt = 1; private wasSlow = 1; private sag = new Sag(); /** Has run at least once, so it may start again without a tap. */ private woken = false; private muted = false;
 
   constructor(private g: Game, private opt: AudioOptions) {
     try { this.open(); } catch (e) { this.fail(e); }
     if (opt.auto !== false) this.wire = new Wiring(g, this, () => this.eng);
     if (typeof window !== 'undefined' && this.ctx && !opt.offline) {
       // iOS only starts sound from a real tap, and takes it away after a phone call or Siri. Any touch brings it back.
-      const wake = () => this.unlock(); for (const k of ['pointerup', 'touchend', 'click', 'keydown'] as const) window.addEventListener(k, wake, { capture: true, passive: true });
-      // a call, Siri or an alarm makes the state "interrupted"; when it is over the state changes again, and nobody should have to tap for the sound to come back
-      this.ctx.addEventListener?.('statechange', () => { const s = this.ctx!.state; if (s === 'running') this.woken = true; else if (this.woken && s !== 'closed') this.unlock(); });
+      const wake = () => { if (this.refused) this.renew(); this.unlock(); if (this.ctx?.state !== 'running') this.askedAt ||= performance.now(); }; for (const k of ['pointerup', 'touchend', 'click', 'keydown'] as const) window.addEventListener(k, wake, { capture: true, passive: true });
       document.addEventListener('visibilitychange', () => { if (document.hidden) this.sleep(); else this.unlock(); }); window.addEventListener('pagehide', () => this.sleep()); window.addEventListener('pageshow', () => { if (!document.hidden) this.unlock(); });
     }
   }
@@ -68,11 +68,13 @@ class Audio implements AudioDebug, Desk {
   private open(): void {
     const C = (globalThis as any).AudioContext ?? (globalThis as any).webkitAudioContext; if (!C && !this.opt.offline) return;
     const ctx = (this.ctx = (this.opt.offline as unknown as AudioContext) ?? (new C({ latencyHint: 'interactive' }) as AudioContext)), G = (v: number) => { const n = ctx.createGain(); n.gain.value = v; return n; };
+    // a call, Siri or an alarm makes the state "interrupted"; when it is over the state changes again, and nobody should have to tap for the sound to come back
+    if (!this.opt.offline) ctx.addEventListener?.('statechange', () => { if (ctx !== this.ctx) return; const s = ctx.state; if (s === 'running') { this.woken = true; this.askedAt = 0; this.renewed = 0; } else if (this.woken && s !== 'closed') this.unlock(); });
     const glue = ctx.createDynamicsCompressor(); glue.threshold.value = -12; glue.knee.value = 8; glue.ratio.value = 1.8; glue.attack.value = 0.012; glue.release.value = 0.16;
     const lim = (this.limiter = ctx.createDynamicsCompressor()); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
     // browsers add make-up gain to compressors; take it back out so levels mean what they say: the scene "desk" of tools/audio/record.mjs draws the curve
     const trim = G(0.64), post = G(1), clip = ctx.createWaveShaper(), n = 2049, c = new Float32Array(n), k = 0.72; for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < k ? a : k + (0.97 - k) * Math.tanh((a - k) / (0.97 - k))); } clip.curve = c;
-    this.master = G(1); const rum = ctx.createBiquadFilter(); rum.type = 'highpass'; rum.frequency.value = 42; rum.Q.value = 0.7; this.master.connect(rum); rum.connect(glue); /* nobody hears below that, but the limiter does */ glue.connect(trim); trim.connect(lim); lim.connect(post); post.connect(clip); clip.connect(ctx.destination); this.meter = ctx.createAnalyser(); this.meter.fftSize = 2048; clip.connect(this.meter);
+    this.master = G(1); const rum = ctx.createBiquadFilter(); rum.type = 'highpass'; rum.frequency.value = 42; rum.Q.value = 0.7; this.master.connect(rum); /* nobody hears below that, but the limiter does */ let last = rum; if (budget.phone) { last = ctx.createBiquadFilter(); last.type = 'highshelf'; last.frequency.value = 6500; last.gain.value = 3; rum.connect(last); } last.connect(glue); /* sound unpacked at a lower rate loses 1 to 2 dB above 4 kHz and 5 above 8 (tools/audio/render.mjs, WL_QUERY): this gives most of it back */ glue.connect(trim); trim.connect(lim); lim.connect(post); post.connect(clip); clip.connect(ctx.destination); this.meter = ctx.createAnalyser(); this.meter.fftSize = 2048; clip.connect(this.meter);
     const F = (type: BiquadFilterType, hz: number, q: number) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; return f; };
     // In slow motion the crash stays readable while everything that only accompanies it sinks deep down.
     const all = G(1), fil = F('lowpass', 20000, 0.6), deep = F('lowpass', 20000, 0.7); fil.connect(all); deep.connect(all); all.connect(this.master); this.sfx = new Dial(all.gain, 0.9); this.slow = new Dial(fil.frequency, undefined, 0.02); this.deep = new Dial(deep.frequency, undefined, 0.02);
@@ -83,15 +85,21 @@ class Audio implements AudioDebug, Desk {
     // A phone plays nothing under 200 Hz. The ear fills in a low note when it hears the harmonics, so make them from the lows of engines and crashes.
     const lows = F('lowpass', 150, 0.6), bend = ctx.createWaveShaper(), mids = F('bandpass', 470, 0.6), cutLow = F('highpass', 250, 0.8), fat = G(LEVEL.fat), w = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = (i / 512 - 1) * 3 + 0.35; w[i] = Math.tanh(x) - Math.tanh(0.35); } bend.curve = w; hits.connect(lows); this.bus.front.connect(lows); this.bus.own.connect(lows); lows.connect(bend); bend.connect(cutLow); cutLow.connect(mids); mids.connect(fat); fat.connect(all);
     let echo: AudioNode | null = null;
-    if (this.g?.settings?.v?.quality !== 'low') { const v = ctx.createConvolver(); v.normalize = false; v.buffer = street(ctx); const e = G(1), o = G(LEVEL.echo); e.connect(v); v.connect(o); o.connect(fil); echo = e; }
+    if (this.g?.settings?.v?.quality !== 'low' && !budget.light) { const v = ctx.createConvolver(); v.normalize = false; v.buffer = street(ctx, budget.phone ? 0.6 : 1.25); const e = G(1), o = G(LEVEL.echo); e.connect(v); v.connect(o); o.connect(fil); echo = e; }
     // the pipe: two short echoes that feed each other, one per ear. Open only under a roof
     const into = G(0), L = ctx.createDelay(0.2), R = ctx.createDelay(0.2), fl = F('lowpass', 2900, 0.5), fr = F('lowpass', 2500, 0.5), gl = G(0.6), gr = G(0.6), pl = panner(ctx, -0.8), pr = panner(ctx, 0.8), po = G(LEVEL.pipe); this.pipe = new Dial(into.gain, 0); L.delayTime.value = 0.037; R.delayTime.value = 0.053; for (const b of ['own', 'traffic', 'crash'] as const) this.bus[b].connect(into);
     into.connect(L); L.connect(fl); fl.connect(gl); gl.connect(R); R.connect(fr); fr.connect(gr); gr.connect(L); fl.connect(pl); fr.connect(pr); pl.connect(po); pr.connect(po); po.connect(deep); if (echo) { const x = G(0.35); po.connect(x); x.connect(echo); }
     const sg = G(0); sg.connect(all); this.still = { vol: new Dial(sg.gain, 0), src: null, g: sg };
     this.voices = new Voices(ctx, this.bank, this.ear, this.bus.world, this.bus.ui, echo, this.bus.front); this.eng = new Engines(ctx, this.bank, this.ear, this.bus.own, this.bus.traffic, this.bus.air); this.tune = new Music(ctx, this.bank, this.master);
     this.voices.onDuck = (a, s) => { if (this.loud) this.tune!.duck(a, s); }; this.eng.onShot = (name, vol, rate) => { this.shot(name, null, vol, rate); };
-    for (const f of EFFECTS) this.bank.prefetch(f).catch(() => {}); void Promise.all(EFFECTS.map((f) => this.bank.load(f))).then(() => { this.loaded = true; }); for (const t of ['menu', 'roam', 'race', 'arena'] as Track[]) this.tune.prime(t);
+    this.tune.lean = budget.phone; this.tune.onFiles = () => this.plan(); this.voices.onMiss = (f, late, again) => { const t = ctx.currentTime; void this.bank.load(f).then((l) => { if (l && ctx.currentTime - t < late) try { again(); } catch (e) { this.fail(e); } }); };
+    if (this.opt.offline) this.bank.plan(Object.keys(FILES) as FileId[]); // a recording wants everything there before it begins. The game unpacks nothing before the first tap, see update()
   }
+  /** When a tap first asked the context to run, 0 = it runs or nobody has asked. */ private askedAt = 0; private renewed = 0;
+  /** Asked a while ago and still silent: some phones never give a context back after a call or a long time in the background. */
+  private get refused(): boolean { return !!this.ctx && !this.broken && !this.mute && this.ctx.state !== 'running' && this.askedAt > 0 && performance.now() - this.askedAt > 1500 && this.renewed < 2 && !document.hidden; }
+  /** Then a new one is made, in the tap, where it is allowed to start. What is unpacked is kept. */
+  private renew(): void { const old = this.ctx!, n = this.renewed + 1; try { this.open(); } catch { this.ctx = old; } this.renewed = n; if (this.ctx === old) return; this.askedAt = 0; this.lastT = 0; this.bedAt = 1; this.planAt = 0; try { old.close()?.catch?.(() => {}); } catch { /* gone already */ } }
   unlock(): void {
     const c = this.ctx; if (!c || this.broken || this.mute || c.state === 'running' || c.state === 'closed') return;
     if (typeof document !== 'undefined' && document.hidden) return;
@@ -105,7 +113,7 @@ class Audio implements AudioDebug, Desk {
   private get live(): boolean { return !!this.ctx && (!!this.opt.offline || this.ctx.state === 'running'); }
   /** After a phone call iOS sometimes says "running" while its clock stands still. Switching off and on again helps there too. */
   private stuck(dt: number): void { this.stall += dt; if (this.stall < 0.8) return; this.stall = -2; const c = this.ctx!; try { c.suspend()?.then(() => c.resume())?.catch?.(() => {}); } catch { /* wait for a tap */ } }
-  get ready(): boolean { return this.loaded && this.live; }
+  get ready(): boolean { return this.live && this.bank.settled; }
   get state(): string { return this.broken ? 'off' : this.ctx ? this.ctx.state : 'none'; }
   get parts() { return { ctx: this.ctx, voices: this.voices, engines: this.eng, music: this.tune, bank: this.bank, meter: this.meter, squash: () => this.limiter?.reduction ?? 0 }; }
 
@@ -131,7 +139,17 @@ class Audio implements AudioDebug, Desk {
   scale(s: number): void { this.warp = clamp(Number.isFinite(s) ? s : 1, 0.05, 1); }
   engine(s: EngineState | null, voice: string): void { this.car = s; this.carVoice = voice; }
   others(l: OtherCar[]): void { this.near = l; }
-  music(t: Track): void { if (t === this.track) return; this.track = t; this.tune?.set(t); }
+  music(t: Track): void { this.track = t; if (this.live) this.play_(); }
+  /** Hands the tune to the music, or takes it away when nobody wants to hear it. Nothing is unpacked before there is sound. */
+  private play_(): void { const m = this.tune!, t = (this.g?.settings?.v?.music ?? 1) < 0.01 ? 'none' : this.track; if (m.want !== t && (t === 'none' || !tuneFiles(t).length || this.ctx!.currentTime >= m.rest)) m.set(t); }
+  /** Which sounds should be in memory now: on the title only the menu and its tune, at the wheel everything that is heard there. A results screen or a quick look at the menu throws nothing away. */
+  private plan(): void {
+    if (this.opt.offline || !this.live) return; const g = this.g, t = g?.time?.real ?? 0, drive = !!g?.playing || g?.ui?.screen === 'results'; this.planAt = t + 0.5; if (drive) this.road = t; const wheel = drive || t - this.road < 2; if (!wheel && this.road > 0) { this.road = -99; this.bank.calm(); } const must = new Set<FileId>(this.loud ? MENU : NOTHING), tune = this.tune!.files;
+    if (this.loud && wheel) { for (const f of engineFiles(voiceBase(this.carVoice), false)) must.add(f); for (const f of DRIVE) must.add(f); } if (this.loud) this.eng!.files(must); for (const f of tune) must.add(f);
+    this.bank.plan([...must], this.loud && wheel ? MORE : NOTHING); if (this.bank.settled) void this.bank.fetchAhead(AHEAD);
+  }
+  /** Something is about to be heard: have it ready. */
+  soon(f: FileId): void { if (this.live && this.loud) this.bank.ask(f); }
   energy(e: number): void { this.level = e; }
   snap(e: number): void { this.level = e; this.tune?.snap(e); }
   tint(t: Tint): void { if (this.tune) this.tune.tint = t; }
@@ -140,32 +158,34 @@ class Audio implements AudioDebug, Desk {
   /** The heartbeat and the air that are left when time nearly stops. */
   private stillness(k: number, now: number): void {
     const s = this.still; if (!s) return; if (k > 0.02 && !s.src) { const c = this.bank.cut(LOOPS.stillness); if (!c) return; const n = this.ctx!.createBufferSource(); n.buffer = c.buf; n.loop = true; n.loopStart = c.at; n.loopEnd = c.at + c.len; n.connect(s.g); n.start(now, c.at); s.src = n; }
-    s.vol.to(k, now, k > s.vol.target ? 0.12 : 0.05); if (k === 0 && s.src) { s.src.stop(now + 0.5); s.src = null; }
+    s.vol.to(k, now, k > s.vol.target ? 0.12 : 0.05); if (k === 0 && s.src) { const n = s.src; n.stop(now + 0.5); n.onended = () => { n.disconnect(); free(n); }; s.src = null; }
   }
 
   // ---------------------------------------------------------------- every frame
   update(dt: number, realDt: number): void {
     if (this.broken) return;
     try {
-      this.wire?.update(dt, realDt); const c = this.ctx; if (!c) return; if (this.mute !== this.muted) { this.muted = this.mute; if (this.muted) this.sleep(); else if (this.woken) this.unlock(); } if (!this.live) return;
+      if (!this.planned && this.live) { this.planned = true; this.plan(); } this.wire?.update(dt, realDt); const c = this.ctx; if (!c) return; if (this.mute !== this.muted) { this.muted = this.mute; if (this.muted) this.sleep(); else if (this.woken) this.unlock(); } if (!this.live) return;
       const now = c.currentTime, real = clamp(now - this.lastT, 0, 0.1); if (now === this.lastT && !this.opt.offline) this.stuck(realDt); else this.stall = 0; this.lastT = now; const S = this.g?.settings?.v, slow = clamp01((Math.pow(this.warp, 0.5) - 0.42) / 0.58), paused = !!this.g?.paused; // 0 at a sixth of normal speed .. 1
       this.hush = paused ? 1 : 0; this.sfx.to((S?.sfx ?? 0.9) ** 1.5, now, 0.05); const v = this.voices!, e = this.eng!, roof = v.roof; roof.update(real);
       this.slow.to(paused ? 350 : lerp(4200, 20000, slow * slow), now, 0.04); this.deep.to(paused ? 350 : 260 + 19740 * slow ** 3, now, slow < this.wasSlow ? 0.03 : 0.07); this.sink.to(CRASH * lerp(0.45, 1, slow), now, slow < this.wasSlow ? 0.16 : 0.06); this.stillness(paused ? 0 : (1 - slow) ** 0.8 * 0.62, now);
       const bed = Math.pow(10, -roof.bed / 20) * lerp(0.4, 1, slow); if (Math.abs(bed - this.bedAt) > 0.01) { this.bed.gain.setTargetAtTime(bed, now, bed < this.bedAt ? 0.01 : 0.14); this.bedAt = bed; } this.wasSlow = slow; this.pipe.to(paused ? 0 : this.roofed, now, 0.09);
-      if (this.track !== 'none' && this.tune!.want === 'none') this.tune!.set(this.track);
+      this.play_(); const real_ = this.g?.time?.real ?? 0; if (real_ >= this.planAt || real_ < this.planAt - 1) this.plan();
       v.setWarp(lerp(0.5, 1, slow)); e.warp = slow; e.roofed = this.roofed; e.own_(paused ? null : this.car, this.carVoice, real); e.crowd(paused ? NONE : this.near, real); v.update(); this.tune!.setEnergy(this.level); this.tune!.update(real, LEVEL.music * (S?.music ?? 0.7) ** 1.5 * 1.6 * (this.loud ? Math.pow(10, -roof.music / 20) : 1), this.sag.speed(this.warp, slow, real), this.hush, lerp(0.5, 1, clamp01((slow - 0.08) / 0.4)));
     } catch (e) { this.fail(e); }
   }
   /** A new run: nothing from the last one keeps ringing. */
   reset(): void { this.wire?.reset(); this.voices?.quiet(); this.car = null; }
 }
-const NONE: OtherCar[] = [];
+const NONE: OtherCar[] = [], NOTHING: FileId[] = [];
+/** Fetched quietly once the first sounds play, in the order they are likely to be wanted. */
+const AHEAD: FileId[] = [...new Set<FileId>([...MENU, ...DRIVE, ...tuneFiles('race'), ...tuneFiles('roam'), ...tuneFiles('arena'), ...MORE, ...(Object.keys(FILES) as FileId[]).filter((f) => !f.endsWith('lead_side') || !budget.phone)])];
 /** A fixed place left or right. Old web views without a panner get the middle. */
 function panner(ctx: BaseAudioContext, x: number): AudioNode { if (typeof ctx.createStereoPanner !== 'function') return ctx.createGain(); const p = ctx.createStereoPanner(); p.pan.value = x; return p; }
 
-/** The echo of a wet street between tall buildings: a few hard slaps, then a short dark tail. */
-function street(ctx: BaseAudioContext): AudioBuffer {
-  const r = ctx.sampleRate, n = Math.floor(r * 1.25), b = ctx.createBuffer(2, n, r); let s = 7; const rnd = () => ((s = (s * 48271) % 2147483647) / 2147483647) * 2 - 1;
+/** The echo of a wet street between tall buildings: a few hard slaps, then a short dark tail. A phone gets the slaps and half of the tail: every tenth of a second costs work in each block of sound. */
+function street(ctx: BaseAudioContext, secs: number): AudioBuffer {
+  const r = ctx.sampleRate, n = Math.floor(r * secs), b = ctx.createBuffer(2, n, r); let s = 7; const rnd = () => ((s = (s * 48271) % 2147483647) / 2147483647) * 2 - 1;
   for (let ch = 0; ch < 2; ch++) {
     const d = b.getChannelData(ch); let y = 0, sum = 0;
     for (let i = 0; i < n; i++) { const t = i / r, open = 0.42 * Math.exp(-t * 3.2) + 0.05; y += (rnd() - y) * open; d[i] = t < 0.018 ? 0 : y * Math.exp(-t * 5.4) * Math.min(1, (t - 0.018) * 40); }

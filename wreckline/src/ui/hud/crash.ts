@@ -15,6 +15,8 @@ import { LevelBadge } from '../screens/common';
 import { Aim } from './aim';
 import { prizes } from './brought';
 import { project, scr } from './project';
+import { rectOf } from '../stage';
+import { layout } from '../layout';
 
 export const MEDAL = ['NO MEDAL', 'BRONZE', 'SILVER', 'GOLD'] as const;
 const KIND: Record<string, string> = { pods: 'car', heavy: 'bus', setpiece: 'diamond', props: 'hidden', glass: 'glassy', explosive: 'burst' };
@@ -126,7 +128,7 @@ export class CrashHud {
     if (p === 'cruise') return;
     if (p === 'guide') for (let i = 0; i < 4; i++) { const l = C.labels[i]; if (l) this.labels[i].place(this.g, l, W, H, u, i, this.labels, this.left + 236 * u); else this.labels[i].hide(); }
     if (p === 'arrive' || p === 'guide' || p === 'launch' || p === 'crash') this.planSync(C);
-    if (p === 'launch' || p === 'crash') { this.run(C, dt); this.aim.words = this.box; if ((this.boardT -= dt) <= 0) { this.boardT = 0.4; const q = this.plan.getBoundingClientRect(), B = this.board; B.l = q.left; B.r = q.right; B.b = q.bottom; this.aim.board = q.width ? B : null; } this.aim.update(this.g, C.mark, W, H, u, this.left, this.right, false); } else this.aim.hide(); if (p === 'crash') this.find(W, H, u); this.last3(p === 'crash' ? (C as CrashView & Clock).secs ?? 0 : 0, W, u);
+    if (p === 'launch' || p === 'crash') { this.run(C, dt); this.aim.words = this.box; if ((this.boardT -= dt) <= 0) { this.boardT = 0.4; const q = rectOf(this.plan), B = this.board; B.l = q.left; B.r = q.right; B.b = q.bottom; this.aim.board = q.width ? B : null; } this.aim.update(this.g, C.mark, W, H, u, this.left, this.right, false); } else this.aim.hide(); if (p === 'crash') this.find(W, H, u); this.last3(p === 'crash' ? (C as CrashView & Clock).secs ?? 0 : 0, W, u);
     if (this.moreOn.set((p === 'launch' || p === 'crash') && !!C.again) && C.again) anim(this.more, [{ transform: 'scale(.5)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], 240);
     this.finOn.set(p === 'crash' && (!!C.finish || !!C.fast) && !C.last); this.finDry.set(!!C.over && !C.fast); this.finGo.set(!!C.fast); this.lastOn.set(p === 'crash' && !!C.last);
     if (p === 'bill' || p === 'done') this.receipt(C, dt);
@@ -142,7 +144,7 @@ export class CrashHud {
   }
   /** The arrow over the wreck, from the moment the picture has stepped back a little. Where a call-out or the words of the target are in the way it points from below. */
   private find(W: number, H: number, u: number): void {
-    project(this.g, this.g.vehicles.player.pos, W, H, 1.9); const x = Math.min(W - 40 * u, Math.max(40 * u, scr.x)), top = scr.y, over = (y0: number, y1: number): boolean => { const K = this.aim.keep; return (y0 < BAND.top * u && Math.abs(x - W / 2) < 200 * u) || (this.gate.on && y0 < BAND.low * u && y1 > BAND.top * u && Math.abs(x - W / 2) < this.callW + 24 * u) || (K.on && Math.abs(x - K.x) < K.w + 22 * u && y1 > K.y - K.h - 2 && y0 < K.y + K.h + 2); };
+    project(this.g, this.g.vehicles.player.pos, W, H, 1.9); const x = Math.min(W - 40 * u, Math.max(40 * u, scr.x)), top = scr.y, over = (y0: number, y1: number): boolean => { const K = this.aim.keep; return (y0 < BAND.top * u && Math.abs(x - W / 2 - layout.off) < 200 * u) || (this.gate.on && y0 < BAND.low * u && y1 > BAND.top * u && Math.abs(x - W / 2 - layout.off) < this.callW + 24 * u) || (K.on && Math.abs(x - K.x) < K.w + 22 * u && y1 > K.y - K.h - 2 && y0 < K.y + K.h + 2); };
     const visible = !scr.behind && scr.depth > 9 && scr.x > -20 && scr.x < W + 20 && scr.y > -20 && scr.y < H + 20, k0 = scr.depth; project(this.g, this.g.vehicles.player.pos, W, H, -0.6); const foot = scr.y + 6 * u, low = over(top - 40 * u, top - 2 * u) && !over(foot, foot + 40 * u) && foot + 44 * u < H * 0.84 && k0 > 9, y = low ? Math.max(BAND.top * u, foot) : Math.min(H * 0.86, Math.max((this.gate.on ? BAND.low + 40 : BAND.top + 40) * u, top)); this.meLow.set(low); this.aim.near(Math.hypot(this.aim.x - x, this.aim.y - y - (low ? 25 : -25) * u) < 46 * u); this.meOn.set(visible && !this.g.modes.view.crash!.last); { const Y = this.you; Y.on = this.meOn.on; Y.x = x; Y.y0 = low ? y : y - 40 * u; Y.y1 = low ? y + 40 * u : y; } const k = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; if (k !== this.meAt) { this.meAt = k; this.me.style.transform = k; }
   }
   /** 5, 4, 3, 2, 1: how long the stick still works. */

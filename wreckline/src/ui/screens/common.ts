@@ -8,6 +8,7 @@ import { levelProgress } from '../../tasks/economy';
 import { lightAt } from '../../modes/events';
 import { Txt, btn, commas, el, title, type Kid } from '../dom';
 import { icon } from '../icons';
+import { at, rectOf } from '../stage';
 
 export type UiSound = 'move' | 'tap' | 'back' | 'buy' | 'no' | 'star' | 'count' | 'go' | 'open';
 export interface RunGoal { car: string; text: string; scrap: number; last: boolean }
@@ -48,6 +49,7 @@ export interface Screen {
   /** Which part of the screen is free for the car, in CSS pixels. The camera fits the whole car into it (render/camera.ts). */ free?(): Room;
   enter(): void;
   leave?(): void;
+  /** The stage has another size: the page was turned while this is open. */ size?(): void;
   update?(dt: number): void;
   tab?(d: -1 | 1): void;
 }
@@ -91,10 +93,10 @@ export function slider(sh: Shell, label: string, sub: string, get: () => number,
   const fill = el('i'), knob = el('b'), track = el('div', 'sl-t', fill, knob), val = el('em'), t = new Txt(val), root = el('div', 'row nav row-sl', el('div', 'row-l', el('span', '', label), el('small', '', sub)), track, val);
   root.dataset.adj = ''; root.setAttribute('role', 'slider'); root.setAttribute('aria-label', label);
   const sync = () => { const k = (get() - lo) / (hi - lo); fill.style.transform = `scaleX(${k.toFixed(3)})`; knob.style.left = `${(k * 100).toFixed(1)}%`; t.set(show(get())); root.setAttribute('aria-valuetext', show(get())); };
-  const at = (e: PointerEvent) => { const r = track.getBoundingClientRect(), k = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), st = (hi - lo) / 20; set(Math.round((lo + k * (hi - lo)) / st) * st); sync(); };
+  const to = (e: PointerEvent) => { const r = rectOf(track), k = Math.min(1, Math.max(0, (at(e).x - r.left) / r.width)), st = (hi - lo) / 20; set(Math.round((lo + k * (hi - lo)) / st) * st); sync(); };
   let id = -1; const grab = track;
-  grab.addEventListener('pointerdown', (e) => { id = e.pointerId; try { grab.setPointerCapture(id); } catch { /* test event */ } at(e); });
-  grab.addEventListener('pointermove', (e) => { if (e.pointerId === id) at(e); });
+  grab.addEventListener('pointerdown', (e) => { id = e.pointerId; try { grab.setPointerCapture(id); } catch { /* test event */ } to(e); });
+  grab.addEventListener('pointermove', (e) => { if (e.pointerId === id) to(e); });
   const end = (e: PointerEvent) => { if (e.pointerId === id) { id = -1; sh.sound('tap'); done?.(); } }; grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
   root.addEventListener('adj', (e) => { set(Math.min(hi, Math.max(lo, get() + ((hi - lo) / 20) * (e as CustomEvent<number>).detail))); sync(); sh.sound('move'); done?.(); });
   return { root, sync };

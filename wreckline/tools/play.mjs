@@ -2,7 +2,8 @@
 /* Play the game by hand from the command line (for playtesters who only see the screen).
    Game time only moves while you act, so a slow machine does not hurt you.
 
-   node tools/play.mjs start  NAME [--touch] [--size 844x390] [--page index.html]     opens a private game, prints the first picture path
+   node tools/play.mjs start  NAME [--touch] [--upright] [--size 844x390] [--page index.html]     opens a private game, prints the first picture path
+                                                                                      --upright = a phone in the Claude app: the page (390x700) stays upright, the game lies across on it. You see, tap and steer as if you held the phone sideways
    node tools/play.mjs do     NAME "ACTIONS" [--shots 4] [--cols 2]                   acts, then saves a contact sheet of what you saw
    node tools/play.mjs look   NAME                                                     one picture of right now
    node tools/play.mjs stop   NAME
@@ -14,6 +15,7 @@
      click PLAY         click or tap the button with this text (menus)
      clickat 420 300    click or tap a point
      thumb -0.6 1.2     (touch) steer: hold the left thumb at -1..1 for 1.2 s;  add buttons:  thumb 0.3+BOOST 2   thumb 0+DRIFT 0.8
+     turn               (--upright) the page turns after all, or back: what a phone without rotation lock does
      bot wrecker 10     let the built-in driver play 10 s while you watch (racer, wrecker, casual)
    Pictures are taken evenly over the whole action list. Reaction time: act in slices of 0.3 to 1.5 s, like a person. */
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path'; import { spawn, execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
@@ -27,10 +29,10 @@ if (cmd === 'start') {
 else if (cmd === 'look') console.log(await call({ look: 1 }));
 else if (cmd === 'stop') { try { console.log(await call({ stop: 1 })); } catch { console.log('already gone'); } }
 else if (cmd === 'serve') {
-  const { open } = await import('./lib/page.mjs'), touch = A.includes('--touch'), G = await open(opt('page', 'index.html?full'), { size: opt('size', '844x390'), scale: +opt('scale', 1.5), touch, timeout: 300 }), p = G.p, [W, H] = opt('size', '844x390').split('x').map(Number); let n = 0; await G.ev('__wl.manual()'); const idle = () => { clearTimeout(idle.t); idle.t = setTimeout(async () => { await G.close(); process.exit(0); }, 25 * 60e3); }; idle();
+  const { open } = await import('./lib/page.mjs'), upright = A.includes('--upright'), touch = upright || A.includes('--touch'), G = await open(opt('page', upright ? 'index.html?full&phone' : 'index.html?full'), { size: opt('size', upright ? '390x700' : '844x390'), scale: +opt('scale', 1.5), touch, upright, timeout: 300 }), p = G.p; let n = 0; await G.ev('__wl.manual()'); const idle = () => { clearTimeout(idle.t); idle.t = setTimeout(async () => { await G.close(); process.exit(0); }, 25 * 60e3); }; idle();
   const K = { W: 'w', A: 'a', S: 's', D: 'd', SPACE: ' ', SHIFT: 'Shift', ESC: 'Escape', TAB: 'Tab', ENTER: 'Enter', UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight' }; const key = (k) => K[k.toUpperCase()] ?? (k.length === 1 ? k.toLowerCase() : k);
-  const snap = async (f) => { await G.ev(`__wl.step(1,'last')`); await p.screenshot({ path: f }); return f; }; const cdp = touch ? await p.context().newCDPSession(p) : null;
-  const parse = (s) => String(s).split(';').map((x) => x.trim()).filter(Boolean).map((x) => { const [a, ...r] = x.split(/\s+/); if (a === 'wait') return { t: +r[0] }; if (a === 'click') return { click: r.join(' '), t: .1 }; if (a === 'clickat') return { at: [+r[0], +r[1]], t: .1 }; if (a === 'bot') return { bot: r[0], t: +r[1] }; if (a === 'thumb') { const [v, ...b] = r[0].split('+'); return { thumb: +v, btn: b, t: +r[1] }; } return { keys: a.split('+').map(key), t: +(r[0] ?? .1) }; });
+  const snap = async (f) => { await G.ev(`__wl.step(1,'last')`); return G.shot(f); }; const cdp = touch ? await p.context().newCDPSession(p) : null;
+  const parse = (s) => String(s).split(';').map((x) => x.trim()).filter(Boolean).map((x) => { const [a, ...r] = x.split(/\s+/); if (a === 'wait') return { t: +r[0] }; if (a === 'click') return { click: r.join(' '), t: .1 }; if (a === 'clickat') return { at: [+r[0], +r[1]], t: .1 }; if (a === 'turn') return { turn: 1, t: .3 }; if (a === 'bot') return { bot: r[0], t: +r[1] }; if (a === 'thumb') { const [v, ...b] = r[0].split('+'); return { thumb: +v, btn: b, t: +r[1] }; } return { keys: a.split('+').map(key), t: +(r[0] ?? .1) }; });
   const btnAt = async (t) => p.evaluate((t) => { // by what it says; the round touch buttons (BOOST, DRIFT, BRAKE) by their name
     const all = [...document.querySelectorAll('button,[role=button],[data-hold],[data-act],.pad,.nav')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 8 && r.height > 8 && getComputedStyle(e).visibility !== 'hidden'; }), T = t.toUpperCase(), says = (e) => [e.getAttribute('aria-label'), e.textContent, e.dataset.hold, e.dataset.act].join(' ').toUpperCase();
     const L = all.filter((e) => says(e).includes(T)), e = L[0] ?? all.find((e) => String(e.className).toUpperCase().includes('P-' + T)); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, t);
@@ -38,8 +40,9 @@ else if (cmd === 'serve') {
     const list = parse(body.actions), total = list.reduce((s, a) => s + (a.t || 0), 0), want = Math.max(1, body.shots), every = total / want, files = []; let t = 0, next = every, note = [];
     for (const a of list) {
       let pts = null; if (a.keys) for (const k of a.keys) await p.keyboard.down(k); if (a.bot) await G.ev(`__wl.bot(true,'${a.bot}',${100 + n})`);
-      if (a.click) { const at = await btnAt(a.click); if (!at) note.push(`no button "${a.click}" on screen`); else touch ? await p.touchscreen.tap(...at) : await p.mouse.click(...at); await p.waitForTimeout(250); } if (a.at) { touch ? await p.touchscreen.tap(...a.at) : await p.mouse.click(...a.at); await p.waitForTimeout(250); }
-      if (a.thumb !== undefined && cdp) { const x0 = W * .16, y0 = H * .68; pts = [{ x: x0, y: y0, id: 1 }]; for (const [i, b] of (a.btn ?? []).entries()) { const at = await btnAt(b); if (at) pts.push({ x: at[0], y: at[1], id: 2 + i }); else note.push(`no button ${b}`); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts }); pts[0].x = x0 + a.thumb * W * .085; await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts }); }
+      if (a.turn) { const v = p.viewportSize(); await p.setViewportSize({ width: v.height, height: v.width }); await p.waitForTimeout(400); }
+      if (a.click) { const at = await btnAt(a.click); if (!at) note.push(`no button "${a.click}" on screen`); else touch ? await p.touchscreen.tap(...at) : await p.mouse.click(...at); await p.waitForTimeout(250); } if (a.at) { const q = await G.to(...a.at); touch ? await p.touchscreen.tap(...q) : await p.mouse.click(...q); await p.waitForTimeout(250); }
+      if (a.thumb !== undefined && cdp) { const { w: W, h: H } = await G.stage(), x0 = W * .16, y0 = H * .68, on = async (x) => { const q = await G.to(x, y0); return { x: q[0], y: q[1], id: 1 }; }; pts = [await on(x0)]; for (const [i, b] of (a.btn ?? []).entries()) { const at = await btnAt(b); if (at) pts.push({ x: at[0], y: at[1], id: 2 + i }); else note.push(`no button ${b}`); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pts }); pts[0] = await on(x0 + a.thumb * W * .085); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pts }); }
       let left = a.t || 0; while (left > 1e-3) { const d = Math.min(left, Math.max(1 / 60, next - t)); await G.ev(`__wl.seconds(${d},'none')`); left -= d; t += d; if (t >= next - 1e-3 && files.length < want) { files.push(await snap(path.join(D, `${name}_${n}_${files.length}.png`))); next += every; } }
       if (a.keys) for (const k of [...a.keys].reverse()) await p.keyboard.up(k); if (a.bot) await G.ev('__wl.bot(false)'); if (pts) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     }

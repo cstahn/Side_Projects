@@ -29,6 +29,7 @@ import { CourseMap, MiniMap } from './mapview';
 import { Markers } from './markers';
 import { GOLD, GREEN, Pot } from './pot';
 import { RaceInfo, tally } from './raceinfo';
+import { at, rectOf } from '../stage';
 
 /** What it was for, beside the number. */
 const GAIN: Partial<Record<ActionKind, string>> = { smash: 'SMASH', wreck: 'WRECK', nearmiss: 'NEAR MISS', drift: 'DRIFT', air: 'JUMP', jump: 'JUMP', draft: 'SLIPSTREAM', oncoming: 'WRONG LANE', shunt: 'SHUNT', setpiece: 'BIG DROP', heavy: 'BIG ONE', chainreaction: 'CHAIN REACTION', payback: 'PAYBACK', billboard: 'BILLBOARD', gate: 'GATE', powerup: 'ITEM', task: 'JOB', grind: 'GRIND', spin: 'SPIN' };
@@ -133,7 +134,7 @@ export class Hud {
   /** Press on lift, cancelled by sliding off. Works while other fingers are down (a plain click does not on iOS). */
   release(b: HTMLElement, act: () => void): void {
     let id = -1; b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); id = e.pointerId; punch(b, 0.94, 160); });
-    b.addEventListener('pointerup', (e) => { if (e.pointerId !== id) return; id = -1; const r = b.getBoundingClientRect(); if (e.clientX > r.left - 12 && e.clientX < r.right + 12 && e.clientY > r.top - 12 && e.clientY < r.bottom + 12) act(); }); b.addEventListener('pointercancel', () => { id = -1; });
+    b.addEventListener('pointerup', (e) => { if (e.pointerId !== id) return; id = -1; const r = rectOf(b), f = at(e); if (f.x > r.left - 12 && f.x < r.right + 12 && f.y > r.top - 12 && f.y < r.bottom + 12) act(); }); b.addEventListener('pointercancel', () => { id = -1; });
   }
   private kbds: { e: HTMLElement; t: Txt; a: InputAction }[] = [];
   private kbd(a: InputAction): HTMLElement { const e = el('kbd'); this.kbds.push({ e, t: new Txt(e), a }); return e; }

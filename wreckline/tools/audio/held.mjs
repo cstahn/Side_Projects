@@ -1,0 +1,26 @@
+#!/usr/bin/env node
+/* How much sound is held in memory, over time? Walks through a finished build like a player: title, first tap, race, crash run, free roam, garage, title, and that several times.
+     tools/lock.sh node tools/audio/held.mjs --dir dist-web [--in webkit|chrome] [--rounds 3] [--query "full&phone"] [--limit 4000] [--nodraw] [--files]
+   --nodraw leaves the pictures away: this machine paints them without a graphics chip, one a second, and then everything else waits too. An iPhone does not.
+   Per stop: unpacked sound in MB (the most since the last stop in brackets), files, the state of the audio context, what plays, and in WebKit the memory of the whole browser.
+   Two times are measured at the first tap: how long the tap itself keeps the page busy, and when the first sound and the tune are there. */
+import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url'; import { serve, sleep, webkit } from '../lib/webkit.mjs';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..'), A = process.argv.slice(2), opt = (k, d) => { const i = A.indexOf('--' + k); return i < 0 ? d : A[i + 1]; }, dir = path.resolve(opt('dir', path.join(root, 'dist-web'))), kind = opt('in', 'webkit'), rounds = +opt('rounds', 3), query = opt('query', 'full&phone'), s = await serve(dir);
+let ev, tap, mem = () => '', close, find;
+if (kind === 'webkit') { const b = await webkit({ limit: +opt('limit', 4000), scale: 2 }); await b.go(s.url + '?' + query); ev = b.ev; tap = b.tap; find = b.find; close = b.close; mem = () => `browser ${b.used().now} MB, highest ${b.used().peak}`; }
+else { const { chromium, devices } = createRequire(root + '/package.json')('playwright'), b = await chromium.launch(), c = await b.newContext({ ...devices['iPhone 15 Pro landscape'] }), p = await c.newPage(); p.on('pageerror', (e) => console.log('ERROR', e.message)); await p.goto(s.url + '?' + query); ev = (js) => p.evaluate(`(()=>{${js}})()`); tap = (x, y) => p.touchscreen.tap(x, y); find = (w) => p.evaluate((w) => { const q = [...document.querySelectorAll('#ui button')].find((e) => e.getClientRects().length && e.textContent.trim().toLowerCase().startsWith(w)); if (!q) return null; const k = q.getBoundingClientRect(); return [k.left + k.width / 2, k.top + k.height / 2]; }, w); close = () => b.close(); }
+for (let i = 0; i < 400 && !(await ev('return !!window.__ready')); i++) await sleep(500);
+if (A.includes('--nodraw')) await ev('window.__wl.g.gfx.render=()=>{}');
+// a clock inside the page: the most sound held, and when things begin
+await ev(`const P=window.__wl.g.audio.parts,t=window.__held={top:0,long:0,at:0,first:0,tune:0};let last=performance.now();for(const k of ['pointerup','touchend'])addEventListener(k,()=>{t.at||=performance.now()},{capture:true});setInterval(()=>{const n=performance.now();if(t.at&&n-t.at<4000)t.long=Math.max(t.long,n-last);last=n;t.top=Math.max(t.top,P.bank.memory);if(t.at){if(!t.first&&P.ctx?.state==='running'&&(P.bank.done?.has?.('ui')||P.bank.done?.has?.('sfx')))t.first=n-t.at;if(!t.tune&&P.music?.playing&&P.music.playing!=='none')t.tune=n-t.at}},20)`);
+const say = async (n) => { const r = JSON.parse(await ev(`const P=window.__wl.g.audio.parts,B=P.bank,t=window.__held,o={held:B.memory,top:t.top,files:[...(B.done?.keys?.()??[])],state:P.ctx?.state,rate:P.ctx?.sampleRate,play:P.music?.playing,unpacked:B.count,failed:B.failed};t.top=0;return JSON.stringify(o)`)), mb = (x) => (x / 1048576).toFixed(1); console.log(`${n.padEnd(22)} sound ${mb(r.held).padStart(5)} MB (${mb(Math.max(r.top, r.held))}) in ${String(r.files.length).padStart(2)} files  ${r.state} ${r.rate}  tune ${r.play}  unpacked so far ${r.unpacked ?? '?'} ${r.failed.length ? 'FAILED ' + r.failed.join('; ') : ''}  ${mem()}`); if (A.includes('--files')) console.log('   ' + r.files.join(' ')); };
+await sleep(2500); await say('title, no tap yet'); const b = await find(opt('tap', 'play')); await tap(...b); await sleep(1000); await say('tap +1 s'); await sleep(7000); await say('tap +8 s');
+console.log('   after the tap: ' + await ev(`const t=window.__held;return 'longest pause of the page '+Math.round(t.long)+' ms, first sounds ready after '+Math.round(t.first)+' ms, tune after '+Math.round(t.tune)+' ms'`));
+const W = 'const W=window.__wl,g=W.g;', go = async (n, js, secs) => { await ev(W + js); await sleep(secs * 1000); await say(n); };
+for (let r = 1; r <= rounds; r++) {
+  await go(`${r} race`, `W.play('race','race-glass');W.bot(true,'racer',7);const i=setInterval(()=>{if(g.modes.view.phase==='intro')W.press('confirm');else clearInterval(i)},400)`, 14);
+  await go(`${r} crash`, `W.play('pileup','crash-four-way');W.bot(true,'racer',7);let n=0;const i=setInterval(()=>{if(g.modes.view.crash?.phase==='guide'&&n++<20)W.press('confirm');else clearInterval(i)},400)`, 14);
+  await go(`${r} storm, toys, jobs`, `W.play('roam');W.bot(true,'wrecker',7);W.weather('storm',0);for(const n of ['magnet','parcel_boom','bowl','alarm','thunder_near','finish_win','crane_groan'])g.audio.play(n)`, 8);
+  await go(`${r} garage`, `W.weather('clear',0);g.toMenu();g.ui.show('garage');W.car('pico')`, 3); await go(`${r} garage, 2nd car`, `W.car('ballast')`, 6); await go(`${r} title`, `W.car('rivet');g.ui.show('menu')`, 45);
+}
+await close(); s.close(); process.exit(0);

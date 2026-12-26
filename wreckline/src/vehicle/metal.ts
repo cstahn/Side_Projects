@@ -38,7 +38,7 @@ export interface Shape {
   /** What the numbers were, for tests and tools. */ info: { edge: number; pieces: { part: number; role: 'soft' | 'stiff' | 'held'; kinds: number; share: number; size: number; tris: number; c: number[] }[] };
 }
 
-const known = new WeakMap<object, Shape>();
+const known = new WeakMap<object, Shape>(); /** Worked out again when somebody drives this body again. */ export const forgetShape = (m: object): void => { known.delete(m); };
 /** One fold after the other, -1..1: a long flank, a short one and a sharp line where they meet. */
 const zig = (t: number): number => { t -= Math.floor(t); return t < .38 ? t / .38 * 2 - 1 : 1 - (t - .38) / .62 * 2; };
 /** Slow and without a period one could see, -1..1: how far the folds are shifted at a place. */

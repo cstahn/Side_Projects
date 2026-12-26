@@ -27,7 +27,9 @@ const c = (h: number) => new THREE.Color(h); // hex is sRGB, stored linear
 export const MINE = { value: new THREE.Vector4(0, 0, 0, 0) };
 /** A usual car paint: x = how much flake sparkles, y = how metallic the colour is, z = clear coat, w = roughness under the coat. */
 export const FINISH = { metallic: [.35, .62, 1, .26], solid: [0, 0, 1, .5], satin: [.25, .35, .12, .42], chrome: [0, 1, 1, .08] } as const;
+/** Stands in until the city is there: a sampler of whole numbers must never look at an ordinary picture. */ const NO_PAL = new THREE.DataTexture(new Uint32Array(4), 1, 1, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); NO_PAL.internalFormat = 'RGBA32UI'; NO_PAL.needsUpdate = true;
 export const U = {
+  /** Colours, materials and normals of the pressed city (press.ts). */ uPal: { value: NO_PAL as THREE.DataTexture }, /** The standing props (world/stock.ts), which bring their own; 0 = an ordinary mesh with corners of its own. */ uStock: { value: null as THREE.Texture | null }, uStand: { value: null as THREE.Texture | null }, uStockN: { value: 0 },
   uGlowK: { value: 1 }, uTime: { value: 0 }, uWind: { value: 0.25 },
   uSunDir: { value: new THREE.Vector3(0.35, 0.8, 0.45).normalize() }, uSunCol: { value: c(0x7f93d8).multiplyScalar(0.55) },
   uAmbUp: { value: c(0x3a3f86).multiplyScalar(0.55) }, uAmbDn: { value: c(0x4a2f4a).multiplyScalar(0.35) },
@@ -80,6 +82,10 @@ const VERT = /* glsl */`
     #define LAND
     varying vec3 vColB, vCol2B; varying vec2 vBlend; flat varying float vLayerB; vec3 unpack(float c){ return vec3(floor(c/65536.),mod(floor(c/256.),256.),mod(c,256.))/255.; }
   #endif
+  #if defined(DETAIL)&&!defined(PROP)&&!defined(LAND) /* pieces of the city, 16 bytes a corner (render/press.ts). A mesh without these has corners of its own, as ever */
+    #define PRESSED
+    attribute vec4 aKeyA, aKeyB; uniform highp usampler2D uPal;
+  #endif
   varying vec3 vCol, vN, vW; varying float vAo, vDmg; flat varying int vKind; varying vec3 vSurf; uniform float uTurf;
   #if defined(CAR)||defined(POD)
     flat varying float vHide;
@@ -103,22 +109,47 @@ const VERT = /* glsl */`
     #endif
     #ifdef IFX
       attribute vec4 iFx; /* lamp on 0..1, extra sway, shrink 0..1, seed */
+    #else /* the standing props of the whole city (world/stock.ts): no buffers of corners, only a list of numbers. Each says which prop and which corner of its shape, and both are looked up here */
+      #define STOCK
+      uniform highp sampler2D uStock, uStand; uniform highp int uStockN; vec3 bytes(float c){ return vec3(mod(c,256.),mod(floor(c/256.),256.),floor(c/65536.)); }
     #endif
     flat varying vec4 vState;
   #endif
   mat3 rotX(float a){ float s=sin(a), k=cos(a); return mat3(1.,0.,0., 0.,k,s, 0.,-s,k); }
   mat3 rotY(float a){ float s=sin(a), k=cos(a); return mat3(k,0.,-s, 0.,1.,0., s,0.,k); }
   void main(){
-    vec3 p=position, n=normal; vKind=int(aMat.x+.5); vSurf=vec3(aMat.y/255., aMat.z/255., aMat.w); vCol=toLin(aCol.rgb); vAo=aCol.a; vDmg=0.;
+    vec3 p=position, n=normal; vec4 cCol=aCol, cMat=aMat;
+    #ifdef DETAIL
+      vec4 cCol2=aCol2; vec2 cUv=uv;
+    #endif
+    #ifdef PRESSED
+      uvec4 k=uvec4(aKeyA.xz,aKeyB.xz)|(uvec4(aKeyA.yw,aKeyB.yw)<<16u); if((k.x&2097151u)>131072u){
+        uint id=(k.y>>27u)|((k.z>>22u)<<5u)|((k.w>>30u)<<15u); uvec4 r=texelFetch(uPal,ivec2(id&255u,id>>8u),0);
+        p=vec3(ivec3(uvec3(k.x&2097151u,(k.x>>21u)|(((k.y>>21u)&63u)<<11u),k.y&2097151u))-ivec3(1048576,20480,1048576))/512.;
+        n=max(vec3(ivec3(uvec3(r.x>>24u,r.z>>24u,r.w&255u))-128)/127.,-1.);
+        cCol=vec4(uvec4(r.x&255u,(r.x>>8u)&255u,(r.x>>16u)&255u,(k.w>>22u)&255u))/255.; cMat=vec4(uvec4(r.z&255u,(r.z>>8u)&255u,(r.z>>16u)&255u,0u)); cCol2=vec4(uvec4(r.y&255u,(r.y>>8u)&255u,(r.y>>16u)&255u,r.y>>24u));
+        cUv=vec2(ivec2(k.zw&4194303u)-2097152)/4096.+vec2(ivec2(uvec2(r.w>>8u,r.w>>12u)&15u)-8)*512.; }
+    #endif
+    #ifdef STOCK
+      vec3 dye=vec3(1.); if(uStockN>0){
+        int i=gl_VertexID/uStockN, v=gl_VertexID-i*uStockN; ivec2 at=ivec2((i%512)*2,i/512); vec4 a=texelFetch(uStand,at,0), b=texelFetch(uStand,at+ivec2(1,0),0); v+=int(a.w+.5);
+        at=ivec2((v%512)*3,v/512); vec4 c=texelFetch(uStock,at,0), d=texelFetch(uStock,at+ivec2(1,0),0), e=texelFetch(uStock,at+ivec2(2,0),0); vec3 q=bytes(e.x); n=max((bytes(c.w)-128.)/127.,-1.);
+        p=vec3(b.x*c.x+b.y*c.z,length(b.xy)*c.y,b.x*c.z-b.y*c.x)+a.xyz; n=vec3(b.x*n.x+b.y*n.z,length(b.xy)*n.y,b.x*n.z-b.y*n.x);
+        cCol=vec4(bytes(d.z),q.x)/255.; cMat=vec4(bytes(d.w),q.y); cCol2=vec4(bytes(e.y),q.z); cUv=d.xy; if(int(cMat.x+.5)==1) dye=vec3(floor(b.z/4096.)/4095.,mod(b.z,4096.)/4095.,b.w); }
+    #endif
+    vKind=int(cMat.x+.5); vSurf=vec3(cMat.y/255., cMat.z/255., cMat.w); vCol=toLin(cCol.rgb); vAo=cCol.a; vDmg=0.;
+    #ifdef STOCK
+      vCol*=dye;
+    #endif
     #if defined(CAR)||defined(POD)
-      int part=int(aMat.w+.5); vO=p; vWh=vec3(9.); if(part>=10&&part<=13&&dot(uPiv[0],uPiv[0])>0.) vWh=p-uPiv[part-10];
+      int part=int(cMat.w+.5); vO=p; vWh=vec3(9.); if(part>=10&&part<=13&&dot(uPiv[0],uPiv[0])>0.) vWh=p-uPiv[part-10];
       /* the ring that stands for spokes in a blur (tools/blender/wheel_blur.py): folded away into the hub until the wheel turns fast */
       #ifdef CAR
         float turns=uCab2.z;
       #else
         float turns=mod(iState.w,16.)/15.;
       #endif
-      if(vWh.x<8.&&vKind==${Kind.METAL}&&aMat.z>245.&&aMat.z<254.&&turns<.5) p=uPiv[part-10];
+      if(vWh.x<8.&&vKind==${Kind.METAL}&&cMat.z>245.&&cMat.z<254.&&turns<.5) p=uPiv[part-10];
     #endif
     #ifdef CAR
       mat4 pm=uPart[part]; p=(pm*vec4(p,1.)).xyz; n=mat3(pm)*n; vDmg=aDmg; vState=uState;
@@ -165,10 +196,10 @@ const VERT = /* glsl */`
       w.xyz+=vec3(sin(t),.25*sin(t*1.7),cos(t*.8))*k*(.10+uWind*.55);
     }
     #if defined(TERRAIN)&&!defined(IFX)
-      if(vKind==${Kind.CUTOUT}){ /* turf.ts: far plants sink into the ground, each at its own distance. The bare ground under them has their colour */ float far=uTurf*(.42+.58*aCol2.r/255.); w.y-=aCol2.g*.0121*smoothstep(far*.74,far,distance(w.xz,cameraPosition.xz)); }
+      if(vKind==${Kind.CUTOUT}){ /* turf.ts: far plants sink into the ground, each at its own distance. The bare ground under them has their colour */ float far=uTurf*(.42+.58*cCol2.r/255.); w.y-=cCol2.g*.0121*smoothstep(far*.74,far,distance(w.xz,cameraPosition.xz)); }
     #endif
     #ifdef DETAIL
-      vUv=uv; vSeed=floor(aMat.w+.5)*7.31+floor(aCol2.r*.38+.5); vLayer=aCol2.a; vCol2=toLin(aCol2.rgb/255.);
+      vUv=cUv; vSeed=floor(cMat.w+.5)*7.31+floor(cCol2.r*.38+.5); vLayer=cCol2.a; vCol2=toLin(cCol2.rgb/255.);
       #ifdef ROAD
         if(vKind==${Kind.MATTE}){ vCol=believable(vCol,.066,mix(.22,1.,smoothstep(.10,.26,max(vCol.r,vCol.g)))); /* painted lines keep their yellow */ vCol2=believable(vCol2,.040,.25); }
       #elif defined(TERRAIN)
@@ -178,7 +209,7 @@ const VERT = /* glsl */`
       #endif
     #endif
     #ifdef LAND
-      vColB=believable(toLin(unpack(uv.x)),.030,.60); vCol2B=believable(toLin(unpack(uv.y)),.026,.60); vBlend=vec2(aMat.w,aMat.y)/255.; vLayerB=aMat.z; vSurf=vec3(.05,0.,0.);
+      vColB=believable(toLin(unpack(cUv.x)),.030,.60); vCol2B=believable(toLin(unpack(cUv.y)),.026,.60); vBlend=vec2(cMat.w,cMat.y)/255.; vLayerB=cMat.z; vSurf=vec3(.05,0.,0.);
     #endif
     vW=w.xyz; vN=n;
     #ifndef DOUBLE_SIDED

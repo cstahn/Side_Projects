@@ -1,6 +1,7 @@
 import type { Game, IInput, InputAction } from './contracts';
 import type { DriveInput } from './types';
 import { approach, clamp } from './math';
+import { budget } from './tier';
 
 const KEYS: Record<string, InputAction> = { KeyQ: 'bank', Enter: 'confirm', NumpadEnter: 'confirm', KeyE: 'mayhem', KeyF: 'powerup', KeyR: 'reset', Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyH: 'flash', KeyL: 'flash', KeyX: 'detonate' };
 const PADS: [number, InputAction][] = [[3, 'bank'], [5, 'mayhem'], [4, 'powerup'], [8, 'reset'], [9, 'pause'], [10, 'flash'], [11, 'camera']];
@@ -18,7 +19,7 @@ export class Input implements IInput {
   enabled = true;
 
   constructor(private g: Pick<Game, 'settings'>, el: HTMLElement | Window = window) {
-    this.device = matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard';
+    this.device = budget.phone || matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keyboard';
     el.addEventListener('keydown', (e: any) => {
       if (e.target instanceof HTMLInputElement) return; if (GAME_KEYS.has(e.code) && this.enabled) e.preventDefault(); if (e.repeat) return;
       this.device = 'keyboard'; this.keys.add(e.code); const a = KEYS[e.code]; if (a) this.queue.push(a);

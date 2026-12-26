@@ -7,7 +7,7 @@ import type { V3, Vehicle } from '../src/core/types';
 import { Events } from '../src/core/events';
 import { DEFS, HERO_IDS } from '../src/vehicle/defs';
 import { createAudio } from '../src/audio/audio';
-import { findShift, rateOf, type Bank } from '../src/audio/bank';
+import { findShift, type Bank } from '../src/audio/bank';
 import { blend, Engines } from '../src/audio/engine';
 import { CAR_VOICE, Gearbox } from '../src/audio/gearbox';
 import { CLIPS, ENGINES, LOOPS, MUSIC, PULSE } from '../src/audio/manifest';
@@ -28,7 +28,7 @@ class Fake {
   createBufferSource() { const c = this, s: any = node({ buffer: null, playbackRate: new P(1), loop: false, onended: null, start(t: number, at: number, d?: number) { s.at = at; s.end = d === undefined ? Infinity : t + d / s.playbackRate.value; c.live.push(s); }, stop(t: number) { s.end = Math.min(s.end, t); } }); return s; }
   tick(dt: number) { this.currentTime += dt; for (const s of [...this.live]) if (s.end <= this.currentTime) { this.live.splice(this.live.indexOf(s), 1); s.onended?.(); } }
 }
-const cutAll = { cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank;
+const cutAll = { get: () => ({}), cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank;
 const ear = (): Ear => ({ pos: { x: 0, y: 0, z: 0 }, fwd: { x: 0, y: 0, z: -1 }, vel: { x: 0, y: 0, z: 0 } });
 const desk = () => { const c = new Fake(), e = ear(); return { c, e, v: new Voices(c as unknown as BaseAudioContext, cutAll, e, node() as any, node() as any, node() as any) }; };
 
@@ -86,7 +86,7 @@ describe('voices', () => {
 describe('engine', () => {
   test('the loops always add up to a steady level', () => { for (const v of ['muscle', 'tuner', 'diesel', 'buggy', 'gt', 'wedge', 'hauler', 'van', 'rod', 'cab', 'wrecker', 'monster', 'coach', 'rig']) { const r: number[] = []; for (let i = 0; ENGINES[`${v}_on${i}`]; i++) r.push(ENGINES[`${v}_on${i}`][3]!); expect(r.length).toBeGreaterThanOrEqual(4); for (let x = r[0] * 0.8; x < r.at(-1)! * 1.15; x *= 1.02) { let p = 0; for (let i = 0; i < r.length; i++) p += blend(r, x, i) ** 2; expect(p).toBeCloseTo(1, 5); } } });
   test('four rivals around the car are together as loud as one', () => {
-    const power = (n: number) => { const c = new Fake(), bank = { get: () => ({}), cut: (s: [string, number, number, number]) => ({ buf: {}, at: s[1], len: s[2], rpm: s[3] ?? 1000 }) } as unknown as Bank, e = new Engines(c as unknown as BaseAudioContext, bank, ear(), node() as any, node() as any, node() as any), cars = Array.from({ length: n }, (_, i) => ({ id: 200 + i, pos: { x: i % 2 ? 4 : -4, y: 0, z: i * 3 - 6 }, vel: { x: 0, y: 0, z: 0 }, rpm: 0.7, load: 1, big: false, voice: 'muscle' })); for (let i = 0; i < 30; i++) { c.tick(1 / 60); e.crowd(cars, 1 / 60); } return (e as any).others.reduce((s: number, o: any) => s + o.vol.target ** 2, 0); };
+    const power = (n: number) => { const c = new Fake(), bank = { get: () => ({}), has: () => true, cut: (s: [string, number, number, number]) => ({ buf: {}, at: s[1], len: s[2], rpm: s[3] ?? 1000 }) } as unknown as Bank, e = new Engines(c as unknown as BaseAudioContext, bank, ear(), node() as any, node() as any, node() as any), cars = Array.from({ length: n }, (_, i) => ({ id: 200 + i, pos: { x: i % 2 ? 4 : -4, y: 0, z: i * 3 - 6 }, vel: { x: 0, y: 0, z: 0 }, rpm: 0.7, load: 1, big: false, voice: 'muscle' })); for (let i = 0; i < 30; i++) { c.tick(1 / 60); e.crowd(cars, 1 / 60); } return (e as any).others.reduce((s: number, o: any) => s + o.vol.target ** 2, 0); };
     expect(power(1)).toBeGreaterThan(0.9); expect(power(4)).toBeLessThan(1.1); expect(power(4)).toBeGreaterThan(0.9);
   });
   test('every hero car has an engine of its own', () => { const own = Object.values(CAR_VOICE).map((v) => v.split('@')[0]); expect(Object.keys(CAR_VOICE).sort()).toEqual([...HERO_IDS].sort()); expect(new Set(own).size).toBe(own.length); for (const v of own) { expect(ENGINES[`${v}_on3`], v).toBeTruthy(); expect(ENGINES[`${v}_off1`], v).toBeTruthy(); } });
@@ -156,10 +156,13 @@ describe('music clock', () => {
     expect(pos).toBeCloseTo(exact, 1); expect(pos).toBeLessThan(10 - 0.45);
   });
   test('day and night share a beat: the change keeps the place in the bar', async () => {
-    const c = new Fake(), loaded = { load: async () => ({ buf: {}, shift: 0 }), drop() {}, cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank, m = new Music(c as unknown as BaseAudioContext, loaded, node() as any); m.set('roam'); await new Promise((r) => setTimeout(r, 5));
+    const c = new Fake(), loaded = { load: async () => ({ buf: {}, shift: 0 }), get: () => ({}), cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank, m = new Music(c as unknown as BaseAudioContext, loaded, node() as any); m.set('roam'); await new Promise((r) => setTimeout(r, 5));
     for (let i = 0; i < 60 * 9; i++) { c.tick(1 / 60); m.update(1 / 60, 1, 1, 0); } const wait = m.untilBeat(4); m.set('roam_day'); await new Promise((r) => setTimeout(r, 5)); const news = c.live.slice(-4); expect(m.playing).toBe('roam_day'); expect(news[0].at - 0.19).toBeGreaterThan(8.5); expect(news[0].at - 0.19).toBeLessThan(9.2); for (let i = 0; i < 12; i++) { c.tick(1 / 60); m.update(1 / 60, 1, 1, 0); } expect(Math.abs(m.untilBeat(4) - (wait - 0.2))).toBeLessThan(0.02);
   });
-  test('the big files are decoded at the rate they were made at', () => { expect(rateOf('roam_bass')).toBe(24000); expect(rateOf('booms')).toBe(32000); expect(rateOf('engines')).toBe(24000); expect(rateOf('sfx')).toBe(0); });
+  test('the tune plays in stereo from middle and side: both start at the same place in the bar', async () => {
+    const c = new Fake() as any; c.createChannelMerger = () => node(); const bank = { load: async () => ({ buf: {}, shift: 0 }), get: () => ({}), cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank, m = new Music(c, bank, node() as any); m.set('race'); await new Promise((r) => setTimeout(r, 5));
+    expect(c.live.map((s: any) => s.buffer.file)).toEqual(['race_drums', 'race_bass', 'race_chords', 'race_chords_side', 'race_lead', 'race_lead_side']); expect(new Set(c.live.map((s: any) => s.at)).size).toBe(1);
+  });
 });
 
 describe('music in slow motion', () => {
@@ -221,7 +224,7 @@ describe('two minutes instead of half a one', () => {
   test('on a calm drive no two neighbouring phrases are played by the same band', () => { for (let p = 0; p < 7; p++) { const a = at(p * 8 + 2, 0.3), b = at(p * 8 + 10, 0.3); expect(Math.max(...(['drums', 'bass', 'chords', 'lead'] as const).map((k) => Math.abs(a[k] - b[k])))).toBeGreaterThan(0.08); } });
   test('when it gets exciting nobody takes the drums away', () => { for (let b = 0; b < 64; b += 0.5) { const m = at(b, 0.9); expect(m.drums).toBe(1); expect(m.chords).toBeGreaterThan(0.7); if (b % 8 < 7) expect(m.bass).toBe(1); } });
   test('GO starts the music at bar one', async () => {
-    const c = new Fake(), bank = { load: async () => ({ buf: {}, shift: 0 }), drop() {}, cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank, m = new Music(c as unknown as BaseAudioContext, bank, node() as any); m.set('race'); await new Promise((r) => setTimeout(r, 5));
+    const c = new Fake(), bank = { load: async () => ({ buf: {}, shift: 0 }), get: () => ({}), cut: (s: [string, number, number]) => ({ buf: { file: s[0] }, at: s[1], len: s[2], rpm: 0 }) } as unknown as Bank, m = new Music(c as unknown as BaseAudioContext, bank, node() as any); m.set('race'); await new Promise((r) => setTimeout(r, 5));
     for (let i = 0; i < 200; i++) { c.tick(1 / 60); m.update(1 / 60, 1, 1, 0); } m.snap(0.66); const s = c.live.slice(-4); for (const x of s) expect(x.at).toBeCloseTo(MUSIC.race.stems.drums[1], 3); expect(m.level).toBe(0.66); for (let i = 0; i < 30; i++) { c.tick(1 / 60); m.update(1 / 60, 1, 1, 0); } expect(c.live.length).toBe(4); expect(m.playing).toBe('race');
   });
 });

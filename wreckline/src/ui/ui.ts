@@ -22,6 +22,7 @@ import { icon } from './icons';
 import { loadFonts } from './fonts';
 import { applyPalette } from './palette';
 import { layout, measure } from './layout';
+import { at, box as stageBox, framed, onStage, setHold, stage } from './stage';
 import { Nav } from './nav';
 import { Coach } from './coach';
 import { GUARD, Taps } from './taps';
@@ -72,12 +73,12 @@ class Ui implements IUi, Shell {
     this.root.id = 'ui'; this.hud = new Hud(g, (n) => this.sound(n)); this.touch = new Touch(g); this.coach = new Coach(g, this.hud, this.touch);
     this.scr = { title: new Title(this), menu: new Menu(this), pause: new Pause(this), events: new Events(this), garage: new Garage(this), settings: new SettingsScreen(this), results: new Results(this), map: new MapScreen(this, this.hud.seen), crashsites: new Sites(this), photo: new Photo(this), club: new Club(this) };
     for (const s of Object.values(this.scr)) this.box.append(s.root);
-    this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe, el('div', 'rotate', icon('tilt'), el('b', '', 'TURN YOUR PHONE'), el('span', '', 'The road is wider than it is tall.')));
-    document.body.append(this.root);
+    this.root.append(this.probe, this.touch.root, this.hud.root, this.scrim, this.box, this.wipe);
+    (stageBox() ?? document.body).append(this.root);
     this.nav = new Nav({ root: () => (this.cur === 'hud' ? this.hud.crash.nav : this.cur === 'none' ? null : this.scr[this.cur]?.root ?? null), back: () => { if (this.cur === 'hud') g.input.press('back'); else this.back(); }, sound: (n) => this.sound(n), pause: () => { if (g.paused) { this.sound('go'); g.setPaused(false); } }, tab: (d) => this.scr[this.cur]?.tab?.(d) }, this.root);
-    applyPalette(this.root, g.settings.v.colour); g.settings.onChange((s) => { applyPalette(this.root, s.colour); });
+    applyPalette(this.root, g.settings.v.colour); setHold(g.settings.v.hold); g.settings.onChange((s) => { applyPalette(this.root, s.colour); setHold(s.hold); });
     void loadFonts().then(() => { this.hud.gauge.fontsReady(); this.hud.dash.fontsReady(); this.root.classList.add('fonts'); });
-    const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); });
+    const relay = () => { this.lkey = ''; }; window.addEventListener('resize', relay); window.addEventListener('orientationchange', () => { relay(); setTimeout(relay, 300); }); onStage(() => { relay(); this.touch.release(); /* a finger that was down is somewhere else now */ });
     this.guards();
     g.events.on('runStart', (e) => { this.mark.take(g); if (this.last.mode !== e.mode) this.last = { mode: e.mode }; if (this.cur !== 'hud') this.show('hud'); });
     this.hud.onMap = () => this.openMap(); this.hud.crash.onMenu = () => this.quit(); this.hud.crash.onNext = (event) => this.play('pileup', event); this.hud.crash.onThen = () => { if (!station(this.g.save.d)) return null; const s = nextStep(this.g, null, this.mark); return s.mode === 'pileup' ? null : { label: s.label, first: this.g.save.d.stats.runs <= 1 || (this.g.modes.view.crash?.medal ?? 0) >= 2 /* silver: on along the line, RETRY is the small one */, go: () => this.go(s) }; };
@@ -87,9 +88,9 @@ class Ui implements IUi, Shell {
   private guards(): void {
     const g = this.g, unlock = () => { try { g.audio?.unlock(); } catch { /* sound is optional */ } }; window.addEventListener('pointerdown', unlock, true); window.addEventListener('pointerup', unlock, true); window.addEventListener('keydown', unlock, true);
     for (const n of ['contextmenu', 'selectstart', 'dragstart', 'gesturestart', 'dblclick']) this.root.addEventListener(n, (e) => e.preventDefault());
-    let mx = -1, my = -1;   // a new screen slides in under a mouse that rests: that chooses nothing
-    this.root.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse' || (e.clientX === mx && e.clientY === my)) return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled') && !n.classList.contains('card')) { this.root.classList.add('ring'); this.nav.focus(n, true, false); /* never scrolls: the row must not run away from the pointer */ } });
-    window.addEventListener('pointerdown', (e) => { mx = e.clientX; my = e.clientY; this.taps.press(e.timeStamp || performance.now(), mx, my); }, true); window.addEventListener('pointermove', (e) => { mx = e.clientX; my = e.clientY; }, true);
+    let m = { x: -1, y: -1 };   // a new screen slides in under a mouse that rests: that chooses nothing
+    this.root.addEventListener('pointerover', (e) => { const p = at(e); if (e.pointerType !== 'mouse' || (p.x === m.x && p.y === m.y)) return; const n = (e.target as Element).closest?.<HTMLElement>('.nav'); if (n && !n.hasAttribute('disabled') && !n.classList.contains('card')) { this.root.classList.add('ring'); this.nav.focus(n, true, false); /* never scrolls: the row must not run away from the pointer */ } });
+    window.addEventListener('pointerdown', (e) => { m = at(e); this.taps.press(e.timeStamp || performance.now(), m.x, m.y); }, true); window.addEventListener('pointermove', (e) => { m = at(e); }, true);
     this.root.addEventListener('click', (e) => { if (e.isTrusted && e.detail > 0 && this.cur !== 'hud' && !this.taps.counts) { e.stopPropagation(); e.preventDefault(); } }, true);   // detail 0 = a key
     this.root.addEventListener('keep', (e) => this.nav.focus(e.target as HTMLElement, false));
     window.addEventListener('keydown', (e) => { if (e.repeat) return; if (e.code === 'KeyM') { if (this.cur === 'hud') this.openMap(); else if (this.cur === 'map') this.back(); } else if (e.code === 'Tab' && this.cur === 'hud' && g.modes.view.race) { e.preventDefault(); this.hud.toggleMap(); } else if (e.code === 'KeyG' && this.cur === 'hud') this.hud.confirm(); else if (e.code === 'Backspace' && this.cur === 'hud' && g.tasks.current) { e.preventDefault(); clearTimeout(this.leaving); this.leaving = window.setTimeout(() => { if (this.cur === 'hud') this.hud.leaveJob(); }, 600); } });
@@ -194,7 +195,9 @@ class Ui implements IUi, Shell {
     const m = anim(n, [{ transform: 'translate(-50%,30%)', opacity: 0 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.08 }, { transform: 'translate(-50%,0)', opacity: 1, offset: 0.92 }, { transform: 'translate(-50%,0)', opacity: 0 }], 2100, 'ease-out', 'both'); if (m) m.onfinish = () => n.remove(); else setTimeout(() => n.remove(), 2000);
   }
   refocus(): void { const r = this.scr[this.cur]?.root; if (r) { this.nav.forget(r); this.nav.enter(r); } }
-  async askTilt(): Promise<boolean> { const ok = await this.touch.tilt.ask(); if (!ok && this.g.settings.v.steering === 'tilt') this.g.settings.set({ steering: 'thumb' }); this.tilting = ok; return ok; }
+  async askTilt(): Promise<boolean> { const ok = await this.touch.tilt.ask(); if (!ok) this.noTilt(); this.tilting = ok; return ok; }
+  /** The motion sensor was refused (always inside the page of an app) or there is none: the thumb steers, and somebody says so. */
+  private noTilt(): void { this.tilting = false; if (this.g.settings.v.steering === 'tilt') this.g.settings.set({ steering: 'thumb' }); (this.scr.settings as SettingsScreen).sync(); this.sound('no'); this.note(framed ? 'No tilting on this page' : this.touch.tilt.state === 'denied' ? 'Tilting was not allowed' : 'No tilt sensor here', framed ? 'The sensor is off here. Your thumb steers.' : 'No problem, your thumb steers.', 'info'); }
   calibrateTilt(): void { this.touch.tilt.calibrate(); }
   tiltState(): string { return this.touch.tilt.state; }
 
@@ -202,8 +205,8 @@ class Ui implements IUi, Shell {
   private relayout(): void {
     const d = this.g.input.device, touch = d === 'touch'; if (d !== this.dev) { this.dev = d; this.root.classList.remove('dev-touch', 'dev-keyboard', 'dev-gamepad'); this.root.classList.add('dev-' + d); this.hud.setDevice(d); this.lkey = ''; }
     const key = this.touch.key; if (key === this.lkey && this.isTouch === touch) return;
-    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded); if (L.h > L.w * 1.02 && L.w <= 700 && this.cur === 'hud') this.g.setPaused(true);   /* the turn-your-phone screen is up */ this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoGas);
-    this.touch.layout(L); this.hud.layout(L); this.touch.setVisible(this.cur === 'hud' && touch);
+    this.lkey = key; this.isTouch = touch; const L = measure(this.probe, touch, this.g.settings.v.leftHanded);  this.root.classList.toggle('lefty', L.lefty); this.root.classList.toggle('gears', !this.g.settings.v.autoGas);
+    this.touch.layout(L); this.hud.layout(L); this.touch.setVisible(this.cur === 'hud' && touch); if (this.scr[this.cur]?.root.classList.contains('open')) this.scr[this.cur]!.size?.();
     if (this.g.settings.v.steering !== 'tilt' && this.tilting) { this.touch.tilt.stop(); this.tilting = false; }
   }
   fixedUpdate(): void {
@@ -220,9 +223,9 @@ class Ui implements IUi, Shell {
   }
   private roomT = 0;
   /** Looks where the page leaves room for the car: when a screen opens, and four times a second, because lines come and go and phones are turned. */
-  private clearing(): void { this.roomT = 0.25; const f = this.scr[this.cur]?.free?.(), W = window.innerWidth || 844, H = window.innerHeight || 390; (this.g.camera as Game['camera'] & { room: Room | null }).room = f && f[2] - f[0] > W * 0.15 && f[3] - f[1] > H * 0.15 ? [f[0] / W, f[1] / H, f[2] / W, f[3] / H] : null; }
+  private clearing(): void { this.roomT = 0.25; const f = this.scr[this.cur]?.free?.(), W = stage.w, H = stage.h; (this.g.camera as Game['camera'] & { room: Room | null }).room = f && f[2] - f[0] > W * 0.15 && f[3] - f[1] > H * 0.15 ? [f[0] / W, f[1] / H, f[2] / W, f[3] / H] : null; }
   update(_dt: number, realDt: number): void { { const fly = this.cur === 'hud' && this.g.modes?.view?.phase === 'intro'; if (fly !== this.flying) { this.flying = fly; this.touch.root.classList.toggle('fly', fly); } }
-    const t0 = performance.now(); this.relayout();
+    const t0 = performance.now(); this.relayout(); if (this.tilting) { this.touch.tilt.check(); if (this.touch.tilt.state === 'missing') this.noTilt(); } /* allowed, but nothing comes */
     if (this.cur === 'hud') {
       this.touch.setVisible(layout.touch && !this.hud.handsOff); this.touch.update(realDt); this.hud.calm(this.touch.calm); this.hud.update(realDt); if (this.g.playing) this.watch.update(realDt); const ph = this.g.modes.view.crash?.phase; if (this.g.playing && !this.hud.handsOff && ph !== 'arrive') { if (ph === 'crash' && this.coachPhase !== ph) this.coach.quiet(); this.coach.update(realDt); } else this.coach.quiet(); this.coachPhase = ph;
       const n = this.hud.crash.nav; if (n !== this.over) { this.over = n; if (n) { this.nav.forget(n); this.nav.enter(n); this.nav.blockUntil = performance.now() + GUARD; } else this.nav.cur?.classList.remove('foc'); } if (n) this.nav.poll(t0 / 1000); this.padMap();

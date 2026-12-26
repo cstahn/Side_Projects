@@ -1,7 +1,9 @@
 import { clamp, clamp01, lerp } from '../core/math';
 import type { V3 } from '../core/types';
 import type { Bank, Cut } from './bank';
+import type { FileId } from './files';
 import { CLIPS, LOOPS, type Slice } from './manifest';
+import { free } from './music';
 import { ALIAS, SOUNDS, type SoundDef } from './sounds';
 
 export const MAX_VOICES = 24, UI_VOICES = 6, /** Kept for the few sounds that must beat everything else. */ FRONT_VOICES = 2;
@@ -53,6 +55,8 @@ export class Voices {
   /** Slow motion pitch, applied to world sounds only. */
   warp = 1;
   onDuck: (amount: number, seconds: number) => void = () => {};
+  /** A sound that is not unpacked yet: `again` plays it after all, if it comes within `late` seconds. */
+  onMiss: (file: FileId, late: number, again: () => void) => void = () => {};
   readonly roof = new Roof();
   readonly stats = { played: 0, merged: 0, stolen: 0, refused: 0 };
   /** The last sounds started, newest last. For tests and the sound page. */
@@ -93,7 +97,11 @@ export class Voices {
     this.prev.set(clip, i); return i;
   }
 
-  play(name: string, pos: V3 | null, vol: number, rate: number, delay = 0, tone = 1): boolean {
+  /** One of the variations that are in memory. A phone holds fewer of them. Without any: the first one, so that its file is asked for. */
+  private choose(clip: string, list: Slice[]): Slice {
+    let n = 0; for (const s of list) if (this.bank.get(s[0])) n++; if (n === 0) return list[0]; let k = this.pick(clip, n); for (const s of list) if (this.bank.get(s[0]) && k-- === 0) return s; return list[0];
+  }
+  play(name: string, pos: V3 | null, vol: number, rate: number, delay = 0, tone = 1, again = false): boolean {
     const r = Voices.resolve(name); if (!r) return false;
     const def = SOUNDS[r.key], now = this.ctx.currentTime, P = this.tmp; vol *= r.vol; rate *= r.rate;
     P.gain = 1; P.pan = 0; P.cut = 20000; P.dist = 0;
@@ -112,7 +120,8 @@ export class Voices {
     }
     const strip = same >= (def.max ?? 3) ? oldest! : this.free(def, loud, now); if (!strip) { this.stats.refused++; return true; }
     const list = this.slices(def); if (!list.length) return false;
-    const cut = this.bank.cut(list[this.pick(def.clip, list.length)]); if (!cut) return true; // not loaded yet: silence, not an error
+    const slice = this.choose(def.clip, list), cut = this.bank.cut(slice);
+    if (!cut) { if (!again && !def.loop) { const at = pos && { x: pos.x, y: pos.y, z: pos.z }; this.onMiss(slice[0], def.ui || def.late ? 0.6 : 0.15, () => { this.play(name, at, vol / r.vol, rate / r.rate, delay, tone, true); }); } return true; } // not there yet: silence, not an error. A crash that comes late is worse than none, a fanfare is not
     if (def.climb) { const c = this.climbs.get(r.key) ?? { n: 0, t: -9 }; c.n = now - c.t < 0.42 ? Math.min(def.climb, c.n + 1) : Math.max(0, c.n - Math.floor((now - c.t) * 5)); c.t = now; this.climbs.set(r.key, c); rate *= scale(c.n); }
     if (def.jit) rate *= 1 + (Math.random() * 2 - 1) * def.jit;
     this.start(strip, r.key, def, cut, pos, vol, rate * (def.rate ?? 1), loud, now + delay + (def.late && P.dist > 60 ? (P.dist - 60) / 620 : 0), P, clamp(tone, 0.05, 1));
@@ -145,7 +154,7 @@ export class Voices {
     src.connect(s.gain); const t = Math.max(when, now + 0.0065);
     if (def.loop) { src.loop = true; src.loopStart = cut.at; src.loopEnd = cut.at + cut.len; src.start(t, cut.at); s.ends = Infinity; g.setTargetAtTime(loud, now + 0.007, 0.08); }
     else { src.start(t, cut.at, cut.len); s.ends = t + cut.len / src.playbackRate.value + 0.01; }
-    src.onended = () => { src.disconnect(); if (s.src === src) { s.src = null; s.loud = 0; } };
+    src.onended = () => { src.disconnect(); free(src); if (s.src === src) { s.src = null; s.loud = 0; } };
     this.stats.played++; this.log.push(name); if (this.log.length > 60) this.log.shift();
   }
   private moveTo(s: Strip, p: V3): void { s.keep.x = p.x; s.keep.y = p.y; s.keep.z = p.z; s.pos = s.keep; }

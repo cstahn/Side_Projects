@@ -49,6 +49,7 @@ import { Kind } from '../render/kinds';
 import type { LaneGraph, RoadSegment } from './lanes';
 import { baseHeight, coastZ, SEA_Y } from './districts/plan';
 import { hidden } from './range';
+import { letGo, letGoSoon } from '../render/free';
 import { ranges, type Cut } from '../render/cut';
 
 type P2 = readonly [number, number];
@@ -299,7 +300,7 @@ export class Terrain {
       for (const [name, s] of Object.entries(q.geometry.attributes) as [string, THREE.BufferAttribute][]) { const a = g.attributes[name] as THREE.BufferAttribute; a.array.set(s.array, nv * s.itemSize); a.addUpdateRange(nv * s.itemSize, s.array.length); a.needsUpdate = true; } for (let i = 0; i < I.length; i++) this.index[ni + i] = I[i] + nv; g.index!.addUpdateRange(ni, I.length); g.index!.needsUpdate = true;
       this.chunks.push({ mesh: null, box: q.geometry.boundingBox!, at: q.at.map((a) => a + ni), n: q.n, used: 0, lod: 3, state: 0, cx, cz }); nv += c; ni += I.length; this.stats.meshMs += performance.now() - t0; if (++k % 3 === 0) yield d;
     }
-    this.coarseSize = [nv, ni]; this.stats.chunks = this.chunks.length; this.stats.triangles = this.chunks.reduce((s, c) => s + c.n[0] / 3, 0);
+    this.coarseSize = [nv, ni]; this.index = new Uint32Array(0); letGoSoon(g); /* the list itself lies on the graphics chip and never changes: only the ranges do */ this.stats.chunks = this.chunks.length; this.stats.triangles = this.chunks.reduce((s, c) => s + c.n[0] / 3, 0);
   }
   /** Vertices and indices of the coarse mesh. Known once it was built; bake.ts stores it. */
   coarseSize: [number, number] = [0, 0];
@@ -427,7 +428,7 @@ export class Terrain {
     this.tick++; let make = all ? 99 : 1, fine = 0, changed = false;
     for (const c of this.chunks) {
       const b = c.box, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), dy = Math.max(0, cam.y - b.max.y), d = Math.sqrt(dx * dx + dz * dz + dy * dy); let l = d < LOD[0] ? 0 : d < LOD[1] ? 1 : d < LOD[2] ? 2 : 3; if (l > c.lod && d < LOD[c.lod] + 15) l = c.lod; if (l === 3 && b.max.y - b.min.y > 52) l = 2; /* hills keep their shape */ c.lod = l;
-      if (l === 0) { c.used = this.tick; if (!c.mesh && make > 0) { make--; const g = this.chunkGeometry(c.cx, c.cz, 0, 0); if (g) { const m = (c.mesh = new THREE.Mesh(this.withRuts(g.geometry, c.cx, c.cz), this.look)); m.name = 'land-near'; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); } } }
+      if (l === 0) { c.used = this.tick; if (!c.mesh && make > 0) { make--; const g = this.chunkGeometry(c.cx, c.cz, 0, 0); if (g) { const m = (c.mesh = new THREE.Mesh(letGo(this.withRuts(g.geometry, c.cx, c.cz)), this.look)); m.name = 'land-near'; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); } } }
       if (c.mesh) { c.mesh.visible = l === 0; fine++; }
       const state = (l === 0 && c.mesh) || (d > LOD[3] && b.max.y < PEAK) || (view && !view.intersectsBox(this.bigger.copy(b).expandByScalar(10))) ? 0 : Math.max(1, l); if (state !== c.state) { c.state = state; changed = true; }
     }

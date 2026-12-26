@@ -83,12 +83,12 @@ export function ranges(r: THREE.WebGLRenderer, cam: THREE.Camera, geo: THREE.Buf
  * The full body of a car has 40,000 triangles, and the graphics chip throws away the half that shows its back, after all its corners were worked out. Seen from the car the camera hardly moves, so a list of those that
  * could show their front to an eye within SLACK metres holds for a while: 60 to 65 % of them. Wheels turn and are always in it, and so is every other part that is not where it was made (an open door). No dot changes.
  */
-export interface Planes { /** Direction and distance of every triangle, four numbers each. */ p: Float32Array; part: Uint8Array }
-const SLACK = .4;
+export interface Planes { /** Direction (32767 = 1) and distance (in millimetres) of every triangle, four numbers each. */ p: Int16Array; part: Uint8Array }
+const SLACK = .4, ONE = 32767, MM = 1000;
 export function planesOf(I: ArrayLike<number>, first: number, count: number, P: ArrayLike<number>, partOf: (v: number) => number, old?: Planes): Planes {
-  const T = count / 3, o = { p: new Float32Array(T * 4), part: old?.part ?? new Uint8Array(T) }, p = o.p; for (let t = 0; t < T; t++) {
+  const T = count / 3, o = { p: new Int16Array(T * 4), part: old?.part ?? new Uint8Array(T) }, p = o.p; for (let t = 0; t < T; t++) {
     const i = first + t * 3, a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.sqrt(x * x + y * y + z * z);
-    if (l > 1e-12) { p[t * 4] = x / l; p[t * 4 + 1] = y / l; p[t * 4 + 2] = z / l; p[t * 4 + 3] = (x * P[a] + y * P[a + 1] + z * P[a + 2]) / l; } /* else four zeros: too thin to say, always drawn */ if (!old) o.part[t] = partOf(I[i]);
+    if (l > 1e-12) { p[t * 4] = Math.round((x / l) * ONE); p[t * 4 + 1] = Math.round((y / l) * ONE); p[t * 4 + 2] = Math.round((z / l) * ONE); p[t * 4 + 3] = Math.max(-ONE, Math.min(ONE, Math.floor(((x * P[a] + y * P[a + 1] + z * P[a + 2]) / l) * MM))); } /* else four zeros: too thin to say, always drawn */ if (!old) o.part[t] = partOf(I[i]);
   } return o;
 }
 const EYE = new THREE.Vector3(), WM = new THREE.Matrix4();
@@ -99,7 +99,7 @@ export class Front {
   see(cam: THREE.Camera, world: THREE.Matrix4, parts: Float32Array, P: Planes, I: ArrayLike<number>, first: number, panes: number): boolean {
     EYE.setFromMatrixPosition(cam.matrixWorld).applyMatrix4(WM.copy(world).invert()); let m = 0x3c00 /* the four wheels */; for (let q = 0, o = 0; o < parts.length; q++, o += 16) { let d = 0; for (let e = 0; e < 15; e++) d += Math.abs(parts[o + e] - (e % 5 ? 0 : 1)); if (d > 1e-4) m |= 1 << q; }
     this.age++; if (P !== this.from) { this.from = P; this.at.x = 1e9; this.age = 99; const room = P.part.length * 3 + panes; if (!this.index || this.index.count < room) this.index = new THREE.BufferAttribute(new this.kind(room), 1).setUsage(THREE.DynamicDrawUsage) as THREE.BufferAttribute; } /* another step, or new dents */ if (m === this.moved && this.at.distanceToSquared(EYE) < SLACK * SLACK * .9) return true; if (this.age < 4) return false; this.age = 0; this.at.copy(EYE); this.moved = m;
-    const T = P.part.length, p = P.p, part = P.part, O = this.index.array, x = EYE.x, y = EYE.y, z = EYE.z; let w = 0; for (let t = 0, o = 0, i = first; t < T; t++, o += 4, i += 3) if (p[o] * x + p[o + 1] * y + p[o + 2] * z - p[o + 3] > -SLACK || (m >>> part[t]) & 1) { O[w++] = I[i]; O[w++] = I[i + 1]; O[w++] = I[i + 2]; }
+    const T = P.part.length, p = P.p, part = P.part, O = this.index.array, x = EYE.x, y = EYE.y, z = EYE.z, K = ONE / MM, S = -SLACK * ONE; let w = 0; for (let t = 0, o = 0, i = first; t < T; t++, o += 4, i += 3) if (p[o] * x + p[o + 1] * y + p[o + 2] * z - p[o + 3] * K > S || (m >>> part[t]) & 1) { O[w++] = I[i]; O[w++] = I[i + 1]; O[w++] = I[i + 2]; }
     this.solid = w; for (let i = first + T * 3, e = i + panes; i < e; i++) O[w++] = I[i]; this.index.clearUpdateRanges(); this.index.addUpdateRange(0, w); this.index.needsUpdate = true; return true;
   }
 }

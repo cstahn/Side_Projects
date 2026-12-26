@@ -3,12 +3,12 @@
  *
  *   node tools/bake-map.mjs             builds the map headless and writes public/assets/map.bin
  *   encodeMap(built, hash) => bytes     used by the tool
- *   decodeMap(bytes) => BuiltMap        same shape as buildMap() returns; decodeSteps() is the same in slices
- *   b.baked.parts                       chunk geometry, unpacked one by one and in any order (b.finishSteps() does them all)
+ *   decodeMap(bytes) => BuiltMap        same shape as buildMap() returns; decodeSteps() is the same in slices, and also from a stream (MapSource)
+ *   b.baked.read(k)                     chunk geometry, unpacked one by one: from a stream only in the order of the file (b.finishSteps() does them all)
  *   mapHashOf(bytes) => string          the fingerprint of the sources it was made from (tools/lib/map-hash.mjs)
  *
  * Packing: numbers are fixed-point, stored as the difference to a guess (last vertex; for the fourth corner of a quad the parallelogram)
- * in 1 to 4 bytes. Materials are a palette, normals / occlusion / materials are runs. Collider corners are whole 1/1024 m already when the map is built, so physics is exactly the same.
+ * in 1 to 4 bytes. The file is a row of sections with their lengths in front, then the chunks: a phone reads it from front to back and never has more than one of them in memory. Materials are a palette, normals / occlusion / materials are runs. Collider corners are whole 1/1024 m already when the map is built, so physics is exactly the same.
  */
 import * as THREE from 'three';
 import type { LampDef, SurfaceKind } from '../core/contracts';
@@ -21,7 +21,7 @@ import { Terrain } from './terrain';
 import type { BuiltMap } from './world';
 
 export const roundColliders = (list: readonly ColliderDef[]): void => { for (const c of list) if (c.t !== 'box') for (let i = 0; i < c.pts.length; i++) c.pts[i] = Math.round(c.pts[i] * COLL) / COLL; };
-const MAGIC = 0x314d4c57, VERSION = 7, POS = 512, /** Collider corners: the build rounds them to the same steps (world.ts), so physics is exactly the same. */ COLL = 1024, UV = 4096, LAND = 256, VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
+const MAGIC = 0x314d4c57, VERSION = 8, POS = 512, /** Collider corners: the build rounds them to the same steps (world.ts), so physics is exactly the same. */ COLL = 1024, UV = 4096, LAND = 256, VARIANTS: VariantId[] = ['world', 'road', 'terrain'];
 const SURFACES: SurfaceKind[] = ['asphalt', 'concrete', 'dirt', 'sand', 'grass', 'wood', 'metal', 'water', 'wall'], MODES: LampDef['mode'][] = [undefined, 'steady', 'flicker', 'blink', 'chase'];
 
 // ------------------------------------------------------------------ bytes
@@ -35,6 +35,7 @@ class Out {
   /** Signed. */ z(v: number): void { this.v(v < 0 ? -v * 2 - 1 : v * 2); }
   bytes(a: Uint8Array): void { this.room(a.length); this.b.set(a, this.n); this.n += a.length; }
   json(o: unknown): void { const a = new TextEncoder().encode(JSON.stringify(o)); this.u32(a.length); this.bytes(a); }
+  get done(): Uint8Array { return this.b.subarray(0, this.n); }
   /** Runs of equal bytes. */ runs(a: ArrayLike<number>): void { let i = 0; while (i < a.length) { let j = i + 1; while (j < a.length && a[j] === a[i]) j++; this.v(j - i); this.u8(a[i]); i = j; } }
 }
 class In {
@@ -94,42 +95,52 @@ function getChunk(i: In, pal: Uint8Array): FinishedChunk {
 /** Size of the coarse land mesh: builds it once to find out. */
 const coarseSize = (t: Terrain): [number, number] => { if (!t.coarseSize[0]) t.meshes({ material: () => ({}) } as never); return t.coarseSize; };
 export function encodeMap(m: BuiltMap, hash: string): Uint8Array {
-  const o = new Out(), b = m.b, t = m.terrain; o.u32(MAGIC); o.u32(VERSION); o.json(hash); const types = [...new Set(b.props.map((p) => p.type))], names = [...new Set(b.models.map((q) => q.name))], lampOf = new Map(b.lamps.map((l, i) => [l, i]));
+  const b = m.b, t = m.terrain; let o = new Out(); const parts = [o], part = (): void => { parts.push((o = new Out())); }; const types = [...new Set(b.props.map((p) => p.type))], names = [...new Set(b.models.map((q) => q.name))], lampOf = new Map(b.lamps.map((l, i) => [l, i]));
   o.json({ bounds: b.bounds, spawns: b.spawns, anchors: b.anchors, waters: b.waters, panes: JSON.parse(JSON.stringify(b.panes, tidy)), steam: m.steam, types, names, triangles: b.triangles, dyes: t.dyes, dries: t.dryList(), coarse: coarseSize(t), counts: [b.lamps.length, b.props.length, b.models.length, b.colliderDefs.length] });
-  putGraph(o, m.graph); putGraph(o, m.skyway);
+  putGraph(o, m.graph); putGraph(o, m.skyway); part();
   for (const l of b.lamps) { o.f32(l.x); o.f32(l.y); o.f32(l.z); o.u32(l.color); o.f32(l.intensity); o.f32(l.radius); o.f32(l.halo ?? -1); o.u8(MODES.indexOf(l.mode)); o.f32(l.phase ?? -1); }
   for (const p of b.props) { o.u8(types.indexOf(p.type)); o.f32(p.x); o.f32(p.y); o.f32(p.z); o.f32(p.heading); o.f32(p.scale ?? -1); o.u32(p.tint === undefined ? 0xffffffff : p.tint); o.v(p.lights?.length ?? 0); for (const l of p.lights ?? []) o.v(lampOf.get(l)! + 1); }
   for (const q of b.models) { o.v(names.indexOf(q.name)); for (const v of [q.x, q.y, q.z, q.heading, q.pitch, q.roll, q.scale]) o.f32(v); o.u32(q.tint === undefined ? 0xffffffff : q.tint); }
-  for (const c of b.colliderDefs) { o.u8((c.t === 'box' ? 0 : c.t === 'hull' ? 16 : 32) | SURFACES.indexOf(c.surface)); if (c.t === 'box') for (const v of [c.x, c.y, c.z, c.hx, c.hy, c.hz, ...c.q]) o.f32(v); else { o.v(c.pts.length); const l = [0, 0, 0]; c.pts.forEach((v, k) => { const q = Math.round(v * COLL); o.z(q - l[k % 3]); l[k % 3] = q; }); if (c.t === 'mesh') { o.v(c.idx.length); let p = 0; for (const v of c.idx) { o.z(v - p); p = v; } } } }
+  part(); for (const c of b.colliderDefs) { o.u8((c.t === 'box' ? 0 : c.t === 'hull' ? 16 : 32) | SURFACES.indexOf(c.surface)); if (c.t === 'box') for (const v of [c.x, c.y, c.z, c.hx, c.hy, c.hz, ...c.q]) o.f32(v); else { o.v(c.pts.length); const l = [0, 0, 0]; c.pts.forEach((v, k) => { const q = Math.round(v * COLL); o.z(q - l[k % 3]); l[k % 3] = q; }); if (c.t === 'mesh') { o.v(c.idx.length); let p = 0; for (const v of c.idx) { o.z(v - p); p = v; } } } }
   // land
-  const { H, side: S } = t; for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const q = (a: number, c: number) => (a < 0 || c < 0 ? 0 : Math.round(H[c * S + a] * LAND)); o.z(q(i, j) - (i && j ? q(i - 1, j) + q(i, j - 1) - q(i - 1, j - 1) : i ? q(i - 1, j) : q(i, j - 1))); }
+  part(); const { H, side: S } = t; for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const q = (a: number, c: number) => (a < 0 || c < 0 ? 0 : Math.round(H[c * S + a] * LAND)); o.z(q(i, j) - (i && j ? q(i - 1, j) + q(i, j - 1) - q(i - 1, j - 1) : i ? q(i - 1, j) : q(i, j - 1))); }
   o.runs(t.roadGap); o.runs(t.gone); o.runs(t.kind); o.runs(t.paintOf); o.runs(openSea(t));
   // declared ground
-  const tiles = b.groundTiles(); o.v(tiles.length); let last = 0; for (const [id, d] of tiles) { o.v(id - last); last = id; let i = 0, p = 0; while (i < d.length) { let j = i; while (j < d.length && d[j] === p) j++; o.v(j - i); if (j < d.length) { o.z(d[j] - p); p = d[j]; j++; } i = j; } }
+  part(); const tiles = b.groundTiles(); o.v(tiles.length); let last = 0; for (const [id, d] of tiles) { o.v(id - last); last = id; let i = 0, p = 0; while (i < d.length) { let j = i; while (j < d.length && d[j] === p) j++; o.v(j - i); if (j < d.length) { o.z(d[j] - p); p = d[j]; j++; } i = j; } }
   // geometry, palette first
   const pal: Pal = { ids: new Map(), rows: [] }, body = new Out(), list: { n: number; b: THREE.Box3; whole: boolean }[] = [], all: FinishedChunk[] = []; for (const c of b.finishSteps()) { all.push(c); const at = body.n; putChunk(body, c, pal); list.push({ n: body.n - at, b: c.geometry.boundingBox!, whole: c.far || !!c.tile }); }
-  const sky = openness(all, b.bounds, b.groundY, (x, z) => t.groundY(x, z)); o.v(sky.w); o.v(sky.h); for (const p of pack(sky)) o.runs(p);
-  o.v(pal.ids.size); o.bytes(Uint8Array.from(pal.rows)); o.v(list.length); for (const c of list) { o.v(c.n); o.u8(c.whole ? 1 : 0); for (const v of [c.b.min.x, c.b.max.x, c.b.min.z, c.b.max.z]) o.z(Math.round(v)); } o.bytes(body.b.subarray(0, body.n)); return o.b.slice(0, o.n);
+  const sky = openness(all, b.bounds, b.groundY, (x, z) => t.groundY(x, z)); part(); o.v(sky.w); o.v(sky.h); for (const p of pack(sky)) o.runs(p);
+  o.v(pal.ids.size); o.bytes(Uint8Array.from(pal.rows)); o.v(list.length); for (const c of list) { o.v(c.n); o.u8(c.whole ? 1 : 0); for (const v of [c.b.min.x, c.b.max.x, c.b.min.z, c.b.max.z]) o.z(Math.round(v)); }
+  const file = new Out(); file.u32(MAGIC); file.u32(VERSION); file.json(hash); for (const p of parts) file.u32(p.n); for (const p of parts) file.bytes(p.done); file.bytes(body.done); return file.b.slice(0, file.n);
 }
 export function mapHashOf(bytes: Uint8Array): string | null { const i = new In(bytes); return bytes.length > 16 && i.u32() === MAGIC && i.u32() === VERSION ? i.json<string>() : null; }
-export function decodeMap(bytes: Uint8Array): BuiltMap { const s = decodeSteps(bytes); for (;;) { const r = s.next(); if (r.done) return r.value; } }
-export function* decodeSteps(bytes: Uint8Array): Generator<number, BuiltMap> {
-  const i = new In(bytes); let ms = 0, t0 = performance.now(); const lap = () => { ms += performance.now() - t0; }, go = () => { t0 = performance.now(); }; if (i.u32() !== MAGIC || i.u32() !== VERSION) throw new Error('map.bin: not a baked map of this version'); i.json();
+/** Where a packed map comes from: the next n bytes, or, while a stream has not brought them yet, a promise to wait for before asking again (render/packs.ts, Feed). `all` = the whole file is in memory. */
+export interface MapSource { next(n: number): Uint8Array | Promise<void>; all?: Uint8Array }
+const inMemory = (all: Uint8Array): MapSource => { let at = 0; return { all, next: (n) => all.subarray(at, (at += n)) }; };
+/** The next n bytes. Passes the promises of the stream on to whoever turns the crank. */
+function* piece(s: MapSource, n: number): Generator<Promise<void>, In> { for (;;) { const b = s.next(n); if (b instanceof Uint8Array) return new In(b); yield b; } }
+/** Reads the beginning: the fingerprint, or null when this is no baked map of this version. decodeSteps() goes on from there. */
+export function* hashSteps(s: MapSource): Generator<Promise<void>, string | null> { const i = yield* piece(s, 12); if (i.u32() !== MAGIC || i.u32() !== VERSION) return null; return JSON.parse(new TextDecoder().decode((yield* piece(s, i.u32())).b)) as string; }
+export function decodeMap(bytes: Uint8Array): BuiltMap { const s = inMemory(bytes); hashSteps(s).next(); const d = decodeSteps(s); for (;;) { const r = d.next(); if (r.done) return r.value; } }
+/** Everything but the chunks. Call hashSteps() first: this goes on where that one stopped. */
+export function* decodeSteps(s: MapSource): Generator<number | Promise<void>, BuiltMap> {
+  let ms = 0, t0 = performance.now(); const lap = () => { ms += performance.now() - t0; }, go = () => { t0 = performance.now(); }, top = yield* piece(s, 24), long = [0, 1, 2, 3, 4, 5].map(() => top.u32()); let i = yield* piece(s, long[0]); go();
   const h = i.json<{ bounds: WorldBuilder['bounds']; spawns: WorldBuilder['spawns']; anchors: WorldBuilder['anchors']; waters: WorldBuilder['waters']; panes?: WorldBuilder['panes']; steam: V3[]; types: string[]; names: string[]; triangles: number; dyes: [number, number][]; dries: [number, number][][]; coarse: [number, number]; counts: number[] }>(), b = new WorldBuilder(), graph = getGraph(i), skyway = getGraph(i);
-  lap(); yield 0.1; go(); const opt = (v: number) => (v < 0 ? undefined : v), col = (v: number) => (v === 0xffffffff ? undefined : v);
+  lap(); yield 0.1; i = yield* piece(s, long[1]); go(); const opt = (v: number) => (v < 0 ? undefined : v), col = (v: number) => (v === 0xffffffff ? undefined : v);
   Object.assign(b.bounds, h.bounds); Object.assign(b.spawns, h.spawns); b.anchors.push(...h.anchors); b.waters.push(...h.waters); b.panes.push(...(h.panes ?? []));
   for (let k = 0; k < h.counts[0]; k++) { const l: LampDef = { x: i.f32(), y: i.f32(), z: i.f32(), color: i.u32(), intensity: i.f32(), radius: i.f32() }, halo = opt(i.f32()), mode = MODES[i.u8()], phase = opt(i.f32()); if (halo !== undefined) l.halo = halo; if (mode) l.mode = mode; if (phase !== undefined) l.phase = phase; b.lamps.push(l); }
   for (let k = 0; k < h.counts[1]; k++) { const type = h.types[i.u8()], x = i.f32(), y = i.f32(), z = i.f32(), heading = i.f32(), scale = opt(i.f32()), tint = col(i.u32()), n = i.v(), p: WorldBuilder['props'][number] = { type, x, y, z, heading, scale, tint }; if (n) { p.lights = []; for (let q = 0; q < n; q++) { const l = b.lamps[i.v() - 1]; if (l) p.lights.push(l); } } b.props.push(p); }
   for (let k = 0; k < h.counts[2]; k++) { const name = h.names[i.v()], x = i.f32(), y = i.f32(), z = i.f32(), heading = i.f32(), pitch = i.f32(), roll = i.f32(), scale = i.f32(); b.models.push({ name, x, y, z, heading, pitch, roll, scale, tint: col(i.u32()) }); }
-  for (let k = 0; k < h.counts[3]; k++) {
+  i = yield* piece(s, long[2]); for (let k = 0; k < h.counts[3]; k++) {
     const f = i.u8(), surface = SURFACES[f & 15]; let c: ColliderDef; if (f < 16) c = { t: 'box', x: i.f32(), y: i.f32(), z: i.f32(), hx: i.f32(), hy: i.f32(), hz: i.f32(), q: [i.f32(), i.f32(), i.f32(), i.f32()], surface };
     else { const pts = new Float32Array(i.v()); let x = 0, y = 0, z = 0; for (let q = 0; q < pts.length; q += 3) { pts[q] = (x += i.z()) / COLL; pts[q + 1] = (y += i.z()) / COLL; pts[q + 2] = (z += i.z()) / COLL; } if (f < 32) c = { t: 'hull', pts, surface }; else { const idx = new Uint32Array(i.v()); let p = 0; for (let q = 0; q < idx.length; q++) idx[q] = p += i.z(); c = { t: 'mesh', pts, idx, surface }; } } b.colliderDefs.push(c);
   }
-  lap(); yield 0.4; go(); const t = new Terrain([graph]), H = t.H, S = t.side; for (let j = 0, o = 0; j < S; j++) { let left = 0, ul = 0; for (let k = 0; k < S; k++, o++) { const up = j ? H[o - S] : 0, v = i.z() + (k && j ? left + up - ul : k ? left : up); H[o] = v; left = v; ul = up; } } for (let o = 0; o < H.length; o++) H[o] /= LAND;
+  lap(); yield 0.4; i = yield* piece(s, long[3]); go(); const t = new Terrain([graph]), H = t.H, S = t.side; for (let j = 0, o = 0; j < S; j++) { let left = 0, ul = 0; for (let k = 0; k < S; k++, o++) { const up = j ? H[o - S] : 0, v = i.z() + (k && j ? left + up - ul : k ? left : up); H[o] = v; left = v; ul = up; } } for (let o = 0; o < H.length; o++) H[o] /= LAND;
   i.runs(t.roadGap); i.runs(t.gone); i.runs(t.kind); i.runs(t.paintOf); t.seaCells = i.runs(new Uint8Array(SEA_CELLS)); t.coarseSize = h.coarse; t.dyes.push(...h.dyes); for (const d of h.dries) t.dry(d); t.ready = true; t.release(); b.terrain = t;
-  lap(); yield 0.7; go(); const nt = i.v(), tiles: [number, Int16Array][] = []; let id = 0; for (let k = 0; k < nt; k++) { id += i.v(); const d = new Int16Array(WorldBuilder.TILE_CELLS); let q = 0, p = 0; while (q < d.length) { const c = i.v(); if (p) d.fill(p, q, q + c); q += c; if (q < d.length) { p += i.z(); d[q++] = p; } } tiles.push([id, d]); } b.setGroundTiles(tiles);
-  const ow = i.v(), oh = i.v(), planes = [0, 1, 2, 3].map(() => i.runs(new Uint8Array(ow * oh))); lap(); yield 0.85; go(); const sky = { w: ow, h: oh, minX: b.bounds.minX, minZ: b.bounds.minZ, sizeX: b.bounds.maxX - b.bounds.minX, sizeZ: b.bounds.maxZ - b.bounds.minZ, data: unpack(ow, oh, planes) };
-  const np = i.v(), pal = i.b.subarray(i.n, (i.n += np * 10)), nc = i.v(), parts: BakedChunks['parts'] = [], sizes: number[] = []; for (let k = 0; k < nc; k++) { sizes.push(i.v()); parts.push({ whole: !!i.u8(), x0: i.z(), x1: i.z(), z0: i.z(), z1: i.z(), get: null! }); }
-  let at = i.n; for (let k = 0; k < nc; k++) { const from = at; at += sizes[k]; parts[k].get = () => { const q = new In(bytes); q.n = from; return getChunk(q, pal); }; } b.baked = { triangles: h.triangles, parts };
+  lap(); yield 0.7; i = yield* piece(s, long[4]); go(); const heights = i, nt = heights.v(), d = new Int16Array(WorldBuilder.TILE_CELLS); b.setGroundTiles((function* (i: In): Generator<[number, Int16Array]> { let id = 0; for (let k = 0; k < nt; k++) { id += i.v(); d.fill(0); let q = 0, p = 0; while (q < d.length) { const c = i.v(); if (p) d.fill(p, q, q + c); q += c; if (q < d.length) { p += i.z(); d[q++] = p; } } yield [id, d]; } })(heights)); /* one tile at a time: all of them are 15 MB */
+  i = yield* piece(s, long[5]); const ow = i.v(), oh = i.v(), planes = [0, 1, 2, 3].map(() => i.runs(new Uint8Array(ow * oh))); lap(); yield 0.85; go(); const sky = { w: ow, h: oh, minX: b.bounds.minX, minZ: b.bounds.minZ, sizeX: b.bounds.maxX - b.bounds.minX, sizeZ: b.bounds.maxZ - b.bounds.minZ, data: unpack(ow, oh, planes) };
+  const np = i.v(), pal = i.b.slice(i.n, (i.n += np * 10)), nc = i.v(), parts: BakedChunks['parts'] = [], at: number[] = [], sizes: number[] = []; let from = 0; for (let k = 0; k < nc; k++) { sizes.push(i.v()); parts.push({ whole: !!i.u8(), x0: i.z(), x1: i.z(), z0: i.z(), z1: i.z() }); }
+  if (s.all) { from = s.all.length - sizes.reduce((a, n) => a + n, 0); for (const n of sizes) { at.push(from); from += n; } }
+  b.baked = { triangles: h.triangles, parts, *read(k) { return getChunk(s.all ? new In(s.all.subarray(at[k], at[k] + sizes[k])) : yield* piece(s, sizes[k]), pal); } };
   lap(); return { b, graph, skyway, terrain: t, steam: h.steam, ms, sky };
 }

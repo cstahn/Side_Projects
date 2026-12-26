@@ -7,11 +7,13 @@
  *      2 fireball on the road     the same
  *      3 top half: fire that keeps burning, 8 x 2 cells of 128 x 256 (like 1), bottom half: water thrown up, 4 x 2 cells of 256 x 256 (like 0)
  *    A second, small array says where the gas goes until the next cell (R to the right, G downwards, in cells): the shader slides from one cell to the next, so sixteen pictures move like sixty.
- *    24 MB on the graphics chip together with 2; at quality 'low' half the width, a quarter of that.
+ *    24 MB on the graphics chip together with 2; at quality 'low' half the width, a quarter of that. On a phone the pages are packed (render/squeeze.ts): 7 MB, and 2 when budget.light says so.
  * 2. A cloudy noise that repeats without a seam, worked out at start-up: wisps, scorch marks, dust. It also stands in for the smoke until the books are there (tests, a missing file).
  */
 import * as THREE from 'three';
+import { budget } from '../core/tier';
 import { grabPack } from '../render/assets';
+import { Weaver } from '../render/weave';
 import booksUrl from '../../public/assets/fx/books.bin?url';
 
 export const PAGE = { smoke: 0, air: 1, road: 2, mixed: 3 } as const;
@@ -28,6 +30,7 @@ let loading: Promise<void> | null = null;
 /** Fetches the books and puts them on the graphics chip. Harmless to call twice. Until it is done smoke is drawn from the noise. */
 export function loadBooks(r: THREE.WebGLRenderer, half: boolean): Promise<void> { return (loading ??= bring(r, half).catch((e) => { console.warn('effects: no flip-books', e); })); }
 async function bring(r: THREE.WebGLRenderer, half: boolean): Promise<void> {
+  if (budget.phone) return bringSmall(r, half || budget.light > 0);
   const buf = await grabPack(booksUrl), dv = new DataView(buf), n = dv.getUint32(4, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))) as Head, base = 8 + n, gl = r.getContext() as WebGL2RenderingContext, N = h.pages.length, S = half ? h.size / 2 : h.size, M = h.move;
   const shader = (t: number, s: string): WebGLShader => { const q = gl.createShader(t)!; gl.shaderSource(q, s); gl.compileShader(q); return q; }, p = gl.createProgram()!; for (const q of [shader(gl.VERTEX_SHADER, VS), shader(gl.FRAGMENT_SHADER, FS)]) { gl.attachShader(p, q); gl.deleteShader(q); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'program');
   const levels = half ? 5 : 6 /* a cell is 8 dots wide in the smallest one: they never run into each other */, make = (size: number, format: number, lv: number): WebGLTexture => { const t = gl.createTexture()!; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, format, size, size, N); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, lv > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v); return t; };
@@ -42,6 +45,18 @@ async function bring(r: THREE.WebGLRenderer, half: boolean): Promise<void> {
     if (i === N - 1) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, book); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); } r.resetState(); for (const b of pic) if ('close' in b) b.close(); await new Promise((go) => setTimeout(go));
   }
   gl.deleteFramebuffer(fb); gl.deleteVertexArray(vao); gl.deleteProgram(p); BOOKS.tBook.value = adopt(r, book, S, N, THREE.RGBAFormat, levels > 1); BOOKS.tMove.value = adopt(r, move, M, N, THREE.RGFormat, false); BOOKS.uBook.value.set(1, h.reach); r.resetState();
+}
+/** For a phone: one picture is unpacked at a time, and the pages are packed. Without that (a very old phone) they have half the width. */
+async function bringSmall(r: THREE.WebGLRenderer, half: boolean): Promise<void> {
+  const buf = await grabPack(booksUrl), dv = new DataView(buf), n = dv.getUint32(4, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))) as Head, base = 8 + n, gl = r.getContext() as WebGL2RenderingContext, N = h.pages.length, M = h.move, W = new Weaver(r), of = (p: [number, number][]): Uint8Array[] => p.map(([at, len]) => new Uint8Array(buf, base + at, len));
+  const levels = (S: number): number => (S > 512 ? 6 : 5), copy = (from: WebGLTexture, to: WebGLTexture, size: number, lv: number, i: number): void => { const fb = gl.createFramebuffer()!; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, to); for (let l = 0; l < lv; l++) { gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, from, l); gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, l, 0, 0, i, 0, 0, size >> l, size >> l); } gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null); gl.deleteFramebuffer(fb); r.resetState(); };
+  const plain = (size: number, format: number, lv: number): WebGLTexture => { const t = gl.createTexture()!; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, format, size, size, N); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, lv > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v); r.resetState(); return t; };
+  const tight = !!W.tight, S = half || !tight ? h.size / 2 : h.size, lv = levels(S), book = tight ? W.room(S, S, lv, N, gl.CLAMP_TO_EDGE, gl.CLAMP_TO_EDGE) : plain(S, gl.RGBA8, lv), move = plain(M, gl.RG8, 1);
+  try { for (let i = 0; i < N; i++) {
+    const p = await W.plain(of(h.pages[i].slice(0, 4)), S, S, lv); if (!tight) copy(p, book, S, lv, i); else if (!(await W.pack(p, S, S, lv, book, i, [1, 1, 1, 1.2], !i))) { for (const t of [p, book, move]) gl.deleteTexture(t); return await bringSmall(r, half); /* plain ones now */ } gl.deleteTexture(p);
+    const q = await W.plain(of(h.pages[i].slice(4, 6)), M, M, 1); copy(q, move, M, 1, i); gl.deleteTexture(q); await new Promise((go) => setTimeout(go));
+  } } finally { W.dispose(); }
+  BOOKS.tBook.value = adopt(r, book, S, N, THREE.RGBAFormat, true); BOOKS.tMove.value = adopt(r, move, M, N, THREE.RGFormat, false); BOOKS.uBook.value.set(1, h.reach); r.resetState();
 }
 /** three.js gets a texture that is already on the chip: it only binds it (as in render/textures.ts). */
 function adopt(r: THREE.WebGLRenderer, tex: WebGLTexture, size: number, n: number, format: THREE.PixelFormat, mips: boolean): THREE.DataArrayTexture {
@@ -93,5 +108,5 @@ export function bakePuffs(): Uint8Array {
 let tex: THREE.DataTexture | null = null;
 export function puffTexture(): THREE.DataTexture {
   if (tex) return tex; tex = new THREE.DataTexture(bakePuffs(), N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true; return tex;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = true; tex.onUpdate = () => { (tex!.image as { data: unknown }).data = null; tex!.onUpdate = null as never; }; /* on the chip now */ tex.needsUpdate = true; return tex;
 }

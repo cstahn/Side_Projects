@@ -7,6 +7,7 @@ import type { Game } from '../../core/contracts';
 import { Flag, el, punch, sentence, svg } from '../dom';
 import { icon } from '../icons';
 import type { Layout } from '../layout';
+import { at, rectOf } from '../stage';
 import { Tilt } from './tilt';
 
 type Hold = 'boost' | 'drift' | 'brake' | 'gas';
@@ -42,7 +43,7 @@ export class Touch {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.zone.addEventListener(n, this.up);
     this.area.addEventListener('pointerdown', this.pDown); this.area.addEventListener('pointermove', this.pMove);
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.area.addEventListener(n, this.pUp);
-    const arrow = (e: PointerEvent) => { const m = this.arrows.getBoundingClientRect(); this.arrowIds.set(e.pointerId, e.clientX < m.left + m.width / 2 ? -1 : 1); this.arrowSum(); };
+    const arrow = (e: PointerEvent) => { const m = rectOf(this.arrows); this.arrowIds.set(e.pointerId, at(e).x < m.left + m.width / 2 ? -1 : 1); this.arrowSum(); };
     this.arrows.addEventListener('pointerdown', (e) => { e.preventDefault(); cap(this.arrows, e); arrow(e); });
     this.arrows.addEventListener('pointermove', (e) => { if (this.arrowIds.has(e.pointerId)) arrow(e); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) this.arrows.addEventListener(n, (e) => { if (this.arrowIds.delete((e as PointerEvent).pointerId)) this.arrowSum(); });
@@ -54,24 +55,24 @@ export class Touch {
     this.L = L; const u = L.u, s = this.g.settings.v, dir = L.lefty ? -1 : 1, edge = L.lefty ? L.l : L.w - L.r, H = L.h;
     this.range = 60 * u;
     // resting place of the stick
-    this.homeX = L.lefty ? L.w - L.r - 96 * u : L.l + 96 * u; this.homeY = H - Math.max(14 * u, L.b * 0.6) - 58 * u;
+    { const x = Math.max((L.lefty ? L.r : L.l) + 96 * u, L.rim + 94 * u); this.homeX = L.lefty ? L.w - x : x; } this.homeY = H - Math.max(14 * u, L.b * 0.6) - 58 * u;
     this.root.className = `touch s-${s.steering}${L.lefty ? ' lefty' : ''}${this.visible ? ' on' : ''}${this.calmL.on ? ' calm-l' : ''}${this.calmR.on ? ' calm-r' : ''}`;
     if (this.sid < 0) this.put(this.homeX, this.homeY, 0);
-    const bot = Math.max(10 * u, L.b * 0.55), at = (p: Pad, dx: number, dy: number, r: number) => {
+    const bot = Math.max(10 * u, L.b * 0.55, L.rim - 5 * u), put = (p: Pad, dx: number, dy: number, r: number) => {
       p.use = true; p.r = r * u; p.x = edge - dir * dx * u; p.y = H - bot - dy * u;
       p.root.style.width = p.root.style.height = 2 * p.r + 'px'; p.root.style.transform = `translate(${(p.x - p.r).toFixed(1)}px,${(p.y - p.r).toFixed(1)}px)`; p.root.classList.remove('off');
     };
     const [drift, boost, brake, gas] = this.pads;
     for (const p of this.pads) { p.use = false; p.root.classList.add('off'); }
-    if (s.autoGas) { at(boost, 52, 53, 45); at(drift, 137, 41, 35); at(brake, 125, 108, 29); }   // BRAKE sits above DRIFT: the thumb rolls up from it
-    else { at(gas, 48, 50, 42); at(boost, 48, 140, 36); at(drift, 130, 38, 33); at(brake, 124, 108, 28); }
+    if (s.autoGas) { put(boost, 52, 53, 45); put(drift, 137, 41, 35); put(brake, 125, 108, 29); }   // BRAKE sits above DRIFT: the thumb rolls up from it
+    else { put(gas, 48, 50, 42); put(boost, 48, 140, 36); put(drift, 130, 38, 33); put(brake, 124, 108, 28); }
     const aw = 168 * u; this.arrows.style.transform = `translate(${(L.lefty ? L.w - L.r - aw - 6 * u : L.l + 6 * u).toFixed(1)}px,${(H - bot - 86 * u).toFixed(1)}px)`;
   }
   /** Where a thumb goes for this control, for the lessons (ui/teach.ts): px on the screen, r = how far it travels or how big it is. */
   spot(id: 'stick' | 'drift' | 'left' | 'right'): { x: number; y: number; r: number } | null {
     const S = SPOT, u = this.L.u; if (id === 'stick') { S.x = this.sid >= 0 ? this.bx : this.homeX; S.y = this.sid >= 0 ? this.homeYNow : this.homeY; S.r = this.range; return S; }
     if (id === 'drift') { const p = this.pads[0]; if (!p.use) return null; S.x = p.x; S.y = p.y; S.r = p.r; return S; }
-    const b = (id === 'left' ? this.aL : this.aR).getBoundingClientRect(); S.x = b.left + b.width / 2; S.y = b.top + b.height / 2; S.r = 30 * u; return S;
+    const b = rectOf(id === 'left' ? this.aL : this.aR); S.x = b.left + b.width / 2; S.y = b.top + b.height / 2; S.r = 30 * u; return S;
   }
   /** The ring for the perfect drift closes on the DRIFT button: 1 = just appeared, 0 = shut: press, -1 = none (ui/teach.ts). */
   closing(q: number): void { if (q === this.ringQ) return; this.ringQ = q; this.ringOn.set(q >= 0); if (q >= 0) this.ringE.style.transform = `scale(${(1 + q * 0.6).toFixed(3)})`; }
@@ -117,10 +118,10 @@ export class Touch {
   private down = (e: PointerEvent): void => {
     e.preventDefault(); if (this.sid >= 0 || this.g.settings.v.steering !== 'thumb') return;
     this.sid = e.pointerId; cap(this.zone, e);
-    const L = this.L, m = this.range + 34 * L.u;
-    this.bx = Math.min(L.w - L.r * 0.4 - m, Math.max(L.l * 0.4 + m, e.clientX)); this.kx = e.clientX;
-    const y = Math.min(L.h - 40 * L.u, Math.max(L.h - 92 * L.u, e.clientY)); this.homeYNow = y;   // only sideways counts, so the picture of the stick stays low and never lies on the list
-    this.actF.set(true); this.steerTo(e.clientX); this.used.steer++;
+    const L = this.L, m = this.range + 34 * L.u, f = at(e);
+    this.bx = Math.min(L.w - L.r * 0.4 - m, Math.max(L.l * 0.4 + m, f.x)); this.kx = f.x;
+    const y = Math.min(L.h - 40 * L.u, Math.max(L.h - 92 * L.u, f.y)); this.homeYNow = y;   // only sideways counts, so the picture of the stick stays low and never lies on the list
+    this.actF.set(true); this.steerTo(f.x); this.used.steer++;
   };
   private homeYNow = 0;
   private steerTo(x: number): void {
@@ -128,7 +129,7 @@ export class Touch {
     let d = x - this.bx; if (d > R) { this.bx = x - R; d = R; } else if (d < -R) { this.bx = x + R; d = -R; }   // the base follows the thumb
     const t = d / R; this.put(this.bx, this.homeYNow, t); this.send(steerCurve(t));
   }
-  private move = (e: PointerEvent): void => { if (e.pointerId === this.sid) this.steerTo(e.clientX); };
+  private move = (e: PointerEvent): void => { if (e.pointerId === this.sid) this.steerTo(at(e).x); };
   private up = (e: Event): void => {
     if ((e as PointerEvent).pointerId !== this.sid) return;
     this.sid = -1; this.actF.set(false); this.send(0); this.put(this.homeX, this.homeY, 0);
@@ -164,9 +165,9 @@ export class Touch {
       if (now) { if (p.id === 'boost') this.used.boost++; if (p.id === 'drift') this.used.drift++; this.g.haptics.pulse(0.15, 10); }
     }
   }
-  private pDown = (e: PointerEvent): void => { e.preventDefault(); const s = this.hit(e.clientX, e.clientY); if (!s.size) return; cap(this.area, e); this.apply(e.pointerId, s); };
+  private pDown = (e: PointerEvent): void => { e.preventDefault(); const f = at(e), s = this.hit(f.x, f.y); if (!s.size) return; cap(this.area, e); this.apply(e.pointerId, s); };
   private pMove = (e: PointerEvent): void => {
-    const was = this.held.get(e.pointerId); if (!was) return; const s = this.hit(e.clientX, e.clientY, was);
+    const was = this.held.get(e.pointerId); if (!was) return; const f = at(e), s = this.hit(f.x, f.y, was);
     if (s === was || (s.size === was.size && [...s].every((k) => was.has(k)))) return; this.apply(e.pointerId, s);
   };
   private pUp = (e: Event): void => { const id = (e as PointerEvent).pointerId; if (this.held.has(id)) this.apply(id, null); };

@@ -2,16 +2,25 @@
    The look: dark glass, a hair of light round it, white upright letters, one accent. Nothing glows, nothing leans.
    Colours are "r,g,b" so any alpha works on old iOS: rgba(var(--boost),.3).
    --heat (orange) is the accent of the menus as well as the colour of DRIFT. */
+/* The stage (ui/stage.ts): the box round picture and interface, turned by a quarter where the page stays upright. The insets of notch and home bar belong to the page (--it and so on): each way of lying puts them on other sides. Where the page stays upright at least 14px of the ends are left alone: the app around it has swipes of its own there.
+   Rules for small screens ask the stage (@container stage) and not the window (@media), and vw/vh are cqw/cqh: the window may be upright while the game lies across. */
+:root { --it: env(safe-area-inset-top, 0px); --ir: env(safe-area-inset-right, 0px); --ib: env(safe-area-inset-bottom, 0px); --il: env(safe-area-inset-left, 0px); }
+#stage { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; transform-origin: 0 0; container: stage / size; touch-action: none; --mid: calc(50% + (var(--sl) - var(--sr)) / 2); /* the middle of what is free: the app's bar covers only one end */ --sl: calc(var(--il) / var(--k, 1)); --sr: calc(var(--ir) / var(--k, 1)); --st: calc(var(--it) / var(--k, 1)); --sb: calc(var(--ib) / var(--k, 1)); }
+#stage.cw { --sl: calc(max(var(--it), 14px) / var(--k, 1)); --sr: calc(max(var(--ib), 14px) / var(--k, 1)); --st: calc(var(--ir) / var(--k, 1)); --sb: calc(var(--il) / var(--k, 1)); }
+#stage.ccw { --sl: calc(max(var(--ib), 14px) / var(--k, 1)); --sr: calc(max(var(--it), 14px) / var(--k, 1)); --st: calc(var(--il) / var(--k, 1)); --sb: calc(var(--ir) / var(--k, 1)); }
+#stage.turned { box-sizing: border-box; padding: var(--st) var(--sr) var(--sb) var(--sl); } /* moves nothing: everything inside is placed by inset. But @container measures what is left between the insets, and under the bar of the Claude app that is a small phone */
+#stage.strip { --sl: 0px; --sr: 0px; --st: 0px; --sb: 0px; }
+#stage:not(.turned) .only-turned { display: none !important; }
+#stage.turned #ui, #stage.turned #ui * { touch-action: none; } /* ui/swipe.ts scrolls the lists */
 #ui {
   --boost: 76,201,240; --mayhem: 220,66,159; --bank: 134,229,151; --heat: 255,138,46; --bad: 234,67,53; --ink: 245,246,248; --night: 12,14,18;
   --sign: 255,208,41; --gilt: 242,193,78; --line: 255,255,255; --dim: 178,184,195;
-  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
   --glass: rgba(12,14,18,.76); --deep: rgba(13,15,19,.90); --well: rgba(255,255,255,.07);
   --hair: max(1px,.1rem); --rim: inset 0 0 0 var(--hair) rgba(var(--line),.10);
   --r: .9rem; --rs: .6rem;
   --fd: "TLC Wide", "Helvetica Neue", Arial, sans-serif; --ft: "TLC Text", "Helvetica Neue", Arial, sans-serif; --fn: "TLC Narrow", "Arial Narrow", Arial, sans-serif;
   --ease: cubic-bezier(.2,.8,.2,1);
-  position: fixed; inset: 0; z-index: 10; overflow: hidden; pointer-events: none;
+  position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: none;
   font: 500 1.35rem/1.3 var(--ft); color: rgb(var(--ink)); font-variant-numeric: tabular-nums;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none;
   -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeSpeed;
@@ -67,18 +76,9 @@
 #ui .note b { font: 650 1.5rem/1 var(--fd); } #ui .note span { font: 500 1.35rem/1 var(--ft); color: rgb(var(--dim)); }
 #ui .t-good { --tone: var(--bank); } #ui .t-bad { --tone: var(--bad); } #ui .t-hot { --tone: var(--heat); } #ui .t-cool, #ui .t-info { --tone: var(--boost); }
 
-#ui .rotate { display: none; }
-@media (orientation: portrait) and (max-width: 560px) {
-  #ui .rotate { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 1.2rem; background: #0c0e12; pointer-events: auto; text-align: center; }
-  #ui .rotate .ic { width: 8rem; height: 8rem; stroke-width: 1.2; color: rgb(var(--heat)); animation: wl-turn 2.4s infinite cubic-bezier(.6,0,.2,1); }
-  #ui .rotate b { font: 700 2.4rem/1.1 var(--fd); } #ui .rotate span { color: rgb(var(--dim)); font-size: 1.5rem; }
-}
 #ui.hc { --glass: rgba(0,0,0,.94); --deep: #000; --well: rgba(255,255,255,.16); --rim: inset 0 0 0 max(1px,.14rem) rgba(255,255,255,.5); --dim: 235,238,245; } #ui.hc .scr .pl::before { background: #000; }
 
-@keyframes wl-turn { 0%, 25% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0); } }
 @keyframes wl-pulse { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes wl-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #ui *, #ui *::before, #ui *::after { animation-duration: 2.4s !important; } }
-/* the phone has taken the graphics away for a moment (main.ts) */
-.lostpic{position:fixed;inset:0;z-index:98;display:grid;place-content:center;background:#0c0e12;color:#f5f6f8;font:600 17px/1.4 Archivo,system-ui,sans-serif}
 #ui[data-screen=club] .scrim { opacity: 1; background: linear-gradient(90deg, rgba(9,10,13,.90), rgba(10,12,15,.80)); }

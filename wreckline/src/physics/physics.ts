@@ -34,7 +34,8 @@ export class Physics implements IPhysics {
     (this.world as any).mapNewSoftBodies = () => {};
   }
   groups(member: number, filter: number): number { return ((member & 0xffff) << 16) | (filter & 0xffff); }
-  tag(c: RAPIER.Collider, ref: ColliderRef): void { this.refs.set(c.handle, ref); }
+  /** Rapier keeps a second copy of every shape in the page. Land and houses never change theirs, and it would be fetched again if somebody asked. */
+  tag(c: RAPIER.Collider, ref: ColliderRef): void { this.refs.set(c.handle, ref); if (ref.kind === 'world') (c as unknown as { _shape: unknown })._shape = null; }
   /** Call before removing a collider or its body, so a recycled handle never points at the old owner. */
   untag(c: RAPIER.Collider): void { this.refs.delete(c.handle); }
   ref(handle: number): ColliderRef | undefined { return this.refs.get(handle); }

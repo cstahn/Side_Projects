@@ -14,12 +14,12 @@ export interface Raw { P: Float32Array; N: Int8Array | Int16Array; C: Uint8Array
 /** Places in the past a triangle may look for its neighbour. */ export const LOOK = 28;
 /** Steps of a 12-bit normal on each side of zero. */ export const OCT = 2047;
 
-export const magicOf = (b: ArrayBuffer): string => String.fromCharCode(...new Uint8Array(b, 0, 4));
+export const magicOf = (b: ArrayBuffer | Uint8Array): string => String.fromCharCode(...(b instanceof Uint8Array ? b.subarray(0, 4) : new Uint8Array(b, 0, 4)));
 export function headOf(b: ArrayBuffer): { head: any; base: number } { const n = new DataView(b).getUint32(4, true); return { head: JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))), base: 8 + n }; }
 
 /** Reads one stream after the other. */
 export class Reader {
-  private b: Uint8Array; constructor(buf: ArrayBuffer, public at: number) { this.b = new Uint8Array(buf); }
+  private b: Uint8Array; constructor(buf: ArrayBuffer | Uint8Array, public at: number) { this.b = buf instanceof Uint8Array ? buf : new Uint8Array(buf); }
   /** Triangles: n corners, `left` numbers that no neighbour gives away. wide = more than 65535 corners. */
   list(n: number, left: number, wide: boolean): Uint16Array | Uint32Array {
     const b = this.b, I = wide ? new Uint32Array(n) : new Uint16Array(n), T = n / 3, A = this.at + T, B = A + left, C = wide ? B + left : 0, mask = wide ? 0xffffff : 0xffff; let r = 0, p = 0;
@@ -52,14 +52,18 @@ export function unfold(u: number, v: number, N: Int16Array | number[], o: number
   const k = 32767 / Math.sqrt(x * x + y * y + z * z); N[o] = Math.round(x * k); N[o + 1] = Math.round(y * k); N[o + 2] = Math.round(z * k);
 }
 
-/** Every mesh of a pack (WLP2), one at a time. */
-export function* meshesOf(buf: ArrayBuffer): Generator<[string, Entry, Raw]> {
-  const { head, base } = headOf(buf), r = new Reader(buf, base);
-  for (const [name, e] of Object.entries<Entry>(head.meshes)) {
-    const n = e.vc; let k = 0; const I = r.list(e.ic, e.nr, !!e.i32), P = r.places(n, e.nu, e.lo, e.ext), N = e.n16 ? r.normals(n) : new Int8Array(r.bytes(n, 4, e.m[k++]).buffer), C = r.bytes(n, 4, e.m[k++]), M = r.bytes(n, 4, e.m[k++]);
-    yield [name, e, { P, N, C, M, U: e.uv !== undefined ? new Float32Array(r.bytes(n, 8, e.m[k++]).buffer) : null, D: e.col2 !== undefined ? r.bytes(n, 4, e.m[k++]) : null, I }];
-  }
+/** One mesh, and how many bytes it takes in the file. */
+function meshOf(r: Reader, e: Entry): Raw {
+  const n = e.vc; let k = 0; const I = r.list(e.ic, e.nr, !!e.i32), P = r.places(n, e.nu, e.lo, e.ext), N = e.n16 ? r.normals(n) : new Int8Array(r.bytes(n, 4, e.m[k++]).buffer), C = r.bytes(n, 4, e.m[k++]), M = r.bytes(n, 4, e.m[k++]);
+  return { P, N, C, M, U: e.uv !== undefined ? new Float32Array(r.bytes(n, 8, e.m[k++]).buffer) : null, D: e.col2 !== undefined ? r.bytes(n, 4, e.m[k++]) : null, I };
 }
+const listSize = (n: number, left: number, wide = false): number => n / 3 + left * (wide ? 3 : 2), meshSize = (e: Entry): number => listSize(e.ic, e.nr, e.i32) + e.nu * 6 + e.vc * (3 + 4 + 4 + 4 + (e.uv !== undefined ? 8 : 0) + (e.col2 !== undefined ? 4 : 0));
+/** Every mesh of a pack (WLP2), one at a time. */
+export function* meshesOf(buf: ArrayBuffer): Generator<[string, Entry, Raw]> { const { head, base } = headOf(buf), r = new Reader(buf, base); for (const [name, e] of Object.entries<Entry>(head.meshes)) yield [name, e, meshOf(r, e)]; }
+/** What a stream must be able to do (packs.ts): hand over the next n bytes. */ export interface Source { take(n: number): Promise<Uint8Array<ArrayBuffer>> }
+const u32 = (b: Uint8Array, at: number): number => new DataView(b.buffer, b.byteOffset).getUint32(at, true), headFrom = async (s: Source, top: Uint8Array): Promise<any> => JSON.parse(new TextDecoder().decode(await s.take(u32(top, 4))));
+/** The same from a stream, of which only one mesh is in memory at a time. `top` = the first eight bytes, which the reader needs to know what it is. */
+export async function* meshesFrom(s: Source, top: Uint8Array): AsyncGenerator<[string, Entry, Raw]> { const head = await headFrom(s, top); for (const [name, e] of Object.entries<Entry>(head.meshes)) yield [name, e, meshOf(new Reader(await s.take(meshSize(e)), 0), e)]; }
 /** The same for a plain pack (WLP1): views into the file where that is possible. */
 export function* plainMeshesOf(buf: ArrayBuffer): Generator<[string, Entry, Raw]> {
   const { head, base } = headOf(buf);
@@ -76,4 +80,8 @@ export function* midsOf(buf: ArrayBuffer): Generator<[string, Mid]> {
   for (const [name, e] of Object.entries<{ vc: number; sum: number; at: number; n: number; at2?: number; n2?: number; nr?: number; nr2?: number }>(head)) {
     const one = (at: number | undefined, n: number | undefined, left: number | undefined): Uint16Array | null => (!n ? null : small ? (r.list(n, left!, false) as Uint16Array) : new Uint16Array(buf, base + at!, n)); yield [name, { vc: e.vc, sum: e.sum, mid: one(e.at, e.n, e.nr), far: one(e.at2, e.n2, e.nr2) }];
   }
+}
+/** The small ones (WLC2) from a stream. */
+export async function* midsFrom(s: Source, top: Uint8Array): AsyncGenerator<[string, Mid]> {
+  const head = await headFrom(s, top); for (const [name, e] of Object.entries<{ vc: number; sum: number; n: number; n2?: number; nr?: number; nr2?: number }>(head)) { const one = async (n = 0, left = 0): Promise<Uint16Array | null> => (n ? (new Reader(await s.take(listSize(n, left)), 0).list(n, left, false) as Uint16Array) : null); yield [name, { vc: e.vc, sum: e.sum, mid: await one(e.n, e.nr), far: await one(e.n2, e.nr2) }]; }
 }

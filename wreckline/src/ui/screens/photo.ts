@@ -11,6 +11,7 @@ import { native } from '../../core/native';
 import { icon } from '../icons';
 import { logo } from '../logo';
 import type { Screen, Shell } from './common';
+import { at, rectOf, stage } from '../stage';
 
 const PIC = '<svg viewBox="0 0 24 24" class="ic" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.200h3.300l1.500-2.400h6.400l1.500 2.400H20c.600 0 1 .4 1 1v9c0 .6-.4 1-1 1H4c-.6 0-1-.4-1-1v-9c0-.6.4-1 1-1z"/><circle cx="12" cy="13.400" r="3.600"/></svg>';
 export const cameraIcon = (): SVGSVGElement => svg(PIC);
@@ -71,7 +72,8 @@ export class Photo implements Screen {
     [...this.seg.children].forEach((b, i) => b.classList.toggle('on', FRAMES[i][1] === this.frame)); this.stamp.classList.toggle('off', !this.photo || !this.name); this.tabs.get('name')!.classList.toggle('lit', this.name); this.fit();
   }
   /** The part of the screen that will be the picture. */
-  private fit(): void { const W = innerWidth, H = innerHeight, k = this.frame, w = k && k < W / H ? H * k : W, h = k && k > W / H ? W / k : H, x = (W - w) / 2, y = (H - h) / 2; Object.assign(this.lines.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); this.lines.classList.toggle('on', this.photo && !!k); Object.assign(this.stamp.style, { right: `${x + h * .035}px`, bottom: `${y + h * .035}px`, height: `${this.tall(w, h)}px` }); }
+  size(): void { this.fit(); }
+  private fit(): void { const W = stage.w, H = stage.h, k = this.frame, w = k && k < W / H ? H * k : W, h = k && k > W / H ? W / k : H, x = (W - w) / 2, y = (H - h) / 2; Object.assign(this.lines.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); this.lines.classList.toggle('on', this.photo && !!k); Object.assign(this.stamp.style, { right: `${x + h * .035}px`, bottom: `${y + h * .035}px`, height: `${this.tall(w, h)}px` }); }
   /** Height of the wordmark in a picture. */ private tall(w: number, h: number): number { return Math.min(h * .052, w * .034); }
   /** The shutter answers at once: a flash, the picture flies into the corner, a word. Then it is packed and handed to the phone. */
   private async save(): Promise<void> {
@@ -95,7 +97,7 @@ export class Photo implements Screen {
   private say(a: string, b: string): void { this.word.set(a); this.more.set(b); this.print.classList.remove('off'); }
   /** From where it was on the screen into the corner. */
   private show(c: HTMLCanvasElement): void {
-    const s = document.createElement('canvas'), h = 160; s.height = h; s.width = Math.round(h * c.width / c.height); s.getContext('2d')?.drawImage(c, 0, 0, s.width, h); this.thumb.replaceChildren(s); this.say('Got it', ''); const b = this.thumb.getBoundingClientRect(), L = this.lines.getBoundingClientRect(), k = L.height ? L.height / Math.max(1, b.height) : 5;
+    const s = document.createElement('canvas'), h = 160; s.height = h; s.width = Math.round(h * c.width / c.height); s.getContext('2d')?.drawImage(c, 0, 0, s.width, h); this.thumb.replaceChildren(s); this.say('Got it', ''); const b = rectOf(this.thumb), L = rectOf(this.lines), k = L.height ? L.height / Math.max(1, b.height) : 5;
     anim(this.thumb, [{ transform: `translate(${(L.left + L.width / 2 - b.left - b.width / 2).toFixed(1)}px,${(L.top + L.height / 2 - b.top - b.height / 2).toFixed(1)}px) scale(${(k * .92).toFixed(2)})`, opacity: .95 }, { transform: 'none', opacity: 1 }], 460, 'cubic-bezier(.3,.7,.2,1)');
   }
   private fade(s: number): void { clearTimeout(this.fades); this.fades = window.setTimeout(() => this.clear(), s * 1000); }
@@ -105,13 +107,13 @@ export class Photo implements Screen {
   // ---------------------------------------------------------------- fingers, mouse and keys
   private gestures(): void {
     const P = new Map<number, { x: number; y: number }>(), v = this.view; let gone = 0, moved = 0, t0 = 0, many = false; const two = (): { x: number; y: number; d: number } => { const [a, b] = [...P.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
-    v.addEventListener('pointerdown', (e) => { try { v.setPointerCapture(e.pointerId); } catch { /* test event */ } if (!P.size) { moved = 0; t0 = performance.now(); many = false; } P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size > 1) many = true; gone = 0; });
-    v.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!p) return; const H = innerHeight, r = this.r, dx = e.clientX - p.x, dy = e.clientY - p.y; moved += Math.abs(dx) + Math.abs(dy); if (moved < 7 && !many) return; if (this.again) this.clear(); /* another view: the next press is a new picture */ if (P.size === 1) { p.x = e.clientX; p.y = e.clientY; if ((e.buttons & 2) || e.shiftKey) r.slide(dx / H, dy / H); else if (!many) r.orbit(dx / H * 2.6, dy / H * 2.2); } else if (P.size === 2) { const a = two(); p.x = e.clientX; p.y = e.clientY; const b = two(); r.nearer(b.d / a.d); r.slide((b.x - a.x) / H, (b.y - a.y) / H); } });
+    v.addEventListener('pointerdown', (e) => { try { v.setPointerCapture(e.pointerId); } catch { /* test event */ } if (!P.size) { moved = 0; t0 = performance.now(); many = false; } P.set(e.pointerId, at(e)); if (P.size > 1) many = true; gone = 0; });
+    v.addEventListener('pointermove', (e) => { const p = P.get(e.pointerId); if (!p) return; const H = stage.h, r = this.r, f = at(e), dx = f.x - p.x, dy = f.y - p.y; moved += Math.abs(dx) + Math.abs(dy); if (moved < 7 && !many) return; if (this.again) this.clear(); /* another view: the next press is a new picture */ if (P.size === 1) { p.x = f.x; p.y = f.y; if ((e.buttons & 2) || e.shiftKey) r.slide(dx / H, dy / H); else if (!many) r.orbit(dx / H * 2.6, dy / H * 2.2); } else if (P.size === 2) { const a = two(); p.x = f.x; p.y = f.y; const b = two(); r.nearer(b.d / a.d); r.slide((b.x - a.x) / H, (b.y - a.y) / H); } });
     const end = (e: PointerEvent): void => { if (!P.delete(e.pointerId) || P.size) return; if (!many && moved < 7 && performance.now() - t0 < 350 && e.type === 'pointerup' && !gone++) this.hide(); }; v.addEventListener('pointerup', end); v.addEventListener('pointercancel', end);
     v.addEventListener('wheel', (e) => { e.preventDefault(); this.r.nearer(Math.exp(-e.deltaY * .0012)); }, { passive: false });
   }
   private drags(): void {
-    const grab = (e: HTMLElement, move: (k: number) => void, end: () => void, rail: HTMLElement): void => { let id = -1; const at = (q: PointerEvent): void => { const b = rail.getBoundingClientRect(); move(Math.min(1, Math.max(0, (q.clientX - b.left) / b.width))); }; e.addEventListener('pointerdown', (q) => { id = q.pointerId; try { e.setPointerCapture(id); } catch { /* test event */ } at(q); }); e.addEventListener('pointermove', (q) => { if (q.pointerId === id) at(q); }); const up = (q: PointerEvent): void => { if (q.pointerId === id) { id = -1; end(); } }; e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up); };
+    const grab = (e: HTMLElement, move: (k: number) => void, end: () => void, rail: HTMLElement): void => { let id = -1; const to = (q: PointerEvent): void => { const b = rectOf(rail); move(Math.min(1, Math.max(0, (at(q).x - b.left) / b.width))); }; e.addEventListener('pointerdown', (q) => { id = q.pointerId; try { e.setPointerCapture(id); } catch { /* test event */ } to(q); }); e.addEventListener('pointermove', (q) => { if (q.pointerId === id) to(q); }); const up = (q: PointerEvent): void => { if (q.pointerId === id) { id = -1; end(); } }; e.addEventListener('pointerup', up); e.addEventListener('pointercancel', up); };
     grab(this.track, (k) => { this.pend = k; this.root.classList.add('scrubs'); }, () => { this.root.classList.remove('scrubs'); this.r.scrub(this.pend ?? this.r.share(this.r.at), false); this.pend = null; }, this.track); grab(this.slide, (k) => this.set(k), () => this.sh.sound('move'), this.slide.firstElementChild as HTMLElement);
   }
   private keys(): void {

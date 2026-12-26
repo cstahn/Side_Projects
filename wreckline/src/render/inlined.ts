@@ -1,8 +1,8 @@
 /**
- * Packs that travel inside the page. In most builds they are data: addresses in the program. In the single file they stand beside the program as text nobody runs (vite.config.ts, 'packs-beside'):
- * a program of 45 MB is slow to read, and the browser would keep every pack twice for as long as the game runs. Here each one is taken out of the page when it is needed, and then it is gone.
+ * The single file has its packs beside the program, as text nobody runs, in pieces of 1 MB (vite.config.ts, 'packs'). render/packs.ts asks for them one after the other:
+ * a program with everything in it is slow to read, and the browser would keep every pack twice for as long as the game runs. Here each piece is taken out of the page when it is needed, and then it is gone.
  */
-/** The base64 text of a pack, or null when it is an ordinary file that must be fetched. Works once per pack. */
+/** The base64 text of a piece (#id) or of a data: address, or null when it is an ordinary file that must be fetched. Works once per piece. */
 export function inlined(url: string): string | null {
   if (url.startsWith('data:')) return url.slice(url.indexOf(',') + 1); if (!url.startsWith('#')) return null;
   const e = document.getElementById(url.slice(1)); if (!e) throw new Error(`Nothing inside the page is called ${url}`); const t = e.textContent ?? ''; e.remove(); return t;

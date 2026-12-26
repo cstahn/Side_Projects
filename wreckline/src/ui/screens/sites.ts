@@ -7,6 +7,7 @@ import { siteById } from '../../modes/crash/list';
 import { BigMap } from '../hud/mapview';
 import { SHAKE } from './events';
 import { Adviser, header, lightMark, type Screen, type Shell } from './common';
+import { rectOf } from '../stage';
 
 const PLACE: Record<string, string> = { ring: 'The Write-Off' }, place = (d: string) => DISTRICT[d]?.name ?? PLACE[d] ?? d;
 export class Sites implements Screen {
@@ -22,7 +23,7 @@ export class Sites implements Screen {
     this.box.append(this.map.s.c); this.root.append(header(sh, 'Crash', el('span', 'si-say', 'Cause the biggest pile-up you can.'), this.good.root, el('div', 'tagb', icon('trophy'), t)), this.list, this.more, el('div', 'si-right', this.box, el('div', 'si-card pl', el('div', 'si-h', el('div', '', el('div', 'si-dl', b, this.lit), a), el('div', 'si-best', el('small', '', 'BEST BILL'), e)), c, el('div', 'si-star', icon('star'), d), med), el('div', 'si-foot', drive, this.go)));
   }
   enter(): void {
-    const g = this.sh.g; this.cards = siteCards(g); this.map.sites = this.cards; const r = this.box.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.map.open(g); const gold = this.cards.filter((c) => c.medal === 3).length; this.tally.set(`${gold} OF ${this.cards.length} GOLD`);
+    const g = this.sh.g; this.cards = siteCards(g); this.map.sites = this.cards; this.size(); this.map.open(g); const gold = this.cards.filter((c) => c.medal === 3).length; this.tally.set(`${gold} OF ${this.cards.length} GOLD`);
     this.rows.clear(); this.list.replaceChildren(); let last = '';
     for (const c of this.cards) {
       if (c.district !== last) { last = c.district; const h = el('small', 'si-d', place(c.district)); h.style.setProperty('--c', DISTRICT[c.district]?.neon ?? '#ff8a2e'); this.list.append(h); }
@@ -41,5 +42,6 @@ export class Sites implements Screen {
     const c = this.at, sh = this.sh; if (!c) { sh.play('pileup', 'crash'); return; } if (c.open && c.ready && c.pos) { const to = { kind: 'site' as const, id: c.id, name: c.name, pos: c.pos }; if (sh.canDrive) sh.drive(to); else { sh.g.modes.setGoal?.(to); sh.play('pileup', 'crash'); } return; }
     sh.sound('no'); sh.note('LOCKED', !c.ready ? 'THIS SITE IS STILL BEING BUILT' : `LEVEL ${c.level}, OR MORE MEDALS`, 'bad'); anim(this.go, SHAKE, 260);
   }
+  size(): void { const r = rectOf(this.box); this.w = r.width; this.h = r.height; }
   update(dt: number): void { this.more.classList.toggle('off', this.list.scrollTop + this.list.clientHeight > this.list.scrollHeight - 8); this.map.update(this.sh.g, this.w, this.h, dt); }
 }

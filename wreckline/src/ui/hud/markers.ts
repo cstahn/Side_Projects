@@ -5,6 +5,8 @@ import { distXZ } from '../../core/math';
 import { Flag, Txt, anim, commas, el, hex, nick, title } from '../dom';
 import { distanceText } from './arrow';
 import { project, scr } from './project';
+import { rectOf } from '../stage';
+import { layout } from '../layout';
 
 class Pin {
   readonly root: HTMLElement; private t: Txt; private on: Flag; private edge: Flag; private bare: Flag; private px = 1e9; private py = 1e9; private arrow = el('i', 'pin-a');
@@ -14,7 +16,7 @@ class Pin {
   /** `led`: the big arrow leads there by road. Then this only marks the thing itself, while it can be seen, without a second distance. */
   place(g: Game, p: V3, w: number, h: number, l: number, r: number, lift: number, led = false, top = 0, u = 1): void {
     project(g, p, w, h, lift); let x = scr.x, y = scr.y; const back = scr.behind; if (back) { x = x < w / 2 ? -w : 2 * w; y = h * 0.3; }         // behind: point to the nearer side
-    const cx = Math.min(w - r, Math.max(l, x)), cy = Math.max(Math.abs(cx - w / 2) < 170 * u ? top + 32 * u : 0, Math.min(h * 0.36, Math.max(h * 0.27, y))), off = back || cx !== x; if (led && off) { this.on.set(false); return; } this.on.set(true); this.edge.set(off); this.bare.set(led);
+    const cx = Math.min(w - r, Math.max(l, x)), cy = Math.max(Math.abs(cx - w / 2 - layout.off) < 170 * u ? top + 32 * u : 0, Math.min(h * 0.36, Math.max(h * 0.27, y))), off = back || cx !== x; if (led && off) { this.on.set(false); return; } this.on.set(true); this.edge.set(off); this.bare.set(led);
     if (off) { const a = Math.round((Math.atan2(y - cy, x < w / 2 ? -Math.max(1, cx - x) : Math.max(1, x - cx)) * 180) / Math.PI); this.arrow.style.transform = `rotate(${a}deg)`; }
     const X = Math.round(cx), Y = Math.round(cy); if (X !== this.px || Y !== this.py) { this.px = X; this.py = Y; this.root.style.transform = `translate(${X}px,${Y}px)`; } this.t.set(distanceText(distXZ(p, g.vehicles.player.pos), g.settings.v.units === 'mph'));
   }
@@ -34,7 +36,7 @@ export class Markers {
   /** Would a word this wide lie on a panel, the sign or a call-out? */
   private shut(x: number, hw: number, y0: number): boolean {
     const u = this.u, w = this.w, X = this.flip ? w - x : x, P = this.panel; if (X - hw < P.x + 6 * u && y0 < P.y) return true; if (this.job && X - hw < this.job && y0 < this.jobY * u) return true;
-    if (X + hw > w - P.r && y0 < (this.button ? this.h - 150 * u : 142 * u)) return true; return y0 < this.top && Math.abs(x - w / 2) < 95 * u + hw;
+    if (X + hw > w - P.r && y0 < (this.button ? this.h - 150 * u : 142 * u)) return true; return y0 < this.top && Math.abs(x - w / 2 - layout.off) < 95 * u + hw;
   }
   /** Bottom of the sign and the call-out under it, in pixels: nothing in the middle stands higher than this. */ top = 0; /** A vehicle was won: nothing else pops up beside it. */ hush = false;
 
@@ -54,14 +56,14 @@ export class Markers {
   private hands: { l: number; r: number; t: number; b: number }[] = []; private handsAt = -1e9;
   private thumbs(): readonly { l: number; r: number; t: number; b: number }[] {
     const now = performance.now(); if (now - this.handsAt < 200) return this.hands; this.handsAt = now; this.hands.length = 0; const ui = this.root.closest('#ui'); if (!ui || ui.classList.contains('cr-rest')) return this.hands;
-    for (const e of ui.querySelectorAll('.touch.on :is(.pad:not(.off):not(.gone), .st-l)')) { const q = e.getBoundingClientRect(); if (q.width > 8 && q.height > 8) this.hands.push({ l: q.left, r: q.right, t: q.top, b: q.bottom }); } return this.hands;
+    for (const e of ui.querySelectorAll('.touch.on :is(.pad:not(.off):not(.gone), .st-l)')) { const q = rectOf(e); if (q.width > 8 && q.height > 8) this.hands.push({ l: q.left, r: q.right, t: q.top, b: q.bottom }); } return this.hands;
   }
   /** The highest button or stick that a price of this size would touch there, or null. */
   private onThumb(x: number, y: number, w2: number, h2: number): { t: number } | null { const u = this.u; let top: { t: number } | null = null; for (const q of this.thumbs()) if (x + w2 > q.l - 3 * u && x - w2 < q.r + 3 * u && y + h2 > q.t && y - RISE * u - h2 < q.b && (!top || q.t < top.t)) top = q; return top; }
   private price(x: number, y: number, v: number): void {
     const now = performance.now(), u = this.u, K = this.keep, size = () => { h2 = (v >= 300000 ? 17 : v >= 100000 ? 12 : 9.5) * u; w2 = (commas(v).length + 1) * h2 * 0.54; }; let h2 = 0, w2 = 0, at: Tag | null = null; size();
-    const fit = () => { x = Math.min(this.w - w2 - 8 * u, Math.max(w2 + 8 * u, x)); y = Math.min(this.h * 0.8, Math.max((Math.abs(x - this.w / 2) < 150 * u + w2 ? CLEAR : 150) * u + RISE * u + h2, y)); if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) y = K.y + K.h + RISE * u + h2 + 4 * u; const Y = this.you; if (Y?.on && Math.abs(Y.x - x) < w2 + 18 * u && y + h2 > Y.y0 && y - RISE * u - h2 < Y.y1) { const s = Y.x + w2 + 22 * u < this.w - w2 - 8 * u && (x >= Y.x || Y.x - w2 - 22 * u < w2 + 8 * u) ? 1 : -1; x = Y.x + s * (w2 + 22 * u); }
-      for (let i = 0; i < 3; i++) { const q = this.onThumb(x, y, w2, h2); if (!q) break; y = q.t - h2 - 5 * u; const m = this.w / 2; if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) x = K.x + (K.x > m ? -1 : 1) * (K.w + w2 + 5 * u); /* beside the marker, towards the middle */ if (Math.abs(x - m) < 150 * u + w2) y = Math.max(y, (CLEAR + RISE) * u + h2); } };
+    const fit = () => { x = Math.min(this.w - w2 - 8 * u, Math.max(w2 + 8 * u, x)); y = Math.min(this.h * 0.8, Math.max((Math.abs(x - this.w / 2 - layout.off) < 150 * u + w2 ? CLEAR : 150) * u + RISE * u + h2, y)); if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) y = K.y + K.h + RISE * u + h2 + 4 * u; const Y = this.you; if (Y?.on && Math.abs(Y.x - x) < w2 + 18 * u && y + h2 > Y.y0 && y - RISE * u - h2 < Y.y1) { const s = Y.x + w2 + 22 * u < this.w - w2 - 8 * u && (x >= Y.x || Y.x - w2 - 22 * u < w2 + 8 * u) ? 1 : -1; x = Y.x + s * (w2 + 22 * u); }
+      for (let i = 0; i < 3; i++) { const q = this.onThumb(x, y, w2, h2); if (!q) break; y = q.t - h2 - 5 * u; const m = this.w / 2 + layout.off; if (K?.on && Math.abs(K.x - x) < K.w + w2 + 4 * u && y + h2 > K.y - K.h && y - RISE * u - h2 < K.y + K.h) x = K.x + (K.x > m ? -1 : 1) * (K.w + w2 + 5 * u); /* beside the marker, towards the middle */ if (Math.abs(x - m) < 150 * u + w2) y = Math.max(y, (CLEAR + RISE) * u + h2); } };
     fit(); for (let n = 0; n < 6; n++) {
       const t = this.tags.find((q) => q !== at && q.until > now && Math.abs(q.x + q.dx - x) < q.w + w2 + 4 * u && Math.abs(q.y + q.dy - y) < q.h + h2 + RISE * u); if (!t) break; if (now - t.at < 700) { v += t.v; if (!at) { x = t.x + t.dx; y = t.y + t.dy; } } /* one that is nearly gone just goes */ if (at) this.drop(at); at = t; size(); fit();
     }
@@ -87,7 +89,7 @@ export class Markers {
     const now = performance.now(), v = price ? parseInt(price[1].replace(/,/g, ''), 10) : 0, big = v >= 300000 ? 2 : v >= 100000 ? 1 : 0, u = this.u; let k = this.tags[0]; for (const t of this.tags) { if (t.until < now) { k = t; break; } if (t.until < k.until) k = t; }
     x = Math.min(this.w - 70 * u, Math.max(70 * u, x)); y = Math.min(this.h * 0.8, Math.max(this.h * (price ? 0.38 : 0.29), y)); const h2 = (big === 2 ? 17 : big ? 12 : 9.5) * u, w2 = text.length * h2 * 0.52;
     for (let i = 0; i < 4; i++) for (const t of this.tags) if (t !== k && t.until > now && Math.abs(t.x - x) < t.w + w2 && Math.abs(t.y - y) < t.h + h2) y = t.y - t.h - h2 - 1;   // stack upwards, never on top of each other
-    if (Math.abs(x - this.w / 2) < 170 * u) y = Math.max(y, this.top + h2 + 6 * u);
+    if (Math.abs(x - this.w / 2 - layout.off) < 170 * u) y = Math.max(y, this.top + h2 + 6 * u);
     { const K = this.keep; if (K?.on && Math.abs(K.x - x) < K.w + w2 && Math.abs(K.y - y) < K.h + h2) y = K.y + K.h + h2 + 3; }
     if (price && y < this.h * 0.33) y = this.h * (0.42 + 0.05 * (this.odd = (this.odd + 1) % 4));
     k.v = k.dx = k.dy = 0; k.e.style.translate = ''; k.x = x; k.y = y; k.w = w2; k.h = h2; k.until = now + (price ? 1000 : 900); k.t.set(text); k.e.className = 'ptag' + (price ? ' price b' + big : text[0] === '-' ? ' minus' : ''); const T = (dy: number, s: number) => `translate(${x.toFixed(1)}px,${(y + dy).toFixed(1)}px) translate(-50%,-50%) scale(${s})`;
@@ -113,7 +115,7 @@ export class Markers {
     if (this.sumOn && performance.now() > this.sumHold) { this.sumOn = false; this.calm(); anim(this.sum, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${Math.round(-46 * this.u)}px) scale(.5)`, opacity: 0.1 }], 240, 'cubic-bezier(.5,0,.9,.5)'); }
     if (v.next && !arrow && !g.vehicles.player.wrecked) this.next.place(g, v.next, w, h, l, r, 5, false, this.top, this.u); else this.next.hide(); if (t) this.task.place(g, t, w, h, l, r, 3.4, arrow && !!v.nextName, this.top, this.u); else this.task.hide();
     // the name stands on the pillar you are driving to
-    { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700 && !(d < 85 && (G as { kind?: string }).kind === 'rival'); /* the name tag of a racer is over the car already */ if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(title(G!.name)); const hw = (G!.name.length * 3.9 + 12) * this.u, X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, Math.abs(scr.x - w / 2) < 95 * this.u + hw ? this.top + 30 * this.u : 0, scr.y)); this.flagOn.set(!this.shut(X, hw, Y - 22 * this.u) && !(Math.abs(this.task.x - X) < hw + 34 * this.u && Math.abs(this.task.y - Y) < 44 * this.u)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
+    { const G = this.goal, d = G ? distXZ(G.pos, g.vehicles.player.pos) : 0; let ok = !!G && d < 700 && !(d < 85 && (G as { kind?: string }).kind === 'rival'); /* the name tag of a racer is over the car already */ if (ok) { project(g, G!.pos, w, h, 9); ok = !scr.behind && scr.x > insetX + 90 * this.u && scr.x < w - insetX - 90 * this.u && scr.y < h * 0.62; } if (this.flagOn.set(ok) || ok) { if (ok) { this.flagT.set(title(G!.name)); const hw = (G!.name.length * 3.9 + 12) * this.u, X = Math.round(scr.x), Y = Math.round(Math.max(h * 0.34, Math.abs(scr.x - w / 2 - layout.off) < 95 * this.u + hw ? this.top + 30 * this.u : 0, scr.y)); this.flagOn.set(!this.shut(X, hw, Y - 22 * this.u) && !(Math.abs(this.task.x - X) < hw + 34 * this.u && Math.abs(this.task.y - Y) < 44 * this.u)); if (X !== this.fx || Y !== this.fy) { this.fx = X; this.fy = Y; this.flag.style.transform = `translate(${X}px,${Y}px) translate(-50%,-100%)`; } } } }
     const L = g.rivals.list, me = g.vehicles.player.pos, mx = insetX + 26, u = this.u, P = g.powerups as unknown as { threat?(v: unknown): { id: string } | null }; this.used.length = 0; for (const p of [this.task, this.next]) if (p.x < 1e8) this.used.push(p.x, p.y);
     for (let i = 0; i < this.names.length; i++) {
       const n = this.names[i], q = L[i]; if (!q) { n.on.set(false); continue; } const d = distXZ(q.vehicle.pos, me), bomb = P.threat?.(q.vehicle)?.id === 'hotpotato'; let ok = d < (bomb ? 170 : 85) && (bomb || !this.lean || Math.abs(q.place - v.place) < 2); if (ok) { const H = q.vehicle.def.half.y * 2; project(g, q.vehicle.pos, w, h, H * 0.5); ok = scr.depth > 4.5 && scr.x > 0 && scr.x < w && scr.y < h * 0.92; /* the car itself is in the picture: beside the camera or under it, its name would hang over the road far ahead */ if (ok) project(g, q.vehicle.pos, w, h, Math.min(1.9, H + 0.45) + d * 0.012); ok &&= !scr.behind && scr.x > mx + 20 && scr.x < w - mx - 20 && scr.y > h * 0.27 && scr.y < h * 0.7 && !this.shut(scr.x, ((bomb ? 11 : 0) + Math.min(10, q.name.length) + 2) * 4 * u + 8 * u, scr.y - 21 * u) && !(this.bomb && Math.abs(scr.x - w / 2) < 80 * this.u); }

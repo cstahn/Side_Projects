@@ -8,7 +8,8 @@ import { tellHost } from './core/native';
 import { createSave } from './core/save';
 import { createSettings, nightLight } from './core/settings';
 import { initRapier, Physics } from './physics/physics';
-import { Assets, grabPack } from './render/assets';
+import { Assets } from './render/assets';
+import { breath, soon } from './render/packs';
 import { CameraRig } from './render/camera';
 import { Gfx } from './render/gfx';
 import { loadSurface } from './render/textures';
@@ -17,11 +18,13 @@ import { LAYERS } from './render/layers';
 import { U } from './render/midnight';
 import { Studs } from './render/studs';
 import { createSky } from './render/sky';
+import { skyReady } from './render/skydome';
 import { createFx } from './fx/fx';
 import { createAudio } from './audio/audio';
 import { createVehicles } from './vehicle/vehicles';
 import { arcLimit, type Car } from './vehicle/sim';
 import { VehicleView } from './vehicle/view';
+import { DEFS, HEAVY_IDS, TRAFFIC_IDS } from './vehicle/defs';
 import { createWorldAsync } from './world/world';
 import { createProps } from './world/props';
 import { createSetPieces } from './world/setpieces';
@@ -46,10 +49,14 @@ import propsUrl from '../public/assets/props.bin?url';
 import midsUrl from '../public/assets/cars_mid.bin?url';
 /** Each district may add breakable things and set pieces. They must be known before a baked map refers to them. */
 import.meta.glob(['./world/propdefs-*.ts', './world/setpieces/*.ts'], { eager: true });
+/** The baked island (world.ts reads it). */
+const cityUrl = Object.values(import.meta.glob<string>('../public/assets/map.bin', { query: '?url', import: 'default', eager: true }))[0];
 /** Extra model packs, one per district: public/assets/map_<district>.bin */
 const mapPacks = import.meta.glob<string>('../public/assets/map_*.bin', { query: '?url', import: 'default', eager: true });
 
 export const STEP = 1 / 60;
+/** Names the steps of loading for tools/phone.mjs, which draws up what each one costs in memory. */
+const mark = (step: string): void => { performance.mark?.('load: ' + step); };
 /** What automatic gas drives a booked corner at: the careful speed, a little more where the arc that is waiting has room for it. */
 const roomy = (p: Car, half = 8): boolean => half > 5 && p.corner.ox ** 2 + p.corner.oz ** 2 >= 9; /* into a street of two lanes nobody hurries */
 const calmOf = (p: Car, vc: number, half?: number): number => !roomy(p, half) ? vc : (p.corner.on && p.corner.wait ? clamp(arcLimit(p) * 0.86, vc, vc * 1.09) : Math.max(vc, Math.min(p.corner.calm, vc * 1.09)));
@@ -67,10 +74,14 @@ export class WreckGame implements Game {
   /** ms spent per frame in game logic, for the performance readout. */
   readonly cost = { sim: 0, physics: 0, draw: 0, steps: 0 };
 
-  async init(canvas: HTMLCanvasElement, progress: (p: number, what: string) => void): Promise<void> {
-    progress(.02, 'Warming up'); this.gfx = new Gfx(canvas, this.settings.v.quality); await initRapier(); progress(.15, 'Cars');
-    const [a, b, c] = await Promise.all([grabPack(carsUrl), grabPack(propsUrl), grabPack(midsUrl)]); this.assets.addPack(a); this.assets.addPack(b); this.assets.addMids(c); for (const p of await Promise.all(Object.values(mapPacks).map(grabPack))) this.assets.addPack(p); progress(.35, 'Paint');
-    const s0 = await loadSurface(this.gfx.renderer, { size: this.gfx.level === 'low' ? 256 : undefined }); U.uTex.value = s0.tex; U.uAlb.value = s0.alb; U.uNrm.value = s0.nrm; for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
+  private tell: (p: number, what: string) => void = () => {};
+  /** The last fifth of the loading bar: the graphics chip makes its programs, one after the other on a phone. */
+  async warm(): Promise<void> { mark('shaders'); await this.gfx.warm((p) => this.tell(.8 + p * .2, 'Shaders')); }
+  async init(canvas: HTMLCanvasElement, tell: (p: number, what: string) => void): Promise<void> {
+    let was = ''; const progress = (p: number, what: string): void => { if (what !== was) mark((was = what)); tell(p * .8, what); }; this.tell = tell;
+    progress(.02, 'Graphics'); this.gfx = new Gfx(canvas, this.settings.v.quality); progress(.04, 'Sky'); await Promise.race([skyReady, breath(8000)]); /* it began by itself; everything big comes one after the other */ progress(.1, 'Physics'); soon(carsUrl); await initRapier(); progress(.15, 'Cars');
+    await this.assets.load([carsUrl, propsUrl, midsUrl, ...Object.values(mapPacks)], (p) => progress(.15 + p * .2, 'Cars')); const mine = DEFS[this.save.d.car || 'rivet']?.model; await this.assets.fold(Object.values(DEFS).map((d) => d.model).filter((m) => m !== mine && !(TRAFFIC_IDS as readonly string[]).includes(m) && !(HEAVY_IDS as readonly string[]).includes(m))); /* only the car that is driven lies open */ progress(.35, 'Paint'); await breath(); // one pack after the other, a mesh at a time. soon() = the first piece of the next one comes over the net meanwhile
+    soon(cityUrl); const s0 = await loadSurface(this.gfx.renderer, { size: this.gfx.level === 'low' ? 256 : undefined, onProgress: (p) => progress(.35 + p * .2, 'Paint') }); U.uTex.value = s0.tex; U.uAlb.value = s0.alb; U.uNrm.value = s0.nrm; for (const l of Object.values(LAYERS) as any[]) if (l?.cells) U.uCells.value[l.index].set(l.cells[0], l.cells[1]); progress(.55, 'City');
     const g: Game = this; this.physics = new Physics(this.events); this.input = new Input(g); this.haptics = createHaptics(g);
     this.vehicles = createVehicles(g); this.props = createProps(g); this.setpieces = createSetPieces(g); this.world = await createWorldAsync(g, (q, what) => progress(.55 + q * .25, what)); const graph = (this.world as unknown as { graph?: LaneGraph }).graph; if (graph) this.studs = new Studs(graph, this.gfx.scene); progress(.8, 'Traffic');
     this.traffic = createTraffic(g); this.rivals = createRivals(g); this.powerups = createPowerups(g); this.tasks = createTasks(g); this.score = createScore(g); this.sky = createSky(g); this.camera = new CameraRig(g); this.fx = createFx(g); this.audio = createAudio(g); this.view = new VehicleView(g); this.modes = createModes(g); this.respawn = createRespawn(g); this.ui = createUi(g); this.bot = new Bot(g);
@@ -113,9 +124,9 @@ export class WreckGame implements Game {
     this.modes.light.home(); this.camera.mode = 'menu'; this.camera.look = { yaw: 3.55, pitch: .085, dist: 8.3 }; /* its face, and behind it the shops of Meridian Avenue */ this.ui.show('menu'); }
   /** Things that are otherwise made at their first use are made now and stay hidden, so that gfx.warm() builds their shaders behind the loading bar and not in the first second of a race. */
   prime(): void {
-    this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime(); (this.powerups as unknown as { art: { warm(): void } }).art.warm();
+    mark('prime'); this.view.prime(); const m = this.modes, pile = (m as unknown as { rules: { pileup: CrashMode } }).rules.pileup; m.columns.make(); m.raceRules.guide.make(); m.roam.marks.make(); m.roam.marks.show(false); pile.road.make(); (this.tasks as unknown as { gear: Gear }).gear.makeBeams(); new BombClock(this.gfx.scene).prime(); (this.powerups as unknown as { art: { warm(): void } }).art.warm();
     (this.world as unknown as { horizon?: { under: { build(): void } } }).horizon?.under.build(); // the sea bed, for the first car that dives (private there, because its file is part of the map fingerprint)
-    (this.ui as unknown as { hud: { map: { prime(w: Game['world']): void } } }).hud.map.prime(this.world); // the round map with its sea: 0.05 s here instead of a hitch in the first drive
+    (this.ui as unknown as { hud: { map: { prime(w: Game['world']): void } } }).hud.map.prime(this.world); /* the round map with its sea: 0.05 s here instead of a hitch in the first drive */ mark('smoke');
   }
   /** The garage needs a clear place, wherever the run ended: never a rail across the car or the wreck of somebody else in front of it. */
   stage(): void {

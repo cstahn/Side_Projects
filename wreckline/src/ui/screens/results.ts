@@ -14,6 +14,7 @@ import { prizes } from '../hud/brought';
 import { GUARD } from '../taps';
 import { bestTime, eventOf, keepTime, scoreNow } from '../points';
 import { LevelBadge, stars, type Room, type Screen, type Shell } from './common';
+import { rectOf, stage } from '../stage';
 
 export class Results implements Screen {
   readonly root = el('section', 'scr s-results'); private head: Txt; private sub: Txt; private pts = 0; private diff = el('div', 're-diff'); private headE: HTMLElement; private star = el('div', 're-stars'); private score = new Digits('re-num', 11); private rows = el('div', 're-rows'); private order = el('div', 're-order pl'); private recs = el('div', 're-recs'); private lvl = new LevelBadge(); private tip = el('div', 're-tip'); private tipT: Txt; private tipH: HTMLElement; private pay = el('div', 're-pay'); private payT: Txt; private un = el('div', 're-un'); private retry: HTMLElement; private kb = el('kbd'); private drive: HTMLElement; private next: HTMLElement;
@@ -24,7 +25,7 @@ export class Results implements Screen {
   /** Two lines at most and never cut in the middle of a name: what finds no room there is counted. */
   private also(cards: number): void {
     const L = this.names.slice(cards).map((n) => n.replace(/ /g, '\u00a0')), M = this.more; M.style.display = L.length ? '' : 'none'; M.textContent = L.length ? `Also: ${L.join(', ')}` : ''; if (!L.length) return;
-    const two = (parseFloat(getComputedStyle(M).lineHeight) || 1e9) * 2.4; for (let n = L.length - 1; n > 0 && M.getBoundingClientRect().height > two; n--) M.textContent = `Also: ${L.slice(0, n).join(', ')} +${L.length - n}\u00a0more`;
+    const two = (parseFloat(getComputedStyle(M).lineHeight) || 1e9) * 2.4; for (let n = L.length - 1; n > 0 && rectOf(M).height > two; n--) M.textContent = `Also: ${L.slice(0, n).join(', ')} +${L.length - n}\u00a0more`;
   }
   private raced = ''; private r: RunResult | null = null; private t = 0; private done = true; private lines: { e: HTMLElement; b: Txt; v: number; at: number; f: (n: number) => string; on: boolean }[] = []; private from = 0; private lit = 0; private lv = 0; private tick = 0;
   /** The last seconds once more (src/replay). */ private film: HTMLElement;
@@ -96,11 +97,11 @@ export class Results implements Screen {
     const next = goals[r.stars] ?? 0, had = goals.filter((q) => B.best >= q).length, say = (L: string[]) => L[Math.floor(pts) % L.length]; if (r.stars > had) return say([['A STAR IN YOUR POCKET', 'THAT EARNED A STAR'], ['TWO STARS TONIGHT', 'THAT MAKES TWO STARS'], ['ALL THREE STARS', 'THREE STARS, NO NOTES']][Math.min(3, r.stars) - 1]); if (B.best > 0 && pts > B.best) return say(['BEST RUN EVER', 'NEVER BEEN BETTER']); return next && pts > next * 0.8 ? say(['SO CLOSE TO A STAR', 'ONE MORE BUS FOR A STAR']) : r.headline;
   }
   /** The car stands between the column of numbers and the cards, under the title and above the buttons. */
-  free(): Room { const B = (q: string) => this.root.querySelector(q)!.getBoundingClientRect(), N = B('.re-n'), R = B('.re-r'), g = (R.left - N.right) * 0.04; return [N.right + g, N.top, R.left - g, B('.re-b').top - 4]; }
+  free(): Room { const B = (q: string) => rectOf(this.root.querySelector(q)!), N = B('.re-n'), R = B('.re-r'), g = (R.left - N.right) * 0.04; return [N.right + g, N.top, R.left - g, B('.re-b').top - 4]; }
   /** Nothing ever runs under the buttons: on a small screen the least important lines stay away, whatever a run has brought. */
   private fit(): void {
-    const W = window.innerWidth, H = window.innerHeight; if (W === this.fitW && H === this.fitH) return; this.fitW = W; this.fitH = H; const end = this.root.querySelector('.re-b')!.getBoundingClientRect().top - 6; if (end < 60) return;
-    const L = [...this.rows.children] as HTMLElement[], R = [...this.recs.children] as HTMLElement[], U = ([...this.un.children] as HTMLElement[]).filter((x) => x !== this.more), all = [...L, ...R, ...U, ...this.un.querySelectorAll<HTMLElement>('.un.car div span'), this.word, this.order]; for (const e of all) e.style.display = ''; this.also(this.shown); const over = (e: HTMLElement) => e.getClientRects().length > 0 && e.getBoundingClientRect().bottom > end, hide = (e: HTMLElement | undefined) => { if (e) e.style.display = 'none'; };
+    const W = stage.w, H = stage.h; if (W === this.fitW && H === this.fitH) return; this.fitW = W; this.fitH = H; const end = rectOf(this.root.querySelector('.re-b')!).top - 6; if (end < 60) return;
+    const L = [...this.rows.children] as HTMLElement[], R = [...this.recs.children] as HTMLElement[], U = ([...this.un.children] as HTMLElement[]).filter((x) => x !== this.more), all = [...L, ...R, ...U, ...this.un.querySelectorAll<HTMLElement>('.un.car div span'), this.word, this.order]; for (const e of all) e.style.display = ''; this.also(this.shown); const over = (e: HTMLElement) => e.getClientRects().length > 0 && rectOf(e).bottom > end, hide = (e: HTMLElement | undefined) => { if (e) e.style.display = 'none'; };
     const last = (q: string) => L.find((e) => e.firstElementChild?.textContent?.toLowerCase().startsWith(q)); for (const e of [last('smash'), last('best chain'), R[1], last('places'), last('wrecks'), last('trick'), R[2], R[0], last('best time')]) { if (!over(this.rows)) break; hide(e); }
     const right = this.root.querySelector<HTMLElement>('.re-r')!; const buys = this.word.classList.contains('buys'); for (const e of [...(buys ? [] : [this.word]), this.un.querySelector<HTMLElement>('.un.car div span') ?? undefined, this.order, ...U.slice(1).reverse(), this.more, this.word]) { if (!over(right)) break; hide(e); const i = e ? U.indexOf(e) : -1; if (i > 0) this.also(i); }
   }

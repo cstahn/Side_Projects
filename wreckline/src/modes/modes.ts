@@ -10,7 +10,7 @@
  */
 import type { Game, Goal, IModes, ModeView, RunResult, Standing } from '../core/contracts';
 import type { ModeId, V3, Vehicle } from '../core/types';
-import { applyRun, CARS, eventOpen, rewardFor } from '../tasks/economy';
+import { applyRun, CARS, eventOpen, payHalfway, rewardFor } from '../tasks/economy';
 import { clamp, lerp } from '../core/math';
 import { eventById, FREE, pickEvent, RUSH, rushFor, type EventDef } from './events';
 import { crashEvent } from './crash/event';
@@ -115,12 +115,9 @@ export class Modes implements IModes {
   /** `later`: another run begins at once, so what is unlocked now is told with its results, not in the middle of it. */
   private leave(later = false): void {
     if (!this.returning) this.here();
-    const g = this.g, T = this.tally, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { this.light.leave(); g.score.bank(true); this.session = { score: g.score.total, cells: g.score.mayhem, ...this.roam.where(), broken: this.broken }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
+    const g = this.g, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { this.light.leave(); g.score.bank(true); this.session = { score: g.score.total, cells: g.score.mayhem, ...this.roam.where(), broken: this.broken }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
     if (this.shotOn) { this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
-    const r = this.blank(), duel = !!this.event.duel; if (sec > (duel ? 10 : 25) && this.view.phase !== 'intro' && (g.score.total > 0 || T.smashes + T.wrecks > 0)) { // no stars, no place, no flat bonus: quitting is never the better deal
-      r.score = Math.max(0, r.score - had); r.scrap = Math.max(duel ? 25 : 1, Math.round((Math.min(50, (T.smashes * 60) / sec) + Math.min(60, (T.wrecks * 480) / sec)) * (sec / 60) * 0.6)); r.notoriety = Math.max(1, Math.round(rewardFor({ ...r, bestChain: 0 }, sec).notoriety * 0.7 - 100));
-      applyRun(g.save, r, { eventId: this.event.mode === 'roam' ? this.event.id : undefined, seconds: sec, later });
-    }
+    const r = this.blank(); if (this.view.phase !== 'intro') payHalfway(g.save, r, sec, { had, duel: !!this.event.duel, eventId: this.event.mode === 'roam' ? this.event.id : undefined, later });
     if (roam) this.count_(r, later);
   }
   private blank(): RunResult { const T = this.tally; return { mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }

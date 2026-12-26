@@ -3,6 +3,7 @@
  * The picture inside is what you get, the colour of the rim and the dots under the picture (one to three) say how rare it is.
  */
 import * as THREE from 'three';
+import { freed } from '../render/weave';
 import type { Game } from '../core/contracts';
 import type { Lane, V3, Vehicle } from '../core/types';
 import { U } from '../render/midnight';
@@ -87,7 +88,7 @@ function iconTexture(): THREE.Texture {
     for (const e of powerIcon(id).querySelectorAll('path,circle')) { const f = e.getAttribute('fill'), col = f && f !== 'currentColor' ? '#000' : e.classList.contains('k') ? '#0f0' : '#f00'; let p: Path2D; if (e.tagName === 'circle') { p = new Path2D(); p.arc(+e.getAttribute('cx')!, +e.getAttribute('cy')!, +e.getAttribute('r')!, 0, 7); } else p = new Path2D(e.getAttribute('d') ?? ''); x.fillStyle = col; x.fill(p, e.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : 'nonzero'); }
     x.restore();
   });
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.NoColorSpace; t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return freed(t);
 }
 
 export class Pickups {

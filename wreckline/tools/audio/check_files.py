@@ -7,7 +7,7 @@ def dec(f, raw):
 def shift(x): i = int(np.argmax(np.abs(x[:int(R * .145), 0]))); return i / R - PULSE, abs(x[i, 0])
 def seam(x, a, l):
     i, j = int(round(a * R)), int(round((a + l) * R)); d = np.abs(np.diff(x[i:j], axis=0)).max(1); return float(np.abs(x[j - 1] - x[i]).max() / (np.quantile(d, .999) + 1e-9)), float(np.sqrt(np.mean((x[i:i + 960] - x[j:j + 960]) ** 2)) / (np.sqrt(np.mean(x[i:j] ** 2)) + 1e-9))
-loops = [(k, *v[:3]) for g in ('loops', 'engines') for k, v in man[g].items()] + [(f'{t}.{s}', *v) for t, m in man['music'].items() for s, v in m['stems'].items()]
+loops = [(k, *v[:3]) for g in ('loops', 'engines') for k, v in man[g].items()] + [(f'{t}.{s}' + ('' if k == 'stems' else ' side'), *v) for t, m in man['music'].items() for k in ('stems', 'wide') for s, v in m[k].items()]
 files = {l[1] for l in loops} | {v[0] for v in man['clips'].values()}; X = {}
 for f in sorted(files):
     a, b = dec(f, False), dec(f, True); sa, sb = shift(a), shift(b); X[f] = (a, sa[0], b, sb[0]); print(f'{f:14s} trimmed: click {sa[1]:.2f} shift {sa[0] * 1000:6.2f} ms   untrimmed: click {sb[1]:.2f} shift {sb[0] * 1000:6.2f} ms   peak {np.abs(a).max():.2f}')

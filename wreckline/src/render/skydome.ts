@@ -11,8 +11,11 @@
  * their bright sides look the right way. Until the file has arrived the sky is simply clear.
  */
 import * as THREE from 'three';
+import { whole } from './packs';
 import skyUrl from '../../public/assets/sky/sky.bin?url';
 import { U } from './midnight';
+import { budget } from '../core/tier';
+import { Weaver } from './weave';
 
 const c = (h: number) => new THREE.Color(h);
 export const BOLT_POINTS = 40, /** Size of tSky. */ SKY_W = 48, SKY_H = 48;
@@ -91,22 +94,25 @@ const F = /* glsl */`precision highp float; varying vec3 vD; uniform sampler2D t
 
 // ------------------------------------------------------------------ the photographs
 interface Head { top: number; planes: { n: string; w: number; h: number; at: number; len: number }[] }
-async function grab(url: string): Promise<Uint8Array> {
-  if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)), b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; } // inlined build
-  const r = await fetch(url); if (!r.ok && r.status !== 0) throw new Error(`Sky: ${r.status} ${url}`); return new Uint8Array(await r.arrayBuffer());
-}
 async function picture(bytes: Uint8Array): Promise<ImageBitmap | HTMLImageElement> {
   const blob = new Blob([bytes as BlobPart], { type: 'image/webp' }); if (typeof createImageBitmap === 'function') try { return await createImageBitmap(blob); } catch { /* older Safari: use an image element */ }
   const url = URL.createObjectURL(blob), im = new Image(); im.src = url; try { await im.decode(); } finally { URL.revokeObjectURL(url); } return im;
 }
 /** What AIR_GLSL reads. */
 export const AIR_USES = { tSky: SKY.tSky, uGlare: SKY.uGlare, uSunPos: SKY.uSunPos, uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uMist: U.uMist, uSunDir: U.uSunDir, uNight: U.uNight, uFlash: U.uFlash };
+/** How big the sky is on a phone, compared with the pictures it was made from. Clouds are soft and get smaller; packed they would show little squares (cover and light have nothing to do with each other), so they stay plain. The mountains on the horizon are sharp and are packed. */ export const skySize = (light: 0 | 1 | 2): { clouds: number; far: number } => ({ clouds: [.5, .375, .25][light], far: [.75, .5, .375][light] });
+/** The same for a phone: woven by the graphics chip (weave.ts). 9 MB there instead of 21, and none in the page. */
+async function loadSmall(r: THREE.WebGLRenderer): Promise<void> {
+  const buf = await whole(skyUrl), n = new DataView(buf.buffer, buf.byteOffset).getUint32(4, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(8, 8 + n))) as Head, base = 8 + n, { clouds, far } = skySize(budget.light), W = new Weaver(r), breath = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
+  const one = async (names: string[], k: number, weight: [number, number, number, number] | null): Promise<THREE.Texture> => { const P = names.map((q) => head.planes.find((p) => p.n === q)!), t = await W.sheet(P.map((p) => buf.subarray(base + p.at, base + p.at + p.len)), Math.round(P[0].w * k / 4) * 4, Math.round(P[0].h * k / 4) * 4, weight, new THREE.Texture()); await breath(); return t; };
+  try { SKY.tA.value = await one(['fairA', 'fairL', 'eveningA', 'eveningL'], clouds, null); SKY.tB.value = await one(['brokenA', 'brokenL', 'overL', 'cirrusA'], clouds, null); SKY.tMilk.value = await one(['milkyA'], far, null); FAR.value = await one(['farD', 'farX', 'farB', 'farA'], far, [1.2, .8, .8, 1.2]); } finally { W.dispose(); }
+}
 /** In the background: each picture is decoded in turn, with a breath between them, so the game never stops for it. */
 async function load(): Promise<void> {
-  const buf = await grab(skyUrl), n = new DataView(buf.buffer, buf.byteOffset).getUint32(4, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(8, 8 + n))) as Head, base = 8 + n;
+  const buf = await whole(skyUrl), n = new DataView(buf.buffer, buf.byteOffset).getUint32(4, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(8, 8 + n))) as Head, base = 8 + n;
   const cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true, alpha: false }) as CanvasRenderingContext2D, breath = (): Promise<void> => new Promise((ok) => setTimeout(ok, 0));
   const weave = async (names: string[], format: THREE.PixelFormat): Promise<THREE.DataTexture> => {
-    const P = names.map((k) => head.planes.find((p) => p.n === k)!), small = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? .75 : 1 /* a phone shows no more than that: 16 MB less */, w = Math.round(P[0].w * small / 4) * 4, h = Math.round(P[0].h * small / 4) * 4, N = names.length, out = new Uint8Array(w * h * N); cv.width = w; cv.height = h;
+    const P = names.map((k) => head.planes.find((p) => p.n === k)!), small = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? .75 : 1 /* a finger shows no more than that: 16 MB less */, w = Math.round(P[0].w * small / 4) * 4, h = Math.round(P[0].h * small / 4) * 4, N = names.length, out = new Uint8Array(w * h * N); cv.width = w; cv.height = h;
     for (let k = 0; k < N; k++) { const b = await picture(buf.subarray(base + P[k].at, base + P[k].at + P[k].len)); x.drawImage(b, 0, 0, w, h); if ('close' in b) b.close(); const rows = 160; for (let y = 0; y < h; y += rows) { const s = x.getImageData(0, y, w, Math.min(rows, h - y)).data; for (let i = 0, o = y * w * N + k; i < s.length; i += 4, o += N) out[o] = s[i]; await breath(); } }
     const t = new THREE.DataTexture(out, w, h, format, THREE.UnsignedByteType); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1;
     t.onUpdate = () => { (t.image as { data: unknown }).data = null; t.onUpdate = null as never; }; /* on the graphics card now: let go of our copy (10 MB) */ t.needsUpdate = true; return t;
@@ -115,8 +121,8 @@ async function load(): Promise<void> {
 }
 /** Resolves when the clouds are there (tools and the loading bar may wait for it; the game does not have to). */
 export let skyReady: Promise<void> = Promise.resolve();
-export function createDome(): THREE.Mesh {
+export function createDome(r?: THREE.WebGLRenderer): THREE.Mesh {
   const m = new THREE.ShaderMaterial({ name: 'sky-dome', vertexShader: V, fragmentShader: F, side: THREE.BackSide, depthWrite: false, uniforms: { ...SKY, uSkyHor: U.uSkyHor, uGlowCol: U.uGlowCol, uMist: U.uMist, uSunDir: U.uSunDir, uTime: U.uTime, uNight: U.uNight, uFlash: U.uFlash, uMirror: U.uMirror } });
   const o = new THREE.Mesh(new THREE.IcosahedronGeometry(10, 4), m); o.name = 'sky-dome'; o.frustumCulled = false; o.renderOrder = 10; /* after everything solid: only the pixels that really show sky are worked out. See-through things come later still */
-  o.userData.ready = false; skyReady = load().catch((e) => console.warn('no clouds:', (e as Error).message)).then(() => { o.userData.ready = true; }); return o;
+  o.userData.ready = false; skyReady = (budget.phone && r ? loadSmall(r) : load()).catch((e) => console.warn('no clouds:', (e as Error).message)).then(() => { o.userData.ready = true; }); return o;
 }

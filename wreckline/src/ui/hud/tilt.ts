@@ -3,6 +3,7 @@
  * or which way round it is. iOS only gives the sensor after a tap: call ask() from a tap handler.
  */
 type AskEvent = typeof DeviceOrientationEvent & { requestPermission?: () => Promise<'granted' | 'denied'> };
+import { stage } from '../stage';
 export type TiltState = 'off' | 'asking' | 'waiting' | 'on' | 'denied' | 'missing';
 
 /** Sideways gravity on the screen, -1..1. + = right edge is lower. Exported for the tests. */
@@ -42,7 +43,7 @@ export class Tilt {
   }
   private on = (e: DeviceOrientationEvent): void => {
     if (e.beta === null || e.gamma === null) return;
-    const ang = screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 0;
+    const ang = (screen.orientation?.angle ?? (window as unknown as { orientation?: number }).orientation ?? 0) + 90 * stage.turn;   // a turned stage in an upright page is held as the page would be after turning
     this.raw = (Math.asin(Math.max(-1, Math.min(1, screenRoll(e.beta, e.gamma, ang)))) * 180) / Math.PI;
     if (this.state === 'waiting') this.state = 'on';
     if (this.wantZero && ++this.seen > 8) this.calibrate();

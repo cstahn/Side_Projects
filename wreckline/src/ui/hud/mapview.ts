@@ -5,6 +5,7 @@
  *   BigMap     the whole bay on the full screen, with pan and zoom
  * Every kind of mark has its own shape, so colour is never the only signal. Streets are baked once and only copied per frame.
  */
+import { budget } from '../../core/tier';
 import type { CheckpointView, Game, IWorld, RivalInfo } from '../../core/contracts';
 import type { Lane, V3 } from '../../core/types';
 import { DISTRICT, GILT, NIGHT, pal, palVersion, rgba } from '../palette';
@@ -156,7 +157,7 @@ let seaT: unknown = null, seaCells: Uint8Array | null = null, seaOf: unknown = n
 function sea(x: CanvasRenderingContext2D, w: IWorld): void {
   const T = (w as unknown as { terrain?: Terrain & { seaCells?: Uint8Array | null } }).terrain; if (!T) return; if (seaT !== T) { seaT = T; try { seaCells = T.seaCells ?? openSea(T); } catch { seaCells = null; } } const c = seaCells; if (!c) return; const n = Math.round(Math.sqrt(c.length)), M = 40, half = n * 10 + M * 20;   // M cells of open sea or land all round, so that the map has no edge
   if (seaOf !== c) {
-    seaOf = c; const p = 6, C = (seaPic = document.createElement('canvas')); C.width = C.height = (n + M * 2) * p; const q = C.getContext('2d')!, at = (i: number, j: number) => c[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] > 0; q.fillStyle = '#17242f'; const shores: Path2D[] = [];
+    seaOf = c; const p = !budget.phone ? 6 : budget.light ? 3 : 4 /* 9 MB, 4 or 2 */, C = (seaPic = document.createElement('canvas')); C.width = C.height = (n + M * 2) * p; const q = C.getContext('2d')!, at = (i: number, j: number) => c[Math.min(n - 1, Math.max(0, j)) * n + Math.min(n - 1, Math.max(0, i))] > 0; q.fillStyle = '#17242f'; const shores: Path2D[] = [];
     // open water in long strips, only the shore cell by cell, and a path of its own for every row: one path for all of it took the browser 4.5 seconds in the first picture of the first drive
     for (let j = -M; j < n + M; j++) {
       const F = new Path2D(), E = new Path2D(), Y = (j + M + 0.5) * p; let from: number | null = null, coast = false; const strip = (i: number) => { if (from !== null) q.fillRect((from + M + 0.5) * p, Y, (i - from) * p, p); from = null; };
@@ -167,7 +168,7 @@ function sea(x: CanvasRenderingContext2D, w: IWorld): void {
       }
       strip(n + M); if (coast) { q.fill(F); shores.push(E); }
     }
-    q.lineCap = 'round'; q.strokeStyle = '#33505f'; q.lineWidth = 1.6; for (const E of shores) q.stroke(E);
+    q.lineCap = 'round'; q.strokeStyle = '#33505f'; q.lineWidth = 1.6 * p / 6; for (const E of shores) q.stroke(E);
   }
   x.drawImage(seaPic!, -half, -half, half * 2, half * 2);
 }
@@ -181,9 +182,9 @@ export class MiniMap {
   /** Behind the loading bar: the picture of the city is ready before the first drive. */
   prime(w: IWorld): void { if (this.lanes !== w.lanes && w.lanes.length) { this.prepare(w); this.lanes = w.lanes; } }
   private prepare(w: IWorld): void {
-    const b = w.bounds, W = Math.max(1, b.maxX - b.minX), H = Math.max(1, b.maxZ - b.minZ), pad = 60, k = Math.min(0.62, 1500 / Math.max(W + pad * 2, H + pad * 2));
+    const b = w.bounds, W = Math.max(1, b.maxX - b.minX), H = Math.max(1, b.maxZ - b.minZ), pad = 60, k = Math.min(0.62, (!budget.phone ? 1500 : budget.light ? 900 : 1200) / Math.max(W + pad * 2, H + pad * 2));
     const c = (this.bake ??= document.createElement('canvas')); c.width = Math.ceil((W + pad * 2) * k); c.height = Math.ceil((H + pad * 2) * k); this.ox = b.minX - pad; this.oz = b.minZ - pad; this.bakeK = k;
-    const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, -this.ox * k, -this.oz * k); sea(x, w); streets(x, w, k, { wide: 12 });
+    const x = c.getContext('2d')!; x.setTransform(k, 0, 0, k, -this.ox * k, -this.oz * k); sea(x, w); if (budget.phone && seaPic) { seaPic.width = seaPic.height = 0; seaPic = null; seaOf = null; } /* it is in the picture now; the big map makes it again */ streets(x, w, k, { wide: 12 });
   }
   private drawRim(): void {
     const S = this.size; this.rim.fit(S, S); const x = this.rim.begin(), c = S / 2, R = S / 2 - 1;

@@ -11,6 +11,10 @@ import { HALL, HALL_EV, HALL_MIRROR, HALL_SHADOW, type Hall } from './hall';
 import type { Openness } from '../world/openness';
 import { createDome } from './skydome';
 import { LAYER_COUNT } from './layers';
+import { budget } from '../core/tier';
+import { idle } from './weave';
+import { Squeeze } from './squeeze';
+import { stage } from '../ui/stage';
 
 declare module '../core/contracts' { interface IGfx { /** Fine detail (props, models, cars, houses) ends sooner by this factor: 1 on high, 1.25 on medium, 1.6 on low, times the guard against pictures with too many triangles (up to 1.45). */ readonly detail?: number } }
 const L_MAIN = 0, L_SHADOW = 1, L_FAR = 2, L_MIRROR = 3;
@@ -25,6 +29,13 @@ class Light implements LightHandle { pos: V3 = { x: 0, y: -999, z: 0 }; dir?: V3
 export const flare = (k: number, spent: number, d: number): number => Math.min(k, Math.max(0, 5 + .7 * d - spent));
 /** Light of a street lamp on the ground, q = (distance / reach) squared: a pool with the dark between it and the next one, not an even carpet. */
 export const pool = (q: number): number => { const n = 1 - q; return q >= 1 ? 0 : n * n * n * 1.12 / (1 + q * 2.2); };
+/** What the pictures one draws into may cost. cap = dots per point at most, dots = dots in all at most (an iPad has three times the points of an iPhone, and not more room for a page), samples = how many looks at every dot's edge, near / wide = dots along one side of the two shadow maps, mirror = size of the picture in the wet road, sides = dots along one side of the surroundings.
+ *  A phone shows a dot of a sixth of a millimetre: two looks and the smoothing in post.ts are as good as four there, and four are 60 MB of 80 (counted for 852 x 393 at 2 dots per point). light: see core/tier.ts. */
+export function chip(q: Quality, phone: boolean, light: 0 | 1 | 2): { cap: number; dots: number; samples: 0 | 2 | 4; near: number; wide: number; mirror: number; sides: number } {
+  const high = q === 'high' || q === 'ultra', c = { cap: high ? 2 : q === 'medium' ? 1.6 : 1.25, dots: Infinity, samples: (high ? 4 : 2) as 0 | 2 | 4, near: q === 'ultra' ? 4096 : q === 'low' ? 1024 : 2048, wide: 1024, mirror: q === 'ultra' ? .75 : q === 'high' ? .5 : .34, sides: q === 'low' ? 0 : q === 'ultra' ? 256 : 128 };
+  if (!phone) return c; c.dots = [2.2e6, 1.2e6, .8e6][light]; c.samples = 2; c.near = Math.min(c.near, 1536); if (light === 0) return c;
+  c.near = Math.min(c.near, 1024); c.cap = Math.min(c.cap, light === 1 ? 1.5 : 1.25); c.mirror = Math.min(c.mirror, light === 1 ? .34 : .25); /* at 2 only the floor of the garage has one: without it the hall is glaring white */ if (light === 2) { c.wide = 512; c.sides = Math.min(c.sides, 64); } return c;
+}
 export class Gfx implements IGfx {
   readonly id = 'gfx';
   readonly scene = new THREE.Scene();
@@ -56,13 +67,14 @@ export class Gfx implements IGfx {
   private readonly cheap = typeof navigator !== 'undefined' && !!navigator.webdriver && !/[?&]full\b/.test(location.search);
   /** `wanted` = the player's setting: 'auto' starts where it ran well last time, anything else is taken by its word. */
   constructor(canvas: HTMLCanvasElement, wanted: Quality | 'auto' = 'auto') {
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false /* only the finished picture goes there: 5 MB for nothing */ }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.info.autoReset = false; r.shadowMap.enabled = false; r.autoClear = true; r.setClearColor(0x0c0e12, 1);
     const mk = (n: number) => { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false, format: THREE.RedFormat }); /* nobody reads the colour: one byte instead of four */ t.depthTexture = new THREE.DepthTexture(n, n, THREE.UnsignedShortType); /* 180 m and 840 m deep: steps of 3 and 13 mm, far below the 7 and 40 cm by which midnight.ts steps off the wall. Half the memory and half the traffic of 24 bits */ t.depthTexture.compareFunction = THREE.LessEqualCompare; t.depthTexture.minFilter = t.depthTexture.magFilter = THREE.LinearFilter;
-      const was = r.getRenderTarget(); r.setRenderTarget(t); r.clear(); r.setRenderTarget(was); /* an untouched map has no memory yet: the browser then refuses every draw that reads it (warm-up and first pictures) */ return t; };
-    this.mk = mk; this.shA = mk(2048); this.shB = mk(1024); this.shC = mk(1024); U.uShA.value = this.shA.depthTexture; U.uShB.value = this.shB.depthTexture;
+      const was = r.getRenderTarget(); r.setRenderTarget(t); r.clear(); /* an untouched map has no memory yet: the browser then refuses every draw that reads it (warm-up and first pictures) */
+      { const gl = r.getContext() as WebGL2RenderingContext, q = r.properties.get(t.texture) as { __webglTexture?: WebGLTexture }; if (q.__webglTexture && gl.framebufferTexture2D) { gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); gl.deleteTexture(q.__webglTexture); } } /* and without the colour nobody reads it is a third smaller; three.js knows no picture without one */ r.setRenderTarget(was); return t; };
+    const C = chip(this.level, budget.phone, budget.light); this.mk = mk; this.shA = mk(Math.min(2048, C.near)); this.shB = mk(C.wide); this.shC = mk(C.wide); U.uShA.value = this.shA.depthTexture; U.uShB.value = this.shB.depthTexture;
     this.camA.layers.set(L_SHADOW); this.camB.layers.set(L_FAR); this.mcam.layers.set(L_MIRROR);
-    this.pipe = new Post(r); this.dome = createDome();
+    this.pipe = new Post(r); this.dome = createDome(r);
     /* The sky is the last solid thing. What comes after it (smoke, light, panes) must not touch alpha: there stands how much a dot moves with the world (post.ts, blur of speed) */ const gl = r.getContext(); this.dome.onAfterRender = (_r, _s, c) => { if (c === this.camera) gl.colorMask(true, true, true, false); }; this.dome.layers.enable(L_MIRROR); this.scene.add(this.dome); this.glow = new Glow(this.scene);
     this.glow.fixed.mesh.layers.enable(L_MIRROR); this.glow.halos.mesh.layers.enable(L_MIRROR);
     for (let i = 0; i < 24; i++) this.lights.push(new Light());
@@ -72,7 +84,7 @@ export class Gfx implements IGfx {
   }
   /** Start where it ran well last time. The very first time a phone starts one step below the best and climbs: nobody minds a picture that gets sharper. */
   private remember(): void {
-    if (this.cheap || typeof localStorage === 'undefined' || navigator.webdriver) return; try { const [q, k] = (localStorage.getItem(KEPT) ?? '').split(' '), n = +k; if (['low', 'medium', 'high', 'ultra'].includes(q) && n >= .6 && n <= 1 && (q !== 'ultra' || this.desk)) { this.level = q as Quality; this.scale = n; } else if (!this.desk) this.scale = .8; } catch { /* private window */ }
+    if (this.cheap || navigator.webdriver) return; if (!this.desk) this.scale = .8; try { /* in a frame without rights even the question for localStorage throws */ const [q, k] = (localStorage.getItem(KEPT) ?? '').split(' '), n = +k; if (['low', 'medium', 'high', 'ultra'].includes(q) && n >= .6 && n <= 1 && (q !== 'ultra' || this.desk)) { this.level = q as Quality; this.scale = n; } } catch { /* private window */ }
   }
   private mk: (n: number) => THREE.WebGLRenderTarget;
   private defaultLamp(): void {
@@ -97,16 +109,15 @@ export class Gfx implements IGfx {
   }
 
   setLamps(lamps: LampDef[], b: { minX: number; maxX: number; minZ: number; maxZ: number }, groundY: (x: number, z: number) => number): void {
-    const w = b.maxX - b.minX, d = b.maxZ - b.minZ, texel = Math.max(.5, Math.max(w, d) / 1024), W = Math.min(1024, Math.ceil(w / texel)), H = Math.min(1024, Math.ceil(d / texel));
+    const w = b.maxX - b.minX, d = b.maxZ - b.minZ, most = !budget.phone ? 1024 : budget.light < 2 ? 768 : 512, texel = Math.max(.5, Math.max(w, d) / most), W = Math.min(most, Math.ceil(w / texel)), H = Math.min(most, Math.ceil(d / texel));
     this.lampW = W; this.lampH = H; this.lampB = { minX: b.minX, minZ: b.minZ, tx: w / W, tz: d / H };
-    const F = new Float32Array(W * H * 4); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) F[(j * W + i) * 4 + 3] = groundY(b.minX + (i + .5) * w / W, b.minZ + (j + .5) * d / H);
-    this.lamps = lamps.map((l) => ({ ...l, h: -1 })); this.ofProp.clear(); for (const l of this.lamps) if (l.prop !== undefined) { const q = this.ofProp.get(l.prop); q ? q.push(l) : this.ofProp.set(l.prop, [l]); } this.blocks.clear(); this.widest = 0; for (const l of this.lamps) { const k = block(Math.floor(l.x / BLOCK), Math.floor(l.z / BLOCK)), q = this.blocks.get(k); q ? q.push(l) : this.blocks.set(k, [l]); this.widest = Math.max(this.widest, l.radius); } this.keenAt.x = 1e9; this.out++; for (const k of [...this.blocks.keys()].sort((a, b) => a - b)) for (const l of this.blocks.get(k)!) this.splat(F, l, 0, 0, W, H); /* in the order of around(), so that patch() adds up to the very same numbers */
-    const D = (this.lampData = new Uint16Array(F.length)); for (let i = 0; i < F.length; i++) D[i] = THREE.DataUtils.toHalfFloat(clamp(F[i], -400, 1000));
+    this.lamps = lamps.map((l) => ({ ...l, h: -1 })); this.ofProp.clear(); for (const l of this.lamps) if (l.prop !== undefined) { const q = this.ofProp.get(l.prop); q ? q.push(l) : this.ofProp.set(l.prop, [l]); } this.blocks.clear(); this.widest = 0; for (const l of this.lamps) { const k = block(Math.floor(l.x / BLOCK), Math.floor(l.z / BLOCK)), q = this.blocks.get(k); q ? q.push(l) : this.blocks.set(k, [l]); this.widest = Math.max(this.widest, l.radius); } this.keenAt.x = 1e9; this.out++; const D = (this.lampData = new Uint16Array(W * H * 4)), all = [...this.blocks.keys()].sort((a, b) => a - b).flatMap((k) => this.blocks.get(k)!) /* in the order of around(), so that patch() adds up to the very same numbers */, N = 64, F = new Float32Array(W * N * 4);
+    for (let z = 0; z < H; z += N) { /* a strip after the other: the whole map as big numbers would be 16 MB, for a moment */ const h = Math.min(N, H - z); F.fill(0); for (let j = 0; j < h; j++) for (let i = 0; i < W; i++) F[(j * W + i) * 4 + 3] = groundY(b.minX + (i + .5) * w / W, b.minZ + (z + j + .5) * d / H); for (const l of all) this.splat(F, l, 0, z, W, h); for (let i = 0, o = z * W * 4; i < W * h * 4; i++) D[o + i] = THREE.DataUtils.toHalfFloat(clamp(F[i], -400, 1000)); }
     this.lampTex?.dispose(); const t = (this.lampTex = new THREE.DataTexture(D, W, H, THREE.RGBAFormat, THREE.HalfFloatType)); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uLamp.value = t; U.uLampRect.value.set(b.minX, b.minZ, 1 / w, 1 / d);
     this.glow.clearFixed(); for (const l of this.lamps) if (l.halo) l.h = this.glow.addFixed(l.x, l.y, l.z, l.color, l.halo, .55 + l.intensity * .5, l.mode, l.phase ?? Math.abs(Math.sin(l.x * 12.9 + l.z * 78.2)));
   }
   /** How much sky every place sees (world/openness.ts). */
-  setSky(o?: Openness): void { if (!o) return; const t = new THREE.DataTexture(o.data, o.w, o.h, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.uOpen.value = t; U.uOpenRect.value.set(o.minX, o.minZ, 1 / o.sizeX, 1 / o.sizeZ); }
+  setSky(o?: Openness): void { if (!o) return; const t = new THREE.DataTexture(o.data, o.w, o.h, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.onUpdate = () => { t.onUpdate = null; (t.image as { data: unknown }).data = null; }; /* on the chip now */ t.needsUpdate = true; U.uOpen.value = t; U.uOpenRect.value.set(o.minX, o.minZ, 1 / o.sizeX, 1 / o.sizeZ); }
   private cc = new THREE.Color(); private bit = new Float32Array(0);
   /** Lamps by squares of BLOCK metres: the island has 6,700 of them, and nobody should walk through all to find the seven nearest. */ private blocks = new Map<number, (LampDef & { h: number; off?: boolean })[]>(); private widest = 0; private found: (LampDef & { h: number; off?: boolean })[] = [];
   /** All lamps within r metres, and some more: whole squares. The list is used again by the next call. */
@@ -138,16 +149,16 @@ export class Gfx implements IGfx {
 
   /** On low there is no depth picture, but the photographer's BLUR needs one while it is used (src/replay/replay.ts). */ keepDepth = false;
   resize(): void {
-    const Q = this.level, high = Q === 'high' || Q === 'ultra', el = this.renderer.domElement, w = el.clientWidth || innerWidth, h = el.clientHeight || innerHeight, cap = high ? 2 : Q === 'medium' ? 1.6 : 1.25;
-    const pr = Math.min(devicePixelRatio || 1, cap) * this.scale; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
-    this.pipe.size(this.size.x, this.size.y, this.cheap ? 0 : high ? 4 : 2, Q !== 'low' || this.keepDepth); /* also on low: a phone smooths edges inside its own tile memory, and without it a picture this small is all stairs */
-    const q = this.cheap ? .3 : Q === 'ultra' ? .75 : Q === 'high' ? .5 : .34; this.mirror?.dispose(); this.mirror = new THREE.WebGLRenderTarget(Math.max(2, Math.round(this.size.x * q)), Math.max(2, Math.round(this.size.y * q)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
+    const Q = this.level, high = Q === 'high' || Q === 'ultra', el = this.renderer.domElement, w = el.clientWidth || stage.w, h = el.clientHeight || stage.h, C = chip(Q, budget.phone, budget.light), cap = Math.min(C.cap, Math.sqrt(C.dots / Math.max(1, w * h)));
+    const pr = Math.min((devicePixelRatio || 1) * stage.k, cap) * this.scale; this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.renderer.getDrawingBufferSize(this.size);
+    this.pipe.size(this.size.x, this.size.y, this.cheap ? 0 : C.samples, Q !== 'low' || this.keepDepth); /* also on low: a phone smooths edges inside its own tile memory, and without it a picture this small is all stairs */
+    const q = Math.min(C.mirror, this.cheap ? .3 : 1); this.mirror?.dispose(); this.mirror = new THREE.WebGLRenderTarget(Math.max(2, Math.round(this.size.x * q)), Math.max(2, Math.round(this.size.y * q)), { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true });
     this.smA?.dispose(); this.smB?.dispose(); const so = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false } as const, sw = Math.max(2, this.mirror.width >> 1), shh = Math.max(2, this.mirror.height >> 1); this.smA = new THREE.WebGLRenderTarget(sw, shh, so); this.smB = new THREE.WebGLRenderTarget(sw, shh, so); U.uRefl.value = this.mirror.texture; U.uReflB.value = this.smB.texture; U.uReflOn.value = Q === 'low' ? 0 : 1; this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    const near = Q === 'ultra' && !this.cheap ? 4096 : Q === 'low' ? 1024 : 2048; if (this.shA.width !== near) { this.shA.depthTexture?.dispose(); this.shA.dispose(); this.shA = this.mk(near); U.uShA.value = this.shA.depthTexture; } U.uShN.value.set(near, high && !this.cheap ? 1 : 0, 1024);
+    const near = Math.min(C.near, this.cheap ? 2048 : 4096); if (this.shA.width !== near) { this.shA.depthTexture?.dispose(); this.shA.dispose(); this.shA = this.mk(near); U.uShA.value = this.shA.depthTexture; } U.uShN.value.set(near, high && !this.cheap ? 1 : 0, C.wide);
     this.sides(); U.uFine.value = Q === 'low' ? 0 : Q === 'ultra' ? 2 : 1; U.uBump.value = Q === 'low' ? 0 : this.cheap ? 24 : Q === 'ultra' ? 110 : Q === 'high' ? 75 : 30; // sharper or softer is no cut: the surroundings stay
   }
   /** Dots along one side of the surroundings. The garage has a hundred draw calls to spare: there the paint mirrors twice as sharply. */
-  private sides(): void { const Q = this.level; if (Q === 'low') this.probe.dispose(); else this.probe.resize(this.cheap ? 64 : Q === 'ultra' || (this.lit && Q === 'high') ? 256 : 128); }
+  private sides(): void { const Q = this.level, n = chip(Q, budget.phone, budget.light).sides; if (!n) this.probe.dispose(); else this.probe.resize(this.cheap ? 64 : this.lit && Q === 'high' && !budget.light ? 256 : n); }
   /** A quality somebody has chosen: with every dot of it. What AUTO had taken away for speed comes back. */
   setQuality(q: Quality): void { if (q !== this.level || this.scale !== 1) { this.level = q; this.scale = 1; this.resize(); } }
   /** AUTO, from the first picture or chosen again later: the pace decides from here on. */
@@ -186,12 +197,13 @@ export class Gfx implements IGfx {
   private now: THREE.Mesh[] = []; private later: THREE.Mesh[] = [];
   /** Shadows of far buildings change slowly: an eighth of them per frame, so no single frame pays for all. After a jump everything at once. */
   private farShadow(at: THREE.Vector3, wait = false): void {
-    const d = this.farAt.distanceToSquared(at), sun = this.farSun.dot(U.uSunDir.value), jump = d > 200 * 200 || sun < .97; /* also when the clock was set: long shadows must agree with short ones */ if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60 && sun >= .9994) return; this.farAt.copy(at); this.farSun.copy(U.uSunDir.value); this.farAge = 0; this.farStep = 0; this.farN = jump ? 2 : 8; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, 1024, this.farNext); if (wait && !jump) return; }
+    const d = this.farAt.distanceToSquared(at), sun = this.farSun.dot(U.uSunDir.value), jump = d > 200 * 200 || sun < .97; /* also when the clock was set: long shadows must agree with short ones */ if (this.farStep < 0 || jump) { if (++this.farAge <= 400 && d <= 60 * 60 && sun >= .9994) return; this.farAt.copy(at); this.farSun.copy(U.uSunDir.value); this.farAge = 0; this.farStep = 0; this.farN = jump ? 2 : 8; this.fit(this.camB, at.x, this.mirrorY, at.z, 330, 420, this.shC.width, this.farNext); if (wait && !jump) return; }
     const n = this.farN, step = this.farStep++, now = this.now, later = this.later; now.length = later.length = 0; this.lists(); const F = this.farList; for (let i = 0; i < F.length; i++) (i % n === step ? now : later).push(F[i]); for (let i = 0; i < later.length; i++) later[i].layers.disable(L_FAR); this.depthPass(now, this.camB, this.shC, step === 0); for (let i = 0; i < later.length; i++) later[i].layers.enable(L_FAR);
     if (this.farStep >= n) { this.farStep = -1; const t = this.shB; this.shB = this.shC; this.shC = t; U.uShB.value = this.shB.depthTexture; U.uShMB.value.copy(this.farNext); }
   }
   /** Behind the loading bar: build every shader program there is, also for things that are hidden until the first skid or smash. Otherwise each one stops the game for a moment when it is first drawn. */
-  async warm(): Promise<void> {
+  async warm(tell: (p: number) => void = () => {}): Promise<void> {
+    if (budget.phone) { try { await this.warmInTurn(tell); } catch (e) { console.warn('warm-up skipped', e); } return; }
     const r = this.renderer, keep = r.getRenderTarget(), was: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []; try {
       r.setRenderTarget(this.pipe.scene); const a = r.compileAsync(this.scene, this.camera);
       for (const m of this.casters) { was.push([m, m.material]); m.material = (m.material as THREE.ShaderMaterial).userData.depth ?? m.material; } r.setRenderTarget(this.shA); const b = r.compileAsync(this.scene, this.camA); for (const [m, x] of was) m.material = x; was.length = 0;
@@ -200,20 +212,36 @@ export class Gfx implements IGfx {
   }
   /** Linked is not finished: a graphics chip completes a shader when it first draws with it, and again for every kind of picture (smoothed main picture, road mirror, shadow map). So each one draws a single triangle into each of them now. */
   private once(): void {
-    const r = this.renderer, seen = new Set<string>(), main = new THREE.Scene(), glass = new THREE.Scene(), dark = new THREE.Scene(), made: THREE.Object3D[] = [];
+    const r = this.renderer, main = new THREE.Scene(), glass = new THREE.Scene(), dark = new THREE.Scene(), K = this.kinds(); for (const k of K) { main.add(k.main); if (k.glass) glass.add(k.glass); if (k.dark) dark.add(k.dark); }
+    this.touch(); r.setRenderTarget(this.shA); r.render(dark, this.camera); r.setRenderTarget(this.pipe.scene); r.render(main, this.camera); r.getContext().colorMask(true, true, true, true);
+    r.setRenderTarget(this.mirror); r.render(glass, this.camera); r.info.reset(); for (const k of K) k.done();
+  }
+  /** Shadow maps and mirrors must exist before anybody looks at them: a depth picture that was never drawn into is no shadow map yet, and the driver refuses the whole triangle. */
+  private touch(): void { const r = this.renderer; for (const t of [this.shA, this.shB, this.shC, this.mirror, this.smA, this.smB]) { r.setRenderTarget(t); r.clear(); } }
+  /** One of every kind of thing there is: what makes a program of its own (material, what the shape consists of, how it is repeated), as a single triangle for the picture, the road mirror and the shadow map. */
+  private kinds(): { main: THREE.Object3D; glass: THREE.Object3D | null; dark: THREE.Object3D | null; done(): void }[] {
+    const seen = new Set<string>(), all: { main: THREE.Object3D; glass: THREE.Object3D | null; dark: THREE.Object3D | null; done(): void }[] = [];
     this.scene.traverse((q) => {
       const o = q as THREE.Mesh & Partial<THREE.InstancedMesh>, m = o.material as THREE.ShaderMaterial, g = o.geometry; if (!m || Array.isArray(m) || !g?.attributes?.position || !(o.isMesh || (q as THREE.Points).isPoints)) return;
       const kind = `${this.casters.has(o)}${o.layers.mask & (1 << L_MIRROR)}|${m.name || m.uuid}|${JSON.stringify(m.defines ?? 0)}|${m.side}|${m.blending}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${Object.keys(g.attributes).map((k) => { const a = g.attributes[k]; return k + a.itemSize + (a.array?.constructor.name ?? '') + a.normalized; })}`; if (seen.has(kind) && !o.userData.early) return; /* early: big buffers that would otherwise be sent in the middle of the first crash */ seen.add(kind);
       const inst = (g as THREE.InstancedBufferGeometry).isInstancedBufferGeometry, t = inst ? new THREE.InstancedBufferGeometry() : new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) t.setAttribute(k, g.attributes[k]); t.setIndex(g.index); t.setDrawRange(0, 3); t.boundingSphere = new THREE.Sphere(); if (inst) (t as THREE.InstancedBufferGeometry).instanceCount = 1;
-      const twin = (mat: THREE.Material): THREE.Object3D => { let x: THREE.Object3D; if (o.isInstancedMesh) { const i = new THREE.InstancedMesh(t, mat, 0); i.instanceMatrix = o.instanceMatrix!; i.instanceColor = o.instanceColor!; i.count = 1; i.boundingSphere = t.boundingSphere; x = i; } else x = (q as THREE.Points).isPoints ? new THREE.Points(t, mat) : new THREE.Mesh(t, mat); x.frustumCulled = false; made.push(x); return x; };
-      main.add(twin(m)); if (o.layers.mask & (1 << L_MIRROR)) glass.add(twin(m)); const d = m.userData.depth as THREE.Material | undefined; if (d && this.casters.has(o)) dark.add(twin(d));
-    });
-    // Shadow maps and mirrors must exist before anybody looks at them: a depth picture that was never drawn into is no shadow map yet, and the driver refuses the whole triangle.
-    for (const t of [this.shA, this.shB, this.shC, this.mirror, this.smA, this.smB]) { r.setRenderTarget(t); r.clear(); }
-    r.setRenderTarget(this.shA); r.render(dark, this.camera); r.setRenderTarget(this.pipe.scene); r.render(main, this.camera); r.getContext().colorMask(true, true, true, true);
-    r.setRenderTarget(this.mirror); r.render(glass, this.camera); r.info.reset();
-    for (const x of made) { const t = (x as THREE.Mesh).geometry; for (const k of Object.keys(t.attributes)) t.deleteAttribute(k); t.setIndex(null); t.dispose(); } // the corners belong to the real things: let go of them first
+      const twin = (mat: THREE.Material): THREE.Object3D => { let x: THREE.Object3D; if (o.isInstancedMesh) { const i = new THREE.InstancedMesh(t, mat, 0); i.instanceMatrix = o.instanceMatrix!; i.instanceColor = o.instanceColor!; i.count = 1; i.boundingSphere = t.boundingSphere; x = i; } else x = (q as THREE.Points).isPoints ? new THREE.Points(t, mat) : new THREE.Mesh(t, mat); x.frustumCulled = false; return x; };
+      const d = m.userData.depth as THREE.Material | undefined; all.push({ main: twin(m), glass: o.layers.mask & (1 << L_MIRROR) ? twin(m) : null, dark: d && this.casters.has(o) ? twin(d) : null, done: () => { for (const k of Object.keys(t.attributes)) t.deleteAttribute(k); t.setIndex(null); t.dispose(); } /* the corners belong to the real things: let go of them first */ });
+    }); return all;
   }
+  /** The same on a phone, one program after the other: each is built, draws its triangle and is finished before the next one comes. All at once was the highest point of all the memory while loading (docs/PHONE-v0.3.1.md). */
+  private async warmInTurn(tell: (p: number) => void): Promise<void> {
+    const r = this.renderer, gl = r.getContext() as WebGL2RenderingContext, cam = this.camera, keep = r.getRenderTarget(), one = new THREE.Scene(); Squeeze.end(); this.even(); this.touch(); const K = this.kinds(), small = (t: THREE.WebGLRenderTarget): THREE.WebGLRenderTarget => { const q = t.texture, c = new THREE.WebGLRenderTarget(8, 8, { type: q.type, format: q.format as THREE.PixelFormat, samples: t.samples, depthBuffer: true, generateMipmaps: false }); if (t.depthTexture) c.depthTexture = new THREE.DepthTexture(8, 8, t.depthTexture.type); return c; } /* what is drawn into decides a program too, but not how big it is */, S = small(this.pipe.scene), M = small(this.mirror), D = this.mk(8);
+    try {
+      for (const k of K) {
+        const go = async (x: THREE.Object3D | null, t: THREE.WebGLRenderTarget): Promise<void> => { if (!x) return; one.add(x); try { r.setRenderTarget(t); await Promise.race([r.compileAsync(one, cam), new Promise((ok) => setTimeout(ok, 1500))]); if (this.cheap) return; r.setRenderTarget(t); r.render(one, cam); gl.colorMask(true, true, true, true); } finally { one.remove(x); r.setRenderTarget(keep); } };
+        await go(k.dark, D); await go(k.main, S); await go(k.glass, M); if (!this.cheap) await idle(gl); k.done(); tell((K.indexOf(k) + 1) / K.length);
+      }
+      if (this.level !== 'low') this.probe.run(this.middle(cam), this.mirrorY, true, this.lamps, this.out, 0);
+    } finally { r.info.reset(); r.setRenderTarget(keep); for (const t of [S, M, D]) { t.depthTexture?.dispose(); t.dispose(); } }
+  }
+  /** three.js makes a second program for repeated things without a colour of their own. White gives them one, and the program is saved (each of the big ones is some megabytes). */
+  private even(): void { this.scene.traverse((q) => { const o = q as THREE.InstancedMesh; if (o.isInstancedMesh && !o.instanceColor && !Array.isArray(o.material) && o.material.name.startsWith('midnight-prop')) o.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(o.instanceMatrix.count * 3).fill(1), 3); }); }
   /** In slow motion, and when a full picture (a crash seen by a camera that hardly moves) is too much for a phone, the shadows near the camera, a piece of the far ones and the mirror in the wet road take turns, one of them per picture. After a cut and while driving all are made. */
   private slow = false; /** Triangles of a picture with everything in it. */ private whole = 0; private held = 0; private jobs: number[] = []; private parts = { near: 0, mirror: 0 }; private turn = 0; private beat = false; private wasAt = new THREE.Vector3(1e9, 0, 0); private wasTo = new THREE.Quaternion();
   private share(cam: THREE.Camera): boolean { const step = this.wasAt.distanceToSquared(cam.position), same = !this.pipe.cut && step < 4 && Math.abs(this.wasTo.dot(cam.quaternion)) > .9995, still = this.whole > 270e3 && step < .3 * .3; this.wasAt.copy(cam.position); this.wasTo.copy(cam.quaternion); return (this.slow || still) && same; }
@@ -241,7 +269,7 @@ export class Gfx implements IGfx {
     U.uHeadP.value.set(this.head.pos.x, this.head.pos.y, this.head.pos.z, this.head.k); const hd = U.uHeadD.value.set(this.head.dir.x, this.head.dir.y, this.head.dir.z).normalize(); U.uHeadS.value.set(-hd.z, 0, hd.x).normalize(); for (const N of [U.uNight, U.uLit]) N.value = N.value > .999 ? 1 : N.value < .001 ? 0 : N.value; /* exactly 0 or 1, so the shaders can leave out the other half of the day */ const beam = this.head.k * U.uLit.value * U.uNightK.value; U.uHeadK.value = beam; U.uMirrorY.value = this.mirrorY;
     // shadows
     const f = T2.set(0, 0, -1).applyQuaternion(cam.quaternion); f.y = 0; f.normalize(); const half = this.level === 'low' ? 38 : 52, cx = cam.position.x + f.x * half * .72, cz = cam.position.z + f.z * half * .72;
-    const wet = this.level !== 'low' && !this.highUp && (inside || U.uWet.value > .11 + .1 * U.uNight.value), had = U.uReflOn.value > 0, share = this.share(cam), J = this.jobs; J.length = 0; J.push(0); if (wet) J.push(1); if (this.farStep >= 0) J.push(2); J.push(3); const job = share ? J[this.turn++ % J.length] : -1, mirror = wet && (job < 0 || job === 1 || !had), cut = this.pipe.cut;
+    const wet = this.level !== 'low' && !this.highUp && (inside || (budget.light < 2 && U.uWet.value > .11 + .1 * U.uNight.value)), had = U.uReflOn.value > 0, share = this.share(cam), J = this.jobs; J.length = 0; J.push(0); if (wet) J.push(1); if (this.farStep >= 0) J.push(2); J.push(3); const job = share ? J[this.turn++ % J.length] : -1, mirror = wet && (job < 0 || job === 1 || !had), cut = this.pipe.cut;
     U.uMaps.value.set(U.uAlb.value && U.uAlb.value !== this.plain.alb ? 1 : 0, U.uNrm.value && U.uNrm.value !== this.plain.nrm ? 1 : 0);
     if (job <= 0 && !inside) { this.fit(this.camA, cx, this.mirrorY, cz, half, 90, this.shA.width, U.uShMA.value); this.depthPass(this.lists(), this.camA, this.shA); this.parts.near = r.info.render.triangles; } if (inside) this.showShadow(hall!); this.stats.shadowCalls = r.info.render.calls;
     this.held = job < 0 && this.farStep >= 0 && this.farN > 2 && this.whole > 285e3 && !this.pipe.cut && this.held < 40 ? this.held + 1 : 0; // a full picture: the far ones can wait half a second

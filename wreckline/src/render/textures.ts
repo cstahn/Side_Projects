@@ -7,13 +7,15 @@
  *
  * Pictures travel as grey or colour WebP without alpha (nothing can be premultiplied or dropped on the way), are decoded by the browser beside the main
  * thread and woven together by the graphics chip, one layer at a time: no step takes longer than one picture. Works from a server, from Capacitor and
- * from the single-file build (data: address).
+ * from the single-file build (data: address). On a phone the chip also packs every layer (squeeze.ts), so 40 layers take 28 MB there and not 113, and only one picture is unpacked at any time.
  */
 import * as THREE from 'three';
 import maskUrl from '../../public/assets/tex/layers.bin?url';
 import photoUrl from '../../public/assets/tex/surface.bin?url';
-import { inlined } from './inlined';
+import { budget } from '../core/tier';
+import { ASTC, HALF, Squeeze, packed } from './squeeze';
 import { LAYERS, LAYER_COUNT, LAYER_NAMES, type LayerDef } from './layers';
+import { whole } from './packs';
 
 /** Pixels below this coverage are thrown away by the shader (midnight.ts). Mipmaps keep the same share of pixels above it. */
 const CUT = 0.42;
@@ -24,27 +26,35 @@ type Weave = 'x' | 'c' | 'y';
 interface Pack { size: number; sets: Record<string, { w: Weave; p: Plane[] }[]>; bytes: Uint8Array; base: number }
 
 export interface Surface { tex: THREE.DataArrayTexture; alb: THREE.DataArrayTexture; nrm: THREE.DataArrayTexture; /** Graphics memory in MB. */ readonly mb: number; dispose(): void }
-export interface SurfaceOpts { /** Pixels per layer of alb and nrm: 512, 384 or 256. tex keeps 512 (at 256: 384), so signs stay sharp. Default: 384 on phones, 512 on computers. Quality 'low' should ask for 256. */ size?: 512 | 384 | 256; onProgress?: (p: number) => void }
+export interface SurfaceOpts { /** Pixels per layer of alb and nrm: 512, 384 or 256. tex keeps 512 (at 256: 384), so signs stay sharp. Default: 512 on computers, on phones what `dots` says. Quality 'low' should ask for 256. */ size?: 512 | 384 | 256; onProgress?: (p: number) => void }
 
 /** Longest single step on the main thread in ms, for the tests. */
 export const loadStats = { longest: 0, total: 0 };
-const phone = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+/** Pixels per layer of tex, alb and nrm. tight = the chip can pack them: then a phone gets the same as in v0.3 in a quarter of the memory. light: see core/tier.ts. */
+export function dots(phone: boolean, light: 0 | 1 | 2, tight: boolean, most = 512): [number, number, number] {
+  const want: [number, number, number] = !phone ? [512, 512, 512] : tight || HALF ? ([[512, 384, 384], [384, 256, 256], [256, 256, 128]] as [number, number, number][])[light] : ([[384, 256, 256], [256, 256, 128], [256, 128, 128]] as [number, number, number][])[light];
+  const k = phone && HALF ? .5 : 1; return [Math.min(want[0], most <= 256 ? 384 : 512) * k, Math.min(want[1], most) * k, Math.min(want[2], most) * k];
+}
+/** How much each channel matters when a layer is packed. */ const WEIGHT: Record<string, [number, number, number, number]> = { tex: [1, .9, .9, .7], alb: [1, 1.2, .8, .7], nrm: [1, 1, .6, .6] };
 
 /** All three arrays. */
 export async function loadSurface(renderer: THREE.WebGLRenderer, opts: SurfaceOpts = {}): Promise<Surface> {
-  const size = opts.size ?? (phone() ? 384 : 512), big = size <= 256 ? 384 : 512, t0 = performance.now(), say = opts.onProgress ?? (() => {}); let a = 0, b = 0;
-  const [mask, photo] = await Promise.all([grab(maskUrl, (p) => say((a = p) * .15 + b * .25)), grab(photoUrl, (p) => say(a * .15 + (b = p) * .25))]).then((f) => f.map(open)), loom = new Loom(renderer), n = LAYER_COUNT; let done = 0;
-  const step = (): void => say(.4 + .6 * (++done / (n * 3)));
-  try {
-    const tex = await loom.array(mask, 'tex', big, true, step), alb = await loom.array(photo, 'alb', size, false, step), nrm = await loom.array(photo, 'nrm', size, false, step);
-    loadStats.total = performance.now() - t0; return { tex, alb, nrm, mb: (big * big + 2 * size * size) * 4 * n * 4 / 3 / 1048576, dispose: letGo(tex, alb, nrm) };
+  const t0 = performance.now(), say = opts.onProgress ?? (() => {}), loom = new Loom(renderer, budget.phone), n = LAYER_COUNT, size = (): [number, number, number] => dots(budget.phone, budget.light, !!loom.tight, opts.size); let done = 0; const step = (): void => say(Math.min(1, .4 + .6 * (++done / (n * 3))));
+  try { let tex: THREE.DataArrayTexture, alb: THREE.DataArrayTexture, nrm: THREE.DataArrayTexture;
+    if (budget.phone) { // one file after the other, and each is gone before the next one comes
+      { const f = open(await grab(maskUrl, (p) => say(p * .1))); tex = await loom.array(f, 'tex', () => size()[0], true, step); } const f = open(await grab(photoUrl, () => {})); alb = await loom.array(f, 'alb', () => size()[1], false, step); nrm = await loom.array(f, 'nrm', () => size()[2], false, step);
+    } else {
+      let a = 0, b = 0; const [mask, photo] = await Promise.all([grab(maskUrl, (p) => say((a = p) * .15 + b * .25)), grab(photoUrl, (p) => say(a * .15 + (b = p) * .25))]).then((f) => f.map(open));
+      tex = await loom.array(mask, 'tex', () => size()[0], true, step); alb = await loom.array(photo, 'alb', () => size()[1], false, step); nrm = await loom.array(photo, 'nrm', () => size()[2], false, step);
+    }
+    loadStats.total = performance.now() - t0; const S = size(), all = S.reduce((q, s) => q + (loom.tight ? packed(s, s, Math.floor(Math.log2(s)) + 1, n) : s * s * 4 * n * 4 / 3), 0); return { tex, alb, nrm, mb: all / 1048576, dispose: letGo(tex, alb, nrm) };
   } finally { loom.dispose(); }
 }
 const letGo = (...t: THREE.Texture[]) => (): void => { for (const x of t) x.dispose(); };
 /** The masks alone: small test pages, and everything written before v0.2. */
 export async function loadTextureArray(renderer: THREE.WebGLRenderer, onProgress?: (p: number) => void): Promise<THREE.DataArrayTexture> {
   const pack = open(await grab(maskUrl, (p) => onProgress?.(p * .4))), loom = new Loom(renderer); let done = 0;
-  try { return await loom.array(pack, 'tex', 512, true, () => onProgress?.(.4 + .6 * (++done / LAYER_COUNT))); } finally { loom.dispose(); }
+  try { return await loom.array(pack, 'tex', () => 512, true, () => onProgress?.(.4 + .6 * (++done / LAYER_COUNT))); } finally { loom.dispose(); }
 }
 
 // ------------------------------------------------------------------ weaving
@@ -63,11 +73,12 @@ void main(){ ivec2 p=ivec2(gl_FragCoord.xy);
 /** Puts decoded pictures into layers of a texture array, on the graphics chip. */
 class Loom {
   private gl: WebGL2RenderingContext; private prog: WebGLProgram; private fb: WebGLFramebuffer; private vao: WebGLVertexArrayObject; private src: WebGLTexture[] = []; private mid: WebGLTexture | null = null; private S = 0; private u: Record<string, WebGLUniformLocation | null> = {};
-  constructor(private r: THREE.WebGLRenderer) {
+  /** Packs the layers, if this device can read such pictures. */ tight: Squeeze | null = null; /** The finished layer in all its sizes, before it is packed. */ private plain: WebGLTexture | null = null; private plainS = 0;
+  constructor(private r: THREE.WebGLRenderer, tight = false) {
     const gl = (this.gl = r.getContext() as WebGL2RenderingContext), p = (this.prog = gl.createProgram()!);
     for (const [t, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]] as const) { const sh = gl.createShader(t)!; gl.shaderSource(sh, s); gl.compileShader(sh); gl.attachShader(p, sh); gl.deleteShader(sh); }
     gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('Textures: ' + gl.getProgramInfoLog(p));
-    for (const n of ['t0', 't1', 't2', 't3', 'k', 'mode', 'lod']) this.u[n] = gl.getUniformLocation(p, n); this.fb = gl.createFramebuffer()!; this.vao = gl.createVertexArray()!;
+    for (const n of ['t0', 't1', 't2', 't3', 'k', 'mode', 'lod']) this.u[n] = gl.getUniformLocation(p, n); this.fb = gl.createFramebuffer()!; this.vao = gl.createVertexArray()!; if (tight) { this.tight = Squeeze.make(gl); r.resetState(); }
   }
   private flat(S: number, mips: boolean): WebGLTexture {
     const gl = this.gl, t = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, mips ? Math.floor(Math.log2(S)) + 1 : 1, gl.RGBA8, S, S); const f = mips ? gl.LINEAR_MIPMAP_LINEAR : gl.NEAREST;
@@ -87,29 +98,38 @@ class Loom {
     const gl = this.gl, f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!f) return; gl.flush();
     for (let k = 0; k < 500; k++) { const r = gl.clientWaitSync(f, 0, 0); if (r !== gl.TIMEOUT_EXPIRED) break; await new Promise((go) => setTimeout(go, 2)); } gl.deleteSync(f);
   }
-  async array(f: Pack, set: string, size: number, cutouts: boolean, step: () => void): Promise<THREE.DataArrayTexture> {
-    const gl = this.gl, L = f.sets[set], n = L.length, S = f.size, tex = gl.createTexture()!, levels = Math.floor(Math.log2(size)) + 1; let next = 0;
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, gl.RGBA8, size, size, n); this.r.resetState();
+  async array(f: Pack, set: string, dots: () => number, cutouts: boolean, step: () => void): Promise<THREE.DataArrayTexture> {
+    const gl = this.gl, L = f.sets[set], n = L.length, S = f.size, size = dots(), tex = gl.createTexture()!, levels = Math.floor(Math.log2(size)) + 1, tight = this.tight, one2D = !!tight; let next = 0, bad = false;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, tight ? ASTC : gl.RGBA8, size, size, n);
+    if (tight && this.plainS !== size) { gl.deleteTexture(this.plain); this.plain = this.flat(size, true); this.plainS = size; } this.r.resetState(); const plain = this.plain;
+    /** Draw into this size of the finished layer. */ const into = (i: number, l: number): void => { if (one2D) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, plain, l); else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, l, i); };
+    const put = (k: number, b: Pic | null): void => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, this.src[k]); if (b) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b as TexImageSource); close(b); } };
     const one = async (i: number): Promise<void> => {
-      const { p, w } = L[i], pic = await Promise.all(p.map((q) => (typeof q === 'number' ? null : bitmap(f.bytes.subarray(f.base + q[0], f.base + q[0] + q[1])))));
+      const { p, w } = L[i], get = (q: Plane): Promise<Pic> | null => (typeof q === 'number' ? null : bitmap(f.bytes.subarray(f.base + q[0], f.base + q[0] + q[1]))); let pic: (Pic | null)[] = []; const cut = cutouts && w === 'y' && typeof p[3] !== 'number', give = (): void => { if (tight && plain) { tight.give(plain, size, size, levels, WEIGHT[set]); this.r.resetState(); } };
+      if (budget.phone) for (let k = 0; k < p.length; k++) { const b = await get(p[k]); if (b) clocked(() => { this.begin(S); put(k, b); this.end(); }); } else pic = await Promise.all(p.map(get));
       clocked(() => {
-        this.begin(S); pic.forEach((b, k) => { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, this.src[k]); if (b) { gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, b as TexImageSource); close(b); } });
+        this.begin(S); for (let k = 0; k < p.length; k++) put(k, pic[k] ?? null);
         const k = [0, 1, 2, 3].map((j) => (typeof p[j] === 'number' ? (p[j] as number) : -1)); gl.uniform4f(this.u.k, k[0], k[1], k[2], k[3]); gl.uniform1i(this.u.mode, WEAVE[w]);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.mid, 0); gl.viewport(0, 0, S, S); gl.drawArrays(gl.TRIANGLES, 0, 3);
         // every size of this layer from the woven picture and its mipmaps. The edges wrap round, so tiles still meet; and there is no big step for the whole array at the end
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, i); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.mid); gl.generateMipmap(gl.TEXTURE_2D); gl.uniform1i(this.u.mode, 3);
-        for (let l = levels - 1; l >= 0; l--) { const q = Math.max(1, size >> l); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, l, i); gl.uniform1f(this.u.lod, Math.log2(S / q)); gl.viewport(0, 0, q, q); gl.drawArrays(gl.TRIANGLES, 0, 3); }
-        this.end();
+        into(i, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.mid); gl.generateMipmap(gl.TEXTURE_2D); gl.uniform1i(this.u.mode, 3);
+        for (let l = levels - 1; l >= 0; l--) { const q = Math.max(1, size >> l); into(i, l); gl.uniform1f(this.u.lod, Math.log2(S / q)); gl.viewport(0, 0, q, q); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+        this.end(); if (!cut) give();
       });
       await this.idle(); // the page never waits for the chip: not in the next upload, and not in readPixels
-      if (cutouts && w === 'y' && typeof p[3] !== 'number') {
+      if (cut) {
         const px = new Uint8Array(size * size * 4); let small: Mip[] = [];
-        clocked(() => { this.begin(S); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tex, 0, i); gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, px); this.end(); }); clocked(() => { small = cutoutMips(px, size, i); });
-        clocked(() => { this.begin(S); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); for (const m of small) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m.level, 0, 0, m.layer, m.size, m.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, m.data); this.end(); });
+        clocked(() => { this.begin(S); into(i, 0); gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, px); this.end(); }); clocked(() => { small = cutoutMips(px, size, i); });
+        clocked(() => { this.begin(S); gl.activeTexture(gl.TEXTURE0); if (one2D) { gl.bindTexture(gl.TEXTURE_2D, plain); for (const m of small) gl.texSubImage2D(gl.TEXTURE_2D, m.level, 0, 0, m.size, m.size, gl.RGBA, gl.UNSIGNED_BYTE, m.data); } else { gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); for (const m of small) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m.level, 0, 0, m.layer, m.size, m.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, m.data); } this.end(); });
+      }
+      if (tight && plain) {
+        if (cut) { clocked(give); await this.idle(); }
+        clocked(() => { tight.take(plain, size, size, levels, tex, i); /* does this driver read them as they were meant? The first real picture tells */ if (i === 1) bad = !tight.right(plain, size, size, tex, i); this.r.resetState(); });
       }
       step();
     };
-    await Promise.all([0, 1, 2].map(async () => { while (next < n) await one(next++); })); // a few at a time: fast, and never more than a dozen decoded pictures in memory
+    await Promise.all((budget.phone ? [0] : [0, 1, 2]).map(async () => { while (next < n && !bad) await one(next++); })); // a few at a time: fast, and never more than a dozen decoded pictures in memory. On a phone one picture at a time
+    if (bad) { gl.deleteTexture(tex); this.tight?.dispose(); this.tight = null; this.r.resetState(); return this.array(f, set, dots, cutouts, step); }
     clocked(() => {
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); const ext = gl.getExtension('EXT_texture_filter_anisotropic'); if (ext) gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(typeof navigator !== 'undefined' && navigator.maxTouchPoints > 2 ? (set === 'nrm' ? 2 : 4) : 8, this.r.capabilities.getMaxAnisotropy())); /* half a racing picture is road seen flat, the dearest case there is; on a phone nobody sees more than four */
       for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
@@ -123,7 +143,7 @@ class Loom {
     t.name = set; t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = false;
     t.dispose = () => { if (q.__webglTexture) { gl.deleteTexture(tex); r.properties.remove(t); } }; return t;
   }
-  dispose(): void { const gl = this.gl; for (const t of this.src) gl.deleteTexture(t); gl.deleteTexture(this.mid); gl.deleteProgram(this.prog); gl.deleteFramebuffer(this.fb); gl.deleteVertexArray(this.vao); this.r.resetState(); }
+  dispose(): void { const gl = this.gl; for (const t of this.src) gl.deleteTexture(t); gl.deleteTexture(this.mid); gl.deleteTexture(this.plain); this.tight?.dispose(); gl.deleteProgram(this.prog); gl.deleteFramebuffer(this.fb); gl.deleteVertexArray(this.vao); this.r.resetState(); }
 }
 function clocked(f: () => void): void { const t = performance.now(); f(); loadStats.longest = Math.max(loadStats.longest, performance.now() - t); }
 
@@ -133,17 +153,8 @@ function open(bytes: Uint8Array): Pack {
   const n = dv.getUint32(4, true), h = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + n))) as { size: number; names: string[]; sets: Pack['sets'] };
   if (h.names.join() !== LAYER_NAMES.join()) throw new Error('The texture files and layers.ts do not match: run tools/textures/build.py'); return { size: h.size, sets: h.sets, bytes, base: 8 + n };
 }
-async function grab(url: string, progress: (p: number) => void): Promise<Uint8Array> {
-  const text = inlined(url); if (text !== null) { // inlined build: decode here, so a strict content policy on fetch() cannot stop us. In slices, so the page keeps moving
-    const len = text.length, pad = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0, b = new Uint8Array((len / 4) * 3 - pad), N = 1 << 20; let o = 0;
-    for (let i = 0; i < len; i += N) { clocked(() => { const s = atob(text.slice(i, Math.min(len, i + N))); for (let k = 0; k < s.length; k++) b[o + k] = s.charCodeAt(k); o += s.length; }); progress(Math.min(1, (i + N) / len)); await new Promise((r) => setTimeout(r)); } return b;
-  }
-  const r = await fetch(url); if (!r.ok && r.status !== 0) throw new Error(`Textures: ${r.status} ${url}`);
-  const total = Number(r.headers.get('content-length')) || 0; if (!r.body || !total) { const b = new Uint8Array(await r.arrayBuffer()); progress(1); return b; }
-  const rd = r.body.getReader(), parts: Uint8Array[] = []; let got = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; progress(Math.min(1, got / total)); }
-  const b = new Uint8Array(got); let o = 0; for (const p of parts) { b.set(p, o); o += p.length; } return b;
-}
+/** A piece at a time into one array of the right size. */
+const grab = whole;
 type Pic = ImageBitmap | HTMLImageElement;
 async function bitmap(bytes: Uint8Array): Promise<Pic> {
   const blob = new Blob([bytes as BlobPart], { type: 'image/webp' });

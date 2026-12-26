@@ -3,9 +3,10 @@
  * Three pictures: a city at night after rain (dark, with many small bright lights), the same street on a clear day (nearly white sky, pale road: the hard case for white letters) and a studio floor for the menus.
  * Real colours, no neon: the interface has to be readable in front of what the game really looks like.
  */
+import { stage } from '../stage';
 export type Light = 'night' | 'day';
 export function paintBackdrop(c: HTMLCanvasElement, garage: boolean, light: Light = 'night'): void {
-  const W = (c.width = innerWidth), H = (c.height = innerHeight), x = c.getContext('2d')!, day = light === 'day'; let s = 7; const r = () => ((s = (s * 48271) % 2147483647) / 2147483647), hy = H * 0.44;
+  const W = (c.width = stage.w), H = (c.height = stage.h), x = c.getContext('2d')!, day = light === 'day'; let s = 7; const r = () => ((s = (s * 48271) % 2147483647) / 2147483647), hy = H * 0.44;
   const grad = (y0: number, y1: number, ...stops: string[]) => { const g = x.createLinearGradient(0, y0, 0, y1); stops.forEach((q, i) => g.addColorStop(i / (stops.length - 1), q)); return g; };
   if (garage) {
     x.fillStyle = grad(0, H, '#1d2024', '#2b2f34', '#8d9196', '#5b5f64', '#1b1d20'); x.fillRect(0, 0, W, H); const g = x.createRadialGradient(W * 0.62, H * 0.3, 0, W * 0.62, H * 0.3, W * 0.5); g.addColorStop(0, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H); car(x, W / 2, H * 0.6, (H / 390) * 1.9); return;

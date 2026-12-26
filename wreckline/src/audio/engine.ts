@@ -2,8 +2,11 @@ import { clamp, clamp01, damp, lerp, smooth } from '../core/math';
 import type { EngineState } from '../core/contracts';
 import type { ActorId, V3 } from '../core/types';
 import type { Bank } from './bank';
-import { ENGINES, LOOPS, type Slice } from './manifest';
+import type { FileId } from './files';
+import { LOOPS } from './manifest';
+import { free } from './music';
 import { Dial } from './param';
+import { engineFiles, engineLoops } from './plan';
 import { place, type Ear, type Placed } from './voices';
 
 /** idle and red line in the rpm the loops were rendered at, plus the car's habits. */
@@ -38,15 +41,12 @@ export function blend(rpms: readonly number[], r: number, i: number): number {
 /** One running engine: loops recorded at several speeds, on and off the throttle, faded into each other. */
 class Motor {
   private layers: Layer[] = []; readonly out: GainNode; private filt: BiquadFilterNode; private lvl: Dial; private cut: Dial;
-  private onR: number[] = []; private offR: number[] = []; readonly base: string; readonly pitch: number; ok = false;
+  private onR: number[] = []; private offR: number[] = []; readonly base: string; readonly pitch: number; ok = false; /** What it plays from: this sound has to stay. */ readonly files: FileId[];
   constructor(private ctx: BaseAudioContext, bank: Bank, readonly voice: string, to: AudioNode, lite: boolean) {
-    this.base = voiceBase(voice); this.pitch = voicePitch(voice);
+    this.base = voiceBase(voice); this.pitch = voicePitch(voice); this.files = engineFiles(this.base, lite);
     this.out = ctx.createGain(); this.out.gain.value = 0; this.filt = ctx.createBiquadFilter(); this.filt.type = 'lowpass'; this.filt.frequency.value = 3000; this.filt.Q.value = 0.5; this.filt.connect(this.out); this.out.connect(to); this.lvl = new Dial(this.out.gain); this.cut = new Dial(this.filt.frequency, undefined, 0.03);
     for (const on of [true, false]) {
-      const list: Slice[] = []; for (let i = 0; ENGINES[`${this.base}_${on ? 'on' : 'off'}${i}`]; i++) list.push(ENGINES[`${this.base}_${on ? 'on' : 'off'}${i}`]);
-      const use = lite ? list.filter((_, i) => i % 2 === (list.length > 2 ? 1 : 0)) : list; // distant cars make do with fewer
-      if (lite && !on) continue;
-      for (const s of use) {
+      for (const s of engineLoops(this.base, on, lite)) { // distant cars make do with fewer
         const c = bank.cut(s); if (!c) continue;
         const src = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = 0; src.buffer = c.buf; src.loop = true; src.loopStart = c.at; src.loopEnd = c.at + c.len; src.connect(g); g.connect(this.filt); src.start(ctx.currentTime + 0.01, c.at + Math.random() * c.len * 0.9);
         (on ? this.onR : this.offR).push(c.rpm); this.layers.push({ rpm: c.rpm, on, src, g, rate: new Dial(src.playbackRate, undefined, 0.001), gain: new Dial(g.gain, 0) });
@@ -63,17 +63,17 @@ class Motor {
     }
     this.cut.to(clamp(bright, 200, 20000), now, 0.05); this.lvl.to(vol * v.vol, now, tc);
   }
-  kill(fade = 0.1): void { const now = this.ctx.currentTime; this.lvl.to(0, now, fade / 3); for (const k of this.layers) try { k.src.stop(now + fade + 0.05); } catch { /* gone */ } setTimeout(() => this.out.disconnect(), (fade + 0.2) * 1000); }
+  kill(fade = 0.1): void { const now = this.ctx.currentTime; this.lvl.to(0, now, fade / 3); for (const k of this.layers) try { k.src.stop(now + fade + 0.05); k.src.onended = () => { k.src.disconnect(); free(k.src); }; } catch { /* gone */ } setTimeout(() => this.out.disconnect(), (fade + 0.2) * 1000); }
 }
 
 /** A noise loop with its own volume, pitch and tone. */
 class Bed {
   private src: AudioBufferSourceNode | null = null; private g: GainNode; private f: BiquadFilterNode; private vol: Dial; private rate: Dial | null = null; private cut: Dial;
   constructor(private ctx: BaseAudioContext, private bank: Bank, private name: string, to: AudioNode) { this.g = ctx.createGain(); this.f = ctx.createBiquadFilter(); this.f.type = 'lowpass'; this.f.frequency.value = 18000; this.f.Q.value = 0.5; this.f.connect(this.g); this.g.connect(to); this.vol = new Dial(this.g.gain, 0); this.cut = new Dial(this.f.frequency, undefined, 0.03); }
-  private silent = 0;
+  private silent = 0; /** The file it plays from right now. */ get file(): FileId | null { return this.src ? LOOPS[this.name][0] : null; }
   set(vol: number, rate = 1, cut = 18000, tc = 0.05): void {
     const now = this.ctx.currentTime;
-    if (vol < 0.002) { this.vol.to(0, now, tc); if (this.src && ++this.silent > 240) { this.src.stop(); this.src.disconnect(); this.src = null; } return; }
+    if (vol < 0.002) { this.vol.to(0, now, tc); if (this.src && ++this.silent > 240) { this.src.stop(); this.src.disconnect(); free(this.src); this.src = null; } return; }
     this.silent = 0;
     if (!this.src) { const c = this.bank.cut(LOOPS[this.name]); if (!c) return; const s = this.ctx.createBufferSource(); s.buffer = c.buf; s.loop = true; s.loopStart = c.at; s.loopEnd = c.at + c.len; s.playbackRate.value = rate; s.connect(this.f); s.start(now, c.at + Math.random() * c.len * 0.9); this.src = s; this.rate = new Dial(s.playbackRate, undefined, 0.003); }
     this.vol.to(vol, now, tc); this.rate!.to(rate, now, tc); this.cut.to(cut, now, tc);
@@ -100,11 +100,12 @@ export class Engines {
     for (let i = 0; i < 4; i++) { const g = ctx.createGain(); g.gain.value = 0; let pan: StereoPannerNode | null = null; if (typeof ctx.createStereoPanner === 'function') { pan = ctx.createStereoPanner(); g.connect(pan); pan.connect(traffic); } else g.connect(traffic); this.others.push({ id: -1, m: null, voice: '', g, pan, vol: new Dial(g.gain, 0), pd: pan ? new Dial(pan.pan, 0) : null, seen: 0, idle: 0 }); }
   }
 
+  /** Seconds without a car. */ private off = 0;
   /** Every frame. null = no car. dt in real seconds. */
   own_(s: EngineState | null, voice: string, dt: number): void {
-    if (!this.bank.get('engines')) return;
-    if (s && (!this.motor || this.motor.voice !== voice)) { this.motor?.kill(0.15); this.motor = new Motor(this.ctx, this.bank, voice, this.own, false); if (!this.motor.ok) { this.motor.kill(0); this.motor = null; } this.info.voice = voice; }
+    if (s && (!this.motor || this.motor.voice !== voice)) { this.motor?.kill(0.15); this.motor = null; if (this.bank.has(engineFiles(voiceBase(voice), false))) { this.motor = new Motor(this.ctx, this.bank, voice, this.own, false); if (!this.motor.ok) { this.motor.kill(0); this.motor = null; } this.info.voice = voice; } } // not there yet: silent for a moment
     const B = this.beds, m = this.motor;
+    this.off = s ? 0 : this.off + dt; if (m && this.off > 4) { m.kill(0.05); this.motor = null; return; } // nobody has driven for a while
     if (!s || !m) { m?.set(0.05, 0, 0, 1, 800, 0.12); for (const k of ['skid', 'skid_low', 'skid_wet', 'scrape', 'boost', 'turbo', 'wind', 'road']) B[k].set(0, 1, 18000, 0.12); this.spool = 0; this.wasLoad = 0; this.wasBoost = 0; return; }
     const v = V[m.base], w = this.warp, rpm = clamp(s.rpm, 0, 1.08), load = clamp01(s.load), boost = clamp01(s.boost), now = this.ctx.currentTime;
     // gear change: a short hole in the sound, a clunk, and unburnt fuel when it was working hard
@@ -131,7 +132,6 @@ export class Engines {
   private pack = 1; private packed = 0;
   /** Every frame. Keeps the four that matter most, preferring the ones already playing. */
   crowd(list: readonly OtherCar[], dt: number): void {
-    if (!this.bank.get('engines')) return;
     for (const o of this.others) o.seen = 0; this.pack = 1 / Math.sqrt(Math.max(1, this.packed)); this.packed = 0;
     for (let pass = 0; pass < 4; pass++) {
       let best = -1, score = 0.03;
@@ -145,7 +145,7 @@ export class Engines {
   }
   private drive(o: Other, c: OtherCar): void {
     const now = this.ctx.currentTime, voice = c.voice ?? (c.big ? 'diesel@0.92' : 'electric'), P = place(c.pos, this.ear, c.big ? 15 : 10, c.big ? 130 : 85, this.P);
-    if (!o.m || o.voice !== voice) { o.m?.kill(0.06); o.m = new Motor(this.ctx, this.bank, voice, o.g, true); o.voice = voice; if (!o.m.ok) { o.m = null; return; } }
+    if (!o.m || o.voice !== voice) { o.m?.kill(0.06); o.m = null; if (!this.bank.has(engineFiles(voiceBase(voice), true))) return; o.m = new Motor(this.ctx, this.bank, voice, o.g, true); o.voice = voice; if (!o.m.ok) { o.m = null; return; } }
     // doppler: closing speed along the line between us, with a little showmanship
     const dx = c.pos.x - this.ear.pos.x, dy = c.pos.y - this.ear.pos.y, dz = c.pos.z - this.ear.pos.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1, close = -((c.vel.x - this.ear.vel.x) * dx + (c.vel.y - this.ear.vel.y) * dy + (c.vel.z - this.ear.vel.z) * dz) / d, dop = clamp(343 / (343 - clamp(close * 1.25, -140, 140)), 0.7, 1.7);
     o.m.set(clamp01(c.rpm), 0.35 + 0.65 * clamp01(c.load), 0.62 * (0.45 + 0.55 * c.rpm), dop * lerp(0.6, 1, this.warp), Math.min(P.cut, 1500 + 9000 * c.rpm) * (0.4 + 0.6 * this.warp), 0.05); this.packed += P.gain * P.gain; o.vol.to(P.gain * this.pack, now, 0.06); o.pd?.to(P.pan, now, 0.06);
@@ -154,4 +154,6 @@ export class Engines {
   /** Rain, gale and city hum, 0..1 each. */
   weather(rain: number, gale: number, city: number): void { const w = lerp(0.65, 1, this.warp), out = 1 - this.roofed; this.beds.rain.set(rain * (0.12 + 0.88 * out) * 0.95, w, 600 + (2400 + 13000 * rain) * out, 0.14); this.beds.gale.set(gale * (0.25 + 0.75 * out) * 0.6, (0.8 + 0.35 * gale) * w, 700 + 8300 * out, 0.25); this.beds.city.set(city * (0.3 + 0.7 * out) * 0.16, w, 2600, 0.6); }
   get running(): number { return this.others.filter((o) => o.seen).length; }
+  /** Every file that sounds right now. */
+  files(out: Set<FileId>): void { for (const f of this.motor?.files ?? []) out.add(f); for (const o of this.others) for (const f of o.m?.files ?? []) out.add(f); for (const k in this.beds) { const f = this.beds[k].file; if (f) out.add(f); } }
 }

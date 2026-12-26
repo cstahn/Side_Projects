@@ -13,6 +13,7 @@ import type { Touch } from './hud/touch';
 import { clamp } from '../core/math';
 import { Flag, Txt, el, svg } from './dom';
 import { tell, told } from './words';
+import { rectOf, stage, type Box } from './stage';
 
 export const CORNER1 = 1 << 26, CORNER2 = 1 << 27, /** All bits are taken: this one is a word (words.ts). */ DRIFT = 'drift';
 type Step = 'none' | 'hold' | 'go' | 'round' | 'ring';
@@ -60,8 +61,8 @@ export class Teach {
   }
   /** The words lie over the thumb or, at the DRIFT button, above BRAKE as well: never on a control, never over the edge of the screen. Reads the layout once per text and place. */
   private place(x: number, y: number, over: boolean): void {
-    const b = this.root.querySelector('b')!, w = b.offsetWidth, h = b.offsetHeight, u = h / 33, box = (q: string): DOMRect | null => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && r.width > 0 ? r : null; }; let top = y - 37 * u - h; if (over) for (const q of ['.p-drift', '.p-brake', '.p-boost']) { const r = box('#ui ' + q); if (r && r.left < x + w / 2 && r.right > x - w / 2) top = Math.min(top, r.top - 9 * u - h); }
-    let left = clamp(x - w / 2, 8, Math.max(8, innerWidth - 8 - w)); if (over) for (const q of ['.pwr', '.flashbtn']) { const r = box('#ui ' + q); /* the item lies beside BRAKE, on the outside */ if (r && r.bottom > top - 4 && r.top < top + h + 4 && r.right > left - 8 && r.left < left + w + 8) left = r.left > innerWidth / 2 ? Math.min(left, r.left - 8 - w) : Math.max(left, r.right + 8); }
+    const b = this.root.querySelector('b')!, w = b.offsetWidth, h = b.offsetHeight, u = h / 33, box = (q: string): Box | null => { const e = document.querySelector(q), r = e && rectOf(e); return r && r.width > 0 ? r : null; }; let top = y - 37 * u - h; if (over) for (const q of ['.p-drift', '.p-brake', '.p-boost']) { const r = box('#ui ' + q); if (r && r.left < x + w / 2 && r.right > x - w / 2) top = Math.min(top, r.top - 9 * u - h); }
+    let left = clamp(x - w / 2, 8, Math.max(8, stage.w - 8 - w)); if (over) for (const q of ['.pwr', '.flashbtn']) { const r = box('#ui ' + q); /* the item lies beside BRAKE, on the outside */ if (r && r.bottom > top - 4 && r.top < top + h + 4 && r.right > left - 8 && r.left < left + w + 8) left = r.left > stage.w / 2 ? Math.min(left, r.left - 8 - w) : Math.max(left, r.right + 8); }
     b.style.transform = `translate(${(left - x + this.root.offsetWidth / 2).toFixed(0)}px,${(top - y + this.root.offsetHeight / 2).toFixed(0)}px)`;
   }
   private begin(s: 'hold' | 'ring', angle: number): void { this.side = angle > 0 ? -1 : 1; this.real = 0; this.said = ''; this.go(s); }

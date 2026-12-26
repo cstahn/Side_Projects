@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import type { Game } from '../../core/contracts';
 import type { V3 } from '../../core/types';
+import { readBack } from '../../render/press';
 
 const R = 84, W = R * 2, H = 44, /** A roof one can drive under: that many metres above the ground, that many cells at least, and most of its edge without a wall. */ EAVES = { low: 3.4, high: 8.5, least: 40, wall: 0.25 } as const, NONE = -1e9, /** Surface in a cell, in units of 0.05 m2, from which on it hides things: a neon tube does not, a board does. */ SOLID = 13, STEP = 0.62;
 interface Meshish { name: string; geometry: THREE.BufferGeometry }
@@ -43,7 +44,7 @@ export class Veil {
     this.out = this.grid!;
     const w = this.g.world as unknown as { root: { children: Meshish[] }; models?: { kinds?: KindLike[] } | null }, x1 = this.x0 + W, z1 = this.z0 + W;
     for (const m of [...w.root.children]) {
-      if (m.name !== 'world' || !m.geometry?.index) continue; const g = m.geometry, b = g.boundingBox; if (b && (b.max.x < this.x0 || b.min.x > x1 || b.max.z < this.z0 || b.min.z > z1)) continue; yield* this.mesh(g, null, 0);
+      if (m.name !== 'world' || !m.geometry?.index) continue; const g = m.geometry, b = g.boundingBox; if (b && (b.max.x < this.x0 || b.min.x > x1 || b.max.z < this.z0 || b.min.z > z1)) continue; yield* this.mesh(readBack(g), null, 0); yield;
     }
     for (const k of w.models?.kinds ?? []) {
       if (k.flat) continue; for (let i = 0; i < k.M.length; i += 16) { const x = k.M[i + 12], z = k.M[i + 14]; if (x < this.x0 - 6 || x > x1 + 6 || z < this.z0 - 6 || z > z1 + 6) continue; yield* this.mesh(k.hi.geometry, k.M, i); }

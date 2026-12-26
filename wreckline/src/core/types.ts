@@ -274,4 +274,5 @@ export interface Settings {
   colour: 'normal' | 'redgreen' | 'blueyellow' | 'highcontrast';
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
   fps: boolean; units: 'kmh' | 'mph';
+  /** In a page that stays upright the game lies on its side: where the top of the phone points (ui/stage.ts). */ hold: 'left' | 'right';
 }

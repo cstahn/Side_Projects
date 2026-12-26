@@ -22,8 +22,9 @@ export class Title implements Screen {
   readonly root = el('section', 'scr s-title'); private logo = logo('wide', true); private cta: HTMLElement; private kb = el('kbd'); private when = el('span', '', 'Splinter Bay. '); /** What the big button starts, in small letters, and over it why: the next step (next.ts). */ private what: Txt; private why: Txt; private whyE = el('p', 'ti-why'); private news = el('div', 'ti-news pl off');
   constructor(private sh: Shell) {
     const w = el('small', 'play-w'); this.what = new Txt(w); { const t = el('span'); this.why = new Txt(t); this.whyE.append(icon('next'), t); } this.cta = btn({ cls: 'play nav first', act: () => sh.go(sh.step()), aria: 'Play' }, el('i', 'play-g'), el('div', '', el('span', 'play-t', 'PLAY'), w), icon('play'), this.kb);
-    this.root.append(el('div', 'ti-in', this.logo, el('p', 'tagline', this.when, el('b', '', 'Everything must go.'))),
-      this.whyE, el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version), this.news);
+    this.root.append(el('div', 'ti-in', this.logo, el('p', 'tagline', this.when, el('b', '', 'Everything must go.')), el('p', 'ti-hold only-turned', icon('flip'), el('span', '', 'Hold your phone sideways')) /* only in a page that stays upright (css) */),
+      this.whyE, el('div', 'ti-row', this.cta, btn({ cls: 'btn nav', icon: icon('car'), label: 'ALL MODES', act: () => { sh.sound('tap'); sh.show('menu'); } })), el('small', 'ver', 'V' + version), this.news,
+      btn({ cls: 'hd-b nav ti-flip only-turned', icon: icon('flip'), aria: 'Turn the picture the other way round', act: () => { sh.sound('tap'); const S = sh.g.settings; S.set({ hold: S.v.hold === 'left' ? 'right' : 'left' }); } }));
   }
   /** A save from the time of the old levels: everything the new table brings, told once and on one card. */
   private rules(n: NewRules): void {

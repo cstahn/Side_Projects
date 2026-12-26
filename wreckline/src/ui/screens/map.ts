@@ -10,6 +10,7 @@ import { dirtNear, hidden, landmarks, raceEvents, siteCards, starts, type Seen }
 import { BigMap, filters, headingOf, keepFilters, type Pick } from '../hud/mapview';
 import { header, type Screen, type Shell } from './common';
 import { HuntPage } from './hunt';
+import { at, rectOf } from '../stage';
 
 /** The signs of the legend are the marks of the map (hud/mapview.ts). */
 const PIN = '<svg class="ic" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 2.500a7 7 0 0 1 7 7c0 4.300-4.600 8.500-7 12-2.400-3.500-7-7.700-7-12a7 7 0 0 1 7-7zm0 4.400a2.700 2.700 0 1 0 0 5.400 2.700 2.700 0 0 0 0-5.400z"/></svg>', NOSE = '<svg class="ic" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3l7.500 17.500L12 16.500 4.500 20.500z"/></svg>';
@@ -40,19 +41,19 @@ export class MapScreen implements Screen {
     const side = el('div', 'map-side', btn({ cls: 'sysbtn nav', label: '+', aria: 'Zoom in', act: z(1.5) }), btn({ cls: 'sysbtn nav', label: '−', aria: 'Zoom out', act: z(1 / 1.5) })); for (const e of side.children as unknown as HTMLElement[]) e.dataset.down = '.map-b'; (side.lastElementChild as HTMLElement).dataset.right = '.chipb';
     this.panel.append(el('div', 'map-n', b, a), t, el('div', 'map-k', el('div', 'ln', k1, v1), this.ln2), this.drive, this.go, el('div', 'map-to', el('div', '', el('small', '', 'GOING TO'), g1), this.off), this.finds);
     this.root.append(this.panel, this.box, header(sh, 'MAP', chips), side, this.page.root);
-    const B = this.box; B.addEventListener('pointerdown', (e) => { this.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.moved = 0; this.gap = 0; try { B.setPointerCapture(e.pointerId); } catch { /* test event */ } });
+    const B = this.box; B.addEventListener('pointerdown', (e) => { this.pts.set(e.pointerId, at(e)); this.moved = 0; this.gap = 0; try { B.setPointerCapture(e.pointerId); } catch { /* test event */ } });
     B.addEventListener('click', (e) => { if (e.detail === 0) this.toggle(); });   // Enter or A on a chosen mark goes there
     B.addEventListener('pointermove', (e) => {
-      const q = this.pts.get(e.pointerId); if (!q) return; const dx = e.clientX - q.x, dy = e.clientY - q.y; q.x = e.clientX; q.y = e.clientY; this.moved += Math.abs(dx) + Math.abs(dy); if (this.moved > 8) { this.looked = true; this.choice.replaceChildren(); }
+      const q = this.pts.get(e.pointerId); if (!q) return; const f = at(e), dx = f.x - q.x, dy = f.y - q.y; q.x = f.x; q.y = f.y; this.moved += Math.abs(dx) + Math.abs(dy); if (this.moved > 8) { this.looked = true; this.choice.replaceChildren(); }
       if (this.pts.size === 2) { const [m, n] = [...this.pts.values()], g = Math.hypot(m.x - n.x, m.y - n.y); if (this.gap) this.map.zoomBy(g / this.gap); this.gap = g; this.map.move(dx / 2, dy / 2, sh.g); } else this.map.move(dx, dy, sh.g);
     });
-    const up = (e: PointerEvent) => { if (this.pts.delete(e.pointerId) && this.moved < 8 && e.type === 'pointerup') this.tap(e.clientX, e.clientY); this.gap = 0; }; B.addEventListener('pointerup', up); B.addEventListener('pointercancel', up); B.addEventListener('wheel', (e) => { e.preventDefault(); this.map.zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    const up = (e: PointerEvent) => { if (this.pts.delete(e.pointerId) && this.moved < 8 && e.type === 'pointerup') { const f = at(e); this.tap(f.x, f.y); } this.gap = 0; }; B.addEventListener('pointerup', up); B.addEventListener('pointercancel', up); B.addEventListener('wheel', (e) => { e.preventDefault(); this.map.zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
   }
   private chips(): void { for (const [id, e] of this.layers) { const on = filters[id as keyof typeof filters]; e.classList.toggle('on', on); e.setAttribute('aria-pressed', String(on)); } }
   enter(): void {
     this.page.open(false); this.about = '';
     this.choice.replaceChildren();
-    const g = this.sh.g, r = this.box.getBoundingClientRect(); this.w = r.width; this.h = r.height; this.looked = false; this.map.sites = siteCards(g); this.map.picked = null; this.map.open(g); this.chips();
+    const g = this.sh.g; this.size(); this.looked = false; this.map.sites = siteCards(g); this.map.picked = null; this.map.open(g); this.chips();
     const C = (g.tasks as unknown as { collect?: { counts?: { all: { found: number; total: number } } } }).collect?.counts?.all; this.found.set(C?.total ? `${C.found} of ${C.total} finds` : `${g.save.d.found.length} finds`);
     this.me.classList.toggle('off', !g.playing); const G = g.modes.goal, now = G && this.map.picks(g, true).find((q) => GOAL[q.kind] === G.kind && q.id === G.id);
     if (G) { const q: Pick = now ?? { kind: 'point', id: G.id, pos: G.pos }; this.map.picked = q; if (now) this.info(now); else this.road(G.pos, true); }
@@ -61,7 +62,7 @@ export class MapScreen implements Screen {
   }
   /** A finger is 44 px wide: the nearest mark under it. Two or more so close together that nobody could tell: a short list to choose from. */
   private tap(cx: number, cy: number): void {
-    const had = !!this.choice.children.length; this.choice.replaceChildren(); const r = this.box.getBoundingClientRect(), k = this.map.scaleNow(), x = (this.p.x = (cx - r.left - r.width / 2 - this.map.ox) / k + this.map.cx), z = (this.p.z = (cy - r.top - r.height / 2 - this.map.oy) / k + this.map.cz);
+    const had = !!this.choice.children.length; this.choice.replaceChildren(); const r = rectOf(this.box), k = this.map.scaleNow(), x = (this.p.x = (cx - r.left - r.width / 2 - this.map.ox) / k + this.map.cx), z = (this.p.z = (cy - r.top - r.height / 2 - this.map.oy) / k + this.map.cz);
     const near = this.map.picks(this.sh.g, true).map((q) => ({ q, d: Math.hypot(q.pos.x - x, q.pos.z - z) * k + (q.kind === 'hidden' ? 8 : 0) })).filter((e) => e.d < 26).sort((a, b) => a.d - b.d); this.sh.sound('move'); if (!near.length) { if (had) return; this.map.picked = null; this.road(this.p, true); return; }
     /* the whole city on one screen: the little squares give way to races, crashes and finds */ const big = this.map.zoom < 1.45 && near.some((e) => e.q.kind !== 'landmark') ? near.filter((e) => e.q.kind !== 'landmark') : near, first = big[0].q, group = big.filter((e) => Math.hypot(e.q.pos.x - first.pos.x, e.q.pos.z - first.pos.z) * k < 24).slice(0, 5); if (group.length < 2) { this.take(first); return; }
     for (const { q } of group) this.choice.append(btn({ cls: 'btn map-ch', icon: sign(ICON[q.kind]), label: title(this.called(q)), act: (e) => { e.stopPropagation(); this.choice.replaceChildren(); this.take(q); this.sh.sound('tap'); } }));
@@ -102,6 +103,7 @@ export class MapScreen implements Screen {
     if (at) { const G = g.modes.goal; this.want = { kind: 'point', id: G?.kind === 'point' && Math.hypot(G.pos.x - at.x, G.pos.z - at.z) < 3 ? G.id : `${id || 'road'}@${Math.round(at.x)},${Math.round(at.z)}`, name, pos: at }; this.map.picked = { kind: 'point', id: this.want.id, pos: at }; } else { this.want = null; if (picked) this.map.picked = null; }
     this.show(r ? name : 'Off road', !picked ? 'You are here' : r ? DISTRICT[r.district]?.name ?? '' : 'No road here', ['BEST TIME', rec?.time ? clock(rec.time, true) : 'NONE YET'], ['BEST DAMAGE', rec?.damage ? commas(rec.damage) : 'NONE YET']);
   }
+  size(): void { const r = rectOf(this.box); this.w = r.width; this.h = r.height; }
   update(dt: number): void {
     const g = this.sh.g; this.map.update(g, this.w, this.h, dt); const k = this.map.scaleNow(), near = this.map.zoom >= 1.45, X = (p: V3) => (p.x - this.map.cx) * k + this.w / 2 + this.map.ox, Y = (p: V3) => (p.z - this.map.cz) * k + this.h / 2 + this.map.oy; if (near !== this.near) { this.near = near; this.box.classList.toggle('near', near); }
     if (g.playing) { const p = g.vehicles.player; this.me.style.transform = `translate(${X(p.pos).toFixed(1)}px,${Y(p.pos).toFixed(1)}px)`; this.arrow.style.transform = `rotate(${((headingOf(p.fwd) * 180) / Math.PI).toFixed(0)}deg)`; }
