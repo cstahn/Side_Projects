@@ -35,7 +35,7 @@ export class Touch {
   private pads = {} as Record<Hold, Pad>; private burnF: Flag; private emptyF: Flag; private fireGone: Flag; private fire: FireLook; /** "Empty" is on the button for this long. */ private dryT = 0; private dry = false; private burnt = false;
   /** Times each control was used; the lessons read it. */ used = { steer: 0, gas: 0, turbo: 0, drift: 0 }; /** Seconds the big button has been held in this run. */ gassed = 0;
   readonly thumbs = new Thumbs({
-    gas: (d, t, slid) => { this.g.input.touchGas(d, t, slid || this.g.modes.view.phase !== 'play'); /* pumping at the lights to keep the needle in the green is no double tap */ if (d) { this.used.gas++; if (this.g.input.pedal === 'turbo') { this.used.turbo++; if (this.dry) this.none(true); } } },
+    gas: (d, t, slid) => { this.g.input.touchGas(d, t, slid || this.g.modes.view.phase !== 'play'); /* pumping at the lights to keep the needle in the green is no double tap */ if (d && !slid && this.g.modes.view.phase === 'intro') this.g.input.press('confirm'); /* and it skips the opening shot */ if (d) { this.used.gas++; if (this.g.input.pedal === 'turbo') { this.used.turbo++; if (this.dry) this.none(true); } } },
     hold: (id, d) => this.g.input.touchHold(id, d), pedal: () => (this.hands ? this.g.input.pedal : 'gas'),
     fire: (again) => { if (again && !(this.g.weapons as { repeats?: boolean } | undefined)?.repeats) return; /* only the launcher goes on shooting: what was picked up while the thumb lay here waits for a press of its own */ if (!again) punch(this.pads.fire.root.querySelector('.pwr-i')!, 0.8, 160); this.g.input.press('powerup'); },
     big: () => { if (this.swap === 'none') return; this.g.input.press(this.swap); this.g.haptics.pulse(0.5, 20); },

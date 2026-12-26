@@ -395,7 +395,7 @@ export class Props implements IProps {
   /** Wake a pooled body as a copy of `p`, mesh origin at x y z. */
   private spawn(p: Piece, x: number, y: number, z: number, q: Q4, s: number, by: ActorId, house = false): Rigid | null {
     const r = this.free(house); if (!r) return null; r.house = house; const b = r.body, half = Math.SQRT1_2;
-    r.on = true; r.uid++; r.mesh = p; r.kind = -1; r.prop = -1; r.age = 0; r.life = SMASH.life * (.8 + this.g.rng.next() * .4); r.shrink = 0; r.glow = 1; r.cool = .25; r.fine = true; r.grace = 0; r.sleep = false; r.scale = s; r.r = r.g = r.b = 1; r.by = by; r.dx = r.dy = r.dz = 0;
+    r.on = true; r.uid++; r.thud = 0; /* the clock starts again with every run */ r.mesh = p; r.kind = -1; r.prop = -1; r.age = 0; r.life = SMASH.life * (.8 + this.g.rng.next() * .4); r.shrink = 0; r.glow = 1; r.cool = .25; r.fine = true; r.grace = 0; r.sleep = false; r.scale = s; r.r = r.g = r.b = 1; r.by = by; r.dx = r.dy = r.dz = 0;
     r.ref.instigator = by; r.ref.until = this.g.time.now + SMASH.credit; r.half.x = p.half.x * s; r.half.y = p.half.y * s; r.half.z = p.half.z * s;
     r.col.setShape(this.shapeOf(p, s)); if (p.shape === 'cylx') r.col.setRotationWrtParent({ x: 0, y: 0, z: half, w: half }); else if (p.shape === 'cylz') r.col.setRotationWrtParent({ x: half, y: 0, z: 0, w: half }); else r.col.setRotationWrtParent(IDQ);
     r.col.setCollisionGroups(p.size > .7 ? this.hard() : this.soft()); r.col.setFriction(p.shape === 'box' ? .65 : .4);

@@ -15,7 +15,7 @@ import type { Car } from './sim';
 export const COOK = {
   /** A wreck counts from this force on. */ force: 0.9, /** Chance of a fuse when it will be in the picture as it goes up, and when one is past it by then: together about 60 % of the hard ones, and more than half of the bangs are seen. */ seen: 1, past: 0.3, /** In a race nobody looks back. */ pastRace: 0.12, /** Asked so many seconds after the blow: only then the wreck is on its way. */ think: 0.12,
   /** Wrecks further away than this only burn: nobody would see it, and it would cost one of the fourteen. */ far: 120,
-  fuse: [0.9, 1.8], parked: [0.7, 1.1], /** Fuses at a time, and cook-offs a minute. */ most: 4, minute: 14, radius: 7, power: 9, /** Seconds of hissing before it goes. */ hiss: 0.5, /** What a blast lights beyond its own radius. */ jump: 4,
+  fuse: [0.9, 1.8], parked: [0.7, 1.1], /** Fuses at a time, and cook-offs a minute. */ most: 4, minute: 14, radius: 7, power: 8.9 /* a giant falls from 9 on: a burnt car beside it is not enough */, /** Seconds of hissing before it goes. */ hiss: 0.5, /** What a blast lights beyond its own radius. */ jump: 4,
   tanker: { fuse: 1, radius: 16, power: 20 }, bottles: { from: 5, to: 7, radius: 4.5, power: 6, fuse: 0.8, beat: 0.34 },
   /** Parked cars: from this speed of the thing that hit them on they catch fire; below it the alarm goes, for so long. */ hard: 14, alarm: 6, /** Metres a second the wreck hops. */ hop: [3, 5],
 } as const;

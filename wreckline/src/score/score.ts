@@ -32,7 +32,7 @@ import { CHAIN_EXTRA, DRAFT, DRIFT_BOOST, has, JUMP_PAY, LOOT, SPRINKLE, Sweep }
 /** What happened in this run, for results and lifetime counters. */
 export interface RunStats {
   wrecks: number; rivalWrecks: number; heavies: number; smashes: number; nearMisses: number; bestChain: number; bestStreak: number;
-  banks: number; fumbles: number; lost: number; paybacks: number; /** Houses brought down, cars wrecked by a weapon. */ houses: number; shot: number;
+  banks: number; fumbles: number; lost: number; paybacks: number; /** Houses brought down, cars wrecked by a weapon. */ houses: number; shot: number; /** Of those: rivals, lorries. */ shotRivals: number; shotHeavies: number;
   readonly distance: number; readonly airTime: number; readonly driftTime: number; readonly seconds: number;
 }
 export interface Score extends IScore { readonly run: RunStats }
@@ -67,7 +67,7 @@ class ScoreSystem implements Score, HeldSink {
   /** Cars a weapon has just wrecked: when they burn out and blow up, that has been paid. */ private shotDown: { v: Vehicle; t: number }[] = []; private fired = 'rocket';
   private lastTag = -9; private booked = false;
   /** Sends a car when the offer to save the multiplier would be an empty one. */ private rescue: Rescue; /** A car that can save it is there, or on its way: only then the screen makes the offer. */ offered = false;
-  /** TOTAL LOSS: what the claim will be made for (at the last hit), what was paid for already. */ private claim: { speed: number; air: boolean } | null = null; private paidFor = { cars: 0, rivals: 0, heavies: 0, things: 0, shot: 0 };
+  /** TOTAL LOSS: what the claim will be made for (at the last hit), what was paid for already. */ private claim: { speed: number; air: boolean } | null = null; private paidFor = { cars: 0, rivals: 0, heavies: 0, things: 0, shot: 0, shotRivals: 0, shotHeavies: 0 };
   private sweep = new Sweep(); /** Wrecks since the last dropped item. */ private cones = 0;
 
   constructor(private g: Game) {
@@ -75,7 +75,7 @@ class ScoreSystem implements Score, HeldSink {
     this.watch = new PlayerWatch(g, this); this.rescue = new Rescue(g);
     const w = this.watch.stats;
     this.run = {
-      wrecks: 0, rivalWrecks: 0, heavies: 0, smashes: 0, nearMisses: 0, bestChain: 0, bestStreak: 0, banks: 0, fumbles: 0, lost: 0, paybacks: 0, houses: 0, shot: 0,
+      wrecks: 0, rivalWrecks: 0, heavies: 0, smashes: 0, nearMisses: 0, bestChain: 0, bestStreak: 0, banks: 0, fumbles: 0, lost: 0, paybacks: 0, houses: 0, shot: 0, shotRivals: 0, shotHeavies: 0,
       get distance() { return w.distance; }, get airTime() { return w.airTime; }, get driftTime() { return w.driftTime; }, get seconds() { return w.seconds; },
     };
     const grp = (): Group => ({ type: '', one: '', many: '', n: 0, mixed: false, start: -99, last: -99, told: -99, owed: 0, serial: -1, kind: 'smash' });
@@ -136,13 +136,13 @@ class ScoreSystem implements Score, HeldSink {
   /** The mode asks how long a wreck is shown: a moment longer while the car that can save the multiplier is still coming. */ get saving(): boolean { return this.c.atRisk && this.rescue.coming; }
   /** The insurance pays, once per wreck, and the next chain climbs faster for a while. */
   private insure(v: Vehicle): void {
-    const q = this.claim; this.claim = null; if (!q || !this.rush) return; const r = this.run, p = this.paidFor, l = { cars: r.wrecks - p.cars, rivals: r.rivalWrecks - p.rivals, heavies: r.heavies - p.heavies, things: r.smashes - p.things }, cars = l.cars; l.cars -= Math.floor((r.shot - p.shot) * PAY.weapon); /* the insurance as well: a car that was shot counts half */ p.shot = r.shot; p.cars = r.wrecks; p.rivals = r.rivalWrecks; p.heavies = r.heavies; p.things = r.smashes;
+    const q = this.claim; this.claim = null; if (!q || !this.rush) return; const r = this.run, p = this.paidFor, l = { cars: r.wrecks - p.cars, rivals: r.rivalWrecks - p.rivals, heavies: r.heavies - p.heavies, things: r.smashes - p.things }, cars = l.cars; l.cars -= (r.shot - p.shot) * PAY.weapon; l.rivals -= (r.shotRivals - p.shotRivals) * PAY.weapon; l.heavies -= (r.shotHeavies - p.shotHeavies) * PAY.weapon; /* the insurance as well: what was shot counts half */ p.shot = r.shot; p.shotRivals = r.shotRivals; p.shotHeavies = r.shotHeavies; p.cars = r.wrecks; p.rivals = r.rivalWrecks; p.heavies = r.heavies; p.things = r.smashes;
     const sum = claimOf(q.speed, v, l, q.air || this.streak.count >= 3); this.c.quick = CLAIM.quick; this.c.climb = CLAIM.climb; if (sum < 500) return; this.total += sum; this.g.events.emit('insured', { sum, word: claimWord(sum), cars, speed: q.speed });
   }
 
   // ---------------------------------------------------------------- hooks
   reset(): void {
-    this.book(); this.claim = null; this.offered = false; this.rescue.clear(); this.c.quick = 0; Object.assign(this.paidFor, { cars: 0, rivals: 0, heavies: 0, things: 0, shot: 0 });
+    this.book(); this.claim = null; this.offered = false; this.rescue.clear(); this.c.quick = 0; Object.assign(this.paidFor, { cars: 0, rivals: 0, heavies: 0, things: 0, shot: 0, shotRivals: 0, shotHeavies: 0 });
     this.c.clear(); this.total = 0; this.streak.count = this.streak.timer = 0;
     this.sweep.reset(); this.cones = 0;
     this.cells = MAYHEM.start; this.clock = 0; this.watch.reset(); this.open = {};
@@ -150,7 +150,7 @@ class ScoreSystem implements Score, HeldSink {
     this.down = this.sawFlag = this.staleFlag = false; this.downT = 0; this.booked = false; this.falling = ''; this.lastTag = -9;
     for (const k in this.groups) { const G = this.groups[k as GroupId]; G.serial = -1; G.owed = 0; G.last = G.start = G.told = -99; }
     const r = this.run;
-    r.wrecks = r.rivalWrecks = r.heavies = r.smashes = r.nearMisses = r.bestChain = r.bestStreak = r.banks = r.fumbles = r.lost = r.paybacks = r.houses = r.shot = 0;
+    r.wrecks = r.rivalWrecks = r.heavies = r.smashes = r.nearMisses = r.bestChain = r.bestStreak = r.banks = r.fumbles = r.lost = r.paybacks = r.houses = r.shot = r.shotRivals = r.shotHeavies = 0;
     this.heldOwed.points = 0; this.heldOwed.told = -99; this.waiting.length = this.shotDown.length = 0; this.fresh = true;
     const v = this.g.vehicles?.player; if (v) this.bar.begin(v);
   }
@@ -377,7 +377,7 @@ class ScoreSystem implements Score, HeldSink {
   }
   /** A weapon has wrecked it: half of everything a ram brings. */
   private shot(e: EventMap['wreck'] & { tool: string }, points: number): void {
-    const v = e.victim, me = this.car, k = PAY.weapon, rival = v.kind === 'rival', s = this.streak.count, D = this.shotDown; this.run.shot++; D.push({ v, t: this.clock }); if (D.length > 24) D.shift(); if (rival && me && has(me, 'repossessed')) this.loot(me, v);
+    const v = e.victim, me = this.car, k = PAY.weapon, rival = v.kind === 'rival', s = this.streak.count, D = this.shotDown; this.run.shot++; if (rival) this.run.shotRivals++; else if (v.heavy) this.run.shotHeavies++; D.push({ v, t: this.clock }); if (D.length > 24) D.shift(); if (rival && me && has(me, 'repossessed')) this.loot(me, v);
     const who = rival ? this.g.rivals?.list.find((r) => r.vehicle === v)?.name : undefined; if (v.heavy || who) this.action('weapon', v.heavy ? 'HEAVY DUTY' : `${who} wrecked`, points, { pos: e.pos, mult: v.heavy ? CHAIN.heavyMult * k : 0 });
     else { this.merge('shot', 'weapon', e.tool, '', '', points, e.pos); const n = this.groups.shot.n; if (e.tool === 'ball' && (n === 3 || n === 6)) this.g.ui?.callout?.(shotName('ball', n), `${n} cars, one ball`, 'hot'); }
     if (me) { this.bar.stretch(me, k * (v.heavy ? BOOST.stretchHeavy : rival ? BOOST.stretchRival : BOOST.stretchTraffic)); this.bar.give(me, k * (v.heavy ? BOOST.wreckHeavy : rival ? BOOST.wreckRival : BOOST.wreck)); }

@@ -10,6 +10,7 @@ import { TUNE } from '../defs';
 import { dials } from '../art';
 import { floorAt, isHero, isPlayer, same, shove, type Ctx, type EndReason } from '../kit';
 import { Base } from './base';
+import { BOWL } from '../../world/districts/redrock-roads';
 
 const T = TUNE.finale, AT = { pos: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 0, z: 0 } };
 /** Gold, blue, green, violet, apricot: never red or white pairs, which by night could be the lamps of somebody coming towards you. */
@@ -25,7 +26,15 @@ export class GrandFinale extends Base {
     g.audio.play('whistle', { pos: v.pos, vol: 1.2, rate: 0.8 });
   }
   /** Where the ring lies: round the mark, a little further on when it drives, else straight ahead along the street. Never nearer than 45 m, and further away the faster one goes: a driver should see it, not be in it. */
-  static place(c: Ctx, v: Vehicle): { pos: V3; dir: V3 } {
+  static place(c: Ctx, v: Vehicle): { pos: V3; dir: V3 } { return c.g.modes?.view?.mode === 'arena' ? GrandFinale.bowl(c, v) : GrandFinale.street(c, v); }
+  /** In the arena there is no street and no 45 metres: it comes down on the mark, or on the nearest of the others, and always on the floor of the Bowl. */
+  private static bowl(c: Ctx, v: Vehicle): { pos: V3; dir: V3 } {
+    const { g } = c, l = Math.hypot(v.fwd.x, v.fwd.z) || 1, dir = { x: v.fwd.x / l, y: 0, z: v.fwd.z / l }, m = isPlayer(v.id) ? g.weapons?.target : null; let o = m?.v && !m.v.wrecked ? m.v : null, bd = 75;
+    if (!o) for (const q of g.vehicles.list) { if (q === v || q.wrecked || !isHero(q) || (!isPlayer(v.id) && q.kind === 'player')) continue; const x = q.pos.x - v.pos.x, z = q.pos.z - v.pos.z, d = Math.hypot(x, z) * (x * dir.x + z * dir.z > 0 ? 1 : 1.8); if (d < bd) { bd = d; o = q; } }
+    const t = T.wait * 0.6, pos = o ? { x: o.pos.x + o.vel.x * t, y: o.pos.y, z: o.pos.z + o.vel.z * t } : { x: v.pos.x + dir.x * 24, y: v.pos.y, z: v.pos.z + dir.z * 24 }, x = pos.x - BOWL.x, z = pos.z - BOWL.z, u = Math.hypot(x / (BOWL.rx - T.ring), z / (BOWL.rz - T.ring)); if (u > 1 && u < 3) { pos.x = BOWL.x + x / u; pos.z = BOWL.z + z / u; }
+    pos.y = floorAt(g, pos.x, pos.z, pos.y); return { pos, dir };
+  }
+  private static street(c: Ctx, v: Vehicle): { pos: V3; dir: V3 } {
     const { g } = c, f = v.speed > 5 && v.fwdSpeed > 0 ? v.vel : v.fwd, l = Math.hypot(f.x, f.z) || 1, dir = { x: f.x / l, y: 0, z: f.z / l }, near = clamp(v.speed * 1.9, T.near, T.most), mark = isPlayer(v.id) ? g.weapons?.target : null, o = mark?.v && !mark.v.wrecked ? mark.v : mark ? null : ahead(c, v);
     let w: { pos: V3; dir: V3 } | null = null; if (o) { const s = Math.hypot(o.vel.x, o.vel.z), k = s > 3 ? s : 1; w = s > 3 ? along(c, o.pos, { x: o.vel.x / k, y: 0, z: o.vel.z / k }, s * (T.wait + T.span * 0.35)) : { pos: { ...o.pos }, dir }; } else if (mark) w = { pos: { ...mark.pos }, dir };
     const far = w ? Math.hypot(w.pos.x - v.pos.x, w.pos.z - v.pos.z) : 0; if (!w || far < near || far > T.most * 1.3) w = along(c, v.pos, dir, w && far < near ? near : Math.max(T.far, near)); const away = Math.hypot(w.pos.x - v.pos.x, w.pos.z - v.pos.z); if (away < T.near) { w = { pos: { x: v.pos.x + dir.x * near, y: v.pos.y, z: v.pos.z + dir.z * near }, dir }; } /* the street came back in a bow */

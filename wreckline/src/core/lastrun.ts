@@ -25,6 +25,6 @@ export function payNote(s: Store | null, save: ISave & { flush?(): void }, born 
   let n: RunNote | null = null; try { n = JSON.parse(s?.getItem(RUN) ?? 'null') as RunNote | null; } catch { /* not a note */ } if (!n || typeof n !== 'object' || n.at > born) return null;
   const x = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0), W = Array.isArray(n.way) ? n.way : [0, 0, 0], S = save.d.stats;
   const r: RunResult = { mode: n.mode, title: String(n.title ?? '').slice(0, 40), place: 0, score: x(n.score), bestChain: x(n.best), wrecks: x(n.wrecks), smashes: x(n.smashes), scrap: 0, notoriety: 0, stars: 0, records: [], unlocked: [], headline: '' };
-  const paid = n.runs === S.runs && ['race', 'arena', 'pileup', 'roam'].includes(n.mode) && payHalfway(save, r, x(n.sec), { had: x(n.had), duel: !!n.duel, eventId: typeof n.event === 'string' ? n.event : undefined });
+  const paid = n.runs === S.runs && ['race', 'arena', 'pileup', 'roam'].includes(n.mode) && payHalfway(save, r, x(n.sec), { had: x(n.had), duel: !!n.duel, eventId: typeof n.event === 'string' ? n.event : undefined, unread: true });
   if (paid) { S.distance += x(W[0]); S.airTime += x(W[1]); S.seconds += x(W[2]); save.touch(); save.flush?.(); /* first the save, then the note: killed between the two, nothing is lost */ } keepNote(s, null); return paid ? r : null;
 }

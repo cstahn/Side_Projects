@@ -51,7 +51,7 @@ export class Harm implements IHarm, Host {
 
   // ---------------------------------------------------------------- the door
   blast(pos: V3, radius: number, power: number, by: ActorId, more?: BlastMore): { cars: number; props: number; houses: number } {
-    const g = this.g, P = g.props as unknown as { smashed?: number; boom?: unknown }, was = P?.smashed ?? 0, lit = this.things.burning.size, h = this.houses, n = this.chain.heard(pos); let cars = 0; for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y - pos.y, v.pos.z - pos.z) < radius) cars++;
+    const g = this.g, P = g.props as unknown as { smashed?: number; boom?: unknown }, was = P?.smashed ?? 0, lit = this.things.burning.size, h = this.houses, n = more?.kind === 'rocket' || more?.kind === 'finale' ? 0 : this.chain.heard(pos) /* a shot is no link of a chain: what it sets off is the first */; let cars = 0; for (const v of g.vehicles?.list ?? []) if (v !== more?.spare && Math.hypot(v.pos.x - pos.x, v.pos.y - pos.y, v.pos.z - pos.z) < radius) cars++;
     const tool = this.tool; this.tool = more?.kind ?? ''; this.own = this.things.inBlast = true; g.physics.explode(pos, radius, power, by, { ...more, size: more?.size ?? sizeOf(radius), chain: more?.chain ?? (n || undefined) }); this.own = this.things.inBlast = false; this.tool = tool;
     if (n >= CHAIN.say && !this.crash && g.playing) g.events.emit('chainBang', { n, pos: { x: pos.x, y: pos.y, z: pos.z }, by }); return { cars, props: (P?.smashed ?? 0) - was + Math.max(0, this.things.burning.size - lit), houses: this.houses - h };
   }
@@ -91,7 +91,7 @@ export class Harm implements IHarm, Host {
   /** The orange diamond on the nearest tanker and the nearest lorry with bottles, as long as they are whole: one plain mesh each, in the material of the props. */
   private plates: { mesh: THREE.Mesh; is: (v: Vehicle) => boolean }[] = [];
   private boards(alpha: number): void {
-    const g = this.g, e = this.eye(), view = (g as unknown as { view?: { pose(v: Vehicle, a: number, p: THREE.Vector3, q: THREE.Quaternion): void } }).view; for (const p of this.plates) { let best: Vehicle | null = null, bd = 130; for (const v of g.vehicles.list) if (p.is(v) && !this.cook.spent(v)) { const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z); if (d < bd) { bd = d; best = v; } } p.mesh.visible = !!best && !!view; if (best && view) { view.pose(best, alpha, p.mesh.position, p.mesh.quaternion); p.mesh.scale.setScalar(best.mods.scale); p.mesh.updateMatrix(); } }
+    const g = this.g, e = this.eye(), view = (g as unknown as { view?: { pose(v: Vehicle, a: number, p: THREE.Vector3, q: THREE.Quaternion): void } }).view; for (const p of this.plates) { let best: Vehicle | null = null, bd = 130; for (const v of g.vehicles.list) if (p.is(v) && !this.cook.spent(v) && !(this.crash && v.wrecked) /* there the fuse belongs to crash/run.ts */) { const d = Math.hypot(v.pos.x - e.x, v.pos.z - e.z); if (d < bd) { bd = d; best = v; } } p.mesh.visible = !!best && !!view; if (best && view) { view.pose(best, alpha, p.mesh.position, p.mesh.quaternion); p.mesh.scale.setScalar(best.mods.scale); p.mesh.updateMatrix(); } }
   }
   reset(): void { this.chain.reset(); this.cook.reset(); this.things.reset(); this.near.length = 0; this.own = false; this.tool = ''; }
 }

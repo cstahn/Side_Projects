@@ -122,10 +122,11 @@ export class Bursts {
     if (fine === 2 && S.after && !(o.chain && o.chain > 1) && eye < 160) for (let i = 0, a = Math.random() * 6.283, t = rr(.42, .62); i < (car ? 1 : S.after); i++) { a += rr(1.8, 3.4); const d = R * rr(.4, .75); for (let k = 0; k < 6 && sp.before(p.x + Math.cos(a) * d, p.z + Math.sin(a) * d) > .1; k++) a += .9; /* beside the way of whoever drives there */ this.later('second', t, p.x + Math.cos(a) * d, y, p.z + Math.sin(a) * d, R * rr(.34, .46), car ? 1 : 0); t += rr(.24, .42); }
     return white;
   }
+  /** The replay runs up to a moment: pictures only. */ quiet = false;
   /** The smaller bang beside it: a picture and a sound, nobody is hurt. It never begins white. */
   private second(e: Later): void {
     if (this.sp.before(e.x, e.z) > .3) return; /* by now somebody drives there */
-    const R = Math.max(2, e.R), s = R / 9, q = Math.sqrt(s), sp = this.sp, d = this.g.sky.night, soot = .036 + .040 * d; Q.x = e.x; Q.y = e.y; Q.z = e.z; const gy = this.gy(Q); this.g.audio?.play?.('bang_second', { pos: Q, vol: clamp(.6 + R / 12, .7, 1.1) });
+    const R = Math.max(2, e.R), s = R / 9, q = Math.sqrt(s), sp = this.sp, d = this.g.sky.night, soot = .036 + .040 * d; Q.x = e.x; Q.y = e.y; Q.z = e.z; const gy = this.gy(Q); if (!this.quiet) this.g.audio?.play?.('bang_second', { pos: Q, vol: clamp(.6 + R / 12, .7, 1.1) });
     sp.add(T.FLASH, e.x, e.y + R * .3, e.z, 0, 0, 0, .14, R * .5, R * .85, 2.6, 1.2, .2, 1, 0, 0, 0); sp.add(T.BLAST, e.x, gy - .1, e.z, 0, 0, 0, 2.6 * q, R * .25, R * 1.1, soot, soot * .95, soot * .92, 1, 0, 0, 1.04);
     for (let i = this.n(5); i > 0; i--) { const a = Math.random() * 6.283, u = rr(.3, 1.3), v = rr(17, 30) * q, j = sp.add(T.BALL, e.x, e.y + .3, e.z, Math.cos(a) * Math.cos(u) * v, Math.sin(u) * v, Math.sin(a) * Math.cos(u) * v, rr(.3, .55), .2 * q, rr(.6, 1.1) * q, soot, soot, soot, .95, 4.2, 2, 2.05); sp.streak(j, .06, -1e9); }
     this.sparks(Q, UP, ZERO, 16, 13, .9, .9, 1.2); this.blaze(e.x, e.y + R * .4, e.z, 1, 3.2, R * 5, .5, false); const a = Math.random() * 6.283; if (e.dx) this.part(C.WHEEL, .33, 0x141414, e.x, e.y + .6, e.z, Math.cos(a) * 6, rr(11, 14), Math.sin(a) * 6, .8); else this.comet(e.x, e.y + .5, e.z, Math.cos(a) * 8, rr(9, 13), Math.sin(a) * 8, .8);

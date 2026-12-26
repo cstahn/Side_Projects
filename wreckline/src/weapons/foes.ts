@@ -33,7 +33,8 @@ export class Foes {
     for (const v of g.vehicles.list) {
       if (v.kind !== 'rival' || v.wrecked || v.stun > 0.2 || this.gap > 0 || !this.ready(v)) continue; let t = this.next.get(v.id); if (t === undefined) this.next.set(v.id, (t = now + g.rng.range(0.5, 7))); if (now < t) continue;
       const at = this.aim.look(v, { range: FOE.to, near: FOE.from, cone: FOE.cone, heroes: true, taken: (k) => (k === PLAYER ? !me : this.rockets.covered(k)) }); if (!at?.v) { this.next.set(v.id, now + 0.4); continue; } this.gap = FOE.gap; this.next.set(v.id, now + g.rng.range(FOE.rest[0], FOE.rest[1]));
-      if (at.v.kind === 'player') { this.hunt = { v, id: v.id, t: FOE.warn, shaken: false }; this.obeyT = 0; this.calm = now + FOE.peace + g.rng.range(FOE.more[0], FOE.more[1]); this.P?.picked?.(); this.log.push({ t: now, by: v.id, end: '' }); g.ui?.callout('ROCKET! SWERVE', 'Drift, or steer all the way over', 'bad'); if (this.log.length > 60) this.log.shift(); g.audio?.play('parcel_tick', { vol: 0.8, rate: 1.5 }); g.haptics?.pulse(0.4, 40); return; } this.launch(v, at);
+      if (at.v.kind === 'player') { this.hunt = { v, id: v.id, t: FOE.warn, shaken: false }; this.obeyT = 0; this.calm = now + FOE.peace + g.rng.range(FOE.more[0], FOE.more[1]); this.P?.picked?.(); this.log.push({ t: now, by: v.id, end: '' }); g.ui?.callout('ROCKET! SWERVE', 'Drift, or steer all the way over', 'bad'); if (this.log.length > 60) this.log.shift(); g.audio?.play('parcel_tick', { vol: 0.8, rate: 1.5 }); g.haptics?.pulse(0.4, 40); return; }
+      if (this.launch(v, at)) for (const s of this.rockets.air) if (s.by === v.id && s.t === 0) s.miss = PLAYER; /* meant for somebody else: it flies past the player, who has not been warned */
     }
   }
   /** It works, the first time, and it says so. */

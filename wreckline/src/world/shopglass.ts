@@ -184,7 +184,7 @@ export class ShopGlass {
   private drop(): void {
     const me = this.g.vehicles?.player?.pos ?? this.g.gfx?.camera?.position; let i = me ? this.holes.findIndex((h) => Math.hypot(h.x - me.x, h.z - me.z) > HOLE.far) : 0; if (i < 0) i = 0; const h = this.holes.splice(i, 1)[0], at = this.gone.indexOf(-1 - this.panes.length - h.id); if (at < 0) return; this.gone.splice(at, 1);
     // the entries behind it move up: the replay shows the first so many of them, in the order in which they came
-    for (const a of this.A) { (a.array as Float32Array).copyWithin(at * 4, at * 4 + 4, this.shown * 4); a.clearUpdateRanges(); a.needsUpdate = true; } this.shown--; (this.g as { replay?: { tape?: { unglass?(i: number): void } } }).replay?.tape?.unglass?.(at); (this.g.props as unknown as { both?: number[] } | undefined && ((this.g.props as unknown as { both: number[] }).both = []));
+    for (const a of this.A) { (a.array as Float32Array).copyWithin(at * 4, at * 4 + 4, this.shown * 4); a.addUpdateRange(at * 4, (this.shown - at) * 4); a.needsUpdate = true; } /* the stretch that moved: put() adds the new entry to it. Without a range only that new entry would go to the chip */ this.shown--; (this.g as { replay?: { tape?: { unglass?(i: number): void } } }).replay?.tape?.unglass?.(at); (this.g.props as unknown as { both?: number[] } | undefined && ((this.g.props as unknown as { both: number[] }).both = []));
   }
 
   // ---------------------------------------------------------------- drawing

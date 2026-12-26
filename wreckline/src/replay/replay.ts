@@ -191,7 +191,7 @@ export class Replay {
     if (this.kind !== 'replay') return; f = clamp(f, this.start, this.end); const was = this.at; for (const v of this.ghosts.values()) if (f < was - .01) { const d = v.dents; if (v.done && d.length && this.tape.dentF[d[v.done - 1]] > f) v.stale = true; if (v.shell && (v.shell as Any).gone + (v.shell.metal as Any).gone.length) v.stale = true; }
     this.over = 0; this.at = f; (this.g.gfx as Any).pipe.cut = true; this.tight = -1; const lead = sketch ? 14 : HZ * 7, from = Math.max(this.start, f - lead); this.heard = 0; while (this.heard < this.notes.length && this.notes[this.heard].f < from) this.heard++;
     // what burns and hangs in the air now was set off before: run up to it, in big steps first
-    this.swap(() => { this.wipe(true); this.budget = 1e9; for (let t = from; t < f; ) { const d = Math.min(f - t, sketch ? 3.5 : f - t > HZ * 2 ? 8 : 2.5); t += d; this.at = t; this.show(); this.hear(t, false); this.g.fx.update!(d / HZ, d / HZ, 1); (this.g.gfx as Any).update(d / HZ, d / HZ); } this.at = f; this.g.gfx.post.flash = this.g.gfx.post.hit = 0; }); this.rush = !sketch;
+    this.swap(() => { this.wipe(true); this.budget = 1e9; const B = (this.g.fx as Any).bursts; if (B) B.quiet = true; for (let t = from; t < f; ) { const d = Math.min(f - t, sketch ? 3.5 : f - t > HZ * 2 ? 8 : 2.5); t += d; this.at = t; this.show(); this.hear(t, false); this.g.fx.update!(d / HZ, d / HZ, 1); (this.g.gfx as Any).update(d / HZ, d / HZ); } if (B) B.quiet = false; this.at = f; this.g.gfx.post.flash = this.g.gfx.post.hit = 0; }); this.rush = !sketch;
   }
 
   // ---------------------------------------------------------------- every picture

@@ -49,7 +49,7 @@ export function createVehicles(g: Game): Vehicles {
     env.feel = feelNow(g); v.kind = kind; v.id = o.id ?? nextId++; v.mods.mass = v.mods.scale = v.mods.ram = v.mods.bounce = v.mods.gravity = 1;
     setupCar(v, def, env); if (!fresh) v.body.setEnabled(true);
     paint(v, o); v.boost = 0; v.boostMax = 1; v.wetGrip = 1; v.up_engine = v.up_armour = v.up_nitro = 1; v.draft = 0; v.shotMode = false; v.shotsFired = v.slipsUsed = 0;
-    Object.assign(v.input, noInput()); v.rig.indicator = 0; v.rig.dentCount = 0; v.rig.spin.fill(0); v.airTime = 0; v.sinceHit = 99;
+    Object.assign(v.input, noInput()); v.rig.indicator = 0; v.rig.dentCount = 0; v.rig.spin.fill(0); v.airTime = 0; v.sinceHit = 99; v.hand = v.help = v.holdOn = v.halt = v.pivotT = 0; v.roadH = v.aboutH = NaN; Object.assign(v.corner, noCorner()); /* it may have been the player's a moment ago: a rival gets none of that help */
     put(v, pos, heading, o.speed ?? 0, true); v.loose = !!o.loose;
     if (kind === 'player') list.unshift(v); else list.push(v); ids.set(v.id, v); return v;
   }

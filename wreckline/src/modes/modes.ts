@@ -119,7 +119,7 @@ export class Modes implements IModes {
     if (!this.returning) this.here();
     const g = this.g, sec = this.view.timeUsed, roam = this.event.id === FREE, had = roam ? this.carried : 0; if (roam) { this.light.leave(); g.score.bank(true); this.session = { score: g.score.total, cells: g.score.mayhem, ...this.roam.where(), broken: this.broken }; } this.live = false; this.records.leave(); this.cur.clear(); this.columns.hide(); g.tasks.enabled = false; g.ui?.hint(null);
     if (this.shotOn) { this.shotOn = false; g.camera.mode = 'chase'; g.camera.cut(); }
-    const r = this.blank(); if (this.view.phase !== 'intro') payHalfway(g.save, r, sec, { had, duel: !!this.event.duel, eventId: this.event.mode === 'roam' ? this.event.id : undefined, later });
+    const r = this.blank(); if (this.view.phase !== 'intro') payHalfway(g.save, r, sec, { had, duel: !!this.event.duel, eventId: this.event.mode === 'roam' ? this.event.id : undefined, later, unread: !roam });
     if (roam) this.count_(r, later);
   }
   private blank(): RunResult & { houses: number } { const T = this.tally; return { houses: T.houses, mode: this.event.mode, title: this.event.name, place: 0, score: this.g.score.total, bestChain: Math.max(T.bestChain, 0), wrecks: T.wrecks, smashes: T.smashes, scrap: 0, notoriety: 0, stars: 0, records: [...this.records.won], unlocked: [], headline: '' }; }
