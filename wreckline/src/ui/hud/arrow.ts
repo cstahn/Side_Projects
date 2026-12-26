@@ -42,7 +42,13 @@ export interface Way { to: V3; look: ArrowLook; name?: string; /** The place has
   const at = helps ? 20 + v * 0.7 : 9 + v * 0.45 /* whoever steers alone turns when it says NOW: then it has to be the moment */, from = v * 1.2 + (v * v - vc * vc) / 36; return dist < at ? 2 : v > Math.max(26, vc + 2) && (braking || (dist < from && dist - at > v * 0.65)) ? 1 : 0;
 }
 
-/** By hand: metres before the turn at which the plate says NOW. */ export const nowAt = (v: number): number => 5 + 0.45 * v;
+/**
+ * By hand: metres before the turn (`Bend.dist`) at which the plate says NOW. `half` = half the width of the new street: between narrow ones the house on the inside stands so close that whoever turns in early is in it, so there it is only the third of a second a thumb needs. `gate` = how
+ * far from the middle of the crossing `dist` counts to: 16 m, but in a long bend the road itself begins to turn, and there NOW may not come any earlier than that. `alone` = no steering help, as in free roam: the arc of a thumb is wider than that of the help, and nothing catches whoever begins it late.
+ */
+export const nowAt = (v: number, half = 8, gate = 16, alone = false): number => { const k = Math.max(0, Math.min(1, (half - 4) / 3)), room = 5 + 0.13 * v; return 0.32 * v - 2 + 2 * k + Math.max(0, room * k - Math.max(0, gate - 16)) + (alone ? 0.1 * v * (1 + k) : 0); };
+/** That gate for the bend on the plate. The street before it is taken as straight; where it is not, nothing changes by more than the room above. */
+export const gateOf = (T: Bend, p: V3): number => { const to = (T as { to?: number }).to; if (to === undefined || T.x === undefined || T.z === undefined || T.dist <= 0) return 16; const h = to - T.angle; return -(T.x - p.x) * Math.sin(h) - (T.z - p.z) * Math.cos(h) - T.dist; };
 /** Angle of a target seen from the camera: 0 = straight ahead, + = to the right. */
 export function bearing(g: Game, p: V3): number {
   const m = g.gfx.camera.matrixWorld.elements, me = g.vehicles.player.pos, fx = -m[8], fz = -m[10], dx = p.x - me.x, dz = p.z - me.z;
@@ -70,9 +76,9 @@ export class Arrow {
   /** The moment for the perfect drift is now, and the sign says so. */ get hot(): boolean { return this.on.on && this.slideNow; } private slideNow = false; /** The ring for the button: 1 = just appeared, 0 = shut, -1 = none. */ get ringLeft(): number { return this.on.on ? this.ringed : -1; }
   hide(): void { if (this.on.on) this.pace = new Fitting(); this.on.set(false); this.hotOn.set(false); this.slideNow = false; this.beatOn.set(false); signOf(undefined, null, 0, false, this.say); this.inside = this.over = false; this.last = 1e9; this.side = 0; this.g = 'up'; }
 
-  /** By hand: beside the road, or already in the crossing with a wall where the street should be. Then nobody is told to hold the thumb over, and there is no tick. Looks ten times a second, and only close to a corner. */ private shut = false; private lookT = 0;
+  /** By hand: beside the road, or already in the crossing with a wall where the street should be. Then nobody is told to hold the thumb over, and there is no tick. Looks ten times a second, and only close to a corner. */ private shut = false; private lookT = 0; /** For the lessons. */ get blocked(): boolean { return this.shut; }
   private closed(g: Game, T: Bend, dt: number): boolean {
-    const P = g.vehicles.player, R = g.modes?.view?.road; if (R && Math.abs(R.side) > R.half + 2) return (this.shut = true); if ((this.lookT -= dt) > 0) return this.shut; this.lookT = 0.1; this.shut = false; const to = (T as { to?: number }).to; if (T.dist > 3 || to === undefined || T.x === undefined || T.z === undefined || !g.physics?.ray) return false;
+    const P = g.vehicles.player, R = g.modes?.view?.road; if ((this.lookT -= dt) > 0) return this.shut; this.lookT = 0.1; if (R && Math.abs(R.side) > R.half + 2 && !g.world?.nearestLane?.(P.pos, 4) /* the other half of a wide street is road as well */) return (this.shut = true); this.shut = false; const to = (T as { to?: number }).to; if (T.dist > 3 || to === undefined || T.x === undefined || T.z === undefined || !g.physics?.ray) return false;
     const h = to - T.angle, on = -(T.x - P.pos.x) * Math.sin(h) - (T.z - P.pos.z) * Math.cos(h), half = (T as { half?: number }).half ?? 8; if (on > half * 0.7) return false; /* the crossing is still ahead: the house there is the corner it has to go round */ const w = g.physics.ray({ x: P.pos.x, y: P.pos.y + 1.2, z: P.pos.z }, { x: -Math.sin(to), y: 0, z: -Math.cos(to) }, 11, Layer.WORLD, P.body); return (this.shut = !!w && w.normal.y < 0.6);
   }
   update(g: Game, dt: number, W: Way): void {
@@ -85,7 +91,7 @@ export class Arrow {
     if (W.wrong || W.around) glyph = 'uturn'; else if (W.needle) glyph = 'needle';
     else if (T && T.dist < NEAR) {
       glyph = 'bend'; side = T.angle > 0 ? -1 : 1; metres = T.dist; const fresh = this.g !== 'bend' || side !== this.side || T.dist > this.last + 12; this.sharp = fresh ? Math.abs(T.angle) : Math.max(this.sharp, Math.abs(T.angle)); this.last = T.dist;
-      const near = this.inside || T.dist < nowAt(P.speed); if (hand) { this.closed(g, T, dt); now = near && !this.shut; } else { const st = step(T.dist, P.speed, T.vc, this.slowOn.on && !fresh, !!(P as unknown as { help?: number }).help); now = st === 2; brake = st === 1 && !W.self; }   // turning early is safe: the car waits for the corner by itself
+      const near = this.inside || T.dist < nowAt(P.speed, (T as { half?: number }).half, gateOf(T, me), g.modes?.view?.mode !== 'race'); if (hand) { this.closed(g, T, dt); now = near && !this.shut; } else { const st = step(T.dist, P.speed, T.vc, this.slowOn.on && !fresh, !!(P as unknown as { help?: number }).help); now = st === 2; brake = st === 1 && !W.self; }   // turning early is safe: the car waits for the corner by itself
     } else if (T0 === undefined) glyph = 'needle';
     else if (W.around === false) { if (wide > (this.g === 'needle' ? 0.7 : 0.87)) glyph = 'needle'; }   // the way does not begin where the car is looking: a needle, along the way (the rules say when the place itself is in sight)
     else if (wide > (this.g === 'uturn' ? 1.9 : 2.3)) glyph = 'uturn';                                                      // facing the other way

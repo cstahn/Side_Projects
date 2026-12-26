@@ -52,6 +52,7 @@ export const SMASH = {
   life: 9, fade: 0.45, credit: 8,
 } as const;
 
+/** When a loose piece is put to sleep: squares of its speed (m/s) and turn (rad/s) in front of the player, and what is allowed behind them (further back than `back` metres) or more than `far` metres away. */ const REST = { still: .4, turn: 1, creep: 3, roll: 10, back: 14, far: 60 } as const;
 interface PackedMesh { name: string; geometry: THREE.BufferGeometry; meta: any; lo: V3; hi: V3 }
 
 // ------------------------------------------------------------------ drawing
@@ -128,13 +129,14 @@ interface Piece { /** Part of a house: its panes fall out first, and it costs no
 
 class Rigid {
   /** Drawn in full detail in the last picture? */ fine = true; /** Where it is drawn now: 1 only in the picture, 2 everywhere, 4 only in the shadow map and the mirror. */ see = 0;
-  on = false; mesh: Piece = null!; kind = -1; prop = -1; age = 0; life = 9; shrink = 0; glow = 1; mass = 10; cool = 0; grace = 0; sleep = false; /** A piece of a house. */ house = false; scale = 1; r = 1; g = 1; b = 1; by: ActorId = 0; thud = 0; uid = 0;
+  on = false; mesh: Piece = null!; kind = -1; prop = -1; age = 0; life = 9; shrink = 0; glow = 1; mass = 10; cool = 0; grace = 0; sleep = false; /** Steps in a row in which it hardly moved. */ calm = 0; /** A piece of a house. */ house = false; scale = 1; r = 1; g = 1; b = 1; by: ActorId = 0; thud = 0; uid = 0;
   dx = 0; dy = 0; dz = 0; readonly half = v3(); readonly p = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly pp = v3(); readonly pq: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly vel = v3(); readonly ref: ColliderRef & { kind: 'debris' };
   constructor(readonly i: number, readonly body: RAPIER.RigidBody, readonly col: RAPIER.Collider) { this.ref = { kind: 'debris', index: i, instigator: 0, until: 0 }; }
 }
 class Light {
   on = false; uid = 0; piece: Piece = null!; age = 0; life = 5; r = 1; g = 1; b = 1; rest = false; rad = .1; floaty = false; roll = false; /** Part of a house on its way down: 1 = tips over about its foot along (ax, az), 2 = drops and leans that way. k = how far it leans in the end, low = the height it comes to rest at. */ fall = 0; ax = 0; az = 0; th = 0; om = 0; k = 0; low = 0; scale = 1; readonly q0: Q4 = { x: 0, y: 0, z: 0, w: 1 }; readonly p = v3(); readonly v = v3(); readonly w = v3(); readonly q: Q4 = { x: 0, y: 0, z: 0, w: 1 };
 }
+/** Corners and triangle corners in the smallest list of loose things. */ const SOUP = [3000, 7000] as const;
 /** One thing in the mesh of loose things. */
 interface Part { r: Rigid | null; l: Light | null; m: PackedMesh }
 const enum Job { Boom = 0, Break = 1, Spark = 2 }
@@ -163,7 +165,7 @@ export class Props implements IProps {
   private rigid: Rigid[] = []; private light: Light[] = []; private later: Later[] = []; private jets: Jet[] = []; private lightAt = 0; private fresh = 0;
   private draw: Draw | null; private col = new THREE.Color(); private dirty = true; private camAt = v3(1e9); private camDir = v3(); private clock = 0; private windT = 0; private fast: Vehicle[] = [];
   private signals: { i: number; group: number; phase: number; from: number; per: number; lit: number }[] | null = null; private lens: THREE.Mesh | null = null; private lensT = 0;
-  private soup = new Store(); private soupMesh: THREE.Mesh | null = null; private soupSig: number[] = []; private soupN = 0; /** The list: only the picture | picture, shadow map and mirror | only shadow map and mirror. Where the second and the third part begin. */ private soupA = 0; private soupB = 0; private parts: Part[] = []; private partN = 0; private alpha = 1; private late = false; private poseT = new Float32Array(12); private soupStill = false;
+  /** The list of loose things in sizes that double, each made when it is needed for the first time and kept: a changed list goes to the chip whole on an iPhone, so it must not stay as long as the longest one ever was. */ private soups: { S: Store; g: THREE.BufferGeometry }[] = []; private soup = new Store(); private soupK = -1; private soupMesh: THREE.Mesh | null = null; private soupSig: number[] = []; private soupN = 0; /** The list: only the picture | picture, shadow map and mirror | only shadow map and mirror. Where the second and the third part begin. */ private soupA = 0; private soupB = 0; private parts: Part[] = []; private partN = 0; private alpha = 1; private late = false; private poseT = new Float32Array(12); private soupStill = false;
   // result of the last sweep test
   private hitT = 0; private hitX = 0; private hitZ = 0;
 
@@ -397,7 +399,7 @@ export class Props implements IProps {
   /** Wake a pooled body as a copy of `p`, mesh origin at x y z. */
   private spawn(p: Piece, x: number, y: number, z: number, q: Q4, s: number, by: ActorId, house = false): Rigid | null {
     const r = this.free(house); if (!r) return null; r.house = house; const b = r.body, half = Math.SQRT1_2;
-    r.on = true; r.uid++; r.thud = 0; /* the clock starts again with every run */ r.mesh = p; r.kind = -1; r.prop = -1; r.age = 0; r.life = SMASH.life * (.8 + this.g.rng.next() * .4); r.shrink = 0; r.glow = 1; r.cool = .25; r.fine = true; r.grace = 0; r.sleep = false; r.scale = s; r.r = r.g = r.b = 1; r.by = by; r.dx = r.dy = r.dz = 0;
+    r.on = true; r.uid++; r.thud = 0; /* the clock starts again with every run */ r.mesh = p; r.kind = -1; r.prop = -1; r.age = 0; r.life = SMASH.life * (.8 + this.g.rng.next() * .4); r.shrink = 0; r.glow = 1; r.cool = .25; r.fine = true; r.grace = r.calm = 0; r.sleep = false; r.scale = s; r.r = r.g = r.b = 1; r.by = by; r.dx = r.dy = r.dz = 0;
     r.ref.instigator = by; r.ref.until = this.g.time.now + SMASH.credit; r.half.x = p.half.x * s; r.half.y = p.half.y * s; r.half.z = p.half.z * s;
     r.col.setShape(this.shapeOf(p, s)); if (p.shape === 'cylx') r.col.setRotationWrtParent({ x: 0, y: 0, z: half, w: half }); else if (p.shape === 'cylz') r.col.setRotationWrtParent({ x: half, y: 0, z: 0, w: half }); else r.col.setRotationWrtParent(IDQ);
     r.col.setCollisionGroups(p.size > .7 ? this.hard() : this.soft()); r.col.setFriction(p.shape === 'box' ? .65 : .4);
@@ -510,10 +512,13 @@ export class Props implements IProps {
 
   // ================================================================== after the physics step
   postPhysics(dt: number): void {
-    let n = 0;
+    let n = 0; const me = this.g.vehicles?.player;
     for (const r of this.rigid) {
       if (!r.on) continue; n++; copy3(r.pp, r.p); r.pq.x = r.q.x; r.pq.y = r.q.y; r.pq.z = r.q.z; r.pq.w = r.q.w; const b = r.body; r.sleep = b.isSleeping(); if (r.sleep) { set3(r.vel, 0, 0, 0); if (r.age < r.life - 3 && r.kind < 0) r.age = Math.max(r.age, r.life - 5); continue; }
-      b.translation(r.p); b.rotation(r.q); b.linvel(r.vel); if (r.p.y < -60 || !(r.p.y < 900)) this.retire(r);
+      b.translation(r.p); b.rotation(r.q); b.linvel(r.vel); if (r.p.y < -60 || !(r.p.y < 900)) { this.retire(r); continue; }
+      /* What lies nearly still is put to sleep: Rapier itself waits two seconds, and four in five of the pieces that cost something were only trembling. Behind the player and far away a piece may still creep; one at the top of its flight is never that slow for so long. */
+      const x = me ? r.p.x - me.pos.x : 0, z = me ? r.p.z - me.pos.z : 0, gone = !!me && (x * x + z * z > REST.far ** 2 || x * me.fwd.x + z * me.fwd.z < -REST.back), v = r.vel; if (r.age < .4 || v.x * v.x + v.y * v.y + v.z * v.z > (gone ? REST.creep : REST.still)) { r.calm = 0; continue; } const w = b.angvel(W);
+      if (w.x * w.x + w.y * w.y + w.z * w.z > (gone ? REST.roll : REST.turn)) r.calm = 0; else if (++r.calm >= (gone ? 16 : 12)) { r.calm = 0; b.sleep(); }
     }
     this.stats.rigid = n; this.stepLight(dt);
   }
@@ -567,7 +572,7 @@ export class Props implements IProps {
    * What cannot be seen is not in it: things outside the picture stay only close by (their shadow or their mirror image may reach into it), and for those the simple version will do.
    */
   private drawLoose(alpha: number): void {
-    const S = this.soup, sig = this.soupSig, T = this.poseT, k = 1 - alpha, cam = this.g.gfx.camera, c = cam.position, D = this.detail, my = this.g.gfx.mirrorY ?? 0; let n = 0, v = 0, ni = 0, changed = false, awake = false; this.partN = 0;
+    const sig = this.soupSig, T = this.poseT, k = 1 - alpha, cam = this.g.gfx.camera, c = cam.position, D = this.detail, my = this.g.gfx.mirrorY ?? 0; let n = 0, v = 0, ni = 0, changed = false, awake = false; this.partN = 0;
     const put = (r: Rigid | null, l: Light | null, m: PackedMesh, id: number): void => { const q = (this.parts[this.partN] ??= { r: null, l: null, m }); this.partN++; q.r = r; q.l = l; q.m = m; const g = m.geometry; v += g.attributes.position.count; ni += g.index!.count; if (sig[n] !== id) { sig[n] = id; changed = true; } n++; };
     const seen = (p: V3, r: number, y: number): boolean => { BALL.center.set(p.x, y, p.z); BALL.radius = r; return FR.intersectsSphere(BALL); };
     // only in the picture: little bits, and things in full detail that have a simple version for the rest
@@ -579,14 +584,14 @@ export class Props implements IProps {
     }
     const a0 = this.partN; for (const r of this.rigid) if (r.see & 2) put(r, null, r.fine ? r.mesh.mesh! : r.mesh.lo!, 1e7 + r.i + r.uid * 100 + r.glow * .5 + (r.fine ? 0 : .25)); const b0 = this.partN; for (const r of this.rigid) if (r.see & 4) put(r, null, r.mesh.lo ?? r.mesh.mesh!, 2e7 + r.i + r.uid * 100 + r.glow * .5);
     if (n !== this.soupN) { this.soupN = n; changed = true; } if (!n) { if (this.soupMesh) this.soupMesh.visible = false; return; } if (!changed && !awake && this.soupStill) { this.soupMesh!.visible = true; return; } this.soupStill = !awake;
-    const grew = S.need(Math.max(v, 3000), Math.max(ni, 7000)); if (!this.soupMesh || grew) { const g = S.geometry(); changed = true; if (this.soupMesh) { this.soupMesh.geometry.dispose(); this.soupMesh.geometry = g; } else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; this.soupMesh.onBeforeRender = (_r, _s, cam, geo) => { if (cam.layers.mask & 1) geo.setDrawRange(0, this.soupB); else geo.setDrawRange(this.soupA, this.soup.ni - this.soupA); }; } }
-    const N = this.partN, Q = this.parts; if (changed) { S.nv = S.ni = 0; for (let i = 0; i < N; i++) { if (i === a0) this.soupA = S.ni; if (i === b0) this.soupB = S.ni; const { r, l, m } = Q[i]; if (r) S.skin(m, r.r, r.g, r.b, r.glow, r.kind < 0); else S.skin(m, l!.r, l!.g, l!.b, 1, l!.piece.part); } if (a0 === N) this.soupA = S.ni; if (b0 === N) this.soupB = S.ni; }
+    const fits = (k: number, q = 1): boolean => v <= SOUP[0] * 2 ** k * q && ni <= SOUP[1] * 2 ** k * q; let K = this.soupK; if (K < 0 || !fits(K) || (K > 0 && fits(K - 1, .8))) { K = 0; while (!fits(K)) K++; this.soupK = K; changed = true; if (!this.soups[K]) { const S = new Store(); S.need(SOUP[0] * 2 ** K, SOUP[1] * 2 ** K); this.soups[K] = { S, g: S.geometry() }; } const { S, g } = this.soups[K]; this.soup = S; if (this.soupMesh) this.soupMesh.geometry = g; else { this.soupMesh = this.draw!.put(g, 'props-loose', true, true, true); this.soupMesh.frustumCulled = false; this.soupMesh.onBeforeRender = (_r, _s, cam, geo) => { if (cam.layers.mask & 1) geo.setDrawRange(0, this.soupB); else geo.setDrawRange(this.soupA, this.soup.ni - this.soupA); }; } }
+    const S = this.soup, N = this.partN, Q = this.parts; if (changed) { S.nv = S.ni = 0; for (let i = 0; i < N; i++) { if (i === a0) this.soupA = S.ni; if (i === b0) this.soupB = S.ni; const { r, l, m } = Q[i]; if (r) S.skin(m, r.r, r.g, r.b, r.glow, r.kind < 0); else S.skin(m, l!.r, l!.g, l!.b, 1, l!.piece.part); } if (a0 === N) this.soupA = S.ni; if (b0 === N) this.soupB = S.ni; }
     let at = 0; for (let i = 0; i < N; i++) {
       const { r, l, m: mesh } = Q[i]; if (l) { const s = (l.age > l.life ? Math.max(.001, 1 - (l.age - l.life) / SMASH.fade) : 1) * (l.scale ?? 1) * (l.piece.part && (l.fall ? (rotate(A, l.q, set3(A, 0, l.piece.half.y * l.scale, 0)), this.inWay(l.p.x + A.x, l.p.y + A.y, l.p.z + A.z, l.piece.size)) : this.inWay(l.p.x, l.p.y, l.p.z, l.piece.size)) ? .001 : this.lensGap(l.p.x, l.p.y, l.p.z, l.piece.size)); mat3(T, l.q, s, l.p.x, l.p.y, l.p.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count; continue; } if (!r) continue;
       const a = r.pp, b = r.p, q = r.pq, w = r.q, sg = q.x * w.x + q.y * w.y + q.z * w.z + q.w * w.w < 0 ? -alpha : alpha; TQ.x = q.x * k + w.x * sg; TQ.y = q.y * k + w.y * sg; TQ.z = q.z * k + w.z * sg; TQ.w = q.w * k + w.w * sg; const m = 1 / (Math.sqrt(TQ.x * TQ.x + TQ.y * TQ.y + TQ.z * TQ.z + TQ.w * TQ.w) || 1), ax = a.x * k + b.x * alpha, ay = a.y * k + b.y * alpha, az = a.z * k + b.z * alpha, z = (1 - Math.min(1, r.shrink)) * (r.house && this.inWay(ax, ay, az, r.mesh.size) ? .001 : this.lensGap(ax, ay, az, r.mesh.size)), s = r.scale * z; TQ.x *= m; TQ.y *= m; TQ.z *= m; TQ.w *= m;
       rotate(A, TQ, set3(A, r.dx, r.dy * z, r.dz)); mat3(T, TQ, s, ax + A.x, ay + A.y, az + A.z); S.pose(mesh, at, T, s); at += mesh.geometry.attributes.position.count;
     }
-    const g = this.soupMesh.geometry, send = (a: THREE.BufferAttribute, c: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, c * a.itemSize); a.needsUpdate = true; }; g.setDrawRange(0, this.soupB); this.soupMesh.visible = true; send(g.attributes.position as Attr, at); send(g.attributes.normal as Attr, at); if (changed) { for (const q of ['aCol', 'aMat', 'uv', 'aCol2']) send(g.attributes[q] as Attr, at); send(g.index!, S.ni); }
+    const g = this.soupMesh!.geometry, send = (a: THREE.BufferAttribute, c: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, c * a.itemSize); a.needsUpdate = true; }; g.setDrawRange(0, this.soupB); this.soupMesh!.visible = true; send(g.attributes.position as Attr, at); send(g.attributes.normal as Attr, at); if (changed) { for (const q of ['aCol', 'aMat', 'uv', 'aCol2']) send(g.attributes[q] as Attr, at); send(g.index!, S.ni); }
   }
 
   /** Traffic lights show what the drivers see. All lenses are one mesh; a change rewrites their glow. */

@@ -185,16 +185,16 @@ export function forward(v: Vehicle, around: boolean, aim: V3): void { if (around
  */
 export class Sign {
   /** TURN ROUND. Nothing else may show it. */ around = false; turn: Bend | null = null; turn2: Bend | null = null;
-  private backT = 0; private calm = 9; private h = 0; private shown = bend(); private on = false; private age = 0; private aroundT = 0;
+  private backT = 0; private calm = 9; private h = 0; private shown = bend(); private on = false; private age = 0; private aroundT = 0; /** Seconds since the car last stood. */ private crept = 9;
   clear(): void { this.around = this.on = false; this.turn = this.turn2 = null; this.backT = this.age = this.aroundT = 0; this.calm = 9; }
   /** The way begins behind the car, whether it has been said yet or not. */ get back(): boolean { return this.backT > 0.3; }
   /** In a corner, or just out of one. */ get busy(): boolean { return this.calm < 0.5; }
   /** `S` null = no way, or the car is off the roads: then there is only the arrow to `back`, and TURN ROUND when that lies behind the car. */
   step(S: Strip | null, s: number, v: Vehicle, raw: Bend | null, second: Bend | null, dt: number, back: V3 | null = null): void {
-    const h = facing(v, 7), w = dt > 0 ? Math.abs(wrapPi(h - this.h)) / dt : 0; this.h = h; const C = (v as { corner?: { on: boolean; wait?: boolean } }).corner; if ((w > 0.45 && w < 9 && v.speed > 4) || (raw && raw.dist <= 0) || (C?.on && !C.wait)) this.calm = 0; else this.calm += dt;
+    const h = facing(v, 7), apart = S && !v.wrecked ? Math.abs(wrapPi(S.heading(Math.min(S.len, s + 6)) - headingOf(v.fwd.x, v.fwd.z))) : 0, w = dt > 0 ? Math.abs(wrapPi(h - this.h)) / dt : 0; this.h = h; this.crept = v.speed < 4 ? 0 : this.crept + dt; const C = (v as { corner?: { on: boolean; wait?: boolean } }).corner; if ((w > 0.45 && w < 9 && v.speed > 4) || (raw && raw.dist <= 0 && apart < 2.1 /* nobody is in a corner of a way that begins behind them */) || (C?.on && !C.wait)) this.calm = 0; else this.calm += dt;
     if (!S && back && !v.wrecked) { const b = Math.abs(wrapPi(headingOf(back.x - v.pos.x, back.z - v.pos.z) - headingOf(v.fwd.x, v.fwd.z))); this.backT = b > 1.9 ? this.backT + dt : 0; if (this.around) { this.aroundT += dt; if (b < 1.2 || (b < 1.6 && this.aroundT > 0.8)) this.around = false; } else if (this.backT > 0.35) { this.around = true; this.aroundT = 0; } this.turn = this.turn2 = null; this.on = false; return; }
-    const apart = S && !v.wrecked ? Math.abs(wrapPi(S.heading(Math.min(S.len, s + 6)) - headingOf(v.fwd.x, v.fwd.z))) : 0; this.backT = apart > 2.1 ? this.backT + dt : 0;
-    if (this.around) { this.aroundT += dt; if (!S || v.wrecked || apart < 1.3 || (apart < 1.9 && this.aroundT > 0.8)) this.around = false; } else if (this.backT >= 1 && this.calm >= 1.5) { this.around = true; this.aroundT = 0; this.on = false; }
+    this.backT = apart > 2.1 ? this.backT + dt : 0;
+    if (this.around) { this.aroundT += dt; if (!S || v.wrecked || apart < 1.3 || (apart < 1.9 && this.aroundT > 0.8)) this.around = false; } else if (this.backT >= 1 && this.calm >= (this.crept < 2.5 ? 0.7 : 1.5) /* it stood a moment ago: that was a crash and no corner */) { this.around = true; this.aroundT = 0; this.on = false; }
     if (this.around || v.wrecked || !S) { this.turn = this.turn2 = null; this.on = false; return; }
     const K = this.shown, same = !!raw && this.on && Math.hypot(raw.x - K.x, raw.z - K.z) < 22 && raw.angle * K.angle > 0; if (this.on) this.age += dt;
     if (this.on && !same && this.age < 0.8 && Math.abs(wrapPi(K.to - h)) > 0.5) { K.dist = Math.min(K.dist, Math.max(0, Math.hypot(K.x - v.pos.x, K.z - v.pos.z) - LINE)); this.turn = K; this.turn2 = null; return; } // said a moment ago, not done yet: it stays

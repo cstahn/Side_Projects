@@ -1,7 +1,7 @@
 /**
  * THE OTHERS SHOOT TOO, in races and in the arena, with the same launcher as the player and by rules that make it fair:
  *   ten seconds of truce at the start, nothing aimed at the player in the last 150 m, and eleven seconds of peace after any attack on them (shared with the power-ups)
- *   0.9 s before the shot the screen says ROCKET! SWERVE, big and between the thumbs, with an arrow to where it comes from (ui/hud/alarm.ts). Half a second of drift or of full lock, before or during the flight, shakes it off
+ *   0.95 s before the shot the screen says ROCKET! SWERVE, big and between the thumbs, with an arrow to where it comes from (ui/hud/alarm.ts). Half a second of drift or of full lock, before or during the flight, shakes it off
  *   a hit costs a quarter of the speed and never the car
  * Settings, "Rivals use rockets" (rivalsShoot), switches all of it off.
  */
@@ -12,7 +12,7 @@ import { nameOf, relief as say, same } from '../powerups/kit';
 import { Aim } from './aim';
 import type { Rockets } from './rockets';
 
-export const FOE = { truce: 10, /** Seconds of warning before the shot; the flight comes on top. */ warn: 0.9, /** Seconds of drift or full lock that shake it off. */ swerve: 0.5, lock: 0.8, peace: 11, /** And so much more before the next rocket for the player. */ more: [3, 12], from: 15, to: 70, cone: (10 * Math.PI) / 180, /** Metres before the finish in which nobody shoots at the player. */ end: 150, /** Seconds between two shots of one rival, and between any two of them. */ rest: [6, 13], gap: 1.1 } as const;
+export const FOE = { truce: 10, /** Seconds of warning before the shot; the flight comes on top. */ warn: 0.95, /** Seconds of drift or full lock that shake it off. */ swerve: 0.5, lock: 0.8, peace: 11, /** And so much more before the next rocket for the player. */ more: [3, 12], from: 15, to: 70, cone: (10 * Math.PI) / 180, /** Metres before the finish in which nobody shoots at the player. */ end: 150, /** Seconds between two shots of one rival, and between any two of them. */ rest: [6, 13], gap: 1.1 } as const;
 /** What the powers next door know about who may be picked on (powerups/powerups.ts). */ interface Peace { peace?: boolean; picked?(): void }
 
 export class Foes {

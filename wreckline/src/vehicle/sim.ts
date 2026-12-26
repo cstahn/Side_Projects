@@ -288,6 +288,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
   if (!inp.drift) v.driftHeld = false; else if (v.drifting || v.spinTurn) v.driftHeld = true;
   // The drift button is also the brake when going straight (one-thumb touch layout), but not when it is still held from a drift.
   const brakeIn = inp.drift && !hand && !v.drifting && !v.driftHeld && Math.abs(inp.steer) < 0.25 ? Math.max(inp.brake, 0.8) : inp.brake;
+  const gf = -g * fy, gr = -g * ry, bank = hand && Math.abs(gf) > 5 && Math.abs(vF) < 6; /* by hand no car stays standing on a bank of 15 degrees: it rolls down by itself */
   let a = 0, reverse = false; if (inp.brake < 0.1) v.halt = 0; else if (hand && vF > 1.5) v.halt = F.brakes.rest; else if (v.halt > F.brakes.free && (v.sinceHit < 0.4 || (v.wallT > 0 && fx * v.wallN.x + fz * v.wallN.z < -0.5))) v.halt = F.brakes.free; /* it has just run into something: reverse is what one wants now */
   if (brakeIn > 0.1 && vF < 1.5 && v.halt > 0) { v.halt -= dt; a = -(Math.sign(vF) || 1) * slows(Math.abs(vF), brakeIn, F.brakes.bite, h.brake, F.roll); } /* by hand it stands for a moment before a held brake means reverse */
   else if (brakeIn > 0.1 && vF < 1.5 && inp.brake > 0.1 && v.kind !== 'traffic') {
@@ -297,11 +298,11 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     const k = vF / cap, th = boosting ? 1 : inp.throttle;
     if (vF < cap) a = (boosting ? h.boostAccel * (shot ? SHOT.accel : 1) : h.accel * (1 + v.draft * 0.25)) * pow * th * (vF <= 0 ? 1.5 : 1 - k * k * (0.75 + 0.25 * k)) * (0.55 + 0.45 * Math.min(1, v.surfGrip * wet));
     if (vF > cap * th + 0.5) a = -(1.5 + (vF - cap * th) * 0.3);
-  } else a = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, hand ? rolls(Math.abs(vF)) * F.roll : 2.4 + Math.abs(vF) * 0.035);
+  } else a = -Math.sign(vF) * Math.min(Math.abs(vF) / dt, hand ? rolls(Math.abs(vF)) * F.roll * (bank ? 0.25 : 1) : 2.4 + Math.abs(vF) * 0.035);
   if (v.surfDrag > 0) a -= Math.sign(vF) * v.surfDrag * Math.min(1, Math.abs(vF) / 18);
   if (v.kickT > 0) { v.kickT -= dt; if (vF < topB) a += v.kickA; }
   // Hills: sideways slope is held by the tyres, up and down is only half felt.
-  const gf = -g * fy, gr = -g * ry, rolls_ = hand && Math.abs(gf) > 5; /* by hand no car stays standing on a bank of 15 degrees: it rolls down by itself */ let extra = -gf * 0.5 * wf - (Math.abs(vF) < 0.6 && !rolls_ && inp.throttle < 0.05 && inp.brake < 0.1 ? gf * 0.5 : 0);
+  let extra = -gf * 0.5 * wf - (Math.abs(vF) < 0.6 && !bank && inp.throttle < 0.05 && inp.brake < 0.1 ? gf * 0.5 : 0);
 
   let aL = 0;                                                                // sideways acceleration, for body roll
   const bide = early || (v.holdOn > 0 && v.stun <= 0.1), straight = early ? (v.roadH === v.roadH && C.ahead > 25 ? v.roadH : C.base) : v.roadH, skew = bide && vF > 9 && Math.abs(wrapPi(straight - Math.atan2(-LV.x, -LV.z))) > 0.2; /* still coming out of the last corner: first of all along the street */ if (bide && v.drifting && C.slide < 2) { if (v.driftTime < 0.5) v.drifting = v.driftHeld = false; else endDrift(v, e, sp); }     // the drift comes when the corner does
@@ -360,7 +361,7 @@ function ground(v: Car, e: SimEnv, dt: number, g: number, n4: number, slam: numb
     if (vF > 4) { const keep = Math.sqrt(vF * vF + vL * vL), lost = sp - keep; if (lost > 0) vF += lost * (v.recover > 0 || v.landT > 0 ? 0.92 : 0.6); }
     if (handbrake) a = v.pivotT > 0 ? -vF * 3 : -5.5; else if (a > 0 && !boosting) a -= Math.abs(st) * 1.6 * Math.min(1, sp / top);
     const vF1 = vF + a * dt * wf; vF = brakeIn > 0.1 && !reverse && vF * vF1 <= 0 ? 0 : vF1;
-    if (inp.brake < 0.1 && inp.throttle < 0.05 && Math.abs(vF) < 0.4 && !v.boosting && !rolls_) vF = approach(vF, 0, 6 * dt);
+    if (inp.brake < 0.1 && inp.throttle < 0.05 && Math.abs(vF) < 0.4 && !v.boosting && !bank) vF = approach(vF, 0, 6 * dt);
   }
   // Write the velocity back, plus slope help.
   const df = vF - vF0 + extra * dt, dr = vL - vL0 - gr * dt * wf;

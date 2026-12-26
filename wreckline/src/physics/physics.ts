@@ -7,6 +7,7 @@ const isMesh = (c: RAPIER.Collider) => { const t = c.shapeType(); return t === R
 
 let ready: Promise<void> | null = null;
 export const initRapier = () => (ready ??= RAPIER.init());
+/** Makes a vector on Rapier's side. */ const fresh = RAPIER.VectorOps.intoRaw;
 
 /** Thin layer over Rapier: tags, rays, and contacts measured with the speeds from BEFORE the step. */
 const LIVE = (c: RAPIER.Collider): boolean => c.isEnabled() && c.parent()?.isEnabled() !== false;
@@ -19,7 +20,7 @@ export class Physics implements IPhysics {
   private refs = new Map<number, ColliderRef>();
   private queue = new RAPIER.EventQueue(true);
   private listeners: ((c: Contact) => void)[] = [];
-  private rayObj = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  private rayObj = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }); private from = fresh({ x: 0, y: 0, z: 0 }); private to = fresh({ x: 0, y: -1, z: 0 });
   private hit: RayHit = { dist: 0, point: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 1, z: 0 }, ref: undefined };
   private pre = new Map<number, Float32Array>(); // body handle -> [vx vy vz wx wy wz px py pz]
   private pairs: number[] = [];
@@ -41,17 +42,18 @@ export class Physics implements IPhysics {
   untag(c: RAPIER.Collider): void { this.refs.delete(c.handle); }
   ref(handle: number): ColliderRef | undefined { return this.refs.get(handle); }
 
+  /**
+   * Every wheel asks once a step, and there are 120 of them. World.castRayAndGetNormal() makes ten objects for one question and calls back into the page for every shape near the ray, although nobody wants to choose between them.
+   * So the question goes to Rapier itself, with two places that are used again and nobody to call back.
+   */
   ray(o: V3, d: V3, max: number, filter: number, ignore?: RAPIER.RigidBody): RayHit | null {
-    const r = this.rayObj; r.origin.x = o.x; r.origin.y = o.y; r.origin.z = o.z; r.dir.x = d.x; r.dir.y = d.y; r.dir.z = d.z;
-    let h = this.world.castRayAndGetNormal(r, max, true, undefined, this.groups(0xffff, filter), undefined, ignore);
-    // what was switched off a moment ago (a set piece that stands again) stays in the search tree until the next step
-    if (h && !LIVE(h.collider)) h = this.world.castRayAndGetNormal(r, max, true, undefined, this.groups(0xffff, filter), undefined, ignore, LIVE);
-    if (!h) return null;
-    const t = h.timeOfImpact, out = this.hit;
-    out.dist = t; out.point.x = o.x + d.x * t; out.point.y = o.y + d.y * t; out.point.z = o.z + d.z * t;
-    out.normal.x = h.normal.x; out.normal.y = h.normal.y; out.normal.z = h.normal.z;
-    out.ref = this.refs.get(h.collider.handle);
-    return out;
+    const w = this.world, a = this.from, b = this.to, q = this.groups(0xffff, filter); a.x = o.x; a.y = o.y; a.z = o.z; b.x = d.x; b.y = d.y; b.z = d.z;
+    const h = w.broadPhase.raw.castRayAndGetNormal(w.narrowPhase.raw, w.bodies.raw, w.colliders.raw, a, b, max, true, undefined as never, q, undefined, ignore?.handle, undefined as never); if (!h) return null;
+    const n = RAPIER.scratchBuffer, out = this.hit; let id = h.colliderHandle(), t = h.time_of_impact(); h.normal(n); h.free(); out.normal.x = n[0]; out.normal.y = n[1]; out.normal.z = n[2];
+    if (!LIVE(w.getCollider(id))) { // what was switched off a moment ago (a set piece that stands again) stays in the search tree until the next step
+      const r = this.rayObj; r.origin.x = o.x; r.origin.y = o.y; r.origin.z = o.z; r.dir.x = d.x; r.dir.y = d.y; r.dir.z = d.z; const l = w.castRayAndGetNormal(r, max, true, undefined, q, undefined, ignore, LIVE); if (!l) return null; id = l.collider.handle; t = l.timeOfImpact; out.normal.x = l.normal.x; out.normal.y = l.normal.y; out.normal.z = l.normal.z;
+    }
+    out.dist = t; out.point.x = o.x + d.x * t; out.point.y = o.y + d.y * t; out.point.z = o.z + d.z * t; out.ref = this.refs.get(id); return out;
   }
   onContact(f: (c: Contact) => void): void { this.listeners.push(f); }
 

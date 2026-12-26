@@ -11,6 +11,7 @@ import { clamp } from '../core/math';
 import type { Physics } from '../physics/physics';
 import { floorAt, ghost, same } from '../powerups/kit';
 import { roofOf } from '../powerups/shape';
+import { RECIPES, type HouseKind } from '../world/houses-kinds';
 import { isBottles, isTanker } from '../vehicle/cookoff';
 import { big, heading, keyOf } from './aim';
 
@@ -19,7 +20,7 @@ export const ROCKET = {
   /** How near is a hit: the mark, and whoever just stands there. */ near: 1.4, brush: 0.35, radius: 6.5, power: 8.5, hit: 13, /** Bursts of the tail a second. */ tail: 18, /** What a driver loses of the speed, and a rival of the health. */ keep: 0.75, hurt: 0.18, spin: 3.4, /** What it does to a lorry: three of them, and two for one that carries fuel or gas. */ heavy: 0.36, fuel: 0.55, /** Blast on a lorry that still stands: less than what writes it off. */ soft: 3.6, /** Nobody runs into a car that has just been hit, seconds at least and at most. */ clear: 0.7, long: 2.4,
 } as const;
 /** The colours of the stars; no white and no red pair, which would look like lamps of a car. */ export const STARS: readonly number[] = [0xffb43c, 0x59d98a, 0x6ab4ff, 0xff8a5c, 0xc98bff];
-export interface Shot { on: boolean; p: V3; d: V3; speed: number; t: number; v: Vehicle; by: ActorId; mark: Mark | null; id: number; col: number; tail: number; /** It has been shaken off: it cannot hit this car any more. */ miss: ActorId; spin: number }
+export interface Shot { on: boolean; p: V3; d: V3; speed: number; t: number; v: Vehicle; by: ActorId; mark: Mark | null; id: number; col: number; tail: number; /** It has been shaken off: it cannot hit this car any more. */ miss: ActorId; spin: number; /** Its mark is a house one can look through (petrol station, car wash). */ open: boolean }
 const S: V3 = { x: 0, y: 0, z: 0 }, T: V3 = { x: 0, y: 0, z: 0 }, H: V3 = { x: 0, y: 0, z: 0 }, A: V3 = { x: 0, y: 0, z: 0 }, LV: V3 = { x: 0, y: 0, z: 0 };
 
 export class Rockets implements Shooter {
@@ -32,8 +33,8 @@ export class Rockets implements Shooter {
   /** Where the box on the roof ends: rockets start there. */ mouth(v: Vehicle, o: V3): V3 { const r = roofOf(this.g, v), k = v.mods.scale, y = (r.y + 0.22) * k, z = (r.z - 0.3) * k; o.x = v.pos.x + v.up.x * y - v.fwd.x * z; o.y = v.pos.y + v.up.y * y - v.fwd.y * z; o.z = v.pos.z + v.up.z * y - v.fwd.z * z; return o; }
 
   fire(v: Vehicle, at: Mark | null): boolean {
-    if (this.air.length >= ROCKET.most) return false; const g = this.g, s: Shot = this.free.pop() ?? { on: false, p: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: 0 }, speed: 0, t: 0, v, by: 0, mark: null, id: 0, col: 0, tail: 0, miss: 0, spin: 0 };
-    s.on = true; s.t = 0; s.v = v; s.by = v.id; s.mark = at; s.id = at?.v?.id ?? 0; s.col = STARS[this.n++ % STARS.length]; s.tail = 0; s.miss = 0; s.spin = this.n * 1.7; this.mouth(v, s.p); heading(v, s.d); s.d.y = clamp(v.fwd.y, -0.25, 0.25) + 0.085; norm(s.d); s.speed = clamp(Math.hypot(v.vel.x, v.vel.z) + ROCKET.over, ROCKET.slow, ROCKET.fast); this.air.push(s);
+    if (this.air.length >= ROCKET.most) return false; const g = this.g, s: Shot = this.free.pop() ?? { on: false, p: { x: 0, y: 0, z: 0 }, d: { x: 0, y: 0, z: 0 }, speed: 0, t: 0, v, by: 0, mark: null, id: 0, col: 0, tail: 0, miss: 0, spin: 0, open: false };
+    s.on = true; s.t = 0; s.v = v; s.by = v.id; s.mark = at; s.id = at?.v?.id ?? 0; s.open = at?.house !== undefined && !!RECIPES[g.houses?.list.find((h) => h.id === at.house)?.kind as HouseKind]?.solid; s.col = STARS[this.n++ % STARS.length]; s.tail = 0; s.miss = 0; s.spin = this.n * 1.7; this.mouth(v, s.p); heading(v, s.d); s.d.y = clamp(v.fwd.y, -0.25, 0.25) + 0.085; norm(s.d); s.speed = clamp(Math.hypot(v.vel.x, v.vel.z) + ROCKET.over, ROCKET.slow, ROCKET.fast); this.air.push(s);
     const back = { x: -s.d.x, y: 0.1, z: -s.d.z }; g.fx?.burst('sparks', s.p, { dir: back, vel: v.vel, power: 0.55, count: 16, color: 0xffc46a }); g.fx?.burst('skidsmoke', s.p, { vel: { x: v.vel.x * 0.75, y: 1.6, z: v.vel.z * 0.75 }, count: 1, size: 0.6, power: 0.5, color: 0xece8de });
     g.audio?.play('backfire', { pos: s.p, vol: 0.5, rate: 1.3 }); /* the whistle comes with the event 'shot' (audio/wiring.ts) */ if (v.kind === 'player') { /* the tap in the hand: core/haptics.ts */ g.fx?.shake(0.14); g.camera?.kick?.({ x: -s.d.x * 0.12, y: 0.05, z: -s.d.z * 0.12 }); } return true;
   }
@@ -51,8 +52,8 @@ export class Rockets implements Shooter {
     const l = s.speed * dt; let far = l, wall: V3 | null = null, sky = false; const h = g.physics.ray(p, d, l + 0.25, Layer.WORLD | Layer.SETPIECE, s.v.body); if (h) { if (h.normal.y > 0.65 && !(s.mark && s.mark.v === undefined)) { d.y = Math.max(0.03, d.y + Math.max(0.04, -1.6 * d.y * h.normal.y)); norm(d); p.y += 0.15; } /* the road: it skips off it */ else { far = Math.max(0, h.dist - 0.1); wall = H; H.x = h.point.x; H.y = h.point.y; H.z = h.point.z; } }
     let hit: Vehicle | null = null, at = far; for (const o of g.vehicles.list) { if (o.id === s.by || o.id === s.miss || (o.wrecked && o !== s.mark?.v)) continue; const dx = o.pos.x - p.x, dz = o.pos.z - p.z; if (dx * dx + dz * dz > 150) continue; const k = through(p, d, far, o, o === s.mark?.v ? R.near : R.brush); if (k >= 0 && k <= at) { at = k; hit = o; } }
     p.x += d.x * at; p.y += d.y * at; p.z += d.z * at; this.tail(s, dt); if (hit) { this.car(s, hit); return true; } if (wall) { this.wall(s); return true; }
-    /* a house has walls: through the hole of the first one it flies on to the next */
-    if (s.mark?.prop !== undefined && Math.hypot(s.mark.pos.x - p.x, s.mark.pos.y - p.y, s.mark.pos.z - p.z) < R.near + 0.4) { this.wall(s); return true; }
+    /* a house has walls: through the hole of the first one it flies on to the next. Between the pumps of a petrol station there is only air: there it goes off in the middle */
+    if ((s.mark?.prop !== undefined || (s.open && s.mark)) && Math.hypot(s.mark.pos.x - p.x, s.mark.pos.y - p.y, s.mark.pos.z - p.z) < R.near + 0.4) { this.wall(s); return true; }
     if (s.t < R.life) return false; sky = p.y > floorAt(g, p.x, p.z, p.y - 1) - 1; if (sky) { g.fx?.burst('firework', p, { power: 0.4, color: s.col }); g.audio?.play('firework', { pos: p, vol: 0.5, rate: 1.2 }); } return true; // nobody home: a small one in the air
   }
   /** The tail: sparks by night, a breath of white by day. Eighteen a second, all of it on the tape. */

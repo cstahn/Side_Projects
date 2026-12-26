@@ -11,8 +11,8 @@ const on = (r: Arms & { him: any }, s: number, each?: () => unknown): boolean =>
 const warned = (r: Arms) => r.hints.filter(Boolean) as string[];
 
 describe('fair play', () => {
-  test('ten seconds of truce, then a warning 0.8 s before the shot; hit: a quarter of the speed, never the car, never the wheel', async () => {
-    const r = await chase(); on(r, FOE.truce - 0.1); expect(r.w.foes.log.length).toBe(0); expect(warned(r)).toEqual([]); expect(on(r, 12, () => r.w.foes.warning)).toBe(true); const t0 = r.g.time.now; expect(r.w.rockets.air.length).toBe(0); on(r, 0.2); expect(warned(r)).toContain('ROCKET! SWERVE'); expect(r.w.from, 'the arrow of the alarm knows where it comes from').toBe(r.him.pos); on(r, 2, () => r.w.rockets.air.length); expect(r.g.time.now - t0).toBeGreaterThan(0.75);
+  test('ten seconds of truce, then a warning 0.95 s before the shot; hit: a quarter of the speed, never the car, never the wheel', async () => {
+    const r = await chase(); on(r, FOE.truce - 0.1); expect(r.w.foes.log.length).toBe(0); expect(warned(r)).toEqual([]); expect(on(r, 12, () => r.w.foes.warning)).toBe(true); const t0 = r.g.time.now; expect(r.w.rockets.air.length).toBe(0); on(r, 0.2); expect(warned(r)).toContain('ROCKET! SWERVE'); expect(r.w.from, 'the arrow of the alarm knows where it comes from').toBe(r.him.pos); on(r, 2, () => r.w.rockets.air.length); expect(r.g.time.now - t0).toBeGreaterThan(0.9);
     const v = flat(r.me), h = r.me.fwd.x; let low = 99; on(r, 1.6, () => { low = Math.min(low, flat(r.me)); return r.w.foes.log[0].end; }); expect(r.w.foes.log[0].end).toBe('hit'); expect(low / v).toBeGreaterThan(0.7); expect(low / v).toBeLessThan(0.82); expect(r.me.health).toBeGreaterThan(0.8); expect(Math.abs(r.me.fwd.x - h)).toBeLessThan(0.03); expect(r.calls).toContain('say NOISE COMPLAINT'); expect(r.of('explosion').at(-1)!.look, 'no wall of stars before the lens').toBe('none'); on(r, 1); expect(r.hints.at(-1)).toBeNull();
   });
   for (const [how, lock, drift] of [['full lock', 1, false], ['DRIFT', 0, true]] as const) test(`half a second of ${how} shakes it off`, async () => {

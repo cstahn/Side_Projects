@@ -4,9 +4,10 @@
    node tools/phone.mjs least [--dir ..] [--tap play] [--from 400] [--to 1900]                                                        the smallest limit (in steps of 50 MB) with which it lives
    node tools/phone.mjs watch [--dir ..] [--limit 4000]                                                                              memory every quarter of a second, with the loading bar
    node tools/phone.mjs steps [--dir ..] [--limit 4000]                                                                              the same as a table: every step of loading, how long it took, memory before, highest, after. --lines = also every tenth of a second
-   node tools/phone.mjs session [--dir dist-web] [--with other-build] [--runs 3] [--limit 3000] [--secs 30] [--calm] [--parts] [--only rush,race]
+   node tools/phone.mjs session [--dir dist-web] [--with other-build] [--runs 3] [--limit 3000] [--secs 30] [--calm] [--parts] [--ram 2048] [--only rush,race]
         THE CHECK BEFORE A RELEASE: real play. Taps PLAY, a robot drives 30 seconds of Rush and fires, 30 seconds of a race, then one crash, and the menu again: a table of the highest point of every step. With --with two builds take
-        turns (--runs times each) and are compared step by step. Exit code 1 = killed, or more than the other build by more than the noise. --calm = nobody fires; --parts = what the memory consists of. For the final check:
+        turns (--runs times each) and are compared step by step. Exit code 1 = killed, or more than the other build by more than the noise. --calm = nobody fires; --parts = what the memory consists of.
+        --ram = how many MB the engine believes to have. It throws rubbish away when there is as much of it as of what lives, on an iPhone sooner, because there it knows the limit of the page; this computer has 16 GB. For the final check:
           node tools/phone.mjs session --dir dist-web --with <folder or one-file page of v0.3.1> --runs 3
    node tools/phone.mjs count [--dir ..] [--tap play] [--top]                                                                        in Chrome with the measures of an iPhone: what the memory is made of (program, arrays, sound, graphics)
    --ask "light=1&x" puts more behind the address, for all of them.
@@ -47,7 +48,7 @@ async function session(where, limit, say = true) {
     else if (!ok && !dead()) row.at(-1).dead = true;
   } finally { clearInterval(clock); await b.close(); s.close(); } return row;
 }
-if (what === 'session') {
+if (what === 'session') { if (opt('ram')) process.env.JSC_forceRAMSize = String(+opt('ram') * 1048576);
   const other = opt('with', ''), runs = +opt('runs', other ? 3 : 1), limit = +opt('limit', 3000), L = other ? [dir, path.resolve(other)] : [dir], all = L.map(() => []); let killed = false;
   for (let k = 0; k < runs; k++) for (const i of k % 2 ? L.map((_, j) => L.length - 1 - j) : L.map((_, j) => j)) { console.log(`run ${k + 1}: ${L[i]}`); const r = await session(L[i], limit); all[i].push(r); if (!i && r.some((q) => q.dead)) killed = true; }
   const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, col = (i, name, key) => all[i].map((r) => r.find((q) => q.name === name)?.[key]).filter((x) => x !== undefined), names = all[0][0].map((q) => q.name), say = (a) => (a.length ? `${Math.round(avg(a))} (${Math.min(...a)} to ${Math.max(...a)})` : '-'); let worse = false;

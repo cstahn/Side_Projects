@@ -29,7 +29,7 @@ import { Voices, type FeedItem } from './voice';
 export interface Rivals extends IRivals {
   readonly list: readonly Rival[]; tier: Tier; /** How many turn up by themselves in free roam. */ visitors: number; referee: boolean; readonly feed: readonly FeedItem[]; readonly track: Track | null; readonly mode: FieldMode;
   /** Wreckage on the road, reported by the race rules. */ readonly debris: Hazard[];
-  readonly open: OpenRace | null; setRace(o: OpenRace | null): void; pace: number | null; /** How much they look at the player, 0..1: see BAND. */ band: number; /** Duels: seconds the rival wants to be in front, - = behind. */ aim: number; /** The duel for their car: they never wait, and never play about. */ honest: boolean;
+  readonly open: OpenRace | null; setRace(o: OpenRace | null): void; pace: number | null; /** How much they look at the player, 0..1: see BAND. */ band: number; /** Duels: seconds the rival wants to be in front, - = behind. */ aim: number; /** The duel for their car: how they drive has nothing to do with where the player is. */ honest: boolean;
   setCourse(c: Course | null, track?: Track): void; setArena(centre: V3, radius: number, walled?: boolean): void;
   readonly arena: { readonly x: number; readonly z: number; readonly r: number; readonly streets: boolean; /** The player has had nobody to fight for a while: come and find them. Set by the arena rules. */ readonly lure: boolean };
   /** Seconds between two cars at the same spot on the course; + = b is behind a. */ gap(a: ActorId, b: ActorId): number;
@@ -173,7 +173,7 @@ class RivalSystem implements Rivals, Field {
   /** One against one. No help from outside: the same car, the same boost, no metre for nothing. Only how much of it all the driver uses, and when. */
   private duel(O: OpenRace, r: Rival): void {
     const me = O.entries.get(this.you.v.id), e = r.way?.entry; if (!me || !e || e.finished || this.pace === null) return; const V = 45, late = r.late, behind = (me.total - e.total) / V, off = behind + this.aim;
-    if (this.clock > 4) this.learned = clamp(this.learned + clamp(off, -3, 3) * 0.006, -1.2, 2.2); const base = this.pace + this.learned; let x = base + off / REACT; x = Math.max(x, late > 0.25 ? base - 0.5 : this.pace - LAZY); /* nobody plays about with the flag in sight */ if (this.honest) x = clamp(x, this.pace, this.pace + 0.8);
+    if (this.clock > 4) this.learned = clamp(this.learned + clamp(off, -3, 3) * 0.006, -1.2, 2.2); const base = this.pace + this.learned; let x = base + off / REACT; x = Math.max(x, late > 0.25 ? base - 0.5 : this.pace - LAZY); /* nobody plays about with the flag in sight */ if (this.honest) x = this.pace; /* as well as they came, from the lights to the flag */
     const i = Math.round(clamp((x + 1.8) / STEP, 0, LADDER.length - 1)); r.mine = LADDER[i]; r.lead = -behind; r.pilot.ease = !this.honest && r.lead > (late < 0.6 ? 1.5 : 4) ? clamp((r.lead - 1.5) * 0.12, 0, 0.72) : 0; /* far in front they lift and look round */
   }
   /** Seconds they would like to be in front, at the flag. Set from the rung of the ladder. */ aim = 0; honest = false;
