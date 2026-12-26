@@ -16,7 +16,8 @@
 - Big button = GAS. Held = gas, let go = the car rolls and slows down gently (engine brake). Tap, then press again and hold = TURBO until it is empty or let go. First press at most 0.25 s, second one at most 0.28 s after it. The numbers live in one place, `core/pedals.ts`.
 - When the bar is empty a held button is gas again; a new turbo needs a new double tap. Races keep their three shots; what is not used stays.
 - BRAKE is soft at first: 35 % for a quarter of a second, then more, 85 % after 0.8 s.
-- Steering help stays on, but only helps a thumb that steers. Thumb off = straight on, along the road. Booked corners, "let go at green" and brakes that work by themselves exist only in the setting **Automatic driving** (default off), which is v0.3.1 unchanged.
+- **The thumb alone is the wheel.** Thumb in the middle = the car runs straight on, also on a bent street: nothing lines it up with the road, keeps it in a lane or pulls it towards anything. A steady thumb gives a steady turn. In free roam, Rush, Crash Mode and arena there is no steering help at all. In races "Steering help" may still bend a turn the thumb is already holding into the arc of the street, never with the thumb off. (Changed on 26 December after a remark passed on from the review chat: "I don't like the car auto steering when crush g around the map.") Catching a slide and staying on the wheels stay.
+- Booked corners, "let go at green" and brakes that work by themselves exist only in the setting **Automatic driving** (default off), which is v0.3.1 unchanged.
 - Banner: dark = far away, green with a tick = your speed fits, yellow EASE OFF, red BRAKE. Always shape and word as well as colour.
 - A race starts with GAS: needle in the green at GO.
 - Rivals start easier (form 0.18, old saves minus 0.15 once), because a hand is slower than the autopilot.
