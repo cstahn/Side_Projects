@@ -46,7 +46,7 @@ let was = '';
 /** Lays the stage on the page as it is now. True when something changed. */
 function place(): boolean {
   const r = box(); if (!r) return false; const P = plan(window.innerWidth || 844, window.innerHeight || 390, touch() && small(), stage.hold), key = Object.values(P).join(); if (key === was) return false; was = key; Object.assign(stage, P);
-  const s = r.style, full = !P.turn && !P.strip && P.k === 1; s.left = s.top = '0'; s.right = s.bottom = 'auto'; s.width = full ? '100%' : P.w + 'px'; s.height = full ? '100%' : P.h + 'px'; s.transform = full ? 'none' : `translate(${P.x}px,${P.y}px) rotate(${P.turn * 90}deg) scale(${P.k})`; s.setProperty('--k', String(P.k));
+  const s = r.style, full = !P.turn && !P.strip && P.k === 1; s.left = s.top = '0'; s.right = s.bottom = 'auto'; s.width = full ? '100%' : P.w + 'px'; s.height = full ? '100%' : P.h + 'px'; s.transform = full ? 'none' : `translate(${P.x}px,${P.y}px) rotate(${P.turn * 90}deg) scale(${P.k})`; s.setProperty('--zoom', String(P.k));
   r.classList.toggle('cw', P.turn > 0); r.classList.toggle('ccw', P.turn < 0); r.classList.toggle('turned', !!P.turn); r.classList.toggle('strip', P.strip); for (const f of subs) f(); return true;
 }
 /** Anything but the window's own word that it has a new size: the picture (render/gfx.ts) listens to that word, so it is said for it. */

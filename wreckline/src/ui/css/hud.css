@@ -3,7 +3,7 @@
    Nothing here takes a finger unless it is a button. */
 #ui .hud { position: absolute; inset: 0; opacity: 0; visibility: hidden; contain: layout style; --rc: 5.6rem; --low: max(0px, 44px - 4.9rem); /* on a small phone PAUSE stays as big as a finger: what stands under it steps down */ --up: calc(var(--bot) + 14.6rem + max(4.8rem, 44px)); --bot: max(calc(var(--sb) * .55), 1rem); --shade: 0 .1rem .3rem rgba(0,0,0,.45), 0 .2rem 1.4rem rgba(0,0,0,.45);
   --ink-shade: 0 0 .1rem rgba(6,8,12,.95), 0 .08rem .22rem rgba(6,8,12,.8), 0 0 .8rem rgba(6,8,12,.55); }
-#stage.turned #ui .hud { --bot: max(calc(var(--sb) * .55), 1rem, calc(20px / var(--k, 1) - .5rem)); } /* as in touch.ts: nothing for the thumb in the outermost 20 px */
+#stage.turned #ui .hud { --bot: max(calc(var(--sb) * .55), 1rem, calc(20px / var(--zoom, 1) - .5rem)); } /* as in touch.ts: nothing for the thumb in the outermost 20 px */
 #ui .hud.on { opacity: 1; visibility: visible; }
 #ui .hud:not(.on) button { pointer-events: none; }
 #ui .hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9rem; background: linear-gradient(180deg, rgba(8,9,12,.34), rgba(8,9,12,0)); }

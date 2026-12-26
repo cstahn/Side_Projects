@@ -1,4 +1,4 @@
-# TOTAL LOSS CLUB: Architecture v0.3
+# TOTAL LOSS CLUB: Architecture v0.3.1
 
 ## Big picture
 ```
@@ -88,6 +88,17 @@ Slow motion scales game time, never the physics step, so physics stays stable. F
 - **Lessons.** `save.d.tutorial` has no free bit left. New lessons are words in `save.d.words` (`ui/words.ts`).
 - **Trees** come from `tools/textures/sprays.py`: run it again after any full rebuild of the leaf atlas. `world/headroom.ts` takes out every tree whose crown would grow into a bridge. `join_cars.py` adds the rings that stand in for fast spokes (`wheel_blur.py`); `map_street.py` leaves them out for parked cars.
 
+## What v0.3.1 added: rules for phones
+A real iPhone threw v0.3 out. The whole story is in `docs/PHONE-v0.3.1.md`. Everything big asks `budget` in `core/tier.ts` first: `phone`, `light` (0, 1, 2) and `plain`. `?phone`, `?desk` and `?light=2` behind the address force them.
+- **Measure before a release:** `node tools/phone.mjs live --limit 1300 --ask halfpics` (Safari's engine, taps PLAY; exit code 1 = killed), `count` (what the memory is made of), `steps` (what each step of loading costs). Every new big thing shows up there.
+- **Everything stands on the stage** (`ui/stage.ts`), which may lie turned by a quarter. Never read `clientX`, `getBoundingClientRect` or `innerWidth` yourself: use `at()`, `rectOf()`, `stage.w`, `stage.h`. New elements go into `#stage`, size rules are `@container stage`, `vw` is `cqw`. `tests/stage.test.ts` looks after it. The stage's own CSS names (`--sl`, `--zoom` and so on) belong to nobody else.
+- **Safari on Apple devices has rules of its own** (`render/apple.ts`): all three corners of a triangle carry the same `flat` value (`tests/first-corner.test.ts`); a list that changes is sent as one stretch or whole, never in thirty pieces; strides are multiples of 4 bytes. What Safari makes for us counts as memory of the page.
+- **Shapes are let go** once the graphics chip has them (`render/free.ts`, `render/press.ts`). Whoever wants to read them later has to say so (`keep`). Props share their corners through a table (`world/stock.ts`), cars nobody drives lie zipped (`render/fold.ts`).
+- **Pictures are packed by the phone's chip** while loading (`render/squeeze.ts`, ASTC), with plain smaller ones where that fails.
+- **Sound:** unpacked it is 30 to 50 times its file. `audio/plan.ts` says what is in memory when; a new sound needs a place in `GROUPS` in `tools/audio/build.py`, and a phone stays under 25 MB (`tests/audio-memory.test.ts`, `tools/audio/held.mjs`).
+- **The guard** (`core/guard.ts`) finds out whether the last page was killed and makes the next one lighter. `python3.12 tools/reload.py <build> --kill 30` plays the phone.
+- Picture sizes change only when the page's size really did and rests: all of them together are 40 MB.
+
 ## Physics rules
 - Fixed 60 Hz. Heavy gravity (about 2 g) for weight.
 - Cars: one dynamic body, four suspension rays, tyre behaviour done as controlled velocity changes. This is easier to tune than real tyre curves and never explodes.
@@ -116,7 +127,7 @@ Every vehicle and debris body carries `instigator` and `instigatorUntil`. Impact
 `seed(n)`, `teleport(x,z,heading)`, `weather({...})`, `spawn(kind,...)`, `state()`, `step(frames)`, `bot(on, style)`, `fire(setPieceId)`, `perf()`. The bot uses the same input path as a player.
 
 ## Budgets (phone)
-Under 200 draw calls, 300k visible triangles, 5 ms physics, 350 MB memory. `__wl.perf()` reports them.
+Under 200 draw calls, 300k visible triangles, 5 ms physics. Memory, by `tools/phone.mjs count` on the title: program and objects 45 MB, lists 100, sound 25, graphics 180. `__wl.perf()` reports them.
 
 ## Saves
 One JSON object in local storage with a version number. Unknown or broken saves fall back to defaults, never crash.
